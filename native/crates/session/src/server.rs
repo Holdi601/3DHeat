@@ -372,6 +372,15 @@ struct Shared {
     /// Where it is under the catalogue folder: the host's own list only, never a member's.
     #[serde(skip)]
     path: String,
+    /// Some of a model pack's units only (the ones the session's data needs, and those the host added): how many,
+    /// and of how many the pack has. None: the whole item.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    units: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    of: Option<usize>,
+    /// Those units' ids: the host's own list only.
+    #[serde(skip)]
+    unit_ids: Vec<String>,
 }
 
 /// What may be uploaded in all while the server runs, bytes.
@@ -937,6 +946,7 @@ fn share_router(store: Arc<Store>, audit: Arc<AuditLog>, cfg: Option<ShareConfig
     Router::new()
         .route("/", get(share_index).post(share_item))
         .route("/stop", post(share_stop))
+        .route("/pack", post(share_pack))
         .with_state(ShareState { store, audit, cfg })
 }
 
@@ -956,6 +966,9 @@ async fn share_index(State(st): State<ShareState>) -> Response {
         .map(|s| {
             let mut v = serde_json::to_value(s).unwrap_or_default();
             v["path"] = serde_json::Value::String(s.path.clone());
+            if s.units.is_some() {
+                v["unitIds"] = serde_json::json!(s.unit_ids);
+            }
             v
         })
         .collect();
@@ -978,6 +991,30 @@ struct ShareReq {
     /// The host confirms sharing this item marked confidential, warned (only with people entitled to see it).
     #[serde(default)]
     confidential_ok: bool,
+    /// A model pack: only these units (by the pack's ids), with the pack's own files; replaces an earlier share of
+    /// some of its units. None: the whole item.
+    #[serde(default)]
+    units: Option<Vec<String>>,
+}
+
+#[derive(serde::Deserialize)]
+struct PackReq {
+    path: String,
+}
+
+/// A model pack's units with their sizes, for the host to see what sharing some of them sends.
+async fn share_pack(State(st): State<ShareState>, body: axum::body::Bytes) -> Response {
+    let Ok(req) = serde_json::from_slice::<PackReq>(&body) else {
+        return refuse(StatusCode::BAD_REQUEST, "shape");
+    };
+    let Some(cfg) = st.cfg.clone() else {
+        return refuse(StatusCode::NOT_FOUND, "no-catalogue");
+    };
+    match tokio::task::spawn_blocking(move || share::pack_listing(&cfg.root, &req.path)).await {
+        Ok(Ok(v)) => json(v),
+        Ok(Err(why)) => refuse(StatusCode::NOT_FOUND, why),
+        Err(_) => refuse(StatusCode::INTERNAL_SERVER_ERROR, "failed"),
+    }
 }
 
 fn refuse(code: StatusCode, why: &str) -> Response {
@@ -1016,8 +1053,34 @@ async fn share_item(State(st): State<ShareState>, body: axum::body::Bytes) -> Re
     let (bl, root, rel) = (cfg.blocklist.clone(), cfg.root.clone(), req.path.clone());
     let confidential_ok = req.confidential_ok;
     let marked = matches!(verdict, share::Verdict::Confidential(_));
-    let hashed = tokio::task::spawn_blocking(move || -> Result<(Vec<(String, PathBuf, String, u64)>, bool), String> {
-        let (files, conf) = share::files_of(&bl, &root, &rel, kind).map_err(|e| e.to_string())?;
+    let units = match (&req.units, kind) {
+        (Some(u), share::Kind::ModelPack) if !u.is_empty() && u.len() <= share::MAX_FILES => Some(u.clone()),
+        (Some(_), _) => return refused("units"),
+        (None, _) => None,
+    };
+    let of = if units.is_some() {
+        let (root, rel) = (cfg.root.clone(), req.path.clone());
+        tokio::task::spawn_blocking(move || share::pack_listing(&root, &rel).ok().and_then(|l| l["units"].as_array().map(|a| a.len())))
+            .await
+            .ok()
+            .flatten()
+    } else {
+        None
+    };
+    let hashed = tokio::task::spawn_blocking(move || -> Result<(Vec<(String, PathBuf, String, u64)>, bool, Option<Vec<String>>), String> {
+        let (files, conf, found) = match &units {
+            Some(u) => {
+                let (f, c, found) = share::files_of_units(&bl, &root, &rel, u).map_err(|e| e.to_string())?;
+                if found.is_empty() {
+                    return Err("units".into());
+                }
+                (f, c, Some(found))
+            }
+            None => {
+                let (f, c) = share::files_of(&bl, &root, &rel, kind).map_err(|e| e.to_string())?;
+                (f, c, None)
+            }
+        };
         // One confidential file (in a pack's folder) makes the item confidential.
         if conf.is_some() && !confidential_ok {
             return Err("confidential".into());
@@ -1032,12 +1095,12 @@ async fn share_item(State(st): State<ShareState>, body: axum::body::Bytes) -> Re
             }
             out.push((path, disk, hash, size));
         }
-        Ok((out, conf.is_some()))
+        Ok((out, conf.is_some(), found))
     })
     .await
     .unwrap_or_else(|_| Err("failed".into()));
-    let (files, confidential) = match hashed {
-        Ok((f, c)) => (f, c || marked),
+    let (files, confidential, found) = match hashed {
+        Ok((f, c, found)) => (f, c || marked, found),
         Err(why) => return refused(&why),
     };
     let manifest = share::Manifest {
@@ -1067,6 +1130,9 @@ async fn share_item(State(st): State<ShareState>, body: axum::body::Bytes) -> Re
         confidential,
         hashes: files.iter().map(|f| f.2.clone()).chain([mhash.clone()]).collect(),
         path: req.path.clone(),
+        units: found.as_ref().map(|f| f.len()),
+        of: found.as_ref().and(of),
+        unit_ids: found.clone().unwrap_or_default(),
     };
     {
         let mut assets = st.store.assets.write().unwrap();
@@ -1078,12 +1144,24 @@ async fn share_item(State(st): State<ShareState>, body: axum::body::Bytes) -> Re
     }
     {
         let mut shared = st.store.shared.write().unwrap();
-        shared.retain(|s| s.id != item.id);
+        // Some of a pack's units again (more of them): the new share replaces the earlier one, whose files no other
+        // item has are taken off offer.
+        let gone: Vec<Shared> = shared.iter().filter(|s| s.id != item.id && item.units.is_some() && s.units.is_some() && s.path == item.path).cloned().collect();
+        shared.retain(|s| s.id != item.id && !gone.iter().any(|g| g.id == s.id));
         shared.push(item.clone());
+        if !gone.is_empty() {
+            let keep: std::collections::HashSet<String> = shared.iter().flat_map(|s| s.hashes.clone()).collect();
+            let mut assets = st.store.assets.write().unwrap();
+            for h in gone.iter().flat_map(|g| g.hashes.iter()) {
+                if !keep.contains(h) {
+                    assets.remove(h);
+                }
+            }
+        }
     }
     // The host's confirmation, with the time: what was shared, never where it is.
     st.audit.write(
-        &serde_json::json!({ "t": now_ms(), "event": "shared", "id": item.id, "kind": kind, "name": item.name, "files": item.files, "bytes": size, "rights_confirmed": true, "extracted_allowed": req.allow_extracted && kind.extracted(), "confidential_confirmed": confidential })
+        &serde_json::json!({ "t": now_ms(), "event": "shared", "id": item.id, "kind": kind, "name": item.name, "files": item.files, "bytes": size, "rights_confirmed": true, "extracted_allowed": req.allow_extracted && kind.extracted(), "confidential_confirmed": confidential, "units": item.units })
             .to_string(),
     );
     json(serde_json::json!({ "item": item }))

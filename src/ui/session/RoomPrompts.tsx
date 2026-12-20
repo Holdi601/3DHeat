@@ -105,7 +105,8 @@ function RoomDriver() {
     if (!joined || role !== 'host') return;
     void refreshShareIndex().then(publishRoom);
     const subs = [
-      useStore.subscribe((s, p) => s.level !== p.level && publishRoom()),
+      // New data of the same game may need other unit models (`neededModels.ts`).
+      useStore.subscribe((s, p) => (s.level !== p.level || s.dataset !== p.dataset) && publishRoom()),
       // The levels folder's level and the unit models chosen for the data (state/catalogSelection.ts).
       subscribeCatalogSelection(() => publishRoom()),
       useShareIndex.subscribe(() => publishRoom()),

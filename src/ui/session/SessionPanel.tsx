@@ -31,6 +31,7 @@ import { openSection } from '../shell/sections';
 import { showLoadGroup } from '../panels/OpenData';
 import { serverHint, defaultServer, urlIntent } from './sessionUrl';
 import { GoPublic, ShareAssets, SharedByHost } from './PublicSection';
+import { MemberStandIns } from './SharePacks';
 import { directFirewall, fingerprintText, goPublic, linkFingerprint, recheckPublic, refreshPublic, stopPublic, usePublic, type PublicStatus } from '../../session/public';
 import { inAppSession, noteNetworkAsked, setAutostart, startHosting, useAppHosting } from '../../session/appHosting';
 import { endSession, leaveSession } from '../../session/endSession';
@@ -1591,6 +1592,7 @@ export function SessionPanel() {
             <MarkTools />
             <HostData />
             <SharedByHost />
+            <MemberStandIns />
             <Bans />
             <HostSettings />
             <SessionFiles />

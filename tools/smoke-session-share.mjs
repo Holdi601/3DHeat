@@ -7,7 +7,7 @@
  *   host address, no terminal), sets a password and makes an invite link.
  * - Member A has nothing of the host's; member B has the host's levels and
  *   the unit catalogue in its own folder, but not the model pack.
- * - The host loads a map: B loads it from its own folder by itself; the host
+ * - The host loads a map and a match on it: B loads the map from its own folder by itself; the host
  *   is asked to share what A and B lack (map with textures/terrain side
  *   files, catalogue, model pack) and says yes; each member is asked
  *   "download?", says yes, and everything loads by itself (the map is the
@@ -206,6 +206,13 @@ await S(host, async () => {
   if (it) await l.loadCatalogLevel(it, true);
 });
 check('the host has the map', await until(host, () => import('/src/state/store.ts').then((m) => m.useStore.getState().level?.name === 'testmap.glb')), String(await levelName(host)));
+// A match on it naming the pack's unit: the room asks for that unit's model (the pack is shared in part).
+await S(host, async () => {
+  const rows = ['t,player,vehicle,x,y,z'];
+  for (let i = 0; i < 60; i++) rows.push(`${i},p1,tank_a,${i},${i},0`);
+  const { handPicked } = await import('/src/session/dataRefs.ts');
+  handPicked([{ file: new File([rows.join('\n') + '\n'], 'match.csv', { type: 'text/csv' }), relativePath: 'match.csv' }], true);
+});
 check("the host's room names the map, the catalogue and the model pack", await until(host, () => {
   const d = window.__heat3dSession.room.useRoom.getState().doc;
   return ['level', 'catalog', 'model-pack'].every((k) => d.needs.some((n) => n.kind === k));

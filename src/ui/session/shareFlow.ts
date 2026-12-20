@@ -46,7 +46,7 @@ export async function shareEntries(items: CatalogEntry[], opts: { rightsGiven?: 
       if (!confidential) continue;
     }
     try {
-      await shareItem(it.path, true, allowExtracted, confidential);
+      await shareItem(it.path, true, allowExtracted, confidential, it.units);
       n++;
     } catch (e) {
       toast(t('session.share.refused', { why: `${it.name}: ${e instanceof Error ? e.message : String(e)}` }), 'bad', 5000);

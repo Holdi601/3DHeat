@@ -16,7 +16,7 @@ import { sharedFigureBytes } from '../figures/sharedFigure';
 import type { CatalogUnit, UnitCatalogIndex } from '../figures/unitcatalog';
 import { sha256Hex, sharedHash, sharedPath } from './assets';
 
-/** What was shared in this session, per game (a second share of a game replaces the first). */
+/** What was shared in this session, per game (a second share of a game's catalogue replaces the first; a pack's units add up). */
 const models = new Map<string, ModelPackIndex['packs'][number]>();
 const catalogs = new Map<string, UnitCatalogIndex['games'][number]>();
 
@@ -84,7 +84,9 @@ export async function installSharedPack(kind: 'catalog' | 'model-pack', game: st
   } else {
     const p = await modelPackOf(game, files);
     if (!p) return false;
-    models.set(p.game, p);
+    // A pack shared in part, then with more of its models: the units already here stay.
+    const had = models.get(p.game);
+    models.set(p.game, had ? { ...p, units: { ...had.units, ...p.units } } : p);
   }
   setSharedFigureSource(sharedFigureBytes);
   const session = { models: models.size ? { version: 1 as const, packs: [...models.values()] } : null, catalogs: catalogs.size ? { version: 1 as const, games: [...catalogs.values()] } : null };

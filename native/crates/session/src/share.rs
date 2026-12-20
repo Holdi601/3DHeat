@@ -343,6 +343,137 @@ pub fn files_of(
     Ok((out, confidential))
 }
 
+/// A unit's model file as a pack's index names it: a plain path under the pack's folder.
+fn unit_file(e: &serde_json::Value) -> Option<String> {
+    let f = e.get("file")?.as_str()?;
+    let ok = !f.is_empty()
+        && f.len() <= 512
+        && !f.contains(['\\', ':', '\0'])
+        && Path::new(f).components().all(|c| matches!(c, Component::Normal(_)));
+    ok.then(|| f.to_string())
+}
+
+/// The pack's own files that are no unit's model (`model-pack.json`, `hit-parts.json`): what every share of it takes.
+fn pack_base(dir: &Path) -> Vec<String> {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = rd
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .filter(|n| {
+            let l = n.to_lowercase();
+            !n.starts_with('.') && !l.ends_with(".glb") && !l.ends_with(".gltf")
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+fn read_index(main: &Path) -> Result<serde_json::Value, &'static str> {
+    let doc: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(main).map_err(|_| "unreadable")?).map_err(|_| "not-a-pack")?;
+    if doc.get("format").and_then(|f| f.as_str()) != Some("3dheat-model-pack") || !doc.get("units").is_some_and(|u| u.is_object()) {
+        return Err("not-a-pack");
+    }
+    Ok(doc)
+}
+
+/// A model pack's units for the host to pick from: each unit's id, model file and its size, the names it is
+/// known by, and the bytes every share of the pack takes (its index and other own files). Only for the host.
+pub fn pack_listing(root: &Path, rel: &str) -> Result<serde_json::Value, &'static str> {
+    if classify(rel).map(|c| c.0) != Some(Kind::ModelPack) {
+        return Err("not-a-pack");
+    }
+    let main = inside(root, rel).ok_or("outside")?;
+    let dir = main.parent().ok_or("outside")?;
+    let doc = read_index(&main)?;
+    let base: u64 = pack_base(dir).iter().filter_map(|n| std::fs::metadata(dir.join(n)).ok()).map(|m| m.len()).sum();
+    let mut units = Vec::new();
+    let mut sizes: std::collections::HashMap<String, u64> = std::collections::HashMap::new();
+    let str_of = |e: &serde_json::Value, k: &str| e.get(k).and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(str::to_string);
+    let strings = |e: &serde_json::Value, k: &str| -> Vec<String> {
+        e.get(k).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).take(32).collect()).unwrap_or_default()
+    };
+    for (id, e) in doc["units"].as_object().into_iter().flatten() {
+        let Some(file) = unit_file(e) else { continue };
+        let size = match sizes.get(&file) {
+            Some(s) => *s,
+            None => {
+                let s = std::fs::metadata(dir.join(&file)).ok().filter(|m| m.is_file()).map(|m| m.len());
+                let Some(s) = s else { continue };
+                sizes.insert(file.clone(), s);
+                s
+            }
+        };
+        let mut u = serde_json::json!({ "id": id.to_lowercase(), "file": file, "size": size });
+        for k in ["name", "domain", "type", "kind"] {
+            if let Some(v) = str_of(e, k) {
+                u[k] = v.into();
+            }
+        }
+        for k in ["names", "aliases"] {
+            let v = strings(e, k);
+            if !v.is_empty() {
+                u[k] = v.into();
+            }
+        }
+        units.push(u);
+    }
+    let game = doc.get("game").and_then(|g| g.as_str()).unwrap_or("").to_lowercase();
+    let total = base + sizes.values().sum::<u64>();
+    Ok(serde_json::json!({ "game": game, "base": base, "total": total, "files": sizes.len(), "units": units }))
+}
+
+/// The files a share of some of a pack's units takes: the pack's own files (its index, hit parts) and the model of
+/// each unit named (by id, as the index has it; ids it has not are left out), each checked as `files_of` checks.
+/// Also the ids found, so the host knows what was shared.
+pub fn files_of_units(
+    list: &Blocklist,
+    root: &Path,
+    rel: &str,
+    units: &[String],
+) -> Result<(Vec<(String, PathBuf)>, Option<&'static str>, Vec<String>), &'static str> {
+    if classify(rel).map(|c| c.0) != Some(Kind::ModelPack) {
+        return Err("not-a-pack");
+    }
+    let main = inside(root, rel).ok_or("outside")?;
+    let dir = main.parent().ok_or("outside")?.to_path_buf();
+    let doc = read_index(&main)?;
+    let by_id: std::collections::HashMap<String, &serde_json::Value> =
+        doc["units"].as_object().into_iter().flatten().map(|(k, v)| (k.to_lowercase(), v)).collect();
+    let mut out: Vec<(String, PathBuf)> = pack_base(&dir).into_iter().map(|n| (n.clone(), dir.join(n))).collect();
+    let mut found = Vec::new();
+    let real_root = std::fs::canonicalize(root).map_err(|_| "outside")?;
+    for id in units {
+        let id = id.trim().to_lowercase();
+        let Some(file) = by_id.get(&id).and_then(|e| unit_file(e)) else { continue };
+        if found.contains(&id) {
+            continue;
+        }
+        let p = dir.join(&file);
+        let Ok(real) = std::fs::canonicalize(&p) else { continue };
+        if !real.starts_with(&real_root) || !real.is_file() {
+            return Err("outside");
+        }
+        found.push(id);
+        if !out.iter().any(|(n, _)| *n == file) {
+            out.push((file, p));
+        }
+        if out.len() > MAX_FILES {
+            return Err("too-many-files");
+        }
+    }
+    let mut confidential = None;
+    for (_, p) in &out {
+        if confidential.is_none() {
+            confidential = list.confidential(p);
+        }
+    }
+    Ok((out, confidential, found))
+}
+
 /// The files beside a level that are its own: its layouts, its side file,
 /// its map pictures, its tiled terrain (`<stem>.json`, `<stem>.layouts.json`,
 /// `<stem>_map.png`, `<stem>.terrain.bin`, ...), sorted. A file that belongs to
@@ -738,6 +869,63 @@ mod tests {
         assert_eq!(
             files_of(&bl, &root, "../x.glb", Kind::Level).unwrap_err(),
             "outside"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A synthetic pack of `game` under `root`: two units in their own files, one alias sharing a file, hit parts.
+    fn pack(root: &Path, game: &str) {
+        let dir = root.join("model-packs").join(game);
+        std::fs::create_dir_all(dir.join("units")).unwrap();
+        let index = serde_json::json!({ "format": "3dheat-model-pack", "version": 1, "game": game, "units": {
+            "Alpha": { "file": "alpha.glb", "name": "Alpha One", "aliases": ["a1"], "domain": "sea" },
+            "beta": { "file": "units/beta.glb", "names": ["Beta Two"] },
+            "beta_twin": { "file": "units/beta.glb" },
+            "gone": { "file": "missing.glb" },
+            "evil": { "file": "../../warthunder/alpha/alpha.glb" },
+        }});
+        std::fs::write(dir.join("model-pack.json"), index.to_string()).unwrap();
+        std::fs::write(dir.join("hit-parts.json"), "{}").unwrap();
+        std::fs::write(dir.join("alpha.glb"), vec![1u8; 100]).unwrap();
+        std::fs::write(dir.join("units/beta.glb"), vec![2u8; 300]).unwrap();
+        std::fs::write(dir.join("big.glb"), vec![3u8; 5000]).unwrap();
+    }
+
+    #[test]
+    fn a_pack_shares_only_the_units_asked_for() {
+        let root = tree();
+        let bl = local(&root);
+        for game in ["wows", "dcs", "arma3", "cs2", "dota"] {
+            pack(&root, game);
+            let rel = format!("model-packs/{game}/model-pack.json");
+            // The listing: every unit whose file is there, with its size; never one outside the pack.
+            let l = pack_listing(&root, &rel).unwrap();
+            let ids: Vec<&str> = l["units"].as_array().unwrap().iter().map(|u| u["id"].as_str().unwrap()).collect();
+            assert_eq!(ids, ["alpha", "beta", "beta_twin"], "{game}");
+            assert_eq!(l["units"][0]["size"], 100);
+            assert_eq!(l["units"][0]["aliases"][0], "a1");
+            assert_eq!(l["game"], game);
+            assert!(l["base"].as_u64().unwrap() > 2);
+            assert_eq!(l["total"].as_u64().unwrap(), l["base"].as_u64().unwrap() + 400);
+            // One unit: the index, the hit parts, its model; nothing else of the pack.
+            let (f, conf, found) = files_of_units(&bl, &root, &rel, &["ALPHA".into(), "nope".into()]).unwrap();
+            let names: Vec<&str> = f.iter().map(|(n, _)| n.as_str()).collect();
+            assert_eq!(names, ["hit-parts.json", "model-pack.json", "alpha.glb"]);
+            assert_eq!((conf, found), (None, vec!["alpha".to_string()]));
+            // Two units of one file: the file once.
+            let (f, _, found) = files_of_units(&bl, &root, &rel, &["beta".into(), "beta_twin".into(), "evil".into()]).unwrap();
+            assert_eq!(f.len(), 3);
+            assert_eq!(found, ["beta", "beta_twin"]);
+        }
+        // Not a pack: refused.
+        assert!(files_of_units(&bl, &root, "warthunder/alpha/alpha.glb", &["x".into()]).is_err());
+        assert!(pack_listing(&root, "../x/model-pack.json").is_err());
+        // A marked folder inside the pack makes a share with its units confidential, one without them not.
+        std::fs::write(root.join("model-packs/wows/units/.3dheat-confidential"), "").unwrap();
+        assert_eq!(files_of_units(&bl, &root, "model-packs/wows/model-pack.json", &["alpha".into()]).unwrap().1, None);
+        assert_eq!(
+            files_of_units(&bl, &root, "model-packs/wows/model-pack.json", &["beta".into()]).unwrap().1,
+            Some("confidential-marker")
         );
         let _ = std::fs::remove_dir_all(&root);
     }

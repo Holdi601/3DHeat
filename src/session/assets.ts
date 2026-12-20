@@ -30,6 +30,8 @@ export interface CatalogEntry {
   extracted: boolean;
   /** Marked confidential (a confidential folder, a marker file, a word): shared only after a warned confirmation. */
   confidential: boolean;
+  /** A model pack shared in part: only these units (by the pack's ids), with the pack's own files; `total` is their size. */
+  units?: string[];
 }
 
 /** A shared item, as members see it: never a path. */
@@ -43,6 +45,9 @@ export interface SharedItem {
   manifest: string;
   /** Marked confidential by the host's machine: for people entitled to see it only. */
   confidential?: boolean;
+  /** Some of a model pack's units only: how many, of how many the pack has. */
+  units?: number;
+  of?: number;
 }
 
 export interface ShareIndex {
@@ -50,7 +55,17 @@ export interface ShareIndex {
   items: CatalogEntry[];
   blocked: number;
   /** What is shared now; the host's list has each item's place in the catalogue folder. */
-  shared: (SharedItem & { path?: string })[];
+  shared: (SharedItem & { path?: string; unitIds?: string[] })[];
+}
+
+/** A model pack's units as the host picks from them (`/__heat3d/share/pack`): sizes in bytes. */
+export interface PackListing {
+  game: string;
+  /** What every share of the pack takes: its index and its other own files. */
+  base: number;
+  total: number;
+  files: number;
+  units: { id: string; file: string; size: number; name?: string; names?: string[]; aliases?: string[]; domain?: string; type?: string; kind?: string }[];
 }
 
 interface Manifest {
@@ -124,8 +139,10 @@ export async function publishData(): Promise<boolean> {
   const { publishLoadedData } = await import('./dataShare');
   return publishLoadedData();
 }
-export const shareItem = (path: string, rights: boolean, allowExtracted: boolean, confidentialOk = false) =>
-  hostCall<{ item: SharedItem }>('', { path, rights, allow_extracted: allowExtracted, confidential_ok: confidentialOk });
+export const shareItem = (path: string, rights: boolean, allowExtracted: boolean, confidentialOk = false, units?: string[]) =>
+  hostCall<{ item: SharedItem }>('', { path, rights, allow_extracted: allowExtracted, confidential_ok: confidentialOk, ...(units?.length ? { units } : {}) });
+/** A model pack's units with their sizes (the host's own catalogue folder). */
+export const packListing = (path: string) => hostCall<PackListing>('/pack', { path });
 export const unshare = (id: string) => hostCall<null>('/stop', { id });
 
 // ------------------------------------------------------------ a member

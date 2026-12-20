@@ -1,0 +1,320 @@
+/**
+ * Sharing unit models, end to end, as people use it, with the members on a bad line (`net-impair.mjs`: delay,
+ * jitter, loss): a real session server (`3dheat serve`) on a synthetic catalogue folder of three games, each with a
+ * model pack of a few small units and one big one no match uses.
+ *
+ * - The host's share list shows what belongs to what is loaded (the level's game) and says so; "Show all games"
+ *   shows every game's items.
+ * - The host loads a level and a match naming two units of its game's pack (and one the pack has not): the room
+ *   asks for those two models only - their size, not the pack's - and the panel says where the pack is, what the
+ *   data needs of it and how long members take to fetch it.
+ * - The host shares (Allow all, the pack's warning confirmed): the shared item is "2 of N models"; each member says
+ *   yes to the download and their units switch to the models without a reload; their panel says which unit still
+ *   is a simple figure, and why (the host has no model of it either).
+ * - The host loads a second match with one more unit: the panel offers that one model, the host shares it, and each
+ *   member takes it by itself (no new question for the pack), fetching only the new model's file and the manifest.
+ *
+ *   node tools/smoke-session-sharemodels.mjs [--delay MS] [--jitter MS] [--loss P] [--shots DIR]
+ *
+ * Needs the dev server (APP, default http://127.0.0.1:5343/) started with HEAT3D_LEVELS=<the folder this script
+ * makes, SHARE_ROOT, printed first> and the server binary (HEAT3D_SERVE_BIN, else built: `serve-bin.mjs`).
+ * Headless Chromium; exits 1 when a check fails.
+ */
+import { chromium } from 'playwright';
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { impair } from './net-impair.mjs';
+import { serveBin } from './serve-bin.mjs';
+
+const arg = (name, def) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 ? process.argv[i + 1] : def;
+};
+const APP = process.env.APP ?? 'http://127.0.0.1:5343/';
+const ROOT = process.env.SHARE_ROOT ?? join(tmpdir(), 'heat3d-sharemodels-smoke-levels');
+const SHOTS = arg('shots', process.env.SHOTS ?? '');
+const PORT = Number(process.env.SESSION_PORT ?? 7990 + Math.floor(Math.random() * 30));
+const SERVER = `http://127.0.0.1:${PORT}`;
+const PASSWORD = 'a models smoke password';
+
+const results = [];
+const check = (name, ok, detail = '') => {
+  results.push({ name, ok });
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` - ${detail}` : ''}`);
+};
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ------------------------------------------------------------ a synthetic catalogue folder
+
+/** A glb of one box `size` high, padded with `pad` bytes of extra buffer (a big model). */
+function glb(size, pad = 0) {
+  const s = size / 2;
+  const p = new Float32Array([-s, 0, -s, s, 0, -s, s, 0, s, -s, 0, s, -s, size, -s, s, size, -s, s, size, s, -s, size, s]);
+  const i = new Uint16Array([0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6, 0, 4, 5, 0, 5, 1, 1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0]);
+  const bin = Buffer.concat([Buffer.from(p.buffer), Buffer.from(i.buffer), Buffer.alloc(pad + ((4 - ((96 + 72 + pad) % 4)) % 4))]);
+  const json = {
+    asset: { version: '2.0' },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ name: 'unit', children: [1] }, { name: 'hull', mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 8, type: 'VEC3', min: [-s, 0, -s], max: [s, size, s] },
+      { bufferView: 1, componentType: 5123, count: 36, type: 'SCALAR' },
+    ],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: 96 },
+      { buffer: 0, byteOffset: 96, byteLength: 72 },
+    ],
+    buffers: [{ byteLength: bin.length }],
+  };
+  let js = Buffer.from(JSON.stringify(json));
+  if (js.length % 4) js = Buffer.concat([js, Buffer.alloc(4 - (js.length % 4), 0x20)]);
+  const head = Buffer.alloc(12);
+  head.writeUInt32LE(0x46546c67, 0);
+  head.writeUInt32LE(2, 4);
+  head.writeUInt32LE(12 + 8 + js.length + 8 + bin.length, 8);
+  const c = (len, type) => {
+    const b = Buffer.alloc(8);
+    b.writeUInt32LE(len, 0);
+    b.writeUInt32LE(type, 4);
+    return b;
+  };
+  return Buffer.concat([head, c(js.length, 0x4e4f534a), js, c(bin.length, 0x004e4942), bin]);
+}
+
+const put = (rel, body) => {
+  const f = join(ROOT, rel);
+  mkdirSync(join(f, '..'), { recursive: true });
+  writeFileSync(f, body);
+};
+rmSync(ROOT, { recursive: true, force: true });
+/** Three games, each with a level, a catalogue and a pack: units a, b, c (small) and huge (4 MiB, never used). */
+const GAMES = [
+  { game: 'synthsea', domain: 'sea', type: 'destroyer', stand: 'patrol-boat' },
+  { game: 'synthair', domain: 'air', type: 'fighter', stand: 'fighter' },
+  { game: 'synthland', domain: 'ground', type: 'mbt', stand: 'mbt' },
+];
+for (const g of GAMES) {
+  put(`${g.game}/map1/map1.glb`, glb(400));
+  put(`${g.game}/catalog.json`, JSON.stringify({ format: '3dheat-catalog', version: 1, game: g.game, items: ['a', 'b', 'c'].map((u) => ({ id: `${g.game}_${u}`, name: `${g.game} ${u}`, kind: g.type, domain: g.domain })) }));
+  const units = {};
+  for (const u of ['a', 'b', 'c', 'huge']) {
+    units[`${g.game}_${u}`] = { file: `${g.game}_${u}.glb`, name: `${g.game} ${u}`, domain: g.domain, type: g.type, kind: g.type };
+    put(`model-packs/${g.game}/${g.game}_${u}.glb`, glb(6, u === 'huge' ? 4 << 20 : 2000));
+  }
+  put(`model-packs/${g.game}/model-pack.json`, JSON.stringify({ format: '3dheat-model-pack', version: 1, game: g.game, units }));
+}
+console.log(`SHARE_ROOT ${ROOT}`);
+
+/** A match of `units` (the data's `vehicle` names), a minute of circles. */
+function csv(units) {
+  const rows = ['t,player,vehicle,x,y,z'];
+  for (let i = 0; i < 120; i++)
+    units.forEach((u, p) => {
+      const a = i / 20 + p;
+      rows.push(`${(i / 2).toFixed(1)},p${p},${u},${(Math.cos(a) * (60 + p * 10)).toFixed(2)},${(Math.sin(a) * (60 + p * 10)).toFixed(2)},0`);
+    });
+  return rows.join('\n') + '\n';
+}
+
+// ------------------------------------------------------------ the server and the bad line
+const state = mkdtempSync(join(tmpdir(), 'heat3d-sharemodels-state-'));
+const server = spawn(
+  serveBin(),
+  ['serve', '--plain-http', '--port', String(PORT), '--test-cost', '--password-env', 'HEAT3D_SMOKE_PW', '--allow-origin', new URL(APP).origin, '--state-dir', state, '--name', 'Models smoke', '--catalog', ROOT, '--max-per-addr', '16', '--no-update-check'],
+  { env: { ...process.env, HEAT3D_SMOKE_PW: PASSWORD }, stdio: ['ignore', 'pipe', 'pipe'] },
+);
+server.stderr.on('data', (d) => process.stderr.write(`[server] ${d}`));
+let up = false;
+for (let i = 0; i < 100 && !up; i++) {
+  try {
+    up = (await fetch(`${SERVER}/session.json`)).ok;
+  } catch {
+    await wait(100);
+  }
+}
+check('server answers', up);
+const line = await impair({ target: PORT, delay: Number(arg('delay', '80')), jitter: Number(arg('jitter', '40')), loss: Number(arg('loss', '0.03')), burst: 0.02 });
+const REMOTE = `http://127.0.0.1:${line.port}`;
+
+// ------------------------------------------------------------ the browsers
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--renderer-process-limit=2', '--num-raster-threads=2'] });
+const errors = [];
+/** `packs`: whether this person's own page has the packs (the host's dev server does; members have none). */
+async function open(label, server, packs) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const page = await ctx.newPage();
+  const fetched = [];
+  if (!packs) for (const r of ['figure-pack', 'model-pack', 'catalog', 'unit-catalogs']) await ctx.route(`**/__heat3d/${r}*`, (x) => x.fulfill({ status: 204, body: '' }));
+  page.on('request', (r) => {
+    const m = /\/a\/([0-9a-f]{64})/.exec(r.url());
+    if (m) fetched.push(m[1]);
+  });
+  page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));
+  page.on('console', (m) => m.type() === 'error' && !/WebSocket|Failed to load resource|favicon/.test(m.text()) && errors.push(`${label}: ${m.text()}`));
+  await page.goto(`${APP}?backend=webgl2&session=${encodeURIComponent(server)}#join`, { waitUntil: 'commit', timeout: 180_000 });
+  await page.waitForFunction(() => !!window.__heat3dSession?.room && !!window.__3dheat_engine, null, { timeout: 600_000 });
+  return { label, page, ctx, fetched };
+}
+const S = (v, fn, a) => v.page.evaluate(fn, a);
+const shot = async (v, name) => SHOTS && (await v.page.screenshot({ path: join(SHOTS, `${name}.png`) }));
+const until = async (v, fn, a, ms = 30_000) => {
+  try {
+    await v.page.waitForFunction(fn, a, { timeout: ms, polling: 200 });
+    return true;
+  } catch {
+    return false;
+  }
+};
+const okConfirms = async (v, n = 4) => {
+  for (let i = 0; i < n; i++) {
+    await wait(500);
+    const b = v.page.locator('.confirm .dialog-actions button.primary');
+    if (await b.isVisible().catch(() => false)) await b.click();
+  }
+};
+/** The page's loaded data: a match as a CSV file, as a folder pick hands it over. */
+const loadData = (v, name, text) =>
+  S(
+    v,
+    async ({ name, text }) => {
+      const { handPicked } = await import('/src/session/dataRefs.ts');
+      handPicked([{ file: new File([text], name, { type: 'text/csv' }), relativePath: name }], true);
+    },
+    { name, text },
+  );
+const rows = (v) => S(v, async () => (await import('/src/state/store.ts')).useStore.getState().dataset?.count ?? 0);
+/** The pack models the page draws the loaded data with (game:unit), and the units it draws as stand-ins. */
+const drawn = (v) =>
+  S(v, async () => {
+    const d = (await import('/src/state/store.ts')).useStore.getState().dataset;
+    const n = (await import('/src/session/neededModels.ts')).modelNeedsOf(d);
+    return { models: [...n.byGame].flatMap(([g, s]) => [...s].map((u) => `${g}:${u}`)).sort(), standIns: n.standIns };
+  });
+
+const host = await open('host', SERVER, true);
+await host.page.fill('.session-join input[autocomplete="nickname"]', 'Hosty');
+await host.page.getByTestId('session-host-here').click();
+check('the host is in', await until(host, () => window.__heat3dSession.store.getState().role === 'host'));
+const members = [];
+for (const name of ['Alice', 'Bob']) {
+  const v = await open(name, REMOTE, false);
+  await v.page.fill('.session-join input[autocomplete="nickname"]', name);
+  await v.page.fill('.session-join input[type="password"]', PASSWORD);
+  await v.page.locator('.session-join button[type="submit"]').click();
+  members.push(v);
+}
+check('the members wait for the host', await until(host, () => window.__heat3dSession.store.getState().waiting.length === 2));
+for (let i = 0; i < 2; i++) {
+  await host.page.locator('.session-sec button.primary.small', { hasText: /Let in/ }).first().click();
+  await wait(500);
+}
+for (const v of members) check(`${v.label} is in over the bad line`, await until(v, () => window.__heat3dSession.store.getState().state === 'joined', null, 60_000));
+
+// ------------------------------------------------------------ the host loads a level and a match
+await S(host, async () => {
+  const c = await import('/src/ui/panels/CatalogSection.tsx');
+  const l = await import('/src/ui/panels/autoLevel.tsx');
+  const it = await c.catalogLevel((i) => i.name === 'map1' && i.game === 'synthsea');
+  if (it) await l.loadCatalogLevel(it, true);
+});
+await loadData(host, 'match1.csv', csv(['synthsea_a', 'synthsea_b', 'patrol-boat']));
+check('the host has the match', await until(host, () => import('/src/state/store.ts').then((m) => (m.useStore.getState().dataset?.count ?? 0) > 0), null, 60_000));
+const hostDrawn = await drawn(host);
+check('the host draws the two units with the pack, the third as a stand-in', hostDrawn.models.join() === 'synthsea:synthsea_a,synthsea:synthsea_b' && hostDrawn.standIns.join() === 'patrol-boat', JSON.stringify(hostDrawn));
+check('the room asks for the two models only, at their size', await until(host, () => {
+  const n = window.__heat3dSession.room.useRoom.getState().doc.needs.find((x) => x.kind === 'model-pack');
+  return !!n && n.units === 2 && n.size > 4000 && n.size < 1 << 20;
+}), JSON.stringify(await S(host, () => window.__heat3dSession.room.useRoom.getState().doc.needs)));
+
+// ------------------------------------------------------------ the host's panel
+await S(host, () => window.__heat3dSession.store.getState().setPanel(true));
+const title = await host.page.getByTestId('share-pick-title').textContent({ timeout: 10_000 }).catch(() => '');
+check('the share list shows the loaded game only, and says so', /for/.test(title) && !/synthair|synthland/i.test(title), title);
+await host.page.getByTestId('share-pick-title').click();
+const listed = async () => (await host.page.getByTestId('share-can').textContent()) ?? '';
+check('only the loaded game\'s items are listed', !/synthair|synthland/.test(await listed()), await listed());
+await host.page.getByTestId('share-all-games').check();
+check('"Show all games" lists every game', /synthair/.test(await listed()) && /synthland/.test(await listed()));
+await host.page.getByTestId('share-all-games').uncheck();
+const plan = (await host.page.getByTestId('pack-plans').textContent({ timeout: 10_000 }).catch(() => '')) ?? '';
+check('the panel says where the pack is, what the data needs and how long members take', /model-packs\/synthsea/.test(plan) && /2 models needed/.test(plan) && /about/.test(plan), plan);
+await shot(host, '01-host-panel');
+
+// ------------------------------------------------------------ share, members download
+check('the host is asked to share', await until(host, () => !!document.querySelector('[data-testid="room-host-ask"]'), null, 60_000));
+await host.page.getByTestId('room-host-share').click();
+await okConfirms(host);
+const shared = async () => S(host, () => window.__heat3dSession.room.useShareIndex.getState().index?.shared ?? []);
+check('the pack is shared in part: 2 of 4 models', await until(host, () => (window.__heat3dSession.room.useShareIndex.getState().index?.shared ?? []).some((s) => s.kind === 'model-pack' && s.units === 2 && s.of === 4), null, 30_000), JSON.stringify((await shared()).map((s) => [s.kind, s.units, s.of, s.size])));
+const packItem = (await shared()).find((s) => s.kind === 'model-pack');
+check('the shared pack is small: the big unit stays home', !!packItem && packItem.size < 1 << 20, String(packItem?.size));
+for (const v of members) {
+  check(`${v.label} is asked to download`, await until(v, () => !!document.querySelector('[data-testid="room-member-ask"]'), null, 60_000));
+  await v.page.getByTestId('room-member-yes').click();
+}
+for (const v of members) {
+  check(`${v.label} has the host's match`, await until(v, () => import('/src/state/store.ts').then((m) => (m.useStore.getState().dataset?.count ?? 0) > 0), null, 120_000), String(await rows(v)));
+  check(`${v.label}: the units switch to the shared models without a reload`, await until(v, async () => {
+    const d = (await import('/src/state/store.ts')).useStore.getState().dataset;
+    const n = (await import('/src/session/neededModels.ts')).modelNeedsOf(d);
+    return n.byGame.get('synthsea')?.size === 2;
+  }, null, 120_000), JSON.stringify(await drawn(v)));
+  check(`${v.label}: the panel names the stand-in and why`, await until(v, () => /patrol-boat/.test(document.querySelector('[data-testid="stand-ins"]')?.textContent ?? '') && !!document.querySelector('[data-testid="stand-ins"] [data-why="host"]'), null, 20_000));
+}
+await S(members[0], () => window.__heat3dSession.store.getState().setPanel(true));
+await shot(members[0], '02-member-standins');
+
+// ------------------------------------------------------------ new data: one more model
+for (const v of members) v.fetched.length = 0;
+await loadData(host, 'match2.csv', csv(['synthsea_a', 'synthsea_b', 'synthsea_c', 'patrol-boat']));
+check('the host has the second match', await until(host, async () => {
+  const n = (await import('/src/session/neededModels.ts')).modelNeedsOf((await import('/src/state/store.ts')).useStore.getState().dataset);
+  return n.byGame.get('synthsea')?.size === 3;
+}, null, 60_000));
+check('the panel offers the one more model the new data needs', await until(host, () => /1 more model/.test(document.querySelector('[data-testid="pack-share-needed"]')?.textContent ?? ''), null, 30_000), (await host.page.getByTestId('pack-plans').textContent().catch(() => '')) ?? '');
+await shot(host, '03-host-more');
+await host.page.getByTestId('pack-share-needed').click();
+await okConfirms(host);
+check('the pack is shared with 3 models now, one item', await until(host, () => {
+  const s = (window.__heat3dSession.room.useShareIndex.getState().index?.shared ?? []).filter((x) => x.kind === 'model-pack');
+  return s.length === 1 && s[0].units === 3;
+}, null, 30_000));
+// The data changed too: the host shares it (asked), each member takes it.
+if (await until(host, () => !!document.querySelector('[data-testid="room-host-ask"]'), null, 30_000)) {
+  await host.page.getByTestId('room-host-share').click();
+  await okConfirms(host);
+}
+for (const v of members) {
+  const asked = await until(v, () => !!document.querySelector('[data-testid="room-member-ask"]'), null, 60_000);
+  const text = asked ? ((await v.page.getByTestId('room-member-ask').textContent().catch(() => '')) ?? '') : '';
+  check(`${v.label} is not asked about the models again (only the new match)`, !/unit models/.test(text), text);
+  if (asked) await v.page.getByTestId('room-member-yes').click();
+  check(`${v.label}: the third unit switches to its model by itself`, await until(v, async () => {
+    const d = (await import('/src/state/store.ts')).useStore.getState().dataset;
+    const n = (await import('/src/session/neededModels.ts')).modelNeedsOf(d);
+    return n.byGame.get('synthsea')?.size === 3;
+  }, null, 120_000), JSON.stringify(await drawn(v)));
+}
+const newPack = (await shared()).find((s) => s.kind === 'model-pack');
+const packHashes = await S(host, async (m) => {
+  const r = await fetch(`${m.server}/a/${m.manifest}`, { headers: { Authorization: `Bearer ${(await import('/src/session/client.ts')).session.token()}` } });
+  return ((await r.json()).files ?? []).map((f) => f.hash);
+}, { server: SERVER, manifest: newPack?.manifest ?? '' }).catch(() => []);
+for (const v of members) {
+  const fromPack = v.fetched.filter((h) => h === newPack?.manifest || packHashes.includes(h));
+  check(`${v.label} fetched only the new model and the pack's new list`, fromPack.length === 2, `${fromPack.length} of the pack's files fetched`);
+}
+await shot(members[1], '04-member-third');
+
+check('no page errors', errors.length === 0, errors.slice(0, 5).join(' | '));
+await browser.close();
+line.close();
+server.kill();
+rmSync(state, { recursive: true, force: true });
+const failed = results.filter((r) => !r.ok);
+console.log(`${results.length - failed.length}/${results.length} passed`);
+process.exit(failed.length ? 1 : 0);
