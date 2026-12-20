@@ -164,3 +164,37 @@ describe('placed gadget rows that are no places', () => {
     expect([0, 1, 2, 3, 4].map((r) => placedAt(d, r))).toEqual([true, false, false, false, false]);
   });
 });
+
+describe('a placed gadget destroyed or picked up', () => {
+  it('is gone from the row that says so, by its track named in the detail', () => {
+    // Ash's body at 1-9 s, her barbed wire placed at 2 s, destroyed at 5 s (a use row at her body names it).
+    const d = {
+      count: 5,
+      time: new Float64Array([1, 2, 3, 5, 9]),
+      px: new Float32Array([10, 14, 14, 10, 10]),
+      py: new Float32Array([0, 0, 0, 0, 0]),
+      pz: new Float32Array([5, 7, 7, 5, 5]),
+      yaw: new Float32Array(5),
+      personId: new Uint32Array([0, 1, 1, 0, 0]),
+      personLabels: ['Ash', 'Ash · gadget 1'],
+      personTeam: new Uint8Array([0, 0]),
+      sessionId: new Uint32Array(5),
+      attrs: [
+        cat('pawn', ['operator', 'gadget'], [0, 1, 1, 0, 0]),
+        cat('operator', ['Ash'], [0, 0, 0, 0, 0]),
+        cat('primaryClass', ['assault rifle'], [0, 0, 0, 0, 0]),
+        cat('gadgetType', ['', 'Barbed Wire'], [0, 1, 1, 0, 0]),
+        cat('event', ['position', 'gadget', 'gadget_destroyed'], [0, 1, 1, 2, 0]),
+        cat('track', ['Ash', 'Ash gadget 1.1'], [0, 1, 1, 0, 0]),
+        cat('detail', ['', '{"object": "Ash gadget 1.1"}'], [0, 0, 0, 1, 0]),
+        { name: 'round', kind: 'number', data: new Float32Array([1, 1, 1, 1, 1]), min: 1, max: 1 },
+      ],
+    } as unknown as Dataset;
+    const ix = placedGadgets(d)!;
+    expect(ix.items.length).toBe(1);
+    expect(ix.items[0].end).toBe(5);
+    const count = (time: number) => drawPlacedGadgets(d, new InstanceBatches(), { time, session: -1, scale: 1, template: (k) => CATALOG[k]?.build() ?? null });
+    expect(count(4)).toBe(1);
+    expect(count(6)).toBe(0);
+  });
+});

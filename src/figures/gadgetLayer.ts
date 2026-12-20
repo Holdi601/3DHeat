@@ -9,7 +9,9 @@
  * Rows whose position is the origin or nowhere near the level (a gadget
  * object before it is placed is written at 0, 0 or far below) are left out,
  * and so a gadget is never drawn moving: each frame it stands at its latest
- * row, a jump is a jump.
+ * row, a jump is a jump. A gadget the table says was destroyed or picked up
+ * (a `gadget_destroyed` / `gadget_pickup` row whose `detail` names its
+ * `track`, `{"object": "<track>"}`) is gone from then on.
  *
  * Built once per dataset; a frame walks the gadgets that have started, a few
  * hundred in a match, and adds each as an instance of its figure's mesh.
@@ -20,7 +22,7 @@ import type { Frame3 } from '../race/geometry';
 import { teamMemberColor } from '../render/colors';
 import { poseFrame, type Template } from './kit';
 import { meshOf, type InstanceBatches } from './instances';
-import { placedFigure, tacticalColumns } from './tactical';
+import { placedFigure, tacticalColumns, textAt } from './tactical';
 
 interface Placed {
   /** Its rows with a real position, in time order, and their times. */
@@ -99,6 +101,13 @@ function* placedSteps(d: Dataset): Generator<void, Index | null, void> {
     const round = d.attrs.find((a) => a.kind === 'number' && /^round$/i.test(a.name.trim()));
     const rnd = round ? (round.data as Float32Array) : null;
     const sess = d.sessionId;
+    // When a gadget was destroyed or picked up, by its track's name (the use row's detail names it).
+    const ev = d.attrs.find((a) => a.kind === 'category' && /^event$/i.test(a.name.trim())) ?? null;
+    const detail = d.attrs.find((a) => a.kind === 'category' && /^detail$/i.test(a.name.trim())) ?? null;
+    const track = d.attrs.find((a) => a.kind === 'category' && /^track$/i.test(a.name.trim())) ?? null;
+    const gone = new Map<string, number[]>();
+    const isGone = ev ? ev.categories!.map((l) => /^gadget_(destroyed|pickup)$/i.test(l.trim())) : [];
+    const goneObject = detail ? detail.categories!.map((l) => /"object"\s*:\s*"([^"]+)"/.exec(l)?.[1] ?? '') : [];
     // When each round ends: its last row of any kind. Numbers only: this walks every row, on the frame that first needs it.
     const roundEnd = new Map<number, number>();
     const roundKey = (r: number) => (sess ? sess[r] : 0) * 65536 + (rnd ? rnd[r] : 0);
@@ -115,6 +124,14 @@ function* placedSteps(d: Dataset): Generator<void, Index | null, void> {
         lastEnd = roundEnd.get(k) ?? -Infinity;
       }
       if (t > lastEnd) lastEnd = t;
+      if (ev && detail && isGone[(ev.data as Uint32Array)[r]]) {
+        const name = goneObject[(detail.data as Uint32Array)[r]];
+        if (name) {
+          const at = gone.get(name);
+          if (at) at.push(t);
+          else gone.set(name, [t]);
+        }
+      }
       if (!isGadget[pawnIds[r]] || !placedAt(d, r)) continue;
       // One gadget: its track in its session (the load gives every object a track of its own, `data/objectTracks.ts`).
       const g = (d.personId ? d.personId[r] : 0) * 65536 + (sess ? sess[r] : 0);
@@ -127,10 +144,15 @@ function* placedSteps(d: Dataset): Generator<void, Index | null, void> {
     for (const rows of groups.values()) {
       rows.sort((a, b) => d.time![a] - d.time![b]);
       const first = rows[0];
+      const lastT = d.time[rows[rows.length - 1]];
+      let end = Math.max(roundEnd.get(roundKey(rows[rows.length - 1])) ?? lastT, lastT);
+      // Destroyed or picked up: gone at the first such row after it was put out (and after its last row).
+      const ends = track ? gone.get(textAt(track, first)) : undefined;
+      if (ends) for (const t of ends) if (t >= lastT && t < end) end = t;
       items.push({
         rows: Uint32Array.from(rows),
         times: Float64Array.from(rows.map((r) => d.time![r])),
-        end: Math.max(roundEnd.get(roundKey(rows[rows.length - 1])) ?? d.time[rows[rows.length - 1]], d.time[rows[rows.length - 1]]),
+        end,
         session: sess ? sess[first] : -1,
         figure: placedFigure(c, first),
         person: d.personId ? d.personId[first] : 0,
