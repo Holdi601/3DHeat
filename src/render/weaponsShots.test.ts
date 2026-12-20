@@ -115,4 +115,28 @@ describe('a salvo', () => {
     // The main guns' arc is drawn behind the shell: more of it.
     expect(main.count).toBeGreaterThan(aa.count);
   });
+
+  it("flies a shell with no impact of its own to its aim point (heat3d-wows 0.11 toX/Y/Z), at its muzzle speed, on its arc", () => {
+    const n = 3;
+    const cat = (name: string, values: string[]): AttributeColumn => {
+      const labels = [...new Set(values)];
+      return { name, kind: 'category', data: Uint32Array.from(values.map((v) => labels.indexOf(v))), min: 0, max: labels.length - 1, categories: labels };
+    };
+    const num = (name: string, v: number[]) => ({ name, kind: 'number', data: Float32Array.from(v), min: 0, max: 1 }) as AttributeColumn;
+    const d = {
+      id: 'aimed', name: 'aimed', count: n, px: new Float32Array(n), py: new Float32Array(n), pz: new Float32Array(n),
+      time: Float32Array.from([0, 0, 30]), personId: new Uint32Array(n), personLabels: ['ship'], personShared: null, sessionId: null, lifetime: null,
+      yaw: new Float32Array(n).fill(1), pitch: new Float32Array(n).fill(0.2),
+      bounds: { minX: -1e5, minY: 0, minZ: -1e5, maxX: 1e5, maxY: 1e4, maxZ: 1e5 }, timeRange: [0, 30],
+      attrs: [cat('event', ['position', 'shot', 'position']), cat('weapon', ['', 'main_gun', '']), num('value', [NaN, 900, NaN]), num('toX', [NaN, 9000, NaN]), num('toY', [NaN, 0, NaN]), num('toZ', [NaN, 0, NaN])],
+    } as unknown as Dataset;
+    // 9 km at 900 m/s: 10 s in the air; halfway at 5 s, at the top of the arc (g 10^2 / 8, about 123 m).
+    const mid = draw(d, 5);
+    expect(highest(mid)).toBeGreaterThan(100);
+    expect(highest(mid)).toBeLessThan(140);
+    let xs = 0;
+    for (let i = 0; i < mid.count; i++) xs = Math.max(xs, mid.data[i * 7]);
+    expect(xs).toBeGreaterThan(4000);
+    expect(xs).toBeLessThan(5000);
+  });
 });

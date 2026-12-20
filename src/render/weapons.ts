@@ -120,7 +120,7 @@ interface Shot {
  */
 export type GunClass = 'main' | 'secondary' | 'aa' | 'torpedo' | '';
 export function gunClassOf(word: string): GunClass {
-  const w = word.trim().toLowerCase();
+  const w = word.trim().toLowerCase().replace(/[_-]+/g, ' ');
   if (!w) return '';
   if (/torpedo/.test(w)) return 'torpedo';
   if (/\b(aa|aaa|anti.?air(craft)?|flak|air.?defen[cs]e)\b/.test(w)) return 'aa';
@@ -306,6 +306,9 @@ function* eventsSteps(d: Dataset, units: number, motion: MotionModel | null, kin
   const isImpact = labels.map((l) => IMPACT.test(l));
   const isMuzzle = labels.map((l) => MUZZLE.test(l));
   const target = [numeric(d, /^target.?x$/i), numeric(d, /^target.?y$/i), numeric(d, /^target.?z$/i)];
+  // Where a shot is meant to land, on the row where it is fired (World of Warships' aim point, heat3d-wows 0.11).
+  const aimTo = [numeric(d, /^to.?x$/i), numeric(d, /^to.?y$/i), numeric(d, /^to.?z$/i)];
+  const flightCol = numeric(d, /^(flight.?time|time.?left|flight.?s)$/i);
   const isHit = labels.map((l) => HIT.test(l));
   const isDeath = labels.map((l) => DEATH.test(l));
   const isKill = labels.map((l) => KILL.test(l));
@@ -362,7 +365,15 @@ function* eventsSteps(d: Dataset, units: number, motion: MotionModel | null, kin
       const sid = shotCol ? shotCol[r] : NaN;
       // A WoT shot that has its tracer: the tracer is drawn.
       if (/^shot$/i.test(labels[id]) && Number.isFinite(sid) && tracerIds.has(sid)) continue;
-      const end = Number.isFinite(sid) ? impactAt.get(sid) : undefined;
+      let end = Number.isFinite(sid) ? impactAt.get(sid) : undefined;
+      // No impact tied to it: where it was aimed, where the row says.
+      const toX = aimTo[0] ? aimTo[0][r] : NaN;
+      let aimed = false;
+      if (!end && Number.isFinite(toX) && aimTo[1] && aimTo[2]) {
+        const w = dataToWorld({ x: toX, y: aimTo[1][r], z: aimTo[2][r] }, d.axes);
+        end = [w.x, w.y, w.z];
+        aimed = true;
+      }
       const o: Vec3 = [d.px[r], d.py[r], d.pz[r]];
       let dir = directionOf(d, r);
       let range = 0;
@@ -376,9 +387,12 @@ function* eventsSteps(d: Dataset, units: number, motion: MotionModel | null, kin
       const kind = kindOfRow(r);
       const person = kind ? CATALOG[kind]?.domain === 'person' : false;
       const torpedo = TORPEDO_SHOT.test(labels[id]);
-      const v = valueCol ? valueCol[r] / units : NaN;
-      // A speed where the row gives one (a WoT tracer's, a WoWs shell's), else the weapon's kind.
-      const speed = (Number.isFinite(v) && v > 30 && v < 3000 ? v : torpedo ? 30 : person ? 2500 : 850) * units;
+      const raw = valueCol ? valueCol[r] : NaN;
+      const v = raw / units;
+      // A speed where the row gives one (a WoT tracer's in data units a second; a WoWs shell's muzzle speed, m/s, when
+      // that cannot be data units), else the weapon's kind.
+      const ms = Number.isFinite(v) && v > 30 && v < 3000 ? v : Number.isFinite(raw) && raw > 30 && raw < 3000 ? raw : NaN;
+      const speed = (Number.isFinite(ms) ? ms : torpedo ? 30 : person ? 2500 : 850) * units;
       // A row at the hit, with where it struck (in the table's own frame): fired range / speed before,
       // from where the shooter was then.
       const tx = target[0] ? target[0][r] : NaN;
@@ -400,11 +414,14 @@ function* eventsSteps(d: Dataset, units: number, motion: MotionModel | null, kin
       const gun: GunClass = torpedo ? 'torpedo' : gunClassOf(word ?? '');
       // Where its impact says when it landed: flown in that time, on the arc gravity gives a shell that long in
       // the air (a torpedo runs flat). A ship's salvo at 15 km is 10 s up, its arc some 120 m high.
-      const landed = end && Number.isFinite(sid) ? impactTime.get(sid) : undefined;
+      const flightSaid = flightCol ? flightCol[r] : NaN;
+      const landed = end && !aimed && Number.isFinite(sid) ? impactTime.get(sid) : Number.isFinite(flightSaid) && flightSaid > 0 ? t + flightSaid : undefined;
       let sp = speed;
       let arc = 0;
-      if (landed !== undefined && landed > t && range > 0) {
-        const flight = landed - t;
+      // Fired at an aim point with no time of flight: as long as its speed takes, on that arc.
+      const flightAt = landed !== undefined ? landed - t : aimed && range > 0 ? range / speed : NaN;
+      if (Number.isFinite(flightAt) && flightAt > 0 && range > 0) {
+        const flight = flightAt;
         sp = range / flight;
         if (!torpedo && flight > 1) arc = ((G * flight * flight) / 8) * units;
       }
