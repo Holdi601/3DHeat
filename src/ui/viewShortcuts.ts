@@ -393,6 +393,12 @@ export function viewKeyDown(ev: KeyboardEvent, acts: Record<string, Act>, hint: 
     ev.preventDefault();
     return true;
   }
+  // Esc with a marking tool in hand puts it down before it closes the pick card (`markOff` goes over `clear`).
+  if (placesOf(shortcut('markOff')!).includes(tab) && markKeyLive('markOff') && hitIndex('markOff', ev) >= 0) {
+    ev.preventDefault();
+    acts.markOff(ev, 0);
+    return true;
+  }
   for (const id of Object.keys(acts)) {
     const s = shortcut(id)!;
     if (!placesOf(s).includes(tab)) continue;

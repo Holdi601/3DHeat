@@ -295,6 +295,21 @@ describe('picking figures', () => {
     expect(fr.hit([0, 5000, 0], [0, -1, 0])).toBe(0);
     expect(fr.hit([200, 5000, -300], [0, -1, 0])).toBe(-1);
   });
+
+  it('says how far along the ray the figure is in world units, at any drawn size', () => {
+    const rows: Row[] = [{ p: 0, t: 0, x: 0, y: 2000, z: 0, yaw: 90 }];
+    const d = dataset(rows, ['Pilot7 #1']);
+    const fr = new FigureReplay();
+    const cubes = new Float32Array(CUBE_STRIDE);
+    cubes.set([d.px[0], d.py[0], d.pz[0], 1, 0, 0, d.yaw![0], 0], 0);
+    for (const scale of [1, 60, 250]) {
+      fr.build(d, cubes, 1, Int32Array.from([0]), { scale, unknown: 'box' });
+      const t = fr.entry(0, [0, 5000, 0], [0, -1, 0]);
+      // Entered from above: 3000 m down to the figure's centre, less its top half.
+      expect(t).toBeLessThanOrEqual(3000);
+      expect(t).toBeGreaterThan(3000 - 20 * scale);
+    }
+  });
 });
 
 describe('weapons', () => {

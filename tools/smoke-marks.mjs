@@ -50,6 +50,7 @@ await page.evaluate(async () => {
   s.setMode('team');
   await new Promise((r) => setTimeout(r, 600));
   const d = h.useStore.getState().dataset;
+  h.useStore.getState().patchTimeline({ mode: 'play' });
   h.useStore.getState().setPlaying(false);
   h.useStore.getState().seek((d.timeRange[0] + d.timeRange[1]) / 2);
   const eng = globalThis.__3dheat_engine;
@@ -64,14 +65,16 @@ async function unitOnScreen() {
     const eng = globalThis.__3dheat_engine;
     const [w, h] = eng.viewSize();
     let best = null;
-    for (const tr of eng.liveTracks) {
+    // Every unit of the data (the GPU may place them: the live track list is then empty).
+    const n = globalThis.__3dheat.useStore.getState().dataset.personLabels.length;
+    for (let person = 0; person < n; person++) {
       const fr = { x: 0, y: 0, z: 0, f: [1, 0, 0], u: [0, 1, 0], scale: 1 };
-      if (!eng.unitFrame(tr.person, fr)) continue;
+      if (!eng.unitFrame(person, fr)) continue;
       const p = eng.project(fr.x, fr.y, fr.z);
       if (!p || p.x < 200 || p.y < 200 || p.x > w - 200 || p.y > h - 150) continue;
-      if (eng.figureAt(p.x, p.y) !== tr.person) continue;
+      if (eng.figureAt(p.x, p.y) !== person) continue;
       const d = Math.hypot(p.x - w / 2, p.y - h / 2);
-      if (!best || d < best.d) best = { person: tr.person, x: p.x, y: p.y, d };
+      if (!best || d < best.d) best = { person, x: p.x, y: p.y, d };
     }
     return best;
   });
@@ -119,9 +122,13 @@ await step('the line stays on the unit while the replay plays and when scrubbed 
       const fr = { x: 0, y: 0, z: 0, f: [1, 0, 0], u: [0, 1, 0], scale: 1 };
       eng.unitFrame(person, fr);
       const r = s.on[0].rel;
-      // The first point where the unit's frame puts it, and the unit: their distance must not change.
-      const k = fr.scale;
-      return { unit: [fr.x, fr.z], off: Math.hypot(r[0], r[1], r[2]) * k, t: eng.live.playhead };
+      // The first point where the unit's frame puts it now: on screen it must still lie on that unit's
+      // figure. (Its distance from the unit's centre grows and shrinks with the figure, which is drawn
+      // bigger than true size when far away, so that distance is not what stays.)
+      const { toWorld } = await import('/src/marks/frame.ts');
+      const w = toWorld(fr, r[0], r[1], r[2]);
+      const p = eng.project(w.x, w.y, w.z);
+      return { unit: [fr.x, fr.z], on: p ? eng.figureAt(p.x, p.y) : null, t: eng.live.playhead };
     }, unit.person);
   const a = await sample();
   await page.evaluate(() => globalThis.__3dheat.useStore.getState().setPlaying(true));
@@ -134,7 +141,7 @@ await step('the line stays on the unit while the replay plays and when scrubbed 
   const drawn = await page.evaluate(() => document.querySelectorAll('svg.session-marks .mark-stroke:not(.draft)').length);
   expect(drawn === 1, `${drawn} lines drawn`);
   expect(b.t !== a.t, 'the replay did not play');
-  expect(Math.abs(b.off - a.off) < 1e-3 * Math.max(1, a.off) && Math.abs(c.off - a.off) < 1e-3 * Math.max(1, a.off), `offset ${a.off} / ${b.off} / ${c.off}`);
+  expect(a.on === unit.person && b.on === unit.person && c.on === unit.person, `the line's start lies on unit ${a.on} / ${b.on} / ${c.on}, not ${unit.person}`);
   return `unit moved ${Math.hypot(b.unit[0] - a.unit[0], b.unit[1] - a.unit[1]).toFixed(1)} units, the mark with it`;
 });
 

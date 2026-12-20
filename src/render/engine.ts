@@ -35,7 +35,7 @@ import { HitMarkLayer, hitMarksStep, stepStats, type MarkPose, type MarkView } f
 import { forgetGpuTrackStore, gpuTrackStoreSliced, keyTime, registeredGpuTrackStore, rowOfKey, trackFloats, TRACK_U32, type GpuTrackStore } from './gpuTracks/store';
 import { emptyPose, evaluateTrack, heldFor } from './gpuTracks/evaluate';
 import { rotateByQuat, type UnitFrame } from '../marks/frame';
-import { plainLeft, toolTakesPress } from '../marks/press';
+import { marksTakeUndo, plainLeft, toolTakesPress } from '../marks/press';
 import { poseHeld } from '../marks/hold';
 import { AllTracks } from './gpuTracks/allTracks';
 import { isOverlay } from '../match/overlay';
@@ -1281,6 +1281,9 @@ export class Engine {
     };
     const onKey = (e: KeyboardEvent) => {
       if (!this.volumesLive()) return;
+      // Undo and redo are the marks' while the marking bar is open, unless a volume is being worked on.
+      const vs = useVolumeStore.getState();
+      if (marksTakeUndo(e, !!vs.drawing || !!vs.selected || g.busy)) return;
       // Not while typing, and a letter only with the view focused (ui/viewKeys.ts).
       if (!viewKey(e)) return;
       if (g.key(e)) {

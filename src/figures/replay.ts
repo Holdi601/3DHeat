@@ -966,8 +966,10 @@ function entry(p: { fr: Frame3; scale: number; min: Vec3; max: Vec3 }, origin: V
     t1 = Math.min(t1, b);
     if (t0 > t1) return Infinity;
   }
-  // In template metres along a unit-length ray scaled by 1/scale: back to world distance.
-  return t0 * p.scale;
+  // Origin and direction were both divided by the scale, so the ray's parameter is
+  // still the world distance along the unit-length ray (times the scale it was
+  // the scale squared too far: a click on a figure grown large landed far past it).
+  return t0;
 }
 /** A swing-wing figure's name in a state. */
 function named(kind: string, state: Sweep | null): string {

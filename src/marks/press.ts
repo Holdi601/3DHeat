@@ -1,3 +1,6 @@
+import { useMarks } from '../session/marks';
+import { hit } from '../ui/shell/shortcuts';
+
 /**
  * Which presses a drawing tool takes: the plain left button only. With Shift,
  * Ctrl, Alt or Meta held, and every other button, the press stays the
@@ -24,4 +27,15 @@ export function toolTakesPress(
   if (plainLeft(e) && marking) return true;
   if (tab !== 'plan') return false;
   return (e.shiftKey && boardTool === 'select') || (boardTool === 'draw' && plainLeft(e));
+}
+
+/**
+ * Whether `Ctrl+Z` / `Ctrl+Y` are the marks' now: with the marking bar open or a tool in hand, and no
+ * volume being drawn or selected (the volumes' own undo goes first then, `shortcuts.ts` `volUndo` over
+ * `markUndo`).
+ */
+export function marksTakeUndo(e: Pick<KeyboardEvent, 'code' | 'key' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>, volumeBusy: boolean): boolean {
+  if (volumeBusy || !(hit('markUndo', e) || hit('markRedo', e))) return false;
+  const m = useMarks.getState();
+  return m.bar || m.tool !== 'off';
 }
