@@ -18,7 +18,7 @@
   animation: pop-in var(--motion-base) var(--motion-ease);
 }
 
-:root[data-quality='low'] .restored-bar {
+:root[data-quality="low"] .restored-bar {
   backdrop-filter: none;
   background: var(--panel);
 }

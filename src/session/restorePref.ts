@@ -6,13 +6,13 @@
  * Kept in this browser's storage (the app's window has its own).
  */
 
-import { create } from 'zustand';
+import { create } from "zustand";
 
-const KEY = 'heat3d.restoreOnStart';
+const KEY = "heat3d.restoreOnStart";
 
 function storage(): Storage | null {
   try {
-    return typeof localStorage === 'undefined' ? null : localStorage;
+    return typeof localStorage === "undefined" ? null : localStorage;
   } catch {
     return null;
   }
@@ -20,7 +20,7 @@ function storage(): Storage | null {
 
 function read(s: Storage | null = storage()): boolean {
   try {
-    return s?.getItem(KEY) !== '0';
+    return s?.getItem(KEY) !== "0";
   } catch {
     return true;
   }
@@ -34,10 +34,13 @@ export function restoreOnStart(s: Storage | null = storage()): boolean {
 }
 
 /** Sets it, for this and every later start. */
-export function setRestoreOnStart(on: boolean, s: Storage | null = storage()): void {
+export function setRestoreOnStart(
+  on: boolean,
+  s: Storage | null = storage(),
+): void {
   try {
     if (on) s?.removeItem(KEY);
-    else s?.setItem(KEY, '0');
+    else s?.setItem(KEY, "0");
   } catch {
     /* not kept: this start only */
   }

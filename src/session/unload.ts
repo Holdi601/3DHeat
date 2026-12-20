@@ -8,23 +8,25 @@
  * the host's old data. What members loaded themselves stays theirs.
  */
 
-import { useStore } from '../state/store';
-import { noteDataFiles } from './dataRefs';
-import { clearLevelRequest } from './levelRequest';
-import { useSessionStore } from './store';
-import { forgetWorkspace, keepNow, useRestored } from './workspaceKeep';
+import { useStore } from "../state/store";
+import { noteDataFiles } from "./dataRefs";
+import { clearLevelRequest } from "./levelRequest";
+import { useSessionStore } from "./store";
+import { forgetWorkspace, keepNow, useRestored } from "./workspaceKeep";
 
 /** Whether this viewer is the host of a session it is in (its data is the session's). */
 function hosting(): boolean {
   const s = useSessionStore.getState();
-  return s.role === 'host' && (s.state === 'joined' || s.state === 'reconnecting');
+  return (
+    s.role === "host" && (s.state === "joined" || s.state === "reconnecting")
+  );
 }
 
 /** The session's data cleared (the host's): an empty one, read as none (`client.ts`, `info`). */
 async function clearSessionData(): Promise<void> {
   if (!hosting() || !useSessionStore.getState().info?.dataset) return;
-  const { session } = await import('./client');
-  session.dataset({ name: '', hash: '', size: 0, published: false });
+  const { session } = await import("./client");
+  session.dataset({ name: "", hash: "", size: 0, published: false });
 }
 
 /** The data put away: nothing drawn, nothing kept to load back at the next start. */
@@ -54,7 +56,7 @@ export async function startNew(): Promise<void> {
   unloadData();
   unloadLevel();
   forgetWorkspace();
-  const { showLoadGroup } = await import('../ui/panels/OpenData');
+  const { showLoadGroup } = await import("../ui/panels/OpenData");
   showLoadGroup();
 }
 
