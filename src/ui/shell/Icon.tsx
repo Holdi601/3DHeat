@@ -10,7 +10,8 @@ const PATHS = {
   match: 'M4 18l5-6 4 3 7-9M4 6h4M16 18h4',
   plan: 'M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2V6Zm5-2v14m6-12v14',
   vehicle: 'M3 15l2-5h14l2 5v3H3v-3Zm4-5 1.5-4h7L17 10M7 18v2m10-2v2',
-  globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-9-9h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z',
+  // The earth seen a little from above (World map tab): the parallels bow, so it reads as a 3D ball, not a flat web icon.
+  globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM3.3 10.2c5.3 2.4 12.1 2.4 17.4 0M4.6 16.3c4.4 1.9 10.4 1.9 14.8 0M12 3c2.4 2.6 3.6 5.6 3.6 9s-1.2 6.4-3.6 9c-2.4-2.6-3.6-5.6-3.6-9S9.6 5.6 12 3Z',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm5-2 4.5 4.5',
   help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-2.5-11.5a2.6 2.6 0 0 1 5 1c0 1.8-2.5 2.2-2.5 4M12 17.2v.1',
   settings:

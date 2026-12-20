@@ -32,10 +32,33 @@ export const FOV_Y = (45 * Math.PI) / 180;
 
 export const maxRange = (el: Ellipsoid) => el.a * 5;
 
-/** The tilt allowed at a range: none from space, up to 80 degrees near the ground. */
+/** Tilt allowed anywhere from this range down (country, region, city, street): the full 80 degrees. */
+export const FULL_TILT_RANGE = 600_000;
+/** From this range up (the whole earth) the view looks straight down. */
+export const NO_TILT_RANGE = 8_000_000;
+/** The most the view tips, near the ground. */
+export const MAX_TILT = (80 * Math.PI) / 180;
+/** The tilted 3D view a look with heights asks for (3D buildings, terrain), and the `I` key. */
+export const OBLIQUE_TILT = (55 * Math.PI) / 180;
+
+/**
+ * The tilt allowed at a range: the full 80 degrees from a country's height
+ * down to the street, fading smoothly to none as the whole earth comes into
+ * view. No step anywhere, so there is no height at which tilting stops dead.
+ */
 export function maxTilt(range: number): number {
-  const k = Math.max(0, Math.min(1, 1 - (range - 200_000) / 3_000_000));
-  return (80 * Math.PI) / 180 * k;
+  const x = Math.max(0, Math.min(1, (NO_TILT_RANGE - range) / (NO_TILT_RANGE - FULL_TILT_RANGE)));
+  return MAX_TILT * x * x * (3 - 2 * x);
+}
+
+/**
+ * The tilt the view has: the tilt asked for (`cam.tilt`), as far as the
+ * height allows. The asked tilt is kept as it is while zooming, so coming back
+ * down after zooming out tips the view back to where it was - it is never
+ * left stuck looking straight down.
+ */
+export function effectiveTilt(cam: Pick<GlobeCamera, 'tilt' | 'range'>): number {
+  return Math.min(cam.tilt, maxTilt(cam.range));
 }
 
 export interface CameraFrame {
@@ -61,8 +84,9 @@ export interface CameraFrame {
 export function cameraFrame(el: Ellipsoid, cam: GlobeCamera, width: number, height: number, fovY = FOV_Y, groundUnderEye = 0): CameraFrame {
   const b = enuBasis(cam.lat, cam.lon);
   const target = geodeticToEcef(el, cam.lat, cam.lon, cam.height);
-  const st = Math.sin(cam.tilt);
-  const ct = Math.cos(cam.tilt);
+  const tilt = effectiveTilt(cam);
+  const st = Math.sin(tilt);
+  const ct = Math.cos(tilt);
   const sh = Math.sin(cam.heading);
   const ch = Math.cos(cam.heading);
   const enu = (e: number, n: number, u: number): Vec3d => [
@@ -166,7 +190,7 @@ const clampLat = (lat: number) => Math.max(-89, Math.min(89, lat));
 /** Drags the ground under the pointer by (dx, dy) pixels. */
 export function panBy(el: Ellipsoid, cam: GlobeCamera, dx: number, dy: number, pixelScale: number): GlobeCamera {
   // Metres a pixel at the target; a tilted view reaches further for the same drag.
-  const mpp = cam.range / pixelScale / Math.max(0.3, Math.cos(cam.tilt));
+  const mpp = cam.range / pixelScale / Math.max(0.3, Math.cos(effectiveTilt(cam)));
   const sh = Math.sin(cam.heading);
   const ch = Math.cos(cam.heading);
   const e = -(dx * ch) * mpp + dy * sh * mpp;
@@ -188,12 +212,13 @@ export function zoomBy(el: Ellipsoid, cam: GlobeCamera, factor: number, toward?:
     lat = clampLat(cam.lat + (toward.lat - cam.lat) * k);
     lon = wrap(cam.lon + dl * k);
   }
-  return { ...cam, lat, lon, range, tilt: Math.min(cam.tilt, maxTilt(range)) };
+  // The asked tilt stays: the height alone decides how much of it shows (`effectiveTilt`).
+  return { ...cam, lat, lon, range };
 }
 
-/** Turns and tips the view. */
+/** Turns and tips the view, from the tilt it shows now (never from a hidden asked tilt above what the height allows). */
 export function orbitBy(cam: GlobeCamera, dHeading: number, dTilt: number): GlobeCamera {
-  const tilt = Math.max(0, Math.min(maxTilt(cam.range), cam.tilt + dTilt));
+  const tilt = dTilt === 0 ? cam.tilt : Math.max(0, Math.min(maxTilt(cam.range), effectiveTilt(cam) + dTilt));
   let heading = (cam.heading + dHeading) % (2 * Math.PI);
   if (heading < 0) heading += 2 * Math.PI;
   return { ...cam, heading, tilt };
@@ -218,11 +243,16 @@ export function flight(el: Ellipsoid, a: GlobeCamera, b: GlobeCamera, t: number)
     height: a.height + (b.height - a.height) * s,
     range,
     heading: a.heading + wrap(((b.heading - a.heading) * 180) / Math.PI) * (Math.PI / 180) * s,
-    tilt: Math.min(a.tilt + (b.tilt - a.tilt) * s, maxTilt(range)),
+    tilt: a.tilt + (b.tilt - a.tilt) * s,
   };
 }
 
-/** A view of a place from a sensible height for how exactly it was given. */
-export function viewOf(lat: number, lon: number, range: number): GlobeCamera {
-  return { lat, lon, height: 0, range, heading: 0, tilt: 0 };
+/** A view of a place from a sensible height for how exactly it was given, tilted as asked (radians). */
+export function viewOf(lat: number, lon: number, range: number, tilt = 0): GlobeCamera {
+  return { lat, lon, height: 0, range, heading: 0, tilt };
+}
+
+/** Sets the asked tilt (radians), within what the view can ever tip. */
+export function withTilt(cam: GlobeCamera, tilt: number): GlobeCamera {
+  return { ...cam, tilt: Math.max(0, Math.min(MAX_TILT, tilt)) };
 }

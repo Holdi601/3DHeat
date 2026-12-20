@@ -11,10 +11,15 @@
  *
  * Pass/fail (exit 1 on fail):
  *   - the globe draws, tiles arrive, the place is reached, the heat shows;
+ *   - the tab row marks exactly one tab, the World map one, also after a switch by keys;
+ *   - tilting by the real mouse and keys (right drag, Shift+drag, Shift+W,
+ *     the 3D button) works at street, city and region height, and a tilt is
+ *     not lost by zooming out to space and back (user 2026-12-20: "stuck top-down");
  *   - during the motion: frame work p99 under 12 ms and max under 40 ms (the
  *     globe's own CPU time per frame: tile choice, uploads, draw calls), and
  *     the time between frames p99 under 40 ms (allows the odd late vsync of a
- *     headless browser, never a stall).
+ *     headless browser, never a stall) - once for the flight with the stored
+ *     look, once tilted at street level with 3D buildings at High detail.
  * Screenshots go to outDir (default H:/temp/globe) for a human look.
  *
  * Hold E:/projects/3DHeat-Data/work/gpu-bench.lock while it runs (agent rules).
@@ -74,8 +79,16 @@ try {
   await page.waitForSelector('[data-usage="ws:globe"]', { timeout: 60_000 });
   // Past a first-run welcome, if any.
   await page.keyboard.press('Escape').catch(() => undefined);
-  await page.click('[data-usage="ws:globe"]');
+  // The way the user met two marked tabs: a click on one, then the World map by its key.
+  await page.click('[data-usage="ws:heat"]');
+  await page.keyboard.press('Control+Shift+6');
   await page.waitForFunction(() => !!globalThis.__globeCamera, null, { timeout: 30_000 });
+  const tabs = await page.evaluate(() => {
+    const bs = [...document.querySelectorAll('[role="tablist"] [role="tab"]')];
+    const looksOn = (b) => b.classList.contains('on') || (b.matches(':focus-visible') && getComputedStyle(b).boxShadow !== 'none');
+    return { on: bs.filter(looksOn).map((b) => b.textContent.trim()), selected: bs.filter((b) => b.getAttribute('aria-selected') === 'true').map((b) => b.textContent.trim()) };
+  });
+  check(tabs.on.length === 1 && tabs.selected.length === 1 && tabs.on[0] === tabs.selected[0] && /World map/.test(tabs.on[0]), `exactly one tab marked, the World map (${JSON.stringify(tabs)})`);
   const settle = async (ms = 45_000) => {
     const t0 = Date.now();
     await page.waitForTimeout(500);
@@ -87,6 +100,57 @@ try {
   };
   check(await settle(), 'the earth loads from space');
   await page.screenshot({ path: join(out, '1-space.png') });
+  check(await page.locator('.globe-tilt').isVisible(), 'the tilt control is on the view');
+
+  // Tilting by the real mouse and keys, at every height where 3D shows.
+  const canvas = page.locator('.globe-canvas');
+  const cb = await canvas.boundingBox();
+  const mid = { x: cb.x + cb.width / 2, y: cb.y + cb.height / 2 };
+  const tiltDeg = async () => (await page.evaluate(() => globalThis.__globeCamera.get().tilt)) * (180 / Math.PI);
+  const shownDeg = async () => page.evaluate(() => globalThis.__globeCamera.shownTilt());
+  const at = (range) => page.evaluate((r) => globalThis.__globeCamera.set({ lat: 48.8584, lon: 2.2945, range: r, tilt: 0, heading: 0 }), range);
+  const drag = async (button, shift) => {
+    if (shift) await page.keyboard.down('Shift');
+    await page.mouse.move(mid.x, mid.y);
+    await page.mouse.down({ button });
+    await page.mouse.move(mid.x, mid.y - 100, { steps: 8 });
+    await page.mouse.up({ button });
+    if (shift) await page.keyboard.up('Shift');
+  };
+  for (const [name, range] of [['street', 800], ['city', 15_000], ['region', 120_000]]) {
+    await at(range);
+    await drag('right', false);
+    const right = await tiltDeg();
+    await at(range);
+    await drag('left', true);
+    const shift = await tiltDeg();
+    await at(range);
+    await canvas.focus();
+    await page.keyboard.down('Shift');
+    await page.keyboard.down('KeyW');
+    await page.waitForTimeout(600);
+    await page.keyboard.up('KeyW');
+    await page.keyboard.up('Shift');
+    const keys = await tiltDeg();
+    await at(range);
+    await page.locator('.globe-tilt [data-usage="globe:3d"]').click();
+    await page.waitForTimeout(100);
+    const button = await tiltDeg();
+    check(right > 25 && shift > 25 && keys > 10 && button > 50, `tilt at ${name} height: right drag ${right.toFixed(0)}°, Shift+drag ${shift.toFixed(0)}°, Shift+W ${keys.toFixed(0)}°, 3D button ${button.toFixed(0)}°`);
+  }
+  // Tilted at a city, wheeled out to space and back in: still tilted, never stuck straight down.
+  await at(15_000);
+  await drag('right', false);
+  const before = await tiltDeg();
+  await page.mouse.move(mid.x, mid.y);
+  for (let i = 0; i < 30; i++) await page.mouse.wheel(0, 400);
+  await page.waitForTimeout(200);
+  const fromSpace = await shownDeg();
+  for (let i = 0; i < 60 && (await page.evaluate(() => globalThis.__globeCamera.get().range)) > 15_000; i++) await page.mouse.wheel(0, -400);
+  await page.waitForTimeout(200);
+  const back = await shownDeg();
+  check(fromSpace < 1 && Math.abs(back - before) < 1, `zoomed out the view looks down (${fromSpace.toFixed(1)}°), back in the tilt returns (${back.toFixed(1)}° of ${before.toFixed(1)}°)`);
+  await page.evaluate(() => globalThis.__globeCamera.set({ lat: 30, lon: 10, range: 18_000_000, tilt: 0, heading: 0 }));
 
   // A user types a place.
   const box = page.locator('.globe-goto input');
@@ -156,6 +220,40 @@ try {
   if (!sharp) console.log('state', JSON.stringify(await page.evaluate(() => globalThis.__globeCamera.state())));
   check(sharp, 'the view sharpens after the motion');
   await page.screenshot({ path: join(out, '5-after-motion.png') });
+  // Tilted at street level with 3D buildings at High detail (the user's setting, 2026-12-20): a turn and a pan.
+  await page.getByRole('button', { name: '3D buildings' }).click();
+  await page.getByRole('button', { name: 'High' }).click();
+  await page.evaluate(() => globalThis.__globeCamera.set({ lat: 48.8584, lon: 2.2945, range: 900, tilt: 1.15, heading: 0 }));
+  check(await settle(60_000), 'street-level buildings load at High');
+  await page.screenshot({ path: join(out, '5b-buildings-high-tilted.png') });
+  const tilted = await page.evaluate(async () => {
+    const g = globalThis.__globeCamera;
+    const log = globalThis.__globeFrames;
+    log.work.length = 0;
+    log.gap.length = 0;
+    const frames = (n, fn) =>
+      new Promise((res) => {
+        let i = 0;
+        const step = () => {
+          fn(i / (n - 1));
+          if (++i < n) requestAnimationFrame(step);
+          else res();
+        };
+        requestAnimationFrame(step);
+      });
+    await frames(360, (k) => g.set({ tilt: 1.15 + 0.2 * Math.sin(k * Math.PI * 2), heading: k * Math.PI * 2 }));
+    await frames(300, (k) => g.set({ lat: 48.8584 + 0.02 * k, lon: 2.2945 + 0.06 * k }));
+    return { work: [...log.work], gap: [...log.gap].slice(1) };
+  });
+  const rt = { frames: tilted.work.length, workP50: pct(tilted.work, 50), workP99: pct(tilted.work, 99), workMax: Math.max(...tilted.work), gapP50: pct(tilted.gap, 50), gapP99: pct(tilted.gap, 99), gapMax: Math.max(...tilted.gap) };
+  console.log('tilted buildings high', JSON.stringify(rt));
+  writeFileSync(join(out, 'frames-tilted-high.json'), JSON.stringify({ ...rt, limits: LIMITS }, null, 2));
+  check(rt.frames > 600, `frames drawn tilted with buildings at High (${rt.frames})`);
+  check(rt.workP99 < LIMITS.workP99, `tilted, High: frame work p99 ${rt.workP99.toFixed(2)} ms < ${LIMITS.workP99}`);
+  check(rt.workMax < LIMITS.workMax, `tilted, High: frame work max ${rt.workMax.toFixed(2)} ms < ${LIMITS.workMax}`);
+  check(rt.gapP99 < LIMITS.gapP99, `tilted, High: time between frames p99 ${rt.gapP99.toFixed(2)} ms < ${LIMITS.gapP99}`);
+  await page.getByRole('button', { name: 'Terrain' }).click();
+  await page.getByRole('button', { name: 'Normal' }).click();
   // Mountains in the terrain look, then the same with satellite pictures.
   await page.evaluate(() => globalThis.__globeCamera.set({ lat: 45.92, lon: 6.87, range: 9000, tilt: 1.2, heading: 2.6 }));
   check(await settle(60_000), 'mountain tiles load');

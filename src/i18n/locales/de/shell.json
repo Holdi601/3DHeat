@@ -308,5 +308,16 @@
   "shell.quit.data": "Die geladenen Daten und das Level werden geschlossen.",
   "shell.quit.dataKept": "Deine Daten und das Level kommen beim nächsten Start wieder.",
   "shell.quit.ok": "Beenden",
-  "shell.value.barSize": "Balkenbreite {value}"
+  "shell.value.barSize": "Balkenbreite {value}",
+  "shell.scope.globe": "Weltkarte",
+  "shell.key.globeOrbit": "Ansicht drehen und neigen",
+  "shell.key.globeTilt": "Zum Horizont neigen oder zurück senkrecht nach unten",
+  "shell.key.globeTurn": "Ansicht drehen",
+  "shell.key.globeZoom": "Zoomen (das Mausrad zum Mauszeiger)",
+  "shell.key.globeCloser": "Näher an diese Stelle fliegen",
+  "shell.key.globeTop": "Senkrecht von oben, Norden oben (2D)",
+  "shell.key.globeOblique": "In die 3D-Ansicht neigen",
+  "shell.key.globeReset": "Norden oben, geneigt wie die Darstellung es will",
+  "shell.key.globeFrame": "Zur Heat fliegen",
+  "shell.key.globeEarth": "Die ganze Erde zeigen"
 }

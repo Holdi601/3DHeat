@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { t, useLang } from '../../i18n';
-import { cameraFrame, flight, FOV_Y, orbitBy, panBy, pixelRay, project, viewOf, zoomBy, type CameraFrame, type GlobeCamera } from '../../globe/camera';
+import { cameraFrame, effectiveTilt, flight, FOV_Y, maxTilt, orbitBy, panBy, pixelRay, project, viewOf, withTilt, zoomBy, type CameraFrame, type GlobeCamera } from '../../globe/camera';
+import { flyToPoints } from '../../globe/heatActions';
+import { heldStep, HELD_CODES, keyAction, tiltForLook, viewKey } from '../../globe/input';
 import { behindHorizon, ecefToGeodetic, rayEllipsoid, WGS84, type Vec3d } from '../../globe/geodesy';
 import { GlobeGl, type HeatSettings } from '../../globe/gl';
 import { packPoints } from '../../globe/heat';
@@ -11,6 +13,7 @@ import type { WorldLabel } from '../../world/backdrop';
 import type { LevelCredit } from '../../render/level';
 import { CREDIT } from '../WorldCredits';
 import { formatLatLon, toMgrs } from '../../world/mgrs';
+import { GlobeTiltControl } from './GlobeTiltControl';
 
 /**
  * The globe tab's view (docs/globe.md): the whole earth, streamed in tiles
@@ -28,7 +31,8 @@ const MAX_ZOOM = 15;
 const MIN_ZOOM = 2;
 
 /** Where the camera was when the tab was left: the globe opens there again. */
-let lastCamera: GlobeCamera = { lat: 30, lon: 10, height: 0, range: 18_000_000, heading: 0, tilt: 0 };
+const START_CAMERA: GlobeCamera = { lat: 30, lon: 10, height: 0, range: 18_000_000, heading: 0, tilt: 0 };
+let lastCamera: GlobeCamera = START_CAMERA;
 
 /** The last draws' own work and the time between them, ms: the probe reads them (tools/probe-globe.mjs). */
 const frameLog = { work: [] as number[], gap: [] as number[] };
@@ -110,7 +114,8 @@ export function GlobeView() {
     const ctx = labelCanvas.getContext('2d');
     gl.makeBase(WGS84);
     const tiles = new GlobeTiles(workerSource());
-    let cam: GlobeCamera = { ...lastCamera };
+    // The first time, the view starts tilted as the look asks: straight down from space, tipping into 3D on the way down.
+    let cam: GlobeCamera = lastCamera === START_CAMERA ? withTilt({ ...lastCamera }, tiltForLook(useGlobeStore.getState().look)) : { ...lastCamera };
     let dirty = true;
     let frame = 0;
     let raf = 0;
@@ -148,9 +153,17 @@ export function GlobeView() {
         dirty = true;
       }
       if (s.detail !== prev.detail) dirty = true;
+      if (s.viewRequest && s.viewRequest !== prev.viewRequest) {
+        const r = s.viewRequest;
+        if (r.tilt !== undefined) cam = withTilt(cam, (r.tilt * Math.PI) / 180);
+        if (r.heading !== undefined) cam = { ...cam, heading: ((((r.heading * Math.PI) / 180) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) };
+        if (fly) fly = { ...fly, to: { ...fly.to, tilt: cam.tilt, heading: cam.heading } };
+        dirty = true;
+      }
       if (s.fly && s.fly.seq !== flySeq) {
         flySeq = s.fly.seq;
-        const to = { ...viewOf(s.fly.lat, s.fly.lon, s.fly.range), height: cam.height };
+        // The way the view is tilted stays: a place gone to is seen as the view was, straight down only if it was.
+        const to = { ...viewOf(s.fly.lat, s.fly.lon, s.fly.range, cam.tilt), height: cam.height };
         const d = Math.hypot(to.lat - cam.lat, to.lon - cam.lon);
         fly = { from: { ...cam }, to, start: performance.now(), ms: Math.min(3500, 1200 + d * 25) };
         dirty = true;
@@ -159,11 +172,23 @@ export function GlobeView() {
     // A pending fly from before the view was there.
     const pendingFly = useGlobeStore.getState().fly;
     if (pendingFly && pendingFly.seq > 0 && lastCamera.range === 18_000_000 && lastCamera.lat === 30) {
-      cam = { ...viewOf(pendingFly.lat, pendingFly.lon, pendingFly.range) };
+      cam = { ...viewOf(pendingFly.lat, pendingFly.lon, pendingFly.range, cam.tilt) };
     }
 
+    let heldAt = 0;
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
+      // Held keys move the camera every frame by the time passed (input.ts), not by the key repeat.
+      if (held.size) {
+        const dt = heldAt ? Math.min(0.1, (now - heldAt) / 1000) : 1 / 60;
+        heldAt = now;
+        const before = cam;
+        cam = heldStep(WGS84, cam, held, shiftHeld, dt, canvas.clientHeight || 600, pixelScale());
+        if (cam !== before) {
+          fly = null;
+          dirty = true;
+        }
+      } else heldAt = 0;
       if (fly) {
         const k = Math.min(1, (now - fly.start) / fly.ms);
         cam = flight(WGS84, fly.from, fly.to, k);
@@ -198,7 +223,7 @@ export function GlobeView() {
       const under = look === 'terrain' ? (tiles.heightAt(eyeGeo[0], eyeGeo[1]) ?? 0) : 0;
       const clearance = under + 15 - eyeGeo[2];
       if (clearance > 0) {
-        cam = { ...cam, range: cam.range + clearance / Math.max(0.2, Math.cos(cam.tilt)) };
+        cam = { ...cam, range: cam.range + clearance / Math.max(0.2, Math.cos(effectiveTilt(cam))) };
         f = cameraFrame(WGS84, cam, cw, ch, FOV_Y, under);
       } else f = cameraFrame(WGS84, cam, cw, ch, FOV_Y, under);
       lastFrame = f;
@@ -230,6 +255,13 @@ export function GlobeView() {
         frameLog.gap.splice(0, 2000);
       }
       lastDraw = now;
+      // The tilt control follows the view, rounded, and only when that changes (no re-render per frame).
+      const ang = useGlobeStore.getState().angles;
+      const deg = (r: number) => Math.round((r * 180) / Math.PI);
+      const tiltDeg = deg(cam.tilt);
+      const maxDeg = deg(maxTilt(cam.range));
+      const headDeg = deg(cam.heading) % 360;
+      if (ang.tilt !== tiltDeg || ang.maxTilt !== maxDeg || ang.heading !== headDeg) useGlobeStore.getState().setAngles({ tilt: tiltDeg, maxTilt: maxDeg, heading: headDeg });
       if (now - readoutAt > 250) {
         readoutAt = now;
         lastCamera = { ...cam };
@@ -250,6 +282,8 @@ export function GlobeView() {
 
     // ---- input
     const pointers = new Map<number, { x: number; y: number }>();
+    const held = new Set<string>();
+    let shiftHeld = false;
     let mode: 'pan' | 'orbit' | null = null;
     let pinch = 0;
     const groundAt = (clientX: number, clientY: number) => {
@@ -273,7 +307,9 @@ export function GlobeView() {
         const [a, b] = [...pointers.values()];
         pinch = Math.hypot(a.x - b.x, a.y - b.y);
         mode = null;
-      } else mode = e.button === 2 || e.button === 1 || e.ctrlKey || e.shiftKey ? 'orbit' : 'pan';
+      } else mode = e.button === 2 || e.ctrlKey || e.shiftKey ? 'orbit' : 'pan';
+      // The middle button drags the map, as in the other tabs' map views; no autoscroll.
+      if (e.button === 1) e.preventDefault();
     };
     const onMove = (e: PointerEvent) => {
       const prev = pointers.get(e.pointerId);
@@ -309,29 +345,43 @@ export function GlobeView() {
       fly = { from: { ...cam }, to: { ...cam, lat: g.lat, lon: g.lon, range: Math.max(200, cam.range * 0.3) }, start: performance.now(), ms: 900 };
       dirty = true;
     };
+    // Keys as on the other tabs (src/globe/input.ts, shortcuts.ts scope `globe`).
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const k = e.key;
-      const step = 80;
-      let used = true;
-      if (k === 'ArrowLeft') cam = panBy(WGS84, cam, step, 0, pixelScale());
-      else if (k === 'ArrowRight') cam = panBy(WGS84, cam, -step, 0, pixelScale());
-      else if (k === 'ArrowUp') cam = panBy(WGS84, cam, 0, step, pixelScale());
-      else if (k === 'ArrowDown') cam = panBy(WGS84, cam, 0, -step, pixelScale());
-      else if (k === '+' || k === '=' || k === 'PageUp') cam = zoomBy(WGS84, cam, 0.7);
-      else if (k === '-' || k === 'PageDown') cam = zoomBy(WGS84, cam, 1 / 0.7);
-      else if (k === 'q' || k === 'Q') cam = orbitBy(cam, -0.15, 0);
-      else if (k === 'e' || k === 'E') cam = orbitBy(cam, 0.15, 0);
-      else if (k === 'r' || k === 'R') cam = orbitBy(cam, 0, 0.1);
-      else if (k === 'f' || k === 'F') cam = orbitBy(cam, 0, -0.1);
-      else if (k === 'n' || k === 'N') cam = { ...cam, heading: 0, tilt: 0 };
-      else used = false;
-      if (used) {
+      if (e.key === 'Shift') shiftHeld = true;
+      if (HELD_CODES.has(e.code)) {
+        shiftHeld = e.shiftKey;
+        held.add(e.code);
         e.preventDefault();
         e.stopPropagation();
         fly = null;
         dirty = true;
+        return;
       }
+      const a = keyAction(e);
+      if (!a) return;
+      const look = useGlobeStore.getState().look;
+      if (a === 'zoomIn') cam = zoomBy(WGS84, cam, 0.7);
+      else if (a === 'zoomOut') cam = zoomBy(WGS84, cam, 1 / 0.7);
+      else if (a === 'frameHeat') {
+        const pts = useGlobeStore.getState().heat?.points;
+        if (pts?.count) flyToPoints(pts);
+      } else if (a === 'earth') useGlobeStore.getState().flyTo(30, 10, 18_000_000);
+      else {
+        cam = viewKey(cam, a, look);
+        fly = null;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      dirty = true;
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'Shift') shiftHeld = false;
+      held.delete(e.code);
+    };
+    const onBlur = () => {
+      held.clear();
+      shiftHeld = false;
     };
     const noMenu = (e: Event) => e.preventDefault();
     const onResize = () => {
@@ -344,11 +394,18 @@ export function GlobeView() {
     canvas.addEventListener('wheel', onWheel, { passive: false });
     canvas.addEventListener('dblclick', onDbl);
     canvas.addEventListener('keydown', onKey);
+    canvas.addEventListener('keyup', onKeyUp);
+    canvas.addEventListener('blur', onBlur);
     canvas.addEventListener('contextmenu', noMenu);
+    // The keys work at once: the view takes the keyboard when the tab opens, unless something that types has it.
+    const a = document.activeElement;
+    if (!a || a === document.body || a.closest?.('[role="tablist"]')) canvas.focus({ preventScroll: true });
     const ro = new ResizeObserver(onResize);
     ro.observe(canvas);
     (globalThis as Record<string, unknown>).__globeCamera = {
       get: () => ({ ...cam }),
+      /** The tilt the view shows (the asked tilt as far as the height allows), degrees. */
+      shownTilt: () => (effectiveTilt(cam) * 180) / Math.PI,
       set: (c: Partial<GlobeCamera>) => {
         cam = { ...cam, ...c };
         fly = null;
@@ -369,6 +426,8 @@ export function GlobeView() {
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('dblclick', onDbl);
       canvas.removeEventListener('keydown', onKey);
+      canvas.removeEventListener('keyup', onKeyUp);
+      canvas.removeEventListener('blur', onBlur);
       canvas.removeEventListener('contextmenu', noMenu);
       for (const e of tiles.entries.values()) gl.free(e);
       tiles.dispose();
@@ -389,6 +448,7 @@ export function GlobeView() {
       ) : (
         <>
           <GlobeReadoutBox />
+          <GlobeTiltControl />
           <div className="world-credits globe-credits">
             {credits.map((c, i) => (
               <span key={c}>

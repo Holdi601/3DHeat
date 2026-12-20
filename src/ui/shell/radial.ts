@@ -142,6 +142,8 @@ export const WHEEL_CANDIDATES: Record<Place, WheelItem[]> = {
     item('frameAll', '⤢'),
   ],
   vehicle: [item('frame', '⛶'), item('frameAll', '⤢'), item('resetView', '⟲'), item('topView', '⊤'), item('isoView', '◇')],
+  // The World map has no quick wheel (it opens over the 3D view only).
+  globe: [],
   library: [],
   dashboard: [],
 };

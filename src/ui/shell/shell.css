@@ -313,6 +313,13 @@ button.icon-btn.on {
   box-shadow: var(--accent-glow);
 }
 
+/* A focused tab that is not the open one gets a thin dashed ring, never the open tab's fill or glow. */
+.sidebar > .tabs button:focus-visible:not(.on) {
+  box-shadow: none;
+  outline: 1px dashed var(--line-strong);
+  outline-offset: -3px;
+}
+
 .sidebar > .tabs button.on .icon-svg {
   color: var(--accent);
 }

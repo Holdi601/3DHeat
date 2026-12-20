@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cameraFrame, flight, panBy, pixelRay, project, relativeModelView, viewOf, zoomBy, type GlobeCamera } from './camera';
+import { cameraFrame, effectiveTilt, flight, FULL_TILT_RANGE, maxTilt, NO_TILT_RANGE, OBLIQUE_TILT, orbitBy, panBy, pixelRay, project, relativeModelView, viewOf, zoomBy, type GlobeCamera } from './camera';
+import { heldStep, keyAction, viewKey } from './input';
 import { fromMgrs, parseCoordinate, toUtmText } from './coords';
 import { behindHorizon, ecefToGeodetic, enuBasis, geodeticToEcef, rayEllipsoid, splitDouble, surfaceDistance, WGS84, type Vec3d } from './geodesy';
 import { autoRadius, kernel, maxDensity, packPoints, parseHeatText, PointSink, splatValue } from './heat';
@@ -328,7 +329,10 @@ describe('camera and precision', () => {
     expect(z.range).toBe(50_000);
     expect(z.lat).toBeCloseTo(0.5, 9);
     expect(zoomBy(WGS84, cam, 1e-9).range).toBe(25);
-    expect(zoomBy(WGS84, { ...cam, tilt: 1.2 }, 1e5).tilt).toBe(0);
+    // Zoomed out to space the view looks straight down, but the tilt asked for is kept (see 'tilt' below).
+    const out = zoomBy(WGS84, { ...cam, tilt: 1.2 }, 1e5);
+    expect(effectiveTilt(out)).toBe(0);
+    expect(out.tilt).toBe(1.2);
   });
 
   it('flies the short way round and arrives exactly', () => {
@@ -690,5 +694,99 @@ describe('orthophoto pictures', () => {
       mosaic: async () => null,
     };
     expect((await orthoPart(io, 'kept-test', 'https://ortho.example/k'))?.bytes?.byteLength).toBe(3);
+  });
+});
+
+/**
+ * User 2026-12-20: "in Globe mode my camera is stuck top-down, so I barely see
+ * any 3D". Tilting must work at every height where 3D shows, fade in smoothly
+ * with height, and survive zooming out and back in.
+ */
+describe('tilt', () => {
+  const deg = (r: number) => (r * 180) / Math.PI;
+  const STREET = 800;
+  const CITY = 15_000;
+  const REGION = 120_000;
+  const COUNTRY = 1_500_000;
+
+  it('can be reached at street, city and region heights, fully, and a good way at a country height', () => {
+    for (const range of [STREET, CITY, REGION]) {
+      expect(deg(maxTilt(range))).toBeCloseTo(80, 6);
+      // A right-drag upwards of 200 pixels (GlobeView: 0.006 radians a pixel) tips the view well over.
+      const c = orbitBy(viewOf(48.85, 2.35, range), 0, 200 * 0.006);
+      expect(deg(effectiveTilt(c))).toBeGreaterThan(60);
+      // And the drawn frame really looks sideways: its forward ray is far from straight down.
+      const f = cameraFrame(WGS84, c, 1600, 900);
+      const up = enuBasis(48.85, 2.35).up;
+      const down = -(f.forward[0] * up[0] + f.forward[1] * up[1] + f.forward[2] * up[2]);
+      expect(deg(Math.acos(down))).toBeGreaterThan(60);
+    }
+    expect(deg(maxTilt(COUNTRY))).toBeGreaterThan(55);
+  });
+
+  it('fades in smoothly with height: no step, no height where it stops dead', () => {
+    expect(maxTilt(NO_TILT_RANGE)).toBe(0);
+    expect(maxTilt(18_000_000)).toBe(0);
+    expect(deg(maxTilt(FULL_TILT_RANGE))).toBeCloseTo(80, 9);
+    let prev = maxTilt(NO_TILT_RANGE * 1.5);
+    for (let r = NO_TILT_RANGE * 1.5; r > 20; r *= 0.99) {
+      const m = maxTilt(r);
+      // Never less tilt lower down, and never more than a degree's jump for a 1 % step in height.
+      expect(m).toBeGreaterThanOrEqual(prev);
+      expect(deg(m - prev)).toBeLessThan(1);
+      prev = m;
+    }
+  });
+
+  it('is never left stuck top-down after zooming out and back in', () => {
+    let c = orbitBy(viewOf(48.85, 2.35, CITY), 0.3, 0.9);
+    const asked = c.tilt;
+    // Wheel all the way out to space...
+    for (let i = 0; i < 40; i++) c = zoomBy(WGS84, c, 1.4);
+    expect(effectiveTilt(c)).toBe(0);
+    // ...and back down to the city: the tilt comes back by itself.
+    for (let i = 0; i < 40 && c.range > CITY; i++) c = zoomBy(WGS84, c, 1 / 1.4, { lat: 48.85, lon: 2.35 });
+    expect(effectiveTilt(c)).toBeCloseTo(asked, 9);
+    // Held Q (down) and E (up) do the same.
+    let k = c;
+    const q = new Set(['KeyE']);
+    for (let i = 0; i < 400; i++) k = heldStep(WGS84, k, q, false, 1 / 30, 900, 1000);
+    expect(effectiveTilt(k)).toBe(0);
+    const d = new Set(['KeyQ']);
+    for (let i = 0; i < 400 && k.range > CITY; i++) k = heldStep(WGS84, k, d, false, 1 / 30, 900, 1000);
+    expect(effectiveTilt(k)).toBeCloseTo(asked, 9);
+  });
+
+  it('starts from the shown tilt when tipped at a height that limits it, and flights keep the tilt', () => {
+    // Asked 80 degrees, shown less from high up: tipping back starts from what is shown, at once.
+    const high = { ...viewOf(0, 0, 3_000_000), tilt: (80 * Math.PI) / 180 };
+    const shown = effectiveTilt(high);
+    expect(shown).toBeLessThan(high.tilt);
+    expect(orbitBy(high, 0, -0.1).tilt).toBeCloseTo(shown - 0.1, 9);
+    // A flight between two tilted views stays tilted all the way (from high up only as much as the height allows).
+    const a = { ...viewOf(48.85, 2.35, CITY), tilt: 1 };
+    const b = { ...viewOf(40.7, -74, CITY), tilt: 1 };
+    for (const t of [0, 0.25, 0.5, 0.75, 1]) expect(flight(WGS84, a, b, t).tilt).toBeCloseTo(1, 9);
+    expect(effectiveTilt(flight(WGS84, a, b, 1))).toBeCloseTo(1, 9);
+  });
+
+  it('has the same keys as the other tabs: Shift+W tilts, O looks down, I tilts into 3D, R resets', () => {
+    const c = viewOf(48.85, 2.35, CITY);
+    const tilted = heldStep(WGS84, c, new Set(['KeyW']), true, 0.5, 900, 1000);
+    expect(deg(tilted.tilt)).toBeCloseTo(22.5, 6);
+    expect(tilted.lat).toBe(c.lat);
+    // W alone moves the map forward (north at heading 0), never tilts.
+    const moved = heldStep(WGS84, c, new Set(['KeyW']), false, 0.5, 900, 1000);
+    expect(moved.lat).toBeGreaterThan(c.lat);
+    expect(moved.tilt).toBe(0);
+    expect(keyAction({ code: 'KeyO', key: 'o', shiftKey: false })).toBe('top');
+    expect(keyAction({ code: 'KeyI', key: 'i', shiftKey: false })).toBe('oblique');
+    expect(keyAction({ code: 'KeyR', key: 'r', shiftKey: false })).toBe('reset');
+    expect(keyAction({ code: 'KeyF', key: 'F', shiftKey: true })).toBe('earth');
+    expect(keyAction({ code: 'KeyN', key: 'n', shiftKey: false })).toBe(null);
+    expect(viewKey({ ...c, tilt: 1, heading: 2 }, 'top', 'terrain')).toMatchObject({ tilt: 0, heading: 0 });
+    expect(viewKey(c, 'oblique', 'map').tilt).toBe(OBLIQUE_TILT);
+    expect(viewKey({ ...c, heading: 2 }, 'reset', 'buildings')).toMatchObject({ tilt: OBLIQUE_TILT, heading: 0 });
+    expect(viewKey({ ...c, tilt: 1 }, 'reset', 'map').tilt).toBe(0);
   });
 });

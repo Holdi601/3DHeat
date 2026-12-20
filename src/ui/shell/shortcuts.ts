@@ -36,11 +36,12 @@ export type ShortcutScope =
   | 'race'
   | 'tactics'
   | 'library'
-  | 'dashboard';
+  | 'dashboard'
+  | 'globe';
 
 /** Where keys are heard: the five workspaces, the Library over them, a dashboard window. */
-export type Place = 'heat' | 'match' | 'race' | 'plan' | 'vehicle' | 'library' | 'dashboard';
-export const PLACES: Place[] = ['heat', 'match', 'race', 'plan', 'vehicle', 'library', 'dashboard'];
+export type Place = 'heat' | 'match' | 'race' | 'plan' | 'vehicle' | 'globe' | 'library' | 'dashboard';
+export const PLACES: Place[] = ['heat', 'match', 'race', 'plan', 'vehicle', 'globe', 'library', 'dashboard'];
 
 export interface Shortcut {
   /** Stable id; commands and the usage statistics refer to it. */
@@ -87,6 +88,7 @@ export const SCOPE_PLACES: Record<ShortcutScope, Place[]> = {
   tactics: ['plan'],
   library: ['library'],
   dashboard: ['dashboard'],
+  globe: ['globe'],
 };
 
 type Opt = Partial<Pick<Shortcut, 'hold' | 'shiftBig' | 'smooth' | 'when' | 'places' | 'label' | 'over'>>;
@@ -258,9 +260,25 @@ export const SHORTCUTS: Shortcut[] = [
   k('dashRemove', 'dashboard', [['Delete'], ['Backspace']], { when: 'shell.when.tile' }),
   k('dashDuplicate', 'dashboard', [['Ctrl', 'D']], { when: 'shell.when.tile' }),
   k('dashBack', 'dashboard', [['Esc']]),
+
+  // The World map tab (src/globe/input.ts): the map views' keys and mouse, the free camera's up and down,
+  // and the camera views' O, I, R, F and Shift+F - the same keys as on the other tabs (user 2026-12-20).
+  k('globePan', 'globe', [['Drag'], ['Middle drag'], ['W'], ['A'], ['S'], ['D'], ['↑'], ['←'], ['↓'], ['→']], { hold: true, label: 'shell.key.isoPan' }),
+  k('globeOrbit', 'globe', [['Right drag'], ['Shift', 'Drag']], { label: 'shell.key.globeOrbit' }),
+  k('globeTilt', 'globe', [['Shift', 'W'], ['Shift', 'S'], ['Shift', '↑'], ['Shift', '↓']], { hold: true, label: 'shell.key.globeTilt' }),
+  k('globeTurn', 'globe', [['Shift', 'A'], ['Shift', 'D'], ['Shift', '←'], ['Shift', '→']], { hold: true, label: 'shell.key.globeTurn' }),
+  k('globeUp', 'globe', [['Space'], ['E']], { hold: true, label: 'shell.key.up' }),
+  k('globeDown', 'globe', [['Q']], { hold: true, label: 'shell.key.down' }),
+  k('globeZoom', 'globe', [['Wheel'], ['Pinch'], ['='], ['-']], { label: 'shell.key.globeZoom' }),
+  k('globeCloser', 'globe', [['Double-click']], { label: 'shell.key.globeCloser' }),
+  k('globeTop', 'globe', [['O']], { label: 'shell.key.globeTop' }),
+  k('globeOblique', 'globe', [['I']], { label: 'shell.key.globeOblique' }),
+  k('globeReset', 'globe', [['R']], { label: 'shell.key.globeReset' }),
+  k('globeFrame', 'globe', [['F']], { label: 'shell.key.globeFrame' }),
+  k('globeEarth', 'globe', [['Shift', 'F']], { label: 'shell.key.globeEarth' }),
 ];
 
-export const SCOPES: ShortcutScope[] = ['shell', 'look', 'view', 'heat', 'camera', 'parallel', 'replay', 'session', 'marks', 'volumes', 'race', 'tactics', 'library', 'dashboard'];
+export const SCOPES: ShortcutScope[] = ['shell', 'look', 'view', 'heat', 'camera', 'parallel', 'replay', 'session', 'marks', 'volumes', 'race', 'tactics', 'library', 'dashboard', 'globe'];
 
 const BY_ID = new Map(SHORTCUTS.map((s) => [s.id, s]));
 

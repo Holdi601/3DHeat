@@ -69,3 +69,64 @@
 .app.globe .timeline-bar {
   display: none;
 }
+
+/* The tilt control on the view (GlobeTiltControl): 2D/3D, how far, north up. */
+.globe-tilt {
+  position: absolute;
+  z-index: var(--z-hud);
+  right: 8px;
+  top: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  width: 132px;
+  padding: 6px;
+  background: var(--glass);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 11px;
+}
+
+.globe-tilt-modes {
+  display: flex;
+  gap: 2px;
+}
+
+.globe-tilt-modes button {
+  flex: 1;
+  padding: 4px 0;
+  font-weight: var(--fw-medium);
+}
+
+.globe-tilt-modes button.on {
+  background: var(--accent-fill);
+  border-color: var(--accent-dim);
+  color: var(--text);
+}
+
+.globe-tilt-slider {
+  width: 100%;
+}
+
+.globe-tilt-value {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+}
+
+.globe-compass {
+  align-self: center;
+  display: flex;
+  padding: 2px;
+  border-radius: 50%;
+}
+
+.globe-compass svg {
+  transition: transform 80ms linear;
+}
+
+.globe-tilt-hint {
+  color: var(--text-dim);
+  line-height: 1.35;
+}

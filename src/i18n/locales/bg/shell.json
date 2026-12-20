@@ -280,5 +280,16 @@
   "shell.quit.data": "The loaded data and level are closed.",
   "shell.quit.dataKept": "Your data and level come back at the next start.",
   "shell.quit.ok": "Quit",
-  "shell.value.barSize": "Bar width {value}"
+  "shell.value.barSize": "Bar width {value}",
+  "shell.scope.globe": "World map",
+  "shell.key.globeOrbit": "Turn and tilt the view",
+  "shell.key.globeTilt": "Tilt towards the horizon or back to straight down",
+  "shell.key.globeTurn": "Turn the view",
+  "shell.key.globeZoom": "Zoom (the wheel toward the pointer)",
+  "shell.key.globeCloser": "Fly closer to that spot",
+  "shell.key.globeTop": "Look straight down, north up (2D)",
+  "shell.key.globeOblique": "Tilt into the 3D view",
+  "shell.key.globeReset": "North up, tilted as the look wants",
+  "shell.key.globeFrame": "Fly to the heat",
+  "shell.key.globeEarth": "Show the whole earth"
 }

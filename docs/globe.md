@@ -1,21 +1,23 @@
 ---
-title: Globe
+title: World map (Globe)
 nav_order: 24
 ---
 
-# Globe
+# World map
 
-The **Globe** tab shows the whole earth. The ground is streamed from open map data as you look around: from space only continents, seas and borders, more detail as you come down - roads, rivers, lakes and towns, and the buildings standing in the streets. Put heat on it from any file of coordinates (latitude and longitude, MGRS, UTM), or from loaded data that knows where on the earth it is.
+The **World map** tab (called Globe before December 2026) shows the whole earth as a 3D map. The ground is streamed from open map data as you look around: from space only continents, seas and borders, more detail as you come down - roads, rivers, lakes and towns, and the buildings standing in the streets. Put heat on it from any file of coordinates (latitude and longitude, MGRS, UTM), or from loaded data that knows where on the earth it is.
 
 ## Use it
 
-1. Press **Globe** in the bar at the top of the side panel (or `Ctrl+Shift+6`).
-2. Move around:
-   - **Drag** moves the earth under the pointer.
-   - **Scroll** zooms to where the pointer is; **double-click** flies closer there.
-   - **Right-drag** (or `Shift`+drag) turns and tilts the view. Near the ground you can look towards the horizon; from space the view always looks straight down.
-   - With the globe focused (click it): arrows move, `+` and `-` zoom, `Q`/`E` turn, `R`/`F` tilt, `N` looks straight down with north up.
-3. **Go to a place**: type it and press **Go**. Any of these work:
+1. Press **World map** in the bar at the top of the side panel (or `Ctrl+Shift+6`).
+2. Move around - the same keys and mouse as the other tabs' map views ([keyboard reference](keyboard-reference.md#world-map-tab)):
+   - **Drag** (or middle-drag) moves the earth under the pointer; `W` `A` `S` `D` or the arrows move it while held.
+   - **Scroll** zooms to where the pointer is; `Space` or `E` goes up, `Q` down, `=` and `-` zoom; **double-click** flies closer there.
+   - **Right-drag** (or `Shift`+drag) turns and tilts the view; held, `Shift+W`/`Shift+S` tilt and `Shift+A`/`Shift+D` turn.
+   - `O` looks straight down with north up (2D), `I` tilts into the 3D view, `R` turns north up at the look's tilt, `F` flies to the heat, `Shift+F` shows the whole earth.
+   - The **tilt control** at the top right of the view does the same by mouse: **2D** / **3D**, a slider for how far (0° looks straight down, up to 80°) and a compass that turns north back up.
+3. **Tilt and height.** The view tips fully (up to 80°) anywhere from a country's height (about 600 km) down to the street, and less and less above that, until from space (about 8,000 km and up) it looks straight down. The change is smooth, with no height at which tilting stops. The tilt you set is kept while you zoom: zooming out flattens the view, coming back down tips it back again. With **3D buildings** or **Terrain** the view starts tilted (55°), so it tips into 3D on the way down from space; switching from **Map** to one of them tilts it too. Going to a place keeps the tilt.
+4. **Go to a place**: type it and press **Go**. Any of these work:
 
    | Form | Example |
    |---|---|
@@ -25,7 +27,7 @@ The **Globe** tab shows the whole earth. The ground is streamed from open map da
    | UTM with its band letter | `31U 452514 5411932` |
 
    Longitude first (`151.21, -33.87`) is understood only when the first number cannot be a latitude. A comma as the decimal sign works when a semicolon separates the two (`48,85; 2,35`).
-4. The top left shows where the camera looks (degrees and MGRS) and how high it is; while map pieces load it says how many.
+5. The top left shows where the camera looks (degrees and MGRS) and how high it is; while map pieces load it says how many.
 
 ## How the ground looks
 
@@ -50,9 +52,9 @@ The globe is a quadtree of map tiles. A tile is split into four finer ones while
 
 Tiles behind the horizon or outside the view are never loaded. While a tile loads, the nearest coarser one already there stands in, so the view fills at once and sharpens; the bare globe (sea blue, ice caps beyond 85°) shows only where nothing has loaded yet.
 
-## Heat on the globe
+## Heat on the map
 
-Open the **Heat on the globe** section:
+Open the **Heat on the map** section:
 
 - **Open a file of places…** reads
   - a table (comma, semicolon or tab separated) whose first row names the columns: `lat`/`latitude` and `lon`/`lng`/`longitude`, or one column `mgrs`, `utm`, `position` or `coordinates` holding places in any of the forms above; optionally a `weight` or `value` column (a row counts that much) and an `alt`/`height` column (metres);
@@ -85,6 +87,10 @@ The globe uses the same open sources, the same tile cache and the same limits as
 - Everything downloaded stays in this browser's tile cache (2 GB, oldest first out), so a place seen once loads again without the network.
 - The credit for what is drawn is always at the bottom right of the view, linked to each source's attribution page, so screenshots and videos carry it.
 - No key is needed and none is stored. Photorealistic 3D city tiles (Google, Cesium ion) would need the user's own key and are not offered yet.
+
+## Why "World map"
+
+The tab was called **Globe**. In use it is a map - you look at streets, coasts and buildings far more than at a ball in space - and users read "Globe" as something else than the map they saw (user test 2026-12-20). **World map** says what it is for a first-time user: the map of the whole world; the icon (the earth seen a little from above, its parallels bowed) and the tooltip ("The whole earth as a 3D map...") say that it is 3D. The tab row marks exactly one tab: the keyboard focus moves with the open tab, and a focused tab that is not open shows only a thin dashed ring, never the open tab's fill.
 
 ## Accuracy and smoothness
 

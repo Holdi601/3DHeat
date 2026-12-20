@@ -36,7 +36,11 @@ export function showPoints(points: HeatPoints): void {
   const old = useGlobeStore.getState().heat;
   useGlobeStore.getState().setHeat({ points, radius, auto: true, gain: old?.gain ?? 1, opacity: old?.opacity ?? 0.85, visible: true, scale: 0 });
   void rescale();
-  // Over the middle of them, from high enough to see them all.
+  flyToPoints(points);
+}
+
+/** Flies over the middle of the points, from high enough to see them all (also the globe's F key). */
+export function flyToPoints(points: HeatPoints): void {
   let s = 90;
   let n = -90;
   let w = 180;

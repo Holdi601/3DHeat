@@ -46,7 +46,7 @@ From [`keys.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/ui/shell/keys.
 | `Ctrl+B` | Hide or show the side panel |
 | `Ctrl+,` | Settings |
 | `Ctrl+O` | Open or close the [Library](library.md) |
-| `Ctrl+Shift+1` … `Ctrl+Shift+6` | Heatmap, Race analysis, Match, Tactics, Vehicles, Globe |
+| `Ctrl+Shift+1` … `Ctrl+Shift+6` | Heatmap, Race analysis, Match, Tactics, Vehicles, World map |
 | `Esc` | Close the palette, the keyboard overview or the settings (before anything else `Esc` does) |
 
 ## Camera
@@ -296,6 +296,24 @@ With **Ruler active** ([Measure](measure.md)):
 ## Race analysis tab
 
 In the Race analysis tab `K` plays and pauses the race replay, `Home` rewinds it, and the number keys do nothing. The camera views (`F`, `R`, `O`, `I`), `Shift+1` … `Shift+9` and the session keys work as above. See [Race analysis](race-analysis.md).
+
+## World map tab
+
+The World map (the whole earth in 3D, [docs](globe.md)) uses the same keys as the other tabs' map views, and the free camera's up and down. Click the map first, so it has the keyboard; it also takes the keyboard when the tab opens.
+
+| Input | Effect |
+|---|---|
+| Drag, middle drag, `W` `A` `S` `D` or the arrows (held) | Move the map |
+| Right drag, or `Shift`+drag | Turn and tilt the view |
+| `Shift+W` / `Shift+S` (or `Shift+↑` / `Shift+↓`), held | Tilt towards the horizon / back to straight down |
+| `Shift+A` / `Shift+D` (or `Shift+←` / `Shift+→`), held | Turn the view |
+| `Space` or `E` / `Q` (held) | Up / down (zoom out / in) |
+| Wheel, pinch, `=` / `-` | Zoom; the wheel toward the pointer |
+| Double-click | Fly closer to that spot |
+| `O` | Look straight down, north up (2D) |
+| `I` | Tilt into the 3D view |
+| `R` | North up, tilted as the look wants (3D with buildings or terrain, straight down on the flat map) |
+| `F` / `Shift+F` | Fly to the heat / show the whole earth |
 
 ## Keys the viewer keeps from the browser
 

@@ -8,7 +8,7 @@
  */
 
 import { connLabel } from '../../session/connText';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { t, useLang } from '../../i18n';
 import { useSessionStore } from '../../session/store';
 import { useHelpStore } from '../../state/helpStore';
@@ -170,13 +170,33 @@ function HeaderOverflow() {
   );
 }
 
-/** The workspaces, one line, an icon each; Ctrl+Shift+1 to 6. */
+/**
+ * The workspaces, one line, an icon each; Ctrl+Shift+1 to 6. Exactly one is
+ * marked: the keyboard focus moves along with the open workspace (and the
+ * arrow keys move between them, as in any tab row), so a tab left by
+ * Ctrl+Shift+number never keeps a focus ring that reads as a second open tab
+ * (user 2026-12-20: "Heatmap" and "Globe" both looked selected).
+ */
 export function WorkspaceBar() {
   useLang();
   const tab = useRaceStore((s) => s.tab);
   const setTab = useRaceStore((s) => s.setTab);
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = bar.current;
+    const a = typeof document === 'undefined' ? null : document.activeElement;
+    if (!el || !a || !el.contains(a)) return;
+    el.querySelector<HTMLButtonElement>('button[aria-selected="true"]')?.focus({ preventScroll: true });
+  }, [tab]);
+  const onKeyDown = (e: ReactKeyboardEvent) => {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    const i = (WORKSPACES.indexOf(tab as Workspace) + step + WORKSPACES.length) % WORKSPACES.length;
+    setTab(WORKSPACES[i]);
+  };
   return (
-    <div className="tabs" role="tablist">
+    <div className="tabs" role="tablist" ref={bar} onKeyDown={onKeyDown}>
       {WORKSPACES.map((w, i) => {
         const title = WORKSPACE_TITLE[w];
         return (
@@ -184,6 +204,7 @@ export function WorkspaceBar() {
             key={w}
             role="tab"
             aria-selected={tab === w}
+            tabIndex={tab === w ? 0 : -1}
             data-usage={`ws:${w}`}
             className={tab === w ? 'on' : ''}
             onClick={() => setTab(w)}

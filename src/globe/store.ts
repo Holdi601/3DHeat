@@ -35,6 +35,23 @@ export interface GlobeReadout {
   gpuMB: number;
 }
 
+/** The view's turn and tilt as the tilt control shows them, degrees (rounded; set by the view only when they change). */
+export interface GlobeViewAngles {
+  /** The tilt asked for. */
+  tilt: number;
+  /** The most the view may tip at this height. */
+  maxTilt: number;
+  /** Clockwise from north. */
+  heading: number;
+}
+
+/** A turn or tilt asked from outside the view (the tilt control, a look switched on), degrees. */
+export interface ViewRequest {
+  tilt?: number;
+  heading?: number;
+  seq: number;
+}
+
 const KEY = 'heat3d.globe';
 
 interface Kept {
@@ -84,6 +101,11 @@ interface GlobeState extends Kept {
   heatError: string | null;
   fly: FlyTarget | null;
   readout: GlobeReadout | null;
+  angles: GlobeViewAngles;
+  viewRequest: ViewRequest | null;
+  setAngles: (a: GlobeViewAngles) => void;
+  /** Asks the view to turn or tilt (degrees). */
+  requestView: (r: Omit<ViewRequest, 'seq'>) => void;
   setLook: (look: GlobeLook) => void;
   setImagery: (on: boolean) => void;
   setDetail: (d: GlobeDetail) => void;
@@ -101,9 +123,16 @@ export const useGlobeStore = create<GlobeState>((set, get) => ({
   heatError: null,
   fly: null,
   readout: null,
+  angles: { tilt: 0, maxTilt: 0, heading: 0 },
+  viewRequest: null,
+  setAngles: (angles) => set({ angles }),
+  requestView: (r) => set({ viewRequest: { ...r, seq: (get().viewRequest?.seq ?? 0) + 1 } }),
   setLook: (look) => {
+    const before = get().look;
     set({ look });
     keep(get());
+    // Heights switched on: tip the view so they are seen, unless it is tilted already.
+    if (look !== 'map' && before === 'map' && get().angles.tilt < 20) get().requestView({ tilt: 55 });
   },
   setImagery: (imagery) => {
     set({ imagery });
