@@ -33,7 +33,7 @@ export const ISOMETRIC_PITCH = -(Math.atan(1 / Math.SQRT2) * 180) / Math.PI;
  */
 export const MIN_FLY_SPEED = 0.02;
 /**
- * Fly speed multiplier per Shift+wheel notch. Half again, which crosses the
+ * Fly speed multiplier per Ctrl+wheel notch. Half again, which crosses the
  * range from a freshly framed map down to walking pace in about twenty notches.
  * See the wheel handler.
  */
@@ -50,7 +50,11 @@ export const MIN_ZOOM_DISTANCE = 0.25;
 /**
  * What the mouse wheel does in perspective: zoom toward the pointer (the
  * default, as in map and 3D tools), or tune the fly speed (as the games'
- * free cameras do). Shift with the wheel does the other.
+ * free cameras do). Ctrl (held on the keyboard) with the wheel does the other.
+ * Shift and Alt never change what the wheel does: they are the fly keys' fast
+ * and slow, held while flying, and a zoom made with one of them held turned
+ * into a speed change (user 2026-12-20: "the wheel zooms and changes the
+ * speed").
  */
 export type WheelAction = 'zoom' | 'speed';
 /**
@@ -342,8 +346,10 @@ export class FlyCamera {
   pressFilter: ((e: MouseEvent) => boolean) | null = null;
   /** The pad's sticks pick on the quick wheel (ui/shell/RadialWheel.tsx): they fly nothing meanwhile. */
   padPaused = false;
-  /** What the wheel does in perspective (`WheelAction`); Shift does the other. */
+  /** What the wheel does in perspective (`WheelAction`); Ctrl (held) does the other. */
   wheelAction: WheelAction = 'zoom';
+  /** When the wheel last set the fly speed (performance.now), 0 for never: the speed readout lights up a moment. */
+  speedSetAt = 0;
   /**
    * How far from the camera what lies under a canvas point (CSS pixels) is,
    * or null for nothing there: what the wheel zooms toward. Set by the engine,
@@ -529,11 +535,15 @@ export class FlyCamera {
         this.zoomOrthoAt(ORTHO_ZOOM_PER_NOTCH ** notches, nx, ny, aspect);
         return;
       }
-      // In perspective the wheel zooms toward the pointer, Shift+wheel tunes
+      // In perspective the wheel zooms toward the pointer, Ctrl+wheel tunes
       // the fly speed (or the other way round, as `wheelAction` says). The
       // wheel was the speed alone once, as in the games' free cameras, and a
       // first look at a battle framed from kilometres became a flight past it.
-      if ((this.wheelAction === 'zoom') !== e.shiftKey) {
+      // Ctrl held on the keyboard only: a trackpad's pinch says Ctrl with no key
+      // down, and zooms. Not Shift: Shift is held to fly fast, and a zoom while
+      // flying fast set the speed instead (2026-12-20).
+      const other = e.ctrlKey && this.ctrlHeld;
+      if ((this.wheelAction === 'zoom') !== other) {
         const r = canvas.getBoundingClientRect();
         this.zoomAt(e.clientX - r.left, e.clientY - r.top, r.width, r.height, notches);
         return;
@@ -551,6 +561,7 @@ export class FlyCamera {
       // one fast flick of an inertial trackpad cannot skip four decades.
       this.speed *= WHEEL_PER_NOTCH ** -notches;
       this.speed = Math.max(MIN_FLY_SPEED, Math.min(200_000, this.speed));
+      this.speedSetAt = performance.now();
     };
     const onContextMenu = (e: Event) => e.preventDefault();
     // A double click brings what is under it to the middle of the view: a
@@ -1174,7 +1185,7 @@ export class FlyCamera {
    * pixels of a `width` x `height` canvas) by `notches` of the wheel, negative
    * in: the camera moves along the ray through the point, so what is under the
    * pointer stays under it, and comes `ZOOM_PER_NOTCH` closer a notch. The fly
-   * speed stays as it is: the wheel zooms, Shift+wheel sets the speed, and one
+   * speed stays as it is: the wheel zooms, Ctrl+wheel sets the speed, and one
    * never does the other's job (it once scaled the speed with the distance, so
    * every zoom moved the speed slider too: two actions on one wheel).
    */

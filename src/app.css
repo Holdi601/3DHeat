@@ -1390,9 +1390,33 @@ button.link:disabled {
   border-color: var(--accent-dim);
 }
 
-.speed-hud.active {
+.speed-hud.active,
+.speed-hud.lit {
   border-color: var(--accent);
   background: var(--glass-strong);
+}
+
+/* The new fly speed a moment in the middle of the view after Ctrl+wheel set it (SpeedOverlay.tsx). */
+.speed-flash {
+  position: absolute;
+  z-index: var(--z-hud);
+  left: 50%;
+  top: 58%;
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  border-radius: 6px;
+  background: var(--glass-strong);
+  border: 1px solid var(--accent);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+
+.speed-flash.on {
+  opacity: 1;
+  transition: none;
 }
 
 .speed-hud .grip {

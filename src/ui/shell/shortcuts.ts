@@ -120,7 +120,7 @@ export const SHORTCUTS: Shortcut[] = [
   k('look', 'camera', [['Drag']]),
   // Ids stay as they were (the usage counts and the commands refer to them); the labels say what they do now.
   k('wheel', 'camera', [['Wheel']], { label: 'shell.key.zoom' }),
-  k('flySpeed', 'camera', [['Shift', 'Wheel']]),
+  k('flySpeed', 'camera', [['Ctrl', 'Wheel']]),
   k('lookAt', 'camera', [['Double-click']]),
   // The isometric, top and elevation views (parallel projections): a map's controls.
   k('isoPan', 'parallel', [['Drag'], ['Middle drag'], ['W'], ['A'], ['S'], ['D']], hold),

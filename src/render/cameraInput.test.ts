@@ -251,7 +251,7 @@ describe('the wheel zooms toward the pointer', () => {
     expect(after.x).toBeCloseTo(before.x, 4);
     expect(after.y).toBeCloseTo(before.y, 4);
     expect(cam.position.distanceTo(ground)).toBeCloseTo(t / ZOOM_PER_NOTCH ** 3, 3);
-    // The wheel zooms only: the fly speed is Shift+wheel's (FB12-I1).
+    // The wheel zooms only: the fly speed is Ctrl+wheel's (FB12-I1).
     expect(cam.speed).toBe(300);
   });
 

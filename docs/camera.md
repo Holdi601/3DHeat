@@ -81,7 +81,7 @@ A parallel view shows no depth, so whatever stands in front hides what is behind
 
 ### Zooming with the wheel
 
-The wheel zooms toward what is under the pointer. That is the level's surface where a level is loaded, and otherwise the floor of the action ([Framing](#framing)). Each notch brings the camera a fifth closer along the line through the pointer, down to 25 cm. The wheel only zooms: the fly speed stays where it is (it once changed with the distance, so every zoom also moved the speed, two jobs on one wheel). Set the speed with `Shift`+wheel, which only does that. Long ago the wheel only set the fly speed, as in the games' free cameras; and the **Mouse wheel** setting (*Zooms* / *Sets fly speed*) swaps the two for anyone who wants the old behaviour. The choice is kept in this browser.
+The wheel zooms toward what is under the pointer. That is the level's surface where a level is loaded, and otherwise the floor of the action ([Framing](#framing)). Each notch brings the camera a fifth closer along the line through the pointer, down to 25 cm. The wheel only zooms: the fly speed stays where it is (it once changed with the distance, so every zoom also moved the speed, two jobs on one wheel). Set the speed with `Ctrl`+wheel (Ctrl held on the keyboard), which only does that; the new speed shows a moment in the middle of the view and the speed readout lights up. `Shift` and `Alt` never change what the wheel does: they are held to fly fast or slow, and a zoom made while flying fast once turned into a speed change (it was `Shift`+wheel until 2026-12-20). A trackpad's pinch arrives as a wheel with Ctrl but no key down, and zooms. Long ago the wheel only set the fly speed, as in the games' free cameras; and the **Mouse wheel** setting (*Zooms* / *Sets fly speed*) swaps the two for anyone who wants the old behaviour. The choice is kept in this browser.
 
 ### Framing
 
@@ -118,7 +118,7 @@ Every preset switches the projection itself - under perspective a "top view" sti
 
 ### Fly speed
 
-**Fly speed** - world units (metres) per second at full throttle. Default 120; on every load the action's horizontal extent / 12 (twelve seconds to cross what is framed, see [Framing](#framing)). Logarithmic, 0.02-20,000 (200,000 with the handle; the handle changes it by ratios, not amounts). `Shift`+wheel multiplies or divides it by 1.5 per notch, within 0.02-200,000, and zooming with the wheel scales it with the distance.
+**Fly speed** - world units (metres) per second at full throttle. Default 120; on every load the action's horizontal extent / 12 (twelve seconds to cross what is framed, see [Framing](#framing)). Logarithmic, 0.02-20,000 (200,000 with the handle; the handle changes it by ratios, not amounts). `Ctrl`+wheel multiplies or divides it by 1.5 per notch, within 0.02-200,000; zooming leaves it as it is.
 
 The same value is shown at the bottom right of the view (perspective only): the speed in m/s or km/s and the time it takes to cross the data (or the level, when a 3D level is loaded) at that speed. Drag it up or down to change the speed.
 
@@ -135,7 +135,7 @@ The same value is shown at the bottom right of the view (perspective only): the 
 | **Gamepad** | enabled | See [Gamepad and HOTAS](gamepad.md). |
 | **Pose** | | See below. |
 | **Inspect** | | The camera readout, click-to-pick, the yaw convention and *Go to a point*; see [Inspecting the view](#inspecting-the-view). |
-| **Mouse wheel** | Zooms | *Zooms* toward the pointer, `Shift`+wheel sets the fly speed; *Sets fly speed* the other way round. Kept in this browser. |
+| **Mouse wheel** | Zooms | *Zooms* toward the pointer, `Ctrl`+wheel sets the fly speed; *Sets fly speed* the other way round. Kept in this browser. |
 | **Frame the action (F)**, **Frame everything (Shift+F)** | | Fits the action ([Framing](#framing)), or the whole extent, to the view (in the Race analysis tab: the laps), keeping the current direction. The camera is placed at r / tan(fov / 2) from the centre, r being half the diagonal of the box. |
 | **Grid**, **Axes** | on, on | A ground grid with a 1/2/5 × 10ⁿ spacing of about 1/40 of the data's span (extending to 1.5 × the data, between 8 and 120 grid steps), and coloured axes. |
 | **Invert world axis** X, Y, Z | off | See below. |

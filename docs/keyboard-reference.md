@@ -65,7 +65,7 @@ From [`camera.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/render/camer
 | left `Alt` | Hold: 15% speed |
 | Left or right drag on the view | Look (pointer locked while the button is held) |
 | Wheel (perspective) | Zoom toward the pointer, a fifth closer per notch (at most 4 notches per wheel event). It only zooms: the fly speed stays as it is |
-| `Shift` + wheel (perspective) | Fly speed ×1.5 per notch, and nothing else. The View panel's **Mouse wheel** setting swaps the wheel and `Shift`+wheel |
+| `Ctrl` + wheel (perspective) | Fly speed ×1.5 per notch, and nothing else; the new speed shows a moment on screen. The View panel's **Mouse wheel** setting swaps the wheel and `Ctrl`+wheel. `Shift` and `Alt` (fly fast, fly slow) never change what the wheel does |
 | Wheel (parallel) | Zoom about the pointer, a quarter per notch. A **Parallel view** badge over the view says the projection is on, and its **Back to 3D** button turns it off |
 | `W` `A` `S` `D` (parallel) | Move the map: up, left, down, right, at the same pace on screen at any zoom. A camera-view button (the side panel's **Top**, the board's **Top view**) hands the keys to the view, so they work right away; the line under the view says so |
 | `Space` `E` / `Q` (parallel) | Move up and down; nothing behind the camera is cut away |
