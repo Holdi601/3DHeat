@@ -13,6 +13,14 @@
  * at least and three seconds at most - so a vehicle that is gone disappears
  * when its data does, and one whose next sample is merely late does not
  * blink. Never longer than the viewer's own lifetime setting.
+ *
+ * A munition (a bomb, rocket, missile, torpedo, shell or dropped load: its
+ * kind or type column says so) is never held for long, whatever the data
+ * says about ends: it is in flight from its first row to its last, its
+ * impact or its end row, and gone at most `MUNITION_HOLD` after its last row
+ * when the data ends it with no end row. A War Thunder bomb whose fall ends
+ * without a despawn row stood frozen in the sky over the town for the rest
+ * of the match (user test 2026-12-20).
  */
 
 import type { Dataset } from '../state/types';
@@ -24,6 +32,29 @@ import { positionRows } from '../figures/motion';
 export const MIN_HOLD = 0.25;
 export const MAX_HOLD = 3;
 export const HOLD_INTERVALS = 3;
+
+/** Seconds at most a munition is held past its last row with no end row (`Ends.hold`). */
+export const MUNITION_HOLD = 1;
+
+/** A kind or type value that names a munition: War Thunder's `kind`, ACMI's `Weapon+Missile`, `Projectile+Shell`. */
+export const MUNITION_KIND =
+  /^(missile|rocket|bomb|guided[ _-]?bomb|cluster[ _-]?bomb|torpedo|payload|jettisoned|shell|bullet|projectile|weapon|munition|ordnance)s?$|(^|\+)(weapon|projectile|missile|rocket|bomb|torpedo|shell|bullet)(\+|$)/i;
+
+/** Per person, whether its first row's kind or type names a munition (`MUNITION_KIND`); null when the data has no such column. */
+export function munitionPersons(d: Dataset, firstRow: (p: number) => number): Uint8Array | null {
+  const col = d.attrs.find((a) => a.kind === 'category' && a.categories && /^(kind|type|class|object.?type)$/i.test(a.name.trim()));
+  if (!col) return null;
+  const is = col.categories!.map((c) => MUNITION_KIND.test(c.trim()));
+  if (!is.some((v) => v)) return null;
+  const ids = col.data as Uint32Array;
+  const persons = Math.max(1, d.personLabels.length);
+  const out = new Uint8Array(persons);
+  for (let p = 0; p < persons; p++) {
+    const r = firstRow(p);
+    if (r >= 0 && is[ids[r]]) out[p] = 1;
+  }
+  return out;
+}
 
 /** Event labels that end a thing then and there. */
 export const REMOVED_EVENT = /^(removed?|despawn(ed)?|deleted?|left|leave|left_?area|disconnect(ed)?|gone|end_of_life|eol)$/i;
@@ -86,6 +117,7 @@ export function endsOf(d: Dataset): Ends {
   if (idx && time) {
     const { own, ids } = positionRows(d);
     const evIds = ev ? (ev.data as Uint32Array) : null;
+    const munition = munitionPersons(d, (p) => (idx.start[p + 1] > idx.start[p] ? idx.rows[idx.start[p]] : -1));
     const gaps: number[] = [];
     for (let p = 0; p < persons; p++) {
       const a = idx.start[p];
@@ -97,7 +129,7 @@ export function endsOf(d: Dataset): Ends {
         hold[p] = 0;
         continue;
       }
-      if (explicit) {
+      if (explicit && !(munition && munition[p])) {
         hold[p] = Infinity;
         continue;
       }
@@ -113,6 +145,7 @@ export function endsOf(d: Dataset): Ends {
         prev = tr;
       }
       hold[p] = holdFor(median(gaps));
+      if (munition && munition[p]) hold[p] = Math.min(MUNITION_HOLD, hold[p]);
     }
   }
   const out = { hold, end, explicit };

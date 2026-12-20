@@ -54,6 +54,7 @@ From [`TrackCursor`](https://github.com/Holdi601/3DHeat/blob/main/src/data/track
 
 - If the person has a next sample, it is in the same session, and the name is not shared, the box is placed between the two samples in proportion to time, with the yaw interpolated along the shorter way round and the pitch linearly (when *Interpolate* is on).
 - Otherwise the box stays at the last sample for the **Fallback life** of the timeline (default 10 s) and is then dropped, so eliminated players do not linger.
+- With figures on, a thing leaves when its data does ([`despawn.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/data/despawn.ts)): at its end row (`despawn`, `removed`, `left`...); where the data ends things with such rows (War Thunder), one without an end row stays until its next row. A **munition** - a bomb, rocket, missile, torpedo, shell or dropped load, by its `kind` or `type` (`Weapon+...`, `Projectile+...`) - is the exception: it is drawn from its first row to its last and gone at most 1 s after (`MUNITION_HOLD`), so a bomb whose data ends without an end row never hangs frozen in the sky.
 
 **All mode** ignores the playhead and draws every sample in range as a box.
 

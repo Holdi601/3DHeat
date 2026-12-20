@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../state/types';
-import { endsOf, endsSoon, holdFor, MAX_HOLD, MIN_HOLD } from './despawn';
+import { endsOf, endsSoon, holdAfterKeys, holdFor, MAX_HOLD, MIN_HOLD, MUNITION_HOLD, MUNITION_KIND } from './despawn';
 import { CUBE_STRIDE, TrackCursor } from './tracks';
 
 interface Row {
@@ -90,6 +90,44 @@ describe('things leave when their data does', () => {
     expect(shown(5.1)).toEqual([0, 1]);
     expect(shown(10.5)).toEqual([0, 1]);
     expect(shown(19)).toEqual([0, 1]);
+  });
+
+  // User test 2026-12-20 (War Thunder, Match replay playing): a released bomb stood frozen in the sky over the town
+  // for the rest of the match - the data ends its units with despawn rows, and a bomb's fall ended without one.
+  it('ends a munition shortly after its last row even where the data ends things with end rows', () => {
+    // An aircraft that despawns, a tank with no end row (kept), a bomb released at 5 s falling to 12 s with no end row.
+    const rows = [...track(0, 0, 30, 0.1, 'despawn'), ...track(1, 0, 20, 0.5), ...track(2, 5, 12, 0.1)];
+    const d = dataset(rows, 3);
+    const kinds = ['aircraft', 'tank', 'bomb'];
+    const sorted = [...rows].sort((a, b) => a.t - b.t);
+    d.attrs.push({
+      name: 'kind',
+      kind: 'category',
+      data: Uint32Array.from(sorted, (r) => r.p),
+      min: 0,
+      max: 2,
+      categories: kinds,
+    } as AttributeColumn);
+    const e = endsOf(d);
+    expect(e.explicit).toBe(true);
+    expect(e.hold[1]).toBe(Infinity);
+    expect(e.hold[2]).toBeLessThanOrEqual(MUNITION_HOLD);
+    // The GPU tracks' hold past the last key: as short.
+    expect(holdAfterKeys(e, 2, 12)).toBeLessThanOrEqual(MUNITION_HOLD);
+    const shown = shownAt(d);
+    // Not before its release, in flight up to its last row, gone just after; the tank stays as before.
+    expect(shown(4.9)).toEqual([0, 1]);
+    expect(shown(8)).toEqual([0, 1, 2]);
+    expect(shown(12)).toEqual([0, 1, 2]);
+    expect(shown(12 + MUNITION_HOLD + 0.05)).toEqual([0, 1]);
+    expect(shown(25)).toEqual([0, 1]);
+  });
+
+  it('knows munitions by their kind or type', () => {
+    for (const k of ['bomb', 'rocket', 'missile', 'torpedo', 'payload', 'jettisoned', 'Weapon+Missile', 'Projectile+Shell', 'Weapon+Bomb', 'guided-bomb'])
+      expect(MUNITION_KIND.test(k)).toBe(true);
+    for (const k of ['aircraft', 'tank', 'ship', 'Air+FixedWing', 'Ground+Heavy+Armor+Vehicle+Tank', 'structure', 'bomber'])
+      expect(MUNITION_KIND.test(k)).toBe(false);
   });
 
   it('drops a unit shortly after its last sample where the data does not say when things end', () => {
