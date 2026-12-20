@@ -54,3 +54,7 @@ The same problem is sent once a day at most, and a page load (or an app run, for
 - **in a browser**, files from your data folder are read again. In Chrome and Edge, files and folders you picked or dropped are kept by reference (the browser's file handles, in its storage): after a reload they are read again by themselves where the browser still allows it, else the data panel shows **Open my files again**: one click, and the browser asks once whether 3DHeat may read them. Other browsers (Firefox, Safari) cannot keep them: the data panel says the files need picking again.
 
 A restore that crashes the page is not tried a second time. In a session the host's workspace comes back; members follow the host.
+
+When the start put your last work back, a note at the top of the view says so, with **Start empty** (one click: the data and the level are put away and the load step opens) and a link to the setting. The setting **When 3DHeat starts, put my last level, data and session back** (under the gear, on by default) switches it off: every start is then an empty one.
+
+**Unload the data** and **Unload the level** (top of the Source panel; the level panel has its own **Unload the level**) put one of them away, and **New: other level and data** puts both away and opens the load step. All three are in the command palette too. What you put away is forgotten for the next start as well: it does not come back by itself. In a session the host's unload also clears the session's data, so members are no longer offered it; what members loaded stays theirs.

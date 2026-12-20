@@ -56,6 +56,7 @@ import { loadLayoutFiles } from '../../state/levelLayoutsStore';
 import { catalogLevel, CatalogSection, loadCatalogItem, useArmaLevelAuto } from './CatalogSection';
 import { droppedNote } from './autoLevel';
 import { sameLevel, settleLevelRequest, takeLevelRequest, useLevelRequest } from '../../session/levelRequest';
+import { unloadLevel } from '../../session/unload';
 
 /** Longest edge we upload; larger maps are downscaled to fit the GPU. */
 const MAX_MAP_EDGE = 8192;
@@ -1228,7 +1229,9 @@ export function LevelPanel() {
             <button disabled={!!busy} onClick={() => void saveCurrent()}>
               {t('heat.levelPanel.saveToLibrary')}
             </button>
-            <button onClick={() => setLevel(null)}>{t('heat.levelPanel.remove')}</button>
+            <button onClick={() => unloadLevel()} title={t('heat.unload.levelTitle')} data-testid="level-unload">
+              {t('heat.unload.level')}
+            </button>
           </div>
         </>
       )}

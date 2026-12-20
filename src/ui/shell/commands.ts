@@ -412,8 +412,15 @@ export function buildCommands(engine: Engine | null): Command[] {
     action('session.sync', t(ss.sync.on ? 'session.cmd.syncOff' : 'session.cmd.syncOn'), () => session.setSync({ on: !ss.sync.on }), undefined, words);
     if (ss.syncBack) action('session.syncBack', t('session.sync.back'), () => session.syncBack(), undefined, words);
     action('session.askSync', t('session.cmd.askSync'), () => session.askSync(), undefined, words);
-    action('session.leave', t('session.leave'), () => session.leave(), undefined, words);
+    if (ss.role === 'host') action('session.end', t('session.end.button'), () => void import('../../session/endSession').then((m) => m.endSession()), undefined, words);
+    else action('session.leave', t('session.leave'), () => void import('../../session/endSession').then((m) => m.leaveSession()), undefined, words);
   }
+  // Putting things away (`session/unload.ts`), and New for another level and other data.
+  const st = useStore.getState();
+  const unload = () => import('../../session/unload');
+  if (st.dataset) action('unload.data', t('heat.unload.data'), () => void unload().then((m) => m.unloadData()));
+  if (st.level) action('unload.level', t('heat.unload.level'), () => void unload().then((m) => m.unloadLevel()));
+  action('unload.new', t('heat.unload.new'), () => void unload().then((m) => m.startNew()));
 
   // Workspaces and task groups.
   WORKSPACES.forEach((w, i) =>

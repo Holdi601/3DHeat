@@ -271,5 +271,7 @@
   "shell.key.markRedo": "Put it back",
   "shell.key.markOff": "Put the marking tool down",
   "shell.when.markTool": "(with a marking tool in hand)",
-  "shell.key.wasKey": "was {key}"
+  "shell.key.wasKey": "was {key}",
+  "shell.restore.setting": "When 3DHeat starts, put my last level, data and session back",
+  "shell.restore.hint": "Switched off, 3DHeat always starts empty."
 }

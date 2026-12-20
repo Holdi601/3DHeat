@@ -27,6 +27,7 @@ import { MapsFrom } from '../levels/LevelsFolder';
 import { Icon, type IconName } from './Icon';
 import { WORKSPACES, type Workspace } from './keys';
 import { taskOf, useShell, WORKSPACE_TASKS, type Task, type Theme } from './shellStore';
+import { setRestoreOnStart, useRestorePref } from '../../session/restorePref';
 import './shell.css';
 
 const WORKSPACE_ICON: Record<Workspace, IconName> = { heat: 'heat', race: 'race', match: 'match', plan: 'plan', vehicle: 'vehicle', globe: 'globe' };
@@ -252,6 +253,17 @@ export function More({ id, children }: { id: string; children: ReactNode }) {
   );
 }
 
+/** When 3DHeat starts: the last level, data and session put back, or an empty start (`session/restorePref.ts`). */
+function RestoreSetting() {
+  const on = useRestorePref((s) => s.on);
+  return (
+    <label className="check" title={t('shell.restore.hint')}>
+      <input type="checkbox" checked={on} onChange={(e) => setRestoreOnStart(e.target.checked)} data-testid="restore-setting" />
+      {t('shell.restore.setting')}
+    </label>
+  );
+}
+
 /** The settings: theme, motion, units and language, behind the gear. */
 export function SettingsMenu() {
   useLang();
@@ -312,6 +324,9 @@ export function SettingsMenu() {
           </div>
           <div className="settings-row">
             <MapsFrom />
+          </div>
+          <div className="settings-row">
+            <RestoreSetting />
           </div>
           <div className="settings-row">
             <span>{t('units.title')}</span>

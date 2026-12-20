@@ -900,7 +900,8 @@ class SessionClient {
             tls: i.tls,
             exposed: i.exposed,
             maxClients: i.maxClients,
-            dataset: i.dataset
+            // A host that unloaded its data says so with an empty one (`session/unload.ts`): none.
+            dataset: i.dataset && (i.dataset.hash || i.dataset.name)
               ? { name: i.dataset.name, hash: i.dataset.hash, size: Number(i.dataset.size), levelName: i.dataset.levelName, levelHash: i.dataset.levelHash, published: i.dataset.published }
               : null,
           },

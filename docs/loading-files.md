@@ -115,4 +115,4 @@ The new dataset replaces any previous one. On every load ([`setDataset`](https:/
 - the playhead is parked at the start and playback stops;
 - the camera frames the whole dataset from the default direction (looking along -Z, pitched down about 36°).
 
-The top of the **Source** panel then shows what is loaded: the dataset's name (the selection, the row and file counts, and the stride when one was used), `N teams · N persons · Ns span`, and every warning the load produced, in amber, for as long as the dataset is loaded. **Unload** there removes the dataset.
+The top of the **Source** panel then shows what is loaded: the dataset's name (the selection, the row and file counts, and the stride when one was used), `N teams · N persons · Ns span`, and every warning the load produced, in amber, for as long as the dataset is loaded. **Unload the data** there removes the dataset, **Unload the level** the level, and **New: other level and data** both, then opens the load step; none of them comes back by itself at the next start.

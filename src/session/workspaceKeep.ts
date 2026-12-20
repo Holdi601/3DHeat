@@ -25,6 +25,8 @@ import { useSessionStore } from './store';
 import type { PickedFile } from '../data/filePick';
 import { nativeTokens, rememberToken } from '../data/native/files';
 import { handlesSupported, keepHandlesOf, keptHandles, reopenKept, rootsPermission, useReopen } from '../data/fileHandles';
+import { create } from 'zustand';
+import { restoreOnStart } from './restorePref';
 
 const KEY = 'heat3d.workspace';
 /** Set while kept data is being loaded back; cleared once the page lived `MARK_CLEAR_MS` after, or closed normally. */
@@ -241,10 +243,40 @@ function isMember(): boolean {
 }
 
 let restoring = true;
+/** The engine of the running page (`startWorkspaceKeep`), for a keep at once (`keepNow`). */
+let keptEngine: Engine | null = null;
+
+/**
+ * The last work was put back at this start: the view says so once, with Start empty (`ui/panels/RestoredBar.tsx`).
+ * `what` is what came back ('view': the level, view and board; 'data': with the data).
+ */
+export const useRestored = create<{ what: 'view' | 'data' | null }>(() => ({ what: null }));
+
+/**
+ * Kept now, whatever was put back or is still on its way (Unload, New: `session/unload.ts`): the next start brings
+ * back what is on screen now, not what was there before.
+ */
+export function keepNow(): void {
+  restoring = false;
+  if (!keptEngine || isLibraryPage() || isMember()) return;
+  writeWorkspace(captureWorkspace(keptEngine), storage());
+}
+
+/** Nothing kept any more: the next start is an empty one (Start empty, New). Keeping goes on from now. */
+export function forgetWorkspace(s: Storage | null = storage()): void {
+  restoring = false;
+  try {
+    s?.removeItem(KEY);
+    s?.removeItem(RESTORE_MARK);
+  } catch {
+    /* nothing kept to remove */
+  }
+}
 
 /** Keeps the workspace from now on (a moment after each change, and as the page goes); returns its stop. */
 export function startWorkspaceKeep(engine: Engine): () => void {
   if (isLibraryPage()) return () => {};
+  keptEngine = engine;
   const last = { text: '' };
   const keep = () => {
     // Not while the kept one is being put back (it would be overwritten by the empty page), nor for a member.
@@ -264,6 +296,7 @@ export function startWorkspaceKeep(engine: Engine): () => void {
   document.addEventListener('visibilitychange', onHide);
   window.addEventListener('pagehide', onPageHide);
   return () => {
+    if (keptEngine === engine) keptEngine = null;
     window.clearInterval(timer);
     document.removeEventListener('visibilitychange', onHide);
     window.removeEventListener('pagehide', onPageHide);
@@ -313,7 +346,8 @@ export async function restoreWorkspace(engine: Engine): Promise<'none' | 'view' 
   try {
     if (isLibraryPage()) return 'none';
     const kept = readWorkspace();
-    if (!kept || !worthRestoring(kept)) {
+    // "When 3DHeat starts: put my last work back" switched off (`restorePref.ts`): every start is an empty one.
+    if (!kept || !worthRestoring(kept) || !restoreOnStart()) {
       resumeKeeping(null);
       return 'none';
     }
@@ -340,7 +374,9 @@ export async function restoreWorkspace(engine: Engine): Promise<'none' | 'view' 
       void import('../ui/panels/OpenData').then((m) => m.showLoadGroup()).catch(() => {});
       onceTrue(() => !!useStore.getState().dataset, (fn) => useStore.subscribe(fn), () => useReopen.setState({ offer: 'none' }));
     }
-    return files.length ? 'data' : 'view';
+    const what = files.length ? 'data' : 'view';
+    useRestored.setState({ what });
+    return what;
   } catch (e) {
     console.warn('3DHeat: the kept workspace could not be put back', e);
     restoring = false;

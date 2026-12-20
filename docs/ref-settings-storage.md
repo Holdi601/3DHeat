@@ -46,6 +46,7 @@ What the viewer keeps in your browser (`localStorage`) between visits. Nothing o
 | `heat3d.notes.book` |  | `src/notes/store.ts` |
 | `heat3d.palette.recent` | the last commands run from the command palette | `src/ui/shell/CommandPalette.tsx` |
 | `heat3d.replay` | replay labels, tactical display, 2D map, charts, head-up display, look, buildings, follow camera | `src/state/replayStore.ts` |
+| `heat3d.restoreOnStart` | whether a start puts the last level, data and session back (`0`: start empty; absent: put back) | `src/session/restorePref.ts` |
 | `heat3d.savedViews` |  | `src/state/savedViews.ts` |
 | `heat3d.sections` | which side panel sections are open | `src/ui/shell/sections.ts` |
 | `heat3d.session.autosave` |  | `src/session/sessionFile.ts` |

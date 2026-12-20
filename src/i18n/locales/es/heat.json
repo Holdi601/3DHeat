@@ -954,5 +954,16 @@
   "heat.filterPanel.onlyTeam": "Solo {team}",
   "heat.filterPanel.onlyTeamTitle": "Mostrar solo {team}: desmarca los demás",
   "heat.filterPanel.viewerLocked": "Estás viendo: aquí se muestran los filtros de la sesión y no puedes cambiarlos para los demás.",
-  "heat.filterPanel.viewerOwn": "Usar mis propios filtros"
+  "heat.filterPanel.viewerOwn": "Usar mis propios filtros",
+  "heat.unload.data": "Unload the data",
+  "heat.unload.dataTitle": "Take the data off the screen. It does not come back by itself when 3DHeat starts again.",
+  "heat.unload.level": "Unload the level",
+  "heat.unload.levelTitle": "Take the map off the screen. It does not come back by itself when 3DHeat starts again.",
+  "heat.unload.new": "New: other level and data",
+  "heat.unload.newTitle": "Put the data and the level away, start empty, then pick another level and other data.",
+  "heat.restored.data": "Your last work is back: the level, the data and the view.",
+  "heat.restored.view": "Your last level and view are back.",
+  "heat.restored.startEmpty": "Start empty",
+  "heat.restored.setting": "Settings",
+  "heat.restored.settingTitle": "Choose whether 3DHeat puts your last work back when it starts"
 }

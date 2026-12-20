@@ -112,6 +112,7 @@ const EN_FALLBACK = {
   "settings.m.heat3d.crash.sentFp": "which problems were reported in the last day, so one is not sent twice",
   "settings.m.heat3d.workspace": "the open workspace: tab, mode, camera, settings, tactics and which files were loaded, restored after a reload",
   "settings.m.heat3d.workspace.restoring": "set while a restore loads data, so a restore that crashes the page is not tried again",
+  "settings.m.heat3d.restoreOnStart": "whether a start puts the last level, data and session back (`0`: start empty; absent: put back)",
   "settings.m.heat3d.ai.key": "the external AI key, only when *Remember the key* is ticked",
   "values.intro": "The price tables of [Value weighting](value-weighting.md). The game is recognised from names in the data; a converter's own value columns in the game's currency win over these.",
   "values.th.table": "Table",

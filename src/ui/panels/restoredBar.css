@@ -1,0 +1,24 @@
+.restored-bar {
+  position: absolute;
+  left: 50%;
+  top: 14px;
+  transform: translateX(-50%);
+  z-index: var(--z-popover);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 6px 8px 6px 14px;
+  border-radius: var(--r-pill);
+  background: var(--glass);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-2);
+  font-size: var(--fs-sm);
+  max-width: calc(100% - 32px);
+  animation: pop-in var(--motion-base) var(--motion-ease);
+}
+
+:root[data-quality='low'] .restored-bar {
+  backdrop-filter: none;
+  background: var(--panel);
+}

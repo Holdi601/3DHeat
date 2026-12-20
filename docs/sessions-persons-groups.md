@@ -115,6 +115,6 @@ At the top of the Source panel, while a dataset is loaded (**Loaded**, with the 
 - the dataset's **name** - the selection, the row count, the file count, the stride when one was used;
 - **`N teams · N persons · Ns span`**;
 - every **warning** the load produced, in amber, for as long as the dataset is loaded: groups or a filter column dropped for too many values, sessions not listed, shared names, rows missing, files skipped;
-- **Unload**, which removes the dataset.
+- **Unload the data**, which removes the dataset, **Unload the level** while a level is loaded, and **New: other level and data**, which puts both away and opens the load step ([more](crash-reports.md#your-workspace-after-a-crash-or-reload)).
 
 Made-up test data comes from the [developer tools](synthetic-generator.md), not from here.

@@ -949,3 +949,9 @@
   stroke: rgba(0, 0, 0, 0.7);
   stroke-width: 1;
 }
+
+/* The head's Leave / End the session: always in sight, never squeezed out by a long session name. */
+.session-head-act {
+  flex: none;
+  white-space: nowrap;
+}

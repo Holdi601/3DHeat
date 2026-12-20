@@ -529,5 +529,14 @@
   "session.report.reopenRefused": "Einige Dateien ließen sich nicht wieder öffnen (nicht erlaubt, verschoben oder gelöscht). Wähle sie mit den Knöpfen unten.",
   "session.report.reopenUnsupported": "Dieser Browser kann deine Dateien nach dem Neuladen nicht von selbst wieder öffnen: wähle sie mit den Knöpfen unten erneut. Chrome und Edge können sie behalten.",
   "session.followBar.free": "Kamera freigeben",
-  "session.followBar.howFree": "Bewege deine Kamera oder drücke Esc, um sie zurückzuholen."
+  "session.followBar.howFree": "Bewege deine Kamera oder drücke Esc, um sie zurückzuholen.",
+  "session.end.button": "Sitzung beenden",
+  "session.end.short": "Sitzung beenden",
+  "session.end.title": "Die Sitzung für alle darin beenden",
+  "session.end.confirm": "Sitzung beenden? {names} werden getrennt.",
+  "session.end.confirmAlone": "Sitzung beenden? Gerade ist sonst niemand darin.",
+  "session.end.more": "{n} weitere",
+  "session.end.done": "Die Sitzung ist beendet.",
+  "session.leave.short": "Verlassen",
+  "session.leave.done": "Du hast die Sitzung verlassen."
 }

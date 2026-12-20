@@ -32,7 +32,8 @@ import { showLoadGroup } from '../panels/OpenData';
 import { serverHint, defaultServer, urlIntent } from './sessionUrl';
 import { GoPublic, ShareAssets, SharedByHost } from './PublicSection';
 import { directFirewall, fingerprintText, goPublic, linkFingerprint, recheckPublic, refreshPublic, stopPublic, usePublic, type PublicStatus } from '../../session/public';
-import { inAppSession, noteNetworkAsked, setAutostart, startHosting, stopHosting, useAppHosting } from '../../session/appHosting';
+import { inAppSession, noteNetworkAsked, setAutostart, startHosting, useAppHosting } from '../../session/appHosting';
+import { endSession, leaveSession } from '../../session/endSession';
 
 const roleLabel = (r: SessionRole) => t(`session.role.${r}`);
 
@@ -51,6 +52,27 @@ export function ConnBadge() {
       {t(`session.state.${state}`)}
       {state === 'joined' && pending > 0 ? ` · ${t('session.pending', { n: pending })}` : ''}
     </span>
+  );
+}
+
+/**
+ * In the panel's head, always in sight while in a session: a member's Leave, the host's End the session (with the
+ * question naming who is disconnected). Nothing outside a session.
+ */
+function LeaveOrEnd() {
+  const state = useSessionStore((s) => s.state);
+  const role = useSessionStore((s) => s.role);
+  if (state !== 'joined' && state !== 'reconnecting' && state !== 'waiting' && state !== 'connecting') return null;
+  if (role === 'host' && state !== 'waiting' && state !== 'connecting')
+    return (
+      <button type="button" className="danger small session-head-act" onClick={() => void endSession()} title={t('session.end.title')} data-testid="session-end">
+        {t('session.end.short')}
+      </button>
+    );
+  return (
+    <button type="button" className="small session-head-act" onClick={() => leaveSession()} title={t('session.leave')} data-testid="session-leave">
+      {t('session.leave.short')}
+    </button>
   );
 }
 
@@ -769,18 +791,8 @@ function ServerCard() {
   if (role !== 'host' || !card) return null;
   // The app's own server (Stop hosting); the 3dheat.exe it joined is stopped as any server is.
   const app = inAppSession() && !running;
-  const stopServer = async () => {
-    if (app) {
-      if (!(await confirmDialog(t('session.app.stopConfirm'), t('session.app.stop')))) return;
-      await stopHosting();
-      toast(t('session.app.stopped'), 'good');
-      return;
-    }
-    if (!(await confirmDialog(t('session.server.stopConfirm'), t('session.server.stop')))) return;
-    await fetch(`${serverBase()}/__heat3d/server/stop`, { method: 'POST', headers: { Authorization: `Bearer ${session.hostToken()}` } }).catch(() => undefined);
-    session.leave();
-    toast(t('session.server.stopped'), 'good');
-  };
+  // Ending the session, with the question naming who is disconnected (`session/endSession.ts`).
+  const stopServer = () => void endSession();
   return (
     <div className="session-step-block" data-testid="server-card">
       <div className="session-step">
@@ -802,8 +814,8 @@ function ServerCard() {
           </button>
         </div>
       ))}
-      <button type="button" className="danger small" onClick={() => void stopServer()} data-testid="server-stop">
-        {app ? t('session.app.stop') : t('session.server.stop')}
+      <button type="button" className="danger small" onClick={stopServer} data-testid="server-stop">
+        {t('session.end.button')}
       </button>
       {app && <AutostartSetting />}
     </div>
@@ -1509,6 +1521,7 @@ export function SessionPanel() {
       <div className="session-head">
         <h2>{info && inside ? info.name : t('session.title')}</h2>
         <ConnBadge />
+        <LeaveOrEnd />
         <button type="button" className="ghost icon-btn" aria-label={t('shell.close')} title={t('shell.close')} onClick={close}>
           <Icon name="close" />
         </button>
@@ -1569,8 +1582,8 @@ export function SessionPanel() {
           </>
         )}
         {state !== 'off' && (
-          <button type="button" className="session-leave" onClick={() => session.leave()}>
-            {t('session.leave')}
+          <button type="button" className="session-leave" onClick={() => (role === 'host' && inside ? void endSession() : leaveSession())} data-testid="session-leave-foot">
+            {role === 'host' && inside ? t('session.end.button') : t('session.leave')}
           </button>
         )}
       </div>

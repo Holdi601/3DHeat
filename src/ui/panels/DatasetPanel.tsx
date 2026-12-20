@@ -1,6 +1,7 @@
 import { formatCount } from '../../data/synth';
 import { useStore } from '../../state/store';
-import { num, t } from '../../i18n';
+import { num, t, useLang } from '../../i18n';
+import { startNew, unloadData, unloadLevel } from '../../session/unload';
 import { signed, useGroundFit } from '../../data/groundFitRun';
 
 /**
@@ -15,8 +16,6 @@ import { signed, useGroundFit } from '../../data/groundFitRun';
  */
 export function DatasetSummary() {
   const dataset = useStore((s) => s.dataset);
-  const setDataset = useStore((s) => s.setDataset);
-  const busy = useStore((s) => s.load.active);
   const fit = useGroundFit();
   const fixes = fit.dataset === dataset ? fit.fixes : [];
   const grounded = fit.dataset === dataset ? fit.grounded : [];
@@ -61,8 +60,34 @@ export function DatasetSummary() {
           ))}
         </div>
       )}
-      <button className="link" style={{ alignSelf: 'flex-start' }} onClick={() => setDataset(null)} disabled={busy}>
-        {t('heat.datasetPanel.unload')}
+    </div>
+  );
+}
+
+/**
+ * Putting things away, under what is loaded (`session/unload.ts`): Unload the data, Unload the level, and New for
+ * another level and other data. Each is forgotten for the next start too. Nothing while nothing is loaded.
+ */
+export function WorkspaceActions() {
+  useLang();
+  const dataset = useStore((s) => s.dataset);
+  const level = useStore((s) => s.level);
+  const busy = useStore((s) => s.load.active);
+  if (!dataset && !level) return null;
+  return (
+    <div className="row wrap" data-testid="workspace-actions">
+      {dataset && (
+        <button onClick={() => unloadData()} disabled={busy} title={t('heat.unload.dataTitle')} data-testid="unload-data" data-usage="cmd:unloadData">
+          {t('heat.unload.data')}
+        </button>
+      )}
+      {level && (
+        <button onClick={() => unloadLevel()} title={t('heat.unload.levelTitle')} data-testid="unload-level" data-usage="cmd:unloadLevel">
+          {t('heat.unload.level')}
+        </button>
+      )}
+      <button onClick={() => void startNew()} disabled={busy} title={t('heat.unload.newTitle')} data-testid="start-new" data-usage="cmd:startNew">
+        {t('heat.unload.new')}
       </button>
     </div>
   );

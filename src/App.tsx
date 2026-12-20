@@ -4,6 +4,7 @@ import { installUsage, setUsageEngine } from './usage/track';
 import { UsageHost } from './ui/usage/UsageUI';
 import { CrashHost } from './ui/crash/CrashUI';
 import { restoreWorkspace, startWorkspaceKeep } from './session/workspaceKeep';
+import { RestoredBar } from './ui/panels/RestoredBar';
 import { installCrashCapture, reportProblem, setCrashEngine } from './crash/capture';
 import { filesFromDataTransfer } from './data/filePick';
 import { probeHostMemory } from './data/hostMemory';
@@ -710,6 +711,7 @@ export function App() {
               {!globeTab && <MarkBar />}
               {!globeTab && <ProjectionBadge />}
               <ToastHost />
+              <RestoredBar />
               <ContentWatchHost />
               {!globeTab && <ViewHint />}
             </>

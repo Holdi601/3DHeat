@@ -13,7 +13,9 @@ A session has a **host**: the session server runs on the host's machine and deci
 
 **Without a terminal (Windows):** double-click `3dheat.exe` and answer **Yes** to "Host a 3DHeat session from this PC now?". The server starts, the host page opens in your browser, and a small window says where others join; its **Yes** opens the host page again, **No** stops the server. Anyone who opens the server's page on the same PC (it lost the host page, say) gets **Host this session** in the session panel instead of the join form: only a page on this PC, straight over loopback, with no proxy or tunnel in between, and never on a server started with `--expose-internet` (`--no-local-claim` turns it off).
 
-In the session, **Invite people** (at the top of the panel) holds everything to let others in: a password for people without a link, an **invite link** to copy (for one person or more, valid for so many hours), the server's address on your network to copy, **Make session public** for people outside your network, and **Stop the server**.
+In the session, **Invite people** (at the top of the panel) holds everything to let others in: a password for people without a link, an **invite link** to copy (for one person or more, valid for so many hours), the server's address on your network to copy, **Make session public** for people outside your network, and **End the session**.
+
+The panel's head always has the way out: a member's **Leave** (the session goes on without them; it also stops a reconnect that is still trying), the host's **End session**. Ending asks first and names who is disconnected (*End the session? Anna and Ben will be disconnected.*); in the app it stops the app's own session (as **Stop hosting**), with a session server started on its own (`3dheat.exe`) it stops that server. Both are in the command palette too.
 
 The session server is one program, `3dheat` (built in `native/` with `cargo build --release -p heat3d-server`; the desktop app's `3dheat-app serve` is the same). It also answers the native core's data API at `/v1` ([The native app](native-app.md)). It serves the viewer itself, so the others need nothing but a browser.
 

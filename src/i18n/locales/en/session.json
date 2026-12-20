@@ -532,5 +532,14 @@
   "session.report.reopenRefused": "Some files could not be opened again (not allowed, moved or deleted). Pick them with the buttons below.",
   "session.report.reopenUnsupported": "This browser cannot open your files again by itself after a reload: pick them again with the buttons below. Chrome and Edge can keep them.",
   "session.followBar.free": "Free camera",
-  "session.followBar.howFree": "Move your camera or press Esc to take it back."
+  "session.followBar.howFree": "Move your camera or press Esc to take it back.",
+  "session.end.button": "End the session",
+  "session.end.short": "End session",
+  "session.end.title": "End the session for everyone in it",
+  "session.end.confirm": "End the session? {names} will be disconnected.",
+  "session.end.confirmAlone": "End the session? Nobody else is in it right now.",
+  "session.end.more": "{n} more",
+  "session.end.done": "The session has ended.",
+  "session.leave.short": "Leave",
+  "session.leave.done": "You left the session."
 }

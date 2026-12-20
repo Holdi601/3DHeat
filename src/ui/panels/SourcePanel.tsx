@@ -44,7 +44,7 @@ import { MemoryPanel } from './MemoryPanel';
 import { recallChoice, rememberChoice, sourceKey } from '../../data/columnProfile';
 import { activeClauses } from '../../data/rowFilter';
 import { noteDataFiles, useDataHandoff } from '../../session/dataRefs';
-import { DatasetSummary } from './DatasetPanel';
+import { DatasetSummary, WorkspaceActions } from './DatasetPanel';
 import { DATA_EXTENSIONS, openSessionFile, RecentSession } from './OpenData';
 import { downloadSession } from '../../session/sessionFile';
 import { SessionOpenReport } from '../session/SessionPanel';
@@ -687,6 +687,7 @@ export function SourcePanel() {
       <Section title={t('heat.sourcePanel.title')} defaultOpen>
         {/* What is loaded first, then the ways to open data: real data is the first step. */}
         <DatasetSummary />
+        <WorkspaceActions />
         <SubsetLoadedLine />
         {loadedPick && <PurposeSwitch current={shownPurpose} offers={offers} files={chosenRef.current} />}
         <div className="row wrap">

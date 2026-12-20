@@ -71,7 +71,7 @@ These settings are kept in your browser between visits (nothing is sent anywhere
 - bookmarks per recording, volumes per dataset, objective layers;
 - the external AI settings (the key only if you tick *Remember*);
 - the usage statistics, only if you switched them on ([what they hold](usage-statistics.md));
-- the open workspace (tab, mode, camera, settings, tactics, which files were loaded), put back after a crash or reload ([how](crash-reports.md#your-workspace-after-a-crash-or-reload)).
+- the open workspace (tab, mode, camera, settings, tactics, which files were loaded), put back after a crash or reload ([how](crash-reports.md#your-workspace-after-a-crash-or-reload)), and whether a start puts it back (**When 3DHeat starts, put my last level, data and session back**, on by default).
 
 Heat settings, filters and the mode start fresh with every load. The full, generated list: [Stored settings](ref-settings-storage.md).
 

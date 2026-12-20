@@ -952,5 +952,16 @@
   "heat.groundFit.groundedToastMany": "{n} Aufzeichnungen ohne Höhen: ihre Einheiten werden auf dem Boden des Levels gezeichnet (siehe Quell-Panel)",
   "heat.groundFit.grounded": "Ohne Höhen aufgezeichnet: {match} ({rows} Zeilen) – jede Einheit wird auf dem Boden des Levels gezeichnet, auch Flugzeuge (die Aufzeichnung sagt nicht, wie hoch etwas war)",
   "heat.groundFit.fixed": "Höhe um {metres} an das Level angepasst: {match} (seine Bodeneinheiten lagen alle so weit neben dem Gelände, Streuung {spread} m; mit falschem Höhenversatz konvertiert – konvertiere es erneut, um die Datei zu korrigieren)",
-  "heat.sourcePanel.mappingAdvanced": "Erweitert: Spaltenzuordnung"
+  "heat.sourcePanel.mappingAdvanced": "Erweitert: Spaltenzuordnung",
+  "heat.unload.data": "Daten entladen",
+  "heat.unload.dataTitle": "Nimmt die Daten vom Bildschirm. Sie kommen beim nächsten Start von 3DHeat nicht von selbst zurück.",
+  "heat.unload.level": "Level entladen",
+  "heat.unload.levelTitle": "Nimmt die Karte vom Bildschirm. Sie kommt beim nächsten Start von 3DHeat nicht von selbst zurück.",
+  "heat.unload.new": "Neu: anderes Level und andere Daten",
+  "heat.unload.newTitle": "Daten und Level weglegen, leer anfangen, dann ein anderes Level und andere Daten wählen.",
+  "heat.restored.data": "Deine letzte Arbeit ist zurück: Level, Daten und Ansicht.",
+  "heat.restored.view": "Dein letztes Level und deine Ansicht sind zurück.",
+  "heat.restored.startEmpty": "Leer starten",
+  "heat.restored.setting": "Einstellungen",
+  "heat.restored.settingTitle": "Wähle, ob 3DHeat beim Start deine letzte Arbeit zurückholt"
 }
