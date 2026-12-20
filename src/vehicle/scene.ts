@@ -22,6 +22,7 @@ import type { Outcome, VehicleHit, VehicleInfo } from './hits';
 import { weaponOf } from './hits';
 import { autoSaturation, heatMeshOf, paint, rampOfLut, snapHits, splatHeat, type HeatMesh, type Ramp } from './surface';
 import { personRegions, regionCentres, regionHeat, regionOf, REGIONS, type Region } from './regions';
+import { meshFromTris, SwapMesh } from './gpuMeshes';
 
 export type ColourBy = 'outcome' | 'none' | 'weapon' | 'shooter' | 'match' | 'code';
 
@@ -133,6 +134,8 @@ export interface Mark {
   /** Its own colour and size (times the usual), where the caller sets them (the hit analysis: by result, by calibre). */
   colour?: Rgb;
   scale?: number;
+  /** Its radius drawn, m (the hit analysis's marks: the round's own calibre). */
+  r?: number;
 }
 
 export interface HeatResult {
@@ -231,6 +234,30 @@ export interface VehicleFrame {
   lines: VertexBuffer;
 }
 
+/** A plate's outline: the sides of its triangles no other of its triangles shares, as pairs of points. */
+const outlines = new WeakMap<Plate, Float32Array>();
+export function plateOutline(p: Plate): Float32Array {
+  let o = outlines.get(p);
+  if (o) return o;
+  const t = p.tris;
+  const key = (i: number) => `${Math.round(t[i] * 1e4)},${Math.round(t[i + 1] * 1e4)},${Math.round(t[i + 2] * 1e4)}`;
+  const sides = new Map<string, [number, number, number]>();
+  for (let k = 0; k + 8 < t.length; k += 9)
+    for (let e = 0; e < 3; e++) {
+      const a = k + e * 3, b = k + ((e + 1) % 3) * 3;
+      const ka = key(a), kb = key(b);
+      const id = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
+      const had = sides.get(id);
+      if (had) had[2]++;
+      else sides.set(id, [a, b, 1]);
+    }
+  const out: number[] = [];
+  for (const [a, b, n] of sides.values()) if (n === 1) out.push(t[a], t[a + 1], t[a + 2], t[b], t[b + 1], t[b + 2]);
+  o = Float32Array.from(out);
+  outlines.set(p, o);
+  return o;
+}
+
 /** What the scene is built from. */
 export interface VehicleInput {
   figure: string;
@@ -244,6 +271,10 @@ export interface VehicleInput {
   plates?: { list: Plate[]; counts: PlateCount[]; picked: number; colours?: Float32Array | null } | null;
   /** The marks placed already (the hit analysis's, on the plates at rest): drawn as they are, no heat. */
   marks?: Mark[] | null;
+  /** The marks are drawn elsewhere (the hit analysis's instances): only picked here. */
+  marksDrawn?: boolean;
+  /** The surface is drawn elsewhere (the hit analysis's heat): not painted here. */
+  noSurface?: boolean;
 }
 
 /**
@@ -255,15 +286,16 @@ export interface VehicleInput {
 export class VehicleScene {
   private readonly frame: VehicleFrame = { tris: new VertexBuffer(), lines: new VertexBuffer() };
   private readonly surface = new VertexBuffer();
+  /** The painted surface as the GPU keeps it (`gpuMeshes.ts`): uploaded once a change, never a frame. */
+  readonly surfaceMesh = new SwapMesh();
+  private surfaceVersion = 0;
+  private surfaceShown = -1;
   private readonly meshes = new Map<string, HeatMesh>();
   private readonly tags = new Map<string, Uint8Array | null>();
   private heatKey: unknown[] = [];
   private paintKey: unknown[] = [];
   private markKey: unknown[] = [];
   result: HeatResult | null = null;
-  /** Each plate's first vertex and vertex count in the surface (plates drawn), and the plate lit now. */
-  private plateRanges: [number, number][] | null = null;
-  private lit = -1;
   /** The figure's lift onto the grid. */
   lift = 0;
 
@@ -292,9 +324,11 @@ export class VehicleScene {
     const mesh = this.mesh(input.figure);
     const { tris, lines } = this.frame;
     if (!mesh) {
-      const changed = tris.count > 0 || lines.count > 0;
+      const changed = tris.count > 0 || lines.count > 0 || this.surfaceMesh.shown !== null;
       tris.reset();
       lines.reset();
+      this.surfaceMesh.clear();
+      this.surfaceShown = this.surfaceMesh.version;
       this.result = null;
       return [this.frame, changed];
     }
@@ -315,38 +349,41 @@ export class VehicleScene {
     const result = this.result!;
     const saturation = result.auto * Math.pow(2, -input.look.exposure);
     const pl = input.plates ?? null;
-    const pk = [result, saturation, input.lutKey, input.look.showHeat, pl?.list, pl?.counts, pl?.colours];
+    const pk = [result, saturation, input.lutKey, input.look.showHeat, pl?.list, pl?.counts, pl?.colours, !!input.noSurface];
     if (!same(pk, this.paintKey)) {
       this.paintKey = pk;
-      this.surface.reset();
-      this.plateRanges = pl ? paintPlates(pl.list, pl.counts, rampOfLut(input.lut), this.surface, lift, input.look.showHeat, pl.colours ?? null) : null;
-      if (!pl) paint(mesh, input.look.showHeat ? result.heat : ZERO(mesh.count), saturation, rampOfLut(input.lut), this.surface, [0, lift, 0]);
+      // A surface the hit analysis draws itself (its heat, `input.surface`) is not painted here.
+      if (!input.noSurface) {
+        this.surface.reset();
+        if (pl) paintPlates(pl.list, pl.counts, rampOfLut(input.lut), this.surface, lift, input.look.showHeat, pl.colours ?? null);
+        if (!pl) paint(mesh, input.look.showHeat ? result.heat : ZERO(mesh.count), saturation, rampOfLut(input.lut), this.surface, [0, lift, 0]);
+        // Onto the GPU once (the frames only draw it); the one before stays drawn until this one is there.
+        const surface = this.surface;
+        const version = ++this.surfaceVersion;
+        this.surfaceMesh.want(version, () => ({ data: meshFromTris(surface.data, surface.count), count: surface.count }));
+      } else {
+        this.surfaceMesh.clear();
+      }
       this.markKey = [];
       changed = true;
     }
-    const mk = [result, input.look.showPoints, input.look.showArrows, input.look.colourBy, input.selected, this.surface.count];
+    const picked = pl ? pl.picked : -1;
+    const mk = [result, input.look.showPoints, input.look.showArrows, input.look.colourBy, input.selected, input.marksDrawn ?? true, picked, pl?.list];
     if (!same(mk, this.markKey)) {
       this.markKey = mk;
-      // The surface, then the marks on it.
+      // The marks (the hit analysis draws its own as instances: `marksDrawn` false), the plate under the pointer outlined.
       tris.reset();
-      if (tris.data.length < this.surface.data.length) tris.data = new Float32Array(this.surface.data.length);
-      tris.data.set(this.surface.data.subarray(0, this.surface.count * 7));
-      tris.count = this.surface.count;
       lines.reset();
-      drawMarks(tris, lines, result, input.look, mesh, lift, input.selected);
-      this.lit = -1;
+      if (input.marksDrawn !== false) drawMarks(tris, lines, result, input.look, mesh, lift, input.selected);
+      if (pl && picked >= 0 && picked < pl.list.length) {
+        const o = plateOutline(pl.list[picked]);
+        const white: Rgb = [1, 1, 1];
+        for (let i = 0; i + 5 < o.length; i += 6) lines.line([o[i], o[i + 1] + lift, o[i + 2]], [o[i + 3], o[i + 4] + lift, o[i + 5]], white, 1);
+      }
       changed = true;
     }
-    // The plate under the pointer, lit: only its own vertices change (and the one lit before goes back).
-    const picked = pl && this.plateRanges ? pl.picked : -1;
-    if (picked !== this.lit) {
-      const r = this.plateRanges;
-      if (r && this.lit >= 0 && this.lit < r.length) tris.data.set(this.surface.data.subarray(r[this.lit][0] * 7, (r[this.lit][0] + r[this.lit][1]) * 7), r[this.lit][0] * 7);
-      if (r && picked >= 0 && picked < r.length) {
-        const d = tris.data;
-        for (let v = r[picked][0], end = v + r[picked][1]; v < end; v++) for (let c = 3; c < 6; c++) d[v * 7 + c] = d[v * 7 + c] * 0.5 + 0.5;
-      }
-      this.lit = picked;
+    if (this.surfaceMesh.version !== this.surfaceShown) {
+      this.surfaceShown = this.surfaceMesh.version;
       changed = true;
     }
     return [this.frame, changed];

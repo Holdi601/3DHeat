@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // Thousands of picked files go to the hit worker in parts, a task each: one message of 17,600 files held
 // the page's main thread for over a second (tools/smoke-vehicle-hits.mjs, long frame at the load's start).
 
-vi.mock('../../data/hostMemory', () => ({ probeHostMemory: async () => null }));
+vi.mock('../../data/hostMemory', () => ({ probeHostMemory: async () => null, knownHostMemory: () => null }));
 vi.mock('../../data/native/core', () => ({ inNativeApp: () => false, coreEndpoint: async () => null }));
 vi.mock('../plates', () => ({ namesOf: () => [], packUnitOf: () => null, platesOf: () => [] }));
 

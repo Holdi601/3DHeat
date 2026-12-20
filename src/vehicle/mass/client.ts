@@ -25,6 +25,14 @@ import type { Grouping, HitFilter, PlateMetric } from './analyze';
 import type { Compare, Facets, HitDetail, HitWorkerReply, HitWorkerRequest, LoadStats, ViewRequest, ViewResult } from './hitWorker';
 import { groupIl2Reports, IL2_REPORT } from './il2Report';
 import { EFFECT_BIT, R_CRIT, R_KILL, R_NONPEN, R_PEN, type Effect, type VehicleMeta } from './types';
+import type { HeatLegend, HeatValue } from './heat';
+import { newMesh, type FigureMesh } from '../../figures/instances';
+import { makeResident } from '../../figures/residency';
+import { buildColorLut } from '../../render/colors';
+import { useStore } from '../../state/store';
+import { sizeOf } from '../scene';
+import { hosting, registerHitsSide, useSharedHits, type ChoiceKey, type SharedHits } from './sessionHits';
+import { useSessionStore } from '../../session/store';
 
 export type ChartAsk = ViewRequest['charts'][number];
 
@@ -69,6 +77,20 @@ export interface HitMassState {
   busy: boolean;
   /** The load keeps only the hits on these vehicles (memory was full and they were picked); null: every vehicle. */
   only: string[] | null;
+  /** What the surface shows: the heat painted on it (`heat.ts`), or the plates in their metric's colours. */
+  layer: 'heat' | 'plates';
+  /** What the heat counts, its radius (m; 0: from the vehicle's size), the marks drawn over it or not. */
+  heatValue: HeatValue;
+  heatRadius: number;
+  showMarks: boolean;
+  /** A second filter set to compare with (null: none), and which the heat shows: A, B, or A minus B. */
+  filterB: HitFilter | null;
+  heatShow: 'a' | 'b' | 'diff';
+  /** The filter set the panel's filters change. */
+  editing: 'a' | 'b';
+  /** The heat as drawn (on the GPU) and its legend, together: both change in the same frame. */
+  heatMesh: FigureMesh | null;
+  heatLegend: HeatLegend | null;
   set: (p: Partial<HitMassState>) => void;
 }
 
@@ -98,6 +120,15 @@ export const useHitMass = create<HitMassState>((set) => ({
   detail: null,
   busy: false,
   only: null,
+  layer: 'heat',
+  heatValue: 'hits',
+  heatRadius: 0,
+  showMarks: true,
+  filterB: null,
+  heatShow: 'a',
+  editing: 'a',
+  heatMesh: null,
+  heatLegend: null,
   set: (p) => set(p),
 }));
 
@@ -312,7 +343,7 @@ export async function refreshView(): Promise<void> {
       vehicle: st.vehicle,
       grouping: st.grouping,
       platesKey: st.platesKey,
-      filter: st.filter,
+      filter: shownFilter(st),
       metric: st.metric,
       metricAuto: st.metricAuto,
       minHits: st.minHits,
@@ -323,8 +354,21 @@ export async function refreshView(): Promise<void> {
       charts: st.charts,
       top: ['attacker', 'ammoName', 'kind'],
       plate: st.plate,
+      heat: heatAsk(st),
     });
     const now = useHitMass.getState();
+    // The heat goes on the GPU a slice a frame; shown with its legend once all of it is there, the last one until then.
+    if (r.heat) {
+      const mesh = newMesh(r.heat.mesh, r.heat.count);
+      const legend = r.heat.legend;
+      const mine = ++heatGen;
+      makeResident([mesh], () => {
+        if (mine === heatGen) useHitMass.getState().set({ heatMesh: mesh, heatLegend: legend });
+      });
+    } else if (now.layer !== 'heat' || !now.platesKey) {
+      heatGen++;
+      if (now.heatMesh) useHitMass.getState().set({ heatMesh: null, heatLegend: null });
+    }
     // The view's new colours and marks this frame, the panel's numbers and charts the next: two short frames, not one long.
     useHitMass.getState().set({ drawn: drawnMarks(r, now.markBy), colours: plateRgb(r, now.compare ? 'diff' : r.metric), error: null, ...(now.metricAuto && !now.compare && r.metric !== now.metric ? { metric: r.metric } : {}) });
     await new Promise((res) => requestAnimationFrame(() => setTimeout(res, 0)));
@@ -341,8 +385,31 @@ export async function refreshView(): Promise<void> {
   }
 }
 
+/** The heat mesh asked last: an older one that reaches the GPU later is not shown. */
+let heatGen = 0;
+
+/** The filter the view (plates, marks, charts) shows: set B while the heat shows B, else A. */
+export function shownFilter(st: Pick<HitMassState, 'filter' | 'filterB' | 'heatShow'>): HitFilter {
+  return st.heatShow === 'b' && st.filterB ? st.filterB : st.filter;
+}
+
+/** The heat's radius, m: the one set, else a hundredth of the vehicle's longest side (3 cm to 0.5 m). */
+export function heatRadiusOf(st: Pick<HitMassState, 'heatRadius' | 'figure'>): number {
+  if (st.heatRadius > 0) return st.heatRadius;
+  const t = st.figure ? templateOfFigure(st.figure) : null;
+  return t ? Math.max(0.03, Math.min(0.5, sizeOf(t) * 0.012)) : 0.12;
+}
+
+let lut: { scheme: unknown; data: Uint8Array } | null = null;
+function heatAsk(st: HitMassState): ViewRequest['heat'] {
+  if (st.layer !== 'heat') return null;
+  const scheme = useStore.getState().heat.scheme;
+  if (!lut || lut.scheme !== scheme) lut = { scheme, data: buildColorLut(scheme) };
+  return { value: st.heatValue, radius: heatRadiusOf(st), b: st.heatShow === 'diff' ? st.filterB : null, lut: lut.data };
+}
+
 /** Sets part of the choice and asks again; a new vehicle or grouping sends its plates first. */
-export function patchHits(p: Partial<Pick<HitMassState, 'vehicle' | 'grouping' | 'filter' | 'metric' | 'centre' | 'minHits' | 'compare' | 'markBy' | 'marks' | 'plate' | 'charts'>>): void {
+export function patchHits(p: Partial<Pick<HitMassState, 'vehicle' | 'grouping' | 'filter' | 'filterB' | 'metric' | 'centre' | 'minHits' | 'compare' | 'markBy' | 'marks' | 'plate' | 'charts' | 'layer' | 'heatValue' | 'heatRadius' | 'heatShow' | 'showMarks' | 'editing' | 'metricAuto'>>): void {
   const st = useHitMass.getState();
   const plates = (p.vehicle !== undefined && p.vehicle !== st.vehicle) || (p.grouping !== undefined && p.grouping !== st.grouping);
   st.set({ ...p, ...(p.metric !== undefined ? { metricAuto: false } : {}), ...(plates ? { platesKey: null, plate: -1, detail: null } : {}) });
@@ -350,9 +417,26 @@ export function patchHits(p: Partial<Pick<HitMassState, 'vehicle' | 'grouping' |
   else void refreshView();
 }
 
-/** The filter with one field changed (null or an empty list clears it). */
+/** The filter with one field changed (null or an empty list clears it): the set the panel edits, A or B. */
 export function patchFilter(p: Partial<HitFilter>): void {
-  patchHits({ filter: { ...useHitMass.getState().filter, ...p } });
+  const st = useHitMass.getState();
+  if (st.editing === 'b' && st.filterB) patchHits({ filterB: { ...st.filterB, ...p } });
+  else patchHits({ filter: { ...st.filter, ...p } });
+}
+
+/** The filter the panel's controls show and change. */
+export function editedFilter(st: Pick<HitMassState, 'filter' | 'filterB' | 'editing'>): HitFilter {
+  return st.editing === 'b' && st.filterB ? st.filterB : st.filter;
+}
+
+/** Starts comparing two filter sets: B begins as a copy of A; the panel edits B, the heat shows A minus B. */
+export function startCompareSets(): void {
+  const st = useHitMass.getState();
+  patchHits({ filterB: { ...st.filter }, editing: 'b', heatShow: 'diff', layer: 'heat' });
+}
+
+export function stopCompareSets(): void {
+  patchHits({ filterB: null, editing: 'a', heatShow: 'a' });
 }
 
 // The colours: dataviz's diverging pair (blue, a neutral grey, red) and a single-hue ramp, in the dark steps the 3D view sits in.
@@ -405,7 +489,9 @@ function drawnMarks(r: ViewResult, by: 'result' | Effect): Mark[] {
     const hit = { id: m.index[k], outcome: OUTCOME_OF[res] ?? 'hit', killingShot: (m.effects[k] & EFFECT_BIT.killingShot) !== 0, damage: null, exit: null, dir: null, local: null } as unknown as VehicleHit;
     const colour = by === 'result' ? RESULT_COLOURS[res] : m.effects[k] & EFFECT_BIT[by] ? EFFECT_ON : EFFECT_OFF;
     const scale = most > 0 && m.calibre[k] > 0 ? 0.55 + 0.9 * Math.sqrt(m.calibre[k] / most) : 0.7;
-    out[k] = { hit, p: [m.point[k * 3], m.point[k * 3 + 1], m.point[k * 3 + 2]], n: [m.normal[k * 3], m.normal[k * 3 + 1], m.normal[k * 3 + 2]], colour, scale };
+    // The round's own size (its calibre's radius), at least 6 mm so a rifle round still shows; 2 cm when not known.
+    const r = m.calibre[k] > 0 ? Math.max(0.006, m.calibre[k] / 2000) : 0.02;
+    out[k] = { hit, p: [m.point[k * 3], m.point[k * 3 + 1], m.point[k * 3 + 2]], n: [m.normal[k * 3], m.normal[k * 3 + 1], m.normal[k * 3 + 2]], colour, scale, r };
   }
   return out;
 }
@@ -422,3 +508,91 @@ export function fileOfHit(d: HitDetail): File | null {
 }
 
 export const RESULT_CODES = { R_NONPEN, R_PEN, R_CRIT, R_KILL };
+
+// ------------------------------------------------------------ in a session (`sessionHits.ts`)
+
+/** Choices from the session put in: as the panel would, the vehicle's plates first when the vehicle changed. */
+function applyChoice(p: Partial<Record<ChoiceKey, unknown>>): void {
+  const st = useHitMass.getState();
+  const next = { ...p } as Partial<HitMassState>;
+  if (!st.active) next.active = true;
+  const plates = (next.vehicle !== undefined && next.vehicle !== st.vehicle) || (next.grouping !== undefined && next.grouping !== st.grouping);
+  // The filter set a member edits is its own business: B stays edited where it is being edited.
+  st.set({ ...next, ...(next.filterB === null ? { editing: 'a' as const } : {}), ...(plates ? { platesKey: null, detail: null } : {}) });
+  if (plates) void selectVehicle();
+  else void refreshView();
+}
+
+/** A member: the session's hits fetched (checked by hash; the browser's cache first) and loaded in place of its own. */
+async function loadSharedPack(p: SharedHits): Promise<void> {
+  useSharedHits.setState({ loading: p, error: null });
+  try {
+    const { fetchVerified } = await import('../../session/assets');
+    const buf = await fetchVerified(p.hash);
+    if (useSharedHits.getState().loading?.hash !== p.hash) return;
+    loadGen++;
+    loaded = [];
+    useHitMass.getState().set({ active: true, busy: false, error: null, result: null, drawn: null, colours: null, detail: null, facets: null, platesKey: null, heatMesh: null, heatLegend: null, only: null });
+    await ask({ type: 'pack', data: buf });
+    useSharedHits.setState({ pack: p, loading: null });
+  } catch (e) {
+    useSharedHits.setState({ loading: null, error: (e as Error).message });
+  }
+}
+
+registerHitsSide({
+  state: () => useHitMass.getState() as unknown as Record<string, unknown> & { active: boolean },
+  apply: applyChoice,
+  loadPack: loadSharedPack,
+  close: () => {
+    useSharedHits.setState({ pack: null, loading: null });
+    releaseHits();
+  },
+});
+
+/** The host: the vehicle shown's hits published for the members (a new pack when the vehicle or the load changes). */
+let publishing: string | null = null;
+let publishTimer: ReturnType<typeof setTimeout> | null = null;
+function wantPublish(): void {
+  if (publishTimer) clearTimeout(publishTimer);
+  publishTimer = setTimeout(() => void publishShown(), 300);
+}
+async function publishShown(): Promise<void> {
+  publishTimer = null;
+  const st = useHitMass.getState();
+  if (!hosting() || !st.active || !st.vehicle || !st.stats || st.stats.running) return;
+  const key = `${st.vehicle}|${st.grouping}|${loadGen}|${st.stats.hits}`;
+  const had = useSharedHits.getState().pack;
+  if (publishing === key || (had && sharedKey === key)) return;
+  publishing = key;
+  try {
+    const buf = await ask<ArrayBuffer>({ type: 'packOut', vehicle: st.vehicle, grouping: st.grouping });
+    const hits = buf.byteLength ? (JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, new DataView(buf).getUint32(4, true)))) as { n: number }).n : 0;
+    const { publishBlob } = await import('../../session/dataShare');
+    const r = await publishBlob(new Blob([buf], { type: 'application/octet-stream' }), 'vehicle-hits');
+    if (publishing !== key) return;
+    sharedKey = key;
+    useSharedHits.setState({ pack: { hash: r.hash, size: r.size, vehicle: st.vehicle, grouping: st.grouping, hits }, error: null });
+  } catch (e) {
+    useSharedHits.setState({ error: (e as Error).message });
+  } finally {
+    if (publishing === key) publishing = null;
+  }
+}
+let sharedKey = '';
+useHitMass.subscribe((s, prev) => {
+  if (!hosting()) return;
+  if (s.vehicle !== prev.vehicle || s.grouping !== prev.grouping || s.active !== prev.active || s.stats?.running !== prev.stats?.running || s.stats?.hits !== prev.stats?.hits) wantPublish();
+});
+useSessionStore.subscribe((s, prev) => {
+  if (s.state === 'joined' && s.role === 'host' && (prev.state !== 'joined' || prev.role !== 'host')) {
+    sharedKey = '';
+    wantPublish();
+  }
+  if (s.state !== 'joined' && prev.state === 'joined') useSharedHits.setState({ pack: null, loading: null });
+});
+// The heatmap's colours changed (Settings): the surface heat is painted again with them.
+useStore.subscribe((s, prev) => {
+  const st = useHitMass.getState();
+  if (s.heat.scheme !== prev.heat.scheme && st.active && st.layer === 'heat') void refreshView();
+});

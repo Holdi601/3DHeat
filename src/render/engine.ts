@@ -5174,14 +5174,16 @@ export class Engine {
     // team mode the cumulative window has no rows to add, so the extend branch
     // above calls the frame idle; without this the figures froze while playing
     // and moved only when the camera did.
-    if (s.mode === 'team' && this.dataset && this.playhead !== this.teamDrawnAt) compositeOnly = false;
+    // The vehicle tab draws its own scene: the replay's units are not built under it (nothing would draw them).
+    const teamDrawn = s.mode === 'team' && !vehicleTab;
+    if (teamDrawn && this.dataset && this.playhead !== this.teamDrawnAt) compositeOnly = false;
     // Likewise when a session member watching as video moved its camera: its figures are built from it (`memberFigures.ts`).
     const membersSig = memberCamerasSig(renderer.memberCameras?.());
-    if (s.mode === 'team' && this.dataset && membersSig !== this.membersSig) compositeOnly = false;
+    if (teamDrawn && this.dataset && membersSig !== this.membersSig) compositeOnly = false;
     this.membersSig = membersSig;
     // A new detail distance or figure setting: built again, paused with the camera still too.
     const figureSig = figureBuildSig(s.team, useDetailDistance.getState().distance);
-    if (s.mode === 'team' && this.dataset && figureSig !== this.figureSig) compositeOnly = false;
+    if (teamDrawn && this.dataset && figureSig !== this.figureSig) compositeOnly = false;
     this.figureSig = figureSig;
 
     if (plan === EMPTY_PLAN) submitted = 0;
@@ -5195,7 +5197,7 @@ export class Engine {
     let keptTrails: KeptTrails | null = null;
     // A dataset of many thousands of units (an overlay of many matches): every
     // unit placed by the GPU, the CPU only sets the playhead (gpuTracks/).
-    const gpuAsked = s.mode === 'team' && !showAll && !s.team.showRawSamples && s.team.figures ? this.gpuStoreFor(s, renderer) : null;
+    const gpuAsked = teamDrawn && !showAll && !s.team.showRawSamples && s.team.figures ? this.gpuStoreFor(s, renderer) : null;
     // Still being built (a slice a frame): neither path draws the units yet, and frames keep coming until it is done.
     const gpuPending = gpuAsked === undefined;
     if (gpuPending || slicePending()) this.invalidate(2);
@@ -5219,8 +5221,8 @@ export class Engine {
     // Skipped on an idle frame: nothing draws it, and rebuilding one cube per
     // person every frame while the view sits still is the one cost that would make
     // recompositing-when-idle worth avoiding.
-    if (s.mode === 'team' && !compositeOnly) this.teamDrawnAt = this.playhead;
-    if (s.mode === 'team' && this.cursor && !compositeOnly && !gpuStore && !gpuPending) {
+    if (teamDrawn && !compositeOnly) this.teamDrawnAt = this.playhead;
+    if (teamDrawn && this.cursor && !compositeOnly && !gpuStore && !gpuPending) {
       const visible = this.personVisibility(s.teamVisibility, s.filters);
       // `all` mode ignores the playhead, so the cursor is placed at the end and
       // every sample in range is drawn rather than one live position per person.
@@ -5982,7 +5984,8 @@ export class Engine {
       keptTrails,
       sceneTris,
       sceneTriVertCount,
-      figureBatches: boardTab ? this.boardFigures() : raceBuilt ? this.raceCarBatches : s.mode === 'team' ? this.figureBatches : null,
+      // The vehicle tab's surface and marks: meshes the GPU keeps, a frame hands on their instances only (`vehicle/stage.ts`).
+      figureBatches: boardTab ? this.boardFigures() : vehicleTab ? this.vehicleStage.frameBatches(this.originArr) : raceBuilt ? this.raceCarBatches : s.mode === 'team' ? this.figureBatches : null,
       memberFigures: !boardTab && !raceBuilt && s.mode === 'team' ? this.memberFigures : null,
       memberTris: !boardTab && !raceBuilt && s.mode === 'team' ? this.memberTris : null,
       gpuTracks: !raceBuilt && s.mode === 'team' ? this.gpuTracksParams : null,

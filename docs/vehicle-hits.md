@@ -116,9 +116,30 @@ A DCS World recording converted before the geometry columns gives the weapon, th
 | **Charts** | Penetration rate over the impact angle, speed or distance (a line a shell kind or type), hits over the calibre (stacked by result). A plate picked or pointed at gives its own charts; a click on a bin filters to it |
 | **Who and what** | The shooters' vehicles, shells and shell kinds: hits, penetration rate, kills, fires, median distance. A click filters to the row |
 
+## Heat on the surface
+
+**Heat on the surface** paints the hits onto the vehicle's own surface as a smooth heatmap, where it was hit most, in the model's own frame (a turned turret's hits land on the turret at rest, see **Turret pose at each hit**).
+
+| Control | What it does |
+|---|---|
+| **Heat / Plates** | The heat painted on the surface, or each plate in one colour (**Plate colours and marks**) |
+| **Show** | Hits, hits that went through, the went-through rate, kills (the hit killed or was the killing shot), damage (per cent of the unit's strength, where the game records it) |
+| **Spread** | How far one hit spreads, in cm (automatic: about 1 % of the vehicle's size, 3 to 50 cm). The heat is a density: hits per m² over that spread, so a small and a large plate compare fairly |
+| **Legend** | The colour scale with its ends in the value's unit (per m², per cent), the hits on the surface and beside it, the spread |
+| **Compare two filter sets** | A second filter set B (a copy of A to begin with). **A**, **B** or **A − B**: red where more of A's hits struck, blue where more of B's, each as a share of its own hits (per cent per m²), so sets of different sizes compare fairly; for the rate, A's rate minus B's. **The filters below change** picks the set the filters edit |
+| **Hit marks** | A small disc where each hit struck, as big as its shell's calibre, on top of the heat |
+
+The heat follows every filter at once. A rate needs at least **Fewest hits for a colour** hits with a result near a place; with fewer it stays grey.
+
+How it is made (`src/vehicle/mass/heat.ts`): the plates are cut into small triangles (about half the spread, at most 60,000), each hit is added to the corners within three spreads on the side it struck (a hit on the front does not warm the back of a thin plate), weighed by a bell curve over the distance. 100,000 hits take well under a second in the worker; the page gets one finished mesh.
+
+## In a session
+
+In a [session](multiplayer.md) the host's hit analysis is shared: when the host opens it, each member gets the shown vehicle's hits (one file of about 60 bytes a hit, checked by its hash) and the same vehicle, grouping, filters, both filter sets, heat value, spread and marks. A change by anyone reaches everyone; each member keeps their own camera unless they follow someone. The members need no matches of their own. When the host closes the hit analysis, the members' closes too.
+
 ## Filters
 
-Every filter applies to the plates, marks, charts and tables at once: result, shell type, shell, calibre, impact speed, impact angle, descent, distance, armour along the way, what the hit did (all of the effects ticked), the shooter's vehicle, class and nation, players or AI shooting, map, mode, battle rating (the vehicle hit's, for the match's difficulty), dates, game version, converter version, won or lost (the side of the vehicle hit), a shooter or a victim by player name, and one plate.
+Every filter applies to the heat, plates, marks, charts and tables at once: result, shell type, shell, calibre (a range, or the calibres ticked), impact speed, impact angle, descent, distance, armour along the way, what the hit did (all of the effects ticked), the shooter's vehicle, class and nation, players or AI shooting, map, mode, battle rating (the vehicle hit's, for the match's difficulty), dates, game version, converter version, won or lost (the side of the vehicle hit), one match, the time in the match, a shooter or a victim by player name, and one plate.
 
 ## Speed
 
@@ -164,7 +185,11 @@ The link goes both ways: the starter dashboards drive the view, so picking a pla
 | `src/vehicle/mass/store.ts` | The worker's columns and dictionaries, the flights, each model's plates per hit |
 | `src/vehicle/mass/analyze.ts` | Filters, plate statistics, colours, charts, top lists |
 | `src/vehicle/mass/hitWorker.ts`, `scanWorker.ts` | The analysis worker and its pool of readers (with the cache) |
-| `src/vehicle/mass/client.ts` | The page's side: load, catalogue entries, plates, views, colours, marks |
+| `src/vehicle/mass/client.ts` | The page's side: load, catalogue entries, plates, views, colours, marks, the heat mesh, the session's side |
+| `src/vehicle/mass/heat.ts` | The surface heat: the cut surface, the splat, values, scale, the mesh |
+| `src/vehicle/mass/hitPack.ts` | One vehicle's hits as one file (a session shares it) |
+| `src/vehicle/mass/sessionHits.ts` | The session's view slice `hits` and the shared pack |
+| `src/vehicle/gpuMeshes.ts` | The surface as a mesh the GPU keeps, the marks as instances of one disc |
 | `src/vehicle/mass/dashSource.ts` | The dashboards' source, the four starter dashboards, the link with the 3D model |
 | `src/ui/vehicle/HitMassPanel.tsx` | The panel |
 

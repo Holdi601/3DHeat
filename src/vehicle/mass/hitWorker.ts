@@ -22,6 +22,8 @@ import type { ChartData } from '../../charts/types';
 import { APPEND_BYTES, CORE_BYTES_PER_HIT, CoreHits } from './coreHits';
 import { COUNTED, countsOf, facetsFrom, forgetRows, hit, hitRows, vehicleRows, view, type HitCounts, type PlateSet } from './queries';
 import { keepVictims, type Effect, type VehicleMeta } from './types';
+import { packHits, storeFromPack } from './hitPack';
+import type { HeatLegend, HeatValue } from './heat';
 
 export interface LoadStats {
   files: number;
@@ -75,6 +77,28 @@ export interface ViewRequest {
   top: ('attacker' | 'ammoName' | 'ammoType' | 'kind' | 'map' | 'attackerPlayer' | 'victim')[];
   /** Plate whose own charts are asked (hovered or clicked), -1 none. */
   plate: number;
+  /** The heat on the surface (`heat.ts`), or none. */
+  heat?: HeatAsk | null;
+}
+
+/** What the surface heat is asked to show. */
+export interface HeatAsk {
+  value: HeatValue;
+  /** The Gaussian's radius, m. */
+  radius: number;
+  /** A second filter set: the heat shows the view's filter minus this one. */
+  b: HitFilter | null;
+  /** The heatmap's colour ramp (RGBA8, 256 wide). */
+  lut: Uint8Array | null;
+  /** The most triangles the surface is cut into. */
+  maxTriangles?: number;
+}
+
+/** The surface heat as the page draws it: a figure mesh (`MESH_STRIDE` floats a corner) and its legend. */
+export interface HeatAnswer {
+  mesh: Float32Array;
+  count: number;
+  legend: HeatLegend;
 }
 
 export interface ViewResult {
@@ -95,6 +119,10 @@ export interface ViewResult {
   top: Record<string, TopRow[]>;
   /** Hits with a plate, an angle, a recorded direction, a speed estimate; of `kept`. */
   coverage: { plate: number; angle: number; dir: number; speed: number; distance: number; pose: number };
+  /** The surface heat, when asked and the model has plates. */
+  heat: HeatAnswer | null;
+  /** The calibres (mm, as text) that struck the vehicle, with their hits (the calibre filter's list). */
+  calibres: [string, number][];
   ms: number;
 }
 
@@ -109,6 +137,9 @@ export interface Facets {
   teams: [string, number][];
   attackers: [string, number][];
   dates: [number, number] | null;
+  /** The matches (id, with map and date in `matchNames`) with their hits. */
+  matches: [string, number][];
+  matchNames: Record<string, string>;
 }
 
 export interface HitDetail {
@@ -164,6 +195,10 @@ export type HitWorkerRequest =
   | { id: number; type: 'plates'; key: string; vehicle: string; grouping: Grouping; plates: PlateGeometry[]; names: string[] | null; turret: [number, number, number] | null; gun: [number, number, number] | null }
   | ({ id: number; type: 'view' } & ViewRequest)
   | { id: number; type: 'hit'; index: number; platesKey: string | null }
+  /** The vehicle's hits as one file for a session's members (`hitPack.ts`). */
+  | { id: number; type: 'packOut'; vehicle: string; grouping: Grouping }
+  /** A session's shared hits in place of the load (a member's). */
+  | { id: number; type: 'pack'; data: ArrayBuffer }
   | { id: number; type: 'rows'; vehicle: string; grouping: Grouping; filter: HitFilter; platesKey: string | null; plateNames: string[] | null; limit: number };
 
 /** A vehicle's hits as a table (the dashboards' source, `dashSource.ts`): numbers, and categories as codes into their lists. */
@@ -515,7 +550,7 @@ async function plates(q: Extract<HitWorkerRequest, { type: 'plates' }>): Promise
   const ph = s.platesFor(`${q.key}|${q.grouping}|${q.vehicle}|${s.n}`, rows, q.plates, q.names, q.turret, q.gun);
   const at = new Int32Array(s.n).fill(-1);
   for (let j = 0; j < rows.length; j++) at[rows[j]] = j;
-  plateSets.set(q.key, { count: q.plates.length, ph, at, vehicle: q.vehicle, grouping: q.grouping });
+  plateSets.set(q.key, { count: q.plates.length, ph, at, vehicle: q.vehicle, grouping: q.grouping, plates: q.plates });
   let withPlate = 0;
   for (let j = 0; j < ph.plate.length; j++) if (ph.plate[j] >= 0) withPlate++;
   return { count: q.plates.length, withPlate };
@@ -532,7 +567,32 @@ async function answer(q: Extract<HitWorkerRequest, { id: number }>): Promise<voi
     case 'view': {
       const s = await storeFor(q.vehicle, q.grouping);
       const r = view(s, q, q.platesKey ? plateSets.get(q.platesKey) : undefined);
-      post({ id: q.id, type: 'answer', value: r }, [r.marks.point.buffer, r.marks.normal.buffer, r.marks.index.buffer, r.marks.result.buffer, r.marks.calibre.buffer, r.marks.effects.buffer] as ArrayBuffer[]);
+      post({ id: q.id, type: 'answer', value: r }, [r.marks.point.buffer, r.marks.normal.buffer, r.marks.index.buffer, r.marks.result.buffer, r.marks.calibre.buffer, r.marks.effects.buffer, ...(r.heat ? [r.heat.mesh.buffer] : [])] as ArrayBuffer[]);
+      return;
+    }
+    case 'packOut': {
+      const s = await storeFor(q.vehicle, q.grouping);
+      const buf = packHits(s, vehicleRows(s, q.vehicle, q.grouping), q.vehicle, q.grouping);
+      post({ id: q.id, type: 'answer', value: buf }, [buf]);
+      return;
+    }
+    case 'pack': {
+      const { store: s } = storeFromPack(q.data);
+      generation++;
+      arriving = null;
+      for (const w of pool) w.terminate();
+      pool = [];
+      await startRemote(null);
+      // The lists the catalogue entries were sent for are this store's from now on.
+      s.meta = [];
+      store = s;
+      metaSent = 0;
+      plateSets.clear();
+      forgetRows(store);
+      Object.assign(stats, { files: 0, done: 0, rows: 0, kept: s.n, cached: 0, native: 0, failed: 0, empty: 0, ms: 0, stopped: 0, running: false, limit: 0, limitOf: 'tab' });
+      await loadCatalogue();
+      progress();
+      post({ id: q.id, type: 'answer', value: s.n });
       return;
     }
     case 'hit': {

@@ -1,0 +1,482 @@
+/**
+ * The hit analysis's surface heat (docs/vehicle-hits.md, "Heat on the surface"): the vehicle's hits splatted onto
+ * its own surface in the model's frame, smooth, as a density (hits per square metre), a penetration rate, lethal
+ * hits or damage, or the difference of two filter sets - worked out in the analysis worker once a choice changes,
+ * never on the frame path, and handed to the page as a figure mesh the GPU keeps (`FigureMesh`): a frame draws it
+ * as one instance.
+ *
+ * The surface is the model's plates (its damage model, or its outer surface where the pack has none), cut by
+ * longest-edge bisection until no edge is longer than about the heat's radius - conforming, so neighbouring
+ * triangles share their new corners and the colours have no cracks. Each corner keeps its plate's face normal.
+ *
+ * The hits (their rest points on the plates, with the plates' normals) go into small bins first - a cell of half
+ * the radius and one of six facing directions - so a hundred thousand hits cost what a few thousand bins do; each
+ * bin then spreads its sums over the corners within three radii by a Gaussian normalised to the area (a hit adds
+ * 1 per square metre in all), times how far the corner faces the same way (none past a right angle), so heat stays
+ * on the side it landed on.
+ */
+
+import type { Vec3 } from '../../race/geometry';
+import { markEdges, MESH_STRIDE } from '../../figures/instances';
+
+/** The sums each bin and each corner keep: hits, hits with an armour result, of those through, lethal, damage share (0..1), hits with a damage share. */
+export const CH_HITS = 0, CH_KNOWN = 1, CH_THROUGH = 2, CH_LETHAL = 3, CH_DAMAGE = 4, CH_DAMAGED = 5;
+export const CHANNELS = 6;
+
+/** What the heat shows. */
+export type HeatValue = 'hits' | 'through' | 'rate' | 'lethal' | 'damage';
+export const HEAT_VALUES: HeatValue[] = ['hits', 'through', 'rate', 'lethal', 'damage'];
+
+export interface HeatSurface {
+  /** Corners: place and normal, x3. */
+  V: number;
+  pos: Float32Array;
+  nrm: Float32Array;
+  /** Triangles, three corners each. */
+  T: number;
+  tri: Uint32Array;
+  /** Each triangle's plate. */
+  triPlate: Uint16Array;
+  /** The longest edge left, m. */
+  edge: number;
+  min: Vec3;
+  max: Vec3;
+  /** The surface's area, m². */
+  area: number;
+}
+
+/** The plates' total area, m². */
+export function platesArea(plates: readonly { tris: Float32Array }[]): number {
+  let a = 0;
+  for (const p of plates) {
+    const t = p.tris;
+    for (let i = 0; i + 8 < t.length; i += 9) a += triArea(t, i, t, i + 3, t, i + 6);
+  }
+  return a;
+}
+
+function triArea(a: ArrayLike<number>, ia: number, b: ArrayLike<number>, ib: number, c: ArrayLike<number>, ic: number): number {
+  const ux = b[ib] - a[ia], uy = b[ib + 1] - a[ia + 1], uz = b[ib + 2] - a[ia + 2];
+  const vx = c[ic] - a[ia], vy = c[ic + 1] - a[ia + 1], vz = c[ic + 2] - a[ia + 2];
+  return 0.5 * Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+}
+
+/**
+ * The edge a surface is cut to for a heat of `radius` m: half the radius (a Gaussian drawn smooth), but not so short
+ * that the surface takes more than `maxTriangles`.
+ */
+export function edgeFor(area: number, radius: number, maxTriangles = 60_000): number {
+  // An equilateral triangle of edge e covers e² sqrt(3)/4; bisection leaves triangles of about half that area.
+  const least = Math.sqrt((area * 4) / (Math.sqrt(3) * 0.55 * maxTriangles));
+  return Math.max(radius * 0.5, least, 0.005);
+}
+
+/**
+ * The plates as one surface cut to `edge`: corners shared within a plate (same place, same face direction), every
+ * edge longer than `edge` halved until none is (at most `passes` rounds).
+ */
+export function surfaceOf(plates: readonly { tris: Float32Array }[], edge: number, passes = 14): HeatSurface {
+  const pos: number[] = [];
+  const nrm: number[] = [];
+  let tri: number[] = [];
+  let plateOf: number[] = [];
+  const min: Vec3 = [Infinity, Infinity, Infinity];
+  const max: Vec3 = [-Infinity, -Infinity, -Infinity];
+  let area = 0;
+  plates.forEach((p, pi) => {
+    const t = p.tris;
+    const ids = new Map<string, number>();
+    for (let i = 0; i + 8 < t.length; i += 9) {
+      const ux = t[i + 3] - t[i], uy = t[i + 4] - t[i + 1], uz = t[i + 5] - t[i + 2];
+      const vx = t[i + 6] - t[i], vy = t[i + 7] - t[i + 1], vz = t[i + 8] - t[i + 2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const l = Math.hypot(nx, ny, nz);
+      if (l < 1e-12) continue;
+      area += l / 2;
+      nx /= l;
+      ny /= l;
+      nz /= l;
+      const corner: number[] = [];
+      for (let k = 0; k < 3; k++) {
+        const x = t[i + k * 3], y = t[i + k * 3 + 1], z = t[i + k * 3 + 2];
+        const key = `${Math.round(x * 1e4)},${Math.round(y * 1e4)},${Math.round(z * 1e4)},${Math.round(nx * 8)},${Math.round(ny * 8)},${Math.round(nz * 8)}`;
+        let id = ids.get(key);
+        if (id === undefined) {
+          id = pos.length / 3;
+          ids.set(key, id);
+          pos.push(x, y, z);
+          nrm.push(nx, ny, nz);
+          for (let a = 0; a < 3; a++) {
+            const v = a === 0 ? x : a === 1 ? y : z;
+            if (v < min[a]) min[a] = v;
+            if (v > max[a]) max[a] = v;
+          }
+        }
+        corner.push(id);
+      }
+      tri.push(corner[0], corner[1], corner[2]);
+      plateOf.push(pi);
+    }
+  });
+  const e2 = edge * edge;
+  const len2 = (a: number, b: number) => {
+    const x = pos[a * 3] - pos[b * 3], y = pos[a * 3 + 1] - pos[b * 3 + 1], z = pos[a * 3 + 2] - pos[b * 3 + 2];
+    return x * x + y * y + z * z;
+  };
+  for (let pass = 0; pass < passes; pass++) {
+    // The edges to halve this round, and their middles (made once, shared by both triangles of an edge).
+    const mids = new Map<number, number>();
+    const V = () => pos.length / 3;
+    const key = (a: number, b: number) => (a < b ? a * 4194304 + b : b * 4194304 + a);
+    let any = false;
+    for (let t = 0; t < tri.length; t += 3)
+      for (let k = 0; k < 3; k++) {
+        const a = tri[t + k], b = tri[t + ((k + 1) % 3)];
+        if (len2(a, b) <= e2) continue;
+        const kk = key(a, b);
+        if (mids.has(kk)) continue;
+        const m = V();
+        pos.push((pos[a * 3] + pos[b * 3]) / 2, (pos[a * 3 + 1] + pos[b * 3 + 1]) / 2, (pos[a * 3 + 2] + pos[b * 3 + 2]) / 2);
+        nrm.push(nrm[a * 3], nrm[a * 3 + 1], nrm[a * 3 + 2]);
+        mids.set(kk, m);
+        any = true;
+      }
+    if (!any) break;
+    const next: number[] = [];
+    const nextPlate: number[] = [];
+    const add = (a: number, b: number, c: number, p: number) => {
+      next.push(a, b, c);
+      nextPlate.push(p);
+    };
+    for (let t = 0, ti = 0; t < tri.length; t += 3, ti++) {
+      const v = [tri[t], tri[t + 1], tri[t + 2]];
+      const m = [0, 1, 2].map((k) => mids.get(key(v[k], v[(k + 1) % 3])) ?? -1);
+      const cut = m.filter((x) => x >= 0).length;
+      const p = plateOf[ti];
+      if (cut === 0) add(v[0], v[1], v[2], p);
+      else if (cut === 3) {
+        add(v[0], m[0], m[2], p);
+        add(m[0], v[1], m[1], p);
+        add(m[2], m[1], v[2], p);
+        add(m[0], m[1], m[2], p);
+      } else if (cut === 1) {
+        const k = m.findIndex((x) => x >= 0);
+        const a = v[k], b = v[(k + 1) % 3], c = v[(k + 2) % 3];
+        add(a, m[k], c, p);
+        add(m[k], b, c, p);
+      } else {
+        // Two edges halved: the one not halved is k's opposite corner's side.
+        const k = m.findIndex((x) => x < 0);
+        const a = v[k], b = v[(k + 1) % 3], c = v[(k + 2) % 3];
+        const mb = m[(k + 1) % 3], mc = m[(k + 2) % 3];
+        // b-c and c-a halved: (c, mc, mb), and the quad (a, b, mb, mc) cut along its shorter diagonal.
+        add(c, mc, mb, p);
+        if (len2(a, mb) < len2(b, mc)) {
+          add(a, b, mb, p);
+          add(a, mb, mc, p);
+        } else {
+          add(a, b, mc, p);
+          add(b, mb, mc, p);
+        }
+      }
+    }
+    tri = next;
+    plateOf = nextPlate;
+  }
+  let longest = 0;
+  for (let t = 0; t < tri.length; t += 3) for (let k = 0; k < 3; k++) longest = Math.max(longest, len2(tri[t + k], tri[t + ((k + 1) % 3)]));
+  return {
+    V: pos.length / 3,
+    pos: Float32Array.from(pos),
+    nrm: Float32Array.from(nrm),
+    T: tri.length / 3,
+    tri: Uint32Array.from(tri),
+    triPlate: Uint16Array.from(plateOf),
+    edge: Math.sqrt(longest),
+    min: pos.length ? min : [0, 0, 0],
+    max: pos.length ? max : [0, 0, 0],
+    area,
+  };
+}
+
+/** Hits as the heat takes them: rest point and surface normal x3, and per channel what each adds. */
+export interface HeatHits {
+  n: number;
+  p: Float32Array;
+  nrm: Float32Array;
+  /** CHANNELS values a hit. */
+  w: Float32Array;
+}
+
+/** Corners of a surface by place, in cells of `cell` m (compressed rows: each cell's corners together). */
+interface CornerGrid {
+  cell: number;
+  nx: number;
+  ny: number;
+  nz: number;
+  start: Uint32Array;
+  ids: Uint32Array;
+}
+
+const grids = new WeakMap<HeatSurface, Map<number, CornerGrid>>();
+
+function cornerGrid(s: HeatSurface, cell: number): CornerGrid {
+  let m = grids.get(s);
+  if (!m) grids.set(s, (m = new Map()));
+  const k = Math.round(cell * 1e5);
+  let g = m.get(k);
+  if (g) return g;
+  const nx = Math.max(1, Math.ceil((s.max[0] - s.min[0]) / cell) + 1);
+  const ny = Math.max(1, Math.ceil((s.max[1] - s.min[1]) / cell) + 1);
+  const nz = Math.max(1, Math.ceil((s.max[2] - s.min[2]) / cell) + 1);
+  const at = new Uint32Array(s.V);
+  const count = new Uint32Array(nx * ny * nz + 1);
+  for (let v = 0; v < s.V; v++) {
+    const ix = Math.min(nx - 1, Math.floor((s.pos[v * 3] - s.min[0]) / cell));
+    const iy = Math.min(ny - 1, Math.floor((s.pos[v * 3 + 1] - s.min[1]) / cell));
+    const iz = Math.min(nz - 1, Math.floor((s.pos[v * 3 + 2] - s.min[2]) / cell));
+    at[v] = (ix * ny + iy) * nz + iz;
+    count[at[v] + 1]++;
+  }
+  for (let c = 1; c < count.length; c++) count[c] += count[c - 1];
+  const ids = new Uint32Array(s.V);
+  const fill = count.slice(0, -1);
+  for (let v = 0; v < s.V; v++) ids[fill[at[v]]++] = v;
+  g = { cell, nx, ny, nz, start: count, ids };
+  if (m.size > 4) m.clear();
+  m.set(k, g);
+  return g;
+}
+
+/** The facing of a normal as one of six directions (its largest axis, its sign). */
+function facing(x: number, y: number, z: number): number {
+  const ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z);
+  if (ax >= ay && ax >= az) return x >= 0 ? 0 : 1;
+  if (ay >= az) return y >= 0 ? 2 : 3;
+  return z >= 0 ? 4 : 5;
+}
+
+/**
+ * Per corner and channel, the hits' heat: CHANNELS x V, channel-major. `sigma` is the Gaussian's radius, m.
+ * Hits off the surface (further than four radii from it, or without a point) are counted in `off`.
+ */
+export function splat(s: HeatSurface, hits: HeatHits, sigma: number): { acc: Float32Array; off: number } {
+  const V = s.V;
+  const acc = new Float32Array(CHANNELS * V);
+  if (!hits.n || !V) return { acc, off: hits.n };
+  // The bins: half a radius a side, one per facing.
+  const bin = sigma / 2;
+  const keyOf = new Map<number, number>();
+  const sumP: number[] = [];
+  const sumN: number[] = [];
+  const sumW: number[] = [];
+  let off = 0;
+  const pad = 4 * sigma;
+  for (let i = 0; i < hits.n; i++) {
+    const x = hits.p[i * 3], y = hits.p[i * 3 + 1], z = hits.p[i * 3 + 2];
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z) || x < s.min[0] - pad || x > s.max[0] + pad || y < s.min[1] - pad || y > s.max[1] + pad || z < s.min[2] - pad || z > s.max[2] + pad) {
+      off++;
+      continue;
+    }
+    const nx = hits.nrm[i * 3], ny = hits.nrm[i * 3 + 1], nz = hits.nrm[i * 3 + 2];
+    const f = Number.isFinite(nx) ? facing(nx, ny, nz) : 6;
+    const k = ((Math.floor((x - s.min[0] + pad) / bin) * 4096 + Math.floor((y - s.min[1] + pad) / bin)) * 4096 + Math.floor((z - s.min[2] + pad) / bin)) * 8 + f;
+    let b = keyOf.get(k);
+    if (b === undefined) {
+      b = sumP.length / 3;
+      keyOf.set(k, b);
+      sumP.push(0, 0, 0);
+      sumN.push(0, 0, 0);
+      for (let c = 0; c < CHANNELS; c++) sumW.push(0);
+    }
+    sumP[b * 3] += x;
+    sumP[b * 3 + 1] += y;
+    sumP[b * 3 + 2] += z;
+    if (f < 6) {
+      sumN[b * 3] += nx;
+      sumN[b * 3 + 1] += ny;
+      sumN[b * 3 + 2] += nz;
+    }
+    for (let c = 0; c < CHANNELS; c++) sumW[b * CHANNELS + c] += hits.w[i * CHANNELS + c];
+  }
+  const B = sumP.length / 3;
+  const reach = 3 * sigma;
+  const g = cornerGrid(s, reach);
+  const inv = 1 / (2 * sigma * sigma);
+  const norm = 1 / (2 * Math.PI * sigma * sigma);
+  const r2 = reach * reach;
+  for (let b = 0; b < B; b++) {
+    // The bin's centre: the mean of its hits' points (the hits channel is 1 a hit).
+    const n = sumW[b * CHANNELS + CH_HITS];
+    if (n <= 0) continue;
+    const cx = sumP[b * 3] / n, cy = sumP[b * 3 + 1] / n, cz = sumP[b * 3 + 2] / n;
+    let bx = sumN[b * 3], by = sumN[b * 3 + 1], bz = sumN[b * 3 + 2];
+    const bl = Math.hypot(bx, by, bz);
+    const hasN = bl > 1e-6;
+    if (hasN) {
+      bx /= bl;
+      by /= bl;
+      bz /= bl;
+    }
+    const ix = Math.floor((cx - s.min[0]) / g.cell), iy = Math.floor((cy - s.min[1]) / g.cell), iz = Math.floor((cz - s.min[2]) / g.cell);
+    for (let gx = Math.max(0, ix - 1); gx <= Math.min(g.nx - 1, ix + 1); gx++)
+      for (let gy = Math.max(0, iy - 1); gy <= Math.min(g.ny - 1, iy + 1); gy++)
+        for (let gz = Math.max(0, iz - 1); gz <= Math.min(g.nz - 1, iz + 1); gz++) {
+          const cell = (gx * g.ny + gy) * g.nz + gz;
+          for (let q = g.start[cell], end = g.start[cell + 1]; q < end; q++) {
+            const v = g.ids[q];
+            const dx = s.pos[v * 3] - cx, dy = s.pos[v * 3 + 1] - cy, dz = s.pos[v * 3 + 2] - cz;
+            const d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 > r2) continue;
+            let k = Math.exp(-d2 * inv) * norm;
+            if (hasN) {
+              const agree = s.nrm[v * 3] * bx + s.nrm[v * 3 + 1] * by + s.nrm[v * 3 + 2] * bz;
+              k *= agree <= 0 ? 0 : agree >= 0.5 ? 1 : agree * 2;
+              if (k === 0) continue;
+            }
+            for (let c = 0; c < CHANNELS; c++) {
+              const w = sumW[b * CHANNELS + c];
+              if (w) acc[c * V + v] += w * k;
+            }
+          }
+        }
+  }
+  return { acc, off };
+}
+
+export interface HeatLegend {
+  value: HeatValue;
+  /** The difference of two filter sets (A minus B). */
+  diff: boolean;
+  /** The colour scale's ends and middle, in the value's units (hits per m², per cent, ...). */
+  lo: number;
+  hi: number;
+  diverging: boolean;
+  /** Hits on the surface, off it; of set B when comparing. */
+  hits: number;
+  off: number;
+  hitsB: number;
+  /** The radius, m, and the longest edge of the surface, m. */
+  radius: number;
+  edge: number;
+  /** The hottest place's value and where it is (model frame). */
+  peak: number;
+  peakAt: Vec3 | null;
+}
+
+/**
+ * Each corner's value (NaN: nothing to show there): `value` of set A, or A minus B with `b`. Densities are per m²
+ * (damage in per cent of the unit's strength per m²); the rate is per cent where the hits with an armour result
+ * near a corner come to at least `minHits`; a difference of densities compares the two sets' shares (per cent of
+ * each set's hits per m²), so sets of different sizes compare fairly.
+ */
+export function valuesOf(V: number, a: Float32Array, b: Float32Array | null, value: HeatValue, sigma: number, minHits: number, totals: { a: number; b: number }): Float32Array {
+  const out = new Float32Array(V);
+  const area = 2 * Math.PI * sigma * sigma;
+  const one = (acc: Float32Array, v: number, total: number, share: boolean): number => {
+    switch (value) {
+      case 'rate': {
+        const known = acc[CH_KNOWN * V + v];
+        return known * area >= minHits ? (100 * acc[CH_THROUGH * V + v]) / known : NaN;
+      }
+      case 'damage': {
+        const d = acc[CH_DAMAGE * V + v] * 100;
+        return share ? (total > 0 ? d / total : NaN) : d;
+      }
+      default: {
+        const ch = value === 'through' ? CH_THROUGH : value === 'lethal' ? CH_LETHAL : CH_HITS;
+        const x = acc[ch * V + v];
+        return share ? (total > 0 ? (100 * x) / total : NaN) : x;
+      }
+    }
+  };
+  for (let v = 0; v < V; v++) {
+    if (!b) out[v] = one(a, v, totals.a, false);
+    else {
+      const x = one(a, v, totals.a, value !== 'rate'), y = one(b, v, totals.b, value !== 'rate');
+      out[v] = Number.isFinite(x) && Number.isFinite(y) ? x - y : NaN;
+    }
+  }
+  return out;
+}
+
+/** The scale's ends over `values`: a high percentile (one hot spot does not dim the rest), symmetric for a difference. */
+export function scaleOf(values: Float32Array, diverging: boolean, value: HeatValue, percentile = 0.98): { lo: number; hi: number } {
+  if (value === 'rate' && !diverging) return { lo: 0, hi: 100 };
+  const v: number[] = [];
+  for (let i = 0; i < values.length; i++) {
+    const x = values[i];
+    if (Number.isFinite(x) && x !== 0) v.push(diverging ? Math.abs(x) : x);
+  }
+  if (!v.length) return { lo: diverging ? -1 : 0, hi: 1 };
+  v.sort((p, q) => p - q);
+  const top = Math.max(1e-9, v[Math.min(v.length - 1, Math.floor(v.length * percentile))]);
+  return diverging ? { lo: -top, hi: top } : { lo: 0, hi: top };
+}
+
+/** The diverging pair (blue, a neutral grey, red), as the plates' colours (client.ts `metricColour`). */
+const BLUE = [0x39 / 255, 0x87 / 255, 0xe5 / 255];
+const RED = [0xe6 / 255, 0x67 / 255, 0x67 / 255];
+const MID = [0.56, 0.56, 0.55];
+/** The surface where the heat has nothing: the vehicle's paint (`surface.ts` BODY, a little darker). */
+const PAINT = [0.5, 0.52, 0.54];
+/** The light the heat is shaded by, a little: a hot surface keeps its form (`surface.ts`). */
+const LIGHT = [0.35 / 1.0, 0.85 / 1.0, 0.4 / 1.0].map((x, _, a) => x / Math.hypot(a[0], a[1], a[2]));
+
+/**
+ * The surface as a figure mesh (`instances.ts` layout, triangle list), each corner in its value's colour: the
+ * heatmap's ramp (`lut`, RGBA8 256 wide; its clear low end lets the paint show) or the diverging pair, shaded
+ * a little by the light, unlit by the figure shader (normal 0) so the colour reads the same from every side.
+ * Plate borders are marked as edges (`markEdges`).
+ */
+export function meshOf(s: HeatSurface, values: Float32Array, scale: { lo: number; hi: number }, diverging: boolean, lut: Uint8Array | null): Float32Array {
+  const out = new Float32Array(s.T * 3 * MESH_STRIDE);
+  const colour = new Float32Array(s.V * 3);
+  const span = scale.hi - scale.lo || 1;
+  for (let v = 0; v < s.V; v++) {
+    const x = values[v];
+    let r = PAINT[0], g = PAINT[1], b = PAINT[2];
+    if (Number.isFinite(x) && (diverging || x > 0)) {
+      if (diverging) {
+        const t = Math.max(-1, Math.min(1, x / (scale.hi || 1)));
+        const c = t < 0 ? BLUE : RED;
+        const k = Math.abs(t);
+        r = MID[0] + (c[0] - MID[0]) * k;
+        g = MID[1] + (c[1] - MID[1]) * k;
+        b = MID[2] + (c[2] - MID[2]) * k;
+      } else {
+        const t = Math.max(0, Math.min(1, (x - scale.lo) / span));
+        const i = Math.round(t * 255) * 4;
+        const cr = lut ? lut[i] / 255 : t, cg = lut ? lut[i + 1] / 255 : t * 0.4, cb = lut ? lut[i + 2] / 255 : 0.1;
+        // The ramp's own opacity lays it over the paint; even the faintest heat shows a little.
+        const a = Math.max(lut ? lut[i + 3] / 255 : 1, Math.min(1, t * 6) * 0.35);
+        r = r * (1 - a) + cr * a;
+        g = g * (1 - a) + cg * a;
+        b = b * (1 - a) + cb * a;
+      }
+    }
+    const lit = 0.72 + 0.28 * Math.abs(s.nrm[v * 3] * LIGHT[0] + s.nrm[v * 3 + 1] * LIGHT[1] + s.nrm[v * 3 + 2] * LIGHT[2]);
+    colour[v * 3] = r * lit;
+    colour[v * 3 + 1] = g * lit;
+    colour[v * 3 + 2] = b * lit;
+  }
+  for (let t = 0; t < s.T * 3; t++) {
+    const v = s.tri[t];
+    const o = t * MESH_STRIDE;
+    out[o] = s.pos[v * 3];
+    out[o + 1] = s.pos[v * 3 + 1];
+    out[o + 2] = s.pos[v * 3 + 2];
+    out[o + 3] = colour[v * 3];
+    out[o + 4] = colour[v * 3 + 1];
+    out[o + 5] = colour[v * 3 + 2];
+    out[o + 6] = 1;
+    out[o + 7] = s.nrm[v * 3];
+    out[o + 8] = s.nrm[v * 3 + 1];
+    out[o + 9] = s.nrm[v * 3 + 2];
+  }
+  // The plates' borders and creases as edges (they need the normals), then the normals off: unlit, the shading is in
+  // the colour; gloss, tint (0: its own colour) and the joints none.
+  markEdges(out, s.T * 3);
+  for (let t = 0; t < s.T * 3; t++) out[t * MESH_STRIDE + 7] = out[t * MESH_STRIDE + 8] = out[t * MESH_STRIDE + 9] = 0;
+  return out;
+}

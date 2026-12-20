@@ -21,6 +21,11 @@ import { aimOf, type AimNow } from '../figures/aim';
 import { placesOf } from './places';
 import type { VehicleHit } from './hits';
 import { useHitMass, type HitMassState } from './mass/client';
+import { batchesOf, markInstances, surfaceInstance, type MarkPlace } from './gpuMeshes';
+import { INSTANCE_STRIDE, type FigureBatch, type FigureMesh } from '../figures/instances';
+import type { Rgb } from '../race/geometry';
+
+const WHITE: Rgb = [1, 1, 1];
 
 /** What the plate view shows now (the stage's last build), for the overlay's card: the unit's plates and their hits. */
 export interface PlateView {
@@ -63,6 +68,8 @@ export class VehicleStage {
     }
     const mass = useHitMass.getState();
     if (mass.active) return this.buildMass(mass);
+
+    this.markCount = 0;
     const view = vehicleView(d, s);
     if (view.figure !== this.figure) {
       this.figure = view.figure;
@@ -91,7 +98,7 @@ export class VehicleStage {
       plates = { list, counts: this.plateCounts, picked: hover < list.length ? hover : -1 };
       shownPlates = { list, counts: this.plateCounts };
     }
-    return this.scene.build({
+    const built = this.scene.build({
       plates,
       figure: view.figure ?? '',
       hits: shiftHits(plates && this.atRest.size ? view.hits.map((h) => (this.atRest.has(h.id) ? { ...h, local: this.atRest.get(h.id)! } : h)) : view.hits, this.offset),
@@ -100,6 +107,13 @@ export class VehicleStage {
       lutKey: this.lutKey,
       selected: s.selected,
     });
+    // The painted surface: the GPU keeps it, a frame draws it as one instance (`frameBatches`).
+    const surface = this.scene.surfaceMesh.shown;
+    if (surface !== this.surface) {
+      this.surface = surface;
+      built[1] = true;
+    }
+    return built;
   }
 
   /**
@@ -108,15 +122,29 @@ export class VehicleStage {
    * frame only hands it on.
    */
   private massZero: { list: Plate[]; counts: PlateCount[] } | null = null;
+  /** The marks as disc instances (absolute, and moved to the frame's origin), made when the marks change. */
+  private marksAbs: Float32Array | null = null;
+  private marksRel = new Float32Array(0);
+  private markCount = 0;
+  private marksKey: unknown[] = [];
+  private surface: FigureMesh | null = null;
+  private readonly surfaceAt = new Float32Array(INSTANCE_STRIDE);
+  private readonly batchList: FigureBatch[] = [];
+
   private buildMass(mass: HitMassState): [VehicleFrame, boolean] {
     const s = useVehicleStore.getState();
     const figure = mass.figure;
+
     if (figure !== this.figure) {
       this.figure = figure;
       this.frameWanted = figure !== null;
     }
     shownPlates = null;
-    if (!figure) return this.scene.build({ figure: '', hits: [], look: { radius: s.radius, exposure: s.exposure, showPoints: s.showPoints, showHeat: false, showArrows: false, colourBy: 'outcome' }, lut: this.lut, lutKey: this.lutKey, selected: null });
+    if (!figure) {
+      this.surface = null;
+      this.markCount = 0;
+      return this.scene.build({ figure: '', hits: [], look: { radius: s.radius, exposure: s.exposure, showPoints: s.showPoints, showHeat: false, showArrows: false, colourBy: 'outcome' }, lut: this.lut, lutKey: this.lutKey, selected: null });
+    }
     this.box = this.scene.bounds(figure);
     this.offset = [0, 0, 0];
     const list = platesOf(figure);
@@ -128,16 +156,67 @@ export class VehicleStage {
       plates = { list, counts: this.massZero.counts, picked, colours: mass.colours };
       shownPlates = { list, counts: this.massZero.counts };
     }
-    return this.scene.build({
+    // The heat painted on the surface where it is shown (the worker made it, the GPU has it), else the plates.
+    const heat = mass.layer === 'heat' && mass.heatMesh ? mass.heatMesh : null;
+    const [frame, changed0] = this.scene.build({
       plates,
       figure,
       hits: NO_HITS,
       marks: mass.drawn ?? NO_MARKS,
+      marksDrawn: false,
+      noSurface: heat !== null,
       look: { radius: s.radius, exposure: s.exposure, showPoints: s.showPoints, showHeat: false, showArrows: false, colourBy: 'outcome' },
       lut: this.lut,
       lutKey: this.lutKey,
       selected: s.selected,
     });
+    let changed = changed0;
+    const surface = heat ?? this.scene.surfaceMesh.shown;
+    if (surface !== this.surface) {
+      this.surface = surface;
+      changed = true;
+    }
+    const lift = this.scene.lift;
+    const drawn = mass.showMarks && s.showPoints ? (mass.drawn ?? NO_MARKS) : NO_MARKS;
+    const mk = [drawn, lift, s.selected];
+    if (!same(mk, this.marksKey)) {
+      this.marksKey = mk;
+      const sel = s.selected;
+      const places: MarkPlace[] = drawn.map((m) => {
+        const picked = sel !== null && m.hit.id === sel.id;
+        const r = (m.r ?? 0.02) * (picked ? 1.8 : 1);
+        return { p: m.p, n: m.n ?? [0, 1, 0], colour: picked ? WHITE : (m.colour ?? WHITE), r };
+      });
+      this.marksAbs = places.length ? markInstances(places, lift, this.marksAbs ?? undefined) : null;
+      this.markCount = places.length;
+      changed = true;
+    }
+    return [frame, changed];
+  }
+
+  /**
+   * The figure batches the frame draws (the painted surface; in the hit analysis its marks too), their positions
+   * moved to `origin` (`FrameParams.viewProjRel`). Only the marks' places are copied a frame - the meshes are on
+   * the GPU already.
+   */
+  frameBatches(origin: ArrayLike<number>): FigureBatch[] | null {
+    surfaceInstance(0, this.surfaceAt);
+    this.surfaceAt[0] -= origin[0];
+    this.surfaceAt[1] -= origin[1];
+    this.surfaceAt[2] -= origin[2];
+    let rel: Float32Array | null = null;
+    if (this.marksAbs && this.markCount) {
+      const need = this.markCount * INSTANCE_STRIDE;
+      if (this.marksRel.length < need) this.marksRel = new Float32Array(need);
+      rel = this.marksRel;
+      rel.set(this.marksAbs.subarray(0, need));
+      for (let i = 0; i < need; i += INSTANCE_STRIDE) {
+        rel[i] -= origin[0];
+        rel[i + 1] -= origin[1];
+        rel[i + 2] -= origin[2];
+      }
+    }
+    return batchesOf(this.surface, this.surfaceAt, rel, this.markCount, this.batchList);
   }
 
   /**

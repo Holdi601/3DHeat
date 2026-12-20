@@ -41,6 +41,7 @@ import { playbackRange } from '../data/sessions';
 import { datasetOrigin, lineClock, sharedClock, type LineClock } from './sharedTime';
 import { playbackDriver } from '../state/playbackDriver';
 import { LOOK_COLOURS, type TacticalLook } from '../render/tacticalLook';
+import { hitsSide, hitsSlice } from '../vehicle/mass/sessionHits';
 
 const FIT_MODES: FitMode[] = ['auto', 'whole', 'stride'];
 const ORDERS: MatchOrder[] = ['newest', 'oldest', 'random', 'hand'];
@@ -576,6 +577,8 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
           }),
         ),
     },
+    // The Vehicles tab's hit analysis: the same hits (the host's pack), vehicle, filters and heat (`sessionHits.ts`).
+    hitsSlice(hitsSide, () => import('../vehicle/mass/client')),
     {
       key: 'board',
       deps: () => {
@@ -842,6 +845,7 @@ export const SLICE_WORDS: Record<string, string> = {
   race: 'race',
   match: 'match',
   vehicle: 'vehicle',
+  hits: 'vehicle',
   board: 'board',
   matches: 'match',
   scene: 'layers',

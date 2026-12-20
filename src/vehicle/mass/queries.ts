@@ -6,10 +6,11 @@
  * code either way, so the answers are the same.
  */
 
-import type { HitStore, PlateHits } from './store';
+import type { HitStore, PlateGeometry, PlateHits } from './store';
 import { compileFilter, histogram, plateColours, plateStats, rateOver, sourceName, topBy, twoProportion, victimsOf, type Grouping, type HitFilter, type PlateMetric, type PlateStat, type TopRow } from './analyze';
 import type { Compare, Facets, HitDetail, HitRows, HitWorkerRequest, ViewRequest, ViewResult } from './hitWorker';
-import { armourKnown, EFFECTS, FLAG_DIR, FLAG_DIST, FLAG_LOCAL, FLAG_POSE, FLAG_WON, FLAG_RESULT_KNOWN, FLAG2_DAMAGE, FLAG2_DIR_DERIVED, FLAG2_LOCAL_EST, FLAG2_RESULT_DERIVED, NONE16, RESULTS } from './types';
+import { CHANNELS, CH_DAMAGE, CH_DAMAGED, CH_HITS, CH_KNOWN, CH_LETHAL, CH_THROUGH, edgeFor, meshOf, platesArea, scaleOf, splat, surfaceOf, valuesOf, type HeatHits, type HeatSurface } from './heat';
+import { armourKnown, EFFECT_BIT, EFFECTS, FLAG_DIR, FLAG_DIST, FLAG_LOCAL, FLAG_POSE, FLAG_WON, FLAG_RESULT_KNOWN, FLAG2_DAMAGE, FLAG2_DIR_DERIVED, FLAG2_LOCAL_EST, FLAG2_RESULT_DERIVED, NONE16, RESULTS } from './types';
 
 /** How many hits hold each code: per column the facets list (`countsOf` here, the core's in the app). */
 export interface HitCounts {
@@ -57,7 +58,12 @@ export function facetsFrom(s: HitStore, k: HitCounts): Facets {
     d0 = Math.min(d0, m.started);
     d1 = Math.max(d1, m.started);
   }
+  const matches = s.matches.map((x, i) => [x.id, k.match[i] ?? 0] as [string, number]).filter(([id, n]) => id && n > 0).sort((a, b) => b[1] - a[1]).slice(0, 2000);
+  const matchNames: Record<string, string> = {};
+  for (const x of s.matches) if (x.id) matchNames[x.id] = [x.map, Number.isFinite(x.started) ? new Date(x.started).toISOString().slice(0, 16).replace('T', ' ') : ''].filter(Boolean).join(' ');
   return {
+    matches,
+    matchNames,
     vehicles: victims.map(([id, hits]) => ({ id, hits })),
     ammoTypes: tallyOf(s.ammoTypes.list, k.ammoType),
     ammoNames: tallyOf(s.ammoNames.list, k.ammoName),
@@ -141,6 +147,86 @@ export interface PlateSet {
   at: Int32Array;
   vehicle: string;
   grouping: Grouping;
+  /** The plates themselves, for the surface heat. */
+  plates?: PlateGeometry[];
+}
+
+/** The plates' surfaces cut for the heat, by the plates and the edge (the last few). */
+const surfaces = new WeakMap<PlateGeometry[], Map<number, HeatSurface>>();
+export function heatSurface(plates: PlateGeometry[], radius: number, maxTriangles: number): HeatSurface {
+  let m = surfaces.get(plates);
+  if (!m) surfaces.set(plates, (m = new Map()));
+  const edge = edgeFor(platesArea(plates), radius, maxTriangles);
+  const key = Math.round(edge * 1e5);
+  let s = m.get(key);
+  if (!s) {
+    if (m.size > 3) m.clear();
+    s = surfaceOf(plates, edge);
+    m.set(key, s);
+  }
+  return s;
+}
+
+/** The kept rows' hits that lie on a plate, as the heat takes them (`heat.ts` channels). */
+function heatHits(store: HitStore, ps: PlateSet, rows: Uint32Array, keep: (i: number) => boolean): HeatHits {
+  const js: number[] = [];
+  for (let j = 0; j < rows.length; j++) if (ps.ph.plate[j] >= 0 && Number.isFinite(ps.ph.point[j * 3]) && keep(rows[j])) js.push(j);
+  const n = js.length;
+  const out: HeatHits = { n, p: new Float32Array(n * 3), nrm: new Float32Array(n * 3), w: new Float32Array(n * CHANNELS) };
+  const c = store.cols;
+  for (let k = 0; k < n; k++) {
+    const j = js[k];
+    const i = rows[j];
+    out.p.set(ps.ph.point.subarray(j * 3, j * 3 + 3), k * 3);
+    out.nrm.set(ps.ph.normal.subarray(j * 3, j * 3 + 3), k * 3);
+    const w = k * CHANNELS;
+    out.w[w + CH_HITS] = 1;
+    if (armourKnown(c, i)) {
+      out.w[w + CH_KNOWN] = 1;
+      if (c.result[i] >= 2) out.w[w + CH_THROUGH] = 1;
+    }
+    if (c.effects[i] & (EFFECT_BIT.lethal | EFFECT_BIT.killingShot)) out.w[w + CH_LETHAL] = 1;
+    if (c.flags2[i] & FLAG2_DAMAGE) {
+      out.w[w + CH_DAMAGE] = c.damage[i] / 1000;
+      out.w[w + CH_DAMAGED] = 1;
+    }
+  }
+  return out;
+}
+
+/** The surface heat of the view (`ViewRequest.heat`): its mesh and its legend. */
+function heatOf(store: HitStore, q: ViewRequest, ps: PlateSet, rows: Uint32Array, keep: (i: number) => boolean): ViewResult['heat'] {
+  const h = q.heat;
+  if (!h || !ps.plates?.length) return null;
+  const radius = Math.max(0.005, Math.min(2, h.radius));
+  const s = heatSurface(ps.plates, radius, h.maxTriangles ?? 60_000);
+  const a = heatHits(store, ps, rows, keep);
+  const A = splat(s, a, radius);
+  let B: { acc: Float32Array; off: number } | null = null;
+  let bn = 0;
+  if (h.b) {
+    const keepB = compileFilter(store, h.b, { ph: ps.ph, at: ps.at });
+    const b = heatHits(store, ps, rows, keepB);
+    bn = b.n;
+    B = splat(s, b, radius);
+  }
+  const values = valuesOf(s.V, A.acc, B ? B.acc : null, h.value, radius, q.minHits, { a: a.n - A.off, b: bn - (B?.off ?? 0) });
+  const diverging = !!B;
+  const scale = scaleOf(values, diverging, h.value);
+  let peak = -Infinity, peakAt: [number, number, number] | null = null;
+  for (let v = 0; v < s.V; v++) {
+    const x = diverging ? Math.abs(values[v]) : values[v];
+    if (Number.isFinite(x) && x > peak) {
+      peak = x;
+      peakAt = [s.pos[v * 3], s.pos[v * 3 + 1], s.pos[v * 3 + 2]];
+    }
+  }
+  const mesh = meshOf(s, values, scale, diverging, h.lut);
+  return {
+    mesh,
+    count: s.T * 3,
+    legend: { value: h.value, diff: diverging, lo: scale.lo, hi: scale.hi, diverging, hits: a.n - A.off, off: A.off, hitsB: bn - (B?.off ?? 0), radius, edge: s.edge, peak: Number.isFinite(peak) ? peak : 0, peakAt },
+  };
 }
 
 /** The view of the panel's choice over `store`'s hits, with the model's plates `set` (by the request's key). */
@@ -153,10 +239,13 @@ export function view(store: HitStore, q: ViewRequest, set: PlateSet | undefined)
   let kept = 0, known = 0, through = 0, armour = 0;
   const cov = { plate: 0, angle: 0, dir: 0, speed: 0, distance: 0, pose: 0 };
   const keptRows: number[] = [];
+  // The calibres that struck this vehicle (the column's tenth of a millimetre), the most hits first: the calibre list.
+  const cal = new Map<number, number>();
   for (let j = 0; j < rows.length; j++) {
     const i = rows[j];
     const ak = armourKnown(c, i);
     if (ak) armour++;
+    if (c.calibre[i]) cal.set(c.calibre[i], (cal.get(c.calibre[i]) ?? 0) + 1);
     if (!keep(i)) continue;
     kept++;
     keptRows.push(j);
@@ -215,7 +304,8 @@ export function view(store: HitStore, q: ViewRequest, set: PlateSet | undefined)
   const charts = q.charts.map((ch) => (ch.kind === 'rate' ? rateOver(store, rows, ch.field, keepChart, ps?.ph ?? null, ch.split) : histogram(store, rows, ch.field, keepChart, ps?.ph ?? null)));
   const top: Record<string, TopRow[]> = {};
   for (const by of q.top) top[by] = topBy(store, rows, by, keepChart, 20);
-  return { key: `${q.vehicle}|${q.grouping}`, hits: rows.length, kept, known, through, metric, stats, colours, compare, marks, charts, top, coverage: cov, ms: performance.now() - t0 };
+  const heat = ps ? heatOf(store, q, ps, rows, keep) : null;
+  return { key: `${q.vehicle}|${q.grouping}`, hits: rows.length, kept, known, through, metric, stats, colours, compare, marks, charts, top, coverage: cov, heat, calibres: [...cal.entries()].sort((a, b) => b[1] - a[1]).slice(0, 200).map(([v, n]) => [String(v / 10), n] as [string, number]), ms: performance.now() - t0 };
 }
 
 /** The rows of a vehicle that pass the filter, as a table (at most `limit`, an even sample past it). */

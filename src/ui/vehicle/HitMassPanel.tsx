@@ -24,7 +24,11 @@ import { expandContainerFiles } from '../../data/container';
 import { formatBytes } from '../../data/memory';
 import { platesHere } from '../../vehicle/plates';
 import { il2PartLabel } from '../../vehicle/il2parts';
-import { cancelHits, fileOfHit, hitFilesOf, legendStops, loadedHitFiles, loadHits, metaOf, NO_DATA_CSS, patchFilter, patchHits, RESULT_COLOURS, showHit, useHitMass, vehicleName } from '../../vehicle/mass/client';
+import { cancelHits, editedFilter, fileOfHit, heatRadiusOf, hitFilesOf, legendStops, loadedHitFiles, loadHits, metaOf, NO_DATA_CSS, patchFilter, patchHits, RESULT_COLOURS, showHit, startCompareSets, stopCompareSets, useHitMass, vehicleName } from '../../vehicle/mass/client';
+import { HEAT_VALUES, type HeatLegend } from '../../vehicle/mass/heat';
+import { useSharedHits } from '../../vehicle/mass/sessionHits';
+import { stopToCss } from '../../render/colors';
+import type { ColorStop } from '../../state/types';
 import type { BinField, Grouping, HitFilter, PlateMetric, Range } from '../../vehicle/mass/analyze';
 import type { Compare } from '../../vehicle/mass/hitWorker';
 import { EFFECTS, EFFECTS_IN_DATA, RESULTS, type Effect, type HitResult } from '../../vehicle/mass/types';
@@ -37,6 +41,44 @@ import { PurposeSwitch } from '../panels/PurposeChoice';
 
 const pct = (v: number) => (Number.isFinite(v) ? `${num(v * 100, 0)} %` : '-');
 const val = (v: number | null | undefined, d = 0) => (v !== null && v !== undefined && Number.isFinite(v) ? num(v, d) : '-');
+
+/** A heat value with its unit: a density per m² (a share of each set's hits when two sets are compared), a rate in per cent. */
+function heatTick(l: HeatLegend, v: number): string {
+  if (!Number.isFinite(v)) return '-';
+  const d = Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2;
+  if (l.value === 'rate') return t('vhits.heat.unitRate', { v: num(v, 0) });
+  if (l.diff) return t('vhits.heat.unitShare', { v: num(v, d) });
+  return t(l.value === 'damage' ? 'vhits.heat.unitDamage' : 'vhits.heat.unitDensity', { v: num(v, d) });
+}
+
+/** The surface heat's legend: its ramp (the heatmap's colours, or blue to red for a difference), ends, hits and radius. */
+function HeatLegendView({ legend, scheme }: { legend: HeatLegend; scheme: ColorStop[] }) {
+  const ramp = legend.diverging
+    ? `linear-gradient(90deg, ${legendStops(true)})`
+    : `linear-gradient(90deg, ${[...scheme].sort((a, b) => a.pos - b.pos).map((st) => `${stopToCss(st)} ${(st.pos * 100).toFixed(1)}%`).join(', ')})`;
+  return (
+    <div className="vhits-legend" data-vhits="heat-legend">
+      <div className="vhits-legend-title">{legend.diff ? t('vhits.heat.diffTitle', { value: t(`vhits.heat.v.${legend.value}`) }) : t(`vhits.heat.v.${legend.value}`)}</div>
+      <div className="vhits-legend-bar" style={{ background: ramp }} />
+      <div className="vhits-legend-ticks">
+        <span>{heatTick(legend, legend.lo)}</span>
+        {legend.diverging && <span>{heatTick(legend, 0)}</span>}
+        <span>{heatTick(legend, legend.hi)}</span>
+      </div>
+      <div className="hint">
+        {legend.diff ? t('vhits.heat.hitsAB', { a: int(legend.hits), b: int(legend.hitsB) }) : t('vhits.heat.hits', { n: int(legend.hits) })}
+        {legend.off > 0 && <> · {t('vhits.heat.off', { n: int(legend.off) })}</>}
+        {' · '}
+        {t('vhits.heat.radiusIs', { cm: num(legend.radius * 100, 0) })}
+      </div>
+      {legend.value === 'rate' && (
+        <div className="hint">
+          <i className="vhits-swatch" style={{ background: NO_DATA_CSS }} /> {t('vhits.heat.rateNoData')}
+        </div>
+      )}
+    </div>
+  );
+}
 
 /** A number range: two boxes, empty for open. */
 function RangeField({ label, value, onChange, step = 1, title }: { label: string; value: Range | undefined; onChange: (r: Range | null) => void; step?: number; title?: string }) {
@@ -148,7 +190,13 @@ export function HitMassPanel({ engine }: { engine?: Engine | null }) {
   };
 
   const vehicles = useMemo(() => (f ? f.vehicles.map((v) => ({ value: v.id, label: `${vehicleName(v.id)} (${int(v.hits)})` })) : []), [f]);
-  const flt = s.filter;
+  // The set being edited: B once two sets are compared and B is picked.
+  const flt = editedFilter(s);
+  const scheme = useStore((x) => x.heat.scheme.positive);
+  const shared = useSharedHits();
+  const calibreItems = r?.calibres ?? [];
+  const matchItems = f?.matches ?? [];
+  const matchName = useMemo(() => (id: string) => f?.matchNames[id] ?? id, [f]);
   const effectItems = useMemo(() => EFFECTS.map((e) => [e, 0] as [string, number]), []);
   const notInData = useMemo(() => new Set(EFFECTS.filter((e) => !EFFECTS_IN_DATA.includes(e))), []);
 
@@ -311,7 +359,75 @@ export function HitMassPanel({ engine }: { engine?: Engine | null }) {
           )}
         </Section>
 
-        <Section title={t('vhits.colour.title')} defaultOpen>
+        <Section title={t('vhits.heat.title')} defaultOpen>
+          <Segmented
+            value={s.layer}
+            options={[
+              { value: 'heat', label: t('vhits.heat.layerHeat'), title: t('vhits.heat.layerHeatTitle') },
+              { value: 'plates', label: t('vhits.heat.layerPlates'), title: t('vhits.heat.layerPlatesTitle') },
+            ]}
+            onChange={(layer) => patchHits({ layer })}
+          />
+          {s.layer === 'heat' && (
+            <>
+              <Select label={t('vhits.heat.value')} value={s.heatValue} options={HEAT_VALUES.map((v) => ({ value: v, label: t(`vhits.heat.v.${v}`) }))} onChange={(heatValue) => patchHits({ heatValue: heatValue ?? 'hits' })} />
+              <Slider
+                label={t('vhits.heat.radius')}
+                value={Math.round(heatRadiusOf(s) * 100)}
+                min={1}
+                max={60}
+                step={1}
+                format={(v) => (s.heatRadius > 0 ? t('vhits.heat.cm', { n: int(v) }) : t('vhits.heat.cmAuto', { n: int(v) }))}
+                onChange={(v) => patchHits({ heatRadius: Math.max(0.01, v / 100) })}
+              />
+              {s.heatRadius > 0 && (
+                <button className="link" onClick={() => patchHits({ heatRadius: 0 })}>
+                  {t('vhits.heat.autoRadius')}
+                </button>
+              )}
+              {s.heatValue === 'rate' && <Slider label={t('vhits.colour.minHits')} value={s.minHits} min={1} max={50} step={1} format={(v) => int(v)} onChange={(minHits) => patchHits({ minHits })} />}
+              {s.heatLegend && <HeatLegendView legend={s.heatLegend} scheme={scheme} />}
+              {!s.heatLegend && !s.platesKey && !s.platesPending && <div className="hint vehicle-warn">{t('vhits.heat.noSurface')}</div>}
+              <div className="vhits-sets" data-vhits="sets">
+                {!s.filterB ? (
+                  <button onClick={startCompareSets} title={t('vhits.heat.compareTitle')} data-vhits="sets-start">
+                    {t('vhits.heat.compare')}
+                  </button>
+                ) : (
+                  <>
+                    <Segmented
+                      value={s.heatShow}
+                      options={[
+                        { value: 'a', label: t('vhits.heat.showA') },
+                        { value: 'b', label: t('vhits.heat.showB') },
+                        { value: 'diff', label: t('vhits.heat.showDiff'), title: t('vhits.heat.showDiffTitle') },
+                      ]}
+                      onChange={(heatShow) => patchHits({ heatShow })}
+                    />
+                    <div className="hint">{t('vhits.heat.editing')}</div>
+                    <Segmented
+                      value={s.editing}
+                      options={[
+                        { value: 'a', label: t('vhits.heat.editA') },
+                        { value: 'b', label: t('vhits.heat.editB') },
+                      ]}
+                      onChange={(editing) => patchHits({ editing })}
+                    />
+                    <button className="link" onClick={stopCompareSets} data-vhits="sets-stop">
+                      {t('vhits.heat.compareStop')}
+                    </button>
+                  </>
+                )}
+              </div>
+            </>
+          )}
+          <Check label={t('vhits.heat.marks')} title={t('vhits.heat.marksTitle')} checked={s.showMarks} onChange={(showMarks) => patchHits({ showMarks })} />
+          {shared.loading && <div className="hint" data-vhits="shared">{t('vhits.heat.sharedLoading', { n: int(shared.loading.hits) })}</div>}
+          {!shared.loading && shared.pack && <div className="hint" data-vhits="shared">{t('vhits.heat.shared', { n: int(shared.pack.hits) })}</div>}
+          {shared.error && <div className="hint vehicle-warn">{t('vhits.heat.sharedError', { error: shared.error })}</div>}
+        </Section>
+
+        <Section title={t('vhits.colour.title')} defaultOpen={s.layer === 'plates'}>
           <Select label={t('vhits.colour.metric')} value={s.metric} options={METRICS.map((m) => ({ value: m, label: metricLabel(m) }))} onChange={(metric) => patchHits({ metric: metric ?? 'rate' })} />
           {s.metric === 'rate' && !s.compare && (
             <Segmented value={s.centre} options={[{ value: 'overall', label: t('vhits.colour.centreOverall') }, { value: 'half', label: t('vhits.colour.centreHalf') }]} onChange={(centre) => patchHits({ centre })} />
@@ -350,14 +466,15 @@ export function HitMassPanel({ engine }: { engine?: Engine | null }) {
           <div className="hint">{t('vhits.marks.hint')}</div>
         </Section>
 
-        <Section title={t('vhits.filter.title')} defaultOpen>
-          <button className="link" onClick={() => patchHits({ filter: {} })}>
+        <Section title={s.filterB ? t(s.editing === 'b' ? 'vhits.filter.titleB' : 'vhits.filter.titleA') : t('vhits.filter.title')} defaultOpen>
+          <button className="link" onClick={() => patchHits(s.editing === 'b' && s.filterB ? { filterB: {} } : { filter: {} })}>
             {t('vhits.filter.reset')}
           </button>
           <Chips label={t('vhits.filter.result')} items={resultItems} picked={flt.results} name={(k) => t(`vhits.result.${k}`)} onChange={(v) => patchFilter({ results: v as HitResult[] | null })} />
           <Chips label={t('vhits.filter.ammoType')} items={f.ammoTypes} picked={flt.ammoTypes} onChange={(v) => patchFilter({ ammoTypes: v })} />
           <Pick label={t('vhits.filter.ammoName')} items={f.ammoNames} value={flt.ammoNames} onChange={(v) => patchFilter({ ammoNames: v })} />
           <RangeField label={t('vhits.field.calibre')} value={flt.calibre} onChange={(v) => patchFilter({ calibre: v ?? undefined })} />
+          <Chips label={t('vhits.filter.calibres')} items={calibreItems} picked={flt.calibres?.map(String)} name={(k) => t('vhits.filter.mm', { n: k })} onChange={(v) => patchFilter({ calibres: v ? v.map(Number) : null })} />
           <RangeField label={t('vhits.field.speed')} value={flt.speed} step={10} title={t('vhits.field.speedTitle')} onChange={(v) => patchFilter({ speed: v ?? undefined })} />
           <RangeField label={t('vhits.field.angle')} value={flt.angle} title={t('vhits.field.angleTitle')} onChange={(v) => patchFilter({ angle: v ?? undefined })} />
           <RangeField label={t('vhits.field.descent')} value={flt.descent} title={t('vhits.field.descentTitle')} onChange={(v) => patchFilter({ descent: v ?? undefined })} />
@@ -378,6 +495,8 @@ export function HitMassPanel({ engine }: { engine?: Engine | null }) {
           />
           <Pick label={t('vhits.filter.map')} items={f.maps} value={flt.maps} onChange={(v) => patchFilter({ maps: v })} />
           <Chips label={t('vhits.filter.mode')} items={f.modes} picked={flt.modes} onChange={(v) => patchFilter({ modes: v })} />
+          <Pick label={t('vhits.filter.match')} items={matchItems} value={flt.matches} name={matchName} onChange={(v) => patchFilter({ matches: v })} />
+          <RangeField label={t('vhits.filter.time')} value={flt.time} step={30} title={t('vhits.filter.timeTitle')} onChange={(v) => patchFilter({ time: v ?? undefined })} />
           <RangeField label={t('vhits.filter.br')} value={flt.br} step={0.3} onChange={(v) => patchFilter({ br: v ?? undefined })} />
           <div className="vhits-range">
             <span className="vhits-range-label">{t('vhits.filter.dates')}</span>
@@ -439,7 +558,7 @@ export function HitMassPanel({ engine }: { engine?: Engine | null }) {
         {s.detail && (
           <Section title={t('vhits.hit.title')} defaultOpen>
             <HitCard />
-            <button onClick={() => void openHit()} data-vhits="open">{t('vhits.hit.open')}</button>
+            {fileOfHit(s.detail) && <button onClick={() => void openHit()} data-vhits="open">{t('vhits.hit.open')}</button>}
           </Section>
         )}
 

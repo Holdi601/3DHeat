@@ -52,6 +52,12 @@ export interface HitFilter {
   victimTeams?: string[] | null;
   /** Plate indices of the model shown (a click on a plate, a chart's bar). */
   plates?: number[] | null;
+  /** Calibres (mm) picked from the list; none: every calibre. */
+  calibres?: number[] | null;
+  /** Matches (their ids) picked; none: every match. */
+  matches?: string[] | null;
+  /** Seconds from the match's start. */
+  time?: Range;
 }
 
 /** How the vehicle's hits are gathered: this model only, the same real vehicle under all its ids, or its family. */
@@ -108,6 +114,12 @@ export function compileFilter(s: HitStore, f: HitFilter, plates: { ph: PlateHits
     });
   };
   range(f.calibre, (i) => (c.calibre[i] ? c.calibre[i] / 10 : NaN));
+  range(f.time, (i) => c.time[i]);
+  if (f.calibres && f.calibres.length) {
+    // To the tenth of a millimetre the column keeps.
+    const want = new Set(f.calibres.map((x) => Math.round(x * 10)));
+    tests.push((i) => want.has(c.calibre[i]));
+  }
   range(f.speed, (i) => (s.speedSrc[i] ? s.speed[i] : NaN));
   range(f.descent, (i) => (s.descent[i] !== NONE16 ? s.descent[i] / 100 : NaN));
   range(f.distance, (i) => (c.flags[i] & FLAG_DIST ? c.dist[i] / 4 : NaN));
@@ -157,6 +169,7 @@ export function compileFilter(s: HitStore, f: HitFilter, plates: { ph: PlateHits
   mset(f.modes, (k) => m[k].mode);
   mset(f.gameVersions, (k) => m[k].gameVersion);
   mset(f.converterVersions, (k) => m[k].converterVersion);
+  mset(f.matches, (k) => m[k].id);
   if (active(f.dates)) {
     const a = lo(f.dates) ?? -Infinity, b = hi(f.dates) ?? Infinity;
     mt.push((k) => m[k].started >= a && m[k].started <= b);

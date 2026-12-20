@@ -8,6 +8,7 @@ import { VehicleScene, figureOfVehicle, heatOf, onFigure, templateOfFigure } fro
 import { drawSide, sheetScale, SIDES } from './sheet';
 import type { Vec3 } from '../race/geometry';
 import { atRest } from './plates';
+import { MESH_STRIDE } from '../figures/instances';
 
 /** A dataset of rows given as objects: text columns become categories, numbers numbers (NaN where a row has none). */
 function dataset(rows: Record<string, string | number>[]): Dataset {
@@ -237,13 +238,19 @@ describe('the scene', () => {
     const look = { radius: 0, exposure: 0, showPoints: true, showHeat: true, showArrows: true, colourBy: 'none' as const };
     const [f1, c1] = scene.build({ figure, hits, look, lut, lutKey: 1, selected: null });
     expect(c1).toBe(true);
-    expect(f1.tris.count).toBeGreaterThan(1000);
+    // The painted surface is a mesh the GPU keeps (no uploader here: shown at once), not triangles sent each frame.
+    const surface = scene.surfaceMesh.shown!;
+    expect(surface.count).toBeGreaterThan(1000);
+    expect(f1.tris.count).toBeLessThan(200);
     expect(f1.lines.count).toBeGreaterThan(6);
+    const v0 = scene.surfaceMesh.version;
     expect(scene.build({ figure, hits, look, lut, lutKey: 1, selected: null })[1]).toBe(false);
+    expect(scene.surfaceMesh.version).toBe(v0);
     expect(scene.build({ figure, hits, look: { ...look, exposure: 1 }, lut, lutKey: 1, selected: null })[1]).toBe(true);
+    expect(scene.surfaceMesh.version).toBeGreaterThan(v0);
     // Lifted onto the grid.
     let low = Infinity;
-    for (let i = 0; i < f1.tris.count; i++) low = Math.min(low, f1.tris.data[i * 7 + 1]);
+    for (let i = 0; i < surface.count; i++) low = Math.min(low, surface.data[i * MESH_STRIDE + 1]);
     expect(low).toBeCloseTo(0, 3);
   });
 });
