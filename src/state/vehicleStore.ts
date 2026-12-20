@@ -30,6 +30,8 @@ export interface VehicleState {
   showPoints: boolean;
   /** The heat the hits make on the surface. */
   showHeat: boolean;
+  /** What the heat counts: each hit, or the damage each did. */
+  heatBy: 'hits' | 'damage';
   showArrows: boolean;
   /** The hit clicked: its card is open and it is ringed. */
   selected: VehicleHit | null;
@@ -62,6 +64,7 @@ export const useVehicleStore = create<VehicleState>((set, get) => ({
   colourBy: 'outcome',
   showPoints: true,
   showHeat: true,
+  heatBy: 'hits',
   showArrows: false,
   selected: null,
   plates: true,

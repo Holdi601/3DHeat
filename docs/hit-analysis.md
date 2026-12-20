@@ -36,7 +36,7 @@ The figure shows the hits where the data gives a point or a body part. The break
 | Gunner, HEAT, PC! (the Watcher's recorder mod) | yes, in the unit's frame, with the shot's way, the plate, the impact angle and speed | yes | the round (name, kind, calibre) | penetration or not, ricochet, crew and parts knocked out, fires, killing shot |
 | CS2 | body part (hitgroup) | yes | yes | damage, armour, health left |
 | World of Tanks | yes (component box, entry and exit) | yes | - | damage or none (bounce, no penetration) |
-| World of Warships | yes, in the ship's frame | yes | hit type | - |
+| World of Warships | yes, in the ship's frame | yes | hit type; from heat3d-wows 0.11 the round (AP, HE, SAP), calibre and gun | the hit type (penetration, citadel, over-penetration, ricochet, did not get through) and the part struck (bow, midship, stern, citadel); each shell's damage where the converter ties it to the shell, the shared total where the game booked one number for several shells, **unknown** otherwise - never a guess. A shell that did no damage is marked *No damage*. Fire and flooding damage are not hits: they show as fires and flooding on the ship (see [Match replay](match-replay.md)) |
 | Squad | vehicles: yes - the impact placed in the vehicle's frame from its own position and heading | no (the data names none) | the damage type | the fall of the vehicle's health at that moment, destroyed |
 | Squad soldiers | no: the hit results (bone and impact point) are kept raw by the converter; rows `impact` with `hitBone` are read as soon as it writes them | | | wounds and deaths only |
 | Arma (OCAP, the Arma 3 recorder) | no: OCAP records who hit or killed whom, with what, from how far, not where | yes | yes | hit or kill, distance |

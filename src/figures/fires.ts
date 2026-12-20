@@ -11,6 +11,11 @@
  * aircraft's engine, a ship's deck. The data does not say which part a
  * point is, so a fire in a turret stays where it was lit on the hull.
  *
+ * Flooding (`Fires.flood`) is drawn apart from fire, as water: blue-white
+ * spray gushing at the waterline and a ring of foam, a blue glow far off,
+ * never flames or smoke - so damage over time from water never reads as a
+ * fire, nor either as a shell's impact.
+ *
  * Built on the CPU into the scene's triangles (both backends draw them), for
  * the fires burning at the playhead only, at most `MAX_FIRES` a frame and
  * `MAX_NEAR` of them in detail; nothing is allocated per frame but the
@@ -36,6 +41,8 @@ export const DEFAULT_PLACE: Record<FireBody, [number, number, number]> = {
   [FireBody.Air]: [-1.5, 0, 0],
   [FireBody.Ship]: [0, 5, 0],
 };
+/** Where flooding with no place of its own is: amidships at the waterline. */
+export const FLOOD_PLACE: [number, number, number] = [0, 0.5, 0];
 export const FLAME_M: Record<FireBody, number> = { [FireBody.Ground]: 3, [FireBody.Air]: 3, [FireBody.Ship]: 7 };
 
 /** A unit's place and attitude: position, forward and up (unit, square), in data space. */
@@ -65,6 +72,14 @@ const OUTER: [number, number, number] = [1.7, 0.62, 0.08];
 const INNER: [number, number, number] = [1.8, 1.35, 0.5];
 const SMOKE: [number, number, number] = [0.17, 0.16, 0.15];
 const GLOW: [number, number, number] = [1.8, 0.85, 0.15];
+// Flooding: water, lit like the flames so it reads at night too.
+const SPRAY: [number, number, number] = [0.35, 0.75, 1.6];
+const SPRAY_CORE: [number, number, number] = [1.3, 1.5, 1.7];
+const FOAM: [number, number, number] = [0.85, 0.95, 1.05];
+const WATER_GLOW: [number, number, number] = [0.25, 0.65, 1.7];
+/** Colours a legend gives fire and flooding (sRGB 0..1): the far glows'. */
+export const FIRE_LEGEND: [number, number, number] = [1, 0.47, 0.08];
+export const FLOOD_LEGEND: [number, number, number] = [0.15, 0.45, 1];
 
 /** Unit circle for a puff, six triangles round. */
 const RING = Array.from({ length: 7 }, (_, i) => [Math.cos((i * Math.PI) / 3), Math.sin((i * Math.PI) / 3)]);
@@ -99,10 +114,13 @@ export class FireLayer {
     const body = f.body[k] as FireBody;
     p.scale = 1;
     if (!v.poseOf(f.person[k], body, p)) return false;
+    const flood = f.flood && f.flood[k] === 1;
     let a = f.local[k * 3];
     let b = f.local[k * 3 + 1];
     let c = f.local[k * 3 + 2];
-    if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(c)) [a, b, c] = DEFAULT_PLACE[body];
+    if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(c)) [a, b, c] = flood ? FLOOD_PLACE : DEFAULT_PLACE[body];
+    // Water comes in at the waterline, whatever height the hit that let it in struck.
+    if (flood) b = Math.min(b, FLOOD_PLACE[1]);
     const m = v.units * (p.scale > 0 ? p.scale : 1);
     // Right = forward x up (`figures/kit.ts` poseFrame).
     const fx = p.f[0], fy = p.f[1], fz = p.f[2];
@@ -144,8 +162,21 @@ export class FireLayer {
       const s = Math.max(trueH * 0.35, GLOW_MIN_PX * ps * 0.5);
       const flick = 0.85 + 0.15 * Math.sin(v.t * 9 + seed * 40);
       // Lifted half a flame (the figure's drawn size) above the point: over the deck of a figure kept big far off.
-      this.square(Math.max(s * 0.6, H * 0.5), s * flick, GLOW, 0.95);
+      this.square(flood ? s * 0.3 : Math.max(s * 0.6, H * 0.5), s * flick, flood ? WATER_GLOW : GLOW, 0.95);
       this.far++;
+      return true;
+    }
+    if (flood) {
+      // Spray gushing up and falling back, low and wide; foam spreading on the water about it.
+      const w1 = 0.8 + 0.2 * Math.sin(v.t * 7 + seed * 31);
+      const w2 = 0.75 + 0.25 * Math.sin(v.t * 10 + seed * 17);
+      this.tongue(H * 0.9, H * 0.45 * w1, SPRAY, 0.75);
+      this.tongue(H * 0.45, H * 0.3 * w2, SPRAY_CORE, 0.9);
+      for (let i = 0; i < PUFFS; i++) {
+        const ph = (v.t * 0.35 + i / PUFFS + seed) % 1;
+        this.puff(H * 0.05, H * 0.6 * (ph - 0.5), H * (0.3 + 0.9 * ph), FOAM, 0.5 * (1 - ph));
+      }
+      this.near++;
       return true;
     }
     // The flame: two tongues, the inner hotter, flickering out of step.

@@ -11,6 +11,11 @@
  * converter writes them; NaN where the data does not say. A fire never put
  * out burns until the thing's last row. Not gun bursts: War Thunder's
  * `fire_start` / `fire_stop` are a gun firing, and are not read here.
+ *
+ * Flooding the same way, kept apart from fires (its own spans, flagged
+ * `flood`, drawn as water, never as flames): `flood_on` / `flood_off`
+ * (`flooding_on`, `flooding_off`), paired by `floodId`, placed by
+ * `floodLocalX/Y/Z` (World of Warships, heat3d-wows 0.11).
  */
 
 import type { AttributeColumn, Dataset } from '../state/types';
@@ -19,6 +24,8 @@ import { markSlicePending, runSlice, sliceLeft, type SliceJob } from './slices';
 
 export const FIRE_ON = /^(fire_on|on_fire|burning|fire)$/i;
 export const FIRE_OFF = /^(fire_off|fire_out|extinguished)$/i;
+export const FLOOD_ON = /^(flood_on|flooding_on|flooding|flood)$/i;
+export const FLOOD_OFF = /^(flood_off|flooding_off|flood_out)$/i;
 
 /** What burns, for where a fire with no place of its own is drawn and how big. */
 export const FireBody = { Ground: 0, Air: 1, Ship: 2 } as const;
@@ -33,11 +40,13 @@ export interface Fires {
   /** Where on the thing (forward, up, right; metres), NaN for not said. */
   local: Float32Array;
   body: Uint8Array;
+  /** 1 where the span is flooding, not a fire. */
+  flood: Uint8Array;
   /** The longest span, seconds: how far back from a time a burning span can start. */
   longest: number;
 }
 
-const NONE: Fires = { count: 0, person: new Int32Array(0), from: new Float64Array(0), to: new Float64Array(0), local: new Float32Array(0), body: new Uint8Array(0), longest: 0 };
+const NONE: Fires = { count: 0, person: new Int32Array(0), from: new Float64Array(0), to: new Float64Array(0), local: new Float32Array(0), body: new Uint8Array(0), flood: new Uint8Array(0), longest: 0 };
 const cache = new WeakMap<Dataset, Fires>();
 
 function named(d: Dataset, re: RegExp, kind: 'number' | 'category'): AttributeColumn | null {
@@ -46,7 +55,7 @@ function named(d: Dataset, re: RegExp, kind: 'number' | 'category'): AttributeCo
 
 /** What a unit is, for its fires and hit marks: by its kind's words, ground where none fit. */
 export function bodyOf(label: string): FireBody {
-  if (/ship|boat|destroyer|cruiser|frigate|naval/i.test(label)) return FireBody.Ship;
+  if (/ship|boat|destroyer|cruiser|frigate|naval|carrier|submarine/i.test(label)) return FireBody.Ship;
   if (/air|plane|fighter|bomber|heli/i.test(label)) return FireBody.Air;
   return FireBody.Ground;
 }
@@ -94,26 +103,30 @@ export function* firesSteps(d: Dataset): SliceJob<Fires> {
   const ev = named(d, /^events?$/i, 'category');
   const idx = yield* personRowsSteps(d);
   const time = d.time;
-  const on = ev ? ev.categories!.map((c) => FIRE_ON.test(c.trim())) : null;
-  if (!ev || !idx || !time || !on || !on.some(Boolean)) {
+  // 1 a fire starts, 2 a flooding starts; -1, -2 they end.
+  const what = ev ? ev.categories!.map((c) => (FIRE_ON.test(c.trim()) ? 1 : FLOOD_ON.test(c.trim()) ? 2 : FIRE_OFF.test(c.trim()) ? -1 : FLOOD_OFF.test(c.trim()) ? -2 : 0)) : null;
+  if (!ev || !idx || !time || !what || !what.some((w) => w > 0)) {
     cache.set(d, NONE);
     return NONE;
   }
-  const off = ev.categories!.map((c) => FIRE_OFF.test(c.trim()));
   const ids = ev.data as Uint32Array;
-  const fireId = named(d, /^fire_?id$/i, 'category');
   const kind = named(d, /^(kind|type|class)$/i, 'category');
-  const lx = named(d, /^fire_?local_?x$/i, 'number');
-  const ly = named(d, /^fire_?local_?y$/i, 'number');
-  const lz = named(d, /^fire_?local_?z$/i, 'number');
+  // Per kind (fire, flood): the id column pairing a start with its end, and where it is on the thing.
+  const cols = ['fire', 'flood'].map((w) => ({
+    id: named(d, new RegExp(`^${w}_?id$`, 'i'), 'category') ?? named(d, new RegExp(`^${w}_?id$`, 'i'), 'number'),
+    lx: named(d, new RegExp(`^${w}_?local_?x$`, 'i'), 'number'),
+    ly: named(d, new RegExp(`^${w}_?local_?y$`, 'i'), 'number'),
+    lz: named(d, new RegExp(`^${w}_?local_?z$`, 'i'), 'number'),
+  }));
   const P: number[] = [];
   const F: number[] = [];
   const T: number[] = [];
   const L: number[] = [];
   const B: number[] = [];
+  const W: number[] = [];
   const persons = Math.max(1, d.personLabels.length);
   // Per person: the spans still burning, by fire id (-1 none), oldest first.
-  const open: { id: number; k: number }[] = [];
+  const open: { id: number; k: number; flood: boolean }[] = [];
   let since = 0;
   for (let p = 0; p < persons; p++) {
     open.length = 0;
@@ -128,23 +141,28 @@ export function* firesSteps(d: Dataset): SliceJob<Fires> {
         yield;
       }
       const r = idx.rows[k];
-      const e = ids[r];
-      const fid = fireId ? (fireId.data as Uint32Array)[r] : -1;
-      if (on[e]) {
+      const w = what[ids[r]];
+      if (!w) continue;
+      const flood = w === 2 || w === -2;
+      const c = cols[flood ? 1 : 0];
+      const fid = c.id ? c.id.data[r] : -1;
+      if (w > 0) {
         const n = P.length;
         P.push(p);
         F.push(time[r]);
         T.push(Infinity);
-        const x = lx ? lx.data[r] : NaN;
-        const y = ly ? ly.data[r] : NaN;
-        const z = lz ? lz.data[r] : NaN;
+        const x = c.lx ? c.lx.data[r] : NaN;
+        const y = c.ly ? c.ly.data[r] : NaN;
+        const z = c.lz ? c.lz.data[r] : NaN;
         L.push(x, y, z);
-        B.push(kind ? bodyOf(kind.categories![(kind.data as Uint32Array)[r]] ?? '') : FireBody.Ground);
-        open.push({ id: fid, k: n });
-      } else if (off[e]) {
-        let j = fireId ? open.findIndex((o) => o.id === fid) : 0;
-        if (j < 0) j = 0;
-        if (open.length) {
+        B.push(kind ? bodyOf(kind.categories![(kind.data as Uint32Array)[r]] ?? '') : flood ? FireBody.Ship : FireBody.Ground);
+        W.push(flood ? 1 : 0);
+        open.push({ id: fid, k: n, flood });
+      } else {
+        // The span of the same kind it ends: by its id where the data has one, else the oldest.
+        let j = c.id ? open.findIndex((o) => o.flood === flood && o.id === fid) : -1;
+        if (j < 0) j = open.findIndex((o) => o.flood === flood);
+        if (j >= 0) {
           T[open[j].k] = time[r];
           open.splice(j, 1);
         }
@@ -165,6 +183,7 @@ export function* firesSteps(d: Dataset): SliceJob<Fires> {
     to: Float64Array.from(order, (i) => Math.max(F[i], T[i])),
     local: new Float32Array(n * 3),
     body: Uint8Array.from(order, (i) => B[i]),
+    flood: Uint8Array.from(order, (i) => W[i]),
     longest: 0,
   };
   order.forEach((i, k) => {

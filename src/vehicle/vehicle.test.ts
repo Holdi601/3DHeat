@@ -206,6 +206,20 @@ describe('body regions', () => {
     expect(r.auto).toBe(2);
     expect(r.drawn).toBe(3);
   });
+
+  it('counts the damage each hit did when the heat is by damage, nothing for a hit whose damage is unknown', () => {
+    const m = heatMeshOf(templateOfFigure('soldier')!, 8000);
+    const hits = [
+      { region: 'head', local: null, damage: 3000 } as never,
+      { region: 'head', local: null, damage: null } as never,
+      { region: 'left_leg', local: null, damage: 400 } as never,
+    ];
+    const byHits = heatOf(m, hits, 0.1, personRegions(m));
+    const byDamage = heatOf(m, hits, 0.1, personRegions(m), true);
+    expect(byHits.regions!.get('head')).toBe(2);
+    expect(byDamage.regions!.get('head')).toBe(3000);
+    expect(byDamage.regions!.get('left_leg')).toBe(400);
+  });
 });
 
 describe('the scene', () => {

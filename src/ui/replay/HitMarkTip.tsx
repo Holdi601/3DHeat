@@ -5,6 +5,7 @@ import { hitsOf, weaponOf } from '../../vehicle/hits';
 import { OUTCOME_COLOURS } from '../../vehicle/scene';
 import { num, t } from '../../i18n';
 import './replay.css';
+import { hitDetailRows } from '../../vehicle/hitText';
 
 const css = (c: readonly number[]) => `rgb(${c.map((v) => Math.round(Math.min(1, v) * 255)).join(',')})`;
 
@@ -62,7 +63,8 @@ export function HitMarkTip() {
       rows.push([t('far.hitAmmo'), [h.ammoName, type, h.ammoBelt].filter(Boolean).join(' · ')]);
     }
     if (h.calibre !== null) rows.push([t('far.hitCalibre'), `${num(h.calibre, h.calibre < 20 ? 1 : 0)} mm`]);
-    if (h.damage !== null) rows.push([t('vehicle.card.damage'), num(h.damage, 0)]);
+    // Its type, the part struck and its damage (or that it is unknown), as the data says.
+    rows.push(...hitDetailRows(h));
     if (h.modules > 0) rows.push([t('vehicle.card.modules'), String(h.modules)]);
     const what = h.killingShot ? t('vehicle.card.killingShot') : t(`vehicle.outcome.${h.outcome}`);
     el.innerHTML =

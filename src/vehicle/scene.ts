@@ -34,6 +34,8 @@ export interface VehicleLook {
   showHeat: boolean;
   showArrows: boolean;
   colourBy: ColourBy;
+  /** What the heat counts: hits (each one), or the damage each did ('damage': a hit whose damage is not known adds none). */
+  heatBy?: 'hits' | 'damage';
 }
 
 /** The outcome colours: cool and bright, apart from the heat ramp's reds and yellows. */
@@ -149,7 +151,7 @@ export interface HeatResult {
 }
 
 /** The heat of `hits` on a figure's mesh: splatted where they struck, or by region for hits that only name one. */
-export function heatOf(mesh: HeatMesh, hits: VehicleHit[], radius: number, tags: Uint8Array | null): HeatResult {
+export function heatOf(mesh: HeatMesh, hits: VehicleHit[], radius: number, tags: Uint8Array | null, byDamage = false): HeatResult {
   const placed: { p: Vec3; dir: Vec3 | null; weight: number; tag?: number }[] = [];
   const placedHits: VehicleHit[] = [];
   const counts = new Map<Region, number>();
@@ -161,11 +163,11 @@ export function heatOf(mesh: HeatMesh, hits: VehicleHit[], radius: number, tags:
         continue;
       }
       const r = h.region && tags ? regionOf(h.region) : null;
-      placed.push({ p: h.local, dir: h.dir, weight: 1, tag: r ? REGIONS.indexOf(r) : undefined });
+      placed.push({ p: h.local, dir: h.dir, weight: byDamage ? Math.max(0, h.damage ?? 0) : 1, tag: r ? REGIONS.indexOf(r) : undefined });
       placedHits.push(h);
     } else if (h.region && tags) {
       const r = regionOf(h.region);
-      if (r) counts.set(r, (counts.get(r) ?? 0) + 1);
+      if (r) counts.set(r, (counts.get(r) ?? 0) + (byDamage ? Math.max(0, h.damage ?? 0) : 1));
       else off++;
     } else off++;
   }
@@ -300,12 +302,13 @@ export class VehicleScene {
     this.lift = lift;
     const radius = input.look.radius > 0 ? input.look.radius : autoRadius(sizeOf(mesh));
     let changed = false;
-    const hk = [mesh, input.hits, radius, input.marks];
+    const byDamage = input.look.heatBy === 'damage';
+    const hk = [mesh, input.hits, radius, input.marks, byDamage];
     if (!same(hk, this.heatKey)) {
       this.heatKey = hk;
       this.result = input.marks
         ? { mesh, heat: ZERO(mesh.count), auto: 1, drawn: input.marks.length, off: 0, marks: input.marks, regions: null, centres: null }
-        : heatOf(mesh, input.hits, radius, this.tags.get(input.figure) ?? null);
+        : heatOf(mesh, input.hits, radius, this.tags.get(input.figure) ?? null, byDamage);
       this.paintKey = [];
       changed = true;
     }

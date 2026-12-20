@@ -47,7 +47,7 @@ Figures replace boxes for every unit whose name or type is known (see [Figures](
 | **Symbol size**, **My side**, **Hostile / Neutral**, **Heading ticks** | 28 px (12 to 64), automatic, hostile, on | How symbols look and which side is friendly. |
 | **Drop lines** | on | A line from each unit straight down to the ground, so heights read in 3D. |
 | **Drop lines and labels on weapons** | off | Lines to the ground and labels on missiles and bombs. |
-| **Fires on units** | on | Flames from the moment a unit catches fire until it is put out. |
+| **Fires on units** | on | Flames from the moment a unit catches fire until it is put out. Flooding (`flood_on` / `flood_off`, World of Warships) is drawn apart, as blue-white water spraying at the waterline with foam, a blue glow far off: damage over time never looks like a fire or a shell's impact. |
 | **Hits on units** | on | Marks where shots struck (below). **Hits stay**: 1 to 300 seconds, or **Whole life**. **Floating markers**: marks drawn above the surface. |
 | **Aim and turret lines** | off | Dashed: where the player looks; solid: where the gun points. |
 | **Buildings** | solid | Solid or see-through buildings, when the level paints them. |

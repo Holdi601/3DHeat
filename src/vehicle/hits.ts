@@ -132,6 +132,36 @@ export interface VehicleHit {
   /** Modules destroyed right after it (War Thunder). */
   modules: number;
   kind: HitKind;
+  /**
+   * What the hit was, in the shared words (`damageKind`: penetration, overpen, nopen, ricochet, explosion,
+   * torpedo, impact...), where the data says (World of Warships from heat3d-wows 0.11, else its hit type).
+   */
+  damageKind?: string;
+  /** The part struck by name (`damagePart`: bow, midship, stern, citadel...). */
+  partName?: string;
+  /**
+   * How the converter knows this hit's damage (`matchedBy`): 'exact' (the game's own report of the shell),
+   * 'matched' (tied to one damage booking), 'group' (one booking for several shells: `groupDamage` over
+   * `groupShells`), 'none' (no damage booked). Undefined where the data does not say.
+   */
+  damageBasis?: 'exact' | 'matched' | 'group' | 'none';
+  groupDamage?: number;
+  groupShells?: number;
+}
+
+/** World of Warships hit types before the converter named them (heat3d-wows < 0.11): `reason` to `damageKind`. */
+export const WOWS_HIT_TYPE: Record<string, string> = { '96': 'penetration', '97': 'ricochet', '98': 'penetration', '99': 'impact', '100': 'overpen', '104': 'impact', '112': 'impact' };
+
+/**
+ * What a hit did, from its kind and damage: one that glanced off or did not get in did none; a citadel
+ * penetration is a critical hit; a hit whose damage is known by it; else it struck.
+ */
+export function outcomeOfKind(kind: string, part: string, damage: number | null, basis: VehicleHit['damageBasis']): Outcome {
+  if (kind === 'ricochet' || kind === 'nopen' || basis === 'none') return 'nodamage';
+  if (damage !== null && damage <= 0) return 'nodamage';
+  if (part === 'citadel') return 'critical';
+  if (damage !== null && damage > 0) return 'damage';
+  return 'hit';
 }
 
 export type HitSource = 'warthunder' | 'ghpc' | 'cs2' | 'wot' | 'wows' | 'squad' | 'ocap' | 'acmi' | 'il2' | 'dota' | 'generic' | 'none';
@@ -290,6 +320,12 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
   const damageCol = num(d, 'damage', 'value') ?? NONE;
   const armorCol = num(d, 'armorDamage') ?? NONE;
   const healthCol = num(d, 'health') ?? NONE;
+  // What a hit was and how its damage is known (World of Warships, heat3d-wows 0.11; any converter may write them).
+  const kindWord = find(d, 'damageKind') ? text(d, 'damageKind') : null;
+  const partWord = find(d, 'damagePart') ? text(d, 'damagePart') : null;
+  const matchedBy = find(d, 'matchedBy') ? text(d, 'matchedBy') : null;
+  const groupDmgCol = num(d, 'groupDamage') ?? NONE;
+  const groupShellsCol = num(d, 'groupShells') ?? NONE;
   const time = d.time;
   const pid = d.personId;
   const personOf = (r: number) => (pid ? pid[r] : -1);
@@ -612,12 +648,23 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
       const ty = otherType(r);
       if (ty) typeOf.set(vehicle, ty);
     }
+    const wows = WOWS_IMPACT.test(ev);
+    // World of Warships: the hit type and, where the converter tied it to the shell, its damage.
+    const dk = kindWord ? kindWord(r) : wows ? (WOWS_HIT_TYPE[reason(r)] ?? '') : '';
+    const pn = partWord ? partWord(r) : wows && reason(r) === '98' ? 'citadel' : '';
+    const mb = matchedBy ? matchedBy(r) : '';
+    const basis: VehicleHit['damageBasis'] = mb === 'exact' ? 'exact' : mb === 'group' ? 'group' : mb === 'none' ? 'none' : mb ? 'matched' : undefined;
+    const own = basis === 'exact' || basis === 'matched' ? fin(damageCol(r)) : null;
     hits.push({
       ...base(r, t),
       side: 'shooter',
       victimPerson: -1,
       shooterPerson: personOf(r),
       vehicle,
+      ...(dk ? { damageKind: dk } : {}),
+      ...(pn ? { partName: pn } : {}),
+      ...(basis ? { damageBasis: basis } : {}),
+      ...(basis === 'group' ? { groupDamage: fin(groupDmgCol(r)) ?? undefined, groupShells: fin(groupShellsCol(r)) ?? undefined } : {}),
       victim: other(r),
       life: otherLife(r),
       shooter: player(r),
@@ -625,7 +672,8 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
       local,
       part: fin(part),
       code: wt ? (Number.isFinite(flag) ? String(flag) : Number.isFinite(part) ? String(Math.floor(part / 256)) : '') : reason(r),
-      outcome: wt ? (WT_OUTCOME[wtOutcome(r)] ?? 'hit') : 'hit',
+      outcome: wt ? (WT_OUTCOME[wtOutcome(r)] ?? 'hit') : dk || basis ? outcomeOfKind(dk, pn, own, basis) : 'hit',
+      ...(basis ? { damage: own } : {}),
       // Where the data says how far (Gunner, HEAT, PC!'s recorder, shooter to impact).
       distance: fin(distCol(r)),
       calibre: fin(calibreCol(r)),

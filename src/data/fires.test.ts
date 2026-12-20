@@ -146,4 +146,31 @@ describe('fire layer', () => {
     expect(foot[1]).toBeCloseTo(b, 3);
     expect(foot[2]).toBeCloseTo(a, 3);
   });
+
+  it('keeps flooding apart from fire: its own spans, paired by floodId, drawn as water at the waterline', () => {
+    const rows: Row[] = [...track(0, 60), { p: 0, t: 5, event: 'fire_on', id: 'a', kind: 'cruiser' }, { p: 0, t: 8, event: 'flood_on', kind: 'cruiser' }, { p: 0, t: 9, event: 'fire_off', id: 'a' }, { p: 0, t: 20, event: 'flood_off', kind: 'cruiser' }];
+    const d = dataset(rows, 1);
+    d.attrs.push(cat('floodId', [...rows].sort((a, b) => a.t - b.t), () => 'w1'));
+    const f = firesOf(d);
+    expect(f.count).toBe(2);
+    expect(Array.from(f.flood)).toEqual([0, 1]);
+    expect(Array.from(f.to)).toEqual([9, 20]);
+    expect(f.body[1]).toBe(FireBody.Ship);
+    // Drawn: at 10 s only the flooding, in blue and white, nothing of a flame's orange or smoke.
+    const out = new VertexBuffer();
+    const pose = (_p: number, _b: FireBody, o: FirePose) => {
+      Object.assign(o, { x: 0, y: 0, z: 0, f: [1, 0, 0], u: [0, 1, 0], scale: 1 });
+      return true;
+    };
+    const n = new FireLayer().build(f, { t: 10, eye: [0, 20, -60], pixelSize: () => 0.01, units: 1, poseOf: pose }, out);
+    expect(n).toBe(1);
+    let maxY = -Infinity;
+    for (let i = 0; i < out.count; i++) {
+      const [r, , b] = [out.data[i * 7 + 3], out.data[i * 7 + 4], out.data[i * 7 + 5]];
+      expect(b).toBeGreaterThanOrEqual(r);
+      maxY = Math.max(maxY, out.data[i * 7 + 1]);
+    }
+    // Low spray, not a column of smoke.
+    expect(maxY).toBeLessThan(8);
+  });
 });

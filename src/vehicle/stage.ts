@@ -95,7 +95,7 @@ export class VehicleStage {
       plates,
       figure: view.figure ?? '',
       hits: shiftHits(plates && this.atRest.size ? view.hits.map((h) => (this.atRest.has(h.id) ? { ...h, local: this.atRest.get(h.id)! } : h)) : view.hits, this.offset),
-      look: { radius: s.radius, exposure: s.exposure, showPoints: s.showPoints, showHeat: s.showHeat, showArrows: s.showArrows, colourBy: s.colourBy },
+      look: { radius: s.radius, exposure: s.exposure, showPoints: s.showPoints, showHeat: s.showHeat, showArrows: s.showArrows, colourBy: s.colourBy, heatBy: s.heatBy },
       lut: this.lut,
       lutKey: this.lutKey,
       selected: s.selected,

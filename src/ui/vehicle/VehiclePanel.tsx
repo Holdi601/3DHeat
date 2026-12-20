@@ -277,6 +277,14 @@ function VehicleDatasetPanel() {
         )}
         <Check label={t('vehicle.look.points')} title={t('vehicle.look.pointsTitle')} checked={s.showPoints} onChange={(showPoints) => s.patch({ showPoints })} />
         <Check label={t('vehicle.look.heat')} checked={s.showHeat} onChange={(showHeat) => s.patch({ showHeat })} />
+        {s.showHeat && (
+          <Check
+            label={t('vehicle.look.heatByDamage')}
+            title={t('vehicle.look.heatByDamageTitle')}
+            checked={s.heatBy === 'damage'}
+            onChange={(on) => s.patch({ heatBy: on ? 'damage' : 'hits' })}
+          />
+        )}
         <Check label={t('vehicle.look.plates')} title={t('vehicle.look.platesTitle')} checked={s.plates} onChange={(plates) => s.patch({ plates })} />
         <Check label={t('vehicle.look.arrows')} title={t('vehicle.look.arrowsTitle')} checked={s.showArrows} onChange={(showArrows) => s.patch({ showArrows })} />
         <Select label={t('vehicle.colour.label')} value={s.colourBy} options={colourOptions} onChange={(v) => s.patch({ colourBy: v ?? 'none' })} />

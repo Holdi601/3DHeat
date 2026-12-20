@@ -276,3 +276,34 @@ describe('the area filter of the hit analysis', () => {
     expect(counts.get('v1')).toBe(1);
   });
 });
+
+describe('World of Warships hits with their kind and damage (heat3d-wows 0.11)', () => {
+  const impact = (r: Partial<Row>): Row => ({ time: 10, event: 'impact', who: 'a', player: 'a', otherVehicle: 'PJSB006-Fuso-1943', other: 'b', hitLocalX: 20, hitLocalY: 3, hitLocalZ: 1, reason: '96', ...r }) as Row;
+  it("says each shell's hit type, part and damage, 'unknown' never a guess, and a shell that did nothing apart", () => {
+    const d = dataset([
+      impact({ time: 10, damageKind: 'penetration', damagePart: 'citadel', matchedBy: 'exact', value: 3200 }),
+      impact({ time: 11, damageKind: 'overpen', damagePart: 'bow', matchedBy: 'time+attacker', value: 410 }),
+      impact({ time: 12, damageKind: 'ricochet', damagePart: 'stern', matchedBy: 'none', reason: '97' }),
+      impact({ time: 13, damageKind: 'explosion', damagePart: 'midship', matchedBy: 'group', groupDamage: 1800, groupShells: 3 }),
+      impact({ time: 14, damageKind: 'penetration', damagePart: 'midship', matchedBy: 'group' }),
+    ]);
+    const h = hitsFromDataset(d).hits.sort((x, y) => x.time - y.time);
+    expect(h.map((x) => x.damageKind)).toEqual(['penetration', 'overpen', 'ricochet', 'explosion', 'penetration']);
+    expect(h.map((x) => x.partName)).toEqual(['citadel', 'bow', 'stern', 'midship', 'midship']);
+    expect(h.map((x) => x.damage)).toEqual([3200, 410, null, null, null]);
+    expect(h.map((x) => x.damageBasis)).toEqual(['exact', 'matched', 'none', 'group', 'group']);
+    expect(h[3].groupDamage).toBe(1800);
+    expect(h[3].groupShells).toBe(3);
+    expect(h.map((x) => x.outcome)).toEqual(['critical', 'damage', 'nodamage', 'hit', 'hit']);
+  });
+
+  it('reads the hit type from the game code where an older table has no kind', () => {
+    const d = dataset([impact({ time: 1, reason: '98' }), impact({ time: 2, reason: '97' }), impact({ time: 3, reason: '100' })]);
+    const h = hitsFromDataset(d).hits.sort((x, y) => x.time - y.time);
+    expect(h.map((x) => x.damageKind)).toEqual(['penetration', 'ricochet', 'overpen']);
+    expect(h[0].partName).toBe('citadel');
+    expect(h.map((x) => x.outcome)).toEqual(['critical', 'nodamage', 'hit']);
+    // No damage basis in the table: the card says nothing of damage rather than "unknown".
+    expect(h.every((x) => x.damage === null && x.damageBasis === undefined)).toBe(true);
+  });
+});

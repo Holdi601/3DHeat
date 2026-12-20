@@ -20,6 +20,7 @@ import type { Dataset } from '../../state/types';
 import { legendStops, useHitMass, vehicleName } from '../../vehicle/mass/client';
 import { usePersonHits } from '../../person/client';
 import { PersonBodyView } from './PersonBodyView';
+import { hitDetailRows } from '../../vehicle/hitText';
 
 /** mm:ss.s from the start of the recording. */
 function clock(s: number): string {
@@ -170,7 +171,8 @@ function HitCard({ hit, dataset }: { hit: VehicleHit; dataset: Dataset }) {
     [t('vehicle.card.shooter'), hit.shooter || '-'],
     [t('vehicle.card.weapon'), weaponOf(hit) || '-'],
   ];
-  if (hit.damage !== null) rows.push([t('vehicle.card.damage'), num(hit.damage, 0)]);
+  // Its type, the part struck and its damage (or that it is unknown), as the data says.
+  rows.push(...hitDetailRows(hit));
   if (hit.armorDamage !== null && hit.armorDamage > 0) rows.push([t('vehicle.card.armor'), num(hit.armorDamage, 0)]);
   if (hit.healthAfter !== null) rows.push([t('vehicle.card.health'), num(Math.max(0, hit.healthAfter), 0)]);
   const region = hit.region ? regionOf(hit.region) : null;

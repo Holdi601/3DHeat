@@ -50,7 +50,7 @@ export function VehicleSheet() {
     const radius = s.radius > 0 ? s.radius : autoRadius(sizeOf(m));
     const tpl = templateOfFigure(view.figure);
     const hits = tpl && s.fit && view.fits ? shiftHits(view.hits, offsetFor(tpl, view.placed)) : view.hits;
-    const r = heatOf(m, hits, radius, tags);
+    const r = heatOf(m, hits, radius, tags, s.heatBy === 'damage');
     const saturation = r.auto * Math.pow(2, -s.exposure);
     const vb = new VertexBuffer();
     paint(m, s.showHeat ? r.heat : new Float32Array(m.count), saturation, rampOfLut(buildColorLut(scheme)), vb);
@@ -129,7 +129,7 @@ export function VehicleSheet() {
     const note = t('vehicle.sheet.note');
     ctx.fillText(note, W - 48 - ctx.measureText(note).width, 82);
     setUrl(canvas.toDataURL('image/png'));
-  }, [view.figure, view.vehicle, view.hits, view.placed, view.fits, s.fit, s.radius, s.exposure, s.layer, s.showPoints, s.showHeat, s.colourBy, scheme]);
+  }, [view.figure, view.vehicle, view.hits, view.placed, view.fits, s.fit, s.radius, s.exposure, s.layer, s.showPoints, s.showHeat, s.heatBy, s.colourBy, scheme]);
 
   const close = () => s.patch({ sheetOpen: false });
   const file = `${(view.vehicle?.name ?? 'vehicle').replace(/[^\w\- ]+/g, '_')} hits.png`;
