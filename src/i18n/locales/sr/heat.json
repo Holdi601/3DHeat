@@ -563,6 +563,7 @@
   "heat.teamsList.showAll": "Прикажи све",
   "heat.teamsList.splitEvenly": "Подели равномерно",
   "heat.teamsList.visible": "Видљиво",
+  "heat.teamsList.neutral": "Level / neutral",
   "heat.teamsList.positive": "Рачунај као позитивну топлоту",
   "heat.teamsList.negative": "Рачунај као негативну топлоту",
   "heat.teamsList.size": "{count} ос.",

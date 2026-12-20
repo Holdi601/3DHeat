@@ -563,6 +563,7 @@
   "heat.teamsList.showAll": "Összes megjelenítése",
   "heat.teamsList.splitEvenly": "Egyenletes felosztás",
   "heat.teamsList.visible": "Látható",
+  "heat.teamsList.neutral": "Level / neutral",
   "heat.teamsList.positive": "Pozitív hőként számít",
   "heat.teamsList.negative": "Negatív hőként számít",
   "heat.teamsList.size": "{count} fő",

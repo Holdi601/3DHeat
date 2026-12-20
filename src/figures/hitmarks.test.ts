@@ -4,7 +4,7 @@ import type { Dataset } from '../state/types';
 import { explosiveAmmo, OUTCOMES, type Outcome } from '../vehicle/hits';
 import { OUTCOME_COLOURS } from '../vehicle/scene';
 import { finish, newKit } from './kit';
-import { FALLBACK_CALIBRE_MM, HitMarkLayer, holeRadius, markRadius, indexByUnit, lastAtOrBefore, Look, lookOf, type HitMarks, type MarkPose, type MarkView } from './hitmarks';
+import { FALLBACK_CALIBRE_MM, HitMarkLayer, holeRadius, markRadius, indexByUnit, lastAtOrBefore, Look, lookOf, placeOnFigure, raiseWithGun, retarget, type HitMarks, type MarkPose, type MarkView } from './hitmarks';
 import { fitScale, HitPart, snapToFigure, SNAP_STRIDE } from './snap';
 import { CATALOG } from './catalog';
 import { turretOf } from './turret';
@@ -175,8 +175,8 @@ describe('hit marks', () => {
     const c = colours(out);
     expect(c.has(key(OUTCOME_COLOURS.critical))).toBe(true);
     expect(c.has(key(OUTCOME_COLOURS.damage))).toBe(true);
-    // On the roof of unit 2 (x = 20, half a metre up), a little above it.
-    expect(layer.drawn.xyz[6]).toBeCloseTo(20.5, 3);
+    // On the roof of unit 2 (x = 20, half a metre up), a little nearer the eye.
+    expect(layer.drawn.xyz[6]).toBeCloseTo(20.5, 2);
     expect(layer.drawn.xyz[7]).toBeGreaterThan(0.5);
     expect(layer.drawn.xyz[7]).toBeLessThan(0.6);
     // In a 5 s window only the two newest.
@@ -286,21 +286,152 @@ describe('hit marks', () => {
     }
   });
 
-  it('draws a faint ring over the unit where a mark on its far side is hidden', () => {
+  it('draws nothing of a mark whose surface faces away from the eye: no hint in the air', () => {
     const m = marks([[1, 0, 'damage', false, -1]]);
     m.vehicles[0].reach = 8;
-    // A mark on the unit's underside, the eye above it: its surface faces away.
-    m.normal[1] = -1;
     const draw = (normalUp: number) => {
       m.normal[1] = normalUp;
       const out = new VertexBuffer();
-      new HitMarkLayer().build(m, view(1, Infinity), out);
-      // Vertices nearer the eye than the mark's point by more than the unit's reach / 2: the hint's.
-      let near = 0;
-      for (let i = 0; i < out.count; i++) if (out.data[i * 7 + 1] > 0.5 + 2) near++;
-      return near;
+      const n = new HitMarkLayer().build(m, view(1, Infinity), out);
+      return { n, vertices: out.count };
     };
-    expect(draw(-1)).toBeGreaterThan(0);
-    expect(draw(1)).toBe(0);
+    expect(draw(-1)).toEqual({ n: 0, vertices: 0 });
+    expect(draw(1).n).toBe(1);
+  });
+
+  it('draws a unit\'s marks only once it is drawn as the figure they lie on, never on a box, a symbol or a stand-in', () => {
+    const m = marks([[1, 0, 'damage', false, -1]]);
+    m.vehicles[0].figure = 'tank@model:test:t1';
+    const drawn = (kind: string | undefined, real: boolean | undefined) => {
+      const v = view(5, Infinity);
+      const pose = v.poseOf;
+      v.poseOf = (p, b, o) => {
+        if (!pose(p, b, o)) return false;
+        o.kind = kind;
+        o.real = real;
+        return true;
+      };
+      const out = new VertexBuffer();
+      return { n: new HitMarkLayer().build(m, v, out), vertices: out.count };
+    };
+    // A box or a symbol; the stand-in while the model is on its way; another figure: nothing at all.
+    expect(drawn('', false)).toEqual({ n: 0, vertices: 0 });
+    expect(drawn('tank@model:test:t1', false)).toEqual({ n: 0, vertices: 0 });
+    expect(drawn('tank', true)).toEqual({ n: 0, vertices: 0 });
+    // The model itself, from the frame it is drawn.
+    expect(drawn('tank@model:test:t1', true).n).toBe(1);
+    // Not put on any figure (no figure to snap to): not drawn, where the data says it would hang in the air.
+    m.vehicles[0].lost = true;
+    expect(drawn('tank@model:test:t1', true)).toEqual({ n: 0, vertices: 0 });
+  });
+
+  it('keeps every mark on the surface of the figure it was put on, within a few centimetres, seen from any side', () => {
+    const name = ['t-90m', 'leopard-2a5', 'm4a3-76w-sherman'].find((x) => CATALOG[x]);
+    if (!name) return;
+    const t = CATALOG[name].build();
+    // Points all through and around the figure's box, the shot's way not known.
+    const list: [number, number, Outcome, boolean, number][] = [];
+    const pts: number[] = [];
+    for (let i = 0; i < 5; i++)
+      for (let j = 0; j < 3; j++)
+        for (let q = 0; q < 3; q++) {
+          list.push([1, 0, (['damage', 'nodamage', 'hit', 'kill'] as const)[(i + j + q) % 4], false, -1]);
+          pts.push(t.min[0] - 0.3 + ((i + 0.5) / 5) * (t.max[0] - t.min[0] + 0.6), t.min[1] + ((j + 0.5) / 3) * (t.max[1] - t.min[1] + 0.3), t.min[2] - 0.3 + ((q + 0.5) / 3) * (t.max[2] - t.min[2] + 0.6));
+        }
+    const m = marks(list);
+    m.local.set(pts);
+    m.normal.fill(NaN);
+    m.vehicles = [{ figure: name, marks: list.map((_, k) => k), done: false, asked: false }];
+    expect(placeOnFigure(m, 0)).toBe(true);
+    // Each mark's point on one of the figure's triangles (a millimetre).
+    const tris: number[][] = [];
+    for (const v of [t.team, t.fixed]) for (let k = 0; k + 21 <= v.length; k += 21) tris.push([v[k], v[k + 1], v[k + 2], v[k + 7], v[k + 8], v[k + 9], v[k + 14], v[k + 15], v[k + 16]]);
+    for (let k = 0; k < m.count; k++) {
+      const p: Vec3 = [m.local[k * 3], m.local[k * 3 + 1], m.local[k * 3 + 2]];
+      let best = Infinity;
+      for (const tr of tris) best = Math.min(best, pointTriangle(p, tr));
+      expect(best, `mark ${k}`).toBeLessThan(0.001);
+    }
+    // Drawn from eight sides: every vertex in its mark's surface plane, off it by no more than the depth offset.
+    for (let side = 0; side < 8; side++) {
+      const a = (side / 8) * Math.PI * 2;
+      const v = view(5, Infinity);
+      v.eye = [Math.cos(a) * 15, 6, Math.sin(a) * 15];
+      v.pixelSize = () => 0.002;
+      v.poseOf = (_p, _b, o) => {
+        Object.assign(o, { x: 0, y: 0, z: 0, scale: 1, row: -1, kind: name, real: true });
+        o.f[0] = 1; o.f[1] = 0; o.f[2] = 0;
+        o.u[0] = 0; o.u[1] = 1; o.u[2] = 0;
+        return true;
+      };
+      const out = new VertexBuffer();
+      const layer = new HitMarkLayer();
+      const n = layer.build(m, v, out);
+      expect(n, `side ${side}`).toBeGreaterThan(0);
+      // Each mark's vertices follow one another; find the mark of each by the nearest drawn centre.
+      for (let i = 0; i < out.count; i++) {
+        const x = out.data[i * 7], y = out.data[i * 7 + 1], z = out.data[i * 7 + 2];
+        let off = Infinity;
+        for (let k = 0; k < m.count; k++) {
+          const dx = x - m.local[k * 3], dy = y - m.local[k * 3 + 1], dz = z - m.local[k * 3 + 2];
+          if (Math.hypot(dx, dy, dz) > 0.6) continue;
+          off = Math.min(off, Math.abs(dx * m.normal[k * 3] + dy * m.normal[k * 3 + 1] + dz * m.normal[k * 3 + 2]));
+        }
+        expect(off, `side ${side} vertex ${i}`).toBeLessThan(0.03);
+      }
+    }
+  });
+
+  it('raises a mark on a gun with the gun, about its trunnion', () => {
+    const p = [3, 1, 0];
+    raiseWithGun(p, { pivot: [1, 1, 0], rest: 0, pitch: 0 }, 0.3, true);
+    expect(p[0]).toBeCloseTo(1 + 2 * Math.cos(0.3), 6);
+    expect(p[1]).toBeCloseTo(1 + 2 * Math.sin(0.3), 6);
+    expect(p[2]).toBeCloseTo(0, 6);
+    // A gun built raised already: only the difference.
+    const q = [3, 1, 0];
+    raiseWithGun(q, { pivot: [1, 1, 0], rest: 0, pitch: 0.3 }, 0.3, true);
+    expect(q).toEqual([3, 1, 0]);
+  });
+
+  it('puts the marks back where the data had them before putting them onto another figure', () => {
+    const m = marks([[1, 0, 'damage', false, -1]]);
+    m.raw = Float32Array.of(0.1, 0.2, 0.3, 0, 0, -1);
+    m.local.set([9, 9, 9]);
+    m.joint = new Uint8Array(1).fill(2);
+    m.approx = new Uint8Array(1).fill(1);
+    m.vehicles[0].marks = [0];
+    retarget(m, 0, 'other');
+    expect(Array.from(m.local)).toEqual([0.1, 0.2, 0.3].map((x) => Math.fround(x)));
+    expect(Array.from(m.dir)).toEqual([0, 0, -1]);
+    expect(m.vehicles[0]).toMatchObject({ figure: 'other', done: false, asked: false, gen: 1 });
+    expect(m.joint[0]).toBe(0);
+    expect(m.approx[0]).toBe(0);
   });
 });
+
+/** The distance from a point to a triangle (nine floats). */
+function pointTriangle(p: Vec3, t: number[]): number {
+  const a: Vec3 = [t[0], t[1], t[2]], b: Vec3 = [t[3], t[4], t[5]], c: Vec3 = [t[6], t[7], t[8]];
+  const sub = (u: Vec3, v: Vec3): Vec3 => [u[0] - v[0], u[1] - v[1], u[2] - v[2]];
+  const dot = (u: Vec3, v: Vec3) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+  const ab = sub(b, a), ac = sub(c, a), ap = sub(p, a);
+  const d1 = dot(ab, ap), d2 = dot(ac, ap);
+  const at = (s: number, u: number): number => Math.hypot(p[0] - (a[0] + ab[0] * s + ac[0] * u), p[1] - (a[1] + ab[1] * s + ac[1] * u), p[2] - (a[2] + ab[2] * s + ac[2] * u));
+  if (d1 <= 0 && d2 <= 0) return at(0, 0);
+  const bp = sub(p, b), d3 = dot(ab, bp), d4 = dot(ac, bp);
+  if (d3 >= 0 && d4 <= d3) return at(1, 0);
+  const vc = d1 * d4 - d3 * d2;
+  if (vc <= 0 && d1 >= 0 && d3 <= 0) return at(d1 / (d1 - d3), 0);
+  const cp = sub(p, c), d5 = dot(ab, cp), d6 = dot(ac, cp);
+  if (d6 >= 0 && d5 <= d6) return at(0, 1);
+  const vb = d5 * d2 - d1 * d6;
+  if (vb <= 0 && d2 >= 0 && d6 <= 0) return at(0, d2 / (d2 - d6));
+  const va = d3 * d6 - d5 * d4;
+  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
+    const w = (d4 - d3) / (d4 - d3 + (d5 - d6));
+    return at(1 - w, w);
+  }
+  const den = 1 / (va + vb + vc);
+  return at(vb * den, vc * den);
+}

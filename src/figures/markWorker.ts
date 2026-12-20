@@ -7,7 +7,7 @@
 import { CATALOG, figurePackReady } from './catalog';
 import { loadPackFigures } from './figurepack';
 import type { Template } from './kit';
-import { fitScale, reachOf, snapToFigure } from './snap';
+import { fitScale, gunJoints, reachOf, snapToFigure, type GunJoint } from './snap';
 import { turretOf } from './turret';
 
 const built = new Map<string, Template | null>();
@@ -54,15 +54,17 @@ self.onmessage = async (e: MessageEvent<Ask>) => {
   let box = null;
   let snapped: Float32Array | null = null;
   let reach: number | undefined;
+  let guns: (GunJoint | null)[] | undefined;
   try {
     const t = figureOf(figure);
     if (t) {
       box = turretOf(t);
       snapped = snapToFigure(t, pts, yaw, dir, scale ?? 1, on);
       reach = reachOf(t);
+      guns = gunJoints(t);
     }
   } catch {
     // A figure that fails to build leaves its marks where the data says.
   }
-  (self as unknown as Worker).postMessage({ id, box, snapped, reach }, snapped ? [snapped.buffer] : []);
+  (self as unknown as Worker).postMessage({ id, box, snapped, reach, guns }, snapped ? [snapped.buffer] : []);
 };

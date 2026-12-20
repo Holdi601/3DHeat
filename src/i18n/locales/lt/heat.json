@@ -563,6 +563,7 @@
   "heat.teamsList.showAll": "Rodyti visas",
   "heat.teamsList.splitEvenly": "Padalyti po lygiai",
   "heat.teamsList.visible": "Matoma",
+  "heat.teamsList.neutral": "Level / neutral",
   "heat.teamsList.positive": "Skaičiuoti kaip teigiamą šilumą",
   "heat.teamsList.negative": "Skaičiuoti kaip neigiamą šilumą",
   "heat.teamsList.size": "{count} asm.",

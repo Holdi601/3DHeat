@@ -563,6 +563,7 @@
   "heat.teamsList.showAll": "すべて表示",
   "heat.teamsList.splitEvenly": "均等に分割",
   "heat.teamsList.visible": "表示",
+  "heat.teamsList.neutral": "Level / neutral",
   "heat.teamsList.positive": "正のヒートとして数える",
   "heat.teamsList.negative": "負のヒートとして数える",
   "heat.teamsList.size": "{count}人",

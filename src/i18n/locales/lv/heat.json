@@ -563,6 +563,7 @@
   "heat.teamsList.showAll": "Rādīt visas",
   "heat.teamsList.splitEvenly": "Sadalīt vienmērīgi",
   "heat.teamsList.visible": "Redzama",
+  "heat.teamsList.neutral": "Level / neutral",
   "heat.teamsList.positive": "Skaitīt kā pozitīvu siltumu",
   "heat.teamsList.negative": "Skaitīt kā negatīvu siltumu",
   "heat.teamsList.size": "{count} pers.",

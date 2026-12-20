@@ -563,6 +563,7 @@
   "heat.teamsList.showAll": "Alles tonen",
   "heat.teamsList.splitEvenly": "Gelijk verdelen",
   "heat.teamsList.visible": "Zichtbaar",
+  "heat.teamsList.neutral": "Level / neutral",
   "heat.teamsList.positive": "Tellen als positieve intensiteit",
   "heat.teamsList.negative": "Tellen als negatieve intensiteit",
   "heat.teamsList.size": "{count} pers.",

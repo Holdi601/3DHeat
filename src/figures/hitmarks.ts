@@ -18,10 +18,15 @@
  *            whatever it did: a dark soot star round a lighter centre,
  *            blackened in the middle where it got through
  *
- * A mark on the far side of its unit from the eye (its surface faces away)
- * still reads: a faint ring in its colour on the line of sight to it, brought
- * out in front of the unit, so it shows over the unit where the mark is,
- * hidden behind it, rather than nowhere.
+ * A mark lies on the surface of the figure the unit is drawn as, and only
+ * there: none while the unit is a box, a symbol or a stand-in for its model
+ * on its way (the marks go onto the model, and are drawn from the frame the
+ * model is), none whose surface faces away from the eye (no hint in the air),
+ * none without a figure to lie on. It is drawn in the surface's plane, a
+ * little nearer the eye along the line of sight (a depth offset, not a lift
+ * off the surface). A data point far off every surface of the figure (another
+ * model, or the point off) goes to the nearest surface as a plain grey dot,
+ * approximate. A mark on a gun is raised with the gun.
  *
  * A thin ring round each in the hit analysis' outcome colour
  * (`vehicle/scene.ts`), so this view and the Vehicles tab agree; the killing
@@ -50,7 +55,7 @@ import { placesOf, placesSteps, type HitPlaces } from '../vehicle/places';
 import { figureOfVehicle, OUTCOME_COLOURS, templateOfFigure } from '../vehicle/scene';
 import { hitPartName, hitPartSide, namesOf, packUnitOf, platesHere } from '../vehicle/plates';
 import { turretOf, type TurretBox } from './turret';
-import { fitScale, reachOf, snapToFigure, SNAP_STRIDE } from './snap';
+import { fitScale, gunJoints, reachOf, snapToFigure, SNAP_STRIDE, type GunJoint } from './snap';
 import { aimSoon, aimSteps, type AimNow } from './aim';
 import { matchIndexSteps } from './match';
 import { packGameOf } from './figurepack';
@@ -78,10 +83,22 @@ const POP_S = 0.3;
 const FADE = 0.3;
 /** Outcomes up to this index in `OUTCOMES` got through (kill .. damage): an explosive round's blast has a hole. */
 const HOLE_OUTCOMES = OUTCOMES.indexOf('damage');
-/** A hidden mark's hint's opacity, times the mark's (see the top). */
-const GHOST = 0.45;
 /** A shot this far off the surface's normal or more glances off (cosine of 70 degrees). */
 const GLANCING = 0.34;
+/**
+ * A data point farther than this from every surface of the figure does not fit it (another model, or the point off):
+ * its mark is put on the nearest surface and drawn as approximate - at least this many metres, or this share of the
+ * figure's box diagonal.
+ */
+export const APPROX_M = 0.25;
+export const APPROX_SHARE = 0.06;
+/**
+ * A mark lies on the surface, drawn a little nearer the eye along the line of sight so the surface does not hide it (a
+ * depth offset, not a lift off the surface: it stays where it is on screen from every side): this share of its radius,
+ * or this many pixels, whichever is more; each layer over the one under it, a fifth of that again.
+ */
+export const DEPTH_SHARE = 0.1;
+export const DEPTH_PX = 1.5;
 
 /** What a mark looks like (see the top). */
 export const Look = { Hole: 0, Splash: 1, Gouge: 2, Bullet: 3, Scorch: 4 } as const;
@@ -122,8 +139,19 @@ export interface HitMarks {
   row: Int32Array;
   /** The vehicle hit, an index into `vehicles`. */
   vehicle: Int32Array;
-  /** Per vehicle hit: its figure, its marks, whether they are on the figure yet and whether that was asked for. */
-  vehicles: { figure: string; marks: number[]; done: boolean; asked: boolean; reach?: number }[];
+  /**
+   * Per vehicle hit: the figure its marks are put on, its marks, whether they are on the figure yet and whether that
+   * was asked for. `lost`: there was no figure to put them on (they are not drawn: a mark never hangs in the air);
+   * `guns` the figure's guns (`gunJoints`); `resolved` once the figure is the one the unit is drawn as at its hits
+   * (`MarkView.kindOfRow`); `gen` counts the times it was put onto another figure (an answer for an older one is dropped).
+   */
+  vehicles: { figure: string; marks: number[]; done: boolean; asked: boolean; reach?: number; lost?: boolean; guns?: (GunJoint | null)[]; resolved?: boolean; gen?: number }[];
+  /** The points and shots' ways as the data gave them (x y z, then dx dy dz, per mark): to put them onto another figure. */
+  raw?: Float32Array;
+  /** The figure's joint each mark's surface moves with (1-based, 0 none): a gun's marks are raised with it. */
+  joint?: Uint8Array;
+  /** 1 where the data's point lay far off every surface of the figure: put on the nearest, drawn as approximate. */
+  approx?: Uint8Array;
   /** The part each hit is known to have struck (`HitPart` in `snap.ts`: any, hull, turret); a game's part names map onto these. */
   on?: Uint8Array;
   /** The units hit, and each one's marks in time order (`marks` from `start[i]` to `start[i + 1]`). */
@@ -158,6 +186,9 @@ function empty(n: number): HitMarks {
     row: new Int32Array(n),
     vehicle: new Int32Array(n),
     vehicles: [],
+    raw: new Float32Array(n * 6).fill(NaN),
+    joint: new Uint8Array(n),
+    approx: new Uint8Array(n),
     persons: new Int32Array(0),
     start: new Int32Array(1),
     marks: new Int32Array(0),
@@ -293,6 +324,8 @@ function* marksFromSteps(d: Dataset, set: HitSet, places: HitPlaces): Generator<
     if (side) (out.on ??= new Uint8Array(keep.length))[k] = side;
     out.local.set(h.local!, k * 3);
     if (h.dir) out.dir.set(h.dir, k * 3);
+    out.raw!.set(out.local.subarray(k * 3, k * 3 + 3), k * 6);
+    out.raw!.set(out.dir.subarray(k * 3, k * 3 + 3), k * 6 + 3);
   }
   yield;
   yield* indexSteps(out);
@@ -356,7 +389,7 @@ export function lookOf(outcome: string | undefined, square: number, explosive = 
  */
 let worker: Worker | null | undefined;
 /** The requests out: by id, which marks they are for. */
-const pending = new Map<number, { m: HitMarks; v: number }>();
+const pending = new Map<number, { m: HitMarks; v: number; gen?: number }>();
 let nextId = 1;
 
 interface Placed {
@@ -367,6 +400,8 @@ interface Placed {
   reach?: number;
   /** The answer to a scale's fit (`askScale`) instead. */
   scale?: number;
+  /** The figure's guns (`gunJoints`). */
+  guns?: (GunJoint | null)[];
 }
 
 function markWorker(): Worker | null {
@@ -383,7 +418,9 @@ function markWorker(): Worker | null {
           for (let v = 0; v < job.m.vehicles.length; v++) placeOnFigure(job.m, v);
           return;
         }
-        applyPlaced(job.m, job.v, e.data.box, e.data.snapped, e.data.reach);
+        // Asked for a figure the vehicle has since left for another (`retarget`): that one's answer comes on its own.
+        if ((job.m.vehicles[job.v].gen ?? 0) !== (job.gen ?? 0)) return;
+        applyPlaced(job.m, job.v, e.data.box, e.data.snapped, e.data.reach, e.data.guns);
       });
     } catch {
       worker = null;
@@ -453,7 +490,7 @@ export function placeOnFigure(m: HitMarks, v: number): boolean {
     if (!veh.asked) {
       veh.asked = true;
       const id = nextId++;
-      pending.set(id, { m, v });
+      pending.set(id, { m, v, gen: veh.gen ?? 0 });
       const r = request(m, v);
       const scale = scaleOf(m, v);
       w.postMessage({ id, figure: veh.figure, ...r, scale }, [r.pts.buffer, r.yaw.buffer, r.dir.buffer, r.on.buffer]);
@@ -469,8 +506,64 @@ export function placeOnFigure(m: HitMarks, v: number): boolean {
   }
   const t = templateOfFigure(veh.figure);
   const r = request(m, v);
-  applyPlaced(m, v, t ? turretOf(t) : null, t ? snapToFigure(t, r.pts, r.yaw, r.dir, scaleOf(m, v), r.on) : null, t ? reachOf(t) : undefined);
+  applyPlaced(m, v, t ? turretOf(t) : null, t ? snapToFigure(t, r.pts, r.yaw, r.dir, scaleOf(m, v), r.on) : null, t ? reachOf(t) : undefined, t ? gunJoints(t) : undefined);
   return true;
+}
+
+/**
+ * Puts a vehicle's marks onto another figure (the one its unit is drawn as): back to the points the data gave, asked
+ * of the worker again; none drawn until they are on it.
+ */
+export function retarget(m: HitMarks, v: number, figure: string): void {
+  const veh = m.vehicles[v];
+  veh.figure = figure;
+  veh.done = false;
+  veh.asked = false;
+  veh.lost = false;
+  veh.guns = undefined;
+  veh.reach = undefined;
+  veh.gen = (veh.gen ?? 0) + 1;
+  for (const k of veh.marks) {
+    if (m.raw) {
+      m.local.set(m.raw.subarray(k * 6, k * 6 + 3), k * 3);
+      m.dir.set(m.raw.subarray(k * 6 + 3, k * 6 + 6), k * 3);
+    }
+    m.normal.fill(NaN, k * 3, k * 3 + 3);
+    m.turret.fill(NaN, k * 3, k * 3 + 3);
+    if (m.joint) m.joint[k] = 0;
+    if (m.approx) m.approx[k] = 0;
+  }
+}
+
+/**
+ * The figure a vehicle's marks go on: the one its unit is drawn as at its first hit (`MarkView.kindOfRow`), where
+ * that is known; once a vehicle.
+ */
+function resolveFigure(m: HitMarks, v: number, view: MarkView): void {
+  const veh = m.vehicles[v];
+  if (veh.resolved || !view.kindOfRow) return;
+  veh.resolved = true;
+  const row = m.row[veh.marks[0]];
+  const want = row >= 0 ? view.kindOfRow(row) : null;
+  if (want && want !== veh.figure) retarget(m, v, want);
+}
+
+/**
+ * A point (`p`, figure frame, turret at rest) on a gun raised to `pitch` from its elevation as built, as the gun's
+ * vertices are (`articulate` in instances.ts); `point` false: a direction (a normal, a shot's way).
+ */
+export function raiseWithGun(p: number[], g: GunJoint, pitch: number, point: boolean): void {
+  const dx = Math.cos(g.rest), dz = Math.sin(g.rest);
+  const tx = point ? g.pivot[0] : 0, ty = point ? g.pivot[1] : 0, tz = point ? g.pivot[2] : 0;
+  const wx = p[0] - tx, wy = p[1] - ty, wz = p[2] - tz;
+  const along = wx * dx + wz * dz;
+  const sx = wx - dx * along, sz = wz - dz * along;
+  const a = pitch - g.pitch;
+  const c = Math.cos(a), s = Math.sin(a);
+  const al = along * c - wy * s;
+  p[0] = tx + dx * al + sx;
+  p[1] = ty + along * s + wy * c;
+  p[2] = tz + dz * al + sz;
 }
 
 /** The scale a vehicle's points take: the battle's for a ground unit's, else as they are. */
@@ -480,22 +573,26 @@ function scaleOf(m: HitMarks, v: number): number {
 }
 
 /** A vehicle's marks as snapped (`snapToFigure`): the point, the normal, the turret, the look. */
-function applyPlaced(m: HitMarks, v: number, box: TurretBox | null, snapped: Float32Array | null, reach?: number): void {
+function applyPlaced(m: HitMarks, v: number, box: TurretBox | null, snapped: Float32Array | null, reach?: number, guns?: (GunJoint | null)[]): void {
   const veh = m.vehicles[v];
   veh.done = true;
   veh.reach = reach;
-  const scale = scaleOf(m, v);
+  veh.guns = guns;
+  // No figure to put them on: not drawn (where the data says, they would hang in the air beside the unit).
+  veh.lost = !snapped;
+  // Farther than this from every surface (m): the data's point does not fit the figure; put on the nearest, approximate.
+  const far = Math.max(APPROX_M, APPROX_SHARE * (reach ?? 0));
   veh.marks.forEach((k, i) => {
     const o = i * SNAP_STRIDE;
     if (!snapped || !Number.isFinite(snapped[o])) {
-      // No figure to put it on: where the data says (at the battle's scale), facing up.
-      for (let a = 0; a < 3; a++) m.local[k * 3 + a] *= scale;
-      m.normal[k * 3 + 1] = 1;
-      m.normal[k * 3] = m.normal[k * 3 + 2] = 0;
+      // No surface to put it on: not drawn.
+      m.normal.fill(NaN, k * 3, k * 3 + 3);
       return;
     }
     m.local.set(snapped.subarray(o, o + 3), k * 3);
     m.normal.set(snapped.subarray(o + 3, o + 6), k * 3);
+    if (m.joint) m.joint[k] = guns?.[snapped[o + 7]] ? snapped[o + 7] : 0;
+    if (m.approx) m.approx[k] = snapped[o + 8] > far ? 1 : 0;
     if (snapped[o + 6] === 1 && box) {
       m.turret[k * 3] = box.px;
       m.turret[k * 3 + 1] = box.pz;
@@ -515,6 +612,13 @@ function applyPlaced(m: HitMarks, v: number, box: TurretBox | null, snapped: Flo
 /** The unit's pose for a mark, as the fires take it, and the row it is at now (for its turret). */
 export interface MarkPose extends FirePose {
   row: number;
+  /**
+   * The figure the unit is drawn as this frame ('' as a box or a symbol), and whether it is that figure itself (false:
+   * a stand-in while its model is on its way). Undefined: not known (tools), drawn as before. A unit's marks are drawn
+   * only on the figure they were put on, once it is drawn.
+   */
+  kind?: string;
+  real?: boolean;
 }
 
 export interface MarkView {
@@ -534,6 +638,8 @@ export interface MarkView {
   poseOf: (person: number, body: FireBody, out: MarkPose) => boolean;
   /** The dataset, for the turret's yaw now. */
   dataset: Dataset;
+  /** The figure a unit is drawn as at a row (`FigureReplay.kindOf`): its marks are put on that one. */
+  kindOfRow?: (row: number) => string | null;
 }
 
 /** The last index whose time is at or before `t`, -1 for none. */
@@ -589,6 +695,8 @@ const RIM: [number, number, number] = [0.55, 0.55, 0.53];
 /** An explosive round's blast: soot, and the lighter, burnt-off centre. */
 const SOOT: [number, number, number] = [0.05, 0.045, 0.04];
 const ASH: [number, number, number] = [0.36, 0.32, 0.27];
+/** An approximate mark's dot (`HitMarkLayer.approximate`). */
+const APPROX_GREY: [number, number, number] = [0.62, 0.62, 0.6];
 /** The soot star's corners: eight points out, eight in between, round the unit circle. */
 const STAR = Array.from({ length: 17 }, (_, i) => {
   const a = (i * Math.PI) / 8;
@@ -598,6 +706,9 @@ const STAR = Array.from({ length: 17 }, (_, i) => {
 
 export class HitMarkLayer {
   private readonly pose: MarkPose = { x: 0, y: 0, z: 0, f: [1, 0, 0], u: [0, 1, 0], scale: 1, row: -1 };
+  /** Per unit hit, this frame: the figure it is drawn as ('' none; undefined not known) and whether that is its own. */
+  private kinds: (string | undefined)[] = [];
+  private readonly pt = [0, 0, 0];
   private readonly aimNow: AimNow = { yaw: NaN, pitch: NaN };
   /** The marks drawn last frame: where (data space) and which hit, for the pointer. */
   readonly drawn = { xyz: new Float32Array(MAX_MARKS * 3), hit: new Int32Array(MAX_MARKS), radius: new Float32Array(MAX_MARKS), count: 0 };
@@ -617,7 +728,7 @@ export class HitMarkLayer {
   private ez = 0;
   private out: VertexBuffer | null = null;
 
-  /** Per unit hit, this frame: its pose (x y z, forward, up, scale, row, turret yaw now) and distance from the eye. */
+  /** Per unit hit, this frame: its pose (x y z, forward, up, scale, row, turret yaw and gun pitch now) and distance from the eye. */
   private poses = new Float64Array(0);
   private dist = new Float64Array(0);
   private order = new Int32Array(0);
@@ -645,7 +756,7 @@ export class HitMarkLayer {
     const aim = aimSoon(v.dataset);
     const n = m.persons.length;
     if (this.dist.length < n) {
-      this.poses = new Float64Array(n * 12);
+      this.poses = new Float64Array(n * 13);
       this.dist = new Float64Array(n);
       this.order = new Int32Array(n);
     }
@@ -654,15 +765,21 @@ export class HitMarkLayer {
     for (let i = 0; i < n; i++) {
       const first = m.marks[m.start[i]];
       if (m.time[first] > v.t) continue;
-      // Its marks not on its figure yet (the worker is at it), and no floating marker wanted: nothing to draw.
-      if (!v.float && !m.vehicles[m.vehicle[first]].done && !placeOnFigure(m, m.vehicle[first])) continue;
+      resolveFigure(m, m.vehicle[first], v);
+      // Its marks not on its figure yet (the worker is at it): nothing to draw.
+      if (!m.vehicles[m.vehicle[first]].done && !placeOnFigure(m, m.vehicle[first])) continue;
       p.scale = 1;
       p.row = -1;
+      p.kind = undefined;
+      p.real = undefined;
       if (!v.poseOf(m.persons[i], m.body[first] as FireBody, p)) continue;
+      // Drawn as a box or a symbol, or as a stand-in while its model is on its way: no figure surface to mark.
+      if (p.kind !== undefined && (!p.kind || p.real === false)) continue;
+      this.kinds[i] = p.kind;
       const ps = v.pixelSize(p.x, p.y, p.z);
       // Every mark of it below a fifth of a pixel, and no floating marker wanted: nothing to see.
       if (!v.float && m.largest[i] * v.units * v.markScale < FAR_PX * ps) continue;
-      const o = i * 12;
+      const o = i * 13;
       const q = this.poses;
       q[o] = p.x;
       q[o + 1] = p.y;
@@ -675,7 +792,9 @@ export class HitMarkLayer {
       q[o + 8] = p.u[2];
       q[o + 9] = p.scale;
       q[o + 10] = p.row;
-      this.poses[o + 11] = aim && p.row >= 0 ? aim.at(p.row, v.t, this.aimNow).yaw : NaN;
+      const turned = aim && p.row >= 0 ? aim.at(p.row, v.t, this.aimNow) : null;
+      q[o + 11] = turned ? turned.yaw : NaN;
+      q[o + 12] = turned ? turned.pitch : NaN;
       this.dist[i] = Math.hypot(p.x - v.eye[0], p.y - v.eye[1], p.z - v.eye[2]);
       this.order[shown++] = i;
     }
@@ -684,7 +803,7 @@ export class HitMarkLayer {
     const from = v.t - v.seconds;
     for (let j = 0; j < shown && this.drawn.count < cap; j++) {
       const i = order[j];
-      const o = i * 12;
+      const o = i * 13;
       p.x = this.poses[o];
       p.y = this.poses[o + 1];
       p.z = this.poses[o + 2];
@@ -697,6 +816,8 @@ export class HitMarkLayer {
       p.scale = this.poses[o + 9];
       p.row = this.poses[o + 10];
       const yawNow = this.poses[o + 11];
+      const pitchNow = this.poses[o + 12];
+      const kind = this.kinds[i];
       // Its marks newest first, back to the window's start.
       const a = m.start[i], b = m.start[i + 1];
       let lo = a, hi = b;
@@ -709,25 +830,43 @@ export class HitMarkLayer {
         const k = m.marks[q];
         if (m.time[k] < from) break;
         if (v.session >= 0 && m.session[k] >= 0 && m.session[k] !== v.session) continue;
-        // A mark is drawn once it is on the figure; until then only its floating marker.
-        const placed = m.vehicles[m.vehicle[k]].done || placeOnFigure(m, m.vehicle[k]);
-        this.one(m, k, v, yawNow, placed);
+        // A mark is drawn once it is on the figure the unit is drawn as; until then not at all.
+        const veh = m.vehicles[m.vehicle[k]];
+        resolveFigure(m, m.vehicle[k], v);
+        if (kind !== undefined && veh.figure !== kind) continue;
+        const placed = (veh.done || placeOnFigure(m, m.vehicle[k])) && !veh.lost && Number.isFinite(m.normal[k * 3]);
+        if (placed) this.one(m, k, v, yawNow, pitchNow);
       }
     }
     return this.drawn.count;
   }
 
-  /** One mark, on the unit posed in `this.pose`, its turret at `yawNow` (NaN: as at the hit). */
-  private one(m: HitMarks, k: number, v: MarkView, yawNow: number, placed: boolean): void {
+  /** One mark, on the unit posed in `this.pose`, its turret at `yawNow` and its gun at `pitchNow` (NaN: as built). */
+  private one(m: HitMarks, k: number, v: MarkView, yawNow: number, pitchNow: number): void {
     const p = this.pose;
     const age = v.t - m.time[k];
     const float = v.float && age <= FLOAT_S;
-    if (!placed && !float) return;
     let a = m.local[k * 3];
-    const b = m.local[k * 3 + 1];
+    let b = m.local[k * 3 + 1];
     let c = m.local[k * 3 + 2];
-    let na = m.normal[k * 3], nc = m.normal[k * 3 + 2];
-    let da = m.dir[k * 3], dc = m.dir[k * 3 + 2];
+    let na = m.normal[k * 3], nb = m.normal[k * 3 + 1], nc = m.normal[k * 3 + 2];
+    let da = m.dir[k * 3], db = m.dir[k * 3 + 1], dc = m.dir[k * 3 + 2];
+    // On a gun: raised with it first, as its vertices are, then carried round with the turret.
+    const gun = m.joint && m.joint[k] ? m.vehicles[m.vehicle[k]].guns?.[m.joint[k]] : null;
+    if (gun && Number.isFinite(pitchNow)) {
+      const q = this.pt;
+      q[0] = a; q[1] = b; q[2] = c;
+      raiseWithGun(q, gun, pitchNow, true);
+      a = q[0]; b = q[1]; c = q[2];
+      q[0] = na; q[1] = nb; q[2] = nc;
+      raiseWithGun(q, gun, pitchNow, false);
+      na = q[0]; nb = q[1]; nc = q[2];
+      if (Number.isFinite(da)) {
+        q[0] = da; q[1] = db; q[2] = dc;
+        raiseWithGun(q, gun, pitchNow, false);
+        da = q[0]; db = q[1]; dc = q[2];
+      }
+    }
     const tx = m.turret[k * 3];
     if (Number.isFinite(tx) && Number.isFinite(yawNow)) {
       // Turned as the turret stands now: the point, the surface and the shot's way.
@@ -765,15 +904,19 @@ export class HitMarkLayer {
     // Its size by the calibre at true scale, not by the figure's drawn size (`markRadius`).
     const size = v.units * v.markScale;
     const hole = markRadius(m.calibre[k], m.body[k], v.units, v.markScale) * (kill ? KILL_SIZE : 1);
-    if (placed && hole >= FAR_PX * ps) {
-      const nb = m.normal[k * 3 + 1], db = m.dir[k * 3 + 1];
-      const nx = fx * na + ux * nb + rx * nc, ny = fy * na + uy * nb + ry * nc, nz = fz * na + uz * nb + rz * nc;
+    const nx = fx * na + ux * nb + rx * nc, ny = fy * na + uy * nb + ry * nc, nz = fz * na + uz * nb + rz * nc;
+    let ex = v.eye[0] - x, ey = v.eye[1] - y, ez = v.eye[2] - z;
+    const el = Math.hypot(ex, ey, ez) || 1;
+    ex /= el;
+    ey /= el;
+    ez /= el;
+    // Its surface turned away from the eye: the unit hides it, and nothing of it is drawn (no hint in the air).
+    if (nx * ex + ny * ey + nz * ez <= 0) return;
+    if (hole >= FAR_PX * ps) {
       const sx = fx * da + ux * db + rx * dc, sy = fy * da + uy * db + ry * dc, sz = fz * da + uz * db + rz * dc;
-      shown = this.decal(m.look[k] as Look, x, y, z, nx, ny, nz, sx, sy, sz, hole, ps, col, kill, alpha, m.outcome[k] <= HOLE_OUTCOMES);
-      // Its surface turned away from the eye, the unit hides it: a faint ring over the unit on the line of sight to it.
-      const reach = (m.vehicles[m.vehicle[k]].reach ?? NaN) * scale;
-      const ex = v.eye[0] - x, ey = v.eye[1] - y, ez = v.eye[2] - z;
-      if (nx * ex + ny * ey + nz * ez < 0 && reach > 0) this.ghost(x, y, z, ex, ey, ez, reach, Math.max(shown, hole * 2.75), col, alpha);
+      // A point that does not fit the figure: a small plain mark on the nearest surface, no ring of an outcome.
+      if (m.approx && m.approx[k]) shown = this.approximate(x, y, z, nx, ny, nz, ex, ey, ez, hole, ps, alpha);
+      else shown = this.decal(m.look[k] as Look, x, y, z, nx, ny, nz, sx, sy, sz, ex, ey, ez, hole, ps, col, kill, alpha, m.outcome[k] <= HOLE_OUTCOMES);
     }
     if (float) shown = Math.max(shown, this.marker(x, y, z, v, size, ps, age, kill, col, alpha));
     if (shown <= 0) return;
@@ -786,35 +929,39 @@ export class HitMarkLayer {
   }
 
   /**
-   * A hidden mark's hint (see the top): a ring of the mark's own size on screen
-   * (`r` there, m) facing the eye, `reach` in front of the mark along the line
-   * of sight `e` (the eye less the mark): in front of the unit, so it shows
-   * where the mark is; nothing when the eye is that close.
+   * A mark whose point does not fit the figure (`HitMarks.approx`): a small grey dot with a dark rim on the nearest
+   * surface, in the surface's plane, no outcome ring - so it never reads as where the shot struck.
    */
-  private ghost(x: number, y: number, z: number, ex: number, ey: number, ez: number, reach: number, r: number, col: readonly number[], alpha: number): void {
-    const el = Math.hypot(ex, ey, ez);
-    if (!(el > reach * 1.5)) return;
-    const dx = ex / el, dy = ey / el, dz = ez / el;
-    // Nearer the eye by `reach`: smaller by as much, to cover what the mark would.
-    const k = (el - reach) / el;
-    const hl = Math.hypot(dx, dz);
-    const cx = this.cx, cy = this.cy, cz = this.cz;
-    this.bx = hl > 1e-6 ? dz / hl : 1;
+  private approximate(x: number, y: number, z: number, nx: number, ny: number, nz: number, ex: number, ey: number, ez: number, hole: number, ps: number, alpha: number): number {
+    const r = Math.max(hole * 0.6, DECAL_MIN_PX * ps);
+    this.across(nx, ny, nz);
+    this.ex = ex;
+    this.ey = ey;
+    this.ez = ez;
+    const lift = Math.max(r * DEPTH_SHARE, ps * DEPTH_PX);
+    this.cx = x + ex * lift;
+    this.cy = y + ey * lift;
+    this.cz = z + ez * lift;
+    this.ellipse(r * 1.4, r * 1.4, 0, SOOT, 0.6 * alpha);
+    this.ellipse(r, r, lift * 0.2, APPROX_GREY, 0.8 * alpha);
+    return r * 1.4;
+  }
+
+  /** Two ways across a surface of normal n (level where it can be), into b and u. */
+  private across(nx: number, ny: number, nz: number): void {
+    let tx = -nz, tz = nx;
+    let tl = Math.hypot(tx, tz);
+    if (tl < 1e-4) {
+      tx = 1;
+      tz = 0;
+      tl = 1;
+    }
+    this.bx = tx / tl;
     this.by = 0;
-    this.bz = hl > 1e-6 ? -dx / hl : 0;
-    this.ux = dy * this.bz - dz * this.by;
-    this.uy = dz * this.bx - dx * this.bz;
-    this.uz = dx * this.by - dy * this.bx;
-    this.ex = dx;
-    this.ey = dy;
-    this.ez = dz;
-    this.cx = x + dx * reach;
-    this.cy = y + dy * reach;
-    this.cz = z + dz * reach;
-    this.ring(r * 0.8 * k, r * k, 0, col, GHOST * alpha);
-    this.cx = cx;
-    this.cy = cy;
-    this.cz = cz;
+    this.bz = tz / tl;
+    this.ux = ny * this.bz - nz * this.by;
+    this.uy = nz * this.bx - nx * this.bz;
+    this.uz = nx * this.by - ny * this.bx;
   }
 
   /**
@@ -822,7 +969,7 @@ export class HitMarkLayer {
    * known): its look's layers, each a little off the surface, in the plane
    * across the normal (the gouge long along the shot). Returns its radius.
    */
-  private decal(look: Look, x: number, y: number, z: number, nx: number, ny: number, nz: number, sx: number, sy: number, sz: number, hole: number, ps: number, col: readonly number[], kill: boolean, alpha: number, through: boolean): number {
+  private decal(look: Look, x: number, y: number, z: number, nx: number, ny: number, nz: number, sx: number, sy: number, sz: number, ex: number, ey: number, ez: number, hole: number, ps: number, col: readonly number[], kill: boolean, alpha: number, through: boolean): number {
     const r = Math.max(hole, DECAL_MIN_PX * ps);
     // Across the surface: along the shot where it is known, else any way.
     let tx = sx - nx * (sx * nx + sy * ny + sz * nz), ty = sy - ny * (sx * nx + sy * ny + sz * nz), tz = sz - nz * (sx * nx + sy * ny + sz * nz);
@@ -845,15 +992,16 @@ export class HitMarkLayer {
     this.ux = ny * this.bz - nz * this.by;
     this.uy = nz * this.bx - nx * this.bz;
     this.uz = nx * this.by - ny * this.bx;
-    this.ex = nx;
-    this.ey = ny;
-    this.ez = nz;
-    // Off the surface by a little, more when it is small on screen (the depth buffer's step grows with distance).
-    const lift = Math.max(r * 0.15, ps * 0.6);
-    this.cx = x + nx * lift;
-    this.cy = y + ny * lift;
-    this.cz = z + nz * lift;
-    const step = Math.max(r * 0.04, ps * 0.15);
+    // In the surface's plane, brought nearer the eye along the line of sight (`DEPTH_SHARE`, `DEPTH_PX`): on screen it
+    // stays on the surface from every side, and the surface's own depth does not hide it.
+    this.ex = ex;
+    this.ey = ey;
+    this.ez = ez;
+    const lift = Math.max(r * DEPTH_SHARE, ps * DEPTH_PX);
+    this.cx = x + ex * lift;
+    this.cy = y + ey * lift;
+    this.cz = z + ez * lift;
+    const step = lift * 0.2;
     switch (look) {
       case Look.Hole:
         this.ellipse(r * 2.3, r * 2.3, 0, SCORCH, 0.8 * alpha);

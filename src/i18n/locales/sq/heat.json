@@ -563,6 +563,7 @@
   "heat.teamsList.showAll": "Shfaq të gjitha",
   "heat.teamsList.splitEvenly": "Ndaj në mënyrë të barabartë",
   "heat.teamsList.visible": "I dukshëm",
+  "heat.teamsList.neutral": "Level / neutral",
   "heat.teamsList.positive": "Numëroje si nxehtësi pozitive",
   "heat.teamsList.negative": "Numëroje si nxehtësi negative",
   "heat.teamsList.size": "{count}p",

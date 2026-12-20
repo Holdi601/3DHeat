@@ -563,6 +563,7 @@
   "heat.teamsList.showAll": "Sýna alla",
   "heat.teamsList.splitEvenly": "Skipta jafnt",
   "heat.teamsList.visible": "Sýnilegt",
+  "heat.teamsList.neutral": "Level / neutral",
   "heat.teamsList.positive": "Telja sem jákvæðan hita",
   "heat.teamsList.negative": "Telja sem neikvæðan hita",
   "heat.teamsList.size": "{count} pers.",

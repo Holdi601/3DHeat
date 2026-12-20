@@ -590,6 +590,7 @@
   "heat.teamsList.showAll": "Mostra tutti",
   "heat.teamsList.splitEvenly": "Dividi equamente",
   "heat.teamsList.visible": "Visibile",
+  "heat.teamsList.neutral": "Level / neutral",
   "heat.teamsList.positive": "Conta come calore positivo",
   "heat.teamsList.negative": "Conta come calore negativo",
   "heat.teamsList.size": "{count} pers.",

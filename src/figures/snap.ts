@@ -36,8 +36,12 @@
 import type { Template } from './kit';
 import { turretOf } from './turret';
 
-/** Floats a snapped point takes: x, y, z, normal x, y, z, 1 on the turret else 0. */
-export const SNAP_STRIDE = 7;
+/**
+ * Floats a snapped point takes: x, y, z, normal x, y, z, 1 on the turret else 0, the figure's joint the surface moves
+ * with (1-based index into `Template.joints`, 0 none: a gun raised by its elevation), and how far the point the data
+ * gave lay from the surface it went to, m (a point far off any surface is put on the nearest one, and is approximate).
+ */
+export const SNAP_STRIDE = 9;
 
 /** The part a hit is known to have struck (`snapToFigure`'s `on`): any, the hull (and what it carries), the turret (and its gun). */
 export const HitPart = { Any: 0, Hull: 1, Turret: 2 } as const;
@@ -134,8 +138,26 @@ export function snapToFigure(t: Template, pts: Float32Array, yaw: Float32Array, 
     out[o + 4] = ny;
     out[o + 5] = nz;
     out[o + 6] = onTurret ? 1 : 0;
+    out[o + 7] = g.joint[hit];
+    // From the point the data gave (as it stood, on the turret turned back where it went onto the turret).
+    out[o + 8] = onT ? Math.hypot(sx - tx, sy - py, sz - tz) : Math.hypot(sx - px, sy - py, sz - pz);
   }
   return out;
+}
+
+/**
+ * A figure's guns as a mark on one is raised with it (`hitmarks.ts`), by the 1-based joint index `snapToFigure` gives:
+ * the trunnion, the way the gun was built pointing (yaw, radians) and its elevation as built; null for a joint that is
+ * no gun. As `articulate` in instances.ts raises a gun's vertices.
+ */
+export interface GunJoint {
+  pivot: [number, number, number];
+  rest: number;
+  pitch: number;
+}
+
+export function gunJoints(t: Template): (GunJoint | null)[] {
+  return [null, ...(t.joints ?? []).map((j) => (j.kind === 'pitch' ? { pivot: [j.pivot[0], j.pivot[1], j.pivot[2]] as [number, number, number], rest: j.rest, pitch: j.pitch ?? 0 } : null))];
 }
 
 /** A figure's box's diagonal, m: a line this long towards the eye from any point on it ends in front of it. */
@@ -203,6 +225,8 @@ interface Grid {
   normal: Float32Array;
   /** 1 for a triangle on the turret (or what it carries). */
   part: Uint8Array;
+  /** The joint each triangle moves with: 1-based index into the template's joints, 0 none. */
+  joint: Uint16Array;
   /** 1 for a triangle on the figure's outer surface (`exposure`); the others take no mark. */
   exposed: Uint8Array;
   turret: boolean;
@@ -227,6 +251,7 @@ function gridOf(t: Template): Grid {
   const onTurret = turretJoints(t);
   const tris: number[] = [];
   const part: number[] = [];
+  const joint: number[] = [];
   for (const [v, js] of [
     [t.team, t.teamJ],
     [t.fixed, t.fixedJ],
@@ -234,6 +259,7 @@ function gridOf(t: Template): Grid {
     for (let k = 0; k + 21 <= v.length; k += 21) {
       tris.push(v[k], v[k + 1], v[k + 2], v[k + 7], v[k + 8], v[k + 9], v[k + 14], v[k + 15], v[k + 16]);
       part.push(onTurret && js ? onTurret[js[k / 7]] : 0);
+      joint.push(js ? js[k / 7] : 0);
     }
   }
   const m = part.length;
@@ -266,7 +292,7 @@ function gridOf(t: Template): Grid {
   const items = new Int32Array(counts[cells]);
   const fill = counts.slice(0, cells);
   for (let i = 0; i < m; i++) each(i, (c) => (items[fill[c]++] = i));
-  const g: Grid = { tri, normal, part: Uint8Array.from(part), exposed: new Uint8Array(m).fill(1), turret: part.some((p) => p === 1), min, cell, dims, start: counts, items, seen: new Int32Array(m), stamp: 0, reach: Math.hypot(t.max[0] - t.min[0], t.max[1] - t.min[1], t.max[2] - t.min[2]) + 1 };
+  const g: Grid = { tri, normal, part: Uint8Array.from(part), joint: Uint16Array.from(joint), exposed: new Uint8Array(m).fill(1), turret: part.some((p) => p === 1), min, cell, dims, start: counts, items, seen: new Int32Array(m), stamp: 0, reach: Math.hypot(t.max[0] - t.min[0], t.max[1] - t.min[1], t.max[2] - t.min[2]) + 1 };
   g.exposed = exposure(g, size);
   grids.set(t, g);
   return g;

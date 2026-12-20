@@ -563,6 +563,7 @@
   "heat.teamsList.showAll": "Näytä kaikki",
   "heat.teamsList.splitEvenly": "Jaa tasan",
   "heat.teamsList.visible": "Näkyvissä",
+  "heat.teamsList.neutral": "Level / neutral",
   "heat.teamsList.positive": "Laske positiiviseksi lämmöksi",
   "heat.teamsList.negative": "Laske negatiiviseksi lämmöksi",
   "heat.teamsList.size": "{count} hlö",

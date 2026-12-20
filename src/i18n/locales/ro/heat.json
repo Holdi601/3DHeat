@@ -563,6 +563,7 @@
   "heat.teamsList.showAll": "Arată tot",
   "heat.teamsList.splitEvenly": "Împarte egal",
   "heat.teamsList.visible": "Vizibil",
+  "heat.teamsList.neutral": "Level / neutral",
   "heat.teamsList.positive": "Numără drept căldură pozitivă",
   "heat.teamsList.negative": "Numără drept căldură negativă",
   "heat.teamsList.size": "{count} pers.",

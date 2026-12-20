@@ -563,6 +563,7 @@
   "heat.teamsList.showAll": "Zobrazit vše",
   "heat.teamsList.splitEvenly": "Rozdělit rovnoměrně",
   "heat.teamsList.visible": "Viditelný",
+  "heat.teamsList.neutral": "Level / neutral",
   "heat.teamsList.positive": "Počítat jako kladné teplo",
   "heat.teamsList.negative": "Počítat jako záporné teplo",
   "heat.teamsList.size": "{count} os.",

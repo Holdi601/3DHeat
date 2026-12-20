@@ -563,6 +563,7 @@
   "heat.teamsList.showAll": "Taispeáin iad uile",
   "heat.teamsList.splitEvenly": "Roinn go cothrom",
   "heat.teamsList.visible": "Infheicthe",
+  "heat.teamsList.neutral": "Level / neutral",
   "heat.teamsList.positive": "Áirigh mar theas dearfach",
   "heat.teamsList.negative": "Áirigh mar theas diúltach",
   "heat.teamsList.size": "{count}d",

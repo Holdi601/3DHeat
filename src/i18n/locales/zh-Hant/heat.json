@@ -563,6 +563,7 @@
   "heat.teamsList.showAll": "全部顯示",
   "heat.teamsList.splitEvenly": "平均分配",
   "heat.teamsList.visible": "可見",
+  "heat.teamsList.neutral": "Level / neutral",
   "heat.teamsList.positive": "計為正熱度",
   "heat.teamsList.negative": "計為負熱度",
   "heat.teamsList.size": "{count} 人",

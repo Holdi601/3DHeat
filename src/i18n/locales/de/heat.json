@@ -564,6 +564,7 @@
   "heat.teamsList.showAll": "Alle zeigen",
   "heat.teamsList.splitEvenly": "Gleichmäßig aufteilen",
   "heat.teamsList.visible": "Sichtbar",
+  "heat.teamsList.neutral": "Level / neutral (keine Seite)",
   "heat.teamsList.positive": "Als positive Heat zählen",
   "heat.teamsList.negative": "Als negative Heat zählen",
   "heat.teamsList.size": "{count} Pers.",

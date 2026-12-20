@@ -563,6 +563,7 @@
   "heat.teamsList.showAll": "Прикажи ги сите",
   "heat.teamsList.splitEvenly": "Подели рамномерно",
   "heat.teamsList.visible": "Видливо",
+  "heat.teamsList.neutral": "Level / neutral",
   "heat.teamsList.positive": "Брои како позитивна топлина",
   "heat.teamsList.negative": "Брои како негативна топлина",
   "heat.teamsList.size": "{count} л.",

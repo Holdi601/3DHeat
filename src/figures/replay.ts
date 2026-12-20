@@ -225,7 +225,11 @@ export class FigureReplay {
   /** Each person's figure's length, m, as drawn last frame (where a numbered fire zone burns along it). */
   readonly drawnLength = new Map<number, number>();
   /** Every figure the last build drew: which box and row it stands for, its figure, where and how big. */
-  readonly placed: { box: number; row: number; kind: string; fr: Frame3; scale: number; min: Vec3; max: Vec3 }[] = [];
+  /**
+   * The units placed this frame. `shown`: drawn as the figure of `kind` itself - not only as a symbol, and not as the
+   * stand-in a pack model is drawn as until it is here (what lies on a figure, its hit marks, waits for that).
+   */
+  readonly placed: { box: number; row: number; kind: string; fr: Frame3; scale: number; min: Vec3; max: Vec3; shown: boolean }[] = [];
   /** Per box of the last build, its figure ('' for none) - which are weapons, for their smoke. */
   kindsDrawn: string[] = [];
   /**
@@ -881,7 +885,7 @@ export class FigureReplay {
         if (look.dart) this.batches.add(DARTS, relativeFrame(fr, o.origin), Math.max(o.scale, ((o.minPixels ?? 0) * ps) || o.scale), team, fade, 0, -WORD_BASE - w);
         if (look.glyph > 0) this.glyph(fr.o[0], fr.o[1], fr.o[2], glyphPx(dom, o.symbolPx ?? 28, far), fr.f, look.glyph * fade, fr.u, shown, w);
         if (look.figure <= 0) {
-          this.placed.push({ box: i, row, kind: kind!, fr, scale, min: t.min, max: t.max });
+          this.placed.push({ box: i, row, kind: kind!, fr, scale, min: t.min, max: t.max, shown: false });
           continue;
         }
       }
@@ -908,7 +912,7 @@ export class FigureReplay {
         const m = meshOf(drawn);
         this.batches.add(m, relativeFrame(fr, o.origin), scale, team, alpha, 0, this.gearUpAt(d, drawn, row, dom === Domain.Heli) ? gearUpPitch(still) : still, this.lookOf(m.skin, row));
       }
-      this.placed.push({ box: i, row, kind: kind!, fr, scale, min: t.min, max: t.max });
+      this.placed.push({ box: i, row, kind: kind!, fr, scale, min: t.min, max: t.max, shown: !this.interim.has(kind!) });
     }
     // A close-quarters table's placed gadgets, each from its own rows until its round ends.
     if (this.tactical && o.time !== undefined && !this.cpuPlace) {

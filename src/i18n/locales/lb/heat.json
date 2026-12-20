@@ -563,6 +563,7 @@
   "heat.teamsList.showAll": "All weisen",
   "heat.teamsList.splitEvenly": "Gläichméisseg opdeelen",
   "heat.teamsList.visible": "Siichtbar",
+  "heat.teamsList.neutral": "Level / neutral",
   "heat.teamsList.positive": "Als positiv Heat zielen",
   "heat.teamsList.negative": "Als negativ Heat zielen",
   "heat.teamsList.size": "{count} P.",

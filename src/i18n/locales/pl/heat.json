@@ -563,6 +563,7 @@
   "heat.teamsList.showAll": "Pokaż wszystkie",
   "heat.teamsList.splitEvenly": "Podziel równo",
   "heat.teamsList.visible": "Widoczna",
+  "heat.teamsList.neutral": "Level / neutral",
   "heat.teamsList.positive": "Licz jako ciepło dodatnie",
   "heat.teamsList.negative": "Licz jako ciepło ujemne",
   "heat.teamsList.size": "{count} os.",

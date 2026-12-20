@@ -45,6 +45,13 @@ describe('a unit card by what the unit is', () => {
     expect([0, 1].map((p) => domainOf(d, p))).toEqual(['sea', 'sea']);
   });
 
+  it("shows a War Thunder tank's ground values, never an aircraft's (2026-12: a Panther's card showed Mach and G)", () => {
+    for (const w of ['tank', 'spaa', 'tank_destroyer', 'assault gun', 'heavy_tank', 'Tank destroyer']) expect(domainOfWord(w), w).toBe('ground');
+    expect(domainOf(table({ kind: ['tank', 'aircraft', 'spaa'] }), 0)).toBe('ground');
+    expect(domainOf(table({ kind: ['tank', 'aircraft', 'spaa'] }), 2)).toBe('ground');
+    for (const f of ['ias', 'mach', 'g', 'energy', 'alt']) expect(wrongForDomain(f, 'ground')).toBe(true);
+  });
+
   it("shows a ship's turn rate and radius, not its airspeed", () => {
     for (const f of ['turnRate', 'turnRadius', 'gs', 'heading', 'course', 'health']) expect(wrongForDomain(f, 'sea')).toBe(false);
     for (const f of ['ias', 'cas', 'tas', 'mach', 'g', 'energy', 'energyRate', 'alt']) expect(wrongForDomain(f, 'sea')).toBe(true);

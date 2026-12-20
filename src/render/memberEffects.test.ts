@@ -68,8 +68,10 @@ function markView(): MarkView {
 
 /** A camera `dist` metres above the unit, looking straight down (world to camera, column-major). */
 function camAbove(id: string, dist: number): MemberCamera {
-  // Rotation: x to x, y to -z, z to y (looking down -y); t = -R * eye.
-  const view = [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, -dist, 1];
+  // Rotation: world x to camera x, world y to camera z, world z to camera -y (the camera's -z down world -y);
+  // t = -R * eye with the eye at (0, dist, 0). A hit mark's surface turned from the eye is not drawn, so the eye
+  // has to be above the roof it looks at (`memberEye` of this view is (0, dist, 0)).
+  const view = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, -dist, 1];
   return { id, view, fov: 60, ortho: false, orthoHeight: 0, width: 1920, height: 1080 };
 }
 

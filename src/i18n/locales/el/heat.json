@@ -563,6 +563,7 @@
   "heat.teamsList.showAll": "Εμφάνιση όλων",
   "heat.teamsList.splitEvenly": "Ισόποσος διαχωρισμός",
   "heat.teamsList.visible": "Ορατή",
+  "heat.teamsList.neutral": "Level / neutral",
   "heat.teamsList.positive": "Μέτρηση ως θετική θερμότητα",
   "heat.teamsList.negative": "Μέτρηση ως αρνητική θερμότητα",
   "heat.teamsList.size": "{count} άτ.",

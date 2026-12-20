@@ -563,6 +563,7 @@
   "heat.teamsList.showAll": "Показать все",
   "heat.teamsList.splitEvenly": "Разделить поровну",
   "heat.teamsList.visible": "Видимость",
+  "heat.teamsList.neutral": "Level / neutral",
   "heat.teamsList.positive": "Считать положительным теплом",
   "heat.teamsList.negative": "Считать отрицательным теплом",
   "heat.teamsList.size": "{count} чел.",

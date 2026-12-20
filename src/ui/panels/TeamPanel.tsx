@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  isNeutralTeam,
   isUnassignedLabel,
   rgbToCss,
   teamBaseColor,
@@ -178,6 +179,8 @@ export function TeamsList() {
    * is a legend that disagrees with the picture beside it.
    */
   const swatchFor = (i: number) => {
+    // A level's own units (no side): the grey they are drawn in.
+    if (isNeutralTeam(dataset.teamLabels, i)) return teamNeutralColor();
     if (!teams) return teamBaseColor(i);
     // A group that abstains from the hue is shown abstaining, not given one.
     if (isUnassignedLabel(String(dataset.teamLabels[i]))) return teamNeutralColor();
@@ -243,7 +246,7 @@ export function TeamsList() {
       {indices.length > 1 && <SortControl sort={sort} />}
       <div className="team-list">
         {order.map((i) => {
-          const name = String(dataset.teamLabels[i]);
+          const name = isNeutralTeam(dataset.teamLabels, i) ? t('heat.teamsList.neutral') : String(dataset.teamLabels[i]);
           const shown = visibility[i] !== false;
           const side = positive.includes(i) ? 'plus' : negative.includes(i) ? 'minus' : 'none';
           return (

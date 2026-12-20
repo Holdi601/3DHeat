@@ -365,6 +365,31 @@ export function teamNeutralColor(): [number, number, number] {
   return oklabToRgb(TEAM_LIGHTNESS, 0, 0);
 }
 
+/**
+ * Whether a team of a dataset is no side: its label names no group (`isUnassignedLabel`) while another team is a real
+ * one - a level's own trams and trains, a world entity. Drawn neutral grey, never a team-looking colour; with no real
+ * team at all, every unit keeps the palette (one unlabelled group is no "neutral").
+ */
+export function isNeutralTeam(teamLabels: readonly unknown[] | undefined, team: number): boolean {
+  if (!teamLabels || team < 0 || team >= teamLabels.length || !isUnassignedLabel(String(teamLabels[team]))) return false;
+  return teamLabels.some((l) => !isUnassignedLabel(String(l)));
+}
+
+/**
+ * A unit's colour: its team's shade (`teamMemberColor`), or neutral grey, a shade a member, for a unit of no side
+ * (`isNeutralTeam`).
+ */
+export function unitColor(d: { teamLabels?: readonly unknown[]; personTeam?: ArrayLike<number> | null; personSlot?: ArrayLike<number> | null; teamSizes?: ArrayLike<number> | null }, p: number, total = 1): [number, number, number] {
+  const team = d.personTeam ? d.personTeam[p] : 0;
+  const slot = d.personSlot ? d.personSlot[p] : p;
+  const size = d.teamSizes ? d.teamSizes[team] : total;
+  if (isNeutralTeam(d.teamLabels, team)) {
+    const f = size > 1 ? slot / (size - 1) - 0.5 : 0;
+    return oklabToRgb(Math.min(0.8, Math.max(0.5, TEAM_LIGHTNESS + 0.12 * f)), 0, 0);
+  }
+  return teamMemberColor(team, slot, size);
+}
+
 export function reverse16(x: number): number {
   let v = x & 0xffff;
   v = ((v >>> 1) & 0x5555) | ((v & 0x5555) << 1);

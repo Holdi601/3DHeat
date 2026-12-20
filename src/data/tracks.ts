@@ -1,4 +1,4 @@
-import { teamMemberColor } from '../render/colors';
+import { unitColor } from '../render/colors';
 import type { Dataset } from '../state/types';
 import { lowerBound, upperBound } from '../render/sampling';
 import { holdLimit, type Ends } from './despawn';
@@ -116,12 +116,9 @@ export class TrackCursor {
 
   /** Every person's colour afresh from the team palette (`render/colors.ts`), as when another palette is picked. */
   recolor(): void {
-    const { personTeam, personSlot, teamSizes } = this.dataset;
     for (let p = 0; p < this.persons; p++) {
-      const team = personTeam ? personTeam[p] : 0;
-      const slot = personSlot ? personSlot[p] : p;
-      const size = teamSizes ? teamSizes[team] : this.persons;
-      const [r, g, b] = teamMemberColor(team, slot, size);
+      // A unit of no side (a level's tram) neutral grey, not a team's colour (`unitColor`).
+      const [r, g, b] = unitColor(this.dataset, p, this.persons);
       this.colors[p * 3] = r;
       this.colors[p * 3 + 1] = g;
       this.colors[p * 3 + 2] = b;
@@ -415,8 +412,8 @@ export class TrackCursor {
         !(personShared && personShared[p]) &&
         (lifetime ? lifetime[a] >= 0 : !sessions || sessions[a] === sessions[b]);
 
-      // Past its end row (`despawn.ts`): gone.
-      if (ends && t > ends.end[p]) continue;
+      // Past its end row (`despawn.ts`): gone. A name whose rows are only events elsewhere (an effect): no unit at all.
+      if (ends && (t > ends.end[p] || ends.unit[p] === 0)) continue;
 
       if (interpolate && joinable) {
         const tb = time[b];

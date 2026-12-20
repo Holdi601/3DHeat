@@ -563,6 +563,7 @@
   "heat.teamsList.showAll": "Tümünü göster",
   "heat.teamsList.splitEvenly": "Eşit böl",
   "heat.teamsList.visible": "Görünür",
+  "heat.teamsList.neutral": "Level / neutral",
   "heat.teamsList.positive": "Pozitif ısı olarak say",
   "heat.teamsList.negative": "Negatif ısı olarak say",
   "heat.teamsList.size": "{count} kişi",

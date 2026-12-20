@@ -33,7 +33,7 @@ import { WeaponLayer, type LiveBoxes, type WeaponView } from './weapons';
 import { FireLayer, type FirePose, type FireView } from '../figures/fires';
 import { FireBody, firesSoon } from '../data/fires';
 import { HitMarkLayer, hitMarksStep, stepStats, type HitMarks, type MarkPose, type MarkView } from '../figures/hitmarks';
-import { forgetGpuTrackStore, gpuTrackStoreSliced, keyTime, registeredGpuTrackStore, rowOfKey, trackFloats, TRACK_U32, type GpuTrackStore } from './gpuTracks/store';
+import { forgetGpuTrackStore, gpuTrackStoreSliced, keyTime, kindIsStandIn, registeredGpuTrackStore, rowOfKey, trackFloats, TRACK_U32, type GpuTrackStore } from './gpuTracks/store';
 import { emptyPose, evaluateTrack, heldFor } from './gpuTracks/evaluate';
 import { rotateByQuat, type UnitFrame } from '../marks/frame';
 import { marksTakeUndo, plainLeft, toolTakesPress } from '../marks/press';
@@ -84,7 +84,7 @@ import { moveMapKey, useMoveMap } from '../tactics/movemap/store';
 import { gamePreset } from '../tactics/games';
 import type { Bounds, Dataset, FilterSpec } from '../state/types';
 import { CURVE_LUT_SIZE, bakeCurveLut, curveSignature } from '../state/curve';
-import { buildColorLut, isUnassignedLabel, teamHueCount, teamMemberColor } from './colors';
+import { buildColorLut, isUnassignedLabel, teamHueCount, teamMemberColor, unitColor } from './colors';
 import { levelIdOfLevel, levelLayoutSource } from './levelLayoutSource';
 import { SpawnMarkLayer, type SpawnMarkDraw } from './spawnMarks';
 import { MarkMerge, NotePinLayer } from '../notes/pins';
@@ -845,6 +845,7 @@ export class Engine {
     markScale: 1,
     poseOf: (p, body, out) => this.markPose(p, body, out),
     dataset: null as unknown as Dataset,
+    kindOfRow: (row) => (this.dataset && row >= 0 && row < this.dataset.count ? this.figureReplay.kindOf(this.dataset, row) : null),
   };
   private smoothTrailBuf = new Float32Array(0);
   private figureTris: { data: Float32Array; count: number } | null = null;
@@ -3179,11 +3180,24 @@ export class Engine {
         if (own !== undefined && host !== undefined && host > 0) out.scale *= own / host;
       }
       out.row = e.row;
+      // Its marks lie on the figure it is drawn as, once that is drawn (not on a symbol or a stand-in).
+      out.kind = e.shown ? e.kind : '';
+      out.real = e.shown;
       return true;
     }
     this.poseRow = -1;
     if (!this.firePose(p, body, out)) return false;
     out.row = this.poseRow;
+    if (this.fireStore && this.dataset && out.row >= 0 && out.row < this.dataset.count) {
+      // As the GPU tracks draw it: its kind's model, or the stand-in of one that could not be had.
+      const kind = this.figureReplay.kindOf(this.dataset, out.row) ?? '';
+      out.kind = kind;
+      out.real = !!kind && !kindIsStandIn(kind);
+    } else if (!this.fireStore) {
+      // Not placed as a figure this frame: no surface to mark.
+      out.kind = '';
+      out.real = false;
+    }
     return true;
   }
 
@@ -5277,8 +5291,7 @@ export class Engine {
         const d = this.dataset;
         this.effects.build(d, cursorAt, s.team.session, units, (row) => {
           const p = d.personId ? d.personId[row] : 0;
-          const team = d.personTeam ? d.personTeam[p] : 0;
-          return teamMemberColor(team, d.personSlot ? d.personSlot[p] : p, d.teamSizes ? d.teamSizes[team] : 1);
+          return unitColor(d, p);
         }, fr.tris);
         this.figureTris = { data: fr.tris.data, count: fr.tris.count };
         this.figureBatches = fr.batches.list;

@@ -563,6 +563,7 @@
   "heat.teamsList.showAll": "Паказаць усе",
   "heat.teamsList.splitEvenly": "Падзяліць пароўну",
   "heat.teamsList.visible": "Бачная",
+  "heat.teamsList.neutral": "Level / neutral",
   "heat.teamsList.positive": "Лічыць дадатным цяплом",
   "heat.teamsList.negative": "Лічыць адмоўным цяплом",
   "heat.teamsList.size": "{count} чал.",

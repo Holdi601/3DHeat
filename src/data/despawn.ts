@@ -66,7 +66,16 @@ export interface Ends {
   end: Float64Array;
   /** Whether the data says when things end. */
   explicit: boolean;
+  /**
+   * Per person, 1 for a unit: a thing with positions of its own. 0 for a name whose rows are all events somewhere
+   * else (explosions, reloads, repairs: War Thunder's effect entities, named after a vehicle or none) or whose kind is
+   * an effect: drawn as its events where and when they happen, never as a unit's figure moving between them.
+   */
+  unit: Uint8Array;
 }
+
+/** A kind of thing that is no unit: an effect at a place and time (`Ends.unit`). */
+export const EFFECT_KIND = /^(effect|effects|fx|explosion|explosions|crater|decal|particle)$/i;
 
 const cache = new WeakMap<Dataset, Ends>();
 
@@ -110,12 +119,15 @@ export function endsOf(d: Dataset): Ends {
   const end = new Float64Array(persons).fill(Infinity);
   const idx = personRows(d);
   const time = d.time;
+  const unit = new Uint8Array(persons).fill(1);
+  const kindCol = d.attrs?.find((x) => x.kind === 'category' && x.categories && /^(kind|class)$/i.test(x.name.trim()));
+  const effectKind = kindCol ? kindCol.categories!.map((c) => EFFECT_KIND.test(c.trim())) : null;
   const ev = d.attrs.find((a) => a.kind === 'category' && a.categories && /^events?$/i.test(a.name.trim()));
   // An ACMI LeftArea carries its text after its kind: "LeftArea: Viper 1 has left".
   const removed = ev ? ev.categories!.map((c) => REMOVED_EVENT.test(c.trim()) || REMOVED_EVENT.test(c.split(': ')[0].trim())) : null;
   const explicit = !!removed && removed.some((v) => v);
+  const { own, ids } = d.attrs ? positionRows(d) : { own: null, ids: null };
   if (idx && time) {
-    const { own, ids } = positionRows(d);
     const evIds = ev ? (ev.data as Uint32Array) : null;
     const munition = munitionPersons(d, (p) => (idx.start[p + 1] > idx.start[p] ? idx.rows[idx.start[p]] : -1));
     const gaps: number[] = [];
@@ -123,6 +135,13 @@ export function endsOf(d: Dataset): Ends {
       const a = idx.start[p];
       const b = idx.start[p + 1];
       if (b <= a) continue;
+      // A unit has a position of its own (most have one in their first rows) and is no effect.
+      if (effectKind && effectKind[(kindCol!.data as Uint32Array)[idx.rows[a]]]) unit[p] = 0;
+      else if (own && ids) {
+        let any = false;
+        for (let k = a; k < b && !any; k++) any = own[ids[idx.rows[k]]] === 1;
+        if (!any) unit[p] = 0;
+      }
       const last = idx.rows[b - 1];
       if (removed && evIds && removed[evIds[last]]) {
         end[p] = time[last];
@@ -148,7 +167,7 @@ export function endsOf(d: Dataset): Ends {
       if (munition && munition[p]) hold[p] = Math.min(MUNITION_HOLD, hold[p]);
     }
   }
-  const out = { hold, end, explicit };
+  const out = { hold, end, explicit, unit };
   cache.set(d, out);
   return out;
 }

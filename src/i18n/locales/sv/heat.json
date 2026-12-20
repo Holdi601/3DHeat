@@ -563,6 +563,7 @@
   "heat.teamsList.showAll": "Visa alla",
   "heat.teamsList.splitEvenly": "Dela jämnt",
   "heat.teamsList.visible": "Synlig",
+  "heat.teamsList.neutral": "Level / neutral",
   "heat.teamsList.positive": "Räkna som positiv värme",
   "heat.teamsList.negative": "Räkna som negativ värme",
   "heat.teamsList.size": "{count} p",

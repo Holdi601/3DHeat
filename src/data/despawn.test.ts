@@ -145,4 +145,14 @@ describe('things leave when their data does', () => {
     expect(engine).not.toMatch(/\bendsOf\(/);
     expect(engine).toMatch(/endsSoon\(this\.dataset\)/);
   });
+
+  it("draws no unit for a name whose rows are only events elsewhere (War Thunder's effect entities, 2026-12)", () => {
+    // P0 moves; P1 is only explosions and reloads at places far apart, named like a unit: no figure warping between them.
+    const effects: Row[] = [0, 2, 4, 6].map((t, i) => ({ p: 1, t, event: i % 2 ? 'reload' : 'explosion' }));
+    const d = dataset([...track(0, 0, 10, 0.1), ...effects], 2);
+    expect(Array.from(endsOf(d).unit)).toEqual([1, 0]);
+    const shown = shownAt(d);
+    expect(shown(3)).toEqual([0]);
+    expect(shown(5)).toEqual([0]);
+  });
 });

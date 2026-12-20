@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { rgbToCss, teamMemberColor } from '../../render/colors';
+import { rgbToCss, unitColor } from '../../render/colors';
 import { useStore } from '../../state/store';
 import type { Dataset, FilterSpec } from '../../state/types';
 import { Section } from '../controls';
@@ -140,10 +140,7 @@ export function EntityPanel() {
   );
 
   const colourOf = (p: number): string => {
-    const team = dataset.personTeam ? dataset.personTeam[p] : 0;
-    const slot = dataset.personSlot ? dataset.personSlot[p] : p;
-    const size = dataset.teamSizes ? dataset.teamSizes[team] : total;
-    return rgbToCss(teamMemberColor(team, slot, size));
+    return rgbToCss(unitColor(dataset, p, total));
   };
 
   return (

@@ -39,7 +39,7 @@
 
 import { unitsPerMetreOf } from '../../data/worldUnits';
 import type { Dataset } from '../../state/types';
-import { teamMemberColor } from '../colors';
+import { unitColor } from '../colors';
 import { FigureReplay } from '../../figures/replay';
 import { meshOf, type FigureMesh } from '../../figures/instances';
 import { noteStandIn } from '../../figures/packModels';
@@ -278,6 +278,11 @@ function kindModels(kind: string): { done: boolean; value: KindModels | null; fa
   return job;
 }
 
+/** Whether a kind is drawn as the stand-in of a game model that could not be had (its hit marks lie on no surface of it). */
+export function kindIsStandIn(kind: string): boolean {
+  return kindJobs.get(kind)?.standIn === true;
+}
+
 /** How many kinds were asked of the model worker, how many are back, and how many came back with meshes (for probes). */
 export function kindModelsState(): { asked: number; back: number; meshes: number; standIns: number } {
   let back = 0;
@@ -400,7 +405,7 @@ export class TrackFigures {
     if (!km) kind = null;
     const persons = Math.max(1, d.personLabels.length);
     const team = d.personTeam ? d.personTeam[p] : 0;
-    const [cr, cg, cb] = colour ?? teamMemberColor(team, d.personSlot ? d.personSlot[p] : p, d.teamSizes ? d.teamSizes[team] : persons);
+    const [cr, cg, cb] = colour ?? unitColor(d, p, persons);
     trackData[o8 + 2] = rgba8(cr, cg, cb);
     trackData[o8 + 3] = km ? (km.full | (km.coarse << 16)) >>> 0 : 0;
     f32[o8 + 4] = km ? km.longest : 1;

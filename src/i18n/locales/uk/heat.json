@@ -563,6 +563,7 @@
   "heat.teamsList.showAll": "Показати всі",
   "heat.teamsList.splitEvenly": "Поділити порівну",
   "heat.teamsList.visible": "Видимість",
+  "heat.teamsList.neutral": "Level / neutral",
   "heat.teamsList.positive": "Вважати додатним теплом",
   "heat.teamsList.negative": "Вважати від’ємним теплом",
   "heat.teamsList.size": "{count} ос.",

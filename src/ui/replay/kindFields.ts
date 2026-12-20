@@ -38,7 +38,8 @@ export function wrongForDomain(id: string, domain: Domain): boolean {
   return FLIGHT_ONLY.has(id);
 }
 
-const AIR = /aircraft|airplane|plane|fighter|bomber|attacker|assault|interceptor|heli|drone|uav|jet|glider|^air$/i;
+/** Not an assault gun (StuG) nor a tank destroyer: those are ground, as a War Thunder tank's card is. */
+const AIR = /aircraft|airplane|plane|fighter|bomber|attacker|assault(?!.?gun)|interceptor|heli|drone|uav|jet|glider|^air$/i;
 const SEA = /ship|boat|destroyer|cruiser|frigate|battleship|submarine|naval|aircraft.?carrier|^carrier$|corvette|barge|torpedo_?boat|^sea$/i;
 const GROUND = /tank|spaa|apc|ifv|ground|vehicle|truck|car\b|artillery|atgm|howitzer|tank_?destroyer|spg|armou?r|infantry|soldier|static/i;
 
@@ -48,6 +49,8 @@ export function domainOfWord(word: string): Domain | null {
   if (!w) return null;
   // An aircraft carrier is a ship.
   if (/aircraft.?carrier/i.test(w)) return 'sea';
+  // A tank destroyer is no destroyer at sea.
+  if (/tank.?destroyer|assault.?gun/i.test(w)) return 'ground';
   if (AIR.test(w)) return 'air';
   if (SEA.test(w)) return 'sea';
   if (GROUND.test(w)) return 'ground';

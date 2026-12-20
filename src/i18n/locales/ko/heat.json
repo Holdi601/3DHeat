@@ -563,6 +563,7 @@
   "heat.teamsList.showAll": "모두 표시",
   "heat.teamsList.splitEvenly": "고르게 나누기",
   "heat.teamsList.visible": "표시",
+  "heat.teamsList.neutral": "Level / neutral",
   "heat.teamsList.positive": "양의 히트로 집계",
   "heat.teamsList.negative": "음의 히트로 집계",
   "heat.teamsList.size": "{count}명",
