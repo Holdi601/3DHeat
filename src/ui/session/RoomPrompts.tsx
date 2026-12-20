@@ -95,6 +95,13 @@ function RoomDriver() {
           const [mc, cs] = await Promise.all([import('../../figures/modelChoice'), import('../../state/catalogSelection')]);
           mc.useModelChoice.getState().set(cs.currentCatalogSelection().dataGame || mc.OTHER_DATA, choice);
         },
+        // The loaded data's rows, the pack models its units are drawn with (game:unit) and its stand-ins (`neededModels.ts`).
+        modelNeeds: async () => {
+          const [st, nm] = await Promise.all([import('../../state/store'), import('../../session/neededModels')]);
+          const d = st.useStore.getState().dataset;
+          const n = nm.modelNeedsOf(d);
+          return { rows: d?.count ?? 0, models: [...n.byGame].flatMap(([g, u]) => [...u].map((x) => `${g}:${x}`)).sort(), standIns: n.standIns };
+        },
         // How fine the models are drawn (Settings › Model detail), shared with the figures' view.
         modelDetail: async () => (await import('../../state/store')).useStore.getState().team.modelDetail,
         setModelDetail: async (v: 'auto' | 'high' | 'highest') => (await import('../../state/store')).useStore.getState().patchTeam({ modelDetail: v }),
