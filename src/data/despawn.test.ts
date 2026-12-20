@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../state/types';
 import { endsOf, endsSoon, holdAfterKeys, holdFor, MAX_HOLD, MIN_HOLD, MUNITION_HOLD, MUNITION_KIND } from './despawn';
 import { CUBE_STRIDE, TrackCursor } from './tracks';
+import { gpuTrackStore } from '../render/gpuTracks/store';
 
 interface Row {
   p: number;
@@ -154,5 +155,9 @@ describe('things leave when their data does', () => {
     const shown = shownAt(d);
     expect(shown(3)).toEqual([0]);
     expect(shown(5)).toEqual([0]);
+    // The GPU's tracks leave it out too: no track, no figure, no box.
+    const s = gpuTrackStore(d, { maxKeys: 1e9 })!;
+    expect(s.trackOf[0]).toBeGreaterThanOrEqual(0);
+    expect(s.trackOf[1]).toBe(-1);
   });
 });

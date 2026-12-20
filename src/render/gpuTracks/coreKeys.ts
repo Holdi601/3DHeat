@@ -115,7 +115,9 @@ export function coreTrackTable(s: GpuTrackStore, k: CoreKeys): CoreTable {
   const e = k.persons;
   const persons = Math.floor(e.length / PERSON_U32);
   const missing: number[] = [];
-  for (let p = 0; p < persons; p++) if (e[p * PERSON_U32 + 1] > 0 && !(s.trackOf[p] >= 0)) missing.push(p);
+  // Effect rows under a name of their own are no unit (`despawn.ts`): the page left them out, the core's keys too.
+  const ends = endsOf(d);
+  for (let p = 0; p < persons; p++) if (e[p * PERSON_U32 + 1] > 0 && !(s.trackOf[p] >= 0) && ends.unit[p] !== 0) missing.push(p);
   const tracks = s.tracks + missing.length;
   const head = Math.max(1, tracks) * TRACK_U32;
   const out = new Uint32Array(head);
@@ -128,7 +130,6 @@ export function coreTrackTable(s: GpuTrackStore, k: CoreKeys): CoreTable {
     missing.forEach((p, j) => figures.place(out, f, (s.tracks + j) * TRACK_U32, p, -1, !!d.yaw));
     for (let m = 0; m < meshTracks.length; m++) meshTracks[m] += figures.meshTracks[m];
   }
-  const ends = endsOf(d);
   const deaths = deathsOf(d);
   for (let i = 0; i < tracks; i++) {
     const o = i * TRACK_U32;

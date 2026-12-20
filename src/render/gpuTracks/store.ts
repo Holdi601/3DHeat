@@ -637,6 +637,8 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
     const b = start[p + 1];
     if (a >= b) continue;
     if (d.personShared && d.personShared[p]) continue;
+    // Effect rows under a name of their own (an explosion, a reload): no unit, no figure or box (`despawn.ts` unit).
+    if (ends.unit[p] === 0) continue;
     // A slice's end now and then; and after a figure, which may have built its model (`TrackFigures.place`).
     since += b - a;
     if (since > 0x4000 || figures.meshes.length !== meshesBefore) {
