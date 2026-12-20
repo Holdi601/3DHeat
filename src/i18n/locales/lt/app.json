@@ -63,5 +63,10 @@
   "app.autoLevel.unknown": "skaitant kažkas nepavyko.",
   "app.autoLevel.dismiss": "Gerai",
   "app.autoLevel.droppedFar": "{count} sugadintų šio žemėlapio taškų buvo maždaug {km} km nuo likusių. Jie praleisti, kad žemėlapis tilptų ekrane.",
-  "app.autoLevel.droppedBroken": "{count} sugadintų šio žemėlapio taškų praleista."
+  "app.autoLevel.droppedBroken": "{count} sugadintų šio žemėlapio taškų praleista.",
+  "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",
+  "app.autoLevel.keepHere": "keep the data on this map",
+  "app.autoLevel.unloadData": "unload the data",
+  "app.autoLevel.backTo": "back to {map}",
+  "app.autoLevel.noLevelFor": "The levels folder has no level for {map}."
 }

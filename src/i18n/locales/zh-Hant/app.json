@@ -63,5 +63,10 @@
   "app.autoLevel.unknown": "讀取時出了點問題。",
   "app.autoLevel.dismiss": "好的",
   "app.autoLevel.droppedFar": "這張地圖有 {count} 個損壞的點,離其餘的點大約 {km} 公里。為了讓地圖能放進螢幕,它們被去掉了。",
-  "app.autoLevel.droppedBroken": "這張地圖有 {count} 個損壞的點被去掉了。"
+  "app.autoLevel.droppedBroken": "這張地圖有 {count} 個損壞的點被去掉了。",
+  "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",
+  "app.autoLevel.keepHere": "keep the data on this map",
+  "app.autoLevel.unloadData": "unload the data",
+  "app.autoLevel.backTo": "back to {map}",
+  "app.autoLevel.noLevelFor": "The levels folder has no level for {map}."
 }

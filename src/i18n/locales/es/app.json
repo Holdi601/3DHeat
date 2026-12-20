@@ -119,5 +119,10 @@
   "app.tileHeat.stop": "parar",
   "app.tileHeat.windowLoading": "cargando las filas de la vista",
   "app.tileHeat.windowRows": "{rows} filas de la vista dibujadas como filas",
-  "app.tileHeat.about": "Cada fila se cuenta en una pirámide de teselas; la vista dibuja teselas gruesas a lo lejos y más finas de cerca. Si te acercas más que las teselas más finas, se cargan y dibujan las filas del terreno a la vista."
+  "app.tileHeat.about": "Cada fila se cuenta en una pirámide de teselas; la vista dibuja teselas gruesas a lo lejos y más finas de cerca. Si te acercas más que las teselas más finas, se cargan y dibujan las filas del terreno a la vista.",
+  "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",
+  "app.autoLevel.keepHere": "keep the data on this map",
+  "app.autoLevel.unloadData": "unload the data",
+  "app.autoLevel.backTo": "back to {map}",
+  "app.autoLevel.noLevelFor": "The levels folder has no level for {map}."
 }

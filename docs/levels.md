@@ -24,6 +24,7 @@ The level is shared by all three tabs: a course loaded in the Race analysis tab 
 2. Open **Map and background** in the sidebar.
 3. Pick the **Game**, then the **Map**, and press **Show this map**. Only maps the map tools have made from your games are listed (the levels folder, see below), each by its name and, where the tool left one, with a picture of it. Data on a map that is there gets it by itself.
    Without a map tool's map, press **Map image…** for a picture or **3D model…** for a 3D level, and pick the file. For a real-world recording, use **World backdrop** or **Theatre** instead.
+   A map you pick always replaces the one shown, and stays: the automatic level never puts the data's map back until you load other data, also after 3DHeat starts again with your last workspace. When the map shown is not the data's, a note under the level says so and offers **Keep the data on this map**, **Unload the data** and **Back to** the data's map. **Unload the level** (in **Data**) clears the map; a map picked after it loads as usual.
 4. Wait for the progress line to finish. A big model is simplified first (see **Simplification target** below).
 5. Press **F** in the view to frame everything. Use **Opacity** and **Brightness** until the heat stands out from the level.
 6. Press **Save to library** if you will use the level again ([Level library](level-library.md)).

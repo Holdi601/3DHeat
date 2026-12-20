@@ -63,5 +63,10 @@
   "app.autoLevel.unknown": "diçka shkoi keq gjatë leximit.",
   "app.autoLevel.dismiss": "Në rregull",
   "app.autoLevel.droppedFar": "{count} pika të prishura të kësaj harte ishin rreth {km} km larg të tjerave. U lanë jashtë që harta të futet në ekran.",
-  "app.autoLevel.droppedBroken": "{count} pika të prishura të kësaj harte u lanë jashtë."
+  "app.autoLevel.droppedBroken": "{count} pika të prishura të kësaj harte u lanë jashtë.",
+  "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",
+  "app.autoLevel.keepHere": "keep the data on this map",
+  "app.autoLevel.unloadData": "unload the data",
+  "app.autoLevel.backTo": "back to {map}",
+  "app.autoLevel.noLevelFor": "The levels folder has no level for {map}."
 }

@@ -22,6 +22,19 @@ export function requestLevel(name: string): void {
   useLevelRequest.setState((s) => ({ name, status: 'pending', nonce: s.nonce + 1 }));
 }
 
+/**
+ * A level put on screen while a request still waits for a level panel to take it (the panel was not open: the Match
+ * tab, say): that level settles it. The one asked for, come some other way (the automatic level), is the request
+ * done; another one, picked by the person, ends it - a request taken up later must never put the old level back
+ * over their pick (2026-12-20: "3DHeat is stuck on Berlin": a restored workspace's level, asked for at the start,
+ * was loaded over the map picked as soon as the level panel opened).
+ */
+export function settleByLevel(levelName: string | null): void {
+  const s = useLevelRequest.getState();
+  if (s.status !== 'pending' || !levelName || !s.name) return;
+  useLevelRequest.setState({ status: sameLevel(s.name, { name: levelName }) ? 'loaded' : 'idle', name: sameLevel(s.name, { name: levelName }) ? s.name : null });
+}
+
 /** Nothing asked for any more. */
 export function clearLevelRequest(): void {
   useLevelRequest.setState((s) => ({ name: null, status: 'idle', nonce: s.nonce + 1 }));

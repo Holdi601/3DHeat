@@ -63,5 +63,10 @@
   "app.autoLevel.unknown": "chuaigh rud éigin ar strae agus é á léamh.",
   "app.autoLevel.dismiss": "OK",
   "app.autoLevel.droppedFar": "Bhí {count} pointe briste den léarscáil seo thart ar {km} km ón gcuid eile. Fágadh amach iad ionas go n-oirfidh an léarscáil don scáileán.",
-  "app.autoLevel.droppedBroken": "Fágadh {count} pointe briste den léarscáil seo amach."
+  "app.autoLevel.droppedBroken": "Fágadh {count} pointe briste den léarscáil seo amach.",
+  "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",
+  "app.autoLevel.keepHere": "keep the data on this map",
+  "app.autoLevel.unloadData": "unload the data",
+  "app.autoLevel.backTo": "back to {map}",
+  "app.autoLevel.noLevelFor": "The levels folder has no level for {map}."
 }

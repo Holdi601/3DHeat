@@ -63,5 +63,10 @@
   "app.autoLevel.unknown": "jokin meni vikaan lukemisessa.",
   "app.autoLevel.dismiss": "OK",
   "app.autoLevel.droppedFar": "{count} rikkinäistä pistettä tässä kartassa oli noin {km} km muista kauempana. Ne jätettiin pois, jotta kartta mahtuu näytölle.",
-  "app.autoLevel.droppedBroken": "{count} rikkinäistä pistettä tässä kartassa jätettiin pois."
+  "app.autoLevel.droppedBroken": "{count} rikkinäistä pistettä tässä kartassa jätettiin pois.",
+  "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",
+  "app.autoLevel.keepHere": "keep the data on this map",
+  "app.autoLevel.unloadData": "unload the data",
+  "app.autoLevel.backTo": "back to {map}",
+  "app.autoLevel.noLevelFor": "The levels folder has no level for {map}."
 }

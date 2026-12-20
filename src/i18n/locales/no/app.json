@@ -63,5 +63,10 @@
   "app.autoLevel.unknown": "noe gikk galt under lesingen.",
   "app.autoLevel.dismiss": "OK",
   "app.autoLevel.droppedFar": "{count} ødelagte punkter på dette kartet lå omtrent {km} km fra resten. De ble utelatt slik at kartet får plass på skjermen.",
-  "app.autoLevel.droppedBroken": "{count} ødelagte punkter på dette kartet ble utelatt."
+  "app.autoLevel.droppedBroken": "{count} ødelagte punkter på dette kartet ble utelatt.",
+  "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",
+  "app.autoLevel.keepHere": "keep the data on this map",
+  "app.autoLevel.unloadData": "unload the data",
+  "app.autoLevel.backTo": "back to {map}",
+  "app.autoLevel.noLevelFor": "The levels folder has no level for {map}."
 }

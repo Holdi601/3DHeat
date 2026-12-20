@@ -63,5 +63,10 @@
   "app.autoLevel.unknown": "ceva a mers prost la citire.",
   "app.autoLevel.dismiss": "OK",
   "app.autoLevel.droppedFar": "{count} puncte stricate ale acestei hărți erau la circa {km} km de restul. Au fost lăsate deoparte ca harta să încapă pe ecran.",
-  "app.autoLevel.droppedBroken": "{count} puncte stricate ale acestei hărți au fost lăsate deoparte."
+  "app.autoLevel.droppedBroken": "{count} puncte stricate ale acestei hărți au fost lăsate deoparte.",
+  "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",
+  "app.autoLevel.keepHere": "keep the data on this map",
+  "app.autoLevel.unloadData": "unload the data",
+  "app.autoLevel.backTo": "back to {map}",
+  "app.autoLevel.noLevelFor": "The levels folder has no level for {map}."
 }

@@ -19,6 +19,7 @@
  * which level was picked, with a way to change it.
  */
 
+import { levelMismatch, stem } from './levelMismatch';
 import { sameData } from '../../state/lineage';
 import { create } from 'zustand';
 import { useEffect } from 'react';
@@ -55,6 +56,8 @@ interface AutoLevelState {
   label: string | null;
   /** The level picked with the data's files, not found by itself: the chip says so. */
   picked?: boolean;
+  /** A level of another map than the data's that the person keeps the data on (the mismatch note is gone for it). */
+  kept?: string | null;
   /** Why the last level could not be loaded, said over the view; null when it was, or none was tried. */
   error: string | null;
   /** The tables' own footers are still being read for the game or map the pick's files did not name; the pick waits. */
@@ -327,6 +330,7 @@ export function AutoLevelChip() {
   const picked = useAutoLevel((s) => s.picked);
   const reading = useAutoLevel((s) => !!s.reading);
   const dropped = useStore((s) => (s.level?.kind === 'model' ? (s.level.droppedVertices ?? null) : null));
+  const kept = useAutoLevel((s) => s.kept ?? null);
 
   useEffect(() => {
     if (!dataset || levelName || status !== 'idle' || !wanted || reading) return;
@@ -351,6 +355,26 @@ export function AutoLevelChip() {
       </div>
     );
   }
+  // Another map picked under data from a known one: said plainly, with the ways on (never put back by itself).
+  const mismatch = levelMismatch(wanted?.map ?? null, levelName, kept);
+  if (dataset && mismatch && status !== 'loading')
+    return (
+      <div className="auto-level auto-level-mismatch" role="status" data-testid="level-mismatch">
+        {t('app.autoLevel.mismatch', { data: wanted!.map!, level: stem(levelName!) })}
+        {' · '}
+        <button type="button" className="link" onClick={() => useAutoLevel.setState({ kept: levelName })} data-testid="level-mismatch-keep">
+          {t('app.autoLevel.keepHere')}
+        </button>
+        {' · '}
+        <button type="button" className="link" onClick={() => void import('../../session/unload').then((m) => m.unloadData())} data-testid="level-mismatch-unload">
+          {t('app.autoLevel.unloadData')}
+        </button>
+        {' · '}
+        <button type="button" className="link" onClick={() => void backToDataMap()} data-testid="level-mismatch-back">
+          {t('app.autoLevel.backTo', { map: wanted!.map! })}
+        </button>
+      </div>
+    );
   if (status !== 'loaded' || !auto || levelName !== auto) return null;
   return (
     <div className="auto-level" data-testid="auto-level">
@@ -362,6 +386,15 @@ export function AutoLevelChip() {
       {dropped && <div data-testid="auto-level-dropped">{droppedNote(dropped)}</div>}
     </div>
   );
+}
+
+/** The data's own map again, from the levels folder. */
+async function backToDataMap(): Promise<void> {
+  const { wanted } = useAutoLevel.getState();
+  if (!wanted?.map) return;
+  const hit = levelForMap(await catalogItems(), wanted.map, wanted.game);
+  if (hit) await loadCatalogLevel(hit, true);
+  else useAutoLevel.setState({ error: t('app.autoLevel.noLevelFor', { map: wanted.map }) });
 }
 
 /** What the level panel and the chip say of a level's vertices left out as broken (`ModelLevel.droppedVertices`). */

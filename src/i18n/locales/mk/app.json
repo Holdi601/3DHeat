@@ -63,5 +63,10 @@
   "app.autoLevel.unknown": "нешто тргна наопаку при читањето.",
   "app.autoLevel.dismiss": "Во ред",
   "app.autoLevel.droppedFar": "{count} расипани точки на оваа карта беа на околу {km} km од останатите. Беа изоставени за картата да собере на екранот.",
-  "app.autoLevel.droppedBroken": "{count} расипани точки на оваа карта беа изоставени."
+  "app.autoLevel.droppedBroken": "{count} расипани точки на оваа карта беа изоставени.",
+  "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",
+  "app.autoLevel.keepHere": "keep the data on this map",
+  "app.autoLevel.unloadData": "unload the data",
+  "app.autoLevel.backTo": "back to {map}",
+  "app.autoLevel.noLevelFor": "The levels folder has no level for {map}."
 }

@@ -63,5 +63,10 @@
   "app.autoLevel.unknown": "під час читання щось пішло не так.",
   "app.autoLevel.dismiss": "Гаразд",
   "app.autoLevel.droppedFar": "{count} зламаних точок цієї карти були приблизно за {km} км від решти. Їх прибрали, щоб карта вмістилася на екрані.",
-  "app.autoLevel.droppedBroken": "{count} зламаних точок цієї карти прибрали."
+  "app.autoLevel.droppedBroken": "{count} зламаних точок цієї карти прибрали.",
+  "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",
+  "app.autoLevel.keepHere": "keep the data on this map",
+  "app.autoLevel.unloadData": "unload the data",
+  "app.autoLevel.backTo": "back to {map}",
+  "app.autoLevel.noLevelFor": "The levels folder has no level for {map}."
 }

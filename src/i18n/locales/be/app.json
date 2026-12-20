@@ -63,5 +63,10 @@
   "app.autoLevel.unknown": "падчас чытання нешта пайшло не так.",
   "app.autoLevel.dismiss": "Добра",
   "app.autoLevel.droppedFar": "{count} зламаных кропак гэтай карты былі прыкладна ў {km} км ад астатніх. Іх прыбралі, каб карта змясцілася на экране.",
-  "app.autoLevel.droppedBroken": "{count} зламаных кропак гэтай карты прыбралі."
+  "app.autoLevel.droppedBroken": "{count} зламаных кропак гэтай карты прыбралі.",
+  "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",
+  "app.autoLevel.keepHere": "keep the data on this map",
+  "app.autoLevel.unloadData": "unload the data",
+  "app.autoLevel.backTo": "back to {map}",
+  "app.autoLevel.noLevelFor": "The levels folder has no level for {map}."
 }

@@ -124,5 +124,10 @@
   "app.loadCard.advanced": "Spalten…",
   "app.loadCard.notNow": "Nicht jetzt",
   "app.loadCard.about": "lädt in etwa {duration}",
-  "app.loadCard.reading": "Dateien werden gelesen"
+  "app.loadCard.reading": "Dateien werden gelesen",
+  "app.autoLevel.mismatch": "Deine Daten sind von {data}, gezeigt wird aber {level}. Die Einheiten stehen dann evtl. an falschen Stellen.",
+  "app.autoLevel.keepHere": "Daten auf dieser Karte lassen",
+  "app.autoLevel.unloadData": "Daten entladen",
+  "app.autoLevel.backTo": "zurück zu {map}",
+  "app.autoLevel.noLevelFor": "Im Level-Ordner gibt es kein Level für {map}."
 }

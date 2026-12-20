@@ -16,7 +16,7 @@ import type { PickedFile } from '../data/filePick';
 import { openPicker } from '../data/filePick';
 import { compareData, handPicked, loadedData, matchDataFiles, useLoadedRefs, type DataRef } from './dataRefs';
 import { filesOfKeptFolder, keptFolderName, pickDataFolder } from './dataFolder';
-import { clearLevelRequest, requestLevel, useLevelRequest } from './levelRequest';
+import { clearLevelRequest, requestLevel, sameLevel, settleByLevel, settleLevelRequest, takeLevelRequest, useLevelRequest } from './levelRequest';
 import { openSession, type LoadReport, type SessionFile } from './sessionFile';
 
 export interface FindResult {
@@ -94,7 +94,30 @@ function follow(): void {
   // The dataset itself, for a view whose file names no data.
   useStore.subscribe((st, prev) => {
     if (st.dataset !== prev.dataset) refresh();
+    // A level put on screen settles a request still waiting for a level panel: never loaded over a pick later.
+    if (st.level !== prev.level) settleByLevel(st.level?.name ?? null);
   });
+}
+
+/**
+ * A level asked for by name, from the levels folder at once, whatever panel is open (a level panel takes a request
+ * only once it is shown: from the Match tab that was when the person opened Map and background to pick another map,
+ * and the old one was then loaded over their pick - "stuck on Berlin", 2026-12-20). Loaded only while no level is
+ * there when it is ready: a map picked meanwhile stands. One the folder lacks waits for a level panel (the library's).
+ */
+async function loadRequestedNow(name: string): Promise<void> {
+  try {
+    const { catalogLevel } = await import('../ui/panels/CatalogSection');
+    const item = await catalogLevel((i) => sameLevel(name, i));
+    const req = useLevelRequest.getState();
+    if (!item || req.status !== 'pending' || !takeLevelRequest(req.nonce)) return;
+    const { loadCatalogLevel } = await import('../ui/panels/autoLevel');
+    await loadCatalogLevel(item);
+    const now = useStore.getState().level;
+    settleLevelRequest(req.nonce, !!now && sameLevel(name, { name: now.name }));
+  } catch {
+    // The panel's way is still there for it.
+  }
 }
 
 /** Opens a session file (`openSession`) and follows it until all it names is here. */
@@ -103,8 +126,10 @@ export async function restoreSession(engine: Engine | null, file: SessionFile, p
   engineRef = engine;
   const report = await openSession(engine, file, packed);
   useSessionOpen.setState({ report, missing: report.missing, pendingView: report.pendingView, viewMissing: report.viewMissing, finding: null, keptFolder: null });
-  if (report.level) requestLevel(report.level);
-  else clearLevelRequest();
+  if (report.level) {
+    requestLevel(report.level);
+    void loadRequestedNow(report.level);
+  } else clearLevelRequest();
   if (report.missing.length) void keptFolderName().then((keptFolder) => useSessionOpen.setState({ keptFolder }));
   // The packed data loads by itself: it came with the file.
   if (packed.length && report.missing.length) handPicked(packed.map((f) => ({ file: f, relativePath: f.name })), true);

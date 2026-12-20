@@ -63,5 +63,10 @@
   "app.autoLevel.unknown": "alguna cosa ha anat malament en llegir-lo.",
   "app.autoLevel.dismiss": "D'acord",
   "app.autoLevel.droppedFar": "{count} punts trencats d'aquest mapa eren a uns {km} km de la resta. S'han deixat fora perquè el mapa càpiga a la pantalla.",
-  "app.autoLevel.droppedBroken": "{count} punts trencats d'aquest mapa s'han deixat fora."
+  "app.autoLevel.droppedBroken": "{count} punts trencats d'aquest mapa s'han deixat fora.",
+  "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",
+  "app.autoLevel.keepHere": "keep the data on this map",
+  "app.autoLevel.unloadData": "unload the data",
+  "app.autoLevel.backTo": "back to {map}",
+  "app.autoLevel.noLevelFor": "The levels folder has no level for {map}."
 }

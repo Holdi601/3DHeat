@@ -124,5 +124,10 @@
   "app.tileHeat.stop": "stop",
   "app.tileHeat.windowLoading": "loading the rows in view",
   "app.tileHeat.windowRows": "{rows} rows in view drawn as rows",
-  "app.tileHeat.about": "Every row is counted into a pyramid of tiles; the view draws coarse tiles far away and finer ones up close. Zoomed in closer than the finest tiles, the rows of the ground in view are loaded and drawn instead."
+  "app.tileHeat.about": "Every row is counted into a pyramid of tiles; the view draws coarse tiles far away and finer ones up close. Zoomed in closer than the finest tiles, the rows of the ground in view are loaded and drawn instead.",
+  "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",
+  "app.autoLevel.keepHere": "keep the data on this map",
+  "app.autoLevel.unloadData": "unload the data",
+  "app.autoLevel.backTo": "back to {map}",
+  "app.autoLevel.noLevelFor": "The levels folder has no level for {map}."
 }

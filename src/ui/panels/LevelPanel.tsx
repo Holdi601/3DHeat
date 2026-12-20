@@ -766,6 +766,9 @@ export function LevelPanel() {
   useEffect(() => {
     if (!levelAsk || !takeLevelRequest(levelAsk)) return;
     const name = useLevelRequest.getState().name ?? '';
+    // Already on screen (the automatic level brought it): nothing loaded again.
+    const on = useStore.getState().level;
+    if (on && sameLevel(name, { name: on.name })) return void settleLevelRequest(levelAsk, true);
     void (async () => {
       let found = false;
       try {

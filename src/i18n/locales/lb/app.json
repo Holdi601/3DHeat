@@ -63,5 +63,10 @@
   "app.autoLevel.unknown": "beim Liese ass eppes schifgaangen.",
   "app.autoLevel.dismiss": "OK",
   "app.autoLevel.droppedFar": "{count} futtis Punkte vun dëser Kaart waren ongeféier {km} km vum Rescht ewech. Si goufen ewechgelooss, dass d'Kaart um Bildschierm Plaz huet.",
-  "app.autoLevel.droppedBroken": "{count} futtis Punkte vun dëser Kaart goufen ewechgelooss."
+  "app.autoLevel.droppedBroken": "{count} futtis Punkte vun dëser Kaart goufen ewechgelooss.",
+  "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",
+  "app.autoLevel.keepHere": "keep the data on this map",
+  "app.autoLevel.unloadData": "unload the data",
+  "app.autoLevel.backTo": "back to {map}",
+  "app.autoLevel.noLevelFor": "The levels folder has no level for {map}."
 }

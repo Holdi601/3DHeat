@@ -63,5 +63,10 @@
   "app.autoLevel.unknown": "読み込み中に問題が起きました。",
   "app.autoLevel.dismiss": "OK",
   "app.autoLevel.droppedFar": "このマップの壊れた点 {count} 個が、ほかの点から約 {km} km も離れていました。マップが画面に収まるように、それらは除外しました。",
-  "app.autoLevel.droppedBroken": "このマップの壊れた点 {count} 個を除外しました。"
+  "app.autoLevel.droppedBroken": "このマップの壊れた点 {count} 個を除外しました。",
+  "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",
+  "app.autoLevel.keepHere": "keep the data on this map",
+  "app.autoLevel.unloadData": "unload the data",
+  "app.autoLevel.backTo": "back to {map}",
+  "app.autoLevel.noLevelFor": "The levels folder has no level for {map}."
 }

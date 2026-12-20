@@ -63,5 +63,10 @@
   "app.autoLevel.unknown": "pri branju je šlo nekaj narobe.",
   "app.autoLevel.dismiss": "V redu",
   "app.autoLevel.droppedFar": "{count} pokvarjenih točk tega zemljevida je bilo približno {km} km stran od ostalih. Izpuščene so bile, da se zemljevid prilega zaslonu.",
-  "app.autoLevel.droppedBroken": "{count} pokvarjenih točk tega zemljevida je bilo izpuščenih."
+  "app.autoLevel.droppedBroken": "{count} pokvarjenih točk tega zemljevida je bilo izpuščenih.",
+  "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",
+  "app.autoLevel.keepHere": "keep the data on this map",
+  "app.autoLevel.unloadData": "unload the data",
+  "app.autoLevel.backTo": "back to {map}",
+  "app.autoLevel.noLevelFor": "The levels folder has no level for {map}."
 }

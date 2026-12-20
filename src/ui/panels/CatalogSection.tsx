@@ -274,7 +274,8 @@ export function CatalogSection({ loadModel }: { loadModel: LoadModel }) {
   const maps = games.find((g) => g.game === game)?.maps ?? [];
   const [pickedMap, setPickedMap] = useState('');
   const map = maps.find((m) => m.item.path === pickedMap) ?? maps.find((m) => m.item.path === selection.level?.id) ?? maps.find((m) => m.item.path === dataLevel?.path) ?? maps[0] ?? null;
-  const onScreen = !!map && selection.level?.id === map.item.path;
+  // On screen only while that level is really there (after Unload the level the pick is still remembered).
+  const onScreen = !!map && selection.level?.id === map.item.path && !!level && sameLevel(level.name, map.item);
 
   return (
     <div className="catalog" data-catalog>

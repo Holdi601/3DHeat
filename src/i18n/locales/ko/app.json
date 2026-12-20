@@ -63,5 +63,10 @@
   "app.autoLevel.unknown": "읽는 동안 문제가 생겼어요.",
   "app.autoLevel.dismiss": "확인",
   "app.autoLevel.droppedFar": "이 지도의 깨진 점 {count}개가 나머지에서 약 {km} km 떨어져 있었어요. 지도가 화면에 들어오도록 빼 두었어요.",
-  "app.autoLevel.droppedBroken": "이 지도의 깨진 점 {count}개를 뺐어요."
+  "app.autoLevel.droppedBroken": "이 지도의 깨진 점 {count}개를 뺐어요.",
+  "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",
+  "app.autoLevel.keepHere": "keep the data on this map",
+  "app.autoLevel.unloadData": "unload the data",
+  "app.autoLevel.backTo": "back to {map}",
+  "app.autoLevel.noLevelFor": "The levels folder has no level for {map}."
 }
