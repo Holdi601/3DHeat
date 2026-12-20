@@ -13,7 +13,10 @@
  * - shot rows with a direction (CS2 `shot`, WoT `shot` and `tracer`, WoWs
  *   `shot` and `torpedo`) as tracers from where they were fired, out to the
  *   matching `impact` (by the `shot` column) or the weapon's range;
- * - `impact`, `explosion` and `flak` rows as bursts;
+ * - `impact`, `explosion` and `flak` rows as bursts - but not an impact row that names a mark left on the
+ *   level (`markKind`: Rainbow Six's bullet holes, scorch and breach marks, thousands a match, written at
+ *   the round's start for those already there): those are marks, not explosions (2026-12-20, R6 replay
+ *   full of orange clouds and grey balls in its rooms);
  * - hit rows on the unit hit (`hit*`, `struck`, `hurt`, `module_destroyed`)
  *   as a flash on it, and death rows as an explosion. Where the data names
  *   the attacker but has no shots (War Thunder), a short burst of tracers is
@@ -322,6 +325,9 @@ function* eventsSteps(d: Dataset, units: number, motion: MotionModel | null, kin
   const weapon = category(d, /^(weapon|ammo|ammunition)$/i);
   // What fired a shot, where the data says: a gun or weapon class, else the weapon or ammunition words.
   const gunWord = category(d, /^(gun|gun.?class|weapon.?class|weapon.?type|battery|ammo.?type)$/i);
+  // A mark left on the level (`markKind`): an impact row naming one is a mark, never a burst.
+  const markKind = category(d, /^mark.?kind$/i);
+  const markEmpty = markKind ? markKind.labels.map((l) => !l.trim()) : null;
   const names = other ? yield* namesOf(d) : null;
 
   // Impacts by shot id, for where a shot ends.
@@ -430,6 +436,7 @@ function* eventsSteps(d: Dataset, units: number, motion: MotionModel | null, kin
     } else if (isMuzzle[id]) {
       e.bursts.push({ t, x: d.px[r], y: d.py[r], z: d.pz[r], r: 1.2, seconds: 0.15, flash: true });
     } else if (isImpact[id]) {
+      if (markKind && !markEmpty![markKind.ids[r]]) continue;
       e.bursts.push({ t, x: d.px[r], y: d.py[r], z: d.pz[r], r: /flak/i.test(labels[id]) ? 6 : 3, seconds: 0.9 });
     } else if (isHit[id] || isDeath[id] || (!hasDeath && isKill[id])) {
       // At the victim, the attacker named; for a kill row at the killer, the other way round.

@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { VertexBuffer } from '../race/geometry';
+import type { AttributeColumn, Dataset } from '../state/types';
+import { CUBE_STRIDE } from '../data/tracks';
+import { MotionModel } from '../figures/motion';
+import { WeaponLayer } from './weapons';
+
+/**
+ * A close-quarters replay's marks on the level (2026-12-20: an R6 round showed orange clouds and grey balls in its
+ * rooms): `impact` rows naming a `markKind` are bullet holes and breach marks, dozens at once - never a burst.
+ * An impact row without one (a shell landing) still bursts.
+ */
+function marks(markKind: (i: number) => string): Dataset {
+  const rows = [
+    { t: 0, ev: 'position' },
+    ...Array.from({ length: 40 }, (_, i) => ({ t: 3 + i * 0.01, ev: 'impact' })),
+    { t: 10, ev: 'position' },
+  ];
+  const n = rows.length;
+  const cat = (name: string, values: string[]): AttributeColumn => {
+    const labels = [...new Set(values)];
+    return { name, kind: 'category', data: Uint32Array.from(values.map((v) => labels.indexOf(v))), min: 0, max: labels.length - 1, categories: labels };
+  };
+  return {
+    id: 'marks',
+    name: 'marks',
+    count: n,
+    px: Float32Array.from(rows, (_, i) => i * 0.1),
+    py: new Float32Array(n).fill(1),
+    pz: new Float32Array(n),
+    time: Float32Array.from(rows, (r) => r.t),
+    personId: new Uint32Array(n),
+    personLabels: ['op'],
+    personShared: null,
+    sessionId: null,
+    lifetime: null,
+    yaw: null,
+    pitch: null,
+    bounds: { minX: -10, minY: 0, minZ: -10, maxX: 10, maxY: 3, maxZ: 10 },
+    timeRange: [0, 10],
+    attrs: [cat('event', rows.map((r) => r.ev)), cat('markKind', rows.map((r, i) => (r.ev === 'impact' ? markKind(i) : '')))],
+  } as unknown as Dataset;
+}
+
+function drawn(d: Dataset, t: number): number {
+  const out = new VertexBuffer();
+  const layer = new WeaponLayer();
+  const view = { t, session: -1, eye: [0, 20, 20] as [number, number, number], pixelSize: () => 0.001, motion: MotionModel.of(d), kindOfRow: () => null, colorOfPerson: () => [1, 1, 1] as [number, number, number] };
+  const live = { cubes: new Float32Array(0), stride: CUBE_STRIDE, count: 0, rows: new Int32Array(0), kinds: [] };
+  for (let i = 0; i < 20 && layer.build(d, view, live, out) === 0; i++) out.reset();
+  return out.count;
+}
+
+describe('marks on the level', () => {
+  it('are no bursts where the row names the mark', () => {
+    expect(drawn(marks(() => '9890127690'), 3.3)).toBe(0);
+  });
+  it('an impact without a mark kind still bursts', () => {
+    expect(drawn(marks(() => ''), 3.3)).toBeGreaterThan(0);
+  });
+});
