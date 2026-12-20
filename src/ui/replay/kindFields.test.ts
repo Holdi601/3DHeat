@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { domainOfWord, isVehicleField, VEHICLE_FIELDS, wrongForDomain } from './kindFields';
+import type { AttributeColumn, Dataset } from '../../state/types';
+import { domainOf, domainOfWord, isVehicleField, VEHICLE_FIELDS, wrongForDomain } from './kindFields';
+
+/** One track a person, each with the given columns' words on its row. */
+function table(cols: Record<string, string[]>): Dataset {
+  const n = Object.values(cols)[0].length;
+  const cat = (name: string, values: string[]): AttributeColumn => {
+    const labels = [...new Set(values)];
+    return { name, kind: 'category', data: Uint32Array.from(values.map((v) => labels.indexOf(v))), min: 0, max: labels.length - 1, categories: labels };
+  };
+  return {
+    id: 'k', name: 'k', count: n, px: new Float32Array(n), py: new Float32Array(n), pz: new Float32Array(n),
+    time: Float32Array.from({ length: n }, (_, i) => i), personId: Uint32Array.from({ length: n }, (_, i) => i),
+    personLabels: Array.from({ length: n }, (_, i) => `p${i}`), personShared: null, sessionId: null,
+    attrs: Object.entries(cols).map(([k, v]) => cat(k, v)),
+  } as unknown as Dataset;
+}
 
 describe('a unit card by what the unit is', () => {
   it("reads the kind words games use", () => {
@@ -18,5 +34,19 @@ describe('a unit card by what the unit is', () => {
     for (const f of ['gs', 'heading', 'hitsTaken', 'vehicleInfo']) expect(wrongForDomain(f, 'ground')).toBe(false);
     expect(wrongForDomain('turretHeading', 'air')).toBe(true);
     expect(VEHICLE_FIELDS.every(isVehicleField)).toBe(true);
+  });
+
+  it("knows a World of Warships ship by its class or its ship index, an aircraft carrier too (2026-12: a battleship's card showed Mach and G)", () => {
+    expect(domainOfWord('aircraft carrier')).toBe('sea');
+    expect(domainOfWord('armoured personnel carrier')).not.toBe('sea');
+    expect(domainOf(table({ type: ['battleship', 'aircraft carrier', 'submarine'] }), 1)).toBe('sea');
+    // No class column (not loaded yet, or not written): the ship index says it.
+    const d = table({ vehicle: ['PJSB006-Fuso-1943', 'PGSC107-Yorck', 'la-7x'] });
+    expect([0, 1].map((p) => domainOf(d, p))).toEqual(['sea', 'sea']);
+  });
+
+  it("shows a ship's turn rate and radius, not its airspeed", () => {
+    for (const f of ['turnRate', 'turnRadius', 'gs', 'heading', 'course', 'health']) expect(wrongForDomain(f, 'sea')).toBe(false);
+    for (const f of ['ias', 'cas', 'tas', 'mach', 'g', 'energy', 'energyRate', 'alt']) expect(wrongForDomain(f, 'sea')).toBe(true);
   });
 });

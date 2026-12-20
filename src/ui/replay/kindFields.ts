@@ -30,7 +30,7 @@ export function isVehicleField(id: string): boolean {
 }
 
 /** Flight fields a ground unit or a ship never shows. */
-const FLIGHT_ONLY = new Set(['alt', 'agl', 'tas', 'ias', 'cas', 'mach', 'vs', 'pitch', 'roll', 'aoa', 'aos', 'g', 'gLong', 'gLat', 'turnRate', 'turnRadius', 'energy', 'energyRate', 'afterburner', 'flaps', 'gear', 'airbrakes', 'tailhook', 'rotor', 'altDiff']);
+const FLIGHT_ONLY = new Set(['alt', 'agl', 'tas', 'ias', 'cas', 'mach', 'vs', 'pitch', 'roll', 'aoa', 'aos', 'g', 'gLong', 'gLat', 'energy', 'energyRate', 'afterburner', 'flaps', 'gear', 'airbrakes', 'tailhook', 'rotor', 'altDiff']);
 
 /** Whether a field means nothing for a unit of `domain` (a tank's Mach number). */
 export function wrongForDomain(id: string, domain: Domain): boolean {
@@ -39,13 +39,15 @@ export function wrongForDomain(id: string, domain: Domain): boolean {
 }
 
 const AIR = /aircraft|airplane|plane|fighter|bomber|attacker|assault|interceptor|heli|drone|uav|jet|glider|^air$/i;
-const SEA = /ship|boat|destroyer|cruiser|frigate|battleship|submarine|naval|carrier|corvette|barge|torpedo_?boat|^sea$/i;
+const SEA = /ship|boat|destroyer|cruiser|frigate|battleship|submarine|naval|aircraft.?carrier|^carrier$|corvette|barge|torpedo_?boat|^sea$/i;
 const GROUND = /tank|spaa|apc|ifv|ground|vehicle|truck|car\b|artillery|atgm|howitzer|tank_?destroyer|spg|armou?r|infantry|soldier|static/i;
 
 /** A kind or type word's domain, null when it says none. */
 export function domainOfWord(word: string): Domain | null {
   const w = word.trim();
   if (!w) return null;
+  // An aircraft carrier is a ship.
+  if (/aircraft.?carrier/i.test(w)) return 'sea';
   if (AIR.test(w)) return 'air';
   if (SEA.test(w)) return 'sea';
   if (GROUND.test(w)) return 'ground';
@@ -64,6 +66,9 @@ function category(d: Dataset, names: string[]): ((row: number) => string) | null
   return null;
 }
 
+/** A World of Warships ship's index (PGSC107-Yorck, PJSB006-Fuso-1943): P, nation, S, class, number. */
+const WOWS_SHIP = /^P[A-Z]S[ABCDSX]\d{3}/;
+
 const domains = new WeakMap<Dataset, Map<number, Domain>>();
 
 /** A track's domain: air (also where nothing says), ground or sea. */
@@ -75,15 +80,21 @@ export function domainOf(d: Dataset, person: number): Domain {
   const row = firstRow(d, person);
   let out: Domain | null = null;
   if (row >= 0) {
-    out = domainOfWord(category(d, ['kind'])?.(row) ?? '') ?? domainOfWord(category(d, ['type'])?.(row) ?? '');
+    out =
+      domainOfWord(category(d, ['kind'])?.(row) ?? '') ??
+      domainOfWord(category(d, ['type'])?.(row) ?? '') ??
+      // The page's own class of the vehicle (`canonical.ts`), where it worked one out.
+      domainOfWord(category(d, ['Vehicle class'])?.(row) ?? '');
     if (!out) {
       const id = category(d, ['Vehicle', 'vehicle'])?.(row) ?? '';
       const item = id ? catalogItem(id) : undefined;
-      out = item ? domainOfWord(item.domain ?? '') : null;
+      out = item ? domainOfWord(item.domain ?? '') : WOWS_SHIP.test(id) ? 'sea' : null;
     }
   }
-  m.set(person, out ?? 'air');
-  return out ?? 'air';
+  // Nothing says (yet: a column may still be loading): air, not kept, so a later answer counts.
+  if (!out) return 'air';
+  m.set(person, out);
+  return out;
 }
 
 /** A track's first row; -1 for none. */

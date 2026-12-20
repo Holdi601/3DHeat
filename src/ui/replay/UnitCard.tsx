@@ -124,19 +124,21 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
     const refTr = !second && r.follow !== null && r.followUnit !== unit.key ? engine.liveTracks.find((x) => x.person === r.follow) : undefined;
     let html = '';
     if (tr) {
+      const dom = domainOf(dataset, tr.person);
+      const prefs = unitPrefs();
       const c = {
         d: dataset,
         unit,
         person: tr.person,
         time: now,
         session: useStore.getState().team.session,
-        units: unitPrefs(),
+        // A ship's speed in knots, as at sea.
+        units: dom === 'sea' ? { ...prefs, speed: 'kt' as const } : prefs,
         pos: tr,
         k,
         ref: refTr ? { person: refTr.person, pos: refTr } : null,
         groundAt: groundProbe(engine, dataset),
       };
-      const dom = domainOf(dataset, tr.person);
       for (const f of inFieldOrder(cardFieldsOf(dom, r))) {
         // Only what this data can have: no row of dashes for a recording without fuel, no Mach number for a tank.
         if (f === 'name' || !fields.includes(f) || wrongForDomain(f, dom)) continue;
