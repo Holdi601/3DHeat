@@ -105,7 +105,7 @@ describe('the board tools', () => {
     key('Backspace');
     expect(st().draft!.points).toHaveLength(2);
     // Picking another tool finishes what was drawn instead of losing it.
-    key('Digit1');
+    key('KeyV');
     expect(st().tool).toBe('select');
     expect(st().plan.arrows[0].points).toHaveLength(2);
   });
@@ -170,27 +170,37 @@ describe('the board tools', () => {
     expect(st().tool).toBe('select');
   });
 
-  it('picks every tool by its digit and its letter', () => {
-    const want: [string, string, string][] = [
-      ['Digit2', 'KeyP', 'place'],
-      ['Digit3', 'KeyL', 'waypoints'],
-      ['Digit4', 'KeyH', 'throw'],
-      ['Digit5', 'KeyO', 'area'],
-      ['Digit6', 'KeyN', 'note'],
-      ['Digit8', 'KeyX', 'erase'],
-      ['Digit9', 'KeyU', 'measure'],
-      ['Digit1', 'KeyV', 'select'],
+  it('picks every tool by its letter; the digits pick none (they are the heat keys on every tab)', () => {
+    const want: [string, string][] = [
+      ['KeyP', 'place'],
+      ['KeyL', 'waypoints'],
+      ['KeyH', 'throw'],
+      ['KeyO', 'area'],
+      ['KeyN', 'note'],
+      ['KeyB', 'draw'],
+      ['KeyX', 'erase'],
+      ['KeyU', 'measure'],
+      ['KeyV', 'select'],
     ];
-    for (const [digit, letter, tool] of want) {
-      key('Digit1');
-      key(digit);
-      expect(st().tool).toBe(tool);
-      key('Digit1');
+    for (const [letter, tool] of want) {
+      key('KeyV');
       key(letter);
       expect(st().tool).toBe(tool);
     }
+    // The marking keys, as on every tab: Shift+B the note, B again the next Draw shape.
+    key('KeyB', { shift: true });
+    expect(st().tool).toBe('note');
+    key('KeyB');
+    const kind = st().drawStyle.kind;
+    key('KeyB');
+    expect(st().tool).toBe('draw');
+    expect(st().drawStyle.kind).not.toBe(kind);
+    for (const d of ['Digit1', 'Digit2', 'Digit7', 'Digit9']) {
+      key('KeyV');
+      expect(key(d).handled).toBe(false);
+      expect(st().tool).toBe('select');
+    }
     // Not with Ctrl: Ctrl+V and the like stay the browser's.
-    key('Digit1');
     expect(key('KeyP', { ctrl: true }).handled).toBe(false);
     expect(st().tool).toBe('select');
   });

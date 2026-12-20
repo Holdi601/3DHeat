@@ -44,7 +44,7 @@ describe('the pen width (user test 2026-12-12, T4)', () => {
 
 describe('the Draw tool', () => {
   it('draws a freehand stroke from a drag, a point every half width, in one undo step', () => {
-    press('Digit7');
+    press('KeyB');
     expect(st().tool).toBe('draw');
     st().beginStroke(at(0, 0));
     // 25 m in CS2's game units.

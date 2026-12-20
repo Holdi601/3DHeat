@@ -3237,7 +3237,7 @@ export class Engine {
       // As the GPU tracks draw it: true size, or as big as it takes to stay `figurePixels` long on screen.
       const longest = trackFloats(store.trackData)[i * TRACK_U32 + 4];
       const c = this.camPos;
-      const h = this.canvas.clientHeight || 1;
+      const h = this.cssSize()[1] || 1;
       const ps = this.camera.projection === 'orthographic' ? this.camera.orthoHeight / h : Math.hypot(x - c[0], y - c[1], z - c[2]) / Math.max(1e-6, h / (2 * Math.tan((useStore.getState().camera.fov * Math.PI) / 360)));
       scale = Math.max(Math.max(0.01, team.figureScale), longest > 0 ? (team.figurePixels * ps) / (longest * units) : 0);
     } else {
