@@ -1668,6 +1668,161 @@ fn draws_world_heat_offscreen() {
     assert!(error.is_none(), "validation error: {error:?}");
 }
 
+/// User 2026-12-20: in a session, a video member looking round changed the host's own bars and
+/// cloud (the host's camera stood still). The bars' and the cloud's pictures were the renderer's,
+/// not each view's: a member's view drew its bars and cloud into them, and the host's next frame
+/// laid the member's over its own picture. Each view keeps its own now, and a member's view never
+/// bins, publishes or folds the host's grid.
+#[test]
+fn a_member_camera_leaves_the_hosts_bars_and_cloud_alone() {
+    let required = std::env::var("HEAT3D_GPU_SMOKE").is_ok_and(|v| v == "1");
+    let adapter = match heat3d_viewport::viewport::adapter(None) {
+        Ok((_, a, _)) => a,
+        Err(e) => {
+            assert!(!required, "HEAT3D_GPU_SMOKE=1 but no adapter: {e:#}");
+            return;
+        }
+    };
+    if !required && matches!(adapter.get_info().device_type, wgpu::DeviceType::Cpu | wgpu::DeviceType::VirtualGpu | wgpu::DeviceType::Other) {
+        return;
+    }
+    let mut r = Renderer::new(&adapter, wgpu::TextureFormat::Rgba8Unorm).expect("renderer");
+    let scope = r.device.push_error_scope(wgpu::ErrorFilter::Validation);
+    r.clear_dataset(false);
+    let c = chunk().upload(&r.device).expect("fits the card");
+    r.add_chunk(c);
+    let mut vertices = Vec::new();
+    for (x, z) in [(0.0f32, 0.0f32), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)] {
+        vertices.extend_from_slice(&[x, 0.4, z, 0.0, 1.0, 0.0]);
+    }
+    r.set_level(Some(&LevelMesh { vertices, colours: None, uvs: None, uv_tiles: None, tile_rects: None, indices: vec![0, 1, 2, 0, 2, 3], structure: vec![], glass: vec![], edges: vec![], water: vec![], bounds: [0.0; 6] }));
+    let target = |r: &Renderer, w: u32, h: u32| {
+        let t = r.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("out"),
+            size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let v = t.create_view(&Default::default());
+        (t, v)
+    };
+    let (out, view) = target(&r, SIDE, SIDE);
+    for _ in 0..600 {
+        if r.world_heat_ready().is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    assert_eq!(r.world_heat_ready(), Some(true), "the world heat's pipelines made");
+    let all = WORLD_RESET | WORLD_PUBLISH;
+    let bars_look = WorldBars { hex: true, height: 1.0, sharpness: 2.5, ground: None, log: false, glow_from: 0.9, glow: 1.0, one_row: 0.0, span: 0.0 };
+    for (kind, volume, grid) in [("bars", false, 11u32), ("cloud", true, 12u32)] {
+        let mut first = world_packet();
+        // A ramp from blue to red (all white is the level's colour too: nothing to tell apart).
+        let mut lut = Vec::with_capacity((LUT_WIDTH * LUT_HEIGHT * 4) as usize);
+        for _ in 0..LUT_HEIGHT {
+            for i in 0..LUT_WIDTH {
+                let t = (i * 255 / (LUT_WIDTH - 1).max(1)) as u8;
+                lut.extend_from_slice(&[t, 40, 255 - t, 255]);
+            }
+        }
+        first.color_lut = Some(lut);
+        let mut w = world(volume, all | if volume { WORLD_UNIFORM_Y } else { 0 }, grid, if volume { 20 } else { 6 }, 1, 3, if volume { 3 } else { 2 });
+        if !volume {
+            w.bars = Some(bars_look);
+        }
+        first.world = Some(w);
+        r.draw(&[first.clone()], &view, (SIDE, SIDE), false);
+        for _ in 0..20 {
+            if !r.world_heat_folding() {
+                break;
+            }
+            r.draw(&[], &view, (SIDE, SIDE), false);
+        }
+        // The host's view again, nothing new to take: its picture.
+        let mut shown = first.clone();
+        shown.seq += 1;
+        {
+            let w = shown.world.as_mut().unwrap();
+            w.flags &= WORLD_UNIFORM_Y;
+            w.plan.clear();
+            w.edges = None;
+            w.fold = None;
+        }
+        r.draw(&[shown.clone()], &view, (SIDE, SIDE), false);
+        let before = read_back(&r, &out);
+        let lit = before.chunks_exact(4).filter(|px| px[..3] != before[..3]).count();
+        eprintln!("{kind}: {lit} pixels differ from the corner; shown {} bars {} swaps {}", r.world_heat.cloud_shown, r.world_heat.bars_shown, r.world_heat.swaps);
+        assert!(before.chunks_exact(4).any(|px| px[..3] != before[..3]), "{kind}: the host's picture shows something");
+        let (swaps, publishes) = (r.world_heat.swaps, r.world_heat.publishes);
+        // A member looks round from cameras of its own, at a size of its own.
+        let mut state = heat3d_viewport::renderer::member_view::ViewState::default();
+        let (_mt, member_view) = target(&r, SIDE / 2, SIDE * 3 / 4);
+        for k in 0..4 {
+            let a = k as f32 * 0.7;
+            let (s, c) = (a.sin(), a.cos());
+            let cam = heat3d_viewport::MemberCamera {
+                view: [c, 0.0, s, 0.0, 0.0, 1.0, 0.0, 0.0, -s, 0.0, c, 0.0, -0.4, -0.6, -2.0 - 0.3 * k as f32, 1.0],
+                fov: 50.0,
+                ortho: false,
+                ortho_height: 0.0,
+                width: SIDE / 2,
+                height: SIDE * 3 / 4,
+                follow_host: false,
+                detail: 0.0,
+            };
+            let mp = r.member_packet(&cam, 0).expect("a member's packet");
+            r.draw_member(&mut state, &mp, &member_view, (SIDE / 2, SIDE * 3 / 4));
+        }
+        assert_eq!((r.world_heat.swaps, r.world_heat.publishes), (swaps, publishes), "{kind}: a member's view folded or published the host's grid");
+        // The host's next frame lays its picture together again without drawing its heat
+        // (composite only: a hover, a label): the host's own bars and cloud, not the member's.
+        let mut again = shown.clone();
+        again.seq += 1;
+        again.frame.as_mut().unwrap()[F_COMPOSITE_ONLY] = 1.0;
+        r.draw(&[again], &view, (SIDE, SIDE), false);
+        let after = read_back(&r, &out);
+        let d = mean_diff(&before, &after);
+        eprintln!("{kind}: host picture before vs after the member looked round: {d:.4}");
+        assert!(d < 0.01, "{kind}: the member's camera changed the host's picture by {d:.4} a channel");
+        // And drawn whole again (the host's camera unchanged): the same picture still.
+        let mut redraw = shown.clone();
+        redraw.seq += 3;
+        r.draw(&[redraw], &view, (SIDE, SIDE), false);
+        let whole = read_back(&r, &out);
+        let d = mean_diff(&before, &whole);
+        assert!(d < 0.01, "{kind}: the host's picture drawn again differs by {d:.4} a channel");
+    }
+    // The spots too: the host's heat drawn, a member looks round, the host lays its picture together again.
+    let mut spots = world_packet();
+    spots.seq = 100;
+    spots.color_lut = None;
+    r.draw(&[spots.clone()], &view, (SIDE, SIDE), false);
+    let before = read_back(&r, &out);
+    let mut state = heat3d_viewport::renderer::member_view::ViewState::default();
+    let (_mt, member_view) = target(&r, SIDE / 2, SIDE * 3 / 4);
+    let cam = heat3d_viewport::MemberCamera { view: [0.8, 0.0, 0.6, 0.0, 0.0, 1.0, 0.0, 0.0, -0.6, 0.0, 0.8, 0.0, -0.4, -0.6, -2.5, 1.0], fov: 50.0, ortho: false, ortho_height: 0.0, width: SIDE / 2, height: SIDE * 3 / 4, follow_host: false, detail: 0.0 };
+    let mp = r.member_packet(&cam, 0).expect("a member's packet");
+    r.draw_member(&mut state, &mp, &member_view, (SIDE / 2, SIDE * 3 / 4));
+    if let Some(redo) = r.take_heat_redo() {
+        r.draw(&[redo], &view, (SIDE, SIDE), false);
+    }
+    let mut again = spots.clone();
+    again.seq += 1;
+    again.plan.clear();
+    again.frame.as_mut().unwrap()[F_COMPOSITE_ONLY] = 1.0;
+    r.draw(&[again], &view, (SIDE, SIDE), false);
+    let d = mean_diff(&before, &read_back(&r, &out));
+    eprintln!("spots: host picture before vs after the member looked round: {d:.4}");
+    assert!(d < 0.01, "spots: the member's camera changed the host's picture by {d:.4} a channel");
+    let error = pollster::block_on(scope.pop());
+    assert!(error.is_none(), "validation error: {error:?}");
+}
+
 /// The runtime safety net: a lost device is said in `Renderer::lost` (the viewport then stops
 /// drawing and the page's web engine takes over), and a snapshot marked lost stays so.
 #[test]

@@ -139,6 +139,8 @@ pub struct ViewState {
     prepared: (u32, u32),
     /// The tactical display's textures at this view's size (`Post::swap_targets`).
     post: crate::post::PostTargets,
+    /// The cloud's and the bars' pictures (`WorldViewTargets`): a member's are never the host's.
+    world: super::world_heat::WorldViewTargets,
 }
 
 impl Default for ViewState {
@@ -165,6 +167,7 @@ impl Default for ViewState {
             seen_size: (0, 0),
             prepared: (0, 0),
             post: Default::default(),
+            world: Default::default(),
         }
     }
 }
@@ -443,6 +446,7 @@ impl Renderer {
         std::mem::swap(&mut self.occ.layers, &mut s.occ_layers);
         std::mem::swap(&mut self.occ.layers_size, &mut s.occ_size);
         std::mem::swap(&mut self.modes.field, &mut s.dir_field);
+        self.world_heat.swap_view(&mut s.world);
         if let Some(b) = self.bin.as_mut() {
             std::mem::swap(&mut b.grid, &mut s.grid);
             std::mem::swap(&mut b.bins, &mut s.bins);

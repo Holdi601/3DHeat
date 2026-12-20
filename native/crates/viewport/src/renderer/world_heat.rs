@@ -136,14 +136,28 @@ struct Bars {
     args: wgpu::Buffer,
     meter: (wgpu::Texture, wgpu::TextureView),
     size: (u32, u32),
-    /// The targets at the picture's size.
-    colour: Option<BarTargets>,
     /// The halo's strength last drawn (0: none).
     halo: f32,
     /// What the list was folded from: the field shown, the layout, the ground, the radius.
     key: Option<(u32, u32, u32, u32, u32, u32)>,
     verts: u32,
 }
+
+/// What each view (the host's, every video member's) draws its cloud and bars into, and whether
+/// its last frame did: swapped in with the rest of a member's view (`member_view.rs`). Kept on the
+/// renderer, a member looking round drew its cloud and bars into the host's, and the host's next
+/// frame that only laid its picture together showed the member's (user 2026-12-20).
+#[derive(Default)]
+pub struct WorldViewTargets {
+    cloud: Option<CloudTargets>,
+    cloud_shown: bool,
+    cloud_fade: f32,
+    bars: Option<BarTargets>,
+    bars_shown: bool,
+}
+
+/// The cloud's colour and meter targets, at the heat target's size.
+type CloudTargets = ((u32, u32), wgpu::TextureView, wgpu::Texture, wgpu::TextureView, wgpu::Texture);
 
 /// The bars' targets: the resolved colour and glow, the multisampled colour, glow and depth drawn into,
 /// and the glow a quarter the size (the halo's).
@@ -269,13 +283,15 @@ pub struct WorldHeat {
     pub swaps: u32,
     pub publishes: u32,
     /// The cloud's colour and meter targets, at the heat target's size.
-    cloud: Option<((u32, u32), wgpu::TextureView, wgpu::Texture, wgpu::TextureView, wgpu::Texture)>,
+    cloud: Option<CloudTargets>,
     /// The cloud was drawn on the last frame that drew: the composite lays it over the picture.
     pub cloud_shown: bool,
     /// How far the cloud has faded in over the sprites, 0..1.
     cloud_fade: f32,
     /// The bars' list, meter and targets (`world_bars`), and whether they are what the composite lays over.
     bars: Option<Bars>,
+    /// The bars' targets at the picture's size (each view its own, `WorldViewTargets`).
+    bar_targets: Option<BarTargets>,
     pub bars_shown: bool,
     /// The largest grid buffer binding and 3D texture side (`worldHeatLimits`).
     pub max_binding: u64,
@@ -336,6 +352,7 @@ impl WorldHeat {
             cloud_shown: false,
             cloud_fade: 1.0,
             bars: None,
+            bar_targets: None,
             bars_shown: false,
             max_binding: (l.max_storage_buffer_binding_size as u64).min(l.max_buffer_size),
             // At most WebGPU's default side (D3D12's own limit), as the web engine's grid has it: the
@@ -346,6 +363,16 @@ impl WorldHeat {
             brick_upload: None,
             brick_done: (0, 0),
         }
+    }
+
+    /// Puts a view's cloud and bars targets in place of these (and these into `s`): the grid, the
+    /// field and the bars' list are the world's, the same for every camera.
+    pub(super) fn swap_view(&mut self, s: &mut WorldViewTargets) {
+        std::mem::swap(&mut self.cloud, &mut s.cloud);
+        std::mem::swap(&mut self.cloud_shown, &mut s.cloud_shown);
+        std::mem::swap(&mut self.cloud_fade, &mut s.cloud_fade);
+        std::mem::swap(&mut self.bar_targets, &mut s.bars);
+        std::mem::swap(&mut self.bars_shown, &mut s.bars_shown);
     }
 
     /// The pipelines are made: Some(true), or failed: Some(false); None while they are being made.
@@ -571,7 +598,7 @@ impl WorldHeat {
         // The bars' halo round what glows; the cloud has none (its own texture bound in its place, strength 0).
         let (view, halo, k) = if self.bars_shown {
             let b = self.bars.as_ref()?;
-            let c = b.colour.as_ref()?;
+            let c = self.bar_targets.as_ref()?;
             let (hw, hh) = (c.halo.0.width() as f32, c.halo.0.height() as f32);
             (&c.colour.1, &c.halo.1, [self.cloud_fade, b.halo, 1.0 / hw, 1.0 / hh])
         } else {
@@ -708,6 +735,11 @@ impl Renderer {
         }
         if let Some(f) = &w.fold {
             self.world_heat.weights = Some(f.clone());
+        }
+        // A member's view (`member_view.rs`) shows the host's field from its own camera: it never
+        // bins, publishes or makes the grid again (the rows waiting for their columns included).
+        if self.member_drawing {
+            return self.world_heat.pipes().is_some() && self.world_heat.build.as_ref().is_some_and(|b| b.geo.id == w.grid_id && b.geo.channels == w.channels);
         }
         if self.world_heat.pipes().is_none() || !self.world_heat.ensure(&self.device, w) {
             return false;
@@ -1049,7 +1081,6 @@ impl Renderer {
         let size = (self.width.max(1), self.height.max(1));
         let dev = &self.device;
         if self.world_heat.bars.as_ref().is_none_or(|b| b.cap < count || b.size != (bnx, bnz)) {
-            let colour = self.world_heat.bars.take().and_then(|b| b.colour);
             let list = dev.create_buffer(&wgpu::BufferDescriptor { label: Some("bars"), size: (count * BAR_BYTES as u64).max(64), usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
             let args = dev.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("bars draw"),
@@ -1058,10 +1089,9 @@ impl Renderer {
                 mapped_at_creation: false,
             });
             let meter = tex2d(dev, "bars meter", bnx, bnz, METER_FORMAT, wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::TEXTURE_BINDING);
-            self.world_heat.bars = Some(Bars { list, cap: count, args, meter, size: (bnx, bnz), colour, halo: 0.0, key: None, verts: 0 });
+            self.world_heat.bars = Some(Bars { list, cap: count, args, meter, size: (bnx, bnz), halo: 0.0, key: None, verts: 0 });
         }
-        let b = self.world_heat.bars.as_mut().unwrap();
-        if b.colour.as_ref().is_none_or(|c| c.size != size) {
+        if self.world_heat.bar_targets.as_ref().is_none_or(|c| c.size != size) {
             let shown = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
             let ms = |label: &str, format| {
                 dev.create_texture(&wgpu::TextureDescriptor {
@@ -1077,7 +1107,7 @@ impl Renderer {
                 .create_view(&Default::default())
             };
             let hs = (size.0.div_ceil(BARS_HALO_SCALE).max(1), size.1.div_ceil(BARS_HALO_SCALE).max(1));
-            b.colour = Some(BarTargets {
+            self.world_heat.bar_targets = Some(BarTargets {
                 size,
                 colour: tex2d(dev, "bars", size.0, size.1, CLOUD_FORMAT, shown),
                 glow: tex2d(dev, "bars glow", size.0, size.1, CLOUD_FORMAT, shown),
@@ -1087,6 +1117,7 @@ impl Renderer {
                 halo: tex2d(dev, "bars halo", hs.0, hs.1, CLOUD_FORMAT, shown),
             });
         }
+        let b = self.world_heat.bars.as_mut().unwrap();
         let verts = if look.hex { BAR_HEX_VERTS } else { BAR_COLUMN_VERTS };
         let key = (self.world_heat.swaps, k, bnx, bnz | (look.hex as u32) << 31, look.ground.map_or(u32::MAX, f32::to_bits), w.radius.to_bits());
         if b.key != Some(key) {
@@ -1117,7 +1148,7 @@ impl Renderer {
             b.verts = verts;
             self.queue.write_buffer(&b.args, 0, bytemuck::cast_slice(&[verts]));
         }
-        let c = b.colour.as_ref().unwrap();
+        let c = self.world_heat.bar_targets.as_ref().unwrap();
         let o = [f[F_ORIGIN] as f64, f[F_ORIGIN + 1] as f64, f[F_ORIGIN + 2] as f64];
         let mut v = [0f32; BARS_VIEW_BYTES as usize / 4];
         v[..16].copy_from_slice(&f[F_VIEW_PROJ_REL..F_VIEW_PROJ_REL + 16]);
@@ -1229,7 +1260,8 @@ impl Renderer {
     /// under it stand in; while the first fades in, the paint is mixed over them and they fade out
     /// under the cloud.
     pub(super) fn world_show(&mut self, encoder: &mut wgpu::CommandEncoder, p: &Packet, w: &WorldFrame) {
-        if self.world_heat.folding() {
+        // The fold runs on the host's frames only: a member's never moves it on.
+        if self.world_heat.folding() && !self.member_drawing {
             self.world_heat.step(&self.device, &mut self.ring, encoder);
         }
         self.binned = false;

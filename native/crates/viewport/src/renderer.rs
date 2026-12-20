@@ -1907,7 +1907,11 @@ impl Renderer {
                     if later.is_none() {
                         self.draw_heat(&mut encoder, p, false);
                         // Drawn whole (not onto earlier heat): it can be drawn again as it was.
-                        self.last_heat = (p.f(F_ACCUM) as u32 == 0 && self.binned).then(|| (p.clone(), self.bin.as_ref().map_or(0, |b| b.list_need)));
+                        // The host's own only: a member's packet kept here was drawn again into the host's
+                        // heat from the member's camera (`take_heat_redo`).
+                        if !self.member_drawing {
+                            self.last_heat = (p.f(F_ACCUM) as u32 == 0 && self.binned).then(|| (p.clone(), self.bin.as_ref().map_or(0, |b| b.list_need)));
+                        }
                     }
                     // The direction field is cleared by the later packet only where it draws one.
                     if p.f(F_DIR_FIELD) > 0.0 && !later.is_some_and(|r| packets[r].f(F_DIR_FIELD) > 0.0) {
