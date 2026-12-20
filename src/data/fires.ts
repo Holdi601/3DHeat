@@ -4,7 +4,7 @@
  * (`figures/fires.ts`) can draw flames and smoke on it, a wreck's too.
  *
  * What says so, in any dataset: an event row at the thing whose label is
- * `fire_on` (or `fire`, `burning`, `on_fire`) and the matching `fire_off`
+ * `fire_on` (or `burning`, `on_fire`; never a bare `fire`, a gun firing) and the matching `fire_off`
  * (`extinguished`, `fire_out`) - by a `fireId` column where there is one,
  * else the oldest fire still burning. Where the fire is: `fireLocalX/Y/Z`, in
  * the thing's own frame (forward, up, right; metres), as War Thunder's
@@ -22,7 +22,11 @@ import type { AttributeColumn, Dataset } from '../state/types';
 import { personRowsSteps } from './flight';
 import { markSlicePending, runSlice, sliceLeft, type SliceJob } from './slices';
 
-export const FIRE_ON = /^(fire_on|on_fire|burning|fire)$/i;
+/**
+ * A fire starts. Not a bare `fire`: that is a gun firing in most data (Squad's demos, the synthetic matches, the
+ * canonical event kinds, `data/canonical.ts`), and read as a fire every unit that shot burned to the end of its track.
+ */
+export const FIRE_ON = /^(fire_on|on_fire|burning|catch_fire|fire_started)$/i;
 export const FIRE_OFF = /^(fire_off|fire_out|extinguished)$/i;
 export const FLOOD_ON = /^(flood_on|flooding_on|flooding|flood)$/i;
 export const FLOOD_OFF = /^(flood_off|flooding_off|flood_out)$/i;

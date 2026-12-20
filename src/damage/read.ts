@@ -95,7 +95,8 @@ const list = (s: string): string[] =>
 /* The events, by what the row is. */
 const VICTIM_DAMAGE = /^(hurt|player_hurt|damage|damaged|hit|wound|wounded|struck|hit_?part|impact_taken|damage_taken)$/i;
 const SHOOTER_HIT = /^(shot|impact)$/i;
-const FIRE_ON = /^(fire_on|on_fire|burning|fire)$/i;
+/** A fire starts; not a bare `fire` (a gun firing in most data, `data/fires.ts` FIRE_ON). */
+const FIRE_ON = /^(fire_on|on_fire|burning|catch_fire|fire_started)$/i;
 const FIRE_OFF = /^(fire_off|fire_out|extinguished)$/i;
 const FLOOD_ON = /^(flood_on|flooding_on|flooding|leak_on)$/i;
 const FLOOD_OFF = /^(flood_off|flooding_off|flood_out|leak_off)$/i;

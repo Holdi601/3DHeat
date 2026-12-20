@@ -83,13 +83,17 @@ describe('fires', () => {
   });
 
   it('pairs oldest first where the data has no fire id', () => {
-    const rows: Row[] = [...track(0, 30), { p: 0, t: 5, event: 'burning' }, { p: 0, t: 6, event: 'fire' }, { p: 0, t: 9, event: 'extinguished' }];
+    const rows: Row[] = [...track(0, 30), { p: 0, t: 5, event: 'burning' }, { p: 0, t: 6, event: 'on_fire' }, { p: 0, t: 9, event: 'extinguished' }];
     const f = firesOf(dataset(rows, 1));
     expect(Array.from(f.to)).toEqual([9, 30]);
   });
 
   it('has none without fire rows', () => {
     expect(firesOf(dataset([...track(0, 5), { p: 0, t: 2, event: 'fire_start' }], 1)).count).toBe(0);
+  });
+
+  it('reads no fire from a gun firing: a bare `fire` row is a shot (Squad, the synthetic matches)', () => {
+    expect(firesOf(dataset([...track(0, 30), { p: 0, t: 2, event: 'fire' }, { p: 0, t: 3, event: 'fire' }], 1)).count).toBe(0);
   });
 });
 
