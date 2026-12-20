@@ -67,7 +67,7 @@ When a unit would be smaller than **Smallest figure on screen**, it can become a
 
 ### Weapons, decoys and tracers
 
-With **Weapons, shots and hits** on (Team viewer section): missiles, rockets, bombs and torpedoes fly as their own figures with a smoke trail; bullets and shells are tracers; impacts and explosions flash. A tracer drawn **dashed** was worked out from a hit, because the data had no shot. Flares and chaff are drawn as decoys; they are hidden from the unit list unless *Decoys and shells* is ticked.
+With **Weapons, shots and hits** on (Team viewer section): missiles, rockets, bombs and torpedoes fly as their own figures with a smoke trail; bullets and shells are tracers; impacts and explosions flash. A shell whose impact the data ties to its shot (the `shot` column) flies from the gun to that impact in the time the impact says, on the arc gravity gives a shell that long in the air. Where the data says what fired (a `gun`, `weapon type` or `ammo type` column), a ship's or tank's **main guns** are drawn bold orange with their arc behind them, **secondary guns** thinner and paler, **anti-aircraft fire** thin and faint, so the main salvos stand out. A tracer drawn **dashed** was worked out from a hit, because the data had no shot. Flares and chaff are drawn as decoys; they are hidden from the unit list unless *Decoys and shells* is ticked.
 
 ## Cameras
 

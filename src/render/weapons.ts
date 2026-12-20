@@ -108,7 +108,37 @@ interface Shot {
    */
   end?: Vec3;
   person?: number;
+  /** A shell's arc: how high above the straight line it rises midway, data units (0: straight). */
+  arc?: number;
+  /** What fired it (`gunClassOf`): drawn by its class so main guns stand out. */
+  gun?: GunClass;
 }
+
+/**
+ * What fired a shot, by the row's gun, weapon or ammunition words: a ship's or a tank's main gun, its
+ * secondary guns, anti-aircraft fire, a torpedo; '' when the data does not say.
+ */
+export type GunClass = 'main' | 'secondary' | 'aa' | 'torpedo' | '';
+export function gunClassOf(word: string): GunClass {
+  const w = word.trim().toLowerCase();
+  if (!w) return '';
+  if (/torpedo/.test(w)) return 'torpedo';
+  if (/\b(aa|aaa|anti.?air(craft)?|flak|air.?defen[cs]e)\b/.test(w)) return 'aa';
+  if (/second|\batba\b|\bsec\b|tertiary/.test(w)) return 'secondary';
+  if (/\b(main|primary|artillery|main.?battery)\b/.test(w)) return 'main';
+  return '';
+}
+
+/** How each class's rounds are drawn: colour, width (m), least pixels, alpha, and whether the arc behind it shows. */
+const GUN_LOOK: Record<GunClass, { col: Rgb; width: number; px: number; alpha: number; trail: boolean }> = {
+  main: { col: [1.0, 0.62, 0.18], width: 1.2, px: 4, alpha: 1, trail: true },
+  secondary: { col: [1.0, 0.9, 0.6], width: 0.4, px: 2, alpha: 0.75, trail: false },
+  aa: { col: [0.85, 0.9, 1.0], width: 0.2, px: 1.2, alpha: 0.45, trail: false },
+  torpedo: { col: [0.6, 0.9, 1.0], width: 0.6, px: 3, alpha: 0.9, trail: false },
+  '': { col: [1.0, 0.82, 0.32], width: 0.3, px: 3, alpha: 1, trail: false },
+};
+/** Gravity, m/s^2: a shell's arc from its flight time. */
+const G = 9.81;
 
 interface Burst {
   t: number;
@@ -287,15 +317,21 @@ function* eventsSteps(d: Dataset, units: number, motion: MotionModel | null, kin
   const valueCol = numeric(d, /^(value|speed)$/i);
   const other = category(d, /^(other|attacker|killer|victim|target)$/i);
   const weapon = category(d, /^(weapon|ammo|ammunition)$/i);
+  // What fired a shot, where the data says: a gun or weapon class, else the weapon or ammunition words.
+  const gunWord = category(d, /^(gun|gun.?class|weapon.?class|weapon.?type|battery|ammo.?type)$/i);
   const names = other ? yield* namesOf(d) : null;
 
   // Impacts by shot id, for where a shot ends.
   const impactAt = new Map<number, Vec3>();
+  const impactTime = new Map<number, number>();
   for (let r = 0; r < d.count; r++) {
     if ((r & ROWS_MASK) === ROWS_MASK) yield;
     const id = ev.ids[r];
     if (isImpact[id]) {
-      if (shotCol && Number.isFinite(shotCol[r]) && !impactAt.has(shotCol[r])) impactAt.set(shotCol[r], [d.px[r], d.py[r], d.pz[r]]);
+      if (shotCol && Number.isFinite(shotCol[r]) && !impactAt.has(shotCol[r])) {
+        impactAt.set(shotCol[r], [d.px[r], d.py[r], d.pz[r]]);
+        impactTime.set(shotCol[r], time[r]);
+      }
     } else if (shotCol && /^tracer$/i.test(labels[id]) && Number.isFinite(shotCol[r])) tracerIds.add(shotCol[r]);
   }
 
@@ -360,8 +396,20 @@ function* eventsSteps(d: Dataset, units: number, motion: MotionModel | null, kin
       if (!range) range = (torpedo ? 3000 : person ? 60 : 1500) * units;
       // A person's gun is at the eye, not the feet.
       if (person) o[1] += 1.45 * units;
-      e.shots.push({ t, row: r, o, dir, speed, range });
-      e.longestShot = Math.max(e.longestShot, range / speed);
+      const word = (gunWord ? gunWord.labels[gunWord.ids[r]] : '') || (weapon ? weapon.labels[weapon.ids[r]] : '') || '';
+      const gun: GunClass = torpedo ? 'torpedo' : gunClassOf(word ?? '');
+      // Where its impact says when it landed: flown in that time, on the arc gravity gives a shell that long in
+      // the air (a torpedo runs flat). A ship's salvo at 15 km is 10 s up, its arc some 120 m high.
+      const landed = end && Number.isFinite(sid) ? impactTime.get(sid) : undefined;
+      let sp = speed;
+      let arc = 0;
+      if (landed !== undefined && landed > t && range > 0) {
+        const flight = landed - t;
+        sp = range / flight;
+        if (!torpedo && flight > 1) arc = ((G * flight * flight) / 8) * units;
+      }
+      e.shots.push({ t, row: r, o, dir, speed: sp, range, arc, gun });
+      e.longestShot = Math.max(e.longestShot, range / sp);
     } else if (isMuzzle[id]) {
       e.bursts.push({ t, x: d.px[r], y: d.py[r], z: d.pz[r], r: 1.2, seconds: 0.15, flash: true });
     } else if (isImpact[id]) {
@@ -466,13 +514,24 @@ export class WeaponLayer {
       const age = t - s.t;
       const flown = age * s.speed;
       if (flown > s.range + s.speed * 0.05) continue;
+      const look = GUN_LOOK[s.gun ?? ''];
       const len = Math.min(s.range, Math.max(30 * units, s.speed * 0.035));
       const head = Math.min(s.range, flown);
       const tail = Math.max(0, head - len);
       if (head <= tail) continue;
-      const a: Vec3 = [s.o[0] + s.dir[0] * tail, s.o[1] + s.dir[1] * tail, s.o[2] + s.dir[2] * tail];
-      const b: Vec3 = [s.o[0] + s.dir[0] * head, s.o[1] + s.dir[1] * head, s.o[2] + s.dir[2] * head];
-      this.streak(out, a, b, view, TRACER, flown > s.range ? 0.5 : 1, 0.3 * units, 3);
+      const a = shotPoint(s, tail);
+      const b = shotPoint(s, head);
+      // A main gun's shell leaves its arc behind it, faint: a salvo reads as one, from the guns towards the target.
+      if (look.trail && s.arc && tail > 0) {
+        const steps = 12;
+        let prev = shotPoint(s, 0);
+        for (let k = 1; k <= steps; k++) {
+          const at = shotPoint(s, (tail * k) / steps);
+          this.streak(out, prev, at, view, look.col, 0.22 * look.alpha, 0.4 * look.width * units, 1);
+          prev = at;
+        }
+      }
+      this.streak(out, a, b, view, look.col, (flown > s.range ? 0.5 : 1) * look.alpha, look.width * units, look.px);
       n++;
     }
 
@@ -715,6 +774,13 @@ export class WeaponLayer {
     v(b[0] + sx * hb, b[1] + sy * hb, b[2] + sz * hb, alB);
     v(b[0] - sx * hb, b[1] - sy * hb, b[2] - sz * hb, alB);
   }
+}
+
+/** A shot's point `along` data units of its range along its line, raised on its arc. */
+export function shotPoint(s: { o: Vec3; dir: Vec3; range: number; arc?: number }, along: number): Vec3 {
+  const f = s.range > 0 ? Math.min(1, Math.max(0, along / s.range)) : 0;
+  const up = s.arc ? 4 * s.arc * f * (1 - f) : 0;
+  return [s.o[0] + s.dir[0] * along, s.o[1] + s.dir[1] * along + up, s.o[2] + s.dir[2] * along];
 }
 
 /** The lowest point any track reaches: what a weapon with no level under it stops at. */
