@@ -301,6 +301,12 @@ impl Renderer {
         // The members' own figures (`memberFigures.ts`): this member's in place of the host's below.
         let own = p.members.iter().find(|m| m.id == member).cloned();
         p.members = Default::default();
+        // Its scene triangles (`memberEffects.ts`): the fires and hit marks from its own camera, in place of the
+        // host's - from the host's camera a mark grew in the member's picture as the host flew away (2026-12-20).
+        if let Some((_, t)) = p.member_tris.iter().find(|(id, _)| *id == member) {
+            p.tris = t.clone();
+        }
+        p.member_tris = Default::default();
         p.color_lut = None;
         p.curve_lut = None;
         p.signs = None;

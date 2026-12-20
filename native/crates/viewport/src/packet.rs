@@ -90,6 +90,9 @@ pub struct Packet {
     /// The figures as each video member sees them from its own camera (`SECTION_MEMBER_FIGURES`,
     /// `renderer/member_view.rs`): a member's view draws its own in place of `figures`.
     pub members: std::sync::Arc<Vec<MemberFigures>>,
+    /// Each video member's scene triangles (`SECTION_MEMBER_TRIS`, the page's `memberEffects.ts`): the
+    /// fires and hit marks from that member's camera; a member's view draws its own in place of `tris`.
+    pub member_tris: std::sync::Arc<Vec<(u64, Vec<f32>)>>,
 }
 
 /// A video member's figures (`writeMemberFigures` in framePacket.ts): as `Packet`'s `figures`,
@@ -527,38 +530,22 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
                 }
             }
             SECTION_GEOMETRY => {
-                // Each list: its vertex count, then (when any) 0 and seven floats a vertex, or 1, the
-                // points (three floats a vertex) and their colours as runs (vertex count, rgba), or 2,
-                // the colours' top value, the points and a colour a vertex, a byte each of r, g, b, a
-                // (0-255 for 0 to the top value).
-                let f = |w: &[u32]| w.iter().map(|x| f32::from_bits(*x)).collect::<Vec<f32>>();
+                // Each list as `read_list` reads it.
                 for out in [&mut p.tris, &mut p.trails, &mut p.overlay] {
-                    let n = s.take()? as usize;
-                    *out = match if n == 0 { 0 } else { s.take()? } {
-                        0 => f(s.slice(n * 7)?),
-                        1 => {
-                            let xyz = f(s.slice(n * 3)?);
-                            let runs = s.take()? as usize;
-                            let runs = f(s.slice(runs * 5)?);
-                            match crate::figures::build_keyed(n as u32, n as u32, &xyz, &runs) {
-                                Some(v) => v,
-                                None => bail!("geometry: colour runs that do not cover its {n} points"),
-                            }
-                        }
-                        2 => {
-                            let top = f32::from_bits(s.take()?);
-                            let xyz = s.slice(n * 3)?;
-                            let rgba = s.slice(n)?;
-                            let mut v = Vec::with_capacity(n * 7);
-                            for (p, c) in xyz.chunks_exact(3).zip(rgba) {
-                                v.extend(p.iter().map(|x| f32::from_bits(*x)));
-                                v.extend((0..4).map(|i| ((c >> (8 * i)) & 255) as f32 * top / 255.0));
-                            }
-                            v
-                        }
-                        m => bail!("geometry: list kind {m}"),
-                    };
+                    *out = read_list(&mut s)?;
                 }
+            }
+            SECTION_MEMBER_TRIS => {
+                let n = s.take()? as usize;
+                if n > 64 {
+                    bail!("member triangles: {n} members");
+                }
+                let mut list = Vec::with_capacity(n);
+                for _ in 0..n {
+                    let (lo, hi) = (s.take()?, s.take()?);
+                    list.push((key64(lo, hi), read_list(&mut s)?));
+                }
+                p.member_tris = std::sync::Arc::new(list);
             }
             SECTION_SYMBOLS => {
                 let f = |w: &[u32]| w.iter().map(|x| f32::from_bits(*x)).collect::<Vec<f32>>();
@@ -753,6 +740,39 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
     Ok(p)
 }
 
+/// One list of `SECTION_GEOMETRY` (and of `SECTION_MEMBER_TRIS`): its vertex count, then (when any) 0
+/// and seven floats a vertex, or 1, the points (three floats a vertex) and their colours as runs
+/// (vertex count, rgba), or 2, the colours' top value, the points and a colour a vertex, a byte each
+/// of r, g, b, a (0-255 for 0 to the top value). Seven floats a vertex out.
+fn read_list(s: &mut Words<'_>) -> Result<Vec<f32>> {
+    let f = |w: &[u32]| w.iter().map(|x| f32::from_bits(*x)).collect::<Vec<f32>>();
+    let n = s.take()? as usize;
+    Ok(match if n == 0 { 0 } else { s.take()? } {
+        0 => f(s.slice(n * 7)?),
+        1 => {
+            let xyz = f(s.slice(n * 3)?);
+            let runs = s.take()? as usize;
+            let runs = f(s.slice(runs * 5)?);
+            match crate::figures::build_keyed(n as u32, n as u32, &xyz, &runs) {
+                Some(v) => v,
+                None => bail!("geometry: colour runs that do not cover its {n} points"),
+            }
+        }
+        2 => {
+            let top = f32::from_bits(s.take()?);
+            let xyz = s.slice(n * 3)?;
+            let rgba = s.slice(n)?;
+            let mut v = Vec::with_capacity(n * 7);
+            for (p, c) in xyz.chunks_exact(3).zip(rgba) {
+                v.extend(p.iter().map(|x| f32::from_bits(*x)));
+                v.extend((0..4).map(|i| ((c >> (8 * i)) & 255) as f32 * top / 255.0));
+            }
+            v
+        }
+        m => bail!("geometry: list kind {m}"),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -808,6 +828,29 @@ mod tests {
         // Too many members is refused, not read.
         let mut bad = vec![PACKET_MAGIC, PACKET_VERSION, 1, 1, SECTION_MEMBER_FIGURES, 1, 65];
         bad[5] = 1;
+        let bytes: Vec<u8> = bad.iter().flat_map(|x| x.to_le_bytes()).collect();
+        assert!(decode(&bytes).is_err());
+    }
+
+    /// 2026-12-20: each video member's scene triangles (its fires and hit marks from its own camera), read
+    /// apart from the host's: the host's `tris` untouched.
+    #[test]
+    fn member_tris_section() {
+        let b = |v: f32| v.to_bits();
+        // Two members: id 3 with one plain vertex (list kind 0), id 1 << 32 with none.
+        let mut body = vec![2u32, 3, 0, 1, 0];
+        body.extend((0..7).map(|i| b(i as f32 + 0.5)));
+        body.extend([0, 1, 0]);
+        let mut w = vec![PACKET_MAGIC, PACKET_VERSION, 1, 1, SECTION_MEMBER_TRIS, body.len() as u32];
+        w.extend_from_slice(&body);
+        let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+        let p = decode(&bytes).unwrap();
+        assert!(p.tris.is_empty(), "the host's own triangles are not touched");
+        assert_eq!(p.member_tris.len(), 2);
+        assert_eq!(p.member_tris[0].0, 3);
+        assert_eq!(p.member_tris[0].1, (0..7).map(|i| i as f32 + 0.5).collect::<Vec<f32>>());
+        assert_eq!(p.member_tris[1], (1u64 << 32, Vec::new()));
+        let bad = [PACKET_MAGIC, PACKET_VERSION, 1, 1, SECTION_MEMBER_TRIS, 1, 65];
         let bytes: Vec<u8> = bad.iter().flat_map(|x| x.to_le_bytes()).collect();
         assert!(decode(&bytes).is_err());
     }

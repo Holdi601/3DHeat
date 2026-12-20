@@ -21,6 +21,7 @@ import { hasFire } from '../tactics/fire';
 import { VehicleStage } from '../vehicle/stage';
 import { FigureReplay, type FigureReplayOptions } from '../figures/replay';
 import { buildMemberFigures, figureBuildSig, memberCamerasSig } from './memberFigures';
+import { buildMemberTris } from './memberEffects';
 import { packFiguresVersion } from '../figures/figurepack';
 import { effectiveDistance, FINE_FROM_PX, fineFloorPx, FULL_FROM_PX, fullFloorPx, governFine, governFull, governGpuFull } from '../figures/detail';
 import { reportDistanceNow, useDetailDistance } from '../figures/detailDistance';
@@ -28,10 +29,10 @@ import { installPackModels } from '../figures/packModels';
 import { notePlayback } from '../figures/residency';
 import { EffectLayer } from '../figures/effects';
 import { emptySample, MotionModel, MotionRefiner } from '../figures/motion';
-import { WeaponLayer } from './weapons';
+import { WeaponLayer, type LiveBoxes, type WeaponView } from './weapons';
 import { FireLayer, type FirePose, type FireView } from '../figures/fires';
 import { FireBody, firesSoon } from '../data/fires';
-import { HitMarkLayer, hitMarksStep, stepStats, type MarkPose, type MarkView } from '../figures/hitmarks';
+import { HitMarkLayer, hitMarksStep, stepStats, type HitMarks, type MarkPose, type MarkView } from '../figures/hitmarks';
 import { forgetGpuTrackStore, gpuTrackStoreSliced, keyTime, registeredGpuTrackStore, rowOfKey, trackFloats, TRACK_U32, type GpuTrackStore } from './gpuTracks/store';
 import { emptyPose, evaluateTrack, heldFor } from './gpuTracks/evaluate';
 import { rotateByQuat, type UnitFrame } from '../marks/frame';
@@ -68,7 +69,7 @@ import { REVERSE_Z_REMAP, viewNearFor } from './depth';
 import { FAR_MODE_ID, governDart, symbolThreshold } from './symbols/lod';
 import { Domain, isEffectDomain, isWeaponDomain } from '../figures/symbolClass';
 import { sideTable, SYMBOL_STYLE_ID } from './symbols/affiliation';
-import type { MemberFigures, SymbolParams } from './types';
+import type { MemberFigures, MemberTris, SymbolParams } from './types';
 import { TacticalLayer, axesOfTrack, cockpitClip } from './tactical';
 import { RangeLayer } from '../ranges/layer';
 import { aimSoon } from '../figures/aim';
@@ -810,6 +811,21 @@ export class Engine {
   };
   /** Marks where shots struck the units (figures/hitmarks.ts), onto the same triangles as the fires. */
   private readonly hitMarkLayer = new HitMarkLayer();
+  /** The fires and hit marks as each video member's camera sees them (`memberEffects.ts`): layers of their own, the host's picks kept. */
+  private readonly memberFireLayer = new FireLayer();
+  private readonly memberMarkLayer = new HitMarkLayer();
+  private readonly memberWeapons = new WeaponLayer();
+  /** This frame's weapons (CPU path): the triangles' vertices before them and what they were built from, for the members' builds. */
+  private weaponsAt: { base: number; d: Dataset; view: WeaponView; live: LiveBoxes } | null = null;
+  private readonly memberTriBufs = new Map<string, VertexBuffer>();
+  private memberTris: MemberTris[] | null = null;
+  /**
+   * This frame's effects that go by the camera (`drawFires`, `drawHitMarks`): the scene triangles' vertices before
+   * them, the GPU tracks they were placed by and the playhead. Null: none built this frame.
+   */
+  private effectsAt: { base: number; store: GpuTrackStore | null; t: number; fires: boolean; marks: HitMarks | null } | null = null;
+  /** While a member's effects are built on the CPU path: that member's drawn size per person (`figures/replay.ts` drawnScale). */
+  private poseScales: Map<number, number> | null = null;
   /** The longest frame's share of the hit marks, ms: working them out, drawing them; frames they were not ready. */
   readonly hitMarkStats = { steps: stepStats, workMs: 0, drawMs: 0, pending: 0, marks: 0, vehicles: 0, placed: 0, draws: new Float32Array(2048), n: 0 };
   /** Per person: the figure it was placed as this frame (CPU path), valid where its stamp is this frame's. */
@@ -3017,7 +3033,64 @@ export class Engine {
     const ft = this.figureTris;
     const out = store || !ft ? this.fireTris : ft.data === this.weaponTris.data ? this.weaponTris : this.figureReplay.tris;
     if (out === this.fireTris) out.reset();
+    this.noteEffects(out.count, store, t).fires = true;
     if (this.fireLayer.build(fires, v, out) > 0 || ft) this.figureTris = out.count ? { data: out.data, count: out.count } : ft;
+  }
+
+  /**
+   * This frame's fires and hit marks again for each video member's camera (`memberEffects.ts`), onto the host's
+   * triangles before them; null when there are no members or no such effects this frame (the host's then serve).
+   */
+  private buildMemberEffects(renderer: Renderer): MemberTris[] | null {
+    const at = this.effectsAt;
+    const wa = this.weaponsAt;
+    const d = this.dataset;
+    const cams = (at || wa) && d ? (renderer.memberCameras?.() ?? []) : [];
+    if ((!at && !wa) || !d || !cams.length) {
+      this.memberTriBufs.clear();
+      return null;
+    }
+    const scales = new Map<string, Map<number, number>>();
+    for (const m of this.memberFigures ?? []) if (m.drawnScale) scales.set(m.id, m.drawnScale);
+    const fires = at?.fires ? firesSoon(d) : null;
+    // The weapons come first in the host's triangles, the fires and marks after them: what is before both is kept.
+    const base = Math.min(wa ? wa.base : Infinity, at ? at.base : Infinity);
+    const host = this.figureTris;
+    const mv = this.markView;
+    const keepEye = mv.eye, keepPs = mv.pixelSize;
+    const fv = this.fireView;
+    const fireEye = fv.eye, firePs = fv.pixelSize;
+    const ids = cams.map((c) => c.id);
+    let i = 0;
+    try {
+      return buildMemberTris(cams, host, base, (eye, pixelSize, out) => {
+        const id = ids[i++];
+        // The balls as triangles here: a member's figures are its own, the host's ball instances are not in them.
+        if (wa) this.memberWeapons.build(wa.d, { ...wa.view, eye, pixelSize, balls: null }, wa.live, out);
+        if (!at) return;
+        this.poseScales = at.store ? null : (scales.get(id) ?? null);
+        this.posesFor(d, at.store, at.t, eye, pixelSize);
+        if (fires && fires.count) this.memberFireLayer.build(fires, this.fireView, out);
+        if (at.marks && at.marks.count) {
+          mv.eye = eye;
+          mv.pixelSize = pixelSize;
+          this.memberMarkLayer.build(at.marks, mv, out);
+        }
+      }, this.memberTriBufs);
+    } finally {
+      this.poseScales = null;
+      mv.eye = keepEye;
+      mv.pixelSize = keepPs;
+      fv.eye = fireEye;
+      fv.pixelSize = firePs;
+      if (at) this.fireStore = at.store;
+    }
+  }
+
+  /** The effects that go by the camera begin in this frame's triangles at `base` vertices (the first to start them says). */
+  private noteEffects(base: number, store: GpuTrackStore | null, t: number): NonNullable<Engine['effectsAt']> {
+    if (!this.effectsAt) this.effectsAt = { base, store, t, fires: false, marks: null };
+    return this.effectsAt;
   }
 
   /**
@@ -3077,6 +3150,7 @@ export class Engine {
     const own = ft !== null && ft.data === this.fireTris.data;
     const out = own || store || !ft ? this.fireTris : ft.data === this.weaponTris.data ? this.weaponTris : this.figureReplay.tris;
     if (out === this.fireTris && !own) out.reset();
+    this.noteEffects(out.count, store, t).marks = marks;
     if (this.hitMarkLayer.build(marks, v, out) > 0 || ft) this.figureTris = out.count ? { data: out.data, count: out.count } : ft;
     const ms = performance.now() - t0;
     st.drawMs = Math.max(st.drawMs, ms);
@@ -3097,6 +3171,13 @@ export class Engine {
       out.u[1] = e.fr.u[1];
       out.u[2] = e.fr.u[2];
       out.scale = e.scale / this.fireView.units;
+      // A member's figure drawn at its own size (`memberFigures.ts`): the mark on it as drawn there.
+      const ps = this.poseScales;
+      if (ps) {
+        const own = ps.get(p);
+        const host = this.figureReplay.drawnScale.get(p);
+        if (own !== undefined && host !== undefined && host > 0) out.scale *= own / host;
+      }
       out.row = e.row;
       return true;
     }
@@ -3168,7 +3249,7 @@ export class Engine {
     if (p < 0 || p >= this.fireSeen.length || this.fireSeen[p] !== this.fireStamp) return false;
     const tr = this.liveTracks[this.fireSlot[p]];
     this.poseRow = tr.row;
-    out.scale = (this.figureReplay.drawnScale.get(p) ?? 1) * this.fireFigureScale;
+    out.scale = ((this.poseScales ?? this.figureReplay.drawnScale).get(p) ?? this.figureReplay.drawnScale.get(p) ?? 1) * this.fireFigureScale;
     out.length = this.figureReplay.drawnLength.get(p) ?? NaN;
     // As the figure is placed (`figures/replay.ts`): heading, and the pitch for aircraft; ground figures keep level.
     const yaw = Math.PI - tr.yaw;
@@ -5057,7 +5138,11 @@ export class Engine {
     // same rows handed over again): the units stay drawn instead of going for the frames it takes (check-figure-flicker.mjs).
     const held = gpuPending && this.lastGpuStore && sameData(this.lastGpuStore.dataset, this.dataset) ? this.lastGpuStore : null;
     const gpuStore = gpuAsked ?? held;
-    if (!compositeOnly) this.gpuTracksParams = null;
+    if (!compositeOnly) {
+      this.gpuTracksParams = null;
+      this.effectsAt = null;
+      this.weaponsAt = null;
+    }
     if (gpuStore && !compositeOnly) {
       this.figureTris = null;
       this.figureBatches = null;
@@ -5220,28 +5305,26 @@ export class Engine {
         const inspector = this.inspector;
         // With the figures, the balls (bursts, fireballs) go as instances of one mesh beside them.
         this.weaponBalls.reset();
-        const drawn = this.weapons.build(
-          d,
-          {
-            t: cursorAt,
-            session: s.team.session,
-            eye,
-            pixelSize,
-            motion: motion ?? MotionModel.of(d),
-            kindOfRow: (row) => fr.kindOf(d, row),
-            colorOfPerson: (p) => this.cursor!.personColor(p),
-            ground: (a, dir, len) => {
-              if (!inspector.surfaceState.ready) return undefined;
-              const hit = inspector.surfaceHit({ origin: { x: a[0], y: a[1], z: a[2] }, dir: { x: dir[0], y: dir[1], z: dir[2] } });
-              if (!hit) return null;
-              const along = (hit.x - a[0]) * dir[0] + (hit.y - a[1]) * dir[1] + (hit.z - a[2]) * dir[2];
-              return along >= 0 && along <= len ? along : null;
-            },
-            balls: this.figureTris && this.figureBatches ? { batches: this.weaponBalls, origin: this.originArr } : null,
+        const weaponView: WeaponView = {
+          t: cursorAt,
+          session: s.team.session,
+          eye,
+          pixelSize,
+          motion: motion ?? MotionModel.of(d),
+          kindOfRow: (row) => fr.kindOf(d, row),
+          colorOfPerson: (p) => this.cursor!.personColor(p),
+          ground: (a, dir, len) => {
+            if (!inspector.surfaceState.ready) return undefined;
+            const hit = inspector.surfaceHit({ origin: { x: a[0], y: a[1], z: a[2] }, dir: { x: dir[0], y: dir[1], z: dir[2] } });
+            if (!hit) return null;
+            const along = (hit.x - a[0]) * dir[0] + (hit.y - a[1]) * dir[1] + (hit.z - a[2]) * dir[2];
+            return along >= 0 && along <= len ? along : null;
           },
-          { cubes: liveCubes, stride: CUBE_STRIDE, count: liveCount, rows: this.cursor.cubeRows, kinds: fr.kindsDrawn },
-          out,
-        );
+          balls: this.figureTris && this.figureBatches ? { batches: this.weaponBalls, origin: this.originArr } : null,
+        };
+        const live: LiveBoxes = { cubes: liveCubes, stride: CUBE_STRIDE, count: liveCount, rows: this.cursor.cubeRows, kinds: fr.kindsDrawn };
+        this.weaponsAt = { base: out.count, d, view: weaponView, live };
+        const drawn = this.weapons.build(d, weaponView, live, out);
         if (this.weaponBalls.total > 0 && this.figureBatches) this.figureBatches = [...this.figureBatches, ...this.weaponBalls.list];
         if (this.figureTris) this.figureTris = { data: fr.tris.data, count: fr.tris.count };
         else if (drawn > 0) this.figureTris = { data: this.weaponTris.data, count: this.weaponTris.count };
@@ -5394,6 +5477,9 @@ export class Engine {
       sceneTris = this.figureTris.data;
       sceneTriVertCount = this.figureTris.count;
     }
+    // The fires and hit marks as each video member's camera sees them: built with the host's camera they grew in a
+    // member's picture as the host flew away (user test 2026-12-20, `memberEffects.ts`).
+    if (!compositeOnly) this.memberTris = !raceBuilt && s.mode === 'team' ? this.buildMemberEffects(renderer) : null;
     const objGround = !raceBuilt && s.mode === 'team' && objectiveSrc.length ? this.objectiveDraw.ground : null;
     // In the replay every objective mark goes under the units, none over the picture (`FrameParams.objectivesUnder`).
     const objectivesUnder =
@@ -5817,6 +5903,7 @@ export class Engine {
       sceneTriVertCount,
       figureBatches: boardTab ? this.boardFigures() : raceBuilt ? this.raceCarBatches : s.mode === 'team' ? this.figureBatches : null,
       memberFigures: !boardTab && !raceBuilt && s.mode === 'team' ? this.memberFigures : null,
+      memberTris: !boardTab && !raceBuilt && s.mode === 'team' ? this.memberTris : null,
       gpuTracks: !raceBuilt && s.mode === 'team' ? this.gpuTracksParams : null,
       symbols: !raceBuilt && s.mode === 'team' && s.team.figures ? this.symbolParams(s) : null,
       overlayVerts,

@@ -581,6 +581,8 @@ export interface FrameParams {
    * `figureBatches`, with that member's view deciding builds and on-screen sizes. Absent: none.
    */
   memberFigures?: MemberFigures[] | null;
+  /** Each video member's scene triangles in place of `sceneTris` (`memberEffects.ts`); absent: the host's. */
+  memberTris?: MemberTris[] | null;
 
   /**
    * Ruler and probe geometry, drawn last and without depth testing so it stays
@@ -1161,6 +1163,18 @@ export interface MemberFigures {
   glyphs: { data: Float32Array; count: number } | null;
   cubes: Float32Array | null;
   cubeCount: number;
+  /** Per person, how many times true size its figure is drawn in this member's picture (`FigureReplay.drawnScale`): its fires and marks sit on it as drawn. */
+  drawnScale?: Map<number, number>;
+}
+
+/**
+ * A video member's scene triangles (`FrameParams.memberTris`, `memberEffects.ts`): the host's, with the
+ * effects that go by the camera (fires, hit marks) built from that member's camera. Seven floats a vertex.
+ */
+export interface MemberTris {
+  id: string;
+  data: Float32Array;
+  count: number;
 }
 
 export interface SymbolParams {

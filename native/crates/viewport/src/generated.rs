@@ -27,6 +27,7 @@ pub const SECTION_SHOW: u32 = 25;
 pub const SECTION_LABELS: u32 = 26;
 pub const SECTION_TRAILS: u32 = 27;
 pub const SECTION_MEMBER_FIGURES: u32 = 28;
+pub const SECTION_MEMBER_TRIS: u32 = 29;
 pub const SAMPLE_BLOCK: u32 = 4096;
 pub const MAX_PLAN_BLOCKS: u32 = 65536;
 pub const CHUNK_ROWS: u32 = 8388608;

@@ -100,6 +100,7 @@ export function buildMemberFigures(
           glyphs: fr.glyphs.count > 0 ? { data: fr.glyphs.data.slice(0, fr.glyphs.count * 16), count: fr.glyphs.count } : null,
           cubes: fr.restCount > 0 ? fr.rest.slice(0, fr.restCount * 8) : null,
           cubeCount: fr.restCount,
+          drawnScale: new Map(fr.drawnScale),
         };
       }),
     );

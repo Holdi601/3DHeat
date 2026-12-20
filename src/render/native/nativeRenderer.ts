@@ -57,7 +57,7 @@ import { ViewshedPlan } from '../../ranges/viewshed';
 import { SHELL_FLOATS, shellMesh } from '../../ranges/shells';
 import { SHELL_UNIFORM_BYTES } from '../../ranges/shellShaders';
 import { FACES, GROUND_UNIFORM_BYTES, MAX_VIEWS, VIEW_FACE } from '../../ranges/viewshedShaders';
-import { FRAME_TIME_WRAP, PacketWriter, SECTION, WORLD_RELEASE, coreColumnName, NO_SKIN, writeFigures, writeMemberFigures, writeFilters, writeFrame, writeGeometry, writeHeatTiles, writePlan, writeWorldHeat } from './framePacket';
+import { FRAME_TIME_WRAP, PacketWriter, SECTION, WORLD_RELEASE, coreColumnName, NO_SKIN, writeFigures, writeMemberFigures, writeMemberTris, writeFilters, writeFrame, writeGeometry, writeHeatTiles, writePlan, writeWorldHeat } from './framePacket';
 import { KeptTrails } from './keptTrails';
 import { watchRect } from './watchRect';
 import type { WorldHeatDraw, WorldHeatKind } from '../worldHeat';
@@ -1176,6 +1176,8 @@ export class NativeRenderer implements Renderer {
       if (members) writeMemberFigures(w, members, p.symbols, (id) => this.meshes.has(id), (b) => this.skins.get(b.skin)?.id ?? NO_SKIN);
       this.evictMeshes();
     }
+    // The video members' own scene triangles (`memberEffects.ts`): their fires and hit marks from their cameras.
+    if (p.memberTris?.length) writeMemberTris(w, p.memberTris);
     if (p.gpuTracks) {
       if (!p.figureBatches?.length) this.meshFrame++;
       this.tracks.write(w, p, (m) => this.meshFor(m), all);

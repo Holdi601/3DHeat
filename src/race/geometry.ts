@@ -28,6 +28,14 @@ export class VertexBuffer {
   }
 
   /** Another buffer's vertices after these. */
+  /** The first `n` vertices of `data` (seven floats each) added to these. */
+  appendRaw(data: Float32Array, n: number): void {
+    if (n <= 0) return;
+    this.grow(n);
+    this.data.set(data.subarray(0, n * 7), this.count * 7);
+    this.count += n;
+  }
+
   append(b: VertexBuffer): void {
     if (!b.count) return;
     this.grow(b.count);

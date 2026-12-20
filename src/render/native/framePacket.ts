@@ -13,7 +13,7 @@
  * filters, the volumes - rides along only on the frames it changed.
  */
 
-import { SAMPLE_BLOCK, type ActiveFilter, type FrameParams, type MemberFigures, type SymbolParams } from '../types';
+import { SAMPLE_BLOCK, type ActiveFilter, type FrameParams, type MemberFigures, type MemberTris, type SymbolParams } from '../types';
 import { INSTANCE_STRIDE, type FigureBatch } from '../../figures/instances';
 import type { ViewMode } from '../../state/types';
 import { PERSON_FILTER_COLUMN } from '../filterTables';
@@ -141,6 +141,12 @@ export const SECTION = {
    * floats, the count and the instances) and its cubes (count, eight floats each).
    */
   memberFigures: 28,
+  /**
+   * Each video member's scene triangles in place of the host's (`FrameParams.memberTris`,
+   * `memberEffects.ts`): the fires and hit marks built from that member's camera. The member count,
+   * then per member its id (two words, low first) and one list as `geometry` writes each.
+   */
+  memberTris: 29,
 } as const;
 
 /** The frame's numbers, in packet order, with how many floats each takes. */
@@ -708,6 +714,22 @@ export function writeMemberFigures(
     const n = m.cubes ? m.cubeCount : 0;
     w.word(n);
     if (n > 0) w.reserveFloats(n * 8).set(m.cubes!.subarray(0, n * 8));
+  }
+  w.close();
+}
+
+/** `SECTION.memberTris`, the section opened and closed here (see there). */
+export function writeMemberTris(w: PacketWriter, members: readonly MemberTris[]): void {
+  if (!members.length) return;
+  w.open(SECTION.memberTris);
+  w.word(members.length);
+  for (const m of members) {
+    const id = BigInt.asUintN(64, BigInt(/^\d+$/.test(m.id) ? m.id : '0'));
+    w.word(Number(id & 0xffff_ffffn));
+    w.word(Number(id >> 32n));
+    const n = Math.max(0, m.count);
+    w.word(n);
+    if (n > 0) writeGeometry(w, m.data, n);
   }
   w.close();
 }
