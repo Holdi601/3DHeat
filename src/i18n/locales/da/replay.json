@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Værdierne vælges under diagrammet i afsnittet Replay.",
   "replay.bookmarks.title": "Bogmærker",
   "replay.bookmarks.add": "Tilføj bogmærke",
-  "replay.bookmarks.addTitle": "Dette øjeblik og kameraet, som det er nu (B)",
+  "replay.bookmarks.addTitle": "Dette øjeblik og kameraet, som det er nu (Shift+M)",
   "replay.bookmarks.added": "Bogmærke tilføjet",
   "replay.bookmarks.export": "Eksportér",
   "replay.bookmarks.import": "Importér",

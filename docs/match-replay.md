@@ -77,7 +77,7 @@ Click a unit or its label to **follow** it; the **Replay** section offers **Chas
 - **Two-unit view**: pick a **Target** (or Ctrl/Alt-click a unit) to look at it from the followed one; **Swap** exchanges them.
 - **Measure**: Shift-click two units for the bearing, range and height difference between them.
 - **2D map** (`M`): corner or full view, with trails and names.
-- **Bookmarks** (`B`): save the moment and the camera; the recording's own kills, deaths and marks are listed too.
+- **Bookmarks** (`Shift+M`; `B` until 2026-12-20, which draws now - see [Marking tools](marking-tools.md)): save the moment and the camera; the recording's own kills, deaths and marks are listed too.
 - **Events**: every event in time order; a click jumps there. `Page Up` / `Page Down` jump between events; **Pause on event** stops at each.
 
 ## Tactical display

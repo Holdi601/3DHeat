@@ -94,8 +94,7 @@
   "shell.key.playForward": "Prehrať dopredu; znova pre pauzu",
   "shell.key.racePlay": "Prehrať / pozastaviť preteky",
   "shell.key.raceStart": "Späť na štart pretekov",
-  "shell.key.tools": "Výber, umiestniť, trasové body, hodiť, oblasť, poznámka, kresliť, gumovať, merať",
-  "shell.key.toolLetters": "Tie isté nástroje písmenom",
+  "shell.key.tools": "Select, place, waypoints, throw, area, note",
   "shell.key.undo": "Späť",
   "shell.key.redo": "Znova",
   "shell.key.selectAll": "Vybrať všetko v zobrazenom kroku",
@@ -262,5 +261,15 @@
   "shell.cap.doubleClick": "Dvojklik",
   "shell.cap.touch": "Dotyk",
   "shell.key.nextRound": "Play the next round",
-  "shell.key.prevRound": "Play the round before"
+  "shell.key.prevRound": "Play the round before",
+  "shell.scope.marks": "Drawing and marking",
+  "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
+  "shell.key.markPinTool": "Pin with a note",
+  "shell.key.markErase": "Erase a mark",
+  "shell.key.markMeasure": "Measure",
+  "shell.key.markUndo": "Take the last mark back",
+  "shell.key.markRedo": "Put it back",
+  "shell.key.markOff": "Put the marking tool down",
+  "shell.when.markTool": "(with a marking tool in hand)",
+  "shell.key.wasKey": "was {key}"
 }

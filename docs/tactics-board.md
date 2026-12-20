@@ -46,9 +46,9 @@ Every tool has a key: a digit, and a letter the camera does not fly with. Each b
 | **Throw** | `4`, `H` | The thrower, then where it lands. | A dashed arc from the one to the other, and the chosen utility (smoke, flash, molotov, ...) appears where it lands and stays from this step on. |
 | **Area** | `5`, `O` | The middle, then the edge. | A disc in the side's colour. |
 | **Note** | `6`, `N` | Where the note goes; asks for its text. | Shown as a pin, and its text over it, in the note's colour and size (see [Notes](#notes)). |
-| **Draw** | `7`, `B` | Drag on the level; for a circle, the middle, then the edge. | **Pen**, **Highlighter** (three times as wide, see-through) or **Circle**, in a **Colour** and a **Width** in metres (1 to start with; 0 draws the thinnest line, 5 cm), in its step or **In every step**. While Draw is in hand the left button draws instead of turning the camera; fly with the keys, or turn with the right button. |
-| **Erase** | `8`, `X` | A figure, route, area, note or drawing. | Removes it from this step on; on its first step, removes it. |
-| **Measure** | `9`, `U` | Each point of the way to measure. | A white line through the points, with its length in metres and the time it takes running in the plan's game. Finished like a route; it stays until the next click or `Esc`. |
+| **Draw** | `B` (again: the next shape) | Drag on the level; for a circle, the middle, then the edge. | **Pen**, **Highlighter** (three times as wide, see-through) or **Circle**, in a **Colour** and a **Width** in metres (1 to start with; 0 draws the thinnest line, 5 cm), in its step or **In every step**. While Draw is in hand the plain left button draws instead of turning the camera; fly with the keys, turn with the right button, or hold `Shift` while dragging. Draw, Erase and Measure have the same keys on every tab ([Marking tools](marking-tools.md)). |
+| **Erase** | `X` | A figure, route, area, note or drawing. | Removes it from this step on; on its first step, removes it. |
+| **Measure** | `U` | Each point of the way to measure. | A white line through the points, with its length in metres and the time it takes running in the plan's game. Finished like a route; it stays until the next click or `Esc`. |
 
 ### Finishing a route
 

@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Vrijednosti se biraju ispod grafikona u odjeljku Reprodukcija.",
   "replay.bookmarks.title": "Zabilješke",
   "replay.bookmarks.add": "Dodaj zabilješku",
-  "replay.bookmarks.addTitle": "Ovaj trenutak i kamera kakva je sada (B)",
+  "replay.bookmarks.addTitle": "Ovaj trenutak i kamera kakva je sada (Shift+M)",
   "replay.bookmarks.added": "Zabilješka dodana",
   "replay.bookmarks.export": "Izvezi",
   "replay.bookmarks.import": "Uvezi",

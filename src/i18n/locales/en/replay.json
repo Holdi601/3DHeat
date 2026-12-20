@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "The values are picked under the chart in the Replay section.",
   "replay.bookmarks.title": "Bookmarks",
   "replay.bookmarks.add": "Add bookmark",
-  "replay.bookmarks.addTitle": "This moment and the camera as it is now (B)",
+  "replay.bookmarks.addTitle": "This moment and the camera as it is now (Shift+M)",
   "replay.bookmarks.added": "Bookmark added",
   "replay.bookmarks.export": "Export",
   "replay.bookmarks.import": "Import",

@@ -94,8 +94,7 @@
   "shell.key.playForward": "Dendel 'il quddiem; mill-ġdid biex tieqaf",
   "shell.key.racePlay": "Dendel / waqqaf it-tellieqa",
   "shell.key.raceStart": "Lura għall-bidu tat-tellieqa",
-  "shell.key.tools": "Agħżel, poġġi, waypoints, armi, żona, nota, irsem, ħassar, kejjel",
-  "shell.key.toolLetters": "L-istess għodod bl-ittra",
+  "shell.key.tools": "Select, place, waypoints, throw, area, note",
   "shell.key.undo": "Ħassar l-aħħar",
   "shell.key.redo": "Erġa' agħmel",
   "shell.key.selectAll": "Agħżel kollox fil-pass uri",
@@ -262,5 +261,15 @@
   "shell.cap.doubleClick": "Klikk doppju",
   "shell.cap.touch": "Messaħ",
   "shell.key.nextRound": "Play the next round",
-  "shell.key.prevRound": "Play the round before"
+  "shell.key.prevRound": "Play the round before",
+  "shell.scope.marks": "Drawing and marking",
+  "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
+  "shell.key.markPinTool": "Pin with a note",
+  "shell.key.markErase": "Erase a mark",
+  "shell.key.markMeasure": "Measure",
+  "shell.key.markUndo": "Take the last mark back",
+  "shell.key.markRedo": "Put it back",
+  "shell.key.markOff": "Put the marking tool down",
+  "shell.when.markTool": "(with a marking tool in hand)",
+  "shell.key.wasKey": "was {key}"
 }

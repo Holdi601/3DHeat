@@ -94,8 +94,7 @@
   "shell.key.playForward": "Seinn ar aghaidh; arís chun sos a chur air",
   "shell.key.racePlay": "Seinn / cuir sos ar an rás",
   "shell.key.raceStart": "Ar ais go tús an rása",
-  "shell.key.tools": "Roghnaigh, cuir, pointí bealaigh, caith, limistéar, nóta, tarraing, scrios, tomhais",
-  "shell.key.toolLetters": "Na huirlisí céanna le litir",
+  "shell.key.tools": "Select, place, waypoints, throw, area, note",
   "shell.key.undo": "Cuir ar ceal",
   "shell.key.redo": "Athdhéan",
   "shell.key.selectAll": "Roghnaigh gach rud sa chéim taispeána",
@@ -262,5 +261,15 @@
   "shell.cap.doubleClick": "Dhá chlic",
   "shell.cap.touch": "Teagmháil",
   "shell.key.nextRound": "Seinn an chéad bhabhta eile",
-  "shell.key.prevRound": "Seinn an babhta roimhe"
+  "shell.key.prevRound": "Seinn an babhta roimhe",
+  "shell.scope.marks": "Drawing and marking",
+  "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
+  "shell.key.markPinTool": "Pin with a note",
+  "shell.key.markErase": "Erase a mark",
+  "shell.key.markMeasure": "Measure",
+  "shell.key.markUndo": "Take the last mark back",
+  "shell.key.markRedo": "Put it back",
+  "shell.key.markOff": "Put the marking tool down",
+  "shell.when.markTool": "(with a marking tool in hand)",
+  "shell.key.wasKey": "was {key}"
 }

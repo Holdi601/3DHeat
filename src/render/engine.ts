@@ -34,6 +34,9 @@ import { FireBody, firesSoon } from '../data/fires';
 import { HitMarkLayer, hitMarksStep, stepStats, type MarkPose, type MarkView } from '../figures/hitmarks';
 import { forgetGpuTrackStore, gpuTrackStoreSliced, keyTime, registeredGpuTrackStore, rowOfKey, trackFloats, TRACK_U32, type GpuTrackStore } from './gpuTracks/store';
 import { emptyPose, evaluateTrack, heldFor } from './gpuTracks/evaluate';
+import { rotateByQuat, type UnitFrame } from '../marks/frame';
+import { plainLeft, toolTakesPress } from '../marks/press';
+import { poseHeld } from '../marks/hold';
 import { AllTracks } from './gpuTracks/allTracks';
 import { isOverlay } from '../match/overlay';
 import { GPU_TRACKS_FROM, GPU_TRACKS_FROM_OVERLAY, gpuTracksForced } from './gpuTracks/forced';
@@ -964,6 +967,17 @@ export class Engine {
   readonly notePins = new NotePinLayer();
   /** Answers a click on the view at (x, y) CSS pixels when it lands on a note's pin; set by the notes layer. */
   notePinClick: ((x: number, y: number) => boolean) | null = null;
+  /**
+   * The marking tools' hold on the plain left button (`ui/marks/MarkInput.ts`): while `wants()`, a plain
+   * left press, its drag and its release are theirs - not the camera's, not a pick. Everything else
+   * (Shift/Ctrl/Alt held, the other buttons, the wheel, the keys) stays the camera's.
+   */
+  toolInput: {
+    wants: () => boolean;
+    down: (x: number, y: number) => void;
+    move: (x: number, y: number) => void;
+    up: (x: number, y: number) => void;
+  } | null = null;
   private readonly markMerge = new MarkMerge();
   private spawnDrawn: SpawnMarkDraw | null = null;
   /** The objectives' lines over the heat, between frames that build them. */
@@ -1128,15 +1142,15 @@ export class Engine {
     };
     this.camera.dblFilter = () => {
       const tab = useRaceStore.getState().tab;
-      return tab === 'vehicle' || (tab === 'plan' && usePlanStore.getState().tool !== 'select');
+      return tab === 'vehicle' || (tab === 'plan' && usePlanStore.getState().tool !== 'select') || !!this.toolInput?.wants();
     };
     // The tactics board takes the left button for the Draw tool, whose drags draw rather than look,
     // and for shift-drag's box. Its keys take none of the camera's (shortcuts.test.ts).
-    this.camera.pressFilter = (e) => {
-      if (e.button !== 0 || useRaceStore.getState().tab !== 'plan') return false;
-      const tool = usePlanStore.getState().tool;
-      return (e.shiftKey && tool === 'select') || tool === 'draw';
-    };
+    //
+    // A marking tool in hand (`toolInput`) takes the plain left button too. Only the plain one: with Shift, Ctrl
+    // or Alt held, and the right and middle buttons, the wheel and the keys, the camera moves as ever (user
+    // 2026-12-20: with the session pen in hand the camera could not fly).
+    this.camera.pressFilter = (e) => e.button === 0 && toolTakesPress(e, !!this.toolInput?.wants(), useRaceStore.getState().tab, usePlanStore.getState().tool);
     setTerrain((x, y, z, reach) => this.surfaceBelow(x, y, z, reach), 0);
     setGroundProbe(this.inspector.groundProbe());
     this.detachVolumes = this.attachVolumeInput(canvas);
@@ -1586,6 +1600,8 @@ export class Engine {
     };
     /** A freehand stroke under way on the board (the Draw tool, button down). */
     let stroking = false;
+    /** A marking tool has the press (`toolInput`), until the button is let go. */
+    let marking = false;
     /**
      * Whether the press found the view without the keyboard: the first click
      * on it only gives it the focus (ui/viewKeys.ts), and opens no pick card -
@@ -1605,8 +1621,15 @@ export class Engine {
       // Given here rather than left to the browser: a handler that takes the
       // press can stop the default, focus and all.
       if (document.activeElement !== canvas) canvas.focus({ preventScroll: true });
+      marking = plainLeft(e) && !!this.toolInput?.wants();
+      if (marking) {
+        this.boardBox = null;
+        stroking = false;
+        this.toolInput!.down(downAt.x, downAt.y);
+        return;
+      }
       const board = usePlanStore.getState();
-      const drawing = e.button === 0 && useRaceStore.getState().tab === 'plan' && board.tool === 'draw';
+      const drawing = plainLeft(e) && useRaceStore.getState().tab === 'plan' && board.tool === 'draw';
       this.boardBox = !drawing && this.camera.pressFilter?.(e) ? { x0: downAt.x, y0: downAt.y, x1: downAt.x, y1: downAt.y } : null;
       stroking = false;
       if (drawing && board.drawStyle.kind !== 'circle') {
@@ -1618,6 +1641,11 @@ export class Engine {
       }
     };
     const onBoxMove = (e: MouseEvent) => {
+      if (marking) {
+        const p = toCanvas(e);
+        this.toolInput?.move(p.x, p.y);
+        return;
+      }
       if (stroking) {
         const p = toCanvas(e);
         const at = this.worldAt(p.x, p.y);
@@ -1640,6 +1668,13 @@ export class Engine {
         return;
       }
       if (e.button !== 0 || !downAt) return;
+      if (marking) {
+        marking = false;
+        downAt = null;
+        const p = toCanvas(e);
+        this.toolInput?.up(p.x, p.y);
+        return;
+      }
       if (stroking) {
         stroking = false;
         downAt = null;
@@ -3160,6 +3195,111 @@ export class Engine {
   /** How many times true size a person's figure was drawn last frame (1 when not drawn as a figure). */
   figureScaleAt(person: number): number {
     return this.figureReplay.drawnScale.get(person) ?? 1;
+  }
+
+  private readonly unitFramePose = emptyPose();
+  private readonly unitFrameSample = emptySample();
+  private unitFrameIdx: { frame: number; placed: unknown; map: Map<number, number> } = { frame: -1, placed: null, map: new Map() };
+
+  /**
+   * Where a unit's figure is at this frame's playhead, in the view's space,
+   * with its forward, up and drawn size: the marks drawn on a unit follow it
+   * by this (`marks/frame.ts`). From the tables the frame was drawn from, on
+   * the CPU - nothing read back from the graphics card. Past its last sample
+   * (dead, gone) the unit is held where it was last; before its first, false.
+   */
+  unitFrame(person: number, out: UnitFrame): boolean {
+    const d = this.dataset;
+    if (!d || person < 0 || !d.personId) return false;
+    const [mx, my, mz] = this.mirror;
+    const team = useStore.getState().team;
+    const units = unitsPerMetre(d);
+    const store = this.gpuTracksParams ? this.lastGpuStore : null;
+    let x = 0;
+    let y = 0;
+    let z = 0;
+    let scale = 1;
+    const f = out.f;
+    const u = out.u;
+    if (store) {
+      const i = store.trackOf[person] ?? -1;
+      const pose = this.unitFramePose;
+      if (i < 0 || !poseHeld(store, i, this.playhead, pose)) return false;
+      x = pose.x;
+      y = pose.y;
+      z = pose.z;
+      f[0] = pose.f[0];
+      f[1] = pose.f[1];
+      f[2] = pose.f[2];
+      u[0] = pose.u[0];
+      u[1] = pose.u[1];
+      u[2] = pose.u[2];
+      // As the GPU tracks draw it: true size, or as big as it takes to stay `figurePixels` long on screen.
+      const longest = trackFloats(store.trackData)[i * TRACK_U32 + 4];
+      const c = this.camPos;
+      const h = this.canvas.clientHeight || 1;
+      const ps = this.camera.projection === 'orthographic' ? this.camera.orthoHeight / h : Math.hypot(x - c[0], y - c[1], z - c[2]) / Math.max(1e-6, h / (2 * Math.tan((useStore.getState().camera.fov * Math.PI) / 360)));
+      scale = Math.max(Math.max(0.01, team.figureScale), longest > 0 ? (team.figurePixels * ps) / (longest * units) : 0);
+    } else {
+      // The figure as the CPU placed it this frame, with its roll; looked up by person once a frame.
+      const placed = this.figureReplay.placed;
+      const idx = this.unitFrameIdx;
+      if (idx.frame !== this.frameIndex || idx.placed !== placed) {
+        idx.frame = this.frameIndex;
+        idx.placed = placed;
+        idx.map.clear();
+        for (let k = 0; k < placed.length; k++) {
+          const r = placed[k].row;
+          if (r >= 0 && r < d.count) idx.map.set(d.personId[r], k);
+        }
+      }
+      const k = idx.map.get(person);
+      if (k !== undefined) {
+        const e = placed[k];
+        x = e.fr.o[0];
+        y = e.fr.o[1];
+        z = e.fr.o[2];
+        f[0] = e.fr.f[0];
+        f[1] = e.fr.f[1];
+        f[2] = e.fr.f[2];
+        u[0] = e.fr.u[0];
+        u[1] = e.fr.u[1];
+        u[2] = e.fr.u[2];
+        scale = e.scale / units;
+      } else {
+        // Not drawn as a figure now (gone, or figures off): on its motion curve, held at its last sample.
+        const m = MotionModel.of(d);
+        const p = this.unitFrameSample;
+        if (!m || !m.at(person, this.playhead, -1, p)) return false;
+        x = p.x;
+        y = p.y;
+        z = p.z;
+        if (p.hasAttitude) {
+          rotateByQuat(p.q, 1, 0, 0, f);
+          rotateByQuat(p.q, 0, 1, 0, u);
+        } else {
+          const l = Math.hypot(p.vx, p.vz);
+          f[0] = l > 1e-6 ? p.vx / l : 1;
+          f[1] = 0;
+          f[2] = l > 1e-6 ? p.vz / l : 0;
+          u[0] = 0;
+          u[1] = 1;
+          u[2] = 0;
+        }
+        scale = (this.figureReplay.drawnScale.get(person) ?? 1) * Math.max(0.01, team.figureScale);
+      }
+    }
+    out.x = x * mx;
+    out.y = y * my;
+    out.z = z * mz;
+    f[0] *= mx;
+    f[1] *= my;
+    f[2] *= mz;
+    u[0] *= mx;
+    u[1] *= my;
+    u[2] *= mz;
+    out.scale = scale;
+    return true;
   }
 
   /**

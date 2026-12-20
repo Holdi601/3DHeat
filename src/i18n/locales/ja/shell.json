@@ -94,8 +94,7 @@
   "shell.key.playForward": "順再生。もう一度押すと一時停止",
   "shell.key.racePlay": "レースの再生／一時停止",
   "shell.key.raceStart": "レースの最初に戻る",
-  "shell.key.tools": "選択、配置、ウェイポイント、投げる、エリア、メモ、描画、消しゴム、計測",
-  "shell.key.toolLetters": "同じツールを文字キーで",
+  "shell.key.tools": "Select, place, waypoints, throw, area, note",
   "shell.key.undo": "元に戻す",
   "shell.key.redo": "やり直し",
   "shell.key.selectAll": "表示中のステップのすべてを選択",
@@ -262,5 +261,15 @@
   "shell.cap.doubleClick": "ダブルクリック",
   "shell.cap.touch": "タッチ",
   "shell.key.nextRound": "次のラウンドを再生",
-  "shell.key.prevRound": "前のラウンドを再生"
+  "shell.key.prevRound": "前のラウンドを再生",
+  "shell.scope.marks": "Drawing and marking",
+  "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
+  "shell.key.markPinTool": "Pin with a note",
+  "shell.key.markErase": "Erase a mark",
+  "shell.key.markMeasure": "Measure",
+  "shell.key.markUndo": "Take the last mark back",
+  "shell.key.markRedo": "Put it back",
+  "shell.key.markOff": "Put the marking tool down",
+  "shell.when.markTool": "(with a marking tool in hand)",
+  "shell.key.wasKey": "was {key}"
 }

@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Wartości wybiera się pod wykresem w sekcji Powtórka.",
   "replay.bookmarks.title": "Zakładki",
   "replay.bookmarks.add": "Dodaj zakładkę",
-  "replay.bookmarks.addTitle": "Ta chwila i kamera taka, jaka jest teraz (B)",
+  "replay.bookmarks.addTitle": "Ta chwila i kamera taka, jaka jest teraz (Shift+M)",
   "replay.bookmarks.added": "Dodano zakładkę",
   "replay.bookmarks.export": "Eksportuj",
   "replay.bookmarks.import": "Importuj",

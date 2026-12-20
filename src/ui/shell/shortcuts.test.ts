@@ -121,7 +121,15 @@ describe('the shortcut table', () => {
     // The number pad's digits are the row's.
     expect(hit('modes', press('Numpad3'))).toBe(true);
     expect(shortcutAt('heat', press('Digit6'))?.id).toBe('display');
-    expect(shortcutAt('plan', press('Digit6'))?.id).toBe('tools');
+    // One scheme (2026-12-20): a digit is the heat's, never a tool - on the board none at all.
+    expect(shortcutAt('plan', press('Digit6'))).toBe(null);
+    // The marking keys are the same on every 3D tab.
+    for (const place of ['heat', 'match', 'race', 'plan', 'vehicle'] as const) {
+      expect(shortcutAt(place, press('KeyB'))?.id).toBe('markDraw');
+      expect(shortcutAt(place, press('KeyB', { shift: true }))?.id).toBe('markPin');
+      expect(shortcutAt(place, press('KeyX'))?.id).toBe('markErase');
+      expect(shortcutAt(place, press('KeyU'))?.id).toBe('markMeasure');
+    }
   });
 
   it('never flies down with Ctrl by default: Ctrl+W closes the tab', () => {

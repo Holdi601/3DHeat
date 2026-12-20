@@ -8,6 +8,7 @@ import {
 import { Check, Section } from '../controls';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { num, t } from '../../i18n';
+import { useMarks } from '../../session/marks';
 
 /**
  * Ruler and heat probe.
@@ -18,7 +19,8 @@ import { num, t } from '../../i18n';
  */
 export function MeasurePanel() {
   const engine = useEngine();
-  const [enabled, setEnabled] = useState(false);
+  // The ruler is the marking tools' Measure (`U` on every tab): one switch, here and in the marking bar.
+  const enabled = useMarks((s) => s.tool === 'measure');
   const [pointCount, setPointCount] = useState(0);
 
   const cursorRef = useRef<HTMLDivElement>(null);
@@ -64,7 +66,7 @@ export function MeasurePanel() {
   }, !!engine && enabled);
 
   const toggle = (v: boolean) => {
-    setEnabled(v);
+    useMarks.getState().setTool(v ? 'measure' : 'off');
     if (engine) engine.measureEnabled = v;
   };
 

@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Arvot valitaan kaavion alta Replay-osiossa.",
   "replay.bookmarks.title": "Kirjanmerkit",
   "replay.bookmarks.add": "Lisää kirjanmerkki",
-  "replay.bookmarks.addTitle": "Tämä hetki ja kamera sellaisena kuin se nyt on (B)",
+  "replay.bookmarks.addTitle": "Tämä hetki ja kamera sellaisena kuin se nyt on (Shift+M)",
   "replay.bookmarks.added": "Kirjanmerkki lisätty",
   "replay.bookmarks.export": "Vie",
   "replay.bookmarks.import": "Tuo",

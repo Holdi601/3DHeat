@@ -94,8 +94,7 @@
   "shell.key.playForward": "Luaj përpara; prapë për pauzë",
   "shell.key.racePlay": "Luaj / ndalo garën",
   "shell.key.raceStart": "Mbrapa te fillimi i garës",
-  "shell.key.tools": "Zgjidh, vendos, pika rruge, hidh, zonë, shënim, vizato, fshi, mat",
-  "shell.key.toolLetters": "Të njëjtat mjete me shkronja",
+  "shell.key.tools": "Select, place, waypoints, throw, area, note",
   "shell.key.undo": "Zhbëj",
   "shell.key.redo": "Ribëj",
   "shell.key.selectAll": "Zgjidh gjithçka në hapin e shfaqur",
@@ -262,5 +261,15 @@
   "shell.cap.doubleClick": "Dyklikim",
   "shell.cap.touch": "Prekje",
   "shell.key.nextRound": "Play the next round",
-  "shell.key.prevRound": "Play the round before"
+  "shell.key.prevRound": "Play the round before",
+  "shell.scope.marks": "Drawing and marking",
+  "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
+  "shell.key.markPinTool": "Pin with a note",
+  "shell.key.markErase": "Erase a mark",
+  "shell.key.markMeasure": "Measure",
+  "shell.key.markUndo": "Take the last mark back",
+  "shell.key.markRedo": "Put it back",
+  "shell.key.markOff": "Put the marking tool down",
+  "shell.when.markTool": "(with a marking tool in hand)",
+  "shell.key.wasKey": "was {key}"
 }

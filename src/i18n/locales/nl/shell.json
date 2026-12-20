@@ -94,8 +94,7 @@
   "shell.key.playForward": "Vooruit afspelen; nog een keer voor pauze",
   "shell.key.racePlay": "De race afspelen / pauzeren",
   "shell.key.raceStart": "Terug naar het begin van de race",
-  "shell.key.tools": "Selecteren, plaatsen, waypoints, gooien, gebied, notitie, tekenen, gummen, meten",
-  "shell.key.toolLetters": "Dezelfde gereedschappen met letters",
+  "shell.key.tools": "Select, place, waypoints, throw, area, note",
   "shell.key.undo": "Ongedaan maken",
   "shell.key.redo": "Opnieuw",
   "shell.key.selectAll": "Alles in de getoonde stap selecteren",
@@ -262,5 +261,15 @@
   "shell.cap.doubleClick": "Dubbelklik",
   "shell.cap.touch": "Tikken",
   "shell.key.nextRound": "Play the next round",
-  "shell.key.prevRound": "Play the round before"
+  "shell.key.prevRound": "Play the round before",
+  "shell.scope.marks": "Drawing and marking",
+  "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
+  "shell.key.markPinTool": "Pin with a note",
+  "shell.key.markErase": "Erase a mark",
+  "shell.key.markMeasure": "Measure",
+  "shell.key.markUndo": "Take the last mark back",
+  "shell.key.markRedo": "Put it back",
+  "shell.key.markOff": "Put the marking tool down",
+  "shell.when.markTool": "(with a marking tool in hand)",
+  "shell.key.wasKey": "was {key}"
 }

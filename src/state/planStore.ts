@@ -38,17 +38,22 @@ import type { PlanDebrief } from '../tactics/debriefModel';
 
 export type BoardTool = 'select' | 'place' | 'waypoints' | 'throw' | 'area' | 'note' | 'draw' | 'erase' | 'measure';
 
-/** The board's tools in toolbar order, with their keys: a digit each, and a letter where one is free of the camera's. */
-export const BOARD_TOOLS: { id: BoardTool; digit: string; letter: string }[] = [
-  { id: 'select', digit: '1', letter: 'V' },
-  { id: 'place', digit: '2', letter: 'P' },
-  { id: 'waypoints', digit: '3', letter: 'L' },
-  { id: 'throw', digit: '4', letter: 'H' },
-  { id: 'area', digit: '5', letter: 'O' },
-  { id: 'note', digit: '6', letter: 'N' },
-  { id: 'draw', digit: '7', letter: 'B' },
-  { id: 'erase', digit: '8', letter: 'X' },
-  { id: 'measure', digit: '9', letter: 'U' },
+/**
+ * The board's tools in toolbar order, with their keys: a letter each the camera does not fly with. Draw, Erase
+ * and Measure are the marking keys every tab shares (B, X, U; the note also Shift+B, the pin's key elsewhere).
+ * `was`: the digit each had until 2026-12-20, when the digits became the heat's on every tab - said in the
+ * tooltip so a hand used to it finds the tool.
+ */
+export const BOARD_TOOLS: { id: BoardTool; letter: string; was: string }[] = [
+  { id: 'select', letter: 'V', was: '1' },
+  { id: 'place', letter: 'P', was: '2' },
+  { id: 'waypoints', letter: 'L', was: '3' },
+  { id: 'throw', letter: 'H', was: '4' },
+  { id: 'area', letter: 'O', was: '5' },
+  { id: 'note', letter: 'N', was: '6' },
+  { id: 'draw', letter: 'B', was: '7' },
+  { id: 'erase', letter: 'X', was: '8' },
+  { id: 'measure', letter: 'U', was: '9' },
 ];
 
 interface Draft {

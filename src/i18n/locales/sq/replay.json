@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Vlerat zgjidhen poshtë grafikut te seksioni Riluajtja.",
   "replay.bookmarks.title": "Shënuesit",
   "replay.bookmarks.add": "Shto shënues",
-  "replay.bookmarks.addTitle": "Ky çast dhe kamera siç është tani (B)",
+  "replay.bookmarks.addTitle": "Ky çast dhe kamera siç është tani (Shift+M)",
   "replay.bookmarks.added": "Shënuesi u shtua",
   "replay.bookmarks.export": "Eksporto",
   "replay.bookmarks.import": "Importo",

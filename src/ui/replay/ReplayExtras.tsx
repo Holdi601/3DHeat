@@ -64,7 +64,7 @@ function eventRowNear(t: number, forward: boolean): number {
 /**
  * The replay's things over the view besides the labels: the 2D map, the
  * chart window, the cockpit's head-up display and the statistics table; and
- * its keys - B a bookmark, M the map, V the next view (Shift: back), H the
+ * its keys - Shift+M a bookmark, M the map, V the next view (Shift: back), H the
  * head-up display, Page Up / Page Down the previous and next event (Shift: round), comma and
  * full stop a second back and on (Shift: ten).
  */

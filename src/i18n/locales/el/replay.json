@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Οι τιμές επιλέγονται κάτω από το γράφημα, στην ενότητα Αναπαραγωγή.",
   "replay.bookmarks.title": "Σελιδοδείκτες",
   "replay.bookmarks.add": "Προσθήκη σελιδοδείκτη",
-  "replay.bookmarks.addTitle": "Αυτή η στιγμή και η κάμερα όπως είναι τώρα (B)",
+  "replay.bookmarks.addTitle": "Αυτή η στιγμή και η κάμερα όπως είναι τώρα (Shift+M)",
   "replay.bookmarks.added": "Ο σελιδοδείκτης προστέθηκε",
   "replay.bookmarks.export": "Εξαγωγή",
   "replay.bookmarks.import": "Εισαγωγή",

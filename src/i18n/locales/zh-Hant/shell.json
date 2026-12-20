@@ -94,8 +94,7 @@
   "shell.key.playForward": "正放；再按一次暫停",
   "shell.key.racePlay": "播放 / 暫停比賽",
   "shell.key.raceStart": "回到比賽開頭",
-  "shell.key.tools": "選取、放置、路徑點、投擲、區域、筆記、繪製、橡皮擦、測量",
-  "shell.key.toolLetters": "用字母選同樣的工具",
+  "shell.key.tools": "Select, place, waypoints, throw, area, note",
   "shell.key.undo": "復原",
   "shell.key.redo": "重做",
   "shell.key.selectAll": "選取目前步驟裡的所有內容",
@@ -262,5 +261,15 @@
   "shell.cap.doubleClick": "雙擊",
   "shell.cap.touch": "觸控",
   "shell.key.nextRound": "Play the next round",
-  "shell.key.prevRound": "Play the round before"
+  "shell.key.prevRound": "Play the round before",
+  "shell.scope.marks": "Drawing and marking",
+  "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
+  "shell.key.markPinTool": "Pin with a note",
+  "shell.key.markErase": "Erase a mark",
+  "shell.key.markMeasure": "Measure",
+  "shell.key.markUndo": "Take the last mark back",
+  "shell.key.markRedo": "Put it back",
+  "shell.key.markOff": "Put the marking tool down",
+  "shell.when.markTool": "(with a marking tool in hand)",
+  "shell.key.wasKey": "was {key}"
 }

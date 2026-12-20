@@ -30,7 +30,7 @@ import { copyCameraPose } from '../CameraReadout';
 import { useMotion, type MotionSetting } from '../motion';
 import indexData from 'virtual:command-index';
 import { WORKSPACES, type Workspace } from './keys';
-import { comboText, shortcut } from './shortcuts';
+import { comboText, runShortcut, shortcut } from './shortcuts';
 import { DEV_ONLY_KEYS, devToolsOn, taskOf, useShell, WORKSPACE_TASKS, type Task, type Theme } from './shellStore';
 import { toast } from './kit';
 import { addChartTo } from '../signs/addChart';
@@ -41,7 +41,7 @@ import { anchorSubject } from '../../notes/anchors';
 import { newAnalysis, noteHere, showNotesPanel } from '../notes/actions';
 import { goToNote } from '../notes/links';
 import { session } from '../../session/client';
-import { useMarks } from '../../session/marks';
+import { MARK_SHAPES, useMarks } from '../../session/marks';
 import { downloadSession } from '../../session/sessionFile';
 import { rankOf, useSessionStore } from '../../session/store';
 import { useMass } from '../../mass/client';
@@ -382,13 +382,33 @@ export function buildCommands(engine: Engine | null): Command[] {
   action('session.save', t('session.cmd.save'), () => void downloadSession(engine, false), undefined, words);
   if (ss.state !== 'joined' || ss.role === 'host')
     action('session.open', t('session.cmd.open'), () => void window.dispatchEvent(new Event('heat3d:open-session')), undefined, words);
-  for (const x of ['pin', 'draw', 'erase'] as const)
-    action(`session.mark.${x}`, t(`session.cmd.mark.${x}`), () => useMarks.getState().setTool(useMarks.getState().tool === x ? 'off' : x), x === 'pin' ? keysOf('markPin') : x === 'draw' ? keysOf('markDraw') : undefined, words);
+  // The marking tools, on every tab, with or without a session; the words name the keys they had before (2026-12-20).
+  const markWords = `${t('marks.cmd.words')} ${words}`;
+  const markTool = (x: 'pin' | 'erase' | 'measure') => () => useMarks.getState().setTool(useMarks.getState().tool === x ? 'off' : x);
+  action('marks.bar', t('marks.open'), () => useMarks.getState().setBar(!useMarks.getState().bar), undefined, markWords);
+  action('session.mark.pin', t('marks.tool.pin'), markTool('pin'), keysOf('markPin'), `${markWords} ${t('marks.cmd.was', { keys: 'X' })}`);
+  for (const sh of MARK_SHAPES)
+    action(
+      `marks.shape.${sh}`,
+      `${t('marks.tool.draw')}: ${t(`marks.shape.${sh}`)}`,
+      () => {
+        useMarks.getState().setShape(sh);
+        useMarks.getState().setTool('draw');
+      },
+      keysOf('markDraw'),
+      `${markWords} ${t('marks.cmd.was', { keys: 'Shift+X, 7' })}`,
+    );
+  action('session.mark.erase', t('marks.tool.erase'), markTool('erase'), keysOf('markErase'), `${markWords} ${t('marks.cmd.was', { keys: '8' })}`);
+  action('marks.measure', t('marks.tool.measure'), markTool('measure'), keysOf('markMeasure'), `${markWords} ${t('heat.measurePanel.title')} ${t('marks.cmd.was', { keys: '9' })}`);
+  action('marks.undo', `${t('marks.title')}: ${t('shell.key.undo')}`, () => void useMarks.getState().undo(), keysOf('markUndo'), markWords);
+  action('marks.redo', `${t('marks.title')}: ${t('shell.key.redo')}`, () => void useMarks.getState().redo(), keysOf('markRedo'), markWords);
+  if (tab === 'match' || tab === 'heat')
+    action('bookmark', t('shell.key.bookmark'), () => void runShortcut('bookmark'), keysOf('bookmark'), t('marks.cmd.was', { keys: 'B' }));
   if (ss.state === 'joined') {
     action('session.look', t('session.cmd.look'), () => session.lookHere({}), keysOf('lookHere'), words);
     action('session.followMe', t('session.cmd.followMe'), () => (rankOf(ss.role) >= rankOf('admin') ? session.setFollow('follow', ss.me ?? 0) : session.lookHere({ follow: true })), keysOf('followMe'), words);
     action('session.release', t('session.cmd.release'), () => session.releaseFollowers(), keysOf('releaseAll'), words);
-    if (ss.followPeer !== null) action('session.stopFollow', t('session.stopFollow'), () => session.followMember(null), keysOf('stopFollow'), words);
+    if (ss.followPeer !== null) action('session.stopFollow', t('session.stopFollow'), () => session.followMember(null), keysOf('stopFollow'), `${words} ${t('marks.cmd.was', { keys: 'U' })}`);
     action('session.sync', t(ss.sync.on ? 'session.cmd.syncOff' : 'session.cmd.syncOn'), () => session.setSync({ on: !ss.sync.on }), undefined, words);
     if (ss.syncBack) action('session.syncBack', t('session.sync.back'), () => session.syncBack(), undefined, words);
     action('session.askSync', t('session.cmd.askSync'), () => session.askSync(), undefined, words);

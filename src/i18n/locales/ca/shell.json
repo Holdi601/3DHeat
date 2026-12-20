@@ -94,8 +94,7 @@
   "shell.key.playForward": "Reprodueix endavant; una altra vegada per fer pausa",
   "shell.key.racePlay": "Reprodueix / pausa la cursa",
   "shell.key.raceStart": "Torna a l'inici de la cursa",
-  "shell.key.tools": "Selecciona, col·loca, punts de ruta, llança, àrea, nota, dibuixa, esborra, mesura",
-  "shell.key.toolLetters": "Les mateixes eines amb lletres",
+  "shell.key.tools": "Select, place, waypoints, throw, area, note",
   "shell.key.undo": "Desfés",
   "shell.key.redo": "Refés",
   "shell.key.selectAll": "Selecciona-ho tot al pas mostrat",
@@ -262,5 +261,15 @@
   "shell.cap.doubleClick": "Doble clic",
   "shell.cap.touch": "Toca",
   "shell.key.nextRound": "Reprodueix la ronda següent",
-  "shell.key.prevRound": "Reprodueix la ronda anterior"
+  "shell.key.prevRound": "Reprodueix la ronda anterior",
+  "shell.scope.marks": "Drawing and marking",
+  "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
+  "shell.key.markPinTool": "Pin with a note",
+  "shell.key.markErase": "Erase a mark",
+  "shell.key.markMeasure": "Measure",
+  "shell.key.markUndo": "Take the last mark back",
+  "shell.key.markRedo": "Put it back",
+  "shell.key.markOff": "Put the marking tool down",
+  "shell.when.markTool": "(with a marking tool in hand)",
+  "shell.key.wasKey": "was {key}"
 }

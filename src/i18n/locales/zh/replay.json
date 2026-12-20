@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "数值在图表下方的“回放”部分选择。",
   "replay.bookmarks.title": "书签",
   "replay.bookmarks.add": "添加书签",
-  "replay.bookmarks.addTitle": "此刻以及当前的镜头 (B)",
+  "replay.bookmarks.addTitle": "此刻以及当前的镜头 (Shift+M)",
   "replay.bookmarks.added": "已添加书签",
   "replay.bookmarks.export": "导出",
   "replay.bookmarks.import": "导入",

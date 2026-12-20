@@ -94,8 +94,7 @@
   "shell.key.playForward": "Іграць наперад; яшчэ раз — паўза",
   "shell.key.racePlay": "Пуск / паўза гонкі",
   "shell.key.raceStart": "Назад да пачатку гонкі",
-  "shell.key.tools": "Выбар, паставіць, шляхавыя кропкі, кідок, вобласць, нататка, маляванне, гумка, вымярэнне",
-  "shell.key.toolLetters": "Тыя ж інструменты літарамі",
+  "shell.key.tools": "Select, place, waypoints, throw, area, note",
   "shell.key.undo": "Адмяніць",
   "shell.key.redo": "Паўтарыць",
   "shell.key.selectAll": "Выбраць усё на паказаным кроку",
@@ -262,5 +261,15 @@
   "shell.cap.doubleClick": "Двайны клік",
   "shell.cap.touch": "Дотык",
   "shell.key.nextRound": "Прайграць наступны раўнд",
-  "shell.key.prevRound": "Прайграць папярэдні раўнд"
+  "shell.key.prevRound": "Прайграць папярэдні раўнд",
+  "shell.scope.marks": "Drawing and marking",
+  "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
+  "shell.key.markPinTool": "Pin with a note",
+  "shell.key.markErase": "Erase a mark",
+  "shell.key.markMeasure": "Measure",
+  "shell.key.markUndo": "Take the last mark back",
+  "shell.key.markRedo": "Put it back",
+  "shell.key.markOff": "Put the marking tool down",
+  "shell.when.markTool": "(with a marking tool in hand)",
+  "shell.key.wasKey": "was {key}"
 }

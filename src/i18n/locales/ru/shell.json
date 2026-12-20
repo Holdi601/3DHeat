@@ -94,8 +94,7 @@
   "shell.key.playForward": "Играть вперёд; ещё раз — пауза",
   "shell.key.racePlay": "Пуск / пауза гонки",
   "shell.key.raceStart": "Назад к началу гонки",
-  "shell.key.tools": "Выбор, поставить, путевые точки, бросок, область, заметка, рисование, ластик, измерение",
-  "shell.key.toolLetters": "Те же инструменты буквами",
+  "shell.key.tools": "Select, place, waypoints, throw, area, note",
   "shell.key.undo": "Отменить",
   "shell.key.redo": "Повторить",
   "shell.key.selectAll": "Выбрать всё на показанном шаге",
@@ -262,5 +261,15 @@
   "shell.cap.doubleClick": "Двойной щелчок",
   "shell.cap.touch": "Касание",
   "shell.key.nextRound": "Play the next round",
-  "shell.key.prevRound": "Play the round before"
+  "shell.key.prevRound": "Play the round before",
+  "shell.scope.marks": "Drawing and marking",
+  "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
+  "shell.key.markPinTool": "Pin with a note",
+  "shell.key.markErase": "Erase a mark",
+  "shell.key.markMeasure": "Measure",
+  "shell.key.markUndo": "Take the last mark back",
+  "shell.key.markRedo": "Put it back",
+  "shell.key.markOff": "Put the marking tool down",
+  "shell.when.markTool": "(with a marking tool in hand)",
+  "shell.key.wasKey": "was {key}"
 }

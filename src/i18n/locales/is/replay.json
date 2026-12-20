@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Gildin eru valin undir grafinu í Replay-hlutanum.",
   "replay.bookmarks.title": "Bókamerki",
   "replay.bookmarks.add": "Bæta við bókamerki",
-  "replay.bookmarks.addTitle": "Þessi stund og myndavélin eins og hún er núna (B)",
+  "replay.bookmarks.addTitle": "Þessi stund og myndavélin eins og hún er núna (Shift+M)",
   "replay.bookmarks.added": "Bókamerki bætt við",
   "replay.bookmarks.export": "Flytja út",
   "replay.bookmarks.import": "Flytja inn",

@@ -39,7 +39,11 @@ describe('the quick wheel', () => {
     noteUse('plan', 'tools:4');
     noteUse('plan', 'not-on-the-wheel');
     expect(wheelItems('plan', undefined, () => true)[0].id).toBe('tools:4');
-    expect(itemOfKey('plan', press('Digit5', '5'))).toBe('tools:4');
+    // The digits are the heat's on every tab (2026-12-20): on the board a digit is no tool.
+    expect(itemOfKey('plan', press('Digit5', '5'))).toBe(null);
+    // The marking keys on the board are its Draw, Erase and Measure.
+    expect(itemOfKey('plan', press('KeyB', 'b'))).toBe('tools:6');
+    expect(itemOfKey('plan', press('KeyU', 'u'))).toBe('tools:8');
     expect(itemOfKey('plan', press('KeyO', 'o'))).toBe('tools:4');
     expect(itemOfKey('heat', press('Digit7', '7'))).toBe('display:2');
     expect(itemOfKey('heat', press('Digit2', '2'))).toBe('modes:1');

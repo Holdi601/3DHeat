@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Valorile se aleg sub grafic, în secțiunea Replay.",
   "replay.bookmarks.title": "Semne de carte",
   "replay.bookmarks.add": "Adaugă semn de carte",
-  "replay.bookmarks.addTitle": "Acest moment și camera așa cum este acum (B)",
+  "replay.bookmarks.addTitle": "Acest moment și camera așa cum este acum (Shift+M)",
   "replay.bookmarks.added": "Semn de carte adăugat",
   "replay.bookmarks.export": "Exportă",
   "replay.bookmarks.import": "Importă",

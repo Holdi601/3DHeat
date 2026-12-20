@@ -94,8 +94,7 @@
   "shell.key.playForward": "Toista eteenpäin; uudelleen tauolle",
   "shell.key.racePlay": "Toista / keskeytä kisa",
   "shell.key.raceStart": "Takaisin kisan alkuun",
-  "shell.key.tools": "Valitse, aseta, reittipisteet, heitä, alue, muistiinpano, piirrä, poista, mittaa",
-  "shell.key.toolLetters": "Samat työkalut kirjaimella",
+  "shell.key.tools": "Select, place, waypoints, throw, area, note",
   "shell.key.undo": "Kumoa",
   "shell.key.redo": "Tee uudelleen",
   "shell.key.selectAll": "Valitse kaikki näytetystä vaiheesta",
@@ -262,5 +261,15 @@
   "shell.cap.doubleClick": "Kaksoisnapsautus",
   "shell.cap.touch": "Kosketus",
   "shell.key.nextRound": "Toista seuraava erä",
-  "shell.key.prevRound": "Toista edellinen erä"
+  "shell.key.prevRound": "Toista edellinen erä",
+  "shell.scope.marks": "Drawing and marking",
+  "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
+  "shell.key.markPinTool": "Pin with a note",
+  "shell.key.markErase": "Erase a mark",
+  "shell.key.markMeasure": "Measure",
+  "shell.key.markUndo": "Take the last mark back",
+  "shell.key.markRedo": "Put it back",
+  "shell.key.markOff": "Put the marking tool down",
+  "shell.when.markTool": "(with a marking tool in hand)",
+  "shell.key.wasKey": "was {key}"
 }

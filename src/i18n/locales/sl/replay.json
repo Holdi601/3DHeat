@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Vrednosti izberete pod grafom v razdelku Predvajanje.",
   "replay.bookmarks.title": "Zaznamki",
   "replay.bookmarks.add": "Dodaj zaznamek",
-  "replay.bookmarks.addTitle": "Ta trenutek in kamera, kakršna je zdaj (B)",
+  "replay.bookmarks.addTitle": "Ta trenutek in kamera, kakršna je zdaj (Shift+M)",
   "replay.bookmarks.added": "Zaznamek dodan",
   "replay.bookmarks.export": "Izvozi",
   "replay.bookmarks.import": "Uvozi",

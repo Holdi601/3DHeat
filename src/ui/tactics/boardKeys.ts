@@ -13,7 +13,7 @@ import { useMoveMap } from '../../tactics/movemap/store';
 import { t } from '../../i18n';
 import { TASKS, taskDef } from '../../tactics/tasks';
 import { confirmDialog } from '../shell/kit';
-import { digitOf, hit, hitIndex, type ShortcutAction } from '../shell/shortcuts';
+import { digitOf, hit, hitIndex, keyText, type ShortcutAction } from '../shell/shortcuts';
 
 /** Asks (in the viewer's dialog) before removing the selection; true when it was removed. */
 export async function confirmRemoveSelection(): Promise<boolean> {
@@ -24,11 +24,20 @@ export async function confirmRemoveSelection(): Promise<boolean> {
   return true;
 }
 
-/** A tool's key hint for a tooltip: "3 / L". */
+/** A tool's key hint for a tooltip: "L", the note's "N / Shift+B". */
 export function toolKeys(id: string): string {
   const k = BOARD_TOOLS.find((x) => x.id === id);
-  return k ? `${k.digit} / ${k.letter}` : '';
+  if (!k) return '';
+  return id === 'note' ? `${k.letter} / ${keyText('markPin')}` : k.letter;
 }
+
+/** The digit a tool had before (for the tooltip), or ''. */
+export function toolWas(id: string): string {
+  return BOARD_TOOLS.find((x) => x.id === id)?.was ?? '';
+}
+
+/** The board's Draw shapes, in the order `B` steps through them. */
+const BOARD_SHAPES = ['stroke', 'highlight', 'circle'] as const;
 
 const GIZMO_MODES = ['move', 'rotate', 'scale'] as const;
 
@@ -131,13 +140,31 @@ export function boardKeyDown(ev: KeyboardEvent): boolean {
     board.play(!board.playing);
     return true;
   }
-  const letter = hitIndex('toolLetters', ev);
-  const tool = hit('tools', ev) ? BOARD_TOOLS.find((x) => Number(x.digit) === digitOf(ev)) : letter >= 0 ? BOARD_TOOLS.find((x) => `Key${x.letter}` === ev.code) : undefined;
-  if (tool) {
-    board.setTool(tool.id);
+  const letter = hitIndex('tools', ev);
+  if (letter >= 0) {
+    board.setTool(BOARD_TOOLS[letter].id);
+    return true;
+  }
+  // The marking keys, the same as on every other tab: Draw (again: its next shape), the note, Erase, Measure.
+  const mark = hit('markDraw', ev) ? 'markDraw' : hit('markPin', ev) ? 'markPin' : hit('markErase', ev) ? 'markErase' : hit('markMeasure', ev) ? 'markMeasure' : null;
+  if (mark) {
+    boardMark(mark);
     return true;
   }
   return false;
+}
+
+/** A marking key on the board: its own tool for it; Draw pressed while in hand steps to its next shape. */
+export function boardMark(id: 'markDraw' | 'markPin' | 'markErase' | 'markMeasure'): void {
+  const board = usePlanStore.getState();
+  if (id === 'markDraw') {
+    if (board.tool === 'draw') {
+      const i = BOARD_SHAPES.indexOf(board.drawStyle.kind as (typeof BOARD_SHAPES)[number]);
+      board.setDrawStyle({ kind: BOARD_SHAPES[(i + 1) % BOARD_SHAPES.length] });
+    } else board.setTool('draw');
+    return;
+  }
+  board.setTool(id === 'markPin' ? 'note' : id === 'markErase' ? 'erase' : 'measure');
 }
 
 /**
@@ -158,6 +185,10 @@ export function boardActions(): Record<string, ShortcutAction> {
     rotateRight: () => board().rotateSelected(Math.PI / 12),
     gizmo: () => board().setGizmo(nextGizmo(board().gizmo)),
     remove: () => void confirmRemoveSelection(),
+    markDraw: () => boardMark('markDraw'),
+    markPin: () => boardMark('markPin'),
+    markErase: () => boardMark('markErase'),
+    markMeasure: () => boardMark('markMeasure'),
     tools: (arg) => {
       const tool = BOARD_TOOLS[Math.max(0, Math.min(BOARD_TOOLS.length - 1, arg ?? 0))];
       board().setTool(tool.id);

@@ -1,7 +1,7 @@
 /**
  * The quick bar over the view: the actions used most, one click each, with
  * their keys in the tooltips - play, frame the data, look from above, save
- * the view, the ruler, the side panel and the command palette - and, while a
+ * the view, the ruler, the marking tools, the side panel and the command palette - and, while a
  * unit is followed, the unit with the way out next to it. Re-renders only
  * when what it shows changes (play state, follow, side panel), never per frame.
  */
@@ -18,6 +18,7 @@ import { Icon, type IconName } from './Icon';
 import { comboText, shortcut } from './shortcuts';
 import { useShell } from './shellStore';
 import { useDash } from '../../dashboards/store';
+import { useMarks } from '../../session/marks';
 
 function QuickButton({
   icon,
@@ -59,6 +60,7 @@ export function QuickBar() {
   const sidebarHidden = useShell((s) => s.sidebarHidden);
   const dashShown = useDash((s) => s.shown);
   const parallel = useStore((s) => s.camera.projection === 'orthographic');
+  const markBar = useMarks((s) => s.bar || s.tool !== 'off');
   if (tab === 'vehicle') return null;
   const playing = tab === 'race' ? racePlaying : tab === 'plan' ? boardPlaying : timelinePlaying;
   const heatLike = tab === 'heat' || tab === 'match';
@@ -89,6 +91,8 @@ export function QuickBar() {
           )}
         </>
       )}
+      {/* The marking tools, on every tab: the board has them in its own bar. */}
+      {tab !== 'plan' && <QuickButton icon="draw" label={t('marks.open')} usage="cmd:marks" keyId="markDraw" on={markBar} onClick={() => useMarks.getState().setBar(!markBar)} />}
       <span className="quick-sep" />
       <QuickButton icon="all" label={t('dash.quick')} usage="panel:dashboards" on={dashShown} onClick={() => useDash.getState().setShown(!dashShown)} />
       <QuickButton

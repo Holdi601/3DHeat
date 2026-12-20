@@ -44,6 +44,10 @@ const SAME_WORDS: Record<string, string> = {
   undo: 'shell.key.undo',
   redo: 'shell.key.redo',
   taskPicker: 'tactics.tasks.title',
+  markDraw: 'marks.tool.draw',
+  markPin: 'marks.tool.pin',
+  markErase: 'marks.tool.erase',
+  markMeasure: 'marks.tool.measure',
   raceStart: 'radial.item.toStart',
   'modes:0': 'app.mode.heat.label',
   'modes:1': 'app.mode.difference.label',
@@ -68,6 +72,9 @@ const item = (shortcutId: string, icon: string, arg?: number): WheelItem => {
   const id = arg === undefined ? shortcutId : `${shortcutId}:${arg}`;
   return { id, shortcut: shortcutId, ...(arg !== undefined ? { arg } : {}), label: SAME_WORDS[id] ?? `radial.item.${id}`, icon };
 };
+
+/** The marking keys on the board: which of `BOARD_TOOLS` each picks. */
+const BOARD_MARK_TOOLS: Record<string, number> = { markPin: 5, markDraw: 6, markErase: 7, markMeasure: 8 };
 
 /** The board's tools, in the order of `BOARD_TOOLS` (planStore.ts): the wheel offers the ones used most. */
 const TOOL_ICONS = ['➚', '✚', '⤳', '⤼', '◯', '✎', '✐', '⌫', '⟷'];
@@ -94,6 +101,7 @@ export const WHEEL_CANDIDATES: Record<Place, WheelItem[]> = {
     item('display', '▮', 3),
     item('toStart', '⏮'),
     item('noteHere', '✎'),
+    item('markDraw', '✐'),
     item('cullToggle', '◐'),
     item('goTo', '➜'),
   ],
@@ -112,6 +120,8 @@ export const WHEEL_CANDIDATES: Record<Place, WheelItem[]> = {
     item('hud', '◎'),
     item('toStart', '⏪'),
     item('noteHere', '✎'),
+    item('markDraw', '✐'),
+    item('markPin', '⚲'),
   ],
   race: [item('racePlay', '⏯'), item('raceStart', '⏮'), item('frame', '⛶'), item('topView', '⊤'), item('resetView', '⟲'), item('isoView', '◇'), item('tactical', '⌖')],
   plan: [
@@ -199,8 +209,9 @@ export function itemOfKey(place: Place, ev: Pick<KeyboardEvent, 'code' | 'key' |
   const d = digitOf(ev);
   if (s.id === 'modes') return `modes:${d - 1}`;
   if (s.id === 'display') return `display:${d - 5}`;
-  if (s.id === 'tools') return `tools:${d - 1}`;
-  if (s.id === 'toolLetters') return `tools:${hitIndex('toolLetters', ev)}`;
+  if (s.id === 'tools') return `tools:${hitIndex('tools', ev)}`;
+  // On the board the marking keys are its Draw, Erase and Measure (and the Shift+B pin its Note).
+  if (place === 'plan' && BOARD_MARK_TOOLS[s.id] !== undefined) return `tools:${BOARD_MARK_TOOLS[s.id]}`;
   return s.id;
 }
 

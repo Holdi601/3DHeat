@@ -6,7 +6,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Section, Select, Slider } from '../controls';
 import { BOARD_TOOLS, momentOf, movableSelection, playEnd, usePlanStore, type BoardTool } from '../../state/planStore';
 import { useDebrief } from '../../state/debriefStore';
-import { toolKeys } from './boardKeys';
+import { toolKeys, toolWas } from './boardKeys';
 import { LayersPanel } from './LayersPanel';
 import { BoardLookOptions, FormationOptions, RoutingStatus, ShowRoutesPanel } from './RouteOptions';
 import { MISSION_ACCEPT, missionToPlan, readMission, type MissionState } from '../../tactics/missions';
@@ -249,7 +249,7 @@ export function TacticsPanel({ load, present }: { load?: ReactNode; present?: Re
         <Section title={t('tactics.tools')} defaultOpen>
           <div className="tactics-toolgrid" role="toolbar" aria-label={t('tactics.tools')}>
             {tools.map((x) => (
-              <button key={x.id} className={tool === x.id ? 'on' : ''} onClick={() => store().setTool(x.id)} title={`${x.label} (${x.keys})`} aria-keyshortcuts={x.keys.replace(' / ', ' ')}>
+              <button key={x.id} className={tool === x.id ? 'on' : ''} onClick={() => store().setTool(x.id)} title={`${x.label} (${x.keys}) · ${t('shell.key.wasKey', { key: toolWas(x.id) })}`} aria-keyshortcuts={x.keys.replace(' / ', ' ')}>
                 <span className="tactics-tool-name">{x.label}</span>
                 <kbd>{x.keys.split(' / ')[0]}</kbd>
               </button>

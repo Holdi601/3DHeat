@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "De waarden kies je onder de grafiek in het onderdeel Replay.",
   "replay.bookmarks.title": "Bladwijzers",
   "replay.bookmarks.add": "Bladwijzer toevoegen",
-  "replay.bookmarks.addTitle": "Dit moment en de camera zoals hij nu staat (B)",
+  "replay.bookmarks.addTitle": "Dit moment en de camera zoals hij nu staat (Shift+M)",
   "replay.bookmarks.added": "Bladwijzer toegevoegd",
   "replay.bookmarks.export": "Exporteren",
   "replay.bookmarks.import": "Importeren",

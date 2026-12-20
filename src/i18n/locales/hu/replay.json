@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Az értékeket a diagram alatt, a Replay szakaszban lehet kiválasztani.",
   "replay.bookmarks.title": "Könyvjelzők",
   "replay.bookmarks.add": "Könyvjelző hozzáadása",
-  "replay.bookmarks.addTitle": "Ez a pillanat és a kamera a mostani állapotában (B)",
+  "replay.bookmarks.addTitle": "Ez a pillanat és a kamera a mostani állapotában (Shift+M)",
   "replay.bookmarks.added": "Könyvjelző hozzáadva",
   "replay.bookmarks.export": "Exportálás",
   "replay.bookmarks.import": "Importálás",

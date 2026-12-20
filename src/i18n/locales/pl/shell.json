@@ -94,8 +94,7 @@
   "shell.key.playForward": "Odtwarzaj do przodu; ponownie, by zatrzymać",
   "shell.key.racePlay": "Odtwarzaj / zatrzymaj wyścig",
   "shell.key.raceStart": "Wróć na start wyścigu",
-  "shell.key.tools": "Wybierz, umieść, punkty trasy, rzuć, obszar, notatka, rysuj, kasuj, mierz",
-  "shell.key.toolLetters": "Te same narzędzia pod literami",
+  "shell.key.tools": "Select, place, waypoints, throw, area, note",
   "shell.key.undo": "Cofnij",
   "shell.key.redo": "Ponów",
   "shell.key.selectAll": "Zaznacz wszystko w pokazanym kroku",
@@ -262,5 +261,15 @@
   "shell.cap.doubleClick": "Dwuklik",
   "shell.cap.touch": "Dotyk",
   "shell.key.nextRound": "Play the next round",
-  "shell.key.prevRound": "Play the round before"
+  "shell.key.prevRound": "Play the round before",
+  "shell.scope.marks": "Drawing and marking",
+  "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
+  "shell.key.markPinTool": "Pin with a note",
+  "shell.key.markErase": "Erase a mark",
+  "shell.key.markMeasure": "Measure",
+  "shell.key.markUndo": "Take the last mark back",
+  "shell.key.markRedo": "Put it back",
+  "shell.key.markOff": "Put the marking tool down",
+  "shell.when.markTool": "(with a marking tool in hand)",
+  "shell.key.wasKey": "was {key}"
 }

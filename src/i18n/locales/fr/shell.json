@@ -94,8 +94,7 @@
   "shell.key.playForward": "Lire en avant ; encore pour mettre en pause",
   "shell.key.racePlay": "Lecture / pause de la course",
   "shell.key.raceStart": "Retour au début de la course",
-  "shell.key.tools": "Sélectionner, placer, points de passage, lancer, zone, note, dessiner, effacer, mesurer",
-  "shell.key.toolLetters": "Les mêmes outils par lettre",
+  "shell.key.tools": "Select, place, waypoints, throw, area, note",
   "shell.key.undo": "Annuler",
   "shell.key.redo": "Rétablir",
   "shell.key.selectAll": "Tout sélectionner dans l’étape affichée",
@@ -291,5 +290,15 @@
   "shell.key.followZoom": "Plus près ou plus loin de l'unité suivie",
   "shell.when.following": "(pendant que vous suivez une unité)",
   "shell.hint.map": "<kbd>Ctrl</kbd><kbd>K</kbd> commandes · <kbd>?</kbd> touches · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ou glisser pour déplacer la carte, clic droit + glisser pour tourner, molette pour zoomer, <kbd>Ctrl</kbd>+molette pour couper l'avant",
-  "shell.hint.fly": "<kbd>Ctrl</kbd><kbd>K</kbd> commandes · <kbd>F1</kbd> touches · <kbd>Shift</kbd><kbd>F1</kbd> aide · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> voler, glisser pour regarder, molette pour zoomer, <kbd>Shift</kbd>+molette pour la vitesse"
+  "shell.hint.fly": "<kbd>Ctrl</kbd><kbd>K</kbd> commandes · <kbd>F1</kbd> touches · <kbd>Shift</kbd><kbd>F1</kbd> aide · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> voler, glisser pour regarder, molette pour zoomer, <kbd>Shift</kbd>+molette pour la vitesse",
+  "shell.scope.marks": "Drawing and marking",
+  "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
+  "shell.key.markPinTool": "Pin with a note",
+  "shell.key.markErase": "Erase a mark",
+  "shell.key.markMeasure": "Measure",
+  "shell.key.markUndo": "Take the last mark back",
+  "shell.key.markRedo": "Put it back",
+  "shell.key.markOff": "Put the marking tool down",
+  "shell.when.markTool": "(with a marking tool in hand)",
+  "shell.key.wasKey": "was {key}"
 }

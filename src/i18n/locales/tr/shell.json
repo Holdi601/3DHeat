@@ -94,8 +94,7 @@
   "shell.key.playForward": "İleriye oynat; durdurmak için tekrar bas",
   "shell.key.racePlay": "Yarışı oynat / duraklat",
   "shell.key.raceStart": "Yarışın başına dön",
-  "shell.key.tools": "Seç, yerleştir, yol noktaları, at, alan, not, çiz, sil, ölç",
-  "shell.key.toolLetters": "Aynı araçlar harfle",
+  "shell.key.tools": "Select, place, waypoints, throw, area, note",
   "shell.key.undo": "Geri al",
   "shell.key.redo": "Yinele",
   "shell.key.selectAll": "Gösterilen adımdaki her şeyi seç",
@@ -262,5 +261,15 @@
   "shell.cap.doubleClick": "Çift tık",
   "shell.cap.touch": "Dokun",
   "shell.key.nextRound": "Play the next round",
-  "shell.key.prevRound": "Play the round before"
+  "shell.key.prevRound": "Play the round before",
+  "shell.scope.marks": "Drawing and marking",
+  "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
+  "shell.key.markPinTool": "Pin with a note",
+  "shell.key.markErase": "Erase a mark",
+  "shell.key.markMeasure": "Measure",
+  "shell.key.markUndo": "Take the last mark back",
+  "shell.key.markRedo": "Put it back",
+  "shell.key.markOff": "Put the marking tool down",
+  "shell.when.markTool": "(with a marking tool in hand)",
+  "shell.key.wasKey": "was {key}"
 }

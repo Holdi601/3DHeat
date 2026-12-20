@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Roghnaítear na luachanna faoin gcairt sa chuid Athsheinm.",
   "replay.bookmarks.title": "Leabharmharcanna",
   "replay.bookmarks.add": "Cuir leabharmharc leis",
-  "replay.bookmarks.addTitle": "An nóiméad seo agus an ceamara mar atá sé anois (B)",
+  "replay.bookmarks.addTitle": "An nóiméad seo agus an ceamara mar atá sé anois (Shift+M)",
   "replay.bookmarks.added": "Cuireadh an leabharmharc leis",
   "replay.bookmarks.export": "Easpórtáil",
   "replay.bookmarks.import": "Iompórtáil",

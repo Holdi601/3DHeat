@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Värdena väljs under diagrammet i avsnittet Repris.",
   "replay.bookmarks.title": "Bokmärken",
   "replay.bookmarks.add": "Lägg till bokmärke",
-  "replay.bookmarks.addTitle": "Det här ögonblicket och kameran som den är nu (B)",
+  "replay.bookmarks.addTitle": "Det här ögonblicket och kameran som den är nu (Shift+M)",
   "replay.bookmarks.added": "Bokmärke tillagt",
   "replay.bookmarks.export": "Exportera",
   "replay.bookmarks.import": "Importera",

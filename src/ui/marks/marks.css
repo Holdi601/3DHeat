@@ -1,0 +1,90 @@
+/* The marking bar: under the quick bar, in its look; the hint line says how the tool in hand works. */
+.mark-bar {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-dock);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100% - 24px);
+}
+
+.mark-bar-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--glass);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-2);
+}
+
+.mark-bar-hint {
+  margin: 0;
+  padding: 2px 8px;
+  font-size: var(--fs-sm);
+  color: var(--text);
+  background: var(--glass);
+  border-radius: var(--r-md);
+  pointer-events: none;
+}
+
+.mark-swatches,
+.mark-widths {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 3px;
+}
+
+.mark-swatch {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  cursor: pointer;
+}
+
+.mark-swatch.on {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.mark-width {
+  width: 22px;
+  height: 22px;
+  padding: 0 3px;
+  display: inline-flex;
+  align-items: center;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+
+.mark-width span {
+  display: block;
+  width: 100%;
+  border-radius: 4px;
+}
+
+.mark-width.on {
+  border-color: var(--accent);
+}
+
+@container stage (max-width: 760px) {
+  .mark-bar {
+    top: 12px;
+    left: 56px;
+    transform: none;
+    align-items: flex-start;
+  }
+}

@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Hodnoty sa vyberajú pod grafom v sekcii Prehrávanie.",
   "replay.bookmarks.title": "Záložky",
   "replay.bookmarks.add": "Pridať záložku",
-  "replay.bookmarks.addTitle": "Tento okamih a kamera tak, ako je teraz (B)",
+  "replay.bookmarks.addTitle": "Tento okamih a kamera tak, ako je teraz (Shift+M)",
   "replay.bookmarks.added": "Záložka pridaná",
   "replay.bookmarks.export": "Exportovať",
   "replay.bookmarks.import": "Importovať",

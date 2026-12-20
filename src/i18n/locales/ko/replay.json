@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "값은 차트 아래 Replay 섹션에서 고릅니다.",
   "replay.bookmarks.title": "북마크",
   "replay.bookmarks.add": "북마크 추가",
-  "replay.bookmarks.addTitle": "이 순간과 현재 카메라를 저장(B)",
+  "replay.bookmarks.addTitle": "이 순간과 현재 카메라를 저장(Shift+M)",
   "replay.bookmarks.added": "북마크를 추가했습니다",
   "replay.bookmarks.export": "내보내기",
   "replay.bookmarks.import": "가져오기",

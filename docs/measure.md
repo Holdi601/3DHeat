@@ -10,7 +10,7 @@ nav_order: 5
 
 ## Try it
 
-1. Open **Measure** in the sidebar and tick **Ruler active**.
+1. Open **Measure** in the sidebar and tick **Ruler active** - or press `U` (the [marking tools'](marking-tools.md) Measure, on every tab).
 2. Left-click three places on the map. Each click drops a point.
 3. Read **Path total** (the length of the whole path) and **Last segment** (the last leg).
 4. Right-click to remove the last point, or press **Clear (3)** to remove all.

@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Reikšmės pasirenkamos po grafiku, skyriuje Pakartojimas.",
   "replay.bookmarks.title": "Žymės",
   "replay.bookmarks.add": "Pridėti žymę",
-  "replay.bookmarks.addTitle": "Ši akimirka ir kamera tokia, kokia yra dabar (B)",
+  "replay.bookmarks.addTitle": "Ši akimirka ir kamera tokia, kokia yra dabar (Shift+M)",
   "replay.bookmarks.added": "Žymė pridėta",
   "replay.bookmarks.export": "Eksportuoti",
   "replay.bookmarks.import": "Importuoti",

@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Стойностите се избират под графиката в раздел Разбор.",
   "replay.bookmarks.title": "Отметки",
   "replay.bookmarks.add": "Добави отметка",
-  "replay.bookmarks.addTitle": "Този момент и камерата такава, каквато е сега (B)",
+  "replay.bookmarks.addTitle": "Този момент и камерата такава, каквато е сега (Shift+M)",
   "replay.bookmarks.added": "Отметката е добавена",
   "replay.bookmarks.export": "Експорт",
   "replay.bookmarks.import": "Импорт",

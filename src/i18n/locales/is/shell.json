@@ -94,8 +94,7 @@
   "shell.key.playForward": "Spila áfram; aftur til að gera hlé",
   "shell.key.racePlay": "Spila / gera hlé á keppninni",
   "shell.key.raceStart": "Aftur á upphaf keppninnar",
-  "shell.key.tools": "Velja, setja, leiðarpunktar, kasta, svæði, athugasemd, teikna, eyða, mæla",
-  "shell.key.toolLetters": "Sömu verkfæri með bókstaf",
+  "shell.key.tools": "Select, place, waypoints, throw, area, note",
   "shell.key.undo": "Afturkalla",
   "shell.key.redo": "Gera aftur",
   "shell.key.selectAll": "Velja allt í sýnda þrepinu",
@@ -262,5 +261,15 @@
   "shell.cap.doubleClick": "Tvísmella",
   "shell.cap.touch": "Snerta",
   "shell.key.nextRound": "Spila næstu lotu",
-  "shell.key.prevRound": "Spila lotuna á undan"
+  "shell.key.prevRound": "Spila lotuna á undan",
+  "shell.scope.marks": "Drawing and marking",
+  "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
+  "shell.key.markPinTool": "Pin with a note",
+  "shell.key.markErase": "Erase a mark",
+  "shell.key.markMeasure": "Measure",
+  "shell.key.markUndo": "Take the last mark back",
+  "shell.key.markRedo": "Put it back",
+  "shell.key.markOff": "Put the marking tool down",
+  "shell.when.markTool": "(with a marking tool in hand)",
+  "shell.key.wasKey": "was {key}"
 }

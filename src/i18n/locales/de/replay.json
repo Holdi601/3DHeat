@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Die Werte werden unter dem Diagramm im Abschnitt Replay gewählt.",
   "replay.bookmarks.title": "Lesezeichen",
   "replay.bookmarks.add": "Lesezeichen hinzufügen",
-  "replay.bookmarks.addTitle": "Dieser Moment und die Kamera, wie sie jetzt ist (B)",
+  "replay.bookmarks.addTitle": "Dieser Moment und die Kamera, wie sie jetzt ist (Shift+M)",
   "replay.bookmarks.added": "Lesezeichen hinzugefügt",
   "replay.bookmarks.export": "Exportieren",
   "replay.bookmarks.import": "Importieren",

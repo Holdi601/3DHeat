@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Значэнні выбіраюцца пад графікам у раздзеле Паўтор.",
   "replay.bookmarks.title": "Закладкі",
   "replay.bookmarks.add": "Дадаць закладку",
-  "replay.bookmarks.addTitle": "Гэты момант і камера такой, як зараз (B)",
+  "replay.bookmarks.addTitle": "Гэты момант і камера такой, як зараз (Shift+M)",
   "replay.bookmarks.added": "Закладку дададзена",
   "replay.bookmarks.export": "Экспарт",
   "replay.bookmarks.import": "Імпарт",

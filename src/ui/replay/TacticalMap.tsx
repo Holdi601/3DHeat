@@ -14,6 +14,7 @@ import { autoBookmarks } from './bookmarks';
 import { selectAndFollow } from './ReplayOverlay';
 import { bullseyes } from './fields';
 import { niceLength } from './charts';
+import { drawMarksOnMap } from '../marks/mapMarks';
 import { fromMap, frameBox, headingOnMap, toMap, zoomAt, type MapView } from './tacmap';
 import './replay.css';
 import { unitPrefs } from '../../state/unitsStore';
@@ -448,6 +449,9 @@ export function TacticalMap() {
     // A tool put down elsewhere (Esc on the view, the panel) drops a polygon half drawn here.
     if (!vol.drawing && gest.polygonPoints().length > 0) gest.cancel();
     drawVolumesOnMap(g, vol.volumes, vol.selected, gest, (x, z) => toMap(v, w, h, x, z));
+
+    // ---- the marks (docs/marking-tools.md), on units moving with them
+    drawMarksOnMap(g, engine, now, (x, z) => toMap(v, w, h, x, z));
 
     // ---- the 3D camera: where it is and which way it looks
     const cam = engine.cameraPose();

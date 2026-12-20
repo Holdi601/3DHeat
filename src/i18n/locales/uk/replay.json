@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Величини вибирають під графіком у розділі Розбір.",
   "replay.bookmarks.title": "Закладки",
   "replay.bookmarks.add": "Додати закладку",
-  "replay.bookmarks.addTitle": "Цей момент і камера такою, як зараз (B)",
+  "replay.bookmarks.addTitle": "Цей момент і камера такою, як зараз (Shift+M)",
   "replay.bookmarks.added": "Закладку додано",
   "replay.bookmarks.export": "Експорт",
   "replay.bookmarks.import": "Імпорт",

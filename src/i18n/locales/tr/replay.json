@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Değerler, grafiğin altında Tekrar bölümünde seçilir.",
   "replay.bookmarks.title": "Yer imleri",
   "replay.bookmarks.add": "Yer imi ekle",
-  "replay.bookmarks.addTitle": "Bu an ve kameranın şimdiki hali (B)",
+  "replay.bookmarks.addTitle": "Bu an ve kameranın şimdiki hali (Shift+M)",
   "replay.bookmarks.added": "Yer imi eklendi",
   "replay.bookmarks.export": "Dışa aktar",
   "replay.bookmarks.import": "İçe aktar",

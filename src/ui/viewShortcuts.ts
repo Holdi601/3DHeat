@@ -19,7 +19,9 @@ import { num, t } from '../i18n';
 import type { Engine } from '../render/engine';
 import type { HeatDisplay } from '../render/worldHeat';
 import { session } from '../session/client';
-import { useMarks } from '../session/marks';
+import { MARK_SHAPES, useMarks, type MarkTool } from '../session/marks';
+import { dropDraft } from './marks/MarksOverlay';
+import { currentDraft } from '../marks/draft';
 import { rankOf, useSessionStore } from '../session/store';
 import { PLAYBACK_SPEEDS, saveSpeed, speedDigits } from '../state/playbackSpeed';
 import { raceClock, useRaceStore } from '../state/raceStore';
@@ -233,6 +235,24 @@ function preset(engine: Engine | null, name: string): void {
   say(PRESET_LABEL[name] ? `${t(PRESET_LABEL[name])} · ${t('shell.key.isoView')}` : t('shell.key.topView'));
 }
 
+/** A marking tool in hand, or put down when it already was. */
+function markToggle(tool: MarkTool): void {
+  const m = useMarks.getState();
+  const next = m.tool === tool ? 'off' : tool;
+  m.setTool(next);
+  say(next === 'off' ? t('marks.toolOff') : t(`marks.tool.${next}`));
+}
+
+/** Draw in hand; pressed again, its next shape: pen, highlighter, circle, line, arrow. */
+function markDrawKey(): void {
+  const m = useMarks.getState();
+  if (m.tool === 'draw') {
+    dropDraft();
+    m.setShape(MARK_SHAPES[(MARK_SHAPES.indexOf(m.shape) + 1) % MARK_SHAPES.length]);
+  } else m.setTool('draw');
+  say(`${t('marks.tool.draw')}: ${t(`marks.shape.${useMarks.getState().shape}`)}`);
+}
+
 /** In a session, or says it needs one. */
 function joined(): boolean {
   if (useSessionStore.getState().state === 'joined') return true;
@@ -319,8 +339,16 @@ export function viewActions(engine: Engine | null): Record<string, Act> {
     },
     stopFollow: () => joined() && session.followMember(null),
     releaseAll: () => joined() && session.releaseFollowers(),
-    markPin: () => joined() && useMarks.getState().setTool(useMarks.getState().tool === 'pin' ? 'off' : 'pin'),
-    markDraw: () => joined() && useMarks.getState().setTool(useMarks.getState().tool === 'draw' ? 'off' : 'draw'),
+    // The marking tools, with or without a session (docs/marking-tools.md).
+    markDraw: () => markDrawKey(),
+    markPin: () => markToggle('pin'),
+    markErase: () => markToggle('erase'),
+    markMeasure: () => markToggle('measure'),
+    markUndo: () => say(useMarks.getState().undo() ? t('marks.undone') : t('marks.nothingToUndo')),
+    markRedo: () => say(useMarks.getState().redo() ? t('marks.redone') : t('marks.nothingToRedo')),
+    markOff: () => {
+      if (!dropDraft()) useMarks.getState().setTool('off');
+    },
     // Race analysis.
     racePlay: () => {
       const race = useRaceStore.getState();
@@ -330,6 +358,14 @@ export function viewActions(engine: Engine | null): Record<string, Act> {
   };
   for (const id of Object.keys(VALUE_KEYS)) out[id] = value(id);
   return out;
+}
+
+/** Whether a marking key that only acts sometimes acts now: Esc with a tool in hand, undo and redo with the marking bar open. */
+export function markKeyLive(id: string): boolean {
+  const m = useMarks.getState();
+  if (id === 'markOff') return m.tool !== 'off' || !!currentDraft();
+  if (id === 'markUndo' || id === 'markRedo') return m.bar || m.tool !== 'off';
+  return true;
 }
 
 /** Keys that may repeat while held: the steps through time. Value keys run their own smooth repeat. */
@@ -360,6 +396,8 @@ export function viewKeyDown(ev: KeyboardEvent, acts: Record<string, Act>, hint: 
   for (const id of Object.keys(acts)) {
     const s = shortcut(id)!;
     if (!placesOf(s).includes(tab)) continue;
+    // Only with a marking tool in hand (or a mark of one's own to take back): else the key is the next one's (Esc closes the pick card).
+    if (!markKeyLive(id)) continue;
     const i = hitIndex(id, ev);
     if (i < 0) continue;
     if (ev.repeat && !REPEATS.has(id)) return true;

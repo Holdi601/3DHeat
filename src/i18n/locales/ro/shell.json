@@ -94,8 +94,7 @@
   "shell.key.playForward": "Redă înainte; încă o dată pentru pauză",
   "shell.key.racePlay": "Redă / oprește cursa",
   "shell.key.raceStart": "Înapoi la startul cursei",
-  "shell.key.tools": "Alege, plasează, puncte de drum, aruncă, zonă, notă, desenează, șterge, măsoară",
-  "shell.key.toolLetters": "Aceleași unelte cu litere",
+  "shell.key.tools": "Select, place, waypoints, throw, area, note",
   "shell.key.undo": "Anulează",
   "shell.key.redo": "Refă",
   "shell.key.selectAll": "Alege tot din pasul afișat",
@@ -262,5 +261,15 @@
   "shell.cap.doubleClick": "Dublu clic",
   "shell.cap.touch": "Atingere",
   "shell.key.nextRound": "Play the next round",
-  "shell.key.prevRound": "Play the round before"
+  "shell.key.prevRound": "Play the round before",
+  "shell.scope.marks": "Drawing and marking",
+  "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
+  "shell.key.markPinTool": "Pin with a note",
+  "shell.key.markErase": "Erase a mark",
+  "shell.key.markMeasure": "Measure",
+  "shell.key.markUndo": "Take the last mark back",
+  "shell.key.markRedo": "Put it back",
+  "shell.key.markOff": "Put the marking tool down",
+  "shell.when.markTool": "(with a marking tool in hand)",
+  "shell.key.wasKey": "was {key}"
 }

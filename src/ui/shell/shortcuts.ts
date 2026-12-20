@@ -31,6 +31,7 @@ export type ShortcutScope =
   | 'parallel'
   | 'replay'
   | 'session'
+  | 'marks'
   | 'volumes'
   | 'race'
   | 'tactics'
@@ -79,6 +80,8 @@ export const SCOPE_PLACES: Record<ShortcutScope, Place[]> = {
   parallel: ALL_3D,
   replay: ['heat', 'match'],
   session: ['heat', 'match', 'race'],
+  // The marking tools: the same keys on every 3D tab (on the Tactics tab they pick the board's own).
+  marks: ALL_3D,
   volumes: ['heat', 'match'],
   race: ['race'],
   tactics: ['plan'],
@@ -102,7 +105,7 @@ export const SHORTCUTS: Shortcut[] = [
   k('workspace', 'shell', [['Ctrl', 'Shift', '1…6']]),
   k('settings', 'shell', [['Ctrl', ',']]),
   k('library', 'shell', [['Ctrl', 'O']]),
-  k('close', 'shell', [['Esc']], { when: 'shell.when.overlay', over: ['clear', 'volCancel', 'cancel', 'libClear', 'dashBack'] }),
+  k('close', 'shell', [['Esc']], { when: 'shell.when.overlay', over: ['clear', 'volCancel', 'cancel', 'libClear', 'dashBack', 'markOff'] }),
 
   // Flying (perspective).
   k('forward', 'camera', [['W'], ['↑']], hold),
@@ -169,7 +172,8 @@ export const SHORTCUTS: Shortcut[] = [
   k('cullToggle', 'heat', [['\\']]),
 
   // The figure replay.
-  k('bookmark', 'replay', [['B']], { when: 'shell.when.figures' }),
+  // Was B, which is Draw on every tab now (2026-12-20): Shift+M, "mark the moment".
+  k('bookmark', 'replay', [['Shift', 'M']], { when: 'shell.when.figures' }),
   k('map', 'replay', [['M']], { when: 'shell.when.figures' }),
   k('followView', 'replay', [['V'], ['Shift', 'V']], { when: 'shell.when.figures' }),
   k('hud', 'replay', [['H']], { when: 'shell.when.figures' }),
@@ -184,17 +188,27 @@ export const SHORTCUTS: Shortcut[] = [
   // Together: a multiplayer session.
   k('lookHere', 'session', [['P']], { when: 'shell.when.session' }),
   k('followMe', 'session', [['Shift', 'P']], { when: 'shell.when.session' }),
-  k('stopFollow', 'session', [['U']], { when: 'shell.when.session' }),
+  // Was U, which is Measure on every tab now (2026-12-20). Esc also takes the camera back.
+  k('stopFollow', 'session', [['Alt', 'U']], { when: 'shell.when.session' }),
   k('releaseAll', 'session', [['Shift', 'U']], { when: 'shell.when.session' }),
-  k('markPin', 'session', [['X']], { when: 'shell.when.session' }),
-  k('markDraw', 'session', [['Shift', 'X']], { when: 'shell.when.session' }),
+
+  // The marking tools, the same keys everywhere (docs/marking-tools.md): with or without a session. On the
+  // Tactics tab the same keys pick the board's Draw, Note, Erase and Measure. Ids kept from the session's pin
+  // and pen (X and Shift+X until 2026-12-20), so the usage counts go on.
+  k('markDraw', 'marks', [['B']], { label: 'shell.key.markDrawShapes' }),
+  k('markPin', 'marks', [['Shift', 'B']], { label: 'shell.key.markPinTool' }),
+  k('markErase', 'marks', [['X']]),
+  k('markMeasure', 'marks', [['U']]),
+  k('markUndo', 'marks', [['Ctrl', 'Z']], { places: NOT_PLAN }),
+  k('markRedo', 'marks', [['Ctrl', 'Y'], ['Ctrl', 'Shift', 'Z']], { places: NOT_PLAN }),
+  k('markOff', 'marks', [['Esc']], { when: 'shell.when.markTool', places: NOT_PLAN, over: ['clear', 'volCancel'] }),
 
   // The volumes being drawn or picked.
   k('volFinish', 'volumes', [['Enter']], { when: 'shell.when.volume' }),
   k('volCancel', 'volumes', [['Esc']], { when: 'shell.when.volume', over: ['clear'] }),
   k('volPoint', 'volumes', [['Backspace']], { when: 'shell.when.volume' }),
-  k('volUndo', 'volumes', [['Ctrl', 'Z']], { when: 'shell.when.volume' }),
-  k('volRedo', 'volumes', [['Ctrl', 'Y'], ['Ctrl', 'Shift', 'Z']], { when: 'shell.when.volume' }),
+  k('volUndo', 'volumes', [['Ctrl', 'Z']], { when: 'shell.when.volume', over: ['markUndo'] }),
+  k('volRedo', 'volumes', [['Ctrl', 'Y'], ['Ctrl', 'Shift', 'Z']], { when: 'shell.when.volume', over: ['markRedo'] }),
   k('volRemove', 'volumes', [['Delete']], { when: 'shell.when.volume' }),
   k('volDuplicate', 'volumes', [['Ctrl', 'D']], { when: 'shell.when.volume' }),
 
@@ -203,8 +217,9 @@ export const SHORTCUTS: Shortcut[] = [
   k('raceStart', 'race', [['Home']]),
 
   // The tactics board.
-  k('tools', 'tactics', [['1…9']]),
-  k('toolLetters', 'tactics', [['V'], ['P'], ['L'], ['H'], ['O'], ['N'], ['B'], ['X'], ['U']]),
+  // The board's tools by letter. The digits were its keys too until 2026-12-20; the digits are the heat's on
+  // every tab now, and Draw, Erase and Measure are the marking keys (B, X, U), the same as on the other tabs.
+  k('tools', 'tactics', [['V'], ['P'], ['L'], ['H'], ['O'], ['N']]),
   k('undo', 'tactics', [['Ctrl', 'Z']]),
   k('redo', 'tactics', [['Ctrl', 'Y'], ['Ctrl', 'Shift', 'Z']]),
   k('selectAll', 'tactics', [['Ctrl', 'A']]),
@@ -245,7 +260,7 @@ export const SHORTCUTS: Shortcut[] = [
   k('dashBack', 'dashboard', [['Esc']]),
 ];
 
-export const SCOPES: ShortcutScope[] = ['shell', 'look', 'view', 'heat', 'camera', 'parallel', 'replay', 'session', 'volumes', 'race', 'tactics', 'library', 'dashboard'];
+export const SCOPES: ShortcutScope[] = ['shell', 'look', 'view', 'heat', 'camera', 'parallel', 'replay', 'session', 'marks', 'volumes', 'race', 'tactics', 'library', 'dashboard'];
 
 const BY_ID = new Map(SHORTCUTS.map((s) => [s.id, s]));
 

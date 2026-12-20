@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Els valors es trien sota el gràfic, a la secció Repetició.",
   "replay.bookmarks.title": "Marcadors",
   "replay.bookmarks.add": "Afegeix un marcador",
-  "replay.bookmarks.addTitle": "Aquest moment i la càmera tal com és ara (B)",
+  "replay.bookmarks.addTitle": "Aquest moment i la càmera tal com és ara (Shift+M)",
   "replay.bookmarks.added": "Marcador afegit",
   "replay.bookmarks.export": "Exporta",
   "replay.bookmarks.import": "Importa",

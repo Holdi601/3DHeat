@@ -106,8 +106,7 @@
   "shell.key.playForward": "Play forwards; again to pause",
   "shell.key.racePlay": "Play / pause the race",
   "shell.key.raceStart": "Back to the start of the race",
-  "shell.key.tools": "Select, place, waypoints, throw, area, note, draw, erase, measure",
-  "shell.key.toolLetters": "The same tools by letter",
+  "shell.key.tools": "Select, place, waypoints, throw, area, note",
   "shell.key.undo": "Undo",
   "shell.key.redo": "Redo",
   "shell.key.selectAll": "Select everything in the shown step",
@@ -292,5 +291,15 @@
   "shell.key.followZoom": "Closer to or further from the unit you follow",
   "shell.when.following": "(while following a unit)",
   "shell.hint.map": "<kbd>Ctrl</kbd><kbd>K</kbd> commands · <kbd>?</kbd> keys · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or drag to move the map, right-drag to turn, wheel to zoom, <kbd>Ctrl</kbd>+wheel to cut away the front",
-  "shell.hint.fly": "<kbd>Ctrl</kbd><kbd>K</kbd> commands · <kbd>F1</kbd> keys · <kbd>Shift</kbd><kbd>F1</kbd> help · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly, drag to look, wheel to zoom, <kbd>Shift</kbd>+wheel for speed"
+  "shell.hint.fly": "<kbd>Ctrl</kbd><kbd>K</kbd> commands · <kbd>F1</kbd> keys · <kbd>Shift</kbd><kbd>F1</kbd> help · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly, drag to look, wheel to zoom, <kbd>Shift</kbd>+wheel for speed",
+  "shell.scope.marks": "Drawing and marking",
+  "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
+  "shell.key.markPinTool": "Pin with a note",
+  "shell.key.markErase": "Erase a mark",
+  "shell.key.markMeasure": "Measure",
+  "shell.key.markUndo": "Take the last mark back",
+  "shell.key.markRedo": "Put it back",
+  "shell.key.markOff": "Put the marking tool down",
+  "shell.when.markTool": "(with a marking tool in hand)",
+  "shell.key.wasKey": "was {key}"
 }

@@ -94,8 +94,7 @@
   "shell.key.playForward": "Viirwärts ofspillen; nach eng Kéier fir Paus",
   "shell.key.racePlay": "D’Rennen ofspillen / paus maachen",
   "shell.key.raceStart": "Zréck um Ufank vum Rennen",
-  "shell.key.tools": "Wielen, setzen, Weepunkten, geheien, Fläch, Notiz, zeechnen, raderen, moossen",
-  "shell.key.toolLetters": "Déi selwecht Geräter mat Buschtawen",
+  "shell.key.tools": "Select, place, waypoints, throw, area, note",
   "shell.key.undo": "Réckgängeg",
   "shell.key.redo": "Widderhuelen",
   "shell.key.selectAll": "Alles am gewisenen Schrëtt wielen",
@@ -262,5 +261,15 @@
   "shell.cap.doubleClick": "Duebelklick",
   "shell.cap.touch": "Tippen",
   "shell.key.nextRound": "Play the next round",
-  "shell.key.prevRound": "Play the round before"
+  "shell.key.prevRound": "Play the round before",
+  "shell.scope.marks": "Drawing and marking",
+  "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
+  "shell.key.markPinTool": "Pin with a note",
+  "shell.key.markErase": "Erase a mark",
+  "shell.key.markMeasure": "Measure",
+  "shell.key.markUndo": "Take the last mark back",
+  "shell.key.markRedo": "Put it back",
+  "shell.key.markOff": "Put the marking tool down",
+  "shell.when.markTool": "(with a marking tool in hand)",
+  "shell.key.wasKey": "was {key}"
 }

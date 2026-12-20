@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Значения выбираются под графиком в разделе «Разбор».",
   "replay.bookmarks.title": "Закладки",
   "replay.bookmarks.add": "Добавить закладку",
-  "replay.bookmarks.addTitle": "Этот момент и камера в её нынешнем положении (B)",
+  "replay.bookmarks.addTitle": "Этот момент и камера в её нынешнем положении (Shift+M)",
   "replay.bookmarks.added": "Закладка добавлена",
   "replay.bookmarks.export": "Экспорт",
   "replay.bookmarks.import": "Импорт",

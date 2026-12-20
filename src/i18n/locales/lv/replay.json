@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Vērtības izvēlas zem diagrammas sadaļā Atskaņojums.",
   "replay.bookmarks.title": "Grāmatzīmes",
   "replay.bookmarks.add": "Pievienot grāmatzīmi",
-  "replay.bookmarks.addTitle": "Šis brīdis un kamera tāda, kāda tā ir tagad (B)",
+  "replay.bookmarks.addTitle": "Šis brīdis un kamera tāda, kāda tā ir tagad (Shift+M)",
   "replay.bookmarks.added": "Grāmatzīme pievienota",
   "replay.bookmarks.export": "Eksportēt",
   "replay.bookmarks.import": "Importēt",

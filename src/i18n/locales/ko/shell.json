@@ -94,8 +94,7 @@
   "shell.key.playForward": "앞으로 재생, 다시 누르면 일시정지",
   "shell.key.racePlay": "레이스 재생 / 일시정지",
   "shell.key.raceStart": "레이스 처음으로",
-  "shell.key.tools": "선택, 배치, 경유점, 던지기, 영역, 메모, 그리기, 지우개, 측정",
-  "shell.key.toolLetters": "같은 도구를 글자 키로",
+  "shell.key.tools": "Select, place, waypoints, throw, area, note",
   "shell.key.undo": "실행 취소",
   "shell.key.redo": "다시 실행",
   "shell.key.selectAll": "보이는 단계의 모든 것 선택",
@@ -262,5 +261,15 @@
   "shell.cap.doubleClick": "더블클릭",
   "shell.cap.touch": "터치",
   "shell.key.nextRound": "Play the next round",
-  "shell.key.prevRound": "Play the round before"
+  "shell.key.prevRound": "Play the round before",
+  "shell.scope.marks": "Drawing and marking",
+  "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
+  "shell.key.markPinTool": "Pin with a note",
+  "shell.key.markErase": "Erase a mark",
+  "shell.key.markMeasure": "Measure",
+  "shell.key.markUndo": "Take the last mark back",
+  "shell.key.markRedo": "Put it back",
+  "shell.key.markOff": "Put the marking tool down",
+  "shell.when.markTool": "(with a marking tool in hand)",
+  "shell.key.wasKey": "was {key}"
 }

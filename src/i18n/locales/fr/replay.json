@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Les valeurs se choisissent sous le graphique, dans la section Replay.",
   "replay.bookmarks.title": "Signets",
   "replay.bookmarks.add": "Ajouter un signet",
-  "replay.bookmarks.addTitle": "Ce moment et la caméra telle qu’elle est maintenant (B)",
+  "replay.bookmarks.addTitle": "Ce moment et la caméra telle qu’elle est maintenant (Shift+M)",
   "replay.bookmarks.added": "Signet ajouté",
   "replay.bookmarks.export": "Exporter",
   "replay.bookmarks.import": "Importer",

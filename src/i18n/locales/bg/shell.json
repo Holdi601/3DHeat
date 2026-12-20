@@ -94,8 +94,7 @@
   "shell.key.playForward": "Пусни напред; пак за пауза",
   "shell.key.racePlay": "Пусни / спри състезанието",
   "shell.key.raceStart": "Обратно към началото на състезанието",
-  "shell.key.tools": "Избери, постави, пътни точки, хвърли, област, бележка, рисувай, трий, мери",
-  "shell.key.toolLetters": "Същите инструменти с буква",
+  "shell.key.tools": "Select, place, waypoints, throw, area, note",
   "shell.key.undo": "Отмени",
   "shell.key.redo": "Повтори",
   "shell.key.selectAll": "Избери всичко в показаната стъпка",
@@ -262,5 +261,15 @@
   "shell.cap.doubleClick": "Двойно щракване",
   "shell.cap.touch": "Допир",
   "shell.key.nextRound": "Изиграй следващия рунд",
-  "shell.key.prevRound": "Изиграй предишния рунд"
+  "shell.key.prevRound": "Изиграй предишния рунд",
+  "shell.scope.marks": "Drawing and marking",
+  "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
+  "shell.key.markPinTool": "Pin with a note",
+  "shell.key.markErase": "Erase a mark",
+  "shell.key.markMeasure": "Measure",
+  "shell.key.markUndo": "Take the last mark back",
+  "shell.key.markRedo": "Put it back",
+  "shell.key.markOff": "Put the marking tool down",
+  "shell.when.markTool": "(with a marking tool in hand)",
+  "shell.key.wasKey": "was {key}"
 }

@@ -94,8 +94,7 @@
   "shell.key.playForward": "Spill forover; igjen for å pause",
   "shell.key.racePlay": "Spill av / pause løpet",
   "shell.key.raceStart": "Tilbake til starten av løpet",
-  "shell.key.tools": "Velg, plasser, veipunkter, kast, område, notat, tegn, slett, mål",
-  "shell.key.toolLetters": "De samme verktøyene med bokstav",
+  "shell.key.tools": "Select, place, waypoints, throw, area, note",
   "shell.key.undo": "Angre",
   "shell.key.redo": "Gjør om",
   "shell.key.selectAll": "Velg alt i det viste trinnet",
@@ -262,5 +261,15 @@
   "shell.cap.doubleClick": "Dobbeltklikk",
   "shell.cap.touch": "Trykk",
   "shell.key.nextRound": "Play the next round",
-  "shell.key.prevRound": "Play the round before"
+  "shell.key.prevRound": "Play the round before",
+  "shell.scope.marks": "Drawing and marking",
+  "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
+  "shell.key.markPinTool": "Pin with a note",
+  "shell.key.markErase": "Erase a mark",
+  "shell.key.markMeasure": "Measure",
+  "shell.key.markUndo": "Take the last mark back",
+  "shell.key.markRedo": "Put it back",
+  "shell.key.markOff": "Put the marking tool down",
+  "shell.when.markTool": "(with a marking tool in hand)",
+  "shell.key.wasKey": "was {key}"
 }

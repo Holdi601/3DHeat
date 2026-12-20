@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Вредностите се бираат под графиконот во делот Анализа.",
   "replay.bookmarks.title": "Обележувачи",
   "replay.bookmarks.add": "Додај обележувач",
-  "replay.bookmarks.addTitle": "Овој момент и камерата како што е сега (B)",
+  "replay.bookmarks.addTitle": "Овој момент и камерата како што е сега (Shift+M)",
   "replay.bookmarks.added": "Обележувачот е додаден",
   "replay.bookmarks.export": "Извези",
   "replay.bookmarks.import": "Увези",

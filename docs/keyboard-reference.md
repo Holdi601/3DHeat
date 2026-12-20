@@ -29,6 +29,8 @@ Quick finder:
 | top of the colour scale lower / higher | `-` / `=` |
 | minimum heat lower / higher | `;` / `'` |
 | open a part of the side panel | `Shift+1` … `Shift+9` |
+| draw (again: highlighter, circle, line, arrow) | `B` |
+| put a pin with a note / erase a mark / measure | `Shift+B` / `X` / `U` |
 | find any action or setting | `Ctrl+K` |
 | help: what the colours mean | `Shift+F1` |
 
@@ -92,6 +94,23 @@ On every 3D tab, from [`viewShortcuts.ts`](https://github.com/Holdi601/3DHeat/bl
 | `T` | Tactical display look on or off ([Match replay](match-replay.md#display-style)) |
 | `C` held, or middle mouse button held still | The quick wheel (below) |
 
+## Drawing and marking
+
+The same keys on every 3D tab - Heatmap (every heat mode and the figure overlay), Match, Race analysis, Tactics and Vehicles - in the 3D, top and isometric views, alone or in a session ([Marking tools](marking-tools.md)). On the Tactics tab the same keys pick the board's own Draw, Note, Erase and Measure.
+
+| Key | Effect |
+|---|---|
+| `B` | Draw. Pressed again while drawing: the next shape - pen, highlighter, circle, line, arrow |
+| `Shift+B` | Pin with a note (on the board: the Note tool) |
+| `X` | Erase: click a mark to take it away |
+| `U` | Measure (the ruler) |
+| `Ctrl+Z` / `Ctrl+Y`, `Ctrl+Shift+Z` | Take the last mark back / put it back (with the marking bar open; on the board its own undo) |
+| `Esc` | Drop a circle, line or arrow waiting for its second click; else put the tool down |
+
+With a tool in hand only the plain left button draws. The camera keeps everything else: `W` `A` `S` `D` and the other flying keys, the right and middle buttons, the wheel and the gamepad; a left press with `Shift`, `Ctrl` or `Alt` held is the camera's (or the replay's Shift+click and Ctrl+click) too, never a mark.
+
+One scheme for the number keys: they are the heat's (`1` … `4` which heat, `5` … `8` how it is shown) and never pick a tool. Until 2026-12-20 the board's tools were also on `1` … `9`, Draw also `7`, the match bookmark `B`, the session's pin `X` and pen `Shift+X`, and stop following `U`; the command palette finds each under its old key too ("was 7").
+
 ## Quick wheel
 
 Hold the **middle mouse button** on the view without moving it (about a quarter of a second) and a ring of up to eight actions opens around the pointer: move onto one and let go to do it; let go in the middle to do nothing. A middle press that moves first stays a drag (the map view's pan), and a short middle click does nothing.
@@ -142,11 +161,11 @@ In a [multiplayer session](multiplayer.md), on the Heatmap, Match and Race analy
 |---|---|
 | `P` | Ask everyone to look where you look |
 | `Shift+P` | Everyone follows your camera (as an admin), else ask to be followed |
-| `U` | Stop following someone |
+| `Alt+U` | Stop following someone (was `U`, which measures now) |
 | `Esc` | While following someone's camera: take your camera back (before what `Esc` does in the view; any camera input does the same) |
 | `Shift+U` | Let everyone who follows you go |
-| `X` | Pin tool: put a mark everyone sees |
-| `Shift+X` | Pen tool: draw for everyone |
+
+Marks drawn in a session reach everyone: the [marking tools](#drawing-and-marking) (`B`, `Shift+B`, `X`, `U`) are the same with or without one.
 
 ## Volumes
 
@@ -167,7 +186,7 @@ In the Figure overlay mode, which the Match tab uses ([Match replay](match-repla
 
 | Key | Effect |
 |---|---|
-| `B` | Add a bookmark: the moment and the camera |
+| `Shift+M` | Add a bookmark: the moment and the camera (was `B`, which draws now) |
 | `M` | 2D map: corner, whole view, off |
 | `V` / `Shift+V` | Next / previous camera view of the followed unit |
 | `H` | Head-up display in the cockpit and padlock views |
@@ -177,7 +196,7 @@ In the Figure overlay mode, which the Match tab uses ([Match replay](match-repla
 | `Ctrl`+click or `Alt`+click a unit (in the view or in the unit list) | Look at it from the followed unit (the two-unit view); click it again to drop it |
 | `Shift`+click two units | Measure between them: bearing, range, height difference |
 
-Time keys (`K`, `J`, `L`, `,`, `.`) work here as above. `V` needs a followed unit. `M` is the 2D map here, and "move" in the Tactics tab.
+Time keys (`K`, `J`, `L`, `,`, `.`) work here as above, and the [marking keys](#drawing-and-marking). `V` needs a followed unit. `M` is the 2D map here, and "move" in the Tactics tab.
 
 ## Following a unit
 
@@ -194,19 +213,19 @@ While the camera follows a unit, the wheel and the flying keys steer around the 
 
 ## Tactics board
 
-In the Tactics tab ([Tactics board](tactics-board.md)). `F`, `Shift+F`, `Shift+C`, `G` and `T` work as above, and so do `W` `A` `S` `D` (in the top view they move the map), also with something selected; the number keys pick the board's tools instead of heat modes, and `R`, `O`, `I` are the board's own.
+In the Tactics tab ([Tactics board](tactics-board.md)). `F`, `Shift+F`, `Shift+C`, `G` and `T` work as above, and so do `W` `A` `S` `D` (in the top view they move the map), also with something selected; `R`, `O`, `I` are the board's own. The number keys pick no tool (they did until 2026-12-20; each tool's tooltip still says its old digit).
 
 | Key | Effect |
 |---|---|
-| `1` or `V` | Select tool |
-| `2` or `P` | Place tool |
-| `3` or `L` | Waypoints tool |
-| `4` or `H` | Throw tool |
-| `5` or `O` | Area tool |
-| `6` or `N` | Note tool |
-| `7` or `B` | Draw tool (pen, highlighter, circle) |
-| `8` or `X` | Erase tool |
-| `9` or `U` | Measure tool |
+| `V` | Select tool |
+| `P` | Place tool |
+| `L` | Waypoints tool |
+| `H` | Throw tool |
+| `O` | Area tool |
+| `N` or `Shift+B` | Note tool |
+| `B` | Draw tool; again: its next shape (pen, highlighter, circle) |
+| `X` | Erase tool |
+| `U` | Measure tool |
 | `Ctrl+Z` | Undo |
 | `Ctrl+Y` or `Ctrl+Shift+Z` | Redo |
 | `Ctrl+A` | Select everything in the shown step |
@@ -227,7 +246,7 @@ In the Tactics tab ([Tactics board](tactics-board.md)). `F`, `Shift+F`, `Shift+C
 | Shift+drag | Draw a box round what to select (adds to the selection) |
 | `Ctrl` while dragging a handle | Snap to the grid or the angle step |
 
-No board key takes a key the camera flies with: the gizmo once had `W` / `E` / `R` (or `G` / `R` / `S`), which stopped `W`, `E` and `S` moving the view whenever something was selected. The tool letters are ones the camera does not fly with. Each tool button shows its digit, and its tooltip both keys.
+No board key takes a key the camera flies with: the gizmo once had `W` / `E` / `R` (or `G` / `R` / `S`), which stopped `W`, `E` and `S` moving the view whenever something was selected. The tool letters are ones the camera does not fly with. Each tool button shows its letter, and its tooltip the digit it had before.
 
 ## Library
 

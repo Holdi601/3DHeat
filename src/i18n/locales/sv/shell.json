@@ -94,8 +94,7 @@
   "shell.key.playForward": "Spela framåt; igen för att pausa",
   "shell.key.racePlay": "Spela / pausa loppet",
   "shell.key.raceStart": "Tillbaka till loppets start",
-  "shell.key.tools": "Markera, placera, vägpunkter, kasta, yta, anteckning, rita, radera, mät",
-  "shell.key.toolLetters": "Samma verktyg med bokstav",
+  "shell.key.tools": "Select, place, waypoints, throw, area, note",
   "shell.key.undo": "Ångra",
   "shell.key.redo": "Gör om",
   "shell.key.selectAll": "Markera allt i det visade steget",
@@ -262,5 +261,15 @@
   "shell.cap.doubleClick": "Dubbelklick",
   "shell.cap.touch": "Tryck",
   "shell.key.nextRound": "Play the next round",
-  "shell.key.prevRound": "Play the round before"
+  "shell.key.prevRound": "Play the round before",
+  "shell.scope.marks": "Drawing and marking",
+  "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
+  "shell.key.markPinTool": "Pin with a note",
+  "shell.key.markErase": "Erase a mark",
+  "shell.key.markMeasure": "Measure",
+  "shell.key.markUndo": "Take the last mark back",
+  "shell.key.markRedo": "Put it back",
+  "shell.key.markOff": "Put the marking tool down",
+  "shell.when.markTool": "(with a marking tool in hand)",
+  "shell.key.wasKey": "was {key}"
 }

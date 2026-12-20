@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Il-valuri jintgħażlu taħt il-grafiku fit-taqsima Replay.",
   "replay.bookmarks.title": "Markaturi",
   "replay.bookmarks.add": "Żid markatur",
-  "replay.bookmarks.addTitle": "Dan il-mument u l-kamera kif inhi issa (B)",
+  "replay.bookmarks.addTitle": "Dan il-mument u l-kamera kif inhi issa (Shift+M)",
   "replay.bookmarks.added": "Markatur miżjud",
   "replay.bookmarks.export": "Esporta",
   "replay.bookmarks.import": "Importa",

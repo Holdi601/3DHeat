@@ -594,16 +594,26 @@
   stroke-width: 3px;
 }
 
-.session-mark-capture {
-  position: absolute;
-  inset: 0;
-  z-index: var(--z-hud-furniture);
-  cursor: crosshair;
-  touch-action: none;
+.mark-stroke.highlight {
+  stroke-opacity: 0.35;
+  stroke-linecap: butt;
 }
 
-.session-mark-capture.erase {
-  cursor: not-allowed;
+/* The unit a mark goes with while it is drawn: a ring round it and its name. */
+.mark-unit circle {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+
+.mark-unit text {
+  fill: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 3px;
 }
 
 .session-pin-ask {

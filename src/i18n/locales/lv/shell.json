@@ -94,8 +94,7 @@
   "shell.key.playForward": "Atskaņot uz priekšu; vēlreiz, lai apturētu",
   "shell.key.racePlay": "Atskaņot / apturēt sacensību",
   "shell.key.raceStart": "Atpakaļ uz sacensības sākumu",
-  "shell.key.tools": "Izvēlēties, novietot, ceļa punkti, mest, apgabals, piezīme, zīmēt, dzēst, mērīt",
-  "shell.key.toolLetters": "Tie paši rīki ar burtu",
+  "shell.key.tools": "Select, place, waypoints, throw, area, note",
   "shell.key.undo": "Atsaukt",
   "shell.key.redo": "Atkārtot",
   "shell.key.selectAll": "Atlasīt visu parādītajā solī",
@@ -262,5 +261,15 @@
   "shell.cap.doubleClick": "Dubultklikšķis",
   "shell.cap.touch": "Pieskarties",
   "shell.key.nextRound": "Play the next round",
-  "shell.key.prevRound": "Play the round before"
+  "shell.key.prevRound": "Play the round before",
+  "shell.scope.marks": "Drawing and marking",
+  "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
+  "shell.key.markPinTool": "Pin with a note",
+  "shell.key.markErase": "Erase a mark",
+  "shell.key.markMeasure": "Measure",
+  "shell.key.markUndo": "Take the last mark back",
+  "shell.key.markRedo": "Put it back",
+  "shell.key.markOff": "Put the marking tool down",
+  "shell.when.markTool": "(with a marking tool in hand)",
+  "shell.key.wasKey": "was {key}"
 }

@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "數值在圖表下方的「重播」部分選擇。",
   "replay.bookmarks.title": "書籤",
   "replay.bookmarks.add": "新增書籤",
-  "replay.bookmarks.addTitle": "此刻以及目前的鏡頭 (B)",
+  "replay.bookmarks.addTitle": "此刻以及目前的鏡頭 (Shift+M)",
   "replay.bookmarks.added": "已新增書籤",
   "replay.bookmarks.export": "匯出",
   "replay.bookmarks.import": "匯入",

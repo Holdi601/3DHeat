@@ -122,6 +122,7 @@ import { WelcomeHost } from './plugins/Welcome';
 import { LibraryView } from './library/LibraryView';
 import { useLibrary } from './library/store';
 import { QuickBar } from './ui/shell/QuickBar';
+import { MarkBar } from './ui/marks/MarkBar';
 import { ConfirmHost, ToastHost, toast } from './ui/shell/kit';
 import { LevelsFolderHost } from './ui/levels/LevelsFolder';
 import { ContentWatchHost } from './extractors/ContentNotices';
@@ -706,6 +707,7 @@ export function App() {
               {!globeTab && <WorldCredits />}
               <SessionLayer />
               {!globeTab && <QuickBar />}
+              {!globeTab && <MarkBar />}
               {!globeTab && <ProjectionBadge />}
               <ToastHost />
               <ContentWatchHost />

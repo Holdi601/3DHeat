@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Los valores se eligen bajo el gráfico, en la sección Replay.",
   "replay.bookmarks.title": "Marcadores",
   "replay.bookmarks.add": "Añadir marcador",
-  "replay.bookmarks.addTitle": "Este momento y la cámara tal como está ahora (B)",
+  "replay.bookmarks.addTitle": "Este momento y la cámara tal como está ahora (Shift+M)",
   "replay.bookmarks.added": "Marcador añadido",
   "replay.bookmarks.export": "Exportar",
   "replay.bookmarks.import": "Importar",

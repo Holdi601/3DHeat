@@ -94,8 +94,7 @@
   "shell.key.playForward": "Predvajaj naprej; še enkrat za premor",
   "shell.key.racePlay": "Predvajaj / ustavi dirko",
   "shell.key.raceStart": "Nazaj na začetek dirke",
-  "shell.key.tools": "Izberi, postavi, točke poti, vrzi, območje, opomba, riši, briši, merji",
-  "shell.key.toolLetters": "Ista orodja s črko",
+  "shell.key.tools": "Select, place, waypoints, throw, area, note",
   "shell.key.undo": "Razveljavi",
   "shell.key.redo": "Uveljavi znova",
   "shell.key.selectAll": "Izberi vse v prikazanem koraku",
@@ -262,5 +261,15 @@
   "shell.cap.doubleClick": "Dvoklik",
   "shell.cap.touch": "Dotik",
   "shell.key.nextRound": "Play the next round",
-  "shell.key.prevRound": "Play the round before"
+  "shell.key.prevRound": "Play the round before",
+  "shell.scope.marks": "Drawing and marking",
+  "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
+  "shell.key.markPinTool": "Pin with a note",
+  "shell.key.markErase": "Erase a mark",
+  "shell.key.markMeasure": "Measure",
+  "shell.key.markUndo": "Take the last mark back",
+  "shell.key.markRedo": "Put it back",
+  "shell.key.markOff": "Put the marking tool down",
+  "shell.when.markTool": "(with a marking tool in hand)",
+  "shell.key.wasKey": "was {key}"
 }

@@ -94,8 +94,7 @@
   "shell.key.playForward": "Αναπαραγωγή προς τα μπροστά· ξανά για παύση",
   "shell.key.racePlay": "Αναπαραγωγή / παύση του αγώνα",
   "shell.key.raceStart": "Πίσω στην αρχή του αγώνα",
-  "shell.key.tools": "Επιλογή, τοποθέτηση, σημεία διαδρομής, ρίψη, περιοχή, σημείωση, σχέδιο, γόμα, μέτρηση",
-  "shell.key.toolLetters": "Τα ίδια εργαλεία με γράμμα",
+  "shell.key.tools": "Select, place, waypoints, throw, area, note",
   "shell.key.undo": "Αναίρεση",
   "shell.key.redo": "Ακύρωση αναίρεσης",
   "shell.key.selectAll": "Επιλογή όλων στο εμφανιζόμενο βήμα",
@@ -262,5 +261,15 @@
   "shell.cap.doubleClick": "Διπλό κλικ",
   "shell.cap.touch": "Άγγιγμα",
   "shell.key.nextRound": "Αναπαραγωγή του επόμενου γύρου",
-  "shell.key.prevRound": "Αναπαραγωγή του προηγούμενου γύρου"
+  "shell.key.prevRound": "Αναπαραγωγή του προηγούμενου γύρου",
+  "shell.scope.marks": "Drawing and marking",
+  "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
+  "shell.key.markPinTool": "Pin with a note",
+  "shell.key.markErase": "Erase a mark",
+  "shell.key.markMeasure": "Measure",
+  "shell.key.markUndo": "Take the last mark back",
+  "shell.key.markRedo": "Put it back",
+  "shell.key.markOff": "Put the marking tool down",
+  "shell.when.markTool": "(with a marking tool in hand)",
+  "shell.key.wasKey": "was {key}"
 }

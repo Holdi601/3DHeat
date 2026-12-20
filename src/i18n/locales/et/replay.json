@@ -299,7 +299,7 @@
   "replay.chart.timeHint": "Väärtused valitakse diagrammi all jaotises Replay.",
   "replay.bookmarks.title": "Järjehoidjad",
   "replay.bookmarks.add": "Lisa järjehoidja",
-  "replay.bookmarks.addTitle": "See hetk ja kaamera praegusel kujul (B)",
+  "replay.bookmarks.addTitle": "See hetk ja kaamera praegusel kujul (Shift+M)",
   "replay.bookmarks.added": "Järjehoidja lisatud",
   "replay.bookmarks.export": "Ekspordi",
   "replay.bookmarks.import": "Impordi",
