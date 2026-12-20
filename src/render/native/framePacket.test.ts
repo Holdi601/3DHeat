@@ -84,3 +84,33 @@ describe('frame geometry', () => {
     }
   });
 });
+
+describe('figures: a ship turret part by part', () => {
+  it('writes a batch of one part of its mesh with the part after the id (`figure_run` in packet.rs)', async () => {
+    const { writeFigures, MESH_PART, LOOK_SKIN } = await import('./framePacket');
+    const mesh = { id: 4, data: new Float32Array(0), count: 100 };
+    const inst = Float32Array.from({ length: 16 }, (_, i) => i);
+    const w = new PacketWriter();
+    w.begin(1);
+    writeFigures(
+      w,
+      [
+        { mesh, data: inst, count: 1 },
+        { mesh, data: inst, count: 1, first: 30, verts: 12 },
+        { mesh, data: inst, count: 1, first: 42, verts: 6, skin: {} as never },
+      ],
+      () => true,
+      () => 9,
+    );
+    const v = w.view();
+    const u32 = new Uint32Array(v.buffer, v.byteOffset, v.byteLength / 4);
+    const at = 4;
+    expect(u32[at]).toBe(3);
+    expect(u32[at + 1]).toBe(4);
+    expect(u32[at + 2]).toBe(1);
+    const second = at + 3 + 16;
+    expect(Array.from(u32.subarray(second, second + 4))).toEqual([(MESH_PART | 4) >>> 0, 30, 12, 1]);
+    const third = second + 4 + 16;
+    expect(Array.from(u32.subarray(third, third + 5))).toEqual([(LOOK_SKIN | MESH_PART | 4) >>> 0, 9, 42, 6, 1]);
+  });
+});

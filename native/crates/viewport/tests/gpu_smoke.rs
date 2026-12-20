@@ -92,7 +92,7 @@ fn packet() -> Packet {
         // A cube, a figure, a glyph, a triangle, a trail, the objectives' marks and the lines over
         // the picture, so every scene pipeline draws too.
         cubes: vec![0.5, 0.5, 0.5, 1.0, 0.0, 0.0, 0.0, 0.0],
-        figures: vec![(7, 1, 0)],
+        figures: vec![(7, 1, 0, 0, heat3d_viewport::packet::WHOLE)],
         instances: instance(),
         tris: tri(),
         trails: tri()[..14].to_vec(),

@@ -57,6 +57,8 @@ export interface ModelPart {
   rate?: number;
   /** A turret's yaw as built, radians, right positive (PI: a ship's after turret). */
   rest?: number;
+  /** A turret's mount: its number N (`turret.N`) and, where the pack says, the weapon and gun index it is (`Mount` in kit.ts). */
+  mount?: { n: number; weapon?: string; gunId?: number };
   track?: boolean;
   /** More of the part `of` (an index into the parts): a part over 65,535 vertices, in pieces that move with it. */
   of?: number;
@@ -457,7 +459,14 @@ export function figureFromModelGlb(bytes: Uint8Array, scale = 1): ModelFigure {
     } else if (base === 'gear') parts.push({ name, pivot: [0, 0, 0], track: true });
     else if (base === 'turret' && pivot && (x.joint === 'yaw' || unnumbered)) {
       jointIndex.set(name, jointIndex.size);
-      parts.push({ name, pivot, joint: 'yaw', ...(typeof x.rest === 'number' && Number.isFinite(x.rest) ? { rest: x.rest } : {}) });
+      // Which gun it is (`turret` rows of a replay name it): its number, and the weapon and gun index where the pack has them.
+      const n = unnumbered ? 1 : Number(PART_NAME.exec(name)![2]);
+      const mount = {
+        n,
+        ...(typeof x.weapon === 'string' && x.weapon ? { weapon: x.weapon } : {}),
+        ...(typeof x.gunId === 'number' && Number.isInteger(x.gunId) ? { gunId: x.gunId } : {}),
+      };
+      parts.push({ name, pivot, joint: 'yaw', mount, ...(typeof x.rest === 'number' && Number.isFinite(x.rest) ? { rest: x.rest } : {}) });
     } else if (base === 'gun' && pivot && (x.joint === 'pitch' || unnumbered)) {
       const on = typeof x.parent === 'string' ? x.parent : unnumbered && present.includes('turret') ? 'turret' : null;
       const parent = on !== null ? jointIndex.get(on) : undefined;

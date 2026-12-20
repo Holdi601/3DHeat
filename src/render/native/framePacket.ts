@@ -665,6 +665,11 @@ export function writeFrame(w: PacketWriter, p: FrameParams, palette: number, vie
  */
 export const LOOK_SKIN = 0x8000_0000;
 export const NO_SKIN = 0xffff_ffff;
+/**
+ * A batch of one part of its mesh (`FigureBatch.first` / `verts`: one turret of a ship) has this bit of its mesh id
+ * set, and the part's first vertex and vertex count after the id (and after the look's atlas id, where it has one).
+ */
+export const MESH_PART = 0x4000_0000;
 
 export function writeFigures(w: PacketWriter, batches: readonly FigureBatch[], sent: (id: number) => boolean, lookSkin?: (b: FigureBatch) => number): void {
   let n = 0;
@@ -673,10 +678,15 @@ export function writeFigures(w: PacketWriter, batches: readonly FigureBatch[], s
   for (const b of batches) {
     if (!(b.count > 0) || !sent(b.mesh.id)) continue;
     const look = b.skin && lookSkin ? lookSkin(b) : 0;
+    const part = b.verts !== undefined ? MESH_PART : 0;
     if (look) {
-      w.word((LOOK_SKIN | b.mesh.id) >>> 0);
+      w.word((LOOK_SKIN | part | b.mesh.id) >>> 0);
       w.word(look);
-    } else w.word(b.mesh.id);
+    } else w.word((part | b.mesh.id) >>> 0);
+    if (part) {
+      w.word(b.first ?? 0);
+      w.word(b.verts!);
+    }
     w.word(b.count);
     w.reserveFloats(b.count * INSTANCE_STRIDE).set(b.data.subarray(0, b.count * INSTANCE_STRIDE));
   }

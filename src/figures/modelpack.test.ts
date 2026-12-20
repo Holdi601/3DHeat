@@ -87,6 +87,23 @@ function syntheticGlb(given?: Record<string, BoxPart>, dm: Record<string, BoxPar
 }
 
 describe('model pack', () => {
+  it("names a ship's turrets for the data's rows per gun: number, weapon and gun index from the pack (`mounts.ts`)", () => {
+    const m = figureFromModelGlb(
+      syntheticGlb({
+        hull: { lo: [-30, 0, -4], hi: [30, 6, 4] },
+        'turret.1': { lo: [18, 6, -2], hi: [22, 8, 2], extras: { joint: 'yaw', pivot: [20, 6, 0], rest: 0, weapon: 'main_gun', gunId: 0, hp: 'HP_AGM_1' } },
+        'turret.2': { lo: [-22, 6, -2], hi: [-18, 8, 2], extras: { joint: 'yaw', pivot: [-20, 6, 0], rest: Math.PI } },
+        'turret.3': { lo: [0, 6, 3], hi: [1, 7, 4], extras: { joint: 'yaw', pivot: [0.5, 6, 3.5], rest: Math.PI / 2, weapon: 'secondary_gun', gunId: 4 } },
+      }),
+    );
+    expect(m.parts.find((p) => p.name === 'turret.1')?.mount).toEqual({ n: 1, weapon: 'main_gun', gunId: 0 });
+    expect(m.parts.find((p) => p.name === 'turret.2')?.mount).toEqual({ n: 2 });
+    expect(m.parts.find((p) => p.name === 'turret.3')?.mount).toEqual({ n: 3, weapon: 'secondary_gun', gunId: 4 });
+    const t: Template = buildMeshFigure(m);
+    expect(t.joints?.map((j) => j.mount?.n)).toEqual([1, 2, 3]);
+    expect(t.joints?.[2].mount?.weapon).toBe('secondary_gun');
+  });
+
   it('turns a unit file into a jointed mesh figure', () => {
     const m = figureFromModelGlb(syntheticGlb());
     expect(m.parts.map((p) => p.name)).toEqual(['hull', 'gear', 'turret', 'gun']);

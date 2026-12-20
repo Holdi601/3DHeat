@@ -54,7 +54,7 @@ export function memberCamerasSig(cams: readonly MemberCamera[] | undefined): str
 }
 
 function copyBatch(b: FigureBatch): FigureBatch {
-  return { mesh: b.mesh, data: b.data.slice(0, b.count * 16), count: b.count, ...(b.skin ? { skin: b.skin } : {}) };
+  return { mesh: b.mesh, data: b.data.slice(0, b.count * 16), count: b.count, ...(b.skin ? { skin: b.skin } : {}), ...(b.verts !== undefined ? { first: b.first ?? 0, verts: b.verts } : {}) };
 }
 
 /**

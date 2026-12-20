@@ -61,6 +61,9 @@ interface SeeDraw {
   /** Instance count, or with `args` the byte offset of its indirect arguments. */
   count: number;
   args: GPUBuffer | null;
+  /** A part of the mesh (`FigureMesh.parts`): its first vertex and vertex count. Absent: the whole mesh. */
+  first?: number;
+  verts?: number;
 }
 
 export class GpuFigures {
@@ -330,7 +333,7 @@ export class GpuFigures {
       pass.setVertexBuffer(0, d.m.buf);
       pass.setVertexBuffer(1, d.instances, d.offset);
       if (d.args) pass.drawIndirect(d.args, d.count);
-      else pass.draw(d.m.count, d.count);
+      else pass.draw(d.verts ?? d.m.count, d.count, d.first ?? 0);
     }
     this.seeDraws.length = 0;
   }
@@ -379,8 +382,11 @@ export class GpuFigures {
       const skin = this.bind(pass, this.skinOf(b.mesh, b.skin), false, cur, bindGroup);
       pass.setVertexBuffer(0, m.buf);
       pass.setVertexBuffer(1, this.instances, first * INSTANCE_STRIDE * 4);
-      pass.draw(m.count, b.count);
-      if (m.see) this.seeDraws.push({ m, instances: this.instances, offset: first * INSTANCE_STRIDE * 4, group: bindGroup, skin, count: b.count, args: null });
+      // A part of the mesh (one turret of a ship, `FigureMesh.parts`) or all of it.
+      const v0 = Math.min(b.first ?? 0, m.count);
+      const verts = b.verts !== undefined ? Math.min(b.verts, m.count - v0) : m.count - v0;
+      pass.draw(verts, b.count, v0);
+      if (m.see) this.seeDraws.push({ m, instances: this.instances, offset: first * INSTANCE_STRIDE * 4, group: bindGroup, skin, count: b.count, args: null, first: v0, verts });
       first += b.count;
     }
     if (this.frame % 600 === 0) {

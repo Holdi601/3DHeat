@@ -880,6 +880,11 @@ pub struct AimInput<'a> {
     /// The alive column (below 0.5: dead), the events column and per category whether it is a death.
     pub alive: Option<&'a [f32]>,
     pub death: Option<(Ids<'a>, &'a [bool])>,
+    /// The gun's elevation is radians (rows per gun), not degrees.
+    pub pitch_radians: bool,
+    /// Rows per gun (`perGun` in aim.ts): the gun index column and the weapon column with, per category, whether
+    /// it is the main gun. The yaw and pitch are taken from the first main gun's rows only (gun 0).
+    pub gun: Option<(&'a [f32], Option<(Ids<'a>, &'a [bool])>)>,
 }
 
 /// Landing gear (`figures/gearstate.ts`): the gear and height-above-ground columns, and per person 1 for an
@@ -947,8 +952,39 @@ impl AimInput<'_> {
         let yaw_col = if self.dropped { None } else { self.yaw };
         let pitch_col = if self.dropped { None } else { self.pitch };
         let step_col = if self.dropped || self.pitch.is_some() { None } else { self.step };
-        let mut y: Option<Vec<f32>> = yaw_col.map(|v| rows.iter().map(|&r| if self.yaw_radians { v[r as usize] } else { fround(v[r as usize] as f64 * DEG) as f32 }).collect());
-        let mut p: Option<Vec<f32>> = pitch_col.map(|v| rows.iter().map(|&r| fround(v[r as usize] as f64 * DEG) as f32).collect()).or_else(|| {
+        // `firstGunOnly`: rows per gun give the aim of gun 0 of the main gun alone.
+        let first_gun = |r: u32| match self.gun {
+            None => true,
+            Some((g, w)) => g[r as usize] == 0.0 && w.is_none_or(|(ids, main)| main.get(ids.at(r as usize) as usize).copied().unwrap_or(false)),
+        };
+        let mut y: Option<Vec<f32>> = yaw_col.map(|v| {
+            rows.iter()
+                .map(|&r| {
+                    if !first_gun(r) {
+                        f32::NAN
+                    } else if self.yaw_radians {
+                        v[r as usize]
+                    } else {
+                        fround(v[r as usize] as f64 * DEG) as f32
+                    }
+                })
+                .collect()
+        });
+        let mut p: Option<Vec<f32>> = pitch_col
+            .map(|v| {
+                rows.iter()
+                    .map(|&r| {
+                        if !first_gun(r) {
+                            f32::NAN
+                        } else if self.pitch_radians {
+                            v[r as usize]
+                        } else {
+                            fround(v[r as usize] as f64 * DEG) as f32
+                        }
+                    })
+                    .collect()
+            })
+            .or_else(|| {
             step_col.map(|v| {
                 rows.iter()
                     .map(|&r| {
@@ -1185,6 +1221,11 @@ pub struct AimRequest {
     pub alive: Option<String>,
     pub events: Option<String>,
     pub death: Vec<u8>,
+    /// Rows per gun (`AimInput::gun`): the gun index column, the weapon column and per weapon whether it is the main gun.
+    pub gun_id: Option<String>,
+    pub weapon: Option<String>,
+    pub main_gun: Vec<u8>,
+    pub pitch_radians: bool,
 }
 
 #[derive(Debug, Clone, Default, serde::Deserialize)]
@@ -1201,7 +1242,7 @@ pub fn build_for(ds: &crate::dataset::Dataset, req: &TrackRequest) -> anyhow::Re
     use anyhow::anyhow;
     let a = req.aim.clone().unwrap_or_default();
     let g = req.gear.clone().unwrap_or_default();
-    let opt = [req.roll.as_deref(), req.events.as_deref(), a.yaw.as_deref(), a.pitch.as_deref(), a.step.as_deref(), a.view_yaw.as_deref(), a.view_pitch.as_deref(), a.kind.as_deref(), a.alive.as_deref(), a.events.as_deref(), g.gear.as_deref(), g.agl.as_deref()];
+    let opt = [req.roll.as_deref(), req.events.as_deref(), a.yaw.as_deref(), a.pitch.as_deref(), a.step.as_deref(), a.view_yaw.as_deref(), a.view_pitch.as_deref(), a.kind.as_deref(), a.alive.as_deref(), a.events.as_deref(), g.gear.as_deref(), g.agl.as_deref(), a.gun_id.as_deref(), a.weapon.as_deref()];
     for n in opt.into_iter().flatten() {
         ds.ensure_column(n)?;
     }
@@ -1249,6 +1290,8 @@ pub fn build_for(ds: &crate::dataset::Dataset, req: &TrackRequest) -> anyhow::Re
         };
         let kind = cat(15, &a.kind, &a.airborne)?;
         let death = cat(17, &a.events, &a.death)?;
+        let weapon = cat(21, &a.weapon, &a.main_gun)?;
+        let gun_ids = num(20, &a.gun_id)?;
         let aim = req.aim.as_ref().map(|_| -> anyhow::Result<AimInput> {
             Ok(AimInput {
                 yaw: num(10, &a.yaw)?,
@@ -1263,6 +1306,8 @@ pub fn build_for(ds: &crate::dataset::Dataset, req: &TrackRequest) -> anyhow::Re
                 kind: kind.as_ref().map(|(i, f)| (*i, &f[..])),
                 alive: num(16, &a.alive)?,
                 death: death.as_ref().map(|(i, f)| (*i, &f[..])),
+                pitch_radians: a.pitch_radians,
+                gun: gun_ids.map(|g| (g, weapon.as_ref().map(|(i, f)| (*i, &f[..])))),
             })
         });
         let aim = aim.transpose()?;

@@ -222,8 +222,46 @@ function aimDataset(rs: Row[]): { d: Dataset; cols: Float32Array[]; kind: Uint32
   return { d, cols, kind, ev };
 }
 
+/** The guns case's columns (rows per gun, `figures/mounts.ts`), in the order its rows file carries them; then `weapon`. */
+const GUNS_F32 = ['turretYaw', 'turretPitch', 'gunId'] as const;
+const WEAPONS = ['', 'main_gun', 'secondary_gun'];
+
+/**
+ * Ships 6-9 with rows per gun (World of Warships): each row one of three guns in turn, radians from the turret's
+ * rest, a few of 9's gun 0 rows its secondary battery's (not the main gun's: left out of the one aim per unit), 7
+ * without a weapon column word (''), dying by its event.
+ */
+function gunsDataset(rs: Row[]): { d: Dataset; cols: Float32Array[]; weapon: Uint32Array; ev: Uint32Array } {
+  const n = rs.length;
+  const cols = GUNS_F32.map(() => new Float32Array(n).fill(NaN));
+  const weapon = new Uint32Array(n);
+  const ev = Uint32Array.from(rs, (r) => r.ev);
+  const r2 = rng(5);
+  let k = 0;
+  for (let i = 0; i < n; i++) {
+    const r = rs[i];
+    if (r.p < 6 || r.p > 9) continue;
+    const g = k++ % 3;
+    cols[0][i] = Math.sin(r.t / 7 + g) * 2.5 + 0.01 * r2();
+    cols[1][i] = 0.2 * Math.cos(r.t / 9 + g);
+    cols[2][i] = g;
+    weapon[i] = r.p === 9 && g === 0 && k % 2 === 0 ? 2 : r.p === 7 ? 0 : 1;
+    if (r.p === 8 && Math.abs(r.t - 10) < 0.01 && ev[i] === 0) ev[i] = 3;
+  }
+  const d = dataset(rs);
+  const num = (name: string, data: Float32Array) => ({ name, kind: 'number', data, min: -4, max: 4 }) as AttributeColumn;
+  d.attrs = [
+    { ...d.attrs[0], data: ev, categories: [...EVENTS, 'death'], max: EVENTS.length } as AttributeColumn,
+    d.attrs[1],
+    ...GUNS_F32.map((name, k) => num(name, cols[k])),
+    { name: 'weapon', kind: 'category', data: weapon, min: 0, max: WEAPONS.length - 1, categories: WEAPONS } as AttributeColumn,
+  ];
+  return { d, cols, weapon, ev };
+}
+
 const CASES = [
   { name: 'aim', maxKeys: 1 << 24, entitySize: undefined },
+  { name: 'guns', maxKeys: 1 << 24, entitySize: undefined },
   { name: 'lossless', maxKeys: 1 << 24, entitySize: undefined },
   { name: 'reduced', maxKeys: 4200, entitySize: 2 },
 ];
@@ -269,20 +307,39 @@ describe('GPU tracks: the core keys vectors', () => {
     expect(Buffer.compare(readFileSync(p), Buffer.from(out))).toBe(0);
   });
 
+  it('guns rows on disk are the generator`s', () => {
+    const a = gunsDataset(rs);
+    const base = rowsFile(a.d, roll, a.ev);
+    const extra = [...a.cols, a.weapon];
+    const out = new Uint8Array(base.byteLength + extra.reduce((n, c) => n + c.byteLength, 0));
+    out.set(base);
+    let at = base.byteLength;
+    for (const c of extra) {
+      out.set(new Uint8Array(c.buffer, c.byteOffset, c.byteLength), at);
+      at += c.byteLength;
+    }
+    const p = join(dir, 'guns-rows.bin');
+    if (update) writeFileSync(p, out);
+    expect(Buffer.compare(readFileSync(p), Buffer.from(out))).toBe(0);
+  });
+
   for (const c of CASES) {
     it(`${c.name}: the store's keys are the vectors'`, () => {
-      const d = c.name === 'aim' ? aimDataset(rs).d : dataset(rs, c.entitySize);
+      const d = c.name === 'aim' ? aimDataset(rs).d : c.name === 'guns' ? gunsDataset(rs).d : dataset(rs, c.entitySize);
       const s = gpuTrackStore(d, { maxKeys: c.maxKeys })!;
       expect(s).toBeTruthy();
       if (c.name === 'reduced') expect(s.tolerance).toBeGreaterThan(0);
       else expect(s.tolerance).toBe(0);
-      if (c.name === 'aim') expect(s.keysAim).toBeTruthy();
+      if (c.name === 'aim' || c.name === 'guns') expect(s.keysAim).toBeTruthy();
       const want = expected(s);
       const p = join(dir, `${c.name}.bin`);
       const req = coreTracksRequest(d, c.maxKeys, s);
       if (c.name === 'aim') {
         expect(req.aim?.yaw).toBe('turretYaw');
         expect(req.gear?.flying.some((v) => v === 2)).toBe(true);
+      }
+      if (c.name === 'guns') {
+        expect(req.aim).toMatchObject({ yaw: 'turretYaw', yawRadians: true, pitch: 'turretPitch', pitchRadians: true, gunId: 'gunId', weapon: 'weapon', mainGun: [0, 1, 0] });
       }
       const meta = { name: c.name, ...req };
       if (update) {

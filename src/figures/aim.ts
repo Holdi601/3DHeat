@@ -24,6 +24,11 @@
  * turret that traverses at its own speed. An aircraft or helicopter (its
  * `kind`) takes no turret from where its player looks.
  *
+ * Rows per gun (World of Warships' converter: `gunId`, `weapon` and `turretPitch` beside `turretYaw`, radians, each
+ * turret from its own rest direction; `mounts.ts`) give each of a ship's turrets its own yaw where the figures are
+ * placed on the CPU. The one aim per unit here (the GPU's tracks, the hit marks) is its first main gun's
+ * (`main_gun`, gun 0: the forward turret, which rests facing ahead), not every gun's rows mixed into one.
+ *
  * A turret column that has nothing to do with the view is not taken
  * (`Aim.turretDropped`): the turrets of War Thunder's server replays of game
  * version 101421 on, converted before heat3d-wt-replay 0.2.1, were read a bit
@@ -40,10 +45,13 @@ import { markSlicePending, runSlice, sliceLeft, type SliceJob } from '../data/sl
 const YAW_NAMES = ['turretYaw', 'turret_yaw', 'TurretYaw', 'turretHeading'];
 const PITCH_NAMES = ['gunPitch', 'gun_pitch', 'GunPitch', 'gunElevation', 'gun_elevation'];
 const STEP_NAMES = ['gunStep'];
+/** Rows per gun (`mounts.ts`): the gun index, the weapon, and the gun's elevation in radians. */
+const GUN_ID_NAMES = ['gunId'];
+const GUN_PITCH_NAMES = ['turretPitch'];
 const VIEW_YAW_NAMES = ['viewYaw', 'viewHeading', 'aimHeading'];
 const VIEW_PITCH_NAMES = ['viewPitch', 'aimPitch'];
 /** Every column the aim is read from: a load may leave them in the files until asked for (`columnWant.ts`). */
-const AIM_COLUMNS: readonly string[] = [...YAW_NAMES, ...PITCH_NAMES, ...STEP_NAMES, ...VIEW_YAW_NAMES, ...VIEW_PITCH_NAMES, 'alive'];
+const AIM_COLUMNS: readonly string[] = [...YAW_NAMES, ...PITCH_NAMES, ...STEP_NAMES, ...VIEW_YAW_NAMES, ...VIEW_PITCH_NAMES, ...GUN_ID_NAMES, ...GUN_PITCH_NAMES, 'weapon', 'alive'];
 /** A World of Tanks gun step's range: step 0 the most it raises, 63 the most it dips, degrees. */
 const STEP_UP = 20;
 const STEP_DOWN = -8;
@@ -56,6 +64,33 @@ function column(d: Dataset, names: string[]): AttributeColumn | null {
     if (a) return a;
   }
   return null;
+}
+
+/** A main gun's weapon word (`mounts.ts`): the gun whose rows the one aim per unit is taken from. */
+const MAIN_WEAPON = /^main_gun$/i;
+
+/**
+ * Rows per gun: the gun index column, the weapon column (category; null: none) and per weapon category whether it
+ * is the main gun. Null where the data has no turret rows per gun.
+ */
+function perGun(d: Dataset): { gun: AttributeColumn; weapon: AttributeColumn | null; main: number[] } | null {
+  const gun = column(d, GUN_ID_NAMES);
+  if (!gun || !column(d, YAW_NAMES)) return null;
+  const weapon = d.attrs.find((a) => a.kind === 'category' && /^weapon$/i.test(a.name.trim())) ?? null;
+  const main = weapon?.categories ? weapon.categories.map((c) => (MAIN_WEAPON.test((c ?? '').trim()) ? 1 : 0)) : [];
+  return { gun, weapon: weapon?.categories ? weapon : null, main };
+}
+
+/** `v` with every row but the first main gun's (gun 0 of `main_gun`) left out (NaN), in steps. */
+function* firstGunOnly(v: Float32Array, g: NonNullable<ReturnType<typeof perGun>>): Generator<void, Float32Array, void> {
+  const out = new Float32Array(v.length).fill(NaN);
+  const gid = g.gun.data as Float32Array;
+  const w = g.weapon ? (g.weapon.data as Uint32Array) : null;
+  for (let r = 0; r < v.length; r++) {
+    if ((r & (STEP - 1)) === STEP - 1) yield;
+    if (gid[r] === 0 && (!w || g.main[w[r]] === 1)) out[r] = v[r];
+  }
+  return out;
 }
 
 function maxAbs(v: Float32Array): number {
@@ -327,11 +362,18 @@ export function aimRequest(d: Dataset): {
   alive: string | null;
   events: string | null;
   death: number[];
+  /** Rows per gun: the yaw and the pitch (radians) only from the rows whose `gunId` is 0 and whose `weapon` is flagged in `mainGun`. */
+  gunId: string | null;
+  weapon: string | null;
+  mainGun: number[];
+  pitchRadians: boolean;
 } | null {
   const aim = aimOf(d);
   if (!aim) return null;
   const yc = column(d, YAW_NAMES);
-  const pc = column(d, PITCH_NAMES);
+  const g = perGun(d);
+  const gp = g ? column(d, GUN_PITCH_NAMES) : null;
+  const pc = gp ?? column(d, PITCH_NAMES);
   const sc = pc ? null : column(d, STEP_NAMES);
   const vh = column(d, VIEW_YAW_NAMES);
   const vp = column(d, VIEW_PITCH_NAMES);
@@ -342,7 +384,7 @@ export function aimRequest(d: Dataset): {
   const death = ev?.categories ? ev.categories.map((c) => (DEATH.test((c ?? '').trim()) ? 1 : 0)) : [];
   return {
     yaw: yc ? yc.name : null,
-    yawRadians: !!yc && !!column(d, STEP_NAMES) && maxAbs(yc.data as Float32Array) <= 2 * Math.PI + 0.01,
+    yawRadians: !!yc && (!!g || (!!column(d, STEP_NAMES) && maxAbs(yc.data as Float32Array) <= 2 * Math.PI + 0.01)),
     pitch: pc ? pc.name : null,
     step: sc ? sc.name : null,
     viewYaw: vh && d.yaw ? vh.name : null,
@@ -353,6 +395,10 @@ export function aimRequest(d: Dataset): {
     alive: alive ? alive.name : null,
     events: death.includes(1) ? ev!.name : null,
     death,
+    gunId: g ? g.gun.name : null,
+    weapon: g && g.weapon ? g.weapon.name : null,
+    mainGun: g ? g.main : [],
+    pitchRadians: !!gp,
   };
 }
 
@@ -438,17 +484,23 @@ export function* aimSteps(d: Dataset): Generator<void, Aim | null, void> {
   if (hit !== undefined && (hit.full || columnsPending(AIM_COLUMNS))) return hit.aim;
   const full = !columnsPending(AIM_COLUMNS);
   const yc = column(d, YAW_NAMES);
-  const pc = column(d, PITCH_NAMES);
+  // Rows per gun (World of Warships): radians, the first main gun's rows only (see the top).
+  const g = perGun(d);
+  const gp = g ? column(d, GUN_PITCH_NAMES) : null;
+  const pc = gp ?? column(d, PITCH_NAMES);
   const sc = pc ? null : column(d, STEP_NAMES);
   let yaw: Float32Array | null = null;
   let pitch: Float32Array | null = null;
   if (yc) {
     // World of Tanks writes radians (and has its gun steps); War Thunder degrees. A column past a turn of radians is degrees whatever.
     const v = yc.data as Float32Array;
-    const radians = !!column(d, STEP_NAMES) && maxAbs(v) <= 2 * Math.PI + 0.01;
+    const radians = !!g || (!!column(d, STEP_NAMES) && maxAbs(v) <= 2 * Math.PI + 0.01);
     yaw = radians ? v : yield* mapSteps(v, (x) => x * DEG);
+    if (g) yaw = yield* firstGunOnly(yaw, g);
   }
-  if (pc) {
+  if (pc && gp && g) {
+    pitch = yield* firstGunOnly(pc.data as Float32Array, g);
+  } else if (pc) {
     const v = pc.data as Float32Array;
     pitch = yield* mapSteps(v, (x) => x * DEG);
   } else if (sc) {

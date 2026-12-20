@@ -198,6 +198,18 @@ export interface Joint {
   /** For a spinning part: its shaft (a unit vector, template frame) and its turns, radians a second at full power. */
   axis?: Vec3;
   rate?: number;
+  /** A turret of a unit with several (a ship): which of its guns it is, for the data's per-gun rows (`figures/mounts.ts`). */
+  mount?: Mount;
+}
+
+/**
+ * Which gun of a unit a turret is: its number N in the model pack (`turret.N`) and, where the pack says, the weapon
+ * (`main_gun`, `secondary_gun`) and the game's gun index within it.
+ */
+export interface Mount {
+  n: number;
+  weapon?: string;
+  gunId?: number;
 }
 
 /** Adds a moving part to the kit and returns its index (vertices go into it with `into`). */

@@ -32,6 +32,8 @@ import { chooseModel, modelChoiceStamp } from './modelChoice';
 import { gearUpPitch, hasJoints, InstanceBatches, meshOf, NO_PITCH, spinPitch } from './instances';
 import { GEAR_UP_HELI, GEAR_UP_PLANE, gearUpRows } from './gearstate';
 import { aimSoon, type AimNow } from './aim';
+import { addTurretParts, mountKeys, mountsSoon, type FlashSink } from './mounts';
+import { ballMesh } from '../render/weapons';
 import { cameraTracks } from '../render/lookAids';
 import type { Frame3, Vec3 } from '../race/geometry';
 import { frameOfQuat, MotionModel } from './motion';
@@ -159,6 +161,8 @@ const DARTS = dartMesh();
 const CPU_DART_PX = 3;
 
 const aimNow: AimNow = { yaw: NaN, pitch: NaN };
+/** A muzzle flash's colour (`render/weapons.ts` draws a gun's flash in the same). */
+const MUZZLE_FIRE: [number, number, number] = [1.0, 0.9, 0.55];
 
 /** The longest side of a template, metres. */
 function longest(t: Template): number {
@@ -204,6 +208,10 @@ export class FigureReplay {
   private readonly kindsByIndex = new Map<number, string | null>();
   /** Per person, where they were drawn last and which way they went: the heading when the data has none. */
   private readonly lastSeen = new Map<number, { x: number; z: number; yaw: number }>();
+  /** A gun's muzzle flash (`mounts.ts` `gunfire` rows): a ball of fire at the muzzle, among the figures' instances. */
+  private readonly flash: FlashSink = (x, y, z, r, alpha) => {
+    if (alpha > 0.01) this.batches.add(ballMesh(), { o: [x, y, z], f: [1, 0, 0], r: [0, 0, 1], u: [0, 1, 0] }, r, MUZZLE_FIRE, alpha);
+  };
   /** Per unit the build it was last drawn at: its `detailLevel`, and 4 when its finest (`detail.ts` holds both). */
   private detailHeld = new Map<number, number>();
   /** `detailHeld` of each other camera built for (`forCamera`: a video member's), kept apart from this view's. */
@@ -748,6 +756,8 @@ export class FigureReplay {
     this.glyphs.count = 0;
     if (d !== this.dataset) this.attach(d);
     const aim = o.time !== undefined ? aimSoon(d) : null;
+    // Rows per gun (a ship's turrets, `mounts.ts`): each turret turned by its own.
+    const mounts = o.time !== undefined && !this.cpuPlace ? mountsSoon(d) : null;
     const far = o.farMode ?? -1;
     // A recorded camera is drawn as a camera with the display aids, not as a figure.
     const cams = cameraTracks(d);
@@ -903,6 +913,14 @@ export class FigureReplay {
         this.batches.add(meshOf(drawn), rf, scale, team, alpha * pose.blend, 0, roll);
         const was = pose.prev ? this.template(pose.prev) : null;
         if (was && pose.blend < 1) this.batches.add(meshOf(buildAt(was, level, fine ? Infinity : 0)), rf, scale, team, alpha * (1 - pose.blend), 0, roll);
+      } else if (mounts && o.time !== undefined && row >= 0 && d.personId && mounts.has(d.personId[row]) && meshOf(drawn).parts && mountKeys(drawn).some((k) => k >= 0)) {
+        // Each turret by its own rows (`mounts.ts`): the hull is part 0 of the mesh, turret k part k + 1, each drawn
+        // with its own yaw (its rest plus its turn from there) and its guns' elevation; a turret without rows as built.
+        // A figure whose turrets name no gun (a built one) turns them all with the first main gun below.
+        const m = meshOf(drawn);
+        const still = dead ? spinPitch(0) : NO_PITCH;
+        const hull = this.gearUpAt(d, drawn, row, dom === Domain.Heli) ? gearUpPitch(still) : still;
+        addTurretParts(this.batches, m, drawn, mounts, d.personId[row], o.time, relativeFrame(fr, o.origin), scale, team, alpha, hull, this.lookOf(m.skin, row), this.flash);
       } else if (aim && o.time !== undefined && hasJoints(drawn)) {
         // Its turret turned and its gun raised as the data has them now.
         aim.at(row, o.time, aimNow);

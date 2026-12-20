@@ -72,11 +72,21 @@ struct VertexRing {
 }
 
 /// What one packet draws: the offsets its instances and cubes landed at.
+/// The vertices a batch draws of a mesh of `count`: its part (`first`, `verts`), or all of it (`packet::WHOLE`).
+pub fn part_range(count: u32, first: u32, verts: u32) -> std::ops::Range<u32> {
+    if verts == crate::packet::WHOLE {
+        return 0..count;
+    }
+    let a = first.min(count);
+    a..a.saturating_add(verts).min(count)
+}
+
 #[derive(Default)]
 pub struct FigureFrame {
     /// Per drawn batch: mesh id, instance count, byte offset of its instances, the atlas it draws
-    /// with in place of the mesh's (one of its model's looks; 0 the mesh's own).
-    batches: Vec<(u32, u32, u64, u32)>,
+    /// with in place of the mesh's (one of its model's looks; 0 the mesh's own), and the part of the mesh drawn
+    /// (first vertex, vertex count; `packet::WHOLE`: all of it).
+    batches: Vec<(u32, u32, u64, u32, u32, u32)>,
     cubes: Option<(u32, u64)>,
     /// Vertex count and byte offset of the scene's triangles, the trails and the overlay lines.
     tris: Option<(u32, u64)>,
@@ -671,16 +681,16 @@ impl Figures {
         let stride = INSTANCE_STRIDE as usize;
         let mut first = 0usize;
         let mut runs = Vec::new();
-        for &(mesh, count, skin) in &p.figures {
+        for &(mesh, count, skin, v0, verts) in &p.figures {
             let n = count as usize * stride;
             // A mesh not whole here yet is left out, as the web leaves out one still on its way.
             if self.meshes.get(&mesh).is_some_and(|m| m.received >= m.total) {
-                runs.push((mesh, count, first, skin));
+                runs.push((mesh, count, first, skin, v0, verts));
             }
             first += n;
         }
         let base = self.push(bytemuck::cast_slice(&p.instances));
-        f.batches = runs.into_iter().map(|(mesh, count, at, skin)| (mesh, count, base + at as u64 * 4, skin)).collect();
+        f.batches = runs.into_iter().map(|(mesh, count, at, skin, v0, verts)| (mesh, count, base + at as u64 * 4, skin, v0, verts)).collect();
         if !p.cubes.is_empty() {
             let at = self.push(bytemuck::cast_slice(&p.cubes));
             f.cubes = Some(((p.cubes.len() / 8) as u32, at));
@@ -740,7 +750,7 @@ impl Figures {
     /// The figures' solid parts (`see` false) or, after everything solid, their see-through ones.
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, f: &FigureFrame, group: &wgpu::BindGroup, see: bool) {
         let mut cur = 0u8;
-        for &(mesh, count, at, skin) in &f.batches {
+        for &(mesh, count, at, skin, v0, verts) in &f.batches {
             let Some(m) = self.meshes.get(&mesh) else { continue };
             if see && !m.see {
                 continue;
@@ -748,7 +758,7 @@ impl Figures {
             self.bind_mesh(pass, mesh, see, group, &mut cur, skin);
             pass.set_vertex_buffer(0, m.buf.slice(..));
             pass.set_vertex_buffer(1, self.ring.buf.slice(at..));
-            pass.draw(0..m.count, 0..count);
+            pass.draw(part_range(m.count, v0, verts), 0..count);
         }
     }
 

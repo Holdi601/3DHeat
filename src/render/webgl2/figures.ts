@@ -353,7 +353,9 @@ export class GlFigures {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.instances);
       // The instance attributes point at this batch's run of the buffer.
       for (let k = 0; k < 4; k++) gl.vertexAttribPointer(4 + k, 4, gl.FLOAT, false, S, first * S + k * 16);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, b.count);
+      // A part of the mesh (one turret of a ship, `FigureMesh.parts`) or all of it.
+      const v0 = Math.min(b.first ?? 0, m.count);
+      gl.drawArraysInstanced(gl.TRIANGLES, v0, b.verts !== undefined ? Math.min(b.verts, m.count - v0) : m.count - v0, b.count);
       first += b.count;
     }
     gl.bindVertexArray(null);

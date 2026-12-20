@@ -29,13 +29,20 @@ struct Case {
 
 /// The aim case's columns after the others in its rows file (`coreKeys.test.ts` `AIM_F32`, then `kind`).
 const AIM_F32: [&str; 7] = ["turretYaw", "gunPitch", "viewYaw", "viewPitch", "alive", "LandingGear", "AGL"];
+/// The guns case's (rows per gun, `GUNS_F32`, then `weapon`).
+const GUNS_F32: [&str; 3] = ["turretYaw", "turretPitch", "gunId"];
 
 #[test]
 fn core_keys_are_the_page_keys() {
     let cases: Vec<Case> = serde_json::from_str(&std::fs::read_to_string(dir().join("cases.json")).unwrap()).unwrap();
-    assert_eq!(cases.len(), 3);
+    assert_eq!(cases.len(), 4);
     for c in cases {
-        let rows = std::fs::read(dir().join(if c.name == "aim" { "aim-rows.bin" } else { "rows.bin" })).unwrap();
+        let rows = std::fs::read(dir().join(match c.name.as_str() {
+            "aim" => "aim-rows.bin",
+            "guns" => "guns-rows.bin",
+            _ => "rows.bin",
+        }))
+        .unwrap();
         let head = words(&rows[..8]);
         let (n, persons) = (head[0] as usize, head[1] as usize);
         let col = |k: usize| &rows[8 + k * n * 4..8 + (k + 1) * n * 4];
@@ -44,14 +51,21 @@ fn core_keys_are_the_page_keys() {
         let shared = &rows[8 + 9 * n * 4..8 + 9 * n * 4 + persons];
         // The aim columns, right after the shared flags.
         let after = 8 + 9 * n * 4 + persons;
-        let extra: Vec<Vec<f32>> = if c.name == "aim" { (0..AIM_F32.len()).map(|k| floats(&rows[after + k * n * 4..after + (k + 1) * n * 4])).collect() } else { Vec::new() };
-        let kind = if c.name == "aim" { words(&rows[after + AIM_F32.len() * n * 4..after + (AIM_F32.len() + 1) * n * 4]) } else { Vec::new() };
-        let named = |name: &Option<String>| name.as_ref().map(|n| &extra[AIM_F32.iter().position(|a| a == n).unwrap_or_else(|| panic!("no column {n}"))][..]);
+        let names: &[&str] = match c.name.as_str() {
+            "aim" => &AIM_F32,
+            "guns" => &GUNS_F32,
+            _ => &[],
+        };
+        let extra: Vec<Vec<f32>> = (0..names.len()).map(|k| floats(&rows[after + k * n * 4..after + (k + 1) * n * 4])).collect();
+        // The aim case's kind, the guns case's weapon: a category column after the numbers.
+        let kind = if names.is_empty() { Vec::new() } else { words(&rows[after + names.len() * n * 4..after + (names.len() + 1) * n * 4]) };
+        let named = |name: &Option<String>| name.as_ref().map(|n| &extra[names.iter().position(|a| a == n).unwrap_or_else(|| panic!("no column {n}"))][..]);
         let own: Vec<bool> = c.req.own.iter().map(|&b| b != 0).collect();
         let inp = TrackInput { px: &px, py: &py, pz: &pz, time: &time, person: &person, yaw: Some(&yaw), pitch: Some(&pitch), roll: Some(&roll), events: Some((Ids::U32(&ev), &own)), shared: Some(shared), persons: c.req.persons as usize };
         let opts = TrackOptions { units: c.req.units, max_keys: c.req.max_keys as usize };
         let a = c.req.aim.clone().unwrap_or_default();
         let (airborne, death): (Vec<bool>, Vec<bool>) = (a.airborne.iter().map(|&v| v != 0).collect(), a.death.iter().map(|&v| v != 0).collect());
+        let main_gun: Vec<bool> = a.main_gun.iter().map(|&v| v != 0).collect();
         let aim = c.req.aim.as_ref().map(|_| AimInput {
             yaw: named(&a.yaw),
             yaw_radians: a.yaw_radians,
@@ -65,6 +79,8 @@ fn core_keys_are_the_page_keys() {
             kind: a.kind.as_ref().map(|_| (Ids::U32(&kind), &airborne[..])),
             alive: named(&a.alive),
             death: a.events.as_ref().map(|_| (Ids::U32(&ev), &death[..])),
+            pitch_radians: a.pitch_radians,
+            gun: named(&a.gun_id).map(|g| (g, a.weapon.as_ref().map(|_| (Ids::U32(&kind), &main_gun[..])))),
         });
         let g = c.req.gear.clone().unwrap_or_default();
         let gear = c.req.gear.as_ref().map(|_| GearInput { gear: named(&g.gear), agl: named(&g.agl), flying: &g.flying });
@@ -97,7 +113,7 @@ fn core_keys_are_the_page_keys() {
             let turrets = want.iter().filter(|&&v| v & 0xffff < 0xfffe).count();
             let gear_up = want.iter().filter(|&&v| v == heat3d_core::tracks::GEAR_UP_WORD).count();
             println!("{}: aim keys equal, {turrets} with a turret, {gear_up} with the gear up", c.name);
-            assert!(turrets > 100 && gear_up > 50);
+            assert!(turrets > 100 && (gear_up > 50 || c.name == "guns"), "{}: turrets and gear in the keys", c.name);
         }
         let mut exact = 0;
         for (j, (&a, &b)) in k.keys_b.iter().zip(&keys_b).enumerate() {

@@ -55,8 +55,10 @@ import { placesOf, placesSteps, type HitPlaces } from '../vehicle/places';
 import { figureOfVehicle, OUTCOME_COLOURS, templateOfFigure } from '../vehicle/scene';
 import { hitPartName, hitPartSide, namesOf, packUnitOf, platesHere } from '../vehicle/plates';
 import { turretOf, type TurretBox } from './turret';
+import type { Template } from './kit';
 import { fitScale, gunJoints, reachOf, snapToFigure, SNAP_STRIDE, type GunJoint } from './snap';
 import { aimSoon, aimSteps, type AimNow } from './aim';
+import { mountKeys, mountsSoon, partOfJoints, turretParts, type GunNow } from './mounts';
 import { matchIndexSteps } from './match';
 import { packGameOf } from './figurepack';
 import { bodyOf, FireBody } from '../data/fires';
@@ -145,13 +147,18 @@ export interface HitMarks {
    * `guns` the figure's guns (`gunJoints`); `resolved` once the figure is the one the unit is drawn as at its hits
    * (`MarkView.kindOfRow`); `gen` counts the times it was put onto another figure (an answer for an older one is dropped).
    */
-  vehicles: { figure: string; marks: number[]; done: boolean; asked: boolean; reach?: number; lost?: boolean; guns?: (GunJoint | null)[]; resolved?: boolean; gen?: number }[];
+  vehicles: { figure: string; marks: number[]; done: boolean; asked: boolean; reach?: number; lost?: boolean; guns?: (GunJoint | null)[]; resolved?: boolean; gen?: number; keys?: Int32Array }[];
   /** The points and shots' ways as the data gave them (x y z, then dx dy dz, per mark): to put them onto another figure. */
   raw?: Float32Array;
   /** The figure's joint each mark's surface moves with (1-based, 0 none): a gun's marks are raised with it. */
   joint?: Uint8Array;
   /** 1 where the data's point lay far off every surface of the figure: put on the nearest, drawn as approximate. */
   approx?: Uint8Array;
+  /**
+   * On a figure whose turrets turn on their own (a ship, `mounts.ts`): the turret part the mark is on (k + 1 for
+   * `turretParts`' k-th; 0 none). It turns with that turret's own rows, from where the turret stands as built.
+   */
+  part?: Uint8Array;
   /** The part each hit is known to have struck (`HitPart` in `snap.ts`: any, hull, turret); a game's part names map onto these. */
   on?: Uint8Array;
   /** The units hit, and each one's marks in time order (`marks` from `start[i]` to `start[i + 1]`). */
@@ -189,6 +196,7 @@ function empty(n: number): HitMarks {
     raw: new Float32Array(n * 6).fill(NaN),
     joint: new Uint8Array(n),
     approx: new Uint8Array(n),
+    part: new Uint8Array(n),
     persons: new Int32Array(0),
     start: new Int32Array(1),
     marks: new Int32Array(0),
@@ -506,7 +514,7 @@ export function placeOnFigure(m: HitMarks, v: number): boolean {
   }
   const t = templateOfFigure(veh.figure);
   const r = request(m, v);
-  applyPlaced(m, v, t ? turretOf(t) : null, t ? snapToFigure(t, r.pts, r.yaw, r.dir, scaleOf(m, v), r.on) : null, t ? reachOf(t) : undefined, t ? gunJoints(t) : undefined);
+  applyPlaced(m, v, t ? turretOf(t) : null, t ? snapToFigure(t, r.pts, r.yaw, r.dir, scaleOf(m, v), r.on) : null, t ? reachOf(t) : undefined, t ? gunJoints(t) : undefined, t);
   return true;
 }
 
@@ -522,6 +530,7 @@ export function retarget(m: HitMarks, v: number, figure: string): void {
   veh.lost = false;
   veh.guns = undefined;
   veh.reach = undefined;
+  veh.keys = undefined;
   veh.gen = (veh.gen ?? 0) + 1;
   for (const k of veh.marks) {
     if (m.raw) {
@@ -531,6 +540,7 @@ export function retarget(m: HitMarks, v: number, figure: string): void {
     m.normal.fill(NaN, k * 3, k * 3 + 3);
     m.turret.fill(NaN, k * 3, k * 3 + 3);
     if (m.joint) m.joint[k] = 0;
+    if (m.part) m.part[k] = 0;
     if (m.approx) m.approx[k] = 0;
   }
 }
@@ -573,11 +583,15 @@ function scaleOf(m: HitMarks, v: number): number {
 }
 
 /** A vehicle's marks as snapped (`snapToFigure`): the point, the normal, the turret, the look. */
-function applyPlaced(m: HitMarks, v: number, box: TurretBox | null, snapped: Float32Array | null, reach?: number, guns?: (GunJoint | null)[]): void {
+function applyPlaced(m: HitMarks, v: number, box: TurretBox | null, snapped: Float32Array | null, reach?: number, guns?: (GunJoint | null)[], t?: Template | null): void {
   const veh = m.vehicles[v];
   veh.done = true;
   veh.reach = reach;
   veh.guns = guns;
+  // Several turrets that turn on their own (a ship): each mark on a turret goes with that turret (`part`).
+  const tp = t && t.joints ? turretParts(t.joints) : [];
+  const own = tp.length >= 2 ? partOfJoints(t!.joints) : null;
+  veh.keys = own ? mountKeys(t!) : undefined;
   // No figure to put them on: not drawn (where the data says, they would hang in the air beside the unit).
   veh.lost = !snapped;
   // Farther than this from every surface (m): the data's point does not fit the figure; put on the nearest, approximate.
@@ -593,7 +607,15 @@ function applyPlaced(m: HitMarks, v: number, box: TurretBox | null, snapped: Flo
     m.normal.set(snapped.subarray(o + 3, o + 6), k * 3);
     if (m.joint) m.joint[k] = guns?.[snapped[o + 7]] ? snapped[o + 7] : 0;
     if (m.approx) m.approx[k] = snapped[o + 8] > far ? 1 : 0;
-    if (snapped[o + 6] === 1 && box) {
+    const jp = own ? (own[snapped[o + 7] - 1] ?? 0) : 0;
+    if (jp > 0 && m.part) {
+      // On one of a ship's turrets, as it stands as built: turned from there by that turret's own yaw.
+      const tj = t!.joints![tp[jp - 1]];
+      m.part[k] = jp;
+      m.turret[k * 3] = tj.pivot[0];
+      m.turret[k * 3 + 1] = tj.pivot[2];
+      m.turret[k * 3 + 2] = tj.rest;
+    } else if (snapped[o + 6] === 1 && box) {
       m.turret[k * 3] = box.px;
       m.turret[k * 3 + 1] = box.pz;
       m.turret[k * 3 + 2] = box.rest;
@@ -710,6 +732,7 @@ export class HitMarkLayer {
   private kinds: (string | undefined)[] = [];
   private readonly pt = [0, 0, 0];
   private readonly aimNow: AimNow = { yaw: NaN, pitch: NaN };
+  private readonly gunNow: GunNow = { yaw: NaN, pitch: NaN };
   /** The marks drawn last frame: where (data space) and which hit, for the pointer. */
   readonly drawn = { xyz: new Float32Array(MAX_MARKS * 3), hit: new Int32Array(MAX_MARKS), radius: new Float32Array(MAX_MARKS), count: 0 };
   // The frame's scratch: the mark's centre and the two ways across it (on the surface, or facing the eye).
@@ -754,6 +777,7 @@ export class HitMarkLayer {
     } else this.cap = Math.min(MAX_MARKS, this.cap + RAMP);
     const cap = this.cap;
     const aim = aimSoon(v.dataset);
+    const mounts = mountsSoon(v.dataset);
     const n = m.persons.length;
     if (this.dist.length < n) {
       this.poses = new Float64Array(n * 13);
@@ -835,7 +859,15 @@ export class HitMarkLayer {
         resolveFigure(m, m.vehicle[k], v);
         if (kind !== undefined && veh.figure !== kind) continue;
         const placed = (veh.done || placeOnFigure(m, m.vehicle[k])) && !veh.lost && Number.isFinite(m.normal[k * 3]);
-        if (placed) this.one(m, k, v, yawNow, pitchNow);
+        if (!placed) continue;
+        // On one of a ship's turrets drawn by its own rows (`addTurretParts`): that turret's yaw and its guns' elevation now.
+        const part = m.part ? m.part[k] : 0;
+        const key = part > 0 && veh.keys && mounts && mounts.has(m.persons[i]) && veh.keys.some((x) => x >= 0) ? veh.keys[part - 1] : undefined;
+        if (key !== undefined) {
+          const rest = m.turret[k * 3 + 2];
+          const has = key >= 0 && mounts!.at(m.persons[i], key, v.t, this.gunNow);
+          this.one(m, k, v, has && Number.isFinite(this.gunNow.yaw) ? rest + this.gunNow.yaw : rest, has ? this.gunNow.pitch : NaN);
+        } else this.one(m, k, v, yawNow, pitchNow);
       }
     }
     return this.drawn.count;

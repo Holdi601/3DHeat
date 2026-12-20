@@ -114,7 +114,7 @@ function adoptFine(a: PackAnswer): void {
     t.min = base.min;
     t.max = base.max;
   }
-  const mesh = adoptMesh(t, m.data, m.count);
+  const mesh = adoptMesh(t, m.data, m.count, m.parts);
   // Drawn from the frame it is whole on the GPU; until then the figure's second build stands in. It counts as asked
   // for until then: its upload takes seconds, and asked again each frame meanwhile, the worker built it over and
   // over and each copy queued hundreds of megabytes more for the GPU.
@@ -148,7 +148,7 @@ function adoptBuilt(a: PackAnswer): void {
     return;
   }
   const lods: Template[] = a.lods.map((x) => ({ ...x }));
-  const meshes: FigureMesh[] = lods.map((t, i) => adoptMesh(t, a.meshes![i].data, a.meshes![i].count));
+  const meshes: FigureMesh[] = lods.map((t, i) => adoptMesh(t, a.meshes![i].data, a.meshes![i].count, a.meshes![i].parts));
   const full = lods[0];
   const coarse = a.coarse !== undefined && a.coarse >= 0 ? lods[a.coarse] : undefined;
   const far = a.far !== undefined && a.far >= 0 ? lods[a.far] : undefined;
@@ -242,7 +242,7 @@ function adopt(a: PackAnswer): void {
   }
   const lods: Template[] = a.lods.map((x) => ({ ...x }));
   const meshes: FigureMesh[] = lods.map((t, i) =>
-    adoptMesh(t, a.meshes![i].data, a.meshes![i].count),
+    adoptMesh(t, a.meshes![i].data, a.meshes![i].count, a.meshes![i].parts),
   );
   const full = lods[0];
   const coarse =

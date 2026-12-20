@@ -31,6 +31,7 @@ import { shade } from './light';
 import type { SkinRef } from './skinLayout';
 import { TINT_TEAM, tintOf, washed } from './tint';
 import { wreckShade } from './wreck';
+import { partOfJoints, turretParts } from './mounts';
 
 export const MESH_STRIDE = 24;
 export const INSTANCE_STRIDE = 16;
@@ -62,6 +63,13 @@ export interface FigureMesh {
    * draws the mesh with it once it is on the GPU (`render/figureSkins.ts`), in its vertex colours until then.
    */
   readonly skin?: SkinRef;
+  /**
+   * A figure with several turrets that turn on their own (a ship): its vertices laid out by part - part 0 the hull
+   * and all that moves with it, part k + 1 the k-th turret with its guns (`turretParts` in mounts.ts) - and here
+   * each part's first vertex and vertex count, two numbers a part. Each part can then be drawn with its own
+   * turret yaw and gun elevation (`InstanceBatches.add` with `part`). Absent: one part.
+   */
+  readonly parts?: Uint32Array;
 }
 
 /** Where a mesh vertex keeps its packed place in its mesh's atlas (`skinLayout.ts` `packSkinUv`; 0: none), the last float. */
@@ -74,6 +82,9 @@ export interface FigureBatch {
   count: number;
   /** The atlas these instances draw with in place of the mesh's: one of its model's looks (`skinLayout.ts` `lookSkin`). */
   skin?: SkinRef;
+  /** Only this part of the mesh is drawn (`FigureMesh.parts`): its first vertex and vertex count. Absent: the whole mesh. */
+  first?: number;
+  verts?: number;
 }
 
 let nextId = 1;
@@ -89,7 +100,11 @@ export function meshOf(t: Template): FigureMesh {
   ];
   const joints = t.joints ?? [];
   const count = (t.fixed.length + t.team.length) / 7;
-  const data = new Float32Array(count * MESH_STRIDE);
+  let data: Float32Array = new Float32Array(count * MESH_STRIDE);
+  // Several turrets that turn on their own: each vertex's part, for laying them out part by part (`FigureMesh.parts`).
+  const split = turretParts(joints).length >= 2;
+  const jointPart = split ? partOfJoints(joints) : null;
+  const vpart = split ? new Uint16Array(count) : null;
   let o = 0;
   for (const [d, n, jn, tint, x] of parts) {
     for (let i = 0, j = 0, v = 0; i < d.length; i += 7, j += 4, v++) {
@@ -109,18 +124,53 @@ export function meshOf(t: Template): FigureMesh {
       const jt = ji >= 0 ? joints[ji] : undefined;
       if (jt) writeJoint(data, o + 12, jt, jt.parent >= 0 ? joints[jt.parent] : undefined, joints);
       if (x) data[o + SKIN_AT] = x[v * 2 + 1];
+      if (vpart && jointPart && ji >= 0) vpart[o / MESH_STRIDE] = jointPart[ji];
       o += MESH_STRIDE;
     }
   }
+  let laid: Uint32Array | undefined;
+  if (vpart) {
+    const x = byPart(data, count, vpart, turretParts(joints).length + 1);
+    data = x.data;
+    laid = x.parts;
+  }
   markEdges(data, count);
-  m = { id: nextId++, data, count, ...(t.skin ? { skin: t.skin } : {}) };
+  m = { id: nextId++, data, count, ...(t.skin ? { skin: t.skin } : {}), ...(laid ? { parts: laid } : {}) };
   meshes.set(t, m);
   return m;
 }
 
-/** A template's mesh built elsewhere (a worker's `meshOf`, `packWorker.ts`): what `meshOf` gives for it from now on. */
-export function adoptMesh(t: Template, data: Float32Array, count: number): FigureMesh {
-  const m = { id: nextId++, data, count, ...(t.skin ? { skin: t.skin } : {}) };
+/**
+ * A mesh's triangles laid out part by part (`FigureMesh.parts`), in their order within a part; a triangle goes with
+ * its first vertex's part. The new data and each part's first vertex and vertex count.
+ */
+export function byPart(data: Float32Array, count: number, vpart: ArrayLike<number>, n: number): { data: Float32Array; parts: Uint32Array } {
+  const tris = Math.floor(count / 3);
+  const per = new Uint32Array(n);
+  for (let t = 0; t < tris; t++) per[Math.min(n - 1, vpart[t * 3])] += 3;
+  const parts = new Uint32Array(n * 2);
+  const at = new Uint32Array(n);
+  for (let k = 0, f = 0; k < n; k++) {
+    parts[k * 2] = f;
+    parts[k * 2 + 1] = per[k];
+    at[k] = f;
+    f += per[k];
+  }
+  const out = new Float32Array(data.length);
+  for (let t = 0; t < tris; t++) {
+    const k = Math.min(n - 1, vpart[t * 3]);
+    out.set(data.subarray(t * 3 * MESH_STRIDE, (t + 1) * 3 * MESH_STRIDE), at[k] * MESH_STRIDE);
+    at[k] += 3;
+  }
+  return { data: out, parts };
+}
+
+/**
+ * A template's mesh built elsewhere (a worker's `meshOf`, `packWorker.ts`), with its parts where it has them: what
+ * `meshOf` gives for it from now on.
+ */
+export function adoptMesh(t: Template, data: Float32Array, count: number, parts?: Uint32Array): FigureMesh {
+  const m = { id: nextId++, data, count, ...(t.skin ? { skin: t.skin } : {}), ...(parts && parts.length ? { parts } : {}) };
   meshes.set(t, m);
   return m;
 }
@@ -331,6 +381,8 @@ export class InstanceBatches {
   private readonly byMesh = new Map<FigureMesh, FigureBatch>();
   /** Batches of a mesh drawn in another of its model's looks, by the look's atlas. */
   private readonly byLook = new Map<FigureMesh, Map<SkinRef, FigureBatch>>();
+  /** Batches of one part of a mesh (`FigureMesh.parts`), by mesh, look (null: its own) and part. */
+  private readonly byPart = new Map<FigureMesh, Map<SkinRef | null, FigureBatch[]>>();
   /** Batches with instances this frame, in the order their meshes first appeared. */
   readonly list: FigureBatch[] = [];
   /** Instances in all. */
@@ -345,10 +397,20 @@ export class InstanceBatches {
   /**
    * One instance; `yaw` turns its turrets (radians from the hull's forward, right positive), `pitch` raises its guns
    * (`NO_PITCH`: as built), `skin` draws it with one of its model's looks (`lookSkin`) instead of the mesh's own atlas.
+   * `part` (0 or more, a mesh with `parts`): only that part of the mesh, so each turret of a figure can be added with
+   * its own yaw and elevation (part 0 the hull, part k + 1 its k-th turret).
    */
-  add(mesh: FigureMesh, fr: Frame3, scale: number, team: Rgb, alpha = 1, yaw = 0, pitch = NO_PITCH, skin?: SkinRef): void {
+  add(mesh: FigureMesh, fr: Frame3, scale: number, team: Rgb, alpha = 1, yaw = 0, pitch = NO_PITCH, skin?: SkinRef, part = -1): void {
     let b: FigureBatch | undefined;
-    if (skin && skin !== mesh.skin) {
+    if (part >= 0 && mesh.parts && part * 2 + 1 < mesh.parts.length) {
+      let looks = this.byPart.get(mesh);
+      if (!looks) this.byPart.set(mesh, (looks = new Map()));
+      const look = skin && skin !== mesh.skin ? skin : null;
+      let list = looks.get(look);
+      if (!list) looks.set(look, (list = []));
+      b = list[part];
+      if (!b) list[part] = b = { mesh, data: new Float32Array(16 * INSTANCE_STRIDE), count: 0, first: mesh.parts[part * 2], verts: mesh.parts[part * 2 + 1], ...(look ? { skin: look } : {}) };
+    } else if (skin && skin !== mesh.skin) {
       let looks = this.byLook.get(mesh);
       if (!looks) this.byLook.set(mesh, (looks = new Map()));
       b = looks.get(skin);
@@ -395,6 +457,10 @@ export class InstanceBatches {
       for (const [k, b] of looks) if (b.count === 0 && !this.list.includes(b)) looks.delete(k);
       if (!looks.size) this.byLook.delete(m);
     }
+    for (const [m, looks] of this.byPart) {
+      for (const [k, list] of looks) if (list.every((b) => !b || (b.count === 0 && !this.list.includes(b)))) looks.delete(k);
+      if (!looks.size) this.byPart.delete(m);
+    }
   }
 }
 
@@ -415,7 +481,9 @@ export function expand(b: FigureBatch, out: VertexBuffer): void {
     const rx = fy * uz - fz * uy, ry = fz * ux - fx * uz, rz = fx * uy - fy * ux;
     const tr = d[o + 12], tg = d[o + 13], tb = d[o + 14];
     const yaw = d[o + 11], pitch = d[o + 15];
-    for (let v = 0; v < b.mesh.count; v++) {
+    const v0 = b.first ?? 0;
+    const v1 = b.verts !== undefined ? v0 + b.verts : b.mesh.count;
+    for (let v = v0; v < v1; v++) {
       const p = v * MESH_STRIDE;
       articulate(m, p, m[p], m[p + 1], m[p + 2], yaw, pitch, true, at);
       const a = at[0] * k, bb = at[1] * k, c = at[2] * k;

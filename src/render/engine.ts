@@ -5338,7 +5338,7 @@ export class Engine {
         this.figureTris = { data: fr.tris.data, count: fr.tris.count };
         this.figureBatches = fr.batches.list;
         let verts = 0;
-        for (const b of fr.batches.list) verts += b.count * b.mesh.count;
+        for (const b of fr.batches.list) verts += b.count * (b.verts ?? b.mesh.count);
         this.figureVertices = verts;
         if (this.pickCubes) this.pickCubes.figureHit = (o, dir) => fr.hit(o, dir);
         cubes = fr.rest;

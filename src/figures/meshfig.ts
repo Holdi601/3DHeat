@@ -15,7 +15,7 @@
  */
 
 import type { Frame3, Rgb, Vec3 } from '../race/geometry';
-import { atDetail, COARSE, FAR, finish, into, joint, newKit, PAINT, type Anchor, type FigBuffer, type Kit, type Template } from './kit';
+import { atDetail, COARSE, FAR, finish, into, joint, newKit, PAINT, type Anchor, type FigBuffer, type Kit, type Mount, type Template } from './kit';
 import { lodCounts, lodWords } from './figurepackBin';
 import { Mesh, type Corner } from './mesh';
 import { halfValue, type ModelImage, type ModelMaterial, type ModelVariant } from './modelSkin';
@@ -38,6 +38,8 @@ export interface MeshPart {
   parent?: number;
   /** A turret's yaw as built, radians, right positive: PI for a ship's after turret (default 0). */
   rest?: number;
+  /** A turret's mount (`Mount` in kit.ts): which of the unit's guns it is. */
+  mount?: Mount;
   /** The team colour's shade on this part (default `HULL_TONE`). */
   tone?: number;
   /** Running gear: the whole part in the track colour. */
@@ -377,6 +379,7 @@ function buildLod(m: MeshFigureData, lod: number, base?: Template, skinned = fal
         pivot: [part.pivot[0] + shift[0], part.pivot[1] + shift[1], part.pivot[2] + shift[2]],
         parent,
         rest: part.rest ?? 0,
+        ...(part.mount ? { mount: part.mount } : {}),
         ...(part.joint === 'pitch' ? { pitch: 0 } : {}),
         ...(part.joint === 'spin' ? { axis: part.axis ?? [1, 0, 0], rate: part.rate ?? 0 } : {}),
       });

@@ -54,7 +54,7 @@ pub struct Packet {
     /// The figures this frame: per batch its mesh id, instance count and the atlas it draws with
     /// in place of the mesh's (0: the mesh's own), the instances end to end (`INSTANCE_STRIDE`
     /// floats each, relative to `F_ORIGIN`).
-    pub figures: Vec<(u32, u32, u32)>,
+    pub figures: Vec<FigureRun>,
     pub instances: Vec<f32>,
     /// The box replay's cubes, eight floats each.
     pub cubes: Vec<f32>,
@@ -95,12 +95,27 @@ pub struct Packet {
     pub member_tris: std::sync::Arc<Vec<(u64, Vec<f32>)>>,
 }
 
+/// One batch of figures: mesh id, instance count, the atlas it draws with (0: the mesh's own), and the part of the
+/// mesh drawn - first vertex and vertex count, `WHOLE` for all of it (one turret of a ship: `MESH_PART` in
+/// framePacket.ts).
+pub type FigureRun = (u32, u32, u32, u32, u32);
+/// A batch's vertex count when it draws its whole mesh.
+pub const WHOLE: u32 = u32::MAX;
+
+/// A batch's mesh id word, its look's atlas id and its part after it (`writeFigures` in framePacket.ts).
+fn figure_run(s: &mut Words<'_>, word: u32) -> Result<(u32, u32, u32, u32)> {
+    let mesh = word & 0x3fff_ffff;
+    let skin = if word & 0x8000_0000 != 0 { s.take()? } else { 0 };
+    let (first, verts) = if word & 0x4000_0000 != 0 { (s.take()?, s.take()?) } else { (0, WHOLE) };
+    Ok((mesh, skin, first, verts))
+}
+
 /// A video member's figures (`writeMemberFigures` in framePacket.ts): as `Packet`'s `figures`,
 /// `instances`, the glyphs and `cubes`, built from that member's camera.
 #[derive(Clone, Default)]
 pub struct MemberFigures {
     pub id: u64,
-    pub figures: Vec<(u32, u32, u32)>,
+    pub figures: Vec<FigureRun>,
     pub instances: Vec<f32>,
     pub glyphs: Option<Glyphs>,
     pub cubes: Vec<f32>,
@@ -522,10 +537,10 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
                 for _ in 0..n {
                     // The top bit: an atlas id follows (`LOOK_SKIN` in framePacket.ts).
                     let word = s.take()?;
-                    let (mesh, skin) = if word & 0x8000_0000 != 0 { (word & 0x7fff_ffff, s.take()?) } else { (word, 0) };
+                    let (mesh, skin, first, verts) = figure_run(&mut s, word)?;
                     let count = s.take()?;
                     let words = s.slice(count as usize * INSTANCE_STRIDE as usize)?;
-                    p.figures.push((mesh, count, skin));
+                    p.figures.push((mesh, count, skin, first, verts));
                     p.instances.extend(words.iter().map(|w| f32::from_bits(*w)));
                 }
             }
@@ -715,10 +730,10 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
                     let batches = s.take()?;
                     for _ in 0..batches {
                         let word = s.take()?;
-                        let (mesh, skin) = if word & 0x8000_0000 != 0 { (word & 0x7fff_ffff, s.take()?) } else { (word, 0) };
+                        let (mesh, skin, first, verts) = figure_run(&mut s, word)?;
                         let count = s.take()?;
                         let words = s.slice(count as usize * INSTANCE_STRIDE as usize)?;
-                        m.figures.push((mesh, count, skin));
+                        m.figures.push((mesh, count, skin, first, verts));
                         m.instances.extend(words.iter().map(|w| f32::from_bits(*w)));
                     }
                     if s.take()? == 1 {
@@ -797,6 +812,29 @@ mod tests {
         assert!(read_plan(&mut Words { w: &bad, at: 0 }).is_err());
     }
 
+    /// A ship's turrets each with its own yaw: a batch of one part of its mesh (`MESH_PART` in framePacket.ts) reads
+    /// its first vertex and vertex count after the look's atlas id; a plain batch draws its whole mesh.
+    #[test]
+    fn figure_runs_with_mesh_parts() {
+        let b = |x: f32| x.to_bits();
+        let mut body = vec![3u32];
+        body.extend([4, 1]);
+        body.extend((0..16).map(|i| b(i as f32)));
+        body.extend([0x4000_0000 | 4, 30, 12, 1]);
+        body.extend((0..16).map(|i| b(i as f32)));
+        body.extend([0xc000_0000 | 4, 9, 42, 6, 2]);
+        body.extend((0..32).map(|i| b(i as f32)));
+        let mut w = vec![PACKET_MAGIC, PACKET_VERSION, 1, 1, SECTION_FIGURES, body.len() as u32];
+        w.extend_from_slice(&body);
+        let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+        let p = decode(&bytes).unwrap();
+        assert_eq!(p.figures, vec![(4, 1, 0, 0, WHOLE), (4, 1, 0, 30, 12), (4, 2, 9, 42, 6)]);
+        assert_eq!(p.instances.len(), 64);
+        assert_eq!(crate::figures::part_range(100, 30, 12), 30..42);
+        assert_eq!(crate::figures::part_range(100, 0, WHOLE), 0..100);
+        assert_eq!(crate::figures::part_range(40, 30, 12), 30..40);
+    }
+
     /// FB12-S1/S2: each video member's figures, built from its own camera, read apart from the host's.
     #[test]
     fn member_figures_section() {
@@ -818,7 +856,7 @@ mod tests {
         assert_eq!(p.members.len(), 1);
         let m = &p.members[0];
         assert_eq!(m.id, (1u64 << 32) | 7);
-        assert_eq!(m.figures, vec![(5, 1, 9)]);
+        assert_eq!(m.figures, vec![(5, 1, 9, 0, WHOLE)]);
         assert_eq!(m.instances.len(), 16);
         assert_eq!(m.instances[15], 15.0);
         let g = m.glyphs.as_ref().unwrap();

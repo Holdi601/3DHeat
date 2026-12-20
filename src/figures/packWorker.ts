@@ -41,6 +41,8 @@ export type PlainTemplate = Omit<Template, "coarse" | "far" | "fine">;
 export interface PackMesh {
   data: Float32Array;
   count: number;
+  /** Its parts (`FigureMesh.parts`): a figure whose turrets turn on their own. */
+  parts?: Uint32Array;
 }
 
 export interface PackAnswer {
@@ -249,7 +251,7 @@ function packed(name: string, t: Template, fineAsk: boolean, extra: Partial<Pack
     // Made for this build alone (`meshOf` keeps it with the template, which goes nowhere else).
     const m = meshOf(x);
     transfer.add(m.data.buffer as ArrayBuffer);
-    return { data: m.data, count: m.count };
+    return { data: m.data, count: m.count, ...(m.parts ? { parts: m.parts } : {}) };
   };
   const lods = [t];
   const at = (x: Template | null) =>
