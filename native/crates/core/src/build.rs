@@ -950,7 +950,12 @@ pub(crate) fn finish(g: Gathered, spec: &BuildSpec, t0: Instant, progress: &(dyn
         let d = [bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1], bounds.max[2] - bounds.min[2]];
         let diag = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
         let sep = diag * 0.01;
-        let life = lifetimes(&Rows { time: t, person: p, session: session.as_deref(), x: &x, y: &y, z: &z, cats: &cat_cols, step: 1, index: None }, person_dict.labels.len(), sep * sep);
+        let events = position_events(&attrs);
+        let life = lifetimes(
+            &Rows { time: t, person: p, session: session.as_deref(), x: &x, y: &y, z: &z, cats: &cat_cols, step: 1, index: None, events: events.as_ref().map(|(ids, pos)| (*ids, &pos[..])) },
+            person_dict.labels.len(),
+            sep * sep,
+        );
         lifetime = Some(life.lifetime);
         max_gap = life.max_gap;
         shared_count = life.shared_count;
@@ -1620,6 +1625,33 @@ pub struct Rows<'a> {
     pub step: usize,
     /// The rows of a thinned copy by name (`step` is then not used): the copy's row `i` is row `index[i]`.
     pub index: Option<&'a [u32]>,
+    /// Which rows are movement samples, where the data says (`computeLifetimes`' `position`): the event
+    /// column's ids and, per label, whether it is a position. Only those show a name worn twice: a shot,
+    /// an impact or a hit logged under the shooter's name is somewhere else at the same instant by nature.
+    pub events: Option<(&'a [u32], &'a [bool])>,
+}
+
+/// Event labels that are movement samples (`EVENT_MAP` of `canonical.ts`: its `position` words).
+pub fn is_position_label(label: &str) -> bool {
+    matches!(label.trim().to_ascii_lowercase().as_str(), "" | "position" | "pos" | "sample" | "move" | "vehicle")
+}
+
+/// The event column (`canonical.ts` `EVENT_COLUMN`, the page's `Event type` first) and its position labels,
+/// when it has any.
+pub fn position_events(attrs: &[Attr]) -> Option<(&[u32], Vec<bool>)> {
+    let named = |a: &&Attr| {
+        let n = a.name.trim().to_ascii_lowercase();
+        n == "event type" || n == "event" || n == "events" || n == "eventtype" || n == "event_type" || n == "event_name" || n == "eventname" || n == "event name"
+    };
+    let a = attrs.iter().filter(|a| a.categories.is_some()).find(|a| a.name == "Event type").or_else(|| attrs.iter().filter(|a| a.categories.is_some()).find(named))?;
+    let flags: Vec<bool> = a.categories.as_ref()?.iter().map(|l| is_position_label(l)).collect();
+    if !flags.iter().any(|&f| f) {
+        return None;
+    }
+    match &a.data {
+        Col::U32(v) => Some((&v[..], flags)),
+        _ => None,
+    }
 }
 
 pub struct Lifetimes {
@@ -1632,6 +1664,67 @@ pub struct Lifetimes {
 /// `computeLifetimes`: each row's gap to its track's next row (a track is a person
 /// within a session), and the names worn by two things at once. Each core takes a
 /// run of rows; the runs are stitched track by track.
+/// The shared-name test of one pair of rows of a track at one instant: far apart and the same kind of record.
+fn same_instant(r: &Rows, shared: &[std::sync::atomic::AtomicU8], p: usize, prev: usize, i: usize, min_sep_sq: f64) {
+    let at = |i: usize| -> usize { r.index.map_or(i * r.step.max(1), |x| x[i] as usize) };
+    if r.time[at(i)] != r.time[at(prev)] || shared[p].load(std::sync::atomic::Ordering::Relaxed) != 0 {
+        return;
+    }
+    let dx = r.x[at(i)] as f64 - r.x[at(prev)] as f64;
+    let dy = r.y[at(i)] as f64 - r.y[at(prev)] as f64;
+    let dz = r.z[at(i)] as f64 - r.z[at(prev)] as f64;
+    if dx * dx + dy * dy + dz * dz > min_sep_sq && r.cats.iter().all(|c| c[at(i)] == c[at(prev)]) {
+        shared[p].store(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// The shared-name test over movement samples only: each one against its track's last movement sample
+/// (`computeLifetimes`' `position`). By runs of rows on every core, stitched track by track.
+fn moves_shared(r: &Rows, shared: &[std::sync::atomic::AtomicU8], sessions: usize, ids: &[u32], pos: &[bool], min_sep_sq: f64) {
+    let st = r.step.max(1);
+    let n = r.index.map_or_else(|| r.time.len().div_ceil(st), |x| x.len());
+    let at = |i: usize| -> usize { r.index.map_or(i * st, |x| x[i] as usize) };
+    let key = |i: usize| -> u64 { r.person[at(i)] as u64 * sessions as u64 + r.session.map_or(0, |s| s[at(i)] as u64) };
+    let moving = |i: usize| -> bool { pos.get(ids[at(i)] as usize).copied().unwrap_or(false) };
+    let runs = rayon::current_num_threads().max(1) * 4;
+    let len = n.div_ceil(runs).max(1 << 16);
+    let starts: Vec<usize> = (0..n.div_ceil(len).max(1)).map(|k| k * len).collect();
+    // Per run: each track's first and last movement sample in it.
+    let ends: Vec<Vec<(u64, u32, u32)>> = starts
+        .par_iter()
+        .map(|&base| {
+            let mut map: HashMap<u64, (u32, u32)> = HashMap::new();
+            for i in base..(base + len).min(n) {
+                if !moving(i) {
+                    continue;
+                }
+                let t = key(i);
+                match map.get_mut(&t) {
+                    None => {
+                        map.insert(t, (i as u32, i as u32));
+                    }
+                    Some(e) => {
+                        same_instant(r, shared, r.person[at(i)] as usize, e.1 as usize, i, min_sep_sq);
+                        e.1 = i as u32;
+                    }
+                }
+            }
+            let mut list: Vec<(u64, u32, u32)> = map.into_iter().map(|(t, (a, b))| (t, a, b)).collect();
+            list.sort_unstable();
+            list
+        })
+        .collect();
+    let mut carry: HashMap<u64, u32> = HashMap::new();
+    for list in &ends {
+        for &(t, first, last) in list {
+            if let Some(&prev) = carry.get(&t) {
+                same_instant(r, shared, r.person[at(first as usize)] as usize, prev as usize, first as usize, min_sep_sq);
+            }
+            carry.insert(t, last);
+        }
+    }
+}
+
 pub fn lifetimes(r: &Rows, people: usize, min_sep_sq: f64) -> Lifetimes {
     let st = r.step.max(1);
     let n = r.index.map_or_else(|| r.time.len().div_ceil(st), |x| x.len());
@@ -1646,13 +1739,8 @@ pub fn lifetimes(r: &Rows, people: usize, min_sep_sq: f64) -> Lifetimes {
         let p = r.person[at(i)] as usize;
         let ti = r.time[at(i)];
         let tp = r.time[at(prev)];
-        if ti == tp && shared[p].load(std::sync::atomic::Ordering::Relaxed) == 0 {
-            let dx = r.x[at(i)] as f64 - r.x[at(prev)] as f64;
-            let dy = r.y[at(i)] as f64 - r.y[at(prev)] as f64;
-            let dz = r.z[at(i)] as f64 - r.z[at(prev)] as f64;
-            if dx * dx + dy * dy + dz * dz > min_sep_sq && r.cats.iter().all(|c| c[at(i)] == c[at(prev)]) {
-                shared[p].store(1, std::sync::atomic::Ordering::Relaxed);
-            }
+        if r.events.is_none() {
+            same_instant(r, &shared, p, prev, i, min_sep_sq);
         }
         let gap = ti as f64 - tp as f64;
         if gap == 0.0 && (r.x[at(i)] != r.x[at(prev)] || r.y[at(i)] != r.y[at(prev)] || r.z[at(i)] != r.z[at(prev)]) {
@@ -1729,6 +1817,9 @@ pub fn lifetimes(r: &Rows, people: usize, min_sep_sq: f64) -> Lifetimes {
             }
             carry.insert(t, last);
         }
+    }
+    if let Some((ids, pos)) = r.events {
+        moves_shared(r, &shared, sessions, ids, pos, min_sep_sq);
     }
     let shared: Vec<u8> = shared.into_iter().map(|a| a.into_inner()).collect();
     let shared_count = shared.iter().filter(|&&s| s != 0).count();
@@ -1883,7 +1974,7 @@ mod tests {
         let session = [0, 0, 1, 0, 0, 1];
         let x = [0.0, 0.0, 0.0, 100.0, 0.0, 0.0];
         let zero = [0.0f32; 6];
-        let r = Rows { time: &time, person: &person, session: Some(&session), x: &x, y: &zero, z: &zero, cats: &[], step: 1, index: None };
+        let r = Rows { time: &time, person: &person, session: Some(&session), x: &x, y: &zero, z: &zero, cats: &[], step: 1, index: None, events: None };
         let l = lifetimes(&r, 2, 1.0);
         assert_eq!(l.lifetime, [2.0, 1.0, 1.0, -1.0, -1.0, -1.0]);
         assert_eq!(l.max_gap, 2.0);
@@ -1891,10 +1982,34 @@ mod tests {
         // Same instant, far apart, same kind: worn twice.
         let time = [5.0, 5.0];
         let x = [0.0, 50.0];
-        let r = Rows { time: &time, person: &[0, 0], session: None, x: &x, y: &[0.0; 2], z: &[0.0; 2], cats: &[], step: 1, index: None };
+        let r = Rows { time: &time, person: &[0, 0], session: None, x: &x, y: &[0.0; 2], z: &[0.0; 2], cats: &[], step: 1, index: None, events: None };
         let l = lifetimes(&r, 1, 1.0);
         assert_eq!(l.shared, [1]);
         assert_eq!(l.lifetime, [-1.0, -1.0]);
+    }
+
+    #[test]
+    fn shared_names_from_movement_samples_only() {
+        // A ship's positions and its shells' impacts, same name, same instant, far apart (World of Warships):
+        // the impacts are somewhere else by nature, the name is worn once.
+        let labels: Vec<bool> = ["position", "shot", "impact"].iter().map(|l| is_position_label(l)).collect();
+        let time = [0.0, 1.0, 1.0, 1.0, 2.0, 2.0];
+        let person = [0u32; 6];
+        let event = [0u32, 0, 2, 2, 1, 0];
+        let x = [0.0, 1.0, 300.0, 340.0, 1.1, 2.0];
+        let zero = [0.0f32; 6];
+        let ev = [0u32; 6];
+        let cats: [&[u32]; 1] = [&ev];
+        let r = Rows { time: &time, person: &person, session: None, x: &x, y: &zero, z: &zero, cats: &cats, step: 1, index: None, events: Some((&event, &labels)) };
+        assert_eq!(lifetimes(&r, 1, 1.0).shared, [0]);
+        // Without the event column every row counts: the two impacts look like a second ship.
+        let r = Rows { events: None, ..r };
+        assert_eq!(lifetimes(&r, 1, 1.0).shared, [1]);
+        // Two positions at one instant far apart, with an impact between them: worn twice.
+        let event = [0u32, 0, 2, 0, 1, 0];
+        let x = [0.0, 1.0, 300.0, 90.0, 1.1, 2.0];
+        let r = Rows { time: &time, person: &person, session: None, x: &x, y: &zero, z: &zero, cats: &cats, step: 1, index: None, events: Some((&event, &labels)) };
+        assert_eq!(lifetimes(&r, 1, 1.0).shared, [1]);
     }
 
     #[test]
@@ -1904,12 +2019,12 @@ mod tests {
         let person: Vec<u32> = (0..n).map(|i| (i % 7) as u32).collect();
         let x: Vec<f32> = (0..n).map(|i| i as f32).collect();
         let zero = vec![0f32; n];
-        let all = Rows { time: &time, person: &person, session: None, x: &x, y: &zero, z: &zero, cats: &[], step: 3, index: None };
+        let all = Rows { time: &time, person: &person, session: None, x: &x, y: &zero, z: &zero, cats: &[], step: 3, index: None, events: None };
         let thin = lifetimes(&all, 7, 1.0);
         let pick = |v: &[f32]| -> Vec<f32> { v.iter().step_by(3).copied().collect() };
         let (t3, x3, z3) = (pick(&time), pick(&x), pick(&zero));
         let p3: Vec<u32> = person.iter().step_by(3).copied().collect();
-        let copy = lifetimes(&Rows { time: &t3, person: &p3, session: None, x: &x3, y: &z3, z: &z3, cats: &[], step: 1, index: None }, 7, 1.0);
+        let copy = lifetimes(&Rows { time: &t3, person: &p3, session: None, x: &x3, y: &z3, z: &z3, cats: &[], step: 1, index: None, events: None }, 7, 1.0);
         assert_eq!(thin.lifetime, copy.lifetime);
         assert_eq!(thin.max_gap, copy.max_gap);
     }

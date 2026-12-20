@@ -419,7 +419,7 @@ impl Dataset {
                     .collect();
                 let d = [b.bounds.max[0] - b.bounds.min[0], b.bounds.max[1] - b.bounds.min[1], b.bounds.max[2] - b.bounds.min[2]];
                 let sep = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() * 0.01;
-                let rows = build::Rows { time: t, person: p, session: b.session.as_deref(), x: &b.x, y: &b.y, z: &b.z, cats: &cat_refs, step: page_step, index: page_index.as_deref() };
+                let rows = build::Rows { time: t, person: p, session: b.session.as_deref(), x: &b.x, y: &b.y, z: &b.z, cats: &cat_refs, step: page_step, index: page_index.as_deref(), events: None };
                 let l = build::lifetimes(&rows, b.person_labels.len(), sep * sep);
                 page_gap = l.max_gap;
                 page_life = Some(l.lifetime);

@@ -473,6 +473,25 @@ describe('DatasetBuilder', () => {
     expect(ds.personShared![1]).toBe(1);
   });
 
+  it("keeps a ship interpolated whose shots and impacts are logged under its name (World of Warships)", () => {
+    const b = new DatasetBuilder();
+    b.append(
+      block({
+        rows: 8,
+        // A ship's positions, two barrels' shot rows at its guns, and its shells' impacts 300 units away at one instant.
+        //                     pos  shot   shot   pos  impact impact pos  pos
+        px: new Float32Array([0, 0.1, 0.22, 1, 300, 340, 1.1, 2]),
+        time: new Float64Array([0, 1, 1, 1, 5, 5, 5, 6]),
+        personIds: new Uint32Array([0, 0, 0, 0, 0, 0, 0, 0]),
+        personLabels: ['captain'],
+        attrs: [{ name: 'event', kind: 'category', data: new Uint32Array([0, 1, 1, 0, 2, 2, 0, 0]), categories: ['position', 'shot', 'impact'] }],
+      }),
+    );
+    const ds = b.finish('ships');
+    expect(ds.personShared![0]).toBe(0);
+    expect(ds.warnings.join(' ')).not.toMatch(/more than one thing/);
+  });
+
   it('keeps one person whose lives do not overlap: a rejoin, a side switch', () => {
     const b = new DatasetBuilder();
     b.append(
