@@ -23,7 +23,7 @@
  * Attitude: each kept sample's heading, pitch and roll as a rotation, and
  * between two samples the rotation along the shortest arc (slerp), so a roll
  * across 180 degrees turns the short way and nothing spins. Fast movers - over
- * about 35 m/s, aircraft and missiles - point their nose along the curve's
+ * about 35 m/s, aircraft and missiles (never ships or vehicles, `noseOnFlight`) - point their nose along the curve's
  * velocity and keep their data's roll about it: an attitude that comes in
  * bursts (the same heading four samples running, then a jump) cannot then
  * swing the nose away from where the thing is going.
@@ -854,7 +854,11 @@ export class MotionRefiner {
   count = 0;
   private readonly s = emptySample();
 
-  refine(d: Dataset, cubes: Float32Array, stride: number, count: number, rows: Int32Array, t: number, session: number): MotionModel | null {
+  /**
+   * `nose(row)` says whether the box's thing turns its nose onto its flight when fast (`noseOnFlight`, by what
+   * it is); without it every fast box does.
+   */
+  refine(d: Dataset, cubes: Float32Array, stride: number, count: number, rows: Int32Array, t: number, session: number, nose?: (row: number) => boolean): MotionModel | null {
     if (this.posed.length < count) {
       this.poses = new Float32Array(Math.max(count, 64) * 4);
       this.posed = new Uint8Array(Math.max(count, 64));
@@ -904,7 +908,7 @@ export class MotionRefiner {
       this.exact[i * 3 + 2] = s.z;
       const speed = Math.hypot(s.vx, s.vy, s.vz);
       if (s.hasAttitude) {
-        const w = noseWeight(speed, m.units);
+        const w = !nose || nose(row) ? noseWeight(speed, m.units) : 0;
         if (w > 0) alignNose(s.q, [s.vx / speed, s.vy / speed, s.vz / speed], w);
         this.poses.set(s.q, i * 4);
         this.posed[i] = 1;

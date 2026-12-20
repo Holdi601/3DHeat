@@ -37,7 +37,7 @@ import type { Frame3, Vec3 } from '../race/geometry';
 import { frameOfQuat, MotionModel } from './motion';
 import { figureFor, heroColumnName, HERO_COLUMN } from './match';
 import { SWING_MACH } from './specs/swing';
-import { classify, Domain, isEffectDomain, packWord, WORD_BASE, WORD_DEAD, WORD_MOVING } from './symbolClass';
+import { classify, Domain, isEffectDomain, noseOnFlight, packWord, WORD_BASE, WORD_DEAD, WORD_MOVING } from './symbolClass';
 import { deadAt, deathsSoon } from '../data/deaths';
 import { personRows } from '../data/flight';
 import { FRESH, markSlicePending, runSlice, sliceLeft, type SliceJob } from '../data/slices';
@@ -256,6 +256,14 @@ export class FigureReplay {
       this.words.set(p, w);
     }
     return w;
+  }
+
+  /** Whether a row's thing points its nose along its flight when fast (`noseOnFlight`): by its symbol word, cached per person. */
+  noseOn(d: Dataset, row: number): boolean {
+    if (d !== this.dataset) this.attach(d);
+    const p = d.personId ? d.personId[row] : -1 - row;
+    const w = this.words.get(p) ?? this.wordOf(d, row, this.kindOf(d, row));
+    return noseOnFlight((w >>> 16) & 15);
   }
 
   /** When a person's first and last rows are: every person's, worked out in one pass the first time one is asked for. */

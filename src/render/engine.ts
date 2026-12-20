@@ -4967,7 +4967,9 @@ export class Engine {
         cubeCount = live.count;
         // On their curves rather than straight from sample to sample, turned the short way round.
         if (s.team.interpolate && this.dataset) {
-          motion = this.motion.refine(this.dataset, cubes, CUBE_STRIDE, cubeCount, this.cursor.cubeRows, cursorAt, s.team.session);
+          const ds = this.dataset;
+          // Ships and vehicles keep their hull's heading; only fliers turn their nose onto their flight (`noseOnFlight`).
+          motion = this.motion.refine(ds, cubes, CUBE_STRIDE, cubeCount, this.cursor.cubeRows, cursorAt, s.team.session, (row) => this.figureReplay.noseOn(ds, row));
           cubeCount = this.motion.count;
         }
         // The volumes filter: the replay shows the units the heat would.

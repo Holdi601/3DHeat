@@ -11,7 +11,7 @@
  * after the tracks where the store has them, `store.ts`).
  */
 
-import { CHUNK_SHIFT, CHUNK_U32, FAR_PX_SHIFT, FLAG_GAPS, KEYS_PER_BUFFER, TRACK_U32 } from './store';
+import { CHUNK_SHIFT, CHUNK_U32, FAR_PX_SHIFT, FLAG_GAPS, FLAG_NOSE, KEYS_PER_BUFFER, TRACK_U32 } from './store';
 import { GAP_FADE_WGSL } from '../../data/gaps';
 import { dartIndex as dartIndexOf } from '../symbols/darts';
 import { WRECK_GREY, WRECK_TINT } from '../../figures/wreck';
@@ -342,7 +342,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
     let q = normalize(qa * k0 + qb * k1);
     f = rot(q, vec3<f32>(1.0, 0.0, 0.0));
     up = rot(q, vec3<f32>(0.0, 1.0, 0.0));
-    let w = noseWeight(speed / u.lod.x);
+    let w = select(0.0, noseWeight(speed / u.lod.x), (flags & ${FLAG_NOSE}u) != 0u);
     if (w > 0.0) {
       f = turnTowards(f, V / speed, w);
       up = square(f, up);

@@ -10,7 +10,7 @@
  * velocity (fully above 40 m/s, not below 25), its up axis kept square to it.
  */
 
-import { decodeKey, keyTime, trackFloats, FLAG_AIR, FLAG_ATTITUDE, FLAG_GAPS, GAP_BIT, TRACK_U32, type GpuTrackStore } from './store';
+import { decodeKey, keyTime, trackFloats, FLAG_AIR, FLAG_ATTITUDE, FLAG_GAPS, FLAG_NOSE, GAP_BIT, TRACK_U32, type GpuTrackStore } from './store';
 import { gapFade } from '../../data/gaps';
 
 export interface TrackPose {
@@ -226,7 +226,8 @@ function frame(s: GpuTrackStore, a: number, b: number, w: number, flags: number,
     for (let c = 0; c < 4; c++) q[c] /= l;
     rotate(q, 1, 0, 0, f);
     rotate(q, 0, 1, 0, u);
-    const nose = noseWeight(speed / s.units);
+    // Fliers only (`FLAG_NOSE`): a ship's or vehicle's hull goes where it points.
+    const nose = flags & FLAG_NOSE ? noseWeight(speed / s.units) : 0;
     if (nose > 0) {
       const d = [out.vx / speed, out.vy / speed, out.vz / speed];
       turnTowards(f, d, nose);

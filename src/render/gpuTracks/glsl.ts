@@ -13,7 +13,7 @@
  * up + weapon speed (-1: no streak), team colour.
  */
 
-import { CHUNK_SHIFT, FLAG_GAPS } from './store';
+import { CHUNK_SHIFT, FLAG_GAPS, FLAG_NOSE } from './store';
 import { GAP_FADE_GLSL } from '../../data/gaps';
 import { WRECK_GREY, WRECK_TINT } from '../../figures/wreck';
 import { C_AGM, C_SAM, C_SHIP, D_BOMB, D_CHAFF, D_FLARE, D_GROUND, D_HELI, D_MARKER, D_MISC, D_MISSILE, D_ROCKET, D_SHELL, D_STATIC, FADE_FROM_F, FALLBACK_AIR, FALLBACK_GROUND, WEAPON_PX_F, WORD_BASE, WORD_DEAD, WORD_MOVING } from '../symbols/shaderConsts';
@@ -267,7 +267,7 @@ void main() {
     vec4 q = normalize(qa * k0 + qb * k1);
     f = rot(q, vec3(1.0, 0.0, 0.0));
     up = rot(q, vec3(0.0, 1.0, 0.0));
-    float w = noseWeight(speed / uLod.x);
+    float w = (flags & ${FLAG_NOSE}u) != 0u ? noseWeight(speed / uLod.x) : 0.0;
     if (w > 0.0) { f = turnTowards(f, V / speed, w); up = squareUp(f, up); }
   } else if (speed > 0.2 * uLod.x) {
     f = V / speed;

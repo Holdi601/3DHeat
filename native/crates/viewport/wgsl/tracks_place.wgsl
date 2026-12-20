@@ -324,7 +324,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
     let q = normalize(qa * k0 + qb * k1);
     f = rot(q, vec3<f32>(1.0, 0.0, 0.0));
     up = rot(q, vec3<f32>(0.0, 1.0, 0.0));
-    let w = noseWeight(speed / u.lod.x);
+    let w = select(0.0, noseWeight(speed / u.lod.x), (flags & 32u) != 0u);
     if (w > 0.0) {
       f = turnTowards(f, V / speed, w);
       up = square(f, up);

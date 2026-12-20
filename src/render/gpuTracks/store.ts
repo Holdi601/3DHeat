@@ -54,7 +54,7 @@ import { aimSteps, type AimNow } from '../../figures/aim';
 import { gearColumns, gearUpKeys } from '../../figures/gearstate';
 import { CHUNK_KEYS, CHUNK_SHIFT, CHUNK_U32 } from './chunks';
 import { dartIndex, dartMeshes } from '../symbols/darts';
-import { classify, Domain, isEffectDomain, isWeaponDomain, packWord } from '../../figures/symbolClass';
+import { classify, Domain, isEffectDomain, isWeaponDomain, noseOnFlight, packWord } from '../../figures/symbolClass';
 import { markGaps } from '../../data/gaps';
 import { makeResident } from '../../figures/residency';
 import { modelLru, registerMeshHolder } from '../../figures/meshBudget';
@@ -87,6 +87,8 @@ export const HOLD_ON = 2e9;
 export const FLAG_AIM = 8;
 /** The track has gaps in its samples: a key with `GAP_BIT` set in its attitude word is followed by one (`data/gaps.ts`). */
 export const FLAG_GAPS = 16;
+/** The track turns its nose onto its flight when fast (`noseOnFlight`: fliers, not ships or vehicles). */
+export const FLAG_NOSE = 32;
 /** Where in slot 5 a track's own far threshold is (`figures/detail.ts` `farBelowPx`): bits 8-15, px; 0 the usual. */
 export const FAR_PX_SHIFT = 8;
 /** A track's own far threshold (px at the default `fullPx`, 0: the usual third) from its slot 5. */
@@ -410,6 +412,7 @@ export class TrackFigures {
     trackData[o8 + 15] = packWord(uc, d.personTeam ? team : null);
     // Decoys and shells go with the weapons: hidden with them, streaked like them.
     if (isWeaponDomain(uc.domain) || (isEffectDomain(uc.domain) && uc.domain !== Domain.Misc)) trackData[o8 + 5] |= FLAG_WEAPON;
+    if (noseOnFlight(uc.domain)) trackData[o8 + 5] |= FLAG_NOSE;
     if (km) for (const m of new Set([km.full, km.coarse, km.far])) this.meshTracks[m]++;
     this.meshTracks[dartIndex(uc.domain)]++;
   }

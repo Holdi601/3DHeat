@@ -34,7 +34,7 @@ Shown instead of the heat panels in this mode.
 | **Smallest figure on screen** | 36 px | 0 = always true size | True size up close; further away figures grow to stay this many pixels long. |
 | **Weapons, shots and hits** | on | | Weapons in flight with smoke, tracers, impacts, hits and kills. Tracers inferred from a hit are dashed. |
 | **Cube size** | entity size, or extent / 500, on load | 0.05-200 m, logarithmic (5000) | Edge length of each box. See [entity size](sessions-persons-groups.md#entity-size). |
-| **Interpolate between samples** | on | | Between two samples of the same person in the same session, place the box proportionally between them. Never across a session boundary. |
+| **Interpolate between samples** | on | | Between two samples of the same person in the same session, place the box on a smooth curve through them. Never across a session boundary. Fast fliers (aircraft, missiles, and units the data names no kind for) point their nose along that curve; ships, vehicles and people keep the heading their data records, so a ship never shakes about its course or turns round when it goes astern. |
 | **Show look direction** | on | | A ray from each box along the person's look direction (needs [look columns](axes-units-and-time.md#look-direction)). |
 | **Look ray length** | entity size × 4, or extent / 200, on load | 0.5-500 m, logarithmic (20,000) | Shown while look direction is on. |
 | **Trail length** | 8 s | 0-300 s (86,400); 0 = off | Seconds of history drawn behind each person. |

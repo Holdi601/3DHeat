@@ -164,6 +164,10 @@ export function classOfType(type: string): UnitClass | null {
   if (/torpedo|missile|\baam\b|\bsam\b/i.test(type)) return { domain: Domain.Missile, cls: 'missile' };
   if (/container|debris|bullseye|navaid|waypoint|misc/i.test(type)) return { domain: Domain.Misc, cls: 'misc' };
   if (/aerodrome|airfield|airbase|building|static/i.test(type)) return { domain: Domain.Static, cls: 'installation' };
+  // Warships by their class (World of Warships' types): a hull with no figure yet is still a ship, not an unknown flier.
+  if (/submarine/i.test(type)) return { domain: Domain.Sub, cls: 'submarine' };
+  if (/aircraft.?carrier/i.test(type)) return { domain: Domain.Sea, cls: 'carrier' };
+  if (/\b(battleship|battlecruiser|cruiser|destroyer|frigate|corvette|warship|ship)\b/i.test(type)) return { domain: Domain.Sea, cls: 'combatant' };
   return null;
 }
 
@@ -181,6 +185,17 @@ export function classify(kind: string | null, type: string): UnitClass {
 /** Domains that are weapons in flight: their own glyph far off, never the min-pixel inflation. */
 export function isWeaponDomain(d: number): boolean {
   return d === Domain.Missile || d === Domain.Bomb || d === Domain.Rocket;
+}
+
+/**
+ * Whether a fast mover of this domain points its nose along its flight rather than its data's heading
+ * (`figures/motion.ts` `noseWeight`): things that fly - and whatever the data does not say. A ship or a
+ * vehicle goes where its hull points; its curve's velocity between irregular samples only wobbles about
+ * that, and a ship going astern would be turned round (World of Warships ships, 40 m/s in the game's own
+ * metres, shook by hundreds of degrees a second).
+ */
+export function noseOnFlight(d: number): boolean {
+  return d === Domain.Unknown || d === Domain.Air || d === Domain.Heli || isWeaponDomain(d) || d === Domain.Shell;
 }
 
 /** Domains that are not units at all (decoys, shells, debris): never a figure, symbol, label or drop line. */
