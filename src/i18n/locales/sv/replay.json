@@ -554,5 +554,6 @@
   "replay.aids.linksTitle": "Ett vapen till sin avfyrare (streckad) och en brytpunkt till nästa, från Parent och Next",
   "replay.look.part.feedAll": "Händelser för alla enheter",
   "replay.look.part.feedAllTitle": "Nedskjutningar och händelser för alla enheter. Av: bara den följda enhetens, eller utan följd enhet, de som syns",
-  "replay.look.resume": "Återuppta regissören"
+  "replay.look.resume": "Återuppta regissören",
+  "replay.planes": "{n, plural, one {# plane} other {# planes}}"
 }

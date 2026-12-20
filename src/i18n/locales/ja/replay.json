@@ -554,5 +554,6 @@
   "replay.aids.linksTitle": "兵装から発射母機へ(破線)、ウェイポイントから次へ(Parent と Next より)",
   "replay.look.part.feedAll": "全ユニットのイベント",
   "replay.look.part.feedAllTitle": "全ユニットの撃破とイベントの一覧。オフ：注視中のユニットのみ、注視中のユニットがなければ画面内のユニット",
-  "replay.look.resume": "ディレクターを再開"
+  "replay.look.resume": "ディレクターを再開",
+  "replay.planes": "{n, plural, one {# plane} other {# planes}}"
 }

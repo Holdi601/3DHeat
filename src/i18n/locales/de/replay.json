@@ -568,5 +568,6 @@
   "replay.vehicle.rank": "Rang {n}",
   "replay.vehicle.ahead": "geradeaus",
   "replay.vehicle.hits": "{n} · {through} durchgeschlagen",
-  "replay.vehicle.reloads": "{n} (zuletzt vor {s} s)"
+  "replay.vehicle.reloads": "{n} (zuletzt vor {s} s)",
+  "replay.planes": "{n, plural, one {# Flugzeug} other {# Flugzeuge}}"
 }

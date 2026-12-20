@@ -554,5 +554,6 @@
   "replay.aids.linksTitle": "Vopn að skotpalli sínum (brotalína) og leiðarpunktur að þeim næsta, úr Parent og Next",
   "replay.look.part.feedAll": "Atburðir allra eininga",
   "replay.look.part.feedAllTitle": "Fellingar og atburðir allra eininga. Af: aðeins einingarinnar sem fylgst er með, eða ef engin er, þeirra sem sjást",
-  "replay.look.resume": "Halda áfram með leikstjóra"
+  "replay.look.resume": "Halda áfram með leikstjóra",
+  "replay.planes": "{n, plural, one {# plane} other {# planes}}"
 }

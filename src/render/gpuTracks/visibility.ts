@@ -12,6 +12,9 @@
 
 import type { Dataset, FilterSpec } from '../../state/types';
 import { keyTime, trackFloats, TRACK_U32, type GpuTrackStore } from './store';
+import { hiddenUnitPersons } from '../../data/unitGroups';
+
+const NONE: readonly string[] = [];
 
 /** The row a track is judged by. */
 export function trackRowOf(s: GpuTrackStore, i: number): number {
@@ -20,16 +23,18 @@ export function trackRowOf(s: GpuTrackStore, i: number): number {
   return -1;
 }
 
-const cache = new WeakMap<GpuTrackStore, { team: Record<number, boolean>; filters: FilterSpec[]; bits: Uint32Array | null }>();
+const cache = new WeakMap<GpuTrackStore, { team: Record<number, boolean>; filters: FilterSpec[]; units: readonly string[]; bits: Uint32Array | null }>();
 
 /**
  * One bit a track, set when shown; null when every track is. Remembered for
  * the same store, team toggles and filters (the store's state objects are
  * replaced on change, so the same objects mean nothing changed).
  */
-export function trackVisibility(s: GpuTrackStore, d: Dataset, team: Record<number, boolean>, filters: FilterSpec[]): Uint32Array | null {
+export function trackVisibility(s: GpuTrackStore, d: Dataset, team: Record<number, boolean>, filters: FilterSpec[], unitsHidden: readonly string[] = NONE): Uint32Array | null {
   const hit = cache.get(s);
-  if (hit && hit.team === team && hit.filters === filters) return hit.bits;
+  if (hit && hit.team === team && hit.filters === filters && hit.units === unitsHidden) return hit.bits;
+  // Kinds of units sent out switched off in the legend (`data/unitGroups.ts`).
+  const offUnits = hiddenUnitPersons(d, unitsHidden);
   const personTeam = d.personTeam;
   const hiddenTeam = new Set(Object.entries(team).filter(([, v]) => v === false).map(([k]) => Number(k)));
   let allowedTeams: Set<number> | null = null;
@@ -55,11 +60,12 @@ export function trackVisibility(s: GpuTrackStore, d: Dataset, team: Record<numbe
     }
   }
   let bits: Uint32Array | null = null;
-  if (hiddenTeam.size || allowedTeams || allowedPersons || tests.length) {
+  if (hiddenTeam.size || allowedTeams || allowedPersons || tests.length || offUnits) {
     bits = new Uint32Array(Math.max(1, Math.ceil(s.tracks / 32)));
     for (let i = 0; i < s.tracks; i++) {
       const p = s.personOf[i];
       if (allowedPersons && !allowedPersons.has(p)) continue;
+      if (offUnits && offUnits[p]) continue;
       if (personTeam) {
         const t = personTeam[p];
         if (hiddenTeam.has(t) || (allowedTeams && !allowedTeams.has(t))) continue;
@@ -69,7 +75,7 @@ export function trackVisibility(s: GpuTrackStore, d: Dataset, team: Record<numbe
       bits[i >>> 5] |= 1 << (i & 31);
     }
   }
-  cache.set(s, { team, filters, bits });
+  cache.set(s, { team, filters, units: unitsHidden, bits });
   return bits;
 }
 

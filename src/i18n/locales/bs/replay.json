@@ -554,5 +554,6 @@
   "replay.aids.linksTitle": "Oružje do lansera (isprekidano) i tačka rute do sljedeće, iz Parent i Next",
   "replay.look.part.feedAll": "Događaji svih jedinica",
   "replay.look.part.feedAllTitle": "Prikaz uništenja i događaja svih jedinica. Isključeno: samo praćene jedinice, a kad nijedna nije praćena, onih u vidnom polju",
-  "replay.look.resume": "Nastavi reditelja"
+  "replay.look.resume": "Nastavi reditelja",
+  "replay.planes": "{n, plural, one {# plane} other {# planes}}"
 }

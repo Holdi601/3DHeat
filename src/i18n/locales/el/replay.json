@@ -554,5 +554,6 @@
   "replay.aids.linksTitle": "Ένα όπλο προς τον εκτοξευτή του (διακεκομμένη) και ένα σημείο διαδρομής προς το επόμενο, από Parent και Next",
   "replay.look.part.feedAll": "Συμβάντα όλων των μονάδων",
   "replay.look.part.feedAllTitle": "Ροή καταρρίψεων και συμβάντων όλων των μονάδων. Ανενεργό: μόνο της μονάδας που παρακολουθείται ή, χωρίς τέτοια, όσων φαίνονται",
-  "replay.look.resume": "Συνέχιση σκηνοθέτη"
+  "replay.look.resume": "Συνέχιση σκηνοθέτη",
+  "replay.planes": "{n, plural, one {# plane} other {# planes}}"
 }

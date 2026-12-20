@@ -568,5 +568,6 @@
   "replay.vehicle.rank": "rango {n}",
   "replay.vehicle.ahead": "recto adelante",
   "replay.vehicle.hits": "{n} · {through} perforaciones",
-  "replay.vehicle.reloads": "{n} (última hace {s} s)"
+  "replay.vehicle.reloads": "{n} (última hace {s} s)",
+  "replay.planes": "{n, plural, one {# plane} other {# planes}}"
 }

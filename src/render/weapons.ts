@@ -31,11 +31,14 @@
  */
 
 import { unitsPerMetreOf } from '../data/worldUnits';
-import type { VertexBuffer, Vec3 } from '../race/geometry';
+import type { Frame3, VertexBuffer, Vec3 } from '../race/geometry';
 import type { Dataset } from '../state/types';
 import { CATALOG } from '../figures/catalog';
 import { tacticalColumns } from '../figures/tactical';
-import { MESH_STRIDE, newMesh, type FigureMesh, type InstanceBatches } from '../figures/instances';
+import { expand, INSTANCE_STRIDE, MESH_STRIDE, newMesh, NO_PITCH, type FigureBatch, type FigureMesh, type InstanceBatches } from '../figures/instances';
+import { dropsOf, unitOwners, type Drop } from '../data/drops';
+import { personUnitGroups, UNIT_GROUPS } from '../data/unitGroups';
+import { dropFigure } from '../figures/unitFigures';
 import { TINT_TEAM } from '../figures/tint';
 import { dataToWorld } from './pose';
 import { emptySample, type MotionModel, type MotionSample } from '../figures/motion';
@@ -67,6 +70,10 @@ export interface WeaponView {
    * places relative to `origin`: 16 floats a ball to the renderer instead of 504 vertices. Absent: triangles.
    */
   balls?: { batches: InstanceBatches; origin: ArrayLike<number> } | null;
+  /** A figure's mesh by its name, for what is dropped (`data/drops.ts`); absent: drawn as a dot. */
+  figureMesh?: (kind: string) => FigureMesh | null;
+  /** Kinds switched off in the legend (`data/unitGroups.ts`): their drops are not drawn. */
+  unitsHidden?: readonly string[];
 }
 
 /** The live boxes of this frame, with the figure each got ('' none, '~projectile', '~explosion'). */
@@ -377,11 +384,14 @@ function* eventsSteps(d: Dataset, units: number, motion: MotionModel | null, kin
     return best;
   };
 
+  // Torpedoes that are units of their own (`data/unitTracks.ts`) run as their figures: their launch rows draw no streak.
+  const torpedoUnits = !!personUnitGroups(d)?.includes(1 + UNIT_GROUPS.indexOf('torpedo'));
   for (let r = 0; r < d.count; r++) {
     if ((r & ROWS_MASK) === ROWS_MASK) yield;
     const id = ev.ids[r];
     const t = time[r];
     if (isShot[id]) {
+      if (torpedoUnits && TORPEDO_SHOT.test(labels[id])) continue;
       const sid = shotCol ? shotCol[r] : NaN;
       // A WoT shot that has its tracer: the tracer is drawn.
       if (/^shot$/i.test(labels[id]) && Number.isFinite(sid) && tracerIds.has(sid)) continue;
@@ -637,8 +647,121 @@ export class WeaponLayer {
       ball(out, at, r, l.kind === 'bomb' ? [0.3, 0.3, 0.28] : FIRE_CORE, 0.8);
       n++;
     }
+    // What aircraft and ships drop, where the data says where it comes down (`data/drops.ts`).
+    const drops = dropsOf(d);
+    if (drops && m) n += this.drawDrops(out, d, drops, view, units);
     this.drawn = n;
     return n;
+  }
+
+  /** Per drop of the dataset drawn last: where it is let go and where it ends. */
+  private dropPaths = new WeakMap<Drop, { from: Vec3; to: Vec3 } | null>();
+  private dropData: Dataset | null = null;
+  /** Per owner person, the squadrons it sent out; and the squadrons' middle height, data units. */
+  private squadrons = new Map<number, number[]>();
+  private airHeight = NaN;
+
+  /**
+   * Each drop from where it was let go to where it comes down, as its figure at true size with a pale trail (and a
+   * dot a few pixels big far off), then a burst there: a bomb and a rocket a fireball, a depth charge a column of
+   * water, an aerial torpedo a splash (its run is the torpedo's own track). Never held: gone once its burst is.
+   */
+  private drawDrops(out: VertexBuffer, d: Dataset, drops: readonly Drop[], view: WeaponView, units: number): number {
+    const t = view.t;
+    const px = view.pixelSize;
+    const hidden = view.unitsHidden ?? [];
+    let n = 0;
+    for (let i = lowerBound(drops, t - 30); i < drops.length && drops[i].t <= t; i++) {
+      const k = drops[i];
+      const age = t - k.t;
+      if (age > k.fall + DROP_BURST) continue;
+      if (hidden.includes(k.group)) continue;
+      if (view.session >= 0 && d.sessionId && d.sessionId[k.row] !== view.session) continue;
+      const path = this.dropPath(d, k, view, units);
+      if (!path) continue;
+      const { from, to } = path;
+      if (age > k.fall) {
+        const a = age - k.fall;
+        if (k.group === 'bomb' || k.group === 'rocket') this.explosion(out, to, a, (k.group === 'bomb' ? 14 : 6) * units, DROP_BURST, view);
+        else {
+          // Water thrown up: a white column for a depth charge, a small splash for a torpedo entering the water.
+          const big = k.group === 'depth_charge' ? 8 : 3;
+          const r = Math.max(big * units, 4 * px(to[0], to[1], to[2]));
+          const up = Math.min(1, a / 0.4);
+          ball(out, [to[0], to[1] + r * 0.6 * up, to[2]], r * (0.4 + 0.6 * up), WATER, 0.6 * (1 - a / DROP_BURST));
+        }
+        n++;
+        continue;
+      }
+      const s = age / k.fall;
+      const at = dropPoint(k, from, to, s);
+      const dir = dropDir(k, from, to, s);
+      const tail = dropPoint(k, from, to, Math.max(0, s - 0.35));
+      this.streak(out, tail, at, view, k.group === 'rocket' ? SMOKE : [0.75, 0.75, 0.72], 0.4, (k.group === 'rocket' ? 0.8 : 0.3) * units, 1.5);
+      const kind = dropFigure(k.group, k.air ? 'aircraft' : 'depth_charge', k.calibre);
+      const mesh = kind && view.figureMesh ? view.figureMesh(kind) : null;
+      const team: Rgb = view.colorOfPerson(k.owner);
+      if (mesh) figure(out, mesh, frameAlong(at, dir), units, team, 1);
+      // Far off a few pixels still, so a salvo reads.
+      const pxAt = px(at[0], at[1], at[2]);
+      if (!mesh || pxAt * 3 > 2 * units) ball(out, at, Math.max(0.4 * units, 1.5 * pxAt), k.group === 'rocket' ? FIRE_CORE : [0.3, 0.3, 0.28], 0.85);
+      n++;
+    }
+    return n;
+  }
+
+  /** Where a drop is let go and where it ends (null: nowhere to draw it from), worked out once a drop. */
+  private dropPath(d: Dataset, k: Drop, view: WeaponView, units: number): { from: Vec3; to: Vec3 } | null {
+    if (this.dropData !== d) {
+      this.dropData = d;
+      this.dropPaths = new WeakMap();
+      this.squadrons.clear();
+      const owners = unitOwners(d);
+      const groups = personUnitGroups(d);
+      const firstTorpedo = 1 + UNIT_GROUPS.indexOf('torpedo');
+      const heights: number[] = [];
+      const m = view.motion;
+      for (let p = 0; p < owners.length; p++) {
+        if (owners[p] < 0 || !groups || !groups[p] || groups[p] >= firstTorpedo) continue;
+        let list = this.squadrons.get(owners[p]);
+        if (!list) this.squadrons.set(owners[p], (list = []));
+        list.push(p);
+        if (m && m.start[p + 1] > m.start[p]) heights.push(d.py[m.knots[(m.start[p] + m.start[p + 1]) >> 1]]);
+      }
+      heights.sort((a, b) => a - b);
+      this.airHeight = heights.length ? heights[heights.length >> 1] : NaN;
+    }
+    const hit = this.dropPaths.get(k);
+    if (hit !== undefined) return hit;
+    const to: Vec3 = [k.x, k.y, k.z];
+    let from: Vec3 | null = null;
+    if (!k.air) {
+      // Rolled off a ship's stern: it sinks from where the data puts it to where it goes off.
+      from = to;
+      const sunk: Vec3 = [k.x, k.y - DEPTH_CHARGE_SINK * units, k.z];
+      const path = { from, to: sunk };
+      this.dropPaths.set(k, path);
+      return path;
+    }
+    // The owner's squadron nearest the place it comes down, where it was when it let go.
+    const m = view.motion;
+    let best = Infinity;
+    for (const p of this.squadrons.get(k.owner) ?? []) {
+      if (!m || !m.at(p, k.t, -1, this.s)) continue;
+      const dist = Math.hypot(this.s.x - k.x, this.s.z - k.z);
+      if (dist < best) {
+        best = dist;
+        from = [this.s.x, this.s.y, this.s.z];
+      }
+    }
+    // None in sight: straight down from the squadrons' usual height, else from as high as it falls in its time.
+    if (!from || best > MAX_DROP_REACH * units) {
+      const h = Number.isFinite(this.airHeight) && this.airHeight > k.y ? this.airHeight - k.y : 0.5 * 9.81 * k.fall * k.fall * units;
+      from = [k.x, k.y + h, k.z];
+    }
+    const path = { from, to };
+    this.dropPaths.set(k, path);
+    return path;
   }
 
   /** Rounds from the attacker that arrive on the victim at the hit: five, 90 ms apart, dashed. */
@@ -828,7 +951,7 @@ function floorOf(m: MotionModel): number {
   return m.d.bounds.minY;
 }
 
-function lowerBound<T extends { t: number }>(a: T[], t: number): number {
+function lowerBound<T extends { t: number }>(a: readonly T[], t: number): number {
   let lo = 0;
   let hi = a.length;
   while (lo < hi) {
@@ -920,6 +1043,53 @@ export function ball(out: VertexBuffer, c: Vec3, r: number, col: Rgb, alpha: num
       v(b + 1);
     }
   }
+}
+
+/** Seconds a drop's burst lasts; how deep a ship's depth charge sinks, metres; how far its aircraft may be, metres. */
+const DROP_BURST = 2.5;
+const DEPTH_CHARGE_SINK = 20;
+const MAX_DROP_REACH = 4000;
+const WATER: Rgb = [0.85, 0.92, 1.0];
+
+/**
+ * A drop's place a share `s` (0..1) of its fall along: a rocket flies straight, a bomb (and a depth charge, an
+ * aerial torpedo) keeps its way over the ground and falls ever faster, a ship's depth charge sinks.
+ */
+export function dropPoint(k: Pick<Drop, 'group' | 'air'>, from: Vec3, to: Vec3, s: number): Vec3 {
+  const q = Math.min(1, Math.max(0, s));
+  const fall = k.group === 'rocket' || !k.air ? q : q * q;
+  return [from[0] + (to[0] - from[0]) * q, from[1] + (to[1] - from[1]) * fall, from[2] + (to[2] - from[2]) * q];
+}
+
+/** Which way a drop points a share `s` along (its velocity's direction). */
+function dropDir(k: Pick<Drop, 'group' | 'air'>, from: Vec3, to: Vec3, s: number): Vec3 {
+  const q = Math.min(1, Math.max(0, s));
+  const dy = k.group === 'rocket' || !k.air ? to[1] - from[1] : 2 * q * (to[1] - from[1]);
+  const v: Vec3 = [to[0] - from[0], dy, to[2] - from[2]];
+  const l = Math.hypot(v[0], v[1], v[2]);
+  return l > 1e-9 ? [v[0] / l, v[1] / l, v[2] / l] : [0, -1, 0];
+}
+
+/** A frame at `o` pointing along `f` (unit), its up as near the world's as it can be. */
+function frameAlong(o: Vec3, f: Vec3): Frame3 {
+  const up: Vec3 = Math.abs(f[1]) > 0.99 ? [1, 0, 0] : [0, 1, 0];
+  let r: Vec3 = [f[1] * up[2] - f[2] * up[1], f[2] * up[0] - f[0] * up[2], f[0] * up[1] - f[1] * up[0]];
+  const rl = Math.hypot(r[0], r[1], r[2]) || 1;
+  r = [r[0] / rl, r[1] / rl, r[2] / rl];
+  const u: Vec3 = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  return { o, f, r, u };
+}
+
+/** A figure's mesh placed at `fr`, `scale` data units a metre: an instance beside the balls, else its triangles. */
+function figure(out: VertexBuffer, mesh: FigureMesh, fr: Frame3, scale: number, team: Rgb, alpha: number): void {
+  if (ballSink) {
+    const o = ballSink.origin;
+    ballSink.batches.add(mesh, { ...fr, o: [fr.o[0] - o[0], fr.o[1] - o[1], fr.o[2] - o[2]] }, scale, team, alpha);
+    return;
+  }
+  const b: FigureBatch = { mesh, data: new Float32Array(INSTANCE_STRIDE), count: 1 };
+  b.data.set([fr.o[0], fr.o[1], fr.o[2], scale, fr.f[0], fr.f[1], fr.f[2], alpha, fr.u[0], fr.u[1], fr.u[2], 0, team[0], team[1], team[2], NO_PITCH]);
+  expand(b, out);
 }
 
 export type { MotionSample };

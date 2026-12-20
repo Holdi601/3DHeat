@@ -554,5 +554,6 @@
   "replay.aids.linksTitle": "Orožje do izstrelišča (črtkano) in točka poti do naslednje, iz Parent in Next",
   "replay.look.part.feedAll": "Dogodki vseh enot",
   "replay.look.part.feedAllTitle": "Seznam uničenj in dogodkov vseh enot. Izklopljeno: samo spremljane enote ali, brez spremljane enote, vidnih",
-  "replay.look.resume": "Nadaljuj režiserja"
+  "replay.look.resume": "Nadaljuj režiserja",
+  "replay.planes": "{n, plural, one {# plane} other {# planes}}"
 }

@@ -554,5 +554,6 @@
   "replay.aids.linksTitle": "Një armë te lëshuesi i saj (me vija) dhe një pikë rruge te tjetra, nga Parent dhe Next",
   "replay.look.part.feedAll": "Ngjarjet e të gjitha njësive",
   "replay.look.part.feedAllTitle": "Lista e shkatërrimeve dhe ngjarjeve të të gjitha njësive. Joaktive: vetëm e njësisë së ndjekur, ose pa njësi të ndjekur, e atyre që duken",
-  "replay.look.resume": "Rifillo regjisorin"
+  "replay.look.resume": "Rifillo regjisorin",
+  "replay.planes": "{n, plural, one {# plane} other {# planes}}"
 }

@@ -554,5 +554,6 @@
   "replay.aids.linksTitle": "Fegyver az indítójáig (szaggatott) és útpont a következőig, a Parent és Next alapján",
   "replay.look.part.feedAll": "Minden egység eseményei",
   "replay.look.part.feedAllTitle": "Minden egység kilövései és eseményei. Ki: csak a követett egységé, vagy ha egyiket sem követi, a látható egységeké",
-  "replay.look.resume": "Rendező folytatása"
+  "replay.look.resume": "Rendező folytatása",
+  "replay.planes": "{n, plural, one {# plane} other {# planes}}"
 }

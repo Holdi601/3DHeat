@@ -14,6 +14,7 @@ import {
 import { msg, MsgError } from './msg';
 import { geoOfHints, parseHints } from './automap';
 import { dropObjectJunk, splitObjectTracks } from './objectTracks';
+import { fillFlatHeights, HOW_COLUMN, splitUnitTracks, UNIT_COLUMN, UNIT_KIND_COLUMN, UNIT_TYPE_COLUMN } from './unitTracks';
 import { asyncBufferFromFile, readParquetColumns, type ColumnRequest } from './parquet';
 import { activeClauses, emptySourceBlock, readSelectedColumns, selectRows, type RowFilterClause, type RowSelection } from './rowFilter';
 import { describeKept } from './columnSource';
@@ -82,7 +83,7 @@ export async function ingestParquet(
     onProgress(progress(selecting, 0, 0));
     const wanted = [
       mapping.x, mapping.y, mapping.z, mapping.yaw, mapping.pitch, mapping.dirX, mapping.dirY, mapping.dirZ,
-      mapping.time, mapping.personId, mapping.teamId, mapping.sessionId, 'pawn', 'entity', ...mapping.extra,
+      mapping.time, mapping.personId, mapping.teamId, mapping.sessionId, 'pawn', 'entity', UNIT_COLUMN, UNIT_KIND_COLUMN, UNIT_TYPE_COLUMN, HOW_COLUMN, ...mapping.extra,
     ].filter((c): c is string => !!c);
     sel = await selectRows(buf, metadata, clauses, wanted, (f) => onProgress(progress(selecting, f * 0.3, 0)));
     if (sel.count === 0) return emptySourceBlock(filterStats(total, sel));
@@ -170,6 +171,17 @@ export async function ingestParquet(
     person && available.has('pawn') && available.has('entity') && mapping.personId !== 'entity'
       ? { pawn: dict('pawn', 'filter')!, entity: numeric64('entity', 'filter')! }
       : null;
+  // A person's units logged on its rows (`unitTracks.ts`: a ship's squadrons and torpedoes). Only
+  // with a `unitKind` beside it: a strategy game's `unit` names a unit type, not a unit of its own.
+  const units =
+    person && available.has(UNIT_COLUMN) && available.has(UNIT_KIND_COLUMN) && mapping.personId !== UNIT_COLUMN
+      ? {
+          unit: dict(UNIT_COLUMN, 'filter')!,
+          kind: dict(UNIT_KIND_COLUMN, 'filter'),
+          type: available.has(UNIT_TYPE_COLUMN) ? dict(UNIT_TYPE_COLUMN, 'filter') : null,
+          how: available.has(HOW_COLUMN) ? dict(HOW_COLUMN, 'filter') : null,
+        }
+      : null;
 
   const extras: Array<{ name: string; numbers?: Float32Array; d?: Dictionary; ids?: Uint32Array }> =
     [];
@@ -202,6 +214,12 @@ export async function ingestParquet(
   }
 
   const split = objects && person ? splitObjectTracks(person.ids, person.dict, objects.pawn.ids, objects.pawn.dict.labels, objects.entity) : 0;
+  if (units && person) {
+    const cat = (c: { ids: Uint32Array; dict: Dictionary } | null) => (c ? { ids: c.ids, labels: c.dict.labels } : null);
+    splitUnitTracks(person.ids, person.dict, cat(units.unit)!, cat(units.kind), cat(units.type));
+    // Before the axes are remapped: the data's own up axis.
+    if (units.how) fillFlatHeights(person.ids, cat(units.unit)!, cat(units.how)!, mapping.axes.up === 'z' ? rawZ : rawY);
+  }
 
   const { px, py, pz } = remapAxesInPlace({ x: rawX, y: rawY, z: rawZ }, mapping, n);
   const time = timeText

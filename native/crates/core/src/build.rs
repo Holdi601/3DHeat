@@ -1169,6 +1169,21 @@ fn read_file(f: &ParquetFile, spec: &BuildSpec, mut s: Slots, step: usize, defer
             sextra.push(None);
         }
     }
+    // A person's units logged on its rows (`split_unit_tracks`): the unit's id, kind and type. Only
+    // with a `unitKind` beside it: a strategy game's `unit` names a unit type, not a unit of its own.
+    let mut unit_specs = [None, None, None, None];
+    if m.person.is_some()
+        && m.person.as_deref() != Some(UNIT_COLUMN)
+        && f.has_column(UNIT_COLUMN)
+        && f.has_column(UNIT_KIND_COLUMN)
+    {
+        for (k, c) in [UNIT_COLUMN, UNIT_KIND_COLUMN, UNIT_TYPE_COLUMN, HOW_COLUMN].iter().enumerate() {
+            if f.has_column(c) {
+                specs.push(Spec { name: (*c).to_owned(), kind: Kind::Dict });
+                unit_specs[k] = Some(specs.len() - 1);
+            }
+        }
+    }
     let hints = f.hints();
     let r = f.read(&specs, &spec.filter, false)?;
     let filtered = r.filtered;
@@ -1200,8 +1215,8 @@ fn read_file(f: &ParquetFile, spec: &BuildSpec, mut s: Slots, step: usize, defer
         })
     };
     let rx = f32_of(sx);
-    let ry = f32_of(sy);
-    let rz = f32_of(sz);
+    let mut ry = f32_of(sy);
+    let mut rz = f32_of(sz);
     let yraw = f32_of(syaw);
     let praw = f32_of(spitch);
     let dx = f32_of(sdx);
@@ -1217,7 +1232,16 @@ fn read_file(f: &ParquetFile, spec: &BuildSpec, mut s: Slots, step: usize, defer
             _ => None,
         })
     };
-    let pd = dict_of(sp);
+    let mut pd = dict_of(sp);
+    let units: Vec<Option<Dict>> = unit_specs.iter().map(|k| dict_of(*k)).collect();
+    if let (Some(p), Some(u)) = (pd.as_mut(), units[0].as_ref()) {
+        split_unit_tracks(p, u, units[1].as_ref(), units[2].as_ref());
+        // Before the axes are remapped: the data's own up axis.
+        let vertical = if m.up_z { rz.as_mut() } else { ry.as_mut() };
+        if let (Some(how), Some(v)) = (units[3].as_ref(), vertical) {
+            fill_flat_heights(&p.ids, u, how, v);
+        }
+    }
     let td = dict_of(steam);
     let sd = dict_of(ss);
     let extras: Vec<Option<Out>> = sextra.iter().map(|k| k.and_then(|k| cols[k].take())).collect();
@@ -1557,6 +1581,133 @@ pub fn extent_of(px: &[f32], py: &[f32], pz: &[f32]) -> Bounds {
             max: [a.max[0].max(b.max[0]), a.max[1].max(b.max[1]), a.max[2].max(b.max[2])],
         },
     )
+}
+
+/// The columns that make a row a unit's (`unitTracks.ts`).
+pub const UNIT_COLUMN: &str = "unit";
+pub const UNIT_KIND_COLUMN: &str = "unitKind";
+pub const UNIT_TYPE_COLUMN: &str = "unitType";
+
+/// `unitWord`: a unit's type ("dive bomber"), else its kind ("torpedo"), else "unit"; lower case, `_`/`-` runs as one space.
+pub fn unit_word(kind: &str, typ: &str) -> String {
+    let w = if !typ.trim().is_empty() { typ.trim() } else if !kind.trim().is_empty() { kind.trim() } else { "unit" };
+    let mut out = String::with_capacity(w.len());
+    let mut sep = false;
+    for ch in w.to_lowercase().chars() {
+        if ch == '_' || ch == '-' {
+            if !sep {
+                out.push(' ');
+            }
+            sep = true;
+        } else {
+            out.push(ch);
+            sep = false;
+        }
+    }
+    out
+}
+
+/// `splitUnitTracks`: every row with a unit (a non-empty `unit` label) onto a track of its own, named
+/// "owner · word n", units numbered per owner and word in the order they first appear.
+pub fn split_unit_tracks(persons: &mut Dict, unit: &Dict, kind: Option<&Dict>, typ: Option<&Dict>) -> usize {
+    let is_unit: Vec<bool> = unit.labels.iter().map(|l| !l.trim().is_empty()).collect();
+    if !is_unit.iter().any(|&u| u) {
+        return 0;
+    }
+    let label = |d: Option<&Dict>, r: usize| -> String { d.and_then(|d| d.labels.get(d.ids[r] as usize)).cloned().unwrap_or_default() };
+    let mut counts: HashMap<(u32, String), u32> = HashMap::new();
+    let mut tracks: HashMap<(u32, u32), u32> = HashMap::new();
+    let n = persons.ids.len().min(unit.ids.len());
+    for r in 0..n {
+        let u = unit.ids[r];
+        if !is_unit[u as usize] {
+            continue;
+        }
+        let owner = persons.ids[r];
+        let id = match tracks.get(&(owner, u)) {
+            Some(&id) => id,
+            None => {
+                let word = unit_word(&label(kind, r), &label(typ, r));
+                let k = counts.entry((owner, word.clone())).or_insert(0);
+                *k += 1;
+                let name = persons.labels.get(owner as usize).cloned().unwrap_or_default();
+                let full = if name.is_empty() { format!("{word} {k}") } else { format!("{name} \u{b7} {word} {k}") };
+                let id = persons.intern(&full);
+                tracks.insert((owner, u), id);
+                id
+            }
+        };
+        persons.ids[r] = id;
+    }
+    tracks.len()
+}
+
+/// `HOW_COLUMN`, `FLAT_HOW` of `unitTracks.ts`: a sample with no height (the game's minimap).
+pub const HOW_COLUMN: &str = "how";
+const FLAT_HOW: &str = "minimap";
+
+/// `fillFlatHeights`: a unit's samples with no height (`how` minimap) at its nearest sample's before that
+/// has one, else after, else the lower middle of every unit sample's that has one. Returns the rows given one.
+pub fn fill_flat_heights(persons: &[u32], unit: &Dict, how: &Dict, vertical: &mut [f32]) -> usize {
+    let is_unit: Vec<bool> = unit.labels.iter().map(|l| !l.trim().is_empty()).collect();
+    let flat: Vec<bool> = how.labels.iter().map(|l| l.trim().to_lowercase() == FLAT_HOW).collect();
+    if !flat.iter().any(|&f| f) {
+        return 0;
+    }
+    let n = persons.len().min(vertical.len()).min(unit.ids.len()).min(how.ids.len());
+    let mut last: HashMap<u32, f32> = HashMap::new();
+    let mut pending: Vec<usize> = Vec::new();
+    let mut known: Vec<f32> = Vec::new();
+    let mut filled = 0usize;
+    for r in 0..n {
+        if !is_unit[unit.ids[r] as usize] {
+            continue;
+        }
+        let p = persons[r];
+        if flat[how.ids[r] as usize] {
+            filled += 1;
+            match last.get(&p) {
+                Some(&h) => vertical[r] = h,
+                None => pending.push(r),
+            }
+        } else if vertical[r].is_finite() {
+            last.insert(p, vertical[r]);
+            known.push(vertical[r]);
+        }
+    }
+    if pending.is_empty() {
+        return filled;
+    }
+    let mut wanted: std::collections::HashSet<usize> = pending.into_iter().collect();
+    let mut next: HashMap<u32, f32> = HashMap::new();
+    for r in (0..n).rev() {
+        if !is_unit[unit.ids[r] as usize] {
+            continue;
+        }
+        let p = persons[r];
+        if !flat[how.ids[r] as usize] {
+            if vertical[r].is_finite() {
+                next.insert(p, vertical[r]);
+            }
+        } else if wanted.contains(&r) {
+            if let Some(&h) = next.get(&p) {
+                vertical[r] = h;
+                wanted.remove(&r);
+            }
+        }
+    }
+    if !wanted.is_empty() {
+        if known.is_empty() {
+            filled -= wanted.len();
+        } else {
+            known.sort_by(|a, b| a.total_cmp(b));
+            let mid = known[(known.len() - 1) >> 1];
+            for r in wanted {
+                vertical[r] = mid;
+            }
+        }
+    }
+    filled
 }
 
 /// `buildRoster`: person to team, person to slot within it, team sizes.
@@ -1986,6 +2137,46 @@ mod tests {
         let l = lifetimes(&r, 1, 1.0);
         assert_eq!(l.shared, [1]);
         assert_eq!(l.lifetime, [-1.0, -1.0]);
+    }
+
+    /// `unitTracks.test.ts`: a ship's units onto tracks of their own, named as the page names them.
+    #[test]
+    fn unit_tracks_as_the_page_splits_them() {
+        let mut persons = Dict::new();
+        for p in ["Carrier", "Destroyer", "Carrier", "Carrier", "Destroyer", "Carrier"] {
+            persons.push(p);
+        }
+        let mut unit = Dict::new();
+        for u in ["", "", "plane:7", "plane:7", "torpedo:2:1", "plane:9"] {
+            unit.push(u);
+        }
+        let mut kind = Dict::new();
+        for k in ["", "", "aircraft", "aircraft", "torpedo", "aircraft"] {
+            kind.push(k);
+        }
+        let mut typ = Dict::new();
+        for t in ["", "", "dive_bomber", "dive_bomber", "", "dive_bomber"] {
+            typ.push(t);
+        }
+        assert_eq!(split_unit_tracks(&mut persons, &unit, Some(&kind), Some(&typ)), 3);
+        assert_eq!(persons.labels, ["Carrier", "Destroyer", "Carrier \u{b7} dive bomber 1", "Destroyer \u{b7} torpedo 1", "Carrier \u{b7} dive bomber 2"]);
+        assert_eq!(persons.ids, [0, 1, 2, 2, 3, 4]);
+        assert_eq!(unit_word("", ""), "unit");
+        assert_eq!(unit_word("aircraft", "skip-bomber"), "skip bomber");
+
+        // `fillFlatHeights`: a minimap sample at its unit's height, never another's.
+        let ids = [5u32, 5, 5, 7, 7];
+        let mut unit = Dict::new();
+        for u in ["plane:1", "plane:1", "plane:1", "plane:2", "plane:2"] {
+            unit.push(u);
+        }
+        let mut how = Dict::new();
+        for h in ["flight", "minimap", "flight", "minimap", "minimap"] {
+            how.push(h);
+        }
+        let mut y = [30f32, 0.0, 40.0, 0.0, 0.0];
+        assert_eq!(fill_flat_heights(&ids, &unit, &how, &mut y), 3);
+        assert_eq!(y, [30.0, 30.0, 40.0, 30.0, 30.0]);
     }
 
     #[test]

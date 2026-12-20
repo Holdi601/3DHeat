@@ -554,5 +554,6 @@
   "replay.aids.linksTitle": "Оружје до лансера (испрекидано) и тачка руте до следеће, из Parent и Next",
   "replay.look.part.feedAll": "Догађаји свих јединица",
   "replay.look.part.feedAllTitle": "Приказ уништења и догађаја свих јединица. Искључено: само праћене јединице, а кад ниједна није праћена, оних у видном пољу",
-  "replay.look.resume": "Настави режисера"
+  "replay.look.resume": "Настави режисера",
+  "replay.planes": "{n, plural, one {# plane} other {# planes}}"
 }

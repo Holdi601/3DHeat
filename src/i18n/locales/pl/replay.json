@@ -554,5 +554,6 @@
   "replay.aids.linksTitle": "Uzbrojenie do wyrzutni (przerywana) i punkt trasy do następnego, z Parent i Next",
   "replay.look.part.feedAll": "Zdarzenia wszystkich jednostek",
   "replay.look.part.feedAllTitle": "Lista zestrzeleń i zdarzeń wszystkich jednostek. Wyłączone: tylko obserwowanej jednostki, a bez obserwowanej — widocznych",
-  "replay.look.resume": "Wznów reżysera"
+  "replay.look.resume": "Wznów reżysera",
+  "replay.planes": "{n, plural, one {# plane} other {# planes}}"
 }

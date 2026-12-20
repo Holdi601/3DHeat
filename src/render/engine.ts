@@ -1,3 +1,4 @@
+import { hiddenUnitPersons } from '../data/unitGroups';
 import { noteFrame } from '../ui/motion';
 import { valueWeight } from './valueWeight';
 import { Matrix4, Vector3 } from 'three';
@@ -45,7 +46,7 @@ import { GPU_TRACKS_FROM, GPU_TRACKS_FROM_OVERLAY, gpuTracksForced } from './gpu
 import { levelIndexSets, onlyIndicesChanged, type LevelIndexUploader } from './levelIndices';
 import { isShown, rayNearTrack, trackVisibility, withHidden } from './gpuTracks/visibility';
 import { markerSeconds } from '../overlay/lean/leanState';
-import { InstanceBatches, type FigureBatch } from '../figures/instances';
+import { InstanceBatches, meshOf, type FigureBatch } from '../figures/instances';
 import { surfaceMapsFrame } from './figureSkins';
 import { setSceneLevel } from '../figures/looks';
 import { VertexBuffer } from '../race/geometry';
@@ -2983,7 +2984,7 @@ export class Engine {
       // Drop lines as the CPU path draws them (below): to the data's floor.
       dropFloor: this.dataset && dropLinesOn(this.dataset, useReplayStore.getState().dropLines) ? this.dataset.bounds.minY : null,
       // The team toggles and filters, and what the recording itself hides now (ACMI Visible=0).
-      visible: this.dataset ? withHidden(store, this.dataset, trackVisibility(store, this.dataset, s.teamVisibility, s.filters), t) : null,
+      visible: this.dataset ? withHidden(store, this.dataset, trackVisibility(store, this.dataset, s.teamVisibility, s.filters, s.team.unitsHidden), t) : null,
       weapons: s.team.weapons ? 1.5 : 0,
       markerSeconds: markerSeconds(),
       farMode: FAR_MODE_ID[s.team.farMode],
@@ -5377,6 +5378,11 @@ export class Engine {
             return along >= 0 && along <= len ? along : null;
           },
           balls: this.figureTris && this.figureBatches ? { batches: this.weaponBalls, origin: this.originArr } : null,
+          figureMesh: (k) => {
+            const tpl = fr.templateOf(k);
+            return tpl ? meshOf(tpl) : null;
+          },
+          unitsHidden: s.team.unitsHidden,
         };
         const live: LiveBoxes = { cubes: liveCubes, stride: CUBE_STRIDE, count: liveCount, rows: this.cursor.cubeRows, kinds: fr.kindsDrawn };
         this.weaponsAt = { base: out.count, d, view: weaponView, live };
@@ -6603,9 +6609,12 @@ export class Engine {
     const teamFilter = filters.find((f) => f.kind === 'teams');
     const allowedTeams =
       teamFilter && teamFilter.kind === 'teams' ? new Set(teamFilter.allowed) : null;
+    // Kinds of units sent out switched off in the legend (`data/unitGroups.ts`).
+    const offUnits = ds ? hiddenUnitPersons(ds, useStore.getState().team.unitsHidden) : null;
 
     return (p: number) => {
       if (allowedPersons && !allowedPersons.has(p)) return false;
+      if (offUnits && offUnits[p]) return false;
       if (!personTeam) return true;
       const t = personTeam[p];
       if (visibility[t] === false) return false;

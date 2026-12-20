@@ -554,5 +554,6 @@
   "replay.aids.linksTitle": "Un'arma verso il suo lanciatore (tratteggiata) e un waypoint verso il successivo, da Parent e Next",
   "replay.look.part.feedAll": "Eventi di tutte le unità",
   "replay.look.part.feedAllTitle": "Elenco abbattimenti ed eventi di tutte le unità. Disattivato: solo quelli dell'unità seguita o, senza unità seguita, di quelle in vista",
-  "replay.look.resume": "Riprendi la regia"
+  "replay.look.resume": "Riprendi la regia",
+  "replay.planes": "{n, plural, one {# plane} other {# planes}}"
 }

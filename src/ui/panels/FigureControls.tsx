@@ -10,6 +10,8 @@ import { MARK_SCALE_MAX, MARK_SCALE_MIN } from '../../figures/hitmarks';
 import { FIRE_LEGEND, FLOOD_LEGEND } from '../../figures/fires';
 import { burningCount, firesSoon } from '../../data/fires';
 import { usePlayhead } from '../replay/hooks';
+import { dropsFalling, dropsOf } from '../../data/drops';
+import { unitGroupsPresent, unitsOutAt } from '../../data/unitGroups';
 import { DetailDistanceSetting, ModelDetailSetting, UnitModels } from './UnitModels';
 
 const swatch = (c: readonly number[]) => `rgb(${c.map((v) => Math.round(Math.min(1, v) * 255)).join(',')})`;
@@ -142,6 +144,7 @@ export function FigureControls({ toggle = true }: { toggle?: boolean }) {
             </>
           )}
           <Check label={t('far.weaponMarks')} checked={weaponMarks} onChange={(v) => patchTeam({ weaponMarks: v })} title={t('far.weaponMarksTitle')} />
+          <UnitLegend />
           <Check label={t('far.fires')} checked={fires} onChange={(v) => patchTeam({ fires: v })} title={t('far.firesTitle')} />
           {fires && <FireLegend />}
           <Check label={t('far.hitMarks')} checked={hitMarks} onChange={(v) => patchTeam({ hitMarks: v })} title={t('far.hitMarksTitle')} />
@@ -194,6 +197,40 @@ export function FigureControls({ toggle = true }: { toggle?: boolean }) {
         </>
       )}
     </>
+  );
+}
+
+/**
+ * The units sent out (a ship's squadrons and torpedoes) and what is dropped (bombs, rockets, depth charges), each
+ * kind with how many are out now and its own switch: on or off on the figures, the GPU tracks and the weapons alike.
+ * Shown only for data that has them.
+ */
+function UnitLegend() {
+  const dataset = useStore((st) => st.dataset);
+  const hidden = useStore((st) => st.team.unitsHidden);
+  const patchTeam = useStore((st) => st.patchTeam);
+  const now = usePlayhead(500);
+  if (!dataset) return null;
+  const drops = dropsOf(dataset);
+  const groups = unitGroupsPresent(dataset, drops ? [...new Set(drops.map((k) => k.group))] : []);
+  if (!groups.length) return null;
+  const out = unitsOutAt(dataset, now);
+  const falling = dropsFalling(drops, now);
+  return (
+    <div className="field">
+      <div className="label">
+        <span title={t('far.unitsTitle')}>{t('far.units')}</span>
+      </div>
+      {groups.map((g) => (
+        <Check
+          key={g}
+          label={t(`far.unit.${g}`, { n: (out[g] ?? 0) + ((falling as Record<string, number>)[g] ?? 0) })}
+          checked={!hidden.includes(g)}
+          onChange={(v) => patchTeam({ unitsHidden: v ? hidden.filter((h) => h !== g) : [...hidden, g] })}
+          title={t('far.unitsTitle')}
+        />
+      ))}
+    </div>
   );
 }
 

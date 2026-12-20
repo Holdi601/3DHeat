@@ -554,5 +554,6 @@
   "replay.aids.linksTitle": "Bir silahtan atıcısına (kesikli) ve bir yol noktasından bir sonrakine, Parent ve Next'ten",
   "replay.look.part.feedAll": "Tüm birimlerin olayları",
   "replay.look.part.feedAllTitle": "Tüm birimlerin imha ve olay akışı. Kapalı: yalnızca izlenen birimin, izlenen birim yoksa görünenlerin",
-  "replay.look.resume": "Yönetmene devam et"
+  "replay.look.resume": "Yönetmene devam et",
+  "replay.planes": "{n, plural, one {# plane} other {# planes}}"
 }

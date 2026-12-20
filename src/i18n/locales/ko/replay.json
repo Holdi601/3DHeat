@@ -554,5 +554,6 @@
   "replay.aids.linksTitle": "무장에서 발사 플랫폼으로(점선), 웨이포인트에서 다음 지점으로 (Parent, Next 기준)",
   "replay.look.part.feedAll": "모든 유닛의 이벤트",
   "replay.look.part.feedAllTitle": "모든 유닛의 격파 및 이벤트 목록. 끄면: 지켜보는 유닛만, 지켜보는 유닛이 없으면 화면 안의 유닛",
-  "replay.look.resume": "디렉터 재개"
+  "replay.look.resume": "디렉터 재개",
+  "replay.planes": "{n, plural, one {# plane} other {# planes}}"
 }

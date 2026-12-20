@@ -1,3 +1,4 @@
+import { UNIT_GROUPS } from '../data/unitGroups';
 import type { ModelDetail } from '../figures/detail';
 import { resolveTeamPalette, saveTeamPalettePref, savedTeamPalettePref, setTeamPaletteId, teamPaletteId, type TeamPaletteId, type TeamPalettePref } from '../render/colors';
 import { deriveOutcome } from '../data/outcome';
@@ -374,6 +375,8 @@ export interface TeamSettings {
   hitMarkScale: number;
   /** Per vehicle where the data says: where its player looks (dashed) and where its turret's gun points (solid) (render/tactical.ts). */
   aimLines: boolean;
+  /** Kinds of units sent out that are switched off (`data/unitGroups.ts` `UNIT_GROUPS`: fighter, torpedo, bomb...). */
+  unitsHidden: string[];
   /**
    * Which session to play back, as an index into `dataset.sessionLabels`.
    *
@@ -509,8 +512,8 @@ export type FogMode = 'fade' | 'lastKnown' | 'off';
 
 const FAR_KEY = 'heat3d.far';
 
-type FarSettings = Pick<TeamSettings, 'farMode' | 'symbolStyle' | 'symbolPx' | 'mySide' | 'symbolOthers' | 'symbolTicks' | 'weaponMarks' | 'hitMarks' | 'hitMarkSeconds' | 'hitMarkFloat' | 'hitMarkScale' | 'fogMode' | 'aimLines' | 'modelDetail'>;
-const FAR_DEFAULTS: FarSettings = { modelDetail: 'auto', farMode: 'figure', symbolStyle: 'nato', symbolPx: 28, mySide: -1, symbolOthers: 'hostile', symbolTicks: true, weaponMarks: false, hitMarks: true, hitMarkSeconds: 0, hitMarkFloat: false, hitMarkScale: 1, fogMode: 'lastKnown', aimLines: false };
+type FarSettings = Pick<TeamSettings, 'farMode' | 'symbolStyle' | 'symbolPx' | 'mySide' | 'symbolOthers' | 'symbolTicks' | 'weaponMarks' | 'hitMarks' | 'hitMarkSeconds' | 'hitMarkFloat' | 'hitMarkScale' | 'fogMode' | 'aimLines' | 'modelDetail' | 'unitsHidden'>;
+const FAR_DEFAULTS: FarSettings = { modelDetail: 'auto', farMode: 'figure', symbolStyle: 'nato', symbolPx: 28, mySide: -1, symbolOthers: 'hostile', symbolTicks: true, weaponMarks: false, hitMarks: true, hitMarkSeconds: 0, hitMarkFloat: false, hitMarkScale: 1, fogMode: 'lastKnown', aimLines: false, unitsHidden: [] };
 
 /** The far-off settings this viewer last had, as the other figure settings, per browser. */
 function savedFar(): FarSettings {
@@ -533,6 +536,7 @@ function savedFar(): FarSettings {
         hitMarkScale: Number.isFinite(v.hitMarkScale) ? Math.max(0.25, Math.min(20, v.hitMarkScale)) : FAR_DEFAULTS.hitMarkScale,
         aimLines: v.aimLines === true,
         modelDetail: pick<ModelDetail>(v.modelDetail, ['auto', 'high', 'highest'], FAR_DEFAULTS.modelDetail),
+        unitsHidden: Array.isArray(v.unitsHidden) ? v.unitsHidden.filter((x: unknown): x is string => typeof x === 'string' && (UNIT_GROUPS as readonly string[]).includes(x)) : [],
       };
     }
   } catch {
@@ -543,7 +547,7 @@ function savedFar(): FarSettings {
 
 function saveFar(t: TeamSettings): void {
   try {
-    const f: FarSettings = { farMode: t.farMode, symbolStyle: t.symbolStyle, symbolPx: t.symbolPx, mySide: t.mySide, symbolOthers: t.symbolOthers, symbolTicks: t.symbolTicks, weaponMarks: t.weaponMarks, hitMarks: t.hitMarks, hitMarkSeconds: t.hitMarkSeconds, hitMarkFloat: t.hitMarkFloat, hitMarkScale: t.hitMarkScale, fogMode: t.fogMode, aimLines: t.aimLines, modelDetail: t.modelDetail };
+    const f: FarSettings = { farMode: t.farMode, symbolStyle: t.symbolStyle, symbolPx: t.symbolPx, mySide: t.mySide, symbolOthers: t.symbolOthers, symbolTicks: t.symbolTicks, weaponMarks: t.weaponMarks, hitMarks: t.hitMarks, hitMarkSeconds: t.hitMarkSeconds, hitMarkFloat: t.hitMarkFloat, hitMarkScale: t.hitMarkScale, fogMode: t.fogMode, aimLines: t.aimLines, modelDetail: t.modelDetail, unitsHidden: t.unitsHidden };
     localStorage.setItem(FAR_KEY, JSON.stringify(f));
   } catch {
     // Private windows and blocked storage: the settings last this session only.

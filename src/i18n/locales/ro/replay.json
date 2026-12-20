@@ -554,5 +554,6 @@
   "replay.aids.linksTitle": "O armă către lansatorul ei (punctat) și un punct de rută către următorul, din Parent și Next",
   "replay.look.part.feedAll": "Evenimentele tuturor unităților",
   "replay.look.part.feedAllTitle": "Fluxul de distrugeri și evenimente al tuturor unităților. Oprit: doar al unității urmărite sau, fără unitate urmărită, al celor vizibile",
-  "replay.look.resume": "Reia regizorul"
+  "replay.look.resume": "Reia regizorul",
+  "replay.planes": "{n, plural, one {# plane} other {# planes}}"
 }

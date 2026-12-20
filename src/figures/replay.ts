@@ -16,6 +16,7 @@
  * its samples over the time between them.
  */
 
+import { unitColumns, unitFigureAt, unitTypeText, type UnitColumns } from './unitFigures';
 import { unitsPerMetreOf } from '../data/worldUnits';
 import { VertexBuffer } from '../race/geometry';
 import type { AttributeColumn, Dataset } from '../state/types';
@@ -256,6 +257,9 @@ export class FigureReplay {
   restCount = 0;
   /** The far-off glyphs of the last build: figure instances (`render/symbols/shaders.ts`). */
   readonly glyphs = { data: new Float32Array(64 * 16), count: 0 };
+  /** The columns naming the units persons send out (`unitFigures.ts`), and their figures found. */
+  private units: UnitColumns | null = null;
+  private readonly unitKinds = new Map<string, string | null>();
   /** Per person: its symbol word without the moving bit (`symbolClass.ts`). */
   private readonly words = new Map<number, number>();
   /** Per person: when its first row is, for a decoy's age, and its last. */
@@ -339,6 +343,8 @@ export class FigureReplay {
     this.teamOf = d.teamId && d.teamLabels.length ? { id: d.teamId, labels: d.teamLabels } : null;
     this.lookCache.clear();
     this.types = cats.filter((a) => TYPE_COLUMN.test(a.name.trim()));
+    this.units = unitColumns(d);
+    this.unitKinds.clear();
     this.agentOnly = this.names.length > 0 && !this.types.length && !this.tactical && this.names.every((a) => AGENT_COLUMN.test(a.name.trim()));
     this.roll = d.attrs.find((a) => a.kind !== 'category' && /^roll$/i.test(a.name.trim())) ?? null;
     const num = (re: RegExp) => d.attrs.find((a) => a.kind !== 'category' && re.test(a.name.trim())) ?? null;
@@ -477,6 +483,11 @@ export class FigureReplay {
       }
       return k;
     }
+    // A unit a person sent out (a squadron, a torpedo: `unitFigures.ts`): its own figure, not its owner's.
+    if (this.units) {
+      const u = unitFigureAt(this.units, row, this.unitKinds);
+      if (u !== undefined) return u;
+    }
     if (!this.names.length && !this.types.length) return null;
     // The model packs' index arrived after the data: kinds worked out without it are worked out again.
     if (this.packStamp !== modelPackIndexStamp() || this.choiceStamp !== modelChoiceStamp()) {
@@ -531,6 +542,8 @@ export class FigureReplay {
   /** The row's type labels joined (what `classOfType` reads); its names where the data has no types. */
   typeText(d: Dataset, row: number): string {
     if (d !== this.dataset) this.attach(d);
+    const u = this.units ? unitTypeText(this.units, row) : null;
+    if (u) return u;
     const cols = this.types.length ? this.types : this.names;
     return cols.map((a) => a.categories![(a.data as Uint32Array)[row]] ?? '').join('+');
   }

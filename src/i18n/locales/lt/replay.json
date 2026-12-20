@@ -554,5 +554,6 @@
   "replay.aids.linksTitle": "Ginklas iki jo nešėjo (punktyru) ir maršruto taškas iki kito, pagal Parent ir Next",
   "replay.look.part.feedAll": "Visų vienetų įvykiai",
   "replay.look.part.feedAllTitle": "Visų vienetų sunaikinimų ir įvykių srautas. Išjungta: tik stebimo vieneto, o nestebint jokio – matomų",
-  "replay.look.resume": "Tęsti režisieriaus darbą"
+  "replay.look.resume": "Tęsti režisieriaus darbą",
+  "replay.planes": "{n, plural, one {# plane} other {# planes}}"
 }

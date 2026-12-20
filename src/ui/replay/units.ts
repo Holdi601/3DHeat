@@ -218,6 +218,9 @@ export function* unitsSteps(d: Dataset): Generator<void, UnitIndex, void> {
   const kindCol = attr(d, ['kind']);
   // A drone or a gadget a player sent out (`figures/tactical.ts`) is a unit of its own, as a weapon's flight is.
   const pawnCol = attr(d, ['pawn']);
+  // A squadron or a torpedo a ship sent out (`data/unitTracks.ts`): its rows carry its owner's name, yet it is a
+  // unit of its own - a squadron as an AI unit, a torpedo as a weapon's flight.
+  const sentCol = attr(d, ['unitKind']);
   const life = attr(d, ['life']);
   const aiCol = attr(d, ['ai', 'isAI', 'is_ai', 'bot', 'isBot', 'is_bot']);
   const playerFlag = attr(d, ['isPlayer', 'is_player', 'human']);
@@ -252,7 +255,8 @@ export function* unitsSteps(d: Dataset): Generator<void, UnitIndex, void> {
     const tk = `${type}+${kind}`;
     let effect = effects.get(tk);
     if (effect === undefined) effects.set(tk, (effect = isEffectDomain(classOfType(tk)?.domain ?? -1)));
-    const weapon = effect || (!!pawnCol && OBJECT_PAWN.test(text(pawnCol, first))) || /^w[0-9a-f]/i.test(lifeText) || (acmi && WEAPON_TYPE.test(type)) || (!!kindCol && /^(weapon|projectile|missile|rocket|bomb|shell|torpedo)$/i.test(kind));
+    const sent = text(sentCol, first).trim().toLowerCase();
+    const weapon = (!!sent && sent !== 'aircraft') || effect || (!!pawnCol && OBJECT_PAWN.test(text(pawnCol, first))) || /^w[0-9a-f]/i.test(lifeText) || (acmi && WEAPON_TYPE.test(type)) || (!!kindCol && /^(weapon|projectile|missile|rocket|bomb|shell|torpedo)$/i.test(kind));
     const who = text(player, first).trim();
     const vehicleId = text(vehicleRaw, first);
     // The game's catalogue names an id the data gives no display name for (DCS `F-16C_50`).
@@ -262,7 +266,8 @@ export function* unitsSteps(d: Dataset): Generator<void, UnitIndex, void> {
     const flag = text(aiCol, first);
     const pf = text(playerFlag, first);
     const said = text(canon, first);
-    if (said) ai = said === 'ai';
+    if (sent) ai = true;
+    else if (said) ai = said === 'ai';
     else if (aiCol && TRUE.test(flag)) ai = true;
     else if (aiCol && FALSE.test(flag)) ai = false;
     else if (playerFlag && TRUE.test(pf)) ai = false;
@@ -273,7 +278,7 @@ export function* unitsSteps(d: Dataset): Generator<void, UnitIndex, void> {
     // Weapons are their own: one entry per flight, named by launcher and weapon.
     // A recorded camera is a unit of its own, not another life of the player it belongs to.
     const camera = cams.persons[p] === 1;
-    const key = !weapon && !camera && who && !overlay ? who : `#${p}`;
+    const key = !weapon && !camera && !sent && who && !overlay ? who : `#${p}`;
     const t0 = d.time && first >= 0 ? d.time[first] : 0;
     const t1 = d.time && last >= 0 ? d.time[last] : 0;
     let u = byKey.get(key);
@@ -285,7 +290,7 @@ export function* unitsSteps(d: Dataset): Generator<void, UnitIndex, void> {
     } else {
       let name: string;
       if (camera) name = d.personLabels[p]?.replace(/\s*#\w+$/, '') || trackName(d, p, first);
-      else if (weapon) name = trackName(d, p, first);
+      else if (weapon || sent) name = trackName(d, p, first);
       else if (ai) {
         // An AI unit by its vehicle, and which one where there are several ("#83").
         const num = /#\s*([0-9]+)$/.exec(who)?.[1];

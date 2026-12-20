@@ -42,19 +42,28 @@ export const MUNITION_KIND =
 
 /** Per person, whether its first row's kind or type names a munition (`MUNITION_KIND`); null when the data has no such column. */
 export function munitionPersons(d: Dataset, firstRow: (p: number) => number): Uint8Array | null {
-  const col = d.attrs.find((a) => a.kind === 'category' && a.categories && /^(kind|type|class|object.?type)$/i.test(a.name.trim()));
-  if (!col) return null;
-  const is = col.categories!.map((c) => MUNITION_KIND.test(c.trim()));
-  if (!is.some((v) => v)) return null;
-  const ids = col.data as Uint32Array;
+  // The kind or type column, and a unit's own kind where a person's units are told apart (`unitTracks.ts`:
+  // a torpedo on its ship's rows has the ship's type).
+  const cols = d.attrs.filter((a) => a.kind === 'category' && a.categories && /^(kind|type|class|object.?type|unit.?kind)$/i.test(a.name.trim()));
+  const tests = cols
+    .map((col) => ({ ids: col.data as Uint32Array, is: col.categories!.map((c) => MUNITION_KIND.test(c.trim())) }))
+    .filter((c) => c.is.some((v) => v));
+  if (!tests.length) return null;
   const persons = Math.max(1, d.personLabels.length);
   const out = new Uint8Array(persons);
   for (let p = 0; p < persons; p++) {
     const r = firstRow(p);
-    if (r >= 0 && is[ids[r]]) out[p] = 1;
+    if (r >= 0 && tests.some((c) => c.is[c.ids[r]])) out[p] = 1;
   }
   return out;
 }
+
+/**
+ * Event labels that end a unit a person sent out (`unit_end`: a squadron gone, a torpedo's run over), there
+ * and then. Unlike `REMOVED_EVENT` they do not make the data one that says when everything ends: the
+ * owners (ships) are held as before.
+ */
+export const UNIT_END_EVENT = /^unit_end$/i;
 
 /** Event labels that end a thing then and there. */
 export const REMOVED_EVENT = /^(removed?|despawn(ed)?|deleted?|left|leave|left_?area|disconnect(ed)?|gone|end_of_life|eol)$/i;
@@ -126,6 +135,7 @@ export function endsOf(d: Dataset): Ends {
   // An ACMI LeftArea carries its text after its kind: "LeftArea: Viper 1 has left".
   const removed = ev ? ev.categories!.map((c) => REMOVED_EVENT.test(c.trim()) || REMOVED_EVENT.test(c.split(': ')[0].trim())) : null;
   const explicit = !!removed && removed.some((v) => v);
+  const unitEnd = ev ? ev.categories!.map((c) => UNIT_END_EVENT.test(c.trim())) : null;
   const { own, ids } = d.attrs ? positionRows(d) : { own: null, ids: null };
   if (idx && time) {
     const evIds = ev ? (ev.data as Uint32Array) : null;
@@ -133,7 +143,7 @@ export function endsOf(d: Dataset): Ends {
     const gaps: number[] = [];
     for (let p = 0; p < persons; p++) {
       const a = idx.start[p];
-      const b = idx.start[p + 1];
+      const b: number = idx.start[p + 1];
       if (b <= a) continue;
       // A unit has a position of its own (most have one in their first rows) and is no effect.
       if (effectKind && effectKind[(kindCol!.data as Uint32Array)[idx.rows[a]]]) unit[p] = 0;
@@ -143,6 +153,16 @@ export function endsOf(d: Dataset): Ends {
         if (!any) unit[p] = 0;
       }
       const last = idx.rows[b - 1];
+      // A unit's end row, among the rows of its last instant (a plane lost at the moment its squadron ends).
+      if (unitEnd && evIds) {
+        let k = b - 1;
+        while (k > a && time[idx.rows[k - 1]] === time[last] && !unitEnd[evIds[idx.rows[k]]]) k--;
+        if (unitEnd[evIds[idx.rows[k]]]) {
+          end[p] = time[idx.rows[k]];
+          hold[p] = 0;
+          continue;
+        }
+      }
       if (removed && evIds && removed[evIds[last]]) {
         end[p] = time[last];
         hold[p] = 0;

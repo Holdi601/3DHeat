@@ -554,5 +554,6 @@
   "replay.aids.linksTitle": "Zbraň k jejímu nosiči (čárkovaně) a bod trasy k dalšímu, podle Parent a Next",
   "replay.look.part.feedAll": "Události všech jednotek",
   "replay.look.part.feedAllTitle": "Přehled zničení a událostí všech jednotek. Vypnuto: jen sledované jednotky, a když žádná sledovaná není, těch v záběru",
-  "replay.look.resume": "Obnovit režiséra"
+  "replay.look.resume": "Obnovit režiséra",
+  "replay.planes": "{n, plural, one {# plane} other {# planes}}"
 }

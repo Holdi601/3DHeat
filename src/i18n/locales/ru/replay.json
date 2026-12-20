@@ -554,5 +554,6 @@
   "replay.aids.linksTitle": "Оружие к его носителю (пунктир) и точка маршрута к следующей, по Parent и Next",
   "replay.look.part.feedAll": "События всех единиц",
   "replay.look.part.feedAllTitle": "Лента уничтожений и событий всех единиц. Выключено: только единицы, за которой следит камера, а если такой нет — тех, что в поле зрения",
-  "replay.look.resume": "Возобновить режиссёра"
+  "replay.look.resume": "Возобновить режиссёра",
+  "replay.planes": "{n, plural, one {# plane} other {# planes}}"
 }

@@ -554,5 +554,6 @@
   "replay.aids.linksTitle": "Relv selle kandjani (katkendjoon) ja teekonnapunkt järgmiseni, Parent ja Next järgi",
   "replay.look.part.feedAll": "Kõigi üksuste sündmused",
   "replay.look.part.feedAllTitle": "Kõigi üksuste hävitamiste ja sündmuste voog. Väljas: ainult jälgitava üksuse omad või, kui ühtki ei jälgita, nähtaval olevate omad",
-  "replay.look.resume": "Jätka režissööriga"
+  "replay.look.resume": "Jätka režissööriga",
+  "replay.planes": "{n, plural, one {# plane} other {# planes}}"
 }

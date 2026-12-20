@@ -554,5 +554,6 @@
   "replay.aids.linksTitle": "Arm go dtí a lainseálaí (briste) agus pointe slí go dtí an chéad cheann eile, ó Parent agus Next",
   "replay.look.part.feedAll": "Imeachtaí gach aonaid",
   "replay.look.part.feedAllTitle": "Fotha marfaí agus imeachtaí gach aonaid. As: an t-aonad atá á leanúint amháin, nó gan aonad á leanúint, iad siúd atá le feiceáil",
-  "replay.look.resume": "Atosaigh an stiúrthóir"
+  "replay.look.resume": "Atosaigh an stiúrthóir",
+  "replay.planes": "{n, plural, one {# plane} other {# planes}}"
 }

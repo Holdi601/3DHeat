@@ -1,3 +1,4 @@
+import { planesAt } from '../../data/squadrons';
 import { useEffect, useRef } from 'react';
 import { followWheel } from './followWheel';
 import { useStore } from '../../state/store';
@@ -518,6 +519,9 @@ export function ReplayOverlay() {
         else head.push(v);
       }
       if (!head.length) head.push(unit.name);
+      // A squadron: how many planes it has now (`data/squadrons.ts`).
+      const planes = planesAt(dataset, tr.person, now);
+      if (planes !== null) head.push(t('replay.planes', { n: planes }));
       const lines = [head.join(' · ')];
       if (nums.length) lines.push(nums.join(' · '));
       // Sized from the text rather than measured: a layout read per label per frame costs more than it buys.

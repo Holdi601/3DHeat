@@ -83,7 +83,10 @@ export function domainOf(d: Dataset, person: number): Domain {
   const row = firstRow(d, person);
   let out: Domain | null = null;
   if (row >= 0) {
+    // A unit a person sent out (`data/unitTracks.ts`): its own kind, not its owner's (a carrier's planes fly).
+    const unit = (category(d, ['unitKind'])?.(row) ?? '').trim().toLowerCase();
     out =
+      (unit === 'aircraft' ? 'air' : unit === 'torpedo' ? 'sea' : null) ??
       domainOfWord(category(d, ['kind'])?.(row) ?? '') ??
       domainOfWord(category(d, ['type'])?.(row) ?? '') ??
       // The page's own class of the vehicle (`canonical.ts`), where it worked one out.

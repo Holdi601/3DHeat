@@ -568,5 +568,6 @@
   "replay.vehicle.rank": "rang {n}",
   "replay.vehicle.ahead": "droit devant",
   "replay.vehicle.hits": "{n} · {through} traversant",
-  "replay.vehicle.reloads": "{n} (dernier il y a {s} s)"
+  "replay.vehicle.reloads": "{n} (dernier il y a {s} s)",
+  "replay.planes": "{n, plural, one {# plane} other {# planes}}"
 }

@@ -579,5 +579,6 @@
   "replay.vehicle.ahead": "straight ahead",
   "replay.vehicle.hits": "{n} · {through} through",
   "replay.vehicle.reloads": "{n} (last {s} s ago)",
-  "replay.vehicle.plate": "{name}, {mm} mm · {what}"
+  "replay.vehicle.plate": "{name}, {mm} mm · {what}",
+  "replay.planes": "{n, plural, one {# plane} other {# planes}}"
 }

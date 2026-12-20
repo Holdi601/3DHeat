@@ -58,5 +58,17 @@
   "far.fogLastKnown": "Zuletzt gesehen",
   "far.fogLastKnownTitle": "Wie Ausblenden, und ein gestrichelter Ring in der Farbe ihrer Seite bleibt dort, wo sie zuletzt gesehen wurde, mit einem Pfeil in ihre Fahrtrichtung, blasser, je länger es her ist.",
   "far.fogOff": "Behalten",
-  "far.fogOffTitle": "Einheiten bleiben durch Lücken in ihren Positionen gezeichnet, entlang der Kurve dazwischen bewegt, wie bisher."
+  "far.fogOffTitle": "Einheiten bleiben durch Lücken in ihren Positionen gezeichnet, entlang der Kurve dazwischen bewegt, wie bisher.",
+  "far.units": "Flugzeuge und Waffen",
+  "far.unitsTitle": "Staffeln, Torpedos und was Flugzeuge und Schiffe abwerfen, jede Art mit der Zahl, die gerade unterwegs ist. Haken weg, um eine Art auszublenden.",
+  "far.unit.fighter": "Jäger ({n} gerade)",
+  "far.unit.dive_bomber": "Sturzkampfbomber ({n} gerade)",
+  "far.unit.torpedo_bomber": "Torpedobomber ({n} gerade)",
+  "far.unit.skip_bomber": "Skip-Bomber ({n} gerade)",
+  "far.unit.scout": "Aufklärer ({n} gerade)",
+  "far.unit.aircraft": "Andere Flugzeuge ({n} gerade)",
+  "far.unit.torpedo": "Torpedos ({n} gerade)",
+  "far.unit.bomb": "Bomben ({n} im Fall)",
+  "far.unit.rocket": "Raketen ({n} im Flug)",
+  "far.unit.depth_charge": "Wasserbomben ({n} sinken)"
 }

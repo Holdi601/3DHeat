@@ -44,10 +44,13 @@ import { retime } from '../data/retime';
 
 /** Above this many rows nothing is precomputed: the cursor's straight lines are used. */
 const ROW_LIMIT = 8_000_000;
-/** Event labels whose rows are positions of the thing itself. */
-const POSITION_EVENT = /^(position|pos|move|moved|sample|state|tick|update|spawn|spawned|alive)?$/i;
+/**
+ * Event labels whose rows are positions of the thing itself. `unit_start`, `unit` and `unit_end` are a unit's own track (a
+ * squadron's or a torpedo's, on a track of its own since the load: `data/unitTracks.ts`).
+ */
+const POSITION_EVENT = /^(position|pos|move|moved|sample|state|tick|update|spawn|spawned|alive|unit|unit_start|unit_end)?$/i;
 /** Event labels that end a thing: after one it is gone, not out of sight. */
-const END_EVENT = /^(death|dead|died|destroyed|sunk|sinking|crash(ed)?|killed|removed?|despawn(ed)?|deleted?|left|leave|left_?area|disconnect(ed)?|gone|end_of_life|eol|wreck(ed)?)$/i;
+const END_EVENT = /^(death|dead|died|destroyed|sunk|sinking|crash(ed)?|killed|removed?|despawn(ed)?|deleted?|left|leave|left_?area|disconnect(ed)?|gone|end_of_life|eol|wreck(ed)?|unit_end)$/i;
 /** Event labels whose rows are somewhere else: what was fired, where it struck. */
 const ELSEWHERE_EVENT = /^(shot|shots|tracer|impact|impacts|torpedo|explosion|flak|projectile|bullet|shell|weapon_fire|fire|fired)$/i;
 

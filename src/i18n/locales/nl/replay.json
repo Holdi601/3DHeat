@@ -554,5 +554,6 @@
   "replay.aids.linksTitle": "Een wapen naar zijn lanceerder (gestreept) en een routepunt naar het volgende, uit Parent en Next",
   "replay.look.part.feedAll": "Gebeurtenissen van alle eenheden",
   "replay.look.part.feedAllTitle": "Uitschakelingen en gebeurtenissen van alle eenheden. Uit: alleen die van de gevolgde eenheid, of zonder gevolgde eenheid die van de zichtbare",
-  "replay.look.resume": "Regie hervatten"
+  "replay.look.resume": "Regie hervatten",
+  "replay.planes": "{n, plural, one {# plane} other {# planes}}"
 }

@@ -50,6 +50,20 @@ M['mim-104'] = { cls: 'sam', length: 5.31, diameter: 0.41, nose: 'cone', fins: [
 M['mim-23'] = { cls: 'sam', length: 5.08, diameter: 0.37, nose: 'ogive', fins: [{ at: 0.75, span: 1.19, chord: 1.4 }] };
 M['stinger'] = { cls: 'manpads', length: 1.52, diameter: 0.07, nose: 'blunt', fins: [{ at: 0.12, span: 0.13, chord: 0.05 }, { at: 0.95, span: 0.2, chord: 0.06 }] };
 
+// ---------------------------------------------------------------- torpedoes and depth charges
+
+// Torpedoes as they run: a long round body, a round warhead nose, the tail cone with its cruciform fins and
+// propellers. Second World War types by diameter: the 533 mm Mk 15 (7.3 m), the 610 mm Type 93 (9.0 m), the
+// 450 mm Type 91 aerial torpedo (5.3 m) and the 569 mm Mk 13 aerial torpedo (4.1 m) - published sizes.
+const torpedo = (r: number): P2[] => [[0, r * 0.35], [0.02, r * 0.75], [0.05, r * 0.95], [0.08, r], [0.84, r], [0.94, r * 0.62], [0.98, r * 0.35], [1, r * 0.3]];
+M['torpedo-533'] = { cls: 'torpedo', length: 7.3, diameter: 0.533, nose: 'round', profile: torpedo(0.2665), fins: [{ at: 0.95, span: 0.62, chord: 0.22, tip: 1 }] };
+M['torpedo-610'] = { cls: 'torpedo', length: 9.0, diameter: 0.61, nose: 'round', profile: torpedo(0.305), fins: [{ at: 0.95, span: 0.7, chord: 0.25, tip: 1 }] };
+M['torpedo-450'] = { cls: 'torpedo', length: 5.3, diameter: 0.45, nose: 'round', profile: torpedo(0.225), fins: [{ at: 0.95, span: 0.55, chord: 0.2, tip: 1 }] };
+// The Mk 13 with its box tail ring (a drag ring for the drop): fins of the ring's span.
+M['torpedo-mk13'] = { cls: 'torpedo', length: 4.1, diameter: 0.569, nose: 'round', profile: torpedo(0.2845), fins: [{ at: 0.94, span: 0.75, chord: 0.3, tip: 1, x: true }] };
+// A depth charge rolled off a ship's stern: the Mk 6 drum (0.71 m long, 0.45 m across), lying on its side.
+M['depth-charge'] = { cls: 'depth-charge', length: 0.71, diameter: 0.45, nose: 'blunt', profile: [[0, 0.2], [0.03, 0.225], [0.97, 0.225], [1, 0.2]], fins: [] };
+
 // ---------------------------------------------------------------- bombs and rockets
 
 M['mk-83'] = { cls: 'bomb', length: 3.0, diameter: 0.356, nose: 'round', fins: [{ at: 0.82, span: 0.49, chord: 0.5, x: true }] };

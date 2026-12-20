@@ -58,5 +58,17 @@
   "far.fogLastKnown": "Last known",
   "far.fogLastKnownTitle": "As Fade, and a dashed ring in its side's colour stays where it was last seen, with an arrow the way it was heading, fainter the longer ago.",
   "far.fogOff": "Keep",
-  "far.fogOffTitle": "Units stay drawn through gaps in their samples, moved along the curve between them, as before."
+  "far.fogOffTitle": "Units stay drawn through gaps in their samples, moved along the curve between them, as before.",
+  "far.units": "Aircraft and weapons",
+  "far.unitsTitle": "Squadrons, torpedoes and what aircraft and ships drop, each kind with how many are out now. Untick a kind to hide it.",
+  "far.unit.fighter": "Fighters ({n} now)",
+  "far.unit.dive_bomber": "Dive bombers ({n} now)",
+  "far.unit.torpedo_bomber": "Torpedo bombers ({n} now)",
+  "far.unit.skip_bomber": "Skip bombers ({n} now)",
+  "far.unit.scout": "Scout planes ({n} now)",
+  "far.unit.aircraft": "Other aircraft ({n} now)",
+  "far.unit.torpedo": "Torpedoes ({n} now)",
+  "far.unit.bomb": "Bombs ({n} falling)",
+  "far.unit.rocket": "Rockets ({n} flying)",
+  "far.unit.depth_charge": "Depth charges ({n} sinking)"
 }

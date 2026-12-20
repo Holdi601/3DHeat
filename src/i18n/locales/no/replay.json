@@ -554,5 +554,6 @@
   "replay.aids.linksTitle": "Et våpen til avfyreren (stiplet) og et veipunkt til det neste, fra Parent og Next",
   "replay.look.part.feedAll": "Hendelser for alle enheter",
   "replay.look.part.feedAllTitle": "Nedskytinger og hendelser for alle enheter. Av: bare den fulgte enhetens, eller uten fulgt enhet, de som er i bildet",
-  "replay.look.resume": "Fortsett regissøren"
+  "replay.look.resume": "Fortsett regissøren",
+  "replay.planes": "{n, plural, one {# plane} other {# planes}}"
 }
