@@ -7,6 +7,7 @@ import { formatLong } from '../../units/format';
 import { WEAPON_CLASSES } from '../../ranges/catalog';
 import { useRangeInfo } from '../../ranges/layer';
 import type { RangeStyle, RangeUnits } from '../../ranges/settings';
+import { DATA_RANGE_COLOURS, DATA_RANGE_KINDS, isConsumable, type DataRange } from '../../ranges/dataRanges';
 import { unitsOf } from './units';
 
 const rgb = (c: [number, number, number]) => `rgb(${c.map((x) => Math.round(x * 255)).join(',')})`;
@@ -29,7 +30,8 @@ export function RangesPanel() {
   return (
     <Section title={t('ranges.title')} defaultOpen={false}>
       <Check label={t('ranges.on')} checked={r.on} onChange={(v) => set({ on: v })} title={t('ranges.onTitle')} />
-      {r.on && (
+      {r.on && info.data && <RecordedRanges index={index} />}
+      {r.on && !info.data && (
         <>
           <div className="field" title={t('ranges.unitsTitle')}>
             <div className="label">
@@ -125,5 +127,79 @@ export function RangesPanel() {
         </>
       )}
     </Section>
+  );
+}
+
+const swatch = (c: [number, number, number]) => <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 2, marginRight: 6, background: rgb(c) }} />;
+
+/** A recorded range's name: its kind, a torpedo's ammo after it. */
+function rangeLabel(x: DataRange): string {
+  const name = t(`ranges.data.kind.${x.kind}`);
+  const ammo = x.name.includes(':') ? x.name.slice(x.name.indexOf(':') + 1) : '';
+  return ammo ? `${name} (${ammo})` : name;
+}
+
+/**
+ * The ranges the replay gives each unit (`ranges/dataRanges.ts`): for which groups, which kinds (the legend: each
+ * kind's colour), domes for the air ranges; the units drawn, of how many, and each one's ranges with where they come from.
+ */
+function RecordedRanges({ index }: { index: ReturnType<typeof unitsOf> }) {
+  const r = useReplayStore((s) => s.ranges);
+  const data = useRangeInfo((s) => s.data);
+  const units = useUnits();
+  if (!data) return null;
+  const set = useReplayStore.getState().setRanges;
+  const len = (m: number) => formatLong(m, units, m < 10 ? 1 : 0);
+  const present = DATA_RANGE_KINDS.filter((k) => data.kinds.includes(k));
+  return (
+    <>
+      <div className="field">
+        <div className="label">
+          <span>{t('ranges.data.groups')}</span>
+        </div>
+        {(['own', 'allies', 'enemies', 'picked'] as const).map((g) => (
+          <Check key={g} label={t(`ranges.data.group.${g}`)} checked={r.groups[g]} onChange={(v) => set({ groups: { ...r.groups, [g]: v } })} />
+        ))}
+      </div>
+      {!data.ownKnown && (r.groups.own || r.groups.allies || r.groups.enemies) && <div className="hint">{t('ranges.data.noOwn')}</div>}
+      <div className="field">
+        <div className="label">
+          <span>{t('ranges.data.kinds')}</span>
+        </div>
+        {present.map((k) => (
+          <label key={k} className="check">
+            <input type="checkbox" checked={r.kinds[k]} onChange={(e) => set({ kinds: { ...r.kinds, [k]: e.target.checked } })} />
+            {swatch(DATA_RANGE_COLOURS[k])}
+            {t(`ranges.data.kind.${k}`)}
+          </label>
+        ))}
+      </div>
+      <Check label={t('ranges.data.domes')} checked={r.domes} onChange={(v) => set({ domes: v })} title={t('ranges.data.domesTitle')} />
+      <Slider label={t('ranges.opacity')} value={r.opacity} min={0.05} max={1} step={0.05} onChange={(v) => set({ opacity: v })} format={(v) => `${num(v * 100, 0)} %`} />
+      <Slider label={t('ranges.maxUnits')} value={r.maxUnits} min={1} max={32} step={1} onChange={(v) => set({ maxUnits: v })} format={(v) => num(v, 0)} />
+      <div className="hint">{t('ranges.data.legend')}</div>
+      {!data.total && <div className="hint">{t('ranges.data.none')}</div>}
+      {data.total > data.units.length && <div className="hint">{t('ranges.data.count', { shown: num(data.units.length, 0), total: num(data.total, 0) })}</div>}
+      {data.units.slice(0, 8).map((u) => (
+        <div key={u.person} className="field">
+          <div className="label">
+            <span>{index.units[index.personUnit[u.person]]?.name ?? `#${u.person}`}</span>
+          </div>
+          {u.ranges.map(({ range: x, metres, on }) => (
+            <div
+              key={x.name}
+              className="hint"
+              title={[x.assumed && t('ranges.data.assumed', { why: x.assumed }), x.applied.length ? t('ranges.data.applied', { list: x.applied.join(', ') }) : '', x.source && t('ranges.data.source', { source: x.source })].filter(Boolean).join(' · ')}
+              style={{ opacity: r.kinds[x.kind] && on ? 1 : 0.45 }}
+            >
+              {swatch(DATA_RANGE_COLOURS[x.kind])}
+              {x.inner > 0 ? t('ranges.data.lineInner', { name: rangeLabel(x), inner: len(x.inner), value: len(metres) }) : t('ranges.data.line', { name: rangeLabel(x), value: len(metres) })}
+              {x.assumed ? ' *' : ''}
+              {isConsumable(x) ? ` (${on ? t('ranges.data.working') : t('ranges.data.whenUsed')})` : ''}
+            </div>
+          ))}
+        </div>
+      ))}
+    </>
   );
 }

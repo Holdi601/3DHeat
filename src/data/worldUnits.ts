@@ -23,3 +23,33 @@ export function metresPerUnitOfHints(h: { kind?: unknown; entity?: { size?: numb
 
 /** A World of Warships world unit in metres, placed against hull geometry (heat3d-wows-replay's module notes). */
 export const WOWS_METRES_PER_UNIT = 15;
+
+/**
+ * A World of Warships world unit in the game's own metres: the distances the game shows and plays by (firing,
+ * torpedo and detection ranges, the km on its map) are twice its models' scale. Measured on the user's replays
+ * (2026-12-21): torpedoes run out after their range / 30 units (7,999.8 m: 266.7 units), the farthest main-battery
+ * shots land at the firing range / 30 (spotter aircraft: x1.2), while a hit's height on the hull in metres is 15
+ * times its height in units (`WOWS_METRES_PER_UNIT`, the figures' scale).
+ */
+export const WOWS_GAME_METRES_PER_UNIT = 30;
+
+/** Whether a table is a World of Warships replay's (the converter's `battleTime` column, as `damage/read.ts` tells it). */
+function isWowsTable(d: { attrs?: readonly { name: string }[] }): boolean {
+  return !!d.attrs?.some((a) => a.name === 'battleTime');
+}
+
+/** A Source engine unit (CS2, Deadlock: the converters' `entity.size` 32, a player's hull) is an inch. */
+export const SOURCE_UNITS_PER_METRE = 1 / 0.0254;
+
+/**
+ * Data units a metre of the game's distances (weapon and detection ranges): the figures' `unitsPerMetreOf`, but
+ * for World of Warships the game's own metres (`WOWS_GAME_METRES_PER_UNIT`), at the table's scale; and for the
+ * Source engine's tables the exact inch (a weapon's 8,192 units are 208.1 m: at the figures' rounded 40 units a
+ * metre its range came out 1.6 % too far).
+ */
+export function gameUnitsPerMetreOf(d: { entitySize?: number; metresPerUnit?: number; attrs?: readonly { name: string }[] }): number {
+  const k = unitsPerMetreOf(d);
+  if (isWowsTable(d) && d.metresPerUnit) return (k * WOWS_METRES_PER_UNIT) / WOWS_GAME_METRES_PER_UNIT;
+  if (!d.metresPerUnit && d.entitySize === 32) return SOURCE_UNITS_PER_METRE;
+  return k;
+}

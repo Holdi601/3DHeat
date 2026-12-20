@@ -64,6 +64,7 @@ import { engagedTracks } from '../ui/replay/engagements';
 import { castTracks } from '../ui/insights/cinemaStore';
 import { DirectionController } from './directionController';
 import { dropLinesOn, unitsPerMetre } from '../ui/replay/replayData';
+import { gameUnitsPerMetreOf } from '../data/worldUnits';
 import { FollowRig, type RigMode } from './followRig';
 import { nearForFollow } from './followNear';
 import { REVERSE_Z_REMAP, viewNearFor } from './depth';
@@ -5489,7 +5490,8 @@ export class Engine {
           colourOf: (p) => this.cursor!.personColor(p) as [number, number, number],
           camera: this.camPos,
           origin: this.originArr,
-          k: unitsPerMetre(d),
+          // The game's distances: in World of Warships twice its models' scale (`gameUnitsPerMetreOf`).
+          k: gameUnitsPerMetreOf(d),
           t: cursorAt,
           floorY: d.bounds.minY,
         });

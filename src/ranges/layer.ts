@@ -21,6 +21,7 @@ import { VIEW_ASPECT, VIEW_REACH, ViewFov, gameViewDistance } from './view';
 import { PASSIVE_SENSOR, RecordedRadars, gameSensors, sectorShape, sensorBands, sensorsFor, type SensorSpec } from './sensors';
 import { localRangesReady, localSight } from './local';
 import { slotsAt, withSlots } from './recorded';
+import { AIR_KINDS, DATA_RANGE_COLOURS, DataRangeReader, activeRanges, rangesOf, type DataRange, type DataRangeKind, type DataRangeSet } from './dataRanges';
 
 /** Counts the local catalogues' arrivals (`local.ts`): the units' weapons and sensors are worked out again. */
 let localStamp = 0;
@@ -28,8 +29,24 @@ void localRangesReady.then((games) => {
   if (games.length) localStamp++;
 });
 
+/** A unit's recorded ranges for the panel: each with whether it is drawn now (a consumable's only while it works). */
+export interface DataRangeInfo {
+  person: number;
+  ranges: { range: DataRange; metres: number; on: boolean }[];
+}
+
+/** The recording's own ranges (`dataRanges.ts`), when it has them: the kinds any unit has, the units drawn, of how many. */
+export interface DataRangesInfo {
+  kinds: DataRangeKind[];
+  units: DataRangeInfo[];
+  /** Units of the chosen groups that have ranges; `units` is at most `maxUnits` of them. */
+  total: number;
+  /** Whether the recording says which unit is its player's (the own / allies / enemies groups need it). */
+  ownKnown: boolean;
+}
+
 /** The units shown and their weapons, for the panel (changes when the set does, not every frame). */
-export const useRangeInfo = create<{ units: { person: number; weapons: UnitWeapon[]; colours: [number, number, number][]; fov: number | null; sensors: SensorSpec[] }[]; reading: boolean; game: string | null }>(() => ({ units: [], reading: false, game: null }));
+export const useRangeInfo = create<{ units: { person: number; weapons: UnitWeapon[]; colours: [number, number, number][]; fov: number | null; sensors: SensorSpec[] }[]; reading: boolean; game: string | null; data: DataRangesInfo | null }>(() => ({ units: [], reading: false, game: null, data: null }));
 
 export interface RangeTrack {
   person: number;
@@ -57,7 +74,7 @@ export interface RangeContext {
   colourOf: (person: number) => [number, number, number];
   camera: ArrayLike<number>;
   origin: ArrayLike<number>;
-  /** Data units a metre. */
+  /** Data units a metre of the game's distances (`gameUnitsPerMetre`). */
   k: number;
   /** Data seconds now. */
   t: number;
@@ -72,8 +89,12 @@ const EYE: Record<string, number> = { person: 1.6, ground: 2.5, sea: 10, air: 0,
 /** Faces of the views retaken a frame at most (a setting for probes; 3 by default). */
 export const rangeTuning = { facesPerFrame: 3 };
 
+/** How far over the water a ring is laid, metres, so the sea does not hide it. */
+const RING_LIFT = 2;
+
 export class RangeLayer {
   readonly loadouts = new Loadouts();
+  readonly recorded = new DataRangeReader();
   private d: Dataset | null = null;
   private version = -1;
   private readonly weapons = new Map<string, UnitWeapon[]>();
@@ -109,7 +130,8 @@ export class RangeLayer {
 
   /** Reads more of the table's weapon names; true while there is more to read. */
   step(d: Dataset): boolean {
-    return this.loadouts.step(d);
+    const more = this.loadouts.step(d);
+    return this.recorded.step(d) || more;
   }
 
   private weaponsOf(person: number, figure: string | null, vehicle: string): UnitWeapon[] {
@@ -137,6 +159,8 @@ export class RangeLayer {
       this.game = detectRangeGame(d.name ?? '', d.attrs.map((a) => a.name), this.loadouts.all());
     }
     const s = c.settings;
+    const set = this.recorded.set;
+    if (set && set.byPerson.size) return this.buildRecorded(set, tracks, c);
     const teams = new Set<number>();
     for (const tr of tracks) if (c.selected.has(tr.person)) teams.add(tr.team);
     const chosen: { tr: RangeTrack; figure: string | null; weapons: WeaponRange[]; colours: [number, number, number][]; palette: [number, number, number][]; all: UnitWeapon[]; sensors: SensorSpec[]; dist: number }[] = [];
@@ -243,10 +267,10 @@ export class RangeLayer {
     }
     buildShells(units, s, c.k, RANGES.colours, this.out);
 
-    const key = chosen.map((u) => `${u.tr.person}:${u.all.length}:${Math.round(fovs.get(u.tr.person) ?? -1)}:${u.sensors.map((x) => x.id).join('+')}`).join(',') + `|${this.loadouts.done}`;
+    const key = 'w' + chosen.map((u) => `${u.tr.person}:${u.all.length}:${Math.round(fovs.get(u.tr.person) ?? -1)}:${u.sensors.map((x) => x.id).join('+')}`).join(',') + `|${this.loadouts.done}`;
     if (key !== this.infoKey) {
       this.infoKey = key;
-      useRangeInfo.setState({ units: chosen.map((u) => ({ person: u.tr.person, weapons: u.all, colours: u.palette, fov: fovs.get(u.tr.person) ?? null, sensors: u.sensors })), reading: !this.loadouts.done, game: this.game?.name ?? null });
+      useRangeInfo.setState({ units: chosen.map((u) => ({ person: u.tr.person, weapons: u.all, colours: u.palette, fov: fovs.get(u.tr.person) ?? null, sensors: u.sensors })), reading: !this.loadouts.done || !this.recorded.done, game: this.game?.name ?? null, data: null });
     }
     if (!this.out.count && !views.some((v) => v)) return null;
     return {
@@ -264,11 +288,80 @@ export class RangeLayer {
     };
   }
 
+  /**
+   * The ranges the recording gives its units (`dataRanges.ts`): for the units of the chosen groups (own, allies,
+   * enemies - by the recording player's side - and the picked ones), the picked first, then the nearest, at most
+   * `maxUnits`; each range of a kind turned on as a ring on the water at its true reach (a dome for the ranges against
+   * aircraft when asked), a consumable's only while it works. Not cut by the line of sight: the game's are not.
+   */
+  private buildRecorded(set: DataRangeSet, tracks: readonly RangeTrack[], c: RangeContext): RangeDraw | null {
+    const s = c.settings;
+    const g = s.groups;
+    let ownTeam = -1;
+    for (const tr of tracks) if (set.own.has(tr.person) && tr.team >= 0) ownTeam = tr.team;
+    const ownKnown = set.own.size > 0;
+    const chosen: { tr: RangeTrack; dist: number; picked: boolean }[] = [];
+    for (const tr of tracks) {
+      if (tr.row < 0 || !set.byPerson.has(tr.person)) continue;
+      const own = set.own.has(tr.person);
+      const picked = c.selected.has(tr.person);
+      const side = ownTeam < 0 || tr.team < 0 ? null : tr.team === ownTeam ? 'ally' : 'enemy';
+      const ok = (g.picked && picked) || (g.own && own) || (g.allies && !own && side === 'ally') || (g.enemies && side === 'enemy');
+      if (!ok) continue;
+      chosen.push({ tr, picked, dist: Math.hypot(tr.x - c.camera[0], tr.y - c.camera[1], tr.z - c.camera[2]) });
+    }
+    chosen.sort((a, b) => Number(b.picked) - Number(a.picked) || a.dist - b.dist);
+    const total = chosen.length;
+    chosen.length = Math.min(chosen.length, s.maxUnits);
+    const units: RangeUnit[] = [];
+    const infos: DataRangeInfo[] = [];
+    let key = 'd';
+    for (const { tr } of chosen) {
+      const now = activeRanges(set, tr.person, c.t);
+      const rings: NonNullable<RangeUnit['rings']> = [];
+      for (const a of now) {
+        if (!s.kinds[a.range.kind]) continue;
+        rings.push({
+          radius: a.metres * c.k,
+          inner: a.range.inner * c.k,
+          colour: DATA_RANGE_COLOURS[a.range.kind],
+          dashed: !!a.range.assumed,
+          dome: s.domes && AIR_KINDS.has(a.range.kind),
+        });
+      }
+      units.push({ person: tr.person, x: tr.x - c.origin[0], y: tr.y + RING_LIFT * c.k - c.origin[1], z: tr.z - c.origin[2], fwd: tr.fwd, height: 0, speed: 0, weapons: [], slot: -1, rings });
+      const on = new Map(now.map((a) => [a.range, a.metres]));
+      infos.push({ person: tr.person, ranges: rangesOf(set, tr.person, c.t).map((r) => ({ range: r, metres: on.get(r) ?? r.metres, on: on.has(r) })) });
+      key += `|${tr.person}:${now.map((a) => `${a.range.name}=${a.metres}`).join(',')}`;
+    }
+    buildShells(units, s, c.k, RANGES.colours, this.out);
+    key += `/${total}`;
+    if (key !== this.infoKey) {
+      this.infoKey = key;
+      const kinds = [...set.kinds];
+      useRangeInfo.setState({ units: [], reading: false, game: this.game?.name ?? null, data: { kinds, units: infos, total, ownKnown } });
+    }
+    if (!this.out.count) return null;
+    return {
+      shells: this.out.data,
+      count: this.out.count,
+      coneStart: this.out.coneStart,
+      opacity: s.opacity,
+      faces: s.style !== 'lines',
+      lines: s.style !== 'glass',
+      los: false,
+      ground: false,
+      views: Array.from({ length: MAX_VIEWS }, () => null),
+      facesPerFrame: rangeTuning.facesPerFrame,
+      bias: 0.5 * c.k,
+    };
+  }
+
   /** Forget the panel's list (the ranges turned off). */
   clearInfo(): void {
     if (this.infoKey) {
       this.infoKey = '';
-      useRangeInfo.setState({ units: [], reading: false, game: null });
+      useRangeInfo.setState({ units: [], reading: false, game: null, data: null });
     }
   }
 }

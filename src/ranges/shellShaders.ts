@@ -17,6 +17,7 @@
  */
 
 import { MAX_VIEWS, VIEW_GLSL, VIEW_WGSL } from './viewshedShaders';
+import { RING_MESH_OVER } from './shells';
 
 export const SHELL_GLSL_VS = `#version 300 es
 precision highp float;
@@ -41,6 +42,8 @@ void main() {
   if (aPos.w < 0.5) {
     p = iA.xyz + aPos.xyz * iA.w;
     vT = -1.0;
+    // A ring on the water draws no sphere: its triangles collapse to a point.
+    if (iC.w < -3.5) p = iA.xyz;
   } else {
     vec3 f = iC.xyz;
     vec3 a = normalize(abs(f.y) < 0.9 ? cross(f, vec3(0.0, 1.0, 0.0)) : cross(f, vec3(1.0, 0.0, 0.0)));
@@ -53,6 +56,8 @@ void main() {
       float m = max(max(abs(aPos.y), abs(aPos.z)), 1e-6);
       dir = normalize(f + (aPos.y / m) * iF.z * a + (aPos.z / m) * iF.w * b);
     }
+    // A ring on the water: the cone's mesh laid flat, a little beyond the radius (the shader cuts the circle).
+    if (iC.w < -3.5) dir = (aPos.y * a + aPos.z * b) * ${RING_MESH_OVER};
     p = iA.xyz + dir * iA.w * aPos.x;
     vT = aPos.x;
   }
@@ -111,7 +116,18 @@ void main() {
   float fy = dot(dir, fb) / fz;
   float fwX = fwidth(fx);
   float fwY = fwidth(fy);
-  bool frustum = vC.w < -2.5;
+  bool frustum = vC.w < -2.5 && vC.w > -3.5;
+  // A ring on the water: its circle (and an aura's inner one) bright, a faint fill between; dashed where assumed.
+  if (vC.w < -3.5) {
+    if (r > vA.w || r < vF.x) discard;
+    float ringEdge = edgeAA(vA.w - r, fwR);
+    if (vF.x > 0.0) ringEdge = max(ringEdge, edgeAA(r - vF.x, fwR));
+    if (int(vE.x + 0.5) == 1) ringEdge *= step(0.45, fract(az / 4.0));
+    float ra = uCam.w * (uStyle.x * 0.025 + ringEdge * 0.9);
+    if (ra <= 0.002) discard;
+    outColor = vec4(vB.rgb, clamp(ra, 0.0, 1.0));
+    return;
+  }
 
   if (h < vD.x || h > vD.y) discard;
   if (dir.y < vD.z - 1e-4 || dir.y > vD.w + 1e-4) discard;
@@ -184,6 +200,8 @@ fn vsShell(@location(0) pos: vec4f, @location(1) iA: vec4f, @location(2) iB: vec
   var t = -1.0;
   if (pos.w < 0.5) {
     p = iA.xyz + pos.xyz * iA.w;
+    // A ring on the water draws no sphere: its triangles collapse to a point.
+    if (iC.w < -3.5) { p = iA.xyz; }
   } else {
     let f = iC.xyz;
     let a = normalize(select(cross(f, vec3f(1.0, 0.0, 0.0)), cross(f, vec3f(0.0, 1.0, 0.0)), abs(f.y) < 0.9));
@@ -196,6 +214,8 @@ fn vsShell(@location(0) pos: vec4f, @location(1) iA: vec4f, @location(2) iB: vec
       let m = max(max(abs(pos.y), abs(pos.z)), 1e-6);
       dir = normalize(f + (pos.y / m) * iF.z * a + (pos.z / m) * iF.w * b);
     }
+    // A ring on the water: the cone's mesh laid flat, a little beyond the radius (the shader cuts the circle).
+    if (iC.w < -3.5) { dir = (pos.y * a + pos.z * b) * ${RING_MESH_OVER}; }
     p = iA.xyz + dir * iA.w * pos.x;
     t = pos.x;
   }
@@ -241,7 +261,17 @@ fn fsShell(v: V) -> @location(0) vec4f {
   let fy = dot(dir, fb) / fz;
   let fwX = fwidth(fx);
   let fwY = fwidth(fy);
-  let frustum = v.c.w < -2.5;
+  let frustum = v.c.w < -2.5 && v.c.w > -3.5;
+  // A ring on the water: its circle (and an aura's inner one) bright, a faint fill between; dashed where assumed.
+  if (v.c.w < -3.5) {
+    if (r > v.a.w || r < v.f.x) { discard; }
+    var ringEdge = edgeAA(v.a.w - r, fwR);
+    if (v.f.x > 0.0) { ringEdge = max(ringEdge, edgeAA(r - v.f.x, fwR)); }
+    if (i32(v.e.x + 0.5) == 1) { ringEdge = ringEdge * step(0.45, fract(az / 4.0)); }
+    let ra = u.cam.w * (u.style.x * 0.025 + ringEdge * 0.9);
+    if (ra <= 0.002) { discard; }
+    return vec4f(v.b.rgb, clamp(ra, 0.0, 1.0));
+  }
 
   if (h < v.d.x || h > v.d.y) { discard; }
   if (dir.y < v.d.z - 1e-4 || dir.y > v.d.w + 1e-4) { discard; }

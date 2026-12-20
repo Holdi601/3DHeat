@@ -146,6 +146,20 @@ What a unit carries comes from the data where it says (weapon, ammunition and lo
 
 The line of sight is worked out on the graphics card from the level itself, a few views a frame, only again when a unit has moved; nothing is read back, so the frame rate holds.
 
+Ranges are drawn at the game's own distances: World of Warships plays its ranges and shows its kilometres at twice its ships' model scale (a replay unit is 15 m of a ship's hull but 30 m of a range: a torpedo of 8.0 km runs out after 267 units, the farthest shells land at the firing range / 30), so its ranges use 30 m a unit while the ships keep their true size. Counter-Strike 2 and Deadlock ranges use the engine's inch.
+
+### Ranges from the replay (World of Warships)
+
+A World of Warships replay converted with heat3d-wows 0.11.0 or later carries each ship's real ranges, worked out from the ship as it was fitted in that battle (hull, guns, fire control, upgrades, commander skills, signals) and the game's own parameter tables. The section then shows these instead of the catalogue figures:
+
+- one ring on the water per range, at its true reach, in a colour per kind that is the same on every ship (the list of kinds is the legend): **Seen by ships from** (surface detectability), **Seen by planes from**, **Seen while burning from**, **Seen firing from smoke at**, **Main guns**, **Main guns with spotter plane**, **Secondary guns**, **Torpedoes** (one ring per torpedo the launchers carry), **Anti-air** short, medium and long (from where the aura starts to where it ends), **Radar**, **Hydro** for ships and for torpedoes, **Submarine locator**, **Hydrophone**, **Fighter patrol** and **Smoke cloud**. Each kind turns on and off on its own; only the kinds some ship of the replay has are listed;
+- a consumable's range (radar, hydro, submarine locator, hydrophone, spotter plane, fighters, smoke) shows only while it is in use: from the moment the replay says it was used, for as long as it works;
+- **Show for**: the own ship, its allies, its enemies (by the recording player's side) and the picked units (followed or selected), picked first, then the nearest, up to **Most units**; when more ships qualify, the panel says how many are shown of how many;
+- a solid ring is read from the game's tables; a dashed ring rests on a rule the game does not write down (burning detectability: the fire's kilometres added unchanged; the small-gun skill only up to 139 mm; a ship never seen up close: top modules, no upgrades or skills). Hover a range in the list for its source, the modifiers multiplied in and, where there is one, the assumption;
+- **Air ranges as domes** draws anti-air, being seen by planes and fighter patrols as half spheres over the water instead of rings on it.
+
+The rings are not cut by the line of sight (the game's ranges are not) and cost a few dozen numbers per ship a frame; the replay's ranges are read once, a slice a frame.
+
 ### View cone
 
 **View cone** draws what a unit sees: a frustum from its eyes along where it looks (the player's view or sight where the data has it, else its heading), as wide as its game's field of view, cut by the line of sight like the ranges, as far as **View reach** (left at its start: the game's visual range where known, else a usual one for people, vehicles, ships and aircraft). Where the data says the player aims or looks through a sight (a `fov` column, a `zoom` or magnification column, a sight name the game's optics are matched against, or an `ads`/`aiming`/`scoped` flag), the cone narrows to that sight's view, easing over a fifth of a second as the game's own zoom does. The list shows each unit's view across in degrees. With **Weapon ranges** off, the ground shaded is what lies in the cone.

@@ -25,9 +25,14 @@ import type { RangeSettings } from './settings';
  * 12-15 lowest and highest target height (relative), sines of the lowest and highest elevation;
  * 16-19 band (0 least, 1 best, 2 most), view slot (-1 none), weapon class, line of sight applies (0/1);
  * 20-23 least and best range (for the rings on a cone's side), tangents of half the width and height of a view frustum.
- * A view frustum (`view.ts`) has -3 for its cone's cosine.
+ * A view frustum (`view.ts`) has -3 for its cone's cosine; a ring on the water (`RangeUnit.rings`) -4, drawn with the
+ * cone's mesh laid flat (its sphere collapsed), its inner radius at 20.
  */
 export const SHELL_FLOATS = 24;
+/** The cosine slot of a ring on the water (see `SHELL_FLOATS`). */
+export const RING_FLAG = -4;
+/** How much further out a ring's mesh is laid than its radius, so the circle cut from it in the shader is round (48 segments: 1/cos(pi/48) = 1.0021). */
+export const RING_MESH_OVER = 1.003;
 /** Segments round and rings up the sphere; rings out and segments round the cone. */
 export const SPHERE_SEGMENTS = 64;
 export const SPHERE_RINGS = 32;
@@ -90,6 +95,12 @@ export interface RangeUnit {
   sectors?: { bands: [number, number, number]; dome: boolean; el: [number, number]; fwd: [number, number, number]; tanH: number; tanV: number; colour: [number, number, number]; los: boolean }[];
   /** Its view slot (`viewshed.ts`), -1 for none. */
   slot: number;
+  /**
+   * Ranges a recording gives it (`dataRanges.ts`), in data units: flat rings on the water round it (`inner` where an
+   * aura starts, 0 none), or (`dome`) the half sphere over it. `dashed`: the value rests on an assumed rule.
+   * Never cut by the line of sight: the game's ranges are not.
+   */
+  rings?: { radius: number; inner: number; colour: [number, number, number]; dashed: boolean; dome: boolean }[];
 }
 
 /** How far a bomb dropped now reaches: a free fall's throw from this height and speed, at most the weapon's reach. */
@@ -144,6 +155,13 @@ export function buildShells(
           out.data = next;
         }
       };
+      // The recorded ranges: domes with the spheres, rings (the cone's mesh laid flat) with the cones.
+      for (const g of u.rings ?? []) {
+        if (!(g.radius > 0) || g.dome !== (pass === 0)) continue;
+        grow();
+        writeRing(out.data, n * SHELL_FLOATS, u, g);
+        n++;
+      }
       // The view cone, a frustum with its sides, with the cones.
       if (pass === 1 && u.view) {
         grow();
@@ -167,6 +185,29 @@ export function buildShells(
     }
   }
   out.count = n;
+}
+
+/** A recorded range's instance: a ring on the water about the unit, or a dome over it (a sphere cut at the water). */
+function writeRing(o: Float32Array, at: number, u: RangeUnit, g: NonNullable<RangeUnit['rings']>[number]): void {
+  o.fill(0, at, at + SHELL_FLOATS);
+  o[at] = u.x;
+  o[at + 1] = u.y;
+  o[at + 2] = u.z;
+  o[at + 3] = g.radius;
+  o.set(g.colour, at + 4);
+  o[at + 7] = 1;
+  o[at + 9] = 1;
+  o[at + 11] = g.dome ? -2 : RING_FLAG;
+  o[at + 12] = -1e9;
+  o[at + 13] = 1e9;
+  o[at + 14] = g.dome ? 0 : -1;
+  o[at + 15] = 1;
+  // Dashed (the best band's pattern) where the value is assumed, solid where read.
+  o[at + 16] = g.dashed ? BAND.opt : BAND.max;
+  o[at + 17] = -1;
+  o[at + 18] = -1;
+  o[at + 19] = 0;
+  o[at + 20] = g.dome ? 0 : Math.min(g.inner, g.radius);
 }
 
 function writeShell(o: Float32Array, at: number, u: RangeUnit, w: WeaponRange, band: number, r: number, min: number, opt: number, k: number, col: [number, number, number]): void {

@@ -5,6 +5,7 @@
  */
 
 import { WEAPON_CLASSES, type WeaponClass } from './catalog';
+import { DATA_RANGE_DEFAULTS, DATA_RANGE_KINDS, type DataRangeKind } from './dataRanges';
 
 export type RangeUnits = 'selected' | 'team' | 'all';
 /** glass: faint faces with bright rims; lines: rings and meridians only; both. */
@@ -31,6 +32,19 @@ export interface RangeSettings {
   ground: boolean;
   /** The most units drawn at once (nearest the camera first). */
   maxUnits: number;
+  /** The ranges a recording writes per unit (`dataRanges.ts`): which kinds are drawn. */
+  kinds: Record<DataRangeKind, boolean>;
+  /** ... and for whom: the recording player's own unit, its allies, its enemies, the units picked (followed, selected). */
+  groups: RangeGroups;
+  /** Ranges against aircraft (anti-aircraft auras, air detection, fighters) as domes over the water, not rings on it. */
+  domes: boolean;
+}
+
+export interface RangeGroups {
+  own: boolean;
+  allies: boolean;
+  enemies: boolean;
+  picked: boolean;
 }
 
 export const DEFAULT_RANGES: RangeSettings = {
@@ -47,6 +61,9 @@ export const DEFAULT_RANGES: RangeSettings = {
   los: true,
   ground: true,
   maxUnits: 6,
+  kinds: DATA_RANGE_DEFAULTS,
+  groups: { own: true, allies: false, enemies: false, picked: true },
+  domes: false,
 };
 
 /** Saved range settings, each checked; what is missing or wrong is the default. */
@@ -56,6 +73,8 @@ export function readRanges(v: unknown): RangeSettings {
   const d = DEFAULT_RANGES;
   const c = (a.classes ?? {}) as Record<string, unknown>;
   const b = (a.bands ?? {}) as Record<string, unknown>;
+  const k = (a.kinds ?? {}) as Record<string, unknown>;
+  const g = (a.groups ?? {}) as Record<string, unknown>;
   return {
     on: a.on === true,
     units: a.units === 'team' || a.units === 'all' ? a.units : 'selected',
@@ -70,5 +89,8 @@ export function readRanges(v: unknown): RangeSettings {
     los: a.los !== false,
     ground: a.ground !== false,
     maxUnits: typeof a.maxUnits === 'number' && a.maxUnits >= 1 ? Math.min(32, Math.round(a.maxUnits)) : d.maxUnits,
+    kinds: Object.fromEntries(DATA_RANGE_KINDS.map((x) => [x, typeof k[x] === 'boolean' ? k[x] : d.kinds[x]])) as Record<DataRangeKind, boolean>,
+    groups: { own: g.own !== false, allies: g.allies === true, enemies: g.enemies === true, picked: g.picked !== false },
+    domes: a.domes === true,
   };
 }
