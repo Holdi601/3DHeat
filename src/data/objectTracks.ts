@@ -50,3 +50,158 @@ export function splitObjectTracks(personIds: Uint32Array, persons: Dictionary, p
   }
   return tracks.size;
 }
+
+/** Metres the level's extent (from the bodies) is widened by around and up and down, as the Siege reader does. */
+export const JUNK_MARGIN_XZ = 25;
+export const JUNK_MARGIN_UP = 12;
+/** Fewer body rows than this give no extent: only the values and the tracks are checked then. */
+const EXTENT_MIN_ROWS = 200;
+/** A coordinate closer to zero than this (and not zero) is no coordinate: an id's bytes read as a float (8.6e-41). */
+const DENORMAL = 1e-30;
+/** Within this many metres of the origin a row is the size of a rotation or an offset, not a place... */
+const NEAR_ORIGIN_M = 1.5;
+/** ...where the bodies never come within this many metres of it. */
+const BODIES_AWAY_M = 5;
+/** Metres a second a drone and a gadget can move (driven or thrown); faster than that to somewhere and back is a spike. */
+const SPEED: Record<string, number> = { drone: 25, gadget: 40 };
+/** A step shorter than this is never a jump. */
+const JUMP_MIN_M = 2;
+/** At most this many rows away before the track is back where it could have got from where it left. */
+const SPIKE_MAX = 12;
+
+export interface ObjectJunkInput {
+  personIds: Uint32Array;
+  pawnIds: Uint32Array;
+  pawnLabels: readonly string[];
+  sessionIds: Uint32Array | null;
+  /** Seconds. */
+  time: Float64Array | null;
+  /** World positions (y up). */
+  px: Float32Array;
+  py: Float32Array;
+  pz: Float32Array;
+  /** World units a metre. */
+  units: number;
+}
+
+/**
+ * Rows of a person's things that are no places, set to NaN so the load drops them: files the Rainbow Six Siege
+ * reader wrote before 0.10 read some packets' other numbers as positions - an id as (8.6e-41, 0, 0), a rotation as
+ * (0.5, -0.5, -0.5) - and a placed gadget flew to the level's corner and back, a drone slid across the map.
+ *
+ * A body's, drone's or gadget's row goes where a coordinate is a denormal, or where it lies within a metre or two of
+ * the origin while the bodies of its match never come near there. A drone's or gadget's row also goes where it lies
+ * outside the bodies' extent (widened by `JUNK_MARGIN_XZ`, `JUNK_MARGIN_UP`), and where its track leaves faster than
+ * the thing moves and comes back within a few rows (a spike). A jump that stays (a gadget picked up and put down
+ * elsewhere) is kept: the tracks' gaps (`gaps.ts`) show it as a jump. Returns how many rows were dropped.
+ */
+export function dropObjectJunk(o: ObjectJunkInput): number {
+  const { personIds, pawnIds, pawnLabels, sessionIds, time, px, py, pz } = o;
+  const units = o.units > 0 ? o.units : 1;
+  const kind = pawnLabels.map((l) => l.trim().toLowerCase());
+  const isObject = kind.map((k) => OBJECT.test(k));
+  const isBody = kind.map((k) => k === 'operator');
+  const n = personIds.length;
+  const session = (r: number) => (sessionIds ? sessionIds[r] : 0);
+  let dropped = 0;
+  const drop = (r: number) => {
+    if (Number.isNaN(px[r])) return;
+    px[r] = NaN;
+    py[r] = NaN;
+    pz[r] = NaN;
+    dropped++;
+  };
+  const tiny = (v: number) => v !== 0 && Math.abs(v) < DENORMAL;
+
+  // Each match's bodies: their extent and how near the origin they come.
+  const bodyRows = new Map<number, number[]>();
+  for (let r = 0; r < n; r++) {
+    if (!isBody[pawnIds[r]]) continue;
+    const x = px[r], y = py[r], z = pz[r];
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z) || tiny(x) || tiny(y) || tiny(z)) continue;
+    const s = session(r);
+    const list = bodyRows.get(s);
+    if (list) list.push(r);
+    else bodyRows.set(s, [r]);
+  }
+  interface Bounds { lo: [number, number, number]; hi: [number, number, number]; near: number }
+  const bounds = new Map<number, Bounds>();
+  for (const [s, rows] of bodyRows) {
+    const pct = (col: Float32Array, p: number) => {
+      const v = Float32Array.from(rows, (r) => col[r]).sort();
+      return v[Math.min(v.length - 1, Math.max(0, Math.round(p * (v.length - 1))))];
+    };
+    // How near the origin the bodies come, their own rows near it left out (those are the same junk).
+    let near = Infinity;
+    for (const r of rows) {
+      const d = Math.hypot(px[r], py[r], pz[r]);
+      if (d >= NEAR_ORIGIN_M * units && d < near) near = d;
+    }
+    const mx = JUNK_MARGIN_XZ * units, my = JUNK_MARGIN_UP * units;
+    bounds.set(s, rows.length >= EXTENT_MIN_ROWS
+      ? { lo: [pct(px, 0.001) - mx, pct(py, 0.001) - my, pct(pz, 0.001) - mx], hi: [pct(px, 0.999) + mx, pct(py, 0.999) + my, pct(pz, 0.999) + mx], near }
+      : { lo: [-Infinity, -Infinity, -Infinity], hi: [Infinity, Infinity, Infinity], near });
+  }
+
+  // Values that are no coordinates, and things outside the level.
+  const tracks = new Map<number, number[]>();
+  for (let r = 0; r < n; r++) {
+    const pw = pawnIds[r];
+    if (!isBody[pw] && !isObject[pw]) continue;
+    const x = px[r], y = py[r], z = pz[r];
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
+    const b = bounds.get(session(r));
+    if (tiny(x) || tiny(y) || tiny(z) || (b && Math.hypot(x, y, z) < NEAR_ORIGIN_M * units && b.near > BODIES_AWAY_M * units)) {
+      drop(r);
+      continue;
+    }
+    if (!isObject[pw]) continue;
+    if (b && (x < b.lo[0] || y < b.lo[1] || z < b.lo[2] || x > b.hi[0] || y > b.hi[1] || z > b.hi[2])) {
+      drop(r);
+      continue;
+    }
+    const key = personIds[r] * 65536 + session(r);
+    const list = tracks.get(key);
+    if (list) list.push(r);
+    else tracks.set(key, [r]);
+  }
+
+  // Spikes on each thing's own track.
+  if (time) {
+    for (const rows of tracks.values()) {
+      if (rows.length < 2) continue;
+      rows.sort((a, b) => time[a] - time[b]);
+      const speed = (SPEED[kind[pawnIds[rows[0]]]] ?? 40) * units;
+      const fast = (a: number, b: number) => {
+        const d = Math.hypot(px[b] - px[a], py[b] - py[a], pz[b] - pz[a]);
+        if (d <= JUMP_MIN_M * units) return false;
+        const dt = Math.abs(time[b] - time[a]);
+        return dt <= 0 || d / dt > speed;
+      };
+      let home = rows[0];
+      let i = 1;
+      while (i < rows.length) {
+        const r = rows[i];
+        if (fast(home, r)) {
+          let back = -1;
+          for (let j = i + 1; j < Math.min(rows.length, i + 1 + SPIKE_MAX); j++) {
+            if (!fast(home, rows[j])) {
+              back = j;
+              break;
+            }
+          }
+          if (back >= 0) {
+            for (let j = i; j < back; j++) drop(rows[j]);
+            i = back;
+            continue;
+          }
+          // A stray first row: the track leaves it too fast and goes on from where it lands.
+          if (home === rows[0] && i + 1 < rows.length && !fast(r, rows[i + 1])) drop(home);
+        }
+        home = r;
+        i++;
+      }
+    }
+  }
+  return dropped;
+}

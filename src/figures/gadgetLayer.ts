@@ -7,7 +7,9 @@
  * row of it says otherwise.
  *
  * Rows whose position is the origin or nowhere near the level (a gadget
- * object before it is placed is written at 0, 0 or far below) are left out.
+ * object before it is placed is written at 0, 0 or far below) are left out,
+ * and so a gadget is never drawn moving: each frame it stands at its latest
+ * row, a jump is a jump.
  *
  * Built once per dataset; a frame walks the gadgets that have started, a few
  * hundred in a match, and adds each as an instance of its figure's mesh.
@@ -39,13 +41,18 @@ interface Index {
 
 const cache = new WeakMap<Dataset, Index | null>();
 
-/** Whether a row's position is a real one: not the origin, not far under it. */
-function placedAt(d: Dataset, row: number): boolean {
+/**
+ * Whether a row's position is a real one: not the origin, not far under it, no coordinate a denormal (an id's
+ * bytes read as a float). Rows that are no places in older Siege conversions (rotations read as positions) are
+ * dropped at load already (`data/objectTracks.ts` `dropObjectJunk`).
+ */
+export function placedAt(d: Pick<Dataset, 'px' | 'py' | 'pz'>, row: number): boolean {
   const x = d.px[row];
   const y = d.py[row];
   const z = d.pz[row];
   if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return false;
   if (Math.abs(x) < 0.01 && Math.abs(z) < 0.01) return false;
+  if ((x !== 0 && Math.abs(x) < 1e-30) || (y !== 0 && Math.abs(y) < 1e-30) || (z !== 0 && Math.abs(z) < 1e-30)) return false;
   return y > -50;
 }
 

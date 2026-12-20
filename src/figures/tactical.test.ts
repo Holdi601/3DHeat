@@ -152,3 +152,15 @@ describe('soldiers by the gun they hold (user test 2026-12-12, T8: classes in th
     expect(new FigureReplay().soldierKind({ ...cs, attrs: [cat('weapon', ['a', 'b'], [0, 1, 0, 1])] } as unknown as Dataset, 0)).toBe('soldier');
   });
 });
+
+describe('placed gadget rows that are no places', () => {
+  it('passes over the origin, far below and denormal coordinates', async () => {
+    const { placedAt } = await import('./gadgetLayer');
+    const d = {
+      px: Float32Array.from([-69, 0.001, -69, 8.6e-41, -63.9]),
+      py: Float32Array.from([6.2, 0.5, -120, 0, 0.95]),
+      pz: Float32Array.from([20.5, 0.002, 20.5, 0, 1e-41]),
+    };
+    expect([0, 1, 2, 3, 4].map((r) => placedAt(d, r))).toEqual([true, false, false, false, false]);
+  });
+});

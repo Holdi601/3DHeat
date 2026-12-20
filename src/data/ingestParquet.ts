@@ -13,7 +13,7 @@ import {
 } from './ingest';
 import { msg, MsgError } from './msg';
 import { geoOfHints, parseHints } from './automap';
-import { splitObjectTracks } from './objectTracks';
+import { dropObjectJunk, splitObjectTracks } from './objectTracks';
 import { asyncBufferFromFile, readParquetColumns, type ColumnRequest } from './parquet';
 import { activeClauses, emptySourceBlock, readSelectedColumns, selectRows, type RowFilterClause, type RowSelection } from './rowFilter';
 import { describeKept } from './columnSource';
@@ -201,7 +201,7 @@ export async function ingestParquet(
     );
   }
 
-  if (objects && person) splitObjectTracks(person.ids, person.dict, objects.pawn.ids, objects.pawn.dict.labels, objects.entity);
+  const split = objects && person ? splitObjectTracks(person.ids, person.dict, objects.pawn.ids, objects.pawn.dict.labels, objects.entity) : 0;
 
   const { px, py, pz } = remapAxesInPlace({ x: rawX, y: rawY, z: rawZ }, mapping, n);
   const time = timeText
@@ -210,6 +210,10 @@ export async function ingestParquet(
       ? timeFromNumbers(timeRaw, timeUnit, n)
       : null;
   const { yaw, pitch } = buildLookFrom(mapping, n, { yawRaw, pitchRaw, dirX, dirY, dirZ });
+  // A player's things whose rows are no places (older Siege conversions): dropped with the rows that have no position.
+  if (split && objects && person) {
+    dropObjectJunk({ personIds: person.ids, pawnIds: objects.pawn.ids, pawnLabels: objects.pawn.dict.labels, sessionIds: session?.ids ?? null, time, px, py, pz, units: mapping.axes.scale || 1 });
+  }
 
   // Nulls decode to NaN, so bad rows are found after the fact rather than during
   // the scan. Compacting them out matters: a NaN position quantises to the world
