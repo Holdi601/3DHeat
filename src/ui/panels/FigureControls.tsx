@@ -5,6 +5,7 @@ import type { SymbolStyle } from '../../render/symbols/affiliation';
 import { Check, Segmented, Select, Slider } from '../controls';
 import { OUTCOME_COLOURS } from '../../vehicle/scene';
 import { OUTCOMES } from '../../vehicle/hits';
+import { MARK_SCALE_MAX, MARK_SCALE_MIN } from '../../figures/hitmarks';
 import { DetailDistanceSetting, ModelDetailSetting, UnitModels } from './UnitModels';
 
 const swatch = (c: readonly number[]) => `rgb(${c.map((v) => Math.round(Math.min(1, v) * 255)).join(',')})`;
@@ -32,6 +33,7 @@ export function FigureControls({ toggle = true }: { toggle?: boolean }) {
   const hitMarks = useStore((s) => s.team.hitMarks);
   const hitMarkSeconds = useStore((s) => s.team.hitMarkSeconds);
   const hitMarkFloat = useStore((s) => s.team.hitMarkFloat);
+  const hitMarkScale = useStore((s) => s.team.hitMarkScale);
   const aimLines = useStore((s) => s.team.aimLines);
   const teams = useStore((s) => s.dataset?.teamLabels ?? null);
   const patchTeam = useStore((s) => s.patchTeam);
@@ -133,7 +135,18 @@ export function FigureControls({ toggle = true }: { toggle?: boolean }) {
                 format={(v) => (v >= 299 ? t('far.hitMarkWhole') : `${num(v, 0)} s`)}
               />
               <Check label={t('far.hitMarkFloat')} checked={hitMarkFloat} onChange={(v) => patchTeam({ hitMarkFloat: v })} title={t('far.hitMarkFloatTitle')} />
+              <Slider
+                label={t('far.hitMarkScale')}
+                hint={t('far.hitMarkScaleTitle')}
+                value={hitMarkScale}
+                min={MARK_SCALE_MIN}
+                max={MARK_SCALE_MAX}
+                logarithmic
+                onChange={(v) => patchTeam({ hitMarkScale: Math.abs(v - 1) < 0.04 ? 1 : v })}
+                format={(v) => `${num(v, v < 10 ? 2 : 1)}×`}
+              />
               <div className="hit-mark-legend looks">
+                <span className="hit-mark-legend-head">{t('far.hitMarkScaleLegend', { scale: num(hitMarkScale, hitMarkScale < 10 ? 2 : 1) })}</span>
                 {(['Hole', 'Splash', 'Gouge', 'Bullet', 'Scorch'] as const).map((l) => (
                   <span key={l}>
                     <span className="hit-look-chip">

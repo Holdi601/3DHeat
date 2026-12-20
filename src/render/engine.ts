@@ -826,6 +826,7 @@ export class Engine {
     eye: [0, 0, 0],
     pixelSize: () => 0,
     units: 1,
+    markScale: 1,
     poseOf: (p, body, out) => this.markPose(p, body, out),
     dataset: null as unknown as Dataset,
   };
@@ -3070,6 +3071,7 @@ export class Engine {
     v.eye = eye;
     v.pixelSize = pixelSize;
     v.units = this.fireView.units;
+    v.markScale = team.hitMarkScale;
     v.dataset = d;
     const ft = this.figureTris;
     const own = ft !== null && ft.data === this.fireTris.data;

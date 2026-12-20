@@ -48,7 +48,7 @@ Figures replace boxes for every unit whose name or type is known (see [Figures](
 | **Drop lines** | on | A line from each unit straight down to the ground, so heights read in 3D. |
 | **Drop lines and labels on weapons** | off | Lines to the ground and labels on missiles and bombs. |
 | **Fires on units** | on | Flames from the moment a unit catches fire until it is put out. Flooding (`flood_on` / `flood_off`, World of Warships) is drawn apart, as blue-white water spraying at the waterline with foam, a blue glow far off: damage over time never looks like a fire or a shell's impact. |
-| **Hits on units** | on | Marks where shots struck (below). **Hits stay**: 1 to 300 seconds, or **Whole life**. **Floating markers**: marks drawn above the surface. |
+| **Hits on units** | on | Marks where shots struck (below). **Hits stay**: 1 to 300 seconds, or **Whole life**. **Floating markers**: marks drawn above the surface. **Hit mark size**: your own size for the marks, 0.25x to 20x the calibre (default 1x); only for you. |
 | **Aim and turret lines** | off | Dashed: where the player looks; solid: where the gun points. |
 | **Buildings** | solid | Solid or see-through buildings, when the level paints them. |
 
@@ -60,7 +60,7 @@ When a unit would be smaller than **Smallest figure on screen**, it can become a
 
 ### Hit marks, wrecks and fires
 
-- **Hit marks** sit on the surface the shot met, at the figure's scale. Their look tells what happened: a hole (got through), a bright splash (did not get through), a gouge (glanced off), a soot star (explosive round). A coloured ring says what it did: killing shot, module destroyed, critical, severe, damage, no damage, hit. Hover a mark for the round's name.
+- **Hit marks** sit on the surface the shot met. Each hole is the round's own calibre at the unit's true scale, whatever size the figure is drawn at (the figure-size setting, the least length on screen, a model pack's figure or a stand-in), so everyone in a session sees the same mark for the same data; only your own **Hit mark size** scales it, and the legend says by how much. Where the data gives no calibre, the tip says *not known* and the mark is drawn at a typical one: 20 mm on aircraft, 75 mm on ground units, 127 mm on ships. Their look tells what happened: a hole (got through), a bright splash (did not get through), a gouge (glanced off), a soot star (explosive round). A coloured ring says what it did: killing shot, module destroyed, critical, severe, damage, no damage, hit. Hover a mark for the round's name.
 - A destroyed unit is drawn **charred** as a wreck from its death until it respawns or is removed; its symbol is crossed out.
 - **Fires** burn on a unit from the moment it catches fire until it is put out.
 - **Turrets** turn to where the data says the gun points (or, without that, where the player looks).

@@ -10,6 +10,8 @@ import { damageLogSteps } from '../../damage/read';
 import { kindFill, partWords } from '../../damage/model';
 import './replay.css';
 import { hitDetailRows } from '../../vehicle/hitText';
+import { markCalibre } from '../../figures/hitmarks';
+import { bodyOf } from '../../data/fires';
 
 const css = (c: readonly number[]) => `rgb(${c.map((v) => Math.round(Math.min(1, v) * 255)).join(',')})`;
 
@@ -66,7 +68,9 @@ export function HitMarkTip() {
       const type = h.ammoType === 'explosive' ? t('far.ammoExplosive') : h.ammoType === 'kinetic' ? t('far.ammoKinetic') : h.ammoType;
       rows.push([t('far.hitAmmo'), [h.ammoName, type, h.ammoBelt].filter(Boolean).join(' · ')]);
     }
-    if (h.calibre !== null) rows.push([t('far.hitCalibre'), `${num(h.calibre, h.calibre < 20 ? 1 : 0)} mm`]);
+    if (h.calibre !== null && h.calibre > 0) rows.push([t('far.hitCalibre'), `${num(h.calibre, h.calibre < 20 ? 1 : 0)} mm`]);
+    // Not in the data: said so, with the size its mark is drawn at (`FALLBACK_CALIBRE_MM`).
+    else rows.push([t('far.hitCalibre'), t('far.hitCalibreUnknown', { mm: num(markCalibre(NaN, bodyOf(h.vehicle || '')), 0) })]);
     // Its type, the part struck and its damage (or that it is unknown), as the data says.
     const detail = hitDetailRows(h);
     rows.push(...detail);

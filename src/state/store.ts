@@ -364,6 +364,8 @@ export interface TeamSettings {
   hitMarkSeconds: number;
   /** A floating marker over each fresh hit as well, facing the eye. */
   hitMarkFloat: boolean;
+  /** This viewer's hit marks times their calibre (1: the round's own width at true scale; `figures/hitmarks.ts` markRadius). Local, never shared. */
+  hitMarkScale: number;
   /** Per vehicle where the data says: where its player looks (dashed) and where its turret's gun points (solid) (render/tactical.ts). */
   aimLines: boolean;
   /**
@@ -498,8 +500,8 @@ function paletteFor(pref: TeamPalettePref, d: Dataset): TeamPaletteId {
 
 const FAR_KEY = 'heat3d.far';
 
-type FarSettings = Pick<TeamSettings, 'farMode' | 'symbolStyle' | 'symbolPx' | 'mySide' | 'symbolOthers' | 'symbolTicks' | 'weaponMarks' | 'hitMarks' | 'hitMarkSeconds' | 'hitMarkFloat' | 'aimLines' | 'modelDetail'>;
-const FAR_DEFAULTS: FarSettings = { modelDetail: 'auto', farMode: 'figure', symbolStyle: 'nato', symbolPx: 28, mySide: -1, symbolOthers: 'hostile', symbolTicks: true, weaponMarks: false, hitMarks: true, hitMarkSeconds: 0, hitMarkFloat: false, aimLines: false };
+type FarSettings = Pick<TeamSettings, 'farMode' | 'symbolStyle' | 'symbolPx' | 'mySide' | 'symbolOthers' | 'symbolTicks' | 'weaponMarks' | 'hitMarks' | 'hitMarkSeconds' | 'hitMarkFloat' | 'hitMarkScale' | 'aimLines' | 'modelDetail'>;
+const FAR_DEFAULTS: FarSettings = { modelDetail: 'auto', farMode: 'figure', symbolStyle: 'nato', symbolPx: 28, mySide: -1, symbolOthers: 'hostile', symbolTicks: true, weaponMarks: false, hitMarks: true, hitMarkSeconds: 0, hitMarkFloat: false, hitMarkScale: 1, aimLines: false };
 
 /** The far-off settings this viewer last had, as the other figure settings, per browser. */
 function savedFar(): FarSettings {
@@ -518,6 +520,7 @@ function savedFar(): FarSettings {
         hitMarks: v.hitMarks !== false,
         hitMarkSeconds: Number.isFinite(v.hitMarkSeconds) ? Math.max(0, Math.min(600, v.hitMarkSeconds)) : FAR_DEFAULTS.hitMarkSeconds,
         hitMarkFloat: v.hitMarkFloat === true,
+        hitMarkScale: Number.isFinite(v.hitMarkScale) ? Math.max(0.25, Math.min(20, v.hitMarkScale)) : FAR_DEFAULTS.hitMarkScale,
         aimLines: v.aimLines === true,
         modelDetail: pick<ModelDetail>(v.modelDetail, ['auto', 'high', 'highest'], FAR_DEFAULTS.modelDetail),
       };
@@ -530,7 +533,7 @@ function savedFar(): FarSettings {
 
 function saveFar(t: TeamSettings): void {
   try {
-    const f: FarSettings = { farMode: t.farMode, symbolStyle: t.symbolStyle, symbolPx: t.symbolPx, mySide: t.mySide, symbolOthers: t.symbolOthers, symbolTicks: t.symbolTicks, weaponMarks: t.weaponMarks, hitMarks: t.hitMarks, hitMarkSeconds: t.hitMarkSeconds, hitMarkFloat: t.hitMarkFloat, aimLines: t.aimLines, modelDetail: t.modelDetail };
+    const f: FarSettings = { farMode: t.farMode, symbolStyle: t.symbolStyle, symbolPx: t.symbolPx, mySide: t.mySide, symbolOthers: t.symbolOthers, symbolTicks: t.symbolTicks, weaponMarks: t.weaponMarks, hitMarks: t.hitMarks, hitMarkSeconds: t.hitMarkSeconds, hitMarkFloat: t.hitMarkFloat, hitMarkScale: t.hitMarkScale, aimLines: t.aimLines, modelDetail: t.modelDetail };
     localStorage.setItem(FAR_KEY, JSON.stringify(f));
   } catch {
     // Private windows and blocked storage: the settings last this session only.

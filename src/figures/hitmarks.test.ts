@@ -4,7 +4,7 @@ import type { Dataset } from '../state/types';
 import { explosiveAmmo, OUTCOMES, type Outcome } from '../vehicle/hits';
 import { OUTCOME_COLOURS } from '../vehicle/scene';
 import { finish, newKit } from './kit';
-import { HitMarkLayer, holeRadius, indexByUnit, lastAtOrBefore, Look, lookOf, type HitMarks, type MarkPose, type MarkView } from './hitmarks';
+import { FALLBACK_CALIBRE_MM, HitMarkLayer, holeRadius, markRadius, indexByUnit, lastAtOrBefore, Look, lookOf, type HitMarks, type MarkPose, type MarkView } from './hitmarks';
 import { fitScale, HitPart, snapToFigure, SNAP_STRIDE } from './snap';
 import { CATALOG } from './catalog';
 import { turretOf } from './turret';
@@ -45,7 +45,7 @@ function marks(list: [number, number, Outcome, boolean, number][]): HitMarks {
   return m;
 }
 
-function view(t: number, seconds: number, session = -1, float = false): MarkView {
+function view(t: number, seconds: number, session = -1, float = false, look: { units?: number; markScale?: number; poseScale?: number } = {}): MarkView {
   return {
     t,
     seconds,
@@ -53,7 +53,8 @@ function view(t: number, seconds: number, session = -1, float = false): MarkView
     session,
     eye: [0, 50, 200],
     pixelSize: () => 0.001,
-    units: 1,
+    units: look.units ?? 1,
+    markScale: look.markScale ?? 1,
     dataset: { attrs: [], count: 0 } as unknown as Dataset,
     poseOf: (p: number, _b: number, o: MarkPose) => {
       if (p < 0) return false;
@@ -67,6 +68,7 @@ function view(t: number, seconds: number, session = -1, float = false): MarkView
       o.u[1] = 1;
       o.u[2] = 0;
       o.row = -1;
+      if (look.poseScale !== undefined) o.scale = look.poseScale;
       return true;
     },
   };
@@ -105,9 +107,42 @@ describe('hit marks', () => {
     expect(lookOf('kill', 1, explosiveAmmo('HEAT-FS'))).toBe(Look.Scorch);
     for (const e of ['explosive', 'HE', 'HESH', 'HEAT', 'SAPHEI', 'ATGM']) expect(explosiveAmmo(e)).toBe(true);
     for (const k of ['kinetic', 'APFSDS', 'APDS', 'APHE', 'APCBC', 'HVAP', '', null]) expect(explosiveAmmo(k)).toBe(false);
-    // Sized by the calibre: a 120 mm hole is ten times a 12 mm one.
+    // Sized by the calibre: a 120 mm hole is ten times a 12 mm one, and its radius is half the calibre.
     expect(holeRadius(120, 0) / holeRadius(12, 0)).toBeCloseTo(10, 5);
+    expect(holeRadius(406, 2)).toBeCloseTo(0.203, 6);
+    expect(holeRadius(5.56, 0)).toBeCloseTo(0.00278, 6);
+    // Not known: the documented fallback by what was hit.
+    expect(holeRadius(NaN, 1)).toBeCloseTo(FALLBACK_CALIBRE_MM[1] / 2000, 6);
+    expect(holeRadius(0, 2)).toBeCloseTo(FALLBACK_CALIBRE_MM[2] / 2000, 6);
     expect(holeRadius(NaN, 1)).toBeLessThan(holeRadius(NaN, 0));
+  });
+
+  it("sizes a mark by its calibre at true scale, the same for every member whatever figure it sits on", () => {
+    // A 152 mm shell on a ship, a World of Warships table (15 m a unit).
+    const units = 1 / 15;
+    expect(markRadius(152, 2, units)).toBeCloseTo(0.076 / 15, 8);
+    // This viewer's own scale, within its bounds.
+    expect(markRadius(152, 2, units, 3)).toBeCloseTo(3 * markRadius(152, 2, units), 8);
+    expect(markRadius(152, 2, units, 1000)).toBeCloseTo(20 * markRadius(152, 2, units), 8);
+    expect(markRadius(152, 2, units, 0.01)).toBeCloseTo(0.25 * markRadius(152, 2, units), 8);
+    const m = marks([[1, 0, 'damage', false, -1]]);
+    m.calibre[0] = 152;
+    m.body[0] = 2;
+    const drawn = (look: { markScale?: number; poseScale?: number }) => {
+      const layer = new HitMarkLayer();
+      const out = new VertexBuffer();
+      expect(layer.build(m, { ...view(10, Infinity, -1, false, { units, ...look }), pixelSize: () => 1e-6 }, out)).toBe(1);
+      return layer.drawn.radius[0];
+    };
+    // Host with the model pack at true size; a member on a stand-in drawn 100 times larger to stay on screen
+    // (or at another figure-size setting): the same mark. Native and web engines both draw this layer.
+    const host = drawn({ poseScale: 1 });
+    expect(drawn({ poseScale: 100 })).toBeCloseTo(host, 9);
+    expect(drawn({ poseScale: 0.4 })).toBeCloseTo(host, 9);
+    // The hole is the calibre; the ring round it (2.75 times) is what the pointer picks.
+    expect(host).toBeCloseTo(markRadius(152, 2, units) * 2.75, 9);
+    // Scaled only by the viewer's own setting.
+    expect(drawn({ poseScale: 100, markScale: 2 })).toBeCloseTo(host * 2, 9);
   });
 
   it("draws an explosive round's blast wider than a kinetic round's splash of the same calibre", () => {

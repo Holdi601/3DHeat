@@ -529,6 +529,8 @@ export interface MarkView {
   pixelSize: (x: number, y: number, z: number) => number;
   /** Data units in a metre. */
   units: number;
+  /** This viewer's marks times their calibre (`TeamSettings.hitMarkScale`; 1: the calibre). */
+  markScale: number;
   poseOf: (person: number, body: FireBody, out: MarkPose) => boolean;
   /** The dataset, for the turret's yaw now. */
   dataset: Dataset;
@@ -545,10 +547,34 @@ export function lastAtOrBefore(time: Float64Array, n: number, t: number): number
   return lo - 1;
 }
 
-/** A mark's hole radius on the figure, m: half the calibre, a little more; a typical one where it is not known. */
+/**
+ * The calibre a mark is drawn at where the data gives none, mm, by what was hit: a 20 mm cannon round on an
+ * aircraft, a 75 mm tank gun round on a ground unit, a 127 mm (5 inch) shell on a ship. The tip says it was not known.
+ */
+export const FALLBACK_CALIBRE_MM: Record<FireBody, number> = { [FireBody.Ground]: 75, [FireBody.Air]: 20, [FireBody.Ship]: 127 };
+
+/** The calibre a mark is drawn at, mm: the data's, else `FALLBACK_CALIBRE_MM`. */
+export function markCalibre(calibre: number, body: number): number {
+  return Number.isFinite(calibre) && calibre > 0 ? calibre : (FALLBACK_CALIBRE_MM[body as FireBody] ?? FALLBACK_CALIBRE_MM[FireBody.Ground]);
+}
+
+/** A mark's hole radius, m: half the calibre (`markCalibre`), the round's own width. */
 export function holeRadius(calibre: number, body: number): number {
-  if (Number.isFinite(calibre) && calibre > 0) return Math.min(0.2, Math.max(0.006, (calibre / 2000) * 1.3));
-  return body === FireBody.Air ? 0.012 : body === FireBody.Ship ? 0.08 : 0.045;
+  return markCalibre(calibre, body) / 2000;
+}
+
+/** The least and most a viewer may scale the marks by (`TeamSettings.hitMarkScale`). */
+export const MARK_SCALE_MIN = 0.25;
+export const MARK_SCALE_MAX = 20;
+
+/**
+ * A mark's hole radius in world units: the calibre at the unit's true scale (`unitsPerMetre`), times this
+ * viewer's own `markScale` (1: the calibre). Never by the figure's drawn size (the figure-size setting, the
+ * least on-screen length, a model pack's figure or a stand-in): every member sees the same mark for the same data.
+ */
+export function markRadius(calibre: number, body: number, unitsPerMetre: number, markScale = 1): number {
+  const k = Number.isFinite(markScale) && markScale > 0 ? Math.min(MARK_SCALE_MAX, Math.max(MARK_SCALE_MIN, markScale)) : 1;
+  return holeRadius(calibre, body) * unitsPerMetre * k;
 }
 
 /** A disc's corners round, unit circle. */
@@ -633,10 +659,9 @@ export class HitMarkLayer {
       p.scale = 1;
       p.row = -1;
       if (!v.poseOf(m.persons[i], m.body[first] as FireBody, p)) continue;
-      const scale = v.units * (p.scale > 0 ? p.scale : 1);
       const ps = v.pixelSize(p.x, p.y, p.z);
       // Every mark of it below a fifth of a pixel, and no floating marker wanted: nothing to see.
-      if (!v.float && m.largest[i] * scale < FAR_PX * ps) continue;
+      if (!v.float && m.largest[i] * v.units * v.markScale < FAR_PX * ps) continue;
       const o = i * 12;
       const q = this.poses;
       q[o] = p.x;
@@ -737,7 +762,9 @@ export class HitMarkLayer {
     this.cy = y;
     this.cz = z;
     // Far off, where its hole would be a fraction of a pixel, a mark is left out: noise, and a cost for nothing.
-    const hole = holeRadius(m.calibre[k], m.body[k]) * scale * (kill ? KILL_SIZE : 1);
+    // Its size by the calibre at true scale, not by the figure's drawn size (`markRadius`).
+    const size = v.units * v.markScale;
+    const hole = markRadius(m.calibre[k], m.body[k], v.units, v.markScale) * (kill ? KILL_SIZE : 1);
     if (placed && hole >= FAR_PX * ps) {
       const nb = m.normal[k * 3 + 1], db = m.dir[k * 3 + 1];
       const nx = fx * na + ux * nb + rx * nc, ny = fy * na + uy * nb + ry * nc, nz = fz * na + uz * nb + rz * nc;
@@ -748,7 +775,7 @@ export class HitMarkLayer {
       const ex = v.eye[0] - x, ey = v.eye[1] - y, ez = v.eye[2] - z;
       if (nx * ex + ny * ey + nz * ez < 0 && reach > 0) this.ghost(x, y, z, ex, ey, ez, reach, Math.max(shown, hole * 2.75), col, alpha);
     }
-    if (float) shown = Math.max(shown, this.marker(x, y, z, v, scale, ps, age, kill, col, alpha));
+    if (float) shown = Math.max(shown, this.marker(x, y, z, v, size, ps, age, kill, col, alpha));
     if (shown <= 0) return;
     const i = this.drawn.count++;
     this.drawn.xyz[i * 3] = this.cx;
