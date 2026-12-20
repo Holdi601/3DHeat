@@ -222,6 +222,8 @@ export class FigureReplay {
   }
   /** Per person, how many times true size it was drawn last frame. */
   readonly drawnScale = new Map<number, number>();
+  /** Each person's figure's length, m, as drawn last frame (where a numbered fire zone burns along it). */
+  readonly drawnLength = new Map<number, number>();
   /** Every figure the last build drew: which box and row it stands for, its figure, where and how big. */
   readonly placed: { box: number; row: number; kind: string; fr: Frame3; scale: number; min: Vec3; max: Vec3 }[] = [];
   /** Per box of the last build, its figure ('' for none) - which are weapons, for their smoke. */
@@ -732,6 +734,7 @@ export class FigureReplay {
     this.tris.reset();
     this.batches.reset();
     this.drawnScale.clear();
+    this.drawnLength.clear();
     this.placed.length = 0;
     this.kindsDrawn.length = count;
     if (this.rest.length < cubes.length) this.rest = new Float32Array(cubes.length);
@@ -833,7 +836,10 @@ export class FigureReplay {
         const need = (o.minPixels * o.pixelSize(cubes[c], cubes[c + 1], cubes[c + 2])) / longest(t);
         if (need > scale) scale = need;
       }
-      if (row >= 0 && d.personId) this.drawnScale.set(d.personId[row], scale / Math.max(1e-9, o.scale));
+      if (row >= 0 && d.personId) {
+        this.drawnScale.set(d.personId[row], scale / Math.max(1e-9, o.scale));
+        this.drawnLength.set(d.personId[row], longest(t));
+      }
       const team: [number, number, number] = wreck ? [-wreck[0], -wreck[1], -wreck[2]] : shown;
       // Ground figures keep level; aircraft and missiles take the pitch, and the roll where the data has one.
       const air = t.anchor === 'centre';

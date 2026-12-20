@@ -3162,12 +3162,14 @@ export class Engine {
       const longest = this.fireF32[i * TRACK_U32 + 4];
       const ps = this.fireView.pixelSize(pose.x, pose.y, pose.z);
       out.scale = Math.max(this.fireFigureScale, longest > 0 ? (this.fireMinPixels * ps) / (longest * this.fireView.units) : 0);
+      out.length = longest > 0 ? longest : NaN;
       return true;
     }
     if (p < 0 || p >= this.fireSeen.length || this.fireSeen[p] !== this.fireStamp) return false;
     const tr = this.liveTracks[this.fireSlot[p]];
     this.poseRow = tr.row;
     out.scale = (this.figureReplay.drawnScale.get(p) ?? 1) * this.fireFigureScale;
+    out.length = this.figureReplay.drawnLength.get(p) ?? NaN;
     // As the figure is placed (`figures/replay.ts`): heading, and the pitch for aircraft; ground figures keep level.
     const yaw = Math.PI - tr.yaw;
     const pitch = body === FireBody.Air && Number.isFinite(tr.pitch) ? tr.pitch : 0;

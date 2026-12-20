@@ -54,6 +54,8 @@ export interface FirePose {
   u: [number, number, number];
   /** Times true size the unit's figure is drawn (kept a few pixels big far off): the fire sits on it as drawn. */
   scale: number;
+  /** The figure's length, m, where known (NaN not): a numbered zone's fire is placed along it. */
+  length?: number;
 }
 
 export interface FireView {
@@ -78,14 +80,24 @@ const SPRAY_CORE: [number, number, number] = [1.3, 1.5, 1.7];
 const FOAM: [number, number, number] = [0.85, 0.95, 1.05];
 const WATER_GLOW: [number, number, number] = [0.25, 0.65, 1.7];
 /** Colours a legend gives fire and flooding (sRGB 0..1): the far glows'. */
-export const FIRE_LEGEND: [number, number, number] = [1, 0.47, 0.08];
-export const FLOOD_LEGEND: [number, number, number] = [0.15, 0.45, 1];
+/** The damage overview's (`DAMAGE_KIND_COLOURS` fire, flooding), so the scene and the panel agree. */
+export const FIRE_LEGEND: [number, number, number] = [255 / 255, 130 / 255, 20 / 255];
+export const FLOOD_LEGEND: [number, number, number] = [40 / 255, 120 / 255, 255 / 255];
+
+/** A hull's length assumed where the figure's is not known, m. */
+export const ZONE_HULL_M = 120;
+
+/** Where along the hull zone `zone` of `zones` is, m forward of the middle: spread over the middle 80 %, zone 1 forward. */
+export function zoneAlong(zone: number, zones: number, length = NaN): number {
+  const l = Number.isFinite(length) && length > 0 ? length : ZONE_HULL_M;
+  return l * (0.4 - (0.8 * (zone - 1)) / Math.max(1, zones - 1));
+}
 
 /** Unit circle for a puff, six triangles round. */
 const RING = Array.from({ length: 7 }, (_, i) => [Math.cos((i * Math.PI) / 3), Math.sin((i * Math.PI) / 3)]);
 
 export class FireLayer {
-  private readonly pose: FirePose = { x: 0, y: 0, z: 0, f: [1, 0, 0], u: [0, 1, 0], scale: 1 };
+  private readonly pose: FirePose = { x: 0, y: 0, z: 0, f: [1, 0, 0], u: [0, 1, 0], scale: 1, length: NaN };
   /** Drawn last frame: in detail, as glows. */
   near = 0;
   far = 0;
@@ -113,12 +125,20 @@ export class FireLayer {
     const p = this.pose;
     const body = f.body[k] as FireBody;
     p.scale = 1;
+    p.length = NaN;
     if (!v.poseOf(f.person[k], body, p)) return false;
     const flood = f.flood && f.flood[k] === 1;
     let a = f.local[k * 3];
     let b = f.local[k * 3 + 1];
     let c = f.local[k * 3 + 2];
-    if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(c)) [a, b, c] = flood ? FLOOD_PLACE : DEFAULT_PLACE[body];
+    if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(c)) {
+      [a, b, c] = flood ? FLOOD_PLACE : DEFAULT_PLACE[body];
+      // A numbered zone (World of Warships' fire and flood zones): its own stretch of the hull, so two fires at once
+      // burn apart. Zone 1 forward, the last aft, the rest evenly between (the game numbers them, it does not name them).
+      const zone = f.zone ? f.zone[k] : 0;
+      const zones = f.zones ? f.zones[flood ? 1 : 0] : 0;
+      if (zone > 0 && zones > 1) a = zoneAlong(zone, zones, p.length);
+    }
     // Water comes in at the waterline, whatever height the hit that let it in struck.
     if (flood) b = Math.min(b, FLOOD_PLACE[1]);
     const m = v.units * (p.scale > 0 ? p.scale : 1);

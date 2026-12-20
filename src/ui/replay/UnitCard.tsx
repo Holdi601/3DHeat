@@ -25,6 +25,8 @@ import { noteAbout } from '../notes/actions';
 import { unitAnchorOf } from '../../notes/capture';
 import { domainOf, wrongForDomain, type Domain } from './kindFields';
 import { damageCountOf, useDamageLog, useDamageUi } from '../damage/DamagePanel';
+import { burningOn, firesSoon, type BurningOn } from '../../data/fires';
+import { burningText } from './burning';
 
 /**
  * The selected unit's live data, top left of the view: the fields the viewer
@@ -106,6 +108,8 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
   const body = useRef<HTMLDivElement>(null);
   const rawBody = useRef<HTMLDivElement>(null);
   const status = useRef<HTMLDivElement>(null);
+  const burning = useRef<HTMLDivElement>(null);
+  const burningScratch = useRef<BurningOn>({ fires: [], floods: [] });
   useLang();
   const index = useSoon(unitsSteps, dataset ? rowsOf(dataset) : null) ?? null;
   const unit = index?.byKey.get(unitKey) ?? null;
@@ -173,6 +177,12 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
               ? ''
               : t(now < unit.spans[0][0] ? 'replay.card.notYet' : 'replay.card.gone');
       if (status.current.textContent !== s) status.current.textContent = s;
+    }
+    if (burning.current) {
+      // Its fires and floods now, each on its part: never counted as hits (`data/fires.ts`).
+      const p = tr ? tr.person : personAt(unit, now);
+      const s = p >= 0 ? burningText(burningOn(firesSoon(dataset), p, now, burningScratch.current)) : '';
+      if (burning.current.textContent !== s) burning.current.textContent = s;
     }
   }, on);
 
@@ -259,6 +269,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
         </label>
       )}
       <div className="uc-status" ref={status} />
+      <div className="uc-burning" ref={burning} />
       <div className="uc-grid" ref={body} />
       {raw && <div className="uc-grid uc-raw" ref={rawBody} />}
       {config && (

@@ -6,6 +6,9 @@ import { Check, Segmented, Select, Slider } from '../controls';
 import { OUTCOME_COLOURS } from '../../vehicle/scene';
 import { OUTCOMES } from '../../vehicle/hits';
 import { MARK_SCALE_MAX, MARK_SCALE_MIN } from '../../figures/hitmarks';
+import { FIRE_LEGEND, FLOOD_LEGEND } from '../../figures/fires';
+import { burningCount, firesSoon } from '../../data/fires';
+import { usePlayhead } from '../replay/hooks';
 import { DetailDistanceSetting, ModelDetailSetting, UnitModels } from './UnitModels';
 
 const swatch = (c: readonly number[]) => `rgb(${c.map((v) => Math.round(Math.min(1, v) * 255)).join(',')})`;
@@ -122,6 +125,7 @@ export function FigureControls({ toggle = true }: { toggle?: boolean }) {
           )}
           <Check label={t('far.weaponMarks')} checked={weaponMarks} onChange={(v) => patchTeam({ weaponMarks: v })} title={t('far.weaponMarksTitle')} />
           <Check label={t('far.fires')} checked={fires} onChange={(v) => patchTeam({ fires: v })} title={t('far.firesTitle')} />
+          {fires && <FireLegend />}
           <Check label={t('far.hitMarks')} checked={hitMarks} onChange={(v) => patchTeam({ hitMarks: v })} title={t('far.hitMarksTitle')} />
           {hitMarks && (
             <>
@@ -172,5 +176,24 @@ export function FigureControls({ toggle = true }: { toggle?: boolean }) {
         </>
       )}
     </>
+  );
+}
+
+/** Fire and flooding apart from the hits: their colours (the damage overview's) and how many burn now over every unit. */
+function FireLegend() {
+  const dataset = useStore((st) => st.dataset);
+  const now = usePlayhead(500);
+  const n = dataset ? burningCount(firesSoon(dataset), now) : { fires: 0, floods: 0 };
+  return (
+    <div className="hit-mark-legend">
+      <span title={t('far.fireLegendTitle')}>
+        <i className="hit-mark-swatch" style={{ background: swatch(FIRE_LEGEND) }} />
+        {t('far.fireLegend', { n: n.fires })}
+      </span>
+      <span title={t('far.floodLegendTitle')}>
+        <i className="hit-mark-swatch" style={{ background: swatch(FLOOD_LEGEND) }} />
+        {t('far.floodLegend', { n: n.floods })}
+      </span>
+    </div>
   );
 }

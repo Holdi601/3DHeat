@@ -327,6 +327,16 @@
   color: var(--warm);
   margin-bottom: 3px;
 }
+/* Fires and floods now: fire's and flooding's colours as the damage overview's, apart from the hits. */
+.unit-card .uc-burning:empty {
+  display: none;
+}
+.unit-card .uc-burning {
+  margin-bottom: 3px;
+  padding-left: 6px;
+  border-left: 3px solid rgb(255, 130, 20);
+  border-image: linear-gradient(rgb(255, 130, 20), rgb(40, 120, 255)) 1;
+}
 .unit-card .uc-look {
   display: flex;
   align-items: center;

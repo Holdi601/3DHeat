@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../state/types';
-import { burningAt, FireBody, firesOf } from './fires';
-import { DEFAULT_PLACE, FireLayer, MAX_NEAR, type FirePose } from '../figures/fires';
+import { burningAt, burningCount, burningOn, FireBody, firesOf, zoneOf } from './fires';
+import { DEFAULT_PLACE, FireLayer, MAX_NEAR, zoneAlong, type FirePose } from '../figures/fires';
+import { burningText } from '../ui/replay/burning';
 import { VertexBuffer } from '../race/geometry';
 
 interface Row {
@@ -172,5 +173,54 @@ describe('fire layer', () => {
     }
     // Low spray, not a column of smoke.
     expect(maxY).toBeLessThan(8);
+  });
+
+  it('burns several zones of one ship at once, each on its own stretch of the hull, and counts them apart', () => {
+    // A World of Warships cruiser: fires in zones 1 and 4 at once, flooding in zone 2 (heat3d-wows 0.11 rows, no impact point).
+    const rows: Row[] = [
+      ...track(0, 60),
+      ...track(1, 60),
+      { p: 0, t: 5, event: 'fire_on', id: 'f1', kind: 'cruiser' },
+      { p: 0, t: 6, event: 'fire_on', id: 'f4', kind: 'cruiser' },
+      { p: 0, t: 7, event: 'flood_on', kind: 'cruiser' },
+      { p: 0, t: 30, event: 'fire_off', id: 'f1' },
+      { p: 0, t: 40, event: 'fire_off', id: 'f4' },
+      { p: 0, t: 45, event: 'flood_off', kind: 'cruiser' },
+      { p: 1, t: 8, event: 'fire_on', id: 'g', kind: 'cruiser' },
+      { p: 1, t: 12, event: 'fire_off', id: 'g' },
+    ];
+    const d = dataset(rows, 2);
+    const sorted = [...rows].sort((a, b) => a.t - b.t);
+    const part = (r: Row) => (r.event === 'fire_on' ? (r.id === 'f1' ? 'fire zone 1' : r.id === 'f4' ? 'fire zone 4' : 'fire zone 2') : '');
+    d.attrs.push(cat('firePart', sorted, part), cat('floodPart', sorted, (r) => (r.event === 'flood_on' ? 'flood zone 2' : '')), cat('floodId', sorted, () => 'w'));
+    const f = firesOf(d);
+    expect(f.count).toBe(4);
+    expect(zoneOf('fire zone 4')).toBe(4);
+    expect(zoneOf('engine')).toBe(0);
+    expect(f.zones).toEqual([4, 2]);
+    // At 10 s: ship 0 has two fires and a flood, ship 1 one fire; the legend counts every unit.
+    const b = burningOn(f, 0, 10);
+    expect(b.fires).toEqual(['fire zone 1', 'fire zone 4']);
+    expect(b.floods).toEqual(['flood zone 2']);
+    expect(burningText(b)).toBe('2 fires (zone 1, zone 4) · 1 flood (zone 2)');
+    expect(burningCount(f, 10)).toEqual({ fires: 3, floods: 1 });
+    expect(burningCount(f, 35)).toEqual({ fires: 1, floods: 1 });
+    expect(burningText(burningOn(f, 0, 50))).toBe('');
+    // Drawn on a 180 m hull: zone 1 well forward, zone 4 well aft, the flood amidships-forward at the waterline.
+    expect(zoneAlong(1, 4, 180)).toBeCloseTo(72, 6);
+    expect(zoneAlong(4, 4, 180)).toBeCloseTo(-72, 6);
+    const out = new VertexBuffer();
+    const at: number[] = [];
+    const pose = (p: number, _b: FireBody, o: FirePose) => {
+      if (p !== 0) return false;
+      Object.assign(o, { x: 0, y: 0, z: 0, f: [1, 0, 0], u: [0, 1, 0], scale: 1, length: 180 });
+      return true;
+    };
+    const layer = new FireLayer();
+    expect(layer.build(f, { t: 10, eye: [0, 30, -80], pixelSize: () => 0.01, units: 1, poseOf: pose }, out)).toBe(3);
+    // The flames' x spread: from about +72 m to about -72 m along the hull.
+    for (let i = 0; i < out.count; i++) at.push(out.data[i * 7]);
+    expect(Math.max(...at)).toBeGreaterThan(60);
+    expect(Math.min(...at)).toBeLessThan(-60);
   });
 });

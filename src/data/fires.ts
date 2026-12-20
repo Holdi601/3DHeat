@@ -42,11 +42,23 @@ export interface Fires {
   body: Uint8Array;
   /** 1 where the span is flooding, not a fire. */
   flood: Uint8Array;
+  /** The part burning or flooding, as the data names it (`firePart` / `floodPart`: a War Thunder module, a World of Warships zone); index into `parts`, -1 not said. */
+  part: Int32Array;
+  parts: string[];
+  /** The game's zone number where the part is a numbered zone (`fire zone 2`), else 0; and the most zones seen per kind (fire, flood). */
+  zone: Uint8Array;
+  zones: [number, number];
   /** The longest span, seconds: how far back from a time a burning span can start. */
   longest: number;
 }
 
-const NONE: Fires = { count: 0, person: new Int32Array(0), from: new Float64Array(0), to: new Float64Array(0), local: new Float32Array(0), body: new Uint8Array(0), flood: new Uint8Array(0), longest: 0 };
+const NONE: Fires = { count: 0, person: new Int32Array(0), from: new Float64Array(0), to: new Float64Array(0), local: new Float32Array(0), body: new Uint8Array(0), flood: new Uint8Array(0), part: new Int32Array(0), parts: [], zone: new Uint8Array(0), zones: [0, 0], longest: 0 };
+
+/** A numbered zone's number in a part's name (`fire zone 3`, `flood zone 1`, `zone 2`), else 0. */
+export function zoneOf(part: string): number {
+  const m = /^(?:(?:fire|flood(?:ing)?)[ _-]?)?zone[ _-]?(\d{1,3})$/i.exec(part.trim());
+  return m ? Math.min(255, Number(m[1])) : 0;
+}
 const cache = new WeakMap<Dataset, Fires>();
 
 function named(d: Dataset, re: RegExp, kind: 'number' | 'category'): AttributeColumn | null {
@@ -117,13 +129,17 @@ export function* firesSteps(d: Dataset): SliceJob<Fires> {
     lx: named(d, new RegExp(`^${w}_?local_?x$`, 'i'), 'number'),
     ly: named(d, new RegExp(`^${w}_?local_?y$`, 'i'), 'number'),
     lz: named(d, new RegExp(`^${w}_?local_?z$`, 'i'), 'number'),
+    part: named(d, new RegExp(`^${w}_?part$`, 'i'), 'category'),
   }));
+  const parts: string[] = [];
+  const partIds = new Map<string, number>();
   const P: number[] = [];
   const F: number[] = [];
   const T: number[] = [];
   const L: number[] = [];
   const B: number[] = [];
   const W: number[] = [];
+  const Q: number[] = [];
   const persons = Math.max(1, d.personLabels.length);
   // Per person: the spans still burning, by fire id (-1 none), oldest first.
   const open: { id: number; k: number; flood: boolean }[] = [];
@@ -157,6 +173,17 @@ export function* firesSteps(d: Dataset): SliceJob<Fires> {
         L.push(x, y, z);
         B.push(kind ? bodyOf(kind.categories![(kind.data as Uint32Array)[r]] ?? '') : flood ? FireBody.Ship : FireBody.Ground);
         W.push(flood ? 1 : 0);
+        const name = c.part ? (c.part.categories![(c.part.data as Uint32Array)[r]] ?? '').trim() : '';
+        let q = -1;
+        if (name) {
+          q = partIds.get(name) ?? -1;
+          if (q < 0) {
+            q = parts.length;
+            parts.push(name);
+            partIds.set(name, q);
+          }
+        }
+        Q.push(q);
         open.push({ id: fid, k: n, flood });
       } else {
         // The span of the same kind it ends: by its id where the data has one, else the oldest.
@@ -184,8 +211,13 @@ export function* firesSteps(d: Dataset): SliceJob<Fires> {
     local: new Float32Array(n * 3),
     body: Uint8Array.from(order, (i) => B[i]),
     flood: Uint8Array.from(order, (i) => W[i]),
+    part: Int32Array.from(order, (i) => Q[i]),
+    parts,
+    zone: Uint8Array.from(order, (i) => (Q[i] >= 0 ? zoneOf(parts[Q[i]]) : 0)),
+    zones: [0, 0],
     longest: 0,
   };
+  for (let k = 0; k < n; k++) out.zones[out.flood[k]] = Math.max(out.zones[out.flood[k]], out.zone[k]);
   order.forEach((i, k) => {
     out.local[k * 3] = L[i * 3];
     out.local[k * 3 + 1] = L[i * 3 + 1];
@@ -218,4 +250,32 @@ export function burningAt(f: Fires, t: number, limit: number, visit: (k: number)
     if (t < f.to[k] && visit(k) !== false) n++;
   }
   return n;
+}
+
+/** What burns and floods on one unit at a time: each span's part name ('' not said), fires and floods apart. */
+export interface BurningOn {
+  fires: string[];
+  floods: string[];
+}
+
+/** The fires and floods on `person` at `t` (`burningOn`), each by its part's name. */
+export function burningOn(f: Fires, person: number, t: number, out: BurningOn = { fires: [], floods: [] }): BurningOn {
+  out.fires.length = 0;
+  out.floods.length = 0;
+  burningAt(f, t, Infinity, (k) => {
+    if (f.person[k] !== person) return false;
+    (f.flood[k] ? out.floods : out.fires).push(f.part[k] >= 0 ? f.parts[f.part[k]] : '');
+  });
+  for (const l of [out.fires, out.floods]) l.reverse();
+  return out;
+}
+
+/** How many fires and floods burn at `t` over every unit. */
+export function burningCount(f: Fires, t: number): { fires: number; floods: number } {
+  let fires = 0, floods = 0;
+  burningAt(f, t, Infinity, (k) => {
+    if (f.flood[k]) floods++;
+    else fires++;
+  });
+  return { fires, floods };
 }
