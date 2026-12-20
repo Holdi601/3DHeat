@@ -1,0 +1,775 @@
+/**
+ * A recording's damage, read from its rows into the one model of `model.ts`:
+ * every hit, blast, fire, flood, crash a unit took, who dealt it with what,
+ * the part it struck and what it did. One pass over the rows (in steps, for
+ * the frame budget), then the rows that tell one thing twice are joined.
+ *
+ * Per game, what the rows say (columns any converter may write are in
+ * `docs/damage-panel.md`):
+ *
+ *   War Thunder    `shot` - the shooter's row naming the unit hit (`otherLife`,
+ *                  `other`): part struck (`hitPartName`), outcome, modules
+ *                  damaged / destroyed, crew hurt, round; `fire_on`/`fire_off`
+ *                  on the burning unit with the part; `hit_critical`,
+ *                  `hit_severe`; `death` with the killer's weapon; `bailout`.
+ *                  No hit points: War Thunder has none.
+ *   DCS (Tacview)  `damage` - the damaged unit's row: `Shooter`, `Weapon`,
+ *                  `WeaponType`, the point; `death`, `crash`, `eject`. No
+ *                  parts, no amount: the recording has neither.
+ *   World of Warships `hurt` - the ship's row: damage and health left;
+ *                  `impact` - the shooter's row naming the ship hit, the
+ *                  point; `damage` with `own` - the recording player's dealt
+ *                  damage (its attacker for the `hurt` of that moment).
+ *   CS2, Valorant, R6, Deadlock, Dota 2: `hurt` - the victim's row, attacker
+ *                  `other`, weapon or ability, body part (`hitgroup`),
+ *                  damage, health left.
+ *   Arma (OCAP)    `hit` / `killed` with `Victim`, `Killer`, `Weapon`.
+ *   Squad, IL-2, World of Tanks, any converter: a victim's `hit` / `damage`
+ *                  / `struck` / `wounded` row.
+ *
+ * Fire, flooding and bleeding are spans (`fire_on` .. `fire_off`, or ticks
+ * of damage with `damageKind` fire / flooding / bleed joined into one span).
+ */
+
+import type { AttributeColumn, Dataset } from '../state/types';
+import type { SliceJob } from '../data/slices';
+import {
+  EMPTY_LOG,
+  isOverTime,
+  kindOfAcmiType,
+  kindOfWeapon,
+  kindWord,
+  worse,
+  type Coverage,
+  type DamageEvent,
+  type DamageKind,
+  type DamageLog,
+  type DamageNote,
+  type DamageResult,
+  type ModuleRow,
+  type ModuleState,
+  type Vec3,
+} from './model';
+
+type Text = (row: number) => string;
+type Num = (row: number) => number;
+
+function find(d: Dataset, names: string[]): AttributeColumn | null {
+  for (const n of names) {
+    const lower = n.toLowerCase();
+    const a = d.attrs.find((c) => c.name.toLowerCase() === lower);
+    if (a) return a;
+  }
+  return null;
+}
+
+function text(d: Dataset, ...names: string[]): Text {
+  const a = find(d, names);
+  if (!a) return () => '';
+  if (a.kind === 'category' && a.categories) {
+    const ids = a.data as Uint32Array;
+    const cats = a.categories;
+    return (r) => cats[ids[r]] ?? '';
+  }
+  const data = a.data as Float32Array;
+  return (r) => (Number.isFinite(data[r]) ? String(data[r]) : '');
+}
+
+const NONE: Num = () => NaN;
+function num(d: Dataset, ...names: string[]): Num {
+  const a = find(d, names);
+  if (!a || a.kind === 'category') return NONE;
+  const data = a.data as Float32Array;
+  return (r) => data[r];
+}
+
+const fin = (v: number): number | null => (Number.isFinite(v) ? v : null);
+const list = (s: string): string[] =>
+  s
+    ? s
+        .split(/[,;|]/)
+        .map((x) => x.trim())
+        .filter(Boolean)
+    : [];
+
+/* The events, by what the row is. */
+const VICTIM_DAMAGE = /^(hurt|player_hurt|damage|damaged|hit|wound|wounded|struck|hit_?part|impact_taken|damage_taken)$/i;
+const SHOOTER_HIT = /^(shot|impact)$/i;
+const FIRE_ON = /^(fire_on|on_fire|burning|fire)$/i;
+const FIRE_OFF = /^(fire_off|fire_out|extinguished)$/i;
+const FLOOD_ON = /^(flood_on|flooding_on|flooding|leak_on)$/i;
+const FLOOD_OFF = /^(flood_off|flooding_off|flood_out|leak_off)$/i;
+const BLEED_ON = /^(bleed_on|bleeding|bleed_start)$/i;
+const BLEED_OFF = /^(bleed_off|bleed_stop|bandaged)$/i;
+const MODULE = /^module_destroyed$/i;
+/** A module's change of state on the unit's own row (World of Warships): `damagePart`, `moduleState`, `value` its health. */
+const MODULE_STATE = /^module$/i;
+const MODULE_STATES: readonly ModuleState[] = ['damaged', 'out', 'destroyed', 'repaired'];
+const MARK = /^hit_(critical|severe)$/i;
+const DEATH = /^(death|dead|destroyed|killed|player_death)$/i;
+const OCAP_HIT = /^(hit|killed)\b(?!\s*→)/i;
+const CRASH = /^crash(ed)?$/i;
+const BAILOUT = /^(bailout|bail_out|bailed_out)$/i;
+const EJECT = /^(eject|ejected)$/i;
+
+/** War Thunder's `hitOutcome` (and Gunner, HEAT, PC!'s): the kind and what it did. */
+const WT_OUTCOME: Record<string, [DamageKind, DamageResult]> = {
+  kill: ['penetration', 'kill'],
+  critical: ['penetration', 'critical'],
+  penetration: ['penetration', 'damage'],
+  nonpenetration: ['nopen', 'none'],
+  ricochet: ['ricochet', 'none'],
+};
+
+/** Seconds round a critical / severe record in which the shooter's hit is the one it means. */
+const MARK_WINDOW = 0.6;
+/** Seconds before a death in which its killer's hit is the killing one. */
+const KILL_WINDOW = 2.5;
+/** Seconds within which a victim's damage row and a shooter's hit row on it are one hit. */
+const JOIN_WINDOW = 0.35;
+/** Seconds between ticks of damage over time that still make one span. */
+const TICK_GAP = 1.6;
+/** Seconds before a fire within which the hit on the unit lit it. */
+const LIT_WINDOW = 1.5;
+
+const STEP_ROWS = 4096;
+
+export function damageLogOf(d: Dataset): DamageLog {
+  const g = damageSteps(d);
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}
+
+const cache = new WeakMap<Dataset, DamageLog>();
+
+/** The dataset's damage log if it has been worked out already, else null (nothing is started). */
+export function damageLogReady(d: Dataset): DamageLog | null {
+  return cache.get(d) ?? null;
+}
+
+/** `damageSteps`, kept per dataset (for `useSoon`). */
+export function* damageLogSteps(d: Dataset): SliceJob<DamageLog> {
+  const had = cache.get(d);
+  if (had) return had;
+  const log = yield* damageSteps(d);
+  cache.set(d, log);
+  return log;
+}
+
+/** Where an event came from, while the rows are read: which side's row, to join the two later. */
+interface Raw extends DamageEvent {
+  side: 'victim' | 'shooter';
+  /** Names to find the victim's / attacker's track by, after the pass. */
+  victimLife: string;
+  attackerLabel: string;
+  dropped?: boolean;
+  /** A tick of damage over time, to join into its span. */
+  tick?: boolean;
+  /** A victim's row was found to tell this hit again. */
+  joined?: boolean;
+}
+
+export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
+  if (!d.count || !find(d, ['event', 'events', 'Event'])) return EMPTY_LOG;
+  const event = text(d, 'event', 'events');
+  const player = text(d, 'player', 'name');
+  const other = text(d, 'other');
+  const life = text(d, 'life');
+  const otherLife = text(d, 'otherLife');
+  const vehicle = text(d, 'Vehicle', 'vehicle');
+  const otherVehicle = text(d, 'otherVehicle');
+  const weaponName = text(d, 'weaponName');
+  const weaponCol = text(d, 'weapon');
+  const ammoName = text(d, 'ammoName');
+  const ammoType = text(d, 'ammoType');
+  const outcome = text(d, 'hitOutcome');
+  const partCol = text(d, 'damagePart', 'hitPartName', 'partName', 'hitgroup', 'hitBone', 'hitZone');
+  const damagedCol = text(d, 'damagedParts');
+  const destroyedCol = text(d, 'destroyedParts');
+  const crewCol = num(d, 'crewDamaged');
+  const amountCol = num(d, 'damage', 'value');
+  const healthCol = num(d, 'health');
+  const kindCol = text(d, 'damageKind');
+  const spanId = text(d, 'fireId', 'floodId', 'spanId');
+  const firePart = text(d, 'firePart', 'floodPart');
+  const fireNode = text(d, 'fireNode');
+  const ownCol = num(d, 'own');
+  const lx = num(d, 'hitLocalX'), ly = num(d, 'hitLocalY'), lz = num(d, 'hitLocalZ');
+  const fx = num(d, 'fireLocalX', 'floodLocalX'), fy = num(d, 'fireLocalY', 'floodLocalY'), fz = num(d, 'fireLocalZ', 'floodLocalZ');
+  const moduleState = text(d, 'moduleState');
+  const gunId = num(d, 'gunId');
+  // Tacview's converter: the shooter, the unit hit, the weapon's type.
+  const acmi = !!find(d, ['Shooter']) && !!find(d, ['Target']);
+  const shooterCol = text(d, 'Shooter');
+  const shooterVehicle = text(d, 'ShooterVehicle');
+  const weaponType = text(d, 'WeaponType');
+  // OCAP: the victim and killer by name.
+  const ocap = !!find(d, ['Victim']) && !!find(d, ['Killer']);
+  const victimCol = text(d, 'Victim');
+  const killerCol = text(d, 'Killer');
+  // Dota 2: the hero hurt and the ability.
+  const heroCol = find(d, ['hero']) ? text(d, 'hero') : null;
+  const abilityCol = find(d, ['inflictor', 'ability']) ? text(d, 'inflictor', 'ability') : null;
+  // Squad: the damage type in `detail`.
+  const detailCol = text(d, 'detail');
+  const matchCol = find(d, ['match']) ? text(d, 'match') : null;
+  const session = d.sessionId;
+  const match: Text = matchCol ?? ((r) => (session ? (d.sessionLabels[session[r]] ?? '') : ''));
+  const time = d.time;
+  const pid = d.personId;
+  const personOf = (r: number) => (pid ? pid[r] : -1);
+  const tOf = (r: number) => (time ? time[r] : 0);
+  const wt = !!find(d, ['hitOutcome', 'hitShell', 'hitPartName']);
+  const wows = !!find(d, ['battleTime']);
+  const game = wt ? 'warthunder' : acmi ? 'tacview' : wows ? 'wows' : find(d, ['hitgroup']) ? 'shooter' : heroCol ? 'dota' : ocap ? 'arma' : '';
+
+  // Who is who: tracks by life, by name and vehicle in a match, by label; each track's last time.
+  const byLife = new Map<string, number>();
+  const byName = new Map<string, number>();
+  const byVehicle = new Map<string, number>();
+  /** Each track's last time per life (`person\0life`). */
+  const lastTime = new Map<string, number>();
+  const nameOf = new Map<number, string>();
+  const vehicleOfP = new Map<number, string>();
+  const labels = new Map<string, number>();
+  d.personLabels.forEach((l, i) => {
+    if (l) labels.set(l, i);
+  });
+
+  const raws: Raw[] = [];
+  const notes: DamageNote[] = [];
+  const marks: { person: number; life: string; time: number; severity: DamageResult; by: string; row: number }[] = [];
+  const modulesLost: { person: number; life: string; time: number; part: string; row: number }[] = [];
+  const open = new Map<string, Raw>();
+  const moduleRows: ModuleRow[] = [];
+
+  const base = (r: number, kind: DamageKind, kindRecorded: boolean): Raw => ({
+    time: tOf(r),
+    end: null,
+    kind,
+    kindRecorded,
+    victimPerson: -1,
+    victim: '',
+    victimVehicle: '',
+    life: '',
+    match: match(r),
+    attackerPerson: -1,
+    attacker: '',
+    attackerVehicle: '',
+    attackerRecorded: true,
+    weapon: '',
+    ammo: '',
+    part: '',
+    damaged: [],
+    destroyed: [],
+    crew: null,
+    amount: null,
+    amountShells: 1,
+    healthAfter: null,
+    result: 'unknown',
+    local: null,
+    row: r,
+    side: 'victim',
+    victimLife: '',
+    attackerLabel: '',
+  });
+  const localAt = (r: number): Vec3 | null => {
+    const x = lx(r), y = ly(r), z = lz(r);
+    return Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z) && (x !== 0 || y !== 0 || z !== 0) ? [x, y, z] : null;
+  };
+  const resultOf = (amount: number | null, health: number | null): DamageResult =>
+    health !== null && health <= 0 ? 'kill' : amount === null ? 'unknown' : amount > 0 ? 'damage' : 'none';
+
+  for (let r = 0; r < d.count; r++) {
+    if (r % STEP_ROWS === STEP_ROWS - 1) yield;
+    const p = personOf(r);
+    const t = tOf(r);
+    const m = match(r);
+    if (p >= 0) {
+      const lf = life(r);
+      const lk = `${p}\u0000${lf}`;
+      lastTime.set(lk, Math.max(lastTime.get(lk) ?? t, t));
+      if (lf && !byLife.has(`${m}\u0000${lf}`)) byLife.set(`${m}\u0000${lf}`, p);
+      const nm = player(r);
+      if (nm && !nameOf.has(p)) nameOf.set(p, nm);
+      if (nm && !byName.has(`${m}\u0000${nm}`)) byName.set(`${m}\u0000${nm}`, p);
+      const v = vehicle(r);
+      if (v && !vehicleOfP.has(p)) vehicleOfP.set(p, v);
+      if (v && !byVehicle.has(`${m}\u0000${v}`)) byVehicle.set(`${m}\u0000${v}`, p);
+    }
+    const ev = event(r);
+    if (!ev || ev === 'position') continue;
+    const kindSaid = kindWord(kindCol(r));
+
+    // Spans: fire, flooding, bleeding, on the unit that burns.
+    const span: DamageKind | null = FIRE_ON.test(ev) ? 'fire' : FLOOD_ON.test(ev) ? 'flooding' : BLEED_ON.test(ev) ? 'bleed' : null;
+    const spanEnd: DamageKind | null = FIRE_OFF.test(ev) ? 'fire' : FLOOD_OFF.test(ev) ? 'flooding' : BLEED_OFF.test(ev) ? 'bleed' : null;
+    if (span) {
+      const e = base(r, span, true);
+      e.victimPerson = p;
+      e.victim = player(r);
+      e.victimVehicle = vehicle(r);
+      e.life = life(r);
+      e.part = firePart(r) || fireNode(r) || partCol(r);
+      e.result = 'damage';
+      const fl: Vec3 = [fx(r), fy(r), fz(r)];
+      e.local = fl.every(Number.isFinite) ? fl : localAt(r);
+      e.weapon = weaponName(r) || weaponCol(r);
+      e.attacker = other(r);
+      raws.push(e);
+      open.set(`${span}\u0000${p}\u0000${spanId(r) || '_'}`, e);
+      continue;
+    }
+    if (spanEnd) {
+      const id = spanId(r) || '_';
+      let key = `${spanEnd}\u0000${p}\u0000${id}`;
+      if (!open.has(key)) {
+        // No id: the oldest of the unit's still open.
+        for (const k of open.keys()) if (k.startsWith(`${spanEnd}\u0000${p}\u0000`)) {
+          key = k;
+          break;
+        }
+      }
+      const e = open.get(key);
+      if (e) {
+        e.end = t;
+        open.delete(key);
+      }
+      continue;
+    }
+    if (MODULE_STATE.test(ev)) {
+      const st = moduleState(r).toLowerCase() as ModuleState;
+      const part = partCol(r);
+      if (part && MODULE_STATES.includes(st)) {
+        const g = gunId(r);
+        moduleRows.push({ time: t, person: p, life: life(r), id: Number.isFinite(g) ? `${part} ${g + 1}` : part, state: st, health: fin(amountCol(r)), row: r });
+      }
+      continue;
+    }
+    if (MODULE.test(ev)) {
+      modulesLost.push({ person: p, life: life(r), time: t, part: partCol(r) || weaponCol(r), row: r });
+      continue;
+    }
+    const mk = MARK.exec(ev);
+    if (mk) {
+      marks.push({ person: p, life: life(r), time: t, severity: 'critical', by: weaponCol(r), row: r });
+      continue;
+    }
+    if (BAILOUT.test(ev) || EJECT.test(ev)) {
+      notes.push({ time: t, what: BAILOUT.test(ev) ? 'bailout' : 'eject', person: p, life: life(r), match: m, by: '', weapon: '', row: r });
+      continue;
+    }
+    if (CRASH.test(ev)) {
+      const e = base(r, 'crash', true);
+      e.victimPerson = p;
+      e.victim = player(r);
+      e.victimVehicle = vehicle(r);
+      e.life = life(r);
+      e.result = 'kill';
+      raws.push(e);
+      continue;
+    }
+    // OCAP's victim rows: who, by whom, with what.
+    if (ocap) {
+      const om = OCAP_HIT.exec(ev);
+      if (om) {
+        const kill = om[1].toLowerCase() === 'killed';
+        const w = weaponCol(r);
+        const e = base(r, kindSaid ?? kindOfWeapon(w), !!kindSaid);
+        e.victimPerson = p;
+        e.victim = victimCol(r) || player(r);
+        e.victimVehicle = vehicle(r);
+        e.attacker = killerCol(r);
+        e.attackerLabel = killerCol(r);
+        e.weapon = w;
+        e.result = kill ? 'kill' : 'damage';
+        e.part = partCol(r);
+        raws.push(e);
+        if (kill) notes.push({ time: t, what: 'death', person: p, life: '', match: m, by: killerCol(r), weapon: w, row: r });
+        continue;
+      }
+    }
+    if (DEATH.test(ev)) {
+      const by = acmi ? shooterCol(r) : ocap ? killerCol(r) : other(r);
+      notes.push({ time: t, what: 'death', person: p, life: life(r), match: m, by, weapon: weaponName(r) || weaponCol(r), row: r });
+      // The death's own kind, where the converter says (World of Warships' death reason): a hit the rows had not.
+      if (kindSaid) {
+        const e = base(r, kindSaid, true);
+        e.victimPerson = p;
+        e.victim = player(r);
+        e.victimVehicle = vehicle(r);
+        e.life = life(r);
+        e.attacker = by;
+        e.attackerLabel = by;
+        e.weapon = weaponName(r) || weaponCol(r);
+        e.result = 'kill';
+        e.tick = true; // joins a hit of the moment rather than counting twice
+        raws.push(e);
+      }
+      continue;
+    }
+    // The shooter's row naming the unit it hit.
+    if (SHOOTER_HIT.test(ev) && (otherVehicle(r) || otherLife(r)) && !acmi) {
+      const w = weaponName(r) || weaponCol(r);
+      const an = ammoName(r);
+      const out = WT_OUTCOME[outcome(r)];
+      const at = ammoType(r);
+      const explosive = /^(he|heat|hesh|hefs|hei|explosive|frag|atgm)/i.test(at.trim());
+      let kind: DamageKind;
+      let recorded = false;
+      if (kindSaid) {
+        kind = kindSaid;
+        recorded = true;
+      } else if (explosive) kind = 'explosion';
+      else if (out) {
+        kind = out[0];
+        recorded = true;
+      } else kind = kindOfWeapon(w, an, at);
+      const e = base(r, kind, recorded);
+      e.side = 'shooter';
+      e.victim = other(r);
+      e.victimVehicle = otherVehicle(r);
+      e.victimLife = otherLife(r);
+      e.attackerPerson = p;
+      e.attacker = player(r);
+      e.attackerVehicle = vehicle(r);
+      e.weapon = w;
+      e.ammo = an || (at && !/^(kinetic|explosive)$/i.test(at) ? at : '');
+      e.part = partCol(r);
+      e.damaged = list(damagedCol(r));
+      e.destroyed = list(destroyedCol(r));
+      e.crew = fin(crewCol(r));
+      e.amount = fin(amountCol(r));
+      e.local = localAt(r);
+      e.result = out ? out[1] : e.amount !== null ? (e.amount > 0 ? 'damage' : 'none') : 'unknown';
+      if (e.destroyed.length) e.result = worse(e.result, 'destroyed');
+      else if (e.damaged.length && e.result === 'unknown') e.result = 'damage';
+      raws.push(e);
+      continue;
+    }
+    // A World of Warships `damage` row of the recording player: damage it dealt.
+    if (wows && /^damage$/i.test(ev) && ownCol(r) === 1) {
+      const e = base(r, kindSaid ?? 'unknown', !!kindSaid);
+      e.side = 'shooter';
+      e.victim = other(r);
+      e.victimVehicle = otherVehicle(r);
+      e.attackerPerson = p;
+      e.attacker = player(r);
+      e.attackerVehicle = vehicle(r);
+      e.amount = fin(amountCol(r));
+      e.part = partCol(r);
+      e.result = resultOf(e.amount, fin(healthCol(r)));
+      e.tick = true; // only names the attacker of the `hurt` of the moment, where there is one
+      raws.push(e);
+      continue;
+    }
+    // World of Warships' `damage` rows are only ever the recording player's dealt damage.
+    if (wows && /^damage$/i.test(ev)) continue;
+    // A victim's row: the damage it took.
+    if (VICTIM_DAMAGE.test(ev)) {
+      if (acmi && !/^damage(d)?$/i.test(ev)) continue; // Tacview's `hit` rows are the weapon's; its `damage` row is the unit's
+      const w = abilityCol?.(r) || weaponName(r) || weaponCol(r) || detailCol(r);
+      const amount = fin(amountCol(r));
+      const health = fin(healthCol(r));
+      let kind: DamageKind;
+      let recorded = false;
+      if (kindSaid) {
+        kind = kindSaid;
+        recorded = true;
+      } else if (acmi) kind = kindOfAcmiType(weaponType(r)) ?? kindOfWeapon(w);
+      else if (abilityCol && abilityCol(r)) kind = 'ability';
+      else kind = kindOfWeapon(w, ammoName(r), ammoType(r));
+      // A World of Tanks shell's later points: rows of their own with no damage, the same moment.
+      if (/^struck$/i.test(ev) && amount === null) {
+        const prev = raws[raws.length - 1];
+        if (prev && prev.row !== r && prev.victimPerson === p && prev.time === t) continue;
+      }
+      const e = base(r, kind, recorded);
+      e.victimPerson = p;
+      e.victim = (heroCol?.(r) && player(r)) || player(r) || heroCol?.(r) || '';
+      e.victimVehicle = heroCol?.(r) || vehicle(r);
+      e.life = life(r);
+      e.attacker = acmi ? shooterCol(r) : other(r);
+      e.attackerLabel = e.attacker;
+      e.attackerVehicle = acmi ? shooterVehicle(r) || otherVehicle(r) : '';
+      e.weapon = w;
+      e.ammo = ammoName(r);
+      e.part = partCol(r);
+      e.damaged = list(damagedCol(r));
+      e.destroyed = list(destroyedCol(r));
+      e.crew = fin(crewCol(r));
+      e.amount = amount;
+      e.healthAfter = health;
+      e.local = localAt(r);
+      e.result = resultOf(amount, health);
+      if (isOverTime(kind)) e.tick = true;
+      raws.push(e);
+    }
+  }
+  yield;
+
+  // Each event's victim and attacker tracks, where the rows only named them.
+  const lookup = (m: string, lifeId: string, name: string, veh: string, label: string): number => {
+    if (lifeId) {
+      const p = byLife.get(`${m}\u0000${lifeId}`);
+      if (p !== undefined) return p;
+    }
+    if (label) {
+      const p = labels.get(label);
+      if (p !== undefined) return p;
+    }
+    if (name) {
+      const p = byName.get(`${m}\u0000${name}`);
+      if (p !== undefined) return p;
+    }
+    if (veh) {
+      const p = byVehicle.get(`${m}\u0000${veh}`);
+      if (p !== undefined) return p;
+    }
+    return -1;
+  };
+  for (const e of raws) {
+    if (e.victimPerson < 0) e.victimPerson = lookup(e.match, e.victimLife, e.victim, e.victimVehicle, '');
+    if (e.attackerPerson < 0 && (e.attacker || e.attackerLabel)) e.attackerPerson = lookup(e.match, '', e.attacker, '', e.attackerLabel);
+    if (!e.victim && e.victimPerson >= 0) e.victim = nameOf.get(e.victimPerson) ?? '';
+    if (!e.victimVehicle && e.victimPerson >= 0) e.victimVehicle = vehicleOfP.get(e.victimPerson) ?? '';
+    if (!e.attackerVehicle && e.attackerPerson >= 0) e.attackerVehicle = vehicleOfP.get(e.attackerPerson) ?? '';
+    if (!e.life && e.victimLife) e.life = e.victimLife;
+    // A fire never put out burns to the last row of the unit's life.
+    if (isOverTime(e.kind) && !e.tick && e.end === null && e.victimPerson >= 0) e.end = lastTime.get(`${e.victimPerson}\u0000${e.life}`) ?? e.time;
+  }
+  yield;
+
+  // By victim, in time order, to join rows that tell one thing twice.
+  const perVictim = new Map<number, Raw[]>();
+  for (const e of raws) {
+    if (e.victimPerson < 0) continue;
+    let l = perVictim.get(e.victimPerson);
+    if (!l) perVictim.set(e.victimPerson, (l = []));
+    l.push(e);
+  }
+  let n = 0;
+  for (const evs of perVictim.values()) {
+    if (++n % 256 === 0) yield;
+    evs.sort((a, b) => a.time - b.time || a.row - b.row);
+    const direct = evs.filter((e) => !isOverTime(e.kind) && !e.tick && e.kind !== 'crash');
+    // The recording player's dealt damage names the attacker of the victim's `hurt` of that moment.
+    for (const e of evs) {
+      if (!(e.tick && e.side === 'shooter')) continue;
+      const hurt = evs.find((h) => h.side === 'victim' && !h.dropped && !h.attacker && Math.abs(h.time - e.time) < 0.05 && (h.amount === null || e.amount === null || Math.abs(h.amount - e.amount) < 0.5));
+      if (hurt) {
+        hurt.attacker = e.attacker;
+        hurt.attackerPerson = e.attackerPerson;
+        hurt.attackerVehicle = e.attackerVehicle;
+        hurt.attackerRecorded = false;
+        if (e.kindRecorded && !hurt.kindRecorded) {
+          hurt.kind = e.kind;
+          hurt.kindRecorded = true;
+        }
+        e.dropped = true;
+      } else {
+        e.tick = false; // no hurt to join: damage dealt in its own right
+      }
+    }
+    // A victim's damage row and the shooter's hit row on it at the same moment: one hit.
+    for (const h of evs) {
+      if (h.side !== 'victim' || h.dropped || h.tick || isOverTime(h.kind) || h.kind === 'crash') continue;
+      const near = (s: Raw) => s.side === 'shooter' && !s.dropped && s.time >= h.time - JOIN_WINDOW && s.time <= h.time + 0.1 && !(h.attacker && s.attacker && h.attacker !== s.attacker);
+      // The shooter's row already holds this booking's damage (the game's own per-shell report): the same hit told twice.
+      const same = h.amount !== null ? direct.find((s) => near(s) && s.amount !== null && !s.joined && Math.abs(s.amount - h.amount!) < 0.5) : undefined;
+      if (same) {
+        same.joined = true;
+        if (same.healthAfter === null) same.healthAfter = h.healthAfter;
+        if (!same.part) same.part = h.part;
+        h.dropped = true;
+        continue;
+      }
+      // The game booked one number for the shells of the moment without one of their own: on the first, said as theirs together.
+      const group = direct.filter((s) => near(s) && s.amount === null);
+      let best: Raw | null = null;
+      for (const s of group) if (!best || Math.abs(s.time - h.time) < Math.abs(best.time - h.time)) best = s;
+      if (!best) continue;
+      best.amountShells = Math.max(1, group.length);
+      best.amount = h.amount;
+      best.healthAfter = h.healthAfter;
+      best.result = worse(best.result === 'unknown' ? 'damage' : best.result, h.result);
+      if (!best.part) best.part = h.part;
+      if (h.kindRecorded && !best.kindRecorded) {
+        best.kind = h.kind;
+        best.kindRecorded = true;
+      }
+      h.dropped = true;
+    }
+    // Ticks of damage over time into their span (`fire_on`), else joined into spans of their own.
+    let last: Raw | null = null;
+    for (const e of evs) {
+      if (!e.tick || e.dropped || e.side === 'shooter') continue;
+      if (!isOverTime(e.kind)) {
+        // A death's own kind: the hit of the moment if there is one, else a kill of its own.
+        const hit = direct.find((h) => !h.dropped && h !== e && Math.abs(h.time - e.time) <= KILL_WINDOW && h.time <= e.time + 0.1);
+        if (hit) e.dropped = true;
+        else e.tick = false;
+        continue;
+      }
+      const span = evs.find((s) => s !== e && !s.tick && s.kind === e.kind && s.time <= e.time + 0.1 && (s.end ?? Infinity) + 0.5 >= e.time);
+      if (span) {
+        span.amount = (span.amount ?? 0) + (e.amount ?? 0);
+        if (e.healthAfter !== null) span.healthAfter = e.healthAfter;
+        if (!span.attacker && e.attacker) {
+          span.attacker = e.attacker;
+          span.attackerPerson = e.attackerPerson;
+        }
+        e.dropped = true;
+        continue;
+      }
+      if (last && last.kind === e.kind && last.attacker === e.attacker && e.time - (last.end ?? last.time) <= TICK_GAP) {
+        last.end = e.time;
+        last.amount = last.amount === null && e.amount === null ? null : (last.amount ?? 0) + (e.amount ?? 0);
+        if (e.healthAfter !== null) last.healthAfter = e.healthAfter;
+        if (e.result === 'kill') last.result = 'kill';
+        e.dropped = true;
+      } else {
+        e.end = e.time;
+        last = e;
+      }
+    }
+    // A fire or flood with no attacker: the hit on the unit just before lit it.
+    for (const e of evs) {
+      if (e.dropped || !isOverTime(e.kind) || e.attacker) continue;
+      let hit: Raw | null = null;
+      for (const h of direct) {
+        if (h.dropped || h.time > e.time + 0.1) continue;
+        if (h.time >= e.time - LIT_WINDOW && (h.attacker || h.attackerVehicle)) hit = h;
+      }
+      if (hit) {
+        e.attacker = hit.attacker;
+        e.attackerPerson = hit.attackerPerson;
+        e.attackerVehicle = hit.attackerVehicle;
+        e.attackerRecorded = false;
+        if (!e.weapon) e.weapon = hit.ammo || hit.weapon;
+      }
+    }
+  }
+  yield;
+
+  // War Thunder's critical / severe records: the shooter's hit nearest in time, else one of its own.
+  for (const mk of marks) {
+    const evs = perVictim.get(mk.person) ?? [];
+    let best: Raw | null = null;
+    for (const h of evs) {
+      if (h.dropped || isOverTime(h.kind) || h.tick) continue;
+      if (h.time < mk.time - MARK_WINDOW || h.time > mk.time + 0.1) continue;
+      if (!best || Math.abs(h.time - mk.time) < Math.abs(best.time - mk.time)) best = h;
+    }
+    if (best) best.result = worse(best.result, mk.severity);
+    else {
+      const e = base(mk.row, 'unknown', false);
+      e.victimPerson = mk.person;
+      e.victim = nameOf.get(mk.person) ?? '';
+      e.victimVehicle = vehicleOfP.get(mk.person) ?? '';
+      e.life = mk.life;
+      // War Thunder writes the shooter's vehicle in `weapon` on these rows.
+      e.attackerVehicle = mk.by;
+      e.attackerRecorded = false;
+      e.result = mk.severity;
+      raws.push(e);
+      if (!perVictim.has(mk.person)) perVictim.set(mk.person, []);
+      perVictim.get(mk.person)!.push(e);
+    }
+  }
+  // Destroyed modules (older War Thunder tables): onto the hit of that moment.
+  for (const ml of modulesLost) {
+    const evs = perVictim.get(ml.person) ?? [];
+    let hit: Raw | null = null;
+    for (const h of evs) if (!h.dropped && !isOverTime(h.kind) && !h.tick && h.time <= ml.time + 0.1 && h.time >= ml.time - 0.6) hit = h;
+    if (hit) {
+      if (ml.part && !hit.destroyed.includes(ml.part)) hit.destroyed.push(ml.part);
+      hit.result = worse(hit.result, 'destroyed');
+    }
+  }
+  // Deaths: the killer's last hit before is the killing one.
+  const seen = new Map<number, number>();
+  const keptNotes: DamageNote[] = [];
+  for (const nt of notes.sort((a, b) => a.time - b.time)) {
+    if (nt.what === 'death') {
+      // `dead` and `death` of one moment (War Thunder writes both): one death.
+      const prev = seen.get(nt.person);
+      if (prev !== undefined && Math.abs(keptNotes[prev].time - nt.time) < 1) {
+        const k = keptNotes[prev];
+        if (!k.by) k.by = nt.by;
+        if (!k.weapon) k.weapon = nt.weapon;
+        continue;
+      }
+      seen.set(nt.person, keptNotes.length);
+    }
+    keptNotes.push(nt);
+  }
+  for (const nt of keptNotes) {
+    if (nt.what !== 'death') continue;
+    const evs = perVictim.get(nt.person) ?? [];
+    let hit: Raw | null = null;
+    for (const h of evs) {
+      if (h.dropped || h.time > nt.time + 0.2 || h.time < nt.time - KILL_WINDOW) continue;
+      if (nt.by && h.attacker && h.attacker !== nt.by && h.attackerLabel !== nt.by) continue;
+      if (!h.tick || isOverTime(h.kind)) hit = h;
+    }
+    if (hit) {
+      hit.result = 'kill';
+      if (!hit.attacker && nt.by) hit.attacker = nt.by;
+    } else if (nt.by || nt.weapon) {
+      // A death with a killer and no hit in the rows: the kill itself, so the summary has it.
+      const e = base(nt.row, kindOfWeapon(nt.weapon), false);
+      e.victimPerson = nt.person;
+      e.victim = nameOf.get(nt.person) ?? '';
+      e.victimVehicle = vehicleOfP.get(nt.person) ?? '';
+      e.life = nt.life;
+      e.attacker = nt.by;
+      e.attackerPerson = lookup(nt.match, '', nt.by, '', nt.by);
+      e.attackerVehicle = e.attackerPerson >= 0 ? (vehicleOfP.get(e.attackerPerson) ?? '') : '';
+      e.weapon = nt.weapon;
+      e.result = 'kill';
+      raws.push(e);
+    }
+  }
+  yield;
+
+  const events: DamageEvent[] = [];
+  for (const e of raws) {
+    if (e.dropped) continue;
+    const { side: _s, victimLife: _v, attackerLabel: _a, dropped: _d, tick: _t, joined: _j, ...out } = e;
+    events.push(out);
+  }
+  events.sort((a, b) => a.time - b.time || a.row - b.row);
+  const byVictim = new Map<number, number[]>();
+  const byAttacker = new Map<number, number[]>();
+  const push = (m: Map<number, number[]>, k: number, i: number) => {
+    if (k < 0) return;
+    let l = m.get(k);
+    if (!l) m.set(k, (l = []));
+    l.push(i);
+  };
+  const byRow = new Map<number, number>();
+  events.forEach((e, i) => {
+    byRow.set(e.row, i);
+    push(byVictim, e.victimPerson, i);
+    if (e.attackerPerson !== e.victimPerson) push(byAttacker, e.attackerPerson, i);
+  });
+  const notesBy = new Map<number, number[]>();
+  keptNotes.forEach((nt, i) => push(notesBy, nt.person, i));
+  moduleRows.sort((a, b) => a.time - b.time);
+  const moduleRowsBy = new Map<number, number[]>();
+  moduleRows.forEach((m, i) => push(moduleRowsBy, m.person, i));
+  const has: Coverage = {
+    amount: events.some((e) => e.amount !== null),
+    health: events.some((e) => e.healthAfter !== null),
+    part: events.some((e) => !!e.part),
+    modules: moduleRows.length > 0 || events.some((e) => e.damaged.length > 0 || e.destroyed.length > 0),
+    attacker: events.some((e) => !!e.attacker || !!e.attackerVehicle),
+    weapon: events.some((e) => !!e.weapon || !!e.ammo),
+    overTime: events.some((e) => isOverTime(e.kind)),
+    point: events.some((e) => e.local !== null),
+  };
+  return { events, notes: keptNotes, byVictim, byAttacker, notesBy, byRow, moduleRows, moduleRowsBy, game, has };
+}

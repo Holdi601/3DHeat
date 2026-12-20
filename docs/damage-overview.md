@@ -1,0 +1,42 @@
+---
+title: Damage overview of a unit
+parent: Replay
+nav_order: 7
+---
+
+# Damage overview of a unit
+
+In **Match** replay, click a unit to open its card, then press **Damage** on the card. The number on the button is how many damage events the unit took. A window opens at the right of the view. It shows how the unit was damaged, and it works in every game whose recording holds damage.
+
+## What it shows
+
+- **Taken / Dealt**: the damage the unit took, or the damage it did to others.
+- **This unit / Every <type> in the loaded matches**: only this unit, or every unit of the same vehicle or ship type in all loaded matches added together.
+- **By type**: each kind of damage (penetration, hit, no penetration, explosion, torpedo, fire, flooding, bleeding...), with a count, the damage where the recording has it, and the seconds a fire or flood lasted. This list is also the legend and the filter: click a type to hide or show it everywhere in the window.
+- **By part hit**: the part or module that was struck, such as `body side`, `citadel` or `head`.
+- **By enemy** (by target when showing Dealt): who did the damage, with their vehicle and the weapons or rounds they used.
+- **Modules now**: each module's state at the playhead (OK, damaged, destroyed, burning, flooding). It changes as the replay plays. Where a local model pack has the unit's damage model, the full module list comes from it.
+- **Timeline**: dots are hits, striped bars are damage over time, ✕ is the unit's death, the white line is the playhead. Click it to jump to that time.
+- **Every event**: one line for each hit, fire, flood, death or bail-out, showing when, the kind, the damage, who did it, with what, where it struck and which modules it damaged or destroyed. Click a line to jump there. Events later than the playhead are dimmed.
+
+**Fire, flooding and bleeding** are always striped (orange, blue, dark red), in the list, in the timeline and on the modules. They never look like an impact. A fire's attacker is shown in italics when the recording does not name one and it comes from the hit just before the fire started. A kind marked `*` was worked out by the viewer, for example from the round's type, because the recording does not state it.
+
+The window starts with one line such as *Not in this recording: how much damage, modules*. That line names everything the game's data does not carry. Nothing is made up to fill those gaps.
+
+The card that opens when you point at a **hit mark** on a figure also shows that one hit's damage, kind, part and modules.
+
+## Per game
+
+| Game | Shows | Not in the data |
+|---|---|---|
+| War Thunder | every hit with the part struck, outcome (penetration, no penetration, ricochet, critical, kill), round, modules damaged and destroyed, crew hurt; fires with the burning module from start to end; bail-outs; deaths with the killer's weapon | hit points (the game has none); repairs are not tied to a unit |
+| DCS World (Tacview converter) | every damaging weapon, its type (missile, bomb, shell), the shooter and their aircraft, where on the unit; crashes, ejections, deaths | how much damage, parts, modules, fires |
+| World of Warships | each shell's impact with the point on the ship, the ship's damage and health left joined onto the impact of that moment, the recording player's dealt damage, deaths | in tables made before the converter's damage fields: hit kind, part, fires and floods (see the converter's notes) |
+| CS2, Valorant, Rainbow Six, Deadlock | each hurt with attacker, weapon, body part, damage and health left; grenades as explosions; molotov fire as one span | modules |
+| Dota 2 | each hurt with attacker, ability, damage and health left | parts, modules |
+| Arma (OCAP) | hits and kills with the shooter and weapon | how much damage, parts |
+| Squad, IL-2, World of Tanks, other converters | each hit the victim's rows hold, with what they carry | depends on the converter |
+
+## For converter authors
+
+A converter fills the overview by writing these optional columns on its event rows: `damageKind` (one of the kinds above), `damagePart`, `damagedParts` / `destroyedParts` (comma lists), `crewDamaged`, `damage` or `value`, `health`, `other` (the attacker on a victim's row), `weapon`, `ammoName`, `hitLocalX/Y/Z`. Fires and floods are rows `fire_on` / `fire_off` and `flood_on` / `flood_off` on the burning unit, with `fireId` / `floodId` and `firePart` / `floodPart`. Damage ticks of a fire or flood may also come as `hurt` rows with `damageKind` set to `fire` or `flooding`. The viewer adds them into one span.

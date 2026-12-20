@@ -4,6 +4,10 @@ import { useAnimationFrame, useEngine } from '../EngineContext';
 import { hitsOf, weaponOf } from '../../vehicle/hits';
 import { OUTCOME_COLOURS } from '../../vehicle/scene';
 import { num, t } from '../../i18n';
+import { rowsOf } from '../../state/lineage';
+import { soon } from '../../data/slices';
+import { damageLogSteps } from '../../damage/read';
+import { kindFill, partWords } from '../../damage/model';
 import './replay.css';
 import { hitDetailRows } from '../../vehicle/hitText';
 
@@ -64,11 +68,26 @@ export function HitMarkTip() {
     }
     if (h.calibre !== null) rows.push([t('far.hitCalibre'), `${num(h.calibre, h.calibre < 20 ? 1 : 0)} mm`]);
     // Its type, the part struck and its damage (or that it is unknown), as the data says.
-    rows.push(...hitDetailRows(h));
-    if (h.modules > 0) rows.push([t('vehicle.card.modules'), String(h.modules)]);
+    const detail = hitDetailRows(h);
+    rows.push(...detail);
+    // What the damage overview's log adds for this hit (asked for once, here on the next hover when not ready): its
+    // kind and part where the row has none, the damage booked on the unit's own row of the moment, modules and crew.
+    const log = soon(damageLogSteps, rowsOf(d));
+    const ei = log instanceof Promise ? undefined : log.value.byRow.get(h.row);
+    const de = ei === undefined || log instanceof Promise ? null : log.value.events[ei];
+    const said = (key: string) => detail.some(([k]) => k === t(key));
+    if (de && !said('vehicle.card.hitType')) rows.push([t('vehicle.card.hitType'), t(`damage.kind.${de.kind}`)]);
+    if (de && de.part && !said('vehicle.card.partStruck')) rows.push([t('vehicle.card.partStruck'), partWords(de.part)]);
+    if (de && de.amount !== null && !said('vehicle.card.damage'))
+      rows.push([t('vehicle.card.damage'), num(de.amount, 0) + (de.amountShells > 1 ? ` ${t('damage.together', { n: de.amountShells })}` : '')]);
+    if (de && de.damaged.length) rows.push([t('damage.state.damaged'), de.damaged.map(partWords).join(', ')]);
+    if (de && de.destroyed.length) rows.push([t('damage.state.destroyed'), de.destroyed.map(partWords).join(', ')]);
+    else if (h.modules > 0) rows.push([t('vehicle.card.modules'), String(h.modules)]);
+    if (de && de.crew) rows.push([t('damage.group.crew'), t('damage.crew', { n: de.crew })]);
     const what = h.killingShot ? t('vehicle.card.killingShot') : t(`vehicle.outcome.${h.outcome}`);
+    const kindChip = de ? `<i class="hit-mark-swatch" style="background:${kindFill(de.kind)}"></i>` : '';
     el.innerHTML =
-      `<div class="hh"><i class="hit-mark-swatch" style="background:${css(OUTCOME_COLOURS[h.outcome])}"></i>${esc(what)} · ${esc(h.victim || h.vehicle)}</div>` +
+      `<div class="hh"><i class="hit-mark-swatch" style="background:${css(OUTCOME_COLOURS[h.outcome])}"></i>${kindChip}${esc(what)} · ${esc(h.victim || h.vehicle)}</div>` +
       `<div class="hg">${rows.map(([k, v]) => `<span>${esc(k)}</span><b>${esc(v)}</b>`).join('')}</div>`;
     el.style.display = '';
   }, on && !!engine);

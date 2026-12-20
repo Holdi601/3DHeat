@@ -45,6 +45,7 @@ import { ReplayExtras } from './ui/replay/ReplayExtras';
 import { ReplayPanel } from './ui/replay/ReplayPanel';
 import { Staged } from './ui/Staged';
 import { UnitCard } from './ui/replay/UnitCard';
+import { DamageWindow } from './ui/damage/DamagePanel';
 import { OverlayBuildStatus, OverlayPanel, useFigureOverlay } from './ui/replay/FigureOverlay';
 import { LeanOverlayPanel } from './ui/overlay/LeanOverlayPanel';
 import { GameOverview, MatchPicker } from './ui/match/MatchPicker';
@@ -741,6 +742,7 @@ function InspectHud() {
     <div className="inspect-hud">
       {showCamera && something && <CameraReadout />}
       <UnitCard />
+      <DamageWindow />
       <PickCard />
       <BreakdownWindow />
       <VersusWindow />

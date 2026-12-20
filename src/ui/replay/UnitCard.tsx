@@ -24,6 +24,7 @@ import { NoteBadge } from '../notes/NoteBadge';
 import { noteAbout } from '../notes/actions';
 import { unitAnchorOf } from '../../notes/capture';
 import { domainOf, wrongForDomain, type Domain } from './kindFields';
+import { damageCountOf, useDamageLog, useDamageUi } from '../damage/DamagePanel';
 
 /**
  * The selected unit's live data, top left of the view: the fields the viewer
@@ -100,6 +101,8 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
   const cardFieldsSea = useReplayStore((s) => s.cardFieldsSea);
   const [config, setConfig] = useState(false);
   const [raw, setRaw] = useState(false);
+  const damageLog = useDamageLog();
+  const damageOpen = useDamageUi((s) => s.unit === unitKey);
   const body = useRef<HTMLDivElement>(null);
   const rawBody = useRef<HTMLDivElement>(null);
   const status = useRef<HTMLDivElement>(null);
@@ -202,6 +205,12 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
               title={following ? t('replay.card.stopTitle') : t('replay.card.followTitle')}
             >
               {following ? t('replay.card.following') : t('replay.card.follow')}
+            </button>
+          )}
+          {!second && (
+            <button className={`small uc-dmg${damageOpen ? ' on' : ''}`} onClick={() => useDamageUi.getState().open(unit.key)} title={t('damage.openTitle')}>
+              {t('damage.open')}
+              {((n) => (n ? <em>{n}</em> : null))(damageCountOf(damageLog, unit))}
             </button>
           )}
           <NoteBadge anchor={`unit:${unit.key}`} />
