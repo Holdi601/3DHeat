@@ -56,6 +56,7 @@ import { CHUNK_KEYS, CHUNK_SHIFT, CHUNK_U32 } from './chunks';
 import { dartIndex, dartMeshes } from '../symbols/darts';
 import { classify, Domain, isEffectDomain, isWeaponDomain, noseOnFlight, packWord } from '../../figures/symbolClass';
 import { markGaps } from '../../data/gaps';
+import { retime } from '../../data/retime';
 import { makeResident } from '../../figures/residency';
 import { modelLru, registerMeshHolder } from '../../figures/meshBudget';
 import { matchIndexSteps } from '../../figures/match';
@@ -609,6 +610,7 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
   const chunkData = new Uint32Array(chunkCount * CHUNK_U32);
   const chunkF = new Float32Array(chunkData.buffer);
   const kept = new Int32Array(samples);
+  let keptTime = new Float64Array(256);
   const gapMark = new Uint8Array(samples);
   let chunkAt = 0;
   const keysA = new Uint32Array(keys * KEY_U32);
@@ -657,19 +659,24 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
     const tStep = Math.max(t1k - t0k, 1e-6) / STEPS;
     let m = 0;
     for (let k = a; k < b; k++) if (keep[k]) kept[m++] = rows[k];
+    // Each key's time evened out where the recording stamped it late or early, as the motion model's (`data/retime.ts`).
+    if (keptTime.length < m) keptTime = new Float64Array(Math.max(m, keptTime.length * 2));
+    retime(kept, m, time, px, py, pz, units, keptTime);
+    t0k = keptTime[0];
+    t1k = keptTime[m - 1];
     const firstChunk = chunkAt;
     let lastQt = -1;
     for (let n = 0; n < m; n++) {
       const r = kept[n];
       if (n % CHUNK_KEYS === 0) {
-        chunkSpan(px, py, pz, time, kept, n, Math.min(m, n + CHUNK_KEYS), chunkF, chunkAt);
+        chunkSpan(px, py, pz, keptTime, kept, n, Math.min(m, n + CHUNK_KEYS), chunkF, chunkAt);
         chunkAt += CHUNK_U32;
         lastQt = -1;
       }
       const c = chunkAt - CHUNK_U32;
       const st = chunkF[c + 3];
       // A step apart at least, so no two keys share a time (the samples are 1 ms apart at least).
-      const qt = Math.min(STEPS, Math.max(lastQt + 1, q16(time[r], chunkF[c + 4], chunkF[c + 5])));
+      const qt = Math.min(STEPS, Math.max(lastQt + 1, q16(keptTime[n], chunkF[c + 4], chunkF[c + 5])));
       lastQt = qt;
       const o2 = key * KEY_U32;
       keysA[o2] = (q16(px[r], chunkF[c], st) | (q16(py[r], chunkF[c + 1], st) << 16)) >>> 0;
@@ -865,7 +872,8 @@ const q16 = (v: number, o: number, st: number) => Math.max(0, Math.min(STEPS, Ma
  * float32 the GPU reads: the low corner and the first time as the data has
  * them, and steps just big enough for 16 bits to reach across.
  */
-function chunkSpan(px: ArrayLike<number>, py: ArrayLike<number>, pz: ArrayLike<number>, time: ArrayLike<number>, kept: Int32Array, from: number, to: number, out: Float32Array, o: number): void {
+/** A chunk's span: its keys' (`kept`, rows) positions, and their times (`keptTime`, by key, as `retime` gave them). */
+function chunkSpan(px: ArrayLike<number>, py: ArrayLike<number>, pz: ArrayLike<number>, keptTime: ArrayLike<number>, kept: Int32Array, from: number, to: number, out: Float32Array, o: number): void {
   let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
   for (let n = from; n < to; n++) {
     const r = kept[n];
@@ -880,8 +888,8 @@ function chunkSpan(px: ArrayLike<number>, py: ArrayLike<number>, pz: ArrayLike<n
   out[o + 1] = y0;
   out[o + 2] = z0;
   out[o + 3] = (Math.max(x1 - out[o], y1 - out[o + 1], z1 - out[o + 2], 1e-6) / STEPS) * (1 + 1e-6);
-  out[o + 4] = time[kept[from]];
-  out[o + 5] = (Math.max(time[kept[to - 1]] - out[o + 4], 1e-6) / STEPS) * (1 + 1e-6);
+  out[o + 4] = keptTime[from];
+  out[o + 5] = (Math.max(keptTime[to - 1] - out[o + 4], 1e-6) / STEPS) * (1 + 1e-6);
 }
 
 /** Where the span of key `j` of the track at u32 offset `b` is: its chunk's, else the track's own (slots 8-13). */

@@ -40,6 +40,7 @@ import { poseFrame } from './kit';
 import { markSlicePending, sliced, type SliceJob } from '../data/slices';
 import { heightsSettling } from '../state/lineage';
 import { gapFade, markGaps } from '../data/gaps';
+import { retime } from '../data/retime';
 
 /** Above this many rows nothing is precomputed: the cursor's straight lines are used. */
 const ROW_LIMIT = 8_000_000;
@@ -340,6 +341,19 @@ export class MotionModel {
     for (let k = 0; k < n; k++) {
       if ((k & (ROWS_A_STEP - 1)) === 0) yield;
       times[k] = t[knots[k]];
+    }
+    // Each knot's time evened out where the recording stamped it late or early (`data/retime.ts`); the positions as they are.
+    let even = new Float64Array(256);
+    for (let p = 0; p < persons; p++) {
+      const a = start[p];
+      const b = start[p + 1];
+      if ((since += b - a) > ROWS_A_STEP) {
+        since = 0;
+        yield;
+      }
+      if (b - a < 7) continue;
+      if (even.length < b - a) even = new Float64Array(Math.max(b - a, even.length * 2));
+      if (retime(knots.subarray(a, b), b - a, t, px, py, pz, this.units, even)) times.set(even.subarray(0, b - a), a);
     }
     this.times = times;
 
@@ -876,6 +890,9 @@ export class MotionRefiner {
       const row = rows[r];
       const p = row >= 0 ? d.personId[row] : -1;
       if (p >= 0 && m.hasEvents && m.start[p] === m.start[p + 1]) continue;
+      // Not seen yet: its rows so far are what it fired and where that struck (a World of Warships ship out of
+      // sight fires on the recording player), never where it is. Left out until its first position.
+      if (p >= 0 && m.hasEvents && t < m.times[m.start[p]]) continue;
       // Over and gone on as another track of the same unit.
       if (p >= 0 && t >= m.next[p]) continue;
       // Hidden in a gap in its samples, once faded out (`data/gaps.ts`).

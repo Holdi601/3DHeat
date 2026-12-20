@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../../state/types';
 import { FLAG_GAPS, gpuTrackStore, TRACK_U32, type GpuTrackStore } from './store';
+import { retime } from '../../data/retime';
 import { coreTracksRequest, coreTrackTable, CORE_HEAD_U32, parseCoreKeys, PERSON_U32 } from './coreKeys';
 
 const dir = join(__dirname, '..', '..', '..', 'native', 'vectors', 'tracks');
@@ -41,14 +42,15 @@ interface Row {
   ev: number;
 }
 
-const PERSONS = 18;
+const PERSONS = 19;
 const SHARED = 10;
 
 /**
  * Rows of every kind the keys care about: long circling flights (many chunks, attitudes), held
  * samples, doubled times, a gap, rows with no position, a shared name, a person with no rows and
  * one with a single row, shots and impacts (not own positions), NaN pitch and roll, a parked unit
- * sampled seldom, a theatre far from the origin, a slow walker.
+ * sampled seldom, a theatre far from the origin, a slow walker, a ship whose times came bunched
+ * (`data/retime.ts` evens them).
  */
 function rows(): Row[] {
   const r = rng(7);
@@ -91,6 +93,8 @@ function rows(): Row[] {
   for (let k = 0; k < 400; k++) put(16, 3 + k * 0.1, 250000 + k * 30 + r(), 8000 + r() * 3, -180000 - k * 12, 2, 0.05, 40 * Math.sin(k / 9));
   // A slow walker with jittered times.
   for (let k = 0; k < 300; k++) put(17, k * 0.5 + r() * 0.01, k * 0.6 + r() * 0.05, 0.2 * r(), 30 + k * 0.1, k * 0.01, 0, 0);
+  // A ship at an even pace whose samples were stamped when they arrived: every third one late, the next close behind.
+  for (let k = 0; k < 240; k++) put(18, 2 + k * 0.14 + (k % 3 === 1 ? 0.1 : k % 3 === 2 ? 0.02 : 0), 400 + k * 0.3, 0, -300 + k * 0.1 + 0.02 * Math.sin(k / 7), 1.2, 0, 0);
   out.sort((a, b) => a.t - b.t || a.p - b.p);
   return out;
 }
@@ -229,6 +233,15 @@ describe('GPU tracks: the core keys vectors', () => {
   const ev = Uint32Array.from(rs, (r) => r.ev);
   const roll = Float32Array.from(rs, (r) => r.roll);
   const file = rowsFile(dataset(rs), roll, ev);
+
+  it('hold the core to the evened times too: the bunched ship\'s are moved (`data/retime.ts`)', () => {
+    const rs = rows().filter((r) => r.p === 18);
+    const n = rs.length;
+    const out = new Float64Array(n);
+    const t = Float32Array.from(rs, (r) => r.t);
+    const moved = retime(Array.from({ length: n }, (_, i) => i), n, t, Float32Array.from(rs, (r) => r.x), new Float32Array(n), Float32Array.from(rs, (r) => r.z), 1, out);
+    expect(moved).toBeGreaterThan(n / 4);
+  });
 
   it('rows on disk are the generator`s', () => {
     const p = join(dir, 'rows.bin');

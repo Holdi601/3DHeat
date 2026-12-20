@@ -498,8 +498,149 @@ fn span_of(rows: &[u32], keep: &[u8], c: &Cols) -> Option<([f32; 6], f32, f32)> 
     Some(([x0 as f32, y0 as f32, z0 as f32, step as f32, t0 as f32, t_step as f32], t0 as f32, t1 as f32))
 }
 
+/// `retime` (`src/data/retime.ts`): each kept key's time evened out where the recording stamped it late
+/// or early (bunched packets), from its neighbours' pace along the track. Same arithmetic in the same
+/// order as the page's, so the keys match bit for bit.
+const RETIME_SIDE: usize = 3;
+const RETIME_BREAK_S: f64 = 1.5;
+const RETIME_FIT: f64 = 0.2;
+const RETIME_MOST: f64 = 1.5;
+const RETIME_LEAST: f64 = 0.25;
+const RETIME_PACE: f64 = 1.5;
+const RETIME_MOVING: f64 = 0.05;
+const RETIME_PASSES: usize = 2;
+
+fn retime(kept: &[u32], c: &Cols, units: f64) -> Vec<f64> {
+    let n = kept.len();
+    let mut out: Vec<f64> = kept.iter().map(|&r| c.t(r)).collect();
+    if n < 2 * RETIME_SIDE + 1 {
+        return out;
+    }
+    let mut s = vec![0.0f64; n];
+    for i in 1..n {
+        let (a, b) = (kept[i - 1], kept[i]);
+        s[i] = s[i - 1] + js_hypot3(c.x(b) - c.x(a), c.y(b) - c.y(a), c.z(b) - c.z(a));
+    }
+    for _ in 0..RETIME_PASSES {
+        let was = out.clone();
+        even_pass(&was, &s, RETIME_MOVING * units, &mut out);
+    }
+    out
+}
+
+struct Line {
+    slope: f64,
+    ms: f64,
+    mt: f64,
+    scatter: f64,
+    worst: usize,
+}
+
+fn retime_line(time: &[f64], s: &[f64], a: usize, b: usize, used: &[bool]) -> Option<Line> {
+    let (mut m, mut ms, mut mt) = (0.0f64, 0.0f64, 0.0f64);
+    for k in a..=b {
+        if !used[k - a] {
+            continue;
+        }
+        ms += s[k];
+        mt += time[k];
+        m += 1.0;
+    }
+    if m < 3.0 {
+        return None;
+    }
+    ms /= m;
+    mt /= m;
+    let (mut sst, mut sss) = (0.0f64, 0.0f64);
+    for k in a..=b {
+        if !used[k - a] {
+            continue;
+        }
+        let ds = s[k] - ms;
+        sst += ds * (time[k] - mt);
+        sss += ds * ds;
+    }
+    if !(sss > 0.0) {
+        return None;
+    }
+    let slope = sst / sss;
+    let (mut scatter, mut worst, mut far) = (0.0f64, 0usize, -1.0f64);
+    for k in a..=b {
+        if !used[k - a] {
+            continue;
+        }
+        let e = (time[k] - (mt + slope * (s[k] - ms))).abs();
+        scatter += e * e;
+        if e > far {
+            far = e;
+            worst = k;
+        }
+    }
+    Some(Line { slope, ms, mt, scatter: (scatter / m).sqrt(), worst })
+}
+
+fn even_pass(time: &[f64], s: &[f64], moving: f64, out: &mut [f64]) {
+    let n = time.len();
+    let mut last = f64::NEG_INFINITY;
+    let mut used = [false; 2 * RETIME_SIDE + 1];
+    for i in 0..n {
+        let own = time[i];
+        let mut t = own;
+        let (mut a, mut b) = (i, i);
+        while a > 0 && i - a < RETIME_SIDE && time[a] - time[a - 1] < RETIME_BREAK_S {
+            a -= 1;
+        }
+        while b < n - 1 && b - i < RETIME_SIDE && time[b + 1] - time[b] < RETIME_BREAK_S {
+            b += 1;
+        }
+        let count = b - a;
+        if i >= a + 2 && b >= i + 2 {
+            let usual = (time[b] - time[a]) / count as f64;
+            let (mut lo, mut hi) = (f64::INFINITY, 0.0f64);
+            for k in a + 1..=b {
+                let step = s[k] - s[k - 1];
+                if step < lo {
+                    lo = step;
+                }
+                if step > hi {
+                    hi = step;
+                }
+            }
+            if usual > 0.0 && (s[b] - s[a]) / count as f64 > moving && lo > 0.0 && hi < RETIME_PACE * lo {
+                for k in a..=b {
+                    used[k - a] = k != i;
+                }
+                let mut fit = retime_line(time, s, a, b, &used);
+                if let Some(f) = &fit {
+                    if f.scatter >= RETIME_FIT * usual && count >= 5 {
+                        used[f.worst - a] = false;
+                        fit = retime_line(time, s, a, b, &used);
+                    }
+                }
+                if let Some(f) = fit {
+                    if f.slope > 0.0 && f.scatter < RETIME_FIT * usual {
+                        let even = f.mt + f.slope * (s[i] - f.ms);
+                        let off = (even - own).abs();
+                        if off >= RETIME_LEAST * usual && off < RETIME_MOST * usual {
+                            t = even;
+                        }
+                    }
+                }
+            }
+        }
+        if !(t > last + 1e-3) || (i + 1 < n && !(t < time[i + 1] - 1e-3)) {
+            t = own;
+        }
+        if !(t > last + 1e-3) {
+            t = last + 1e-3;
+        }
+        out[i] = t;
+        last = t;
+    }
+}
+
 /// `chunkSpan`: the span of kept rows `kept[from..to]` into `out` (float32 bits).
-fn chunk_span(kept: &[u32], c: &Cols, out: &mut [u32]) {
+fn chunk_span(kept: &[u32], times: &[f64], c: &Cols, out: &mut [u32]) {
     let (mut x0, mut y0, mut z0, mut x1, mut y1, mut z1) = (f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
     for &r in kept {
         x0 = js_min(x0, c.x(r));
@@ -511,8 +652,8 @@ fn chunk_span(kept: &[u32], c: &Cols, out: &mut [u32]) {
     }
     let (ox, oy, oz) = (f32r(x0), f32r(y0), f32r(z0));
     let st = (js_max(js_max(js_max(x1 - ox, y1 - oy), z1 - oz), 1e-6) / STEPS) * (1.0 + 1e-6);
-    let t0 = f32r(c.t(kept[0]));
-    let ts = (js_max(c.t(kept[kept.len() - 1]) - t0, 1e-6) / STEPS) * (1.0 + 1e-6);
+    let t0 = f32r(times[0]);
+    let ts = (js_max(times[times.len() - 1] - t0, 1e-6) / STEPS) * (1.0 + 1e-6);
     out[0] = (ox as f32).to_bits();
     out[1] = (oy as f32).to_bits();
     out[2] = (oz as f32).to_bits();
@@ -526,17 +667,18 @@ fn chunk_span(kept: &[u32], c: &Cols, out: &mut [u32]) {
 fn fill_person(rows: &[u32], keep: &[u8], c: &Cols, inp: &TrackInput, units: f64, keys_a: &mut [u32], keys_b: &mut [u32], chunks: &mut [u32]) -> bool {
     let kept: Vec<u32> = rows.iter().zip(keep).filter(|(_, &k)| k != 0).map(|(&r, _)| r).collect();
     let m = kept.len();
+    let times = retime(&kept, c, units);
     let mut last_qt = -1.0f64;
     for n in 0..m {
         let r = kept[n];
         let ci = (n / CHUNK_KEYS) * CHUNK_U32;
         if n % CHUNK_KEYS == 0 {
-            chunk_span(&kept[n..(n + CHUNK_KEYS).min(m)], c, &mut chunks[ci..ci + CHUNK_U32]);
+            chunk_span(&kept[n..(n + CHUNK_KEYS).min(m)], &times[n..(n + CHUNK_KEYS).min(m)], c, &mut chunks[ci..ci + CHUNK_U32]);
             last_qt = -1.0;
         }
         let f = |k: usize| f32::from_bits(chunks[ci + k]) as f64;
         let st = f(3);
-        let qt = js_min(STEPS, js_max(last_qt + 1.0, q16(c.t(r), f(4), f(5))));
+        let qt = js_min(STEPS, js_max(last_qt + 1.0, q16(times[n], f(4), f(5))));
         last_qt = qt;
         keys_a[n * 2] = js_u(q16(c.x(r), f(0), st)) | (js_u(q16(c.y(r), f(1), st)) << 16);
         keys_a[n * 2 + 1] = js_u(q16(c.z(r), f(2), st)) | (js_u(qt) << 16);
