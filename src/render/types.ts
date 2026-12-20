@@ -1228,5 +1228,7 @@ export interface GpuTracksParams {
   /** A symbol's size on screen, px. */
   symbolPx?: number;
   /** Drop lines under weapons in flight too. */
-  weaponDrops?: boolean;
+weaponDrops?: boolean;
+  /** Units out of sight are held where last seen, whole, rather than faded out (`TeamSettings.fogMode` 'off'). */
+  fogOff?: boolean;
 }

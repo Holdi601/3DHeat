@@ -204,7 +204,7 @@ describe('GPU tracks', () => {
 
   it('draw trails and drop lines on WebGL2 as the WebGPU place shader writes them', () => {
     // WebGPU: the drop line after the trail's pieces, from the unit to the floor, 0.55 fading to 0.15.
-    expect(PLACE_WGSL).toContain('let drop = u.m.z != 0u && P.y - floorY >= 1.0 && !noDrop;');
+    expect(PLACE_WGSL).toContain('let drop = (u.m.z & 1u) != 0u && P.y - floorY >= 1.0 && !noDrop;');
     expect(PLACE_WGSL).toContain('trail[v + 2u] = vec4<f32>(P.x, floorY, P.z, 1.0);');
     // WebGL2: one instance a placed track, the same number of pieces and the drop line last.
     expect(TRAIL_SEGMENTS_GL).toBe(48);

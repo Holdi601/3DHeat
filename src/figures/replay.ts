@@ -130,6 +130,8 @@ export interface FigureReplayOptions {
   time?: number;
   /** Far off (`render/symbols/lod.ts`): 0 figure, 1 arrow, 2 symbol; absent: figures only. */
   farMode?: number;
+  /** Units out of sight are held where last seen rather than faded out (`TeamSettings.fogMode` 'off'). */
+  fogOff?: boolean;
   /** Below this many pixels long at true size a unit is a symbol. */
   symbolThreshold?: number;
   symbolPx?: number;
@@ -826,9 +828,10 @@ export class FigureReplay {
           yaw = seen.yaw;
         }
       }
-      // Fading out where its samples have a gap (`data/gaps.ts`); hidden in it, the motion model leaves its box out.
+      // Fading out where it is out of sight (a gap in its samples, or past its last position: `data/gaps.ts`); hidden
+      // there, the motion model leaves its box out.
       const gm = o.time !== undefined && row >= 0 && d.personId ? MotionModel.of(d) : null;
-      const fade = gm && gm.gapCount ? gm.fadeAt(d.personId![row], o.time!) : 1;
+      const fade = gm ? gm.fadeAt(d.personId![row], o.time!, o.fogOff) : 1;
       if (fade <= 0) continue;
       // How it is drawn by its size on screen (`render/symbols/lod.ts`).
       const ps = o.pixelSize ? o.pixelSize(cubes[c], cubes[c + 1], cubes[c + 2]) : 0;

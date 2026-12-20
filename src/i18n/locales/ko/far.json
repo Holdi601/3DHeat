@@ -51,5 +51,12 @@
   "far.ammoKinetic": "운동에너지탄",
   "far.aimLines": "시선 및 포탑 선",
   "far.aimLinesTitle": "각 차량에서, 데이터가 있는 경우 플레이어가 보는 방향(점선)과 포탑 포가 가리키는 방향(실선)을 표시합니다.",
-  "far.aimLinesLegend": "점선: 플레이어가 보는 방향. 실선: 포; 데이터에 포탑이 없어 조준을 따르는 경우 흐리게 표시."
+  "far.aimLinesLegend": "점선: 플레이어가 보는 방향. 실선: 포; 데이터에 포탑이 없어 조준을 따르는 경우 흐리게 표시.",
+  "far.fog": "Out of sight",
+  "far.fogFade": "Fade",
+  "far.fogFadeTitle": "A unit out of sight (no samples for a while, or only heard of: firing, being hit) fades out where it was and is drawn again where it is seen next, without sliding over.",
+  "far.fogLastKnown": "Last known",
+  "far.fogLastKnownTitle": "As Fade, and a dashed ring in its side's colour stays where it was last seen, with an arrow the way it was heading, fainter the longer ago.",
+  "far.fogOff": "Keep",
+  "far.fogOffTitle": "Units stay drawn through gaps in their samples, moved along the curve between them, as before."
 }

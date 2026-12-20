@@ -51,5 +51,12 @@
   "far.ammoKinetic": "κινητικό",
   "far.aimLines": "Γραμμές βλέμματος και πυργίσκου",
   "far.aimLinesTitle": "Από κάθε όχημα: πού κοιτάζει ο παίκτης του (διακεκομμένη) και πού στοχεύει το πυροβόλο του πυργίσκου (συνεχής), όπου το λένε τα δεδομένα.",
-  "far.aimLinesLegend": "Διακεκομμένη: πού κοιτάζει ο παίκτης. Συνεχής: το πυροβόλο· αχνή όπου τα δεδομένα δεν έχουν πυργίσκο και ακολουθεί τη σκόπευση."
+  "far.aimLinesLegend": "Διακεκομμένη: πού κοιτάζει ο παίκτης. Συνεχής: το πυροβόλο· αχνή όπου τα δεδομένα δεν έχουν πυργίσκο και ακολουθεί τη σκόπευση.",
+  "far.fog": "Out of sight",
+  "far.fogFade": "Fade",
+  "far.fogFadeTitle": "A unit out of sight (no samples for a while, or only heard of: firing, being hit) fades out where it was and is drawn again where it is seen next, without sliding over.",
+  "far.fogLastKnown": "Last known",
+  "far.fogLastKnownTitle": "As Fade, and a dashed ring in its side's colour stays where it was last seen, with an arrow the way it was heading, fainter the longer ago.",
+  "far.fogOff": "Keep",
+  "far.fogOffTitle": "Units stay drawn through gaps in their samples, moved along the curve between them, as before."
 }

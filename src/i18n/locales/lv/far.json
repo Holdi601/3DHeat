@@ -51,5 +51,12 @@
   "far.ammoKinetic": "kinētiska",
   "far.aimLines": "Skata un torņa līnijas",
   "far.aimLinesTitle": "No katra transportlīdzekļa: kur skatās tā spēlētājs (raustīta) un kur vērsts torņa lielgabals (nepārtraukta), kur to saka dati.",
-  "far.aimLinesLegend": "Raustīta: kur skatās spēlētājs. Nepārtraukta: lielgabals; bāla, kur datos nav torņa un tas seko tēmēšanai."
+  "far.aimLinesLegend": "Raustīta: kur skatās spēlētājs. Nepārtraukta: lielgabals; bāla, kur datos nav torņa un tas seko tēmēšanai.",
+  "far.fog": "Out of sight",
+  "far.fogFade": "Fade",
+  "far.fogFadeTitle": "A unit out of sight (no samples for a while, or only heard of: firing, being hit) fades out where it was and is drawn again where it is seen next, without sliding over.",
+  "far.fogLastKnown": "Last known",
+  "far.fogLastKnownTitle": "As Fade, and a dashed ring in its side's colour stays where it was last seen, with an arrow the way it was heading, fainter the longer ago.",
+  "far.fogOff": "Keep",
+  "far.fogOffTitle": "Units stay drawn through gaps in their samples, moved along the curve between them, as before."
 }

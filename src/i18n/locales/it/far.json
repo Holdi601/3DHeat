@@ -51,5 +51,12 @@
   "far.ammoKinetic": "cinetica",
   "far.aimLines": "Linee di mira e torretta",
   "far.aimLinesTitle": "Da ogni veicolo: dove guarda il suo giocatore (tratteggiata) e dove punta il cannone della torretta (continua), dove i dati lo indicano.",
-  "far.aimLinesLegend": "Tratteggiata: dove guarda il giocatore. Continua: il cannone; tenue dove i dati non hanno la torretta e segue la mira."
+  "far.aimLinesLegend": "Tratteggiata: dove guarda il giocatore. Continua: il cannone; tenue dove i dati non hanno la torretta e segue la mira.",
+  "far.fog": "Out of sight",
+  "far.fogFade": "Fade",
+  "far.fogFadeTitle": "A unit out of sight (no samples for a while, or only heard of: firing, being hit) fades out where it was and is drawn again where it is seen next, without sliding over.",
+  "far.fogLastKnown": "Last known",
+  "far.fogLastKnownTitle": "As Fade, and a dashed ring in its side's colour stays where it was last seen, with an arrow the way it was heading, fainter the longer ago.",
+  "far.fogOff": "Keep",
+  "far.fogOffTitle": "Units stay drawn through gaps in their samples, moved along the curve between them, as before."
 }

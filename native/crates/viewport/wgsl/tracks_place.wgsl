@@ -6,7 +6,7 @@ struct U {
   lod : vec4<f32>,   // units a metre, scale at true size, full figure from px, figure (not dart) from px
   n : vec4<u32>,     // tracks, meshes, trail vertex room, most trail segments a unit
   trail : vec4<f32>, // trail seconds (0: none), weapon streak seconds (<0: weapons hidden), marker seconds, marker px
-  m : vec4<u32>,     // markers, 1 when every track is shown, 1 for drop lines, the floor's height (f32 bits)
+  m : vec4<u32>,     // markers, 1 when every track is shown, bits: 1 drop lines, 2 the fog off, the floor's height (f32 bits)
   x : vec4<u32>,     // the playhead's remainder below cam.w (f32 bits), where the aim keys start in tracks, where the greyed bits start in vis (0: none)
   sym : vec4<f32>,   // far mode (0 figure, 1 arrow, 2 symbol), symbol threshold px, symbol px, 1: drop lines on weapons
 };
@@ -257,7 +257,8 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   let gaps = (flags & 16u) != 0u;
   let inGap = gaps && k < last && gapAfter(k);
   var gapA = 1.0;
-  if (inGap) {
+  // The fog off (`TeamSettings.fogMode`, bit 1 of u.m.z): held where last seen, whole, until seen again.
+  if (inGap && (u.m.z & 2u) == 0u) {
     var before = -1.0;
     if (k > first && !gapAfter(k - 1u)) { before = A0.w - timeAt(k - 1u); }
     gapA = gapFade(t - A0.w, before);
@@ -476,7 +477,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   // Its drop line, as Tacview draws it: straight down to the data's floor; none for weapons (unless asked) and decoys.
   let floorY = bitcast<f32>(u.m.w);
   let noDrop = (dom >= 3u && dom <= 5u && u.sym.w < 0.5) || (dom >= 11u && dom <= 13u) || dom == 15u;
-  let drop = u.m.z != 0u && P.y - floorY >= 1.0 && !noDrop;
+  let drop = (u.m.z & 1u) != 0u && P.y - floorY >= 1.0 && !noDrop;
   if (W <= 0.0 && !drop) { return; }
   if (dom == 13u) {
     // A tracer: a short bright line back along its flight, however far apart its keys are.

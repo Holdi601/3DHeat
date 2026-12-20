@@ -51,5 +51,12 @@
   "far.ammoKinetic": "運動エネルギー弾",
   "far.aimLines": "視線と砲塔の線",
   "far.aimLinesTitle": "各車両から、データがある場合に、プレイヤーの視線（破線）と砲塔の砲の向き（実線）を表示します。",
-  "far.aimLinesLegend": "破線：プレイヤーの視線。実線：砲。データに砲塔がなく照準に従う場合は薄く表示。"
+  "far.aimLinesLegend": "破線：プレイヤーの視線。実線：砲。データに砲塔がなく照準に従う場合は薄く表示。",
+  "far.fog": "Out of sight",
+  "far.fogFade": "Fade",
+  "far.fogFadeTitle": "A unit out of sight (no samples for a while, or only heard of: firing, being hit) fades out where it was and is drawn again where it is seen next, without sliding over.",
+  "far.fogLastKnown": "Last known",
+  "far.fogLastKnownTitle": "As Fade, and a dashed ring in its side's colour stays where it was last seen, with an arrow the way it was heading, fainter the longer ago.",
+  "far.fogOff": "Keep",
+  "far.fogOffTitle": "Units stay drawn through gaps in their samples, moved along the curve between them, as before."
 }

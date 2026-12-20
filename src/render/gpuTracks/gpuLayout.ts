@@ -116,7 +116,8 @@ export function writeTracksUniform(
   ui[36] = s.markers?.count ?? 0;
   ui[37] = f.visible ? 0 : 1;
   const drop = f.dropFloor ?? null;
-  ui[38] = drop === null ? 0 : 1;
+  // Bit 1 drop lines, bit 2 the fog off (held where last seen: `TeamSettings.fogMode`).
+  ui[38] = (drop === null ? 0 : 1) | (f.fogOff ? 2 : 0);
   fl[39] = drop ?? 0;
   // The playhead past what its f32 holds (2 ms at five hours: half a metre at 250 m/s), and where the aim keys start.
   fl[40] = f.t - fl[19];

@@ -52,6 +52,16 @@ Figures replace boxes for every unit whose name or type is known (see [Figures](
 | **Aim and turret lines** | off | Dashed: where the player looks; solid: where the gun points. |
 | **Buildings** | solid | Solid or see-through buildings, when the level paints them. |
 
+### Out of sight (fog of war)
+
+A unit the recording lost sight of - no samples of it for a while, or after its last position only its shots and the hits on it (a World of Warships ship firing from out of view) - is handled by **Out of sight** in the figures' settings, in every game:
+
+- **Fade**: it fades out where it was last seen and is drawn again where it is seen next, at once - never slid over from the old place along a path the data does not have, and never turned round on the way.
+- **Last known** (default): as Fade, and a dashed ring in its side's colour stays where it was last seen, with an arrow the way it was heading, fainter over 90 s and kept faint until it is seen again.
+- **Keep**: units stay drawn through gaps in their samples, moved along the curve between them (the behaviour before 2026-12-20).
+
+The samples either side of a gap always count as real updates, so a unit going straight at an even speed into a gap fades out where it really was last seen, not seconds earlier. Session members see the marks from their own camera.
+
 ### Symbols at a distance
 
 When a unit would be smaller than **Smallest figure on screen**, it can become a symbol that stays readable. The shape tells the kind (for example a rounded box with a track mark for armour); the colour tells the side. Open the **Symbols** menu to change the style.

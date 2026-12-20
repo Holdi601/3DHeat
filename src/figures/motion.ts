@@ -39,13 +39,15 @@ import type { Frame3, Vec3 } from '../race/geometry';
 import { poseFrame } from './kit';
 import { markSlicePending, sliced, type SliceJob } from '../data/slices';
 import { heightsSettling } from '../state/lineage';
-import { gapFade, markGaps } from '../data/gaps';
+import { GAP_MIN_S, gapFade, markGaps } from '../data/gaps';
 import { retime } from '../data/retime';
 
 /** Above this many rows nothing is precomputed: the cursor's straight lines are used. */
 const ROW_LIMIT = 8_000_000;
 /** Event labels whose rows are positions of the thing itself. */
 const POSITION_EVENT = /^(position|pos|move|moved|sample|state|tick|update|spawn|spawned|alive)?$/i;
+/** Event labels that end a thing: after one it is gone, not out of sight. */
+const END_EVENT = /^(death|dead|died|destroyed|sunk|sinking|crash(ed)?|killed|removed?|despawn(ed)?|deleted?|left|leave|left_?area|disconnect(ed)?|gone|end_of_life|eol|wreck(ed)?)$/i;
 /** Event labels whose rows are somewhere else: what was fired, where it struck. */
 const ELSEWHERE_EVENT = /^(shot|shots|tracer|impact|impacts|torpedo|explosion|flak|projectile|bullet|shell|weapon_fire|fire|fired)$/i;
 
@@ -115,6 +117,12 @@ export class MotionModel {
   units!: number;
   /** Per person, when the same unit goes on as another track (Infinity: it does not). */
   next!: Float64Array;
+  /**
+   * Per person, the last time the recording heard of it other than as a position or its end (a shot, a hit,
+   * damage): -Infinity for never. A unit with such rows after its last position is out of sight, not gone
+   * (a World of Warships ship firing from out of view), and fades out as across a gap (`fadeAt`).
+   */
+  heard!: Float64Array;
   /** Whether the rows say which are positions (an event column): a person with none is no moving thing. */
   hasEvents!: boolean;
 
@@ -262,6 +270,31 @@ export class MotionModel {
         break;
       }
     }
+    // Gaps in the samples (all of them, a client's guesses too: it heard from the unit then). The samples either side
+    // of one are updates whatever they look like: a ship going straight at an even speed into a gap had its last sample
+    // before it taken for a guess and dropped, and the gap went onto the run's first knot - seconds before it was out
+    // of sight, the unit faded out (fog of war, 2026-12-20).
+    const gapRaw = new Uint8Array(raw.length);
+    let rawGaps = 0;
+    for (let p = 0; p < persons; p++) {
+      // By rows, not persons: a battle's few dozen tracks of a million rows held a frame for a tenth of a second.
+      if ((since += counts[p + 1] - counts[p]) > ROWS_A_STEP) {
+        since = 0;
+        yield;
+      }
+      rawGaps += markGaps(raw, counts[p], counts[p + 1], t, px, py, pz, this.units, gapRaw);
+    }
+    if (rawGaps) {
+      for (let k = 0; k < raw.length; k++) {
+        if (!gapRaw[k]) continue;
+        for (const j of [k, k + 1]) {
+          if (j < raw.length && keep[j] === 2) {
+            keep[j] = 1;
+            reckoned--;
+          }
+        }
+      }
+    }
     this.reckoned = reckoned;
 
     // Samples that jump off the track and back: a fast mover's position more than a few metres off the
@@ -371,18 +404,7 @@ export class MotionModel {
         end[k] = last || (shared && shared[p]) || (session && session[knots[k]] !== session[knots[k + 1]]) ? 1 : 0;
       }
     }
-    // Gaps in the samples (all of them, a client's guesses too: it heard from the unit then), on the knot before
-    // each: the curve does not cross them.
-    const gapRaw = new Uint8Array(raw.length);
-    let rawGaps = 0;
-    for (let p = 0; p < persons; p++) {
-      // By rows, not persons: a battle's few dozen tracks of a million rows held a frame for a tenth of a second.
-      if ((since += counts[p + 1] - counts[p]) > ROWS_A_STEP) {
-        since = 0;
-        yield;
-      }
-      rawGaps += markGaps(raw, counts[p], counts[p + 1], t, px, py, pz, this.units, gapRaw);
-    }
+    // Gaps in the samples: on the knot before each (kept above), the curve does not cross them.
     const gap = new Uint8Array(n);
     let gaps = 0;
     if (rawGaps) {
@@ -478,6 +500,21 @@ export class MotionModel {
     }
     this.next = next;
 
+    // Heard of after its last position (`heard`): its rows that are neither positions nor its end.
+    const heard = new Float64Array(persons).fill(-Infinity);
+    if (own && ids) {
+      const evCol = d.attrs.find((a) => a.kind === 'category' && a.categories && /^events?$/i.test(a.name.trim()));
+      const ending = evCol ? evCol.categories!.map((c) => END_EVENT.test(c.trim())) : [];
+      for (let r = 0; r < count; r++) {
+        if ((r & 0xffff) === 0) yield;
+        const e = ids[r];
+        if (own[e] || ending[e]) continue;
+        const p = pid[r];
+        if (t[r] > heard[p]) heard[p] = t[r];
+      }
+    }
+    this.heard = heard;
+
     const rollCol = d.attrs.find((a) => a.kind !== 'category' && /^roll$/i.test(a.name.trim()));
     const roll = rollCol ? (rollCol.data as Float32Array) : null;
     this.rollSign = roll ? yield* rollSignOf(this, roll) : 1;
@@ -546,12 +583,25 @@ export class MotionModel {
    * How much of person `p` shows at `t`: 1, less once an update is late
    * across a gap in its samples, 0 while it is hidden in one (`data/gaps.ts`).
    */
-  fadeAt(p: number, t: number): number {
-    if (!this.gapCount) return 1;
-    const k = this.knotAt(p, t);
-    if (k < 0 || !this.gap[k]) return 1;
+  fadeAt(p: number, t: number, fogOff = false): number {
+    if (fogOff) return 1;
+    const k = this.unseenKnot(p, t);
+    if (k < 0) return 1;
     const before = k > this.start[p] && !this.end[k - 1] ? this.times[k] - this.times[k - 1] : NaN;
     return gapFade(t - this.times[k], before);
+  }
+
+  /**
+   * The knot person `p` was last seen at, when at `t` it is out of sight: in a gap in its samples, or past its
+   * last position while the recording still heard of it after (`heard`); -1 when it is not out of sight.
+   */
+  unseenKnot(p: number, t: number): number {
+    const k = this.knotAt(p, t);
+    if (k < 0) return -1;
+    if (this.gapCount && this.gap[k]) return k;
+    const last = this.start[p + 1] - 1;
+    if (k === last && this.heard && this.heard[p] > this.times[k] + GAP_MIN_S && t > this.times[k]) return k;
+    return -1;
   }
 
   /**
@@ -872,7 +922,7 @@ export class MotionRefiner {
    * `nose(row)` says whether the box's thing turns its nose onto its flight when fast (`noseOnFlight`, by what
    * it is); without it every fast box does.
    */
-  refine(d: Dataset, cubes: Float32Array, stride: number, count: number, rows: Int32Array, t: number, session: number, nose?: (row: number) => boolean): MotionModel | null {
+  refine(d: Dataset, cubes: Float32Array, stride: number, count: number, rows: Int32Array, t: number, session: number, nose?: (row: number) => boolean, fogOff = false): MotionModel | null {
     if (this.posed.length < count) {
       this.poses = new Float32Array(Math.max(count, 64) * 4);
       this.posed = new Uint8Array(Math.max(count, 64));
@@ -895,8 +945,9 @@ export class MotionRefiner {
       if (p >= 0 && m.hasEvents && t < m.times[m.start[p]]) continue;
       // Over and gone on as another track of the same unit.
       if (p >= 0 && t >= m.next[p]) continue;
-      // Hidden in a gap in its samples, once faded out (`data/gaps.ts`).
-      if (p >= 0 && m.gapCount && m.fadeAt(p, t) <= 0) continue;
+      // Out of sight - in a gap in its samples, or past its last position while still heard of - once faded out
+      // (`data/gaps.ts`); with the fog off, held where it was last seen.
+      if (p >= 0 && !fogOff && m.fadeAt(p, t) <= 0) continue;
       if (w !== r) {
         cubes.copyWithin(w * stride, r * stride, r * stride + stride);
         rows[w] = row;

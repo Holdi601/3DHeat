@@ -124,9 +124,10 @@ function keyAtOrBefore(s: GpuTrackStore, b: number, first: number, last: number,
  * Track `i` at time `t` into `out`; false when it is not there (before its first key, or `stale` s past its last).
  * `hint`: a key per track, the one found last time (read first, written back): a playhead moving on finds its key
  * in a step or two instead of a search over the track's keys (`AllTracks`, every unit a frame). `attitude` false:
- * the place and velocity only, `out.f` and `out.u` left as they were.
+ * the place and velocity only, `out.f` and `out.u` left as they were. `fogOff`: a unit in a gap is held where last
+ * seen, whole (`TeamSettings.fogMode` 'off'), as the shaders do with the fog bit.
  */
-export function evaluateTrack(s: GpuTrackStore, i: number, t: number, stale: number, out: TrackPose, hint?: Int32Array, attitude = true): boolean {
+export function evaluateTrack(s: GpuTrackStore, i: number, t: number, stale: number, out: TrackPose, hint?: Int32Array, attitude = true, fogOff = false): boolean {
   const T = s.trackData;
   const b = i * TRACK_U32;
   const first = T[b];
@@ -147,7 +148,8 @@ export function evaluateTrack(s: GpuTrackStore, i: number, t: number, stale: num
   if (gaps && k < last && gapAfter(s, k)) {
     // A gap in its samples follows: held at its last key, faded out once its next update is late, then hidden.
     const before = k > first && !gapAfter(s, k - 1) ? K0[3] - keyTime(s, b, k - 1) : NaN;
-    out.alpha = gapFade(t - K0[3], before);
+    // The fog off (`TeamSettings.fogMode`): held where last seen, whole, until seen again.
+    out.alpha = fogOff ? 1 : gapFade(t - K0[3], before);
     if (out.alpha <= 0) return false;
     out.held = true;
     out.x = K0[0];

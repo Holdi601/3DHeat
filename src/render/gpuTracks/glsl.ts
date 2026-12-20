@@ -109,7 +109,7 @@ uniform vec4 uCam;            // camera xyz, playhead t
 uniform vec4 uPx;             // focal px (0: orthographic), px size when orthographic, min px, stale s
 uniform vec4 uLod;            // units a metre, scale at true size, full figure from px, figure (not dart) from px
 uniform vec4 uOpt;            // weapon streak s (<0: weapons hidden), 1 when every track is shown, 1 when greyed bits follow, the shown bits' words
-uniform vec4 uSym;            // far mode (0 figure, 1 arrow, 2 symbol), symbol threshold px, symbol px, -
+uniform vec4 uSym;            // far mode (0 figure, 1 arrow, 2 symbol), symbol threshold px, symbol px, 1 the fog off
 out vec4 oOrigin;
 out vec4 oForward;
 out vec4 oUp;
@@ -218,9 +218,12 @@ void main() {
   bool inGap = gaps && k < last && gapAfter(k);
   float gapA = 1.0;
   if (inGap) {
-    float before = k > first && !gapAfter(k - 1) ? A0.w - timeAt(k - 1) : -1.0;
-    gapA = gapFade(t - A0.w, before);
-    if (gapA <= 0.0) return;
+    // The fog off (uSym.w 1): held where last seen, whole, until seen again.
+    if (uSym.w < 0.5) {
+      float before = k > first && !gapAfter(k - 1) ? A0.w - timeAt(k - 1) : -1.0;
+      gapA = gapFade(t - A0.w, before);
+      if (gapA <= 0.0) return;
+    }
     P = A0.xyz;
     V = vel(k, first, last, true);
   } else if (k == last) {

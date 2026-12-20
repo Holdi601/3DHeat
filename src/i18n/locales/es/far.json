@@ -51,5 +51,12 @@
   "far.ammoKinetic": "cinética",
   "far.aimLines": "Líneas de mira y de torreta",
   "far.aimLinesTitle": "Desde cada vehículo: hacia dónde mira su jugador (discontinua) y hacia dónde apunta el cañón de su torreta (continua), donde los datos lo indican.",
-  "far.aimLinesLegend": "Discontinua: hacia dónde mira el jugador. Continua: el cañón; tenue donde los datos no tienen torreta y sigue la mira."
+  "far.aimLinesLegend": "Discontinua: hacia dónde mira el jugador. Continua: el cañón; tenue donde los datos no tienen torreta y sigue la mira.",
+  "far.fog": "Out of sight",
+  "far.fogFade": "Fade",
+  "far.fogFadeTitle": "A unit out of sight (no samples for a while, or only heard of: firing, being hit) fades out where it was and is drawn again where it is seen next, without sliding over.",
+  "far.fogLastKnown": "Last known",
+  "far.fogLastKnownTitle": "As Fade, and a dashed ring in its side's colour stays where it was last seen, with an arrow the way it was heading, fainter the longer ago.",
+  "far.fogOff": "Keep",
+  "far.fogOffTitle": "Units stay drawn through gaps in their samples, moved along the curve between them, as before."
 }

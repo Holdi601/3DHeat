@@ -22,6 +22,7 @@ import { VehicleStage } from '../vehicle/stage';
 import { FigureReplay, type FigureReplayOptions } from '../figures/replay';
 import { buildMemberFigures, figureBuildSig, memberCamerasSig } from './memberFigures';
 import { buildMemberTris } from './memberEffects';
+import { LastKnownLayer, type LastKnownView } from '../figures/lastKnown';
 import { packFiguresVersion } from '../figures/figurepack';
 import { effectiveDistance, FINE_FROM_PX, fineFloorPx, FULL_FROM_PX, fullFloorPx, governFine, governFull, governGpuFull } from '../figures/detail';
 import { reportDistanceNow, useDetailDistance } from '../figures/detailDistance';
@@ -815,6 +816,12 @@ export class Engine {
   private readonly memberFireLayer = new FireLayer();
   private readonly memberMarkLayer = new HitMarkLayer();
   private readonly memberWeapons = new WeaponLayer();
+  /** Where units out of sight were last seen (fog of war "Last known", `figures/lastKnown.ts`), onto the frame's triangles. */
+  private readonly lastKnown = new LastKnownLayer();
+  private readonly memberLastKnown = new LastKnownLayer();
+  private readonly lastKnownTris = new VertexBuffer();
+  /** This frame's last-known marks: built from (the motion model, who is shown); null: none. */
+  private lastKnownAt: { m: MotionModel; view: LastKnownView; base: number } | null = null;
   /** This frame's weapons (CPU path): the triangles' vertices before them and what they were built from, for the members' builds. */
   private weaponsAt: { base: number; d: Dataset; view: WeaponView; live: LiveBoxes } | null = null;
   private readonly memberTriBufs = new Map<string, VertexBuffer>();
@@ -2979,6 +2986,7 @@ export class Engine {
       weapons: s.team.weapons ? 1.5 : 0,
       markerSeconds: markerSeconds(),
       farMode: FAR_MODE_ID[s.team.farMode],
+      fogOff: s.team.fogMode === 'off',
       symbolThreshold: symbolThreshold(s.team.figurePixels, s.team.symbolPx),
       symbolPx: s.team.symbolPx,
       weaponDrops: s.team.weaponMarks,
@@ -3038,6 +3046,35 @@ export class Engine {
     if (this.fireLayer.build(fires, v, out) > 0 || ft) this.figureTris = out.count ? { data: out.data, count: out.count } : ft;
   }
 
+  /** The last-known marks (`figures/lastKnown.ts`) onto this frame's triangles, from this view's camera. */
+  private drawLastKnown(s: ReturnType<typeof snapshot>, d: Dataset): void {
+    if (!MotionModel.ready(d)) return;
+    const m = MotionModel.of(d);
+    if (!m) return;
+    const eye: [number, number, number] = [this.camPos[0], this.camPos[1], this.camPos[2]];
+    const hgt = Math.max(1, this.cssSize()[1]);
+    const focal = hgt / (2 * Math.tan((s.camera.fov * Math.PI) / 360));
+    const ortho = this.camera.projection !== 'perspective' ? this.camera.orthoHeight / hgt : 0;
+    const shown = this.personVisibility(s.teamVisibility, s.filters);
+    const cursor = this.cursor;
+    const view: LastKnownView = {
+      t: this.playhead,
+      session: s.team.session,
+      pixelSize: ortho ? () => ortho : (x, y, z) => Math.hypot(x - eye[0], y - eye[1], z - eye[2]) / focal,
+      units: unitsPerMetre(d),
+      shown,
+      colourOf: (p) => (cursor ? cursor.personColor(p) : [0.8, 0.8, 0.8]),
+    };
+    const out = this.lastKnownTris;
+    out.reset();
+    const ft = this.figureTris;
+    if (ft && ft.count > 0) out.appendRaw(ft.data, ft.count);
+    const base = out.count;
+    this.lastKnownAt = { m, view, base };
+    if (this.lastKnown.build(d, m, view, out) > 0) this.figureTris = { data: out.data, count: out.count };
+    else out.count = base;
+  }
+
   /**
    * This frame's fires and hit marks again for each video member's camera (`memberEffects.ts`), onto the host's
    * triangles before them; null when there are no members or no such effects this frame (the host's then serve).
@@ -3045,9 +3082,10 @@ export class Engine {
   private buildMemberEffects(renderer: Renderer): MemberTris[] | null {
     const at = this.effectsAt;
     const wa = this.weaponsAt;
+    const lk = this.lastKnownAt;
     const d = this.dataset;
-    const cams = (at || wa) && d ? (renderer.memberCameras?.() ?? []) : [];
-    if ((!at && !wa) || !d || !cams.length) {
+    const cams = (at || wa || lk) && d ? (renderer.memberCameras?.() ?? []) : [];
+    if ((!at && !wa && !lk) || !d || !cams.length) {
       this.memberTriBufs.clear();
       return null;
     }
@@ -3055,7 +3093,7 @@ export class Engine {
     for (const m of this.memberFigures ?? []) if (m.drawnScale) scales.set(m.id, m.drawnScale);
     const fires = at?.fires ? firesSoon(d) : null;
     // The weapons come first in the host's triangles, the fires and marks after them: what is before both is kept.
-    const base = Math.min(wa ? wa.base : Infinity, at ? at.base : Infinity);
+    const base = Math.min(wa ? wa.base : Infinity, at ? at.base : Infinity, lk ? lk.base : Infinity);
     const host = this.figureTris;
     const mv = this.markView;
     const keepEye = mv.eye, keepPs = mv.pixelSize;
@@ -3068,15 +3106,17 @@ export class Engine {
         const id = ids[i++];
         // The balls as triangles here: a member's figures are its own, the host's ball instances are not in them.
         if (wa) this.memberWeapons.build(wa.d, { ...wa.view, eye, pixelSize, balls: null }, wa.live, out);
-        if (!at) return;
-        this.poseScales = at.store ? null : (scales.get(id) ?? null);
-        this.posesFor(d, at.store, at.t, eye, pixelSize);
-        if (fires && fires.count) this.memberFireLayer.build(fires, this.fireView, out);
-        if (at.marks && at.marks.count) {
-          mv.eye = eye;
-          mv.pixelSize = pixelSize;
-          this.memberMarkLayer.build(at.marks, mv, out);
+        if (at) {
+          this.poseScales = at.store ? null : (scales.get(id) ?? null);
+          this.posesFor(d, at.store, at.t, eye, pixelSize);
+          if (fires && fires.count) this.memberFireLayer.build(fires, this.fireView, out);
+          if (at.marks && at.marks.count) {
+            mv.eye = eye;
+            mv.pixelSize = pixelSize;
+            this.memberMarkLayer.build(at.marks, mv, out);
+          }
         }
+        if (lk) this.memberLastKnown.build(d, lk.m, { ...lk.view, pixelSize }, out);
       }, this.memberTriBufs);
     } finally {
       this.poseScales = null;
@@ -3238,7 +3278,7 @@ export class Engine {
       const g = this.gpuTracksParams;
       if (i < 0 || (g && !isShown(g.visible ?? null, i))) return false;
       const pose = this.fireTrackPose;
-      if (!evaluateTrack(store, i, this.fireView.t, g ? g.stale : Infinity, pose)) return false;
+      if (!evaluateTrack(store, i, this.fireView.t, g ? g.stale : Infinity, pose, undefined, true, !!g?.fogOff)) return false;
       this.poseRow = rowOfKey(store, i, pose.key);
       out.x = pose.x;
       out.y = pose.y;
@@ -5156,6 +5196,7 @@ export class Engine {
       this.gpuTracksParams = null;
       this.effectsAt = null;
       this.weaponsAt = null;
+      this.lastKnownAt = null;
     }
     if (gpuStore && !compositeOnly) {
       this.figureTris = null;
@@ -5215,7 +5256,7 @@ export class Engine {
         if (s.team.interpolate && this.dataset) {
           const ds = this.dataset;
           // Ships and vehicles keep their hull's heading; only fliers turn their nose onto their flight (`noseOnFlight`).
-          motion = this.motion.refine(ds, cubes, CUBE_STRIDE, cubeCount, this.cursor.cubeRows, cursorAt, s.team.session, (row) => this.figureReplay.noseOn(ds, row));
+          motion = this.motion.refine(ds, cubes, CUBE_STRIDE, cubeCount, this.cursor.cubeRows, cursorAt, s.team.session, (row) => this.figureReplay.noseOn(ds, row), s.team.fogMode === 'off');
           cubeCount = this.motion.count;
         }
         // The volumes filter: the replay shows the units the heat would.
@@ -5274,6 +5315,7 @@ export class Engine {
           posed: motion ? this.motion.posed : undefined,
           time: cursorAt,
           farMode: FAR_MODE_ID[s.team.farMode],
+          fogOff: s.team.fogMode === 'off',
           symbolThreshold: symbolThreshold(s.team.figurePixels, s.team.symbolPx),
           symbolPx: s.team.symbolPx,
           // Positions in double precision, written relative to the frame's
@@ -5489,6 +5531,14 @@ export class Engine {
     if (!raceBuilt && s.mode === 'team' && this.figureTris && this.figureTris.count > 0) {
       sceneTris = this.figureTris.data;
       sceneTriVertCount = this.figureTris.count;
+    }
+    // Where the units out of sight were last seen ("Last known"), after everything else on the triangles.
+    if (!compositeOnly && !raceBuilt && s.mode === 'team' && this.dataset && s.team.figures && !s.team.showRawSamples && s.team.fogMode === 'lastKnown') {
+      this.drawLastKnown(s, this.dataset);
+      if (this.figureTris && this.figureTris.count > 0) {
+        sceneTris = this.figureTris.data;
+        sceneTriVertCount = this.figureTris.count;
+      }
     }
     // The fires and hit marks as each video member's camera sees them: built with the host's camera they grew in a
     // member's picture as the host flew away (user test 2026-12-20, `memberEffects.ts`).

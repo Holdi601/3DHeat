@@ -51,5 +51,12 @@
   "far.ammoKinetic": "kinetisch",
   "far.aimLines": "Blick- und Turmlinien",
   "far.aimLinesTitle": "Von jedem Fahrzeug aus: wohin sein Spieler schaut (gestrichelt) und wohin die Kanone seines Turms zeigt (durchgezogen), wo die Daten es sagen.",
-  "far.aimLinesLegend": "Gestrichelt: wohin der Spieler schaut. Durchgezogen: die Kanone; blass, wo die Daten keinen Turm haben und er dem Blick folgt."
+  "far.aimLinesLegend": "Gestrichelt: wohin der Spieler schaut. Durchgezogen: die Kanone; blass, wo die Daten keinen Turm haben und er dem Blick folgt.",
+  "far.fog": "Außer Sicht",
+  "far.fogFade": "Ausblenden",
+  "far.fogFadeTitle": "Eine Einheit außer Sicht (eine Weile keine Positionen, oder nur von ihr gehört: feuert, wird getroffen) blendet dort aus, wo sie war, und erscheint wieder dort, wo sie als Nächstes gesehen wird, ohne hinüberzugleiten.",
+  "far.fogLastKnown": "Zuletzt gesehen",
+  "far.fogLastKnownTitle": "Wie Ausblenden, und ein gestrichelter Ring in der Farbe ihrer Seite bleibt dort, wo sie zuletzt gesehen wurde, mit einem Pfeil in ihre Fahrtrichtung, blasser, je länger es her ist.",
+  "far.fogOff": "Behalten",
+  "far.fogOffTitle": "Einheiten bleiben durch Lücken in ihren Positionen gezeichnet, entlang der Kurve dazwischen bewegt, wie bisher."
 }

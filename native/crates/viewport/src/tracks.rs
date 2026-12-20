@@ -437,7 +437,7 @@ impl Tracks {
             pass.set_bind_group(0, g, &[]);
             dispatch(&mut pass, *n);
         }
-        self.trails_on = lane(32) > 0.0 || lane(33) > 0.0 || mark_seconds > 0.0 || f.uniform[38] != 0;
+        self.trails_on = lane(32) > 0.0 || lane(33) > 0.0 || mark_seconds > 0.0 || f.uniform[38] & 1 != 0;
         pass.set_pipeline(&self.finish);
         pass.set_bind_group(0, &s.finish_group, &[]);
         pass.dispatch_workgroups((s.meshes.len() as u32 + 2).div_ceil(64), 1, 1);

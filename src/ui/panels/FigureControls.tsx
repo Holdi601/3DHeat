@@ -1,6 +1,7 @@
 import { num, t } from '../../i18n';
 import { useStore } from '../../state/store';
 import type { FarMode } from '../../render/symbols/lod';
+import type { FogMode } from '../../state/store';
 import type { SymbolStyle } from '../../render/symbols/affiliation';
 import { Check, Segmented, Select, Slider } from '../controls';
 import { OUTCOME_COLOURS } from '../../vehicle/scene';
@@ -26,6 +27,7 @@ export function FigureControls({ toggle = true }: { toggle?: boolean }) {
   const figureScale = useStore((s) => s.team.figureScale);
   const figurePixels = useStore((s) => s.team.figurePixels);
   const farMode = useStore((s) => s.team.farMode);
+  const fogMode = useStore((s) => s.team.fogMode);
   const symbolStyle = useStore((s) => s.team.symbolStyle);
   const symbolPx = useStore((s) => s.team.symbolPx);
   const mySide = useStore((s) => s.team.mySide);
@@ -84,6 +86,22 @@ export function FigureControls({ toggle = true }: { toggle?: boolean }) {
               value={farMode}
               options={(['figure', 'arrow', 'symbol'] as const).map((m) => ({ value: m, label: t(`far.${m}`), title: t(`far.${m}Title`) }))}
               onChange={(v) => patchTeam({ farMode: v })}
+            />
+          </div>
+          <div className="field">
+            <div className="label">
+              <span>{t('far.fog')}</span>
+            </div>
+            <Segmented<FogMode>
+              value={fogMode}
+              options={(
+                [
+                  ['fade', 'fogFade'],
+                  ['lastKnown', 'fogLastKnown'],
+                  ['off', 'fogOff'],
+                ] as const
+              ).map(([m, k]) => ({ value: m, label: t(`far.${k}`), title: t(`far.${k}Title`) }))}
+              onChange={(v) => patchTeam({ fogMode: v })}
             />
           </div>
           {farMode === 'symbol' && (

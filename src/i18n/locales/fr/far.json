@@ -51,5 +51,12 @@
   "far.ammoKinetic": "cinétique",
   "far.aimLines": "Lignes de visée et de tourelle",
   "far.aimLinesTitle": "Depuis chaque véhicule : où regarde son joueur (en tirets) et où pointe le canon de sa tourelle (trait plein), là où les données le disent.",
-  "far.aimLinesLegend": "Tirets : où regarde le joueur. Trait plein : le canon ; pâle là où les données n'ont pas de tourelle et qu'elle suit la visée."
+  "far.aimLinesLegend": "Tirets : où regarde le joueur. Trait plein : le canon ; pâle là où les données n'ont pas de tourelle et qu'elle suit la visée.",
+  "far.fog": "Out of sight",
+  "far.fogFade": "Fade",
+  "far.fogFadeTitle": "A unit out of sight (no samples for a while, or only heard of: firing, being hit) fades out where it was and is drawn again where it is seen next, without sliding over.",
+  "far.fogLastKnown": "Last known",
+  "far.fogLastKnownTitle": "As Fade, and a dashed ring in its side's colour stays where it was last seen, with an arrow the way it was heading, fainter the longer ago.",
+  "far.fogOff": "Keep",
+  "far.fogOffTitle": "Units stay drawn through gaps in their samples, moved along the curve between them, as before."
 }

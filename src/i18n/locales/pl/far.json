@@ -51,5 +51,12 @@
   "far.ammoKinetic": "kinetyczna",
   "far.aimLines": "Linie celowania i wieży",
   "far.aimLinesTitle": "Od każdego pojazdu: gdzie patrzy jego gracz (przerywana) i gdzie celuje działo wieży (ciągła), tam gdzie dane to podają.",
-  "far.aimLinesLegend": "Przerywana: gdzie patrzy gracz. Ciągła: działo; blada tam, gdzie dane nie mają wieży i podąża ona za celowaniem."
+  "far.aimLinesLegend": "Przerywana: gdzie patrzy gracz. Ciągła: działo; blada tam, gdzie dane nie mają wieży i podąża ona za celowaniem.",
+  "far.fog": "Out of sight",
+  "far.fogFade": "Fade",
+  "far.fogFadeTitle": "A unit out of sight (no samples for a while, or only heard of: firing, being hit) fades out where it was and is drawn again where it is seen next, without sliding over.",
+  "far.fogLastKnown": "Last known",
+  "far.fogLastKnownTitle": "As Fade, and a dashed ring in its side's colour stays where it was last seen, with an arrow the way it was heading, fainter the longer ago.",
+  "far.fogOff": "Keep",
+  "far.fogOffTitle": "Units stay drawn through gaps in their samples, moved along the curve between them, as before."
 }
