@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { rangePairs, readableTexts, type LineText } from './TacticalLabels';
+import { rangePairs, type LineText } from './TacticalLabels';
+import { LabelRoom, TIER } from './labelRoom';
+
+/** The words the shared pass writes, as the tactical labels write them ("1.2 km +3"). */
+function readableTexts(items: LineText[], width: number, height: number): LineText[] {
+  const room = new LabelRoom();
+  let out: LineText[] = [];
+  room.ask('lines', TIER.lines, items, width, height, (w) => (out = w.map(({ item, more }) => (more ? { ...item, s: `${item.s} +${more}` } : item))));
+  room.flush();
+  return out;
+}
 
 const text = (key: number, x: number, y: number, far: number): LineText => ({ key, x, y, w: 50, h: 15, far, s: `${key} m`, cls: 'replay-engage', at: [0, 0, far] });
 
@@ -22,14 +32,14 @@ describe('engagement lines and their words', () => {
 
   it('writes every word that has room, more than 60', () => {
     const texts = Array.from({ length: 200 }, (_, i) => text(i, 40 + (i % 20) * 60, 20 + Math.floor(i / 20) * 20, i));
-    const shown = readableTexts(texts, 1300, 260, new Set());
+    const shown = readableTexts(texts, 1300, 260);
     expect(shown.length).toBe(200);
     expect(shown.every((t) => !/\+/.test(t.s))).toBe(true);
   });
 
   it('words on top of each other: the nearest written, the others counted at it', () => {
     const texts = Array.from({ length: 120 }, (_, i) => text(i, 500 + (i % 3), 300, 1000 - i));
-    const shown = readableTexts(texts, 1000, 600, new Set());
+    const shown = readableTexts(texts, 1000, 600);
     expect(shown.length).toBe(1);
     expect(shown[0].key).toBe(119);
     expect(shown[0].s).toBe('119 m +119');

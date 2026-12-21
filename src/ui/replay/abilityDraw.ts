@@ -48,8 +48,58 @@ export function cornersFor(px: number): number {
   return px > 160 ? CORNERS : px > 40 ? 24 : 12;
 }
 
-/** The grid cell `readable` sorts written boxes by, CSS pixels. */
+/** The grid cell `Placer` sorts written boxes by, CSS pixels. */
 const READ_CELL = 64;
+
+/** Whether a box lies at least partly in the picture. */
+export const inPicture = (i: Written, width: number, height: number) => i.x > -i.w && i.x < width + i.w && i.y > -i.h && i.y < height + i.h;
+
+/**
+ * Words written one after another where each can be read: one that would lie over a word written before is counted
+ * at the first written it lies over (`more`). The written ones are kept by the cells of a grid they cover, so
+ * thousands of words (a fight's events) are weighed against the few near each, not against all written before.
+ */
+export class Placer<T extends Written> {
+  readonly out: { item: T; more: number }[] = [];
+  private readonly cells = new Map<number, number[]>();
+  private readonly cols: number;
+  constructor(width: number) {
+    this.cols = Math.ceil((width + 2 * READ_CELL) / READ_CELL) + 1;
+  }
+  private span(i: Written, f: (cell: number) => void): void {
+    const x0 = Math.max(-1, Math.floor((i.x - i.w / 2) / READ_CELL));
+    const x1 = Math.min(this.cols - 2, Math.floor((i.x + i.w / 2) / READ_CELL));
+    const y0 = Math.floor((i.y - i.h / 2) / READ_CELL);
+    const y1 = Math.floor((i.y + i.h / 2) / READ_CELL);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) f(y * this.cols + x + 1);
+  }
+  /** Written whatever lies under it (placed already by its owner). */
+  add(item: T): void {
+    const j = this.out.push({ item, more: 0 }) - 1;
+    this.span(item, (c) => {
+      const list = this.cells.get(c);
+      if (list) list.push(j);
+      else this.cells.set(c, [j]);
+    });
+  }
+  /** Written if it lies over none written, else counted at the first written it lies over; whether written. */
+  place(item: T): boolean {
+    let hit = -1;
+    const out = this.out;
+    this.span(item, (c) => {
+      for (const j of this.cells.get(c) ?? []) {
+        const o = out[j].item;
+        if ((hit < 0 || j < hit) && Math.abs(o.x - item.x) * 2 < o.w + item.w && Math.abs(o.y - item.y) * 2 < o.h + item.h) hit = j;
+      }
+    });
+    if (hit >= 0) {
+      out[hit].more++;
+      return false;
+    }
+    this.add(item);
+    return true;
+  }
+}
 
 /** Something written at a place on screen: its box's middle, its size, and how far it is from the eye. */
 export interface Written {
@@ -69,36 +119,9 @@ export interface Written {
  */
 export function readable<T extends Written>(items: readonly T[], width: number, height: number, was: Set<number>): { item: T; more: number }[] {
   const rank = (i: T) => (was.has(i.key) ? i.far * 0.8 : i.far);
-  const over = (a: Written, b: Written) => Math.abs(a.x - b.x) * 2 < a.w + b.w && Math.abs(a.y - b.y) * 2 < a.h + b.h;
-  const out: { item: T; more: number }[] = [];
-  // The written ones by the cells of a grid they cover: thousands of words (a fight's events) are weighed against
-  // the few near each, not against all written before.
-  const cells = new Map<number, number[]>();
-  const cols = Math.ceil((width + 2 * READ_CELL) / READ_CELL) + 1;
-  const span = (i: Written, f: (cell: number) => void) => {
-    const x0 = Math.max(-1, Math.floor((i.x - i.w / 2) / READ_CELL));
-    const x1 = Math.min(cols - 2, Math.floor((i.x + i.w / 2) / READ_CELL));
-    const y0 = Math.floor((i.y - i.h / 2) / READ_CELL);
-    const y1 = Math.floor((i.y + i.h / 2) / READ_CELL);
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) f(y * cols + x + 1);
-  };
-  for (const item of items.filter((i) => i.x > -i.w && i.x < width + i.w && i.y > -i.h && i.y < height + i.h).sort((a, b) => rank(a) - rank(b))) {
-    // The nearest written one it would lie over: the first written.
-    let hit = -1;
-    span(item, (c) => {
-      for (const j of cells.get(c) ?? []) if ((hit < 0 || j < hit) && over(out[j].item, item)) hit = j;
-    });
-    if (hit >= 0) {
-      out[hit].more++;
-      continue;
-    }
-    const j = out.push({ item, more: 0 }) - 1;
-    span(item, (c) => {
-      const list = cells.get(c);
-      if (list) list.push(j);
-      else cells.set(c, [j]);
-    });
-  }
+  const room = new Placer<T>(width);
+  for (const item of items.filter((i) => inPicture(i, width, height)).sort((a, b) => rank(a) - rank(b))) room.place(item);
+  const out = room.out;
   was.clear();
   for (const o of out) was.add(o.item.key);
   return out;

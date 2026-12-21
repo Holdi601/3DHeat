@@ -15,7 +15,8 @@ import { unitPrefs } from '../../state/unitsStore';
 import { runSliced } from '../../render/inspector';
 import { activeExchanges, engagedTracks, engagementsOf, exchangeSpan } from './engagements';
 import { nativeLabels } from '../../render/native/labels/layer';
-import { readable, type Written } from './abilityDraw';
+import type { Written } from './abilityDraw';
+import { labelRoom, TIER, type Outcome } from './labelRoom';
 
 /** A label's box on screen per letter and around its words, CSS pixels at label size 1 (`.replay-engage` 10 px). */
 const LETTER = 5.8;
@@ -27,14 +28,6 @@ export interface LineText extends Written {
   s: string;
   cls: string;
   at: [number, number, number];
-}
-
-/**
- * The words that can be read, all lines drawn: the nearest first, a word that would lie over one already written
- * left out and counted at that one ("1.2 km +3"). No fixed number: as many as the picture has room for.
- */
-export function readableTexts(items: readonly LineText[], width: number, height: number, was: Set<number>): LineText[] {
-  return readable(items, width, height, was).map(({ item, more }) => (more ? { ...item, s: `${item.s} +${more}` } : item));
 }
 
 /**
@@ -99,7 +92,6 @@ export function TacticalLabels() {
   const lines = useRef<SVGPathElement>(null);
   const soft = useRef<SVGPathElement>(null);
   const pool = useRef<HTMLDivElement[]>([]);
-  const wasWritten = useRef(new Set<number>());
   const on = !!engine && !!dataset && ((aids.lockLabels && aids.locks !== 'off') || aids.engagements !== 'off');
   // Off or gone: the engine need not place the engaged tracks any more.
   useEffect(() => {
@@ -257,8 +249,13 @@ export function TacticalLabels() {
     if (soft.current) nativeLabels.segments(soft.current, softPts);
     if (wanted) labelsFrom('tactical', said);
 
-    // ---- the words that can be read, from a pool
-    const shown = readableTexts(texts, W, H, wasWritten.current);
+    // ---- the words that can be read, placed with every other kind of word (`labelRoom.ts`), from a pool
+    labelRoom.ask('lines', TIER.lines, texts, W, H, (written) => writeTexts(host, written));
+  }, on);
+
+  /** The written words into the pool's elements, each with how many it stands before. */
+  const writeTexts = (host: HTMLDivElement, written: Outcome<LineText>) => {
+    const shown = written.map(({ item, more }) => (more ? { ...item, s: `${item.s} +${more}` } : item));
     if (pool.current[0] && pool.current[0].parentNode !== host) pool.current = [];
     const nodes = pool.current;
     while (nodes.length < shown.length) {
@@ -278,7 +275,7 @@ export function TacticalLabels() {
       el.style.transform = `translate(${tx.x.toFixed(1)}px, ${tx.y.toFixed(1)}px) translate(-50%, -50%)`;
       nativeLabels.anchor(el, tx.at[0], tx.at[1], tx.at[2]);
     });
-  }, on);
+  };
 
   if (!on) return null;
   return (

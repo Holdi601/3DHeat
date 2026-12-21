@@ -9,6 +9,8 @@ export const frameEnd = {
   subs: new Set<() => void>(),
   /** What moves the camera (following someone): right before the engine's frame, so the frame draws from there. */
   before: new Set<() => void>(),
+  /** After every one of `subs`: what needs all of them first (the words over the view placed in one pass, `labelRoom.ts`). */
+  late: new Set<() => void>(),
   /** An engine is drawing frames (its loop calls `run` after each). */
   live: 0,
   run(before = false): void {
@@ -19,5 +21,13 @@ export const frameEnd = {
         console.error(e);
       }
     }
+    if (!before)
+      for (const f of frameEnd.late) {
+        try {
+          f();
+        } catch (e) {
+          console.error(e);
+        }
+      }
   },
 };

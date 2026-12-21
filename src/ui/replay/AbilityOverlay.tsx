@@ -12,7 +12,8 @@ import { useAnimationFrame, useEngine } from '../EngineContext';
 import { watchSize } from '../watchSize';
 import { labelsFrom, labelsWanted, type WorldLabel } from '../../session/videoLabels';
 import { nativeLabels } from '../../render/native/labels/layer';
-import { circlePoints, cornersFor, lineEnds, linePath, readable, targetPerson, videoLine, type Written } from './abilityDraw';
+import { circlePoints, cornersFor, lineEnds, linePath, targetPerson, videoLine, type Written } from './abilityDraw';
+import { labelRoom, TIER } from './labelRoom';
 import './abilityOverlay.css';
 
 type Vec3 = readonly [number, number, number];
@@ -43,7 +44,6 @@ export function AbilityOverlay() {
   const names = useRef<HTMLDivElement>(null);
   const signs = useRef<HTMLDivElement>(null);
   const places = useRef<HTMLDivElement>(null);
-  const wereWritten = useRef(new Set<number>());
   const root = useRef<HTMLDivElement>(null);
   const size = useRef<{ w: number; h: number } | null>(null);
   useEffect(() => (root.current ? watchSize(root.current, size) : undefined), [on]);
@@ -113,8 +113,9 @@ export function AbilityOverlay() {
       over.icon = abilityIcon(u.ability);
       texts.set(u.person, over);
     }
-    // Per hero its words above and its signs below, as one block. Those that can be read are written: the nearest
-    // heroes', the others counted at the one they would lie over.
+    // Per hero its signs below and its ability's name above, placed with every other kind of word (`labelRoom.ts`):
+    // the signs with the units' names first, the ability names after them, the nearest first; whatever would lie over
+    // one written is counted at it.
     const has = new Map<number, Status[]>();
     const spans = statusSpansSoon(dataset);
     if (spans?.size)
@@ -123,33 +124,67 @@ export function AbilityOverlay() {
         const now1 = statusAt(spans.get(k.person), now);
         if (now1.length) has.set(k.person, now1);
       }
-    const blocks: (Written & { foot: number; at: Vec3; words: string; icon?: string; colour: string; signs: Status[] })[] = [];
+    const signBlocks: (Written & { foot: number; at: Vec3; signs: Status[] })[] = [];
+    const nameBlocks: (Written & { foot: number; at: Vec3; words: string; icon?: string; colour: string })[] = [];
     for (const key of new Set([...texts.keys(), ...has.keys()])) {
       const name = texts.get(key);
       const k = tracks.get(key);
       const at: Vec3 | null = name?.at ?? (k ? [k.x, k.y, k.z] : null);
       const p = at && project(...at);
       if (!p) continue;
+      const far = farOf(at);
       const signs = has.get(key) ?? [];
-      const words = name ? name.words.slice(-2).join(' · ') + (name.words.length > 2 ? ` +${name.words.length - 2}` : '') : '';
-      const top = name ? -3.3 * ROW : 0.5 * ROW;
-      const bottom = signs.length ? (0.6 + Math.min(SIGNS_EACH, signs.length)) * ROW : -1.2 * ROW;
-      const w = Math.max(name ? words.length * NAME_W[0] + NAME_W[1] + (name.icon ? NAME_W[2] : 0) : 0, ...signs.map((s) => statusWord(s).length * SIGN_W[0] + SIGN_W[1]));
-      blocks.push({ key, x: p.x, y: p.y + (top + bottom) / 2, w, h: bottom - top, far: farOf(at), foot: p.y, at, words, icon: name?.icon, colour: name?.colour ?? '', signs });
+      if (signs.length) {
+        const top = 0.5 * ROW;
+        const bottom = (0.6 + Math.min(SIGNS_EACH, signs.length)) * ROW;
+        const w = Math.max(...signs.map((s) => statusWord(s).length * SIGN_W[0] + SIGN_W[1]));
+        signBlocks.push({ key, x: p.x, y: p.y + (top + bottom) / 2, w, h: bottom - top, far, foot: p.y, at, signs });
+      }
+      if (name) {
+        const words = name.words.slice(-2).join(' · ') + (name.words.length > 2 ? ` +${name.words.length - 2}` : '');
+        const top = -3.3 * ROW;
+        const bottom = -1.2 * ROW;
+        const w = words.length * NAME_W[0] + NAME_W[1] + (name.icon ? NAME_W[2] : 0);
+        nameBlocks.push({ key, x: p.x, y: p.y + (top + bottom) / 2, w, h: bottom - top, far, foot: p.y, at, words, icon: name.icon, colour: name.colour });
+      }
     }
-    const written = readable(blocks, width, height, wereWritten.current);
-    const named = written.filter((b) => b.item.words);
-    const states: { x: number; y: number; w: Vec3; dy: number; word: string; helps: boolean }[] = [];
-    for (const { item: p, more } of written) {
-      const rest = Math.max(0, p.signs.length - SIGNS_EACH) + (p.words ? 0 : more);
-      const shown = p.signs.slice(0, SIGNS_EACH);
-      for (const [i, s] of shown.entries()) states.push({ x: p.x, y: p.foot + ROW * i, w: p.at, dy: ROW * i, word: statusWord(s) + (rest && i === shown.length - 1 ? ` +${rest}` : ''), helps: HELPS.has(s) });
-    }
-    fill(signs.current, states, () => document.createElement('div'), (el, p) => {
-      el.className = p.helps ? 'ability-sign ability-helps' : 'ability-sign';
-      if (el.textContent !== p.word) el.textContent = p.word;
-      el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) ${UNDER}`;
-      nativeLabels.anchor(el, ...p.w);
+    const signHost = signs.current;
+    const nameHost = names.current;
+    labelRoom.ask('status', TIER.status, signBlocks, width, height, (written) => {
+      const states: { x: number; y: number; w: Vec3; dy: number; word: string; helps: boolean }[] = [];
+      for (const { item: p, more } of written) {
+        const rest = Math.max(0, p.signs.length - SIGNS_EACH) + more;
+        const shown = p.signs.slice(0, SIGNS_EACH);
+        for (const [i, s] of shown.entries()) states.push({ x: p.x, y: p.foot + ROW * i, w: p.at, dy: ROW * i, word: statusWord(s) + (rest && i === shown.length - 1 ? ` +${rest}` : ''), helps: HELPS.has(s) });
+      }
+      fill(signHost, states, () => document.createElement('div'), (el, p) => {
+        el.className = p.helps ? 'ability-sign ability-helps' : 'ability-sign';
+        if (el.textContent !== p.word) el.textContent = p.word;
+        el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) ${UNDER}`;
+        nativeLabels.anchor(el, ...p.w);
+      });
+    });
+    labelRoom.ask('abilities', TIER.ability, nameBlocks, width, height, (named) => {
+      fill(nameHost, named, () => document.createElement('div'), (el, { item: p, more }) => {
+        el.className = 'ability-name';
+        const words = p.words + (more ? ` (+${more})` : '');
+        const look = `${p.icon ?? ''}|${words}`;
+        if (el.dataset.look !== look) {
+          el.dataset.look = look;
+          el.textContent = words;
+          if (p.icon) {
+            const img = document.createElement('img');
+            img.src = p.icon;
+            img.alt = '';
+            // A pack whose file is gone: the name alone.
+            img.onerror = () => img.remove();
+            el.prepend(img);
+          }
+        }
+        el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.foot.toFixed(1)}px) ${OVER}`;
+        el.style.borderColor = p.colour;
+        nativeLabels.anchor(el, ...p.at);
+      });
     });
     fill(svg.current, paths.filter((p) => p.d), () => document.createElementNS('http://www.w3.org/2000/svg', 'path'), (el, p) => {
       el.setAttribute('d', p.d);
@@ -164,30 +199,10 @@ export function AbilityOverlay() {
       el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`;
       nativeLabels.anchor(el, ...p.w);
     });
-    fill(names.current, named, () => document.createElement('div'), (el, { item: p, more }) => {
-      el.className = 'ability-name';
-      const words = p.words + (more ? ` (+${more})` : '');
-      const look = `${p.icon ?? ''}|${words}`;
-      if (el.dataset.look !== look) {
-        el.dataset.look = look;
-        el.textContent = words;
-        if (p.icon) {
-          const img = document.createElement('img');
-          img.src = p.icon;
-          img.alt = '';
-          // A pack whose file is gone: the name alone.
-          img.onerror = () => img.remove();
-          el.prepend(img);
-        }
-      }
-      el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.foot.toFixed(1)}px) ${OVER}`;
-      el.style.borderColor = p.colour;
-      nativeLabels.anchor(el, ...p.at);
-    });
     if (wanted) {
       // A member's camera is their own: every hero's, the nearest to ours first where a message is full.
       for (const p of [...texts.values()].sort((a, b) => farOf(a.at) - farOf(b.at))) said.push({ p: [...p.at], t: p.words.slice(-2).join(' · '), g: 'ability-overlay', k: 'ability-name', tf: OVER, st: { 'border-color': p.colour } });
-      for (const p of blocks) for (const [i, s] of p.signs.slice(0, SIGNS_EACH).entries()) said.push({ p: [...p.at], dy: ROW * i, t: statusWord(s), g: 'ability-overlay', k: HELPS.has(s) ? 'ability-sign ability-helps' : 'ability-sign', tf: UNDER });
+      for (const p of signBlocks) for (const [i, s] of p.signs.slice(0, SIGNS_EACH).entries()) said.push({ p: [...p.at], dy: ROW * i, t: statusWord(s), g: 'ability-overlay', k: HELPS.has(s) ? 'ability-sign ability-helps' : 'ability-sign', tf: UNDER });
       labelsFrom('abilities', [...said, ...lines]);
     }
   }, on);

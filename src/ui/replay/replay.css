@@ -92,6 +92,22 @@
   color: var(--bad);
   border: 1px solid rgba(255, 120, 100, 0.6);
 }
+/* How many words of other kinds a unit's name stands before (labelRoom.ts): a small count at its corner. */
+.replay-more {
+  position: absolute;
+  z-index: var(--z-units);
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  white-space: nowrap;
+  font-size: calc(9px * var(--label-scale, 1));
+  line-height: 1.2;
+  padding: 0 3px;
+  border-radius: 6px;
+  background: var(--glass);
+  color: var(--text-dim, var(--text));
+  font-variant-numeric: tabular-nums;
+}
 .replay-braa {
   color: var(--highlight);
   font-variant-numeric: tabular-nums;

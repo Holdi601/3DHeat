@@ -27,7 +27,8 @@ import { unitPrefs } from '../../state/unitsStore';
 import { lookAtUnit } from './pair';
 import { nativeLabels } from '../../render/native/labels/layer';
 import { warmReplay } from './prefetch';
-import { readable, type Written } from './abilityDraw';
+import type { Written } from './abilityDraw';
+import { labelRoom, TIER } from './labelRoom';
 import { namedByCaster } from '../insights/cinemaStore';
 
 /** An event's box on screen per letter, around its words and high, CSS pixels at label size 1 (`.replay-event` 11 px). */
@@ -258,7 +259,7 @@ export function ReplayOverlay() {
   /** Labels not placed lately, and the frame they went (`LABEL_KEEP_FRAMES`). */
   const unseen = useRef(new Map<HTMLDivElement, number>());
   const events = useRef(new Map<number, HTMLDivElement>());
-  const eventsWritten = useRef(new Set<number>());
+  const moreBadges = useRef<HTMLDivElement[]>([]);
   const cursor = useRef<{ x: number; y: number } | null>(null);
   const placed = useRef<Placed[]>([]);
   const texts = useRef(new Map<number, LabelText>());
@@ -442,6 +443,8 @@ export function ReplayOverlay() {
     const cam = engine.cameraPose().position;
     const weaponMarks = useStore.getState().team.weaponMarks;
     const out: Placed[] = [];
+    // The names placed, for the one pass with every other kind of word (`labelRoom.ts`).
+    const nameBoxes: (Written & { at: [number, number, number] })[] = [];
     const grid = labelGrid.current;
     grid.clear();
     const seen = new Set<number>();
@@ -608,6 +611,7 @@ export function ReplayOverlay() {
           const b = { x0, y0, x1: x0 + w, y1: y0 + h, person: tr.person };
           out.push(b);
           grid.add(b);
+          nameBoxes.push({ key: tr.person, x: x0 + w / 2, y: y0 + h / 2, w, h, far: 0, at: [tr.x, tr.y, tr.z] });
           break;
         }
       }
@@ -734,13 +738,12 @@ export function ReplayOverlay() {
     // ---- events of the last ten seconds, where they happened, fading
     const evSoon = soon(eventRowsSteps, dataset);
     const ev = evSoon instanceof Promise ? null : evSoon.value;
-    const shown = new Set<number>();
+    const cands: (Written & { words: string; age: number })[] = [];
     const kinds = new Set((r.eventKinds ?? (ev ? defaultKindsOf(ev.labels) : [])).filter(markedInView));
     if (ev && dataset.time && (!overlayed || r.overlayMarkers)) {
       const [lo, end] = eventsSince(ev.rows, dataset.time, now, 10);
-      // Every event of the last ten seconds in the picture: those that can be read written, the nearest first, the
-      // others counted at the one they would lie over ("death +4"). No fixed number.
-      const cands: (Written & { words: string; age: number })[] = [];
+      // Every event of the last ten seconds in the picture: placed with every other kind of word, after them, the
+      // nearest first; the others counted at the word they would lie over ("death +4"). No fixed number.
       for (let i = lo; i < end; i++) {
         const row = ev.rows[i];
         const age = now - dataset.time[row];
@@ -755,7 +758,34 @@ export function ReplayOverlay() {
         const far = Math.hypot(dataset.px[row] - cam.x, dataset.py[row] - cam.y, dataset.pz[row] - cam.z);
         cands.push({ key: row, x: p.x, y: p.y, w: (words.length * EVENT_LETTER + EVENT_PAD) * scale, h: EVENT_ROW * scale, far, words, age });
       }
-      for (const { item, more } of readable(cands, W, H, eventsWritten.current)) {
+    }
+    if (wanted) labelsFrom('replay', said);
+    // The names first, as placed above: whatever would lie over one is counted at it, beside the name.
+    labelRoom.placed('names', nameBoxes, W, H, (written) => {
+      const badges = moreBadges.current;
+      let n = 0;
+      for (const { item, more } of written) {
+        if (!more) continue;
+        let el = badges[n];
+        if (!el) {
+          el = document.createElement('div');
+          el.className = 'replay-more';
+          host.appendChild(el);
+          badges.push(el);
+        }
+        n++;
+        const words = `+${more}`;
+        if (el.textContent !== words) el.textContent = words;
+        if (el.style.display) el.style.display = '';
+        el.style.transform = `translate(${(item.x + item.w / 2).toFixed(1)}px, ${(item.y - item.h / 2).toFixed(1)}px) translate(-50%, -50%)`;
+        nativeLabels.anchor(el, ...item.at);
+      }
+      for (let i = n; i < badges.length; i++) if (badges[i].style.display !== 'none') badges[i].style.display = 'none';
+    });
+    labelRoom.ask('events', TIER.events, cands, W, H, (written) => {
+      const shown = new Set<number>();
+      const saidHere: WorldLabel[] = [];
+      for (const { item, more } of written) {
         const row = item.key;
         shown.add(row);
         const words = more ? `${item.words} +${more}` : item.words;
@@ -771,15 +801,15 @@ export function ReplayOverlay() {
         el.style.opacity = String(1 - item.age / 10);
         el.style.transform = `translate(${item.x.toFixed(1)}px, ${item.y.toFixed(1)}px) translate(-50%, -50%)`;
         nativeLabels.anchor(el, dataset.px[row], dataset.py[row], dataset.pz[row]);
-        if (wanted) said.push({ p: [dataset.px[row], dataset.py[row], dataset.pz[row]], t: words, g: 'replay-overlay', k: 'replay-event', tf: 'translate(-50%, -50%)', st: { opacity: String(1 - item.age / 10) } });
+        if (wanted) saidHere.push({ p: [dataset.px[row], dataset.py[row], dataset.pz[row]], t: words, g: 'replay-overlay', k: 'replay-event', tf: 'translate(-50%, -50%)', st: { opacity: String(1 - item.age / 10) } });
       }
-    }
-    if (wanted) labelsFrom('replay', said);
-    for (const [row, el] of events.current) {
-      if (shown.has(row)) continue;
-      el.remove();
-      events.current.delete(row);
-    }
+      if (wanted) labelsFrom('replay-events', saidHere);
+      for (const [row, el] of events.current) {
+        if (shown.has(row)) continue;
+        el.remove();
+        events.current.delete(row);
+      }
+    });
   }, on);
 
   if (!on) return null;
