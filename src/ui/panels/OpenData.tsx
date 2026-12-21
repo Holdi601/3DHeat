@@ -24,6 +24,7 @@ import { handPicked } from '../../session/dataRefs';
 import { readAutosave } from '../../session/sessionFile';
 import { useSessionStore } from '../../session/store';
 import { reveal } from '../shell/commands';
+import { showInHost } from '../shell/placement';
 import { sectionMounted } from '../shell/sections';
 import { taskOf, useShell } from '../shell/shellStore';
 import { fetchCatalogIndex } from '../../data/catalogIndex';
@@ -35,16 +36,17 @@ export const DATA_EXTENSIONS = '.parquet · .csv · .tsv · .3dheat · .acmi · 
 /** The size of the start screen's sample: enough to look like something, quick on any machine. */
 const SAMPLE_ROWS = 1_000_000;
 
-/** The side panel shown, on a group that holds the Source panel, so the mapping and Load are in sight. */
+const SOURCE = 'heat.sourcePanel.title';
+
+/** The Source panel's place shown - the side panel, on a group that holds it - so the mapping and Load are in sight. */
 export function showLoadGroup(): void {
+  if (showInHost(SOURCE)) return;
   const shell = useShell.getState();
   if (shell.sidebarHidden) shell.setSidebarHidden(false);
   const tab = useRaceStore.getState().tab;
   const task = taskOf(shell.task, tab);
   if (task !== 'all' && task !== 'load') shell.setTask(tab, 'load');
 }
-
-const SOURCE = 'heat.sourcePanel.title';
 
 /** The Source panel on the page: on a tab without one (Race, Tactics, World map) the Heatmap is opened for it. */
 async function sourceHere(): Promise<void> {

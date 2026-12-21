@@ -96,8 +96,9 @@ export function featureOf(el: Element | null): string | null {
 /** Where a click landed when it was not on a control: `area:stage`, `area:sidebar`... */
 export function areaOf(el: Element | null): string {
   if (!el?.closest) return 'area:page';
+  // A section in a slot elsewhere (ui/shell/placement.tsx) counts as in the side panel it comes from.
+  if (el.closest('.sidebar, .section-slot')) return 'area:sidebar';
   if (el.closest('canvas, .stage')) return 'area:stage';
-  if (el.closest('.sidebar')) return 'area:sidebar';
   if (el.closest('.timeline-bar')) return 'area:timeline';
   if (el.closest('.quick-bar')) return 'area:quick';
   return 'area:page';

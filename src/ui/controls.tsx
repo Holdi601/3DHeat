@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { rememberSection, registerSection, sectionId, wasOpen } from './shell/sections';
+import { Placed, usePlacement } from './shell/placement';
 import { Jog } from './Jog';
 import { num, t } from '../i18n';
 import { NumberBox } from './NumberBox';
@@ -37,7 +38,19 @@ export function Section({
       }),
     [id],
   );
+  // Drawn in its panel, or where a slot asks for it (ui/shell/placement.tsx).
+  const place = usePlacement(id);
+  if (place?.frame === 'bare')
+    return (
+      <Placed place={place}>
+        <div className="section open bare" data-section={id} tabIndex={-1}>
+          {right && <div className="section-right">{right}</div>}
+          <div className="body">{children}</div>
+        </div>
+      </Placed>
+    );
   return (
+    <Placed place={place}>
     <div className={`section${open ? ' open' : ''}`} data-section={id}>
       <header
         role="button"
@@ -57,6 +70,7 @@ export function Section({
       </header>
       {open && <div className="body">{children}</div>}
     </div>
+    </Placed>
   );
 }
 

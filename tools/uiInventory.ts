@@ -37,7 +37,7 @@ export interface UiInventory {
 
 type Node = { type: string; [k: string]: unknown };
 /** Wrappers that draw nothing of their own: a layout may do without them. */
-const WRAPPERS = new Set(['Staged', 'More', 'TaskGroup', 'Segmented']);
+const WRAPPERS = new Set(['Staged', 'More', 'TaskGroup', 'Segmented', 'Movable']);
 const isNode = (v: unknown): v is Node => !!v && typeof v === 'object' && typeof (v as Node).type === 'string';
 
 /** Elements a click or a key works, besides components named like one. */

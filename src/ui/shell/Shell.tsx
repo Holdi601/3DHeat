@@ -27,6 +27,7 @@ import { CrashSettingsRow } from '../crash/CrashUI';
 import { NativeViewportSettingsRow } from '../NativeViewportSetting';
 import { MapsFrom } from '../levels/LevelsFolder';
 import { Icon, type IconName } from './Icon';
+import { SectionScope } from './placement';
 import { WORKSPACES, type Workspace } from './keys';
 import { taskOf, useShell, WORKSPACE_TASKS, type Task, type Theme } from './shellStore';
 import { setRestoreOnStart, useRestorePref } from '../../session/restorePref';
@@ -252,7 +253,7 @@ export function TaskGroup({ task, children, className }: { task: Exclude<Task, '
         <Icon name={TASK_ICON[task]} size={12} />
         {t(`shell.task.${task}`)}
       </div>
-      {children}
+      <SectionScope className={className}>{children}</SectionScope>
     </div>
   );
 }

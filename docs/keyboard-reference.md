@@ -132,6 +132,7 @@ On the Heatmap and Match tabs.
 | `Alt+,` / `Alt+.` | Ten seconds back / on |
 | `Shift+,` / `Shift+.` | Play slower / faster, through the speed menu's steps |
 | `Home` / `End` | Jump to the start / the end |
+| `Page Down` / `Page Up` | Next / previous event in data that has events (kills, hits, objectives). In the figure replay the camera goes there too, unless it follows a unit; in the heat views the time moves and the camera stays. In the heat views they need the focus on the view, so that they still scroll the side panel |
 | `Esc` | Close the pick card; then stop looking at the second unit; then stop following a unit |
 | `N` | A [data note](notes-and-analyses.md) on what is in sight: the pick card's heat spot or row, else the selected unit, else the place in the middle of the view |
 | `Shift+N` | The [notes panel](notes-and-analyses.md#the-notes-panel) |

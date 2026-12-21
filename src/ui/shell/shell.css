@@ -1322,3 +1322,31 @@ button.icon-btn.on {
   font-size: 11px;
   line-height: 1.25;
 }
+
+/* ------------------------------------------- a section outside the side panel */
+
+/* Where a slot shows a section (placement.tsx): nothing of its own while there is none in it. */
+.section-slot:empty {
+  display: none;
+}
+
+/* Its content alone: the host names it, so no header; what stood in the header's right corner stays on top. */
+.section.bare > .section-right {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px 0;
+}
+
+.section.bare {
+  border-bottom: 0;
+}
+
+.section.bare::before {
+  display: none;
+}
+
+.section.bare:focus-visible {
+  outline: 0;
+}

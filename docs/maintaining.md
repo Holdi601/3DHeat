@@ -20,6 +20,16 @@ This site is checked again with **every release** and whenever something changes
 
 The same check covers the documentation sites of the related repositories (see the [Home](index.md#related-repositories) page).
 
+## Changing the layout of the interface
+
+Three things keep a change of layout from losing anything:
+
+- **The inventory** (`src/ui/shell/uiInventory.json`) lists every tab, section, control, bar, key and palette command. A test compares the source with it. `node tools/uiInventory.ts` prints what is lost and what is new, `node tools/uiInventory.ts --update` adds what is new. Something taken out on purpose goes into `LEFT` in `src/ui/shell/uiInventory.test.ts`, with the reason.
+- **Slots** (`src/ui/shell/placement.tsx`): `<SectionSlot id="...">` shows a section or a bar in another place, and its panel needs no change. The section goes back to the side panel when the slot goes. A container that opens and closes registers itself with `registerHost`, so the palette and the load buttons can open it.
+- **Shared actions**: `src/ui/shell/openCommands.ts` holds the ways to open things, for any menu; `runShortcut` (`src/ui/shell/shortcuts.ts`) runs what a key does, for any button.
+
+`node tools/check-ui-parts.mjs <dev server address>` moves every section and bar of every tab into a slot and back on a real page, and checks that the controls are the same.
+
 ## The tools under exporters/
 
 The tools around the viewer are separate public projects, each with its own

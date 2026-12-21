@@ -226,7 +226,7 @@ function onPointerOver(ev: PointerEvent): void {
 function onContextMenu(ev: MouseEvent): void {
   if (!usageOn()) return;
   const t = ev.target as Element | null;
-  if (!t?.closest?.('.sidebar, .quick-bar, .settings-popover, .timeline-bar, .tabs, .task-bar, .brand, .help-panel') || inTextField(t)) return;
+  if (!t?.closest?.('.sidebar, .section-slot, .quick-bar, .settings-popover, .timeline-bar, .tabs, .task-bar, .brand, .help-panel') || inTextField(t)) return;
   const id = featureOf(t);
   if (!id) return;
   ev.preventDefault();
@@ -257,7 +257,7 @@ const idOf = new WeakMap<Element, string | null>();
 const observed = new WeakSet<Element>();
 let io: IntersectionObserver | null = null;
 const EXPOSED =
-  '.sidebar .section[data-section] > header, .sidebar .section.open > .body :is(button, select, input, summary, [role="button"]), .quick-bar button, .task-bar button, .tabs button, .more-toggle, .timeline-bar button, .brand button';
+  ':is(.sidebar, .section-slot) .section[data-section] > header, :is(.sidebar, .section-slot) .section.open > .body :is(button, select, input, summary, [role="button"]), .quick-bar button, .task-bar button, .tabs button, .more-toggle, .timeline-bar button, .brand button';
 
 function discover(): void {
   if (typeof IntersectionObserver === 'undefined') return;

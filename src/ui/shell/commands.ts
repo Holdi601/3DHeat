@@ -35,6 +35,7 @@ import { DEV_ONLY_KEYS, devToolsOn, taskOf, useShell, WORKSPACE_TASKS, type Task
 import { toast } from './kit';
 import { hasEvents } from '../replay/eventStep';
 import { openCommands } from './openCommands';
+import { SECTION_PLACES, showInHost } from './placement';
 import { addChartTo } from '../signs/addChart';
 import { useSignStore } from '../../volumes/signs/store';
 import { useVolumeStore } from '../../volumes/store';
@@ -145,10 +146,15 @@ async function waitFor<T>(find: () => T | null | undefined, ms = 1500): Promise<
 
 const css = (s: string) => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(s) : s.replace(/"/g, '\\"'));
 
-/** The section with this id in the side panel, inside `within` when given. */
+/** The section with this id, in the side panel or in a slot elsewhere (placement.tsx), inside `within` when given. */
 function findSection(id: string, within: ParentNode = document): HTMLElement | null {
-  const root = within === document ? document.querySelector('.sidebar') : within;
-  return (root?.querySelector(`.section[data-section="${css(id)}"]`) as HTMLElement | null) ?? null;
+  const sel = `.section[data-section="${css(id)}"]`;
+  if (within !== document) return within.querySelector<HTMLElement>(sel);
+  for (const root of document.querySelectorAll(SECTION_PLACES)) {
+    const el = root.querySelector<HTMLElement>(sel);
+    if (el) return el;
+  }
+  return null;
 }
 
 function flash(el: Element, cls: string): void {
@@ -201,8 +207,9 @@ export async function reveal(target: { tab?: Workspace; mode?: string; path: str
     race.setTab(target.tab);
     await nextFrame();
   }
+  // The host that has it shows its place (a drawer's page); in its own panel the side panel is shown.
   const shell = useShell.getState();
-  if (shell.sidebarHidden) shell.setSidebarHidden(false);
+  if (!(target.path.length && showInHost(target.path[0])) && shell.sidebarHidden) shell.setSidebarHidden(false);
   if (target.path.length && !(await waitFor(() => findSection(target.path[0]), 250)) && target.mode) {
     useStore.getState().setMode(target.mode as ViewMode);
   }
@@ -211,6 +218,8 @@ export async function reveal(target: { tab?: Workspace; mode?: string; path: str
   for (const id of target.path) {
     section = await waitFor(() => findSection(id, within));
     if (!section) return null;
+    // Drawn before its slot was there: found again where it went.
+    if (!section.isConnected) section = findSection(id, within) ?? section;
     if (!section.classList.contains('open')) {
       section.querySelector<HTMLElement>(':scope > header')?.click();
       await nextFrame();
@@ -236,9 +245,10 @@ export async function reveal(target: { tab?: Workspace; mode?: string; path: str
     }
   }
   section.scrollIntoView({ block: 'start' });
-  header?.focus({ preventScroll: true });
+  // A slot may show it without its header: the section itself then.
+  (header ?? section).focus({ preventScroll: true });
   flash(section, 'flash');
-  return header;
+  return header ?? section;
 }
 
 // ---------------------------------------------------------------- the list
@@ -269,7 +279,8 @@ export function saveViewNow(engine: Engine | null): void {
 /** Section titles and control labels on the page now, as index entries. */
 function pageEntries(tab: Workspace): IndexEntry[] {
   const out: IndexEntry[] = [];
-  for (const sec of document.querySelectorAll<HTMLElement>('.sidebar .section[data-section]')) {
+  for (const sec of document.querySelectorAll<HTMLElement>('.section[data-section]')) {
+    if (!sec.closest(SECTION_PLACES)) continue;
     const path: string[] = [];
     for (let s: HTMLElement | null = sec; s; s = s.parentElement?.closest<HTMLElement>('.section') ?? null) path.unshift(s.dataset.section ?? '');
     if (path.includes('')) continue;

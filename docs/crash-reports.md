@@ -55,6 +55,6 @@ The same problem is sent once a day at most, and a page load (or an app run, for
 
 A restore that crashes the page is not tried a second time. In a session the host's workspace comes back; members follow the host.
 
-When the start put your last work back, a note at the top of the view says so, with **Start empty** (one click: the data and the level are put away and the load step opens) and a link to the setting. The setting **When 3DHeat starts, put my last level, data and session back** (under the gear, on by default) switches it off: every start is then an empty one.
+When the start put your last work back, a note at the bottom of the view says so, with **Start empty** (one click: the data and the level are put away and the load step opens) and a link to the setting. The setting **When 3DHeat starts, put my last level, data and session back** (under the gear, on by default) switches it off: every start is then an empty one.
 
 **Unload the data** and **Unload the level** (top of the Source panel; the level panel has its own **Unload the level**) put one of them away, and **New: other level and data** puts both away and opens the load step. All three are in the command palette too. What you put away is forgotten for the next start as well: it does not come back by itself. In a session the host's unload also clears the session's data, so members are no longer offered it; what members loaded stays theirs.

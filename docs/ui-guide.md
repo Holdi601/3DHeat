@@ -60,7 +60,8 @@ The viewer remembers, in this browser: which sections are open, the group picked
 
 `Ctrl+K`, or **Search…** at the top of the side panel. Type a few letters of what you want:
 
-- an action (*Play / pause*, *Frame the action*, *Frame everything*, *Save the current view*, *Copy the camera position*, *Theme: Light*, *Keyboard shortcuts*);
+- an action (*Play / pause*, *Next event*, *Frame the action*, *Frame everything*, *Save the current view*, *Copy the camera position*, *Theme: Light*, *Keyboard shortcuts*);
+- anything that opens something: files, a folder, a map, a session, the Library, the Extractors, and the last files again;
 - a workspace or task group (*Go to Match*, *Show the Compare panels*);
 - a view mode (*Heat*, *Difference*, *Team heat*, *Lines*, *Figure overlay*);
 - a camera view (*Camera: Top*, *Camera: Iso NE*, *Perspective*, *Parallel*);
@@ -88,7 +89,7 @@ Over the top of the view:
 | Frame | Frames the action, the dense part of the data ([Camera](camera.md#framing)) | `F` (`Shift+F` frames everything) |
 | Look straight down | The top view, framed, in a parallel projection. The button stays lit while the parallel view is on, and a second press goes back to 3D. A **Parallel view** badge at the bottom right of the view says the same, with a **Back to 3D** button | |
 | Bookmark | Saves the current view under the next free name ([Saved views](saved-views.md)) | |
-| Ruler | Opens [Measure](measure.md) with the ruler on (Heatmap) | |
+| Ruler | Takes the [Measure](measure.md) tool in hand, the same one the tool strip has, and puts it down again; lit while it is in hand | `U` |
 | Side panel | Hides or shows it | `Ctrl+B` |
 | Search | The command palette | `Ctrl+K` |
 | Keyboard | The keyboard overview | `F1`, `?` |

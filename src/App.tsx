@@ -123,6 +123,7 @@ import { WelcomeHost } from './plugins/Welcome';
 import { LibraryView } from './library/LibraryView';
 import { useLibrary } from './library/store';
 import { QuickBar } from './ui/shell/QuickBar';
+import { Movable } from './ui/shell/placement';
 import { MarkBar } from './ui/marks/MarkBar';
 import { ConfirmHost, ToastHost, toast } from './ui/shell/kit';
 import { LevelsFolderHost } from './ui/levels/LevelsFolder';
@@ -462,6 +463,7 @@ export function App() {
             <>
               <div style={{ padding: '12px 16px 0' }}>
                 <SoftwareRenderingWarning />
+                <Movable id="bar.matchView">
                 <Segmented<MatchView>
                   value={matchView}
                   options={[
@@ -476,14 +478,19 @@ export function App() {
                   ]}
                   onChange={(v) => (v === 'replay' ? enterReplay() : setMode(lastHeat.current))}
                 />
+                </Movable>
                 {matchView === 'heat' && (
+                  <Movable id="bar.heatModes">
                   <div style={{ marginTop: 8 }}>
                     <Segmented value={mode} options={modeOptions.filter((m) => m.value !== 'team')} onChange={setMode} />
                     <HeatDisplayBar />
                   </div>
+                  </Movable>
                 )}
                 {/* Rounds (CS2): the matches themselves are picked below; the replay steps through a match's rounds. */}
-                {dataset && matchView === 'replay' && sessionsAreRounds(dataset) ? <RoundPicker /> : dataset && !matchesAreSessions(dataset) && <SessionPicker />}
+                <Movable id="bar.matches">
+                  {dataset && matchView === 'replay' && sessionsAreRounds(dataset) ? <RoundPicker /> : dataset && !matchesAreSessions(dataset) && <SessionPicker />}
+                </Movable>
               </div>
               <TaskBar tab="match" />
               {/* Grouped by task (ui/shell/Shell.tsx); the level first: it is loaded before the data. */}
@@ -533,17 +540,23 @@ export function App() {
               to be where the user already is.
             */}
             <SoftwareRenderingWarning />
-            <Segmented value={mode} options={modeOptions} onChange={setMode} />
-            <HeatDisplayBar />
+            <Movable id="bar.heatModes">
+              <Segmented value={mode} options={modeOptions} onChange={setMode} />
+              <HeatDisplayBar />
+            </Movable>
             {/* What the difference sets against what: where Difference is picked, not under Compare alone. */}
-            <DifferenceBar />
+            <Movable id="bar.difference">
+              <DifferenceBar />
+            </Movable>
             {/*
               Above everything, and outside the team panel: the session decides
               what counts as one continuous track, so it changes what the viewer
               is showing rather than how it looks. Renders nothing when the data
               has no session column.
             */}
-            <SessionPicker />
+            <Movable id="bar.matches">
+              <SessionPicker />
+            </Movable>
             {dataset && !capabilities.canTimeline && (
               <div className="hint" style={{ marginTop: 8, color: 'var(--warm)' }}>
                 {t('app.hint.noTime')}

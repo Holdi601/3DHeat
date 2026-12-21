@@ -39,6 +39,7 @@ import { confirmDialog } from '../shell/kit';
 import { TaskBar, TaskGroup } from '../shell/Shell';
 import { focusView } from '../viewKeys';
 import { keyText } from '../shell/shortcuts';
+import { Movable, SectionScope } from '../shell/placement';
 
 /** The mission formats the board writes back (`MissionSaveDialog`). */
 const WRITABLE = new Set(['dcs-miz', 'wt-blk', 'arma-sqm', 'il2-mission', 'reforger-layer', 'bms-dtc']);
@@ -205,8 +206,10 @@ export function TacticsPanel({ load, present }: { load?: ReactNode; present?: Re
   };
 
   return (
+    <SectionScope className="tactics-panel">
     <div className="tactics-panel">
       {/* The plan itself, above the task bar: which game, its name, and the side placed for. */}
+      <Movable id="bar.planHead">
       <div className="tactics-head">
         <div className="tactics-head-row">
           <Select
@@ -240,8 +243,11 @@ export function TacticsPanel({ load, present }: { load?: ReactNode; present?: Re
         {!level && <div className="hint">{t('tactics.noLevel')}</div>}
         <TeamsPicker />
       </div>
+      </Movable>
 
-      <MissionFlow onOpenMission={() => missionRef.current?.click()} onSaveMission={() => setSaving(true)} />
+      <Movable id="bar.missionFlow">
+        <MissionFlow onOpenMission={() => missionRef.current?.click()} onSaveMission={() => setSaving(true)} />
+      </Movable>
 
       <TaskBar tab="plan" />
 
@@ -440,6 +446,7 @@ export function TacticsPanel({ load, present }: { load?: ReactNode; present?: Re
 
       <TaskGroup task="present">{present}</TaskGroup>
     </div>
+    </SectionScope>
   );
 }
 

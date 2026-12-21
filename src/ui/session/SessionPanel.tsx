@@ -27,6 +27,7 @@ import { useEngine } from '../EngineContext';
 import { VideoSection, VideoUdpHint } from './VideoSection';
 import { Icon } from '../shell/Icon';
 import { confirmDialog, toast } from '../shell/kit';
+import { showInHost } from '../shell/placement';
 import { openSection } from '../shell/sections';
 import { showLoadGroup } from '../panels/OpenData';
 import { serverHint, defaultServer, urlIntent } from './sessionUrl';
@@ -1402,8 +1403,8 @@ export function SessionFiles() {
 
 /** Shows the level panel, open, in the side panel. */
 function toLevelPanel(): void {
-  showLoadGroup();
   const id = 'heat.levelPanel.title';
+  if (!showInHost(id)) showLoadGroup();
   openSection(id);
   window.setTimeout(() => document.querySelector(`[data-section="${id}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 80);
 }
