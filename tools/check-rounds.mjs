@@ -136,7 +136,7 @@ async function alone(shape) {
   const p = v.page;
   await load(v, shape);
   await matchTab(v);
-  await p.click('[data-testid="crash-first"] button', { timeout: 2000 }).catch(() => undefined);
+  await p.click('[data-testid="crash-first"] button, .crash-notice button', { timeout: 2000 }).catch(() => undefined);
   check('the strip shows', await p.waitForSelector(bar, { timeout: 60_000 }).then(() => true, () => false));
   await wait(1500);
   const first = await state(v);

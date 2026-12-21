@@ -23,6 +23,9 @@ const LEFT: Record<string, string> = {
   'control||match.rounds.next': ROUND_BAR,
   'control||match.rounds.prev': ROUND_BAR,
   'part|RoundPicker': ROUND_BAR,
+  'control||vhits.field.angleTitle': 'Still the tooltip of the range slider (HitMassPanel.tsx), its key put together in the code.',
+  'control||vhits.field.descentTitle': 'Still the tooltip of the range slider (HitMassPanel.tsx), its key put together in the code.',
+  'control||vhits.field.speedTitle': 'Still the tooltip of the range slider (HitMassPanel.tsx), its key put together in the code.',
 };
 
 const root = resolve(__dirname, '../../..');
