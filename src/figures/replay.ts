@@ -157,6 +157,8 @@ export interface FigureReplayOptions {
   origin?: ArrayLike<number>;
   /** The session on show (-1 for all): a tactical table's placed gadgets are drawn for it (`gadgetLayer.ts`). */
   session?: number;
+  /** What else is drawn as instances with the figures: a replay's reinforced walls and barricades (`render/levelDamage.ts`). */
+  extra?: (batches: InstanceBatches) => void;
 }
 
 /** Where a wingman flies from its leader, a frame's scratch. */
@@ -1188,6 +1190,7 @@ export class FigureReplay {
         template: (k) => this.template(k),
       });
     }
+    if (!this.cpuPlace) o.extra?.(this.batches);
   }
 
   /**

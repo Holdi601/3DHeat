@@ -118,6 +118,7 @@ function modelPayload(level: ModelLevel) {
     ...(level.structureGlass ? { structureGlass: level.structureGlass } : {}),
     structureEdges: level.structureEdges ?? new Uint32Array(0),
     waterIndices: level.waterIndices ?? new Uint32Array(0),
+    ...(level.breakables ? { breakables: level.breakables } : {}),
     triangles: level.triangles,
     sourceTriangles: level.sourceTriangles,
     credits: level.credits,
@@ -175,6 +176,7 @@ export function modelLevelFrom(name: string, m: LoadedModel): ModelLevel {
     partReasons: m.partReasons,
     partRuns: m.partRuns,
     partBounds: m.partBounds,
+    ...(m.breakables ? { breakables: m.breakables } : {}),
     ...(m.plants ? { plants: m.plants } : {}),
     bounds: m.bounds,
     // Relief cues scale to the ground's own height range, not the level's: the
@@ -651,6 +653,7 @@ export function LevelPanel() {
           partNames: [],
           partClasses: [],
           partReasons: [],
+          ...(rec.breakables ? { breakables: rec.breakables } : {}),
           bounds: b,
           // A library entry stores no separate ground band, so the relief cues
           // fall back to the level's full height. On a level with tall

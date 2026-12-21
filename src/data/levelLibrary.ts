@@ -15,6 +15,7 @@ import type { WorldLabel } from '../world/backdrop';
  * server can be put behind the same four calls later without touching the app.
  */
 
+import type { Breakables } from './breakables';
 import { listLevelMetas, openLevelDb, putLevelRecord, STORE } from './levelDb';
 
 export interface StoredLevelMeta {
@@ -88,6 +89,8 @@ interface StoredLevel extends StoredLevelMeta {
   // way the structure split was: an older entry simply has its water in the
   // ground set, which is where it was put when that entry was saved.
   waterIndices?: ArrayBuffer;
+  /** Which vertices are which breakable object's (`ModelLevel.breakables`); absent on older entries and other levels. */
+  breakables?: Breakables;
 }
 
 function openDb(): Promise<IDBDatabase> {
@@ -223,6 +226,7 @@ export interface ModelLevelPayload {
   // would mean every caller has to know about a field that is empty for most
   // levels. Absent and empty mean the same thing here.
   waterIndices?: Uint32Array;
+  breakables?: Breakables | null;
   triangles: number;
   sourceTriangles: number;
   /** A world backdrop's sources: see `ModelLevel.credits`. */
@@ -246,7 +250,8 @@ export async function saveModelLevel(name: string, p: ModelLevelPayload): Promis
     p.indices.byteLength +
     p.structureIndices.byteLength +
     p.structureEdges.byteLength +
-    (p.waterIndices?.byteLength ?? 0);
+    (p.waterIndices?.byteLength ?? 0) +
+    (p.breakables?.ranges.byteLength ?? 0);
   // Copies, because the caller keeps using these arrays for rendering; made a
   // slice at a time and written by a worker, so saving never holds up a frame.
   const copy = (v: ArrayBufferView) => copyInSteps(v);
@@ -281,6 +286,7 @@ export async function saveModelLevel(name: string, p: ModelLevelPayload): Promis
     structureIndices,
     structureEdges,
     waterIndices,
+    ...(p.breakables ? { breakables: { ids: p.breakables.ids, ranges: p.breakables.ranges } } : {}),
   } satisfies StoredLevel;
   const transfer = [vertices, colours, uvs, ...(tiles ?? []), indices, structureIndices, structureEdges, waterIndices].filter(
     (b): b is ArrayBuffer => !!b && b.byteLength > 0,
@@ -303,6 +309,7 @@ export interface LoadedStoredLevel {
   structureIndices?: Uint32Array;
   structureEdges?: Uint32Array;
   waterIndices?: Uint32Array;
+  breakables?: Breakables;
 }
 
 export async function loadLevel(id: string): Promise<LoadedStoredLevel | null> {
@@ -324,6 +331,7 @@ export async function loadLevel(id: string): Promise<LoadedStoredLevel | null> {
     structureIndices,
     structureEdges,
     waterIndices,
+    breakables,
     ...meta
   } = rec;
   return {
@@ -342,6 +350,7 @@ export async function loadLevel(id: string): Promise<LoadedStoredLevel | null> {
     structureIndices: structureIndices ? new Uint32Array(structureIndices) : undefined,
     structureEdges: structureEdges ? new Uint32Array(structureEdges) : undefined,
     waterIndices: waterIndices ? new Uint32Array(waterIndices) : undefined,
+    ...(breakables ? { breakables } : {}),
   };
 }
 

@@ -101,6 +101,7 @@ The members the converters write today, in this order:
 | `table` | `<match>.parquet` | yes |
 | `match` | `<match>.match.json` | no (deflated) |
 | `messages`, `flight`, `events`, `effects`, `objectives`, `packets`, `props`, `strings`, ... | `<match>.<role>.parquet` | yes |
+| `level` | `<match>.level.json`, what changed in the level ([below](#the-level-member)) | no (deflated) |
 | `summary` | `<match>.summary.json`, the mass index's summary ([Mass analysis](mass-analysis.md)), added by `tools/3dheat-summarize.mjs` | no (deflated) |
 
 The table comes right after the manifest, so the reader's first read of the
@@ -204,6 +205,23 @@ The viewer's tests hold it to this: a container of format 1.7 with an unknown
 role, a member field, an extension and an audio member in a folder loads,
 and survives an update and a repack with all of it intact; a container of
 major 2 is refused.
+
+### The `level` member
+
+What a match changed in its level, for games whose replays say it (Rainbow Six Siege, from the reader 0.14.0 on). The [match replay](figures.md#destruction-of-the-level) draws it. JSON, times in the table's seconds, places in metres in the table's axes (z up):
+
+```json
+{ "format": "heat3d-level-changes", "version": 1, "rounds": [ { "round": 1, "changes": [
+  { "t": 15.5, "from": 10.7, "kind": "fit", "id": 0, "what": "wall", "slot": "1234", "p": [4, 2, 0],
+    "q": [0.7071, 0, 0, 0.7071], "size": [-1, 0, 1, 2.98], "player": "...", "down": 81.2 },
+  { "t": 42.1, "kind": "hole", "p": [4, 2, 1.4], "r": 0.3, "part": "5678", "player": "...", "with": "..." },
+  { "t": 80.4, "kind": "hole", "p": [4, 2, 1], "box": [0.8, 0.3, 1], "axes": [[1,0,0],[0,1,0],[0,0,1]], "fit": 0 }
+] } ] }
+```
+
+- `fit`: something put on the level: a reinforced `wall` or `hatch`, a `barricade`. It stands from `t` (`from` when it was begun) until `down`, if it came down. `p` and the quaternion `q` (x, y, z, w) are its own frame, `size` its rectangle in it (x0, y0, x1, y1).
+- `hole`: what was opened, as a ball of radius `r` or a box (half sizes along `axes`), either in a `part` of the level - the id a level names its breakable objects by, `structure:... breakable <id>` - or in a `fit` of the round.
+- Every round begins with the level whole, at the round's `starts_at` in the match document.
 
 ## Writers
 

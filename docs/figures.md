@@ -44,6 +44,17 @@ So the easiest way to get the right figures is a `vehicle` column with the real 
 
 **My unit shows as a box or a soldier.** Add a `vehicle` column with the real name, or a `type` column with a Tacview tag. Hover the unit to see which name was matched. Data that has such columns but says nothing about a unit leaves it a box; data with neither is drawn as soldiers.
 
+## Destruction of the level
+
+Where a replay says what broke (Rainbow Six Siege recordings from 2025 on, converted with the reader 0.14.0 or newer), the match replay shows the level as it was at the playhead, forwards and backwards:
+
+- a **reinforced wall or hatch** as steel plates and a **barricade** as wooden boards, in the size and place the replay gives, from the moment it was in place until it came down;
+- **holes** cut into the walls, floors, doors and furniture that were struck: a small one for a bullet, wider ones for shotguns and slugs, the size of the charge for breaches and explosives. A reinforced wall opens only to a hard breach. You see through a hole, and heat behind it is no longer hidden by the wall. Holes in walls, floors, doors and hatches have a yellow outline, drawn over the picture, so the gaps to shoot and walk through stand out in a level drawn see-through.
+
+Each round starts with the level whole. **Destruction of the level**, with the figures' settings, turns it off and on, and says what stands and what is open so far in the round.
+
+The holes need the match's own map, extracted with the Siege reader 0.14.0 or newer and imported at full detail, so its breakable parts are known; a level saved in the library before that shows the reinforcements and barricades but no holes until its file is imported again. The size of a hole is the weapon's typical one, measured on what players later shot through it; its exact ragged outline is not in the recording.
+
 ## Close-quarters figures (Rainbow Six Siege)
 
 Tables written like the Rainbow Six Siege replay reader's (columns `operator`, `pawn`, `primaryClass`, `side`) get figures of their own:

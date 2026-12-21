@@ -16,6 +16,7 @@ import type { Objective, ObjectiveTimeline } from '../match/objectives';
 import { isObjectivesFile } from '../match/objectivesFile';
 import { useObjectivesStore } from './objectivesStore';
 import type { ObjectivesRequest } from './objectivesWorker';
+import type { LevelChanges } from '../world/levelChanges';
 
 interface Group {
   /** The battles of one map and mode, each with the file its objectives are in. */
@@ -37,7 +38,13 @@ let timelineFiles = new Map<string, File>();
 let pending = false;
 let worker: Worker | null = null;
 let nextId = 1;
-const waiting = new Map<number, (r: { objectives?: Objective[]; timeline?: ObjectiveTimeline | null; error?: string }) => void>();
+interface Answer {
+  objectives?: Objective[];
+  timeline?: ObjectiveTimeline | null;
+  level?: LevelChanges | null;
+  error?: string;
+}
+const waiting = new Map<number, (r: Answer) => void>();
 
 /** Takes over from the last load: `files` are its containers and loose match documents and sidecars. */
 export function registerLazyMatches(files: File[]): void {
@@ -58,7 +65,8 @@ export function registerLazyMatches(files: File[]): void {
   useObjectivesStore.setState((st) => ({ lite: [], rev: st.rev + 1 }));
 }
 
-function ask(req: Omit<ObjectivesRequest, 'id'>): Promise<{ objectives?: Objective[]; timeline?: ObjectiveTimeline | null; error?: string }> {
+/** Asks the worker for one of a match file's documents (`objectivesWorker.ts`). */
+export function askObjectives(req: Omit<ObjectivesRequest, 'id'>): Promise<Answer> {
   if (!worker) {
     worker = new Worker(new URL('./objectivesWorker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = (e) => {
@@ -89,7 +97,7 @@ export function wantObjectives(): void {
       g.state = 1;
       // The first battle of the group whose document has any.
       for (const m of g.matches) {
-        const r = await ask({ kind: 'objectives', file: m.file, match: m.match });
+        const r = await askObjectives({ kind: 'objectives', file: m.file, match: m.match });
         if (groups !== mine) return;
         if (!r.objectives || !r.objectives.length) continue;
         const objectives = r.objectives;
@@ -106,7 +114,7 @@ export function wantTimeline(match: string): void {
   const file = timelineFiles.get(match);
   if (!file) return;
   timelineFiles.delete(match);
-  void ask({ kind: 'timeline', file, match }).then((r) => {
+  void askObjectives({ kind: 'timeline', file, match }).then((r) => {
     if (r.timeline) useObjectivesStore.getState().addTimelines([r.timeline]);
   });
 }

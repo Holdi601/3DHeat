@@ -55,6 +55,9 @@ import { VertexBuffer } from '../race/geometry';
 import { useReplayStore } from '../state/replayStore';
 import { useMatchStore } from '../state/matchStore';
 import { useObjectivesStore } from '../state/objectivesStore';
+import { useLevelDamage, wantLevelChanges } from '../state/levelDamageStore';
+import type { LevelChanges } from '../world/levelChanges';
+import { drawFits, LevelDamage } from './levelDamage';
 import { wantObjectives, wantTimeline } from '../state/objectivesLazy';
 import { objectivesOfOneMode, toWorld, type Objective } from '../match/objectives';
 import { replayTeamIndex, sessionOfMatch, teamPointsOf, teamsBySpawns } from '../data/teamSpawns';
@@ -222,6 +225,8 @@ export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise
 }
 /** The replay's objectives over the picture, where the ground hides them: this much of their alpha. */
 const OBJECTIVE_XRAY = 0.4;
+/** Stands for a match in `objectiveSources`, which finds the matches shown among those that have an objective. */
+const ONE_OBJECTIVE = [{}] as unknown as Objective[];
 /** The replay's objective lines (areas, targets), over the picture only: this much of their alpha. */
 const OBJECTIVE_LINES = 0.8;
 
@@ -517,6 +522,12 @@ export class Engine {
    * comparisons a frame.
    */
   private tilesVersion = -1;
+  /** A replay's destruction in the level (`levelDamage.ts`), and the version of it the renderer holds. */
+  private readonly damage = new LevelDamage();
+  private damageVersion = 0;
+  /** What the shown match changed in the level, and its time minus the playhead's; null when none is shown. */
+  private damageNow: { changes: LevelChanges; offset: number } | null = null;
+  private damageMatches: { from: readonly { match: string }[]; list: { match: string; objectives: Objective[] }[] } | null = null;
   private tilesForModel = false;
   private tilesRenderer: Renderer | null = null;
   private cursor: TrackCursor | null = null;
@@ -1575,7 +1586,7 @@ export class Engine {
     }
     this.live.residentRows = renderer.residentRows;
     this.live.droppedRows = renderer.droppedRows;
-    if (this.level && s.level === this.level) renderer.setLevel(this.level);
+    if (this.level && this.damage.drawn(s.level) === this.level) renderer.setLevel(this.level);
     if (this.lines && s.dataset === this.dataset) renderer.setLines(this.lines, s.lines);
     this.live.gpuBytes = renderer.gpuBytesUsed;
     // The world tiles and the bearings go again by the renderer's identity (`tilesRenderer`, `DirectionController.update`).
@@ -3583,6 +3594,31 @@ export class Engine {
     return (p) => visible(p) && !deadAt(deaths, p, t);
   }
 
+  /**
+   * The level's destruction brought to the playhead: whose match is shown on its own, what it changed (read when
+   * first wanted), and the struck parts' tiles made for this time. Before the replay's own mode, and with the whole
+   * match drawn at once, the level is whole.
+   */
+  private stepDamage(s: ReturnType<typeof snapshot>, renderer: Renderer): void {
+    const store = useLevelDamage.getState();
+    this.damageNow = null;
+    if (store.on && store.matches.length && this.dataset?.time && s.level?.kind === 'model') {
+      let m = this.damageMatches;
+      if (m?.from !== store.matches) this.damageMatches = m = { from: store.matches, list: store.matches.map((x) => ({ match: x.match, objectives: ONE_OBJECTIVE })) };
+      // The match shown, as the objectives find theirs; several at once: no level is all of theirs.
+      const shown = objectiveSources(this.dataset, m.list, {}, s.filters, s.team.session, true);
+      if (shown?.length === 1) {
+        const changes = store.docs[shown[0].match];
+        if (changes) this.damageNow = { changes, offset: shown[0].offset };
+        else if (changes === undefined) wantLevelChanges(shown[0].match);
+      }
+    }
+    const d = this.damageNow;
+    const timed = !!d && s.mode === 'team' && s.timeline.mode !== 'all';
+    if (this.damage.update(s.level, d?.changes ?? null, d && timed ? this.playhead + d.offset : null, (renderer as { uploadsPending?: boolean }).uploadsPending ?? false)) this.invalidate(2);
+    if (store.cut !== this.damage.active || store.shown !== (d?.changes.match ?? null)) useLevelDamage.setState({ cut: this.damage.active, shown: d?.changes.match ?? null, offset: d?.offset ?? 0 });
+  }
+
   /** The objectives' lines for this frame, after `base`: coloured by the replay's teams, laid on the level. */
   /** The match documents' battles and a many-match load's objectives (`objectivesLazy.ts`), as one list while neither changes. */
   private objectiveGames(lite: { match: string; objectives: Objective[]; ownerLabels?: Record<number, string> }[]): { match: string; objectives?: Objective[]; ownerLabels?: Record<number, string> }[] {
@@ -3599,7 +3635,8 @@ export class Engine {
   /** The objectives' vertices (`from` to `to` of `data`) at a fraction of their alpha, to draw over the picture. */
   /** The top lines that change on a click, not a frame: the renderer uploads them only when their version moves. */
   private staticTop(): { data: Float32Array; count: number; version: number } | null {
-    const lines = withSuspicionLines(withInsightLines(withManeuverLines(withPlaceLines(null))));
+    const rims = this.damageNow ? this.damage.rims : null;
+    const lines = withSuspicionLines(withInsightLines(withManeuverLines(withPlaceLines(rims))));
     const c = this.staticTopCache;
     if ((lines?.data ?? null) === c.lines) return c.out;
     c.lines = lines?.data ?? null;
@@ -4173,46 +4210,28 @@ export class Engine {
       }
     }
 
-    if (s.level !== this.level) {
+    // The level as it is drawn: a replay's struck parts taken out of it, drawn on their own (`levelDamage.ts`).
+    const drawnLevel = this.damage.drawn(s.level);
+    if (drawnLevel !== this.level) {
       // A tiled terrain: told to ask for a frame when tiles arrive; the one it replaces let go.
       const oldTerrain = this.level?.kind === 'model' ? this.level.terrain : undefined;
       const newTerrain = s.level?.kind === 'model' ? s.level.terrain : undefined;
       if (oldTerrain && oldTerrain !== newTerrain) oldTerrain.dispose();
       if (newTerrain) newTerrain.onChange = () => this.invalidate(2);
-      if (!sameLevelUpload(this.level, s.level)) {
+      if (!sameLevelUpload(this.level, drawnLevel)) {
         // A new simplification of the same level: only its triangles go up, over frames (levelIndices.ts).
         const swap = (renderer as Partial<LevelIndexUploader>).setLevelIndices;
-        if (swap && onlyIndicesChanged(this.level, s.level)) swap.call(renderer, levelIndexSets(s.level));
-        else renderer.setLevel(s.level);
+        if (swap && onlyIndicesChanged(this.level, drawnLevel)) swap.call(renderer, levelIndexSets(drawnLevel));
+        else renderer.setLevel(drawnLevel);
       }
-      this.level = s.level;
-      this.inspector.setLevel(s.level);
+      this.level = drawnLevel;
+      this.inspector.setLevel(drawnLevel);
       // Its climate picks the models' looks (a winter map: winter camouflage, `figures/looks.ts`): what its file
       // says, its game's own list for it (a model pack's `levelEnv`), else its name.
       setSceneLevel(s.level?.name, s.level?.kind === 'model' ? s.level.env : undefined);
       // The objectives were laid on the old level: it goes with them, not at their next draw.
       this.objectiveDraw.dropGround();
       this.geometrySig = '';
-    }
-
-    // The streamed world tiles (src/world/tileSet), drawn with a model level's
-    // look and only with one: without it the renderer is handed none, which
-    // also frees what it held. The tiles hide heat behind them like the level
-    // does, so a change redraws the heat as well as the scene.
-    const tilesForModel = s.level?.kind === 'model';
-    if (
-      worldTiles.version !== this.tilesVersion ||
-      tilesForModel !== this.tilesForModel ||
-      renderer !== this.tilesRenderer
-    ) {
-      this.tilesVersion = worldTiles.version;
-      this.tilesForModel = tilesForModel;
-      this.tilesRenderer = renderer;
-      // The inspector gets the same set, so a click hits what is drawn.
-      const tiles = tilesForModel ? worldTiles.tiles : [];
-      renderer.setWorldTiles(tiles);
-      this.inspector.setTiles(tiles);
-      this.invalidate(2);
     }
 
     // Line heat's routes: built when the mode wants them, for this dataset and
@@ -4325,6 +4344,31 @@ export class Engine {
     }
     this.playhead = Math.min(range[1], Math.max(range[0], this.playhead));
     this.playheadAt = performance.now();
+
+    // The streamed world tiles (src/world/tileSet), drawn with a model level's
+    // look and only with one: without it the renderer is handed none, which
+    // also frees what it held. The tiles hide heat behind them like the level
+    // does, so a change redraws the heat as well as the scene.
+    // The parts of the level a replay's players struck, as they are at the playhead, are tiles too.
+    this.stepDamage(s, renderer);
+    const tilesForModel = s.level?.kind === 'model';
+    if (
+      worldTiles.version !== this.tilesVersion ||
+      this.damage.version !== this.damageVersion ||
+      tilesForModel !== this.tilesForModel ||
+      renderer !== this.tilesRenderer
+    ) {
+      this.tilesVersion = worldTiles.version;
+      this.damageVersion = this.damage.version;
+      this.tilesForModel = tilesForModel;
+      this.tilesRenderer = renderer;
+      // The inspector gets the same set, so a click hits what is drawn.
+      const tiles = tilesForModel ? (this.damage.tiles.length ? [...worldTiles.tiles, ...this.damage.tiles] : worldTiles.tiles) : [];
+      renderer.setWorldTiles(tiles);
+      this.inspector.setTiles(tiles);
+      this.invalidate(2);
+    }
+
     const race = useRaceStore.getState();
     // The tactics board draws its own scene over the level, as the race tab does,
     // and no heat: everything that skips the heat for the race skips it for the board.
@@ -5324,6 +5368,7 @@ export class Engine {
         // smaller on screen than `figurePixels`, as Tacview draws them.
         const units = unitsPerMetre(this.dataset);
         const fr = this.figureReplay;
+        const damage = this.damageNow;
         const figureOptions: FigureReplayOptions = {
           scale: units * Math.max(0.01, s.team.figureScale),
           unknown: fr.knowsTypes(this.dataset) ? 'box' : 'soldier',
@@ -5344,6 +5389,7 @@ export class Engine {
           exact: motion ? this.motion.exact : undefined,
           origin: this.originArr,
           session: s.team.session,
+          ...(damage ? { extra: (b: InstanceBatches) => void drawFits(damage.changes, cursorAt + damage.offset, b, this.originArr, units) } : {}),
         };
         // The session members watching as video, each from its own camera (`memberFigures.ts`); this view's build last.
         const memberCams = renderer.memberCameras?.() ?? [];

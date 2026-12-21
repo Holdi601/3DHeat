@@ -35,6 +35,7 @@ export const PAYLOAD_FIELDS = [
   'structureIndices',
   'structureEdges',
   'waterIndices',
+  'breakables',
 ] as const;
 
 /** Every record without its payload. */

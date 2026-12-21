@@ -3,6 +3,7 @@ import type { LevelPlants } from '../render/plants';
 import { buildWireframe, classifyParts, setOfPart, splitByClass, type PartClass } from './classify';
 import { buildAtlas, type BuiltAtlas } from './atlas';
 import { parseModel, type MeshBounds, type ModelUrl } from './modelParse';
+import { breakableRanges, type Breakables } from './breakables';
 import { errorMsg, msg, type Msg } from './msg';
 import { buildRemap, compactGeometry, simplifyIndices, STRUCTURE_BUDGET_SHARE } from './simplify';
 
@@ -93,6 +94,8 @@ export type ModelResponse =
       partRuns: { ground: Uint32Array | null; structure: Uint32Array | null; water: Uint32Array | null; nav: Uint32Array | null };
       /** Each part's box, six floats (min xyz, max xyz); see `ModelLevel.partBounds`. */
       partBounds: Float32Array;
+      /** Which vertices are which breakable object's (`ModelLevel.breakables`); null without any. */
+      breakables: Breakables | null;
       /** The file's plants, drawn instanced (`ModelLevel.plants`); null without. */
       plants: LevelPlants | null;
     }
@@ -233,6 +236,10 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
       water: runsOf(['water'], true),
       nav: runsOf(['nav'], true),
     };
+    const breakables = breakableRanges(raw.parts.map((p) => p.name), [
+      { indices: groundIndices, runs: partRuns.ground },
+      { indices: structureIndices, runs: partRuns.structure },
+    ]);
     const partBounds = new Float32Array(raw.parts.length * 6);
     raw.parts.forEach((part, i) => {
       const b = part.bounds;
@@ -276,6 +283,7 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
         partReasons: classification.why,
         partRuns,
         partBounds,
+        breakables,
         plants: raw.plants ?? null,
       },
       [

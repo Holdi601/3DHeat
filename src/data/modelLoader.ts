@@ -2,6 +2,7 @@ import type { PartClass } from './classify';
 import type { ModelRequest, ModelResponse } from './modelWorker';
 import type { ModelUrl } from './modelParse';
 import { msg as message, say } from './msg';
+import type { Breakables } from './breakables';
 import type { LevelPlants } from '../render/plants';
 
 export interface ModelProgress {
@@ -52,6 +53,8 @@ export interface LoadedModel {
   partRuns?: { ground: Uint32Array | null; structure: Uint32Array | null; water: Uint32Array | null; nav: Uint32Array | null };
   /** Each part's box; see `ModelLevel.partBounds`. */
   partBounds?: Float32Array;
+  /** See `ModelLevel.breakables`. */
+  breakables?: Breakables | null;
   bounds: {
     minX: number;
     minY: number;
@@ -140,6 +143,7 @@ class ModelLoader {
             partReasons: msg.partReasons.map(say),
             partRuns: msg.partRuns,
             partBounds: msg.partBounds,
+            ...(msg.breakables ? { breakables: msg.breakables } : {}),
             bounds: msg.bounds,
         groundBand: msg.groundBand,
             ...(msg.plants ? { plants: msg.plants } : {}),

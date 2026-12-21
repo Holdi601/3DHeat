@@ -12,6 +12,7 @@ import { burningCount, firesSoon } from '../../data/fires';
 import { usePlayhead } from '../replay/hooks';
 import { dropsFalling, dropsOf } from '../../data/drops';
 import { unitGroupsPresent, unitsOutAt } from '../../data/unitGroups';
+import { LevelDamageControl } from './LevelDamageControl';
 import { DetailDistanceSetting, ModelDetailSetting, UnitModels } from './UnitModels';
 
 const swatch = (c: readonly number[]) => `rgb(${c.map((v) => Math.round(Math.min(1, v) * 255)).join(',')})`;
@@ -147,6 +148,7 @@ export function FigureControls({ toggle = true }: { toggle?: boolean }) {
           <UnitLegend />
           <Check label={t('far.fires')} checked={fires} onChange={(v) => patchTeam({ fires: v })} title={t('far.firesTitle')} />
           {fires && <FireLegend />}
+          <LevelDamageControl />
           <Check label={t('far.hitMarks')} checked={hitMarks} onChange={(v) => patchTeam({ hitMarks: v })} title={t('far.hitMarksTitle')} />
           {hitMarks && (
             <>

@@ -14,6 +14,7 @@ import { parseObjectives } from '../match/objectives';
 import type { MatchRead } from '../match/readMatch';
 import type { SummaryHead } from '../mass/types';
 import { registerLazyMatches } from './objectivesLazy';
+import { registerLevelChanges } from './levelDamageStore';
 import type { MatchReadResponse } from './matchReadWorker';
 
 /** `ALL` as the open match: every loaded match together. */
@@ -211,6 +212,7 @@ export async function loadMatchesBeside(files: File[]): Promise<void> {
   loadGen++;
   besideFiles = new Map();
   useMatchStore.setState({ summaries: [] });
+  registerLevelChanges(files);
   if (docs.length > 1) {
     registerLazyMatches(files);
     // Each match's scoreboard or summary is read when the match tab shows it (`wantMatch`).

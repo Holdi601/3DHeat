@@ -2,6 +2,7 @@ import type { Bounds, GeoPlacement } from '../state/types';
 import type { WorldLabel } from '../world/backdrop';
 import type { DcsGroundData } from '../world/dcsGround';
 import type { TerrainStream } from '../world/terrainStream';
+import type { Breakables } from '../data/breakables';
 import type { LevelPlants } from './plants';
 
 /**
@@ -191,6 +192,12 @@ export interface ModelLevel {
    * naming a click on a simplified set by the smallest box that holds it.
    */
   partBounds?: Float32Array;
+  /**
+   * Which vertices are which breakable object's (`data/breakables.ts`): what the replay's destruction takes out of
+   * the level's triangles and draws on its own (`levelDamage.ts`). Kept in the library. Absent on a level whose file
+   * names no breakable parts, that was simplified as it was imported, or that was saved before they were kept.
+   */
+  breakables?: Breakables | null;
   bounds: Bounds;
   /**
    * The open data a world backdrop was built from (src/world), whose credit the

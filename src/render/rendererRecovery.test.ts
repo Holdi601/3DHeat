@@ -90,6 +90,7 @@ function engine(): Seam {
     renderer: fakeRenderer('native'),
     dataset: { id: 'd', count: 10 },
     level: { kind: 'model' },
+    damage: { drawn: (l: unknown) => l },
     lines: { routes: 1 },
     geometrySig: 'old',
     windowSig: 'old',
