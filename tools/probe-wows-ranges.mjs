@@ -23,7 +23,7 @@ const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port
 await new Promise((res, rej) => {
   const t = setTimeout(() => rej(new Error('dev server did not start')), 120_000);
   server.stdout.on('data', (b) => {
-    if (/Local:/.test(String(b))) {
+    if (/Local/.test(String(b).replace(/\x1b\[[0-9;]*m/g, ''))) {
       clearTimeout(t);
       res();
     }
@@ -71,9 +71,21 @@ try {
     const all = Object.fromEntries(Object.keys(rs.getState().ranges.kinds).map((k) => [k, true]));
     rs.getState().setRanges({ on: true, kinds: all, groups: { own: true, allies: true, enemies: true, picked: true }, maxUnits: 32 });
     st.seek(ds.timeRange[0] + (ds.timeRange[1] - ds.timeRange[0]) * 0.35);
+    st.patchTimeline({ mode: 'play', window: 'cumulative', playing: false });
     globalThis.__3dheat_engine.frameDataset(true);
   });
-  await page.waitForFunction(() => !!globalThis.__3dheat_engine.rangeLayer.recorded.set, null, { timeout: 60_000 });
+  const ready = await page.waitForFunction(() => !!globalThis.__3dheat_engine.rangeLayer.recorded.set, null, { timeout: 60_000 }).then(() => true, () => false);
+  if (!ready) {
+    const state = await page.evaluate(async () => {
+      const e = globalThis.__3dheat_engine;
+      const H = globalThis.__3dheat;
+      const d = H.useStore.getState().dataset;
+      const rs = (await H.modules['state/replayStore']()).useReplayStore.getState().ranges;
+      return { rows: d?.count, mode: H.useStore.getState().mode, tracks: e.liveTracks?.length, on: rs.on, hasRangeName: !!d?.attrs.some((a) => a.name === 'rangeName'), reader: { done: e.rangeLayer.recorded.done } };
+    });
+    console.log('not ready: ' + JSON.stringify(state) + ' ' + errors.slice(0, 3).join(' | '));
+    throw new Error('the ranges were not read');
+  }
   await page.waitForTimeout(3000);
 
   const result = await page.evaluate(async () => {
@@ -120,6 +132,25 @@ try {
   });
   await page.waitForTimeout(2000);
   await page.screenshot({ path: join(OUT, 'wows-ranges-overview.png') });
+  // The defaults (own ship: detection, main guns, torpedoes, radar, hydro) and the panel as a user opens it.
+  await page.evaluate(async () => {
+    const H = globalThis.__3dheat;
+    const rs = (await H.modules['state/replayStore']()).useReplayStore;
+    const { DEFAULT_RANGES } = await import('/src/ranges/settings.ts');
+    rs.getState().setRanges({ ...DEFAULT_RANGES, on: true });
+  });
+  await page.getByRole('tab', { name: 'Match' }).click().catch(() => {});
+  await page.waitForTimeout(1500);
+  await page.getByText('Explore', { exact: true }).first().click().catch(() => {});
+  await page.waitForTimeout(2500);
+  const section = page.getByText(/^\W*Engagement ranges\W*$/).first();
+  console.log(`section titles found: ${await page.getByText('Engagement ranges', { exact: true }).count()}; ${await page.evaluate(() => { const t = document.body.innerText; const i = t.indexOf('ngagement'); return i < 0 ? 'not in the page; sections: ' + [...document.querySelectorAll('button, summary, h3, h4')].map((e) => e.textContent.trim()).filter((x) => x && x.length < 40).slice(0, 60).join(' / ') : t.slice(i - 20, i + 40); })}`);
+  await section.scrollIntoViewIfNeeded().catch(() => {});
+  await section.click().catch((e) => console.log('section click: ' + e.message.split('\n')[0]));
+  await page.waitForTimeout(1500);
+  const panel = await page.getByText('Seen by ships from').count();
+  check(panel > 0, 'the panel lists the replay\'s range kinds');
+  await page.screenshot({ path: join(OUT, 'wows-ranges-defaults.png') });
   check(!errors.length, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
 } finally {
   await browser.close();
