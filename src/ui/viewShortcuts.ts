@@ -34,6 +34,7 @@ import type { ViewMode } from '../state/types';
 import { useInspectStore } from '../state/inspectStore';
 import { lengthText } from '../state/unitsStore';
 import { copyCameraPose } from './CameraReadout';
+import { setCameraShown } from './cameraShown';
 import { clearLook } from './replay/pair';
 import { stepEvent } from './replay/eventStep';
 import { boardActions, boardKeyDown, boardMark } from './tactics/boardKeys';
@@ -324,7 +325,7 @@ export function viewActions(engine: Engine | null): Record<string, Act> {
     },
     copyPose: () => void copyCameraPose(engine),
     goTo: () => {
-      useInspectStore.getState().patch({ showCamera: true });
+      setCameraShown(true);
       useInspectStore.getState().requestJumpFocus();
     },
     tactical: () => {

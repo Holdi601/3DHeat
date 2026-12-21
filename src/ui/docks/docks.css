@@ -73,7 +73,7 @@
 :root[data-layout='docks'] {
   --dock-top: 44px;
   --dock-lens: 42px;
-  --dock-rail: 68px;
+  --dock-rail: 72px;
   --dock-page: 320px;
   --dock-strip: 62px;
   --dock-time: 66px;
@@ -85,7 +85,7 @@
   :root[data-layout='docks'] {
     --dock-top: 40px;
     --dock-lens: 38px;
-    --dock-rail: 62px;
+    --dock-rail: 66px;
     --dock-page: 300px;
     --dock-strip: 56px;
     --dock-time: 58px;
@@ -274,7 +274,6 @@
   flex-direction: column;
   gap: 2px;
   width: var(--dock-strip);
-  /* "Darstellung" is as wide as the strip lets a button be. */
   padding: 6px 1px;
   overflow: hidden auto;
   scrollbar-width: none;
@@ -296,11 +295,13 @@
   border-radius: 7px;
   background: transparent;
   color: var(--text-dim);
-  /* "Darstellung" and "Auswerten" whole at every size. */
+  /* The longest words ("Auswerten") whole at every size, with room beside them. */
   font-size: 10.5px;
   letter-spacing: -0.1px;
   line-height: 1;
   white-space: nowrap;
+  /* At once: fading, two pages looked open for a moment. */
+  transition: none;
 }
 
 .dock-strip button:hover:not(:disabled) {
@@ -1043,6 +1044,7 @@
   font-size: 11px;
   line-height: 1;
   white-space: nowrap;
+  transition: none;
 }
 
 .dock-rail > button:hover:not(:disabled) {

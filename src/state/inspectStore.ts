@@ -58,11 +58,13 @@ export interface StackReading {
   stack: HeatStack | null;
 }
 
-type Saved = Pick<InspectState, 'showCamera' | 'pickOnClick' | 'yawConvention' | 'heatLabels' | 'heatLabelCount'>;
+type Saved = Pick<InspectState, 'showCamera' | 'showCameraDocks' | 'pickOnClick' | 'yawConvention' | 'heatLabels' | 'heatLabelCount'>;
 
 interface InspectState {
   /** The camera's position over the view. */
   showCamera: boolean;
+  /** The same in the new layout, a switch of its own (`ui/cameraShown.ts`). */
+  showCameraDocks: boolean;
   /** A click on the view picks what is under it (the ruler, when on, takes clicks instead). */
   pickOnClick: boolean;
   /** Which yaw the readout, the pose box and the jump box speak. */
@@ -85,12 +87,13 @@ const KEY = 'heat3d.inspect';
 
 /** The switches this browser last had: a per-browser convenience, like the axis mirror. */
 function saved(): Saved {
-  const fallback = { showCamera: true, pickOnClick: true, yawConvention: 'viewer' as YawConvention, heatLabels: false, heatLabelCount: 5 };
+  const fallback = { showCamera: true, showCameraDocks: false, pickOnClick: true, yawConvention: 'viewer' as YawConvention, heatLabels: false, heatLabelCount: 5 };
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? 'null');
     if (v && typeof v === 'object') {
       return {
         showCamera: v.showCamera !== false,
+        showCameraDocks: v.showCameraDocks === true,
         pickOnClick: v.pickOnClick !== false,
         yawConvention: v.yawConvention === 'game' ? 'game' : 'viewer',
         heatLabels: v.heatLabels === true,
@@ -116,6 +119,7 @@ export const useInspectStore = create<InspectState>((set, get) => ({
         KEY,
         JSON.stringify({
           showCamera: s.showCamera,
+          showCameraDocks: s.showCameraDocks,
           pickOnClick: s.pickOnClick,
           yawConvention: s.yawConvention,
           heatLabels: s.heatLabels,

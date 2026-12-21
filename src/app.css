@@ -1644,7 +1644,11 @@ button.link:disabled {
   z-index: var(--z-hud-furniture);
   left: 12px;
   bottom: 12px;
-  color: var(--text-faint);
+  /* Read over a bright level too. */
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--glass);
+  color: var(--text-dim);
   font-size: 10.5px;
   line-height: 1.6;
   pointer-events: none;

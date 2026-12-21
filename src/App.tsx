@@ -97,6 +97,7 @@ import { WorldCredits } from './ui/WorldCredits';
 import { WorldOverlay } from './ui/WorldOverlay';
 import { VolumeSigns } from './ui/signs/VolumeSigns';
 import { CameraReadout } from './ui/CameraReadout';
+import { useCameraShown } from './ui/cameraShown';
 import { PickCard } from './ui/PickCard';
 import { HeatLabels } from './ui/heatInspect/HeatLabels';
 import { CasterCinema } from './ui/insights/CasterCinema';
@@ -106,7 +107,6 @@ import { NotesLayer } from './ui/notes/NotesLayer';
 import { BreakdownWindow } from './ui/breakdown/BreakdownPanel';
 import { VersusWindow } from './ui/versus/VersusPanel';
 import { MassPanel, MassWindow } from './ui/mass/MassPanel';
-import { useInspectStore } from './state/inspectStore';
 import { Timeline } from './ui/Timeline';
 import { LinePanel } from './ui/panels/LinePanel';
 import { HeatDisplayBar } from './ui/panels/HeatDisplayBar';
@@ -800,7 +800,7 @@ export function App() {
  * other overlays leave free, and stacked so the card never covers the readout.
  */
 function InspectHud() {
-  const showCamera = useInspectStore((s) => s.showCamera);
+  const showCamera = useCameraShown();
   // Not over the start screen: coordinates of nothing are noise on a first look.
   const something = useStore((s) => !!s.dataset || !!s.level);
   return (

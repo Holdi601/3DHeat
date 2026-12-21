@@ -48,6 +48,9 @@
     "dash.ws.heat",
     "dash.ws.match",
     "docks.page.filter",
+    "docks.rail.pin",
+    "docks.rail.reset",
+    "docks.time.pause",
     "far.othersNeutral",
     "far.symbol",
     "games.cap.replays",
@@ -263,8 +266,6 @@
     "volumes.stats.teams",
     "volumes.tool.polygon",
     "wholeMatches.name",
-    "docks.rail.pin",
-    "docks.time.pause",
     "globe.columns.ramp.sand",
     "globe.paths.minutes",
     "globe.story.video"

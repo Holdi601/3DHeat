@@ -5,6 +5,7 @@ import { formatPose, isIdentityAxes } from '../render/pose';
 import { useInspectStore } from '../state/inspectStore';
 import { useStore } from '../state/store';
 import { useAnimationFrame, useEngine } from './EngineContext';
+import { setCameraShown } from './cameraShown';
 import { cameraInFrame, copyText, jumpFromText } from './inspectFormat';
 
 /**
@@ -22,7 +23,6 @@ export function CameraReadout() {
   const engine = useEngine();
   const axes = useStore((s) => s.dataset?.axes ?? null);
   const convention = useInspectStore((s) => s.yawConvention);
-  const patch = useInspectStore((s) => s.patch);
   const [copied, setCopied] = useState(false);
   const focusJump = useInspectStore((s) => s.focusJump);
   const [jumping, setJumping] = useState(false);
@@ -90,7 +90,7 @@ export function CameraReadout() {
         <button className="link" onClick={() => setJumping((v) => !v)} title={t('heat.inspect.goToTitle', { key: 'G' })}>
           {t('heat.inspect.goTo')}
         </button>
-        <button className="link" onClick={() => patch({ showCamera: false })} title={t('heat.inspect.hideCameraTitle')}>
+        <button className="link" onClick={() => setCameraShown(false)} title={t('heat.inspect.hideCameraTitle')}>
           ×
         </button>
       </div>

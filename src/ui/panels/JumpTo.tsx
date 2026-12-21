@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { t } from '../../i18n';
 import { isIdentityAxes, parseNumber, type YawConvention } from '../../render/pose';
 import { useInspectStore } from '../../state/inspectStore';
+import { setCameraShown, useCameraShown } from '../cameraShown';
 import { useStore } from '../../state/store';
 import { Check, Segmented } from '../controls';
 import { useEngine } from '../EngineContext';
@@ -21,7 +22,7 @@ import { jumpFromText } from '../inspectFormat';
 export function JumpTo() {
   const engine = useEngine();
   const axes = useStore((s) => s.dataset?.axes ?? null);
-  const showCamera = useInspectStore((s) => s.showCamera);
+  const showCamera = useCameraShown();
   const pickOnClick = useInspectStore((s) => s.pickOnClick);
   const convention = useInspectStore((s) => s.yawConvention);
   const patch = useInspectStore((s) => s.patch);
@@ -61,7 +62,7 @@ export function JumpTo() {
       <Check
         label={t('heat.inspect.showCamera')}
         checked={showCamera}
-        onChange={(v) => patch({ showCamera: v })}
+        onChange={setCameraShown}
         title={t('heat.inspect.showCameraTitle', { key: 'C' })}
       />
       <Check

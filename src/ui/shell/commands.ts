@@ -27,6 +27,7 @@ import { useInspectStore } from '../../state/inspectStore';
 import type { ViewMode } from '../../state/types';
 import { toggleLockedFullscreen } from '../browserKeys';
 import { copyCameraPose } from '../CameraReadout';
+import { cameraShown, setCameraShown } from '../cameraShown';
 import { useMotion, type MotionSetting } from '../motion';
 import indexData from 'virtual:command-index';
 import { WORKSPACES, type Workspace } from './keys';
@@ -318,11 +319,12 @@ export function buildCommands(engine: Engine | null): Command[] {
   action('frame', t('shell.cmd.frameAction'), () => engine?.frameDataset(), keysOf('frame'), `${t('shell.cmd.frame')} fit zoom`);
   action('frameAll', t('shell.cmd.frameAll'), () => engine?.frameDataset(true, true), keysOf('frameAll'), `${t('shell.cmd.frame')} fit whole extent`);
   action('copyPose', t('shell.cmd.copyPose'), () => void copyCameraPose(engine), keysOf('copyPose'));
+  action('cameraBox', t('heat.inspect.showCamera'), () => setCameraShown(!cameraShown()), undefined, 'x y z yaw pitch coordinates');
   action(
     'goTo',
     t('shell.cmd.goTo'),
     () => {
-      useInspectStore.getState().patch({ showCamera: true });
+      setCameraShown(true);
       useInspectStore.getState().requestJumpFocus();
     },
     keysOf('goTo'),

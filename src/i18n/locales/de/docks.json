@@ -23,7 +23,7 @@
   "docks.menu.extractorsAbout": "Karten und Modelle aus deinen Spielen holen",
   "docks.menu.massAbout": "Finden, was tausende Matches gemeinsam haben",
   "docks.menu.settingsAbout": "Sprache, Einheiten, hell oder dunkel, Aufbau, Updates",
-  "docks.page.display": "Darstellung",
+  "docks.page.display": "Anzeige",
   "docks.page.filter": "Filter",
   "docks.page.analyse": "Auswerten",
   "docks.page.views": "Ansichten",
@@ -82,6 +82,6 @@
   "docks.rail.eyeOn": "Augenhöhe. Esc geht wieder nach oben.",
   "docks.rail.eyeLeft": "Wieder oben",
   "docks.rail.noGround": "In der Mitte des Bildes ist kein Boden zum Stehen",
-  "docks.rail.reset": "Zurück",
+  "docks.rail.reset": "Reset",
   "docks.rail.slotFree": "Platz {n} ist frei: diese Ansicht speichern"
 }

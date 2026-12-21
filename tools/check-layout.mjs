@@ -158,6 +158,18 @@ const bars = () => {
     if (!shown(b) || b.closest('.dock-menu, .settings-popover')) continue;
     if (b.scrollWidth > b.clientWidth + 1) out.push(`"${b.textContent.trim()}" cut: ${b.scrollWidth} in ${b.clientWidth}`);
   }
+  // Beside the view a word has room on both sides.
+  for (const b of document.querySelectorAll('.dock-rail > button, .dock-strip button')) {
+    const word = [...b.childNodes].flatMap((n) => (n.nodeType === 3 ? [n] : n.matches?.('svg, kbd') ? [] : [...n.childNodes])).find((n) => n.nodeType === 3 && n.textContent.trim());
+    if (!word || !shown(b)) continue;
+    const r = document.createRange();
+    r.selectNodeContents(word);
+    const [w, e] = [r.getBoundingClientRect(), b.getBoundingClientRect()];
+    if (w.left < e.left + 2 || w.right > e.right - 2) out.push(`"${word.textContent.trim()}" touches the edge: ${(w.left - e.left).toFixed(1)} and ${(e.right - w.right).toFixed(1)} px beside it`);
+  }
+  // One page is open at most, and looks it.
+  const lit = [...document.querySelectorAll('.dock-strip [data-testid^="page-"]')].filter((b) => !/, 0\)$|^transparent$/.test(getComputedStyle(b).backgroundColor) && !b.matches(':hover:not(.on)'));
+  if (lit.length > 1) out.push(`${lit.length} pages look open: ${lit.map((b) => b.textContent.trim()).join(', ')}`);
   const canvas = document.querySelector('.stage canvas').getBoundingClientRect();
   if (Math.abs(canvas.width - stage.width) > 1 || Math.abs(canvas.height - stage.height) > 1) out.push(`the picture ${canvas.width}x${canvas.height} in a view ${stage.width}x${stage.height}`);
   return { bad: out, view: Math.round((100 * stage.width * stage.height) / (innerWidth * innerHeight)) };
@@ -297,6 +309,8 @@ else for (const lang of LANGS)
       const empty = [];
       for (const [id] of pages) {
         if (!(await p.locator(`[data-testid="${id}"].on`).count())) await p.click(`[data-testid="${id}"]`);
+        const at0 = await p.evaluate(bars);
+        if (at0.bad.length) check(`${at}: ${tab}, ${id}, at once`, false, at0.bad.join('; '));
         const fold = p.locator('.dock-more:not(.on)');
         const folded = await fold.count();
         if (id !== first) await shot(`${tab}-${id}`);
