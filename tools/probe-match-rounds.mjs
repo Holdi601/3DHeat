@@ -1,6 +1,6 @@
 /**
  * The Match tab as a first-time user meets a match of rounds (user test 2026-12-12, FB12-M4..M7), in a real
- * browser on the dev server: the round picker and its keys, the side filter, the caster's cut through the
+ * browser on the dev server: the strip of rounds and its keys, the side filter, the caster's cut through the
  * level and its one name per unit. Pass/fail per step; exit code 1 on any failure.
  *
  *   npx vite --port 5291 --strictPort        (another shell)
@@ -76,10 +76,8 @@ try {
   });
 
   // FB12-M5: the rounds in sight, with next and previous and their keys.
-  await step('the round picker shows the round played, and Next round plays the next one', async () => {
-    const picker = page.locator('[data-testid=round-picker]');
-    expect(await picker.isVisible(), 'no round picker in the Match tab');
-    expect(await page.locator('[data-testid=round-stepper]').isVisible(), 'no round stepper by the timeline clock');
+  await step('the strip shows the round played, and Next round plays the next one', async () => {
+    expect(await page.locator('[data-testid=round-bar]').isVisible(), 'no rounds over the time bar in the Match tab');
     const before = await store();
     const words = await page.locator('[data-testid=round-now]').textContent();
     expect(/\d+\D+\d+/.test(words ?? ''), `the picker says "${words}"`);
