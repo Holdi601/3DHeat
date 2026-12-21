@@ -4,7 +4,8 @@
  *
  * Event names (any table's `event` column): a shot (`fire`, `shot`, `weapon_fire`, `shoot`), a reload (`reload`,
  * `weapon_reload`), a plant or defuse begun (`plant`, `plant_begin`, `bomb_beginplant`, `defuse`, `defuse_begin`,
- * `bomb_begindefuse`, Siege's `defuser_plant` ...). Worked out once a dataset, a slice a frame (`data/slices.ts`).
+ * `bomb_begindefuse`, Siege's `defuser_plant` ...), and in Siege a panel or a gadget put up (`match/siegeUses.ts`):
+ * a panel from when its row says the work began - not shown where it does not say. Worked out once a dataset, a slice a frame (`data/slices.ts`).
  */
 
 import type { Dataset } from '../state/types';
@@ -12,6 +13,7 @@ import { personRowsSteps } from '../data/flight';
 import { rowsOf } from '../state/lineage';
 import { sliced, type SliceJob } from '../data/slices';
 import { ACTION } from './personRig';
+import { siegeUsesSteps } from '../match/siegeUses';
 
 const FIRE = /^(fire|fired|shot|shots|shoot|weapon_?fire|attack|gunshot)$/i;
 const RELOAD = /^(weapon_?)?reload(ed|ing)?$/i;
@@ -21,12 +23,16 @@ const USE = /^(bomb_?)?(begin_?)?(plant|defuse)(_?(begin|start(ed)?))?$|^defuser
 export const FIRE_S = 0.25;
 export const RELOAD_S = 2.2;
 export const USE_S = 4;
+/** A gadget set down: the table has the moment alone, shown this long about it. */
+const DEPLOY_S = 1.2;
 
 export interface PersonActions {
   /** Per person, where its events start in `time` and `code`; `start[p + 1]` where they end. */
   start: Int32Array;
   time: Float64Array;
   code: Uint8Array;
+  /** Seconds it lasts; NaN: as long as its code usually does. */
+  span: Float32Array;
   any: boolean;
 }
 
@@ -52,10 +58,11 @@ function* actionsSteps(d: Dataset): Generator<void, PersonActions, void> {
   const hit = cache.get(rowsOf(d));
   if (hit) return hit;
   const persons = Math.max(1, d.personLabels.length);
-  const none: PersonActions = { start: new Int32Array(persons + 1), time: new Float64Array(0), code: new Uint8Array(0), any: false };
+  const none: PersonActions = { start: new Int32Array(persons + 1), time: new Float64Array(0), code: new Uint8Array(0), span: new Float32Array(0), any: false };
   const ev = d.attrs.find((a) => a.kind === 'category' && a.categories && /^events?$/i.test(a.name.trim())) ?? null;
   const codes = ev ? ev.categories!.map((c) => (FIRE.test(c.trim()) ? ACTION.fire : RELOAD.test(c.trim()) ? ACTION.reload : USE.test(c.trim()) ? ACTION.use : 0)) : null;
-  if (!ev || !codes || !codes.some(Boolean) || !d.personId || !d.time) {
+  const siege = yield* siegeUsesSteps(d);
+  if (!ev || !codes || (!codes.some(Boolean) && !siege.length) || !d.personId || !d.time) {
     cache.set(rowsOf(d), none);
     return none;
   }
@@ -69,6 +76,15 @@ function* actionsSteps(d: Dataset): Generator<void, PersonActions, void> {
   const start = new Int32Array(persons + 1);
   const T: number[] = [];
   const C: number[] = [];
+  const S: number[] = [];
+  /** Per person: what it puts up. */
+  const puts = new Map<number, [number, number][]>();
+  for (const u of siege) {
+    const deploy = ev.categories![(ev.data as Uint32Array)[u.row]].trim() === 'gadget_deploy';
+    if (!deploy && u.start === null) continue;
+    const from = deploy ? u.time - DEPLOY_S / 2 : u.start!;
+    puts.set(u.person, [...(puts.get(u.person) ?? []), [from, deploy ? DEPLOY_S : u.time - from]]);
+  }
   let done = 0;
   for (let p = 0; p < persons; p++) {
     for (let k = idx.start[p]; k < idx.start[p + 1]; k++) {
@@ -81,10 +97,21 @@ function* actionsSteps(d: Dataset): Generator<void, PersonActions, void> {
       if (!c) continue;
       T.push(time[r]);
       C.push(c);
+      S.push(NaN);
+    }
+    const own = puts.get(p);
+    if (own) {
+      const all = [...T.splice(start[p]).map((t, i) => [t, C[start[p] + i], S[start[p] + i]]), ...own.map(([t, s]) => [t, ACTION.use, s])].sort((a, b) => a[0] - b[0]);
+      C.length = S.length = start[p];
+      for (const [t, c, s] of all) {
+        T.push(t);
+        C.push(c);
+        S.push(s);
+      }
     }
     start[p + 1] = T.length;
   }
-  const out: PersonActions = { start, time: Float64Array.from(T), code: Uint8Array.from(C), any: T.length > 0 };
+  const out: PersonActions = { start, time: Float64Array.from(T), code: Uint8Array.from(C), span: Float32Array.from(S), any: T.length > 0 };
   cache.set(rowsOf(d), out);
   return out;
 }
@@ -103,9 +130,10 @@ export function actionAt(a: PersonActions | null, p: number, t: number): [number
   }
   const c = a.code[lo];
   const dt = t - a.time[lo];
-  const span = c === ACTION.fire ? FIRE_S : c === ACTION.reload ? RELOAD_S : USE_S;
+  const own = a.span[lo];
+  const span = own > 0 ? own : c === ACTION.fire ? FIRE_S : c === ACTION.reload ? RELOAD_S : USE_S;
   if (dt > span) return [0, 0];
   // A plant or defuse: kneeling down over its first half second, up again over its last.
-  const k = c === ACTION.use ? Math.min(1, dt / 0.5, (span - dt) / 0.5) : dt / span;
+  const k = c === ACTION.use ? Math.min(1, dt / Math.min(0.5, span / 2), (span - dt) / Math.min(0.5, span / 2)) : dt / span;
   return [c, Math.max(0, Math.min(1, k))];
 }

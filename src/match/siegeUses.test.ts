@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AxisMapping, Dataset } from '../state/types';
+import { actionAt, actionsOf } from '../figures/personActions';
 import { castsOf } from './abilityHeat';
 import { shownAt } from './abilityShown';
 import { abilityUses, placeOf } from './abilityUses';
@@ -60,6 +61,16 @@ describe('what operators do', () => {
   it('keeps the doubt: worked out rows and joined names', () => {
     const u = abilityUses(table([{ time: 1, event: 'reinforce', inferred: 1 }, { time: 2, event: 'ability_use', item: 'Lamp Oil / Wick' }, { time: 2.2, event: 'ability_use', item: 'Wick' }]));
     expect(shownAt(u, 2.3, () => null).map((s) => s.name)).toEqual(['reinforce ?', 'Lamp Oil / Wick ?', 'Wick']);
+  });
+
+  it('kneels to put things up: a panel from its recorded beginning, a gadget about its moment, nothing where it is not said', () => {
+    const a = actionsOf(table([
+      { time: 0, event: 'position' }, { time: 5, event: 'gadget_deploy', item: 'Paper Snare' }, { time: 20, event: 'reinforce', detail: '{"from": 14.5}' },
+      { time: 40, event: 'reinforce' }, { time: 50, person: 1, event: 'ability_use', item: 'Lamp Oil' },
+    ]));
+    expect([4, 5, 6, 14, 17, 19.9, 21, 40].map((t) => actionAt(a, 0, t)[0])).toEqual([0, 3, 0, 0, 3, 3, 0, 0]);
+    expect(actionAt(a, 0, 17)[1]).toBe(1);
+    expect(actionAt(a, 1, 50)[0]).toBe(0);
   });
 
   it("leaves an object's own rows and other tables alone", () => {
