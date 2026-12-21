@@ -174,7 +174,7 @@ describe('Arma Reforger', () => {
 
   it('an old level and a new one are the same, faces outwards', () => {
     const [a, b] = [parseGlb(file(false)), parseGlb(file(true))];
-    expect([a.game, b.game]).toEqual(['reforger', 'reforger']);
+    expect([a.game, b.game]).toEqual(['arma-reforger', 'arma-reforger']);
     expect(round(a.vertices)).toEqual(round(b.vertices));
     expect([...a.indices]).toEqual([...b.indices]);
   });

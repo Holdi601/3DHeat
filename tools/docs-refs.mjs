@@ -101,6 +101,7 @@ const EN_FALLBACK = {
   "settings.m.heat3d.speed": "the playback speed",
   "settings.m.heat3d.mirror": "the one axis mirroring for every game of earlier versions, removed at the next start",
   "settings.m.heat3d.mirror.games": "the axis mirroring, per game",
+  "settings.m.heat3d.level.turns": "which levels that do not say so were turned, or put to size, by hand",
   "settings.m.heat3d.descendKey": "the key besides Q that flies the camera down",
   "settings.m.heat3d.inspect": "the pick card and camera readout",
   "settings.m.heat3d.bookmarks.": "bookmarks, per recording",

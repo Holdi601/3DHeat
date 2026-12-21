@@ -50,6 +50,8 @@ export interface StoredLevelMeta {
   frame?: string;
   /** The game a level is known to be the map of (`dota2`: the 3DHeat Dota tool's map), so a button can find it again. */
   game?: string;
+  /** `ModelLevel.says`. */
+  says?: 'right' | 'scan';
   /** The level's climate as its file says it (`ModelLevel.env`). */
   env?: string;
   /** The structure indices' glass at their end (`ModelLevel.structureGlass`). */
@@ -218,6 +220,7 @@ export interface ModelLevelPayload {
   atlas?: Blob | null;
   /** The textures' normal, roughness and metal maps, when any (`ModelLevel.surface`). */
   surface?: Blob | null;
+  says?: 'right' | 'scan';
   env?: string;
   /** Per-vertex tile numbers and the tiles' rectangles, when a texture repeats. */
   uvTiles?: Uint16Array | null;
@@ -285,6 +288,7 @@ export async function saveModelLevel(name: string, p: ModelLevelPayload): Promis
     ...(p.stream ? { stream: { ...p.stream }, ...(p.bounds ? { bounds: { ...p.bounds } } : {}) } : {}),
     ...(p.game ? { game: p.game } : {}),
     frame: FRAME_MARK,
+    ...(p.says ? { says: p.says } : {}),
     ...(p.env ? { env: p.env } : {}),
     ...(p.structureGlass ? { structureGlass: p.structureGlass } : {}),
     vertices,

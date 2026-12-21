@@ -68,6 +68,8 @@ export interface ModelLevel {
   env?: string;
   /** The game, where it is one whose files were in mirror image (`data/frames.ts`). */
   game?: MirroredGame;
+  /** What its file says of which way round it lies, beyond a game: `right` (the frame mark), or `scan` (a scan, which may be in a game's own world: `state/levelFit.ts`). */
+  says?: 'right' | 'scan';
   /** Interleaved position+normal, ready for a VBO. Shared by every draw below. */
   vertices: Float32Array;
   /**

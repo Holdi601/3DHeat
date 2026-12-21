@@ -57,7 +57,7 @@ The team is the side (`WEST`, `EAST`, `GUER`, `CIV`); the faction is a column of
 Positions are the game's own metres from the map's south-west corner.
 
 - **Arma 3**: north is up on the map, as in OCAP's own player.
-- **Arma Reforger**: the recorder writes the engine's frame (x east, y up, z north); the reader turns it into east, north and height for the table, so it is drawn like an Arma 3 recording, north up on the map. Its levels are written in the engine's own frame, which would be a mirror image here; they are [turned while they load](axes-units-and-time.md#older-files-in-mirror-image).
+- **Arma Reforger**: the recorder writes the engine's frame (x east, y up, z north); the reader turns it into east, north and height for the table, so it is drawn like an Arma 3 recording, north up on the map. Its levels are written in the engine's own frame, which would be a mirror image here; they are [turned while they load](axes-units-and-time.md#older-files-in-mirror-image). The levels were checked against the writing on Everon's road signs; the reading of recordings follows the recorder's documentation and has not been checked with a real Reforger recording yet.
 
 The level is picked by the world's name from the levels folder (the **Game** and **Map** lists in the **Map and background** panel), by itself while no other level is loaded:
 

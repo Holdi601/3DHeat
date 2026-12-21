@@ -25,6 +25,7 @@ import { lengthArg, unitPrefs, useUnits } from '../../state/unitsStore';
 import { formatIn } from '../../units/format';
 import { SortControl, SortTh } from '../sort/SortControl';
 import { useSort, useSorted, type Sort } from '../sort/useSort';
+import { LevelTurnHint } from '../panels/LevelTurnHint';
 
 export function signed(v: number, digits = 3): string {
   if (!Number.isFinite(v)) return '—';
@@ -332,6 +333,7 @@ function LapsSection() {
         })}
       </div>
       <MirrorHint />
+      <LevelTurnHint />
       {laps.length > 1 && (
         <div className="hint">
           {t('race.ui.laps.clickHint')}

@@ -31,6 +31,8 @@ export interface LoadedModel {
   env?: string;
   /** See `RawMesh.game`. */
   game?: MirroredGame;
+  /** See `ModelLevel.says`. */
+  says?: 'right' | 'scan';
   /** Ground triangles. */
   indices: Uint32Array;
   /** Structure triangles, and their deduplicated edges for the wireframe. */
@@ -132,6 +134,7 @@ class ModelLoader {
             surface: msg.surface,
             ...(msg.env ? { env: msg.env } : {}),
             ...(msg.game ? { game: msg.game } : {}),
+            ...(msg.says ? { says: msg.says } : {}),
             indices: msg.groundIndices,
             structureIndices: msg.structureIndices,
             ...(msg.structureGlass ? { structureGlass: msg.structureGlass } : {}),

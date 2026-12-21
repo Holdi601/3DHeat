@@ -66,6 +66,8 @@ export type ModelResponse =
       env?: string;
       /** See `RawMesh.game`. */
       game?: MirroredGame;
+      /** See `ModelLevel.says`. */
+      says?: 'right' | 'scan';
       groundIndices: Uint32Array;
       structureIndices: Uint32Array;
       /** The structures' last indices that are glass (`ModelLevel.structureGlass`). */
@@ -316,6 +318,7 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
         surface: atlas?.surface ?? null,
         ...(raw.env ? { env: raw.env } : {}),
         ...(raw.game ? { game: raw.game } : {}),
+        ...(raw.says ? { says: raw.says } : {}),
         groundIndices,
         structureIndices,
         structureGlass: glass0.length,

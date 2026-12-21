@@ -61,6 +61,7 @@ import { loadLayoutFiles } from '../../state/levelLayoutsStore';
 import { catalogLevel, CatalogSection, loadCatalogItem, useArmaLevelAuto } from './CatalogSection';
 import { gameOfLevel } from '../../data/catalogIndex';
 import { catalogItems, droppedNote, useAutoLevel } from './autoLevel';
+import { LevelTurnHint } from './LevelTurnHint';
 import { sameLevel, settleLevelRequest, takeLevelRequest, useLevelRequest } from '../../session/levelRequest';
 import { unloadLevel } from '../../session/unload';
 import { groundWireDefault } from '../../render/groundWire';
@@ -134,6 +135,7 @@ function modelPayload(level: ModelLevel) {
     // A streamed theatre is kept as what it streams, not as tiles.
     ...(level.stream ? { stream: level.stream, bounds: level.bounds } : {}),
     ...(level.game ? { game: level.game } : {}),
+    ...(level.says ? { says: level.says } : {}),
     ...(isDotaLevel(level.partNames, level.name, useAutoLevel.getState().wanted) ? { game: DOTA_GAME } : {}),
     // A Siege map from the R6 tool: kept under its map and version, so R6 replays find it (r6Level.ts).
     ...(r6LevelOf(level.partNames) ? { game: r6GameKey(r6LevelOf(level.partNames)!) } : {}),
@@ -167,6 +169,7 @@ export function modelLevelFrom(name: string, m: LoadedModel): ModelLevel {
     ...(m.atlas && m.surface ? { surface: m.surface } : {}),
     ...(m.env ? { env: m.env } : {}),
     ...(m.game ? { game: m.game } : {}),
+    ...(m.says ? { says: m.says } : {}),
     // On where it exists: a texture is in the file because it was exported to
     // be seen. See `ModelLevel.showTexture`.
     showTexture: !!levelAtlas(m),
@@ -674,6 +677,7 @@ export function LevelPanel() {
           ...(rec.atlas && rec.surface ? { surface: rec.surface } : {}),
           ...(rec.meta.env ? { env: rec.meta.env } : {}),
           ...(storedGame(rec.meta) ? { game: storedGame(rec.meta)! } : {}),
+          ...(rec.meta.says ? { says: rec.meta.says } : {}),
           indices: rec.indices,
           structureIndices,
           ...(rec.meta.structureGlass ? { structureGlass: Math.min(structureIndices.length, rec.meta.structureGlass) } : {}),
@@ -918,6 +922,8 @@ export function LevelPanel() {
               {droppedNote(mdl.droppedVertices)}
             </div>
           )}
+
+          <LevelTurnHint />
 
           <Slider
             label={t('heat.levelPanel.opacity')}

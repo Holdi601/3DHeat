@@ -8,7 +8,7 @@ import { storedNeedsTurn } from '../data/levelLibrary';
 import { readForzaTelemetry, readLaps } from './adapters';
 import { analyse } from './analysis';
 import { deriveChannels } from './derive';
-import { drawnMirrored } from './handedness';
+import { drawnMirrored, lapsMirrored } from './handedness';
 import type { LapTrace } from './lap';
 import { decodeLaps, encodeLaps } from './lapFile';
 import { lapMotion } from './replay';
@@ -45,6 +45,20 @@ describe("Forza's laps", () => {
     const [a, b] = [read(file(lap, 'forza-horizon', false)), read(file(lap, 'forza-horizon', true))];
     expect(numbers(a)).toEqual(numbers(b));
     expect([drawnMirrored(a), drawnMirrored(b)]).toEqual([false, false]);
+  });
+
+  it('are never asked which way round they are: a drift steers against its bends', () => {
+    // The wheel held against every bend, as in a drift or in doughnuts.
+    const drift = { ...lap, channels: { ...lap.channels, steer: lap.channels.steer.map((v) => 0 - v) } };
+    delete (drift.channels as Record<string, unknown>)['suspension.FL'];
+    delete (drift.channels as Record<string, unknown>)['suspension.FR'];
+    const l = read(file(drift, 'forza-horizon', false));
+    expect(drawnMirrored(l)).toBe(true);
+    expect(lapsMirrored([l])).toBe(false);
+    expect(lapsMirrored([{ ...l, game: 'assetto-corsa' }])).toBe(false);
+    // A game nobody has looked at yet: its laps are asked.
+    expect(lapsMirrored([{ ...l, game: 'trackmania' }])).toBe(true);
+    expect(lapsMirrored([])).toBeNull();
   });
 
   it('keep every channel with a side: only the line is turned', () => {

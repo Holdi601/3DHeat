@@ -346,7 +346,8 @@ courses are [turned while they load](axes-units-and-time.md#older-files-in-mirro
 so there is nothing to switch. Its steering, sideways load, slip and wheels
 are the car's own left and right and stay as the game sent them.
 
-For every other game, and as a check on Forza, the laps say so themselves
+The same way round, without asking the laps, come Assetto Corsa, ACC, AC EVO,
+BeamNG and iRacing. For every other game the laps say so themselves
 ([`handedness.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/race/handedness.ts)):
 walking each lap a few metres (3 m) at a time, the turning of its path is
 compared with the outside-suspension compression (`suspension.FR` minus

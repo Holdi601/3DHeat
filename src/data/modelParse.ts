@@ -90,6 +90,8 @@ export interface RawMesh {
   env?: string;
   /** The game, where it is one whose files were in mirror image (`frames.ts`): what was kept on such a level is turned. */
   game?: MirroredGame;
+  /** `ModelLevel.says`. */
+  says?: 'right' | 'scan';
   /** How far the furthest of those finite ones lay from the rest, in the file's units; 0 when none. */
   droppedDistance?: number;
   /** The file's plants (`EXT_mesh_gpu_instancing` nodes, `render/plants.ts`): never part of the triangles above. */
@@ -307,6 +309,8 @@ class MeshBuilder {
   private hasNormals = false;
   /** The file is in mirror image (`frames.ts`): turned once it is whole. */
   mirrored = false;
+  /** Metres a unit of the file, where it is laid out in a game's own world and not in metres. */
+  unit = 1;
   /** The file's images, set by the glTF reader before `finish`. */
   images: RawImage[] = [];
 
@@ -706,9 +710,9 @@ class MeshBuilder {
     let maxZ = -Infinity;
 
     for (let i = 0; i < n; i++) {
-      const x = pos[i * 3];
-      const y = pos[i * 3 + 1];
-      const z = pos[i * 3 + 2];
+      const x = pos[i * 3] * this.unit;
+      const y = pos[i * 3 + 1] * this.unit;
+      const z = pos[i * 3 + 2] * this.unit;
       vertices[i * 6] = x;
       vertices[i * 6 + 1] = y;
       vertices[i * 6 + 2] = z;
@@ -1013,7 +1017,8 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
       alphaMode?: string;
       alphaCutoff?: number;
     }>;
-    asset?: { extras?: { env?: unknown } & LevelSays };
+    extras?: { unit_metres?: unknown };
+    asset?: { generator?: unknown; extras?: { env?: unknown } & LevelSays };
     textures?: Array<{ source?: number; sampler?: number }>;
     samplers?: Array<{ wrapS?: number; wrapT?: number }>;
     images?: Array<{ bufferView?: number; mimeType?: string; uri?: string }>;
@@ -1123,8 +1128,11 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
   };
 
   const builder = new MeshBuilder();
-  const frame = levelFrame(gltf.asset?.extras, (gltf.nodes ?? []).map((n) => n.name));
+  const frame = levelFrame(gltf.asset?.extras, (gltf.nodes ?? []).map((n) => n.name), gltf.asset?.generator);
   builder.mirrored = frame.turn;
+  // A scan laid out in the game's own world is written in centimetres; the game's laps are in metres.
+  const unit = Number(gltf.extras?.unit_metres);
+  if (frame.game && unit > 0) builder.unit = unit;
   builder.images = readImages(gltf.images ?? [], gltf.bufferViews ?? [], buffers);
   markCutouts(gltf.materials ?? [], gltf.textures ?? [], builder.images);
   markWrapping(gltf.materials ?? [], gltf.textures ?? [], gltf.samplers ?? [], builder.images);
@@ -1500,6 +1508,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
   const env = gltf.scenes?.[sceneIndex]?.extras?.env ?? gltf.asset?.extras?.env;
   if (typeof env === 'string' && env.trim()) mesh.env = env.trim().toLowerCase();
   if (frame.game) mesh.game = frame.game;
+  if (frame.says) mesh.says = frame.says;
   return mesh;
 }
 

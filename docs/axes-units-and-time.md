@@ -50,7 +50,14 @@ To draw a mirrored world the right way round **without** changing the data, use 
 
 ### Older files in mirror image
 
-Three games' files are in mirror image as long as they do not carry the frame mark: **Rainbow Six Siege** tables, levels and layouts (writing on the walls read backwards, left and right were exchanged), **Forza** laps and courses and **Arma Reforger** levels, whose games keep a left-handed world. They do not have to be made again: a file **without** the mark is turned while it loads, table and level alike, and so are the volumes, signs, marks, notes, plans, saved views, camera paths and bookmarks kept with them. New files are written the right way round and say so with the mark `"frame": "right-handed"` ([hints](data-formats.md#the-heat3d-hints)), so nothing is turned twice and old and new files load together. Of a lap only the line on the ground is turned: steering, sideways load, slip and the wheels are the car's own left and right. The code is in [`frames.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/data/frames.ts).
+Three games' files are in mirror image as long as they do not carry the frame mark: **Rainbow Six Siege** tables, levels and layouts (writing on the walls read backwards, left and right were exchanged), **Forza** laps and courses and **Arma Reforger** levels, whose games keep a left-handed world. They do not have to be made again. The rule:
+
+- **Without the mark**, a file of these games is turned while it loads: table, laps, course, level and layouts alike, and so are the volumes, signs, marks, notes, plans, saved views, camera paths and bookmarks kept with them.
+- **With the mark** `"frame": "right-handed"` ([hints](data-formats.md#the-heat3d-hints); in a level `asset.extras.frame`, in a layouts or lap file `frame`) a file is never turned, in any game. So nothing is turned twice, and old and new files load together.
+- Rainbow Six files are written the right way round, with the mark, by newer versions of the extractor. Forza and Reforger files stay in the game's own axes and carry no mark: that is what "without the mark" means for them, so there is nothing to extract again.
+- **A level that names no game** - a scan of a Forza course from an older version of the recorder, a course from another tool - goes by the ground: with laps or data of these games loaded, the laps lie on the road one way and beside it the other, and the level is put the way that fits (a scan in centimetres at its true size too). Where that decides nothing, one line in the **Map and background** panel and in the **Race analysis** tab offers **Turn the level**; the answer is kept for that file.
+
+Of a lap only the line on the ground is turned: steering, sideways load, slip and the wheels are the car's own left and right. The code is in [`frames.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/data/frames.ts) and [`levelFit.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/state/levelFit.ts).
 
 ### Unit scale
 

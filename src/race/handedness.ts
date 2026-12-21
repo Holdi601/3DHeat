@@ -11,6 +11,7 @@
  * compresses).
  */
 
+import { mirroredGame } from '../data/frames';
 import type { LapTrace } from './lap';
 
 function wrap(a: number): number {
@@ -53,8 +54,15 @@ export function drawnMirrored(lap: LapTrace): boolean | null {
   return null;
 }
 
-/** What most of the laps say, or null when they cannot tell. */
+/** Games whose world comes out the right way round as their laps are read: Forza's and the like are turned (`data/frames.ts`); in these, writing on the courses' signs and boards reads forwards. */
+const RIGHT = new Set(['assetto-corsa', 'assetto-corsa-competizione', 'assetto-corsa-evo', 'beamng', 'beamng-drive', 'iracing']);
+
+/** Whether it is known which way round this game's laps are read: then no lap is asked (a drift, a spin or doughnuts say the opposite). */
+export const knownRight = (game: string): boolean => mirroredGame(game) !== null || RIGHT.has(game);
+
+/** Whether the laps are drawn mirrored: known by the game, else what most of the laps say, or null when they cannot tell. */
 export function lapsMirrored(laps: LapTrace[]): boolean | null {
+  if (laps.length && laps.every((l) => knownRight(l.game))) return false;
   let yes = 0;
   let no = 0;
   for (const lap of laps) {

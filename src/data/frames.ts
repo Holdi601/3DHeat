@@ -22,9 +22,9 @@ import type { MappingHints } from './automap';
 export const FRAME_MARK = 'right-handed';
 
 /** The games whose files without the mark are in mirror image. */
-export type MirroredGame = 'r6' | 'forza' | 'reforger';
+export type MirroredGame = 'r6' | 'forza' | 'arma-reforger';
 
-const NAMES: Record<string, MirroredGame> = { r6: 'r6', r6siege: 'r6', rainbowsixsiege: 'r6', r6replay: 'r6', r6replayentities: 'r6', reforger: 'reforger', armareforger: 'reforger' };
+const NAMES: Record<string, MirroredGame> = { r6: 'r6', r6siege: 'r6', rainbowsixsiege: 'r6', r6replay: 'r6', r6replayentities: 'r6', reforger: 'arma-reforger', armareforger: 'arma-reforger' };
 
 /** The mirrored game a file names (a table's `kind` or `game`, a level's or a catalogue's game, what the level library notes, `r6siege:<world>:<map>`), or null. */
 export function mirroredGame(name: unknown): MirroredGame | null {
@@ -45,8 +45,8 @@ export function planGame(p: { game?: unknown; level?: unknown; mission?: unknown
   const g = mirroredGame(p.game);
   if (g || p.game !== 'arma') return g;
   const m = p.mission as { format?: unknown; map?: unknown } | undefined;
-  if (m?.format === 'reforger-layer' || String(m?.map ?? '').startsWith('Arma Reforger')) return 'reforger';
-  return !m && REFORGER_LEVEL.test(String(p.level ?? '')) ? 'reforger' : null;
+  if (m?.format === 'reforger-layer' || String(m?.map ?? '').startsWith('Arma Reforger')) return 'arma-reforger';
+  return !m && REFORGER_LEVEL.test(String(p.level ?? '')) ? 'arma-reforger' : null;
 }
 
 /** Whether something of this game and mark has to be turned. */
@@ -67,14 +67,16 @@ export interface LevelSays {
 }
 
 /** The mirrored game a level file is of, by what it says, else by its parts' names; and whether it has to be turned. */
-export function levelFrame(said: LevelSays | undefined, names: Iterable<string | undefined>): { game: MirroredGame | null; turn: boolean } {
+export function levelFrame(said: LevelSays | undefined, names: Iterable<string | undefined>, tool?: unknown): { game: MirroredGame | null; turn: boolean; says?: 'right' | 'scan' } {
   const own = said?.heat3d;
   const frame = own?.frame ?? said?.frame;
   const named = own?.game ?? said?.game;
   let game = mirroredGame(named);
   if (named === undefined && said?.course_format !== undefined) game = 'forza';
   if (named === undefined && !game) for (const n of names) if (n && R6_PART.test(n)) game = 'r6';
-  return { game, turn: game !== null && frame !== FRAME_MARK };
+  // Without a game: the mark alone is enough, and a scan of ours may be laid out in a game's own world (`state/levelFit.ts`).
+  const says = !game && frame === FRAME_MARK ? 'right' : !game && String(tool ?? '').startsWith('heat3d-capture') ? 'scan' : undefined;
+  return { game, turn: game !== null && frame !== FRAME_MARK, ...(says ? { says } : {}) };
 }
 
 /** A Rainbow Six level by its file's name, as the maps tool writes it (`r6_Clubhouse`). */

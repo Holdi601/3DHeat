@@ -167,7 +167,7 @@ describe('Arma Reforger layers', () => {
     expect(patchReforgerText(LAYER, planToMission(back)).text).toBe(LAYER);
     // Marked: as it is. On the level alone too; an Arma 3 plan never.
     expect(readPlan(JSON.stringify(now)).figures[0].keys[0].z).toBe(-2000);
-    expect([planGame({ game: 'arma', level: 'Eden' }), planGame({ game: 'arma', level: 'Altis' }), planGame({ game: 'arma', level: 'Eden', mission: { format: 'arma-sqm', map: 'eden' } })]).toEqual(['reforger', null, null]);
+    expect([planGame({ game: 'arma', level: 'Eden' }), planGame({ game: 'arma', level: 'Altis' }), planGame({ game: 'arma', level: 'Eden', mission: { format: 'arma-sqm', map: 'eden' } })]).toEqual(['arma-reforger', null, null]);
   });
 
   it('moves and turns units and waypoints, child entities in their parent frame', () => {
