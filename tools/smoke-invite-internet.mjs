@@ -38,6 +38,7 @@ import { mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { impair } from './net-impair.mjs';
+import { ownAppEnv, RELAY_OFF } from './own-app-env.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -88,16 +89,12 @@ async function startApp(label, { port, local }) {
   const cdp = 9480 + Math.floor(Math.random() * 40);
   const proc = spawn(EXE, [], {
     env: {
-      ...process.env,
+      ...ownAppEnv(dir),
       // No window and no focus taken: a run like this must never pull anyone out of what they do.
       HEAT3D_HIDDEN_WINDOW: '1',
-      HEAT3D_NO_UPDATE: '1',
       HEAT3D_SESSION_PORT: String(port),
       HEAT3D_STATE_DIR: join(dir, 'state'),
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${cdp} --disable-features=CalculateNativeWinOcclusion --disable-renderer-backgrounding --disable-background-timer-throttling`,
-      WEBVIEW2_USER_DATA_FOLDER: join(dir, 'webview2'),
-      APPDATA: join(dir, 'appdata'),
-      HEAT3D_DATA_DIR: join(dir, 'data'),
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${RELAY_OFF} --remote-debugging-port=${cdp} --disable-features=CalculateNativeWinOcclusion --disable-renderer-backgrounding --disable-background-timer-throttling`,
       HEAT3D_LEVELS: join(dir, 'levels'),
     },
     stdio: ['ignore', 'pipe', 'pipe'],

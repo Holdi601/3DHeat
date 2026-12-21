@@ -19,6 +19,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSyn
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
+import { ownAppEnv, RELAY_OFF } from '../../tools/own-app-env.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -57,13 +58,9 @@ const keptUrl = `http://127.0.0.1:${kept.address().port}/kept.js`;
 async function run(which) {
   const app = spawn(join(apps[which], '3dheat-app.exe'), [], {
     env: {
-      ...process.env,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${CDP}`,
+      ...ownAppEnv(out),
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${RELAY_OFF} --remote-debugging-port=${CDP}`,
       HEAT3D_HIDDEN_WINDOW: '1',
-      HEAT3D_NO_UPDATE: '1',
-      HEAT3D_DATA_DIR: join(out, 'data'),
-      WEBVIEW2_USER_DATA_FOLDER: join(out, 'webview2'),
-      APPDATA: join(out, 'appdata'),
       HEAT3D_EXTRACTORS_TEST_DATA: join(out, 'extractors'),
       HEAT3D_EXTRACTORS_TEST_GITHUB: 'http://127.0.0.1:9',
       HEAT3D_LEVELS: join(out, 'levels'),

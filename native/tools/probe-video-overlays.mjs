@@ -31,6 +31,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { chromium } from 'playwright';
+import { ownAppEnv, RELAY_OFF } from '../../tools/own-app-env.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -60,7 +61,7 @@ const vite = spawn(process.execPath, [join(root, 'node_modules/vite/bin/vite.js'
 const state = join(process.env.TEMP ?? '.', `heat3d-probe-overlays-${process.pid}`);
 mkdirSync(state, { recursive: true });
 const app = spawn(exe, ['--host', '--plain-http', '--port', String(PORT), '--host-token', HOST_TOKEN, '--password-env', 'HEAT3D_PROBE_PW', '--no-waiting-room', '--state-dir', state, '--no-update-check'], {
-  env: { ...process.env, HEAT3D_PROBE_PW: PW, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${CDP}`, WEBVIEW2_USER_DATA_FOLDER: join(state, 'webview2') },
+  env: { ...ownAppEnv(state), HEAT3D_PROBE_PW: PW, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${RELAY_OFF} --remote-debugging-port=${CDP}`, WEBVIEW2_USER_DATA_FOLDER: join(state, 'webview2') },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let log = '';

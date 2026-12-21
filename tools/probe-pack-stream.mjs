@@ -30,6 +30,7 @@ import { rmSync } from 'node:fs';
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { deflateSync } from 'node:zlib';
+import { ownAppEnv, RELAY_OFF } from './own-app-env.mjs';
 
 const argv = process.argv.slice(2);
 const opt = (name, d) => argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? d;
@@ -249,13 +250,10 @@ async function openApp() {
   rmSync(data, { recursive: true, force: true });
   app = spawn(EXE, [], {
     env: {
-      ...process.env,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${CDP}`,
+      ...ownAppEnv(data),
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${RELAY_OFF} --remote-debugging-port=${CDP}`,
       HEAT3D_HIDDEN_WINDOW: '1',
-      HEAT3D_DATA_DIR: join(data, 'data'),
       HEAT3D_LEVELS: LEVELS,
-      WEBVIEW2_USER_DATA_FOLDER: join(data, 'webview2'),
-      APPDATA: join(data, 'appdata'),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,

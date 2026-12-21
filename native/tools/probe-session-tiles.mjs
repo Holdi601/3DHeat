@@ -21,6 +21,7 @@ import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { chromium } from 'playwright';
+import { ownAppEnv, RELAY_OFF } from '../../tools/own-app-env.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -96,7 +97,7 @@ const settle = (page) =>
   });
 
 const app = spawn(exe, ['--host', '--plain-http', '--port', String(PORT), '--test-cost', '--host-token', TOKEN, '--no-update-check', '--allow-origin', new URL(APP).origin, '--state-dir', join(out, 'state')], {
-  env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${CDP}`, WEBVIEW2_USER_DATA_FOLDER: join(out, `webview2-${CDP}`) },
+  env: { ...ownAppEnv(out), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${RELAY_OFF} --remote-debugging-port=${CDP}`, WEBVIEW2_USER_DATA_FOLDER: join(out, `webview2-${CDP}`) },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let log = '';

@@ -27,6 +27,7 @@ import { join, resolve } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { chromium } from 'playwright';
 import { ParquetWriter, fileWriter } from 'hyparquet-writer';
+import { ownAppEnv, RELAY_OFF } from '../../tools/own-app-env.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -285,7 +286,7 @@ const profile = join(out, `webview2-${PORT}-${Date.now()}`);
 const vlog = join(out, 'viewport.log');
 rmSync(vlog, { force: true });
 const app = spawn(exe, [], {
-  env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`, WEBVIEW2_USER_DATA_FOLDER: profile, HEAT3D_VIEWPORT_LOG: vlog },
+  env: { ...ownAppEnv(out), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${RELAY_OFF} --remote-debugging-port=${PORT}`, WEBVIEW2_USER_DATA_FOLDER: profile, HEAT3D_VIEWPORT_LOG: vlog },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let log = '';

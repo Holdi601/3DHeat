@@ -27,6 +27,7 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { ParquetWriter, fileWriter } from 'hyparquet-writer';
+import { ownAppEnv, RELAY_OFF } from '../../tools/own-app-env.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -216,7 +217,7 @@ let failed = false;
 for (const backend of backends) {
   if (await fetch(`http://127.0.0.1:${PORT}/json/version`).then(() => true, () => false)) throw new Error(`port ${PORT} is taken (another app's DevTools): pass --port`);
   const profile = join(out, `webview2-${PORT}-${Date.now()}`);
-  const app = spawn(exe, [], { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`, WEBVIEW2_USER_DATA_FOLDER: profile }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const app = spawn(exe, [], { env: { ...ownAppEnv(out), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${RELAY_OFF} --remote-debugging-port=${PORT}`, WEBVIEW2_USER_DATA_FOLDER: profile }, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
   app.stdout.on('data', (d) => (log += d));
   app.stderr.on('data', (d) => (log += d));

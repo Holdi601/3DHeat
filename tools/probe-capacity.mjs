@@ -76,6 +76,7 @@ import {
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { HANG_MS, hangOf, held, heldAt, lateOf, limiterOf, midway, partOf, seenOf, shownAll, shownOf } from './capacity-limiter.mjs';
+import { ownAppEnv, RELAY_OFF } from './own-app-env.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -910,14 +911,11 @@ async function openApp() {
   rmSync(out, { recursive: true, force: true });
   const app = spawn(EXE, [], {
     env: {
-      ...process.env,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}${BROWSER_ARGS ? ` ${BROWSER_ARGS}` : ''}`,
+      ...ownAppEnv(out),
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${RELAY_OFF} --remote-debugging-port=${PORT}${BROWSER_ARGS ? ` ${BROWSER_ARGS}` : ''}`,
       HEAT3D_HIDDEN_WINDOW: '1',
       // Each pass's GPU time and each CPU phase, read with the present times (`viewport_times` "passes").
       ...(PASSES ? { HEAT3D_VIEWPORT_PROFILE: '1' } : {}),
-      HEAT3D_DATA_DIR: join(out, 'data'),
-      WEBVIEW2_USER_DATA_FOLDER: join(out, 'webview2'),
-      APPDATA: join(out, 'appdata'),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

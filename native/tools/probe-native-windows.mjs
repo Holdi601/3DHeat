@@ -22,6 +22,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
+import { ownAppEnv, RELAY_OFF } from '../../tools/own-app-env.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -182,8 +183,8 @@ const vlog = join(out, 'viewport-windows.log');
 rmSync(vlog, { force: true });
 const app = spawn(exe, [], {
   env: {
-    ...process.env,
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
+    ...ownAppEnv(out),
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${RELAY_OFF} --remote-debugging-port=${PORT}`,
     WEBVIEW2_USER_DATA_FOLDER: join(out, `webview2-${PORT}`),
     HEAT3D_VIEWPORT_LOG: vlog,
   },

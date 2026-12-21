@@ -41,6 +41,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
+import { ownAppEnv, RELAY_OFF } from '../../tools/own-app-env.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -96,7 +97,7 @@ const stats = (a, skip = 0) => {
 const state = join(process.env.TEMP ?? '.', `heat3d-probe-video-${process.pid}`);
 mkdirSync(state, { recursive: true });
 const app = spawn(exe, ['--host', '--plain-http', '--port', String(PORT), '--host-token', HOST_TOKEN, '--password-env', 'HEAT3D_PROBE_PW', '--no-waiting-room', '--max-per-addr', '64', '--max-clients', '64', '--state-dir', state, '--no-update-check'], {
-  env: { ...process.env, HEAT3D_PROBE_PW: PW, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${CDP}`, WEBVIEW2_USER_DATA_FOLDER: join(state, `webview2-${CDP}`), HEAT3D_VIEWPORT_LOG: join(state, "viewport.log"), ...(process.argv.includes("--trace") ? { HEAT3D_VIDEO_TRACE: "1" } : {}) },
+  env: { ...ownAppEnv(state), HEAT3D_PROBE_PW: PW, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${RELAY_OFF} --remote-debugging-port=${CDP}`, WEBVIEW2_USER_DATA_FOLDER: join(state, `webview2-${CDP}`), HEAT3D_VIEWPORT_LOG: join(state, "viewport.log"), ...(process.argv.includes("--trace") ? { HEAT3D_VIDEO_TRACE: "1" } : {}) },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let log = '';

@@ -24,6 +24,7 @@ import { mkdirSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { parquetWriteBuffer } from 'hyparquet-writer';
 import { writeContainer } from './container.mjs';
+import { NO_REPORTS, ownAppEnv, RELAY_OFF } from './own-app-env.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -44,7 +45,6 @@ const DRAG_MAX = Number(arg('drag-max', '33'));
 const EXE = arg('exe', path.join(process.env.CARGO_TARGET_DIR ?? 'native/target', 'release', '3dheat-app.exe'));
 const PORT = Number(arg('cdp-port', '9341'));
 /** An error of a measured run stays here: the page finds no report address to send it to. */
-const NO_REPORTS = '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(OUT, { recursive: true });
 
@@ -164,13 +164,9 @@ async function openApp() {
   rmSync(data, { recursive: true, force: true });
   const app = spawn(EXE, [], {
     env: {
-      ...process.env,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT} "${NO_REPORTS}"`,
+      ...ownAppEnv(data),
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${RELAY_OFF} --remote-debugging-port=${PORT}`,
       HEAT3D_HIDDEN_WINDOW: '1',
-      HEAT3D_NO_UPDATE: '1',
-      HEAT3D_DATA_DIR: path.join(data, 'data'),
-      WEBVIEW2_USER_DATA_FOLDER: path.join(data, 'webview2'),
-      APPDATA: path.join(data, 'appdata'),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

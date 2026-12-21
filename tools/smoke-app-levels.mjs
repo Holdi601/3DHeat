@@ -23,6 +23,7 @@ import { execFile, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright";
+import { ownAppEnv, RELAY_OFF, welcomed } from './own-app-env.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -200,8 +201,8 @@ async function startApp(label, env) {
   const cdp = 9480 + Math.floor(Math.random() * 40);
   const proc = spawn(EXE, [], {
     env: {
-      ...process.env,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${cdp} --disable-features=CalculateNativeWinOcclusion --disable-renderer-backgrounding --disable-background-timer-throttling --renderer-process-limit=2 --num-raster-threads=2`,
+      ...ownAppEnv(join(OUT, 'app')),
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${RELAY_OFF} --remote-debugging-port=${cdp} --disable-features=CalculateNativeWinOcclusion --disable-renderer-backgrounding --disable-background-timer-throttling --renderer-process-limit=2 --num-raster-threads=2`,
       ...(SHOWN ? {} : { HEAT3D_HIDDEN_WINDOW: "1" }),
       ...env,
     },
@@ -332,6 +333,7 @@ async function openMapPanel(page) {
 
 async function first() {
   const data = join(OUT, "first-data");
+  welcomed(data); // the welcome checked here is the levels folder's
   const env = {
     HEAT3D_DATA_DIR: data,
     // The window's own WebView2 profile: none of this PC's apps share it.
@@ -527,6 +529,7 @@ async function first() {
 // ---------------------------------------------------------------- the user's levels and a real match
 
 async function real() {
+  welcomed(join(OUT, "real-data"));
   const levels = arg("levels", "");
   const match = arg("match", "");
   if (!levels || !match)

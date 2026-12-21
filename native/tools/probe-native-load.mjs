@@ -39,6 +39,7 @@ import { existsSync, linkSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { SourceMapConsumer } from 'source-map-js';
+import { ownAppEnv, RELAY_OFF } from '../../tools/own-app-env.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -172,12 +173,9 @@ async function attempt(rows) {
   if (list && picked.length < rows) throw new Error(`${list} lists ${picked.length} files, not ${rows}`);
   const app = spawn(exe, [], {
     env: {
-      ...process.env,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
+      ...ownAppEnv(OUT),
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${RELAY_OFF} --remote-debugging-port=${PORT}`,
       HEAT3D_HIDDEN_WINDOW: '1',
-      HEAT3D_DATA_DIR: join(OUT, 'data'),
-      WEBVIEW2_USER_DATA_FOLDER: join(OUT, 'webview2'),
-      APPDATA: join(OUT, 'appdata'),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

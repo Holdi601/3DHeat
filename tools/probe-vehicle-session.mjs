@@ -17,6 +17,7 @@ import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { NO_REPORTS, ownAppEnv, RELAY_OFF } from './own-app-env.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -34,7 +35,6 @@ const CDP = Number(arg('cdp-port', '9343'));
 const P99 = Number(arg('p99', '33'));
 const STRICT = process.argv.includes('--strict');
 /** An error of a measured run stays here: the page finds no report address to send it to. */
-const NO_REPORTS = '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const T0 = Date.now();
 const log = (s) => console.log(`[${((Date.now() - T0) / 1000).toFixed(0)} s] ${s}`);
@@ -75,14 +75,10 @@ const data = path.join(OUT, 'app-data');
 rmSync(data, { recursive: true, force: true });
 const app = spawn(EXE, [], {
   env: {
-    ...process.env,
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${CDP} "${NO_REPORTS}"`,
-    WEBVIEW2_USER_DATA_FOLDER: path.join(data, 'webview2'),
+    ...ownAppEnv(data),
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${RELAY_OFF} --remote-debugging-port=${CDP}`,
     HEAT3D_HIDDEN_WINDOW: '1',
-    HEAT3D_NO_UPDATE: '1',
     HEAT3D_SESSION_PORT: String(PORT),
-    HEAT3D_DATA_DIR: path.join(data, 'data'),
-    APPDATA: path.join(data, 'appdata'),
   },
   stdio: 'ignore',
 });

@@ -67,6 +67,7 @@ import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { impair } from './net-impair.mjs';
 import { apart, motionOf as playMotionOf, playState, sample } from './playback-motion.mjs';
+import { ownAppEnv, RELAY_OFF } from './own-app-env.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -168,13 +169,10 @@ async function startApp(label, args = [], cdp = 9440 + Math.floor(Math.random() 
   mkdirSync(dir, { recursive: true });
   const proc = spawn(EXE, args, {
     env: {
-      ...process.env,
+      ...ownAppEnv(dir),
       // A window the probe drives may be behind others: drawn and timed as if in front.
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${cdp} --disable-features=CalculateNativeWinOcclusion --disable-renderer-backgrounding --disable-background-timer-throttling`,
-      WEBVIEW2_USER_DATA_FOLDER: join(dir, 'webview2'),
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${RELAY_OFF} --remote-debugging-port=${cdp} --disable-features=CalculateNativeWinOcclusion --disable-renderer-backgrounding --disable-background-timer-throttling`,
       // The app's own session state, Library and levels: none of this PC's.
-      APPDATA: join(dir, 'appdata'),
-      HEAT3D_DATA_DIR: join(dir, 'data'),
       HEAT3D_LEVELS: levels,
     },
     stdio: ['ignore', 'pipe', 'pipe'],

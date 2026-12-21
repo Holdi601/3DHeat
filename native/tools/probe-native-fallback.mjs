@@ -11,7 +11,7 @@
  * `viewport_test_lose`), builds a synthetic load in the page (units on circles, two teams) over a
  * synthetic model level (ground, a lake, a grid of see-through walls), and takes two pictures
  * on the native viewport: the heat over the level, and the box replay's figures. Then the hook
- * loses the viewport - `device` destroys its GPU device as a driver reset would, `panic` panics
+ * loses the viewport twice (the first time it is started again) - `device` destroys its GPU device as a driver reset would, `panic` panics
  * its thread - and the probe waits for the engine to switch to WebGPU, checks that the data, the
  * level, the camera and the playhead are the same objects and values as before, that the notice
  * is shown, and takes the same two pictures again. Gated as the parity probe gates its box
@@ -25,6 +25,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { chromium } from 'playwright';
+import { ownAppEnv, RELAY_OFF } from '../../tools/own-app-env.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -254,8 +255,10 @@ const vlog = join(out, `viewport-${kind}.log`);
 rmSync(vlog, { force: true });
 const app = spawn(exe, [], {
   env: {
-    ...process.env,
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
+    ...ownAppEnv(out),
+    // An error the probe makes itself is not reported.
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${RELAY_OFF} --remote-debugging-port=${PORT}`,
+    HEAT3D_HIDDEN_WINDOW: '1',
     WEBVIEW2_USER_DATA_FOLDER: join(out, `webview2-${PORT}`),
     HEAT3D_VIEWPORT_LOG: vlog,
     HEAT3D_VIEWPORT_TEST: '1',
@@ -298,7 +301,19 @@ try {
   const keep = await page.evaluate(state);
   gate(keep.backend === 'native' && keep.nativeClass, `drawn by the native viewport before (${keep.backend})`);
 
-  // The loss, then the switch: no reload (the page's own objects stay), WebGPU draws.
+  // The first loss: the native viewport is started again, with everything kept.
+  await page.evaluate((k) => {
+    globalThis.__lost = globalThis.__3dheat_engine.renderer;
+    globalThis.__3dheat_engine.simulateDeviceLoss(k);
+  }, kind);
+  await page.waitForFunction(() => globalThis.__3dheat_engine.renderer && globalThis.__3dheat_engine.renderer !== globalThis.__lost, null, { timeout: 30_000 }).catch(() => {});
+  const again = await page.evaluate(state);
+  gate(again.backend === 'native' && again.nativeClass && again.sameDataset && again.sameLevel, `the native viewport started again after the first ${kind} loss (${again.backend})`);
+  const redrawn = await page.evaluate(picture, 'heat');
+  const r = compare(before.heat.picture, redrawn.picture);
+  gate(r.mean <= 1.5 && r.off <= 0.02, `heat: the restarted viewport draws the same (mean ${r.mean.toFixed(3)}/255, ${(r.off * 100).toFixed(2)} % off by > 8/255)`);
+
+  // Lost again soon after: the switch, no reload (the page's own objects stay), WebGPU draws.
   const t0 = Date.now();
   await page.evaluate((k) => globalThis.__3dheat_engine.simulateDeviceLoss(k), kind);
   await page.waitForFunction(() => globalThis.__3dheat_engine?.live?.backend === 'webgpu', null, { timeout: 30_000 }).catch(() => {});

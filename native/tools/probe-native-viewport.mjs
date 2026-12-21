@@ -90,6 +90,7 @@ import { existsSync, linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } 
 import { join, resolve } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { chromium } from 'playwright';
+import { ownAppEnv, RELAY_OFF } from '../../tools/own-app-env.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -409,8 +410,8 @@ async function run(rows, backend) {
     // A WebView2 profile of the probe's own: another app started meanwhile (another probe) shares
     // the default one, and its browser process took this run's page down with it.
     env: {
-      ...process.env,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
+      ...ownAppEnv(out),
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${RELAY_OFF} --remote-debugging-port=${PORT}`,
       WEBVIEW2_USER_DATA_FOLDER: join(out, `webview2-${PORT}`),
       HEAT3D_VIEWPORT_LOG: vlog,
       ...(rowGate && backend === 'native' ? { HEAT3D_VIEWPORT_PROFILE: '1' } : {}),

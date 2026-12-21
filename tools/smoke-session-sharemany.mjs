@@ -37,6 +37,7 @@ import { chromium } from 'playwright';
 import { impair } from './net-impair.mjs';
 import { writeSyntheticMatches } from './synthetic-matches.mjs';
 import { serveBin } from './serve-bin.mjs';
+import { ownAppEnv, RELAY_OFF } from './own-app-env.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -147,11 +148,8 @@ async function openApp(label) {
   mkdirSync(join(dir, 'levels'), { recursive: true });
   const proc = spawn(APP_EXE, [], {
     env: {
-      ...process.env,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${cdpPort} --disable-features=CalculateNativeWinOcclusion --disable-renderer-backgrounding --disable-background-timer-throttling`,
-      WEBVIEW2_USER_DATA_FOLDER: join(dir, 'webview2'),
-      APPDATA: join(dir, 'appdata'),
-      HEAT3D_DATA_DIR: join(dir, 'data'),
+      ...ownAppEnv(dir),
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${RELAY_OFF} --remote-debugging-port=${cdpPort} --disable-features=CalculateNativeWinOcclusion --disable-renderer-backgrounding --disable-background-timer-throttling`,
       HEAT3D_LEVELS: join(dir, 'levels'),
       ...(HIDDEN ? { HEAT3D_HIDDEN_WINDOW: '1' } : {}),
     },

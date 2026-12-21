@@ -17,6 +17,7 @@ import { execFile, spawn } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
+import { ownAppEnv, RELAY_OFF } from './own-app-env.mjs';
 
 const argv = process.argv.slice(2);
 const opt = (n) => {
@@ -53,11 +54,9 @@ async function openApp() {
   const cdp = 9520 + Math.floor(Math.random() * 40);
   const proc = spawn(exe, [], {
     env: {
-      ...process.env,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${cdp} --disable-features=CalculateNativeWinOcclusion --disable-renderer-backgrounding --disable-background-timer-throttling --renderer-process-limit=2 --num-raster-threads=2`,
+      ...ownAppEnv(out),
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${RELAY_OFF} --remote-debugging-port=${cdp} --disable-features=CalculateNativeWinOcclusion --disable-renderer-backgrounding --disable-background-timer-throttling --renderer-process-limit=2 --num-raster-threads=2`,
       HEAT3D_HIDDEN_WINDOW: '1',
-      HEAT3D_DATA_DIR: join(out, 'data'),
-      WEBVIEW2_USER_DATA_FOLDER: join(out, 'webview2'),
       HEAT3D_LEVELS: levels,
       // Never the user's session port.
       HEAT3D_SESSION_PORT: '7961',

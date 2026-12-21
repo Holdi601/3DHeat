@@ -49,6 +49,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSyn
 import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
+import { ownAppEnv, RELAY_OFF } from './own-app-env.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -74,7 +75,6 @@ const LEAK_MB_H = Number(arg('leak-mb-h', '400'));
 // gives memory back (`--release-frac`: at least this share of what the larger load held over the idle app).
 const HEAP_MB_MAX = Number(arg('heap-mb-max', TARGET === 'app' ? '1500' : '0'));
 const RELEASE_FRAC = Number(arg('release-frac', '0.5'));
-const RELAY_HOST = '3dheat-report-relay.joypro-report-relay.workers.dev';
 const DATA = join(OUT, 'data');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const now = () => new Date().toISOString();
@@ -310,13 +310,10 @@ async function startApp() {
   const levels = LEVELS || synthLevels();
   const proc = spawn(EXE, [], {
     env: {
-      ...process.env,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${cdp} --host-resolver-rules="MAP ${RELAY_HOST} ~NOTFOUND" --disable-features=CalculateNativeWinOcclusion --disable-renderer-backgrounding --disable-background-timer-throttling --renderer-process-limit=2 --num-raster-threads=2`,
+      ...ownAppEnv(OUT),
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${RELAY_OFF} --remote-debugging-port=${cdp} --disable-features=CalculateNativeWinOcclusion --disable-renderer-backgrounding --disable-background-timer-throttling --renderer-process-limit=2 --num-raster-threads=2`,
       HEAT3D_HIDDEN_WINDOW: '1',
-      HEAT3D_NO_UPDATE: '1',
       HEAT3D_DATA_DIR: DATA,
-      WEBVIEW2_USER_DATA_FOLDER: join(OUT, 'webview2'),
-      APPDATA: join(OUT, 'appdata'),
       HEAT3D_LEVELS: levels,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
