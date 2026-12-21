@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../state/types';
 import { finish, newKit, type Template } from '../figures/kit';
 import { hitsFromDataset, filterHits, sectorOf, FATAL_WINDOW } from './hits';
-import { autoSaturation, heatMeshOf, snapHits, splatHeat } from './surface';
+import { autoSaturation, heatMeshOf, snapHits, splatHeat, splatSteps, whole } from './surface';
 import { personRegions, regionOf, REGIONS, NO_REGION } from './regions';
 import { VehicleScene, figureOfVehicle, heatOf, onFigure, templateOfFigure } from './scene';
 import { drawSide, sheetScale, SIDES } from './sheet';
@@ -182,6 +182,17 @@ describe('heat on the surface', () => {
     // The frame's part of it: the stage hands on this array and makes none of its own.
     const stage = (await import('node:fs')).readFileSync(new URL('./stage.ts', import.meta.url), 'utf8');
     expect(stage).toContain('hitsAtRest(view.hits, this.atRest)');
+  });
+
+  it('gives the same heat from each hit to the vertices near it as from each vertex to the hits near it', () => {
+    const m = heatMeshOf(plate(), 20_000);
+    const splats = Array.from({ length: 60 }, (_, i) => ({ p: [Math.sin(i * 1.7) * 0.9, i % 2 ? 1.01 : 0.99, Math.cos(i * 2.3) * 0.9] as Vec3, n: (i % 5 ? [0, i % 2 ? 1 : -1, 0] : null) as Vec3 | null, weight: 1 + (i % 3) }));
+    const all = splatHeat(m, splats, 0.1);
+    const near = whole(splatSteps(m, splats, 0.1, m.edge * 2));
+    let most = 0;
+    for (let v = 0; v < m.count; v++) most = Math.max(most, Math.abs(all[v] - near[v]));
+    expect(Math.max(...all)).toBeGreaterThan(1);
+    expect(most).toBeLessThan(1e-4);
   });
 
   it('falls off as a Gaussian of the distance', () => {

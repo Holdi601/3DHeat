@@ -43,9 +43,23 @@ export const BODY: Rgb = [0.66, 0.68, 0.7];
  * its own way (the flat sheet).
  */
 export function heatMeshOf(t: Template, targetTriangles = 90_000, maxCut = 24, shaded = true): HeatMesh {
+  return whole(heatMeshSteps(t, targetTriangles, maxCut, shaded));
+}
+
+/** `heatMeshOf` in steps: a game's own model takes a tenth of a second. */
+export function* heatMeshSteps(t: Template, targetTriangles = 90_000, maxCut = 24, shaded = true): Steps<HeatMesh> {
   const lit = new VertexBuffer();
-  if (shaded) placeFrame(lit, t, LOCAL, 1, BODY, 1);
-  else {
+  if (shaded) {
+    // The fixed vertices, then the team's, as one call writes them, some at a time.
+    for (const own of ['fixed', 'team'] as const) {
+      const d = t[own], normals = own === 'fixed' ? t.fixedN : t.teamN;
+      for (let v = 0; v < d.length / 7; v += STEP_POINTS) {
+        const part = { fixed: NO_VERTICES, team: NO_VERTICES, fixedN: undefined, teamN: undefined, [own]: d.subarray(v * 7, (v + STEP_POINTS) * 7), [`${own}N`]: normals?.subarray(v * 4, (v + STEP_POINTS) * 4) };
+        placeFrame(lit, { ...t, ...part }, LOCAL, 1, BODY, 1);
+        yield;
+      }
+    }
+  } else {
     // The template frame is the mesh's: the same vertices placeFrame writes, in the same order, unlit.
     for (const [d, tint] of [[t.fixed, null], [t.team, BODY]] as const) {
       for (let i = 0; i < d.length; i += 7) {
@@ -70,6 +84,7 @@ export function heatMeshOf(t: Template, targetTriangles = 90_000, maxCut = 24, s
   };
   put(t.fixedN, 0, fixedCount);
   put(t.teamN, fixedCount, n - fixedCount);
+  yield;
 
   // The surface's area, for the edge length that gives about the target count.
   let area = 0;
@@ -82,6 +97,7 @@ export function heatMeshOf(t: Template, targetTriangles = 90_000, maxCut = 24, s
   const cuts = new Uint8Array(n / 3);
   let total = 0;
   for (let round = 0; round < 6; round++) {
+    yield;
     total = 0;
     for (let v = 0, tri = 0; v + 2 < n; v += 3, tri++) {
       const longest = Math.max(dist(src, v, v + 1), dist(src, v + 1, v + 2), dist(src, v + 2, v));
@@ -126,7 +142,13 @@ export function heatMeshOf(t: Template, targetTriangles = 90_000, maxCut = 24, s
     o++;
   };
   const face: Vec3 = [0, 1, 0];
+  let next = STEP_POINTS;
+  yield;
   for (let v = 0, tri = 0; v + 2 < n; v += 3, tri++) {
+    if (o > next) {
+      next = o + STEP_POINTS;
+      yield;
+    }
     faceNormal(src, v, face);
     const isFixed = v < fixedCount ? 1 : 0;
     const c = cuts[tri];
@@ -169,46 +191,88 @@ function faceNormal(d: Float32Array, v: number, out: Vec3): void {
   out[2] = z / l;
 }
 
-/** A uniform grid over points, for the near ones of a place. */
+/** Work the page does a slice a frame (`data/slices.ts`): on a vehicle of 400,000 vertices the heat takes tens of milliseconds to a second. */
+export type Steps<T> = Generator<void, T, void>;
+/** Points put into a grid, and vertices or cells looked at, between two yields: well under a millisecond. */
+const STEP_POINTS = 4096;
+/** Pairs of a hit and a vertex weighed between two yields. */
+const STEP_WORK = 20_000;
+const NO_VERTICES = new Float32Array(0);
+
+/** Steps run to their end at once. */
+export function whole<T>(g: Steps<T>): T {
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** A uniform grid over points, for the near ones of a place: each cell's points in one run of `order`. */
 class Grid {
-  private readonly cells = new Map<number, number[]>();
-  constructor(
-    pts: Float32Array,
-    count: number,
-    readonly cell: number,
-  ) {
+  /** Each cell with points: its number, by which `start` says where its run in `order` begins (and ends: the next one's). */
+  private readonly cells = new Map<number, number>();
+  order = new Uint32Array(0);
+  private start = new Uint32Array(1);
+  constructor(readonly cell: number) {}
+
+  /** The grid over `count` points, in steps. */
+  static *of(pts: Float32Array, count: number, cell: number): Steps<Grid> {
+    const g = new Grid(cell);
+    const at = new Uint32Array(count);
+    const sizes: number[] = [];
     for (let i = 0; i < count; i++) {
-      const k = this.key(Math.floor(pts[i * 3] / cell), Math.floor(pts[i * 3 + 1] / cell), Math.floor(pts[i * 3 + 2] / cell));
-      let list = this.cells.get(k);
-      if (!list) this.cells.set(k, (list = []));
-      list.push(i);
+      if (i % STEP_POINTS === STEP_POINTS - 1) yield;
+      const k = g.key(Math.floor(pts[i * 3] / cell), Math.floor(pts[i * 3 + 1] / cell), Math.floor(pts[i * 3 + 2] / cell));
+      let c = g.cells.get(k);
+      if (c === undefined) {
+        g.cells.set(k, (c = sizes.length));
+        sizes.push(0);
+      }
+      at[i] = c;
+      sizes[c]++;
     }
+    yield;
+    const start = (g.start = new Uint32Array(sizes.length + 1));
+    for (let c = 0; c < sizes.length; c++) start[c + 1] = start[c] + sizes[c];
+    const next = start.slice();
+    g.order = new Uint32Array(count);
+    for (let i = 0; i < count; i++) {
+      if (i % (STEP_POINTS * 8) === 0) yield;
+      g.order[next[at[i]]++] = i;
+    }
+    return g;
   }
 
   private key(x: number, y: number, z: number): number {
     return ((x + 512) * 1024 + (y + 512)) * 1024 + (z + 512);
   }
 
-  /** Calls `fn` with every point within `r` cells of the cell of (x, y, z). */
-  near(x: number, y: number, z: number, r: number, fn: (i: number) => void): void {
+  /** The runs of `order` (first, end, pairs into `out`) with every point within `r` cells of the cell of (x, y, z); how many numbers. */
+  near(x: number, y: number, z: number, r: number, out: number[]): number {
     const cx = Math.floor(x / this.cell), cy = Math.floor(y / this.cell), cz = Math.floor(z / this.cell);
+    let n = 0;
     for (let a = cx - r; a <= cx + r; a++)
-      for (let b = cy - r; b <= cy + r; b++)
-        for (let c = cz - r; c <= cz + r; c++) {
-          const list = this.cells.get(this.key(a, b, c));
-          if (list) for (const i of list) fn(i);
+      for (let b = cy - r; b <= cy + r; b++) {
+        const row = this.key(a, b, cz);
+        for (let c = -r; c <= r; c++) {
+          const i = this.cells.get(row + c);
+          if (i === undefined) continue;
+          out[n++] = this.start[i];
+          out[n++] = this.start[i + 1];
         }
+      }
+    return n;
   }
 
-  /** `near`, only the cells exactly `r` from the point's own: every point in them is more than `r - 1` cells away. */
+  /** Calls `fn` with every point in the cells exactly `r` from the one of (x, y, z): each is more than `r - 1` cells away. */
   shell(x: number, y: number, z: number, r: number, fn: (i: number) => void): void {
     const cx = Math.floor(x / this.cell), cy = Math.floor(y / this.cell), cz = Math.floor(z / this.cell);
     for (let a = -r; a <= r; a++)
       for (let b = -r; b <= r; b++) {
         const side = Math.abs(a) === r || Math.abs(b) === r;
         for (let c = -r; c <= r; c += side || r === 0 ? 1 : 2 * r) {
-          const list = this.cells.get(this.key(cx + a, cy + b, cz + c));
-          if (list) for (const i of list) fn(i);
+          const i = this.cells.get(this.key(cx + a, cy + b, cz + c));
+          if (i !== undefined) for (let k = this.start[i]; k < this.start[i + 1]; k++) fn(this.order[k]);
         }
       }
   }
@@ -229,12 +293,29 @@ export interface Splat {
  * A hit with a `tag` goes only onto vertices of that tag in `tags` (a body
  * part: a point the game says is on the arm stays on the figure's arm).
  */
-export function snapHits(mesh: HeatMesh, hits: { p: Vec3; dir: Vec3 | null; weight: number; tag?: number }[], reach: number, tags?: Uint8Array | null): Splat[] {
+export function snapHits(mesh: HeatMesh, hits: Landed[], reach: number, tags?: Uint8Array | null): Splat[] {
+  return whole(snapSteps(mesh, hits, reach, tags));
+}
+
+/** The cells a mesh's vertices are kept in to find the ones near a hit. */
+export const snapCell = (mesh: HeatMesh, reach: number): number => Math.max(mesh.edge * 2, reach / 12);
+
+/** A hit to be put on the surface: its point, its way in, its weight, the body region it has to lie on. */
+export interface Landed {
+  p: Vec3;
+  dir: Vec3 | null;
+  weight: number;
+  tag?: number;
+}
+
+/** `snapHits` in steps. */
+export function* snapSteps(mesh: HeatMesh, hits: Landed[], reach: number, tags?: Uint8Array | null): Steps<Splat[]> {
   if (!hits.length || mesh.count === 0) return [];
-  const cell = Math.max(mesh.edge * 2, reach / 12);
-  const grid = gridOf(mesh, cell);
+  const cell = snapCell(mesh, reach);
+  const grid = yield* gridOf(mesh, cell);
   const rings = Math.max(1, Math.ceil(reach / cell));
   const out: Splat[] = [];
+  let looked = 0;
   for (const h of hits) {
     let best = -1;
     let bestScore = Infinity;
@@ -243,6 +324,7 @@ export function snapHits(mesh: HeatMesh, hits: { p: Vec3; dir: Vec3 | null; weig
     // Outwards from the point, until no vertex further out can be nearer than the one found.
     const last = tag >= 0 ? rings * 2 : rings;
     const look = (i: number) => {
+      looked++;
       if (tag >= 0 && tags![i] !== tag) return;
       const ex = mesh.pos[i * 3] - x, ey = mesh.pos[i * 3 + 1] - y, ez = mesh.pos[i * 3 + 2] - z;
       const d = Math.hypot(ex, ey, ez);
@@ -258,7 +340,14 @@ export function snapHits(mesh: HeatMesh, hits: { p: Vec3; dir: Vec3 | null; weig
         best = i;
       }
     };
-    for (let r = 0; r <= last && bestScore > (r - 1) * cell; r++) grid.shell(x, y, z, r, look);
+    for (let r = 0; r <= last && bestScore > (r - 1) * cell; r++) {
+      grid.shell(x, y, z, r, look);
+      looked += r * r;
+      if (looked > STEP_WORK) {
+        looked = 0;
+        yield;
+      }
+    }
     if (best < 0) out.push({ p: [x, y, z], n: null, weight: h.weight });
     else
       out.push({
@@ -272,12 +361,13 @@ export function snapHits(mesh: HeatMesh, hits: { p: Vec3; dir: Vec3 | null; weig
 
 const grids = new WeakMap<HeatMesh, Map<number, Grid>>();
 
-function gridOf(mesh: HeatMesh, cell: number): Grid {
+/** A mesh's vertices in cells of `cell`, kept with the mesh. */
+function* gridOf(mesh: HeatMesh, cell: number): Steps<Grid> {
   let byCell = grids.get(mesh);
   if (!byCell) grids.set(mesh, (byCell = new Map()));
   const key = Math.round(cell * 1e4);
   let g = byCell.get(key);
-  if (!g) byCell.set(key, (g = new Grid(mesh.pos, mesh.count, cell)));
+  if (!g) byCell.set(key, (g = yield* Grid.of(mesh.pos, mesh.count, cell)));
   return g;
 }
 
@@ -286,43 +376,90 @@ function gridOf(mesh: HeatMesh, cell: number): Grid {
  * distance (`sigma` m), times how far the vertex's normal agrees with the
  * splat's (none past a right angle), so heat stays on the side it landed on.
  */
-export function splatHeat(mesh: HeatMesh, splats: Splat[], sigma: number, out?: Float32Array): Float32Array {
-  const heat = out && out.length >= mesh.count ? out : new Float32Array(mesh.count);
-  heat.fill(0, 0, mesh.count);
+export function splatHeat(mesh: HeatMesh, splats: Splat[], sigma: number): Float32Array {
+  return whole(splatSteps(mesh, splats, sigma));
+}
+
+/**
+ * `splatHeat` in steps. Few splats go through the vertices near each (the grid `snapHits` has made already), many
+ * have each vertex go through the splats near it: whichever looks at fewer cells.
+ */
+export function* splatSteps(mesh: HeatMesh, splats: Splat[], sigma: number, cell = 0): Steps<Float32Array> {
+  const heat = new Float32Array(mesh.count);
   if (!splats.length) return heat;
-  const cut = 3 * sigma;
-  const pts = new Float32Array(splats.length * 3);
-  splats.forEach((s, i) => pts.set(s.p, i * 3));
-  const grid = new Grid(pts, splats.length, cut);
+  const cut = 3 * sigma, cut2 = cut * cut;
   const inv = 1 / (2 * sigma * sigma);
   const { pos, nrm } = mesh;
-  for (let v = 0; v < mesh.count; v++) {
-    const x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2];
-    let sum = 0;
-    grid.near(x, y, z, 1, (i) => {
-      const s = splats[i];
-      const ex = x - s.p[0], ey = y - s.p[1], ez = z - s.p[2];
-      const d2 = ex * ex + ey * ey + ez * ez;
-      if (d2 > cut * cut) return;
-      let w = s.weight * Math.exp(-d2 * inv);
-      if (s.n) {
-        const agree = nrm[v * 3] * s.n[0] + nrm[v * 3 + 1] * s.n[1] + nrm[v * 3 + 2] * s.n[2];
-        // Full on the same side, fading out to nothing at a right angle and beyond.
-        w *= agree <= 0 ? 0 : agree >= 0.5 ? 1 : agree * 2;
+  // The splats flat: point, normal (nothing: 0), weight.
+  const n = splats.length;
+  const s = new Float32Array(n * 7);
+  splats.forEach((x, i) => s.set([...x.p, ...(x.n ?? [0, 0, 0]), x.weight], i * 7));
+  const runs: number[] = [];
+  /** What splat `i` gives vertex `v`: full on the side it landed on, fading out to nothing at a right angle and beyond. */
+  const of = (i: number, v: number): number => {
+    const o = i * 7, q = v * 3;
+    const ex = pos[q] - s[o], ey = pos[q + 1] - s[o + 1], ez = pos[q + 2] - s[o + 2];
+    const d2 = ex * ex + ey * ey + ez * ez;
+    if (d2 > cut2) return 0;
+    const nx = s[o + 3], ny = s[o + 4], nz = s[o + 5];
+    let w = s[o + 6];
+    if (nx !== 0 || ny !== 0 || nz !== 0) {
+      const agree = nrm[q] * nx + nrm[q + 1] * ny + nrm[q + 2] * nz;
+      if (agree <= 0) return 0;
+      if (agree < 0.5) w *= agree * 2;
+    }
+    return w * Math.exp(-d2 * inv);
+  };
+  const rings = cell > 0 ? Math.ceil(cut / cell) : 0;
+  let work = 0;
+  if (rings && n * (2 * rings + 1) ** 3 < mesh.count * 27) {
+    const near = yield* gridOf(mesh, cell);
+    for (let i = 0; i < n; i++) {
+      const m = near.near(s[i * 7], s[i * 7 + 1], s[i * 7 + 2], rings, runs);
+      for (let r = 0; r < m; r += 2) {
+        for (let k = runs[r]; k < runs[r + 1]; k++) {
+          const v = near.order[k];
+          heat[v] += of(i, v);
+        }
+        work += runs[r + 1] - runs[r] + 8;
       }
-      sum += w;
-    });
+      if (work > STEP_WORK) {
+        work = 0;
+        yield;
+      }
+    }
+    return heat;
+  }
+  const pts = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) pts[i * 3 + a] = s[i * 7 + a];
+  const grid = yield* Grid.of(pts, n, cut);
+  for (let v = 0; v < mesh.count; v++) {
+    const m = grid.near(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2], 1, runs);
+    let sum = 0;
+    for (let r = 0; r < m; r += 2) {
+      for (let k = runs[r]; k < runs[r + 1]; k++) sum += of(grid.order[k], v);
+      work += runs[r + 1] - runs[r];
+    }
     heat[v] = sum;
+    work += 27;
+    if (work > STEP_WORK) {
+      work = 0;
+      yield;
+    }
   }
   return heat;
 }
 
 /** The heat that fills the ramp: a high percentile of the heated vertices, so one hot spot does not dim the rest. */
 export function autoSaturation(heat: Float32Array, count: number, percentile = 0.97): number {
-  const vals: number[] = [];
-  for (let i = 0; i < count; i++) if (heat[i] > 1e-6) vals.push(heat[i]);
-  if (!vals.length) return 1;
-  vals.sort((a, b) => a - b);
+  let n = 0;
+  for (let i = 0; i < count; i++) if (heat[i] > 1e-6) n++;
+  if (!n) return 1;
+  // Of many, every so many-th is enough for a percentile (a sort of them all held a frame for 30 ms).
+  const every = Math.ceil(n / 16_384);
+  const vals = new Float32Array(Math.ceil(n / every));
+  for (let i = 0, k = 0; i < count; i++) if (heat[i] > 1e-6 && k++ % every === 0) vals[(k - 1) / every] = heat[i];
+  vals.sort();
   return Math.max(1e-6, vals[Math.min(vals.length - 1, Math.floor(vals.length * percentile))]);
 }
 

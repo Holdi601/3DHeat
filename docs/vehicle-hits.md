@@ -195,6 +195,8 @@ Everything is counted in a worker; the page gets the painted surface, the marks,
 
 `node tools/probe-vehicle-session.mjs` measures the tab as it is used, with matches of your own: one match playing underneath, paused, a session hosted with a member who joins and downloads, many matches loaded, a filter dragged in each. With 32 War Thunder matches loaded (8 million rows, 33,692 hits) and playing: 16.7 / 18.7 / 21.7 ms, dragged 16.6 / 20.9 / 22.4 ms.
 
+A loaded match's own hits (without the hit analysis) are shown by the page itself. What that takes - the vehicle's fine surface, where each hit lies on it, the heat - is made once per vehicle and filter, a small part a frame, and never again while nothing changes; the armour plates take their colours from the counts and need no heat. `node tools/probe-vehicle-frames.mjs --strict` checks it with a made-up match each of War Thunder, World of Warships and World of Tanks, three vehicles each, their turrets turning (or with matches of your own: `--files`): it fails when the heat is made while a vehicle is only looked at, or a frame takes too long.
+
 `node tools/smoke-vehicle-hits.mjs` loads made-up matches through the panel, sets filters and a comparison, opens a mark's card and measures the frame times meanwhile (`VHITS_SET=<folder>` or `VHITS_LIST=<file>` for a local set of your own).
 
 Loading, measured on this project's test machine while other heavy jobs kept every core busy (real GPU, dev build):

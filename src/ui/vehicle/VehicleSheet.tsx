@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
-import { useVehicleStore } from '../../state/vehicleStore';
+import { useVehicleStore, useVehicleWork } from '../../state/vehicleStore';
 import { vehicleView } from '../../vehicle/view';
 import { useVolumeStore } from '../../volumes/store';
 import { autoRadius, categoryColours, heatOf, markRadius, OUTCOME_COLOURS, sizeOf, templateOfFigure } from '../../vehicle/scene';
@@ -32,6 +32,7 @@ export function VehicleSheet() {
   const s = useVehicleStore();
   useVolumeStore((v) => v.volumes);
   useVolumeStore((v) => v.filter);
+  useVehicleWork((w) => w.version);
   const view = vehicleView(dataset, s);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [url, setUrl] = useState<string | null>(null);

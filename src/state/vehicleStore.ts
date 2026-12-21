@@ -52,6 +52,15 @@ export interface VehicleState {
   toggle: (list: 'matches' | 'shooters' | 'weapons' | 'outcomes', value: string, all: string[]) => void;
 }
 
+/**
+ * Moves on when something the tab works out a slice a frame is done (the hits, how far they are moved): the panels
+ * read it then. Told after the caller: a panel's own drawing may have done the last slice.
+ */
+export const useVehicleWork = create<{ version: number }>(() => ({ version: 0 }));
+export function vehicleWorkDone(): void {
+  queueMicrotask(() => useVehicleWork.setState((s) => ({ version: s.version + 1 })));
+}
+
 export const useVehicleStore = create<VehicleState>((set, get) => ({
   vehicle: null,
   matches: null,

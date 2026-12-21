@@ -13,11 +13,11 @@ import { usePlateHover, useVehicleStore } from '../state/vehicleStore';
 import { buildColorLut } from '../render/colors';
 import type { FlyCamera } from '../render/camera';
 import { templateOfFigure, VehicleScene, type VehicleFrame } from './scene';
-import { hitsAtRest, offsetFor, shiftHits } from './fit';
+import { hitsAtRest, offsetSoon, shiftHits } from './fit';
 import type { Vec3 } from '../race/geometry';
 import { vehicleView } from './view';
-import { atRest, namesOf, packUnitOf, plateAt, plateCounts, platesOf, platesOfHits, platesVersion, type Plate, type PlateCount } from './plates';
-import { aimOf, type AimNow } from '../figures/aim';
+import { atRest, namesOf, packUnitOf, plateAt, plateCounts, platesOf, platesOfHits, type Plate, type PlateCount } from './plates';
+import { aimSoon, type Aim, type AimNow } from '../figures/aim';
 import { placesOf } from './places';
 import type { VehicleHit } from './hits';
 import { useHitMass, type HitMassState } from './mass/client';
@@ -77,7 +77,9 @@ export class VehicleStage {
     }
     this.box = view.figure ? this.scene.bounds(view.figure) : null;
     const tpl = view.figure ? templateOfFigure(view.figure) : null;
-    this.offset = tpl && s.fit && view.fits ? offsetFor(tpl, view.placed) : [0, 0, 0];
+    // Until it is known how far the hits are moved, the vehicle stands without them.
+    const offset = tpl && s.fit && view.fits ? offsetSoon(tpl, view.placed) : NO_OFFSET;
+    this.offset = offset ?? NO_OFFSET;
     // The plates, when asked for and the pack has them: which plate each hit struck (once per hit list), what struck each.
     let plates: { list: Plate[]; counts: PlateCount[]; picked: number } | null = null;
     const list = s.plates ? platesOf(view.figure) : null;
@@ -85,12 +87,14 @@ export class VehicleStage {
     if (list && list.length) {
       const unit = packUnitOf(view.figure)!;
       const names = namesOf(unit.game);
-      const key = [list, view.all, names, view.hits, platesVersion()];
+      // Where the turrets pointed: worked out over some frames, and again once its columns are here (null meanwhile).
+      const aim = d ? aimSoon(d) : null;
+      const key = [list, view.all, names, view.hits, aim, view.figure];
       if (!same(key, this.plateKey)) {
-        if (this.plateKey[0] !== list || this.plateKey[1] !== view.all || this.plateKey[2] !== names) {
-          this.plateAtHit = platesOfHits(view.all, list, names);
-          this.atRest = d && view.set ? restPoints(d, view.set, view.all, list, this.plateAtHit, view.figure!) : new Map();
-        }
+        const other = this.plateKey[0] !== list || this.plateKey[1] !== view.all || this.plateKey[2] !== names;
+        if (other) this.plateAtHit = platesOfHits(view.all, list, names);
+        if (other || this.plateKey[4] !== aim || this.plateKey[5] !== view.figure)
+          this.atRest = d && view.set && aim ? restPoints(d, aim, view.set, view.all, list, this.plateAtHit, view.figure!) : NO_REST;
         this.plateCounts = plateCounts(view.hits, list, this.plateAtHit);
         this.plateKey = key;
       }
@@ -101,7 +105,7 @@ export class VehicleStage {
     const built = this.scene.build({
       plates,
       figure: view.figure ?? '',
-      hits: shiftHits(plates ? hitsAtRest(view.hits, this.atRest) : view.hits, this.offset),
+      hits: offset ? shiftHits(plates ? hitsAtRest(view.hits, this.atRest) : view.hits, offset) : NO_HITS,
       look: { radius: s.radius, exposure: s.exposure, showPoints: s.showPoints, showHeat: s.showHeat, showArrows: s.showArrows, colourBy: s.colourBy, heatBy: s.heatBy },
       lut: this.lut,
       lutKey: this.lutKey,
@@ -269,9 +273,9 @@ export class VehicleStage {
 
   /** Whether the view should frame the vehicle (a new one is shown); asked once. */
   takeFrameRequest(): boolean {
-    const w = this.frameWanted;
+    if (!this.frameWanted || !this.box) return false;
     this.frameWanted = false;
-    return w && this.box !== null;
+    return true;
   }
 
   /**
@@ -331,6 +335,8 @@ export class VehicleStage {
 }
 
 const NO_HITS: VehicleHit[] = [];
+const NO_OFFSET: Vec3 = [0, 0, 0];
+const NO_REST = new Map<number, Vec3>();
 const NO_MARKS: NonNullable<Parameters<VehicleScene['build']>[0]['marks']> = [];
 
 function same(a: unknown[], b: unknown[]): boolean {
@@ -341,13 +347,12 @@ function same(a: unknown[], b: unknown[]): boolean {
  * The hits on turret and gun plates with their points where the model holds those plates at rest: the victim's turret
  * yaw and gun elevation at the hit (`aim.ts`, from its row then) turned back about the figure's turret and trunnion.
  */
-function restPoints(d: Dataset, set: NonNullable<ReturnType<typeof vehicleView>['set']>, hits: VehicleHit[], list: Plate[], at: Map<number, number>, figure: string): Map<number, Vec3> {
+function restPoints(d: Dataset, aim: Aim, set: NonNullable<ReturnType<typeof vehicleView>['set']>, hits: VehicleHit[], list: Plate[], at: Map<number, number>, figure: string): Map<number, Vec3> {
   const out = new Map<number, Vec3>();
-  const aim = aimOf(d);
   const t = templateOfFigure(figure);
   const turret = t?.joints?.find((j) => j.kind === 'yaw' && j.parent < 0)?.pivot ?? null;
   const gun = t?.joints?.find((j) => j.kind === 'pitch')?.pivot ?? null;
-  if (!aim || !turret) return out;
+  if (!turret) return out;
   const places = placesOf(d, set);
   const now: AimNow = { yaw: NaN, pitch: NaN };
   for (const h of hits) {

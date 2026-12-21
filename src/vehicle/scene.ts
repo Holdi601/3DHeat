@@ -20,7 +20,8 @@ import { TemplateCache, type Template } from '../figures/kit';
 import { figureFor, figureForClass } from '../figures/match';
 import type { Outcome, VehicleHit, VehicleInfo } from './hits';
 import { weaponOf } from './hits';
-import { autoSaturation, heatMeshOf, paint, rampOfLut, snapHits, splatHeat, type HeatMesh, type Ramp } from './surface';
+import { autoSaturation, heatMeshOf, heatMeshSteps, paint, rampOfLut, snapCell, snapSteps, splatSteps, whole, type HeatMesh, type Landed, type Ramp, type Steps } from './surface';
+import { markSlicePending, runSlice } from '../data/slices';
 import { personRegions, regionCentres, regionHeat, regionOf, REGIONS, type Region } from './regions';
 import { meshFromTris, SwapMesh } from './gpuMeshes';
 
@@ -163,7 +164,12 @@ export interface HeatResult {
 
 /** The heat of `hits` on a figure's mesh: splatted where they struck, or by region for hits that only name one. */
 export function heatOf(mesh: HeatMesh, hits: VehicleHit[], radius: number, tags: Uint8Array | null, byDamage = false): HeatResult {
-  const placed: { p: Vec3; dir: Vec3 | null; weight: number; tag?: number }[] = [];
+  return whole(heatSteps(mesh, hits, radius, tags, byDamage));
+}
+
+/** `heatOf` in steps; `cold`: the marks only, no heat (nothing shows it). */
+export function* heatSteps(mesh: HeatMesh, hits: VehicleHit[], radius: number, tags: Uint8Array | null, byDamage = false, cold = false): Steps<HeatResult> {
+  const placed: Landed[] = [];
   const placedHits: VehicleHit[] = [];
   const counts = new Map<Region, number>();
   let off = 0;
@@ -182,7 +188,8 @@ export function heatOf(mesh: HeatMesh, hits: VehicleHit[], radius: number, tags:
       else off++;
     } else off++;
   }
-  const splats = snapHits(mesh, placed, Math.max(radius * 4, sizeOf(mesh) * 0.08), tags);
+  const reach = Math.max(radius * 4, sizeOf(mesh) * 0.08);
+  const splats = yield* snapSteps(mesh, placed, reach, tags);
   // A point too far from the figure to be put on it is no mark: the figure is not the game's model there, or the
   // point is not on the vehicle. It is counted off the figure.
   const marks: Mark[] = [];
@@ -198,10 +205,11 @@ export function heatOf(mesh: HeatMesh, hits: VehicleHit[], radius: number, tags:
     regions = counts;
     centres = regionCentres(mesh, tags);
   } else {
-    heat = splatHeat(mesh, splats, radius);
+    heat = cold ? ZERO(mesh.count) : yield* splatSteps(mesh, splats, radius, snapCell(mesh, reach));
   }
+  yield;
   // Region heat fills the ramp at the most-hit region; splats at a high percentile.
-  const auto = regions ? Math.max(1, ...regions.values()) : autoSaturation(heat, mesh.count);
+  const auto = regions ? Math.max(1, ...regions.values()) : heat === ZERO(mesh.count) ? 1 : autoSaturation(heat, mesh.count);
   return { mesh, heat, auto, drawn: marks.length + [...counts.values()].reduce((a, b) => a + b, 0), off, marks, regions, centres };
 }
 
@@ -301,6 +309,9 @@ export class VehicleScene {
   private readonly meshes = new Map<string, HeatMesh>();
   private readonly tags = new Map<string, Uint8Array | null>();
   private heatKey: unknown[] = [];
+  private meshJob: { figure: string; steps: Steps<HeatMesh> } | null = null;
+  /** The heat being worked out, a slice a frame: whole, it held one frame for a tenth of a second and more. */
+  private heatJob: Steps<HeatResult> | null = null;
   private paintKey: unknown[] = [];
   private markKey: unknown[] = [];
   result: HeatResult | null = null;
@@ -308,22 +319,41 @@ export class VehicleScene {
   lift = 0;
 
   mesh(figure: string): HeatMesh | null {
-    let m = this.meshes.get(figure);
-    if (!m) {
-      const t = templateOfFigure(figure);
-      if (!t) return null;
-      m = heatMeshOf(t);
-      this.meshes.set(figure, m);
-      // The vehicles looked at last: each is ten megabytes.
-      for (const k of this.meshes.keys()) if (this.meshes.size > 6) this.meshes.delete(k);
-      this.tags.set(figure, CATALOG[figure]?.domain === 'person' ? personRegions(m) : null);
-    }
+    const m = this.meshes.get(figure);
+    if (m) return m;
+    const t = templateOfFigure(figure);
+    return t && this.keep(figure, heatMeshOf(t));
+  }
+
+  private keep(figure: string, m: HeatMesh): HeatMesh {
+    this.meshes.set(figure, m);
+    // The vehicles looked at last: each is ten megabytes.
+    for (const k of this.meshes.keys()) if (this.meshes.size > 6) this.meshes.delete(k);
+    this.tags.set(figure, CATALOG[figure]?.domain === 'person' ? personRegions(m) : null);
     return m;
+  }
+
+  /** `mesh` within the frame's share of time: null while it is made, or there is no such figure. */
+  private meshSoon(figure: string): HeatMesh | null {
+    const m = this.meshes.get(figure);
+    if (m) return m;
+    if (this.meshJob?.figure !== figure) {
+      const t = templateOfFigure(figure);
+      this.meshJob = t && { figure, steps: heatMeshSteps(t) };
+    }
+    if (!this.meshJob) return null;
+    const made = runSlice(this.meshJob.steps);
+    if (!made) {
+      markSlicePending();
+      return null;
+    }
+    this.meshJob = null;
+    return this.keep(figure, made.value);
   }
 
   /** The figure's box as drawn (lifted onto the grid). */
   bounds(figure: string): { minX: number; minY: number; minZ: number; maxX: number; maxY: number; maxZ: number } | null {
-    const m = this.mesh(figure);
+    const m = templateOfFigure(figure);
     if (!m) return null;
     const lift = -m.min[1];
     return { minX: m.min[0], minY: 0, minZ: m.min[2], maxX: m.max[0], maxY: m.max[1] + lift, maxZ: m.max[2] };
@@ -331,7 +361,7 @@ export class VehicleScene {
 
   /** The scene for `input`; the second value says whether anything was rebuilt. */
   build(input: VehicleInput): [VehicleFrame, boolean] {
-    const mesh = this.mesh(input.figure);
+    const mesh = this.meshSoon(input.figure);
     const { tris, lines } = this.frame;
     if (!mesh) {
       const changed = tris.count > 0 || lines.count > 0 || this.surfaceMesh.shown !== null;
@@ -339,7 +369,10 @@ export class VehicleScene {
       lines.reset();
       this.surfaceMesh.clear();
       this.surfaceShown = this.surfaceMesh.version;
+      this.lift = -(templateOfFigure(input.figure)?.min[1] ?? 0);
       this.result = null;
+      this.heatJob = null;
+      this.heatKey = [];
       return [this.frame, changed];
     }
     const lift = -mesh.min[1];
@@ -347,19 +380,37 @@ export class VehicleScene {
     const radius = input.look.radius > 0 ? input.look.radius : autoRadius(sizeOf(mesh));
     let changed = false;
     const byDamage = input.look.heatBy === 'damage';
-    const hk = [mesh, input.hits, radius, input.marks, byDamage];
+    // Plates carry their own colours, and heat switched off is not seen: the hits' marks alone then.
+    const cold = !!input.plates || !input.look.showHeat;
+    const hk = [mesh, input.hits, radius, input.marks, byDamage, cold];
     if (!same(hk, this.heatKey)) {
       this.heatKey = hk;
-      this.result = input.marks
-        ? { mesh, heat: ZERO(mesh.count), auto: 1, drawn: input.marks.length, off: 0, marks: input.marks, regions: null, centres: null }
-        : heatOf(mesh, input.hits, radius, this.tags.get(input.figure) ?? null, byDamage);
-      this.paintKey = [];
-      changed = true;
+      if (input.marks) {
+        this.heatJob = null;
+        this.result = blank(mesh, input.marks);
+        changed = true;
+      } else {
+        this.heatJob = heatSteps(mesh, input.hits, radius, this.tags.get(input.figure) ?? null, byDamage, cold);
+        // The heat before stays while the new one is worked out, on its own vehicle only.
+        if (this.result?.mesh !== mesh) {
+          this.result = blank(mesh, NO_MARKS);
+          changed = true;
+        }
+      }
+    }
+    if (this.heatJob) {
+      const made = runSlice(this.heatJob);
+      if (made) {
+        this.heatJob = null;
+        this.result = made.value;
+        changed = true;
+      } else markSlicePending();
     }
     const result = this.result!;
     const saturation = result.auto * Math.pow(2, -input.look.exposure);
     const pl = input.plates ?? null;
-    const pk = [result, saturation, input.lutKey, input.look.showHeat, pl?.list, pl?.counts, pl?.colours, !!input.noSurface];
+    // Plates are painted by their counts, whatever the heat.
+    const pk = [mesh, pl ? null : result, pl ? 0 : saturation, input.lutKey, input.look.showHeat, pl?.list, pl?.counts, pl?.colours, !!input.noSurface];
     if (!same(pk, this.paintKey)) {
       this.paintKey = pk;
       // A surface the hit analysis draws itself (its heat, `input.surface`) is not painted here.
@@ -420,6 +471,10 @@ export class VehicleScene {
     return best;
   }
 }
+
+const NO_MARKS: Mark[] = [];
+/** A surface without heat, with `marks` placed already. */
+const blank = (mesh: HeatMesh, marks: Mark[]): HeatResult => ({ mesh, heat: ZERO(mesh.count), auto: 1, drawn: marks.length, off: 0, marks, regions: null, centres: null });
 
 const zeros = new Map<number, Float32Array>();
 function ZERO(n: number): Float32Array {

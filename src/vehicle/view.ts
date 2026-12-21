@@ -8,7 +8,7 @@
 
 import type { Dataset } from '../state/types';
 import type { VehicleState } from '../state/vehicleStore';
-import { filterList, hitsHeld, hitsOf, hitsReady, type HitSet, type VehicleHit, type VehicleInfo } from './hits';
+import { filterList, hitsHeld, hitsReady, hitsSoon, type HitSet, type VehicleHit, type VehicleInfo } from './hits';
 import { figureOfVehicle, templateOfFigure } from './scene';
 import { placeBoxHits } from './boxes';
 import { CATALOG } from '../figures/catalog';
@@ -64,6 +64,17 @@ function hitsOfVehicle(set: HitSet, vehicle: string, figure: string): { all: Veh
   return v;
 }
 
+/**
+ * `next`, or the list of the last view where it holds the same hits: what is made of a list (the heat on the surface,
+ * seconds of work) is kept by the array, and the view is made again for other reasons too - each figure of a pack that
+ * arrives, a session's settings coming in as new arrays.
+ */
+export function sameHits(was: VehicleHit[] | undefined, next: VehicleHit[]): VehicleHit[] {
+  if (!was || was.length !== next.length) return next;
+  for (let i = 0; i < next.length; i++) if (was[i] !== next[i]) return next;
+  return was;
+}
+
 type Choice = Pick<VehicleState, 'vehicle' | 'matches' | 'shooters' | 'weapons' | 'layer' | 'outcomes' | 'areaBy'>;
 const KEYS: (keyof Choice)[] = ['vehicle', 'matches', 'shooters', 'weapons', 'layer', 'outcomes', 'areaBy'];
 let last: { d: Dataset | null; s: Choice; keep: ReturnType<typeof areaKeep>; packs: number; held: number; ready: boolean; out: VehicleView } | null = null;
@@ -76,9 +87,9 @@ export function vehicleView(d: Dataset | null, s: Choice): VehicleView {
   const held = d ? hitsHeld(d) : -1;
   if (last && last.d === d && last.keep === keep && last.packs === packs && last.ready === ready && last.held === held && KEYS.every((k) => last!.s[k] === s[k])) return last.out;
   let out = EMPTY;
-  if (d && !ready) out = { ...EMPTY, reading: true };
-  else if (d) {
-    const set = hitsOf(d);
+  const set = d && ready ? hitsSoon(d) : null;
+  if (d && !set) return { ...EMPTY, reading: true };
+  if (d && set) {
     const list = [...set.vehicles.values()].sort((a, b) => b.hits + b.modules - (a.hits + a.modules));
     const vehicle = (s.vehicle ? set.vehicles.get(s.vehicle) : undefined) ?? list[0] ?? null;
     if (vehicle) {
@@ -92,8 +103,8 @@ export function vehicleView(d: Dataset | null, s: Choice): VehicleView {
       const own = hitsOfVehicle(set, vehicle.id, figure);
       const layer = filterList(own.all, { vehicle: null, matches: null, shooters: null, weapons: null, layer: s.layer });
       // The area first: the filter lists offer what is in it.
-      const all = keep ? inArea(d, set, layer, keep, s.areaBy) : layer;
-      const hits = filterList(all, { vehicle: null, matches: s.matches, shooters: s.shooters, weapons: s.weapons, outcomes: s.outcomes, layer: s.layer });
+      const all = sameHits(last?.out.all, keep ? inArea(d, set, layer, keep, s.areaBy) : layer);
+      const hits = sameHits(last?.out.hits, filterList(all, { vehicle: null, matches: s.matches, shooters: s.shooters, weapons: s.weapons, outcomes: s.outcomes, layer: s.layer }));
       const person = CATALOG[figure]?.domain === 'person';
       const fits = !person && !own.all.some((h) => h.box !== null);
       const anyPoint = own.all.some((h) => h.local !== null || h.box !== null || h.region !== null);

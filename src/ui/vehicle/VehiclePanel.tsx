@@ -1,12 +1,12 @@
 import { useMemo } from 'react';
 import { Check, Section, Segmented, Select, Slider } from '../controls';
 import { useStore } from '../../state/store';
-import { useVehicleStore, type VehicleLayer } from '../../state/vehicleStore';
+import { useVehicleStore, useVehicleWork, type VehicleLayer } from '../../state/vehicleStore';
 import { vehicleView } from '../../vehicle/view';
 import { OUTCOMES, penetrated, SECTORS, sectorOf, weaponOf, type Outcome, type VehicleHit } from '../../vehicle/hits';
 import { REGIONS, regionOf } from '../../vehicle/regions';
 import { OUTCOME_COLOURS, onFigure, templateOfFigure, type ColourBy } from '../../vehicle/scene';
-import { FIT_MIN_HITS, fitResidual, offsetFor, shiftHits } from '../../vehicle/fit';
+import { FIT_MIN_HITS, fitResidual, offsetSoon, shiftHits } from '../../vehicle/fit';
 import { rgbCss } from '../../race/geometry';
 import { figureLabel } from '../../tactics/names';
 import { int, num, t } from '../../i18n';
@@ -80,6 +80,8 @@ function VehicleDatasetPanel() {
   useVolumeStore((v) => v.filter);
   // The hits' columns arriving from the files (the columns on demand) show at once.
   useColumnStore((c) => c.version);
+  // And what is worked out a slice a frame, once it is there.
+  useVehicleWork((w) => w.version);
   const view = vehicleView(dataset, s);
   const set = view.set;
   const vehicles = useMemo(() => (set ? [...set.vehicles.values()].sort((a, b) => b.hits + b.modules - (a.hits + a.modules)) : []), [set]);
@@ -109,8 +111,9 @@ function VehicleDatasetPanel() {
     return c;
   }, [view.hits]);
   const tpl = view.figure ? templateOfFigure(view.figure) : null;
-  const offset = tpl && s.fit && view.fits ? offsetFor(tpl, view.placed) : null;
-  const residual = tpl && view.placed.length ? fitResidual(tpl, view.placed, offset ?? [0, 0, 0]) : null;
+  const offset = tpl && s.fit && view.fits ? offsetSoon(tpl, view.placed) : null;
+  const fitting = !!tpl && s.fit && view.fits && !offset;
+  const residual = tpl && view.placed.length && !fitting ? fitResidual(tpl, view.placed, offset ?? [0, 0, 0]) : null;
   // What the hits did, before the outcome filter: the chips' counts.
   const outcomes = useMemo(() => {
     const c = new Map<Outcome, number>();

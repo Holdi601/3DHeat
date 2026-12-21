@@ -1,6 +1,6 @@
 import { useStore } from '../../state/store';
 import { useRaceStore } from '../../state/raceStore';
-import { usePlateHover, useVehicleStore } from '../../state/vehicleStore';
+import { usePlateHover, useVehicleStore, useVehicleWork } from '../../state/vehicleStore';
 import { useColumnStore } from '../../data/columnStore';
 import { vehicleView } from '../../vehicle/view';
 import { useVolumeStore } from '../../volumes/store';
@@ -77,6 +77,7 @@ function VehicleDatasetOverlay() {
   useVolumeStore((v) => v.volumes);
   useVolumeStore((v) => v.filter);
   useColumnStore((c) => c.version);
+  useVehicleWork((w) => w.version);
   const view = vehicleView(dataset, s);
   if (!dataset || !view.vehicle) {
     return (

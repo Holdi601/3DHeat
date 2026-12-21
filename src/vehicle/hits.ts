@@ -50,6 +50,8 @@ import { regionOf } from './regions';
 import { acmiHitsSteps, isAcmiData } from './acmiHits';
 import { localFromWorld } from './places';
 import { columnsPending } from '../data/columnWant';
+import { markSlicePending, runSlice, sliceLeft } from '../data/slices';
+import { vehicleWorkDone } from '../state/vehicleStore';
 
 export type HitKind = 'hit' | 'module';
 
@@ -936,6 +938,27 @@ export function hitsReady(d: Dataset): boolean {
 /** `hitsFromDataset`, once per dataset (again once columns it was read without are here). */
 export function hitsOf(d: Dataset): HitSet {
   return drain(hitsOfSteps(d));
+}
+
+const jobs = new WeakMap<Dataset, Generator<void, HitSet, void>>();
+
+/**
+ * `hitsOf` within the frame's share of time: null while the rows are gone through (millions of them take seconds;
+ * `vehicleWorkDone` says when they are).
+ */
+export function hitsSoon(d: Dataset): HitSet | null {
+  const c = cache.get(d);
+  if (c && (c.full || columnsPending(HIT_COLUMNS))) return c.set;
+  let g = jobs.get(d);
+  if (!g) jobs.set(d, (g = hitsOfSteps(d)));
+  const r = sliceLeft() > 0 ? runSlice(g) : undefined;
+  if (!r) {
+    markSlicePending();
+    return null;
+  }
+  jobs.delete(d);
+  vehicleWorkDone();
+  return r.value;
 }
 
 /** `hitsOf` in steps (`hitsSteps`): the dataset's hits, worked out once whichever way they are asked for. */

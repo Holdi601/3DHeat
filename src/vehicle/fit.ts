@@ -14,7 +14,9 @@
 
 import type { Vec3 } from '../race/geometry';
 import type { Template } from '../figures/kit';
-import { heatMeshOf } from './surface';
+import { heatMeshSteps, whole, type Steps } from './surface';
+import { markSlicePending, runSlice, sliceLeft } from '../data/slices';
+import { vehicleWorkDone } from '../state/vehicleStore';
 
 /** Fewer hits than this say too little about where the figure is: they are not moved. */
 export const FIT_MIN_HITS = 12;
@@ -33,7 +35,11 @@ export interface DistanceField {
 
 /** The field round a template: cells a hundredth of its size, a margin of a third of it, distances capped at `cap` cells. */
 export function distanceField(t: Template, capCells = 5): DistanceField {
-  const mesh = heatMeshOf(t, 12_000, 12);
+  return whole(fieldSteps(t, capCells));
+}
+
+function* fieldSteps(t: Template, capCells = 5): Steps<DistanceField> {
+  const mesh = yield* heatMeshSteps(t, 12_000, 12);
   const size = Math.max(t.max[0] - t.min[0], t.max[1] - t.min[1], t.max[2] - t.min[2], 0.1);
   const cell = size / 100;
   const pad = size / 3 + capCells * cell;
@@ -46,12 +52,14 @@ export function distanceField(t: Template, capCells = 5): DistanceField {
   const r = capCells;
   // One surface point a cell is enough at this resolution: the many vertices of the cut mesh in one cell add nothing.
   const seen = new Uint8Array(nx * ny * nz);
+  let filled = 0;
   for (let v = 0; v < mesh.count; v++) {
     const px = mesh.pos[v * 3], py = mesh.pos[v * 3 + 1], pz = mesh.pos[v * 3 + 2];
     const ci = Math.floor((px - min[0]) / cell), cj = Math.floor((py - min[1]) / cell), ck = Math.floor((pz - min[2]) / cell);
     const own = (ci * ny + cj) * nz + ck;
     if (seen[own]) continue;
     seen[own] = 1;
+    if (++filled % 32 === 0) yield;
     for (let i = Math.max(0, ci - r); i <= Math.min(nx - 1, ci + r); i++) {
       const dx = min[0] + (i + 0.5) * cell - px;
       for (let j = Math.max(0, cj - r); j <= Math.min(ny - 1, cj + r); j++) {
@@ -83,6 +91,10 @@ export function distanceAt(f: DistanceField, x: number, y: number, z: number): n
  * small cost on the offset's length keeps it at zero when nothing is gained.
  */
 export function fitOffset(t: Template, field: DistanceField, points: Vec3[]): Vec3 {
+  return whole(fitSteps(t, field, points));
+}
+
+function* fitSteps(t: Template, field: DistanceField, points: Vec3[]): Steps<Vec3> {
   if (points.length < FIT_MIN_HITS) return [0, 0, 0];
   // At most a few hundred, spread over the set.
   const step = Math.max(1, Math.floor(points.length / 400));
@@ -97,9 +109,10 @@ export function fitOffset(t: Template, field: DistanceField, points: Vec3[]): Ve
   };
   let best: Vec3 = [0, 0, 0];
   let bestScore = score(0, 0, 0);
-  const search = (centre: Vec3, half: Vec3, n: number) => {
+  const search = function* (centre: Vec3, half: Vec3, n: number): Steps<void> {
     const c0 = centre;
-    for (let a = -n; a <= n; a++)
+    for (let a = -n; a <= n; a++) {
+      yield;
       for (let b = -n; b <= n; b++)
         for (let c = -Math.min(n, 2); c <= Math.min(n, 2); c++) {
           const o: Vec3 = [c0[0] + (half[0] * a) / n, c0[1] + (half[1] * b) / n, c0[2] + (half[2] * c) / Math.min(n, 2)];
@@ -109,10 +122,11 @@ export function fitOffset(t: Template, field: DistanceField, points: Vec3[]): Ve
             best = o;
           }
         }
+    }
   };
-  search([0, 0, 0], reach, 12);
+  yield* search([0, 0, 0], reach, 12);
   const fine: Vec3 = [reach[0] / 12, reach[1] / 12, reach[2] / 2];
-  search(best, fine, 4);
+  yield* search(best, fine, 4);
   return best.map((v) => Math.round(v * 100) / 100) as Vec3;
 }
 
@@ -121,20 +135,44 @@ const offsets = new WeakMap<Template, WeakMap<object, Vec3>>();
 
 /** `fitOffset` for a figure and a vehicle's hits (the array, as kept by the view), once. */
 export function offsetFor(t: Template, hits: { local: Vec3 | null }[]): Vec3 {
+  return offsets.get(t)?.get(hits) ?? whole(offsetSteps(t, hits));
+}
+
+function* offsetSteps(t: Template, hits: { local: Vec3 | null }[]): Steps<Vec3> {
+  const pts = hits.map((h) => h.local).filter((p): p is Vec3 => p !== null);
+  let o: Vec3 = [0, 0, 0];
+  if (pts.length >= FIT_MIN_HITS) o = yield* fitSteps(t, yield* fieldOf(t), pts);
   let byHits = offsets.get(t);
   if (!byHits) offsets.set(t, (byHits = new WeakMap()));
-  let o = byHits.get(hits);
-  if (!o) {
-    const pts = hits.map((h) => h.local).filter((p): p is Vec3 => p !== null);
-    if (pts.length < FIT_MIN_HITS) o = [0, 0, 0];
-    else {
-      let f = fields.get(t);
-      if (!f) fields.set(t, (f = distanceField(t)));
-      o = fitOffset(t, f, pts);
-    }
-    byHits.set(hits, o);
-  }
+  const had = byHits.get(hits);
+  if (had) return had;
+  byHits.set(hits, o);
   return o;
+}
+
+/** A template's field, made once. */
+function* fieldOf(t: Template): Steps<DistanceField> {
+  let f = fields.get(t);
+  if (!f) fields.set(t, (f = yield* fieldSteps(t)));
+  return f;
+}
+
+/** The one job under way: another vehicle's is dropped when that is no longer the one shown. */
+let job: { t: Template; hits: object; g: Steps<Vec3> } | null = null;
+
+/** `offsetFor` within the frame's share of time (`data/slices.ts`): null while it is worked out (a tenth of a second whole). */
+export function offsetSoon(t: Template, hits: { local: Vec3 | null }[]): Vec3 | null {
+  const had = offsets.get(t)?.get(hits);
+  if (had) return had;
+  if (job?.t !== t || job.hits !== hits) job = { t, hits, g: offsetSteps(t, hits) };
+  const r = sliceLeft() > 0 ? runSlice(job.g) : undefined;
+  if (!r) {
+    markSlicePending();
+    return null;
+  }
+  job = null;
+  vehicleWorkDone();
+  return r.value;
 }
 
 const shiftedCache = new WeakMap<object, { key: string; out: unknown[] }>();
