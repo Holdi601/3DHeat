@@ -340,10 +340,13 @@ Pinned to the track and placed every frame from the camera's projection
 
 The viewer's world is right-handed with Y up: seen from above, a car whose
 direction of travel `atan2(dx, dz)` grows is turning left. A game with a
-left-handed world - Forza among them - comes out mirrored, every right-hand
-bend drawn as a left-hand one, course and laps alike.
+left-handed world would come out mirrored, every right-hand bend drawn as a
+left-hand one, course and laps alike. Forza keeps such a world: its laps and
+courses are [turned while they load](axes-units-and-time.md#older-files-in-mirror-image),
+so there is nothing to switch. Its steering, sideways load, slip and wheels
+are the car's own left and right and stay as the game sent them.
 
-The laps say so themselves
+For every other game, and as a check on Forza, the laps say so themselves
 ([`handedness.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/race/handedness.ts)):
 walking each lap a few metres (3 m) at a time, the turning of its path is
 compared with the outside-suspension compression (`suspension.FR` minus
@@ -363,8 +366,9 @@ number of inverted axes in **Camera & scene → Invert world axis**), the
 
 Only the drawing changes - a reflection folded into the view matrix; the data,
 the analysis and every coordinate the tools show stay the game's own. The
-inversion is kept in the browser. The analysis names bends left or right by
-the same measurement (an unknown world is taken as mirrored, as Forza's is).
+inversion is kept in the browser, for each game. The analysis names bends left
+or right by the same measurement (when the laps cannot tell, the world is taken
+as the right way round).
 
 ## For developers
 
@@ -439,5 +443,5 @@ without trusting a game's angle convention.
 **Steering and sides.** Which way a positive steer turns the car, and on
 which side the game's right-hand wheels belong, are measured from the lap:
 the steering against the turning of the path, and which side's suspension
-compresses on the outside of turns (without suspension data, Forza games are
-taken as mirrored).
+compresses on the outside of turns (without suspension data, the world is
+taken as the right way round).

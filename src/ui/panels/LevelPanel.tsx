@@ -6,6 +6,7 @@ import {
   saveImageLevel,
   saveModelLevel,
   storageEstimate,
+  storedGame,
   type StoredLevelMeta,
 } from '../../data/levelLibrary';
 import { formatBytes } from '../../data/memory';
@@ -58,7 +59,8 @@ import { NumberBox } from '../NumberBox';
 import { useLevelHandoff } from '../../session/dataRefs';
 import { loadLayoutFiles } from '../../state/levelLayoutsStore';
 import { catalogLevel, CatalogSection, loadCatalogItem, useArmaLevelAuto } from './CatalogSection';
-import { droppedNote, useAutoLevel } from './autoLevel';
+import { gameOfLevel } from '../../data/catalogIndex';
+import { catalogItems, droppedNote, useAutoLevel } from './autoLevel';
 import { sameLevel, settleLevelRequest, takeLevelRequest, useLevelRequest } from '../../session/levelRequest';
 import { unloadLevel } from '../../session/unload';
 import { groundWireDefault } from '../../render/groundWire';
@@ -131,6 +133,7 @@ function modelPayload(level: ModelLevel) {
     labels: level.labels,
     // A streamed theatre is kept as what it streams, not as tiles.
     ...(level.stream ? { stream: level.stream, bounds: level.bounds } : {}),
+    ...(level.game ? { game: level.game } : {}),
     ...(isDotaLevel(level.partNames, level.name, useAutoLevel.getState().wanted) ? { game: DOTA_GAME } : {}),
     // A Siege map from the R6 tool: kept under its map and version, so R6 replays find it (r6Level.ts).
     ...(r6LevelOf(level.partNames) ? { game: r6GameKey(r6LevelOf(level.partNames)!) } : {}),
@@ -163,6 +166,7 @@ export function modelLevelFrom(name: string, m: LoadedModel): ModelLevel {
     atlas: m.atlas,
     ...(m.atlas && m.surface ? { surface: m.surface } : {}),
     ...(m.env ? { env: m.env } : {}),
+    ...(m.game ? { game: m.game } : {}),
     // On where it exists: a texture is in the file because it was exported to
     // be seen. See `ModelLevel.showTexture`.
     showTexture: !!levelAtlas(m),
@@ -612,7 +616,7 @@ export function LevelPanel() {
     setError(null);
     setNote(null);
     try {
-      const rec = await loadLevel(meta.id);
+      const rec = await loadLevel(meta.id, async (name) => gameOfLevel(await catalogItems(), name));
       if (!rec) throw new Error(t('heat.levelPanel.entryGone'));
       if (rec.meta.kind === 'image' && rec.blob) {
         const bitmap = await createImageBitmap(rec.blob);
@@ -669,6 +673,7 @@ export function LevelPanel() {
           atlas: rec.atlas ?? null,
           ...(rec.atlas && rec.surface ? { surface: rec.surface } : {}),
           ...(rec.meta.env ? { env: rec.meta.env } : {}),
+          ...(storedGame(rec.meta) ? { game: storedGame(rec.meta)! } : {}),
           indices: rec.indices,
           structureIndices,
           ...(rec.meta.structureGlass ? { structureGlass: Math.min(structureIndices.length, rec.meta.structureGlass) } : {}),

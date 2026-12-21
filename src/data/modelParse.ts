@@ -9,7 +9,7 @@
  */
 
 import { GrowableF32, GrowableI16, GrowableU32 } from './growable';
-import { levelNeedsTurn, turnBounds, turnMesh, turnPlacements } from './frames';
+import { levelFrame, turnBounds, turnMesh, turnPlacements, type LevelSays, type MirroredGame } from './frames';
 import { msg, MsgError } from './msg';
 import { buildPlants, PLANT_FLOATS, shapeExtent, STAND_IN_NAME, type LevelPlants, type PlantKind, type PlantShape } from '../render/plants';
 
@@ -88,6 +88,8 @@ export interface RawMesh {
   droppedVertices?: number;
   /** The level's climate as the file says it (`asset` or scene `extras.env`: `winter`, `desert`, ...); unset when it does not. */
   env?: string;
+  /** The game, where it is one whose files were in mirror image (`frames.ts`): what was kept on such a level is turned. */
+  game?: MirroredGame;
   /** How far the furthest of those finite ones lay from the rest, in the file's units; 0 when none. */
   droppedDistance?: number;
   /** The file's plants (`EXT_mesh_gpu_instancing` nodes, `render/plants.ts`): never part of the triangles above. */
@@ -1011,7 +1013,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
       alphaMode?: string;
       alphaCutoff?: number;
     }>;
-    asset?: { extras?: { env?: unknown; heat3d?: { game?: unknown; frame?: unknown } } };
+    asset?: { extras?: { env?: unknown } & LevelSays };
     textures?: Array<{ source?: number; sampler?: number }>;
     samplers?: Array<{ wrapS?: number; wrapT?: number }>;
     images?: Array<{ bufferView?: number; mimeType?: string; uri?: string }>;
@@ -1121,7 +1123,8 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
   };
 
   const builder = new MeshBuilder();
-  builder.mirrored = levelNeedsTurn(gltf.asset?.extras?.heat3d, (gltf.nodes ?? []).map((n) => n.name));
+  const frame = levelFrame(gltf.asset?.extras, (gltf.nodes ?? []).map((n) => n.name));
+  builder.mirrored = frame.turn;
   builder.images = readImages(gltf.images ?? [], gltf.bufferViews ?? [], buffers);
   markCutouts(gltf.materials ?? [], gltf.textures ?? [], builder.images);
   markWrapping(gltf.materials ?? [], gltf.textures ?? [], gltf.samplers ?? [], builder.images);
@@ -1496,6 +1499,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
   }
   const env = gltf.scenes?.[sceneIndex]?.extras?.env ?? gltf.asset?.extras?.env;
   if (typeof env === 'string' && env.trim()) mesh.env = env.trim().toLowerCase();
+  if (frame.game) mesh.game = frame.game;
   return mesh;
 }
 

@@ -46,7 +46,7 @@ export function smooth(values: Float32Array, radius: number): Float32Array {
 
 /**
  * Signed curvature of the reference path on the grid, 1/m: positive when it
- * bends towards positive `lateral` (left, in a left-handed world like Forza's).
+ * bends towards positive `lateral` (left).
  */
 export function curvature(alignment: Alignment): Float32Array {
   const ref = alignment.laps.find((l) => l.lap === alignment.reference)!;
@@ -56,8 +56,8 @@ export function curvature(alignment: Alignment): Float32Array {
   const out = new Float32Array(n);
   const k = 5; // samples either side for the heading difference
   for (let i = k; i < n - k; i++) {
-    const h1 = Math.atan2(z[i] - z[i - k], x[i] - x[i - k]);
-    const h2 = Math.atan2(z[i + k] - z[i], x[i + k] - x[i]);
+    const h1 = Math.atan2(z[i - k] - z[i], x[i] - x[i - k]);
+    const h2 = Math.atan2(z[i] - z[i + k], x[i + k] - x[i]);
     let dh = h2 - h1;
     while (dh > Math.PI) dh -= 2 * Math.PI;
     while (dh < -Math.PI) dh += 2 * Math.PI;
@@ -71,9 +71,9 @@ const BRAKING = 0.1;
 const FULL_THROTTLE = 0.95;
 
 /**
- * `mirrored`: whether the laps' world is left-handed (see handedness.ts), which
- * decides whether a bend that curves towards positive `lateral` is a left- or a
- * right-hander. Unknown counts as mirrored, as Forza's is.
+ * `mirrored`: whether the laps are drawn in mirror image (see handedness.ts):
+ * there a bend that curves towards positive `lateral` is a right-hander.
+ * Unknown counts as the right way round.
  */
 export function findCorners(alignment: Alignment, mirrored: boolean | null = null): Corner[] {
   const ref = alignment.laps.find((l) => l.lap === alignment.reference)!;
@@ -147,7 +147,7 @@ export function findCorners(alignment: Alignment, mirrored: boolean | null = nul
       apex,
       exit,
       straightEnd: hi,
-      direction: kappa[apex] >= 0 === (mirrored ?? true) ? 'left' : 'right',
+      direction: kappa[apex] >= 0 === !mirrored ? 'left' : 'right',
       flat,
       apexSpeed: ref.channels.speed[apex],
     });

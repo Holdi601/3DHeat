@@ -4,11 +4,13 @@
  * which the session's view names the reference, the focus and the hidden laps.
  *
  * A gzip member of `H3DLAPS1`, a little-endian uint32 header length, the header as UTF-8 JSON
- * (`{version: 1, laps: [{id, game, track, car, seconds, complete, count, meta, source, channels: [name, ...]}]}`),
+ * (`{version: 1, frame: "right-handed", laps: [{id, game, track, car, seconds, complete, count, meta, source, channels: [name, ...]}]}`),
  * then each lap's channels in that order: `count` float32 each, their bytes sorted by place (all first bytes, all
  * second bytes, ...), which gzip packs far better than the numbers as they are.
  */
 
+import { FRAME_MARK, needsTurn } from '../data/frames';
+import { turnLap } from './adapters';
 import type { CarInfo, LapMeta, LapTrace } from './lap';
 
 const MAGIC = 'H3DLAPS1';
@@ -57,6 +59,7 @@ async function through(data: Uint8Array, stream: GenericTransformStream, most = 
 export async function encodeLaps(laps: readonly LapTrace[]): Promise<Uint8Array> {
   const header = {
     version: 1,
+    frame: FRAME_MARK,
     laps: laps.map((l) => ({ id: l.id, game: l.game, track: l.track, car: l.car, seconds: l.seconds, complete: l.complete, count: l.count, meta: l.meta, source: l.source, channels: Object.keys(l.channels).filter((n) => l.channels[n].length === l.count) })),
   };
   const head = new TextEncoder().encode(JSON.stringify(header));
@@ -109,8 +112,10 @@ export async function decodeLaps(data: Uint8Array): Promise<LapTrace[]> {
   const size = new DataView(raw.buffer).getUint32(8, true);
   if (12 + size > raw.length) throw new UnreadableLaps('cut short');
   let list: unknown;
+  let frame: unknown;
   try {
-    const h = JSON.parse(new TextDecoder().decode(raw.subarray(12, 12 + size))) as { version?: unknown; laps?: unknown };
+    const h = JSON.parse(new TextDecoder().decode(raw.subarray(12, 12 + size))) as { version?: unknown; frame?: unknown; laps?: unknown };
+    frame = h.frame;
     list = h.version === 1 ? h.laps : null;
   } catch {
     list = null;
@@ -138,6 +143,8 @@ export async function decodeLaps(data: Uint8Array): Promise<LapTrace[]> {
       channels[name] = c;
     }
     if (!channels.time || !channels.x || !channels.z || !channels.distance) throw new UnreadableLaps('a lap without its line');
+    // Shared by an older 3DHeat, a game's laps are as its files held them (`data/frames.ts`).
+    if (needsTurn(l.game, frame)) turnLap(channels);
     const track = text(l.track, 200);
     const meta = metaOf(l.meta);
     const source = text(l.source, 200) ?? '';

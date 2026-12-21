@@ -164,10 +164,8 @@ braking pass backwards, as a lap simulator does.
 | Grip car (9001) | 16 m/s² | 13 m/s² | 9 m/s² | 230 W/kg | 0.0009 /m |
 | Power car (9002) | 12 m/s² | 11 m/s² | 7 m/s² | 380 W/kg | 0.0006 /m |
 
-The lap with the mistakes is focused. The circuit is laid out the way
-Forza keeps its world (left-handed), so - exactly as with a real Forza lap -
-it comes out mirrored and the tab offers **Invert X**. All three laps carry
-per-wheel data, so every part of the tab has something to show.
+The lap with the mistakes is focused. All three laps carry per-wheel data, so
+every part of the tab has something to show.
 
 ## The lap list
 

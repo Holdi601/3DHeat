@@ -124,7 +124,9 @@ export function readSessionJson(json: unknown): SessionFile {
 /** A session file with its places as they lie today: of a game whose world was in mirror image when it was saved (its level says so, else what is on screen), turned. */
 export function rightSession(file: SessionFile): SessionFile {
   if (file.frame === FRAME_MARK) return file;
-  const game = file.level ? levelGame(file.level.name) : sceneGame();
+  // The scene is asked where the file names no level, or the one that is loaded (a course says its game in its file only).
+  const here = !file.level || file.level.name === useStore.getState().level?.name;
+  const game = (file.level && levelGame(file.level.name)) ?? (here ? sceneGame() : null);
   return { ...file, frame: FRAME_MARK, docs: turnedDocs(file.docs, !!game) };
 }
 

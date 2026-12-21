@@ -129,7 +129,7 @@ and its curvature (heading change over ±5 samples, smoothed over ±10 m):
    exit. A kink taken flat gets ±30 m. Overlapping corners are kept separate
    but made to tile the lap.
 4. Numbered T1, T2 … in lap order; **left or right** by the curvature's sign
-   and whether the world is mirrored (unknown counts as mirrored).
+   and whether the world is mirrored (unknown counts as the right way round).
 
 **The corner window** (where the reference turns): out from the tightest
 point within ±40 m of the apex while the curvature stays above a sixth of

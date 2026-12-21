@@ -12,7 +12,7 @@ The viewer reads laps from many racing games, not just one. This page lists them
 
 | Game | Recorder | Slip in the file? | World mirrored? | Notes |
 |---|---|---|---|---|
-| Forza Horizon 4/5/6, Forza Motorsport | `heat3d_capture telemetry` (Data Out over UDP), or FH Companion's lap files plus their `.tele.gz` | yes, per wheel (normalised) | yes (left-handed world) | the `.tele.gz` beside each FH Companion lap gives every wheel's slip; the lap file alone does not |
+| Forza Horizon 4/5/6, Forza Motorsport | `heat3d_capture telemetry` (Data Out over UDP), or FH Companion's lap files plus their `.tele.gz` | yes, per wheel (normalised) | the game yes (left-handed world), here no: laps and courses are turned as they load | the `.tele.gz` beside each FH Companion lap gives every wheel's slip; the lap file alone does not |
 | Assetto Corsa, ACC, AC EVO, AC Rally | `heat3d_capture telemetry --game ac / acc / acevo / acrally` (shared memory): one session file with every lap; ACC and AC EVO also the other cars' positions | yes, per wheel | measured from the laps | also ABS and traction control acting, wheel loads, temperatures, sectors, pit and valid-lap flags |
 | Assetto Corsa replays | `heat3d-ac convert <replay>` ([3DHeat Assetto Corsa](https://github.com/Holdi601/3DHeat-Ext-AssettoCorsa), the game's own `.acreplay` files) | no | measured from the laps | every car of the replay: position, speed, pedals, gear, rpm, wheel speeds and loads; the steering worked out from the front wheels |
 | EA SPORTS WRC, DiRT Rally 2.0 / 1, DiRT 4 | `heat3d_capture telemetry --game wrc / dirtrally2 / dirtrally / dirt4` (UDP) | no, worked out from wheel speeds | measured from the laps | rally: loose ground and jumps are judged differently |
@@ -52,8 +52,9 @@ world velocity projected onto the car's axes (EA WRC, DiRT, BeamNG), or from
 the heading against the path. Whether the car is in the air comes from its
 wheels' contact, loads or suspension. See `src/race/derive.ts`.
 
-Where a game's world is left-handed - Forza's is - the course comes out
-mirrored in the viewer; the laps' own steering and suspension give it away and
+Forza keeps a left-handed world; its laps and courses are turned as they load.
+Where another game's course comes out mirrored in the viewer, the laps' own
+steering and suspension give it away and
 the **Race analysis** tab offers to invert an axis. Games whose handedness is undocumented
 (RBR, BeamNG, Trackmania) are handled the same way: measured, not assumed.
 

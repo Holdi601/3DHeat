@@ -1,9 +1,8 @@
 /**
  * Laps from a simple vehicle model, for tests and the demo.
  *
- * A closed circuit of four straights and four right-handers, laid out the way
- * Forza keeps its world (left-handed, so it comes out mirrored in this viewer
- * until an axis is inverted, exactly like a real lap), and a car with a
+ * A closed circuit of four straights and four right-handers, laid out with x
+ * east and north as -z like every lap here, and a car with a
  * grip, a braking and a power limit. The quickest lap is found the way a lap
  * simulator does it - each corner's grip-limited speed, an acceleration pass
  * forwards and a braking pass backwards - and driver faults are deviations
@@ -121,6 +120,7 @@ function pieces(): Piece[] {
 
 interface Track {
   x: Float64Array;
+  /** North: a lap's z is the other way. */
   z: Float64Array;
   /** Heading, radians. */
   heading: Float64Array;
@@ -264,12 +264,12 @@ export function syntheticLap(car: SyntheticCar, faults: Faults = {}, id = 'synth
     channels.distance[i] = i;
     // Left of the direction of travel is +90°.
     channels.x[i] = track.x[i] - Math.sin(h) * offset;
-    channels.z[i] = track.z[i] + Math.cos(h) * offset;
+    channels.z[i] = 0 - (track.z[i] + Math.cos(h) * offset);
     channels.speed[i] = v[i];
     channels.longAcc[i] = along;
     channels.latAcc[i] = v[i] * v[i] * track.curvature[i];
     // Positive steering is to the right, as every adapter delivers it; the
-    // corners are right-handers in this left-handed, Forza-like world.
+    // corners are right-handers.
     channels.steer[i] = Math.max(-1, Math.min(1, -track.curvature[i] * 12));
     const braking = along < -1.5 && !coast[i];
     channels.brake[i] = braking ? Math.min(1, -along / car.braking) : 0;
@@ -526,7 +526,7 @@ export function syntheticStage(car: SyntheticCar, faults: StageFaults = {}, id =
     channels.time[i] = t;
     channels.distance[i] = i;
     channels.x[i] = x;
-    channels.z[i] = z;
+    channels.z[i] = 0 - z;
     channels.speed[i] = v[i];
     channels.latVel[i] = v[i] * Math.sin(beta[i]);
     channels.longVel[i] = v[i] * Math.cos(beta[i]);

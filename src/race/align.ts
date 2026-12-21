@@ -65,8 +65,8 @@ function onSegment(
   const dx = x - qx;
   const dz = z - qz;
   const len = Math.sqrt(len2) || 1;
-  // Left of the direction of travel is positive.
-  const side = (vx * dz - vz * dx) / len;
+  // Left of the direction of travel is positive (east is +x, north is -z).
+  const side = (vz * dx - vx * dz) / len;
   return [dx * dx + dz * dz, t, path.s[i] + t * (path.s[i + 1] - path.s[i]), side];
 }
 

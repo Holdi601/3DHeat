@@ -364,7 +364,7 @@ export class RaceScene {
       const dz = z[b] - z[a];
       const len = Math.hypot(dx, dz) || 1;
       // Left of the direction of travel, as the alignment measures it.
-      return [-dz / len, 0, dx / len];
+      return [dz / len, 0, -dx / len];
     };
     const p = (k: number, w: number): Vec3 => {
       const s = side(k);

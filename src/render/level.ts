@@ -3,6 +3,7 @@ import type { WorldLabel } from '../world/backdrop';
 import type { DcsGroundData } from '../world/dcsGround';
 import type { TerrainStream } from '../world/terrainStream';
 import type { Breakables } from '../data/breakables';
+import type { MirroredGame } from '../data/frames';
 import { plantStructures, plantsTextured, type LevelPlants } from './plants';
 
 /**
@@ -65,6 +66,8 @@ export interface ModelLevel {
   name: string;
   /** The level's climate where its file says it (`asset.extras.env`: `winter`, `desert`, ...): picks the models' looks (`figures/looks.ts`). */
   env?: string;
+  /** The game, where it is one whose files were in mirror image (`data/frames.ts`). */
+  game?: MirroredGame;
   /** Interleaved position+normal, ready for a VBO. Shared by every draw below. */
   vertices: Float32Array;
   /**

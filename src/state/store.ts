@@ -617,8 +617,8 @@ export interface CameraSettings {
    */
   wheel: WheelAction;
   /**
-   * World axes drawn reversed. A game that keeps a left-handed world (Forza,
-   * Unreal) comes out mirrored in this right-handed view - a right-hand bend
+   * World axes drawn reversed. A table of one that keeps a left-handed world
+   * (Unreal, say) comes out mirrored in this right-handed view - a right-hand bend
    * drawn as a left-hand one - and one inverted horizontal axis puts it back.
    * Only the drawing changes: the data, the analysis and every coordinate the
    * tools show stay the game's own.

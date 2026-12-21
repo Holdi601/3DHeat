@@ -137,6 +137,7 @@ function RoomDriver() {
       useSessionStore.subscribe((s, p) => (s.members !== p.members || s.role !== p.role) && checkHold()),
       useRoom.subscribe(checkHold),
       useStore.subscribe((s, p) => (s.dataset !== p.dataset || s.level !== p.level) && checkHold()),
+      useRaceStore.subscribe((s, p) => s.laps !== p.laps && checkHold()),
       usePlanStore.subscribe((s, p) => s.plan !== p.plan && (role === 'host' ? publishRoom() : checkHold())),
     ];
     checkHold();

@@ -157,7 +157,7 @@ export function lapMotion(lap: LapTrace, s: Float32Array): LapMotion {
   if (fl && fr) {
     for (let i = 1; i < n; i++) side += (fr[i] - fl[i]) * wrap(course[i] - course[i - 1]);
   }
-  const mirrored = side !== 0 ? side < 0 : lap.game.startsWith('forza');
+  const mirrored = side < 0;
   const scalars = Object.keys(lap.channels).filter(
     (name) =>
       !families.has(splitChannel(name)[0]) && !['time', 'distance', 'x', 'y', 'z'].includes(name),

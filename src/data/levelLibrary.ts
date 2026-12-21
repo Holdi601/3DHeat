@@ -16,7 +16,7 @@ import type { WorldLabel } from '../world/backdrop';
  */
 
 import type { Breakables } from './breakables';
-import { FRAME_MARK, needsTurn, turnMesh } from './frames';
+import { FRAME_MARK, levelGame, mirroredGame, turnMesh, type MirroredGame } from './frames';
 import { listLevelMetas, openLevelDb, putLevelRecord, STORE } from './levelDb';
 
 export interface StoredLevelMeta {
@@ -323,7 +323,8 @@ export interface LoadedStoredLevel {
   breakables?: Breakables;
 }
 
-export async function loadLevel(id: string): Promise<LoadedStoredLevel | null> {
+/** `gameOf`: the game of a map by its name, asked for one saved before levels said theirs. */
+export async function loadLevel(id: string, gameOf?: (name: string) => Promise<string | null>): Promise<LoadedStoredLevel | null> {
   const rec = await tx<StoredLevel | undefined>(
     'readonly',
     (s) => s.get(id) as IDBRequest<StoredLevel | undefined>,
@@ -365,14 +366,23 @@ export async function loadLevel(id: string): Promise<LoadedStoredLevel | null> {
     waterIndices: waterIndices ? new Uint32Array(waterIndices) : undefined,
     ...(breakables ? { breakables } : {}),
   };
+  if (vertices && !meta.frame && !meta.game && !storedGame(meta) && gameOf) {
+    const game = await gameOf(meta.name).catch(() => null);
+    if (game) meta.game = game;
+  }
   // Saved before levels were turned (`data/frames.ts`): put right as it is read, the record stays as it is.
   if (out.vertices && storedNeedsTurn(meta)) turnMesh(out.vertices, out.indices, out.structureIndices, out.waterIndices);
   return out;
 }
 
-/** Whether a saved level is in mirror image: by its game, or its name where it was saved without one. */
+/** The mirrored game a saved level is of (`data/frames.ts`): by its game, or its name where it was saved without one. */
+export function storedGame(m: Pick<StoredLevelMeta, 'name' | 'game'>): MirroredGame | null {
+  return m.game ? mirroredGame(m.game) : levelGame(m.name);
+}
+
+/** Whether a saved level is in mirror image. */
 export function storedNeedsTurn(m: Pick<StoredLevelMeta, 'name' | 'game' | 'frame'>): boolean {
-  return needsTurn(m.game ?? (/^r6_/i.test(m.name) ? 'r6' : ''), m.frame);
+  return m.frame !== FRAME_MARK && storedGame(m) !== null;
 }
 
 export async function deleteLevel(id: string): Promise<void> {

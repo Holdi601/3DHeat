@@ -430,7 +430,7 @@ pub fn apply_summary(m: &mut Meta, s: &Value) {
 pub fn in_mirror_image(v: &Value) -> bool {
     let is = |k: &str| {
         let name: String = str_of(v, k).unwrap_or_default().to_lowercase().chars().filter(char::is_ascii_alphanumeric).collect();
-        matches!(name.as_str(), "r6" | "r6siege" | "rainbowsixsiege" | "r6replay")
+        matches!(name.as_str(), "r6" | "r6siege" | "rainbowsixsiege" | "r6replay") || name.starts_with("forza")
     };
     v.get("frame").and_then(Value::as_str) != Some("right-handed") && (is("game") || is("kind"))
 }
@@ -1199,6 +1199,7 @@ mod tests {
         assert_eq!(points("r6siege", Some("right-handed")), vec![[2.5, -4.5, 1.0]]);
         assert!(in_mirror_image(&json!({ "kind": "r6-replay", "game": "Rainbow Six Siege" })));
         assert!(!in_mirror_image(&json!({ "kind": "r6-replay", "frame": "right-handed" })));
+        assert_eq!(points("forza-horizon-6", None), vec![[2.5, 4.5, 1.0]], "every Forza by its own name");
     }
 
     #[test]

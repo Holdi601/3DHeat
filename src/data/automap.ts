@@ -1,6 +1,6 @@
 import { metresPerUnitOfHints } from './worldUnits';
 import { WINNER } from './outcome';
-import { mirroredGame, rightHints } from './frames';
+import { lapCsvAxes, mirroredGame, rightHints } from './frames';
 import { gameOfKind } from './gameIds';
 import {
   DEFAULT_AXIS_MAPPING,
@@ -723,7 +723,7 @@ export function autoMap(input: AutoMapInput): ColumnMapping {
     mapping.extraNumeric[c] = false;
   }
 
-  mapping.axes = { ...DEFAULT_AXIS_MAPPING, up: guessUpAxis(rows, columns, mapping) };
+  mapping.axes = { ...DEFAULT_AXIS_MAPPING, up: guessUpAxis(rows, columns, mapping), ...(input.hints ? null : lapCsvAxes(columns)) };
   return input.hints ? applyHints(mapping, input.hints, columns, numeric, input.constant) : mapping;
 }
 

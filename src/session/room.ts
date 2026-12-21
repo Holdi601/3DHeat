@@ -439,10 +439,11 @@ export function hostRoom(): RoomState {
   return { level: needs.find((n) => n.kind === 'level')?.id ?? '', needs, offers, ...(turned ? { turned } : {}), ...(notSharing.length ? { notSharing } : {}), ...models, ...(standIns.length ? { standIns } : {}) };
 }
 
-/** The mirrored game this viewer shows: the data's or the level's; with neither, the board's. */
+/** The mirrored game this viewer shows or has laps of: the data's, the laps' or the level's; with none, the board's. */
 export function shownGame(): MirroredGame | null {
   const { dataset, level } = useStore.getState();
-  if (dataset || level) return sceneGame();
+  const { laps } = useRaceStore.getState();
+  if (dataset || level || laps.length) return mirroredGame(dataset?.axes?.game) ?? mirroredGame(laps[0]?.game) ?? sceneGame();
   const { plan } = usePlanStore.getState();
   return hasContent(plan) ? mirroredGame(plan.game) : null;
 }

@@ -22,13 +22,16 @@ import type { MappingHints } from './automap';
 export const FRAME_MARK = 'right-handed';
 
 /** The games whose files without the mark are in mirror image. */
-export type MirroredGame = 'r6';
+export type MirroredGame = 'r6' | 'forza';
 
 const NAMES: Record<string, MirroredGame> = { r6: 'r6', r6siege: 'r6', rainbowsixsiege: 'r6', r6replay: 'r6', r6replayentities: 'r6' };
 
 /** The mirrored game a file names (a table's `kind` or `game`, a level's or a catalogue's game, what the level library notes, `r6siege:<world>:<map>`), or null. */
 export function mirroredGame(name: unknown): MirroredGame | null {
-  return typeof name === 'string' ? (NAMES[name.split(':')[0].toLowerCase().replace(/[^a-z0-9]/g, '')] ?? null) : null;
+  if (typeof name !== 'string') return null;
+  const n = name.split(':')[0].toLowerCase().replace(/[^a-z0-9]/g, '');
+  // Every Forza by its own name: `forza-horizon-6`, `forza-motorsport`.
+  return NAMES[n] ?? (n.startsWith('forza') ? 'forza' : null);
 }
 
 /** Whether something of this game and mark has to be turned. */
@@ -39,17 +42,30 @@ export function needsTurn(game: unknown, frame: unknown): boolean {
 /** A Rainbow Six level by its parts, for one from before the tool wrote the game into the file. */
 const R6_PART = /^(?:ground|structure)\s*:\s*r6 /i;
 
-/** Whether a level file is in mirror image: by what its `asset.extras.heat3d` says, else by its parts' names. */
-export function levelNeedsTurn(said: { game?: unknown; frame?: unknown } | undefined, names: Iterable<string | undefined>): boolean {
-  if (said?.frame !== undefined || said?.game !== undefined) return needsTurn(said.game, said.frame);
-  for (const n of names) if (n && R6_PART.test(n)) return true;
-  return false;
+/** What a level file says of itself, in its `asset.extras`: some tools in a `heat3d` of their own. */
+export interface LevelSays {
+  game?: unknown;
+  frame?: unknown;
+  /** A Forza course's version; the courses of other games name their game beside it. */
+  course_format?: unknown;
+  heat3d?: { game?: unknown; frame?: unknown };
+}
+
+/** The mirrored game a level file is of, by what it says, else by its parts' names; and whether it has to be turned. */
+export function levelFrame(said: LevelSays | undefined, names: Iterable<string | undefined>): { game: MirroredGame | null; turn: boolean } {
+  const own = said?.heat3d;
+  const frame = own?.frame ?? said?.frame;
+  const named = own?.game ?? said?.game;
+  let game = mirroredGame(named);
+  if (named === undefined && said?.course_format !== undefined) game = 'forza';
+  if (named === undefined && !game) for (const n of names) if (n && R6_PART.test(n)) game = 'r6';
+  return { game, turn: game !== null && frame !== FRAME_MARK };
 }
 
 /** A Rainbow Six level by its file's name, as the maps tool writes it (`r6_Clubhouse`). */
 const R6_FILE = /^r6_/i;
 
-/** The mirrored game a loaded level is of, by its name and its parts' names, or null. */
+/** The mirrored game a level is of by its name and its parts' names, where its file did not say (`ModelLevel.game`), or null. */
 export function levelGame(name: string | undefined, partNames?: Iterable<string>): MirroredGame | null {
   if (name && R6_FILE.test(name)) return 'r6';
   for (const n of partNames ?? []) if (R6_PART.test(n)) return 'r6';
@@ -65,8 +81,14 @@ function turnAxes(a: Partial<AxisMapping> | undefined): Partial<AxisMapping> {
 /** A table's hints with its axes the right way round: the one place every table's hints go through (`parseHints`). */
 export function rightHints(h: MappingHints): MappingHints {
   if (!needsTurn(h.kind, h.frame) && !needsTurn(h.game, h.frame)) return h;
-  // Such a table's height is its z, also where an early one's hints do not say so.
-  return { ...h, frame: FRAME_MARK, axes: turnAxes({ up: 'z', ...h.axes }) };
+  // A Siege table's height is its z, also where an early one's hints do not say so.
+  const up = (mirroredGame(h.kind) ?? mirroredGame(h.game)) === 'r6' ? ({ up: 'z' } as const) : {};
+  return { ...h, frame: FRAME_MARK, axes: turnAxes({ ...up, ...h.axes }) };
+}
+
+/** The axes of a CSV of a Forza course's laps (`heat3d_capture laps`), which says nothing of itself but its columns; null for any other table. */
+export function lapCsvAxes(columns: readonly string[]): (Partial<AxisMapping> & { game: string }) | null {
+  return ['course', 'lap', 'car_class', 'lap_seconds', 'x', 'y', 'z'].every((c) => columns.includes(c)) ? { up: 'y', flipZ: true, game: 'forza' } : null;
 }
 
 /** A point, a direction or a triple of three numbers in the world, turned: its z the other way. */

@@ -50,7 +50,7 @@ To draw a mirrored world the right way round **without** changing the data, use 
 
 ### Older files in mirror image
 
-Rainbow Six Siege tables, levels and layouts were written in mirror image before the frame mark (writing on the walls read backwards, left and right were exchanged). They do not have to be made again: a file **without** the mark is turned while it loads, table and level alike, and so are the volumes, signs, marks, notes, plans, saved views, camera paths and bookmarks kept with them. New files are written the right way round and say so with the mark `"frame": "right-handed"` ([hints](data-formats.md#the-heat3d-hints)), so nothing is turned twice and old and new files load together. The code is in [`frames.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/data/frames.ts).
+Two games' files are in mirror image as long as they do not carry the frame mark: **Rainbow Six Siege** tables, levels and layouts (writing on the walls read backwards, left and right were exchanged), and **Forza** laps and courses, whose game keeps a left-handed world. They do not have to be made again: a file **without** the mark is turned while it loads, table and level alike, and so are the volumes, signs, marks, notes, plans, saved views, camera paths and bookmarks kept with them. New files are written the right way round and say so with the mark `"frame": "right-handed"` ([hints](data-formats.md#the-heat3d-hints)), so nothing is turned twice and old and new files load together. Of a lap only the line on the ground is turned: steering, sideways load, slip and the wheels are the car's own left and right. The code is in [`frames.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/data/frames.ts).
 
 ### Unit scale
 

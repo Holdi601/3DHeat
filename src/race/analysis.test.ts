@@ -283,20 +283,38 @@ describe('analysis', () => {
 });
 
 describe('handedness', () => {
-  it('knows a Forza-like world comes out mirrored, and names its bends right', () => {
-    const lap = syntheticLap(GRIP, { wheels: true }, 'ref');
+  /** The lap in a world with X the other way round. */
+  const mirrored = (faults: Faults, id: string) => {
+    const lap = syntheticLap(GRIP, faults, id);
+    lap.channels.x = lap.channels.x.map((v) => -v);
+    return lap;
+  };
+
+  it('knows a left-handed world comes out mirrored, and names its bends right', () => {
+    const lap = mirrored({ wheels: true }, 'ref');
     expect(drawnMirrored(lap)).toBe(true);
-    expect(drawnMirrored(syntheticLap(GRIP, {}, 'plain'))).toBe(true);
-    const result = analyse([lap, syntheticLap(GRIP, {}, 'b')], 'ref');
+    expect(drawnMirrored(mirrored({}, 'plain'))).toBe(true);
+    const result = analyse([lap, mirrored({}, 'b')], 'ref');
     expect(result.mirrored).toBe(true);
     expect(result.corners.every((c) => c.direction === 'right')).toBe(true);
   });
 
-  it('knows a right-handed world does not', () => {
-    const lap = syntheticLap(GRIP, { wheels: true }, 'ref');
-    // The same lap in a world with X the other way round.
-    lap.channels.x = lap.channels.x.map((v) => -v);
-    expect(drawnMirrored(lap)).toBe(false);
+  it('knows a right-handed world does not, and names its bends right', () => {
+    expect(drawnMirrored(syntheticLap(GRIP, { wheels: true }, 'ref'))).toBe(false);
+    const result = analyse([syntheticLap(GRIP, {}, 'ref'), syntheticLap(GRIP, {}, 'b')], 'ref');
+    expect(result.mirrored).toBe(false);
+    expect(result.corners.every((c) => c.direction === 'right')).toBe(true);
+  });
+
+  it('a lap that cannot tell counts as the right way round', () => {
+    const plain = (id: string) => {
+      const lap = syntheticLap(GRIP, {}, id);
+      delete (lap.channels as Partial<typeof lap.channels>).steer;
+      return lap;
+    };
+    const result = analyse([plain('ref'), plain('b')], 'ref');
+    expect(result.mirrored).toBeNull();
+    expect(result.corners.every((c) => c.direction === 'right')).toBe(true);
   });
 });
 

@@ -306,7 +306,7 @@ export interface Analysis {
   controlSummary: Map<string, ControlSummary>;
   /** carKey -> where its tyres give their best and stop giving more. */
   tyres: Map<string, CarTyres>;
-  /** Whether the laps' world is left-handed, so drawn mirrored; null if they cannot tell. */
+  /** Whether the laps are drawn in mirror image (a left-handed world no rule turns); null if they cannot tell. */
   mirrored: boolean | null;
   /** lapId -> seconds gained (-) or lost (+) per metre against the reference, smoothed. */
   where: Map<string, Float32Array>;
@@ -2598,7 +2598,7 @@ export function analyse(laps: LapTrace[], referenceId?: string): Analysis {
   const controlAgainst = (lap: AlignedLap, pick: (k: number) => AlignedLap | null) =>
     controlEvents(lap, {
       step,
-      mirrored: mirrored ?? true,
+      mirrored: mirrored ?? false,
       against: (i) => {
         const other = pick(segmentAt(i));
         if (!other) return null;

@@ -15,11 +15,26 @@ import { currentCatalogSelection } from './catalogSelection';
 import { useRaceStore } from './raceStore';
 import { useStore } from './store';
 
+/** The mirrored game the level shown is of; null for any other, and without one. */
+function shownLevelGame(): MirroredGame | null {
+  const { level } = useStore.getState();
+  if (!level) return null;
+  return level.kind === 'model' ? (level.game ?? levelGame(level.name, level.partNames)) : levelGame(level.name);
+}
+
+/** The game of what is on screen: the laps' in the race tab, else the data's, else the laps' again; null where none says one. */
+function shownDataGame(): string | null {
+  const { dataset } = useStore.getState();
+  const race = useRaceStore.getState();
+  const lap = race.laps[0]?.game;
+  if (lap && (race.tab === 'race' || !dataset)) return lap;
+  return dataset ? (dataset.axes?.game ?? '') : null;
+}
+
 /** The game of the data shown, or of the level where there is no data, if it is one of those games; else null. */
 export function sceneGame(): MirroredGame | null {
-  const { dataset, level } = useStore.getState();
-  if (dataset) return mirroredGame(dataset.axes?.game);
-  return level ? levelGame(level.name, level.kind === 'model' ? level.partNames : undefined) : null;
+  const game = shownDataGame();
+  return game === null ? shownLevelGame() : mirroredGame(game);
 }
 
 /** Whether a place kept without the mark has to be turned to lie in this scene where it was meant. */
@@ -39,13 +54,10 @@ export function adoptKept(): void {
   if (b !== book) useNotes.getState().commit(b);
 }
 
-/** The game on screen, as the inverted axes are kept by (`axisMirror.ts`): the laps' in the race tab, else the data's, else the level's. */
+/** The game on screen, as the inverted axes are kept by (`axisMirror.ts`): the data's or the laps', else the level's. */
 export function sceneMirrorKey(): string {
-  const { dataset, level } = useStore.getState();
-  const race = useRaceStore.getState();
-  const lap = race.laps[0]?.game;
-  if (lap && (race.tab === 'race' || !dataset)) return mirrorKey(lap);
-  return mirrorKey(dataset?.axes?.game ?? (level ? (currentCatalogSelection().level?.game ?? levelGame(level.name, level.kind === 'model' ? level.partNames : undefined)) : null));
+  const { level } = useStore.getState();
+  return mirrorKey(shownDataGame() ?? (level ? (currentCatalogSelection().level?.game ?? shownLevelGame()) : null));
 }
 
 let started = false;

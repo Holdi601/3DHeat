@@ -395,8 +395,10 @@ go) and side by side (every lap held at the reference's distance).
 ### 10. Which way round the world is
 
 The viewer's world is right-handed with Y up. A game with a left-handed world
-(Forza among them) comes out mirrored in it: every right-hand bend drawn as a
-left-hand one, course and laps alike. The laps say so themselves - positive
+would come out mirrored in it: every right-hand bend drawn as a left-hand one,
+course and laps alike. Forza's laps and courses are turned as they load
+([older files in mirror image](axes-units-and-time.md#older-files-in-mirror-image)).
+Laps of any other game say so themselves - positive
 steering is to the right in every adapter, and the outside suspension of a turn
 compresses - so the race tab offers to fix it, and **Camera & scene → Invert
 world axis** does: X, Y or Z drawn reversed. Only the drawing changes - a

@@ -20,6 +20,8 @@
 
 import { detectDelimiter, splitCsvLine } from '../data/csv';
 import { t } from '../i18n';
+import { lapCsvAxes, needsTurn } from '../data/frames';
+import { drawnMirrored } from './handedness';
 import { drivetrainName, forzaClass, type CarInfo, type LapMeta, type LapTrace } from './lap';
 import { CHANNELS, splitChannel } from './schema';
 
@@ -116,7 +118,7 @@ function fromHeat3dLap(doc: Record<string, unknown>, source: string): LapTrace {
     channels,
     count: channels.time.length,
     meta,
-  });
+  }, doc.frame);
 }
 
 /**
@@ -126,7 +128,7 @@ function fromHeat3dLap(doc: Record<string, unknown>, source: string): LapTrace {
  * runs when the session has no complete lap).
  */
 function fromHeat3dSession(doc: Record<string, unknown>, source: string): LapTrace[] {
-  const shared: Record<string, unknown> = { game: doc.game, track: doc.track, layout: doc.layout, car: doc.car };
+  const shared: Record<string, unknown> = { game: doc.game, track: doc.track, layout: doc.layout, car: doc.car, ...(doc.frame === undefined ? {} : { frame: doc.frame }) };
   const laps: LapTrace[] = [];
   const list = Array.isArray(doc.laps) ? doc.laps : [];
   list.forEach((raw, i) => {
@@ -468,6 +470,7 @@ interface CsvDescription {
   complete?: boolean;
   meta?: LapMeta;
   car?: CarInfo;
+  frame?: string;
 }
 
 function fromCsv(text: string, source: string): LapTrace[] {
@@ -535,7 +538,7 @@ function fromCsv(text: string, source: string): LapTrace[] {
         channels,
         count: rows.length,
         meta: described.meta,
-      }),
+      }, described.frame, !!described.game || !!lapCsvAxes(original)),
     );
   }
   if (!out.length) throw new UnreadableLap(t('race.ui.lapFile.noTimeColumn', { file: source }));
@@ -554,7 +557,14 @@ function pathDistance(channels: Record<string, Float32Array>): Float32Array {
   return out;
 }
 
-function finish(lap: LapTrace): LapTrace {
+/**
+ * `frame`: what the file says of its world (`data/frames.ts`): a Forza lap without the mark is in mirror image and is
+ * turned, its z the other way. Nothing else of it has a side in the world: steering, lateral g, slip and the wheels
+ * are the car's own left and right, and a yaw is fitted to the way driven. `sure`: the file names its game; one that
+ * does not is taken for Forza's unless the car turned the way it is drawn.
+ */
+function finish(lap: LapTrace, frame?: unknown, sure = true): LapTrace {
+  if (needsTurn(lap.game, frame) && (sure || drawnMirrored(lap) !== false)) turnLap(lap.channels);
   // Time and distance from the lap's own start.
   for (const name of ['time', 'distance']) {
     const v = lap.channels[name];
@@ -574,4 +584,10 @@ function finish(lap: LapTrace): LapTrace {
     lap.channels.speed = speed;
   }
   return lap;
+}
+
+/** A lap's line turned out of mirror image, in place. */
+export function turnLap(channels: Record<string, Float32Array>): void {
+  const { z } = channels;
+  if (z) for (let i = 0; i < z.length; i++) z[i] = 0 - z[i];
 }

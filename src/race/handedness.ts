@@ -3,10 +3,12 @@
  *
  * The viewer's world is right-handed with Y up: seen from above, a car whose
  * direction of travel `atan2(dx, dz)` grows is turning left. A game with a
- * left-handed world (Forza among them) comes out mirrored, every right-hand
- * bend drawn as a left-hand one. The laps themselves say which way the car
- * really turned: the steering (positive to the right in every adapter) and the
- * suspension (the outside of a turn compresses).
+ * left-handed world comes out mirrored, every right-hand bend drawn as a
+ * left-hand one. Forza's laps and courses are put right as they are read
+ * (`data/frames.ts`); for any other game, and as a check on that, the laps
+ * themselves say which way the car really turned: the steering (positive to
+ * the right in every adapter) and the suspension (the outside of a turn
+ * compresses).
  */
 
 import type { LapTrace } from './lap';

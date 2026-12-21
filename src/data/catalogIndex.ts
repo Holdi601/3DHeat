@@ -277,6 +277,13 @@ export function levelForMap(items: readonly CatalogItem[], map: string, game: st
   return (folder ? (levelFor(items, map, folder) ?? levelFor(items, `${folder}_${map}`, folder)) : null) ?? levelFor(items, map);
 }
 
+/** The game whose folder has a level or a course of this name (a file's name does as well); null when none or several have. */
+export function gameOfLevel(items: readonly CatalogItem[], name: string): string | null {
+  const want = norm(name.replace(/\.(glb|gltf)$/i, ''));
+  const games = new Set(items.filter((it) => (it.kind === 'level' || it.kind === 'course') && want !== '' && norm(it.name) === want).map((it) => it.game));
+  return games.size === 1 ? [...games][0] : null;
+}
+
 /** The levels folder of a game whose files give it another id (`r6siege` matches, levels in `r6`). */
 const FOLDER_OF: Record<string, string> = { r6siege: 'r6', dota2: 'dota', 'war-thunder': 'warthunder' };
 const levelFolderOf = (game: string | null): string | null => (game ? (FOLDER_OF[game.toLowerCase()] ?? game) : null);

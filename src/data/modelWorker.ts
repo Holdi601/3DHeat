@@ -5,6 +5,7 @@ import { blendImageUvs, blendTable, buildAtlas, type BuiltAtlas } from './atlas'
 import { joinPlantUvs, splitPlantUvs } from './plantAtlas';
 import { parseModel, type MeshBounds, type ModelUrl } from './modelParse';
 import { breakableRanges, type Breakables } from './breakables';
+import type { MirroredGame } from './frames';
 import { errorMsg, msg, type Msg } from './msg';
 import { buildRemap, compactGeometry, simplifyIndices, STRUCTURE_BUDGET_SHARE } from './simplify';
 
@@ -63,6 +64,8 @@ export type ModelResponse =
       surface: Blob | null;
       /** The level's climate as the file says it (`RawMesh.env`). */
       env?: string;
+      /** See `RawMesh.game`. */
+      game?: MirroredGame;
       groundIndices: Uint32Array;
       structureIndices: Uint32Array;
       /** The structures' last indices that are glass (`ModelLevel.structureGlass`). */
@@ -312,6 +315,7 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
         atlas: atlas?.atlas ?? null,
         surface: atlas?.surface ?? null,
         ...(raw.env ? { env: raw.env } : {}),
+        ...(raw.game ? { game: raw.game } : {}),
         groundIndices,
         structureIndices,
         structureGlass: glass0.length,

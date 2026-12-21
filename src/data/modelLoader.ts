@@ -3,6 +3,7 @@ import type { ModelRequest, ModelResponse } from './modelWorker';
 import type { ModelUrl } from './modelParse';
 import { msg as message, say } from './msg';
 import type { Breakables } from './breakables';
+import type { MirroredGame } from './frames';
 import type { LevelPlants } from '../render/plants';
 
 export interface ModelProgress {
@@ -28,6 +29,8 @@ export interface LoadedModel {
   surface?: Blob | null;
   /** See `ModelLevel.env`. */
   env?: string;
+  /** See `RawMesh.game`. */
+  game?: MirroredGame;
   /** Ground triangles. */
   indices: Uint32Array;
   /** Structure triangles, and their deduplicated edges for the wireframe. */
@@ -128,6 +131,7 @@ class ModelLoader {
             atlas: msg.atlas,
             surface: msg.surface,
             ...(msg.env ? { env: msg.env } : {}),
+            ...(msg.game ? { game: msg.game } : {}),
             indices: msg.groundIndices,
             structureIndices: msg.structureIndices,
             ...(msg.structureGlass ? { structureGlass: msg.structureGlass } : {}),
