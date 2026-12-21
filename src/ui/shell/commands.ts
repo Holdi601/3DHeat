@@ -330,6 +330,40 @@ function pageEntries(tab: Workspace): IndexEntry[] {
   return out;
 }
 
+export interface PageSetting {
+  /** What the line says, and the part (section) it is in. */
+  label: string;
+  part: string;
+  path: string[];
+  key: string;
+}
+
+/**
+ * The lines of the sections on one page of the docks' inspector that have all the words typed, folded ones and
+ * those under "More settings" too; a section whose name has them comes with its first line. `onPage` says whether
+ * a section (by its outermost id) is on the page: only sections drawn for this data are.
+ */
+export function pageSettings(tab: Workspace, words: string, onPage: (section: string) => boolean, most = 40): PageSetting[] {
+  const want = words.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!want.length) return [];
+  const has = (text: string) => want.every((w) => text.toLowerCase().includes(w));
+  const out: PageSetting[] = [];
+  const seen = new Set<string>();
+  const dev = devToolsOn();
+  for (const e of [...pageEntries(tab), ...INDEX.filter((x) => x.tab === tab)]) {
+    if (!e.label || !onPage(e.path[0]) || (!dev && (e.path.some((p) => DEV_ONLY_KEYS.has(p)) || DEV_ONLY_KEYS.has(e.label)))) continue;
+    const label = say(e.label);
+    if (!label || label === e.label) continue;
+    const part = e.path.map(say).join(' › ');
+    const sig = `${label}|${part}`;
+    if (seen.has(sig) || !(has(label) || has(part))) continue;
+    seen.add(sig);
+    out.push({ label, part, path: e.path, key: e.label });
+    if (out.length >= most) break;
+  }
+  return out;
+}
+
 /** Everything the palette offers now. */
 export function buildCommands(engine: Engine | null): Command[] {
   const out: Command[] = [];

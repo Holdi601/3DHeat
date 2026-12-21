@@ -469,5 +469,8 @@
   "docks.counted.upToNow": "up to now",
   "docks.counted.last": "in the last {s} s",
   "docks.counted.instant": "at this instant",
-  "docks.counted.span": "in the span"
+  "docks.counted.span": "in the span",
+  "docks.find.placeholder": "Find a setting",
+  "docks.find.none": "Nothing on this page fits. The search of the whole program: {key}",
+  "docks.find.more": "The first {count}: type more words to narrow it"
 }

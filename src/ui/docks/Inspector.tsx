@@ -16,6 +16,8 @@ import { Icon, type IconName } from '../shell/Icon';
 import { SectionSlot } from '../shell/placement';
 import { keyText } from '../shell/shortcuts';
 import { useShell } from '../shell/shellStore';
+import type { Workspace } from '../shell/keys';
+import { FindSetting } from './FindSetting';
 import { MORE, moreKey, openPage, pageLabelKey, pageOf, PAGE_BARS, PAGES, pressPage, usePageCount, type Page } from './pages';
 
 const PAGE_ICON: Record<Page, IconName> = { display: 'eye', filter: 'filter', list: 'list', analyse: 'analyse', views: 'camera' };
@@ -65,6 +67,7 @@ export function PageHead() {
           <Icon name="close" size={14} />
         </button>
       </div>
+      {page === 'display' && all > 0 && <FindSetting tab={tab as Workspace} page={page} />}
       {page === 'display' && MAP_TABS.includes(tab) && <MapBrightness />}
       {all === 0 && <p className="dock-page-none">{t('docks.page.none')}</p>}
       {/* All of them all the time, or a bar without its place would be drawn in its panel. */}

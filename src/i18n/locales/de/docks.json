@@ -469,5 +469,8 @@
   "docks.counted.upToNow": "bis jetzt",
   "docks.counted.last": "in den letzten {s} s",
   "docks.counted.instant": "in diesem Moment",
-  "docks.counted.span": "in der Spanne"
+  "docks.counted.span": "in der Spanne",
+  "docks.find.placeholder": "Einstellung finden",
+  "docks.find.none": "Nichts auf dieser Seite passt. Die Suche im ganzen Programm: {key}",
+  "docks.find.more": "Die ersten {count}: mehr Wörter grenzen ein"
 }

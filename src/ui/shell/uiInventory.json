@@ -3796,6 +3796,7 @@
   "docks.filter.teams",
   "docks.filter.teamsOf",
   "docks.filter.teamsTitle",
+  "docks.find.placeholder",
   "docks.follow.camera",
   "docks.follow.foe",
   "docks.follow.next",
