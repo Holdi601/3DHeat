@@ -1,0 +1,64 @@
+/**
+ * Nothing in the viewer gets lost when its layout changes: what a user could
+ * reach on each tab (uiInventory.json, read from the source by
+ * tools/uiInventory.ts) can still be found. A control may move to another
+ * section or out over the view; a section stays on its tabs; a shortcut keeps
+ * its keys and the tabs it works on.
+ *
+ * Fails after a change of yours? Put the thing back, or, when it left on
+ * purpose (removed, renamed, now elsewhere for the whole viewer), add its
+ * line here with where it went. New sections and controls:
+ * `node tools/uiInventory.ts --update`.
+ */
+
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { buildUiInventory, INVENTORY_FILE, lostFrom, mergeInventory, type UiInventory } from '../../../tools/uiInventory.ts';
+
+/** What left on purpose, as the failure names it, and where it went. */
+const LEFT: Record<string, string> = {};
+
+const root = resolve(__dirname, '../../..');
+const kept = JSON.parse(readFileSync(resolve(root, INVENTORY_FILE), 'utf8')) as UiInventory;
+
+describe('everything the viewer had is still there', async () => {
+  const now = await buildUiInventory(root);
+
+  it('has every section, control, bar, shortcut and command of the kept inventory', () => {
+    expect(lostFrom(kept, now).filter((x) => !(x in LEFT))).toEqual([]);
+  });
+
+  it('keeps no reason for something that is back', () => {
+    const lost = new Set(lostFrom(kept, now));
+    expect(Object.keys(LEFT).filter((x) => !lost.has(x))).toEqual([]);
+  });
+
+  it('covers every tab', () => {
+    expect(Object.keys(kept.tabs).sort()).toEqual(['globe', 'heat', 'match', 'plan', 'race', 'vehicle']);
+    expect(kept.tabs.match).toContain('heat.filterPanel.title');
+    expect(kept.sections['heat.filterPanel.title'].length).toBeGreaterThan(20);
+    expect(kept.parts).toContain('QuickBar');
+    expect(kept.controls).toContain('shell.settings.title');
+  });
+
+  it('notices a lost section, control, bar, key and command', () => {
+    const cut: UiInventory = structuredClone({ ...now, drawn: now.drawn!.filter((x) => x !== 'QuickBar') });
+    cut.tabs.match = cut.tabs.match.filter((x) => x !== 'heat.filterPanel.title');
+    cut.controls = cut.controls.filter((x) => x !== 'shell.settings.title');
+    cut.shortcuts.markMeasure = 'M @ heat';
+    cut.actions = cut.actions.filter((x) => x !== 'saveView');
+    const lost = lostFrom(kept, cut);
+    for (const x of ['section|match|heat.filterPanel.title', 'control||shell.settings.title', 'part|QuickBar', 'shortcut|markMeasure|key U', 'shortcut|markMeasure|on race', 'action|saveView']) expect(lost).toContain(x);
+  });
+
+  it('lets a control move to another section, and adds what is new without taking anything out', () => {
+    const [from, list] = Object.entries(now.sections).find(([, l]) => l.length > 3)!;
+    const moved = structuredClone(now);
+    moved.sections[from] = list.slice(1);
+    moved.sections['somewhere.else'] = [list[0]];
+    expect(lostFrom(kept, moved).filter((x) => x.startsWith('control'))).toEqual([]);
+    expect(mergeInventory(kept, moved).sections['somewhere.else']).toEqual([list[0]]);
+    expect(lostFrom(kept, mergeInventory(kept, moved))).toEqual([]);
+  });
+});
