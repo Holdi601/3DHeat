@@ -1,4 +1,5 @@
 import { spinSeconds } from '../spinClock';
+import { CaptureTarget } from './captureTarget';
 import { GpuZones } from './zones';
 import { GpuSpawnMarks } from './spawnMarks';
 import { GpuVolumeContours } from './volumeContours';
@@ -4859,46 +4860,21 @@ export class WebgpuRenderer implements Renderer {
     // is cheaper and far simpler than reading back the swapchain, which WebGPU
     // does not allow.
     if (this.captureWanted) {
-      this.ensureCapture();
-      if (this.captureTex && this.captureBuffer) {
-        if (post && postSrc && this.post && this.depthView) this.post.finalInto(encoder, this.depthView, this.captureTex.createView());
-        else runPass(this.captureTex.createView());
-        encoder.copyTextureToBuffer(
-          { texture: this.captureTex },
-          { buffer: this.captureBuffer, bytesPerRow: this.captureStride },
-          [this.width, this.height],
-        );
+      const shot = (this.capture ??= new CaptureTarget(this.device, this.canvasFormat));
+      shot.ensure(this.width, this.height);
+      if (shot.texture && shot.buffer) {
+        if (post && postSrc && this.post && this.depthView) this.post.finalInto(encoder, this.depthView, shot.texture.createView());
+        else runPass(shot.texture.createView());
+        encoder.copyTextureToBuffer({ texture: shot.texture }, { buffer: shot.buffer, bytesPerRow: shot.stride }, [shot.width, shot.height]);
         this.captureReady = true;
       }
       this.captureWanted = false;
     }
   }
 
-  private captureTex: GPUTexture | null = null;
-  private captureBuffer: GPUBuffer | null = null;
-  private captureStride = 0;
+  private capture: CaptureTarget | null = null;
   private captureWanted = false;
   private captureReady = false;
-
-  private ensureCapture(): void {
-    // bytesPerRow for a texture-to-buffer copy must be a multiple of 256.
-    const stride = Math.ceil((this.width * 4) / 256) * 256;
-    if (this.captureTex && this.captureStride === stride && this.captureBuffer) return;
-    this.captureTex?.destroy();
-    this.captureBuffer?.destroy();
-    this.captureStride = stride;
-    this.captureTex = this.device.createTexture({
-      label: 'capture',
-      size: [this.width, this.height],
-      format: this.canvasFormat,
-      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
-    });
-    this.captureBuffer = this.device.createBuffer({
-      label: 'capture readback',
-      size: stride * this.height,
-      usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
-    });
-  }
 
   async captureFrame(): Promise<CapturedFrame | null> {
     this.captureWanted = true;
@@ -4908,17 +4884,19 @@ export class WebgpuRenderer implements Renderer {
     for (let i = 0; i < 240 && !this.captureReady; i++) {
       await new Promise((r) => requestAnimationFrame(() => r(null)));
     }
-    if (!this.captureReady || !this.captureBuffer) return null;
+    const shot = this.capture;
+    if (!this.captureReady || !shot?.buffer) return null;
+    const { width, height, stride, buffer } = shot;
 
     await this.device.queue.onSubmittedWorkDone();
-    await this.captureBuffer.mapAsync(GPUMapMode.READ);
-    const src = new Uint8Array(this.captureBuffer.getMappedRange());
-    const rgba = new Uint8Array(this.width * this.height * 4);
+    await buffer.mapAsync(GPUMapMode.READ);
+    const src = new Uint8Array(buffer.getMappedRange());
+    const rgba = new Uint8Array(width * height * 4);
     const bgra = this.canvasFormat.startsWith('bgra');
-    for (let y = 0; y < this.height; y++) {
-      const row = y * this.captureStride;
-      const out = y * this.width * 4;
-      for (let x = 0; x < this.width; x++) {
+    for (let y = 0; y < height; y++) {
+      const row = y * stride;
+      const out = y * width * 4;
+      for (let x = 0; x < width; x++) {
         const s = row + x * 4;
         const d = out + x * 4;
         // The swapchain format is usually BGRA on Windows; normalise it.
@@ -4928,8 +4906,8 @@ export class WebgpuRenderer implements Renderer {
         rgba[d + 3] = src[s + 3];
       }
     }
-    this.captureBuffer.unmap();
-    return { width: this.width, height: this.height, rgba };
+    buffer.unmap();
+    return { width, height, rgba };
   }
 
   // ---------------------------------------------------------------- uniforms
@@ -6157,8 +6135,7 @@ export class WebgpuRenderer implements Renderer {
       set.scratch.destroy();
     }
     this.heatSets.clear();
-    this.captureTex?.destroy();
-    this.captureBuffer?.destroy();
+    this.capture?.destroy();
     this.fieldBuffer?.destroy();
     this.lutTexture.destroy();
     this.curveTexture.destroy();

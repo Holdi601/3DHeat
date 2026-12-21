@@ -77,6 +77,7 @@ describe('debrief', () => {
 
   it("writes no word over a ship for a gun's aim or a squadron coming and going (World of Warships)", () => {
     const names = ['turret', 'aim', 'unit_start', 'unit_end', 'death'];
+    expect(markedInView('gunfire')).toBe(false);
     const d = {
       count: 5,
       time: new Float32Array(5),

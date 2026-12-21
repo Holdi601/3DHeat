@@ -1,3 +1,5 @@
+import { detectFormat } from './sourcePreview';
+
 /**
  * How close to the expected row count still counts as a complete load.
  *
@@ -5,6 +7,15 @@
  * any of the real shortfalls seen - the one that prompted this was 81%.
  */
 const SHORTFALL_TOLERANCE = 0.95;
+
+/**
+ * Whether the files say how many rows they hold: a Parquet file's footer does, a CSV's lines near enough. A recording's
+ * or a track's count is guessed from its size before it is read (`measureSelection`), and a zipped one's by a factor of
+ * two and more: a mission of 34,282 rows, all of them loaded, read "53% missing".
+ */
+export function rowsKnown(files: readonly { name: string }[]): boolean {
+  return files.every((f) => ['parquet', 'csv'].includes(detectFormat(f.name)));
+}
 
 /**
  * Whether a load read materially fewer rows than its files hold. Rows that were

@@ -1,4 +1,4 @@
-import { readShort } from './shortfall';
+import { readShort, rowsKnown } from './shortfall';
 import { parquetMetadataAsync } from 'hyparquet';
 import { DatasetBuilder, mergeGeo, type SourceBlock } from './builder';
 import type { CoreBlockSink, StreamedLoad } from './native/blocks';
@@ -344,7 +344,7 @@ function finishIngest(
   // simply not offered as a filter: said only of a column the person ticked.
   const byHand = new Set(mapping.byHand ?? []);
   said.warnings = said.warnings.filter((w) => w.key !== COLUMN_DROPPED || byHand.has(String(w.values?.column)));
-  if (readShort({ expectedRows: opts.expectedRows ?? 0, loaded, rejected: builder.rejectedRows, stride, filteredRows: filtered.rows })) {
+  if ((failures.length > 0 || rowsKnown(opts.files)) && readShort({ expectedRows: opts.expectedRows ?? 0, loaded, rejected: builder.rejectedRows, stride, filteredRows: filtered.rows })) {
     const missing = expected - loaded;
     const values = {
       loaded: { int: loaded },

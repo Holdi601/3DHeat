@@ -261,7 +261,7 @@ const NOISY_EVENTS = /^(explosions?|flak|gun_?shots?|shots? ?fired|fire_?stop|re
  * flashes and fireballs, and a word over each would bury the units. A squadron's or
  * torpedo's `unit_start` / `unit_end` is seen by it appearing and going.
  */
-const DRAWN_EVENTS = /^(shots?|gun_?shots?|explosions?|flak|launch(es)?|hit(_\w+)?|fire_?(start|stop)|reload(ed)?|repair(ed)?|rearm(ed)?|bullet_?rearm|impact|unit_?(start|end))$/i;
+const DRAWN_EVENTS = /^(shots?|gun_?shots?|gun_?fire|explosions?|flak|launch(es)?|hit(_\w+)?|fire_?(start|stop)|reload(ed)?|repair(ed)?|rearm(ed)?|bullet_?rearm|impact|unit_?(start|end))$/i;
 
 /** Whether an event kind gets a floating label in the view. */
 export function markedInView(kind: string): boolean {
