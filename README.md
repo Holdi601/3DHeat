@@ -33,7 +33,7 @@ The viewer only reads files; a small tool per game makes them from your own inst
 
 | Game | Tool | Makes |
 |---|---|---|
-| Battlefield 6, 4, 1 | [3DHeat-Ext-Battlefield](https://github.com/Holdi601/3DHeat-Ext-Battlefield#quick-start-for-new-users) | levels |
+| Battlefield 6, 4, 1 | [3DHeat-Ext-Battlefield](https://github.com/Holdi601/3DHeat-Ext-Battlefield#quick-start-for-new-users) | levels, vehicle and soldier models |
 | Counter-Strike 2 | [3DHeat-CS2](https://github.com/Holdi601/3DHeat-CS2#quick-start-for-new-users) | matches from demos, maps |
 | War Thunder | [3DHeat-Ext-WarThunder](https://github.com/Holdi601/3DHeat-Ext-WarThunder#quick-start-for-new-users) | matches from replays, levels |
 | World of Tanks / World of Warships | [3DHeat-Ext-WoT](https://github.com/Holdi601/3DHeat-Ext-WoT#quick-start-for-new-users), [3DHeat-Ext-WoWs](https://github.com/Holdi601/3DHeat-Ext-WoWs#quick-start-for-new-users) | matches from replays |
@@ -43,7 +43,7 @@ The viewer only reads files; a small tool per game makes them from your own inst
 | Squad | [3DHeat-Ext-Squad](https://github.com/Holdi601/3DHeat-Ext-Squad#quick-start-for-new-users) | matches from server demos |
 | League of Legends, VALORANT | [3DHeat-Ext-Riot](https://github.com/Holdi601/3DHeat-Ext-Riot#quick-start-for-new-users) | match numbers from replays |
 | DCS World, IL-2 Great Battles | [3DHeat-Ext-DCS](https://github.com/Holdi601/3DHeat-Ext-DCS#quick-start-for-new-users), [3DHeat-Ext-IL2](https://github.com/Holdi601/3DHeat-Ext-IL2#quick-start-for-new-users) | terrains |
-| Arma Reforger | [3DHeat-Ext-Reforger](https://github.com/Holdi601/3DHeat-Ext-Reforger#quick-start-for-new-users) | worlds |
+| Arma Reforger | [3DHeat-Ext-Reforger](https://github.com/Holdi601/3DHeat-Ext-Reforger#quick-start-for-new-users) | worlds, vehicle and soldier models |
 | Forza, BeamNG.drive, Assetto Corsa Rally, Assetto Corsa, ACC, AC EVO | [3DHeat-GameCapture](https://github.com/Holdi601/3DHeat-GameCapture#quick-start-for-new-users) records laps; [3DHeat-Ext-Forza](https://github.com/Holdi601/3DHeat-Ext-Forza#quick-start-for-new-users), [3DHeat-Ext-BeamNG](https://github.com/Holdi601/3DHeat-Ext-BeamNG#quick-start-for-new-users), [3DHeat-Ext-ACRally](https://github.com/Holdi601/3DHeat-Ext-ACRally#quick-start-for-new-users), [3DHeat-Ext-AssettoCorsa](https://github.com/Holdi601/3DHeat-Ext-AssettoCorsa), [3DHeat-Ext-ACC](https://github.com/Holdi601/3DHeat-Ext-ACC), [3DHeat-Ext-ACEvo](https://github.com/Holdi601/3DHeat-Ext-ACEvo) build the course round them | laps, courses |
 | Many games, in the background | [3DHeat-Watcher](https://github.com/Holdi601/3DHeat-Watcher#quick-start-for-new-users) | sessions from telemetry, logs and replays |
 | Unreal and other engines | [3DHeat-UnrealExporter](https://github.com/Holdi601/3DHeat-UnrealExporter#quick-start-for-new-users), [3DHeat-GameFiles](https://github.com/Holdi601/3DHeat-GameFiles#quick-start-for-new-users) | levels |
