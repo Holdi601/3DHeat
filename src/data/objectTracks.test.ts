@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Dictionary } from './growable';
-import { dropObjectJunk, splitObjectTracks } from './objectTracks';
+import { dropObjectJunk, splitObjectTracks, splitSecondBodies } from './objectTracks';
 
 describe('object tracks', () => {
   it('gives each drone and gadget of a player a track of its own and keeps the body on the player', () => {
@@ -23,6 +23,34 @@ describe('object tracks', () => {
     expect(made).toBe(3);
     const names = Array.from(ids, (i) => persons.labels[i]);
     expect(names).toEqual(['Ash', 'Ash · drone 1', 'Ash · drone 2', 'Ash', 'Ash · drone 1', 'Mute · gadget 1', 'Mute']);
+  });
+
+  it('gives a second body a player drives at the same time a track of its own, not bodies one after another', () => {
+    const persons = new Dictionary();
+    const sko = persons.intern('Sko');
+    const ela = persons.intern('Ela');
+    const pawns = ['operator', 'drone'];
+    // Sko: two shells over the same round (11 the more rows, 12), then a new body next round (13); her drone;
+    // Ela: a body a round, one after another.
+    const rows: [number, number, number, number][] = [
+      [sko, 0, 11, 0], [sko, 0, 12, 1], [sko, 0, 11, 2], [sko, 0, 12, 3], [sko, 0, 11, 4], [sko, 1, 900, 2],
+      [sko, 0, 13, 10], [sko, 0, 13, 11],
+      [ela, 0, 21, 0], [ela, 0, 21, 4], [ela, 0, 22, 10], [ela, 0, 22, 11],
+    ];
+    const ids = Uint32Array.from(rows.map((r) => r[0]));
+    const made = splitSecondBodies(ids, persons, Uint32Array.from(rows.map((r) => r[1])), pawns, Float64Array.from(rows.map((r) => r[2])), Float64Array.from(rows.map((r) => r[3])));
+    expect(made).toBe(1);
+    const names = Array.from(ids, (i) => persons.labels[i]);
+    expect(names).toEqual(['Sko', 'Sko · body 2', 'Sko', 'Sko · body 2', 'Sko', 'Sko', 'Sko', 'Sko', 'Ela', 'Ela', 'Ela', 'Ela']);
+  });
+
+  it('keeps one player\'s bodies in two matches of a table together', () => {
+    const persons = new Dictionary();
+    const p = persons.intern('P');
+    const ids = Uint32Array.from([p, p, p, p]);
+    const made = splitSecondBodies(ids, persons, new Uint32Array(4), ['operator'], Float64Array.from([1, 2, 1, 2]), Float64Array.from([0, 5, 0, 5]), Uint32Array.from([0, 1, 0, 1]));
+    expect(made).toBe(0);
+    expect(Array.from(ids)).toEqual([p, p, p, p]);
   });
 
   it('leaves a table without objects as it is', () => {

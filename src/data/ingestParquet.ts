@@ -13,7 +13,7 @@ import {
 } from './ingest';
 import { msg, MsgError } from './msg';
 import { geoOfHints, parseHints } from './automap';
-import { dropObjectJunk, splitObjectTracks } from './objectTracks';
+import { dropObjectJunk, splitObjectTracks, splitSecondBodies } from './objectTracks';
 import { fillFlatHeights, HOW_COLUMN, splitUnitTracks, UNIT_COLUMN, UNIT_KIND_COLUMN, UNIT_TYPE_COLUMN } from './unitTracks';
 import { asyncBufferFromFile, readParquetColumns, type ColumnRequest } from './parquet';
 import { activeClauses, emptySourceBlock, readSelectedColumns, selectRows, type RowFilterClause, type RowSelection } from './rowFilter';
@@ -228,6 +228,8 @@ export async function ingestParquet(
       ? timeFromNumbers(timeRaw, timeUnit, n)
       : null;
   const { yaw, pitch } = buildLookFrom(mapping, n, { yawRaw, pitchRaw, dirX, dirY, dirZ });
+  // A player with two bodies at once (a Siege operator's two shells): the second one a track of its own.
+  if (split && objects && person && time) splitSecondBodies(person.ids, person.dict, objects.pawn.ids, objects.pawn.dict.labels, objects.entity, time, session?.ids ?? null);
   // A player's things whose rows are no places (older Siege conversions): dropped with the rows that have no position.
   if (split && objects && person) {
     dropObjectJunk({ personIds: person.ids, pawnIds: objects.pawn.ids, pawnLabels: objects.pawn.dict.labels, sessionIds: session?.ids ?? null, time, px, py, pz, units: mapping.axes.scale || 1 });

@@ -51,6 +51,59 @@ export function splitObjectTracks(personIds: Uint32Array, persons: Dictionary, p
   return tracks.size;
 }
 
+/**
+ * A player with two bodies at once - a Siege operator who drives two shells (Skopos) - logs both under the
+ * player's name, told apart only by `entity`. Read as one track the player is in two places in the same instant,
+ * so the whole player was played back as single samples, without a trail. A body whose time span overlaps one
+ * of the same player's with more rows gets a track of its own: "Name · body 2". Bodies one after another (a
+ * new one each round) stay the player's, and so do the bodies of other matches (`sessionIds`) of a table.
+ * Returns how many tracks were made.
+ */
+export function splitSecondBodies(personIds: Uint32Array, persons: Dictionary, pawnIds: Uint32Array, pawnLabels: readonly string[], entity: Float64Array, time: Float64Array | Float32Array, sessionIds: Uint32Array | null = null): number {
+  const isObject = pawnLabels.map((l) => OBJECT.test(l.trim()));
+  // Each body's rows, first and last time, by owner and match.
+  const bodies = new Map<string, Map<number, { rows: number; first: number; last: number }>>();
+  const n = personIds.length;
+  for (let r = 0; r < n; r++) {
+    if (isObject[pawnIds[r]]) continue;
+    const e = entity[r];
+    const t = time[r];
+    if (!Number.isFinite(e) || !Number.isFinite(t)) continue;
+    const key = sessionIds ? `${personIds[r]}\u0001${sessionIds[r]}` : `${personIds[r]}`;
+    let of = bodies.get(key);
+    if (!of) bodies.set(key, (of = new Map()));
+    const b = of.get(e);
+    if (!b) of.set(e, { rows: 1, first: t, last: t });
+    else {
+      b.rows++;
+      if (t < b.first) b.first = t;
+      if (t > b.last) b.last = t;
+    }
+  }
+  // Owner and body -> the body's own track.
+  const moved = new Map<string, number>();
+  for (const [key, of] of bodies) {
+    if (of.size < 2) continue;
+    const owner = Number(key.split('\u0001')[0]);
+    const list = [...of.entries()].sort((a, b) => b[1].rows - a[1].rows);
+    let k = 1;
+    for (let i = 1; i < list.length; i++) {
+      const [e, b] = list[i];
+      const overlaps = list.some(([, o], j) => j < i && b.first < o.last && o.first < b.last);
+      if (!overlaps) continue;
+      const name = persons.labels[owner] ?? '';
+      moved.set(`${owner}\u0001${e}`, persons.intern(`${name ? `${name} · ` : ''}body ${++k}`));
+    }
+  }
+  if (!moved.size) return 0;
+  for (let r = 0; r < n; r++) {
+    if (isObject[pawnIds[r]]) continue;
+    const id = moved.get(`${personIds[r]}\u0001${entity[r]}`);
+    if (id !== undefined) personIds[r] = id;
+  }
+  return moved.size;
+}
+
 /** Metres the level's extent (from the bodies) is widened by around and up and down, as the Siege reader does. */
 export const JUNK_MARGIN_XZ = 25;
 export const JUNK_MARGIN_UP = 12;
