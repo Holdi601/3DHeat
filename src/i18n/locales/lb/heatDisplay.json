@@ -53,5 +53,6 @@
   "heat.display.memory": "Gitter fir Faarf a Wollek: {bytes}",
   "heat.display.bricksBuilding": "D'Wollek gëtt aus all Zeilen gebaut: {pct}",
   "heat.display.bricksNoHeight": "Dës Datei huet keng Héichtekolonn, dofir gëtt et keng Wollek. D'Hëtzt bleift flaach.",
-  "heat.display.bricksNeedGpu": "Eng Wollek aus all Zeilen brauch WebGPU. Hei bleift d'Hëtzt flaach."
+  "heat.display.bricksNeedGpu": "Eng Wollek aus all Zeilen brauch WebGPU. Hei bleift d'Hëtzt flaach.",
+  "heat.display.barsLegendWidth": "Each bar is {value} wide"
 }

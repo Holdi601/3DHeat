@@ -9,7 +9,7 @@
  */
 
 import { COMPOSITE_WGSL } from './shaders';
-import { barLayout, barLogRange, barTallest, barVerts, BARS_MAX, COLUMN_GAP, HALO_SCALE, type BarLayout } from '../worldBars';
+import { barLayout, barLogRange, barTallest, barVerts, BARS_LISTED, BARS_MAX, COLUMN_GAP, HALO_SCALE, type BarLayout } from '../worldBars';
 import { GPU_DEPTH_CLEAR } from '../depth';
 import type { FrameParams } from '../types';
 import type { WorldGrid, WorldHeatDraw } from '../worldHeat';
@@ -35,7 +35,8 @@ struct BarsFold {
   dims : vec4<u32>,
   // bars across x, bars across z, 1 when every bar stands on the ground height, 1 for hexagons
   bars : vec4<u32>,
-  // the ground's height (relative to the grid's bottom), the most a bar sinks to its floor, 0, 0
+  // the ground's height (relative to the grid's bottom), the most a bar sinks to its floor, 1 when a cell's layers
+  // are added (rows counted in their own cell) rather than its hottest taken (stamped shapes reach several), 0
   ys : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> bp : BarsFold;
@@ -100,11 +101,13 @@ fn csBars(@builtin(global_invocation_id) g : vec3<u32>) {
       var m = 0.0;
       var mj = 0u;
       var mv = vec4<f32>(0.0);
+      var all = vec4<f32>(0.0);
       for (var j = 0u; j < bp.dims.y; j++) {
         let f = textureLoad(field, vec3<i32>(i32(x), i32(j), i32(z)), 0);
+        all += f;
         if (abs(f.r) > m) { m = abs(f.r); mj = j; mv = f; }
       }
-      sum += mv;
+      sum += select(mv, all, bp.ys.z > 0.5);
       n += 1.0;
       if (m > best) { best = m; bx = x; bz = z; bj = mj; }
     }
@@ -127,7 +130,8 @@ fn csBars(@builtin(global_invocation_id) g : vec3<u32>) {
     base = ys / max(ws, 1e-20) - min(0.5 * (edges[bj + 1u] - edges[bj]), bp.ys.y);
   }
   let i = atomicAdd(&args[1], 1u);
-  bars[i] = Bar(v, base, g.x + g.y * bp.bars.x, 0u, 0u);
+  // Past the list's room (BARS_LISTED) a bar is not kept; the draw skips instances past it.
+  if (i < arrayLength(&bars)) { bars[i] = Bar(v, base, g.x + g.y * bp.bars.x, 0u, 0u); }
 }
 `;
 
@@ -168,8 +172,6 @@ struct BarsView {
 @group(0) @binding(3) var lutSamp : sampler;
 // The scene's depth: a bar behind the level is cut away a pixel at a time (the bars' own depth is multisampled).
 @group(0) @binding(4) var sceneDepth : texture_depth_2d;
-// Every bar's mean density, empty ones too (the fold's meter): a far bar takes its neighbours' mean height.
-@group(0) @binding(5) var barGrid : texture_2d<f32>;
 
 struct VOut {
   @builtin(position) pos : vec4<f32>,
@@ -214,28 +216,13 @@ fn heightOf(v : f32) -> f32 {
   return clamp(k, 0.0, 1.0);
 }
 
-// A bar's neighbour's height; off the grid counts as empty.
-fn heightAt(x : i32, z : i32) -> f32 {
-  let d = vec2<i32>(textureDimensions(barGrid));
-  if (x < 0 || z < 0 || x >= d.x || z >= d.y) { return 0.0; }
-  return heightOf(textureLoad(barGrid, vec2<i32>(x, z), 0).r);
-}
-
-// The mean height of a bar and its ring: six round a hexagon (odd rows half a bar right), eight round a square.
-fn ringHeight(x : i32, z : i32, own : f32) -> f32 {
-  var sum = own + heightAt(x - 1, z) + heightAt(x + 1, z);
-  if (bv.shape.x > 0.5) {
-    let o = select(-1, 0, (z & 1) == 1);
-    sum += heightAt(x + o, z - 1) + heightAt(x + o + 1, z - 1) + heightAt(x + o, z + 1) + heightAt(x + o + 1, z + 1);
-    return sum / 7.0;
-  }
-  sum += heightAt(x - 1, z - 1) + heightAt(x, z - 1) + heightAt(x + 1, z - 1) + heightAt(x - 1, z + 1) + heightAt(x, z + 1) + heightAt(x + 1, z + 1);
-  return sum / 9.0;
-}
-
 @vertex
 fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) -> VOut {
   var out : VOut;
+  if (iid >= arrayLength(&bars)) {
+    out.pos = vec4<f32>(0.0, 0.0, -1.0, 1.0);
+    return out;
+  }
   let b = bars[iid];
   let cell = b.cell;
   let nx = max(1u, u32(bv.shape.w));
@@ -251,15 +238,9 @@ fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) 
   // composite's response: its saturating curve put the full height at two thirds of the colours, so every bar
   // past it stood equally tall (2026-12-06).
   let k = abs(b.v.r * bv.look.x) / max(bv.look.y, 1e-6);
-  var hf = heightOf(b.v.r);
-  // A bar only a few pixels across stands on pixels it partly covers, beside neighbours of other heights: as the
-  // camera moves, tops and sides trade pixels and a far field of bars shimmers - more so on a log scale, where the
-  // sparse edges of the heat stand tall too. So from 6 pixels across down to 2.5 a bar takes on the mean height of
-  // its ring of neighbours (an empty one counting 0): the detail filtered to what the pixels can hold, smoothly with
-  // the distance, never a jump (2026-12-07).
-  let bpx = w / max(max((bv.viewProj * vec4<f32>(c.x, foot, c.y, 1.0)).w, 0.0) * bv.px.x, 1e-9);
-  let lod = 1.0 - smoothstep(2.5, 6.0, bpx);
-  if (lod > 0.0) { hf = mix(hf, ringHeight(i32(col), i32(rowI), hf), lod); }
+  // Its height from its own value alone, the same at every distance: nothing of the camera changes a bar's shape
+  // (a far bar used to take its neighbours' mean height, so bars grew and sank as the camera zoomed; 2026-12-20).
+  let hf = heightOf(b.v.r);
   var t = hf;
   if (bv.look2.x > 0.0 && k > 1e-4) { t = mix(bv.look2.x, 1.0, hf); }
   let h = hf * bv.shape.y * bv.look2.w;
@@ -275,9 +256,8 @@ fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) 
   // thinner than a pixel comes and goes between pixels as the camera moves.
   let cw = (bv.viewProj * vec4<f32>(c.x, foot + 0.5 * h, c.y, 1.0)).w;
   let least = 0.5 * max(cw, 0.0) * bv.px.x * bv.px.y;
-  // The gap between bars closes as it gets under two pixels: a gap a pixel wide falls between the samples one frame
-  // and on them the next, and over a field of small glowing bars that shimmers as the camera moves (2026-12-06).
-  let gap = GAP * smoothstep(0.75, 2.0, w * GAP / max(max(cw, 0.0) * bv.px.x, 1e-9));
+  // A fixed share of the width (COLUMN_GAP): the edges stay on the lattice at every distance.
+  let gap = GAP;
   var local = vec3<f32>(0.0);
   var n = vec3<f32>(0.0, 1.0, 0.0);
   var face = vec2<f32>(0.5);
@@ -476,7 +456,9 @@ export function barsFold(g: WorldGrid, lay: BarLayout, d: WorldHeatDraw): ArrayB
   u[6] = ground !== null ? 1 : 0;
   u[7] = lay.hex ? 1 : 0;
   f[8] = ground !== null ? ground - g.yEdges[0] : 0;
-  f[9] = d.radius * 0.5;
+  f[9] = (g.bar?.width ?? d.radius) * 0.5;
+  // Rows counted in their own cell (a bar grid, not stamped): every layer of a cell is its rows.
+  f[10] = g.bar && !d.stamp ? 1 : 0;
   return buf;
 }
 
@@ -586,9 +568,10 @@ export class GpuBars {
     const lay = barLayout(g, d.radius, BARS_MAX, (d.bars?.style ?? 'hexagons') === 'hexagons');
     this.layout = lay;
     const count = lay.nx * lay.nz;
-    if (!this.list || this.list.size < count * BAR_BYTES) {
+    const listed = Math.min(count, BARS_LISTED);
+    if (!this.list || this.list.size < listed * BAR_BYTES) {
       this.list?.destroy();
-      this.list = dev.createBuffer({ label: 'bars', size: Math.max(64, count * BAR_BYTES), usage: GPUBufferUsage.STORAGE });
+      this.list = dev.createBuffer({ label: 'bars', size: Math.max(64, listed * BAR_BYTES), usage: GPUBufferUsage.STORAGE });
       this.key = '';
     }
     if (!this.meter || this.meter.width !== lay.nx || this.meter.height !== lay.nz) {
@@ -660,7 +643,7 @@ export class GpuBars {
     }
     const verts = barVerts(d.bars?.style ?? 'hexagons');
     const ground = d.bars?.ground ?? null;
-    const key = [field.id, lay.k, lay.nx, lay.nz, lay.hex ? 'h' : 's', ground ?? '', d.radius].join('|');
+    const key = [field.id, lay.k, lay.nx, lay.nz, lay.hex ? 'h' : 's', ground ?? '', g.bar?.width ?? d.radius, g.bar && !d.stamp ? 1 : 0].join('|');
     if (key !== this.key) {
       this.key = key;
       this.verts = verts;
@@ -709,7 +692,6 @@ export class GpuBars {
           { binding: 2, resource: lut },
           { binding: 3, resource: lutSampler },
           { binding: 4, resource: sceneDepth },
-          { binding: 5, resource: this.meter!.createView() },
         ],
       }),
     );

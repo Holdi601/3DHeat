@@ -28,6 +28,7 @@ uniform sampler2D uField;
 uniform ivec4 uDims;   // field cells across x, layers, cells across z, the atlas's tiles across
 uniform vec4  uYs;     // the ground's height (unused here), the most a bar sinks, a layer's thickness, 1 when even
 uniform vec4  uEdges[${EDGE_VEC4S}];  // the layers' edges relative to the bottom, uneven layers only
+uniform int   uSum;    // 1: a cell's layers added (rows counted in their own cell), else its hottest layer (see the WGSL)
 layout(location = 0) out vec4 outTop;
 layout(location = 1) out vec4 outAt;
 
@@ -41,8 +42,10 @@ void main() {
   float m = 0.0;
   int mj = 0;
   vec4 mv = vec4(0.0);
+  vec4 all = vec4(0.0);
   for (int j = 0; j < uDims.y; j++) {
     vec4 f = cellAt(c.x, j, c.y);
+    all += f;
     if (abs(f.r) > m) { m = abs(f.r); mj = j; mv = f; }
   }
   // Where its heat stands: the hottest layer's middle, pulled towards the neighbour holding more, down to its floor.
@@ -54,7 +57,7 @@ void main() {
     ys += a * 0.5 * (edge(j) + edge(j + 1));
   }
   float base = ys / max(ws, 1e-20) - min(0.5 * (edge(mj + 1) - edge(mj)), uYs.y);
-  outTop = mv;
+  outTop = uSum == 1 ? all : mv;
   outAt = vec4(m, base, 0.0, 0.0);
 }
 `;
@@ -169,23 +172,6 @@ float heightOf(float v) {
   float lr = max(uGlow.w, 1.0);
   return uGlow.z > 0.5 ? clamp(log(1.0 + k * lr) / log(1.0 + lr), 0.0, 1.0) : clamp(k, 0.0, 1.0);
 }
-float heightAt(ivec2 p) {
-  ivec2 d = textureSize(uBars, 0);
-  if (p.x < 0 || p.y < 0 || p.x >= d.x || p.y >= d.y) return 0.0;
-  return heightOf(texelFetch(uBars, p, 0).r);
-}
-// The mean height of a bar and its ring: six round a hexagon (odd rows half a bar right), eight round a square.
-float ringHeight(ivec2 b, float own) {
-  float sum = own + heightAt(b + ivec2(-1, 0)) + heightAt(b + ivec2(1, 0));
-  if (uShape.x > 0.5) {
-    int o = (b.y & 1) == 1 ? 0 : -1;
-    sum += heightAt(b + ivec2(o, -1)) + heightAt(b + ivec2(o + 1, -1)) + heightAt(b + ivec2(o, 1)) + heightAt(b + ivec2(o + 1, 1));
-    return sum / 7.0;
-  }
-  sum += heightAt(b + ivec2(-1, -1)) + heightAt(b + ivec2(0, -1)) + heightAt(b + ivec2(1, -1)) + heightAt(b + ivec2(-1, 1)) + heightAt(b + ivec2(0, 1)) + heightAt(b + ivec2(1, 1));
-  return sum / 9.0;
-}
-
 vec3 rampColour(vec4 hv, float t) {
   float row = (uLook.z > 0.5 && hv.r < 0.0) ? 0.75 : 0.25;
   vec3 rgb = textureLod(uLut, vec2(t, row), 0.0).rgb;
@@ -204,20 +190,16 @@ void main() {
   float foot = uOrigin.y + texelFetch(uAt, bc, 0).y;
   // Height and colour on one scale (see the WGSL copy): straight from the heat or on a log scale of it.
   float k = abs(hv.r * uLook.x) / max(uLook.y, 1e-6);
+  // Its height from its own value alone, the same at every distance (see the WGSL copy).
   float hf = heightOf(hv.r);
   vec2 c0 = uOrigin.xz + (vec2(bc) + 0.5) * uOrigin.w;
-  // From 6 pixels across down to 2.5 a bar takes on its ring's mean height (see the WGSL copy).
-  float bpx = uOrigin.w / max(max((uViewProj * vec4(c0.x, foot, c0.y, 1.0)).w, 0.0) * uPx.x, 1e-9);
-  float lod = 1.0 - smoothstep(2.5, 6.0, bpx);
-  if (lod > 0.0) hf = mix(hf, ringHeight(bc, hf), lod);
   float t = (uLook2.x > 0.0 && k > 1e-4) ? mix(uLook2.x, 1.0, hf) : hf;
   float h = hf * uShape.y * uLook2.w;
   // A pixel at the bar's distance: no bar thinner than the least width (see the WGSL copy).
   float cw = max((uViewProj * vec4(c0.x, foot + 0.5 * h, c0.y, 1.0)).w, 0.0);
   float least = 0.5 * cw * uPx.x * uPx.y;
-  // The gap between bars closes as it gets under two pixels: a gap a pixel wide falls between the samples one frame
-  // and on them the next, and over a field of small glowing bars that shimmers as the camera moves (2026-12-06).
-  float gap = GAP * smoothstep(0.75, 2.0, uOrigin.w * GAP / max(cw * uPx.x, 1e-9));
+  // A fixed share of the width (COLUMN_GAP): the edges stay on the lattice at every distance.
+  float gap = GAP;
   float alpha = textureLod(uLut, vec2(t, (uLook.z > 0.5 && hv.r < 0.0) ? 0.75 : 0.25), 0.0).a;
   vTeam = vec4(0.0);
   vNormal = vec4(0.0, 1.0, 0.0, 0.25);
@@ -553,7 +535,7 @@ export class GlBars {
     this.layout = lay;
     if (!this.ensureFold(lay) || !this.ensureTarget(width, height)) return false;
     const ground = d.bars?.ground ?? null;
-    const key = [field.id, lay.k, lay.nx, lay.nz, lay.hex ? 'h' : 's', ground ?? '', d.radius].join('|');
+    const key = [field.id, lay.k, lay.nx, lay.nz, lay.hex ? 'h' : 's', ground ?? '', g.bar?.width ?? d.radius, g.bar && !d.stamp ? 1 : 0].join('|');
     gl.disable(gl.BLEND);
     gl.disable(gl.SCISSOR_TEST);
     gl.colorMask(true, true, true, true);
@@ -570,7 +552,9 @@ export class GlBars {
       const cd = c.loc('uDims');
       if (cd) gl.uniform4i(cd, g.nx, g.ny, g.nz, field.tx);
       const thick = g.ny > 0 ? (g.yEdges[g.ny] - g.yEdges[0]) / g.ny : 1;
-      c.f4('uYs', 0, d.radius * 0.5, thick, g.uniformY ? 1 : 0);
+      c.f4('uYs', 0, (g.bar?.width ?? d.radius) * 0.5, thick, g.uniformY ? 1 : 0);
+      // A bar grid's rows were each counted in their own cell: a cell is every layer's sum.
+      c.i1('uSum', g.bar && !d.stamp ? 1 : 0);
       this.edges.fill(0);
       if (!g.uniformY) for (let i = 0; i <= g.ny && i < this.edges.length; i++) this.edges[i] = g.yEdges[i] - g.yEdges[0];
       const e = c.loc('uEdges[0]') ?? c.loc('uEdges');

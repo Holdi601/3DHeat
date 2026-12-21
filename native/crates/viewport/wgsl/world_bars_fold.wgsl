@@ -14,7 +14,8 @@ struct BarsFold {
   dims : vec4<u32>,
   // bars across x, bars across z, 1 when every bar stands on the ground height, 1 for hexagons
   bars : vec4<u32>,
-  // the ground's height (relative to the grid's bottom), the most a bar sinks to its floor, 0, 0
+  // the ground's height (relative to the grid's bottom), the most a bar sinks to its floor, 1 when a cell's layers
+  // are added (rows counted in their own cell) rather than its hottest taken (stamped shapes reach several), 0
   ys : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> bp : BarsFold;
@@ -79,11 +80,13 @@ fn csBars(@builtin(global_invocation_id) g : vec3<u32>) {
       var m = 0.0;
       var mj = 0u;
       var mv = vec4<f32>(0.0);
+      var all = vec4<f32>(0.0);
       for (var j = 0u; j < bp.dims.y; j++) {
         let f = textureLoad(field, vec3<i32>(i32(x), i32(j), i32(z)), 0);
+        all += f;
         if (abs(f.r) > m) { m = abs(f.r); mj = j; mv = f; }
       }
-      sum += mv;
+      sum += select(mv, all, bp.ys.z > 0.5);
       n += 1.0;
       if (m > best) { best = m; bx = x; bz = z; bj = mj; }
     }
@@ -106,5 +109,6 @@ fn csBars(@builtin(global_invocation_id) g : vec3<u32>) {
     base = ys / max(ws, 1e-20) - min(0.5 * (edges[bj + 1u] - edges[bj]), bp.ys.y);
   }
   let i = atomicAdd(&args[1], 1u);
-  bars[i] = Bar(v, base, g.x + g.y * bp.bars.x, 0u, 0u);
+  // Past the list's room (BARS_LISTED) a bar is not kept; the draw skips instances past it.
+  if (i < arrayLength(&bars)) { bars[i] = Bar(v, base, g.x + g.y * bp.bars.x, 0u, 0u); }
 }

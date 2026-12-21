@@ -14,6 +14,8 @@
  * at the keyboard's repeat rate; Shift makes the steps bigger.
  */
 
+import { stepBarSize } from '../render/barSize';
+import { barWidth } from '../render/worldBars';
 import { datasetCapabilities, modeBlockedReason, splitHasTwoSides } from '../data/validate';
 import { num, t } from '../i18n';
 import type { Engine } from '../render/engine';
@@ -76,7 +78,18 @@ function scaleHeat(field: 'radius' | 'saturation', f: number, lo: number, hi: nu
 
 /** The value keys: a step of 1 is a press, Shift's is bigger; `amount` is a fraction of a step while held. */
 const VALUES: Record<string, ValueKey> = {
-  radius: { step: (d, a) => scaleHeat('radius', Math.pow(1.08, d * a), 0.05, 50_000) },
+  radius: {
+    // Showing bars, the same keys set the bars' width: a press one step of the 1-1.25-1.5-2 series (Shift five),
+    // held a smooth change a frame (render/barSize.ts).
+    step: (d, a) => {
+      const st = useStore.getState();
+      if (st.heat.display !== 'bars') return scaleHeat('radius', Math.pow(1.08, d * a), 0.05, 50_000);
+      const w = barWidth(st.heat);
+      const v = a >= 1 ? stepBarSize(w, d, Math.round(a)) : clamp(w * Math.pow(1.08, d * a), 0.01, 50_000);
+      st.patchHeat({ barSize: v });
+      say(t('shell.value.barSize', { value: lengthText(v) }));
+    },
+  },
   maxHeat: { step: (d, a) => scaleHeat('saturation', Math.pow(1.1, d * a), 0.1, 1e7) },
   minHeat: {
     step: (d, a) => {

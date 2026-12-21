@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { barArea, barHeightInverse, barHeightOf, barLayout, barLogRange, barOneRow, barTallest, barVerts, barWidth, BARS_MAX, collapseBars, COLUMN_VERTS, hexCentre, hexOf, HEX_VERTS, worldRadiusFor } from './worldBars';
-import { worldHeatKind, WorldHeatFrames, type WorldFrameInput } from './worldHeat';
+import { BAR_CELLS, chooseBarGrid, kernelMass, niceWidthUp, worldHeatKind, WorldHeatFrames, type WorldFrameInput } from './worldHeat';
 
 const grid = (nx: number, ny: number, nz: number, edges?: number[]) => ({
   nx,
@@ -137,40 +137,142 @@ describe('bars as a world heat kind', () => {
     expect(worldHeatKind('bars', true, 'heat-simple', false, true, true)).toBeNull();
     expect(worldHeatKind('bars', true, 'team', false, false, true)).toBeNull();
   });
-  it("shares the paint's grid, so switching between them keeps the field", () => {
+  const input = (kind: 'surface' | 'bars', over: Partial<WorldFrameInput> = {}): WorldFrameInput => ({
+    kind,
+    projectDown: false,
+    dataset: {
+      id: 'd',
+      count: 8,
+      bounds: { minX: 0.37, maxX: 100, minY: 0, maxY: 10, minZ: -3.2, maxZ: 100 },
+      py: new Float32Array(8),
+    },
+    radius: 5,
+    kernel: { centre: 1, edge: 0, falloff: 1, smooth: false, curve: null },
+    kernelKey: 'k',
+    channels: 1,
+    stamp: false,
+    sig: 's',
+    windowKey: 'w',
+    rowLo: 0,
+    rowHi: 8,
+    growing: false,
+    now: 0,
+    weight: 1,
+    budgetBytes: 64 * 1024 * 1024,
+    limits: { maxBinding: 1 << 30, max3D: 2048 },
+    volume: { opacity: 1, band: null, slab: null },
+    bars: { style: 'hexagons', height: 1, sharpness: 2, ground: null },
+    ...over,
+  });
+  // 2026-12-20: bars have a grid of their own, laid on the bar lattice (`chooseBarGrid`), not the paint's.
+  it('a grid of their own, each row counted in its own cell', () => {
     const f = new WorldHeatFrames();
-    const input = (kind: 'surface' | 'bars'): WorldFrameInput => ({
-      kind,
-      projectDown: false,
-      dataset: {
-        id: 'd',
-        count: 8,
-        bounds: { minX: 0, maxX: 100, minY: 0, maxY: 10, minZ: 0, maxZ: 100 },
-        py: new Float32Array(8),
-      },
-      radius: 5,
-      kernel: { centre: 1, edge: 0, falloff: 1, smooth: false, curve: null },
-      kernelKey: 'k',
-      channels: 1,
-      stamp: false,
-      sig: 's',
-      windowKey: 'w',
-      rowLo: 0,
-      rowHi: 8,
-      growing: false,
-      now: 0,
-      weight: 1,
-      budgetBytes: 64 * 1024 * 1024,
-      limits: { maxBinding: 1 << 30, max3D: 2048 },
-      volume: { opacity: 1, band: null, slab: null },
-      bars: { style: 'hexagons', height: 1, sharpness: 2, ground: null },
-    });
     const a = f.frame(input('surface'), () => []);
     expect(a.draw.bars).toBeNull();
     const b = f.frame(input('bars'), () => []);
-    expect(b.draw.gridKey).toBe(a.draw.gridKey);
-    expect(b.draw.reset).toBe(false);
+    expect(b.draw.gridKey).not.toBe(a.draw.gridKey);
     expect(b.draw.bars?.style).toBe('hexagons');
+    expect(b.draw.grid.bar).toEqual({ width: 5, k: BAR_CELLS, hex: true });
+    // A few rows are not stamped (they would spread over the neighbours' bars): one tap, the spot's mass over a cell.
+    expect(b.draw.stamp).toBe(false);
+    expect(b.draw.fold.T).toBe(0);
+    expect(b.draw.fold.TY).toBe(0);
+    const m = kernelMass({ centre: 1, edge: 0, falloff: 1, smooth: false, curve: null }) * 25;
+    expect(b.draw.fold.xz[0]).toBeCloseTo(m / (b.draw.grid.cell * b.draw.grid.cell), 5);
+    // Wedges and line heat still stamp their shapes.
+    expect(new WorldHeatFrames().frame(input('bars', { stamp: true }), () => []).draw.stamp).toBe(true);
+  });
+  it('a window growing past the sparse limit keeps the bars as they are made', () => {
+    const f = new WorldHeatFrames();
+    const few = f.frame(input('bars', { rowHi: 1000 }), () => []);
+    const many = f.frame(input('bars', { rowHi: 5_000_000 }), () => []);
+    expect(many.draw.gridKey).toBe(few.draw.gridKey);
+    expect(many.draw.grid).toBe(few.draw.grid);
+  });
+});
+
+describe('the bar lattice is fixed in the world (2026-12-20)', () => {
+  const opts = (minX: number, minZ: number, width: number, hex: boolean, maxCells = 64 * 1024 * 1024) => ({
+    bounds: { minX, maxX: minX + 400, minY: 0, maxY: 20, minZ, maxZ: minZ + 300 },
+    width,
+    hex,
+    maxCells,
+    max3D: 2048,
+    maxBars: BARS_MAX,
+  });
+  it('the corner is on the lattice anchored at the origin, the bar exactly as wide as asked', () => {
+    for (const hex of [false, true]) {
+      for (const [x, z] of [
+        [0, 0],
+        [0.37, -3.2],
+        [12_345.6, -98_765.4],
+        [-501.25, 77.7],
+      ]) {
+        for (const w of [1, 2.5, 7, 25]) {
+          const g = chooseBarGrid(opts(x, z, w, hex));
+          expect(g.bar?.width).toBe(w);
+          expect(g.cell * (g.bar?.k ?? 0)).toBeCloseTo(w, 9);
+          const pz = hex ? Math.sqrt(3) * w : w;
+          expect(Math.abs(g.minX / w - Math.round(g.minX / w))).toBeLessThan(1e-9);
+          expect(Math.abs(g.minZ / pz - Math.round(g.minZ / pz))).toBeLessThan(1e-9);
+          // The data and a bar round it are inside.
+          expect(g.minX).toBeLessThanOrEqual(x - w);
+          expect(g.minX + g.nx * g.cell).toBeGreaterThanOrEqual(x + 400 + w);
+          expect(g.minZ + g.nz * g.cell).toBeGreaterThanOrEqual(z + 300 + w);
+        }
+      }
+    }
+  });
+  it('two boxes give the same bars where they overlap', () => {
+    const a = chooseBarGrid(opts(0.37, -3.2, 5, false));
+    const b = chooseBarGrid(opts(31.9, 40.1, 5, false));
+    const lay = (g: typeof a) => barLayout(g, 5, BARS_MAX);
+    // A world point falls in the bar whose edges are the same world lines in both.
+    for (const [px, pz] of [
+      [50.1, 60.2],
+      [99.99, 100.01],
+      [123.4, 200],
+    ]) {
+      const edge = (g: typeof a) => {
+        const l = lay(g);
+        const bx = Math.floor((px - g.minX) / l.width);
+        const bz = Math.floor((pz - g.minZ) / l.width);
+        return [g.minX + bx * l.width, g.minZ + bz * l.width];
+      };
+      const [ax, az] = edge(a);
+      const [bx, bz] = edge(b);
+      expect(ax).toBeCloseTo(bx, 9);
+      expect(az).toBeCloseTo(bz, 9);
+    }
+  });
+  it('short of memory: fewer cells a bar, then wider bars in the 1-1.25-1.5-2 series', () => {
+    const roomy = chooseBarGrid(opts(0, 0, 1, false));
+    expect(roomy.bar?.k).toBe(BAR_CELLS);
+    const tight = chooseBarGrid(opts(0, 0, 1, false, 400 * 300 * 6));
+    expect(tight.bar?.k).toBeLessThan(BAR_CELLS);
+    expect(tight.bar?.width).toBe(1);
+    const tiny = chooseBarGrid(opts(0, 0, 1, false, 200_000));
+    expect(tiny.bar!.width).toBeGreaterThan(1);
+    expect([1.25, 1.5, 2, 2.5, 3, 4, 5]).toContain(tiny.bar!.width);
+    expect(tiny.nx * tiny.ny * tiny.nz).toBeLessThanOrEqual(200_000);
+  });
+  it('the most bars drawn widens them too', () => {
+    const g = chooseBarGrid({ ...opts(0, 0, 0.1, false), maxBars: 256 * 256 });
+    const l = barLayout(g, 0.1, 256 * 256);
+    expect(l.nx * l.nz).toBeLessThanOrEqual(256 * 256);
+    expect(niceWidthUp(1)).toBe(1.25);
+    expect(niceWidthUp(8)).toBe(10);
+    expect(niceWidthUp(0.3)).toBe(0.4);
+  });
+  it("a cell's layers are added: rows on a slope across two layers count whole", () => {
+    // One bar of 1 x 1 cells, 2 layers; heat 2 in the lower layer, 3 in the upper.
+    const field = new Float32Array(2 * 4);
+    field[0] = 2;
+    field[4] = 3;
+    const g = { nx: 1, ny: 2, nz: 1, yEdges: Float32Array.of(0, 1, 2) };
+    const lay = { k: 1, nx: 1, nz: 1, width: 1, hex: false };
+    expect(collapseBars(field, g, lay, null, 1, true)[0].v[0]).toBe(5);
+    expect(collapseBars(field, g, lay, null, 1, false)[0].v[0]).toBe(3);
   });
 });
 

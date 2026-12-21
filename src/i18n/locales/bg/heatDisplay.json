@@ -53,5 +53,6 @@
   "heat.display.memory": "Решетка за боята и облака: {bytes}",
   "heat.display.bricksBuilding": "Облакът се изгражда от всички редове: {pct}",
   "heat.display.bricksNoHeight": "Този файл няма колона за височина, затова няма облак. Топлината остава плоска.",
-  "heat.display.bricksNeedGpu": "Облак от всички редове изисква WebGPU. Тук топлината остава плоска."
+  "heat.display.bricksNeedGpu": "Облак от всички редове изисква WebGPU. Тук топлината остава плоска.",
+  "heat.display.barsLegendWidth": "Each bar is {value} wide"
 }

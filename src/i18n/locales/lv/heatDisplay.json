@@ -53,5 +53,6 @@
   "heat.display.memory": "Krāsas un mākoņa režģis: {bytes}",
   "heat.display.bricksBuilding": "Mākonis tiek veidots no visām rindām: {pct}",
   "heat.display.bricksNoHeight": "Šim failam nav augstuma kolonnas, tāpēc mākoņa nav. Siltums paliek plakans.",
-  "heat.display.bricksNeedGpu": "Mākonim no visām rindām vajag WebGPU. Šeit siltums paliek plakans."
+  "heat.display.bricksNeedGpu": "Mākonim no visām rindām vajag WebGPU. Šeit siltums paliek plakans.",
+  "heat.display.barsLegendWidth": "Each bar is {value} wide"
 }

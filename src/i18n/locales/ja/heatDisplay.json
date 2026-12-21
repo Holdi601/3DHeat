@@ -53,5 +53,6 @@
   "heat.display.memory": "ペイントと雲のグリッド：{bytes}",
   "heat.display.bricksBuilding": "すべての行から雲を作っています: {pct}",
   "heat.display.bricksNoHeight": "このファイルには高さの列がないので、雲はありません。ヒートは平らなままです。",
-  "heat.display.bricksNeedGpu": "すべての行の雲には WebGPU が必要です。ここではヒートは平らなままです。"
+  "heat.display.bricksNeedGpu": "すべての行の雲には WebGPU が必要です。ここではヒートは平らなままです。",
+  "heat.display.barsLegendWidth": "Each bar is {value} wide"
 }

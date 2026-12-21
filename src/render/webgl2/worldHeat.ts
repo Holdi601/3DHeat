@@ -19,7 +19,7 @@
 import { CURVE_U0, CURVE_U1 } from '../../state/curve';
 import { invert4 } from '../volumeContours';
 import type { FrameParams } from '../types';
-import type { WorldGrid, WorldHeatDraw, WorldLook } from '../worldHeat';
+import { cloudDepth, type WorldGrid, type WorldHeatDraw, type WorldLook } from '../worldHeat';
 import { MARCH_STEPS, STAMP_MAX_CELLS } from '../webgpu/worldHeat';
 import { compileProgram, UniformCache, warmPrograms, type FloatTargetSupport } from './glutil';
 import { COMPOSITE_FS, FULLSCREEN_VS, HEAT_VS, LINE_HEAT_VS } from './shaders';
@@ -38,6 +38,8 @@ const W_TEAM = 1;
 const W_PROJECT = 2;
 const W_LINES = 4;
 const W_RATE = 8;
+/** Bars: every row adds its mass to its own cell (`uWMass`), as the WebGPU bin and its one-tap fold do. */
+const W_CELL = 16;
 
 function swapOnce(src: string, from: string, to: string, what: string): string {
   const at = src.indexOf(from);
@@ -51,6 +53,7 @@ uniform vec4  uWOrigin;      // grid corner x, bottom y, corner z, the sprite ra
 uniform vec4  uWCell;        // cell width, 1 / cell, a layer's thickness (even layers), 1 when the layers are even
 uniform ivec4 uWDims;        // cells across x, layers, cells across z, flags (1 team, 2 project down, 4 lines, 8 rate)
 uniform vec4  uWEdges[${EDGE_VEC4S}];  // the layers' edges, uneven layers only
+uniform float uWMass;        // W_CELL: a row's heat in its own cell (its spot's mass over the cell's area)
 float wEdge(int i) { return uWEdges[i >> 2][i & 3]; }
 `;
 
@@ -105,7 +108,7 @@ void worldEmit(vec3 a, vec3 b, float wa, float wb, uint caps, uint dirQ, vec3 te
   int j = j0 + quad;
   int mode = 0;
   ivec2 span = c1 - c0 + ivec2(1);
-  if (span.x * span.y * (j1 - j0 + 1) > ${STAMP_MAX_CELLS} || j1 - j0 + 1 > uWAtlas.w) {
+  if ((uWDims.w & ${W_CELL}) != 0 || span.x * span.y * (j1 - j0 + 1) > ${STAMP_MAX_CELLS} || j1 - j0 + 1 > uWAtlas.w) {
     // Too large to stamp: its own cell only, as the WGSL does.
     if (quad != 0) return;
     ivec2 g = clamp(ivec2(clamp(floor((b.xz - uWOrigin.xz) * inv), vec2(-1.0), lim)), ivec2(0), ivec2(nx - 1, nz - 1));
@@ -226,7 +229,7 @@ void main() {
   vec3 b = wB;
   float v;
   if ((mode & 1) != 0) {
-    v = wW.y * uCenter;
+    v = wW.y * ((uWDims.w & ${W_CELL}) != 0 ? uWMass : uCenter);
   } else {
     float r = uWOrigin.w;
     float e0;
@@ -305,6 +308,7 @@ uniform vec4  uVLook;        // the cloud: 1 / frame gain, saturation, signed, r
 uniform vec4  uVLook2;       // floor, team colours, team boost, opacity
 uniform vec4  uVBand;        // altitude band low, high (origin-relative; low > high: none), slab axis (-1 none), steps
 uniform vec4  uVSlab;        // slab low, high (origin-relative), the ground's height, 1 to paint it where nothing is drawn
+uniform vec4  uVMarch;       // the cloud's depth unit (worldHeat.ts cloudDepth), unused yzw
 uniform vec4  uVEdges[${EDGE_VEC4S}];  // the layers' edges relative to the bottom, uneven layers only
 uniform ivec4 uVDims;        // cells across x, layers, cells across z, tiles across
 uniform vec2  uVAtlas;       // 1 / the atlas's size
@@ -482,19 +486,36 @@ void main() {
     span = slabSpan(p0[ax], dir[ax], uVSlab.x, uVSlab.y, span);
   }
   if (span.y <= span.x) return;
-  float len = (span.y - span.x) * length(dir);
-  float cellMin = uVScreen.w;
-  float steps = clamp(ceil(len / (cellMin * 0.6)), 1.0, uVBand.w);
-  float dt = (span.y - span.x) / steps;
-  float per = (len / steps) / cellMin;
+  // Samples on planes fixed in the world across the ray's steepest axis, each a slice cut to the span, opacity per
+  // the kernel's depth unit: as on WebGPU (worldHeat.ts WORLD_MARCH_WGSL), which says why.
+  vec3 ad = abs(dir);
+  int ax = 0;
+  if (ad.y >= ad.x && ad.y >= ad.z) ax = 1; else if (ad.z >= ad.x) ax = 2;
+  float da = dir[ax];
+  float base = uVOrigin[ax];
+  float e0 = p0[ax] + da * span.x - base;
+  float e1 = p0[ax] + da * span.y - base;
+  float lo = min(e0, e1);
+  float hi = max(e0, e1);
+  float s = uVScreen.w * 0.5;
+  float need = (hi - lo) / s + 1.0;
+  if (need > uVBand.w) s *= exp2(ceil(log2(need / uVBand.w)));
+  float kLo = floor(lo / s + 0.5);
+  float kHi = floor(hi / s + 0.5);
+  float n = min(kHi - kLo + 1.0, uVBand.w + 2.0);
+  float slice = s * length(dir) / max(abs(da), 1e-12);
+  float per = slice / max(uVMarch.x, 1e-9);
   vec4 acc = vec4(0.0);
   float peak = 0.0;
   float peakSigned = 0.0;
-  // A fixed offset a pixel (interleaved gradient noise), as on WebGPU: grain rather than bands, still at rest.
-  float jitter = fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715))));
-  for (int i = 0; i < ${MARCH_STEPS}; i++) {
-    if (float(i) >= steps) break;
-    vec3 p = p0 + dir * (span.x + (float(i) + jitter) * dt);
+  for (int i = 0; i < ${MARCH_STEPS} + 2; i++) {
+    if (float(i) >= n) break;
+    float k = da < 0.0 ? kHi - float(i) : kLo + float(i);
+    float c0 = k * s;
+    float part = clamp((min(c0 + 0.5 * s, hi) - max(c0 - 0.5 * s, lo)) / s, 0.0, 1.0);
+    if (part <= 0.0) continue;
+    float at = clamp(c0, lo, hi) + base;
+    vec3 p = p0 + dir * ((at - p0[ax]) / da);
     vec4 hv = fieldAt(p);
     if (abs(hv.r) > peak) {
       peak = abs(hv.r);
@@ -502,7 +523,7 @@ void main() {
     }
     if (abs(hv.r) * uVLook.x <= 1e-4 * uVLook.y) continue;
     vec4 c = heatColour(hv);
-    float al = 1.0 - pow(1.0 - clamp(c.a * uVLook2.w, 0.0, 0.995), per);
+    float al = 1.0 - pow(1.0 - clamp(c.a * uVLook2.w, 0.0, 0.995), per * part);
     acc = acc + vec4(c.rgb * al, al) * (1.0 - acc.a);
     if (acc.a > 0.995) break;
   }
@@ -814,11 +835,14 @@ export class GlWorldHeat {
   splatTarget(u: UniformCache, d: WorldHeatDraw, lines: boolean, radius: number): { fbo: WebGLFramebuffer; w: number; h: number; verts: number } {
     const g = d.grid;
     const a = this.acc!;
-    const layers = rowLayers(g, radius * (lines ? 4 : 2));
+    // Bars count each row in its own cell (not stamped: wedges and line heat are): one quad a row.
+    const cellOnly = !!g.bar && !d.stamp;
+    const layers = cellOnly ? 1 : rowLayers(g, radius * (lines ? 4 : 2));
     const thick = g.ny > 0 ? (g.yEdges[g.ny] - g.yEdges[0]) / g.ny : 1;
     u.f4('uWOrigin', g.minX, g.yEdges[0], g.minZ, radius);
     u.f4('uWCell', g.cell, 1 / g.cell, thick, g.uniformY ? 1 : 0);
-    const flags = (d.channels > 1 ? W_TEAM : 0) | (g.projectDown ? W_PROJECT : 0) | (lines ? W_LINES : 0) | (d.rate ? W_RATE : 0);
+    u.f1('uWMass', cellOnly ? (d.fold.xz[0] ?? 1) : 0);
+    const flags = (d.channels > 1 ? W_TEAM : 0) | (g.projectDown ? W_PROJECT : 0) | (lines ? W_LINES : 0) | (d.rate ? W_RATE : 0) | (cellOnly ? W_CELL : 0);
     const gl = this.gl;
     const dims = u.loc('uWDims');
     if (dims) gl.uniform4i(dims, g.nx, g.ny, g.nz, flags);
@@ -878,6 +902,7 @@ export class GlWorldHeat {
     const slab = d.volume.slab;
     u.f4('uVBand', band ? band[0] - o[1] : 1, band ? band[1] - o[1] : 0, slab ? slab.axis : -1, MARCH_STEPS);
     u.f4('uVSlab', slab ? slab.min - o[slab.axis] : 0, slab ? slab.max - o[slab.axis] : 0, h.groundY - o[1], params.level ? 0 : 1);
+    u.f4('uVMarch', cloudDepth(d.radius), 0, 0, 0);
     const edges = u.loc('uVEdges[0]') ?? u.loc('uVEdges');
     if (edges) gl.uniform4fv(edges, edgeArray(g, g.yEdges[0], this.edges));
     const dims = u.loc('uVDims');

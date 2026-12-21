@@ -16,7 +16,9 @@ import { wonLostOf } from '../data/wonLost';
 import { lang, num, t, useLang } from '../i18n';
 import { heatScale, type HeatScale } from '../render/heatScale';
 import { overallShare } from '../render/rateMap';
-import { barHeightInverse, barLogRange } from '../render/worldBars';
+import { barHeightInverse, barLogRange, barWidth } from '../render/worldBars';
+import { lengthText, useUnits } from '../state/unitsStore';
+import { unitsPerMetre } from './replay/replayData';
 import { useSplitStatus } from '../state/splitStatus';
 import { useTileHeat } from '../render/heatTiles/tileHeat';
 import { useStore } from '../state/store';
@@ -54,6 +56,8 @@ export function HeatLegend() {
   const dataset = useStore((s) => s.dataset);
   const mode = useStore((s) => heatModeFor(s.mode, s.lines));
   const heat = useStore((s) => s.heat);
+  const upm = dataset ? unitsPerMetre(dataset) : 1;
+  useUnits();
   const split = useStore((s) => s.split);
   const positiveTeams = useStore((s) => s.positiveTeams);
   const negativeTeams = useStore((s) => s.negativeTeams);
@@ -192,6 +196,11 @@ export function HeatLegend() {
       {bars && !rate && (
         <div className="heat-legend-unit" data-testid="heat-legend-bars">
           {t(barsLog ? 'heat.display.barsLegendLog' : 'heat.display.barsLegendLinear')}
+        </div>
+      )}
+      {bars && !rate && (
+        <div className="heat-legend-unit" data-testid="heat-legend-bar-width">
+          {t('heat.display.barsLegendWidth', { value: lengthText(barWidth(heat) / upm) })}
         </div>
       )}
     </div>

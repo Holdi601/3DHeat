@@ -5,6 +5,7 @@ import { deriveOutcome } from '../data/outcome';
 import { isUnassignedTeam, lineUpSides, teamSidesSaved } from '../data/teamSides';
 import { create } from 'zustand';
 import { calibrate, cameraForExtent } from '../data/calibrate';
+import { barSizeFor, saveBarSize } from '../render/barSize';
 import { clampBudgets, detectBudgets, type Budgets } from '../data/memory';
 import { sayDataset, speakWith } from '../data/msg';
 import { int, lang, num, onLanguageChange, t } from '../i18n';
@@ -254,7 +255,8 @@ export interface HeatSettings {
   barStyle: BarStyle;
   /**
    * Bars: a bar's width (its grain), world units, a slider of its own beside the height; 0: the heat's radius (saved
-   * settings from before it). Set from the data's size on a load, as the radius is (render/worldBars.ts `barWidth`).
+   * settings from before it). On a load, the width kept for that dataset, else one from where its rows are
+   * (render/barSize.ts `barSizeFor`); a width set is kept for the dataset.
    */
   barSize: number;
   /** Bars: how tall the hottest one stands, times the default (a tenth of the map's width). */
@@ -1079,7 +1081,7 @@ export const useStore = create<AppState>((set) => ({
         positiveTeams: sides.positive,
         negativeTeams: sides.negative,
         split,
-        heat: { ...s.heat, radius: cal.radius, barSize: cal.radius, saturation: cal.saturation, teamPaletteActive: paletteFor(s.heat.teamPalette, d) },
+        heat: { ...s.heat, radius: cal.radius, barSize: barSizeFor(d), saturation: cal.saturation, teamPaletteActive: paletteFor(s.heat.teamPalette, d) },
         team: {
           ...s.team,
           cubeSize: cal.cubeSize,
@@ -1256,6 +1258,11 @@ export const useStore = create<AppState>((set) => ({
   reportStats: (p) => set((s) => ({ stats: { ...s.stats, ...p } })),
   toggle: (key) => set((s) => ({ [key]: !s[key] }) as Partial<AppState>),
 }));
+
+// A bar width set (the slider, a key, the number, a session's view) is kept for the dataset shown (render/barSize.ts).
+useStore.subscribe((s, prev) => {
+  if (s.dataset && s.dataset === prev.dataset && s.heat.barSize !== prev.heat.barSize && s.heat.barSize > 0) saveBarSize(s.dataset, s.heat.barSize);
+});
 
 /**
  * Read-only snapshot for the render loop. `getState()` on zustand is a plain

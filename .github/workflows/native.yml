@@ -7,9 +7,9 @@ name: native
 on:
   push:
     branches: [main]
-    paths: ['native/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/native.yml', 'tools/check-figure-flicker.mjs', 'tools/probe-capacity.mjs']
+    paths: ['native/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/native.yml', 'tools/check-figure-flicker.mjs', 'tools/check-bars-cloud.mjs', 'tools/probe-capacity.mjs']
   pull_request:
-    paths: ['native/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/native.yml', 'tools/check-figure-flicker.mjs', 'tools/probe-capacity.mjs']
+    paths: ['native/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/native.yml', 'tools/check-figure-flicker.mjs', 'tools/check-bars-cloud.mjs', 'tools/probe-capacity.mjs']
   workflow_dispatch:
 
 jobs:
@@ -68,6 +68,9 @@ jobs:
         run: |
           npx playwright install chromium
           node tools/check-figure-flicker.mjs --target webgl2 --software --serve --frames 90 --gpu-tracks off --out "$RUNNER_TEMP/flicker" --dir "$RUNNER_TEMP/flicker-data"
+      - name: Bars and cloud hold still, on their world lattice, at every zoom (software WebGL2)
+        if: runner.os == 'Linux'
+        run: node tools/check-bars-cloud.mjs --target webgl2 --software --serve --out "$RUNNER_TEMP/bars-cloud" --dir "$RUNNER_TEMP/bars-data"
       - name: Installers
         working-directory: native
         run: npx tauri build

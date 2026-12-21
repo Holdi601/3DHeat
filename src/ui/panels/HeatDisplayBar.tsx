@@ -218,7 +218,7 @@ function useCoarseSpot(engine: ReturnType<typeof useEngine>): number | null {
     const read = () => {
       const w = engine.live.worldHeat;
       let next: number | null = null;
-      if (w?.kind === 'bars' && w.barWidth !== undefined && w.radius !== undefined) next = w.barWidth > w.radius * 1.25 ? w.barWidth : null;
+      if (w?.kind === 'bars' && w.barWidth !== undefined && w.radius !== undefined) next = w.barWidth > w.radius * 1.01 ? w.barWidth : null;
       else if (w && w.cell !== undefined && w.radius !== undefined) next = coarseSpot(w.cell, w.radius);
       // Rounded, so a tiny change does not render the bar again.
       const r = next === null ? null : Number(next.toPrecision(2));

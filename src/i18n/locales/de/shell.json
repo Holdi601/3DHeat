@@ -307,5 +307,6 @@
   "shell.quit.member": "Du verlässt die Sitzung.",
   "shell.quit.data": "Die geladenen Daten und das Level werden geschlossen.",
   "shell.quit.dataKept": "Deine Daten und das Level kommen beim nächsten Start wieder.",
-  "shell.quit.ok": "Beenden"
+  "shell.quit.ok": "Beenden",
+  "shell.value.barSize": "Balkenbreite {value}"
 }

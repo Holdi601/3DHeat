@@ -53,5 +53,6 @@
   "heat.display.memory": "Grilja taż-żebgħa u tas-sħaba: {bytes}",
   "heat.display.bricksBuilding": "Is-sħaba qed tinbena mir-ringieli kollha: {pct}",
   "heat.display.bricksNoHeight": "Dan il-fajl m'għandux kolonna tal-għoli, għalhekk m'hemmx sħaba. Is-sħana tibqa' ċatta.",
-  "heat.display.bricksNeedGpu": "Sħaba mir-ringieli kollha teħtieġ WebGPU. Hawn is-sħana tibqa' ċatta."
+  "heat.display.bricksNeedGpu": "Sħaba mir-ringieli kollha teħtieġ WebGPU. Hawn is-sħana tibqa' ċatta.",
+  "heat.display.barsLegendWidth": "Each bar is {value} wide"
 }

@@ -53,5 +53,6 @@
   "heat.display.memory": "Gitter til maling og sky: {bytes}",
   "heat.display.bricksBuilding": "Skyen bygges af alle rækker: {pct}",
   "heat.display.bricksNoHeight": "Denne fil har ingen højdekolonne, så der er ingen sky. Varmen forbliver flad.",
-  "heat.display.bricksNeedGpu": "En sky af alle rækker kræver WebGPU. Her forbliver varmen flad."
+  "heat.display.bricksNeedGpu": "En sky af alle rækker kræver WebGPU. Her forbliver varmen flad.",
+  "heat.display.barsLegendWidth": "Each bar is {value} wide"
 }

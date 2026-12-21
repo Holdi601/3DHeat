@@ -53,5 +53,6 @@
   "heat.display.memory": "Сітка фарби й хмари: {bytes}",
   "heat.display.bricksBuilding": "Хмара будується з усіх рядків: {pct}",
   "heat.display.bricksNoHeight": "У цьому файлі немає стовпця висоти, тому хмари немає. Тепло лишається пласким.",
-  "heat.display.bricksNeedGpu": "Хмарі з усіх рядків потрібен WebGPU. Тут тепло лишається пласким."
+  "heat.display.bricksNeedGpu": "Хмарі з усіх рядків потрібен WebGPU. Тут тепло лишається пласким.",
+  "heat.display.barsLegendWidth": "Each bar is {value} wide"
 }

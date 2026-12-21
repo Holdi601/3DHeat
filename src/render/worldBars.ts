@@ -63,12 +63,19 @@ export function barVerts(style: BarStyle): number {
  * Bars a grid has at most: WebGPU draws only those with heat (a list built on the GPU, drawn indirect); WebGL2,
  * with no indirect draw, runs every bar's vertices and drops the empty ones, so it takes fewer.
  */
-export const BARS_MAX = 512 * 512;
+export const BARS_MAX = 2048 * 2048;
 export const BARS_MAX_GL = 256 * 256;
 /** The tallest bar at height 1: this share of the action's wider side (`BarsLook.span`), else the grid's. */
 export const BAR_TALL = 0.12;
-/** Columns stand apart by this share of a cell, so neighbours read as bars rather than a block. */
-export const COLUMN_GAP = 0.14;
+/**
+ * Columns stand apart by this share of a bar, a fixed part of its width at every distance: only so far that two
+ * neighbours' sides never lie in one plane (they would fight for the same pixels). Neighbours read apart by the
+ * line drawn round each face. The gap used to close with the distance, which moved every bar's edges as the
+ * camera zoomed (2026-12-20).
+ */
+export const COLUMN_GAP = 0.02;
+/** Bars with heat the list holds at most (WebGPU, native): a record each, drawn indirect. */
+export const BARS_LISTED = 1 << 20;
 const SQRT3 = Math.sqrt(3);
 
 export interface BarLayout {
@@ -97,21 +104,27 @@ export function worldRadiusFor(kind: 'surface' | 'volume' | 'bars', h: { barSize
   return kind === 'bars' ? barWidth(h) : h.radius;
 }
 
-/** Bars across and down for `k` field cells a bar. */
-function counts(g: Pick<WorldGrid, 'nx' | 'nz'>, k: number, hex: boolean): [number, number] {
-  if (!hex) return [Math.ceil(g.nx / k), Math.ceil(g.nz / k)];
+/** Bars across and down a grid of `nx` by `nz` cells, `k` cells a bar. */
+export function barCounts(nx: number, nz: number, k: number, hex: boolean): [number, number] {
+  if (!hex) return [Math.ceil(nx / k), Math.ceil(nz / k)];
   // Rows 1.5 R apart (R = k / sqrt 3, a corner's distance), one more of each for the half-hexagon offsets.
-  return [Math.ceil(g.nx / k) + 1, Math.ceil(g.nz / ((1.5 * k) / SQRT3)) + 1];
+  return [Math.ceil(nx / k) + 1, Math.ceil(nz / ((1.5 * k) / SQRT3)) + 1];
 }
 
 /**
- * The bar grid on a field's grid: a bar the heat's radius across (the spot's size), in whole field cells, wider
- * only when there would be more than `max` of them.
+ * The bar grid on a field's grid. A grid made for bars (`chooseBarGrid`) says it: `k` cells a bar, the lattice on its
+ * corner. Any other: a bar `radius` across in whole field cells, wider only when there would be more than `max`.
+ * Always the grid of the field shown, never the settings of a build still under way: a bar width dragged while the
+ * old field was shown re-laid the old field's bars at once, then again when the new one came (2026-12-20).
  */
-export function barLayout(g: Pick<WorldGrid, 'nx' | 'nz' | 'cell'>, radius: number, max: number, hex = false): BarLayout {
+export function barLayout(g: Pick<WorldGrid, 'nx' | 'nz' | 'cell' | 'bar'>, radius: number, max: number, hex = false): BarLayout {
+  if (g.bar) {
+    const [nx, nz] = barCounts(g.nx, g.nz, g.bar.k, g.bar.hex);
+    return { k: g.bar.k, nx, nz, width: g.bar.k * g.cell, hex: g.bar.hex };
+  }
   let k = Math.max(1, Math.round(Math.max(0, radius) / Math.max(1e-9, g.cell)));
-  while (counts(g, k, hex)[0] * counts(g, k, hex)[1] > max) k++;
-  const [nx, nz] = counts(g, k, hex);
+  while (barCounts(g.nx, g.nz, k, hex)[0] * barCounts(g.nx, g.nz, k, hex)[1] > max) k++;
+  const [nx, nz] = barCounts(g.nx, g.nz, k, hex);
   return { k, nx, nz, width: k * g.cell, hex };
 }
 
@@ -203,6 +216,8 @@ export function collapseBars(
   lay: BarLayout,
   ground: number | null,
   maxSink: number,
+  /** Every layer of a cell added (rows counted in their own cell, `chooseBarGrid`), else its hottest layer alone. */
+  sumLayers = false,
 ): Bar[] {
   const out: Bar[] = [];
   const at = (x: number, j: number, z: number) => ((z * g.ny + j) * g.nx + x) * 4;
@@ -241,8 +256,12 @@ export function collapseBars(
               mj = j;
             }
           }
-          const i = at(x, mj, z);
-          for (let c = 0; c < 4; c++) sum[c] += field[i + c];
+          if (sumLayers) {
+            for (let j = 0; j < g.ny; j++) for (let c = 0; c < 4; c++) sum[c] += field[at(x, j, z) + c];
+          } else {
+            const i = at(x, mj, z);
+            for (let c = 0; c < 4; c++) sum[c] += field[i + c];
+          }
           n++;
           if (m > best) {
             best = m;

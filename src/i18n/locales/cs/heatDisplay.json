@@ -53,5 +53,6 @@
   "heat.display.memory": "Mřížka barvy a mraku: {bytes}",
   "heat.display.bricksBuilding": "Mrak se staví ze všech řádků: {pct}",
   "heat.display.bricksNoHeight": "Tento soubor nemá sloupec výšky, takže mrak nebude. Teplo zůstane ploché.",
-  "heat.display.bricksNeedGpu": "Mrak ze všech řádků potřebuje WebGPU. Tady teplo zůstane ploché."
+  "heat.display.bricksNeedGpu": "Mrak ze všech řádků potřebuje WebGPU. Tady teplo zůstane ploché.",
+  "heat.display.barsLegendWidth": "Each bar is {value} wide"
 }

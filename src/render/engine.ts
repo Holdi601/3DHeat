@@ -5761,6 +5761,7 @@ export class Engine {
           rowsPerFrame: worldRowsHint ? (g) => worldRowsHint.call(renderer, g, wr, lineHeat) : undefined,
           // No new build while the last is folded: it would zero the sums the fold still reads (`PlannerInput.hold`).
           folding: !!(renderer as { worldHeatFolding?: boolean }).worldHeatFolding,
+          maxBars: this.live.backend === 'webgl2' ? BARS_MAX_GL : BARS_MAX,
           volume: {
             opacity: Math.max(0, Math.min(1, h.volumeOpacity)),
             band: h.volumeBand.on ? [Math.min(h.volumeBand.lo, h.volumeBand.hi), Math.max(h.volumeBand.lo, h.volumeBand.hi)] : null,
@@ -5776,8 +5777,8 @@ export class Engine {
       // height from the action's size rather than the grid's (`BarsLook.span`).
       let barsWidth: number | undefined;
       if (worldHeat.bars) {
-        const lay = barLayout(wf.draw.grid, wr, this.live.backend === 'webgl2' ? BARS_MAX_GL : BARS_MAX, h.barStyle === 'hexagons');
-        this.barsOneRow = barOneRow(this.rowMass(h, wr), lay);
+        const lay = barLayout(wf.draw.grid, wf.draw.radius, this.live.backend === 'webgl2' ? BARS_MAX_GL : BARS_MAX, h.barStyle === 'hexagons');
+        this.barsOneRow = barOneRow(this.rowMass(h, wf.draw.radius), lay);
         barsWidth = lay.width;
         const box = actionBounds(this.dataset);
         const span = Math.max(box.maxX - box.minX, box.maxZ - box.minZ);

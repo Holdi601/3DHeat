@@ -53,5 +53,6 @@
   "heat.display.memory": "Graella de la pintura i el núvol: {bytes}",
   "heat.display.bricksBuilding": "S'està construint el núvol amb totes les files: {pct}",
   "heat.display.bricksNoHeight": "Aquest fitxer no té columna d'alçada, així que no hi ha núvol. La calor queda plana.",
-  "heat.display.bricksNeedGpu": "Un núvol de totes les files necessita WebGPU. Aquí la calor queda plana."
+  "heat.display.bricksNeedGpu": "Un núvol de totes les files necessita WebGPU. Aquí la calor queda plana.",
+  "heat.display.barsLegendWidth": "Each bar is {value} wide"
 }

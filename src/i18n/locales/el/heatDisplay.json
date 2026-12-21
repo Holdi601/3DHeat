@@ -53,5 +53,6 @@
   "heat.display.memory": "Πλέγμα βαφής και σύννεφου: {bytes}",
   "heat.display.bricksBuilding": "Το σύννεφο χτίζεται από όλες τις γραμμές: {pct}",
   "heat.display.bricksNoHeight": "Αυτό το αρχείο δεν έχει στήλη ύψους, άρα δεν υπάρχει σύννεφο. Η θερμότητα μένει επίπεδη.",
-  "heat.display.bricksNeedGpu": "Ένα σύννεφο από όλες τις γραμμές χρειάζεται WebGPU. Εδώ η θερμότητα μένει επίπεδη."
+  "heat.display.bricksNeedGpu": "Ένα σύννεφο από όλες τις γραμμές χρειάζεται WebGPU. Εδώ η θερμότητα μένει επίπεδη.",
+  "heat.display.barsLegendWidth": "Each bar is {value} wide"
 }

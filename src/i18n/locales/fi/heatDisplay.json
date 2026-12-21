@@ -53,5 +53,6 @@
   "heat.display.memory": "Maalin ja pilven ruudukko: {bytes}",
   "heat.display.bricksBuilding": "Pilveä rakennetaan kaikista riveistä: {pct}",
   "heat.display.bricksNoHeight": "Tässä tiedostossa ei ole korkeussaraketta, joten pilveä ei ole. Lämpö pysyy litteänä.",
-  "heat.display.bricksNeedGpu": "Kaikkien rivien pilvi tarvitsee WebGPU:n. Täällä lämpö pysyy litteänä."
+  "heat.display.bricksNeedGpu": "Kaikkien rivien pilvi tarvitsee WebGPU:n. Täällä lämpö pysyy litteänä.",
+  "heat.display.barsLegendWidth": "Each bar is {value} wide"
 }

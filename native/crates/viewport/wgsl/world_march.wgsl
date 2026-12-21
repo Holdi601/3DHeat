@@ -16,6 +16,8 @@ struct ViewParams {
   band : vec4<f32>,
   // slab low, high (origin-relative), the ground's height (origin-relative), 1 to paint it where nothing is drawn
   slab : vec4<f32>,
+  // the cloud: the depth that takes one step's opacity (a third of the kernel radius, world units), unused yzw
+  march : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> vp : ViewParams;
 @group(0) @binding(1) var depthTex : texture_depth_2d;
@@ -161,26 +163,46 @@ fn fsMarch(in : FsOut) -> MarchOut {
     span = slabSpan(p0[ax], dir[ax], vp.slab.x, vp.slab.y, span);
   }
   if (span.y <= span.x) { return res; }
-  let len = (span.y - span.x) * length(dir);
-  let cellMin = vp.screen.w;
-  let steps = clamp(ceil(len / (cellMin * 0.6)), 1.0, vp.band.w);
-  let dt = (span.y - span.x) / steps;
-  let stepLen = len / steps;
-  // Opacity per cell's depth of the hottest colour: each step takes its share of that.
-  let per = stepLen / cellMin;
+  // Samples on planes fixed in the world, across the ray's steepest axis, half the shortest cell apart (doubled
+  // until they fit the most steps), counted from the grid's corner: a point of the cloud is read at the same place
+  // whatever the camera does, so it does not crawl or shimmer as the view moves (a jitter fixed to the pixel did).
+  // Each plane stands for the slice half a spacing either side, cut to the ray's span: a ray that the ground or a
+  // band cuts short loses its last slice by degrees, not one step at a time.
+  let ad = abs(dir);
+  var ax = 0u;
+  if (ad.y >= ad.x && ad.y >= ad.z) { ax = 1u; } else if (ad.z >= ad.x) { ax = 2u; }
+  let da = dir[ax];
+  let base = vp.origin[ax];
+  let e0 = p0[ax] + da * span.x - base;
+  let e1 = p0[ax] + da * span.y - base;
+  let lo = min(e0, e1);
+  let hi = max(e0, e1);
+  var s = vp.screen.w * 0.5;
+  let need = (hi - lo) / s + 1.0;
+  if (need > vp.band.w) { s = s * exp2(ceil(log2(need / vp.band.w))); }
+  let kLo = floor(lo / s + 0.5);
+  let kHi = floor(hi / s + 0.5);
+  let n = min(kHi - kLo + 1.0, vp.band.w + 2.0);
+  // Opacity per depth unit of the hottest colour (a third of the kernel radius, not the grid's cell: the cloud
+  // looks the same on any grid the data and memory give), each slice taking its length's share.
+  let slice = s * length(dir) / max(abs(da), 1e-12);
+  let per = slice / max(vp.march.x, 1e-9);
   var acc = vec4<f32>(0.0);
   var peak = 0.0;
   var peakSigned = 0.0;
-  // A fixed offset a pixel (interleaved gradient noise): neighbours sample between each other's steps, so the
-  // layers a step leaves read as fine grain rather than bands. Fixed to the pixel, it does not crawl at rest.
-  let jitter = fract(52.9829189 * fract(dot(in.pos.xy, vec2<f32>(0.06711056, 0.00583715))));
-  for (var i = 0.0; i < steps; i += 1.0) {
-    let p = p0 + dir * (span.x + (i + jitter) * dt);
+  for (var i = 0.0; i < n; i += 1.0) {
+    var k = kLo + i;
+    if (da < 0.0) { k = kHi - i; }
+    let c0 = k * s;
+    let part = clamp((min(c0 + 0.5 * s, hi) - max(c0 - 0.5 * s, lo)) / s, 0.0, 1.0);
+    if (part <= 0.0) { continue; }
+    let at = clamp(c0, lo, hi) + base;
+    let p = p0 + dir * ((at - p0[ax]) / da);
     let hv = fieldAt(p);
     if (abs(hv.r) > peak) { peak = abs(hv.r); peakSigned = hv.r; }
     if (abs(hv.r) * vp.look.x <= 1e-4 * vp.look.y) { continue; }
     let c = heatColour(hv);
-    let a = 1.0 - pow(1.0 - clamp(c.a * vp.look2.w, 0.0, 0.995), per);
+    let a = 1.0 - pow(1.0 - clamp(c.a * vp.look2.w, 0.0, 0.995), per * part);
     acc = acc + vec4<f32>(c.rgb * a, a) * (1.0 - acc.a);
     if (acc.a > 0.995) { break; }
   }

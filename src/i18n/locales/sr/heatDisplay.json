@@ -53,5 +53,6 @@
   "heat.display.memory": "Мрежа боје и облака: {bytes}",
   "heat.display.bricksBuilding": "Облак се гради из свих редова: {pct}",
   "heat.display.bricksNoHeight": "Ова датотека нема колону висине, па нема облака. Топлота остаје равна.",
-  "heat.display.bricksNeedGpu": "Облак из свих редова тражи WebGPU. Овде топлота остаје равна."
+  "heat.display.bricksNeedGpu": "Облак из свих редова тражи WebGPU. Овде топлота остаје равна.",
+  "heat.display.barsLegendWidth": "Each bar is {value} wide"
 }

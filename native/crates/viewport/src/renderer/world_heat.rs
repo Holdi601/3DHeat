@@ -204,6 +204,12 @@ struct Geo {
     y0: f32,
     y1: f32,
     uniform_y: bool,
+    /// The radius the grid was made for (the bars' width on a bar grid): the field shown is laid out
+    /// into bars by its own, not by a build of new settings still under way.
+    radius: f32,
+    /// Rows counted in their own cell (a bar grid's one-tap fold, not stamped): a cell's bar value is
+    /// every layer's sum.
+    sum_layers: bool,
 }
 
 impl Geo {
@@ -457,6 +463,8 @@ impl WorldHeat {
             y0: edges[0],
             y1: edges[ny as usize],
             uniform_y: w.has(WORLD_UNIFORM_Y),
+            radius: w.radius,
+            sum_layers: w.bars.is_some() && !w.has(WORLD_FLAG_STAMP) && self.weights.as_ref().is_some_and(|f| f.t == 0 && f.ty == 0),
         };
         let cells = geo.cells();
         let sum_bytes = cells * w.channels as u64 * 8;
@@ -1013,6 +1021,8 @@ impl Renderer {
         }
         v[42] = rel(p.f(F_GROUND_Y), 1);
         v[43] = if w.has(WORLD_NO_LEVEL) { 1.0 } else { 0.0 };
+        // `cloudDepth`: the cloud's opacity per a third of the kernel radius, not per cell.
+        v[44] = g.radius.max(1e-6) / WORLD_CELLS_PER_RADIUS as f32;
         Some(v)
     }
 
@@ -1066,7 +1076,7 @@ impl Renderer {
     /// `GpuBars.render`: the field shown folded into the bars' list when it is new (or the layout,
     /// the ground or the radius are), then the listed bars drawn indirect into their target,
     /// depth-tested against a copy of the scene's depth; the composite lays it over the picture.
-    fn world_bars(&mut self, encoder: &mut wgpu::CommandEncoder, p: &Packet, w: &WorldFrame, look: WorldBars, fade: f32) {
+    fn world_bars(&mut self, encoder: &mut wgpu::CommandEncoder, p: &Packet, _w: &WorldFrame, look: WorldBars, fade: f32) {
         self.world_heat.bars_shown = false;
         let made = self.world_heat.pipes.clone();
         let Some(pipes) = made.get().and_then(|p| p.as_ref()) else { return };
@@ -1076,12 +1086,13 @@ impl Renderer {
         let g = front.geo;
         // As the field shown was folded (`Look`).
         let folded = front.look;
-        let (k, bnx, bnz, width) = bar_layout(g.nx, g.nz, g.cell, w.radius, BARS_MAX, look.hex);
+        let (k, bnx, bnz, width) = bar_layout(g.nx, g.nz, g.cell, g.radius, BARS_MAX, look.hex);
         let count = bnx as u64 * bnz as u64;
+        let listed = count.min(BARS_LISTED as u64);
         let size = (self.width.max(1), self.height.max(1));
         let dev = &self.device;
-        if self.world_heat.bars.as_ref().is_none_or(|b| b.cap < count || b.size != (bnx, bnz)) {
-            let list = dev.create_buffer(&wgpu::BufferDescriptor { label: Some("bars"), size: (count * BAR_BYTES as u64).max(64), usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
+        if self.world_heat.bars.as_ref().is_none_or(|b| b.cap < listed || b.size != (bnx, bnz)) {
+            let list = dev.create_buffer(&wgpu::BufferDescriptor { label: Some("bars"), size: (listed * BAR_BYTES as u64).max(64), usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
             let args = dev.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("bars draw"),
                 size: 16,
@@ -1089,7 +1100,7 @@ impl Renderer {
                 mapped_at_creation: false,
             });
             let meter = tex2d(dev, "bars meter", bnx, bnz, METER_FORMAT, wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::TEXTURE_BINDING);
-            self.world_heat.bars = Some(Bars { list, cap: count, args, meter, size: (bnx, bnz), halo: 0.0, key: None, verts: 0 });
+            self.world_heat.bars = Some(Bars { list, cap: listed, args, meter, size: (bnx, bnz), halo: 0.0, key: None, verts: 0 });
         }
         if self.world_heat.bar_targets.as_ref().is_none_or(|c| c.size != size) {
             let shown = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
@@ -1119,13 +1130,14 @@ impl Renderer {
         }
         let b = self.world_heat.bars.as_mut().unwrap();
         let verts = if look.hex { BAR_HEX_VERTS } else { BAR_COLUMN_VERTS };
-        let key = (self.world_heat.swaps, k, bnx, bnz | (look.hex as u32) << 31, look.ground.map_or(u32::MAX, f32::to_bits), w.radius.to_bits());
+        let key = (self.world_heat.swaps, k, bnx, bnz | (look.hex as u32) << 31, look.ground.map_or(u32::MAX, f32::to_bits), g.radius.to_bits());
         if b.key != Some(key) {
             b.key = Some(key);
             b.verts = verts;
             self.queue.write_buffer(&b.args, 0, bytemuck::cast_slice(&[verts, 0u32, 0, 0]));
             let ground = look.ground.map(|y| (y as f64 - g.y0 as f64) as f32);
-            let u: [u32; 12] = [g.nx, g.ny, g.nz, k, bnx, bnz, ground.is_some() as u32, look.hex as u32, ground.unwrap_or(0.0).to_bits(), (w.radius * 0.5).to_bits(), 0, 0];
+            let sum = if g.sum_layers { 1.0f32 } else { 0.0 };
+            let u: [u32; 12] = [g.nx, g.ny, g.nz, k, bnx, bnz, ground.is_some() as u32, look.hex as u32, ground.unwrap_or(0.0).to_bits(), (g.radius * 0.5).to_bits(), sum.to_bits(), 0];
             let off = self.ring.push(bytemuck::cast_slice(&u), 256);
             let group = dev.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("bars fold"),
@@ -1188,8 +1200,6 @@ impl Renderer {
                 wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&self.lut_view) },
                 wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&self.sampler) },
                 wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(scene_depth) },
-                // Every bar's density: a far bar takes its neighbours' mean height.
-                wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(&b.meter.1) },
             ],
         });
         {

@@ -53,5 +53,6 @@
   "heat.display.memory": "Greille na péinte agus an scamaill: {bytes}",
   "heat.display.bricksBuilding": "Tá an scamall á thógáil as gach ró: {pct}",
   "heat.display.bricksNoHeight": "Níl colún airde sa chomhad seo, mar sin níl aon scamall ann. Fanann an teas cothrom.",
-  "heat.display.bricksNeedGpu": "Teastaíonn WebGPU ó scamall de gach ró. Fanann an teas cothrom anseo."
+  "heat.display.bricksNeedGpu": "Teastaíonn WebGPU ó scamall de gach ró. Fanann an teas cothrom anseo.",
+  "heat.display.barsLegendWidth": "Each bar is {value} wide"
 }

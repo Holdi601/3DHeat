@@ -53,5 +53,6 @@
   "heat.display.memory": "Сетка краски и облака: {bytes}",
   "heat.display.bricksBuilding": "Облако строится из всех строк: {pct}",
   "heat.display.bricksNoHeight": "В этом файле нет столбца высоты, поэтому облака нет. Тепло остаётся плоским.",
-  "heat.display.bricksNeedGpu": "Облаку из всех строк нужен WebGPU. Здесь тепло остаётся плоским."
+  "heat.display.bricksNeedGpu": "Облаку из всех строк нужен WebGPU. Здесь тепло остаётся плоским.",
+  "heat.display.barsLegendWidth": "Each bar is {value} wide"
 }

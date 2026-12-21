@@ -53,5 +53,6 @@
   "heat.display.memory": "Cuadrícula de pintura y nube: {bytes}",
   "heat.display.bricksBuilding": "Construyendo la nube con todas las filas: {pct}",
   "heat.display.bricksNoHeight": "Este archivo no tiene columna de altura, así que no hay nube. El calor se queda plano.",
-  "heat.display.bricksNeedGpu": "Una nube de todas las filas necesita WebGPU. Aquí el calor se queda plano."
+  "heat.display.bricksNeedGpu": "Una nube de todas las filas necesita WebGPU. Aquí el calor se queda plano.",
+  "heat.display.barsLegendWidth": "Each bar is {value} wide"
 }

@@ -53,5 +53,6 @@
   "heat.display.memory": "Raster voor verf en wolk: {bytes}",
   "heat.display.bricksBuilding": "De wolk wordt uit alle rijen gebouwd: {pct}",
   "heat.display.bricksNoHeight": "Dit bestand heeft geen hoogtekolom, dus er is geen wolk. De hitte blijft plat.",
-  "heat.display.bricksNeedGpu": "Een wolk van alle rijen heeft WebGPU nodig. Hier blijft de hitte plat."
+  "heat.display.bricksNeedGpu": "Een wolk van alle rijen heeft WebGPU nodig. Hier blijft de hitte plat.",
+  "heat.display.barsLegendWidth": "Each bar is {value} wide"
 }

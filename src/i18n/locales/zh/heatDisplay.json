@@ -53,5 +53,6 @@
   "heat.display.memory": "涂色和云的网格：{bytes}",
   "heat.display.bricksBuilding": "正在用所有行构建云：{pct}",
   "heat.display.bricksNoHeight": "这个文件没有高度列，所以没有云。热度保持平面。",
-  "heat.display.bricksNeedGpu": "所有行的云需要 WebGPU。这里热度保持平面。"
+  "heat.display.bricksNeedGpu": "所有行的云需要 WebGPU。这里热度保持平面。",
+  "heat.display.barsLegendWidth": "Each bar is {value} wide"
 }

@@ -53,5 +53,6 @@
   "heat.display.memory": "Griglia di vernice e nuvola: {bytes}",
   "heat.display.bricksBuilding": "Costruzione della nuvola da tutte le righe: {pct}",
   "heat.display.bricksNoHeight": "Questo file non ha una colonna di altezza, quindi niente nuvola. Il calore resta piatto.",
-  "heat.display.bricksNeedGpu": "Una nuvola di tutte le righe richiede WebGPU. Qui il calore resta piatto."
+  "heat.display.bricksNeedGpu": "Una nuvola di tutte le righe richiede WebGPU. Qui il calore resta piatto.",
+  "heat.display.barsLegendWidth": "Each bar is {value} wide"
 }

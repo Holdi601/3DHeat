@@ -279,5 +279,6 @@
   "shell.quit.member": "You leave the session.",
   "shell.quit.data": "The loaded data and level are closed.",
   "shell.quit.dataKept": "Your data and level come back at the next start.",
-  "shell.quit.ok": "Quit"
+  "shell.quit.ok": "Quit",
+  "shell.value.barSize": "Bar width {value}"
 }

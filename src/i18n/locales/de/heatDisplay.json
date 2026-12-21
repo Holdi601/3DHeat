@@ -53,5 +53,6 @@
   "heat.display.memory": "Raster für Farbe und Wolke: {bytes}",
   "heat.display.bricksBuilding": "Die Wolke wird aus allen Zeilen gebaut: {pct}",
   "heat.display.bricksNoHeight": "Diese Datei hat keine Höhenspalte, darum gibt es keine Wolke. Die Heatmap bleibt flach.",
-  "heat.display.bricksNeedGpu": "Eine Wolke aus allen Zeilen braucht WebGPU. Hier bleibt die Heatmap flach."
+  "heat.display.bricksNeedGpu": "Eine Wolke aus allen Zeilen braucht WebGPU. Hier bleibt die Heatmap flach.",
+  "heat.display.barsLegendWidth": "Jeder Balken ist {value} breit"
 }

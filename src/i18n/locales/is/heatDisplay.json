@@ -53,5 +53,6 @@
   "heat.display.memory": "Grind fyrir málningu og ský: {bytes}",
   "heat.display.bricksBuilding": "Skýið er byggt úr öllum línum: {pct}",
   "heat.display.bricksNoHeight": "Þessi skrá hefur engan hæðardálk, svo það er ekkert ský. Hitinn helst flatur.",
-  "heat.display.bricksNeedGpu": "Ský úr öllum línum þarf WebGPU. Hér helst hitinn flatur."
+  "heat.display.bricksNeedGpu": "Ský úr öllum línum þarf WebGPU. Hér helst hitinn flatur.",
+  "heat.display.barsLegendWidth": "Each bar is {value} wide"
 }

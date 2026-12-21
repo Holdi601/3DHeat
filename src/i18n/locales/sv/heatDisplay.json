@@ -53,5 +53,6 @@
   "heat.display.memory": "Rutnät för färg och moln: {bytes}",
   "heat.display.bricksBuilding": "Molnet byggs av alla rader: {pct}",
   "heat.display.bricksNoHeight": "Den här filen har ingen höjdkolumn, så det blir inget moln. Värmen förblir platt.",
-  "heat.display.bricksNeedGpu": "Ett moln av alla rader kräver WebGPU. Här förblir värmen platt."
+  "heat.display.bricksNeedGpu": "Ett moln av alla rader kräver WebGPU. Här förblir värmen platt.",
+  "heat.display.barsLegendWidth": "Each bar is {value} wide"
 }

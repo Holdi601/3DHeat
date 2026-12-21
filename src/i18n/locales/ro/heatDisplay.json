@@ -53,5 +53,6 @@
   "heat.display.memory": "Grila vopselei și a norului: {bytes}",
   "heat.display.bricksBuilding": "Norul se construiește din toate rândurile: {pct}",
   "heat.display.bricksNoHeight": "Acest fișier nu are o coloană de înălțime, deci nu există nor. Căldura rămâne plată.",
-  "heat.display.bricksNeedGpu": "Un nor din toate rândurile are nevoie de WebGPU. Aici căldura rămâne plată."
+  "heat.display.bricksNeedGpu": "Un nor din toate rândurile are nevoie de WebGPU. Aici căldura rămâne plată.",
+  "heat.display.barsLegendWidth": "Each bar is {value} wide"
 }

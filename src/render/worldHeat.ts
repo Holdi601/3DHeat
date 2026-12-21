@@ -20,7 +20,10 @@
 import { CURVE_LUT_SIZE } from '../state/curve';
 import type { Bounds } from '../state/types';
 import type { ChunkDrawPlan, FrameParams } from './types';
-import type { BarsLook } from './worldBars';
+import { niceWidthUp } from './barSize';
+import { barCounts, BARS_MAX, type BarsLook } from './worldBars';
+
+export { niceWidthUp };
 
 /** How the heat is shown: sprites on screen, painted onto the level, a cloud in the air, or bars standing on the level. */
 export type HeatDisplay = 'sprites' | 'surface' | 'volume' | 'bars';
@@ -42,6 +45,11 @@ export interface WorldGrid {
   uniformY: boolean;
   /** One layer under everything: the rows' heights are ignored. */
   projectDown: boolean;
+  /**
+   * Bars only (`chooseBarGrid`): the bar lattice this grid was laid out for. Its corner is on the lattice, which is
+   * anchored at the world's origin, so every bar's edges are fixed in the world whatever the data's box.
+   */
+  bar?: { width: number; k: number; hex: boolean };
 }
 
 export function gridCells(g: WorldGrid): number {
@@ -71,6 +79,15 @@ export function coarseSpot(cell: number, radius: number): number | null {
 }
 /** Cells across a kernel radius, at most: finer is no truer and costs its square in the fold. */
 export const CELLS_PER_RADIUS = 3;
+
+/**
+ * The cloud's depth unit, world units: the depth of the hottest colour that takes the opacity setting's share. A third
+ * of the kernel radius, so the cloud looks the same on whatever grid the data's extent and the memory give (it was the
+ * grid's shortest cell, and a coarse grid made the same data a thicker fog).
+ */
+export function cloudDepth(radius: number): number {
+  return Math.max(1e-6, radius) / CELLS_PER_RADIUS;
+}
 /**
  * Few rows: each is stamped exactly (no fold) on cells a sixth of a radius across, so a sparse field - single
  * spots, a short time window - keeps the spots' shape to the texel rather than the fold's smoothing of it.
@@ -225,6 +242,16 @@ export function rampAt(k: KernelShape, u: number): number {
   return t;
 }
 
+/** One spot's heat over its disc per unit of radius² (2π∫ kernel(s) s ds): heatScale.ts `spriteMass` for this shape. */
+export function kernelMass(k: KernelShape, steps = 256): number {
+  let sum = 0;
+  for (let i = 0; i < steps; i++) {
+    const u = (i + 0.5) / steps;
+    sum += kernelAt(k, u) * u;
+  }
+  return (2 * Math.PI * sum) / steps;
+}
+
 /** The splat's value at a fraction `u` of the radius from a row of weight one. */
 export function kernelAt(k: KernelShape, u: number): number {
   if (u > 1) return 0;
@@ -297,6 +324,71 @@ export function foldUp(radius: number, edges: Float32Array, k: KernelShape): { T
     }
   }
   return { TY, w };
+}
+
+/** Field cells across a bar where the memory allows (fewer, then wider bars, where it does not). */
+export const BAR_CELLS = 3;
+/** Layers a bar grid holds: they only say how high a bar's foot stands, its value is every layer's sum. */
+export const BAR_LAYERS = 16;
+export const MIN_BAR_LAYERS = 4;
+const SQRT3 = Math.sqrt(3);
+
+export interface BarGridOptions {
+  bounds: Bounds;
+  /** The bar width asked for, world units. */
+  width: number;
+  hex: boolean;
+  maxCells: number;
+  max3D: number;
+  /** Bars the renderer draws at most (`BARS_MAX`, `BARS_MAX_GL`). */
+  maxBars: number;
+  heights?: Float32Array | null;
+}
+
+/**
+ * The grid bars stand on: cells exactly `width / k` across, its corner on the bar lattice - squares `width` apart,
+ * hexagons `width` across their flats with rows `width * sqrt(3) / 2` apart, both anchored at the world's origin - so
+ * a bar's edges are the same lines in the world for any data box, any build and any camera, and a bar is exactly as
+ * wide as asked. `k` falls from `BAR_CELLS` to 1 and the layers to `MIN_BAR_LAYERS` before the bars widen, which
+ * they do in the 1-1.25-1.5-2... series when even that does not fit the memory or the most bars drawn.
+ */
+export function chooseBarGrid(o: BarGridOptions): WorldGrid {
+  const b = o.bounds;
+  const finite = Number.isFinite(b.minX) && Number.isFinite(b.maxX);
+  const bx0 = finite ? b.minX : -1;
+  const bx1 = finite ? b.maxX : 1;
+  const bz0 = finite ? b.minZ : -1;
+  const bz1 = finite ? b.maxZ : 1;
+  const by0 = finite ? b.minY : 0;
+  const by1 = finite ? b.maxY : 0;
+  const max3D = Math.max(16, o.max3D);
+  const maxCells = Math.max(4096, o.maxCells);
+  let w = Math.max(1e-3, o.width);
+  for (let guard = 0; guard < 200; guard++) {
+    const pz = o.hex ? SQRT3 * w : w;
+    const x0 = Math.floor((bx0 - w) / w) * w;
+    const z0 = Math.floor((bz0 - w) / pz) * pz;
+    const y0 = by0 - w;
+    const y1 = by1 + w;
+    for (const minLayers of [MIN_SURFACE_LAYERS, MIN_BAR_LAYERS]) {
+      for (let k = BAR_CELLS; k >= 1; k--) {
+        const cell = w / k;
+        const nx = Math.max(1, Math.ceil((bx1 + w - x0) / cell));
+        const nz = Math.max(1, Math.ceil((bz1 + w - z0) / cell));
+        if (nx > max3D || nz > max3D) continue;
+        const [bnx, bnz] = barCounts(nx, nz, k, o.hex);
+        if (bnx * bnz > o.maxBars) continue;
+        const memLayers = Math.floor(maxCells / (nx * nz));
+        if (memLayers < minLayers) continue;
+        const yEdges = surfaceLayers(o.heights ?? null, y0, y1, w / 3, Math.min(BAR_LAYERS, memLayers));
+        const ny = yEdges.length - 1;
+        if (nx * ny * nz > maxCells) continue;
+        return { minX: x0, minZ: z0, cell, nx, ny, nz, yEdges, uniformY: isUniform(yEdges), projectDown: false, bar: { width: w, k, hex: o.hex } };
+      }
+    }
+    w = niceWidthUp(w);
+  }
+  throw new Error('bar grid: no size fits');
 }
 
 /** The layer a height falls in, and how far up it: a texture coordinate, layer centres at (j + 0.5) / ny. */
@@ -583,6 +675,8 @@ export interface WorldFrameInput {
   rowsPerFrame?: (grid: WorldGrid, stamp: boolean) => number;
   /** The renderer is still folding the last build (`PlannerInput.hold`). */
   folding?: boolean;
+  /** Bars the renderer draws at most (`BARS_MAX` unless given). */
+  maxBars?: number;
 }
 
 export interface WorldFrame {
@@ -610,34 +704,64 @@ export class WorldHeatFrames {
   }
 
   frame(i: WorldFrameInput, plan: (lo: number, hi: number) => ChunkDrawPlan[]): WorldFrame {
-    // Bars stand on the paint's grid (layers by the rows' heights, the level's box): switching between the two
-    // keeps the field built.
+    // Paint and bars lay their layers by the rows' heights within the level's box; bars have a grid of their own on
+    // the bar lattice (`chooseBarGrid`).
     const layered = i.kind !== 'volume';
+    const bars = i.kind === 'bars';
+    const hex = (i.bars?.style ?? 'hexagons') === 'hexagons';
     const b = layered && i.clip ? clipBounds(i.dataset.bounds, i.clip, i.radius) : i.dataset.bounds;
     // The rows the window holds, not the whole data: a short window or a lifetime is a sparse field.
     const sparse = Math.max(0, i.rowHi - i.rowLo) <= SPARSE_ROWS;
-    const stamp = i.stamp || sparse;
+    // Bars count the rows in each cell (a fold of one tap), however many the window holds: stamped spots would spread
+    // a row over its neighbours' bars, and a window growing past `SPARSE_ROWS` would change how every bar is made.
+    const stamp = i.stamp || (sparse && !bars);
     const maxCells = maxCellsFor(i.budgetBytes, i.channels, i.limits.maxBinding);
-    const gridKey = [layered ? 'surface' : i.kind, i.projectDown ? 1 : 0, sparse ? 's' : 'd', i.radius, b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ, maxCells, i.limits.max3D, i.dataset.id, i.dataset.count].join('|');
+    const maxBars = i.maxBars ?? BARS_MAX;
+    const gridKey = [
+      bars ? `bars:${hex ? 'h' : 's'}:${maxBars}` : layered ? 'surface' : i.kind,
+      i.projectDown ? 1 : 0,
+      bars ? '' : sparse ? 's' : 'd',
+      i.radius,
+      b.minX,
+      b.minY,
+      b.minZ,
+      b.maxX,
+      b.maxY,
+      b.maxZ,
+      maxCells,
+      i.limits.max3D,
+      i.dataset.id,
+      i.dataset.count,
+    ].join('|');
     if (gridKey !== this.gridKey || !this.grid) {
       this.gridKey = gridKey;
-      this.grid = chooseWorldGrid({
-        bounds: b,
-        radius: i.radius,
-        kind: i.kind,
-        projectDown: i.projectDown,
-        maxCells,
-        max3D: i.limits.max3D,
-        cellsPerRadius: sparse ? SPARSE_CELLS_PER_RADIUS : CELLS_PER_RADIUS,
-        heights: layered && !i.projectDown ? sampleHeights(i.dataset.py, 0, i.dataset.count).filter((y) => y >= b.minY && y <= b.maxY) : null,
-      });
+      const heights = layered && !i.projectDown ? sampleHeights(i.dataset.py, 0, i.dataset.count).filter((y) => y >= b.minY && y <= b.maxY) : null;
+      this.grid = bars
+        ? chooseBarGrid({ bounds: b, width: i.radius, hex, maxCells, max3D: i.limits.max3D, maxBars, heights })
+        : chooseWorldGrid({
+            bounds: b,
+            radius: i.radius,
+            kind: i.kind,
+            projectDown: i.projectDown,
+            maxCells,
+            max3D: i.limits.max3D,
+            cellsPerRadius: sparse ? SPARSE_CELLS_PER_RADIUS : CELLS_PER_RADIUS,
+            heights,
+          });
     }
     const g = this.grid;
+    // The bars' width as drawn (wider than asked only where the memory or the most bars say so): their stamps' radius too.
+    const radius = g.bar ? g.bar.width : i.radius;
     const foldKey = `${gridKey}|${i.kernelKey}|${stamp ? 1 : 0}`;
     if (foldKey !== this.foldKey || !this.fold) {
       this.foldKey = foldKey;
       if (stamp) {
         this.fold = { T: 0, xz: Float32Array.of(1), TY: 0, y: new Float32Array(g.ny).fill(1) };
+      } else if (g.bar) {
+        // Each row's mass (the spot's heat over its disc) laid on its own cell: a bar's mean is then its rows' mass over
+        // its area, the heat the spots would give it spread evenly, and nothing reaches a neighbour.
+        const m = kernelMass(i.kernel) * radius * radius;
+        this.fold = { T: 0, xz: Float32Array.of(m / (g.cell * g.cell)), TY: 0, y: new Float32Array(g.ny).fill(1) };
       } else {
         const a = foldAcross(i.radius, g.cell, i.kernel);
         const up = g.projectDown ? { TY: 0, w: Float32Array.of(1) } : foldUp(i.radius, g.yEdges, i.kernel);
@@ -668,7 +792,7 @@ export class WorldHeatFrames {
         publish: st.publish,
         ready: st.ready,
         weight: i.weight,
-        radius: i.radius,
+        radius,
         kernel: i.kernel,
         fold: this.fold,
         volume: i.volume,

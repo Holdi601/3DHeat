@@ -53,5 +53,6 @@
   "heat.display.memory": "Boya ve bulut ızgarası: {bytes}",
   "heat.display.bricksBuilding": "Bulut tüm satırlardan oluşturuluyor: {pct}",
   "heat.display.bricksNoHeight": "Bu dosyada yükseklik sütunu yok, bu yüzden bulut yok. Isı düz kalır.",
-  "heat.display.bricksNeedGpu": "Tüm satırlardan bir bulut için WebGPU gerekir. Burada ısı düz kalır."
+  "heat.display.bricksNeedGpu": "Tüm satırlardan bir bulut için WebGPU gerekir. Burada ısı düz kalır.",
+  "heat.display.barsLegendWidth": "Each bar is {value} wide"
 }

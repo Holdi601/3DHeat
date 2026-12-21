@@ -16,6 +16,8 @@ struct ViewParams {
   band : vec4<f32>,
   // slab low, high (origin-relative), the ground's height (origin-relative), 1 to paint it where nothing is drawn
   slab : vec4<f32>,
+  // the cloud: the depth that takes one step's opacity (a third of the kernel radius, world units), unused yzw
+  march : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> vp : ViewParams;
 @group(0) @binding(1) var depthTex : texture_depth_2d;
