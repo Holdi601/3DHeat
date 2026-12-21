@@ -9,6 +9,7 @@ import { useEffect, useMemo } from 'react';
 import { bandOf } from '../../cut/moves';
 import { countBetween } from '../../cut/heights';
 import { int, t, useLang } from '../../i18n';
+import { roundsOfSplit } from '../../match/roundSplit';
 import { SCOPE_ALL } from '../../match/together';
 import { rowsOf } from '../../state/lineage';
 import { useObjectivesStore } from '../../state/objectivesStore';
@@ -132,7 +133,8 @@ function Counting({ d }: { d: Dataset }) {
   const of = session >= 0 && d.sessionLabels[session] ? d.sessionLabels[session] : matches > 1 ? t('docks.counted.matches', { count: matches }) : d.name;
   // Who the picture leaves out is said: only these players, only that team.
   const who = filters.filter((f) => f.kind === 'persons' || f.kind === 'teams').map((f) => filterWords(d, f));
-  const sides = mode === 'heat-difference' && split.kind !== 'teams' ? [t('docks.counted.compared', { column: split.column })] : [];
+  const two = roundsOfSplit(split, d);
+  const sides = mode !== 'heat-difference' || split.kind === 'teams' ? [] : two ? [t('docks.counted.rounds', { a: int(two[0]), b: int(two[1]) })] : [t('docks.counted.compared', { column: split.column })];
   const words = [...sides, ...who, of].join(' · ');
   return (
     <>

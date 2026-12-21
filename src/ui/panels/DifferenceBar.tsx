@@ -1,16 +1,19 @@
 /**
  * What the difference sets against what, right under the mode switch where
  * Difference is picked (docs/win-rate.md#won-against-lost): the teams, or won
- * against lost - over all sides or one - and how each half is scaled before
+ * against lost - over all sides or one -, one round against another, and how each half is scaled before
  * they are compared. Any other column stays in Compare › Difference split.
  */
 
 import { heatModeFor } from '../../data/lines';
 import { shownSide, sideVisibility, wonLostColumns, wonLostOf, wonLostRule, type WonLostBy } from '../../data/wonLost';
+import { roundsOfSplit, roundsToCompare, splitByRounds } from '../../match/roundSplit';
+import { useGhost } from '../docks/ghost';
 import { int, t, useLang } from '../../i18n';
 import { useSplitStatus } from '../../state/splitStatus';
 import { useStore } from '../../state/store';
 import { Rich, Segmented } from '../controls';
+import { Icon } from '../shell/Icon';
 
 type Scaling = 'counts' | 'rows' | 'matches';
 
@@ -29,7 +32,9 @@ export function DifferenceBar() {
   const st = useStore.getState();
   const cols = wonLostColumns(dataset);
   const wl = wonLostOf(split, dataset);
-  const what = wl ?? (split.kind === 'teams' ? 'teams' : 'other');
+  const rounds = roundsToCompare(dataset);
+  const two = roundsOfSplit(split, dataset);
+  const what = wl ?? (two ? 'rounds' : split.kind === 'teams' ? 'teams' : 'other');
   const teamCount = dataset.teamLabels.length;
   const side = shownSide(teamCount, visibility);
   const hasMatches = !!dataset.sessionId && dataset.sessionLabels.length > 1;
@@ -37,6 +42,13 @@ export function DifferenceBar() {
   const choose = (v: string) => {
     if (v === 'teams') {
       st.setSplit({ kind: 'teams' });
+      return;
+    }
+    if (v === 'rounds') {
+      if (!rounds) return;
+      // The two laid over each other in Match, else the first two.
+      const [a, b] = useGhost.getState().pair ?? [rounds.first, rounds.first + 1];
+      splitByRounds(dataset, a, b);
       return;
     }
     const col = cols[v as WonLostBy];
@@ -49,6 +61,7 @@ export function DifferenceBar() {
     ...(teamCount >= 2 ? [{ value: 'teams', label: t('heat.diffBar.teams'), title: t('heat.diffBar.teamsTitle') }] : []),
     ...(cols.round ? [{ value: 'round', label: t(cols.match ? 'heat.diffBar.wonRound' : 'heat.diffBar.won'), title: t('heat.diffBar.wonTitle', { column: cols.round }) }] : []),
     ...(cols.match ? [{ value: 'match', label: t('heat.diffBar.wonMatch'), title: t('heat.diffBar.wonTitle', { column: cols.match }) }] : []),
+    ...(rounds ? [{ value: 'rounds', label: t('heat.diffBar.rounds'), title: t('heat.diffBar.roundsTitle') }] : []),
     ...(what === 'other' ? [{ value: 'other', label: t('heat.diffBar.other'), title: t('heat.diffBar.otherTitle') }] : []),
   ];
   const scaling: Scaling = !shares ? 'counts' : per === 'matches' && hasMatches ? 'matches' : 'rows';
@@ -85,6 +98,17 @@ export function DifferenceBar() {
           </select>
         </label>
       )}
+      {two && rounds && (
+        <div className="row diff-bar-rounds" role="group" aria-label={t('heat.diffBar.rounds')}>
+          <span>+</span>
+          <RoundPick at={two[0]} {...rounds} side="plus" onPick={(n) => splitByRounds(dataset, n, two[1])} />
+          <button type="button" className="ghost icon-btn" aria-label={t('heat.diffBar.swapRounds')} title={t('heat.diffBar.swapRounds')} data-usage="heat:swapRounds" onClick={() => splitByRounds(dataset, two[1], two[0])}>
+            <Icon name="swap" size={14} />
+          </button>
+          <span>−</span>
+          <RoundPick at={two[1]} {...rounds} side="minus" onPick={(n) => splitByRounds(dataset, two[0], n)} />
+        </div>
+      )}
       {!rate && (
         <div className="field">
           <div className="label">
@@ -116,5 +140,18 @@ export function DifferenceBar() {
         </div>
       )}
     </div>
+  );
+}
+
+/** One of the two rounds, by its number. */
+function RoundPick({ at, first, last, side, onPick }: { at: number; first: number; last: number; side: 'plus' | 'minus'; onPick: (n: number) => void }) {
+  return (
+    <select data-testid={`diff-round-${side}`} aria-label={t(`heat.diffBar.round.${side}`)} value={at} onChange={(e) => onPick(Number(e.target.value))}>
+      {Array.from({ length: last - first + 1 }, (_, i) => first + i).map((n) => (
+        <option key={n} value={n}>
+          {t('heat.diffBar.round', { n: int(n) })}
+        </option>
+      ))}
+    </select>
   );
 }

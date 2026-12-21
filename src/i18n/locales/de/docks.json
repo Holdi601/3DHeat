@@ -459,5 +459,8 @@
   "docks.purpose.instead": "Stattdessen zeigen: {what}",
   "docks.dw.map.isShown": "Diese Karte wird gezeigt",
   "docks.dw.map.byItself": "Von selbst aus der Aufnahme gewählt. Nur ändern, wenn es die falsche ist.",
-  "docks.page.mapBrightness": "Helligkeit der Karte"
+  "docks.page.mapBrightness": "Helligkeit der Karte",
+  "docks.ghost.heat": "Als Heat",
+  "docks.ghost.heatTitle": "Heatmap der beiden Runden gegeneinander: mehr in Runde {a} oder in Runde {b}",
+  "docks.counted.rounds": "Runde {a} gegen Runde {b}"
 }

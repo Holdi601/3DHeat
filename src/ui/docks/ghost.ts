@@ -19,13 +19,15 @@ interface Ghost {
   round: number | null;
   /** "2nd round" was pressed: the next round clicked is it. */
   waiting: boolean;
+  /** The numbers of the round watched and of the one over it: what the heat sets against each other first. */
+  pair: [number, number] | null;
 }
 
-export const useGhost = create<Ghost>(() => ({ of: '', round: null, waiting: false }));
+export const useGhost = create<Ghost>(() => ({ of: '', round: null, waiting: false, pair: null }));
 
 export const ghostOf = (g: Pick<Ghost, 'of' | 'round'>, d: { id: string } | null): number | null => (d && g.of === d.id ? g.round : null);
 
-export const dropGhost = () => useGhost.setState({ round: null, waiting: false });
+export const dropGhost = () => useGhost.setState({ round: null, waiting: false, pair: null });
 
 /** A round clicked in the strip; true when the click was the second round's and not a change of round. */
 export function clickRound(d: Dataset, id: number, watched: number, ctrl: boolean): boolean {

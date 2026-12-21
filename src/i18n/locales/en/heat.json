@@ -988,5 +988,11 @@
   "heat.restored.view": "Your last level and view are back.",
   "heat.restored.startEmpty": "Start empty",
   "heat.restored.setting": "Settings",
-  "heat.restored.settingTitle": "Choose whether 3DHeat puts your last work back when it starts"
+  "heat.restored.settingTitle": "Choose whether 3DHeat puts your last work back when it starts",
+  "heat.diffBar.rounds": "Two rounds",
+  "heat.diffBar.roundsTitle": "One round on +, another on −",
+  "heat.diffBar.round": "Round {n}",
+  "heat.diffBar.round.plus": "Round on +",
+  "heat.diffBar.round.minus": "Round on −",
+  "heat.diffBar.swapRounds": "Swap the two rounds"
 }

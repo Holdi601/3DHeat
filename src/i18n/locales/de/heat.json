@@ -983,5 +983,11 @@
   "heat.restored.view": "Dein letztes Level und deine Ansicht sind zurück.",
   "heat.restored.startEmpty": "Leer starten",
   "heat.restored.setting": "Einstellungen",
-  "heat.restored.settingTitle": "Wähle, ob 3DHeat beim Start deine letzte Arbeit zurückholt"
+  "heat.restored.settingTitle": "Wähle, ob 3DHeat beim Start deine letzte Arbeit zurückholt",
+  "heat.diffBar.rounds": "Zwei Runden",
+  "heat.diffBar.roundsTitle": "Eine Runde auf +, eine andere auf −",
+  "heat.diffBar.round": "Runde {n}",
+  "heat.diffBar.round.plus": "Runde auf +",
+  "heat.diffBar.round.minus": "Runde auf −",
+  "heat.diffBar.swapRounds": "Die beiden Runden tauschen"
 }

@@ -13,12 +13,13 @@
 import { useMemo } from 'react';
 import { heatModeFor } from '../data/lines';
 import { wonLostOf } from '../data/wonLost';
-import { lang, num, t, useLang } from '../i18n';
+import { int, lang, num, t, useLang } from '../i18n';
 import { heatScale, type HeatScale } from '../render/heatScale';
 import { overallShare } from '../render/rateMap';
 import { barHeightInverse, barLogRange, barWidth } from '../render/worldBars';
 import { lengthText, useUnits } from '../state/unitsStore';
 import { unitsPerMetre } from './replay/replayData';
+import { roundsOfSplit } from '../match/roundSplit';
 import { useSplitStatus } from '../state/splitStatus';
 import { useTileHeat } from '../render/heatTiles/tileHeat';
 import { useStore } from '../state/store';
@@ -134,13 +135,14 @@ export function HeatLegend() {
 
   // What each side of a difference is.
   const wl = difference && dataset ? wonLostOf(split, dataset) : null;
+  const two = difference && dataset ? roundsOfSplit(split, dataset) : null;
   const labels = dataset?.teamLabels ?? channels;
   const teamNames = (ix: number[]) => {
     const names = ix.map((i) => String(labels[i] ?? i));
     return names.length > 2 ? t('heat.legend.teams', { first: names[0], more: names.length - 1 }) : names.join(', ');
   };
-  const plusName = wl ? t('heat.legend.won') : split.kind === 'teams' ? teamNames(positiveTeams) || '+' : t('heat.legend.plus');
-  const minusName = wl ? t('heat.legend.lost') : split.kind === 'teams' ? teamNames(negativeTeams) || '−' : t('heat.legend.minus');
+  const plusName = wl ? t('heat.legend.won') : two ? t('heat.diffBar.round', { n: int(two[0]) }) : split.kind === 'teams' ? teamNames(positiveTeams) || '+' : t('heat.legend.plus');
+  const minusName = wl ? t('heat.legend.lost') : two ? t('heat.diffBar.round', { n: int(two[1]) }) : split.kind === 'teams' ? teamNames(negativeTeams) || '−' : t('heat.legend.minus');
 
   let ticks: { at: number; text: string }[];
   if (rate) {

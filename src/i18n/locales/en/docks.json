@@ -459,5 +459,8 @@
   "docks.purpose.instead": "Show instead: {what}",
   "docks.dw.map.isShown": "This map is shown",
   "docks.dw.map.byItself": "Picked by itself from the recording. Change it only if it is the wrong one.",
-  "docks.page.mapBrightness": "Map brightness"
+  "docks.page.mapBrightness": "Map brightness",
+  "docks.ghost.heat": "As heat",
+  "docks.ghost.heatTitle": "Heatmap of the two rounds against each other: more in round {a} or in round {b}",
+  "docks.counted.rounds": "round {a} against round {b}"
 }

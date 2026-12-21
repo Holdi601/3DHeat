@@ -38,6 +38,14 @@ The line below says what each half holds: *+ won: 318,703 rows in 5 matches; −
 
 To set two pictures side by side - won and lost, two filters, two loads - lock the [colour scale](colour-and-exposure.md#the-colour-scale) first: every view is then coloured on the same scale.
 
+## Two rounds against each other
+
+Where the data has rounds, **Compare** also has **Two rounds**: one round on **+**, another on **−**, picked in the two lists, with a button between them that swaps them. Each half is scaled to its own rows, so a long round is not hotter for being long. With several matches loaded, round 3 is round 3 of each of them; pick a match first to see that one's.
+
+In the new layout the way there from [Match](match-replay.md) is one click: lay a second round over the one you watch (**2nd round**, or `Ctrl`+click a round in the strip), then press **As heat** beside it. It opens the heatmap of the match you watched with these two rounds against each other.
+
+To set the two sides of a round against each other, choose **Teams** and filter **Round** to that round.
+
 ## The Difference split panel
 
 Shown in Difference mode, below the heat panels.

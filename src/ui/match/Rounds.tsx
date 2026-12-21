@@ -12,6 +12,7 @@ import { int, t } from '../../i18n';
 import { isDraw, plantSite, type MatchDoc } from '../../match/matchDoc';
 import { matchesOf, pickMatches } from '../../match/matches';
 import { mayHaveRounds, roundEndKind, roundPlanSteps, type RoundEndKind, type RoundInfo, type RoundMatch, type RoundPlan } from '../../match/roundInfo';
+import { compareRounds, roundsToCompare } from '../../match/roundSplit';
 import { goToRound, matchPlayed, openRounds, roundPlayed, roundStep, setSkip } from '../../match/roundPlay';
 import { teamCss } from '../../render/colors';
 import { useMatchStore } from '../../state/matchStore';
@@ -154,6 +155,12 @@ function Bar({ d, plan, match, round }: RoundsShown) {
   const docks = useShell((s) => s.layout === 'docks');
   const ghost = useGhost((g) => ghostOf(g, d));
 
+  // The heat's Difference starts with these two.
+  const second = ghost !== null ? plan.rounds[ghost]?.number : undefined;
+  useEffect(() => {
+    if (docks) useGhost.setState({ pair: round && second !== undefined ? [round.number, second] : null });
+  }, [docks, round, second]);
+
   // The round on stays in sight in a strip longer than its place (a long overtime on a narrow window).
   useLayoutEffect(() => {
     const box = strip.current;
@@ -233,7 +240,13 @@ function Bar({ d, plan, match, round }: RoundsShown) {
           </button>
         ))}
       </div>
-      {docks && round && match.rounds.length > 1 && <SecondRound number={ghost !== null ? (plan.rounds[ghost]?.number ?? null) : null} now={round.number} />}
+      {docks && round && match.rounds.length > 1 && <SecondRound number={second ?? null} now={round.number} />}
+      {docks && round && second !== undefined && roundsToCompare(d) && (
+        <button type="button" className="round-second" title={t('docks.ghost.heatTitle', { a: int(round.number), b: int(second) })} data-usage="cmd:compareRounds" data-testid="round-compare" onClick={() => compareRounds(d, match.id, round.number, second)}>
+          <Glyph d="M12 3v18M4 8h5m-2.5-2.5v5M15 8h5" />
+          <span className="txt">{t('docks.ghost.heat')}</span>
+        </button>
+      )}
       <span className="round-choices">
         <select data-testid="round-end" aria-label={t('match.rounds.endTitle')} title={t('match.rounds.endTitle')} value={end} onChange={(e) => patch({ end: e.target.value as RoundEnd })}>
           {ROUND_ENDS.map((x) => (
