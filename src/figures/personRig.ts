@@ -74,9 +74,11 @@ export function parseRig(x: unknown): PersonRig | null {
     if (Array.isArray(p) && p.length === 3 && p.every((v) => typeof v === 'number' && Number.isFinite(v))) points[n] = [p[0], p[1], p[2]];
   }
   if (!NEED.every((n) => points[n])) return null;
-  // Legs below the hips, the neck above them: anything else is no standing person (a rider, a serpent).
+  // Feet below the hips, the neck above them: anything else is no standing person (a rider, a serpent). A knee may
+  // come up above the hips (a unit whose rest pose is a deep squat); without ankles the knees stand for the feet.
   const hipY = (points.hip_l![1] + points.hip_r![1]) / 2;
-  if (!(points.knee_l![1] < hipY && points.knee_r![1] < hipY && points.neck![1] > hipY)) return null;
+  const foot = (s: 'l' | 'r') => (points[`ankle_${s}`] ?? points[`knee_${s}`]!)[1] < hipY;
+  if (!(foot('l') && foot('r') && points.neck![1] > hipY)) return null;
   return { points, armed: r.armed === true, ...(typeof r.pose === 'string' ? { pose: r.pose } : {}) };
 }
 
@@ -386,7 +388,7 @@ export function gaitStride(v: number, L: number): number {
 // The mesh
 
 const MESH_STRIDE = 24;
-const KIND_AT = 12;
+export const KIND_AT = 12;
 
 interface Segment {
   a: Vec3;

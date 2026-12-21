@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { articulate, expand, meshOf, MESH_STRIDE, NO_PITCH, type FigureBatch } from './instances';
 import { CATALOG } from './catalog';
-import { ACTION, AIM_STEP, gaitWord, GAIT_MARK, LIMB, parseRig, PERSON_KIND, poseParts, poseWord, POSE_MARK, shapeRig, speedQ, stanceParts, stanceWord, syntheticRig, type PersonRig } from './personRig';
+import { ACTION, AIM_STEP, gaitWord, GAIT_MARK, KIND_AT, LIMB, parseRig, PERSON_KIND, poseParts, poseWord, POSE_MARK, rigMesh, shapeRig, speedQ, stanceParts, stanceWord, syntheticRig, type PersonRig } from './personRig';
 import { finish, newKit, type Template } from './kit';
 import { block } from './parts';
 import { figureGlslVs, figureWgsl } from '../render/figureShaders';
@@ -115,6 +115,30 @@ describe('people: the rig', () => {
   it('needs legs below the hips and a neck above', () => {
     expect(parseRig({ format: 1, points: { hip_l: [0, 1, 0], hip_r: [0, 1, 0], knee_l: [0, 1.5, 0], knee_r: [0, 0.5, 0], neck: [0, 1.6, 0] } })).toBeNull();
     expect(parseRig({ format: 2, points: {} })).toBeNull();
+    // Feet above the hips: no person.
+    expect(parseRig({ format: 1, points: { hip_l: [0, 1, 0], hip_r: [0, 1, 0], knee_l: [0, 0.5, 0], knee_r: [0, 0.5, 0], ankle_l: [0, 1.2, 0], ankle_r: [0, 0.1, 0], neck: [0, 1.6, 0] } })).toBeNull();
+  });
+
+  it('keeps the joints of a unit whose rest pose is a deep squat (knees above the hips)', () => {
+    const z = (y: number, s: number): [number, number, number] => [0, y, s];
+    const squat = {
+      format: 1,
+      points: {
+        pelvis: [0, 0.65, 0], hip_l: [0, 0.5, -0.1], knee_l: [0.2, 0.55, -0.45], ankle_l: [-0.15, 0.25, -0.3],
+        hip_r: [0, 0.5, 0.1], knee_r: [0.2, 0.6, 0.45], ankle_r: [-0.15, 0.25, 0.3], neck: [0.5, 1.4, 0], head: [0.6, 1.6, 0],
+        shoulder_l: [0.45, 1.3, -0.25], shoulder_r: [0.45, 1.3, 0.25], elbow_l: [0.6, 1.0, -0.35], elbow_r: [0.6, 1.0, 0.35], wrist_l: [0.7, 0.8, -0.3], wrist_r: [0.7, 0.8, 0.3],
+      },
+    };
+    const rig = parseRig(squat);
+    expect(rig).not.toBeNull();
+    expect(rig!.points.knee_r).toEqual([0.2, 0.6, 0.45]);
+    expect(Object.keys(rig!.points)).toHaveLength(15);
+    // Its mesh takes the rig: every vertex a person's.
+    const pts = [z(0, -0.3), z(0.5, -0.1), z(1.4, 0), z(0, 0.3), z(0.5, 0.1), z(1.6, 0)];
+    const m = new Float32Array(pts.length * MESH_STRIDE);
+    pts.forEach((p, i) => m.set(p, i * MESH_STRIDE));
+    expect(rigMesh(m, pts.length, rig!)).toBe(true);
+    for (let v = 0; v < pts.length; v++) expect(m[v * MESH_STRIDE + KIND_AT]).toBe(PERSON_KIND);
   });
 
   it('puts every vertex of a person on a limb, legs at the sides', () => {
