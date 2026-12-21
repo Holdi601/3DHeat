@@ -19,7 +19,11 @@ import { RangesPanel } from './RangesPanel';
 import { TacticalLookPanel } from './TacticalLookPanel';
 import { StatsPanel } from './StatsPanel';
 import { ToolsPanels } from './ToolsPanel';
-import { num, t } from '../../i18n';
+import { int, num, t } from '../../i18n';
+import { More } from '../shell/Shell';
+import { Dialog } from '../shell/kit';
+import { useShell } from '../shell/shellStore';
+import type { Dataset } from '../../state/types';
 import { usePlayhead, useRowsDataset } from './hooks';
 import './replay.css';
 import { Staged } from '../Staged';
@@ -220,22 +224,63 @@ function LabelPanel() {
   const labels = useReplayStore((s) => s.labels);
   const declutter = useReplayStore((s) => s.declutter);
   const labelFields = useReplayStore((s) => s.labelFields);
-  const rules = useReplayStore((s) => s.labelRules);
   const labelScale = useReplayStore((s) => s.labelScale);
   const subtitles = useReplayStore((s) => s.subtitles);
-  const [tab, setTab] = useState<'all' | LabelCategory>('all');
+  const [valuesOpen, setValuesOpen] = useState(false);
+  const docks = useShell((st) => st.layout === 'docks');
   const fields = useMemo(() => (dataset ? datasetFields(dataset) : []), [dataset]);
   const r = useReplayStore.getState;
   if (!dataset) return null;
-  const rule = tab === 'all' ? null : rules[tab];
+  const show = <Check label={t('replay.labels.show')} checked={labels} onChange={(v) => r().patchSaved({ labels: v })} />;
+  const declutterCheck = <Check label={t('replay.labels.declutter')} checked={declutter} onChange={(v) => r().patchSaved({ declutter: v })} title={t('replay.labels.declutterTitle')} />;
+  const size = <Slider label={t('replay.labels.scale')} value={labelScale} min={0.6} max={2.5} step={0.05} onChange={(v) => r().patchSaved({ labelScale: v })} format={(v) => `${num(v * 100, 0)}%`} />;
+  const subtitleCheck = <Check label={t('replay.labels.subtitles')} checked={subtitles} onChange={(v) => r().patchSaved({ subtitles: v })} title={t('replay.labels.subtitlesTitle')} />;
+  // The new layout: the switch, four everyday values and the size; every value in a window; the rest folded. Units are set in Settings.
+  if (docks)
+    return (
+      <Section title={t('replay.labels.title')}>
+        {show}
+        <EverydayValues fields={fields} chosen={labelFieldsFor(dataset, labelFields)} />
+        <button type="button" className="small" data-usage="labels:values" data-testid="labels-values" onClick={() => setValuesOpen(true)}>
+          {t('docks.labels.values', { count: int(fields.length) })}
+        </button>
+        {size}
+        <More id="labels">
+          {declutterCheck}
+          {subtitleCheck}
+          <button type="button" className="small link" data-usage="labels:units" onClick={() => useShell.getState().setSettings(true)}>
+            {t('docks.labels.units')}
+          </button>
+        </More>
+        {valuesOpen && (
+          <Dialog title={t('docks.labels.valuesTitle')} onClose={() => setValuesOpen(false)} wide>
+            <LabelValues dataset={dataset} fields={fields} />
+          </Dialog>
+        )}
+      </Section>
+    );
   return (
     <Section title={t('replay.labels.title')}>
-      <Check label={t('replay.labels.show')} checked={labels} onChange={(v) => r().patchSaved({ labels: v })} />
-      <Check label={t('replay.labels.declutter')} checked={declutter} onChange={(v) => r().patchSaved({ declutter: v })} title={t('replay.labels.declutterTitle')} />
+      {show}
+      {declutterCheck}
       <div className="hint">{t('units.inLabels')}</div>
       <UnitsSettings />
-      <Slider label={t('replay.labels.scale')} value={labelScale} min={0.6} max={2.5} step={0.05} onChange={(v) => r().patchSaved({ labelScale: v })} format={(v) => `${num(v * 100, 0)}%`} />
-      <Check label={t('replay.labels.subtitles')} checked={subtitles} onChange={(v) => r().patchSaved({ subtitles: v })} title={t('replay.labels.subtitlesTitle')} />
+      {size}
+      {subtitleCheck}
+      <LabelValues dataset={dataset} fields={fields} />
+    </Section>
+  );
+}
+
+/** Every value a label can say, for every unit or by rules for each kind of object: in its window in the new layout. */
+function LabelValues({ dataset, fields }: { dataset: Dataset; fields: string[] }) {
+  const labelFields = useReplayStore((s) => s.labelFields);
+  const rules = useReplayStore((s) => s.labelRules);
+  const [tab, setTab] = useState<'all' | LabelCategory>('all');
+  const r = useReplayStore.getState;
+  const rule = tab === 'all' ? null : rules[tab];
+  return (
+    <>
       <div className="hint">{t('replay.labels.rulesHint')}</div>
       <Segmented<'all' | LabelCategory>
         value={tab}
@@ -274,6 +319,28 @@ function LabelPanel() {
           {rule.fields !== null && <FieldPicker available={fields} chosen={rule.fields} onChange={(next) => r().setRule(tab as LabelCategory, { fields: inFieldOrder(next) })} />}
         </>
       )}
-    </Section>
+    </>
+  );
+}
+
+/** The values most labels want, as ticks beside each other: those the data has. */
+const EVERYDAY: readonly string[] = ['name', 'vehicle', 'health', 'gs', 'tas'];
+
+/** The everyday values the data has; one speed: over the ground where the data has it, else through the air. */
+export const everydayValues = (fields: readonly string[]): string[] => EVERYDAY.filter((f) => fields.includes(f) && !(f === 'tas' && fields.includes('gs')));
+
+function EverydayValues({ fields, chosen }: { fields: string[]; chosen: string[] }) {
+  const offered = everydayValues(fields);
+  if (!offered.length) return null;
+  const set = (id: string, on: boolean) => useReplayStore.getState().patchSaved({ labelFields: inFieldOrder(on ? [...chosen, id] : chosen.filter((x) => x !== id)) });
+  return (
+    <div className="ticks" role="group" aria-label={t('docks.labels.say')} data-testid="labels-everyday">
+      {offered.map((f) => (
+        <label key={f} className="tick">
+          <input type="checkbox" checked={chosen.includes(f)} onChange={(e) => set(f, e.target.checked)} />
+          {t(`replay.field.${f}`)}
+        </label>
+      ))}
+    </div>
   );
 }

@@ -472,5 +472,9 @@
   "docks.counted.span": "in the span",
   "docks.find.placeholder": "Find a setting",
   "docks.find.none": "Nothing on this page fits. The search of the whole program: {key}",
-  "docks.find.more": "The first {count}: type more words to narrow it"
+  "docks.find.more": "The first {count}: type more words to narrow it",
+  "docks.labels.values": "More values… ({count})",
+  "docks.labels.valuesTitle": "Values in the labels",
+  "docks.labels.units": "Units of measure: Settings › General",
+  "docks.labels.say": "What a label says"
 }

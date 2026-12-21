@@ -49,7 +49,7 @@ export const PAGE_MAP: Record<string, Pages> = {
     first: 'list',
     pages: {
       display: {
-        main: ['units.figures.title', 'replay.labels.title', 'ranges.title', 'replay.look.title', 'replay.aids.title', ...HEAT_DISPLAY],
+        main: ['replay.labels.title', 'replay.look.title', 'units.figures.title', 'ranges.title', 'replay.aids.title', ...HEAT_DISPLAY],
         more: ['replay.time.title', 'heat.teamPanel.title', 'heat.heatPanel.culling', 'heat.heatPanel.clamps'],
       },
       filter: { main: FILTERS },

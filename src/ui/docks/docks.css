@@ -1761,3 +1761,18 @@
 .dock-find-list small {
   color: var(--text-dim);
 }
+
+/* Small ticks side by side: a part's everyday choices (DELTA4.md). */
+.app.docks .ticks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 2px 0 6px;
+}
+
+.app.docks .ticks .tick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}

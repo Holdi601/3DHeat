@@ -2106,6 +2106,7 @@
    "ui.sort.value"
   ],
   "replay.labels.title": [
+   "docks.labels.units",
    "replay.field.afterburner",
    "replay.field.agl",
    "replay.field.airbrakes",
@@ -2206,6 +2207,8 @@
    "replay.labels.scale",
    "replay.labels.show",
    "replay.labels.subtitles",
+   "shell.more.less",
+   "shell.more.more",
    "ui.sort.by",
    "ui.sort.name",
    "ui.sort.order",
@@ -3811,6 +3814,8 @@
   "docks.jump.camera",
   "docks.jump.seconds",
   "docks.jump.title",
+  "docks.labels.units",
+  "docks.labels.values",
   "docks.laps.add",
   "docks.laps.bookmarkTitle",
   "docks.laps.list",

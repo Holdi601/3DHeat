@@ -472,5 +472,9 @@
   "docks.counted.span": "in der Spanne",
   "docks.find.placeholder": "Einstellung finden",
   "docks.find.none": "Nichts auf dieser Seite passt. Die Suche im ganzen Programm: {key}",
-  "docks.find.more": "Die ersten {count}: mehr Wörter grenzen ein"
+  "docks.find.more": "Die ersten {count}: mehr Wörter grenzen ein",
+  "docks.labels.values": "Weitere Werte… ({count})",
+  "docks.labels.valuesTitle": "Werte in den Beschriftungen",
+  "docks.labels.units": "Maßeinheiten: Einstellungen › Allgemein",
+  "docks.labels.say": "Was eine Beschriftung sagt"
 }
