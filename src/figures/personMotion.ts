@@ -156,6 +156,24 @@ function wordCode(c: PostureColumns, row: number): number | null {
 
 export type PostureSign = 'crouch' | 'prone' | 'air';
 
+/** The ways of holding oneself a recording can say, in the order they are listed. */
+export const POSTURE_WORDS = ['crouch', 'prone', 'air', 'lean', 'down'] as const;
+export type PostureWord = (typeof POSTURE_WORDS)[number];
+
+/** What a recording says of how its people hold themselves, and what it does not say. */
+export function postureHeld(c: PostureColumns | null): { held: PostureWord[]; missing: PostureWord[] } {
+  const codes = new Set(c?.codes ?? []);
+  const numbers = !!c?.stance && !c.codes;
+  const has: Record<PostureWord, boolean> = {
+    crouch: !!c && (!!c.crouch || codes.has(CODE.crouch) || numbers),
+    prone: !!c && (!!c.prone || codes.has(CODE.prone) || numbers),
+    air: !!c?.air,
+    lean: !!c?.lean,
+    down: !!c && (!!c.downed || codes.has(CODE.supine)),
+  };
+  return { held: POSTURE_WORDS.filter((w) => has[w]), missing: POSTURE_WORDS.filter((w) => !has[w]) };
+}
+
 /**
  * The sign beside a person's name when they are not standing at a row: crouched, lying or in the air, by the same
  * columns the figures move by. Null for standing, for not known and for knocked out (on the back).

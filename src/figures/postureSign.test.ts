@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { postureSign, type PostureColumns } from './personMotion';
+import { postureHeld, postureSign, type PostureColumns } from './personMotion';
 
 const none: PostureColumns = { stance: null, codes: null, crouch: null, prone: null, downed: null, lean: null, leans: null, air: null, ground: false };
 const words = (list: string[], rows: number[], extra: Partial<PostureColumns> = {}): PostureColumns => ({
@@ -28,5 +28,16 @@ describe('the sign beside a player', () => {
     expect(postureSign(c, 0)).toBe(null);
     expect(postureSign(null, 0)).toBe(null);
     expect(postureSign(words(['crouch'], [0]), -1)).toBe(null);
+  });
+});
+
+describe('what a recording says of its people', () => {
+  it('names what it holds and what not, in one order', () => {
+    expect(postureHeld(null)).toEqual({ held: [], missing: ['crouch', 'prone', 'air', 'lean', 'down'] });
+    // Counter-Strike 2: a crouch share and in the air.
+    expect(postureHeld({ ...none, crouch: new Float32Array(1), air: new Float32Array(1) })).toEqual({ held: ['crouch', 'air'], missing: ['prone', 'lean', 'down'] });
+    // Words: only those the column has.
+    expect(postureHeld(words(['stand', 'prone'], [0])).held).toEqual(['prone']);
+    expect(postureHeld(words(['stand', 'supine'], [0])).held).toEqual(['down']);
   });
 });

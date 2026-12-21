@@ -24,6 +24,7 @@ import { More } from '../shell/Shell';
 import { Dialog } from '../shell/kit';
 import { useShell } from '../shell/shellStore';
 import type { Dataset } from '../../state/types';
+import { postureColumns, postureHeld } from '../../figures/personMotion';
 import { usePlayhead, useRowsDataset } from './hooks';
 import './replay.css';
 import { Staged } from '../Staged';
@@ -52,6 +53,7 @@ export function ReplayPanel() {
       <StatsPanel />
       <ToolsPanels />
       <LabelPanel />
+      <PeoplePanel />
     </Staged>
   );
 }
@@ -342,5 +344,22 @@ function EverydayValues({ fields, chosen }: { fields: string[]; chosen: string[]
         </label>
       ))}
     </div>
+  );
+}
+
+/** The new layout's "People and stances": what this recording says of how its people hold themselves, and what not. */
+function PeoplePanel() {
+  const dataset = useRowsDataset();
+  const docks = useShell((st) => st.layout === 'docks');
+  const held = useMemo(() => (dataset ? postureHeld(postureColumns(dataset)) : null), [dataset]);
+  if (!docks || !held?.held.length) return null;
+  const words = (list: readonly string[]) => list.map((w) => t(`docks.stance.${w}`)).join(' · ');
+  return (
+    <Section title={t('docks.people.title')}>
+      <div className="hint" data-testid="people-held">
+        {t('docks.people.held', { held: words(held.held) })}
+        {held.missing.length > 0 && ` ${t('docks.people.missing', { missing: words(held.missing) })}`}
+      </div>
+    </Section>
   );
 }

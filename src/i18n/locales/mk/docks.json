@@ -479,5 +479,10 @@
   "docks.labels.say": "What a label says",
   "docks.stance.crouch": "crouched",
   "docks.stance.prone": "lying",
-  "docks.stance.air": "in the air"
+  "docks.stance.air": "in the air",
+  "docks.people.title": "People and stances",
+  "docks.people.held": "In this recording: {held}.",
+  "docks.people.missing": "Not in it: {missing}. People then stand; nothing is guessed.",
+  "docks.stance.lean": "leaning",
+  "docks.stance.down": "knocked out"
 }

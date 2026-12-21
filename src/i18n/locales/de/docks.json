@@ -479,5 +479,10 @@
   "docks.labels.say": "Was eine Beschriftung sagt",
   "docks.stance.crouch": "geduckt",
   "docks.stance.prone": "liegend",
-  "docks.stance.air": "in der Luft"
+  "docks.stance.air": "in der Luft",
+  "docks.stance.lean": "gelehnt",
+  "docks.stance.down": "kampfunfähig",
+  "docks.people.title": "Personen und Haltungen",
+  "docks.people.held": "In dieser Aufnahme: {held}.",
+  "docks.people.missing": "Nicht darin: {missing}. Personen stehen dann; nichts wird geraten."
 }

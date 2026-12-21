@@ -11,7 +11,7 @@ In the [replay](match-replay.md) a person stands, crouches, kneels, lies, leans,
 
 Moving needs nothing but positions over time: a figure walks or runs by its own speed over the ground, in any direction, for every game. Stances need the file to say them. Where a file says nothing about them, people stand; the viewer does not guess a stance.
 
-**In the list of players** (new layout, Match › Players) a small sign beside a name says that the player is crouched, lying or in the air at the playhead. Standing shows none, nor does a knocked-out player. The sign reads the same columns as the figures.
+**In the list of players** (new layout, Match › Players) a small sign beside a name says that the player is crouched, lying or in the air at the playhead. Standing shows none, nor does a knocked-out player. The sign reads the same columns as the figures. **Display › People and stances** says what the recording holds (crouched, lying, in the air, leaning, knocked out) and what it does not: people then stand, nothing is guessed.
 
 ## The columns
 

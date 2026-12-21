@@ -54,6 +54,7 @@
   "match": [
    "analysis.views.title",
    "direction.section",
+   "docks.people.title",
    "heat.filterPanel.title",
    "heat.heatPanel.clamps",
    "heat.heatPanel.colours",
@@ -207,6 +208,7 @@
    "ui.sort.name",
    "ui.sort.order"
   ],
+  "docks.people.title": [],
   "extractors.title": [
    "content.auto",
    "content.button.extract",
