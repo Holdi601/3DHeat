@@ -289,9 +289,12 @@ const tries = (v) => S(v, async (hash) => {
 }, MODEL_A);
 const before = await tries(members[0]);
 check('before the host agrees a member gets nothing, and cannot agree in its place', before.file === 404 && before.list === 0 && [before.agree, before.share].every((x) => x === 401 || x === 403), JSON.stringify(before));
-check('the question about game assets comes unticked, Share is off, "Don\'t share" is not', await S(host, () => {
-  const [tick, yes, no] = ['agree-tick', 'room-host-share', 'room-host-decline'].map((x) => document.querySelector(`[data-testid="${x}"]`));
-  return !!tick && !tick.checked && yes.disabled && !no.disabled;
+check('the question about maps and models has two answers of the same size and look, neither focused', await S(host, () => {
+  const [yes, no] = ['room-host-share', 'room-host-decline'].map((x) => document.querySelector(`[data-testid="${x}"]`));
+  if (!yes || !no || yes.disabled || no.disabled) return false;
+  const [a, b] = [yes, no].map((x) => [x.getBoundingClientRect(), getComputedStyle(x)]);
+  const same = ['color', 'backgroundColor', 'borderColor', 'fontWeight', 'fontSize'].every((k) => a[1][k] === b[1][k]);
+  return same && Math.abs(a[0].width - b[0].width) < 1 && Math.abs(a[0].height - b[0].height) < 1 && ![yes, no].includes(document.activeElement);
 }));
 await shot(host, '01b-host-agreement');
 /**
@@ -418,8 +421,8 @@ await S(host, async () => {
   if (it) await l.loadCatalogLevel(it, true);
 });
 // The same map name here and there: what the members lack is the other game's unit list (and models, once data needs them).
-const again = await until(host, () => !!document.querySelector('[data-testid="room-host-ask"] [data-testid="agree-tick"]:not(:checked)'), null, 60_000);
-check('something of another game is asked about anew, unticked', again, (await host.page.getByTestId('room-host-ask').textContent({ timeout: 2000 }).catch(() => '')) ?? '');
+const again = await until(host, () => !!document.querySelector('.share-question [data-testid="room-host-ask"]'), null, 60_000);
+check('something of another game is asked about anew', again, (await host.page.getByTestId('room-host-ask').textContent({ timeout: 2000 }).catch(() => '')) ?? '');
 await shot(host, '05-host-other-game');
 if (again) await host.page.getByTestId('room-host-decline').click();
 for (const v of members) check(`${v.label} is told the host is not sharing it`, await until(v, () => /not sharing/.test(document.querySelector('[data-testid="room-member-not-sharing"]')?.textContent ?? ''), null, 30_000), (await v.page.getByTestId('room-member-not-sharing').textContent({ timeout: 2000 }).catch(() => '')) ?? '');

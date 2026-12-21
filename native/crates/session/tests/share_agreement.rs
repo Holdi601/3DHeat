@@ -238,6 +238,11 @@ async fn withdrawn_it_ends_at_once_also_for_a_file_on_its_way() {
     let mut got = vec![0u8; 1 << 20];
     s.read_exact(&mut got).await.unwrap();
     assert!(got.starts_with(b"HTTP/1.1 200"));
+    // Nor does the member's browser keep it.
+    let head = String::from_utf8_lossy(&got[..2000]).to_lowercase();
+    assert!(head.contains("cache-control: no-store"), "{}", &head[..400]);
+    // And its page may read what it holds in its own memory (a held file's `blob:` address).
+    assert!(head.contains("connect-src 'self' blob:"), "{}", &head[..1200]);
     assert_eq!(host(&r, "/withdraw", json!({})).await.0, 204);
     let mut rest = Vec::new();
     let _ = tokio::time::timeout(Duration::from_secs(20), s.read_to_end(&mut rest)).await.expect("the file is cut off");

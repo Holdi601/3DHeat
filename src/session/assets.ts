@@ -9,13 +9,16 @@
  * (`agreeShare`: per item, this session only, kept by the server, which
  * serves nothing without it), and shares them. A member lists what
  * is shared (`/api/shared`), fetches an item's manifest and then each file
- * by its SHA-256 (`/a/<hash>`), and checks every hash before using it. The
- * files are kept in this browser's cache by hash and checked again when
- * they are taken from it, so a cache someone changed is never trusted.
+ * by its SHA-256 (`/a/<hash>`), and checks every hash before using it. Maps
+ * and models are held in this page's memory only, while the host shares them
+ * and the session lasts (`sessionFiles.ts`); the host's own recordings
+ * (`dataShare.ts`) are kept in this browser's cache by hash and checked again
+ * when they are taken from it, so a cache someone changed is never trusted.
  */
 
 import { create } from 'zustand';
 import { session } from './client';
+import { heldFile, holdFile, noteTaken } from './sessionFiles';
 
 export type ShareKind = 'level' | 'course' | 'layouts' | 'ranges' | 'cars' | 'catalog' | 'figure-pack' | 'model-pack' | 'other';
 
@@ -165,14 +168,19 @@ export const unshare = (id: string) => hostCall<null>('/stop', { id });
 // ------------------------------------------------------------ a member
 
 export async function sharedItems(): Promise<SharedItem[]> {
-  const res = await fetch(`${base()}/api/shared`, { headers: { Authorization: `Bearer ${session.token()}` } });
-  if (!res.ok) return [];
+  return (await sharedNow()) ?? [];
+}
+
+/** What the host shares now; null when the server gave no answer (which says nothing about what is shared). */
+export async function sharedNow(): Promise<SharedItem[] | null> {
+  const res = await fetch(`${base()}/api/shared`, { headers: { Authorization: `Bearer ${session.token()}` } }).catch(() => null);
+  if (!res?.ok) return null;
   const j = (await res.json()) as { items?: SharedItem[] };
   return (j.items ?? []).filter((i) => HEX64.test(i.manifest));
 }
 
-/** This browser's cache of fetched files, by hash (`dataShare.ts` keeps the host's data in it too). */
-export const CACHE = 'heat3d-assets-v1';
+/** This browser's cache of the host's recordings, by hash (`dataShare.ts`); never maps or models. */
+export const CACHE = 'heat3d-data-v1';
 export const cacheKey = (hash: string) => `https://heat3d.invalid/a/${hash}`;
 
 async function fromCache(hash: string): Promise<ArrayBuffer | null> {
@@ -213,16 +221,38 @@ export async function fetchVerified(hash: string): Promise<ArrayBuffer> {
   return buf;
 }
 
-/** Whether every file of a shared item is in this browser's cache already (checked by hash): loading it then fetches nothing. */
+/** One file of a shared map or model by its hash: held already, else from the host, checked, and held from now on. */
+async function fetchAsset(hash: string): Promise<ArrayBuffer> {
+  if (!HEX64.test(hash)) throw new Error('hash');
+  const here = heldFile(hash);
+  if (here) return here.arrayBuffer();
+  // Not kept by the browser either: it is let go when the host stops sharing it.
+  const res = await fetch(`${base()}/a/${hash}`, { headers: { Authorization: `Bearer ${session.token()}` }, cache: 'no-store' });
+  if (!res.ok) throw new Error(String(res.status));
+  const buf = await res.arrayBuffer();
+  if ((await sha256Hex(buf)) !== hash) throw new Error('hash');
+  holdFile(hash, new Blob([buf]));
+  return buf;
+}
+
+/** Whether every file of a shared map or model is held here already: loading it then fetches nothing. */
+export function isHeld(item: SharedItem): Promise<boolean> {
+  return allThere(item, async (h) => (await heldFile(h)?.arrayBuffer()) ?? null, async (h) => !!heldFile(h));
+}
+
+/** Whether every file of the host's data is in this browser's cache already (its list checked by hash). */
 export async function inCache(item: SharedItem): Promise<boolean> {
+  if (typeof caches === 'undefined') return false;
+  return allThere(item, fromCache, async (h) => !!(await (await caches.open(CACHE)).match(cacheKey(h))));
+}
+
+async function allThere(item: SharedItem, read: (hash: string) => Promise<ArrayBuffer | null>, has: (hash: string) => Promise<boolean>): Promise<boolean> {
   try {
-    const m = await fromCache(item.manifest);
+    const m = await read(item.manifest);
     if (!m) return false;
     const man = JSON.parse(new TextDecoder().decode(m)) as Manifest;
     if (!Array.isArray(man.files)) return false;
-    if (typeof caches === 'undefined') return false;
-    const c = await caches.open(CACHE);
-    for (const f of man.files) if (!HEX64.test(f.hash) || !(await c.match(cacheKey(f.hash)))) return false;
+    for (const f of man.files) if (!HEX64.test(f.hash) || !(await has(f.hash))) return false;
     return true;
   } catch {
     return false;
@@ -240,13 +270,15 @@ export async function loadHostData(d: { name: string; hash: string }, onProgress
 }
 
 /** A shared item's files, each checked: its manifest first, then every file it names. */
-export async function fetchShared(item: SharedItem, onProgress?: (done: number, all: number) => void): Promise<{ manifest: Manifest; files: File[] }> {
-  const m = JSON.parse(new TextDecoder().decode(await fetchVerified(item.manifest))) as Manifest;
+export async function fetchShared(item: SharedItem, onProgress?: (done: number, all: number) => void, own = false): Promise<{ manifest: Manifest; files: File[] }> {
+  const m = JSON.parse(new TextDecoder().decode(await fetchAsset(item.manifest))) as Manifest;
   if (m.format !== '3dheat-share' || !Array.isArray(m.files)) throw new Error('manifest');
+  // Noted before the first file comes: a share that ends half way leaves nothing behind.
+  if (!own) noteTaken(item.manifest, m, m.files.map((f) => f.hash));
   const files: File[] = [];
   for (const [i, f] of m.files.entries()) {
     if (!HEX64.test(f.hash) || typeof f.path !== 'string') throw new Error('manifest');
-    const buf = await fetchVerified(f.hash);
+    const buf = await fetchAsset(f.hash);
     // The name only: a pack's folders stay in the file's relative path, never a path of the host's.
     const leaf = f.path.split('/').pop() || 'file';
     const file = new File([buf], leaf);
@@ -273,29 +305,26 @@ export function sharedHash(f: File): string | undefined {
  * Loads a shared item where it belongs, by itself: a level as the level (its
  * layouts, its tiled terrain when it has one), a
  * unit catalogue, a model or figure pack into the figures and a game's cars into
- * the race replay (`sharedPacks.ts`); a single other file (a range catalogue)
- * is saved for the member to load where it goes.
+ * the race replay (`sharedPacks.ts`). Nothing is written to this computer:
+ * it is all let go when the host stops sharing it or the session ends
+ * (`sessionFiles.ts` `dropTaken`), except on the host's own page (`own`),
+ * whose files they are.
  */
-export async function loadShared(item: SharedItem, onProgress?: (done: number, all: number) => void): Promise<'level' | 'pack' | 'kept'> {
-  const { manifest, files } = await fetchShared(item, onProgress);
+export async function loadShared(item: SharedItem, onProgress?: (done: number, all: number) => void, own = false): Promise<'level' | 'pack' | 'kept'> {
+  const { manifest, files } = await fetchShared(item, onProgress, own);
+  // Again once it is in place: stopped meanwhile, it was let go of too early, and goes with the next look at the room.
+  const note = () => !own && noteTaken(item.manifest, manifest, manifest.files.map((f) => f.hash));
   if (manifest.kind === 'level' || manifest.kind === 'course') {
     const { loadSharedLevel } = await import('./sharedLevel');
-    if (await loadSharedLevel(manifest.name, files)) return 'level';
+    const done = await loadSharedLevel(manifest.name, files, item.manifest);
+    note();
+    if (done) return 'level';
   }
   if (manifest.kind === 'catalog' || manifest.kind === 'model-pack' || manifest.kind === 'cars' || manifest.kind === 'figure-pack') {
     const { installSharedPack } = await import('./sharedPacks');
-    if (await installSharedPack(manifest.kind, manifest.game, files)) return 'pack';
+    const done = await installSharedPack(manifest.kind, manifest.game, files);
+    note();
+    if (done) return 'pack';
   }
-  if (files.length === 1) saveFile(files[0]);
   return 'kept';
-}
-
-function saveFile(f: File): void {
-  const url = URL.createObjectURL(f);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = f.name;
-  a.rel = 'noopener';
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }

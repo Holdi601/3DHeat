@@ -137,7 +137,7 @@ export function LibraryTable() {
       <div className="lib-table-bar">
         <Pick dim="type" />
         <Pick dim="event" />
-        <Pick dim="team" />
+        {(events || !!filter.team?.length) && <Pick dim="team" />}
         <span className="lib-picked" data-testid="lib-picked">
           {pickedWords(picked)}
         </span>

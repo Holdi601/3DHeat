@@ -890,6 +890,35 @@ function installUnits<E extends Entry>(catalog: Record<string, E>, have: Set<str
   }
 }
 
+/**
+ * Lets go of the figures a session's host shared, except those read from `keep` (the addresses of what is still
+ * shared): nothing is drawn from them any more, and the units they stood for find their own figures again once the
+ * packs that are left are installed (`installSessionPacks`). Returns whether any went.
+ */
+export function forgetSharedFigures(keep: ReadonlySet<string>, aliases: Record<string, string>): boolean {
+  let any = false;
+  for (const [name, ix] of indexed) {
+    if (!/^shared(-figure)?:/.test(ix.at) || keep.has(ix.at)) continue;
+    const k = source(name)!;
+    fetched.delete(k);
+    usedAt.delete(k);
+    failedAt.delete(k);
+    indexed.delete(name);
+    any = true;
+  }
+  if (!any) return false;
+  for (const [key, was] of aliased) {
+    if (was === undefined) delete aliases[key];
+    else aliases[key] = was;
+  }
+  aliased.clear();
+  // Names other games' catalogues lent the models to (`lendCatalogModels`).
+  for (const [key, fig] of Object.entries(aliases)) if (fig.includes('@model:') && !indexed.has(fig)) aliases[key] = fig.slice(0, fig.indexOf('@model:'));
+  packIndexStamp++;
+  version++;
+  return true;
+}
+
 /** Puts the catalogue's own figures and aliases back. */
 export function removeFigurePack<E extends Entry>(catalog: Record<string, E>, builders?: Record<string, () => Template>): void {
   for (const [name, own] of replaced) {

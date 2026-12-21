@@ -6,15 +6,20 @@
 
 import { modelLoader } from '../data/modelLoader';
 import { IMPORT_DEFAULT_LOD, LOD_TARGETS } from '../data/simplify';
-import { loadLayoutFiles } from '../state/levelLayoutsStore';
+import { loadLayoutFiles, putBackLayouts, useLevelLayouts } from '../state/levelLayoutsStore';
 import { useStore } from '../state/store';
 import { blobReader } from '../world/terrainFormat';
 import { sharedPath } from './assets';
+import { noteHostLevel } from './sessionFiles';
 
-/** Loads the shared level `name` from its files; false when they hold no model or terrain. */
-export async function loadSharedLevel(name: string, files: File[]): Promise<boolean> {
+/** Loads the shared level `name` (the item `manifest`) from its files; false when they hold no model or terrain. */
+export async function loadSharedLevel(name: string, files: File[], manifest: string): Promise<boolean> {
   const layouts = files.find((f) => /\.layouts\.json$/i.test(f.name));
+  const before = useLevelLayouts.getState().docs;
   if (layouts) await loadLayoutFiles([layouts]);
+  const docs = useLevelLayouts.getState().docs;
+  const added = Object.keys(docs).filter((k) => docs[k] !== before[k]);
+  const undo = () => putBackLayouts(added, before);
   const index = files.find((f) => /\.terrain\.json$/i.test(f.name));
   if (index) {
     try {
@@ -25,6 +30,7 @@ export async function loadSharedLevel(name: string, files: File[]): Promise<bool
         const { loadTerrainObjects, openTerrainLevel } = await import('../ui/panels/terrainLevel');
         const lv = await openTerrainLevel(name, text, blobReader(tiles));
         useStore.getState().setLevel(lv);
+        noteHostLevel(manifest, undo);
         // Its placed objects from the shared .glb, as their own models once loaded.
         const glb = files.find((f) => /\.(glb|gltf)$/i.test(f.name));
         if (glb) void loadTerrainObjects(lv, glb);
@@ -39,5 +45,6 @@ export async function loadSharedLevel(name: string, files: File[]): Promise<bool
   const m = await modelLoader.load(model, LOD_TARGETS[IMPORT_DEFAULT_LOD], () => undefined);
   const { modelLevelFrom } = await import('../ui/panels/LevelPanel');
   useStore.getState().setLevel(modelLevelFrom(model.name, m));
+  noteHostLevel(manifest, undo);
   return true;
 }

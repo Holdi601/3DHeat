@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useRaceStore } from '../../state/raceStore';
+import { useStore } from '../../state/store';
 import { Section } from '../controls';
 import { shellKeyDown } from '../shell/keys';
 import { TaskGroup } from '../shell/Shell';
@@ -142,6 +143,29 @@ describe('turning pages', () => {
       expect(useShell.getState().clean).toBe(false);
       // Then Esc is the view's again.
       expect(shellKeyDown(key('Escape'))).toBe(false);
+    }
+  });
+
+  it('has the map\'s brightness on the Display page of every tab that draws the map, and nowhere without one', () => {
+    const store = useStore.getInitialState();
+    const was = store.level;
+    const page = () => renderToStaticMarkup(<PageHead />).includes('data-testid="map-brightness"');
+    const race = useRaceStore.getInitialState();
+    const tab = race.tab;
+    try {
+      expect(page()).toBe(false);
+      store.level = { kind: 'model', name: 'x', brightness: 1 } as never;
+      for (const [name, has] of [['heat', true], ['race', true], ['match', true], ['plan', true], ['vehicle', false], ['globe', false]] as const) {
+        race.tab = name;
+        useShell.getInitialState().page = { [name]: 'display' };
+        expect(page(), name).toBe(has);
+        useShell.getInitialState().page = { [name]: 'filter' };
+        expect(page(), name).toBe(false);
+      }
+    } finally {
+      store.level = was;
+      race.tab = tab;
+      useShell.getInitialState().page = {};
     }
   });
 });

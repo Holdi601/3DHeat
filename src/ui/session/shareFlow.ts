@@ -2,7 +2,7 @@
  * The host sharing several things at once (the panel's ticked items, the
  * loaded level, what the room's members lack): for items of the catalogue
  * folder the one question about game assets (`ShareAgreement.tsx`: what goes
- * out, the rights, a tick), unless the host agreed to them in this session
+ * out, to whom, the rights), unless the host agreed to them in this session
  * already; for its own data and laps one confirmation (or the panel's tick);
  * a warning per item marked confidential (the local configuration's folders
  * and words, the marker file: the host decides each), and one before anything
@@ -25,17 +25,23 @@ export const sizeText = (n: number) =>
 /**
  * Shares `items` (and the loaded data when `data`, the loaded laps when `laps`), after the warnings.
  * `rightsGiven`: the host ticked "I may share these" for its data already (no
- * extra question). `assetsAgreed`: the items' places the host ticked the game
+ * extra question). `assetsAgreed`: the items' places the host answered the game
  * assets' notice for in the question it answered (the room's card). Returns how many were shared.
  */
-export async function shareEntries(items: CatalogEntry[], opts: { rightsGiven?: boolean; assetsAgreed?: string[]; data?: { name: string; size: number } | null; laps?: { name: string; size: number } | null } = {}): Promise<number> {
+export async function shareEntries(all: CatalogEntry[], opts: { rightsGiven?: boolean; assetsAgreed?: string[]; data?: { name: string; size: number } | null; laps?: { name: string; size: number } | null } = {}): Promise<number> {
   const data = opts.data ?? null;
   const laps = opts.laps ?? null;
-  if (!items.length && !data && !laps) return 0;
+  if (!all.length && !data && !laps) return 0;
   const names = [...(data ? [data.name] : []), ...(laps ? [laps.name] : [])];
-  const asked = notAgreed(items);
+  let items = all;
+  let asked = notAgreed(items);
+  if (asked.length && !asked.every((i) => opts.assetsAgreed?.includes(i.path))) {
+    const yes = await askAgreement(items);
+    if (!yes) return 0;
+    items = items.filter((i) => yes.includes(i.path));
+    asked = asked.filter((i) => yes.includes(i.path));
+  }
   const total = items.reduce((a, i) => a + itemBytes(i), 0) + (data?.size ?? 0) + (laps?.size ?? 0);
-  if (asked.length && !asked.every((i) => opts.assetsAgreed?.includes(i.path)) && !(await askAgreement(items))) return 0;
   if (names.length && !opts.rightsGiven && !(await confirmDialog(t('session.share.rightsConfirmMany', { list: names.join(', ') }), t('session.share.share')))) return 0;
   // The question about game assets said how big they are.
   if (!asked.length && total > BIG_SHARE && !(await confirmDialog(t('session.share.bigWarn', { size: sizeText(total) }), t('session.share.shareAnyway')))) return 0;

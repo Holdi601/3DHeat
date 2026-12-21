@@ -23,7 +23,7 @@ import { FIGURES_ONLY, OTHER_DATA, setHostModelChoice } from '../figures/modelCh
 import { currentCatalogSelection } from '../state/catalogSelection';
 import { useRaceStore } from '../state/raceStore';
 import { useStore } from '../state/store';
-import { inCache, itemBytes, loadHostData, loadShared, refreshShareIndex, unshare, useShareIndex, withdrawShare, type CatalogEntry, type PackListing, type ShareIndex, type ShareKind, type SharedItem } from './assets';
+import { inCache, isHeld, itemBytes, loadHostData, loadShared, refreshShareIndex, sharedNow, unshare, useShareIndex, withdrawShare, type CatalogEntry, type PackListing, type ShareIndex, type ShareKind, type SharedItem } from './assets';
 import { loadedData } from './dataRefs';
 import { dataKey, dataName, publishedData, type DataProgress } from './dataShare';
 import { lapsBytes, lapsTag, loadPublishedLaps, publishedLaps } from './lapShare';
@@ -37,6 +37,7 @@ import { sceneGame } from '../state/sceneFrame';
 import { usePlanStore } from '../state/planStore';
 import { hasContent } from '../tactics/autosave';
 import type { PackKind } from './sharedPacks';
+import { dropTaken, takenItems } from './sessionFiles';
 import { useSessionStore } from './store';
 
 export const ROOM_DOC = 'host-room';
@@ -94,6 +95,8 @@ export interface RoomState {
   modelsGame?: string;
   /** Needs (maps, models: the host's extracted game assets) the host said it is not sharing; a member is told so. */
   notSharing?: string[];
+  /** How often the host stopped sharing something in this session: members look then whether they still may have what they took. */
+  withdrawn?: number;
   /** Units and cars the host itself draws as simple figures (no game model on its machine either), by the data's names. */
   standIns?: string[];
   /**
@@ -153,7 +156,8 @@ function readRoom(v: unknown): RoomState {
   const standIns = (Array.isArray(o.standIns) ? o.standIns : []).filter((x): x is string => typeof x === 'string' && x !== '').slice(0, STAND_INS_MAX).map((x) => x.slice(0, 80));
   const notSharing = (Array.isArray(o.notSharing) ? o.notSharing : []).filter((x): x is string => typeof x === 'string' && needs.some((n) => n.id === x));
   const turned = mirroredGame(o.turned);
-  return { level: str(o.level), needs, offers, ...(turned ? { turned } : {}), ...(notSharing.length ? { notSharing } : {}), ...(models || modelsGame ? { models, modelsGame } : {}), ...(standIns.length ? { standIns } : {}) };
+  const gone = num(o.withdrawn);
+  return { level: str(o.level), needs, offers, ...(turned ? { turned } : {}), ...(notSharing.length ? { notSharing } : {}), ...(gone ? { withdrawn: gone } : {}), ...(models || modelsGame ? { models, modelsGame } : {}), ...(standIns.length ? { standIns } : {}) };
 }
 
 /** The data need's id of a pick: the same for the same files on any machine. */
@@ -202,6 +206,8 @@ const plans = new Map<string, PackPlan>();
 const withheld = new Set<string>();
 /** Those of them the host stopped sharing itself: not asked about again until the host shares them again. */
 const stopped = new Set<string>();
+/** `RoomState.withdrawn`: also something of another map than the one on screen may have stopped. */
+let withdrawn = 0;
 
 /** The server serves these no more (all of them without `path`): the room says so at once, and the host is not asked again about them. */
 async function noteStopped(path?: string): Promise<void> {
@@ -210,6 +216,7 @@ async function noteStopped(path?: string): Promise<void> {
     withheld.add(id);
     stopped.add(id);
   }
+  withdrawn++;
   const { index, at } = useShareIndex.getState();
   const left = <T,>(list: T[] | undefined, of: (x: T) => string | undefined) => (path === undefined ? [] : (list ?? []).filter((x) => of(x) !== path));
   if (index) useShareIndex.setState({ index: { ...index, shared: left(index.shared, (s) => s.path), agreed: left(index.agreed, (p) => p) }, at });
@@ -436,7 +443,7 @@ export function hostRoom(): RoomState {
   const models = { models: sel.modelChoice, modelsGame: sel.dataGame || OTHER_DATA };
   const standIns = [...new Set([...modelNeeds.standIns, ...carNeeds.standIns])].slice(0, STAND_INS_MAX).map((x) => x.slice(0, 80));
   const turned = shownGame();
-  return { level: needs.find((n) => n.kind === 'level')?.id ?? '', needs, offers, ...(turned ? { turned } : {}), ...(notSharing.length ? { notSharing } : {}), ...models, ...(standIns.length ? { standIns } : {}) };
+  return { level: needs.find((n) => n.kind === 'level')?.id ?? '', needs, offers, ...(turned ? { turned } : {}), ...(notSharing.length ? { notSharing } : {}), ...(withdrawn ? { withdrawn } : {}), ...models, ...(standIns.length ? { standIns } : {}) };
 }
 
 /** The mirrored game this viewer shows or has laps of: the data's, the laps' or the level's; with none, the board's. */
@@ -472,7 +479,8 @@ export async function adoptHostPacks(): Promise<void> {
     hostAdopted.add(o.manifest);
     if (await ownPack(need)) continue;
     try {
-      await loadShared(offerItem(o));
+      // Its own files: kept as long as the page, whatever it stops sharing.
+      await loadShared(offerItem(o), undefined, true);
     } catch {
       hostAdopted.delete(o.manifest);
     }
@@ -510,35 +518,46 @@ export interface HostAsk {
   members: string[];
   /** Who lacks each need, by its id. */
   who: Record<string, string[]>;
-  /** What the question is about, so a "not now" holds until something new comes. */
+  /** What the question is about: the same one is not put anew. */
   key: string;
 }
 
+/** A need as it was said no to: by which of its lacking members. */
+const noTo = (n: Need, who: string) => `${n.id}${n.tag ? `:${n.tag}` : ''}|${who}`;
+
+/** `declined`: what the host said no to, need by need and member by member (`noTo`), so it holds until someone new lacks it. */
 export const useHostAsk = create<{ ask: HostAsk | null; declined: Set<string> }>(() => ({ ask: null, declined: new Set() }));
 
 /** Asks the host when members lack something not shared yet (a member joined, or the map changed). */
 export function updateHostAsk(): void {
   const lacks = unsharedLacks();
   const { doc } = useRoom.getState();
-  const needs = doc.needs.filter((n) => lacks.has(n.id));
-  const members = [...new Set([...lacks.values()].flat())].sort();
+  const s = useHostAsk.getState();
+  const needs = doc.needs.filter((n) => lacks.get(n.id)?.some((m) => !s.declined.has(noTo(n, m))));
+  const members = [...new Set(needs.flatMap((n) => lacks.get(n.id)!))].sort();
   if (!needs.length) {
-    if (useHostAsk.getState().ask) useHostAsk.setState({ ask: null });
+    if (s.ask) useHostAsk.setState({ ask: null });
     return;
   }
   const key = `${needs.map((n) => (n.tag ? `${n.id}:${n.tag}` : n.id)).join(',')}|${members.join(',')}`;
-  const s = useHostAsk.getState();
-  if (s.declined.has(key) || s.ask?.key === key) return;
+  if (s.ask?.key === key) return;
   useHostAsk.setState({ ask: { needs, members, key, who: Object.fromEntries(lacks) } });
 }
 
-/** The host said "Don't share" (to all of it, or to what it left out): members are told, and nothing is asked until something new comes. */
-export function declineHostAsk(): void {
+/** The host said "Don't share" (to all of it, or to what it left out: `left`): members are told, and it is not asked about again until someone new lacks it. */
+export function declineHostAsk(left?: ReadonlySet<string>): void {
   const s = useHostAsk.getState();
   if (!s.ask) return;
-  useHostAsk.setState({ ask: null, declined: new Set([...s.declined, s.ask.key]) });
-  for (const n of s.ask.needs) if (sources.has(n.id)) withheld.add(n.id);
+  const { needs, who } = s.ask;
+  const no = needs.filter((n) => !left || left.has(n.id));
+  useHostAsk.setState({ ask: null, declined: new Set([...s.declined, ...no.flatMap((n) => (who[n.id] ?? []).map((m) => noTo(n, m)))]) });
+  for (const n of no) if (sources.has(n.id)) withheld.add(n.id);
   publishRoom();
+}
+
+/** What the host has on screen from its catalogue folder and has not shared (all of): the map, its unit list, the models and cars. */
+export function unsharedOnScreen(room: RoomState = useRoom.getState().doc): CatalogEntry[] {
+  return room.needs.filter((n) => !offerCovers(room.offers.find((o) => o.need === n.id), n)).flatMap((n) => sources.get(n.id) ?? []);
 }
 
 // ------------------------------------------------------------ a member
@@ -554,9 +573,11 @@ interface MemberRoom {
   /** A download running: files, and for the host's data its bytes too (and whether the connection dropped). */
   progress: ({ done: number; all: number; name: string } & Partial<DataProgress>) | null;
   error: string | null;
+  /** The host stopped sharing maps or models this member had: said over the view until it is put away (or shared again). */
+  stopped: boolean;
 }
 
-export const useMemberRoom = create<MemberRoom>(() => ({ status: {}, ask: [], declined: new Set(), progress: null, error: null }));
+export const useMemberRoom = create<MemberRoom>(() => ({ status: {}, ask: [], declined: new Set(), progress: null, error: null, stopped: false }));
 
 /** The host's map last followed, so a map is loaded once per change of the host's. */
 let followed = '';
@@ -581,7 +602,10 @@ export function resetMemberRoom(): void {
   acceptedNeeds.clear();
   accepting.clear();
   lapsTaken = '';
-  useMemberRoom.setState({ status: {}, ask: [], declined: new Set(), progress: null, error: null });
+  withdrawn = 0;
+  useMemberRoom.setState({ status: {}, ask: [], declined: new Set(), progress: null, error: null, stopped: false });
+  // The host's maps and models were for the session only.
+  void dropTaken();
   setMyLacks([]);
   setHostModelChoice(null);
 }
@@ -646,12 +670,37 @@ async function localLevel(n: Need): Promise<boolean> {
   }
 }
 
+/**
+ * What this member took and the host shares no more is let go of: the map, the models and cars on screen are the
+ * member's own again, or simple figures. `soon`: something newer of the same pack is about to come in its place, so
+ * the old one waits for it (nothing blinks). A server that does not answer says nothing: all stays until it does.
+ */
+async function dropStopped(soon: boolean): Promise<boolean> {
+  const here = takenItems();
+  const { doc } = useRoom.getState();
+  const offered = new Set(doc.offers.map((o) => o.manifest));
+  if (here.every((i) => offered.has(i.manifest))) return false;
+  // Not on offer for what the host has on screen now: another map's, still shared, or stopped.
+  const now = await sharedNow();
+  if (!now) return false;
+  const keep = new Set([...now.map((i) => i.manifest), ...offered]);
+  const newer = (i: { kind: string; game: string }) => doc.offers.some((o) => o.kind === i.kind && o.game === i.game && acceptedNeeds.has(o.need) && !here.some((h) => h.manifest === o.manifest));
+  if (soon) for (const i of here) if (isBodies(i.kind) && newer(i)) keep.add(i.manifest);
+  const gone = here.filter((i) => !keep.has(i.manifest));
+  if (!gone.length) return false;
+  for (const i of gone) installed.delete(i.manifest);
+  // The member's own copy of the map is looked for again.
+  triedLocal.clear();
+  if ((await dropTaken(keep)).length) useMemberRoom.setState({ stopped: true });
+  return true;
+}
+
 let checking = false;
 let again = false;
 
 /**
  * A member's pass over the host's room: what is here, what is loaded from
- * this machine, what is in this browser's cache already (loaded at once),
+ * this machine, what is here already (loaded at once),
  * and what to ask the member to download; the rest is what it lacks, which
  * goes back to the host.
  */
@@ -664,7 +713,9 @@ export async function checkMemberRoom(): Promise<void> {
   try {
     do {
       again = false;
+      await dropStopped(true);
       await checkOnce();
+      if (await dropStopped(false)) again = true;
     } while (again);
   } finally {
     checking = false;
@@ -710,9 +761,9 @@ async function checkOnce(): Promise<void> {
       setStatus(n.id, 'checking');
       have = await localLevel(n);
     }
-    // A map loaded before and replaced since (the host went to another one and back) is loaded again from the cache.
-    if (!have && offer && (n.kind === 'level' || !installed.has(offer.manifest)) && offer.kind !== 'data' && offer.kind !== 'laps' && (await inCache(offerItem(offer)))) {
-      // Fetched in this browser before (checked again by hash): loaded at once, nothing to ask.
+    // A map loaded before and replaced since (the host went to another one and back) is loaded again from what is held.
+    if (!have && offer && (n.kind === 'level' || !installed.has(offer.manifest)) && offer.kind !== 'data' && offer.kind !== 'laps' && (await isHeld(offerItem(offer)))) {
+      // Fetched in this session before: loaded at once, nothing to ask.
       have = await loadOffer(offer);
     }
     if (have) {
@@ -749,6 +800,7 @@ async function loadOffer(o: Offer): Promise<boolean> {
       lapsTaken = o.manifest;
     } else {
       await loadShared(offerItem(o), (done, all) => useMemberRoom.setState({ progress: { done, all, name: o.name } }));
+      useMemberRoom.setState({ stopped: false });
     }
     installed.add(o.manifest);
     acceptedNeeds.add(o.need);

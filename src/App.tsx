@@ -143,6 +143,7 @@ import { EffectScopeNote } from './ui/replay/EffectScope';
 import { HandoverNote } from './ui/panels/HandoverNote';
 import { NotDrawnNote } from './ui/panels/NotDrawnNote';
 import { SessionLayer } from './ui/session/SessionLayer';
+import { ShareStoppedLine } from './ui/session/ShareState';
 import { useVideoStore } from './session/video';
 import { installShellKeys, setShellEngine } from './ui/shell/keys';
 import { watchFullPages } from './ui/shell/fullPage';
@@ -465,6 +466,7 @@ export function App() {
           <div className="dock-caption">
             <UpdateBanner />
             <AppUpdateBanner />
+            <ShareStoppedLine />
             <PurposeLine />
             <Caption />
           </div>

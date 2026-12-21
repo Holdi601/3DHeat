@@ -458,5 +458,6 @@
   "docks.dw.mem.speed": "Speed settings…",
   "docks.purpose.instead": "Show instead: {what}",
   "docks.dw.map.isShown": "This map is shown",
-  "docks.dw.map.byItself": "Picked by itself from the recording. Change it only if it is the wrong one."
+  "docks.dw.map.byItself": "Picked by itself from the recording. Change it only if it is the wrong one.",
+  "docks.page.mapBrightness": "Map brightness"
 }

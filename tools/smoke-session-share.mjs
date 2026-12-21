@@ -224,10 +224,10 @@ check('member A is told it lacks the map', await until(a, () => !!document.query
 await shot(a, '02-member-missing');
 check('the host is asked to share, naming who lacks it', await until(host, () => /Alice/.test(document.querySelector('[data-testid="room-host-ask"]')?.textContent ?? '') && /Bob/.test(document.querySelector('[data-testid="room-host-ask"]')?.textContent ?? '')));
 const askText = await host.page.getByTestId('room-host-ask').textContent();
-check('the question lists the map, the unit list and the models', /testmap/.test(askText) && /unit list/.test(askText) && /unit models/.test(askText), askText);
+check('the question lists the map, the unit list and the models', /testmap/.test(askText) && /Names of the units/.test(askText) && /Models:/.test(askText), askText);
 await shot(host, '03-host-asked');
-// The host decides with one press: Allow all (the notice about game assets ticked first).
-check('the host has three choices: Allow all, Do not share, Choose parts', (await host.page.getByTestId('room-host-decline').isVisible()) && (await host.page.getByTestId('room-host-choose').isVisible()));
+// The host decides with one press.
+check('the host has two answers, and may share only some of it', (await host.page.getByTestId('room-host-decline').isVisible()) && (await host.page.getByTestId('room-host-choose').isVisible()));
 await tickAgreement(host.page);
 await host.page.getByTestId('room-host-share').click();
 for (let i = 0; i < 4; i++) {

@@ -1,20 +1,37 @@
 /**
  * A unit model of a pack a session's host shared, made into its pack figure
- * where it is asked for (the page or the pack worker): read from this
- * browser's cache of shared files by its SHA-256, checked again, and turned
+ * where it is asked for (the page or the pack worker): read from the page's
+ * memory by its own address (`session/sessionFiles.ts`; gone once the host
+ * stops sharing it), checked by its SHA-256 again, and turned
  * into the figure as the servers turn a local pack's units
  * (`figureFromModelGlb`, then the pack figure's encoding). The address is
- * `shared:<sha256>:<scale>` (`session/sharedPacks.ts`). A figure of a shared
+ * `shared:<sha256>:<scale>:<address>` (`session/sharedPacks.ts`). A figure of a shared
  * figure pack is a file of its own already, the figure as the pack has it:
- * `shared-figure:<sha256>`.
+ * `shared-figure:<sha256>:<address>`.
  */
 
 import { encodePackFigure, type PackFigure } from './figurepackBin';
 import { figureFromModelGlb } from './modelpack';
 
-/** The cache the session's shared files are kept in (`session/assets.ts`). */
-export const SHARED_CACHE = 'heat3d-assets-v1';
-export const sharedCacheKey = (hash: string) => `https://heat3d.invalid/a/${hash}`;
+/** The parts of a shared file's address: its hash, a model's scale, and where its bytes are; null for another address. */
+export function sharedAt(at: string): { hash: string; scale: number; figure: boolean; url: string } | null {
+  const m = /^shared(?::([0-9a-f]{64}):([0-9.]+)|-figure:([0-9a-f]{64})):(blob:.+)$/.exec(at);
+  if (!m) return null;
+  const scale = Number(m[2]);
+  return { hash: m[1] ?? m[3], scale: scale > 0 ? scale : 1, figure: !!m[3], url: m[4] };
+}
+
+/** A shared file's bytes, checked; null once it is no longer shared. */
+export async function sharedBytes(at: string): Promise<Uint8Array | null> {
+  const s = sharedAt(at);
+  if (!s) return null;
+  try {
+    const buf = await (await fetch(s.url)).arrayBuffer();
+    return (await sha256Hex(buf)) === s.hash ? new Uint8Array(buf) : null;
+  } catch {
+    return null;
+  }
+}
 
 async function sha256Hex(data: ArrayBuffer): Promise<string> {
   const d = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
@@ -22,17 +39,11 @@ async function sha256Hex(data: ArrayBuffer): Promise<string> {
 }
 
 export async function sharedFigureBytes(at: string): Promise<Uint8Array | null> {
-  const m = /^shared(?::([0-9a-f]{64}):([0-9.]+)|-figure:([0-9a-f]{64}))$/.exec(at);
-  if (!m || typeof caches === 'undefined') return null;
-  const hash = m[1] ?? m[3];
+  const s = sharedAt(at);
+  const buf = s && (await sharedBytes(at));
+  if (!s || !buf) return null;
   try {
-    const hit = await (await caches.open(SHARED_CACHE)).match(sharedCacheKey(hash));
-    if (!hit) return null;
-    const buf = await hit.arrayBuffer();
-    if ((await sha256Hex(buf)) !== hash) return null;
-    if (m[3]) return encodePackFigure(JSON.parse(new TextDecoder().decode(buf)) as PackFigure);
-    const scale = Number(m[2]);
-    return encodePackFigure(figureFromModelGlb(new Uint8Array(buf), scale > 0 ? scale : 1));
+    return encodePackFigure(s.figure ? (JSON.parse(new TextDecoder().decode(buf)) as PackFigure) : figureFromModelGlb(buf, s.scale));
   } catch {
     return null;
   }

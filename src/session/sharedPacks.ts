@@ -3,7 +3,7 @@
  * viewer: the catalogue names the game's units, the pack draws them as their
  * own models, as a local pack on this machine would (`figures/catalog.ts`,
  * `installSessionPacks`). Every file was checked by its hash when it came
- * (`assets.ts`); a unit's model stays in this browser's cache and is made into
+ * (`assets.ts`); a unit's model stays in this page's memory (`sessionFiles.ts`) and is made into
  * its figure only when a unit of it is drawn (`figures/sharedFigure.ts`), on
  * the page or in the pack worker, which is told the same packs. A game's cars
  * go to the race replay's car files, for as long as the page lives
@@ -20,7 +20,15 @@ import { carIndexOf, carPackOfPieces } from '../race/carPieces';
 import { readCarPack, type CarPack } from '../race/carPack';
 import { useRaceStore } from '../state/raceStore';
 import type { CatalogUnit, UnitCatalogIndex } from '../figures/unitcatalog';
+import { releaseFigures } from '../figures/packModels';
 import { sha256Hex, sharedHash, sharedPath } from './assets';
+import { heldUrl, holdFile } from './sessionFiles';
+
+/** Where the workers read a file from: its own address, held from now on. */
+function heldAt(hash: string, f: File): string {
+  holdFile(hash, f);
+  return `:${heldUrl(hash)}`;
+}
 
 /** What was shared in this session, per game (a second share of a game's catalogue replaces the first; a pack's units add up). */
 const models = new Map<string, ModelPackIndex['packs'][number]>();
@@ -29,6 +37,8 @@ const catalogs = new Map<string, UnitCatalogIndex['games'][number]>();
 let figures: FigurePackIndex | null = null;
 /** The games whose cars were shared, by the car file's name for the game. */
 const cars = new Set<string>();
+/** The shared item's own game of each of these (a car file may name its game otherwise than the host's folder), by kind and game. */
+const itemGame = new Map<string, string>();
 
 /** Catalogue kinds that are no units (served apart by the dev server too). */
 const FACT_KINDS = new Set(['ammo', 'magazine', 'vest', 'helmet', 'uniform', 'man']);
@@ -70,7 +80,7 @@ export async function modelPackOf(game: string, files: File[]): Promise<ModelPac
     const hash = sharedHash(f) ?? (await sha256Hex(await f.arrayBuffer()));
     // The unit as the servers' own index has it (`packIndexUnit`: its looks, a person's joints), so a member draws and
     // moves it as the host does.
-    units[id.toLowerCase()] = { tag: hash.slice(0, 16), at: `shared:${hash}:${scale}`, ...packIndexUnit(e as PackFileEntry) };
+    units[id.toLowerCase()] = { tag: hash.slice(0, 16), at: `shared:${hash}:${scale}${heldAt(hash, f)}`, ...packIndexUnit(e as PackFileEntry) };
   }
   const g = String(pack.game ?? game).toLowerCase().replace(/[^a-z0-9_-]/g, '') || game;
   const levelEnv = packLevelEnv(pack.levelEnv);
@@ -90,13 +100,13 @@ export async function figurePackOf(files: File[]): Promise<FigurePackIndex | nul
     const name = decodeURIComponent(m[1]);
     const hash = sharedHash(x) ?? (await sha256Hex(await x.arrayBuffer()));
     out.figures[name] = hash.slice(0, 16);
-    out.at[name] = `shared-figure:${hash}`;
+    out.at[name] = `shared-figure:${hash}${heldAt(hash, x)}`;
   }
   return Object.keys(out.figures).length ? out : null;
 }
 
 /** A game's shared cars: its laps are drawn with them from the next frame on, unless this browser has the game's own car file. */
-async function installCars(files: File[]): Promise<boolean> {
+async function installCars(item: string, files: File[]): Promise<boolean> {
   const list = files.find((f) => sharedPath(f) === 'car-index.json');
   const whole = files.find((f) => /\.h3dcars$/i.test(f.name));
   const held = (game: string): CarPack | undefined => useRaceStore.getState().carPacks.find((p) => p.game === game);
@@ -111,6 +121,7 @@ async function installCars(files: File[]): Promise<boolean> {
   } else if (whole) pack = { ...(await readCarPack(whole)), shared: true };
   else return false;
   cars.add(pack.game);
+  itemGame.set(`cars|${pack.game}`, item);
   const had = held(pack.game);
   if (had && !had.shared) return true;
   const store = useRaceStore.getState();
@@ -123,12 +134,13 @@ export type PackKind = 'catalog' | 'model-pack' | 'cars' | 'figure-pack';
 
 /** Installs a shared catalogue, model pack, figure pack or a game's cars; false when its files are not one. */
 export async function installSharedPack(kind: PackKind, game: string, files: File[]): Promise<boolean> {
-  if (kind === 'cars') return installCars(files);
+  if (kind === 'cars') return installCars(game, files);
   if (kind === 'catalog') {
     const f = files.find((x) => /catalog\.json$/i.test(x.name));
     const c = f ? catalogOf(await f.text()) : null;
     if (!c) return false;
     catalogs.set(c.game, c);
+    itemGame.set(`catalog|${c.game}`, game);
   } else if (kind === 'figure-pack') {
     const p = await figurePackOf(files);
     if (!p) return false;
@@ -138,13 +150,40 @@ export async function installSharedPack(kind: PackKind, game: string, files: Fil
     if (!p) return false;
     // A pack shared in part, then with more of its models: the units already here stay.
     const had = models.get(p.game);
+    itemGame.set(`model-pack|${p.game}`, game);
     models.set(p.game, had ? { ...p, units: { ...had.units, ...p.units } } : p);
   }
+  await install();
+  return true;
+}
+
+/** Puts what is shared now in place, here and in the workers. */
+async function install(): Promise<void> {
   setSharedFigureSource(sharedFigureBytes);
   const session = { models: models.size ? { version: 1 as const, packs: [...models.values()] } : null, catalogs: catalogs.size ? { version: 1 as const, games: [...catalogs.values()] } : null, figures };
   await installSessionPacks(session.models, session.catalogs, session.figures);
   postSessionPacks({ session });
-  return true;
+}
+
+/** The host stopped sharing these: their units, cars and names are this page's own again, or the built-in figures. */
+export async function removeSharedPacks(gone: readonly { kind: string; game: string }[]): Promise<void> {
+  let figuresToo = false;
+  for (const { kind, game } of gone) {
+    if (kind === 'figure-pack') figures = null;
+    const held: { keys(): Iterable<string>; delete(k: string): boolean } | null = kind === 'cars' ? cars : kind === 'catalog' ? catalogs : kind === 'model-pack' ? models : null;
+    for (const g of held ? [...held.keys()] : []) if (itemGame.get(`${kind}|${g}`) === game) held!.delete(g);
+    if (kind !== 'cars') {
+      figuresToo = true;
+      continue;
+    }
+    const store = useRaceStore.getState();
+    const left = store.carPacks.filter((p) => !p.shared || cars.has(p.game));
+    if (left.length !== store.carPacks.length) store.setCarPacks(left);
+  }
+  if (!figuresToo) return;
+  await install();
+  // What was built from them, on the page, in the workers and on the graphics card.
+  releaseFigures();
 }
 
 /** The games whose catalogue, model pack or cars were shared and installed in this session ('' for the figure pack). */

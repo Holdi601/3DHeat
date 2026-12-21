@@ -9,6 +9,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { int, t, useLang } from '../../i18n';
 import { useRaceStore } from '../../state/raceStore';
+import { useStore } from '../../state/store';
+import { Slider } from '../controls';
 import { useDash } from '../../dashboards/store';
 import { Icon, type IconName } from '../shell/Icon';
 import { SectionSlot } from '../shell/placement';
@@ -24,6 +26,20 @@ function usePage(): { tab: string; page: Page; name: string } {
   const tab = useRaceStore((s) => s.tab);
   const page = useShell((s) => pageOf(s.page, tab));
   return { tab, page, name: t(pageLabelKey(page, tab)) };
+}
+
+/** The tabs that draw the map; the vehicle and the globe have looks of their own. */
+const MAP_TABS = ['heat', 'race', 'match', 'plan'];
+
+/** How bright the map is, on every page that says how things look: the rest of its look is needed once (window "Data, map, memory"). */
+function MapBrightness() {
+  const bright = useStore((s) => s.level?.brightness ?? null);
+  if (bright === null) return null;
+  return (
+    <div className="dock-page-bar" style={{ order: -1 }} data-testid="map-brightness">
+      <Slider label={t('docks.page.mapBrightness')} value={bright} min={0} max={2} ceiling={64} step={0.01} onChange={(brightness) => useStore.getState().patchLevel({ brightness })} />
+    </div>
+  );
 }
 
 /** The page's title, and what to say while a tab has nothing on it. */
@@ -49,6 +65,7 @@ export function PageHead() {
           <Icon name="close" size={14} />
         </button>
       </div>
+      {page === 'display' && MAP_TABS.includes(tab) && <MapBrightness />}
       {all === 0 && <p className="dock-page-none">{t('docks.page.none')}</p>}
       {/* All of them all the time, or a bar without its place would be drawn in its panel. */}
       {PAGE_BARS.map(([id, of]) => (

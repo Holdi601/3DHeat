@@ -474,11 +474,11 @@ async function caseAData({ app, m1, m2, all }) {
   // Over a bad line what each member lacks arrives a piece at a time (their presence frames): the question grows with it.
   await until(app, () => {
     const q = document.querySelector('[data-testid="room-host-ask"]')?.textContent ?? '';
-    return /crossmap/.test(q) && /tanks\.parquet/.test(q) && /unit list/.test(q) && /unit models/.test(q);
+    return /crossmap/.test(q) && /tanks\.parquet/.test(q) && /Names of the units/.test(q) && /Models:/.test(q);
   }, null, 30_000);
   const ask = await hostAsk(app);
   check('the question names the map and the data', /crossmap/.test(ask) && /tanks\.parquet/.test(ask), ask);
-  check("the question names the game's unit list and unit models too", /unit list/.test(ask) && /unit models/.test(ask), ask);
+  check("the question names the game's unit list and unit models too", /Names of the units/.test(ask) && /Models:/.test(ask), ask);
   await shot(app, 'host-asked');
   // Don't share first: nobody is asked to download.
   await app.page.getByTestId('room-host-decline').click();

@@ -12,10 +12,10 @@ import { t, useLang } from '../../i18n';
 import { session } from '../../session/client';
 import { itemBytes, loadShared, refreshShareIndex, sharedItems, useShareIndex, type CatalogEntry, type SharedItem } from '../../session/assets';
 import { useLoadedRefs } from '../../session/dataRefs';
-import { isBodies, needSource, packPlans, stopAsset, useRoom } from '../../session/room';
+import { checkMemberRoom, isBodies, needSource, packPlans, stopAsset, useRoom } from '../../session/room';
 import { gameName } from '../../data/pickIdentity';
 import { useCatalogSelection } from '../../state/catalogSelection';
-import { AgreementStatus } from './ShareAgreement';
+import { GuestShareState, HostShareState } from './ShareState';
 import { PackChooser, PackPlanRow } from './SharePacks';
 import { shareEntries, sizeText } from './shareFlow';
 import { directFirewall, goPublic, linkFingerprint, refreshPublic, stopPublic, usePublic, type CertKind, type DirectMode, type DirectStatus, type PublicMode, type PublicStatus } from '../../session/public';
@@ -335,12 +335,12 @@ export function ShareAssets() {
   return (
     <section className="session-sec" data-testid="share-assets">
       <h3>{t('session.share.title')}</h3>
+      <HostShareState share={(items) => go(items)} busy={busy} />
       <p className="session-hint">{t('session.share.lead')}</p>
       <label className="session-check">
         <input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} data-testid="share-rights" />
         {t('session.share.rightsTick')}
       </label>
-      <AgreementStatus />
       {showsAddress && (
         <label className="session-check">
           <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
@@ -348,11 +348,6 @@ export function ShareAssets() {
         </label>
       )}
       <div className="session-actions">
-        {levelItem && !levelShared && (
-          <button type="button" className="primary" disabled={busy} data-testid="share-level" onClick={() => void go([levelItem, ...gameItems])}>
-            {t(gameItems.length ? 'session.share.levelWithPacks' : 'session.share.level', { name: levelItem.name, size: sizeText(itemBytes(levelItem) + gameItems.reduce((a, i) => a + itemBytes(i), 0)) })}
-          </button>
-        )}
         {levelItem && !levelShared && gameItems.some((i) => i.units && i.kind === 'model-pack') && (
           <p className="session-hint" data-testid="share-level-models">
             {gameItems
@@ -481,11 +476,19 @@ export function SharedByHost() {
       clearInterval(timer);
     };
   }, [role, state, offers.length]);
-  if (role === 'host' || !items.length) return null;
+  if (role === 'host') return null;
+  if (!items.length)
+    return (
+      <section className="session-sec">
+        <GuestShareState />
+      </section>
+    );
   const load = async (it: SharedItem) => {
     setBusy({ id: it.id, done: 0, all: it.files });
     try {
       const where = await loadShared(it, (done, all) => setBusy({ id: it.id, done, all }));
+      // Stopped while it came: let go of again.
+      void checkMemberRoom();
       toast(t(where === 'level' ? 'session.share.loadedLevel' : where === 'pack' ? 'session.share.loadedPack' : 'session.share.kept', { name: it.name }), 'good');
     } catch {
       toast(t('session.share.loadFailed', { name: it.name }), 'bad');
@@ -496,6 +499,7 @@ export function SharedByHost() {
   return (
     <section className="session-sec">
       <h3>{t('session.share.byHost')}</h3>
+      <GuestShareState />
       <ul className="session-list">
         {items.map((it) => (
           <li key={it.id} className="session-member-row">

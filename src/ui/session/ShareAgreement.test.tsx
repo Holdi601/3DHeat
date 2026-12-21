@@ -3,20 +3,22 @@
  * stand-in of the session server's share routes that keeps an agreement as the real one does
  * (native/crates/session/tests/share_agreement.rs checks the real one).
  */
+import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../../i18n';
 import { refreshShareIndex, useShareIndex, type CatalogEntry } from '../../session/assets';
 import { useLacks } from '../../session/lacks';
 import { usePackListings } from '../../session/neededModels';
-import { declineHostAsk, needId, publishRoom, resetMemberRoom, stopAsset, updateHostAsk, useHostAsk, useRoom, withdrawAssets } from '../../session/room';
+import { declineHostAsk, needId, publishRoom, resetMemberRoom, stopAsset, unsharedOnScreen, updateHostAsk, useHostAsk, useRoom, withdrawAssets } from '../../session/room';
 import { useSessionStore } from '../../session/store';
 import { useRaceStore } from '../../state/raceStore';
 import { useStore } from '../../state/store';
 import { answerConfirm } from '../shell/kit';
 import { answerAgreement, useAgreementAsk } from './agreement';
-import { AgreementQuestion, AssetTick } from './ShareAgreement';
+import { ShareAgreementHost, ShareQuestion } from './ShareAgreement';
 import { shareEntries } from './shareFlow';
+import { ShareState } from './ShareState';
 
 const item = (path: string, kind: CatalogEntry['kind'], game: string, name: string, extra: Partial<CatalogEntry> = {}): CatalogEntry => ({ path, kind, game, name, size: 3 << 20, extracted: kind === 'model-pack', confidential: false, ...extra });
 const LEVEL = item('wt/berlin/berlin.glb', 'level', 'wt', 'berlin');
@@ -97,7 +99,7 @@ describe('sharing game assets', () => {
     // Yes: the agreement first, then the items; no other question on the way.
     const yes = shareEntries([LEVEL, PACK]);
     await settle();
-    answerAgreement(true);
+    answerAgreement([LEVEL.path, PACK.path]);
     expect(await yes).toBe(2);
     expect(calls).toEqual([`/agree ${LEVEL.path},${PACK.path}`, `/ ${LEVEL.path}`, `/ ${PACK.path}`]);
     // More of the pack agreed to: no question. A pack of another game: asked again.
@@ -130,24 +132,47 @@ describe('sharing game assets', () => {
   it('keeps the warning of its own for an item marked confidential', async () => {
     const p = shareEntries([CONF]);
     await settle();
-    answerAgreement(true);
+    answerAgreement([CONF.path]);
     await vi.waitFor(() => expect(answerConfirm(false)).toBe(true));
     expect(await p).toBe(0);
     expect(calls).toEqual([`/agree ${CONF.path}`]);
   });
 
-  it('shows what would go out by game and size, unticked, with Share off', () => {
-    const html = renderToStaticMarkup(<AssetTick tick={{ given: false, set: () => undefined }} />);
-    expect(html).toContain(t('session.agree.notice'));
-    expect(html).toContain(t('session.agree.tick'));
-    expect(html).not.toContain('checked');
-    const dialog = renderToStaticMarkup(<AgreementQuestion items={[LEVEL, PACK, OTHER]} />);
-    expect(dialog).toMatch(/<strong>War Thunder<\/strong>|<strong>wt<\/strong>/);
-    expect(dialog).toContain('6.0 MiB');
-    expect(dialog).toContain(t('session.agree.linked'));
-    expect(dialog).not.toContain('checked');
-    expect(dialog).toMatch(/<button[^>]*disabled=""[^>]*data-testid="agree-yes"|<button[^>]*data-testid="agree-yes"[^>]*disabled=""/);
-    expect(dialog).not.toMatch(/<button[^>]*disabled=""[^>]*data-testid="agree-no"/);
+  it('shares only what the host left ticked, and agrees to no more than that', async () => {
+    const p = shareEntries([LEVEL, PACK]);
+    await settle();
+    answerAgreement([PACK.path]);
+    expect(await p).toBe(1);
+    expect(calls).toEqual([`/agree ${PACK.path}`, `/ ${PACK.path}`]);
+  });
+
+  it('says what goes to whom and how big it is, with two answers of the same look, neither put forward', () => {
+    const lines = [LEVEL, { ...PACK, units: ['a', 'b'] }, OTHER].map((i) => ({ id: i.path, kind: i.kind, name: i.name, size: i.size, game: i.game, units: i.units?.length, source: i }));
+    for (const testIds of ['agree', 'room-host'] as const) {
+      const html = renderToStaticMarkup(<ShareQuestion lines={lines} guests={['Alice', 'Bob']} testIds={testIds} onAnswer={() => undefined} />).replace(/&#x27;/g, "'");
+      for (const k of ['title', 'what', 'notice', 'noticeMore', 'later', 'linked', 'note']) expect(html, k).toContain(t(`session.agree.${k}`));
+      expect(html).toContain('Alice, Bob');
+      expect(html).toContain('berlin');
+      expect(html).toContain('3.0 MiB');
+      expect(html).toContain(t('session.agree.models', { n: 2 }));
+      expect(html).not.toContain('checkbox');
+      const [no, yes] = html.match(/<div class="share-answers">(.*?)<\/div>/)![1].match(/<button[^>]*>/g)!;
+      expect(no).toContain(testIds === 'agree' ? 'agree-no' : 'room-host-decline');
+      // The same button twice: no class, no focus, nothing switched off.
+      expect(yes.replace(/data-testid="[^"]*"/, '')).toBe(no.replace(/data-testid="[^"]*"/, ''));
+      expect(yes).not.toMatch(/primary|autofocus|class|disabled/);
+      // What takes the focus is the dialog, not an answer.
+      expect(html).toMatch(/<div class="share-body" tabindex="-1" data-autofocus="true"/i);
+    }
+    expect(renderToStaticMarkup(<ShareAgreementHost />)).toBe('');
+  });
+
+  it('the line of the panel: not shared, shared with how many, and what a guest sees', () => {
+    const line = (el: ReactElement) => renderToStaticMarkup(el).replace(/&#x27;/g, "'");
+    expect(line(<ShareState />)).toBe('');
+    publishRoom();
+    expect(unsharedOnScreen().map((i) => i.path)).toEqual([LEVEL.path, PACK.path]);
+    expect(t('session.shareState.on', { count: 2 })).toContain('2 guests');
   });
 });
 
@@ -189,7 +214,7 @@ describe('the room after a no or a withdrawal', () => {
     const p = shareEntries([PACK]);
     await settle();
     expect(asked()).toEqual(['wt']);
-    answerAgreement(true);
+    answerAgreement([PACK.path]);
     await p;
     expect(useRoom.getState().doc.notSharing).toEqual([lv]);
     // One item stopped takes only its own agreement back.

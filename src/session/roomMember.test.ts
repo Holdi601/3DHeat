@@ -5,8 +5,11 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useRaceStore } from '../state/raceStore';
+import { noteTaken, takenItems } from './sessionFiles';
 
 const loaded: string[] = [];
+/** What the server says the host shares; null: no answer. */
+let stillShared: { manifest: string }[] | null = null;
 /** Held by a test while a download runs. */
 let gate: Promise<void> = Promise.resolve();
 vi.mock('./assets', async (orig) => {
@@ -14,9 +17,12 @@ vi.mock('./assets', async (orig) => {
   return {
     ...real,
     inCache: async () => false,
-    loadShared: async (it: { manifest: string }) => {
+    isHeld: async () => false,
+    sharedNow: async () => stillShared,
+    loadShared: async (it: { manifest: string; kind: string; game: string }) => {
       await gate;
       loaded.push(it.manifest);
+      noteTaken(it.manifest, it, []);
       return 'pack';
     },
   };
@@ -98,6 +104,45 @@ describe('a member and a model pack shared in part', () => {
     expect(useMemberRoom.getState().ask).toEqual([]);
     expect(myLacks()).toBe('');
     useRaceStore.setState({ carPacks: [] });
+  });
+
+  it('what the host stopped sharing goes at once and is said; no answer from the server takes nothing', async () => {
+    const [a, b] = ['a'.repeat(64), 'b'.repeat(64)];
+    room(1, { manifest: a, units: 1 });
+    await check();
+    await acceptMemberAsk();
+    await check();
+    // Another map on the host's screen: not on offer now, but still shared.
+    room(1, null);
+    stillShared = [{ manifest: a }];
+    await check();
+    expect([takenItems().length, useMemberRoom.getState().stopped]).toEqual([1, false]);
+    stillShared = null;
+    await check();
+    expect(takenItems()).toHaveLength(1);
+    // Shared anew with more of its models: the old one goes when the new one is here, and nothing is said.
+    room(2, { manifest: b, units: 2 });
+    stillShared = [{ manifest: b }];
+    await check();
+    expect(takenItems().map((i) => i.manifest)).toEqual([b]);
+    expect(useMemberRoom.getState().stopped).toBe(false);
+    // Stopped.
+    room(2, null);
+    stillShared = [];
+    await check();
+    expect(takenItems()).toEqual([]);
+    expect(useMemberRoom.getState()).toMatchObject({ stopped: true, status: { [mp]: 'missing' } });
+    expect(myLacks()).toBe(mp);
+    // Shared again: asked again? No: taken before, so it comes by itself, and the line goes.
+    room(2, { manifest: b, units: 2 });
+    stillShared = [{ manifest: b }];
+    await check();
+    expect(takenItems()).toHaveLength(1);
+    expect(useMemberRoom.getState().stopped).toBe(false);
+    // The session ends: nothing of the host's is left.
+    resetMemberRoom();
+    await settle();
+    expect(takenItems()).toEqual([]);
   });
 
   it('a member who said No is not loaded for', async () => {

@@ -1,8 +1,8 @@
 /**
  * A pack model's atlas made off the page's thread (`skinLayout.ts` says
  * where each image goes): the model's file read again (the server's route
- * hands out the `.glb` itself with `raw=1`; a shared pack's from this
- * browser's cache), each base-colour image decoded and drawn into its cell at
+ * hands out the `.glb` itself with `raw=1`; a shared pack's from the
+ * page's memory), each base-colour image decoded and drawn into its cell at
  * the cell's size, its edge repeated into the gutter, the material's colour
  * multiplied in, then `SKIN_LEVELS` mip levels halved down. Handed back as
  * RGBA8 rows, without a copy; the renderer puts them on the GPU a slice a
@@ -17,7 +17,7 @@
 import { readGlb } from './modelpack';
 import { imageBytes } from './modelSkin';
 import { SKIN_GUTTER, SKIN_LEVELS, SURFACE_GUTTER, surfaceSize, type SkinCell, type SkinRef } from './skinLayout';
-import { SHARED_CACHE, sharedCacheKey } from './sharedFigure';
+import { sharedBytes } from './sharedFigure';
 import { bc7Bytes, encodeBc7 } from './bc7';
 
 export interface SkinAsk {
@@ -42,13 +42,12 @@ export interface SkinAnswer {
   error?: string;
 }
 
-/** The model's `.glb`: from the server's route, or a shared pack's from this browser's cache. */
+/** The model's `.glb`: from the server's route, or a shared pack's from the page's memory. */
 async function glbOf(at: string, tag: string): Promise<Uint8Array> {
-  const shared = /^shared:([0-9a-f]{64}):/.exec(at);
-  if (shared) {
-    const hit = typeof caches === 'undefined' ? undefined : await (await caches.open(SHARED_CACHE)).match(sharedCacheKey(shared[1]));
-    if (!hit) throw new Error('shared model not in the cache');
-    return new Uint8Array(await hit.arrayBuffer());
+  if (at.startsWith('shared:')) {
+    const b = await sharedBytes(at);
+    if (!b) throw new Error('the model is not shared any more');
+    return b;
   }
   const r = await fetch(`${at}?v=${encodeURIComponent(tag)}&raw=1`);
   if (!r.ok) throw new Error(`model file: HTTP ${r.status}`);

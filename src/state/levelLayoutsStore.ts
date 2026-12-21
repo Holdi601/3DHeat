@@ -96,6 +96,22 @@ export async function loadLayoutFiles(files: File[]): Promise<number> {
   return n;
 }
 
+/** Takes the layouts under `keys` away again (a session's host stopped sharing them): what was there before, or asked for anew. */
+export function putBackLayouts(keys: readonly string[], before: Readonly<Record<string, LevelLayouts>>): void {
+  if (!keys.length) return;
+  const { docs, asked, rev } = useLevelLayouts.getState();
+  const next = { ...docs };
+  const again = { ...asked };
+  for (const k of keys) {
+    if (before[k]) next[k] = before[k];
+    else {
+      delete next[k];
+      delete again[k];
+    }
+  }
+  useLevelLayouts.setState({ docs: next, asked: again, rev: rev + 1 });
+}
+
 /** Asks the local server once for a level's layouts; quiet when there is no server or no file. */
 export function wantLayouts(game: string, level: string): void {
   const key = layoutsKey(game || '_', level);

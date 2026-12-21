@@ -1238,6 +1238,8 @@ async fn asset(State(store): State<Arc<Store>>, Path(hash): Path<String>, req: R
     let Ok(Some(a)) = tokio::task::spawn_blocking(move || of.into_iter().find(|a| a.from.as_ref().is_none_or(Origin::stands))).await else {
         return StatusCode::NOT_FOUND.into_response();
     };
+    // A shared map's or model's file is no guest's to keep: not in the browser's own cache either.
+    let keep = if a.from.is_some() { "no-store" } else { "private, max-age=31536000, immutable" };
     let mut res = match ServeFile::new(&a.path).oneshot(req).await {
         Ok(r) => match a.from {
             Some(from) => r.map(|b| while_agreed(Body::new(b), from.agreed)),
@@ -1247,7 +1249,7 @@ async fn asset(State(store): State<Arc<Store>>, Path(hash): Path<String>, req: R
     };
     let h = res.headers_mut();
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
-    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=31536000, immutable"));
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static(keep));
     if let Ok(v) = HeaderValue::from_str(&format!(
         "attachment; filename=\"{}\"",
         a.name.replace(|c: char| !c.is_ascii_alphanumeric() && c != '.' && c != '-' && c != '_', "_")

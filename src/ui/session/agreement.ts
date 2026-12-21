@@ -5,28 +5,22 @@ import type { CatalogEntry } from '../../session/assets';
 
 interface Ask {
   items: CatalogEntry[];
-  resolve: (yes: boolean) => void;
+  /** The places of the items that may go out; false for "Don't share". */
+  resolve: (yes: string[] | false) => void;
 }
 
 export const useAgreementAsk = create<{ ask: Ask | null }>(() => ({ ask: null }));
 
-/** Asks the host about these items; true when the host ticked that it holds the rights and pressed Share. */
-export function askAgreement(items: CatalogEntry[]): Promise<boolean> {
+/** Asks the host about these items: the places of those it may and wants to share, or false. */
+export function askAgreement(items: CatalogEntry[]): Promise<string[] | false> {
   return new Promise((resolve) => {
     useAgreementAsk.getState().ask?.resolve(false);
     useAgreementAsk.setState({ ask: { items, resolve } });
   });
 }
 
-export function answerAgreement(yes: boolean): void {
+export function answerAgreement(yes: string[] | false): void {
   const ask = useAgreementAsk.getState().ask;
   useAgreementAsk.setState({ ask: null });
   ask?.resolve(yes);
-}
-
-/** The items by game, in their order: each game's with their size in all. */
-export function itemsByGame<T extends { game: string }>(items: T[], bytes: (i: T) => number): { game: string; items: T[]; size: number }[] {
-  const by = new Map<string, T[]>();
-  for (const i of items) by.set(i.game, [...(by.get(i.game) ?? []), i]);
-  return [...by].map(([game, list]) => ({ game, items: list, size: list.reduce((a, i) => a + bytes(i), 0) }));
 }

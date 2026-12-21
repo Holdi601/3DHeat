@@ -1,130 +1,171 @@
 /**
- * The host's agreement to share game assets - maps, models, cars, figures and
- * catalogues out of its levels folder - in this session. One question before
- * anything is sent: what would go out, by game and with its size, the notice
- * that only someone who holds the rights may share it, and a tick; Share stays
- * off until it is ticked, and it never comes ticked. The server keeps the
- * answer (for these items, this session only) and serves nothing without it
+ * The host's agreement to share maps and models - levels, models, cars,
+ * figures and catalogues out of its levels folder - in this session. One
+ * question before anything is sent: what it changes for the guests, what
+ * would go to whom and how big it is, the notice that only someone who may
+ * share it should, and two buttons of the same look, neither of them put
+ * forward (nor focused: Enter alone answers nothing); Esc and a click beside
+ * it mean "Don't share". The server keeps the answer (for these items, this
+ * session only) and serves nothing without it
  * (native/crates/session/src/server.rs, `share_agree`).
  *
- * - `ShareAgreementHost`: the question as a dialog, for the panel's buttons
- *   (`shareFlow.ts` asks with `askAgreement`).
- * - `AssetTick`: the notice and the tick inside the room's own question
- *   (`RoomPrompts.tsx`), so the host is asked once.
- * - `AgreementStatus`: in the panel, what was agreed to and the way back.
+ * - `ShareQuestion`: the question, also where the room asks it by itself
+ *   because a guest lacks something (`RoomPrompts.tsx`).
+ * - `ShareAgreementHost`: the same for the panel's buttons (`shareFlow.ts`
+ *   asks with `askAgreement`).
+ *
+ * What is shared now, and the way back, is in `ShareState.tsx`.
  */
 
 import { useState } from 'react';
 import { gameName } from '../../data/pickIdentity';
 import { t, useLang } from '../../i18n';
-import { itemBytes, useShareIndex, type CatalogEntry } from '../../session/assets';
-import { withdrawAssets } from '../../session/room';
-import { Dialog, toast } from '../shell/kit';
-import { answerAgreement, itemsByGame, useAgreementAsk } from './agreement';
+import { itemBytes, type CatalogEntry } from '../../session/assets';
+import { usePublic } from '../../session/public';
+import { useSessionStore } from '../../session/store';
+import { Icon, type IconName } from '../shell/Icon';
+import { Dialog } from '../shell/kit';
+import { answerAgreement, useAgreementAsk } from './agreement';
 import { sizeText } from './shareFlow';
 
-export interface AssetTickState {
-  /** Ticked for every item now in the question (or there is none that needs it). */
-  given: boolean;
-  set: (on: boolean) => void;
+/** One thing that would go out: a map, a pack's models, the host's own recording. */
+export interface ShareLine {
+  id: string;
+  kind: string;
+  name: string;
+  size: number;
+  game: string;
+  files?: number;
+  units?: number;
+  /** The levels folder's item it is, when it is one. */
+  source?: CatalogEntry;
+  /** Who of several guests lacks it. */
+  who?: string[];
 }
 
-/** The tick for the items at `paths`: an item that comes into the question later takes it away again. */
-export function useAssetTick(paths: string[]): AssetTickState {
-  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
-  return { given: paths.every((p) => ticked.has(p)), set: (on) => setTicked(new Set(on ? paths : [])) };
-}
+const ICONS: Record<string, IconName> = { level: 'plan', course: 'plan', data: 'file', laps: 'race' };
 
-/** The notice about the rights, and the tick. */
-export function AssetTick({ tick, disabled }: { tick: AssetTickState; disabled?: boolean }) {
-  useLang();
+/** What a line is, in one or two words before its name. */
+const WHAT: Record<string, string> = { level: 'map', course: 'map', data: 'data', laps: 'laps', cars: 'cars', catalog: 'names' };
+
+function Line({ l }: { l: ShareLine }) {
+  const game = l.game ? (gameName(l.game) ?? l.game) : '';
+  const models = l.units && !['data', 'laps'].includes(l.kind) ? t('session.agree.models', { n: l.units }) : '';
+  const name = l.kind === 'level' || l.kind === 'course' ? (l.source?.name ?? l.name) : l.kind === 'data' || l.kind === 'laps' ? l.name : models || game || l.name;
   return (
-    <div className="session-agree">
-      <p className="session-warn">{t('session.agree.notice')}</p>
-      <label className="session-check">
-        <input type="checkbox" checked={tick.given} disabled={disabled} onChange={(e) => tick.set(e.target.checked)} data-testid="agree-tick" />
-        {t('session.agree.tick')}
-      </label>
-      <p className="session-hint">{t('session.agree.note')}</p>
-    </div>
+    <>
+      <Icon name={ICONS[l.kind] ?? 'vehicle'} size={14} />
+      <span>
+        {t(`session.agree.line.${WHAT[l.kind] ?? 'models'}`)} <strong>{name}</strong>
+        {game && game !== name ? ` · ${game}` : ''}
+        {l.size ? ` · ${sizeText(l.size)}` : ''}
+        {l.source?.linked ? ` · ${t('session.agree.linked')}` : ''}
+        {l.source?.confidential ? ` · ${t('session.share.confidential')}` : ''}
+        {l.who?.length ? ` (${l.who.join(', ')})` : ''}
+      </span>
+    </>
   );
 }
 
-function AssetList({ items }: { items: CatalogEntry[] }) {
+/** Guests' browsers fetch from this machine's own address: said in the question, as in the panel. */
+export function useShowsAddress(): boolean {
+  const status = usePublic((s) => s.status);
+  return status?.phase === 'on' && (status.mode === 'own-domain' || status.mode === 'port-forward' || status.mode === 'direct');
+}
+
+/** The question; `onAnswer` gets what may go out, or null for "Don't share". */
+export function ShareQuestion({ lines, guests, busy, testIds, onAnswer }: { lines: ShareLine[]; guests: string[]; busy?: boolean; testIds: 'agree' | 'room-host'; onAnswer: (ids: string[] | null) => void }) {
+  useLang();
+  const address = useShowsAddress();
+  const [choosing, setChoosing] = useState(false);
+  const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
+  const go = lines.filter((l) => !left.has(l.id));
+  const no = () => !busy && onAnswer(null);
+  const room = testIds === 'room-host';
+  const toggle = (id: string) => {
+    const next = new Set(left);
+    if (!next.delete(id)) next.add(id);
+    setLeft(next);
+  };
   return (
-    <ul className="session-room-list" data-testid="agree-items">
-      {itemsByGame(items, itemBytes).map((g) => (
-        <li key={g.game}>
-          <strong>{g.game ? (gameName(g.game) ?? g.game) : t('session.agree.anyGame')}</strong> · {sizeText(g.size)}
-          <ul>
-            {g.items.map((i) => (
-              <li key={i.path}>
-                {i.name} · {t(`session.share.kind.${i.kind}`)}
-                {i.units ? ` · ${t('session.agree.models', { n: i.units.length })}` : ''} · {sizeText(itemBytes(i))}
-                {i.linked ? ` · ${t('session.agree.linked')}` : ''}
-                {i.confidential ? ` · ${t('session.share.confidential')}` : ''}
+    <Dialog title={t('session.agree.title')} onClose={no} className="share-question">
+      {/* The dialog itself takes the focus, so that no answer is a press of Enter away. */}
+      <div className="share-body" tabIndex={-1} data-autofocus data-testid={room ? 'room-host-ask' : 'agree-dialog'}>
+        <p>{t('session.agree.what')}</p>
+        <div className="share-box">
+          <ul data-testid="agree-items">
+            {lines.map((l) => (
+              <li key={l.id}>
+                {choosing ? (
+                  <label className="session-check">
+                    <input type="checkbox" checked={!left.has(l.id)} onChange={() => toggle(l.id)} data-testid={room ? `room-part-${l.kind}` : undefined} />
+                    <Line l={l} />
+                  </label>
+                ) : (
+                  <Line l={l} />
+                )}
               </li>
             ))}
           </ul>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** One question; it starts unticked. */
-export function AgreementQuestion({ items }: { items: CatalogEntry[] }) {
-  const tick = useAssetTick(items.map((i) => i.path));
-  return (
-    <Dialog title={t('session.agree.title')} onClose={() => answerAgreement(false)} className="confirm">
-      <div data-testid="agree-dialog">
-        <p>{t('session.agree.what')}</p>
-        <AssetList items={items} />
-        <AssetTick tick={tick} />
-      </div>
-      <div className="dialog-actions">
-        <button type="button" data-autofocus onClick={() => answerAgreement(false)} data-testid="agree-no">
-          {t('session.room.dontShare')}
-        </button>
-        <button type="button" className="primary" disabled={!tick.given} onClick={() => answerAgreement(true)} data-testid="agree-yes">
-          {t('session.agree.share', { size: sizeText(items.reduce((a, i) => a + itemBytes(i), 0)) })}
-        </button>
+          <p className="share-guests">
+            <Icon name="people" size={14} />
+            <span>
+              {t('session.agree.goesTo')} <strong>{guests.length ? guests.join(', ') : t('session.agree.nobodyYet')}</strong>
+              {guests.length ? ` ${t('session.agree.later')}` : ''}
+            </span>
+          </p>
+        </div>
+        <p className="share-notice" role="note">
+          <Icon name="lock" size={14} />
+          <span>
+            <strong>{t('session.agree.notice')}</strong> {t('session.agree.noticeMore')}
+          </span>
+        </p>
+        <div className="share-answers">
+          <button type="button" disabled={busy} onClick={no} data-testid={room ? 'room-host-decline' : 'agree-no'}>
+            {t('session.room.dontShare')}
+          </button>
+          <button type="button" disabled={busy || !go.length} onClick={() => onAnswer(go.map((l) => l.id))} data-testid={room ? (choosing ? 'room-host-share-parts' : 'room-host-share') : 'agree-yes'}>
+            {busy ? t('session.share.sharing') : t('session.agree.share')}
+          </button>
+        </div>
+        <p className="share-small">
+          {t('session.agree.note')}
+          {address ? ` ${t('session.agree.address')}` : ''}
+          {!choosing && lines.length > 1 && (
+            <>
+              {' '}
+              <button type="button" className="link" disabled={busy} onClick={() => setChoosing(true)} data-testid={room ? 'room-host-choose' : 'agree-choose'}>
+                {t('session.agree.some')}
+              </button>
+            </>
+          )}
+        </p>
       </div>
     </Dialog>
   );
 }
 
-/** The question while it is asked. */
+/** Who is here to get it: everyone in the session but the host. */
+export const useGuests = (): string[] => {
+  const members = useSessionStore((s) => s.members);
+  return members.filter((m) => m.connected && m.role !== 'host').map((m) => m.name);
+};
+
+/** The question of the panel's buttons while it is asked. */
 export function ShareAgreementHost() {
   useLang();
   const ask = useAgreementAsk((s) => s.ask);
-  // Each question its own: a tick is never carried over.
-  return ask ? <AgreementQuestion key={ask.items.map((i) => i.path).join('|')} items={ask.items} /> : null;
-}
-
-/** The panel's line while the host agreed to something: how much, and one press to end it. */
-export function AgreementStatus() {
-  useLang();
-  const agreed = useShareIndex((s) => s.index?.agreed ?? null);
-  const [busy, setBusy] = useState(false);
-  if (!agreed?.length) return null;
-  const withdraw = async () => {
-    setBusy(true);
-    try {
-      await withdrawAssets();
-      toast(t('session.agree.withdrawn'), 'good');
-    } catch (e) {
-      toast(t('session.agree.withdrawFailed', { why: e instanceof Error ? e.message : String(e) }), 'bad', 8000);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const guests = useGuests();
+  if (!ask) return null;
   return (
-    <p className="session-hint" data-testid="agree-status">
-      {t('session.agree.active', { n: agreed.length })}{' '}
-      <button type="button" className="small" disabled={busy} onClick={() => void withdraw()} data-testid="agree-withdraw">
-        {t('session.agree.withdraw')}
-      </button>
-    </p>
+    <ShareQuestion
+      // Each question its own: nothing chosen is carried over.
+      key={ask.items.map((i) => i.path).join('|')}
+      lines={ask.items.map((i) => ({ id: i.path, kind: i.kind, name: i.name, size: itemBytes(i), game: i.game, units: i.units?.length, source: i }))}
+      guests={guests}
+      testIds="agree"
+      onAnswer={(ids) => answerAgreement(ids ?? false)}
+    />
   );
 }

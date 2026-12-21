@@ -25,6 +25,7 @@ import { inApp } from '../../appHost';
 
 /** Where the local server answers the catalogue folder's index (vite.config.ts). */
 export { CATALOG_ROUTE } from '../../data/catalogIndex';
+import { ShareState } from '../session/ShareState';
 import { CATALOG_ROUTE } from '../../data/catalogIndex';
 
 /** A folder picked by hand: its files by path under it, for loading. */
@@ -333,7 +334,10 @@ export function CatalogSection({ loadModel }: { loadModel: LoadModel }) {
     </Home>
     {docks && (
       <Home id="map.models">
-        <div className="catalog">{models}</div>
+        <div className="catalog">
+          {models}
+          <ShareState />
+        </div>
       </Home>
     )}
     </>

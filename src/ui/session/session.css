@@ -776,15 +776,99 @@
   padding-left: var(--sp-4);
 }
 
-/* The rights to game assets (ShareAgreement.tsx): the notice, the tick. */
-.session-agree {
+/* The question about sharing maps and models (ShareAgreement.tsx). */
+.dialog.share-question {
+  width: min(520px, calc(100vw - 32px));
+}
+
+.share-body {
   display: flex;
   flex-direction: column;
+  gap: var(--sp-3);
+  outline: none;
+}
+
+.share-body p {
+  margin: 0;
+}
+
+.share-body > p:first-child {
+  color: var(--text-dim);
+}
+
+.share-box,
+.share-notice {
+  border-radius: var(--r-md);
+  padding: var(--sp-3);
+}
+
+.share-box {
+  background: var(--panel-2, var(--line));
+}
+
+.share-box ul {
+  max-height: 34vh;
+  margin: 0 0 var(--sp-2);
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.share-box li,
+.share-box .session-check,
+.share-guests,
+.share-notice {
+  display: flex;
+  align-items: flex-start;
   gap: var(--sp-2);
 }
 
-.session-agree p {
-  margin: 0;
+.share-box li {
+  padding: 3px 0;
+}
+
+.share-body .icon,
+.share-body svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-dim);
+}
+
+.share-notice {
+  border: 1px solid var(--line-strong, var(--line));
+}
+
+/* Two answers of the same size and look: neither is the one put forward. */
+.share-answers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-2);
+}
+
+.share-answers button {
+  min-height: 38px;
+  white-space: normal;
+}
+
+.share-small {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.share-small button.link {
+  font-size: inherit;
+}
+
+/* Whether the map and models are shared, and the way to change it (ShareState.tsx). */
+.share-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.share-state > span {
+  flex: 1 1 180px;
 }
 
 /* Invite people: its steps, one under the other. */

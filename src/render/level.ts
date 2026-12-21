@@ -62,6 +62,8 @@ export interface ImageLevel {
  * wireframe. One vertex buffer serves both; only the index buffers differ.
  */
 export interface ModelLevel {
+  /** Shared by a session's host (the shared item's hash): held only while the host shares it (`session/sessionFiles.ts`). */
+  fromHost?: string;
   kind: 'model';
   name: string;
   /** The level's climate where its file says it (`asset.extras.env`: `winter`, `desert`, ...): picks the models' looks (`figures/looks.ts`). */

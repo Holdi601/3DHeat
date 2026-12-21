@@ -25,7 +25,7 @@ import { fitDetails } from './specs/detail-fit';
 import { buildMeshFigure } from './meshfig';
 import { MESH_FIGURES } from './meshes';
 import { inFrames } from '../data/slices';
-import { fetchFigurePackIndex, installFigurePackIndex, installModelPackIndex, installModelPackIndexJob, type FigurePackIndex } from './figurepack';
+import { fetchFigurePackIndex, forgetSharedFigures, installFigurePackIndex, installModelPackIndex, installModelPackIndexJob, type FigurePackIndex } from './figurepack';
 import { fetchModelPackIndex, type ModelPackIndex } from './modelpack';
 import { clearLegacyModelPreference } from './modelprefer';
 import { fetchUnitCatalogs, installUnitCatalogs, lendCatalogModels, lendCatalogModelsJob, type UnitCatalogIndex } from './unitcatalog';
@@ -278,9 +278,13 @@ export async function installSessionPacks(models: ModelPackIndex | null, catalog
   const own = { m: games(served.models?.packs), c: games(served.catalogs?.games) };
   const m: ModelPackIndex = { version: 1, packs: [...(served.models?.packs ?? []), ...(models?.packs ?? []).filter((p) => !own.m.has(p.game))] };
   const c: UnitCatalogIndex = { version: 1, games: [...(served.catalogs?.games ?? []), ...(catalogs?.games ?? []).filter((g) => !own.c.has(g.game))] };
+  const at = new Set([...m.packs.flatMap((p) => Object.values(p.units).map((u) => u.at ?? '')), ...Object.values(figures?.at ?? {})]);
+  // The host stopped sharing some of them: this page's own again, or the built-in figures.
+  const gone = forgetSharedFigures(at, ALIASES);
+  if (gone && served.figures) installFigurePackIndex(CATALOG, served.figures, FIGURES, ALIASES);
   // The figures before the models, as at the start: a unit with its game's own model keeps that.
   const f = figures && !served.figures ? installFigurePackIndex(CATALOG, figures, FIGURES, ALIASES) : 0;
-  const n = f + (m.packs.length ? installModelPackIndex(CATALOG, m, FIGURES, ALIASES) : 0);
+  const n = f + (m.packs.length || gone ? installModelPackIndex(CATALOG, m, FIGURES, ALIASES) : 0);
   installUnitCatalogs(c.games.length ? c : null);
   return n + lendCatalogModels(c.games.length ? c : null, m.packs.length ? m : null, ALIASES);
 }

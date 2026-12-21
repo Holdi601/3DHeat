@@ -12,21 +12,18 @@ import { ALIASES, CATALOG, FIGURES } from '../figures/catalog';
 import { installFigurePack, loadPackFigures, packFigureData, packFigureIndexed, removeFigurePack, type FigurePack } from '../figures/figurepack';
 import { lodWords } from '../figures/figurepackBin';
 import { packIndexUnit } from '../figures/packIndexFiles';
-import { SHARED_CACHE, sharedCacheKey } from '../figures/sharedFigure';
 import { carBody, matchCar } from '../race/carMatch';
 import { packCarName, readCarPack, readPackCarData, type CarPack, type PackCar } from '../race/carPack';
 import type { CarInfo, LapTrace } from '../race/lap';
 import { useRaceStore } from '../state/raceStore';
-import { installSharedPack, modelPackOf, sharedGames } from './sharedPacks';
+import { installSharedPack, modelPackOf, removeSharedPacks, sharedGames } from './sharedPacks';
 
 const VECTORS = fileURLToPath(new URL('../../native/vectors/share', import.meta.url));
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
 
-/** The browser's cache of shared files, as `assets.ts` fills it. */
-const cached = new Map<string, Uint8Array>();
 const lap = (car: CarInfo, game = 'synthetic') => ({ car, game }) as LapTrace;
 
-/** A shared item's files as they come out of `fetchShared`: each with its place and hash, kept in the cache. */
+/** A shared item's files as they come out of `fetchShared`: each with its place and hash. */
 function sharedFiles(dir: string): File[] {
   return (readdirSync(`${VECTORS}/pieces/${dir}`, { recursive: true, withFileTypes: true }) as import('node:fs').Dirent[])
     .filter((e) => e.isFile())
@@ -37,7 +34,6 @@ function sharedFiles(dir: string): File[] {
 }
 function sharedFile(path: string, bytes: Uint8Array): File {
   const hash = sha(bytes);
-  cached.set(sharedCacheKey(hash), bytes);
   const f = new File([bytes as Uint8Array<ArrayBuffer>], path.split('/').pop()!);
   Object.defineProperty(f, 'sharedPath', { value: path });
   Object.defineProperty(f, 'sharedHash', { value: hash });
@@ -45,9 +41,6 @@ function sharedFile(path: string, bytes: Uint8Array): File {
 }
 
 beforeEach(() => {
-  vi.stubGlobal('caches', {
-    open: async (name: string) => ({ match: async (key: string) => (name === SHARED_CACHE && cached.has(key) ? new Response(cached.get(key) as Uint8Array<ArrayBuffer>) : undefined) }),
-  });
   useRaceStore.setState({ carPacks: [] });
 });
 afterEach(() => {
@@ -141,6 +134,15 @@ describe('a game\'s cars shared in part', () => {
     expect(useRaceStore.getState().carPacks).toEqual([own]);
   });
 
+  it('go again when the host stops sharing them, whatever the car file calls its game', async () => {
+    await installSharedPack('cars', 'racer', sharedFiles('cars'));
+    await removeSharedPacks([{ kind: 'cars', game: 'another' }]);
+    expect(useRaceStore.getState().carPacks).toHaveLength(1);
+    await removeSharedPacks([{ kind: 'cars', game: 'racer' }]);
+    expect(useRaceStore.getState().carPacks).toEqual([]);
+    expect([...sharedGames('cars')]).toEqual([]);
+  });
+
   it('a file cut short is refused, and nothing is drawn with it', async () => {
     const files = sharedFiles('cars');
     const i = files.findIndex((f) => f.name.endsWith('.h3dcar'));
@@ -176,6 +178,11 @@ describe('a figure pack shared in part', () => {
     expect(ALIASES.synth_tank_two).toBeUndefined();
     expect(packFigureIndexed('t-72b3')).toBe(false);
     expect(CATALOG['t-72b3'].build().triangles).toBe(builtIn);
+    // The host stops: the viewer's own figures again, and nothing left that was the host's.
+    await removeSharedPacks([{ kind: 'figure-pack', game: '' }]);
+    expect(names.map(packFigureIndexed)).toEqual([false, false]);
+    expect(ALIASES.synth_tank_one).toBeUndefined();
+    expect([...sharedGames('figure-pack')]).toEqual([]);
   });
 });
 
@@ -194,7 +201,7 @@ describe('a person of a shared model pack', () => {
     const p = (await modelPackOf('cs2', files))!;
     expect(Object.keys(p.units)).toEqual(['seal']);
     const { tag, at, ...unit } = p.units.seal;
-    expect(at).toBe(`shared:${sha(Buffer.from('glb'))}:1`);
+    expect(at).toMatch(new RegExp(`^shared:${sha(Buffer.from('glb'))}:1:blob:`));
     expect(tag).toHaveLength(16);
     expect(unit).toEqual(packIndexUnit(seal));
     expect(unit.rig).toMatchObject({ format: 1, armed: true });

@@ -851,7 +851,8 @@ impl<T: AsyncWrite + Unpin> AsyncWrite for IdleIo<T> {
     }
 }
 
-/// The security headers on every answer.
+/// The security headers on every answer. (`connect-src blob:`: a page and its workers read what the
+/// host shared from the page's own memory, `src/session/sessionFiles.ts`.)
 fn secured<S: Clone + Send + Sync + 'static>(r: Router<S>, hsts: bool) -> Router<S> {
     let h = |name: &'static str, value: &'static str| {
         SetResponseHeaderLayer::overriding(
@@ -863,7 +864,7 @@ fn secured<S: Clone + Send + Sync + 'static>(r: Router<S>, hsts: bool) -> Router
         .layer(h(
             "content-security-policy",
             "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; \
-             connect-src 'self' wss: https:; font-src 'self' data:; media-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'",
+             connect-src 'self' blob: wss: https:; font-src 'self' data:; media-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'",
         ))
         .layer(h("x-content-type-options", "nosniff"))
         .layer(h("x-frame-options", "DENY"))

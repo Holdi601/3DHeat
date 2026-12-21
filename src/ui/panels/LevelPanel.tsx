@@ -35,6 +35,7 @@ import {
   type MapAnchor,
   type ModelLevel,
 } from '../../render/level';
+import { isHostLevel } from '../../session/sessionFiles';
 import { useStore } from '../../state/store';
 import { canResimplify, cancelResimplify, resimplifyLevel } from '../../render/levelSimplify';
 import { DOTA_GAME, dotaLevel, isDotaLevel } from '../../tactics/dotaMap';
@@ -588,7 +589,7 @@ export function LevelPanel() {
   };
 
   const saveCurrent = async () => {
-    if (!level) return;
+    if (!level || isHostLevel(level)) return;
     if (level.kind === 'model' && level.terrain) {
       setNote(t('heat.levelPanel.terrainNotSaved'));
       return;
@@ -1313,7 +1314,7 @@ export function LevelPanel() {
 
           <Home id="map.own" at={2}>
           <div className="row">
-            <button disabled={!!busy} onClick={() => void saveCurrent()}>
+            <button disabled={!!busy || isHostLevel(level)} title={isHostLevel(level) ? t('session.agree.notToKeep') : undefined} onClick={() => void saveCurrent()}>
               {t('heat.levelPanel.saveToLibrary')}
             </button>
             <ClassicOnly in="sheet.unload">
