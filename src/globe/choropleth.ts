@@ -136,8 +136,11 @@ export function valueColour(share: number, ramp: RampId): [number, number, numbe
   return [...rampAt(ramp, Math.round(share * COLOUR_STEPS) / COLOUR_STEPS)] as [number, number, number];
 }
 
-/** Metres a region's block stands high: in proportion to its value, the highest `raised` kilometres; none below zero. */
-export const blockHeight = (v: number, sorted: Float64Array, raised: number): number => (raised > 0 && v > 0 ? Math.max(50, (v / sorted[sorted.length - 1]) * raised * 1000) : 0);
+/** Every block stands on a plate this thick, metres: no mountain comes through the top of a low one. */
+export const PLATE = 9000;
+
+/** Metres a region's block stands high: the plate, and on it in proportion to its value, the highest `raised` kilometres; none at or below zero. */
+export const blockHeight = (v: number, sorted: Float64Array, raised: number): number => (raised > 0 && v > 0 ? PLATE + (v / sorted[sorted.length - 1]) * raised * 1000 : 0);
 
 type Needs = { values: ValueLook | null; table: TableMeta | null; shapes: ShapesMeta | null; rowsBy: RowsByRegion | null; regions: Partial<Record<SetId, RegionInfo[]>> };
 let last: { of: Needs; is: RegionValues | null } | null = null;

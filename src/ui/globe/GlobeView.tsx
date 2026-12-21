@@ -10,7 +10,8 @@ import { endDrawing, flyToBox, loadGlobeFiles, setBand } from '../../globe/layer
 import { GlobeLayers } from '../../globe/layers';
 import { useGlobeLayers, type LayerState } from '../../globe/layerStore';
 import { heldStep, HELD_CODES, keyAction, tiltForLook, viewKey } from '../../globe/input';
-import { behindHorizon, ecefToGeodetic, rayEllipsoid, WGS84, type Vec3d } from '../../globe/geodesy';
+import { behindHorizon, ecefToGeodetic, geodeticToEcef, rayEllipsoid, WGS84, type Vec3d } from '../../globe/geodesy';
+import type { RaisedTops } from '../../globe/raisedTops';
 import { GlobeGl, type HeatSettings } from '../../globe/gl';
 import { packPoints } from '../../globe/heat';
 import { selectTiles } from '../../globe/lod';
@@ -58,10 +59,10 @@ const LABEL_BAND: Record<WorldLabel['kind'], { min: number; max: number; rank: n
 };
 const MAX_LABELS = 60;
 
-function drawLabels(ctx: CanvasRenderingContext2D, f: CameraFrame, tiles: Entry[], eyeHeight: number, dpr: number, boxes: ReadonlyArray<[number, number, number, number]>): void {
+function drawLabels(ctx: CanvasRenderingContext2D, f: CameraFrame, tiles: Entry[], eyeHeight: number, dpr: number, boxes: ReadonlyArray<[number, number, number, number]>, tops: RaisedTops | null): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, f.width, f.height);
-  const cand: Array<{ l: WorldLabel; x: number; y: number; d: number; rank: number }> = [];
+  const cand: Array<{ l: WorldLabel; x: number; y: number; d: number; rank: number; at: Vec3d | null }> = [];
   const p: Vec3d = [0, 0, 0];
   const css = { ...f, width: f.width / dpr, height: f.height / dpr, pixelScale: f.pixelScale / dpr };
   for (const e of tiles) {
@@ -71,10 +72,16 @@ function drawLabels(ctx: CanvasRenderingContext2D, f: CameraFrame, tiles: Entry[
       p[0] = l.x;
       p[1] = l.y;
       p[2] = l.z;
+      // On a raised country the name stands on top of it.
+      if (tops) {
+        const g = ecefToGeodetic(WGS84, l.x, l.y, l.z);
+        const h = l.kind === 'continent' ? 0 : tops.under(g[0], g[1]);
+        if (h > g[2]) geodeticToEcef(WGS84, g[0], g[1], h, p);
+      }
       if (behindHorizon(WGS84, f.eye, p)) continue;
       const s = project(css, p);
       if (!s || s.x < -50 || s.y < -20 || s.x > css.width + 50 || s.y > css.height + 20) continue;
-      cand.push({ l, x: s.x, y: s.y, d: s.depth, rank: band.rank });
+      cand.push({ l, x: s.x, y: s.y, d: s.depth, rank: band.rank, at: tops ? [p[0], p[1], p[2]] : null });
     }
   }
   cand.sort((a, b) => a.rank - b.rank || a.d - b.d);
@@ -92,6 +99,7 @@ function drawLabels(ctx: CanvasRenderingContext2D, f: CameraFrame, tiles: Entry[
     const w = ctx.measureText(text).width + 6;
     const box: [number, number, number, number] = [c.x - w / 2, c.y - 16, c.x + w / 2, c.y];
     if (taken.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
+    if (c.at && c.l.kind !== 'continent' && tops!.hides(f.eye, c.at)) continue;
     taken.push(box);
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(10,14,22,0.85)';
@@ -335,7 +343,7 @@ export function GlobeView() {
       const heat: HeatSettings | null = hs && hs.visible && hs.scale > 0 ? { radius: hs.radius, scale: hs.scale, gain: hs.gain, opacity: hs.opacity } : null;
       const st = gl.draw(f, draw, heat, uploads, layers.extras(cam, now));
       lastStats = { ...st, selected: sel.tiles.length };
-      if (ctx) drawLabels(ctx, f, useGlobeLayers.getState().names ? draw : [], eyeGeo[2], dpr, filming ? [] : boxes);
+      if (ctx) drawLabels(ctx, f, useGlobeLayers.getState().names ? draw : [], eyeGeo[2], dpr, filming ? [] : boxes, layers.tops());
       if (ctx && shown) {
         const s = useGlobeLayers.getState();
         drawStory(ctx, f, cw, ch, useStory.getState().story, shown, storyWords(s, useStory.getState().story.source, filming ? creditTexts(tiles.credits, s) : []));

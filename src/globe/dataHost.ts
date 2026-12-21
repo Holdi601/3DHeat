@@ -15,6 +15,7 @@ import { E7, readTable, textOf, type Places, type RegionTable } from './places';
 import { isRaster, openRaster, RasterError } from './raster';
 import { rasterPlaces } from './rasterPlaces';
 import { COAST_REACH, decodeRegions, inflateRaw, packHeader, regionArea, RegionIndex, RegionNames, type Region, type RegionSet } from './regions';
+import { topGrid, type TopGrid } from './raisedTops';
 import { decodePopulation } from './sample';
 import { buildShapeMesh, type ShapeMesh } from './shapeMesh';
 import { readTraces, type TraceCrew } from './tracesRead';
@@ -158,6 +159,7 @@ export interface Ask {
   level: { args: { order: number; height: Measure; colour: Measure; layout: boolean }; answer: { layout: CellLayout | null; values: CellValues; wanted: number } | null };
   filter: { args: { filter: AreaFilter; column: number }; answer: { kept: Tally; all: Tally } };
   byRegion: { args: { set: SetId; column: number; all: boolean }; answer: { ids: string[]; tallies: Tally[]; none: Tally } | null };
+  tops: { args: { set: SetId }; answer: { ids: string[]; grid: TopGrid } | null };
   pick: { args: { set: SetId; lat: number; lon: number; reach: number }; answer: string | null };
   cell: { args: { order: number; key: number }; answer: { lat: number; lon: number; country: string | null; near: { name: string; km: number } | null } };
   towns: { args: Record<string, never>; answer: Array<[string, number, number, string, number, number]> };
@@ -558,6 +560,10 @@ export class DataHost {
       const t = this.data.byRegion(set, column, all);
       return s && t ? { ids: s.set.regions.map((r) => r.id), tallies: t.regions, none: t.none } : null;
     },
+    tops: async ({ set }) => {
+      const s = await this.need(set);
+      return s ? { ids: s.set.regions.map((r) => r.id), grid: topGrid(s.index, COAST_REACH) } : null;
+    },
     pick: async ({ set, lat, lon, reach }) => {
       const s = await this.need(set);
       const at = s ? s.index.at(lat, lon, reach) : -1;
@@ -649,6 +655,9 @@ export function transfers(kind: AskKind, answer: unknown): Transferable[] {
   } else if (kind === 'mesh') {
     const m = (answer as Ask['mesh']['answer']).mesh;
     add(m.vertices, m.across, m.indices, m.ranges, m.lines, m.lineRanges, m.bounds);
+  } else if (kind === 'tops' && answer) {
+    const { grid } = answer as NonNullable<Ask['tops']['answer']>;
+    add(grid.region, grid.cap);
   } else if (kind === 'gridTile') {
     add(answer as Uint16Array | null);
   } else if (kind === 'trackLevel' && answer) {

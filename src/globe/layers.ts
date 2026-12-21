@@ -8,6 +8,7 @@
 import type { CameraFrame, GlobeCamera } from './camera';
 import { cellSize } from './cells';
 import { blockHeight, shareOf, valueColour, valuesNow } from './choropleth';
+import { RaisedTops, type TopGrid } from './raisedTops';
 import { areaLines, turnBack, turnTo } from './compare';
 import { ColumnsView, finestFor, type Hit } from './columnsView';
 import { isFiltered, type SetId } from './data';
@@ -207,12 +208,12 @@ export class GlobeLayers {
     const { ranks, top } = s.grid!;
     this.density.begin();
     this.grid.draw(f, now, top);
-    this.density.end(this.scaleOf(ranks), s.traffic.ramp, s.traffic.opacity);
+    this.density.end(this.scaleOf(ranks, true), s.traffic.ramp, s.traffic.opacity);
   }
 
-  private scaleOf(ranks: Float32Array): DensityScale {
+  private scaleOf(ranks: Float32Array, cells: boolean): DensityScale {
     const kind = useGlobeLayers.getState().traffic.scale;
-    if (!this.scale || this.scale.ranks !== ranks || this.scale.kind !== kind) this.scale = { ranks, kind };
+    if (!this.scale || this.scale.ranks !== ranks || this.scale.kind !== kind) this.scale = { ranks, kind, cells };
     return this.scale;
   }
 
@@ -229,7 +230,7 @@ export class GlobeLayers {
     const now = this.clock - base;
     const span: [number, number] | null = s.replay && s.replay.trail > 0 ? [now - s.replay.trail, now] : null;
     this.paths.draw(this.pathLevel, f, { width: this.pathWidth, height: s.traffic.height, gap: s.gap }, s.trackFilter, base, span);
-    this.density.end(this.scaleOf(s.tracks!.ranks), s.traffic.ramp, s.traffic.opacity);
+    this.density.end(this.scaleOf(s.tracks!.ranks, false), s.traffic.ramp, s.traffic.opacity);
     if (s.replay) this.movers.draw(f, now, { height: s.traffic.height, gap: s.gap, size: this.moverSize }, s.trackFilter, this.paths.maskTexture);
   }
 
@@ -421,6 +422,43 @@ export class GlobeLayers {
     const a = Math.abs(g.lat - lat[0]);
     const b = Math.abs(g.lat - lat[1]);
     return Math.min(a, b) > reach ? -1 : a < b ? 0 : 1;
+  }
+
+  private topGrid: { set: SetId; of: unknown; ids: string[]; grid: TopGrid } | null = null;
+  private raised: { of: unknown[]; tops: RaisedTops } | null = null;
+
+  /** How high the raised countries stand, for the names; null while none are raised (or not known yet). */
+  tops(): RaisedTops | null {
+    const s = useGlobeLayers.getState();
+    if (!s.values || s.values.raised <= 0) return null;
+    const v = valuesNow(s);
+    if (!v || v.set !== s.countries.set) return null;
+    const { set } = v;
+    // Other shapes under the same name (a file of one's own) make it again.
+    if (this.topGrid?.set !== set || this.topGrid.of !== s.regions[set]) {
+      if (!this.wanted.has('tops') && s.regions[set]) {
+        this.wanted.add('tops');
+        const of = s.regions[set];
+        globeData
+          .ask('tops', { set })
+          .then((a) => {
+            if (a) this.topGrid = { set, of, ...a };
+            this.dirty();
+          })
+          .catch(() => undefined)
+          .finally(() => this.wanted.delete('tops'));
+      }
+      return null;
+    }
+    const key = [v, s.values, this.topGrid];
+    if (!this.raised?.of.every((x, i) => x === key[i])) {
+      const height = Float32Array.from(this.topGrid.ids, (id) => {
+        const n = v.of.get(id);
+        return n === undefined ? 0 : blockHeight(n, v.sorted, s.values!.raised);
+      });
+      this.raised = { of: key, tops: new RaisedTops(this.topGrid.grid, height) };
+    }
+    return this.raised!.tops;
   }
 
   private coloured: { of: unknown[]; list: FillDraw[] } | null = null;

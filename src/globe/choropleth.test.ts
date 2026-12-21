@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockHeight, COLOUR_STEPS, regionValues, shareOf, VALUE_LOOK, valueColour } from './choropleth';
+import { PLATE, blockHeight, COLOUR_STEPS, regionValues, shareOf, VALUE_LOOK, valueColour } from './choropleth';
 import { emptyTally } from './data';
 import type { RegionInfo, TableMeta } from './dataHost';
 
@@ -58,8 +58,8 @@ describe('countries by value', () => {
 
   it('raises blocks in proportion', () => {
     const s = Float64Array.of(-5, 10, 40);
-    expect(blockHeight(40, s, 800)).toBe(800_000);
-    expect(blockHeight(10, s, 800)).toBe(200_000);
+    expect(blockHeight(40, s, 800)).toBe(PLATE + 800_000);
+    expect(blockHeight(10, s, 800)).toBe(PLATE + 200_000);
     expect(blockHeight(-5, s, 800)).toBe(0);
     expect(blockHeight(40, s, 0)).toBe(0);
   });

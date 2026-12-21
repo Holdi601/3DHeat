@@ -80,9 +80,11 @@ export function GlobeTotal() {
   const kept = totals ? measured(totals.kept, height.kind) : NaN;
   const all = totals ? measured(totals.all, height.kind) : NaN;
   const added = height.kind === 'count' || height.kind === 'sum';
+  const said = !!data && !!totals && (plainValue || !!area);
+  if (!said && !picked.length && !area) return null;
   return (
     <div className="globe-total">
-      {data && totals && (plainValue || area) && (
+      {said && (
         <>
           <div className="globe-total-of">{measureText(height, data.columns)}</div>
           {plainValue ? <div className="globe-total-value">{valueText(kept)}</div> : added && <div className="globe-total-value">{num((kept / all) * 100, 2)} %</div>}
@@ -116,16 +118,18 @@ export function GlobeLegend() {
   if (mode === 'paths' && (tracks || grid)) return <PathLegend />;
   if (!data || mode !== 'columns' || !scale) return null;
   const c: Measure = colour ?? height;
+  // A grid that does not say what it counts has no numbers worth reading.
+  const words = (m: Measure) => !!data.unitless && m.kind !== 'count';
   const [lo, hi] = scale.colour;
   return (
     <div className="globe-legend">
       <div className="globe-legend-title">{t('globe.legend.cells', { measure: measureText(c, data.columns), size: size(scale.size) })}</div>
-      <div className="globe-legend-ramp" title={t('globe.legend.above', { v: valueText(hi) })}>
+      <div className="globe-legend-ramp" title={words(c) ? undefined : t('globe.legend.above', { v: valueText(hi) })}>
         <i style={{ background: rampCss(look.ramp) }} />
         <div>
-          <span>{legendNumber(lo)}</span>
-          <span>{legendNumber((lo + hi) / 2)}</span>
-          <span>≥ {legendNumber(hi)}</span>
+          <span>{words(c) ? t('globe.legend.quiet') : legendNumber(lo)}</span>
+          {!words(c) && <span>{legendNumber((lo + hi) / 2)}</span>}
+          <span>{words(c) ? t('globe.legend.busiest') : `≥ ${legendNumber(hi)}`}</span>
         </div>
       </div>
       <div className="globe-legend-height">
@@ -134,7 +138,7 @@ export function GlobeLegend() {
         </svg>
         <span>
           {colour && `${measureText(height, data.columns)} – `}
-          {t(look.curve < 1 ? 'globe.legend.fullRaised' : 'globe.legend.full', { v: legendNumber(scale.height[1]) })}
+          {t(look.curve < 1 ? 'globe.legend.fullRaised' : 'globe.legend.full', { v: words(height) ? t('globe.legend.busiest') : legendNumber(scale.height[1]) })}
         </span>
       </div>
     </div>
@@ -147,10 +151,11 @@ function PathLegend() {
   const grid = useGlobeLayers((s) => s.grid);
   const name = useGlobeLayers((s) => s.data?.name ?? '');
   const { ranks } = (tracks ?? grid)!;
-  const [lo, hi] = scaleEnds({ ranks, kind: look.scale });
+  const scale = { ranks, kind: look.scale, cells: !tracks };
+  const [lo, hi] = scaleEnds(scale);
   const days = useGlobeLayers((s) => !!s.days);
   const words = !tracks && grid!.unitless;
-  const mid = midOf({ ranks, kind: look.scale });
+  const mid = midOf(scale);
   return (
     <div className="globe-legend">
       <div className="globe-legend-title">{tracks || days ? t('globe.legend.paths') : t(words ? 'globe.legend.gridPlain' : grid!.measured ? 'globe.legend.gridMeasured' : 'globe.legend.grid', { name })}</div>

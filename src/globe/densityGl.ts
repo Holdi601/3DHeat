@@ -38,10 +38,15 @@ export interface DensityScale {
   /** Quantiles of the filled cells, 0 to 1 in even steps, rising. */
   ranks: Float32Array;
   kind: 'log' | 'rank';
+  /** The picture is made of the very cells the ranks were taken from: no finer line in it is busier than they are. */
+  cells?: boolean;
 }
 
 export const TABLE = 256;
 const ROOM = 8;
+const CELL_ROOM = 3;
+/** By multiples the colours span this much at most: with more, all that is busy would look alike. */
+const SPAN = 1e4;
 /** The busy half of the multiples gets most of the colours: main routes stand out of a dense net, faint ones stay dark lines. */
 const CONTRAST = 1.8;
 /** The value in the middle of the colours. */
@@ -50,14 +55,14 @@ export const midOf = (s: DensityScale): number => {
   return s.kind === 'log' ? lo * (hi / lo) ** (0.5 ** (1 / CONTRAST)) : s.ranks[Math.round((s.ranks.length - 1) * 0.525)];
 };
 
-/** The scale's ends: nearly all cells lie between them. By multiples it spans a million at most, so the steps stay large enough to see. */
-export function scaleEnds({ ranks, kind }: DensityScale): [number, number] {
+/** The scale's ends: nearly all cells lie between them. By multiples it spans ten thousandfold at most, so the steps stay large enough to see. */
+export function scaleEnds({ ranks, kind, cells }: DensityScale): [number, number] {
   const n = ranks.length - 1;
   const at = (q: number) => ranks[Math.round(q * n)];
   // By multiples there is room above the busiest thousandth, so the busiest places still differ from each other.
-  const room = kind === 'log' && at(0.5) > 0 ? Math.min(ROOM, Math.max(1, Math.sqrt(at(0.999) / at(0.5)))) : 1;
+  const room = kind === 'log' && at(0.5) > 0 ? Math.min(cells ? CELL_ROOM : ROOM, Math.max(1, Math.sqrt(at(0.999) / at(0.5)))) : 1;
   const hi = Math.max(at(0.999) * room, 1e-30);
-  return [Math.min(Math.max(at(0.05), hi * (kind === 'log' ? 1e-6 : 1e-12)), hi / 4), hi];
+  return [Math.min(Math.max(at(0.05), hi * (kind === 'log' ? 1 / SPAN : 1e-12)), hi / 4), hi];
 }
 
 /** Where a value is on the scale, 0 quietest to 1 busiest. */
