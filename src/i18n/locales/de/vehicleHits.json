@@ -243,5 +243,19 @@
   "vhits.filter.mm": "{n} mm",
   "vhits.filter.match": "Gefecht",
   "vhits.filter.time": "Zeit im Gefecht (s)",
-  "vhits.filter.timeTitle": "Sekunden seit Beginn des Gefechts"
+  "vhits.filter.timeTitle": "Sekunden seit Beginn des Gefechts",
+  "vhits.range.all": "Ganzer Bereich",
+  "vhits.range.window": "Ziehen verschiebt den ganzen Bereich",
+  "vhits.range.unknown": "Auch {n, plural, one {# Treffer} other {# Treffer}} ohne bekannten Wert",
+  "vhits.range.unknownTitle": "Treffer, deren Datei diesen Wert nicht enthält. Bei eingeengtem Bereich fehlen sie, außer du schaltest das ein.",
+  "vhits.range.unknownHint": "Bei {n, plural, one {# Treffer} other {# Treffern}} nicht bekannt: sichtbar, bis der Bereich eingeengt wird.",
+  "vhits.slider.distance": "Schussentfernung",
+  "vhits.slider.calibre": "Kaliber",
+  "vhits.slider.angle": "Aufprallwinkel",
+  "vhits.slider.speed": "Aufprallgeschwindigkeit",
+  "vhits.slider.descent": "Fallwinkel",
+  "vhits.slider.effMm": "Panzerung im Weg",
+  "vhits.slider.damage": "Schaden pro Treffer",
+  "vhits.slider.time": "Zeit im Gefecht",
+  "vhits.range.to": "bis"
 }

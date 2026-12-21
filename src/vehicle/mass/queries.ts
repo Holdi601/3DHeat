@@ -7,10 +7,10 @@
  */
 
 import type { HitStore, PlateGeometry, PlateHits } from './store';
-import { compileFilter, histogram, plateColours, plateStats, rateOver, sourceName, topBy, twoProportion, victimsOf, type Grouping, type HitFilter, type PlateMetric, type PlateStat, type TopRow } from './analyze';
+import { compileFilter, histogram, plateColours, plateStats, rateOver, sourceName, spansOf, topBy, twoProportion, victimsOf, type Grouping, type HitFilter, type PlateMetric, type PlateStat, type TopRow } from './analyze';
 import type { Compare, Facets, HitDetail, HitRows, HitWorkerRequest, ViewRequest, ViewResult } from './hitWorker';
-import { CHANNELS, CH_DAMAGE, CH_DAMAGED, CH_HITS, CH_KNOWN, CH_LETHAL, CH_THROUGH, edgeFor, meshOf, MOST_TRIANGLES, nearHits, scaleOf, splat, surfaceOf, valuesOf, type HeatHits } from './heat';
-import { armourKnown, EFFECT_BIT, EFFECTS, FLAG_DIR, FLAG_DIST, FLAG_LOCAL, FLAG_POSE, FLAG_WON, FLAG_RESULT_KNOWN, FLAG2_DAMAGE, FLAG2_DIR_DERIVED, FLAG2_LOCAL_EST, FLAG2_RESULT_DERIVED, localScale, NONE16, RESULTS } from './types';
+import { CHANNELS, CH_DAMAGE, CH_DAMAGED, CH_HITS, CH_KNOWN, CH_LETHAL, CH_THROUGH, edgeFor, meshOf, MOST_TRIANGLES, nearHits, scaleOf, splat, surfaceOf, valuesOf, type HeatHits, type HeatSurface } from './heat';
+import { armourKnown, EFFECT_BIT, EFFECTS, FLAG_DIR, FLAG_DIST, FLAG_LOCAL, FLAG_POSE, FLAG_WON, FLAG_RESULT_KNOWN, FLAG2_DAMAGE, FLAG2_DIR_DERIVED, FLAG2_LOCAL_EST, FLAG2_RESULT_DERIVED, distOf, localScale, NONE16, RESULTS } from './types';
 
 /** How many hits hold each code: per column the facets list (`countsOf` here, the core's in the app). */
 export interface HitCounts {
@@ -180,14 +180,32 @@ function heatHits(store: HitStore, ps: PlateSet, rows: Uint32Array, keep: (i: nu
 }
 
 /** The surface heat of the view (`ViewRequest.heat`): its mesh and its legend. */
+/**
+ * The surface cut for the vehicle's hits, whatever the filters: a filter dragged paints the same triangles anew
+ * instead of cutting them again, and the surface does not change under the heat. The last few of each model.
+ */
+const cuts = new WeakMap<PlateHits, Map<string, HeatSurface>>();
+function cutFor(store: HitStore, ps: PlateSet, rows: Uint32Array, radius: number, most: number): HeatSurface {
+  let m = cuts.get(ps.ph);
+  if (!m) cuts.set(ps.ph, (m = new Map()));
+  const key = `${radius.toFixed(4)}|${most}`;
+  let s = m.get(key);
+  if (!s) {
+    if (m.size > 3) m.clear();
+    // Fine only where the hits reach (three radii), coarse where the surface stays bare.
+    s = surfaceOf(ps.plates!, edgeFor(radius), 14, nearHits([heatHits(store, ps, rows, () => true)], radius * 3), most);
+    m.set(key, s);
+  }
+  return s;
+}
+
 function heatOf(store: HitStore, q: ViewRequest, ps: PlateSet, rows: Uint32Array, keep: (i: number) => boolean): ViewResult['heat'] {
   const h = q.heat;
   if (!h || !ps.plates?.length) return null;
   const radius = Math.max(0.005, Math.min(2, h.radius));
   const a = heatHits(store, ps, rows, keep);
   const b = h.b ? heatHits(store, ps, rows, compileFilter(store, h.b, { ph: ps.ph, at: ps.at })) : null;
-  // Cut fine only where the hits reach (three radii), coarse where the surface stays bare.
-  const s = surfaceOf(ps.plates, edgeFor(radius), 14, nearHits(b ? [a, b] : [a], radius * 3), h.maxTriangles ?? MOST_TRIANGLES);
+  const s = cutFor(store, ps, rows, radius, h.maxTriangles ?? MOST_TRIANGLES);
   const A = splat(s, a, radius);
   const B = b ? splat(s, b, radius) : null;
   const bn = b?.n ?? 0;
@@ -211,6 +229,16 @@ function heatOf(store: HitStore, q: ViewRequest, ps: PlateSet, rows: Uint32Array
 }
 
 /** The view of the panel's choice over `store`'s hits, with the model's plates `set` (by the request's key). */
+/** The filter numbers' spans, worked out once a vehicle and model. */
+const spanCache = new WeakMap<Uint32Array, { ph: PlateHits | null; spans: ViewResult['spans'] }>();
+function spansFor(store: HitStore, rows: Uint32Array, ph: PlateHits | null): ViewResult['spans'] {
+  const had = spanCache.get(rows);
+  if (had && had.ph === ph) return had.spans;
+  const spans = spansOf(store, rows, ph);
+  spanCache.set(rows, { ph, spans });
+  return spans;
+}
+
 export function view(store: HitStore, q: ViewRequest, set: PlateSet | undefined): ViewResult {
   const t0 = performance.now();
   const rows = vehicleRows(store, q.vehicle, q.grouping);
@@ -286,7 +314,7 @@ export function view(store: HitStore, q: ViewRequest, set: PlateSet | undefined)
   const top: Record<string, TopRow[]> = {};
   for (const by of q.top) top[by] = topBy(store, rows, by, keepChart, 20);
   const heat = ps ? heatOf(store, q, ps, rows, keep) : null;
-  return { key: `${q.vehicle}|${q.grouping}`, hits: rows.length, kept, known, through, metric, stats, colours, compare, marks, charts, top, coverage: cov, heat, calibres: [...cal.entries()].sort((a, b) => b[1] - a[1]).slice(0, 200).map(([v, n]) => [String(v / 10), n] as [string, number]), ms: performance.now() - t0 };
+  return { key: `${q.vehicle}|${q.grouping}`, hits: rows.length, kept, known, through, metric, stats, colours, compare, marks, charts, top, coverage: cov, heat, spans: q.draft ? {} : spansFor(store, rows, ps?.ph ?? null), calibres: [...cal.entries()].sort((a, b) => b[1] - a[1]).slice(0, 200).map(([v, n]) => [String(v / 10), n] as [string, number]), ms: performance.now() - t0 };
 }
 
 /** The rows of a vehicle that pass the filter, as a table (at most `limit`, an even sample past it). */
@@ -360,7 +388,7 @@ export function hitRows(s: HitStore, q: Extract<HitWorkerRequest, { type: 'rows'
       ps && pj >= 0 ? ps.ph.angle[pj] : NaN,
       s.speedSrc[i] ? s.speed[i] : NaN,
       s.descent[i] !== NONE16 ? s.descent[i] / 100 : NaN,
-      flag & FLAG_DIST ? c.dist[i] / 4 : NaN,
+      distOf(c, i),
       ps && pj >= 0 ? ps.ph.effMm[pj] : NaN,
       c.calibre[i] ? c.calibre[i] / 10 : NaN,
       c.flags2[i] & FLAG2_DAMAGE ? c.damage[i] / 10 : NaN,
@@ -407,7 +435,7 @@ export function hit(s: HitStore, index: number, ps: PlateSet | undefined): HitDe
     speedSource: sourceName(s.speedSrc[index]),
     descent: s.descent[index] !== NONE16 ? s.descent[index] / 100 : null,
     descentSource: sourceName(s.descentSrc[index]),
-    distance: flag & FLAG_DIST ? c.dist[index] / 4 : null,
+    distance: flag & FLAG_DIST ? distOf(c, index) : null,
     distanceSource: flag & FLAG_DIST ? 'derived' : 'unknown',
     angle: ps && j >= 0 && Number.isFinite(ps.ph.angle[j]) ? ps.ph.angle[j] : null,
     angleSource: ps && j >= 0 ? sourceName(ps.ph.angleSrc[j]) : 'unknown',

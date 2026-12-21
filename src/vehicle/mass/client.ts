@@ -367,6 +367,8 @@ export async function refreshView(): Promise<void> {
   const st = useHitMass.getState();
   if (!st.vehicle) return;
   asking = true;
+  // While a slider is held only what the view shows is worked out, the heat on a coarser cut: it follows the hand.
+  const draft = holding;
   try {
     const r = await ask<ViewResult>({
       type: 'view',
@@ -381,29 +383,39 @@ export async function refreshView(): Promise<void> {
       compare: st.compare,
       marks: st.marks,
       markBy: st.markBy,
-      charts: st.charts,
-      top: ['attacker', 'ammoName', 'kind'],
+      charts: draft ? [] : st.charts,
+      top: draft ? [] : ['attacker', 'ammoName', 'kind'],
+      draft,
       plate: st.plate,
-      heat: heatAsk(st),
+      heat: heatAsk(st, draft),
     });
+    let up: Promise<void> | null = null;
     const now = useHitMass.getState();
     // The heat goes on the GPU a slice a frame; shown with its legend once all of it is there, the last one until then.
     if (r.heat) {
       const mesh = newMesh(r.heat.mesh, r.heat.count);
       const legend = r.heat.legend;
       const mine = ++heatGen;
-      makeResident([mesh], () => {
-        if (mine === heatGen) useHitMass.getState().set({ heatMesh: mesh, heatLegend: legend });
-      });
+      // A newer one asked for does not hold this one back: the heat follows a slider step by step.
+      up = new Promise((done) => makeResident([mesh], () => {
+        if (mine > heatShown) {
+          heatShown = mine;
+          useHitMass.getState().set({ heatMesh: mesh, heatLegend: legend });
+        }
+        done();
+      }));
     } else if (now.layer !== 'heat' || !now.platesKey) {
-      heatGen++;
+      heatShown = ++heatGen;
       if (now.heatMesh) useHitMass.getState().set({ heatMesh: null, heatLegend: null });
     }
     // The view's new colours and marks this frame, the panel's numbers and charts the next: two short frames, not one long.
     useHitMass.getState().set({ drawn: drawnMarks(r, now.markBy), colours: plateRgb(r, now.compare ? 'diff' : r.metric), error: null, ...(now.metricAuto && !now.compare && r.metric !== now.metric ? { metric: r.metric } : {}) });
     await new Promise((res) => requestAnimationFrame(() => setTimeout(res, 0)));
-    useHitMass.getState().set({ result: r });
-    for (const cb of viewListeners) cb();
+    const last = useHitMass.getState().result;
+    useHitMass.getState().set({ result: draft && last && last.key === r.key ? { ...r, charts: last.charts, top: last.top, spans: last.spans } : r });
+    if (!draft) for (const cb of viewListeners) cb();
+    // The next step once this one is on the GPU, so they do not queue up behind the hand.
+    if (draft && up) await Promise.race([up, new Promise((res) => setTimeout(res, 500))]);
   } catch (e) {
     useHitMass.getState().set({ error: (e as Error).message });
   } finally {
@@ -417,6 +429,17 @@ export async function refreshView(): Promise<void> {
 
 /** The heat mesh asked last: an older one that reaches the GPU later is not shown. */
 let heatGen = 0;
+/** The newest of them shown (or let go). */
+let heatShown = 0;
+/** The triangles the heat's surface is cut to while a slider is held. */
+const DRAFT_TRIANGLES = 20_000;
+let holding = false;
+/** A filter slider taken (true) or let go: held, the view follows with less worked out; let go, all of it is. */
+export function holdFilter(on: boolean): void {
+  if (holding === on) return;
+  holding = on;
+  if (!on) void refreshView();
+}
 
 /** The filter the view (plates, marks, charts) shows: set B while the heat shows B, else A. */
 export function shownFilter(st: Pick<HitMassState, 'filter' | 'filterB' | 'heatShow'>): HitFilter {
@@ -431,11 +454,11 @@ export function heatRadiusOf(st: Pick<HitMassState, 'heatRadius' | 'figure'>): n
 }
 
 let lut: { scheme: unknown; data: Uint8Array } | null = null;
-function heatAsk(st: HitMassState): ViewRequest['heat'] {
+function heatAsk(st: HitMassState, draft = false): ViewRequest['heat'] {
   if (st.layer !== 'heat') return null;
   const scheme = useStore.getState().heat.scheme;
   if (!lut || lut.scheme !== scheme) lut = { scheme, data: buildColorLut(scheme) };
-  return { value: st.heatValue, radius: heatRadiusOf(st), b: st.heatShow === 'diff' ? st.filterB : null, lut: lut.data };
+  return { value: st.heatValue, radius: heatRadiusOf(st), b: st.heatShow === 'diff' ? st.filterB : null, lut: lut.data, ...(draft ? { maxTriangles: DRAFT_TRIANGLES } : {}) };
 }
 
 /** Sets part of the choice and asks again; a new vehicle or grouping sends its plates first. */

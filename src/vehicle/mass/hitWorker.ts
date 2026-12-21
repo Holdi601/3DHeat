@@ -15,7 +15,7 @@
  */
 
 import { HitStore, type PlateGeometry } from './store';
-import { victimsOf, type BinField, type Grouping, type HitFilter, type PlateMetric, type PlateStat, type TopRow } from './analyze';
+import { victimsOf, type BinField, type FieldSpan, type Grouping, type HitFilter, type PlateMetric, type PlateStat, type RangeField, type TopRow } from './analyze';
 import type { ScanReply, ScanRequest } from './scanWorker';
 import type { CoreEndpoint } from '../../data/native/core';
 import type { ChartData } from '../../charts/types';
@@ -79,6 +79,8 @@ export interface ViewRequest {
   plate: number;
   /** The heat on the surface (`heat.ts`), or none. */
   heat?: HeatAsk | null;
+  /** While a slider is dragged: no charts, tables or spans (the page keeps the last ones). */
+  draft?: boolean;
 }
 
 /** What the surface heat is asked to show. */
@@ -123,6 +125,8 @@ export interface ViewResult {
   heat: HeatAnswer | null;
   /** The calibres (mm, as text) that struck the vehicle, with their hits (the calibre filter's list). */
   calibres: [string, number][];
+  /** What each filter number spans over the vehicle's hits (the sliders' ends and histograms); empty in a draft. */
+  spans: Partial<Record<RangeField, FieldSpan>>;
   ms: number;
 }
 

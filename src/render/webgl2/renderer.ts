@@ -2282,6 +2282,8 @@ export class Webgl2Renderer implements Renderer {
     // framebuffers and retain reliably; the canvas does not, so the composite has
     // to run every frame regardless.
     this.dirUploads = 0;
+    // A still view draws no scene: figure meshes asked for (`makeResident`) go up all the same, or whatever waits for one never goes on.
+    if (params.compositeOnly) this.figures?.pump();
     if (!params.compositeOnly) {
       this.drawScene(params);
       const world = params.mode !== 'team' ? (params.worldHeat ?? null) : null;

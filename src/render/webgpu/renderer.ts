@@ -3196,6 +3196,9 @@ export class WebgpuRenderer implements Renderer {
         this.drawHeat(encoder, params);
         if (params.direction && params.direction.field > 0) this.drawHeat(encoder, params, true);
       } else this.clearHeat(encoder);
+    } else {
+      // A still view draws no scene: figure meshes asked for (`makeResident`) go up all the same, or whatever waits for one never goes on.
+      this.figures?.pump();
     }
     // Over a paint, a cloud or bars, coloured as their field was folded (`withWorldLook`).
     this.composite(encoder, this.world?.published && params.worldHeat && params.mode !== 'team' ? withWorldLook(params, this.world.frontLook) : params);

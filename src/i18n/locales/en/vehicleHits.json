@@ -252,5 +252,18 @@
   "vhits.filter.mm": "{n} mm",
   "vhits.filter.match": "Match",
   "vhits.filter.time": "Time in the match (s)",
-  "vhits.filter.timeTitle": "Seconds since the match began"
+  "vhits.filter.timeTitle": "Seconds since the match began",
+  "vhits.range.all": "Full range",
+  "vhits.range.window": "Drag to move the whole range",
+  "vhits.range.unknown": "Also the {n, plural, one {# hit} other {# hits}} where it is not known",
+  "vhits.range.unknownTitle": "Hits whose file does not tell this value. Left out while the range is narrowed, unless you turn this on.",
+  "vhits.range.unknownHint": "Not known for {n, plural, one {# hit} other {# hits}}: shown until the range is narrowed.",
+  "vhits.slider.distance": "Fired from (distance)",
+  "vhits.slider.calibre": "Calibre",
+  "vhits.slider.angle": "Impact angle",
+  "vhits.slider.speed": "Impact speed",
+  "vhits.slider.descent": "Descent",
+  "vhits.slider.effMm": "Armour along the way",
+  "vhits.slider.damage": "Damage per hit",
+  "vhits.slider.time": "Time in the match"
 }

@@ -10,6 +10,9 @@
  *        [--vehicle germ_pzkpfw_vi_ausf_h1_tiger] [--seconds 8] [--url http://127.0.0.1:5273/]
  *        [--exe <target>/release/3dheat-app.exe] [--out <folder>] [--strict]
  *
+ * Then the distance slider's upper handle is dragged for 4 s, the frames measured, the hits left counted against the
+ * distances written.
+ *
  * `--strict` fails (exit 1) when a count's frame p99 is over `--p99 <ms>` (default 25) or its max over
  * `--max <ms>` (default 100), or when a filter's answer takes longer than `--answer <ms>` (default 1500).
  * The app (`--target app`) is started hidden (`HEAT3D_HIDDEN_WINDOW`), its page served by the dev server it was
@@ -59,7 +62,9 @@ const SHELLS = [
 const SHOOTERS = ['ussr_t_34_85_zis_53', 'us_m4a3_76w_sherman', 'uk_a34_comet', 'ussr_is_2_1944'];
 
 /** `n` hits as rows, spread over files of 5,000: points and inward ways from `surface` (triangles, normals). */
+let distances = [];
 async function writeSet(n, surface) {
+  distances = [];
   const dir = path.join(OUT, `set-${n}`);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(path.join(dir, '.tmp'), { recursive: true });
@@ -94,11 +99,14 @@ async function writeSet(n, surface) {
       const p = [0, 1, 2].map((c) => tris[t * 9 + c] + a * (tris[t * 9 + 3 + c] - tris[t * 9 + c]) + b * (tris[t * 9 + 6 + c] - tris[t * 9 + c]));
       const nx = surface.normals[t * 3], ny = surface.normals[t * 3 + 1], nz = surface.normals[t * 3 + 2];
       const s = Math.floor(R() * 4);
+      // Fired from 100 to 2,000 m; one in thirty without the shooter's place (distance unknown).
+      const from = R() < 1 / 30 ? null : 100 + R() * 1900;
+      if (from !== null) distances.push(Math.hypot(from, 1));
       const [type, name, cal] = SHELLS[Math.floor(R() * SHELLS.length)];
       const pen = R() < 0.45;
       const out = pen ? (R() < 0.15 ? 'kill' : R() < 0.35 ? 'critical' : 'penetration') : 'nonpenetration';
       rows.push({
-        time: 1 + h * 0.05, event: 'shot', player: `s${s}`, team: '2', life: `${10 + s}#1`, Vehicle: SHOOTERS[s], ai: false, x: 600 + s * 80, y: 0, z: 200,
+        time: 1 + h * 0.05, event: 'shot', player: `s${s}`, team: '2', life: `${10 + s}#1`, Vehicle: SHOOTERS[s], ai: false, x: from, y: from === null ? null : 0, z: from === null ? null : 0,
         other: 'victim', otherVehicle: VEHICLE, otherLife: '1#1', targetX: 0, targetY: 1, targetZ: 0,
         hitLocalX: p[0], hitLocalY: p[1], hitLocalZ: p[2], hitDirX: -nx, hitDirY: -ny, hitDirZ: -nz,
         hitOutcome: out, calibre: cal, ammoType: type, ammoName: name,
@@ -220,7 +228,9 @@ try {
     for (let k = 0; fp.modelPackIndexStamp() === 0 && k < 300; k++) await new Promise((r) => setTimeout(r, 100));
     const meta = client.metaOf(id);
     const figure = scene.figureOfVehicle({ id, name: meta?.name ?? id, kind: meta?.cls ?? 'tank' });
+    const t0 = performance.now();
     if (fp.packFigurePending(figure)) await Promise.race([fp.loadPackFigures([figure]).catch(() => null), new Promise((r) => setTimeout(r, 30_000))]);
+    const arrived = Math.round(performance.now() - t0);
     let list = plates.platesOf(figure);
     for (let k = 0; list === undefined && k < 400; k++) {
       await new Promise((r) => setTimeout(r, 50));
@@ -233,7 +243,7 @@ try {
       const m = t ? new scene.VehicleScene().mesh(figure) : null;
       if (m) for (let i = 0; i < m.count * 3; i++) tris.push(m.pos[i]);
     }
-    return { figure, plates: !!(list && list.length), tris };
+    return { figure, plates: !!(list && list.length), tris, arrived };
   }, VEHICLE);
   const nt = surface.tris.length / 9;
   const area = [], normals = [];
@@ -253,6 +263,8 @@ try {
   }
   console.log(`surface: ${surface.figure}, ${nt} triangles (${surface.plates ? 'plates' : 'figure'})`);
   stage('surface read');
+  // Asked for in a still view (nothing drawn yet): it once hung there until something moved.
+  verdict(surface.arrived < 15_000, `the vehicle's model arrived in a still view in ${surface.arrived} ms`);
   const geo = { tris: surface.tris, area, normals, frontX: maxX - (maxX - minX) * 0.2 };
 
   await page.evaluate(async () => {
@@ -264,6 +276,59 @@ try {
   if (!(await page.locator('[data-vhits=enter]').count())) await page.getByText('Hits over many matches').first().click({ timeout: 60_000 });
   await page.locator('[data-vhits=enter]').first().click({ timeout: 30_000 });
   await page.waitForSelector('[data-vhits=files]', { state: 'attached', timeout: 30_000 });
+
+  // The distance slider's upper handle dragged to a quarter and back to the middle over 4 s, with the page's frames measured.
+  const dragSlider = async () => {
+    const grip = page.locator('[data-vhits-range=distance] [data-grip=hi]').first();
+    if (!(await grip.count())) return null;
+    await grip.scrollIntoViewIfNeeded();
+    const b = await grip.boundingBox();
+    const track = await page.locator('[data-vhits-range=distance] .vhits-slider-track').first().boundingBox();
+    const y = b.y + b.height / 2, x0 = b.x + b.width / 2;
+    const watch = page.evaluate(async () => {
+      const dts = [];
+      let steps = 0, heats = 0, last = performance.now();
+      const un = globalThis.__vh.subscribe((s, p) => (s.result !== p.result && steps++, s.heatMesh !== p.heatMesh && heats++));
+      globalThis.__dragging = true;
+      while (globalThis.__dragging) {
+        await new Promise((r) => requestAnimationFrame(r));
+        const now = performance.now();
+        dts.push(now - last);
+        last = now;
+        globalThis.__3dheat_engine.invalidate?.(1);
+      }
+      un();
+      const t = dts.slice(3).sort((a, b) => a - b);
+      return { p50: t[Math.floor(t.length * 0.5)], p99: t[Math.min(t.length - 1, Math.floor(t.length * 0.99))], max: t[t.length - 1], n: t.length, steps, heats };
+    });
+    await page.mouse.move(x0, y);
+    await page.mouse.down();
+    const t0 = Date.now();
+    for (let u = 0; u < 1; ) {
+      u = Math.min(1, (Date.now() - t0) / 4000);
+      const at = u < 0.6 ? 1 - 0.75 * (u / 0.6) : 0.25 + 0.25 * ((u - 0.6) / 0.4);
+      await page.mouse.move(track.x + track.width * at, y);
+      await sleep(8);
+    }
+    const t1 = Date.now();
+    await page.mouse.up();
+    const end = await page.evaluate(async () => {
+      const st = () => globalThis.__vh.getState();
+      const from = st().result;
+      for (let i = 0; i < 1000 && st().result.spans === from.spans; i++) await new Promise((r) => setTimeout(r, 5));
+      globalThis.__dragging = false;
+      return { kept: st().result.kept, unknown: st().result.spans.distance?.unknown ?? 0, range: st().filter.distance };
+    });
+    const settleMs = Date.now() - t1;
+    const f = await watch;
+    await page.screenshot({ path: path.join(OUT, `${TARGET}-drag.png`) }).catch(() => {});
+    // The hits counted are the ones fired from within the ends (each distance is kept to a quarter metre).
+    const [lo, hi] = [end.range?.[0] ?? -Infinity, end.range?.[1] ?? Infinity];
+    const want = [0.2, -0.2].map((e) => distances.filter((d) => d >= lo - e && d <= hi + e).length);
+    const outside = end.kept <= want[0] && end.kept >= want[1] ? 0 : end.kept - want[0];
+    await page.evaluate(async () => (await globalThis.__3dheat.modules['vehicle/mass/client']()).patchFilter({ distance: undefined }));
+    return { ...f, ...end, settleMs, outside };
+  };
 
   for (const n of COUNTS) {
     const files = await writeSet(n, geo);
@@ -314,15 +379,17 @@ try {
       c.patchFilter({ ammoTypes: null });
       return ms;
     });
+    const drag = await dragSlider();
     const info = await page.evaluate(() => {
       const st = globalThis.__vh.getState();
       return { hits: st.result?.hits ?? 0, kept: st.result?.kept ?? 0, marks: st.drawn?.length ?? 0, plates: !!st.platesKey, heat: !!st.heatMesh };
     });
     await page.screenshot({ path: path.join(OUT, `${TARGET}-${n}.png`) }).catch(() => {});
-    const r = { target: TARGET, hits: n, shown: info.hits, marks: info.marks, plates: info.plates, heat: info.heat, loadMs: load, frames: f, answerMs: answer };
+    const r = { target: TARGET, hits: n, shown: info.hits, marks: info.marks, plates: info.plates, heat: info.heat, loadMs: load, frames: f, answerMs: answer, drag };
     results.push(r);
-    const ok = f.p99 <= P99 && f.max <= MAX && answer <= ANSWER;
+    const ok = f.p99 <= P99 && f.max <= MAX && answer <= ANSWER && (!drag || (drag.p99 <= P99 && drag.max <= MAX && drag.steps >= 4 && drag.outside === 0));
     verdict(!STRICT || ok, `${n} hits (${info.hits} on the vehicle, ${info.marks} marks, ${info.plates ? 'plates' : 'no plates'}${info.heat ? ', surface heat' : ''}): frames p50 ${f.p50.toFixed(1)} p99 ${f.p99.toFixed(1)} max ${f.max.toFixed(1)} ms over ${f.n}; filter answered in ${answer.toFixed(0)} ms; loaded in ${(load / 1000).toFixed(1)} s`);
+    if (drag) console.log(`     distance slider dragged: frames p50 ${drag.p50.toFixed(1)} p99 ${drag.p99.toFixed(1)} max ${drag.max.toFixed(1)} ms over ${drag.n}; the view followed ${drag.steps} times, the heat ${drag.heats}; let go: ${drag.kept} of ${info.hits} hits, all shown after ${drag.settleMs.toFixed(0)} ms; ${drag.unknown} without a distance${drag.outside ? `; WRONG by ${drag.outside}` : ''}`);
   }
   writeFileSync(path.join(OUT, `results-${TARGET}.json`), JSON.stringify(results, null, 1));
 } finally {

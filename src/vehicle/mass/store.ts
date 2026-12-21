@@ -28,6 +28,7 @@ import {
   type HitColumns,
   type HitMatch,
   type VehicleMeta,
+  distOf,
   localScale,
 } from './types';
 
@@ -254,7 +255,7 @@ export class HitStore {
         const kind = this.kindOf(i);
         const name = this.ammoNames.list[c.ammoName[i]] ?? '';
         const shell = shellFor(kind, c.calibre[i] / 10, this.catalogue.get(name.toLowerCase()) ?? null, name);
-        const d = c.dist[i] / 4, dh = c.dh[i] === NONE16 ? 0 : c.dh[i] / 4;
+        const d = distOf(c, i), dh = c.dh[i] === NONE16 ? 0 : c.dh[i] / 4;
         const range = Math.sqrt(Math.max(0, d * d - dh * dh));
         const f = shell && range > 1 ? this.flights.solve(shell, range, dh) : null;
         if (f) {

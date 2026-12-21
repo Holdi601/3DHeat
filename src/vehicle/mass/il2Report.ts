@@ -29,6 +29,7 @@ import {
   EFFECT_BIT,
   FATAL_WINDOW,
   FLAG_ATTACKER_AI,
+  codeDist,
   FLAG_DIST,
   FLAG_VICTIM_AI,
   FLAG2_CALIBRE_NAMED,
@@ -262,7 +263,7 @@ export function il2ReportHits(text: string, match: HitMatch): Omit<HitBlock, 'ro
     const pa = s?.at, pv = v?.at;
     if (pa && pv && Math.abs(s!.atT - h.t) <= SAME_TIME && Math.abs(v!.atT - h.t) <= SAME_TIME) {
       const d = Math.hypot(pv[0] - pa[0], pv[1] - pa[1], pv[2] - pa[2]);
-      out.dist[i] = Math.min(0xfffe, Math.round(d * 4));
+      out.dist[i] = codeDist(d);
       out.dh[i] = Math.max(-32767, Math.min(32767, Math.round((pv[1] - pa[1]) * 4)));
       flags |= FLAG_DIST;
     } else {

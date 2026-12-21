@@ -19,6 +19,7 @@ import { unitsPerMetre } from '../replay/replayData';
 import type { Dataset } from '../../state/types';
 import { legendStops, useHitMass, vehicleName } from '../../vehicle/mass/client';
 import { usePersonHits } from '../../person/client';
+import { HeatLegendView } from './HeatLegend';
 import { PersonBodyView } from './PersonBodyView';
 import { hitDetailRows } from '../../vehicle/hitText';
 
@@ -44,6 +45,7 @@ export function VehicleOverlay() {
 /** Over the view in the hit analysis: the vehicle, its hits and the plates' colour key. */
 function HitMassHud() {
   const m = useHitMass();
+  const scheme = useStore((s) => s.heat.scheme.positive);
   const r = m.result;
   if (!m.vehicle || !r) return null;
   const c = r.colours;
@@ -52,7 +54,8 @@ function HitMassHud() {
     <div className="vehicle-hud" data-vhits="hud">
       <div className="vehicle-hud-name">{vehicleName(m.vehicle)}</div>
       <div className="vehicle-hud-sub">{t('vhits.hud.hits', { kept: r.kept, rate: r.known ? `${num((100 * r.through) / r.known, 0)} %` : '-' })}</div>
-      {c && (
+      {m.layer === 'heat' && m.heatLegend && <HeatLegendView legend={m.heatLegend} scheme={scheme} />}
+      {(m.layer !== 'heat' || !m.heatLegend) && c && (
         <>
           <div className="vehicle-hud-sub">{m.compare ? t('vhits.colour.diffLegend') : t(`vhits.metric.${m.metric}`)}</div>
           <div className="vehicle-ramp" style={{ background: `linear-gradient(to right, ${legendStops(c.diverging)})` }} />

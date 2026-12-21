@@ -106,6 +106,19 @@ export const FLAG2_DIST_LAUNCH = 8; // the distance is from where the weapon was
 export const FLAG2_DAMAGE = 16; // `damage` holds the share of the unit's strength the hit took (recorded)
 export const FLAG2_CALIBRE_NAMED = 32; // the calibre and type are read from the weapon's name or a table of public figures (derived)
 export const FLAG2_LOCAL_CM = 128; // the hit point is in centimetres, not millimetres (a unit longer than 65 m: a ship)
+/**
+ * A distance (m) as the `dist` column keeps it: quarter metres to 8 km, four metres beyond (a ship's guns, a missile),
+ * at most 139 km.
+ */
+export function codeDist(m: number): number {
+  return m < 8192 ? Math.min(0x7fff, Math.max(0, Math.round(m * 4))) : Math.min(0xfffe, 0x8000 + Math.round((m - 8192) / 4));
+}
+/** A hit's distance, metres; NaN when none is known. */
+export function distOf(c: Pick<HitColumns, 'flags' | 'dist'>, i: number): number {
+  if (!(c.flags[i] & FLAG_DIST)) return NaN;
+  const v = c.dist[i];
+  return v < 0x8000 ? v / 4 : 8192 + (v - 0x8000) * 4;
+}
 /** A hit's point on the unit, metres (`FLAG_LOCAL` says whether it has one). */
 export function localScale(c: Pick<HitColumns, 'flags2'>, i: number): number {
   return c.flags2[i] & FLAG2_LOCAL_CM ? 100 : 1000;

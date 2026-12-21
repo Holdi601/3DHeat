@@ -32,6 +32,7 @@ import {
   FATAL_WINDOW,
   FLAG_ATTACKER_AI,
   FLAG_DIR,
+  codeDist,
   FLAG_DIST,
   FLAG_LOCAL,
   FLAG_RESULT_KNOWN,
@@ -174,7 +175,7 @@ export function extractAcmiHits(tables: AcmiScanColumns[], match: HitMatch): Omi
     } else out.dx[i] = out.dy[i] = out.dz[i] = NONE8;
     const d = r.num('launchDistance');
     if (Number.isFinite(d)) {
-      out.dist[i] = Math.min(0xfffe, Math.round(d * 4));
+      out.dist[i] = codeDist(d);
       flags |= FLAG_DIST;
       flags2 |= FLAG2_DIST_LAUNCH;
     } else out.dist[i] = 0xffff;

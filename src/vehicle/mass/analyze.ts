@@ -11,7 +11,7 @@
 
 import type { ChartData, ChartEntity } from '../../charts/types';
 import { HitStore, SRC_BALLISTIC, SRC_RECORDED, type PlateHits } from './store';
-import { armourKnown, EFFECT_BIT, EFFECTS, FLAG_ATTACKER_AI, FLAG_DIST, FLAG_RESULT_KNOWN, FLAG_VICTIM_AI, FLAG_WON, NONE16, RESULTS, type Effect, type HitResult } from './types';
+import { armourKnown, distOf, EFFECT_BIT, EFFECTS, FLAG2_DAMAGE, FLAG_ATTACKER_AI, FLAG_DIST, FLAG_RESULT_KNOWN, FLAG_VICTIM_AI, FLAG_WON, NONE16, RESULTS, type Effect, type HitResult } from './types';
 
 export type Range = [number | null, number | null];
 
@@ -58,7 +58,15 @@ export interface HitFilter {
   matches?: string[] | null;
   /** Seconds from the match's start. */
   time?: Range;
+  /** Share of the unit's strength one hit took, per cent. */
+  damage?: Range;
+  /** The number filters that let hits without that number through (left out otherwise). */
+  unknown?: RangeField[] | null;
 }
+
+/** The numbers a hit is filtered by between two ends (the panel's two-handled sliders). */
+export const RANGE_FIELDS = ['distance', 'calibre', 'angle', 'speed', 'descent', 'effMm', 'damage', 'time'] as const;
+export type RangeField = (typeof RANGE_FIELDS)[number];
 
 /** How the vehicle's hits are gathered: this model only, the same real vehicle under all its ids, or its family. */
 export type Grouping = 'model' | 'vehicle' | 'family';
@@ -105,33 +113,40 @@ export function victimsOf(s: HitStore, vehicle: string, by: Grouping): Set<numbe
 export function compileFilter(s: HitStore, f: HitFilter, plates: { ph: PlateHits; at: Int32Array } | null = null): (i: number) => boolean {
   const c = s.cols;
   const tests: ((i: number) => boolean)[] = [];
-  const range = (r: Range | undefined, get: (i: number) => number) => {
+  const range = (k: RangeField, get: (i: number) => number) => {
+    const r = f[k];
     if (!active(r)) return;
     const a = lo(r) ?? -Infinity, b = hi(r) ?? Infinity;
+    // A hit without the value is left out, unless the filter lets it in (`unknown`).
+    const unknown = f.unknown?.includes(k) ?? false;
     tests.push((i) => {
       const v = get(i);
-      return v >= a && v <= b;
+      return (v >= a && v <= b) || (unknown && Number.isNaN(v));
     });
   };
-  range(f.calibre, (i) => (c.calibre[i] ? c.calibre[i] / 10 : NaN));
-  range(f.time, (i) => c.time[i]);
+  range('calibre', (i) => (c.calibre[i] ? c.calibre[i] / 10 : NaN));
+  range('time', (i) => c.time[i]);
   if (f.calibres && f.calibres.length) {
     // To the tenth of a millimetre the column keeps.
     const want = new Set(f.calibres.map((x) => Math.round(x * 10)));
     tests.push((i) => want.has(c.calibre[i]));
   }
-  range(f.speed, (i) => (s.speedSrc[i] ? s.speed[i] : NaN));
-  range(f.descent, (i) => (s.descent[i] !== NONE16 ? s.descent[i] / 100 : NaN));
-  range(f.distance, (i) => (c.flags[i] & FLAG_DIST ? c.dist[i] / 4 : NaN));
+  range('speed', (i) => (s.speedSrc[i] ? s.speed[i] : NaN));
+  range('descent', (i) => (s.descent[i] !== NONE16 ? s.descent[i] / 100 : NaN));
+  range('distance', (i) => distOf(c, i));
+  range('damage', (i) => (c.flags2[i] & FLAG2_DAMAGE ? c.damage[i] / 10 : NaN));
   if (plates) {
     const { ph, at } = plates;
-    range(f.angle, (i) => (at[i] >= 0 ? ph.angle[at[i]] : NaN));
-    range(f.effMm, (i) => (at[i] >= 0 ? ph.effMm[at[i]] : NaN));
+    range('angle', (i) => (at[i] >= 0 ? ph.angle[at[i]] : NaN));
+    range('effMm', (i) => (at[i] >= 0 ? ph.effMm[at[i]] : NaN));
     if (f.plates && f.plates.length) {
       const want = new Set(f.plates);
       tests.push((i) => at[i] >= 0 && want.has(ph.plate[at[i]]));
     }
-  } else if (active(f.angle) || active(f.effMm)) tests.push(() => false);
+  } else {
+    range('angle', () => NaN);
+    range('effMm', () => NaN);
+  }
   const tab = (list: readonly string[], values: readonly string[] | null | undefined, col: ArrayLike<number>) => {
     const t = lookup(list, values);
     if (t) tests.push((i) => t[col[i]] === 1);
@@ -301,7 +316,7 @@ export function plateStats(s: HitStore, ph: PlateHits, plates: number, keep: (i:
     }
     if (Number.isFinite(ph.angle[j])) a.an.push(ph.angle[j]);
     if (Number.isFinite(ph.effMm[j])) a.eff.push(ph.effMm[j]);
-    if (c.flags[i] & FLAG_DIST) a.di.push(c.dist[i] / 4);
+    if (c.flags[i] & FLAG_DIST) a.di.push(distOf(c, i));
     if (c.calibre[i]) {
       const mm = Math.round(c.calibre[i] / 10);
       a.cal.set(mm, (a.cal.get(mm) ?? 0) + 1);
@@ -379,7 +394,39 @@ export function plateColours(stats: PlateStat[], metric: PlateMetric, minHits: n
 export type BinField = 'angle' | 'speed' | 'distance' | 'calibre' | 'descent' | 'effMm';
 export const BIN_FIELDS: readonly BinField[] = ['angle', 'speed', 'distance', 'calibre', 'descent', 'effMm'];
 
-export function fieldValue(s: HitStore, field: BinField, i: number, j: number, ph: PlateHits | null): number {
+/** What one number of the vehicle's hits spans: its ends, a histogram between them, and the hits without it. */
+export interface FieldSpan {
+  lo: number;
+  hi: number;
+  bins: number[];
+  unknown: number;
+}
+export const SPAN_BINS = 48;
+
+/** The span of each filter number over the vehicle's hits (all of them, whatever the filters); none of a number no hit has. */
+export function spansOf(s: HitStore, rows: ArrayLike<number>, ph: PlateHits | null): Partial<Record<RangeField, FieldSpan>> {
+  const out: Partial<Record<RangeField, FieldSpan>> = {};
+  const v = new Float64Array(rows.length);
+  for (const f of RANGE_FIELDS) {
+    let a = Infinity, b = -Infinity, unknown = 0;
+    for (let j = 0; j < rows.length; j++) {
+      const x = (v[j] = fieldValue(s, f, rows[j], j, ph));
+      if (Number.isNaN(x)) unknown++;
+      else {
+        if (x < a) a = x;
+        if (x > b) b = x;
+      }
+    }
+    if (!(b >= a)) continue;
+    const bins = new Array<number>(SPAN_BINS).fill(0);
+    const w = (b - a) / SPAN_BINS || 1;
+    for (let j = 0; j < rows.length; j++) if (!Number.isNaN(v[j])) bins[Math.min(SPAN_BINS - 1, Math.floor((v[j] - a) / w))]++;
+    out[f] = { lo: a, hi: b, bins, unknown };
+  }
+  return out;
+}
+
+export function fieldValue(s: HitStore, field: RangeField, i: number, j: number, ph: PlateHits | null): number {
   const c = s.cols;
   switch (field) {
     case 'angle':
@@ -389,7 +436,11 @@ export function fieldValue(s: HitStore, field: BinField, i: number, j: number, p
     case 'speed':
       return s.speedSrc[i] ? s.speed[i] : NaN;
     case 'distance':
-      return c.flags[i] & FLAG_DIST ? c.dist[i] / 4 : NaN;
+      return distOf(c, i);
+    case 'damage':
+      return c.flags2[i] & FLAG2_DAMAGE ? c.damage[i] / 10 : NaN;
+    case 'time':
+      return c.time[i];
     case 'calibre':
       return c.calibre[i] ? c.calibre[i] / 10 : NaN;
     case 'descent':
@@ -523,7 +574,7 @@ export function topBy(s: HitStore, rows: ArrayLike<number>, by: 'attacker' | 'am
     if (c.effects[i] & EFFECT_BIT.killingShot) a.kills++;
     if (c.effects[i] & EFFECT_BIT.fire) a.fires++;
     if (c.effects[i] & CREW_BITS) a.crew++;
-    if (c.flags[i] & FLAG_DIST && a.d.length < 4096) a.d.push(c.dist[i] / 4);
+    if (c.flags[i] & FLAG_DIST && a.d.length < 4096) a.d.push(distOf(c, i));
   }
   return [...m.entries()]
     .sort((x, y) => y[1].hits - x[1].hits)

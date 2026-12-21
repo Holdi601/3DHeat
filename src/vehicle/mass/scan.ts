@@ -24,6 +24,7 @@ import { IL2_REPORT, il2Match, il2ReportHits } from './il2Report';
 import {
   allocColumns,
   componentOf,
+  codeDist,
   EFFECT_BIT,
   FATAL_WINDOW,
   FIRE_WINDOW,
@@ -53,8 +54,8 @@ import {
 /** The events a hit load keeps: the hits themselves and what ties effects to them. */
 export const HIT_EVENTS = ['shot', 'death', 'fire_on', 'module_destroyed', 'impact', 'hurt'];
 /** The columns it reads from those rows (those a file lacks are left out). */
-export const HIT_NUMBER_COLUMNS = ['x', 'y', 'z', 'targetX', 'targetY', 'targetZ', 'hitLocalX', 'hitLocalY', 'hitLocalZ', 'hitDirX', 'hitDirY', 'hitDirZ', 'hitPart', 'calibre', 'value', 'healthMax'];
-export const HIT_TEXT_COLUMNS = ['event', 'Vehicle', 'player', 'team', 'life', 'other', 'otherVehicle', 'otherLife', 'hitOutcome', 'ammoType', 'ammoName', 'weapon', 'fireId', 'ai', 'damageKind', 'damagePart'];
+export const HIT_NUMBER_COLUMNS = ['x', 'y', 'z', 'targetX', 'targetY', 'targetZ', 'hitLocalX', 'hitLocalY', 'hitLocalZ', 'hitDirX', 'hitDirY', 'hitDirZ', 'hitPart', 'calibre', 'value', 'healthMax', 'toX', 'toZ'];
+export const HIT_TEXT_COLUMNS = ['event', 'Vehicle', 'player', 'team', 'life', 'other', 'otherVehicle', 'otherLife', 'hitOutcome', 'ammoType', 'ammoName', 'weapon', 'fireId', 'ai', 'damageKind', 'damagePart', 'vehicle', 'map'];
 /** And from the victims' own samples, for the turret's pose. */
 export const POSE_NUMBER_COLUMNS = ['turretYaw', 'gunPitch'];
 export const POSE_TEXT_COLUMNS = ['life', 'team', 'ai'];
@@ -88,6 +89,38 @@ const RESULT_OF: Record<string, number> = { nonpenetration: R_NONPEN, penetratio
  * hit says nothing of the armour.
  */
 const WOWS_RESULT: Record<string, number> = { penetration: R_PEN, overpen: R_PEN, ricochet: R_NONPEN, nopen: R_NONPEN };
+
+/** World of Warships' tables count in units of 30 m. */
+const WOWS_UNIT_M = 30;
+/** A shell flies at most this long, s, and at these mean speeds, m/s; one aimed farther off than `AIM_OFF` m is another's. */
+const SHELL_FLIGHT = 60, SHELL_SLOW = 250, SHELL_FAST = 1100, AIM_OFF = 2000;
+
+/** The shells a World of Warships table says were fired, by gunner and calibre, in time order. */
+type Fired = Map<string, { time: number; x: number; z: number; toX: number; toZ: number }[]>;
+
+/**
+ * How far a shell that struck at (x, z) had come, m: from the gun of the shot it belongs to. An impact does not name
+ * its shot, so it is the one of the same gunner and calibre whose flight fits the time and that was aimed nearest;
+ * NaN when none fits.
+ */
+export function firedFrom(fired: Fired, key: string, time: number, x: number, z: number): number {
+  const l = fired.get(key);
+  if (!l) return NaN;
+  let best = AIM_OFF / WOWS_UNIT_M, d = NaN;
+  for (let k = l.length - 1; k >= 0; k--) {
+    const s = l[k], dt = time - s.time;
+    if (dt <= 0) continue;
+    if (dt > SHELL_FLIGHT) break;
+    const m = Math.hypot(x - s.x, z - s.z) * WOWS_UNIT_M;
+    if (m < dt * SHELL_SLOW || m > dt * SHELL_FAST) continue;
+    const off = Math.hypot(x - s.toX, z - s.toZ);
+    if (off <= best) {
+      best = off;
+      d = m;
+    }
+  }
+  return d;
+}
 
 /** Whether a row is a hit on a unit: War Thunder's `shot`, World of Warships' `impact` (`otherVehicle` the unit struck). */
 const isHitRow = (ev: string) => ev === 'shot' || ev === 'impact';
@@ -148,13 +181,13 @@ export function extractHits(c: ScanColumns, pose: PoseColumns | null, match: Hit
     const col = c.num[name];
     return col ? (r: number) => col[r] : () => NaN;
   };
-  const event = T('event'), shooterVehicle = T('Vehicle'), player = T('player'), team = T('team'), life = T('life'), other = T('other');
+  const event = T('event'), shooterVehicle = T(c.txt.Vehicle ? 'Vehicle' : 'vehicle'), player = T('player'), team = T('team'), life = T('life'), other = T('other');
   const otherVehicle = T('otherVehicle'), otherLife = T('otherLife'), outcome = T('hitOutcome');
   const ammoType = T('ammoType'), ammoName = T('ammoName'), weapon = T('weapon'), fireId = T('fireId'), ai = T('ai');
   const x = N('x'), y = N('y'), z = N('z'), tx = N('targetX'), ty = N('targetY'), tz = N('targetZ');
   const lx = N('hitLocalX'), ly = N('hitLocalY'), lz = N('hitLocalZ');
   const dx = N('hitDirX'), dy = N('hitDirY'), dz = N('hitDirZ'), part = N('hitPart'), calibre = N('calibre');
-  const damageKind = T('damageKind'), damagePart = T('damagePart'), value = N('value'), healthMax = N('healthMax');
+  const damageKind = T('damageKind'), damagePart = T('damagePart'), value = N('value'), healthMax = N('healthMax'), toX = N('toX'), toZ = N('toZ');
   // Before 0.2.3 a hit whose part number fits one byte had its point read a byte late: not where it struck.
   const lateOneByte = olderThan(match.converterVersion, '0.2.3');
 
@@ -162,6 +195,7 @@ export function extractHits(c: ScanColumns, pose: PoseColumns | null, match: Hit
   let shots = 0;
   // A ship's hit points (World of Warships' `hurt` rows: the victim's own): a shell's damage as a share of them.
   const maxHp = new Map<string, number>();
+  const fired: Fired = new Map();
   for (let r = 0; r < c.rows; r++) {
     const ev = event(r);
     if (isHitRow(ev) && otherVehicle(r)) shots++;
@@ -169,7 +203,14 @@ export function extractHits(c: ScanColumns, pose: PoseColumns | null, match: Hit
       const hp = healthMax(r);
       if (Number.isFinite(hp) && hp > 0) maxHp.set(player(r), hp);
     }
+    if (ev === 'shot' && !otherVehicle(r) && Number.isFinite(toX(r))) {
+      const k = `${player(r)}|${calibre(r)}`;
+      let l = fired.get(k);
+      if (!l) fired.set(k, (l = []));
+      l.push({ time: c.time[r], x: x(r), z: z(r), toX: toX(r), toZ: toZ(r) });
+    }
   }
+  for (const l of fired.values()) l.sort((a, b) => a.time - b.time);
   const out = allocColumns(shots);
   const lifeOfHit: string[] = new Array(shots);
   const deaths: { life: string; time: number; killer: string; team: string }[] = [];
@@ -218,9 +259,10 @@ export function extractHits(c: ScanColumns, pose: PoseColumns | null, match: Hit
       } else out.dx[i] = out.dy[i] = out.dz[i] = NONE8;
       const sx = x(r), sy = y(r), sz = z(r), hx = tx(r), hy = ty(r), hz = tz(r);
       const d = Math.hypot(hx - sx, hy - sy, hz - sz);
-      if (Number.isFinite(d)) {
-        out.dist[i] = Math.min(0xfffe, Math.round(d * 4));
-        out.dh[i] = q16(hy - sy, 4);
+      const way = ev === 'impact' ? firedFrom(fired, `${player(r)}|${calibre(r)}`, t, sx, sz) : d;
+      if (Number.isFinite(way)) {
+        out.dist[i] = codeDist(way);
+        out.dh[i] = ev === 'impact' ? NONE16 : q16(hy - sy, 4);
         flags |= FLAG_DIST;
       } else {
         out.dist[i] = 0xffff;
@@ -376,6 +418,8 @@ export function extractHits(c: ScanColumns, pose: PoseColumns | null, match: Hit
       if (tm && tm === match.winner) out.flags[i] |= FLAG_WON;
     }
   }
+  // A World of Warships table names its map itself (a loose table has no manifest).
+  if (!match.map && c.txt.map) for (let r = 0; r < c.rows && !match.map; r++) match.map = T('map')(r).replace(/^spaces\/(\d+_)?/, '');
   const cols = n === shots ? out : sliceColumns(out, n);
   return { cols, vehicles: vehicles.list, players: players.list, teams: teams.list, ammoTypes: types.list, ammoNames: names.list, match };
 }

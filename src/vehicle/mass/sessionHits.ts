@@ -14,7 +14,7 @@
 import { create } from 'zustand';
 import type { ViewSlice } from '../../session/viewSync';
 import { useSessionStore } from '../../session/store';
-import type { Grouping, HitFilter, PlateMetric } from './analyze';
+import { RANGE_FIELDS, type Grouping, type HitFilter, type PlateMetric } from './analyze';
 import type { Compare } from './hitWorker';
 import { HEAT_VALUES, type HeatValue } from './heat';
 import { EFFECTS, RESULTS, type Effect } from './types';
@@ -35,7 +35,7 @@ export const useSharedHits = create<{ pack: SharedHits | null; loading: SharedHi
 export const CHOICE_KEYS = ['vehicle', 'grouping', 'filter', 'filterB', 'metric', 'metricAuto', 'centre', 'minHits', 'compare', 'markBy', 'marks', 'plate', 'layer', 'heatValue', 'heatRadius', 'heatShow', 'showMarks'] as const;
 export type ChoiceKey = (typeof CHOICE_KEYS)[number];
 
-const RANGE_KEYS = ['calibre', 'speed', 'angle', 'descent', 'distance', 'effMm', 'br', 'dates', 'time'] as const;
+const RANGE_KEYS = ['calibre', 'speed', 'angle', 'descent', 'distance', 'effMm', 'br', 'dates', 'time', 'damage'] as const;
 const LIST_KEYS = ['ammoTypes', 'ammoNames', 'attackers', 'attackerClasses', 'attackerNations', 'victims', 'maps', 'modes', 'gameVersions', 'converterVersions', 'attackerPlayers', 'victimPlayers', 'victimTeams', 'matches', 'calibres'] as const;
 const MAX_LIST = 2000;
 const MAX_TEXT = 300;
@@ -69,6 +69,8 @@ export function cleanFilter(v: unknown): HitFilter {
     if (e === null) out[k] = null;
     else if (Array.isArray(e) && e.every((x) => (EFFECTS as readonly unknown[]).includes(x))) out[k] = e as Effect[];
   }
+  if (o.unknown === null) out.unknown = null;
+  else if (Array.isArray(o.unknown) && o.unknown.every((x) => (RANGE_FIELDS as readonly unknown[]).includes(x))) out.unknown = o.unknown;
   if (o.won === null || o.won === 'won' || o.won === 'lost') out.won = o.won;
   for (const k of ['shooters', 'victimsBy'] as const) if (o[k] === null || o[k] === 'players' || o[k] === 'ai') out[k] = o[k];
   const plates = o.plates;

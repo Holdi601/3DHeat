@@ -24,12 +24,13 @@ import { expandContainerFiles } from '../../data/container';
 import { formatBytes } from '../../data/memory';
 import { platesHere } from '../../vehicle/plates';
 import { il2PartLabel } from '../../vehicle/il2parts';
-import { cancelHits, editedFilter, fileOfHit, heatRadiusOf, hitFilesOf, legendStops, loadedHitFiles, loadHits, metaOf, NO_DATA_CSS, patchFilter, patchHits, RESULT_COLOURS, showHit, startCompareSets, stopCompareSets, useHitMass, vehicleName } from '../../vehicle/mass/client';
-import { HEAT_VALUES, type HeatLegend } from '../../vehicle/mass/heat';
+import { cancelHits, editedFilter, fileOfHit, heatRadiusOf, hitFilesOf, holdFilter, legendStops, loadedHitFiles, loadHits, metaOf, NO_DATA_CSS, patchFilter, patchHits, RESULT_COLOURS, showHit, startCompareSets, stopCompareSets, useHitMass, vehicleName } from '../../vehicle/mass/client';
+import { HEAT_VALUES } from '../../vehicle/mass/heat';
 import { useSharedHits } from '../../vehicle/mass/sessionHits';
-import { stopToCss } from '../../render/colors';
-import type { ColorStop } from '../../state/types';
-import type { BinField, Grouping, HitFilter, PlateMetric, Range } from '../../vehicle/mass/analyze';
+import { HeatLegendView } from './HeatLegend';
+import { inKilometres } from './rangeMath';
+import { RangeSlider } from './RangeSlider';
+import type { BinField, Grouping, HitFilter, PlateMetric, Range, RangeField } from '../../vehicle/mass/analyze';
 import type { Compare } from '../../vehicle/mass/hitWorker';
 import { EFFECTS, EFFECTS_IN_DATA, RESULTS, type Effect, type HitResult } from '../../vehicle/mass/types';
 import { rgbCss } from '../../race/geometry';
@@ -42,46 +43,8 @@ import { PurposeSwitch } from '../panels/PurposeChoice';
 const pct = (v: number) => (Number.isFinite(v) ? `${num(v * 100, 0)} %` : '-');
 const val = (v: number | null | undefined, d = 0) => (v !== null && v !== undefined && Number.isFinite(v) ? num(v, d) : '-');
 
-/** A heat value with its unit: a density per m² (a share of each set's hits when two sets are compared), a rate in per cent. */
-function heatTick(l: HeatLegend, v: number): string {
-  if (!Number.isFinite(v)) return '-';
-  const d = Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2;
-  if (l.value === 'rate') return t('vhits.heat.unitRate', { v: num(v, 0) });
-  if (l.diff) return t('vhits.heat.unitShare', { v: num(v, d) });
-  return t(l.value === 'damage' ? 'vhits.heat.unitDamage' : 'vhits.heat.unitDensity', { v: num(v, d) });
-}
-
-/** The surface heat's legend: its ramp (the heatmap's colours, or blue to red for a difference), ends, hits and radius. */
-function HeatLegendView({ legend, scheme }: { legend: HeatLegend; scheme: ColorStop[] }) {
-  const ramp = legend.diverging
-    ? `linear-gradient(90deg, ${legendStops(true)})`
-    : `linear-gradient(90deg, ${[...scheme].sort((a, b) => a.pos - b.pos).map((st) => `${stopToCss(st)} ${(st.pos * 100).toFixed(1)}%`).join(', ')})`;
-  return (
-    <div className="vhits-legend" data-vhits="heat-legend">
-      <div className="vhits-legend-title">{legend.diff ? t('vhits.heat.diffTitle', { value: t(`vhits.heat.v.${legend.value}`) }) : t(`vhits.heat.v.${legend.value}`)}</div>
-      <div className="vhits-legend-bar" style={{ background: ramp }} />
-      <div className="vhits-legend-ticks">
-        <span>{heatTick(legend, legend.lo)}</span>
-        {legend.diverging && <span>{heatTick(legend, 0)}</span>}
-        <span>{heatTick(legend, legend.hi)}</span>
-      </div>
-      <div className="hint">
-        {legend.diff ? t('vhits.heat.hitsAB', { a: int(legend.hits), b: int(legend.hitsB) }) : t('vhits.heat.hits', { n: int(legend.hits) })}
-        {legend.off > 0 && <> · {t('vhits.heat.off', { n: int(legend.off) })}</>}
-        {' · '}
-        {t('vhits.heat.radiusIs', { cm: num(legend.radius * 100, 0) })}
-      </div>
-      {legend.value === 'rate' && (
-        <div className="hint">
-          <i className="vhits-swatch" style={{ background: NO_DATA_CSS }} /> {t('vhits.heat.rateNoData')}
-        </div>
-      )}
-    </div>
-  );
-}
-
 /** A number range: two boxes, empty for open. */
-function RangeField({ label, value, onChange, step = 1, title }: { label: string; value: Range | undefined; onChange: (r: Range | null) => void; step?: number; title?: string }) {
+function RangeBoxes({ label, value, onChange, step = 1, title }: { label: string; value: Range | undefined; onChange: (r: Range | null) => void; step?: number; title?: string }) {
   const [a, b] = value ?? [null, null];
   const parse = (s: string) => (s.trim() === '' ? null : Number(s));
   const set = (lo: number | null, hi: number | null) => onChange(lo === null && hi === null ? null : [lo, hi]);
@@ -152,6 +115,7 @@ function dateValue(ms: number | null): string {
   return ms === null || !Number.isFinite(ms) ? '' : new Date(ms).toISOString().slice(0, 10);
 }
 
+const FIELD_UNIT: Record<RangeField, string> = { distance: 'm', calibre: 'mm', angle: '°', speed: 'm/s', descent: '°', effMm: 'mm', damage: '%', time: 's' };
 const METRICS: PlateMetric[] = ['rate', 'density', 'lethal', 'fire', 'crew', 'ammo', 'angle', 'speed'];
 const FIELDS_ON_AXES: BinField[] = ['angle', 'speed', 'distance', 'descent', 'effMm', 'calibre'];
 
@@ -312,6 +276,30 @@ export function HitMassPanel({ engine }: { engine?: Engine | null }) {
     } else patchHits({ compare: { field, a: vals.slice(0, 1), b: vals.slice(1, 2) } });
   };
 
+  const inKm = inKilometres(s.vehicle ? (metaOf(s.vehicle)?.cls ?? '') : '', r?.spans.distance?.hi ?? 0);
+  const slider = (field: RangeField) => {
+    const span = r?.spans[field];
+    if (!span) return null;
+    const km = field === 'distance' && inKm;
+    return (
+      <RangeSlider
+        key={field}
+        name={field}
+        label={t(`vhits.slider.${field}`)}
+        title={field === 'calibre' || field === 'damage' ? undefined : t(field === 'time' ? 'vhits.filter.timeTitle' : `vhits.field.${field}Title`)}
+        unit={km ? 'km' : FIELD_UNIT[field]}
+        scale={km ? 1000 : 1}
+        digits={km ? 2 : field === 'damage' || (field === 'calibre' && span.hi < 60) ? 1 : 0}
+        span={span}
+        value={flt[field]}
+        onChange={(v) => patchFilter({ [field]: v ?? undefined })}
+        onHold={holdFilter}
+        unknownToo={flt.unknown?.includes(field) ?? false}
+        onUnknown={(on) => patchFilter({ unknown: on ? [...(flt.unknown ?? []), field] : (flt.unknown ?? []).filter((x) => x !== field) })}
+      />
+    );
+  };
+
   const onChartPick = (field: BinField) => (e: ChartEntity) => {
     const fl = e.filter;
     if (fl && fl.kind === 'range') patchFilter({ [field]: [fl.lo, fl.hi] } as Partial<HitFilter>);
@@ -470,16 +458,17 @@ export function HitMassPanel({ engine }: { engine?: Engine | null }) {
           <button className="link" onClick={() => patchHits(s.editing === 'b' && s.filterB ? { filterB: {} } : { filter: {} })}>
             {t('vhits.filter.reset')}
           </button>
+          {slider('distance')}
           <Chips label={t('vhits.filter.result')} items={resultItems} picked={flt.results} name={(k) => t(`vhits.result.${k}`)} onChange={(v) => patchFilter({ results: v as HitResult[] | null })} />
           <Chips label={t('vhits.filter.ammoType')} items={f.ammoTypes} picked={flt.ammoTypes} onChange={(v) => patchFilter({ ammoTypes: v })} />
           <Pick label={t('vhits.filter.ammoName')} items={f.ammoNames} value={flt.ammoNames} onChange={(v) => patchFilter({ ammoNames: v })} />
-          <RangeField label={t('vhits.field.calibre')} value={flt.calibre} onChange={(v) => patchFilter({ calibre: v ?? undefined })} />
+          {slider('calibre')}
           <Chips label={t('vhits.filter.calibres')} items={calibreItems} picked={flt.calibres?.map(String)} name={(k) => t('vhits.filter.mm', { n: k })} onChange={(v) => patchFilter({ calibres: v ? v.map(Number) : null })} />
-          <RangeField label={t('vhits.field.speed')} value={flt.speed} step={10} title={t('vhits.field.speedTitle')} onChange={(v) => patchFilter({ speed: v ?? undefined })} />
-          <RangeField label={t('vhits.field.angle')} value={flt.angle} title={t('vhits.field.angleTitle')} onChange={(v) => patchFilter({ angle: v ?? undefined })} />
-          <RangeField label={t('vhits.field.descent')} value={flt.descent} title={t('vhits.field.descentTitle')} onChange={(v) => patchFilter({ descent: v ?? undefined })} />
-          <RangeField label={t('vhits.field.distance')} value={flt.distance} step={50} title={t('vhits.field.distanceTitle')} onChange={(v) => patchFilter({ distance: v ?? undefined })} />
-          <RangeField label={t('vhits.field.effMm')} value={flt.effMm} step={10} title={t('vhits.field.effMmTitle')} onChange={(v) => patchFilter({ effMm: v ?? undefined })} />
+          {slider('angle')}
+          {slider('effMm')}
+          {slider('damage')}
+          {slider('speed')}
+          {slider('descent')}
           <Chips label={t('vhits.filter.effects')} items={effectItems} picked={flt.effects} name={(k) => t(`vhits.effect.${k}`)} disabled={notInData} onChange={(v) => patchFilter({ effects: v as Effect[] | null })} />
           <Pick label={t('vhits.filter.attacker')} items={f.attackers} value={flt.attackers} name={vehicleName} onChange={(v) => patchFilter({ attackers: v })} />
           <Chips label={t('vhits.filter.attackerClass')} items={classes} picked={flt.attackerClasses} onChange={(v) => patchFilter({ attackerClasses: v })} />
@@ -496,8 +485,8 @@ export function HitMassPanel({ engine }: { engine?: Engine | null }) {
           <Pick label={t('vhits.filter.map')} items={f.maps} value={flt.maps} onChange={(v) => patchFilter({ maps: v })} />
           <Chips label={t('vhits.filter.mode')} items={f.modes} picked={flt.modes} onChange={(v) => patchFilter({ modes: v })} />
           <Pick label={t('vhits.filter.match')} items={matchItems} value={flt.matches} name={matchName} onChange={(v) => patchFilter({ matches: v })} />
-          <RangeField label={t('vhits.filter.time')} value={flt.time} step={30} title={t('vhits.filter.timeTitle')} onChange={(v) => patchFilter({ time: v ?? undefined })} />
-          <RangeField label={t('vhits.filter.br')} value={flt.br} step={0.3} onChange={(v) => patchFilter({ br: v ?? undefined })} />
+          {slider('time')}
+          <RangeBoxes label={t('vhits.filter.br')} value={flt.br} step={0.3} onChange={(v) => patchFilter({ br: v ?? undefined })} />
           <div className="vhits-range">
             <span className="vhits-range-label">{t('vhits.filter.dates')}</span>
             <input type="date" value={dateValue(flt.dates?.[0] ?? null)} onChange={(e) => patchFilter({ dates: [e.target.value ? Date.parse(e.target.value) : null, flt.dates?.[1] ?? null] })} />
