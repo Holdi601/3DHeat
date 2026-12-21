@@ -6,6 +6,7 @@
 
 import { packVariants, type ModelPackUnit } from './modelpack';
 import type { CatalogUnit } from './unitcatalog';
+import { clipIndex } from './clips.ts';
 
 /** A unit's entry in a pack's `model-pack.json`, as far as the index reads it. */
 export interface PackFileEntry {
@@ -21,6 +22,8 @@ export interface PackFileEntry {
   rig?: unknown;
   /** The pack's unit drawn in its place while it is on the move. */
   movingAs?: unknown;
+  /** Its movements, in a file of their own (`clips.ts`). */
+  clips?: unknown;
   key?: string;
   gameBuild?: string;
   source?: string;
@@ -43,6 +46,7 @@ export function packIndexUnit(e: PackFileEntry): Omit<ModelPackUnit, 'tag'> {
   const names = strings(e.names);
   const variants = packVariants(e.variants);
   const rig = indexRig(e.rig);
+  const clips = clipIndex(e.clips);
   return {
     ...(e.domain ? { domain: e.domain } : {}),
     ...(e.type ? { type: e.type } : {}),
@@ -53,6 +57,7 @@ export function packIndexUnit(e: PackFileEntry): Omit<ModelPackUnit, 'tag'> {
     ...(variants.length ? { variants } : {}),
     ...(e.domain === 'person' && rig ? { rig } : {}),
     ...(e.domain === 'person' && typeof e.movingAs === 'string' && e.movingAs ? { movingAs: e.movingAs } : {}),
+    ...(clips ? { clips } : {}),
   };
 }
 

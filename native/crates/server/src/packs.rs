@@ -102,6 +102,27 @@ fn level_env(doc: &Value) -> Option<Value> {
     (!out.is_empty()).then_some(Value::Object(out))
 }
 
+/// A unit's movements (`clips`, `src/figures/clips.ts` `clipIndex`): the file beside its model, and each clip's length.
+fn clips(e: &Value) -> Option<Value> {
+    let c = e.get("clips")?.as_object()?;
+    let file = c.get("file")?.as_str()?;
+    if c.get("format")?.as_u64()? != 1 || file.contains(['/', '\\']) || file.contains("..") || !file.to_lowercase().ends_with(".clips.glb") {
+        return None;
+    }
+    let mut names = Map::new();
+    for (name, v) in c.get("names")?.as_object()? {
+        let Some(seconds) = v.get("seconds").and_then(Value::as_f64).filter(|s| *s > 0.0) else { continue };
+        let mut o = Map::new();
+        o.insert("seconds".into(), v["seconds"].clone());
+        o.insert("loop".into(), (v.get("loop") == Some(&Value::Bool(true))).into());
+        if v.get("eventAt").and_then(Value::as_f64).is_some_and(|at| (0.0..=seconds).contains(&at)) {
+            o.insert("eventAt".into(), v["eventAt"].clone());
+        }
+        names.insert(name.clone(), Value::Object(o));
+    }
+    (!names.is_empty()).then(|| json!({ "file": file, "names": names }))
+}
+
 /// A person's joints (`rig`, `src/figures/personRig.ts`) as the index carries them (`indexRig` in
 /// `src/figures/packIndexFiles.ts`): format 1, its points to the millimetre, whether armed, its pose.
 fn rig(e: &Value) -> Option<Value> {
@@ -176,6 +197,9 @@ fn read_pack(path: &Path) -> Option<Pack> {
             u.insert("variants".into(), v);
         }
         if u.get("domain").and_then(Value::as_str) == Some("person") {
+            if let Some(v) = clips(e) {
+                u.insert("clips".into(), v);
+            }
             if let Some(v) = rig(e) {
                 u.insert("rig".into(), v);
             }
@@ -657,6 +681,14 @@ mod tests {
         assert!(p.units["crate"].get("rig").is_none());
         assert_eq!(p.level_env, Some(json!({ "avg_x": ["forest", "default"] })));
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn clips_are_listed_as_the_page_reads_them() {
+        let ok = json!({ "clips": { "format": 1, "file": "tilda.clips.glb", "names": { "run": { "seconds": 1, "loop": true }, "cast": { "seconds": 1, "eventAt": 3 }, "bad": { "seconds": 0 } } } });
+        assert_eq!(clips(&ok), Some(json!({ "file": "tilda.clips.glb", "names": { "run": { "seconds": 1, "loop": true }, "cast": { "seconds": 1, "loop": false } } })));
+        assert_eq!(clips(&json!({ "clips": { "format": 1, "file": "../x.clips.glb", "names": { "run": { "seconds": 1 } } } })), None);
+        assert_eq!(clips(&json!({ "file": "tilda.glb" })), None);
     }
 
     #[test]
