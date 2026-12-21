@@ -235,3 +235,215 @@
 .games-get {
   font-weight: var(--fw-bold);
 }
+
+/* ---- the docks' page (GameLines.tsx): one line per game ---- */
+
+.game-side button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.game-look {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 8px;
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+}
+
+.game-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--good);
+}
+
+.game-dot.todo,
+.game-dot.busy {
+  background: var(--warn);
+}
+
+.game-dot.bad {
+  background: var(--bad);
+}
+
+.game-dot.off {
+  border: 1.5px solid var(--text-dim);
+  background: none;
+}
+
+.game-lines {
+  max-width: 960px;
+}
+
+.game-lines .hint {
+  max-width: 78ch;
+}
+
+.game-sum {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 34px;
+  margin-bottom: 6px;
+  color: var(--text-dim);
+}
+
+.game-line {
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.game-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 53px;
+}
+
+.game-fold {
+  padding: 4px;
+}
+
+.game-fold .icon-svg {
+  display: block;
+  transition: transform var(--motion-fast) var(--motion-ease);
+}
+
+.game-fold[aria-expanded='false'] .icon-svg {
+  transform: rotate(-90deg);
+}
+
+.game-name {
+  display: flex;
+  flex: 1 1 40%;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.game-name :is(b, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.game-lines small {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.game-line.is-off .game-name b {
+  color: var(--text-dim);
+}
+
+.game-state {
+  flex: 1 1 36%;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2, var(--text));
+  font-size: var(--fs-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.game-line.is-bad .game-state {
+  color: var(--bad);
+}
+
+.game-row > .bar {
+  flex: 0 0 90px;
+}
+
+.game-row > button:last-child {
+  flex: none;
+}
+
+.game-rest {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 4px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-dim);
+  text-align: left;
+}
+
+.game-open {
+  padding: 4px 0 16px 34px;
+}
+
+.game-open .games-card {
+  margin-top: 10px;
+}
+
+.game-map-list {
+  max-height: 320px;
+  margin-top: 8px;
+  overflow: auto;
+  scrollbar-width: thin;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-md);
+}
+
+.game-map-list label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 80px minmax(0, 190px);
+  gap: 10px;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 10px;
+}
+
+.game-map-list label:hover {
+  background: var(--panel-2);
+}
+
+.game-map-list .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.game-map-list .val {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.game-map-state {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.game-map-state:is(.s-new, .s-changed, .s-outdated) {
+  color: var(--warn);
+}
+
+.game-map-state.s-current {
+  color: var(--good);
+}
+
+.game-kept {
+  max-width: 760px;
+  margin: 18px 0 14px;
+}
+
+.game-kept > div {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.game-kept > div small {
+  display: block;
+}
+
+.game-asks {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}

@@ -17,6 +17,8 @@ interface Games {
   route: Route | null;
   state: PluginsState | null;
   error: string | null;
+  /** The games whose new maps wait for their turn (GameLines.tsx): one is read at a time. */
+  queue: readonly string[];
   setPage: (v: boolean) => void;
   setWelcome: (v: boolean) => void;
   /** Asks the manager for the plugins again. */
@@ -32,6 +34,7 @@ export const useGames = create<Games>((set, get) => ({
   route: null,
   state: null,
   error: null,
+  queue: [],
   setPage: (page) => set({ page }),
   setWelcome: (welcome) => set({ welcome }),
   reload: async () => {

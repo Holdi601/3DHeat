@@ -22,6 +22,8 @@
 //! - `POST /status/{id}[?fresh=1]` the map status (`status --json`, kept until a fresh refresh
 //!   or an extract finishes); `POST /extract/{id}` with `{"game","new","changed","outdated","maps"}`
 //!   as JSON starts an extract (202; `"content":["catalog"]` names content entries); `POST /cancel/{id}` stops it.
+//! - `POST /levels/remove/{id}` with `{"paths":["cs2/de_nuke.glb"]}` takes fetched maps out of the levels
+//!   folder again (`level_files.rs`): `{"levels","bytes"}`. The game is not touched, and they can be fetched again.
 //! - New content (`content_watch`, docs/extractors.md "New content"): `GET /content` its state
 //!   and notices; `POST /content/check[?id=<id>]` asks now (202); `POST /content/dismiss?key=&sig=`
 //!   puts a notice away until its set changes; `POST /content/settings?autoExtractNew=0|1` (also
@@ -183,6 +185,18 @@ async fn extract(State(m): State<M>, Path(id): Path<String>, body: axum::body::B
 async fn cancel(State(m): State<M>, Path(id): Path<String>) -> Response {
     m.cancel_extract(&id);
     Json(m.state()).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct Paths {
+    paths: Vec<String>,
+}
+
+async fn levels_remove(State(m): State<M>, Path(id): Path<String>, Json(b): Json<Paths>) -> Response {
+    match m.remove_levels(&id, b.paths).await {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => refused(StatusCode::CONFLICT, e),
+    }
 }
 
 async fn remove(State(m): State<M>, Path(id): Path<String>) -> Response {
@@ -361,6 +375,7 @@ pub fn router(manager: Option<Arc<Manager>>, auth: Auth) -> Router {
             .route("/extract/{id}", post(extract).layer(axum::extract::DefaultBodyLimit::max(1 << 20)))
             .route("/cancel/{id}", post(cancel))
             .route("/remove/{id}", post(remove))
+            .route("/levels/remove/{id}", post(levels_remove).layer(axum::extract::DefaultBodyLimit::max(1 << 20)))
             .route("/run/{id}", post(run))
             .route("/check/{id}", post(check))
             .route("/plugins", get(plugins))

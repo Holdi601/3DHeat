@@ -28,6 +28,7 @@ import {
   type Plugin,
   type PluginsState,
 } from './plugins';
+import { GameLines, GameSide } from './GameLines';
 import './games.css';
 
 const APP_RELEASES = 'https://github.com/Holdi601/3DHeat/releases/latest';
@@ -40,12 +41,7 @@ export function GamesPage() {
   if (!open) return null;
   const close = () => useGames.getState().setPage(false);
   // A page of its own in the docks, a dialog over the viewer in the classic layout.
-  if (docks)
-    return (
-      <FullPage id="games" title={t('games.title')} onBack={close}>
-        <GamesBody />
-      </FullPage>
-    );
+  if (docks) return <Page onBack={close} />;
   return (
     <Dialog title={t('games.title')} onClose={close} className="games-page" wide>
       <GamesBody />
@@ -53,10 +49,31 @@ export function GamesPage() {
   );
 }
 
-function GamesBody() {
+function Page({ onBack }: { onBack: () => void }) {
+  const [words, setWords] = useState('');
+  return (
+    <FullPage id="games" title={t('games.title')} about={t('games.about')} side={<GameSide words={words} setWords={setWords} />} onBack={onBack}>
+      <GamesBody words={words} />
+    </FullPage>
+  );
+}
+
+function GamesBody({ words }: { words?: string }) {
   const { looked, route, state, error } = useGames();
   if (!looked) return <div className="hint">{t('games.looking')}</div>;
   if (!route || !state) return <NoManager />;
+  // The docks' lines: they search, the cards do not.
+  if (words !== undefined)
+    return (
+      <>
+        {error && (
+          <div className="games-error" role="alert">
+            {error}
+          </div>
+        )}
+        <GameLines state={state} words={words} />
+      </>
+    );
   const games = state.plugins.filter((p) => p.kind === 'game');
   const tools = state.plugins.filter((p) => p.kind === 'tool');
   return (
@@ -161,7 +178,7 @@ const CATALOGUE_WORDS: Record<CatalogueKind, Words & { cap: string }> = {
 };
 
 /** The words for `cap`, fitted to the game: "Get the car and track list" for a racing game. */
-function contentWords(p: Plugin, cap: ContentCap): Words {
+export function contentWords(p: Plugin, cap: ContentCap): Words {
   const kind = cap === 'catalogue' ? CATALOGUE_KIND[p.id] : undefined;
   return kind ? CATALOGUE_WORDS[kind] : CONTENT_WORDS[cap];
 }
@@ -172,6 +189,27 @@ function capWord(p: Plugin, c: string): string {
   if (c === 'catalogue' && kind) return t(CATALOGUE_WORDS[kind].cap);
   if (c === 'replays' && p.replays?.live) return t('games.cap.replaysLive');
   return t(`games.cap.${c}`);
+}
+
+/** Gets a plugin's catalogue or models: what is not up to date, or all of it again. False when there is nothing to get. */
+export async function getContent(p: Plugin, cap: ContentCap): Promise<boolean> {
+  const { act, reload } = useGames.getState();
+  const c = p[cap];
+  if (!c) return false;
+  let now = c;
+  if (!c.known || !c.entries.length) {
+    // Nobody asked the program what it lists yet: ask, then read the plugin again.
+    await act('POST', `/status/${encodeURIComponent(c.program)}`);
+    const s = await reload();
+    now = s?.plugins.find((x) => x.id === p.id)?.[cap] ?? c;
+  }
+  const ids = contentToGet(now);
+  if (!ids.length) {
+    toast(t('games.noContent'), 'bad', 6000);
+    return false;
+  }
+  await act('POST', `/extract/${encodeURIComponent(c.program)}`, { content: ids });
+  return true;
 }
 
 /** "Get the vehicle and weapon list" / "Get the 3D models": the program's content entries of that kind. */
@@ -189,7 +227,6 @@ function ContentButton({
   /** `line`: the "up to date" line over the buttons; `actions`: the button among them. */
   place: 'line' | 'actions';
 }) {
-  const act = useGames((s) => s.act);
   const c = p[cap];
   const what = contentAction(c);
   if (!c || what === 'none' || (what === 'ready') !== (place === 'line')) return null;
@@ -197,20 +234,7 @@ function ContentButton({
   const get = async () => {
     setGetting(cap);
     try {
-      let now = c;
-      if (!c.known || !c.entries.length) {
-        // Nobody asked the program what it lists yet: ask, then read the plugin again.
-        await act('POST', `/status/${encodeURIComponent(c.program)}`);
-        const s = await useGames.getState().reload();
-        now = s?.plugins.find((x) => x.id === p.id)?.[cap] ?? c;
-      }
-      const ids = contentToGet(now);
-      if (!ids.length) {
-        setGetting(null);
-        toast(t('games.noContent'), 'bad', 6000);
-        return;
-      }
-      await act('POST', `/extract/${encodeURIComponent(c.program)}`, { content: ids });
+      if (!(await getContent(p, cap))) setGetting(null);
     } catch (e) {
       setGetting(null);
       toast(String((e as Error).message ?? e), 'bad', 6000);
@@ -232,7 +256,8 @@ function ContentButton({
   );
 }
 
-function Card({ p, state }: { p: Plugin; state: PluginsState }) {
+/** One game, with everything its tool can do. `inside` the docks' unfolded line, the line has its name, its state and its next step. */
+export function Card({ p, state, inside = false }: { p: Plugin; state: PluginsState; inside?: boolean }) {
   const route = useGames((s) => s.route);
   const act = useGames((s) => s.act);
   const [asking, setAsking] = useState(false);
@@ -260,6 +285,7 @@ function Card({ p, state }: { p: Plugin; state: PluginsState }) {
     );
   return (
     <section className={`games-card is-${status}`} data-plugin={p.id} data-status={status}>
+      {!inside && (
       <div className="games-card-head">
         <img src={icon(p, route)} alt="" width={40} height={40} onError={hideBroken} />
         <div>
@@ -279,22 +305,23 @@ function Card({ p, state }: { p: Plugin; state: PluginsState }) {
           </div>
         </div>
       </div>
+      )}
       <p className="games-what">{p.what}</p>
       <ul className="games-caps" aria-label={t('games.capsLabel')}>
         {p.caps.map((c) => (
           <li key={c}>{capWord(p, c)}</li>
         ))}
       </ul>
-      {progress != null && (
+      {!inside && progress != null && (
         <div className="games-progress" role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100}>
           <div style={{ width: `${Math.round(progress * 100)}%` }} />
         </div>
       )}
-      {status === 'busy' && (
+      {!inside && status === 'busy' && (
         <div className="hint">{progress != null ? t('games.downloading', { pct: Math.round(progress * 100) }) : t('games.installing')}</div>
       )}
-      {status === 'extracting' && getting && <div className="hint">{t(contentWords(p, getting).getting)}</div>}
-      {status === 'extracting' && !getting && (
+      {!inside && status === 'extracting' && getting && <div className="hint">{t(contentWords(p, getting).getting)}</div>}
+      {!inside && status === 'extracting' && !getting && (
         <div className="hint">
           {p.maps?.extract?.total
             ? t('games.extractingN', {
@@ -305,7 +332,7 @@ function Card({ p, state }: { p: Plugin; state: PluginsState }) {
         </div>
       )}
       {err && <div className="games-error">{t('games.failed', { error: err })}</div>}
-      {p.installed && counts && counts.new > 0 && !busy && (
+      {!inside && p.installed && counts && counts.new > 0 && !busy && (
         <div className="games-new">
           {t('games.newMaps', { count: counts.new })}{' '}
           <button
@@ -332,14 +359,14 @@ function Card({ p, state }: { p: Plugin; state: PluginsState }) {
       {held && <div className="hint" data-testid={`games-held-${p.id}`}>{t('games.needsApp', { version: held.version, app: held.app })}</div>}
       <div className="games-actions">
         {status === 'unavailable' && <span className="hint">{t('games.unavailable')}</span>}
-        {(status === 'found' || status === 'missing' || status === 'partial' || (status === 'failed' && !p.installed)) && (
+        {!inside && (status === 'found' || status === 'missing' || status === 'partial' || (status === 'failed' && !p.installed)) && (
           <button type="button" className="primary" disabled={!!notOut && !p.partial} onClick={() => void install()} data-testid={`games-install-${p.id}`}>
             {status === 'partial' ? t('games.finish') : t('games.install')}
             {size > 0 && <span className="games-size"> {formatBytes(size)}</span>}
           </button>
         )}
         {notOut && !p.installed && <span className="hint">{t('games.notOut', { why: notOut })}</span>}
-        {status === 'update' && (
+        {!inside && status === 'update' && (
           <button type="button" className="primary" onClick={() => setAsking(true)} data-testid={`games-update-${p.id}`}>
             {t('games.update', { to: p.updates[0].to })}
           </button>
@@ -371,42 +398,48 @@ function Card({ p, state }: { p: Plugin; state: PluginsState }) {
           </button>
         )}
       </div>
-      {asking && (
-        <Dialog title={t('games.updateTitle', { name: p.name })} onClose={() => setAsking(false)}>
-          {p.updates.map((u) => (
-            <div key={u.id} className="games-update">
-              <strong>{t('games.updateLine', { from: u.from, to: u.to })}</strong>
-              <div className="games-notes">{u.notes?.trim() || t('games.noNotes')}</div>
-            </div>
-          ))}
-          <div className="dialog-actions">
-            <button
-              type="button"
-              onClick={() => {
-                setAsking(false);
-                for (const u of p.updates) void act('POST', `/skip/${encodeURIComponent(u.id)}?version=${encodeURIComponent(u.to)}`).catch(() => undefined);
-              }}
-            >
-              {t('games.skip')}
-            </button>
-            <button type="button" onClick={() => setAsking(false)}>
-              {t('games.later')}
-            </button>
-            <button
-              type="button"
-              className="primary"
-              onClick={() => {
-                setAsking(false);
-                void install(updatesQuery(p.updates));
-              }}
-            >
-              {t('games.updateNow')}
-            </button>
-          </div>
-        </Dialog>
-      )}
+      {asking && <UpdateDialog p={p} onClose={() => setAsking(false)} />}
       {state.settings.autoUpdate && status === 'update' && <div className="hint">{t('games.autoSoon')}</div>}
     </section>
+  );
+}
+
+/** What an update of a game's tool brings, and whether to have it: nothing is installed without the answer. */
+export function UpdateDialog({ p, onClose }: { p: Plugin; onClose: () => void }) {
+  const act = useGames((s) => s.act);
+  return (
+    <Dialog title={t('games.updateTitle', { name: p.name })} onClose={onClose}>
+      {p.updates.map((u) => (
+        <div key={u.id} className="games-update">
+          <strong>{t('games.updateLine', { from: u.from, to: u.to })}</strong>
+          <div className="games-notes">{u.notes?.trim() || t('games.noNotes')}</div>
+        </div>
+      ))}
+      <div className="dialog-actions">
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            for (const u of p.updates) void act('POST', `/skip/${encodeURIComponent(u.id)}?version=${encodeURIComponent(u.to)}`).catch(() => undefined);
+          }}
+        >
+          {t('games.skip')}
+        </button>
+        <button type="button" onClick={() => onClose()}>
+          {t('games.later')}
+        </button>
+        <button
+          type="button"
+          className="primary"
+          onClick={() => {
+            onClose();
+            void act('POST', `/plugins/install/${encodeURIComponent(p.id)}?extract=1&only=${updatesQuery(p.updates)}`).catch((e) => toast(String((e as Error).message ?? e), 'bad', 6000));
+          }}
+        >
+          {t('games.updateNow')}
+        </button>
+      </div>
+    </Dialog>
   );
 }
 

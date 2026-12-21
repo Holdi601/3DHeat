@@ -302,6 +302,18 @@ impl Manager {
         self.inner.lock().unwrap().extracts.get(id).is_some_and(|x| x.running) || self.watch.checking(id)
     }
 
+    /// Takes fetched maps out of the levels folder again (`level_files.rs`), not while the extractor writes there.
+    pub(crate) async fn remove_levels(&self, id: &str, paths: Vec<String>) -> Result<crate::level_files::Removed, String> {
+        if self.busy(id) || self.extracting(id) || self.running(id) {
+            return Err("it is busy".into());
+        }
+        let root = self.levels();
+        let r = tokio::task::spawn_blocking(move || crate::level_files::remove_levels(&root, &paths)).await.map_err(|e| e.to_string())?;
+        // What is there has changed: the next look asks the extractor.
+        self.inner.lock().unwrap().status.remove(id);
+        r
+    }
+
     /// Starts extracting maps in the background; the state follows it map by map.
     pub async fn extract(self: &Arc<Self>, id: &str, req: ExtractRequest) -> Result<(), String> {
         if self.running(id) {
