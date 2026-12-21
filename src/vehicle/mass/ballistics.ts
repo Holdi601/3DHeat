@@ -15,8 +15,8 @@
  *
  * A slow shell (a howitzer's, a mortar's, a low-velocity HE or HEAT round)
  * climbs and comes down steeply: its path is integrated (RK4) and the
- * elevation found by bisection, the low arc unless the gun fires indirect or
- * the low arc cannot reach. Each solution is kept by its shell, range and
+ * elevation found between two that fall short and beyond, the low arc unless
+ * the gun fires indirect. Each solution is kept by its shell, range and
  * height, so a mass load solves each kind of shot once.
  */
 
@@ -145,17 +145,22 @@ export function flatFire(s: Shell, range: number, dh: number): Flight | null {
   return { speed: vx * Math.sqrt(1 + w * w), descent, elevation, time, arc: 'low' };
 }
 
-/** Integrates a shot at `elevation` (rad) until it has gone `range` forward; the state there, or null when it falls short. */
-export function flyTo(s: Shell, elevation: number, range: number): { y: number; vx: number; vy: number; t: number } | null {
+/** Steps over a flight at the muzzle speed (more as it slows): the integration is good to a millimetre with them. */
+const STEPS = 120;
+
+/**
+ * Integrates a shot at `elevation` (rad) until it has gone `range` forward; the state there, or null when it falls
+ * short: it comes down past `floor` (m over the muzzle) on the way, from where it cannot come back up.
+ */
+export function flyTo(s: Shell, elevation: number, range: number, floor = -50_000): { y: number; vx: number; vy: number; t: number } | null {
   let x = 0, y = 0, vx = s.v0 * Math.cos(elevation), vy = s.v0 * Math.sin(elevation), t = 0;
   const k = s.k;
-  // Some 400 steps over the flight at the muzzle speed, more as it slows.
   const ax = (vxx: number, vyy: number) => -k * Math.hypot(vxx, vyy) * vxx;
   const ay = (vxx: number, vyy: number) => -G - k * Math.hypot(vxx, vyy) * vyy;
   const budget = 200_000;
   for (let i = 0; i < budget; i++) {
     const sp = Math.hypot(vx, vy);
-    const dt = Math.max(1e-4, Math.min(0.25, range / Math.max(sp, 1) / 400));
+    const dt = Math.max(1e-4, Math.min(0.25, range / Math.max(sp, 1) / STEPS));
     const k1x = vx, k1y = vy, k1u = ax(vx, vy), k1v = ay(vx, vy);
     const k2x = vx + 0.5 * dt * k1u, k2y = vy + 0.5 * dt * k1v, k2u = ax(k2x, k2y), k2v = ay(k2x, k2y);
     const k3x = vx + 0.5 * dt * k2u, k3y = vy + 0.5 * dt * k2v, k3u = ax(k3x, k3y), k3v = ay(k3x, k3y);
@@ -168,8 +173,8 @@ export function flyTo(s: Shell, elevation: number, range: number): { y: number; 
       const f = (range - x) / Math.max(nx - x, 1e-9);
       return { y: y + (ny - y) * f, vx: vx + (nvx - vx) * f, vy: vy + (nvy - vy) * f, t: t + dt * f };
     }
-    // Falling and already far below anything it could still reach, or stopped going forward.
-    if ((ny < -50_000 && nvy < 0) || nvx < 1) return null;
+    // Falling and already below anything it could still reach, or stopped going forward.
+    if ((ny < floor && nvy < 0) || nvx < 1) return null;
     x = nx;
     y = ny;
     vx = nvx;
@@ -179,46 +184,71 @@ export function flyTo(s: Shell, elevation: number, range: number): { y: number; 
   return null;
 }
 
+/** The coarse sweep's angles over the straight line, degrees. */
+const ABOVE = [1, 3, 6, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 100, 110, 120, 130, 140, 150, 160, 170];
+
 /** The integrated solution: the low arc, or the high one (`high`), or null when no elevation reaches the point. */
 export function arcSolve(s: Shell, range: number, dh: number, high: boolean): Flight | null {
   // Height over the point when the shell has gone `range` forward; a shell that falls short counts as far below.
   const SHORT = -1e9;
+  // Well below the point and falling: it does not come back up to it. (Hits from aircraft took thousands of flights
+  // of a minute each, down to 50 km below: a mass load stood still for minutes on them.)
+  const floor = Math.min(0, dh) - 20 - range * 0.02;
   const f = (deg: number) => {
-    const r = flyTo(s, deg / DEG, range);
+    const r = flyTo(s, deg / DEG, range, floor);
     return r ? r.y - dh : SHORT;
   };
-  // Bracket the roots on a coarse sweep: the first crossing is the low arc, the last the high.
-  const angles = [-15, -10, -5, 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 87, 89];
-  const roots: [number, number, number][] = [];
-  let pa = -20, pv = f(pa);
-  for (const a of angles) {
-    const v = f(a);
-    if ((pv > SHORT || v > SHORT) && pv * v <= 0) roots.push([pa, a, pv]);
-    pa = a;
-    pv = v;
+  // Bracket the root on a coarse sweep from the straight line to the point, which every shell falls below: upwards to
+  // the first crossing for the low arc, from straight up downwards for the high one.
+  const line = Math.atan2(dh, range) * DEG;
+  const angles = [line, ...ABOVE.map((a) => line + a).filter((a) => a < 88), 89];
+  if (high) angles.reverse();
+  let lo = angles[0], flo = f(lo), hi = NaN, fhi = NaN;
+  for (let i = 1; i < angles.length; i++) {
+    const a = angles[i], v = f(a);
+    if ((flo > SHORT || v > SHORT) && flo * v <= 0) {
+      hi = a;
+      fhi = v;
+      break;
+    }
+    lo = a;
+    flo = v;
   }
-  if (!roots.length) return null;
-  let [lo, hi, flo] = high ? roots[roots.length - 1] : roots[0];
-  for (let i = 0; i < 40; i++) {
-    const mid = (lo + hi) / 2;
+  if (Number.isNaN(hi)) return null;
+  // Between them: straight across where both ends reach (Illinois), halves else and every third time.
+  let kept = 0;
+  for (let i = 0; i < 60 && Math.abs(hi - lo) > 1e-7; i++) {
+    const across = flo > SHORT && fhi > SHORT && i % 3 !== 2;
+    const mid = across ? (lo * fhi - hi * flo) / (fhi - flo) : (lo + hi) / 2;
     const fm = f(mid);
+    if (Math.abs(fm) < 1e-4) {
+      lo = hi = mid;
+      flo = fm;
+      break;
+    }
     if (Math.sign(fm) === Math.sign(flo)) {
       lo = mid;
       flo = fm;
-    } else hi = mid;
+      if (kept === 1 && fhi > SHORT) fhi /= 2;
+      kept = 1;
+    } else {
+      hi = mid;
+      fhi = fm;
+      if (kept === -1 && flo > SHORT) flo /= 2;
+      kept = -1;
+    }
   }
   // The end of the bracket the shell still reaches the point from.
   let el = (lo + hi) / 2;
   let r = flyTo(s, el / DEG, range);
   if (!r) r = flyTo(s, (el = flo > SHORT ? lo : hi) / DEG, range);
   if (!r) return null;
-  return { speed: Math.hypot(r.vx, r.vy), descent: -Math.atan2(r.vy, r.vx) * DEG, elevation: el, time: r.t, arc: high && roots.length > 1 ? 'high' : 'low' };
+  return { speed: Math.hypot(r.vx, r.vy), descent: -Math.atan2(r.vy, r.vx) * DEG, elevation: el, time: r.t, arc: high ? 'high' : 'low' };
 }
 
 /**
- * A hit's flight: flat fire where it is exact, else the integrated arc - the high one for an indirect round or where
- * the low one cannot reach. `elevationHint` (degrees, the gun's elevation at the shot where the data has it) picks
- * the arc nearer it.
+ * A hit's flight: flat fire where it is exact, else the integrated arc - the high one for an indirect round.
+ * `elevationHint` (degrees, the gun's elevation at the shot where the data has it) picks the arc nearer it.
  */
 export function solveFlight(s: Shell, range: number, dh: number, elevationHint: number | null = null): Flight | null {
   if (!(range > 0) || s.powered) return null;
@@ -232,8 +262,7 @@ export function solveFlight(s: Shell, range: number, dh: number, elevationHint: 
     if (low && high) return Math.abs(high.elevation - elevationHint) < Math.abs(low.elevation - elevationHint) ? high : low;
     return low ?? high;
   }
-  const first = arcSolve(s, range, dh, s.indirect);
-  return first ?? arcSolve(s, range, dh, !s.indirect);
+  return arcSolve(s, range, dh, s.indirect);
 }
 
 /** Kept solutions, by shell, range (2 m, or a two-hundredth of it) and height (1 m, or a thousandth of the range). */

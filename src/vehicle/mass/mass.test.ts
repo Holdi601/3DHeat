@@ -37,6 +37,12 @@ describe('ballistics', () => {
 
   it('loses speed with drag, more the farther it goes', () => {
     const ap = shellFor('AP', 75, 620)!;
+    // From an aircraft or a hill: straight at it, not up and down again on it.
+    const down = solveFlight(ap, 1500, -1400)!;
+    expect(down.arc).toBe('low');
+    expect(down.descent).toBeGreaterThan(40);
+    expect(down.descent).toBeLessThan(46);
+    expect(down.time).toBeLessThan(4);
     const near = solveFlight(ap, 300, 0)!;
     const far = solveFlight(ap, 2000, 0)!;
     expect(near.speed).toBeLessThan(620);
@@ -44,6 +50,18 @@ describe('ballistics', () => {
     // Without drag the flat-fire form keeps the speed (to the gravity's share).
     const vac = flatFire({ ...ap, k: 1e-12 }, 2000, 0)!;
     expect(vac.speed).toBeGreaterThan(619);
+  });
+
+  it('solves hits from the air quickly: each is a flight of its own (a match of them held a load for minutes)', () => {
+    const t0 = performance.now();
+    let solved = 0;
+    for (let i = 0; i < 400; i++) {
+      const s = shellFor(i % 2 ? 'AP' : 'APHE', i % 2 ? 12.7 : 75, null)!;
+      if (solveFlight(s, 300 + i * 4, -400 - i * 3)) solved++;
+    }
+    expect(solved).toBe(400);
+    // 60 ms on a quiet PC; seconds before.
+    expect(performance.now() - t0).toBeLessThan(1500);
   });
 
   it('reads the round kinds as the converter writes them', () => {

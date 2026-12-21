@@ -1,6 +1,7 @@
 /**
  * What holds a page's memory: a V8 heap snapshot read as a stream (they reach gigabytes), every array buffer in it
- * charged to the way it is kept alive (the shortest path from the page's roots, list places left out).
+ * charged to the way it is kept alive (the shortest path from the page's roots, list places left out). Then the plain
+ * objects by the same ways: each takes the garbage collector its time, whatever its size.
  *
  *   import { heapHolders } from './heap-holders.mjs'
  *   node tools/heap-holders.mjs <file.heapsnapshot> [--top 40]
@@ -140,12 +141,39 @@ export async function heapHolders(file) {
     h.biggest = Math.max(h.biggest, size);
     held.set(p, h);
   }
-  return { total, buffers, js: total - buffers, nodes: n, holders: [...held.values()].sort((a, b) => b.bytes - a.bytes) };
+  // The objects: each node belongs to its way's first names, as many as `DEEP`.
+  const DEEP = 9;
+  const label = new Uint32Array(n), depth = new Uint8Array(n), names = [''], ids = new Map(), count = [0], bytes = [0];
+  for (let q = 1; q < tail; q++) {
+    const i = queue[q], p = from[i], o = by[i] * ef, type = etypes[E.a[o + ETYPE]];
+    const name = type === 'element' || type === 'hidden' ? '[]' : strings[E.a[o + ENAME]];
+    if (depth[p] >= DEEP || (name === '[]' && names[label[p]].endsWith('[]')) || /^(buffer|backing_store|elements|table|context|properties|code|shared|map|__proto__)$/.test(name)) {
+      label[i] = label[p];
+      depth[i] = depth[p];
+    } else {
+      const k = `${label[p]}|${name}`;
+      let id = ids.get(k);
+      if (id === undefined) {
+        ids.set(k, (id = names.length));
+        names.push(`${names[label[p]]} > ${name}`.slice(-220));
+        count.push(0);
+        bytes.push(0);
+      }
+      label[i] = id;
+      depth[i] = depth[p] + 1;
+    }
+    if (strings[N.a[i * nf + NAME]] === 'system / JSArrayBufferData') continue;
+    count[label[i]]++;
+    bytes[label[i]] += N.a[i * nf + SIZE];
+  }
+  const objects = names.map((path, i) => ({ path, count: count[i], bytes: bytes[i] })).sort((a, b) => b.count - a.count);
+  return { total, buffers, js: total - buffers, nodes: n, objects, holders: [...held.values()].sort((a, b) => b.bytes - a.bytes) };
 }
 
 export function holdersText(r, top = 40) {
   const mb = (x) => (x / 1048576).toFixed(0).padStart(6);
-  return [`${mb(r.total)} MB in all, ${mb(r.buffers)} MB of it array buffers, ${mb(r.js)} MB objects (${r.nodes} of them)`, ...r.holders.slice(0, top).map((h) => `${mb(h.bytes)} MB ${String(h.count).padStart(6)}x (biggest ${(h.biggest / 1048576).toFixed(1)}) ${h.path}`)].join('\n');
+  return [`${mb(r.total)} MB in all, ${mb(r.buffers)} MB of it array buffers, ${mb(r.js)} MB objects (${r.nodes} of them)`, ...r.holders.slice(0, top).map((h) => `${mb(h.bytes)} MB ${String(h.count).padStart(6)}x (biggest ${(h.biggest / 1048576).toFixed(1)}) ${h.path}`),
+    'objects, by number:', ...r.objects.slice(0, top).map((h) => `${mb(h.bytes)} MB ${String(h.count).padStart(8)}x ${h.path}`)].join('\n');
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
