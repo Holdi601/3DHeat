@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { residentColumns } from '../../data/resident';
-import { evictColumn, useColumnStore } from '../../data/columnStore';
+import { evictColumn, retryColumn, useColumnStore } from '../../data/columnStore';
 import { currentHeld, formatBytes, gpuReading, ramMargin } from '../../data/memory';
 import { RECHECK_MS, useLiveMemory } from '../../data/liveBudget';
 import { effectiveGpuBudget } from '../../render/budget';
@@ -12,7 +12,9 @@ import { useSettled } from '../../state/settle';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { num, t } from '../../i18n';
 import { Section } from '../controls';
-import { useDevTools } from '../shell/shellStore';
+import { useDevTools, useShell } from '../shell/shellStore';
+import { reveal } from '../shell/commands';
+import { MemoryRoom } from '../docks/MemoryRoom';
 
 /**
  * What is resident right now: the dataset's columns in RAM, the rows on the
@@ -63,6 +65,7 @@ export function MemoryPanel() {
   const [heap, setHeap] = useState<Heap | null>(() => quickHeap());
   const [showAll, setShowAll] = useState(false);
   const dev = useDevTools();
+  const docks = useShell((s) => s.layout === 'docks');
   const settled = useSettled();
 
   // Only while the heap is shown: a render every two seconds for nothing otherwise.
@@ -127,13 +130,15 @@ export function MemoryPanel() {
   });
 
   if (!dataset) return null;
-  const roomy = ram < budgets.ram * ROOMY && gpuUsed.current < budgets.gpu * ROOMY;
+  const roomy = ram < (docks ? (budgets.ramCore ?? budgets.ram) : budgets.ram) * ROOMY && gpuUsed.current < budgets.gpu * ROOMY;
   const canFiner = budget.heatScale < 1;
   const shown = showAll ? columns : columns.slice(0, 8);
 
   return (
     <Section title={t('heat.memoryPanel.title')} home="mem.use">
       <div data-testid="memory-panel">
+        {docks && <MemoryRoom />}
+        <Numbers docks={docks}>
         <div className="hint">
           {t('heat.memoryPanel.ram', {
             used: formatBytes(ram),
@@ -181,9 +186,15 @@ export function MemoryPanel() {
         )}
           </div>
         )}
+        </Numbers>
+        {docks && (
+          <button type="button" className="link" onClick={() => void reveal({ path: ['heat.viewPanel.performance'] })}>
+            {t('docks.dw.mem.speed')}
+          </button>
+        )}
         {Object.keys(onDemand.entries).length > 0 && <OnDemandList entries={Object.values(onDemand.entries)} mapBytes={onDemand.mapBytes} evicted={onDemand.evicted} />}
         {roomy && (
-          <div className="hint" style={{ color: 'var(--good)' }}>
+          <div className={docks ? 'dw-fit' : 'hint'} style={docks ? undefined : { color: 'var(--good)' }}>
             {t('heat.memoryPanel.roomy')}{' '}
             {canFiner && (
               <button onClick={() => patchBudget({ heatScale: 1, splatsPerFrame: Math.max(budget.splatsPerFrame, 8_000_000) })}>
@@ -194,6 +205,17 @@ export function MemoryPanel() {
         )}
       </div>
     </Section>
+  );
+}
+
+/** The panel's figures: behind a click where the bars say it already (ui/docks/MemoryRoom.tsx). */
+function Numbers({ docks, children }: { docks: boolean; children: ReactNode }) {
+  if (!docks) return children;
+  return (
+    <details>
+      <summary>{t('docks.dw.sizes')}</summary>
+      {children}
+    </details>
   );
 }
 
@@ -264,6 +286,7 @@ function LiveBudget() {
 
 /** The columns a load can read again from its files, each with where it is now. */
 function OnDemandList({ entries, mapBytes, evicted }: { entries: ReturnType<typeof useColumnStore.getState>['entries'][string][]; mapBytes: number; evicted: number }) {
+  const docks = useShell((s) => s.layout === 'docks');
   const resident = entries.filter((e) => e.state === 'resident');
   return (
     <div data-testid="memory-on-demand">
@@ -292,6 +315,9 @@ function OnDemandList({ entries, mapBytes, evicted }: { entries: ReturnType<type
                 <button title={t('heat.memoryPanel.evictTitle')} onClick={() => evictColumn(e.name)}>
                   {t('heat.memoryPanel.evict')}
                 </button>
+              )}
+              {docks && (e.state === 'deferred' || e.state === 'evicted' || e.state === 'error') && (
+                <button onClick={() => void retryColumn(e.name)}>{t('docks.dw.mem.load')}</button>
               )}
             </div>
           ))}

@@ -20,6 +20,7 @@ import type { ColumnMapping } from '../../state/types';
 import { num, t } from '../../i18n';
 import { Section } from '../controls';
 import { ToFilter } from '../docks/HowMuch';
+import { useShell } from '../shell/shellStore';
 
 /**
  * The load's plan, before Load is pressed: which rows to read (the pre-filter)
@@ -392,6 +393,8 @@ function ColumnCosts({
 }) {
   const kept = suggestions.filter((s) => s.kept).reduce((a, s) => a + s.bytes, 0);
   const waiting = suggestions.filter((s) => s.later).length;
+  const docks = useShell((s) => s.layout === 'docks');
+  const most = suggestions.reduce((a, s) => Math.max(a, s.bytes), 1);
   return (
     <Section title={t('heat.loadPlan.columnsTitle')} defaultOpen={excessBytes > 0} home="cols.cost">
       <div role="group" aria-label={t('heat.loadPlan.columnsTitle')} data-testid="column-costs">
@@ -425,6 +428,11 @@ function ColumnCosts({
               <span className="val" style={{ minWidth: 64, textAlign: 'right', ...(s.later ? { color: 'var(--text-dim)' } : {}) }}>
                 {formatBytes(s.bytes)}
               </span>
+              {docks && (
+                <span className="dw-cost" aria-hidden="true">
+                  <i style={{ width: `${(100 * s.bytes) / most}%` }} />
+                </span>
+              )}
               <span className="val" style={{ minWidth: 72, color: 'var(--text-dim)' }}>
                 {t(`heat.loadPlan.rank.${s.rank}`)}
               </span>

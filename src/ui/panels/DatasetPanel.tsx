@@ -1,8 +1,11 @@
 import { formatCount } from '../../data/synth';
 import { useStore } from '../../state/store';
-import { num, t, useLang } from '../../i18n';
+import { int, num, t, useLang } from '../../i18n';
 import { startNew, unloadData, unloadLevel, useHitsLoaded, useMapLeft } from '../../session/unload';
 import { signed, useGroundFit } from '../../data/groundFitRun';
+import { LoadedRow } from '../docks/LoadedRow';
+import { matchesHeld } from '../docks/mapRow';
+import { useShell } from '../shell/shellStore';
 
 /**
  * What is loaded: the dataset's name, its groups, persons and span, what the
@@ -16,19 +19,28 @@ import { signed, useGroundFit } from '../../data/groundFitRun';
  */
 export function DatasetSummary() {
   const dataset = useStore((s) => s.dataset);
+  const docks = useShell((s) => s.layout === 'docks');
   const fit = useGroundFit();
   const fixes = fit.dataset === dataset ? fit.fixes : [];
   const grounded = fit.dataset === dataset ? fit.grounded : [];
   if (!dataset) return null;
   return (
     <div className="field dataset-summary" data-testid="dataset-summary">
+      {docks ? (
+        <LoadedRow name={dataset.name} line={t('docks.dw.line.data', { count: matchesHeld(dataset), rows: int(dataset.count) })} />
+      ) : (
       <div className="label">
         <span>{t('heat.datasetPanel.loaded')}</span>
         <span className="val">{formatCount(dataset.count)}</span>
       </div>
+      )}
       <div className="hint">
+        {!docks && (
+          <>
         <b>{dataset.name}</b>
         <br />
+          </>
+        )}
         {t('heat.datasetPanel.summary', {
           teams: dataset.teamLabels.length,
           persons: dataset.personLabels.length,

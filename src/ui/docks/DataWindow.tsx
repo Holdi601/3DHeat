@@ -10,6 +10,8 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { inApp } from '../../appHost';
+import { useLiveMemory } from '../../data/liveBudget';
 import { mapTitle } from '../../data/mapNames';
 import { residentColumns } from '../../data/resident';
 import { formatBytes } from '../../data/memory';
@@ -27,12 +29,12 @@ import { stem } from '../panels/levelMismatch';
 import { useAutoLevel } from '../panels/autoLevel';
 import { dropData } from '../panels/OpenData';
 import { Icon, type IconName } from '../shell/Icon';
-import { useShell } from '../shell/shellStore';
 import { CloseX } from '../shell/wayBack';
 import { columnsLine, dataLine, mapLine, memoryLine, muchNote, percent, usePickStatus } from './partLines';
 import { usePageKeys } from './FullPage';
 import { foldOpen, FOLDS, giveSlot, openHomes, PARTS, sectionOfHome, useHomes, type Fold, type Part } from './homes';
 import { matchesHeld } from './mapRow';
+import { ramRoom } from './room';
 import './dataWindow.css';
 
 const ICON: Record<Part, IconName> = { data: 'folder', map: 'plan', cols: 'list', mem: 'all' };
@@ -102,7 +104,7 @@ function Window() {
         <div className="dw-main">
           <header>
             <h3>{t(`docks.dw.part.${part}`)}</h3>
-            <button type="button" data-testid="dw-done" data-usage="page:dw.close" onClick={close}>
+            <button type="button" className="dw-done" data-testid="dw-done" data-usage="page:dw.close" onClick={close}>
               {t('docks.dw.done')}
             </button>
             <CloseX way="data-window" onClose={close} title={t('docks.dw.close')} />
@@ -136,7 +138,7 @@ function DataLine() {
 }
 
 /** The map on screen by the name a person knows it by; empty for none. */
-function useMapName(): string {
+export function useMapName(): string {
   const name = useStore((s) => s.level?.name ?? '');
   const label = useAutoLevel((s) => (s.level === s.label ? null : s.label));
   const auto = useAutoLevel((s) => s.level);
@@ -145,20 +147,24 @@ function useMapName(): string {
   return picked?.title ?? (auto === name && label ? label : mapTitle('', stem(name)) || stem(name));
 }
 
+/** The map on screen came with the data, not picked by hand. */
+export function useMapByItself(): boolean {
+  const auto = useAutoLevel((s) => (s.picked ? null : s.level));
+  return useStore((s) => !!auto && s.level?.name === auto);
+}
+
 function MapLine() {
   const name = useMapName();
-  const auto = useAutoLevel((s) => s.level);
-  const picked = useAutoLevel((s) => !!s.picked);
+  const auto = useMapByItself();
   const loading = useAutoLevel((s) => (s.status === 'loading' ? (s.label ?? '') : null));
-  const level = useStore((s) => s.level?.name ?? '');
-  return mapLine({ name, auto: !!auto && auto === level && !picked, loading });
+  return mapLine({ name, auto, loading });
 }
 
 function ColumnsLine() {
   return columnsLine(usePickStatus());
 }
 
-function useMemoryUsed(): number {
+export function useMemoryUsed(): number {
   const dataset = useStore((s) => s.dataset);
   const version = useColumnStore((s) => s.version);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -166,8 +172,9 @@ function useMemoryUsed(): number {
 }
 
 function MemoryLine() {
-  const budget = useStore((s) => s.budgets.ram);
-  return memoryLine(useMemoryUsed(), budget);
+  const budgets = useStore((s) => s.budgets);
+  const host = useLiveMemory((s) => s.host);
+  return memoryLine(useMemoryUsed(), ramRoom(budgets, host, inApp()));
 }
 
 /** The foot of the column: the data, the map, or both put away (DatasetPanel.tsx's buttons). */
@@ -311,6 +318,3 @@ const NOTES: Partial<Record<Fold['id'], () => string | null>> = {
     return used ? formatBytes(used) : null;
   },
 };
-
-/** The window for the layout that has it. */
-export const useHasDataWindow = (): boolean => useShell((s) => s.layout === 'docks');

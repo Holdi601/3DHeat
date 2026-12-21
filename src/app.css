@@ -2339,6 +2339,10 @@ html.native-viewport .stage {
 }
 
 /* The levels folder's map picker (ui/panels/CatalogSection.tsx). */
+.catalog-pick {
+  display: contents;
+}
+
 .catalog-thumb {
   display: block;
   width: 100%;

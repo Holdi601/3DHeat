@@ -117,6 +117,7 @@ import { Timeline } from './ui/Timeline';
 import { LinePanel } from './ui/panels/LinePanel';
 import { HeatDisplayBar } from './ui/panels/HeatDisplayBar';
 import { UpdateBanner } from './ui/UpdateBanner';
+import { PurposeLine } from './ui/docks/PurposeLine';
 import { AppUpdateBanner } from './ui/AppUpdate';
 import { VehiclePanel } from './ui/vehicle/VehiclePanel';
 import { VehicleOverlay } from './ui/vehicle/VehicleOverlay';
@@ -464,6 +465,7 @@ export function App() {
           <div className="dock-caption">
             <UpdateBanner />
             <AppUpdateBanner />
+            <PurposeLine />
             <Caption />
           </div>
         )}

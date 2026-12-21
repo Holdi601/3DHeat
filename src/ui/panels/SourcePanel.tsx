@@ -45,10 +45,12 @@ import { MemoryPanel } from './MemoryPanel';
 import { recallChoice, rememberChoice, sourceKey } from '../../data/columnProfile';
 import { activeClauses } from '../../data/rowFilter';
 import { dataTaken, handPicked, noteDataFiles, useDataHandoff } from '../../session/dataRefs';
-import { ClassicOnly, Home } from '../docks/Home';
+import { ClassicOnly, Home, HomeHead } from '../docks/Home';
+import { usePurposeNow } from '../docks/PurposeLine';
 import { HowMuch } from '../docks/HowMuch';
 import { NO_PICK, usePickStatus, type PickStatus, type Way } from '../docks/partLines';
 import { useSessionOpen } from '../../session/sessionOpen';
+import { Icon } from '../shell/Icon';
 import { useShell } from '../shell/shellStore';
 import { DatasetSummary, WorkspaceActions } from './DatasetPanel';
 import { DATA_EXTENSIONS, openSessionFile, RecentSession } from './OpenData';
@@ -705,6 +707,13 @@ export function SourcePanel() {
   }, [goSoon]);
   useEffect(() => () => useMatchSubset.setState({ offer: null }), []);
 
+  // Over the view (ui/docks/PurposeLine.tsx): that only part of the files is loaded, and how to get the rest.
+  useEffect(() => {
+    usePurposeNow.setState({ current: loadedPick ? shownPurpose : null, offers, files: chosenRef.current });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadedPick, shownPurpose, offersKey]);
+  useEffect(() => () => usePurposeNow.setState({ current: null, offers: [], files: [] }), []);
+
   return (
     <>
       <Section title={t('heat.sourcePanel.title')} defaultOpen home="pieces">
@@ -723,9 +732,14 @@ export function SourcePanel() {
         <div className="row wrap">
           {/* Not the primary button: over an empty view the start screen's Open files is, and after a pick Load is. */}
           <button onClick={() => void pick(false, true)}>
+            {docks && <Icon name="file" size={14} />}
             {t('heat.sourcePanel.openFiles')}
           </button>
-          <button onClick={() => void pick(true, true)}>{t('heat.sourcePanel.openFolder')}</button>
+          <button onClick={() => void pick(true, true)}>
+            {docks && <Icon name="folder" size={14} />}
+            {t('heat.sourcePanel.openFolder')}
+          </button>
+          {docks && <span className="hint">{t('docks.dw.drop')}</span>}
           <ClassicOnly in="open.menu">
           <button onClick={() => openSessionFile()} title={t('heat.sourcePanel.openSessionTitle')}>
             {t('heat.sourcePanel.openSession')}
@@ -748,6 +762,7 @@ export function SourcePanel() {
           </Home>
         )}
         <Home id="data.loaded" at={2}>
+        <ClassicOnly in="data.loaded">
         <div
           ref={dropRef}
           className={`dropzone${hot ? ' hot' : ''}`}
@@ -769,6 +784,7 @@ export function SourcePanel() {
           <br />
           <span style={{ opacity: 0.7 }}>{DATA_EXTENSIONS}</span>
         </div>
+        </ClassicOnly>
 
         {picked.length > 0 && (
           <div className="hint">
@@ -992,8 +1008,9 @@ export function SourcePanel() {
           key={columnsState === 'ok' ? 'advanced' : 'mapping'}
           title={columnsState === 'ok' ? t('heat.sourcePanel.mappingAdvanced') : t('heat.sourcePanel.mapping')}
           defaultOpen={columnsState !== 'ok'}
-          home="cols.map"
+          home="pieces"
         >
+          <Home id="cols.map" at={6}>
           {preview.format === 'csv' && (
             <div className="field">
               <div className="label">
@@ -1022,25 +1039,27 @@ export function SourcePanel() {
             </div>
           )}
 
+          </Home>
+          <Home id="cols.map" at={0}>
           <div className="hint">
             <Rich text={t('heat.sourcePanel.positionHint')} />
           </div>
           <Select
-            label="X"
+            label={docks ? t('docks.dw.pos.east') : 'X'}
             value={mapping.x}
             options={columnOptions}
             allowEmpty
             onChange={(x) => patch({ x })}
           />
           <Select
-            label="Y"
+            label={docks ? t(mapping.axes.up === 'z' ? 'docks.dw.pos.north' : 'docks.dw.pos.height') : 'Y'}
             value={mapping.y}
             options={columnOptions}
             allowEmpty
             onChange={(y) => patch({ y })}
           />
           <Select
-            label="Z"
+            label={docks ? t(mapping.axes.up === 'z' ? 'docks.dw.pos.height' : 'docks.dw.pos.north') : 'Z'}
             value={mapping.z}
             options={columnOptions}
             allowEmpty
@@ -1103,6 +1122,9 @@ export function SourcePanel() {
             />
           </div>
 
+          </Home>
+          <HomeHead id="cols.map" at={20} text={t('docks.dw.head.who')} />
+          <Home id="cols.map" at={21}>
           <Select
             label={t('heat.sourcePanel.time')}
             value={mapping.time}
@@ -1166,6 +1188,9 @@ export function SourcePanel() {
           />
           <div className="hint">{t('heat.sourcePanel.teamHint')}</div>
 
+          </Home>
+          <HomeHead id="cols.map" at={30} text={t('docks.dw.head.looked')} />
+          <Home id="cols.map" at={31}>
           <div className="field">
             <div className="label">
               <span>{t('heat.sourcePanel.look')}</span>
@@ -1239,6 +1264,9 @@ export function SourcePanel() {
             </>
           )}
 
+          </Home>
+          <HomeHead id="cols.map" at={40} text={t('docks.dw.head.others')} />
+          <Home id="cols.map" at={41}>
           <div className="field">
             <div className="label">
               <span>{t('heat.sourcePanel.keepForFiltering')}</span>
@@ -1347,6 +1375,7 @@ export function SourcePanel() {
               </table>
             </div>
           )}
+          </Home>
         </Section>
       )}
     </>

@@ -63,7 +63,7 @@ import { gameOfLevel } from '../../data/catalogIndex';
 import { catalogItems, droppedNote, useAutoLevel } from './autoLevel';
 import { LevelTurnHint } from './LevelTurnHint';
 import { sameLevel, settleLevelRequest, takeLevelRequest, useLevelRequest } from '../../session/levelRequest';
-import { ClassicOnly, Home } from '../docks/Home';
+import { ClassicOnly, Home, HomeHead } from '../docks/Home';
 import { useHomes } from '../docks/homes';
 import { useShell } from '../shell/shellStore';
 import { unloadLevel } from '../../session/unload';
@@ -891,7 +891,8 @@ export function LevelPanel() {
         <WorldBackdrop busy={!!busy} toLevel={worldLevelFrom} fromModel={worldModelFrom} setError={setError} setNote={setNote} />
       </Home>
 
-      <Home id="map.look" at={2}>
+      <HomeHead id="map.look" at={20} text={t('docks.dw.head.detail')} />
+      <Home id="map.look" at={23}>
       <div className="field">
         <div className="label">
           <span>{t('heat.levelPanel.simplification')}</span>
@@ -925,7 +926,7 @@ export function LevelPanel() {
 
       {level && (
         <>
-          <Home id="map.look">
+          <Home id="map.look" at={10}>
           <div className="hint">
             <b>{level.name}</b>
             <br />
@@ -953,6 +954,10 @@ export function LevelPanel() {
 
           <LevelTurnHint />
 
+          </Home>
+
+          <HomeHead id="map.look" at={30} text={t('docks.dw.head.light')} />
+          <Home id="map.look" at={31}>
           <Slider
             label={t('heat.levelPanel.opacity')}
             value={level.opacity}
@@ -983,8 +988,12 @@ export function LevelPanel() {
               hint={t('heat.levelPanel.desaturateHint')}
             />
           )}
+          </Home>
           {mdl && sd && relief && (
             <>
+              <HomeHead id="map.look" at={40} text={t('docks.dw.head.ground')} />
+              <HomeHead id="map.look" at={50} text={t('docks.dw.head.lines')} />
+              <Home id="map.look" at={41}>
               <div className="field">
                 <div className="label">
                   <span>{t('heat.levelPanel.relief')}</span>
@@ -1041,6 +1050,8 @@ export function LevelPanel() {
                 format={(v) => (v <= 0 ? t('heat.levelPanel.off') : percent(v))}
                 hint={t('heat.levelPanel.elevationRampHint')}
               />
+              </Home>
+              <Home id="map.look" at={21}>
               {pc.plants > 0 && (
                 <Check
                   label={t('heat.levelPanel.plants', { count: pc.plants.toLocaleString(), kinds: pc.plantKinds })}
@@ -1050,6 +1061,8 @@ export function LevelPanel() {
                 />
               )}
               {(mdl.plants?.count ?? 0) > 0 && <LevelDetailSetting />}
+              </Home>
+              <Home id="map.look" at={42}>
               {(mdl.waterTriangles ?? 0) > 0 && (
                 <>
                   <Check
@@ -1071,6 +1084,8 @@ export function LevelPanel() {
                   )}
                 </>
               )}
+              </Home>
+              <Home id="map.look" at={51}>
               <Slider
                 label={t('heat.levelPanel.groundTriangles')}
                 value={mdl.groundWireOpacity ?? 0}
@@ -1087,6 +1102,8 @@ export function LevelPanel() {
                 onChange={(wireframe) => patchLevel({ wireframe })}
                 title={t('heat.levelPanel.wireframeTitle')}
               />
+              </Home>
+              <Home id="map.look" at={32}>
               {levelAtlas(mdl) || mdl.terrain ? (
                 <Check
                   label={t('heat.levelPanel.groundTexture')}
@@ -1106,6 +1123,8 @@ export function LevelPanel() {
                 <div className="hint">{t('heat.levelPanel.noColour')}</div>
               )}
 
+              </Home>
+              <Home id="map.look" at={33}>
               <div className="field">
                 <div className="label">
                   <span>{t('heat.levelPanel.structures')}</span>
@@ -1142,6 +1161,8 @@ export function LevelPanel() {
                   title={t('heat.levelPanel.structureTextureTitle')}
                 />
               ) : null}
+              </Home>
+              <Home id="map.look" at={52}>
               <Check
                 label={t('heat.levelPanel.wireEdges')}
                 checked={sd.showWire}
@@ -1187,6 +1208,8 @@ export function LevelPanel() {
                   title={t('heat.levelPanel.sharpEdgesTitle')}
                 />
               )}
+              </Home>
+              <Home id="map.look" at={34}>
               <div className="field">
                 <div className="label">
                   <span>{t('heat.levelPanel.structureTint')}</span>
@@ -1213,12 +1236,14 @@ export function LevelPanel() {
                 </div>
               </div>
 
+              </Home>
+              <Home id="map.look" at={60}>
               {partNames.length > 1 && (
                 <PartList names={partNames} classes={partClasses} reasons={mdl.partReasons ?? []} tint={sd.tint} />
               )}
+              </Home>
             </>
           )}
-          </Home>
 
           {img && (
             <Home id="map.place">

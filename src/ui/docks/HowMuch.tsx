@@ -6,6 +6,7 @@
  * (SourcePanel.tsx: `useMatchSubset` and its stride).
  */
 
+import { inApp } from '../../appHost';
 import { formatBytes } from '../../data/memory';
 import { t, useLang } from '../../i18n';
 import { Segmented } from '../controls';
@@ -38,9 +39,9 @@ export function HowMuch(p: HowMuchProps) {
     <>
       <div className={`dw-fit ${p.fit === 'too-big' ? 'no' : p.fit}`} role="status" data-testid="how-much-fit">
         <span>
-          {t(p.onGpu ? 'docks.dw.needsGpu' : 'docks.dw.needs', { need: formatBytes(p.need), budget: formatBytes(p.budget) })} · <b>{fitWord(p.fit)}</b>
+          {t(p.onGpu ? 'docks.dw.needsGpu' : inApp() ? 'docks.dw.needsApp' : 'docks.dw.needsTab', { need: formatBytes(p.need), budget: formatBytes(p.budget) })} · <b>{fitWord(p.fit)}</b>
         </span>
-        {p.fit === 'too-big' && p.recommended && <span className="hint">{t('docks.dw.pickSome')}</span>}
+        {p.fit === 'too-big' && p.recommended && <span className="hint">{t(inApp() ? 'docks.dw.pickSome' : 'docks.dw.pickSomeTab')}</span>}
       </div>
       <Segmented<Way>
         value={p.way}

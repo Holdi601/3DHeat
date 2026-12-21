@@ -8,6 +8,7 @@ import { folderGameName, mapTitle } from '../../data/mapNames';
 import { notePickedLevel, useCatalogSelection } from '../../state/catalogSelection';
 import { sameLevel } from '../../session/levelRequest';
 import { Home } from '../docks/Home';
+import { MapShown } from '../docks/MapShown';
 import { useShell } from '../shell/shellStore';
 import { UnitModels } from './UnitModels';
 import { catalogModel, useAutoLevel } from './autoLevel';
@@ -263,7 +264,8 @@ export function CatalogSection({ loadModel }: { loadModel: LoadModel }) {
       {/* The app's levels folder is not there (yet): where it looked, and how to pick another. */}
       {!index && server === false && inApp() && <NoMaps missing />}
       {games.length > 0 && (
-        <>
+        <div className="catalog-pick">
+          {docks && level && <MapShown />}
           <div className="field">
             <div className="label">
               <span>{t('catalog.game')}</span>
@@ -308,7 +310,7 @@ export function CatalogSection({ loadModel }: { loadModel: LoadModel }) {
             </button>
           </div>
           {map?.item.layouts && <div className="hint">{t('catalog.layouts')}</div>}
-        </>
+        </div>
       )}
       {server === false && !inApp() && (
         <div className="row">
