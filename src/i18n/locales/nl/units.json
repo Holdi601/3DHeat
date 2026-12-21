@@ -86,5 +86,10 @@
   "units.buildings.solid": "Massieve gebouwen",
   "units.buildings.solidTitle": "De gebouwen van het level massief, in hun eigen kleuren",
   "units.buildings.seeThrough": "Doorzichtig",
-  "units.buildings.seeThroughTitle": "De gebouwen als doorzichtige schillen, zoals de heatmap ze tekent, zodat je ziet wat erin zit"
+  "units.buildings.seeThroughTitle": "De gebouwen als doorzichtige schillen, zoals de heatmap ze tekent, zodat je ziet wat erin zit",
+  "units.roofs.title": "Roofs",
+  "units.roofs.open": "Open",
+  "units.roofs.openTitle": "Without what lies above the people: look into the rooms from above, and see people through walls and floors. Following someone, the level is open down to the floor they are on.",
+  "units.roofs.closed": "Closed",
+  "units.roofs.closedTitle": "The whole level, with its roofs; people only where they are in sight"
 }

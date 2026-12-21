@@ -1153,6 +1153,11 @@ export class WebgpuRenderer implements Renderer {
     sl.edges = job.edges && job.edges.length ? job.edges : null;
   }
 
+  /** Whether any of the level's or its tiles' geometry is still on its way: figures, atlases and plants do not count (`levelDamage.ts` waits for its tiles only). */
+  get geometryUploading(): boolean {
+    return this.tileQueue.length > 0 || this.levelIndices !== null || this.levelJobs.length > 0 || this.uploading.size > 0;
+  }
+
   /** Whether geometry is still on its way; the engine redraws the scene when it lands. */
   get uploadsPending(): boolean {
     return this.levelIndices !== null || this.levelJobs.length > 0 || this.uploading.size > 0 || this.textureUploads.length > 0 || this.tileQueue.length > 0 || (this.tracks?.uploading ?? false) || (this.figures?.uploading ?? false) || (this.plants?.pending ?? false);

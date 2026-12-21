@@ -48,7 +48,7 @@ The section's header shows the contour state: *every N m*, the contour spacing, 
 |---|---|---|---|
 | **Water** | on | the level has water | Lakes, rivers and the sea, drawn flat in a pale blue-grey: none of the terrain cues apply to a surface that is level by definition. |
 | **Water opacity** | 60% | Water is on | The coastline and the ground under the shallows show through translucent water. |
-| **Ground triangles** | 30% (0 for a textured level) | always | The terrain's own edges drawn over the shaded surface, fading out between 6% and 25% of the level's width from the camera. Shows how coarsely the ground was sampled and gives a slope something to judge distance on. Built on first use, which takes a moment on a large level. |
+| **Ground triangles** | 30% (0 for a textured level or one with more than 300,000 structure triangles) | always | The terrain's own edges drawn over the shaded surface, fading out between 6% and 25% of the level's width from the camera. Shows how coarsely the ground was sampled and gives a slope something to judge distance on. Built on first use, which takes a moment on a large level. |
 | **Ground as wireframe only** | off | always | Replaces the terrain surface with its edges. Fully schematic - it also gives up the shading, the contours and the occlusion, so *Ground triangles* is usually the better choice. |
 | **Ground texture** | on | the level has textures | Draws the ground in the textures the file carries (asphalt, verge, grass). The mesh lighting is applied gently on top, because the texture already carries its own fine relief. **Brightness** is the way to quieten it under the heat; Desaturate belongs to map images. |
 | **Captured colour** | off | the level has vertex colours | Shades the ground with the colour a scan captured instead of grey - a reconstructed road is otherwise indistinguishable from the verge. Engine exports carry none; when absent the panel says *This level carries no colour.* |
@@ -63,9 +63,9 @@ The **Structures** header shows the structure triangle count; the hint below say
 | **Wireframe edges** | on; off above 300,000 structure triangles or when textured | Deduplicated edges of the structures, one line per edge. |
 | **Edge opacity** | 50% | |
 | **Shell faces** | on | A faint surface with a bright Fresnel rim, so a building reads as a volume rather than a cage or a fog bank. Off, the structures hide no heat any more (the edges alone are a cage you look through): only what is drawn occludes. |
-| **Face opacity** | 25% (35% above 300,000 structure triangles, 100% textured) | 0-60% on the track, up to 100% with the handle. Keep it low: solid structures hide the data inside them. |
+| **Face opacity** | 25% (20% above 300,000 structure triangles, 100% textured) | 0-60% on the track, up to 100% with the handle. Keep it low: solid structures hide the data inside them. |
 | **Sharp edges** | on (off when textured) | Shades each triangle by its own normal, computed in the fragment shader from screen-space derivatives. Exported levels are welded and carry averaged normals, which round every box corner into "melted foil"; splitting every vertex to fix it would multiply the vertex buffer. Turn it off for a level whose curved surfaces matter more than its corners. |
-| **Structure tint** | Cyan | A colour picker and the presets **Cyan**, **Amber**, **Violet**, **White**. |
+| **Structure tint** | Cyan; a quiet grey above 300,000 structure triangles | A colour picker and the presets **Cyan**, **Amber**, **Violet**, **White**. |
 | **Show part classification (N)** | | Every part, its class and the reason; see [3D levels](model-levels.md#ground-structures-and-water). |
 
 ## Cutting the level

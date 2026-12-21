@@ -1389,6 +1389,11 @@ export class Webgl2Renderer implements Renderer {
   /** Tiles set but not yet made; see `flushTiles`. */
   private tileQueue: WorldTile[] = [];
 
+  /** Whether any of the level's or its tiles' geometry is still on its way: figures, atlases and plants do not count (`levelDamage.ts` waits for its tiles only). */
+  get geometryUploading(): boolean {
+    return this.tileQueue.length > 0 || this.levelIndices !== null || this.levelJobs.length > 0 || this.geometryPending.size > 0;
+  }
+
   /** Whether world tiles, a level's new indices or figure meshes are still on their way; the engine redraws the scene when they land. */
   get uploadsPending(): boolean {
     return this.tileQueue.length > 0 || this.levelIndices !== null || this.levelJobs.length > 0 || this.geometryPending.size > 0 || this.atlasUploads.length > 0 || (this.figures?.uploading ?? false) || (this.plants?.pending ?? false);

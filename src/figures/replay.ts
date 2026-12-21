@@ -18,6 +18,7 @@
 
 import { unitColumns, unitFigureAt, unitTypeText, type UnitColumns } from './unitFigures';
 import { unitsPerMetreOf } from '../data/worldUnits';
+import { PERSON_STRIDE } from '../render/peopleThrough';
 import { VertexBuffer } from '../race/geometry';
 import type { AttributeColumn, Dataset } from '../state/types';
 import { lookSkin, type SkinRef } from './skinLayout';
@@ -283,6 +284,9 @@ export class FigureReplay {
    * stand-in a pack model is drawn as until it is here (what lies on a figure, its hit marks, waits for that).
    */
   readonly placed: { box: number; row: number; kind: string; fr: Frame3; scale: number; min: Vec3; max: Vec3; shown: boolean }[] = [];
+  /** The living people of the last build, for their shapes behind walls (`render/peopleThrough.ts`: PERSON_STRIDE numbers each). */
+  peopleDrawn = new Float32Array(0);
+  peopleCount = 0;
   /** Per box of the last build, its figure ('' for none) - which are weapons, for their smoke. */
   kindsDrawn: string[] = [];
   /**
@@ -360,6 +364,16 @@ export class FigureReplay {
   private packStamp = -1;
   private choiceStamp = -1;
 
+
+  private notePerson(at: ArrayLike<number>, scale: number, colour: ArrayLike<number>, alpha: number): void {
+    const o = this.peopleCount++ * PERSON_STRIDE;
+    if (this.peopleDrawn.length < o + PERSON_STRIDE) {
+      const next = new Float32Array(Math.max(16 * PERSON_STRIDE, this.peopleDrawn.length * 2));
+      next.set(this.peopleDrawn);
+      this.peopleDrawn = next;
+    }
+    this.peopleDrawn.set([at[0], at[1], at[2], scale, colour[0], colour[1], colour[2], alpha], o);
+  }
 
   private attach(d: Dataset): void {
     this.dataset = d;
@@ -971,6 +985,7 @@ export class FigureReplay {
     this.drawnScale.clear();
     this.drawnLength.clear();
     this.placed.length = 0;
+    this.peopleCount = 0;
     this.kindsDrawn.length = count;
     if (this.rest.length < cubes.length) this.rest = new Float32Array(cubes.length);
     this.restCount = 0;
@@ -1176,6 +1191,7 @@ export class FigureReplay {
           this.batches.add(m, { ...rf, o: at }, scale, team, alpha, 0, slot, this.lookOf(m.skin, row));
         }
       }
+      if (!dead && !this.cpuPlace && CATALOG[kind!]?.domain === 'person') this.notePerson(fr.o, scale, shown, alpha);
       this.placed.push({ box: i, row, kind: kind!, fr, scale, min: t.min, max: t.max, shown: !this.interim.has(kind!) });
     }
     // A close-quarters table's placed gadgets, each from its own rows until its round ends.

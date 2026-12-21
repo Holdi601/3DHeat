@@ -86,5 +86,10 @@
   "units.buildings.solid": "Massive bygninger",
   "units.buildings.solidTitle": "Banens bygninger massive, i sine egne farger",
   "units.buildings.seeThrough": "Gjennomsiktige",
-  "units.buildings.seeThroughTitle": "Bygningene som gjennomsiktige skall, slik varmekartet tegner dem, så du ser hva som er inni"
+  "units.buildings.seeThroughTitle": "Bygningene som gjennomsiktige skall, slik varmekartet tegner dem, så du ser hva som er inni",
+  "units.roofs.title": "Roofs",
+  "units.roofs.open": "Open",
+  "units.roofs.openTitle": "Without what lies above the people: look into the rooms from above, and see people through walls and floors. Following someone, the level is open down to the floor they are on.",
+  "units.roofs.closed": "Closed",
+  "units.roofs.closedTitle": "The whole level, with its roofs; people only where they are in sight"
 }

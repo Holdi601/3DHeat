@@ -206,6 +206,8 @@ interface Saved {
   limits: AltitudeLimits;
   /** The match replay's buildings, where the level paints them: solid in their colours, or see-through shells as the heat views draw them. */
   buildings: 'solid' | 'seeThrough';
+  /** The match replay's indoor levels: open, without what lies above the people (`render/openRoofs.ts`) and people seen through walls, or whole. */
+  roofs: 'open' | 'closed';
   /** The tactical display look (`render/tacticalLook.ts`): off unless asked. */
   look: TacticalLook;
   /** Engagement ranges (`ranges/`): off unless asked. */
@@ -239,6 +241,7 @@ function saved(): Saved {
     geo: DEFAULT_GEO,
     limits: DEFAULT_LIMITS,
     buildings: 'solid',
+    roofs: 'open',
     look: DEFAULT_LOOK,
     ranges: DEFAULT_RANGES,
   };
@@ -270,6 +273,7 @@ function saved(): Saved {
       geo: readGeo(v.geo),
       limits: readLimits(v.limits),
       buildings: v.buildings === 'seeThrough' ? 'seeThrough' : 'solid',
+      roofs: v.roofs === 'closed' ? 'closed' : 'open',
       look: readLook(v.look),
       ranges: readRanges(v.ranges),
     };
@@ -465,6 +469,7 @@ export const useReplayStore = create<ReplayState>((set, get) => {
       geo: s.geo,
       limits: s.limits,
       buildings: s.buildings,
+      roofs: s.roofs,
       look: s.look,
       ranges: s.ranges,
     });

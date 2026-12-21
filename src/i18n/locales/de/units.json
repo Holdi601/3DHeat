@@ -86,5 +86,10 @@
   "units.buildings.solid": "Massive Gebäude",
   "units.buildings.solidTitle": "Die Gebäude des Levels massiv, in ihren eigenen Farben",
   "units.buildings.seeThrough": "Durchsichtig",
-  "units.buildings.seeThroughTitle": "Die Gebäude als durchsichtige Hüllen, wie die Heatmap sie zeichnet, damit man sieht, was drin ist"
+  "units.buildings.seeThroughTitle": "Die Gebäude als durchsichtige Hüllen, wie die Heatmap sie zeichnet, damit man sieht, was drin ist",
+  "units.roofs.title": "Dächer",
+  "units.roofs.open": "Offen",
+  "units.roofs.openTitle": "Ohne das, was über den Personen liegt: von oben in die Räume sehen, und Personen durch Wände und Böden sehen. Folgt man jemandem, ist das Level bis zu dessen Stockwerk offen.",
+  "units.roofs.closed": "Geschlossen",
+  "units.roofs.closedTitle": "Das ganze Level mit seinen Dächern; Personen nur dort, wo sie zu sehen sind"
 }

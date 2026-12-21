@@ -11,6 +11,7 @@ interface Row {
   event?: string;
   alive?: number;
   health?: number;
+  round?: string;
 }
 
 function dataset(rows: Row[], persons: number): Dataset {
@@ -22,6 +23,10 @@ function dataset(rows: Row[], persons: number): Dataset {
   ];
   if (rows.some((r) => r.alive !== undefined)) attrs.push({ name: 'alive', kind: 'number', data: Float32Array.from(rows, (r) => r.alive ?? NaN), min: 0, max: 1 });
   if (rows.some((r) => r.health !== undefined)) attrs.push({ name: 'health', kind: 'number', data: Float32Array.from(rows, (r) => r.health ?? NaN), min: 0, max: 100 });
+  if (rows.some((r) => r.round !== undefined)) {
+    const rounds = [...new Set(rows.map((r) => r.round ?? ''))];
+    attrs.push({ name: 'round', kind: 'category', data: Uint32Array.from(rows, (r) => rounds.indexOf(r.round ?? '')), min: 0, max: rounds.length - 1, categories: rounds });
+  }
   return {
     id: 'deaths',
     name: 'deaths',
@@ -45,6 +50,20 @@ function dataset(rows: Row[], persons: number): Dataset {
 }
 
 describe('deaths', () => {
+  it('ends a death with the round where the data never says who is back (Siege: black wrecks to the end of the match)', () => {
+    const rows: Row[] = [];
+    for (let t = 0; t <= 30; t++) rows.push({ p: 0, t, round: t < 10 ? '1' : t < 20 ? '2' : '3' });
+    rows.push({ p: 0, t: 5, event: 'death', round: '1' });
+    rows.push({ p: 0, t: 15, event: 'death', round: '2' });
+    const e = deathsOf(dataset(rows, 1));
+    expect([4, 7, 12, 17, 25].map((t) => deadAt(e, 0, t))).toEqual([false, true, false, true, false]);
+    // Both deaths count, and none as a repeat of the first.
+    const d = dataset(rows, 1);
+    const ghost = ghostRows(d)!;
+    const event = d.attrs[0];
+    expect([...event.data].map((v, r) => [event.categories![v], ghost[r]]).filter(([c]) => c === 'death')).toEqual([['death', 0], ['death', 0]]);
+  });
+
   it('reads a wreck from the alive column until its rows end', () => {
     const rows: Row[] = [];
     for (let t = 0; t <= 20; t++) rows.push({ p: 0, t, alive: t < 8 ? 1 : 0 });

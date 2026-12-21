@@ -86,5 +86,10 @@
   "units.buildings.solid": "Plné budovy",
   "units.buildings.solidTitle": "Budovy úrovne plné, vo vlastných farbách",
   "units.buildings.seeThrough": "Priehľadné",
-  "units.buildings.seeThroughTitle": "Budovy ako priehľadné škrupiny, ako ich kreslí heatmapa, aby bolo vidieť, čo je vnútri"
+  "units.buildings.seeThroughTitle": "Budovy ako priehľadné škrupiny, ako ich kreslí heatmapa, aby bolo vidieť, čo je vnútri",
+  "units.roofs.title": "Roofs",
+  "units.roofs.open": "Open",
+  "units.roofs.openTitle": "Without what lies above the people: look into the rooms from above, and see people through walls and floors. Following someone, the level is open down to the floor they are on.",
+  "units.roofs.closed": "Closed",
+  "units.roofs.closedTitle": "The whole level, with its roofs; people only where they are in sight"
 }

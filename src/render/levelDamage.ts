@@ -488,14 +488,25 @@ export class LevelDamage {
   }
 }
 
-/** What stands on the level at `t`, as instances of its panels; positions relative to `origin`. Returns how many. */
-export function drawFits(changes: LevelChanges, t: number, batches: InstanceBatches, origin?: ArrayLike<number>, scale = 1): number {
+/**
+ * Whether the level's geometry is still being sent. Not whether anything is: with a game's unit models arriving for a
+ * minute, holes and torn walls waited for the last of them.
+ */
+export function geometryBusy(renderer: object): boolean {
+  const r = renderer as { geometryUploading?: boolean; uploadsPending?: boolean };
+  return r.geometryUploading ?? r.uploadsPending ?? false;
+}
+
+/** What stands on the level at `t`, as instances of its panels; positions relative to `origin`, none that stands wholly over `under` (a level cut there, `openRoofs.ts`). Returns how many. */
+export function drawFits(changes: LevelChanges, t: number, batches: InstanceBatches, origin?: ArrayLike<number>, scale = 1, under = Infinity): number {
   const round = roundAt(changes, t);
   if (!round) return 0;
   let n = 0;
   for (const f of round.fits) {
     if (f.t > t || f.down <= t) continue;
     const o = f.p;
+    // Its lowest corner: a barricade's own origin is not always at its foot.
+    if (o[1] + Math.min(f.along[1] * f.size[0], f.along[1] * f.size[2]) + Math.min(f.up[1] * f.size[1], f.up[1] * f.size[3]) > under) continue;
     const fr = { o: (origin ? [o[0] - origin[0], o[1] - origin[1], o[2] - origin[2]] : [...o]) as [number, number, number], f: f.along, u: f.up, r: cross(f.along, f.up) };
     batches.add(fitMesh(f, countBy(f.holes, t)), fr, scale, [1, 1, 1]);
     n++;

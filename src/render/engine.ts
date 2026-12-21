@@ -9,7 +9,9 @@ import { playbackRange } from '../data/sessions';
 import { arrayCurve, type KeptTrails } from './native/keptTrails';
 import { SampleCurves } from './sampleTrailCurve';
 import { sliceBudget, sliceFrame, sliceFrameEnd, slicePending } from '../data/slices';
-import { sliceDrawFor } from './subjectCut';
+import { easeCut, sliceDrawFor } from './subjectCut';
+import { linesUnder, roofCut, roofsCanOpen } from './openRoofs';
+import { peopleTriangles } from './peopleThrough';
 import { boxesSteps } from './gpuTracks/near';
 import { warmSymbolAtlas } from './symbols/atlas';
 import { CUBE_STRIDE, TrackCursor } from '../data/tracks';
@@ -57,7 +59,7 @@ import { useMatchStore } from '../state/matchStore';
 import { useObjectivesStore } from '../state/objectivesStore';
 import { useLevelDamage, wantLevelChanges } from '../state/levelDamageStore';
 import type { LevelChanges } from '../world/levelChanges';
-import { drawFits, LevelDamage } from './levelDamage';
+import { drawFits, geometryBusy, LevelDamage } from './levelDamage';
 import { wantObjectives, wantTimeline } from '../state/objectivesLazy';
 import { objectivesOfOneMode, toWorld, type Objective } from '../match/objectives';
 import { replayTeamIndex, sessionOfMatch, teamPointsOf, teamsBySpawns } from '../data/teamSpawns';
@@ -968,6 +970,13 @@ export class Engine {
    * none. Set each frame by the caster's camera (ui/insights/CasterCinema.tsx).
    */
   subjectCut: number | null = null;
+  /** The match replay's open roofs (`openRoofs.ts`): the height the level is cut at now, world units, or null. */
+  private roofsAt: number | null = null;
+  /** The hole outlines under that height, and what they were made of. */
+  private rimsUnder: { of: Float32Array; y: number; lines: { data: Float32Array; count: number } | null } | null = null;
+  /** The people behind walls (`peopleThrough.ts`), with the objectives' triangles before them: two arrays in turn, since the renderers know an array by its identity. */
+  private throughTris: [Float32Array, Float32Array] = [new Float32Array(0), new Float32Array(0)];
+  private throughCount = 0;
   /** Seconds of data still to make up while playing (a session member behind or ahead of the others), a little a frame. */
   catchUp = 0;
   /**
@@ -3615,7 +3624,7 @@ export class Engine {
     }
     const d = this.damageNow;
     const timed = !!d && s.mode === 'team' && s.timeline.mode !== 'all';
-    if (this.damage.update(s.level, d?.changes ?? null, d && timed ? this.playhead + d.offset : null, (renderer as { uploadsPending?: boolean }).uploadsPending ?? false)) this.invalidate(2);
+    if (this.damage.update(s.level, d?.changes ?? null, d && timed ? this.playhead + d.offset : null, geometryBusy(renderer))) this.invalidate(2);
     if (store.cut !== this.damage.active || store.shown !== (d?.changes.match ?? null)) useLevelDamage.setState({ cut: this.damage.active, shown: d?.changes.match ?? null, offset: d?.offset ?? 0 });
   }
 
@@ -3633,9 +3642,56 @@ export class Engine {
   }
 
   /** The objectives' vertices (`from` to `to` of `data`) at a fraction of their alpha, to draw over the picture. */
+  /** The hole outlines not over the open roofs' cut, made anew when the cut has moved half a metre. */
+  private rimsInSight(): { data: Float32Array; count: number } | null {
+    const rims = this.damage.rims;
+    if (!rims || this.roofsAt === null) return rims;
+    const y = Math.round(this.roofsAt * 2) / 2;
+    if (this.rimsUnder?.of !== rims.data || this.rimsUnder.y !== y) this.rimsUnder = { of: rims.data, y, lines: linesUnder(rims, y) };
+    return this.rimsUnder.lines;
+  }
+
+  /**
+   * The match replay's open roofs, brought to where they belong this frame: over the floor of the one followed, else
+   * over the highest floor the recording uses (`openRoofs.ts`). Not through someone's own eyes, nor on the race,
+   * vehicle and board tabs.
+   */
+  private stepRoofs(s: ReturnType<typeof snapshot>, on: boolean, dt: number): void {
+    const was = this.roofsAt;
+    const r = useReplayStore.getState();
+    let next: number | null = null;
+    if (on && this.dataset && r.roofs === 'open' && !(r.follow !== null && r.followMode === 'cockpit')) {
+      const units = unitsPerMetre(this.dataset);
+      if (roofsCanOpen(s.level, this.dataset, units)) {
+        const tr = r.follow !== null ? this.liveTracks.find((x) => x.person === r.follow) : undefined;
+        next = easeCut(was, roofCut(this.dataset, units, tr ? tr.y : null), dt, units);
+        if (next !== null && was !== null && Math.abs(next - was) < 0.002 * units) next = was;
+      }
+    }
+    if (next === was) return;
+    this.roofsAt = next;
+    this.invalidate(2);
+  }
+
+  /** The people of this frame's figures behind the level's walls, after the objectives' own triangles; null for none. */
+  private peopleBehind(s: ReturnType<typeof snapshot>, under: { data: Float32Array; count: number } | null): { data: Float32Array; count: number } | null {
+    const fr = this.figureReplay;
+    // A battle's zones are tens of thousands of points kept on the GPU: not copied every frame for this.
+    if (!this.figureBatches || !fr.peopleCount || (under?.count ?? 0) > 30_000 || !this.dataset || !roofsCanOpen(s.level, this.dataset, unitsPerMetre(this.dataset))) return null;
+    const r = useReplayStore.getState();
+    if (r.roofs !== 'open' || (r.follow !== null && r.followMode === 'cockpit')) return null;
+    const k = this.throughCount++ & 1;
+    const from = under?.count ?? 0;
+    if (this.throughTris[k].length < from * 7) this.throughTris[k] = new Float32Array(from * 14);
+    if (under) this.throughTris[k].set(under.data.subarray(0, from * 7));
+    const out = peopleTriangles(fr.peopleDrawn, fr.peopleCount, this.camPos, this.camFwd, this.camera.projection !== 'perspective', this.throughTris[k], from);
+    this.throughTris[k] = out.data;
+    return out;
+  }
+
   /** The top lines that change on a click, not a frame: the renderer uploads them only when their version moves. */
   private staticTop(): { data: Float32Array; count: number; version: number } | null {
-    const rims = this.damageNow ? this.damage.rims : null;
+    const rims = this.damageNow ? this.rimsInSight() : null;
     const lines = withSuspicionLines(withInsightLines(withManeuverLines(withPlaceLines(rims))));
     const c = this.staticTopCache;
     if ((lines?.data ?? null) === c.lines) return c.out;
@@ -3914,10 +3970,13 @@ export class Engine {
     const fwd = { x: this.camFwd[0], y: this.camFwd[1], z: this.camFwd[2] };
     const sliceHides = sl.enabled && sl.outsideOpacity <= 0.02;
     const axis = sl.axis === 'x' ? 0 : sl.axis === 'y' ? 1 : 2;
+    // The caster's cut and the open roofs, which a slice of the viewer's own replaces.
+    const cutAt = sl.enabled ? null : (this.subjectCut ?? this.roofsAt);
     const cullHides = hs.cullGeometry && (hs.cullNear > 0 || hs.cullFar > 0);
     const accept =
-      sliceHides || cullHides
+      sliceHides || cullHides || cutAt !== null
         ? (x: number, y: number, z: number) => {
+            if (cutAt !== null && y > cutAt) return false;
             if (sliceHides) {
               const v = axis === 0 ? x : axis === 1 ? y : z;
               if (v < sl.center - sl.thickness * 0.5 || v > sl.center + sl.thickness * 0.5) return false;
@@ -4376,6 +4435,7 @@ export class Engine {
     // The vehicle heatmap too: its own scene, one figure, no heat of the data and no level.
     const vehicleTab = race.tab === 'vehicle';
     const raceTab = race.tab === 'race' || boardTab || vehicleTab;
+    this.stepRoofs(s, s.mode === 'team' && !raceTab, dt);
     if (raceTab !== this.raceWasTab) {
       this.raceWasTab = raceTab;
       this.chase = null;
@@ -5389,7 +5449,7 @@ export class Engine {
           exact: motion ? this.motion.exact : undefined,
           origin: this.originArr,
           session: s.team.session,
-          ...(damage ? { extra: (b: InstanceBatches) => void drawFits(damage.changes, cursorAt + damage.offset, b, this.originArr, units) } : {}),
+          ...(damage ? { extra: (b: InstanceBatches) => void drawFits(damage.changes, cursorAt + damage.offset, b, this.originArr, units, this.roofsAt ?? Infinity) } : {}),
         };
         // The session members watching as video, each from its own camera (`memberFigures.ts`); this view's build last.
         const memberCams = renderer.memberCameras?.() ?? [];
@@ -5620,6 +5680,9 @@ export class Engine {
     // In the replay every objective mark goes under the units, none over the picture (`FrameParams.objectivesUnder`).
     const objectivesUnder =
       !raceBuilt && s.mode === 'team' && objectiveSrc.length ? { lines: this.objectiveTop?.data ?? null, lineCount: this.objectiveTop?.count ?? 0 } : null;
+    // The people walls and floors hide, with them (`peopleThrough.ts`).
+    const through = !raceBuilt && !raceTab && s.mode === 'team' ? this.peopleBehind(s, objectivesUnder ? this.objectiveTopTris : null) : null;
+    const underAll = objectivesUnder ?? (through ? { lines: null, lineCount: 0 } : null);
     if (raceBuilt) {
       plan = EMPTY_PLAN;
       submitted = 0;
@@ -6049,7 +6112,7 @@ export class Engine {
       topVerts: this.directions.top(objectivesUnder ? null : this.objectiveTop)?.data ?? null,
       topVertCount: this.directions.top(objectivesUnder ? null : this.objectiveTop)?.count ?? 0,
       topStatic: this.staticTop(),
-      topTris: this.objectiveTopTris?.data ?? null,
+      topTris: (through ?? this.objectiveTopTris)?.data ?? null,
       groundTris: objGround?.data ?? null,
       spawnMarks: spawnDraw,
       objectiveZones:
@@ -6057,8 +6120,8 @@ export class Engine {
           ? { ...this.objectiveDraw.zones, ground: s.mode === 'team', xray: s.mode === 'team' ? OBJECTIVE_XRAY : 1 }
           : null,
       groundTriCount: objGround?.count ?? 0,
-      objectivesUnder,
-      topTriCount: this.objectiveTopTris?.count ?? 0,
+      objectivesUnder: underAll,
+      topTriCount: (through ?? this.objectiveTopTris)?.count ?? 0,
       direction,
       level: vehicleTab ? null : lookOn ? tacticalLevel(buildLevelDraw(s.level, this.levelDrawBias())) : buildLevelDraw(s.level, this.levelDrawBias()),
       terrain: vehicleTab ? null : this.terrainFrame(s.level),
@@ -6080,7 +6143,7 @@ export class Engine {
       near: this.camera.camera.near,
       far: this.camera.camera.far,
       // The viewer's slice, else the caster's cut over the units it films (`subjectCut.ts`).
-      slice: sliceDrawFor(s.slice, raceTab ? null : this.subjectCut),
+      slice: sliceDrawFor(s.slice, raceTab ? null : (this.subjectCut ?? this.roofsAt)),
       volumes: volumeDraw,
       // Where the volumes cut the level: in every mode, the race tab aside.
       volumeContours: raceTab ? null : volumeContourDraw(useVolumeStore.getState().volumes),

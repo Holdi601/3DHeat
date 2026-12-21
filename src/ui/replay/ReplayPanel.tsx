@@ -3,7 +3,8 @@ import { Check, Section, Segmented, Slider } from '../controls';
 import { TrackGraph } from './TrackGraph';
 import { useStore } from '../../state/store';
 import { FOLLOW_MODES, LABEL_CATEGORIES, labelFieldsFor, useReplayStore, type FollowMode, type LabelCategory } from '../../state/replayStore';
-import { dropLinesOn } from './replayData';
+import { dropLinesOn, unitsPerMetre } from './replayData';
+import { roofsCanOpen } from '../../render/openRoofs';
 import { datasetFields, inFieldOrder } from './fields';
 import { FieldPicker } from './FieldPicker';
 import { personAt, vehicleOf, unitsSteps } from './units';
@@ -60,6 +61,8 @@ function FigurePanel() {
   const dataset = useStore((s) => s.dataset);
   const buildings = useReplayStore((s) => s.buildings);
   const painted = useStore((s) => s.level?.kind === 'model' && s.level.structureColours === true);
+  const roofs = useReplayStore((s) => s.roofs);
+  const rooms = useStore((s) => !!s.dataset && roofsCanOpen(s.level, s.dataset, unitsPerMetre(s.dataset)));
   if (!dataset) return null;
   return (
     <Section title={t('units.figures.title')} defaultOpen>
@@ -79,6 +82,21 @@ function FigurePanel() {
               useReplayStore.getState().patchSaved({ buildings: v });
               applyBuildings(v === 'solid');
             }}
+          />
+        </div>
+      )}
+      {rooms && (
+        <div className="field">
+          <div className="label">
+            <span>{t('units.roofs.title')}</span>
+          </div>
+          <Segmented<'open' | 'closed'>
+            value={roofs}
+            options={[
+              { value: 'open', label: t('units.roofs.open'), title: t('units.roofs.openTitle') },
+              { value: 'closed', label: t('units.roofs.closed'), title: t('units.roofs.closedTitle') },
+            ]}
+            onChange={(v) => useReplayStore.getState().patchSaved({ roofs: v })}
           />
         </div>
       )}

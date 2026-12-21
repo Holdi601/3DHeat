@@ -11,7 +11,11 @@
  * - an event row at the thing itself whose label is a death (`death`,
  *   `dead`, `killed`, `destroyed`; ACMI's Destroyed), ended by a spawn-like
  *   event (`spawn`, `respawn`, `revive`) or by an alive or healthy row more
- *   than `SETTLE` seconds later. Removal ends the thing itself
+ *   than `SETTLE` seconds later;
+ * - where the data counts rounds (`round`), a death lasts until the person's
+ *   first row of another round: Siege's recordings say who died and never who
+ *   is back, so everyone was a black wreck from their first death to the
+ *   match's end. Removal ends the thing itself
  *   (`despawn.ts`), so a wreck shows until its unit is gone.
  */
 
@@ -24,6 +28,7 @@ import { sliced, type SliceJob } from './slices';
 export const DEATH_EVENT = /^(death|dead|died|killed|destroyed|player_death|hasbeendestroyed)$/i;
 export const REVIVE_EVENT = /^(spawn(ed)?|respawn(ed)?|revived?|resurrect(ed)?)$/i;
 const ALIVE_COLUMN = /^(alive|is_?alive)$/i;
+const ROUND_COLUMN = /^round$/i;
 const HEALTH_COLUMN = /^(health|hp|hit_?points)$/i;
 /** Seconds after a death in which an alive row does not count: a sample taken the same moment as the death. */
 export const SETTLE = 0.1;
@@ -99,6 +104,7 @@ export function* deathsSteps(d: Dataset): Generator<void, Deaths, void> {
   const none: Deaths = { start: new Int32Array(persons + 1), from: new Float64Array(0), to: new Float64Array(0), any: false };
   const alive = d.attrs.find((a) => ALIVE_COLUMN.test(a.name.trim())) ?? null;
   const health = d.attrs.find((a) => a.kind === 'number' && HEALTH_COLUMN.test(a.name.trim())) ?? null;
+  const round = d.attrs.find((a) => ROUND_COLUMN.test(a.name.trim())) ?? null;
   const ev = d.attrs.find((a) => a.kind === 'category' && a.categories && /^events?$/i.test(a.name.trim())) ?? null;
   const death = ev ? ev.categories!.map((c) => DEATH_EVENT.test(c.trim())) : null;
   const revive = ev ? ev.categories!.map((c) => REVIVE_EVENT.test(c.trim())) : null;
@@ -115,12 +121,16 @@ export function* deathsSteps(d: Dataset): Generator<void, Deaths, void> {
   const { own, ids } = positionRows(d);
   const evIds = ev ? (ev.data as Uint32Array) : null;
   const aliveAt = alive ? reader(alive) : null;
+  // The round a row is of, a number or its label's place in the list; NaN for none.
+  const roundIds = round?.data ?? null;
+  const roundAt = roundIds ? (r: number) => (round!.kind === 'category' && !(round!.categories?.[roundIds[r]] ?? '').trim() ? NaN : roundIds[r]) : null;
   const P: number[] = [];
   const F: number[] = [];
   const T: number[] = [];
   let done = 0;
   for (let p = 0; p < persons; p++) {
     let since = NaN;
+    let diedIn = NaN;
     for (let k = idx.start[p]; k < idx.start[p + 1]; k++) {
       // A step is rows, not people: one person of a hundred matches (a player's name across them) is
       // millions of rows, and a step of them all took 39 ms of a frame (FB12-D1, 165 CS2 matches).
@@ -134,8 +144,11 @@ export function* deathsSteps(d: Dataset): Generator<void, Deaths, void> {
       let state = aliveAt ? aliveAt(r) : NaN;
       if (Number.isNaN(state) && health && (!own || !ids || own[ids[r]])) state = health.data[r];
       if (Number.isNaN(since)) {
-        if ((death && e >= 0 && death[e]) || state <= 0) since = t;
-      } else if ((revive && e >= 0 && revive[e]) || (state > 0 && t > since + SETTLE)) {
+        if ((death && e >= 0 && death[e]) || state <= 0) {
+          since = t;
+          diedIn = roundAt ? roundAt(r) : NaN;
+        }
+      } else if ((revive && e >= 0 && revive[e]) || (state > 0 && t > since + SETTLE) || (roundAt && !(state <= 0) && t > since + SETTLE && Math.abs(roundAt(r) - diedIn) > 0)) {
         P.push(p);
         F.push(since);
         T.push(t);

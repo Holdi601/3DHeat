@@ -51,6 +51,7 @@ Figures replace boxes for every unit whose name or type is known (see [Figures](
 | **Hits on units** | on | Marks where shots struck (below). **Hits stay**: 1 to 300 seconds, or **Whole life**. **Floating markers**: marks drawn above the surface. **Hit mark size**: your own size for the marks, 0.25x to 20x the calibre (default 1x); only for you. |
 | **Aim and turret lines** | off | Dashed: where the player looks; solid: where the gun points. |
 | **Buildings** | solid | Solid or see-through buildings, when the level paints them. |
+| **Roofs** | open | On an indoor level drawn see-through (Rainbow Six Siege, Deadlock). *Open*: the level is not drawn above the head of someone standing on the highest floor much used, so you look into the rooms from above; following someone, it is open down to the floor they are on. People behind walls and floors show as shapes in their team's colour. *Closed*: the whole level, and people only where they are in sight. A [slice](slice.md) you set yourself takes its place; nothing is opened in the cockpit view, where you see what the player saw. |
 
 ### Out of sight (fog of war)
 

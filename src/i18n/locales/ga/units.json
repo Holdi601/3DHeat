@@ -86,5 +86,10 @@
   "units.buildings.solid": "Foirgnimh sholadacha",
   "units.buildings.solidTitle": "Foirgnimh an leibhéil soladach, ina ndathanna féin",
   "units.buildings.seeThrough": "Trédhearcach",
-  "units.buildings.seeThroughTitle": "Na foirgnimh mar bhlaoscanna trédhearcacha, mar a tharraingíonn an léarscáil teasa iad, ionas go bhfeictear a bhfuil istigh"
+  "units.buildings.seeThroughTitle": "Na foirgnimh mar bhlaoscanna trédhearcacha, mar a tharraingíonn an léarscáil teasa iad, ionas go bhfeictear a bhfuil istigh",
+  "units.roofs.title": "Roofs",
+  "units.roofs.open": "Open",
+  "units.roofs.openTitle": "Without what lies above the people: look into the rooms from above, and see people through walls and floors. Following someone, the level is open down to the floor they are on.",
+  "units.roofs.closed": "Closed",
+  "units.roofs.closedTitle": "The whole level, with its roofs; people only where they are in sight"
 }

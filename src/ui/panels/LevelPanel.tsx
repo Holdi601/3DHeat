@@ -193,12 +193,15 @@ export function modelLevelFrom(name: string, m: LoadedModel): ModelLevel {
     //
     // Off under a texture, which already shows the ground at 25 cm a pixel and
     // has no need of the sampling grid to read as ground.
-    groundWireOpacity: m.uvs && m.atlas ? 0 : 0.3,
+    //
+    // Off with very many structures too: floors and roofs of a level of rooms
+    // are ground, and their edges were a white noise over the people.
+    groundWireOpacity: dense || (m.uvs && m.atlas) ? 0 : 0.3,
     ...STRUCTURE_DEFAULTS,
-    showStructureWire: !dense,
-    // A denser model also wants a little more body, since the edges that used to
-    // define its shapes are gone.
-    structureOpacity: dense ? 0.35 : STRUCTURE_DEFAULTS.structureOpacity,
+    // A level of very many structures without colours of its own: a quiet grey
+    // without edges, as one with them see-through (`buildings.ts`). In the cyan
+    // of a few boxes every wall lay over the people (Siege, Deadlock).
+    ...(dense ? buildingsLook(false, true) : {}),
     // Structures that came with their own textures - an extracted track's
     // kerbs, barriers and tyre walls - start solid and in them, with the file's
     // own normals: they are the edges of the road, not buildings to see into.

@@ -98,5 +98,7 @@ describe('posture', () => {
     expect(draw(1, 1.05)).toBe(2);
     expect(fr.kindsDrawn[0]).toBe('soldier-prone');
     expect(draw(1, 1.5)).toBe(1);
+    // One person, noted once for their shape behind walls (`render/peopleThrough.ts`), not once a stance.
+    expect(fr.peopleCount).toBe(1);
   });
 });

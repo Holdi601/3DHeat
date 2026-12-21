@@ -86,5 +86,10 @@
   "units.buildings.solid": "Edificis sòlids",
   "units.buildings.solidTitle": "Els edificis del nivell sòlids, amb els seus propis colors",
   "units.buildings.seeThrough": "Transparents",
-  "units.buildings.seeThroughTitle": "Els edificis com a closques transparents, com els dibuixa el mapa de calor, perquè es vegi el que hi ha a dins"
+  "units.buildings.seeThroughTitle": "Els edificis com a closques transparents, com els dibuixa el mapa de calor, perquè es vegi el que hi ha a dins",
+  "units.roofs.title": "Roofs",
+  "units.roofs.open": "Open",
+  "units.roofs.openTitle": "Without what lies above the people: look into the rooms from above, and see people through walls and floors. Following someone, the level is open down to the floor they are on.",
+  "units.roofs.closed": "Closed",
+  "units.roofs.closedTitle": "The whole level, with its roofs; people only where they are in sight"
 }

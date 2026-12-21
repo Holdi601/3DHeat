@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { breakableId, breakableRanges } from '../data/breakables';
 import { InstanceBatches } from '../figures/instances';
 import { changesBy, parseLevelChanges } from '../world/levelChanges';
-import { drawFits, LevelDamage, RIM_COLOUR } from './levelDamage';
+import { drawFits, geometryBusy, LevelDamage, RIM_COLOUR } from './levelDamage';
 import type { ModelLevel } from './level';
 import { cutMesh } from './meshCut';
 
@@ -290,5 +290,26 @@ describe('the struck parts of the level', () => {
     while (d.update(l, other, 11, false));
     expect(d.drawn(l)).toBe(l);
     expect(d.active).toBe(false);
+  });
+});
+
+describe("what the holes wait for", () => {
+  it("is the level's geometry, not a pack's unit models still arriving", () => {
+    expect(geometryBusy({ uploadsPending: true, geometryUploading: false })).toBe(false);
+    expect(geometryBusy({ uploadsPending: true, geometryUploading: true })).toBe(true);
+    // A renderer that does not tell them apart: everything counts.
+    expect(geometryBusy({ uploadsPending: true })).toBe(true);
+    expect(geometryBusy({})).toBe(false);
+  });
+
+  it('leaves out panels standing over a cut level', () => {
+    // `drawFits` with `under`: a panel whose foot is above the cut is not drawn.
+    const c = { match: 'm', rounds: [{ round: 1, start: 0, end: 100, parts: new Map(), fits: [{ what: 'wall', t: 1, down: Infinity, p: [0, 4, 0], along: [1, 0, 0], up: [0, 1, 0], size: [0, 0, 1, 2], holes: [] }], times: new Float64Array(0) }] } as unknown as Parameters<typeof drawFits>[0];
+    const b = new InstanceBatches();
+    expect(drawFits(c, 5, b, undefined, 1, 3)).toBe(0);
+    expect(drawFits(c, 5, b, undefined, 1, 6)).toBe(1);
+    // Its origin at its top, over the cut, its foot under it: a barricade in a window of the floor looked into.
+    Object.assign(c.rounds[0].fits[0], { p: [0, 6.5, 0], size: [-0.5, -2.2, 0.5, 0] });
+    expect(drawFits(c, 5, b, undefined, 1, 6)).toBe(1);
   });
 });
