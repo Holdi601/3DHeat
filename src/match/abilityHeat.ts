@@ -11,7 +11,7 @@ import { dataToWorld } from '../render/pose';
 import { deriveFrom } from '../state/lineage';
 import type { Dataset } from '../state/types';
 import { SHOWN_KINDS } from './abilityShown';
-import { abilityUses, type Use } from './abilityUses';
+import { abilityUses, placeOf, type Use } from './abilityUses';
 
 export type Hit = 'hero' | 'unit' | 'none';
 export type Place = 'cast' | 'landed';
@@ -20,7 +20,7 @@ export type Place = 'cast' | 'landed';
 export const HIT_S = 3;
 const SLACK_S = 0.05;
 
-export interface Cast extends Use {
+export interface Cast extends Omit<Use, 'at'> {
   hit: Hit;
   /** Where it landed, in the view's coordinates; null: the table names no point. */
   at: [number, number, number] | null;
@@ -78,7 +78,10 @@ export function castsOf(d: Dataset): Cast[] {
     if (p && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z)) {
       const w = dataToWorld(p, d.axes);
       at = [w.x, w.y, w.z];
-    } else if (u.placeRow >= 0) at = [d.px[u.placeRow], d.py[u.placeRow], d.pz[u.placeRow]];
+    } else {
+      const own = placeOf(d, u);
+      if (own) at = [...own];
+    }
     return { ...u, hit, at };
   });
   cache.set(d, out);

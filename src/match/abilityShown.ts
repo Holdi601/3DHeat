@@ -56,12 +56,12 @@ export function shownAt(uses: readonly Use[], t: number, facts: (ability: string
     else hi = m;
   }
   const out: Shown[] = [];
-  // A start lies at most 3 s before its cast (`abilityUses`): later casts cannot be on show yet.
-  for (let i = lo; i < uses.length && uses[i].time <= t + 3; i++) {
+  // An order lies at most 3 s before its cast (`abilityUses`), a panel's beginning at most `LONGEST_S` (`siegeUses`).
+  for (let i = lo; i < uses.length && uses[i].time <= t + LONGEST_S; i++) {
     const use = uses[i];
     if (!kinds.has(use.kind)) continue;
     const f = facts(use.ability);
-    const at = { use, name: f?.name || use.ability.replace(/_/g, ' '), radius: use.placeRow >= 0 ? atLevel(f?.radius, use.level) : null };
+    const at = { use, name: (f?.name || use.ability.replace(/_/g, ' ')) + (use.unsure ? ' ?' : ''), radius: use.at || use.placeRow >= 0 ? atLevel(f?.radius, use.level) : null };
     if (t < use.time) {
       if (use.start === null || t < use.start) continue;
       out.push({ ...at, phase: 'start', progress: (t - use.start) / (use.time - use.start), lengthKnown: true });

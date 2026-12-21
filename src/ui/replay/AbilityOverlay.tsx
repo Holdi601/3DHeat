@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { catalogItem, catalogName } from '../../figures/unitcatalog';
 import { abilityIcon } from '../../figures/clips';
 import { shownAt } from '../../match/abilityShown';
-import { abilityUsesSoon } from '../../match/abilityUses';
+import { abilityUsesSoon, placeOf } from '../../match/abilityUses';
 import { statusAt, statusSpansSoon, type Status } from '../../match/statusSigns';
 import { SCOPE_ALL, togetherKnown } from '../../match/together';
 import { t } from '../../i18n';
@@ -75,8 +75,8 @@ export function AbilityOverlay() {
     for (const s of shown) {
       const u = s.use;
       const colour = `rgb(${unitColor(dataset, u.person).map((c) => Math.round(255 * c)).join(' ')})`;
-      if (u.placeRow >= 0) {
-        const at = [dataset.px[u.placeRow], dataset.py[u.placeRow], dataset.pz[u.placeRow]] as const;
+      const at = placeOf(dataset, u);
+      if (at) {
         if (s.radius !== null) {
           const part = s.phase === 'start' ? s.progress : 1;
           line(circlePoints(at, s.radius, part), `ability-area ability-${s.phase}`, colour);

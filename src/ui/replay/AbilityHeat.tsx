@@ -4,6 +4,7 @@ import { useEffect, useMemo } from 'react';
 import { catalogName } from '../../figures/unitcatalog';
 import { int, t, useLang } from '../../i18n';
 import { abilitiesUsed, castsOf, chosen, type CastChoice, type Place } from '../../match/abilityHeat';
+import { hasSiegeUses } from '../../match/siegeUses';
 import { ANY, keepAbilityHeat, useAbilityHeat } from '../../state/abilityHeatStore';
 import { useRaceStore } from '../../state/raceStore';
 import { useStore } from '../../state/store';
@@ -13,7 +14,7 @@ import { Check, Segmented, Select } from '../controls';
 /** Whether a table has abilities at all: nobody else sees these controls. */
 export function hasAbilities(d: Dataset | null): boolean {
   const named = (name: string) => d?.attrs.find((a) => a.kind === 'category' && a.name.trim().toLowerCase() === name)?.categories;
-  return !!named('event')?.some((c) => /^ability$/i.test(c.trim())) && !!named('text');
+  return (!!named('event')?.some((c) => /^ability$/i.test(c.trim())) && !!named('text')) || (!!d && hasSiegeUses(d));
 }
 
 /** Before `useFigureOverlay`, which reads the store's dataset: the loaded one is back by then. */

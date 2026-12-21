@@ -15,6 +15,7 @@ import { personRowsSteps } from '../data/flight';
 import { sliced, type SliceJob } from '../data/slices';
 import { rowsOf } from '../state/lineage';
 import type { Dataset } from '../state/types';
+import { siegeUsesSteps } from './siegeUses';
 
 export type UseKind = 'ability' | 'movement' | 'item' | 'weapon' | 'other';
 const KINDS: readonly UseKind[] = ['ability', 'movement', 'item', 'weapon', 'other'];
@@ -35,6 +36,15 @@ export interface Use {
   target: string;
   /** The row that stands at the point on the ground it was aimed at; -1: the table names none. */
   placeRow: number;
+  /** Its place where a row's own columns name it (`siegeUses.ts`), in the view's coordinates; absent: `placeRow` says. */
+  at?: [number, number, number];
+  /** The converter worked out who or what it was: shown with a question mark. */
+  unsure?: boolean;
+}
+
+/** Where it was aimed at or stands; null: the table names no place. */
+export function placeOf(d: Dataset, u: Use): readonly [number, number, number] | null {
+  return u.at ?? (u.placeRow >= 0 ? [d.px[u.placeRow], d.py[u.placeRow], d.pz[u.placeRow]] : null);
 }
 
 /** An order this long before a cast can still be its own (walking into range comes first), seconds. */
@@ -84,6 +94,8 @@ export function* abilityUsesSteps(d: Dataset): Generator<void, Use[], void> {
   const col = (name: string) => d.attrs.find((a) => a.name.trim().toLowerCase() === name);
   const event = col('event');
   const text = col('text');
+  for (const u of yield* siegeUsesSteps(d)) out.push(u);
+  if (out.length) return done();
   if (!event?.categories || !text?.categories || !d.time || !d.personId) return done();
   const abilityId = event.categories.findIndex((c) => /^ability$/i.test(c.trim()));
   const orderId = event.categories.findIndex((c) => /^order$/i.test(c.trim()));
