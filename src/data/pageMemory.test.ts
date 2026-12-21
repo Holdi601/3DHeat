@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { aimOf } from '../figures/aim';
 import { gearUpRows } from '../figures/gearstate';
@@ -130,5 +131,14 @@ describe("the page's memory beside the core's rows", () => {
     expect(reaches(fr, d), 'it holds the rows while they are shown').toBe(true);
     fr.release();
     expect(reaches(fr, d)).toBe(false);
+  });
+
+  it('is let go by everything the engine draws the data with', () => {
+    // Each of these held the rows of an unloaded match once (`tools/heap-holders.mjs` names them in the running app).
+    const engine = readFileSync(new URL('../render/engine.ts', import.meta.url), 'utf8');
+    const unload = engine.slice(engine.indexOf('// Unloaded: nothing here keeps'));
+    const block = unload.slice(0, unload.indexOf('releaseFigures();'));
+    for (const holder of ['uploadAnnounced = null', 'figureReplay.release()', 'vehicleStage = new VehicleStage()', 'markView.dataset = null', 'hitMarkLayer.release()', 'sampleCurves.release()', 'effectsAt = null', 'weaponsAt = null', 'lastKnownAt = null'])
+      expect(block, holder).toContain(`this.${holder}`);
   });
 });

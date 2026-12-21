@@ -4241,6 +4241,12 @@ export class Engine {
         this.uploadAnnounced = null;
         this.figureReplay.release();
         this.vehicleStage = new VehicleStage();
+        this.markView.dataset = null as unknown as Dataset;
+        this.hitMarkLayer.release();
+        this.sampleCurves.release();
+        this.effectsAt = null;
+        this.weaponsAt = null;
+        this.lastKnownAt = null;
         releaseFigures();
       }
       if (s.dataset && !newHeights) {

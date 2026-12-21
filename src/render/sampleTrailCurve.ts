@@ -208,4 +208,10 @@ export class SampleCurves {
     c.advance(t);
     return c;
   }
+
+  /** The data is unloaded: the curve goes, and with it the rows it read. */
+  release(): void {
+    this.curve = null;
+    this.lastT = NaN;
+  }
 }

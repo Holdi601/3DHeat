@@ -401,6 +401,7 @@ export function releaseFigures(): void {
   modelLru.clear();
   fineLru.clear();
   wholes.clear();
+  for (const w of [worker, builder]) w?.postMessage({ release: true });
 }
 
 /** A pack model as the page has it, used now (the figure budget keeps it longest). */

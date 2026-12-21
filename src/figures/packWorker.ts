@@ -8,7 +8,7 @@
  */
 
 import { CATALOG, figurePackReady, installSessionPacks } from "./catalog";
-import { loadPackFigures, packFigureData, packFigureFailure, packFigureLoaded, packStandIn, setPackDataRoom, setSharedFigureSource, WORKER_DATA_ROOM } from "./figurepack";
+import { dropPackData, loadPackFigures, packFigureData, packFigureFailure, packFigureLoaded, packStandIn, setPackDataRoom, setSharedFigureSource, WORKER_DATA_ROOM } from "./figurepack";
 import { buildMeshFine, finestDeferred } from "./meshfig";
 import { sharedFigureBytes } from "./sharedFigure";
 import { meshOf } from "./instances";
@@ -39,6 +39,11 @@ export interface PackAsk {
 /** The packs a session's host shared, for each worker that builds figures (`packModels.ts` `postSessionPacks`). */
 export interface PackInstall {
   session: { models: import("./modelpack").ModelPackIndex | null; catalogs: import("./unitcatalog").UnitCatalogIndex | null; figures?: import("./figurepack").FigurePackIndex | null };
+}
+
+/** The page let its figures go (the match was unloaded): what is kept here for them goes too. */
+export interface PackRelease {
+  release: true;
 }
 
 /** A template without its coarse, far and finest builds (those come as their own). */
@@ -113,7 +118,13 @@ function pumpFine(): void {
   }, 0);
 }
 
-self.onmessage = async (e: MessageEvent<PackAsk | PackInstall>) => {
+self.onmessage = async (e: MessageEvent<PackAsk | PackInstall | PackRelease>) => {
+  if ("release" in e.data) {
+    builtHere = new TemplateCache();
+    aheadQueue.length = 0;
+    dropPackData();
+    return;
+  }
   if ("session" in e.data) {
     await installSessionPacks(e.data.session.models, e.data.session.catalogs, e.data.session.figures);
     return;
@@ -178,7 +189,7 @@ async function answer(name: string, fineAsk: boolean): Promise<void> {
 }
 
 /** Figures built for the page (`PackAsk.built`), kept here: those built ahead wait here until a unit draws them. */
-const builtHere = new TemplateCache();
+let builtHere = new TemplateCache();
 /** Figures asked for ahead (`PackAsk.ahead`), built one at a time between the asks for figures to draw now. */
 const aheadQueue: string[] = [];
 let aheadRunning = false;

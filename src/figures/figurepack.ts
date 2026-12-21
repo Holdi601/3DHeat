@@ -92,6 +92,11 @@ export function setPackDataRoom(bytes: number): void {
   dataRoom = bytes;
 }
 
+/** Lets go of the figures' data nothing builds from now (a figure worker's, once the match is unloaded): read again when asked for. */
+export function dropPackData(): void {
+  trimData(performance.now(), 0);
+}
+
 /** Data a figure worker keeps for the next build of a model it has read (its finest build, its triangles). */
 export const WORKER_DATA_ROOM = 128e6;
 
@@ -101,14 +106,14 @@ function bytesOf(m: MeshFigureData): number {
   return n;
 }
 
-function trimData(now: number = performance.now()): void {
-  if (dataRoom === Infinity) return;
+function trimData(now: number = performance.now(), room = dataRoom): void {
+  if (room === Infinity) return;
   const by = [...fetched].map(([k, m]) => ({ k, bytes: bytesOf(m), at: usedAt.get(k) ?? 0 })).sort((a, b) => b.at - a.at);
   let kept = 0;
   let later = false;
   for (const x of by) {
     kept += x.bytes;
-    if (kept <= dataRoom) continue;
+    if (kept <= room) continue;
     if (now - x.at < DATA_IN_USE_MS) later = true;
     else {
       fetched.delete(x.k);
@@ -119,7 +124,7 @@ function trimData(now: number = performance.now()): void {
   trimming = true;
   setTimeout(() => {
     trimming = false;
-    trimData();
+    trimData(performance.now(), room);
   }, DATA_IN_USE_MS);
 }
 

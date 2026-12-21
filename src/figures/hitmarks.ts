@@ -761,6 +761,12 @@ export class HitMarkLayer {
   private readonly byDist = (i: number, j: number) => this.dist[i] - this.dist[j];
   /** The marks these frames drew from, and how many a frame may draw now (`RAMP` more each frame up to `MAX_MARKS`). */
   private last: HitMarks | null = null;
+
+  /** Forgets the marks drawn last (their data was unloaded). */
+  release(): void {
+    this.last = null;
+    this.drawn.count = 0;
+  }
   private cap = 0;
 
   /**

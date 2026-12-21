@@ -280,7 +280,7 @@ export function releaseHits(): void {
   for (const p of pending.values()) p.reject(new Error('released'));
   pending.clear();
   loadGen++;
-  useHitMass.getState().set({ active: false, stats: null, facets: null, result: null, drawn: null, colours: null, detail: null, platesKey: null, only: null, busy: false });
+  useHitMass.getState().set({ active: false, stats: null, facets: null, result: null, drawn: null, colours: null, detail: null, platesKey: null, only: null, heatMesh: null, heatLegend: null, busy: false });
 }
 
 /** Of the files picked, those the hit analysis reads: containers and tables (not their side files), IL-2 reports grouped by mission. */

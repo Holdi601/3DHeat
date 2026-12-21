@@ -76,7 +76,8 @@ try {
     log(`${name}: page ${(m.js + m.buffers - m.mapped).toFixed(0)} MB of its own and ${m.mapped.toFixed(0)} MB of the core's rows (arrays ${m.buffers.toFixed(0)}, objects ${m.js.toFixed(0)}; ${((raw.usedSize + (raw.backingStorageSize ?? 0)) / MB).toFixed(0)} before collecting); workers ${m.workers} MB${w.length ? ` (${w.map(([k, v]) => `${k} ${v}`).join(', ')})` : ''}; processes ${Object.entries(p).map(([k, v]) => `${k} ${v}`).join(', ')} MB`);
     return m.js + m.buffers + m.workers - m.mapped;
   };
-  const frames = async (name, secs) => {
+  /** Frame times over `secs`; `opening`: a tab just opened, where one frame may take longer (a quarter of a second). */
+  const frames = async (name, secs, opening = false) => {
     const f = await page.evaluate(async (secs) => {
       const e = globalThis.__3dheat_engine, dts = [], t0 = performance.now();
       const d0 = e.live.frames;
@@ -90,7 +91,8 @@ try {
       return { p50: s[s.length >> 1], p99: s[Math.floor(s.length * 0.99)], max: s[s.length - 1], fps: (e.live.frames - d0) / secs };
     }, secs);
     log(`${name}: frames ${f.p50.toFixed(1)}/${f.p99.toFixed(1)}/${f.max.toFixed(1)} ms, ${f.fps.toFixed(1)} drawn a second`);
-    if (MOST && f.p99 > 33) bad.push(`${name}: frames p99 ${f.p99.toFixed(1)} ms`);
+    if (MOST && !opening && f.p99 > 33) bad.push(`${name}: frames p99 ${f.p99.toFixed(1)} ms`);
+    if (MOST && opening && f.max > 250) bad.push(`${name}: a frame of ${f.max.toFixed(0)} ms`);
   };
   const holders = async (name) => {
     if (!process.argv.includes('--holders')) return;
@@ -160,6 +162,7 @@ try {
     log(`filled with ${got} MB until an allocation failed`);
     for (const tab of ['vehicle', 'match']) {
       await openTab(page, tab);
+      await frames(`page full, ${tab} tab opening`, 3, true);
       await frames(`page full, ${tab} tab`, 15);
       await page.evaluate(() => globalThis.__3dheat.useStore.getState().seek(globalThis.__3dheat.useStore.getState().dataset.timeRange[1] * 0.75));
       await frames(`page full, ${tab} tab after a jump`, 15);
@@ -168,6 +171,10 @@ try {
     await sleep(5000);
     await frames('ballast gone', 10);
     await memory('ballast gone');
+    for (const tab of ['vehicle', 'match']) {
+      await openTab(page, tab);
+      await frames(`${tab} tab opening again`, 3, true);
+    }
   }
   await openTab(page, 'heat');
   await page.evaluate(async () => {
@@ -175,8 +182,13 @@ try {
     globalThis.__3dheat.useStore.getState().setDataset(null);
   });
   await sleep(8000);
-  const left = await memory('unloaded');
+  await memory('unloaded');
   await holders('unloaded');
+  // The map stays on show without its match, as before one was loaded: put away too, for what the match itself gives back.
+  await page.evaluate(() => globalThis.__3dheat.useStore.getState().setLevel(null));
+  await sleep(4000);
+  const left = await memory('unloaded, and the map');
+  await holders('unloaded, and the map');
   const per = (most - idle) / (rows / 1e6);
   log(`${per.toFixed(0)} MB a million rows over the idle page; ${((100 * (most - left)) / Math.max(1, most - idle)).toFixed(0)} % given back`);
   if (MOST && per > MOST) bad.push(`${per.toFixed(0)} MB a million rows (at most ${MOST})`);
