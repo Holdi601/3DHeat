@@ -7,6 +7,8 @@
 import { create } from 'zustand';
 
 export type Theme = 'dark' | 'light' | 'system';
+/** Where the bars and panels are: the side panel with everything in it, or the docks around the view (ui/docks). */
+export type Layout = 'classic' | 'docks';
 /** The task groups of a workspace's side panel; `all` shows every group. */
 export type Task = 'all' | 'load' | 'explore' | 'analyse' | 'compare' | 'draw' | 'plan' | 'present';
 export const TASKS: Task[] = ['all', 'load', 'explore', 'analyse', 'compare', 'draw', 'plan', 'present'];
@@ -41,10 +43,18 @@ interface Kept {
   more: Record<string, boolean>;
   /** The developer tools (test data, the frame readout, render internals) shown: off for everyone by default. */
   devTools: boolean;
+  /** Classic until the docks have everything; changed in the settings, at any time, with nothing reloaded. */
+  layout: Layout;
 }
 
+/** `?layout=docks` (or `classic`) in the address: that layout for this page only, without changing what this browser keeps. */
+const LAYOUT_URL = ((): Layout | null => {
+  const v = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('layout');
+  return v === 'docks' || v === 'classic' ? v : null;
+})();
+
 function load(): Kept {
-  const base: Kept = { theme: 'dark', sidebarHidden: false, task: {}, more: {}, devTools: false };
+  const base: Kept = { theme: 'dark', sidebarHidden: false, task: {}, more: {}, devTools: false, layout: 'classic' };
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Kept> | null;
     if (!raw || typeof raw !== 'object') return base;
@@ -54,6 +64,7 @@ function load(): Kept {
       task: raw.task && typeof raw.task === 'object' ? raw.task : {},
       more: raw.more && typeof raw.more === 'object' ? raw.more : {},
       devTools: raw.devTools === true,
+      layout: raw.layout === 'docks' ? 'docks' : 'classic',
     };
   } catch {
     return base;
@@ -69,22 +80,27 @@ interface ShellState extends Kept {
   setTask: (tab: string, task: Task) => void;
   setMore: (id: string, open: boolean) => void;
   setDevTools: (v: boolean) => void;
+  setLayout: (v: Layout) => void;
   setPalette: (v: boolean) => void;
   setSheet: (v: boolean) => void;
   setSettings: (v: boolean) => void;
 }
 
 export const useShell = create<ShellState>((set, get) => {
+  const kept = load();
+  /** The layout of the setting; the page's own may be the address's. */
+  let layoutKept = kept.layout;
   const keep = () => {
     const { theme, sidebarHidden, task, more, devTools } = get();
     try {
-      localStorage.setItem(KEY, JSON.stringify({ theme, sidebarHidden, task, more, devTools }));
+      localStorage.setItem(KEY, JSON.stringify({ theme, sidebarHidden, task, more, devTools, layout: layoutKept }));
     } catch {
       // Blocked storage: the choices last as long as the page.
     }
   };
   return {
-    ...load(),
+    ...kept,
+    layout: LAYOUT_URL ?? kept.layout,
     palette: false,
     sheet: false,
     settings: false,
@@ -93,6 +109,7 @@ export const useShell = create<ShellState>((set, get) => {
     setTask: (tab, t) => (set({ task: { ...get().task, [tab]: t } }), keep()),
     setMore: (id, open) => (set({ more: { ...get().more, [id]: open } }), keep()),
     setDevTools: (devTools) => (set({ devTools }), keep()),
+    setLayout: (layout) => ((layoutKept = layout), set({ layout }), keep()),
     // One overlay at a time: the palette, the key sheet and the settings close each other.
     setPalette: (palette) => set(palette ? { palette, sheet: false, settings: false } : { palette }),
     setSheet: (sheet) => set(sheet ? { sheet, palette: false, settings: false } : { sheet }),
@@ -138,7 +155,7 @@ export function resolvedTheme(theme: Theme, systemDark: boolean): 'dark' | 'ligh
   return theme === 'system' ? (systemDark ? 'dark' : 'light') : theme;
 }
 
-/** Keeps `data-theme` on the root in step with the setting and, for `system`, the system's. */
+/** Keeps `data-theme` and `data-layout` on the root in step with the settings and, for `system`, the system's. */
 export function applyTheme(): () => void {
   if (typeof document === 'undefined') return () => {};
   let mq: MediaQueryList | null = null;
@@ -149,10 +166,11 @@ export function applyTheme(): () => void {
   }
   const apply = () => {
     document.documentElement.dataset.theme = resolvedTheme(useShell.getState().theme, mq ? mq.matches : true);
+    document.documentElement.dataset.layout = useShell.getState().layout;
   };
   apply();
   const unsub = useShell.subscribe((s, prev) => {
-    if (s.theme !== prev.theme) apply();
+    if (s.theme !== prev.theme || s.layout !== prev.layout) apply();
   });
   mq?.addEventListener('change', apply);
   return () => {

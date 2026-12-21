@@ -31,7 +31,7 @@ import { useMotion, type MotionSetting } from '../motion';
 import indexData from 'virtual:command-index';
 import { WORKSPACES, type Workspace } from './keys';
 import { comboText, runShortcut, shortcut } from './shortcuts';
-import { DEV_ONLY_KEYS, devToolsOn, taskOf, useShell, WORKSPACE_TASKS, type Task, type Theme } from './shellStore';
+import { DEV_ONLY_KEYS, devToolsOn, taskOf, useShell, WORKSPACE_TASKS, type Layout, type Task, type Theme } from './shellStore';
 import { toast } from './kit';
 import { hasEvents } from '../replay/eventStep';
 import { openCommands } from './openCommands';
@@ -380,11 +380,13 @@ export function buildCommands(engine: Engine | null): Command[] {
   action('raceStart', t('shell.key.raceStart'), () => raceClock.set(0), keysOf('raceStart'));
   for (const th of ['dark', 'light', 'system'] as Theme[])
     action(`theme.${th}`, t('shell.cmd.theme', { theme: t(`shell.theme.${th}`) }), () => useShell.getState().setTheme(th));
+  for (const l of ['classic', 'docks'] as Layout[])
+    if (l !== shell.layout) action(`layout.${l}`, `${t('shell.layout.label')}: ${t(`shell.layout.${l}`)}`, () => useShell.getState().setLayout(l), undefined, t('shell.layout.words'));
   for (const m of ['auto', 'on', 'off'] as MotionSetting[])
     action(`motion.${m}`, `${t('motion.label')}: ${t(`motion.${m}`)}`, () => useMotion.getState().setSetting(m));
 
   // Opening things: the one list every menu offers (openCommands.ts). The session's two have their own entries below.
-  for (const c of openCommands(engine)) if (!c.disabled && c.id !== 'session' && c.id !== 'together' && c.id !== 'games') action(`open.${c.id}`, c.label, c.run, c.keys, c.title);
+  for (const c of openCommands(engine)) if (!c.disabled && c.id !== 'session' && c.id !== 'together' && c.id !== 'games' && c.id !== 'mass') action(`open.${c.id}`, c.label, c.run, c.keys, c.title);
 
   // The multiplayer session, and the session file (with or without one).
   const ss = useSessionStore.getState();

@@ -134,7 +134,9 @@ import { ProjectionBadge } from './ui/ProjectionBadge';
 import { ViewHint } from './ui/ViewHint';
 import { SessionLayer } from './ui/session/SessionLayer';
 import { useVideoStore } from './session/video';
-import { installShellKeys } from './ui/shell/keys';
+import { installShellKeys, setShellEngine } from './ui/shell/keys';
+import { TopBar } from './ui/docks/TopBar';
+import './ui/docks/docks.css';
 import { taskOf, useShell } from './ui/shell/shellStore';
 
 /** The view modes, in the viewer's language: a function, so the words are looked up when shown. */
@@ -217,6 +219,8 @@ export function App() {
   }, [planTab]);
   const raceCharts = useRaceStore((s) => s.view.charts);
   const sidebarHidden = useShell((s) => s.sidebarHidden);
+  // The docks around the view (ui/docks), or the one side panel: the view, its engine and every panel stay mounted either way.
+  const docks = useShell((s) => s.layout === 'docks');
   const sidebarTask = useShell((s) => taskOf(s.task, tab));
   const lang = useLang();
 
@@ -382,6 +386,7 @@ export function App() {
       }
       e.start();
       setEngine(e);
+      setShellEngine(e);
       setUsageEngine(e);
       setLiveEngine(e);
       if (import.meta.env.DEV || '__TAURI_INTERNALS__' in globalThis) {
@@ -395,6 +400,7 @@ export function App() {
       cancelled = true;
       e.dispose();
       setEngine(null);
+      setShellEngine(null);
       setLiveEngine(null);
     };
   }, []);
@@ -404,12 +410,23 @@ export function App() {
 
   return (
     <EngineContext.Provider value={engine}>
-      <div className={`app${sidebarHidden ? ' no-sidebar' : ''}${raceTab ? ' race' : ''}${matchTab ? ' match' : ''}${vehicleTab ? ' vehicle' : ''}${globeTab ? ' globe' : ''}${raceTab && !raceCharts ? ' no-charts' : ''}`}>
+      <div className={`app${docks ? ' docks' : ''}${sidebarHidden ? ' no-sidebar' : ''}${raceTab ? ' race' : ''}${matchTab ? ' match' : ''}${vehicleTab ? ' vehicle' : ''}${globeTab ? ' globe' : ''}${raceTab && !raceCharts ? ' no-charts' : ''}`}>
+        {docks && <TopBar />}
+        {docks && (
+          <div className="dock-caption">
+            <UpdateBanner />
+            <AppUpdateBanner />
+          </div>
+        )}
         <aside className="sidebar" data-task={sidebarTask}>
-          <Brand />
-          <UpdateBanner />
-          <AppUpdateBanner />
-          <WorkspaceBar />
+          {!docks && (
+            <>
+              <Brand />
+              <UpdateBanner />
+              <AppUpdateBanner />
+              <WorkspaceBar />
+            </>
+          )}
           {/* The host's data loads on the tabs without a data panel too. */}
           {(raceTab || planTab || globeTab) && <SourceInWaiting />}
 

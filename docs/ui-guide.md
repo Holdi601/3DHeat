@@ -31,6 +31,20 @@ With nothing loaded, the Heatmap and Match views show the start screen:
 | Quick bar | Top of the view | The actions used most, one click each |
 | Timeline | Bottom | Play, scrub and the time window (the race chart and the board's steps on their tabs) |
 
+### Two layouts
+
+The gear's **Layout** setting (also in the palette) switches between two arrangements of the same viewer. Nothing is lost or loaded again when you switch: the data, the camera, the playhead and every setting stay.
+
+| | **Classic** (the default) | **New (preview)** |
+|---|---|---|
+| Opening something | The buttons in the Source panel | The **Open** menu at the top left (`Ctrl+Shift+O` opens files): files, folder, Library, session, live, map, games, extractors, mass analysis, saving, playing together, the settings, and what was open lately |
+| Tabs | Under the header of the side panel | In the top bar |
+| **Search…**, **?**, playing together | Header of the side panel, quick bar | Right end of the top bar |
+| Panels | Left | Right |
+| Notices (an update is ready) | Side panel | One line over the view |
+
+The new layout is being built step by step; what has not moved yet looks as it does in the classic one.
+
 ## Task groups
 
 On every workspace the panels are grouped by what you are doing. Heatmap and Match:

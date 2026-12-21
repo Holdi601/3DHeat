@@ -23,7 +23,7 @@ describe('the ways to open something', () => {
     for (const tab of ['heat', 'match', 'race', 'plan', 'vehicle', 'globe'] as const) {
       useRaceStore.setState({ tab });
       const list = openCommands(null);
-      expect(list.map((c) => c.id)).toEqual(['files', 'folder', 'map', 'session', 'together', 'live', 'library', 'extractors', 'games']);
+      expect(list.map((c) => c.id)).toEqual(['files', 'folder', 'map', 'session', 'together', 'live', 'library', 'extractors', 'games', 'mass']);
       // Words, not a message key.
       for (const c of list) expect(c.label, c.id).toMatch(/^[^.]+( .*)?[^.]*…?$/);
     }

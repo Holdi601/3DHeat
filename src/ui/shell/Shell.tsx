@@ -29,7 +29,7 @@ import { MapsFrom } from '../levels/LevelsFolder';
 import { Icon, type IconName } from './Icon';
 import { SectionScope } from './placement';
 import { WORKSPACES, type Workspace } from './keys';
-import { taskOf, useShell, WORKSPACE_TASKS, type Task, type Theme } from './shellStore';
+import { taskOf, useShell, WORKSPACE_TASKS, type Layout, type Task, type Theme } from './shellStore';
 import { setRestoreOnStart, useRestorePref } from '../../session/restorePref';
 import './shell.css';
 
@@ -58,6 +58,9 @@ const TASK_ICON: Record<Task, IconName> = {
 export function taskTitle(tab: string, task: Task): string {
   return t(task === 'all' || tab === 'heat' || tab === 'match' ? `shell.task.${task}Title` : `shell.taskTitle.${tab}.${task}`);
 }
+
+/** The workspaces' icons, for whatever lists them. */
+export const workspaceIcon = (w: Workspace): IconName => WORKSPACE_ICON[w];
 
 /** The workspace's name, in the viewer's language. */
 export function workspaceLabel(w: Workspace): string {
@@ -178,7 +181,7 @@ function HeaderOverflow() {
  * Ctrl+Shift+number never keeps a focus ring that reads as a second open tab
  * (user 2026-12-20: "Heatmap" and "Globe" both looked selected).
  */
-export function WorkspaceBar() {
+export function WorkspaceBar({ short = false }: { short?: boolean }) {
   useLang();
   const tab = useRaceStore((s) => s.tab);
   const setTab = useRaceStore((s) => s.setTab);
@@ -212,7 +215,7 @@ export function WorkspaceBar() {
             title={`${title ? t(title) : t(WORKSPACE_LABEL[w])} (Ctrl+Shift+${i + 1})`}
           >
             <Icon name={WORKSPACE_ICON[w]} size={15} />
-            {t(WORKSPACE_LABEL[w])}
+            {short && w === 'race' ? t('docks.tab.race') : t(WORKSPACE_LABEL[w])}
           </button>
         );
       })}
@@ -289,6 +292,24 @@ function RestoreSetting() {
   );
 }
 
+/** Classic or the docks: at any time, and back; nothing loaded, picked or placed changes with it. */
+function LayoutSetting() {
+  const layout = useShell((s) => s.layout);
+  const setLayout = useShell((s) => s.setLayout);
+  return (
+    <div className="settings-row" data-testid="layout-setting">
+      <span title={t('shell.layout.hint')}>{t('shell.layout.label')}</span>
+      <div className="seg">
+        {(['classic', 'docks'] as Layout[]).map((v) => (
+          <button key={v} type="button" className={layout === v ? 'on' : ''} aria-pressed={layout === v} title={t('shell.layout.hint')} data-testid={`layout-${v}`} onClick={() => setLayout(v)}>
+            {t(`shell.layout.${v}`)}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** The settings: theme, motion, units and language, behind the gear. */
 export function SettingsMenu() {
   useLang();
@@ -338,6 +359,7 @@ export function SettingsMenu() {
               ))}
             </div>
           </div>
+          <LayoutSetting />
           <div className="settings-row">
             <MotionSetting />
           </div>

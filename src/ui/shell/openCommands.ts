@@ -31,7 +31,7 @@ import type { IconName } from './Icon';
 import type { Workspace } from './keys';
 import { comboText, shortcut } from './shortcuts';
 
-export type OpenId = 'files' | 'folder' | 'session' | 'together' | 'live' | 'map' | 'library' | 'extractors' | 'games' | 'reopen' | 'lastSession';
+export type OpenId = 'files' | 'folder' | 'session' | 'together' | 'live' | 'map' | 'library' | 'extractors' | 'games' | 'mass' | 'reopen' | 'lastSession';
 
 export interface OpenCommand {
   id: OpenId;
@@ -83,15 +83,16 @@ export function openCommands(engine: Engine | null): OpenCommand[] {
   const guest = ss.state === 'joined' && ss.role !== 'host';
   const keyed = (keyId: string) => ({ keyId, keys: shortcut(keyId)?.keys.map(comboText).join(' / ') });
   const out: OpenCommand[] = [
-    { id: 'files', label: t('app.empty.start.openFiles'), icon: 'file', disabled: loading, run: () => openPicked(engine, false) },
-    { id: 'folder', label: t('app.empty.start.openFolder'), icon: 'load', disabled: loading, run: () => openPicked(engine, true) },
+    { id: 'files', label: t('app.empty.start.openFiles'), icon: 'file', ...keyed('openFiles'), disabled: loading, run: () => openPicked(engine, false) },
+    { id: 'folder', label: t('app.empty.start.openFolder'), icon: 'folder', disabled: loading, run: () => openPicked(engine, true) },
     { id: 'map', label: t('heat.levelPanel.title'), icon: 'plan', run: async () => void (await reveal({ tab: LEVEL_TABS.includes(tab) ? tab : 'heat', path: ['heat.levelPanel.title'] })) },
     { id: 'session', label: t('app.empty.start.openSession'), title: t('heat.sourcePanel.openSessionTitle'), icon: 'note', disabled: guest, run: () => openSessionFile() },
     { id: 'together', label: t('session.cmd.panel'), icon: 'people', run: () => useSessionStore.getState().setPanel(true) },
-    { id: 'live', label: t('live.open'), title: t('live.openTitle'), icon: 'eye', run: () => connect() },
+    { id: 'live', label: t('live.open'), title: t('live.openTitle'), icon: 'live', run: () => connect() },
     { id: 'library', label: t('library.title'), title: t('library.openTitle'), icon: 'all', ...keyed('library'), run: () => useLibrary.getState().setOpen(true) },
-    { id: 'extractors', label: t('extractors.title'), icon: 'enter', run: async () => void (await reveal({ tab: 'heat', path: ['extractors.title'] })) },
-    { id: 'games', label: t('games.open'), icon: 'match', run: () => openGames() },
+    { id: 'extractors', label: t('extractors.title'), icon: 'load', run: async () => void (await reveal({ tab: 'heat', path: ['extractors.title'] })) },
+    { id: 'games', label: t('games.open'), icon: 'games', run: () => openGames() },
+    { id: 'mass', label: t('mass.title'), icon: 'analyse', run: async () => void (await reveal({ tab: 'heat', path: ['mass.title'] })) },
   ];
   const re = useReopen.getState();
   if (re.offer === 'ask') out.push({ id: 'reopen', label: t('session.report.reopen', { n: re.count }), title: t('session.report.reopenTitle'), icon: 'sync', recent: true, disabled: loading, run: () => reopenNow() });

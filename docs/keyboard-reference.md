@@ -42,10 +42,11 @@ From [`keys.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/ui/shell/keys.
 |---|---|
 | `F1`, `?` | Keyboard overview (`?` not while typing in a box; `F1` with the focus anywhere) |
 | `Shift+F1` | Help mode: what the colours mean, and what the label, figure or control under the pointer is ([Settings, units and keys](settings.md#help-mode)) |
-| `Ctrl+K` | Command palette: search every action, workspace, mode, camera view, panel and setting by name ([Interface guide](ui-guide.md#command-palette)). Works with the focus in a box too. |
+| `Ctrl+K`, `F2` | Command palette: search every action, workspace, mode, camera view, panel and setting by name ([Interface guide](ui-guide.md#command-palette)). Works with the focus in a box too. |
 | `Ctrl+B` | Hide or show the side panel |
 | `Ctrl+,` | Settings |
 | `Ctrl+O` | Open or close the [Library](library.md) |
+| `Ctrl+Shift+O` | Open files |
 | `Ctrl+Shift+1` … `Ctrl+Shift+6` | Heatmap, Race analysis, Match, Tactics, Vehicles, World map |
 | `Esc` | Close the palette, the keyboard overview or the settings (before anything else `Esc` does) |
 

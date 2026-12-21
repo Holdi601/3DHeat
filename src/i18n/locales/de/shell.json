@@ -320,5 +320,11 @@
   "shell.key.globeOblique": "In die 3D-Ansicht neigen",
   "shell.key.globeReset": "Norden oben, geneigt wie die Darstellung es will",
   "shell.key.globeFrame": "Zur Heat fliegen",
-  "shell.key.globeEarth": "Die ganze Erde zeigen"
+  "shell.key.globeEarth": "Die ganze Erde zeigen",
+  "shell.key.openFiles": "Dateien öffnen",
+  "shell.layout.label": "Aufbau",
+  "shell.layout.classic": "Klassisch",
+  "shell.layout.docks": "Neu (Vorschau)",
+  "shell.layout.hint": "Wo die Leisten und Felder sind. Jederzeit umschaltbar: Alles, was du offen hast, bleibt, wie es ist.",
+  "shell.layout.words": "Oberfläche Design neu alt Aufbau Leisten"
 }

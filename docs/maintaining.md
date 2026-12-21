@@ -28,7 +28,7 @@ Three things keep a change of layout from losing anything:
 - **Slots** (`src/ui/shell/placement.tsx`): `<SectionSlot id="...">` shows a section or a bar in another place, and its panel needs no change. The section goes back to the side panel when the slot goes. A container that opens and closes registers itself with `registerHost`, so the palette and the load buttons can open it.
 - **Shared actions**: `src/ui/shell/openCommands.ts` holds the ways to open things, for any menu; `runShortcut` (`src/ui/shell/shortcuts.ts`) runs what a key does, for any button.
 
-`node tools/check-ui-parts.mjs <dev server address>` moves every section and bar of every tab into a slot and back on a real page, and checks that the controls are the same.
+`node tools/check-ui-parts.mjs <dev server address>` moves every section and bar of every tab into a slot and back on a real page, and checks that the controls are the same. `node tools/check-layout.mjs <dev server address>` looks at the new layout at three window sizes in two languages on every tab (no bar runs over, cuts a word or lies on the view; to the classic layout and back keeps everything); with `--gpu --frames` it compares the two layouts' frame times.
 
 `node tools/check-rounds.mjs <dev server address>` plays made-up CS2- and Siege-shaped matches of 30 rounds by their rounds: the strip and its keys, what a round change keeps, frames held by one, and a session of three over a bad line.
 

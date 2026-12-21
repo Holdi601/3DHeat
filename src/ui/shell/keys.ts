@@ -11,11 +11,16 @@ import { useHelpStore } from '../../state/helpStore';
 import { useLibrary } from '../../library/store';
 import { useShell } from './shellStore';
 import { isTextEntry } from '../viewKeys';
+import type { Engine } from '../../render/engine';
 import { bindActions, digitOf, hit, hitIndex } from './shortcuts';
 
 /** The workspaces in the bar's order: Ctrl+Shift+1 to 6. */
 export const WORKSPACES = ['heat', 'race', 'match', 'plan', 'vehicle', 'globe'] as const;
 export type Workspace = (typeof WORKSPACES)[number];
+
+/** The engine, for what opens files (laps are framed once they are there); App sets it. */
+let engine: Engine | null = null;
+export const setShellEngine = (e: Engine | null) => void (engine = e);
 
 const toggleSheet = () => useShell.getState().setSheet(!useShell.getState().sheet);
 const toggleLibrary = () => useLibrary.getState().setOpen(!useLibrary.getState().open);
@@ -34,6 +39,7 @@ export const SHELL_ACTIONS: Record<string, () => void> = {
     useShell.getState().setSheet(false);
     toggleLibrary();
   },
+  openFiles: () => void import('./openCommands').then((m) => m.runOpen(engine, 'files')),
 };
 
 /** Handles a shell key; true when it was one (the event is then stopped). */
@@ -54,6 +60,7 @@ export function shellKeyDown(ev: KeyboardEvent): boolean {
   if (hit('sidebar', ev)) return SHELL_ACTIONS.sidebar(), true;
   if (hit('settings', ev)) return SHELL_ACTIONS.settings(), true;
   if (hit('library', ev) && !useLibrary.getState().standalone) return SHELL_ACTIONS.library(), true;
+  if (hit('openFiles', ev) && !useLibrary.getState().open) return SHELL_ACTIONS.openFiles(), true;
   if (hit('workspace', ev)) {
     useRaceStore.getState().setTab(WORKSPACES[digitOf(ev) - 1]);
     return true;

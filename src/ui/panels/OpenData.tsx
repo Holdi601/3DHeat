@@ -133,6 +133,9 @@ function useLevelCount(): number {
   return library + folder;
 }
 
+/** The made-up match to look around with. */
+export const openSample = () => void generatePerfData({ rows: SAMPLE_ROWS });
+
 /**
  * Over the empty view of the Heatmap and Match workspaces: open files (the one
  * primary action), a folder or a session, what can be opened, the last
@@ -177,7 +180,7 @@ export function StartScreen() {
         data-testid="start-sample"
         disabled={busy}
         title={t('app.empty.start.sampleTitle')}
-        onClick={() => void generatePerfData({ rows: SAMPLE_ROWS })}
+        onClick={openSample}
       >
         {t('app.empty.start.sample')}
       </button>

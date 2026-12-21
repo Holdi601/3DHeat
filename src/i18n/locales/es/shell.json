@@ -321,5 +321,11 @@
   "shell.key.globeOblique": "Tilt into the 3D view",
   "shell.key.globeReset": "North up, tilted as the look wants",
   "shell.key.globeFrame": "Fly to the heat",
-  "shell.key.globeEarth": "Show the whole earth"
+  "shell.key.globeEarth": "Show the whole earth",
+  "shell.key.openFiles": "Open files",
+  "shell.layout.label": "Layout",
+  "shell.layout.classic": "Classic",
+  "shell.layout.docks": "New (preview)",
+  "shell.layout.hint": "Where the bars and panels are. Switch at any time: everything you have open stays as it is.",
+  "shell.layout.words": "interface design new old layout docks"
 }

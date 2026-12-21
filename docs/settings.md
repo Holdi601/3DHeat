@@ -22,6 +22,7 @@ In the settings:
 | Control | What it does |
 |---|---|
 | **Theme** | **Dark** (the default), **Light**, or **System** (follows the operating system). The 3D view and what is drawn over it stay dark in every theme. |
+| **Layout** | **Classic** (the default): everything in the side panel on the left. **New (preview)**: a top bar with one **Open** menu and the tabs, the panel on the right; it is still growing and gets better with every version. Switch at any time: your data, the camera and the playhead stay as they are. [The two layouts](ui-guide.md#two-layouts) |
 | **Animations** | **Auto** (off while the frame rate is under 30 fps), **On**, **Off** |
 | **Units** menu | Metric, Imperial, Aviation or Nautical |
 | **...** button beside **Units** | Opens "Choose a unit for each quantity": one drop-down per quantity |

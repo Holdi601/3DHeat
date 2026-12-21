@@ -101,12 +101,13 @@ const VALUE: Opt = { shiftBig: true, smooth: true };
 export const SHORTCUTS: Shortcut[] = [
   // The shell: the same everywhere.
   k('sheet', 'shell', [['F1'], ['?']]),
-  k('palette', 'shell', [['Ctrl', 'K']]),
+  k('palette', 'shell', [['Ctrl', 'K'], ['F2']]),
   k('help', 'shell', [['Shift', 'F1']]),
   k('sidebar', 'shell', [['Ctrl', 'B']]),
   k('workspace', 'shell', [['Ctrl', 'Shift', '1…6']]),
   k('settings', 'shell', [['Ctrl', ',']]),
   k('library', 'shell', [['Ctrl', 'O']]),
+  k('openFiles', 'shell', [['Ctrl', 'Shift', 'O']], { places: ['heat', 'match', 'race', 'plan', 'vehicle', 'globe'] }),
   k('close', 'shell', [['Esc']], { when: 'shell.when.overlay', over: ['clear', 'volCancel', 'cancel', 'libClear', 'dashBack', 'markOff'] }),
 
   // Flying (perspective).
