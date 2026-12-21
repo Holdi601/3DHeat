@@ -36,6 +36,7 @@ import { list, num, t } from '../../i18n';
 import { prepareUnits } from '../replay/units';
 import { lineUpSidesSliced } from '../../data/teamSides';
 import { deriveOutcomeSliced } from '../../data/outcome';
+import { addRoundNumbersSliced } from '../../match/roundNumbers';
 import { NumberBox } from '../NumberBox';
 import { SortControl } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
@@ -368,6 +369,7 @@ export function SourcePanel() {
       // columns first, as `setDataset` has them: done in the load's worker, else here, between frames).
       await deriveOutcomeSliced(ds);
       await lineUpSidesSliced(ds);
+      await addRoundNumbersSliced(ds);
       // Rows instead of tiles: the rows draw the heat now.
       if (useTileHeat.getState().from === 'files') stopTileHeat();
       setTiledPick(false);

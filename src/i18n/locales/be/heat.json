@@ -117,6 +117,7 @@
   "heat.filterPanel.col.roundWon": "Вынік раўнда",
   "heat.filterPanel.col.matchWon": "Вынік матча",
   "heat.filterPanel.col.endReason": "Як скончыўся раўнд",
+  "heat.filterPanel.col.round": "Раўнд",
   "heat.filterPanel.outcome.any": "Любы",
   "heat.filterPanel.outcome.won": "Перамога",
   "heat.filterPanel.outcome.lost": "Паражэнне",

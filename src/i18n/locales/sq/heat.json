@@ -117,6 +117,7 @@
   "heat.filterPanel.col.roundWon": "Rezultati i raundit",
   "heat.filterPanel.col.matchWon": "Rezultati i ndeshjes",
   "heat.filterPanel.col.endReason": "Si mbaroi raundi",
+  "heat.filterPanel.col.round": "Round",
   "heat.filterPanel.outcome.any": "Çdo",
   "heat.filterPanel.outcome.won": "Fituar",
   "heat.filterPanel.outcome.lost": "Humbur",

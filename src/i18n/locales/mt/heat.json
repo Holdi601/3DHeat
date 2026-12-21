@@ -117,6 +117,7 @@
   "heat.filterPanel.col.roundWon": "Riżultat tar-rawnd",
   "heat.filterPanel.col.matchWon": "Riżultat tal-partita",
   "heat.filterPanel.col.endReason": "Kif intemm ir-rawnd",
+  "heat.filterPanel.col.round": "Round",
   "heat.filterPanel.outcome.any": "Kwalunkwe",
   "heat.filterPanel.outcome.won": "Mirbuħ",
   "heat.filterPanel.outcome.lost": "Mitluf",

@@ -117,6 +117,7 @@
   "heat.filterPanel.col.roundWon": "Αποτέλεσμα γύρου",
   "heat.filterPanel.col.matchWon": "Αποτέλεσμα αγώνα",
   "heat.filterPanel.col.endReason": "Πώς έληξε ο γύρος",
+  "heat.filterPanel.col.round": "Γύρος",
   "heat.filterPanel.outcome.any": "Οποιοδήποτε",
   "heat.filterPanel.outcome.won": "Νίκη",
   "heat.filterPanel.outcome.lost": "Ήττα",

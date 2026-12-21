@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
 import { CANON, isCanonical } from '../../data/canonical';
-import { END_REASON, endReasonKey, outcomeKind } from '../../data/outcome';
+import { END_REASON, endReasonKey, outcomeKind, ROUND_NUMBER } from '../../data/outcome';
 import { activeFilterFlags } from '../../render/filterTables';
 import { retryColumn, useColumnStore, type ColumnEntry } from '../../data/columnStore';
 import type { AttributeColumn, Dataset, FilterSpec } from '../../state/types';
@@ -108,7 +108,7 @@ export function FilterPanel() {
 
       {teamRow && <TeamFilterRow column={teamRow} labels={dataset.teamLabels} sizes={dataset.teamSizes} />}
 
-      {[...dataset.attrs].sort((a, b) => listOrder(a) - listOrder(b)).map((attr) => (
+      {listed(dataset.attrs).map((attr) => (
         <FilterRow
           key={attr.name}
           attr={{ ...attr, data: NO_ROWS }}
@@ -276,6 +276,8 @@ function FilterRow({
     const min = spec && spec.kind === 'range' ? spec.min : attr.min;
     const max = spec && spec.kind === 'range' ? spec.max : attr.max;
     const span = attr.max - attr.min || 1;
+    // Round 3 is a whole number: no slider stops at 3.24.
+    const whole = ROUND_NUMBER.test(attr.name.trim());
     return (
       <div className="field">
         <div className="label">
@@ -288,15 +290,15 @@ function FilterRow({
           <NumberBox
             className="narrow"
             value={min}
-            digits={4}
-            step={span / 100}
+            digits={whole ? 0 : 4}
+            step={whole ? 1 : span / 100}
             onChange={(v) => onChange({ kind: 'range', column: attr.name, min: v, max })}
           />
           <input
             type="range"
             min={attr.min}
             max={attr.max}
-            step={span / 1000}
+            step={whole ? 1 : span / 1000}
             value={min}
             onChange={(e) =>
               onChange({
@@ -312,15 +314,15 @@ function FilterRow({
           <NumberBox
             className="narrow"
             value={max}
-            digits={4}
-            step={span / 100}
+            digits={whole ? 0 : 4}
+            step={whole ? 1 : span / 100}
             onChange={(v) => onChange({ kind: 'range', column: attr.name, min, max: v })}
           />
           <input
             type="range"
             min={attr.min}
             max={attr.max}
-            step={span / 1000}
+            step={whole ? 1 : span / 1000}
             value={max}
             onChange={(e) =>
               onChange({
@@ -487,7 +489,13 @@ const CANON_KEY: Record<string, string> = {
 function listOrder(a: AttributeColumn): number {
   if (isCanonical(a.name)) return 0;
   const o = outcomeKind(a);
-  return o === 'round' ? 1 : o === 'match' ? 2 : o === 'reason' ? 3 : 4;
+  if (ROUND_NUMBER.test(a.name.trim())) return 1;
+  return o === 'round' ? 2 : o === 'match' ? 3 : o === 'reason' ? 4 : 5;
+}
+
+/** The columns in the order the panel lists them. */
+export function listed(attrs: readonly AttributeColumn[]): AttributeColumn[] {
+  return [...attrs].sort((a, b) => listOrder(a) - listOrder(b));
 }
 
 /** A column's name as the panel says it: an added column's or an outcome column's in the viewer's language. */
@@ -501,6 +509,7 @@ export function columnLabel(name: string): string {
   if (o === 'round') return t('heat.filterPanel.col.roundWon');
   if (o === 'match') return t('heat.filterPanel.col.matchWon');
   if (o === 'reason') return t('heat.filterPanel.col.endReason');
+  if (ROUND_NUMBER.test(name.trim())) return t('heat.filterPanel.col.round');
   return name;
 }
 

@@ -117,6 +117,7 @@
   "heat.filterPanel.col.roundWon": "Исход рунде",
   "heat.filterPanel.col.matchWon": "Исход меча",
   "heat.filterPanel.col.endReason": "Како се рунда завршила",
+  "heat.filterPanel.col.round": "Round",
   "heat.filterPanel.outcome.any": "Било који",
   "heat.filterPanel.outcome.won": "Победа",
   "heat.filterPanel.outcome.lost": "Пораз",

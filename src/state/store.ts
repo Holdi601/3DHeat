@@ -2,6 +2,7 @@ import { UNIT_GROUPS } from '../data/unitGroups';
 import type { ModelDetail } from '../figures/detail';
 import { resolveTeamPalette, saveTeamPalettePref, savedTeamPalettePref, setTeamPaletteId, teamPaletteId, type TeamPaletteId, type TeamPalettePref } from '../render/colors';
 import { deriveOutcome } from '../data/outcome';
+import { addRoundNumbers } from '../match/roundNumbers';
 import { isUnassignedTeam, lineUpSides, teamSidesSaved } from '../data/teamSides';
 import { create } from 'zustand';
 import { calibrate, cameraForExtent } from '../data/calibrate';
@@ -1047,6 +1048,8 @@ export const useStore = create<AppState>((set) => ({
     // (a winner column, words, empty event rows): the outcome filters, the
     // win-rate map and the won-vs-lost split then read it like any `won`.
     if (d) deriveOutcome(d);
+    // The round's number where only the sessions' names say it, to filter by.
+    if (d) addRoundNumbers(d);
     // Each match's teams numbered by their side of the map, where this viewer is set to (`data/teamSides.ts`).
     if (d && teamSidesSaved()) d = lineUpSides(d);
     // The jump limit is measured off the frame and filled in when it is known,

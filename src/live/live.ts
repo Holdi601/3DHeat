@@ -21,6 +21,7 @@ import { autoMap } from '../data/automap';
 import { loader } from '../data/loader';
 import { sayDataset } from '../data/msg';
 import { deriveOutcome } from '../data/outcome';
+import { addRoundNumbers } from '../match/roundNumbers';
 import { GAME_IDS } from '../data/pickIdentity';
 import type { Engine } from '../render/engine';
 import { anchorsFromBounds, type ImageLevel } from '../render/level';
@@ -456,6 +457,7 @@ async function show(sh: Shown, ds: Dataset, received: number, inHand: number): P
   await prepareUnits(ds, true);
   if (shown !== sh) return;
   deriveOutcome(ds);
+  addRoundNumbers(ds);
   const st = useStore.getState();
   const first = !sh.root;
   markLiveData(ds);

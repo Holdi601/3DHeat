@@ -117,6 +117,7 @@
   "heat.filterPanel.col.roundWon": "라운드 결과",
   "heat.filterPanel.col.matchWon": "경기 결과",
   "heat.filterPanel.col.endReason": "라운드 종료 방식",
+  "heat.filterPanel.col.round": "Round",
   "heat.filterPanel.outcome.any": "전체",
   "heat.filterPanel.outcome.won": "승리",
   "heat.filterPanel.outcome.lost": "패배",

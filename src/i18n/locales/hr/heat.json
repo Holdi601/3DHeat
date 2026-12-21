@@ -117,6 +117,7 @@
   "heat.filterPanel.col.roundWon": "Ishod runde",
   "heat.filterPanel.col.matchWon": "Ishod meča",
   "heat.filterPanel.col.endReason": "Kako je runda završila",
+  "heat.filterPanel.col.round": "Runda",
   "heat.filterPanel.outcome.any": "Bilo koji",
   "heat.filterPanel.outcome.won": "Pobjeda",
   "heat.filterPanel.outcome.lost": "Poraz",

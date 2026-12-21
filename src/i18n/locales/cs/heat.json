@@ -117,6 +117,7 @@
   "heat.filterPanel.col.roundWon": "Výsledek kola",
   "heat.filterPanel.col.matchWon": "Výsledek zápasu",
   "heat.filterPanel.col.endReason": "Jak kolo skončilo",
+  "heat.filterPanel.col.round": "Kolo",
   "heat.filterPanel.outcome.any": "Libovolný",
   "heat.filterPanel.outcome.won": "Vyhráno",
   "heat.filterPanel.outcome.lost": "Prohráno",

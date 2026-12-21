@@ -117,6 +117,7 @@
   "heat.filterPanel.col.roundWon": "Erän tulos",
   "heat.filterPanel.col.matchWon": "Ottelun tulos",
   "heat.filterPanel.col.endReason": "Miten erä päättyi",
+  "heat.filterPanel.col.round": "Erä",
   "heat.filterPanel.outcome.any": "Mikä tahansa",
   "heat.filterPanel.outcome.won": "Voitettu",
   "heat.filterPanel.outcome.lost": "Hävitty",

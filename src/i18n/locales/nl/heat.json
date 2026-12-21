@@ -117,6 +117,7 @@
   "heat.filterPanel.col.roundWon": "Rondeuitslag",
   "heat.filterPanel.col.matchWon": "Wedstrijduitslag",
   "heat.filterPanel.col.endReason": "Hoe de ronde eindigde",
+  "heat.filterPanel.col.round": "Round",
   "heat.filterPanel.outcome.any": "Alle",
   "heat.filterPanel.outcome.won": "Gewonnen",
   "heat.filterPanel.outcome.lost": "Verloren",

@@ -117,6 +117,7 @@
   "heat.filterPanel.col.roundWon": "Raunt sonucu",
   "heat.filterPanel.col.matchWon": "Maç sonucu",
   "heat.filterPanel.col.endReason": "Raunt nasıl bitti",
+  "heat.filterPanel.col.round": "Round",
   "heat.filterPanel.outcome.any": "Herhangi",
   "heat.filterPanel.outcome.won": "Kazanıldı",
   "heat.filterPanel.outcome.lost": "Kaybedildi",

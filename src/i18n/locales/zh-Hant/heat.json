@@ -117,6 +117,7 @@
   "heat.filterPanel.col.roundWon": "回合結果",
   "heat.filterPanel.col.matchWon": "比賽結果",
   "heat.filterPanel.col.endReason": "回合結束方式",
+  "heat.filterPanel.col.round": "Round",
   "heat.filterPanel.outcome.any": "任意",
   "heat.filterPanel.outcome.won": "勝",
   "heat.filterPanel.outcome.lost": "負",
