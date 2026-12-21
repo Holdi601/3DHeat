@@ -48,7 +48,7 @@ describe('the inspector page of every section', () => {
   it('puts one it does not know on the page of its task group, never away', () => {
     for (const [task, page] of Object.entries(TASK_PAGE)) expect(placeOnPage('heat', 'made.up', task as 'load')).toEqual({ page, order: UNNAMED, more: false });
     expect(PAGES).toContain(placeOnPage('globe', 'made.up', null).page);
-    expect(placeOnPage('match', 'match.matches.title', 'load')).toMatchObject({ page: 'list', more: true });
+    expect(placeOnPage('match', 'match.series.title', 'load')).toMatchObject({ page: 'list', more: true });
   });
 
   it('marks a section with its page in the docks, its inner ones not (the classic layout: placement.test.tsx)', () => {

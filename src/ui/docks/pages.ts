@@ -54,10 +54,11 @@ export const PAGE_MAP: Record<string, Pages> = {
       },
       filter: { main: FILTERS },
       list: {
-        main: ['match.picker.title', 'replay.units.title', 'replay.events.title', 'replay.bookmarks.title', 'objectives.title', 'match.panel.scoreboard', 'match.panel.match'],
-        more: ['match.matches.title', 'match.series.title', 'match.recording.section'],
+        // DELTA4.md: the list, then Events, Scoreboard, Rounds, Objectives, Bookmarks, the matches and across them.
+        main: ['match.picker.title', 'replay.units.title', 'replay.events.title', 'match.panel.scoreboard', 'match.panel.match', 'objectives.title', 'replay.bookmarks.title', 'match.matches.title', 'match.panel.across'],
+        more: ['match.series.title', 'match.recording.section'],
       },
-      analyse: { main: ['replay.stats.title', 'match.panel.across', 'volumes.title', 'insights.title', 'suspicion.title', 'notes.title'] },
+      analyse: { main: ['replay.stats.title', 'volumes.title', 'insights.title', 'suspicion.title', 'notes.title'] },
       views: { main: ['replay.title', 'analysis.views.title', CAMERA, 'replay.geo.title', 'replay.media.title'] },
     },
   },

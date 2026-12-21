@@ -476,5 +476,8 @@
   "docks.labels.values": "More values… ({count})",
   "docks.labels.valuesTitle": "Values in the labels",
   "docks.labels.units": "Units of measure: Settings › General",
-  "docks.labels.say": "What a label says"
+  "docks.labels.say": "What a label says",
+  "docks.stance.crouch": "crouched",
+  "docks.stance.prone": "lying",
+  "docks.stance.air": "in the air"
 }

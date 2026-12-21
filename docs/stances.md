@@ -11,6 +11,8 @@ In the [replay](match-replay.md) a person stands, crouches, kneels, lies, leans,
 
 Moving needs nothing but positions over time: a figure walks or runs by its own speed over the ground, in any direction, for every game. Stances need the file to say them. Where a file says nothing about them, people stand; the viewer does not guess a stance.
 
+**In the list of players** (new layout, Match › Players) a small sign beside a name says that the player is crouched, lying or in the air at the playhead. Standing shows none, nor does a knocked-out player. The sign reads the same columns as the figures.
+
 ## The columns
 
 One set for every game. 3DHeat's own converters write these names, and your own data can use them too. Upper and lower case make no difference.

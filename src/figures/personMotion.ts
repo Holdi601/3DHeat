@@ -154,6 +154,24 @@ function wordCode(c: PostureColumns, row: number): number | null {
   return s ? CODE[s] : null;
 }
 
+export type PostureSign = 'crouch' | 'prone' | 'air';
+
+/**
+ * The sign beside a person's name when they are not standing at a row: crouched, lying or in the air, by the same
+ * columns the figures move by. Null for standing, for not known and for knocked out (on the back).
+ */
+export function postureSign(c: PostureColumns | null, row: number): PostureSign | null {
+  if (!c || row < 0) return null;
+  const a = c.air ? c.air[row] : NaN;
+  if (Number.isFinite(a) && (c.ground ? a === 0 : a > 0)) return 'air';
+  const code = stanceCode(c, row);
+  if (code === CODE.supine) return null;
+  const share = shareAt(c, row);
+  if (code === CODE.prone || share > 1.5) return 'prone';
+  if (code === CODE.crouch || share >= 0.5) return 'crouch';
+  return null;
+}
+
 function leanAt(c: PostureColumns, row: number): number {
   if (!c.lean) return 0;
   return c.leans ? (c.leans[(c.lean.data as Uint32Array)[row]] ?? 0) : leanFrom((c.lean.data as Float32Array)[row]);

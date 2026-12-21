@@ -19,6 +19,8 @@ import { selectAndFollow } from './ReplayOverlay';
 import { clearLook, lookAtUnit } from './pair';
 import { useShell } from '../shell/shellStore';
 import { NoteBadge } from '../notes/NoteBadge';
+import { postureColumns, postureSign, type PostureSign } from '../../figures/personMotion';
+import { rowAtTime } from './kindFields';
 import { UnitModelsNote } from '../panels/UnitModels';
 
 /** So many teams are listed apart; more (a free-for-all) are one list. */
@@ -73,6 +75,7 @@ export function UnitList() {
   const target = useReplayStore((s) => s.target);
   const now = usePlayhead();
   const docks = useShell((s) => s.layout === 'docks');
+  const postures = useMemo(() => (dataset ? postureColumns(dataset) : null), [dataset]);
   const [query, setQuery] = useState('');
   // Decoys, shells and debris: hundreds in an air combat recording, out of the lists unless asked for.
   const [decoys, setDecoys] = useState(false);
@@ -133,6 +136,7 @@ export function UnitList() {
         <span className="swatch" style={{ background: color }} />
         <span className="who">{u.name}</span>
         <NoteBadge anchor={`unit:${u.key}`} />
+        {docks && postures && live(u) && <StanceSign sign={postureSign(postures, rowAtTime(dataset, personAt(u, now), now))} />}
         {(() => {
           // The vehicle the player is in at the playhead: a respawn in another vehicle shows the new one.
           const v = vehicleOf(u, personAt(u, now));
@@ -253,5 +257,17 @@ function UnitGroup({ open, list, row, children }: { open: boolean; list: Unit[];
       {isOpen && list.slice(0, n).map(row)}
       {isOpen && list.length > MAX_ROWS && n >= MAX_ROWS && <div className="hint">{t('replay.units.more', { count: list.length - MAX_ROWS })}</div>}
     </details>
+  );
+}
+
+/** A small sign when a player is crouched, lying or in the air; standing shows none, so the list stays calm. */
+const SIGN: Record<PostureSign, string> = { crouch: '▾', prone: '▁', air: '↑' };
+
+export function StanceSign({ sign }: { sign: PostureSign | null }) {
+  if (!sign) return null;
+  return (
+    <span className={`stance-sign ${sign}`} title={t(`docks.stance.${sign}`)} aria-label={t(`docks.stance.${sign}`)} data-testid="stance-sign">
+      {SIGN[sign]}
+    </span>
   );
 }

@@ -476,5 +476,8 @@
   "docks.labels.values": "Weitere Werte… ({count})",
   "docks.labels.valuesTitle": "Werte in den Beschriftungen",
   "docks.labels.units": "Maßeinheiten: Einstellungen › Allgemein",
-  "docks.labels.say": "Was eine Beschriftung sagt"
+  "docks.labels.say": "Was eine Beschriftung sagt",
+  "docks.stance.crouch": "geduckt",
+  "docks.stance.prone": "liegend",
+  "docks.stance.air": "in der Luft"
 }
