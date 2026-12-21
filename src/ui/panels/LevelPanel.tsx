@@ -37,7 +37,8 @@ import { DOTA_GAME, dotaLevel, isDotaLevel } from '../../tactics/dotaMap';
 import { bestR6Level, parseR6GameKey, r6GameKey, r6LevelOf, useR6Maps } from '../../data/r6Level';
 import { frostbiteGameKey, frostbiteLevelOf, frostbiteLevelsFor, parseFrostbiteGameKey, useFrostbiteMaps } from '../../data/frostbiteLevel';
 import { folderGameName } from '../../data/mapNames';
-import { Check, Section, Slider } from '../controls';
+import { Check, Section, Segmented, Slider } from '../controls';
+import { LEVEL_DETAILS, useLevelDetail, type LevelDetail } from '../../render/levelDetail';
 import { int, num, t } from '../../i18n';
 import { SortControl } from '../sort/SortControl';
 import { useRecent, useSort, useSorted } from '../sort/useSort';
@@ -994,6 +995,7 @@ export function LevelPanel() {
                   title={t('heat.levelPanel.plantsTitle')}
                 />
               )}
+              {(mdl.plants?.count ?? 0) > 0 && <LevelDetailSetting />}
               {(mdl.waterTriangles ?? 0) > 0 && (
                 <>
                   <Check
@@ -1412,4 +1414,25 @@ function AnchorEditor({
   );
 }
 
-
+/**
+ * "Level detail" (`render/levelDetail.ts`): how fine the level's trees, rocks and buildings are drawn - Automatic
+ * (the game's own detail near you, less while the picture would stutter), Full detail, or Simplified. This viewer's
+ * own, never shared in a session.
+ */
+function LevelDetailSetting() {
+  const detail = useLevelDetail((s) => s.detail);
+  const set = useLevelDetail((s) => s.set);
+  const key = (d: LevelDetail) => (d === 'auto' ? 'detailAuto' : d === 'full' ? 'detailFull' : 'detailSimple');
+  return (
+    <div className="field" data-testid="level-detail">
+      <div className="label">
+        <span>{t('heat.levelPanel.detail')}</span>
+      </div>
+      <Segmented<LevelDetail>
+        value={detail}
+        options={LEVEL_DETAILS.map((d) => ({ value: d, label: t(`heat.levelPanel.${key(d)}`), title: t(`heat.levelPanel.${key(d)}Title`) }))}
+        onChange={set}
+      />
+    </div>
+  );
+}

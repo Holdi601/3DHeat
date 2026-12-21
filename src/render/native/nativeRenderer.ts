@@ -69,6 +69,7 @@ import { NativeTracks } from './nativeTracks';
 import { FigureSkins } from '../figureSkins';
 import { POST_FLOATS, packPostUniforms } from '../post/tacticalPost';
 import { NativeTerrain } from './nativeTerrain';
+import { NativePlants } from './nativePlants';
 import { ATLAS_MIP_LEVELS, LEVEL_DROP, LEVEL_IMAGE, LEVEL_MAP, LEVEL_NONE, LEVEL_SURFACE, imageLevels, imageMessage, indicesMessage, meshMessage } from './levelMessages';
 import { isRawAtlas, SURFACE_MIP_LEVELS } from '../../data/atlas';
 import { levelIndexSets, type LevelIndexSets } from '../levelIndices';
@@ -278,6 +279,8 @@ export class NativeRenderer implements Renderer {
   /** The GPU tracks (`nativeTracks.ts`): the store sent once, each frame its uniform. */
   /** A tiled terrain's tiles and placed objects, sent as `GpuTerrain`/`GpuBoxes` upload them. */
   private readonly terrain = new NativeTerrain((b) => this.sendLevel(b));
+  /** The level's plants and placed models, sent as `GpuPlants` uploads them and planned per frame (`nativePlants.ts`). */
+  private readonly plants = new NativePlants((b) => this.sendLevel(b));
   private readonly tracks = new NativeTracks(
     (bytes) => this.raw.send('viewport_tracks', bytes).catch((e: unknown) => console.warn('native viewport: tracks', e)),
     (args) => this.invoke('viewport_core_tracks', args),
@@ -563,7 +566,7 @@ export class NativeRenderer implements Renderer {
   get uploadsPending(): boolean {
     const pending = (this.snap.filtersPending ?? false) || (this.snap.tilesPending ?? false) || this.dataPending;
     if (pending) this.pollSnapshot();
-    return pending || this.uploading || this.heatOwed;
+    return pending || this.uploading || this.heatOwed || this.plants.pending;
   }
 
   /** Per-row data sends still running (`sendRowData`), and the messages sent in all. */
@@ -986,6 +989,8 @@ export class NativeRenderer implements Renderer {
     const stale = () => token !== this.levelToken;
     this.rangeLevel = level && level.kind === 'model' && level.indices.length > 0 ? level : null;
     this.sendLevel(new Uint8Array(new Uint32Array([LEVEL_NONE]).buffer));
+    // Its plants and placed models (the viewport let the old ones go with the level), sent over the next frames.
+    this.plants.setLevel(level?.kind === 'model' ? (level.plants ?? null) : null);
     if (!level) return;
     if (level.kind === 'image') {
       // The map's picture (`setLevel`'s map texture), one level, as the web copies it.
@@ -1186,6 +1191,9 @@ export class NativeRenderer implements Renderer {
     // A tiled terrain's ground and objects: what arrived sent first, then the frame's nodes and cells.
     this.terrain.prepare(p);
     this.terrain.write(w, p, SECTION.terrain);
+    // The level's plants and placed models: their trees a slice a frame, then the frame's draws.
+    this.plants.prepare();
+    this.plants.write(w, p, SECTION.plants);
     // Heat from tiles: the viewport reads them from the core by the pyramid's key (told of the store once).
     if (p.heatTiles && p.heatTiles.tiles.length > 0 && (!p.heat.rate || p.heatTiles.rate)) {
       if (!this.tileStoreSent) {

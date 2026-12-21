@@ -1174,6 +1174,97 @@ fn draws_kept_arrays_by_key() {
     assert!(mean_diff(&by_key, &recoloured) > 0.05, "recoloured: {}", mean_diff(&by_key, &recoloured));
 }
 
+/// A level's plants and placed models (`LEVEL_PLANTS`, `LEVEL_PLANT_TREES`, `SECTION_PLANTS`, `plants.rs`): one
+/// kind of two shapes (a big red triangle, a small one), two trees over the level, drawn by a frame's draws as the
+/// page plans them; a draw past the kinds or the trees is left out, not a validation error; gone with the level.
+#[test]
+fn draws_plants() {
+    let required = std::env::var("HEAT3D_GPU_SMOKE").is_ok_and(|v| v == "1");
+    let adapter = match heat3d_viewport::viewport::adapter(None) {
+        Ok((_, a, _)) => a,
+        Err(e) => {
+            assert!(!required, "HEAT3D_GPU_SMOKE=1 but no adapter: {e:#}");
+            eprintln!("skipped: no GPU adapter ({e:#})");
+            return;
+        }
+    };
+    let info = adapter.get_info();
+    if !required && matches!(info.device_type, wgpu::DeviceType::Cpu | wgpu::DeviceType::VirtualGpu | wgpu::DeviceType::Other) {
+        eprintln!("skipped: a software adapter, and HEAT3D_GPU_SMOKE is not set");
+        return;
+    }
+    let mut r = Renderer::new(&adapter, wgpu::TextureFormat::Rgba8Unorm).expect("renderer");
+    let out = r.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("out"),
+        size: wgpu::Extent3d { width: SIDE, height: SIDE, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    // A grey ground under the whole picture, at the trees' foot.
+    let mut vertices = Vec::new();
+    for (x, z) in [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)] {
+        vertices.extend_from_slice(&[x, 0.4, z, 0.0, 1.0, 0.0]);
+    }
+    r.set_level(Some(&LevelMesh { vertices, colours: None, indices: vec![0, 2, 1, 0, 3, 2], structure: vec![], glass: vec![], edges: vec![], water: vec![], uvs: None, uv_tiles: None, tile_rects: None, bounds: [0.0; 6] }));
+    let scene = || {
+        let mut p = packet();
+        p.plan.clear();
+        p.figures.clear();
+        p.instances.clear();
+        p.glyphs = None;
+        p.ranges = None;
+        p.overlays = None;
+        p.top = None;
+        p.cubes.clear();
+        p.tris.clear();
+        p.trails.clear();
+        p.overlay.clear();
+        p.color_lut = Some(vec![0; (LUT_WIDTH * LUT_HEIGHT * 4) as usize]);
+        p.frame.as_mut().unwrap()[F_SHOW_GRID] = 0.0;
+        p
+    };
+    let words = |v: &mut Vec<u8>, w: &[u32]| w.iter().for_each(|x| v.extend_from_slice(&x.to_le_bytes()));
+    let floats = |v: &mut Vec<u8>, w: &[f32]| w.iter().for_each(|x| v.extend_from_slice(&x.to_le_bytes()));
+    let scope = r.device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let view = out.create_view(&Default::default());
+    r.draw(&[scene()], &view, (SIDE, SIDE), false);
+    let before = read_back(&r, &out);
+    let mut pl = Vec::new();
+    words(&mut pl, &[LEVEL_PLANTS, 2, 1, 36, 18, 6, 24]);
+    words(&mut pl, &[0, 3, 3, 3]);
+    words(&mut pl, &[0]);
+    // Leaning shapes, so the test's top-down camera sees them as triangles, not lines.
+    floats(&mut pl, &[-0.4, 0.0, -0.15, 0.0, 1.0, 0.0, 0.4, 0.0, -0.15, 0.0, 1.0, 0.0, 0.0, 0.5, 0.15, 0.0, 1.0, 0.0]);
+    floats(&mut pl, &[-0.1, 0.0, -0.05, 0.0, 1.0, 0.0, 0.1, 0.0, -0.05, 0.0, 1.0, 0.0, 0.0, 0.1, 0.05, 0.0, 1.0, 0.0]);
+    floats(&mut pl, &[0.9, 0.1, 0.1].repeat(6));
+    words(&mut pl, &[0, 1, 2, 3, 4, 5]);
+    r.level_message(&pl).expect("plants");
+    assert!(!r.plants.ready(), "no trees yet");
+    let mut tr = Vec::new();
+    words(&mut tr, &[LEVEL_PLANT_TREES, 0]);
+    // Two trees, each three rows of its placement (`PLANT_FLOATS`): unturned, at (0.5, 0.4, 0.2) and (0.5, 0.4, 0.8).
+    floats(&mut tr, &[1.0, 0.0, 0.0, 0.5, 0.0, 1.0, 0.0, 0.4, 0.0, 0.0, 1.0, 0.2, 1.0, 0.0, 0.0, 0.5, 0.0, 1.0, 0.0, 0.4, 0.0, 0.0, 1.0, 0.8]);
+    r.level_message(&tr).expect("plant trees");
+    assert!(r.plants.ready(), "every tree written");
+    assert!(r.level_bytes() > 0);
+    let mut with_plants = scene();
+    with_plants.plants = Some(heat3d_viewport::plants::PlantsFrame { colour: true, draws: vec![[0, 0, 0, 1], [0, 1, 1, 1], [5, 0, 0, 1], [0, 9, 0, 1], [0, 0, 1, 7]] });
+    r.draw(&[with_plants.clone()], &view, (SIDE, SIDE), false);
+    let after = read_back(&r, &out);
+    let error = pollster::block_on(scope.pop());
+    assert!(error.is_none(), "validation error: {error:?}");
+    assert!(mean_diff(&before, &after) > 0.5, "the plants drawn: {}", mean_diff(&before, &after));
+    // Gone with the level.
+    r.level_message(&[LEVEL_PLANTS, 0, 0, 0, 0, 0, 0].iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<u8>>()).expect("no plants");
+    assert!(!r.plants.ready());
+    r.draw(&[with_plants], &view, (SIDE, SIDE), false);
+    assert!(mean_diff(&before, &read_back(&r, &out)) < 0.01, "no plants drawn once gone");
+}
+
 /// A big level's slabs come into the picture one a frame, each touched (drawn into one pixel) the
 /// frame before (`touch_slab`, the web's `touchSlab`): none on the frame it arrives, all of them a
 /// frame after the last touch, and then the same picture as the level in one piece.

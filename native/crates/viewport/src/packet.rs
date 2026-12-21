@@ -80,6 +80,8 @@ pub struct Packet {
     pub heat_tiles: Option<crate::heattiles::TilesFrame>,
     /// A tiled terrain's nodes and the placed objects' cells in view (`SECTION_TERRAIN`, `terrain.rs`).
     pub terrain: Option<crate::terrain::TerrainFrame>,
+    /// The level's plants and placed models in view (`SECTION_PLANTS`, `plants.rs`).
+    pub plants: Option<crate::plants::PlantsFrame>,
     /// The tactical display's screen pass (`SECTION_POST`, `post.rs`): `Some(None)` turned off,
     /// `Some(Some(..))` its quality and uniform block; none when unchanged.
     pub post: Option<Option<PostFrame>>,
@@ -704,6 +706,7 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
                 let cells = s.slice(n)?.to_vec();
                 p.terrain = Some(crate::terrain::TerrainFrame { nodes, count, colours, cells });
             }
+            SECTION_PLANTS => p.plants = crate::plants::PlantsFrame::read(body),
             SECTION_POST => {
                 let f = |w: u32| f32::from_bits(w);
                 p.post = Some(if f(s.take()?) > 0.5 {

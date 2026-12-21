@@ -53,19 +53,33 @@ Each part (glTF node, OBJ object or group) is classified on its own, by the firs
 
 A model that is a single part classified as a structure is made ground instead (*single unnamed mesh - treated as ground*).
 
+### Faces drawn once, fallback ground
+
+Two surfaces at exactly one depth fight for every pixel: which wins changes from frame to frame, and the ground flickers and looks shattered. On import the viewer keeps such a face once:
+
+- **Repeats.** A triangle on the same three corners, wound the same way, as one before it (in any part) is left out: a level that places two models on one spot (a door's whole and broken model, a floor twice) draws it once. Faces back to back (a double-sided face, wound both ways) are not repeats. A Rainbow Six Siege map loses about one triangle in twelve this way.
+- **Fallback ground.** A node with `extras.fallbackGround: true` (and Rainbow Six Siege's ground plates, `extras.r6.plate`) is ground only where nothing else is: it is cut along a 2 m grid seen from above, and only the pieces over a square that no other `ground:` triangle reaches are kept. Drawn whole, those wide sheets lay inside the real floors, capped stairwells and ran over sunken rooms.
+- **Helpers.** A mesh whose node or mesh name says `collision`, `audioblocker` or `occluder` is a physics, sound or visibility helper the game never draws: it is left out, so no grey slab stands in a room or over a doorway.
+
+`tools/probe-level-flicker.mjs` checks a level for flicker: a still camera, the structures see-through and solid, no pixel may change between frames.
+
 ### Navigation meshes
 
 A part named `nav:…` (a level exporter's `nav:walkable`) is a navigation mesh: where a soldier can stand. It is listed as ground (*navigation mesh - not drawn, as it lies on the ground; clicks still find it*) but **not drawn**. It is draped over the ground it was generated from, coplanar with it to within centimetres, and drawn as ground the two surfaces fought for every pixel: on a level with a baked ground texture the whole playable area showed as hard-edged patches of grey and beige, one per nav triangle. It is kept, unsimplified, so that [click-to-pick](camera.md#click-to-pick) can say whether a spot is walkable. Library entries do not keep it.
 
-### Plants
+### Plants and placed models
 
-A level can carry its trees and bushes as **plants**: hundreds of thousands of them (a World of Warships island map has some 400,000). They are not part of the level's triangles. Each kind has a small shape, and each tree has its own position, turn and size. The viewer draws them with WebGPU or WebGL2 a patch of the map at a time:
+A level can carry its trees and bushes as **plants**: hundreds of thousands of them (a World of Warships island map has some 400,000). It can carry the models a map places many times the same way: island tiles, rocks, buildings, wharves, wrecks. They are not part of the level's triangles. Each kind has a few shapes, finest first, and each placement has its own position, turn and size. The viewer draws them with WebGPU, WebGL2 and in the desktop app's viewport, a patch of the map at a time:
 - patches out of view are skipped;
-- a patch whose tallest tree would be under 2 pixels is skipped too, and the ground's own colour shows the forest there;
-- a patch whose trees are under 28 pixels uses the kind's coarser shape;
-- the rest use the full shape.
+- a patch whose tallest member would be under 2 pixels is skipped too, and the ground's own colour shows the forest there;
+- a kind with the game's own switch distances (`lodDistances`) takes the shape the game would draw at that distance, measured on a 1080-pixel-high, 60-degree view (a smaller window or a wider view switches sooner);
+- a kind without them uses its coarser shape when its members are under 28 pixels, the full shape otherwise.
 
-They are solid, lit like the ground, and cut by the slice and the distance cut. They are drawn in their own colours when the level shows any colour (its texture, its captured colour, or structures in their own paint), and grey on a grey level. The level panel's **Trees (count, kinds)** switch turns them off. The desktop app's viewport does not draw them yet, and library entries do not keep them.
+A patch switches back to a finer shape only once it is 8% nearer than where it switched to the coarser one, so nothing flickers at the switch distance.
+
+**Level detail** in the level panel (shown when the level has plants or placed models) sets how fine they are drawn: **Auto** (the default) draws finer when frames are quick and coarser when frames run late (at most 2x the distances and down to a quarter), **Full detail** always draws each kind's finest shape, **Simplified** always its coarsest.
+
+They are solid, lit like the ground, and cut by the slice and the distance cut. They are drawn in their own colours when the level shows any colour (its texture, its captured colour, or structures in their own paint), and grey on a grey level. The level panel's **Trees and placed models (count, kinds)** switch turns them off. Library entries do not keep them.
 
 **Show part classification (N)** in the panel (shown for models with more than one part) lists every part with its class and the reason - *labelled by the exporter*, *name matches pattern*, *covers X% of the map, Y% up-facing*, *Y% up-facing, Z% of level height*, *ambiguous - defaulted to ground*. To change one, rename the part in the source model and import again; the split is baked into the index buffers.
 
@@ -156,11 +170,12 @@ What the viewer needs from a level, whatever made it:
 - float32 `POSITION`, triangle primitives;
 - node names `ground:*`, `structure:*` and `water:*` (anything else is classified by the rules above), and `nav:*` for a navigation mesh, which is kept but not drawn;
 - world-space coordinates, **Y up**, in the same unit as the telemetry, so the data sits on the level without any placement step.
-- plants (optional): one node per kind, named `plants:<map> <kind>`, with identity transform and standard [`EXT_mesh_gpu_instancing`](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Vendor/EXT_mesh_gpu_instancing) (listed in `extensionsUsed`, not required). Its fields:
-  - `TRANSLATION`: float VEC3, the foot of the trunk.
-  - `ROTATION`: VEC4, normalised short or float, a turn about +y only: (0, sin a/2, 0, cos a/2).
-  - `SCALE`: float VEC3, uniform.
-  - The node's mesh is the near shape: one triangle primitive with `POSITION` (y up, trunk foot at the origin, size at scale 1), `NORMAL` and `COLOR_0`.
-  - `extras: { kind, lods: [<mesh index of the far shape, about 12 triangles at most>], height }`.
+- plants and placed models (optional): one node per kind, named `plants:<map> <kind>` or `props:<map> <model>`, with identity transform and standard [`EXT_mesh_gpu_instancing`](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Vendor/EXT_mesh_gpu_instancing) (listed in `extensionsUsed`, not required). Its fields:
+  - `TRANSLATION`: float VEC3, the foot.
+  - `ROTATION`: VEC4, normalised short or float, any rotation.
+  - `SCALE`: float VEC3, one size per axis.
+  - `_ROW0`, `_ROW1`, `_ROW2` (optional): float VEC4 each, the three rows of each placement's exact 3 x 4 matrix (rotation and size, then the position in the fourth column). Where present they are used instead of the three above: they can also say a stretch along the world's axes after a turn.
+  - The node's mesh is the finest shape: one triangle primitive with `POSITION` (y up, the foot at the origin, size at scale 1), `NORMAL` and `COLOR_0`.
+  - `extras: { kind, lods: [<mesh indices of the coarser shapes, finest first>], lodDistances?: [<distance up to which each shape but the last is drawn>], height }`.
 
   Other glTF viewers draw the same trees through the standard extension.

@@ -19,6 +19,7 @@ export class GpuPlants {
   private treeBuf: GPUBuffer | null = null;
   private plants: LevelPlants | null = null;
   private spans: Uint32Array = new Uint32Array(0);
+  private kindAt: Uint32Array = new Uint32Array(0);
   private written = 0;
   private readonly planner = new PlantPlan();
   private readonly planes = new Float32Array(20);
@@ -51,7 +52,8 @@ export class GpuPlants {
             stepMode: 'instance',
             attributes: [
               { shaderLocation: 5, offset: 0, format: 'float32x4' },
-              { shaderLocation: 6, offset: 16, format: 'float32' },
+              { shaderLocation: 6, offset: 16, format: 'float32x4' },
+              { shaderLocation: 7, offset: 32, format: 'float32x4' },
             ],
           },
         ],
@@ -82,6 +84,7 @@ export class GpuPlants {
     if (!this.plants) return;
     const s = plantShapes(this.plants);
     this.spans = s.spans;
+    this.kindAt = s.kindAt;
     const make = (label: string, data: ArrayBufferView, usage: number) => {
       const b = this.device.createBuffer({ label, size: Math.max(16, Math.ceil(data.byteLength / 4) * 4), usage: usage | GPUBufferUsage.COPY_DST });
       this.device.queue.writeBuffer(b, 0, data as unknown as BufferSource);
@@ -109,11 +112,11 @@ export class GpuPlants {
   }
 
   /** This frame's runs, or null with nothing (yet) to draw. */
-  plan(params: FrameParams): PlantPlan | null {
+  plan(params: FrameParams, bias = 1): PlantPlan | null {
     const p = this.plants;
     if (!p || this.pending || !this.pipeline) return null;
     frustumPlanes(params.viewProj, this.planes);
-    this.planner.plan(p, this.planes, { camera: params.cameraPos, ...plantPixels(params.proj, params.height, params.perspective) });
+    this.planner.plan(p, this.planes, { camera: params.cameraPos, ...plantPixels(params.proj, params.height, params.perspective), bias });
     return this.planner.draws ? this.planner : null;
   }
 
@@ -126,7 +129,7 @@ export class GpuPlants {
     pass.setIndexBuffer(this.indexBuf, 'uint32');
     const l = plan.list;
     for (let i = 0; i < plan.draws; i++) {
-      const o = l[i * 4] * 4 + l[i * 4 + 1] * 2;
+      const o = (this.kindAt[l[i * 4]] + l[i * 4 + 1]) * 2;
       pass.drawIndexed(this.spans[o + 1], l[i * 4 + 3], this.spans[o], 0, l[i * 4 + 2]);
     }
   }

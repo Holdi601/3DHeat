@@ -10,7 +10,7 @@
 
 import { GrowableF32, GrowableI16, GrowableU32 } from './growable';
 import { msg, MsgError } from './msg';
-import { buildPlants, PLANT_FLOATS, type LevelPlants, type PlantKind, type PlantShape } from '../render/plants';
+import { buildPlants, PLANT_FLOATS, shapeExtent, type LevelPlants, type PlantKind, type PlantShape } from '../render/plants';
 
 export interface MeshBounds {
   minX: number;
@@ -441,6 +441,155 @@ class MeshBuilder {
     return kept.slice(0, k);
   }
 
+  /** Triangles `dropRepeats` left out: the same corners facing the same way as one before them. */
+  repeats = 0;
+
+  /**
+   * The index buffer without repeated triangles: the same three corners (the same positions, whichever vertices
+   * carry them) wound the same way as a triangle before them, in any part. A level placing two models on one spot
+   * (a door's whole and broken model, two levels of detail of one floor) or one model twice draws each such face
+   * twice at exactly one depth; which of the two wins changes from frame to frame and from pixel to pixel - the
+   * ground flickers and looks shattered, and the see-through pass doubles it. The first is kept. Faces back to
+   * back (a double-sided face, wound both ways) are not repeats.
+   */
+  private dropRepeats(indices: Uint32Array, pos: Float32Array): Uint32Array {
+    const nt = Math.floor(indices.length / 3);
+    if (nt < 2) return indices;
+    let size = 1;
+    while (size < nt * 2) size *= 2;
+    const table = new Int32Array(size); // triangle + 1, 0 empty
+    const bits = new Uint32Array(pos.buffer, pos.byteOffset, pos.length);
+    const corner = new Uint32Array(3);
+    // The corners from the lowest (x, then y, then z), keeping the winding: the same face the same way round gives
+    // the same three, whichever corner it was written from.
+    const canon = (t: number, out: Uint32Array): void => {
+      const a = indices[t * 3], b = indices[t * 3 + 1], c = indices[t * 3 + 2];
+      const less = (u: number, v: number): boolean =>
+        pos[u * 3] !== pos[v * 3] ? pos[u * 3] < pos[v * 3] : pos[u * 3 + 1] !== pos[v * 3 + 1] ? pos[u * 3 + 1] < pos[v * 3 + 1] : pos[u * 3 + 2] < pos[v * 3 + 2];
+      if (less(a, b) ? !less(c, a) : !less(c, b)) {
+        if (less(a, b)) out.set([a, b, c]);
+        else out.set([b, c, a]);
+      } else out.set([c, a, b]);
+    };
+    const other = new Uint32Array(3);
+    const same = (u: Uint32Array, v: Uint32Array): boolean => {
+      for (let k = 0; k < 3; k++) for (let c = 0; c < 3; c++) if (pos[u[k] * 3 + c] !== pos[v[k] * 3 + c]) return false;
+      return true;
+    };
+    let drop: Uint8Array | null = null;
+    for (let t = 0; t < nt; t++) {
+      canon(t, corner);
+      let h = 2166136261;
+      for (let k = 0; k < 3; k++) for (let c = 0; c < 3; c++) h = Math.imul(h ^ bits[corner[k] * 3 + c], 16777619);
+      h ^= h >>> 15;
+      let slot = h & (size - 1);
+      for (;;) {
+        const o = table[slot];
+        if (o === 0) {
+          table[slot] = t + 1;
+          break;
+        }
+        canon(o - 1, other);
+        if (same(corner, other)) {
+          if (!drop) drop = new Uint8Array(nt);
+          drop[t] = 1;
+          this.repeats++;
+          break;
+        }
+        slot = (slot + 1) & (size - 1);
+      }
+    }
+    if (!drop) return indices;
+    const kept = new Uint32Array(indices.length);
+    let k = 0;
+    for (const span of this.partSpans) {
+      const start = k;
+      for (let i = span.start; i < span.start + span.count; i += 3) {
+        if (drop[i / 3]) continue;
+        kept[k++] = indices[i];
+        kept[k++] = indices[i + 1];
+        kept[k++] = indices[i + 2];
+      }
+      span.start = start;
+      span.count = k - start;
+    }
+    return kept.slice(0, k);
+  }
+
+  /**
+   * Fallback ground (`fallbackGround`): a level's wide sheets that only stand in for the ground where nothing else
+   * is (Rainbow Six Siege's untextured ground plates, which run under, through and over the real floors: drawn
+   * whole they cover stairwells and sunken rooms and fight the floors they lie in). Cut along a grid of `cell`
+   * squares (seen from above), only the pieces over a square no other `ground:` triangle reaches are kept.
+   */
+  addFallbackGround(sheets: Array<{ name: string; positions: Float32Array; indices: Uint32Array | null; matrix: Float32Array | null }>, cell: number): void {
+    if (!sheets.length) return;
+    // The map's spots (cell x cell, seen from above) that a real ground triangle reaches.
+    const taken = new Set<number>();
+    const key = (x: number, z: number): number => (Math.floor(x / cell) + 1048576) * 2097152 + (Math.floor(z / cell) + 1048576);
+    const P = this.pos.raw();
+    const I = this.idx.raw();
+    for (const span of this.partSpans) {
+      if (!span.name.startsWith('ground:')) continue;
+      for (let i = span.start; i < span.start + span.count; i += 3) {
+        let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        for (let k = 0; k < 3; k++) {
+          const v = I[i + k] * 3;
+          x0 = Math.min(x0, P[v]);
+          x1 = Math.max(x1, P[v]);
+          z0 = Math.min(z0, P[v + 2]);
+          z1 = Math.max(z1, P[v + 2]);
+        }
+        if (!(x1 - x0 < cell * 64 && z1 - z0 < cell * 64)) continue;
+        for (let gx = Math.floor(x0 / cell); gx <= Math.floor(x1 / cell); gx++)
+          for (let gz = Math.floor(z0 / cell); gz <= Math.floor(z1 / cell); gz++) taken.add(key(gx * cell, gz * cell));
+      }
+    }
+    for (const sh of sheets) {
+      const n = sh.positions.length / 3;
+      const w = new Float32Array(n * 3);
+      const m = sh.matrix;
+      for (let i = 0; i < n; i++) {
+        const x = sh.positions[i * 3], y = sh.positions[i * 3 + 1], z = sh.positions[i * 3 + 2];
+        w[i * 3] = m ? m[0] * x + m[4] * y + m[8] * z + m[12] : x;
+        w[i * 3 + 1] = m ? m[1] * x + m[5] * y + m[9] * z + m[13] : y;
+        w[i * 3 + 2] = m ? m[2] * x + m[6] * y + m[10] * z + m[14] : z;
+      }
+      const idx = sh.indices ?? Uint32Array.from({ length: n }, (_, i) => i);
+      const out: number[] = [];
+      for (let t = 0; t + 2 < idx.length; t += 3) {
+        const tri = [idx[t], idx[t + 1], idx[t + 2]].map((v) => [w[v * 3], w[v * 3 + 1], w[v * 3 + 2]]);
+        const x0 = Math.min(tri[0][0], tri[1][0], tri[2][0]), x1 = Math.max(tri[0][0], tri[1][0], tri[2][0]);
+        const z0 = Math.min(tri[0][2], tri[1][2], tri[2][2]), z1 = Math.max(tri[0][2], tri[1][2], tri[2][2]);
+        if (!(x1 - x0 < cell * 4096 && z1 - z0 < cell * 4096)) continue;
+        // Each free cell's share of the triangle: the triangle clipped to the cell's square (seen from above),
+        // heights following the triangle's plane.
+        for (let gx = Math.floor(x0 / cell); gx <= Math.floor(x1 / cell); gx++)
+          for (let gz = Math.floor(z0 / cell); gz <= Math.floor(z1 / cell); gz++) {
+            if (taken.has(key(gx * cell, gz * cell))) continue;
+            let poly = tri;
+            for (const [axis, bound, keepBelow] of [[0, gx * cell, false], [0, (gx + 1) * cell, true], [2, gz * cell, false], [2, (gz + 1) * cell, true]] as const) {
+              const next: number[][] = [];
+              for (let k = 0; k < poly.length; k++) {
+                const p0 = poly[k], p1 = poly[(k + 1) % poly.length];
+                const in0 = keepBelow ? p0[axis] <= bound : p0[axis] >= bound;
+                const in1 = keepBelow ? p1[axis] <= bound : p1[axis] >= bound;
+                if (in0) next.push(p0);
+                if (in0 !== in1) {
+                  const f = (bound - p0[axis]) / (p1[axis] - p0[axis]);
+                  next.push([p0[0] + (p1[0] - p0[0]) * f, p0[1] + (p1[1] - p0[1]) * f, p0[2] + (p1[2] - p0[2]) * f]);
+                }
+              }
+              poly = next;
+              if (poly.length < 3) break;
+            }
+            for (let k = 1; k + 1 < poly.length; k++) out.push(...poly[0], ...poly[k], ...poly[k + 1]);
+          }
+      }
+      if (out.length) this.addTriangleSoup(new Float32Array(out), null, null, null, sh.name);
+    }
+  }
+
   finish(): RawMesh {
     const n = this.pos.length / 3;
     if (n === 0 || this.idx.length < 3) {
@@ -448,7 +597,7 @@ class MeshBuilder {
     }
     const pos = this.pos.raw();
     const nrm = this.nrm.raw();
-    const indices = this.dropInsane(this.idx.finish(), pos, n);
+    const indices = this.dropRepeats(this.dropInsane(this.idx.finish(), pos, n), pos);
     const vertices = new Float32Array(n * 6);
     let minX = Infinity;
     let minY = Infinity;
@@ -727,7 +876,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
       scale?: number[];
       /** A plants node (`render/plants.ts`): its trees' places, turns and sizes. */
       extensions?: { EXT_mesh_gpu_instancing?: { attributes?: Record<string, number> } };
-      extras?: { kind?: unknown; lods?: unknown };
+      extras?: { kind?: unknown; lods?: unknown; lodDistances?: unknown; fallbackGround?: unknown; r6?: { plate?: unknown } };
     }>;
     scenes?: Array<{ nodes?: number[]; extras?: { env?: unknown } }>;
     scene?: number;
@@ -909,37 +1058,94 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
     if (!near || !(t instanceof Float32Array) || t.length < 3) return;
     const lods = Array.isArray(node.extras?.lods) ? (node.extras!.lods as unknown[]).filter((m): m is number => typeof m === 'number') : [];
     lods.forEach((m) => plantMeshes.add(m));
-    const far = (lods.length ? plantShape(lods[0]) : null) ?? near;
-    let height = 0;
-    for (let i = 1; i < near.vertices.length; i += 6) height = Math.max(height, near.vertices[i]);
+    // Its shapes finest first: the node's mesh, then `extras.lods` (a kind without any keeps its one shape far off too).
+    const shapes = [near, ...lods.map((m) => plantShape(m)).filter((s): s is PlantShape => !!s)];
+    if (shapes.length === 1) shapes.push(near);
+    const ext = shapeExtent(near);
     const kind = plantKinds.length;
     if (kind >= 0xffff) return;
     const name = typeof node.extras?.kind === 'string' && node.extras.kind ? node.extras.kind : (node.name ?? `plants ${kind}`);
-    plantKinds.push({ name, height: Math.max(height, 1e-3), near, far });
+    // The game's own distances, one per shape but the last, rising (`plants.ts`, `lodDistances`); else the pixel rule.
+    const rawD = node.extras?.lodDistances;
+    const dists = Array.isArray(rawD) && rawD.every((d) => typeof d === 'number' && Number.isFinite(d) && d > 0) ? (rawD as number[]).slice(0, shapes.length - 1) : null;
+    plantKinds.push({ name, height: Math.max(ext.top, 1e-3), low: ext.low, reach: ext.reach, lods: shapes, lodDistances: dists && dists.length ? dists : null });
     const count = t.length / 3;
     const r = readAccessor(at.ROTATION);
     const sc = readAccessor(at.SCALE);
-    // The node's own placement applied to the feet, and its size to the trees' (identity, as the contract has it).
+    // Each tree's placement (translation, rotation, scale: glTF's T * R * S), then the node's own on top (identity, as
+    // the contract has it), as the three rows of `PLANT_FLOATS`.
     const m = world;
-    const grow = Math.cbrt(Math.abs(m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]))) || 1;
+    const hasR = r instanceof Float32Array && r.length >= count * 4;
+    const hasS = sc instanceof Float32Array && sc.length >= count * 3;
+    // A placement's exact affine rows (`_ROW0`.. `_ROW2`, vec4 each) where the file has them: a tile stretched along
+    // the world's axes after turning, which T * R * S cannot say; they win over the three.
+    const rows = [readAccessor(at._ROW0), readAccessor(at._ROW1), readAccessor(at._ROW2)];
+    const hasRows = rows.every((q) => q instanceof Float32Array && q.length >= count * 4);
     const trees = new Float32Array(count * PLANT_FLOATS);
+    const a = new Float64Array(9);
+    const foot = new Float64Array(3);
     for (let i = 0; i < count; i++) {
-      const x = t[i * 3];
-      const y = t[i * 3 + 1];
-      const z = t[i * 3 + 2];
+      if (hasRows) {
+        for (let k = 0; k < 3; k++) {
+          const q = rows[k] as Float32Array;
+          a[k * 3] = q[i * 4];
+          a[k * 3 + 1] = q[i * 4 + 1];
+          a[k * 3 + 2] = q[i * 4 + 2];
+          foot[k] = q[i * 4 + 3];
+        }
+      } else {
+        let qx = 0;
+        let qy = 0;
+        let qz = 0;
+        let qw = 1;
+        if (hasR) {
+          qx = r[i * 4];
+          qy = r[i * 4 + 1];
+          qz = r[i * 4 + 2];
+          qw = r[i * 4 + 3];
+          const ql = Math.hypot(qx, qy, qz, qw) || 1;
+          qx /= ql;
+          qy /= ql;
+          qz /= ql;
+          qw /= ql;
+        }
+        const sx = hasS ? sc[i * 3] : 1;
+        const sy = hasS ? sc[i * 3 + 1] : 1;
+        const sz = hasS ? sc[i * 3 + 2] : 1;
+        // R * diag(S), row by row.
+        a[0] = (1 - 2 * (qy * qy + qz * qz)) * sx;
+        a[1] = 2 * (qx * qy - qz * qw) * sy;
+        a[2] = 2 * (qx * qz + qy * qw) * sz;
+        a[3] = 2 * (qx * qy + qz * qw) * sx;
+        a[4] = (1 - 2 * (qx * qx + qz * qz)) * sy;
+        a[5] = 2 * (qy * qz - qx * qw) * sz;
+        a[6] = 2 * (qx * qz - qy * qw) * sx;
+        a[7] = 2 * (qy * qz + qx * qw) * sy;
+        a[8] = (1 - 2 * (qx * qx + qy * qy)) * sz;
+        foot[0] = t[i * 3];
+        foot[1] = t[i * 3 + 1];
+        foot[2] = t[i * 3 + 2];
+      }
+      const x = foot[0];
+      const y = foot[1];
+      const z = foot[2];
       const o = i * PLANT_FLOATS;
-      trees[o] = m[0] * x + m[4] * y + m[8] * z + m[12];
-      trees[o + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
-      trees[o + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
-      const s = sc instanceof Float32Array && sc.length >= count * 3 ? (sc[i * 3] + sc[i * 3 + 1] + sc[i * 3 + 2]) / 3 : 1;
-      trees[o + 3] = s * grow;
-      // A turn about +y: (0, sin a/2, 0, cos a/2).
-      trees[o + 4] = r instanceof Float32Array && r.length >= count * 4 ? 2 * Math.atan2(r[i * 4 + 1], r[i * 4 + 3]) : 0;
+      // The node's matrix (column-major m) times this one: row k of the product, and the foot moved by it.
+      for (let k = 0; k < 3; k++) {
+        const r0 = m[k];
+        const r1 = m[4 + k];
+        const r2 = m[8 + k];
+        trees[o + k * 4] = r0 * a[0] + r1 * a[3] + r2 * a[6];
+        trees[o + k * 4 + 1] = r0 * a[1] + r1 * a[4] + r2 * a[7];
+        trees[o + k * 4 + 2] = r0 * a[2] + r1 * a[5] + r2 * a[8];
+        trees[o + k * 4 + 3] = r0 * x + r1 * y + r2 * z + m[12 + k];
+      }
     }
     plantTrees.push(trees);
     plantKindOf.push(new Uint16Array(count).fill(kind));
   };
 
+  const fallback: Parameters<MeshBuilder['addFallbackGround']>[0] = [];
   const visit = (nodeIndex: number, parent: Float32Array | null, depth: number): void => {
     if (depth > 64) return;
     const node = gltf.nodes?.[nodeIndex];
@@ -950,6 +1156,17 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
     // A plants node: its trees, kept apart and drawn instanced (`render/plants.ts`), never in the triangles.
     if (node.mesh !== undefined && node.extensions?.EXT_mesh_gpu_instancing) {
       plantNode(node, world);
+    } else if (node.mesh !== undefined && isHelperMesh(node.name, gltf.meshes?.[node.mesh]?.name)) {
+      // Collision, sound and visibility helpers the game never draws: left out, so no grey slab stands in a room.
+    } else if (node.mesh !== undefined && !opts.only && isFallbackGround(node)) {
+      // A sheet that stands in for the ground only where nothing else is: cut once every other part is in.
+      for (const prim of gltf.meshes?.[node.mesh]?.primitives ?? []) {
+        if (prim.mode !== undefined && prim.mode !== 4) continue;
+        const pos = readAccessor(prim.attributes.POSITION);
+        if (!(pos instanceof Float32Array)) continue;
+        const idxRaw = readAccessor(prim.indices);
+        fallback.push({ name: partName(node, gltf.meshes?.[node.mesh], nodeIndex), positions: pos, indices: idxRaw ? new Uint32Array(idxRaw) : null, matrix: world });
+      }
     } else if (node.mesh !== undefined && (opts.only !== 'structures' || isStructureNode(node.name))) {
       const mesh = gltf.meshes?.[node.mesh];
       for (const prim of mesh?.primitives ?? []) {
@@ -989,6 +1206,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
   // and leave out those out of view (`ModelLevel.cullStructures`).
   if (opts.only === 'structures') roots = byPlace(roots, gltf.nodes ?? []);
   for (const r of roots) visit(r, null, 0);
+  builder.addFallbackGround(fallback, FALLBACK_CELL);
 
   if (builder.vertexCount === 0 && !opts.only) {
     // No usable scene graph; fall back to every mesh at the origin.
@@ -1039,6 +1257,25 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
  * file says is glass, `extras.kind`). Drawn in the level's see-through pass (`LEVEL_GLASS_OPACITY`), not opaque. A
  * BLEND image with alpha that is not glass (a decal, a sign) is cut out at its alpha instead (`markCutouts`).
  */
+/** How finely a fallback ground sheet is cut to fill only the free spots (`MeshBuilder.addFallbackGround`), metres. */
+export const FALLBACK_CELL = 2;
+
+/**
+ * A node that is ground only where nothing else is: `extras.fallbackGround`, or Rainbow Six Siege's ground plates
+ * (`extras.r6.plate`, heat3d-r6-maps): wide untextured sheets under, through and over the real floors.
+ */
+export function isFallbackGround(node: { extras?: { fallbackGround?: unknown; r6?: { plate?: unknown } } }): boolean {
+  return node.extras?.fallbackGround === true || node.extras?.r6?.plate === true;
+}
+
+/** Names of helper meshes a game keeps for physics, sound or visibility and never draws (navigation meshes, `nav:`, are kept for clicks). */
+const HELPER_MESH = /(collision|audioblocker|occluder)/i;
+
+/** Whether a node is such a helper (`HELPER_MESH`, by node or mesh name): never drawn as level geometry. */
+export function isHelperMesh(nodeName: string | undefined, meshName: string | undefined): boolean {
+  return HELPER_MESH.test(nodeName ?? '') || HELPER_MESH.test(meshName ?? '');
+}
+
 export function isGlass(material: { alphaMode?: string; extras?: { kind?: unknown }; pbrMetallicRoughness?: { baseColorFactor?: number[] } } | undefined): boolean {
   if (!material) return false;
   if (material.extras?.kind === 'glass') return true;

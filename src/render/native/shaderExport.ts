@@ -69,6 +69,7 @@ import {
   MAP_WGSL,
   MERGE_WGSL,
   MESH_WGSL,
+  MESH_NATIVE_WGSL,
   PEEL_UNIFORM_BYTES,
   PEEL_WGSL,
   WIRE_WGSL,
@@ -81,6 +82,8 @@ import { LEVEL_GLASS_OPACITY } from '../level';
 import { ATLAS_MIP_LEVELS } from '../../data/atlas';
 import { LEVEL_DROP, LEVEL_IMAGE, LEVEL_INDICES, LEVEL_MAP, LEVEL_MESH, LEVEL_NONE, LEVEL_SURFACE } from './levelMessages';
 import { LEVEL_BOXES, LEVEL_TERRAIN, LEVEL_TERRAIN_TILE, TERRAIN_LAYERS } from './nativeTerrain';
+import { LEVEL_PLANTS, LEVEL_PLANT_TREES } from './nativePlants';
+import { PLANT_FLOATS, PLANT_WGSL_VS } from '../plants';
 import { BOX_FLOATS } from '../../world/terrainObjects';
 import { INSTANCE_FLOATS as TERRAIN_INSTANCE_FLOATS } from '../../world/terrainStream';
 import { LUT_HEIGHT, LUT_WIDTH } from '../colors';
@@ -162,6 +165,7 @@ export function nativeShaders(): Record<string, string> {
     'mesh.wgsl': MESH_WGSL,
     'map.wgsl': MAP_WGSL,
     'terrain.wgsl': TERRAIN_WGSL,
+    'plants.wgsl': MESH_NATIVE_WGSL + PLANT_WGSL_VS,
     'box.wgsl': BOX_WGSL,
     'peel_box.wgsl': PEEL_BOX_WGSL,
     'wire.wgsl': WIRE_WGSL,
@@ -252,7 +256,7 @@ export function nativeConstants(): string {
   int('PEEL_UNIFORM_BYTES', PEEL_UNIFORM_BYTES);
   int('MAP_UNIFORM_BYTES', MAP_UNIFORM_BYTES);
   for (const [k, v] of Object.entries({ LABEL_GROUP_WORDS, LABEL_ITEM_WORDS, LABEL_GPU_WORDS, LABEL_NONE, LABEL_SNAP, LABEL_ATLAS_RESET, LABEL_KEEP_ITEMS, LABEL_USES, LABEL_USE_WORDS, LABEL_RUN_ITEMS, LABEL_RUN_SPRITES, LABEL_SPRITE_WORDS, LABEL_RUN_GLYPHS, LABEL_GLYPH_WORDS, LABEL_BOX, LABEL_SPRITE, LABEL_LINE, LABEL_TRI })) int(k, v);
-  for (const [k, v] of Object.entries({ LEVEL_NONE, LEVEL_MESH, LEVEL_IMAGE, LEVEL_MAP, LEVEL_DROP, LEVEL_INDICES, LEVEL_SURFACE, LEVEL_TERRAIN, LEVEL_TERRAIN_TILE, LEVEL_BOXES, TERRAIN_LAYERS, BOX_FLOATS })) int(k, v);
+  for (const [k, v] of Object.entries({ LEVEL_NONE, LEVEL_MESH, LEVEL_IMAGE, LEVEL_MAP, LEVEL_DROP, LEVEL_INDICES, LEVEL_SURFACE, LEVEL_TERRAIN, LEVEL_TERRAIN_TILE, LEVEL_BOXES, TERRAIN_LAYERS, BOX_FLOATS, LEVEL_PLANTS, LEVEL_PLANT_TREES, PLANT_FLOATS })) int(k, v);
   int('TERRAIN_INSTANCE_FLOATS', TERRAIN_INSTANCE_FLOATS);
   int('ATLAS_MIP_LEVELS', ATLAS_MIP_LEVELS);
   flt('PEEL_EPSILON_REVERSE', PEEL_EPSILON_REVERSE);

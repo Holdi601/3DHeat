@@ -3215,7 +3215,7 @@ export class Webgl2Renderer implements Renderer {
   /** Relief cues for the ground pass; `null` turns them all off. */
   /** The level's plants in view (`GlPlants`), with the level mesh's look: their own colour or the level's grey. */
   private drawPlants(params: FrameParams, level: NonNullable<FrameParams['level']>, plants: GlPlants): void {
-    const plan = plants.plan(params);
+    const plan = plants.plan(params, level.plants?.bias ?? 1);
     if (!plan || !plan.draws) return;
     const gl = this.gl;
     const u = plants.u;

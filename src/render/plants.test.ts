@@ -5,6 +5,10 @@ import {
   buildPlants,
   morton,
   PLANT_FLOATS,
+  PLANT_X,
+  PLANT_Y,
+  PLANT_Z,
+  plantPlacement,
   PLANT_NEAR_PX,
   PLANT_SKIP_PX,
   PlantPlan,
@@ -12,6 +16,9 @@ import {
   plantGrid,
   plantPixels,
   plantShapes,
+  pickShape,
+  LOD_HYSTERESIS,
+  LOD_REF_FOCAL_PX,
   type PlantKind,
   type PlantShape,
 } from './plants';
@@ -31,7 +38,19 @@ function pyramid(h: number, colour: [number, number, number]): PlantShape {
 
 function kind(name: string, h = 10): PlantKind {
   const near = pyramid(h, [0.2, 0.5, 0.2]);
-  return { name, height: h, near, far: pyramid(h, [0.2, 0.4, 0.2]) };
+  return { name, height: h, lods: [near, pyramid(h, [0.2, 0.4, 0.2])] };
+}
+
+/** The trees of kind `k` in patch `code`, from the entries. */
+function entryRange(p: ReturnType<typeof buildPlants>, k: number, code: number): [number, number] | null {
+  for (let e = 0; e < p.entries; e++) {
+    if (p.entryKind[e] !== k) continue;
+    const i = p.entryFirst[e];
+    const x = p.instances[i * PLANT_FLOATS + PLANT_X];
+    const z = p.instances[i * PLANT_FLOATS + PLANT_Z];
+    if (morton(Math.floor((x - p.minX) / p.cell), Math.floor((z - p.minZ) / p.cell)) === code) return [i, i + p.entryCount[e]];
+  }
+  return null;
 }
 
 /** `n` trees on a grid over [0, size) in x and z, alternating between `kinds` kinds. */
@@ -40,12 +59,7 @@ function forest(n: number, size: number, kinds: number): { trees: Float32Array; 
   const trees = new Float32Array(n * PLANT_FLOATS);
   const kindOf = new Uint16Array(n);
   for (let i = 0; i < n; i++) {
-    const o = i * PLANT_FLOATS;
-    trees[o] = ((i % side) + 0.5) * (size / side);
-    trees[o + 1] = 0;
-    trees[o + 2] = (Math.floor(i / side) + 0.5) * (size / side);
-    trees[o + 3] = 1;
-    trees[o + 4] = i * 0.1;
+    plantPlacement(trees, i * PLANT_FLOATS, ((i % side) + 0.5) * (size / side), 0, (Math.floor(i / side) + 0.5) * (size / side), 1, i * 0.1);
     kindOf[i] = i % kinds;
   }
   return { trees, kindOf };
@@ -100,41 +114,60 @@ describe('plants: patches', () => {
     const p = buildPlants([kind('a'), kind('b'), kind('c')], trees, kindOf);
     expect(p.count).toBe(10_000);
     const P = p.grid * p.grid;
-    // Each kind's runs add up to its trees, and every tree lies inside its patch's square.
+    // Each kind's entries add up to its trees, follow each other in the buffer, and every tree lies inside its
+    // patch's square and its entry's box.
     for (let k = 0; k < 3; k++) {
-      const s = p.starts;
-      expect(s[k * (P + 1) + P] - s[k * (P + 1)]).toBe(kindOf.filter((x) => x === k).length);
-      for (let code = 0; code < P; code++) {
-        for (let i = s[k * (P + 1) + code]; i < s[k * (P + 1) + code + 1]; i++) {
-          const x = p.instances[i * PLANT_FLOATS];
-          const z = p.instances[i * PLANT_FLOATS + 2];
-          const ix = Math.floor((x - p.minX) / p.cell);
-          const iz = Math.floor((z - p.minZ) / p.cell);
-          expect(morton(ix, iz)).toBe(code);
+      let sum = 0;
+      let end = -1;
+      for (let e = 0; e < p.entries; e++) {
+        if (p.entryKind[e] !== k) continue;
+        if (end >= 0) expect(p.entryFirst[e]).toBe(end);
+        end = p.entryFirst[e] + p.entryCount[e];
+        sum += p.entryCount[e];
+        let code = -1;
+        for (let i = p.entryFirst[e]; i < end; i++) {
+          const x = p.instances[i * PLANT_FLOATS + PLANT_X];
+          const z = p.instances[i * PLANT_FLOATS + PLANT_Z];
+          const c = morton(Math.floor((x - p.minX) / p.cell), Math.floor((z - p.minZ) / p.cell));
+          if (code < 0) code = c;
+          expect(c).toBe(code);
+          expect(c).toBeLessThan(P);
+          expect(x).toBeGreaterThanOrEqual(p.entryBox[e * 6]);
+          expect(x).toBeLessThanOrEqual(p.entryBox[e * 6 + 3]);
+          expect(z).toBeGreaterThanOrEqual(p.entryBox[e * 6 + 2]);
+          expect(z).toBeLessThanOrEqual(p.entryBox[e * 6 + 5]);
         }
+        expect(entryRange(p, k, code)).toEqual([p.entryFirst[e], end]);
       }
+      expect(sum).toBe(kindOf.filter((x) => x === k).length);
     }
-    // The same trees as given (sums of the turns are kept whatever the order).
+    // The same trees as given (sums of their rows' turns are kept whatever the order).
     let a = 0;
     let b = 0;
     for (let i = 0; i < p.count; i++) {
-      a += trees[i * PLANT_FLOATS + 4];
-      b += p.instances[i * PLANT_FLOATS + 4];
+      a += trees[i * PLANT_FLOATS + 2];
+      b += p.instances[i * PLANT_FLOATS + 2];
     }
     expect(b).toBeCloseTo(a, 0);
     expect(plantBytes(p)).toBeGreaterThan(p.instances.byteLength);
   });
 
-  it('the shapes share one buffer, each kind pointing at its near and far shape', () => {
-    const { trees, kindOf } = forest(100, 100, 2);
+  it('the shapes share one buffer, each kind pointing at each of its shapes, a shared one held once', () => {
+    const { trees, kindOf } = forest(100, 100, 3);
     const k0 = kind('a');
-    const p = buildPlants([k0, { ...kind('b'), far: kind('b').near }], trees, kindOf);
+    const one = pyramid(5, [0.1, 0.1, 0.1]);
+    const k2 = { name: 'c', height: 5, lods: [one, pyramid(5, [0.2, 0.2, 0.2]), pyramid(5, [0.3, 0.3, 0.3])] };
+    const p = buildPlants([k0, { name: 'b', height: 10, lods: [one, one] }, k2], trees, kindOf);
     const s = plantShapes(p);
-    expect(s.spans.length).toBe(8);
+    expect([...s.kindAt]).toEqual([0, 2, 4]);
+    expect(s.spans.length).toBe(7 * 2);
     expect(s.spans[1]).toBe(12);
+    // Kind b's two shapes are the one shape kind c starts with.
+    expect(s.spans[4]).toBe(s.spans[6]);
+    expect(s.spans[8]).toBe(s.spans[4]);
     // Indices of a later shape are offset past the vertices before it.
     expect(Math.max(...s.indices.subarray(s.spans[2], s.spans[2] + s.spans[3]))).toBeGreaterThan(4);
-    expect(s.indices.length).toBe(12 * 4);
+    expect(s.indices.length).toBe(12 * 5);
   });
 });
 
@@ -159,9 +192,15 @@ describe('plants: a frame', () => {
       else far += n;
       // Each draw is a run of one kind.
       const k = plan.list[i * 4];
-      const P = plants.grid * plants.grid;
-      expect(first).toBeGreaterThanOrEqual(plants.starts[k * (P + 1)]);
-      expect(first + n).toBeLessThanOrEqual(plants.starts[k * (P + 1) + P]);
+      let lo = Infinity;
+      let hi = 0;
+      for (let e = 0; e < plants.entries; e++) {
+        if (plants.entryKind[e] !== k) continue;
+        lo = Math.min(lo, plants.entryFirst[e]);
+        hi = Math.max(hi, plants.entryFirst[e] + plants.entryCount[e]);
+      }
+      expect(first).toBeGreaterThanOrEqual(lo);
+      expect(first + n).toBeLessThanOrEqual(hi);
     }
     expect(near).toBeGreaterThan(0);
     expect(far).toBeGreaterThan(0);
@@ -198,8 +237,115 @@ describe('plants: a frame', () => {
   });
 });
 
+
+describe('plants: shapes by distance (placed models with the game\'s own levels of detail)', () => {
+  const tile = (): PlantKind => ({
+    name: 'tile',
+    height: 20,
+    lods: [pyramid(20, [1, 0, 0]), pyramid(20, [0, 1, 0]), pyramid(20, [0, 0, 1])],
+    lodDistances: [50, 200],
+  });
+
+  it('takes the first shape whose distance it is within, the last beyond them all', () => {
+    const k = tile();
+    expect(pickShape(k, 10, 100, -1)).toBe(0);
+    expect(pickShape(k, 100, 100, -1)).toBe(1);
+    expect(pickShape(k, 5000, 1, -1)).toBe(2);
+  });
+
+  it('changes a shape only well past its edge (no flicker at the edge)', () => {
+    const k = tile();
+    // Just past 50 while finer: stays; well past: changes.
+    expect(pickShape(k, 50 * (1 + LOD_HYSTERESIS / 2), 0, 0)).toBe(0);
+    expect(pickShape(k, 50 * (1 + LOD_HYSTERESIS * 2), 0, 0)).toBe(1);
+    // Just inside 50 while coarser: stays; well inside: changes.
+    expect(pickShape(k, 50 / (1 + LOD_HYSTERESIS / 2), 0, 1)).toBe(1);
+    expect(pickShape(k, 50 / (1 + LOD_HYSTERESIS * 2), 0, 1)).toBe(0);
+  });
+
+  it('a kind without distances keeps the pixel rule: near shape over PLANT_NEAR_PX', () => {
+    const k = kind('tree');
+    expect(pickShape(k, 1e9, PLANT_NEAR_PX + 1, -1)).toBe(0);
+    expect(pickShape(k, 0, PLANT_NEAR_PX - 1, -1)).toBe(1);
+  });
+
+  it('a frame: near tiles fine, far ones coarse; Full the finest everywhere, Simplified the coarsest', () => {
+    // 64 tiles in a row along +z, 40 apart, one kind each, each its own single placement (unique island tiles).
+    const kinds: PlantKind[] = [];
+    const trees = new Float32Array(64 * PLANT_FLOATS);
+    const kindOf = new Uint16Array(64);
+    for (let i = 0; i < 64; i++) {
+      kinds.push(tile());
+      plantPlacement(trees, i * PLANT_FLOATS, 0, 0, i * 40, 1, 0);
+      kindOf[i] = i;
+    }
+    const p = buildPlants(kinds, trees, kindOf);
+    expect(p.entries).toBe(64);
+    // A 1080-pixel view 60 degrees high sees distances as they are.
+    const v = view([0, 25, 20], [0, 0, 2000]);
+    const plan = new PlantPlan();
+    const px = plantPixels(v.proj, 1080, true);
+    expect(px.focalPx).toBeCloseTo(LOD_REF_FOCAL_PX, 3);
+    const shapes = (bias: number) => {
+      plan.plan(p, v.planes, { camera: v.eye, ...px, bias });
+      const out = new Map<number, number>();
+      for (let i = 0; i < plan.draws; i++) for (let j = 0; j < plan.list[i * 4 + 3]; j++) out.set(plan.list[i * 4 + 2] + j, plan.list[i * 4 + 1]);
+      return out;
+    };
+    const game = shapes(1);
+    expect(game.get(1)).toBe(0); // 20 away
+    expect(game.get(3)).toBe(1); // 100 away
+    expect(game.get(20)).toBe(2); // 800 away
+    expect(plan.triangles).toBeGreaterThan(0);
+    const full = shapes(Infinity);
+    expect([...full.values()].every((s) => s === 0)).toBe(true);
+    const simple = shapes(0);
+    expect([...simple.values()].every((s) => s === 2)).toBe(true);
+    expect(simple.size).toBe(full.size);
+    // Twice the detail: the edge at 100 rather than 50, tile 2 (60 away) fine now.
+    expect(game.get(2)).toBe(1);
+    const sharp = shapes(2);
+    expect(sharp.get(2)).toBe(0);
+  });
+
+  it('a tilted, stretched placement: its entry box holds every corner of its shape as placed', () => {
+    const shape = pyramid(4, [1, 1, 1]);
+    const k: PlantKind = { name: 'rock', height: 4, lods: [shape] };
+    // Turned 30 degrees about x, stretched 3 x 1 x 0.5, at (10, -2, 7).
+    const c = Math.cos(Math.PI / 6);
+    const sn = Math.sin(Math.PI / 6);
+    const rows = [3, 0, 0, 10, 0, c, -sn * 0.5, -2, 0, sn, c * 0.5, 7];
+    const p = buildPlants([k], new Float32Array(rows), new Uint16Array([0]));
+    const b = p.entryBox;
+    for (let v = 0; v < shape.vertices.length; v += 6) {
+      const q = [shape.vertices[v], shape.vertices[v + 1], shape.vertices[v + 2]];
+      for (let a = 0; a < 3; a++) {
+        const w = rows[a * 4] * q[0] + rows[a * 4 + 1] * q[1] + rows[a * 4 + 2] * q[2] + rows[a * 4 + 3];
+        expect(w).toBeGreaterThanOrEqual(b[a] - 1e-4);
+        expect(w).toBeLessThanOrEqual(b[3 + a] + 1e-4);
+      }
+    }
+    // Its height along its own up as placed: 4 tall, the up axis (0, c, sn) unit long.
+    expect(p.entryTall[0]).toBeCloseTo(4, 4);
+  });
+
+  it('an entry big on the map is not left out because its foot is off screen', () => {
+    // One wide tile (reach 200) whose foot lies behind the camera's side plane but whose body is in view.
+    const wide: PlantKind = { name: 'wide', height: 20, reach: 200, lods: [pyramid(20, [1, 1, 1])] };
+    const trees = new Float32Array(PLANT_FLOATS);
+    plantPlacement(trees, 0, -150, 0, 300, 1, 0);
+    const p = buildPlants([wide], trees, new Uint16Array([0]));
+    expect(p.entryBox[0]).toBeLessThanOrEqual(-350);
+    expect(p.entryBox[3]).toBeGreaterThanOrEqual(50);
+    const v = view([60, 30, 0], [60, 0, 300]);
+    const plan = new PlantPlan();
+    plan.plan(p, v.planes, { camera: v.eye, ...plantPixels(v.proj, 1000, true) });
+    expect(plan.trees).toBe(1);
+  });
+});
+
 /** A glb: a ground square and `kinds` plants nodes with `per` trees each, in the plants contract. */
-export function plantsGlb(kinds: number, per: number, rotation: 'short' | 'float' = 'short'): ArrayBuffer {
+export function plantsGlb(kinds: number, per: number, rotation: 'short' | 'float' = 'short', rows?: number[]): ArrayBuffer {
   const chunks: Uint8Array[] = [];
   let length = 0;
   const views: unknown[] = [];
@@ -250,10 +396,18 @@ export function plantsGlb(kinds: number, per: number, rotation: 'short' | 'float
     const T = add(t, { componentType: 5126, count: per, type: 'VEC3' });
     const R = add(r, rotation === 'short' ? { componentType: 5122, normalized: true, count: per, type: 'VEC4' } : { componentType: 5126, count: per, type: 'VEC4' });
     const S = add(sc, { componentType: 5126, count: per, type: 'VEC3' });
+    const attributes: Record<string, number> = { TRANSLATION: T, ROTATION: R, SCALE: S };
+    // Every placement's exact rows (12 numbers) where asked for.
+    if (rows)
+      for (let k3 = 0; k3 < 3; k3++) {
+        const row = new Float32Array(per * 4);
+        for (let i = 0; i < per; i++) row.set(rows.slice(k3 * 4, k3 * 4 + 4), i * 4);
+        attributes[`_ROW${k3}`] = add(row, { componentType: 5126, count: per, type: 'VEC4' });
+      }
     nodes.push({
       name: `plants:test kind${k}`,
       mesh: near,
-      extensions: { EXT_mesh_gpu_instancing: { attributes: { TRANSLATION: T, ROTATION: R, SCALE: S } } },
+      extensions: { EXT_mesh_gpu_instancing: { attributes } },
       extras: { kind: `kind${k}`, lods: [far], height: 8 },
     });
   }
@@ -305,15 +459,19 @@ describe('plants: the file', () => {
     expect(p.count).toBe(100);
     expect(p.kinds.map((k) => k.name)).toEqual(['kind0', 'kind1']);
     expect(p.kinds[0].height).toBeCloseTo(8);
-    expect(p.kinds[0].far).not.toBe(p.kinds[0].near);
+    expect(p.kinds[0].lods.length).toBe(2);
+    expect(p.kinds[0].lods[1]).not.toBe(p.kinds[0].lods[0]);
+    expect(p.kinds[0].lodDistances).toBeNull();
     // Colours from COLOR_0 (normalised bytes), sizes and turns from the instance attributes.
-    expect(p.kinds[0].near.colours[1]).toBeCloseTo(128 / 255, 2);
+    expect(p.kinds[0].lods[0].colours[1]).toBeCloseTo(128 / 255, 2);
     const sizes = new Set<number>();
     let maxTurn = 0;
     for (let i = 0; i < p.count; i++) {
-      sizes.add(p.instances[i * PLANT_FLOATS + 3]);
-      maxTurn = Math.max(maxTurn, p.instances[i * PLANT_FLOATS + 4]);
-      expect(p.instances[i * PLANT_FLOATS + 1]).toBe(1);
+      const o = i * PLANT_FLOATS;
+      const size = p.instances[o + 5];
+      sizes.add(size);
+      maxTurn = Math.max(maxTurn, Math.atan2(p.instances[o + 2], p.instances[o]));
+      expect(p.instances[o + PLANT_Y]).toBe(1);
     }
     expect([...sizes].sort()).toEqual([0.5, 1]);
     expect(maxTurn).toBeGreaterThan(3);
@@ -324,8 +482,16 @@ describe('plants: the file', () => {
     const p = parseGlb(plantsGlb(1, 10, 'float')).plants!;
     expect(p.count).toBe(10);
     // The 10th tree turned by 0.9 pi.
-    const turns = Array.from({ length: 10 }, (_, i) => p.instances[i * PLANT_FLOATS + 4]).sort((a, b) => a - b);
+    const turns = Array.from({ length: 10 }, (_, i) => Math.atan2(p.instances[i * PLANT_FLOATS + 2], p.instances[i * PLANT_FLOATS])).sort((a, b) => a - b);
     expect(turns[9]).toBeCloseTo(0.9 * Math.PI, 3);
+  });
+
+  it('takes the exact rows of a placement over its turn and size (a tile stretched along the world axes)', () => {
+    // Turned a quarter, then stretched twice along the world's x: no T * R * S says it.
+    const rows = [0, 0, 2, 7, 0, 1, 0, 1, -1, 0, 0, 9];
+    const p = parseGlb(plantsGlb(1, 4, 'float', rows)).plants!;
+    expect(p.count).toBe(4);
+    for (let i = 0; i < 4; i++) expect(Array.from(p.instances.subarray(i * PLANT_FLOATS, (i + 1) * PLANT_FLOATS))).toEqual(rows);
   });
 
   it('a file without plants has none', () => {

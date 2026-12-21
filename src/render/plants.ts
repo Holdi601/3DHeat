@@ -1,40 +1,73 @@
 /**
- * A level's plants: trees and bushes placed by the hundred thousand, drawn
- * instanced and never melted into the level's triangle soup.
+ * A level's placed things drawn instanced: trees and bushes by the hundred thousand, and a map's placed models (its
+ * island tiles, rocks, buildings, wrecks), never melted into the level's triangle soup.
  *
- * A level file carries them as glTF `EXT_mesh_gpu_instancing` nodes named
- * `plants:<map> <kind>` (docs/model-levels.md, "Plants"): one small shape per
- * kind (`near`), a coarser one for far off (`extras.lods[0]`, `far`), and every
- * tree's place, turn and size. `modelParse.ts` reads them into `LevelPlants`
- * (`buildPlants`), sorted kind by kind into square patches of the map in
- * Z-order, so the trees of one patch are one run of the instance buffer and
- * neighbouring patches lie side by side.
+ * A level file carries them as glTF `EXT_mesh_gpu_instancing` nodes (docs/model-levels.md, "Plants and placed
+ * models"): one kind a node, its shapes finest first (the node's mesh, then `extras.lods`), and every placement's
+ * spot, turn about +y and size. A kind may say where each of its shapes ends (`extras.lodDistances`: the distance, in
+ * level units seen at `LOD_REF_FOCAL_PX`, past which the next coarser one takes over - the game's own LOD distances);
+ * a kind without them takes the far shape under `PLANT_NEAR_PX` pixels. `modelParse.ts` reads them into
+ * `LevelPlants` (`buildPlants`): sorted kind by kind into square patches of the map in Z-order, each kind's trees of
+ * one patch one run of the instance buffer, called an entry, with the box its trees fill.
  *
- * Each frame only the patches are looked at, never the trees (`planPlants`):
- * a patch out of view is left out, one whose tallest tree would be under
- * `PLANT_SKIP_PX` pixels too (the ground's own tint stands in for a forest that
- * far off), one under `PLANT_NEAR_PX` takes the far shape, the rest the near
- * one. Patches next to each other with the same answer become one draw. The
- * instance buffer is written once, when the level arrives, a slice a frame
- * (`PLANT_UPLOAD_BYTES`); nothing is written per frame.
+ * Each frame only the entries are looked at, never the trees (`PlantPlan`): one out of view is left out, one whose
+ * tallest tree would be under `PLANT_SKIP_PX` pixels too (the ground's own tint stands in for a forest that far off),
+ * the rest take the shape their distance asks for, scaled by the level's detail (`PlantView.bias`: Full the finest
+ * everywhere, Simplified the coarsest, Automatic the game's distances, stretched while frames have room and shrunk
+ * while they run late). A shape changes only once the distance is `LOD_HYSTERESIS` past its edge, so a camera
+ * hovering at an edge does not make it flicker. Entries of one kind next to each other with the same answer become
+ * one draw. The instance buffer is written once, when the level arrives, a slice a frame (`PLANT_UPLOAD_BYTES`);
+ * nothing is written per frame.
  *
- * The shapes are lit by the level's own mesh shader (WebGL2 `MESH_FS`, WebGPU
- * `fsMesh`), so they follow the level's light, brightness, slice and distance
- * cut like any other solid part of it.
+ * The shapes are lit by the level's own mesh shader (WebGL2 `MESH_FS`, WebGPU `fsMesh`, the native viewport's
+ * `plants.wgsl`), so they follow the level's light, brightness, slice and distance cut like any other solid part.
  */
 
-/** Floats per tree in the instance buffer: x, y, z (the trunk's foot), size, turn about +y (radians). */
-export const PLANT_FLOATS = 5;
-/** A patch whose tallest tree would be smaller than this many pixels is not drawn. */
+/**
+ * Floats per tree in the instance buffer: its placement as three rows of an affine matrix, (a00 a01 a02 x),
+ * (a10 a11 a12 y), (a20 a21 a22 z): a shape's corner p lands at (row0.xyz . p + x, ...). A tree is turned about +y
+ * and sized (`plantPlacement`); a placed model may be tilted and stretched as the map places it.
+ */
+export const PLANT_FLOATS = 12;
+/** Where in a tree's floats its foot lies: x, y, z. */
+export const PLANT_X = 3;
+export const PLANT_Y = 7;
+export const PLANT_Z = 11;
+
+/** A tree's floats at (x, y, z), `size` times its shape, turned `turn` radians about +y (glTF's (0, sin a/2, 0, cos a/2)). */
+export function plantPlacement(out: Float32Array, o: number, x: number, y: number, z: number, size: number, turn: number): void {
+  const c = Math.cos(turn) * size;
+  const s = Math.sin(turn) * size;
+  out[o] = c;
+  out[o + 1] = 0;
+  out[o + 2] = s;
+  out[o + 3] = x;
+  out[o + 4] = 0;
+  out[o + 5] = size;
+  out[o + 6] = 0;
+  out[o + 7] = y;
+  out[o + 8] = -s;
+  out[o + 9] = 0;
+  out[o + 10] = c;
+  out[o + 11] = z;
+}
+/** An entry whose tallest tree would be smaller than this many pixels is not drawn. */
 export const PLANT_SKIP_PX = 2;
-/** Below this many pixels a patch's trees take the far shape. */
+/** Below this many pixels a kind without its own distances takes its far shape. */
 export const PLANT_NEAR_PX = 28;
 /** Instance bytes written to the GPU a frame at most while a level's plants arrive. */
 export const PLANT_UPLOAD_BYTES = 4 * 1024 * 1024;
-/** Patches per side at most (a power of two): 4,096 patches to look at a frame. */
+/** Patches per side at most (a power of two): 4,096 patches. */
 export const PLANT_MAX_GRID = 64;
 /** Trees a patch should hold on average, which sets the grid on a smaller level. */
 const TREES_PER_PATCH = 256;
+/**
+ * The focal length (pixels) at which `lodDistances` hold: a 1080-pixel-high view 60 degrees high, the game's own
+ * screen. A bigger view (or a narrower one) sees a thing bigger, so it takes the finer shape farther out.
+ */
+export const LOD_REF_FOCAL_PX = 540 / Math.tan(Math.PI / 6);
+/** How far past a shape's edge (a share of the distance) the distance must go before that shape changes. */
+export const LOD_HYSTERESIS = 0.08;
 
 /** One shape of a kind: interleaved position + normal (6 floats a vertex), colour (3), triangles. */
 export interface PlantShape {
@@ -46,11 +79,18 @@ export interface PlantShape {
 export interface PlantKind {
   /** The kind as the file names it (`extras.kind`, else the node's name). */
   name: string;
-  /** The near shape's height at size 1 (its top, from the trunk's foot). */
+  /** The finest shape's top at size 1 (from the foot). */
   height: number;
-  near: PlantShape;
-  /** The far shape; the near one where the file has none. */
-  far: PlantShape;
+  /** The finest shape's lowest point and its reach sideways from the foot, at size 1 (0 when not given). */
+  low?: number;
+  reach?: number;
+  /** Its shapes, finest first: at least one. */
+  lods: PlantShape[];
+  /**
+   * Where each shape but the last ends: the distance in level units, seen at `LOD_REF_FOCAL_PX`, past which the
+   * next takes over. Absent: the first shape down to `PLANT_NEAR_PX` pixels, then the second.
+   */
+  lodDistances?: number[] | null;
 }
 
 export interface LevelPlants {
@@ -63,10 +103,15 @@ export interface LevelPlants {
   minX: number;
   minZ: number;
   cell: number;
-  /** Per kind, `grid * grid + 1` tree indices: where each patch's trees start, and the kind's end. */
-  starts: Uint32Array;
-  /** Per patch: lowest foot, highest top, tallest tree (level units); a patch without trees has min > max. */
-  patchY: Float32Array;
+  /** Entries (a kind's trees in one patch), kind by kind, each kind's in patch order. */
+  entries: number;
+  /** Per entry: its kind, its first tree, its trees. */
+  entryKind: Uint32Array;
+  entryFirst: Uint32Array;
+  entryCount: Uint32Array;
+  /** Per entry: the box its trees fill (min x y z, max x y z) and its tallest tree (level units). */
+  entryBox: Float32Array;
+  entryTall: Float32Array;
 }
 
 /** Interleaves the low bits of x and z: the Z-order of a cell of the grid. */
@@ -89,9 +134,25 @@ export function plantGrid(count: number): number {
   return n;
 }
 
+/** A shape's highest and lowest point and its reach sideways from its foot. */
+export function shapeExtent(s: PlantShape): { top: number; low: number; reach: number } {
+  let top = -Infinity;
+  let low = Infinity;
+  let reach = 0;
+  for (let i = 0; i + 2 < s.vertices.length; i += 6) {
+    const y = s.vertices[i + 1];
+    if (y > top) top = y;
+    if (y < low) low = y;
+    const r = Math.hypot(s.vertices[i], s.vertices[i + 2]);
+    if (r > reach) reach = r;
+  }
+  return top >= low ? { top, low, reach } : { top: 0, low: 0, reach: 0 };
+}
+
 /**
  * The plants as the renderers take them: `trees` is `PLANT_FLOATS` per tree in any order, `kindOf` each tree's
- * kind. A counting sort by (kind, patch): linear in the trees, done once in the model worker.
+ * kind. A counting sort by (kind, patch), then the entries and their boxes: linear in the trees, done once in the
+ * model worker.
  */
 export function buildPlants(kinds: PlantKind[], trees: Float32Array, kindOf: Uint16Array): LevelPlants {
   const count = kindOf.length;
@@ -100,8 +161,8 @@ export function buildPlants(kinds: PlantKind[], trees: Float32Array, kindOf: Uin
   let maxX = -Infinity;
   let maxZ = -Infinity;
   for (let i = 0; i < count; i++) {
-    const x = trees[i * PLANT_FLOATS];
-    const z = trees[i * PLANT_FLOATS + 2];
+    const x = trees[i * PLANT_FLOATS + PLANT_X];
+    const z = trees[i * PLANT_FLOATS + PLANT_Z];
     if (x < minX) minX = x;
     if (x > maxX) maxX = x;
     if (z < minZ) minZ = z;
@@ -111,61 +172,90 @@ export function buildPlants(kinds: PlantKind[], trees: Float32Array, kindOf: Uin
   const grid = plantGrid(count);
   const patches = grid * grid;
   // A hair over the extent, so the furthest tree still falls in the last patch.
-  const cell = Math.max(maxX - minX, maxZ - minZ, 1e-3) / grid * (1 + 1e-6);
+  const cell = (Math.max(maxX - minX, maxZ - minZ, 1e-3) / grid) * (1 + 1e-6);
   const key = new Uint32Array(count);
   const slots = kinds.length * patches;
-  const counts = new Uint32Array(slots + 1);
-  const patchY = new Float32Array(patches * 3);
-  for (let p = 0; p < patches; p++) {
-    patchY[p * 3] = Infinity;
-    patchY[p * 3 + 1] = -Infinity;
-  }
+  const counts = new Uint32Array(slots);
   for (let i = 0; i < count; i++) {
     const o = i * PLANT_FLOATS;
-    const ix = Math.min(grid - 1, Math.max(0, Math.floor((trees[o] - minX) / cell)));
-    const iz = Math.min(grid - 1, Math.max(0, Math.floor((trees[o + 2] - minZ) / cell)));
-    const p = morton(ix, iz);
+    const ix = Math.min(grid - 1, Math.max(0, Math.floor((trees[o + PLANT_X] - minX) / cell)));
+    const iz = Math.min(grid - 1, Math.max(0, Math.floor((trees[o + PLANT_Z] - minZ) / cell)));
     const k = Math.min(kinds.length - 1, kindOf[i]);
-    key[i] = k * patches + p;
+    key[i] = k * patches + morton(ix, iz);
     counts[key[i]]++;
-    const y = trees[o + 1];
-    const tall = Math.abs(trees[o + 3]) * kinds[k].height;
-    if (y < patchY[p * 3]) patchY[p * 3] = y;
-    if (y + tall > patchY[p * 3 + 1]) patchY[p * 3 + 1] = y + tall;
-    if (tall > patchY[p * 3 + 2]) patchY[p * 3 + 2] = tall;
   }
-  // Exclusive prefix sums: where each (kind, patch) begins.
-  const starts = new Uint32Array(kinds.length * (patches + 1));
+  // Exclusive prefix sums: where each (kind, patch) begins; the slots with trees are the entries.
   const at = new Uint32Array(slots);
+  const entryOf = new Int32Array(slots).fill(-1);
   let run = 0;
-  for (let k = 0; k < kinds.length; k++) {
-    for (let p = 0; p < patches; p++) {
-      const s = k * patches + p;
-      starts[k * (patches + 1) + p] = run;
-      at[s] = run;
-      run += counts[s];
-    }
-    starts[k * (patches + 1) + patches] = run;
+  let entries = 0;
+  for (let s = 0; s < slots; s++) {
+    at[s] = run;
+    run += counts[s];
+    if (counts[s]) entryOf[s] = entries++;
   }
+  const entryKind = new Uint32Array(entries);
+  const entryFirst = new Uint32Array(entries);
+  const entryCount = new Uint32Array(entries);
+  const entryBox = new Float32Array(entries * 6);
+  const entryTall = new Float32Array(entries);
+  for (let s = 0; s < slots; s++) {
+    const e = entryOf[s];
+    if (e < 0) continue;
+    entryKind[e] = Math.floor(s / patches);
+    entryFirst[e] = at[s];
+    entryCount[e] = counts[s];
+    entryBox.set([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], e * 6);
+  }
+  const ext = kinds.map((k) => {
+    const x = shapeExtent(k.lods[0]);
+    return { top: Math.max(k.height, x.top), low: Math.min(k.low ?? 0, x.low, 0), reach: Math.max(k.reach ?? 0, x.reach) };
+  });
   const instances = new Float32Array(count * PLANT_FLOATS);
   for (let i = 0; i < count; i++) {
     const d = at[key[i]]++ * PLANT_FLOATS;
     const o = i * PLANT_FLOATS;
     for (let f = 0; f < PLANT_FLOATS; f++) instances[d + f] = trees[o + f];
+    const e = entryOf[key[i]];
+    const x = ext[Math.floor(key[i] / patches)];
+    const b = e * 6;
+    // The shape's box (reach sideways, low to top) placed: its centre moved, its half sides through |rows|.
+    const hy = (x.top - x.low) / 2;
+    const cy = (x.top + x.low) / 2;
+    for (let a = 0; a < 3; a++) {
+      const r = o + a * 4;
+      const c = trees[r + 1] * cy + trees[r + 3];
+      const h = (Math.abs(trees[r]) + Math.abs(trees[r + 2])) * x.reach + Math.abs(trees[r + 1]) * hy;
+      if (c - h < entryBox[b + a]) entryBox[b + a] = c - h;
+      if (c + h > entryBox[b + 3 + a]) entryBox[b + 3 + a] = c + h;
+    }
+    // Its height: the shape's along its own up, as placed.
+    const tall = (x.top - x.low) * Math.hypot(trees[o + 1], trees[o + 5], trees[o + 9]);
+    if (tall > entryTall[e]) entryTall[e] = tall;
   }
-  return { kinds, instances, count, grid, minX, minZ, cell, starts, patchY };
+  return { kinds, instances, count, grid, minX, minZ, cell, entries, entryKind, entryFirst, entryCount, entryBox, entryTall };
 }
 
 /** The GPU bytes of a level's plants: the instances and every shape. */
 export function plantBytes(p: LevelPlants): number {
   let b = p.instances.byteLength;
+  const seen = new Set<PlantShape>();
   for (const k of p.kinds) {
-    for (const s of k.far === k.near ? [k.near] : [k.near, k.far]) b += s.vertices.byteLength + s.colours.byteLength + s.indices.byteLength;
+    for (const s of k.lods) {
+      if (seen.has(s)) continue;
+      seen.add(s);
+      b += s.vertices.byteLength + s.colours.byteLength + s.indices.byteLength;
+    }
   }
   return b;
 }
 
-/** How a frame sees the world, for the pixel size of a tree: one of the two is non-zero. */
+/** Triangles of a kind's shapes, finest first. */
+export function shapeTriangles(k: PlantKind): number[] {
+  return k.lods.map((s) => s.indices.length / 3);
+}
+
+/** How a frame sees the world, for the size of a tree on screen: one of the two is non-zero. */
 export interface PlantView {
   /** Camera position. */
   camera: ArrayLike<number>;
@@ -173,6 +263,11 @@ export interface PlantView {
   focalPx: number;
   /** World size of a pixel (orthographic), else 0. */
   orthoPx: number;
+  /**
+   * The level's detail (`levelDetail.ts`): distances are seen as if this many times nearer. 1 the game's own,
+   * `Infinity` the finest shape wherever drawn (Full detail), 0 the coarsest (Simplified). Unset: 1.
+   */
+  bias?: number;
 }
 
 /** The pixel scale of a projection (`FrameParams.proj`, column-major) at a viewport `height` pixels high. */
@@ -182,16 +277,42 @@ export function plantPixels(proj: ArrayLike<number>, height: number, perspective
 }
 
 /**
- * This frame's draws, rebuilt in place: `list` holds (kind, shape 0 near / 1 far, first tree, trees) four ints a
- * draw, `draws` of them; `trees` how many trees they draw.
+ * The shape of a kind at a distance seen as `seen` level units at `LOD_REF_FOCAL_PX` (and `px` pixels tall): the
+ * first whose distance it is within, else the last. `was` is the shape it had: a change needs `LOD_HYSTERESIS` more.
+ */
+export function pickShape(k: PlantKind, seen: number, px: number, was: number): number {
+  const last = k.lods.length - 1;
+  if (last <= 0) return 0;
+  const pick = (d: number, p: number): number => {
+    const ds = k.lodDistances;
+    if (ds && ds.length) {
+      for (let i = 0; i < last && i < ds.length; i++) if (d < ds[i]) return i;
+      return Math.min(last, ds.length);
+    }
+    return p >= PLANT_NEAR_PX ? 0 : 1;
+  };
+  const now = pick(seen, px);
+  if (was < 0 || was > last || now === was) return now;
+  // Finer than it was: only once well inside; coarser: only once well outside.
+  const h = now < was ? 1 + LOD_HYSTERESIS : 1 / (1 + LOD_HYSTERESIS);
+  const again = pick(seen * h, px / h);
+  return now < was ? Math.max(again, now) : Math.min(again, now);
+}
+
+/**
+ * This frame's draws, rebuilt in place: `list` holds (kind, shape (0 the finest), first tree, trees) four ints a
+ * draw, `draws` of them; `trees` how many trees they draw, `triangles` how many triangles.
  */
 export class PlantPlan {
   list = new Int32Array(256 * 4);
   draws = 0;
   trees = 0;
-  private lod = new Int8Array(0);
+  triangles = 0;
+  /** Each entry's shape last frame (-1 not drawn), for the hysteresis. */
+  private shape = new Int8Array(0);
+  private plants: LevelPlants | null = null;
 
-  private push(kind: number, shape: number, first: number, n: number): void {
+  private push(kind: number, shape: number, first: number, n: number, tris: number): void {
     if (n <= 0) return;
     if ((this.draws + 1) * 4 > this.list.length) {
       const grown = new Int32Array(this.list.length * 2);
@@ -205,75 +326,70 @@ export class PlantPlan {
     this.list[o + 3] = n;
     this.draws++;
     this.trees += n;
+    this.triangles += n * tris;
   }
 
   /**
-   * Patch by patch: out of view (`planes`, six of `frustumPlanes`), or its tallest tree under `PLANT_SKIP_PX`, left
-   * out; under `PLANT_NEAR_PX` far; else near. Then kind by kind, the patches in order with one answer run together.
+   * Entry by entry: out of view (`planes`, six of `frustumPlanes`), or its tallest tree under `PLANT_SKIP_PX`, left
+   * out; else the shape its distance asks for (`pickShape`). Then entries of one kind in a row with one answer, one
+   * draw.
    */
   plan(p: LevelPlants, planes: Float32Array | null, view: PlantView): void {
     this.draws = 0;
     this.trees = 0;
-    const patches = p.grid * p.grid;
-    if (this.lod.length !== patches) this.lod = new Int8Array(patches);
+    this.triangles = 0;
+    if (this.plants !== p || this.shape.length !== p.entries) {
+      this.plants = p;
+      this.shape = new Int8Array(p.entries).fill(-1);
+    }
     const cx = view.camera[0];
     const cy = view.camera[1];
     const cz = view.camera[2];
-    const half = p.grid;
-    for (let code = 0; code < patches; code++) {
-      const lo = p.patchY[code * 3];
-      const hi = p.patchY[code * 3 + 1];
-      if (!(lo <= hi)) {
-        this.lod[code] = -1;
-        continue;
-      }
-      // The patch's cell from its Z-order code.
-      let ix = 0;
-      let iz = 0;
-      for (let b = 0; (1 << b) < half; b++) {
-        ix |= ((code >>> (2 * b)) & 1) << b;
-        iz |= ((code >>> (2 * b + 1)) & 1) << b;
-      }
-      const x0 = p.minX + ix * p.cell;
-      const z0 = p.minZ + iz * p.cell;
-      const x1 = x0 + p.cell;
-      const z1 = z0 + p.cell;
-      if (planes && outside(planes, x0, lo, z0, x1, hi, z1)) {
-        this.lod[code] = -1;
-        continue;
-      }
-      const tall = p.patchY[code * 3 + 2];
-      let px: number;
-      if (view.focalPx > 0) {
-        const dx = Math.max(x0 - cx, 0, cx - x1);
-        const dy = Math.max(lo - cy, 0, cy - hi);
-        const dz = Math.max(z0 - cz, 0, cz - z1);
-        const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        px = d < 1e-6 ? Infinity : (tall * view.focalPx) / d;
-      } else {
-        px = view.orthoPx > 0 ? tall / view.orthoPx : Infinity;
-      }
-      this.lod[code] = px < PLANT_SKIP_PX ? -1 : px < PLANT_NEAR_PX ? 1 : 0;
-    }
-    const stride = patches + 1;
-    for (let k = 0; k < p.kinds.length; k++) {
-      const base = k * stride;
-      // Open run: its shape and its first tree; -1 none.
-      let shape = -1;
-      let first = 0;
-      for (let code = 0; code < patches; code++) {
-        const s = p.starts[base + code];
-        const e = p.starts[base + code + 1];
-        if (e === s) continue; // none of this kind here: it neither breaks nor extends a run
-        const l = this.lod[code];
-        if (l !== shape) {
-          if (shape >= 0) this.push(k, shape, first, s - first);
-          shape = l;
-          first = s;
+    const bias = view.bias ?? 1;
+    const box = p.entryBox;
+    const tris = p.kinds.map(shapeTriangles);
+    // The open run: its kind, its shape, its first tree, the end of its trees; shape -1 none.
+    let rk = -1;
+    let rs = -1;
+    let rFirst = 0;
+    let rEnd = 0;
+    for (let e = 0; e < p.entries; e++) {
+      const k = p.entryKind[e];
+      const b = e * 6;
+      let s = -1;
+      if (!(planes && outside(planes, box[b], box[b + 1], box[b + 2], box[b + 3], box[b + 4], box[b + 5]))) {
+        const tall = p.entryTall[e];
+        let px: number;
+        let seen: number;
+        if (view.focalPx > 0) {
+          const dx = Math.max(box[b] - cx, 0, cx - box[b + 3]);
+          const dy = Math.max(box[b + 1] - cy, 0, cy - box[b + 4]);
+          const dz = Math.max(box[b + 2] - cz, 0, cz - box[b + 5]);
+          const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+          px = d < 1e-6 ? Infinity : (tall * view.focalPx) / d;
+          seen = (d * LOD_REF_FOCAL_PX) / view.focalPx;
+        } else {
+          px = view.orthoPx > 0 ? tall / view.orthoPx : Infinity;
+          seen = view.orthoPx * LOD_REF_FOCAL_PX;
+        }
+        if (px >= PLANT_SKIP_PX) {
+          const kind = p.kinds[k];
+          s = bias === Infinity ? 0 : bias <= 0 ? kind.lods.length - 1 : pickShape(kind, seen / bias, px * bias, this.shape[e]);
         }
       }
-      if (shape >= 0) this.push(k, shape, first, p.starts[base + patches] - first);
+      this.shape[e] = s;
+      const first = p.entryFirst[e];
+      if (s >= 0 && k === rk && s === rs && first === rEnd) {
+        rEnd += p.entryCount[e];
+        continue;
+      }
+      if (rs >= 0) this.push(rk, rs, rFirst, rEnd - rFirst, tris[rk][rs]);
+      rk = k;
+      rs = s;
+      rFirst = first;
+      rEnd = first + p.entryCount[e];
     }
+    if (rs >= 0) this.push(rk, rs, rFirst, rEnd - rFirst, tris[rk][rs]);
   }
 }
 
@@ -289,17 +405,21 @@ function outside(planes: Float32Array, x0: number, y0: number, z0: number, x1: n
 }
 
 /**
- * Where each shape lies in the one vertex, colour and index buffer a backend makes of them: per kind
- * [near first index, near index count, far first index, far index count] (indices already offset to the shared
- * vertex buffer), and the three arrays.
+ * Where each shape lies in the one vertex, colour and index buffer a backend makes of them: `spans` two words a
+ * (kind, shape) - first index and index count, indices already offset to the shared vertex buffer - kind `k`'s from
+ * pair `kindAt[k]`; and the three arrays. A draw of (kind, shape) reads pair `kindAt[kind] + shape`.
  */
-export function plantShapes(p: LevelPlants): { vertices: Float32Array; colours: Float32Array; indices: Uint32Array; spans: Uint32Array } {
+export function plantShapes(p: LevelPlants): { vertices: Float32Array; colours: Float32Array; indices: Uint32Array; spans: Uint32Array; kindAt: Uint32Array } {
   let nv = 0;
   let ni = 0;
   const shapes: PlantShape[] = [];
+  const seen = new Set<PlantShape>();
+  let pairs = 0;
   for (const k of p.kinds) {
-    for (const s of [k.near, k.far]) {
-      if (shapes.includes(s)) continue;
+    pairs += k.lods.length;
+    for (const s of k.lods) {
+      if (seen.has(s)) continue;
+      seen.add(s);
       shapes.push(s);
       nv += s.vertices.length / 6;
       ni += s.indices.length;
@@ -319,22 +439,25 @@ export function plantShapes(p: LevelPlants): { vertices: Float32Array; colours: 
     v += s.vertices.length / 6;
     i += s.indices.length;
   }
-  const spans = new Uint32Array(p.kinds.length * 4);
+  const spans = new Uint32Array(pairs * 2);
+  const kindAt = new Uint32Array(p.kinds.length);
+  let at = 0;
   p.kinds.forEach((k, n) => {
-    spans.set(placed.get(k.near)!, n * 4);
-    spans.set(placed.get(k.far)!, n * 4 + 2);
+    kindAt[n] = at;
+    for (const s of k.lods) spans.set(placed.get(s)!, (at++) * 2);
   });
-  return { vertices, colours, indices, spans };
+  return { vertices, colours, indices, spans, kindAt };
 }
 
-/** WebGL2's vertex stage: the shape's corner turned, sized and moved to its tree; `MESH_FS` lights it. */
+/** WebGL2's vertex stage: the shape's corner placed by its tree's rows (`PLANT_FLOATS`); `MESH_FS` lights it. */
 export const PLANT_GLSL_VS = `#version 300 es
 precision highp float;
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec3 aColour;
-layout(location = 5) in vec4 aPlant;
-layout(location = 6) in float aTurn;
+layout(location = 5) in vec4 aRow0;
+layout(location = 6) in vec4 aRow1;
+layout(location = 7) in vec4 aRow2;
 uniform mat4 uViewProj;
 out vec3 vNormal;
 out vec3 vWorld;
@@ -342,12 +465,9 @@ out vec3 vColour;
 out vec2 vUv;
 out vec4 vTile;
 void main() {
-  float c = cos(aTurn);
-  float s = sin(aTurn);
-  // A turn about +y as glTF's quaternion (0, sin a/2, 0, cos a/2) makes it: x' = c x + s z, z' = -s x + c z.
-  vec3 p = aPos * aPlant.w;
-  vec3 world = aPlant.xyz + vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
-  vNormal = vec3(c * aNormal.x + s * aNormal.z, aNormal.y, -s * aNormal.x + c * aNormal.z);
+  vec3 world = vec3(dot(aRow0.xyz, aPos) + aRow0.w, dot(aRow1.xyz, aPos) + aRow1.w, dot(aRow2.xyz, aPos) + aRow2.w);
+  // Through the same rows and made unit again: exact for a turn and an even size, close for a stretched rock.
+  vNormal = normalize(vec3(dot(aRow0.xyz, aNormal), dot(aRow1.xyz, aNormal), dot(aRow2.xyz, aNormal)) + vec3(0.0, 1e-6, 0.0));
   vWorld = world;
   vColour = aColour;
   vUv = vec2(-1.0);
@@ -363,15 +483,13 @@ fn vsPlant(
   @location(0) position : vec3<f32>,
   @location(1) normal : vec3<f32>,
   @location(2) colour : vec3<f32>,
-  @location(5) plant : vec4<f32>,
-  @location(6) turn : f32,
+  @location(5) row0 : vec4<f32>,
+  @location(6) row1 : vec4<f32>,
+  @location(7) row2 : vec4<f32>,
 ) -> MeshOut {
   var out : MeshOut;
-  let c = cos(turn);
-  let s = sin(turn);
-  let p = position * plant.w;
-  let world = plant.xyz + vec3<f32>(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
-  out.normal = vec3<f32>(c * normal.x + s * normal.z, normal.y, -s * normal.x + c * normal.z);
+  let world = vec3<f32>(dot(row0.xyz, position) + row0.w, dot(row1.xyz, position) + row1.w, dot(row2.xyz, position) + row2.w);
+  out.normal = normalize(vec3<f32>(dot(row0.xyz, normal), dot(row1.xyz, normal), dot(row2.xyz, normal)) + vec3<f32>(0.0, 1e-6, 0.0));
   out.world = world;
   out.colour = colour;
   out.uv = vec2<f32>(-1.0);

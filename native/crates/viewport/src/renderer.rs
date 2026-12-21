@@ -138,6 +138,8 @@ struct LevelSlots {
     terrain: Option<u64>,
     /// The terrain's placed objects in view (drawn with the structures).
     boxes: bool,
+    /// The level's plants and placed models, their uniform slot when any are drawn (`plants.rs`).
+    plants: Option<u64>,
     /// Drawn once: after the trails where there are figures, else after the scene's solid parts.
     shells_drawn: std::cell::Cell<bool>,
 }
@@ -459,6 +461,8 @@ pub enum LevelReady {
     Surface(crate::occlusion::BuiltImage),
     /// A new simplification's index sets (None: past the device's buffer size, the old kept).
     Indices(Option<crate::occlusion::BuiltIndices>),
+    /// The level's plants and placed models (`LEVEL_PLANTS`, `plants.rs`): their shapes, the trees to come.
+    Plants(Option<crate::plants::BuiltPlants>),
     /// Anything else, applied on the render thread as it came (`level_message`): none, world
     /// tiles (queued and made a few ms a frame), terrain, the map image, drops.
     Raw(Vec<u8>),
@@ -486,6 +490,7 @@ pub fn build_level(device: &wgpu::Device, queue: &wgpu::Queue, b: Vec<u8>) -> an
             let (width, height, mips) = (w(2)?, w(3)?, w(4)?);
             LevelReady::Surface(crate::occlusion::build_image_with(device, queue, Some(&mut crate::stage::Stager::new(device, queue)), false, width, height, mips, &b[20..])?)
         }
+        (LEVEL_PLANTS, _) => LevelReady::Plants(crate::plants::build(device, &b)?),
         (LEVEL_INDICES, _) => {
             let (ng, ns, ne) = (w(1)? as usize, w(2)? as usize, w(3)? as usize);
             anyhow::ensure!(b.len() >= (4 + ng + ns + ne) * 4, "level indices short");
@@ -602,6 +607,8 @@ pub struct Renderer {
     pub occ: crate::occlusion::Occlusion,
     /// A tiled terrain's ground and placed objects (`terrain.rs`).
     pub terrain: crate::terrain::Terrain,
+    /// The level's plants and placed models (`plants.rs`).
+    pub plants: crate::plants::Plants,
     /// The heat shader, kept for the formats made on first use (the direction field's).
     m_splat: wgpu::ShaderModule,
     m_decay: wgpu::ShaderModule,
@@ -956,7 +963,7 @@ impl Renderer {
         }
         let software = info.device_type == wgpu::DeviceType::Cpu && std::env::var_os("HEAT3D_GPU_SMOKE").is_none();
         let started = std::time::Instant::now();
-        let (heat_pipes, post, figures, overlays, ranges, modes, occ, tracks, terrain, world_heat, bin_pipes, scene_pipes) = std::thread::scope(|sc| {
+        let (heat_pipes, post, figures, overlays, ranges, modes, occ, tracks, (terrain, plants), world_heat, bin_pipes, scene_pipes) = std::thread::scope(|sc| {
             let d = &device;
             let heat_pipes = sc.spawn(|| {
                 let mut splat = HashMap::new();
@@ -977,6 +984,7 @@ impl Renderer {
             let occ = sc.spawn(|| crate::occlusion::Occlusion::new(d));
             let tracks = sc.spawn(|| crate::tracks::Tracks::new(d));
             let terrain = sc.spawn(|| crate::terrain::Terrain::new(d));
+            let plants = sc.spawn(|| crate::plants::Plants::new(d));
             let world_heat = sc.spawn(|| world_heat::WorldHeat::new(d, heat_formats, out_format));
             // Not on a software adapter, as the web: no faster than the splat on a CPU, and the grid's
             // memory is the process's there (the smoke tests on lavapipe still bin, to cover the path).
@@ -1055,7 +1063,7 @@ impl Renderer {
                 join(modes),
                 join(occ),
                 join(tracks),
-                join(terrain),
+                (join(terrain), join(plants)),
                 join(world_heat),
                 bin_pipes,
                 (composite, mesh, filter_pass, line),
@@ -1142,6 +1150,7 @@ impl Renderer {
             ranges,
             modes,
             terrain,
+            plants,
             occ,
             m_splat,
             m_decay,
@@ -1355,6 +1364,7 @@ impl Renderer {
                     self.level[0].put_indices(sets);
                 }
             }
+            LevelReady::Plants(p) => self.plants.set(p),
             LevelReady::Raw(b) => self.level_message(&b)?,
         }
         Ok(())
@@ -1369,7 +1379,12 @@ impl Renderer {
             Ok(u32::from_le_bytes([b[k * 4], b[k * 4 + 1], b[k * 4 + 2], b[k * 4 + 3]]))
         };
         match w(0)? {
-            LEVEL_NONE => self.set_level(None),
+            LEVEL_NONE => {
+                self.set_level(None);
+                self.plants.set(None);
+            }
+            LEVEL_PLANTS => self.plants.set(crate::plants::build(&self.device, b)?),
+            LEVEL_PLANT_TREES => self.plants.trees(&self.queue, b)?,
             LEVEL_MESH if w(1)? != 0 => self.world_queue.push_back(b.to_vec()),
             LEVEL_IMAGE if w(1)? != 0 => self.world_queue.push_back(b.to_vec()),
             LEVEL_MESH => {
@@ -1506,7 +1521,7 @@ impl Renderer {
     }
 
     pub fn level_bytes(&self) -> u64 {
-        self.meshes().map(|l| l.bytes).sum::<u64>() + self.terrain.bytes + self.map.as_ref().map_or(0, |m| m.0.width() as u64 * m.0.height() as u64 * 4)
+        self.meshes().map(|l| l.bytes).sum::<u64>() + self.terrain.bytes + self.plants.bytes() + self.map.as_ref().map_or(0, |m| m.0.width() as u64 * m.0.height() as u64 * 4)
     }
 
     pub fn wanted_columns(&self) -> Vec<(usize, String)> {
@@ -2373,6 +2388,14 @@ impl Renderer {
                 }
             }
         }
+        // The plants in view: solid and depth-writing, as the ground (`plants.rs`).
+        if let (Some(off), Some(pf)) = (lv.plants, &p.plants) {
+            let pipe = &self.plants.pipeline;
+            pass.set_pipeline(pipe);
+            pass.set_bind_group(0, &self.group0(pipe, off), &[]);
+            pass.set_bind_group(1, &self.plain_atlas_group(pipe), &[]);
+            self.plants.draw(pass, pf);
+        }
         if lv.solid {
             self.draw_faces(pass, p, lv, &self.mesh);
         }
@@ -2542,7 +2565,7 @@ impl Renderer {
         }
         let terrain = p.terrain.as_ref().filter(|_| p.flag(F_LEVEL_ON) && self.terrain.active());
         // On with a slabbed level none of whose slabs is shown yet: its first is touched (`touch_slab`).
-        if !p.flag(F_LEVEL_ON) || (self.level.is_empty() && self.meshes().next().is_none() && terrain.is_none()) {
+        if !p.flag(F_LEVEL_ON) || (self.level.is_empty() && self.meshes().next().is_none() && terrain.is_none() && !self.plants.ready()) {
             return g;
         }
         g.on = true;
@@ -2595,6 +2618,10 @@ impl Renderer {
             }
         }
         g.water = self.mesh_uniform(p, far, p.f(F_WATER_OPACITY), water_tint, 0.0, false, false, false, 0.0);
+        // The plants: solid, their own colour or the level's grey, no relief cues (`plants.ts`).
+        if let (true, Some(pf)) = (self.plants.ready(), &p.plants) {
+            g.plants = Some(self.mesh_uniform(p, far, 1.0, [1.0; 3], 0.0, false, false, pf.colour, 0.0));
+        }
         g.solid = st && face >= 0.999;
         g
     }

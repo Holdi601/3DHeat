@@ -27,6 +27,7 @@ import { LastKnownLayer, type LastKnownView } from '../figures/lastKnown';
 import { packFiguresVersion } from '../figures/figurepack';
 import { effectiveDistance, FINE_FROM_PX, fineFloorPx, FULL_FROM_PX, fullFloorPx, governFine, governFull, governGpuFull } from '../figures/detail';
 import { reportDistanceNow, useDetailDistance } from '../figures/detailDistance';
+import { governLevelBias, levelBias, useLevelDetail } from './levelDetail';
 import { installPackModels } from '../figures/packModels';
 import { notePlayback } from '../figures/residency';
 import { EffectLayer } from '../figures/effects';
@@ -913,6 +914,12 @@ export class Engine {
   private fullRaisedForVertices = false;
   /** Frame interval, ms, smoothed: what steers the GPU tracks' level of detail. */
   private frameMsAvg = 16;
+  /** The level's automatic detail (`levelDetail.ts`, `governLevelBias`): 1 the game's own distances. */
+  private levelAutoBias = 1;
+  /** The bias this frame's level draws its placed things with (`PlantView.bias`). */
+  levelDrawBias(): number {
+    return levelBias(useLevelDetail.getState().detail, this.levelAutoBias);
+  }
   /**
    * Each frame's work on the main thread (the engine's whole frame, ms), as a ring: `n` written so far, frame i at
    * `cpu[i % cpu.length]`. Read by the frame-time check (tools/check-visual.mjs) beside `gpuFrames`.
@@ -4006,6 +4013,8 @@ export class Engine {
     const awayGpuMs = renderer.gpuFrameMs ?? null;
     const frameCostMs = Math.max(dtRaw * 1000, awayGpuMs !== null ? awayGpuMs / AWAY_GPU_SHARE : 0);
     if (dtRaw > 0 && dtRaw < 1) this.frameMsAvg += (frameCostMs - this.frameMsAvg) * 0.1;
+    // The level's automatic detail follows the frames too (`levelDetail.ts`).
+    if (dtRaw > 0 && dtRaw < 1) this.levelAutoBias = governLevelBias(this.levelAutoBias, this.frameMsAvg);
     // Surface maps (normal, metal/roughness) stop being drawn while frames run late (`figureSkins.ts`).
     surfaceMapsFrame(this.frameMsAvg, now);
     const s = snapshot();
@@ -5993,7 +6002,7 @@ export class Engine {
       objectivesUnder,
       topTriCount: this.objectiveTopTris?.count ?? 0,
       direction,
-      level: vehicleTab ? null : lookOn ? tacticalLevel(buildLevelDraw(s.level)) : buildLevelDraw(s.level),
+      level: vehicleTab ? null : lookOn ? tacticalLevel(buildLevelDraw(s.level, this.levelDrawBias())) : buildLevelDraw(s.level, this.levelDrawBias()),
       terrain: vehicleTab ? null : this.terrainFrame(s.level),
       post: lookOn ? this.lookPost(s) : null,
       // Auto-focus uses whatever the view was last framed on, which is the only
@@ -6640,7 +6649,7 @@ function rangeSig(): string {
 }
 let rangeSigOf: { ranges: unknown; json: string } = { ranges: null, json: '' };
 
-function buildLevelDraw(level: Level | null): LevelDraw | null {
+function buildLevelDraw(level: Level | null, bias = 1): LevelDraw | null {
   if (!level) return null;
   const noStructure = {
     faceOpacity: 0,
@@ -6707,7 +6716,7 @@ function buildLevelDraw(level: Level | null): LevelDraw | null {
     relief: reliefDraw(level),
     water: waterDraw(level),
     structure,
-    plants: plantsDraw(level, structure),
+    plants: { ...plantsDraw(level, structure), bias },
     // The same switches with the same defaults, unresolved: a tile brings its
     // own colours, imagery, water and buildings whatever this level holds.
     tiles: {

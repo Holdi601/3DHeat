@@ -147,6 +147,11 @@ export const SECTION = {
    * then per member its id (two words, low first) and one list as `geometry` writes each.
    */
   memberTris: 29,
+  /**
+   * The level's plants and placed models in view (`FrameParams.level.plants`, `nativePlants.ts`): 0/1 for their own
+   * colours, the draw count, then four words a draw (kind, shape, first tree, trees) as `PlantPlan` lists them.
+   */
+  plants: 30,
 } as const;
 
 /** The frame's numbers, in packet order, with how many floats each takes. */

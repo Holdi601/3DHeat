@@ -3280,7 +3280,7 @@ export class WebgpuRenderer implements Renderer {
     } else {
       this.boxes?.clear();
     }
-    this.framePlants = model?.plants?.show && this.plants ? this.plants.plan(params) : null;
+    this.framePlants = model?.plants?.show && this.plants ? this.plants.plan(params, model.plants.bias ?? 1) : null;
     const slots = model ? this.pushMeshUniforms(params, model) : null;
     const mapOffset = params.level?.kind === 'image' ? this.pushMapUniform(params, params.level) : 0;
     // The units' lines of sight, a few faces a frame, in passes of their own before the scene that reads them.

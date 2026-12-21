@@ -20,6 +20,7 @@ export class GlPlants {
   private readonly treeBuf: WebGLBuffer;
   private plants: LevelPlants | null = null;
   private spans: Uint32Array = new Uint32Array(0);
+  private kindAt: Uint32Array = new Uint32Array(0);
   /** Instance bytes written so far; the plants are drawn once all are. */
   private written = 0;
   private readonly planner = new PlantPlan();
@@ -43,10 +44,10 @@ export class GlPlants {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.colourBuf);
     gl.enableVertexAttribArray(2);
     gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 12, 0);
-    gl.enableVertexAttribArray(5);
-    gl.vertexAttribDivisor(5, 1);
-    gl.enableVertexAttribArray(6);
-    gl.vertexAttribDivisor(6, 1);
+    for (const l of [5, 6, 7]) {
+      gl.enableVertexAttribArray(l);
+      gl.vertexAttribDivisor(l, 1);
+    }
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuf);
     gl.bindVertexArray(null);
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
@@ -68,6 +69,7 @@ export class GlPlants {
     }
     const s = plantShapes(plants);
     this.spans = s.spans;
+    this.kindAt = s.kindAt;
     gl.bindVertexArray(null);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.shapeBuf);
     gl.bufferData(gl.ARRAY_BUFFER, s.vertices, gl.STATIC_DRAW);
@@ -100,11 +102,11 @@ export class GlPlants {
   }
 
   /** This frame's runs; the draws and trees of the last plan, for the counts. */
-  plan(params: FrameParams): PlantPlan | null {
+  plan(params: FrameParams, bias = 1): PlantPlan | null {
     const p = this.plants;
     if (!p || this.pending) return null;
     frustumPlanes(params.viewProj, this.planes);
-    this.planner.plan(p, this.planes, { camera: params.cameraPos, ...plantPixels(params.proj, params.height, params.perspective) });
+    this.planner.plan(p, this.planes, { camera: params.cameraPos, ...plantPixels(params.proj, params.height, params.perspective), bias });
     return this.planner;
   }
 
@@ -123,8 +125,9 @@ export class GlPlants {
       const n = l[i * 4 + 3];
       const at = first * stride;
       gl.vertexAttribPointer(5, 4, gl.FLOAT, false, stride, at);
-      gl.vertexAttribPointer(6, 1, gl.FLOAT, false, stride, at + 16);
-      const o = kind * 4 + shape * 2;
+      gl.vertexAttribPointer(6, 4, gl.FLOAT, false, stride, at + 16);
+      gl.vertexAttribPointer(7, 4, gl.FLOAT, false, stride, at + 32);
+      const o = (this.kindAt[kind] + shape) * 2;
       gl.drawElementsInstanced(gl.TRIANGLES, this.spans[o + 1], gl.UNSIGNED_INT, this.spans[o] * 4, n);
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
