@@ -58,9 +58,12 @@ export function facetsFrom(s: HitStore, k: HitCounts): Facets {
     d0 = Math.min(d0, m.started);
     d1 = Math.max(d1, m.started);
   }
-  const matches = s.matches.map((x, i) => [x.id, k.match[i] ?? 0] as [string, number]).filter(([id, n]) => id && n > 0).sort((a, b) => b[1] - a[1]).slice(0, 2000);
+  // The matches with the most hits, in the order every match list has: map, mode, then when it began.
+  const most = s.matches.map((x, i) => ({ x, n: k.match[i] ?? 0 })).filter(({ x, n }) => x.id && n > 0).sort((a, b) => b.n - a.n).slice(0, 400);
+  most.sort((a, b) => a.x.map.localeCompare(b.x.map) || a.x.mode.localeCompare(b.x.mode) || (a.x.started || 0) - (b.x.started || 0));
+  const matches = most.map(({ x, n }) => [x.id, n] as [string, number]);
   const matchNames: Record<string, string> = {};
-  for (const x of s.matches) if (x.id) matchNames[x.id] = [x.map, Number.isFinite(x.started) ? new Date(x.started).toISOString().slice(0, 16).replace('T', ' ') : ''].filter(Boolean).join(' ');
+  for (const { x } of most) matchNames[x.id] = [x.map, x.mode, Number.isFinite(x.started) ? new Date(x.started).toISOString().slice(0, 16).replace('T', ' ') : ''].filter(Boolean).join(' · ');
   return {
     matches,
     matchNames,
