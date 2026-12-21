@@ -11,7 +11,7 @@ import { useRoundStore } from '../../state/roundStore';
 import { useStore } from '../../state/store';
 import type { Dataset } from '../../state/types';
 import { Timeline } from '../Timeline';
-import { cardLines, RoundBar, told, wholeMatch } from './Rounds';
+import { cardLines, RoundBar, scrollTo, told, wholeMatch } from './Rounds';
 
 const won = (s: string): SynthRound[] => [...s].map((c, i) => ({ won: c === '-' ? null : (Number(c) as 0 | 1), reason: i % 2 ? 'time' : 'elimination' }));
 
@@ -94,6 +94,15 @@ for (const shape of ['cs2', 'siege'] as const)
       expect(drawn(<RoundBar />)).toBe('');
     });
   });
+
+describe('a strip longer than its place', () => {
+  it('shows the round played in its middle', () => {
+    const strip = { offsetLeft: 150, clientWidth: 200 };
+    expect(scrollTo({ offsetLeft: 150 + 400, offsetWidth: 20 }, strip)).toBe(400 - 90);
+    // The first rounds: from the left, not from where the strip stands in the bar.
+    expect(scrollTo({ offsetLeft: 150 + 80, offsetWidth: 20 }, strip)).toBe(0);
+  });
+});
 
 describe('a round the table says nothing of', () => {
   it('takes the winner and the reason from the match summary', () => {

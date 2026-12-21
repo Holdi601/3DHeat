@@ -124,6 +124,11 @@ function teamSaid(d: Dataset, m: RoundMatch, r: RoundInfo, team: number): string
   return name || label || int(team + 1);
 }
 
+/** The scroll that puts a round in the middle of its strip. Both are placed in the bar, so the strip's own place comes off. */
+export function scrollTo(cell: Pick<HTMLElement, 'offsetLeft' | 'offsetWidth'>, strip: Pick<HTMLElement, 'offsetLeft' | 'clientWidth'>): number {
+  return Math.max(0, cell.offsetLeft - strip.offsetLeft - (strip.clientWidth - cell.offsetWidth) / 2);
+}
+
 /** The strip of the match's rounds, with the score and what happens at a round's end. */
 export function RoundBar() {
   const shown = useRounds();
@@ -146,7 +151,7 @@ function Bar({ d, plan, match, round }: RoundsShown) {
     const box = strip.current;
     const cell = box?.querySelector<HTMLElement>('.round-tab.on');
     if (!box || !cell || box.scrollWidth <= box.clientWidth) return;
-    box.scrollLeft = cell.offsetLeft - (box.clientWidth - cell.offsetWidth) / 2;
+    box.scrollLeft = scrollTo(cell, box);
   }, [on]);
 
   const point = (id: number, el: HTMLElement) => {

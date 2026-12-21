@@ -385,6 +385,8 @@ async function together(shape) {
     await wait(1500);
     const last = await Promise.all(all.map(state));
     check('all in the same round in the end', new Set(last.map((x) => x.round)).size === 1, last.map((x) => `${x.round} @${x.head.toFixed(1)}`).join(', '));
+    const seen = await S(members[1], () => { const c = document.querySelector('.round-tab.on').getBoundingClientRect(); const b = document.querySelector('.round-tabs').getBoundingClientRect(); return c.left >= b.left - 1 && c.right <= b.right + 1; });
+    check('a narrow window: the round played is in sight in the strip', seen);
     // The choices are everyone's too.
     await members[0].page.click('[data-testid="round-skip"]');
     check('skipping the preparation is everyone’s', await until(host, () => document.querySelector('[data-testid="round-skip"]').getAttribute('aria-pressed') === 'true'));
