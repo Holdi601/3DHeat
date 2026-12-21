@@ -379,6 +379,23 @@ function modelPack(): Plugin {
         res.end(readFileSync(file));
         return;
       }
+      // A unit's movements (`figures/clips.ts`), beside its model: 204 where it has none.
+      const clipsAt = /^\/clips\/([^/]+)\/(.+)$/.exec(url.pathname);
+      if (clipsAt) {
+        const u = decodeURIComponent(clipsAt[2]).toLowerCase();
+        const k = all.find((q) => q.game === decodeURIComponent(clipsAt[1]).toLowerCase() && u in q.files);
+        const file = k?.units[u].clips ? `${k.dir}/${k.units[u].clips!.file}` : '';
+        if (!k || !file || !existsSync(file)) {
+          res.statusCode = k && !file ? 204 : 404;
+          res.end();
+          return;
+        }
+        res.setHeader('Content-Type', 'model/gltf-binary');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.setHeader('x-heat3d-scale', String(k.scale));
+        res.end(readFileSync(file));
+        return;
+      }
       const dmAt = /^\/dm\/([^/]+)\/(.+)$/.exec(url.pathname);
       if (dmAt) {
         const u = decodeURIComponent(dmAt[2]).toLowerCase();

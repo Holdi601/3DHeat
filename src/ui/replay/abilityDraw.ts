@@ -1,6 +1,7 @@
 /** The ability layer's geometry and names, apart from the page so they can be tested (`AbilityOverlay.tsx`). */
 
 import type { AbilityFacts } from '../../match/abilityShown';
+import type { WorldLabel } from '../../session/videoLabels';
 import type { Dataset } from '../../state/types';
 
 /** Corners of a circle on the ground. */
@@ -8,17 +9,39 @@ const CORNERS = 48;
 
 export type Project = (x: number, y: number, z: number) => { x: number; y: number } | null;
 
-/** A circle on the ground as an SVG path; '' where a part of it is behind the camera. `part`: 0..1 of it, from its far side. */
-export function groundCircle(project: Project, at: readonly [number, number, number], radius: number, part = 1): string {
+type Vec3 = readonly [number, number, number];
+
+/** A circle on the ground as points in the world. `part`: 0..1 of it, from its far side; whole, its end is its start. */
+export function circlePoints(at: Vec3, radius: number, part = 1, corners = CORNERS): [number, number, number][] {
+  const n = Math.max(1, Math.round(corners * Math.min(1, part)));
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const a = (i / corners) * 2 * Math.PI;
+    return [at[0] + Math.sin(a) * radius, at[1], at[2] - Math.cos(a) * radius];
+  });
+}
+
+/** A line through points as an SVG path; '' where a part of it is behind the camera. */
+export function linePath(project: Project, points: readonly Vec3[]): string {
   let d = '';
-  const n = Math.max(1, Math.round(CORNERS * Math.min(1, part)));
-  for (let i = 0; i <= n; i++) {
-    const a = (i / CORNERS) * 2 * Math.PI;
-    const p = project(at[0] + Math.sin(a) * radius, at[1], at[2] - Math.cos(a) * radius);
+  for (const [i, w] of points.entries()) {
+    const p = project(w[0], w[1], w[2]);
     if (!p) return '';
     d += `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
   }
-  return n === CORNERS ? d + 'Z' : d;
+  return d;
+}
+
+/** The same line as pairs of ends in the world, as the native viewport takes lines (`labels/layer.ts` `segments`). */
+export function lineEnds(points: readonly Vec3[]): number[] {
+  const out: number[] = [];
+  for (let i = 0; i + 1 < points.length; i++) out.push(...points[i], ...points[i + 1]);
+  return out;
+}
+
+/** The same line for the members watching as video: a label a piece. */
+export function videoLine(points: readonly Vec3[], colour: string, dash = ''): WorldLabel[] {
+  const st = { stroke: colour, width: '2', ...(dash ? { dash } : {}) };
+  return points.slice(1).map((q, i) => ({ p: [...points[i]], q: [...q], t: '', g: '', k: '', st }));
 }
 
 /** The numbers a catalogue entry holds for an ability; null: it is not catalogued. */

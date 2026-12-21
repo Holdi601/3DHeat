@@ -196,10 +196,11 @@ fn read_pack(path: &Path) -> Option<Pack> {
         if let Some(v) = variants(e) {
             u.insert("variants".into(), v);
         }
+        // Any unit's: a hero on four legs is no "person", and moves too.
+        if let Some(v) = clips(e) {
+            u.insert("clips".into(), v);
+        }
         if u.get("domain").and_then(Value::as_str) == Some("person") {
-            if let Some(v) = clips(e) {
-                u.insert("clips".into(), v);
-            }
             if let Some(v) = rig(e) {
                 u.insert("rig".into(), v);
             }
@@ -261,6 +262,7 @@ pub fn model_pack_router(levels: Arc<Levels>, addr: SocketAddr) -> Router {
         .route("/", get(index))
         .route("/u/{game}/{unit}", get(unit))
         .route("/dm/{game}/{unit}", get(dm))
+        .route("/clips/{game}/{unit}", get(unit_clips))
         .route("/hit-parts/{game}", get(hit_parts))
         .with_state(shared(levels, addr))
 }
@@ -494,6 +496,26 @@ async fn dm(State(s): State<Shared>, UrlPath((game, unit)): UrlPath<(String, Str
     glb_answer(&path, pack.scale, None).await
 }
 
+/// A unit's movements (`clips.ts` reads them): the file its index entry names, beside its model. 204: it has none.
+async fn unit_clips(State(s): State<Shared>, UrlPath((game, unit)): UrlPath<(String, String)>, headers: HeaderMap) -> Response {
+    if !s.own(&headers) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let key = unit.to_lowercase();
+    let Some((pack, _)) = tokio::task::spawn_blocking(move || find(&s, &game, &unit)).await.ok().flatten() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    match clip_file(&pack, &key) {
+        Some(path) => glb_answer(&path, pack.scale, None).await,
+        None => StatusCode::NO_CONTENT.into_response(),
+    }
+}
+
+/// Where a unit's clips are: `clips` in the index has checked that the name leaves no folder.
+fn clip_file(pack: &Pack, unit: &str) -> Option<PathBuf> {
+    Some(pack.dir.join(pack.units.get(unit)?.get("clips")?.get("file")?.as_str()?))
+}
+
 async fn hit_parts(State(s): State<Shared>, UrlPath(game): UrlPath<String>, headers: HeaderMap) -> Response {
     if !s.own(&headers) {
         return StatusCode::FORBIDDEN.into_response();
@@ -689,6 +711,16 @@ mod tests {
         assert_eq!(clips(&ok), Some(json!({ "file": "tilda.clips.glb", "names": { "run": { "seconds": 1, "loop": true }, "cast": { "seconds": 1, "loop": false } } })));
         assert_eq!(clips(&json!({ "clips": { "format": 1, "file": "../x.clips.glb", "names": { "run": { "seconds": 1 } } } })), None);
         assert_eq!(clips(&json!({ "file": "tilda.glb" })), None);
+        // Listed for a unit that is no person as well, and found beside its model.
+        let dir = std::env::temp_dir().join(format!("heat3d-clips-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let doc = json!({ "format": "3dheat-model-pack", "version": 1, "game": "madeup", "units": {
+            "Tilda": { "file": "tilda.glb", "domain": "beast", "clips": ok["clips"] }, "otto": { "file": "otto.glb" } } });
+        std::fs::write(dir.join("model-pack.json"), doc.to_string()).unwrap();
+        let p = read_pack(&dir.join("model-pack.json")).unwrap();
+        assert_eq!(clip_file(&p, "tilda"), Some(dir.join("tilda.clips.glb")));
+        assert_eq!(clip_file(&p, "otto"), None);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
