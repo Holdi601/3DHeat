@@ -34,7 +34,7 @@ node tools/3dheat-summarize.mjs <folder>... [--jobs N] [--force] [--moves] [--no
 
 ### `acmi-to-parquet.mjs`
 
-Tacview ACMI recordings (.acmi, .zip.acmi, .txt.acmi) to Parquet, a whole folder at a time, for the many-match overlay: one Parquet file per recording, the folder tree kept, so a map or a scenario loads as one folder.
+Tacview ACMI recordings (.acmi, .zip.acmi, .txt.acmi) to Parquet, a whole folder at a time, for the many-match overlay: one file per recording, `<Theatre>/<Theatre>_<Mission>_<Server|Client|Single-Player>_<date>-<time>`, so a theatre loads as one folder and a mission as the files that begin alike.
 
 ```
 node tools/acmi-to-parquet.mjs <in-folder> <out-folder> [--jobs N] [--theatre Id] [--server Name] [--rounds file.json ...] [--force] [--loose]

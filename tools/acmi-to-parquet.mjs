@@ -80,7 +80,8 @@
  *
  * A file already converted (output newer than the recording) is skipped
  * unless --force. Outputs are written under a temporary name and renamed when
- * whole, so a stopped run leaves no half file.
+ * whole, so a stopped run leaves no half file: `<Theatre>/<Theatre>_<Mission>_
+ * <Server|Client|Single-Player>_<date>-<time>` (match-name.mjs).
  */
 
 import fs from 'node:fs';
@@ -90,6 +91,7 @@ import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { describe, verifyContainer, writeContainer } from './container.mjs';
 import { readText } from './acmi-read.mjs';
+import { recordingKey, recordingName, text } from './match-name.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const ROOT = path.resolve(path.dirname(SELF), '..');
@@ -789,6 +791,15 @@ async function convert(job, theatres) {
     await verifyContainer(job.container);
     for (const m of members) fs.rmSync(m.file);
   }
+  // Whole now: into the theatre's folder, by what it is (match-name.mjs), its table or container last.
+  const stem = path.basename(job.output, '.parquet');
+  const to = recordingName(stem, theatre?.id ?? null);
+  const dir = path.join(job.out, to.folder);
+  fs.mkdirSync(dir, { recursive: true });
+  const from = path.dirname(job.output);
+  const mine = fs.readdirSync(from).filter((f) => f.startsWith(stem) && /^\.(?:[a-z]+\.)?(?:parquet|3dheat)$/.test(f.slice(stem.length)));
+  mine.sort((a, b) => Number(a === `${stem}.parquet` || a.endsWith('.3dheat')) - Number(b === `${stem}.parquet` || b.endsWith('.3dheat')));
+  for (const f of mine) fs.renameSync(path.join(from, f), path.join(dir, to.name + (job.tag ? `-${job.tag}` : '') + f.slice(stem.length)));
   return { rows: wrote, sideRows: sideRows + effectsWrote, theatre: theatre?.id ?? null, ms: performance.now() - t0, columns: columns.length };
 }
 
@@ -855,18 +866,32 @@ async function cli() {
     process.exit(2);
   }
   const inputs = walk(path.resolve(inDir)).sort();
+  // What is converted already, whatever its file is called: the newest file of each recording.
+  const have = new Map();
+  if (fs.existsSync(outDir)) {
+    for (const e of fs.readdirSync(outDir, { recursive: true, withFileTypes: true })) {
+      if (!e.isFile() || !/\.(parquet|3dheat)$/i.test(e.name) || /\.(events|effects)\.parquet$/i.test(e.name)) continue;
+      const k = recordingKey(e.name.replace(/\.(parquet|3dheat)$/i, ''));
+      have.set(k, Math.max(have.get(k) ?? 0, fs.statSync(path.join(e.parentPath ?? e.path, e.name)).mtimeMs));
+    }
+  }
   const jobs = [];
+  const names = new Set();
   let skipped = 0;
   for (const input of inputs) {
     const rel = path.relative(path.resolve(inDir), input);
     const output = path.join(path.resolve(outDir), path.dirname(rel), `${stemOf(path.basename(rel))}.parquet`);
     const container = loose ? null : output.replace(/\.parquet$/, '.3dheat');
-    const done = [output, container].find((f) => f && fs.existsSync(f));
-    if (!force && done && fs.statSync(done).mtimeMs >= fs.statSync(input).mtimeMs) {
+    const done = have.get(recordingKey(stemOf(path.basename(rel))));
+    if (!force && done !== undefined && done >= fs.statSync(input).mtimeMs) {
       skipped++;
       continue;
     }
-    jobs.push({ input, output, container, version, theatre, server, rounds, bytes: fs.statSync(input).size });
+    // Two recordings of one name in different folders: the second also says its folder.
+    const key = recordingKey(stemOf(path.basename(rel)));
+    const tag = names.has(key) ? text(path.dirname(rel)) : '';
+    names.add(key);
+    jobs.push({ input, output, container, tag, out: path.resolve(outDir), version, theatre, server, rounds, bytes: fs.statSync(input).size });
   }
   // The biggest first, so the last to finish is a small one.
   jobs.sort((a, b) => b.bytes - a.bytes);
@@ -928,6 +953,14 @@ async function cli() {
     for (let i = 0; i < n; i++) spawn();
   });
   const s = (performance.now() - t0) / 1000;
+  // The folders the outputs were written in before they got their names: gone when empty.
+  for (const d of new Set(jobs.map((j) => path.dirname(j.output)))) {
+    try {
+      if (d !== path.resolve(outDir)) fs.rmdirSync(d);
+    } catch {
+      // Not empty, or not there.
+    }
+  }
   console.log(`done: ${done - failed.length} converted, ${failed.length} failed, ${rows} rows, ${(bytes / 1e9).toFixed(2)} GB in ${s.toFixed(0)} s; theatres ${JSON.stringify(byTheatre)}`);
   if (failed.length) process.exitCode = 1;
 }
