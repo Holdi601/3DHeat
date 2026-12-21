@@ -31,4 +31,21 @@ describe('effects in box replay', () => {
     expect(draw(13, 0).n).toBe(1);
     expect(draw(13).verts).toBeGreaterThan(100);
   });
+
+  it("ends with its round (a defuser stood in the next round's preparation)", () => {
+    const d = {
+      count: 3,
+      time: new Float32Array([5, 10, 20]),
+      px: new Float32Array(3),
+      py: new Float32Array(3),
+      pz: new Float32Array(3),
+      sessionId: null,
+      attrs: [
+        { name: 'event', kind: 'category', data: new Uint32Array([0, 1, 0]), min: 0, max: 1, categories: ['position', 'plant'] },
+        { name: 'round', kind: 'category', data: new Uint32Array([0, 0, 1]), min: 0, max: 1, categories: ['1', '2'] },
+      ],
+    } as unknown as Dataset;
+    const n = (now: number) => new EffectLayer().build(d, now, -1, 1, () => [1, 1, 1], new VertexBuffer());
+    expect([n(9), n(11), n(19), n(21)]).toEqual([0, 1, 1, 0]);
+  });
 });

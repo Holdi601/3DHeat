@@ -6,11 +6,12 @@
  * (named like Event) whose label is one of `EFFECTS` below.
  *
  * Durations are the games' own: a CS2 smoke blooms for about 18 s and a
- * molotov burns 7 s; a bomb stays until its round ends (taken as 40 s, the
- * timer).
+ * molotov burns 7 s; a bomb stays until its round ends (at most 40 s, the
+ * timer). Nothing outlasts its round where the data counts them (`round`).
  */
 
 import { VertexBuffer } from '../race/geometry';
+import { nextRoundAt } from '../data/rounds';
 import type { Dataset } from '../state/types';
 import { CATALOG } from './catalog';
 import { place, TemplateCache, type Template } from './kit';
@@ -60,11 +61,12 @@ function effectRows(d: Dataset): EffectRows | null {
   const rows: number[] = [];
   for (let i = 0; i < d.count; i++) if (kinds[ids[i]]) rows.push(i);
   rows.sort((a, b) => d.time![a] - d.time![b]);
+  const left = (r: number) => nextRoundAt(d, d.sessionId ? d.sessionId[r] : -1, d.time![r]) - d.time![r];
   const out: EffectRows = {
     rows: Uint32Array.from(rows),
     times: Float64Array.from(rows.map((r) => d.time![r])),
     figures: rows.map((r) => kinds[ids[r]]!.figure),
-    seconds: Float32Array.from(rows.map((r) => kinds[ids[r]]!.seconds)),
+    seconds: Float32Array.from(rows.map((r) => Math.min(kinds[ids[r]]!.seconds, left(r)))),
   };
   cache.set(d, out);
   return out;

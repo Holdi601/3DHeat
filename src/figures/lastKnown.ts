@@ -11,8 +11,9 @@ import type { VertexBuffer } from '../race/geometry';
 import type { Dataset } from '../state/types';
 import { emptySample, type MotionModel } from './motion';
 
-/** Metres across a last-known mark at true size (a ship's, a tank's few lengths): kept `LAST_KNOWN_PX` big on screen far off. */
+/** Metres across a last-known mark at true size (a ship's, a tank's few lengths), and a person's: kept `LAST_KNOWN_PX` big on screen far off. */
 export const LAST_KNOWN_M = 12;
+export const LAST_KNOWN_PERSON_M = 1.6;
 export const LAST_KNOWN_PX = 9;
 /** Seconds over which a last-known mark fades to `LAST_KNOWN_FLOOR` of its opacity (it stays that faint until seen again). */
 export const LAST_KNOWN_FADE_S = 90;
@@ -31,6 +32,10 @@ export interface LastKnownView {
   /** The persons shown (null: all). */
   shown?: ((p: number) => boolean) | null;
   colourOf: (p: number) => readonly number[];
+  /** Whether a person last seen at `at` in session `session` is not out of sight but gone: dead, or of a round that is over. */
+  over?: (p: number, at: number, session: number) => boolean;
+  /** Whether it is a person on foot, whose mark is a person's size. */
+  onFoot?: (p: number, row: number) => boolean;
 }
 
 /** One last-known mark, for the card and the tests: who, where, how long ago. */
@@ -61,11 +66,12 @@ export class LastKnownLayer {
       if (gone <= 0) continue;
       if (v.session >= 0 && sid && sid[m.knots[k]] !== v.session) continue;
       const at = m.times[k];
+      if (v.over?.(p, at, sid ? sid[m.knots[k]] : -1)) continue;
       m.evaluate(k, at, this.s);
       const since = v.t - at;
       const age = Math.min(1, Math.max(0, since / LAST_KNOWN_FADE_S));
       const alpha = ALPHA * gone * (1 - (1 - LAST_KNOWN_FLOOR) * age);
-      this.mark(out, this.s.x, this.s.y, this.s.z, this.heading(), v, v.colourOf(p), alpha);
+      this.mark(out, this.s.x, this.s.y, this.s.z, this.heading(), v, v.colourOf(p), alpha, v.onFoot?.(p, m.knots[k]) ? LAST_KNOWN_PERSON_M : LAST_KNOWN_M);
       this.marks.push({ person: p, x: this.s.x, y: this.s.y, z: this.s.z, since });
     }
     return this.marks.length;
@@ -88,9 +94,9 @@ export class LastKnownLayer {
     return l > 1e-6 ? [fx / l, fz / l] : [NaN, NaN];
   }
 
-  private mark(out: VertexBuffer, x: number, y: number, z: number, h: [number, number], v: LastKnownView, col: readonly number[], alpha: number): void {
+  private mark(out: VertexBuffer, x: number, y: number, z: number, h: [number, number], v: LastKnownView, col: readonly number[], alpha: number, metres: number): void {
     const ps = v.pixelSize(x, y, z);
-    const r = Math.max((LAST_KNOWN_M / 2) * v.units, (LAST_KNOWN_PX / 2) * ps);
+    const r = Math.max((metres / 2) * v.units, (LAST_KNOWN_PX / 2) * ps);
     const w = Math.max(r * 0.12, ps * 1.2);
     const [cr, cg, cb] = col;
     // Dashed: every other piece of the ring, the mark of a place, not a unit.

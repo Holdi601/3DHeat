@@ -4,7 +4,7 @@ import { CUBE_STRIDE } from '../data/tracks';
 import { VertexBuffer } from '../race/geometry';
 import { MotionModel, MotionRefiner } from './motion';
 import { FigureReplay } from './replay';
-import { LastKnownLayer, LAST_KNOWN_FLOOR, type LastKnownView } from './lastKnown';
+import { LastKnownLayer, LAST_KNOWN_FLOOR, LAST_KNOWN_PERSON_M, type LastKnownView } from './lastKnown';
 import { gpuTrackStore } from '../render/gpuTracks/store';
 import { emptyPose, evaluateTrack } from '../render/gpuTracks/evaluate';
 
@@ -175,5 +175,25 @@ describe('fog of war: units out of sight', () => {
     expect(layer.marks.map((k) => k.person)).toEqual([1]);
     // Only who is shown.
     expect(layer.build(d, m, { ...view, t: 20, shown: (p) => p === 1 }, out)).toBe(1);
+  });
+
+  it("marks neither the dead nor the last round's people, and a person at a person's size", () => {
+    // Rainbow Six: 12 m rings of the attackers of the round before lay over the rooms at the first view.
+    const m = MotionModel.of(d)!;
+    const layer = new LastKnownLayer();
+    const out = new VertexBuffer();
+    const view: LastKnownView = { t: 20, session: -1, pixelSize: () => 0.001, units: 1, colourOf: () => [0.2, 0.4, 1] };
+    expect(layer.build(d, m, { ...view, over: (p) => p === 1 }, out)).toBe(1);
+    expect(layer.marks[0].person).toBe(0);
+    // Both were last seen at 10 s; the next round starts at 15 s.
+    expect(layer.build(d, m, { ...view, over: (_, at) => at < 15 && view.t >= 15 }, out)).toBe(0);
+    const width = (onFoot: boolean) => {
+      const o = new VertexBuffer();
+      layer.build(d, m, { ...view, shown: (p) => p === 1, onFoot: () => onFoot }, o);
+      const z = Array.from({ length: o.count }, (_, i) => o.data[i * 7 + 2]);
+      return Math.max(...z) - Math.min(...z);
+    };
+    expect(width(false)).toBeGreaterThan(10);
+    expect(width(true)).toBeLessThan(LAST_KNOWN_PERSON_M * 1.2);
   });
 });

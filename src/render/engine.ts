@@ -119,6 +119,7 @@ import {
 import { appendCross, buildOverlay, screenToPlane, type MeasureState } from './measure';
 import { endsSoon } from '../data/despawn';
 import { deadAt, deathsSoon } from '../data/deaths';
+import { nextRoundAt } from '../data/rounds';
 import { SPARSE_ROWS, WORLD_FADE_MS, worldBudget, worldHeatKind, WorldHeatFrames, type WorldGrid, type WorldHeatDraw, type WorldHeatKind } from './worldHeat';
 import { BudgetController, candidateRange, everyRowBudget, HEAT_LEVEL_MAX_TEXELS, HEAT_LEVEL_NEAR_TEXELS, HEAT_LEVEL_TEXELS, HeatLevel, planFrame } from './sampling';
 import { Inspector, type PickContext } from './inspector';
@@ -3094,6 +3095,7 @@ export class Engine {
     const ortho = this.camera.projection !== 'perspective' ? this.camera.orthoHeight / hgt : 0;
     const shown = this.personVisibility(s.teamVisibility, s.filters);
     const cursor = this.cursor;
+    const deaths = d.personId ? deathsSoon(d) : null;
     const view: LastKnownView = {
       t: this.playhead,
       session: s.team.session,
@@ -3101,6 +3103,10 @@ export class Engine {
       units: unitsPerMetre(d),
       shown,
       colourOf: (p) => (cursor ? cursor.personColor(p) : [0.8, 0.8, 0.8]),
+      // The dead and those of a round that is over are not out of sight (Siege: rings of the last round's attackers over
+      // the rooms while the next one was prepared).
+      over: (p, at, session) => (deaths ? deadAt(deaths, p, this.playhead) : false) || nextRoundAt(d, session, at) <= this.playhead,
+      onFoot: (_, row) => row >= 0 && ((this.figureReplay.wordOf(d, row, this.figureReplay.kindOf(d, row)) >>> 16) & 15) === Domain.Person,
     };
     const out = this.lastKnownTris;
     out.reset();

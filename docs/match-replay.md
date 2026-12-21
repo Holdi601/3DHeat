@@ -62,7 +62,7 @@ Figures replace boxes for every unit whose name or type is known (see [Figures](
 A unit the recording lost sight of - no samples of it for a while, or after its last position only its shots and the hits on it (a World of Warships ship firing from out of view) - is handled by **Out of sight** in the figures' settings, in every game:
 
 - **Fade**: it fades out where it was last seen and is drawn again where it is seen next, at once - never slid over from the old place along a path the data does not have, and never turned round on the way.
-- **Last known** (default): as Fade, and a dashed ring in its side's colour stays where it was last seen, with an arrow the way it was heading, fainter over 90 s and kept faint until it is seen again.
+- **Last known** (default): as Fade, and a dashed ring in its side's colour stays where it was last seen, with an arrow the way it was heading, fainter over 90 s and kept faint until it is seen again. A person on foot gets a ring of a person's size. The dead, and people last seen in a round that is over, leave none.
 - **Keep**: units stay drawn through gaps in their samples, moved along the curve between them (the behaviour before 2026-12-20).
 
 The samples either side of a gap always count as real updates, so a unit going straight at an even speed into a gap fades out where it really was last seen, not seconds earlier. Session members see the marks from their own camera.
