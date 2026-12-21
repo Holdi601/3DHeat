@@ -124,6 +124,21 @@ describe('OCAP', () => {
     expect(z[rowsOf('Ivan #1')[0]]).toBe(0);
   });
 
+  it('says who is knocked out, in a recording that has any', () => {
+    expect(t.columns).not.toContain('Downed');
+    const doc = JSON.parse(TEXT) as typeof REC;
+    doc.entities[1].positions[1][2] = 2;
+    const k = parseOcap(JSON.stringify(doc), 'x');
+    const down = k.data[k.columns.indexOf('Downed')] as Float64Array;
+    const who = k.data[k.columns.indexOf('Object')] as string[];
+    const of = (name: string) => [...down].filter((_, i) => who[i] === name);
+    expect(of('Ivan #1').slice(0, 3)).toEqual([0, 1, 0]);
+    expect(of('Alpha #0').every((v) => v === 0)).toBe(true);
+    // A vehicle is not said to be up or down.
+    expect(of('Hunter #2').every(Number.isNaN)).toBe(true);
+    expect(ocapHints(k).columns.extra).toContain('Downed');
+  });
+
   it('keeps the dead once, where they died', () => {
     const ivan = rowsOf('Ivan #1');
     const alive = col<Float64Array>('Alive');

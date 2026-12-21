@@ -1,0 +1,61 @@
+---
+title: Stances and movement
+parent: Figures
+grand_parent: Replay
+nav_order: 4
+---
+
+# Stances and movement
+
+In the [replay](match-replay.md) a person stands, crouches, kneels, lies, leans, walks, runs and jumps as the player did, and moves from one stance to the next instead of switching. This page says which columns the figures read, and what each game's files hold.
+
+Moving needs nothing but positions over time: a figure walks or runs by its own speed over the ground, in any direction, for every game. Stances need the file to say them. Where a file says nothing about them, people stand; the viewer does not guess a stance.
+
+## The columns
+
+One set for every game. 3DHeat's own converters write these names, and your own data can use them too. Upper and lower case make no difference.
+
+| Column | Holds | Also read as |
+|---|---|---|
+| `stance` | `stand`, `crouch`, `prone` (on the belly), `supine` (on the back), `down` (alive, but knocked out); or the codes 0, 1, 2, 3 | `posture`, `pose`; words such as standing, crouched, kneeling, crawling, lying |
+| `crouch` | how far down into a crouch: 0 to 1, or a flag | `duck`, `duck_amount`, `ducking`, `ducked`, `crouching`, `crouched`, `is_crouching`, `is_ducking` |
+| `prone` | how far from a crouch to lying: 0 to 1, or a flag | `proning`, `is_prone`, `crawling` |
+| `lean` | -1 (the player's own left) to 1 (right), or `left`, `right`, `none` | `leaning`, `peek` |
+| `airborne` | 1 with no ground under the feet | `in_air`, `is_airborne`, `jumping`; or the opposite, `on_ground`, `grounded`, `is_on_ground` |
+| `downed` | 1 while alive but knocked out: on the back | `is_downed`, `unconscious` |
+| `aiming` | 1 while aiming down the sights; for filters and colours, the figure does not change by it | |
+
+- A number says more than a word. With `crouch` and `prone` a figure is exactly as low as the player was at that moment; with `stance` alone it takes 0.3 seconds for a step. Where both are there, the numbers say how low, the word which way up.
+- An empty cell means *not known*, not *standing*: the figure stays as it was.
+- Without an `airborne` column, people who rise or fall as in a jump are shown in the air; stairs and lifts are not taken for jumps.
+
+## What each game's files hold
+
+| Game | In the recording | Columns | From |
+|---|---|---|---|
+| Counter-Strike 2 | crouch as a share, in the air, walking key | `duck`, `airborne`, `walking` | CS2 reader; tables that lack the columns need converting again |
+| Rainbow Six Siege | standing, crouched, prone and the way between; lean; aiming | `stance`, `crouch`, `prone`, `lean`, `aiming` | Siege reader 0.17.0 |
+| Squad (server demos) | standing, crouched, prone, wounded; falling; aiming (players, not bots) | `stance`, `airborne`, `aiming` | Squad reader 0.8.0 |
+| Deadlock | ducked or sliding; in the air; on a zip line | `crouch`, `airborne`, `zipline` | Deadlock reader 0.2.0 |
+| Arma 3 (OCAP) | knocked out; no stance | `Downed`, only where someone was | the viewer, straight from the file |
+| Arma Reforger | no stance | | |
+| Dota 2 | heroes have none | | |
+| DCS and other Tacview files | none for infantry | | |
+| VALORANT (published match data) | knocked down; no crouch | `downed` | VALORANT reader |
+
+People whose files say no stance still walk and run by their speed, turn, fall when killed and act by their events.
+
+## Which figures move
+
+- **Built figures** (soldiers, operators, most heroes) and **game models** alike, on every graphics backend.
+- A game model with joints in its pack (`rig` in `model-pack.json`: Siege operators, Arma 3 soldiers, Counter-Strike agents and Dota 2 heroes written by the current readers) bends at its own joints. A model without them gets joints from its own shape: feet, legs, body and arms are found in the mesh, and arms held out in a T or A are lowered.
+- Figures that do not stand on two legs - riders, serpents, beasts, robes to the floor, a pilot under a parachute - glide along as they are.
+
+## The movement
+
+- The foot on the ground stays where it stands while the body passes over it; the stride grows with the speed. Moving backwards they step backwards, going aside the legs turn that way and the upper body keeps looking where the player looked.
+- Everything follows from the time on the playhead alone. Slow motion, playing backwards and jumping to a moment show the same pose at the same time.
+- In crowds of thousands of people, drawn whole on the graphics card, everyone walks, crouches, lies and jumps too. There a killed person falls, but the actions (reload, plant) are not played.
+- In the desktop app, a load too large to prepare in the window is prepared by the app itself; its crowds glide as they were built, without steps or stances.
+
+See [Figures](figures.md) for the models, lean and actions.

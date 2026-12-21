@@ -76,20 +76,22 @@ People are drawn in the stance and lean the data gives, in every game's data:
 - **Stance**, from a column `stance` (or `posture`, `pose`): standing, crouching, prone on the belly, or supine on the back. Common words are understood (standing, upright, crouched, kneeling, crawling, lying, on back...), and the codes 0 stand, 1 crouch, 2 prone, 3 supine.
 - **Lean**, from a column `lean` (or `leaning`, `peek`): `left`, `right` or `none`, or a number from -1 (left) to 1 (right) for a partial lean; numbers over 1 are read as per cent (up to 100) or degrees (45 a full lean).
 
-Stance and lean combine: a crouching or prone figure can lean too. The lean tilts the upper body sideways from the hips, up to 25 degrees. A change of stance blends over a fifth of a second and the lean eases into place; with motion turned off, or when the frame rate drops below 30, both change at once. Without these columns people stand upright.
+- **Shares and flags**: `crouch` (also `duck`) and `prone` as how far down, 0 to 1, and `airborne`: [all columns, and what each game's files hold](stances.md).
+
+Stance and lean combine: a crouching or prone figure can lean too. The lean tilts the upper body sideways from the hips, up to 25 degrees. A change of stance takes about 0.3 seconds a step and the lean eases into place, the same at any playback speed and backwards. Without these columns people stand upright.
 
 ## People in motion
 
 Every person figure moves by the data, in every game: built figures and game models alike (a model needs its pack's joints, `rig` in `model-pack.json`, or it gets joints from its own proportions; riders, beasts and figures that do not stand on two legs stay still).
 
-- **Walking and running** by their speed over the ground: the stride gets longer and the feet lift higher the faster they go, and the foot on the ground stays where it stands while the body passes over it. Moving backwards they step backwards. Standing still they breathe a little.
-- **Crouching** bends the knees and lowers the body (the `stance` column); a game's model also lies down on its belly or back. Built figures keep their own lying builds.
+- **Walking and running** by their speed over the ground: the stride gets longer and the feet lift higher the faster they go, and the foot on the ground stays where it stands while the body passes over it. Moving backwards they step backwards, going aside their legs turn that way. Standing still they breathe a little.
+- **Crouching** bends the knees and lowers the body, by way of a kneel down to **lying** on the belly or back (the columns in [Stances and movement](stances.md)).
 - **Aim**: the head and, for someone holding a weapon, the upper body follow where they look (`viewPitch`/`aimPitch`).
-- **Actions** from the event column at that person: a shot (`fire`, `shot`) kicks the upper body a little, a reload (`reload`) dips the weapon, planting or defusing (`plant`, `defuse`, `bomb_beginplant`...) kneels for four seconds; rising or falling faster than a jump shows them in the air, legs drawn up.
+- **Actions** from the event column at that person: a shot (`fire`, `shot`) kicks the upper body a little, a reload (`reload`) dips the weapon, planting or defusing (`plant`, `defuse`, `bomb_beginplant`...) kneels for four seconds; an `airborne` column, or rising and falling as in a jump, shows them in the air, legs drawn up.
 - **Killed**: they fall backwards over 0.7 s and stay lying where they died until the game removes them.
 - A game model in its bind pose (arms out in a T or A, as Counter-Strike agents and Siege operators come) has its arms lowered to its sides once, and swings them as it walks.
 
-It is all done on the graphics card, per person by two numbers a frame; far-off people (their far and tiny builds) stand still, so crowds of thousands cost no more than before.
+It is all done on the graphics card, per person by three numbers a frame; far-off people (their far and tiny builds) stand still. Crowds placed whole by the graphics card walk and change stance the same way.
 
 **Team colour on people** (Settings): *Strong* (default) shows each person's side from far away, *Subtle* keeps more of their own look, *Off* shows only their own colours. A model's textures and a built figure's clothes stay readable on top; parts drawn in the team's colour anyway (a built soldier's uniform) keep it. A ring on the ground under each living person shows their side as well, from far away and through the level's see-through walls: wide with *Strong*, thin with *Subtle*, none with *Off*. A person of no team gets the neutral grey.
 

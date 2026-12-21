@@ -179,6 +179,17 @@ describe('people: motion from the rows', () => {
     expect(both.at(1.9, NaN, NaN, personNow())).toMatchObject({ level: 2, supine: true });
   });
 
+  it('lies on the back while downed, whatever else the row says, and gets up again', () => {
+    const down = (t: number) => (t > 2 && t < 5 ? 1 : 0);
+    for (const more of [{}, { crouch: 0 }, { stance: 'stand' }]) {
+      const p = track(span(0, 8, 8).map((t) => ({ t, x: 0, z: 0, downed: down(t), ...more })));
+      expect(p.at(1, 0, 0, personNow()).level).toBe(0);
+      const lying = p.at(4, 0, 0, personNow());
+      expect([lying.level, lying.supine]).toEqual([2, true]);
+      expect(p.at(7, 0, 0, personNow()).level).toBe(0);
+    }
+  });
+
   it('rolls from the belly onto the back by way of a crouch', () => {
     const p = track(span(0, 4, 10).map((t) => ({ t, x: 0, z: 0, stance: t < 1 ? 'prone' : 'supine' })));
     let flipped = NaN;

@@ -33,10 +33,12 @@ const CROUCH_COLUMNS = ['crouch', 'crouching', 'crouched', 'duck', 'duck_amount'
 const PRONE_COLUMNS = ['prone', 'proning', 'is_prone', 'crawling'];
 /** In the air: a flag, or its opposite. */
 const AIR_COLUMNS = ['airborne', 'is_airborne', 'in_air', 'inair', 'jumping'];
+/** Down but not dead - knocked out, waiting for a medic -, a flag: on the back until up again. */
+const DOWN_COLUMNS = ['downed', 'is_downed', 'unconscious'];
 const GROUND_COLUMNS = ['on_ground', 'onground', 'grounded', 'is_on_ground'];
 
 /** What a reader asks of the columns left in the files (`data/columnWant.ts`). */
-export const POSTURE_COLUMNS: readonly string[] = ['stance', 'posture', 'pose', 'lean', 'leaning', 'peek', ...CROUCH_COLUMNS, ...PRONE_COLUMNS, ...AIR_COLUMNS, ...GROUND_COLUMNS];
+export const POSTURE_COLUMNS: readonly string[] = ['stance', 'posture', 'pose', 'lean', 'leaning', 'peek', ...CROUCH_COLUMNS, ...PRONE_COLUMNS, ...DOWN_COLUMNS, ...AIR_COLUMNS, ...GROUND_COLUMNS];
 
 /** Seconds a step between two stances takes, said by a word; the least a share's whole step takes. */
 export const STEP_S = 0.3;
@@ -64,6 +66,7 @@ export interface PostureColumns {
   codes: (number | null)[] | null;
   crouch: Float32Array | null;
   prone: Float32Array | null;
+  downed: Float32Array | null;
   lean: AttributeColumn | null;
   leans: number[] | null;
   air: Float32Array | null;
@@ -87,9 +90,10 @@ export function postureColumns(d: Dataset): PostureColumns | null {
   const lean = d.attrs.find((a) => LEAN_COLUMN.test(a.name.trim())) ?? null;
   const crouch = numeric(d, CROUCH_COLUMNS);
   const prone = numeric(d, PRONE_COLUMNS);
+  const downed = numeric(d, DOWN_COLUMNS);
   const up = numeric(d, AIR_COLUMNS);
   const down = up ? null : numeric(d, GROUND_COLUMNS);
-  if (!stance && !lean && !crouch && !prone && !up && !down) return null;
+  if (!stance && !lean && !crouch && !prone && !downed && !up && !down) return null;
   const codeOf = (c: string): number | null => {
     const s = stanceFrom(c);
     return s ? CODE[s] : null;
@@ -99,6 +103,7 @@ export function postureColumns(d: Dataset): PostureColumns | null {
     codes: stance?.kind === 'category' ? (stance.categories ?? []).map(codeOf) : null,
     crouch,
     prone,
+    downed,
     lean,
     leans: lean?.kind === 'category' ? (lean.categories ?? []).map((c) => leanFrom(c)) : null,
     air: up ?? down,
@@ -108,7 +113,11 @@ export function postureColumns(d: Dataset): PostureColumns | null {
 
 /** The stance a row says, as a code (0 stand, 1 crouch, 2 prone, 3 supine); null where it says none. */
 export function stanceCode(c: PostureColumns | null, row: number): number | null {
-  if (!c?.stance || row < 0) return null;
+  if (!c || row < 0) return null;
+  const down = c.downed ? c.downed[row] : NaN;
+  if (down > 0) return CODE.supine;
+  // Not down any more, and nothing else said: up.
+  if (!c.stance) return down === 0 && !c.crouch && !c.prone ? CODE.stand : null;
   if (c.codes) return c.codes[(c.stance.data as Uint32Array)[row]] ?? null;
   const s = stanceFrom((c.stance.data as Float32Array)[row]);
   return s ? CODE[s] : null;
@@ -467,13 +476,13 @@ function* posture(c: PostureColumns | null, out: PersonTrack, row: (i: number) =
       if (shares) {
         // The word beside a share says which way up a lying person is, and all there is where the share is empty.
         if (code !== null && code >= 2) out.back.add(t[i], code === 3 ? 1 : 0);
-        const w = Number.isFinite(v) ? v : code === null ? NaN : Math.min(2, code);
+        const w = c.downed && c.downed[r] > 0 ? 2 : Number.isFinite(v) ? v : code === null ? NaN : Math.min(2, code);
         if (Number.isFinite(w)) {
           if (!started) out.level.add(t[i], w);
           else follow(out.level, before, t[i], w, SHARE_S);
           started = true;
         } else if (started) out.level.add(t[i], out.level.last);
-      } else if (c.stance) {
+      } else if (c.stance || c.downed) {
         if (goal >= 0 && i) step(before, t[i]);
         if (code !== null && code !== goal) {
           if (goal < 0) {
@@ -512,7 +521,7 @@ function* posture(c: PostureColumns | null, out: PersonTrack, row: (i: number) =
     airStarted = true;
   }
   // What the last row says goes on past it.
-  if (c?.stance && !shares && goal >= 0 && n) {
+  if ((c?.stance || c?.downed) && !shares && goal >= 0 && n) {
     step(t[n - 1], t[n - 1] + 2 * STEP_S);
     if (flip || out.level.last !== Math.min(2, goal)) step(out.level.t[out.level.t.length - 1], t[n - 1] + 6 * STEP_S);
   }

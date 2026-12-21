@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { VertexBuffer } from '../race/geometry';
 import type { Dataset } from '../state/types';
@@ -5,12 +6,23 @@ import { CATALOG } from './catalog';
 import { extent, LOCAL } from './kit';
 import { expand, InstanceBatches, meshOf } from './instances';
 import { LEAN_MAX, leanFrom, posed, stanceFrom } from './posture';
-import { STEP_S } from './personMotion';
+import { POSTURE_COLUMNS, STEP_S } from './personMotion';
 import { poseParts, stanceParts } from './personRig';
 import { FigureReplay, teamRingMesh } from './replay';
 import { CUBE_STRIDE } from '../data/tracks';
 
 describe('posture', () => {
+  it('reads every column its page names', () => {
+    const page = readFileSync(new URL('../../docs/stances.md', import.meta.url), 'utf8').split('## The columns')[1].split('## ')[0];
+    const table = page.split(/\r?\n/).filter((l) => l.startsWith('| `') && !l.startsWith('| `aiming`'));
+    expect(table.length).toBeGreaterThan(5);
+    for (const l of table) {
+      const [, name, holds, also] = l.split('|');
+      for (const n of [...name.matchAll(/`([^`]+)`/g), ...also.matchAll(/`([^`]+)`/g)]) expect(POSTURE_COLUMNS).toContain(n[1]);
+      if (name.includes('stance')) for (const w of holds.matchAll(/`([^`]+)`/g)) expect(stanceFrom(w[1])).not.toBeNull();
+    }
+  });
+
   it('reads stances and leans in the words and numbers games use', () => {
     expect(stanceFrom('Standing')).toBe('stand');
     expect(stanceFrom('CROUCHED')).toBe('crouch');
@@ -23,6 +35,8 @@ describe('posture', () => {
     expect(stanceFrom(1)).toBe('crouch');
     expect(stanceFrom('2')).toBe('prone');
     expect(stanceFrom(3)).toBe('supine');
+    for (const w of ['down', 'Downed', 'unconscious', 'knocked out']) expect(stanceFrom(w)).toBe('supine');
+    expect(stanceFrom('face down')).toBe('prone');
     expect(stanceFrom('')).toBeNull();
     expect(leanFrom('left')).toBe(-1);
     expect(leanFrom('Right')).toBe(1);

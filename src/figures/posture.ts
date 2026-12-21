@@ -30,6 +30,8 @@ export function stanceFrom(v: string | number | null | undefined): Stance | null
   const t = v.trim().toLowerCase();
   if (!t) return null;
   if (/^-?\d+(\.\d+)?$/.test(t)) return stanceFrom(Number(t));
+  // Alive but out: as a player waiting for a medic lies.
+  if (/^(down|downed|wounded|unconscious|incapacitated|knocked.?(out|down))$/.test(t)) return 'supine';
   if (/supine|on.?(the.?)?back|back|lying.?up|face.?up/.test(t)) return 'supine';
   if (/prone|crawl|belly|lying|lie|laying|face.?down|down/.test(t)) return 'prone';
   if (/crouch|kneel|duck|squat|low/.test(t)) return 'crouch';
