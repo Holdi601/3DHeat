@@ -9,5 +9,13 @@
   "effects.off": "Aus",
   "effects.note.one": "Explosionen und Schüsse nur eines Matches: {match}",
   "effects.note.pick": "{count, plural, one {# Match läuft} other {# Matches laufen}} gleichzeitig. Klicke eine Einheit an, um die Explosionen und Schüsse ihres Matches zu sehen.",
-  "effects.note.all": "Alle zeigen"
+  "effects.note.all": "Alle zeigen",
+  "effects.status.stunned": "Betäubt",
+  "effects.status.silenced": "Verstummt",
+  "effects.status.rooted": "Festgehalten",
+  "effects.status.disarmed": "Entwaffnet",
+  "effects.status.slowed": "Verlangsamt",
+  "effects.status.shielded": "Geschützt",
+  "effects.status.immune": "Immun",
+  "effects.status.invisible": "Unsichtbar"
 }

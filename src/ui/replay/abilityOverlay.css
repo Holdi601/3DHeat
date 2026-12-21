@@ -4,3 +4,5 @@
 .ability-overlay .ability-channel { stroke-dasharray: 8 4; }
 .ability-overlay .ability-target { stroke-width: 1.5; stroke-dasharray: 3 4; }
 .ability-overlay .ability-name { position: absolute; left: 0; top: 0; padding: 1px 6px; border-left: 3px solid; border-radius: 3px; background: rgb(12 15 20 / 0.82); color: #f2f4f7; font-size: 12px; white-space: nowrap; }
+.ability-overlay .ability-sign { position: absolute; left: 0; top: 0; padding: 0 5px; border-radius: 7px; background: #7a2f2a; color: #fff; font-size: 10.5px; line-height: 14px; white-space: nowrap; }
+.ability-overlay .ability-helps { background: #1f5f58; }

@@ -9,5 +9,13 @@
   "effects.off": "Off",
   "effects.note.one": "Explosions and shots of one match only: {match}",
   "effects.note.pick": "{count, plural, one {# match plays} other {# matches play}} at once. Click a unit to see the explosions and shots of its match.",
-  "effects.note.all": "Show all"
+  "effects.note.all": "Show all",
+  "effects.status.stunned": "Stunned",
+  "effects.status.silenced": "Silenced",
+  "effects.status.rooted": "Rooted",
+  "effects.status.disarmed": "Disarmed",
+  "effects.status.slowed": "Slowed",
+  "effects.status.shielded": "Shielded",
+  "effects.status.immune": "Immune",
+  "effects.status.invisible": "Invisible"
 }

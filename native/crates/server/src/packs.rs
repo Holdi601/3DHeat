@@ -490,6 +490,20 @@ const FACT_KINDS: [&str; 6] = ["ammo", "magazine", "vest", "helmet", "uniform", 
 /// An item's strings the viewer uses.
 const KEEP: [&str; 9] = ["id", "name", "kind", "class", "nation", "key", "domain", "unit", "folder"];
 
+/// An ability's numbers the replay's ability layer draws from (packIndexFiles.ts, `ABILITY_NUMBERS`).
+const ABILITY_NUMBERS: [&str; 4] = ["radius", "duration", "channelTime", "castPoint"];
+
+/// Those of `ABILITY_NUMBERS` an ability has: one number, or one a level.
+fn ability_numbers(it: &Value) -> Option<Map<String, Value>> {
+    if it.get("kind").and_then(Value::as_str) != Some("ability") {
+        return None;
+    }
+    let all = it.get("numbers")?.as_object()?;
+    let fits = |v: &Value| v.is_number() || v.as_array().is_some_and(|a| !a.is_empty() && a.iter().all(Value::is_number));
+    let kept: Map<String, Value> = ABILITY_NUMBERS.iter().filter_map(|k| all.get(*k).filter(|v| fits(v)).map(|v| (k.to_string(), v.clone()))).collect();
+    (!kept.is_empty()).then_some(kept)
+}
+
 /// A game's catalogue cut to what the viewer uses (vite.config.ts, `unitCatalogs`).
 fn read_catalog(path: &Path, folder: &str) -> Option<(String, Vec<Value>)> {
     let doc: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
@@ -530,6 +544,9 @@ fn read_catalog(path: &Path, folder: &str) -> Option<(String, Vec<Value>)> {
                 if !br.is_empty() {
                     o.insert("br".into(), Value::Object(br));
                 }
+            }
+            if let Some(n) = ability_numbers(it) {
+                o.insert("numbers".into(), Value::Object(n));
             }
             Value::Object(o)
         })
@@ -640,6 +657,14 @@ mod tests {
         assert!(p.units["crate"].get("rig").is_none());
         assert_eq!(p.level_env, Some(json!({ "avg_x": ["forest", "default"] })));
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn an_ability_keeps_the_numbers_its_area_is_drawn_from() {
+        let n = |v: Value| ability_numbers(&v).map(Value::Object);
+        assert_eq!(n(json!({ "kind": "ability", "numbers": { "radius": [200, 300], "duration": 4, "manaCost": 50 } })), Some(json!({ "radius": [200, 300], "duration": 4 })));
+        assert_eq!(n(json!({ "kind": "ability", "numbers": { "radius": "wide", "duration": [] } })), None);
+        assert_eq!(n(json!({ "kind": "hero", "numbers": { "radius": 200 } })), None);
     }
 
     #[test]

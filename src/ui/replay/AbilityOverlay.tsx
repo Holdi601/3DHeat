@@ -2,7 +2,9 @@ import { useRef } from 'react';
 import { catalogItem, catalogName } from '../../figures/unitcatalog';
 import { shownAt } from '../../match/abilityShown';
 import { abilityUsesSoon } from '../../match/abilityUses';
+import { statusAt, statusSpansSoon, type Status } from '../../match/statusSigns';
 import { SCOPE_ALL, togetherKnown } from '../../match/together';
+import { t } from '../../i18n';
 import { useStore } from '../../state/store';
 import { unitColor } from '../../render/colors';
 import { useAnimationFrame, useEngine } from '../EngineContext';
@@ -11,6 +13,9 @@ import './abilityOverlay.css';
 
 /** Most abilities drawn at once, the latest first: more cannot be read. */
 const MOST = 40;
+/** Signs drawn at once, and the most of one hero. */
+const MOST_SIGNS = 40;
+const SIGNS_EACH = 3;
 const facts = (id: string) => factsOf(catalogItem(id));
 
 /**
@@ -24,9 +29,10 @@ export function AbilityOverlay() {
   const on = useStore((s) => s.mode === 'team' && s.team.weapons && s.timeline.mode === 'play') && !!engine && !!dataset;
   const svg = useRef<SVGSVGElement>(null);
   const names = useRef<HTMLDivElement>(null);
+  const signs = useRef<HTMLDivElement>(null);
 
   useAnimationFrame(() => {
-    if (!engine || !dataset || !svg.current || !names.current) return;
+    if (!engine || !dataset || !svg.current || !names.current || !signs.current) return;
     const uses = abilityUsesSoon(dataset);
     const now = engine.live.playhead;
     const scope = engine.effectsShown.scope;
@@ -63,6 +69,21 @@ export function AbilityOverlay() {
       if (!said.words.includes(s.name)) said.words.push(s.name);
       texts.set(u.person, said);
     }
+    const states: { x: number; y: number; word: string; helps: boolean }[] = [];
+    const spans = statusSpansSoon(dataset);
+    if (spans?.size)
+      for (const k of engine.liveTracks) {
+        if (states.length >= MOST_SIGNS) break;
+        if (scope !== SCOPE_ALL && of?.[k.person] !== scope) continue;
+        const has = statusAt(spans.get(k.person), now).slice(0, SIGNS_EACH);
+        const p = has.length ? project(k.x, k.y, k.z) : null;
+        if (p) for (const [i, s] of has.entries()) states.push({ x: p.x, y: p.y + 16 * i, word: statusWord(s), helps: HELPS.has(s) });
+      }
+    fill(signs.current, states, () => document.createElement('div'), (el, p) => {
+      el.className = p.helps ? 'ability-sign ability-helps' : 'ability-sign';
+      if (el.textContent !== p.word) el.textContent = p.word;
+      el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, 60%)`;
+    });
     fill(svg.current, paths.filter((p) => p.d), () => document.createElementNS('http://www.w3.org/2000/svg', 'path'), (el, p) => {
       el.setAttribute('d', p.d);
       el.setAttribute('class', p.cls);
@@ -82,9 +103,25 @@ export function AbilityOverlay() {
     <div className="ability-overlay" data-testid="ability-overlay" aria-hidden="true">
       <svg ref={svg} />
       <div ref={names} />
+      <div ref={signs} />
     </div>
   );
 }
+
+/** A state's word; whether it holds the hero up or helps is the sign's colour. */
+function statusWord(s: Status): string {
+  switch (s) {
+    case 'stunned': return t('effects.status.stunned');
+    case 'silenced': return t('effects.status.silenced');
+    case 'rooted': return t('effects.status.rooted');
+    case 'disarmed': return t('effects.status.disarmed');
+    case 'slowed': return t('effects.status.slowed');
+    case 'shielded': return t('effects.status.shielded');
+    case 'immune': return t('effects.status.immune');
+    case 'invisible': return t('effects.status.invisible');
+  }
+}
+const HELPS: ReadonlySet<Status> = new Set(['shielded', 'immune', 'invisible']);
 
 /** One child an item, kept from frame to frame; what is left over is hidden, not thrown away. */
 function fill<T, E extends HTMLElement | SVGElement>(host: Element, items: readonly T[], make: () => E, set: (el: E, item: T) => void): void {
