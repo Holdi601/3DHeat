@@ -2356,6 +2356,7 @@ impl Renderer {
             self.overlays.draw_zones(&mut pass, p, ZoneSlot::Ground, ov.zone_ground.as_ref());
             if let Some(plain) = plain {
                 self.figures.draw_under_tris(&mut pass, p, plain);
+                self.figures.draw_people(&mut pass, &figs, &self.tracks, plain);
             }
             self.overlays.draw_zones(&mut pass, p, ZoneSlot::Under, ov.zone_over.as_ref());
             if let Some(plain) = plain {

@@ -7,6 +7,7 @@ import { VOL_CFG, VOL_INFO, VOL_M, VOL_POLY, VOLUME_BLOCK_FLOATS, type VolumeDra
 import { GlFigures } from './figures';
 import { GlSymbols } from './symbols';
 import { GlPost } from './post';
+import { GlPeople } from './people';
 import { GlTracks } from './tracks';
 import { GlDirField } from './dirField';
 import { ATLAS_MIP_LEVELS, isRawAtlas, readRawAtlas } from '../../data/atlas';
@@ -473,6 +474,8 @@ export class Webgl2Renderer implements Renderer {
   private post: GlPost | null = null;
   /** Every unit of a large dataset placed on the GPU (transform feedback): `tracks.ts`. */
   private tracks: GlTracks | null = null;
+  /** The people behind walls (`peopleThrough.ts`), once there are any. */
+  private people: GlPeople | null = null;
   private triBuf: WebGLBuffer;
   private triCapacity = 0;
 
@@ -2453,7 +2456,7 @@ export class Webgl2Renderer implements Renderer {
     if (params.gpuTracks) {
       this.figures ??= new GlFigures(this.gl, true);
       this.tracks ??= new GlTracks(this.gl);
-      this.tracks.draw(params.gpuTracks, params.viewProj, params.cameraPos, this.figures, { viewProj: params.viewProjRel, camera: this.relCamera, origin: o });
+      this.tracks.draw(params.gpuTracks, params.viewProj, params.cameraPos, this.figures, { viewProj: params.viewProjRel, camera: this.relCamera, origin: o }, params.gpuTracks.people ? (this.people ??= new GlPeople(this.gl)) : null);
     }
     if (params.sceneTris && params.sceneTriVertCount > 0) this.drawSceneTris(params, params.sceneTris, params.sceneTriVertCount, 1);
     if (params.trailVerts && params.trailVertCount > 0) {
@@ -2525,6 +2528,7 @@ export class Webgl2Renderer implements Renderer {
     if (params.groundTris && params.groundTriCount) this.drawTopTris(params, params.groundTris, params.groundTriCount, true);
     if (z?.ground) (this.zones ??= new GlZones(this.gl)).draw(params, z, true);
     if (params.topTris && params.topTriCount) this.drawTopTris(params, params.topTris, params.topTriCount);
+    if (params.people?.count) (this.people ??= new GlPeople(this.gl)).draw(params.people.data, params.people.count, params.viewProj, params.cameraPos);
     if (z) (this.zones ??= new GlZones(this.gl)).draw(params, z, false);
     if (under.lines && under.lineCount) this.drawTop(params, under.lines, under.lineCount, true);
   }
@@ -4973,6 +4977,8 @@ export class Webgl2Renderer implements Renderer {
     this.figures = null;
     this.tracks?.dispose();
     this.tracks = null;
+    this.people?.dispose();
+    this.people = null;
     for (const c of this.chunks) {
       for (const t of c.posTex) gl.deleteTexture(t);
       for (const t of c.timeTex ?? []) gl.deleteTexture(t);

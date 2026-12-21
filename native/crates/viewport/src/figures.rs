@@ -57,6 +57,7 @@ fn pose_rows(y: u32, rows: u32, bytes: usize) -> Option<std::ops::Range<u32>> {
 const W_CUBE: &str = include_str!("../wgsl/cube.wgsl");
 const W_LOOK: &str = include_str!("../wgsl/look.wgsl");
 const W_LINE: &str = include_str!("../wgsl/line.wgsl");
+const W_PEOPLE: &str = include_str!("../wgsl/people.wgsl");
 const W_SYMBOL: &str = include_str!("../wgsl/symbol.wgsl");
 
 /// Bytes of the scene uniforms each draw reads (`SCENE_UNIFORM_BYTES`).
@@ -136,12 +137,14 @@ pub struct FigureFrame {
     glyphs: Option<(u32, u64)>,
     /// The objectives under the units' lines (`objectivesUnder`), and whether any objective mark is drawn.
     under_lines: Option<(u32, u64)>,
+    /// The people behind walls: how many and where.
+    people: Option<(u32, u64)>,
     objectives: bool,
 }
 
 impl FigureFrame {
     pub fn is_empty(&self) -> bool {
-        self.batches.is_empty() && self.cubes.is_none() && self.tris.is_none() && self.trails.is_none() && self.overlay.is_none() && self.glyphs.is_none() && !self.objectives
+        self.batches.is_empty() && self.cubes.is_none() && self.tris.is_none() && self.trails.is_none() && self.overlay.is_none() && self.glyphs.is_none() && self.people.is_none() && !self.objectives
     }
 }
 
@@ -239,6 +242,9 @@ pub struct Figures {
     top_line: wgpu::RenderPipeline,
     top_tri: wgpu::RenderPipeline,
     under_tri: wgpu::RenderPipeline,
+    /// The people behind walls: from the page's list, and from the placed units' instances.
+    people: wgpu::RenderPipeline,
+    people_placed: wgpu::RenderPipeline,
     /// The kept arrays: `topStatic` (its version), `topTris`, `groundTris`.
     top_static: Option<(u32, wgpu::Buffer)>,
     /// With their vertex counts: a keyed array's new points still on their way, the last one drawn.
@@ -465,6 +471,33 @@ impl Figures {
         let trail = line(ll, false, 0.0, sf, true);
         let overlay = line(ll, true, 0.0, sf, true);
         let under_tri = line(tl, true, 0.0, sf, true);
+        let m_people = module("people", W_PEOPLE);
+        const PEOPLE_ATTRS: [wgpu::VertexAttribute; 4] = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4];
+        let blobs = |entry: &str, stride: u32, attributes: &[wgpu::VertexAttribute]| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("people"),
+                layout: Some(&pl),
+                vertex: wgpu::VertexState {
+                    module: &m_people,
+                    entry_point: Some(entry),
+                    buffers: &[Some(wgpu::VertexBufferLayout { array_stride: stride as u64 * 4, step_mode: wgpu::VertexStepMode::Instance, attributes })],
+                    compilation_options: Default::default(),
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &m_people,
+                    entry_point: Some("fsPeople"),
+                    targets: &[Some(wgpu::ColorTargetState { format: sf, blend: Some(alpha_blend()), write_mask: wgpu::ColorWrites::ALL })],
+                    compilation_options: Default::default(),
+                }),
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: Some(wgpu::DepthStencilState { format: DEPTH_FORMAT, depth_write_enabled: Some(false), depth_compare: Some(wgpu::CompareFunction::Always), stencil: Default::default(), bias: Default::default() }),
+                multisample: Default::default(),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let people = blobs("vsPeople", PERSON_STRIDE, &PEOPLE_ATTRS[..2]);
+        let people_placed = blobs("vsPlaced", INSTANCE_STRIDE, &PEOPLE_ATTRS);
         let top_line = line(ll, false, 0.0, out_format, false);
         let top_tri = line(tl, false, 0.0, out_format, false);
         let glyph_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -511,7 +544,7 @@ impl Figures {
             cache: None,
         });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
-        Self { guns: Default::default(), guns_wanted: false, layout, poses: pose_texture(device, 1, 1), solid, see, solid_skin, see_skin, solid_surface, see_surface, skin_layout, surface_layout, skin_sampler, skins: HashMap::new(), mesh_skin: HashMap::new(), skin_bytes: 0, cube, look, tri, tri_see, trail, overlay, glyph, glyph_layout, atlas: None, sampler, top_line, top_tri, under_tri, top_static: None, top_tris: None, ground_tris: None, positions: HashMap::new(), tris_want: None, ground_want: None, tris_made: None, ground_made: None, cube_vb, cube_ib, look_vb, meshes: HashMap::new(), ring, under_kept: Vec::new(), bytes: 0 }
+        Self { guns: Default::default(), guns_wanted: false, layout, poses: pose_texture(device, 1, 1), solid, see, solid_skin, see_skin, solid_surface, see_surface, skin_layout, surface_layout, skin_sampler, skins: HashMap::new(), mesh_skin: HashMap::new(), skin_bytes: 0, cube, look, tri, tri_see, trail, overlay, glyph, glyph_layout, atlas: None, sampler, top_line, top_tri, under_tri, people, people_placed, top_static: None, top_tris: None, ground_tris: None, positions: HashMap::new(), tris_want: None, ground_want: None, tris_made: None, ground_made: None, cube_vb, cube_ib, look_vb, meshes: HashMap::new(), ring, under_kept: Vec::new(), bytes: 0 }
     }
 
     fn ring_buffer(device: &wgpu::Device, size: u64) -> wgpu::Buffer {
@@ -818,7 +851,7 @@ impl Figures {
         let glyph_bytes = p.glyphs.as_ref().map_or(0, |g| g.instances.len() * 4) as u64;
         // The objectives' lines under the units: as the packet had them, or the ones kept from an earlier one (`take_top`).
         let under_bytes = p.top.as_ref().filter(|t| t.under).map_or(0, |_| self.under_kept.len() * 4) as u64;
-        let geo_bytes = ((p.tris.len() + p.trails.len() + p.overlay.len()) * 4) as u64 + glyph_bytes + under_bytes;
+        let geo_bytes = ((p.tris.len() + p.trails.len() + p.overlay.len() + p.people.len()) * 4) as u64 + glyph_bytes + under_bytes;
         let objectives = p.top.as_ref().is_some_and(|t| t.ground_count > 0 || t.under);
         if inst_bytes + cube_bytes + geo_bytes == 0 && !objectives {
             return f;
@@ -840,6 +873,9 @@ impl Figures {
         if !p.cubes.is_empty() {
             let at = self.push(bytemuck::cast_slice(&p.cubes));
             f.cubes = Some(((p.cubes.len() / 8) as u32, at));
+        }
+        if !p.people.is_empty() {
+            f.people = Some(((p.people.len() / PERSON_STRIDE as usize) as u32, self.push(bytemuck::cast_slice(&p.people))));
         }
         let mut geo = |v: &[f32]| (!v.is_empty()).then(|| ((v.len() / 7) as u32, self.push(bytemuck::cast_slice(v))));
         f.tris = geo(&p.tris);
@@ -1065,6 +1101,22 @@ impl Figures {
             pass.set_bind_group(0, group, &[]);
             pass.set_vertex_buffer(0, b.slice(..));
             pass.draw(0..*n, 0..1);
+        }
+    }
+
+    /// The people walls and floors hide, before every figure (`peopleThrough.ts`): the page's list, and those among the
+    /// units placed here (`tracks`).
+    pub fn draw_people(&self, pass: &mut wgpu::RenderPass<'_>, f: &FigureFrame, tracks: &crate::tracks::Tracks, group: &wgpu::BindGroup) {
+        if let Some((n, at)) = f.people {
+            pass.set_pipeline(&self.people);
+            pass.set_bind_group(0, group, &[]);
+            pass.set_vertex_buffer(0, self.ring.buf.slice(at..));
+            pass.draw(0..VERTS_A_PERSON, 0..n);
+        }
+        if tracks.has_people() {
+            pass.set_pipeline(&self.people_placed);
+            pass.set_bind_group(0, group, &[]);
+            tracks.draw_people(pass);
         }
     }
 

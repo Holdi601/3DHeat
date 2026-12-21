@@ -154,6 +154,8 @@ export const SECTION = {
    * colours, the draw count, then four words a draw (kind, shape, first tree, trees) as `PlantPlan` lists them.
    */
   plants: 30,
+  /** The people walls and floors hide (`FrameParams.people`, `peopleThrough.ts`): the count, then `PERSON_STRIDE` floats each. */
+  people: 31,
 } as const;
 
 /** The frame's numbers, in packet order, with how many floats each takes. */

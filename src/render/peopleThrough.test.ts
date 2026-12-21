@@ -1,56 +1,63 @@
 import { describe, expect, it } from 'vitest';
-import { peopleTriangles, VERTS_A_PERSON } from './peopleThrough';
+import { STANCE_MARK } from '../figures/personRig';
+import { blobVertex, cornerOf, CORNERS, PEOPLE_BLOB_VS, PEOPLE_BLOB_WGSL, PERSON_STRIDE, placedPeople, VERTS_A_PERSON } from './peopleThrough';
+import { shaderFunctions } from './shaderRun';
 
-const one = (x: number, y: number, z: number, scale = 1) => [x, y, z, scale, 0.2, 0.4, 1, 1];
-const box = (d: Float32Array, from: number, n: number) => {
+/** Columns as the renderers have them; only what tells a perspective view from an orthographic one is read. */
+const PERSP = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0];
+/** From above, north up: right is +x, up is -z. */
+const TOP_DOWN = [0.1, 0, 0, 0, 0, 0, 0.1, 0, 0, -0.1, 0, 0, 0, 0, 0, 1];
+
+const box = (at: number[], eye: number[], m = PERSP) => {
   const lo = [Infinity, Infinity, Infinity];
   const hi = [-Infinity, -Infinity, -Infinity];
-  for (let i = from; i < from + n; i++)
-    for (let k = 0; k < 3; k++) {
-      lo[k] = Math.min(lo[k], d[i * 7 + k]);
-      hi[k] = Math.max(hi[k], d[i * 7 + k]);
-    }
+  for (let v = 0; v < VERTS_A_PERSON; v++)
+    blobVertex(at, v, eye, m).forEach((x, k) => {
+      lo[k] = Math.min(lo[k], x);
+      hi[k] = Math.max(hi[k], x);
+    });
   return { lo, hi };
 };
 
 describe('people behind walls', () => {
-  it("draws each as a blob of a person's size in their team's colour, where they stand", () => {
-    const { data, count } = peopleTriangles(Float32Array.from(one(10, 4, -20)), 1, [10, 5, 0], [0, 0, -1], false, new Float32Array(0));
-    expect(count).toBe(VERTS_A_PERSON);
-    const { lo, hi } = box(data, 0, count);
+  it("are blobs of a person's size where they stand", () => {
+    const { lo, hi } = box([10, 4, -20, 1], [10, 5, 0]);
     expect(lo[1]).toBeGreaterThan(4);
     expect(hi[1]).toBeLessThan(6);
     expect(hi[1] - lo[1]).toBeGreaterThan(1.2);
     expect(hi[0] - lo[0]).toBeGreaterThan(0.3);
     expect((hi[0] + lo[0]) / 2).toBeCloseTo(10, 2);
-    expect([...data.subarray(3, 6)].map((v) => +v.toFixed(3))).toEqual([0.2, 0.4, 1]);
-    expect(data[6]).toBeGreaterThan(0.3);
   });
 
-  it('faces the eye from straight above too, and is as big as the figure is drawn', () => {
-    const { data, count } = peopleTriangles(Float32Array.from(one(0, 0, 0, 3)), 1, [0, 50, 0], [0, -1, 0], false, new Float32Array(0));
-    const { lo, hi } = box(data, 0, count);
-    expect(hi[0] - lo[0]).toBeGreaterThan(1);
-    expect(hi[2] - lo[2]).toBeGreaterThan(0.5);
-    expect([...data.subarray(0, count * 7)].every(Number.isFinite)).toBe(true);
+  it('face the eye from straight above too, and are as big as the figure is drawn', () => {
+    for (const m of [PERSP, TOP_DOWN]) {
+      const { lo, hi } = box([0, 0, 0, 3], [0, 50, 0], m);
+      expect(hi[0] - lo[0]).toBeGreaterThan(1);
+      expect(hi[2] - lo[2]).toBeGreaterThan(0.5);
+      expect([...lo, ...hi].every(Number.isFinite)).toBe(true);
+    }
   });
 
-  it('keeps what is already in the array before them, and draws every one of 1,600 people (160 matches together)', () => {
-    const base = new Float32Array(14).fill(7);
-    const many = Float32Array.from(Array.from({ length: 1600 }, (_, i) => one(i, 0, 0)).flat());
-    const out = peopleTriangles(many, 1600, [0, 0, 9], [0, 0, -1], true, base, 2);
-    expect(out.count).toBe(2 + 1600 * VERTS_A_PERSON);
-    // Each where it is: the last as well as the first.
-    const mid = (i: number) => {
-      let x = 0;
-      for (let v = 0; v < VERTS_A_PERSON; v++) x += out.data[(2 + i * VERTS_A_PERSON + v) * 7];
-      return x / VERTS_A_PERSON;
-    };
-    for (const i of [0, 255, 256, 1599]) expect(Math.abs(mid(i) - i)).toBeLessThan(0.3);
-    expect([...out.data.subarray(0, 14)].every((v) => v === 7)).toBe(true);
-  });
-  it('leaves out who is wholly behind the eye, and nobody else', () => {
-    const people = Float32Array.from([...one(0, 0, -20), ...one(0, 0, 20), ...one(3, 0, 0.5), ...one(0, 0, -400)]);
-    expect(peopleTriangles(people, 4, [0, 1, 0], [0, 0, -1], false, new Float32Array(0)).count).toBe(3 * VERTS_A_PERSON);
+  for (const lang of ['wgsl', 'glsl'] as const)
+    it(`${lang}: makes the same corners as the CPU`, () => {
+      for (const m of [PERSP, TOP_DOWN]) {
+        const ortho = m === TOP_DOWN;
+        for (const [at, eye] of [[[10, 4, -20, 1], [3, 9, 2]], [[0, 0, 0, 39.4], [0, 900, 0]]]) {
+          const call = shaderFunctions(lang === 'wgsl' ? PEOPLE_BLOB_WGSL : PEOPLE_BLOB_VS, lang);
+          for (let v = 0; v < VERTS_A_PERSON; v++) {
+            const want = blobVertex(at, v, eye, m);
+            call('blobAt', at, CORNERS[cornerOf(v)], eye, ortho, [m[0], m[4], m[8]], [m[1], m[5], m[9]]).forEach((x: number, k: number) => expect(Math.abs(x - want[k]), `${v}`).toBeLessThan(1e-3 * at[3]));
+          }
+        }
+      }
+    });
+
+  it('among placed units: every living person, however many, no wreck and no vehicle', () => {
+    const n = 3000;
+    const data = new Float32Array(n * 16);
+    for (let i = 0; i < n; i++) data.set([i, 1, 2, 1.5, 1, 0, 0, 0.9, i % 10 === 3 ? 0 : STANCE_MARK + 5, 1, 0, 0, i % 10 === 7 ? -0.2 : 0.2, i % 10 === 7 ? -0.2 : 0, 0.4, 0], i * 16);
+    const out = new Float32Array((n + 1) * PERSON_STRIDE);
+    expect(placedPeople(data, n, 16, [100, 0, 0], out, 1)).toBe(1 + (n * 8) / 10);
+    expect([...out.subarray(8, 16)].map((x) => +x.toFixed(3))).toEqual([100, 1, 2, 1.5, 0.2, 0, 0.4, 0.9]);
   });
 });

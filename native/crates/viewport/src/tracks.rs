@@ -47,6 +47,8 @@ const GUNS: usize = 6;
 const EVENTS: usize = 7;
 /// In a mesh's id in the begin message: its turrets name their guns.
 const MESH_GUNS: u32 = 1 << 31;
+/// People are drawn with it.
+const MESH_PEOPLE: u32 = 1 << 30;
 
 /// Message kinds (`nativeTracks.ts`).
 const BEGIN: u32 = 0;
@@ -135,6 +137,9 @@ struct Store {
     trail_room: TrailRoom,
     runs: wgpu::Buffer,
     trail_args: wgpu::Buffer,
+    /// The meshes people are drawn with, and a draw each of their instances as blobs (`people.wgsl`).
+    people: Vec<u32>,
+    people_args: Option<wgpu::Buffer>,
     place_group: wgpu::BindGroup,
     finish_group: wgpu::BindGroup,
     /// The marks pass's bindings and how many marks, when the store has any.
@@ -173,6 +178,8 @@ pub struct Tracks {
     placed: bool,
     /// Whether this frame's trails draw (`writeTracksUniform`'s `trailsOn`).
     trails_on: bool,
+    /// Whether this frame's people show through walls (`TRACKS_PEOPLE_BIT`).
+    people_on: bool,
 }
 
 /// The largest store held while the next one comes: past it the two together could run the card
@@ -293,7 +300,7 @@ impl Tracks {
         let event_group = device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("tracks events"), layout: &event_pipeline.get_bind_group_layout(0), entries: &[e(0, &uniform)] });
         let gun_layout = crate::figures::gun_layout(device);
         let trail_read = (buf("track trails needed", 16, wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST), Arc::new(AtomicU8::new(READ_FREE)), 0);
-        Self { place, finish, marks, trail_pipeline, event_pipeline, event_group, events: (0, 0), gun_layout, uniform, mesh_count, trail_read, store: None, held: None, from_held: false, core: None, placed: false, trails_on: false }
+        Self { place, finish, marks, trail_pipeline, event_pipeline, event_group, events: (0, 0), gun_layout, uniform, mesh_count, trail_read, store: None, held: None, from_held: false, core: None, placed: false, trails_on: false, people_on: false }
     }
 
     /// GPU bytes the stores hold (the held one too).
@@ -448,11 +455,18 @@ impl Tracks {
             }
         };
         let m = meshes.len();
+        let people: Vec<u32> = (0..m as u32).filter(|&i| meshes[i as usize] & MESH_PEOPLE != 0).collect();
+        let meshes: Vec<u32> = meshes.iter().map(|id| id & !MESH_PEOPLE).collect();
+        let people_args = (!people.is_empty()).then(|| {
+            let b = buf("track people draws", people.len() as u64 * 16, wgpu::BufferUsages::INDIRECT | dst);
+            queue.write_buffer(&b, 0, bytemuck::cast_slice(&people.iter().map(|_| [VERTS_A_PERSON, 0, 0, 0]).collect::<Vec<[u32; 4]>>()));
+            b
+        });
         let runs_buf = buf("track runs", (runs.len() * 4) as u64, s | dst);
         queue.write_buffer(&runs_buf, 0, bytemuck::cast_slice(runs));
         let counts = buf("track counts", ((m + 2) * 4) as u64, s | dst);
         let args_bytes = (args.len() * 4) as u64;
-        let args_buf = buf("track draws", args_bytes, s | wgpu::BufferUsages::INDIRECT | dst);
+        let args_buf = buf("track draws", args_bytes, s | wgpu::BufferUsages::INDIRECT | dst | wgpu::BufferUsages::COPY_SRC);
         let args_init = buf("track draws at the start", args_bytes, wgpu::BufferUsages::COPY_SRC | dst);
         queue.write_buffer(&args_init, 0, bytemuck::cast_slice(args));
         let instances = buf("track instances", (total * INSTANCE_STRIDE as u64 * 4).max(64), s | wgpu::BufferUsages::VERTEX);
@@ -472,7 +486,7 @@ impl Tracks {
         let (place_group, marks) = self.trail_groups(device, &bufs, &runs_buf, &counts, &instances, &vis, mark_count, &trail);
         let gun_group = (want[GUNS] > 0).then(|| device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("track guns"), layout: &self.gun_layout, entries: &[e(0, &self.uniform), e(1, &bufs[GUNS])] }));
         let bytes = bufs.iter().map(|b| b.size()).sum::<u64>() + runs_buf.size() + counts.size() + 2 * args_bytes + instances.size() + vis.size() + trail.size();
-        Store { id, tracks, meshes, run_first, run_room, gun_group, glyph_first: runs[m * 2], bufs, want, got, counts, args: args_buf, args_init, args_bytes, instances, vis, trail, trail_room, runs: runs_buf, trail_args, place_group, finish_group, marks, bytes }
+        Store { id, tracks, meshes, run_first, run_room, gun_group, glyph_first: runs[m * 2], bufs, want, got, counts, args: args_buf, args_init, args_bytes, instances, vis, trail, trail_room, runs: runs_buf, trail_args, people, people_args, place_group, finish_group, marks, bytes }
     }
 
     /// What writes into the trail buffer `trail`: the place pass's bindings and the marks'.
@@ -580,6 +594,7 @@ impl Tracks {
     pub fn compute(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, f: Option<&TracksFrame>) -> bool {
         self.placed = false;
         self.trails_on = false;
+        self.people_on = false;
         let Some(f) = f else { return false };
         let p = pick(self.store.as_ref().map(|s| (s.id, s.whole())), self.held.as_ref().map(|h| h.id), f.id);
         if !p.keep_held {
@@ -619,6 +634,13 @@ impl Tracks {
         pass.set_bind_group(0, &s.finish_group, &[]);
         pass.dispatch_workgroups((s.meshes.len() as u32 + 2).div_ceil(64), 1, 1);
         drop(pass);
+        // The people's meshes' instance counts into the draws of their blobs.
+        self.people_on = f.uniform[38] & TRACKS_PEOPLE_BIT != 0 && s.people_args.is_some();
+        if let Some(b) = s.people_args.as_ref().filter(|_| self.people_on) {
+            for (i, &m) in s.people.iter().enumerate() {
+                encoder.copy_buffer_to_buffer(&s.args, m as u64 * 16 + 4, b, i as u64 * 16 + 4, 4);
+            }
+        }
         let (read, state, of) = &mut self.trail_read;
         if state.load(Ordering::Acquire) == READ_FREE {
             // The most any pass needed since it was read last: the members' pictures are placed with cameras of their own.
@@ -649,6 +671,24 @@ impl Tracks {
             pass.set_vertex_buffer(0, mesh.slice(..));
             pass.set_vertex_buffer(1, s.instances.slice(s.run_first[i] as u64 * INSTANCE_STRIDE as u64 * 4..));
             pass.draw_indirect(&s.args, i as u64 * 16);
+        }
+    }
+
+    /// Whether people among the placed units show through walls this frame.
+    pub fn has_people(&self) -> bool {
+        self.placed && self.people_on
+    }
+
+    /// Those people as blobs, from the instances their figures are drawn from: pipeline and group are set (`Figures::draw_people`).
+    pub fn draw_people(&self, pass: &mut wgpu::RenderPass<'_>) {
+        let Some(s) = self.active().filter(|_| self.has_people()) else { return };
+        let Some(args) = &s.people_args else { return };
+        for (i, &m) in s.people.iter().enumerate() {
+            if s.run_room[m as usize] == 0 {
+                continue;
+            }
+            pass.set_vertex_buffer(0, s.instances.slice(s.run_first[m as usize] as u64 * INSTANCE_STRIDE as u64 * 4..));
+            pass.draw_indirect(args, i as u64 * 16);
         }
     }
 

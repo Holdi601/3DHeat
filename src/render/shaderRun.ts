@@ -304,6 +304,10 @@ export function shaderFunctions(src: string, lang: 'glsl' | 'wgsl', globals: Rec
       return { k, v: args[2].v[0] ? yes : no };
     }
     if (name === 'length') return F([Math.hypot(...args[0].v)]);
+    if (name === 'normalize') {
+      const l = Math.hypot(...args[0].v);
+      return F(args[0].v.map((x) => x / l));
+    }
     if (name === 'dot') return F([args[0].v.reduce((s, x, i) => s + x * args[1].v[i], 0)]);
     const n = each1[name] ? 1 : each2[name] ? 2 : each3[name] ? 3 : 0;
     if (n) {

@@ -6,13 +6,14 @@
  * counters; nothing per unit.
  */
 
+import { VERTS_A_PERSON } from '../peopleThrough';
 import { GPU_DEPTH_TEST } from '../depth';
 import { INSTANCE_STRIDE } from '../../figures/instances';
 import { KEY_U32, KEYS_PER_BUFFER, sameKeys, type GpuTrackStore } from '../gpuTracks/store';
 import { FINISH_WGSL, MARKS_WGSL, PLACE_WGSL, TRAIL_WGSL } from '../gpuTracks/shader';
 import { visWords } from '../gpuTracks/visibility';
 import { EVENT_F32, EVENT_VERTS, EVENT_WGSL } from '../gpuTracks/events';
-import { TRACKS_UNIFORM_BYTES, trackRuns, writeTracksUniform } from '../gpuTracks/gpuLayout';
+import { personMeshes, TRACKS_UNIFORM_BYTES, trackRuns, writeTracksUniform } from '../gpuTracks/gpuLayout';
 import { mostTrailRoom, TRAIL_VERTEX_BYTES, TrailRoom } from '../gpuTracks/trailWalk';
 import type { GpuFigures } from './figures';
 import type { GpuSymbols } from './symbols';
@@ -54,6 +55,8 @@ export interface GpuTracksFrame {
   symbolPx?: number;
   /** Drop lines under weapons in flight too. */
   weaponDrops?: boolean;
+  /** The living people among them show through walls (`peopleThrough.ts`). */
+  people?: boolean;
 }
 
 /** Groups of 64 for `n` threads, in rows of at most 65535 groups (the shader counts rows by `num_workgroups`). */
@@ -82,6 +85,9 @@ interface Uploaded {
   counts: GPUBuffer;
   args: GPUBuffer;
   argsInit: Uint32Array;
+  /** The meshes people are drawn with, and a draw each of their instances as blobs (`peopleThrough.ts`), once asked for. */
+  people: number[];
+  peopleArgs: GPUBuffer | null;
   instances: GPUBuffer;
   trail: GPUBuffer;
   /** How big the trail buffer is and how fine the trails are, by what the last frames needed. */
@@ -115,6 +121,7 @@ export class GpuTracks {
   /** This frame's events under way: the first and how many. */
   private events: [number, number] = [0, 0];
   private trailsOn = false;
+  private peopleOn = false;
   private up: Uploaded | null = null;
   /** Where the glyphs' run starts in the instances. */
   private glyphFirst = 0;
@@ -229,7 +236,7 @@ export class GpuTracks {
     this.glyphFirst = glyphFirst;
     const runs = buf('track runs', runsData, S);
     const counts = dev.createBuffer({ label: 'track counts', size: Math.max(16, (M + 2) * 4), usage: S | GPUBufferUsage.COPY_DST });
-    const args = buf('track draws', argsInit, S | GPUBufferUsage.INDIRECT);
+    const args = buf('track draws', argsInit, S | GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_SRC);
     const instances = dev.createBuffer({ label: 'track instances', size: Math.max(64, total * INSTANCE_STRIDE * 4), usage: S | GPUBufferUsage.VERTEX });
     const trailRoom = new TrailRoom(s.tracks, mostTrailRoom(dev.limits.maxStorageBufferBindingSize));
     const trail = this.trailBuffer(trailRoom.room);
@@ -253,7 +260,7 @@ export class GpuTracks {
     const guns = s.guns ? buf('track guns', s.guns, S) : null;
     const events = s.events ? buf('track events', s.events.data, GPUBufferUsage.VERTEX) : null;
     const bytes = (guns?.size ?? 0) + (events?.size ?? 0) + tracks.size + keysA.size + keysA1.size + keysB.size + runs.size + counts.size + args.size + instances.size + trail.size + vis.size + (marks?.size ?? 0) + (markColour?.size ?? 0);
-    return { store: s, tracks, keysA, keysA1, keysB, runs, runFirst, runRoom, counts, args, argsInit, instances, trail, trailRoom, trailArgs, vis, guns, gunGroup: null, events, visSent: undefined, marks, markColour, ...trailGroups, finishGroup, bytes };
+    return { store: s, tracks, keysA, keysA1, keysB, runs, runFirst, runRoom, counts, args, argsInit, people: personMeshes(s), peopleArgs: null, instances, trail, trailRoom, trailArgs, vis, guns, gunGroup: null, events, visSent: undefined, marks, markColour, ...trailGroups, finishGroup, bytes };
   }
 
   private trailBuffer(vertices: number): GPUBuffer {
@@ -314,7 +321,7 @@ export class GpuTracks {
   private release(): void {
     const u = this.up;
     if (!u) return;
-    for (const b of [u.tracks, u.keysA, u.keysA1, u.keysB, u.runs, u.counts, u.args, u.instances, u.trail, u.trailArgs, u.vis, u.marks, u.markColour, u.guns, u.events]) b?.destroy();
+    for (const b of [u.tracks, u.keysA, u.keysA1, u.keysB, u.runs, u.counts, u.args, u.peopleArgs, u.instances, u.trail, u.trailArgs, u.vis, u.marks, u.markColour, u.guns, u.events]) b?.destroy();
     this.writes = [];
     this.up = null;
     this.bytes = 0;
@@ -363,6 +370,8 @@ export class GpuTracks {
     pass.setBindGroup(0, up.finishGroup);
     pass.dispatchWorkgroups(Math.ceil((s.meshes.length + 2) / 64));
     pass.end();
+    this.peopleOn = !!f.people && up.people.length > 0;
+    if (this.peopleOn) this.peopleDraws(encoder, up);
     if (this.trailRead.state === 'free') {
       encoder.copyBufferToBuffer(up.trailArgs, 16, this.trailRead.buffer, 0, 4);
       encoder.clearBuffer(up.trailArgs, 16, 4);
@@ -388,6 +397,29 @@ export class GpuTracks {
     pass.setBindGroup(0, this.eventGroup);
     pass.setVertexBuffer(0, up.events);
     pass.draw(EVENT_VERTS, this.events[1], 0, this.events[0]);
+  }
+
+  /** The people's meshes' instance counts into the draws of their blobs. */
+  private peopleDraws(encoder: GPUCommandEncoder, up: Uploaded): void {
+    if (!up.peopleArgs) {
+      const init = new Uint32Array(up.people.length * 4);
+      for (let i = 0; i < up.people.length; i++) init[i * 4] = VERTS_A_PERSON;
+      up.peopleArgs = this.device.createBuffer({ label: 'track people draws', size: init.byteLength, usage: GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_DST });
+      this.device.queue.writeBuffer(up.peopleArgs, 0, init);
+    }
+    for (let i = 0; i < up.people.length; i++) encoder.copyBufferToBuffer(up.args, up.people[i] * 16 + 4, up.peopleArgs, i * 16 + 4, 4);
+  }
+
+  /** The people as blobs, from the instances their figures are drawn from: `GpuPeople`'s pipeline and group are set. */
+  drawPeople(pass: GPURenderPassEncoder): void {
+    const up = this.up;
+    if (!up?.peopleArgs || !this.peopleOn || this.writes.length > 0) return;
+    for (let i = 0; i < up.people.length; i++) {
+      const m = up.people[i];
+      if (!up.runRoom[m]) continue;
+      pass.setVertexBuffer(0, up.instances, up.runFirst[m] * INSTANCE_STRIDE * 4);
+      pass.drawIndirect(up.peopleArgs, i * 16);
+    }
   }
 
   /** The glyphs (symbols, weapons, decoys), inside the scene pass after the trails: one indirect quad draw. */

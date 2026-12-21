@@ -32,7 +32,7 @@
 
 import { INSTANCE_STRIDE, type FigureMesh } from '../../figures/instances';
 import { KEY_U32, KEYS_PER_BUFFER, sameKeys, type GpuTrackStore } from '../gpuTracks/store';
-import { TRACKS_UNIFORM_BYTES, trackRuns, writeTracksUniform } from '../gpuTracks/gpuLayout';
+import { personMeshes, TRACKS_UNIFORM_BYTES, trackRuns, writeTracksUniform } from '../gpuTracks/gpuLayout';
 import { firstTrailRoom, TRAIL_TOLERANCE_PX, TRAIL_VERTEX_BYTES } from '../gpuTracks/trailWalk';
 import { visWords } from '../gpuTracks/visibility';
 import { SECTION, type PacketWriter } from './framePacket';
@@ -245,6 +245,8 @@ export class NativeTracks {
     arrays.forEach((a, i) => (w[5 + i] = a.byteLength));
     // A mesh whose turrets name their guns says so in its id's top bit (`tracks.rs`).
     for (let m = 0; m < M; m++) w[head + m] = (s.meshes[m].id | (s.meshes[m].guns ? 0x80000000 : 0)) >>> 0;
+    // One people are drawn with, in the next: their blobs behind walls come from its instances (`peopleThrough.ts`).
+    for (const m of personMeshes(laid)) w[head + m] = (w[head + m] | 0x40000000) >>> 0;
     w.set(r.runsData, head + M);
     w.set(r.argsInit, head + M + r.runsData.length);
     this.post(new Uint8Array(w.buffer));

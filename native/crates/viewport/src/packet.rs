@@ -96,6 +96,8 @@ pub struct Packet {
     /// Each video member's scene triangles (`SECTION_MEMBER_TRIS`, the page's `memberEffects.ts`): the
     /// fires and hit marks from that member's camera; a member's view draws its own in place of `tris`.
     pub member_tris: std::sync::Arc<Vec<(u64, Vec<f32>)>>,
+    /// The people walls and floors hide (`SECTION_PEOPLE`, the page's `peopleThrough.ts`), `PERSON_STRIDE` floats each.
+    pub people: Vec<f32>,
 }
 
 /// One batch of figures: mesh id, instance count, the atlas it draws with (0: the mesh's own), and the part of the
@@ -723,6 +725,10 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
                 let cells = s.slice(n)?.to_vec();
                 p.terrain = Some(crate::terrain::TerrainFrame { nodes, count, colours, cells });
             }
+            SECTION_PEOPLE => {
+                let n = s.take()? as usize;
+                p.people = s.slice(n.saturating_mul(PERSON_STRIDE as usize))?.iter().map(|w| f32::from_bits(*w)).collect();
+            }
             SECTION_PLANTS => p.plants = crate::plants::PlantsFrame::read(body),
             SECTION_POST => {
                 let f = |w: u32| f32::from_bits(w);
@@ -888,6 +894,24 @@ mod tests {
         bad[5] = 1;
         let bytes: Vec<u8> = bad.iter().flat_map(|x| x.to_le_bytes()).collect();
         assert!(decode(&bytes).is_err());
+    }
+
+    /// The people walls hide: every one the page sends, and a count past the section's end refused.
+    #[test]
+    fn people_section() {
+        let n = 3000u32;
+        let mut body = vec![n];
+        body.extend((0..n * PERSON_STRIDE).map(|i| (i as f32).to_bits()));
+        let packet = |body: &[u32]| {
+            let mut w = vec![PACKET_MAGIC, PACKET_VERSION, 1, 1, SECTION_PEOPLE, body.len() as u32];
+            w.extend_from_slice(body);
+            w.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()
+        };
+        let p = decode(&packet(&body)).unwrap();
+        assert_eq!(p.people.len(), (n * PERSON_STRIDE) as usize);
+        assert_eq!(*p.people.last().unwrap(), (n * PERSON_STRIDE - 1) as f32);
+        body[0] = u32::MAX;
+        assert!(decode(&packet(&body)).is_err());
     }
 
     /// 2026-12-20: each video member's scene triangles (its fires and hit marks from its own camera), read

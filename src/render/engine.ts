@@ -16,7 +16,6 @@ import { easeCut } from './subjectCut';
 import { anyCut, cutDrawFor, cutKey, FAR, hardCut, insideCut, type CutDraw } from '../cut/draw';
 import { amongPeople, besideSomeone, fromInside, linesUnder, roofCut, roofsCanOpen } from './openRoofs';
 import { RimsNear } from './rimsNear';
-import { peopleTriangles } from './peopleThrough';
 import { boxesSteps } from './gpuTracks/near';
 import { warmSymbolAtlas } from './symbols/atlas';
 import { CUBE_STRIDE, TrackCursor } from '../data/tracks';
@@ -1058,9 +1057,6 @@ export class Engine {
   private readonly rimsNear = new RimsNear();
   /** The hole outlines under that height, and what they were made of. */
   private rimsUnder: { of: Float32Array; y: number; lines: { data: Float32Array; count: number } | null } | null = null;
-  /** The people behind walls (`peopleThrough.ts`), with the objectives' triangles before them: two arrays in turn, since the renderers know an array by its identity. */
-  private throughTris: [Float32Array, Float32Array] = [new Float32Array(0), new Float32Array(0)];
-  private throughCount = 0;
   /** Seconds of data still to make up while playing (a session member behind or ahead of the others), a little a frame. */
   catchUp = 0;
   /**
@@ -3764,20 +3760,11 @@ export class Engine {
     return draw && this.inRooms ? fromInside(draw) : draw;
   }
 
-  /** The people of this frame's figures behind the level's walls, after the objectives' own triangles; null for none. */
-  private peopleBehind(s: ReturnType<typeof snapshot>, under: { data: Float32Array; count: number } | null): { data: Float32Array; count: number } | null {
-    const fr = this.figureReplay;
-    // A battle's zones are tens of thousands of points kept on the GPU: not copied every frame for this.
-    if (!this.figureBatches || !fr.peopleCount || (under?.count ?? 0) > 30_000 || !this.dataset || !roofsCanOpen(s.level, this.dataset, unitsPerMetre(this.dataset))) return null;
+  /** Whether the people the level's walls and floors hide show through them (`peopleThrough.ts`). */
+  private peopleShowThrough(s: ReturnType<typeof snapshot>): boolean {
+    if (!this.dataset || !roofsCanOpen(s.level, this.dataset, unitsPerMetre(this.dataset))) return false;
     const r = useReplayStore.getState();
-    if (r.roofs !== 'open' || (r.follow !== null && r.followMode === 'cockpit')) return null;
-    const k = this.throughCount++ & 1;
-    const from = under?.count ?? 0;
-    if (this.throughTris[k].length < from * 7) this.throughTris[k] = new Float32Array(from * 14);
-    if (under) this.throughTris[k].set(under.data.subarray(0, from * 7));
-    const out = peopleTriangles(fr.peopleDrawn, fr.peopleCount, this.camPos, this.camFwd, this.camera.projection !== 'perspective', this.throughTris[k], from);
-    this.throughTris[k] = out.data;
-    return out;
+    return r.roofs === 'open' && (r.follow === null || r.followMode !== 'cockpit');
   }
 
   /** How much of the objectives shows through what hides them: a trace from above, next to nothing from inside a room. */
@@ -5823,8 +5810,13 @@ export class Engine {
     const objectivesUnder =
       !raceBuilt && s.mode === 'team' && objectiveSrc.length ? { lines: this.objectiveTop?.data ?? null, lineCount: this.objectiveTop?.count ?? 0 } : null;
     // The people walls and floors hide, with them (`peopleThrough.ts`).
-    const through = !raceBuilt && !raceTab && s.mode === 'team' ? this.peopleBehind(s, objectivesUnder ? this.objectiveTopTris : null) : null;
-    const underAll = objectivesUnder ?? (through ? { lines: null, lineCount: 0 } : null);
+    const through = !raceBuilt && !raceTab && s.mode === 'team' && this.peopleShowThrough(s);
+    const fr = this.figureReplay;
+    const people = through && this.figureBatches && fr.peopleCount ? { data: fr.peopleDrawn, count: fr.peopleCount } : null;
+    // The ones the graphics card places, it draws itself; the frame's parameters are made anew each frame.
+    const peoplePlaced = through && !!this.gpuTracksParams;
+    if (this.gpuTracksParams) this.gpuTracksParams.people = peoplePlaced;
+    const underAll = objectivesUnder ?? (people || peoplePlaced ? { lines: null, lineCount: 0 } : null);
     if (raceBuilt) {
       plan = EMPTY_PLAN;
       submitted = 0;
@@ -6244,7 +6236,7 @@ export class Engine {
       topVerts: this.directions.top(objectivesUnder ? null : this.objectiveTop)?.data ?? null,
       topVertCount: this.directions.top(objectivesUnder ? null : this.objectiveTop)?.count ?? 0,
       topStatic: this.staticTop(),
-      topTris: (through ?? this.objectiveTopTris)?.data ?? null,
+      topTris: this.objectiveTopTris?.data ?? null,
       groundTris: objGround?.data ?? null,
       spawnMarks: spawnDraw,
       objectiveZones:
@@ -6253,7 +6245,8 @@ export class Engine {
           : null,
       groundTriCount: objGround?.count ?? 0,
       objectivesUnder: underAll,
-      topTriCount: (through ?? this.objectiveTopTris)?.count ?? 0,
+      people,
+      topTriCount: this.objectiveTopTris?.count ?? 0,
       direction,
       level: vehicleTab ? null : this.underGround(lookOn ? tacticalLevel(buildLevelDraw(s.level, this.levelDrawBias())) : this.levelNow(buildLevelDraw(s.level, this.levelDrawBias()))),
       terrain: vehicleTab ? null : this.terrainFrame(s.level),

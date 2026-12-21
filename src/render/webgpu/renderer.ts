@@ -10,6 +10,7 @@ import { GpuPost } from './post';
 import { GpuDirField } from './dirField';
 import { VOLUME_BLOCK_BYTES, VOLUME_BLOCK_FLOATS } from '../../volumes/gpu';
 import { GpuFigures } from './figures';
+import { GpuPeople } from './people';
 import { GpuTracks } from './tracks';
 import { GpuSymbols } from './symbols';
 import { KEY_BUFFERS, KEYS_PER_BUFFER } from '../gpuTracks/store';
@@ -3249,6 +3250,8 @@ export class WebgpuRenderer implements Renderer {
   /** The GPU tracks' pipelines being compiled (`gpuTracksReady`); failed: the tracks are not drawn here. */
   private tracksMaking: Promise<void> | null = null;
   private tracksFailed = false;
+  /** The people behind walls (`peopleThrough.ts`), once there are any. */
+  private people: GpuPeople | null = null;
   private disposed = false;
   /** Why the device is gone (`Renderer.lost`), null while it is not. */
   lost: string | null = null;
@@ -5636,6 +5639,11 @@ export class WebgpuRenderer implements Renderer {
       pass.setVertexBuffer(0, this.topTriBuffer);
       pass.draw(params.topTriCount);
     }
+    const placed = params.gpuTracks?.people && this.tracks ? this.tracks : null;
+    if (params.people?.count || placed) {
+      this.people ??= new GpuPeople(this.device, SCENE_FORMAT, DEPTH_FORMAT, alphaBlend());
+      this.people.draw(pass, params.people ?? null, placed ? (at) => placed.drawPeople(at) : null, (p, key) => this.sceneBindGroup(p, key, plainOffset));
+    }
     const z = params.objectiveZones;
     if (z) {
       this.zones ??= new GpuZones(this.device, SCENE_FORMAT, DEPTH_FORMAT, this.canvasFormat);
@@ -6196,6 +6204,7 @@ export class WebgpuRenderer implements Renderer {
     this.post?.dispose();
     this.figures = null;
     this.tracks?.dispose();
+    this.people?.dispose();
     this.tracks = null;
     this.device.destroy();
   }

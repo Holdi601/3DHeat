@@ -14,6 +14,8 @@ import { figureGlslVs } from '../figureShaders';
 import { EVAL_GLSL_FS, EVAL_GLSL_VS, MARK_GLSL_VS, STREAK_GLSL_VS, TRAIL_GLSL_VS } from '../gpuTracks/glsl';
 import { nearFigures } from '../gpuTracks/near';
 import { trailLines } from '../gpuTracks/trailWalk';
+import { PERSON_STRIDE, placedPeople } from '../peopleThrough';
+import type { GlPeople } from './people';
 import { EVENT_F32, EVENT_GLSL_FS, EVENT_GLSL_VS, EVENT_VERTS, eventRange } from '../gpuTracks/events';
 import { SCOPE_ALL, SCOPE_NONE } from '../../match/together';
 import { sameKeys, type GpuTrackStore } from '../gpuTracks/store';
@@ -67,6 +69,7 @@ export class GlTracks {
   private eventU: UniformCache | null = null;
   private readonly emptyVao: WebGLVertexArrayObject;
   private readonly tf: WebGLTransformFeedback;
+  private peopleBuf = new Float32Array(0);
   private up: Uploaded | null = null;
   bytes = 0;
 
@@ -233,7 +236,7 @@ export class GlTracks {
 
   /** Places and draws every unit; `figures` draws the ones near enough to be figures. */
   /** `rel` is the view relative to a point by the camera, which the near figures are drawn in (FrameParams.viewProjRel). */
-  draw(p: GpuTracksParams, viewProj: Float32Array, camera: ArrayLike<number>, figures: GlFigures, rel: { viewProj: Float32Array; camera: ArrayLike<number>; origin: ArrayLike<number> }): void {
+  draw(p: GpuTracksParams, viewProj: Float32Array, camera: ArrayLike<number>, figures: GlFigures, rel: { viewProj: Float32Array; camera: ArrayLike<number>; origin: ArrayLike<number> }, people: GlPeople | null = null): void {
     const gl = this.gl;
     const s = p.store;
     if (this.up && this.up.store !== s && sameKeys(this.up.store, s)) {
@@ -312,6 +315,15 @@ export class GlTracks {
 
     // The figures, near enough to be more than darts.
     const near = nearFigures(s, { t: p.t, viewProj, camera, focalPx: p.focalPx, orthoPx: p.orthoPx, minPixels: p.minPixels, stale: p.stale, scale: p.scale, fullPx: p.fullPx, dartPx: p.dartPx, visible, noWeapons: weapons <= 0, farMode: p.farMode ?? 0, symbolThreshold: p.symbolThreshold ?? 36, origin: rel.origin, cut: p.cut, keep: p.keep });
+    if (people && near.length) {
+      // The figures' own places, those of the people: no figure is drawn yet, each paints over its blob.
+      let n = 0;
+      const all = near.reduce((k, b) => k + b.count, 0) * PERSON_STRIDE;
+      if (this.peopleBuf.length < all) this.peopleBuf = new Float32Array(all * 2);
+      for (const b of near) n = placedPeople(b.data, b.count, INSTANCE_STRIDE, rel.origin, this.peopleBuf, n);
+      people.draw(this.peopleBuf, n, viewProj, camera);
+      gl.depthMask(true);
+    }
     if (near.length) figures.draw(near, rel.viewProj, rel.camera, null, 1);
     this.near = near.length ? { near, viewProj: rel.viewProj, camera: rel.camera } : null;
 

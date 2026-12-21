@@ -628,6 +628,11 @@ export interface FrameParams {
    * behind a hill still hides behind it while the zone shows through.
    */
   objectivesUnder?: { lines: Float32Array | null; lineCount: number } | null;
+  /**
+   * The people walls and floors hide, `PERSON_STRIDE` numbers each (`peopleThrough.ts`): drawn with `objectivesUnder`,
+   * which is set with them, without depth. The units the graphics card places are not in it (`GpuTracksParams.people`).
+   */
+  people?: { data: Float32Array; count: number } | null;
   /** Directional heat: wedge sprites and the direction field. Null or absent draws neither. */
   direction?: DirectionDraw | null;
   /** Engagement ranges (`ranges/`): the shells and the units' lines of sight. Null or absent: none. */
@@ -1220,4 +1225,6 @@ weaponDrops?: boolean;
   /** The data's side of the cut (`cut/draw.ts`), and the track it never takes (the one followed). */
   cut?: Float32Array | null;
   keep?: number;
+  /** The living people among them show through walls and floors (`peopleThrough.ts`). */
+  people?: boolean;
 }

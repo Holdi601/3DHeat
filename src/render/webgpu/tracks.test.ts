@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FigureMesh } from '../../figures/instances';
-import { TRACK_U32, type GpuTrackStore } from '../gpuTracks/store';
+import { personMeshes } from '../gpuTracks/gpuLayout';
+import { FLAG_PERSON, TRACK_U32, type GpuTrackStore } from '../gpuTracks/store';
 import { GpuTracks, type GpuTracksFrame } from './tracks';
 
 /** The WebGPU tracks' buffers on a made-up device: what is made, what goes, what is written. */
@@ -87,5 +88,30 @@ describe('WebGPU tracks', () => {
     expect(trails()[1].gone).toBe(false);
     expect(trails().slice(2).every((b) => b.gone)).toBe(true);
     expect(trails()).toHaveLength(3);
+  });
+
+  it('people behind walls are drawn from the instances of the meshes people wear, every run of them, and only when asked for', async () => {
+    const { d } = device();
+    const t = await GpuTracks.create(d, 'rgba8unorm', 'depth32float');
+    const s = { ...store(), meshes: [1, 2, 3, 4, 5].map(mesh), meshTracks: Uint32Array.of(0, 2, 2, 2, 1) } as unknown as GpuTrackStore;
+    // Track 0 a person with full, coarse and far builds 1, 2 and 3; track 1 a vehicle with mesh 4.
+    s.trackData[3] = 1 | (2 << 16);
+    s.trackData[5] = FLAG_PERSON;
+    s.trackData[6] = 3;
+    s.trackData[TRACK_U32 + 3] = 4 | (4 << 16);
+    s.trackData[TRACK_U32 + 6] = 4;
+    expect(personMeshes(s)).toEqual([1, 2, 3]);
+    const copied: number[] = [];
+    const enc = () => Object.assign(encoder().e, { copyBufferToBuffer: (a: Buf, from: number, b: Buf) => void (b.label === 'track people draws' && a.label === 'track draws' && copied.push(from)) });
+    const drawn: number[] = [];
+    const pass = { setVertexBuffer: (_: number, b: Buf, at: number) => void (b.label === 'track instances' && drawn.push(at / 64)), drawIndirect: () => {} } as unknown as GPURenderPassEncoder;
+    for (let i = 0; i < 100 && (i === 0 || t.uploading); i++) t.compute(enc(), frame(s));
+    t.drawPeople(pass);
+    expect([copied, drawn]).toEqual([[], []]);
+    t.compute(enc(), { ...frame(s), people: true });
+    t.drawPeople(pass);
+    // The instance count of each of their draws, and where each run starts.
+    expect(copied).toEqual([20, 36, 52]);
+    expect(drawn).toEqual([0, 2, 4]);
   });
 });

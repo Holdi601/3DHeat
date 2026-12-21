@@ -86,6 +86,7 @@ import { KEYS_PER_BUFFER } from '../gpuTracks/store';
 import { onStageCover, stageCovered } from './stageCover';
 import { nativeLabels, nativeLabelsWanted } from './labels/layer';
 import { INLINE_BYTES, KeptPoints, RUN_FLOATS, colourRuns, samePoints, splitArray } from './keptArrays';
+import { PERSON_STRIDE } from '../peopleThrough';
 import { FRAME, FrameChannel, SHOW, channelWanted, type Body } from './frameChannel';
 
 interface Tauri {
@@ -1212,6 +1213,12 @@ export class NativeRenderer implements Renderer {
     }
     // The video members' own scene triangles (`memberEffects.ts`): their fires and hit marks from their cameras.
     if (p.memberTris?.length) writeMemberTris(w, p.memberTris);
+    if (p.people?.count) {
+      w.open(SECTION.people);
+      w.word(p.people.count);
+      w.floats(p.people.data, p.people.count * PERSON_STRIDE);
+      w.close();
+    }
     if (p.gpuTracks) {
       if (!p.figureBatches?.length) this.meshFrame++;
       this.tracks.write(w, p, (m) => this.meshFor(m), all);

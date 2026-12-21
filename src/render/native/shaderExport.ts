@@ -117,7 +117,8 @@ import { MAX_GPU_VOLUMES } from '../../volumes/gpu';
 import { SHELL_UNIFORM_BYTES, SHELL_WGSL } from '../../ranges/shellShaders';
 import { SHELL_FLOATS } from '../../ranges/shells';
 import { FINISH_WGSL, MARKS_WGSL, PLACE_WGSL, TRAIL_WGSL } from '../gpuTracks/shader';
-import { TRACKS_UNIFORM_BYTES } from '../gpuTracks/gpuLayout';
+import { PEOPLE_BIT, TRACKS_UNIFORM_BYTES } from '../gpuTracks/gpuLayout';
+import { PEOPLE_BLOB_WGSL, PERSON_STRIDE, VERTS_A_PERSON } from '../peopleThrough';
 import { TRAIL_TOLERANCE_PX } from '../gpuTracks/trailWalk';
 import { EVENT_F32, EVENT_VERTS, EVENT_WGSL } from '../gpuTracks/events';
 import { TRACK_U32 } from '../gpuTracks/store';
@@ -195,6 +196,7 @@ export function nativeShaders(): Record<string, string> {
     'tracks_marks.wgsl': MARKS_WGSL,
     'tracks_trail.wgsl': TRAIL_WGSL,
     'tracks_events.wgsl': EVENT_WGSL,
+    'people.wgsl': PEOPLE_BLOB_WGSL,
     'heat_tiles.wgsl': HEAT_TILES_WGSL,
     'post.wgsl': POST_WGSL,
     'world_bin.wgsl': worldPointWgsl(false),
@@ -274,6 +276,9 @@ export function nativeConstants(): string {
   flt('TRAIL_TOLERANCE_PX', TRAIL_TOLERANCE_PX);
   int('TRACKS_EVENT_F32', EVENT_F32);
   int('TRACKS_EVENT_VERTS', EVENT_VERTS);
+  int('TRACKS_PEOPLE_BIT', PEOPLE_BIT);
+  int('PERSON_STRIDE', PERSON_STRIDE);
+  int('VERTS_A_PERSON', VERTS_A_PERSON);
   int('TRACK_U32', TRACK_U32);
   int('TILE_LAYERS', TILE_LAYERS);
   int('TILE_LAYERS_RGBA', TILE_LAYERS_RGBA);
