@@ -116,6 +116,7 @@ export function releasePersonHits(): void {
   worker = null;
   for (const w of waiting.values()) w.reject(new Error('released'));
   waiting.clear();
+  loadedFiles = [];
   usePersonHits.getState().set({ active: false, stats: null, facets: null, result: null, detail: null, busy: false });
 }
 

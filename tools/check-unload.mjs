@@ -188,6 +188,17 @@ try {
         useVehicleStore.setState({ plates: true });
       });
       await sleep(1000);
+      // Its own load beside the match: the hit analysis over the same files, in a worker.
+      await page.setInputFiles('#check-files', files);
+      await page.evaluate(async () => {
+        const hits = await globalThis.__3dheat.modules['vehicle/mass/client']();
+        await hits.loadHits([...document.querySelector('#check-files').files]);
+        document.querySelector('#check-files').value = '';
+        globalThis.__hits = () => hits.useHitMass.getState();
+      });
+      // Truth values only: what a wait returns the probe itself would hold.
+      await page.waitForFunction(() => { const { stats, result } = globalThis.__hits(); return !!stats && !stats.running && stats.hits > 0 && !!result; }, null, { timeout: 60_000 });
+      await sleep(1000);
     },
     plan: async () => {
       await tab('plan');
@@ -260,11 +271,23 @@ try {
   };
   const unload = async () => {
     // On whatever tab is open, as the command palette does it: that tab's parts stay on the page.
-    await page.evaluate(async () => {
+    const run = (id) => page.evaluate(async (id) => {
       const { buildCommands } = await globalThis.__3dheat.modules['ui/shell/commands']();
-      const all = buildCommands(globalThis.__3dheat_engine);
-      for (const id of ['action.unload.data', 'action.unload.level']) await all.find((c) => c.id === id)?.run();
-    });
+      await buildCommands(globalThis.__3dheat_engine).find((c) => c.id === id)?.run();
+    }, id);
+    await run('action.unload.data');
+    await page.waitForFunction(() => !globalThis.__3dheat.useStore.getState().dataset, null, { timeout: 20_000 });
+    await sleep(500);
+    // The Vehicles tab's own load goes with the data, its worker too; the map that stays is said to take memory.
+    const kept = await page.evaluate(() => ({ hits: !!globalThis.__hits?.().stats, said: [...document.querySelectorAll('.toast')].some((e) => e.textContent.includes('still takes memory')), panel: !!document.querySelector('[data-testid=map-left]') }));
+    await page.screenshot({ path: path.join(OUT, 'data-unloaded.png') });
+    log(`"Unload the data": the map said to take memory by ${[kept.said && 'a message', kept.panel && 'the panel'].filter(Boolean).join(' and ') || 'nothing'}`);
+    const workers = page.workers().filter((w) => /hitWorker/.test(w.url())).length;
+    if (kept.hits || workers || !kept.said) {
+      failed++;
+      log(`FAIL after "Unload the data": hits ${kept.hits ? 'still loaded' : 'gone'}, ${workers} hit workers, the map ${kept.said ? '' : 'not '}said to take memory`);
+    }
+    await run('action.unload.level');
     await page.waitForFunction(() => { const s = globalThis.__3dheat.useStore.getState(); return !s.dataset && !s.level; }, null, { timeout: 20_000 });
     await sleep(1500);
   };

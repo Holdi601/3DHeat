@@ -30,7 +30,11 @@ const { useStore } = await import("../state/store");
 const { loadedData, noteDataFiles } = await import("./dataRefs");
 const { useLevelRequest, requestLevel } = await import("./levelRequest");
 const { useSessionStore } = await import("./store");
-const { startNew, unloadData, unloadLevel } = await import("./unload");
+const { hitsLoaded, startNew, unloadData, unloadLevel, useMapLeft } =
+  await import("./unload");
+const { useHitMass } = await import("../vehicle/mass/client");
+const { useSharedHits } = await import("../vehicle/mass/sessionHits");
+const { usePersonHits } = await import("../person/client");
 const { useRestored } = await import("./workspaceKeep");
 
 const fakeDataset = {
@@ -69,6 +73,45 @@ describe("putting things away", () => {
     unloadData();
     expect(useStore.getState().dataset).toBe(fakeDataset);
     useStore.setState({ load: { ...useStore.getState().load, active: false } });
+  });
+
+  it("Unload the data: the hits the Vehicles tab loaded by itself go too, also with no match loaded", () => {
+    for (const dataset of [fakeDataset, null]) {
+      useStore.setState({ dataset });
+      useHitMass.setState({ active: true, stats: { hits: 5 } as never });
+      usePersonHits.setState({ active: true, stats: { hits: 5 } as never });
+      expect(hitsLoaded()).toBe(true);
+      unloadData();
+      expect(useHitMass.getState().stats).toBeNull();
+      expect(usePersonHits.getState().stats).toBeNull();
+      expect(hitsLoaded()).toBe(false);
+    }
+  });
+
+  it("a member's unload leaves the hits the session shows alone", () => {
+    const pack = {
+      hash: "ab",
+      size: 1,
+      vehicle: "v",
+      grouping: "model",
+      hits: 5,
+    };
+    useSessionStore.setState({ state: "joined", role: "draw", info: null });
+    useSharedHits.setState({ pack: pack as never });
+    useHitMass.setState({ active: true, stats: { hits: 5 } as never });
+    expect(hitsLoaded()).toBe(false);
+    unloadData();
+    expect(useHitMass.getState().active).toBe(true);
+    useSharedHits.setState({ pack: null });
+    useHitMass.setState({ active: false, stats: null });
+  });
+
+  it("the map that stays after Unload the data is known, as long as it is that map", () => {
+    unloadData();
+    expect(useMapLeft.getState().map?.deref()).toBe(fakeLevel);
+    useStore.setState({ level: null });
+    unloadData();
+    expect(useMapLeft.getState().map).toBeNull();
   });
 
   it("Unload the level: the map goes, and a level asked for by name is asked for no more", () => {

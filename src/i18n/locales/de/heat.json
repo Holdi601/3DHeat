@@ -966,6 +966,7 @@
   "heat.unload.level": "Level entladen",
   "heat.unload.levelTitle": "Nimmt die Karte vom Bildschirm. Sie kommt beim nächsten Start von 3DHeat nicht von selbst zurück.",
   "heat.unload.new": "Neu: anderes Level und andere Daten",
+  "heat.unload.mapLeft": "Die Karte ist noch geladen und belegt weiter Speicher. Entlade auch das Level, wenn du es nicht mehr brauchst.",
   "heat.unload.newTitle": "Daten und Level weglegen, leer anfangen, dann ein anderes Level und andere Daten wählen.",
   "heat.restored.data": "Deine letzte Arbeit ist zurück: Level, Daten und Ansicht.",
   "heat.restored.view": "Dein letztes Level und deine Ansicht sind zurück.",

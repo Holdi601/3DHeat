@@ -1,7 +1,7 @@
 import { formatCount } from '../../data/synth';
 import { useStore } from '../../state/store';
 import { num, t, useLang } from '../../i18n';
-import { startNew, unloadData, unloadLevel } from '../../session/unload';
+import { startNew, unloadData, unloadLevel, useHitsLoaded, useMapLeft } from '../../session/unload';
 import { signed, useGroundFit } from '../../data/groundFitRun';
 
 /**
@@ -66,17 +66,26 @@ export function DatasetSummary() {
 
 /**
  * Putting things away, under what is loaded (`session/unload.ts`): Unload the data, Unload the level, and New for
- * another level and other data. Each is forgotten for the next start too. Nothing while nothing is loaded.
+ * another level and other data. Each is forgotten for the next start too. Nothing while nothing is loaded. A map
+ * that stayed when its data went still takes memory: said, right over the button that unloads it.
  */
 export function WorkspaceActions() {
   useLang();
   const dataset = useStore((s) => s.dataset);
   const level = useStore((s) => s.level);
   const busy = useStore((s) => s.load.active);
-  if (!dataset && !level) return null;
+  const hits = useHitsLoaded();
+  const left = useMapLeft((s) => s.map);
+  if (!dataset && !level && !hits) return null;
   return (
+    <>
+    {!dataset && !hits && level && left?.deref() === level && (
+      <div className="hint" data-testid="map-left">
+        {t('heat.unload.mapLeft')}
+      </div>
+    )}
     <div className="row wrap" data-testid="workspace-actions">
-      {dataset && (
+      {(dataset || hits) && (
         <button onClick={() => unloadData()} disabled={busy} title={t('heat.unload.dataTitle')} data-testid="unload-data" data-usage="cmd:unloadData">
           {t('heat.unload.data')}
         </button>
@@ -90,5 +99,6 @@ export function WorkspaceActions() {
         {t('heat.unload.new')}
       </button>
     </div>
+    </>
   );
 }

@@ -47,6 +47,7 @@ import { session } from '../../session/client';
 import { MARK_SHAPES, useMarks, type MarkShape } from '../../session/marks';
 import { downloadSession } from '../../session/sessionFile';
 import { rankOf, useSessionStore } from '../../session/store';
+import { hitsLoaded, startNew, unloadData, unloadLevel } from '../../session/unload';
 import { useMass } from '../../mass/client';
 import { runOutcome } from '../../mass/outcomeClient';
 import { dashboardCommands } from '../dashboards/DashboardWindow';
@@ -446,10 +447,15 @@ export function buildCommands(engine: Engine | null): Command[] {
   }
   // Putting things away (`session/unload.ts`), and New for another level and other data.
   const st = useStore.getState();
-  const unload = () => import('../../session/unload');
-  if (st.dataset) action('unload.data', t('heat.unload.data'), () => void unload().then((m) => m.unloadData()));
-  if (st.level) action('unload.level', t('heat.unload.level'), () => void unload().then((m) => m.unloadLevel()));
-  action('unload.new', t('heat.unload.new'), () => void unload().then((m) => m.startNew()));
+  // The panel that says the map stayed may be out of sight: said here.
+  if (st.dataset || hitsLoaded())
+    action('unload.data', t('heat.unload.data'), () => {
+      unloadData();
+      const { dataset, level } = useStore.getState();
+      if (!dataset && level) toast(t('heat.unload.mapLeft'), 'info', 6000);
+    });
+  if (st.level) action('unload.level', t('heat.unload.level'), unloadLevel);
+  action('unload.new', t('heat.unload.new'), () => void startNew());
 
   // Workspaces and task groups.
   WORKSPACES.forEach((w, i) =>
