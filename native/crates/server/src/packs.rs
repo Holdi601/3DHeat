@@ -62,6 +62,8 @@ struct Pack {
     units: Map<String, Value>,
     /// The pack's level climates (`levelEnv`: level -> climate ids), which pick its models' looks.
     level_env: Option<Value>,
+    /// Its abilities' icons: the ability's id -> the file in the pack's `icons` folder.
+    icons: Map<String, Value>,
 }
 
 /// A unit's looks as the index lists them (`variants`), cut to what picks one; none with one look only.
@@ -100,6 +102,16 @@ fn level_env(doc: &Value) -> Option<Value> {
         })
         .collect();
     (!out.is_empty()).then_some(Value::Object(out))
+}
+
+/// A pack's ability icons (`iconIndex` in `src/figures/clips.ts`): pictures in its own folder `icons` alone.
+fn icons(doc: &Value) -> Map<String, Value> {
+    let fits = |f: &str| {
+        let Some((stem, ext)) = f.strip_prefix("icons/").and_then(|n| n.rsplit_once('.')) else { return false };
+        !stem.is_empty() && stem.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') && ["png", "webp"].contains(&ext)
+    };
+    let all = doc.get("icons").and_then(Value::as_object);
+    all.into_iter().flatten().filter(|(_, v)| v.as_str().is_some_and(fits)).map(|(k, v)| (k.clone(), v.clone())).collect()
 }
 
 /// A unit's movements (`clips`, `src/figures/clips.ts` `clipIndex`): the file beside its model, and each clip's length.
@@ -207,7 +219,7 @@ fn read_pack(path: &Path) -> Option<Pack> {
         }
         units.insert(unit, Value::Object(u));
     }
-    Some(Pack { game, dir: path.parent()?.to_path_buf(), scale, files, units, level_env: level_env(&doc) })
+    Some(Pack { game, dir: path.parent()?.to_path_buf(), scale, files, units, level_env: level_env(&doc), icons: icons(&doc) })
 }
 
 /// Whether the request is for this window's own address (`Host`, as `catalog.rs`).
@@ -263,6 +275,7 @@ pub fn model_pack_router(levels: Arc<Levels>, addr: SocketAddr) -> Router {
         .route("/u/{game}/{unit}", get(unit))
         .route("/dm/{game}/{unit}", get(dm))
         .route("/clips/{game}/{unit}", get(unit_clips))
+        .route("/icon/{game}/{ability}", get(icon))
         .route("/hit-parts/{game}", get(hit_parts))
         .with_state(shared(levels, addr))
 }
@@ -423,6 +436,9 @@ async fn index(State(s): State<Shared>, headers: HeaderMap) -> Response {
         if let Some(l) = &p.level_env {
             o["levelEnv"] = l.clone();
         }
+        if !p.icons.is_empty() {
+            o["icons"] = Value::Object(p.icons.clone());
+        }
         o
     }).collect::<Vec<_>>() }).to_string();
     json_answer(body, &headers)
@@ -494,6 +510,22 @@ async fn dm(State(s): State<Shared>, UrlPath((game, unit)): UrlPath<(String, Str
     };
     // The page reads the damage-model parts out of the model (`platesFromModelGlb`).
     glb_answer(&path, pack.scale, None).await
+}
+
+async fn icon(State(s): State<Shared>, UrlPath((game, ability)): UrlPath<(String, String)>, headers: HeaderMap) -> Response {
+    if !s.own(&headers) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let game = game.to_lowercase();
+    let packs = tokio::task::spawn_blocking(move || s.packs()).await.unwrap_or_default();
+    let Some((pack, file)) = packs.iter().find(|p| p.game == game).and_then(|p| Some((p, p.icons.get(&ability)?.as_str()?))) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let kind = if file.ends_with(".webp") { "image/webp" } else { "image/png" };
+    match tokio::fs::read(pack.dir.join(file)).await {
+        Ok(b) => ([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "no-cache")], b).into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 /// A unit's movements (`clips.ts` reads them): the file its index entry names, beside its model. 204: it has none.
@@ -721,6 +753,12 @@ mod tests {
         assert_eq!(clip_file(&p, "tilda"), Some(dir.join("tilda.clips.glb")));
         assert_eq!(clip_file(&p, "otto"), None);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn icons_stay_in_the_packs_own_folder() {
+        let got = icons(&json!({ "icons": { "ember_ring": "icons/ember_ring.png", "out": "icons/../x.png", "far": "http://x/y.png", "deep": "icons/a/b.png", "odd": "icons/x.svg", "none": 4 } }));
+        assert_eq!(Value::Object(got), json!({ "ember_ring": "icons/ember_ring.png" }));
     }
 
     #[test]

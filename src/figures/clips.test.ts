@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clipFor, clipIndex, iconIndex, KEY_FLOATS, moves, poseAt, readClips, type Clip } from './clips';
+import { abilityIcon, clipFor, clipIndex, iconIndex, setPackIcons, KEY_FLOATS, moves, poseAt, readClips, type Clip } from './clips';
 
 /** A made-up two-joint crane, Tilda: its arm turns about y, its base slides. */
 function glb(animations: { name: string; seconds: number; turn: number }[]): ArrayBuffer {
@@ -66,6 +66,13 @@ describe('a figure\'s clips', () => {
     expect(clips.map(moves)).toEqual([true, false]);
     expect(clipFor(clips, 'run')?.name).toBe('walk');
     expect(clipFor(names(['run'], ['run']), 'run')).toBeNull();
+  });
+
+  it('finds an ability icon in the first pack that has one', () => {
+    setPackIcons([{ game: 'a' }, { game: 'b c', icons: { ember_ring: 'icons/1.png' } }, { game: 'd', icons: { ember_ring: 'icons/2.png' } }], '/r');
+    expect([abilityIcon('ember_ring'), abilityIcon('lamp_oil')]).toEqual(['/r/icon/b%20c/ember_ring', undefined]);
+    setPackIcons([], '/r');
+    expect(abilityIcon('ember_ring')).toBeUndefined();
   });
 
   it('refuses what is no pack file, and files outside the pack', () => {

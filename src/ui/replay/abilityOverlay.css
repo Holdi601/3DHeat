@@ -7,3 +7,4 @@
 .ability-overlay .ability-sign { position: absolute; left: 0; top: 0; padding: 0 5px; border-radius: 7px; background: #7a2f2a; color: #fff; font-size: 10.5px; line-height: 14px; white-space: nowrap; }
 .ability-overlay .ability-helps { background: #1f5f58; }
 .ability-overlay .ability-place { position: absolute; left: 0; top: 0; font: 700 18px/18px sans-serif; }
+.ability-overlay .ability-name img { width: 18px; height: 18px; margin-right: 5px; border-radius: 3px; vertical-align: -4px; }

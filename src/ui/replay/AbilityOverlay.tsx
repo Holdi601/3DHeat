@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { catalogItem, catalogName } from '../../figures/unitcatalog';
+import { abilityIcon } from '../../figures/clips';
 import { shownAt } from '../../match/abilityShown';
 import { abilityUsesSoon } from '../../match/abilityUses';
 import { statusAt, statusSpansSoon, type Status } from '../../match/statusSigns';
@@ -70,7 +71,7 @@ export function AbilityOverlay() {
       if (wanted) lines.push(...videoLine(points, colour, dash));
     };
     const marks: { x: number; y: number; w: Vec3; colour: string }[] = [];
-    const texts = new Map<number, { x: number; y: number; w: Vec3; words: string[]; colour: string }>();
+    const texts = new Map<number, { x: number; y: number; w: Vec3; words: string[]; colour: string; icon?: string }>();
     for (const s of shown) {
       const u = s.use;
       const colour = `rgb(${unitColor(dataset, u.person).map((c) => Math.round(255 * c)).join(' ')})`;
@@ -99,6 +100,8 @@ export function AbilityOverlay() {
       }
       const over = texts.get(u.person) ?? { x: from.x, y: from.y, w, words: [], colour };
       if (!over.words.includes(s.name)) over.words.push(s.name);
+      // The latest ability's.
+      over.icon = abilityIcon(u.ability);
       texts.set(u.person, over);
     }
     const states: { x: number; y: number; w: Vec3; dy: number; word: string; helps: boolean }[] = [];
@@ -133,7 +136,19 @@ export function AbilityOverlay() {
     fill(names.current, [...texts.values()], () => document.createElement('div'), (el, p) => {
       el.className = 'ability-name';
       const words = p.words.slice(-2).join(' · ');
-      if (el.textContent !== words) el.textContent = words;
+      const look = `${p.icon ?? ''}|${words}`;
+      if (el.dataset.look !== look) {
+        el.dataset.look = look;
+        el.textContent = words;
+        if (p.icon) {
+          const img = document.createElement('img');
+          img.src = p.icon;
+          img.alt = '';
+          // A pack whose file is gone: the name alone.
+          img.onerror = () => img.remove();
+          el.prepend(img);
+        }
+      }
       el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) ${OVER}`;
       el.style.borderColor = p.colour;
       nativeLabels.anchor(el, ...p.w);

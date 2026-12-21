@@ -173,8 +173,22 @@ export function clipIndex(x: unknown): ClipIndex | undefined {
   return Object.keys(names).length ? { file: c.file, names } : undefined;
 }
 
+/** Ability id -> the address of its icon, from every pack installed; the first pack's where two have one. */
+const icons = new Map<string, string>();
+
+export function setPackIcons(packs: readonly { game: string; icons?: Record<string, string> }[], route: string): void {
+  icons.clear();
+  for (const p of packs)
+    for (const id of Object.keys(p?.icons ?? {})) if (!icons.has(id)) icons.set(id, `${route}/icon/${encodeURIComponent(p.game)}/${encodeURIComponent(id)}`);
+}
+
+/** An ability's icon; undefined: no pack has one, its name stands alone. */
+export function abilityIcon(id: string): string | undefined {
+  return icons.get(id);
+}
+
 /** A pack's ability icons (`icons`): the files inside its own folder `icons`, by the ability's id. */
 export function iconIndex(x: unknown): Record<string, string> {
   if (!x || typeof x !== 'object') return {};
-  return Object.fromEntries(Object.entries(x as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string' && /^icons\/[\w-]+\.(png|webp)$/i.test(e[1])));
+  return Object.fromEntries(Object.entries(x as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string' && /^icons\/[\w-]+\.(png|webp)$/.test(e[1])));
 }

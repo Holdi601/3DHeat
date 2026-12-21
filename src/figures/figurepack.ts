@@ -29,6 +29,7 @@
  * tools install a whole pack file with `installFigurePack`.
  */
 
+import { setPackIcons } from './clips';
 import { parseRig, setPackRigs, withPersonRig, type PersonRig } from './personRig';
 import { decodePackFigure, encodePackFigure } from './figurepackBin';
 import { buildMeshFigure, type MeshFigureData } from './meshfig';
@@ -463,6 +464,7 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
   packGameList = index.packs.filter((p) => p && typeof p.game === 'string').map((p) => p.game);
   // The packs' level climates: which look a level picks (`looks.ts`).
   setPackLevelClimates(index.packs.map((p) => p?.levelEnv));
+  setPackIcons(index.packs, MODEL_PACK_ROUTE);
   installUnits(catalog, have, units, aliases);
   ownByGame.clear();
   idsByGame.clear();
