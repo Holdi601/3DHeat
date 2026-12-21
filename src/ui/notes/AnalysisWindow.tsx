@@ -32,7 +32,6 @@ import { useInsights } from '../../insights/store';
 import { useInspectStore } from '../../state/inspectStore';
 import { applyView, useSavedViews, type ViewState } from '../../state/savedViews';
 import { useEngine } from '../EngineContext';
-import { Icon } from '../shell/Icon';
 import { confirmDialog, toast } from '../shell/kit';
 import { insertBlock, newAnalysis, takeChartBlock, viewThumb } from './actions';
 import { isSharedChartBlock } from '../../notes/sharedChart';
@@ -44,6 +43,7 @@ import { thumbnail, viewNow } from '../../notes/capture';
 import { DashboardPage } from '../dashboards/Canvas';
 import { pageThumb } from '../dashboards/DashboardWindow';
 import { pageShown, useDash } from '../../dashboards/store';
+import { CloseX, useWayBack } from '../shell/wayBack';
 
 type Mode = 'write' | 'split' | 'preview';
 
@@ -130,6 +130,7 @@ function Window({ doc }: { doc: AnalysisDoc }) {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(flush, 500);
   };
+  useWayBack('analysis-export', () => setExportOpen(false), exportOpen, true);
   const close = () => {
     flush();
     useNotes.getState().set({ docOpen: null });
@@ -461,9 +462,7 @@ function Window({ doc }: { doc: AnalysisDoc }) {
           <button type="button" className="ghost" onClick={() => void remove()} title={t('notes.doc.delete')} aria-label={t('notes.doc.delete')}>
             {t('notes.delete')}
           </button>
-          <button type="button" className="ghost icon-btn" onClick={close} title={t('shell.close')} aria-label={t('shell.close')}>
-            <Icon name="close" />
-          </button>
+          <CloseX way="analysis" beside onClose={close} />
         </div>
         <div className={`analysis-body ${mode}`}>
           {mode !== 'preview' && (

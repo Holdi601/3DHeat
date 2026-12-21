@@ -53,6 +53,10 @@ The gear's **Layout** setting (also in the palette) switches between two arrange
 
 The new layout is being built step by step; what has not moved yet looks as it does in the classic one.
 
+## The way back
+
+The same in both layouts and everywhere: a window, a panel or a pop-up has an **X** at its top right, and `Esc` goes one step back - what was opened last closes first, whatever has the focus. In a text box `Esc` leaves the box and the next one closes the window around it; a marking or drawing tool in hand is put down before a window beside the view closes. A note, a chart or feedback that is not saved yet is not thrown away without asking. The Library has **Back to the viewer** first in its header (`Esc` and `Ctrl+O` too); everything is as it was left.
+
 ## Task groups
 
 On every workspace the panels are grouped by what you are doing. Heatmap and Match:

@@ -41,7 +41,7 @@ const WRAPPERS = new Set(['Staged', 'More', 'TaskGroup', 'Segmented', 'Movable']
 const isNode = (v: unknown): v is Node => !!v && typeof v === 'object' && typeof (v as Node).type === 'string';
 
 /** Elements a click or a key works, besides components named like one. */
-const CONTROL = /^(button|input|select|textarea|summary|label|a)$|(Button|Check|Slider|Select|Segmented|Box|Field|Picker|Toggle|Pick)$/;
+const CONTROL = /^(button|input|select|textarea|summary|label|a)$|(Button|Check|Slider|Select|Segmented|Box|Field|Picker|Toggle|Pick|CloseX)$/;
 /** The attributes that name a control. */
 const NAMES = new Set(['label', 'title', 'aria-label', 'data-tip', 'placeholder']);
 

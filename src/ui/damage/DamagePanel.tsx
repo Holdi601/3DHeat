@@ -28,6 +28,7 @@ import { platesOf, platesVersion } from '../../vehicle/plates';
 import { figureOfVehicle } from '../../vehicle/scene';
 import { packGameOf } from '../../figures/figurepack';
 import './damage.css';
+import { CloseX } from '../shell/wayBack';
 
 /**
  * The damage overview of a unit picked in Match replay: how much it took and
@@ -109,9 +110,7 @@ function DamageBody({ unitKey }: { unitKey: string }) {
       <div className="dmg-head">
         <b>{t('damage.title')}</b>
         <span className="dmg-unit">{unit.name}</span>
-        <button className="link dmg-x" onClick={ui.close} title={t('damage.close')}>
-          ×
-        </button>
+        <CloseX way="damage" beside title={t('damage.close')} onClose={ui.close} />
       </div>
       <div className="dmg-tools">
         <div className="seg">

@@ -10,7 +10,7 @@
  * Either way the block is drawn by the chart module, as the signs are.
  */
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { t, useLang } from '../../i18n';
 import { runChart } from '../../charts/run';
 import { localizeChart } from '../../charts/format';
@@ -141,6 +141,7 @@ export function ChartEditor({ docId, blockId, onClose }: { docId: string; blockI
   const [useModule, setUseModule] = useState(!!existingModule);
   const [mspec, setMspec] = useState<ChartSpec>(() => normalizeSpec((existingModule?.block.spec as Partial<ChartSpec> | undefined) ?? { kind: 'bar', group: dataset?.teamId ? 'team' : 'none' }));
   const [mtitle, setMtitle] = useState(existingModule?.block.title ?? '');
+  const begun = useRef(JSON.stringify([spec, mspec, mtitle]));
   const msaved = savedOf(msrc);
   const [rows, setRows] = useState<Rows>(msrc.rows === 'saved' && msaved ? 'saved' : msrc.rows === 'view' ? 'view' : 'all');
   const [volumeId, setVolumeId] = useState<string | null>(msrc.volumeId || null);
@@ -202,7 +203,7 @@ export function ChartEditor({ docId, blockId, onClose }: { docId: string; blockI
   };
 
   return (
-    <Dialog title={blockId ? t('notes.chart.editTitle') : t('notes.chart.newTitle')} onClose={onClose} className="chart-editor">
+    <Dialog title={blockId ? t('notes.chart.editTitle') : t('notes.chart.newTitle')} onClose={onClose} unsaved={() => begun.current !== JSON.stringify([spec, mspec, mtitle])} className="chart-editor">
       <div className="note-editor-body" onKeyDown={stopViewKeys}>
         {!useModule && (
           <label className="field-line">

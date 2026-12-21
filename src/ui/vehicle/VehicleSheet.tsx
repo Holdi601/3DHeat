@@ -12,6 +12,7 @@ import { buildColorLut, stopToCss } from '../../render/colors';
 import { CATALOG } from '../../figures/catalog';
 import { VertexBuffer } from '../../race/geometry';
 import { num, t } from '../../i18n';
+import { CloseX } from '../shell/wayBack';
 
 /** The sheet's size in pixels: A4 landscape's proportions, sharp enough to print. */
 const W = 2400;
@@ -137,7 +138,7 @@ export function VehicleSheet() {
   const file = `${(view.vehicle?.name ?? 'vehicle').replace(/[^\w\- ]+/g, '_')} hits.png`;
   return (
     <div className="vehicle-sheet" onClick={close}>
-      <div className="vehicle-sheet-card" onClick={(e) => e.stopPropagation()}>
+      <div className="vehicle-sheet-card" role="dialog" aria-label={t('vehicle.sheet.title')} onClick={(e) => e.stopPropagation()}>
         <div className="vehicle-sheet-bar">
           <strong>{t('vehicle.sheet.title')}</strong>
           <span className="spacer" />
@@ -149,7 +150,7 @@ export function VehicleSheet() {
           <button disabled={!url} onClick={() => url && printImage(url, view.vehicle?.name ?? '')}>
             {t('vehicle.sheet.print')}
           </button>
-          <button onClick={close}>{t('vehicle.sheet.close')}</button>
+          <CloseX way="vehicle-sheet" title={t('vehicle.sheet.close')} onClose={close} />
         </div>
         <canvas ref={canvasRef} width={W} height={H} />
         <div className="hint">{t('vehicle.sheet.hint', { n: view.hits.length })}</div>

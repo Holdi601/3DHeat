@@ -6,6 +6,8 @@
   "shell.confirm.title": "Por favor confirma",
   "shell.confirm.ok": "OK",
   "shell.confirm.cancel": "Cancelar",
+  "shell.unsaved": "What you typed here is not saved yet. Close and lose it?",
+  "shell.unsaved.close": "Close without saving",
   "shell.palette.title": "Buscar comandos y ajustes",
   "shell.palette.button": "Buscar…",
   "shell.palette.placeholder": "Escribe un comando, un panel o un ajuste…",

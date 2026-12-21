@@ -20,6 +20,7 @@ import { cellLabels, drillDown, drillTargets, drillUp, expandDown, throughFilter
 import { interOf, useDash } from '../../dashboards/store';
 import { autoPlace, dropField } from './fieldDrop';
 import { SlicerVisual, useTileData, Visual, type Pick } from './Visuals';
+import { useWayBack } from '../shell/wayBack';
 
 export const FIELD_MIME = 'application/x-heat3d-field';
 export const MEASURE_MIME = 'application/x-heat3d-measure';
@@ -97,14 +98,10 @@ function Menu({ m, close }: { m: MenuState; close: () => void }) {
     const off = (e: PointerEvent) => {
       if (!(e.target as HTMLElement).closest?.('.dash-menu')) close();
     };
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && close();
     window.addEventListener('pointerdown', off, true);
-    window.addEventListener('keydown', esc, true);
-    return () => {
-      window.removeEventListener('pointerdown', off, true);
-      window.removeEventListener('keydown', esc, true);
-    };
+    return () => window.removeEventListener('pointerdown', off, true);
   }, [close]);
+  useWayBack('dash-menu', close);
   return (
     <div className="dash-popover dash-menu" role="menu" style={{ left: Math.min(m.x, window.innerWidth - 220), top: Math.min(m.y, window.innerHeight - 40 - m.items.length * 26) }}>
       {m.items.map((it, i) => (

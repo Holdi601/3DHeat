@@ -40,6 +40,7 @@ import { SortControl, SortTh } from '../sort/SortControl';
 import { useSort, useSorted, type SortOption } from '../sort/useSort';
 import { sortList } from '../sort/order';
 import './versus.css';
+import { CloseX } from '../shell/wayBack';
 
 export type ChartKind = 'table' | 'bar' | 'column' | 'line' | 'area' | 'pie' | 'donut' | 'scatter' | MoreKind;
 type Axis = 'group' | 'split' | 'dim';
@@ -352,9 +353,7 @@ function VersusBody() {
       <div className="cmp-head">
         <b>{t('versus.title')}</b>
         <span className="cmp-status">{status}</span>
-        <button className="cmp-close" title={t('versus.close')} onClick={() => ui.set({ open: false })}>
-          ×
-        </button>
+        <CloseX way="versus" beside title={t('versus.close')} onClose={() => ui.set({ open: false })} />
       </div>
       <div className="vs-body" ref={bodyRef}>
         <Setup ds={dataset} schema={schema} all={allMetrics} visible={visible} errors={errors} />

@@ -37,10 +37,6 @@
   white-space: nowrap;
   color: var(--text);
 }
-.dmg-x {
-  font-size: 16px;
-  line-height: 1;
-}
 .dmg-tools {
   display: flex;
   align-items: center;

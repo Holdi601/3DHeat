@@ -8,8 +8,8 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { t } from '../../i18n';
-import { Icon } from './Icon';
 import { noteError } from '../../usage/hooks';
+import { CloseX } from './wayBack';
 
 // ---------------------------------------------------------------- toast
 
@@ -74,6 +74,7 @@ export function ToastHost() {
 export function Dialog({
   title,
   onClose,
+  unsaved,
   children,
   className,
   wide,
@@ -83,6 +84,8 @@ export function Dialog({
   children: ReactNode;
   className?: string;
   wide?: boolean;
+  /** Whether something typed in it would be lost: closing then asks first. */
+  unsaved?: () => boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   // Where the focus was before the dialog: taken at the first render, as a
@@ -105,10 +108,15 @@ export function Dialog({
     const back = before.current;
     return () => back?.focus?.({ preventScroll: true });
   }, []);
+  // What was typed goes only after a yes.
+  const close = () => {
+    if (!unsaved?.()) return onClose();
+    void confirmDialog(t('shell.unsaved'), t('shell.unsaved.close')).then((yes) => yes && onClose());
+  };
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
       e.stopPropagation();
-      onClose();
+      close();
     } else if (e.key === 'Tab' && box.current) {
       // The focus stays inside.
       const all = [...box.current.querySelectorAll<HTMLElement>('button, input, select, textarea, [tabindex="0"]')].filter(
@@ -122,7 +130,7 @@ export function Dialog({
     }
   };
   return (
-    <div className="dialog-scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="dialog-scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <div
         ref={box}
         className={`dialog${wide ? ' wide' : ''}${className ? ` ${className}` : ''}`}
@@ -133,9 +141,7 @@ export function Dialog({
       >
         <div className="dialog-head">
           <h2>{title}</h2>
-          <button type="button" className="ghost icon-btn" aria-label={t('shell.close')} title={t('shell.close')} onClick={onClose}>
-            <Icon name="close" />
-          </button>
+          <CloseX way="dialog" onClose={close} />
         </div>
         {children}
       </div>

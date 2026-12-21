@@ -30,6 +30,7 @@ import { useSessionStore } from '../../session/store';
 import { castTracks, holdCinema, resumeCinema, setCinemaFov, stopCinema, useCinema } from './cinemaStore';
 import './insights.css';
 import { nativeLabels } from '../../render/native/labels/layer';
+import { useWayBack } from '../shell/wayBack';
 import { cutHeight, easeCut } from '../../render/subjectCut';
 
 /** Seconds the camera stays on a kill after it, before it moves on to the next. */
@@ -108,6 +109,8 @@ export function CasterCinema() {
   const on = useCinema((s) => s.on);
   const mode = useStore((s) => s.mode);
   const dataset = useStore((s) => s.dataset);
+  // `on` is the setting; a moment being filmed is what Esc ends.
+  useWayBack('cinema', stopCinema, !!moment, true);
   const svg = useRef<SVGSVGElement>(null);
   const tags = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<Phase>({ beat: -1, count: 0, down: false });

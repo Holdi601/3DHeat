@@ -9,6 +9,7 @@ import { cutOutline } from './cutOutline';
 import { Rich } from './controls';
 import { t, useLang } from '../i18n';
 import { nativeLabels } from '../render/native/labels/layer';
+import { CloseX } from './shell/wayBack';
 
 /**
  * Says so while the view is a parallel projection, with the way back.
@@ -111,9 +112,7 @@ function CutPanel({ cut, onClose }: { cut: LiveCut; onClose: () => void }) {
     <div className="cut-panel" role="group" aria-label={t('shell.cut.title')} data-testid="cut-panel">
       <div className="cut-head">
         <strong>{t('shell.cut.title')}</strong>
-        <button type="button" className="ghost" onClick={onClose} aria-label={t('shell.close')}>
-          ×
-        </button>
+        <CloseX way="cut" beside onClose={onClose} />
       </div>
       <label className="cut-row">
         <span>{t('shell.cut.depth')}</span>

@@ -20,6 +20,7 @@ import { FEEDBACK } from '../../usage/schema';
 import { confirmDialog, Dialog, toast } from '../shell/kit';
 import { create } from 'zustand';
 import './usage.css';
+import { useWayBack } from '../shell/wayBack';
 
 const useUsagePage = create<{ open: boolean }>(() => ({ open: false }));
 
@@ -247,16 +248,13 @@ function FeedbackHost() {
   const form = useFeedback((s) => s.form);
   useEffect(() => {
     if (!menu) return;
-    const close = (e: PointerEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !(e.target as Element | null)?.closest?.('.usage-menu')) useFeedback.setState({ menu: null });
+    const close = (e: PointerEvent) => {
+      if (!(e.target as Element | null)?.closest?.('.usage-menu')) useFeedback.setState({ menu: null });
     };
     window.addEventListener('pointerdown', close, true);
-    window.addEventListener('keydown', close, true);
-    return () => {
-      window.removeEventListener('pointerdown', close, true);
-      window.removeEventListener('keydown', close, true);
-    };
+    return () => window.removeEventListener('pointerdown', close, true);
   }, [menu]);
+  useWayBack('usage-menu', () => useFeedback.setState({ menu: null }), !!menu);
   return (
     <>
       {menu && (
@@ -282,7 +280,7 @@ function FeedbackForm({ id, initial }: { id: string; initial: FeedbackKind }) {
     close();
   };
   return (
-    <Dialog title={`${t('usage.feedback.title')}: ${nameOf(id)}`} onClose={close} className="usage-feedback">
+    <Dialog title={`${t('usage.feedback.title')}: ${nameOf(id)}`} onClose={close} unsaved={() => !!note.trim()} className="usage-feedback">
       <div className="seg usage-kinds" role="radiogroup">
         {FEEDBACK.map((k) => (
           <button key={k} type="button" className={v === k ? 'on' : ''} aria-pressed={v === k} onClick={() => setV(k)}>

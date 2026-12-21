@@ -17,6 +17,7 @@ import { Icon, type IconName } from '../shell/Icon';
 import { openCommands, type OpenId } from '../shell/openCommands';
 import { keyText } from '../shell/shortcuts';
 import { useShell } from '../shell/shellStore';
+import { useWayBack } from '../shell/wayBack';
 
 /** The left column: its groups in order, each entry one of the ways to open. */
 export const OPEN_GROUPS: Array<{ title: string; ids: OpenId[] }> = [
@@ -51,6 +52,10 @@ export function OpenMenu({ engine, button, onClose }: { engine: Engine | null; b
     );
     return () => void (gone = true);
   }, []);
+  useWayBack('open-menu', () => {
+    onClose();
+    button.current?.focus();
+  });
   useEffect(() => {
     box.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
     const away = (e: PointerEvent) => {
@@ -59,10 +64,7 @@ export function OpenMenu({ engine, button, onClose }: { engine: Engine | null; b
     };
     // Ahead of the view's keys: no letter does something behind an open menu, Esc closes only the menu.
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-        button.current?.focus();
-      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         const all = [...(box.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
         const i = all.indexOf(document.activeElement as HTMLButtonElement);
         all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus();

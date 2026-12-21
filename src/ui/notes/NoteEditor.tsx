@@ -45,6 +45,7 @@ function Editor({ note, isNew }: { note: DataNote; isNew: boolean }) {
   const [busy, setBusy] = useState(false);
   const choices = useNotes((s) => (isNew ? s.choices : null));
   const close = () => useNotes.getState().set({ editing: null, draft: null, choices: null });
+  const changed = () => title !== note.title || text !== note.text || tags !== note.tags.join(', ');
   const resolved = useMemo(() => resolveAnchor(dataset, note.anchor), [dataset, note.anchor]);
   const save = () => {
     // Someone else may have changed the note while it was open here: both edits stay.
@@ -85,7 +86,7 @@ function Editor({ note, isNew }: { note: DataNote; isNew: boolean }) {
   };
 
   return (
-    <Dialog title={isNew ? t('notes.editor.new') : t('notes.editor.edit')} onClose={close} wide className="note-editor">
+    <Dialog title={isNew ? t('notes.editor.new') : t('notes.editor.edit')} onClose={close} unsaved={changed} wide className="note-editor">
       <div className="note-editor-body" onKeyDown={stopViewKeys}>
         {choices && (
           <label className="field-line">

@@ -19,6 +19,7 @@ import { noteHere } from './notes/actions';
 import { heatToAnalysis } from './notes/from';
 import { dataKey } from '../notes/anchors';
 import { nativeLabels } from '../render/native/labels/layer';
+import { CloseX } from './shell/wayBack';
 
 /**
  * Eye height for "stand here" on a surface, in world units (metres): standing
@@ -75,9 +76,7 @@ export function PickCard() {
       <div className="pick-card">
         <div className="pick-head">
           <b>{t('heat.inspect.working')}</b>
-          <button className="link" onClick={close} title={t('heat.inspect.closeTitle')}>
-            ×
-          </button>
+          <CloseX way="pick" beside title={t('heat.inspect.closeTitle')} onClose={close} />
         </div>
         <div className="hint">
           {pick.progress === null || pick.progress === undefined
@@ -122,9 +121,7 @@ export function PickCard() {
       <div className="pick-card">
         <div className="pick-head">
           <b>{pick.kind === 'data' ? t('heat.inspect.dataPoint') : t('heat.inspect.surface')}</b>
-          <button className="link" onClick={close} title={t('heat.inspect.closeTitle')}>
-            ×
-          </button>
+          <CloseX way="pick" beside title={t('heat.inspect.closeTitle')} onClose={close} />
         </div>
         <div className="pick-fields">
           {/* The summary first: how hot, what the place is made of, the row in a line; every column after. */}

@@ -44,6 +44,7 @@ import { sortList } from '../sort/order';
 import { valueColumnLabel } from '../panels/ValueSection';
 import { parseValueColumn, shownValue } from '../../data/cost';
 import './compare.css';
+import { CloseX } from '../shell/wayBack';
 
 type View = 'table' | 'bars' | 'time' | 'visits' | 'flow';
 type Dim = 'events' | 'class' | 'actor' | 'team' | 'dir';
@@ -333,9 +334,7 @@ function CompareBody() {
         <span className="cmp-status">
           {progress !== null && res ? t('compare.counting', { pct: fmtPct(progress) }) : res ? t('compare.scope', { rows: fmtInt(res.shownRows), matches: fmtInt(res.matches) }) : ''}
         </span>
-        <button className="cmp-close" onClick={() => ui.set({ open: false })} title={t('compare.close')} aria-label={t('compare.close')}>
-          ×
-        </button>
+        <CloseX way="compare" beside title={t('compare.close')} onClose={() => ui.set({ open: false })} />
       </div>
       <div className="cmp-legend" title={t('compare.legend')}>
         {visible.map((v) => {

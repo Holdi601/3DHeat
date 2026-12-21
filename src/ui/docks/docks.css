@@ -659,6 +659,13 @@
   box-shadow: var(--shadow-3);
 }
 
+.dock-pop-head {
+  display: flex;
+  align-items: center;
+  margin: -4px -4px -4px 0;
+  font-weight: 600;
+}
+
 .dock-pop label {
   display: flex;
   align-items: center;

@@ -22,6 +22,7 @@ import { ChartSpecFields } from '../charts/ChartSpecFields';
 import { toast } from '../shell/kit';
 import { signTitle } from './signText';
 import { addChartTo } from './addChart';
+import { CloseX } from '../shell/wayBack';
 
 /** Send a sign to the analysis documents as a chart block; without documents, copy it. */
 export async function sendSign(sign: Sign, volume: Volume): Promise<void> {
@@ -78,9 +79,7 @@ export function SignEditor({ volume }: { volume: Volume }) {
       <div className="vsign-panel-head">
         <span className="vsign-swatch" style={{ ['--vol' as string]: volume.color }} />
         <strong>{t('charts.panel.title', { name: volume.name })}</strong>
-        <button type="button" className="icon" title={t('charts.panel.close')} onClick={() => st.closeEditor()}>
-          ✕
-        </button>
+        <CloseX way="signs" beside title={t('charts.panel.close')} onClose={() => st.closeEditor()} />
       </div>
       <div className="hint">{rows !== undefined ? t('charts.panel.rows', { n: num(rows, 0) }) : t('charts.panel.rowsWait')}</div>
       <div className="vsign-list">

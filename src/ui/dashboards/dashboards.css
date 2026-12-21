@@ -601,6 +601,7 @@
 }
 .dash-start .card {
   text-align: left;
+  white-space: normal;
   padding: 10px;
   background: var(--panel);
   border: 1px solid var(--line);

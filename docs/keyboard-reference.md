@@ -49,7 +49,7 @@ From [`keys.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/ui/shell/keys.
 | `Ctrl+O` | Open or close the [Library](library.md) |
 | `Ctrl+Shift+O` | Open files |
 | `Ctrl+Shift+1` … `Ctrl+Shift+6` | Heatmap, Race analysis, Match, Tactics, Vehicles, World map |
-| `Esc` | Close the palette, the keyboard overview or the settings (before anything else `Esc` does) |
+| `Esc` | One step back: closes what was opened last - a dialog, a menu, the settings, a window or card over the view - before anything else `Esc` does. In a text box it leaves the box first; a marking or drawing tool in hand is put down before a window beside the view closes |
 
 ## Camera
 

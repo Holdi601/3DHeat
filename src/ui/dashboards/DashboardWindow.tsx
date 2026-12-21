@@ -13,7 +13,7 @@
 import { hit, hitIndex } from '../shell/shortcuts';
 import { ShareToggle } from '../session/ShareToggle';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { t, useLang } from '../../i18n';
+import { has, t, useLang } from '../../i18n';
 import { useRaceStore } from '../../state/raceStore';
 import { dashClient } from '../../dashboards/client';
 import { canvasPdf, downloadBlob, drawImages, fileName, pageCanvas } from '../../dashboards/export';
@@ -27,6 +27,7 @@ import { toast } from '../shell/kit';
 import { FieldList, Inspector } from './Authoring';
 import { Canvas } from './Canvas';
 import './dashboards.css';
+import { CloseX, useWayBack } from '../shell/wayBack';
 
 /** The window's theme class: the dashboard's own, or the viewer's. */
 export function themeClass(d: Dashboard | null | undefined): string {
@@ -165,7 +166,7 @@ function Start() {
         {tpls.map((x) => (
           <button key={x.id} type="button" className="card" data-template={x.id} onClick={() => newDashboard(x.id)}>
             <b>{x.name}</b>
-            <small>{t(`dash.tpl.${x.id}`)}</small>
+            {has(`dash.tpl.${x.id}`) && <small>{t(`dash.tpl.${x.id}`)}</small>}
           </button>
         ))}
       </div>
@@ -220,6 +221,15 @@ function Chips({ dash, page }: { dash: Dashboard; page: Page }) {
   );
 }
 
+/** Esc in a dashboard: the selection goes, then the drill-through, then the picked tile, then the window. */
+export function dashBack(id: string): void {
+  const st = useDash.getState();
+  if (st.inter[id]?.selection) st.select(id, null);
+  else if (st.inter[id]?.through) st.back(id);
+  else if (st.picked) st.pick(null);
+  else st.setShown(false);
+}
+
 function Header({ dash, pages, page }: { dash: Dashboard; pages: Page[]; page: Page }) {
   const st = useDash.getState();
   const edit = useDash((s) => s.edit);
@@ -227,6 +237,7 @@ function Header({ dash, pages, page }: { dash: Dashboard; pages: Page[]; page: P
   const undo = useDash((s) => (s.undo[dash.id] ?? []).length);
   const redo = useDash((s) => (s.redo[dash.id] ?? []).length);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  useWayBack('dash-more', () => setMenu(null), !!menu);
   const link = (k: keyof Dashboard['link']) => st.patchDash(dash.id, { link: { ...dash.link, [k]: !dash.link[k] } });
   return (
     <>
@@ -309,9 +320,7 @@ function Header({ dash, pages, page }: { dash: Dashboard; pages: Page[]; page: P
         <button type="button" className="dash-btn icon" aria-label={t('dash.head.layout')} title={t('dash.head.layoutTip')} onClick={() => useLayout.set(useLayout.get() === 'full' ? 'side' : 'full')}>
           ⤢
         </button>
-        <button type="button" className="dash-btn icon" aria-label={t('dash.head.close')} title={t('dash.head.closeTip')} onClick={() => st.setShown(false)}>
-          ✕
-        </button>
+        <CloseX way="dashboards" beside title={t('dash.head.closeTip')} onClose={() => st.setShown(false)} onEsc={() => dashBack(dash.id)} />
       </div>
       <div className="dash-tabs" role="tablist" aria-label={t('dash.head.pages')}>
         {pages.map((p) => (
@@ -427,6 +436,7 @@ export function DashboardWindow() {
     // The shell's keys (the palette, the keyboard overview, help) stay the shell's.
     if (hit('palette', e) || hitIndex('sheet', e) === 0 || hit('help', e)) return;
     e.stopPropagation();
+    if (typing && e.key === 'Escape') tgt.blur();
     if (typing || !dash) return;
     const st = useDash.getState();
     if (hit('dashUndo', e)) {
@@ -441,11 +451,7 @@ export function DashboardWindow() {
     } else if (hit('dashDuplicate', e) && st.edit && st.picked) {
       e.preventDefault();
       st.duplicateTile(st.picked);
-    } else if (hit('dashBack', e)) {
-      if (st.inter[dash.id]?.selection) st.select(dash.id, null);
-      else if (st.inter[dash.id]?.through) st.back(dash.id);
-      else if (st.picked) st.pick(null);
-    }
+    } else if (hit('dashBack', e)) dashBack(dash.id);
   };
   const cls = `dash-window ${layout === 'full' ? 'full' : 'side'} ${themeClass(dash)}`;
   return (
@@ -474,9 +480,7 @@ export function DashboardWindow() {
           <div className="dash-head">
             <b>{t('dash.window')}</b>
             <span className="grow" />
-            <button type="button" className="dash-btn icon" aria-label={t('dash.head.close')} title={t('dash.head.closeTip')} onClick={() => useDash.getState().setShown(false)}>
-              ✕
-            </button>
+            <CloseX way="dashboards" beside title={t('dash.head.closeTip')} onClose={() => useDash.getState().setShown(false)} />
           </div>
           <Start />
         </>

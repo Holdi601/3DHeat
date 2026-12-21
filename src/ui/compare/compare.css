@@ -21,10 +21,11 @@
 }
 
 .cmp-head {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 12px;
+  padding: 8px 44px 8px 12px;
   border-bottom: 1px solid var(--line-soft);
   flex-wrap: wrap;
 }
@@ -34,12 +35,6 @@
   color: var(--text-dim);
   font-size: 11px;
   min-width: 0;
-}
-
-.cmp-close {
-  font-size: 16px;
-  line-height: 1;
-  padding: 2px 8px;
 }
 
 .cmp-legend {

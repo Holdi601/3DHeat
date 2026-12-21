@@ -23,6 +23,7 @@ import { installNotesKeys } from './keys';
 import { goToNote } from './links';
 import { NoteEditor } from './NoteEditor';
 import './notes.css';
+import { CloseX } from '../shell/wayBack';
 
 /** The note whose pin is under (x, y), CSS pixels on the canvas. */
 export function notePinAt(engine: Engine, x: number, y: number): string | null {
@@ -103,13 +104,8 @@ function PinCard({ id, x, y, onClose }: { id: string; x: number; y: number; onCl
     const away = (e: PointerEvent) => {
       if (box.current && !box.current.contains(e.target as Node)) onClose();
     };
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('pointerdown', away);
-    window.addEventListener('keydown', esc);
-    return () => {
-      window.removeEventListener('pointerdown', away);
-      window.removeEventListener('keydown', esc);
-    };
+    return () => window.removeEventListener('pointerdown', away);
   }, [onClose]);
   if (!note) return null;
   return (
@@ -117,6 +113,7 @@ function PinCard({ id, x, y, onClose }: { id: string; x: number; y: number; onCl
       <div className="note-card-head">
         <b>{note.title || anchorSubject(note.anchor)}</b>
         <span className="dim">{t(`notes.kind.${note.anchor.kind}`)}</span>
+        <CloseX way="note" beside onClose={onClose} />
       </div>
       {note.text && <div className="doc-render note-pin-text" dangerouslySetInnerHTML={{ __html: markdownToHtml(note.text, { title: titler(book) }) }} />}
       <div className="dim">{note.author || t('notes.anonymous')} · {new Date(note.updated).toLocaleString()}</div>

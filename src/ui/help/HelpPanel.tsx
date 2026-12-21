@@ -23,6 +23,7 @@ import { useStore } from '../../state/store';
 import type { ColorStop } from '../../state/types';
 import { RaceKey } from '../race/RaceHelp';
 import './help.css';
+import { CloseX } from '../shell/wayBack';
 
 /** A section of the key. */
 export function KeyGroup({ title, children }: { title: string; children: ReactNode }) {
@@ -301,9 +302,7 @@ export function HelpPanel() {
       <div className="help-head">
         <img className="help-logo" src={`${import.meta.env.BASE_URL}brand/icon.svg`} alt="" aria-hidden="true" draggable={false} />
         <strong>{t('help.title')}</strong>
-        <button type="button" className="icon" title={t('help.toggle')} onClick={toggle}>
-          ×
-        </button>
+        <CloseX way="help" beside onClose={toggle} />
       </div>
       <AtPointer />
       {tab === 'race' ? (

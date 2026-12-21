@@ -28,6 +28,7 @@ import { LibrarySide } from './LibrarySide';
 import { openFromAddress, openItems, type OpenHow } from './open';
 import { allIds, itemAt, refreshAll, refreshSide, startPolling, targets, useLibrary, type LibView } from './store';
 import './library.css';
+import { CloseX, useWayBack } from '../ui/shell/wayBack';
 
 const SORTS = ['started', 'added', 'name', 'map', 'game', 'duration', 'players', 'size', 'rating'];
 
@@ -73,6 +74,7 @@ function AddFolder() {
   return (
     <div className="lib-modal" role="dialog" aria-modal="true" aria-label={t('library.add.title')} onMouseDown={(e) => e.target === e.currentTarget && set({ addOpen: false })}>
       <div className="lib-modal-box">
+        <CloseX way="library-add" onClose={() => set({ addOpen: false })} />
         <h2>{t('library.add.title')}</h2>
         <p className="lib-hint">{t('library.add.hint')}</p>
         <form
@@ -270,6 +272,7 @@ function OpenMenu({ disabled, onPick }: { disabled: boolean; onPick: (how: OpenH
     window.addEventListener('pointerdown', close);
     return () => window.removeEventListener('pointerdown', close);
   }, [open]);
+  useWayBack('library-open', () => setOpen(false), open);
   return (
     <span className="lib-menu-wrap" ref={box}>
       <button type="button" className="primary lib-caret-btn" disabled={disabled} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} aria-label={t('library.act.moreOpen')}>
@@ -444,6 +447,8 @@ export function LibraryView() {
   const status = useLibrary((s) => s.status);
   const inspector = useLibrary((s) => s.inspector);
   useLibraryKeys();
+  // Over everything: Esc goes one step back in here and never closes a window under it.
+  useWayBack('library', libraryBack, open);
   // Over the whole page: the native viewport under it rests meanwhile (render/native/stageCover.ts).
   useEffect(() => {
     coverStage('library', open);

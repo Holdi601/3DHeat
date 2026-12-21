@@ -58,6 +58,7 @@ import './breakdown.css';
 import { NumberBox } from '../NumberBox';
 import { SortTh } from '../sort/SortControl';
 import { useSort, useSorted, type SortOption } from '../sort/useSort';
+import { CloseX } from '../shell/wayBack';
 
 type RegionKind = 'pick' | 'view' | 'volume' | 'all';
 type View = 'rank' | 'factors';
@@ -381,7 +382,7 @@ function BreakdownBody() {
                   ? t('breakdown.status', { rows: num(res.result.shown, 0) })
                   : ''}
         </span>
-        <button className="link cmp-close" onClick={close} title={t('heat.inspect.closeTitle')} aria-label={t('heat.inspect.closeTitle')}>×</button>
+        <CloseX way="breakdown" beside onClose={close} />
       </div>
       <div className="cmp-legend brk-controls">
         <Segmented<View>

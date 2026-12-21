@@ -487,6 +487,8 @@ button.icon-btn.on {
   z-index: var(--z-popover);
   width: 300px;
   max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -498,8 +500,33 @@ button.icon-btn.on {
   animation: pop-in var(--motion-fast) var(--motion-ease);
 }
 
+/* Its X stays in sight when the settings are longer than the window. */
 .settings-title {
+  position: sticky;
+  top: -12px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  margin: -12px -14px 0;
+  padding: 10px 10px 4px 14px;
+  background: var(--panel);
   font-weight: var(--fw-bold);
+}
+
+/* The way back (wayBack.tsx): an X at the top right of every window, panel and pop-up. */
+.way-x {
+  flex: none;
+  margin-left: auto;
+}
+
+/* What has no head of its own, or one that wraps: always in the corner. */
+.load-card > .way-x,
+.cw-pop > .way-x,
+.lib-modal-box > .way-x,
+.cmp-head > .way-x {
+  position: absolute;
+  top: 6px;
+  right: 8px;
 }
 
 .settings-row {
@@ -529,15 +556,20 @@ button.icon-btn.on {
 
 .settings-row .units-picker {
   display: flex;
+  flex-wrap: wrap;
 }
 
 .settings-row .units-picker select.language-picker {
   flex: 1;
 }
 
+/* In the settings it unfolds in its row: a box over them would be cut off at their edge. */
 .settings-row .units-popover {
-  left: auto;
-  right: 0;
+  position: static;
+  flex: 1 0 100%;
+  width: auto;
+  margin-top: 6px;
+  box-shadow: none;
 }
 
 @keyframes pop-in {

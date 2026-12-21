@@ -30,6 +30,7 @@ import {
   type Notice,
 } from './content';
 import './content.css';
+import { CloseX } from '../ui/shell/wayBack';
 
 let watchers = 0;
 let timer: number | undefined;
@@ -178,6 +179,7 @@ export function ContentInbox() {
       </button>
       {open && (
         <div className="cw-pop" role="dialog" aria-label={t('content.title')}>
+          <CloseX way="content" onClose={() => setOpen(false)} />
           <ContentNoticeList list={list} />
         </div>
       )}

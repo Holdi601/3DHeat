@@ -391,7 +391,7 @@ function ColumnCosts({
   const waiting = suggestions.filter((s) => s.later).length;
   return (
     <Section title={t('heat.loadPlan.columnsTitle')} defaultOpen={excessBytes > 0}>
-      <div role="dialog" aria-label={t('heat.loadPlan.columnsTitle')} data-testid="column-costs">
+      <div role="group" aria-label={t('heat.loadPlan.columnsTitle')} data-testid="column-costs">
         <div className="hint">{t('heat.loadPlan.columnsHint', { kept: formatBytes(kept) })}</div>
         {waiting > 0 && <div className="hint" data-testid="columns-later-note">{t('heat.loadPlan.laterNote', { count: waiting })}</div>}
         {excessBytes > 0 && (

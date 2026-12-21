@@ -4,6 +4,8 @@
   "shell.confirm.title": "Merci de confirmer",
   "shell.confirm.ok": "OK",
   "shell.confirm.cancel": "Annuler",
+  "shell.unsaved": "What you typed here is not saved yet. Close and lose it?",
+  "shell.unsaved.close": "Close without saving",
   "shell.palette.title": "Chercher des commandes et des réglages",
   "shell.palette.button": "Rechercher…",
   "shell.palette.placeholder": "Tapez une commande, un panneau ou un réglage…",

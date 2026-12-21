@@ -33,6 +33,7 @@ import { WORKSPACES, type Workspace } from './keys';
 import { taskOf, useShell, WORKSPACE_TASKS, type Layout, type Task, type Theme } from './shellStore';
 import { setRestoreOnStart, useRestorePref } from '../../session/restorePref';
 import './shell.css';
+import { CloseX, useWayBack } from './wayBack';
 
 const WORKSPACE_ICON: Record<Workspace, IconName> = { heat: 'heat', race: 'race', match: 'match', plan: 'plan', vehicle: 'vehicle', globe: 'globe' };
 const WORKSPACE_LABEL: Record<Workspace, string> = {
@@ -116,16 +117,10 @@ function HeaderOverflow() {
     const close = (e: PointerEvent) => {
       if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
     };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
     window.addEventListener('pointerdown', close);
-    window.addEventListener('keydown', key);
-    return () => {
-      window.removeEventListener('pointerdown', close);
-      window.removeEventListener('keydown', key);
-    };
+    return () => window.removeEventListener('pointerdown', close);
   }, [open]);
+  useWayBack('overflow', () => setOpen(false), open);
   return (
     <div className="shell-overflow" ref={box}>
       <button
@@ -351,7 +346,10 @@ export function SettingsMenu() {
       </button>
       {open && (
         <div className="settings-popover" role="dialog" aria-label={t('shell.settings.title')}>
-          <div className="settings-title">{t('shell.settings.title')}</div>
+          <div className="settings-title">
+            {t('shell.settings.title')}
+            <CloseX way="settings" onClose={() => setOpen(false)} />
+          </div>
           <div className="settings-row">
             <span>{t('shell.theme.label')}</span>
             <div className="seg">

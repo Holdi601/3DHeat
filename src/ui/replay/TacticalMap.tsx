@@ -26,6 +26,7 @@ import { fromAltitude, longUnitMetres } from '../../units/units';
 import { VolumeGestures } from '../../volumes/gestures';
 import { drawVolumesOnMap, mapHost } from '../../volumes/mapDraw';
 import { useVolumeStore } from '../../volumes/store';
+import { useWayBack } from '../shell/wayBack';
 
 interface Drawn {
   x: number;
@@ -471,6 +472,8 @@ export function TacticalMap() {
     g.fill();
     g.fillText(t('replay.map.north'), w - 22, 38);
   }, on);
+  // Over the whole view, Esc makes it small again.
+  useWayBack('map-full', () => useReplayStore.getState().patchSaved({ map: 'pip' }), map === 'full', true);
 
   if (!on) return null;
   const set = (p: Partial<{ map: 'off' | 'pip' | 'full' }>) =>

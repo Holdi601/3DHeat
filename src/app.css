@@ -1761,7 +1761,7 @@ button.link:disabled {
 }
 
 .load-card h2 {
-  margin: 0;
+  margin: 0 28px 0 0;
   font-size: 17px;
   font-weight: 600;
 }
@@ -2145,6 +2145,8 @@ button.link:disabled {
   box-shadow: var(--shadow-2);
 }
 .units-popover-title {
+  display: flex;
+  align-items: center;
   font-weight: 600;
   margin-bottom: 8px;
 }

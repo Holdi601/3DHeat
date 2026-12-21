@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { t, useLang } from '../i18n';
 import { useUnitsStore } from '../state/unitsStore';
 import { PRESET_UNITS, PRESETS, QUANTITIES, UNIT_CHOICES, type Quantity, type UnitPreset, type UnitPrefs } from '../units/units';
+import { CloseX } from './shell/wayBack';
 
 /** A unit's name in a list: "Feet (ft)". */
 function unitName(q: Quantity, u: string): string {
@@ -67,13 +68,8 @@ export function UnitsPicker() {
     const close = (e: PointerEvent) => {
       if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
     };
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
     window.addEventListener('pointerdown', close);
-    window.addEventListener('keydown', esc);
-    return () => {
-      window.removeEventListener('pointerdown', close);
-      window.removeEventListener('keydown', esc);
-    };
+    return () => window.removeEventListener('pointerdown', close);
   }, [open]);
   const custom = Object.keys(settings.overrides).length > 0;
   return (
@@ -97,7 +93,10 @@ export function UnitsPicker() {
       </button>
       {open && (
         <div className="units-popover" role="dialog" aria-label={t('units.title')}>
-          <div className="units-popover-title">{t('units.title')}</div>
+          <div className="units-popover-title">
+            {t('units.title')}
+            <CloseX way="units" onClose={() => setOpen(false)} />
+          </div>
           <UnitsSettings />
         </div>
       )}

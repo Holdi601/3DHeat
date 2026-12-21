@@ -4,6 +4,8 @@
   "shell.confirm.title": "Bitte bestätigen",
   "shell.confirm.ok": "OK",
   "shell.confirm.cancel": "Abbrechen",
+  "shell.unsaved": "Was hier eingegeben wurde, ist noch nicht gespeichert. Schließen und verwerfen?",
+  "shell.unsaved.close": "Ohne Speichern schließen",
   "shell.palette.title": "Befehle und Einstellungen suchen",
   "shell.palette.button": "Suchen…",
   "shell.palette.placeholder": "Gib einen Befehl, ein Panel oder eine Einstellung ein…",

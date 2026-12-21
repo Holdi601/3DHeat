@@ -15,6 +15,9 @@ import type { Engine } from '../../render/engine';
 import { t } from '../../i18n';
 import { toast } from './kit';
 import { bindActions, digitOf, hit, hitIndex } from './shortcuts';
+import { lastWay, stepBack } from './wayBack';
+import { toolInHand } from './escTool';
+import { useWheel } from './radial';
 
 /** The workspaces in the bar's order: Ctrl+Shift+1 to 6. */
 export const WORKSPACES = ['heat', 'race', 'match', 'plan', 'vehicle', 'globe'] as const;
@@ -53,6 +56,14 @@ export const SHELL_ACTIONS: Record<string, () => void> = {
 export function shellKeyDown(ev: KeyboardEvent): boolean {
   const shell = useShell.getState();
   if (hit('palette', ev)) return SHELL_ACTIONS.palette(), true;
+  // The way back, one step at a time: what was opened last closes first (ui/shell/wayBack.tsx). In a text box
+  // Esc is the box's own, and a tool in hand is put down before a window beside the view closes.
+  const way = lastWay();
+  if (way && hit('close', ev) && !isTextEntry(ev.target) && !useWheel.getState().open && !(way.beside && toolInHand())) {
+    stepBack();
+    ev.stopImmediatePropagation();
+    return true;
+  }
   if (hit('close', ev) && (shell.palette || shell.sheet || shell.settings)) {
     if (shell.palette) shell.setPalette(false);
     else if (shell.sheet) shell.setSheet(false);
@@ -87,10 +98,18 @@ export function installShellKeys(): () => void {
       ev.stopPropagation();
     }
   };
+  // Esc in a text box nobody took it from: the box lets go, and the next Esc closes the window around it.
+  const leaveBox = (ev: KeyboardEvent) => {
+    if (ev.isComposing || ev.defaultPrevented || !lastWay() || !hit('close', ev) || !isTextEntry(ev.target)) return;
+    const box = ev.target as HTMLElement;
+    setTimeout(() => box.isConnected && document.activeElement === box && box.blur(), 0);
+  };
   window.addEventListener('keydown', onKey, true);
+  window.addEventListener('keydown', leaveBox);
   const unbind = bindActions(SHELL_ACTIONS);
   return () => {
     window.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('keydown', leaveBox);
     unbind();
   };
 }

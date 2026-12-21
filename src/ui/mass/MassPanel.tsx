@@ -19,6 +19,7 @@ import '../compare/compare.css';
 import '../breakdown/breakdown.css';
 import './mass.css';
 import { MassSubsetNote } from '../panels/WholeMatches';
+import { CloseX } from '../shell/wayBack';
 
 const fmt = (v: number | null | undefined, d = 2) => (v === null || v === undefined || !Number.isFinite(v) ? '—' : num(v, Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : d));
 const pct = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) ? '—' : `${num(v * 100, 0)}%`);
@@ -153,9 +154,7 @@ function MassBody() {
         <span className="cmp-status">
           {st.drilling ? t('mass.drilling') : st.progress ? t(`mass.phase.${st.progress.phase}`, { done: st.progress.done, total: st.progress.total }) : ''}
         </span>
-        <button className="cmp-close" title={t('mass.close')} onClick={() => st.set({ open: false })}>
-          ×
-        </button>
+        <CloseX way="mass" beside title={t('mass.close')} onClose={() => st.set({ open: false })} />
       </div>
       <div className="cmp-body">
         <div className="cmp-scroll">

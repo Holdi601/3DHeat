@@ -10,6 +10,7 @@ import { t, useLang } from '../../i18n';
 import { AiError, ANTHROPIC_MODELS, listModels, PRESETS } from '../../insights/ai/provider';
 import { aiConfig, useAi } from '../../insights/ai/settings';
 import { Check } from '../controls';
+import { CloseX } from '../shell/wayBack';
 
 /** A failure in the user's words. */
 export function aiErrorText(e: unknown): string {
@@ -56,7 +57,10 @@ function AiSettingsDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="units-popover ins-ai-dialog" role="dialog" aria-label={t('insights.ai.settings')}>
-      <div className="units-popover-title">{t('insights.ai.settings')}</div>
+      <div className="units-popover-title">
+        {t('insights.ai.settings')}
+        <CloseX way="ai" beside onClose={onClose} />
+      </div>
       <Check label={t('insights.ai.enable')} checked={s.enabled} onChange={(enabled) => s.set({ enabled })} />
       <label className="field">
         <span className="label">{t('insights.ai.provider')}</span>

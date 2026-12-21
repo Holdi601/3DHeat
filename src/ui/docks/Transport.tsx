@@ -17,6 +17,7 @@ import { hasEvents } from '../replay/eventStep';
 import { Icon } from '../shell/Icon';
 import { keyText, runShortcut } from '../shell/shortcuts';
 import { Clock, Scrub, SpeedControl, TimeSettings, usePlaySpan } from '../Timeline';
+import { CloseX } from '../shell/wayBack';
 
 /** What of the time is on the picture. */
 export type Showing = 'whole' | 'upToNow' | 'last' | 'instant';
@@ -152,17 +153,8 @@ function TimeMore({ open, onOpen, lines, round }: { open: boolean; onOpen: (v: b
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && onOpen(false);
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      onOpen(false);
-      e.stopPropagation();
-    };
     window.addEventListener('pointerdown', away);
-    window.addEventListener('keydown', key, true);
-    return () => {
-      window.removeEventListener('pointerdown', away);
-      window.removeEventListener('keydown', key, true);
-    };
+    return () => window.removeEventListener('pointerdown', away);
   }, [open, onOpen]);
   return (
     <div className="dock-time-more" ref={box}>
@@ -171,6 +163,10 @@ function TimeMore({ open, onOpen, lines, round }: { open: boolean; onOpen: (v: b
       </button>
       {open && (
         <div className="dock-pop" role="dialog" aria-label={t('docks.time.more')}>
+          <div className="dock-pop-head">
+            {t('docks.time.more')}
+            <CloseX way="time-more" onClose={() => onOpen(false)} />
+          </div>
           <button type="button" className={back ? 'on' : ''} aria-pressed={back} data-usage="cmd:playBack" onClick={() => runShortcut('playBack')}>
             <Icon name="playBack" size={14} /> {t('docks.time.back')} <kbd>{keyText('playBack')}</kbd>
           </button>

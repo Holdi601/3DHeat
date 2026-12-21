@@ -12,6 +12,7 @@ import { Icon, type IconName } from './Icon';
 import { useShell } from './shellStore';
 import { featureOfCommand } from '../../usage/features';
 import { noteOpen, noteUse, notePaletteDone, where, withSource } from '../../usage/hooks';
+import { CloseX } from './wayBack';
 
 const RECENT = 'heat3d.palette.recent';
 const LIMIT = 60;
@@ -142,6 +143,7 @@ function Palette() {
             onChange={(e) => setQuery(e.target.value)}
           />
           <kbd>Esc</kbd>
+          <CloseX way="palette" onClose={close} />
         </div>
         <div className="palette-list" id="palette-list" role="listbox" ref={list}>
           {shown.length === 0 && <div className="palette-empty">{t('shell.palette.none')}</div>}

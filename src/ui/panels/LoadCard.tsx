@@ -18,6 +18,7 @@ import { useMatchSubset } from '../../state/matchSubset';
 import { useStore } from '../../state/store';
 import { reveal } from '../shell/commands';
 import { MapChoice, PurposeList } from './PurposeChoice';
+import { CloseX } from '../shell/wayBack';
 
 /** The data panel's choice of matches, opened and in view. */
 function showMatches(): void {
@@ -91,6 +92,7 @@ export function LoadCard() {
   return (
     <div className="load-card" data-testid="load-card" role="dialog" aria-label={t('app.loadCard.title')}>
       {/* Busy before Load is pressed too: the files' columns and rows are read first. */}
+      {!active && <CloseX way="load" title={t('app.loadCard.notNow')} onClose={() => dismiss?.()} />}
       <h2>{active ? (pending.rows === null ? t('app.loadCard.reading') : t('app.loadCard.loading')) : t('app.loadCard.title')}</h2>
       <div className="load-card-what" title={pending.name}>
         {what.join(' · ')}

@@ -38,6 +38,7 @@ import { directFirewall, fingerprintText, goPublic, linkFingerprint, recheckPubl
 import { inAppSession, noteNetworkAsked, setAutostart, startHosting, useAppHosting } from '../../session/appHosting';
 import { endSession, leaveSession } from '../../session/endSession';
 import { connLabel, reconnectHint } from '../../session/connText';
+import { CloseX } from '../shell/wayBack';
 
 const roleLabel = (r: SessionRole) => t(`session.role.${r}`);
 
@@ -1542,14 +1543,12 @@ export function SessionPanel() {
   const inside = state === 'joined' || state === 'reconnecting';
   const close = () => useSessionStore.getState().setPanel(false);
   return (
-    <div className="session-panel" role="dialog" aria-label={t('session.title')} onKeyDown={(e) => e.key === 'Escape' && close()}>
+    <div className="session-panel" role="dialog" aria-label={t('session.title')}>
       <div className="session-head">
         <h2>{info && inside ? info.name : t('session.title')}</h2>
         <ConnBadge />
         <LeaveOrEnd />
-        <button type="button" className="ghost icon-btn" aria-label={t('shell.close')} title={t('shell.close')} onClick={close}>
-          <Icon name="close" />
-        </button>
+        <CloseX way="session" beside onClose={close} />
       </div>
       <div className="session-body">
         {state === 'reconnecting' && (
