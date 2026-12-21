@@ -9,7 +9,7 @@
 import type { HitStore, PlateGeometry, PlateHits } from './store';
 import { compileFilter, histogram, plateColours, plateStats, rateOver, sourceName, topBy, twoProportion, victimsOf, type Grouping, type HitFilter, type PlateMetric, type PlateStat, type TopRow } from './analyze';
 import type { Compare, Facets, HitDetail, HitRows, HitWorkerRequest, ViewRequest, ViewResult } from './hitWorker';
-import { CHANNELS, CH_DAMAGE, CH_DAMAGED, CH_HITS, CH_KNOWN, CH_LETHAL, CH_THROUGH, edgeFor, meshOf, platesArea, scaleOf, splat, surfaceOf, valuesOf, type HeatHits, type HeatSurface } from './heat';
+import { CHANNELS, CH_DAMAGE, CH_DAMAGED, CH_HITS, CH_KNOWN, CH_LETHAL, CH_THROUGH, edgeFor, meshOf, MOST_TRIANGLES, nearHits, scaleOf, splat, surfaceOf, valuesOf, type HeatHits } from './heat';
 import { armourKnown, EFFECT_BIT, EFFECTS, FLAG_DIR, FLAG_DIST, FLAG_LOCAL, FLAG_POSE, FLAG_WON, FLAG_RESULT_KNOWN, FLAG2_DAMAGE, FLAG2_DIR_DERIVED, FLAG2_LOCAL_EST, FLAG2_RESULT_DERIVED, localScale, NONE16, RESULTS } from './types';
 
 /** How many hits hold each code: per column the facets list (`countsOf` here, the core's in the app). */
@@ -151,21 +151,6 @@ export interface PlateSet {
   plates?: PlateGeometry[];
 }
 
-/** The plates' surfaces cut for the heat, by the plates and the edge (the last few). */
-const surfaces = new WeakMap<PlateGeometry[], Map<number, HeatSurface>>();
-export function heatSurface(plates: PlateGeometry[], radius: number, maxTriangles: number): HeatSurface {
-  let m = surfaces.get(plates);
-  if (!m) surfaces.set(plates, (m = new Map()));
-  const edge = edgeFor(platesArea(plates), radius, maxTriangles);
-  const key = Math.round(edge * 1e5);
-  let s = m.get(key);
-  if (!s) {
-    if (m.size > 3) m.clear();
-    s = surfaceOf(plates, edge);
-    m.set(key, s);
-  }
-  return s;
-}
 
 /** The kept rows' hits that lie on a plate, as the heat takes them (`heat.ts` channels). */
 function heatHits(store: HitStore, ps: PlateSet, rows: Uint32Array, keep: (i: number) => boolean): HeatHits {
@@ -199,17 +184,13 @@ function heatOf(store: HitStore, q: ViewRequest, ps: PlateSet, rows: Uint32Array
   const h = q.heat;
   if (!h || !ps.plates?.length) return null;
   const radius = Math.max(0.005, Math.min(2, h.radius));
-  const s = heatSurface(ps.plates, radius, h.maxTriangles ?? 60_000);
   const a = heatHits(store, ps, rows, keep);
+  const b = h.b ? heatHits(store, ps, rows, compileFilter(store, h.b, { ph: ps.ph, at: ps.at })) : null;
+  // Cut fine only where the hits reach (three radii), coarse where the surface stays bare.
+  const s = surfaceOf(ps.plates, edgeFor(radius), 14, nearHits(b ? [a, b] : [a], radius * 3), h.maxTriangles ?? MOST_TRIANGLES);
   const A = splat(s, a, radius);
-  let B: { acc: Float32Array; off: number } | null = null;
-  let bn = 0;
-  if (h.b) {
-    const keepB = compileFilter(store, h.b, { ph: ps.ph, at: ps.at });
-    const b = heatHits(store, ps, rows, keepB);
-    bn = b.n;
-    B = splat(s, b, radius);
-  }
+  const B = b ? splat(s, b, radius) : null;
+  const bn = b?.n ?? 0;
   const values = valuesOf(s.V, A.acc, B ? B.acc : null, h.value, radius, q.minHits, { a: a.n - A.off, b: bn - (B?.off ?? 0) });
   const diverging = !!B;
   const scale = scaleOf(values, diverging, h.value);
@@ -225,7 +206,7 @@ function heatOf(store: HitStore, q: ViewRequest, ps: PlateSet, rows: Uint32Array
   return {
     mesh,
     count: s.T * 3,
-    legend: { value: h.value, diff: diverging, lo: scale.lo, hi: scale.hi, diverging, hits: a.n - A.off, off: A.off, hitsB: bn - (B?.off ?? 0), radius, edge: s.edge, peak: Number.isFinite(peak) ? peak : 0, peakAt },
+    legend: { value: h.value, diff: diverging, lo: scale.lo, hi: scale.hi, diverging, hits: a.n - A.off, off: A.off, hitsB: bn - (B?.off ?? 0), radius, edge: edgeFor(radius), peak: Number.isFinite(peak) ? peak : 0, peakAt },
   };
 }
 

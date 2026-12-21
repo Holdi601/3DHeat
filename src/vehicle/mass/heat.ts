@@ -61,21 +61,44 @@ function triArea(a: ArrayLike<number>, ia: number, b: ArrayLike<number>, ib: num
   return 0.5 * Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
 }
 
+/** The edge a surface is cut to near the hits for a heat of `radius` m: half the radius, so a Gaussian is drawn smooth. */
+export function edgeFor(radius: number): number {
+  return Math.max(radius * 0.5, 0.005);
+}
+
+/** The most triangles a cut surface may take before the cutting stops (the corners near hits come first). */
+export const MOST_TRIANGLES = 80_000;
+
 /**
- * The edge a surface is cut to for a heat of `radius` m: half the radius (a Gaussian drawn smooth), but not so short
- * that the surface takes more than `maxTriangles`.
+ * Whether a box (min, max corner) comes within `reach` of a hit: the hits' places as cells of `reach`, grown by one.
+ * A surface far from every hit needs no fine cut: its heat is nothing there.
  */
-export function edgeFor(area: number, radius: number, maxTriangles = 60_000): number {
-  // An equilateral triangle of edge e covers e² sqrt(3)/4; bisection leaves triangles of about half that area.
-  const least = Math.sqrt((area * 4) / (Math.sqrt(3) * 0.55 * maxTriangles));
-  return Math.max(radius * 0.5, least, 0.005);
+export function nearHits(sets: readonly { n: number; p: ArrayLike<number> }[], reach: number): (ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean {
+  const c = Math.max(1e-3, reach);
+  const key = (x: number, y: number, z: number) => ((x + 2048) * 4096 + (y + 2048)) * 4096 + (z + 2048);
+  const own = new Set<number>();
+  for (const s of sets) for (let i = 0; i < s.n; i++) own.add(key(Math.floor(s.p[i * 3] / c), Math.floor(s.p[i * 3 + 1] / c), Math.floor(s.p[i * 3 + 2] / c)));
+  const cells = new Set<number>();
+  for (const k of own) {
+    const z = (k % 4096) - 2048, y = (Math.floor(k / 4096) % 4096) - 2048, x = Math.floor(k / 16777216) - 2048;
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) cells.add(key(x + dx, y + dy, z + dz));
+  }
+  return (ax, ay, az, bx, by, bz) => {
+    const x0 = Math.floor(ax / c), y0 = Math.floor(ay / c), z0 = Math.floor(az / c);
+    const x1 = Math.floor(bx / c), y1 = Math.floor(by / c), z1 = Math.floor(bz / c);
+    // A box over very many cells is cut anyway: its pieces are asked again.
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > 4096) return true;
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) if (cells.has(key(x, y, z))) return true;
+    return false;
+  };
 }
 
 /**
  * The plates as one surface cut to `edge`: corners shared within a plate (same place, same face direction), every
- * edge longer than `edge` halved until none is (at most `passes` rounds).
+ * edge longer than `edge` halved until none is (at most `passes` rounds) - only in the triangles `near` says are near
+ * hits, and only until `most` triangles are made (the cut goes round by round, so what is near is cut evenly).
  */
-export function surfaceOf(plates: readonly { tris: Float32Array }[], edge: number, passes = 14): HeatSurface {
+export function surfaceOf(plates: readonly { tris: Float32Array }[], edge: number, passes = 14, near?: ReturnType<typeof nearHits>, most = Infinity): HeatSurface {
   const pos: number[] = [];
   const nrm: number[] = [];
   let tri: number[] = [];
@@ -129,7 +152,18 @@ export function surfaceOf(plates: readonly { tris: Float32Array }[], edge: numbe
     const V = () => pos.length / 3;
     const key = (a: number, b: number) => (a < b ? a * 4194304 + b : b * 4194304 + a);
     let any = false;
-    for (let t = 0; t < tri.length; t += 3)
+    if (tri.length / 3 >= most) break;
+    for (let t = 0; t < tri.length; t += 3) {
+      if (near) {
+        let ax = Infinity, ay = Infinity, az = Infinity, bx = -Infinity, by = -Infinity, bz = -Infinity;
+        for (let k = 0; k < 3; k++) {
+          const v = tri[t + k] * 3;
+          ax = Math.min(ax, pos[v]); bx = Math.max(bx, pos[v]);
+          ay = Math.min(ay, pos[v + 1]); by = Math.max(by, pos[v + 1]);
+          az = Math.min(az, pos[v + 2]); bz = Math.max(bz, pos[v + 2]);
+        }
+        if (!near(ax, ay, az, bx, by, bz)) continue;
+      }
       for (let k = 0; k < 3; k++) {
         const a = tri[t + k], b = tri[t + ((k + 1) % 3)];
         if (len2(a, b) <= e2) continue;
@@ -141,6 +175,7 @@ export function surfaceOf(plates: readonly { tris: Float32Array }[], edge: numbe
         mids.set(kk, m);
         any = true;
       }
+    }
     if (!any) break;
     const next: number[] = [];
     const nextPlate: number[] = [];
@@ -356,7 +391,7 @@ export interface HeatLegend {
   hits: number;
   off: number;
   hitsB: number;
-  /** The radius, m, and the longest edge of the surface, m. */
+  /** The radius, m, and the edge the surface is cut to near the hits, m. */
   radius: number;
   edge: number;
   /** The hottest place's value and where it is (model frame). */

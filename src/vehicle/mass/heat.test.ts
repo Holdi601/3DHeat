@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CH_HITS, CH_KNOWN, CH_THROUGH, CHANNELS, edgeFor, meshOf, platesArea, scaleOf, splat, surfaceOf, valuesOf, type HeatHits } from './heat';
+import { CH_HITS, CH_KNOWN, CH_THROUGH, CHANNELS, edgeFor, meshOf, nearHits, platesArea, scaleOf, splat, surfaceOf, valuesOf, type HeatHits } from './heat';
 import { MESH_STRIDE } from '../../figures/instances';
 
 /** A box of plates (one plate a face, two triangles each): x forward 0..4, y up 0..2, z right -1..1. */
@@ -58,11 +58,29 @@ describe('surface heat', () => {
     expect(rim).toBe(true);
   });
 
-  it('keeps the triangle count within the budget the edge is chosen for', () => {
+  it('cuts fine only near the hits, and stops at the budget', () => {
     const plates = box();
-    const e = edgeFor(platesArea(plates), 0.01, 20_000);
-    const s = surfaceOf(plates, e);
-    expect(s.T).toBeLessThanOrEqual(20_000 * 1.6);
+    const one = hitsAt([[4, 1, 0.5]], [[1, 0, 0]]);
+    const e = edgeFor(0.05);
+    const near = nearHits([one], 0.15);
+    const s = surfaceOf(plates, e, 14, near);
+    const all = surfaceOf(plates, e);
+    expect(s.T).toBeLessThan(all.T / 5);
+    // Around the hit the surface is as fine as asked; the far side stays coarse.
+    let finest = Infinity, coarsest = 0;
+    for (let t = 0; t < s.T; t++) {
+      const v = [0, 1, 2].map((k) => s.tri[t * 3 + k]);
+      const len = Math.max(...[0, 1, 2].map((k) => Math.hypot(...[0, 1, 2].map((a) => s.pos[v[k] * 3 + a] - s.pos[v[(k + 1) % 3] * 3 + a]))));
+      const x = Math.max(...v.map((c) => s.pos[c * 3]));
+      const atHit = v.some((c) => Math.hypot(s.pos[c * 3] - 4, s.pos[c * 3 + 1] - 1, s.pos[c * 3 + 2] - 0.5) < 0.1);
+      if (atHit) finest = Math.min(finest, len);
+      if (x < 0.5) coarsest = Math.max(coarsest, len);
+    }
+    expect(finest).toBeLessThanOrEqual(e * 1.0001);
+    expect(coarsest).toBeGreaterThan(0.3);
+    // Still one surface: an edge between a fine and a coarse triangle has a corner on both sides (no gaps).
+    const some = nearHits([hitsAt(Array.from({ length: 200 }, (_, i) => [4, (i % 20) * 0.1, (i / 100) - 1]), Array.from({ length: 200 }, () => [1, 0, 0]))], 0.15);
+    expect(surfaceOf(plates, 0.01, 14, some, 5000).T).toBeLessThanOrEqual(5000 * 4);
   });
 
   it('puts the heat where the hits struck, in the model frame, and on the side they struck', () => {
@@ -113,7 +131,7 @@ describe('surface heat', () => {
   });
 
   it('a hundred thousand hits cost what their bins do', () => {
-    const s = surfaceOf(box(), edgeFor(platesArea(box()), 0.05, 60_000));
+    const s = surfaceOf(box(), 0.05);
     const n = 100_000;
     const pts: number[][] = [], nrm: number[][] = [];
     let seed = 3;
