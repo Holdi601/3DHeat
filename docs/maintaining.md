@@ -30,6 +30,8 @@ Three things keep a change of layout from losing anything:
 
 `node tools/check-ui-parts.mjs <dev server address>` moves every section and bar of every tab into a slot and back on a real page, and checks that the controls are the same.
 
+`node tools/check-rounds.mjs <dev server address>` plays made-up CS2- and Siege-shaped matches of 30 rounds by their rounds: the strip and its keys, what a round change keeps, frames held by one, and a session of three over a bad line.
+
 ## The tools under exporters/
 
 The tools around the viewer are separate public projects, each with its own

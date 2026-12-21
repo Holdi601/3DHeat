@@ -211,6 +211,7 @@ textarea {
 }
 
 .timeline-bar {
+  container: timeline-bar / inline-size;
   background: var(--panel);
   border-top: 1px solid var(--line);
   box-shadow: inset 0 1px 0 var(--line-soft);

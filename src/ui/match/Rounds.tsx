@@ -71,6 +71,15 @@ const END_ICON: Record<RoundEndKind, string> = {
   other: 'M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z',
 };
 
+/** A button's picture; its words go where there is no room for both (rounds.css). */
+function Glyph({ d }: { d: string }) {
+  return (
+    <svg className="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  );
+}
+
 function EndIcon({ kind }: { kind: RoundEndKind }) {
   return (
     <svg className="round-end" viewBox="0 0 24 24" aria-hidden="true" data-end={kind}>
@@ -215,12 +224,14 @@ function Bar({ d, plan, match, round }: RoundsShown) {
           ))}
         </select>
         {plan.prepared && (
-          <button type="button" data-testid="round-skip" className={skip ? 'on' : ''} aria-pressed={skip} title={t(skip ? 'match.rounds.fullTitle' : 'match.rounds.skipTitle')} onClick={() => setSkip(!skip)}>
-            {t('match.rounds.skip')}
+          <button type="button" data-testid="round-skip" className={skip ? 'on' : ''} aria-pressed={skip} aria-label={t('match.rounds.skip')} title={t(skip ? 'match.rounds.fullTitle' : 'match.rounds.skipTitle')} onClick={() => setSkip(!skip)}>
+            <Glyph d="M4 6l6 6-6 6V6Zm7 0 6 6-6 6V6Zm9 0v12" />
+            <span className="txt">{t('match.rounds.skip')}</span>
           </button>
         )}
-        <button type="button" data-testid="round-whole" className={whole ? 'on' : ''} aria-pressed={whole} title={t('match.rounds.wholeTitle')} onClick={() => patch({ whole: !whole })}>
-          {t('match.rounds.whole')}
+        <button type="button" data-testid="round-whole" className={whole ? 'on' : ''} aria-pressed={whole} aria-label={t('match.rounds.whole')} title={t('match.rounds.wholeTitle')} onClick={() => patch({ whole: !whole })}>
+          <Glyph d="M3 5v14M21 5v14M7 12h10M10 9l-3 3 3 3m4-6 3 3-3 3" />
+          <span className="txt">{t('match.rounds.whole')}</span>
         </button>
       </span>
       {over && plan.rounds[over.id] && <Card d={d} match={match} r={plan.rounds[over.id]} k={told(plan.rounds[over.id], d, docs)} x={over.x} />}
@@ -299,9 +310,7 @@ function GoButton({ what, can, label }: { what: keyof typeof BUTTONS; can: boole
   const { id, icon } = BUTTONS[what];
   return (
     <button type="button" className="round-go" data-testid={`round-${what}`} data-usage={`cmd:${id}`} disabled={!can} title={label} aria-label={label} onClick={() => runShortcut(id)}>
-      <svg className="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
-        <path d={icon} />
-      </svg>
+      <Glyph d={icon} />
       {what !== 'again' && <kbd>{keyOf(id)}</kbd>}
     </button>
   );

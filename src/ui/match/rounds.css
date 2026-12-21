@@ -149,7 +149,23 @@
 }
 
 .round-choices button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
   white-space: nowrap;
+}
+
+.round-bar .icon-svg,
+.round-go .icon-svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .round-choices button.on {
@@ -201,7 +217,23 @@
   gap: 5px;
 }
 
-.round-go .icon-svg {
-  width: 18px;
-  height: 18px;
+/* A small window: the rounds need the room, the choices keep their pictures (and their words as tooltips). */
+@container timeline-bar (max-width: 1240px) {
+  .round-choices .txt {
+    display: none;
+  }
+
+  .round-choices select {
+    max-width: 118px;
+  }
+
+  .round-bar {
+    gap: 8px;
+  }
+}
+
+/* The card lies over the view: above what floats in it. */
+.timeline-bar:has(.round-card) {
+  position: relative;
+  z-index: var(--z-tooltip);
 }
