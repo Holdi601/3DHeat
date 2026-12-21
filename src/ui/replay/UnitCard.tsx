@@ -59,13 +59,8 @@ function liveTrackOf(engine: Engine, unit: Unit, now: number) {
 
 const isRelative = (f: string) => (RELATIVE_FIELDS as readonly string[]).includes(f);
 
-/** The card's fields for a unit of `domain`: an aircraft's flight data, a tank's turret, gun and hits, a ship's. */
-function cardFieldsOf(domain: Domain, s: { cardFields: string[]; cardFieldsGround: string[]; cardFieldsSea: string[] }): string[] {
-  return domain === 'ground' ? s.cardFieldsGround : domain === 'sea' ? s.cardFieldsSea : s.cardFields;
-}
-
-/** The store's key for a domain's card fields. */
-const CARD_KEY = { air: 'cardFields', ground: 'cardFieldsGround', sea: 'cardFieldsSea' } as const;
+/** The store's key for a domain's card fields: an aircraft's flight data, a tank's turret, gun and hits, a ship's, a person's. */
+const CARD_KEY = { air: 'cardFields', ground: 'cardFieldsGround', sea: 'cardFieldsSea', person: 'cardFieldsPerson' } as const;
 
 /**
  * A unit's card. The first is the selected unit's; `second` is B's, compact,
@@ -99,9 +94,6 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
   const mode = useStore((s) => s.mode);
   const followUnit = useReplayStore((s) => s.followUnit);
   const target = useReplayStore((s) => s.target);
-  const cardFieldsAir = useReplayStore((s) => s.cardFields);
-  const cardFieldsGround = useReplayStore((s) => s.cardFieldsGround);
-  const cardFieldsSea = useReplayStore((s) => s.cardFieldsSea);
   const [config, setConfig] = useState(false);
   const [raw, setRaw] = useState(false);
   const damageLog = useDamageLog();
@@ -119,9 +111,9 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
   // The look-at list, renewed now and then for the weapons that fly.
   const now = usePlayhead(1000);
   const on = !!engine && !!dataset && !!unit && mode === 'team';
-  // Air, ground or sea, by the life on show: a player who swaps a tank for an aircraft gets the aircraft's card.
+  // Air, ground, sea or on foot, by the life on show: a player who swaps a tank for an aircraft gets the aircraft's card.
   const domain: Domain = dataset && unit ? domainOf(dataset, personAt(unit, now)) : 'air';
-  const cardFields = cardFieldsOf(domain, { cardFields: cardFieldsAir, cardFieldsGround, cardFieldsSea });
+  const cardFields = useReplayStore((s) => s[CARD_KEY[domain]]);
 
   useAnimationFrame(() => {
     if (!engine || !dataset || !unit || !body.current) return;
@@ -147,7 +139,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
         ref: refTr ? { person: refTr.person, pos: refTr } : null,
         groundAt: groundProbe(engine, dataset),
       };
-      for (const f of inFieldOrder(cardFieldsOf(dom, r))) {
+      for (const f of inFieldOrder(r[CARD_KEY[dom]])) {
         // Only what this data can have: no row of dashes for a recording without fuel, no Mach number for a tank.
         if (f === 'name' || !fields.includes(f) || wrongForDomain(f, dom)) continue;
         // Range, bearing and aspect are from the followed unit: nothing to say without one.

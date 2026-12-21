@@ -83,6 +83,7 @@ const REPLAY_KEYS = [
   'cardFields',
   'cardFieldsGround',
   'cardFieldsSea',
+  'cardFieldsPerson',
   'graph',
   'declutter',
   'labelAi',

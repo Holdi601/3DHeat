@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { domainOf } from './kindFields';
 import { useStore } from '../../state/store';
 import { watchSize } from '../watchSize';
 import { useReplayStore } from '../../state/replayStore';
@@ -206,17 +207,21 @@ export function CockpitHud() {
     };
     const left = cx - w * 0.14 - 10;
     const right = cx + w * 0.14 + 10;
-    box(left, cy, fmt('ias'), 'right');
-    box(right, cy, fmt('alt'), 'left');
-    g.textAlign = 'right';
-    g.fillText(`${t('replay.hud.tas')} ${fmt('tas')}`, left, cy + 26);
-    g.fillText(`M ${Number.isFinite(val('mach')) ? val('mach').toFixed(2) : '—'}`, left, cy + 44);
-    g.fillText(`G ${Number.isFinite(val('g')) ? val('g').toFixed(1) : '—'}`, left, cy + 62);
-    g.fillText(`α ${Number.isFinite(val('aoa')) ? val('aoa').toFixed(1) : '—'}`, left, cy + 80);
-    g.textAlign = 'left';
-    g.fillText(`${t('replay.hud.vs')} ${fmt('vs')}`, right, cy + 26);
-    const agl = val('agl');
-    if (Number.isFinite(agl)) g.fillText(`${t('replay.hud.agl')} ${fmt('agl')}`, right, cy + 44);
+    // Who drives, sails or walks has a speed over the ground; Mach and angle of attack are an aircraft's.
+    if (domainOf(dataset, follow) !== 'air') box(left, cy, fmt('gs'), 'right');
+    else {
+      box(left, cy, fmt('ias'), 'right');
+      box(right, cy, fmt('alt'), 'left');
+      g.textAlign = 'right';
+      g.fillText(`${t('replay.hud.tas')} ${fmt('tas')}`, left, cy + 26);
+      g.fillText(`M ${Number.isFinite(val('mach')) ? val('mach').toFixed(2) : '—'}`, left, cy + 44);
+      g.fillText(`G ${Number.isFinite(val('g')) ? val('g').toFixed(1) : '—'}`, left, cy + 62);
+      g.fillText(`α ${Number.isFinite(val('aoa')) ? val('aoa').toFixed(1) : '—'}`, left, cy + 80);
+      g.textAlign = 'left';
+      g.fillText(`${t('replay.hud.vs')} ${fmt('vs')}`, right, cy + 26);
+      const agl = val('agl');
+      if (Number.isFinite(agl)) g.fillText(`${t('replay.hud.agl')} ${fmt('agl')}`, right, cy + 44);
+    }
     const index = unitsOf(dataset);
     const u = index.units[index.personUnit[follow]];
     g.textAlign = 'center';

@@ -2,23 +2,26 @@
  * The unit card's fields for what drives and sails: a tank's turret and gun,
  * what it fired and reloaded, the hits it took and dealt, the armour the last
  * hit struck, and what the game's catalogue says the vehicle is. An aircraft's
- * card keeps the flight fields; these are a ground unit's and a ship's.
+ * card keeps the flight fields; these are a ground unit's and a ship's. Who
+ * walks has neither an aircraft's nor a tank's.
  *
  * Which a unit is comes from the data's `kind` column at its track's first
  * row (War Thunder: tank, spaa, aircraft, helicopter, ship...), else from the
- * game's catalogue entry for its vehicle.
+ * game's catalogue entry for its vehicle, else from the table being a
+ * shooter's, else from how fast it goes.
  */
 
 import type { Dataset } from '../../state/types';
 import { t } from '../../i18n';
 import { personRows } from '../../data/flight';
+import { unitsPerMetreOf } from '../../data/worldUnits';
 import { aimSoon, type AimNow } from '../../figures/aim';
 import { catalogItem } from '../../figures/unitcatalog';
 import { hitsHeld, hitsOf, penetrated, type HitSet, type VehicleHit } from '../../vehicle/hits';
 import { figureOfVehicle } from '../../vehicle/scene';
 import { namesOf, packUnitOf, platesOf, platesOfHits } from '../../vehicle/plates';
 
-export type Domain = 'air' | 'ground' | 'sea';
+export type Domain = 'air' | 'ground' | 'sea' | 'person';
 
 /** The fields of this module, in the order the lists show them. */
 export const VEHICLE_FIELDS = ['vehicleInfo', 'turretHeading', 'gunElevation', 'ammo', 'shots', 'reloads', 'hitsTaken', 'hitsDealt', 'lastPlate'] as const;
@@ -32,16 +35,21 @@ export function isVehicleField(id: string): boolean {
 /** Flight fields a ground unit or a ship never shows. */
 const FLIGHT_ONLY = new Set(['alt', 'agl', 'tas', 'ias', 'cas', 'mach', 'vs', 'pitch', 'roll', 'aoa', 'aos', 'g', 'gLong', 'gLat', 'energy', 'energyRate', 'afterburner', 'flaps', 'gear', 'airbrakes', 'tailhook', 'rotor', 'altDiff']);
 
+/** A vehicle's fields a person on foot never shows. */
+const VEHICLE_ONLY = new Set(['vehicleInfo', 'turretHeading', 'gunElevation', 'lastPlate', 'throttle', 'throttle2', 'rpm', 'rpm2', 'fuel', 'fuelVolume', 'fuelFlow', 'onGround', 'radarMode', 'radarRange', 'lockRange', 'qnh', 'turnRadius']);
+
 /** Whether a field means nothing for a unit of `domain` (a tank's Mach number). */
 export function wrongForDomain(id: string, domain: Domain): boolean {
   if (domain === 'air') return id === 'turretHeading' || id === 'gunElevation' || id === 'lastPlate';
-  return FLIGHT_ONLY.has(id);
+  return FLIGHT_ONLY.has(id) || (domain === 'person' && VEHICLE_ONLY.has(id));
 }
 
 /** Not an assault gun (StuG) nor a tank destroyer: those are ground, as a War Thunder tank's card is. */
 const AIR = /aircraft|airplane|plane|fighter|bomber|attacker|assault(?!.?gun)|interceptor|heli|drone|uav|jet|glider|^air$/i;
 const SEA = /ship|boat|destroyer|cruiser|frigate|battleship|submarine|naval|aircraft.?carrier|^carrier$|corvette|barge|torpedo_?boat|^sea$/i;
-const GROUND = /tank|spaa|apc|ifv|ground|vehicle|truck|car\b|artillery|atgm|howitzer|tank_?destroyer|spg|armou?r|infantry|soldier|static|^marker$|^mission$|^waypoint$/i;
+const GROUND = /tank|spaa|apc|ifv|ground|vehicle|truck|car\b|artillery|atgm|howitzer|tank_?destroyer|spg|armou?r|static|^marker$|^mission$|^waypoint$/i;
+
+const PERSON = /infantry|soldier|^(man|human|person|pedestrian|hero|champion|zombie)$|\+human\b/i;
 
 /** A kind or type word's domain, null when it says none. */
 export function domainOfWord(word: string): Domain | null {
@@ -53,6 +61,9 @@ export function domainOfWord(word: string): Domain | null {
   if (/tank.?destroyer|assault.?gun/i.test(w)) return 'ground';
   if (AIR.test(w)) return 'air';
   if (SEA.test(w)) return 'sea';
+  // An infantry fighting vehicle is no person; a soldier, Arma's "Man" and Tacview's "Human" are.
+  if (/fighting.?vehicle/i.test(w)) return 'ground';
+  if (PERSON.test(w)) return 'person';
   if (GROUND.test(w)) return 'ground';
   return null;
 }
@@ -72,12 +83,15 @@ function category(d: Dataset, names: string[]): ((row: number) => string) | null
 /** A World of Warships ship's index (PGSC107-Yorck, PJSB006-Fuso-1943): P, nation, S, class, number. */
 const WOWS_SHIP = /^P[A-Z]S[ABCDSX]\d{3}/;
 
-/** Columns only games of people on foot have: R6's operator, Valorant's agent, a MOBA's hero, Squad's and R6's pawn, CS2's money, Battlefield's recorded player. */
-const ON_FOOT = /^(operator|agent|hero|champion|pawn|cashSpentTotal|subject_side)$/i;
+/**
+ * Columns only games of people on foot have: R6's operator, Valorant's agent, a MOBA's hero, Squad's and R6's pawn,
+ * CS2's money, equipment and purchases, Battlefield's recorded player.
+ */
+const ON_FOOT = /^(operator|agent|hero|champion|pawn|cashSpentTotal|money|equipment|buy|headshot|subject_side)$/i;
 
 const domains = new WeakMap<Dataset, Map<number, Domain>>();
 
-/** A track's domain: air (also where nothing says), ground or sea. */
+/** A track's domain: what the data says it is, else what its speed says; air where neither does. */
 export function domainOf(d: Dataset, person: number): Domain {
   let m = domains.get(d);
   if (!m) domains.set(d, (m = new Map()));
@@ -100,10 +114,52 @@ export function domainOf(d: Dataset, person: number): Domain {
       out = item ? domainOfWord(item.domain ?? '') : WOWS_SHIP.test(id) ? 'sea' : null;
     }
   }
-  // A shooter's or a MOBA's table names no kind: its people walk (an operator's card showed Mach and G).
-  if (!out && d.attrs.some((a) => ON_FOOT.test(a.name.trim()))) return 'ground';
-  // Nothing says (yet: a column may still be loading): air, not kept, so a later answer counts.
-  if (!out) return 'air';
+  // A shooter's or a MOBA's table names no kind: its people walk (an operator's card showed Mach and G). The size of
+  // one player in the data's units (`entitySize`) is a shooter's too, as the figures take it (`objectType.ts`).
+  if (!out && (d.entitySize || d.attrs.some((a) => ON_FOOT.test(a.name.trim())))) return 'person';
+  // Nothing says (yet: a column may still be loading): by its speed, not kept here, so a later answer counts.
+  if (!out) return bySpeed(d, person) ?? 'air';
+  m.set(person, out);
+  return out;
+}
+
+const speeds = new WeakMap<Dataset, Map<number, Domain | null>>();
+/** Steps of a track looked at for its speed, and the shortest one that tells it, in seconds. */
+const SPEED_STEPS = 400;
+const SPEED_SPAN = 0.5;
+
+/**
+ * What a track is by how fast it goes, null where that says nothing: who never goes faster than 12 m/s walks, what
+ * stays under 40 m/s on hills drives. Nine in ten steps count: a respawn across the map is no flight.
+ */
+function bySpeed(d: Dataset, person: number): Domain | null {
+  let m = speeds.get(d);
+  if (!m) speeds.set(d, (m = new Map()));
+  const had = m.get(person);
+  if (had !== undefined) return had;
+  let out: Domain | null = null;
+  const idx = personRows(d);
+  if (idx && d.time && person >= 0 && person + 1 < idx.start.length) {
+    const [from, to] = [idx.start[person], idx.start[person + 1]];
+    const stride = Math.max(1, Math.floor((to - from) / SPEED_STEPS));
+    const k = unitsPerMetreOf(d);
+    const v: number[] = [];
+    let [low, high] = [Infinity, -Infinity];
+    let a = idx.rows[from];
+    for (let i = from + stride; i < to; i += stride) {
+      const b = idx.rows[i];
+      const dt = d.time[b] - d.time[a];
+      if (dt < SPEED_SPAN) continue;
+      v.push(Math.hypot(d.px[b] - d.px[a], d.py[b] - d.py[a], d.pz[b] - d.pz[a]) / k / dt);
+      low = Math.min(low, d.py[b] / k);
+      high = Math.max(high, d.py[b] / k);
+      a = b;
+    }
+    v.sort((p, q) => p - q);
+    const fast = v[Math.floor(v.length * 0.9)];
+    // What never moved is not known: an aircraft on its stand.
+    if (v.length >= 8 && fast > 0.2) out = high - low > 400 || fast >= 40 ? 'air' : fast < 12 ? 'person' : 'ground';
+  }
   m.set(person, out);
   return out;
 }

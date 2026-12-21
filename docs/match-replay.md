@@ -105,7 +105,7 @@ A table can log what a unit sends out on the unit's own rows: World of Warships 
 
 Click a unit or its label to **follow** it; the **Replay** section offers **Chase**, **Orbit**, **Cockpit** (with a head-up display, `H`), **Fixed**, **Padlock**, **Target** and **Satellite**. `V` cycles them, **Camera distance** sets how far. Esc stops.
 
-- **Unit card**: what it shows fits the unit. An aircraft gets its flight values (airspeeds, Mach, G, energy); a ship or a ground vehicle gets its speed (a ship's in knots), heading, course, turn rate and radius, health, turret and gun, and the hits it took and dealt. Ships are told by their class or, in World of Warships, by their ship index.
+- **Unit card**: what it shows fits the unit. An aircraft gets its flight values (airspeeds, Mach, G, energy); a ship or a ground vehicle gets its speed (a ship's in knots), heading, course, turn rate and radius, health, turret and gun, and the hits it took and dealt. A person on foot gets speed, heading and health, never airspeed, attitude or a turret. Ships are told by their class or, in World of Warships, by their ship index; people by the columns only shooters and MOBAs have. Where the data says nothing, how fast the unit goes decides. The graph under the card and the numbers in the cockpit view follow the same rule.
 - **Two-unit view**: pick a **Target** (or Ctrl/Alt-click a unit) to look at it from the followed one; **Swap** exchanges them.
 - **Measure**: Shift-click two units for the bearing, range and height difference between them.
 - **2D map** (`M`): corner or full view, with trails and names.

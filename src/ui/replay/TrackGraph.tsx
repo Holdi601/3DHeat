@@ -1,4 +1,5 @@
 import { useMemo, useRef } from 'react';
+import { domainOf, wrongForDomain } from './kindFields';
 import { useStore } from '../../state/store';
 import { useReplayStore } from '../../state/replayStore';
 import { useAnimationFrame, useEngine } from '../EngineContext';
@@ -62,8 +63,11 @@ export function TrackGraph({ person }: { person: number }) {
   const marker = useRef<SVGLineElement>(null);
   const readout = useRef<HTMLDivElement>(null);
   const series = useMemo<FlightSeries | null>(() => (dataset ? flightSeries(dataset, person, session) : null), [dataset, person, session]);
-  const has = useMemo(() => (series ? available(series) : []), [series]);
-  const lines = graph.filter((id) => has.includes(id)).slice(0, MAX_LINES);
+  const dom = dataset ? domainOf(dataset, person) : 'air';
+  // As the card: no airspeed for who walks. What was picked for an aircraft stays picked for it.
+  const has = useMemo(() => (series ? available(series).filter((id) => !wrongForDomain(id, dom)) : []), [series, dom]);
+  const picked = graph.filter((id) => has.includes(id)).slice(0, MAX_LINES);
+  const lines = picked.length || !has.includes('gs') ? picked : ['gs'];
   const W = 260;
   const H = 90;
   const spans = useMemo(() => {
@@ -93,7 +97,7 @@ export function TrackGraph({ person }: { person: number }) {
 
   if (!series || !spans) return null;
   const toggle = (id: string) => {
-    const next = graph.includes(id) ? graph.filter((g) => g !== id) : [...graph.filter((g) => has.includes(g)).slice(-(MAX_LINES - 1)), id];
+    const next = graph.includes(id) ? graph.filter((g) => g !== id) : [...graph.filter((g) => !has.includes(g)), ...picked.slice(-(MAX_LINES - 1)), id];
     useReplayStore.getState().patchSaved({ graph: next });
   };
   return (

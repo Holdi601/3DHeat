@@ -29,6 +29,8 @@ export const DEFAULT_CARD_FIELDS = ['vehicle', 'team', 'range', 'bearing', 'aspe
 export const GROUND_CARD_FIELDS = ['vehicle', 'team', 'vehicleInfo', 'range', 'bearing', 'gs', 'heading', 'turretHeading', 'gunElevation', 'ammo', 'shots', 'reloads', 'hitsTaken', 'hitsDealt', 'lastPlate', 'health'];
 /** A ship's: the same, its course beside its heading. */
 export const SEA_CARD_FIELDS = ['vehicle', 'team', 'vehicleInfo', 'range', 'bearing', 'gs', 'heading', 'course', 'turretHeading', 'gunElevation', 'ammo', 'shots', 'hitsTaken', 'hitsDealt', 'lastPlate', 'health'];
+/** The card of who walks: never airspeed, attitude or a turret. */
+export const PERSON_CARD_FIELDS = ['vehicle', 'team', 'range', 'bearing', 'gs', 'heading', 'health', 'hitsTaken', 'hitsDealt'];
 export const DEFAULT_GRAPH = ['alt', 'tas'];
 
 /** The units values are written in: the viewer's one choice for everything (`state/unitsStore.ts`). */
@@ -185,6 +187,8 @@ interface Saved {
   /** A ground unit's card and a ship's (`ui/replay/kindFields.ts`): the aircraft's is `cardFields`. */
   cardFieldsGround: string[];
   cardFieldsSea: string[];
+  /** Who walks: a shooter's player, a hero. */
+  cardFieldsPerson: string[];
   graph: string[];
   declutter: boolean;
   followMode: FollowMode;
@@ -226,6 +230,7 @@ function saved(): Saved {
     cardFields: DEFAULT_CARD_FIELDS,
     cardFieldsGround: GROUND_CARD_FIELDS,
     cardFieldsSea: SEA_CARD_FIELDS,
+    cardFieldsPerson: PERSON_CARD_FIELDS,
     graph: DEFAULT_GRAPH,
     declutter: true,
     followMode: 'chase',
@@ -258,6 +263,7 @@ function saved(): Saved {
       cardFields: strings(v.cardFields, fallback.cardFields),
       cardFieldsGround: strings(v.cardFieldsGround, fallback.cardFieldsGround),
       cardFieldsSea: strings(v.cardFieldsSea, fallback.cardFieldsSea),
+      cardFieldsPerson: strings(v.cardFieldsPerson, fallback.cardFieldsPerson),
       graph: strings(v.graph, fallback.graph),
       declutter: v.declutter !== false,
       followMode: FOLLOW_MODES.includes(v.followMode) ? v.followMode : 'chase',
@@ -454,6 +460,7 @@ export const useReplayStore = create<ReplayState>((set, get) => {
       cardFields: s.cardFields,
       cardFieldsGround: s.cardFieldsGround,
       cardFieldsSea: s.cardFieldsSea,
+      cardFieldsPerson: s.cardFieldsPerson,
       graph: s.graph,
       declutter: s.declutter,
       followMode: s.followMode,
