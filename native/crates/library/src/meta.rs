@@ -74,6 +74,7 @@ pub fn read_fast(path: &Path, class: &Class) -> Result<Meta> {
         (Kind::Recording, "acmi") => read_acmi(path, false)?,
         (Kind::Replay, "dem") => read_dem(path)?,
         (Kind::Session, _) => read_watcher(path)?,
+        (Kind::Recording, "lap") => Meta { map: course_of(path), ..Default::default() },
         (Kind::Models, "model-pack") | (Kind::Models, "figure-pack") => read_pack(path)?,
         (Kind::Level, _) | (Kind::Models, _) => read_level(path)?,
         _ => Meta::default(),
@@ -94,6 +95,14 @@ pub fn read_fast(path: &Path, class: &Class) -> Result<Meta> {
         m.title = Some(display_stem(path));
     }
     Ok(m)
+}
+
+/// The course a lap of FH Companion's library is of, from its course folder: `<name> (course_<start>_to_<end>)`.
+fn course_of(path: &Path) -> Option<String> {
+    path.ancestors().skip(1).take(6).find_map(|p| {
+        let (name, id) = p.file_name()?.to_str()?.strip_suffix(')')?.rsplit_once(" (")?;
+        id.starts_with("course_").then(|| name.to_owned())
+    })
 }
 
 /// The deep pass: what needs the whole file (an ACMI recording's length, pilots and tracks).
@@ -136,7 +145,7 @@ pub fn table_points(path: &Path) -> Result<Vec<[f32; 3]>> {
 pub fn display_stem(path: &Path) -> String {
     let n = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let lower = n.to_ascii_lowercase();
-    for ext in [".zip.acmi", ".txt.acmi", ".acmi", ".3dheat", ".parquet", ".wrpl", ".dem", ".rec", ".wowsreplay", ".wotreplay", ".replay", ".glb", ".csv", ".tsv", ".h3dcars"] {
+    for ext in [".zip.acmi", ".txt.acmi", ".acmi", ".3dheat", ".parquet", ".wrpl", ".dem", ".rec", ".wowsreplay", ".wotreplay", ".replay", ".glb", ".csv", ".tsv", ".h3dcars", ".ibt", ".json.tele.gz"] {
         if lower.ends_with(ext) {
             return n[..n.len() - ext.len()].to_owned();
         }

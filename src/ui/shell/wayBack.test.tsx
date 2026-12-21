@@ -72,6 +72,7 @@ const MENUS: Record<string, string> = {
   'ui/docks/Filters.tsx': 'filters',
   'ui/docks/FollowChip.tsx': 'follow-camera',
   'ui/docks/OpenMenu.tsx': 'open-menu',
+  'ui/docks/RaceLaps.tsx': 'laps-others',
   'ui/notes/AnalysisWindow.tsx': 'analysis-export',
   'ui/shell/Shell.tsx': 'overflow',
   'ui/usage/UsageUI.tsx': 'usage-menu',

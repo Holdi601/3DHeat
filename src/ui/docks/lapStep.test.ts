@@ -3,7 +3,8 @@ import { DEMO_CARS, syntheticLap } from '../../race/synthetic';
 import { raceClock, useRaceStore } from '../../state/raceStore';
 import { useShell } from '../shell/shellStore';
 import { markKeyLive } from '../viewShortcuts';
-import { compareWith, lapsShown, raceJump, raceMarks, raceStops, stepLap, swapLaps, toggleRaceMark, useRaceMarks } from './lapStep';
+import { raceMarks, useRaceMarks } from '../../race/marks';
+import { compareWith, lapsShown, othersIn, raceJump, raceStops, stepLap, swapLaps, toggleRaceMark } from './lapStep';
 import { useJump } from './jump';
 
 vi.mock('../shell/kit', async (real) => ({ ...(await real<typeof import('../shell/kit')>()), toast: () => {} }));
@@ -64,6 +65,25 @@ describe('the laps step like rounds', () => {
     stepLap(1);
     compareWith('best');
     expect(now()).toEqual([3, 2]);
+  });
+
+  it('offers every other car by its fastest whole lap, the fastest car first', () => {
+    const at = () => lapsShown(useRaceStore.getState());
+    expect(othersIn(at())).toEqual([]);
+    const other = { ...DEMO_CARS[0], name: '#4' };
+    const third = { ...DEMO_CARS[0], name: '#7' };
+    const slow = syntheticLap(other, { overslow: { corner: 4, factor: 0.7 } }, 'e');
+    const quick = syntheticLap(other, {}, 'f');
+    const part = { ...syntheticLap(other, {}, 'g'), seconds: 1, complete: false };
+    const half = { ...syntheticLap(third, {}, 'h'), seconds: 2, complete: false };
+    useRaceStore.getState().addLaps([half, slow, quick, part]);
+    expect(othersIn(at()).map((o) => [o.name, at().laps[o.lap].id])).toEqual([['#4', 'f'], ['#7', 'h']]);
+    // One of theirs watched: the own car is among the others.
+    useRaceStore.getState().setFocus('e');
+    expect(othersIn(at()).map((o) => at().laps[o.lap].id)).toEqual(['c', 'h']);
+    // A human and a controller in the same car are two.
+    useRaceStore.getState().addLaps([{ ...syntheticLap(DEMO_CARS[0], {}, 'i'), car: { ...DEMO_CARS[0], name: '#7', driver: 'MPC' } }]);
+    expect(othersIn(at()).map((o) => o.name)).toContain('MPC · #7');
   });
 
   it('has its keys in the new layout only', () => {

@@ -6,10 +6,10 @@
  * The lap watched is the store's focus, the one compared with its reference.
  */
 
-import { create } from 'zustand';
 import type { Analysis } from '../../race/analysis';
 import { classOf } from '../../race/analysis';
-import { formatLapTime, type LapTrace } from '../../race/lap';
+import { carLabel, formatLapTime, type LapTrace } from '../../race/lap';
+import { raceMarks, setRaceMarks, useRaceMarks } from '../../race/marks';
 import { t } from '../../i18n';
 import type { Engine } from '../../render/engine';
 import { raceClock, useRaceStore } from '../../state/raceStore';
@@ -74,6 +74,24 @@ export function swapLaps(): boolean {
 
 export type Against = 'best' | 'before';
 
+/** The other cars on the course, each by its fastest whole lap (a part of one where it has no other), the fastest first. */
+export function othersIn(at: LapsShown): { name: string; lap: number }[] {
+  const own = at.laps[at.watched];
+  if (!own) return [];
+  const best = new Map<string, number>();
+  at.laps.forEach((l, i) => {
+    const name = driverOf(l);
+    if (name === driverOf(own)) return;
+    const now = at.laps[best.get(name)!];
+    if (!now || (l.complete && (!now.complete || l.seconds < now.seconds))) best.set(name, i);
+  });
+  const time = (i: number) => (at.laps[i].complete ? at.laps[i].seconds : Infinity);
+  return [...best].map(([name, lap]) => ({ name, lap })).sort((a, b) => time(a.lap) - time(b.lap) || a.lap - b.lap);
+}
+
+/** Who drove a lap: the driver where the file says, and the car, which a recorded race names by its number; without either the lap's own name. */
+const driverOf = (l: LapTrace) => [l.car.driver, l.car.name || (l.car.ordinal !== undefined ? carLabel(l.car) : '')].filter(Boolean).join(' · ') || l.label;
+
 /** Which lap a click would compare with; -1 when that is the lap watched itself, or there is none. */
 export function againstOf(at: LapsShown, what: Against): number {
   const i = what === 'best' ? at.best : at.watched - 1;
@@ -95,11 +113,6 @@ export interface RaceStop {
 
 const stopsKept = new WeakMap<Analysis, { focus: string | null; stops: Omit<Record<RaceJump, RaceStop[]>, 'bookmarks'> }>();
 
-/** The bookmarks on the course, in metres along it: every lap's, so another lap watched keeps them. For this visit. */
-export const useRaceMarks = create<{ track: string; at: number[] }>(() => ({ track: '', at: [] }));
-const trackOf = (laps: readonly LapTrace[]) => laps[0]?.track ?? laps[0]?.game ?? '';
-/** The marks of the course the laps are on; another course has its own. */
-export const raceMarks = (laps: readonly LapTrace[], m: { track: string; at: number[] }): number[] => (m.track === trackOf(laps) ? m.at : NONE);
 const NONE: number[] = [];
 /** Within this share of the lap a second press takes the bookmark away. */
 const SAME_PLACE = 0.008;
@@ -112,8 +125,8 @@ export function toggleRaceMark(metres: number): void {
   const near = grid[grid.length - 1] * SAME_PLACE;
   const now = raceMarks(laps, useRaceMarks.getState());
   const there = now.filter((s) => Math.abs(s - metres) <= near);
-  const at = there.length ? now.filter((s) => !there.includes(s)) : [...now, metres].sort((a, b) => a - b);
-  useRaceMarks.setState({ track: trackOf(laps), at });
+  const at = there.length ? now.filter((s) => !there.includes(s)) : [...now, metres];
+  setRaceMarks(laps, at);
   toast(t(there.length ? 'docks.time.bookmarkGone' : 'docks.time.bookmarkSet', { time: formatLapTime(raceClock.time) }), 'info', 1800, 'value');
 }
 

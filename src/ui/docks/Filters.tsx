@@ -26,7 +26,7 @@ import { CloseX } from '../shell/wayBack';
 import { useSoon } from '../useSoon';
 import { chipsOf, chipWords, offered, rememberFilter, usedHere, useUsedFilters, withFilter, without, type UnitsLeft } from './filterChips';
 import { openPage } from './pages';
-import { usePopover } from './TimeParts';
+import { usePopover, useUnder } from './TimeParts';
 
 /** More teams than this (a free-for-all's players, the squads of a server) are on the Filter page. */
 const TEAMS_SHOWN = 4;
@@ -218,22 +218,11 @@ function Teams({ d }: { d: Dataset }) {
   );
 }
 
-/** Puts a card right under what opened it; the bar itself cuts off what stands over its edge. */
-function useUnder(): (el: HTMLDivElement | null) => void {
-  return useCallback((el) => {
-    const by = el?.parentElement?.querySelector('[data-testid="filter-add"]')?.getBoundingClientRect();
-    if (!el || !by) return;
-    const left = Math.max(8, Math.min(by.left, window.innerWidth - el.offsetWidth - 8));
-    el.style.setProperty('--pop-left', `${left}px`);
-    el.style.setProperty('--pop-top', `${by.bottom + 8}px`);
-  }, []);
-}
-
 /** The card under the bar: the filters used before and the columns to filter by, or one column's values. */
 function Menu({ d, column, filters, onColumn, onClose }: { d: Dataset; column: string | null; filters: FilterSpec[]; onColumn: (column: string) => void; onClose: () => void }) {
   const list = useUsedFilters((s) => s.used[gameNow()]);
   const first = useRef<HTMLButtonElement>(null);
-  const place = useUnder();
+  const place = useUnder('filter-add');
   useEffect(() => first.current?.focus({ preventScroll: true }), [column]);
   const set = useStore.getState().setFilters;
   if (column !== null) {

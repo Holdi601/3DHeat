@@ -321,5 +321,6 @@
   "library.tree.order.last": "last played",
   "library.tree.order.name": "A to Z",
   "library.tree.more": "{count, plural, one {# more map} other {# more maps}}",
-  "library.tree.nothing": "Nothing with that name"
+  "library.tree.nothing": "Nothing with that name",
+  "library.link.bookmarks": "Bookmarks on the course"
 }

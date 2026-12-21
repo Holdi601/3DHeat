@@ -303,5 +303,6 @@
   "library.tree.order.last": "zuletzt gespielt",
   "library.tree.order.name": "A bis Z",
   "library.tree.more": "{count, plural, one {# weitere Karte} other {# weitere Karten}}",
-  "library.tree.nothing": "Nichts mit diesem Namen"
+  "library.tree.nothing": "Nichts mit diesem Namen",
+  "library.link.bookmarks": "Lesezeichen auf der Strecke"
 }

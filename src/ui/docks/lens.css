@@ -198,7 +198,7 @@
   background: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
-.filter-pop [role='menuitem'] {
+.filter-pop :is([role='menuitem'], [role='menuitemradio']) {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -211,12 +211,11 @@
   white-space: normal;
 }
 
-.filter-pop [role='menuitem']:hover,
-.filter-pop [role='menuitem']:focus-visible {
+.filter-pop :is([role='menuitem'], [role='menuitemradio']):is(:hover, :focus-visible, .on) {
   background: var(--surface-3);
 }
 
-.filter-pop [role='menuitem'] > span {
+.filter-pop :is([role='menuitem'], [role='menuitemradio']) > span:not(.swatch) {
   flex: 1;
 }
 

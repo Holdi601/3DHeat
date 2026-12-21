@@ -32,6 +32,20 @@ export function usePopover(way: string | null, open: boolean, close: () => void)
   return box;
 }
 
+/** Puts a card right under the button that opened it (its `data-testid`); the bar itself cuts off what stands over its edge. */
+export function useUnder(button: string): (el: HTMLDivElement | null) => void {
+  return useCallback(
+    (el) => {
+      const by = el?.parentElement?.querySelector(`[data-testid="${button}"]`)?.getBoundingClientRect();
+      if (!el || !by) return;
+      const left = Math.max(8, Math.min(by.left, window.innerWidth - el.offsetWidth - 8));
+      el.style.setProperty('--pop-left', `${left}px`);
+      el.style.setProperty('--pop-top', `${by.bottom + 8}px`);
+    },
+    [button],
+  );
+}
+
 export interface JumpShown {
   kind: JumpKind;
   choice: JumpChoice;

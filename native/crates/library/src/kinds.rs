@@ -65,6 +65,16 @@ const SIDE_ROLES: &[&str] = &[
     "grenades", "damage", "economy", "chat", "kills", "states", "zones", "frames", "players", "infernos", "bombs", "items", "marks",
 ];
 
+/// What FH Companion calls the telemetry of `<lap>.json`: `<lap>.json.tele.gz`.
+const LAP_TELEMETRY: &str = ".json.tele.gz";
+
+/// The lap file beside a lap's telemetry, which holds the car and the time.
+pub fn lap_file(telemetry: &Path) -> Option<std::path::PathBuf> {
+    let name = telemetry.file_name()?.to_str()?;
+    let cut = name.len().checked_sub(".tele.gz".len())?;
+    (name.is_char_boundary(cut) && name.to_lowercase().ends_with(LAP_TELEMETRY)).then(|| telemetry.with_file_name(&name[..cut])).filter(|p| p.is_file())
+}
+
 fn lower_name(path: &Path) -> String {
     path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default()
 }
@@ -97,6 +107,13 @@ pub fn classify(path: &Path) -> Option<Class> {
             return None;
         }
         return c(Kind::Match, "parquet", None);
+    }
+    // Laps: iRacing's telemetry, and FH Companion's beside each of its lap files (a bare `.json` could be anything).
+    if name.ends_with(".ibt") {
+        return c(Kind::Recording, "ibt", Some("iracing"));
+    }
+    if name.ends_with(LAP_TELEMETRY) {
+        return c(Kind::Recording, "lap", Some("forza"));
     }
     if name.ends_with(".wrpl") {
         return c(Kind::Replay, "wrpl", Some("warthunder"));
@@ -183,6 +200,7 @@ pub fn game_id(raw: &str) -> Option<&'static str> {
         "battlefield-1942" | "bf1942" => "bf1942",
         "forza" | "forza-horizon" | "forza-motorsport" => "forza",
         "acrally" | "assetto-corsa-rally" => "acrally",
+        "iracing" => "iracing",
         "beamng" | "beamng-drive" => "beamng",
         "arma-reforger" | "reforger" => "reforger",
         "hell-let-loose-vietnam" | "hll-vietnam" => "hllv",
@@ -210,6 +228,10 @@ mod tests {
         assert_eq!(k("a/b/x.3dheat"), Some((Kind::Match, "3dheat", None)));
         assert_eq!(k("a/Tacview-1.zip.acmi"), Some((Kind::Recording, "acmi", None)));
         assert_eq!(k("a/#2026.11.05 23.27.45.wrpl"), Some((Kind::Replay, "wrpl", Some("warthunder"))));
+        assert_eq!(k("a/Car_track 2026-01-02.IBT"), Some((Kind::Recording, "ibt", Some("iracing"))));
+        assert_eq!(k("a/lap_0012.json.tele.gz"), Some((Kind::Recording, "lap", Some("forza"))));
+        assert_eq!(k("a/lap_0012.json"), None);
+        assert_eq!(k("a/other.tele.gz"), None);
         assert_eq!(k("a/m1.parquet"), Some((Kind::Match, "parquet", None)));
         assert_eq!(k("a/m1.events.parquet"), None);
         assert_eq!(k("a/m1.match.json"), None);

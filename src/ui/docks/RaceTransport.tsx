@@ -11,7 +11,8 @@ import { CloseX } from '../shell/wayBack';
 import { Icon } from '../shell/Icon';
 import { keyText } from '../shell/shortcuts';
 import { RACE_JUMPS, useJump } from './jump';
-import { raceMarks, raceStops, toggleRaceMark, useRaceMarks } from './lapStep';
+import { raceMarks, useRaceMarks } from '../../race/marks';
+import { raceStops, toggleRaceMark } from './lapStep';
 import { Jump, SpeedStepper, usePopover } from './TimeParts';
 
 interface Props {

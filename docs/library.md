@@ -31,6 +31,7 @@ Press **Add a folder** and type or browse to a folder. Everything the Library kn
 |---|---|
 | Replays and demos (converted before viewing) | War Thunder `.wrpl`, Counter-Strike 2 and Dota 2 `.dem`, Rainbow Six Siege `.rec`, World of Warships `.wowsreplay`, World of Tanks `.wotreplay`, Unreal Engine `.replay` (Squad), League of Legends `.rofl` |
 | Recordings the viewer reads as they are | Tacview `.acmi`, `.txt.acmi`, `.zip.acmi` |
+| Laps | iRacing's `.ibt`, and the telemetry FH Companion writes beside each lap (`<lap>.json.tele.gz`; the lap file beside it is read along). They open on the **Race analysis** tab, and the [bookmarks](race-loading-laps.md#bookmarks-on-the-course) set on their course stay with them. A lap that is only a `.json` is not listed |
 | Matches | `.3dheat`, Parquet tables (with their side tables beside them), CSV and TSV tables with positions |
 | Watcher sessions | a folder with `meta.json` and `heat.parquet` or `events.jsonl` |
 | Levels | `.glb` levels and courses, with the picture beside them where the extractor wrote one |
@@ -53,6 +54,7 @@ The Library reads what each file says about its match without converting it:
 | Tacview ACMI | the header at once (title, source, recording time, the theatre from the reference point); the length, the pilots, the sides and a picture of the tracks in the background |
 | Counter-Strike 2 and Dota 2 demos | the file header (map, server, game, build) and the file info (length; for Dota 2 the match, the winner and the players) |
 | Watcher sessions | `meta.json` (game, track, start, length) |
+| Laps | the game, and for FH Companion's laps the course from its folder |
 | Levels | the game from its folder, the extractor and game build from the levels index (`.3dheat-index.json`), its picture |
 
 **What the source says (`<match>.meta.json`).** A file can have a small JSON file with the same name beside it: `vitality-vs-mouz-m1-mirage.3dheat` and `vitality-vs-mouz-m1-mirage.meta.json`. Tools that download pro matches write one, saying what the file itself does not know: the event, a readable title, the date, the teams and players, and tags. The Library adds its tags to the item's tags and fills the rest where the file is silent (the file's own teams and players come first). The keys:

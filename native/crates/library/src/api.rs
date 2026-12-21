@@ -188,6 +188,31 @@ fn route(lib: &Arc<Library>, method: &str, path: &str, query: &[(String, String)
             }
             Ok(Answer { status: 200, body: Body::File(p, name) })
         }
+        // The lap file beside a lap's telemetry.
+        ("GET", ["file", _, "lap"]) => match crate::kinds::lap_file(&lib.open_path(id(1).unwrap_or(-1))?.0) {
+            Some(p) => {
+                let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                Ok(Answer { status: 200, body: Body::File(p, name) })
+            }
+            None => not_found(),
+        },
+        ("POST", ["bookmarks"]) => {
+            #[derive(Deserialize, Default)]
+            #[serde(default)]
+            struct B {
+                ids: Vec<i64>,
+                /// Metres along the course; left out: only read.
+                at: Option<Vec<f64>>,
+            }
+            let b: B = body(req)?;
+            if let Some(at) = &b.at {
+                if at.len() > 500 || at.iter().any(|m| !m.is_finite()) {
+                    return Err(anyhow!("too many bookmarks, or none a place"));
+                }
+                db::set_bookmarks(&mut *lib.writer()?, &b.ids, at)?;
+            }
+            ok(json!({ "at": db::bookmarks(&*lib.reader()?, &b.ids)? }))
+        }
         ("POST", ["open"]) => {
             let ids: Ids = body(req)?;
             let ids = ids.resolve(lib)?;
@@ -202,7 +227,7 @@ fn route(lib: &Arc<Library>, method: &str, path: &str, query: &[(String, String)
                 let (p, name) = lib.open_path(r.id)?;
                 let size = std::fs::metadata(&p).map(|m| m.len()).ok();
                 match size {
-                    Some(size) => out.push(json!({ "id": r.id, "name": name, "size": size, "kind": r.kind, "format": r.format, "game": r.game, "map": r.map })),
+                    Some(size) => out.push(json!({ "id": r.id, "name": name, "size": size, "kind": r.kind, "format": r.format, "game": r.game, "map": r.map, "lapFile": r.format == "lap" && crate::kinds::lap_file(&p).is_some() })),
                     None => not.push(json!({ "id": r.id, "name": r.name, "kind": r.kind, "missing": true })),
                 }
             }

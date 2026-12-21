@@ -60,6 +60,7 @@ What the viewer keeps in your browser (`localStorage`) between visits. Nothing o
 | `heat3d.notes.book` |  | `src/notes/store.ts` |
 | `heat3d.overlayCore` |  | `src/match/overlayCore.ts` |
 | `heat3d.palette.recent` | the last commands run from the command palette | `src/ui/shell/CommandPalette.tsx` |
+| `heat3d.race.marks` | the bookmarks set on race courses, per course | `src/race/marks.ts` |
 | `heat3d.replay` | replay labels, tactical display, 2D map, charts, head-up display, look, buildings, follow camera | `src/state/replayStore.ts` |
 | `heat3d.rounds` |  | `src/state/roundStore.ts` |
 | `heat3d.savedViews` |  | `src/state/savedViews.ts` |

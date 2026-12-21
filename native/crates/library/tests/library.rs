@@ -342,3 +342,44 @@ fn a_hundred_thousand_items_answer_fast() {
     // Debug builds on a shared machine: generous; release answers in a fraction.
     assert!(list_ms < 2000 && facet_ms < 8000 && search_ms < 2000 && dupes_ms < 4000);
 }
+
+/// Laps stand in the catalogue with their course, bring the lap file beside their telemetry, and keep the bookmarks set on them.
+#[test]
+fn laps_keep_their_bookmarks() {
+    let t = tempfile::tempdir().unwrap();
+    let files = t.path().join("files");
+    let course = files.join("Test Course (course_1_2_to_3_4)").join("Test car");
+    write(&course.join("lap_0001.json"), b"{}");
+    write(&course.join("lap_0001.json.tele.gz"), b"gz");
+    write(&course.join("lap_0002.json.tele.gz"), b"gz 2");
+    write(&files.join("car_oval.ibt"), b"ibt");
+    let lib = Arc::new(Library::open(&t.path().join("data")).unwrap());
+    let root = lib.add_root(&files, false).unwrap();
+    scan::scan_root(&lib, root, &files).unwrap();
+    let (a, b, i) = (find(&lib, "lap_0001.json.tele.gz"), find(&lib, "lap_0002.json.tele.gz"), find(&lib, "car_oval.ibt"));
+    let d = detail(&lib, a);
+    assert_eq!((d["game"].as_str(), d["map"].as_str(), d["title"].as_str()), (Some("forza"), Some("Test Course"), Some("lap_0001")));
+    assert_eq!(detail(&lib, i)["game"], "iracing");
+    assert_eq!(lib.reader().unwrap().query_row("SELECT count(*) FROM items", [], |r| r.get::<_, i64>(0)).unwrap(), 3);
+
+    let (_, open) = call(&lib, "POST", "open", "", json!({ "ids": [a, b, i] }));
+    let has: Vec<_> = open["files"].as_array().unwrap().iter().map(|f| (f["id"].as_i64().unwrap(), f["lapFile"] == true)).collect();
+    for want in [(a, true), (b, false), (i, false)] {
+        assert!(has.contains(&want), "{has:?}");
+    }
+    assert_eq!(call(&lib, "GET", &format!("file/{a}/lap"), "", Value::Null).1["name"], "lap_0001.json");
+    assert_eq!(call(&lib, "GET", &format!("file/{b}/lap"), "", Value::Null).0, 404);
+    assert_eq!(call(&lib, "GET", &format!("file/{i}/lap"), "", Value::Null).0, 404);
+
+    // One list each, in place of the last; several laps opened together bring all of theirs, each place once.
+    let marks = |ids: &[i64], at: Value| call(&lib, "POST", "bookmarks", "", json!({ "ids": ids, "at": at })).1["at"].clone();
+    marks(&[a], json!([120.5, 900.0]));
+    marks(&[a, b], json!([120.5, 700.0]));
+    marks(&[b], json!([700.0, 50.0]));
+    assert_eq!(marks(&[a, b, i], Value::Null), json!([50.0, 120.5, 700.0]));
+    assert_eq!(detail(&lib, a)["links"].as_array().unwrap().len(), 1);
+    marks(&[a, b], json!([]));
+    assert_eq!(detail(&lib, a)["links"], json!([]));
+    // An item that is gone is passed over.
+    assert_eq!(marks(&[999_999], json!([1.0])), json!([]));
+}

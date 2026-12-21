@@ -3813,6 +3813,8 @@
   "docks.laps.add",
   "docks.laps.bookmarkTitle",
   "docks.laps.list",
+  "docks.laps.others",
+  "docks.laps.othersTitle",
   "docks.laps.position",
   "docks.laps.swap",
   "docks.list.everybody",

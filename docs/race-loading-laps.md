@@ -35,6 +35,10 @@ course: then the loaded laps are cleared first** (laps are compared one
 course at a time). Files that cannot be read are listed under the
 buttons, one line each; the others still load.
 
+## Bookmarks on the course
+
+In the new layout the flag in the race's time bar sets a bookmark where the cars are; the same place once more takes it away. The jump arrows go through them (**Bookmarks** in the list beside the arrows). They belong to the course, so they stay while you step through the laps, and they are there again the next time you load laps of it in this browser. Laps opened from the [Library](library.md) also keep them in their entry there: open the lap on another day, or in another browser with the same Library, and its bookmarks come along. Laps that do not name their course keep them for the visit only.
+
 ## File formats
 
 The format is told from the content, not the file name. In plain words:

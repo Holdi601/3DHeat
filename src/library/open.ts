@@ -15,9 +15,13 @@ import { useSessionStore } from '../session/store';
 import { useRaceStore } from '../state/raceStore';
 import { useStore } from '../state/store';
 import { forgetWaiting } from '../ui/shell/fullPage';
+import type { PickedFile } from '../data/filePick';
+import { marksFromLibrary } from '../race/marks';
+import { loadLapFiles } from '../ui/race/actions';
+import { runShortcut } from '../ui/shell/shortcuts';
 import { toast } from '../ui/shell/kit';
 import { takeFiles } from '../ui/panels/OpenData';
-import { fetchFiles, lib } from './api';
+import { fetchFiles, lib, type OpenFile } from './api';
 import { size } from './games';
 import { useLibrary } from './store';
 
@@ -105,7 +109,6 @@ export async function openItems(ids: number[], how: OpenHow = 'view'): Promise<v
 
 /** Opens items in this page's viewer. */
 export async function openHere(ids: number[], how: OpenHow): Promise<void> {
-  const set = useLibrary.getState().set;
   let r;
   try {
     r = await lib.open(ids);
@@ -118,25 +121,65 @@ export async function openHere(ids: number[], how: OpenHow): Promise<void> {
   const missing = r.skipped.filter((s) => s.missing);
   if (missing.length) toast(t('library.open.missing', { count: missing.length }), 'bad', 5000);
   if (!r.files.length) return;
-  const total = r.files.reduce((a, f) => a + f.size, 0);
-  set({ busy: t('library.open.fetching', { done: 0, count: r.files.length, size: size(total) }) });
-  let files: File[];
+  const laps = r.files.filter(isLap);
+  if (laps.length) r = { ...r, files: r.files.filter((f) => !isLap(f)) };
+  if (r.files.length && !(await openOthers(r.files, how))) return;
+  if (laps.length) await openLaps(laps);
+}
+
+/** A lap's telemetry: the race tab reads it, not the Source panel. */
+const isLap = (f: OpenFile) => f.format === 'ibt' || f.format === 'lap';
+
+/** Laps on the race tab, each with the lap file beside it, and the bookmarks kept with them. */
+async function openLaps(laps: OpenFile[]): Promise<void> {
+  const set = useLibrary.getState().set;
+  set({ busy: t('library.open.fetching', { done: 0, count: laps.length, size: size(laps.reduce((a, f) => a + f.size, 0)) }) });
+  const picked: PickedFile[] = [];
   try {
-    files = await fetchFiles(r.files, (done, count) => set({ busy: t('library.open.fetching', { done, count, size: size(total) }) }));
+    // One lap at a time under its own number: every car's folder has a first lap.
+    for (const f of laps) {
+      const both = await fetchFiles(f.lapFile ? [f, { ...f, name: f.name.replace(/\.tele\.gz$/i, ''), beside: true }] : [f]);
+      picked.push(...both.map((file) => ({ file, relativePath: `${f.id}/${file.name}` })));
+    }
   } catch (e) {
-    set({ busy: null });
     toast((e as Error).message, 'bad', 5000);
     return;
   } finally {
     set({ busy: null });
   }
-  remember(r.files.map((f) => f.id));
+  const ids = laps.map((f) => f.id);
+  remember(ids);
+  forgetWaiting();
+  useLibrary.getState().setOpen(false);
+  useRaceStore.getState().setTab('race');
+  await loadLapFiles(picked, () => {
+    runShortcut('frame');
+    void marksFromLibrary(ids);
+  });
+}
+
+/** Opens what the Source panel or the mass analysis reads; false when it could not. */
+async function openOthers(list: OpenFile[], how: OpenHow): Promise<boolean> {
+  const set = useLibrary.getState().set;
+  const total = list.reduce((a, f) => a + f.size, 0);
+  set({ busy: t('library.open.fetching', { done: 0, count: list.length, size: size(total) }) });
+  let files: File[];
+  try {
+    files = await fetchFiles(list, (done, count) => set({ busy: t('library.open.fetching', { done, count, size: size(total) }) }));
+  } catch (e) {
+    set({ busy: null });
+    toast((e as Error).message, 'bad', 5000);
+    return false;
+  } finally {
+    set({ busy: null });
+  }
+  remember(list.map((f) => f.id));
   if (how !== 'mass') forgetWaiting();
   useLibrary.getState().setOpen(false);
   if (how === 'mass') {
     const ok = await openMass(files.map((file) => ({ file, path: file.name })));
     if (ok) useMass.getState().set({ open: true });
-    return;
+    return ok;
   }
   if (how === 'heat') {
     useRaceStore.getState().setTab('heat');
@@ -144,6 +187,7 @@ export async function openHere(ids: number[], how: OpenHow): Promise<void> {
   }
   await takeFiles(files.map((file) => ({ file, relativePath: file.name })));
   if (how === 'session') useSessionStore.getState().setPanel(true);
+  return true;
 }
 
 /** A viewer window opened by the Library's window: the items in its address, once the page is up. */

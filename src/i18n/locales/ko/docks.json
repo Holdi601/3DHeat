@@ -462,5 +462,7 @@
   "docks.page.mapBrightness": "Map brightness",
   "docks.ghost.heat": "As heat",
   "docks.ghost.heatTitle": "Heatmap of the two rounds against each other: more in round {a} or in round {b}",
-  "docks.counted.rounds": "round {a} against round {b}"
+  "docks.counted.rounds": "round {a} against round {b}",
+  "docks.laps.others": "other drivers…",
+  "docks.laps.othersTitle": "Compare with another car's fastest lap"
 }

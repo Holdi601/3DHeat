@@ -63,7 +63,7 @@ The gear's **Layout** setting (also in the palette) switches between two arrange
 | Who the camera follows | The **Follow** settings | A chip at the top right of the view: the player before and the next, the camera on them, the one they are fighting, and stop |
 | Walls in the way | **Opacity** of the level | A button at the foot of the **Cut** bar: solid, glass, lines only |
 | A picture of the view | | **Picture** at the foot of the rail, or `Ctrl+C`: the view with its sentence and scale, in the clipboard or as a file |
-| Laps | The lap list | A row under the top bar in Race: the lap watched with its arrows, the lap it is set against with the time between them, swap, **Best** and **Lap before** |
+| Laps | The lap list | A row under the top bar in Race: the lap watched with its arrows, the lap it is set against with the time between them, swap, **Best**, **Lap before**, and **other drivers…** with every other car's fastest lap where more than one car is loaded |
 | `Space` | Flies up | Tapped it plays and pauses, held it flies up |
 | Notices (an update is ready) | Side panel | One line over the view |
 

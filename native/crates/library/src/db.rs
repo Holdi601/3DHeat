@@ -960,6 +960,37 @@ pub fn add_link(c: &Connection, items: &[i64], kind: &str, label: &str, target: 
     Ok(())
 }
 
+/// The bookmarks set on a lap's course, kept with the lap: one list, in place of the last; an empty one takes them away.
+pub fn set_bookmarks(c: &mut Connection, items: &[i64], at: &[f64]) -> Result<()> {
+    let tx = c.transaction()?;
+    let target = serde_json::to_string(at)?;
+    for i in items {
+        tx.execute("DELETE FROM links WHERE item = ?1 AND kind = 'bookmarks'", params![i])?;
+        if !at.is_empty() {
+            tx.execute(
+                "INSERT INTO links(item, kind, label, target, created) SELECT id, 'bookmarks', ?2, ?3, ?4 FROM items WHERE id = ?1",
+                params![i, at.len().to_string(), target, now_ms()],
+            )?;
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// The bookmarks kept with any of these items, in the order they are driven.
+pub fn bookmarks(c: &Connection, items: &[i64]) -> Result<Vec<f64>> {
+    let mut all = Vec::new();
+    let mut st = c.prepare_cached("SELECT target FROM links WHERE item = ?1 AND kind = 'bookmarks'")?;
+    for i in items {
+        if let Some(t) = st.query_row(params![i], |r| r.get::<_, String>(0)).optional()? {
+            all.extend(serde_json::from_str::<Vec<f64>>(&t).unwrap_or_default());
+        }
+    }
+    all.sort_by(f64::total_cmp);
+    all.dedup();
+    Ok(all)
+}
+
 /// Links converted items to the replays they were made from (same game and
 /// match name, or the replay's name in the match's) and sets each replay's state.
 pub fn relink(c: &Connection, installed: &dyn Fn(&str, Option<&str>) -> Option<bool>) -> Result<()> {

@@ -462,5 +462,7 @@
   "docks.page.mapBrightness": "Helligkeit der Karte",
   "docks.ghost.heat": "Als Heat",
   "docks.ghost.heatTitle": "Heatmap der beiden Runden gegeneinander: mehr in Runde {a} oder in Runde {b}",
-  "docks.counted.rounds": "Runde {a} gegen Runde {b}"
+  "docks.counted.rounds": "Runde {a} gegen Runde {b}",
+  "docks.laps.others": "andere Autos…",
+  "docks.laps.othersTitle": "Mit der schnellsten Runde eines anderen Autos vergleichen"
 }

@@ -258,6 +258,8 @@ export const lib = {
   setSettings: (s: Settings) => call('PUT', 'settings', s),
   move: (ids: number[]) => call<{ moved: number; failed: Array<{ id: number; error: string }>; to: string }>('POST', 'move', { ids }),
   open: (ids: number[]) => call<{ files: OpenFile[]; skipped: Array<{ id: number; name: string; kind: string; conv?: Conv | null; missing?: boolean }> }>('POST', 'open', { ids }),
+  /** The bookmarks (metres along the course) kept with these laps; `at` puts one list in place of theirs. */
+  bookmarks: (ids: number[], at?: number[]) => call<{ at: number[] }>('POST', 'bookmarks', { ids, at }),
   link: (ids: number[], kind: 'session' | 'analysis' | 'note' | 'shared', label: string, target = '') => call('POST', 'links', { ids, kind, label, target }),
 };
 
@@ -267,6 +269,8 @@ export interface OpenFile {
   size: number;
   kind: Kind;
   format?: string;
+  /** A lap's telemetry with its lap file beside it. */
+  lapFile?: boolean;
 }
 
 export interface Settings {
@@ -356,7 +360,7 @@ void where().then((w) => (thumbBase = w.url));
  * answer also carries the core's token for the file, so the core reads it in
  * place and the page's copy is only a fallback.
  */
-export async function fetchFiles(files: OpenFile[], progress?: (done: number, total: number, bytes: number) => void, signal?: AbortSignal): Promise<File[]> {
+export async function fetchFiles(files: Array<OpenFile & { beside?: boolean }>, progress?: (done: number, total: number, bytes: number) => void, signal?: AbortSignal): Promise<File[]> {
   const w = await where();
   const headers: Record<string, string> = { 'x-heat3d-library': '1' };
   if (w.key) headers['x-heat3d-key'] = w.key;
@@ -368,7 +372,7 @@ export async function fetchFiles(files: OpenFile[], progress?: (done: number, to
     for (;;) {
       const f = queue.shift();
       if (!f) return;
-      const res = await fetch(`${w.url}/file/${f.id}`, { headers, signal });
+      const res = await fetch(`${w.url}/file/${f.id}${f.beside ? '/lap' : ''}`, { headers, signal });
       if (!res.ok) throw new LibraryError(`${f.name}: ${res.status === 410 ? 'not there now (its drive offline?)' : `HTTP ${res.status}`}`, res.status);
       const blob = await res.blob();
       const file = new File([blob], f.name, { type: blob.type });
