@@ -2317,9 +2317,18 @@ html.native-viewport .stage {
   background-color: var(--bg);
 }
 
+/* Unit models that could not be read (ui/panels/UnitModels.tsx): under the level chip when both show. */
+.auto-level + .auto-level {
+  top: 86px;
+}
+
 /* Heat from tiles (render/heatTiles/tileHeat.ts): under the level chip when both show. */
 .auto-level + .tile-heat-status {
   top: 86px;
+}
+
+.auto-level + .auto-level + .tile-heat-status {
+  top: 112px;
 }
 
 /* The figure overlay's build (ui/replay/FigureOverlay.tsx): under the level chip when both show. */

@@ -8,7 +8,7 @@
  */
 
 import { CATALOG, figurePackReady, installSessionPacks } from "./catalog";
-import { dropPackData, loadPackFigures, packFigureData, packFigureFailure, packFigureLoaded, packStandIn, setPackDataRoom, setSharedFigureSource, WORKER_DATA_ROOM } from "./figurepack";
+import { dropPackData, loadPackFigures, packFigureData, packFigureFailure, packFigureLoaded, packFigureReason, packStandIn, setPackDataRoom, setSharedFigureSource, WORKER_DATA_ROOM } from "./figurepack";
 import { buildMeshFine, finestDeferred } from "./meshfig";
 import { setSkinApp } from "./skinLayout";
 import { sharedFigureBytes } from "./sharedFigure";
@@ -187,7 +187,7 @@ async function answer(name: string, fineAsk: boolean): Promise<void> {
   }
   tries.delete(fineAsk ? `fine|${name}` : name);
   if (!entry || !packFigureLoaded(name)) {
-    post({ name, ...(fineAsk ? { finest: true } : {}), ...(entry ? { error: "no readable model on the server" } : {}) });
+    post({ name, ...(fineAsk ? { finest: true } : {}), ...(entry ? { error: `could not be read: ${packFigureReason(name)}` } : {}) });
     return;
   }
   try {
@@ -266,7 +266,7 @@ async function answerWhole(name: string): Promise<void> {
   try {
     const t = packFigureLoaded(name) ? CATALOG[name]?.build() : null;
     if (!t) {
-      post({ name, whole: true, error: "no readable model on the server" });
+      post({ name, whole: true, error: `could not be read: ${packFigureReason(name)}` });
       return;
     }
     const { coarse: _c, far: _f, fine: _n, ...plain } = t;

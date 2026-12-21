@@ -3,9 +3,10 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { ALIASES, CATALOG, FIGURES } from './catalog';
-import { installFigurePack, installFigurePackIndex, loadPackFigures, PACK_FETCHES_AT_ONCE, setPackDataRoom, packFigureData, packFigureFailure, packFigureLoaded, removeFigurePack, type FigurePack } from './figurepack';
+import { installFigurePack, installFigurePackIndex, loadPackFigures, PACK_FETCHES_AT_ONCE, setPackDataRoom, packFigureData, packFigureFailure, packFigureReason, packFigureLoaded, removeFigurePack, type FigurePack } from './figurepack';
 import { decodePackFigure, encodePackFigure, lodWords } from './figurepackBin';
 import { figureForName } from './match';
+import { syntheticGlb } from './syntheticGlb';
 import type { MeshFigureData } from './meshfig';
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url));
@@ -110,6 +111,27 @@ describe('the local figure pack', () => {
       // The same words as the development server's binary form gives.
       const same = decodePackFigure(encodePackFigure(boxFigure()))!;
       expect(packFigureData(name)!.lods.map((l) => Array.from(lodWords(l)))).toEqual(same.lods.map((l) => Array.from(lodWords(l))));
+    } finally {
+      removeFigurePack(CATALOG, FIGURES);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('says why a figure is not to be had, never a silent stand-in', async () => {
+    const [refused, unread, absent] = ['tiger-i-e', 't-72b3', 'm1a2-sep'];
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.includes(absent)) return new Response(null, { status: 404 });
+      // A model of an unknown layout, as the app's window server sends it: its parts have names the reader does not know.
+      if (url.includes(refused)) return new Response(syntheticGlb({ limb: { lo: [0, 0, 0], hi: [1, 1, 1] } }).slice().buffer, { status: 200, headers: { 'content-type': 'model/gltf-binary' } });
+      return new Response(JSON.stringify({}), { status: 200, headers: { 'content-type': 'application/json' } });
+    });
+    try {
+      installFigurePackIndex(CATALOG, { version: 1, figures: { [refused]: 't', [unread]: 't', [absent]: 't' } }, FIGURES, ALIASES);
+      await loadPackFigures([refused, unread, absent]);
+      expect([refused, unread, absent].map(packFigureFailure)).toEqual(['gone', 'gone', 'gone']);
+      expect(packFigureReason(refused)).toBe('no geometry');
+      expect(packFigureReason(unread)).not.toBe('no data');
+      expect(packFigureReason(absent)).toBe('the server answered 404');
     } finally {
       removeFigurePack(CATALOG, FIGURES);
       vi.unstubAllGlobals();

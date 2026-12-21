@@ -218,8 +218,9 @@ export function vehicleKey(name: string): string {
 }
 
 /** The parts a pack model may have, by their name before any number (`turret.2`), in the order they are packed. */
-const PARTS = ['hull', 'aerial', 'gear', 'turret', 'gun', 'rotor'] as const;
-const PART_NAME = /^(hull|aerial|gear|turret|gun|rotor)(?:\.(\d+))?$/;
+// A person's (Siege's operators) are the body, the head and what it wears, all moved by the joints of `rig`.
+const PARTS = ['hull', 'body', 'head', 'headgear', 'aerial', 'gear', 'turret', 'gun', 'rotor'] as const;
+const PART_NAME = /^(hull|body|head|headgear|aerial|gear|turret|gun|rotor)(?:\.(\d+))?$/;
 
 /** The order parts are packed in: unnumbered first, then by number, a turret before its gun. */
 function partRank(name: string): [number, number] {

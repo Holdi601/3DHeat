@@ -7,7 +7,7 @@
  */
 
 import { CATALOG, figurePackReady, installSessionPacks } from './catalog';
-import { loadPackFigures, packFigureFailure, packFigurePending, setPackDataRoom, setSharedFigureSource, WORKER_DATA_ROOM } from './figurepack';
+import { loadPackFigures, packFigureFailure, packFigurePending, packFigureReason, setPackDataRoom, setSharedFigureSource, WORKER_DATA_ROOM } from './figurepack';
 import type { PackInstall } from './packWorker';
 import { sharedFigureBytes } from './sharedFigure';
 import { TemplateCache } from './kit';
@@ -28,8 +28,8 @@ export interface ModelAnswer {
   kind: string;
   /** null: the catalogue has no figure for the kind. */
   models: { full: ModelMesh; coarse: ModelMesh | null; far: ModelMesh | null; longest: number; air: boolean; farPx?: number; guns?: GunTable } | null;
-  /** The kind is a game model that could not be had (after `RETRY_S`): `models` are its stand-in figure's. */
-  standIn?: boolean;
+  /** The kind is a game model that could not be had (after `RETRY_S`), and why: `models` are its stand-in figure's. */
+  standIn?: string;
   error?: string;
   /** Milliseconds in the worker: its pack data fetched (and the packs waited for), its meshes built (probes: `kindModelsState`). */
   ms?: { fetch: number; build: number };
@@ -83,7 +83,7 @@ self.onmessage = async (e: MessageEvent<ModelAsk | PackInstall | ModelRoom>) => 
     await loadPackFigures([kind]);
   }
   fetched = performance.now();
-  const standIn = packFigurePending(kind);
+  const standIn = !packFigurePending(kind) ? '' : packFigureFailure(kind) === 'retry' ? 'no answer from the server' : packFigureReason(kind);
   try {
     const entry = CATALOG[kind];
     const t = entry ? templates.get(kind, entry.build) : null;

@@ -502,7 +502,7 @@ function take(e: MessageEvent<ModelAnswer>): void {
     job.failed = !!e.data.error;
     job.standIn = !!e.data.standIn;
     // Said where the unit models' line counts what could not be loaded (`figures/packModels.ts`).
-    if (job.standIn) noteStandIn(kind);
+    if (job.standIn) noteStandIn(kind, e.data.standIn!);
     job.done = true;
   }
   pump();

@@ -73,6 +73,7 @@ import { figureSkinBytes } from './render/figureSkins';
 import { figureShapeBytes } from './figures/meshBudget';
 import { poseStore } from './figures/poseStore';
 import { AutoLevelChip, useAutoLevel } from './ui/panels/autoLevel';
+import { UnitModelsFailed } from './ui/panels/UnitModels';
 import { LiveCard } from './ui/live/LiveCard';
 import { setLiveEngine } from './live/live';
 import { tacticsGameFor } from './tactics/games';
@@ -769,6 +770,7 @@ export function App() {
               {!dataset && !pendingPick && !tileHeat && !watching && <StartScreen />}
               <LoadCard />
               <AutoLevelChip />
+              <UnitModelsFailed />
               <LiveCard />
               <TileHeatStatus />
               <OverlayBuildStatus />

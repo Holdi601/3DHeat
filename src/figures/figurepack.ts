@@ -137,6 +137,8 @@ function trimData(now: number = performance.now(), room = dataRoom): void {
  */
 export type PackFetchFailure = 'retry' | 'gone';
 const failedAt = new Map<string, PackFetchFailure>();
+/** Why a figure is 'gone', in the reader's or the server's words, by the same key (`packFigureReason`). */
+const goneFor = new Map<string, string>();
 const source = (name: string): string | undefined => {
   const ix = indexed.get(name);
   return ix ? `${ix.at}?v=${ix.tag}` : undefined;
@@ -684,6 +686,11 @@ export function packFigureFailure(name: string): PackFetchFailure | undefined {
   return key === undefined ? undefined : failedAt.get(key);
 }
 
+/** What a 'gone' figure's file or server said, for the log and the note on the page: a stand-in is never drawn without it. */
+export function packFigureReason(name: string): string {
+  return goneFor.get(source(name) ?? '') ?? 'no data';
+}
+
 /** A pack figure's data, once fetched (`loadPackFigures`); undefined before, or for a figure of no pack. */
 export function packFigureData(name: string): MeshFigureData | undefined {
   return dataOf(name);
@@ -749,11 +756,15 @@ function withSkinAt(m: MeshFigureData, at: string, tag: string): MeshFigureData 
 
 /** A pack figure's data, or why there is none (`PackFetchFailure`). */
 async function fetchPackFigure(at: string, tag: string): Promise<MeshFigureData | PackFetchFailure> {
+  const gone = (why: string): 'gone' => {
+    goneFor.set(`${at}?v=${tag}`, why);
+    return 'gone';
+  };
   if (/^shared(-figure)?:/.test(at)) {
     try {
       const bytes = sharedFigure ? await sharedFigure(at) : null;
       const m = bytes ? decodePackFigure(bytes) : null;
-      return m && valid(m) ? withSkinAt(m, at, tag) : bytes ? 'gone' : 'retry';
+      return m && valid(m) ? withSkinAt(m, at, tag) : bytes ? gone('the shared figure is not one') : 'retry';
     } catch {
       return 'retry';
     }
@@ -773,7 +784,7 @@ async function fetchPackFigure(at: string, tag: string): Promise<MeshFigureData 
       const r = await fetch(`${at}?v=${encodeURIComponent(tag)}`, { signal: abort.signal });
       last = performance.now();
       // Not there, or not allowed: asking again changes nothing. A busy or failing server: later.
-      if (!r.ok) return r.status >= 500 || r.status === 408 || r.status === 429 ? 'retry' : 'gone';
+      if (!r.ok) return r.status >= 500 || r.status === 408 || r.status === 429 ? 'retry' : gone(`the server answered ${r.status}`);
       const bytes = await bodyOf(r, () => {
         // A part came: the watch starts again from now.
         last = performance.now();
@@ -791,10 +802,10 @@ async function fetchPackFigure(at: string, tag: string): Promise<MeshFigureData 
           const scale = Number(r.headers.get('x-heat3d-scale'));
           m = decodePackFigure(encodePackFigure(figureFromModelGlb(bytes, scale > 0 ? scale : 1)));
         } else m = decodePackFigure(bytes);
-      } catch {
-        m = null;
+      } catch (e) {
+        return gone(e instanceof Error ? e.message : String(e));
       }
-      return valid(m) ? withSkinAt(m, at, tag) : 'gone';
+      return valid(m) ? withSkinAt(m, at, tag) : gone('not a figure');
     } catch {
       return 'retry';
     } finally {
@@ -912,6 +923,7 @@ export function removeFigurePack<E extends Entry>(catalog: Record<string, E>, bu
   usedAt.clear();
   fetching.clear();
   failedAt.clear();
+  goneFor.clear();
   version++;
 }
 

@@ -33,8 +33,8 @@ const answers = new Map<string, () => void>();
 const pending = new Set<string>();
 /** Figures whose fetch failed on its way and is being tried again (`PackAnswer.retrying`): still loading. */
 const retrying = new Set<string>();
-/** Figures the worker could not have (no readable model, or it failed to build): drawn as their stand-ins. */
-const failed = new Set<string>();
+/** Figures the worker could not have (no readable model, or it failed to build), and why: drawn as their stand-ins. */
+const failed = new Map<string, string>();
 const listeners = new Set<() => void>();
 let stateStamp = 0;
 const changed = (): void => {
@@ -54,10 +54,10 @@ export function packModelsStamp(): number {
 }
 
 /** A game model the GPU tracks' model worker could not have (`render/gpuTracks/store.ts`): drawn as its stand-in. */
-export function noteStandIn(name: string): void {
+export function noteStandIn(name: string, why: string): void {
   if (failed.has(name)) return;
-  console.warn(`pack figure ${name}: could not be loaded, drawn as a simple figure`);
-  failed.add(name);
+  console.warn(`pack figure ${name}: could not be read: ${why}, drawn as a simple figure`);
+  failed.set(name, why);
   changed();
 }
 
@@ -67,6 +67,13 @@ export function noteStandIn(name: string): void {
  */
 export function packModelsStatus(): { loading: number; retrying: number; failed: number } {
   return { loading: pending.size, retrying: retrying.size, failed: failed.size };
+}
+
+/** Why, for each reason how many figures and the first few of them (the note on the page, `UnitModelsFailed`). */
+export function packModelsFailures(): string[] {
+  const by = new Map<string, string[]>();
+  for (const [name, why] of failed) by.set(why, [...(by.get(why) ?? []), name.slice(name.indexOf('@model:') < 0 ? 0 : name.indexOf('@model:') + 7)]);
+  return [...by].map(([why, names]) => `${names.length}: ${why} (${names.slice(0, 3).join(', ')}${names.length > 3 ? ', ...' : ''})`);
 }
 
 /**
@@ -308,7 +315,7 @@ function adopt(a: PackAnswer): void {
       packFigureArrived();
     }, REFUSED_RETRY_MS);
     // Nothing to draw it as but its stand-in (no model, or none for this name): counted as such when it had one.
-    if (a.error) failed.add(a.name);
+    if (a.error) failed.set(a.name, a.error);
     pending.delete(a.name);
     done?.();
     changed();
@@ -430,6 +437,10 @@ export function releaseFigures(): void {
   modelLru.clear();
   fineLru.clear();
   wholes.clear();
+  // What the next data asks for and cannot have is said anew.
+  for (const name of failed.keys()) asked.delete(name);
+  failed.clear();
+  changed();
   for (const w of [worker, builder]) w?.postMessage({ release: true });
 }
 

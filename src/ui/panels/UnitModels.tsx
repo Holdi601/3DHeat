@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { int, t } from '../../i18n';
 import { useStore } from '../../state/store';
 import { currentCatalogSelection, useCatalogSelection, usePacksReady } from '../../state/catalogSelection';
@@ -6,7 +6,7 @@ import { figurePackReady } from '../../figures/catalog';
 import { modelPackIndexStamp, packGames } from '../../figures/figurepack';
 import { FIGURES_ONLY, OTHER_DATA, useModelChoice } from '../../figures/modelChoice';
 import { modelUse } from '../../figures/modelUse';
-import { onPackModelsChange, packModelsStamp, packModelsStatus } from '../../figures/packModels';
+import { onPackModelsChange, packModelsFailures, packModelsStamp, packModelsStatus } from '../../figures/packModels';
 import { folderGameName } from '../../data/mapNames';
 import { useMemberRoom, useRoom } from '../../session/room';
 import { useSessionStore } from '../../session/store';
@@ -168,6 +168,28 @@ export function UnitModels({ game: fallback = '' }: { game?: string }) {
       )}
       {following && <div className="hint">{t('catalog.models.hostPicks')}</div>}
       {value && value !== FIGURES_ONLY && <div className="hint">{t('catalog.models.otherHint', { game: folderGameName(value) })}</div>}
+    </div>
+  );
+}
+
+/**
+ * Over the view: the loaded data's game models that could not be read, how many, until it is read (the reasons as its
+ * tooltip and in the log). A pack nobody can read once looked like one that was not there: its units were simply
+ * drawn as simple figures.
+ */
+export function UnitModelsFailed() {
+  useSyncExternalStore(onPackModelsChange, packModelsStamp);
+  const hasData = useStore((s) => !!s.dataset);
+  const [seen, setSeen] = useState(0);
+  const { failed } = packModelsStatus();
+  if (!hasData || failed <= seen) return null;
+  return (
+    <div className="auto-level auto-level-error" role="status" data-testid="unit-models-failed" title={packModelsFailures().join('\n')}>
+      {`${t('catalog.models.label')}: ${t('catalog.models.failed', { count: int(failed) })}`}
+      {' · '}
+      <button type="button" className="link" onClick={() => setSeen(failed)}>
+        {t('app.autoLevel.dismiss')}
+      </button>
     </div>
   );
 }
