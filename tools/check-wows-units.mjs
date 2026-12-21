@@ -200,6 +200,18 @@ function diffNear(a, b, r) {
   });
 }
 
+/** The frame once two a second apart are the same: a model still on its way would count as what a switch took away. */
+async function settled(page, t, eye, at, points) {
+  let last = await frame(page, t, eye, at, [], points);
+  for (let i = 0; i < 20; i++) {
+    await page.waitForTimeout(1000);
+    const now = await frame(page, t, eye, at, [], points);
+    if (last && now && diffNear(now, last, 40).every((n) => n <= NOISE)) return now;
+    last = now;
+  }
+  return last;
+}
+
 for (const backend of backends) {
   for (const path of ['cpu', 'gpu']) {
     const { browser, page } = await open(backend, `&gputracks=${path === 'gpu' ? 1 : 0}`);
@@ -221,9 +233,7 @@ for (const backend of backends) {
       const got = {};
       for (const [k, v] of Object.entries(views)) {
         // Once first, for what streams in when first in view (a model, its textures).
-        await frame(page, 17, v.eye, v.at, [], [v.pt]);
-        await page.waitForTimeout(1500);
-        const all = await frame(page, 17, v.eye, v.at, [], [v.pt]);
+        const all = await settled(page, 17, v.eye, v.at, [v.pt]);
         if (opt('shot')) await page.screenshot({ path: `${opt('shot')}/units-${backend}-${path}-${k}.png` });
         const noAir = await frame(page, 17, v.eye, v.at, ['dive_bomber'], [v.pt]);
         const noTorp = await frame(page, 17, v.eye, v.at, ['torpedo'], [v.pt]);
@@ -257,9 +267,7 @@ for (const backend of backends) {
         const y = Math.min(27, 3 * (t - 10)) + 2;
         const eye = [x - 1, y + 5, 0.01];
         const p = [[x, y, 0], [x - 0.85, y - 0.2, 1.15], [x - 0.85, y - 0.2, -1.15]];
-        await frame(page, t, eye, [x, y, 0], [], p);
-        await page.waitForTimeout(500);
-        const on = await frame(page, t, eye, [x, y, 0], [], p);
+        const on = await settled(page, t, eye, [x, y, 0], p);
         if (opt('shot')) await page.screenshot({ path: `${opt('shot')}/units-${backend}-${path}-planes-${t}.png` });
         const off = await frame(page, t, eye, [x, y, 0], ['dive_bomber'], p);
         return on && off ? diffNear(on, off, 45) : [-1, -1, -1];

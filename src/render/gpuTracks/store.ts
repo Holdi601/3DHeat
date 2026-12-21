@@ -49,6 +49,7 @@ import { CATALOG } from '../../figures/catalog';
 import { endsOf, holdAfterKeys } from '../../data/despawn';
 import { FRESH, sliceBudget, sliced, WAIT, type SliceJob } from '../../data/slices';
 import type { ModelAnswer } from '../../figures/modelWorker';
+import { receivedMesh, type ModelMesh } from '../../figures/modelMesh';
 import { deadInSpan, deathsOf, lastDeadSpan, packDeadSpan } from '../../data/deaths';
 import { aimSteps, type AimNow } from '../../figures/aim';
 import { gearColumns, gearUpKeys } from '../../figures/gearstate';
@@ -266,7 +267,7 @@ function kindModels(kind: string): { done: boolean; value: KindModels | null; fa
         const job = kindJobs.get(e.data.kind);
         if (!job) return;
         const m = e.data.models;
-        const adopt = (x: { data: Float32Array; count: number; skin?: FigureMesh['skin']; guns?: boolean } | null): FigureMesh | null => (x ? { id: workerMeshId++, data: x.data, count: x.count, ...(x.skin ? { skin: x.skin } : {}), ...(x.guns ? { guns: true } : {}) } : null);
+        const adopt = (x: ModelMesh | null): FigureMesh | null => (x ? receivedMesh(x, workerMeshId++) : null);
         job.value = m ? { full: adopt(m.full)!, coarse: adopt(m.coarse), far: adopt(m.far), longest: m.longest, air: m.air, farPx: m.farPx ?? 0, guns: m.guns ?? null } : null;
         // On their way to the GPU while the tracks are still being built, a slice a frame (`figures/residency.ts`).
         if (job.value) {

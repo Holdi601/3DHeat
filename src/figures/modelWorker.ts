@@ -11,18 +11,10 @@ import { loadPackFigures, packFigureFailure, packFigurePending } from './figurep
 import { TemplateCache } from './kit';
 import { meshOf, type FigureMesh } from './instances';
 import { gunTable, type GunTable } from './mounts';
+import { sentMesh, type ModelMesh } from './modelMesh';
 
 export interface ModelAsk {
   kind: string;
-}
-
-export interface ModelMesh {
-  data: Float32Array;
-  count: number;
-  /** The mesh's atlas (`FigureMesh.skin`). */
-  skin?: import('./skinLayout').SkinRef;
-  /** Its turrets' vertices name their gun (`FigureMesh.guns`). */
-  guns?: boolean;
 }
 
 export interface ModelAnswer {
@@ -38,7 +30,7 @@ export interface ModelAnswer {
 const RETRY_S = [2, 5, 10];
 
 const templates = new TemplateCache();
-const plain = (m: FigureMesh | null): ModelMesh | null => (m ? { data: m.data, count: m.count, ...(m.skin ? { skin: m.skin } : {}), ...(m.guns ? { guns: true } : {}) } : null);
+const plain = (m: FigureMesh | null): ModelMesh | null => (m ? sentMesh(m) : null);
 
 self.onmessage = async (e: MessageEvent<ModelAsk>) => {
   const kind = e.data.kind;

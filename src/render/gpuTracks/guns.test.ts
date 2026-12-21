@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../../state/types';
 import type { Joint, Template } from '../../figures/kit';
 import { GUN_AT, meshOf, MESH_STRIDE, NO_PITCH } from '../../figures/instances';
+import { receivedMesh, sentMesh } from '../../figures/modelMesh';
 import { gunKey, gunTable, mountsOf, SECONDARY_GUN, type Mounts } from '../../figures/mounts';
 import { figureWgsl } from '../figureShaders';
 import { gunFrom, gunWords } from './guns';
@@ -129,6 +130,14 @@ describe('a figure whose turrets name their guns', () => {
     expect(g.rests[1]).toBeCloseTo(Math.PI);
     const bare = ship(2);
     expect(gunTable({ ...bare, joints: bare.joints!.map(({ mount: _m, ...x }) => x as Joint) })).toBeNull();
+  });
+
+  it('comes from the model worker whole: its turrets\' parts with it, each still turned on its own', () => {
+    const m = meshOf(ship(2));
+    const { id, ...sent } = receivedMesh(sentMesh(m), 7);
+    const { id: _own, ...built } = m;
+    expect(id).toBe(7);
+    expect(sent).toEqual(built);
   });
 
   for (const turrets of [1, 2] as const)
