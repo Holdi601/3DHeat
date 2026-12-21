@@ -18,6 +18,7 @@ import { WRECK_BASE, WRECK_GAIN } from '../figures/wreck';
 import { AMBIENT, GROUND_COLOR, KNEE, SHEEN_BASE, SHEEN_COLOR, SHEEN_UP, SKY_COLOR, SUN_COLOR, SUN_DIR, UNLIT } from '../figures/light';
 import { SKIN_UV_STEPS } from '../figures/skinLayout';
 import { PAINT_WASH, TINT_CUT, WASH_GAIN, WASH_RANGE } from '../figures/tint';
+import { AIM_STEP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, TEAM_WASH } from '../figures/personRig';
 import { surfaceLightGlsl, surfaceLightWgsl } from './surfaceLight';
 
 /**
@@ -179,11 +180,14 @@ function glslLook(): string {
   return `
 vec3 lookColour(vec3 own, vec3 team, float tw) {
   vec3 base = own;
-  if (tw > 1.5) {
+  float bits = floor(tw);
+  if (bits > 1.5) {
     float k = clamp(dot(own, vec3(0.299, 0.587, 0.114)) * ${f(WASH_GAIN)}, ${f(WASH_RANGE[0])}, ${f(WASH_RANGE[1])});
-    base = mix(own, min(team * k, vec3(1.0)), ${f(PAINT_WASH)});
+    // A fraction on the word: how much of the team's colour (a person's team colour strength, personRig.ts).
+    float wa = tw - bits > 0.004 ? tw - bits : ${f(PAINT_WASH)};
+    base = mix(own, min(team * k, vec3(1.0)), wa);
   }
-  if (mod(tw, 2.0) > 0.5) base = team * base;
+  if (mod(bits, 2.0) > 0.5) base = team * base;
   return base;
 }`;
 }
@@ -192,11 +196,14 @@ function wgslLook(): string {
   return `
 fn lookColour(own : vec3<f32>, team : vec3<f32>, tw : f32) -> vec3<f32> {
   var base = own;
-  if (tw > 1.5) {
+  let bits = floor(tw);
+  if (bits > 1.5) {
     let k = clamp(dot(own, vec3<f32>(0.299, 0.587, 0.114)) * ${f(WASH_GAIN)}, ${f(WASH_RANGE[0])}, ${f(WASH_RANGE[1])});
-    base = mix(own, min(team * k, vec3<f32>(1.0)), vec3<f32>(${f(PAINT_WASH)}));
+    // A fraction on the word: how much of the team's colour (a person's team colour strength, personRig.ts).
+    let wa = select(${f(PAINT_WASH)}, tw - bits, tw - bits > 0.004);
+    base = mix(own, min(team * k, vec3<f32>(1.0)), vec3<f32>(wa));
   }
-  if (tw - 2.0 * floor(tw * 0.5) > 0.5) { base = team * base; }
+  if (bits - 2.0 * floor(bits * 0.5) > 0.5) { base = team * base; }
   return base;
 }`;
 }
@@ -288,11 +295,271 @@ ${
 `;
 }
 
+/** A person's limb (`personRig.ts` `personArticulate`): the gait word A (yaw slot), the pose word B (elevation slot). GLSL ES 3.0. */
+function glslPerson(): string {
+  return `
+vec3 personLegAt(float psi, float beta, float S, float lift, float R, float L) {
+  if (psi < beta) {
+    float xf = beta * S * 0.5 - S * psi;
+    return vec3(xf, 0.0, sqrt(max(R * R - xf * xf, 0.0)));
+  }
+  float u = (psi - beta) / (1.0 - beta);
+  float m = -S * (1.0 - beta);
+  float u2 = u * u;
+  float u3 = u2 * u;
+  float xf = (2.0 * u3 - 3.0 * u2 + 1.0) * (-beta * S * 0.5) + (u3 - 2.0 * u2 + u) * m + (3.0 * u2 - 2.0 * u3) * (beta * S * 0.5) + (u3 - u2) * m;
+  float su = sin(${f(Math.PI)} * u);
+  return vec3(xf, lift * su, sqrt(max(R * R - xf * xf, 0.0)) + 0.3 * L * su);
+}
+vec3 personRotZ(vec3 o, vec2 c, float a, float w, bool point) {
+  if (w <= 0.0) return o;
+  vec2 cc = point ? c : vec2(0.0);
+  vec2 d = o.xy - cc;
+  float cs = cos(a);
+  float sn = sin(a);
+  vec2 r = vec2(d.x * cs - d.y * sn, d.x * sn + d.y * cs) + cc;
+  return vec3(mix(o.xy, r, w), o.z);
+}
+vec3 personRotX(vec3 o, vec2 c, float a, float w, bool point) {
+  if (w <= 0.0) return o;
+  vec2 cc = point ? c : vec2(0.0);
+  vec2 d = o.yz - cc;
+  float cs = cos(a);
+  float sn = sin(a);
+  vec2 r = vec2(d.x * cs - d.y * sn, d.x * sn + d.y * cs) + cc;
+  return vec3(o.x, mix(o.yz, r, w));
+}
+float personTint(float tw, float B) {
+  if (B < ${f(POSE_MARK - 0.5)}) return tw;
+  uint t = uint(B + 0.5) & 3u;
+  if (t == 3u || mod(floor(tw), 2.0) > 0.5) return tw;
+  if (t == 0u) return 0.0;
+  return 2.0 + (t == 1u ? ${f(TEAM_WASH[1])} : ${f(TEAM_WASH[2])});
+}
+vec3 personPose(vec3 p0, float A, float B, bool point) {
+  // No words (a renderer pass that knows nothing of people): as built.
+  if (A < ${f(GAIT_MARK - 0.5)} && B < ${f(POSE_MARK - 0.5)}) return p0;
+  vec3 P = aArt0.yzw;
+  vec3 Q = aArt1.xyz;
+  float limb = floor(aArt1.w + 0.0005);
+  float wQ = clamp((aArt1.w - limb) / 0.99, 0.0, 1.0);
+  float wP = aArt2.x;
+  float L = max(floor(-aArt2.y) / 1000.0, 0.05);
+  float a0 = A > ${f(GAIT_MARK - 0.5)} ? A - ${f(GAIT_MARK)} : 0.0;
+  float ai = floor(a0);
+  float phase = a0 - ai;
+  float v = mod(ai, 256.0) / ${f(SPEED_STEPS)};
+  float crouch = floor(ai / 256.0) / 7.0;
+  float lean = 0.0;
+  float aim = 0.0;
+  float pr = 0.0;
+  int act = 0;
+  if (B > ${f(POSE_MARK - 0.5)}) {
+    uint b = uint(B + 0.5) - ${POSE_MARK}u;
+    lean = float((b >> 2u) & 31u) / 15.0 - 1.0;
+    aim = (float((b >> 7u) & 63u) - 31.0) * ${f(AIM_STEP)};
+    act = int((b >> 13u) & 7u);
+    pr = float((b >> 16u) & 15u) / 15.0;
+  }
+  float vn = v / L;
+  float run = smoothstep(1.8, 3.6, vn);
+  float S = v > 0.0 ? L * (1.0 + 0.43 * max(vn, 0.5)) * min(1.0, vn / 0.5) : 0.0;
+  float beta = 0.62 - 0.24 * run;
+  float lift = L * (0.1 + 0.18 * run) * min(1.0, vn / 0.5);
+  float R = 0.995 * L;
+  vec3 fl = personLegAt(phase, beta, S, lift, R, L);
+  vec3 fr = personLegAt(fract(phase + 0.5), beta, S, lift, R, L);
+  if (act == 3) crouch = max(crouch, pr);
+  if (act == 4) {
+    fl = vec3(0.0, pr * 0.35 * L, L);
+    fr = fl;
+  }
+  float hipY = min(R, min(fl.z, fr.z)) - crouch * 0.38 * L;
+  bool armed = abs(limb - 1.0) < 0.5;
+  float half_ = clamp(0.5 * aim, -0.6, 0.6);
+  float tau = (armed ? half_ : 0.0) - crouch * 0.35 + 0.012 * sin(1.9 * uSpinTime + 6.283 * phase);
+  float head = armed ? aim - half_ : clamp(0.7 * aim, -0.7, 0.7);
+  float roll = lean * ${f(PERSON_LEAN_MAX)};
+  float sp = sin(${f(Math.PI)} * pr);
+  if (act == 1) tau += 0.07 * (1.0 - pr);
+  if (act == 2) {
+    tau -= 0.3 * sp;
+    roll += 0.15 * sp;
+  }
+  if (act == 3) {
+    tau -= 0.45 * pr;
+    head -= 0.3 * pr;
+  }
+  vec3 o = p0;
+  if (limb > 1.5 && limb < 3.5) {
+    vec3 f = limb < 2.5 ? fl : fr;
+    float ty = f.y - hipY;
+    float d = clamp(length(vec2(f.x, ty)), 0.05 * L, R);
+    float la = max(0.02 * L, length(vec2(Q.x - P.x, P.y - Q.y)));
+    float lb = max(0.02 * L, L - (P.y - Q.y));
+    float th1 = atan(f.x, -ty) + acos(clamp((la * la + d * d - lb * lb) / (2.0 * la * d), -1.0, 1.0));
+    float K = acos(clamp((la * la + lb * lb - d * d) / (2.0 * la * lb), -1.0, 1.0));
+    float th2 = th1 - (${f(Math.PI)} - K);
+    float th1r = atan(Q.x - P.x, P.y - Q.y);
+    o = personRotZ(o, Q.xy, th2 - th1 + th1r, wQ, point);
+    o = personRotZ(o, P.xy, th1 - th1r, wP, point);
+  } else if (limb > 3.5 && limb < 5.5) {
+    float xo = limb < 4.5 ? fr.x : fl.x;
+    o = personRotZ(o, Q.xy, 0.12 + 0.9 * run, wQ, point);
+    o = personRotZ(o, P.xy, 0.9 * atan(xo, L) * (1.0 - 0.5 * crouch), wP, point);
+    o = personRotZ(o, vec2(0.0, 1.25 * L), tau, 1.0, point);
+    o = personRotX(o, vec2(1.25 * L, 0.0), roll, 1.0, point);
+  } else if (limb > 0.5) {
+    o = personRotZ(o, Q.xy, head, wQ, point);
+    o = personRotZ(o, P.xy, tau, wP, point);
+    o = personRotX(o, P.yz, roll, wP, point);
+  }
+  if (point) o.y += hipY - L;
+  if (act >= 5) {
+    float a = act == 5 ? 1.45 * pr : (act == 6 ? ${f(-Math.PI / 2)} * pr : ${f(Math.PI / 2)} * pr);
+    o = personRotZ(o, vec2(0.0), a, 1.0, point);
+    if (point) o.y += (act == 5 ? 0.12 : 0.16) * L * pr;
+  }
+  return o;
+}`;
+}
+
+/** `glslPerson` in WGSL. */
+function wgslPerson(): string {
+  return `
+fn personLegAt(psi : f32, beta : f32, S : f32, lift : f32, R : f32, L : f32) -> vec3<f32> {
+  if (psi < beta) {
+    let xf = beta * S * 0.5 - S * psi;
+    return vec3<f32>(xf, 0.0, sqrt(max(R * R - xf * xf, 0.0)));
+  }
+  let u = (psi - beta) / (1.0 - beta);
+  let m = -S * (1.0 - beta);
+  let u2 = u * u;
+  let u3 = u2 * u;
+  let xf = (2.0 * u3 - 3.0 * u2 + 1.0) * (-beta * S * 0.5) + (u3 - 2.0 * u2 + u) * m + (3.0 * u2 - 2.0 * u3) * (beta * S * 0.5) + (u3 - u2) * m;
+  let su = sin(${f(Math.PI)} * u);
+  return vec3<f32>(xf, lift * su, sqrt(max(R * R - xf * xf, 0.0)) + 0.3 * L * su);
+}
+fn personRotZ(o : vec3<f32>, c : vec2<f32>, a : f32, w : f32, point : bool) -> vec3<f32> {
+  if (w <= 0.0) { return o; }
+  let cc = select(vec2<f32>(0.0), c, point);
+  let d = o.xy - cc;
+  let cs = cos(a);
+  let sn = sin(a);
+  let r = vec2<f32>(d.x * cs - d.y * sn, d.x * sn + d.y * cs) + cc;
+  return vec3<f32>(mix(o.xy, r, vec2<f32>(w)), o.z);
+}
+fn personRotX(o : vec3<f32>, c : vec2<f32>, a : f32, w : f32, point : bool) -> vec3<f32> {
+  if (w <= 0.0) { return o; }
+  let cc = select(vec2<f32>(0.0), c, point);
+  let d = o.yz - cc;
+  let cs = cos(a);
+  let sn = sin(a);
+  let r = vec2<f32>(d.x * cs - d.y * sn, d.x * sn + d.y * cs) + cc;
+  return vec3<f32>(o.x, mix(o.yz, r, vec2<f32>(w)));
+}
+fn personTint(tw : f32, B : f32) -> f32 {
+  if (B < ${f(POSE_MARK - 0.5)}) { return tw; }
+  let t = u32(B + 0.5) & 3u;
+  let bits = floor(tw);
+  if (t == 3u || bits - 2.0 * floor(bits * 0.5) > 0.5) { return tw; }
+  if (t == 0u) { return 0.0; }
+  return 2.0 + select(${f(TEAM_WASH[2])}, ${f(TEAM_WASH[1])}, t == 1u);
+}
+fn personPose(p0 : vec3<f32>, A : f32, B : f32, point : bool, art0 : vec4<f32>, art1 : vec4<f32>, art2 : vec4<f32>) -> vec3<f32> {
+  // No words (a renderer pass that knows nothing of people): as built.
+  if (A < ${f(GAIT_MARK - 0.5)} && B < ${f(POSE_MARK - 0.5)}) { return p0; }
+  let P = art0.yzw;
+  let Q = art1.xyz;
+  let limb = floor(art1.w + 0.0005);
+  let wQ = clamp((art1.w - limb) / 0.99, 0.0, 1.0);
+  let wP = art2.x;
+  let L = max(floor(-art2.y) / 1000.0, 0.05);
+  let a0 = select(0.0, A - ${f(GAIT_MARK)}, A > ${f(GAIT_MARK - 0.5)});
+  let ai = floor(a0);
+  let phase = a0 - ai;
+  let v = (ai - 256.0 * floor(ai / 256.0)) / ${f(SPEED_STEPS)};
+  var crouch = floor(ai / 256.0) / 7.0;
+  var lean = 0.0;
+  var aim = 0.0;
+  var pr = 0.0;
+  var act = 0u;
+  if (B > ${f(POSE_MARK - 0.5)}) {
+    let b = u32(B + 0.5) - ${POSE_MARK}u;
+    lean = f32((b >> 2u) & 31u) / 15.0 - 1.0;
+    aim = (f32((b >> 7u) & 63u) - 31.0) * ${f(AIM_STEP)};
+    act = (b >> 13u) & 7u;
+    pr = f32((b >> 16u) & 15u) / 15.0;
+  }
+  let vn = v / L;
+  let run = smoothstep(1.8, 3.6, vn);
+  let S = select(0.0, L * (1.0 + 0.43 * max(vn, 0.5)) * min(1.0, vn / 0.5), v > 0.0);
+  let beta = 0.62 - 0.24 * run;
+  let lift = L * (0.1 + 0.18 * run) * min(1.0, vn / 0.5);
+  let R = 0.995 * L;
+  var fl = personLegAt(phase, beta, S, lift, R, L);
+  var fr = personLegAt(fract(phase + 0.5), beta, S, lift, R, L);
+  if (act == 3u) { crouch = max(crouch, pr); }
+  if (act == 4u) {
+    fl = vec3<f32>(0.0, pr * 0.35 * L, L);
+    fr = fl;
+  }
+  let hipY = min(R, min(fl.z, fr.z)) - crouch * 0.38 * L;
+  let armed = abs(limb - 1.0) < 0.5;
+  let half_ = clamp(0.5 * aim, -0.6, 0.6);
+  var tau = select(0.0, half_, armed) - crouch * 0.35 + 0.012 * sin(1.9 * u.camera.w + 6.283 * phase);
+  var head = select(clamp(0.7 * aim, -0.7, 0.7), aim - half_, armed);
+  var roll = lean * ${f(PERSON_LEAN_MAX)};
+  let sp = sin(${f(Math.PI)} * pr);
+  if (act == 1u) { tau = tau + 0.07 * (1.0 - pr); }
+  if (act == 2u) {
+    tau = tau - 0.3 * sp;
+    roll = roll + 0.15 * sp;
+  }
+  if (act == 3u) {
+    tau = tau - 0.45 * pr;
+    head = head - 0.3 * pr;
+  }
+  var o = p0;
+  if (limb > 1.5 && limb < 3.5) {
+    let f = select(fr, fl, limb < 2.5);
+    let ty = f.y - hipY;
+    let d = clamp(length(vec2<f32>(f.x, ty)), 0.05 * L, R);
+    let la = max(0.02 * L, length(vec2<f32>(Q.x - P.x, P.y - Q.y)));
+    let lb = max(0.02 * L, L - (P.y - Q.y));
+    let th1 = atan2(f.x, -ty) + acos(clamp((la * la + d * d - lb * lb) / (2.0 * la * d), -1.0, 1.0));
+    let K = acos(clamp((la * la + lb * lb - d * d) / (2.0 * la * lb), -1.0, 1.0));
+    let th2 = th1 - (${f(Math.PI)} - K);
+    let th1r = atan2(Q.x - P.x, P.y - Q.y);
+    o = personRotZ(o, Q.xy, th2 - th1 + th1r, wQ, point);
+    o = personRotZ(o, P.xy, th1 - th1r, wP, point);
+  } else if (limb > 3.5 && limb < 5.5) {
+    let xo = select(fl.x, fr.x, limb < 4.5);
+    o = personRotZ(o, Q.xy, 0.12 + 0.9 * run, wQ, point);
+    o = personRotZ(o, P.xy, 0.9 * atan2(xo, L) * (1.0 - 0.5 * crouch), wP, point);
+    o = personRotZ(o, vec2<f32>(0.0, 1.25 * L), tau, 1.0, point);
+    o = personRotX(o, vec2<f32>(1.25 * L, 0.0), roll, 1.0, point);
+  } else if (limb > 0.5) {
+    o = personRotZ(o, Q.xy, head, wQ, point);
+    o = personRotZ(o, P.xy, tau, wP, point);
+    o = personRotX(o, P.yz, roll, wP, point);
+  }
+  if (point) { o.y = o.y + hipY - L; }
+  if (act >= 5u) {
+    let a = select(select(${f(Math.PI / 2)} * pr, ${f(-Math.PI / 2)} * pr, act == 6u), 1.45 * pr, act == 5u);
+    o = personRotZ(o, vec2<f32>(0.0), a, 1.0, point);
+    if (point) { o.y = o.y + select(0.16, 0.12, act == 5u) * L * pr; }
+  }
+  return o;
+}`;
+}
+
 /** \`articulate\` in GLSL ES 3.0: a gun raised about its trunnion, then carried round with its turret. */
 function glslArticulate(): string {
   return `
 vec3 articulate(vec3 v, float yaw, float pitch, bool point) {
   float kind = aArt0.x;
+  if (kind > 5.5) return personPose(v, yaw, pitch, point);
   // Landing gear up (GEAR_UP off the slot): a gear part folds into its pivot.
   bool gearUp = pitch < ${f(GEAR_UP_BELOW)} && pitch > -999.0;
   if (gearUp) pitch += ${f(GEAR_UP)};
@@ -335,6 +602,7 @@ function wgslArticulate(): string {
 fn articulate(v0 : vec3<f32>, yaw : f32, pitch0 : f32, point : bool, art0 : vec4<f32>, art1 : vec4<f32>, art2 : vec4<f32>) -> vec3<f32> {
   var v = v0;
   let kind = art0.x;
+  if (kind > 5.5) { return personPose(v0, yaw, pitch0, point, art0, art1, art2); }
   // Landing gear up (GEAR_UP off the slot): a gear part folds into its pivot.
   let gearUp = pitch0 < ${f(GEAR_UP_BELOW)} && pitch0 > -999.0;
   var pitch = pitch0;
@@ -416,6 +684,7 @@ flat out vec3 vTeam;${surf ? '\nout vec3 vLocal;' : ''}`
 }
 ${skin ? '' : `${glslShade()}${glslLook()}`}
 ${glslEdgeOf()}
+${glslPerson()}
 ${glslArticulate()}
 void main() {
   // Not drawn: no instance here (scale 0, the WebGL2 tracks' rows that are glyphs), or a dart's vertex of another
@@ -439,6 +708,7 @@ void main() {
   vec3 an = articulate(aNormal.xyz, iUp.w, iTeam.w, false);
   vec3 n = f * an.x + u * an.y + r * an.z;
   float tw = mod(aTint, ${f(TINT_CUT)});
+  if (aArt0.x > 5.5) tw = personTint(tw, iTeam.w);
 ${
   skin
     ? `  // The place in the atlas: -(1 + x * 4096 + y), 12 bits an axis (figures/skinLayout.ts packSkinUv).
@@ -506,6 +776,7 @@ ${wgslShade()}
 ${wgslLook()}
 ${wgslEdgeOf()}
 ${wgslEdgeShade()}
+${wgslPerson()}
 ${wgslArticulate()}
 ${surf ? wgslShadeSurface() : ''}
 @vertex
@@ -543,7 +814,8 @@ fn vsFigure(
   let world = origin.xyz + local;${surf ? '\n  out.local = local;' : ''}
   let an = articulate(normal.xyz, upAxis.w, team.w, false, art0, art1, art2);
   let n = f * an.x + up * an.y + r * an.z;
-  let tw = tint - ${f(TINT_CUT)} * floor(tint / ${f(TINT_CUT)});
+  var tw = tint - ${f(TINT_CUT)} * floor(tint / ${f(TINT_CUT)});
+  if (art0.x > 5.5) { tw = personTint(tw, team.w); }
 ${
   skin
     ? `  // The place in the atlas: -(1 + x * 4096 + y), 12 bits an axis (figures/skinLayout.ts packSkinUv).

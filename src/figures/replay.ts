@@ -24,15 +24,17 @@ import { lookSkin, type SkinRef } from './skinLayout';
 import { lookFor, lookMode, sceneLookContext, sceneLookStamp } from './looks';
 import { CUBE_STRIDE } from '../data/tracks';
 import { CATALOG } from './catalog';
-import { placeFrame, poseFrame, TemplateCache, type Template } from './kit';
+import { finish, newKit, placeFrame, poseFrame, TemplateCache, type Template } from './kit';
+import { ring } from './parts';
 import { loadPackFigures, modelPackIndexStamp, ownGameModel, ownGameModelNamed, packFigureIndexed, packFigurePending, packGameOf } from './figurepack';
 import { builtFigure } from './packModels';
 import { registerTemplateHolder } from './meshBudget';
 import { buildAt, detailLevelHeld, FINE_FROM_PX, fineFromFor, fineHeld, FULL_FROM_PX } from './detail';
-import { chooseModel, modelChoiceStamp } from './modelChoice';
-import { gearUpPitch, hasJoints, InstanceBatches, meshOf, NO_PITCH, spinPitch } from './instances';
+import { chooseModel, FIGURES_ONLY, modelChoiceOf, modelChoiceStamp } from './modelChoice';
+import { operatorOf, operatorSlug } from './operators';
+import { gearUpPitch, hasJoints, InstanceBatches, meshOf, NO_PITCH, spinPitch, type FigureMesh } from './instances';
 import { GEAR_UP_HELI, GEAR_UP_PLANE, gearUpRows } from './gearstate';
-import { aimSoon, type AimNow } from './aim';
+import { aimSoon, type Aim, type AimNow } from './aim';
 import { addTurretParts, mountKeys, mountsSoon, type FlashSink } from './mounts';
 import { ballMesh } from '../render/weapons';
 import { cameraTracks } from '../render/lookAids';
@@ -41,13 +43,17 @@ import { frameOfQuat, MotionModel } from './motion';
 import { figureFor, heroColumnName, HERO_COLUMN } from './match';
 import { SWING_MACH } from './specs/swing';
 import { classify, Domain, isEffectDomain, noseOnFlight, packWord, WORD_BASE, WORD_DEAD, WORD_MOVING } from './symbolClass';
-import { deadAt, deathsSoon } from '../data/deaths';
+import { deadAt, deadSince, deathsSoon, type Deaths } from '../data/deaths';
+import { ACTION, GaitTracker, gaitWord, poseWord, type TeamTint } from './personRig';
+import type { Stance } from './infantry';
+import { actionAt, actionsSoon, type PersonActions } from './personActions';
+import { teamTintLevel } from '../ui/teamTint';
 import { personRows } from '../data/flight';
 import { FRESH, markSlicePending, runSlice, sliceLeft, type SliceJob } from '../data/slices';
 import { wreckColour } from './wreck';
 import { chaffMetres, decoyAlpha, farLook, glyphPx } from '../render/symbols/lod';
 import { dartMesh } from '../render/symbols/darts';
-import { carryOfWeapon, hiddenRow, loadoutColumns, loadoutFigure, tacticalColumns, tacticalFigure, tacticalKey, type LoadoutColumns, type TacticalColumns } from './tactical';
+import { carryOfWeapon, hiddenRow, loadoutColumns, loadoutFigure, tacticalColumns, tacticalFigure, tacticalKey, textAt, type LoadoutColumns, type TacticalColumns } from './tactical';
 import { drawPlacedGadgets } from './gadgetLayer';
 import { LEAN_MAX, leanFrom, posed, stanceFrom } from './posture';
 import { motionOn } from '../ui/motion';
@@ -158,6 +164,25 @@ function relativeFrame(fr: Frame3, o: ArrayLike<number> | undefined): Frame3 {
 
 /** The darts, one shape a domain (`render/symbols/darts.ts`). */
 const DARTS = dartMesh();
+
+/**
+ * The ring on the ground under a person in their team's colour (the Team colour setting, `ui/teamTint.ts`): read
+ * from far off and through the level's see-through walls even where a pack model's own look keeps its colours.
+ * Strong: 0.5 m across its outside, subtle a thin one; a person of no team takes the neutral grey as their figure does.
+ */
+const RING_RADIUS = 0.5;
+let teamRings: [FigureMesh, FigureMesh] | null = null;
+export function teamRingMesh(level: 1 | 2): FigureMesh {
+  if (!teamRings) {
+    const build = (inner: number): FigureMesh => {
+      const k = newKit();
+      ring(k.team, k.fr, 0, 0, 0.015, RING_RADIUS, [0.92, 0.92, 0.92], 1, 28, inner);
+      return meshOf(finish(k, 'ground'));
+    };
+    teamRings = [build(RING_RADIUS * 0.86), build(RING_RADIUS * 0.7)];
+  }
+  return teamRings[level - 1];
+}
 /** A unit's model is a dart below this many pixels long at true size ("At a distance: arrow"). */
 const CPU_DART_PX = 3;
 
@@ -177,6 +202,18 @@ function longest(t: Template): number {
 export function dataPackGame(d: Dataset): string | null {
   const names = d.attrs.filter((a) => a.kind === 'category' && a.categories && NAME_COLUMN.test(a.name.trim()));
   return packGameOf(names.flatMap((a) => a.categories ?? []));
+}
+
+/** The R6 model pack's game name (`model-pack.json` `game`). */
+const R6_PACK = 'r6siege';
+
+/** A Siege operator's own model from the R6 pack, by the operator's name; undefined where the pack has none. */
+export function operatorModel(name: string): string | undefined {
+  const op = operatorOf(name);
+  if (!op) return undefined;
+  const slug = operatorSlug(op.name);
+  for (const x of [ownGameModel(R6_PACK, slug), ownGameModelNamed(R6_PACK, op.name), ownGameModelNamed(R6_PACK, name)]) if (x && CATALOG[x]) return x;
+  return undefined;
 }
 
 export class FigureReplay {
@@ -321,6 +358,9 @@ export class FigureReplay {
 
   private attach(d: Dataset): void {
     this.dataset = d;
+    // People's strides and poses are per dataset's person ids.
+    this.gait.forget();
+    this.people.clear();
     this.packStamp = -1;
     this.kinds.clear();
     this.kindsByIndex.clear();
@@ -334,6 +374,7 @@ export class FigureReplay {
     this.loadout = this.tactical ? null : loadoutColumns(d);
     this.lastGun.clear();
     this.stanceCol = d.attrs.find((a) => STANCE_COLUMN.test(a.name.trim())) ?? null;
+    this.stanceOf = this.stanceCol && this.stanceCol.kind === 'category' ? (this.stanceCol.categories ?? []).map((c) => stanceFrom(c)) : null;
     this.leanCol = d.attrs.find((a) => LEAN_COLUMN.test(a.name.trim())) ?? null;
     this.poses.clear();
     this.names = cats.filter((a) => NAME_COLUMN.test(a.name.trim()));
@@ -475,10 +516,19 @@ export class FigureReplay {
     const tac = this.tactical;
     if (tac) {
       // A close-quarters table: the soldier with their weapon class, stance and side, or a drone.
+      // Worked out again when the model packs' index or the unit models choice changes (a Siege operator's own model).
+      if (this.packStamp !== modelPackIndexStamp() || this.choiceStamp !== modelChoiceStamp()) {
+        this.packStamp = modelPackIndexStamp();
+        this.choiceStamp = modelChoiceStamp();
+        this.kinds.clear();
+      }
       const key = tacticalKey(tac, row);
       let k = this.kinds.get(key);
       if (k === undefined) {
         k = tacticalFigure(tac, row);
+        // A Siege operator in their own look where the R6 model pack has them (`heat3d-r6-maps models`), unless the
+        // built-in figures are chosen for the game.
+        if (k && k.startsWith('op-') && modelChoiceOf(R6_PACK) !== FIGURES_ONLY) k = operatorModel(textAt(tac.operator, row)) ?? k;
         this.kinds.set(key, k);
       }
       return k;
@@ -571,7 +621,10 @@ export class FigureReplay {
   /** A person figure in the stance the row says (its own variant, else the plain soldier's); others as they are. */
   private posedKind(row: number, kind: string): string {
     if (!this.stanceCol || row < 0 || CATALOG[kind]?.domain !== 'person') return kind;
-    const st = stanceFrom(this.valueAt(this.stanceCol, row));
+    const st = this.stanceAt(row);
+    // A person with a rig crouches by its pose (`personRig.ts`); a game's model lies down by it too, in its own look
+    // (a built figure has its own lying builds).
+    if (st && this.templateSoon(kind)?.rig && (st === 'crouch' || st === 'stand' || kind.includes('@model:'))) return kind;
     return st ? posed(kind, st, (n) => !!CATALOG[n]) : kind;
   }
 
@@ -604,6 +657,70 @@ export class FigureReplay {
 
   templateOf(kind: string): Template | null {
     return this.template(kind);
+  }
+
+  private readonly gait = new GaitTracker();
+  private frameDeaths: Deaths | null = null;
+  private frameActions: PersonActions | null = null;
+  private frameTint: TeamTint = 2;
+  /** The stance column's labels read once each. */
+  private stanceOf: (Stance | null)[] | null = null;
+
+  /** The row's stance, a category's label read once. */
+  private stanceAt(row: number): Stance | null {
+    if (!this.stanceCol) return null;
+    if (this.stanceOf) return this.stanceOf[(this.stanceCol.data as Uint32Array)[row]] ?? null;
+    return stanceFrom(this.valueAt(this.stanceCol, row));
+  }
+  private readonly people = new Map<number, { t: number; crouch: number; lie: number; lieAs: number; fall: number }>();
+
+  /**
+   * A person's gait and pose words now (`personRig.ts`): the stride from how they move, crouching, lying down and
+   * getting up eased from the stance column, the aim from where they look, and what they do - killed (falling over
+   * the first 0.7 s), in the air, planting or defusing, reloading, firing - from the deaths and the event rows.
+   */
+  private personWords(d: Dataset, row: number, m: FigureMesh, fr: Frame3, scale: number, time: number | undefined, lean: number, aim: Aim | null): [number, number] {
+    const tint = this.frameTint;
+    if (row < 0 || !d.personId || time === undefined) return [0, poseWord(tint, lean, 0, 0, 0)];
+    const id = d.personId[row];
+    const L = Math.max(0.05, Math.floor(-m.data[21]) / 1000);
+    let st = this.people.get(id);
+    if (!st) this.people.set(id, (st = { t: time, crouch: 0, lie: 0, lieAs: 0, fall: 0 }));
+    const dt = time - st.t;
+    const jump = dt < 0 || dt > 1 || !motionOn();
+    st.t = time;
+    const stance = this.stanceAt(row);
+    const ease = (from: number, to: number, tau: number) => (jump ? to : from + (to - from) * (1 - Math.exp(-dt / tau)));
+    st.crouch = ease(st.crouch, stance === 'crouch' ? 1 : 0, 0.15);
+    const lying = stance === 'prone' ? ACTION.prone : stance === 'supine' ? ACTION.supine : 0;
+    if (lying) st.lieAs = lying;
+    st.lie = ease(st.lie, lying ? 1 : 0, 0.25);
+    const g = this.gait.step(id, fr.o[0], fr.o[1], fr.o[2], fr.f[0], fr.f[2], time, scale, L, st.crouch);
+    let pitch = 0;
+    if (aim) {
+      aim.at(row, time, aimNow);
+      if (Number.isFinite(aimNow.pitch)) pitch = aimNow.pitch;
+    }
+    const deaths = this.frameDeaths;
+    const since = deaths && deaths.any ? deadSince(deaths, id, time) : NaN;
+    let act = 0;
+    let prog = 0;
+    if (Number.isFinite(since)) {
+      act = ACTION.dead;
+      prog = Math.min(1, Math.max(0, (time - since) / 0.7));
+      prog = prog * prog * (3 - 2 * prog);
+    } else if (st.lie > 0.02) {
+      act = st.lieAs;
+      prog = st.lie;
+    } else if (g.air > 0) {
+      act = ACTION.air;
+      prog = g.air;
+    } else {
+      [act, prog] = actionAt(this.frameActions, id, time);
+    }
+    // Lying, falling or in the air the legs do not walk.
+    const word = act === ACTION.dead || act === ACTION.prone || act === ACTION.supine ? gaitWord(0, st.crouch, g.word % 1) : g.word;
+    return [word, poseWord(tint, lean, pitch, act, prog)];
   }
 
   /**
@@ -777,6 +894,10 @@ export class FigureReplay {
     // Wrecks: drawn charred from the death the data says until the unit is gone (`data/deaths.ts`).
     // Worked out over frames the first time (none drawn as wrecks meanwhile).
     const deaths = o.time !== undefined && d.personId ? deathsSoon(d) : null;
+    // What every person's pose words read this frame (`personWords`), looked up once.
+    this.frameDeaths = deaths;
+    this.frameActions = o.time !== undefined && d.personId ? actionsSoon(d) : null;
+    this.frameTint = teamTintLevel();
     for (let i = 0; i < count; i++) {
       const c = i * CUBE_STRIDE;
       const row = rows[i];
@@ -917,15 +1038,23 @@ export class FigureReplay {
       }
       const alpha = (look ? look.figure : 1) * fade;
       if (this.cpuPlace) placeFrame(this.tris, drawn, fr, scale, shown);
-      else if (hasJoints(drawn) && CATALOG[kind!]?.domain === 'person') {
-        // A person leans their upper body (a roll about the forward axis: elevation +a leans left) and blends into a new stance.
+      else if ((drawn.rig || hasJoints(drawn)) && CATALOG[kind!]?.domain === 'person') {
+        // A person leans their upper body (a roll about the forward axis: elevation +a leans left) and blends into a new
+        // stance; one with a rig walks, runs, crouches, aims and acts by its pose words (`personRig.ts`).
         const target = this.leanCol && row >= 0 ? leanFrom(this.valueAt(this.leanCol, row)) : 0;
         const pose = d.personId && row >= 0 && o.time !== undefined ? this.poseNow(d.personId[row], kind!, target, o.time) : { lean: target, prev: null, blend: 1 };
         const roll = -pose.lean * LEAN_MAX;
         const rf = relativeFrame(fr, o.origin);
-        this.batches.add(meshOf(drawn), rf, scale, team, alpha * pose.blend, 0, roll);
+        const m = meshOf(drawn);
+        const words = m.person ? this.personWords(d, row, m, fr, scale, o.time, pose.lean, aim) : null;
+        const skin = m.person ? this.lookOf(m.skin, row) : undefined;
+        this.batches.add(m, rf, scale, team, alpha * pose.blend, words ? words[0] : 0, words ? words[1] : roll, skin);
+        if (m.person && this.frameTint > 0 && !dead) this.batches.add(teamRingMesh(this.frameTint === 2 ? 2 : 1), rf, scale, team, alpha, 0, NO_PITCH);
         const was = pose.prev ? this.template(pose.prev) : null;
-        if (was && pose.blend < 1) this.batches.add(meshOf(buildAt(was, level, fine ? Infinity : 0)), rf, scale, team, alpha * (1 - pose.blend), 0, roll);
+        if (was && pose.blend < 1) {
+          const wm = meshOf(buildAt(was, level, fine ? Infinity : 0));
+          this.batches.add(wm, rf, scale, team, alpha * (1 - pose.blend), words && wm.person ? words[0] : 0, words && wm.person ? words[1] : roll);
+        }
       } else if (mounts && o.time !== undefined && row >= 0 && d.personId && mounts.has(d.personId[row]) && meshOf(drawn).parts && mountKeys(drawn).some((k) => k >= 0)) {
         // Each turret by its own rows (`mounts.ts`): the hull is part 0 of the mesh, turret k part k + 1, each drawn
         // with its own yaw (its rest plus its turn from there) and its guns' elevation; a turret without rows as built.

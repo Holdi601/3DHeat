@@ -32,5 +32,10 @@
   "ui.sort.share": "Доля",
   "ui.sort.difference": "Разница",
   "ui.sort.lap": "Круг",
-  "ui.sort.importance": "Важность"
+  "ui.sort.importance": "Важность",
+  "ui.teamTint.label": "Team colour on people",
+  "ui.teamTint.title": "How much of their team's colour people take: strong shows the side from far away, subtle keeps more of their own look, off shows only their own colours.",
+  "ui.teamTint.strong": "Strong",
+  "ui.teamTint.subtle": "Subtle",
+  "ui.teamTint.off": "Off"
 }

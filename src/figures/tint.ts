@@ -30,10 +30,15 @@ export const WASH_GAIN = 2.4;
 /** The least of it (0.35 until 2026-12-12): dark camouflage shows its team too. */
 export const WASH_RANGE: readonly [number, number] = [0.45, 1];
 
-/** A tint word's parts. */
-export function tintOf(w: number): { team: boolean; wash: boolean; cut: number } {
-  const bits = w % TINT_CUT;
-  return { team: (bits & TINT_TEAM) !== 0, wash: (bits & TINT_WASH) !== 0, cut: Math.floor(w / TINT_CUT) / 255 };
+/**
+ * A tint word's parts. A washed word's fraction, where it has one, is how much of the team's colour it takes (a
+ * person's team colour strength, `personRig.ts` `personTint`); none, `PAINT_WASH`.
+ */
+export function tintOf(w: number): { team: boolean; wash: boolean; cut: number; amount: number } {
+  const r = w % TINT_CUT;
+  const bits = Math.floor(r);
+  const f = r - bits;
+  return { team: (bits & TINT_TEAM) !== 0, wash: (bits & TINT_WASH) !== 0, cut: Math.floor(w / TINT_CUT) / 255, amount: f > 0.004 ? f : PAINT_WASH };
 }
 
 /** A tint word for a vertex: team, wash, and a cut-out threshold 0..1 (0: none). */
@@ -42,8 +47,8 @@ export function tintWord(team: boolean, wash: boolean, cut = 0): number {
 }
 
 /** A washed paint's colour (`TINT_WASH`), as the shaders make it: `base` mixed with the team's colour at its lightness. */
-export function washed(base: readonly number[], team: readonly number[]): [number, number, number] {
+export function washed(base: readonly number[], team: readonly number[], amount = PAINT_WASH): [number, number, number] {
   const lum = 0.299 * base[0] + 0.587 * base[1] + 0.114 * base[2];
   const k = Math.max(WASH_RANGE[0], Math.min(WASH_RANGE[1], lum * WASH_GAIN));
-  return [0, 1, 2].map((c) => base[c] + (Math.min(1, team[c] * k) - base[c]) * PAINT_WASH) as [number, number, number];
+  return [0, 1, 2].map((c) => base[c] + (Math.min(1, team[c] * k) - base[c]) * amount) as [number, number, number];
 }

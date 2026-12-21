@@ -16,6 +16,7 @@ import { useRaceStore } from '../../state/raceStore';
 import { HelpButton } from '../help/HelpPanel';
 import { LanguagePicker } from '../LanguagePicker';
 import { MotionSetting } from '../MotionSetting';
+import { TeamTintSetting } from '../TeamTintSetting';
 import { UnitsPicker } from '../UnitsPicker';
 import { DetailDistanceSetting, ModelDetailSetting } from '../panels/UnitModels';
 import { SessionButton } from '../session/SessionButton';
@@ -317,6 +318,9 @@ export function SettingsMenu() {
           </div>
           <div className="settings-row">
             <MotionSetting />
+          </div>
+          <div className="settings-row">
+            <TeamTintSetting />
           </div>
           <div className="settings-row">
             <ModelDetailSetting />

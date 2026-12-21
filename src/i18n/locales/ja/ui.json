@@ -32,5 +32,10 @@
   "ui.sort.share": "割合",
   "ui.sort.difference": "差",
   "ui.sort.lap": "周回",
-  "ui.sort.importance": "重要度"
+  "ui.sort.importance": "重要度",
+  "ui.teamTint.label": "Team colour on people",
+  "ui.teamTint.title": "How much of their team's colour people take: strong shows the side from far away, subtle keeps more of their own look, off shows only their own colours.",
+  "ui.teamTint.strong": "Strong",
+  "ui.teamTint.subtle": "Subtle",
+  "ui.teamTint.off": "Off"
 }

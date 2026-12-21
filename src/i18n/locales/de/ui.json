@@ -32,5 +32,10 @@
   "ui.sort.share": "Anteil",
   "ui.sort.difference": "Differenz",
   "ui.sort.lap": "Runde",
-  "ui.sort.importance": "Bedeutung"
+  "ui.sort.importance": "Bedeutung",
+  "ui.teamTint.label": "Teamfarbe bei Personen",
+  "ui.teamTint.title": "Wie viel Teamfarbe Personen tragen: Kräftig zeigt die Seite schon von weitem, Dezent lässt mehr vom eigenen Aussehen, Aus zeigt nur die eigenen Farben.",
+  "ui.teamTint.strong": "Kräftig",
+  "ui.teamTint.subtle": "Dezent",
+  "ui.teamTint.off": "Aus"
 }

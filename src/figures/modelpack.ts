@@ -116,6 +116,8 @@ export interface ModelPackUnit {
   at?: string;
   /** Its looks as the pack's index lists them (the model's `KHR_materials_variants`), the default marked. */
   variants?: PackVariant[];
+  /** A person's joints as its extractor wrote them (`personRig.ts` `parseRig`, format 1). */
+  rig?: unknown;
 }
 
 /** A look as a pack's index lists it: what picks it (`figures/looks.ts`), without loading the model. */

@@ -21,6 +21,9 @@ import { farPxOf, GEAR_UP_WORD, keyTime, TRACK_U32, trackDeadAt, type GpuTrackSt
 import { wreckColour } from '../../figures/wreck';
 import { isGreyed, isShown, visWords } from './visibility';
 import type { SliceJob } from '../../data/slices';
+import { ACTION, GaitTracker, gaitWord, poseWord } from '../../figures/personRig';
+import { actionAt, actionsSoon } from '../../figures/personActions';
+import { teamTintLevel } from '../../ui/teamTint';
 
 interface Boxes {
   /** Per track: box centre x, y, z, half-diagonal. */
@@ -137,6 +140,12 @@ function spinOf(d: Dataset): ((row: number) => number) | null {
 }
 
 const pose = emptyPose();
+const gaits = new WeakMap<GpuTrackStore, GaitTracker>();
+function gaitOf(s: GpuTrackStore): GaitTracker {
+  let g = gaits.get(s);
+  if (!g) gaits.set(s, (g = new GaitTracker()));
+  return g;
+}
 const aimNow: AimNow = { yaw: NaN, pitch: NaN };
 
 /**
@@ -225,6 +234,18 @@ export function nearFigures(s: GpuTrackStore, f: NearFrame, limit = 20000): Figu
     out[15] = aim && Number.isFinite(aimNow.pitch) ? aimNow.pitch : spin ? spin(s.keyRow![pose.key]) : NO_PITCH;
     // Its landing gear up at the key (`figures/gearstate.ts`), as the place pass has it.
     if (s.keysAim && s.keysAim[pose.key] === GEAR_UP_WORD) out[15] = gearUpPitch(out[15]);
+    // A person: the gait and pose words (`figures/personRig.ts`) in place of the turret and gun.
+    const pm = s.meshes[mesh];
+    if (pm && pm.person) {
+      const row = s.keyRow ? s.keyRow[pose.key] : -1;
+      const pid = row >= 0 && s.dataset.personId ? s.dataset.personId[row] : -1 - i;
+      const L = Math.max(0.05, Math.floor(-pm.data[21]) / 1000);
+      const g = gaitOf(s).step(pid, pose.x, pose.y, pose.z, pose.f[0], pose.f[2], f.t, scale, L, 0);
+      const dead = out[12] < 0;
+      const [act, prog] = dead ? [ACTION.dead, 1] : g.air > 0 ? [ACTION.air, g.air] : actionAt(pid >= 0 ? actionsSoon(s.dataset) : null, pid, f.t);
+      out[11] = dead ? gaitWord(0, 0, g.word % 1) : g.word;
+      out[15] = poseWord(teamTintLevel(), 0, aim && Number.isFinite(aimNow.pitch) ? aimNow.pitch : 0, act, prog);
+    }
     n++;
   }
   return runs.batches(s);

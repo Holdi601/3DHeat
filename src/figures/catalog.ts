@@ -9,6 +9,7 @@
  * needed (`TemplateCache` keeps it).
  */
 
+import { withPersonRig } from './personRig';
 import { withCoarse, type Template } from './kit';
 import { buildParachutist, buildPerson } from './infantry';
 import { buildGround, type GroundSpec } from './ground';
@@ -230,6 +231,8 @@ for (const [n, m] of Object.entries(MESH_FIGURES)) {
 }
 
 /** Every figure's builder by name: what the contact sheet and the tests walk. */
+// People walk, run, crouch and aim (`personRig.ts`): every person figure is built with its rig.
+for (const [n, e] of Object.entries(CATALOG)) if (e.domain === 'person') e.build = withPersonRig(n, e.build);
 export const FIGURES: Record<string, () => Template> = Object.fromEntries(Object.entries(CATALOG).map(([n, e]) => [n, e.build]));
 
 // A preference an earlier version kept in a cookie, before the packs' index is asked for (`modelprefer.ts`).

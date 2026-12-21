@@ -378,7 +378,7 @@ describe('model skins: atlas and builds', () => {
 
   it('washes paint with the team, the same on the CPU and in the shaders', () => {
     expect(tintWord(false, true, 0.5)).toBe(TINT_WASH + TINT_CUT * 128);
-    expect(tintOf(tintWord(true, false))).toEqual({ team: true, wash: false, cut: 0 });
+    expect(tintOf(tintWord(true, false))).toEqual({ team: true, wash: false, cut: 0, amount: PAINT_WASH });
     const red = washed([0.4, 0.4, 0.4], [1, 0, 0]);
     expect(red[0]).toBeGreaterThan(red[1]);
     expect(red[1]).toBeCloseTo(0.4 * (1 - PAINT_WASH), 5);

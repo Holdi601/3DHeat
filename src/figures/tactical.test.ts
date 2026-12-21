@@ -90,6 +90,22 @@ describe('close-quarters figures', () => {
     expect(fr.kindOf(dataset, 0)).toBe('op-ash-rifle-attack');
   });
 
+  it("draws a drone by the reader's unit type where it names one, else by whose drone it is", () => {
+    const d = {
+      attrs: [
+        cat('operator', ['Ash', 'Echo', 'Flores'], [0, 1, 2, 0]),
+        cat('pawn', ['drone'], [0, 0, 0, 0]),
+        cat('unitType', ['drone', 'shock-drone', 'rce-ratero', 'something-new'], [1, 0, 2, 3]),
+      ],
+    } as unknown as Parameters<typeof tacticalColumns>[0];
+    const c = tacticalColumns(d)!;
+    expect(tacticalFigure(c, 0)).toBe('shock-drone');
+    expect(tacticalFigure(c, 1)).toBe('siege-drone');
+    expect(tacticalFigure(c, 2)).toBe('ratero-drone');
+    expect(tacticalFigure(c, 3)).toBe('siege-drone');
+    for (const r of [0, 1, 2, 3]) expect(CATALOG[tacticalFigure(c, r)!]).toBeDefined();
+  });
+
   it('keeps a placed gadget from where it was placed until its round ends', () => {
     const ix = placedGadgets(dataset)!;
     expect(ix.items.length).toBe(1);

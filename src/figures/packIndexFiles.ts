@@ -17,6 +17,8 @@ export interface PackFileEntry {
   names?: unknown;
   aliases?: unknown;
   variants?: unknown;
+  /** A person's joints (`personRig.ts`). */
+  rig?: unknown;
   key?: string;
   gameBuild?: string;
   source?: string;
@@ -38,6 +40,7 @@ export function packIndexUnit(e: PackFileEntry): Omit<ModelPackUnit, 'tag'> {
   const aliases = strings(e.aliases);
   const names = strings(e.names);
   const variants = packVariants(e.variants);
+  const rig = indexRig(e.rig);
   return {
     ...(e.domain ? { domain: e.domain } : {}),
     ...(e.type ? { type: e.type } : {}),
@@ -46,7 +49,23 @@ export function packIndexUnit(e: PackFileEntry): Omit<ModelPackUnit, 'tag'> {
     ...(names.length ? { names } : {}),
     ...(aliases.length ? { aliases } : {}),
     ...(variants.length ? { variants } : {}),
+    ...(e.domain === 'person' && rig ? { rig } : {}),
   };
+}
+
+/**
+ * A person's rig (`personRig.ts`) as the index carries it: format 1, its points to the millimetre, armed, pose;
+ * undefined for none or one without points.
+ */
+export function indexRig(x: unknown): { format: 1; points: Record<string, number[]>; armed?: boolean; pose?: string } | undefined {
+  if (!x || typeof x !== 'object') return undefined;
+  const r = x as { format?: unknown; points?: unknown; armed?: unknown; pose?: unknown };
+  if (r.format !== 1 || !r.points || typeof r.points !== 'object') return undefined;
+  const points: Record<string, number[]> = {};
+  for (const [k, v] of Object.entries(r.points as Record<string, unknown>))
+    if (Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n))) points[k] = v.map((n) => Math.round(n * 1000) / 1000);
+  if (!Object.keys(points).length) return undefined;
+  return { format: 1, points, ...(r.armed === true ? { armed: true } : {}), ...(typeof r.pose === 'string' ? { pose: r.pose.slice(0, 64) } : {}) };
 }
 
 /** Catalogue kinds that are no units (Arma 3's ammunition and gear): left out of the unit catalogue. */

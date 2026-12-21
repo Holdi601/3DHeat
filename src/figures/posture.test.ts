@@ -5,7 +5,7 @@ import { CATALOG } from './catalog';
 import { extent, LOCAL } from './kit';
 import { expand, InstanceBatches, meshOf } from './instances';
 import { LEAN_MAX, leanFrom, posed, stanceFrom } from './posture';
-import { FigureReplay } from './replay';
+import { FigureReplay, teamRingMesh } from './replay';
 import { CUBE_STRIDE } from '../data/tracks';
 
 describe('posture', () => {
@@ -88,7 +88,9 @@ describe('posture', () => {
     const cubes = new Float32Array(CUBE_STRIDE);
     const draw = (row: number, time: number) => {
       fr.build(d, cubes, 1, Int32Array.of(row), { scale: 1, unknown: 'soldier', time });
-      return fr.batches.list.filter((b) => b.count > 0).length;
+      // The team ring under a person (`teamRingMesh`) is a batch of its own, not a stance.
+      const rings = new Set([teamRingMesh(1).id, teamRingMesh(2).id]);
+      return fr.batches.list.filter((b) => b.count > 0 && !rings.has(b.mesh.id)).length;
     };
     expect(draw(0, 0.9)).toBe(1);
     expect(fr.kindsDrawn[0]).toBe('soldier');

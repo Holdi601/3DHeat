@@ -27,6 +27,7 @@
  * tools install a whole pack file with `installFigurePack`.
  */
 
+import { parseRig, setPackRigs, withPersonRig, type PersonRig } from './personRig';
 import { decodePackFigure, encodePackFigure } from './figurepackBin';
 import { buildMeshFigure, type MeshFigureData } from './meshfig';
 import { figureFromModelGlb, figureSide, kinFor, MODEL_PACK_ROUTE, modelVariantName, packSide, sidesMeet, vehicleKey, type ModelPackIndex, type PackVariant, type UnitSide } from './modelpack';
@@ -241,6 +242,7 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
   const newVehiclesByGame = new Map<string, VehicleNames<string>>();
   const newRealNames = new Map<string, string[]>();
   const newLooks = new Map<string, PackVariant[]>();
+  const newRigs = new Map<string, PersonRig>();
   const names: string[] = [];
   const units: Record<string, string> = {};
   /** A pack unit as it may be lent: its own variant, where its model is, its side. */
@@ -277,6 +279,9 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
       newIndexed.set(name, ix);
       names.push(name);
       if (Array.isArray(info.variants) && info.variants.length > 1) newLooks.set(name, info.variants);
+      // A person's joints, where its extractor wrote them (`personRig.ts`).
+      const rig = info.domain === 'person' ? parseRig(info.rig) : null;
+      if (rig) newRigs.set(name, rig);
       // The pack's vehicles by their real names, for recordings of another game drawn with this game's models
       // (`modelOfVehicleIn`, the unit models choice).
       const real = [info.name, ...(info.names ?? [])].filter((n): n is string => typeof n === 'string' && n.trim() !== '');
@@ -360,6 +365,7 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
   for (const [n, r] of newRealNames) realNames.set(n, r);
   packLooks.clear();
   for (const [n, v] of newLooks) packLooks.set(n, v);
+  setPackRigs(newRigs);
   packGameList = index.packs.filter((p) => p && typeof p.game === 'string').map((p) => p.game);
   // The packs' level climates: which look a level picks (`looks.ts`).
   setPackLevelClimates(index.packs.map((p) => p?.levelEnv));
@@ -717,7 +723,7 @@ function* installNames<E extends Entry>(
       // A variant: the kin's own builder stands behind it (a hybrid takes that one's hull).
       const own = replaced.get(name.slice(0, at)) ?? kin.build;
       standIns.set(name, own);
-      catalog[name] = { ...kin, build: builder(name, own) };
+      catalog[name] = { ...kin, build: (kin as { domain?: string }).domain === 'person' ? withPersonRig(name, builder(name, own)) : builder(name, own) };
       added.add(name);
       if (builders) builders[name] = catalog[name].build;
       have.add(name);
@@ -729,7 +735,7 @@ function* installNames<E extends Entry>(
     const own = replaced.get(name) ?? e.build;
     replaced.set(name, own);
     standIns.set(name, own);
-    e.build = builder(name, own);
+    e.build = (e as { domain?: string }).domain === 'person' ? withPersonRig(name, builder(name, own)) : builder(name, own);
     if (builders) builders[name] = e.build;
     have.add(name);
     n++;

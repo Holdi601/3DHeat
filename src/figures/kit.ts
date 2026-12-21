@@ -275,6 +275,8 @@ export interface Template {
   farFromPx?: number;
   /** From this length (px) on the finest build (`fine`) is worth its triangles (`lodFromPx`). */
   fineFromPx?: number;
+  /** A person's joints (`personRig.ts`): its mesh moves its legs, arms, body and head by the data. */
+  rig?: import('./personRig').PersonRig;
 }
 
 export function newKit(): Kit {

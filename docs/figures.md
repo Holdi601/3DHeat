@@ -67,6 +67,23 @@ People are drawn in the stance and lean the data gives, in every game's data:
 
 Stance and lean combine: a crouching or prone figure can lean too. The lean tilts the upper body sideways from the hips, up to 25 degrees. A change of stance blends over a fifth of a second and the lean eases into place; with motion turned off, or when the frame rate drops below 30, both change at once. Without these columns people stand upright.
 
+## People in motion
+
+Every person figure moves by the data, in every game: built figures and game models alike (a model needs its pack's joints, `rig` in `model-pack.json`, or it gets joints from its own proportions; riders, beasts and figures that do not stand on two legs stay still).
+
+- **Walking and running** by their speed over the ground: the stride gets longer and the feet lift higher the faster they go, and the foot on the ground stays where it stands while the body passes over it. Moving backwards they step backwards. Standing still they breathe a little.
+- **Crouching** bends the knees and lowers the body (the `stance` column); a game's model also lies down on its belly or back. Built figures keep their own lying builds.
+- **Aim**: the head and, for someone holding a weapon, the upper body follow where they look (`viewPitch`/`aimPitch`).
+- **Actions** from the event column at that person: a shot (`fire`, `shot`) kicks the upper body a little, a reload (`reload`) dips the weapon, planting or defusing (`plant`, `defuse`, `bomb_beginplant`...) kneels for four seconds; rising or falling faster than a jump shows them in the air, legs drawn up.
+- **Killed**: they fall backwards over 0.7 s and stay lying where they died until the game removes them.
+- A game model in its bind pose (arms out in a T or A, as Counter-Strike agents and Siege operators come) has its arms lowered to its sides once, and swings them as it walks.
+
+It is all done on the graphics card, per person by two numbers a frame; far-off people (their far and tiny builds) stand still, so crowds of thousands cost no more than before.
+
+**Team colour on people** (Settings): *Strong* (default) shows each person's side from far away, *Subtle* keeps more of their own look, *Off* shows only their own colours. A model's textures and a built figure's clothes stay readable on top; parts drawn in the team's colour anyway (a built soldier's uniform) keep it. A ring on the ground under each living person shows their side as well, from far away and through the level's see-through walls: wide with *Strong*, thin with *Subtle*, none with *Off*. A person of no team gets the neutral grey.
+
+**Drones and other small units**: a Rainbow Six Siege drone is drawn as the drone it is where the recording names its type (a shock drone, Echo's Yokai, Flores' RCE-Ratero, Brava's Kludge drone), else by whose drone it is.
+
 ## Settings
 
 The **Figures** section of the replay sidebar sets the size, the smallest size on screen, what far units become (figure, arrow, symbol), and the effects drawn on them. See [Match replay](match-replay.md#figures). Smoke, fire and other timed effects: [Figures in the figure overlay](figure-replay.md).

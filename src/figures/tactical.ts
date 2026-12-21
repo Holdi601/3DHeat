@@ -253,6 +253,8 @@ export interface TacticalColumns {
   abilityRole: AttributeColumn | null;
   /** What a gadget row names itself, best first. */
   names: AttributeColumn[];
+  /** What a unit a player sent out is (`unitType`: drone, shock-drone, yokai, rce-ratero, ...), where the table says. */
+  unitType: AttributeColumn | null;
 }
 
 const colsCache = new WeakMap<Dataset, TacticalColumns | null>();
@@ -279,6 +281,7 @@ export function tacticalColumns(d: Dataset): TacticalColumns | null {
       gadget: category(d, /^gadget$/i),
       gadgetRole: category(d, /^gadget.?role$/i),
       ability: category(d, /^ability$/i),
+      unitType: category(d, /^unit.?type$/i),
       abilityRole: category(d, /^ability.?role$/i),
       names: [
         ...d.attrs.filter((a) => a.kind === 'category' && a.categories && GADGET_NAME.test(a.name.trim())),
@@ -326,11 +329,20 @@ export function droneFigure(operator: string): string {
   return 'siege-drone';
 }
 
+/** A drone's own figure by the `unitType` the R6 reader writes (0.11.0 on), undefined for a type it does not name. */
+const DRONE_OF_TYPE: Record<string, string> = {
+  drone: 'siege-drone',
+  'shock-drone': 'shock-drone',
+  yokai: 'yokai-drone',
+  'rce-ratero': 'ratero-drone',
+  'kludge-drone': 'kludge-drone',
+};
+
 /** The figure a tactical table's row is drawn as (a soldier, a drone), null for a row drawn by none. */
 export function tacticalFigure(c: TacticalColumns, row: number): string | null {
   const pawn = textAt(c.pawn, row).trim().toLowerCase();
   if (pawn && HIDDEN_PAWN.test(pawn)) return null;
-  if (pawn === 'drone') return droneFigure(textAt(c.operator, row));
+  if (pawn === 'drone') return DRONE_OF_TYPE[textAt(c.unitType, row).trim().toLowerCase()] ?? droneFigure(textAt(c.operator, row));
   const cls = textAt(c.primaryClass, row).trim().toLowerCase();
   const carry = CARRY_OF_CLASS[cls] ?? 'rifle';
   const stance = stanceOf(textAt(c.stance, row));
@@ -342,7 +354,7 @@ export function tacticalFigure(c: TacticalColumns, row: number): string | null {
 
 /** The cache key of a row's figure: the texts `tacticalFigure` reads. */
 export function tacticalKey(c: TacticalColumns, row: number): string {
-  return `${textAt(c.pawn, row)}\u0001${textAt(c.primaryClass, row)}\u0001${textAt(c.stance, row)}\u0001${textAt(c.side, row)}\u0001${textAt(c.operator, row)}`;
+  return `${textAt(c.pawn, row)}\u0001${textAt(c.primaryClass, row)}\u0001${textAt(c.stance, row)}\u0001${textAt(c.side, row)}\u0001${textAt(c.operator, row)}\u0001${textAt(c.unitType, row)}`;
 }
 
 /**

@@ -12,6 +12,7 @@ import { loadPackFigures, packFigureData, packFigureFailure, packFigureLoaded, p
 import { buildMeshFine, finestDeferred } from "./meshfig";
 import { sharedFigureBytes } from "./sharedFigure";
 import { meshOf } from "./instances";
+import { attachRig } from "./personRig";
 import { TemplateCache } from "./kit";
 import { tinyFromPx } from "./detail";
 import { tinyBuild, tinyReady } from "./tiny";
@@ -152,7 +153,8 @@ async function answer(name: string, fineAsk: boolean): Promise<void> {
     const data = packFigureData(name);
     const deferred = !!data && finestDeferred(data);
     // The finest build alone, from the figure's data (the rest of the figure is on the page already).
-    const t = fineAsk ? (data && deferred ? buildMeshFine(data) : null) : entry.build();
+    // A person's finest build moves its limbs as its other builds do (`personRig.ts`).
+    const t = fineAsk ? attachRig(name, data && deferred ? buildMeshFine(data) : null) : entry.build();
     if (!t) {
       post({ name, finest: true });
       return;

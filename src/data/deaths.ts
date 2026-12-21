@@ -161,6 +161,13 @@ export function* deathsSteps(d: Dataset): Generator<void, Deaths, void> {
   return out;
 }
 
+/** When person `p` died, if dead at `t` (the start of the dead span `t` is in); NaN alive. */
+export function deadSince(e: Deaths, p: number, t: number): number {
+  if (!e.any) return NaN;
+  for (let k = e.start[p]; k < e.start[p + 1]; k++) if (t >= e.from[k] && t < e.to[k]) return e.from[k];
+  return NaN;
+}
+
 /** Whether person `p` is dead at `t`. */
 export function deadAt(e: Deaths, p: number, t: number): boolean {
   if (!e.any) return false;
