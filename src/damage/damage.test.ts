@@ -226,6 +226,21 @@ describe('World of Warships: hurt rows, impacts, fire ticks, dealt damage', () =
 });
 
 describe('shooters and MOBAs: hurt rows with body parts, fire grenades, abilities', () => {
+  it('Deadlock: a hit is on the victim alone, by the player of the hero it names', () => {
+    const rows: Row[] = [
+      { time: 1, event: 'damage', who: 'A', player: 'ann', hero: 'Silver', other: 'Paradox', value: 40 },
+      { time: 1, event: 'damaged', who: 'B', player: 'bob', hero: 'Paradox', other: 'Silver', value: 40 },
+      { time: 2, event: 'damaged', who: 'B', player: 'bob', hero: 'Paradox', other: '', value: 5 },
+    ];
+    const d = dataset(rows);
+    const log = damageLogOf(d);
+    expect(log.events.map((e) => [e.victim, e.attacker, e.attackerVehicle, e.amount])).toEqual([
+      ['bob', 'ann', 'Silver', 40],
+      ['bob', '', '', 5],
+    ]);
+    expect(log.events[0].attackerPerson).toBe(person(d, 'A'));
+  });
+
   it('CS2: body parts, a molotov\'s ticks as one fire, the fatal hurt', () => {
     const rows: Row[] = [
       { time: 1, event: 'hurt', who: 'V', player: 'Vic', other: 'Att', weapon: 'ak47', hitgroup: 'head', damage: 40, health: 60 },

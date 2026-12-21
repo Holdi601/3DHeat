@@ -1,3 +1,4 @@
+import { advanceSpin } from './spinClock';
 import { hiddenUnitPersons } from '../data/unitGroups';
 import { noteFrame } from '../ui/motion';
 import { valueWeight } from './valueWeight';
@@ -4373,6 +4374,8 @@ export class Engine {
     // anything else might read it — pausing, looping, or reaching the end.
     if (playing !== this.wasPlaying) this.publishPlayhead();
     this.wasPlaying = playing;
+    // The board's own scene turns its rotors whether or not its plan plays.
+    advanceSpin(dt, raceTab ? boardTab || (race.tab === 'race' && race.replay.playing) : playing);
 
     const { width, height } = this.resizeCanvas();
     this.camera.invertY = s.camera.invertY;

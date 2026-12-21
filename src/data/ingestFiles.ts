@@ -1,3 +1,4 @@
+import { readShort } from './shortfall';
 import { parquetMetadataAsync } from 'hyparquet';
 import { DatasetBuilder, mergeGeo, type SourceBlock } from './builder';
 import type { CoreBlockSink, StreamedLoad } from './native/blocks';
@@ -126,17 +127,6 @@ export interface IngestFilesResult {
  * file. One unreadable file must not throw away the others' work, so failures
  * are collected and reported rather than raised, unless nothing loaded at all.
  */
-/**
- * How close to the expected row count still counts as a complete load.
- *
- * Not 1: the expected figure comes from Parquet footers and counts every row in
- * the file, while rows without a usable position are dropped on the way in, so a
- * small shortfall is normal and warning about it would train people to ignore the
- * warning. 5% is well below any of the real shortfalls seen — the one that
- * prompted this was 81%.
- */
-const SHORTFALL_TOLERANCE = 0.95;
-
 /** The builder's word for a kept column too many-valued to filter by (`DatasetBuilder.finish`). */
 const COLUMN_DROPPED = 'data.builder.columnDropped';
 
@@ -354,7 +344,7 @@ function finishIngest(
   // simply not offered as a filter: said only of a column the person ticked.
   const byHand = new Set(mapping.byHand ?? []);
   said.warnings = said.warnings.filter((w) => w.key !== COLUMN_DROPPED || byHand.has(String(w.values?.column)));
-  if (expected > 0 && loaded < expected * SHORTFALL_TOLERANCE) {
+  if (readShort({ expectedRows: opts.expectedRows ?? 0, loaded, rejected: builder.rejectedRows, stride, filteredRows: filtered.rows })) {
     const missing = expected - loaded;
     const values = {
       loaded: { int: loaded },

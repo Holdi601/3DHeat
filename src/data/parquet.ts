@@ -51,6 +51,7 @@ export async function previewParquet(file: File): Promise<ParquetPreview> {
 
   const columns = sample.length > 0 ? Object.keys(sample[0]) : leafColumnNames(metadata);
   const rows = sample.map((r) => columns.map((c) => displayValue(r[c])));
+  const words = wordColumns(metadata);
   const numeric = columns.map((c) => {
     let seen = 0;
     let numbers = 0;
@@ -69,10 +70,29 @@ export async function previewParquet(file: File): Promise<ParquetPreview> {
       const el = metadata.schema.find((e) => e.name === c);
       return !!el && ['FLOAT', 'DOUBLE', 'INT32', 'INT64'].includes(String(el.type)) && (!el.converted_type || /^U?INT_/.test(String(el.converted_type)));
     }
-    return numbers / seen > 0.9;
+    return numbers / seen > 0.9 && !words.has(c);
   });
 
   return { columns, rows, numRows, fileBytes: file.size, numeric, metadata, file: buf, constant: constantColumns(metadata) };
+}
+
+/**
+ * Text columns whose row-group statistics name a word: numbers in the first rows do not make them
+ * numbers (Deadlock's `other` begins with currency numbers and then names the heroes; read as numbers,
+ * every hero was lost).
+ */
+export function wordColumns(metadata: FileMetaData): Set<string> {
+  const out = new Set<string>();
+  const isWord = (v: unknown) => typeof v === 'string' && v.trim() !== '' && Number.isNaN(Number(v)) && !/^(n\/?a|nan|null|none|nil|undefined|-|[+-]?inf(inity)?)$/i.test(v.trim());
+  for (const group of metadata.row_groups) {
+    for (const chunk of group.columns) {
+      const md = chunk.meta_data;
+      if (!md || md.path_in_schema.length !== 1) continue;
+      const st = md.statistics;
+      if (isWord(st?.min_value ?? st?.min) || isWord(st?.max_value ?? st?.max)) out.add(md.path_in_schema[0]);
+    }
+  }
+  return out;
 }
 
 /**

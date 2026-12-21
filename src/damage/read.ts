@@ -20,7 +20,9 @@
  *                  `impact` - the shooter's row naming the ship hit, the
  *                  point; `damage` with `own` - the recording player's dealt
  *                  damage (its attacker for the `hurt` of that moment).
- *   CS2, Valorant, R6, Deadlock, Dota 2: `hurt` - the victim's row, attacker
+ *   Deadlock       `damaged` - the victim's row, the attacker's hero in
+ *                  `other`; `damage` is the same hit on the dealer's row.
+ *   CS2, Valorant, R6, Dota 2: `hurt` - the victim's row, attacker
  *                  `other`, weapon or ability, body part (`hitgroup`),
  *                  damage, health left.
  *   Arma (OCAP)    `hit` / `killed` with `Victim`, `Killer`, `Weapon`.
@@ -224,12 +226,18 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
   const tOf = (r: number) => (time ? time[r] : 0);
   const wt = !!find(d, ['hitOutcome', 'hitShell', 'hitPartName']);
   const wows = !!find(d, ['battleTime']);
+  // Deadlock writes a hit twice: `damaged` on the victim's row, `damage` on the dealer's. The dealer took none of it.
+  const eventNames = new Set((find(d, ['event', 'events'])?.categories ?? []).map((c) => c.toLowerCase()));
+  const damageIsDealt = eventNames.has('damaged') && eventNames.has('damage');
   const game = wt ? 'warthunder' : acmi ? 'tacview' : wows ? 'wows' : find(d, ['hitgroup']) ? 'shooter' : heroCol ? 'dota' : ocap ? 'arma' : '';
 
   // Who is who: tracks by life, by name and vehicle in a match, by label; each track's last time.
   const byLife = new Map<string, number>();
   const byName = new Map<string, number>();
   const byVehicle = new Map<string, number>();
+  /** Who plays a hero in a match: `other` names the hero, not the player. */
+  const byHero = new Map<string, number>();
+  const heroOfP = new Map<number, string>();
   /** Each track's last time per life (`person\0life`). */
   const lastTime = new Map<string, number>();
   const nameOf = new Map<number, string>();
@@ -296,6 +304,9 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
       const nm = player(r);
       if (nm && !nameOf.has(p)) nameOf.set(p, nm);
       if (nm && !byName.has(`${m}\u0000${nm}`)) byName.set(`${m}\u0000${nm}`, p);
+      const h = heroCol?.(r);
+      if (h && !heroOfP.has(p)) heroOfP.set(p, h);
+      if (h && !byHero.has(`${m}\u0000${h}`)) byHero.set(`${m}\u0000${h}`, p);
       const v = vehicle(r);
       if (v && !vehicleOfP.has(p)) vehicleOfP.set(p, v);
       if (v && !byVehicle.has(`${m}\u0000${v}`)) byVehicle.set(`${m}\u0000${v}`, p);
@@ -468,6 +479,7 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
     }
     // World of Warships' `damage` rows are only ever the recording player's dealt damage.
     if (wows && /^damage$/i.test(ev)) continue;
+    if (damageIsDealt && /^damage$/i.test(ev)) continue;
     // A victim's row: the damage it took.
     if (VICTIM_DAMAGE.test(ev)) {
       if (acmi && !/^damage(d)?$/i.test(ev)) continue; // Tacview's `hit` rows are the weapon's; its `damage` row is the unit's
@@ -534,6 +546,14 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
   for (const e of raws) {
     if (e.victimPerson < 0) e.victimPerson = lookup(e.match, e.victimLife, e.victim, e.victimVehicle, '');
     if (e.attackerPerson < 0 && (e.attacker || e.attackerLabel)) e.attackerPerson = lookup(e.match, '', e.attacker, '', e.attackerLabel);
+    if (e.attackerPerson < 0 && e.attacker) {
+      const p = byHero.get(`${e.match}\u0000${e.attacker}`);
+      if (p !== undefined) {
+        e.attackerPerson = p;
+        e.attackerVehicle = heroOfP.get(p) ?? '';
+        e.attacker = nameOf.get(p) || e.attacker;
+      }
+    }
     if (!e.victim && e.victimPerson >= 0) e.victim = nameOf.get(e.victimPerson) ?? '';
     if (!e.victimVehicle && e.victimPerson >= 0) e.victimVehicle = vehicleOfP.get(e.victimPerson) ?? '';
     if (!e.attackerVehicle && e.attackerPerson >= 0) e.attackerVehicle = vehicleOfP.get(e.attackerPerson) ?? '';

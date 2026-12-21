@@ -171,6 +171,10 @@ export class DatasetBuilder {
 
   private rows = 0;
   private rejected = 0;
+  /** Rows read and left out: no position, or skipped by a stride. */
+  get rejectedRows(): number {
+    return this.rejected;
+  }
   private sources = 0;
   /** Each block's first row and its one session (-1: none, or several), for `alignRecordings`. */
   private readonly blockStarts: number[] = [];

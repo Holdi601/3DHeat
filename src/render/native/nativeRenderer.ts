@@ -27,6 +27,7 @@
  * surface and volume heat (the world grid built, folded, painted and ray-marched there: `writeWorld`).
  */
 
+import { spinSeconds } from '../spinClock';
 import { StallWatch } from './stallWatch';
 import type { Dataset } from '../../state/types';
 import type { Level, ModelLevel } from '../level';
@@ -1163,7 +1164,7 @@ export class NativeRenderer implements Renderer {
     const dpr = p.width / Math.max(1, r.width);
     w.open(SECTION.frame);
     // The spinning parts' clock as `pushSceneUniform` has it: seconds, wrapped before float32 loses the fraction.
-    writeFrame(w, p, teamPaletteIndex(), Math.round(r.left * dpr), Math.round(r.top * dpr), (performance.now() / 1000) % 3600, this.frameNow);
+    writeFrame(w, p, teamPaletteIndex(), Math.round(r.left * dpr), Math.round(r.top * dpr), spinSeconds(), this.frameNow);
     w.close();
     w.open(SECTION.plan);
     writePlan(w, p.plan, NATIVE_PLAN_BLOCKS);

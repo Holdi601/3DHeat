@@ -11,6 +11,7 @@
  * vectors compare (`native/vectors/build`).
  */
 
+import { readShort } from '../shortfall';
 import type { ColumnMapping, Dataset, GeoReference, NativeChunk, NativeDatasetInfo } from '../../state/types';
 import { emptyBounds } from '../../state/types';
 import { onDemandOf } from '../columnSource';
@@ -671,7 +672,7 @@ async function datasetOfBuilt(o: Omit<NativeBuildOptions, 'refs'> & { refs: Nati
   dataset.roleColumns = roleCols;
   const stride = Math.max(1, Math.floor(o.stride));
   const expected = o.expectedRows ? Math.ceil(o.expectedRows / stride) : 0;
-  if (expected > 0 && n < expected * 0.95) {
+  if (readShort({ expectedRows: o.expectedRows ?? 0, loaded: n, rejected: Number(built.rejected), stride, filteredRows: filtered.rows })) {
     const missing = expected - n;
     const values = { loaded: { int: n }, expected, missing, percent: { num: (missing / expected) * 100, digits: 0 }, count: failures.length };
     warnings.push(msg(failures.length > 0 ? 'data.ingestFiles.shortUnread' : 'data.ingestFiles.shortDropped', values));

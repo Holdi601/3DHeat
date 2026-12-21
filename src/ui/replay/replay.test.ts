@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { braa, useReplayStore } from '../../state/replayStore';
-import { defaultEventKinds, eventBursts, eventRows, markedInView, trackName } from './replayData';
+import { defaultEventKinds, eventBursts, eventRows, eventWords, markedInView, markerWords, trackName } from './replayData';
 import { teamName } from './replayView';
 import { personAt, prettyVehicle, sortUnits, unitsOf } from './units';
 import { allFields, formatValue } from './fields';
@@ -73,6 +73,33 @@ describe('debrief', () => {
       attrs: [{ name: 'event', kind: 'category', data: new Uint32Array([0, 1, 2]), min: 0, max: 2, categories: ['currency_0', 'currency_3', 'kill'] }],
     } as unknown as Dataset;
     expect(eventRows(d)!.labels).toEqual(['kill']);
+  });
+
+  it("writes no word over a ship for a gun's aim or a squadron coming and going (World of Warships)", () => {
+    const names = ['turret', 'aim', 'unit_start', 'unit_end', 'death'];
+    const d = {
+      count: 5,
+      time: new Float32Array(5),
+      personId: new Uint32Array(5),
+      attrs: [{ name: 'event', kind: 'category', data: new Uint32Array([0, 1, 2, 3, 4]), min: 0, max: 4, categories: names }],
+    } as unknown as Dataset;
+    const labels = eventRows(d)!.labels;
+    expect(labels).toEqual(['unit_start', 'unit_end', 'death']);
+    expect(labels.filter(markedInView)).toEqual(['death']);
+    expect(defaultEventKinds(labels)).toEqual(['death']);
+  });
+
+  it("names an Arma map's markers by their text, or their type in words", () => {
+    expect(markerWords('marker mil_dot #M7')).toBe('dot');
+    expect(markerWords('marker hd_objective #M12')).toBe('objective');
+    expect(markerWords('marker A2-1 Tigris #M3')).toBe('A2-1 Tigris');
+    expect(markerWords('Hunter #12')).toBeNull();
+    const d = { count: 0, personLabels: ['marker mil_dot #M7', '(T-90A) #1a2'], attrs: [] } as unknown as Dataset;
+    expect([trackName(d, 0, 0), trackName(d, 1, 0)]).toEqual(['dot', 'T-90A']);
+    expect(eventWords('marker mil_dot: Ammo')).toBe('marker: Ammo');
+    expect(eventWords('marker mil_dot')).toBe('marker: dot');
+    expect(eventWords('marker gone: Ammo')).toBe('marker gone: Ammo');
+    expect(eventWords('marker gone')).toBe('marker gone');
   });
 
   it('picks a pair with two shift-clicks and follows with one click', () => {

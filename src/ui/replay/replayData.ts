@@ -13,6 +13,16 @@ import { rowsOf } from '../../state/lineage';
 const nameCache = new WeakMap<Dataset, (string | undefined)[]>();
 
 /**
+ * An OCAP map marker's name to read (`ocap.ts`: "marker <text or type> #M7"): the text its author wrote,
+ * or its type in words ("mil_dot" -> "dot"). Null for any other label.
+ */
+export function markerWords(label: string): string | null {
+  const m = /^marker (.+?)\s*#M\d+$/.exec(label);
+  if (!m) return null;
+  return /^[a-z]+(_\w+)+$/i.test(m[1]) ? m[1].replace(/^(hd|mil|loc|respawn)_/i, '').replace(/_+/g, ' ') : m[1];
+}
+
+/**
  * A track's name: its person label, with a Tacview id suffix (" #1a2") taken
  * off; a pilot and their aircraft read "Viper 1 (F-16C_50)".
  */
@@ -24,7 +34,7 @@ export function trackName(d: Dataset, person: number, row: number): string {
   if (hit !== undefined) return hit;
   const label = d.personLabels[person] ?? String(person);
   // Without a pilot a Tacview object is "(T-90A) #1a2": the type alone.
-  const bare = label.replace(/\s*#[0-9a-f]+$/i, '');
+  const bare = markerWords(label) ?? label.replace(/\s*#[0-9a-f]+$/i, '');
   const name = (/^\(([^()]*)\)$/.test(bare) ? bare.slice(1, -1) : bare) || label;
   cache[person] = name;
   void row;
@@ -91,9 +101,9 @@ export function* eventKindsSteps(ev: EventRows): Generator<void, EventKinds, voi
 
 /**
  * Labels an event column uses for rows that are only samples (`unit`: a squadron's or torpedo's own sample, World of
- * Warships; `currency_3`: Deadlock's running count of a currency by its number, thousands a match).
+ * Warships; `turret` and `aim`: where a gun points; `currency_3`: Deadlock's running count of a currency by its number, thousands a match).
  */
-const NOT_EVENTS = /^(position|positions|pos|sample|move|movement|tick|frame|state|alive|unit|currency_\d+|none|-)$/i;
+const NOT_EVENTS = /^(position|positions|pos|sample|move|movement|tick|frame|state|alive|unit|turret|aim|currency_\d+|none|-)$/i;
 
 /**
  * An event label as its kind and its text: ACMI events read "Kind: text"
@@ -133,6 +143,9 @@ const ACMI_KINDS: Record<string, string> = {
 
 /** An event kind as words - "hit_critical" -> "hit critical", Tacview's own in the viewer's language - and its text after. */
 export function eventWords(label: string): string {
+  // An OCAP marker's: "marker mil_dot: Ammo".
+  const mark = /^marker (\S+?)(?:: ([\s\S]*))?$/.exec(label);
+  if (mark) return `marker${mark[1] === 'gone' ? ' gone' : ''}: ${mark[2] || markerWords(`marker ${mark[1]} #M0`)}`.replace(/: gone$/, '');
   const { kind, text } = splitEvent(label);
   const key = ACMI_KINDS[kind.toLowerCase()];
   const name = key ? t(`replay.events.kind.${key}`) : kind.replace(/[_-]+/g, ' ');
@@ -235,14 +248,15 @@ export function dropLinesOn(d: Dataset, setting: boolean | null): boolean {
  * shot and flak puff is a row, thousands a match. Still a chip away.
  */
 // An ACMI recording's Removed (every shell, flare and chaff leaving), Unplaced and Debug (Tacview shows those only when asked) too.
-const NOISY_EVENTS = /^(explosions?|flak|gun_?shots?|shots? ?fired|fire_?stop|reload(ed)?|bullet_?rearm|tracer|impact|smoke_?puff|removed|unplaced|debug|reward|after_?hit)$/i;
+const NOISY_EVENTS = /^(explosions?|flak|gun_?shots?|shots? ?fired|fire_?stop|reload(ed)?|bullet_?rearm|tracer|impact|smoke_?puff|removed|unplaced|debug|reward|after_?hit|unit_?(start|end))$/i;
 
 /**
  * Kinds left out of the floating labels in the view whatever the list shows:
  * the weapons layer draws shots, launches, hits and blasts as tracers,
- * flashes and fireballs, and a word over each would bury the units.
+ * flashes and fireballs, and a word over each would bury the units. A squadron's or
+ * torpedo's `unit_start` / `unit_end` is seen by it appearing and going.
  */
-const DRAWN_EVENTS = /^(shots?|gun_?shots?|explosions?|flak|launch(es)?|hit(_\w+)?|fire_?(start|stop)|reload(ed)?|repair(ed)?|rearm(ed)?|bullet_?rearm|impact)$/i;
+const DRAWN_EVENTS = /^(shots?|gun_?shots?|explosions?|flak|launch(es)?|hit(_\w+)?|fire_?(start|stop)|reload(ed)?|repair(ed)?|rearm(ed)?|bullet_?rearm|impact|unit_?(start|end))$/i;
 
 /** Whether an event kind gets a floating label in the view. */
 export function markedInView(kind: string): boolean {

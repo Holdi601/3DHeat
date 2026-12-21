@@ -5,6 +5,7 @@
  * blending and depth writes.
  */
 
+import { spinSeconds } from '../spinClock';
 import type { FigureBatch, FigureMesh } from '../../figures/instances';
 import { noteDrawn } from '../../figures/meshBudget';
 import { INSTANCE_STRIDE, MESH_STRIDE } from '../../figures/instances';
@@ -313,7 +314,7 @@ export class GlFigures {
       u.f1('uFadeStart', 1e9);
       u.f1('uFadeEnd', 1e9 + 1);
       u.f1('uAlphaPass', pass);
-      u.f1('uSpinTime', (performance.now() / 1000) % 3600);
+      u.f1('uSpinTime', spinSeconds());
       if (prog === this.skinProg || prog === this.surfaceProg) gl.uniform1i(u.loc('uSkin'), SKIN_UNIT);
       if (prog === this.surfaceProg) gl.uniform1i(u.loc('uSurface'), SURFACE_UNIT);
     }

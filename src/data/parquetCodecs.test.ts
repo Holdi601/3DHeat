@@ -78,6 +78,27 @@ describe('ZSTD parquet tables', () => {
     expect(names[ids[2498]]).toBe('T');
   });
 
+  it('takes a text column for text though its first rows hold numbers (Deadlock names heroes later)', async () => {
+    const n = 200;
+    const write = (late: string) =>
+      new File(
+        [
+          parquetWriteBuffer({
+            columnData: [
+              { name: 'x', data: Float64Array.from({ length: n }, (_, i) => i), type: 'DOUBLE' },
+              { name: 'other', data: Array.from({ length: n }, (_, i) => (i < 100 ? (i % 3 ? '' : '6') : late)), type: 'STRING' },
+            ],
+            rowGroupSize: 50,
+          }),
+        ],
+        'synthetic.parquet',
+      );
+    expect((await previewParquet(write('Paradox'))).numeric).toEqual([true, false]);
+    // Numbers written as text stay numbers, a missing value among them too.
+    expect((await previewParquet(write('12.5'))).numeric).toEqual([true, true]);
+    expect((await previewParquet(write('N/A'))).numeric).toEqual([true, true]);
+  });
+
   it('profiles and reads row windows (column picker, lean overlay)', async () => {
     const file = zstdTable(2500);
     const profile = await profileParquet(file);
