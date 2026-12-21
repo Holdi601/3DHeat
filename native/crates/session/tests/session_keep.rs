@@ -88,8 +88,26 @@ fn a_file_held_open_is_written_once_it_is_let_go() {
     if cfg!(windows) {
         assert!(file.exists(), "the reader really is in the way");
     }
+    assert!(Keeper::load(&file, now()).is_none(), "ended, though the file is still there");
+    // What the ended session still reports is not kept.
+    k.set_extra("n", Some(serde_json::json!("late")));
     drop(reader);
     settled(&file, None);
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "nothing left beside it either");
+
+    // Held for longer than it is tried: still ended, and a new session is kept in its place.
+    let k = Keeper::new(Some(file.clone()));
+    k.set_extra("n", Some(serde_json::json!("second")));
+    settled(&file, Some(serde_json::json!("second")));
+    let reader = held(&file);
+    k.forget();
+    std::thread::sleep(Duration::from_millis(5500));
+    drop(reader);
+    assert!(Keeper::load(&file, now()).is_none(), "given up, but ended all the same");
+    let k = Keeper::new(Some(file.clone()));
+    k.set_extra("n", Some(serde_json::json!("third")));
+    settled(&file, Some(serde_json::json!("third")));
+    assert!(Keeper::load(&file, now()).is_some(), "a new session is taken up as ever");
     let _ = std::fs::remove_dir_all(dir);
 }
 

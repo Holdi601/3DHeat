@@ -186,6 +186,8 @@ struct Keeping {
     change: u64,
     /// A writer is under way, and takes up what changes meanwhile.
     writer: bool,
+    /// Forgotten (`Keeper::forget`), for good: nothing is kept any more.
+    ended: bool,
 }
 
 /// How long the file may be held by another program (a virus scanner, a backup) before a write is given up.
@@ -229,7 +231,7 @@ impl Keep {
 
     /// One try: the state in the file's place, or no file for a session that is forgotten.
     fn put(&self, file: &std::path::Path, tmp: &std::path::Path, st: &KeepState) -> std::io::Result<()> {
-        if st.saved_at != 0 {
+        if !self.state.lock().unwrap().ended {
             if let Some(d) = file.parent() {
                 std::fs::create_dir_all(d)?;
             }
@@ -237,16 +239,21 @@ impl Keep {
         }
         let _disk = self.disk.lock().unwrap();
         // Forgotten, perhaps only just now (`forget`): nothing to write down.
-        if self.state.lock().unwrap().st.saved_at == 0 {
+        if self.state.lock().unwrap().ended {
             let _ = std::fs::remove_file(tmp);
-            return gone(file);
+            gone(file)?;
+        } else {
+            std::fs::rename(tmp, file)?;
         }
-        // A state from before it was forgotten, and there is a newer one: that is written next.
-        if st.saved_at == 0 {
-            return Ok(());
-        }
-        std::fs::rename(tmp, file)
+        // The file is gone, or of a new session.
+        let _ = std::fs::remove_file(ended_mark(file));
+        Ok(())
     }
+}
+
+/// Beside the kept session's file while that could not be deleted: what it holds is ended, not to be taken up again.
+fn ended_mark(file: &std::path::Path) -> PathBuf {
+    file.with_extension("ended")
 }
 
 /// Deletes a file that may be gone already.
@@ -282,8 +289,11 @@ impl Keeper {
         Arc::new(Self { keep: Arc::new(Keep { file, state, disk: Mutex::default(), audit }) })
     }
 
-    /// What `file` holds, when it was written within `KEEP_FOR` of `now_ms`.
+    /// What `file` holds, when it was written within `KEEP_FOR` of `now_ms` and its session was not ended.
     pub fn load(file: &std::path::Path, now_ms: i64) -> Option<KeepState> {
+        if ended_mark(file).exists() {
+            return None;
+        }
         let k: KeepState = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
         (k.v == 1 && now_ms - k.saved_at < KEEP_FOR.as_millis() as i64 && k.saved_at <= now_ms + 60_000).then_some(k)
     }
@@ -299,7 +309,7 @@ impl Keeper {
 
     fn change(&self, f: impl FnOnce(&mut KeepState) -> bool) {
         let mut k = self.keep.state.lock().unwrap();
-        if !f(&mut k.st) {
+        if k.ended || !f(&mut k.st) {
             return;
         }
         k.st.saved_at = now_ms();
@@ -340,19 +350,31 @@ impl Keeper {
         });
     }
 
-    /// The session ended on purpose (Stop hosting, the host ended it): nothing to take up again.
+    /// The session ended on purpose (Stop hosting, the host ended it): nothing to take up again, and nothing this
+    /// session still reports is kept. A file another program holds is deleted off to the side (`settled`).
     pub fn forget(&self) {
         {
             let mut k = self.keep.state.lock().unwrap();
             k.st = KeepState { v: 1, ..Default::default() };
             k.change += 1;
+            k.ended = true;
         }
         let Some(f) = &self.keep.file else { return };
         let _disk = self.keep.disk.lock().unwrap();
-        let k = self.keep.state.lock().unwrap();
-        // Held by another program just now: tried again off to the side.
-        if k.st.saved_at == 0 && gone(f).is_err() {
-            self.write_soon(k);
+        if gone(f).is_ok() {
+            let _ = std::fs::remove_file(ended_mark(f));
+        } else {
+            // Held by another program just now: marked as ended, and tried again off to the side.
+            let _ = std::fs::write(ended_mark(f), b"");
+            self.write_soon(self.keep.state.lock().unwrap());
+        }
+    }
+
+    /// Until what changed is on disk, or was given up (a few seconds, when another program holds the file).
+    pub async fn settled(&self) {
+        let since = std::time::Instant::now();
+        while self.keep.state.lock().unwrap().writer && since.elapsed() < KEEP_TRY_FOR + Duration::from_secs(1) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
         }
     }
 }

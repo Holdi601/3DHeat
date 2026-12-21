@@ -21,6 +21,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use heat3d_core::service::Core;
+use heat3d_session::server::Keeper;
 use serde::{Deserialize, Serialize};
 
 /// The port tried first (a session server's usual one), and how many after it.
@@ -85,6 +86,8 @@ struct Inner {
     running: Option<(String, String)>,
     /// Ended by the host: the kept session is removed once the server is gone.
     forget: bool,
+    /// What keeps the running server's session on disk; without one, what last deleted the kept session.
+    kept: Option<Arc<Keeper>>,
     /// Bumped on every change (`wait`).
     gen: u64,
 }
@@ -154,8 +157,9 @@ impl Hosting {
             }
             s.clone()
         };
-        if !s.resume {
-            self.forget_kept();
+        if let Some(f) = self.keep_file().filter(|_| !s.resume) {
+            // The file only: the session itself goes on (`forget_kept` would end its keeping for good).
+            Keeper::new(Some(f)).forget();
         }
         if let Some(p) = &self.file {
             if let Some(d) = p.parent() {
@@ -248,9 +252,20 @@ impl Hosting {
         self.file.as_ref().and_then(|f| f.parent()).map(|d| d.join(KEEP_FILE))
     }
 
+    /// Nothing for the next start: the running server's keeper forgets its session (it may just be writing it), or
+    /// the file goes. One that another program holds is deleted off to the side, and not taken up meanwhile.
     fn forget_kept(&self) {
-        if let Some(f) = self.keep_file() {
-            let _ = std::fs::remove_file(f);
+        let kept = self.inner.lock().unwrap().kept.clone();
+        let Some(kept) = kept.or_else(|| self.keep_file().map(|f| Keeper::new(Some(f)))) else { return };
+        kept.forget();
+        self.inner.lock().unwrap().kept = Some(kept);
+    }
+
+    /// Until the kept session's file is written or deleted: the next server's is the same one.
+    async fn kept_settled(&self) {
+        let kept = self.inner.lock().unwrap().kept.clone();
+        if let Some(k) = kept {
+            k.settled().await;
         }
     }
 
@@ -326,6 +341,8 @@ impl Hosting {
                 .map(|s| s.to_string())
                 .collect();
             args.extend(["--allow-origin".to_string(), self.origin.clone()]);
+            self.kept_settled().await;
+            self.inner.lock().unwrap().kept = None;
             // The session kept while it runs, and taken up again after a restart or a crash (unless switched off).
             match self.keep_file() {
                 Some(f) if self.settings().resume => args.extend(["--keep-session".to_string(), f.to_string_lossy().into_owned()]),
@@ -340,7 +357,11 @@ impl Hosting {
             }
             let hooks = heat3d_server::cli::AppHooks { stop: stop.clone(), ready: Some(tx) };
             let task = tauri::async_runtime::spawn(heat3d_server::cli::serve_app(args, self.core.clone(), self.web.clone(), hooks));
-            let started = rx.await.is_ok();
+            let server = rx.await.ok();
+            let started = server.is_some();
+            if let Some(s) = server {
+                self.inner.lock().unwrap().kept = Some(s.keeper);
+            }
             if started {
                 let gone = self.inner.lock().unwrap().note.as_deref() == Some(RUNNING_GONE);
                 let note = if gone {
@@ -392,6 +413,7 @@ impl Hosting {
         // Ended by the host: what the server kept until its last moment goes too.
         if self.inner.lock().unwrap().forget {
             self.forget_kept();
+            self.kept_settled().await;
         }
         self.bump(|i| {
             i.phase = Some(Phase::Off);
@@ -555,6 +577,50 @@ mod tests {
         assert!(!s.network_asked);
         // An older hosting.json without it: the session is taken up again after a restart.
         assert!(s.resume);
+    }
+
+    /// Another program (a virus scanner, a backup) has the kept session's file open when the host ends the session: it
+    /// is not taken up again, not while the file is held nor by what the server still reports, and the file goes.
+    #[test]
+    fn a_held_file_does_not_bring_an_ended_session_back() {
+        let dir = std::env::temp_dir().join(format!("heat3d-hosting-end-{}", crate::random_key()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join(KEEP_FILE);
+        let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+        let until = |what: &str, f: &dyn Fn() -> bool| {
+            let since = Instant::now();
+            while !f() {
+                assert!(since.elapsed() < Duration::from_secs(10), "{what}");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        let h = Hosting::new(Arc::new(Core::new()), None, String::new(), Some(dir.clone()));
+        // With its server running (whose keeper writes the file), and with none (only the file is left).
+        for running in [true, false] {
+            let keeper = Keeper::new(Some(file.clone()));
+            keeper.put_network(true);
+            until("kept", &|| Keeper::load(&file, now()).is_some());
+            h.inner.lock().unwrap().kept = running.then(|| keeper.clone());
+
+            let mut o = std::fs::OpenOptions::new();
+            o.read(true);
+            #[cfg(windows)]
+            std::os::windows::fs::OpenOptionsExt::share_mode(&mut o, 1);
+            let reader = o.open(&file).unwrap();
+            h.end();
+            if cfg!(windows) {
+                assert!(file.exists(), "the reader really is in the way");
+            }
+            assert!(Keeper::load(&file, now()).is_none(), "ended, though the file is still there");
+            if running {
+                keeper.set_extra("late", Some(true.into()));
+            }
+            drop(reader);
+            until("deleted", &|| std::fs::read_dir(&dir).unwrap().count() == 0);
+            std::thread::sleep(Duration::from_millis(200));
+            assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "and stays so");
+        }
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

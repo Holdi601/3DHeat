@@ -509,6 +509,8 @@ pub struct AppServer {
     pub port: u16,
     pub fingerprint: Option<String>,
     pub control: Arc<heat3d_session::server::Control>,
+    /// The session's lasting part: forgotten when the host ends the session.
+    pub keeper: Arc<heat3d_session::server::Keeper>,
 }
 
 /// What the app holds of the session it hosts: Stop, and word when it runs.
@@ -775,9 +777,10 @@ async fn run(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathBuf>, m
     let running = start(cfg.clone()).await?;
     let _ = control_cell.set(running.control());
     public.attach(running.control(), running.fingerprint.clone());
-    public.keep_with(running.keeper.clone());
+    let keeper = running.keeper.clone();
+    public.keep_with(keeper.clone());
     if let Some(tx) = hooks.as_mut().and_then(|h| h.ready.take()) {
-        let _ = tx.send(AppServer { port: running.addr.port(), fingerprint: running.fingerprint.clone(), control: running.control() });
+        let _ = tx.send(AppServer { port: running.addr.port(), fingerprint: running.fingerprint.clone(), control: running.control(), keeper: keeper.clone() });
     }
     // What a crash left open on the router goes first (nothing is asked when the record is empty).
     public.cleanup().await;
@@ -856,6 +859,8 @@ async fn run(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathBuf>, m
     };
     // Nothing stays public after the server: the proxy or tunnel ends with it.
     public.shut().await;
+    // Nor is the session's last change lost with the program.
+    keeper.settled().await;
     match ended {
         Some(e) if hooks.is_some() => Err(e),
         _ => Ok(code),
