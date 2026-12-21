@@ -7,9 +7,9 @@ name: native
 on:
   push:
     branches: [main]
-    paths: ['native/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/native.yml', 'tools/check-figure-flicker.mjs', 'tools/check-bars-cloud.mjs', 'tools/probe-capacity.mjs', 'tools/qa-all-games.mjs', 'tools/qa-metrics.mjs']
+    paths: ['native/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/native.yml', 'tools/check-figure-flicker.mjs', 'tools/check-bars-cloud.mjs', 'tools/check-unload.mjs', 'tools/heap-holders.mjs', 'tools/probe-capacity.mjs', 'tools/qa-all-games.mjs', 'tools/qa-metrics.mjs']
   pull_request:
-    paths: ['native/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/native.yml', 'tools/check-figure-flicker.mjs', 'tools/check-bars-cloud.mjs', 'tools/probe-capacity.mjs', 'tools/qa-all-games.mjs', 'tools/qa-metrics.mjs']
+    paths: ['native/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/native.yml', 'tools/check-figure-flicker.mjs', 'tools/check-bars-cloud.mjs', 'tools/check-unload.mjs', 'tools/heap-holders.mjs', 'tools/probe-capacity.mjs', 'tools/qa-all-games.mjs', 'tools/qa-metrics.mjs']
   workflow_dispatch:
 
 jobs:
@@ -76,6 +76,10 @@ jobs:
         if: runner.os == 'Linux'
         timeout-minutes: 20
         run: node tools/qa-all-games.mjs --software --out "$RUNNER_TEMP/qa-all-games"
+      - name: Unloading a match gives its memory back, from every tab (synthetic, software WebGL2)
+        if: runner.os == 'Linux'
+        timeout-minutes: 10
+        run: node tools/check-unload.mjs --software --out "$RUNNER_TEMP/check-unload"
       - name: Installers
         working-directory: native
         run: npx tauri build

@@ -5,6 +5,7 @@ import { deriveOutcome } from '../data/outcome';
 import { addRoundNumbers } from '../match/roundNumbers';
 import { firstRound } from '../match/rounds';
 import { isUnassignedTeam, lineUpSides, teamSidesSaved } from '../data/teamSides';
+import { useContext } from 'react';
 import { create } from 'zustand';
 import { calibrate, cameraForExtent } from '../data/calibrate';
 import { barSizeFor, saveBarSize } from '../render/barSize';
@@ -31,6 +32,7 @@ import {
   type ViewMode,
 } from './types';
 import { savedSpeed } from './playbackSpeed';
+import { SettleContext } from './settle';
 import type { FarMode } from '../render/symbols/lod';
 import type { SymbolStyle } from '../render/symbols/affiliation';
 import type { HeatDisplay } from '../render/worldHeat';
@@ -853,7 +855,7 @@ function busiestSession(d: Dataset): number {
   return best;
 }
 
-export const useStore = create<AppState>((set) => ({
+const store = create<AppState>((set) => ({
   dataset: null,
   level: null,
   load: { active: false, label: '', fraction: null, rowsSoFar: 0, error: null },
@@ -1263,6 +1265,12 @@ export const useStore = create<AppState>((set) => ({
   reportStats: (p) => set((s) => ({ stats: { ...s.stats, ...p } })),
   toggle: (key) => set((s) => ({ [key]: !s[key] }) as Partial<AppState>),
 }));
+
+/** The store. As a hook it also has its part of the page drawn once more after a match or level went (`settle.ts`). */
+export const useStore = Object.assign(<T,>(selector: (s: AppState) => T): T => {
+  useContext(SettleContext);
+  return store(selector);
+}, store);
 
 // A bar width set (the slider, a key, the number, a session's view) is kept for the dataset shown (render/barSize.ts).
 useStore.subscribe((s, prev) => {

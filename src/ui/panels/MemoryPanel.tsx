@@ -6,6 +6,7 @@ import { RECHECK_MS, useLiveMemory } from '../../data/liveBudget';
 import { effectiveGpuBudget } from '../../render/budget';
 import { formatCount } from '../../data/synth';
 import { useStore } from '../../state/store';
+import { useSettled } from '../../state/settle';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { num, t } from '../../i18n';
 import { Section } from '../controls';
@@ -60,13 +61,14 @@ export function MemoryPanel() {
   const [heap, setHeap] = useState<Heap | null>(() => quickHeap());
   const [showAll, setShowAll] = useState(false);
   const dev = useDevTools();
+  const settled = useSettled();
 
   // Only while the heap is shown: a render every two seconds for nothing otherwise.
   useEffect(() => {
     if (!dev) return;
     const h = setInterval(() => setHeap((prev) => (prev?.source === 'uasm' ? prev : quickHeap())), 2000);
     return () => clearInterval(h);
-  }, [dev]);
+  }, [dev, settled]);
 
   // GPU figures straight into the DOM: they change while chunks upload, and a
   // React render per frame for three numbers is work the frame does not need.

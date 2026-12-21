@@ -102,10 +102,7 @@ export function ReplayMarks({ range }: { range: readonly number[] }) {
   useEffect(() => {
     const c = canvas.current;
     if (!c || !on) return;
-    // Its first call comes with the first layout: read here, the width laid the whole new panel out at once.
-    const ro = new ResizeObserver(() => setWidth(c.clientWidth));
-    ro.observe(c);
-    return () => ro.disconnect();
+    return watchWidth(c, setWidth);
   }, [on]);
 
   const span = Math.max(1e-9, range[1] - range[0]);
@@ -187,4 +184,11 @@ export function ReplayMarks({ range }: { range: readonly number[] }) {
       />
     </div>
   );
+}
+
+/** Its first call comes with the first layout: read in the effect, the width laid the whole new panel out at once. */
+function watchWidth(c: HTMLElement, say: (w: number) => void): () => void {
+  const ro = new ResizeObserver(() => say(c.clientWidth));
+  ro.observe(c);
+  return () => ro.disconnect();
 }

@@ -343,7 +343,7 @@ export function CasterCinema() {
     }
   }, active);
 
-  useEffect(() => () => castTracks.clear(), []);
+  useEffect(() => clearCastAtEnd, []);
   // Not filming: the level whole again.
   useEffect(() => {
     if (active || !engine) return;
@@ -354,9 +354,7 @@ export function CasterCinema() {
     }
   }, [active, engine]);
   useEffect(
-    () => () => {
-      if (engine) engine.subjectCut = null;
-    },
+    () => wholeAtEnd(engine),
     [engine],
   );
   // A new moment: the line and the tags start over.
@@ -444,3 +442,9 @@ export function CasterCinema() {
     </>
   );
 }
+
+// What is put back as the filming goes; outside the component, whose moment and match they would keep.
+const clearCastAtEnd = () => castTracks.clear();
+const wholeAtEnd = (engine: { subjectCut: number | null } | null) => () => {
+  if (engine) engine.subjectCut = null;
+};

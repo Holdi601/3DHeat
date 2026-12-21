@@ -5,6 +5,8 @@ import { applyMotionVars } from './ui/motion';
 import { applyTheme, useShell } from './ui/shell/shellStore';
 import { useVersus } from './ui/versus/VersusPanel';
 import { useStore } from './state/store';
+import { Settle } from './state/settle';
+import { liveSwap } from './live/liveData';
 import { useInspectStore } from './state/inspectStore';
 import { DEFAULT_SYNTH, generateSynthetic, type SynthOptions } from './data/synth';
 import { VIEW_PRESETS } from './render/camera';
@@ -221,5 +223,9 @@ void startLanguage()
   .then(() => {
     applyMotionVars();
     applyTheme();
-    createRoot(el).render(<App />);
+    createRoot(el).render(
+      <Settle store={useStore} same={liveSwap}>
+        <App />
+      </Settle>,
+    );
   });

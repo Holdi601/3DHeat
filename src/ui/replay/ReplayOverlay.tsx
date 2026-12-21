@@ -2,6 +2,8 @@ import { planesAt } from '../../data/squadrons';
 import { useEffect, useRef } from 'react';
 import { followWheel } from './followWheel';
 import { useStore } from '../../state/store';
+import { useSettled } from '../../state/settle';
+import { watchSize } from '../watchSize';
 import { braa, useReplayStore } from '../../state/replayStore';
 import { useInspectStore } from '../../state/inspectStore';
 import { rgbToCss, teamBaseColor } from '../../render/colors';
@@ -224,7 +226,7 @@ export function ReplayOverlay() {
   const placed = useRef<Placed[]>([]);
   const texts = useRef(new Map<number, LabelText>());
   const labelGrid = useRef(new LabelGrid());
-  const unitRules = useRef<{ d: unknown; rules: unknown; weaponMarks: boolean; of: Map<Unit, { base: LabelRule; show: boolean; rank: number }> }>({ d: null, rules: null, weaponMarks: false, of: new Map() });
+  const unitRules = useRef<UnitRules>(noRules());
   const candidates = useRef(new LabelCandidates());
   const projected = useRef({ x: 0, y: 0 });
   const projectedUp = useRef({ x: 0, y: 0 });
@@ -235,20 +237,11 @@ export function ReplayOverlay() {
   /** The overlay's size from a ResizeObserver: read in the frame, it laid out the whole page there (200 ms as the Match tab opened at 4K). */
   const size = useRef<{ w: number; h: number } | null>(null);
   const on = mode === 'team' && !!dataset;
+  const settled = useSettled();
 
   useEffect(() => {
     const host = root.current;
-    if (!host) return;
-    // Its first call comes with the first layout, its entry's size read without laying anything out.
-    const ro = new ResizeObserver((es) => {
-      const r = es[es.length - 1]?.contentRect;
-      if (r) size.current = { w: r.width, h: r.height };
-    });
-    ro.observe(host);
-    return () => {
-      ro.disconnect();
-      size.current = null;
-    };
+    if (host) return watchSize(host, size);
   }, [on]);
 
   useEffect(() => {
@@ -258,6 +251,10 @@ export function ReplayOverlay() {
     nodes.current.clear();
     unseen.current.clear();
     events.current.clear();
+    placed.current = [];
+    texts.current.clear();
+    unitRules.current = noRules();
+    warmed.current = null;
     const r = useReplayStore.getState();
     useReplayStore.setState({ follow: null, followUnit: null, selected: null, pair: null, pairFrom: null, eventUnit: null, target: null, targetPerson: null, chart: { ...r.chart, units: [] } });
   }, [dataset]);
@@ -346,7 +343,7 @@ export function ReplayOverlay() {
       window.removeEventListener('wheel', onWheel, { capture: true });
       unsub();
     };
-  }, [engine, on]);
+  }, [engine, on, settled]);
 
   useAnimationFrame(() => {
     const host = root.current;
@@ -858,3 +855,11 @@ function setWords(el: HTMLElement, text: string): void {
     if ((n as Text).data !== text) (n as Text).data = text;
   } else if (el.textContent !== text) el.textContent = text;
 }
+
+interface UnitRules {
+  d: unknown;
+  rules: unknown;
+  weaponMarks: boolean;
+  of: Map<Unit, { base: LabelRule; show: boolean; rank: number }>;
+}
+const noRules = (): UnitRules => ({ d: null, rules: null, weaponMarks: false, of: new Map() });

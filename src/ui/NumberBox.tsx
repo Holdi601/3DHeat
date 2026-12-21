@@ -39,18 +39,9 @@ export function NumberBox({
     setDraft(null);
   };
 
-  // React's wheel listener is passive and cannot stop the panel scrolling.
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const wheel = (e: WheelEvent) => {
-      if (document.activeElement !== el || e.deltaY === 0) return;
-      e.preventDefault();
-      stepBy(e.deltaY < 0 ? 1 : -1, e.shiftKey);
-    };
-    el.addEventListener('wheel', wheel, { passive: false });
-    return () => el.removeEventListener('wheel', wheel);
-  }, []);
+  const steps = useRef(stepBy);
+  steps.current = stepBy;
+  useEffect(() => (ref.current ? stepOnWheel(ref.current, steps) : undefined), []);
 
   return (
     <input
@@ -77,4 +68,18 @@ export function NumberBox({
       }}
     />
   );
+}
+
+/**
+ * The wheel steps the box in focus. React's own wheel listener is passive and cannot stop the panel scrolling. Outside
+ * the box: it lives as long as the box does, and would keep the first `onChange` with all it saw.
+ */
+function stepOnWheel(el: HTMLInputElement, steps: { readonly current: (dir: 1 | -1, fast: boolean) => void }): () => void {
+  const wheel = (e: WheelEvent) => {
+    if (document.activeElement !== el || e.deltaY === 0) return;
+    e.preventDefault();
+    steps.current(e.deltaY < 0 ? 1 : -1, e.shiftKey);
+  };
+  el.addEventListener('wheel', wheel, { passive: false });
+  return () => el.removeEventListener('wheel', wheel);
 }

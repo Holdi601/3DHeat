@@ -11,7 +11,7 @@ import { INSTANCE_STRIDE, MESH_STRIDE } from '../../figures/instances';
 import { figureWgsl, seeThrough } from '../figureShaders';
 import { markResident, nextToUpload, playbackStarting, setMeshUploader, uploaded, uploadsWaiting } from '../../figures/residency';
 import { askAgain, hasVertices } from '../../figures/meshVertices';
-import { gpuEvictions, noteDrawn } from '../../figures/meshBudget';
+import { gpuEvictions, noteDrawn, releaseUndrawn } from '../../figures/meshBudget';
 import { FigureSkins, surfaceMapsDrawn } from '../figureSkins';
 import type { SkinRef } from '../../figures/skinLayout';
 
@@ -454,13 +454,19 @@ export class GpuFigures {
       first += b.count;
     }
     if (this.frame % 600 === 0) {
-      for (const id of gpuEvictions(this.meshes, this.frame)) {
-        const m = this.meshes.get(id)!;
-        m.buf.destroy();
-        this.meshes.delete(id);
-        markResident(id, false);
-      }
+      for (const id of gpuEvictions(this.meshes, this.frame)) this.drop(id);
     }
+  }
+
+  private drop(id: number): void {
+    this.meshes.get(id)!.buf.destroy();
+    this.meshes.delete(id);
+    markResident(id, false);
+  }
+
+  /** The data was unloaded: its figures' meshes go, those still drawn stay. */
+  release(): void {
+    releaseUndrawn(this.meshes, this.frame, (id) => this.drop(id));
   }
 
   dispose(): void {

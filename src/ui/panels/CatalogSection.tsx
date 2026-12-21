@@ -197,42 +197,7 @@ export function CatalogSection({ loadModel }: { loadModel: LoadModel }) {
   const armaWanted = useMemo(() => armaWantedOf(dataset), [dataset]);
   const selection = useCatalogSelection();
 
-  // The server's index, again while files are still being fingerprinted.
-  useEffect(() => {
-    let stop = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const ask = () => {
-      fetch(CATALOG_ROUTE)
-        .then((r) => (r.status === 200 ? r.json() : null))
-        .then((json) => {
-          const ix = catalogIndexFrom(json);
-          if (stop) return;
-          const ok = !!ix && Array.isArray(ix.items);
-          setServer(ok);
-          if (!ok) return;
-          if (!picked.size) setIndex(ix);
-          if (ix.pending > 0) timer = setTimeout(ask, 5000);
-        })
-        .catch(() => {
-          // No local server (a hosted build): a folder can still be picked.
-          if (!stop) setServer(false);
-        });
-    };
-    ask();
-    // Another levels folder picked (the app's Settings): its maps.
-    const again = () => {
-      picked = new Map();
-      if (timer) clearTimeout(timer);
-      setIndex(null);
-      ask();
-    };
-    globalThis.addEventListener?.(LEVELS_CHANGED, again);
-    return () => {
-      stop = true;
-      if (timer) clearTimeout(timer);
-      globalThis.removeEventListener?.(LEVELS_CHANGED, again);
-    };
-  }, []);
+  useEffect(() => followIndex(setIndex, setServer), []);
 
   // What the panel shows is what a level asked for by name is looked up in.
   useEffect(() => {
@@ -395,4 +360,44 @@ export function mapsByGame(items: readonly CatalogItem[]): { game: string; title
       return { game, title: folderGameName(game), maps: kept.sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true })) };
     })
     .sort((a, b) => a.title.localeCompare(b.title));
+}
+
+/**
+ * The server's index, again while files are still being fingerprinted. Outside the section: it goes on for as long as
+ * the panel is open, and would keep the match and the level the panel was first drawn with.
+ */
+function followIndex(setIndex: (ix: CatalogIndex | null) => void, setServer: (ok: boolean) => void): () => void {
+  let stop = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const ask = () => {
+    fetch(CATALOG_ROUTE)
+      .then((r) => (r.status === 200 ? r.json() : null))
+      .then((json) => {
+        const ix = catalogIndexFrom(json);
+        if (stop) return;
+        const ok = !!ix && Array.isArray(ix.items);
+        setServer(ok);
+        if (!ok) return;
+        if (!picked.size) setIndex(ix);
+        if (ix.pending > 0) timer = setTimeout(ask, 5000);
+      })
+      .catch(() => {
+        // No local server (a hosted build): a folder can still be picked.
+        if (!stop) setServer(false);
+      });
+  };
+  ask();
+  // Another levels folder picked (the app's Settings): its maps.
+  const again = () => {
+    picked = new Map();
+    if (timer) clearTimeout(timer);
+    setIndex(null);
+    ask();
+  };
+  globalThis.addEventListener?.(LEVELS_CHANGED, again);
+  return () => {
+    stop = true;
+    if (timer) clearTimeout(timer);
+    globalThis.removeEventListener?.(LEVELS_CHANGED, again);
+  };
 }

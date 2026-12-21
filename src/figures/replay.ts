@@ -383,6 +383,7 @@ export class FigureReplay {
   /** The data was unloaded: nothing of it is kept here. */
   release(): void {
     if (!this.dataset) return;
+    this.batches.reset();
     this.attach({ count: 0, attrs: [], personId: null, teamId: null, teamLabels: [], sessionId: null, personLabels: [] } as unknown as Dataset);
     this.dataset = null;
     this.gearRows = undefined;
@@ -395,6 +396,8 @@ export class FigureReplay {
 
   private attach(d: Dataset): void {
     this.dataset = d;
+    // The figures only the match before had.
+    this.batches.prune();
     // People's strides and poses are per dataset's person ids.
     this.gait.forget();
     this.people.clear();

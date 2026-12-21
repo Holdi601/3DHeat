@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { suggestLineSettings, suggestMaxJump, type LineSettings } from '../../data/lines';
 import { useStore } from '../../state/store';
+import { useSettled } from '../../state/settle';
 import { useEngine } from '../EngineContext';
 import { Check, Section, Segmented, Slider } from '../controls';
 import { JumpChart } from './JumpChart';
@@ -51,12 +52,13 @@ export function LinePanel() {
   const sorted = useSorted(values, sort);
 
   // What the routes came to, read off the engine as it builds them.
+  const settled = useSettled();
   const [stats, setStats] = useState(engine?.live.lines ?? null);
   useEffect(() => {
     if (!engine) return;
     const id = window.setInterval(() => setStats(engine.live.lines), 400);
     return () => window.clearInterval(id);
-  }, [engine]);
+  }, [engine, settled]);
 
   // The limit as the slider has it: the routes are rebuilt once it stops moving,
   // because on a big dataset each rebuild walks every row.

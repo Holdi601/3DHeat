@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
+import { useSettled } from '../../state/settle';
 import { FOLLOW_MODES, useReplayStore } from '../../state/replayStore';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { t } from '../../i18n';
@@ -40,6 +41,7 @@ export function ReplayExtras() {
     times: number[];
   } | null>(null);
   const on = !!engine && !!dataset && mode === 'team';
+  const settled = useSettled();
 
   const say = (text: string) => {
     setToast(text);
@@ -102,11 +104,11 @@ export function ReplayExtras() {
       window.removeEventListener('keydown', onKey);
       unbind();
     };
-  }, [on, engine]);
+  }, [on, engine, settled]);
 
   // Where the time stands, for the rounds (match/roundPlay.ts).
   useEffect(() => {
-    if (engine) readPlayhead(() => engine.live.playhead);
+    if (engine) readPlayhead(playheadOf(engine));
   }, [engine]);
 
   // Pause on event: stop when the playhead passes one of the shown kinds.
@@ -165,3 +167,5 @@ export function ReplayExtras() {
     </>
   );
 }
+
+const playheadOf = (engine: { live: { playhead: number } }) => () => engine.live.playhead;

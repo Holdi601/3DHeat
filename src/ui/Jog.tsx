@@ -193,7 +193,7 @@ export function useJogDrag({
     setOffset(0);
   };
 
-  useEffect(() => () => clearInterval(drag.current.timer), []);
+  useEffect(() => stopAtEnd(drag), []);
 
   return {
     active,
@@ -231,6 +231,11 @@ export function useJogDrag({
       // anyway, only the middle of a track that means nothing.
     },
   };
+}
+
+/** The timer goes with the control; made outside it, as the first `onChange` would stay with it otherwise. */
+function stopAtEnd(drag: { readonly current: { timer: number } }): () => void {
+  return () => clearInterval(drag.current.timer);
 }
 
 /**

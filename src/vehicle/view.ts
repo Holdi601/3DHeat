@@ -9,7 +9,7 @@
 import type { Dataset } from '../state/types';
 import type { VehicleState } from '../state/vehicleStore';
 import { filterList, hitsHeld, hitsReady, hitsSoon, type HitSet, type VehicleHit, type VehicleInfo } from './hits';
-import { figureOfVehicle, templateOfFigure } from './scene';
+import { figureOfVehicle, releaseTemplates, templateOfFigure } from './scene';
 import { placeBoxHits } from './boxes';
 import { CATALOG } from '../figures/catalog';
 import { loadPackFigures, packFigurePending, packFiguresVersion, packGameOf, wholePackFigure } from '../figures/figurepack';
@@ -83,7 +83,9 @@ let last: { d: Dataset | null; s: Choice; keep: ReturnType<typeof areaKeep>; pac
 /** Lets go of the last view and its match's rows, unless it is of `d`: the match was unloaded, or another one shown. */
 export function releaseVehicleView(d: Dataset | null): void {
   if (last && last.d !== d) last = null;
-  if (!d) releaseFit();
+  if (d) return;
+  releaseFit();
+  releaseTemplates();
 }
 
 export function vehicleView(d: Dataset | null, s: Choice): VehicleView {

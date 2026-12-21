@@ -1681,6 +1681,7 @@ export class WebgpuRenderer implements Renderer {
     }
     this.teardownData();
     this.dataset = dataset;
+    if (!dataset) this.figures?.release();
     if (!dataset || dataset.count === 0) return;
     this.planDataset(dataset);
   }

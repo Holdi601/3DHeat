@@ -130,6 +130,29 @@ export function gpuEvictions(meshes: Iterable<[number, { mesh: FigureMesh; used:
   return out;
 }
 
+/** After an unload, when a renderer looks for the figures nothing draws any more: at once, and after the page let its own go (`MeshLru.clear`), ms. */
+const RELEASE_MS = [2_000, 20_000];
+
+/**
+ * The data was unloaded: the meshes drawn in no frame after `frame` go, by `drop`. An idle view draws no frames, so
+ * waiting for `GPU_IDLE_FRAMES` of them held a match's models, vertices and all, for as long as nothing else was
+ * loaded. What the board or the next match draws stays; a mesh on the GPU only goes once the page let its figure go.
+ */
+export function releaseUndrawn(meshes: ReadonlyMap<number, { mesh: FigureMesh; used: number }>, frame: number, drop: (id: number) => void): void {
+  if (!meshes.size) return;
+  const look = () => {
+    for (const id of undrawnSince(meshes, frame)) drop(id);
+  };
+  for (const ms of RELEASE_MS) setTimeout(look, ms);
+}
+
+/** Those of `meshes` drawn in no frame after `frame` that the page can send again, or let go itself. */
+export function undrawnSince(meshes: Iterable<[number, { mesh: FigureMesh; used: number }]>, frame: number): number[] {
+  const out: number[] = [];
+  for (const [id, m] of meshes) if (m.used <= frame && (hasVertices(m.mesh) || m.mesh.dropped)) out.push(id);
+  return out;
+}
+
 /** The figures' room on the card, bytes: a quarter of it where the machine says how much it has, else 1 GB. */
 export function gpuFigureRoom(host = knownHostMemory()): number {
   const card = host?.vramBytes ?? 0;

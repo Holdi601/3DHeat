@@ -111,7 +111,8 @@ try {
   const idle = await memory('idle');
   const l = await loadFiles(page, files);
   log(`${l.card.slice(0, 140)}; loaded in ${l.seconds.toFixed(1)} s`);
-  await sleep(10_000);
+  await frames('just loaded', 5, true);
+  await sleep(5_000);
   const rows = await page.evaluate(() => globalThis.__3dheat.useStore.getState().dataset.count);
   log(await page.evaluate(() => { const d = globalThis.__3dheat.useStore.getState().dataset, n = d.native; return `rows in the page ${d.count} of ${n?.rows ?? d.count}; ${d.attrs.length} columns (${d.attrs.map((a) => a.name).join(' ')}), left in the files: ${n?.onDemand.map((c) => c.name).join(' ') || 'none'}`; }));
   log(`session: ${await page.evaluate(() => { const s = globalThis.__heat3dSession?.store.getState(); return s ? `${s.state}, ${Object.keys(s.members ?? {}).length} in it` : "none"; })}`);
@@ -160,8 +161,11 @@ try {
   }
   await sleep(3000);
   await frames(`Vehicles tab, ${hits} hits`, 10);
-  const most = await memory('Vehicles tab');
+  let most = await memory('Vehicles tab');
   await holders('Vehicles tab');
+  await openTab(page, 'plan');
+  await sleep(5000);
+  most = Math.max(most, await memory('Tactics tab'));
   if (process.argv.includes('--fill')) {
     const got = await page.evaluate(() => {
       const held = (globalThis.__probeBallast = []);
@@ -195,12 +199,16 @@ try {
     (await globalThis.__3dheat.modules['vehicle/mass/client']()).releaseHits();
     globalThis.__3dheat.useStore.getState().setDataset(null);
   });
-  await sleep(8000);
+  await frames('just unloaded', 5, true);
+  await sleep(3000);
   await memory('unloaded');
   await holders('unloaded');
   // The map stays on show without its match, as before one was loaded: put away too, for what the match itself gives back.
   await page.evaluate(() => globalThis.__3dheat.useStore.getState().setLevel(null));
+  // The models go last, once nothing drew them for a while (`releaseUndrawn`, `MeshLru`).
   await sleep(4000);
+  await memory('unloaded, and the map, after 4 s');
+  await sleep(25_000);
   const left = await memory('unloaded, and the map');
   await holders('unloaded, and the map');
   const per = (most - idle) / (rows / 1e6);

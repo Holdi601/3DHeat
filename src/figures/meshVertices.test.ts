@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FigureMesh } from './instances';
-import { gpuEvictions, GPU_IDLE_FRAMES, MeshLru } from './meshBudget';
+import { gpuEvictions, GPU_IDLE_FRAMES, MeshLru, undrawnSince } from './meshBudget';
 import { askAgain, ASK_AGAIN_MS, beforeLetGo, giveAgain, hasVertices, legWord, meshBytes, wanted } from './meshVertices';
 import { meshHere, nextToUpload, setMeshUploader, uploaded } from './residency';
 
@@ -41,6 +41,16 @@ describe('a mesh on the GPU only', () => {
     uploaded(m);
     expect(hasVertices(m)).toBe(true);
     expect(nextToUpload()).toBeUndefined();
+  });
+
+  it('goes once the data was unloaded and no later frame draws it, without waiting for frames an idle view never draws', () => {
+    setMeshUploader(true);
+    const [match, board, gone, kept] = [mesh(), mesh(), mesh(72, () => undefined), mesh(72, () => undefined)];
+    [gone, kept].forEach(uploaded);
+    (gone as { dropped?: boolean }).dropped = true;
+    // The last frame with the match was 7; the tactics board's own figure is drawn on.
+    const on = new Map([[match, 7], [board, 8], [gone, 3], [kept, 3]].map(([m, used]) => [(m as FigureMesh).id, { mesh: m as FigureMesh, used: used as number }] as [number, { mesh: FigureMesh; used: number }]));
+    expect(undrawnSince(on, 7)).toEqual([match.id, gone.id]);
   });
 
   it('stays on the GPU while undrawn, and goes when its figure was let go or the room is full, the longest undrawn first', () => {

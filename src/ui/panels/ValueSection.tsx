@@ -24,9 +24,9 @@ export const SUM_SLICE = 1 << 16;
  */
 function useTotals(ds: Dataset | null): { totals: { col: ValueColumn; total: number }[]; estimated: number | null } {
   const cols = useMemo(() => (ds ? valueColumnsOf(ds.attrs) : []), [ds]);
-  const [done, setDone] = useState<{ ds: Dataset | null; sums: number[]; estimated: number | null }>({ ds: null, sums: [], estimated: null });
+  const [done, setDone] = useState(NOTHING);
   useEffect(() => {
-    if (!ds) return;
+    if (!ds) return setDone(NOTHING);
     let stop = false;
     const arrays = cols.map((c) => ds.attrs.find((x) => x.name === c.name)!.data as ArrayLike<number>);
     const src = ds.attrs.find((a) => a.name === COST_SOURCE)?.data ?? null;
@@ -125,3 +125,5 @@ export function ValueSection() {
     </Section>
   );
 }
+
+const NOTHING: { ds: Dataset | null; sums: number[]; estimated: number | null } = { ds: null, sums: [], estimated: null };

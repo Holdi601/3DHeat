@@ -121,12 +121,8 @@ export function subscribeCatalogSelection(fn: (s: CatalogSelection) => void): ()
   return () => offs.forEach((o) => o());
 }
 
-/** The selection, kept current in a component. */
-export function useCatalogSelection(): CatalogSelection {
-  const item = usePicked((s) => s.item);
-  const dataset = useStore((s) => s.dataset);
-  const choices = useModelChoice((s) => s.choices);
-  // The packs' index arriving tells which game the data is of.
+/** Whether the model packs' index is here. */
+export function usePacksReady(): boolean {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     let live = true;
@@ -135,6 +131,16 @@ export function useCatalogSelection(): CatalogSelection {
       live = false;
     };
   }, []);
+  return ready;
+}
+
+/** The selection, kept current in a component. */
+export function useCatalogSelection(): CatalogSelection {
+  const item = usePicked((s) => s.item);
+  const dataset = useStore((s) => s.dataset);
+  const choices = useModelChoice((s) => s.choices);
+  // The packs' index arriving tells which game the data is of.
+  const ready = usePacksReady();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   return useMemo(() => selectionOf(item, dataset, choices), [item, dataset, choices, ready]);
 }

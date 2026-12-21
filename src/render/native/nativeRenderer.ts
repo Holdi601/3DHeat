@@ -63,7 +63,7 @@ import { KeptTrails } from './keptTrails';
 import { watchRect } from './watchRect';
 import type { WorldHeatDraw, WorldHeatKind } from '../worldHeat';
 import { INSTANCE_STRIDE, MESH_STRIDE, type FigureMesh } from '../../figures/instances';
-import { gpuEvictions, noteDrawn } from '../../figures/meshBudget';
+import { gpuEvictions, noteDrawn, releaseUndrawn } from '../../figures/meshBudget';
 import { symbolAtlas } from '../symbols/atlas';
 import { markResident, nextToUpload, playbackStarting, setMeshUploader, uploaded, uploadsWaiting } from '../../figures/residency';
 import { askAgain, hasVertices } from '../../figures/meshVertices';
@@ -644,7 +644,10 @@ export class NativeRenderer implements Renderer {
   setDataset(dataset: Dataset | null): void {
     this.dataset = dataset;
     this.tracks.reset();
-    if (!dataset) this.keptTrails.release();
+    if (!dataset) {
+      this.keptTrails.release();
+      this.releaseMeshes();
+    }
     const gen = ++this.datasetGen;
     // Per-row data was the old rows'; the engine sends the new ones' after this.
     this.lines = null;
@@ -1951,13 +1954,37 @@ export class NativeRenderer implements Renderer {
       const m = this.meshes.get(id);
       // Drawn again meanwhile, or gone already.
       if (!m || this.meshFrame - m.used < 600) continue;
-      this.meshes.delete(id);
-      this.meshSkin.delete(id);
-      markResident(id, false);
-      const buf = new Uint32Array([id, 0, 0, 0]);
-      void this.raw.send('viewport_mesh', new Uint8Array(buf.buffer)).catch(() => {});
+      this.dropMesh(id);
       sent++;
     }
+  }
+
+  private dropMesh(id: number): void {
+    this.meshes.delete(id);
+    this.meshSkin.delete(id);
+    markResident(id, false);
+    const buf = new Uint32Array([id, 0, 0, 0]);
+    void this.raw.send('viewport_mesh', new Uint8Array(buf.buffer)).catch(() => {});
+  }
+
+  /** The data was unloaded: its figures' meshes go, those still drawn stay (`releaseUndrawn`); a few at a time, as `evictMeshes`. */
+  private releaseMeshes(): void {
+    const going: number[] = [];
+    const at = this.meshFrame;
+    const some = () => {
+      for (let n = 0; n < EVICT_PER_FRAME && going.length; ) {
+        const id = going.pop()!;
+        const m = this.meshes.get(id);
+        if (!m || m.used > at) continue;
+        this.dropMesh(id);
+        n++;
+      }
+      if (going.length) setTimeout(some, 16);
+    };
+    releaseUndrawn(this.meshes, at, (id) => {
+      if (!going.length) setTimeout(some, 16);
+      going.push(id);
+    });
   }
 
   /** Whether figure meshes are on their way. */

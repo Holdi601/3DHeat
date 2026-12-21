@@ -92,8 +92,8 @@ async function read(file) {
   return { meta: meta.meta, nodes, edges, strings };
 }
 
-/** `{ total, js, buffers, holders: [{ path, bytes, count, biggest }] }`, the holders by bytes. */
-export async function heapHolders(file) {
+/** A snapshot's nodes, and the shortest strong way from the roots to each; none goes on through a node of `stop`. */
+async function walk(file, stop = new Set()) {
   const { meta, nodes: N, edges: E, strings } = await read(file);
   const nf = meta.node_fields.length, ef = meta.edge_fields.length;
   const at = (f) => meta.node_fields.indexOf(f), eat = (f) => meta.edge_fields.indexOf(f);
@@ -106,21 +106,67 @@ export async function heapHolders(file) {
   const from = new Int32Array(n).fill(-1), by = new Uint32Array(n), queue = new Uint32Array(n);
   let head = 0, tail = 1;
   from[0] = 0;
+  /** Whether edge `e` of node `i` keeps what it points at. */
+  const strong = (i, e) => {
+    const o = e * ef, type = etypes[E.a[o + ETYPE]];
+    if (type === 'weak') return false;
+    // A WeakMap's table keeps no value by itself, only its key does: the snapshot draws the way from both.
+    const table = type === 'internal' ? /pair in WeakMap \(table @(\d+)\)$/.exec(strings[E.a[o + ENAME]]) : null;
+    return !table || Number(table[1]) !== N.a[i * nf + ID];
+  };
   while (head < tail) {
     const i = queue[head++];
+    if (stop.size && stop.has(N.a[i * nf + ID])) continue;
     for (let e = first[i]; e < first[i + 1]; e++) {
-      const o = e * ef;
-      if (etypes[E.a[o + ETYPE]] === 'weak') continue;
-      const to = E.a[o + TO] / nf;
-      if (from[to] >= 0) continue;
-      // A WeakMap's table keeps no value by itself, only its key does: the snapshot draws the way from both.
-      const table = etypes[E.a[o + ETYPE]] === 'internal' ? /pair in WeakMap \(table @(\d+)\)$/.exec(strings[E.a[o + ENAME]]) : null;
-      if (table && Number(table[1]) === N.a[i * nf + ID]) continue;
+      const to = E.a[e * ef + TO] / nf;
+      if (from[to] >= 0 || !strong(i, e)) continue;
       from[to] = i;
       by[to] = e;
       queue[tail++] = to;
     }
   }
+  return { N, E, strings, etypes, nf, ef, n, first, from, by, queue, tail, strong, NAME, SIZE, ID, ETYPE, ENAME, TO };
+}
+
+/**
+ * What still holds some objects, by their ids in the snapshot (`HeapProfiler.getHeapObjectId`): every object with a
+ * strong link to one of them that is itself held some other way, with the way to it. All of them have to let go.
+ * `[{ of, by, path }]`; `by` names a function's scope by the variables in it.
+ */
+export async function retainersOf(file, ids) {
+  const stop = new Set(ids);
+  const { N, E, strings, etypes, nf, ef, n, first, from, by, strong, NAME, ID, ETYPE, ENAME, TO } = await walk(file, stop);
+  const nameOf = (i) => strings[N.a[i * nf + NAME]];
+  const edgeName = (e) => (etypes[E.a[e * ef + ETYPE]] === 'element' || etypes[E.a[e * ef + ETYPE]] === 'hidden' ? '[]' : strings[E.a[e * ef + ENAME]]);
+  const scope = (i) => {
+    const vars = [];
+    for (let e = first[i]; e < first[i + 1]; e++) if (etypes[E.a[e * ef + ETYPE]] === 'context') vars.push(edgeName(e));
+    return vars.length ? `{${vars.slice(0, 14).join(' ')}${vars.length > 14 ? ' ...' : ''}}` : '';
+  };
+  const show = (i) => (/^system \/ Context/.test(nameOf(i)) ? `scope${scope(i)}` : nameOf(i).slice(0, 60) || '(function)');
+  const out = [];
+  const look = (weak) => {
+    for (let i = 0; i < n; i++) {
+      if (from[i] < 0 || stop.has(N.a[i * nf + ID])) continue;
+      for (let e = first[i]; e < first[i + 1]; e++) {
+        const to = E.a[e * ef + TO] / nf, id = N.a[to * nf + ID];
+        if (!stop.has(id) || (!weak && !strong(i, e))) continue;
+        const path = [];
+        for (let k = i; k !== 0 && path.length < 60; k = from[k]) path.unshift(`${edgeName(by[k])}: ${show(k)}`);
+        out.push({ of: id, by: `${weak ? '(weak only) ' : ''}${show(i)}.${edgeName(e)}`, path: path.join(' > ') });
+        break;
+      }
+    }
+  };
+  look(false);
+  // Nothing holds them: they were let go meanwhile, or the engine's own way does; the weak links say where to look.
+  if (!out.length) look(true);
+  return out;
+}
+
+/** `{ total, js, buffers, holders: [{ path, bytes, count, biggest }] }`, the holders by bytes. */
+export async function heapHolders(file) {
+  const { N, E, strings, etypes, nf, ef, n, from, by, queue, tail, NAME, SIZE, ETYPE, ENAME } = await walk(file);
   let total = 0, buffers = 0;
   const held = new Map();
   for (let i = 0; i < n; i++) {

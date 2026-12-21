@@ -188,17 +188,7 @@ function RowTimeline() {
   // Release the drag from the window, not the input. A pointer released outside
   // the slider never fires the element's own pointerup, which would leave the
   // scrubber stuck detached from playback for the rest of the session.
-  useEffect(() => {
-    const release = () => {
-      dragging.current = false;
-    };
-    window.addEventListener('pointerup', release);
-    window.addEventListener('pointercancel', release);
-    return () => {
-      window.removeEventListener('pointerup', release);
-      window.removeEventListener('pointercancel', release);
-    };
-  }, []);
+  useEffect(() => releaseAnywhere(dragging), []);
 
   // The selected session's span in team mode, so the scrubber covers the match
   // being watched rather than the whole file. See `playbackRange`.
@@ -452,4 +442,17 @@ function formatClock(seconds: number): string {
   return h > 0
     ? `${h}:${pad(m)}:${pad(sec)}`
     : `${pad(m)}:${num(Math.floor(sec * 10) / 10, 1).padStart(4, '0')}`;
+}
+
+/** The slider's drag ends wherever the pointer is let go; outside the component, whose match it would keep. */
+function releaseAnywhere(dragging: { current: boolean }): () => void {
+  const release = () => {
+    dragging.current = false;
+  };
+  window.addEventListener('pointerup', release);
+  window.addEventListener('pointercancel', release);
+  return () => {
+    window.removeEventListener('pointerup', release);
+    window.removeEventListener('pointercancel', release);
+  };
 }

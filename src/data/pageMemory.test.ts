@@ -142,12 +142,12 @@ describe("the page's memory beside the core's rows", () => {
   it('is let go by everything the engine draws the data with', () => {
     // Each of these held the rows of an unloaded match once (`tools/heap-holders.mjs` names them in the running app).
     const engine = readFileSync(new URL('../render/engine.ts', import.meta.url), 'utf8');
-    const unload = engine.slice(engine.indexOf('// Unloaded: nothing here keeps'));
+    const unload = engine.slice(engine.indexOf('// Gone, for another match or none: nothing here keeps'));
     const block = unload.slice(0, unload.indexOf('releaseFigures();'));
     for (const holder of ['uploadAnnounced = null', 'figureReplay.release()', 'vehicleStage = new VehicleStage()', 'markView.dataset = null', 'hitMarkLayer.release()', 'sampleCurves.release()', 'effectsAt = null', 'weaponsAt = null', 'lastKnownAt = null'])
       expect(block, holder).toContain(`this.${holder}`);
     const native = readFileSync(new URL('../render/native/nativeRenderer.ts', import.meta.url), 'utf8');
-    expect(native.slice(native.indexOf('  setDataset(dataset')).slice(0, 400)).toContain('if (!dataset) this.keptTrails.release()');
+    expect(native.slice(native.indexOf('  setDataset(dataset')).slice(0, 400)).toMatch(/if \(!dataset\) \{\s+this\.keptTrails\.release\(\);\s+this\.releaseMeshes\(\);/);
   });
 
   it('is in no filter row of the panel', () => {

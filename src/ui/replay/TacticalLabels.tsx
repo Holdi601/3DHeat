@@ -56,7 +56,7 @@ export function TacticalLabels() {
   // Off or gone: the engine need not place the engaged tracks any more.
   useEffect(() => {
     if (!on) engagedTracks.clear();
-    return () => engagedTracks.clear();
+    return clearEngaged;
   }, [on]);
 
   useAnimationFrame(() => {
@@ -252,3 +252,5 @@ export function TacticalLabels() {
     </div>
   );
 }
+
+const clearEngaged = () => engagedTracks.clear();

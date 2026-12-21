@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
+import { useSettled } from '../../state/settle';
+import { watchSize } from '../watchSize';
 import { useReplayStore } from '../../state/replayStore';
 import { rgbToCss, teamBaseColor } from '../../render/colors';
 import { useAnimationFrame, useEngine } from '../EngineContext';
@@ -119,23 +121,8 @@ export function TacticalMap() {
   // A slice a frame, not whole in the render (50 ms as the Match tab opened on 17 matches).
   const index = useSoon(unitsSteps, dataset ? rowsOf(dataset) : null) ?? null;
   // Volumes are drawn and edited here as on the 3D view (volumes/gestures.ts).
-  const gest = useMemo(
-    () =>
-      new VolumeGestures(
-        mapHost(
-          (x, z) => {
-            const c = canvas.current;
-            return view.current && c ? toMap(view.current, c.clientWidth, c.clientHeight, x, z) : null;
-          },
-          (px, py) => {
-            const c = canvas.current;
-            return view.current && c ? fromMap(view.current, c.clientWidth, c.clientHeight, px, py) : null;
-          },
-          () => useStore.getState().dataset,
-        ),
-      ),
-    [],
-  );
+  const gest = useMemo(() => mapGestures(canvas, view), []);
+  const settled = useSettled();
 
   // A new recording or size: framed whole again.
   useEffect(() => {
@@ -240,22 +227,13 @@ export function TacticalMap() {
       c.removeEventListener('pointerup', up);
       c.removeEventListener('wheel', wheel);
     };
-  }, [on, gest]);
+  }, [on, gest, settled]);
 
   // The canvas's size from a ResizeObserver: read in the frame, it laid the page out there.
   const size = useRef<{ w: number; h: number } | null>(null);
   useEffect(() => {
     const c = canvas.current;
-    if (!on || !c) return;
-    const ro = new ResizeObserver((es) => {
-      const r = es[es.length - 1]?.contentRect;
-      if (r) size.current = { w: r.width, h: r.height };
-    });
-    ro.observe(c);
-    return () => {
-      ro.disconnect();
-      size.current = null;
-    };
+    if (on && c) return watchSize(c, size);
   }, [on]);
 
   useAnimationFrame(() => {
@@ -549,4 +527,21 @@ export function distanceText(metres: number, units: UnitSystem): string {
     return formatLong(metres, units, digits(metres / long));
   }
   return formatLength(metres, units, 0);
+}
+
+/** The volume gestures on the map as it is laid out now; outside the component, whose match they would keep. */
+function mapGestures(canvas: { readonly current: HTMLCanvasElement | null }, view: { readonly current: MapView | null }): VolumeGestures {
+  return new VolumeGestures(
+    mapHost(
+      (x, z) => {
+        const c = canvas.current;
+        return view.current && c ? toMap(view.current, c.clientWidth, c.clientHeight, x, z) : null;
+      },
+      (px, py) => {
+        const c = canvas.current;
+        return view.current && c ? fromMap(view.current, c.clientWidth, c.clientHeight, px, py) : null;
+      },
+      () => useStore.getState().dataset,
+    ),
+  );
 }

@@ -7,7 +7,7 @@
 
 import { spinSeconds } from '../spinClock';
 import type { FigureBatch, FigureMesh } from '../../figures/instances';
-import { gpuEvictions, noteDrawn } from '../../figures/meshBudget';
+import { gpuEvictions, noteDrawn, releaseUndrawn } from '../../figures/meshBudget';
 import { INSTANCE_STRIDE, MESH_STRIDE } from '../../figures/instances';
 import { markResident, nextToUpload, playbackStarting, setMeshUploader, uploaded, uploadsWaiting } from '../../figures/residency';
 import { askAgain, hasVertices } from '../../figures/meshVertices';
@@ -370,14 +370,21 @@ export class GlFigures {
     gl.depthMask(true);
     // Meshes not drawn for a while (another dataset's figures) are let go.
     if (this.frame % 600 === 0) {
-      for (const id of gpuEvictions(this.meshes, this.frame)) {
-        const m = this.meshes.get(id)!;
-        gl.deleteBuffer(m.buf);
-        gl.deleteVertexArray(m.vao);
-        this.meshes.delete(id);
-        if (this.uploader) markResident(id, false);
-      }
+      for (const id of gpuEvictions(this.meshes, this.frame)) this.drop(id);
     }
+  }
+
+  private drop(id: number): void {
+    const m = this.meshes.get(id)!;
+    this.gl.deleteBuffer(m.buf);
+    this.gl.deleteVertexArray(m.vao);
+    this.meshes.delete(id);
+    if (this.uploader) markResident(id, false);
+  }
+
+  /** The data was unloaded: its figures' meshes go, those still drawn stay. */
+  release(): void {
+    releaseUndrawn(this.meshes, this.frame, (id) => this.drop(id));
   }
 
   /** Per batch its atlas when whole on the GPU (asked for otherwise); null when no batch has one. */

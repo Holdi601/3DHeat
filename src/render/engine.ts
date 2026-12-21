@@ -1973,6 +1973,7 @@ export class Engine {
     const hit = this.inspector.surfaceHit({ origin: { x, y, z }, dir: { x: 0, y: -1, z: 0 } });
     return hit && y - hit.y <= reach ? hit.y : null;
   }
+  /** The level the board's routes are timed on; undefined once that one went. */
   private boardTerrainKey: unknown = null;
   private boardTerrainReady = false;
   private boardTerrainStamp = 0;
@@ -4238,9 +4239,8 @@ export class Engine {
       // A live view's newer dataset goes up behind the one drawn, which stays until it is all there.
       renderer.setDataset(s.dataset, liveMore ? { hold: true } : undefined);
       releaseVehicleView(s.dataset);
-      if (!s.dataset) {
-        // Unloaded: nothing here keeps the data's rows, and its models go with it.
-        this.uploadAnnounced = null;
+      if (!s.dataset || (!liveMore && !sameData(prevDataset, s.dataset))) {
+        // Gone, for another match or none: nothing here keeps its rows until the tab that shows such a thing is open again.
         this.figureReplay.release();
         this.vehicleStage = new VehicleStage();
         this.markView.dataset = null as unknown as Dataset;
@@ -4249,6 +4249,12 @@ export class Engine {
         this.effectsAt = null;
         this.weaponsAt = null;
         this.lastKnownAt = null;
+        this.smoothTrailBuf = new Float32Array(0);
+        this.dropBuf = new Float32Array(0);
+      }
+      if (!s.dataset) {
+        // Unloaded: its models go with it.
+        this.uploadAnnounced = null;
         releaseFigures();
       }
       if (s.dataset && !newHeights) {
@@ -4335,6 +4341,11 @@ export class Engine {
       setSceneLevel(s.level?.name, s.level?.kind === 'model' ? s.level.env : undefined);
       // The objectives were laid on the old level: it goes with them, not at their next draw.
       this.objectiveDraw.dropGround();
+      // So was the ground router's view: the board takes the new one when it next draws, whatever tab is open now.
+      if (this.boardTerrainKey !== s.level) {
+        this.boardTerrainKey = undefined;
+        setGroundProbe(null);
+      }
       this.geometrySig = '';
     }
 

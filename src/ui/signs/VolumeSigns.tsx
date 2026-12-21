@@ -151,7 +151,7 @@ export function VolumeSigns() {
 
   useEffect(() => {
     signClient.start(engine);
-    return () => signClient.stop();
+    return stopSigns;
   }, [engine]);
 
   // Results in: their signs repaint (no React render). React renders only when
@@ -159,15 +159,7 @@ export function VolumeSigns() {
   // note, a build starting or ending (an empty set).
   const flags = useRef(new Map<string, string>());
   useEffect(() => followResults(dirty.current, flags.current, setTick), []);
-  useEffect(() => {
-    const restyle = () => {
-      if (root.current) signClient.restyle(readTheme(root.current));
-    };
-    restyle();
-    const mo = new MutationObserver(restyle);
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
-    return () => mo.disconnect();
-  }, [lang]);
+  useEffect(() => followTheme(root), [lang]);
 
   const shown = useMemo(() => (dataset ? volumes.filter((v) => v.visible) : []), [dataset, volumes]);
   const byId = useMemo(() => new Map(volumes.map((v) => [v.id, v])), [volumes]);
@@ -586,3 +578,16 @@ function SignTableBody({ d }: { d: ChartData }) {
     </div>
   );
 }
+
+/** The signs in the page's theme, now and when it changes; outside the component, as `followResults`. */
+function followTheme(root: { readonly current: HTMLElement | null }): () => void {
+  const restyle = () => {
+    if (root.current) signClient.restyle(readTheme(root.current));
+  };
+  restyle();
+  const mo = new MutationObserver(restyle);
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
+  return () => mo.disconnect();
+}
+
+const stopSigns = () => signClient.stop();

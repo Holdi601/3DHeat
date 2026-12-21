@@ -91,27 +91,37 @@ export function useSort<T>(list: string, options: SortOption<T>[], by: string, d
   const curRef = useRef(cur);
   curRef.current = cur;
 
+  return { list, by: cur.by, dir: cur.dir, options, option, ...useSetters(list, optsRef, curRef, setState) };
+}
+
+/** The ways to change a sort, the same functions while the list stays: apart from `useSort`, whose options' keys read the data. */
+function useSetters<T>(
+  list: string,
+  optsRef: { readonly current: SortOption<T>[] },
+  curRef: { readonly current: { by: string; dir: SortDir } },
+  setState: (s: { by: string; dir: SortDir }) => void,
+): Pick<Sort<T>, 'set' | 'flip' | 'click'> {
   const set = useCallback(
     (nextBy: string, nextDir?: SortDir) => {
       const d = nextDir ?? naturalDir(optsRef.current.find((o) => o.id === nextBy));
       write(list, nextBy, d);
       setState({ by: nextBy, dir: d });
     },
-    [list],
+    [list, optsRef, setState],
   );
   const flip = useCallback(() => {
     const c = curRef.current;
     set(c.by, c.dir === 'asc' ? 'desc' : 'asc');
-  }, [set]);
+  }, [set, curRef]);
   const click = useCallback(
     (col: string) => {
       const c = curRef.current;
       if (c.by === col) set(col, c.dir === 'asc' ? 'desc' : 'asc');
       else set(col);
     },
-    [set],
+    [set, curRef],
   );
-  return { list, by: cur.by, dir: cur.dir, options, option, set, flip, click };
+  return { set, flip, click };
 }
 
 let worker: Worker | null = null;

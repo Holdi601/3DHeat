@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useStore } from '../../state/store';
+import { watchSize } from '../watchSize';
 import { useReplayStore } from '../../state/replayStore';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { labelsFromScreen, labelsWanted } from '../../session/videoLabels';
@@ -57,16 +58,7 @@ export function CockpitHud() {
   const size = useRef<{ w: number; h: number } | null>(null);
   useEffect(() => {
     const c = canvas.current;
-    if (!on || !c) return;
-    const ro = new ResizeObserver((es) => {
-      const r = es[es.length - 1]?.contentRect;
-      if (r) size.current = { w: r.width, h: r.height };
-    });
-    ro.observe(c);
-    return () => {
-      ro.disconnect();
-      size.current = null;
-    };
+    if (on && c) return watchSize(c, size);
   }, [on]);
 
   useAnimationFrame(() => {

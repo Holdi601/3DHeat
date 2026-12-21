@@ -100,6 +100,11 @@ export function bareName(id: string): string {
 }
 
 const templates = new TemplateCache();
+/** The data was unloaded: the figures shown go, with the surfaces and the trees worked out on them. */
+export function releaseTemplates(): void {
+  templates.clear();
+  zeros.clear();
+}
 
 /**
  * A figure's template, with its triangles where they are here: a pack figure's come from its worker for the vehicle

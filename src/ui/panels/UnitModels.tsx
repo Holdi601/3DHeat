@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { int, t } from '../../i18n';
 import { useStore } from '../../state/store';
-import { currentCatalogSelection, useCatalogSelection } from '../../state/catalogSelection';
+import { currentCatalogSelection, useCatalogSelection, usePacksReady } from '../../state/catalogSelection';
 import { figurePackReady } from '../../figures/catalog';
 import { modelPackIndexStamp, packGames } from '../../figures/figurepack';
 import { FIGURES_ONLY, OTHER_DATA, useModelChoice } from '../../figures/modelChoice';
@@ -17,14 +17,7 @@ import { inApp } from '../../appHost';
 
 /** The model packs' games once their index is here (null before). */
 function usePackGames(): readonly string[] | null {
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    let live = true;
-    void figurePackReady.then(() => live && setReady(true));
-    return () => {
-      live = false;
-    };
-  }, []);
+  const ready = usePacksReady();
   // A pack a session's host shared comes later: its index changes the stamp, and the room's status with it.
   const status = useMemberRoom((s) => s.status);
   const stamp = modelPackIndexStamp();
