@@ -57,6 +57,11 @@ export function registerSection(id: string, open: () => void): () => void {
   };
 }
 
+/** Whether a section with this id is on the page now (shown, folded or hidden by its group). */
+export function sectionMounted(id: string): boolean {
+  return !!openers.get(id)?.size;
+}
+
 /** Opens the mounted section(s) with this id; true when there was one. */
 export function openSection(id: string): boolean {
   const fns = openers.get(id);

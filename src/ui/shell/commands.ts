@@ -33,6 +33,8 @@ import { WORKSPACES, type Workspace } from './keys';
 import { comboText, runShortcut, shortcut } from './shortcuts';
 import { DEV_ONLY_KEYS, devToolsOn, taskOf, useShell, WORKSPACE_TASKS, type Task, type Theme } from './shellStore';
 import { toast } from './kit';
+import { hasEvents } from '../replay/eventStep';
+import { openCommands } from './openCommands';
 import { addChartTo } from '../signs/addChart';
 import { useSignStore } from '../../volumes/signs/store';
 import { useVolumeStore } from '../../volumes/store';
@@ -41,7 +43,7 @@ import { anchorSubject } from '../../notes/anchors';
 import { newAnalysis, noteHere, showNotesPanel } from '../notes/actions';
 import { goToNote } from '../notes/links';
 import { session } from '../../session/client';
-import { MARK_SHAPES, useMarks } from '../../session/marks';
+import { MARK_SHAPES, useMarks, type MarkShape } from '../../session/marks';
 import { downloadSession } from '../../session/sessionFile';
 import { rankOf, useSessionStore } from '../../session/store';
 import { useMass } from '../../mass/client';
@@ -107,6 +109,9 @@ const PRESET_KEYS: Record<string, string> = {
   Left: 'heat.viewPanel.camera.preset.left',
   Right: 'heat.viewPanel.camera.preset.right',
 };
+
+/** The board's Draw for a mark's shape, where it has one. */
+const BOARD_SHAPE: Partial<Record<MarkShape, 'stroke' | 'highlight' | 'circle'>> = { pen: 'stroke', highlight: 'highlight', circle: 'circle' };
 
 const keysOf = (id: string) => {
   const s = shortcut(id);
@@ -234,14 +239,6 @@ export async function reveal(target: { tab?: Workspace; mode?: string; path: str
   header?.focus({ preventScroll: true });
   flash(section, 'flash');
   return header;
-}
-
-/** Reveals a control and clicks it: a quick bar button that works a panel's own control. */
-export async function clickControl(target: { tab?: Workspace; path: string[]; label: string }): Promise<boolean> {
-  const el = await reveal(target);
-  if (!el || el.tagName === 'HEADER') return false;
-  el.click();
-  return true;
 }
 
 // ---------------------------------------------------------------- the list
@@ -375,6 +372,9 @@ export function buildCommands(engine: Engine | null): Command[] {
   for (const m of ['auto', 'on', 'off'] as MotionSetting[])
     action(`motion.${m}`, `${t('motion.label')}: ${t(`motion.${m}`)}`, () => useMotion.getState().setSetting(m));
 
+  // Opening things: the one list every menu offers (openCommands.ts). The session's two have their own entries below.
+  for (const c of openCommands(engine)) if (!c.disabled && c.id !== 'session' && c.id !== 'together' && c.id !== 'games') action(`open.${c.id}`, c.label, c.run, c.keys, c.title);
+
   // The multiplayer session, and the session file (with or without one).
   const ss = useSessionStore.getState();
   const words = t('session.cmd.words');
@@ -384,24 +384,39 @@ export function buildCommands(engine: Engine | null): Command[] {
     action('session.open', t('session.cmd.open'), () => void window.dispatchEvent(new Event('heat3d:open-session')), undefined, words);
   // The marking tools, on every tab, with or without a session; the words name the keys they had before (2026-12-20).
   const markWords = `${t('marks.cmd.words')} ${words}`;
-  const markTool = (x: 'pin' | 'erase' | 'measure') => () => useMarks.getState().setTool(useMarks.getState().tool === x ? 'off' : x);
-  action('marks.bar', t('marks.open'), () => useMarks.getState().setBar(!useMarks.getState().bar), undefined, markWords);
-  action('session.mark.pin', t('marks.tool.pin'), markTool('pin'), keysOf('markPin'), `${markWords} ${t('marks.cmd.was', { keys: 'X' })}`);
-  for (const sh of MARK_SHAPES)
+  // The keys' own actions, so on the Tactics tab the palette picks the board's tool as the key does.
+  const board = tab === 'plan';
+  const markTool = (x: 'markPin' | 'markErase' | 'markMeasure') => () => void runShortcut(x);
+  action('marks.bar', t('marks.open'), () => (board ? void runShortcut('markDraw') : useMarks.getState().setBar(!useMarks.getState().bar)), undefined, markWords);
+  action('session.mark.pin', t('marks.tool.pin'), markTool('markPin'), keysOf('markPin'), `${markWords} ${t('marks.cmd.was', { keys: 'X' })}`);
+  for (const sh of MARK_SHAPES) {
+    const onBoard = BOARD_SHAPE[sh];
+    if (board && !onBoard) continue;
     action(
       `marks.shape.${sh}`,
       `${t('marks.tool.draw')}: ${t(`marks.shape.${sh}`)}`,
       () => {
+        if (board && onBoard) {
+          usePlanStore.getState().setDrawStyle({ kind: onBoard });
+          usePlanStore.getState().setTool('draw');
+          return;
+        }
         useMarks.getState().setShape(sh);
         useMarks.getState().setTool('draw');
       },
       keysOf('markDraw'),
       `${markWords} ${t('marks.cmd.was', { keys: 'Shift+X, 7' })}`,
     );
-  action('session.mark.erase', t('marks.tool.erase'), markTool('erase'), keysOf('markErase'), `${markWords} ${t('marks.cmd.was', { keys: '8' })}`);
-  action('marks.measure', t('marks.tool.measure'), markTool('measure'), keysOf('markMeasure'), `${markWords} ${t('heat.measurePanel.title')} ${t('marks.cmd.was', { keys: '9' })}`);
-  action('marks.undo', `${t('marks.title')}: ${t('shell.key.undo')}`, () => void useMarks.getState().undo(), keysOf('markUndo'), markWords);
-  action('marks.redo', `${t('marks.title')}: ${t('shell.key.redo')}`, () => void useMarks.getState().redo(), keysOf('markRedo'), markWords);
+  }
+  action('session.mark.erase', t('marks.tool.erase'), markTool('markErase'), keysOf('markErase'), `${markWords} ${t('marks.cmd.was', { keys: '8' })}`);
+  action('marks.measure', t('marks.tool.measure'), markTool('markMeasure'), keysOf('markMeasure'), `${markWords} ${t('heat.measurePanel.title')} ${t('marks.cmd.was', { keys: '9' })}`);
+  action('marks.undo', `${t('marks.title')}: ${t('shell.key.undo')}`, () => void runShortcut(board ? 'undo' : 'markUndo'), keysOf('markUndo'), markWords);
+  action('marks.redo', `${t('marks.title')}: ${t('shell.key.redo')}`, () => void runShortcut(board ? 'redo' : 'markRedo'), keysOf('markRedo'), markWords);
+  // The next and previous event of the data played, in every view of it (ui/replay/eventStep.ts).
+  if ((tab === 'match' || tab === 'heat') && hasEvents(useStore.getState().dataset)) {
+    action('nextEvent', t('shell.key.nextEvent'), () => void runShortcut('nextEvent'), keysOf('nextEvent'), t('replay.events.title'));
+    action('prevEvent', t('shell.key.prevEvent'), () => void runShortcut('prevEvent'), keysOf('prevEvent'), t('replay.events.title'));
+  }
   if (tab === 'match' || tab === 'heat')
     action('bookmark', t('shell.key.bookmark'), () => void runShortcut('bookmark'), keysOf('bookmark'), t('marks.cmd.was', { keys: 'B' }));
   if (ss.state === 'joined') {

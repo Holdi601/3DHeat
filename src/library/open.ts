@@ -106,7 +106,7 @@ export async function openHere(ids: number[], how: OpenHow): Promise<void> {
     if (ok) useMass.getState().set({ open: true });
     return;
   }
-  takeFiles(files.map((file) => ({ file, relativePath: file.name })));
+  await takeFiles(files.map((file) => ({ file, relativePath: file.name })));
   if (how === 'session') useSessionStore.getState().setPanel(true);
 }
 

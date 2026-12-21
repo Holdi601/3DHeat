@@ -34,7 +34,8 @@ import { useInspectStore } from '../state/inspectStore';
 import { lengthText } from '../state/unitsStore';
 import { copyCameraPose } from './CameraReadout';
 import { clearLook } from './replay/pair';
-import { boardActions, boardKeyDown } from './tactics/boardKeys';
+import { stepEvent } from './replay/eventStep';
+import { boardActions, boardKeyDown, boardMark } from './tactics/boardKeys';
 import { toast } from './shell/kit';
 import { useShell } from './shell/shellStore';
 import { bindActions, digitOf, hitIndex, placesOf, shortcut, type Place, type ShortcutAction } from './shell/shortcuts';
@@ -248,16 +249,24 @@ function preset(engine: Engine | null, name: string): void {
   say(PRESET_LABEL[name] ? `${t(PRESET_LABEL[name])} · ${t('shell.key.isoView')}` : t('shell.key.topView'));
 }
 
-/** A marking tool in hand, or put down when it already was. */
-function markToggle(tool: MarkTool): void {
+/**
+ * A marking tool from a key, a button, the palette or the wheel: on the
+ * Tactics tab the board's own (its Note, Draw, Erase and Measure), so there is
+ * one Measure and one Draw wherever it is asked for.
+ */
+function markToggle(tool: Exclude<MarkTool, 'off' | 'draw'>): void {
+  if (useRaceStore.getState().tab === 'plan') return boardMark(MARK_IDS[tool]);
   const m = useMarks.getState();
   const next = m.tool === tool ? 'off' : tool;
   m.setTool(next);
   say(next === 'off' ? t('marks.toolOff') : t(`marks.tool.${next}`));
 }
 
+const MARK_IDS = { pin: 'markPin', erase: 'markErase', measure: 'markMeasure' } as const;
+
 /** Draw in hand; pressed again, its next shape: pen, highlighter, circle, line, arrow. */
 function markDrawKey(): void {
+  if (useRaceStore.getState().tab === 'plan') return boardMark('markDraw');
   const m = useMarks.getState();
   if (m.tool === 'draw') {
     dropDraft();
@@ -321,6 +330,8 @@ export function viewActions(engine: Engine | null): Record<string, Act> {
       const d = useStore.getState().dataset;
       if (d) useStore.getState().seek(d.timeRange[1]);
     },
+    nextEvent: () => void stepEvent(engine, true),
+    prevEvent: () => void stepEvent(engine, false),
     clear: () => {
       engine?.inspector.clear();
       // The second unit goes first, then the follow.
@@ -373,11 +384,13 @@ export function viewActions(engine: Engine | null): Record<string, Act> {
   return out;
 }
 
-/** Whether a marking key that only acts sometimes acts now: Esc with a tool in hand, undo and redo with the marking bar open. */
+/** Whether a key that only acts sometimes acts now: Esc with a marking tool in hand, undo and redo with the marking bar open, the event keys. */
 export function markKeyLive(id: string): boolean {
   const m = useMarks.getState();
   if (id === 'markOff') return m.tool !== 'off' || !!currentDraft();
   if (id === 'markUndo' || id === 'markRedo') return m.bar || m.tool !== 'off';
+  // Outside the figure replay, Page Up and Page Down scroll the side panel unless the view has the keyboard.
+  if (id === 'nextEvent' || id === 'prevEvent') return useStore.getState().mode === 'team' || viewHasKeys();
   return true;
 }
 

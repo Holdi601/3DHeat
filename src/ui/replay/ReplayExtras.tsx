@@ -9,8 +9,7 @@ import { CockpitHud } from './CockpitHud';
 import { TacticalHud } from './TacticalHud';
 import { StatsTable } from './StatsPanel';
 import { addBookmark } from './BookmarkPanel';
-import { defaultEventKinds, eventRows } from './replayData';
-import { flyTo } from './replayView';
+import { shownEventTimes } from './eventStep';
 import { GeoOverlay } from './GeoOverlay';
 import { TacticalLabels } from './TacticalLabels';
 import { Subtitles } from './Subtitles';
@@ -20,53 +19,11 @@ import { viewKey } from '../viewKeys';
 import { bindActions, hitIndex } from '../shell/shortcuts';
 import { stepPlayedRound } from '../match/RoundPicker';
 
-/** The event times of the kinds the event list shows, in the session played, ascending. */
-function shownEventTimes(): number[] {
-  const s = useStore.getState();
-  const d = s.dataset;
-  if (!d?.time) return [];
-  const ev = eventRows(d);
-  if (!ev) return [];
-  const r = useReplayStore.getState();
-  const kinds = new Set(r.eventKinds ?? defaultEventKinds(ev.labels));
-  const out: number[] = [];
-  for (let i = 0; i < ev.rows.length; i++) {
-    const row = ev.rows[i];
-    if (!kinds.has(ev.labels[i])) continue;
-    if (s.team.session >= 0 && d.sessionId && d.sessionId[row] !== s.team.session) continue;
-    out.push(d.time[row]);
-  }
-  return out;
-}
-
-/** The first event row strictly after (or before) `t` of the shown kinds; -1 for none. */
-function eventRowNear(t: number, forward: boolean): number {
-  const s = useStore.getState();
-  const d = s.dataset;
-  if (!d?.time) return -1;
-  const ev = eventRows(d);
-  if (!ev) return -1;
-  const r = useReplayStore.getState();
-  const kinds = new Set(r.eventKinds ?? defaultEventKinds(ev.labels));
-  const ok = (i: number) =>
-    kinds.has(ev.labels[i]) &&
-    (s.team.session < 0 || !d.sessionId || d.sessionId[ev.rows[i]] === s.team.session);
-  if (forward) {
-    for (let i = 0; i < ev.rows.length; i++)
-      if (d.time[ev.rows[i]] > t + 0.05 && ok(i)) return ev.rows[i];
-  } else {
-    for (let i = ev.rows.length - 1; i >= 0; i--)
-      if (d.time[ev.rows[i]] < t - 0.05 && ok(i)) return ev.rows[i];
-  }
-  return -1;
-}
-
 /**
  * The replay's things over the view besides the labels: the 2D map, the
  * chart window, the cockpit's head-up display and the statistics table; and
  * its keys - Shift+M a bookmark, M the map, V the next view (Shift: back), H the
- * head-up display, Page Up / Page Down the previous and next event (Shift: round), comma and
- * full stop a second back and on (Shift: ten).
+ * head-up display, Shift+Page Up / Page Down the previous and next round.
  */
 export function ReplayExtras() {
   const engine = useEngine();
@@ -116,22 +73,12 @@ export function ReplayExtras() {
         const r = useReplayStore.getState();
         r.patchSaved({ hud: !r.hud });
       },
-      nextEvent: () => jumpEvent(true),
-      prevEvent: () => jumpEvent(false),
       nextRound: () => {
         if (!stepPlayedRound(1)) say(t('match.rounds.noMore'));
       },
       prevRound: () => {
         if (!stepPlayedRound(-1)) say(t('match.rounds.noMore'));
       },
-    };
-    const jumpEvent = (forward: boolean) => {
-      const d = useStore.getState().dataset;
-      if (!d) return;
-      const row = eventRowNear(engine.live.playhead, forward);
-      if (row < 0 || !d.time) return say(t('replay.events.noMore'));
-      useStore.getState().seek(d.time[row]);
-      if (useReplayStore.getState().follow === null) flyTo(engine, d, { x: d.px[row], y: d.py[row], z: d.pz[row] }, 220);
     };
     const onKey = (ev: KeyboardEvent) => {
       // Not while typing; the letters only with the view focused (ui/viewKeys.ts).

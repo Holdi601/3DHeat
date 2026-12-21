@@ -65,10 +65,8 @@ export function MeasurePanel() {
     }
   }, !!engine && enabled);
 
-  const toggle = (v: boolean) => {
-    useMarks.getState().setTool(v ? 'measure' : 'off');
-    if (engine) engine.measureEnabled = v;
-  };
+  // The engine follows the tool (MarksOverlay), as for the key and the marking bar.
+  const toggle = (v: boolean) => useMarks.getState().setTool(v ? 'measure' : 'off');
 
   return (
     <Section title={t('heat.measurePanel.title')}>

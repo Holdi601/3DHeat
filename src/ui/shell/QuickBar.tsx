@@ -13,9 +13,9 @@ import { useReplayStore } from '../../state/replayStore';
 import { useStore } from '../../state/store';
 import { useEngine } from '../EngineContext';
 import { clearLook } from '../replay/pair';
-import { clickControl, saveViewNow, togglePlay } from './commands';
+import { saveViewNow, togglePlay } from './commands';
 import { Icon, type IconName } from './Icon';
-import { comboText, shortcut } from './shortcuts';
+import { comboText, runShortcut, shortcut } from './shortcuts';
 import { useShell } from './shellStore';
 import { useDash } from '../../dashboards/store';
 import { useMarks } from '../../session/marks';
@@ -60,6 +60,7 @@ export function QuickBar() {
   const sidebarHidden = useShell((s) => s.sidebarHidden);
   const dashShown = useDash((s) => s.shown);
   const parallel = useStore((s) => s.camera.projection === 'orthographic');
+  const measuring = useMarks((s) => s.tool === 'measure');
   const markBar = useMarks((s) => s.bar || s.tool !== 'off');
   if (tab === 'vehicle') return null;
   const playing = tab === 'race' ? racePlaying : tab === 'plan' ? boardPlaying : timelinePlaying;
@@ -86,7 +87,9 @@ export function QuickBar() {
               icon="ruler"
               label={t('shell.quick.ruler')}
               usage="cmd:ruler"
-              onClick={() => void clickControl({ tab: 'heat', path: ['heat.measurePanel.title'], label: 'heat.measurePanel.active' })}
+              keyId="markMeasure"
+              on={measuring}
+              onClick={() => runShortcut('markMeasure')}
             />
           )}
         </>

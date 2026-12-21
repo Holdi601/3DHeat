@@ -165,13 +165,18 @@ export function eventRowsReady(d: Dataset): boolean {
   return eventCache.has(rowsOf(d));
 }
 
+/** The column that says what happened on a row (`event`, `event_type`...), or undefined. */
+export function eventColumn(d: Pick<Dataset, 'attrs'>): Dataset['attrs'][number] | undefined {
+  return d.attrs.find((a) => a.kind === 'category' && a.categories && /^events?( ?type| ?kind)?$/i.test(a.name.trim()));
+}
+
 /** Rows a step of `eventRowsSteps` goes through, about. */
 const EVENT_STEP = 1 << 16;
 
 /** `eventRows` in steps of about a millisecond, for work spread over frames (`data/slices.ts`). */
 export function* eventRowsSteps(d: Dataset): Generator<void, EventRows | null, void> {
   if (eventCache.has(rowsOf(d))) return eventCache.get(rowsOf(d))!;
-  const col = d.attrs.find((a) => a.kind === 'category' && a.categories && /^events?( ?type| ?kind)?$/i.test(a.name.trim()));
+  const col = eventColumn(d);
   if (!col || !col.categories) {
     eventCache.set(rowsOf(d), null);
     return null;

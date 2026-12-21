@@ -24,6 +24,7 @@ import { handPicked } from '../../session/dataRefs';
 import { readAutosave } from '../../session/sessionFile';
 import { useSessionStore } from '../../session/store';
 import { reveal } from '../shell/commands';
+import { sectionMounted } from '../shell/sections';
 import { taskOf, useShell } from '../shell/shellStore';
 import { fetchCatalogIndex } from '../../data/catalogIndex';
 import { openGames } from '../../plugins/gamesStore';
@@ -43,23 +44,35 @@ export function showLoadGroup(): void {
   if (task !== 'all' && task !== 'load') shell.setTask(tab, 'load');
 }
 
+const SOURCE = 'heat.sourcePanel.title';
+
+/** The Source panel on the page: on a tab without one (Race, Tactics, World map) the Heatmap is opened for it. */
+async function sourceHere(): Promise<void> {
+  if (sectionMounted(SOURCE)) return;
+  const race = useRaceStore.getState();
+  if (!['heat', 'match', 'vehicle'].includes(race.tab)) race.setTab('heat');
+  // Until it is drawn (a tab puts its panels up over some frames); 5 s at most.
+  for (let i = 0; i < 100 && !sectionMounted(SOURCE); i++) await new Promise((r) => setTimeout(r, 50));
+}
+
 /** Hands files to the Source panel, as if picked there. */
-export function takeFiles(files: PickedFile[]): void {
+export async function takeFiles(files: PickedFile[]): Promise<void> {
   if (!files.length) return;
   // Their names never go into a crash report (`crash/trail.ts`).
   noteNames(files.flatMap((f) => [f.file.name, f.relativePath]));
+  await sourceHere();
   showLoadGroup();
   handPicked(files);
 }
 
 /** A file or folder picker, its pick handed to the Source panel. */
 export async function openData(directory: boolean): Promise<void> {
-  takeFiles(await pickData(directory, true));
+  await takeFiles(await pickData(directory, true));
 }
 
 /** Files dropped on the view, handed to the Source panel. */
 export async function dropData(dt: DataTransfer): Promise<void> {
-  takeFiles(await filesFromDataTransfer(dt));
+  await takeFiles(await filesFromDataTransfer(dt));
 }
 
 /** The session panel's file picker: a saved `.3dheat-session` (views, notes, the board, the data it names). */
@@ -67,6 +80,12 @@ export function openSessionFile(): void {
   // Opened by the session layer; its report shows in the data panel, the server's panel is not needed for it.
   showLoadGroup();
   window.dispatchEvent(new Event('heat3d:open-session'));
+}
+
+/** Takes up the last session kept in this browser (the session layer does it, its report shows in the data panel). */
+export function restoreLastSession(): void {
+  showLoadGroup();
+  window.dispatchEvent(new Event('heat3d:restore-session'));
 }
 
 /** The last session, kept in this browser, to take up again: a line with a link, or nothing. */
@@ -82,10 +101,7 @@ export function RecentSession() {
       className="link"
       data-testid="recent-session"
       title={t('app.empty.start.restoreTitle')}
-      onClick={() => {
-        showLoadGroup();
-        window.dispatchEvent(new Event('heat3d:restore-session'));
-      }}
+      onClick={restoreLastSession}
     >
       {t('app.empty.start.restore', { time: new Date(auto.savedAt).toLocaleString() })}
     </button>

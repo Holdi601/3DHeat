@@ -155,6 +155,9 @@ export const SHORTCUTS: Shortcut[] = [
   k('faster', 'view', [['Shift', '.']]),
   k('toStart', 'view', [['Home']]),
   k('toEnd', 'view', [['End']]),
+  // Every view with events, not only the figure replay (ui/replay/eventStep.ts).
+  k('nextEvent', 'view', [['PgDn']]),
+  k('prevEvent', 'view', [['PgUp']]),
   k('clear', 'view', [['Esc']], { places: ['heat', 'match', 'race'] }),
   k('noteHere', 'view', [['N']]),
   k('notesPanel', 'view', [['Shift', 'N']]),
@@ -179,10 +182,8 @@ export const SHORTCUTS: Shortcut[] = [
   k('map', 'replay', [['M']], { when: 'shell.when.figures' }),
   k('followView', 'replay', [['V'], ['Shift', 'V']], { when: 'shell.when.figures' }),
   k('hud', 'replay', [['H']], { when: 'shell.when.figures' }),
-  k('nextEvent', 'replay', [['PgDn']], { when: 'shell.when.figures' }),
   // Following a unit, the wheel brings the camera closer to it or further away instead of zooming at the pointer.
   k('followZoom', 'replay', [['Wheel']], { when: 'shell.when.following', over: ['wheel', 'isoZoom'] }),
-  k('prevEvent', 'replay', [['PgUp']], { when: 'shell.when.figures' }),
   // A match of rounds (CS2, Siege): the round before and after, as the round picker steps (ui/match/RoundPicker.tsx).
   k('nextRound', 'replay', [['Shift', 'PgDn']], { when: 'shell.when.figures' }),
   k('prevRound', 'replay', [['Shift', 'PgUp']], { when: 'shell.when.figures' }),

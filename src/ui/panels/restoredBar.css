@@ -1,7 +1,9 @@
+/* Low in the middle, just above the toasts' place: the top of the view is the quick bar's, the marking bar's
+   and the level chip's, which it covered there (tools/check-notice-clear.mjs). */
 .restored-bar {
   position: absolute;
   left: 50%;
-  top: 14px;
+  bottom: 64px;
   transform: translateX(-50%);
   z-index: var(--z-popover);
   display: flex;
