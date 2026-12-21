@@ -21,6 +21,8 @@ import { FLAG_AIM, FLAG_GAPS, FLAG_PERSON, HOLD_ON, setDeadSpan, TRACK_U32, Trac
 import { aimRequest } from '../../figures/aim';
 import { gearColumnNames } from '../../figures/gearstate';
 import { Domain } from '../../figures/symbolClass';
+import { postureRequest } from '../../figures/personMotion';
+import { personLeg } from './store';
 
 /** Words a person's entry takes in the core's answer: first key, count, chunk (u32), span (6 x f32), t0, t1 (f32), flags. */
 export const PERSON_U32 = 12;
@@ -38,6 +40,8 @@ export interface CoreTracksRequest {
   roll: string | null;
   aim?: ReturnType<typeof aimRequest>;
   gear?: { gear: string | null; agl: string | null; flying: number[] };
+  /** Which persons are people with joints (their legs, metres; 0 for the rest), where their stride starts, and the posture columns. */
+  people?: { legs: number[]; seeds: number[] } & ReturnType<typeof postureRequest>;
 }
 
 export interface CoreKeys {
@@ -69,8 +73,8 @@ export function coreTracksRequest(d: Dataset, maxKeys: number, s?: GpuTrackStore
 }
 
 /** The turret, gun and landing gear part of the request: the columns' names and the page's own decisions. */
-function coreAimRequest(d: Dataset, s?: GpuTrackStore): Pick<CoreTracksRequest, 'aim' | 'gear'> {
-  const out: Pick<CoreTracksRequest, 'aim' | 'gear'> = {};
+function coreAimRequest(d: Dataset, s?: GpuTrackStore): Pick<CoreTracksRequest, 'aim' | 'gear' | 'people'> {
+  const out: Pick<CoreTracksRequest, 'aim' | 'gear' | 'people'> = {};
   const aim = aimRequest(d);
   if (aim) out.aim = aim;
   const g = gearColumnNames(d);
@@ -83,6 +87,18 @@ function coreAimRequest(d: Dataset, s?: GpuTrackStore): Pick<CoreTracksRequest, 
       else if (dom === Domain.Heli) flying[s.personOf[i]] = 2;
     }
     if (flying.some((v) => v)) out.gear = { ...g, flying };
+  }
+  // The people among the tracks: their keys' words are the core's too (`people.rs`).
+  if (s) {
+    const n = Math.max(1, d.personLabels.length);
+    const legs = new Array<number>(n).fill(0);
+    const seeds = new Array<number>(n).fill(0);
+    for (let i = 0; i < s.tracks; i++) {
+      if (!(s.trackData[i * TRACK_U32 + 5] & FLAG_PERSON)) continue;
+      legs[s.personOf[i]] = personLeg(s.meshes[s.trackData[i * TRACK_U32 + 3] & 0xffff]);
+      seeds[s.personOf[i]] = i;
+    }
+    if (legs.some((v) => v)) out.people = { legs, seeds, ...postureRequest(d) };
   }
   return out;
 }
@@ -144,7 +160,9 @@ export function coreTrackTable(s: GpuTrackStore, k: CoreKeys): CoreTable {
     out[o + 1] = e[q + 1];
     out[o + 7] = head + e[q + 2];
     for (let j = 0; j < 6; j++) out[o + 8 + j] = e[q + 3 + j];
-    out[o + 5] = ((out[o + 5] & ~(FLAG_GAPS | FLAG_AIM | FLAG_PERSON)) | (e[q + 11] & PERSON_GAPS ? FLAG_GAPS : 0) | (k.aim ? FLAG_AIM : 0)) >>> 0;
+    // A person's words are asked for with the keys (`coreAimRequest`), in place of a turret's.
+    const words = !k.aim ? 0 : out[o + 5] & FLAG_PERSON ? FLAG_PERSON : FLAG_AIM;
+    out[o + 5] = ((out[o + 5] & ~(FLAG_GAPS | FLAG_AIM | FLAG_PERSON)) | (e[q + 11] & PERSON_GAPS ? FLAG_GAPS : 0) | words) >>> 0;
     const t0 = ef[q + 9];
     const t1 = ef[q + 10];
     const hold = holdAfterKeys(ends, p, t1);

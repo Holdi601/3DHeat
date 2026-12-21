@@ -6,6 +6,7 @@
 
 use std::path::PathBuf;
 
+use heat3d_core::people::{self, PeopleInput, Said};
 use heat3d_core::tracks::{build_keys, build_keys_with, AimInput, GearInput, Ids, TrackInput, TrackOptions, TrackRequest, GAP_BIT, PERSON_U32};
 
 fn dir() -> PathBuf {
@@ -32,14 +33,18 @@ const AIM_F32: [&str; 7] = ["turretYaw", "gunPitch", "viewYaw", "viewPitch", "al
 /// The guns case's (rows per gun, `GUNS_F32`, then `weapon`).
 const GUNS_F32: [&str; 3] = ["turretYaw", "turretPitch", "gunId"];
 
+/// The people cases' (`PEOPLE_F32`, then `stance`).
+const PEOPLE_F32: [&str; 6] = ["crouch", "prone", "leaning", "airborne", "downed", "viewPitch"];
+
 #[test]
 fn core_keys_are_the_page_keys() {
     let cases: Vec<Case> = serde_json::from_str(&std::fs::read_to_string(dir().join("cases.json")).unwrap()).unwrap();
-    assert_eq!(cases.len(), 4);
+    assert_eq!(cases.len(), 6);
     for c in cases {
         let rows = std::fs::read(dir().join(match c.name.as_str() {
             "aim" => "aim-rows.bin",
             "guns" => "guns-rows.bin",
+            "people" | "people-words" => "people-rows.bin",
             _ => "rows.bin",
         }))
         .unwrap();
@@ -54,6 +59,7 @@ fn core_keys_are_the_page_keys() {
         let names: &[&str] = match c.name.as_str() {
             "aim" => &AIM_F32,
             "guns" => &GUNS_F32,
+            "people" | "people-words" => &PEOPLE_F32,
             _ => &[],
         };
         let extra: Vec<Vec<f32>> = (0..names.len()).map(|k| floats(&rows[after + k * n * 4..after + (k + 1) * n * 4])).collect();
@@ -84,7 +90,20 @@ fn core_keys_are_the_page_keys() {
         });
         let g = c.req.gear.clone().unwrap_or_default();
         let gear = c.req.gear.as_ref().map(|_| GearInput { gear: named(&g.gear), agl: named(&g.agl), flying: &g.flying });
-        let k = if aim.is_some() || gear.is_some() { build_keys_with(&inp, &opts, aim.as_ref(), gear.as_ref()) } else { build_keys(&inp, &opts) }.expect("keys");
+        let w = c.req.people.clone().unwrap_or_default();
+        let (codes, leans) = (people::values(&w.stance_codes), people::values(&w.lean_values));
+        let crowd = c.req.people.as_ref().map(|_| PeopleInput {
+            legs: &w.legs,
+            seeds: &w.seeds,
+            stance: w.stance.as_ref().map(|_| Said::Words(Ids::U32(&kind), &codes)),
+            crouch: named(&w.crouch),
+            prone: named(&w.prone),
+            downed: named(&w.downed),
+            lean: named(&w.lean).map(|v| if w.lean_values.is_some() { Said::Words(Ids::U32(&kind), &leans) } else { Said::Numbers(v) }),
+            air: named(&w.air),
+            ground: w.ground,
+        });
+        let k = if aim.is_some() || gear.is_some() || crowd.is_some() { build_keys_with(&inp, &opts, aim.as_ref(), gear.as_ref(), crowd.as_ref()) } else { build_keys(&inp, &opts) }.expect("keys");
         let want = std::fs::read(dir().join(format!("{}.bin", c.name))).unwrap();
         let w = words(&want);
         let (keys, chunk_u32, wp) = (w[0] as usize, w[1] as usize, w[2] as usize);
@@ -107,7 +126,21 @@ fn core_keys_are_the_page_keys() {
         assert_eq!(k.person_words(), entries, "{}: persons' entries", c.name);
         assert_eq!(k.chunks, chunks, "{}: chunk spans", c.name);
         assert_eq!(k.keys_a, keys_a, "{}: keys", c.name);
-        if let (Some(got), Some(want)) = (&k.keys_aim, &aim_words) {
+        if let (Some(got), Some(want), true) = (&k.keys_aim, &aim_words, crowd.is_some()) {
+            // A person's word: the stride within a 1,024th or two (sin, cos and hypot may differ in their last bit), the rest exactly.
+            let differ: Vec<usize> = (0..keys)
+                .filter(|&j| {
+                    let turn = (got[j] & 1023).wrapping_sub(want[j] & 1023) & 1023;
+                    got[j] >> 10 != want[j] >> 10 || turn.min(1024 - turn) > 2
+                })
+                .collect();
+            let of = |f: &dyn Fn(u32) -> bool| want.iter().filter(|&&v| f(v)).count();
+            let (low, lying, supine, backwards, air) = (of(&|v| (v >> 10) & 127 > 20), of(&|v| (v >> 10) & 127 == 126), of(&|v| v & (1 << 17) != 0), of(&|v| v & (1 << 18) != 0), of(&|v| v & (1 << 19) != 0));
+            println!("{}: {} of {keys} people's words differ; {low} low, {lying} lying, {supine} on the back, {backwards} backwards, {air} in the air", c.name, differ.len());
+            assert!(low > 100 && lying > 50 && supine > 20 && backwards > 20 && air > 5, "{}: people of every kind", c.name);
+            // A row at the very edge of a rule may fall either way.
+            assert!(differ.len() * 1000 <= keys, "{}: first {:?}: {:08x} vs {:08x}", c.name, differ.first(), got[differ[0]], want[differ[0]]);
+        } else if let (Some(got), Some(want)) = (&k.keys_aim, &aim_words) {
             let differ: Vec<usize> = (0..keys).filter(|&j| got[j] != want[j]).collect();
             assert!(differ.is_empty(), "{}: {} aim keys differ, first {:?}: {:08x} vs {:08x}", c.name, differ.len(), differ.first(), got[differ[0]], want[differ[0]]);
             let turrets = want.iter().filter(|&&v| v & 0xffff < 0xfffe).count();

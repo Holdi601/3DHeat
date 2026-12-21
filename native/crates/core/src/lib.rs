@@ -31,6 +31,7 @@ pub mod hits;
 pub mod jsnum;
 pub mod memory;
 pub mod parquet;
+pub mod people;
 pub mod service;
 pub mod rowmodes;
 pub mod source;

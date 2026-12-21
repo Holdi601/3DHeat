@@ -736,7 +736,7 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
   // What is drawn besides (`extras.ts`): the room its tracks and keys need.
   const whole = wholeOnPage(d);
   // A reader that waits for its columns is only asked for them where frames go on meanwhile.
-  const wanted = whole ? [...MOUNT_COLUMNS, ...(hasEvents(d) ? EVENT_COLUMNS : []), ...POSTURE_COLUMNS] : [];
+  const wanted = whole ? [...MOUNT_COLUMNS, ...(hasEvents(d) ? EVENT_COLUMNS : []), ...POSTURE_COLUMNS] : [...POSTURE_COLUMNS];
   if (syncBuild === 0 && sliceBudget.ms !== Infinity) while (columnsPending(wanted)) yield WAIT;
   const placeAt: PlaceAt = (p, t, out) => {
     const a = start[p];
@@ -1049,6 +1049,9 @@ function frameOfAttitude(v: number, f: number[], u: number[]): void {
 /** A drop of no known kind: no figure (`TrackFigures.place`), its glyph. */
 const NO_KIND = '-';
 
+/** A person's legs, metres, by their figure's own (`legWord`). */
+export const personLeg = (m: FigureMesh): number => Math.max(0.05, Math.floor(-legWord(m)) / 1000);
+
 /**
  * The turret and gun at each key, where the data has them, and an aircraft's landing gear up where it is
  * (`GEAR_UP_WORD` on a key with no aim); a person's stride and stance (`people.ts`); marks the tracks that have them.
@@ -1104,7 +1107,7 @@ function* aimKeys(d: Dataset, keyRow: Int32Array, trackData: Uint32Array, tracks
       const o = i * TRACK_U32;
       const first = trackData[o];
       const count = trackData[o + 1];
-      const leg = Math.max(0.05, Math.floor(-legWord(meshes[trackData[o + 3] & 0xffff])) / 1000);
+      const leg = personLeg(meshes[trackData[o + 3] & 0xffff]);
       if ((since += count) > 0x1000) {
         since = 0;
         yield;

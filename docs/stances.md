@@ -56,6 +56,6 @@ People whose files say no stance still walk and run by their speed, turn, fall w
 - The foot on the ground stays where it stands while the body passes over it; the stride grows with the speed. Moving backwards they step backwards, going aside the legs turn that way and the upper body keeps looking where the player looked.
 - Everything follows from the time on the playhead alone. Slow motion, playing backwards and jumping to a moment show the same pose at the same time.
 - In crowds of thousands of people - many matches played over each other -, drawn whole on the graphics card, everyone walks, crouches, lies and jumps too. There a killed person falls, but the actions (reload, plant) are not played.
-- In the desktop app, a load larger than the window can hold is thinned there and drawn from the app's own copy: more than 3,000 people in such a load glide as they were built, without steps or stances. Matches loaded as an overlay are not among them.
+- The same in the desktop app, also for loads so large that the app prepares them itself.
 
 See [Figures](figures.md) for the models, lean and actions.

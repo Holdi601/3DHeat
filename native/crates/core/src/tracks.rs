@@ -21,6 +21,7 @@
 
 use rayon::prelude::*;
 
+use crate::people::{self, PeopleInput, PeopleRequest};
 pub use crate::rowmodes::Ids;
 
 /// Keys a chunk span holds, and the u32 of one (origin x, y, z, step, first time, time step, two spare).
@@ -90,7 +91,7 @@ pub struct TrackKeys {
     pub keys_b: Vec<u32>,
     /// `CHUNK_U32` a chunk of `CHUNK_KEYS` keys, float32 bits.
     pub chunks: Vec<u32>,
-    /// One a key where the data has turrets, guns or aircraft (`packAim`, `GEAR_UP_WORD`); None for none.
+    /// One a key where the data has turrets, guns, aircraft (`packAim`, `GEAR_UP_WORD`) or people (`people.rs`); None for none.
     pub keys_aim: Option<Vec<u32>>,
     pub persons: Vec<PersonKeys>,
     pub keys: usize,
@@ -721,11 +722,11 @@ fn fill_person(rows: &[u32], keep: &[u8], c: &Cols, inp: &TrackInput, units: f64
 
 /// Every person's keys; None when they do not fit `max_keys` even at the coarsest tolerance.
 pub fn build_keys(inp: &TrackInput, o: &TrackOptions) -> Option<TrackKeys> {
-    build_keys_with(inp, o, None, None)
+    build_keys_with(inp, o, None, None, None)
 }
 
-/// `build_keys` with the turret, gun and landing gear at each key (`aimKeys`) where `aim` or `gear` says.
-pub fn build_keys_with(inp: &TrackInput, o: &TrackOptions, aim: Option<&AimInput>, gear: Option<&GearInput>) -> Option<TrackKeys> {
+/// `build_keys` with the turret, gun and landing gear at each key (`aimKeys`) where `aim` or `gear` says, and how `people` hold themselves.
+pub fn build_keys_with(inp: &TrackInput, o: &TrackOptions, aim: Option<&AimInput>, gear: Option<&GearInput>, crowd: Option<&PeopleInput>) -> Option<TrackKeys> {
     let t_start = std::time::Instant::now();
     let c = Cols { px: inp.px, py: inp.py, pz: inp.pz, time: inp.time };
     let persons = inp.persons;
@@ -791,7 +792,7 @@ pub fn build_keys_with(inp: &TrackInput, o: &TrackOptions, aim: Option<&AimInput
         .enumerate()
         .map(|(p, ((ka, kb), kc))| if entries[p].1 == 0 { false } else { fill_person(row_parts[p], &keep[start[p]..start[p + 1]], &c, inp, o.units, ka, kb, kc) })
         .collect();
-    let keys_aim = aim_keys(inp, &c, o.units, aim, gear, &row_parts, &keep, &start, &entries, key);
+    let keys_aim = aim_keys(inp, &c, o.units, aim, gear, crowd, &row_parts, &keep, &start, &entries, key);
     let persons_out: Vec<PersonKeys> = entries.into_iter().zip(gaps).map(|((e, _), g)| PersonKeys { gaps: g, ..e }).collect();
     Some(TrackKeys { keys_a, keys_b, chunks, keys_aim, persons: persons_out, keys: key, tolerance, samples, build_ms: t_start.elapsed().as_secs_f64() * 1000.0 })
 }
@@ -1105,11 +1106,13 @@ fn gear_up_keys(g: &GearInput, c: &Cols, rows: &[u32], units: f64, heli: bool, o
 /// `aimKeys`: the turret and gun at each key (`Aim.at` at the key's row and time), an aircraft's gear up where
 /// it is (`GEAR_UP_WORD` on a key with no aim); None where the data has neither.
 #[allow(clippy::too_many_arguments)]
-fn aim_keys(inp: &TrackInput, c: &Cols, units: f64, aim: Option<&AimInput>, gear: Option<&GearInput>, row_parts: &[&[u32]], keep: &[u8], start: &[usize], entries: &[(PersonKeys, usize)], keys: usize) -> Option<Vec<u32>> {
+fn aim_keys(inp: &TrackInput, c: &Cols, units: f64, aim: Option<&AimInput>, gear: Option<&GearInput>, crowd: Option<&PeopleInput>, row_parts: &[&[u32]], keep: &[u8], start: &[usize], entries: &[(PersonKeys, usize)], keys: usize) -> Option<Vec<u32>> {
     let aim = aim.filter(|a| a.any());
     let flying = |p: usize| gear.map_or(0, |g| g.flying.get(p).copied().unwrap_or(0));
     let any_flying = gear.is_some() && entries.iter().enumerate().any(|(p, e)| e.1 > 0 && flying(p) != 0);
-    if aim.is_none() && !any_flying {
+    let crowd = crowd.filter(|c| entries.iter().enumerate().any(|(p, e)| e.1 > 0 && c.is_person(p)));
+    let places = people::Places { px: inp.px, py: inp.py, pz: inp.pz, time: inp.time, yaw: inp.yaw, units };
+    if aim.is_none() && !any_flying && crowd.is_none() {
         return None;
     }
     // Every row of each person, in row order (`personRowsSteps`), for the turret's last and next sample.
@@ -1124,6 +1127,8 @@ fn aim_keys(inp: &TrackInput, c: &Cols, units: f64, aim: Option<&AimInput>, gear
             return;
         }
         let kept: Vec<u32> = row_parts[p].iter().zip(&keep[start[p]..start[p + 1]]).filter(|(_, &k)| k != 0).map(|(&r, _)| r).collect();
+        let person = crowd.filter(|c| c.is_person(p));
+        let mut pitches = vec![f64::NAN; if person.is_some() { kept.len() } else { 0 }];
         if let (Some(a), Some((s, rows))) = (aim, all.as_ref()) {
             let mine = &rows[s[p]..s[p + 1]];
             let (y, pt) = a.person(mine, inp.time);
@@ -1167,6 +1172,9 @@ fn aim_keys(inp: &TrackInput, c: &Cols, units: f64, aim: Option<&AimInput>, gear
                         }
                     }
                     o[k] = pack_aim(yaw, pitch);
+                    if let Some(v) = pitches.get_mut(k) {
+                        *v = pitch;
+                    }
                 }
             } else {
                 for v in o.iter_mut() {
@@ -1182,6 +1190,10 @@ fn aim_keys(inp: &TrackInput, c: &Cols, units: f64, aim: Option<&AimInput>, gear
                     *v = GEAR_UP_WORD;
                 }
             }
+        }
+        // A person's keys say their stride, stance and the like in place of a turret.
+        if let Some(c) = person {
+            people::words(c, &places, p, &kept, &|k| pitches[k], o);
         }
     });
     Some(out)
@@ -1204,6 +1216,8 @@ pub struct TrackRequest {
     pub aim: Option<AimRequest>,
     /// Landing gear, where tracks fly (`GearInput`).
     pub gear: Option<GearRequest>,
+    /// How the people hold themselves, where tracks are people with joints (`PeopleInput`).
+    pub people: Option<PeopleRequest>,
 }
 
 #[derive(Debug, Clone, Default, serde::Deserialize)]
@@ -1242,7 +1256,8 @@ pub fn build_for(ds: &crate::dataset::Dataset, req: &TrackRequest) -> anyhow::Re
     use anyhow::anyhow;
     let a = req.aim.clone().unwrap_or_default();
     let g = req.gear.clone().unwrap_or_default();
-    let opt = [req.roll.as_deref(), req.events.as_deref(), a.yaw.as_deref(), a.pitch.as_deref(), a.step.as_deref(), a.view_yaw.as_deref(), a.view_pitch.as_deref(), a.kind.as_deref(), a.alive.as_deref(), a.events.as_deref(), g.gear.as_deref(), g.agl.as_deref(), a.gun_id.as_deref(), a.weapon.as_deref()];
+    let w = req.people.clone().unwrap_or_default();
+    let opt = [req.roll.as_deref(), req.events.as_deref(), a.yaw.as_deref(), a.pitch.as_deref(), a.step.as_deref(), a.view_yaw.as_deref(), a.view_pitch.as_deref(), a.kind.as_deref(), a.alive.as_deref(), a.events.as_deref(), g.gear.as_deref(), g.agl.as_deref(), a.gun_id.as_deref(), a.weapon.as_deref(), w.stance.as_deref(), w.crouch.as_deref(), w.prone.as_deref(), w.downed.as_deref(), w.lean.as_deref(), w.air.as_deref()];
     for n in opt.into_iter().flatten() {
         ds.ensure_column(n)?;
     }
@@ -1312,7 +1327,29 @@ pub fn build_for(ds: &crate::dataset::Dataset, req: &TrackRequest) -> anyhow::Re
         });
         let aim = aim.transpose()?;
         let gear = req.gear.as_ref().map(|_| -> anyhow::Result<GearInput> { Ok(GearInput { gear: num(18, &g.gear)?, agl: num(19, &g.agl)?, flying: &g.flying }) }).transpose()?;
-        Ok(build_keys_with(&inp, &TrackOptions { units: req.units, max_keys: req.max_keys as usize }, aim.as_ref(), gear.as_ref()))
+        let (codes, leans) = (people::values(&w.stance_codes), people::values(&w.lean_values));
+        let said = |i: usize, named: &Option<String>, words: bool| -> anyhow::Result<Option<people::Said>> {
+            if words && named.is_some() {
+                let ids = Ids::of(v[i]).ok_or_else(|| anyhow!("no category column {named:?}"))?;
+                return Ok(Some(people::Said::Words(ids, if i == 22 { &codes } else { &leans })));
+            }
+            Ok(num(i, named)?.map(people::Said::Numbers))
+        };
+        let crowd = req.people.as_ref().map(|_| -> anyhow::Result<PeopleInput> {
+            Ok(PeopleInput {
+                legs: &w.legs,
+                seeds: &w.seeds,
+                stance: said(22, &w.stance, w.stance_codes.is_some())?,
+                crouch: num(23, &w.crouch)?,
+                prone: num(24, &w.prone)?,
+                downed: num(25, &w.downed)?,
+                lean: said(26, &w.lean, w.lean_values.is_some())?,
+                air: num(27, &w.air)?,
+                ground: w.ground,
+            })
+        });
+        let crowd = crowd.transpose()?;
+        Ok(build_keys_with(&inp, &TrackOptions { units: req.units, max_keys: req.max_keys as usize }, aim.as_ref(), gear.as_ref(), crowd.as_ref()))
     })
 }
 

@@ -76,12 +76,43 @@ export interface PostureColumns {
 
 const CODE = { stand: 0, crouch: 1, prone: 2, supine: 3 } as const;
 
-function numeric(d: Dataset, names: readonly string[]): Float32Array | null {
+function numericColumn(d: Dataset, names: readonly string[]): AttributeColumn | null {
   for (const n of names) {
     const a = d.attrs.find((x) => x.kind !== 'category' && x.name.trim().toLowerCase() === n);
-    if (a) return a.data as Float32Array;
+    if (a) return a;
   }
   return null;
+}
+
+const numeric = (d: Dataset, names: readonly string[]): Float32Array | null => (numericColumn(d, names)?.data as Float32Array | undefined) ?? null;
+
+/** The posture columns by name and their words' values, as the native core reads them itself (`gpuTracks/coreKeys.ts`). */
+export function postureRequest(d: Dataset): {
+  stance: string | null;
+  /** Per category of `stance` its code; null where it holds numbers. */
+  stanceCodes: (number | null)[] | null;
+  crouch: string | null;
+  prone: string | null;
+  downed: string | null;
+  lean: string | null;
+  leanValues: number[] | null;
+  air: string | null;
+  ground: boolean;
+} {
+  const c = postureColumns(d);
+  const name = (names: readonly string[]) => numericColumn(d, names)?.name ?? null;
+  const up = name(AIR_COLUMNS);
+  return {
+    stance: c?.stance?.name ?? null,
+    stanceCodes: c?.codes ?? null,
+    crouch: name(CROUCH_COLUMNS),
+    prone: name(PRONE_COLUMNS),
+    downed: name(DOWN_COLUMNS),
+    lean: c?.lean?.name ?? null,
+    leanValues: c?.leans ?? null,
+    air: up ?? name(GROUND_COLUMNS),
+    ground: !!c?.ground,
+  };
 }
 
 /** The posture columns of a dataset; null where it has none of them. */

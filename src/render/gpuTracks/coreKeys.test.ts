@@ -177,7 +177,6 @@ function expected(s: GpuTrackStore): Uint8Array {
 
 /** The aim case's columns, in the order its rows file carries them after the others. */
 const AIM_F32 = ['turretYaw', 'gunPitch', 'viewYaw', 'viewPitch', 'alive', 'LandingGear', 'AGL'] as const;
-// The rest are trucks: people's keys hold a stance of the page's (`people.ts`), the core builds none.
 const KINDS = ['truck', 'aircraft', 'helicopter', 'tank'];
 
 /**
@@ -261,11 +260,45 @@ function gunsDataset(rs: Row[]): { d: Dataset; cols: Float32Array[]; weapon: Uin
   return { d, cols, weapon, ev };
 }
 
+/** The people cases' columns, in the order their rows file carries them; then `stance`. */
+const PEOPLE_F32 = ['crouch', 'prone', 'leaning', 'airborne', 'downed', 'viewPitch'] as const;
+const STANCES = ['', 'stand', 'crouch', 'prone', 'supine'];
+
+/**
+ * Everyone a soldier, holding themselves in every way: shares of a crouch and of lying (empty for some rows), words
+ * for the stance, a lean in degrees, jumps, someone knocked out, a view up and down. `people-words` has the words, who
+ * is down and the lean only: the way between two words, onto the back over a crouch, jumps found in the path.
+ */
+function peopleDataset(rs: Row[], whole: boolean): { d: Dataset; cols: Float32Array[]; stance: Uint32Array } {
+  const n = rs.length;
+  const cols = PEOPLE_F32.map(() => new Float32Array(n).fill(NaN));
+  const stance = new Uint32Array(n);
+  for (let i = 0; i < n; i++) {
+    const { p, t } = rs[i];
+    const k = (t + p * 1.7) % 16;
+    if (p % 5 !== 4) cols[0][i] = Math.max(0, Math.min(1, k < 4 ? 0 : k < 5 ? k - 4 : k < 14 ? 1 : 16 - k));
+    if (p % 3 === 0) cols[1][i] = k > 8 && k < 12 ? Math.min(1, (k - 8) * 2) : 0;
+    cols[2][i] = p % 4 === 1 ? 45 * Math.sign(Math.sin(t / 3)) : p % 4 === 2 ? Math.sin(t) : 0;
+    if (p !== 17) cols[3][i] = k > 2 && k < 2.8 ? 1 : 0;
+    cols[4][i] = p === 14 && t > 9 && t < 20 ? 1 : 0;
+    cols[5][i] = 40 * Math.sin(t / 5 + p);
+    stance[i] = p === 9 ? 0 : k < 4 ? 1 : k < 7 ? 2 : k < 10 ? 3 : k < 12 ? 4 : k < 13 ? 3 : 1;
+  }
+  const d = dataset(rs);
+  const num = (name: string, data: Float32Array) => ({ name, kind: 'number', data, min: -180, max: 360 }) as AttributeColumn;
+  const own = d.attrs.filter((a) => a.name !== 'kind');
+  const word = { name: 'stance', kind: 'category', data: stance, min: 0, max: STANCES.length - 1, categories: STANCES } as AttributeColumn;
+  d.attrs = [...own, { name: 'kind', kind: 'category', data: new Uint32Array(n), min: 0, max: 0, categories: ['infantry'] } as AttributeColumn, ...PEOPLE_F32.map((name, k) => num(name, cols[k])).filter((_, k) => whole || k === 2 || k === 4), word];
+  return { d, cols, stance };
+}
+
 const CASES = [
   { name: 'aim', maxKeys: 1 << 24, entitySize: undefined },
   { name: 'guns', maxKeys: 1 << 24, entitySize: undefined },
   { name: 'lossless', maxKeys: 1 << 24, entitySize: undefined },
   { name: 'reduced', maxKeys: 4200, entitySize: 2 },
+  { name: 'people', maxKeys: 1 << 24, entitySize: undefined },
+  { name: 'people-words', maxKeys: 1 << 24, entitySize: undefined },
 ];
 
 describe('GPU tracks: the core keys vectors', () => {
@@ -325,9 +358,25 @@ describe('GPU tracks: the core keys vectors', () => {
     expect(Buffer.compare(readFileSync(p), Buffer.from(out))).toBe(0);
   });
 
+  it('people rows on disk are the generator`s', () => {
+    const a = peopleDataset(rs, true);
+    const base = rowsFile(a.d, roll, ev);
+    const extra = [...a.cols, a.stance];
+    const out = new Uint8Array(base.byteLength + extra.reduce((n, c) => n + c.byteLength, 0));
+    out.set(base);
+    let at = base.byteLength;
+    for (const c of extra) {
+      out.set(new Uint8Array(c.buffer, c.byteOffset, c.byteLength), at);
+      at += c.byteLength;
+    }
+    const p = join(dir, 'people-rows.bin');
+    if (update) writeFileSync(p, out);
+    expect(Buffer.compare(readFileSync(p), Buffer.from(out))).toBe(0);
+  });
+
   for (const c of CASES) {
     it(`${c.name}: the store's keys are the vectors'`, () => {
-      const d = c.name === 'aim' ? aimDataset(rs).d : c.name === 'guns' ? gunsDataset(rs).d : dataset(rs, c.entitySize);
+      const d = c.name === 'aim' ? aimDataset(rs).d : c.name === 'guns' ? gunsDataset(rs).d : c.name.startsWith('people') ? peopleDataset(rs, c.name === 'people').d : dataset(rs, c.entitySize);
       const s = gpuTrackStore(d, { maxKeys: c.maxKeys })!;
       expect(s).toBeTruthy();
       if (c.name === 'reduced') expect(s.tolerance).toBeGreaterThan(0);
@@ -343,6 +392,10 @@ describe('GPU tracks: the core keys vectors', () => {
       if (c.name === 'guns') {
         expect(req.aim).toMatchObject({ yaw: 'turretYaw', yawRadians: true, pitch: 'turretPitch', pitchRadians: true, gunId: 'gunId', weapon: 'weapon', mainGun: [0, 1, 0] });
       }
+      if (c.name.startsWith('people')) {
+        expect(req.people?.legs.filter((l) => l > 0.5).length).toBeGreaterThan(10);
+        expect(req.people).toMatchObject({ stance: 'stance', stanceCodes: [null, 0, 1, 2, 3], downed: 'downed', lean: 'leaning', crouch: c.name === 'people' ? 'crouch' : null, air: c.name === 'people' ? 'airborne' : null });
+      } else expect(req.people).toBeUndefined();
       const meta = { name: c.name, ...req };
       if (update) {
         writeFileSync(p, want);
