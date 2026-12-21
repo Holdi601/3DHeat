@@ -115,6 +115,7 @@ async function restart(p) {
 
 /** The data dropped on the view, as a user drops it, then Load. */
 async function loadData(p) {
+  await clearDialogs(p);
   const name = data.split(/[\\/]/).pop();
   await p.route(`**/__probe/${name}`, (r) => r.fulfill({ body: readFileSync(data), contentType: 'application/octet-stream' }));
   await p.evaluate(async (file) => {
@@ -129,12 +130,28 @@ async function loadData(p) {
   if (await go.isVisible().catch(() => false)) await go.click();
 }
 
+/** A dialog over the view (the app's first start asks a question or two): said in the log, then closed. */
+async function clearDialogs(p) {
+  for (let i = 0; i < 3 && (await p.$('.dialog-scrim')); i++) {
+    const text = await p.$eval('.dialog-scrim', (d) => d.innerText.replace(/\s+/g, ' ').slice(0, 160)).catch(() => '');
+    console.log('dialog:', text);
+    await p.keyboard.press('Escape');
+    await sleep(500);
+    if (await p.$('.dialog-scrim')) {
+      const close = p.locator('.dialog-scrim button').filter({ hasText: /^(Close|Later|Not now|Skip|Cancel|No)/i }).first();
+      if (await close.count()) await close.click().catch(() => {});
+      await sleep(500);
+    }
+  }
+}
+
 // `__heat3dSoak` (src/soak/hook.ts): in the app, the dev server and a page opened with `?soak`.
 const levelName = (p) => p.evaluate(() => globalThis.__heat3dSoak?.state().level ?? null).catch(() => null);
 const stemOf = (n) => n.split('/').pop().replace(/\.(glb|gltf)$/i, '');
 
 /** Map and background open, another map of the game picked, Load pressed; resolves to the path picked. */
 async function pickOther(p, avoid) {
+  await clearDialogs(p);
   if (!(await p.$('select[data-catalog-game]'))) {
     // The chip's "change" opens Map and background; else the panel by the dev server's module.
     const change = await p.$('[data-testid="auto-level"] button.link');
@@ -205,11 +222,10 @@ try {
 
   // Started again on the Match tab (no level panel open there, as the user was): the workspace comes back with its
   // level, and a pick then stands (the level the restore asked for is never loaded over it).
-  await p
-    .getByRole('button', { name: /^Match$/ })
-    .first()
-    .click()
-    .catch(() => console.log('note: no Match tab button'));
+  await clearDialogs(p);
+  const matchTab = p.locator('[data-usage="ws:match"]');
+  if (await matchTab.count()) await matchTab.first().click();
+  else fail('no Match tab');
   await sleep(12000);
   p = await restart(p);
   p.on('pageerror', (e) => console.log('pageerror', e.message));

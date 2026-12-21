@@ -573,5 +573,8 @@
   "session.share.standIns.notShared": "the host has not shared its model yet",
   "session.share.standIns.notLoaded": "shared, but not downloaded yet: say Yes to the download",
   "session.share.standIns.loading": "downloading now: it switches by itself when it arrives",
-  "session.share.standIns.other": "no model of it was shared"
+  "session.share.standIns.other": "no model of it was shared",
+  "session.state.reconnectingTry": "Reconnecting (try {n})…",
+  "session.reconnect.member": "The host's 3DHeat is restarting, or the connection dropped. You come back in by yourself, with your role.",
+  "session.reconnect.host": "Your session server is starting again. Everyone comes back in by themselves."
 }

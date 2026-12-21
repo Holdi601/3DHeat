@@ -571,5 +571,8 @@
   "session.share.standIns.notShared": "der Host hat das Modell noch nicht geteilt",
   "session.share.standIns.notLoaded": "geteilt, aber noch nicht geladen: sag Ja zum Download",
   "session.share.standIns.loading": "wird gerade geladen: wechselt von selbst, sobald es da ist",
-  "session.share.standIns.other": "es wurde kein Modell davon geteilt"
+  "session.share.standIns.other": "es wurde kein Modell davon geteilt",
+  "session.state.reconnectingTry": "Verbinde neu (Versuch {n})…",
+  "session.reconnect.member": "Das 3DHeat des Hosts startet neu, oder die Verbindung ist weg. Du kommst von selbst wieder rein, mit deiner Rolle.",
+  "session.reconnect.host": "Dein Sitzungsserver startet neu. Alle kommen von selbst wieder rein."
 }

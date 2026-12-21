@@ -1993,3 +1993,152 @@ impl Session {
         }
     }
 }
+
+/// A session's lasting part, kept by the core while it runs and handed to a server started again
+/// (`ServeConfig::keep_file`, the app's session after a restart or a crash): who is in it with
+/// which role, their way back (`resume`), the invites, the bans and the password's hash. Members
+/// come back with their resume token as after a dropped connection; the shared documents come
+/// from the host's page, which puts its workspace back.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Kept {
+    pub v: u32,
+    pub next_member: MemberId,
+    pub next_ban: u64,
+    pub next_invite: u64,
+    #[serde(default)]
+    pub password_phc: Option<String>,
+    #[serde(default)]
+    pub members: Vec<KeptMember>,
+    #[serde(default)]
+    pub bans: Vec<KeptBan>,
+    #[serde(default)]
+    pub invites: Vec<KeptInvite>,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct KeptMember {
+    pub id: MemberId,
+    pub name: String,
+    pub role: i32,
+    pub client_key: String,
+    pub resume: String,
+    #[serde(default)]
+    pub side: String,
+    #[serde(default)]
+    pub maker: bool,
+    #[serde(default)]
+    pub muted_until: Option<i64>,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct KeptBan {
+    pub id: u64,
+    pub name: String,
+    pub client_key: String,
+    pub addr: Option<String>,
+    pub until: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct KeptInvite {
+    pub id: u64,
+    pub token: String,
+    pub role: i32,
+    pub uses: u32,
+    pub expires: i64,
+    pub label: String,
+    #[serde(default)]
+    pub redeemed: Vec<String>,
+}
+
+impl Session {
+    /// The lasting part now (`Kept`): ended bans and invites left out.
+    pub fn kept(&self, now_ms: i64) -> Kept {
+        Kept {
+            v: 1,
+            next_member: self.next_member,
+            next_ban: self.next_ban,
+            next_invite: self.next_invite,
+            password_phc: self.password.clone(),
+            members: self
+                .members
+                .values()
+                .map(|m| KeptMember {
+                    id: m.id,
+                    name: m.name.clone(),
+                    role: m.role as i32,
+                    client_key: m.client_key.clone(),
+                    resume: m.resume.clone(),
+                    side: m.side.clone(),
+                    maker: m.maker,
+                    muted_until: m.muted_until,
+                })
+                .collect(),
+            bans: self
+                .bans
+                .iter()
+                .filter(|b| b.until == 0 || b.until > now_ms)
+                .map(|b| KeptBan { id: b.id, name: b.name.clone(), client_key: b.client_key.clone(), addr: b.addr.clone(), until: b.until })
+                .collect(),
+            invites: self
+                .invites
+                .iter()
+                .filter(|i| i.expires > now_ms)
+                .map(|i| KeptInvite { id: i.id, token: i.token.clone(), role: i.role as i32, uses: i.uses, expires: i.expires, label: i.label.clone(), redeemed: i.redeemed.clone() })
+                .collect(),
+        }
+    }
+
+    /// Takes a kept session up again (a server started anew): every member is away as after a
+    /// dropped connection, since `now_ms`, and comes back with its resume token within the grace
+    /// time; the invites, bans and password hold as before. A member whose role does not read is left out.
+    pub fn restore(&mut self, k: Kept, now_ms: i64) {
+        self.next_member = self.next_member.max(k.next_member);
+        self.next_ban = self.next_ban.max(k.next_ban);
+        self.next_invite = self.next_invite.max(k.next_invite);
+        if k.password_phc.is_some() {
+            self.password = k.password_phc;
+        }
+        for m in k.members {
+            let Ok(role) = Role::try_from(m.role) else { continue };
+            if role == Role::Unspecified || m.resume.is_empty() {
+                continue;
+            }
+            self.members.insert(
+                m.id,
+                Member {
+                    id: m.id,
+                    name: m.name,
+                    role,
+                    client_key: m.client_key,
+                    resume: m.resume,
+                    conn: None,
+                    addr: String::new(),
+                    loopback: false,
+                    muted_until: m.muted_until,
+                    left_at: now_ms,
+                    presence: None,
+                    dirty: false,
+                    side: m.side,
+                    maker: m.maker,
+                    watchers: BTreeSet::new(),
+                },
+            );
+        }
+        self.bans = k
+            .bans
+            .into_iter()
+            .filter(|b| b.until == 0 || b.until > now_ms)
+            .map(|b| BanEntry { id: b.id, name: b.name, client_key: b.client_key, addr: b.addr, until: b.until })
+            .collect();
+        self.invites = k
+            .invites
+            .into_iter()
+            .filter(|i| i.expires > now_ms)
+            .filter_map(|i| {
+                let role = Role::try_from(i.role).ok()?;
+                Some(Invite { id: i.id, token: i.token, role, uses: i.uses, expires: i.expires, label: i.label, redeemed: i.redeemed })
+            })
+            .collect();
+    }
+}

@@ -12,6 +12,7 @@
  * place in the session (its resume token) and catches up on what it missed.
  */
 
+import { appInvoke } from '../appHost';
 import { create as createMsg, fromBinary, toBinary, type MessageInitShape } from '@bufbuild/protobuf';
 import type { Engine } from '../render/engine';
 import { playbackDriver } from '../state/playbackDriver';
@@ -125,6 +126,9 @@ export interface JoinOptions {
   hostToken?: string;
   /** This browser's place in the session from before (a reloaded page, `rejoinAfterReload`). */
   resume?: string;
+  /** In the app, another machine's session reached through the app's bridge (`url` is the bridge's): its own address
+   * and the certificate's fingerprint, so a restarted app makes the bridge again and takes its place up. */
+  remote?: { url: string; fp: string | null };
 }
 
 /** Where this tab's place in a session is kept while it is in one: a reload takes it up again. */
@@ -134,13 +138,50 @@ const RESUME_MS = 10 * 60_000;
 /** How long a connection to the server may take to open. */
 const OPEN_MS = 8_000;
 
-function keepPlace(v: { url: string; name: string; resume: string } | null): void {
+/**
+ * The app's window keeps its place for its next start too (its own storage; one window): a member whose app was
+ * closed, crashed or restarted rejoins by itself (2026-12-20). A browser tab keeps it for the tab only.
+ */
+const inApp = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+/** How long the app takes its place up again: the invite (kept with it) lets it back past the resume's grace. */
+const APP_RESUME_MS = 24 * 3600_000;
+
+function keepPlace(v: { url: string; name: string; resume: string; invite?: string; remote?: { url: string; fp: string | null } } | null): void {
   try {
     if (v) sessionStorage.setItem(RESUME_KEY, JSON.stringify({ ...v, at: Date.now() }));
     else sessionStorage.removeItem(RESUME_KEY);
   } catch {
     /* not kept: a reload asks to join again */
   }
+  if (!inApp()) return;
+  try {
+    if (v) localStorage.setItem(RESUME_KEY, JSON.stringify({ ...v, at: Date.now() }));
+    else localStorage.removeItem(RESUME_KEY);
+  } catch {
+    /* not kept: the next start asks to join again */
+  }
+}
+
+/** The place kept from before: this tab's, else (in the app) the window's from its last run. */
+export function keptPlace(now = Date.now(), app = inApp()): { url?: string; name: string; resume: string; invite?: string; remote?: { url: string; fp: string | null } } | null {
+  const read = (s: Storage | null, maxMs: number) => {
+    try {
+      const k = JSON.parse(s?.getItem(RESUME_KEY) ?? 'null') as { url?: unknown; name?: unknown; resume?: unknown; invite?: unknown; remote?: { url?: unknown; fp?: unknown }; at?: unknown } | null;
+      if (!k || typeof k.resume !== 'string' || !k.resume || typeof k.name !== 'string' || typeof k.at !== 'number' || now - k.at > maxMs) return null;
+      const remote = k.remote && typeof k.remote.url === 'string' ? { url: k.remote.url, fp: typeof k.remote.fp === 'string' ? k.remote.fp : null } : undefined;
+      return { url: typeof k.url === 'string' && k.url ? k.url : undefined, name: k.name, resume: k.resume, invite: typeof k.invite === 'string' && k.invite ? k.invite : undefined, ...(remote ? { remote } : {}) };
+    } catch {
+      return null;
+    }
+  };
+  const store = (n: 'sessionStorage' | 'localStorage') => {
+    try {
+      return typeof globalThis[n] === 'undefined' ? null : globalThis[n];
+    } catch {
+      return null;
+    }
+  };
+  return read(store('sessionStorage'), RESUME_MS) ?? (app ? read(store('localStorage'), APP_RESUME_MS) : null);
 }
 
 /** The WebSocket address of a server address (or of this page's own server). */
@@ -479,7 +520,7 @@ class SessionClient {
       if (st.state === 'joined' || st.state === 'reconnecting' || (st.state === 'connecting' && this.retries < 3)) {
         this.retries++;
         const ms = Math.min(10_000, 500 * 2 ** Math.min(5, this.retries - 1));
-        st.patch({ state: st.state === 'connecting' ? 'connecting' : 'reconnecting', retryMs: ms });
+        st.patch({ state: st.state === 'connecting' ? 'connecting' : 'reconnecting', retryMs: ms, tries: this.retries });
         this.retry.set(() => !this.leaving && this.open(), ms);
       } else if (st.state === 'waiting') {
         st.patch({ state: 'closed', error: 'dropped' });
@@ -663,8 +704,8 @@ class SessionClient {
         this.retries = 0;
         const role = ROLE_NAME[w.role] ?? 'viewer';
         // A member's place, for this tab after a reload (the host comes back by its token).
-        keepPlace(role === 'host' ? null : { url: this.opts?.url ?? '', name: this.opts?.name ?? '', resume: w.resume });
-        st.patch({ state: 'joined', me: w.you, role, error: null, seq: Number(w.seq) });
+        keepPlace(role === 'host' ? null : { url: this.opts?.url ?? '', name: this.opts?.name ?? '', resume: w.resume, ...(this.opts?.invite ? { invite: this.opts.invite } : {}), ...(this.opts?.remote ? { remote: this.opts.remote } : {}) });
+        st.patch({ state: 'joined', me: w.you, role, error: null, seq: Number(w.seq), tries: 0 });
         this.view.forgetDigest();
         // A few pings at once: the playback clock everyone shares reads the server's clock from their answers.
         this.ping();
@@ -1129,17 +1170,26 @@ class SessionClient {
 
   /** A reloaded tab takes its place in the session up again (kept for ten minutes); whether it does. */
   rejoinAfterReload(): boolean {
-    let kept: { url?: unknown; name?: unknown; resume?: unknown; at?: unknown } | null = null;
-    try {
-      kept = JSON.parse(sessionStorage.getItem(RESUME_KEY) ?? 'null');
-    } catch {
-      kept = null;
-    }
-    if (!kept || typeof kept.resume !== 'string' || !kept.resume || typeof kept.name !== 'string' || typeof kept.at !== 'number' || Date.now() - kept.at > RESUME_MS) {
+    const kept = keptPlace();
+    if (!kept) {
       keepPlace(null);
       return false;
     }
-    this.join({ url: typeof kept.url === 'string' && kept.url ? kept.url : undefined, name: kept.name, resume: kept.resume });
+    const opts = { name: kept.name, resume: kept.resume, ...(kept.invite ? { invite: kept.invite } : {}) };
+    const invoke = kept.remote ? appInvoke() : null;
+    if (!kept.remote || !invoke) {
+      this.join({ url: kept.url, ...opts });
+      return true;
+    }
+    // The app's bridge to that machine went with the last run: made again (the same certificate only), then the place taken up.
+    const remote = kept.remote;
+    useSessionStore.getState().patch({ state: 'connecting', error: null });
+    void invoke('session_bridge', { url: remote.url, fingerprint: remote.fp })
+      .then((r) => {
+        const b = JSON.parse(String(r)) as { url: string };
+        this.join({ url: b.url, remote, ...opts });
+      })
+      .catch(() => useSessionStore.getState().patch({ state: 'closed', error: 'unreachable' }));
     return true;
   }
 

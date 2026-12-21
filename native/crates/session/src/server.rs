@@ -112,6 +112,10 @@ pub struct ServeConfig {
     pub proxies: TrustedProxies,
     /// The catalogue folder the host may share items of, and what is blocked (`share.rs`); None: no sharing.
     pub share: Option<ShareConfig>,
+    /// Where the session's lasting part is kept while it runs (`Keeper`): a server started with a
+    /// file written within `KEEP_FOR` takes that session up again (the app's session after a restart
+    /// or a crash: members, invites, bans, the password, and whether it was open to the network).
+    pub keep_file: Option<PathBuf>,
 }
 
 /// Sharing from the host's catalogue folder.
@@ -144,6 +148,111 @@ impl ServeConfig {
             gateway: None,
             proxies: TrustedProxies::default(),
             share: None,
+            keep_file: None,
+        }
+    }
+}
+
+/// A kept session older than this is not taken up again: a new one starts.
+pub const KEEP_FOR: Duration = Duration::from_secs(24 * 3600);
+
+/// The line prefix a gateway in this process marks its kept session with on the audit hook.
+pub(crate) const KEEP_MARK: &str = "\u{1}keep:";
+
+/// The session's lasting part, kept by the core (`ServeConfig::keep_file`): what the gateway last
+/// reported (`Session::kept`), whether the server listened on the network, and what the host's side
+/// keeps beside it (`set_extra`: how it went public). Written on every change, atomically.
+pub struct Keeper {
+    file: Option<PathBuf>,
+    state: Mutex<KeepState>,
+}
+
+#[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
+pub struct KeepState {
+    #[serde(default)]
+    pub v: u32,
+    #[serde(default, rename = "savedAt")]
+    pub saved_at: i64,
+    #[serde(default)]
+    pub network: bool,
+    #[serde(default)]
+    pub session: Option<crate::session::Kept>,
+    #[serde(default)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
+impl Keeper {
+    pub fn new(file: Option<PathBuf>) -> Arc<Self> {
+        Arc::new(Self { file, state: Mutex::new(KeepState { v: 1, ..Default::default() }) })
+    }
+
+    /// What `file` holds, when it was written within `KEEP_FOR` of `now_ms`.
+    pub fn load(file: &std::path::Path, now_ms: i64) -> Option<KeepState> {
+        let k: KeepState = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
+        (k.v == 1 && now_ms - k.saved_at < KEEP_FOR.as_millis() as i64 && k.saved_at <= now_ms + 60_000).then_some(k)
+    }
+
+    pub fn state(&self) -> KeepState {
+        self.state.lock().unwrap().clone()
+    }
+
+    /// Starts from what was kept (a server taking a session up again).
+    pub fn seed(&self, k: KeepState) {
+        *self.state.lock().unwrap() = KeepState { v: 1, ..k };
+    }
+
+    fn change(&self, f: impl FnOnce(&mut KeepState) -> bool) {
+        let snapshot = {
+            let mut st = self.state.lock().unwrap();
+            if !f(&mut st) {
+                return;
+            }
+            st.saved_at = now_ms();
+            st.clone()
+        };
+        let Some(file) = self.file.clone() else { return };
+        // Off the session's way; the newest write wins (each writes the whole state).
+        std::thread::spawn(move || {
+            let Ok(bytes) = serde_json::to_vec_pretty(&snapshot) else { return };
+            if let Some(d) = file.parent() {
+                let _ = std::fs::create_dir_all(d);
+            }
+            let tmp = file.with_extension(format!("tmp{}", std::process::id()));
+            if std::fs::write(&tmp, &bytes).is_ok() && std::fs::rename(&tmp, &file).is_err() {
+                let _ = std::fs::remove_file(&tmp);
+            }
+        });
+    }
+
+    /// The gateway's report (JSON of `Session::kept`).
+    pub fn put_session(&self, json: &str) {
+        let Ok(k) = serde_json::from_str::<crate::session::Kept>(json) else { return };
+        self.change(|st| {
+            if st.session.as_ref() == Some(&k) {
+                return false;
+            }
+            st.session = Some(k);
+            true
+        });
+    }
+
+    pub fn put_network(&self, on: bool) {
+        self.change(|st| std::mem::replace(&mut st.network, on) != on);
+    }
+
+    /// Something the host's side keeps beside the session (None: forgotten).
+    pub fn set_extra(&self, key: &str, v: Option<serde_json::Value>) {
+        self.change(|st| match v {
+            Some(v) => st.extra.insert(key.into(), v.clone()).as_ref() != Some(&v),
+            None => st.extra.remove(key).is_some(),
+        });
+    }
+
+    /// The session ended on purpose (Stop hosting, the host ended it): nothing to take up again.
+    pub fn forget(&self) {
+        *self.state.lock().unwrap() = KeepState { v: 1, ..Default::default() };
+        if let Some(f) = &self.file {
+            let _ = std::fs::remove_file(f);
         }
     }
 }
@@ -160,6 +269,9 @@ pub struct Running {
     stop: watch::Sender<bool>,
     task: tokio::task::JoinHandle<std::io::Result<()>>,
     control: Arc<Control>,
+    /// The session's lasting part (`ServeConfig::keep_file`), and what was taken up again at the start.
+    pub keeper: Arc<Keeper>,
+    pub restored: Option<KeepState>,
 }
 
 /// What the core changes in the running gateway: whom to believe about clients' addresses.
@@ -501,7 +613,17 @@ pub async fn start(cfg: ServeConfig) -> Result<Running, String> {
         limits: cfg.limits.clone(),
         proxies: cfg.proxies.clone(),
         local_claim: cfg.local_claim && !cfg.expose,
+        restore: None,
     };
+    let mut gcfg = gcfg;
+    // A session kept from the last run (the app's, after a restart or a crash): taken up again.
+    let keeper = Keeper::new(cfg.keep_file.clone());
+    let restored = cfg.keep_file.as_deref().and_then(|f| Keeper::load(f, now_ms()));
+    if let Some(k) = &restored {
+        keeper.seed(k.clone());
+        gcfg.restore = k.session.clone();
+        audit.write(&serde_json::json!({ "t": now_ms(), "event": "session_restored", "members": k.session.as_ref().map(|s| s.members.len()).unwrap_or(0), "network": k.network }).to_string());
+    }
     // Loopback only until the host opens it (`network_later`): the same port, the network's address later.
     let later = cfg.network_later && cfg.bind.ip().is_unspecified();
     let control = Control::new(cfg.proxies.clone(), material.is_some(), later);
@@ -522,13 +644,20 @@ pub async fn start(cfg: ServeConfig) -> Result<Running, String> {
     let (task, sandbox) = match cfg.gateway.clone() {
         None => {
             let a = audit.clone();
-            let link = HostLink::Local { router: core, audit: Arc::new(move |l: String| a.write(&l)) };
+            let kp = keeper.clone();
+            let link = HostLink::Local {
+                router: core,
+                audit: Arc::new(move |l: String| match l.strip_prefix(KEEP_MARK) {
+                    Some(k) => kp.put_session(k),
+                    None => a.write(&l),
+                }),
+            };
             let gw = Gateway::new(gcfg, link)?;
             *control.link.lock().unwrap() = Some(CtlLink::Local(gw.clone()));
             (tokio::spawn(accept_local(listener, lan, gw, stop_rx)), None)
         }
         Some(cmd) => {
-            let (mux, how) = spawn_gateway(&cmd, &gcfg, core.clone(), audit.clone()).await?;
+            let (mux, how) = spawn_gateway(&cmd, &gcfg, core.clone(), audit.clone(), keeper.clone()).await?;
             *control.link.lock().unwrap() = Some(CtlLink::Remote(mux.clone()));
             let sup = Supervisor {
                 cmd,
@@ -537,10 +666,32 @@ pub async fn start(cfg: ServeConfig) -> Result<Running, String> {
                 audit: audit.clone(),
                 limits: PerIp::new(NetLimits { conns: cfg.limits.conns * 4, ..cfg.limits.clone() }),
                 control: control.clone(),
+                keeper: keeper.clone(),
             };
             (tokio::spawn(sup.run(listener, lan, mux, stop_rx)), Some(how))
         }
     };
+    // Whether the server listens on the network is kept too (checked every two seconds: it opens from
+    // several places), and a session kept open to the network is opened again at once.
+    {
+        let (control, keeper) = (control.clone(), keeper.clone());
+        let reopen = restored.as_ref().is_some_and(|k| k.network) && control.network() == "local";
+        let mut stop = stop_tx.subscribe();
+        tokio::spawn(async move {
+            if reopen {
+                if let Err(e) = control.open_lan().await {
+                    eprintln!("3dheat: the kept session was open to the network, but it could not be opened again: {e}");
+                }
+            }
+            loop {
+                keeper.put_network(control.network() == "network");
+                tokio::select! {
+                    _ = tokio::time::sleep(Duration::from_secs(2)) => {}
+                    _ = stopped(&mut stop) => return,
+                }
+            }
+        });
+    }
     Ok(Running {
         addr,
         host_token,
@@ -550,6 +701,8 @@ pub async fn start(cfg: ServeConfig) -> Result<Running, String> {
         stop: stop_tx,
         task,
         control,
+        keeper,
+        restored,
     })
 }
 
@@ -658,11 +811,12 @@ struct Supervisor {
     /// The core's own cap on connections, before a byte is relayed.
     limits: PerIp,
     control: Arc<Control>,
+    keeper: Arc<Keeper>,
 }
 
 /// The gateway as its own process, and the channel to it: its settings
 /// sent, its requests and audit lines served, until it is ready.
-async fn spawn_gateway(cmd: &GatewayCommand, gcfg: &GatewayConfig, core: Router, audit: Arc<AuditLog>) -> Result<(Mux, String), String> {
+async fn spawn_gateway(cmd: &GatewayCommand, gcfg: &GatewayConfig, core: Router, audit: Arc<AuditLog>, keeper: Arc<Keeper>) -> Result<(Mux, String), String> {
     let args: Vec<&str> = cmd.args.iter().map(String::as_str).collect();
     let mut child = heat3d_sandbox::spawn(&cmd.exe, &args).map_err(|e| format!("starting the gateway: {e}"))?;
     let stdout = std::mem::replace(&mut child.stdout, Box::new(tokio::io::empty()));
@@ -707,6 +861,9 @@ async fn spawn_gateway(cmd: &GatewayCommand, gcfg: &GatewayConfig, core: Router,
                     if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&b) {
                         if let Some(line) = v["audit"].as_str() {
                             audit.write(line);
+                        }
+                        if let Some(k) = v["keep"].as_str() {
+                            keeper.put_session(k);
                         }
                     }
                 }
@@ -758,11 +915,12 @@ impl Supervisor {
                 _ = mux.closed() => {
                     restarts += 1;
                     self.audit.write(&serde_json::json!({ "t": now_ms(), "event": "gateway_ended", "restarts": restarts }).to_string());
-                    eprintln!("3dheat: the gateway ended; starting it again (the session starts afresh)");
+                    eprintln!("3dheat: the gateway ended; starting it again (the session as it was last kept)");
                     tokio::time::sleep(Duration::from_millis(500 * restarts.min(20) as u64)).await;
-                    let gcfg = GatewayConfig { proxies: self.control.proxies(), ..self.gcfg.clone() };
+                    // The session as the gateway last reported it: members come back with their resume tokens.
+                    let gcfg = GatewayConfig { proxies: self.control.proxies(), restore: self.keeper.state().session, ..self.gcfg.clone() };
                     let public = self.control.public_tls.lock().unwrap().clone();
-                    match spawn_gateway(&self.cmd, &gcfg, self.core.clone(), self.audit.clone()).await {
+                    match spawn_gateway(&self.cmd, &gcfg, self.core.clone(), self.audit.clone(), self.keeper.clone()).await {
                         Ok((m, _)) => {
                             *self.control.link.lock().unwrap() = Some(CtlLink::Remote(m.clone()));
                             // What the host set while running holds for the new gateway too.
@@ -1250,6 +1408,7 @@ pub fn test_gateway(web_root: PathBuf, state_dir: PathBuf, host_token: String, p
         limits: NetLimits { requests_burst: 1e12, requests_per_sec: 1e12, ..NetLimits::default() },
         proxies: TrustedProxies::default(),
         local_claim: true,
+        restore: None,
     };
     Gateway::new(gcfg, HostLink::Local { router: core, audit: Arc::new(|_| {}) })
 }

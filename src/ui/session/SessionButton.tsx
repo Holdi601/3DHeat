@@ -4,6 +4,7 @@ import { t, useLang } from '../../i18n';
 import { useSessionStore } from '../../session/store';
 import { inAppSession, useAppHosting } from '../../session/appHosting';
 import { Icon } from '../shell/Icon';
+import { connLabel } from '../../session/connText';
 
 export function SessionButton() {
   useLang();
@@ -15,7 +16,8 @@ export function SessionButton() {
   const alone = useSessionStore((s) => s.members.filter((m) => m.connected).length <= 1);
   const appOn = useAppHosting((s) => s.status?.phase === 'on');
   const ready = state === 'joined' && alone && appOn && inAppSession();
-  const label = ready ? t('session.app.ready') : `${t('session.title')}: ${t(`session.state.${state}`)}`;
+  const tries = useSessionStore((s) => s.tries);
+  const label = ready ? t('session.app.ready') : `${t('session.title')}: ${connLabel(state, tries)}`;
   return (
     <button
       type="button"

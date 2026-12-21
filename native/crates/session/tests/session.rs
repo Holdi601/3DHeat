@@ -1629,3 +1629,53 @@ fn big_rooms_thin_presence_and_send_only_who_moved() {
     }
     assert!(small >= 6, "{small} frames with only the one who moved");
 }
+
+/// The host's server started again (the app restarted or crashed, 2026-12-20: the friend was gone): the kept
+/// session (`Session::kept`) taken up again lets an admitted member back by its resume token with its role, an
+/// invite still holds, a banned one stays out, and a kicked one is not among them.
+#[test]
+fn a_kept_session_lets_its_members_back_after_a_restart() {
+    let mut w = World::new(true);
+    let (host, _) = w.host();
+    let (c, m) = w.member(host, "Ann", Role::Draw, 2);
+    let resume = w.s.kept(w.now).members.iter().find(|x| x.id == m).unwrap().resume.clone();
+    let (ce, me) = w.member(host, "Eve", Role::Viewer, 3);
+    w.send(host, admin(AdminKind::Kick, me, Role::Unspecified));
+    w.s.disconnect(ce, w.now);
+    let outs = w.send(host, client_msg::Body::Invite(InviteNew { role: Role::Draw as i32, uses: 2, ttl_ms: 3_600_000, label: "Ben".into() }));
+    let token = bodies(&outs, host, &w.s)
+        .into_iter()
+        .find_map(|b| if let server_msg::Body::Invite(i) = b { Some(i.token) } else { None })
+        .unwrap();
+    let (cb, mb) = w.member(host, "Bad", Role::Viewer, 5);
+    w.send(host, client_msg::Body::Admin(AdminAction { kind: AdminKind::Ban as i32, target: mb, duration_ms: 0, ..Default::default() }));
+    w.s.disconnect(cb, w.now);
+    w.s.disconnect(c, w.now);
+    let kept = w.s.kept(w.now);
+    // Through JSON, as the core keeps it in its file.
+    let kept: heat3d_session::session::Kept = serde_json::from_str(&serde_json::to_string(&kept).unwrap()).unwrap();
+    assert!(kept.members.iter().all(|x| x.id != me), "the kicked one is not kept");
+
+    // The new server: a new host token, the kept session taken up again.
+    let mut w2 = World::new(true);
+    w2.now = w.now + 30_000;
+    w2.s.restore(kept, w2.now);
+    let (_h2, _) = w2.host();
+    let c2 = w2.conn(2);
+    let outs = w2.s.hello_checked(c2, &Hello { proto: 1, name: "Ann".into(), resume: resume.clone(), client_key: "key-Ann".into(), ..Default::default() }, w2.now);
+    assert!(
+        bodies(&outs, c2, &w2.s).iter().any(|b| matches!(b, server_msg::Body::Welcome(x) if x.you == m && x.role == Role::Draw as i32)),
+        "Ann is back with her place and role"
+    );
+    // The invite holds for someone new.
+    let c3 = w2.conn(6);
+    let outs = w2.s.hello_checked(c3, &Hello { proto: 1, name: "Ben".into(), invite: token, client_key: "key-Ben".into(), ..Default::default() }, w2.now);
+    assert!(bodies(&outs, c3, &w2.s).iter().any(|b| matches!(b, server_msg::Body::Welcome(_))));
+    // The banned one stays out; a resume token from another browser brings nobody back.
+    let c4 = w2.conn(5);
+    let outs = w2.s.hello_checked(c4, &hello("Bad"), w2.now);
+    assert!(bodies(&outs, c4, &w2.s).iter().any(|b| matches!(b, server_msg::Body::Denied(d) if d.code == proto::Err::Banned as i32)));
+    let c5 = w2.conn(7);
+    let outs = w2.s.hello_checked(c5, &Hello { proto: 1, name: "X".into(), resume, client_key: "key-other".into(), ..Default::default() }, w2.now);
+    assert!(bodies(&outs, c5, &w2.s).iter().any(|b| matches!(b, server_msg::Body::Denied(_))));
+}

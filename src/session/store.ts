@@ -102,6 +102,8 @@ export interface SessionState {
   /** Why it is closed (a message key under `session.error.`), or null. */
   error: string | null;
   retryMs: number;
+  /** Tries at getting back in since the connection dropped (`reconnecting`): said in the panel. */
+  tries: number;
   /** The server's address (ws:// or wss://). */
   url: string | null;
   me: number | null;
@@ -160,6 +162,7 @@ export const useSessionStore = create<SessionState>((set) => ({
   state: 'off',
   error: null,
   retryMs: 0,
+  tries: 0,
   url: null,
   me: null,
   role: null,

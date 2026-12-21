@@ -35,6 +35,7 @@ import { MemberStandIns } from './SharePacks';
 import { directFirewall, fingerprintText, goPublic, linkFingerprint, recheckPublic, refreshPublic, stopPublic, usePublic, type PublicStatus } from '../../session/public';
 import { inAppSession, noteNetworkAsked, setAutostart, startHosting, useAppHosting } from '../../session/appHosting';
 import { endSession, leaveSession } from '../../session/endSession';
+import { connLabel, reconnectHint } from '../../session/connText';
 
 const roleLabel = (r: SessionRole) => t(`session.role.${r}`);
 
@@ -47,10 +48,12 @@ export function ConnBadge() {
   useLang();
   const state = useSessionStore((s) => s.state);
   const pending = useSessionStore((s) => s.pending);
+  const tries = useSessionStore((s) => s.tries);
+  const role = useSessionStore((s) => s.role);
   return (
-    <span className={`session-conn ${state}`} role="status" aria-live="polite">
+    <span className={`session-conn ${state}`} role="status" aria-live="polite" title={reconnectHint(state, role) ?? undefined} data-testid="session-conn">
       <span className="dot" aria-hidden="true" />
-      {t(`session.state.${state}`)}
+      {connLabel(state, tries)}
       {state === 'joined' && pending > 0 ? ` · ${t('session.pending', { n: pending })}` : ''}
     </span>
   );
@@ -129,17 +132,20 @@ function JoinForm() {
     const fp = url?.match(/[#&]fp=([0-9a-f]{64})(?![0-9a-f])/i)?.[1]?.toLowerCase() ?? urlIntent().fp;
     // The desktop app reaches another machine's session through its bridge (`session_bridge`).
     const invoke = appInvoke();
+    let remote: { url: string; fp: string | null } | undefined;
     if (invoke && url && new URL(httpUrl(url)).origin !== location.origin) {
       try {
         const r = JSON.parse(String(await invoke('session_bridge', { url, fingerprint: fp || null }))) as { url: string; fingerprint: string | null; pinned?: boolean };
         useBridge.setState({ fingerprint: r.fingerprint, pinned: !!r.pinned });
+        // Kept with the place: a restarted app makes the bridge again to the same certificate.
+        remote = { url, fp: fp || r.fingerprint || null };
         url = r.url;
       } catch (e) {
         toast(t('session.bridge.failed', { why: String(e) }), 'bad', 8000);
         return;
       }
     } else useBridge.setState({ fingerprint: null, pinned: false });
-    session.join({ url, name, password, invite: pasted ?? invite });
+    session.join({ url, name, password, invite: pasted ?? invite, ...(remote ? { remote } : {}) });
   };
   const canHost = useLocalHost(server);
   const host = async () => {
@@ -1543,6 +1549,11 @@ export function SessionPanel() {
         </button>
       </div>
       <div className="session-body">
+        {state === 'reconnecting' && (
+          <p className="session-hint" role="status" data-testid="session-reconnect-hint">
+            {reconnectHint(state, role)}
+          </p>
+        )}
         {inside && info?.exposed && !localOnly && <div className="session-warn">{t('session.warn.exposed')}</div>}
         {inside && info && !info.tls && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1' && <div className="session-warn">{t('session.warn.noTls')}</div>}
         {state === 'off' || state === 'closed' || state === 'connecting' ? (

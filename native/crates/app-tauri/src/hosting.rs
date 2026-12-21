@@ -48,13 +48,20 @@ pub struct Settings {
     /// The session was opened to the network once (Windows asked then, if it asks at all).
     #[serde(default)]
     pub network_asked: bool,
+    /// The session is taken up again at the next start (after a restart, a crash or quitting): the
+    /// page's "put my last level, data and session back" (`src/session/restorePref.ts`).
+    #[serde(default = "yes")]
+    pub resume: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { autostart: true, network_asked: false }
+        Self { autostart: true, network_asked: false, resume: true }
     }
 }
+
+/// Where the session's lasting part is kept between runs (`--keep-session`).
+const KEEP_FILE: &str = "session-keep.json";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -76,6 +83,8 @@ struct Inner {
     stopping: bool,
     /// Joined a session server already running on this PC: the bridge's address and that server's host token.
     running: Option<(String, String)>,
+    /// Ended by the host: the kept session is removed once the server is gone.
+    forget: bool,
     /// Bumped on every change (`wait`).
     gen: u64,
 }
@@ -103,6 +112,8 @@ pub struct Status {
     pub error: Option<String>,
     pub autostart: bool,
     pub network_asked: bool,
+    /// The session is taken up again at the next start (`Settings::resume`).
+    pub resume: bool,
     pub gen: u64,
     /// The window asking is the app's main window (the one that hosts).
     pub main: bool,
@@ -129,7 +140,7 @@ impl Hosting {
         self.settings.lock().unwrap().clone()
     }
 
-    pub fn set_settings(&self, autostart: Option<bool>, network_asked: Option<bool>) -> Result<(), String> {
+    pub fn set_settings(&self, autostart: Option<bool>, network_asked: Option<bool>, resume: Option<bool>) -> Result<(), String> {
         let s = {
             let mut s = self.settings.lock().unwrap();
             if let Some(a) = autostart {
@@ -138,8 +149,14 @@ impl Hosting {
             if let Some(n) = network_asked {
                 s.network_asked = n;
             }
+            if let Some(r) = resume {
+                s.resume = r;
+            }
             s.clone()
         };
+        if !s.resume {
+            self.forget_kept();
+        }
         if let Some(p) = &self.file {
             if let Some(d) = p.parent() {
                 std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
@@ -169,6 +186,7 @@ impl Hosting {
             error: i.error.clone(),
             autostart: s.autostart,
             network_asked: s.network_asked,
+            resume: s.resume,
             gen: i.gen,
             main,
             running: running.is_some(),
@@ -201,6 +219,7 @@ impl Hosting {
             i.phase = Some(Phase::Starting);
             i.error = None;
             i.stopping = false;
+            i.forget = false;
         }
         self.bump(|_| {});
         let me = self.clone();
@@ -222,6 +241,24 @@ impl Hosting {
                 i.phase = Some(Phase::Off);
             }
         });
+    }
+
+    /// The kept session's file (`--keep-session`), when there is a config folder.
+    fn keep_file(&self) -> Option<PathBuf> {
+        self.file.as_ref().and_then(|f| f.parent()).map(|d| d.join(KEEP_FILE))
+    }
+
+    fn forget_kept(&self) {
+        if let Some(f) = self.keep_file() {
+            let _ = std::fs::remove_file(f);
+        }
+    }
+
+    /// Ends the session for good (the host's Stop hosting): stopped, and nothing kept for the next start.
+    pub fn end(&self) {
+        self.inner.lock().unwrap().forget = true;
+        self.stop();
+        self.forget_kept();
     }
 
     /// Stops hosting and waits (at most `limit`) until the server ended: what it opened on the
@@ -289,6 +326,11 @@ impl Hosting {
                 .map(|s| s.to_string())
                 .collect();
             args.extend(["--allow-origin".to_string(), self.origin.clone()]);
+            // The session kept while it runs, and taken up again after a restart or a crash (unless switched off).
+            match self.keep_file() {
+                Some(f) if self.settings().resume => args.extend(["--keep-session".to_string(), f.to_string_lossy().into_owned()]),
+                _ => self.forget_kept(),
+            }
             self.bump(|i| {
                 i.stop = Some(stop.clone());
                 i.port = Some(port);
@@ -346,6 +388,10 @@ impl Hosting {
                 i.note = Some(format!("The session server stopped ({why}); 3DHeat is starting it again."));
             });
             tokio::time::sleep(Duration::from_secs(1 << failures.len().min(5))).await;
+        }
+        // Ended by the host: what the server kept until its last moment goes too.
+        if self.inner.lock().unwrap().forget {
+            self.forget_kept();
         }
         self.bump(|i| {
             i.phase = Some(Phase::Off);
@@ -507,6 +553,8 @@ mod tests {
         let s: Settings = serde_json::from_str("{}").unwrap();
         assert!(s.autostart);
         assert!(!s.network_asked);
+        // An older hosting.json without it: the session is taken up again after a restart.
+        assert!(s.resume);
     }
 
     #[test]

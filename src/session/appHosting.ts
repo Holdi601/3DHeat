@@ -11,6 +11,7 @@
  * A join that fails is tried again twice, then the panel says why and offers Try again.
  */
 
+import { restoreOnStart, useRestorePref } from './restorePref';
 import { create } from 'zustand';
 import { appInvoke } from '../appHost';
 import { session } from './client';
@@ -26,6 +27,8 @@ export interface HostStatus {
   error: string | null;
   autostart: boolean;
   networkAsked: boolean;
+  /** The session is taken up again at the next start (members come back by themselves). */
+  resume?: boolean;
   gen: number;
   /** This window is the app's main one (the one that hosts). */
   main: boolean;
@@ -89,9 +92,10 @@ function follow(st: HostStatus): void {
   const ss = useSessionStore.getState();
   const mine = session.serverUrl() === st.url;
   if (fresh) tries = 0;
-  // Joined only when in no other session: someone else's session stays the person's choice. A join
-  // still under way when hosting came on (an old place taken up after a reload) gives way to it.
-  if (ss.state === 'off' || ss.state === 'closed' || (fresh && (mine || ss.state === 'connecting'))) joinOurs(st);
+  // Joined only when in no other session: someone else's session stays the person's choice, also while
+  // this window takes its place there up again after a restart (2026-12-20: the friend's app came back
+  // without its host's session); should that fail, the window comes home (`startAppHosting`).
+  if (ss.state === 'off' || ss.state === 'closed' || (fresh && mine)) joinOurs(st);
 }
 
 /**
@@ -115,12 +119,19 @@ export function startAppHosting(): void {
       tries = 0;
       if (useAppHosting.getState().joinError) useAppHosting.setState({ joinError: null });
     }
+    // Someone else's session that could not be joined again (or that ended): this window hosts its own again.
+    if (s.state === 'closed' && prev.state !== 'closed' && !mine && !ours && st?.phase === 'on' && st.main && !useAppHosting.getState().left) {
+      window.setTimeout(() => useSessionStore.getState().state === 'closed' && joinOurs(st), 1000);
+    }
     if (s.state === 'closed' && prev.state !== 'closed' && mine && st?.phase === 'on' && st.main && !useAppHosting.getState().left) {
       // Never in a loop: after the last try the panel says why, and Try again starts over.
       if (tries >= JOIN_TRIES) useAppHosting.setState({ joinError: s.error ?? 'unreachable' });
       else window.setTimeout(() => useSessionStore.getState().state === 'closed' && joinOurs(st), 1000);
     }
   });
+  // The restore setting decides whether the app keeps its session for the next start too.
+  void syncResume(restoreOnStart());
+  useRestorePref.subscribe((p) => void syncResume(p.on));
   void (async () => {
     let st = (await invoke('host_status').catch(() => null)) as HostStatus | null;
     if (!st?.main) {
@@ -169,6 +180,14 @@ export async function setAutostart(on: boolean): Promise<void> {
   const now = useAppHosting.getState().status;
   if (now) useAppHosting.setState({ status: { ...now, autostart: on } });
   const st = (await invoke('host_settings', { autostart: on }).catch(() => null)) as HostStatus | null;
+  if (st) useAppHosting.setState({ status: st });
+}
+
+/** Whether the app takes its session up again at the next start: the page's restore setting (`restorePref.ts`). */
+export async function syncResume(on: boolean): Promise<void> {
+  const invoke = appInvoke();
+  if (!invoke || useAppHosting.getState().status?.resume === on) return;
+  const st = (await invoke('host_settings', { resume: on }).catch(() => null)) as HostStatus | null;
   if (st) useAppHosting.setState({ status: st });
 }
 

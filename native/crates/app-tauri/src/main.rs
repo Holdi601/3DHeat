@@ -114,13 +114,14 @@ async fn host_wait(window: tauri::Window, hosting: tauri::State<'_, Arc<hosting:
 /// Stop hosting: the session server ends.
 #[tauri::command]
 fn host_stop(hosting: tauri::State<'_, Arc<hosting::Hosting>>) {
-    hosting.stop();
+    // Stopped by the host: the session ends for good, nothing is taken up again at the next start.
+    hosting.end();
 }
 
 /// "Host a session when the app starts", and that the network was opened once (Windows asked then).
 #[tauri::command]
-fn host_settings(window: tauri::Window, hosting: tauri::State<'_, Arc<hosting::Hosting>>, autostart: Option<bool>, network_asked: Option<bool>) -> Result<hosting::Status, String> {
-    hosting.set_settings(autostart, network_asked)?;
+fn host_settings(window: tauri::Window, hosting: tauri::State<'_, Arc<hosting::Hosting>>, autostart: Option<bool>, network_asked: Option<bool>, resume: Option<bool>) -> Result<hosting::Status, String> {
+    hosting.set_settings(autostart, network_asked, resume)?;
     Ok(hosting.status(window.label() == "main"))
 }
 

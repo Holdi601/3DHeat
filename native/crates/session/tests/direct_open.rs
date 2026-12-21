@@ -43,6 +43,7 @@ fn gateway(tls: bool) -> (Arc<Gateway>, String) {
         },
         proxies: TrustedProxies::default(),
         local_claim: true,
+        restore: None,
     };
     let gw = Gateway::new(
         gcfg,

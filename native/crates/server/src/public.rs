@@ -279,6 +279,19 @@ pub struct Public {
     watcher: std::sync::Mutex<Option<tokio::task::AbortHandle>>,
     /// The ACME settings Direct runs with: the local configuration's, with the host's own name.
     acme_now: std::sync::Mutex<Option<crate::acme::AcmeLocal>>,
+    /// The session's lasting part (`heat3d_session::server::Keeper`): how it went public, so a
+    /// session taken up again after a restart goes public the same way (`resume_public`).
+    keeper: OnceLock<Arc<heat3d_session::server::Keeper>>,
+}
+
+/// The key the way public is kept under, beside the session.
+pub const KEPT_PUBLIC: &str = "public";
+
+impl StartReq {
+    /// What is kept of it: never the DuckDNS token (the certificate keeps its own copy).
+    pub fn kept(&self) -> serde_json::Value {
+        serde_json::json!({ "mode": self.mode, "consent": self.consent, "address": self.address, "cert": self.cert, "name": self.name, "publicPort": self.public_port })
+    }
 }
 
 /// Where the host's browser asks to go public and to stop.
@@ -301,6 +314,7 @@ impl Public {
             renewer: std::sync::Mutex::new(None),
             watcher: std::sync::Mutex::new(None),
             acme_now: std::sync::Mutex::new(None),
+            keeper: OnceLock::new(),
         })
     }
 
@@ -311,6 +325,25 @@ impl Public {
         if let Some(f) = fingerprint {
             let _ = self.fingerprint.set(f);
         }
+    }
+
+    /// Keeps how the session goes public from now on (`KEPT_PUBLIC`).
+    pub fn keep_with(&self, keeper: Arc<heat3d_session::server::Keeper>) {
+        let _ = self.keeper.set(keeper);
+    }
+
+    /// A session taken up again goes public the way it was (`KEPT_PUBLIC`), in the background; true when it does.
+    pub fn resume_public(self: &Arc<Self>, kept: &heat3d_session::server::KeepState) -> bool {
+        let Some(req) = kept.extra.get(KEPT_PUBLIC).and_then(|v| serde_json::from_value::<StartReq>(v.clone()).ok()) else { return false };
+        if req.mode == Mode::Direct && !req.consent {
+            return false;
+        }
+        let p = self.clone();
+        tokio::spawn(async move {
+            let st = p.start_now(req).await;
+            eprintln!("3dheat: the kept session went public again: {}", st["phase"].as_str().unwrap_or("?"));
+        });
+        true
     }
 
     /// What a crash left open on the router is removed (nothing is asked of the
@@ -1194,6 +1227,9 @@ impl Public {
             now.mode = Some(mode);
             match r {
                 Ok((url, checks)) => {
+                    if let Some(k) = p.keeper.get() {
+                        k.set_extra(KEPT_PUBLIC, Some(req.kept()));
+                    }
                     now.phase = "on";
                     now.url = Some(url).filter(|u| !u.is_empty());
                     now.checks = checks;
@@ -1259,6 +1295,10 @@ async fn resolve_v4(name: &str) -> Result<std::net::Ipv4Addr, String> {
 }
 
 async fn stop(State(p): State<Arc<Public>>) -> Response {
+    // Stopped by the host: a session taken up again later stays private.
+    if let Some(k) = p.keeper.get() {
+        k.set_extra(KEPT_PUBLIC, None);
+    }
     p.shut().await;
     json(p.status_json().await)
 }

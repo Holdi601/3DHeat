@@ -138,6 +138,10 @@ pub struct GatewayConfig {
     /// address (`host_claim`); off for a server reachable from the internet.
     #[serde(default)]
     pub local_claim: bool,
+    /// A session kept from before, taken up again (`Session::restore`): the app's after a restart,
+    /// or this server's after its gateway ended.
+    #[serde(default)]
+    pub restore: Option<crate::session::Kept>,
 }
 
 /// The way to what needs the user's rights: the core's router in this
@@ -175,6 +179,20 @@ impl HostLink {
                     Ok(r) => r.map(Body::new),
                     Err(_) => StatusCode::BAD_GATEWAY.into_response(),
                 }
+            }
+        }
+    }
+
+    /// The session's lasting part, for the core to keep (`server::Keeper`).
+    pub fn keep(&self, json: String) {
+        match self {
+            HostLink::Local { audit, .. } => audit(format!("{}{json}", crate::server::KEEP_MARK)),
+            HostLink::Remote(mux) => {
+                let mux = mux.clone();
+                tokio::spawn(async move {
+                    let msg = serde_json::json!({ "keep": json }).to_string();
+                    mux.control(msg.as_bytes()).await;
+                });
             }
         }
     }
@@ -297,6 +315,9 @@ impl Gateway {
         let mut session = Session::new(cfg.session.clone(), cfg.host_token.clone());
         if cfg.password_phc.is_some() {
             session.set_password_hash(cfg.password_phc.clone());
+        }
+        if let Some(k) = cfg.restore.clone() {
+            session.restore(k, now_ms());
         }
         if let Some(d) = &cfg.dataset {
             session.set_dataset(Dataset {
@@ -440,9 +461,18 @@ impl Gateway {
             let mut iv = tokio::time::interval(Duration::from_millis(100));
             iv.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             let mut n = 0u64;
+            let mut kept = String::new();
             loop {
                 iv.tick().await;
                 let Some(gw) = weak.upgrade() else { return };
+                // Once a second: the session's lasting part to the core when it changed (`Session::kept`).
+                if n % 10 == 0 {
+                    let k = serde_json::to_string(&gw.session.lock().unwrap().kept(now_ms())).unwrap_or_default();
+                    if k != kept {
+                        gw.host.keep(k.clone());
+                        kept = k;
+                    }
+                }
                 let (frame, outs) = gw.session.lock().unwrap().tick(now_ms());
                 if let Some(f) = frame {
                     let bytes = encode(&f);

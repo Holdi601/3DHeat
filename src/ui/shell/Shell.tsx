@@ -7,6 +7,7 @@
  * the command palette can reach all of them.
  */
 
+import { connLabel } from '../../session/connText';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { t, useLang } from '../../i18n';
 import { useSessionStore } from '../../session/store';
@@ -99,6 +100,7 @@ function HeaderOverflow() {
   useLang();
   const [open, setOpen] = useState(false);
   const state = useSessionStore((s) => s.state);
+  const tries = useSessionStore((s) => s.tries);
   const panel = useSessionStore((s) => s.panel);
   const asks = useSessionStore((s) => s.waiting.length + s.looks.length);
   const help = useHelpStore((s) => s.on);
@@ -145,7 +147,7 @@ function HeaderOverflow() {
             }}
           >
             <Icon name="people" size={14} />
-            <span>{`${t('session.title')}: ${t(`session.state.${state}`)}`}</span>
+            <span>{`${t('session.title')}: ${connLabel(state, tries)}`}</span>
             {asks > 0 && <span className="shell-overflow-count">{asks}</span>}
           </button>
           <button

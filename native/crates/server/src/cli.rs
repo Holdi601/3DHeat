@@ -45,6 +45,10 @@ OPTIONS:
     --host-token HEX       The host's token (default: a new random one each start)
     --network-later        Listen on this machine only until the host opens the session to the
                            network (the session panel's Invite people does); the app's own session
+    --keep-session FILE    Keep the session's lasting part (members, invites, bans, the password, whether
+                           it was open to the network or public) in FILE while it runs, and take it up
+                           again at the start when FILE was written within a day (the app's session
+                           after a restart or a crash: members come back by themselves)
     --no-sandbox           Run the network gateway inside this process, not as its own
                            locked-down process (for debugging; not with --expose-internet)
     --expose-internet      EXPERT: answer addresses outside the local network (needs TLS).
@@ -650,6 +654,7 @@ async fn run(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathBuf>, m
             }
             "--no-local-claim" => cfg.local_claim = false,
             "--network-later" => cfg.network_later = true,
+            "--keep-session" => cfg.keep_file = Some(PathBuf::from(val(&mut i, "--keep-session"))),
             // Tests only: a cheap password hash.
             "--test-cost" => cfg.session.cost = Cost::TEST,
             "-h" | "--help" => {
@@ -768,11 +773,20 @@ async fn run(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathBuf>, m
     let running = start(cfg.clone()).await?;
     let _ = control_cell.set(running.control());
     public.attach(running.control(), running.fingerprint.clone());
+    public.keep_with(running.keeper.clone());
     if let Some(tx) = hooks.as_mut().and_then(|h| h.ready.take()) {
         let _ = tx.send(AppServer { port: running.addr.port(), fingerprint: running.fingerprint.clone(), control: running.control() });
     }
     // What a crash left open on the router goes first (nothing is asked when the record is empty).
     public.cleanup().await;
+    // A session taken up again: said, and public again the way it was.
+    if let Some(k) = &running.restored {
+        let members = k.session.as_ref().map(|s| s.members.iter().filter(|m| m.role != heat3d_session::proto::Role::Host as i32).count()).unwrap_or(0);
+        println!("  The session from before is taken up again: {members} member(s) may come back by themselves{}", if k.network { ", open to the network as before" } else { "" });
+        if public.resume_public(k) {
+            println!("  Going public again the way it was");
+        }
+    }
     let host = if ip.is_unspecified() {
         "127.0.0.1".to_string()
     } else {
