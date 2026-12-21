@@ -7,8 +7,6 @@
 
 /** Numbers a person takes in the list (`FigureReplay.people`): feet x, y, z, how big they are drawn (units a metre), r, g, b, alpha. */
 export const PERSON_STRIDE = 8;
-/** The most people drawn so; past it the nearest hide the rest anyway. */
-export const PEOPLE_MOST = 256;
 const ALPHA = 0.62;
 /** A standing person, metres: shoulders and shins as the two rounds of the blob. */
 const TOP = { y: 1.5, r: 0.2 };
@@ -17,11 +15,22 @@ const LOW = { y: 0.25, r: 0.1 };
 const ARC = 5;
 const POINTS = 2 * (ARC + 1);
 export const VERTS_A_PERSON = (POINTS - 2) * 3;
+/** The outline's corners, three each: across, up, and the height of their round, for a person one unit a metre. */
+const CORNERS = Float64Array.from(
+  Array.from({ length: POINTS }, (_, j) => {
+    const up = j <= ARC;
+    const a = Math.PI * ((up ? j : j - 1) / ARC);
+    const e = up ? TOP : LOW;
+    return [Math.cos(a) * e.r, Math.sin(a) * e.r, e.y];
+  }).flat(),
+);
 
-/** The blobs, seven floats a vertex, written from `out`'s start; the array it was written to (a bigger one when `out` is short) and the vertices. */
+/**
+ * The blobs of everyone in front of the eye, however many, seven floats a vertex, after `from` vertices of `out`; the
+ * array it was written to (a bigger one when `out` is short) and the vertices.
+ */
 export function peopleTriangles(people: Float32Array, count: number, eye: ArrayLike<number>, forward: ArrayLike<number>, ortho: boolean, out: Float32Array, from = 0): { data: Float32Array; count: number } {
-  const n = Math.min(count, PEOPLE_MOST);
-  const need = (from + n * VERTS_A_PERSON) * 7;
+  const need = (from + count * VERTS_A_PERSON) * 7;
   if (out.length < need) {
     const next = new Float32Array(Math.ceil(need * 1.5));
     next.set(out.subarray(0, from * 7));
@@ -31,9 +40,11 @@ export function peopleTriangles(people: Float32Array, count: number, eye: ArrayL
   const py = new Array<number>(POINTS);
   const pz = new Array<number>(POINTS);
   let o = from * 7;
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < count; i++) {
     const c = i * PERSON_STRIDE;
     const k = people[c + 3];
+    // Wholly behind the eye: not in the picture.
+    if (!ortho && (people[c] - eye[0]) * forward[0] + (people[c + 1] - eye[1]) * forward[1] + (people[c + 2] - eye[2]) * forward[2] < -2 * k) continue;
     // The way the eye looks at them, and the screen's right and up there.
     let [fx, fy, fz] = ortho ? [forward[0], forward[1], forward[2]] : [people[c] - eye[0], people[c + 1] + k - eye[1], people[c + 2] - eye[2]];
     const fl = Math.hypot(fx, fy, fz) || 1;
@@ -46,12 +57,11 @@ export function peopleTriangles(people: Float32Array, count: number, eye: ArrayL
     [rx, rz] = rl > 1e-4 ? [rx / rl, rz / rl] : [1, 0];
     const [ux, uy, uz] = [-rz * fy, rz * fx - rx * fz, rx * fy];
     for (let j = 0; j < POINTS; j++) {
-      const up = j <= ARC;
-      const a = Math.PI * ((up ? j : j - 1) / ARC);
-      const e = up ? TOP : LOW;
-      const [dr, du] = [Math.cos(a) * e.r * k, Math.sin(a) * e.r * k];
+      const dr = CORNERS[j * 3] * k;
+      const du = CORNERS[j * 3 + 1] * k;
+      const h = CORNERS[j * 3 + 2] * k;
       px[j] = people[c] + rx * dr + ux * du;
-      py[j] = people[c + 1] + e.y * k + uy * du;
+      py[j] = people[c + 1] + h + uy * du;
       pz[j] = people[c + 2] + rz * dr + uz * du;
     }
     const alpha = people[c + 7] * ALPHA;
@@ -67,5 +77,5 @@ export function peopleTriangles(people: Float32Array, count: number, eye: ArrayL
       }
     }
   }
-  return { data: out, count: from + n * VERTS_A_PERSON };
+  return { data: out, count: o / 7 };
 }
