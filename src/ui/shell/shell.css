@@ -1200,6 +1200,29 @@ button.icon-btn.on {
   display: none;
 }
 
+/* ------------------------------------------------------------- only the view */
+
+/* F4 (`clean`): the view alone, in either layout. The bars stay in the page and keep what they show. */
+.app.clean.clean.clean {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: 'view';
+}
+
+.app.clean > :is(.sidebar, .timeline-bar, .dock-top, .dock-lens, .dock-caption, .dock-rail, .dock-strip),
+.app.clean > .stage > :is(.quick-bar, .mark-bar) {
+  display: none;
+}
+
+.app.clean > .stage {
+  grid-area: 1 / 1;
+}
+
+/* A notice about a crash keeps its row under the view, not a column beside it. */
+.app.clean.clean > .crash-notice {
+  grid-area: 2 / 1;
+}
+
 /* ---------------------------------------------------------------- tooltip */
 
 /* A styled tooltip, at once, under the control: `data-tip` on a button that has no `title`. */

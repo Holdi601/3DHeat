@@ -16,7 +16,7 @@ import { clearLook } from '../replay/pair';
 import { saveViewNow, togglePlay } from './commands';
 import { Icon, type IconName } from './Icon';
 import { comboText, runShortcut, shortcut } from './shortcuts';
-import { useShell } from './shellStore';
+import { panelHidden, setPanelHidden, useShell } from './shellStore';
 import { useDash } from '../../dashboards/store';
 import { useMarks } from '../../session/marks';
 
@@ -57,7 +57,7 @@ export function QuickBar() {
   const hasData = useStore((s) => !!s.dataset || !!s.level);
   const follow = useReplayStore((s) => s.follow);
   const followName = useStore((s) => (follow !== null ? (s.dataset?.personLabels[follow] ?? null) : null));
-  const sidebarHidden = useShell((s) => s.sidebarHidden);
+  const sidebarHidden = useShell(panelHidden);
   const dashShown = useDash((s) => s.shown);
   const parallel = useStore((s) => s.camera.projection === 'orthographic');
   const measuring = useMarks((s) => s.tool === 'measure');
@@ -104,7 +104,7 @@ export function QuickBar() {
         keyId="sidebar"
         usage="cmd:sidebar"
         on={!sidebarHidden}
-        onClick={() => useShell.getState().setSidebarHidden(!sidebarHidden)}
+        onClick={() => setPanelHidden(!sidebarHidden)}
       />
       <QuickButton icon="search" label={t('shell.palette.title')} usage="panel:palette" keyId="palette" onClick={() => useShell.getState().setPalette(true)} />
       <QuickButton icon="keyboard" label={t('shell.cmd.sheet')} usage="panel:sheet" keyId="sheet" onClick={() => useShell.getState().setSheet(true)} />

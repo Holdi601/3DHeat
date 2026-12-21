@@ -45,6 +45,10 @@ interface Kept {
   devTools: boolean;
   /** Classic until the docks have everything; changed in the settings, at any time, with nothing reloaded. */
   layout: Layout;
+  /** The docks' inspector page per workspace tab (ui/docks/pages.ts). */
+  page: Record<string, string>;
+  /** The inspector's page closed: only its strip is there. The classic side panel has its own (`sidebarHidden`). */
+  pageHidden: boolean;
 }
 
 /** `?layout=docks` (or `classic`) in the address: that layout for this page only, without changing what this browser keeps. */
@@ -54,7 +58,7 @@ const LAYOUT_URL = ((): Layout | null => {
 })();
 
 function load(): Kept {
-  const base: Kept = { theme: 'dark', sidebarHidden: false, task: {}, more: {}, devTools: false, layout: 'classic' };
+  const base: Kept = { theme: 'dark', sidebarHidden: false, task: {}, more: {}, devTools: false, layout: 'classic', page: {}, pageHidden: false };
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Kept> | null;
     if (!raw || typeof raw !== 'object') return base;
@@ -65,6 +69,8 @@ function load(): Kept {
       more: raw.more && typeof raw.more === 'object' ? raw.more : {},
       devTools: raw.devTools === true,
       layout: raw.layout === 'docks' ? 'docks' : 'classic',
+      page: raw.page && typeof raw.page === 'object' ? raw.page : {},
+      pageHidden: raw.pageHidden === true,
     };
   } catch {
     return base;
@@ -75,12 +81,17 @@ interface ShellState extends Kept {
   palette: boolean;
   sheet: boolean;
   settings: boolean;
+  /** Every bar away, only the view (F4); not kept. */
+  clean: boolean;
   setTheme: (t: Theme) => void;
   setSidebarHidden: (v: boolean) => void;
   setTask: (tab: string, task: Task) => void;
   setMore: (id: string, open: boolean) => void;
   setDevTools: (v: boolean) => void;
   setLayout: (v: Layout) => void;
+  setPage: (tab: string, page: string) => void;
+  setPageHidden: (v: boolean) => void;
+  setClean: (v: boolean) => void;
   setPalette: (v: boolean) => void;
   setSheet: (v: boolean) => void;
   setSettings: (v: boolean) => void;
@@ -91,9 +102,9 @@ export const useShell = create<ShellState>((set, get) => {
   /** The layout of the setting; the page's own may be the address's. */
   let layoutKept = kept.layout;
   const keep = () => {
-    const { theme, sidebarHidden, task, more, devTools } = get();
+    const { theme, sidebarHidden, task, more, devTools, page, pageHidden } = get();
     try {
-      localStorage.setItem(KEY, JSON.stringify({ theme, sidebarHidden, task, more, devTools, layout: layoutKept }));
+      localStorage.setItem(KEY, JSON.stringify({ theme, sidebarHidden, task, more, devTools, layout: layoutKept, page, pageHidden }));
     } catch {
       // Blocked storage: the choices last as long as the page.
     }
@@ -104,18 +115,34 @@ export const useShell = create<ShellState>((set, get) => {
     palette: false,
     sheet: false,
     settings: false,
+    clean: false,
     setTheme: (theme) => (set({ theme }), keep()),
     setSidebarHidden: (sidebarHidden) => (set({ sidebarHidden }), keep()),
     setTask: (tab, t) => (set({ task: { ...get().task, [tab]: t } }), keep()),
     setMore: (id, open) => (set({ more: { ...get().more, [id]: open } }), keep()),
     setDevTools: (devTools) => (set({ devTools }), keep()),
     setLayout: (layout) => ((layoutKept = layout), set({ layout }), keep()),
+    setPage: (tab, page) => (set({ page: { ...get().page, [tab]: page } }), keep()),
+    setPageHidden: (pageHidden) => (set({ pageHidden }), keep()),
+    setClean: (clean) => set({ clean }),
     // One overlay at a time: the palette, the key sheet and the settings close each other.
     setPalette: (palette) => set(palette ? { palette, sheet: false, settings: false } : { palette }),
     setSheet: (sheet) => set(sheet ? { sheet, palette: false, settings: false } : { sheet }),
     setSettings: (settings) => set(settings ? { settings, palette: false, sheet: false } : { settings }),
   };
 });
+
+/** Whether the panels are out of sight: the classic side panel, or the docks' page. */
+export function panelHidden(s: { layout: Layout; sidebarHidden: boolean; pageHidden: boolean } = useShell.getState()): boolean {
+  return s.layout === 'docks' ? s.pageHidden : s.sidebarHidden;
+}
+
+/** Hides or shows them, in the layout on the page: each layout keeps its own. */
+export function setPanelHidden(v: boolean): void {
+  const s = useShell.getState();
+  if (s.layout === 'docks') s.setPageHidden(v);
+  else s.setSidebarHidden(v);
+}
 
 /**
  * `?dev` in the address: the developer tools for this page only, whatever the

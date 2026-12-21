@@ -72,21 +72,34 @@
 /* One layout per window size (a desktop's; a laptop's; a big screen's), chosen by the window alone. */
 :root[data-layout='docks'] {
   --dock-top: 44px;
-  --dock-page: 336px;
+  --dock-lens: 42px;
+  --dock-rail: 68px;
+  --dock-page: 320px;
+  --dock-strip: 62px;
+  --dock-time: 66px;
+  --dock-round: 44px;
   --dock-gap: 6px;
 }
 
 @media (max-width: 1499px) {
   :root[data-layout='docks'] {
     --dock-top: 40px;
-    --dock-page: 320px;
+    --dock-lens: 38px;
+    --dock-rail: 62px;
+    --dock-page: 300px;
+    --dock-strip: 56px;
+    --dock-time: 58px;
+    --dock-round: 38px;
   }
 }
 
 @media (min-width: 2200px) {
   :root[data-layout='docks'] {
     --dock-top: 50px;
+    --dock-lens: 46px;
+    --dock-rail: 72px;
     --dock-page: 360px;
+    --dock-time: 74px;
   }
 }
 
@@ -94,19 +107,27 @@
 
 /* Doubled class: over the tabs' own rows and the hidden side panel's one column. */
 .app.docks.docks {
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   grid-template-rows: var(--dock-top) auto auto minmax(0, 1fr) auto auto;
   grid-template-areas:
-    'top top top'
-    'lens lens lens'
-    'rail caption side'
-    'rail view side'
-    'rail time side'
-    'crash crash crash';
+    'top top top top'
+    'lens lens lens lens'
+    'rail caption side strip'
+    'rail view side strip'
+    'rail time side strip'
+    'crash crash crash crash';
 }
 
 .app.docks > .dock-top {
   grid-area: top;
+}
+
+.app.docks > .dock-lens {
+  grid-area: lens;
+}
+
+.app.docks > .dock-strip {
+  grid-area: strip;
 }
 
 .app.docks > .dock-caption {
@@ -119,7 +140,7 @@
 
 .app.docks > .timeline-bar {
   grid-area: time;
-  height: var(--timeline-h);
+  height: auto;
   min-width: 0;
 }
 
@@ -132,6 +153,532 @@
   width: var(--dock-page);
   border-right: 0;
   border-left: 1px solid var(--line);
+}
+
+/* Snapped, never slid: the view (and the app's native viewport) gets its new size once. */
+.app.docks.no-page > .sidebar {
+  display: none;
+}
+
+/* ------------------------------------------------------------------- pages */
+
+/* The panels as they are in the page, laid out as one list: the groups and folds around the sections take no box,
+   and each section stands where its page has it (`order`, ui/docks/pages.ts). */
+.app.docks .sidebar :is(.task-group, .more, .more-body, .tactics-panel) {
+  display: contents;
+}
+
+/* A panel's own "More" is always open here: the page has one of its own. As heavy as the rule that folds it. */
+.app.docks .sidebar .more:not(.expanded):not(:has(.section.open)) > .more-body {
+  display: contents;
+}
+
+.app.docks .sidebar :is(.task-bar, .task-head, .more-toggle) {
+  display: none;
+}
+
+/* One page at a time; the others keep running, out of sight. */
+.app.docks .sidebar[data-page='display'] :is(.section[data-page]:not([data-page='display']), .task-group:not([data-page='display']) > :not(.section, .task-group, .more)),
+.app.docks .sidebar[data-page='filter'] :is(.section[data-page]:not([data-page='filter']), .task-group:not([data-page='filter']) > :not(.section, .task-group, .more)),
+.app.docks .sidebar[data-page='list'] :is(.section[data-page]:not([data-page='list']), .task-group:not([data-page='list']) > :not(.section, .task-group, .more)),
+.app.docks .sidebar[data-page='analyse'] :is(.section[data-page]:not([data-page='analyse']), .task-group:not([data-page='analyse']) > :not(.section, .task-group, .more)),
+.app.docks .sidebar[data-page='views'] :is(.section[data-page]:not([data-page='views']), .task-group:not([data-page='views']) > :not(.section, .task-group, .more)) {
+  display: none;
+}
+
+/* Now and then: folded, unless one of them is open (a panel or the search opened it). */
+.app.docks .sidebar[data-fold='more'] .section[data-rank='more']:not(.open) {
+  display: none;
+}
+
+.dock-page-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  order: -2;
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 42px;
+  padding: 0 6px 0 14px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.dock-page-head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.dock-page-none {
+  order: -1;
+  margin: 14px;
+  color: var(--text-faint);
+}
+
+/* A tab's bar at the top of its page. */
+.dock-page-bar {
+  order: 0;
+  flex: none;
+  padding: 10px 14px 12px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.dock-page-bar.elsewhere,
+.dock-page-bar:empty {
+  display: none;
+}
+
+.dock-more {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-dim);
+  text-align: left;
+}
+
+.dock-more:hover:not(:disabled) {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.dock-more .icon-svg {
+  transform: rotate(-90deg);
+}
+
+.dock-more.on .icon-svg {
+  transform: none;
+}
+
+.dock-more-n {
+  color: var(--text-faint);
+}
+
+/* ------------------------------------------------------------------- strip */
+
+.dock-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: var(--dock-strip);
+  /* "Darstellung" is as wide as the strip lets a button be. */
+  padding: 6px 1px;
+  overflow: hidden auto;
+  scrollbar-width: none;
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+}
+
+.dock-strip button {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-dim);
+  /* "Darstellung" and "Auswerten" whole at every size. */
+  font-size: 10.5px;
+  letter-spacing: -0.1px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.dock-strip button:hover:not(:disabled) {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+/* The open page: an ivory edge towards the view. */
+.dock-strip button.on {
+  background: var(--surface-3);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line-strong), inset 3px 0 0 var(--accent);
+}
+
+/* The page that was open, while closed. */
+.dock-strip button.was::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 13px;
+  width: 3px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.dock-strip button:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+@media (max-width: 1499px) {
+  .dock-strip button {
+    height: 40px;
+    font-size: 10px;
+  }
+}
+
+/* How a page just closed comes back: at the view's edge beside its button, gone by itself. */
+.dock-cue {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 320px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--glass-strong);
+  color: var(--text);
+  text-align: left;
+  white-space: normal;
+}
+
+.dock-cue .icon-svg {
+  flex: none;
+  transform: rotate(-90deg);
+}
+
+/* -------------------------------------------------------------------- lens */
+
+.dock-lens {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: var(--dock-lens);
+  padding: 3px 10px;
+  overflow: hidden;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+/* A tab without such a bar has no row for it. */
+.dock-lens:not(:has(> .section-slot:not(:empty))),
+.dock-lens > .section-slot:empty {
+  display: none;
+}
+
+.dock-lens > .section-slot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* The bars as they come from their panels: beside each other in one line instead of under each other. */
+.dock-lens > .section-slot > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+}
+
+.dock-lens .heat-display {
+  margin: 0 !important;
+}
+
+.dock-lens .seg {
+  flex-wrap: nowrap;
+}
+
+.dock-lens .seg button {
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+
+/* The camera's numbers stand where the drawing tools open: they are back when the tools close. */
+.app.docks .stage:has(.mark-bar) .cam-readout {
+  display: none;
+}
+
+/* Two buttons side by side in a narrow page: the second under the first where they do not fit. */
+.app.docks .sidebar .row:has(> button + button) {
+  flex-wrap: wrap;
+}
+
+/* The names of files to drop, a unit's weapon: read, not glanced over. */
+.app.docks .dropzone,
+.app.docks .sidebar .section > header .chev {
+  color: var(--text-dim);
+  opacity: 1;
+}
+
+.app.docks .unit-row .veh {
+  color: var(--text-dim);
+  opacity: 1;
+}
+
+.app.docks .replay-events .dim {
+  color: var(--text-dim);
+  opacity: 1;
+}
+
+.app.docks .dropzone span {
+  opacity: 1 !important;
+}
+
+.app.docks :is(.task-pick, .task-actions) kbd {
+  opacity: 1;
+}
+
+/* The row of somebody not in the match now is faded as a whole. */
+.app.docks .unit-row.gone {
+  opacity: 0.72;
+}
+
+.app.docks .unit-row.gone .veh {
+  color: var(--text);
+}
+
+/* The race's bar: its play buttons keep their size, the words beside them move closer first. */
+.app.docks .race-transport > .icon-btn {
+  flex: none;
+}
+
+@media (max-width: 1499px) {
+  .app.docks .race-transport {
+    gap: 6px;
+  }
+
+  .app.docks .race-transport .seg button {
+    padding: 5px 6px;
+  }
+
+  .app.docks .race-transport .scrub {
+    min-width: 60px;
+  }
+}
+
+/* --------------------------------------------------------------- transport */
+
+.app.docks > .timeline-bar:has(> .dock-transport) {
+  gap: 0;
+  padding: 0 12px;
+}
+
+.app.docks > .timeline-bar:empty {
+  display: none;
+}
+
+.app.docks .sidebar .mission-flow {
+  margin-inline: 14px;
+}
+
+/* The race charts are drawn into the height they are given: a bar as high as its content would grow with them, over
+   the view and out of the window. */
+.app.docks > .timeline-bar:has(.race-charts) {
+  height: clamp(220px, 40vh, 400px);
+}
+
+.dock-transport {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  /* The scrubber's own height above it: together the bar's. */
+  height: calc(var(--dock-time) - 22px);
+  min-width: 0;
+  padding-bottom: 4px;
+  white-space: nowrap;
+}
+
+.app.docks .scrub,
+.app.docks .scrub input[type='range'] {
+  height: 22px;
+}
+
+.app.docks .round-bar {
+  height: var(--dock-round);
+}
+
+/* Which round is on stands beside play. */
+.app.docks .round-bar .round-now {
+  display: none;
+}
+
+/* The two sides' colours, dark enough to read on the light bar. */
+:root[data-theme='light'] .app.docks .round-score b {
+  color: color-mix(in srgb, var(--side) 70%, #000) !important;
+}
+
+.dock-play {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.dock-play:hover:not(:disabled) {
+  background: var(--accent-hover);
+  color: var(--accent-ink);
+}
+
+.dock-play .icon-svg {
+  fill: currentColor;
+}
+
+.dock-transport .clock {
+  color: var(--text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dock-rounds,
+.dock-step {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  padding: 0 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.dock-step {
+  color: var(--text-dim);
+  border-color: transparent;
+  background: var(--panel-2);
+}
+
+.dock-rounds {
+  border-color: var(--line-strong);
+}
+
+.dock-transport .round-go {
+  height: 28px;
+}
+
+.dock-rounds .round-go {
+  border-color: transparent;
+  background: transparent;
+}
+
+.dock-round-now {
+  min-width: 92px;
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.dock-step select,
+.dock-step input {
+  width: auto;
+  min-width: 52px;
+  height: 26px;
+  border-color: transparent;
+  background: transparent;
+  text-align: center;
+  font-size: 12.5px;
+  padding-block: 0 1px;
+}
+
+.dock-step input {
+  width: 60px;
+}
+
+.dock-label {
+  flex: none;
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.dock-calm {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dock-showing {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dock-showing .seg {
+  flex: none;
+}
+
+.dock-showing .seg button {
+  flex: none;
+  padding: 0 10px;
+  height: 28px;
+}
+
+.dock-time-more {
+  position: relative;
+  flex: none;
+}
+
+.dock-pop {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 260px;
+  padding: 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: var(--shadow-3);
+}
+
+.dock-pop label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-dim);
+}
+
+/* A small window: the labels go first, then the calm sentence. */
+@media (max-width: 1499px) {
+  .dock-showing > .dock-label,
+  .dock-transport .round-go kbd {
+    display: none;
+  }
+
+  .dock-transport {
+    gap: 7px;
+  }
+
+  .dock-showing .seg button {
+    padding: 0 8px;
+  }
 }
 
 /* ----------------------------------------------------------------- top bar */
@@ -446,7 +993,7 @@
 }
 
 .dock-caption .update-banner {
-  display: flex;
+  flex-flow: row wrap;
   align-items: center;
   gap: 12px;
   margin: 0;
@@ -457,6 +1004,143 @@
 }
 
 .dock-caption .update-banner > :first-child {
-  flex: 1;
+  flex: 1 1 300px;
   min-width: 0;
+}
+
+/* -------------------------------------------------------------------- rail */
+
+.app.docks > .dock-rail {
+  grid-area: rail;
+}
+
+.dock-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: var(--dock-rail);
+  padding: 6px 4px;
+  overflow: hidden auto;
+  scrollbar-width: none;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+}
+
+.dock-rail > button {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.dock-rail > button:hover:not(:disabled) {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.dock-rail > button.on {
+  background: var(--surface-3);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line-strong), inset -3px 0 0 var(--accent);
+}
+
+.dock-rail > button:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* The key in the button's corner, as quiet as it can be read. */
+.dock-rail > button kbd {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--text-faint);
+  font-size: 9px;
+  line-height: 1;
+}
+
+.dock-rail-head {
+  flex: none;
+  margin: 6px 0 2px;
+  color: var(--text-faint);
+  font-size: 10px;
+  text-align: center;
+}
+
+.dock-pair,
+.dock-slots {
+  flex: none;
+  display: flex;
+  gap: 1px;
+}
+
+.dock-pair button,
+.dock-slots button {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-dim);
+}
+
+.dock-slots button {
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 11px;
+}
+
+.dock-slots button.free {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text-faint);
+}
+
+.dock-pair button:hover:not(:disabled),
+.dock-slots button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+/* A laptop's rail: the longest word needs the whole of it ("Augenhöhe"). */
+@media (max-width: 1499px) {
+  .dock-rail {
+    padding-inline: 2px;
+  }
+}
+
+/* A low window: the words stay, the buttons move together. */
+@media (max-height: 860px) {
+  .dock-rail > button {
+    height: 38px;
+    gap: 3px;
+  }
+}
+
+@media (max-height: 700px) {
+  .dock-rail > button {
+    height: 32px;
+    gap: 2px;
+    font-size: 10px;
+  }
 }

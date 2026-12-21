@@ -11,6 +11,7 @@ import { t } from '../../i18n';
 import { usePlanStore } from '../../state/planStore';
 import { useDebrief } from '../../state/debriefStore';
 import { useStore } from '../../state/store';
+import { showInHost } from '../shell/placement';
 import { useShell } from '../shell/shellStore';
 import { openData } from '../panels/OpenData';
 import { useSeesAll } from './FogPanel';
@@ -37,7 +38,7 @@ export function MissionFlow({ onOpenMission, onSaveMission }: { onOpenMission: (
   };
   const stages: Stage[] = fog ? ['open', 'side', 'plan', 'play', 'replay', 'debrief'] : ['open', 'plan', 'play', 'replay', 'debrief'];
   const next = stages.find((s) => !done[s]) ?? null;
-  const goPlan = () => useShell.getState().setTask('plan', 'plan');
+  const goPlan = () => showInHost('planDebrief.title') || useShell.getState().setTask('plan', 'plan');
   const action: Partial<Record<Stage, { label: string; run: () => void }>> = {
     open: { label: t('tactics.mission.open'), run: onOpenMission },
     play: plan.mission ? { label: t('tactics.mission.save'), run: onSaveMission } : undefined,

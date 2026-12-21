@@ -40,8 +40,15 @@ The gear's **Layout** setting (also in the palette) switches between two arrange
 | Opening something | The buttons in the Source panel | The **Open** menu at the top left (`Ctrl+Shift+O` opens files): files, folder, Library, session, live, map, games, extractors, mass analysis, saving, playing together, the settings, and what was open lately |
 | Tabs | Under the header of the side panel | In the top bar |
 | **Search…**, **?**, playing together | Header of the side panel, quick bar | Right end of the top bar |
-| Panels | Left | Right |
+| What is shown (Heat, Difference, ...; replay or heat; which match) | Top of the side panel | The bar under the top bar, on every page |
+| Panels | Left, in task groups | Right, on five pages with a button each: **Display**, **Filter**, a list (**Players**, **Laps**, **Data**, ...), **Analyse**, **Views**. `Shift+1` … `Shift+5` (not on Tactics, where they give tasks); the open page's button or `Ctrl+B` closes it, and what is needed now and then is under **More settings** at the end of a page |
+| Tools | Quick bar and marking bar over the view | The rail at the left edge: **Select**, **Draw**, **Pin**, **Measure** (on Tactics the board's tools), undo and redo |
+| Camera | Quick bar, keys | The rail: **Follow** (in a match), **Top**, **Tilted**, **Eye level**, **Reset**, and three buttons for the first saved views (an empty one saves the view) |
+| Time | The time bar with all its settings | One row: play with the round and its arrows beside it, the time, the next event, the speed, and **Showing** (**Whole matches**, **Up to now**, **Last 30 s**, **This instant**); playing backwards, tails and looping are behind the **...** button |
+| `Space` | Flies up | Tapped it plays and pauses, held it flies up |
 | Notices (an update is ready) | Side panel | One line over the view |
+
+`F4` leaves only the view in either layout; `F4` again or `Esc` brings the bars back.
 
 The new layout is being built step by step; what has not moved yet looks as it does in the classic one.
 

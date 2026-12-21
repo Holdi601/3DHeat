@@ -232,7 +232,7 @@ export function EventList() {
       {counts.length > 1 && <SortControl sort={kindSort} />}
       <div className="chips">
         {kindChips.map(([k, n]) => (
-          <button key={k} className={`chip${effective.includes(k) ? ' on' : ''}`} onClick={() => toggleKind(k)} title={t('replay.events.kindTitle')}>
+          <button key={k} className={`chip${effective.includes(k) ? ' on' : ''}`} onClick={() => toggleKind(k)} translate={k === CAPTURE ? undefined : 'no'} title={t('replay.events.kindTitle')}>
             {k === CAPTURE ? t('objectives.events.chip') : eventWords(k)} <span className="dim">{int(n)}</span>
           </button>
         ))}
@@ -324,7 +324,7 @@ export function EventList() {
             >
               <span>{clock(time[row] - start)}</span>
               <span>
-                <b>{eventWords(events.labels[i])}</b>
+                <b translate="no">{eventWords(events.labels[i])}</b>
                 {b.count > 1 && <span className="burst"> ×{int(b.count)}</span>}
                 {u ? ` · ${u.name}` : ''}
                 {extra.length ? <span className="dim"> · {extra.join(' · ')}</span> : null}

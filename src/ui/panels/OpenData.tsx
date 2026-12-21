@@ -26,7 +26,7 @@ import { useSessionStore } from '../../session/store';
 import { reveal } from '../shell/commands';
 import { showInHost } from '../shell/placement';
 import { sectionMounted } from '../shell/sections';
-import { taskOf, useShell } from '../shell/shellStore';
+import { panelHidden, setPanelHidden, taskOf, useShell } from '../shell/shellStore';
 import { fetchCatalogIndex } from '../../data/catalogIndex';
 import { openGames } from '../../plugins/gamesStore';
 
@@ -42,7 +42,7 @@ const SOURCE = 'heat.sourcePanel.title';
 export function showLoadGroup(): void {
   if (showInHost(SOURCE)) return;
   const shell = useShell.getState();
-  if (shell.sidebarHidden) shell.setSidebarHidden(false);
+  if (panelHidden(shell)) setPanelHidden(false);
   const tab = useRaceStore.getState().tab;
   const task = taskOf(shell.task, tab);
   if (task !== 'all' && task !== 'load') shell.setTask(tab, 'load');

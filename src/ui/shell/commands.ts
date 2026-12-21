@@ -31,7 +31,7 @@ import { useMotion, type MotionSetting } from '../motion';
 import indexData from 'virtual:command-index';
 import { WORKSPACES, type Workspace } from './keys';
 import { comboText, runShortcut, shortcut } from './shortcuts';
-import { DEV_ONLY_KEYS, devToolsOn, taskOf, useShell, WORKSPACE_TASKS, type Layout, type Task, type Theme } from './shellStore';
+import { DEV_ONLY_KEYS, devToolsOn, panelHidden, setPanelHidden, taskOf, useShell, WORKSPACE_TASKS, type Layout, type Task, type Theme } from './shellStore';
 import { toast } from './kit';
 import { hasEvents } from '../replay/eventStep';
 import { openCommands } from './openCommands';
@@ -208,8 +208,7 @@ export async function reveal(target: { tab?: Workspace; mode?: string; path: str
     await nextFrame();
   }
   // The host that has it shows its place (a drawer's page); in its own panel the side panel is shown.
-  const shell = useShell.getState();
-  if (!(target.path.length && showInHost(target.path[0])) && shell.sidebarHidden) shell.setSidebarHidden(false);
+  if (!(target.path.length && showInHost(target.path[0])) && panelHidden()) setPanelHidden(false);
   if (target.path.length && !(await waitFor(() => findSection(target.path[0]), 250)) && target.mode) {
     useStore.getState().setMode(target.mode as ViewMode);
   }
@@ -227,6 +226,8 @@ export async function reveal(target: { tab?: Workspace; mode?: string; path: str
     within = section;
   }
   if (!section) return null;
+  // Drawn only now (a tab just opened): its page turned to.
+  if (useShell.getState().layout === 'docks') showInHost(target.path[0]);
   // The task group that holds it, when another group is showing.
   const group = section.closest<HTMLElement>('.task-group')?.dataset.task as Task | undefined;
   const tab = useRaceStore.getState().tab;
@@ -367,8 +368,8 @@ export function buildCommands(engine: Engine | null): Command[] {
   action('notes', t('shell.cmd.notes'), () => showNotesPanel(), keysOf('notesPanel'), t('shell.cmd.noteWords'));
   action(
     'sidebar',
-    shell.sidebarHidden ? t('shell.cmd.sidebarShow') : t('shell.cmd.sidebarHide'),
-    () => shell.setSidebarHidden(!shell.sidebarHidden),
+    panelHidden(shell) ? t('shell.cmd.sidebarShow') : t('shell.cmd.sidebarHide'),
+    () => setPanelHidden(!panelHidden(shell)),
     keysOf('sidebar'),
   );
   action('games', t('games.cmd'), () => openGames(), undefined, t('games.cmdWords'));

@@ -9,9 +9,11 @@
 import { useRaceStore } from '../../state/raceStore';
 import { useHelpStore } from '../../state/helpStore';
 import { useLibrary } from '../../library/store';
-import { useShell } from './shellStore';
+import { panelHidden, setPanelHidden, useShell } from './shellStore';
 import { isTextEntry } from '../viewKeys';
 import type { Engine } from '../../render/engine';
+import { t } from '../../i18n';
+import { toast } from './kit';
 import { bindActions, digitOf, hit, hitIndex } from './shortcuts';
 
 /** The workspaces in the bar's order: Ctrl+Shift+1 to 6. */
@@ -33,7 +35,12 @@ export const SHELL_ACTIONS: Record<string, () => void> = {
     useShell.getState().setSheet(false);
     useHelpStore.getState().toggle();
   },
-  sidebar: () => useShell.getState().setSidebarHidden(!useShell.getState().sidebarHidden),
+  sidebar: () => setPanelHidden(!panelHidden()),
+  clean: () => {
+    const on = !useShell.getState().clean;
+    useShell.getState().setClean(on);
+    if (on) toast(t('shell.value.clean'));
+  },
   settings: () => useShell.getState().setSettings(!useShell.getState().settings),
   library: () => {
     useShell.getState().setSheet(false);
@@ -52,12 +59,15 @@ export function shellKeyDown(ev: KeyboardEvent): boolean {
     else shell.setSettings(false);
     return true;
   }
+  // Only the view on the page: Esc brings the bars back before it does anything in the view.
+  if (hit('close', ev) && shell.clean && !isTextEntry(ev.target)) return shell.setClean(false), true;
   // F1 and Shift+F1 work with the focus anywhere, a slider or a list too: they never type.
   // `?` by the character (which key makes it depends on the keyboard's language), not while typing in a box.
   const sheet = hitIndex('sheet', ev);
   if (sheet === 0 || (sheet === 1 && !isTextEntry(ev.target))) return toggleSheet(), true;
   if (hit('help', ev)) return SHELL_ACTIONS.help(), true;
   if (hit('sidebar', ev)) return SHELL_ACTIONS.sidebar(), true;
+  if (hit('clean', ev) && !useLibrary.getState().open) return SHELL_ACTIONS.clean(), true;
   if (hit('settings', ev)) return SHELL_ACTIONS.settings(), true;
   if (hit('library', ev) && !useLibrary.getState().standalone) return SHELL_ACTIONS.library(), true;
   if (hit('openFiles', ev) && !useLibrary.getState().open) return SHELL_ACTIONS.openFiles(), true;

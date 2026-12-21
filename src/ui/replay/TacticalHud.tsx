@@ -413,7 +413,7 @@ export function TacticalHud() {
                 <div key={i} className="tac-row tac-kill">
                   <span className="tac-time">{clock(events[i].time - t0)}</span>
                   <span>{unitName(events[i].person)}</span>
-                  <span className="tac-dim">{eventWords(events[i].label)}</span>
+                  <span className="tac-dim" translate="no">{eventWords(events[i].label)}</span>
                 </div>
               ))}
             </div>
@@ -424,7 +424,7 @@ export function TacticalHud() {
               {ticker.map((i, k) => (
                 <div key={i} className={`tac-row tac-${events[i].kind}`} style={{ opacity: 1 - k * 0.11 }}>
                   <span className="tac-time">{clock(events[i].time - t0)}</span>
-                  <span>{eventWords(events[i].label)}</span>
+                  <span translate="no">{eventWords(events[i].label)}</span>
                   <span className="tac-dim">{unitName(events[i].person)}</span>
                 </div>
               ))}

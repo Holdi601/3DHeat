@@ -49,6 +49,12 @@ describe('the translations', () => {
     expect(fresh).toEqual([]);
   });
 
+  it('leave nothing in English in German: it is written by hand with the change', () => {
+    // The list below hides what a language still lacks. For German it may hide nothing: "Hide tips" stood in the
+    // German interface through it (2026-12-21).
+    expect(Object.keys(baseline).filter((k) => allowed(k, 'de'))).toEqual([]);
+  });
+
   it('list only what is still English (the baseline only shrinks)', () => {
     const stale: string[] = [];
     for (const [key, where] of Object.entries(baseline)) {

@@ -4,6 +4,8 @@ import { heatModeFor } from '../../data/lines';
 import { coarseSpot, type HeatDisplay } from '../../render/worldHeat';
 import { Check, Segmented, Slider } from '../controls';
 import { useEngine } from '../EngineContext';
+import { Movable } from '../shell/placement';
+import { useShell } from '../shell/shellStore';
 import { num, t } from '../../i18n';
 import { lengthText, useUnits } from '../../state/unitsStore';
 import { useTileHeat } from '../../render/heatTiles/tileHeat';
@@ -30,6 +32,7 @@ export function HeatDisplayBar() {
   const tilesAlone = useTileHeat((s) => s.on && s.from === 'files') && !bounds;
   const bricks = useBrickCloud();
   const tips = useDisplayTips();
+  const docks = useShell((x) => x.layout === 'docks');
   const coarse = useCoarseSpot(engine);
   if (mode === 'team') return null;
   const supported = engine ? engine.worldHeatSupported() : true;
@@ -45,9 +48,8 @@ export function HeatDisplayBar() {
   const lo = bounds && Number.isFinite(bounds.minY) ? bounds.minY : 0;
   const hi = bounds && Number.isFinite(bounds.maxY) ? Math.max(bounds.maxY, lo + 1) : 1000;
   const band = heat.volumeBand;
-  return (
-    <div className="heat-display" style={{ marginTop: 8 }}>
-      <div className="hint" style={{ marginBottom: 4, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+  const tipsRow = (
+    <div className="hint" style={{ marginBottom: 4, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
         <span>{t('heat.display.label')}</span>
         {/* The explanations below, hidden or shown again (user test 2026-12-12, H6); warnings stay. */}
         <button
@@ -61,7 +63,14 @@ export function HeatDisplayBar() {
           {t(tips.shown ? 'heat.display.tipsHide' : 'heat.display.tipsShow')}
         </button>
       </div>
+  );
+  return (
+    <div className="heat-display" style={{ marginTop: 8 }}>
+      {!docks && tipsRow}
       <Segmented value={display} options={options} onChange={(v) => patchHeat({ display: v })} />
+      {/* In the docks the choice stands in the bar over the view, what belongs to it on the Display page. */}
+      <Movable id="bar.heatDisplay">
+      {docks && tipsRow}
       {tips.shown && (
         <div className="hint" data-testid="display-tip" style={{ marginTop: 4 }}>
           {t(display === 'surface' ? 'heat.display.surfaceHint' : display === 'volume' ? 'heat.display.volumeHint' : display === 'bars' ? 'heat.display.barsHint' : 'heat.display.spritesHint')}
@@ -202,6 +211,7 @@ export function HeatDisplayBar() {
           {tips.shown && <div className="hint">{t('heat.display.sliceHint')}</div>}
         </div>
       )}
+      </Movable>
     </div>
   );
 }

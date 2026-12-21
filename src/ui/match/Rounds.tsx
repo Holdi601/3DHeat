@@ -25,6 +25,9 @@ import { comboText, runShortcut, shortcut } from '../shell/shortcuts';
 import { useSoon } from '../useSoon';
 import './rounds.css';
 
+/** A side's score in its colour. */
+const side = (team: number) => ({ color: teamCss(team), '--side': teamCss(team) }) as React.CSSProperties;
+
 export interface RoundsShown {
   d: Dataset;
   plan: RoundPlan;
@@ -198,9 +201,9 @@ function Bar({ d, plan, match, round }: RoundsShown) {
       </span>
       {score && sides && (
         <span className="round-score" data-testid="round-score" title={t('match.rounds.scoreTitle')}>
-          <b style={{ color: teamCss(sides[0]) }}>{int(score[0])}</b>
+          <b style={side(sides[0])}>{int(score[0])}</b>
           <i>:</i>
-          <b style={{ color: teamCss(sides[1]) }}>{int(score[1])}</b>
+          <b style={side(sides[1])}>{int(score[1])}</b>
         </span>
       )}
       <div className="round-tabs" ref={strip} role="group" aria-label={t('match.rounds.strip')} onKeyDown={keys}>

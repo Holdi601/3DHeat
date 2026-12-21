@@ -727,6 +727,7 @@ export function ReplayOverlay() {
         if (!el) {
           el = document.createElement('div');
           el.className = 'replay-event';
+          el.translate = false;
           const words = eventWords(ev.texts[i] ? `${ev.labels[i]}: ${ev.texts[i]}` : ev.labels[i]);
           el.textContent = words.length > 60 ? `${words.slice(0, 59)}…` : words;
           host.appendChild(el);

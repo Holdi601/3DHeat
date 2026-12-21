@@ -253,7 +253,7 @@ function Extractor({ x, act, ask: askUpdate }: { x: Item; act: Act; ask: () => v
       <header className="ext-card-head">
         <img className="ext-icon" src={extractorIcon(x.id)} alt="" width={32} height={32} onError={hideBroken} />
         <div className="ext-card-name">
-          <strong>{x.name}</strong>
+          <strong translate="no">{x.name}</strong>
           <span className="hint">{x.games.join(', ')}</span>
         </div>
         <NewContentBadge id={x.id} />
@@ -524,7 +524,7 @@ function GetThem() {
       <ul className="ext-get">
         {INDEX.map((x) => (
           <li key={x.id}>
-            <a href={releasesUrl(x.repo)} target="_blank" rel="noreferrer">
+            <a href={releasesUrl(x.repo)} target="_blank" rel="noreferrer" translate="no">
               {x.name}
             </a>
             <span className="hint">{x.what}</span>

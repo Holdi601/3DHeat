@@ -136,8 +136,14 @@ import { EffectScopeNote } from './ui/replay/EffectScope';
 import { SessionLayer } from './ui/session/SessionLayer';
 import { useVideoStore } from './session/video';
 import { installShellKeys, setShellEngine } from './ui/shell/keys';
+import { CloseCue, DockStrip, PageHead, PageMore } from './ui/docks/Inspector';
+import { Lens } from './ui/docks/Lens';
+import { moreKey, pageOf } from './ui/docks/pages';
+import { Rail } from './ui/docks/Rail';
 import { TopBar } from './ui/docks/TopBar';
+import { Transport } from './ui/docks/Transport';
 import './ui/docks/docks.css';
+import { togglePlay } from './ui/shell/commands';
 import { taskOf, useShell } from './ui/shell/shellStore';
 
 /** The view modes, in the viewer's language: a function, so the words are looked up when shown. */
@@ -222,6 +228,10 @@ export function App() {
   const sidebarHidden = useShell((s) => s.sidebarHidden);
   // The docks around the view (ui/docks), or the one side panel: the view, its engine and every panel stay mounted either way.
   const docks = useShell((s) => s.layout === 'docks');
+  const page = useShell((s) => pageOf(s.page, tab));
+  const pageHidden = useShell((s) => s.pageHidden);
+  const moreOpen = useShell((s) => s.more[moreKey(tab, page)] ?? false);
+  const clean = useShell((s) => s.clean);
   const sidebarTask = useShell((s) => taskOf(s.task, tab));
   const lang = useLang();
 
@@ -406,21 +416,32 @@ export function App() {
     };
   }, []);
 
+  // The docks: Space tapped plays and pauses, held it stays "camera up".
+  useEffect(() => {
+    if (!engine || !docks) return;
+    engine.camera.spaceTap = togglePlay;
+    return () => void (engine.camera.spaceTap = null);
+  }, [engine, docks]);
+
   // The view's keys (ui/viewShortcuts.ts): time, framing and camera views, the heat, the panel's sections, the session.
   useEffect(() => installViewKeys(engine, hintViewKeys), [engine]);
 
   return (
     <EngineContext.Provider value={engine}>
-      <div className={`app${docks ? ' docks' : ''}${sidebarHidden ? ' no-sidebar' : ''}${raceTab ? ' race' : ''}${matchTab ? ' match' : ''}${vehicleTab ? ' vehicle' : ''}${globeTab ? ' globe' : ''}${raceTab && !raceCharts ? ' no-charts' : ''}`}>
+      <div className={`app${docks ? ' docks' : ''}${docks ? (pageHidden ? ' no-page' : '') : sidebarHidden ? ' no-sidebar' : ''}${clean ? ' clean' : ''}${raceTab ? ' race' : ''}${matchTab ? ' match' : ''}${vehicleTab ? ' vehicle' : ''}${globeTab ? ' globe' : ''}${raceTab && !raceCharts ? ' no-charts' : ''}`}>
         {docks && <TopBar />}
+        {docks && <Lens />}
+        {docks && <Rail />}
         {docks && (
           <div className="dock-caption">
             <UpdateBanner />
             <AppUpdateBanner />
           </div>
         )}
-        <aside className="sidebar" data-task={sidebarTask}>
-          {!docks && (
+        <aside className="sidebar" data-task={docks ? 'all' : sidebarTask} data-page={docks ? page : undefined} data-fold={docks && !moreOpen ? 'more' : undefined}>
+          {docks ? (
+            <PageHead />
+          ) : (
             <>
               <Brand />
               <UpdateBanner />
@@ -428,6 +449,7 @@ export function App() {
               <WorkspaceBar />
             </>
           )}
+          {docks && <PageMore />}
           {/* The host's data loads on the tabs without a data panel too. */}
           {(raceTab || planTab || globeTab) && <SourceInWaiting />}
 
@@ -641,6 +663,7 @@ export function App() {
           </>
           )}
         </aside>
+        {docks && <DockStrip />}
 
         <div
           className="stage"
@@ -743,11 +766,12 @@ export function App() {
               {!globeTab && <WorldOverlay />}
               {!globeTab && <WorldCredits />}
               <SessionLayer />
-              {!globeTab && <QuickBar />}
+              {!globeTab && !docks && <QuickBar />}
               {!globeTab && <MarkBar />}
               {!globeTab && <SpeedFlash />}
               {!globeTab && <ProjectionBadge />}
               <ToastHost />
+              {docks && <CloseCue />}
               <RestoredBar />
               <ContentWatchHost />
               {!globeTab && <ViewHint />}
@@ -765,7 +789,7 @@ export function App() {
         <LevelsFolderHost />
         <UsageHost />
         <CrashHost />
-        <div className="timeline-bar">{vehicleTab || globeTab ? null : planTab ? <BoardBar /> : raceTab ? <RaceBar /> : <Timeline />}</div>
+        <div className="timeline-bar">{vehicleTab || globeTab ? null : planTab ? <BoardBar /> : raceTab ? <RaceBar /> : <Timeline rows={docks ? <Transport /> : undefined} />}</div>
       </div>
     </EngineContext.Provider>
   );

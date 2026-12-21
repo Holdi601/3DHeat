@@ -43,7 +43,8 @@ From [`keys.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/ui/shell/keys.
 | `F1`, `?` | Keyboard overview (`?` not while typing in a box; `F1` with the focus anywhere) |
 | `Shift+F1` | Help mode: what the colours mean, and what the label, figure or control under the pointer is ([Settings, units and keys](settings.md#help-mode)) |
 | `Ctrl+K`, `F2` | Command palette: search every action, workspace, mode, camera view, panel and setting by name ([Interface guide](ui-guide.md#command-palette)). Works with the focus in a box too. |
-| `Ctrl+B` | Hide or show the side panel |
+| `Ctrl+B` | Hide or show the side panel (the new layout: the page beside the view; its strip of buttons stays) |
+| `F4` | Only the view: every bar goes away. `F4` again or `Esc` brings them back |
 | `Ctrl+,` | Settings |
 | `Ctrl+O` | Open or close the [Library](library.md) |
 | `Ctrl+Shift+O` | Open files |
@@ -60,7 +61,7 @@ From [`camera.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/render/camer
 | `S` / `↓` | Back |
 | `A` / `←` | Strafe left |
 | `D` / `→` | Strafe right |
-| `Space` / `E` | Up |
+| `Space` / `E` | Up. In the new layout a tap of `Space` plays and pauses, held it flies up |
 | `Q` | Down. The View panel's **Fly down with** can add `Z` or left `Ctrl`; neither is on by default, as `Ctrl+W` closes the browser tab ([below](#ctrl-w)) |
 | `Shift` (either) | Hold: 6× speed |
 | left `Alt` | Hold: 15% speed |
@@ -90,6 +91,7 @@ On every 3D tab, from [`viewShortcuts.ts`](https://github.com/Holdi601/3DHeat/bl
 | `R` | Start over: back to the 3D view with everything in sight |
 | `O` | Top view: straight down, as a map ([Preset views](camera.md#preset-views)) |
 | `I` | Isometric view; each press turns it a quarter (NE, SE, SW, NW) |
+| `Shift+G` | Eye level: stand on the ground in the middle of the picture; again or `Esc` goes back up to where the camera was |
 | `Shift+C` | Copy the camera's position, yaw and pitch ([camera readout](camera.md#camera-readout)) |
 | `G` | Go to a typed point: opens the box under the camera readout |
 | `T` | Tactical display look on or off ([Match replay](match-replay.md#display-style)) |
@@ -136,8 +138,10 @@ On the Heatmap and Match tabs.
 | `Page Down` / `Page Up` | Next / previous event in data that has events (kills, hits, objectives). In the figure replay the camera goes there too, unless it follows a unit; in the heat views the time moves and the camera stays. In the heat views they need the focus on the view, so that they still scroll the side panel |
 | `Esc` | Close the pick card; then stop looking at the second unit; then stop following a unit |
 | `N` | A [data note](notes-and-analyses.md) on what is in sight: the pick card's heat spot or row, else the selected unit, else the place in the middle of the view |
+| `Y` | Save this view |
+| `Alt+1` … `Alt+3` | Go to the first three saved views |
 | `Shift+N` | The [notes panel](notes-and-analyses.md#the-notes-panel) |
-| `Shift+1` … `Shift+9` | Open that part of the side panel, counted from the top as it is shown (also on the Race analysis and Vehicles tabs); the keyboard overview lists them by name |
+| `Shift+1` … `Shift+9` | Open that part of the side panel, counted from the top as it is shown (also on the Race analysis and Vehicles tabs); the keyboard overview lists them by name. In the new layout `Shift+1` … `Shift+5` open the pages beside the view, and the open page's key closes it |
 
 ## Heat
 

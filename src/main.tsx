@@ -82,6 +82,7 @@ if (import.meta.env.DEV) {
       'volumes/signs/client': () => import('./volumes/signs/client'),
       'dashboards/client': () => import('./dashboards/client'),
       'dashboards/store': () => import('./dashboards/store'),
+      'crash/reports': () => import('./crash/reports'),
       'ui/shell/shellStore': () => import('./ui/shell/shellStore'),
       'ui/shell/placement': () => import('./ui/shell/placement'),
       'ui/shell/openCommands': () => import('./ui/shell/openCommands'),

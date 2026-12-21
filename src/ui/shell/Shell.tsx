@@ -28,6 +28,7 @@ import { NativeViewportSettingsRow } from '../NativeViewportSetting';
 import { MapsFrom } from '../levels/LevelsFolder';
 import { Icon, type IconName } from './Icon';
 import { SectionScope } from './placement';
+import { GroupTask, TASK_PAGE } from '../docks/pages';
 import { WORKSPACES, type Workspace } from './keys';
 import { taskOf, useShell, WORKSPACE_TASKS, type Layout, type Task, type Theme } from './shellStore';
 import { setRestoreOnStart, useRestorePref } from '../../session/restorePref';
@@ -251,12 +252,14 @@ export function TaskBar({ tab }: { tab: string }) {
 /** A group of sections for one task; its heading shows when every group is. */
 export function TaskGroup({ task, children, className }: { task: Exclude<Task, 'all'>; children: ReactNode; className?: string }) {
   return (
-    <div className={`task-group${className ? ` ${className}` : ''}`} data-task={task}>
+    <div className={`task-group${className ? ` ${className}` : ''}`} data-task={task} data-page={TASK_PAGE[task]}>
       <div className="task-head" aria-hidden="true">
         <Icon name={TASK_ICON[task]} size={12} />
         {t(`shell.task.${task}`)}
       </div>
-      <SectionScope className={className}>{children}</SectionScope>
+      <GroupTask value={task}>
+        <SectionScope className={className}>{children}</SectionScope>
+      </GroupTask>
     </div>
   );
 }

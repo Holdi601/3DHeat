@@ -263,6 +263,9 @@ export const VIEW_PRESETS: Record<string, ViewPreset> = {
  * updates every frame from raw input and pushing that through React would cost
  * more than the rest of the frame.
  */
+/** Space let go within this time is a tap. */
+export const SPACE_TAP_MS = 220;
+
 export class FlyCamera {
   private readonly perspective = new PerspectiveCamera(65, 1, 0.5, 40_000);
   private readonly orthographic = new OrthographicCamera(-1, 1, 1, -1, 0.5, 40_000);
@@ -357,6 +360,11 @@ export class FlyCamera {
    */
   depthAt: ((cssX: number, cssY: number) => number | null) | null = null;
 
+  /** What a tap of Space does (the docks: play and pause); held longer than a tap it flies up. Null: it flies up at once. */
+  spaceTap: (() => void) | null = null;
+  /** Space went down and is not yet known to be a tap or a hold. */
+  private spaceWaits = 0;
+
   attach(canvas: HTMLCanvasElement): () => void {
     this.canvas = canvas;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -370,6 +378,16 @@ export class FlyCamera {
       // duplicates), never also a flight: it flew a step along as well. Only
       // where the View panel made left Ctrl the down key does Ctrl fly along.
       if ((e.ctrlKey || e.metaKey) && e.key !== 'Control' && e.key !== 'Meta' && this.descendKey !== 'ctrl') return;
+      if (e.code === 'Space' && this.spaceTap) {
+        e.preventDefault();
+        if (!e.repeat && !this.spaceWaits)
+          this.spaceWaits = window.setTimeout(() => {
+            this.spaceWaits = 0;
+            this.keys.add('Space');
+            flownAt = performance.now();
+          }, SPACE_TAP_MS);
+        return;
+      }
       this.keys.add(e.code);
       if (FLY_KEYS.has(e.code)) flownAt = performance.now();
       // Don't let space scroll the page while flying.
@@ -377,9 +395,16 @@ export class FlyCamera {
     };
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.key === 'Control') this.ctrlHeld = false;
+      if (e.code === 'Space' && this.spaceWaits) {
+        window.clearTimeout(this.spaceWaits);
+        this.spaceWaits = 0;
+        this.spaceTap?.();
+      }
       this.keys.delete(e.code);
     };
     const onBlur = () => {
+      window.clearTimeout(this.spaceWaits);
+      this.spaceWaits = 0;
       this.keys.clear();
       this.ctrlHeld = false;
     };

@@ -32,7 +32,7 @@ describe('a section and its place', () => {
       '<div class="section open" data-section="Made up"><header role="button" tabindex="0" aria-expanded="true"><span><span class="chev" aria-hidden="true">▶</span> Made up</span><i>3</i></header><div class="body"><b>inside</b></div></div><u>bar</u>',
     );
     const group = renderToStaticMarkup(<TaskGroup task="load" className="vehicle-panel"><s /></TaskGroup>);
-    expect(group).toMatch(/^<div class="task-group vehicle-panel" data-task="load"><div class="task-head".*<\/div><s><\/s><\/div>$/);
+    expect(group).toMatch(/^<div class="task-group vehicle-panel" data-task="load" data-page="list"><div class="task-head".*<\/div><s><\/s><\/div>$/);
   });
 
   it('goes to the newest slot that asks for it, and back when the slot goes', () => {
@@ -67,7 +67,7 @@ describe('a section and its place', () => {
   });
 
   it('names each bar of a tab that can move once per tab', () => {
-    const src = text('src/App.tsx') + text('src/ui/tactics/TacticsPanel.tsx');
+    const src = text('src/App.tsx') + text('src/ui/tactics/TacticsPanel.tsx') + text('src/ui/panels/HeatDisplayBar.tsx');
     for (const id of MOVABLES) expect(src, id).toContain(`<Movable id="${id}">`);
   });
 

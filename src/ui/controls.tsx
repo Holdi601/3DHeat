@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { rememberSection, registerSection, sectionId, wasOpen } from './shell/sections';
+import { InSection, usePagePlace } from './docks/pages';
 import { Placed, usePlacement } from './shell/placement';
 import { Jog } from './Jog';
 import { num, t } from '../i18n';
@@ -40,18 +41,21 @@ export function Section({
   );
   // Drawn in its panel, or where a slot asks for it (ui/shell/placement.tsx).
   const place = usePlacement(id);
+  // Its page and place in the docks' inspector (ui/docks/pages.ts); nothing in the classic layout.
+  const onPage = usePagePlace(id);
+  const inner = <InSection value>{children}</InSection>;
   if (place?.frame === 'bare')
     return (
       <Placed place={place}>
         <div className="section open bare" data-section={id} tabIndex={-1}>
           {right && <div className="section-right">{right}</div>}
-          <div className="body">{children}</div>
+          <div className="body">{inner}</div>
         </div>
       </Placed>
     );
   return (
     <Placed place={place}>
-    <div className={`section${open ? ' open' : ''}`} data-section={id}>
+    <div className={`section${open ? ' open' : ''}`} data-section={id} data-page={onPage?.page} data-rank={onPage?.more ? 'more' : undefined} style={onPage ? { order: onPage.order } : undefined}>
       <header
         role="button"
         tabIndex={0}
@@ -68,7 +72,7 @@ export function Section({
         </span>
         {right}
       </header>
-      {open && <div className="body">{children}</div>}
+      {open && <div className="body">{inner}</div>}
     </div>
     </Placed>
   );

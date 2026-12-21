@@ -298,5 +298,10 @@
   "shell.layout.classic": "Classic",
   "shell.layout.docks": "New (preview)",
   "shell.layout.hint": "Where the bars and panels are. Switch at any time: everything you have open stays as it is.",
-  "shell.layout.words": "interface design new old layout docks"
+  "shell.layout.words": "interface design new old layout docks",
+  "shell.key.clean": "Only the view: hide every bar, or show them again",
+  "shell.value.clean": "Only the view. F4 or Esc brings the bars back.",
+  "shell.key.eyeLevel": "Stand at eye level in the middle of the picture, or back up",
+  "shell.key.saveView": "Save this view",
+  "shell.key.goView": "Go to a saved view (the first three)"
 }

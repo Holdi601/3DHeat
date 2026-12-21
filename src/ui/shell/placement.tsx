@@ -134,7 +134,7 @@ export function Placed({ place, children }: { place: Placement | null; children:
 }
 
 /** The parts of a tab that are no sections and can be placed like one. */
-export const MOVABLES = ['bar.heatModes', 'bar.difference', 'bar.matchView', 'bar.matches', 'bar.planHead', 'bar.missionFlow'] as const;
+export const MOVABLES = ['bar.heatModes', 'bar.heatDisplay', 'bar.difference', 'bar.matchView', 'bar.matches', 'bar.planHead', 'bar.missionFlow'] as const;
 
 /** A bar of a tab that a slot may take, as it takes a section. */
 export function Movable({ id, children }: { id: (typeof MOVABLES)[number]; children: ReactNode }) {

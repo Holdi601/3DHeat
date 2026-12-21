@@ -269,7 +269,7 @@ export function BookmarkPanel() {
               >
                 <span>{clock(m.time - start)}</span>
                 <span>
-                  <b>{eventWords(m.label)}</b> {who(m) ? ` · ${who(m)}` : ''}
+                  <b translate="no">{eventWords(m.label)}</b> {who(m) ? ` · ${who(m)}` : ''}
                 </span>
               </button>
             ))}

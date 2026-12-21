@@ -28,6 +28,7 @@ import { rankOf, useSessionStore } from '../session/store';
 import { PLAYBACK_SPEEDS, saveSpeed, speedDigits } from '../state/playbackSpeed';
 import { raceClock, useRaceStore } from '../state/raceStore';
 import { useReplayStore } from '../state/replayStore';
+import { applyView, useSavedViews } from '../state/savedViews';
 import { useStore } from '../state/store';
 import type { ViewMode } from '../state/types';
 import { useInspectStore } from '../state/inspectStore';
@@ -37,7 +38,10 @@ import { clearLook } from './replay/pair';
 import { stepEvent } from './replay/eventStep';
 import { boardActions, boardKeyDown, boardMark } from './tactics/boardKeys';
 import { toast } from './shell/kit';
-import { useShell } from './shell/shellStore';
+import { saveViewNow } from './shell/commands';
+import { forgetEyeLevel, leaveEyeLevel, toggleEyeLevel, useEyeLevel } from './docks/eyeLevel';
+import { PAGES, pressPage } from './docks/pages';
+import { panelHidden, setPanelHidden, useShell } from './shell/shellStore';
 import { bindActions, digitOf, hitIndex, placesOf, shortcut, type Place, type ShortcutAction } from './shell/shortcuts';
 import { typesCharacter, typing, viewHasKeys } from './viewKeys';
 
@@ -206,8 +210,8 @@ export function panelSections(): HTMLElement[] {
 /** Opens the n-th section of the side panel (1-based) and shows it; the keyboard stays with the view. */
 export async function openPanelSection(n: number): Promise<void> {
   const shell = useShell.getState();
-  if (shell.sidebarHidden) {
-    shell.setSidebarHidden(false);
+  if (panelHidden(shell)) {
+    setPanelHidden(false);
     await nextFrame();
   }
   const el = panelSections()[n - 1];
@@ -245,6 +249,7 @@ function setModeKey(i: number): void {
 }
 
 function preset(engine: Engine | null, name: string): void {
+  forgetEyeLevel();
   engine?.applyPreset(name);
   say(PRESET_LABEL[name] ? `${t(PRESET_LABEL[name])} · ${t('shell.key.isoView')}` : t('shell.key.topView'));
 }
@@ -294,6 +299,7 @@ export function viewActions(engine: Engine | null): Record<string, Act> {
     frame: () => engine?.frameDataset(true, false),
     frameAll: () => engine?.frameDataset(true, true),
     resetView: () => {
+      forgetEyeLevel();
       engine?.applyPreset('Perspective');
       engine?.frameDataset(true, true);
       say(t('shell.value.reset'));
@@ -302,6 +308,19 @@ export function viewActions(engine: Engine | null): Record<string, Act> {
     isoView: () => {
       isoAt = (isoAt + 1) % ISO.length;
       preset(engine, ISO[isoAt]);
+    },
+    eyeLevel: () => {
+      if (!engine) return;
+      if (!toggleEyeLevel(engine)) return say(t('docks.rail.noGround'));
+      say(t(useEyeLevel.getState().from ? 'docks.rail.eyeOn' : 'docks.rail.eyeLeft'));
+    },
+    saveView: () => saveViewNow(engine),
+    goView: (ev, i) => {
+      const n = ev ? digitOf(ev) : i + 1;
+      const v = useSavedViews.getState().views[n - 1];
+      if (!v) return say(t('docks.rail.slotFree', { n }));
+      if (engine) applyView(engine, v.view);
+      say(v.name);
     },
     copyPose: () => void copyCameraPose(engine),
     goTo: () => {
@@ -333,11 +352,18 @@ export function viewActions(engine: Engine | null): Record<string, Act> {
     nextEvent: () => void stepEvent(engine, true),
     prevEvent: () => void stepEvent(engine, false),
     clear: () => {
+      // Down at eye level: back up first.
+      if (engine && leaveEyeLevel(engine)) return;
       engine?.inspector.clear();
       // The second unit goes first, then the follow.
       if (!clearLook()) useReplayStore.getState().stopFollow();
     },
-    sections: (ev) => void openPanelSection(ev ? digitOf(ev) : 1),
+    // The docks: Shift+1 to 5 are the inspector's pages, the open one's key closes it.
+    sections: (ev) => {
+      const n = ev ? digitOf(ev) : 1;
+      if (useShell.getState().layout !== 'docks') void openPanelSection(n);
+      else if (PAGES[n - 1]) pressPage(PAGES[n - 1]);
+    },
     // The heat.
     modes: (ev, i) => setModeKey(ev ? digitOf(ev) - 1 : Math.max(0, i)),
     display: (ev, i) => setDisplay(engine, ev ? digitOf(ev) - 5 : Math.max(0, i)),
