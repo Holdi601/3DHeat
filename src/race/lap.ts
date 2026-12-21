@@ -15,6 +15,8 @@ export interface CarInfo {
   /** The game's car id where it is a name (an Assetto Corsa car's folder), matched against a car file's keys. */
   id?: string;
   name?: string;
+  /** Who drove, where the file says: a name, or a dataset's driver id and kind (`Human OP`, `MPC`). */
+  driver?: string;
   /** Class letter (Forza: D..X). */
   class?: string;
   pi?: number;

@@ -81,6 +81,7 @@ function fromHeat3dLap(doc: Record<string, unknown>, source: string): LapTrace {
     // The Assetto Corsa games name a car by its folder (`ktm_xbow_r`): that is its id too.
     id: typeof car.id === 'string' ? car.id : kunos && typeof car.name === 'string' && /^[a-z0-9_-]+$/.test(car.name) ? car.name : undefined,
     name: typeof car.name === 'string' ? car.name : undefined,
+    driver: typeof car.driver === 'string' && car.driver ? car.driver : undefined,
     class: forzaClass(num(car.carClass)),
     pi: num(car.carPI),
     drivetrain: drivetrainName(num(car.drivetrain)),

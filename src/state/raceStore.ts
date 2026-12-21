@@ -140,12 +140,16 @@ export interface RaceState {
 }
 
 /** A readable label for a lap: its time, its car, its file. */
-function labelFor(lap: LapTrace, all: LapTrace[]): string {
-  const same = all.filter((l) => l.car.ordinal === lap.car.ordinal && l.car.name === lap.car.name);
+export function labelFor(lap: LapTrace, all: LapTrace[]): string {
+  const same = all.filter(
+    (l) => l.car.ordinal === lap.car.ordinal && l.car.name === lap.car.name && l.car.driver === lap.car.driver,
+  );
   // The car's whole name, as the game gives it; where the list or a card is
-  // too narrow, it is cut there, not here.
+  // too narrow, it is cut there, not here. Who drove leads, where the file
+  // says, so a human's lap and a controller's in the same car are told apart.
   const car = lap.car.name ?? unnamedCar(lap.car.ordinal);
-  return same.length > 1 ? t('race.ui.lap.nameNumbered', { name: car, k: same.indexOf(lap) + 1 }) : car;
+  const name = lap.car.driver ? `${lap.car.driver} · ${car}` : car;
+  return same.length > 1 ? t('race.ui.lap.nameNumbered', { name, k: same.indexOf(lap) + 1 }) : name;
 }
 
 interface Derived {

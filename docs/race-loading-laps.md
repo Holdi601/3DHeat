@@ -42,13 +42,14 @@ The format is told from the content, not the file name. In plain words:
 - **heat3d-lap** is the file the 3DHeat recorder writes for most games.
 - **heat3d-session** is a whole session in one file: the Assetto Corsa recorders and the Assetto Corsa replay converter write it. Every lap in it loads, and so do the other cars it holds.
 - **FH Companion** is a free tool that records Forza Horizon laps. It writes a lap file and, beside it, a `.json.tele.gz` file (the same lap with every tyre's data, gzip-compressed). Pick both together.
+- **MoTeC logs** (`.ld` with its `.ldx`), as many sim racers already keep them, are converted to heat3d-session files first: `heat3d_capture motec <folder>` in [GameCapture](https://github.com/Holdi601/3DHeat-GameCapture/blob/main/docs/telemetry-motec.md), or its window's task "Convert MoTeC logs (.ld)". The same tool converts the AssettoCorsaGym dataset (`heat3d_capture acgym`): laps of human drivers, a model-predictive controller and learning agents in Assetto Corsa ("AssettoCorsaGym Dataset" by Adrian Remonda et al., [huggingface.co/datasets/dasgringuen/assettoCorsaGym](https://huggingface.co/datasets/dasgringuen/assettoCorsaGym), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the converted files carry this credit). 3DHeat ships none of it.
 - **iRacing `.ibt`** is iRacing's own telemetry file; switch logging on in the car with Alt+L and load the file as it is.
 - A **lap CSV** is a plain table, one row per moment.
 
 | Format | Typical source | Read by |
 |---|---|---|
 | `heat3d-lap` JSON | `heat3d_capture telemetry --game ...` (Forza Horizon and Motorsport over Data Out, AC / ACC / AC EVO / AC Rally, EA SPORTS WRC, DiRT Rally 2.0 / 1, DiRT 4, Richard Burns Rally, BeamNG.drive) | `fromHeat3dLap` |
-| `heat3d-session` JSON | `heat3d_capture telemetry --game ac / acc / acevo` (one file per session), `heat3d-ac convert` (an Assetto Corsa replay) | `fromHeat3dSession` |
+| `heat3d-session` JSON | `heat3d_capture telemetry --game ac / acc / acevo` (one file per session), `heat3d-ac convert` (an Assetto Corsa replay), `heat3d_capture motec` (MoTeC logs), `heat3d_capture acgym` (the AssettoCorsaGym dataset) | `fromHeat3dSession` |
 | FH Companion lap `.json` | FH Companion's lap library | `fromFhCompanion` |
 | FH Companion telemetry `.json.tele.gz` | beside each FH Companion lap file | `readForzaTelemetry` |
 | iRacing `.ibt` | iRacing's own telemetry files (logging on with Alt+L in the car) | `readIbt` |
@@ -65,6 +66,11 @@ A `heat3d-session` file holds a whole session: its `laps` (each one a
 `heat3d-lap` document) and, where the game publishes them, the other cars
 (`others`). Every lap loads as a lap of its own, named `<file> #1`, `#2` ...
 in its source.
+
+**Who drove.** Where the file names the driver (`car.driver`: a replay's
+driver, or a dataset's driver id and kind such as `Human OP` or `MPC`), a lap
+is named `<driver> · <car>`, and laps are numbered per driver and car, so a
+human's lap and a controller's in the same car are told apart.
 
 **The other cars** are cut into laps where they cross the line the session's
 own first complete lap starts at: the closest sample of each pass within 15 m,

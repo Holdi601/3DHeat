@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cutAtLine, readLaps } from './adapters';
 import { matchCar } from './carMatch';
 import type { CarPack } from './carPack';
+import { labelFor } from '../state/raceStore';
 
 /** A circle of `radius` metres driven `laps` times at 30 m/s, sampled 10 times a second, from (0, 0) heading +x. */
 function circle(laps: number, radius = 100, offset = 0) {
@@ -44,6 +45,31 @@ describe('heat3d-session files', () => {
     // An AC car's folder name is its id, for the car file.
     expect(laps[1].car.id).toBe('bmw_z4_gt3');
     expect(laps[0].source).toBe('session.json #1');
+  });
+
+  it('names who drove, so laps of one car by different drivers are told apart', () => {
+    const session = (driver?: string) =>
+      readLaps(
+        JSON.stringify({
+          format: 'heat3d-session',
+          version: 1,
+          game: 'assetto-corsa',
+          track: 'test_track',
+          car: { id: 'test_car', name: 'Test Car', ...(driver ? { driver } : {}) },
+          laps: [lap(true, 1), lap(true, 1)],
+        }),
+        's.json',
+      );
+    const all = [...session('Human AB'), ...session('MPC'), ...session()];
+    expect(all[0].car.driver).toBe('Human AB');
+    expect(all[4].car.driver).toBeUndefined();
+    const labels = all.map((l) => labelFor(l, all));
+    expect(labels[0]).toContain('Human AB · Test Car');
+    expect(labels[2]).toContain('MPC · Test Car');
+    // Numbered within each driver's laps, not across all of them.
+    expect(labels[1]).not.toBe(labels[0]);
+    expect(labels[3]).toBe(labels[1].replace('Human AB', 'MPC'));
+    expect(labels[4].startsWith('Test Car')).toBe(true);
   });
 
   it("cuts the other cars' runs into laps where they pass the session's line", () => {
