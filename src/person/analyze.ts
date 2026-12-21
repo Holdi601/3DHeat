@@ -9,6 +9,7 @@
 
 import { wilson } from '../dashboards/ci';
 import type { ChartData, ChartEntity } from '../charts/types';
+import { spanOf, type FieldSpan } from '../vehicle/mass/analyze';
 import type { PersonStore } from './store';
 import { GAMES, HITGROUPS, REGIONS, SOURCE_FIELDS, SOURCES, ZONES, regionOfGroup, sideOfAngle, zoneOfGroup, type SourceField, type TextColumn } from './types';
 
@@ -40,11 +41,24 @@ export interface PersonFilter {
   wallSurfaces?: string[] | null;
   /** Solid a traced shot passed in all, centimetres. */
   wallThickness?: Range | null;
+  /** The number filters that let hits without that number through (left out otherwise). */
+  unknown?: PersonRange[] | null;
   kill?: 'yes' | 'no' | null;
   won?: 'won' | 'lost' | null;
   helmet?: 'yes' | 'no' | null;
   /** Hits on one's own side too (left out unless asked). */
   teamHits?: boolean;
+}
+
+/** The numbers a hit is filtered by between two ends (the panel's two-handled sliders). */
+export const PERSON_RANGES = ['distance', 'calibre', 'angle', 'wallThickness'] as const;
+export type PersonRange = (typeof PERSON_RANGES)[number];
+/** One of them of hit `i`; NaN when not known (a shot not traced has no wall thickness). */
+function rangeValue(s: PersonStore, k: PersonRange, i: number): number {
+  const c = s.cols;
+  if (k === 'wallThickness') return c.int.wallMm[i] >= 0 ? c.int.wallMm[i] / 10 : NaN;
+  const v = c.num[k][i];
+  return Number.isFinite(v) && (k !== 'calibre' || v > 0) ? v : NaN;
 }
 
 export type RegionMetric = 'share' | 'damage' | 'killRate' | 'absorbed';
@@ -73,7 +87,6 @@ export interface RegionStat {
 export const surfacesOf = (v: string): string[] => (v ? v.split(';').filter(Boolean) : []);
 
 const inSet = (list: string[] | null | undefined, v: string) => !list || !list.length || list.includes(v);
-const inRange = (r: Range | null | undefined, v: number) => !r || (Number.isFinite(v) && v >= r[0] && v <= r[1]);
 
 /** A test of one hit against the filter. */
 export function compileFilter(s: PersonStore, f: PersonFilter): (i: number) => boolean {
@@ -115,9 +128,15 @@ export function compileFilter(s: PersonStore, f: PersonFilter): (i: number) => b
       return (r >= 0 && want.has(REGIONS[r])) || (z >= 0 && want.has(ZONES[z])) || want.has(HITGROUPS[g]);
     });
   }
-  if (f.distance) tests.push((i) => inRange(f.distance, c.num.distance[i]));
-  if (f.angle) tests.push((i) => inRange(f.angle, c.num.angle[i]));
-  if (f.calibre) tests.push((i) => inRange(f.calibre, c.num.calibre[i]));
+  for (const k of PERSON_RANGES) {
+    const r = f[k];
+    if (!r) continue;
+    const unknown = f.unknown?.includes(k) ?? false;
+    tests.push((i) => {
+      const v = rangeValue(s, k, i);
+      return (v >= r[0] && v <= r[1]) || (unknown && Number.isNaN(v));
+    });
+  }
   if (f.from?.length) tests.push((i) => (f.from as string[]).includes(sideOfAngle(c.num.angle[i])));
   if (f.penetrated) tests.push((i) => c.int.penetrated[i] === (f.penetrated === 'yes' ? 1 : 0));
   if (f.wallSurfaces?.length) {
@@ -129,7 +148,6 @@ export function compileFilter(s: PersonStore, f: PersonFilter): (i: number) => b
     const ids = c.txt.wallSurfaces;
     tests.push((i) => codes.has(ids[i]));
   }
-  if (f.wallThickness) tests.push((i) => c.int.wallMm[i] >= 0 && inRange(f.wallThickness, c.int.wallMm[i] / 10));
   if (f.kill) tests.push((i) => c.int.kill[i] === (f.kill === 'yes' ? 1 : 0));
   if (f.won) tests.push((i) => c.int.won[i] === (f.won === 'won' ? 1 : 0));
   if (f.helmet) tests.push((i) => c.int.helmet[i] === (f.helmet === 'yes' ? 1 : 0));
@@ -452,7 +470,7 @@ export function topBy(s: PersonStore, rows: ArrayLike<number>, field: TopField, 
 }
 
 /** The values a filter can pick, most frequent first, with their counts. */
-export type Facets = Partial<Record<TextColumn | 'game' | 'map', [string, number][]>>;
+export type Facets = Partial<Record<TextColumn | 'game' | 'map', [string, number][]>> & { spans?: Partial<Record<PersonRange, FieldSpan>> };
 
 export function facetsOf(s: PersonStore): Facets {
   const out: Facets = {};
@@ -478,6 +496,11 @@ export function facetsOf(s: PersonStore): Facets {
     if (n) for (const m of new Set(surfacesOf(s.dicts.wallSurfaces.list[code]))) surfaces.set(m, (surfaces.get(m) ?? 0) + n);
   });
   out.wallSurfaces = [...surfaces.entries()].sort((a, b) => b[1] - a[1]);
+  out.spans = {};
+  for (const k of PERSON_RANGES) {
+    const span = spanOf(s.n, (i) => rangeValue(s, k, i));
+    if (span) out.spans[k] = span;
+  }
   out.game = [...games.entries()].sort((a, b) => b[1] - a[1]);
   out.map = [...maps.entries()].sort((a, b) => b[1] - a[1]);
   return out;

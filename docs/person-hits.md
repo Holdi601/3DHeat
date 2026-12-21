@@ -70,6 +70,8 @@ Hits on one's own side are left out unless **Hits on one's own side too** is tic
 
 Game, map, weapon class, weapon, ammunition type, ammunition, calibre, armour worn, helmet, distance, angle from the front, from where (front under 45 degrees, side, back over 135), through a wall (recorded or traced), the material a traced shot passed (any of them), the wall thickness it passed (cm), killed, won or lost (the victim's side), the victim's side, agent or operator, the victim's and the shooter's state, the player hit, the shooter, one region.
 
+Distance, calibre, angle and wall thickness are [sliders with two ends](vehicle-hits.md#sliders-with-two-ends) over a histogram of all loaded hits: drag either end or the bar between them, or type both. Hits without the number are counted under the slider, left out while the range is narrowed, and let in with a tick.
+
 ## Dashboards
 
 The analysis is a source of the [dashboards](dashboards.md): **Person hits (many matches)**, the hits that pass the panel's filters, one row a hit (an even sample past 400,000), with the fields `game`, `map`, `weapon`, `weapon class`, `ammo`, `ammo type`, `armour`, `victim`, `shooter`, `side`, `shooter side`, `role`, `victim state`, `shooter state`, `region`, `zone`, `from`, `material passed` (a traced shot's materials, in order) and the numbers `distance`, `angle`, `elevation`, `damage`, `damageRaw`, `whole` (health plus armour kept off), `armorDamage`, `absorbed`, `armorBefore`, `calibre`, `victimSpeed`, `shooterSpeed`, `kill`, `headshot`, `penetrated`, `helmet`, `won` (1, 0, or empty when not known), `wallCount`, `wallThickness` (cm), `wallGrates` (empty when not traced) and `round`.

@@ -14,8 +14,9 @@ import type { ChartData } from '../../charts/types';
 import { int, num, t } from '../../i18n';
 import { formatBytes } from '../../data/memory';
 import { cancelPersonHits, loadPersonHits, patchPerson, patchPersonFilter, showPersonHit, usePersonHits, type PersonHitsState } from '../../person/client';
-import { REGION_METRICS, type Facets, type PersonFilter, type PersonHitDetail, type Range, type RegionMetric, type TopField, type TopRow } from '../../person/analyze';
+import { REGION_METRICS, type Facets, type PersonFilter, type PersonHitDetail, type PersonRange, type RegionMetric, type TopField, type TopRow } from '../../person/analyze';
 import { wallText } from '../../person/card';
+import { RangeSlider } from './RangeSlider';
 import type { PersonView } from '../../person/worker';
 import { PERSON_FILES } from '../../person/scan';
 import { REGIONS, SOURCE_FIELDS, SOURCES, ZONES } from '../../person/types';
@@ -31,18 +32,23 @@ installPersonDashboards();
 const pct = (v: number) => (Number.isFinite(v) ? `${num(v * 100, 0)} %` : '-');
 const dec = (v: number, d = 0) => (Number.isFinite(v) ? num(v, d) : '-');
 
-function RangeField({ label, value, onChange, step = 1 }: { label: string; value: Range | null | undefined; onChange: (r: Range | null) => void; step?: number }) {
-  const [a, b] = value ?? [null, null];
-  const parse = (s: string) => (s.trim() === '' ? null : Number(s));
-  const set = (lo: number | null, hi: number | null) => onChange(lo === null && hi === null ? null : [lo ?? -Infinity, hi ?? Infinity]);
-  const shown = (v: number | null) => (v === null || !Number.isFinite(v) ? '' : v);
+/** A number filter as a slider with two ends over the loaded hits' histogram; none where no hit has the number. */
+function PersonSlider({ field, f, flt, label, unit, digits }: { field: PersonRange; f: Facets; flt: PersonFilter; label: string; unit: string; digits?: number }) {
+  const span = f.spans?.[field];
+  if (!span) return null;
+  const v = flt[field];
   return (
-    <div className="vhits-range">
-      <span className="vhits-range-label">{label}</span>
-      <input type="number" step={step} value={shown(a)} placeholder={t('vhits.range.from')} onChange={(e) => set(parse(e.target.value), b)} />
-      <span>-</span>
-      <input type="number" step={step} value={shown(b)} placeholder={t('vhits.range.to')} onChange={(e) => set(a, parse(e.target.value))} />
-    </div>
+    <RangeSlider
+      name={field}
+      label={label}
+      unit={unit}
+      digits={digits}
+      span={span}
+      value={v ? [Number.isFinite(v[0]) ? v[0] : null, Number.isFinite(v[1]) ? v[1] : null] : undefined}
+      onChange={(r) => patchPersonFilter({ [field]: r ? [r[0] ?? -Infinity, r[1] ?? Infinity] : null })}
+      unknownToo={flt.unknown?.includes(field) ?? false}
+      onUnknown={(on) => patchPersonFilter({ unknown: on ? [...(flt.unknown ?? []), field] : (flt.unknown ?? []).filter((x) => x !== field) })}
+    />
   );
 }
 
@@ -297,16 +303,16 @@ const FilterSection = memo(function FilterSection({ f, flt }: { f: Facets; flt: 
       <Pick label={t('phits.filter.weapon')} items={f.weapon} value={flt.weapons} onChange={(v) => patchPersonFilter({ weapons: v })} />
       <Chips label={t('phits.filter.ammoType')} items={f.ammoType} picked={flt.ammoTypes} onChange={(v) => patchPersonFilter({ ammoTypes: v })} />
       <Pick label={t('phits.filter.ammo')} items={f.ammo} value={flt.ammos} onChange={(v) => patchPersonFilter({ ammos: v })} />
-      <RangeField label={t('phits.filter.calibre')} value={flt.calibre} step={0.1} onChange={(v) => patchPersonFilter({ calibre: v })} />
+      <PersonSlider field="calibre" f={f} flt={flt} label={t('phits.filter.calibre')} unit="mm" digits={2} />
       <Chips label={t('phits.filter.armor')} items={f.armor} picked={flt.armors} onChange={(v) => patchPersonFilter({ armors: v })} />
       <Tri label={t('phits.filter.helmet')} value={flt.helmet} options={[['yes', t('phits.yes')], ['no', t('phits.no')]]} onChange={(v) => patchPersonFilter({ helmet: v as PersonFilter['helmet'] })} />
-      <RangeField label={t('phits.filter.distance')} value={flt.distance} onChange={(v) => patchPersonFilter({ distance: v })} />
-      <RangeField label={t('phits.filter.angle')} value={flt.angle} onChange={(v) => patchPersonFilter({ angle: v })} />
+      <PersonSlider field="distance" f={f} flt={flt} label={t('phits.filter.distance')} unit="m" />
+      <PersonSlider field="angle" f={f} flt={flt} label={t('phits.filter.angle')} unit="°" />
       <Chips label={t('phits.filter.from')} items={[['front', 0], ['side', 0], ['back', 0]]} picked={flt.from} onChange={(v) => patchPersonFilter({ from: v as PersonFilter['from'] })} />
       <Tri label={t('phits.filter.penetrated')} value={flt.penetrated} options={[['yes', t('phits.yes')], ['no', t('phits.no')]]} onChange={(v) => patchPersonFilter({ penetrated: v as PersonFilter['penetrated'] })} />
       {/* What a traced shot passed (CS2 tool 1.3.0 on): only where the loaded hits have it. */}
       <Chips label={t('phits.filter.wallSurfaces')} items={f.wallSurfaces} picked={flt.wallSurfaces} onChange={(v) => patchPersonFilter({ wallSurfaces: v })} />
-      {(f.wallSurfaces?.length ?? 0) > 0 && <RangeField label={t('phits.filter.wallThickness')} value={flt.wallThickness} onChange={(v) => patchPersonFilter({ wallThickness: v })} />}
+      {(f.wallSurfaces?.length ?? 0) > 0 && <PersonSlider field="wallThickness" f={f} flt={flt} label={t('phits.filter.wallThickness')} unit="cm" digits={1} />}
       <Tri label={t('phits.filter.kill')} value={flt.kill} options={[['yes', t('phits.yes')], ['no', t('phits.no')]]} onChange={(v) => patchPersonFilter({ kill: v as PersonFilter['kill'] })} />
       <Tri label={t('phits.filter.won')} value={flt.won} options={[['won', t('phits.won')], ['lost', t('phits.lost')]]} onChange={(v) => patchPersonFilter({ won: v as PersonFilter['won'] })} />
       <Chips label={t('phits.filter.side')} items={f.victimSide} picked={flt.sides} onChange={(v) => patchPersonFilter({ sides: v })} />

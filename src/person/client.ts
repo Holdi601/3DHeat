@@ -124,24 +124,35 @@ export function cancelPersonHits(): void {
 }
 
 let pending = false;
-let asked = 0;
+let asking = false;
+let again = false;
 /** One view after the current one, the latest settings only. */
 export function scheduleView(): void {
+  // One question at a time, so a slider dragged gets an answer a step instead of a queue.
+  if (asking) {
+    again = true;
+    return;
+  }
   if (pending) return;
   pending = true;
   queueMicrotask(async () => {
     pending = false;
     const s = usePersonHits.getState();
     if (!s.stats?.hits) return;
-    const my = ++asked;
+    asking = true;
     s.set({ busy: true });
     try {
       const r = await askPerson<PersonView>({ type: 'view', filter: s.filter, metric: s.metric, mode: s.mode, marks: s.marks });
-      if (my !== asked) return;
       usePersonHits.getState().set({ result: r, busy: false });
       for (const cb of viewListeners) cb();
     } catch (e) {
       usePersonHits.getState().set({ error: (e as Error).message, busy: false });
+    } finally {
+      asking = false;
+      if (again) {
+        again = false;
+        scheduleView();
+      }
     }
   });
 }

@@ -146,7 +146,7 @@ Shells into the water are left out. A damage number the game booked for several 
 
 The heat follows every filter at once. A rate needs at least **Fewest hits for a colour** hits with a result near a place; with fewer it stays grey.
 
-How it is made (`src/vehicle/mass/heat.ts`): the plates are cut into small triangles (about half the spread, at most 60,000), each hit is added to the corners within three spreads on the side it struck (a hit on the front does not warm the back of a thin plate), weighed by a bell curve over the distance. 100,000 hits take well under a second in the worker; the page gets one finished mesh.
+How it is made (`src/vehicle/mass/heat.ts`): the plates are cut into small triangles (down to half the spread, only near hits, at most 80,000), each hit is added to the corners within three spreads on the side it struck (a hit on the front does not warm the back of a thin plate), weighed by a bell curve over the distance. 100,000 hits take well under a second in the worker; the page gets one finished mesh.
 
 ## In a session
 
@@ -154,7 +154,32 @@ In a [session](multiplayer.md) the host's hit analysis is shared: when the host 
 
 ## Filters
 
-Every filter applies to the heat, plates, marks, charts and tables at once: result, shell type, shell, calibre (a range, or the calibres ticked), impact speed, impact angle, descent, distance, armour along the way, what the hit did (all of the effects ticked), the shooter's vehicle, class and nation, players or AI shooting, map, mode, battle rating (the vehicle hit's, for the match's difficulty), dates, game version, converter version, won or lost (the side of the vehicle hit), one match, the time in the match, a shooter or a victim by player name, and one plate.
+Every filter applies to the heat, plates, marks, charts and tables at once: distance, result, shell type, shell, calibre (a range, or the calibres ticked), impact angle, armour along the way, damage, impact speed, descent, what the hit did (all of the effects ticked), the shooter's vehicle, class and nation, players or AI shooting, map, mode, one match, the time in the match, battle rating (the vehicle hit's, for the match's difficulty), dates, game version, converter version, won or lost (the side of the vehicle hit), a shooter or a victim by player name, and one plate.
+
+### Sliders with two ends
+
+Distance, calibre, impact angle, armour along the way, damage, impact speed, descent and time are sliders with two handles. A slider is there when the shown vehicle's hits have that number.
+
+1. Look at the bars above the slider: how many of this vehicle's hits lie where. The slider runs from its smallest value to its largest.
+2. Drag the left handle for the smallest value, the right one for the largest. The heat follows while you drag.
+3. Drag the bar between the handles to move the whole range, keeping its width.
+4. Or type both ends into the boxes. With a handle focused, the arrow keys move it.
+5. **Full range** takes the filter off.
+
+Distances are in metres, for ships and aircraft (or where a vehicle was hit from more than 6 km) in kilometres.
+
+Hits whose file does not tell the number are counted under the slider. They are shown until the range is narrowed; then they are left out, unless you tick **Also the ... hits where it is not known**. The count under **Vehicle hit** is always the hits that pass.
+
+With two filter sets, each has its own ranges. In a session the ranges are shared like every other filter.
+
+### Where the distance comes from
+
+| Game | Distance |
+|---|---|
+| War Thunder | derived: from the shooter's place to the hit point, both at the hit |
+| World of Warships | derived: a shell's hit does not name its shot, so it is matched to the shot of the same player and calibre whose flight time fits and that was aimed nearest (at most 2 km off); from that gun's place to the hit. None fits: unknown (about a third of the hits) |
+| DCS World | derived: from where the weapon was first seen (its launch) to the hit |
+| IL-2 | derived where the report has both places within half a second of the hit; else unknown |
 
 ## Speed
 

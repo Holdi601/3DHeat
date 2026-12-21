@@ -6,7 +6,7 @@ import { isOcapRecording, ocapHits } from './readOcap';
 import { extractR6Hits } from './readR6';
 import { extractSquadHits } from './readSquad';
 import { PersonStore } from './store';
-import { armourEffect, compileFilter, coverageOf, facetsOf, falloff, headshotRate, hitDetail, hitRows, regionStats, selected, topBy, wholeDamage } from './analyze';
+import { PERSON_RANGES, armourEffect, compileFilter, coverageOf, facetsOf, falloff, headshotRate, hitDetail, hitRows, regionStats, selected, topBy, wholeDamage } from './analyze';
 import { wallText } from './card';
 import { datasetOf, wallbangs } from './dashSource';
 import { catalogOf } from '../dashboards/fields';
@@ -317,6 +317,19 @@ describe('the analysis', () => {
     expect(selected(s, { distance: [25, 30] }).length).toBe(2);
     expect(selected(s, { from: ['side'] }).length).toBe(2);
     expect(compileFilter(s, { weapons: ['AK-47'] })(0)).toBe(true);
+  });
+  it('a range leaves hits without the number out unless asked, and the slider\'s bars add up to every hit', () => {
+    const s = store();
+    const spans = facetsOf(s).spans!;
+    for (const k of PERSON_RANGES) {
+      const span = spans[k];
+      if (span) expect(span.bins.reduce((a, b) => a + b, 0) + span.unknown).toBe(s.n);
+    }
+    expect(spans.distance!.unknown).toBe(0);
+    // No shot of these was traced: no wall slider, and a wall range finds nothing but the unknown when let in.
+    expect(spans.wallThickness).toBeUndefined();
+    expect(selected(s, { wallThickness: [0, 100] }).length).toBe(0);
+    expect(selected(s, { wallThickness: [0, 100], unknown: ['wallThickness'] }).length).toBe(s.n);
   });
   it('draws the charts and the lists', () => {
     const s = store();

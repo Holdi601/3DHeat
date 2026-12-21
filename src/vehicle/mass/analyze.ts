@@ -403,25 +403,31 @@ export interface FieldSpan {
 }
 export const SPAN_BINS = 48;
 
+/** The span of `n` values (NaN: not known); null when none is known. */
+export function spanOf(n: number, get: (j: number) => number): FieldSpan | null {
+  const v = new Float64Array(n);
+  let a = Infinity, b = -Infinity, unknown = 0;
+  for (let j = 0; j < n; j++) {
+    const x = (v[j] = get(j));
+    if (Number.isNaN(x)) unknown++;
+    else {
+      if (x < a) a = x;
+      if (x > b) b = x;
+    }
+  }
+  if (!(b >= a)) return null;
+  const bins = new Array<number>(SPAN_BINS).fill(0);
+  const w = (b - a) / SPAN_BINS || 1;
+  for (let j = 0; j < n; j++) if (!Number.isNaN(v[j])) bins[Math.min(SPAN_BINS - 1, Math.floor((v[j] - a) / w))]++;
+  return { lo: a, hi: b, bins, unknown };
+}
+
 /** The span of each filter number over the vehicle's hits (all of them, whatever the filters); none of a number no hit has. */
 export function spansOf(s: HitStore, rows: ArrayLike<number>, ph: PlateHits | null): Partial<Record<RangeField, FieldSpan>> {
   const out: Partial<Record<RangeField, FieldSpan>> = {};
-  const v = new Float64Array(rows.length);
   for (const f of RANGE_FIELDS) {
-    let a = Infinity, b = -Infinity, unknown = 0;
-    for (let j = 0; j < rows.length; j++) {
-      const x = (v[j] = fieldValue(s, f, rows[j], j, ph));
-      if (Number.isNaN(x)) unknown++;
-      else {
-        if (x < a) a = x;
-        if (x > b) b = x;
-      }
-    }
-    if (!(b >= a)) continue;
-    const bins = new Array<number>(SPAN_BINS).fill(0);
-    const w = (b - a) / SPAN_BINS || 1;
-    for (let j = 0; j < rows.length; j++) if (!Number.isNaN(v[j])) bins[Math.min(SPAN_BINS - 1, Math.floor((v[j] - a) / w))]++;
-    out[f] = { lo: a, hi: b, bins, unknown };
+    const span = spanOf(rows.length, (j) => fieldValue(s, f, rows[j], j, ph));
+    if (span) out[f] = span;
   }
   return out;
 }
