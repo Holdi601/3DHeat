@@ -190,6 +190,7 @@ pub async fn spawn_local_levels(
     app = app
         .nest("/__heat3d/catalog", catalog::router_with(Arc::new(move || root.current()), addr))
         .nest("/__heat3d/model-pack", packs::model_pack_router(levels.clone(), addr))
+        .nest("/__heat3d/figure-pack", packs::figure_pack_router(levels.clone(), addr))
         .nest("/__heat3d/unit-catalogs", packs::unit_catalogs_router(levels, addr));
     if let Some(lib) = library {
         // Answered to other origins too (the development server's page in `tauri dev`): only with the window's key.

@@ -10,6 +10,10 @@
 //!   (`model/gltf-binary`, its scale in `x-heat3d-scale`): the page makes it into its figure
 //!   itself (`src/figures/figurepack.ts`), where the development server converts it first;
 //!   `GET /hit-parts/<game>` and `GET /dm/<game>/<unit>` (the model, read by the page).
+//! - `/__heat3d/figure-pack` (`figure_pack_router`): `GET /` the local figure pack's index, `{ version: 1, figures:
+//!   { <name>: <tag> }, units }`, from `HEAT3D_FIGURE_PACK`, else `<levels>/figure-packs/figures.json`, else the
+//!   `figures.json` of the first folder there that has one; `GET /f/<name>?v=<tag>` one figure as the pack has it
+//!   (JSON): the page packs it itself, where the development server sends it packed.
 //! - `/__heat3d/unit-catalogs` (`unit_catalogs_router`): every `<levels>/<game>/catalog.json`,
 //!   cut to what the viewer uses, as `{ version: 1, games: [{ game, items }] }`; 204 without any.
 //!
@@ -29,6 +33,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
 use serde_json::{json, Map, Value};
+use serde_json::value::RawValue;
 use sha2::{Digest, Sha256};
 
 use crate::levels::Levels;
@@ -180,10 +185,15 @@ fn read_pack(path: &Path) -> Option<Pack> {
     Some(Pack { game, dir: path.parent()?.to_path_buf(), scale, files, units, level_env: level_env(&doc) })
 }
 
+/// Whether the request is for this window's own address (`Host`, as `catalog.rs`).
+fn own_page(port: u16, headers: &HeaderMap) -> bool {
+    let host = headers.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
+    host == format!("127.0.0.1:{port}") || host == format!("localhost:{port}")
+}
+
 impl Shared {
     fn own(&self, headers: &HeaderMap) -> bool {
-        let host = headers.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
-        host == format!("127.0.0.1:{}", self.port) || host == format!("localhost:{}", self.port)
+        own_page(self.port, headers)
     }
 
     /// The packs' `model-pack.json` files: `HEAT3D_MODEL_PACK`, else the levels folder's.
@@ -229,6 +239,126 @@ pub fn model_pack_router(levels: Arc<Levels>, addr: SocketAddr) -> Router {
         .route("/dm/{game}/{unit}", get(dm))
         .route("/hit-parts/{game}", get(hit_parts))
         .with_state(shared(levels, addr))
+}
+
+/// A figure pack as read: where each figure is in the file, its tag, and the index the page asks for.
+struct FigurePack {
+    path: PathBuf,
+    /// Name -> its first byte and length in the file, and its tag.
+    figures: HashMap<String, (u64, usize, String)>,
+    index: String,
+}
+
+#[derive(serde::Deserialize)]
+struct FigureFile<'a> {
+    version: u32,
+    #[serde(borrow)]
+    figures: std::collections::BTreeMap<String, &'a RawValue>,
+    #[serde(default)]
+    units: std::collections::BTreeMap<String, String>,
+}
+
+fn read_figures(path: &Path) -> Option<FigurePack> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let doc: FigureFile = serde_json::from_str(&text).ok()?;
+    if doc.version != 1 {
+        return None;
+    }
+    let mut figures = HashMap::new();
+    let mut tags = Map::new();
+    for (name, raw) in &doc.figures {
+        let body = raw.get();
+        // A `RawValue` read from a text is a piece of it: its place is where the figure is in the file.
+        let at = (body.as_ptr() as usize).checked_sub(text.as_ptr() as usize)?;
+        let tag: String = Sha256::digest(body.as_bytes()).iter().take(8).map(|b| format!("{b:02x}")).collect();
+        tags.insert(name.clone(), tag.clone().into());
+        figures.insert(name.clone(), (at as u64, body.len(), tag));
+    }
+    let index = json!({ "version": 1, "figures": tags, "units": doc.units }).to_string();
+    Some(FigurePack { path: path.to_path_buf(), figures, index })
+}
+
+#[derive(Clone)]
+struct Figures {
+    levels: Arc<Levels>,
+    port: u16,
+    held: Arc<Mutex<Option<(PathBuf, Stamp, Arc<FigurePack>)>>>,
+}
+
+/// The figure pack of a levels folder: `figure-packs/figures.json`, else that of the first folder in it that has one.
+fn figure_file(levels: &Path) -> Option<PathBuf> {
+    let dir = levels.join("figure-packs");
+    let own = dir.join("figures.json");
+    if own.is_file() {
+        return Some(own);
+    }
+    let mut below: Vec<PathBuf> = std::fs::read_dir(&dir).ok()?.flatten().map(|e| e.path().join("figures.json")).filter(|p| p.is_file()).collect();
+    below.sort();
+    below.into_iter().next()
+}
+
+impl Figures {
+    fn pack(&self) -> Option<Arc<FigurePack>> {
+        let given = std::env::var("HEAT3D_FIGURE_PACK").ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).map(PathBuf::from);
+        let path = match given {
+            Some(p) => p,
+            None => figure_file(&self.levels.current())?,
+        };
+        let st = stamp(&path)?;
+        let mut held = self.held.lock().unwrap();
+        if let Some((p, s, pack)) = held.as_ref() {
+            if *p == path && *s == st {
+                return Some(pack.clone());
+            }
+        }
+        *held = None;
+        let pack = Arc::new(read_figures(&path)?);
+        *held = Some((path, st, pack.clone()));
+        Some(pack)
+    }
+}
+
+/// The route, to nest at `/__heat3d/figure-pack`.
+pub fn figure_pack_router(levels: Arc<Levels>, addr: SocketAddr) -> Router {
+    Router::new().route("/", get(figure_index)).route("/f/{name}", get(figure)).with_state(Figures { levels, port: addr.port(), held: Default::default() })
+}
+
+async fn figure_index(State(s): State<Figures>, headers: HeaderMap) -> Response {
+    if !own_page(s.port, &headers) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    match tokio::task::spawn_blocking(move || s.pack()).await.ok().flatten() {
+        Some(p) => json_answer(p.index.clone(), &headers),
+        // No pack: 204, as the development server.
+        None => StatusCode::NO_CONTENT.into_response(),
+    }
+}
+
+async fn figure(State(s): State<Figures>, UrlPath(name): UrlPath<String>, Query(q): Query<V>, headers: HeaderMap) -> Response {
+    if !own_page(s.port, &headers) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let read = move || {
+        use std::io::{Read, Seek, SeekFrom};
+        let pack = s.pack()?;
+        let (at, len, tag) = pack.figures.get(&name)?.clone();
+        let mut f = std::fs::File::open(&pack.path).ok()?;
+        f.seek(SeekFrom::Start(at)).ok()?;
+        let mut body = vec![0u8; len];
+        f.read_exact(&mut body).ok()?;
+        Some((body, tag))
+    };
+    let Some((body, tag)) = tokio::task::spawn_blocking(read).await.ok().flatten() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    // A URL that names the figure's current tag never changes; one without it is checked each time.
+    let cache = if q.v.as_deref() == Some(tag.as_str()) { "public, max-age=31536000, immutable" } else { "no-cache" };
+    let etag = format!("\"{tag}\"");
+    let head = [(header::CONTENT_TYPE, "application/json".to_string()), (header::CACHE_CONTROL, cache.to_string()), (header::ETAG, etag.clone())];
+    if headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()) == Some(etag.as_str()) {
+        return (StatusCode::NOT_MODIFIED, head).into_response();
+    }
+    (head, body).into_response()
 }
 
 /// The route, to nest at `/__heat3d/unit-catalogs`.
@@ -447,6 +577,37 @@ async fn unit_catalogs(State(s): State<Shared>, headers: HeaderMap) -> Response 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The made-up figure pack of the sharing tests (`native/vectors/share`), from the levels folder as the app has it:
+    /// where it is found, its index, and each figure's place in the file (`tests/window_packs.rs` asks for them).
+    #[test]
+    fn the_figure_pack_of_the_levels_folder_is_read() {
+        let root = std::env::temp_dir().join(format!("heat3d-figures-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vectors/share/figures.json")).unwrap();
+        // Work files beside a pack are no pack; one in a folder of its own is found.
+        std::fs::create_dir_all(root.join("figure-packs/mine")).unwrap();
+        std::fs::create_dir_all(root.join("figure-packs/a-empty")).unwrap();
+        std::fs::write(root.join("figure-packs/mine/figures-old.json"), "{}").unwrap();
+        assert_eq!(figure_file(&root), None);
+        std::fs::write(root.join("figure-packs/mine/figures.json"), &text).unwrap();
+        let file = figure_file(&root).unwrap();
+        assert_eq!(file, root.join("figure-packs").join("mine").join("figures.json"));
+
+        let pack = read_figures(&file).unwrap();
+        let doc: Value = serde_json::from_str(&text).unwrap();
+        let index: Value = serde_json::from_str(&pack.index).unwrap();
+        assert_eq!(index["version"], 1);
+        assert_eq!(index["units"], doc["units"]);
+        assert_eq!(index["figures"].as_object().unwrap().len(), doc["figures"].as_object().unwrap().len());
+        for (name, f) in doc["figures"].as_object().unwrap() {
+            let (at, len, tag) = &pack.figures[name];
+            assert_eq!(index["figures"][name], json!(tag));
+            let got: Value = serde_json::from_str(&text[*at as usize..*at as usize + len]).unwrap();
+            assert_eq!(&got, f, "{name}");
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn a_pack_is_read_as_the_development_server_reads_it() {

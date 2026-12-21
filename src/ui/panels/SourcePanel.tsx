@@ -44,7 +44,7 @@ import { LoadPlan, type LoadPlanResult } from './LoadPlan';
 import { MemoryPanel } from './MemoryPanel';
 import { recallChoice, rememberChoice, sourceKey } from '../../data/columnProfile';
 import { activeClauses } from '../../data/rowFilter';
-import { noteDataFiles, useDataHandoff } from '../../session/dataRefs';
+import { dataTaken, noteDataFiles, useDataHandoff } from '../../session/dataRefs';
 import { DatasetSummary, WorkspaceActions } from './DatasetPanel';
 import { DATA_EXTENSIONS, openSessionFile, RecentSession } from './OpenData';
 import { downloadSession } from '../../session/sessionFile';
@@ -291,17 +291,21 @@ export function SourcePanel() {
     [setLoad],
   );
 
-  // Files handed over from the session (the host's data) or a packed session file: as if picked here.
-  useEffect(
-    () =>
-      useDataHandoff.subscribe((s, prev) => {
-        if (s.nonce !== prev.nonce && s.files?.length) {
-          autoLoad.current = s.load;
-          void accept(s.picked ?? s.files.map((file) => ({ file, relativePath: file.name })));
-        }
-      }),
-    [accept],
-  );
+  // Files handed over from the session (the host's data) or a packed session file: as if picked here. Those handed over
+  // while no panel was up (the race, tactics and globe tabs have none) are taken as this one comes up.
+  useEffect(() => {
+    const take = (s: ReturnType<typeof useDataHandoff.getState>) => {
+      if (!s.files?.length) return;
+      autoLoad.current = s.load;
+      if (!s.load) dataTaken();
+      void accept(s.picked ?? s.files.map((file) => ({ file, relativePath: file.name })));
+    };
+    const now = useDataHandoff.getState();
+    if (now.taken !== now.nonce) take(now);
+    return useDataHandoff.subscribe((s, prev) => {
+      if (s.nonce !== prev.nonce) take(s);
+    });
+  }, [accept]);
 
   const pick = async (directory: boolean, multiple: boolean) => {
     autoLoad.current = false;
@@ -325,6 +329,7 @@ export function SourcePanel() {
   };
 
   const doLoad = async () => {
+    dataTaken();
     const purpose = usePurpose.getState().chosen;
     // A hit purpose: the files go to their analysis in the Vehicles tab, not into rows.
     if (isHitPurpose(purpose) && offers.some((o) => o.id === purpose && o.offered) && chosenRef.current.length) {

@@ -103,6 +103,8 @@ The **Figures** section of the replay sidebar sets the size, the smallest size o
 
 You can keep an optional pack of your own figures on your own machine. Its figures take the place of catalogue figures of the same names. It is never part of the repository or a published build; without one, nothing changes.
 
+The desktop app reads it from the levels folder: `figure-packs\figures.json`, or `figures.json` in a folder of its own there (`figure-packs\my-pack\figures.json`; of several, the first by name). `HEAT3D_FIGURE_PACK` names another file. A pack changed while the app runs is used from the next start of the page. In a session the host shares only the figures the loaded data needs ([Multiplayer](multiplayer.md#sharing-assets)).
+
 ## Optional local model packs
 
 You can also keep packs of per-unit vehicle models on your own machine, one per game. A unit in a pack is drawn as its own model, at its true size and about its own origin, instead of the figure it would otherwise get. Its turret and gun turn and raise with the data, as on the figures, and hit marks and the vehicle heatmap land on its surface. The packs are never part of the repository or a published build; without one, nothing changes.

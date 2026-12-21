@@ -548,14 +548,7 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
           records: new Set(['hidden']),
         });
         const mode = (['start', 'anchor', 'locked'] as const).includes(x.mode) ? x.mode : r.replay.mode;
-        useRaceStore.setState({
-          view: x.view,
-          hidden: x.hidden,
-          referenceId: x.referenceId,
-          focusId: x.focusId,
-          selected: x.selected,
-          replay: { ...r.replay, mode, anchorS: x.anchorS, loop: x.loop },
-        });
+        r.followRace({ view: x.view, hidden: x.hidden, referenceId: x.referenceId, focusId: x.focusId, selected: x.selected, replay: { mode, anchorS: x.anchorS, loop: x.loop } });
       },
     },
     {

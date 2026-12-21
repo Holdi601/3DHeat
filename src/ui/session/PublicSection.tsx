@@ -308,14 +308,16 @@ export function ShareAssets() {
     : [];
   const dataNeed = room.needs.find((n) => n.kind === 'data');
   const dataShared = !!dataNeed && room.offers.some((o) => o.need === dataNeed.id);
-  const go = async (items: CatalogEntry[], data: { name: string; size: number } | null = null) => {
+  const lapNeed = room.needs.find((n) => n.kind === 'laps');
+  const lapsShared = !!lapNeed && room.offers.some((o) => o.need === lapNeed.id);
+  const go = async (items: CatalogEntry[], data: { name: string; size: number } | null = null, laps: { name: string; size: number } | null = null) => {
     if (showsAddress && !consent) {
       toast(t('session.share.needConsent'), 'bad');
       return;
     }
     setBusy(true);
     try {
-      await shareEntries(items, { rightsGiven: rights, data });
+      await shareEntries(items, { rightsGiven: rights, data, laps });
       setPicked(new Set());
     } finally {
       setBusy(false);
@@ -364,6 +366,11 @@ export function ShareAssets() {
             {(dataNeed.files ?? 0) > 1
               ? t('session.share.dataMany', { name: dataNeed.name, n: dataNeed.files, size: sizeText(dataNeed.size) })
               : t('session.share.data', { name: dataNeed.name, size: sizeText(dataNeed.size) })}
+          </button>
+        )}
+        {lapNeed && !lapsShared && (
+          <button type="button" disabled={busy} data-testid="share-laps" onClick={() => void go([], null, { name: lapNeed.name, size: lapNeed.size })}>
+            {t('session.share.laps', { name: lapNeed.name, n: lapNeed.units ?? 1, size: sizeText(lapNeed.size) })}
           </button>
         )}
       </div>

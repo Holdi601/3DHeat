@@ -13,6 +13,7 @@ import { refreshShareIndex, useShareIndex } from '../../session/assets';
 import { loadedData, useLoadedRefs } from '../../session/dataRefs';
 import { usePublishProgress, type DataProgress } from '../../session/dataShare';
 import { useLacks } from '../../session/lacks';
+import { forgetLapShare } from '../../session/lapShare';
 import {
   acceptMemberAsk,
   adoptHostPacks,
@@ -38,8 +39,10 @@ import { useStore } from '../../state/store';
 import { useShareRights } from './PublicSection';
 import { shareEntries, sizeText } from './shareFlow';
 
-const needLabel = (n: { kind: string; name: string; game: string; files?: number }) =>
-  n.kind === 'data' && (n.files ?? 0) > 1 ? t('session.room.kind.dataMany', { name: n.name, n: n.files }) : t(`session.room.kind.${n.kind}`, { name: n.name, game: n.game });
+const needLabel = (n: { kind: string; name: string; game: string; files?: number; units?: number }) =>
+  n.kind === 'laps'
+    ? t('session.room.kind.laps', { name: n.name, n: n.units ?? 1 })
+    : n.kind === 'data' && (n.files ?? 0) > 1 ? t('session.room.kind.dataMany', { name: n.name, n: n.files }) : t(`session.room.kind.${n.kind}`, { name: n.name, game: n.game });
 
 /** A bar for a share or a download that goes by bytes. */
 function Bar({ p }: { p: DataProgress }) {
@@ -113,6 +116,8 @@ function RoomDriver() {
             return { lap: l.car.name ?? '', match: b.match.car ? packCarName(b.match.car) : '', kind: b.match.kind, model: b.model?.name ?? '', own: !b.model?.pack };
           });
         },
+        // The laps and bodies of this page, to compare with another's (`tools/smoke-session-shareapp.mjs`).
+        probe: () => import('../../session/shareProbe'),
         // How fine the models are drawn (Settings › Model detail), shared with the figures' view.
         modelDetail: async () => (await import('../../state/store')).useStore.getState().team.modelDetail,
         setModelDetail: async (v: 'auto' | 'high' | 'highest') => (await import('../../state/store')).useStore.getState().patchTeam({ modelDetail: v }),
@@ -152,14 +157,16 @@ function RoomDriver() {
   useEffect(() => {
     if (!joined || role === 'host' || !role) return;
     const check = () => void checkMemberRoom();
-    const subs = [useRoom.subscribe(check), useStore.subscribe((s, p) => s.level !== p.level && check()), useLoadedRefs.subscribe(check), useRaceStore.subscribe((s, p) => s.carPacks !== p.carPacks && check())];
+    const subs = [useRoom.subscribe(check), useStore.subscribe((s, p) => s.level !== p.level && check()), useLoadedRefs.subscribe(check), useRaceStore.subscribe((s, p) => (s.carPacks !== p.carPacks || s.laps !== p.laps) && check())];
     check();
     return () => {
       for (const u of subs) u();
     };
   }, [joined, role]);
   useEffect(() => {
-    if (state === 'off' || state === 'closed') resetMemberRoom();
+    if (state !== 'off' && state !== 'closed') return;
+    resetMemberRoom();
+    forgetLapShare();
   }, [state]);
   return null;
 }
@@ -180,10 +187,11 @@ function HostAsk() {
     const needs = ask.needs.filter((n) => ids.has(n.id));
     const items = needs.map((n) => needSource(n.id)).filter((x): x is NonNullable<typeof x> => !!x);
     const data = needs.find((n) => n.kind === 'data');
+    const laps = needs.find((n) => n.kind === 'laps');
     setBusy(true);
     try {
       // "Allow all" and "Share" are the host's confirmation; the panel's tick says it for later shares too.
-      await shareEntries(items, { rightsGiven: true, data: data ? { name: data.name, size: data.size } : null });
+      await shareEntries(items, { rightsGiven: true, data: data ? { name: data.name, size: data.size } : null, laps: laps ? { name: laps.name, size: laps.size } : null });
       if (!rights) setRights(true);
     } finally {
       setBusy(false);
@@ -291,7 +299,7 @@ function MemberAsk() {
         <ul className="session-room-list">
           {ask.map((o) => (
             <li key={o.manifest}>
-              {needLabel({ kind: o.kind === 'level' || o.kind === 'course' ? 'level' : o.kind, name: o.kind === 'cars' ? (needs.find((n) => n.id === o.need)?.name ?? o.name) : o.name, game: o.game, files: o.files })} · {sizeText(o.size)}
+              {needLabel({ kind: o.kind === 'level' || o.kind === 'course' ? 'level' : o.kind, name: o.kind === 'cars' ? (needs.find((n) => n.id === o.need)?.name ?? o.name) : o.name, game: o.game, files: o.files, units: o.units })} · {sizeText(o.size)}
               {o.confidential ? ` · ${t('session.share.confidential')}` : ''}
             </li>
           ))}

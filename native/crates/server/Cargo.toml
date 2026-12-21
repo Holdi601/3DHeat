@@ -19,7 +19,8 @@ heat3d-video.workspace = true
 heat3d-sandbox = { path = "../sandbox" }
 anyhow.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+# raw_value: a figure of a pack is handed out as the file has it (src/packs.rs).
+serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
 axum = { version = "0.8", features = ["ws"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "io-util", "time", "process", "sync"] }
 tower-http = { version = "0.7", features = ["fs", "cors"] }

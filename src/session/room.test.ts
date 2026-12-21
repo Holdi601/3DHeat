@@ -165,16 +165,18 @@ describe('the host room', () => {
     // The game's name in the car file is not its folder's.
     usePackListings.setState({ by: { 'racer/racer.h3dcars': listed('racer-horizon', ['one', 'two', 'three']), 'other/other.h3dcars': listed('other', ['x']) } });
     const car = (key: string, ordinal: number) => ({ key, ordinals: [ordinal], make: 'Synthetic', model: key, year: 2020, height: 1.4, length: 4, wheels: [], lights: [] });
-    const lap = (ordinal: number) => ({ id: String(ordinal), game: 'Racer-Horizon', car: { ordinal } }) as never;
+    const lap = (ordinal: number) => ({ id: String(ordinal), game: 'Racer-Horizon', car: { ordinal }, count: 0, seconds: 0, channels: {} }) as never;
+    // The laps themselves are a need of their own (`lapShare.test.ts`).
+    const cars = (r = hostRoom()) => r.needs.filter((n) => n.kind !== 'laps');
     show([]);
     // Laps without a car file of this machine: drawn as the viewer's own cars, nothing to share, named as such.
     useRaceStore.setState({ laps: [lap(2)], carPacks: [] });
-    expect(hostRoom()).toMatchObject({ needs: [] });
+    expect(cars()).toEqual([]);
     expect(hostRoom().standIns).toHaveLength(1);
     useRaceStore.setState({ carPacks: [{ game: 'Racer-Horizon', source: '', cars: [car('ONE', 1), car('Two', 2), car('Three', 3)], data: new ArrayBuffer(0) }] });
     const id = needId('cars', 'Racer-Horizon');
     let r = hostRoom();
-    expect(r.needs).toEqual([{ id, kind: 'cars', name: 'racer', game: 'Racer-Horizon', size: 2100, units: 1 }]);
+    expect(cars(r)).toEqual([{ id, kind: 'cars', name: 'racer', game: 'Racer-Horizon', size: 2100, units: 1 }]);
     expect(r.standIns).toBeUndefined();
     expect(needSource(id)).toMatchObject({ path: 'racer/racer.h3dcars', units: ['two'], total: 2100 });
     // Shared; then a lap of another car: one more is offered, and members lack it until it is.
@@ -182,7 +184,7 @@ describe('the host room', () => {
     useRaceStore.setState({ laps: [lap(2), lap(3)] });
     r = hostRoom();
     expect(r.offers).toMatchObject([{ need: id, kind: 'cars', units: 1, of: 3 }]);
-    expect(offerCovers(r.offers[0], r.needs[0])).toBe(false);
+    expect(offerCovers(r.offers[0], cars(r)[0])).toBe(false);
     expect(packPlans()).toMatchObject([{ needed: ['three', 'two'], shared: ['two'], missing: ['three'] }]);
     // What travels names no file or folder of the host's.
     expect(JSON.stringify(r)).not.toContain('h3dcars');

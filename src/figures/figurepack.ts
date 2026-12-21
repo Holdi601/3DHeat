@@ -14,8 +14,10 @@
  * kin (same domain and class) while the pack is installed. The dev and preview servers hand it out at
  * `FIGURE_PACK_ROUTE` from the path in the `HEAT3D_FIGURE_PACK` environment
  * variable or, failing that, the `figurePack` entry of the git-ignored
- * `tools/local-data.json` (vite.config.ts); a build served any other way finds
- * no pack.
+ * `tools/local-data.json` (vite.config.ts); the desktop app's window from the
+ * same variable, else from the levels folder's `figure-packs`
+ * (native/crates/server/src/packs.rs), its figures as JSON. A build served any
+ * other way finds no pack.
  *
  * The page never takes the whole pack: the servers hand out an index (names,
  * units, a tag per figure) and each figure on its own, binary and compressed
@@ -745,7 +747,11 @@ async function fetchPackFigure(at: string, tag: string): Promise<MeshFigureData 
       try {
         // The app's window server hands out the unit's model as the pack has it: made into its figure here, as the
         // development server does before sending it (vite.config.ts), the same way as a shared pack's (`sharedFigure.ts`).
-        if ((r.headers.get('content-type') ?? '').includes('gltf-binary')) {
+        const type = r.headers.get('content-type') ?? '';
+        if (type.includes('json')) {
+          // Its figure pack's figures likewise: as the pack file has them, packed here.
+          m = decodePackFigure(encodePackFigure(JSON.parse(new TextDecoder().decode(bytes)) as MeshFigureData));
+        } else if (type.includes('gltf-binary')) {
           const scale = Number(r.headers.get('x-heat3d-scale'));
           m = decodePackFigure(encodePackFigure(figureFromModelGlb(bytes, scale > 0 ? scale : 1)));
         } else m = decodePackFigure(bytes);

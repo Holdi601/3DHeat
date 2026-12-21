@@ -25,6 +25,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { NO_REPORTS } from './own-app-env.mjs';
 import { impair } from './net-impair.mjs';
 import { serveBin } from './serve-bin.mjs';
 
@@ -144,7 +145,7 @@ const line = await impair({ target: PORT, delay: Number(arg('delay', '80')), jit
 const REMOTE = `http://127.0.0.1:${line.port}`;
 
 // ------------------------------------------------------------ the browsers
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--renderer-process-limit=2', '--num-raster-threads=2'] });
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--renderer-process-limit=2', '--num-raster-threads=2', NO_REPORTS] });
 const errors = [];
 /** `packs`: whether this person's own page has the packs (the host's dev server does; members have none). */
 async function open(label, server, packs) {

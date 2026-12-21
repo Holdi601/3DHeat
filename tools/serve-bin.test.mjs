@@ -29,7 +29,8 @@ describe('the session server the smokes run', () => {
 
   it('every session smoke finds its server here, none from a fixed old build folder (was: a Nov 22 build)', () => {
     // The cross smoke runs the app and the server of one build it is told (--exe/--serve, CARGO_TARGET_DIR).
-    const smokes = readdirSync(here).filter((f) => /^smoke-session.*\.mjs$/.test(f) && f !== 'smoke-session-cross.mjs');
+    // The app share smoke has no such server: the app it is told (--app) hosts.
+    const smokes = readdirSync(here).filter((f) => /^smoke-session.*\.mjs$/.test(f) && !['smoke-session-cross.mjs', 'smoke-session-shareapp.mjs'].includes(f));
     expect(smokes.length).toBeGreaterThan(5);
     for (const f of smokes) {
       const src = readFileSync(join(here, f), 'utf8');

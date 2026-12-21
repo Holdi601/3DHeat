@@ -10,6 +10,7 @@
 
 import { int, t } from '../../i18n';
 import { itemBytes, publishData, refreshShareIndex, shareItem, type CatalogEntry } from '../../session/assets';
+import { publishLaps } from '../../session/lapShare';
 import { publishRoom } from '../../session/room';
 import { confirmDialog, toast } from '../shell/kit';
 
@@ -20,15 +21,16 @@ export const sizeText = (n: number) =>
   n >= 1 << 30 ? `${(n / (1 << 30)).toFixed(1)} GiB` : n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MiB` : `${int(Math.max(1, Math.ceil(n / 1024)))} KiB`;
 
 /**
- * Shares `items` (and the loaded data when `data`), after the warnings.
+ * Shares `items` (and the loaded data when `data`, the loaded laps when `laps`), after the warnings.
  * `rightsGiven`: the host ticked "I may share these" already (no extra
  * question). Returns how many were shared.
  */
-export async function shareEntries(items: CatalogEntry[], opts: { rightsGiven?: boolean; data?: { name: string; size: number } | null } = {}): Promise<number> {
+export async function shareEntries(items: CatalogEntry[], opts: { rightsGiven?: boolean; data?: { name: string; size: number } | null; laps?: { name: string; size: number } | null } = {}): Promise<number> {
   const data = opts.data ?? null;
-  if (!items.length && !data) return 0;
-  const names = [...items.map((i) => i.name), ...(data ? [data.name] : [])];
-  const total = items.reduce((a, i) => a + itemBytes(i), 0) + (data?.size ?? 0);
+  const laps = opts.laps ?? null;
+  if (!items.length && !data && !laps) return 0;
+  const names = [...items.map((i) => i.name), ...(data ? [data.name] : []), ...(laps ? [laps.name] : [])];
+  const total = items.reduce((a, i) => a + itemBytes(i), 0) + (data?.size ?? 0) + (laps?.size ?? 0);
   if (!opts.rightsGiven && !(await confirmDialog(t('session.share.rightsConfirmMany', { list: names.join(', ') }), t('session.share.share')))) return 0;
   if (total > BIG_SHARE && !(await confirmDialog(t('session.share.bigWarn', { size: sizeText(total) }), t('session.share.shareAnyway')))) return 0;
   const extracted = items.filter((i) => i.extracted);
@@ -55,6 +57,13 @@ export async function shareEntries(items: CatalogEntry[], opts: { rightsGiven?: 
   if (data) {
     try {
       if (await publishData()) n++;
+    } catch {
+      toast(t('session.data.publishFailed'), 'bad');
+    }
+  }
+  if (laps) {
+    try {
+      if (await publishLaps(laps.name)) n++;
     } catch {
       toast(t('session.data.publishFailed'), 'bad');
     }

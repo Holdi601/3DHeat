@@ -50,9 +50,10 @@ export function showLoadGroup(): void {
 
 /** The Source panel on the page: on a tab without one (Race, Tactics, World map) the Heatmap is opened for it. */
 async function sourceHere(): Promise<void> {
-  if (sectionMounted(SOURCE)) return;
   const race = useRaceStore.getState();
+  // (A panel out of sight, `SourceInWaiting`, is none to pick in.)
   if (!['heat', 'match', 'vehicle'].includes(race.tab)) race.setTab('heat');
+  else if (sectionMounted(SOURCE)) return;
   // Until it is drawn (a tab puts its panels up over some frames); 5 s at most.
   for (let i = 0; i < 100 && !sectionMounted(SOURCE); i++) await new Promise((r) => setTimeout(r, 50));
 }

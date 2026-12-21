@@ -83,6 +83,7 @@ import { VolumePanel } from './ui/panels/VolumePanel';
 import { InsightsPanel } from './ui/insights/InsightsPanel';
 import { SuspicionPanel } from './ui/suspicion/SuspicionPanel';
 import { PathPanel } from './ui/panels/PathPanel';
+import { SourceInWaiting } from './ui/panels/SourceInWaiting';
 import { SourcePanel } from './ui/panels/SourcePanel';
 import { SlicePanel } from './ui/panels/SlicePanel';
 import { SplitPanel } from './ui/panels/SplitPanel';
@@ -409,6 +410,8 @@ export function App() {
           <UpdateBanner />
           <AppUpdateBanner />
           <WorkspaceBar />
+          {/* The host's data loads on the tabs without a data panel too. */}
+          {(raceTab || planTab || globeTab) && <SourceInWaiting />}
 
           {globeTab ? (
             <GlobePanel />

@@ -1,7 +1,7 @@
 /**
  * The host's room: what the host has on screen that every member needs too -
  * the map, the game's unit catalogue and model pack, the cars of the host's
- * laps, the figures of its figure pack, the host's data - and what of it the host shares. The host's viewer keeps it in a document only
+ * laps and the laps, the figures of its figure pack, the host's data - and what of it the host shares. The host's viewer keeps it in a document only
  * the host may write (`host-room`, native/crates/session/src/roles.rs), so
  * every member follows it live:
  *
@@ -26,6 +26,7 @@ import { useStore } from '../state/store';
 import { inCache, itemBytes, loadHostData, loadShared, refreshShareIndex, useShareIndex, type CatalogEntry, type PackListing, type ShareIndex, type ShareKind, type SharedItem } from './assets';
 import { loadedData } from './dataRefs';
 import { dataKey, dataName, publishedData, type DataProgress } from './dataShare';
+import { lapsBytes, lapsTag, loadPublishedLaps, publishedLaps } from './lapShare';
 import { sameLevel } from './levelRequest';
 import { setMyLacks, useLacks } from './lacks';
 import { carNeedsOf, dataUnitNames, knownUnits, modelNeedsOf, neededByNames, packListingOf, unitsBytes } from './neededModels';
@@ -35,7 +36,7 @@ import { useSessionStore } from './store';
 
 export const ROOM_DOC = 'host-room';
 
-export type NeedKind = 'level' | 'catalog' | 'model-pack' | 'cars' | 'figure-pack' | 'data';
+export type NeedKind = 'level' | 'catalog' | 'model-pack' | 'cars' | 'figure-pack' | 'data' | 'laps';
 
 /** A pack of bodies - a game's unit models, its cars, the figure pack - of which only those the session needs are shared. */
 export const isBodies = (kind: string): kind is 'model-pack' | 'cars' | 'figure-pack' => kind === 'model-pack' || kind === 'cars' || kind === 'figure-pack';
@@ -52,14 +53,16 @@ export interface Need {
   files?: number;
   /** A pack of bodies: how many of its models, cars or figures the session needs (the loaded data's, and those shared already). */
   units?: number;
+  /** The host's laps: which they are (`lapsTag`); how many is `units`. */
+  tag?: string;
 }
 
 /** A shared item that answers a need: what a member fetches. */
 export interface Offer {
-  /** The shared item's id (`data`: the host's published data). */
+  /** The shared item's id (`data`: the host's published data, `laps`: its laps). */
   id: string;
   need: string;
-  kind: ShareKind | 'data';
+  kind: ShareKind | 'data' | 'laps';
   name: string;
   game: string;
   size: number;
@@ -117,8 +120,8 @@ function readRoom(v: unknown): RoomState {
   const str = (x: unknown) => (typeof x === 'string' ? x : '');
   const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : 0);
   const needs = (Array.isArray(o.needs) ? o.needs : [])
-    .filter((n) => n && typeof n.id === 'string' && ['level', 'catalog', 'model-pack', 'cars', 'figure-pack', 'data'].includes(n.kind))
-    .map((n) => ({ id: n.id, kind: n.kind, name: str(n.name), game: str(n.game), size: num(n.size), ...(num(n.files) > 1 ? { files: num(n.files) } : {}), ...(num(n.units) > 0 ? { units: num(n.units) } : {}) }));
+    .filter((n) => n && typeof n.id === 'string' && ['level', 'catalog', 'model-pack', 'cars', 'figure-pack', 'data', 'laps'].includes(n.kind))
+    .map((n) => ({ id: n.id, kind: n.kind, name: str(n.name), game: str(n.game), size: num(n.size), ...(num(n.files) > 1 ? { files: num(n.files) } : {}), ...(num(n.units) > 0 ? { units: num(n.units) } : {}), ...(/^[\w-]{1,40}$/.test(str(n.tag)) ? { tag: str(n.tag) } : {}) }));
   const offers = (Array.isArray(o.offers) ? o.offers : [])
     .filter((x) => x && typeof x.id === 'string' && typeof x.need === 'string' && /^[0-9a-f]{64}$/.test(str(x.manifest)))
     .map((x) => ({
@@ -148,9 +151,12 @@ export function dataNeedId(picked: Parameters<typeof dataKey>[0]): string {
 export function needId(kind: NeedKind, key: string): string {
   let h = 2166136261;
   for (const c of `${kind}|${key.toLowerCase()}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
-  const pre = { level: 'lv', catalog: 'ct', 'model-pack': 'mp', cars: 'cr', 'figure-pack': 'fg', data: 'dt' }[kind];
+  const pre = { level: 'lv', catalog: 'ct', 'model-pack': 'mp', cars: 'cr', 'figure-pack': 'fg', data: 'dt', laps: 'lp' }[kind];
   return `${pre}${h.toString(36)}`;
 }
+
+/** The one need for the host's laps. */
+export const LAPS_NEED = needId('laps', 'laps');
 
 // ------------------------------------------------------------ the host
 
@@ -329,6 +335,12 @@ export function hostRoom(): RoomState {
     const size = picked.reduce((n, p) => n + p.file.size, 0);
     needs.push({ id: dataNeedId(picked), kind: 'data', name: dataName(picked), game: '', size, ...(picked.length > 1 ? { files: picked.length } : {}) });
   }
+  // The loaded laps, all as one need whichever they are: a member that took them takes the next ones too.
+  if (race.laps.length) {
+    const track = race.laps.find((l) => l.track)?.track;
+    const g = race.laps[0].game;
+    needs.push({ id: LAPS_NEED, kind: 'laps', name: track ?? gameName(g) ?? g, game: g, size: lapsBytes(race.laps), units: race.laps.length, tag: lapsTag(race.laps) });
+  }
   // What is shared already, by the need it answers.
   const offers: Offer[] = [];
   for (const s of index?.shared ?? []) {
@@ -359,6 +371,11 @@ export function hostRoom(): RoomState {
     else if (!dataNeed.files && ds.name === dataNeed.name && ds.hash !== pub?.manifest)
       offers.push({ id: 'data', need: dataNeed.id, kind: 'data', name: ds.name, game: '', size: ds.size, files: 1, manifest: ds.hash });
   }
+  // The laps on screen, as shared; others (one more loaded since) are the host's to share first.
+  const lapNeed = needs.find((n) => n.kind === 'laps');
+  const laps = publishedLaps();
+  if (lapNeed && laps && laps.tag === lapNeed.tag)
+    offers.push({ id: 'laps', need: lapNeed.id, kind: 'laps', name: lapNeed.name, game: lapNeed.game, size: laps.size, files: laps.files, manifest: laps.manifest, units: lapNeed.units });
   const models = { models: sel.modelChoice, modelsGame: sel.dataGame || OTHER_DATA };
   const standIns = [...new Set([...modelNeeds.standIns, ...carNeeds.standIns])].slice(0, STAND_INS_MAX).map((x) => x.slice(0, 80));
   return { level: needs.find((n) => n.kind === 'level')?.id ?? '', needs, offers, ...models, ...(standIns.length ? { standIns } : {}) };
@@ -402,8 +419,8 @@ export function unsharedLacks(): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const n of doc.needs) {
     if (offerCovers(doc.offers.find((o) => o.need === n.id), n)) continue;
-    // Only what the host can share (a catalogue item, or its loaded data).
-    if (n.kind !== 'data' && !sources.has(n.id)) continue;
+    // Only what the host can share (a catalogue item, or its loaded data and laps).
+    if (n.kind !== 'data' && n.kind !== 'laps' && !sources.has(n.id)) continue;
     const names = members.filter((m) => m.connected && (by[m.id] ?? []).includes(n.id)).map((m) => m.name);
     if (names.length) out.set(n.id, names);
   }
@@ -432,7 +449,7 @@ export function updateHostAsk(): void {
     if (useHostAsk.getState().ask) useHostAsk.setState({ ask: null });
     return;
   }
-  const key = `${needs.map((n) => n.id).join(',')}|${members.join(',')}`;
+  const key = `${needs.map((n) => (n.tag ? `${n.id}:${n.tag}` : n.id)).join(',')}|${members.join(',')}`;
   const s = useHostAsk.getState();
   if (s.declined.has(key) || s.ask?.key === key) return;
   useHostAsk.setState({ ask: { needs, members, key, who: Object.fromEntries(lacks) } });
@@ -471,6 +488,8 @@ const installed = new Set<string>();
 const acceptedNeeds = new Set<string>();
 /** Offers the member said Yes to and that are still to come (by manifest): on their way, never asked about again. */
 const accepting = new Set<string>();
+/** The host's laps taken last (their list's hash): laps the member loads over them stay, the host's next ones come. */
+let lapsTaken = '';
 
 export function resetMemberRoom(): void {
   hostAdopted.clear();
@@ -479,6 +498,7 @@ export function resetMemberRoom(): void {
   installed.clear();
   acceptedNeeds.clear();
   accepting.clear();
+  lapsTaken = '';
   useMemberRoom.setState({ status: {}, ask: [], declined: new Set(), progress: null, error: null });
   setMyLacks([]);
   setHostModelChoice(null);
@@ -590,6 +610,12 @@ async function checkOnce(): Promise<void> {
     let own = false;
     if (n.kind === 'level') have = haveLevel(n);
     else if (n.kind === 'data') have = haveData(n);
+    else if (n.kind === 'laps') {
+      const mine = useRaceStore.getState().laps;
+      have = lapsTag(mine) === n.tag || (!!offer && lapsTaken === offer.manifest);
+      // The host's next laps, once taken: by itself. From this browser's cache too, over no laps of the member's own.
+      if (!have && offer && (acceptedNeeds.has(n.id) || (!mine.length && (await inCache(offerItem(offer)))))) have = await loadOffer(offer).catch(() => false);
+    }
     else if (isBodies(n.kind) && offer) {
       // A pack shared in part: this share of it, or the member's own copy of the pack.
       own = await ownPack(n);
@@ -603,7 +629,7 @@ async function checkOnce(): Promise<void> {
       have = await localLevel(n);
     }
     // A map loaded before and replaced since (the host went to another one and back) is loaded again from the cache.
-    if (!have && offer && (n.kind === 'level' || !installed.has(offer.manifest)) && offer.kind !== 'data' && (await inCache(offerItem(offer)))) {
+    if (!have && offer && (n.kind === 'level' || !installed.has(offer.manifest)) && offer.kind !== 'data' && offer.kind !== 'laps' && (await inCache(offerItem(offer)))) {
       // Fetched in this browser before (checked again by hash): loaded at once, nothing to ask.
       have = await loadOffer(offer);
     }
@@ -636,6 +662,9 @@ async function loadOffer(o: Offer): Promise<boolean> {
   try {
     if (o.kind === 'data') {
       await loadHostData({ name: o.name, hash: o.manifest }, (p) => useMemberRoom.setState({ progress: { ...p, name: o.name } }));
+    } else if (o.kind === 'laps') {
+      await loadPublishedLaps(o.manifest, (p) => useMemberRoom.setState({ progress: { ...p, name: o.name } }));
+      lapsTaken = o.manifest;
     } else {
       await loadShared(offerItem(o), (done, all) => useMemberRoom.setState({ progress: { done, all, name: o.name } }));
     }

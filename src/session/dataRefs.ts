@@ -87,13 +87,25 @@ export function compareData(want: DataRef[]): { have: DataRef[]; missing: DataRe
  * Files for the data panel to take as picked (the host's data, a packed
  * session file's, the start screen's picker or a drop on the view). `picked`
  * keeps the paths under a picked or dropped folder, which say what the files are.
+ * `taken`: the hand-over a panel has taken (one that loads by itself: begun to load). Until then a panel that comes up
+ * later takes it, and a tab without one keeps one out of sight for it (`SourceInWaiting`, App.tsx).
  */
-export const useDataHandoff = create<{ files: File[] | null; picked: PickedFile[] | null; nonce: number; load: boolean }>(() => ({
+export const useDataHandoff = create<{ files: File[] | null; picked: PickedFile[] | null; nonce: number; load: boolean; taken: number }>(() => ({
   files: null,
   picked: null,
   nonce: 0,
   load: false,
+  taken: 0,
 }));
+
+/** The hand-over is a panel's now. */
+export function dataTaken(): void {
+  const s = useDataHandoff.getState();
+  if (s.taken !== s.nonce) useDataHandoff.setState({ taken: s.nonce });
+}
+
+/** Files handed over to be loaded by themselves that no data panel has begun to load. */
+export const dataWaiting = (s: ReturnType<typeof useDataHandoff.getState>): boolean => s.load && !!s.files?.length && s.taken !== s.nonce;
 
 /** `load`: the panel loads them by itself once it has read them (a session file's data), instead of waiting for Load. */
 export function handData(files: File[], load = false): void {

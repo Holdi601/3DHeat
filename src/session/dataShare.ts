@@ -35,7 +35,8 @@ export interface DataManifestFile {
 export interface DataManifest {
   format: '3dheat-share';
   version: 1;
-  kind: 'data';
+  /** The host's pick, or its loaded laps (`lapShare.ts`). */
+  kind: 'data' | 'laps';
   name: string;
   files: DataManifestFile[];
 }
@@ -86,7 +87,7 @@ export function safePath(p: string, fallback: string): string {
 }
 
 /** The list of a host's data, or null when `buf` is not one (a single file a server was started with). */
-export function readDataManifest(buf: ArrayBuffer): DataManifest | null {
+export function readDataManifest(buf: ArrayBuffer, kind: DataManifest['kind'] = 'data'): DataManifest | null {
   if (buf.byteLength > 16 << 20 || buf.byteLength < 2) return null;
   const head = new Uint8Array(buf, 0, 1)[0];
   if (head !== 0x7b) return null;
@@ -96,19 +97,19 @@ export function readDataManifest(buf: ArrayBuffer): DataManifest | null {
   } catch {
     return null;
   }
-  if (!o || o.format !== '3dheat-share' || o.kind !== 'data' || !Array.isArray(o.files) || !o.files.length) return null;
+  if (!o || o.format !== '3dheat-share' || o.kind !== kind || !Array.isArray(o.files) || !o.files.length) return null;
   const files: DataManifestFile[] = [];
   for (const f of o.files) {
     if (!f || typeof f.hash !== 'string' || !HEX64.test(f.hash) || typeof f.size !== 'number' || !(f.size >= 0) || typeof f.path !== 'string') return null;
     files.push({ path: safePath(f.path, `file-${files.length + 1}`), hash: f.hash, size: Math.floor(f.size) });
   }
-  return { format: '3dheat-share', version: 1, kind: 'data', name: typeof o.name === 'string' ? o.name.slice(0, 200) : '', files };
+  return { format: '3dheat-share', version: 1, kind, name: typeof o.name === 'string' ? o.name.slice(0, 200) : '', files };
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Runs `work` over `items`, `n` at a time. */
-async function pool<T>(items: readonly T[], n: number, work: (item: T, i: number) => Promise<void>): Promise<void> {
+export async function pool<T>(items: readonly T[], n: number, work: (item: T, i: number) => Promise<void>): Promise<void> {
   let next = 0;
   await Promise.all(
     Array.from({ length: Math.min(n, items.length) }, async () => {
@@ -136,7 +137,7 @@ export function publishedData(): typeof last {
 /** Files uploaded already, by the server they went to: not sent again while that server still has them. */
 const uploaded = new WeakMap<File, { server: string; hash: string; size: number }>();
 
-async function stillThere(hash: string): Promise<boolean> {
+export async function stillThere(hash: string): Promise<boolean> {
   try {
     const res = await fetch(`${base()}/a/${hash}`, { method: 'HEAD', headers: { Authorization: `Bearer ${session.token()}` } });
     return res.ok;
@@ -162,7 +163,7 @@ async function upload(body: Blob, name: string): Promise<{ hash: string; size: n
   }
 }
 
-/** The host publishes one blob by its hash (a live session's snapshot, `liveFeed.ts`). */
+/** The host publishes one blob by its hash (a live session's snapshot, `liveFeed.ts`; a part of its laps, `lapShare.ts`). */
 export function publishBlob(body: Blob, name: string): Promise<{ hash: string; size: number }> {
   return upload(body, name);
 }
@@ -334,8 +335,18 @@ export async function loadPublishedData(d: { name: string; hash: string }, onPro
     handData([new File([head], d.name)], true);
     return;
   }
-  const total = manifest.files.reduce((n, f) => n + f.size, 0);
-  const progress: DataProgress = { done: 0, all: manifest.files.length, bytes: 0, total };
+  const blobs = await fetchFiles(manifest.files, onProgress);
+  const out = blobs.map((blob, i): PickedFile => {
+    const path = manifest.files[i].path;
+    return { file: new File([blob], path.split('/').pop() || `file-${i + 1}`), relativePath: path };
+  });
+  handPicked(out, true);
+}
+
+/** Every file of a list, three at a time, each going on after a drop and checked; in the list's order. */
+export async function fetchFiles(files: readonly { hash: string; size: number }[], onProgress?: (p: DataProgress) => void): Promise<Blob[]> {
+  const total = files.reduce((n, f) => n + f.size, 0);
+  const progress: DataProgress = { done: 0, all: files.length, bytes: 0, total };
   let lastShown = 0;
   const show = (force = false) => {
     const now = Date.now();
@@ -345,10 +356,10 @@ export async function loadPublishedData(d: { name: string; hash: string }, onPro
   };
   show(true);
   let dropped = 0;
-  const out: PickedFile[] = new Array(manifest.files.length);
+  const out: Blob[] = new Array(files.length);
   // One file that cannot be had stops the others: nothing more is fetched or shown.
   const stop = new AbortController();
-  await pool(manifest.files, 3, async (f, i) => {
+  await pool(files, 3, async (f, i) => {
     if (stop.signal.aborted) return;
     let mine = false;
     const blob = await fetchResumable(
@@ -374,10 +385,9 @@ export async function loadPublishedData(d: { name: string; hash: string }, onPro
       dropped--;
       progress.retrying = dropped > 0;
     }
-    const leaf = f.path.split('/').pop() || `file-${i + 1}`;
-    out[i] = { file: new File([blob], leaf), relativePath: f.path };
+    out[i] = blob;
     progress.done++;
     if (!stop.signal.aborted) show(true);
   });
-  handPicked(out, true);
+  return out;
 }

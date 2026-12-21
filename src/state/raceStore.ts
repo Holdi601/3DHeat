@@ -116,6 +116,13 @@ export interface RaceState {
   carPacks: CarPack[];
   setCarPacks: (packs: CarPack[]) => void;
   addLaps: (laps: LapTrace[]) => void;
+  /**
+   * These laps in place of those loaded, under their own ids: the session's host's (`session/lapShare.ts`). What the
+   * session said of them before they came - the reference, the focus, which are hidden - holds.
+   */
+  setLaps: (laps: LapTrace[]) => void;
+  /** What the session's others look at (`session/viewSlices.ts`), in one change; the analysis follows a new reference. */
+  followRace: (p: { view: RaceView; hidden: Record<string, boolean>; referenceId: string | null; focusId: string | null; selected: number | null; replay: Pick<RaceReplay, 'mode' | 'anchorS' | 'loop'> }) => void;
   removeLap: (id: string) => void;
   clearLaps: () => void;
   toggleLap: (id: string) => void;
@@ -225,6 +232,13 @@ export const useRaceStore = create<RaceState>((set, get) => ({
   setCarPacks: (carPacks) => set({ carPacks }),
   addLaps: (added) => {
     const s = get();
+    // Laps of the session's host carry the ids they have there: one loaded here after them takes another.
+    const taken = new Set(s.laps.map((l) => l.id));
+    for (const lap of added) {
+      const id = lap.id;
+      for (let k = 2; taken.has(lap.id); k++) lap.id = `${id}-${k}`;
+      taken.add(lap.id);
+    }
     const laps = [...s.laps, ...added];
     for (const lap of laps) lap.label = labelFor(lap, laps);
     const derived = derive(laps, s.referenceId, s.focusId, s.replay);
@@ -243,6 +257,41 @@ export const useRaceStore = create<RaceState>((set, get) => ({
       courses: null,
       mass: { ...s.mass, segment: null },
       ...derived,
+    });
+  },
+  setLaps: (laps) => {
+    const s = get();
+    for (const lap of laps) lap.label = labelFor(lap, laps);
+    const has = (id: string | null) => (id !== null && laps.some((l) => l.id === id) ? id : null);
+    const referenceId = has(s.referenceId);
+    const derived = derive(laps, referenceId, has(s.focusId), s.replay);
+    const keep = laps.length > SHOW_ALL_UP_TO ? shown(laps, derived.analysis, derived.focusId) : null;
+    set({
+      laps,
+      hidden: Object.fromEntries(laps.map((l) => [l.id, s.hidden[l.id] ?? (keep ? !keep.has(l.id) : false)])),
+      referenceId,
+      selected: referenceId === s.referenceId ? s.selected : null,
+      follow: has(s.follow),
+      courses: null,
+      mass: { ...s.mass, segment: null },
+      ...derived,
+    });
+  },
+  followRace: (p) => {
+    const s = get();
+    const replay = { ...s.replay, ...p.replay };
+    const again = p.referenceId !== s.referenceId;
+    const moved = again || replay.mode !== s.replay.mode || replay.anchorS !== s.replay.anchorS;
+    const derived = again ? derive(s.laps, p.referenceId, p.focusId, replay) : null;
+    set({
+      ...derived,
+      ...(!again && moved && s.analysis ? { offsets: replayOffsets(s.analysis.alignment, replay.mode, replay.anchorS) } : {}),
+      view: p.view,
+      hidden: p.hidden,
+      referenceId: p.referenceId,
+      focusId: p.focusId,
+      selected: p.selected,
+      replay,
     });
   },
   removeLap: (id) => {

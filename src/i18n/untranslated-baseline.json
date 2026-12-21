@@ -2854,6 +2854,8 @@
     "session.share.confidentialWarn": "be bg bs ca cs da el et fi ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "session.share.shareConfidential": "be bg bs ca cs da el et fi ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "session.share.confidentialMember": "be bg bs ca cs da el et fi ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
+    "session.share.laps": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
+    "session.room.kind.laps": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "session.sync.camera": "cs fi fr ga hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "session.video.hardware": "da it nl pt ro",
     "session.video.software": "da it nl pt ro",

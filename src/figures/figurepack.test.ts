@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { ALIASES, CATALOG, FIGURES } from './catalog';
-import { installFigurePack, installFigurePackIndex, loadPackFigures, PACK_FETCHES_AT_ONCE, setPackDataRoom, packFigureFailure, packFigureLoaded, removeFigurePack, type FigurePack } from './figurepack';
+import { installFigurePack, installFigurePackIndex, loadPackFigures, PACK_FETCHES_AT_ONCE, setPackDataRoom, packFigureData, packFigureFailure, packFigureLoaded, removeFigurePack, type FigurePack } from './figurepack';
 import { decodePackFigure, encodePackFigure, lodWords } from './figurepackBin';
 import { figureForName } from './match';
 import type { MeshFigureData } from './meshfig';
@@ -97,6 +97,23 @@ describe('the local figure pack', () => {
     expect(CATALOG[name].build().triangles).toBe(before);
     expect(CATALOG[variant]).toBeUndefined();
     expect(packFigureLoaded(name)).toBe(false);
+  });
+
+  it("takes a figure as the app's window server sends it: the pack file's JSON, packed here", async () => {
+    const name = 'tiger-i-e';
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify(boxFigure()), { status: 200, headers: { 'content-type': 'application/json' } }));
+    try {
+      installFigurePackIndex(CATALOG, { version: 1, figures: { [name]: 'a1' } }, FIGURES, ALIASES);
+      await loadPackFigures([name]);
+      expect(packFigureLoaded(name)).toBe(true);
+      expect(CATALOG[name].build().triangles).toBe(12);
+      // The same words as the development server's binary form gives.
+      const same = decodePackFigure(encodePackFigure(boxFigure()))!;
+      expect(packFigureData(name)!.lods.map((l) => Array.from(lodWords(l)))).toEqual(same.lods.map((l) => Array.from(lodWords(l))));
+    } finally {
+      removeFigurePack(CATALOG, FIGURES);
+      vi.unstubAllGlobals();
+    }
   });
 
   it('fetches a few models at a time, says which failures are worth another try, and fetches those again', async () => {
