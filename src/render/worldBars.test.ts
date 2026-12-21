@@ -189,6 +189,28 @@ describe('bars as a world heat kind', () => {
     expect(many.draw.gridKey).toBe(few.draw.gridKey);
     expect(many.draw.grid).toBe(few.draw.grid);
   });
+  // 2026-12-21: a match built within one frame was never metered again at a new width or shape.
+  it('another width or shape asks for its exposure, built in one frame or in several; another window does not', () => {
+    for (const rowsPerFrame of [1 << 20, 4096]) {
+      const f = new WorldHeatFrames();
+      /** Frames until nothing is left to build; how many of them asked for the exposure. */
+      const asks = (over: Partial<WorldFrameInput>) => {
+        let n = 0;
+        for (let k = 0; k < 50; k++) {
+          const w = f.frame(input('bars', { rowHi: 20_000, rowsPerFrame: () => rowsPerFrame, now: k * 1000, ...over }), () => []);
+          if (w.firstReady) n++;
+          if (!w.busy) break;
+        }
+        return n;
+      };
+      const square = { style: 'columns', height: 1, sharpness: 2, ground: null } as const;
+      expect(asks({})).toBe(1);
+      expect(asks({ radius: 10 })).toBe(1);
+      expect(asks({ radius: 2 })).toBe(1);
+      expect(asks({ radius: 2, bars: square })).toBe(1);
+      expect(asks({ radius: 2, bars: square, rowLo: 5000, windowKey: 'later' })).toBe(0);
+    }
+  });
 });
 
 describe('the bar lattice is fixed in the world (2026-12-20)', () => {

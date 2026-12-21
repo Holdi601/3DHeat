@@ -1192,6 +1192,11 @@ export class GpuWorldHeat {
     return this.barsShown ? (this.bars?.meter ?? null) : this.meter;
   }
 
+  /** The meter holds the bars, one a texel: their tallest counts (`peaksOf`). */
+  get meterIsBars(): boolean {
+    return this.cloudShown && this.barsShown;
+  }
+
   private noHalo: GPUTexture | null = null;
 
   /** The cloud over the picture, in the composite pass. */

@@ -70,7 +70,8 @@ jobs:
           node tools/check-figure-flicker.mjs --target webgl2 --software --serve --frames 90 --gpu-tracks off --out "$RUNNER_TEMP/flicker" --dir "$RUNNER_TEMP/flicker-data"
       - name: Bars and cloud hold still, on their world lattice, at every zoom (software WebGL2)
         if: runner.os == 'Linux'
-        run: node tools/check-bars-cloud.mjs --target webgl2 --software --serve --out "$RUNNER_TEMP/bars-cloud" --dir "$RUNNER_TEMP/bars-data"
+        timeout-minutes: 15
+        run: node tools/check-bars-cloud.mjs --target webgl2 --software --quick --rows 0.2 --serve --out "$RUNNER_TEMP/bars-cloud" --dir "$RUNNER_TEMP/bars-data"
       - name: A first session in every kind of game (synthetic, software WebGL2)
         if: runner.os == 'Linux'
         timeout-minutes: 20

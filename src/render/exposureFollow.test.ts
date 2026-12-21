@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BARS_DEAD_BAND } from './exposure';
 import { ExposureFollower } from './exposureFollow';
 
 /** Run frames until a reading is due; the frame count it took, and the generation. */
@@ -65,5 +66,53 @@ describe('auto-exposure that follows the view', () => {
     f.propose(g, 1000, 10, 0);
     f.frame(false, false);
     expect(f.value(100)).toBeNull();
+  });
+
+  it('meters again once the rows counted leave the dead band, with the camera still', () => {
+    // Half a minute of a match, then all of it: 15 times the heat on the old scale was one white blob.
+    const f = new ExposureFollower({ settleFrames: 3 });
+    for (let i = 0; i < 20; i++) expect(f.frame(false, true, 30_000)).toBeNull();
+    const due = [];
+    for (let i = 0; i < 20; i++) due.push(f.frame(false, true, 450_000));
+    expect(due.filter((g) => g !== null)).toHaveLength(1);
+    expect(f.propose(due.find((g) => g !== null)!, 100, 1500, 0)).toBe(true);
+    // A few per cent more or less, a sliding window's: nothing.
+    for (let i = 0; i < 50; i++) expect(f.frame(false, true, 450_000 * (1 + 0.1 * Math.sin(i)))).toBeNull();
+  });
+
+  it('keeps up with a match played from its start, a reading for each third more', () => {
+    const f = new ExposureFollower({ settleFrames: 3 });
+    let readings = 0;
+    let shown = 1;
+    let worst = 1;
+    for (let i = 0; i < 6000; i++) {
+      const rows = 100 + i * 80;
+      const g = f.frame(false, true, rows);
+      if (g !== null) {
+        readings++;
+        f.propose(g, shown, rows, i * 16);
+      }
+      shown = f.value(i * 16) ?? shown;
+      if (i > 600) worst = Math.max(worst, rows / shown);
+    }
+    expect(readings).toBeLessThan(40);
+    // The whole time within two of the dead bands of the heat there is.
+    expect(worst).toBeLessThan(1.35 * 1.35);
+  });
+
+  it('leaves the rows alone while the scale is locked, and starts from them when unlocked', () => {
+    const f = new ExposureFollower({ settleFrames: 1 });
+    f.frame(false, true, 1000);
+    f.frame(false, false, 1000);
+    for (let i = 0; i < 5; i++) expect(f.frame(false, true, 90_000)).toBeNull();
+  });
+
+  it('takes a small change of a reading that does not vary with the view (bars)', () => {
+    const f = new ExposureFollower({ settleFrames: 1 });
+    f.frame(true, true);
+    const g = f.frame(false, true)!;
+    expect(f.propose(g, 100, 130, 0)).toBe(false);
+    expect(f.propose(g, 100, 100.5, 0, BARS_DEAD_BAND)).toBe(false);
+    expect(f.propose(g, 100, 130, 0, BARS_DEAD_BAND)).toBe(true);
   });
 });

@@ -39,6 +39,12 @@ export interface ExposureOptions {
   target?: number;
   /** Values at or below this count as empty rather than faintly lit. */
   epsilon?: number;
+  /**
+   * Values below this share of the reference are too faint to see and are left out of the percentile. A sprite's tail
+   * lights pixels nobody sees: a small dense battle in a wide view was a fiftieth of what was "lit", so all of it
+   * lay past the percentile, one white blob (War Thunder, 2026-12-21).
+   */
+  visible?: number;
 }
 
 export const DEFAULT_EXPOSURE: Required<ExposureOptions> = {
@@ -47,6 +53,7 @@ export const DEFAULT_EXPOSURE: Required<ExposureOptions> = {
   // rather than being where most of the data already sits.
   target: 0.85,
   epsilon: 1e-4,
+  visible: 0.02,
 };
 
 /**
@@ -60,7 +67,39 @@ export const BARS_EXPOSURE: Required<ExposureOptions> = {
   percentile: 1,
   target: 1,
   epsilon: 1e-4,
+  visible: 0,
 };
+
+/** A new bars reading this near the scale's top (a factor) leaves it: see `ExposureFollower.propose`. */
+export const BARS_DEAD_BAND = 1.02;
+
+/**
+ * `src` cut to `max` samples at most, each the largest of its stretch: the bars' meter, whose top is the tallest
+ * bar. Every n-th sample alone left the tallest out on a grid of more bars than samples, and the bars past the
+ * scale's top stood equally tall.
+ */
+export function peaksOf(src: ArrayLike<number>, max: number, width = src.length, pitch = width): Float32Array {
+  const rows = Math.ceil(src.length / pitch);
+  const texels = width * rows;
+  const stride = Math.max(1, Math.ceil(texels / Math.max(1, max)));
+  const out = new Float32Array(Math.ceil(texels / stride));
+  let at = 0;
+  let left = stride;
+  let peak = 0;
+  for (let y = 0; y < rows; y++) {
+    for (let i = y * pitch, end = Math.min(i + width, src.length); i < end; i++) {
+      const v = Math.abs(src[i]);
+      if (v > peak && v < Infinity) peak = v;
+      if (--left === 0) {
+        out[at++] = peak;
+        peak = 0;
+        left = stride;
+      }
+    }
+  }
+  if (at < out.length) out[at] = peak;
+  return out;
+}
 
 /**
  * Choose a saturation point from a sample of the accumulated field.
@@ -72,7 +111,7 @@ export function autoExposure(
   samples: Float32Array | null,
   opts: ExposureOptions = {},
 ): ExposureResult {
-  const { percentile, target, epsilon } = { ...DEFAULT_EXPOSURE, ...opts };
+  const { percentile, target, epsilon, visible } = { ...DEFAULT_EXPOSURE, ...opts };
   if (!samples || samples.length === 0) {
     return { saturation: null, coverage: 0, reference: 0, lit: 0 };
   }
@@ -90,8 +129,16 @@ export function autoExposure(
   }
 
   lit.sort((a, b) => a - b);
-  const idx = Math.min(lit.length - 1, Math.max(0, Math.floor(percentile * lit.length)));
-  const reference = lit[idx];
+  // The percentile of what is seen on the scale it gives: a higher reference hides more of the faint, which moves it up
+  // again, until nothing changes (it only ever rises, a few steps on real fields).
+  let from = 0;
+  let reference = 0;
+  for (let k = 0; k < 32; k++) {
+    const r = lit[Math.min(lit.length - 1, Math.max(0, from + Math.floor(percentile * (lit.length - from))))];
+    if (!(r > reference)) break;
+    reference = r;
+    while (from < lit.length && lit[from] < visible * reference) from++;
+  }
   if (!(reference > 0)) {
     return { saturation: null, coverage, reference: 0, lit: lit.length };
   }

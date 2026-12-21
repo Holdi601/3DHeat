@@ -1426,6 +1426,9 @@ export class NativeRenderer implements Renderer {
    */
   private worldWasReady = false;
   private worldMeterWanted = false;
+  /** The grid and fold of the last field published (`WorldHeatFrames`' own test for `firstReady`). */
+  private worldMeterKey = '';
+  private worldMeterFold: WorldHeatDraw['fold'] | null = null;
   private worldMeterSeq: number | null = null;
   private worldShownCount = 0;
   /** The last packet that let the grid go: a field the viewport said it showed before it drew that one is gone. */
@@ -1438,6 +1441,7 @@ export class NativeRenderer implements Renderer {
     if (!d) {
       this.worldOwed = null;
       this.worldWasReady = false;
+      this.worldMeterKey = '';
       const release = this.worldReleaseOwed;
       if (release) {
         w.open(SECTION.worldHeat);
@@ -1449,7 +1453,12 @@ export class NativeRenderer implements Renderer {
     // Asked for again before the release went: the grid stays.
     this.worldReleaseOwed = false;
     // The first field of these settings (`WorldFrame.firstReady`): metered once its packet's field is shown.
-    if (d.ready && !this.worldWasReady) this.worldMeterWanted = true;
+    // A small match's is built and published in one step, ready before and after: its grid says it is another one.
+    if (d.ready && (!this.worldWasReady || (d.publish && (d.gridKey !== this.worldMeterKey || d.fold !== this.worldMeterFold)))) this.worldMeterWanted = true;
+    if (d.publish) {
+      this.worldMeterKey = d.gridKey;
+      this.worldMeterFold = d.fold;
+    }
     this.worldWasReady = d.ready;
     if (d.gridKey !== this.worldGridKey) {
       this.worldGridKey = d.gridKey;

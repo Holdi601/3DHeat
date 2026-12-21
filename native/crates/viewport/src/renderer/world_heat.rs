@@ -627,6 +627,11 @@ impl WorldHeat {
         Some((pipes.blit.clone(), g))
     }
 
+    /// The meter holds the bars, one a texel (`meter`).
+    pub(super) fn meter_is_bars(&self) -> bool {
+        self.cloud_shown && self.bars_shown
+    }
+
     /// The cloud's meter (the densest value along each ray), read for the exposure in place of the heat target.
     pub(super) fn meter(&self) -> Option<(&wgpu::Texture, (u32, u32))> {
         if !self.cloud_shown {

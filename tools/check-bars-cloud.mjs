@@ -1,10 +1,13 @@
 /**
  * Bars and cloud gate: they stand still, stay on their lattice, keep their size at every zoom and do not drop frames.
  *
- * A synthetic match (`probe-capacity.mjs --write cs2 --rows 1`, a million rows) is shown as bars, then as a cloud, and
+ * A synthetic match (`probe-capacity.mjs --write cs2`, a million rows unless `--rows` says otherwise) is shown as bars, then as a cloud, and
  * every frame the renderer draws is read back (`captureFrame`: the native viewport's own picture in the app, the canvas
  * in a browser). Parts:
  *
+ *   follow    the exposure follow on, as users have it: every frame of a still camera after another shape, another width
+ *             and moves of the camera, bars and cloud - the scale may glide once, one way, and then nothing changes;
+ *             spots from a short time window to the whole match - the scale has to follow the heat there is
  *   flicker   a still camera, playback paused: consecutive frames must be the same (pixels that change)
  *   lattice   bars from straight above (a parallel view): every line between two bars lies on the bar lattice, which
  *             is fixed in the world (squares `w` apart, hexagons `w` across their flats, both anchored at the origin) -
@@ -19,16 +22,18 @@
  *             over one world rectangle from three zooms
  *   perf      frame times (p99, max) while the camera orbits, bars and cloud, against plain sprites on the same path
  *
- * The exposure is held (`followExposure` off): its glide when the camera comes to rest is the user's choice, and the
- * parts judge the geometry on one scale.
+ * All parts but `follow` hold the exposure (`followExposure` off): they judge the geometry on one scale.
  *
  *   node tools/check-bars-cloud.mjs --target app --exe <3dheat-app.exe> [--hidden | --at x,y]
  *   node tools/check-bars-cloud.mjs --target webgl2|webgpu [--url http://127.0.0.1:5273/ | --serve] [--software]
  *     --serve          starts its own dev server (port 5288) instead of --url (CI: `native.yml`)
+ *     --rows <millions>  rows of the synthetic match (default 1; CI 0.2)
+ *     --quick          fewer frames a part and an 800 x 450 picture (CI's software rendering)
  *     --dir <folder>   where the synthetic match is written (default: .bars-data beside the results)
  *     --out <folder>   results (bars-cloud.json, and with --shots the first frame of each part as PNG)
  *     --parts a,b      only these parts
  *     --style hexagons|columns   the bars' shape for the lattice parts (default both)
+ *     --break exposure the scale made to waver by 2 % a few times a second: `follow` must fail (proof that it sees it)
  *     --shots          write pictures
  *
  * Exit 0: every part passed; 1: a part failed (printed with its numbers); 2: the run could not judge (nothing drawn,
@@ -51,14 +56,18 @@ const has = (name) => process.argv.includes(`--${name}`);
 const TARGET = arg('target', 'app');
 const OUT = resolve(arg('out', 'bars-cloud-results'));
 const DIR = resolve(arg('dir', join(OUT, '..', '.bars-data')));
-const PARTS = String(arg('parts', 'flicker,lattice,motion,play,zoom,size,cloud,perf')).split(',');
+const PARTS = String(arg('parts', 'follow,flicker,lattice,motion,play,zoom,size,cloud,perf')).split(',');
 const STYLES = arg('style', 'both') === 'both' ? ['columns', 'hexagons'] : [arg('style', 'hexagons')];
 const SHOTS = has('shots');
 const HIDDEN = has('hidden');
 const SOFTWARE = has('software');
 const [AT_X, AT_Y] = String(arg('at', '0,0')).split(',').map((v) => Math.round(Number(v) || 0));
-const W = 1280;
-const H = 720;
+/** `--quick`: CI's software rendering on a few cores - fewer frames a part, a smaller picture, and `--rows` lighter. */
+const QUICK = has('quick');
+const W = QUICK ? 800 : 1280;
+const H = QUICK ? 450 : 720;
+/** Rows of the synthetic match, millions. */
+const MROWS = Number(arg('rows', '1'));
 const PORT = Number(arg('port', 9344));
 let URL = arg('url', 'http://127.0.0.1:5273/');
 const EXE = arg('exe', null);
@@ -66,6 +75,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** The thresholds a part must keep. */
 export const LIMITS = {
+  /**
+   * The exposure follow on, as users have it, a still camera (ms after the last change). The bars are metered over
+   * the whole grid, so a camera move alone never moves their scale; another shape or width, and the cloud, may glide
+   * once, one way, and then every frame is the same. Software renders a few frames a second and gets longer.
+   */
+  followMoveMs: 500,
+  followSettleMs: 2500,
+  followSettleSoftwareMs: 12000,
   /** Pixels that change between two frames of a still camera, at most. */
   flickerPixels: 0,
   /**
@@ -97,7 +114,7 @@ export const LIMITS = {
 
 // ---- the match
 
-const file = join(DIR, 'cap-cs2-1000000.parquet');
+const file = join(DIR, `cap-cs2-${Math.round(MROWS * 1e6)}.parquet`);
 const MAPPING = { x: 'x', y: 'y', z: 'z', time: 'time', personId: 'player', teamId: 'team', extra: [], onDemand: [] };
 
 // ---- the renderer (as check-figure-flicker.mjs)
@@ -206,7 +223,7 @@ async function load(page) {
  * The page's side: the scene set up, then a function a part. Everything that reads pictures runs here and sends
  * numbers back (and a few pictures with --shots).
  */
-async function setup() {
+async function setup(quick) {
   const eng = globalThis.__3dheat_engine;
   const useStore = globalThis.__heat3dNative ? await globalThis.__heat3dNative.store() : globalThis.__3dheat.useStore;
   const st = () => useStore.getState();
@@ -224,6 +241,7 @@ async function setup() {
   // flicker; HeatSettings.followExposure): every part judges the geometry on one scale.
   st().patchHeat({ followExposure: false });
   const T = {};
+  T.quick = quick;
   T.st = st;
   T.raf = raf;
   T.span = span;
@@ -322,6 +340,8 @@ async function setup() {
     const f = await T.frame();
     const i = ((f.height >> 1) * f.width + (f.width >> 1)) * 4;
     T.bg = [f.rgba[i], f.rgba[i + 1], f.rgba[i + 2]];
+    // The picture's own height: the view beside the panels is smaller than the window.
+    T.height = f.height;
   };
   T.isBar = (f, i) => {
     const a = f.rgba;
@@ -463,6 +483,76 @@ async function part([name, styles]) {
   const st = T.st;
   const out = {};
   const c = T.centre;
+  if (name === 'follow') {
+    // The scale as drawn, and the pixels that change from one frame to the next, from the moment of a change on.
+    const eng = globalThis.__3dheat_engine;
+    // `--quick` ends a watch early: nothing left to meter, glide or build, and ten frames in a row the same since.
+    const atRest = () => !(eng.autoExposePending > 0) && !eng.followMetering && eng.followDue === null && !(eng.follower.pending > 0) && !eng.follower.glide && !(eng.worldMeterAt > 0) && !eng.worldBusy;
+    const watch = async (ms) => {
+      const t0 = performance.now();
+      const rows = [];
+      let prev = await T.frame();
+      let same = 0;
+      while (performance.now() - t0 < ms && !(T.quick && rows.length > 14 && same >= 10)) {
+        const f = await T.frame();
+        rows.push([Math.round(performance.now() - t0), T.changed(prev, f), eng.shownSaturation]);
+        same = atRest() && rows[rows.length - 1][1] === 0 ? same + 1 : 0;
+        prev = f;
+      }
+      const moved = rows.filter((r) => r[1] !== 0);
+      const sat = rows.map((r) => r[2]);
+      let up = 0;
+      let down = 0;
+      for (let i = 1; i < sat.length; i++) {
+        if (sat[i] > sat[i - 1] * (1 + 1e-9)) up++;
+        else if (sat[i] < sat[i - 1] * (1 - 1e-9)) down++;
+      }
+      return { ms: Math.round(performance.now() - t0), frames: rows.length, lastChange: moved.length ? moved[moved.length - 1][0] : 0, worst: Math.max(0, ...rows.map((r) => r[1])), bad: rows.some((r) => r[1] < 0), from: sat[0], to: sat[sat.length - 1], up, down, rows: rows.filter((r) => r[1] !== 0).slice(0, 200) };
+    };
+    const ms = T.quick ? 15000 : 6000;
+    st().patchHeat({ followExposure: true, exposureLocked: false });
+    try {
+      for (const style of styles) {
+        T.bars(style, { barGlow: 0.9 });
+        T.oblique();
+        out[`${style} shape`] = { kind: 'change', ...(await watch(ms)) };
+        if (!(await T.ready('bars'))) return { error: 'bars never ready' };
+        for (const [i, v] of (T.quick ? [[60, -30, 0.5]] : [[60, -30, 0.5], [200, -55, 1.1]]).entries()) {
+          T.oblique(v[0], v[1], T.span * v[2]);
+          out[`${style} move ${i + 1}`] = { kind: 'move', ...(await watch(ms)) };
+        }
+        const w = T.width();
+        for (const k of T.quick ? [2] : [0.25, 2]) {
+          st().patchHeat({ barSize: w * k });
+          out[`${style} width x${k}`] = { kind: 'change', ...(await watch(ms)) };
+          if (T.quick) continue;
+          T.oblique(30 + 10 * k, -40, T.span * 0.8);
+          out[`${style} move after x${k}`] = { kind: 'move', ...(await watch(ms)) };
+        }
+        st().patchHeat({ barSize: w });
+        await T.ready('bars');
+      }
+      st().patchHeat({ display: 'volume' });
+      if (!(await T.ready('volume'))) return { error: 'cloud never ready' };
+      for (const [i, v] of (T.quick ? [[60, -30, 0.35]] : [[30, -40, 0.9], [60, -30, 0.35], [200, -55, 1.1]]).entries()) {
+        T.oblique(v[0], v[1], T.span * v[2]);
+        out[`cloud move ${i + 1}`] = { kind: 'change', ...(await watch(ms)) };
+      }
+      // Spots of ten seconds, then of the whole match, the camera still: many times the rows, so the scale has to follow
+      // (on the ten seconds' scale a dense battle was one white blob, War Thunder 2026-12-21).
+      const [t0, t1] = st().dataset.timeRange;
+      st().patchHeat({ display: 'sprites' });
+      st().patchTimeline({ mode: 'play', window: 'fixed', windowSeconds: (t1 - t0) / 40, playing: false });
+      st().seek((t0 + t1) / 2);
+      T.oblique();
+      await watch(ms);
+      st().patchTimeline({ mode: 'all' });
+      out['spots, window to whole match'] = { kind: 'grow', ...(await watch(ms)) };
+    } finally {
+      st().patchHeat({ followExposure: false });
+    }
+    return out;
+  }
   if (name === 'flicker') {
     for (const style of styles) {
       st().patchHeat({ display: 'bars', barStyle: style });
@@ -473,7 +563,7 @@ async function part([name, styles]) {
       T.keep(`flicker-${style}`, prev);
       let worst = 0;
       let total = 0;
-      for (let k = 0; k < 40; k++) {
+      for (let k = 0; k < (T.quick ? 12 : 40); k++) {
         const f = await T.frame();
         const n = T.changed(prev, f);
         worst = Math.max(worst, n);
@@ -486,7 +576,7 @@ async function part([name, styles]) {
   }
   // The parallel view: bars about `px` pixels wide.
   const topAt = async (w, px, yaw = 0, at = c) => {
-    T.top(at, (w / px) * 720, yaw);
+    T.top(at, (w / px) * T.height, yaw);
     await T.settle(8);
     return T.frame();
   };
@@ -508,13 +598,14 @@ async function part([name, styles]) {
       const w = globalThis.__3dheat_engine.live.worldHeat?.barWidth ?? T.width();
       const frames = [];
       const each = [];
-      for (let k = 0; k < 24; k++) {
+      const turns = T.quick ? 8 : 24;
+      for (let k = 0; k < turns; k++) {
         // A third of a pixel and a little turn a frame: edges that slid with the camera would leave the lattice.
-        const shift = (k * 0.37 * w) / 24;
-        const f = await topAt(w, 24, k * 1.5, [c[0] + shift, c[1], c[2] - shift * 0.6]);
+        const shift = (k * 0.37 * w) / turns;
+        const f = await topAt(w, 24, (k * 36) / turns, [c[0] + shift, c[1], c[2] - shift * 0.6]);
         const l = T.lines(f, w, style === 'hexagons', 3);
         frames.push(l.p90);
-        each.push([Math.round(k * 15) / 10, Math.round(l.p90 * 100) / 100]);
+        each.push([Math.round((k * 360) / turns) / 10, Math.round(l.p90 * 100) / 100]);
         if (k === 12) T.keep(`motion-${style}`, f);
       }
       frames.sort((p, q) => p - q);
@@ -530,10 +621,10 @@ async function part([name, styles]) {
     st().seek(d.timeRange[0] + 0.4 * (d.timeRange[1] - d.timeRange[0]));
     if (!(await T.ready('bars'))) return { error: 'bars never ready' };
     const w = globalThis.__3dheat_engine.live.worldHeat?.barWidth ?? T.width();
-    T.top(c, (w / 24) * 720);
+    T.top(c, (w / 24) * T.height);
     st().patchTimeline({ playing: true, speed: 4 });
     const q = [];
-    for (let k = 0; k < 40; k++) {
+    for (let k = 0; k < (T.quick ? 12 : 40); k++) {
       const f = await T.frame();
       const l = T.lines(f, w, style === 'hexagons', 3);
       if (l.n > 50) q.push(l.p90);
@@ -608,7 +699,7 @@ async function part([name, styles]) {
     let prev = await T.frame();
     T.keep('cloud', prev);
     let worst = 0;
-    for (let k = 0; k < 30; k++) {
+    for (let k = 0; k < (T.quick ? 8 : 30); k++) {
       const f = await T.frame();
       worst = Math.max(worst, T.changed(prev, f));
       prev = f;
@@ -684,6 +775,19 @@ export function judge(name, r) {
   if (!r || r.error) return [false, false, `${name}: ${r?.error ?? 'nothing'}`];
   const L = LIMITS;
   const fmt = (v, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : String(v));
+  if (name === 'follow') {
+    const settle = SOFTWARE ? L.followSettleSoftwareMs : L.followSettleMs;
+    const rows = Object.entries(r).map(([k, v]) => {
+      const limit = v.kind === 'move' && !SOFTWARE ? L.followMoveMs : settle;
+      const still = v.lastChange <= limit && !v.bad;
+      const oneWay = v.up === 0 || v.down === 0;
+      const held = v.kind !== 'move' || (v.up === 0 && v.down === 0);
+      const grew = v.kind !== 'grow' || v.to > 3 * v.from;
+      const ok = still && oneWay && held && grew;
+      return { ok, line: `${ok ? '' : '!! '}${k}: last change ${v.lastChange} of ${v.ms} ms (worst ${v.worst} px, ${v.frames} frames), scale ${fmt(v.from)} -> ${fmt(v.to)} (${v.up} up, ${v.down} down)` };
+    });
+    return [rows.every((x) => x.ok), Object.values(r).every((v) => v.frames >= 5), `follow (exposure follow on, still camera):\n         ${rows.map((x) => x.line).join('\n         ')}\n         (limits: still after ${settle} ms, one way; 40 times the rows move the spots' scale 3 times or more; after a move of the camera alone bars keep their scale${SOFTWARE ? '' : ` and stand after ${L.followMoveMs} ms`})`];
+  }
   if (name === 'flicker') {
     const bad = Object.entries(r).filter(([, v]) => v.worst > L.flickerPixels);
     return [bad.length === 0, true, `flicker: ${Object.entries(r).map(([s, v]) => `${s} worst ${v.worst} px changed`).join(', ')} (limit ${L.flickerPixels})`];
@@ -790,7 +894,7 @@ async function keyStep(page) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   mkdirSync(OUT, { recursive: true });
   mkdirSync(DIR, { recursive: true });
-  if (!existsSync(file)) execFileSync(process.execPath, [join(import.meta.dirname, 'probe-capacity.mjs'), '--dir', DIR, '--write', 'cs2', '--rows', '1'], { stdio: 'inherit' });
+  if (!existsSync(file)) execFileSync(process.execPath, [join(import.meta.dirname, 'probe-capacity.mjs'), '--dir', DIR, '--write', 'cs2', '--rows', String(MROWS)], { stdio: 'inherit' });
   let server = null;
   if (has('serve') && TARGET !== 'app') {
     const port = 5288;
@@ -821,7 +925,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     r = TARGET === 'app' ? await openApp() : await openBrowser();
     const loaded = await load(r.page);
-    const s = await r.page.evaluate(setup);
+    const s = await r.page.evaluate(setup, QUICK);
+    if (arg('break', '') === 'exposure')
+      await r.page.evaluate(() => {
+        const f = globalThis.__3dheat_engine.follower;
+        const value = f.value.bind(f);
+        const st = globalThis.__barsCheck.st;
+        f.value = (now) => (value(now) ?? st().heat.saturation) * (1 + 0.02 * Math.sin(now / 60));
+      });
     console.log(`${TARGET} (${loaded.backend}, ${loaded.gpu}), ${loaded.rows} rows, data ${Math.round(s.span)} units across`);
     for (const name of PARTS) {
       // Software rendering: frame times say nothing about a GPU, and an orbit of a million rows can outlast the renderer.

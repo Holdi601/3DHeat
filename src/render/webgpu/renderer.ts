@@ -19,6 +19,7 @@ import { GpuPresum, PRESUM_WEB_BYTES } from './presumGpu';
 import type { HeatSums } from '../native/nativeRenderer';
 import { HEAT_LEVEL_MAX_TEXELS } from '../sampling';
 import { ATLAS_MIP_LEVELS, isRawAtlas, readRawAtlas } from '../../data/atlas';
+import { peaksOf } from '../exposure';
 import { packLineStarts, type LineData } from '../../data/lines';
 import { CURVE_LUT_SIZE } from '../../state/curve';
 import type { Bounds, Dataset } from '../../state/types';
@@ -5914,7 +5915,7 @@ export class WebgpuRenderer implements Renderer {
     if (!this.heatTex || this.heatWidth <= 0 || this.heatHeight <= 0) return null;
     // The cloud of volume heat leaves the heat target empty: its densest value along each ray is metered instead.
     const meter = this.world?.meterTexture ?? null;
-    if (meter && !allChannels) return this.readMeter(maxSamples, meter);
+    if (meter && !allChannels) return this.readMeter(maxSamples, meter, !!this.world?.meterIsBars);
     // One reader at a time: a buffer cannot be mapped twice, and overlapping
     // multi-megabyte readbacks were enough to take the whole page down.
     if (this.fieldPending) return null;
@@ -6004,8 +6005,8 @@ export class WebgpuRenderer implements Renderer {
     }
   }
 
-  /** The cloud's meter (r32float at the heat target's size), subsampled magnitudes, as `readHeatField`. */
-  private async readMeter(maxSamples: number, tex: GPUTexture): Promise<Float32Array | null> {
+  /** The cloud's meter (r32float at the heat target's size), subsampled magnitudes, as `readHeatField`; the bars' keeps every stretch's largest. */
+  private async readMeter(maxSamples: number, tex: GPUTexture, peaks: boolean): Promise<Float32Array | null> {
     if (this.fieldPending) return null;
     const w = tex.width;
     const h = tex.height;
@@ -6025,6 +6026,7 @@ export class WebgpuRenderer implements Renderer {
       await staging.mapAsync(GPUMapMode.READ, 0, size);
       mapped = true;
       const range = staging.getMappedRange(0, size);
+      if (peaks) return peaksOf(new Float32Array(range, 0, size / 4), maxSamples, w, bytesPerRow / 4);
       const texels = w * h;
       const stride = Math.max(1, Math.floor(texels / Math.max(1, maxSamples)));
       const out = new Float32Array(Math.ceil(texels / stride));

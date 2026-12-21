@@ -13,6 +13,11 @@
  * - it glides to a new value in log space over a fraction of a second rather
  *   than jumping, so a change reads as the scale adjusting, not a flicker.
  *
+ * The rows counted move the scale as well as the view does: a time window opened from half a minute to the whole
+ * match holds many times the heat, and a match played from its start grows from nothing to all of it. Kept on the
+ * scale metered before, a small dense battle was one white blob until the camera happened to move (War Thunder's
+ * spots, 2026-12-21). So a count that leaves the dead band is metered as a camera come to rest is.
+ *
  * Pure state, no GPU and no store: the engine feeds it frames and readings and
  * applies what it returns.
  */
@@ -45,20 +50,31 @@ export class ExposureFollower {
   /** Bumped on every camera move, so a reading taken before one is discarded. */
   private generation = 0;
   private glide: { from: number; to: number; start: number } | null = null;
+  /** Rows the heat counted when it was last metered; null until a frame says. */
+  private meteredRows: number | null = null;
 
   constructor(opts: Partial<FollowOptions> = {}) {
     this.opts = { ...DEFAULT_FOLLOW, ...opts };
   }
 
   /**
-   * One rendered frame. Returns the generation to meter for when a reading is
-   * due this frame, otherwise null.
+   * One rendered frame, and the rows its heat counts (0 or none given: not known). Returns the
+   * generation to meter for when a reading is due this frame, otherwise null.
    */
-  frame(moved: boolean, enabled: boolean): number | null {
+  frame(moved: boolean, enabled: boolean, rows = 0): number | null {
     if (!enabled) {
       this.pending = 0;
       this.glide = null;
+      this.meteredRows = null;
       return null;
+    }
+    if (rows > 0) {
+      if (this.meteredRows === null) this.meteredRows = rows;
+      else if (this.pending === 0 && !this.within(rows / this.meteredRows)) {
+        // Not a new generation: the readings of a match being played would each be dropped for the next.
+        this.meteredRows = rows;
+        this.pending = this.opts.settleFrames;
+      }
     }
     if (moved) {
       this.generation++;
@@ -67,7 +83,10 @@ export class ExposureFollower {
     }
     if (this.pending > 0) {
       this.pending--;
-      if (this.pending === 0) return this.generation;
+      if (this.pending === 0) {
+        if (rows > 0) this.meteredRows = rows;
+        return this.generation;
+      }
     }
     return null;
   }
@@ -75,15 +94,20 @@ export class ExposureFollower {
   /**
    * A reading arrived: start gliding from `current` to `target` unless the
    * camera has moved since it was asked for or it is inside the dead band.
-   * Returns whether a glide started.
+   * Returns whether a glide started. `deadBand` for a reading that does not
+   * vary with the view (the bars': the tallest one): anything but a hair is a
+   * real change, and a scale a third short would cut the tallest bars level.
    */
-  propose(generation: number, current: number, target: number, now: number): boolean {
+  propose(generation: number, current: number, target: number, now: number, deadBand = this.opts.deadBand): boolean {
     if (generation !== this.generation) return false;
     if (!(target > 0) || !(current > 0)) return false;
-    const ratio = target / current;
-    if (ratio < this.opts.deadBand && ratio > 1 / this.opts.deadBand) return false;
+    if (this.within(target / current, deadBand)) return false;
     this.glide = { from: current, to: target, start: now };
     return true;
+  }
+
+  private within(ratio: number, band = this.opts.deadBand): boolean {
+    return ratio < band && ratio > 1 / band;
   }
 
   /** The saturation to show at `now` while gliding, or null when not gliding. */
@@ -117,5 +141,6 @@ export class ExposureFollower {
     this.generation++;
     this.pending = 0;
     this.glide = null;
+    this.meteredRows = null;
   }
 }

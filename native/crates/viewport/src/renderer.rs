@@ -553,7 +553,7 @@ struct Readback {
 enum ReadKind {
     Capture { width: u32, height: u32, stride: u32, bgra: bool, free: Arc<std::sync::atomic::AtomicBool>, reply: Reply<Option<Captured>> },
     /// `f32`: the texels are float32 (else half floats).
-    Heat { width: u32, height: u32, stride: u32, channels: u32, f32: bool, max: usize, reply: Reply<Option<Vec<f32>>> },
+    Heat { width: u32, height: u32, stride: u32, channels: u32, f32: bool, max: usize, peaks: bool, reply: Reply<Option<Vec<f32>>> },
     Probe { reply: Reply<Option<f32>> },
 }
 
@@ -4701,7 +4701,7 @@ impl Renderer {
                 wgpu::TexelCopyBufferInfo { buffer: &buffer, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(stride), rows_per_image: None } },
                 wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
             );
-            self.readbacks.push(Readback { buffer, ready: Arc::new(0.into()), kind: ReadKind::Heat { width: w, height: h, stride, channels: 1, f32: true, max, reply } });
+            self.readbacks.push(Readback { buffer, ready: Arc::new(0.into()), kind: ReadKind::Heat { width: w, height: h, stride, channels: 1, f32: true, max, peaks: self.world_heat.meter_is_bars(), reply } });
             return;
         }
         let (w, h) = (self.heat_w, self.heat_h);
@@ -4722,7 +4722,7 @@ impl Renderer {
             wgpu::TexelCopyBufferInfo { buffer: &buffer, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(stride), rows_per_image: None } },
             wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
         );
-        self.readbacks.push(Readback { buffer, ready: Arc::new(0.into()), kind: ReadKind::Heat { width: w, height: h, stride, channels, f32: self.heat_f32, max, reply } });
+        self.readbacks.push(Readback { buffer, ready: Arc::new(0.into()), kind: ReadKind::Heat { width: w, height: h, stride, channels, f32: self.heat_f32, max, peaks: false, reply } });
     }
 
     /// The heat under one canvas pixel (`probeHeat`): the texel the heat target has there.
@@ -4860,7 +4860,7 @@ impl Renderer {
                     r.buffer.unmap();
                     reply(out.filter(|v| v.is_finite()));
                 }
-                ReadKind::Heat { width, height, stride, channels, f32: wide, max, reply } => {
+                ReadKind::Heat { width, height, stride, channels, f32: wide, max, peaks, reply } => {
                     let out = ok.then(|| {
                         let data = r.buffer.slice(..).get_mapped_range().expect("mapped");
                         let texel = if wide { 4 } else { 2 };
@@ -4886,7 +4886,11 @@ impl Renderer {
                             return v;
                         }
                         // As `readHeatField`: every stride-th texel's density, absolute, zeros kept.
+                        // The bars' meter keeps the largest of each stretch (`peaksOf`): their tallest is the scale's top.
                         let n = w * h;
+                        if peaks {
+                            return peaks_of(n, max, |k| at(k % w, k / w, 0));
+                        }
                         let step = (n / max).max(1);
                         let mut v = Vec::with_capacity(n / step + 1);
                         let mut k = 0;
@@ -4916,6 +4920,21 @@ impl Renderer {
     }
 }
 
+/// `n` values cut to `max` samples at most, each the largest of its stretch (exposure.ts `peaksOf`).
+fn peaks_of(n: usize, max: usize, at: impl Fn(usize) -> f32) -> Vec<f32> {
+    let step = n.div_ceil(max.max(1)).max(1);
+    let mut v = vec![0f32; n.div_ceil(step)];
+    for (i, out) in v.iter_mut().enumerate() {
+        for k in i * step..((i + 1) * step).min(n) {
+            let val = at(k).abs();
+            if val.is_finite() && val > *out {
+                *out = val;
+            }
+        }
+    }
+    v
+}
+
 pub fn half_to_f32(h: u16) -> f32 {
     let s = if h & 0x8000 != 0 { -1.0 } else { 1.0 };
     let e = ((h >> 10) & 0x1f) as i32;
@@ -4936,6 +4955,17 @@ pub fn half_to_f32(h: u16) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// As exposure.test.ts: every fifth bar alone met the tallest one time in five.
+    #[test]
+    fn the_bars_meter_finds_the_tallest_bar_on_a_grid_of_more_bars_than_samples() {
+        for tall in [0, 1, 3, 777, 99_999, 199_999] {
+            let v = peaks_of(200_000, 40_000, |k| if k == tall { -50.0 } else if k == 5 { f32::NAN } else { 1.0 });
+            assert!(v.len() <= 40_000);
+            assert_eq!(v.iter().cloned().fold(0.0, f32::max), 50.0);
+        }
+        assert_eq!(peaks_of(3, 100, |k| k as f32), vec![0.0, 1.0, 2.0]);
+    }
 
     /// The level thread waits for its copies without `poll(Wait)`: that holds wgpu's resource
     /// lock (read) for the whole copy, `present` asks for it (write), and every frame stalls

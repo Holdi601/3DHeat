@@ -102,7 +102,7 @@ import { useNotes } from '../notes/store';
 import { useSpawnDisplay } from '../state/spawnDisplayStore';
 import { shownLayout, wantLayouts } from '../state/levelLayoutsStore';
 import type { Projection } from './camera';
-import { autoExposure, BARS_EXPOSURE, type ExposureResult } from './exposure';
+import { autoExposure, BARS_DEAD_BAND, BARS_EXPOSURE, type ExposureResult } from './exposure';
 import { spriteMass } from './heatScale';
 import { barLayout, barOneRow, BARS_MAX, BARS_MAX_GL, worldRadiusFor } from './worldBars';
 import { FlyCamera, MIN_FLY_SPEED } from './camera';
@@ -2535,7 +2535,7 @@ export class Engine {
       const result = autoExposure(samples, bars ? BARS_EXPOSURE : undefined);
       const heat = useStore.getState().heat;
       if (result.saturation !== null && heat.followExposure) {
-        this.follower.propose(generation, this.shownSaturation ?? heat.saturation, result.saturation, performance.now());
+        this.follower.propose(generation, this.shownSaturation ?? heat.saturation, result.saturation, performance.now(), bars ? BARS_DEAD_BAND : undefined);
       }
     } finally {
       this.followMetering = false;
@@ -5965,6 +5965,8 @@ export class Engine {
       if (this.worldMeterAt > 0 && !worldSprites && (r.worldHeatSwaps ?? 0) >= this.worldMeterAt) {
         this.worldMeterAt = 0;
         this.meterSoon();
+        // The field shown is whole: metered from this frame, not eight on, or the new bars are seen on the old scale.
+        if (this.autoExposePending > 0) this.autoExposePending = 1;
       }
       this.live.worldHeat = {
         kind: worldKind,
@@ -6224,7 +6226,11 @@ export class Engine {
     // few of them would expose far too bright).
     const tilesWaiting = !this.dataset && ((renderer as { tilesPending?: boolean }).tilesPending ?? false);
     const dataPending = ((renderer as { dataPending?: boolean }).dataPending ?? false) || tilesWaiting;
-    if (this.autoExposePending > 0 && (this.dataset || this.heatTileSource || this.heatBrickSource) && !dataPending) {
+    // Nor while paint, cloud or bars still show the field before (or the spots fading out): switching to the bars was
+    // metered on what stood there first and again on the bars, and the scale went up and down.
+    const fieldComing = !!worldKind && !!this.dataset && !tl.playing && (this.worldBusy || this.worldMeterAt > 0) && this.autoExposeWaited < FOLLOW_WAIT_FRAMES;
+    if (fieldComing && this.autoExposePending > 0) this.autoExposeWaited++;
+    else if (this.autoExposePending > 0 && (this.dataset || this.heatTileSource || this.heatBrickSource) && !dataPending) {
       // Metered once the field holds every row it is going to (the frames a plan takes, the sprite
       // cap's included), or a second past that at most (a playing window never settles): a field
       // of part of the rows was metered at whatever share the cap had reached by then, so the same
@@ -6240,7 +6246,10 @@ export class Engine {
     // Following the view: meter again once the camera has come to rest, and
     // glide to the result. Heat modes only - the box replay has no field.
     const follow = !raceTab && s.mode !== 'team' && !!this.dataset && h.followExposure && !h.exposureLocked;
-    const due = this.follower.frame(cameraMoved, follow);
+    // And once the rows it counts have grown or shrunk past the dead band: another time window, a match played on.
+    // Spots add up as their area: wider ones are more heat too (paint, cloud and bars meter a new radius themselves).
+    const amount = (rowRange[1] - rowRange[0]) * (worldKind ? 1 : h.radius * h.radius);
+    const due = this.follower.frame(cameraMoved, follow, amount);
     if (cameraMoved || !follow) this.followDue = null;
     if (due !== null) {
       this.followDue = due;
@@ -6249,7 +6258,10 @@ export class Engine {
     // As the first meter: once the field at rest holds every row, or a second on at most (a field
     // of part of them metered differently per GPU - the directions case 6027 on the web, 4805 natively).
     if (this.followDue !== null && !this.followMetering && this.autoExposePending === 0) {
-      if (this.accumFrames >= convergeFrames || this.followWaited++ >= FOLLOW_WAIT_FRAMES) {
+      // Paint, cloud and bars: the field of the rows asked for, not the one shown until it is built. While time
+      // plays there is always a next one under way; the one shown is a moment old and whole.
+      const built = !this.worldBusy || tl.playing;
+      if ((this.accumFrames >= convergeFrames && built) || this.followWaited++ >= FOLLOW_WAIT_FRAMES) {
         const g = this.followDue;
         this.followDue = null;
         void this.followExposure(g);

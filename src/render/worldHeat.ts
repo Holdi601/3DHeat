@@ -697,10 +697,13 @@ export class WorldHeatFrames {
   private fold: WorldHeatDraw['fold'] | null = null;
   private foldKey = '';
   private wasReady = false;
+  /** The grid and kernel of the last field published: another one's is metered anew (`WorldFrame.firstReady`). */
+  private readyKey = '';
 
   clear(): void {
     this.planner.clear();
     this.wasReady = false;
+    this.readyKey = '';
   }
 
   frame(i: WorldFrameInput, plan: (lo: number, hi: number) => ChunkDrawPlan[]): WorldFrame {
@@ -778,8 +781,13 @@ export class WorldHeatFrames {
       now: i.now,
       hold: i.folding,
     });
-    const firstReady = st.ready && !this.wasReady;
+    // A match of up to a frame's rows is built and published in one step, so `ready` never reads false between two
+    // widths: the new bars then stood on the old width's scale until the camera next moved, and glided to theirs
+    // while it stood still (2026-12-21).
+    const readyKey = `${foldKey}|${i.channels}`;
+    const firstReady = (st.ready && !this.wasReady) || (st.publish && readyKey !== this.readyKey);
     this.wasReady = st.ready;
+    if (st.publish) this.readyKey = readyKey;
     return {
       draw: {
         kind: i.kind,

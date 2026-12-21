@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BARS_EXPOSURE, DEFAULT_EXPOSURE, autoExposure } from './exposure';
+import { BARS_EXPOSURE, DEFAULT_EXPOSURE, autoExposure, peaksOf } from './exposure';
 
 /** A field that is mostly empty with a lit region, like every real heat frame. */
 function field(empty: number, lit: number[]): Float32Array {
@@ -109,5 +109,55 @@ describe('autoExposure', () => {
     const after = autoExposure(Float32Array.from(bars), BARS_EXPOSURE).saturation!;
     expect(height(10, after)).toBe(1);
     expect(height(10, after) / height(1, after)).toBeCloseTo(10, 5);
+  });
+});
+
+describe('the bars meter', () => {
+  it('finds the tallest bar on a grid of more bars than samples', () => {
+    // 500 x 400 bars in rows padded to 512, one tall bar anywhere: every fifth texel alone met it one time in five.
+    for (const at of [0, 1, 3, 777, 99_999, 199_999]) {
+      const src = new Float32Array(512 * 400).fill(1);
+      // The padding is not a bar.
+      for (let y = 0; y < 400; y++) src.fill(1e6, y * 512 + 500, y * 512 + 512);
+      src[Math.floor(at / 500) * 512 + (at % 500)] = 50;
+      const peaks = peaksOf(src, 40_000, 500, 512);
+      expect(peaks.length).toBeLessThanOrEqual(40_000);
+      expect(autoExposure(peaks, BARS_EXPOSURE).saturation).toBe(50);
+    }
+  });
+
+  it('is the bars themselves on a small grid, sign and stray values aside', () => {
+    expect([...peaksOf([1, -4, NaN, 2], 100)]).toEqual([1, 4, 0, 2]);
+  });
+});
+
+describe('a dense battle in a wide view keeps its detail', () => {
+  /** A 400 x 250 picture of round sprites at `spots` (x, y, heat), each `r` pixels wide (the last one `last`), with a sprite's long faint tail. */
+  const field = (spots: [number, number, number][], r: number, last = r) => {
+    const f = new Float32Array(400 * 250);
+    for (const [n, [x, y, v]] of spots.entries()) for (let j = 0; j < 250; j++) for (let i = 0; i < 400; i++) f[j * 400 + i] += v * Math.exp(-((i - x) ** 2 + (j - y) ** 2) / (n === spots.length - 1 ? last * last : r * r));
+    return f;
+  };
+  const shown = (v: number, sat: number) => 1 - Math.exp(-v / sat);
+
+  it('leaves the densest places apart, however little of the picture they are', () => {
+    // Four places close together, a few per cent of the picture, up to four times as hot as each other, in a picture that a faint haze lights throughout.
+    const f = field([[185, 110, 1000], [215, 110, 500], [185, 140, 250], [215, 140, 800]], 10);
+    for (let i = 0; i < f.length; i++) f[i] += 0.05;
+    const e = autoExposure(f);
+    const seen = [...f].filter((v) => shown(v, e.saturation!) > 0.02);
+    // Under a twentieth of what is seen at the top of the ramp, and the two hottest places not one colour.
+    expect(seen.filter((v) => shown(v, e.saturation!) > 0.9).length / seen.length).toBeLessThan(0.05);
+    expect(shown(1000, e.saturation!) - shown(500, e.saturation!)).toBeGreaterThan(0.1);
+    // Before: the haze was counted, and the whole battle lay past the top.
+    const before = autoExposure(f, { visible: 0 }).saturation!;
+    expect(shown(500, before)).toBeGreaterThan(0.95);
+  });
+
+  it('one place a hundred times hotter than the rest does not blacken the rest', () => {
+    const spots: [number, number, number][] = [];
+    for (let k = 0; k < 60; k++) spots.push([20 + ((k * 67) % 360), 20 + ((k * 41) % 210), 8 + (k % 5)]);
+    const e = autoExposure(field([...spots, [200, 125, 1000]], 12, 4));
+    expect(shown(10, e.saturation!)).toBeGreaterThan(0.2);
   });
 });
