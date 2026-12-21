@@ -163,18 +163,25 @@ export function* eventRowsSteps(d: Dataset): Generator<void, EventRows | null, v
   const ids = col.data as Uint32Array;
   // A plain sample is not an event, whatever the column calls it: CS2 tables mark every position row "position".
   const isEvent = col.categories.map((c) => !!c && !NOT_EVENTS.test(c.trim()));
+  // A Siege table marks a drone's or a gadget's every sample with its kind ("drone", "gadget"), the same word
+  // its pawn column holds: those rows are the thing's track, not events - as events every sample of a thrown
+  // gadget stood in the view with a label of its own, and the timeline had a tick per sample.
+  const pawn = d.attrs.find((a) => a.kind === 'category' && a.categories && /^pawn$/i.test(a.name.trim()));
+  const pawnIds = pawn ? (pawn.data as Uint32Array) : null;
+  const sampleOf = pawn ? col.categories.map((c) => (c ? pawn.categories!.findIndex((p) => !!p && p.trim().toLowerCase() === c.trim().toLowerCase()) : -1)) : null;
+  const sample = (i: number): boolean => !!sampleOf && !!pawnIds && sampleOf[ids[i]] >= 0 && pawnIds[i] === sampleOf[ids[i]];
   const time = d.time;
   // Counted first, then written: no list of millions of numbers in the page's heap, no copy of it in one step.
   let count = 0;
   for (let i = 0; i < d.count; i++) {
     if ((i & (EVENT_STEP - 1)) === EVENT_STEP - 1) yield;
-    if (isEvent[ids[i]]) count++;
+    if (isEvent[ids[i]] && !sample(i)) count++;
   }
   const sorted = new Uint32Array(count);
   let ordered = true;
   for (let i = 0, k = 0; i < d.count; i++) {
     if ((i & (EVENT_STEP - 1)) === EVENT_STEP - 1) yield;
-    if (!isEvent[ids[i]]) continue;
+    if (!isEvent[ids[i]] || sample(i)) continue;
     if (time && k && time[i] < time[sorted[k - 1]]) ordered = false;
     sorted[k++] = i;
   }

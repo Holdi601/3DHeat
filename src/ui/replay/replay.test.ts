@@ -42,6 +42,22 @@ describe('debrief', () => {
     expect(Array.from(e.persons)).toEqual([1, 0]);
   });
 
+  it('takes a drone or gadget sample marked with its own kind for its track, not an event (Siege)', () => {
+    const d = {
+      count: 5,
+      time: new Float32Array([0, 1, 2, 3, 4]),
+      personId: new Uint32Array([0, 1, 1, 1, 0]),
+      attrs: [
+        { name: 'event', kind: 'category', data: new Uint32Array([1, 2, 2, 2, 3]), min: 0, max: 3, categories: ['position', 'gadget_deploy', 'gadget', 'drone'] },
+        { name: 'pawn', kind: 'category', data: new Uint32Array([0, 1, 1, 1, 0]), min: 0, max: 1, categories: ['operator', 'gadget'] },
+      ],
+    } as unknown as Dataset;
+    const e = eventRows(d)!;
+    // The deploy is an event; the gadget's samples are not; a "drone" row of an operator is no drone sample.
+    expect(Array.from(e.rows)).toEqual([0, 4]);
+    expect(e.labels).toEqual(['gadget_deploy', 'drone']);
+  });
+
   it('picks a pair with two shift-clicks and follows with one click', () => {
     const r = useReplayStore.getState();
     r.clearPair();
