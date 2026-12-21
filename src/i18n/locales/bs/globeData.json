@@ -276,6 +276,6 @@
   "globe.days.joined": "Gaps of up to {n} min are joined. Open the day itself for single flights, hours or the replay.",
   "globe.days.left": "Left out (opened twice, or no summary): {names}",
   "globe.days.save": "Save a summary of this day",
-  "globe.days.saveTitle": "A small file (a few MB) with the path in every cell by height, and the counts by hour, type and airline. Each opens in about a second, and many can be opened together.",
+  "globe.days.saveTitle": "A small file (a few MB) with the path in every cell by height, and the counts by hour, type and airline. A hundred of them open together in well under a minute.",
   "globe.total.cells": "{n, plural, one {# cell} other {# cells}}"
 }

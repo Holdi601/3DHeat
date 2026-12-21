@@ -276,6 +276,6 @@
   "globe.days.joined": "Lücken bis {n} min sind verbunden. Für einzelne Flüge, Stunden oder das Abspielen den Tag selbst öffnen.",
   "globe.days.left": "Ausgelassen (doppelt geöffnet oder keine Zusammenfassung): {names}",
   "globe.days.save": "Zusammenfassung dieses Tages speichern",
-  "globe.days.saveTitle": "Eine kleine Datei (wenige MB) mit dem Weg in jeder Zelle nach Höhe und den Zahlen nach Stunde, Muster und Fluggesellschaft. Jede öffnet in etwa einer Sekunde, und viele lassen sich zusammen öffnen.",
+  "globe.days.saveTitle": "Eine kleine Datei (wenige MB) mit dem Weg in jeder Zelle nach Höhe und den Zahlen nach Stunde, Muster und Fluggesellschaft. Hundert davon öffnen zusammen in deutlich unter einer Minute.",
   "globe.total.cells": "{n, plural, one {# Zelle} other {# Zellen}}"
 }

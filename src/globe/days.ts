@@ -16,6 +16,7 @@ import { EVERY_TRACK, type TrackCount, type TrackSet } from './tracks';
 
 /** Cells of about 6 kilometres: a day of all the world's flights is about 5 MB. */
 export const DAY_ORDER = 10;
+const CELLS = 12 * 4 ** DAY_ORDER;
 /** Bands of height, metres: near the ground, climbing, middle, high, cruising. Unknown heights are in the first. */
 export const BANDS: Array<[number, number]> = [[-1000, 1000], [1000, 3000], [3000, 6000], [6000, 9000], [9000, 1e6]];
 
@@ -93,48 +94,42 @@ export async function writeDay(set: TrackSet, name: string, gap: number, index: 
 
 /** Tenths of a kilometre and tens of seconds in every cell and band, as whole numbers: nothing is rounded however many days come together. */
 class Cells {
-  private slots = new Int32Array(1 << 20).fill(-1);
-  /** Cell times 1024 plus country plus 1. */
-  keys = new Float64Array(1 << 19);
+  /** The first entry of every cell of the earth; more follow by `next` where a border runs through it. In the order of a file this walks straight on. */
+  private readonly first = new Int32Array(CELLS).fill(-1);
+  private next = new Int32Array(1 << 19);
+  cell = new Int32Array(1 << 19);
+  country = new Int16Array(1 << 19);
   km = BANDS.map(() => new Uint32Array(1 << 19));
   time = BANDS.map(() => new Uint32Array(1 << 19));
   n = 0;
 
-  private find(key: number): number {
-    const mask = this.slots.length - 1;
-    let h = (Math.imul(key % 4294967296, 0x9e3779b1) ^ Math.imul(Math.floor(key / 4294967296) + 1, 0x85ebca6b)) >>> 0;
-    h = (h ^ (h >>> 15)) & mask;
-    while (this.slots[h] >= 0 && this.keys[this.slots[h]] !== key) h = (h + 1) & mask;
-    return h;
-  }
-
-  add(band: number, key: number, km: number, time: number): void {
-    let h = this.find(key);
-    let i = this.slots[h];
+  add(band: number, cell: number, country: number, km: number, time: number): void {
+    let i = this.first[cell];
+    while (i >= 0 && this.country[i] !== country) i = this.next[i];
     if (i < 0) {
-      if (this.n === this.keys.length) {
-        this.grow();
-        h = this.find(key);
-      }
-      i = this.slots[h] = this.n++;
-      this.keys[i] = key;
+      if (this.n === this.cell.length) this.grow();
+      i = this.n++;
+      this.cell[i] = cell;
+      this.country[i] = country;
+      this.next[i] = this.first[cell];
+      this.first[cell] = i;
     }
     this.km[band][i] += km;
     this.time[band][i] += time;
   }
 
   private grow(): void {
-    const n = this.keys.length * 2;
-    const more = <T extends Float64Array | Uint32Array>(a: T): T => {
+    const n = this.cell.length * 2;
+    const more = <T extends Int32Array | Int16Array | Uint32Array>(a: T): T => {
       const b = new (a.constructor as new (n: number) => T)(n);
       b.set(a as never);
       return b;
     };
-    this.keys = more(this.keys);
+    this.next = more(this.next);
+    this.cell = more(this.cell);
+    this.country = more(this.country);
     this.km = this.km.map(more);
     this.time = this.time.map(more);
-    this.slots = new Int32Array(n * 2).fill(-1);
-    for (let i = 0; i < this.n; i++) this.slots[this.find(this.keys[i])] = i;
   }
 }
 
@@ -188,8 +183,8 @@ export class Days {
           const c = get();
           const km = get();
           const time = get();
-          if (p > raw.length || c > at.length) return 'unreadable';
-          if (add) this.cells.add(band, cell * 1024 + (c && at[c - 1] + 1), km, time);
+          if (p > raw.length || c > at.length || cell >= CELLS) return 'unreadable';
+          if (add) this.cells.add(band, cell, c ? at[c - 1] : -1, km, time);
         }
       }
       if (p !== raw.length) return 'unreadable';
@@ -200,7 +195,7 @@ export class Days {
 
   /** The cells of the bands from one to another (not including the last), as rows. */
   places(from: number, to: number, name: string, column: { km: string; hours: string }): Places {
-    const { keys, km, time, n } = this.cells;
+    const { cell, country, km, time, n } = this.cells;
     const sum = new Float64Array(n);
     const spent = new Float64Array(n);
     let k = 0;
@@ -216,8 +211,8 @@ export class Days {
     const hours = new Float64Array(k);
     for (let j = 0; j < k; j++) {
       const i = at[j];
-      e.cell[j] = Math.floor(keys[i] / 1024);
-      e.country[j] = (keys[i] % 1024) - 1;
+      e.cell[j] = cell[i];
+      e.country[j] = country[i];
       e.sum[j] = sum[i] / 10;
       hours[j] = spent[i] / 360;
     }
