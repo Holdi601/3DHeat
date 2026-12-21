@@ -108,3 +108,58 @@ describe("an objective's room is laid on its floor", () => {
     for (const l of draw.labels) expect(l.y).toBeLessThan(FLOOR + 5);
   });
 });
+
+describe('bomb sites round by round', () => {
+  const at = (x: number, name: string, active: [number, number][]): Objective => {
+    const o = site();
+    return { ...o, name, active, position: [o.position[0] + x, o.position[1], o.position[2]], points: o.points.map((p) => [p[0] + x, p[1], p[2]]) };
+  };
+  const show = (t: number, timeline: { match: string }[] = [{ match: 'm' }]) => {
+    const draw = new ObjectiveLayerDraw();
+    const objectives = [at(0, 'Gym', [[0, 100]]), at(5000, 'Bar', [[200, 300]])];
+    const frame = {
+      sources: timeline.map((m) => ({ ...m, objectives, timeline: null, offset: 0, world: true })),
+      axes: null,
+      layers: Object.fromEntries(OBJECTIVE_LAYERS.map((l) => [l, true])) as Record<(typeof OBJECTIVE_LAYERS)[number], boolean>,
+      t,
+      teamColor: () => [1, 1, 1] as [number, number, number],
+      ground,
+      ready: () => true,
+      groundKey: 1,
+      xray: 1,
+    };
+    const names = (at: number) => {
+      frame.t = at;
+      for (let i = 0; i < 200 && (i === 0 || draw.pending); i++) draw.build(frame, null, 0);
+      return { labels: draw.labels.map((l) => l.text), mids: [...new Set(Array.from({ length: draw.zones?.count ?? 0 }, (_, v) => (draw.zones!.verts[v * ZONE_VERTEX_FLOATS + 3] > 3000 ? 'Bar' : 'Gym')))] };
+    };
+    return { draw, names };
+  };
+
+  it("only the site of the round shown is drawn, and the other one once its round comes", () => {
+    const { names } = show(50);
+    expect(names(50)).toEqual({ labels: ['Gym'], mids: ['Gym'] });
+    expect(names(250)).toEqual({ labels: ['Bar'], mids: ['Bar'] });
+    // Between rounds no site is the one played: all of them, in nobody's colour.
+    expect(names(150).mids).toEqual(['Gym', 'Bar']);
+  });
+
+  it('its edge is a line on the floor, not a band across the room', () => {
+    const { draw, names } = show(50);
+    names(50);
+    const z = draw.zones!;
+    let inner = Infinity;
+    let outer = 0;
+    for (let v = 0; v < z.count; v++) {
+      const o = v * ZONE_VERTEX_FLOATS;
+      if (z.verts[o + 6] !== 1) continue; // the band
+      // Along x through the middle: the outline is at 186 there.
+      if (Math.abs(z.verts[o + 2] - z.verts[o + 5]) > 40) continue;
+      const d = Math.abs(z.verts[o] - z.verts[o + 3]);
+      inner = Math.min(inner, d);
+      outer = Math.max(outer, d);
+    }
+    expect(outer - inner).toBeGreaterThan(2);
+    expect(outer - inner).toBeLessThan(9); // of a room 96 high: 0.2 m of 2.5
+  });
+});

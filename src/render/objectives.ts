@@ -75,6 +75,15 @@ interface Placed {
 
 /** A zone's disc from just outside its edge in: a dark rim (it reads on any ground), the edge band, the progress band, then the fill. */
 const ZONE_STEPS = [1.05, 1, 0.88, 0.77, 0.6, 0.4, 0.2, 0];
+/** A bomb site's edge band, by its room's height (0.2 m of 2.5): an eighth of the room's width was a wall of amber from inside it. */
+const SITE_BAND = 0.08;
+/** A bomb site's disc: a thin rim and band, nothing for a capture, then the fill. */
+const siteSteps = (o: Objective, edge: Float32Array, m: readonly number[], scale: number): number[] => {
+  let r = 0;
+  for (let i = 0; i < edge.length; i += 3) r = Math.max(r, Math.hypot(edge[i] - m[0], edge[i + 2] - m[2]));
+  const w = o.height > 0 && r > 0 ? Math.min(0.12, (SITE_BAND * o.height * scale) / r) : 0.12;
+  return [1 + w / 3, 1, 1 - w, 1 - w, 0.6, 0.4, 0.2, 0];
+};
 /** A spawn's or a marker's: the edge band, then the fill. */
 const MARK_STEPS = [1, 0.72, 0.35, 0];
 /** The triangles' height above the ground, over the lines' (the triangles between two points cut a rise less). */
@@ -530,7 +539,7 @@ function* place(sources: ObjectiveSource[], dataAxes: Dataset['axes'] | null, gr
       if (o.layer !== 'areas' && !p.discs.length && p.outlines.length && p.outlines[0].closed) {
         const edge = p.outlines[0].pts;
         const m = o.shape === 'outline' || o.shape === 'box' ? middle(edge) : [c[0], baseY, c[2]];
-        p.discs.push(shrunk(edge, m[0], m[1], m[2], o.layer === 'zones' ? ZONE_STEPS : MARK_STEPS, gr, tl));
+        p.discs.push(shrunk(edge, m[0], m[1], m[2], o.type === 'bomb_site' ? siteSteps(o, edge, m, scale) : o.layer === 'zones' ? ZONE_STEPS : MARK_STEPS, gr, tl));
       }
       out.push(p);
       yield;
@@ -651,6 +660,8 @@ export class ObjectiveLayerDraw {
    */
   zones: { verts: Float32Array; count: number; state: Float32Array } | null = null;
   private zoneFor: Placed[] | null = null;
+  /** Which of them are drawn (`otherSite`). */
+  private zoneKey = '';
 
   /**
    * Lets go of the ground the shapes were laid on (the level, in `key` and the
@@ -691,6 +702,7 @@ export class ObjectiveLayerDraw {
       if (!f.layers[p.o.layer] || !linesOf(p.o)) continue;
       for (const o of p.outlines) need += (o.pts.length / 3) * 2;
     }
+    const played = placed.some((p) => this.sitePlayed(p.o, f, one));
     const labels: ObjectiveLabel[] = [];
     // No lines to add (the zones are only discs): the labels, and `base` as it is.
     const lines = need > baseCount;
@@ -700,7 +712,7 @@ export class ObjectiveLayerDraw {
     let v = baseCount;
     for (const p of placed) {
       const o = p.o;
-      if (!f.layers[o.layer]) continue;
+      if (!f.layers[o.layer] || (played && this.otherSite(o, f, one))) continue;
       const teamRgb = o.team ? (f.staticTeamColor ?? f.teamColor)(o.team) : NEUTRAL;
       if (o.layer === 'zones') {
         // Its owner and the capture at the playhead: the replay's, when one battle is shown.
@@ -779,6 +791,16 @@ export class ObjectiveLayerDraw {
     this.zoneFor = null;
   }
 
+  /** Whether `o` is the bomb site of the round shown, when one battle is. */
+  private sitePlayed(o: Objective, f: ObjectiveFrame, one: ObjectiveSource | null): boolean {
+    return !!one && o.active.length > 0 && siteActive(o, f.t + one.offset);
+  }
+
+  /** A site of other rounds, while the one of the round shown is known: left out, or a map's four sites lie in the view at once. */
+  private otherSite(o: Objective, f: ObjectiveFrame, one: ObjectiveSource | null): boolean {
+    return o.type === 'bomb_site' && o.active.length > 0 && !this.sitePlayed(o, f, one);
+  }
+
   /** A zone's owner and capture at the playhead: the replay's, when one battle is shown. */
   private zoneState(o: Objective, f: ObjectiveFrame, one: ObjectiveSource | null): { owner: number; progress: number } {
     if (o.active.length) return { owner: one && siteActive(o, f.t + one.offset) ? SITE_OWNER : 0, progress: 0 };
@@ -802,9 +824,20 @@ export class ObjectiveLayerDraw {
       this.ground = marks.ground;
       this.top = marks.top;
     }
-    const zones = f.layers.zones ? placed.filter((p) => p.o.layer === 'zones' && p.discs.length).slice(0, MAX_ZONES) : [];
-    if (this.zoneFor !== placed || (this.zones !== null) !== zones.length > 0) {
+    const played = placed.some((p) => this.sitePlayed(p.o, f, one));
+    let which = '';
+    const zones = f.layers.zones
+      ? placed
+          .filter((p, i) => {
+            const shown = p.o.layer === 'zones' && p.discs.length > 0 && !(played && this.otherSite(p.o, f, one));
+            if (shown) which += `${i},`;
+            return shown;
+          })
+          .slice(0, MAX_ZONES)
+      : [];
+    if (this.zoneFor !== placed || this.zoneKey !== which) {
       this.zoneFor = placed;
+      this.zoneKey = which;
       this.zones = zones.length ? { verts: zoneVerts(zones), count: 0, state: new Float32Array(MAX_ZONES * ZONE_STATE_FLOATS) } : null;
       if (this.zones) this.zones.count = this.zones.verts.length / ZONE_VERTEX_FLOATS;
     }
