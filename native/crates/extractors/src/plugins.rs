@@ -260,7 +260,7 @@ impl Manager {
                 }
                 programs.push(json!({
                     "id": id, "role": role, "needed": is_needed, "name": x["name"], "installed": installed, "latest": x["latest"],
-                    "latestError": x["latestError"], "latestSize": x["latestSize"], "job": x["job"], "check": x["check"],
+                    "held": x["held"], "latestError": x["latestError"], "latestSize": x["latestSize"], "job": x["job"], "check": x["check"],
                     "running": x["running"], "skipped": x["skipped"], "notes": x["notes"], "published": x["published"],
                 }));
             }

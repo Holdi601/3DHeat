@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareVersions, INDEX, isState, mapCounts, offeredUpdates, onlyQuery, releasesUrl, statusOf, type Item, type MapStatus } from './manager';
+import { compareVersions, heldBack, INDEX, isState, mapCounts, offeredUpdates, onlyQuery, releasesUrl, statusOf, type Item, type MapStatus } from './manager';
 
 const item = (over: Partial<Item>): Item => ({
   id: 'heat3d-x',
@@ -73,6 +73,16 @@ describe('the extractors manager, as the panel sees it', () => {
     const c = item({ id: 'heat3d-c', installed: '1.0.0', latest: '1.0.0' });
     expect(offeredUpdates([a, b, c]).map((x) => x.id)).toEqual(['heat3d-a']);
     expect(onlyQuery([a, item({ id: 'heat3d-d', latest: '0.3.0+b' })])).toBe('?only=heat3d-a@1.1.0,heat3d-d@0.3.0%2Bb');
+  });
+
+  it('says which release waits for a newer 3DHeat', () => {
+    const held = { version: '1.2.0', app: '9.0.0' };
+    expect(heldBack(item({ installed: '1.0.0', latest: '1.1.0', held }))).toEqual(held);
+    expect(heldBack(item({ held }))).toEqual(held);
+    expect(heldBack(item({ installed: '1.2.0', held }))).toBeNull();
+    expect(heldBack(item({ installed: '1.0.0' }))).toBeNull();
+    // It is not an update to offer: the manager's latest is the newest that works here.
+    expect(offeredUpdates([item({ installed: '1.1.0', latest: '1.1.0', held })])).toEqual([]);
   });
 
   it('adds up the map counts over the games', () => {

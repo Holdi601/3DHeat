@@ -1,5 +1,5 @@
 //! A stand-in for GitHub on 127.0.0.1, for the manager's tests and the
-//! panel's smoke test (`testbins/serve-fake.rs`): `releases/latest` of a few
+//! panel's smoke test (`testbins/serve-fake.rs`): the releases of a few
 //! repositories, their assets, and one asset that redirects away. The
 //! extractor in its archives is `testbins/fake-extractor.rs`, built by cargo.
 
@@ -29,11 +29,16 @@ pub struct Release {
     pub digests: HashMap<String, String>,
     /// Assets whose download URL redirects to a host other than this one.
     pub redirect_away: Vec<String>,
+    /// The oldest 3DHeat it asks for, in its notes; such a release is a pre-release.
+    pub needs_app: Option<String>,
+    pub prerelease: bool,
 }
 
 #[derive(Default)]
 pub struct Releases {
     pub by_repo: HashMap<String, Release>,
+    /// More releases of a repository, beside the one in `by_repo`.
+    pub more: HashMap<String, Vec<Release>>,
     pub api_calls: usize,
 }
 
@@ -60,6 +65,11 @@ pub fn fake_exe() -> PathBuf {
 
 /// The archive of one extractor version, as the release CI makes it: `<id>/<id>[.exe]` in a zip (Windows) or tar.gz.
 pub fn archive(id: &str, program: &Path) -> Vec<u8> {
+    archive_with(id, program, None)
+}
+
+/// The same, with a `plugin.json` beside the program.
+pub fn archive_with(id: &str, program: &Path, manifest: Option<&str>) -> Vec<u8> {
     let bytes = std::fs::read(program).unwrap();
     if cfg!(windows) {
         let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
@@ -69,6 +79,10 @@ pub fn archive(id: &str, program: &Path) -> Vec<u8> {
         w.write_all(&bytes).unwrap();
         w.start_file(format!("{id}/_internal/readme.txt"), o).unwrap();
         w.write_all(b"fake").unwrap();
+        if let Some(m) = manifest {
+            w.start_file(format!("{id}/plugin.json"), o).unwrap();
+            w.write_all(m.as_bytes()).unwrap();
+        }
         w.finish().unwrap().into_inner()
     } else {
         let mut b = tar::Builder::new(flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast()));
@@ -76,6 +90,12 @@ pub fn archive(id: &str, program: &Path) -> Vec<u8> {
         h.set_size(bytes.len() as u64);
         h.set_mode(0o755);
         b.append_data(&mut h, format!("{id}/{id}"), &bytes[..]).unwrap();
+        if let Some(m) = manifest {
+            let mut h = tar::Header::new_gnu();
+            h.set_size(m.len() as u64);
+            h.set_mode(0o644);
+            b.append_data(&mut h, format!("{id}/plugin.json"), m.as_bytes()).unwrap();
+        }
         let mut h = tar::Header::new_gnu();
         h.set_size(0);
         h.set_entry_type(tar::EntryType::Symlink);
@@ -86,9 +106,13 @@ pub fn archive(id: &str, program: &Path) -> Vec<u8> {
 
 /// A release of `id` at `version` with its archive and `SHA256SUMS` (and the API digest).
 pub fn release(id: &str, version: &str, program: &Path) -> Release {
+    release_of(id, version, archive(id, program))
+}
+
+/// A release of `id` at `version` with this archive.
+pub fn release_of(id: &str, version: &str, a: Vec<u8>) -> Release {
     let ext = if cfg!(windows) { "windows-x64.zip" } else { "linux-x64.tar.gz" };
     let name = format!("{id}-{version}-{ext}");
-    let a = archive(id, program);
     let sum = sha256_hex(&a);
     let sums = format!("{sum}  {name}\n");
     let mut r = Release { tag: format!("v{version}"), files: vec![(name.clone(), a), ("SHA256SUMS".into(), sums.into_bytes())], ..Default::default() };
@@ -96,32 +120,42 @@ pub fn release(id: &str, version: &str, program: &Path) -> Release {
     r
 }
 
-async fn latest(State((s, addr)): State<(Shared, SocketAddr)>, UrlPath((owner, name)): UrlPath<(String, String)>) -> Response {
+async fn list(State((s, addr)): State<(Shared, SocketAddr)>, UrlPath((owner, name)): UrlPath<(String, String)>) -> Response {
     let mut s = s.lock().unwrap();
     s.api_calls += 1;
-    let Some(r) = s.by_repo.get(&format!("{owner}/{name}")) else {
+    let repo = format!("{owner}/{name}");
+    let all: Vec<&Release> = s.by_repo.get(&repo).into_iter().chain(s.more.get(&repo).into_iter().flatten()).collect();
+    if all.is_empty() {
         return (StatusCode::NOT_FOUND, "{\"message\":\"Not Found\"}").into_response();
-    };
-    let assets: Vec<_> = r
-        .files
+    }
+    let out: Vec<_> = all
         .iter()
-        .map(|(f, b)| {
-            let url = if r.redirect_away.contains(f) {
-                format!("http://{addr}/away")
-            } else {
-                format!("http://{addr}/dl/{owner}/{name}/{}/{f}", r.tag)
-            };
-            json!({ "name": f, "size": b.len(), "browser_download_url": url, "digest": r.digests.get(f) })
+        .map(|r| {
+            let assets: Vec<_> = r
+                .files
+                .iter()
+                .map(|(f, b)| {
+                    let url = if r.redirect_away.contains(f) {
+                        format!("http://{addr}/away")
+                    } else {
+                        format!("http://{addr}/dl/{owner}/{name}/{}/{f}", r.tag)
+                    };
+                    json!({ "name": f, "size": b.len(), "browser_download_url": url, "digest": r.digests.get(f) })
+                })
+                .collect();
+            let needs = r.needs_app.as_ref().map(|a| format!("Needs 3DHeat {a} or newer.\n\n")).unwrap_or_default();
+            json!({ "tag_name": r.tag, "draft": false, "prerelease": r.prerelease, "body": format!("{needs}Release notes of {}.", r.tag),
+                "published_at": "2026-11-21T00:00:00Z", "assets": assets })
         })
         .collect();
-    axum::Json(json!({ "tag_name": r.tag, "draft": false, "prerelease": false, "body": format!("Release notes of {}.", r.tag),
-        "published_at": "2026-11-21T00:00:00Z", "assets": assets }))
-    .into_response()
+    axum::Json(out).into_response()
 }
 
 async fn download(State((s, _)): State<(Shared, SocketAddr)>, UrlPath((owner, name, tag, file)): UrlPath<(String, String, String, String)>) -> Response {
     let s = s.lock().unwrap();
-    let hit = s.by_repo.get(&format!("{owner}/{name}")).filter(|r| r.tag == tag).and_then(|r| r.files.iter().find(|(f, _)| *f == file));
+    let repo = format!("{owner}/{name}");
+    let mut all = s.by_repo.get(&repo).into_iter().chain(s.more.get(&repo).into_iter().flatten());
+    let hit = all.find(|r| r.tag == tag).and_then(|r| r.files.iter().find(|(f, _)| *f == file));
     match hit {
         Some((_, b)) => ([(header::CONTENT_TYPE, "application/octet-stream")], b.clone()).into_response(),
         None => StatusCode::NOT_FOUND.into_response(),
@@ -137,7 +171,7 @@ pub async fn serve(releases: Shared) -> SocketAddr {
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = l.local_addr().unwrap();
     let app = Router::new()
-        .route("/repos/{owner}/{name}/releases/latest", get(latest))
+        .route("/repos/{owner}/{name}/releases", get(list))
         .route("/dl/{owner}/{name}/{tag}/{file}", get(download))
         .route("/away", get(away))
         .with_state((releases, addr));

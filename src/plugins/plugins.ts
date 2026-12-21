@@ -9,7 +9,7 @@
  * manager builds in.
  */
 
-import { ask, findManager, type Check, type Extract, type Job, type MapCounts, type MapStatus, type Route, type Settings } from '../extractors/manager';
+import { ask, findManager, type Check, type Extract, type Held, type Job, type MapCounts, type MapStatus, type Route, type Settings } from '../extractors/manager';
 
 export interface ManifestGame {
   id: string;
@@ -56,6 +56,8 @@ export interface PluginProgram {
   installed: string | null;
   latest: string | null;
   latestError: string | null;
+  /** A newer release that asks for a newer 3DHeat than this one. */
+  held?: Held | null;
   latestSize: number | null;
   job: Job | null;
   check: Check | null;

@@ -42,6 +42,7 @@
   "games.install": "Lisää",
   "games.finish": "Viimeistele lisäys",
   "games.notOut": "Ei vielä ladattavissa ({why})",
+  "games.needsApp": "Versio {version} vaatii 3DHeatin {app} tai uudemman. Päivitä ensin 3DHeat.",
   "games.update": "Päivitä versioon {to}",
   "games.remove": "Poista",
   "games.removeAsk": "Poistetaanko {name}? Karttasi ja tallenteesi jäävät paikoilleen.",

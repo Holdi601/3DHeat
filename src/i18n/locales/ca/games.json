@@ -42,6 +42,7 @@
   "games.install": "Afegeix",
   "games.finish": "Acaba d’afegir",
   "games.notOut": "Encara no es pot baixar ({why})",
+  "games.needsApp": "La versió {version} necessita 3DHeat {app} o posterior. Actualitzeu primer 3DHeat.",
   "games.update": "Actualitza a {to}",
   "games.remove": "Elimina",
   "games.removeAsk": "Vols eliminar {name}? Els teus mapes i repeticions es queden on són.",

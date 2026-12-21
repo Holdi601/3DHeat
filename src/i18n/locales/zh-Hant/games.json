@@ -42,6 +42,7 @@
   "games.install": "新增",
   "games.finish": "完成新增",
   "games.notOut": "還不能下載（{why}）",
+  "games.needsApp": "版本 {version} 需要 3DHeat {app} 或更新版本。請先更新 3DHeat。",
   "games.update": "更新到 {to}",
   "games.remove": "移除",
   "games.removeAsk": "要移除 {name} 嗎？你的地圖和重播會留在原處。",

@@ -42,6 +42,7 @@
   "games.install": "Derbäisetzen",
   "games.finish": "Fäerdeg derbäisetzen",
   "games.notOut": "Nach net prett fir erofzelueden ({why})",
+  "games.needsApp": "Versioun {version} brauch 3DHeat {app} oder méi nei. Aktualiséiert fir d’éischt 3DHeat.",
   "games.update": "Update op {to}",
   "games.remove": "Ewechhuelen",
   "games.removeAsk": "{name} ewechhuelen? Är Kaarten a Replays bleiwen, wou se sinn.",

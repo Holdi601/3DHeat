@@ -42,6 +42,7 @@
   "games.install": "Pievienot",
   "games.finish": "Pabeigt pievienošanu",
   "games.notOut": "Vēl nav lejupielādējams ({why})",
+  "games.needsApp": "Versijai {version} vajag 3DHeat {app} vai jaunāku. Vispirms atjauniniet 3DHeat.",
   "games.update": "Atjaunināt uz {to}",
   "games.remove": "Noņemt",
   "games.removeAsk": "Noņemt {name}? Tavas kartes un atkārtojumi paliks, kur ir.",

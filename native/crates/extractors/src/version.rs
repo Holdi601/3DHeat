@@ -32,6 +32,19 @@ pub fn compare(a: &str, b: &str) -> Ordering {
     Ordering::Equal
 }
 
+/// The line of a release's notes that names the oldest 3DHeat it works with (the release build of
+/// the extractor kit writes it from the plugin manifest's `app`).
+const NEEDS: &str = "Needs 3DHeat ";
+
+/// The oldest 3DHeat a release asks for, from its notes: a line `Needs 3DHeat 1.2.0 or newer.`
+pub fn needs_app(notes: &str) -> Option<String> {
+    notes.lines().find_map(|l| {
+        let rest = l.trim().strip_prefix(NEEDS)?;
+        let v = rest.split_whitespace().next()?.trim_end_matches('.');
+        from_tag(v).filter(|v| v.contains('.'))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -45,6 +58,15 @@ mod tests {
         assert_eq!(compare("2.0.0-rc.1", "2.0.0"), Ordering::Equal);
         assert_eq!(compare("2.0.0+build.7", "1.99.0"), Ordering::Greater);
         assert_eq!(compare("v0.10", "v0.9"), Ordering::Greater);
+    }
+
+    #[test]
+    fn a_release_says_which_3dheat_it_needs() {
+        assert_eq!(needs_app("Needs 3DHeat 1.4.0 or newer.\n\n- A change").as_deref(), Some("1.4.0"));
+        assert_eq!(needs_app("- A change\r\nNeeds 3DHeat 1.4.\r\n").as_deref(), Some("1.4"));
+        for none in ["", "- A change", "- It needs 3DHeat 1.4.0", "Needs 3DHeat to be installed", "Needs 3DHeat"] {
+            assert_eq!(needs_app(none), None, "{none}");
+        }
     }
 
     #[test]

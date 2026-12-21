@@ -42,6 +42,7 @@
   "games.install": "Add",
   "games.finish": "Finish adding",
   "games.notOut": "Not ready to download yet ({why})",
+  "games.needsApp": "Version {version} needs 3DHeat {app} or newer. Update 3DHeat first.",
   "games.update": "Update to {to}",
   "games.remove": "Remove",
   "games.removeAsk": "Remove {name}? Your maps and replays stay where they are.",

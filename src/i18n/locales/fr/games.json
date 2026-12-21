@@ -42,6 +42,7 @@
   "games.install": "Ajouter",
   "games.finish": "Terminer l’ajout",
   "games.notOut": "Pas encore téléchargeable ({why})",
+  "games.needsApp": "La version {version} demande 3DHeat {app} ou plus récent. Mettez d’abord 3DHeat à jour.",
   "games.update": "Mettre à jour vers {to}",
   "games.remove": "Supprimer",
   "games.removeAsk": "Supprimer {name} ? Vos cartes et replays restent où ils sont.",

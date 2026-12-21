@@ -42,6 +42,7 @@
   "games.install": "Hozzáadás",
   "games.finish": "Hozzáadás befejezése",
   "games.notOut": "Még nem tölthető le ({why})",
+  "games.needsApp": "A {version} verzióhoz 3DHeat {app} vagy újabb kell. Előbb frissítse a 3DHeatet.",
   "games.update": "Frissítés erre: {to}",
   "games.remove": "Eltávolítás",
   "games.removeAsk": "Eltávolítod: {name}? A térképeid és visszajátszásaid ott maradnak, ahol vannak.",

@@ -6,6 +6,7 @@ import {
   findManager,
   INDEX,
   isState,
+  heldBack,
   offeredUpdates,
   onlyQuery,
   releasesUrl,
@@ -246,6 +247,7 @@ function Extractor({ x, act, ask: askUpdate }: { x: Item; act: Act; ask: () => v
   const job = x.job;
   const busy = status === 'busy' || status === 'extracting';
   const failed = job?.phase === 'failed';
+  const held = heldBack(x);
   const badChecks = x.check?.checks.filter((c) => !c.ok) ?? [];
   const tone = TONE[status] ?? 'muted';
   return (
@@ -273,6 +275,7 @@ function Extractor({ x, act, ask: askUpdate }: { x: Item; act: Act; ask: () => v
             : !x.latestError && t('extractors.versions', { installed: '–', latest: '–' })}
         {x.skipped && <> · {t('extractors.skipped')}</>}
         {x.latestError && !x.latest && <>{x.installed ? ' · ' : ''}{x.latestError}</>}
+        {held && <> · {t('games.needsApp', { version: held.version, app: held.app })}</>}
       </div>
       {status === 'busy' && job && (
         <div className="ext-progress" role="status">

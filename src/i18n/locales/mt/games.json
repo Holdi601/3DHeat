@@ -42,6 +42,7 @@
   "games.install": "Żid",
   "games.finish": "Lesti ż-żieda",
   "games.notOut": "Għadu mhux lest biex jitniżżel ({why})",
+  "games.needsApp": "Il-verżjoni {version} teħtieġ 3DHeat {app} jew aktar ġdid. L-ewwel aġġorna 3DHeat.",
   "games.update": "Aġġorna għal {to}",
   "games.remove": "Neħħi",
   "games.removeAsk": "Tneħħi {name}? Il-mapep u r-replays tiegħek jibqgħu fejn huma.",

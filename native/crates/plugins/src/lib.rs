@@ -47,6 +47,9 @@ pub struct Manifest {
     pub format: String,
     /// The manifest's own format version: 1.
     pub version: u32,
+    /// The oldest 3DHeat this release of the plugin works with; an older one does not install it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
     /// The plugin's id: `warthunder`, `r6`, ...
     pub id: String,
     pub name: String,
@@ -294,6 +297,9 @@ impl Manifest {
     fn check(&self) -> Result<(), String> {
         if self.format != "3dheat-plugin" || self.version != 1 {
             return Err("not a version 1 plugin manifest".into());
+        }
+        if self.app.as_deref().is_some_and(|v| parse_version(v).is_none()) {
+            return Err("app is the oldest 3DHeat version it works with".into());
         }
         if !plain(&self.id, 40, b"-") || self.id.bytes().any(|b| b.is_ascii_uppercase()) {
             return Err("a bad id".into());
@@ -633,6 +639,9 @@ mod tests {
         // A field this version does not know is ignored.
         let newer = ok.replacen("\"kind\": \"game\",", "\"kind\": \"game\", \"somethingNew\": {\"x\": 1},", 1);
         assert!(Manifest::parse(&newer).is_ok());
+        let needs = ok.replacen("\"kind\": \"game\",", "\"kind\": \"game\", \"app\": \"1.4.0\",", 1);
+        assert_eq!(Manifest::parse(&needs).unwrap().app.as_deref(), Some("1.4.0"));
+        assert!(Manifest::parse(&needs.replace("1.4.0", "new")).is_err());
     }
 
     #[test]

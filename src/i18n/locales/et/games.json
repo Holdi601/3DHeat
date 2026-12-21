@@ -42,6 +42,7 @@
   "games.install": "Lisa",
   "games.finish": "Lõpeta lisamine",
   "games.notOut": "Veel pole allalaaditav ({why})",
+  "games.needsApp": "Versioon {version} vajab 3DHeati {app} või uuemat. Uuenda esmalt 3DHeati.",
   "games.update": "Uuenda versioonile {to}",
   "games.remove": "Eemalda",
   "games.removeAsk": "Kas eemaldada {name}? Sinu kaardid ja kordused jäävad sinna, kus nad on.",

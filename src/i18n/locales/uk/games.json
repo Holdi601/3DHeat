@@ -42,6 +42,7 @@
   "games.install": "Додати",
   "games.finish": "Завершити додавання",
   "games.notOut": "Ще не можна завантажити ({why})",
+  "games.needsApp": "Версії {version} потрібен 3DHeat {app} або новіший. Спочатку оновіть 3DHeat.",
   "games.update": "Оновити до {to}",
   "games.remove": "Видалити",
   "games.removeAsk": "Видалити {name}? Ваші мапи й повтори залишаться на місці.",

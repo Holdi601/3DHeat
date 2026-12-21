@@ -42,6 +42,7 @@
   "games.install": "追加",
   "games.finish": "追加を完了",
   "games.notOut": "まだダウンロードできません（{why}）",
+  "games.needsApp": "バージョン {version} には 3DHeat {app} 以降が必要です。先に 3DHeat を更新してください。",
   "games.update": "{to}に更新",
   "games.remove": "削除",
   "games.removeAsk": "{name}を削除しますか？マップとリプレイはそのまま残ります。",

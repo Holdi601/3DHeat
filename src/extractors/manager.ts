@@ -109,6 +109,16 @@ export interface Extract {
   finished: boolean;
 }
 
+/** A release this 3DHeat is too old for: its version, and the oldest 3DHeat that can use it. */
+export interface Held {
+  version: string;
+  app: string;
+}
+
+/** The release that waits for a newer 3DHeat, if it is newer than what is installed. */
+export const heldBack = (x: { installed: string | null; held?: Held | null }): Held | null =>
+  x.held && (!x.installed || compareVersions(x.held.version, x.installed) > 0) ? x.held : null;
+
 /** One extractor as the manager sees it. */
 export interface Item {
   id: string;
@@ -121,6 +131,8 @@ export interface Item {
   latest: string | null;
   latestSize: number | null;
   latestError: string | null;
+  /** A newer release that asks for a newer 3DHeat than this one (never offered here). */
+  held?: Held | null;
   /** The latest release's notes (Markdown as written). */
   notes: string | null;
   published: string | null;

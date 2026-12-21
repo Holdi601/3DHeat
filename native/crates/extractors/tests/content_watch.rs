@@ -28,6 +28,7 @@ fn manager(api: String, dir: &Path) -> Arc<Manager> {
             cache_for: Duration::from_secs(3600),
             check_timeout: Duration::from_secs(60),
             status_timeout: Duration::from_secs(60),
+            app: "1.0.0".into(),
         })
         .unwrap(),
     )

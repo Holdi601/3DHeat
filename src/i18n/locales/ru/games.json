@@ -42,6 +42,7 @@
   "games.install": "Добавить",
   "games.finish": "Завершить добавление",
   "games.notOut": "Пока нельзя скачать ({why})",
+  "games.needsApp": "Версии {version} нужен 3DHeat {app} или новее. Сначала обновите 3DHeat.",
   "games.update": "Обновить до {to}",
   "games.remove": "Удалить",
   "games.removeAsk": "Удалить {name}? Ваши карты и повторы останутся на месте.",

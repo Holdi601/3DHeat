@@ -34,6 +34,7 @@ fn manager(dir: &std::path::Path) -> Arc<heat3d_extractors::Manager> {
             cache_for: std::time::Duration::from_secs(60),
             check_timeout: std::time::Duration::from_secs(5),
             status_timeout: std::time::Duration::from_secs(60),
+            app: "1.0.0".into(),
         })
         .unwrap(),
     )

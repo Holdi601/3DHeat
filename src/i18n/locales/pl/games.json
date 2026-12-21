@@ -42,6 +42,7 @@
   "games.install": "Dodaj",
   "games.finish": "Dokończ dodawanie",
   "games.notOut": "Jeszcze nie do pobrania ({why})",
+  "games.needsApp": "Wersja {version} wymaga 3DHeat {app} lub nowszego. Najpierw zaktualizuj 3DHeat.",
   "games.update": "Aktualizuj do {to}",
   "games.remove": "Usuń",
   "games.removeAsk": "Usunąć {name}? Twoje mapy i powtórki zostaną tam, gdzie są.",

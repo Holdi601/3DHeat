@@ -42,6 +42,7 @@
   "games.install": "Pridať",
   "games.finish": "Dokončiť pridanie",
   "games.notOut": "Zatiaľ sa nedá stiahnuť ({why})",
+  "games.needsApp": "Verzia {version} potrebuje 3DHeat {app} alebo novší. Najprv aktualizujte 3DHeat.",
   "games.update": "Aktualizovať na {to}",
   "games.remove": "Odstrániť",
   "games.removeAsk": "Odstrániť {name}? Vaše mapy a záznamy zostanú, kde sú.",

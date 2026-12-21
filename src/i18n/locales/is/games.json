@@ -42,6 +42,7 @@
   "games.install": "Bæta við",
   "games.finish": "Ljúka við",
   "games.notOut": "Ekki tilbúið til niðurhals enn ({why})",
+  "games.needsApp": "Útgáfa {version} þarf 3DHeat {app} eða nýrra. Uppfærðu 3DHeat fyrst.",
   "games.update": "Uppfæra í {to}",
   "games.remove": "Fjarlægja",
   "games.removeAsk": "Fjarlægja {name}? Kortin og endurspilanirnar þínar verða áfram þar sem þau eru.",

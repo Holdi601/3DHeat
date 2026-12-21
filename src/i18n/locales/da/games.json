@@ -42,6 +42,7 @@
   "games.install": "Tilføj",
   "games.finish": "Gør tilføjelsen færdig",
   "games.notOut": "Kan ikke downloades endnu ({why})",
+  "games.needsApp": "Version {version} kræver 3DHeat {app} eller nyere. Opdater 3DHeat først.",
   "games.update": "Opdatér til {to}",
   "games.remove": "Fjern",
   "games.removeAsk": "Fjern {name}? Dine kort og replays bliver, hvor de er.",

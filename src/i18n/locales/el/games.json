@@ -42,6 +42,7 @@
   "games.install": "Προσθήκη",
   "games.finish": "Ολοκλήρωση προσθήκης",
   "games.notOut": "Δεν είναι ακόμη έτοιμο για λήψη ({why})",
+  "games.needsApp": "Η έκδοση {version} χρειάζεται 3DHeat {app} ή νεότερο. Ενημερώστε πρώτα το 3DHeat.",
   "games.update": "Ενημέρωση σε {to}",
   "games.remove": "Αφαίρεση",
   "games.removeAsk": "Αφαίρεση του {name}; Οι χάρτες και οι αναπαραγωγές σας μένουν εκεί που είναι.",

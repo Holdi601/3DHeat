@@ -42,6 +42,7 @@
   "games.install": "Legg til",
   "games.finish": "Fullfør",
   "games.notOut": "Ikke klar til nedlasting ennå ({why})",
+  "games.needsApp": "Versjon {version} trenger 3DHeat {app} eller nyere. Oppdater 3DHeat først.",
   "games.update": "Oppdater til {to}",
   "games.remove": "Fjern",
   "games.removeAsk": "Fjerne {name}? Kartene og reprisene dine blir der de er.",

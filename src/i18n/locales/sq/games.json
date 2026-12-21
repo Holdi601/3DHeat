@@ -42,6 +42,7 @@
   "games.install": "Shto",
   "games.finish": "Përfundo shtimin",
   "games.notOut": "Ende nuk mund të shkarkohet ({why})",
+  "games.needsApp": "Versioni {version} kërkon 3DHeat {app} ose më të ri. Përditëso së pari 3DHeat.",
   "games.update": "Përditëso në {to}",
   "games.remove": "Hiq",
   "games.removeAsk": "Ta heqim {name}? Hartat dhe riluajtjet tuaja mbeten aty ku janë.",

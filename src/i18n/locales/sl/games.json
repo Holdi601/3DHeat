@@ -42,6 +42,7 @@
   "games.install": "Dodaj",
   "games.finish": "Dokončaj dodajanje",
   "games.notOut": "Še ni na voljo za prenos ({why})",
+  "games.needsApp": "Različica {version} potrebuje 3DHeat {app} ali novejši. Najprej posodobite 3DHeat.",
   "games.update": "Posodobi na {to}",
   "games.remove": "Odstrani",
   "games.removeAsk": "Odstranim {name}? Vaši zemljevidi in posnetki ostanejo, kjer so.",

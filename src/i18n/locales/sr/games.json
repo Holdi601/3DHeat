@@ -42,6 +42,7 @@
   "games.install": "Додај",
   "games.finish": "Заврши додавање",
   "games.notOut": "Још не може да се преузме ({why})",
+  "games.needsApp": "Верзија {version} тражи 3DHeat {app} или новији. Прво ажурирајте 3DHeat.",
   "games.update": "Ажурирај на {to}",
   "games.remove": "Уклони",
   "games.removeAsk": "Уклонити {name}? Ваше мапе и репризе остају где јесу.",

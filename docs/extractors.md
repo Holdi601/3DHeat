@@ -215,6 +215,7 @@ tray icon tells a new finding by a notification ("New maps for <game>: 3").
 | field | |
 |---|---|
 | `id`, `name`, `games`, `what`, `repo`, `supported` | from the index; `supported`: built for this system |
+| `held` | a newer release this 3DHeat is too old for, `{version, app}`, or `null` ([Plugin manifest](plugins.md#a-release-that-needs-a-newer-3dheat)); `latest` is then the newest one that works here |
 | `installed`, `latest`, `notes`, `published`, `skipped` | the installed version, the latest release, its notes, its date, whether it is the skipped version |
 | `running`, `job`, `check` | the window open, an install under way (`phase`, `done`, `total`, `error`), the last requirements check |
 | `status` | the last map status, or `null` until taken: `{version, levels, at, error, games: [{game, label, found, build, counts: {new, changed, outdated, current, missing}, maps: [{id, title, state, extractedVersion}]}]}`; kept until **Look for updates** or an extract finishes |

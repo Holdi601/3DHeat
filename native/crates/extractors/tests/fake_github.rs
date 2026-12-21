@@ -24,6 +24,7 @@ fn manager(api: String, dir: &Path) -> Arc<Manager> {
             cache_for: Duration::from_secs(3600),
             check_timeout: Duration::from_secs(60),
             status_timeout: Duration::from_secs(60),
+            app: "1.0.0".into(),
         })
         .unwrap(),
     )
@@ -191,6 +192,58 @@ async fn install_check_run_update_remove() {
     m.install("heat3d-b", None).unwrap();
     until("the failed install", || m.state()["extractors"][1]["job"]["phase"] == "failed").await;
     assert!(m.state()["extractors"][1]["job"]["error"].as_str().unwrap().contains("checksum"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A release that asks for a newer 3DHeat stays away from this one (version 1.0.0): the newest that
+/// works here is offered and installed, and the state says what waits for which 3DHeat.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_release_for_a_newer_3dheat_is_held_back() {
+    let program = fake::fake_exe();
+    let dir = std::env::temp_dir().join(format!("heat3d-extractors-needs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let releases: fake::Shared = Arc::new(Mutex::new(Default::default()));
+    let needing = |id: &str, v: &str, app: &str| fake::Release { needs_app: Some(app.into()), prerelease: true, ..fake::release(id, v, &program) };
+    {
+        let mut r = releases.lock().unwrap();
+        // a: 1.1.0 for everyone; 1.2.0 asks for a newer 3DHeat; 9.0.0 is a trial version.
+        r.by_repo.insert("Holdi601/Fake-heat3d-a".into(), needing("heat3d-a", "1.2.0", "1.1.0"));
+        let trial = fake::Release { prerelease: true, ..fake::release("heat3d-a", "9.0.0", &program) };
+        r.more.insert("Holdi601/Fake-heat3d-a".into(), vec![trial, fake::release("heat3d-a", "1.1.0", &program), fake::release("heat3d-a", "1.0.0", &program)]);
+        // b: the only release asks for a newer 3DHeat.
+        r.by_repo.insert("Holdi601/Fake-heat3d-b".into(), needing("heat3d-b", "2.0.0", "1.0.1"));
+        // c: asks for this very version, which is enough.
+        r.by_repo.insert("Holdi601/Fake-heat3d-c".into(), needing("heat3d-c", "3.0.0", "1.0.0"));
+        // d: the notes forgot it, its manifest did not.
+        let manifest = serde_json::to_string(&heat3d_plugins::Manifest { app: Some("1.0.1".into()), ..fake::plugin("d", "Game D", "heat3d-d", "{data}/d") }).unwrap();
+        r.by_repo.insert("Holdi601/Fake-heat3d-d".into(), fake::release_of("heat3d-d", "1.0.0", fake::archive_with("heat3d-d", &program, Some(&manifest))));
+    }
+    let addr = fake::serve(releases.clone()).await;
+    let m = manager(format!("http://{addr}"), &dir);
+    m.set_manifests(vec![fake::plugin("a", "Game A", "heat3d-a", "{data}/a"), fake::plugin("b", "Game B", "heat3d-b", "{data}/b")]);
+
+    m.refresh(true).await;
+    let st = m.state();
+    assert_eq!(st["extractors"][0]["latest"], "1.1.0");
+    assert_eq!(st["extractors"][0]["held"], serde_json::json!({ "version": "1.2.0", "app": "1.1.0" }));
+    assert_eq!(m.plugins_state()["plugins"][0]["programs"][0]["held"]["app"], "1.1.0");
+    assert_eq!(st["extractors"][2]["latest"], "3.0.0");
+    assert!(st["extractors"][2]["held"].is_null());
+    m.install_now("heat3d-a").await.unwrap();
+    assert_eq!(m.installed("heat3d-a").as_deref(), Some("1.1.0"));
+    m.set_auto_update(true).unwrap();
+    assert!(m.refresh(true).await.is_empty(), "never updated to it by itself");
+    assert!(m.updates(Some(vec![("heat3d-a".into(), "1.2.0".into())])).await.is_empty(), "nor when asked for it");
+
+    let e = m.install_now("heat3d-b").await.unwrap_err();
+    assert!(e.contains("2.0.0 needs 3DHeat 1.0.1 or newer"), "{e}");
+    let e = m.install_now("heat3d-d").await.unwrap_err();
+    assert!(e.contains("1.0.0 needs 3DHeat 1.0.1 or newer"), "{e}");
+    for id in ["heat3d-b", "heat3d-d"] {
+        assert_eq!(m.installed(id), None);
+        let r = dir.join("data").join("extractors").join(id);
+        assert!(!r.exists() || std::fs::read_dir(&r).unwrap().next().is_none(), "{id} left files");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 

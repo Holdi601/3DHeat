@@ -42,6 +42,7 @@
   "games.install": "Adaugă",
   "games.finish": "Termină adăugarea",
   "games.notOut": "Încă nu poate fi descărcat ({why})",
+  "games.needsApp": "Versiunea {version} are nevoie de 3DHeat {app} sau mai nou. Actualizați mai întâi 3DHeat.",
   "games.update": "Actualizare la {to}",
   "games.remove": "Elimină",
   "games.removeAsk": "Eliminați {name}? Hărțile și reluările dvs. rămân unde sunt.",

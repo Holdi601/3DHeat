@@ -36,6 +36,7 @@ async fn main() {
         cache_for: Duration::from_secs(3600),
         check_timeout: Duration::from_secs(60),
         status_timeout: Duration::from_secs(60),
+        app: "1.0.0".into(),
     })
     .unwrap();
     // Two fake games for the Games page and the welcome: Alpha is "on this computer" (its

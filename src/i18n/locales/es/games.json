@@ -42,6 +42,7 @@
   "games.install": "Añadir",
   "games.finish": "Terminar de añadir",
   "games.notOut": "Aún no se puede descargar ({why})",
+  "games.needsApp": "La versión {version} necesita 3DHeat {app} o posterior. Actualiza primero 3DHeat.",
   "games.update": "Actualizar a {to}",
   "games.remove": "Quitar",
   "games.removeAsk": "¿Quitar {name}? Tus mapas y repeticiones se quedan donde están.",

@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react';
 import { t, useLang } from '../i18n';
 import { formatBytes } from '../data/memory';
 import { extractorIcon, hideBroken } from '../extractors/icon';
-import { releasesUrl } from '../extractors/manager';
+import { heldBack, releasesUrl } from '../extractors/manager';
 import { ContentWatchBar, NewContentBadge } from '../extractors/ContentNotices';
 import { confirmDialog, Dialog, toast } from '../ui/shell/kit';
 import { openGames, useGames, usePluginsPoll } from './gamesStore';
@@ -241,6 +241,7 @@ function Card({ p, state }: { p: Plugin; state: PluginsState }) {
   const err = pluginError(p);
   const size = p.programs.filter((x) => x.needed && !x.installed).reduce((s, x) => s + (x.latestSize ?? 0), 0);
   const notOut = p.programs.find((x) => x.needed && !x.installed && x.latestError)?.latestError;
+  const held = p.programs.filter((x) => x.needed).map(heldBack).find((h) => !!h);
   const counts = p.maps?.counts;
   const busy = status === 'busy' || status === 'extracting';
   const install = (only?: string) =>
@@ -318,6 +319,7 @@ function Card({ p, state }: { p: Plugin; state: PluginsState }) {
           <ContentButton p={p} cap="models" getting={getting} setGetting={setGetting} place="line" />
         </>
       )}
+      {held && <div className="hint" data-testid={`games-held-${p.id}`}>{t('games.needsApp', { version: held.version, app: held.app })}</div>}
       <div className="games-actions">
         {status === 'unavailable' && <span className="hint">{t('games.unavailable')}</span>}
         {(status === 'found' || status === 'missing' || status === 'partial' || (status === 'failed' && !p.installed)) && (

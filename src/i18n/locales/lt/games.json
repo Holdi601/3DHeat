@@ -42,6 +42,7 @@
   "games.install": "Pridėti",
   "games.finish": "Baigti pridėjimą",
   "games.notOut": "Dar negalima atsisiųsti ({why})",
+  "games.needsApp": "Versijai {version} reikia 3DHeat {app} arba naujesnės. Pirmiausia atnaujinkite 3DHeat.",
   "games.update": "Atnaujinti į {to}",
   "games.remove": "Pašalinti",
   "games.removeAsk": "Pašalinti {name}? Jūsų žemėlapiai ir pakartojimai liks ten, kur yra.",

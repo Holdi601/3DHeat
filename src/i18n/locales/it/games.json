@@ -42,6 +42,7 @@
   "games.install": "Aggiungi",
   "games.finish": "Finisci di aggiungere",
   "games.notOut": "Non ancora scaricabile ({why})",
+  "games.needsApp": "La versione {version} richiede 3DHeat {app} o successivo. Aggiorna prima 3DHeat.",
   "games.update": "Aggiorna a {to}",
   "games.remove": "Rimuovi",
   "games.removeAsk": "Rimuovere {name}? Le tue mappe e i tuoi replay restano dove sono.",

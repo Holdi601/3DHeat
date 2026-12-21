@@ -42,6 +42,7 @@
   "games.install": "Добави",
   "games.finish": "Завърши добавянето",
   "games.notOut": "Още не може да се изтегли ({why})",
+  "games.needsApp": "Версия {version} изисква 3DHeat {app} или по-нов. Първо обновете 3DHeat.",
   "games.update": "Обнови до {to}",
   "games.remove": "Премахни",
   "games.removeAsk": "Да се премахне ли {name}? Картите и повторенията ви остават, където са.",

@@ -42,6 +42,7 @@
   "games.install": "Ekle",
   "games.finish": "Eklemeyi bitir",
   "games.notOut": "Henüz indirilemez ({why})",
+  "games.needsApp": "{version} sürümü 3DHeat {app} veya daha yenisini gerektirir. Önce 3DHeat’i güncelleyin.",
   "games.update": "{to} sürümüne güncelle",
   "games.remove": "Kaldır",
   "games.removeAsk": "{name} kaldırılsın mı? Haritalarınız ve tekrarlarınız olduğu yerde kalır.",

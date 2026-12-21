@@ -60,6 +60,7 @@ A 3DHeat plugin is one program that does everything 3DHeat can do for one game, 
 | Field | What it is |
 |---|---|
 | `format`, `version` | `"3dheat-plugin"` and `1`. A 3DHeat that does not know the version uses its built-in copy instead. Fields it does not know are ignored, so new fields can be added without breaking older versions. |
+| `app` | The oldest 3DHeat this release works with, for example `"1.4.0"`. Leave it out when any works. See [A release that needs a newer 3DHeat](#a-release-that-needs-a-newer-3dheat). |
 | `id` | The plugin's id, lower case, `a-z 0-9 -`: `warthunder`, `r6`, `dota2`. |
 | `name`, `what` | What the Games page shows: the name, and what the plugin does in one plain sentence. |
 | `kind` | `game` (one game, or a family like League of Legends and VALORANT) or `tool` (for many games, shown under "Tools for many games"). |
@@ -96,6 +97,16 @@ Folders in `replays[].folders` and `detect.paths` use forward slashes and these 
 ## Joining two programs into one
 
 Some games started with two programs, one for maps and one for replays. Once one program does both, the built-in manifest lists the old one as `"legacy": true` with `"until": "<version>"`: the version of the main program that took the old program's work over. Until that version is installed, 3DHeat installs both and gives the old one its old work. From that version on, it needs only the main program, and it removes the old one after the update. Old command names keep working, because the joined program still answers them. The joined release's own `plugin.json` lists only the main program.
+
+## A release that needs a newer 3DHeat
+
+A converter sometimes changes what it writes in a way an older 3DHeat would show wrongly. Such a release names the oldest 3DHeat it works with, in `app`:
+
+- The shared release workflow then writes `Needs 3DHeat <version> or newer.` as the first line of the release's notes and makes the draft a **pre-release**. Leave it one when you publish it. A 3DHeat from before this rule (0.2.0 and older) does not know `app`; it only asks GitHub for the latest full release, so it does not see this one and keeps the last release that works with it.
+- 3DHeat lists the releases, passes over those that ask for a newer 3DHeat than it is, and offers the newest that is left. **Your games** says which version is waiting and which 3DHeat it needs. "Update automatically" does not install it either. Other pre-releases are never offered.
+- After the download, the `app` in the archive's own `plugin.json` is checked once more before the new version is switched to, in case the notes do not say it.
+
+Once nobody uses the old 3DHeat any more, the release can be made a full one.
 
 ## Checking a manifest
 

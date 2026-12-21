@@ -751,17 +751,35 @@ def test_tray_tells_new_content_once(tmp_path):
     assert w.poll() is None  # the same finding is told once
 
 
+def load_build():
+    import importlib.util
+
+    spec_mod = importlib.util.spec_from_file_location("build_standalone", ROOT / "tools" / "build_standalone.py")
+    build = importlib.util.module_from_spec(spec_mod)
+    spec_mod.loader.exec_module(build)
+    return build
+
+
+def test_a_manifest_may_ask_for_a_3dheat_version():
+    from types import SimpleNamespace
+
+    build = load_build()
+    m = {"format": "3dheat-plugin", "version": 1, "programs": [{"id": "heat3d-x", "repo": "a/x"}]}
+    spec = SimpleNamespace(id="heat3d-x", repo="a/x")
+    for ok in ({}, {"app": "1.4"}, {"app": "1.4.0"}):
+        build.check_plugin(m | ok, spec)
+    for bad in ("new", "v1.4.0", ">=1.4", ""):
+        with pytest.raises(AssertionError):
+            build.check_plugin(m | {"app": bad}, spec)
+
+
 def test_plugin_manifest_names_this_tool():
     """`plugin.json` (3DHeat's docs/plugins.md): this tool as its main program, every capability a program of it.
     The archive carries it beside the program (tools/build_standalone.py)."""
     manifest = ROOT / "plugin.json"
     if not manifest.is_file():
         pytest.skip("no plugin.json in this repository")
-    import importlib.util
-
-    spec_mod = importlib.util.spec_from_file_location("build_standalone", ROOT / "tools" / "build_standalone.py")
-    build = importlib.util.module_from_spec(spec_mod)
-    spec_mod.loader.exec_module(build)
+    build = load_build()
     real = importlib.import_module(CFG["spec"]).SPEC
     m = json.loads(manifest.read_text(encoding="utf-8"))
     build.check_plugin(m, real)

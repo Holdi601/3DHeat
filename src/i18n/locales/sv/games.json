@@ -42,6 +42,7 @@
   "games.install": "Lägg till",
   "games.finish": "Gör klart",
   "games.notOut": "Går inte att ladda ner än ({why})",
+  "games.needsApp": "Version {version} kräver 3DHeat {app} eller nyare. Uppdatera 3DHeat först.",
   "games.update": "Uppdatera till {to}",
   "games.remove": "Ta bort",
   "games.removeAsk": "Ta bort {name}? Dina kartor och repriser ligger kvar där de är.",

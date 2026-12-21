@@ -60,7 +60,12 @@ pub struct Config {
     pub check_timeout: Duration,
     /// How long `status --json` may take (it may hash the game's files).
     pub status_timeout: Duration,
+    /// This 3DHeat's version (`APP_VERSION`): what a release may ask for (`needs_app`).
+    pub app: String,
 }
+
+/// The version of the 3DHeat this manager is built into.
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// `<data>` of this user: `HEAT3D_DATA_DIR` where set, else `%LOCALAPPDATA%\3DHeat`, on macOS `~/Library/Application Support/3DHeat`,
 /// else `${XDG_DATA_HOME:-~/.local/share}/3dheat`.
@@ -102,6 +107,7 @@ impl Config {
             cache_for: Duration::from_secs(3 * 3600),
             check_timeout: Duration::from_secs(60),
             status_timeout: Duration::from_secs(600),
+            app: APP_VERSION.into(),
         };
         #[cfg(debug_assertions)]
         {
@@ -152,6 +158,20 @@ pub struct Release {
     /// The release notes (its `body`, Markdown as written).
     pub notes: String,
     pub published: Option<String>,
+    /// A newer release this 3DHeat is too old for.
+    pub held: Option<Held>,
+}
+
+/// A release that asks for a newer 3DHeat than this one.
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct Held {
+    pub version: String,
+    /// The oldest 3DHeat that can use it.
+    pub app: String,
+}
+
+fn needs_newer(version: &str, app: &str) -> String {
+    format!("version {version} needs 3DHeat {app} or newer: update 3DHeat first")
 }
 
 /// An install or update under way, or how the last one failed.
@@ -365,15 +385,29 @@ impl Manager {
         Ok(out)
     }
 
+    /// The newest release this 3DHeat can use. A release that asks for a newer 3DHeat is passed over
+    /// (`held` says which one, and what it asks for), so the extractor stays at what works here.
     async fn fetch_latest(&self, e: &Entry) -> Result<Release, String> {
-        let url = format!("{}/repos/{}/releases/latest", self.cfg.api, e.repo);
+        let url = format!("{}/repos/{}/releases?per_page=30", self.cfg.api, e.repo);
         let body = self.body(&url, MAX_API as u64).await?;
-        let v: Value = serde_json::from_slice(&body).map_err(|_| "GitHub's answer was not readable".to_string())?;
-        if v.get("draft").and_then(Value::as_bool) == Some(true) {
-            return Err("no release published yet".into());
-        }
-        let tag = v.get("tag_name").and_then(Value::as_str).unwrap_or("");
-        let version = version::from_tag(tag).ok_or_else(|| format!("the latest release has no plain version ({})", clip(tag, 40)))?;
+        let list: Vec<Value> = serde_json::from_slice(&body).map_err(|_| "GitHub's answer was not readable".to_string())?;
+        let flag = |v: &Value, k: &str| v.get(k).and_then(Value::as_bool) == Some(true);
+        let notes = |v: &Value| v.get("body").and_then(Value::as_str).unwrap_or("").to_string();
+        // A pre-release is passed over, except one that is one only so that a 3DHeat from before
+        // `needs_app` does not take it (docs/plugins.md, "A release that needs a newer 3DHeat").
+        let mut out: Vec<(String, Option<String>, &Value)> = list
+            .iter()
+            .filter(|v| !flag(v, "draft"))
+            .map(|v| (v, version::needs_app(&notes(v))))
+            .filter(|(v, app)| app.is_some() || !flag(v, "prerelease"))
+            .filter_map(|(v, app)| Some((version::from_tag(v.get("tag_name")?.as_str()?)?, app, v)))
+            .collect();
+        out.sort_by(|a, b| version::compare(&b.0, &a.0));
+        let fits = |app: &Option<String>| app.as_deref().is_none_or(|a| version::compare(&self.cfg.app, a).is_ge());
+        let held = out.first().filter(|(_, app, _)| !fits(app)).map(|(v, app, _)| Held { version: v.clone(), app: app.clone().unwrap_or_default() });
+        let Some((version, _, v)) = out.into_iter().find(|(_, app, _)| fits(app)) else {
+            return Err(held.map_or_else(|| "no release published yet".into(), |h| needs_newer(&h.version, &h.app)));
+        };
         let find = |name: &str| -> Option<Asset> {
             v.get("assets")?.as_array()?.iter().find(|a| a.get("name").and_then(Value::as_str) == Some(name)).and_then(|a| {
                 Some(Asset {
@@ -387,9 +421,9 @@ impl Manager {
         let name = e.asset(&self.cfg.platform, &version).ok_or("no build for this system")?;
         let archive = find(&name).ok_or_else(|| format!("version {version} has no build for this system yet"))?;
         let sums = find(&e.sums).ok_or_else(|| format!("version {version} has no checksums"))?;
-        let notes = v.get("body").and_then(Value::as_str).map(|b| b.chars().filter(|c| !c.is_control() || *c == '\n').take(20_000).collect()).unwrap_or_default();
+        let notes = notes(v).chars().filter(|c| !c.is_control() || *c == '\n').take(20_000).collect();
         let published = v.get("published_at").and_then(Value::as_str).map(|p| clip(p, 40));
-        Ok(Release { version, archive, sums, notes, published })
+        Ok(Release { version, archive, sums, notes, published, held })
     }
 
     /// The latest release, from the cache while it is fresh (an error for ten minutes).
@@ -568,6 +602,12 @@ impl Manager {
         if !exe.is_file() {
             let _ = std::fs::remove_dir_all(&staging);
             return Err("the archive holds no program where the index says".into());
+        }
+        // What the archive itself asks for decides, whatever the release's notes said.
+        let own = std::fs::read_to_string(exe.with_file_name("plugin.json")).ok().and_then(|t| heat3d_plugins::Manifest::parse(&t).ok());
+        if let Some(app) = own.and_then(|m| m.app).filter(|a| version::compare(&self.cfg.app, a).is_lt()) {
+            let _ = std::fs::remove_dir_all(&staging);
+            return Err(needs_newer(&v, &app));
         }
         let dest = root.join(&v);
         let _ = std::fs::remove_dir_all(&dest);
@@ -807,6 +847,7 @@ impl Manager {
                     "latestError": latest.as_ref().and_then(|r| r.as_ref().err()).cloned(),
                     "notes": rel.map(|r| r.notes.clone()),
                     "published": rel.and_then(|r| r.published.clone()),
+                    "held": rel.and_then(|r| r.held.clone()),
                     "skipped": rel.is_some_and(|r| inner.settings.skipped(&e.id, &r.version)),
                     "running": running,
                     "job": inner.jobs.get(&e.id),
@@ -857,9 +898,10 @@ mod tests {
             cache_for: Duration::from_secs(1),
             check_timeout: Duration::from_secs(1),
             status_timeout: Duration::from_secs(1),
+            app: "1.0.0".into(),
         };
         let ok = |c: &Config, u: &str| c.allowed(&Url::parse(u).unwrap());
-        assert!(ok(&cfg, "https://api.github.com/repos/a/b/releases/latest"));
+        assert!(ok(&cfg, "https://api.github.com/repos/a/b/releases?per_page=30"));
         assert!(ok(&cfg, "https://github.com/a/b/releases/download/v1/x.zip"));
         assert!(ok(&cfg, "https://objects.githubusercontent.com/x"));
         assert!(!ok(&cfg, "http://github.com/a"));

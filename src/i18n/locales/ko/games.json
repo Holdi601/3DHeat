@@ -42,6 +42,7 @@
   "games.install": "추가",
   "games.finish": "추가 마치기",
   "games.notOut": "아직 다운로드할 수 없음 ({why})",
+  "games.needsApp": "버전 {version}에는 3DHeat {app} 이상이 필요합니다. 먼저 3DHeat를 업데이트하세요.",
   "games.update": "{to}(으)로 업데이트",
   "games.remove": "제거",
   "games.removeAsk": "{name}을(를) 제거할까요? 지도와 리플레이는 그대로 남습니다.",

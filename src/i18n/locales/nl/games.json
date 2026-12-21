@@ -42,6 +42,7 @@
   "games.install": "Toevoegen",
   "games.finish": "Toevoegen afronden",
   "games.notOut": "Nog niet klaar om te downloaden ({why})",
+  "games.needsApp": "Versie {version} heeft 3DHeat {app} of nieuwer nodig. Werk eerst 3DHeat bij.",
   "games.update": "Bijwerken naar {to}",
   "games.remove": "Verwijderen",
   "games.removeAsk": "{name} verwijderen? Je kaarten en replays blijven waar ze zijn.",

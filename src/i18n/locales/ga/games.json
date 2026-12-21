@@ -42,6 +42,7 @@
   "games.install": "Cuir leis",
   "games.finish": "Críochnaigh é a chur leis",
   "games.notOut": "Níl sé réidh le híoslódáil fós ({why})",
+  "games.needsApp": "Tá 3DHeat {app} nó níos nuaí ag teastáil ó leagan {version}. Nuashonraigh 3DHeat ar dtús.",
   "games.update": "Nuashonraigh go {to}",
   "games.remove": "Bain",
   "games.removeAsk": "Bain {name}? Fanann do léarscáileanna agus d’athsheinmeanna san áit a bhfuil siad.",

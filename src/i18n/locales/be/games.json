@@ -42,6 +42,7 @@
   "games.install": "Дадаць",
   "games.finish": "Скончыць даданне",
   "games.notOut": "Пакуль нельга спампаваць ({why})",
+  "games.needsApp": "Версіі {version} патрэбны 3DHeat {app} або навейшы. Спачатку абнавіце 3DHeat.",
   "games.update": "Абнавіць да {to}",
   "games.remove": "Выдаліць",
   "games.removeAsk": "Выдаліць {name}? Вашы карты і паўторы застануцца на месцы.",

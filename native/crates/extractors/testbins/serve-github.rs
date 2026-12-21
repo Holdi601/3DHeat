@@ -25,6 +25,7 @@ async fn main() {
         cache_for: Duration::from_secs(3600),
         check_timeout: Duration::from_secs(60),
         status_timeout: Duration::from_secs(600),
+        app: "1.0.0".into(),
     })
     .unwrap();
     let app = Router::new().nest_service("/__heat3d/extractors", router(Some(Arc::new(m)), Auth::Host));
