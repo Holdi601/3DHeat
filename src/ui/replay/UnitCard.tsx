@@ -9,6 +9,7 @@ import { useAnimationFrame, useEngine } from '../EngineContext';
 import { datasetFields, fieldName, fieldShort, fieldText, inFieldOrder } from './fields';
 import { FieldPicker } from './FieldPicker';
 import { personAt, vehicleOf, type Unit, unitsSteps } from './units';
+import { postureColumns, postureSign } from '../../figures/personMotion';
 import { useSoon } from '../useSoon';
 import { rowsOf } from '../../state/lineage';
 import { groundProbe, teamName } from './replayView';
@@ -113,6 +114,8 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
   const following = !!unit && followUnit === unit.key;
   // The look-at list, renewed now and then for the weapons that fly.
   const now = usePlayhead(1000);
+  // How the person holds themselves, said in the status line while not standing: the columns the figures move by.
+  const postures = useMemo(() => (dataset ? postureColumns(dataset) : null), [dataset]);
   const on = !!engine && !!dataset && !!unit && mode === 'team';
   // Air, ground, sea or on foot, by the life on show: a player who swaps a tank for an aircraft gets the aircraft's card.
   const domain: Domain = dataset && unit ? domainOf(dataset, personAt(unit, now)) : 'air';
@@ -170,7 +173,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
           : at >= 0 && flagAt(dataset, 'Disabled', at) >= 0.5
             ? t('replay.card.disabled')
             : tr
-              ? ''
+              ? ((sign) => (sign ? t(`docks.stance.${sign}`) : ''))(postureSign(postures, at))
               : t(now < unit.spans[0][0] ? 'replay.card.notYet' : 'replay.card.gone');
       if (status.current.textContent !== s) status.current.textContent = s;
     }
