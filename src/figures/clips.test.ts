@@ -2,14 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { abilityIcon, clipFor, clipIndex, iconIndex, setPackIcons, KEY_FLOATS, moves, poseAt, readClips, type Clip } from './clips';
 
 /** A made-up two-joint crane, Tilda: its arm turns about y, its base slides. */
-function glb(animations: { name: string; seconds: number; turn: number }[]): ArrayBuffer {
+function glb(animations: { name: string; seconds: number; turn: number }[], short = false): ArrayBuffer {
   const bytes: number[] = [];
   const accessors: object[] = [];
   const bufferViews: object[] = [];
   const add = (v: number[], width: number) => {
-    const f = Float32Array.from(v);
+    const small = short && width === 4;
+    const f = small ? Int16Array.from(v, (x) => Math.round(x * 32767)) : Float32Array.from(v);
     bufferViews.push({ buffer: 0, byteOffset: bytes.length, byteLength: f.byteLength });
-    accessors.push({ bufferView: bufferViews.length - 1, componentType: 5126, count: v.length / width, type: width === 4 ? 'VEC4' : width === 3 ? 'VEC3' : 'SCALAR' });
+    accessors.push({ bufferView: bufferViews.length - 1, componentType: small ? 5122 : 5126, ...(small ? { normalized: true } : {}), count: v.length / width, type: width === 4 ? 'VEC4' : width === 3 ? 'VEC3' : 'SCALAR' });
     bytes.push(...new Uint8Array(f.buffer));
     return accessors.length - 1;
   };
@@ -45,6 +46,13 @@ describe('a figure\'s clips', () => {
     expect([...half.subarray(KEY_FLOATS + 4)]).toEqual([0, 3, 0]);
   });
 
+  it('reads rotations of 16 bits as those of floats', () => {
+    const clip = [{ name: 'run', seconds: 2, turn: Math.PI / 2 }];
+    const [a, b] = [readClips(glb(clip))[0], readClips(glb(clip, true))[0]];
+    expect(moves(b)).toBe(true);
+    for (let i = 0; i < a.data.length; i++) expect(b.data[i]).toBeCloseTo(a.data[i], 4);
+  });
+
   it('goes round for a loop and holds its end otherwise', () => {
     const [c] = names(['run']);
     expect([...poseAt(c, 1.25, true)]).toEqual([...poseAt(c, 0.25, true)]);
@@ -78,8 +86,8 @@ describe('a figure\'s clips', () => {
   it('refuses what is no pack file, and files outside the pack', () => {
     expect(() => readClips(new ArrayBuffer(64))).toThrow('not a glb');
     expect(() => readClips(glb([{ name: 'run', seconds: 1, turn: 1 }]).slice(0, -8))).toThrow('cut short');
-    const ok = { format: 1, file: 'tilda.clips.glb', names: { run: { seconds: 1, loop: true }, cast: { seconds: 1, eventAt: 3 }, bad: { seconds: 0 } } };
-    expect(clipIndex(ok)).toEqual({ file: 'tilda.clips.glb', names: { run: { seconds: 1, loop: true }, cast: { seconds: 1, loop: false } } });
+    const ok = { format: 1, file: 'tilda.clips.glb', names: { run: { seconds: 1, loop: true, speed: 3 }, cast: { seconds: 1, eventAt: 3, layer: true, speed: 0 }, bad: { seconds: 0 } } };
+    expect(clipIndex(ok)).toEqual({ file: 'tilda.clips.glb', names: { run: { seconds: 1, loop: true, speed: 3 }, cast: { seconds: 1, loop: false, layer: true } } });
     for (const x of [{ ...ok, file: '../x.clips.glb' }, { ...ok, format: 2 }, { ...ok, names: {} }, null]) expect(clipIndex(x)).toBeUndefined();
     expect(iconIndex({ ember_ring: 'icons/ember_ring.png', out: '../x.png', far: 'http://x/y.png' })).toEqual({ ember_ring: 'icons/ember_ring.png' });
   });

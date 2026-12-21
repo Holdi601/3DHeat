@@ -21,7 +21,7 @@ export interface Clip {
 interface Gltf {
   nodes?: { name?: string; rotation?: number[]; translation?: number[] }[];
   animations?: { name?: string; channels: { sampler: number; target: { node?: number; path: string } }[]; samplers: { input: number; output: number; interpolation?: string }[] }[];
-  accessors?: { bufferView?: number; byteOffset?: number; componentType: number; count: number; type: string }[];
+  accessors?: { bufferView?: number; byteOffset?: number; componentType: number; count: number; type: string; normalized?: boolean }[];
   bufferViews?: { byteOffset?: number; byteLength: number; byteStride?: number }[];
 }
 
@@ -51,12 +51,15 @@ export function readClips(file: ArrayBuffer, fps = CLIP_FPS): Clip[] {
   const floats = (i: number, width: number): Float32Array | null => {
     const a = g.accessors?.[i];
     const view = a?.bufferView === undefined ? undefined : g.bufferViews?.[a.bufferView];
-    if (!a || !view || a.componentType !== 5126) return null;
-    const step = view.byteStride ?? 4 * width;
+    // Floats, or 16 bit numbers standing for -1..1 (rotations: half the size, a turn exact to 0.004 degrees).
+    const short = a?.componentType === 5122 && a.normalized === true;
+    if (!a || !view || (a.componentType !== 5126 && !short)) return null;
+    const size = short ? 2 : 4;
+    const step = view.byteStride ?? size * width;
     const from = bin + (view.byteOffset ?? 0) + (a.byteOffset ?? 0);
-    if (a.count > 0 && from + (a.count - 1) * step + 4 * width > file.byteLength) return null;
+    if (a.count > 0 && from + (a.count - 1) * step + size * width > file.byteLength) return null;
     const out = new Float32Array(a.count * width);
-    for (let k = 0; k < a.count; k++) for (let j = 0; j < width; j++) out[k * width + j] = v.getFloat32(from + k * step + 4 * j, true);
+    for (let k = 0; k < a.count; k++) for (let j = 0; j < width; j++) out[k * width + j] = short ? Math.max(-1, v.getInt16(from + k * step + 2 * j, true) / 32767) : v.getFloat32(from + k * step + 4 * j, true);
     return out;
   };
   const out: Clip[] = [];
@@ -157,7 +160,18 @@ export function clipFor(clips: readonly Clip[], doing: Doing, ability = ''): Cli
 /** What a unit's entry in `model-pack.json` says of its clips (format 1); undefined where it says none we read. */
 export interface ClipIndex {
   file: string;
-  names: Record<string, { seconds: number; loop: boolean; eventAt?: number }>;
+  names: Record<string, ClipFacts>;
+}
+
+export interface ClipFacts {
+  seconds: number;
+  loop: boolean;
+  /** Seconds into it where the attack or the cast goes off. */
+  eventAt?: number;
+  /** It moves only the joints it has keys for; the others keep what they do (a cast while running). */
+  layer?: boolean;
+  /** The speed a run was made for, m/s. */
+  speed?: number;
 }
 
 export function clipIndex(x: unknown): ClipIndex | undefined {
@@ -165,10 +179,10 @@ export function clipIndex(x: unknown): ClipIndex | undefined {
   const c = x as { format?: unknown; file?: unknown; names?: unknown };
   if (c.format !== 1 || typeof c.file !== 'string' || /[\\/]|\.\./.test(c.file) || !/\.clips\.glb$/i.test(c.file) || !c.names || typeof c.names !== 'object') return undefined;
   const names: ClipIndex['names'] = {};
-  for (const [name, v] of Object.entries(c.names as Record<string, { seconds?: unknown; loop?: unknown; eventAt?: unknown } | null>)) {
+  for (const [name, v] of Object.entries(c.names as Record<string, { seconds?: unknown; loop?: unknown; eventAt?: unknown; layer?: unknown; speed?: unknown } | null>)) {
     if (typeof v?.seconds !== 'number' || !(v.seconds > 0)) continue;
     const at = v.eventAt;
-    names[name] = { seconds: v.seconds, loop: v.loop === true, ...(typeof at === 'number' && at >= 0 && at <= v.seconds ? { eventAt: at } : {}) };
+    names[name] = { seconds: v.seconds, loop: v.loop === true, ...(typeof at === 'number' && at >= 0 && at <= v.seconds ? { eventAt: at } : {}), ...(v.layer === true ? { layer: true } : {}), ...(typeof v.speed === 'number' && v.speed > 0 ? { speed: v.speed } : {}) };
   }
   return Object.keys(names).length ? { file: c.file, names } : undefined;
 }

@@ -121,7 +121,7 @@ export interface ModelPackUnit {
   /** A person posed with no joints (seated, kneeling at a launcher): the unit of the same pack drawn in its place while it walks. */
   movingAs?: string;
   /** Its movements: the file beside the model and what is in it (`clips.ts`). */
-  clips?: { file: string; names: Record<string, { seconds: number; loop: boolean; eventAt?: number }> };
+  clips?: { file: string; names: Record<string, { seconds: number; loop: boolean; eventAt?: number; layer?: boolean; speed?: number }> };
 }
 
 /** A look as a pack's index lists it: what picks it (`figures/looks.ts`), without loading the model. */

@@ -130,6 +130,12 @@ fn clips(e: &Value) -> Option<Value> {
         if v.get("eventAt").and_then(Value::as_f64).is_some_and(|at| (0.0..=seconds).contains(&at)) {
             o.insert("eventAt".into(), v["eventAt"].clone());
         }
+        if v.get("layer") == Some(&Value::Bool(true)) {
+            o.insert("layer".into(), true.into());
+        }
+        if v.get("speed").and_then(Value::as_f64).is_some_and(|s| s > 0.0) {
+            o.insert("speed".into(), v["speed"].clone());
+        }
         names.insert(name.clone(), Value::Object(o));
     }
     (!names.is_empty()).then(|| json!({ "file": file, "names": names }))
@@ -739,8 +745,8 @@ mod tests {
 
     #[test]
     fn clips_are_listed_as_the_page_reads_them() {
-        let ok = json!({ "clips": { "format": 1, "file": "tilda.clips.glb", "names": { "run": { "seconds": 1, "loop": true }, "cast": { "seconds": 1, "eventAt": 3 }, "bad": { "seconds": 0 } } } });
-        assert_eq!(clips(&ok), Some(json!({ "file": "tilda.clips.glb", "names": { "run": { "seconds": 1, "loop": true }, "cast": { "seconds": 1, "loop": false } } })));
+        let ok = json!({ "clips": { "format": 1, "file": "tilda.clips.glb", "names": { "run": { "seconds": 1, "loop": true, "speed": 3 }, "cast": { "seconds": 1, "eventAt": 3, "layer": true, "speed": 0 }, "bad": { "seconds": 0 } } } });
+        assert_eq!(clips(&ok), Some(json!({ "file": "tilda.clips.glb", "names": { "run": { "seconds": 1, "loop": true, "speed": 3 }, "cast": { "seconds": 1, "loop": false, "layer": true } } })));
         assert_eq!(clips(&json!({ "clips": { "format": 1, "file": "../x.clips.glb", "names": { "run": { "seconds": 1 } } } })), None);
         assert_eq!(clips(&json!({ "file": "tilda.glb" })), None);
         // Listed for a unit that is no person as well, and found beside its model.
