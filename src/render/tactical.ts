@@ -504,9 +504,6 @@ export class TacticalLayer {
       for (const [x, y] of cameraGlyph(fr, h, aspect, 1.6 * k, Math.max(12 * k, length))) this.line(x, y, CAMERA_COLOUR, 0.95);
       return;
     }
-    // The dead look nowhere: no cone, no gun line (every game).
-    const deaths = d.personId ? deathsSoon(d) : null;
-    if (deaths && deadAt(deaths, tr.person, t)) return;
     if (lines && aim && tr.row >= 0 && this.aimLines(tr, p, colour, k, aim, length, t, axesNow)) return;
     if (gun && aim && tr.row >= 0) {
       aim.at(tr.row, t, this.aimNow);
@@ -681,9 +678,12 @@ export class TacticalLayer {
     const rec = recordedColumns(d);
     const s = this.sample;
     const white = [0.92, 0.94, 0.97];
+    // The dead and destroyed look and sense nothing, in every game: no view cone, gun line, radar or lock.
+    const deaths = d.personId ? deathsSoon(d) : null;
 
     for (let i = 0; i < tracks.length; i++) {
       const tr = tracks[i];
+      const dead = !!deaths && deadAt(deaths, tr.person, t);
       const p: Vec3 = [tr.x, tr.y, tr.z];
       const color = colorOf(i);
       const bright = [
@@ -755,10 +755,10 @@ export class TacticalLayer {
       }
 
       // ---- where it looks: the recorded camera, a turret's gun, a player's eyes
-      if (lookAids) this.look(d, tr, i, p, bright, k, cams, aim, lookOn && inScope(aids.look, tr), !!aim && inScope(aids.aim, tr), aids.camera, aids.lookFov, team.lookLength, t, axesNow, team.aimLines, aids.lookFull);
+      if (lookAids && !dead) this.look(d, tr, i, p, bright, k, cams, aim, lookOn && inScope(aids.look, tr), !!aim && inScope(aids.aim, tr), aids.camera, aids.lookFov, team.lookLength, t, axesNow, team.aimLines, aids.lookFull);
 
       const row = tr.row;
-      if (row < 0 || !cols.any) continue;
+      if (dead || row < 0 || !cols.any) continue;
 
       // ---- the pilot's line of sight, along the head's yaw and pitch
       if (cols.headYaw && inScope(aids.pilotSight, tr)) {

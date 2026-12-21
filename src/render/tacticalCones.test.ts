@@ -8,7 +8,7 @@ import { unitsSoon } from '../ui/replay/units';
 import { lightCone, viewCone, LIGHT_CONE_METRES } from './lookAids';
 
 /** Two players of a shooter (entitySize: people), each a row a second for 20 s; player 1 dies at 5 s. */
-function shooters(): Dataset {
+function shooters(radar = false): Dataset {
   const rows: { p: number; t: number; event: string }[] = [];
   for (let t = 0; t <= 20; t++) for (const p of [0, 1]) rows.push({ p, t, event: 'position' });
   rows.push({ p: 1, t: 5, event: 'death' });
@@ -16,8 +16,9 @@ function shooters(): Dataset {
   const n = rows.length;
   const labels = ['position', 'death'];
   const attrs: AttributeColumn[] = [{ name: 'event', kind: 'category', data: Uint32Array.from(rows, (r) => labels.indexOf(r.event)), min: 0, max: 1, categories: labels }];
+  if (radar) attrs.push({ name: 'RadarRange', kind: 'number', data: new Float32Array(n).fill(5000), min: 5000, max: 5000 }, { name: 'RadarHorizontalBeamwidth', kind: 'number', data: new Float32Array(n).fill(30), min: 30, max: 30 }, { name: 'RadarVerticalBeamwidth', kind: 'number', data: new Float32Array(n).fill(20), min: 20, max: 20 });
   return {
-    id: 'cones',
+    id: radar ? 'radar' : 'cones',
     name: 'cones',
     count: n,
     px: Float32Array.from(rows, (r) => r.p * 10),
@@ -63,6 +64,23 @@ describe('view cones', () => {
     expect(segments(d, [0], 2) - base).toBe(13);
     expect(segments(d, [1], 8) - base).toBe(0);
     useReplayStore.setState({ aids });
+  });
+
+  it('radar cones stay full for the living, none for the destroyed', async () => {
+    const d = shooters(true);
+    for (let i = 0; i < 200 && (!unitsSoon(d) || !deathsSoon(d)); i++) await new Promise((r) => setTimeout(r, 5));
+    const team = useStore.getState().team;
+    useStore.setState({ team: { ...team, showLookDirection: false, aimLines: false } });
+    const aids = useReplayStore.getState().aids;
+    useReplayStore.setState({ aids: { ...aids, vectors: 'off', aim: 'off', camera: false, radar: 'all', locks: 'off', engagement: 'off', links: 'off', pilotSight: 'off' } });
+    const base = segments(d, [], 2);
+    const alive = segments(d, [1], 2) - base;
+    // A beam: its far rim and the rim halfway, 32 corners each, and its edges.
+    expect(alive).toBeGreaterThanOrEqual(64);
+    expect(segments(d, [1], 8) - base).toBe(0);
+    expect(segments(d, [0], 8) - base).toBe(alive);
+    useReplayStore.setState({ aids });
+    useStore.setState({ team });
   });
 
   it('a light cone reaches only a short way', () => {
