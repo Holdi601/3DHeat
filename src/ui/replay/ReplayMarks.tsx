@@ -10,12 +10,16 @@ import { unitsOf } from './units';
 import { useRounds } from '../match/Rounds';
 import { useRoundStore } from '../../state/roundStore';
 import { t } from '../../i18n';
+import { abilityUsesSteps } from '../../match/abilityUses';
+import { useTimes } from '../../match/abilityShown';
 import './replay.css';
 
 /** Half the scrubber's thumb: where the track's ends are inside the slider. */
 const THUMB = 7;
 /** What a round's events are drawn in: planted, defused, gone off. */
 const TOLD = { plant: '#ffc53d', defuse: '#5fd38a', bomb: '#ff8a3c' } as const;
+/** The followed or selected hero's abilities. */
+const ABILITY = '#b58cff';
 /** How far from a mark (pixels) a click still finds it. */
 const REACH = 5;
 
@@ -39,7 +43,7 @@ export function markColumns(
 /**
  * Marks on the timeline, as Tacview's: kills and deaths as a grey density
  * bar, the selected or followed unit's in blue, bookmarks (the recording's
- * and the viewer's) in red. Data with rounds adds the bomb's plants (yellow),
+ * and the viewer's) in red, that unit's abilities in violet along the lower edge. Data with rounds adds the bomb's plants (yellow),
  * defuses (green) and explosions (orange), and where each round starts when the
  * bar spans the whole match. One canvas, drawn again only when what it shows
  * changes - never for the playhead - so a hundred overlaid matches' marks
@@ -68,6 +72,7 @@ export function ReplayMarks({ range }: { range: readonly number[] }) {
   // What is drawn: every mark's time, the own unit's and the bookmarks apart.
   // Worked out between frames (`useSoon`): the bar shows once they are.
   const all = useSoon(autoBookmarksSteps, on ? dataset : null);
+  const uses = useSoon(abilityUsesSteps, on ? dataset : null);
   const marks = useMemo(() => {
     if (!dataset || !on || !all) return null;
     const index = unitsOf(dataset);
@@ -96,8 +101,13 @@ export function ReplayMarks({ range }: { range: readonly number[] }) {
       if (mine && p >= 0 && index.units[index.personUnit[p]]?.key === mine) own.push(m.time);
       else other.push(m.time);
     }
-    return { other, own, recorded, told, starts: whole ? starts : [] };
-  }, [dataset, on, all, session, followUnit, selected, plan, match, whole]);
+    const abilities = mine && uses
+      ? useTimes(uses, (p) => index.units[index.personUnit[p]]?.key === mine)
+          .filter(({ row }) => !dataset.sessionId || (sessions ? sessions.has(dataset.sessionId[row]) : session < 0 || dataset.sessionId[row] === session))
+          .map((u) => u.time)
+      : [];
+    return { other, own, recorded, told, abilities, starts: whole ? starts : [] };
+  }, [dataset, on, all, uses, session, followUnit, selected, plan, match, whole]);
 
   useEffect(() => {
     const c = canvas.current;
@@ -144,6 +154,8 @@ export function ReplayMarks({ range }: { range: readonly number[] }) {
     for (const at of marks.starts) g.fillRect(Math.round(x(at)), 0, 1, h);
     g.fillStyle = '#6fb6ff';
     for (const t of marks.own) g.fillRect(Math.round(x(t)) - 1, 0, 2, h - 1);
+    g.fillStyle = ABILITY;
+    for (const t of marks.abilities) g.fillRect(Math.round(x(t)) - 1, h - 4, 2, 4);
     for (const [at, color] of marks.told) {
       g.fillStyle = color;
       g.fillRect(Math.round(x(at)) - 2, 0, 4, h);
@@ -172,7 +184,7 @@ export function ReplayMarks({ range }: { range: readonly number[] }) {
             if (d <= REACH && (!best || d < best.d)) best = { d, time: b.time, bookmark: b };
           }
           if (!best)
-            for (const arr of [marks.recorded, marks.told.map((m) => m[0]), marks.own, marks.other])
+            for (const arr of [marks.recorded, marks.told.map((m) => m[0]), marks.own, marks.abilities, marks.other])
               for (const time of arr) {
                 const d = Math.abs(x(time) - px);
                 if (d <= REACH && (!best || d < best.d)) best = { d, time };

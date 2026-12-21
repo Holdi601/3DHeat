@@ -76,6 +76,16 @@ export const FACT_KINDS = new Set(['ammo', 'magazine', 'vest', 'helmet', 'unifor
 
 const KEEP = ['id', 'name', 'kind', 'class', 'nation', 'key', 'domain', 'unit', 'folder'] as const;
 
+/** An ability's numbers the replay's ability layer draws from (`match/abilityShown.ts`); one number or one a level. */
+export const ABILITY_NUMBERS = ['radius', 'duration', 'channelTime', 'castPoint'] as const;
+
+function abilityNumbers(x: unknown): Record<string, number | number[]> | null {
+  if (!x || typeof x !== 'object') return null;
+  const finite = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+  const kept = ABILITY_NUMBERS.map((k) => [k, (x as Record<string, unknown>)[k]] as const).filter(([, v]) => finite(v) || (Array.isArray(v) && v.length > 0 && v.every(finite)));
+  return kept.length ? (Object.fromEntries(kept) as Record<string, number | number[]>) : null;
+}
+
 /** A `catalog.json` item as the unit catalogue index lists it; null for one that is no unit. */
 export function catalogIndexItem(it: Record<string, unknown> | null | undefined): CatalogUnit | null {
   if (!it || typeof it.id !== 'string' || typeof it.name !== 'string' || FACT_KINDS.has(String(it.kind ?? ''))) return null;
@@ -90,5 +100,7 @@ export function catalogIndexItem(it: Record<string, unknown> | null | undefined)
     const br = Object.fromEntries(Object.entries(it.br as Record<string, unknown>).filter(([, v]) => typeof v === 'number' && Number.isFinite(v)));
     if (Object.keys(br).length) out.br = br;
   }
+  const numbers = it.kind === 'ability' ? abilityNumbers(it.numbers) : null;
+  if (numbers) out.numbers = numbers;
   return out as unknown as CatalogUnit;
 }

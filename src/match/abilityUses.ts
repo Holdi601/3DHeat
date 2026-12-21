@@ -53,12 +53,12 @@ const jobs = new WeakMap<object, SliceJob<Use[]>>();
 
 /** The uses in time order once worked out, null while they are worked out a slice a frame. */
 export function abilityUsesSoon(d: Dataset): Use[] | null {
-  return sliced(cache, jobs, rowsOf(d), () => useSteps(d)) ?? null;
+  return sliced(cache, jobs, rowsOf(d), () => abilityUsesSteps(d)) ?? null;
 }
 
 /** `abilityUsesSoon` worked out at once (tests, tools). */
 export function abilityUses(d: Dataset): Use[] {
-  const g = useSteps(d);
+  const g = abilityUsesSteps(d);
   for (;;) {
     const r = g.next();
     if (r.done) return r.value;
@@ -72,7 +72,8 @@ interface Order {
   point: boolean;
 }
 
-function* useSteps(d: Dataset): Generator<void, Use[], void> {
+/** `abilityUses` in steps, for work spread over frames. */
+export function* abilityUsesSteps(d: Dataset): Generator<void, Use[], void> {
   const hit = cache.get(rowsOf(d));
   if (hit) return hit;
   const out: Use[] = [];

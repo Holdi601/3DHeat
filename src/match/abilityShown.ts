@@ -41,6 +41,11 @@ export function atLevel(v: number | number[] | undefined, level: number): number
   return n !== undefined && Number.isFinite(n) && n > 0 ? n : null;
 }
 
+/** When the persons `mine` says yes to used an ability (jumps and dashes left out), in time order: the timeline's marks. */
+export function useTimes(uses: readonly Use[], mine: (person: number) => boolean, kinds: ReadonlySet<UseKind> = SHOWN_KINDS): { time: number; row: number }[] {
+  return uses.filter((u) => kinds.has(u.kind) && mine(u.person)).map((u) => ({ time: u.time, row: u.row }));
+}
+
 /** The uses on show at `t`, oldest first. `uses` in time order. */
 export function shownAt(uses: readonly Use[], t: number, facts: (ability: string) => AbilityFacts | null, kinds: ReadonlySet<UseKind> = SHOWN_KINDS): Shown[] {
   let lo = 0;

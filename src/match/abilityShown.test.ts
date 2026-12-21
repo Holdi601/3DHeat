@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { atLevel, READ_S, shownAt, type AbilityFacts } from './abilityShown';
+import { atLevel, READ_S, shownAt, useTimes, type AbilityFacts } from './abilityShown';
 import type { Use } from './abilityUses';
 
 const use = (u: Partial<Use>): Use => ({ person: 0, row: 0, time: 10, start: null, ability: 'ember_ring', kind: 'ability', level: 2, target: '', placeRow: -1, ...u });
@@ -27,6 +27,10 @@ describe('abilities on show', () => {
     const hop = use({ ability: 'stilt_hop', kind: 'movement' });
     expect(shownAt([hop], 10.5, facts)).toEqual([]);
     expect(shownAt([hop], 10.5, facts, new Set(['movement']))).toHaveLength(1);
+  });
+  it("marks one hero's abilities on the timeline, without jumps", () => {
+    const all = [use({ time: 1, row: 4 }), use({ time: 2, row: 5, person: 1 }), use({ time: 3, row: 6, kind: 'movement' })];
+    expect(useTimes(all, (p) => p === 0)).toEqual([{ time: 1, row: 4 }]);
   });
   it('takes the last number for a level past the list', () => {
     expect([atLevel([1, 2], 9), atLevel([1, 2], 0), atLevel(0, 1), atLevel(undefined, 1)]).toEqual([2, 1, null, null]);
