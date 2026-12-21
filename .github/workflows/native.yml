@@ -7,9 +7,9 @@ name: native
 on:
   push:
     branches: [main]
-    paths: ['native/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/native.yml', 'tools/check-figure-flicker.mjs', 'tools/check-bars-cloud.mjs', 'tools/probe-capacity.mjs']
+    paths: ['native/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/native.yml', 'tools/check-figure-flicker.mjs', 'tools/check-bars-cloud.mjs', 'tools/probe-capacity.mjs', 'tools/qa-all-games.mjs', 'tools/qa-metrics.mjs']
   pull_request:
-    paths: ['native/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/native.yml', 'tools/check-figure-flicker.mjs', 'tools/check-bars-cloud.mjs', 'tools/probe-capacity.mjs']
+    paths: ['native/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/native.yml', 'tools/check-figure-flicker.mjs', 'tools/check-bars-cloud.mjs', 'tools/probe-capacity.mjs', 'tools/qa-all-games.mjs', 'tools/qa-metrics.mjs']
   workflow_dispatch:
 
 jobs:
@@ -71,6 +71,10 @@ jobs:
       - name: Bars and cloud hold still, on their world lattice, at every zoom (software WebGL2)
         if: runner.os == 'Linux'
         run: node tools/check-bars-cloud.mjs --target webgl2 --software --serve --out "$RUNNER_TEMP/bars-cloud" --dir "$RUNNER_TEMP/bars-data"
+      - name: A first session in every kind of game (synthetic, software WebGL2)
+        if: runner.os == 'Linux'
+        timeout-minutes: 20
+        run: node tools/qa-all-games.mjs --software --out "$RUNNER_TEMP/qa-all-games"
       - name: Installers
         working-directory: native
         run: npx tauri build
