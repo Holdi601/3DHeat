@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Axes",
   "heat.viewPanel.camera.mirror": "Inverser un axe du monde",
   "heat.viewPanel.camera.mirrorTitle": "Dessiner le monde avec {axis} inversé",
-  "heat.viewPanel.camera.mirrorHint": "Pour un jeu dont le monde sort en miroir – virages à droite dessinés comme des virages à gauche. Inverser X ou Z corrige cela ; seul le dessin change, jamais les données ni leurs coordonnées.",
   "heat.viewPanel.dof.titleOn": "Profondeur de champ — activée",
   "heat.viewPanel.dof.title": "Profondeur de champ",
   "heat.viewPanel.dof.enabled": "Activée",

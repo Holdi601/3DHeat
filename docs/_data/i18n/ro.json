@@ -154,7 +154,7 @@
   "settings.m.heat3d.far": "figuri de la distanță, simboluri, marcaje de lovituri, linii de țintire",
   "settings.m.heat3d.replay": "etichetele reluării, afișajul tactic, harta 2D, grafice, afișajul head-up, aspectul, clădirile, camera care urmărește",
   "settings.m.heat3d.speed": "viteza de redare",
-  "settings.m.heat3d.mirror": "oglindirea axelor",
+  "settings.m.heat3d.mirror.games": "oglindirea axelor",
   "settings.m.heat3d.inspect": "cartela de selecție și citirea camerei",
   "settings.m.heat3d.bookmarks.": "semne de carte, pe fiecare înregistrare",
   "settings.m.3dheat.volumes.": "volume, pe fiecare set de date",

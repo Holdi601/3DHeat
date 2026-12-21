@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Akser",
   "heat.viewPanel.camera.mirror": "Inverter verdensakse",
   "heat.viewPanel.camera.mirrorTitle": "Tegn verden med {axis} snudd",
-  "heat.viewPanel.camera.mirrorHint": "For et spill der verden kommer ut speilvendt - høyresvinger tegnet som venstresvinger. Å invertere X eller Z løser det; bare tegningen endres, aldri dataene eller koordinatene deres.",
   "heat.viewPanel.dof.titleOn": "Dybdeskarphet — på",
   "heat.viewPanel.dof.title": "Dybdeskarphet",
   "heat.viewPanel.dof.enabled": "Aktivert",

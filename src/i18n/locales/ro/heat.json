@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Axe",
   "heat.viewPanel.camera.mirror": "Inversează axa lumii",
   "heat.viewPanel.camera.mirrorTitle": "Desenează lumea cu {axis} inversat",
-  "heat.viewPanel.camera.mirrorHint": "Pentru un joc a cărui lume iese în oglindă – curbele la dreapta desenate ca la stânga. Inversarea lui X sau Z rezolvă asta; se schimbă doar desenul, niciodată datele sau coordonatele lor.",
   "heat.viewPanel.dof.titleOn": "Profunzime de câmp – activă",
   "heat.viewPanel.dof.title": "Profunzime de câmp",
   "heat.viewPanel.dof.enabled": "Activată",

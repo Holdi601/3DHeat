@@ -622,7 +622,6 @@
   "heat.viewPanel.camera.axes": "Achsen",
   "heat.viewPanel.camera.mirror": "Weltachse invertieren",
   "heat.viewPanel.camera.mirrorTitle": "Die Welt mit umgekehrter {axis}-Achse zeichnen",
-  "heat.viewPanel.camera.mirrorHint": "Für ein Spiel, dessen Welt gespiegelt herauskommt – Rechtskurven als Linkskurven gezeichnet. X oder Z zu invertieren behebt das; nur die Darstellung ändert sich, nie die Daten oder ihre Koordinaten.",
   "heat.viewPanel.dof.titleOn": "Tiefenschärfe – an",
   "heat.viewPanel.dof.title": "Tiefenschärfe",
   "heat.viewPanel.dof.enabled": "Aktiviert",

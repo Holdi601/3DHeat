@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Осі",
   "heat.viewPanel.camera.mirror": "Інвертувати вісь світу",
   "heat.viewPanel.camera.mirrorTitle": "Малювати світ з оберненою віссю {axis}",
-  "heat.viewPanel.camera.mirrorHint": "Для гри, світ якої виходить дзеркальним, — праві повороти намальовано лівими. Інверсія X або Z це виправляє; змінюється лише малювання, а не дані чи їхні координати.",
   "heat.viewPanel.dof.titleOn": "Глибина різкості — увімк.",
   "heat.viewPanel.dof.title": "Глибина різкості",
   "heat.viewPanel.dof.enabled": "Увімкнено",

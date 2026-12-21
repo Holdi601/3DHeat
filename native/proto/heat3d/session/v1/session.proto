@@ -83,6 +83,11 @@ message Hello {
   // without them client_key is taken as an unproven name ("u:...").
   bytes key_pub = 9;
   bytes key_sig = 10;
+  // Which way round this viewer draws the games whose worlds older viewers
+  // drew in mirror image (`right-handed`, src/data/frames.ts); empty from one
+  // of those. While the host shows such a game, the server holds its shared
+  // places and data back from members without it.
+  string frame = 11;
 }
 
 message Vec3 {
@@ -329,6 +334,8 @@ message Member {
   bool maker = 8;
   // Whether they opened the mission under fog of war (may turn the mission maker view on).
   bool fog_owner = 9;
+  // As they said it in their hello (`Hello.frame`); empty: their 3DHeat is older.
+  string frame = 10;
 }
 
 message Roster {

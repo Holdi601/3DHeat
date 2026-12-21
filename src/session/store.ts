@@ -44,6 +44,8 @@ export interface SessionMember {
   maker?: boolean;
   /** They opened the mission under fog: they may turn the mission maker view on. */
   fogOwner?: boolean;
+  /** What their viewer said of its worlds (`data/frames.ts` FRAME_MARK); blank: their 3DHeat is older (`frameHold.ts`). */
+  frame?: string;
 }
 
 export type FollowModeName = 'off' | 'follow' | 'enforce';

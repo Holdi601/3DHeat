@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Άξονες",
   "heat.viewPanel.camera.mirror": "Αντιστροφή άξονα κόσμου",
   "heat.viewPanel.camera.mirrorTitle": "Σχεδίαση του κόσμου με αντεστραμμένο τον {axis}",
-  "heat.viewPanel.camera.mirrorHint": "Για παιχνίδι του οποίου ο κόσμος βγαίνει κατοπτρισμένος - δεξιές στροφές που σχεδιάζονται ως αριστερές. Η αντιστροφή του X ή του Z το διορθώνει· αλλάζει μόνο η σχεδίαση, ποτέ τα δεδομένα ή οι συντεταγμένες τους.",
   "heat.viewPanel.dof.titleOn": "Βάθος πεδίου — ενεργό",
   "heat.viewPanel.dof.title": "Βάθος πεδίου",
   "heat.viewPanel.dof.enabled": "Ενεργό",

@@ -154,7 +154,7 @@
   "settings.m.heat3d.far": "遠方の図形、記号、ヒットマーク、照準線",
   "settings.m.heat3d.replay": "リプレイのラベル、戦術表示、2Dマップ、グラフ、ヘッドアップディスプレイ、見た目、建物、追従カメラ",
   "settings.m.heat3d.speed": "再生速度",
-  "settings.m.heat3d.mirror": "軸の反転",
+  "settings.m.heat3d.mirror.games": "軸の反転",
   "settings.m.heat3d.inspect": "ピックカードとカメラの読み取り値",
   "settings.m.heat3d.bookmarks.": "ブックマーク（記録ごと）",
   "settings.m.3dheat.volumes.": "ボリューム（データセットごと）",

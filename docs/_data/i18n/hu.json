@@ -154,7 +154,7 @@
     "settings.m.heat3d.far": "távolsági figurák, jelek, találatpontok, célvonalak",
     "settings.m.heat3d.replay": "visszajátszási feliratok, taktikai megjelenítés, 2D térkép, diagramok, head-up kijelző, nézet, épületek, követőkamera",
     "settings.m.heat3d.speed": "a lejátszás sebessége",
-    "settings.m.heat3d.mirror": "a tengelytükrözés",
+    "settings.m.heat3d.mirror.games": "a tengelytükrözés",
     "settings.m.heat3d.inspect": "a kiválasztókártya és a kamera-kijelzés",
     "settings.m.heat3d.bookmarks.": "könyvjelzők, felvételenként",
     "settings.m.3dheat.volumes.": "térfogatok, adathalmazonként",

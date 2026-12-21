@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Осе",
   "heat.viewPanel.camera.mirror": "Обрни осу света",
   "heat.viewPanel.camera.mirrorTitle": "Цртај свет са обрнутом осом {axis}",
-  "heat.viewPanel.camera.mirrorHint": "За игру чији свет излази као у огледалу – десне кривине нацртане као леве. Обртање X или Z то исправља; мења се само цртеж, никад подаци или њихове координате.",
   "heat.viewPanel.dof.titleOn": "Дубинска оштрина – укључено",
   "heat.viewPanel.dof.title": "Дубинска оштрина",
   "heat.viewPanel.dof.enabled": "Укључено",

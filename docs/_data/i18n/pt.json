@@ -154,7 +154,7 @@
   "settings.m.heat3d.far": "figuras à distância, símbolos, marcas de impacto, linhas de mira",
   "settings.m.heat3d.replay": "etiquetas da repetição, visualização tática, mapa 2D, gráficos, painel de visualização frontal, aspeto, edifícios, câmara de seguimento",
   "settings.m.heat3d.speed": "a velocidade de reprodução",
-  "settings.m.heat3d.mirror": "o espelhamento dos eixos",
+  "settings.m.heat3d.mirror.games": "o espelhamento dos eixos",
   "settings.m.heat3d.inspect": "a ficha de seleção e a leitura da câmara",
   "settings.m.heat3d.bookmarks.": "marcadores, por gravação",
   "settings.m.3dheat.volumes.": "volumes, por conjunto de dados",

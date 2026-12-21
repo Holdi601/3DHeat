@@ -657,7 +657,6 @@
   "heat.viewPanel.camera.axes": "Ejes",
   "heat.viewPanel.camera.mirror": "Invertir un eje del mundo",
   "heat.viewPanel.camera.mirrorTitle": "Dibujar el mundo con {axis} invertido",
-  "heat.viewPanel.camera.mirrorHint": "Para un juego cuyo mundo sale reflejado (curvas a derechas dibujadas como curvas a izquierdas). Invertir X o Z lo arregla; solo cambia el dibujo, nunca los datos ni sus coordenadas.",
   "heat.viewPanel.dof.titleOn": "Profundidad de campo — activada",
   "heat.viewPanel.dof.title": "Profundidad de campo",
   "heat.viewPanel.dof.enabled": "Activada",

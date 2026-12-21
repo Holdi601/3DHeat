@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Axlar",
   "heat.viewPanel.camera.mirror": "Invertera världsaxel",
   "heat.viewPanel.camera.mirrorTitle": "Rita världen med {axis} omvänd",
-  "heat.viewPanel.camera.mirrorHint": "För ett spel vars värld blir spegelvänd - högerkurvor ritade som vänsterkurvor. Att invertera X eller Z rättar till det; bara ritningen ändras, aldrig data eller koordinaterna.",
   "heat.viewPanel.dof.titleOn": "Skärpedjup — på",
   "heat.viewPanel.dof.title": "Skärpedjup",
   "heat.viewPanel.dof.enabled": "Aktiverat",

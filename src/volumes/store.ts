@@ -12,6 +12,8 @@ import { create } from 'zustand';
 import { useStore } from '../state/store';
 import { useRaceStore } from '../state/raceStore';
 import type { Dataset } from '../state/types';
+import { mirroredGame, turnBounds } from '../data/frames';
+import { turnedVolume } from '../data/keptPlaces';
 import { newVolumeId, VOLUME_COLORS, type Volume, type VolumeFilter, type VolumeShape } from './volume';
 
 export type DrawKind = 'box' | 'ngon' | 'polygon' | 'sphere' | 'cylinder';
@@ -55,8 +57,8 @@ export interface VolumeState {
   checkpoint: () => void;
   undo: () => void;
   redo: () => void;
-  /** Switch to another dataset's saved volumes. */
-  loadFor: (key: string | null) => void;
+  /** Switch to another dataset's saved volumes (`mirrored`: the key it had in mirror image, `mirroredKey`). */
+  loadFor: (key: string | null, mirrored?: string) => void;
 }
 
 const STORAGE_PREFIX = '3dheat.volumes.';
@@ -68,12 +70,37 @@ export function datasetKey(d: Dataset): string {
   return `${d.name}|${d.count}|${r(b.minX)},${r(b.minY)},${r(b.minZ)},${r(b.maxX)},${r(b.maxY)},${r(b.maxZ)}`;
 }
 
-function readSaved(key: string): { volumes: Volume[]; filter: VolumeFilter } {
+/** The key the same dataset had while its game's world was drawn in mirror image (`data/frames.ts`); undefined for any other game's. */
+export function mirroredKey(d: Dataset): string | undefined {
+  return mirroredGame(d.axes?.game) ? datasetKey({ ...d, bounds: turnBounds(d.bounds) }) : undefined;
+}
+
+/** Text kept under `prefix` for a dataset: under its key, else what was kept under the one it had in mirror image, which `turn` puts right and which moves over. */
+export function readKept(prefix: string, key: string, mirrored: string | undefined, turn: (text: string) => string): string | null {
+  const raw = localStorage.getItem(prefix + key);
+  if (raw || !mirrored || mirrored === key) return raw;
+  const old = localStorage.getItem(prefix + mirrored);
+  if (!old) return null;
+  const text = turn(old);
+  localStorage.setItem(prefix + key, text);
+  localStorage.removeItem(prefix + mirrored);
+  return text;
+}
+
+const isVolume = (x: Volume) => !!x && typeof x.id === 'string' && !!x.shape;
+
+/** The volumes of a dataset as they were kept, turned. */
+function turnKept(text: string): string {
+  const v = JSON.parse(text) as { volumes?: Volume[] };
+  return JSON.stringify({ ...v, volumes: Array.isArray(v.volumes) ? v.volumes.filter(isVolume).map(turnedVolume) : [] });
+}
+
+function readSaved(key: string, mirrored?: string): { volumes: Volume[]; filter: VolumeFilter } {
   try {
-    const raw = localStorage.getItem(STORAGE_PREFIX + key);
+    const raw = readKept(STORAGE_PREFIX, key, mirrored, turnKept);
     if (!raw) return { volumes: [], filter: 'off' };
     const v = JSON.parse(raw) as { volumes?: unknown; filter?: unknown };
-    const volumes = Array.isArray(v.volumes) ? (v.volumes as Volume[]).filter((x) => x && typeof x.id === 'string' && x.shape) : [];
+    const volumes = Array.isArray(v.volumes) ? (v.volumes as Volume[]).filter(isVolume) : [];
     const filter = v.filter === 'inside' || v.filter === 'outside' ? v.filter : 'off';
     return { volumes, filter };
   } catch {
@@ -204,9 +231,9 @@ export const useVolumeStore = create<VolumeState>((set, get) => {
         selected: next.some((v) => v.id === s.selected) ? s.selected : null,
       });
     },
-    loadFor: (key) => {
+    loadFor: (key, mirrored) => {
       if (key === get().datasetKey) return;
-      const saved = key ? readSaved(key) : { volumes: [], filter: 'off' as VolumeFilter };
+      const saved = key ? readSaved(key, mirrored) : { volumes: [], filter: 'off' as VolumeFilter };
       set({ datasetKey: key, volumes: saved.volumes, filter: saved.filter, selected: null, drawing: null, past: [], future: [] });
     },
   };
@@ -225,11 +252,11 @@ useVolumeStore.subscribe((s, prev) => {
 // Each dataset brings its own volumes.
 useStore.subscribe((s, prev) => {
   if (s.dataset === prev.dataset) return;
-  useVolumeStore.getState().loadFor(s.dataset ? datasetKey(s.dataset) : null);
+  useVolumeStore.getState().loadFor(s.dataset ? datasetKey(s.dataset) : null, s.dataset ? mirroredKey(s.dataset) : undefined);
 });
 {
   const d = useStore.getState().dataset;
-  if (d) useVolumeStore.getState().loadFor(datasetKey(d));
+  if (d) useVolumeStore.getState().loadFor(datasetKey(d), mirroredKey(d));
 }
 
 /**

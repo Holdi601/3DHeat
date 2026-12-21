@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Boshtet",
   "heat.viewPanel.camera.mirror": "Përmbys boshtin e botës",
   "heat.viewPanel.camera.mirrorTitle": "Vizato botën me {axis} të përmbysur",
-  "heat.viewPanel.camera.mirrorHint": "Për një lojë bota e së cilës del e pasqyruar - kthesat djathtas vizatohen si kthesa majtas. Përmbysja e X ose Z e rregullon; ndryshon vetëm vizatimi, kurrë të dhënat apo koordinatat e tyre.",
   "heat.viewPanel.dof.titleOn": "Thellësia e fushës — aktive",
   "heat.viewPanel.dof.title": "Thellësia e fushës",
   "heat.viewPanel.dof.enabled": "Aktive",

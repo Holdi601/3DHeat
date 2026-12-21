@@ -40,6 +40,13 @@ const LOG_KEEP: usize = 10_000;
 /// A view sync message's JSON, at most (the frame is 64 KiB).
 pub const VIEW_JSON_BYTES: usize = 48 * 1024;
 
+/// What a member says whose viewer draws every game the right way round (`src/data/frames.ts`).
+pub const FRAME_MARK: &str = "right-handed";
+/// The host's room (`src/session/room.ts`), and its field that names the game on screen when that is
+/// one older viewers draw in mirror image.
+const ROOM_DOC: &str = "host-room";
+const ROOM_TURNED: &str = "turned";
+
 /// Batch ids remembered, so a batch sent again is applied once.
 const SEEN_KEEP: usize = 20_000;
 /// Connections waiting for their hello, at most: in all, and from one address.
@@ -140,6 +147,8 @@ struct Conn {
     budgets: Budgets,
     /// What the client signs with its key to join.
     nonce: [u8; 32],
+    /// Its hello's frame (`Hello::frame`), a member's once it is in.
+    frame: String,
 }
 
 #[derive(Clone, Debug)]
@@ -164,6 +173,10 @@ struct Member {
     maker: bool,
     /// Members looking through this one's eyes (a view `want` with `watch`): a viewer's view changes reach only them.
     watchers: BTreeSet<MemberId>,
+    /// Which way round its viewer draws (`Hello::frame`), and whether it has the shared state: false while
+    /// that is held back from it (`held`).
+    frame: String,
+    whole: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -216,6 +229,8 @@ pub struct Session {
     seen_order: VecDeque<String>,
     follow: FollowState,
     dataset: Option<Dataset>,
+    /// The host shows a game older viewers draw in mirror image (its room says so, `ROOM_TURNED`).
+    turned: bool,
     next_look: u64,
     gone: Vec<MemberId>,
     /// Clock ticks so far, and whether anyone moved since the last whole presence frame.
@@ -253,6 +268,26 @@ fn denied(conn: ConnId, code: proto::Err, retry_ms: u32) -> Vec<Out> {
         ),
         Out::Close(conn, CloseReason::CloseUnspecified),
     ]
+}
+
+/// A message as a member gets it from whom the shared places and data are held back: None when it says nothing of
+/// them, `Some(None)` when nothing of it is left.
+fn without_places(b: &server_msg::Body) -> Option<Option<server_msg::Body>> {
+    use server_msg::Body as B;
+    match b {
+        B::Op(s) => {
+            let mut s = s.clone();
+            if let Some(b) = s.batch.as_mut() {
+                b.ops.clear();
+            }
+            Some(Some(B::Op(s)))
+        }
+        B::Snapshot(s) => Some(Some(B::Snapshot(Snapshot { seq: s.seq, docs: vec![] }))),
+        B::Presence(f) => Some((!f.gone.is_empty()).then(|| B::Presence(PresenceFrame { items: vec![], gone: f.gone.clone() }))),
+        B::View(_) | B::Look(_) => Some(None),
+        B::Info(i) if i.dataset.is_some() => Some(Some(B::Info(SessionInfo { dataset: None, ..i.clone() }))),
+        _ => None,
+    }
 }
 
 /// Whether a pose is one a camera can have.
@@ -310,6 +345,7 @@ impl Session {
             seen_order: VecDeque::new(),
             follow: FollowState::default(),
             dataset: None,
+            turned: false,
             next_look: 1,
             gone: Vec::new(),
             ticks: 0,
@@ -329,7 +365,8 @@ impl Session {
 
     pub fn set_password_hash(&mut self, phc: Option<String>) -> Vec<Out> {
         self.password = phc;
-        vec![self.info_to(Target::Joined)]
+        let out = vec![self.info_to(Target::Joined)];
+        self.hold_back(out)
     }
 
     /// The password's hash, when a hello needs it checked (none, an invite,
@@ -397,14 +434,14 @@ impl Session {
             .map(|m| (m.id, m.role))
     }
 
-    /// Whether a token may fetch published assets: a joined member's, or the host's.
+    /// Whether a token may fetch published assets: a joined member's (not while they are held back from it), or the host's.
     pub fn asset_token_ok(&self, t: &str) -> bool {
         !t.is_empty()
             && (self.is_host_token(t)
                 || self
                     .members
                     .values()
-                    .any(|m| m.conn.is_some() && auth::same_token(&m.resume, t)))
+                    .any(|m| m.conn.is_some() && auth::same_token(&m.resume, t) && !self.held(m.id)))
     }
 
     // ------------------------------------------------------------ connecting
@@ -438,6 +475,7 @@ impl Session {
                 state: ConnState::New,
                 budgets: Budgets::new(now_ms),
                 nonce,
+                frame: String::new(),
             },
         );
         Ok(vec![Out::Send(
@@ -503,6 +541,9 @@ impl Session {
             return denied(conn, proto::Err::Protocol, 0);
         }
         let (addr, loopback, nonce) = (c.addr.clone(), c.loopback, c.nonce);
+        if let Some(c) = self.conns.get_mut(&conn) {
+            c.frame = if h.frame == FRAME_MARK { h.frame.clone() } else { String::new() };
+        }
         let locked = self.lockout.locked(&addr, now_ms);
         if locked > 0 {
             return denied(
@@ -719,6 +760,8 @@ impl Session {
                 side: String::new(),
                 maker: false,
                 watchers: BTreeSet::new(),
+                frame: String::new(),
+                whole: false,
             },
         );
         id
@@ -753,11 +796,15 @@ impl Session {
         if let Some(c) = self.conns.get(&conn) {
             m.addr = c.addr.clone();
             m.loopback = c.loopback;
+            m.frame = c.frame.clone();
         }
+        let had = m.whole;
+        m.whole = !(self.turned && m.frame != FRAME_MARK);
         let (role, resume) = (m.role, m.resume.clone());
         let base = self.log.front().map(|s| s.seq - 1).unwrap_or(self.seq);
         // Under fog of war the log holds what this member may not see: the state as their side sees it instead.
-        let tail = resuming && since > 0 && since <= self.seq && since >= base && !self.docs.values().any(fog::fog_on);
+        // Held back then or now: what was missed is not only what came since.
+        let tail = resuming && had && !self.held(id) && since > 0 && since <= self.seq && since >= base && !self.docs.values().any(fog::fog_on);
         let to = Target::Conn(conn);
         out.push(Out::Send(
             to.clone(),
@@ -808,6 +855,76 @@ impl Session {
             out.push(Out::Send(to, self.invites_body(now_ms)));
         }
         out.push(self.roster_msg());
+        self.hold_back(out)
+    }
+
+    // ------------------------------------------------------------ older viewers
+
+    /// Whether the shared places and data are held back from a member: the host shows a game this member's
+    /// (older) viewer draws in mirror image, so a place of one of them is another place for the other.
+    fn held(&self, id: MemberId) -> bool {
+        self.turned && self.members.get(&id).is_some_and(|m| m.frame != FRAME_MARK)
+    }
+
+    /// What goes out, without the shared places and data for the members they are held back from: they get the
+    /// numbers of the batches with nothing in them, an empty state, and everything else (who is there, notices).
+    fn hold_back(&self, out: Vec<Out>) -> Vec<Out> {
+        let held: BTreeSet<ConnId> = self.members.values().filter(|m| self.held(m.id)).filter_map(|m| m.conn).collect();
+        if held.is_empty() {
+            return out;
+        }
+        let mut kept = Vec::with_capacity(out.len() + 1);
+        for o in out {
+            let Out::Send(target, m) = o else {
+                kept.push(o);
+                continue;
+            };
+            let Some(less) = m.body.as_ref().and_then(without_places) else {
+                kept.push(Out::Send(target, m));
+                continue;
+            };
+            let (old, free): (Vec<ConnId>, Vec<ConnId>) = self.resolve(&target).into_iter().partition(|c| held.contains(c));
+            if old.is_empty() {
+                kept.push(Out::Send(target, m));
+                continue;
+            }
+            kept.extend(free.into_iter().map(|c| Out::Send(Target::Conn(c), m.clone())));
+            if let Some(less) = less {
+                kept.extend(old.into_iter().map(|c| Out::Send(Target::Conn(c), msg(less.clone()))));
+            }
+        }
+        kept
+    }
+
+    /// The host's room changed: whether it names such a game now, and for the members on older viewers the shared
+    /// state taken away, or given (back) whole.
+    fn note_turned(&mut self) -> Vec<Out> {
+        let Some(room) = self.docs.get(ROOM_DOC) else {
+            return vec![];
+        };
+        let now = room.meta.get(ROOM_TURNED).and_then(|v| v.as_str()).is_some_and(|s| !s.is_empty());
+        if now == self.turned {
+            return vec![];
+        }
+        self.turned = now;
+        let old: Vec<MemberId> = self.members.values().filter(|m| m.frame != FRAME_MARK).map(|m| m.id).collect();
+        let mut out = Vec::new();
+        for id in old {
+            if let Some(m) = self.members.get_mut(&id) {
+                m.whole = !now && m.conn.is_some();
+                // Where it was looking lies elsewhere for the others now.
+                if now && m.presence.take().is_some() {
+                    self.gone.push(id);
+                }
+                if m.conn.is_none() {
+                    continue;
+                }
+            }
+            out.push(Out::Send(Target::Members(vec![id]), self.snapshot_for(id)));
+            out.push(self.info_to(Target::Members(vec![id])));
+        }
+        // Everyone's place again with the next frame.
+        self.moved_since_full = true;
         out
     }
 
@@ -883,7 +1000,17 @@ impl Session {
             };
             return vec![ack(conn, rid, code, 0)];
         };
-        match body {
+        // Its places are of a world in mirror image: not taken in while the others look at the right one.
+        if self.held(me) {
+            match &body {
+                client_msg::Body::Presence(_) => return vec![],
+                client_msg::Body::Batch(_) | client_msg::Body::Look(_) | client_msg::Body::View(_) | client_msg::Body::Dataset(_) => {
+                    return vec![ack(conn, rid, proto::Err::Forbidden, 0)];
+                }
+                _ => {}
+            }
+        }
+        let out = match body {
             client_msg::Body::Hello(_) => vec![ack(conn, rid, proto::Err::Protocol, 0)],
             client_msg::Body::Ping(_) => unreachable!(),
             client_msg::Body::Presence(p) => self.presence(conn, me, p, now_ms),
@@ -896,7 +1023,8 @@ impl Session {
             client_msg::Body::Dataset(d) => self.dataset_set(conn, rid, me, d),
             client_msg::Body::View(v) => self.view(conn, rid, me, v, now_ms),
             client_msg::Body::Seat(st) => self.seat(conn, rid, me, st),
-        }
+        };
+        self.hold_back(out)
     }
 
     /// View sync: passed on to the members named (or everyone), never kept.
@@ -1178,7 +1306,12 @@ impl Session {
         while self.log.len() > LOG_KEEP {
             self.log.pop_front();
         }
+        let room = s.batch.as_ref().is_some_and(|b| b.doc == ROOM_DOC);
         let mut out = self.sequenced_out(s, fog_before, vis_change, targets.as_ref());
+        if room {
+            // After the batch itself: what it changes for older viewers is their state from here on.
+            out.extend(self.note_turned());
+        }
         if dropped > 0 {
             out.push(ack(conn, rid, proto::Err::Forbidden, 0));
         } else if rid != 0 {
@@ -1370,6 +1503,8 @@ impl Session {
                         side: String::new(),
                         maker: false,
                         watchers: BTreeSet::new(),
+                        frame: String::new(),
+                        whole: false,
                     },
                 );
                 let mut out = self.attach(wconn, id, 0, false, now_ms);
@@ -1704,7 +1839,19 @@ impl Session {
             items,
             gone,
         })));
+        // Those it is held back from only hear who left (`presence_conns`).
+        if let Some(server_msg::Body::Presence(f)) = frame.as_ref().and_then(|f| f.body.as_ref()).filter(|_| self.turned) {
+            let held: Vec<MemberId> = self.members.values().filter(|m| m.conn.is_some() && self.held(m.id)).map(|m| m.id).collect();
+            if !f.gone.is_empty() && !held.is_empty() {
+                out.push(Out::Send(Target::Members(held), msg(server_msg::Body::Presence(PresenceFrame { items: vec![], gone: f.gone.clone() }))));
+            }
+        }
         (frame, out)
+    }
+
+    /// The connections a presence frame goes to: everyone joined it is not held back from.
+    pub fn presence_conns(&self) -> Vec<ConnId> {
+        self.members.values().filter(|m| !self.held(m.id)).filter_map(|m| m.conn).collect()
     }
 
     // ------------------------------------------------------------ the state
@@ -1765,7 +1912,9 @@ impl Session {
                     kind: NoticeKind::StateReplaced as i32,
                 })),
             ));
-        Ok(out)
+        // The room is the host's page's to say again; until it does, what it said last holds (`turned`).
+        out.extend(self.note_turned());
+        Ok(self.hold_back(out))
     }
 
     /// The data the session looks at, set by the server itself (a file published at the start).
@@ -1811,6 +1960,7 @@ impl Session {
                 side: m.side.clone(),
                 maker: m.maker,
                 fog_owner: self.owns_fog(&m.client_key),
+                frame: m.frame.clone(),
             })
             .collect();
         Out::Send(
@@ -2122,6 +2272,8 @@ impl Session {
                     side: m.side,
                     maker: m.maker,
                     watchers: BTreeSet::new(),
+                    frame: String::new(),
+                    whole: false,
                 },
             );
         }

@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Aiseanna",
   "heat.viewPanel.camera.mirror": "Inbhéartaigh ais an domhain",
   "heat.viewPanel.camera.mirrorTitle": "Tarraing an domhan le {axis} droim ar ais",
-  "heat.viewPanel.camera.mirrorHint": "I gcás cluiche a dtagann a dhomhan amach mar scáthán - lúbanna ar dheis tarraingthe mar lúbanna ar chlé. Socraíonn inbhéartú X nó Z é; ní athraíonn ach an líníocht, ní na sonraí ná a gcomhordanáidí go deo.",
   "heat.viewPanel.dof.titleOn": "Doimhneacht réimse — ar siúl",
   "heat.viewPanel.dof.title": "Doimhneacht réimse",
   "heat.viewPanel.dof.enabled": "Cumasaithe",

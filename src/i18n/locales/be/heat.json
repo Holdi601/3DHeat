@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Восі",
   "heat.viewPanel.camera.mirror": "Інвертаваць вось свету",
   "heat.viewPanel.camera.mirrorTitle": "Маляваць свет з адваротнай воссю {axis}",
-  "heat.viewPanel.camera.mirrorHint": "Для гульні, чый свет атрымліваецца адлюстраваным — правыя павароты малююцца як левыя. Інверсія X або Z гэта выпраўляе; мяняецца толькі адмалёўка, ніколі не даныя і не іх каардынаты.",
   "heat.viewPanel.dof.titleOn": "Глыбіня рэзкасці — уключана",
   "heat.viewPanel.dof.title": "Глыбіня рэзкасці",
   "heat.viewPanel.dof.enabled": "Уключана",

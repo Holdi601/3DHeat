@@ -30,6 +30,7 @@ import { unitsOf } from '../ui/replay/units';
 import { matchesOf } from '../match/matches';
 import type { Volume } from '../volumes/volume';
 import { personRows } from '../data/flight';
+import { turnBounds } from '../data/frames';
 
 export type Vec3 = { x: number; y: number; z: number };
 
@@ -77,6 +78,7 @@ export const ANCHOR_KINDS: AnchorKind[] = ['data', 'row', 'event', 'unit', 'matc
 // ---------------------------------------------------------------- the data's fingerprint
 
 const keyCache = new WeakMap<Dataset, string>();
+const mirroredCache = new WeakMap<Dataset, string>();
 
 /** FNV-1a, two lanes, over 32-bit words. */
 function mixer() {
@@ -108,11 +110,19 @@ function mixer() {
  * differently, another. Not its name: a file renamed is the same data.
  */
 export function dataKey(d: Dataset): string {
-  const hit = keyCache.get(d);
+  return keyOf(d, keyCache, d.bounds, (z) => z);
+}
+
+/** The fingerprint the same data had while its game's world was drawn in mirror image (`data/frames.ts`): what was tied to it then is found by it. */
+export function dataKeyMirrored(d: Dataset): string {
+  return keyOf(d, mirroredCache, turnBounds(d.bounds), (z) => 0 - z);
+}
+
+function keyOf(d: Dataset, cache: WeakMap<Dataset, string>, b: Dataset['bounds'], z: (v: number) => number): string {
+  const hit = cache.get(d);
   if (hit) return hit;
   const h = mixer();
   h.word(d.count);
-  const b = d.bounds;
   for (const v of [b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ, d.timeRange[0], d.timeRange[1]]) h.float(v);
   for (const l of d.teamLabels) h.text(l);
   h.word(d.personLabels.length);
@@ -122,12 +132,12 @@ export function dataKey(d: Dataset): string {
     const r = n < d.count ? Math.floor((i * (d.count - 1)) / Math.max(1, n - 1)) : i;
     h.float(d.px[r]);
     h.float(d.py[r]);
-    h.float(d.pz[r]);
+    h.float(z(d.pz[r]));
     if (d.time) h.float(d.time[r]);
     if (d.personId) h.text(d.personLabels[d.personId[r]] ?? '');
   }
   const key = `d${h.hex()}`;
-  keyCache.set(d, key);
+  cache.set(d, key);
   return key;
 }
 

@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Asis",
   "heat.viewPanel.camera.mirror": "Apgriezt pasaules asi",
   "heat.viewPanel.camera.mirrorTitle": "Zīmēt pasauli ar apgrieztu asi {axis}",
-  "heat.viewPanel.camera.mirrorHint": "Spēlei, kuras pasaule iznāk spoguļota — labie līkumi zīmēti kā kreisie. X vai Z apgriešana to izlabo; mainās tikai zīmējums, nekad ne dati vai to koordinātas.",
   "heat.viewPanel.dof.titleOn": "Asuma dziļums — ieslēgts",
   "heat.viewPanel.dof.title": "Asuma dziļums",
   "heat.viewPanel.dof.enabled": "Ieslēgts",

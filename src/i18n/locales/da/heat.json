@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Akser",
   "heat.viewPanel.camera.mirror": "Invertér verdensakse",
   "heat.viewPanel.camera.mirrorTitle": "Tegn verden med {axis} vendt om",
-  "heat.viewPanel.camera.mirrorHint": "Til et spil, hvis verden kommer spejlvendt ud - højresving tegnet som venstresving. Invertering af X eller Z retter det; kun tegningen ændres, aldrig dataene eller deres koordinater.",
   "heat.viewPanel.dof.titleOn": "Dybdeskarphed — til",
   "heat.viewPanel.dof.title": "Dybdeskarphed",
   "heat.viewPanel.dof.enabled": "Aktiveret",

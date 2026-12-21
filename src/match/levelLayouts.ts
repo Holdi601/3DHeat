@@ -24,6 +24,7 @@
  * draws them where the level is, whatever axes the data has.
  */
 
+import { needsTurn, turnLayouts } from '../data/frames';
 import { layerOf, type Objective, type ObjectiveLayer, type Vec3 } from './objectives';
 import { parseSpawnPoints, spawnOwners, type SpawnOwner, type SpawnPoint } from './layoutSpawns';
 
@@ -308,8 +309,10 @@ const stageOf = (o: Record<string, unknown>): number | null => (typeof o.stage =
 /** A `<Level>.layouts.json`'s layouts, each stage of a staged one also on its own; null when it is not one. */
 export function parseLevelLayouts(doc: unknown): LevelLayouts | null {
   if (!doc || typeof doc !== 'object') return null;
-  const d = doc as Record<string, unknown>;
+  let d = doc as Record<string, unknown>;
   if (d.format !== '3dheat-layouts' || !Array.isArray(d.layouts)) return null;
+  // As its level is turned (`data/frames.ts`).
+  if (needsTurn(d.game, d.frame)) d = turnLayouts(d);
   const layouts: LevelLayout[] = [];
   for (const l of d.layouts as Record<string, unknown>[]) {
     if (!l || typeof l !== 'object') continue;

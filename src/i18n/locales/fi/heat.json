@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Akselit",
   "heat.viewPanel.camera.mirror": "Käännä maailman akseli",
   "heat.viewPanel.camera.mirrorTitle": "Piirrä maailma akseli {axis} käännettynä",
-  "heat.viewPanel.camera.mirrorHint": "Peleille, joiden maailma tulee ulos peilattuna - oikeat mutkat piirtyvät vasemmiksi. X:n tai Z:n kääntäminen korjaa sen; vain piirto muuttuu, ei koskaan data tai sen koordinaatit.",
   "heat.viewPanel.dof.titleOn": "Syväterävyys — päällä",
   "heat.viewPanel.dof.title": "Syväterävyys",
   "heat.viewPanel.dof.enabled": "Käytössä",

@@ -4,6 +4,7 @@
  */
 
 import { parquetMetadataAsync } from 'hyparquet';
+import { parseHints } from '../data/automap';
 import { asyncBufferFromFile, readParquetColumns, type ColumnRequest } from '../data/parquet';
 import { AIRBORNE, CROUCH, sideCode, TrackBuilder, WALKING, STATE_UNKNOWN, type Tracks } from './telemetry';
 
@@ -17,14 +18,9 @@ export async function readMatchFiles(files: File[]): Promise<Tracks> {
     const n = Number(meta.num_rows);
     const names = new Set(meta.schema.map((s) => s.name));
     let axes: Axes = { up: 'z', flipY: true };
-    const hint = meta.key_value_metadata?.find((k) => k.key === 'heat3d')?.value;
-    if (hint) {
-      try {
-        axes = (JSON.parse(hint) as { axes?: Axes }).axes ?? axes;
-      } catch {
-        // The CS2 tool's convention stands.
-      }
-    }
+    // The CS2 tool's convention stands where the footer says nothing.
+    const said = parseHints(meta.key_value_metadata?.find((k) => k.key === 'heat3d')?.value)?.axes;
+    if (said) axes = { up: 'y', ...said };
     const dict: string[] = [];
     const ids = new Map<string, number>();
     const intern = (s: string) => {

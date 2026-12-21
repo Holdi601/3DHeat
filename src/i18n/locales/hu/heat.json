@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Tengelyek",
   "heat.viewPanel.camera.mirror": "Világtengely invertálása",
   "heat.viewPanel.camera.mirrorTitle": "A világ rajzolása megfordított {axis} tengellyel",
-  "heat.viewPanel.camera.mirrorHint": "Olyan játékokhoz, amelyek világa tükrözve jön ki - a jobbkanyarok balkanyarként rajzolódnak. Az X vagy a Z invertálása megoldja; csak a rajzolás változik, az adatok és a koordinátáik soha.",
   "heat.viewPanel.dof.titleOn": "Mélységélesség — be",
   "heat.viewPanel.dof.title": "Mélységélesség",
   "heat.viewPanel.dof.enabled": "Bekapcsolva",

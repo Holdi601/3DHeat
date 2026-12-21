@@ -5,6 +5,7 @@
 //
 //   node tools/i18n-translate.mjs                 every language, everything still English
 //   node tools/i18n-translate.mjs --lang de,fr    some languages
+//   node tools/i18n-translate.mjs --only a.b,c.d  only the messages whose keys start so
 //   node tools/i18n-translate.mjs --dry           only count what is left
 //   node tools/i18n-translate.mjs --baseline      only rewrite the baseline from the catalogs
 //   --status <file>   writes progress as JSON there (for a status page)
@@ -46,6 +47,7 @@ const DRY = args.includes('--dry');
 const BASELINE_ONLY = args.includes('--baseline');
 const BATCH = Number(opt('--batch') ?? 25);
 const STATUS = opt('--status');
+const ONLY = opt('--only')?.split(',').filter(Boolean);
 const PARALLEL = Math.max(1, Number(opt('--parallel') ?? 1));
 const MAX_WAIT_MS = Number(opt('--max-wait') ?? 24) * 3600_000;
 
@@ -227,7 +229,7 @@ async function translateLanguage(lang) {
   const keepSame = new Set(same[lang] ?? []);
   const cat = catalogOf(lang);
   const glossary = glossaryOf(lang);
-  const todo = untranslatedKeys(english, cat, keepSame);
+  const todo = untranslatedKeys(english, cat, keepSame).filter((k) => !ONLY || ONLY.some((p) => k.startsWith(p)));
   const st = (status.languages[lang] = { left: todo.length, done: 0, same: 0, rejected: 0 });
   saveStatus();
   if (DRY || !todo.length) return;

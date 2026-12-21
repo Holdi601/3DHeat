@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Achsen",
   "heat.viewPanel.camera.mirror": "Weltachs ëmdréinen",
   "heat.viewPanel.camera.mirrorTitle": "D’Welt mat ëmgedréinter {axis} zeechnen",
-  "heat.viewPanel.camera.mirrorHint": "Fir e Spill, deem seng Welt gespigelt erauskënnt - Rietskéieren, déi als Lénkskéiere gezeechent ginn. X oder Z ëmdréine behieft dat; nëmmen d’Duerstellung ännert sech, ni d’Donnéeën oder hir Koordinaten.",
   "heat.viewPanel.dof.titleOn": "Déifteschäerft — un",
   "heat.viewPanel.dof.title": "Déifteschäerft",
   "heat.viewPanel.dof.enabled": "Aktivéiert",

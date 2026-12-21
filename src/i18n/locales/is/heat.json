@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Ásar",
   "heat.viewPanel.camera.mirror": "Snúa heimsás við",
   "heat.viewPanel.camera.mirrorTitle": "Teikna heiminn með {axis} öfugan",
-  "heat.viewPanel.camera.mirrorHint": "Fyrir leik sem skilar heimi sínum spegluðum - hægri beygjur teiknaðar sem vinstri. Að snúa X eða Z við lagar það; aðeins teikningin breytist, aldrei gögnin eða hnit þeirra.",
   "heat.viewPanel.dof.titleOn": "Dýptarskerpa — á",
   "heat.viewPanel.dof.title": "Dýptarskerpa",
   "heat.viewPanel.dof.enabled": "Virkt",

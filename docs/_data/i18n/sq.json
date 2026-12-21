@@ -154,7 +154,7 @@
     "settings.m.heat3d.far": "figurat nga larg, simbolet, shenjat e goditjeve, vijat e synimit",
     "settings.m.heat3d.replay": "etiketat e riluajtjes, pamja taktike, harta 2D, grafikët, ekrani head-up, pamja, ndërtesat, kamera e ndjekjes",
     "settings.m.heat3d.speed": "shpejtësia e riluajtjes",
-    "settings.m.heat3d.mirror": "pasqyrimi i boshteve",
+    "settings.m.heat3d.mirror.games": "pasqyrimi i boshteve",
     "settings.m.heat3d.inspect": "kartela e zgjedhjes dhe leximi i kamerës",
     "settings.m.heat3d.bookmarks.": "shënuesit, për çdo regjistrim",
     "settings.m.3dheat.volumes.": "vëllimet, për çdo grup të dhënash",

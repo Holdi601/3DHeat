@@ -154,7 +154,7 @@
   "settings.m.heat3d.far": "figurer på avstand, symboler, treffmerker, siktelinjer",
   "settings.m.heat3d.replay": "etiketter for reprise, taktisk visning, 2D-kart, diagrammer, head-up-display, utseende, bygninger, følgekamera",
   "settings.m.heat3d.speed": "avspillingshastigheten",
-  "settings.m.heat3d.mirror": "speiling av aksene",
+  "settings.m.heat3d.mirror.games": "speiling av aksene",
   "settings.m.heat3d.inspect": "inspeksjonskortet og kamerautlesningen",
   "settings.m.heat3d.bookmarks.": "bokmerker, per opptak",
   "settings.m.3dheat.volumes.": "volumer, per datasett",

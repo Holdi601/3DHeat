@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Оски",
   "heat.viewPanel.camera.mirror": "Инвертирај оска на светот",
   "heat.viewPanel.camera.mirrorTitle": "Цртај го светот со обратна оска {axis}",
-  "heat.viewPanel.camera.mirrorHint": "За игра чијшто свет излегува огледално - десните кривини нацртани како леви. Инвертирањето на X или Z го поправа тоа; се менува само цртањето, никогаш податоците или нивните координати.",
   "heat.viewPanel.dof.titleOn": "Длабочина на острина — вклучена",
   "heat.viewPanel.dof.title": "Длабочина на острина",
   "heat.viewPanel.dof.enabled": "Вклучено",

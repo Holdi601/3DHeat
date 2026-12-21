@@ -208,7 +208,7 @@ major 2 is refused.
 
 ### The `level` member
 
-What a match changed in its level, for games whose replays say it (Rainbow Six Siege, from the reader 0.14.0 on). The [match replay](figures.md#destruction-of-the-level) draws it. JSON, times in the table's seconds, places in metres in the table's axes (z up):
+What a match changed in its level, for games whose replays say it (Rainbow Six Siege, from the reader 0.14.0 on). The [match replay](figures.md#destruction-of-the-level) draws it. JSON, times in the table's seconds, places in metres in the table's axes (z up; the [frame mark](axes-units-and-time.md#older-files-in-mirror-image) of the table's hints counts for them too):
 
 ```json
 { "format": "heat3d-level-changes", "version": 1, "rounds": [ { "round": 1, "changes": [

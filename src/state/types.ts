@@ -42,6 +42,8 @@ export interface AxisMapping {
   flipZ: boolean;
   /** Multiply positions by this (e.g. cm -> m = 0.01). */
   scale: number;
+  /** The game the table says it is of (`data/gameIds.ts`), where it does: the view's own choices are kept per game, and what was kept in one drawn in mirror image before is turned (`data/frames.ts`). */
+  game?: string;
 }
 
 /** `Dataset.personSession` of a person whose rows are in more than one session (`build.rs` MANY_SESSIONS). */

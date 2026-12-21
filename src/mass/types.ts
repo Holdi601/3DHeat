@@ -12,6 +12,7 @@
  * the ground, power-of-two cells, so the grids of many matches add up).
  */
 
+import { needsTurn } from '../data/frames';
 import type { ManeuverSection } from '../insights/maneuver/summary';
 import type { BehaviourMetrics } from '../insights/behaviour/types';
 import type { CqbCounts } from '../insights/cqb/finish';
@@ -200,6 +201,8 @@ export interface SummaryGrid {
 export interface MatchSummary {
   format: typeof SUMMARY_FORMAT;
   version: number;
+  /** Which way round its places are (`data/frames.ts`); absent in one written before it was said. */
+  frame?: string;
   id: string;
   game: string | null;
   map: string | null;
@@ -262,4 +265,9 @@ export interface IndexEntry {
   size: number;
   mtime: number;
   head: SummaryHead;
+}
+
+/** Whether a kept summary is one this version reads, and not of a game whose places were in mirror image when it was written (`data/frames.ts`): else it is worked out again. */
+export function readableSummary(s: { format?: string; version?: number; game?: string | null; frame?: string } | null | undefined): boolean {
+  return !!s && s.format === SUMMARY_FORMAT && s.version === SUMMARY_VERSION && !needsTurn(s.game, s.frame);
 }

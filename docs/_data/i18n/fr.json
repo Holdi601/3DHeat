@@ -154,7 +154,7 @@
   "settings.m.heat3d.far": "figures à distance, symboles, marques d'impact, lignes de visée",
   "settings.m.heat3d.replay": "étiquettes de rejeu, affichage tactique, carte 2D, graphiques, affichage tête haute, aspect, bâtiments, caméra de suivi",
   "settings.m.heat3d.speed": "la vitesse de lecture",
-  "settings.m.heat3d.mirror": "le miroir des axes",
+  "settings.m.heat3d.mirror.games": "le miroir des axes",
   "settings.m.heat3d.inspect": "la carte de sélection et le relevé de la caméra",
   "settings.m.heat3d.bookmarks.": "signets, par enregistrement",
   "settings.m.3dheat.volumes.": "volumes, par jeu de données",

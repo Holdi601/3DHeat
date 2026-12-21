@@ -48,6 +48,10 @@ For Z-up data the three arrays are relabelled rather than copied ([`remapAxesInP
 
 To draw a mirrored world the right way round **without** changing the data, use **Camera & scene → Invert world axis** instead ([Camera](camera.md#invert-world-axis)). That is the better choice for games whose world is left-handed, because every coordinate the tools show stays the game's own.
 
+### Older files in mirror image
+
+Rainbow Six Siege tables, levels and layouts were written in mirror image before the frame mark (writing on the walls read backwards, left and right were exchanged). They do not have to be made again: a file **without** the mark is turned while it loads, table and level alike, and so are the volumes, signs, marks, notes, plans, saved views, camera paths and bookmarks kept with them. New files are written the right way round and say so with the mark `"frame": "right-handed"` ([hints](data-formats.md#the-heat3d-hints)), so nothing is turned twice and old and new files load together. The code is in [`frames.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/data/frames.ts).
+
 ### Unit scale
 
 **Unit scale** multiplies every position. *1 (m)* sets 1, *0.01 (cm→m)* sets 0.01 (Unreal Engine units are centimetres, so use 0.01; Source-engine units are inches, so use 0.0254; neither is metres), and the box accepts any value. A typed 0 or a value that is not a number is replaced by 1.

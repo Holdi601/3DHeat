@@ -31,6 +31,11 @@ import { sameLevel } from './levelRequest';
 import { setMyLacks, useLacks } from './lacks';
 import { carNeedsOf, dataUnitNames, knownUnits, modelNeedsOf, neededByNames, packListingOf, unitsBytes } from './neededModels';
 import { registerSharedDoc } from './shared';
+import { holdOf, useFrameHold } from './frameHold';
+import { mirroredGame, type MirroredGame } from '../data/frames';
+import { sceneGame } from '../state/sceneFrame';
+import { usePlanStore } from '../state/planStore';
+import { hasContent } from '../tactics/autosave';
 import type { PackKind } from './sharedPacks';
 import { useSessionStore } from './store';
 
@@ -91,6 +96,11 @@ export interface RoomState {
   notSharing?: string[];
   /** Units and cars the host itself draws as simple figures (no game model on its machine either), by the data's names. */
   standIns?: string[];
+  /**
+   * The game on the host's screen, when that is one older viewers draw in mirror image (`frameHold.ts`): its server holds
+   * the shared data and places back from members on such a viewer.
+   */
+  turned?: string;
 }
 
 /** At most this many stand-in names travel in the room. */
@@ -142,7 +152,8 @@ function readRoom(v: unknown): RoomState {
   const modelsGame = /^[\w-]{0,40}$/.test(str(o.modelsGame)) ? str(o.modelsGame) : '';
   const standIns = (Array.isArray(o.standIns) ? o.standIns : []).filter((x): x is string => typeof x === 'string' && x !== '').slice(0, STAND_INS_MAX).map((x) => x.slice(0, 80));
   const notSharing = (Array.isArray(o.notSharing) ? o.notSharing : []).filter((x): x is string => typeof x === 'string' && needs.some((n) => n.id === x));
-  return { level: str(o.level), needs, offers, ...(notSharing.length ? { notSharing } : {}), ...(models || modelsGame ? { models, modelsGame } : {}), ...(standIns.length ? { standIns } : {}) };
+  const turned = mirroredGame(o.turned);
+  return { level: str(o.level), needs, offers, ...(turned ? { turned } : {}), ...(notSharing.length ? { notSharing } : {}), ...(models || modelsGame ? { models, modelsGame } : {}), ...(standIns.length ? { standIns } : {}) };
 }
 
 /** The data need's id of a pick: the same for the same files on any machine. */
@@ -424,7 +435,25 @@ export function hostRoom(): RoomState {
     offers.push({ id: 'laps', need: lapNeed.id, kind: 'laps', name: lapNeed.name, game: lapNeed.game, size: laps.size, files: laps.files, manifest: laps.manifest, units: lapNeed.units });
   const models = { models: sel.modelChoice, modelsGame: sel.dataGame || OTHER_DATA };
   const standIns = [...new Set([...modelNeeds.standIns, ...carNeeds.standIns])].slice(0, STAND_INS_MAX).map((x) => x.slice(0, 80));
-  return { level: needs.find((n) => n.kind === 'level')?.id ?? '', needs, offers, ...(notSharing.length ? { notSharing } : {}), ...models, ...(standIns.length ? { standIns } : {}) };
+  const turned = shownGame();
+  return { level: needs.find((n) => n.kind === 'level')?.id ?? '', needs, offers, ...(turned ? { turned } : {}), ...(notSharing.length ? { notSharing } : {}), ...models, ...(standIns.length ? { standIns } : {}) };
+}
+
+/** The mirrored game this viewer shows: the data's or the level's; with neither, the board's. */
+export function shownGame(): MirroredGame | null {
+  const { dataset, level } = useStore.getState();
+  if (dataset || level) return sceneGame();
+  const { plan } = usePlanStore.getState();
+  return hasContent(plan) ? mirroredGame(plan.game) : null;
+}
+
+/** Whether the session is held back from this viewer now (`frameHold.ts`): called as the members, the room or the scene change. */
+export function checkHold(): void {
+  const st = useSessionStore.getState();
+  if (st.state !== 'joined') return;
+  const next = holdOf(st.role, st.members, useRoom.getState().doc, shownGame());
+  const cur = useFrameHold.getState();
+  if (cur.held !== next.held || cur.game !== next.game) useFrameHold.setState(next);
 }
 
 /** Packs the host shared and installed for itself (by manifest), so it is not done twice. */

@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Eksenler",
   "heat.viewPanel.camera.mirror": "Dünya eksenini ters çevir",
   "heat.viewPanel.camera.mirrorTitle": "Dünyayı {axis} ekseni ters çevrilmiş olarak çiz",
-  "heat.viewPanel.camera.mirrorHint": "Dünyası ayna görüntüsü olarak çıkan bir oyun için — sağa dönen virajlar sola dönüyormuş gibi çizilir. X veya Z'yi ters çevirmek bunu düzeltir; yalnızca çizim değişir, veri ve koordinatları asla değişmez.",
   "heat.viewPanel.dof.titleOn": "Alan derinliği — açık",
   "heat.viewPanel.dof.title": "Alan derinliği",
   "heat.viewPanel.dof.enabled": "Etkin",

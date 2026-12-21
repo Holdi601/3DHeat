@@ -154,7 +154,7 @@
   "settings.m.heat3d.far": "먼 거리의 피규어, 기호, 명중 표시, 조준선",
   "settings.m.heat3d.replay": "리플레이 라벨, 전술 표시, 2D 지도, 차트, 헤드업 디스플레이, 외관, 건물, 추적 카메라",
   "settings.m.heat3d.speed": "재생 속도",
-  "settings.m.heat3d.mirror": "축 대칭",
+  "settings.m.heat3d.mirror.games": "축 대칭",
   "settings.m.heat3d.inspect": "선택 카드와 카메라 판독값",
   "settings.m.heat3d.bookmarks.": "북마크(녹화별)",
   "settings.m.3dheat.volumes.": "볼륨(데이터셋별)",

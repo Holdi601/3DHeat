@@ -154,7 +154,7 @@
   "settings.m.heat3d.far": "fígúrur í fjarlægð, tákn, höggmerki, miðlínur",
   "settings.m.heat3d.replay": "merkingar endurspilunar, taktísk skjámynd, 2D kort, línurit, sjónskjár (HUD), útlit, byggingar, eftirfylgnimyndavél",
   "settings.m.heat3d.speed": "hraði spilunar",
-  "settings.m.heat3d.mirror": "speglun ásanna",
+  "settings.m.heat3d.mirror.games": "speglun ásanna",
   "settings.m.heat3d.inspect": "skoðunarspjaldið og mælingu myndavélar",
   "settings.m.heat3d.bookmarks.": "bókamerki, fyrir hverja upptöku",
   "settings.m.3dheat.volumes.": "rúmmál, fyrir hvert gagnasafn",

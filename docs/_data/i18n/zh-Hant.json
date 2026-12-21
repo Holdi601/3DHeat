@@ -154,7 +154,7 @@
   "settings.m.heat3d.far": "遠處的圖示、符號、命中標記、瞄準線",
   "settings.m.heat3d.replay": "回放標籤、戰術顯示、2D 地圖、圖表、抬頭顯示器、外觀、建築、跟隨攝影機",
   "settings.m.heat3d.speed": "回放速度",
-  "settings.m.heat3d.mirror": "座標軸鏡像",
+  "settings.m.heat3d.mirror.games": "座標軸鏡像",
   "settings.m.heat3d.inspect": "拾取卡片與攝影機讀數",
   "settings.m.heat3d.bookmarks.": "書籤（每個錄影分別保存）",
   "settings.m.3dheat.volumes.": "體積（每個資料集分別保存）",

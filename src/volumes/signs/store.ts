@@ -12,7 +12,8 @@
 import { create } from 'zustand';
 import { useStore } from '../../state/store';
 import { applyCollectionOps, diffCollection, isDocBatch, newBatchId, registerSharedDoc, type DocBatch } from '../../state/sharedDocs';
-import { datasetKey, useVolumeStore } from '../store';
+import { datasetKey, mirroredKey, readKept, useVolumeStore } from '../store';
+import { turnedSigns } from '../../data/keptPlaces';
 import { makeSign, parseSign, type Sign } from './sign';
 import type { ChartSpec } from '../../charts/types';
 
@@ -44,14 +45,21 @@ export interface SignState {
   applyRemote: (batch: DocBatch) => void;
   openEditor: (volumeId: string, signId?: string | null) => void;
   closeEditor: () => void;
-  loadFor: (key: string | null) => void;
+  loadFor: (key: string | null, mirrored?: string) => void;
 }
 
 const listeners = new Set<(b: DocBatch) => void>();
 
-function readSaved(key: string): Sign[] {
+/** A dataset's signs as they were kept, turned: on its volumes, which are turned and in place by now. */
+function turnKept(text: string): string {
+  const v = JSON.parse(text) as unknown;
+  const signs = Array.isArray(v) ? v.map(parseSign).filter((s): s is Sign => !!s) : [];
+  return JSON.stringify(turnedSigns(signs, useVolumeStore.getState().volumes));
+}
+
+function readSaved(key: string, mirrored?: string): Sign[] {
   try {
-    const raw = localStorage.getItem(STORAGE_PREFIX + key);
+    const raw = readKept(STORAGE_PREFIX, key, mirrored, turnKept);
     if (!raw) return [];
     const v = JSON.parse(raw) as unknown;
     return Array.isArray(v) ? v.map(parseSign).filter((s): s is Sign => !!s) : [];
@@ -132,9 +140,9 @@ export const useSignStore = create<SignState>((set, get) => {
     },
     openEditor: (volumeId, signId = null) => set({ editor: { volumeId, signId } }),
     closeEditor: () => set({ editor: null }),
-    loadFor: (key) => {
+    loadFor: (key, mirrored) => {
       if (key === get().datasetKey) return;
-      set({ datasetKey: key, signs: key ? readSaved(key) : [], editor: null });
+      set({ datasetKey: key, signs: key ? readSaved(key, mirrored) : [], editor: null });
     },
   };
 });
@@ -150,11 +158,11 @@ useSignStore.subscribe((s, prev) => {
 // Each dataset brings its own signs, as it brings its own volumes.
 useStore.subscribe((s, prev) => {
   if (s.dataset === prev.dataset) return;
-  useSignStore.getState().loadFor(s.dataset ? datasetKey(s.dataset) : null);
+  useSignStore.getState().loadFor(s.dataset ? datasetKey(s.dataset) : null, s.dataset ? mirroredKey(s.dataset) : undefined);
 });
 {
   const d = useStore.getState().dataset;
-  if (d) useSignStore.getState().loadFor(datasetKey(d));
+  if (d) useSignStore.getState().loadFor(datasetKey(d), mirroredKey(d));
 }
 
 // A deleted volume's editor closes (its signs stay, so undoing the delete brings them back).

@@ -13,14 +13,18 @@ What the viewer keeps in your browser (`localStorage`) between visits. Nothing o
 | Key | Holds | Code |
 |---|---|---|
 | `3dheat.dashboards.layout` |  | `src/ui/dashboards/DashboardWindow.tsx` |
+| `3dheat.levelDamage` |  | `src/state/levelDamageStore.ts` |
 | `3dheat.motion` |  | `src/ui/motion.ts` |
 | `3dheat.objectives` | objectives shown, layers, labels | `src/state/objectivesStore.ts` |
 | `3dheat.spawns` |  | `src/state/spawnDisplayStore.ts` |
+| `3dheat.teamTint` |  | `src/ui/teamTint.ts` |
 | `3dheat.versus.metrics` |  | `src/versus/metrics.ts` |
 | `3dheat.versus.pins` |  | `src/ui/versus/VersusPanel.tsx` |
 | `3dheat.volumes.…` | volumes, per dataset | `src/volumes/store.ts` |
 | `heat3d.ai` | external AI: provider, address, model, options (not the key) | `src/insights/ai/settings.ts` |
 | `heat3d.ai.key` | the external AI key, only when *Remember the key* is ticked | `src/insights/ai/settings.ts` |
+| `heat3d.barSizes` |  | `src/render/barSize.ts` |
+| `heat3d.blockBuild` |  | `src/data/loader.ts` |
 | `heat3d.bookmarks.…` | bookmarks, per recording | `src/ui/replay/bookmarks.ts` |
 | `heat3d.cameraPaths` |  | `src/render/pathLibrary.ts` |
 | `heat3d.carNames` | car names in the race tab | `src/race/carNames.ts` |
@@ -29,14 +33,23 @@ What the viewer keeps in your browser (`localStorage`) between visits. Nothing o
 | `heat3d.crash.reports` | problem reports waiting to be sent, and the last ones sent (in a browser; the app keeps them in its data folder) | `src/crash/reports.ts` |
 | `heat3d.crash.sentFp` | which problems were reported in the last day, so one is not sent twice | `src/crash/reports.ts` |
 | `heat3d.crash.settings` | whether problem reports are sent, and whether the line saying so was shown | `src/crash/reports.ts` |
+| `heat3d.cut.follow` |  | `src/ui/docks/cut.ts` |
 | `heat3d.descendKey` | the key besides Q that flies the camera down | `src/state/store.ts` |
+| `heat3d.displayTips` |  | `src/state/helpStore.ts` |
 | `heat3d.far` | figures at a distance, symbols, hit marks, aim lines | `src/state/store.ts` |
+| `heat3d.figureCacheMB` |  | `src/figures/meshBudget.ts` |
+| `heat3d.figureDetailDistance` |  | `src/figures/detailDistance.ts` |
+| `heat3d.globe` |  | `src/globe/store.ts` |
+| `heat3d.globe.layers` |  | `src/globe/layerStore.ts` |
+| `heat3d.globe.story` |  | `src/globe/storyStore.ts` |
 | `heat3d.help` | help mode on or off | `src/state/helpStore.ts` |
 | `heat3d.inspect` | the pick card and camera readout | `src/state/inspectStore.ts` |
 | `heat3d.kbLayout` |  | `src/ui/shell/keyboardLayout.ts` |
 | `heat3d.language` | the language picked | `src/i18n/index.ts` |
+| `heat3d.levelDetail` |  | `src/render/levelDetail.ts` |
 | `heat3d.library` |  | `src/library/store.ts` |
-| `heat3d.mirror` | the axis mirroring | `src/state/store.ts` |
+| `heat3d.mirror` | the one axis mirroring for every game of earlier versions, removed at the next start | `src/state/axisMirror.ts` |
+| `heat3d.mirror.games` | the axis mirroring, per game | `src/state/axisMirror.ts` |
 | `heat3d.modelChoice` |  | `src/figures/modelChoice.ts` |
 | `heat3d.nativeBuild` |  | `src/data/loader.ts` |
 | `heat3d.nativeLabels` |  | `src/render/native/labels/layer.ts` |
@@ -44,9 +57,10 @@ What the viewer keeps in your browser (`localStorage`) between visits. Nothing o
 | `heat3d.nativeViewport` |  | `src/render/native/nativeRenderer.ts` |
 | `heat3d.notes` |  | `src/notes/store.ts` |
 | `heat3d.notes.book` |  | `src/notes/store.ts` |
+| `heat3d.overlayCore` |  | `src/match/overlayCore.ts` |
 | `heat3d.palette.recent` | the last commands run from the command palette | `src/ui/shell/CommandPalette.tsx` |
 | `heat3d.replay` | replay labels, tactical display, 2D map, charts, head-up display, look, buildings, follow camera | `src/state/replayStore.ts` |
-| `heat3d.restoreOnStart` | whether a start puts the last level, data and session back (`0`: start empty; absent: put back) | `src/session/restorePref.ts` |
+| `heat3d.rounds` |  | `src/state/roundStore.ts` |
 | `heat3d.savedViews` |  | `src/state/savedViews.ts` |
 | `heat3d.sections` | which side panel sections are open | `src/ui/shell/sections.ts` |
 | `heat3d.session.autosave` |  | `src/session/sessionFile.ts` |
@@ -56,6 +70,7 @@ What the viewer keeps in your browser (`localStorage`) between visits. Nothing o
 | `heat3d.session.netLinkBases` |  | `src/ui/session/SessionPanel.tsx` |
 | `heat3d.session.netName` |  | `src/ui/session/SessionPanel.tsx` |
 | `heat3d.session.netPort` |  | `src/ui/session/SessionPanel.tsx` |
+| `heat3d.session.resume` |  | `src/session/client.ts` |
 | `heat3d.shell` | the theme, the side panel hidden or shown, the task group per workspace, the More folds, developer tools on or off | `src/ui/shell/shellStore.ts` |
 | `heat3d.speed` | the playback speed | `src/state/playbackSpeed.ts` |
 | `heat3d.tactics.author` |  | `src/tactics/autosave.ts` |

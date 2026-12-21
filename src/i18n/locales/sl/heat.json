@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Osi",
   "heat.viewPanel.camera.mirror": "Obrni os sveta",
   "heat.viewPanel.camera.mirrorTitle": "Nariši svet z obrnjeno osjo {axis}",
-  "heat.viewPanel.camera.mirrorHint": "Za igro, katere svet je zrcaljen – desni ovinki narisani kot levi. Obrnitev X ali Z to popravi; spremeni se samo risanje, nikoli podatki ali njihove koordinate.",
   "heat.viewPanel.dof.titleOn": "Globinska ostrina – vklopljena",
   "heat.viewPanel.dof.title": "Globinska ostrina",
   "heat.viewPanel.dof.enabled": "Omogočeno",

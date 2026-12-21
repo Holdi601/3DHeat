@@ -20,7 +20,7 @@ import {
   type BalanceBy, type BalanceSplit, type Bucket, type MassDrill, type MassFilter,
 } from './store';
 import type { SummarizeRequest, SummarizeResponse } from './summarizeWorker';
-import { GRID_KINDS, SUMMARY_FORMAT, SUMMARY_VERSION, type MatchSummary, type SummaryGrid, type SummaryHead } from './types';
+import { GRID_KINDS, readableSummary, type MatchSummary, type SummaryGrid, type SummaryHead } from './types';
 import { maneuverRows } from './maneuvers';
 import { cqbRows } from './cqb';
 import { surfaceRows } from './marks';
@@ -221,7 +221,7 @@ const TABLE = /^(?!.*\.(messages|flight|packets|events|entities|props|units|comb
 /** An OCAP recording (`ocap.ts`), not the small JSON files beside a table or a level. */
 const RECORDING = (name: string) => isOcapName(name) && !/\.(match|course|level|meta|summary|session|hints|layouts|model-pack)\.json$/i.test(name) && !/^(catalog|ranges|figures[^/]*)\.json$/i.test(name);
 
-const valid = (s: { format?: string; version?: number } | null | undefined) => !!s && s.format === SUMMARY_FORMAT && s.version === SUMMARY_VERSION;
+const valid = readableSummary;
 
 class Pool {
   private readonly idle: Worker[] = [];

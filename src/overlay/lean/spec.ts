@@ -72,7 +72,7 @@ export function leanSpec(input: SpecInput): SpecResult {
     x: mapping.x,
     y: mapping.y,
     z: mapping.z,
-    axes: { up: mapping.axes.up, flipX: mapping.axes.flipX, flipY: mapping.axes.flipY, flipZ: mapping.axes.flipZ, scale },
+    axes: { up: mapping.axes.up, flipX: mapping.axes.flipX, flipY: mapping.axes.flipY, flipZ: mapping.axes.flipZ, scale, ...(mapping.axes.game ? { game: mapping.axes.game } : {}) },
     track: mapping.personId,
     match: mapping.sessionId,
     event,

@@ -154,7 +154,7 @@
     "settings.m.heat3d.far": "φιγούρες σε απόσταση, σύμβολα, σημάδια χτυπημάτων, γραμμές στόχευσης",
     "settings.m.heat3d.replay": "ετικέτες αναπαραγωγής, τακτική οθόνη, χάρτης 2D, γραφήματα, οθόνη head-up, εμφάνιση, κτίρια, κάμερα που ακολουθεί",
     "settings.m.heat3d.speed": "η ταχύτητα αναπαραγωγής",
-    "settings.m.heat3d.mirror": "η αντανάκλαση των αξόνων",
+    "settings.m.heat3d.mirror.games": "η αντανάκλαση των αξόνων",
     "settings.m.heat3d.inspect": "η κάρτα επιλογής και η ένδειξη κάμερας",
     "settings.m.heat3d.bookmarks.": "σελιδοδείκτες, ανά εγγραφή",
     "settings.m.3dheat.volumes.": "όγκοι, ανά σύνολο δεδομένων",

@@ -8,16 +8,19 @@
  */
 
 import { useEffect, useState } from 'react';
+import { FRAME_MARK } from '../../data/frames';
 import { gameName } from '../../data/pickIdentity';
 import { t, useLang } from '../../i18n';
 import { notAgreed, refreshShareIndex, useShareIndex } from '../../session/assets';
 import { loadedData, useLoadedRefs } from '../../session/dataRefs';
 import { usePublishProgress, type DataProgress } from '../../session/dataShare';
+import { membersBehind, useFrameHold } from '../../session/frameHold';
 import { useLacks } from '../../session/lacks';
 import { forgetLapShare } from '../../session/lapShare';
 import {
   acceptMemberAsk,
   adoptHostPacks,
+  checkHold,
   checkMemberRoom,
   dataNeedId,
   declineHostAsk,
@@ -36,6 +39,7 @@ import {
 import { useSessionStore } from '../../session/store';
 import { subscribeCatalogSelection } from '../../state/catalogSelection';
 import { useNeedsStamp } from '../../session/neededModels';
+import { usePlanStore } from '../../state/planStore';
 import { useRaceStore } from '../../state/raceStore';
 import { useStore } from '../../state/store';
 import { useShareRights } from './PublicSection';
@@ -126,6 +130,20 @@ function RoomDriver() {
         setModelDetail: async (v: 'auto' | 'high' | 'highest') => (await import('../../state/store')).useStore.getState().patchTeam({ modelDetail: v }),
       };
   }, []);
+  // Members on an older 3DHeat and a game it draws in mirror image (`frameHold.ts`): as the members, the room and the scene change.
+  useEffect(() => {
+    if (!joined) return;
+    const subs = [
+      useSessionStore.subscribe((s, p) => (s.members !== p.members || s.role !== p.role) && checkHold()),
+      useRoom.subscribe(checkHold),
+      useStore.subscribe((s, p) => (s.dataset !== p.dataset || s.level !== p.level) && checkHold()),
+      usePlanStore.subscribe((s, p) => s.plan !== p.plan && (role === 'host' ? publishRoom() : checkHold())),
+    ];
+    checkHold();
+    return () => {
+      for (const u of subs) u();
+    };
+  }, [joined, role]);
   // The host: the room follows the loaded map, the catalogue, what is shared and the data.
   useEffect(() => {
     if (!joined || role !== 'host') return;
@@ -172,8 +190,41 @@ function RoomDriver() {
     if (state !== 'off' && state !== 'closed') return;
     resetMemberRoom();
     forgetLapShare();
+    useFrameHold.setState({ held: false, game: null });
   }, [state]);
   return null;
+}
+
+/** Whether what is on screen is held back between members on different versions of 3DHeat, and who has to update; nothing otherwise. */
+export function useHoldText(): string | null {
+  useLang();
+  const members = useSessionStore((s) => s.members);
+  const me = useSessionStore((s) => s.me);
+  const room = useRoom((s) => s.doc);
+  const hold = useFrameHold();
+  const host = members.find((m) => m.role === 'host');
+  if (hold.held && host) return t('session.frame.hostBehind', { game: gameName(hold.game) ?? '', host: host.name });
+  const who = membersBehind(members, me ?? 0, room);
+  if (host?.frame !== FRAME_MARK || !who.length) return null;
+  return t('session.frame.membersBehind', { game: gameName(room.turned) ?? '', who: who.join(', '), n: who.length });
+}
+
+/** Says so once over the view; the session panel says it as long as it is so. */
+function HoldNote() {
+  const text = useHoldText();
+  const [read, setRead] = useState<string | null>(null);
+  if (!text || text === read) return null;
+  return (
+    <div className="session-room-card" role="alert" aria-label={t('session.frame.title')} data-testid="frame-hold">
+      <strong>{t('session.frame.title')}</strong>
+      <p>{text}</p>
+      <div className="session-actions">
+        <button type="button" className="primary" onClick={() => setRead(text)}>
+          {t('shell.confirm.ok')}
+        </button>
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -374,6 +425,7 @@ export function RoomPrompts() {
       {/* While the line is down the cards stay: a download says it waits for the connection and goes on after. */}
       {(state === 'joined' || state === 'reconnecting') && (
         <div className="session-room">
+          <HoldNote />
           {role === 'host' ? (
             <>
               <HostPublishing />

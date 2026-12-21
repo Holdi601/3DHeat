@@ -11,6 +11,8 @@ import type { Dataset } from '../../state/types';
 import type { FollowMode } from '../../state/replayStore';
 import { eventRowsSteps } from './replayData';
 import { ghostRowsSteps } from '../../data/deaths';
+import { FRAME_MARK, mirroredGame } from '../../data/frames';
+import { turnedBookmark } from '../../data/keptPlaces';
 import { rowsOf } from '../../state/lineage';
 
 export interface Bookmark {
@@ -23,6 +25,8 @@ export interface Bookmark {
   /** The unit followed then, how and from how far; null for a free camera. */
   follow: { unit: string; mode: FollowMode; distance: number } | null;
   target: string | null;
+  /** Which way round its world is (`data/frames.ts`); absent in one kept before it was said. */
+  frame?: string;
   /** When it was made (ms since 1970), to tell bookmarks of one moment apart. */
   made: number;
 }
@@ -110,8 +114,8 @@ export function bookmarkKey(d: Pick<Dataset, 'name' | 'count'>): string {
   return `heat3d.bookmarks.${d.name}|${d.count}`;
 }
 
-/** Bookmarks as they were kept, each checked; what is not one is dropped. */
-export function parseBookmarks(text: string | null): Bookmark[] {
+/** Bookmarks as they were kept, each checked; what is not one is dropped. `turn`: those without the mark were kept in mirror image. */
+export function parseBookmarks(text: string | null, turn = false): Bookmark[] {
   if (!text) return [];
   try {
     const v = JSON.parse(text);
@@ -146,7 +150,9 @@ export function parseBookmarks(text: string | null): Bookmark[] {
             : null,
         target: typeof b.target === 'string' ? b.target : null,
         made: typeof b.made === 'number' ? b.made : 0,
+        ...(b.frame === FRAME_MARK ? { frame: FRAME_MARK } : {}),
       }))
+      .map((b: Bookmark) => (turn && b.frame !== FRAME_MARK ? turnedBookmark(b) : b))
       .sort((a, b) => a.time - b.time || a.made - b.made);
   } catch {
     return [];
@@ -187,12 +193,13 @@ export const useBookmarkStore = create<BookmarkState>((set, get) => ({
     } catch {
       text = null;
     }
-    set({ key, list: parseBookmarks(text) });
+    set({ key, list: parseBookmarks(text, !!mirroredGame(d?.axes?.game)) });
   },
   add: (b) => {
     const made = Date.now();
     const bm: Bookmark = {
       ...b,
+      frame: FRAME_MARK,
       id: `${made.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       made,
     };

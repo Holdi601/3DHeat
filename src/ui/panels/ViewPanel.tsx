@@ -8,7 +8,9 @@ import {
   formatBytes,
   MAX_PARSER_THREADS,
 } from '../../data/memory';
+import { gameName } from '../../data/gameIds';
 import { probeHostMemory } from '../../data/hostMemory';
+import { NO_GAME } from '../../state/axisMirror';
 import { ISOMETRIC_PITCH, MIN_FLY_SPEED, VIEW_PRESETS } from '../../render/camera';
 import { classifyRenderer } from '../../render/gpuClass';
 
@@ -73,6 +75,7 @@ export function CameraPanel() {
   useUnits();
   const engine = useEngine();
   const camera = useStore((s) => s.camera);
+  const mirrorGame = useStore((s) => s.mirrorGame);
   const patchCamera = useStore((s) => s.patchCamera);
   const showGrid = useStore((s) => s.showGrid);
   const showAxes = useStore((s) => s.showAxes);
@@ -298,7 +301,7 @@ export function CameraPanel() {
             />
           ))}
         </div>
-        <div className="hint">{t('heat.viewPanel.camera.mirrorHint')}</div>
+        <div className="hint">{mirrorGame === NO_GAME ? t('heat.viewPanel.camera.mirrorHint') : t('heat.viewPanel.camera.mirrorHintGame', { game: gameName(mirrorGame) ?? mirrorGame })}</div>
       </div>
     </Section>
   );

@@ -32,6 +32,7 @@ import {
   type SplitRule,
   type ViewMode,
 } from './types';
+import { NO_GAME, savedMirror, saveMirror, type AxisMirror } from './axisMirror';
 import { savedSpeed } from './playbackSpeed';
 import { SettleContext } from './settle';
 import type { FarMode } from '../render/symbols/lod';
@@ -518,13 +519,6 @@ export interface RenderBudget {
   gpuBudgetLive?: number | null;
 }
 
-export interface AxisMirror {
-  x: boolean;
-  y: boolean;
-  z: boolean;
-}
-
-const MIRROR_KEY = 'heat3d.mirror';
 const DESCEND_KEY = 'heat3d.descendKey';
 const WHEEL_KEY = 'heat3d.wheel';
 /** The team palette a pick means for a dataset, made the one in use (render/colors.ts). */
@@ -581,17 +575,6 @@ function saveFar(t: TeamSettings): void {
   }
 }
 
-/** The axes this viewer last had inverted: a per-browser convenience. */
-function savedMirror(): AxisMirror {
-  try {
-    const v = JSON.parse(localStorage.getItem(MIRROR_KEY) ?? 'null');
-    if (v && typeof v === 'object') return { x: !!v.x, y: !!v.y, z: !!v.z };
-  } catch {
-    // No storage, or something unreadable in it: nothing inverted.
-  }
-  return { x: false, y: false, z: false };
-}
-
 /** The key this viewer last flew down with besides Q: a per-browser convenience. */
 function savedWheel(): WheelAction {
   try {
@@ -612,14 +595,6 @@ function savedDescendKey(): DescendKey {
   }
   // Not Ctrl by default: with W held, Ctrl+W is the browser's "close tab" (Q flies down already).
   return 'none';
-}
-
-export function saveMirror(m: AxisMirror): void {
-  try {
-    localStorage.setItem(MIRROR_KEY, JSON.stringify(m));
-  } catch {
-    // Private windows and blocked storage: the setting lasts this session only.
-  }
 }
 
 export interface CameraSettings {
@@ -809,6 +784,9 @@ interface AppState {
   patchLines: (p: Partial<LineSettings>) => void;
   patchBudget: (p: Partial<RenderBudget>) => void;
   patchCamera: (p: Partial<CameraSettings>) => void;
+  /** The game whose inverted axes are in use (`state/axisMirror.ts` keeps them per game). */
+  mirrorGame: string;
+  setMirrorGame: (game: string) => void;
   setRamp: (which: 'positive' | 'negative', stops: ColorStop[]) => void;
   setCurve: (points: CurvePoint[]) => void;
   /**
@@ -1032,7 +1010,7 @@ const store = create<AppState>((set) => ({
     invertY: false,
     descendKey: savedDescendKey(),
     wheel: savedWheel(),
-    mirror: savedMirror(),
+    mirror: savedMirror(NO_GAME),
     projection: 'perspective',
     cut: { depth: 0, slab: 0 },
     gamepad: { ...DEFAULT_GAMEPAD },
@@ -1201,8 +1179,10 @@ const store = create<AppState>((set) => ({
     }),
   patchLines: (p) => set((s) => ({ lines: { ...s.lines, ...p } })),
   patchBudget: (p) => set((s) => ({ budget: { ...s.budget, ...p } })),
+  mirrorGame: NO_GAME,
+  setMirrorGame: (game) => set((s) => (s.mirrorGame === game ? s : { mirrorGame: game, camera: { ...s.camera, mirror: savedMirror(game) } })),
   patchCamera: (p) => {
-    if (p.mirror) saveMirror(p.mirror);
+    if (p.mirror) saveMirror(store.getState().mirrorGame, p.mirror);
     if (p.descendKey) {
       try {
         localStorage.setItem(DESCEND_KEY, p.descendKey);

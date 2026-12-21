@@ -154,7 +154,7 @@
     "settings.m.heat3d.far": "uzaktaki figürler, semboller, isabet işaretleri, nişan çizgileri",
     "settings.m.heat3d.replay": "tekrar etiketleri, taktik ekran, 2B harita, grafikler, başüstü gösterge, görünüm, binalar, takip kamerası",
     "settings.m.heat3d.speed": "oynatma hızı",
-    "settings.m.heat3d.mirror": "eksen aynalaması",
+    "settings.m.heat3d.mirror.games": "eksen aynalaması",
     "settings.m.heat3d.inspect": "seçim kartı ve kamera okuması",
     "settings.m.heat3d.bookmarks.": "yer imleri, kayıt başına",
     "settings.m.3dheat.volumes.": "hacimler, veri kümesi başına",

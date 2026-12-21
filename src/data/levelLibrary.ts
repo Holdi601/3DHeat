@@ -16,6 +16,7 @@ import type { WorldLabel } from '../world/backdrop';
  */
 
 import type { Breakables } from './breakables';
+import { FRAME_MARK, needsTurn, turnMesh } from './frames';
 import { listLevelMetas, openLevelDb, putLevelRecord, STORE } from './levelDb';
 
 export interface StoredLevelMeta {
@@ -45,6 +46,8 @@ export interface StoredLevelMeta {
    */
   stream?: { theatre: string; runways: boolean; imagery: boolean };
   bounds?: Bounds;
+  /** Which way round its vertices are (`data/frames.ts`): absent in one saved before levels said so. */
+  frame?: string;
   /** The game a level is known to be the map of (`dota2`: the 3DHeat Dota tool's map), so a button can find it again. */
   game?: string;
   /** The level's climate as its file says it (`ModelLevel.env`). */
@@ -281,6 +284,7 @@ export async function saveModelLevel(name: string, p: ModelLevelPayload): Promis
     ...(p.labels?.length ? { labels: p.labels.map((l) => ({ ...l })) } : {}),
     ...(p.stream ? { stream: { ...p.stream }, ...(p.bounds ? { bounds: { ...p.bounds } } : {}) } : {}),
     ...(p.game ? { game: p.game } : {}),
+    frame: FRAME_MARK,
     ...(p.env ? { env: p.env } : {}),
     ...(p.structureGlass ? { structureGlass: p.structureGlass } : {}),
     vertices,
@@ -342,7 +346,7 @@ export async function loadLevel(id: string): Promise<LoadedStoredLevel | null> {
     breakables,
     ...meta
   } = rec;
-  return {
+  const out: LoadedStoredLevel = {
     meta,
     blob,
     vertices: vertices ? new Float32Array(vertices) : undefined,
@@ -361,6 +365,14 @@ export async function loadLevel(id: string): Promise<LoadedStoredLevel | null> {
     waterIndices: waterIndices ? new Uint32Array(waterIndices) : undefined,
     ...(breakables ? { breakables } : {}),
   };
+  // Saved before levels were turned (`data/frames.ts`): put right as it is read, the record stays as it is.
+  if (out.vertices && storedNeedsTurn(meta)) turnMesh(out.vertices, out.indices, out.structureIndices, out.waterIndices);
+  return out;
+}
+
+/** Whether a saved level is in mirror image: by its game, or its name where it was saved without one. */
+export function storedNeedsTurn(m: Pick<StoredLevelMeta, 'name' | 'game' | 'frame'>): boolean {
+  return needsTurn(m.game ?? (/^r6_/i.test(m.name) ? 'r6' : ''), m.frame);
 }
 
 export async function deleteLevel(id: string): Promise<void> {

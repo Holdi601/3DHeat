@@ -6,6 +6,7 @@
  * server checks again anyway.
  */
 
+import { useHoldText } from './RoomPrompts';
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { int, t, useLang } from '../../i18n';
@@ -1536,6 +1537,7 @@ export function SessionPanel() {
   const publicOn = usePublic((s) => s.status?.phase === 'on');
   // Listening on this PC only (the app's session before the host invites): no proxy or tunnel reaches it yet.
   const localOnly = useServerCard((s) => s.card?.network === 'local') && !publicOn;
+  const hold = useHoldText();
   if (!panel) return null;
   const inside = state === 'joined' || state === 'reconnecting';
   const close = () => useSessionStore.getState().setPanel(false);
@@ -1555,6 +1557,7 @@ export function SessionPanel() {
             {reconnectHint(state, role)}
           </p>
         )}
+        {inside && hold && <div className="session-warn">{hold}</div>}
         {inside && info?.exposed && !localOnly && <div className="session-warn">{t('session.warn.exposed')}</div>}
         {inside && info && !info.tls && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1' && <div className="session-warn">{t('session.warn.noTls')}</div>}
         {state === 'off' || state === 'closed' || state === 'connecting' ? (

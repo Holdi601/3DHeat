@@ -154,7 +154,7 @@
   "settings.m.heat3d.far": "фигуре на даљину, симболи, ознаке погодака, линије нишања",
   "settings.m.heat3d.replay": "ознаке репризе, тактички приказ, 2D мапа, графикони, Head-up дисплеј, изглед, зграде, камера која прати",
   "settings.m.heat3d.speed": "брзина репродукције",
-  "settings.m.heat3d.mirror": "огледање оса",
+  "settings.m.heat3d.mirror.games": "огледање оса",
   "settings.m.heat3d.inspect": "картица за избор и очитавање камере",
   "settings.m.heat3d.bookmarks.": "обележивачи, по снимку",
   "settings.m.3dheat.volumes.": "запремине, по скупу података",

@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Оси",
   "heat.viewPanel.camera.mirror": "Обръщане на ос на света",
   "heat.viewPanel.camera.mirrorTitle": "Изобразяване на света с обърната ос {axis}",
-  "heat.viewPanel.camera.mirrorHint": "За игра, чийто свят излиза огледален – десните завои се рисуват като леви. Обръщането на X или Z го оправя; променя се само изображението, никога данните или техните координати.",
   "heat.viewPanel.dof.titleOn": "Дълбочина на рязкост – вкл.",
   "heat.viewPanel.dof.title": "Дълбочина на рязкост",
   "heat.viewPanel.dof.enabled": "Включено",

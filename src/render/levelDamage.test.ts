@@ -131,7 +131,7 @@ describe('the level changes of a match', () => {
   it('are read in the viewer axes, by round', () => {
     expect(c.rounds.map((r) => r.start)).toEqual([0, 30]);
     const f = c.rounds[0].fits[0];
-    expect(f.p).toEqual([4, 0, 0.1]);
+    expect(f.p).toEqual([4, 0, -0.1]);
     // Its height goes up.
     expect(f.up.map((v) => Math.round(v * 1e6) / 1e6 + 0)).toEqual([0, 1, 0]);
     expect(c.rounds[0].parts.get('77')![0].p).toEqual([4, 1.5, 0]);
@@ -182,7 +182,7 @@ describe('a hatch in a floor', () => {
     const lid = [c(0, 0.4, 0), c(2.2, 0.4, 0), c(2.2, 0.4, 2.2), c(0, 0.4, 0), c(2.2, 0.4, 2.2), c(0, 0.4, 2.2), c(0, 0, 0), c(2.2, 0, 0), c(2.2, 0.4, 0)].flat();
     const n = lid.length / 6;
     const l = { ...level(), vertices: Float32Array.from(lid), structureIndices: Uint32Array.from({ length: n }, (_, i) => i), structureEdges: new Uint32Array(0), structureGlass: 0, breakables: { ids: ['5'], ranges: Uint32Array.from([0, 0, n]) } } as unknown as ModelLevel;
-    const hole = (t: number, more: object) => ({ t, kind: 'hole', part: '5', p: [1.1, 1.1, 0.4], ...more });
+    const hole = (t: number, more: object) => ({ t, kind: 'hole', part: '5', p: [1.1, -1.1, 0.4], ...more });
     const ch = parseLevelChanges({ format: 'heat3d-level-changes', rounds: [{ round: 1, changes: [hole(10, { r: 0.1 }), hole(20, { box: [0.5, 0.5, 0.45], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] }), hole(30, { r: 0.1 })] }] }, 'm')!;
     const d = new LevelDamage();
     while (d.update(l, ch, 0, false));
@@ -199,7 +199,7 @@ describe('a hatch in a floor', () => {
   });
 
   it('has fallen from the shot after which somebody dropped through it, a wall has not', () => {
-    const doc = { format: 'heat3d-level-changes', rounds: [{ round: 1, changes: [{ t: 10, r: 0.1 }, { t: 12, r: 0.1 }, { t: 30, r: 0.1 }].map((h) => ({ ...h, kind: 'hole', part: '5', p: [1.1, 1.1, 0.4] })).concat({ t: 12, kind: 'fall', part: '5' } as never) }] };
+    const doc = { format: 'heat3d-level-changes', rounds: [{ round: 1, changes: [{ t: 10, r: 0.1 }, { t: 12, r: 0.1 }, { t: 30, r: 0.1 }].map((h) => ({ ...h, kind: 'hole', part: '5', p: [1.1, -1.1, 0.4] })).concat({ t: 12, kind: 'fall', part: '5' } as never) }] };
     const c = parseLevelChanges(doc, 'm')!;
     const lying = [[0, 0.4, 0], [2.2, 0.4, 0], [2.2, 0.4, 2.2], [0, 0, 0], [2.2, 0, 0], [2.2, 0.4, 0]];
     const upright = lying.map(([x, y, z]) => [x, z, y]);

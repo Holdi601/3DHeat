@@ -371,6 +371,13 @@ The host's viewer keeps a small document only the host may write (`host-room`): 
 
 What a member lacks goes back to the host with the member's presence (a list of short ids of the room's items, never names or paths).
 
+### Members on an older 3DHeat {#older-members}
+
+Rainbow Six Siege was [drawn in mirror image](axes-units-and-time.md#older-files-in-mirror-image) by earlier versions, so a place there is another place for a member who has not updated. While the host shows such a game, only what carries places of it is **held back** between an older version and the others: marks, notes, volumes and plans, the shared data, cameras, pointers, views and *Look here*. The session itself goes on, with its members, roles and invites, and everything is there again as soon as the host shows another game, or the member has updated and joins again. Every other game is shared by all versions as before.
+
+- **The host is up to date, a member is not:** the host and every updated member see the member's name with a note that this member has to update 3DHeat. The older viewer cannot show that text itself, so tell the member.
+- **The host is on the older version:** the members who are up to date see a note that the host has to update, and take nothing of the game's places from the session until then.
+
 ## Sharing assets
 
 The host can share **levels, the catalogue and figure or model packs** from the catalogue folder (the levels folder the extractors write into; `--catalog`, `share.catalog` in the local configuration, or `HEAT3D_LEVELS`) with the members, by content hash. Nothing is shared until the host presses a Share button in the session panel (**Share with the others**) and agrees (below):

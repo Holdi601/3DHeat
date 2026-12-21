@@ -17,6 +17,9 @@
 import type { Engine } from '../render/engine';
 import { applyView, captureView, readViews, useSavedViews, type SavedView, type ViewState } from '../state/savedViews';
 import { useStore } from '../state/store';
+import { sceneGame } from '../state/sceneFrame';
+import { FRAME_MARK, levelGame } from '../data/frames';
+import { turnedDocs } from '../data/keptPlaces';
 import { loadNotesState, notesState, type NotesSessionState } from '../notes/store';
 import { compareData, fingerprint, loadedData, type DataRef } from './dataRefs';
 import { loadLocalStates, localStates, readDocState, type DocState } from './shared';
@@ -29,6 +32,8 @@ const MAGIC = new TextEncoder().encode('3DHSESS\0');
 
 export interface SessionFile {
   schema: typeof SESSION_SCHEMA;
+  /** Which way round the places in it are (`data/frames.ts`); absent in one saved before it was said. */
+  frame?: string;
   savedAt: number;
   name: string;
   /** Every shared layer by its document name. */
@@ -94,6 +99,7 @@ export function readSessionJson(json: unknown): SessionFile {
   const cur = f.current as ViewState | null | undefined;
   return {
     schema: SESSION_SCHEMA,
+    ...(f.frame === FRAME_MARK ? { frame: FRAME_MARK } : {}),
     savedAt: typeof f.savedAt === 'number' ? f.savedAt : 0,
     name: typeof f.name === 'string' ? f.name.slice(0, 120) : '',
     docs,
@@ -115,6 +121,13 @@ export function readSessionJson(json: unknown): SessionFile {
   };
 }
 
+/** A session file with its places as they lie today: of a game whose world was in mirror image when it was saved (its level says so, else what is on screen), turned. */
+export function rightSession(file: SessionFile): SessionFile {
+  if (file.frame === FRAME_MARK) return file;
+  const game = file.level ? levelGame(file.level.name) : sceneGame();
+  return { ...file, frame: FRAME_MARK, docs: turnedDocs(file.docs, !!game) };
+}
+
 /** The view on screen, or none when there is nothing to describe (no data loaded). */
 function viewNow(engine: Engine): ViewState | null {
   try {
@@ -131,6 +144,7 @@ export function captureSession(engine: Engine | null, name = ''): SessionFile {
   const leader = st.members.find((m) => m.id === st.follow.leader)?.name ?? '';
   return {
     schema: SESSION_SCHEMA,
+    frame: FRAME_MARK,
     savedAt: Date.now(),
     name: name || st.info?.name || '',
     docs: inSession ? session.sync!.states() : localStates(),
@@ -214,7 +228,8 @@ export interface LoadReport {
  * session's host, they replace the session's and everyone gets them. A
  * member who is not the host cannot (the host's session is the host's).
  */
-export async function openSession(engine: Engine | null, file: SessionFile, packed: File[]): Promise<LoadReport> {
+export async function openSession(engine: Engine | null, opened: SessionFile, packed: File[]): Promise<LoadReport> {
+  const file = rightSession(opened);
   const st = useSessionStore.getState();
   let unknown: string[] = [];
   if (st.state === 'joined') {

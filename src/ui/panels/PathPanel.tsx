@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { pathLength, poseAlong, prepare, retimeKey, type Keyframe, type SegmentEase } from '../../render/campath';
 import { NumberBox } from '../NumberBox';
 import { renderPath, type RecordProgress, type VideoContainer } from '../../render/record';
+import { FRAME_MARK } from '../../data/frames';
+import { turnedPath } from '../../data/keptPlaces';
+import { sceneTurned } from '../../state/sceneFrame';
 import { pathsToJson, readPaths, usePathLibrary } from '../../render/pathLibrary';
 import { useStore } from '../../state/store';
 import { Rich, Section, Segmented, Slider } from '../controls';
@@ -431,7 +434,9 @@ function SavedPaths({ busy }: { busy: boolean }) {
     setName('');
   };
   const load = (id: string) => {
-    const p = lib.paths.find((x) => x.id === id);
+    const kept = lib.paths.find((x) => x.id === id);
+    // One kept while this game's world was in mirror image goes where it was meant.
+    const p = kept && kept.frame !== FRAME_MARK && sceneTurned() ? turnedPath(kept) : kept;
     if (p) useStore.getState().patchPath({ keys: p.keys.map((k) => ({ ...k })), easing: p.easing, timing: p.timing, seconds: p.seconds, fps: p.fps });
   };
   const exportAll = () => {

@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Eixos",
   "heat.viewPanel.camera.mirror": "Inverter um eixo do mundo",
   "heat.viewPanel.camera.mirrorTitle": "Desenhar o mundo com {axis} invertido",
-  "heat.viewPanel.camera.mirrorHint": "Para um jogo cujo mundo sai espelhado (curvas à direita desenhadas como curvas à esquerda). Inverter X ou Z resolve; só muda o desenho, nunca os dados nem as suas coordenadas.",
   "heat.viewPanel.dof.titleOn": "Profundidade de campo — ligada",
   "heat.viewPanel.dof.title": "Profundidade de campo",
   "heat.viewPanel.dof.enabled": "Ativada",

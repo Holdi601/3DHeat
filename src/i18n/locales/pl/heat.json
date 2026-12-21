@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Osie",
   "heat.viewPanel.camera.mirror": "Odwróć oś świata",
   "heat.viewPanel.camera.mirrorTitle": "Rysuj świat z odwróconą osią {axis}",
-  "heat.viewPanel.camera.mirrorHint": "Dla gry, której świat wychodzi w lustrzanym odbiciu – zakręty w prawo rysowane jako zakręty w lewo. Odwrócenie X lub Z to naprawia; zmienia się tylko rysowanie, nigdy dane ani ich współrzędne.",
   "heat.viewPanel.dof.titleOn": "Głębia ostrości – wł.",
   "heat.viewPanel.dof.title": "Głębia ostrości",
   "heat.viewPanel.dof.enabled": "Włączona",

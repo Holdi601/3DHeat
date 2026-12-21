@@ -154,7 +154,7 @@
   "settings.m.heat3d.far": "figure na udaljenosti, simboli, oznake pogodaka, linije nišanjenja",
   "settings.m.heat3d.replay": "oznake reprodukcije, taktički prikaz, 2D karta, grafikoni, head-up prikaz, izgled, zgrade, kamera koja prati",
   "settings.m.heat3d.speed": "brzina reprodukcije",
-  "settings.m.heat3d.mirror": "zrcaljenje osa",
+  "settings.m.heat3d.mirror.games": "zrcaljenje osa",
   "settings.m.heat3d.inspect": "kartica odabira i očitavanje kamere",
   "settings.m.heat3d.bookmarks.": "zabilješke, po snimku",
   "settings.m.3dheat.volumes.": "volumeni, po skupu podataka",

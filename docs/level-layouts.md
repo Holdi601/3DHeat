@@ -17,7 +17,7 @@ Each kind has its own toggle. The layout is picked from the mode in the matches'
 
 On the **Tactics** board the layout is drawn with or without data, as the plan's reference: the **Objectives** section under the level picks the layout and its kinds, and lists its spawns; **Place** puts the chosen figure on a group's next spawn point, **All** one on each. A DCS mission read onto the board names its airbases from the theatre's layouts.
 
-Where the file comes from: the local server answers it from beside the level in the levels folder, also when the level sits in a folder of its own a few folders down ([Level library](level-library.md)); otherwise pick the `.layouts.json` with the data. The format is described in [`levelLayouts.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/match/levelLayouts.ts).
+Where the file comes from: the local server answers it from beside the level in the levels folder, also when the level sits in a folder of its own a few folders down ([Level library](level-library.md)); otherwise pick the `.layouts.json` with the data. A file of Rainbow Six Siege written the right way round says `"frame": "right-handed"`; one without it is turned as it loads, like [the level](axes-units-and-time.md#older-files-in-mirror-image). The format is described in [`levelLayouts.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/match/levelLayouts.ts).
 
 ## Spawns
 

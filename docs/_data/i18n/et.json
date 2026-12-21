@@ -154,7 +154,7 @@
   "settings.m.heat3d.far": "kaugel olevad kujud, tähised, tabamusmärgid, sihtjooned",
   "settings.m.heat3d.replay": "kordusesildid, taktikaline kuva, 2D-kaart, diagrammid, pealaekuvar, välimus, hooned, järgiv kaamera",
   "settings.m.heat3d.speed": "esitamise kiirus",
-  "settings.m.heat3d.mirror": "telgede peegeldamine",
+  "settings.m.heat3d.mirror.games": "telgede peegeldamine",
   "settings.m.heat3d.inspect": "valikukaart ja kaamera näit",
   "settings.m.heat3d.bookmarks.": "järjehoidjad, salvestuse kaupa",
   "settings.m.3dheat.volumes.": "ruumalad, andmestiku kaupa",

@@ -154,7 +154,7 @@
   "settings.m.heat3d.far": "sylwetki z daleka, symbole, znaczniki trafień, linie celowania",
   "settings.m.heat3d.replay": "etykiety powtórki, wyświetlanie taktyczne, mapa 2D, wykresy, wyświetlacz head-up, wygląd, budynki, kamera śledząca",
   "settings.m.heat3d.speed": "prędkość odtwarzania",
-  "settings.m.heat3d.mirror": "odbicie osi",
+  "settings.m.heat3d.mirror.games": "odbicie osi",
   "settings.m.heat3d.inspect": "karta wyboru i odczyt kamery",
   "settings.m.heat3d.bookmarks.": "zakładki, osobno dla każdego nagrania",
   "settings.m.3dheat.volumes.": "wolumeny, osobno dla każdego zbioru danych",

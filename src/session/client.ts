@@ -38,6 +38,8 @@ import {
 import { capturePose, pointerTarget, poseMoved, presence, presenceClock, setPresenceClock } from './presence';
 import { setLiveClock } from '../tactics/live';
 import { browserKey, useMarks } from './marks';
+import { useFrameHold } from './frameHold';
+import { FRAME_MARK } from '../data/frames';
 import { clearLacks, keepLacksOf, myLacks, noteLacks } from './lacks';
 import { identity, signChallenge } from './identity';
 import { readDocState, SharedSync, type DocState, type OutBatch } from './shared';
@@ -250,6 +252,9 @@ type Pending = { kind: 'batch'; batch: OutBatch } | { kind: 'other'; what: strin
 /** Batches sent a second, at most (the server allows twenty). */
 const BATCHES_PER_SEC = 15;
 
+/** While the host's 3DHeat is older and shows a game it draws in mirror image, only its room is read (which map, which data): no places. */
+const takesDoc = (doc: string) => !useFrameHold.getState().held || doc === 'host-room';
+
 class SessionClient {
   private ws: WebSocket | null = null;
   private opts: JoinOptions | null = null;
@@ -359,6 +364,17 @@ class SessionClient {
     this.ws.close();
   }
 
+  /** What is shared is held back from this viewer from now on, or no longer (`frameHold.ts`): the shared layers read again, without it or whole. */
+  private onHold(): void {
+    presence.clear();
+    presenceClock.v++;
+    useSessionStore.getState().patch({ followPeer: null, followSource: null, peek: null });
+    this.wantState = true;
+    if (!this.ws) return;
+    this.freshDocs = true;
+    this.ws.close();
+  }
+
   private slices() {
     return (this.sliceList ??= appSlices(() => this.engine));
   }
@@ -382,6 +398,7 @@ class SessionClient {
       this.view.want(host);
     };
     this.view.onDigest = (d) => this.checkDocs(d.x);
+    useFrameHold.subscribe((s, p) => s.held !== p.held && this.onHold());
     // A round's end passed: everyone's line moves on alike, nobody says so.
     onRoundCarried({ before: () => useSessionStore.getState().state === 'joined' && this.view.tick(), after: (dt) => this.view.carry('play', dt, ['figures', 'match']) });
     // The host keeping the live edge moves the session's line, not only its own playhead (`live/live.ts`).
@@ -480,6 +497,7 @@ class SessionClient {
     this.queue = [];
     this.acks.clear();
     presence.clear();
+    useFrameHold.setState({ held: false, game: null });
     clearLiveRulers();
     clearLiveFeed();
     clearFollowLive();
@@ -560,6 +578,7 @@ class SessionClient {
         keyPub,
         keySig,
         sinceSeq: BigInt(this.resume && !this.freshDocs ? seq : 0),
+        frame: FRAME_MARK,
       },
     });
   }
@@ -567,6 +586,8 @@ class SessionClient {
   private send(body: Body, pending?: Pending): number {
     const ws = this.ws;
     if (!ws || ws.readyState !== WebSocket.OPEN) return 0;
+    // An older host's world is in mirror image: where this viewer looks and points is another place there.
+    if (useFrameHold.getState().held && (body.case === 'presence' || body.case === 'view' || body.case === 'look')) return 0;
     const rid = pending ? this.rid++ : 0;
     if (pending) this.acks.set(rid, pending);
     const msg = createMsg(ClientMsgSchema, { rid, body });
@@ -582,6 +603,10 @@ class SessionClient {
   }
 
   private enqueue(b: OutBatch): void {
+    if (useFrameHold.getState().held) {
+      this.sync?.refused(b.id);
+      return;
+    }
     this.queue.push(b);
     this.drain();
   }
@@ -766,6 +791,7 @@ class SessionClient {
             side: x.side,
             maker: x.maker,
             fogOwner: x.fogOwner,
+            frame: x.frame,
           })),
         });
         {
@@ -796,7 +822,7 @@ class SessionClient {
         break;
       case 'presence': {
         const now = performance.now();
-        for (const it of b.value.items) {
+        for (const it of useFrameHold.getState().held ? [] : b.value.items) {
           if (it.member === st.me || !it.presence) continue;
           const pose = poseOf(it.presence.pose);
           if (!pose) continue;
@@ -823,7 +849,7 @@ class SessionClient {
         const batch = s.batch;
         if (!batch || !this.sync) break;
         const ops = batch.ops.map(opOf);
-        if (ops.every((o): o is DocOp => !!o)) this.sync.remote(batch.doc, batch.id, ops);
+        if (ops.every((o): o is DocOp => !!o) && takesDoc(batch.doc)) this.sync.remote(batch.doc, batch.id, ops);
         st.patch({ seq: Number(s.seq), pending: this.sync.pendingCount() });
         break;
       }
@@ -831,6 +857,7 @@ class SessionClient {
         if (!this.sync) break;
         const states: Record<string, DocState> = {};
         for (const d of b.value.docs) {
+          if (!takesDoc(d.doc)) continue;
           try {
             const ds = readDocState(JSON.parse(d.json));
             if (ds) states[d.doc] = ds;
@@ -847,7 +874,7 @@ class SessionClient {
       case 'look': {
         const e = b.value;
         const pose = poseOf(e.look?.pose);
-        if (!pose || !e.look) break;
+        if (!pose || !e.look || useFrameHold.getState().held) break;
         const req: LookRequest = {
           id: Number(e.id),
           from: e.from,
@@ -877,7 +904,7 @@ class SessionClient {
       case 'view': {
         const v = b.value;
         const kind = VIEW_NAME[v.kind];
-        if (!kind || v.from === st.me) break;
+        if (!kind || v.from === st.me || useFrameHold.getState().held) break;
         const at = Number(v.at);
         if (kind === 'state') {
           if (st.peek === v.from) {

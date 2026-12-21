@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Assi",
   "heat.viewPanel.camera.mirror": "Aqleb assi tad-dinja",
   "heat.viewPanel.camera.mirrorTitle": "Pinġi d-dinja bl-assi {axis} maqlub",
-  "heat.viewPanel.camera.mirrorHint": "Għal logħba li d-dinja tagħha toħroġ riflessa - kantunieri tal-lemin jitpinġew bħala tax-xellug. Il-qlib ta' X jew Z isewwiha; tinbidel biss it-tpinġija, qatt id-dejta jew il-koordinati tagħha.",
   "heat.viewPanel.dof.titleOn": "Fond tal-kamp — mixgħul",
   "heat.viewPanel.dof.title": "Fond tal-kamp",
   "heat.viewPanel.dof.enabled": "Attivat",

@@ -154,7 +154,7 @@
   "settings.m.heat3d.far": "tolimas figūras, ženklus, pataikymų žymas, taikymo linijas",
   "settings.m.heat3d.replay": "pakartojimo etiketes, taktinį rodinį, 2D žemėlapį, diagramas, galvos aukščio ekraną, žvilgsnį, pastatus, sekimo kamerą",
   "settings.m.heat3d.speed": "atkūrimo greitį",
-  "settings.m.heat3d.mirror": "ašių atspindėjimą",
+  "settings.m.heat3d.mirror.games": "ašių atspindėjimą",
   "settings.m.heat3d.inspect": "apžiūros kortelę ir kameros rodmenis",
   "settings.m.heat3d.bookmarks.": "žymes, kiekvienam įrašui",
   "settings.m.3dheat.volumes.": "tūrius, kiekvienam duomenų rinkiniui",

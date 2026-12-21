@@ -648,7 +648,6 @@
   "heat.viewPanel.camera.axes": "Assi",
   "heat.viewPanel.camera.mirror": "Inverti un asse del mondo",
   "heat.viewPanel.camera.mirrorTitle": "Disegna il mondo con {axis} invertito",
-  "heat.viewPanel.camera.mirrorHint": "Per un gioco il cui mondo esce specchiato – curve a destra disegnate come curve a sinistra. Invertire X o Z lo corregge; cambia solo il disegno, mai i dati o le loro coordinate.",
   "heat.viewPanel.dof.titleOn": "Profondità di campo — attiva",
   "heat.viewPanel.dof.title": "Profondità di campo",
   "heat.viewPanel.dof.enabled": "Attiva",

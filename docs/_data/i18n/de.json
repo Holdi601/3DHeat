@@ -156,7 +156,7 @@
   "settings.m.heat3d.far": "Figuren in der Ferne, Symbole, Treffermarken, Ziellinien",
   "settings.m.heat3d.replay": "Replay-Beschriftungen, taktische Anzeige, 2D-Karte, Diagramme, Head-up-Display, Look, Gebäude, Folgekamera",
   "settings.m.heat3d.speed": "die Wiedergabegeschwindigkeit",
-  "settings.m.heat3d.mirror": "die Achsenspiegelung",
+  "settings.m.heat3d.mirror.games": "die Achsenspiegelung",
   "settings.m.heat3d.inspect": "die Auswahlkarte und Kameraanzeige",
   "settings.m.heat3d.bookmarks.": "Lesezeichen, pro Aufnahme",
   "settings.m.3dheat.volumes.": "Volumen, pro Datensatz",

@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "軸",
   "heat.viewPanel.camera.mirror": "ワールド軸を反転",
   "heat.viewPanel.camera.mirrorTitle": "{axis}を反転してワールドを描画",
-  "heat.viewPanel.camera.mirrorHint": "ワールドが鏡像で出力されるゲーム用です - 右コーナーが左コーナーとして描かれる場合。XかZを反転すれば直ります。変わるのは描画だけで、データやその座標は変わりません。",
   "heat.viewPanel.dof.titleOn": "被写界深度 — オン",
   "heat.viewPanel.dof.title": "被写界深度",
   "heat.viewPanel.dof.enabled": "有効",

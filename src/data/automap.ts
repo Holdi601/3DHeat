@@ -1,5 +1,7 @@
 import { metresPerUnitOfHints } from './worldUnits';
 import { WINNER } from './outcome';
+import { mirroredGame, rightHints } from './frames';
+import { gameOfKind } from './gameIds';
 import {
   DEFAULT_AXIS_MAPPING,
   emptyColumnMapping,
@@ -63,6 +65,10 @@ export interface MappingHints {
   axes?: Partial<AxisMapping>;
   /** The converter's kind of table (`wows-replay`, ...). */
   kind?: string;
+  /** The game, as the converter calls it. */
+  game?: string;
+  /** Which way round the table's world is, where its tool says so (`data/frames.ts`). */
+  frame?: string;
   /**
    * The tracked things: how big one is, in the data's units (a person's 0.8 m), and how many metres a world unit is
    * (`metresPerUnit`, before the size: the figures' scale; `data/worldUnits.ts`).
@@ -141,12 +147,15 @@ export function geoOfHints(hints: MappingHints | null | undefined, mapping: { x:
   return null;
 }
 
-/** The `heat3d` hints from a JSON string; null for anything that does not parse as an object. */
+/**
+ * The `heat3d` hints from a JSON string, the axes the right way round for games whose older files are in mirror
+ * image (`frames.ts`); null for anything that does not parse as an object.
+ */
 export function parseHints(text: string | undefined | null): MappingHints | null {
   if (!text) return null;
   try {
     const v = JSON.parse(text) as unknown;
-    return v && typeof v === 'object' && !Array.isArray(v) ? (v as MappingHints) : null;
+    return v && typeof v === 'object' && !Array.isArray(v) ? rightHints(v as MappingHints) : null;
   } catch {
     return null;
   }
@@ -230,6 +239,8 @@ export function applyHints(
   if (a.up === 'y' || a.up === 'z') out.axes.up = a.up;
   for (const flip of ['flipX', 'flipY', 'flipZ'] as const) if (typeof a[flip] === 'boolean') out.axes[flip] = a[flip]!;
   if (typeof a.scale === 'number' && a.scale > 0) out.axes.scale = a.scale;
+  const game = gameOfKind(hints.kind) ?? mirroredGame(hints.kind) ?? hints.game;
+  if (typeof game === 'string' && game) out.axes.game = game.slice(0, 40);
   const size = hints.entity?.size;
   if (typeof size === 'number' && size > 0) out.entitySize = size;
   const mpu = metresPerUnitOfHints(hints);

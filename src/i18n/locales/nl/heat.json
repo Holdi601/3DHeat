@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Assen",
   "heat.viewPanel.camera.mirror": "Wereldas omkeren",
   "heat.viewPanel.camera.mirrorTitle": "De wereld tekenen met {axis} omgekeerd",
-  "heat.viewPanel.camera.mirrorHint": "Voor een spel waarvan de wereld gespiegeld naar buiten komt – bochten naar rechts getekend als bochten naar links. X of Z omkeren lost dat op; alleen de weergave verandert, nooit de data of de coördinaten ervan.",
   "heat.viewPanel.dof.titleOn": "Scherptediepte – aan",
   "heat.viewPanel.dof.title": "Scherptediepte",
   "heat.viewPanel.dof.enabled": "Ingeschakeld",

@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Ašys",
   "heat.viewPanel.camera.mirror": "Apversti pasaulio ašį",
   "heat.viewPanel.camera.mirrorTitle": "Piešti pasaulį su apversta {axis} ašimi",
-  "heat.viewPanel.camera.mirrorHint": "Žaidimams, kurių pasaulis išeina veidrodinis - dešinieji posūkiai nupiešiami kaip kairieji. Apvertus X arba Z tai pataisoma; keičiasi tik piešinys, niekada ne duomenys ar jų koordinatės.",
   "heat.viewPanel.dof.titleOn": "Lauko gylis — įjungtas",
   "heat.viewPanel.dof.title": "Lauko gylis",
   "heat.viewPanel.dof.enabled": "Įjungta",

@@ -154,7 +154,7 @@
   "settings.m.heat3d.far": "kaukana olevat hahmot, merkit, osumamerkit, tähtäyslinjat",
   "settings.m.heat3d.replay": "toiston nimilaput, taktinen näyttö, 2D-kartta, kaaviot, HUD-näyttö, ulkoasu, rakennukset, seurantakamera",
   "settings.m.heat3d.speed": "toistonopeus",
-  "settings.m.heat3d.mirror": "akselien peilaus",
+  "settings.m.heat3d.mirror.games": "akselien peilaus",
   "settings.m.heat3d.inspect": "valintakortti ja kameran lukema",
   "settings.m.heat3d.bookmarks.": "kirjanmerkit, tallenteittain",
   "settings.m.3dheat.volumes.": "tilavuudet, aineistoittain",

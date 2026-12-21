@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Оси",
   "heat.viewPanel.camera.mirror": "Инвертировать ось мира",
   "heat.viewPanel.camera.mirrorTitle": "Рисовать мир с обратной осью {axis}",
-  "heat.viewPanel.camera.mirrorHint": "Для игры, мир которой выходит зеркальным, — правые повороты нарисованы левыми. Инверсия X или Z это исправляет; меняется только отрисовка, а не данные или их координаты.",
   "heat.viewPanel.dof.titleOn": "Глубина резкости — вкл.",
   "heat.viewPanel.dof.title": "Глубина резкости",
   "heat.viewPanel.dof.enabled": "Включено",

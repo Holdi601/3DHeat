@@ -9,6 +9,7 @@
  */
 
 import { GrowableF32, GrowableI16, GrowableU32 } from './growable';
+import { levelNeedsTurn, turnBounds, turnMesh, turnPlacements } from './frames';
 import { msg, MsgError } from './msg';
 import { buildPlants, PLANT_FLOATS, shapeExtent, STAND_IN_NAME, type LevelPlants, type PlantKind, type PlantShape } from '../render/plants';
 
@@ -302,6 +303,8 @@ class MeshBuilder {
   private idx = new GrowableU32();
   /** False when no source supplied usable normals, so they must be derived. */
   private hasNormals = false;
+  /** The file is in mirror image (`frames.ts`): turned once it is whole. */
+  mirrored = false;
   /** The file's images, set by the glTF reader before `finish`. */
   images: RawImage[] = [];
 
@@ -723,6 +726,11 @@ class MeshBuilder {
       computeNormals(vertices, indices);
       if (woundInsideOut(vertices, indices, { minX, minY, minZ, maxX, maxY, maxZ })) for (let i = 0; i < vertices.length; i += 6) for (let k = 3; k < 6; k++) vertices[i + k] = -vertices[i + k];
     }
+    let bounds: MeshBounds = { minX, minY, minZ, maxX, maxY, maxZ };
+    if (this.mirrored) {
+      turnMesh(vertices, indices);
+      bounds = turnBounds(bounds);
+    }
 
     return {
       vertices,
@@ -735,7 +743,7 @@ class MeshBuilder {
         : {}),
       indices,
       triangles: indices.length / 3,
-      bounds: { minX, minY, minZ, maxX, maxY, maxZ },
+      bounds,
       parts: this.partSpans.map((span) => describePart(span, vertices, indices)),
       ...(this.dropped ? { droppedVertices: this.dropped, droppedDistance: this.droppedDistance } : {}),
     };
@@ -1003,7 +1011,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
       alphaMode?: string;
       alphaCutoff?: number;
     }>;
-    asset?: { extras?: { env?: unknown } };
+    asset?: { extras?: { env?: unknown; heat3d?: { game?: unknown; frame?: unknown } } };
     textures?: Array<{ source?: number; sampler?: number }>;
     samplers?: Array<{ wrapS?: number; wrapT?: number }>;
     images?: Array<{ bufferView?: number; mimeType?: string; uri?: string }>;
@@ -1113,6 +1121,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
   };
 
   const builder = new MeshBuilder();
+  builder.mirrored = levelNeedsTurn(gltf.asset?.extras?.heat3d, (gltf.nodes ?? []).map((n) => n.name));
   builder.images = readImages(gltf.images ?? [], gltf.bufferViews ?? [], buffers);
   markCutouts(gltf.materials ?? [], gltf.textures ?? [], builder.images);
   markWrapping(gltf.materials ?? [], gltf.textures ?? [], gltf.samplers ?? [], builder.images);
@@ -1477,6 +1486,10 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
       kindOf.set(plantKindOf[i], at);
       at += plantKindOf[i].length;
     });
+    if (builder.mirrored) {
+      for (const shape of shapeCache.values()) if (shape) turnMesh(shape.vertices, shape.indices);
+      turnPlacements(trees, PLANT_FLOATS);
+    }
     mesh.plants = buildPlants(plantKinds, trees, kindOf);
     // Their images go to the worker's atlas too, packed with the level's (`modelWorker.ts`).
     if (plantImages && !mesh.images?.length) mesh.images = builder.images;

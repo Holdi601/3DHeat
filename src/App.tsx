@@ -17,6 +17,7 @@ import { datasetCapabilities, modeBlockedReason, splitHasTwoSides } from './data
 import { t, useLang } from './i18n';
 import type { BackendPreference } from './render/createRenderer';
 import { Engine } from './render/engine';
+import { dropOldMirror } from './state/axisMirror';
 import { useStore } from './state/store';
 import { enterReplay } from './match/enterReplay';
 import { useRaceStore } from './state/raceStore';
@@ -398,6 +399,7 @@ export function App() {
       // A GPU device lost, the viewport stalled or gone (FB12-R1/R3): reported with why.
       void reportProblem('gpu', ok ? 'warning' : 'error', `the ${from} renderer stopped; ${to === from ? 'it was started again' : to ? `${to} took over` : 'nothing could take over'}`, { name: 'RendererLost', message: reason });
     };
+    if (dropOldMirror()) toast(t('heat.viewPanel.camera.mirrorDropped'), 'info', 25_000);
     setMemorySaid(() => toast(t('render.memory.refused'), 'info', 12_000));
     setCrashEngine(() => ({ gpu: e.live.gpuName ?? undefined, renderer: e.live.backend }));
     void e.init(preference).then(() => {

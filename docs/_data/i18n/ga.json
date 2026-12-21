@@ -154,7 +154,7 @@
   "settings.m.heat3d.far": "figiúirí i gcéin, siombailí, marcanna buailte, línte aimsithe",
   "settings.m.heat3d.replay": "lipéid athsheinm, taispeáint thaicticiúil, mapa 2D, cairteacha, taispeáint aníos, cuma, foirgnimh, ceamara leanúnach",
   "settings.m.heat3d.speed": "luas an athsheinm",
-  "settings.m.heat3d.mirror": "scátháil na n-ais",
+  "settings.m.heat3d.mirror.games": "scátháil na n-ais",
   "settings.m.heat3d.inspect": "cárta scrúdaithe agus léamh an cheamara",
   "settings.m.heat3d.bookmarks.": "leabharmharcanna, in aghaidh an taifeadta",
   "settings.m.3dheat.volumes.": "toirteanna, in aghaidh an tacair sonraí",

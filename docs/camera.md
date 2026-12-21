@@ -146,7 +146,7 @@ Five number boxes - **X**, **Y**, **Z** and **yaw °**, **pitch °** - that foll
 
 ### Invert world axis
 
-**Invert world axis X / Y / Z** draws the world with that axis reversed. A game that keeps a left-handed world comes out mirrored in this right-handed viewer - right-hand bends drawn as left-hand ones - and inverting X or Z puts it back. **Only the drawing changes**: the data, the analysis and every coordinate the tools show (pose, ruler, slice) stay the game's own. The view flips in place, keeping you looking at the same spot. This setting is remembered in the browser (`localStorage` key `heat3d.mirror`); compare the load-time [flips](axes-units-and-time.md#flips), which change the data.
+**Invert world axis X / Y / Z** draws the world with that axis reversed. The games 3DHeat reads come out the right way round by themselves. A table of your own from a game that keeps a left-handed world comes out mirrored in this right-handed viewer - right-hand bends drawn as left-hand ones - and inverting X or Z puts it back. **Only the drawing changes**: the data, the analysis and every coordinate the tools show (pose, ruler, slice) stay the game's own. The view flips in place, keeping you looking at the same spot. The choice is **kept for each game** (tables that name no game share one), in the browser (`localStorage` key `heat3d.mirror.games`); the one choice for every game that earlier versions kept is dropped, with a note if an axis was on. Compare the load-time [flips](axes-units-and-time.md#flips), which change the data.
 
 ## Inspecting the view
 

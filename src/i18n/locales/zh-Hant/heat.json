@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "座標軸",
   "heat.viewPanel.camera.mirror": "反轉世界軸",
   "heat.viewPanel.camera.mirrorTitle": "以反轉的 {axis} 繪製世界",
-  "heat.viewPanel.camera.mirrorHint": "適用於世界座標呈鏡像的遊戲——右彎畫成了左彎。反轉 X 或 Z 即可修正；只改變繪製方式，絕不改動資料或其座標。",
   "heat.viewPanel.dof.titleOn": "景深——開啟",
   "heat.viewPanel.dof.title": "景深",
   "heat.viewPanel.dof.enabled": "啟用",

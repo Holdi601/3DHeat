@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Osy",
   "heat.viewPanel.camera.mirror": "Převrátit osu světa",
   "heat.viewPanel.camera.mirrorTitle": "Kreslit svět s převrácenou osou {axis}",
-  "heat.viewPanel.camera.mirrorHint": "Pro hru, jejíž svět vychází zrcadlově – pravotočivé zatáčky kreslené jako levotočivé. Převrácení X nebo Z to napraví; mění se jen vykreslení, nikdy data ani jejich souřadnice.",
   "heat.viewPanel.dof.titleOn": "Hloubka ostrosti – zap.",
   "heat.viewPanel.dof.title": "Hloubka ostrosti",
   "heat.viewPanel.dof.enabled": "Zapnuto",

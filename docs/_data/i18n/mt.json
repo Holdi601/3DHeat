@@ -154,7 +154,7 @@
   "settings.m.heat3d.far": "figuri għal distanza, simboli, sinjali ta' kolp, linji ta' mira",
   "settings.m.heat3d.replay": "tikketti tar-replay, werrej tattiku, mappa 2D, grafiċi, display head-up, dehra, bini, kamera li ssegwi",
   "settings.m.heat3d.speed": "il-veloċità tar-replay",
-  "settings.m.heat3d.mirror": "l-immirrar tal-assi",
+  "settings.m.heat3d.mirror.games": "l-immirrar tal-assi",
   "settings.m.heat3d.inspect": "il-karta tal-għażla u l-qari tal-kamera",
   "settings.m.heat3d.bookmarks.": "bookmarks, għal kull reġistrazzjoni",
   "settings.m.3dheat.volumes.": "volumi, għal kull sett ta' dejta",

@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Teljed",
   "heat.viewPanel.camera.mirror": "Pööra maailma telg ümber",
   "heat.viewPanel.camera.mirrorTitle": "Joonista maailm ümberpööratud teljega {axis}",
-  "heat.viewPanel.camera.mirrorHint": "Mängule, mille maailm tuleb välja peegelpildis - paremkurvid joonistatakse vasakkurvidena. X- või Z-telje ümberpööramine parandab selle; muutub ainult joonistus, mitte kunagi andmed ega nende koordinaadid.",
   "heat.viewPanel.dof.titleOn": "Teravussügavus — sees",
   "heat.viewPanel.dof.title": "Teravussügavus",
   "heat.viewPanel.dof.enabled": "Sees",

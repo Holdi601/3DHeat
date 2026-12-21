@@ -14,6 +14,7 @@ import { decompress as zstd } from 'fzstd';
 import { EVENT_KINDS, VEHICLE_CLASSES, eventKindOf, vehicleClassOf } from '../data/canonical';
 import { parseValueColumn } from '../data/costs/columns';
 import { ROUND_WON, WINNER, sideKey } from '../data/outcome';
+import { FRAME_MARK } from '../data/frames';
 import { leanSpec } from '../overlay/lean/spec';
 import type { Columns, LeanSpec } from '../overlay/lean/scan';
 import {
@@ -1261,6 +1262,7 @@ export class SummaryBuilder {
     return {
       format: SUMMARY_FORMAT,
       version: SUMMARY_VERSION,
+      frame: FRAME_MARK,
       id: this.info.id,
       game: m.game ?? null,
       map: m.map ?? str(doc?.map) ?? null,

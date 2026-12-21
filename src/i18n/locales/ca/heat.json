@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Eixos",
   "heat.viewPanel.camera.mirror": "Inverteix un eix del món",
   "heat.viewPanel.camera.mirrorTitle": "Dibuixa el món amb {axis} invertit",
-  "heat.viewPanel.camera.mirrorHint": "Per a un joc el món del qual surt emmirallat: revolts a la dreta dibuixats com a revolts a l'esquerra. Invertir X o Z ho corregeix; només canvia el dibuix, mai les dades ni les seves coordenades.",
   "heat.viewPanel.dof.titleOn": "Profunditat de camp: activada",
   "heat.viewPanel.dof.title": "Profunditat de camp",
   "heat.viewPanel.dof.enabled": "Activada",

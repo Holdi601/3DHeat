@@ -20,6 +20,7 @@ import { autosave } from '../../session/sessionFile';
 import { INFO_NOTICES, useSessionStore, type LookRequest } from '../../session/store';
 import { raceClock, useRaceStore } from '../../state/raceStore';
 import { useStore } from '../../state/store';
+import { startSceneFrame } from '../../state/sceneFrame';
 import { SLICE_WORDS } from '../../session/viewSlices';
 import { Icon } from '../shell/Icon';
 import { usePlanStore } from '../../state/planStore';
@@ -628,9 +629,12 @@ export function SessionLayer() {
   useVideoAuto(engine);
 
   useEffect(() => {
-    registerBuiltInDocs();
-    // The host's room (its map, catalogue, packs, data): members follow it.
+    // The host's room (its map, catalogue, packs, data): members follow it. The first out: what it says of the game
+    // decides whom the server gives the marks and boards after it (`session/frameHold.ts`).
     registerRoomDoc();
+    registerBuiltInDocs();
+    // Marks and notes kept while a game's world was in mirror image find their data again (`data/frames.ts`).
+    startSceneFrame();
     // For the multi-client smoke test (tools/smoke-session.mjs) and the console.
     const hook = (window as unknown as { __heat3dSession?: Record<string, unknown> }).__heat3dSession;
     if (hook)

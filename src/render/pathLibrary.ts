@@ -5,6 +5,7 @@
  */
 
 import { create } from 'zustand';
+import { FRAME_MARK } from '../data/frames';
 import type { Keyframe, PathEasing, PathTiming, SegmentEase } from './campath';
 
 export interface SavedPath {
@@ -13,6 +14,8 @@ export interface SavedPath {
   keys: Keyframe[];
   easing: PathEasing;
   timing: PathTiming;
+  /** Which way round its world is (`data/frames.ts`); absent in one kept before it was said. */
+  frame?: string;
   /** The render settings it was saved with. */
   seconds: number;
   fps: number;
@@ -59,6 +62,7 @@ export function readPaths(json: unknown): SavedPath[] {
       seconds: Math.min(3600, Math.max(1, num(o.seconds, 12))),
       fps: Math.min(240, Math.max(1, Math.round(num(o.fps, 30)))),
       savedAt: num(o.savedAt, Date.now()),
+      ...(o.frame === FRAME_MARK ? { frame: FRAME_MARK } : {}),
     });
   }
   return out;
@@ -102,7 +106,7 @@ export const usePathLibrary = create<LibraryState>((set, get) => {
   return {
     paths: load(),
     save: (p) => {
-      const saved: SavedPath = { ...p, keys: p.keys.map((k) => ({ ...k })), id: newId(), savedAt: Date.now() };
+      const saved: SavedPath = { ...p, keys: p.keys.map((k) => ({ ...k })), id: newId(), savedAt: Date.now(), frame: FRAME_MARK };
       persist([...get().paths, saved]);
       return saved;
     },

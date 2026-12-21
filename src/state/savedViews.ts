@@ -14,6 +14,9 @@ import { cutParts } from '../cut/draw';
 import { create } from 'zustand';
 import type { Engine } from '../render/engine';
 import { toFilterSpec } from '../insights/apply';
+import { FRAME_MARK } from '../data/frames';
+import { turnedView } from '../data/keptPlaces';
+import { sceneTurned } from './sceneFrame';
 import type { InsightFilter } from '../insights/types';
 import { useStore, type CameraSettings, type HeatSettings, type SliceSettings, type TimelineSettings } from './store';
 import type { LineSettings } from '../data/lines';
@@ -34,6 +37,8 @@ type Vec3 = { x: number; y: number; z: number };
 export type SavedFilter = InsightFilter | { by: 'range'; column: string; min: number; max: number };
 
 export interface ViewState {
+  /** Which way round its world is (`data/frames.ts`); absent in one kept before it was said. */
+  frame?: string;
   mode: ViewMode;
   camera: { position: Vec3; forward: Vec3; fov: number; projection: CameraSettings['projection']; orthoHeight: number };
   timeline: Omit<TimelineSettings, 'seekNonce' | 'playing'>;
@@ -103,6 +108,7 @@ export function captureView(engine: Engine): ViewState {
   const followKey = r.followUnit ?? (r.follow !== null && units ? (units.units[units.personUnit[r.follow]]?.key ?? null) : null);
   const { seekNonce: _n, playing: _p, ...timeline } = s.timeline;
   return {
+    frame: FRAME_MARK,
     mode: s.mode,
     camera: { position: pose.position, forward: pose.forward, fov: s.camera.fov, projection: s.camera.projection, orthoHeight: engine.camera.orthoHeight },
     timeline: { ...timeline, playhead: engine.live.playhead },
@@ -131,7 +137,8 @@ export function captureView(engine: Engine): ViewState {
  * Put a view back. Returns what could not be restored on this data, as
  * short descriptions (a filter's column, a team, a session, a unit).
  */
-export function applyView(engine: Engine, v: ViewState): string[] {
+export function applyView(engine: Engine, kept: ViewState): string[] {
+  const v = kept.frame !== FRAME_MARK && sceneTurned() ? turnedView(kept) : kept;
   const missing: string[] = [];
   const st = useStore.getState();
   const ds = st.dataset;

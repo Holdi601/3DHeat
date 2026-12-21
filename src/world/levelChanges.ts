@@ -54,8 +54,8 @@ export interface LevelChanges {
 
 const LEVEL_FORMAT = 'heat3d-level-changes';
 
-/** Replay axes (metres, z up) to the viewer's. */
-const axes = (v: ArrayLike<number>): [number, number, number] => [v[0], v[2], v[1]];
+/** Replay axes (metres, z up, right-handed) to the viewer's: a turn, as the table and its level are drawn (`data/frames.ts`). */
+const axes = (v: ArrayLike<number>): [number, number, number] => [v[0], v[2], 0 - v[1]];
 
 const nums = (v: unknown, n: number): v is number[] => Array.isArray(v) && v.length >= n && v.slice(0, n).every((x) => typeof x === 'number' && Number.isFinite(x));
 

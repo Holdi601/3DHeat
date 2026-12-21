@@ -621,7 +621,6 @@
   "heat.viewPanel.camera.axes": "Osi",
   "heat.viewPanel.camera.mirror": "Obrni os svijeta",
   "heat.viewPanel.camera.mirrorTitle": "Crtaj svijet s obrnutom osi {axis}",
-  "heat.viewPanel.camera.mirrorHint": "Za igru čiji svijet izlazi zrcaljen – desni zavoji nacrtani su kao lijevi. Obrtanje osi X ili Z to popravlja; mijenja se samo crtež, nikad podaci ni njihove koordinate.",
   "heat.viewPanel.dof.titleOn": "Dubinska oštrina – uključena",
   "heat.viewPanel.dof.title": "Dubinska oštrina",
   "heat.viewPanel.dof.enabled": "Uključeno",

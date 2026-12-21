@@ -154,7 +154,7 @@
   "settings.m.heat3d.far": "figury na dálku, symboly, značky zásahů, zaměřovací čáry",
   "settings.m.heat3d.replay": "popisky přehrávání, taktické zobrazení, 2D mapa, grafy, head-up displej, vzhled, budovy, kamera sledující cíl",
   "settings.m.heat3d.speed": "rychlost přehrávání",
-  "settings.m.heat3d.mirror": "zrcadlení os",
+  "settings.m.heat3d.mirror.games": "zrcadlení os",
   "settings.m.heat3d.inspect": "karta výběru a údaje kamery",
   "settings.m.heat3d.bookmarks.": "záložky, pro každý záznam zvlášť",
   "settings.m.3dheat.volumes.": "objemy, pro každou datovou sadu zvlášť",

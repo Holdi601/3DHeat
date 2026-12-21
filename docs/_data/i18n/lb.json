@@ -154,7 +154,7 @@
   "settings.m.heat3d.far": "Figuren op Distanz, Symboler, Trefferzeechen, Zilleinnen",
   "settings.m.heat3d.replay": "Replay-Beschrëftungen, taktesch Unzeig, 2D-Kaart, Diagrammer, Head-up-Unzeig, Ausgesinn, Gebaier, Follow-Kamera",
   "settings.m.heat3d.speed": "d'Wiedergabegeschwindegkeet",
-  "settings.m.heat3d.mirror": "d'Spiegelung vun den Achsen",
+  "settings.m.heat3d.mirror.games": "d'Spiegelung vun den Achsen",
   "settings.m.heat3d.inspect": "d'Pick-Kaart an d'Kamera-Anzeig",
   "settings.m.heat3d.bookmarks.": "Lieszeechen, pro Opnam",
   "settings.m.3dheat.volumes.": "Volumen, pro Datesaz",

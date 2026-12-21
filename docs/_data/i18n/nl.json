@@ -154,7 +154,7 @@
   "settings.m.heat3d.far": "figuren op afstand, symbolen, trefmarkeringen, richtlijnen",
   "settings.m.heat3d.replay": "namen in de replay, tactische weergave, 2D-kaart, grafieken, head-up display, blik, gebouwen, volgcamera",
   "settings.m.heat3d.speed": "de afspeelsnelheid",
-  "settings.m.heat3d.mirror": "de spiegeling van de assen",
+  "settings.m.heat3d.mirror.games": "de spiegeling van de assen",
   "settings.m.heat3d.inspect": "de selectiekaart en de camera-uitlezing",
   "settings.m.heat3d.bookmarks.": "bladwijzers, per opname",
   "settings.m.3dheat.volumes.": "volumes, per dataset",

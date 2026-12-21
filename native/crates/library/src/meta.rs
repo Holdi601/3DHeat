@@ -114,7 +114,9 @@ pub fn table_points(path: &Path) -> Result<Vec<[f32; 3]>> {
     let Some(h) = pq.hints().and_then(|h| serde_json::from_str::<Value>(&h).ok()) else { return Ok(Vec::new()) };
     let col = |k: &str, d: &str| h.pointer(&format!("/columns/{k}")).and_then(Value::as_str).unwrap_or(d).to_owned();
     let up = h.pointer("/axes/up").and_then(Value::as_str).unwrap_or("y");
-    let flip = |a: &str| h.pointer(&format!("/axes/flip{a}")).and_then(Value::as_bool).unwrap_or(false);
+    // The ground's second axis the other way for a table in mirror image, as the viewer reads it.
+    let turned = in_mirror_image(&h);
+    let flip = |a: &str| h.pointer(&format!("/axes/flip{a}")).and_then(Value::as_bool).unwrap_or(false) != (turned && a == if up == "z" { "Y" } else { "Z" });
     // East and north on the picture, as the viewer turns the table: its z (south) is y or z, flipped by the hints.
     let (a, b, flip_b) = if up == "z" { (col("x", "x"), col("y", "y"), !flip("Y")) } else { (col("x", "x"), col("z", "z"), !flip("Z")) };
     if !pq.has_column(&a) || !pq.has_column(&b) {
@@ -415,7 +417,22 @@ pub fn apply_summary(m: &mut Meta, s: &Value) {
     }
     if let Some(g) = s.get("grid") {
         m.points = grid_points(g);
+        if in_mirror_image(s) {
+            for p in &mut m.points {
+                p[1] = -p[1];
+            }
+        }
     }
+}
+
+/// Whether what a file says of itself (a table's hints, a summary) is of a game whose files are in mirror image until
+/// they say `"frame": "right-handed"`: the viewer turns them as it reads them (`src/data/frames.ts`, the same games).
+pub fn in_mirror_image(v: &Value) -> bool {
+    let is = |k: &str| {
+        let name: String = str_of(v, k).unwrap_or_default().to_lowercase().chars().filter(char::is_ascii_alphanumeric).collect();
+        matches!(name.as_str(), "r6" | "r6siege" | "rainbowsixsiege" | "r6replay")
+    };
+    v.get("frame").and_then(Value::as_str) != Some("right-handed") && (is("game") || is("kind"))
 }
 
 /// The summary grid's cells as weighted points: `ix`, `iz` (cell numbers), `p` (presence).
@@ -1164,6 +1181,24 @@ mod tests {
         let mut n = Meta::default();
         apply_source_meta(&mut n, &sidecar(&dir.path().join("other.3dheat")));
         assert_eq!(n, Meta::default());
+    }
+
+    #[test]
+    fn a_summary_in_mirror_image_is_drawn_the_right_way_round() {
+        let points = |game: &str, frame: Option<&str>| {
+            let mut s = json!({ "game": game, "grid": { "cell": 1.0, "ix": [2], "iz": [4], "p": [1] } });
+            if let Some(f) = frame {
+                s["frame"] = json!(f);
+            }
+            let mut m = Meta::default();
+            apply_summary(&mut m, &s);
+            m.points
+        };
+        assert_eq!(points("cs2", None), vec![[2.5, -4.5, 1.0]]);
+        assert_eq!(points("r6siege", None), vec![[2.5, 4.5, 1.0]], "written before the mark");
+        assert_eq!(points("r6siege", Some("right-handed")), vec![[2.5, -4.5, 1.0]]);
+        assert!(in_mirror_image(&json!({ "kind": "r6-replay", "game": "Rainbow Six Siege" })));
+        assert!(!in_mirror_image(&json!({ "kind": "r6-replay", "frame": "right-handed" })));
     }
 
     #[test]

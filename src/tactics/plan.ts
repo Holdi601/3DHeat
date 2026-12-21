@@ -22,6 +22,8 @@ import { bankFor, blendAngle, climbAt, ease, flies, turnAmount, turnPath, turnRa
 import { withAims } from './aimLock';
 import { throwFlight } from './fire';
 import { CATALOG } from '../figures/catalog';
+import { FRAME_MARK, needsTurn } from '../data/frames';
+import { turnedPlan } from '../data/keptPlaces';
 import { readFog, readVis, type PlanFog } from './fog';
 import { readDebrief, type PlanDebrief } from './debriefModel';
 
@@ -256,6 +258,8 @@ export interface Plan {
   game: string;
   /** The level it was drawn on, by name, for reference when it is opened again. */
   level: string;
+  /** Which way round its world is (`data/frames.ts`); absent in one kept before it was said. */
+  frame?: string;
   teams: PlanTeam[];
   steps: { name: string; /** Seconds the step takes when played. */ seconds: number }[];
   /** At least one; `BASE_LAYER` first. */
@@ -291,7 +295,7 @@ export interface Plan {
 }
 
 export function emptyPlan(game: string, teams: PlanTeam[], level = ''): Plan {
-  return { version: 3, title: '', game, level, teams, steps: [{ name: '1', seconds: 4 }], layers: [baseLayer()], figures: [], arrows: [], areas: [], notes: [], drawings: [], tasks: [], codes: [], figureScale: 1 };
+  return { version: 3, title: '', game, level, frame: FRAME_MARK, teams, steps: [{ name: '1', seconds: 4 }], layers: [baseLayer()], figures: [], arrows: [], areas: [], notes: [], drawings: [], tasks: [], codes: [], figureScale: 1 };
 }
 
 export function baseLayer(): PlanLayer {
@@ -790,5 +794,6 @@ export function readPlan(text: string): Plan {
       };
     }
   }
-  return out;
+  // Drawn on a level that was in mirror image then: put where it was meant.
+  return needsTurn(out.game, p.frame) ? turnedPlan(out) : { ...out, frame: FRAME_MARK };
 }

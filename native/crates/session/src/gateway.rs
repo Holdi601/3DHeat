@@ -476,7 +476,7 @@ impl Gateway {
                 let (frame, outs) = gw.session.lock().unwrap().tick(now_ms());
                 if let Some(f) = frame {
                     let bytes = encode(&f);
-                    let joined = gw.session.lock().unwrap().resolve(&Target::Joined);
+                    let joined = gw.session.lock().unwrap().presence_conns();
                     let conns = gw.conns.lock().unwrap();
                     for c in joined {
                         if let Some(tx) = conns.get(&c) {
