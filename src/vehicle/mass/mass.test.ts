@@ -4,7 +4,7 @@ import { descentOf, dirAtRest, effectiveThickness, impactAngle, nearestTriangle,
 import { extractHits, olderThan, type ScanColumns } from './scan';
 import { HitStore } from './store';
 import { compileFilter, plateColours, plateStats, rateOver, topBy, twoProportion, victimsOf, wilson } from './analyze';
-import { EFFECT_BIT, FLAG_DIST, FLAG_POSE, FLAG_WON, R_KILL, R_NONPEN, R_PEN, type HitMatch } from './types';
+import { EFFECT_BIT, FLAG_DIST, FLAG_POSE, FLAG_WON, R_CRIT, R_KILL, R_NONPEN, R_PEN, localScale, type HitMatch } from './types';
 
 const dart: Shell = { v0: 1700, k: 3.5e-5, indirect: false, powered: false, from: 'kind' };
 
@@ -261,5 +261,42 @@ describe('the analysis', () => {
     expect(top[0].key).toBe('120mm_dart');
     expect(top[0].hits).toBe(50);
     expect(victimsOf(s, 'tank_a', 'model').size).toBe(1);
+  });
+});
+
+describe('World of Warships impacts (heat3d-wows 0.11 rows)', () => {
+  const impact = (time: number, o: Record<string, string | number>) => ({
+    time, event: 'impact', player: 'gunner', team: '0', Vehicle: 'ship_b', other: 'captain', otherVehicle: 'ship_a',
+    hitLocalX: 40, hitLocalY: 6, hitLocalZ: -9, calibre: 406, ammoType: 'AP', damageKind: 'penetration', damagePart: 'midship', ...o,
+  });
+  it('reads each impact on a ship as a hit on its hull: point, result, citadel, damage share, the sinking shell', () => {
+    const rows: Record<string, string | number>[] = [
+      { time: 1, event: 'hurt', player: 'captain', team: '1', other: 'gunner', value: 500, healthMax: 50000 },
+      impact(10, { value: 5000 }),
+      impact(11, { damageKind: 'penetration', damagePart: 'citadel', value: 12000 }),
+      impact(12, { damageKind: 'overpen', value: 1300 }),
+      impact(13, { damageKind: 'ricochet' }),
+      impact(14, { damageKind: 'nopen' }),
+      impact(15, { damageKind: 'explosion', ammoType: 'HE', calibre: 152 }),
+      // A shell into the water: no ship, no hit.
+      { time: 16, event: 'impact', player: 'gunner', team: '0', Vehicle: 'ship_b', damageKind: '', hitLocalX: 0, hitLocalY: 0, hitLocalZ: 0 },
+      { time: 15.5, event: 'death', player: 'captain', team: '1', other: 'gunner' },
+    ];
+    const b = extractHits(columns(rows), null, { ...match, converterVersion: '0.11.0' }, null);
+    const c = b.cols;
+    expect(c.n).toBe(6);
+    expect(b.vehicles[c.victim[0]]).toBe('ship_a');
+    expect([...c.result]).toEqual([R_PEN, R_CRIT, R_PEN, R_NONPEN, R_NONPEN, 0]);
+    // A ship is too long for millimetres in 16 bits: centimetres.
+    expect(c.lx[0] / localScale(c, 0)).toBeCloseTo(40, 2);
+    expect(c.lz[0] / localScale(c, 0)).toBeCloseTo(-9, 2);
+    expect(localScale(c, 0)).toBe(100);
+    expect(c.calibre[0]).toBe(4060);
+    // 5,000 of 50,000 hit points: a tenth of the ship.
+    expect(c.damage[0] / 1000).toBeCloseTo(0.1, 3);
+    expect(c.flags2[3] & 16).toBe(0);
+    // The last hit before the sinking was the killing shot; the earlier ones within the window were lethal.
+    expect(c.effects[5] & EFFECT_BIT.killingShot).toBeTruthy();
+    expect(b.teams[c.victimTeam[0]]).toBe('1');
   });
 });

@@ -35,6 +35,8 @@ import {
   FLAG_RESULT_KNOWN,
   FLAG_VICTIM_AI,
   FLAG_WON,
+  FLAG2_DAMAGE,
+  FLAG2_LOCAL_CM,
   MODULE_WINDOW,
   NONE16,
   NONE8,
@@ -49,10 +51,10 @@ import {
 } from './types';
 
 /** The events a hit load keeps: the hits themselves and what ties effects to them. */
-export const HIT_EVENTS = ['shot', 'death', 'fire_on', 'module_destroyed'];
+export const HIT_EVENTS = ['shot', 'death', 'fire_on', 'module_destroyed', 'impact', 'hurt'];
 /** The columns it reads from those rows (those a file lacks are left out). */
-export const HIT_NUMBER_COLUMNS = ['x', 'y', 'z', 'targetX', 'targetY', 'targetZ', 'hitLocalX', 'hitLocalY', 'hitLocalZ', 'hitDirX', 'hitDirY', 'hitDirZ', 'hitPart', 'calibre'];
-export const HIT_TEXT_COLUMNS = ['event', 'Vehicle', 'player', 'team', 'life', 'other', 'otherVehicle', 'otherLife', 'hitOutcome', 'ammoType', 'ammoName', 'weapon', 'fireId', 'ai'];
+export const HIT_NUMBER_COLUMNS = ['x', 'y', 'z', 'targetX', 'targetY', 'targetZ', 'hitLocalX', 'hitLocalY', 'hitLocalZ', 'hitDirX', 'hitDirY', 'hitDirZ', 'hitPart', 'calibre', 'value', 'healthMax'];
+export const HIT_TEXT_COLUMNS = ['event', 'Vehicle', 'player', 'team', 'life', 'other', 'otherVehicle', 'otherLife', 'hitOutcome', 'ammoType', 'ammoName', 'weapon', 'fireId', 'ai', 'damageKind', 'damagePart'];
 /** And from the victims' own samples, for the turret's pose. */
 export const POSE_NUMBER_COLUMNS = ['turretYaw', 'gunPitch'];
 export const POSE_TEXT_COLUMNS = ['life', 'team', 'ai'];
@@ -80,6 +82,15 @@ export interface PoseColumns {
 }
 
 const RESULT_OF: Record<string, number> = { nonpenetration: R_NONPEN, penetration: R_PEN, critical: R_CRIT, kill: R_KILL };
+/**
+ * World of Warships' `impact` rows (heat3d-wows 0.11): what the shell did. Penetrations and over-penetrations went
+ * through, a citadel hit counts as critical; ricochets and shatters did not; an HE burst, a torpedo or an unknown
+ * hit says nothing of the armour.
+ */
+const WOWS_RESULT: Record<string, number> = { penetration: R_PEN, overpen: R_PEN, ricochet: R_NONPEN, nopen: R_NONPEN };
+
+/** Whether a row is a hit on a unit: War Thunder's `shot`, World of Warships' `impact` (`otherVehicle` the unit struck). */
+const isHitRow = (ev: string) => ev === 'shot' || ev === 'impact';
 
 /** A small growing dictionary: code 0 is ''. */
 class Dict {
@@ -143,12 +154,22 @@ export function extractHits(c: ScanColumns, pose: PoseColumns | null, match: Hit
   const x = N('x'), y = N('y'), z = N('z'), tx = N('targetX'), ty = N('targetY'), tz = N('targetZ');
   const lx = N('hitLocalX'), ly = N('hitLocalY'), lz = N('hitLocalZ');
   const dx = N('hitDirX'), dy = N('hitDirY'), dz = N('hitDirZ'), part = N('hitPart'), calibre = N('calibre');
+  const damageKind = T('damageKind'), damagePart = T('damagePart'), value = N('value'), healthMax = N('healthMax');
   // Before 0.2.3 a hit whose part number fits one byte had its point read a byte late: not where it struck.
   const lateOneByte = olderThan(match.converterVersion, '0.2.3');
 
   const vehicles = new Dict(), players = new Dict(), teams = new Dict(), types = new Dict(), names = new Dict();
   let shots = 0;
-  for (let r = 0; r < c.rows; r++) if (event(r) === 'shot' && otherVehicle(r)) shots++;
+  // A ship's hit points (World of Warships' `hurt` rows: the victim's own): a shell's damage as a share of them.
+  const maxHp = new Map<string, number>();
+  for (let r = 0; r < c.rows; r++) {
+    const ev = event(r);
+    if (isHitRow(ev) && otherVehicle(r)) shots++;
+    else if (ev === 'hurt') {
+      const hp = healthMax(r);
+      if (Number.isFinite(hp) && hp > 0) maxHp.set(player(r), hp);
+    }
+  }
   const out = allocColumns(shots);
   const lifeOfHit: string[] = new Array(shots);
   const deaths: { life: string; time: number; killer: string; team: string }[] = [];
@@ -162,7 +183,7 @@ export function extractHits(c: ScanColumns, pose: PoseColumns | null, match: Hit
     const t = c.time[r];
     const tm = team(r);
     if (tm) teamSeen.add(tm);
-    if (ev === 'shot') {
+    if (isHitRow(ev)) {
       const vv = otherVehicle(r);
       if (!vv) continue;
       const i = n++;
@@ -179,9 +200,12 @@ export function extractHits(c: ScanColumns, pose: PoseColumns | null, match: Hit
       const trusted = !lateOneByte || !Number.isFinite(w) || (w & 0x80) !== 0;
       const px = lx(r), py = ly(r), pz = lz(r);
       if (trusted && Number.isFinite(px) && Number.isFinite(py) && Number.isFinite(pz)) {
-        out.lx[i] = q16(px, 1000);
-        out.ly[i] = q16(py, 1000);
-        out.lz[i] = q16(pz, 1000);
+        // Millimetres, or centimetres on a unit too long for them (a ship: up to 327 m from its middle).
+        const u = Math.max(Math.abs(px), Math.abs(py), Math.abs(pz)) > 32 ? 100 : 1000;
+        if (u === 100) out.flags2[i] |= FLAG2_LOCAL_CM;
+        out.lx[i] = q16(px, u);
+        out.ly[i] = q16(py, u);
+        out.lz[i] = q16(pz, u);
         flags |= FLAG_LOCAL;
       } else out.lx[i] = out.ly[i] = out.lz[i] = NONE16;
       const ex = dx(r), ey = dy(r), ez = dz(r);
@@ -207,8 +231,17 @@ export function extractHits(c: ScanColumns, pose: PoseColumns | null, match: Hit
       out.calibre[i] = Number.isFinite(cal) && cal > 0 ? Math.min(65535, Math.round(cal * 10)) : 0;
       out.ammoType[i] = Math.min(65535, types.code(ammoType(r)));
       out.ammoName[i] = Math.min(65535, names.code(ammoName(r)));
-      const res = RESULT_OF[outcome(r)] ?? R_UNKNOWN;
+      const kind = ev === 'impact' ? damageKind(r) : '';
+      const res = ev === 'impact' ? (kind === 'penetration' && damagePart(r) === 'citadel' ? R_CRIT : (WOWS_RESULT[kind] ?? R_UNKNOWN)) : (RESULT_OF[outcome(r)] ?? R_UNKNOWN);
       out.result[i] = res;
+      if (ev === 'impact') {
+        // The shell's own damage when the game booked it alone, as a share of the ship's hit points.
+        const dmg = value(r), hp = maxHp.get(other(r)) ?? NaN;
+        if (Number.isFinite(dmg) && dmg > 0 && Number.isFinite(hp)) {
+          out.damage[i] = Math.min(65535, Math.round((dmg / hp) * 1000));
+          out.flags2[i] |= FLAG2_DAMAGE;
+        }
+      }
       let fx = 0;
       if (res === R_KILL) fx |= EFFECT_BIT.lethal;
       if (res >= R_CRIT) fx |= EFFECT_BIT.critical;

@@ -10,7 +10,7 @@ import type { HitStore, PlateGeometry, PlateHits } from './store';
 import { compileFilter, histogram, plateColours, plateStats, rateOver, sourceName, topBy, twoProportion, victimsOf, type Grouping, type HitFilter, type PlateMetric, type PlateStat, type TopRow } from './analyze';
 import type { Compare, Facets, HitDetail, HitRows, HitWorkerRequest, ViewRequest, ViewResult } from './hitWorker';
 import { CHANNELS, CH_DAMAGE, CH_DAMAGED, CH_HITS, CH_KNOWN, CH_LETHAL, CH_THROUGH, edgeFor, meshOf, platesArea, scaleOf, splat, surfaceOf, valuesOf, type HeatHits, type HeatSurface } from './heat';
-import { armourKnown, EFFECT_BIT, EFFECTS, FLAG_DIR, FLAG_DIST, FLAG_LOCAL, FLAG_POSE, FLAG_WON, FLAG_RESULT_KNOWN, FLAG2_DAMAGE, FLAG2_DIR_DERIVED, FLAG2_LOCAL_EST, FLAG2_RESULT_DERIVED, NONE16, RESULTS } from './types';
+import { armourKnown, EFFECT_BIT, EFFECTS, FLAG_DIR, FLAG_DIST, FLAG_LOCAL, FLAG_POSE, FLAG_WON, FLAG_RESULT_KNOWN, FLAG2_DAMAGE, FLAG2_DIR_DERIVED, FLAG2_LOCAL_EST, FLAG2_RESULT_DERIVED, localScale, NONE16, RESULTS } from './types';
 
 /** How many hits hold each code: per column the facets list (`countsOf` here, the core's in the app). */
 export interface HitCounts {
@@ -347,9 +347,10 @@ export function hitRows(s: HitStore, q: Extract<HitWorkerRequest, { type: 'rows'
       out.y[k] = ps.ph.point[pj * 3 + 1];
       out.z[k] = ps.ph.point[pj * 3 + 2];
     } else if (c.flags[i] & FLAG_LOCAL) {
-      out.x[k] = c.lx[i] / 1000;
-      out.y[k] = c.ly[i] / 1000;
-      out.z[k] = c.lz[i] / 1000;
+      const u = localScale(c, i);
+      out.x[k] = c.lx[i] / u;
+      out.y[k] = c.ly[i] / u;
+      out.z[k] = c.lz[i] / u;
     }
     out.match[k] = mc.code(m.id);
     out.player[k] = pc.code(s.players.list[c.attackerPlayer[i]]);
@@ -435,7 +436,7 @@ export function hit(s: HitStore, index: number, ps: PlateSet | undefined): HitDe
     damage: c.flags2[index] & FLAG2_DAMAGE ? c.damage[index] / 1000 : null,
     pointSource: flag & FLAG_LOCAL ? (c.flags2[index] & FLAG2_LOCAL_EST ? 'estimate' : 'recorded') : 'unknown',
     dirSource: flag & FLAG_DIR ? (c.flags2[index] & FLAG2_DIR_DERIVED ? 'derived' : 'recorded') : 'unknown',
-    local: flag & FLAG_LOCAL ? [c.lx[index] / 1000, c.ly[index] / 1000, c.lz[index] / 1000] : null,
+    local: flag & FLAG_LOCAL ? [c.lx[index] / localScale(c, index), c.ly[index] / localScale(c, index), c.lz[index] / localScale(c, index)] : null,
     dir: flag & FLAG_DIR ? [c.dx[index] / 127, c.dy[index] / 127, c.dz[index] / 127] : null,
     pose: (flag & FLAG_POSE) !== 0,
   };

@@ -25,6 +25,7 @@ import type { Grouping, HitFilter, PlateMetric } from './analyze';
 import type { Compare, Facets, HitDetail, HitWorkerReply, HitWorkerRequest, LoadStats, ViewRequest, ViewResult } from './hitWorker';
 import { groupIl2Reports, IL2_REPORT } from './il2Report';
 import { EFFECT_BIT, R_CRIT, R_KILL, R_NONPEN, R_PEN, type Effect, type VehicleMeta } from './types';
+import type { PlateGeometry } from './store';
 import type { HeatLegend, HeatValue } from './heat';
 import { newMesh, type FigureMesh } from '../../figures/instances';
 import { makeResident } from '../../figures/residency';
@@ -289,6 +290,31 @@ async function refreshFacets(): Promise<void> {
 }
 
 /** Sends the shown vehicle's plates (its model's) once they are here; then the view. */
+/**
+ * A unit without armour plates as plates of its figure's own surface (the template's triangles, model frame): a long
+ * unit (a ship) in three, bow, midship and stern by its length (as World of Warships names a hit's place), else one.
+ * The surface heat and the counts per part then work as on armour; no thickness, so no armour along the way.
+ */
+export function figurePlates(figure: string | null): PlateGeometry[] | null {
+  const t = figure ? templateOfFigure(figure) : null;
+  if (!t) return null;
+  let lo = Infinity, hi = -Infinity;
+  for (const d of [t.fixed, t.team]) for (let i = 0; i < d.length; i += 7) {
+    lo = Math.min(lo, d[i]);
+    hi = Math.max(hi, d[i]);
+  }
+  if (!(hi > lo)) return null;
+  const long = hi - lo > 40;
+  const names = long ? ['bow', 'midship', 'stern'] : ['hull'];
+  const out: number[][] = names.map(() => []);
+  for (const d of [t.fixed, t.team]) for (let i = 0; i + 21 <= d.length; i += 21) {
+    const cx = (d[i] + d[i + 7] + d[i + 14]) / 3;
+    const k = !long ? 0 : cx > lo + ((hi - lo) * 2) / 3 ? 0 : cx > lo + (hi - lo) / 3 ? 1 : 2;
+    for (const v of [0, 7, 14]) out[k].push(d[i + v], d[i + v + 1], d[i + v + 2]);
+  }
+  return names.map((name, k) => ({ name, part: 'hull', mm: null, tris: Float32Array.from(out[k]) })).filter((p) => p.tris.length > 0);
+}
+
 export async function selectVehicle(): Promise<void> {
   const st = useHitMass.getState();
   if (!st.vehicle) return;
@@ -304,7 +330,10 @@ export async function selectVehicle(): Promise<void> {
     list = platesOf(figure);
   }
   if (useHitMass.getState().vehicle !== id) return;
-  if (!list || !list.length || !packUnitOf(figure)) {
+  // No armour plates (a ship, a unit without a damage model): the figure's own surface takes their place.
+  const own = !list || !list.length || !packUnitOf(figure);
+  const geometry: PlateGeometry[] | null = own ? figurePlates(figure) : list!;
+  if (!geometry || !geometry.length) {
     useHitMass.getState().set({ platesKey: null, platesPending: false });
     figure = figure ?? null;
     void refreshView();
@@ -313,7 +342,8 @@ export async function selectVehicle(): Promise<void> {
   const t = templateOfFigure(figure);
   const turret = (t?.joints?.find((j) => j.kind === 'yaw' && j.parent < 0)?.pivot ?? null) as Vec3 | null;
   const gun = (t?.joints?.find((j) => j.kind === 'pitch')?.pivot ?? null) as Vec3 | null;
-  await ask({ type: 'plates', key, vehicle: id, grouping: st.grouping, plates: list.map((p) => ({ name: p.name, part: p.part, mm: p.mm, tris: p.tris })), names: namesOf(packUnitOf(figure)!.game) ?? null, turret, gun });
+  const unit = own ? null : packUnitOf(figure);
+  await ask({ type: 'plates', key, vehicle: id, grouping: st.grouping, plates: geometry.map((p) => ({ name: p.name, part: p.part, mm: p.mm, tris: p.tris })), names: unit ? (namesOf(unit.game) ?? null) : null, turret, gun });
   if (useHitMass.getState().vehicle !== id) return;
   useHitMass.getState().set({ platesKey: key, platesPending: false });
   void refreshView();

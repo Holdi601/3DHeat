@@ -189,14 +189,27 @@ const verdict = (ok, line) => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`);
 };
 
+const T0 = Date.now();
+const stage = (what) => console.log(`  [${((Date.now() - T0) / 1000).toFixed(0)} s] ${what}`);
 const s = TARGET === 'app' ? await openApp() : await openBrowser();
 const { page } = s;
+// The page's errors, for a run that stalls (the first few only).
+let told = 0;
+page.on('pageerror', (e) => told++ < 10 && console.log(`  page error: ${String(e).slice(0, 300)}`));
+page.on('console', (m) => m.type() === 'error' && told++ < 10 && console.log(`  console: ${m.text().slice(0, 300)}`));
 try {
-  await page.waitForFunction(() => !!globalThis.__3dheat_engine && !!globalThis.__3dheat, null, { timeout: 180_000 });
+  stage(`page ${page.url()}`);
+  await page.waitForFunction(() => !!globalThis.__3dheat_engine && !!globalThis.__3dheat, null, { timeout: 180_000 }).catch(async (e) => {
+    const st = await page.evaluate(() => ({ title: document.title, engine: !!globalThis.__3dheat_engine, hooks: !!globalThis.__3dheat, native: !!globalThis.__heat3dNative, body: document.body?.innerText.slice(0, 120) })).catch((x) => String(x));
+    console.log(`  no engine: ${JSON.stringify(st)}${TARGET === 'app' ? `\n  app log: ${s.log().slice(-1500)}` : ''}`);
+    throw e;
+  });
+  stage('engine up');
   const native = await page.evaluate(() => !!globalThis.__heat3dNative);
   const live = await page.evaluate(() => ({ backend: globalThis.__3dheat_engine.live.backend, gpu: globalThis.__3dheat_engine.live.gpuName }));
   console.log(`target ${TARGET}${native ? ' (native viewport)' : ''} (${live.backend}, ${live.gpu}), vehicle ${VEHICLE}`);
   // The surface the hits are put on: the vehicle's plates (the local model pack), else the built-in figure's mesh.
+  stage('surface');
   const surface = await page.evaluate(async (id) => {
     const M = globalThis.__3dheat.modules;
     const client = await M['vehicle/mass/client']();
@@ -207,7 +220,7 @@ try {
     for (let k = 0; fp.modelPackIndexStamp() === 0 && k < 300; k++) await new Promise((r) => setTimeout(r, 100));
     const meta = client.metaOf(id);
     const figure = scene.figureOfVehicle({ id, name: meta?.name ?? id, kind: meta?.cls ?? 'tank' });
-    if (fp.packFigurePending(figure)) await fp.loadPackFigures([figure]).catch(() => null);
+    if (fp.packFigurePending(figure)) await Promise.race([fp.loadPackFigures([figure]).catch(() => null), new Promise((r) => setTimeout(r, 30_000))]);
     let list = plates.platesOf(figure);
     for (let k = 0; list === undefined && k < 400; k++) {
       await new Promise((r) => setTimeout(r, 50));
@@ -239,6 +252,7 @@ try {
     minX = Math.min(minX, v[0], v[3], v[6]);
   }
   console.log(`surface: ${surface.figure}, ${nt} triangles (${surface.plates ? 'plates' : 'figure'})`);
+  stage('surface read');
   const geo = { tris: surface.tris, area, normals, frontX: maxX - (maxX - minX) * 0.2 };
 
   await page.evaluate(async () => {
@@ -253,6 +267,7 @@ try {
 
   for (const n of COUNTS) {
     const files = await writeSet(n, geo);
+    stage(`${n} hits written`);
     const t0 = Date.now();
     await page.evaluate(() => globalThis.__vh.setState({ result: null }));
     await page.locator('[data-vhits=files]').setInputFiles(files);
@@ -265,6 +280,7 @@ try {
       { timeout: 600_000 },
     );
     const load = Date.now() - t0;
+    stage('loaded');
     if (await page.evaluate((id) => globalThis.__vh.getState().vehicle !== id, VEHICLE)) {
       await page.evaluate(async (id) => (await globalThis.__3dheat.modules['vehicle/mass/client']()).patchHits({ vehicle: id }), VEHICLE);
       await page.waitForFunction((id) => globalThis.__vh.getState().result?.vehicle === id || globalThis.__vh.getState().vehicle === id, VEHICLE);

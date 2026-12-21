@@ -6,7 +6,7 @@ nav_order: 5
 
 # Vehicle hits over many matches
 
-The **hit analysis** in the **Vehicles** tab loads only the hits on vehicles from thousands of War Thunder matches - or DCS World recordings and IL-2 mission reports, aircraft included ([below](#dcs-world-and-il-2)) - and shows them on one vehicle's armour plates. Use it to see where a tank is weak, which shells go through at which angle and speed, and what a penetration usually does there. Hits on players and soldiers have their own analysis: [hits on people](person-hits.md).
+The **hit analysis** in the **Vehicles** tab loads only the hits on vehicles from thousands of War Thunder matches - or DCS World recordings and IL-2 mission reports, aircraft included ([below](#dcs-world-and-il-2)), or World of Warships replays ([below](#world-of-warships)) - and shows them on one vehicle's armour plates, or as a smooth heatmap painted on its surface. Use it to see where a tank is weak, which shells go through at which angle and speed, and what a penetration usually does there. Hits on players and soldiers have their own analysis: [hits on people](person-hits.md).
 
 ## Try it
 
@@ -103,6 +103,21 @@ With no armour result on any of a vehicle's hits, **Colour the plates by** start
 
 A DCS World recording converted before the geometry columns gives the weapon, the shooter, the unit and the kills only; convert it again for the point, the way in, the speed and the distance. The DCS shells' muzzle speeds of your installation's range catalogue (`heat3d-dcs-maps ranges`) are used where a hit has no speed of its own.
 
+## World of Warships
+
+Converted World of Warships matches (heat3d-wows 0.11 or newer) give one hit per shell that struck a ship, with the point on the hull (in the ship's own frame: forward, up, starboard) and what the shell did. The hull has no armour plates here: the ship's own model takes their place, in three parts by its length (bow, midship, stern), and the surface heat is painted on it.
+
+| In the replay | Here |
+|---|---|
+| Penetration | Went through |
+| Citadel penetration | Critical |
+| Over-penetration | Went through |
+| Ricochet, shatter | Did not go through |
+| HE burst, torpedo, an unknown hit | Hit, its armour result unknown |
+| The shell's own damage, when the game booked it alone | Damage, as a share of the ship's hit points |
+
+Shells into the water are left out. A damage number the game booked for several shells at once is not given to any of them.
+
 ## The view
 
 | Control | What it does |
@@ -177,7 +192,7 @@ The link goes both ways: the starter dashboards drive the view, so picking a pla
 | File | What |
 |---|---|
 | `src/vehicle/mass/types.ts` | The hit columns, results, effect bits, value sources |
-| `src/vehicle/mass/scan.ts` | One file's hits: the row filter, the columns, effects tied by life and time, the turret pose |
+| `src/vehicle/mass/scan.ts` | One file's hits: the row filter, the columns, effects tied by life and time, the turret pose; War Thunder's `shot` rows and World of Warships' `impact` rows |
 | `src/vehicle/mass/scanAcmi.ts`, `il2Report.ts` | A DCS World recording's hits (the converter's hit rows), an IL-2 mission report's |
 | `src/vehicle/mass/ammo.ts` | A DCS World or IL-2 weapon's calibre, type and kind from its name |
 | `src/vehicle/mass/ballistics.ts` | Flat fire in closed form, the integrated arc, the flight cache |

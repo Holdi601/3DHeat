@@ -28,6 +28,7 @@ import {
   type HitColumns,
   type HitMatch,
   type VehicleMeta,
+  localScale,
 } from './types';
 
 /** Where a derived value came from, per hit. */
@@ -311,7 +312,8 @@ export class HitStore {
       const name = names && c.part[i] >= 0 ? names[c.part[i]] : undefined;
       let at = name !== undefined ? (byName.get(name) ?? -1) : -1;
       const has = (c.flags[i] & FLAG_LOCAL) !== 0;
-      let p: Vec3 | null = has ? [c.lx[i] / 1000, c.ly[i] / 1000, c.lz[i] / 1000] : null;
+      const u = localScale(c, i);
+      let p: Vec3 | null = has ? [c.lx[i] / u, c.ly[i] / u, c.lz[i] / u] : null;
       if (at < 0 && p && !(c.flags2[i] & FLAG2_LOCAL_EST)) {
         let best = 0.25;
         for (let k = 0; k < plates.length; k++) {
