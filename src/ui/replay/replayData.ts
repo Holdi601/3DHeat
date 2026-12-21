@@ -89,8 +89,8 @@ export function* eventKindsSteps(ev: EventRows): Generator<void, EventKinds, voi
   return out;
 }
 
-/** Labels an event column uses for rows that are only samples. */
-const NOT_EVENTS = /^(position|positions|pos|sample|move|movement|tick|frame|state|alive|none|-)$/i;
+/** Labels an event column uses for rows that are only samples (`unit`: a squadron's or torpedo's own sample, World of Warships). */
+const NOT_EVENTS = /^(position|positions|pos|sample|move|movement|tick|frame|state|alive|unit|none|-)$/i;
 
 /**
  * An event label as its kind and its text: ACMI events read "Kind: text"

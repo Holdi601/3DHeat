@@ -14,6 +14,8 @@ import { dropPoint } from '../render/weapons';
 import { gpuTrackStore } from '../render/gpuTracks/store';
 import { trackVisibility, isShown } from '../render/gpuTracks/visibility';
 import { unitsOf } from '../ui/replay/units';
+import { eventRows } from '../ui/replay/replayData';
+import { eventKindOf } from './canonical';
 
 /**
  * A ship's aircraft squadrons and torpedoes, and what its planes drop, as World of Warships' converter writes them
@@ -290,5 +292,15 @@ describe('a ship\'s squadrons and torpedoes as units of their own', () => {
     expect(sq).not.toBe(carrier);
     expect(sq.name).toBe('Carrier · dive bomber 1');
     expect(tp.kind).toBe('weapon');
+  });
+
+  it('takes a unit\'s samples for samples: no event mark for each, its start and end events', () => {
+    const ev = eventRows(dataset())!;
+    expect(ev.labels).not.toContain('unit');
+    expect(ev.labels).toContain('unit_start');
+    expect(ev.labels).toContain('drop');
+    expect(eventKindOf('unit')).toBe('position');
+    expect(eventKindOf('unit_start')).toBe('spawn');
+    expect(eventKindOf('unit_end')).toBe('despawn');
   });
 });

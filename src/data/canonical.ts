@@ -56,6 +56,8 @@ export function isCanonical(name: string): boolean {
 /** Each game's event names, lower case, to the taxonomy; anything else is `other`. */
 const EVENT_MAP: Record<string, EventKind> = {
   '': 'position', position: 'position', pos: 'position', sample: 'position', move: 'position', vehicle: 'position',
+  // A unit a person sent out (World of Warships' squadrons and torpedoes, each a track of its own: `unitTracks.ts`).
+  unit: 'position', unit_start: 'spawn', unit_end: 'despawn',
   // A thrown or fired object's own flight samples, logged under its thrower's name (CS2's `grenade`):
   // never the thrower's position. Each flight's first sample is its launch where the source logs none.
   grenade: 'other', projectile: 'other', nade: 'other', thrown: 'other', flight: 'other',
