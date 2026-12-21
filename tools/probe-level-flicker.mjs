@@ -114,6 +114,13 @@ try {
               same = now === held ? same + 1 : 0;
               held = now;
             }
+            // The engine draws on demand: a frame read back draws one. A level is uploaded, slab by slab, from the
+            // first frame that draws it (the first reads showed nothing, then half of it): read frames until no
+            // upload is left, so what is judged is the settled picture.
+            for (let k = 0; k < 120 && (k < 4 || rd?.uploadsPending); k++) {
+              await raf();
+              await eng.captureFrame();
+            }
             let prev = null;
             let worst = 0;
             let lit = 0;
