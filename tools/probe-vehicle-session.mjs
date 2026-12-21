@@ -187,21 +187,39 @@ try {
     return r;
   }
 
+  // As a person loads: dropped on the view of the Heatmap tab, Load pressed on the card.
   const load = async (files) => {
+    await tab('heat');
+    await sleep(500);
     await page.setInputFiles('#vhp-files', files);
-    const t0 = Date.now();
-    await page.evaluate(async () => {
-      const h = globalThis.__3dheat, st = h.useStore;
-      const before = st.getState().dataset;
-      await h.loadFiles([...document.querySelector('#vhp-files').files]);
-      for (let k = 0; k < 3000 && (!st.getState().dataset || st.getState().dataset === before); k++) await new Promise((r) => setTimeout(r, 100));
-      st.getState().setMode('team');
-      st.getState().patchTeam({ figures: true });
-      const d = st.getState().dataset;
-      st.getState().seek(d.timeRange[0] + (d.timeRange[1] - d.timeRange[0]) * 0.4);
-      st.getState().patchTimeline({ mode: 'play', playing: true, speed: 1 });
+    const before = await page.evaluate(() => {
+      const dt = new DataTransfer();
+      for (const f of document.querySelector('#vhp-files').files) dt.items.add(f);
+      const stage = document.querySelector('.stage');
+      stage.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true }));
+      stage.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+      globalThis.__before = globalThis.__3dheat.useStore.getState().dataset;
+      return !!globalThis.__before;
     });
+    const go = page.getByTestId('load-card-go');
+    await page.waitForFunction(() => { const b = document.querySelector('[data-testid=load-card-go]'); return b && !b.disabled; }, null, { timeout: 180_000 }).catch(async (e) => {
+      log(`no load card: ${await page.evaluate(() => document.querySelector('.load-card')?.innerText ?? document.body.innerText.slice(0, 400)).catch(() => '?')}`);
+      throw e;
+    });
+    log(`card${before ? ' (over the last load)' : ''}: ${(await page.locator('.load-card').innerText()).replace(/\s+/g, ' ').slice(0, 260)}`);
+    const t0 = Date.now();
+    await go.click();
+    await page.waitForFunction(() => { const s = globalThis.__3dheat.useStore.getState(); return s.dataset && s.dataset !== globalThis.__before && !s.load.active; }, null, { timeout: 420_000 });
     log(`${files.length} matches loaded in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+    await tab('match');
+    await sleep(3000);
+    await page.evaluate(() => {
+      const st = globalThis.__3dheat.useStore, d = st.getState().dataset;
+      st.getState().seek(d.timeRange[0] + (d.timeRange[1] - d.timeRange[0]) * 0.4);
+      st.getState().patchTimeline({ playing: true, speed: 1 });
+    });
+    const now = await page.evaluate(() => { const s = globalThis.__3dheat.useStore.getState(); return { mode: s.mode, rows: s.dataset.count, playing: s.timeline.playing, level: s.level?.name ?? null }; });
+    log(`shown: ${JSON.stringify(now)}`);
   };
   const tab = (name) => page.evaluate(async (n) => (await globalThis.__3dheat.modules['state/raceStore']()).useRaceStore.getState().setTab(n), name);
   const playing = (on) => page.evaluate((p) => globalThis.__3dheat.useStore.getState().patchTimeline({ playing: p }), on);
@@ -216,6 +234,8 @@ try {
       const { loadHits, patchHits } = globalThis.__vhc, st = globalThis.__vh;
       void loadHits([...document.querySelector('#vhp-files').files]);
       for (let k = 0; k < 6000 && !(st.getState().stats && !st.getState().stats.running && st.getState().result && !st.getState().platesPending); k++) await new Promise((r) => setTimeout(r, 100));
+      // The vehicle asked for where these matches have it, else the one they hit most.
+      if (!st.getState().facets?.vehicles.some((v) => v.id === id)) id = st.getState().vehicle;
       patchHits({ vehicle: id });
       for (let k = 0; k < 600 && !(st.getState().vehicle === id && st.getState().platesKey && st.getState().result?.key?.startsWith(id)); k++) await new Promise((r) => setTimeout(r, 100));
       return { hits: st.getState().result?.hits, vehicle: st.getState().vehicle, all: st.getState().stats?.hits };
@@ -246,7 +266,7 @@ try {
   };
 
   await load([MATCH]);
-  await sleep(20_000);
+  await sleep(12_000);
   await measure('1 match playing, Match tab');
   if (STEPS.has('play') || STEPS.has('pause')) {
     await tab('vehicle');
