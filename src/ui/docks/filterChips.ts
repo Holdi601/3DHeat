@@ -6,6 +6,7 @@
 
 import { create } from 'zustand';
 import { CANON } from '../../data/canonical';
+import { wonLostKept } from '../../data/wonLost';
 import { toFilterSpec } from '../../insights/apply';
 import { int, num, t } from '../../i18n';
 import { filterIsActive } from '../../render/filterTables';
@@ -30,6 +31,8 @@ export function chipWords(d: Dataset, f: FilterSpec, units?: UnitsLeft): string 
   if (f.kind === 'range') {
     const col = d.attrs.find((a) => a.name === f.column);
     const name = columnLabel(f.column);
+    const kept = wonLostKept(f, d);
+    if (kept) return `${name}: ${t(`heat.filterPanel.outcome.${kept}`)}`;
     if (f.min === f.max) return `${name}: ${num(f.min, digits(f.min))}`;
     if (col && f.min <= col.min) return t('docks.filter.upTo', { name, value: num(f.max, digits(f.max)) });
     if (col && f.max >= col.max) return t('docks.filter.from', { name, value: num(f.min, digits(f.min)) });

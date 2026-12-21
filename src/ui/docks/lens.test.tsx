@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../i18n/locales/en/docks.json';
 import de from '../../i18n/locales/de/docks.json';
@@ -11,7 +12,7 @@ import { onlyShown, setOnly } from '../replay/UnitList';
 import { count, COUNTED, countedIn, countedNow, kindsSteps, valuesOf } from './counted';
 import { chipsOf, chipWords, KEPT, offered, rememberFilter, usedHere, useUsedFilters, withFilter, without } from './filterChips';
 import { scopeWords } from './Scope';
-import { shortTeam, TEAM_CHARS } from './Filters';
+import { Result, shortTeam, TEAM_CHARS } from './Filters';
 import { kindsHeld, ROW_KEYS, ROW_KINDS, stateOf, step, weaponsWith, TRAIL_LONG, TRAIL_SHORT, type RowSettings } from './mapRow';
 import { APART, endsOf, momentsWithin, moveEnd, settingsFor } from './Scale';
 
@@ -160,6 +161,17 @@ describe('the chips', () => {
     expect(chipWords(d, { kind: 'persons', allowed: [0] })).toBe('Only Ada');
     expect(chipWords(d, { kind: 'persons', allowed: [0, 1, 2] }, { shown: ['a', 'b', 'c'], hidden: ['x', 'y'] })).toBe('2 hidden');
     expect(chipWords(d, { kind: 'categories', column: CANON.event, allowed: [at('kill')] })).toMatch(/^Kind: /);
+  });
+
+  it('say won and lost for who won, and the menu marks which of them is on', () => {
+    const won = data(['position'], { attrs: [{ name: 'won', kind: 'number', data: new Float32Array(1), min: 0, max: 1 }] as Dataset['attrs'] });
+    const on: FilterSpec = { kind: 'range', column: 'won', min: 1, max: 1 };
+    expect(chipWords(won, on)).toBe('Round result: Won');
+    expect(chipWords(won, { ...on, min: 0, max: 0 } as FilterSpec)).toBe('Round result: Lost');
+    const html = renderToStaticMarkup(<Result d={won} column="won" filters={[on]} />);
+    expect(html).toMatch(/aria-checked="true"[^>]*filter-won/);
+    expect(html).toMatch(/aria-checked="false"[^>]*filter-lost/);
+    expect(renderToStaticMarkup(<Result d={won} column="won" filters={[]} />)).not.toContain('aria-checked="true"');
   });
 
   it('go to the top of their game\'s list when they are switched off, and only five stay', () => {

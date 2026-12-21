@@ -172,6 +172,32 @@
   border-top: 1px solid var(--line);
 }
 
+.filter-pop > .result {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+}
+
+.filter-pop > .result + .result {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.filter-pop .result > span {
+  flex: 1;
+}
+
+.filter-pop .result button {
+  min-width: 76px;
+  border-radius: 6px;
+}
+
+.filter-pop .result button.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
 .filter-pop [role='menuitem'] {
   display: flex;
   align-items: center;

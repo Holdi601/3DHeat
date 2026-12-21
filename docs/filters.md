@@ -29,7 +29,7 @@ On load the viewer works out four columns of its own and lists them **first**, w
 | **Vehicle class** | 17 classes: Fighter, Attack aircraft, Bomber, Other aircraft, Helicopter, Tank, Armoured vehicle, Air defence, Artillery, Truck / car, Ship, Submarine, Infantry, Weapon, Decoy, Structure, Other | the vehicle or unit name (matched against the [figure catalogue](figures.md)) and type columns |
 | **Target class** | the same classes | the other party's vehicle (`other_vehicle`, `target_vehicle`, `victim_type` ...) |
 
-Right after them come, where the data has them, **Round** and the [outcome columns](data-formats.md#outcome-columns): **Round result** and **Match result** (*Any*, *Won*, *Lost*) and **How the round ended**, its values in your language. Filter on them, or split the heat by them as a [win-rate map](win-rate.md).
+Right after them come, where the data has them, **Round** and the [outcome columns](data-formats.md#outcome-columns): **Round result** and **Match result** (*Any*, *Won*, *Lost*) and **How the round ended**, its values in your language. In the new layout both also stand at the top of **+ Filter**, one click for **Won** or **Lost** and a second one to take it off again. In a game without rounds only the match's is there. Filter on them, or split the heat by them as a [win-rate map](win-rate.md).
 
 **Round** is the round's number in its match (Counter-Strike 2, Rainbow Six Siege, Valorant and any other data with rounds), filtered like every number column: from 3 to 3 shows round 3 only, from 1 to 12 a first half. With several matches loaded, round 3 is round 3 of every match; pick a match as well to see that one's. Where the rounds are the table's sessions (`<match> #03`) and it has no round number of its own, 3DHeat adds one.
 

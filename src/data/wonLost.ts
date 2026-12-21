@@ -6,8 +6,8 @@
  * winners of either team against the losers of either.
  */
 
-import type { Dataset, SplitRule } from '../state/types';
-import { outcomeColumns } from './outcome';
+import type { Dataset, FilterSpec, SplitRule } from '../state/types';
+import { outcomeColumns, roundNumberColumn } from './outcome';
 
 export type WonLostBy = 'round' | 'match';
 
@@ -18,6 +18,32 @@ export function wonLostColumns(ds: Pick<Dataset, 'attrs'> | null): Partial<Recor
   if (c.round) out.round = c.round.name;
   if (c.match) out.match = c.match.name;
   return out;
+}
+
+/**
+ * The outcomes a filter offers as Won and Lost, the round's first. Left out: one that nobody in the data won
+ * (every match a draw, or cut off before its end), and the round's in a game without rounds, where it says
+ * what the match's says.
+ */
+export function wonLostOffered(ds: Pick<Dataset, 'attrs'> | null): string[] {
+  const c = outcomeColumns(ds);
+  const n = ds ? roundNumberColumn(ds) : null;
+  const matchOnly = !!c.match && !!n && n.kind === 'number' && n.min === 1 && n.max === 1;
+  return [matchOnly ? null : c.round, c.match].flatMap((a) => (a && a.max === 1 ? [a.name] : []));
+}
+
+/** The filter that keeps the rows of the sides that won, or lost. */
+export function wonLostFilter(column: string, won: boolean): FilterSpec {
+  const v = won ? 1 : 0;
+  return { kind: 'range', column, min: v, max: v };
+}
+
+/** What a filter on an outcome keeps: the winners', the losers', or null for any other filter. */
+export function wonLostKept(f: FilterSpec, ds: Pick<Dataset, 'attrs'> | null): 'won' | 'lost' | null {
+  if (f.kind !== 'range' || f.min !== f.max || (f.min !== 0 && f.min !== 1)) return null;
+  const c = outcomeColumns(ds);
+  if (f.column !== c.round?.name && f.column !== c.match?.name) return null;
+  return f.min === 1 ? 'won' : 'lost';
 }
 
 /** The split: won (1) on +, lost (0) on −. */

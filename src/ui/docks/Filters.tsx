@@ -10,6 +10,7 @@ import { int, t, useLang } from '../../i18n';
 import { isNeutralTeam, rgbToCss, teamBaseColor } from '../../render/colors';
 import { useColumnStore } from '../../data/columnStore';
 import { inFrames } from '../../data/slices';
+import { wonLostFilter, wonLostKept, wonLostOffered } from '../../data/wonLost';
 import { groupedBy, groupSteps, type By } from '../../data/teamGroups';
 import { mayHaveRounds, roundPlanSteps } from '../../match/roundInfo';
 import { useSessionStore } from '../../session/store';
@@ -89,6 +90,37 @@ export function Filters({ d }: { d: Dataset }) {
         </button>
       )}
       {open && <Menu d={d} column={open.column} filters={filters} onColumn={(column) => setOpen({ column })} onClose={close} />}
+    </div>
+  );
+}
+
+/** Who won, one click each: the rows of those who won, or lost; a second click takes it off again. The menu stays, to add a side to it. */
+export function Result({ d, column, filters }: { d: Dataset; column: string; filters: FilterSpec[] }) {
+  const now = filters.find((f) => f.kind === 'range' && f.column === column);
+  const kept = now && wonLostKept(now, d);
+  const name = columnLabel(column);
+  return (
+    <div className="result" role="group" aria-label={name} data-testid="filter-result">
+      <span>{name}</span>
+      {(['won', 'lost'] as const).map((k) => (
+        <button
+          key={k}
+          type="button"
+          role="menuitemcheckbox"
+          aria-checked={kept === k}
+          className={kept === k ? 'on' : undefined}
+          aria-label={`${name}: ${t(`heat.filterPanel.outcome.${k}`)}`}
+          data-usage="filter:result"
+          data-testid={`filter-${k}`}
+          onClick={() => {
+            const s = useStore.getState();
+            const f = wonLostFilter(column, k === 'won');
+            s.setFilters(kept === k ? without(s.filters, f) : withFilter(s.filters, f));
+          }}
+        >
+          {t(`heat.filterPanel.outcome.${k}`)}
+        </button>
+      ))}
     </div>
   );
 }
@@ -227,9 +259,15 @@ function Menu({ d, column, filters, onColumn, onClose }: { d: Dataset; column: s
       </div>
     );
   }
-  const used = usedHere(d, list, filters);
+  const results = wonLostOffered(d);
+  // Won and Lost have their own row.
+  const used = usedHere(d, list, filters).filter((f) => !(f.kind === 'range' && results.includes(f.column) && wonLostKept(f, d)));
+  const columns = offered(d).filter((name) => !results.includes(name));
   return (
     <div className="dock-pop filter-pop" ref={place} role="menu" aria-label={t('docks.filter.add')} data-testid="filter-menu">
+      {results.map((name) => (
+        <Result key={name} d={d} column={name} filters={filters} />
+      ))}
       {used.length > 0 && (
         <div role="group" aria-label={t('docks.filter.used')} data-testid="filter-used">
           <h4>{t('docks.filter.used')}</h4>
@@ -253,7 +291,7 @@ function Menu({ d, column, filters, onColumn, onClose }: { d: Dataset; column: s
       )}
       <div role="group" aria-label={t('docks.filter.by')}>
         <h4>{t('docks.filter.by')}</h4>
-        {offered(d).map((name, i) => (
+        {columns.map((name, i) => (
           <button key={name} ref={i || used.length ? undefined : first} type="button" role="menuitem" data-usage="filter:column" onClick={() => onColumn(name)}>
             <span>{columnLabel(name)}</span>
             <small>{t(d.attrs.find((a) => a.name === name)?.kind === 'number' ? 'docks.filter.range' : 'docks.filter.several')}</small>

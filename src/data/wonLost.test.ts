@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../state/types';
 import { frameSignTables, matchScales, sideScales, splitSideCounts } from '../render/filterTables';
-import { shownSide, sideVisibility, wonLostColumns, wonLostOf, wonLostRule } from './wonLost';
+import { shownSide, sideVisibility, wonLostColumns, wonLostFilter, wonLostKept, wonLostOf, wonLostOffered, wonLostRule } from './wonLost';
 
 /**
  * Made-up matches: four of them, two teams each. Team 0 wins matches 0, 1 and
@@ -72,5 +72,30 @@ describe('won against lost', () => {
 
   it('falls back to rows where there are no matches to count', () => {
     expect(matchScales({ positive: 30, negative: 10, exact: true })).toEqual(sideScales({ positive: 30, negative: 10 }));
+  });
+});
+
+describe('won and lost as filters', () => {
+  const col = (name: string, min: number, max: number): AttributeColumn => ({ name, kind: 'number', data: new Float32Array(1), min, max });
+
+  it('are offered for the round and the match, by whatever name the game gives them', () => {
+    expect(wonLostOffered({ attrs: [col('won', 0, 1), col('matchWon', 0, 1), col('round', 1, 24)] })).toEqual(['won', 'matchWon']);
+    expect(wonLostOffered({ attrs: [col('Round_Won', 0, 1)] })).toEqual(['Round_Won']);
+    expect(wonLostOffered({ attrs: [col('speed', 0, 1)] })).toEqual([]);
+    expect(wonLostOffered(null)).toEqual([]);
+  });
+
+  it('are the match\'s only in a game without rounds, and not there where nobody won', () => {
+    expect(wonLostOffered({ attrs: [col('won', 0, 1), col('matchWon', 0, 1), col('round', 1, 1)] })).toEqual(['matchWon']);
+    expect(wonLostOffered({ attrs: [col('won', 0, 1), col('matchWon', 0, 0), col('round', 1, 5)] })).toEqual(['won']);
+  });
+
+  it('are read back from the filter in force', () => {
+    const d = { attrs: [col('won', 0, 1), col('matchWon', 0, 1), col('speed', 0, 1)] };
+    expect(wonLostKept(wonLostFilter('won', true), d)).toBe('won');
+    expect(wonLostKept(wonLostFilter('matchWon', false), d)).toBe('lost');
+    expect(wonLostKept(wonLostFilter('speed', true), d)).toBeNull();
+    expect(wonLostKept({ kind: 'range', column: 'won', min: 0, max: 1 }, d)).toBeNull();
+    expect(wonLostKept({ kind: 'teams', allowed: [0] }, d)).toBeNull();
   });
 });
