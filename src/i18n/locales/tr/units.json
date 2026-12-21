@@ -70,6 +70,8 @@
   "units.look.fov": "Görüş konisi genişliği",
   "units.look.fovLine": "Yalnızca çizgi",
   "units.look.fovHint": "Her oyuncunun gözlerinden çizilen konilerin yatay görüş alanı; 0 yalnızca bakış çizgisini çizer.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "Oyuncular nereye bakıyor",
   "units.look.conesTitle": "Her oyuncunun gözlerinden bakış açıları boyunca bir görüş konisi (takım görüntüleyicide bakış yönü açıkken)",
   "units.look.needsTeam": "Bunları görmek için takım görüntüleyicide “Bakış yönünü göster”i açın.",

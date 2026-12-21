@@ -70,6 +70,8 @@
   "units.look.fov": "Širina vidnog čunja",
   "units.look.fovLine": "Samo linija",
   "units.look.fovHint": "Vodoravno vidno polje čunjeva iz očiju svakog igrača; 0 crta samo liniju pogleda.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "Kuda igrači gledaju",
   "units.look.conesTitle": "Vidni čunj iz očiju svakog igrača duž njegovih uglova pogleda (kad je u prikazu tima uključen smjer pogleda)",
   "units.look.needsTeam": "Uključi „Prikaži smjer pogleda“ u prikazu tima da ih vidiš.",

@@ -70,6 +70,8 @@
   "units.look.fov": "Ширина конуса обзора",
   "units.look.fovLine": "Только линия",
   "units.look.fovHint": "Горизонтальное поле зрения конусов, исходящих из глаз каждого игрока; при 0 рисуется только линия взгляда.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "Куда смотрят игроки",
   "units.look.conesTitle": "Конус обзора из глаз каждого игрока по направлению его взгляда (при включённом направлении взгляда в просмотре команд)",
   "units.look.needsTeam": "Включите «Показывать направление взгляда» в просмотре команд, чтобы их увидеть.",

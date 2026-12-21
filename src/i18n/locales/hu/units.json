@@ -70,6 +70,8 @@
   "units.look.fov": "Látókúp szélessége",
   "units.look.fovLine": "Csak vonal",
   "units.look.fovHint": "Az egyes játékosok szeméből rajzolt kúpok vízszintes látószöge; 0 esetén csak a nézési vonal látszik.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "Hová néznek a játékosok",
   "units.look.conesTitle": "Látókúp minden játékos szeméből a nézési szögei irányában (ha a csapatnézőben be van kapcsolva a nézési irány)",
   "units.look.needsTeam": "A megjelenítésükhöz kapcsold be a csapatnézőben a „Nézési irány megjelenítése” lehetőséget.",

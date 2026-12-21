@@ -70,6 +70,8 @@
   "units.look.fov": "視界コーンの幅",
   "units.look.fovLine": "線のみ",
   "units.look.fovHint": "各プレイヤーの目から描くコーンの水平視野角。0 にすると視線だけを描きます。",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "プレイヤーの視線",
   "units.look.conesTitle": "各プレイヤーの目から視線の角度に沿って描く視界コーン（チームビューアーの視線方向がオンのとき）",
   "units.look.needsTeam": "表示するには、チームビューアーで「視線方向を表示」をオンにしてください。",

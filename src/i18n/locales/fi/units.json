@@ -70,6 +70,8 @@
   "units.look.fov": "Näkökartion leveys",
   "units.look.fovLine": "Vain viiva",
   "units.look.fovHint": "Kunkin pelaajan silmistä piirrettyjen kartioiden vaakasuora näkökenttä; 0 piirtää vain katselinjan.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "Mihin pelaajat katsovat",
   "units.look.conesTitle": "Näkökartio kunkin pelaajan silmistä katsekulmien suuntaan (kun joukkuenäkymän katsesuunta on päällä)",
   "units.look.needsTeam": "Ota joukkuenäkymässä käyttöön 'Näytä katsesuunta', niin ne näkyvät.",

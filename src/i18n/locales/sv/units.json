@@ -70,6 +70,8 @@
   "units.look.fov": "Synkonens bredd",
   "units.look.fovLine": "Bara linjen",
   "units.look.fovHint": "Horisontellt synfält för konerna som ritas från varje spelares ögon; 0 ritar bara siktlinjen.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "Var spelarna tittar",
   "units.look.conesTitle": "En synkon från varje spelares ögon längs blickriktningen (med lagvisarens blickriktning påslagen)",
   "units.look.needsTeam": "Slå på ”Visa blickriktning” i lagvisaren för att se dem.",

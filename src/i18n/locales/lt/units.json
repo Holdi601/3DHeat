@@ -70,6 +70,8 @@
   "units.look.fov": "Matymo kūgio plotis",
   "units.look.fovLine": "Tik linija",
   "units.look.fovHint": "Horizontalus kūgių, brėžiamų iš kiekvieno žaidėjo akių, matymo laukas; 0 brėžia tik matymo liniją.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "Kur žiūri žaidėjai",
   "units.look.conesTitle": "Matymo kūgis iš kiekvieno žaidėjo akių jo žvilgsnio kryptimi (kai komandų peržiūroje įjungta žiūrėjimo kryptis)",
   "units.look.needsTeam": "Kad juos matytumėte, komandų peržiūroje įjunkite „Rodyti žiūrėjimo kryptį“.",

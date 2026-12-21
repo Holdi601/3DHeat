@@ -70,6 +70,8 @@
   "units.look.fov": "Amplada del con de visió",
   "units.look.fovLine": "Només la línia",
   "units.look.fovHint": "Camp de visió horitzontal dels cons traçats des dels ulls de cada jugador; 0 només dibuixa la línia de visió.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "On miren els jugadors",
   "units.look.conesTitle": "Un con de visió des dels ulls de cada jugador segons els seus angles de visió (amb la direcció de la mirada activada al visor d'equips)",
   "units.look.needsTeam": "Activa «Mostra la direcció de la mirada» al visor d'equips per veure'ls.",

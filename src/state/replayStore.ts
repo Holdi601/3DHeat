@@ -105,6 +105,8 @@ export interface DisplayAids {
   look: Scope;
   /** The view cone's horizontal field of view, degrees; 0: a line of sight only. */
   lookFov: number;
+  /** View cones at their full length with rims; off (the default, every game): a short fading outline near the unit. */
+  lookFull: boolean;
   /** A line along each turret's gun, where the data has turret angles. */
   aim: Scope;
   /** The recording player's own camera, as a camera with its view, where the data has it. */
@@ -130,6 +132,7 @@ export const DEFAULT_AIDS: DisplayAids = {
   engagementRange: 20000,
   look: 'all',
   lookFov: 90,
+  lookFull: false,
   aim: 'all',
   camera: true,
 };
@@ -329,6 +332,7 @@ export function readAids(v: unknown): DisplayAids {
     engagementRange: typeof a.engagementRange === 'number' && a.engagementRange > 0 ? Math.min(500000, a.engagementRange) : d.engagementRange,
     look: scopeOf(a.look, d.look),
     lookFov: typeof a.lookFov === 'number' && a.lookFov >= 0 ? Math.min(150, a.lookFov) : d.lookFov,
+    lookFull: a.lookFull === true,
     aim: scopeOf(a.aim, d.aim),
     camera: a.camera !== false,
   };

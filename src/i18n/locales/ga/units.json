@@ -70,6 +70,8 @@
   "units.look.fov": "Leithead an chóin amhairc",
   "units.look.fovLine": "Líne amháin",
   "units.look.fovHint": "Réimse amhairc cothrománach na gcón a tharraingítear ó shúile gach imreora; ní tharraingíonn 0 ach an líne radhairc.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "Cá bhfuil na himreoirí ag féachaint",
   "units.look.conesTitle": "Cón amhairc ó shúile gach imreora feadh a n-uillinneacha amhairc (le treo an amhairc ar siúl san amharcán foirne)",
   "units.look.needsTeam": "Cas air 'Taispeáin treo an amhairc' san amharcán foirne chun iad a fheiceáil.",

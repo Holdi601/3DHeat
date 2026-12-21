@@ -70,6 +70,8 @@
   "units.look.fov": "視錐寬度",
   "units.look.fovLine": "僅視線",
   "units.look.fovHint": "從每位玩家眼睛畫出的視錐的水平視野；0 只畫出視線。",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "玩家看向哪裡",
   "units.look.conesTitle": "從每位玩家眼睛沿其視角畫出的視錐（需在隊伍檢視器中開啟視線方向）",
   "units.look.needsTeam": "在隊伍檢視器中開啟「顯示視線方向」即可看到。",

@@ -26,7 +26,8 @@ import { unitsPerMetre } from '../ui/replay/replayData';
 import { unitShape } from '../ui/replay/objectType';
 import { useStore } from '../state/store';
 import { aimSoon, type AimNow } from '../figures/aim';
-import { cameraGlyph, cameraTracks, fovAt, personConeLength, viewCone, type LookFrame } from './lookAids';
+import { LIGHT_CONE_METRES, cameraGlyph, cameraTracks, fovAt, lightCone, personConeLength, viewCone, type LookFrame } from './lookAids';
+import { deadAt, deathsSoon } from '../data/deaths';
 import { pointAt, recordedColumns, slotsAt, withSlots } from '../ranges/recorded';
 import { detectRangeGame, type GameCatalogue } from '../ranges/catalog';
 import { gameSensors, sensorsFor, type SensorSpec } from '../ranges/sensors';
@@ -487,6 +488,7 @@ export class TacticalLayer {
     t: number,
     axesNow: () => { fwd: Vec3; up: Vec3; right: Vec3 },
     lines = false,
+    full = false,
   ): void {
     void i;
     const aspect = 16 / 9;
@@ -502,6 +504,9 @@ export class TacticalLayer {
       for (const [x, y] of cameraGlyph(fr, h, aspect, 1.6 * k, Math.max(12 * k, length))) this.line(x, y, CAMERA_COLOUR, 0.95);
       return;
     }
+    // The dead look nowhere: no cone, no gun line (every game).
+    const deaths = d.personId ? deathsSoon(d) : null;
+    if (deaths && deadAt(deaths, tr.person, t)) return;
     if (lines && aim && tr.row >= 0 && this.aimLines(tr, p, colour, k, aim, length, t, axesNow)) return;
     if (gun && aim && tr.row >= 0) {
       aim.at(tr.row, t, this.aimNow);
@@ -526,7 +531,13 @@ export class TacticalLayer {
     const level = Math.hypot(a.fwd[0], a.fwd[2]) > 1e-6;
     const up: Vec3 = level ? a.up : [0, 1, 0];
     const eye: Vec3 = [p[0], p[1] + 1.6 * k, p[2]];
-    const c = viewCone({ o: eye, fwd: a.fwd, up, right: a.right }, fov, aspect, personConeLength(length, k));
+    const fr: LookFrame = { o: eye, fwd: a.fwd, up, right: a.right };
+    if (!full) {
+      // Light by default: a short fading outline near the unit.
+      for (const [x, y] of lightCone(fr, fov, aspect, Math.max(1e-6, Math.min(length, LIGHT_CONE_METRES * k)))) this.line(x, y, colour, 0.5, 0);
+      return;
+    }
+    const c = viewCone(fr, fov, aspect, personConeLength(length, k));
     for (const [x, y] of c.edges) this.line(x, y, colour, 0.85, 0.35);
     for (const [x, y] of c.mid) this.line(x, y, colour, 0.25);
   }
@@ -744,7 +755,7 @@ export class TacticalLayer {
       }
 
       // ---- where it looks: the recorded camera, a turret's gun, a player's eyes
-      if (lookAids) this.look(d, tr, i, p, bright, k, cams, aim, lookOn && inScope(aids.look, tr), !!aim && inScope(aids.aim, tr), aids.camera, aids.lookFov, team.lookLength, t, axesNow, team.aimLines);
+      if (lookAids) this.look(d, tr, i, p, bright, k, cams, aim, lookOn && inScope(aids.look, tr), !!aim && inScope(aids.aim, tr), aids.camera, aids.lookFov, team.lookLength, t, axesNow, team.aimLines, aids.lookFull);
 
       const row = tr.row;
       if (row < 0 || !cols.any) continue;

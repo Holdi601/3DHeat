@@ -70,6 +70,8 @@
   "units.look.fov": "Synskeglens bredde",
   "units.look.fovLine": "Kun linje",
   "units.look.fovHint": "Vandret synsfelt for keglerne fra hver spillers øjne; 0 tegner kun sigtelinjen.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "Hvor spillerne kigger",
   "units.look.conesTitle": "En synskegle fra hver spillers øjne langs deres synsvinkler (når blikretning er slået til i holdvisningen)",
   "units.look.needsTeam": "Slå »Vis blikretning« til i holdvisningen for at se dem.",

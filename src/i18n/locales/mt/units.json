@@ -70,6 +70,8 @@
   "units.look.fov": "Wisa' tal-kon tal-ħarsa",
   "units.look.fovLine": "Linja biss",
   "units.look.fovHint": "Il-kamp viżiv orizzontali tal-koni mpinġija minn għajnejn kull plejer; 0 tpinġi biss il-linja tal-għajnejn.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "Fejn iħarsu l-plejers",
   "units.look.conesTitle": "Kon tal-ħarsa minn għajnejn kull plejer lejn fejn qed iħares (bid-direzzjoni tal-ħarsa mixgħula fil-viewer tat-timijiet)",
   "units.look.needsTeam": "Ixgħel “Uri d-direzzjoni tal-ħarsa” fil-viewer tat-timijiet biex tarahom.",

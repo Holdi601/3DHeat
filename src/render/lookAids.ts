@@ -47,6 +47,21 @@ export function personConeLength(length: number, unitsPerMetre: number): number 
   return Number.isFinite(length) && length > 0 ? Math.min(length, most) : most;
 }
 
+/** How far a light view cone reaches, metres: just enough to show the way someone looks, not across the room. */
+export const LIGHT_CONE_METRES = 2.5;
+
+/**
+ * A light view cone, the default for every game: the four edges from the eye only a short way out
+ * (`length`, `LIGHT_CONE_METRES` at most), with no rim and no line of sight - which way someone looks without a
+ * pyramid over the scene. The full cone (`viewCone`) is the viewer's choice (`DisplayAids.lookFull`).
+ */
+export function lightCone(f: LookFrame, fovH: number, aspect: number, length: number): [Vec3, Vec3][] {
+  if (!(fovH > 0)) return [[f.o, at(f, length, 0, 0)]];
+  const h = Math.tan((Math.min(170, fovH) * Math.PI) / 360);
+  const v = Math.tan((Math.min(170, verticalFov(fovH, aspect)) * Math.PI) / 360);
+  return [at(f, length, -h * length, v * length), at(f, length, h * length, v * length), at(f, length, h * length, -v * length), at(f, length, -h * length, -v * length)].map((c) => [f.o, c] as [Vec3, Vec3]);
+}
+
 /**
  * A view cone as line segments (pairs of points): from the eye to the four
  * corners of the view at `length`, the far rim, and a fainter rim halfway

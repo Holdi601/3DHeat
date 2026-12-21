@@ -70,6 +70,8 @@
   "units.look.fov": "Breite des Sichtkegels",
   "units.look.fovLine": "Nur Linie",
   "units.look.fovHint": "Horizontales Sichtfeld der Kegel, die von den Augen jedes Spielers ausgehen; 0 zeichnet nur die Sichtlinie.",
+  "units.look.full": "Volle Sichtkegel",
+  "units.look.fullTitle": "Den Sichtkegel jedes Spielers in der eingestellten Länge zeichnen, mit seinen Rändern. Aus: ein kurzer, blasser Umriss nahe am Spieler, und keiner für die Toten.",
   "units.look.cones": "Wohin Spieler schauen",
   "units.look.conesTitle": "Ein Sichtkegel von den Augen jedes Spielers entlang seiner Blickwinkel (wenn die Blickrichtung in der Team-Ansicht an ist)",
   "units.look.needsTeam": "Schalte in der Team-Ansicht „Blickrichtung zeigen“ ein, um sie zu sehen.",

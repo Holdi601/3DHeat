@@ -70,6 +70,8 @@
   "units.look.fov": "Breet vum Siichtkegel",
   "units.look.fovLine": "Nëmmen d’Linn",
   "units.look.fovHint": "Horizontaalt Siichtfeld vun de Kegelen, déi vun den Ae vun all Spiller aus gezeechent ginn; 0 zeechent nëmmen d’Siichtlinn.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "Wou d’Spiller hikucken",
   "units.look.conesTitle": "E Siichtkegel vun den Ae vun all Spiller aus laanscht seng Blécksénkelen (mat der Blécksrichtung an der Equipenusiicht un)",
   "units.look.needsTeam": "Maacht 'Blécksrichtung weisen' an der Equipenusiicht un, fir se ze gesinn.",

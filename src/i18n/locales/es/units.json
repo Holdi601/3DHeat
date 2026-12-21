@@ -70,6 +70,8 @@
   "units.look.fov": "Ancho del cono de visión",
   "units.look.fovLine": "Solo la línea",
   "units.look.fovHint": "Campo de visión horizontal de los conos trazados desde los ojos de cada jugador; 0 dibuja solo la línea de visión.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "Hacia dónde miran los jugadores",
   "units.look.conesTitle": "Un cono de visión desde los ojos de cada jugador según sus ángulos de visión (con la dirección de la mirada activada en el visor de equipos)",
   "units.look.needsTeam": "Activa «Mostrar la dirección de la mirada» en el visor de equipos para verlos.",

@@ -70,6 +70,8 @@
   "units.look.fov": "Širina stošca pogleda",
   "units.look.fovLine": "Samo linija",
   "units.look.fovHint": "Vodoravno vidno polje stožaca nacrtanih iz očiju svakog igrača; 0 crta samo liniju pogleda.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "Kamo igrači gledaju",
   "units.look.conesTitle": "Stožac pogleda iz očiju svakog igrača u smjeru njegovih kutova gledanja (uz uključen smjer pogleda u prikazu timova)",
   "units.look.needsTeam": "Uključi 'Prikaži smjer pogleda' u prikazu timova da se prikažu.",

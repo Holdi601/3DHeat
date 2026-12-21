@@ -70,6 +70,8 @@
   "units.look.fov": "Vaatekoonuse laius",
   "units.look.fovLine": "Ainult joon",
   "units.look.fovHint": "Iga mängija silmadest joonistatud koonuste horisontaalne vaateväli; 0 joonistab ainult vaatejoone.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "Kuhu mängijad vaatavad",
   "units.look.conesTitle": "Vaatekoonus iga mängija silmadest tema vaatenurkade suunas (kui võistkonnavaaturis on vaatesuund sees)",
   "units.look.needsTeam": "Nende nägemiseks lülita võistkonnavaaturis sisse „Näita vaatesuunda“.",

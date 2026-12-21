@@ -70,6 +70,8 @@
   "units.look.fov": "Ширина конуса огляду",
   "units.look.fovLine": "Лише лінія",
   "units.look.fovHint": "Горизонтальне поле зору конусів, що виходять з очей кожного гравця; 0 малює лише лінію погляду.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "Куди дивляться гравці",
   "units.look.conesTitle": "Конус огляду з очей кожного гравця в напрямку його погляду (коли в перегляді команд увімкнено напрямок погляду)",
   "units.look.needsTeam": "Щоб їх побачити, увімкніть «Показувати напрямок погляду» в перегляді команд.",

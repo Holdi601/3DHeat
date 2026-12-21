@@ -70,6 +70,8 @@
   "units.look.fov": "시야 원뿔 폭",
   "units.look.fovLine": "선만",
   "units.look.fovHint": "각 플레이어의 눈에서 그리는 원뿔의 수평 시야각입니다. 0이면 시선만 그립니다.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "플레이어가 보는 곳",
   "units.look.conesTitle": "각 플레이어의 눈에서 시선 각도를 따라 그리는 시야 원뿔 (팀 뷰어의 시선 방향이 켜져 있을 때)",
   "units.look.needsTeam": "보려면 팀 뷰어에서 '시선 방향 표시'를 켜세요.",

@@ -70,6 +70,8 @@
   "units.look.fov": "Gjerësia e konit të shikimit",
   "units.look.fovLine": "Vetëm vija",
   "units.look.fovHint": "Fusha horizontale e pamjes e koneve të vizatuara nga sytë e çdo lojtari; 0 vizaton vetëm vijën e shikimit.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "Ku shikojnë lojtarët",
   "units.look.conesTitle": "Një kon shikimi nga sytë e çdo lojtari sipas këndeve të shikimit (kur drejtimi i shikimit është i aktivizuar te Pamja e ekipeve)",
   "units.look.needsTeam": "Aktivizo „Shfaq drejtimin e shikimit“ te Pamja e ekipeve për t’i parë.",

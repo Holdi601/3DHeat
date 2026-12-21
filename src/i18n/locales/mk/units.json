@@ -70,6 +70,8 @@
   "units.look.fov": "Ширина на конусот на гледање",
   "units.look.fovLine": "Само линија",
   "units.look.fovHint": "Хоризонтално видно поле на конусите што излегуваат од очите на секој играч; 0 ја црта само линијата на видливост.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "Каде гледаат играчите",
   "units.look.conesTitle": "Конус на гледање од очите на секој играч по неговите агли на гледање (кога насоката на гледање е вклучена во прегледот на тимови)",
   "units.look.needsTeam": "Вклучете „Прикажи насока на гледање“ во прегледот на тимови за да ги видите.",

@@ -4010,6 +4010,8 @@
     "units.v.mil": "be bs ca cs da el et fi ga hr hu is it ja ko lb lt lv mt nl pt ro sk sl sq",
     "units.v.mils": "be bs ca cs da el et fi ga hr hu is it ja ko lb lt lv mt nl pt ro sk sl sq",
     "units.v.milMag": "be bs ca cs da el et fi ga hr hu is it ja ko lb lt lv mt nl pt ro sk sl sq",
+    "units.look.full": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
+    "units.look.fullTitle": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "units.figures.title": "ca",
     "units.roofs.title": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "units.roofs.open": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",

@@ -70,6 +70,8 @@
   "units.look.fov": "Πλάτος κώνου όρασης",
   "units.look.fovLine": "Μόνο γραμμή",
   "units.look.fovHint": "Οριζόντιο οπτικό πεδίο των κώνων από τα μάτια κάθε παίκτη· το 0 σχεδιάζει μόνο τη γραμμή όρασης.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "Πού κοιτάζουν οι παίκτες",
   "units.look.conesTitle": "Κώνος όρασης από τα μάτια κάθε παίκτη κατά τις γωνίες θέασής του (με ενεργή την κατεύθυνση βλέμματος στην προβολή ομάδων)",
   "units.look.needsTeam": "Ενεργοποιήστε την «Εμφάνιση κατεύθυνσης βλέμματος» στην προβολή ομάδων για να τους δείτε.",

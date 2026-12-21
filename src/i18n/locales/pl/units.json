@@ -70,6 +70,8 @@
   "units.look.fov": "Szerokość stożka widzenia",
   "units.look.fovLine": "Tylko linia",
   "units.look.fovHint": "Poziome pole widzenia stożków rysowanych z oczu każdego gracza; 0 rysuje tylko linię widzenia.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "Gdzie patrzą gracze",
   "units.look.conesTitle": "Stożek widzenia z oczu każdego gracza w kierunku jego spojrzenia (gdy w widoku drużyn włączony jest kierunek patrzenia)",
   "units.look.needsTeam": "Włącz „Pokaż kierunek patrzenia” w widoku drużyn, aby je zobaczyć.",

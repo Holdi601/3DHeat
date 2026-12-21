@@ -70,6 +70,8 @@
   "units.look.fov": "Bredde på synskjeglen",
   "units.look.fovLine": "Bare linje",
   "units.look.fovHint": "Vannrett synsfelt for kjeglene fra hver spillers øyne; 0 tegner bare siktlinjen.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "Hvor spillerne ser",
   "units.look.conesTitle": "En synskjegle fra hver spillers øyne i blikkretningen (med blikkretning slått på i lagvisningen)",
   "units.look.needsTeam": "Slå på «Vis blikkretning» i lagvisningen for å se dem.",

@@ -70,6 +70,8 @@
   "units.look.fov": "Шырыня конуса зроку",
   "units.look.fovLine": "Толькі лінія",
   "units.look.fovHint": "Гарызантальнае поле зроку конусаў ад вачэй кожнага гульца; 0 малюе толькі лінію погляду.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "Куды глядзяць гульцы",
   "units.look.conesTitle": "Конус зроку ад вачэй кожнага гульца па яго вуглах погляду (калі ў праглядзе каманд уключаны кірунак погляду)",
   "units.look.needsTeam": "Уключыце «Паказваць кірунак погляду» ў праглядзе каманд, каб іх убачыць.",

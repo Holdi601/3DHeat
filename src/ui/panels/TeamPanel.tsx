@@ -24,6 +24,7 @@ import { lineUpSides, saveTeamSides, sideCheckOf, teamSidesSaved, withTeamSides 
 export function TeamPanel() {
   useUnits();
   const lookFov = useReplayStore((s) => s.aids.lookFov);
+  const lookFull = useReplayStore((s) => s.aids.lookFull);
   const team = useStore((s) => s.team);
   const patchTeam = useStore((s) => s.patchTeam);
   const hasSessions = useStore((s) => Boolean(s.dataset?.sessionId));
@@ -102,6 +103,14 @@ export function TeamPanel() {
           onChange={(v) => useReplayStore.getState().setAids({ lookFov: v })}
           format={(v) => (v === 0 ? t('units.look.fovLine') : t('replay.unit.deg', { v: num(v, 0) }))}
           hint={t('units.look.fovHint')}
+        />
+      )}
+      {team.showLookDirection && (
+        <Check
+          label={t('units.look.full')}
+          checked={lookFull}
+          onChange={(v) => useReplayStore.getState().setAids({ lookFull: v })}
+          title={t('units.look.fullTitle')}
         />
       )}
       <Slider

@@ -70,6 +70,8 @@
   "units.look.fov": "Šířka zorného kužele",
   "units.look.fovLine": "Jen čára",
   "units.look.fovHint": "Vodorovné zorné pole kuželů vycházejících z očí každého hráče; 0 kreslí jen linii pohledu.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "Kam se hráči dívají",
   "units.look.conesTitle": "Zorný kužel z očí každého hráče podle jeho úhlů pohledu (při zapnutém směru pohledu v týmovém zobrazení)",
   "units.look.needsTeam": "Abyste je viděli, zapněte v týmovém zobrazení „Zobrazit směr pohledu“.",

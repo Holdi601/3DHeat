@@ -70,6 +70,8 @@
   "units.look.fov": "View cone width",
   "units.look.fovLine": "Line only",
   "units.look.fovHint": "Horizontal field of view of the cones drawn from each player's eyes; 0 draws only the line of sight.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "Where players look",
   "units.look.conesTitle": "A view cone from each player's eyes along their view angles (with the team panel's look direction on)",
   "units.look.needsTeam": "Turn on 'Show look direction' in the team panel to see them.",

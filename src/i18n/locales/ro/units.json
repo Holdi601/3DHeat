@@ -70,6 +70,8 @@
   "units.look.fov": "Lățimea conului de vedere",
   "units.look.fovLine": "Doar linia",
   "units.look.fovHint": "Câmpul vizual orizontal al conurilor desenate din ochii fiecărui jucător; 0 desenează doar linia de vizibilitate.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "Unde privesc jucătorii",
   "units.look.conesTitle": "Un con de vedere din ochii fiecărui jucător, pe direcția privirii (cu direcția privirii activată în vizualizarea pe echipe)",
   "units.look.needsTeam": "Activați „Arată direcția privirii” în vizualizarea pe echipe pentru a le vedea.",

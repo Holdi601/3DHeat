@@ -70,6 +70,8 @@
   "units.look.fov": "Skata konusa platums",
   "units.look.fovLine": "Tikai līnija",
   "units.look.fovHint": "Konusu, kas zīmēti no katra spēlētāja acīm, horizontālais redzes lauks; 0 zīmē tikai redzamības līniju.",
+  "units.look.full": "Full view cones",
+  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
   "units.look.cones": "Kurp skatās spēlētāji",
   "units.look.conesTitle": "Skata konuss no katra spēlētāja acīm viņa skata virzienā (kad komandu skatā ieslēgts skata virziens)",
   "units.look.needsTeam": "Lai tos redzētu, komandu skatā ieslēdziet „Rādīt skata virzienu“.",
