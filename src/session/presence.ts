@@ -387,14 +387,23 @@ export function pointerTarget(engine: Engine, cssX: number, cssY: number): V3 | 
   return p ? { x: p.x, y: p.y, z: p.z } : null;
 }
 
-/** The world point under a canvas position: the level's surface, else the ground plane y = 0. */
+/** The world point under a canvas position: the level's surface, else the floor of the action (`floorHit`). */
 export function pointUnder(engine: Engine, cssX: number, cssY: number): V3 | null {
   const ray = engine.boardRay(cssX, cssY);
   if (!ray) return null;
   const hit = engine.inspector.surfaceHit(ray);
   if (hit) return { x: hit.x, y: hit.y, z: hit.z };
+  return floorHit(ray, engine.floorY());
+}
+
+/**
+ * Where a ray meets the floor of a recording shown without its level, as the shared pointer does (`Engine.pointAt`).
+ * At zero, a stroke meant for a unit's feet landed 25 m over them, or nowhere from a camera under zero (a Squad
+ * recording, 2026-12: the pen did nothing).
+ */
+export function floorHit(ray: { origin: V3; dir: V3 }, floor: number): V3 | null {
   if (Math.abs(ray.dir.y) < 1e-6) return null;
-  const t = -ray.origin.y / ray.dir.y;
+  const t = (floor - ray.origin.y) / ray.dir.y;
   if (!(t > 0) || !Number.isFinite(t)) return null;
-  return { x: ray.origin.x + ray.dir.x * t, y: 0, z: ray.origin.z + ray.dir.z * t };
+  return { x: ray.origin.x + ray.dir.x * t, y: floor, z: ray.origin.z + ray.dir.z * t };
 }

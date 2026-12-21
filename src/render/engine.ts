@@ -1844,12 +1844,17 @@ export class Engine {
     if (surf) best = Math.hypot(surf.x - o.x, surf.y - o.y, surf.z - o.z);
     best = Math.min(best, this.figureDistance(ray, cssX, cssY));
     if (best === Infinity) {
-      const floor = this.dataset && this.cameraWorld === 'data' ? actionBounds(this.dataset).minY : 0;
+      const floor = this.floorY();
       const t = Math.abs(d.y) > 1e-9 ? (floor - o.y) / d.y : -1;
       if (t > 0) best = t;
     }
     if (!Number.isFinite(best)) return null;
     return { x: o.x + d.x * best, y: o.y + d.y * best, z: o.z + d.z * best };
+  }
+
+  /** The floor of the action, for what points at nothing: the lowest the data was where it was fought; zero without data. */
+  floorY(): number {
+    return this.dataset && this.cameraWorld === 'data' ? actionBounds(this.dataset).minY : 0;
   }
 
   /** How far along a ray the nearest unit's figure is (Infinity for none). */
