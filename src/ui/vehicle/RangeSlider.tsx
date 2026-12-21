@@ -4,6 +4,9 @@ import { t } from '../../i18n';
 import { Check } from '../controls';
 import { endsOf, moveGrip, rangeFrom, stepOf, type Grip } from './rangeMath';
 
+/** The least time between two filters handed on while dragging, ms. */
+const SEND_MS = 60;
+
 /**
  * A number filter as one slider with two handles over a small histogram of the vehicle's hits. Either handle moves
  * its end, the bar between them moves both together; both ends can be typed. `onChange` is called while a handle is
@@ -27,12 +30,19 @@ export function RangeSlider({ label, title, unit, scale = 1, digits = 0, span, v
   const track = useRef<HTMLDivElement>(null);
   const drag = useRef<{ grip: Grip; x: number; from: [number, number] } | null>(null);
   const [typed, setTyped] = useState<{ end: 0 | 1; text: string } | null>(null);
+  const { lo, hi } = span;
+  /** The ends under the hand: shown at once, handed on a few times a second (each hand-on draws the whole panel). */
+  const [held, setHeld] = useState<[number, number] | null>(null);
+  const sent = useRef(0);
+  const later = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [a, b] = held ?? endsOf(value, lo, hi);
   // Taken away while held (another vehicle): the hold ends with it.
   const hold = useRef(onHold);
   hold.current = onHold;
-  useEffect(() => () => void (drag.current && hold.current?.(false)), []);
-  const { lo, hi } = span;
-  const [a, b] = endsOf(value, lo, hi);
+  useEffect(() => () => {
+    if (later.current) clearTimeout(later.current);
+    if (drag.current) hold.current?.(false);
+  }, []);
   const step = stepOf(lo, hi);
   const at = (v: number) => (hi > lo ? ((v - lo) / (hi - lo)) * 100 : 0);
   const most = Math.max(1, ...span.bins);
@@ -50,11 +60,25 @@ export function RangeSlider({ label, title, unit, scale = 1, digits = 0, span, v
     const d = drag.current, width = track.current?.clientWidth ?? 0;
     if (!d || !width) return;
     const [x, y] = moveGrip(d.grip, d.from, ((e.clientX - d.x) / width) * (hi - lo), lo, hi, step);
-    if (x !== a || y !== b) onChange(rangeFrom(x, y, lo, hi));
+    if (x === a && y === b) return;
+    setHeld([x, y]);
+    if (later.current) clearTimeout(later.current);
+    const send = () => {
+      later.current = null;
+      sent.current = performance.now();
+      onChange(rangeFrom(x, y, lo, hi));
+    };
+    const wait = SEND_MS - (performance.now() - sent.current);
+    if (wait <= 0) send();
+    else later.current = setTimeout(send, wait);
   };
   const up = () => {
     if (!drag.current) return;
     drag.current = null;
+    if (later.current) clearTimeout(later.current);
+    later.current = null;
+    if (held) onChange(rangeFrom(held[0], held[1], lo, hi));
+    setHeld(null);
     onHold?.(false);
   };
   const key = (grip: Grip) => (e: React.KeyboardEvent) => {

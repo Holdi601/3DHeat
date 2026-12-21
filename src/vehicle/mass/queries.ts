@@ -9,7 +9,7 @@
 import type { HitStore, PlateGeometry, PlateHits } from './store';
 import { compileFilter, histogram, plateColours, plateStats, rateOver, sourceName, spansOf, topBy, twoProportion, victimsOf, type Grouping, type HitFilter, type PlateMetric, type PlateStat, type TopRow } from './analyze';
 import type { Compare, Facets, HitDetail, HitRows, HitWorkerRequest, ViewRequest, ViewResult } from './hitWorker';
-import { CHANNELS, CH_DAMAGE, CH_DAMAGED, CH_HITS, CH_KNOWN, CH_LETHAL, CH_THROUGH, edgeFor, meshOf, MOST_TRIANGLES, nearHits, scaleOf, splat, surfaceOf, valuesOf, type HeatHits, type HeatSurface } from './heat';
+import { CHANNELS, CH_DAMAGE, CH_DAMAGED, CH_HITS, CH_KNOWN, CH_LETHAL, CH_THROUGH, channelsOf, edgeFor, meshOf, MOST_TRIANGLES, nearHits, planOf, scaleOf, splat, splatPlan, surfaceOf, valuesOf, type HeatHits, type HeatPlan, type HeatSurface } from './heat';
 import { armourKnown, EFFECT_BIT, EFFECTS, FLAG_DIR, FLAG_DIST, FLAG_LOCAL, FLAG_POSE, FLAG_WON, FLAG_RESULT_KNOWN, FLAG2_DAMAGE, FLAG2_DIR_DERIVED, FLAG2_LOCAL_EST, FLAG2_RESULT_DERIVED, distOf, localScale, NONE16, RESULTS } from './types';
 
 /** How many hits hold each code: per column the facets list (`countsOf` here, the core's in the app). */
@@ -152,12 +152,12 @@ export interface PlateSet {
 }
 
 
-/** The kept rows' hits that lie on a plate, as the heat takes them (`heat.ts` channels). */
-function heatHits(store: HitStore, ps: PlateSet, rows: Uint32Array, keep: (i: number) => boolean): HeatHits {
+/** The vehicle's hits that lie on a plate, as the heat takes them (`heat.ts` channels), and their places among its rows. */
+function heatHits(store: HitStore, ps: PlateSet, rows: Uint32Array): HeatHits & { js: Uint32Array } {
   const js: number[] = [];
-  for (let j = 0; j < rows.length; j++) if (ps.ph.plate[j] >= 0 && Number.isFinite(ps.ph.point[j * 3]) && keep(rows[j])) js.push(j);
+  for (let j = 0; j < rows.length; j++) if (ps.ph.plate[j] >= 0 && Number.isFinite(ps.ph.point[j * 3])) js.push(j);
   const n = js.length;
-  const out: HeatHits = { n, p: new Float32Array(n * 3), nrm: new Float32Array(n * 3), w: new Float32Array(n * CHANNELS) };
+  const out = { n, js: Uint32Array.from(js), p: new Float32Array(n * 3), nrm: new Float32Array(n * 3), w: new Float32Array(n * CHANNELS) };
   const c = store.cols;
   for (let k = 0; k < n; k++) {
     const j = js[k];
@@ -179,36 +179,62 @@ function heatHits(store: HitStore, ps: PlateSet, rows: Uint32Array, keep: (i: nu
   return out;
 }
 
-/** The surface heat of the view (`ViewRequest.heat`): its mesh and its legend. */
+/** Only the hits with `keep` set, as a set of their own (a surface too large for a plan). */
+function onlyKept(h: HeatHits, keep: Uint8Array): HeatHits {
+  const at: number[] = [];
+  for (let k = 0; k < h.n; k++) if (keep[k]) at.push(k);
+  const out: HeatHits = { n: at.length, p: new Float32Array(at.length * 3), nrm: new Float32Array(at.length * 3), w: new Float32Array(at.length * CHANNELS) };
+  at.forEach((k, q) => {
+    out.p.set(h.p.subarray(k * 3, k * 3 + 3), q * 3);
+    out.nrm.set(h.nrm.subarray(k * 3, k * 3 + 3), q * 3);
+    out.w.set(h.w.subarray(k * CHANNELS, (k + 1) * CHANNELS), q * CHANNELS);
+  });
+  return out;
+}
+
+/** The surface cut for a vehicle's hits and where each hit goes on it (null: too many places to keep). */
+interface Cut {
+  s: HeatSurface;
+  plan: HeatPlan | null;
+}
+
 /**
  * The surface cut for the vehicle's hits, whatever the filters: a filter dragged paints the same triangles anew
  * instead of cutting them again, and the surface does not change under the heat. The last few of each model.
  */
-const cuts = new WeakMap<PlateHits, Map<string, HeatSurface>>();
-function cutFor(store: HitStore, ps: PlateSet, rows: Uint32Array, radius: number, most: number): HeatSurface {
+const cuts = new WeakMap<PlateHits, { hits: ReturnType<typeof heatHits>; cuts: Map<string, Cut> }>();
+function cutFor(store: HitStore, ps: PlateSet, rows: Uint32Array, radius: number, most: number): Cut & { hits: ReturnType<typeof heatHits> } {
   let m = cuts.get(ps.ph);
-  if (!m) cuts.set(ps.ph, (m = new Map()));
+  if (!m) cuts.set(ps.ph, (m = { hits: heatHits(store, ps, rows), cuts: new Map() }));
   const key = `${radius.toFixed(4)}|${most}`;
-  let s = m.get(key);
-  if (!s) {
-    if (m.size > 3) m.clear();
+  let cut = m.cuts.get(key);
+  if (!cut) {
+    // Two radii at most: the fine and the coarse cut of the one shown, and of the one before.
+    if (m.cuts.size > 3) m.cuts.clear();
     // Fine only where the hits reach (three radii), coarse where the surface stays bare.
-    s = surfaceOf(ps.plates!, edgeFor(radius), 14, nearHits([heatHits(store, ps, rows, () => true)], radius * 3), most);
-    m.set(key, s);
+    const s = surfaceOf(ps.plates!, edgeFor(radius), 14, nearHits([m.hits], radius * 3), most);
+    m.cuts.set(key, (cut = { s, plan: planOf(s, m.hits, radius) }));
   }
-  return s;
+  return { ...cut, hits: m.hits };
 }
 
+/** The surface heat of the view (`ViewRequest.heat`): its mesh and its legend. */
 function heatOf(store: HitStore, q: ViewRequest, ps: PlateSet, rows: Uint32Array, keep: (i: number) => boolean): ViewResult['heat'] {
   const h = q.heat;
   if (!h || !ps.plates?.length) return null;
   const radius = Math.max(0.005, Math.min(2, h.radius));
-  const a = heatHits(store, ps, rows, keep);
-  const b = h.b ? heatHits(store, ps, rows, compileFilter(store, h.b, { ph: ps.ph, at: ps.at })) : null;
-  const s = cutFor(store, ps, rows, radius, h.maxTriangles ?? MOST_TRIANGLES);
-  const A = splat(s, a, radius);
-  const B = b ? splat(s, b, radius) : null;
-  const bn = b?.n ?? 0;
+  const { s, plan, hits } = cutFor(store, ps, rows, radius, h.maxTriangles ?? MOST_TRIANGLES);
+  const channels = channelsOf(h.value);
+  const side = (test: (i: number) => boolean) => {
+    const on = new Uint8Array(hits.n);
+    for (let k = 0; k < hits.n; k++) on[k] = test(rows[hits.js[k]]) ? 1 : 0;
+    if (plan) return splatPlan(s, plan, hits, on, channels);
+    const some = onlyKept(hits, on);
+    return { ...splat(s, some, radius), n: some.n };
+  };
+  const A = side(keep);
+  const B = h.b ? side(compileFilter(store, h.b, { ph: ps.ph, at: ps.at })) : null;
+  const a = { n: A.n }, bn = B?.n ?? 0;
   const values = valuesOf(s.V, A.acc, B ? B.acc : null, h.value, radius, q.minHits, { a: a.n - A.off, b: bn - (B?.off ?? 0) });
   const diverging = !!B;
   const scale = scaleOf(values, diverging, h.value);
@@ -254,7 +280,7 @@ export function view(store: HitStore, q: ViewRequest, set: PlateSet | undefined)
     const i = rows[j];
     const ak = armourKnown(c, i);
     if (ak) armour++;
-    if (c.calibre[i]) cal.set(c.calibre[i], (cal.get(c.calibre[i]) ?? 0) + 1);
+    if (!q.draft && c.calibre[i]) cal.set(c.calibre[i], (cal.get(c.calibre[i]) ?? 0) + 1);
     if (!keep(i)) continue;
     kept++;
     keptRows.push(j);
@@ -276,7 +302,9 @@ export function view(store: HitStore, q: ViewRequest, set: PlateSet | undefined)
   let stats: PlateStat[] | null = null;
   let colours: ViewResult['colours'] = null;
   let compare: ViewResult['compare'] = null;
-  if (ps) {
+  // A slider held over the heat: the plates' numbers and colours wait until it is let go.
+  const heatOnly = !!q.draft && !!q.heat;
+  if (ps && !heatOnly) {
     stats = plateStats(store, ps.ph, ps.count, keep);
     let diff: number[] | null = null;
     if (q.compare) {

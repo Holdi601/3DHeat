@@ -151,8 +151,10 @@ export function surfaceOf(plates: readonly { tris: Float32Array }[], edge: numbe
     const mids = new Map<number, number>();
     const V = () => pos.length / 3;
     const key = (a: number, b: number) => (a < b ? a * 4194304 + b : b * 4194304 + a);
-    let any = false;
-    if (tri.length / 3 >= most) break;
+    const room = most - tri.length / 3;
+    if (room <= 0) break;
+    /** The edges too long, with how many triangles halving each adds (one a side of it). */
+    const long = new Map<number, { a: number; b: number; len: number; adds: number }>();
     for (let t = 0; t < tri.length; t += 3) {
       if (near) {
         let ax = Infinity, ay = Infinity, az = Infinity, bx = -Infinity, by = -Infinity, bz = -Infinity;
@@ -166,17 +168,28 @@ export function surfaceOf(plates: readonly { tris: Float32Array }[], edge: numbe
       }
       for (let k = 0; k < 3; k++) {
         const a = tri[t + k], b = tri[t + ((k + 1) % 3)];
-        if (len2(a, b) <= e2) continue;
+        const len = len2(a, b);
+        if (len <= e2) continue;
         const kk = key(a, b);
-        if (mids.has(kk)) continue;
-        const m = V();
-        pos.push((pos[a * 3] + pos[b * 3]) / 2, (pos[a * 3 + 1] + pos[b * 3 + 1]) / 2, (pos[a * 3 + 2] + pos[b * 3 + 2]) / 2);
-        nrm.push(nrm[a * 3], nrm[a * 3 + 1], nrm[a * 3 + 2]);
-        mids.set(kk, m);
-        any = true;
+        const had = long.get(kk);
+        if (had) had.adds++;
+        else long.set(kk, { a, b, len, adds: 1 });
       }
     }
-    if (!any) break;
+    let adds = 0;
+    for (const x of long.values()) adds += x.adds;
+    // Over the budget: the longest of them only, so what the budget allows goes evenly over the surface.
+    const last = adds > room;
+    const picked: Iterable<[number, { a: number; b: number; adds: number }]> = last ? [...long].sort((x, y) => y[1].len - x[1].len) : long;
+    let left = room;
+    for (const [kk, { a, b, adds: n }] of picked) {
+      if (n > left) break;
+      left -= n;
+      mids.set(kk, V());
+      pos.push((pos[a * 3] + pos[b * 3]) / 2, (pos[a * 3 + 1] + pos[b * 3 + 1]) / 2, (pos[a * 3 + 2] + pos[b * 3 + 2]) / 2);
+      nrm.push(nrm[a * 3], nrm[a * 3 + 1], nrm[a * 3 + 2]);
+    }
+    if (!mids.size) break;
     const next: number[] = [];
     const nextPlate: number[] = [];
     const add = (a: number, b: number, c: number, p: number) => {
@@ -217,6 +230,7 @@ export function surfaceOf(plates: readonly { tris: Float32Array }[], edge: numbe
     }
     tri = next;
     plateOf = nextPlate;
+    if (last) break;
   }
   let longest = 0;
   for (let t = 0; t < tri.length; t += 3) for (let k = 0; k < 3; k++) longest = Math.max(longest, len2(tri[t + k], tri[t + ((k + 1) % 3)]));
@@ -291,22 +305,22 @@ function facing(x: number, y: number, z: number): number {
   return z >= 0 ? 4 : 5;
 }
 
-/**
- * Per corner and channel, the hits' heat: CHANNELS x V, channel-major. `sigma` is the Gaussian's radius, m.
- * Hits off the surface (further than four radii from it, or without a point) are counted in `off`.
- */
-export function splat(s: HeatSurface, hits: HeatHits, sigma: number): { acc: Float32Array; off: number } {
-  const V = s.V;
-  const acc = new Float32Array(CHANNELS * V);
-  if (!hits.n || !V) return { acc, off: hits.n };
-  // The bins: half a radius a side, one per facing.
-  const bin = sigma / 2;
+/** Hits gathered in bins of half a radius a side, one per facing: each bin's centre and mean normal. */
+interface HeatBins {
+  bin: Int32Array;
+  bins: number;
+  c: Float32Array;
+  /** The mean normal, 0 0 0 where its hits have none. */
+  nrm: Float32Array;
+  off: number;
+}
+
+function binsOf(s: HeatSurface, hits: HeatHits, sigma: number): HeatBins {
+  const size = sigma / 2, pad = 4 * sigma;
   const keyOf = new Map<number, number>();
-  const sumP: number[] = [];
-  const sumN: number[] = [];
-  const sumW: number[] = [];
+  const sumP: number[] = [], sumN: number[] = [], count: number[] = [];
+  const bin = new Int32Array(hits.n).fill(-1);
   let off = 0;
-  const pad = 4 * sigma;
   for (let i = 0; i < hits.n; i++) {
     const x = hits.p[i * 3], y = hits.p[i * 3 + 1], z = hits.p[i * 3 + 2];
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z) || x < s.min[0] - pad || x > s.max[0] + pad || y < s.min[1] - pad || y > s.max[1] + pad || z < s.min[2] - pad || z > s.max[2] + pad) {
@@ -315,15 +329,17 @@ export function splat(s: HeatSurface, hits: HeatHits, sigma: number): { acc: Flo
     }
     const nx = hits.nrm[i * 3], ny = hits.nrm[i * 3 + 1], nz = hits.nrm[i * 3 + 2];
     const f = Number.isFinite(nx) ? facing(nx, ny, nz) : 6;
-    const k = ((Math.floor((x - s.min[0] + pad) / bin) * 4096 + Math.floor((y - s.min[1] + pad) / bin)) * 4096 + Math.floor((z - s.min[2] + pad) / bin)) * 8 + f;
+    const k = ((Math.floor((x - s.min[0] + pad) / size) * 4096 + Math.floor((y - s.min[1] + pad) / size)) * 4096 + Math.floor((z - s.min[2] + pad) / size)) * 8 + f;
     let b = keyOf.get(k);
     if (b === undefined) {
-      b = sumP.length / 3;
+      b = count.length;
       keyOf.set(k, b);
       sumP.push(0, 0, 0);
       sumN.push(0, 0, 0);
-      for (let c = 0; c < CHANNELS; c++) sumW.push(0);
+      count.push(0);
     }
+    bin[i] = b;
+    count[b]++;
     sumP[b * 3] += x;
     sumP[b * 3 + 1] += y;
     sumP[b * 3 + 2] += z;
@@ -332,51 +348,136 @@ export function splat(s: HeatSurface, hits: HeatHits, sigma: number): { acc: Flo
       sumN[b * 3 + 1] += ny;
       sumN[b * 3 + 2] += nz;
     }
-    for (let c = 0; c < CHANNELS; c++) sumW[b * CHANNELS + c] += hits.w[i * CHANNELS + c];
   }
-  const B = sumP.length / 3;
-  const reach = 3 * sigma;
-  const g = cornerGrid(s, reach);
-  const inv = 1 / (2 * sigma * sigma);
-  const norm = 1 / (2 * Math.PI * sigma * sigma);
-  const r2 = reach * reach;
-  for (let b = 0; b < B; b++) {
-    // The bin's centre: the mean of its hits' points (the hits channel is 1 a hit).
-    const n = sumW[b * CHANNELS + CH_HITS];
-    if (n <= 0) continue;
-    const cx = sumP[b * 3] / n, cy = sumP[b * 3 + 1] / n, cz = sumP[b * 3 + 2] / n;
-    let bx = sumN[b * 3], by = sumN[b * 3 + 1], bz = sumN[b * 3 + 2];
-    const bl = Math.hypot(bx, by, bz);
-    const hasN = bl > 1e-6;
-    if (hasN) {
-      bx /= bl;
-      by /= bl;
-      bz /= bl;
+  const bins = count.length;
+  const c = new Float32Array(bins * 3), nrm = new Float32Array(bins * 3);
+  for (let b = 0; b < bins; b++) {
+    const l = Math.hypot(sumN[b * 3], sumN[b * 3 + 1], sumN[b * 3 + 2]);
+    for (let a = 0; a < 3; a++) {
+      c[b * 3 + a] = sumP[b * 3 + a] / count[b];
+      nrm[b * 3 + a] = l > 1e-6 ? sumN[b * 3 + a] / l : 0;
     }
-    const ix = Math.floor((cx - s.min[0]) / g.cell), iy = Math.floor((cy - s.min[1]) / g.cell), iz = Math.floor((cz - s.min[2]) / g.cell);
-    for (let gx = Math.max(0, ix - 1); gx <= Math.min(g.nx - 1, ix + 1); gx++)
-      for (let gy = Math.max(0, iy - 1); gy <= Math.min(g.ny - 1, iy + 1); gy++)
-        for (let gz = Math.max(0, iz - 1); gz <= Math.min(g.nz - 1, iz + 1); gz++) {
-          const cell = (gx * g.ny + gy) * g.nz + gz;
-          for (let q = g.start[cell], end = g.start[cell + 1]; q < end; q++) {
-            const v = g.ids[q];
-            const dx = s.pos[v * 3] - cx, dy = s.pos[v * 3 + 1] - cy, dz = s.pos[v * 3 + 2] - cz;
-            const d2 = dx * dx + dy * dy + dz * dz;
-            if (d2 > r2) continue;
-            let k = Math.exp(-d2 * inv) * norm;
-            if (hasN) {
-              const agree = s.nrm[v * 3] * bx + s.nrm[v * 3 + 1] * by + s.nrm[v * 3 + 2] * bz;
-              k *= agree <= 0 ? 0 : agree >= 0.5 ? 1 : agree * 2;
-              if (k === 0) continue;
-            }
-            for (let c = 0; c < CHANNELS; c++) {
-              const w = sumW[b * CHANNELS + c];
-              if (w) acc[c * V + v] += w * k;
-            }
-          }
-        }
   }
-  return { acc, off };
+  return { bin, bins, c, nrm, off };
+}
+
+/** The corners within three radii of a bin that face its way, each with its weight; false when `f` stopped it. */
+function eachCorner(s: HeatSurface, b: HeatBins, i: number, sigma: number, f: (v: number, w: number) => boolean): boolean {
+  const reach = 3 * sigma, r2 = reach * reach;
+  const g = cornerGrid(s, reach);
+  const inv = 1 / (2 * sigma * sigma), norm = 1 / (2 * Math.PI * sigma * sigma);
+  const cx = b.c[i * 3], cy = b.c[i * 3 + 1], cz = b.c[i * 3 + 2];
+  const bx = b.nrm[i * 3], by = b.nrm[i * 3 + 1], bz = b.nrm[i * 3 + 2];
+  const hasN = bx !== 0 || by !== 0 || bz !== 0;
+  const ix = Math.floor((cx - s.min[0]) / g.cell), iy = Math.floor((cy - s.min[1]) / g.cell), iz = Math.floor((cz - s.min[2]) / g.cell);
+  for (let gx = Math.max(0, ix - 1); gx <= Math.min(g.nx - 1, ix + 1); gx++)
+    for (let gy = Math.max(0, iy - 1); gy <= Math.min(g.ny - 1, iy + 1); gy++)
+      for (let gz = Math.max(0, iz - 1); gz <= Math.min(g.nz - 1, iz + 1); gz++) {
+        const cell = (gx * g.ny + gy) * g.nz + gz;
+        for (let q = g.start[cell], end = g.start[cell + 1]; q < end; q++) {
+          const v = g.ids[q];
+          const dx = s.pos[v * 3] - cx, dy = s.pos[v * 3 + 1] - cy, dz = s.pos[v * 3 + 2] - cz;
+          const d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 > r2) continue;
+          let k = Math.exp(-d2 * inv) * norm;
+          if (hasN) {
+            const agree = s.nrm[v * 3] * bx + s.nrm[v * 3 + 1] * by + s.nrm[v * 3 + 2] * bz;
+            if (agree <= 0) continue;
+            if (agree < 0.5) k *= agree * 2;
+          }
+          if (!f(v, k)) return false;
+        }
+      }
+  return true;
+}
+
+/**
+ * Per corner and channel, the hits' heat: CHANNELS x V, channel-major. `sigma` is the Gaussian's radius, m.
+ * Hits off the surface (further than four radii from it, or without a point) are counted in `off`.
+ */
+export function splat(s: HeatSurface, hits: HeatHits, sigma: number): { acc: Float32Array; off: number } {
+  const V = s.V;
+  const acc = new Float32Array(CHANNELS * V);
+  if (!hits.n || !V) return { acc, off: hits.n };
+  const b = binsOf(s, hits, sigma);
+  const sum = new Float64Array(b.bins * CHANNELS);
+  for (let i = 0; i < hits.n; i++) if (b.bin[i] >= 0) for (let c = 0; c < CHANNELS; c++) sum[b.bin[i] * CHANNELS + c] += hits.w[i * CHANNELS + c];
+  for (let i = 0; i < b.bins; i++)
+    eachCorner(s, b, i, sigma, (v, k) => {
+      for (let c = 0; c < CHANNELS; c++) {
+        const w = sum[i * CHANNELS + c];
+        if (w) acc[c * V + v] += w * k;
+      }
+      return true;
+    });
+  return { acc, off: b.off };
+}
+
+/**
+ * Where each of a vehicle's hits goes on its surface, worked out once: a filter then only adds up which hits count
+ * (`splatPlan`), so the heat follows a slider dragged over a hundred thousand hits. The bins' centres are those of
+ * all the hits, so a place does not wander while hits are filtered.
+ */
+export interface HeatPlan {
+  /** Per hit its bin; -1 off the surface. */
+  bin: Int32Array;
+  bins: number;
+  /** Per bin its corners and their weights (compressed rows). */
+  start: Uint32Array;
+  ids: Uint32Array;
+  k: Float32Array;
+}
+
+/** The plan's weights at most (8 bytes each); a surface and radius that need more go without a plan. */
+const MOST_WEIGHTS = 12_000_000;
+
+export function planOf(s: HeatSurface, hits: HeatHits, sigma: number): HeatPlan | null {
+  const b = binsOf(s, hits, sigma);
+  const start = new Uint32Array(b.bins + 1);
+  let ids = new Uint32Array(1 << 16), k = new Float32Array(1 << 16), n = 0;
+  for (let i = 0; i < b.bins; i++) {
+    const more = eachCorner(s, b, i, sigma, (v, w) => {
+      if (n === ids.length) {
+        const i2 = new Uint32Array(n * 2), k2 = new Float32Array(n * 2);
+        i2.set(ids);
+        k2.set(k);
+        ids = i2;
+        k = k2;
+      }
+      ids[n] = v;
+      k[n++] = w;
+      return n < MOST_WEIGHTS;
+    });
+    if (!more) return null;
+    start[i + 1] = n;
+  }
+  return { bin: b.bin, bins: b.bins, start, ids: ids.slice(0, n), k: k.slice(0, n) };
+}
+
+/** The channels a value is worked out from. */
+export function channelsOf(value: HeatValue): number[] {
+  return value === 'rate' ? [CH_KNOWN, CH_THROUGH] : [value === 'damage' ? CH_DAMAGE : value === 'through' ? CH_THROUGH : value === 'lethal' ? CH_LETHAL : CH_HITS];
+}
+
+/** `splat` of the plan's hits whose `keep` is set, for the channels asked; `n` of them kept, `off` of those off the surface. */
+export function splatPlan(s: HeatSurface, plan: HeatPlan, hits: HeatHits, keep: Uint8Array, channels: readonly number[]): { acc: Float32Array; off: number; n: number } {
+  const acc = new Float32Array(CHANNELS * s.V);
+  let n = 0, off = 0;
+  for (let i = 0; i < hits.n; i++) if (keep[i]) {
+    n++;
+    if (plan.bin[i] < 0) off++;
+  }
+  const sum = new Float64Array(plan.bins);
+  for (const c of channels) {
+    sum.fill(0);
+    for (let i = 0; i < hits.n; i++) if (keep[i] && plan.bin[i] >= 0) sum[plan.bin[i]] += hits.w[i * CHANNELS + c];
+    const at = c * s.V;
+    for (let b = 0; b < plan.bins; b++) {
+      const w = sum[b];
+      if (w) for (let q = plan.start[b], end = plan.start[b + 1]; q < end; q++) acc[at + plan.ids[q]] += w * plan.k[q];
+    }
+  }
+  return { acc, off, n };
 }
 
 export interface HeatLegend {
@@ -465,7 +566,7 @@ const LIGHT = [0.35 / 1.0, 0.85 / 1.0, 0.4 / 1.0].map((x, _, a) => x / Math.hypo
  * Plate borders are marked as edges (`markEdges`).
  */
 export function meshOf(s: HeatSurface, values: Float32Array, scale: { lo: number; hi: number }, diverging: boolean, lut: Uint8Array | null): Float32Array {
-  const out = new Float32Array(s.T * 3 * MESH_STRIDE);
+  const out = baseOf(s).slice();
   const colour = new Float32Array(s.V * 3);
   const span = scale.hi - scale.lo || 1;
   for (let v = 0; v < s.V; v++) {
@@ -496,14 +597,25 @@ export function meshOf(s: HeatSurface, values: Float32Array, scale: { lo: number
     colour[v * 3 + 2] = b * lit;
   }
   for (let t = 0; t < s.T * 3; t++) {
-    const v = s.tri[t];
-    const o = t * MESH_STRIDE;
-    out[o] = s.pos[v * 3];
-    out[o + 1] = s.pos[v * 3 + 1];
-    out[o + 2] = s.pos[v * 3 + 2];
+    const v = s.tri[t], o = t * MESH_STRIDE;
     out[o + 3] = colour[v * 3];
     out[o + 4] = colour[v * 3 + 1];
     out[o + 5] = colour[v * 3 + 2];
+  }
+  return out;
+}
+
+const bases = new WeakMap<HeatSurface, Float32Array>();
+/** The surface's mesh without its colours, made once a cut. */
+function baseOf(s: HeatSurface): Float32Array {
+  let out = bases.get(s);
+  if (out) return out;
+  out = new Float32Array(s.T * 3 * MESH_STRIDE);
+  for (let t = 0; t < s.T * 3; t++) {
+    const v = s.tri[t], o = t * MESH_STRIDE;
+    out[o] = s.pos[v * 3];
+    out[o + 1] = s.pos[v * 3 + 1];
+    out[o + 2] = s.pos[v * 3 + 2];
     out[o + 6] = 1;
     out[o + 7] = s.nrm[v * 3];
     out[o + 8] = s.nrm[v * 3 + 1];
@@ -513,5 +625,6 @@ export function meshOf(s: HeatSurface, values: Float32Array, scale: { lo: number
   // the colour; gloss, tint (0: its own colour) and the joints none.
   markEdges(out, s.T * 3);
   for (let t = 0; t < s.T * 3; t++) out[t * MESH_STRIDE + 7] = out[t * MESH_STRIDE + 8] = out[t * MESH_STRIDE + 9] = 0;
+  bases.set(s, out);
   return out;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CH_HITS, CH_KNOWN, CH_THROUGH, CHANNELS, edgeFor, meshOf, nearHits, platesArea, scaleOf, splat, surfaceOf, valuesOf, type HeatHits } from './heat';
+import { CH_HITS, CH_KNOWN, CH_THROUGH, CHANNELS, edgeFor, meshOf, nearHits, platesArea, scaleOf, splat, surfaceOf, valuesOf, type HeatHits, planOf, splatPlan } from './heat';
 import { MESH_STRIDE } from '../../figures/instances';
 
 /** A box of plates (one plate a face, two triangles each): x forward 0..4, y up 0..2, z right -1..1. */
@@ -122,6 +122,39 @@ describe('surface heat', () => {
     for (let v = 0; v < s.V; v++) total += acc[CH_HITS * s.V + v] * share[v];
     expect(total).toBeGreaterThan(2.8);
     expect(total).toBeLessThan(3.1);
+  });
+
+  it('a plan made once adds up any filter\'s hits as a splat of only them would', () => {
+    const s = surfaceOf(box(), 0.05);
+    const pts: number[][] = [], nrm: number[][] = [];
+    let seed = 7;
+    const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 400; i++) {
+      pts.push([R() * 4, 2, R() * 2 - 1]);
+      nrm.push([0, 1, 0]);
+    }
+    pts.push([40, 1, 0]);
+    nrm.push([1, 0, 0]);
+    const h = hitsAt(pts, nrm);
+    const plan = planOf(s, h, 0.1)!;
+    const all = new Uint8Array(h.n).fill(1);
+    const whole = splat(s, h, 0.1), planned = splatPlan(s, plan, h, all, [CH_HITS]);
+    expect(planned.n).toBe(401);
+    expect(planned.off).toBe(1);
+    for (let v = 0; v < s.V; v += 7) expect(planned.acc[CH_HITS * s.V + v]).toBeCloseTo(whole.acc[CH_HITS * s.V + v], 3);
+    // Half of them: half and the other half are the whole.
+    const a = all.map((_, i) => (i % 2 ? 1 : 0)), b = all.map((_, i) => (i % 2 ? 0 : 1));
+    const A = splatPlan(s, plan, h, a, [CH_HITS]), B = splatPlan(s, plan, h, b, [CH_HITS]);
+    expect(A.n + B.n).toBe(401);
+    for (let v = 0; v < s.V; v += 7) expect(A.acc[CH_HITS * s.V + v] + B.acc[CH_HITS * s.V + v]).toBeCloseTo(whole.acc[CH_HITS * s.V + v], 3);
+  });
+
+  it('never cuts more triangles than its budget, and stays closed at it', () => {
+    for (const most of [500, 3000]) {
+      const s = surfaceOf(box(), 0.03, 14, undefined, most);
+      expect(s.T).toBeLessThanOrEqual(most);
+      expect(s.T).toBeGreaterThan(most * 0.8);
+    }
   });
 
   it('counts hits far off the surface as off it', () => {

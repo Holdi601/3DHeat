@@ -10,13 +10,13 @@
  * All the counting is in the worker (`vehicle/mass`); this only shows it.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Section, Segmented, Select, Slider } from '../controls';
 import { TaskGroup } from '../shell/Shell';
 import { ChartView } from '../../charts/ChartView';
 import { localizeChart } from '../../charts/format';
 import type { ChartData, ChartEntity } from '../../charts/types';
-import { int, num, t } from '../../i18n';
+import { int, num, t, useLang } from '../../i18n';
 import { usePlateHover, useVehicleStore } from '../../state/vehicleStore';
 import { useRaceStore } from '../../state/raceStore';
 import { useStore } from '../../state/store';
@@ -59,7 +59,8 @@ function RangeBoxes({ label, value, onChange, step = 1, title }: { label: string
 }
 
 /** Chips for a value list: none ticked is every value. */
-function Chips({ label, items, picked, onChange, name = (k: string) => k, disabled }: { label: string; items: [string, number][]; picked: string[] | null | undefined; onChange: (v: string[] | null) => void; name?: (k: string) => string; disabled?: Set<string> }) {
+const Chips = memo(function Chips({ label, items, picked, onChange, name = (k: string) => k, disabled }: { label: string; items: [string, number][]; picked: string[] | null | undefined; onChange: (v: string[] | null) => void; name?: (k: string) => string; disabled?: Set<string> }) {
+  useLang();
   if (!items.length) return null;
   const on = new Set(picked ?? []);
   return (
@@ -92,12 +93,13 @@ function Chips({ label, items, picked, onChange, name = (k: string) => k, disabl
       </div>
     </div>
   );
-}
+}, sameData);
 
 const plainName = (k: string) => k;
 
 /** A picked value of a long list: a select with "any". */
-function Pick({ label, items, value, onChange, name = plainName }: { label: string; items: [string, number][]; value: string[] | null | undefined; onChange: (v: string[] | null) => void; name?: (k: string) => string }) {
+const Pick = memo(function Pick({ label, items, value, onChange, name = plainName }: { label: string; items: [string, number][]; value: string[] | null | undefined; onChange: (v: string[] | null) => void; name?: (k: string) => string }) {
+  useLang();
   // Made once a list: a re-render must not build hundreds of options again.
   const options = useMemo(() => items.slice(0, 400).map(([k, n]) => ({ value: k, label: `${name(k)} (${int(n)})` })), [items, name]);
   return (
@@ -109,6 +111,13 @@ function Pick({ label, items, value, onChange, name = plainName }: { label: stri
       onChange={(v) => onChange(v ? [v] : null)}
     />
   );
+}, sameData);
+
+/** The same but for its handlers (they read the state when used, and close over nothing that changes with a render). */
+function sameData(a: object, b: object): boolean {
+  const x = a as Record<string, unknown>, y = b as Record<string, unknown>;
+  for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) if (x[k] !== y[k] && !(typeof x[k] === 'function' && typeof y[k] === 'function')) return false;
+  return true;
 }
 
 function dateValue(ms: number | null): string {
@@ -555,8 +564,8 @@ export function HitMassPanel({ engine }: { engine?: Engine | null }) {
           <Select label={t('vhits.compare.by')} value={s.compare?.field ?? null} options={compareFields} allowEmpty onChange={setCompare} />
           {s.compare && (
             <>
-              <Chips label={t('vhits.compare.a')} items={compareValues(s.compare.field).map((k) => [k, 0] as [string, number])} picked={s.compare.a} onChange={(v) => patchHits({ compare: { ...s.compare!, a: v ?? [] } })} />
-              <Chips label={t('vhits.compare.b')} items={compareValues(s.compare.field).map((k) => [k, 0] as [string, number])} picked={s.compare.b} onChange={(v) => patchHits({ compare: { ...s.compare!, b: v ?? [] } })} />
+              <Chips label={t('vhits.compare.a')} items={compareValues(s.compare.field).map((k) => [k, 0] as [string, number])} picked={s.compare.a} onChange={(v) => patchHits({ compare: { ...useHitMass.getState().compare!, a: v ?? [] } })} />
+              <Chips label={t('vhits.compare.b')} items={compareValues(s.compare.field).map((k) => [k, 0] as [string, number])} picked={s.compare.b} onChange={(v) => patchHits({ compare: { ...useHitMass.getState().compare!, b: v ?? [] } })} />
               {r?.compare && <div className="hint">{t('vhits.compare.counts', { a: r.compare.aHits, b: r.compare.bHits })}</div>}
             </>
           )}
@@ -573,7 +582,7 @@ export function HitMassPanel({ engine }: { engine?: Engine | null }) {
             onChange={(split) => patchHits({ charts: s.charts.map((c) => (c.kind === 'rate' ? { ...c, split } : c)) })}
           />
           {r?.charts.map((c, k) => (
-            <ChartBox key={k} data={c} field={s.charts[k]?.field} onPick={s.charts[k] ? onChartPick(s.charts[k].field) : undefined} onField={(field) => patchHits({ charts: s.charts.map((x, i) => (i === k ? { ...x, field } : x)) })} />
+            <ChartBox key={k} data={c} field={s.charts[k]?.field} onPick={s.charts[k] ? onChartPick(s.charts[k].field) : undefined} onField={(field) => patchHits({ charts: useHitMass.getState().charts.map((x, i) => (i === k ? { ...x, field } : x)) })} />
           ))}
         </Section>
 
@@ -625,7 +634,8 @@ function PlayerField({ label, title, value, onChange }: { label: string; title: 
   );
 }
 
-function ChartBox({ data, field, onPick, onField }: { data: ChartData; field?: BinField; onPick?: (e: ChartEntity) => void; onField: (f: BinField) => void }) {
+const ChartBox = memo(function ChartBox({ data, field, onPick, onField }: { data: ChartData; field?: BinField; onPick?: (e: ChartEntity) => void; onField: (f: BinField) => void }) {
+  useLang();
   const shown = useMemo(() => localizeChart(structuredClone(data)), [data]);
   const mem = useRef(new Map<string, number>()).current;
   return (
@@ -634,9 +644,10 @@ function ChartBox({ data, field, onPick, onField }: { data: ChartData; field?: B
       {data.empty ? <div className="hint">{t('vhits.chart.empty')}</div> : <ChartView data={shown} width={300} height={170} colorMemory={mem} onPick={onPick ? (e) => onPick(e) : undefined} />}
     </div>
   );
-}
+}, sameData);
 
-function TopTable({ by, rows, onPick }: { by: string; rows: { key: string; hits: number; known: number; through: number; rate: number; ci: [number, number]; kills: number; fires: number; medianDist: number }[]; onPick: (k: string) => void }) {
+const TopTable = memo(function TopTable({ by, rows, onPick }: { by: string; rows: { key: string; hits: number; known: number; through: number; rate: number; ci: [number, number]; kills: number; fires: number; medianDist: number }[]; onPick: (k: string) => void }) {
+  useLang();
   if (!rows.length) return null;
   return (
     <div className="vhits-top">
@@ -667,7 +678,7 @@ function TopTable({ by, rows, onPick }: { by: string; rows: { key: string; hits:
       </table>
     </div>
   );
-}
+}, sameData);
 
 function HitCard() {
   const d = useHitMass((s) => s.detail);
