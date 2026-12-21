@@ -144,7 +144,7 @@ describe('heat on the surface', () => {
     let top2 = 0;
     for (let v = 0; v < m.count; v++) if (m.nrm[v * 3 + 1] > 0) top2 = Math.max(top2, below[v]);
     expect(top2).toBe(0);
-    expect(autoSaturation(heat, m.count)).toBeGreaterThan(0);
+    expect(autoSaturation(heat, m)).toBeGreaterThan(0);
   });
 
   it('finds the same vertex as a look through all of them, on a mesh of many', () => {

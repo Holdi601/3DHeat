@@ -196,7 +196,7 @@ describe('surface heat', () => {
     const b = splat(s, hitsAt(pb, pb.map(() => [0, 1, 0])), 0.1).acc;
     const d = valuesOf(s.V, a, b, 'hits', 0.1, 5, { a: 40, b: 80 });
     expect(Math.abs(d[v0])).toBeLessThan(1e-3);
-    const sc = scaleOf(d, true, 'hits');
+    const sc = scaleOf(s, d, true, 'hits');
     expect(sc.lo).toBeCloseTo(-sc.hi, 6);
   });
 
@@ -204,7 +204,7 @@ describe('surface heat', () => {
     const s = surfaceOf(box(), 0.5);
     const values = new Float32Array(s.V).map((_, v) => s.pos[v * 3]);
     const lut = new Uint8Array(256 * 4).map((_, i) => (i % 4 === 3 ? 255 : (i >> 2) & 255));
-    const m = meshOf(s, values, scaleOf(values, false, 'hits'), false, lut);
+    const m = meshOf(s, values, scaleOf(s, values, false, 'hits'), false, lut);
     expect(m.length).toBe(s.T * 3 * MESH_STRIDE);
     let edged = 0;
     for (let v = 0; v < s.T * 3; v++) {

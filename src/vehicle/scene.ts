@@ -20,7 +20,8 @@ import { TemplateCache, type Template } from '../figures/kit';
 import { figureFor, figureForClass } from '../figures/match';
 import type { Outcome, VehicleHit, VehicleInfo } from './hits';
 import { weaponOf } from './hits';
-import { autoSaturation, heatMeshOf, heatMeshSteps, paint, rampOfLut, snapCell, snapSteps, splatSteps, whole, type HeatMesh, type Landed, type Ramp, type Steps } from './surface';
+import { cutNearSteps } from './cutNear';
+import { autoSaturation, heatMeshOf, heatMeshSteps, paintMeshSteps, rampOfLut, snapCell, snapSteps, splatSteps, whole, type HeatMesh, type Landed, type Ramp, type Steps } from './surface';
 import { markSlicePending, runSlice } from '../data/slices';
 import { personRegions, regionCentres, regionHeat, regionOf, REGIONS, type Region } from './regions';
 import { meshFromTris, SwapMesh } from './gpuMeshes';
@@ -149,6 +150,8 @@ export interface Mark {
 
 export interface HeatResult {
   mesh: HeatMesh;
+  /** What the heat is on, a value a vertex: `mesh`, cut finer near the hits (`cutNear.ts`). */
+  surface: HeatMesh;
   heat: Float32Array;
   /** The heat that fills the ramp, before the exposure. */
   auto: number;
@@ -166,6 +169,9 @@ export interface HeatResult {
 export function heatOf(mesh: HeatMesh, hits: VehicleHit[], radius: number, tags: Uint8Array | null, byDamage = false): HeatResult {
   return whole(heatSteps(mesh, hits, radius, tags, byDamage));
 }
+
+/** Hits put onto the finer surface again, at most. */
+const RESNAP_MOST = 5_000;
 
 /** `heatOf` in steps; `cold`: the marks only, no heat (nothing shows it). */
 export function* heatSteps(mesh: HeatMesh, hits: VehicleHit[], radius: number, tags: Uint8Array | null, byDamage = false, cold = false): Steps<HeatResult> {
@@ -189,7 +195,13 @@ export function* heatSteps(mesh: HeatMesh, hits: VehicleHit[], radius: number, t
     } else off++;
   }
   const reach = Math.max(radius * 4, sizeOf(mesh) * 0.08);
-  const splats = yield* snapSteps(mesh, placed, reach, tags);
+  let splats = yield* snapSteps(mesh, placed, reach, tags);
+  let surface = mesh;
+  if (!cold && !tags && placed.length) {
+    surface = yield* cutNearSteps(mesh, splats, radius);
+    // A hit goes onto the nearest corner: closer now. Of many the few centimetres do not show.
+    if (surface !== mesh && placed.length <= RESNAP_MOST) splats = yield* snapSteps(surface, placed, reach, null);
+  }
   // A point too far from the figure to be put on it is no mark: the figure is not the game's model there, or the
   // point is not on the vehicle. It is counted off the figure.
   const marks: Mark[] = [];
@@ -205,12 +217,12 @@ export function* heatSteps(mesh: HeatMesh, hits: VehicleHit[], radius: number, t
     regions = counts;
     centres = regionCentres(mesh, tags);
   } else {
-    heat = cold ? ZERO(mesh.count) : yield* splatSteps(mesh, splats, radius, snapCell(mesh, reach));
+    heat = cold ? ZERO(mesh.count) : yield* splatSteps(surface, splats, radius, snapCell(surface, reach));
   }
   yield;
   // Region heat fills the ramp at the most-hit region; splats at a high percentile.
-  const auto = regions ? Math.max(1, ...regions.values()) : heat === ZERO(mesh.count) ? 1 : autoSaturation(heat, mesh.count);
-  return { mesh, heat, auto, drawn: marks.length + [...counts.values()].reduce((a, b) => a + b, 0), off, marks, regions, centres };
+  const auto = regions ? Math.max(1, ...regions.values()) : heat === ZERO(mesh.count) ? 1 : autoSaturation(heat, surface);
+  return { mesh, surface, heat, auto, drawn: marks.length + [...counts.values()].reduce((a, b) => a + b, 0), off, marks, regions, centres };
 }
 
 /** The key a hit is coloured by. */
@@ -313,6 +325,8 @@ export class VehicleScene {
   /** The heat being worked out, a slice a frame: whole, it held one frame for a tenth of a second and more. */
   private heatJob: Steps<HeatResult> | null = null;
   private paintKey: unknown[] = [];
+  /** The surface being painted, a slice a frame. */
+  private paintJob: { mesh: HeatMesh; steps: Steps<Float32Array> } | null = null;
   private markKey: unknown[] = [];
   result: HeatResult | null = null;
   /** The figure's lift onto the grid. */
@@ -372,6 +386,8 @@ export class VehicleScene {
       this.lift = -(templateOfFigure(input.figure)?.min[1] ?? 0);
       this.result = null;
       this.heatJob = null;
+      this.paintJob = null;
+      this.paintKey = [];
       this.heatKey = [];
       return [this.frame, changed];
     }
@@ -411,22 +427,34 @@ export class VehicleScene {
     const pl = input.plates ?? null;
     // Plates are painted by their counts, whatever the heat.
     const pk = [mesh, pl ? null : result, pl ? 0 : saturation, input.lutKey, input.look.showHeat, pl?.list, pl?.counts, pl?.colours, !!input.noSurface];
-    if (!same(pk, this.paintKey)) {
+    // A surface being painted is finished before the next: a slider dragged shows its way, not only its end.
+    if (this.paintJob && (this.paintJob.mesh !== result.surface || pl || input.noSurface)) this.paintJob = null;
+    if (!this.paintJob && !same(pk, this.paintKey)) {
       this.paintKey = pk;
       // A surface the hit analysis draws itself (its heat, `input.surface`) is not painted here.
-      if (!input.noSurface) {
+      if (input.noSurface) this.surfaceMesh.clear();
+      else if (pl) {
         this.surface.reset();
-        if (pl) paintPlates(pl.list, pl.counts, rampOfLut(input.lut), this.surface, lift, input.look.showHeat, pl.colours ?? null);
-        if (!pl) paint(mesh, input.look.showHeat ? result.heat : ZERO(mesh.count), saturation, rampOfLut(input.lut), this.surface, [0, lift, 0]);
+        paintPlates(pl.list, pl.counts, rampOfLut(input.lut), this.surface, lift, input.look.showHeat, pl.colours ?? null);
         // Onto the GPU once (the frames only draw it); the one before stays drawn until this one is there.
         const surface = this.surface;
-        const version = ++this.surfaceVersion;
-        this.surfaceMesh.want(version, () => ({ data: meshFromTris(surface.data, surface.count), count: surface.count }));
+        this.surfaceMesh.want(++this.surfaceVersion, () => ({ data: meshFromTris(surface.data, surface.count), count: surface.count }));
       } else {
-        this.surfaceMesh.clear();
+        const heat = input.look.showHeat ? result.heat : ZERO(result.surface.count);
+        this.paintJob = { mesh: result.surface, steps: paintMeshSteps(result.surface, heat, saturation, rampOfLut(input.lut), lift) };
       }
       this.markKey = [];
       changed = true;
+    }
+    if (this.paintJob) {
+      const made = runSlice(this.paintJob.steps);
+      if (made) {
+        const { count } = this.paintJob.mesh;
+        this.paintJob = null;
+        this.surfaceMesh.want(++this.surfaceVersion, () => ({ data: made.value, count }));
+        // The settings moved on meanwhile: once more, next frame.
+        if (!same(pk, this.paintKey)) markSlicePending();
+      } else markSlicePending();
     }
     const picked = pl ? pl.picked : -1;
     const mk = [result, input.look.showPoints, input.look.showArrows, input.look.colourBy, input.selected, input.marksDrawn ?? true, picked, pl?.list];
@@ -474,7 +502,7 @@ export class VehicleScene {
 
 const NO_MARKS: Mark[] = [];
 /** A surface without heat, with `marks` placed already. */
-const blank = (mesh: HeatMesh, marks: Mark[]): HeatResult => ({ mesh, heat: ZERO(mesh.count), auto: 1, drawn: marks.length, off: 0, marks, regions: null, centres: null });
+const blank = (mesh: HeatMesh, marks: Mark[]): HeatResult => ({ mesh, surface: mesh, heat: ZERO(mesh.count), auto: 1, drawn: marks.length, off: 0, marks, regions: null, centres: null });
 
 const zeros = new Map<number, Float32Array>();
 function ZERO(n: number): Float32Array {

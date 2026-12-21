@@ -240,7 +240,7 @@ function heatOf(store: HitStore, q: ViewRequest, ps: PlateSet, rows: Uint32Array
   const a = { n: A.n }, bn = B?.n ?? 0;
   const values = valuesOf(s.V, A.acc, B ? B.acc : null, h.value, radius, q.minHits, { a: a.n - A.off, b: bn - (B?.off ?? 0) });
   const diverging = !!B;
-  const scale = scaleOf(values, diverging, h.value);
+  const scale = scaleOf(s, values, diverging, h.value);
   let peak = -Infinity, peakAt: [number, number, number] | null = null;
   for (let v = 0; v < s.V; v++) {
     const x = diverging ? Math.abs(values[v]) : values[v];

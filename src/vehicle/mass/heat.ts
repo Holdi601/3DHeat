@@ -18,6 +18,7 @@
 
 import type { Vec3 } from '../../race/geometry';
 import { markEdges, MESH_STRIDE } from '../../figures/instances';
+import { fullHeat, triangleArea } from '../heatScale';
 
 /** The sums each bin and each corner keep: hits, hits with an armour result, of those through, lethal, damage share (0..1), hits with a damage share. */
 export const CH_HITS = 0, CH_KNOWN = 1, CH_THROUGH = 2, CH_LETHAL = 3, CH_DAMAGE = 4, CH_DAMAGED = 5;
@@ -536,17 +537,16 @@ export function valuesOf(V: number, a: Float32Array, b: Float32Array | null, val
   return out;
 }
 
-/** The scale's ends over `values`: a high percentile (one hot spot does not dim the rest), symmetric for a difference. */
-export function scaleOf(values: Float32Array, diverging: boolean, value: HeatValue, percentile = 0.98): { lo: number; hi: number } {
+/** The scale's ends over `values` (`heatScale.ts`: one hot spot does not dim the rest), symmetric for a difference. */
+export function scaleOf(s: Pick<HeatSurface, 'pos' | 'tri' | 'T'>, values: Float32Array, diverging: boolean, value: HeatValue): { lo: number; hi: number } {
   if (value === 'rate' && !diverging) return { lo: 0, hi: 100 };
-  const v: number[] = [];
-  for (let i = 0; i < values.length; i++) {
-    const x = values[i];
-    if (Number.isFinite(x) && x !== 0) v.push(diverging ? Math.abs(x) : x);
+  const area = new Float32Array(values.length);
+  for (let t = 0; t < s.T * 3; t += 3) {
+    const a = triangleArea(s.pos, s.tri[t] * 3, s.tri[t + 1] * 3, s.tri[t + 2] * 3) / 3;
+    for (let k = 0; k < 3; k++) area[s.tri[t + k]] += a;
   }
-  if (!v.length) return { lo: diverging ? -1 : 0, hi: 1 };
-  v.sort((p, q) => p - q);
-  const top = Math.max(1e-9, v[Math.min(v.length - 1, Math.floor(v.length * percentile))]);
+  const top = fullHeat(values.length, (i) => (diverging ? Math.abs(values[i]) : values[i]), (i) => area[i]);
+  if (!top) return { lo: diverging ? -1 : 0, hi: 1 };
   return diverging ? { lo: -top, hi: top } : { lo: 0, hi: top };
 }
 

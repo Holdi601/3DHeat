@@ -55,7 +55,7 @@ export function VehicleSheet() {
     const r = heatOf(m, hits, radius, tags, s.heatBy === 'damage');
     const saturation = r.auto * Math.pow(2, -s.exposure);
     const vb = new VertexBuffer();
-    paint(m, s.showHeat ? r.heat : new Float32Array(m.count), saturation, rampOfLut(buildColorLut(scheme)), vb);
+    paint(r.surface, s.showHeat ? r.heat : new Float32Array(r.surface.count), saturation, rampOfLut(buildColorLut(scheme)), vb);
     const { pos, rgba } = splitVertices(vb.data, vb.count);
 
     const ctx = canvas.getContext('2d')!;
@@ -68,7 +68,7 @@ export function VehicleSheet() {
     const scale = sheetScale(m.min, m.max, cw, ch - 50, 0.88);
     const cells = SIDES.map((side, i) => {
       const cell = { x: (i % cols) * cw, y: HEAD + Math.floor(i / cols) * ch + 50, w: cw, h: ch - 50 };
-      return { side, cell, depth: drawSide(img, side, pos, m!.nrm, rgba, m!.count, m!.min, m!.max, cell, scale, 0.45, true) };
+      return { side, cell, depth: drawSide(img, side, pos, r.surface.nrm, rgba, r.surface.count, m!.min, m!.max, cell, scale, 0.45, true) };
     });
     ctx.putImageData(img, 0, 0);
     // Each hit where it struck, on the sides that see it: a dot in its colour, the killing shot ringed.

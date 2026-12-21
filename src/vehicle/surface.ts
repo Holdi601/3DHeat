@@ -15,6 +15,8 @@
 
 import { VertexBuffer, type Rgb, type Vec3 } from '../race/geometry';
 import { LOCAL, placeFrame, type Template } from '../figures/kit';
+import { MESH_STRIDE } from '../figures/instances';
+import { fullHeat, triangleArea } from './heatScale';
 
 export interface HeatMesh {
   /** Vertices: a triangle list, three a triangle. */
@@ -450,17 +452,9 @@ export function* splatSteps(mesh: HeatMesh, splats: Splat[], sigma: number, cell
   return heat;
 }
 
-/** The heat that fills the ramp: a high percentile of the heated vertices, so one hot spot does not dim the rest. */
-export function autoSaturation(heat: Float32Array, count: number, percentile = 0.97): number {
-  let n = 0;
-  for (let i = 0; i < count; i++) if (heat[i] > 1e-6) n++;
-  if (!n) return 1;
-  // Of many, every so many-th is enough for a percentile (a sort of them all held a frame for 30 ms).
-  const every = Math.ceil(n / 16_384);
-  const vals = new Float32Array(Math.ceil(n / every));
-  for (let i = 0, k = 0; i < count; i++) if (heat[i] > 1e-6 && k++ % every === 0) vals[(k - 1) / every] = heat[i];
-  vals.sort();
-  return Math.max(1e-6, vals[Math.min(vals.length - 1, Math.floor(vals.length * percentile))]);
+/** The heat that fills the ramp (`heatScale.ts`): one hot spot does not dim the rest. */
+export function autoSaturation(heat: Float32Array, mesh: Pick<HeatMesh, 'count' | 'pos'>): number {
+  return Math.max(1e-6, fullHeat(mesh.count, (i) => heat[i], (i) => ((i -= i % 3), triangleArea(mesh.pos, i * 3, i * 3 + 3, i * 3 + 6))) || 1);
 }
 
 /** Where the heat's own light comes from, in the figure's frame (it stands unturned at the origin). */
@@ -490,10 +484,38 @@ export function rampOfLut(lut: Uint8Array, width = 256): Ramp {
  * shaded: it reads as the same value from every side.
  */
 export function paint(mesh: HeatMesh, heat: Float32Array, saturation: number, ramp: Ramp, out: VertexBuffer, offset: Vec3 = [0, 0, 0]): void {
+  const { pos } = mesh, c = [0, 0, 0, 0], at = painter(mesh, heat, saturation, ramp);
+  for (let v = 0; v < mesh.count; v++) {
+    at(v, c);
+    out.vertex(pos[v * 3] + offset[0], pos[v * 3 + 1] + offset[1], pos[v * 3 + 2] + offset[2], c[0], c[1], c[2], c[3]);
+  }
+}
+
+/** `paint` in steps, as the vertices of a figure mesh (`figures/instances.ts`), lifted by `lift`. */
+export function* paintMeshSteps(mesh: HeatMesh, heat: Float32Array, saturation: number, ramp: Ramp, lift: number): Steps<Float32Array> {
+  const { pos } = mesh, c = [0, 0, 0, 0], at = painter(mesh, heat, saturation, ramp);
+  const out = new Float32Array(mesh.count * MESH_STRIDE);
+  for (let v = 0; v < mesh.count; v++) {
+    if (v % STEP_POINTS === STEP_POINTS - 1) yield;
+    at(v, c);
+    const o = v * MESH_STRIDE;
+    out[o] = pos[v * 3];
+    out[o + 1] = pos[v * 3 + 1] + lift;
+    out[o + 2] = pos[v * 3 + 2];
+    out[o + 3] = c[0];
+    out[o + 4] = c[1];
+    out[o + 5] = c[2];
+    out[o + 6] = c[3];
+  }
+  return out;
+}
+
+/** Writes a vertex's colour (r, g, b, a) with its heat on it. */
+function painter(mesh: HeatMesh, heat: Float32Array, saturation: number, ramp: Ramp): (v: number, out: number[]) => void {
   const c = [0, 0, 0, 0];
   const inv = saturation > 0 ? 1 / saturation : 0;
-  const { pos, base, nrm } = mesh;
-  for (let v = 0; v < mesh.count; v++) {
+  const { base, nrm } = mesh;
+  return (v, out) => {
     let r = base[v * 4], g = base[v * 4 + 1], b = base[v * 4 + 2];
     const h = heat[v] * inv;
     if (h > 1e-4) {
@@ -506,6 +528,9 @@ export function paint(mesh: HeatMesh, heat: Float32Array, saturation: number, ra
       g = g * (1 - a) + c[1] * lit * a;
       b = b * (1 - a) + c[2] * lit * a;
     }
-    out.vertex(pos[v * 3] + offset[0], pos[v * 3 + 1] + offset[1], pos[v * 3 + 2] + offset[2], r, g, b, base[v * 4 + 3]);
-  }
+    out[0] = r;
+    out[1] = g;
+    out[2] = b;
+    out[3] = base[v * 4 + 3];
+  };
 }
