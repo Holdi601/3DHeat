@@ -376,6 +376,12 @@ export interface TeamSettings {
   weapons: boolean;
   /** Heroes' abilities by name, area and target, and their states (`ui/replay/AbilityOverlay.tsx`); shown unless false. */
   abilities?: boolean;
+  /** Its parts, each shown unless false: the ability's name over its hero, the dashed line to what it hit, the ground it
+   * covers (a small mark where only the place is known), and the heroes' states (stunned, shielded, ...). */
+  abilityNames?: boolean;
+  abilityTargets?: boolean;
+  abilityRings?: boolean;
+  abilitySigns?: boolean;
   /** Whose explosions, shots, smoke and fires where matches play together: 'auto' (all of a few, else one's), 'one', 'all' (match/together.ts). */
   effects: EffectScope;
   /** Fires burning on units, flames and smoke from fire_on to fire_off (figures/fires.ts). */

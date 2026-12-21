@@ -51,7 +51,7 @@ function togglesOf(d: Parameters<typeof modifierNames>[0], toggles: readonly str
 export function AbilityOverlay() {
   const engine = useEngine();
   const dataset = useStore((s) => s.dataset);
-  const on = useStore((s) => s.mode === 'team' && s.team.weapons && s.team.abilities !== false && s.timeline.mode === 'play') && !!engine && !!dataset;
+  const on = useStore((s) => s.mode === 'team' && s.team.abilities !== false && s.timeline.mode === 'play') && !!engine && !!dataset;
   const svg = useRef<SVGSVGElement>(null);
   const names = useRef<HTMLDivElement>(null);
   const signs = useRef<HTMLDivElement>(null);
@@ -63,6 +63,12 @@ export function AbilityOverlay() {
   useAnimationFrame(() => {
     if (!engine || !dataset || !size.current || !svg.current || !names.current || !signs.current || !places.current) return;
     const uses = abilityUsesSoon(dataset);
+    // Which parts are shown (`team.abilityNames` and the rest): each unless false.
+    const team = useStore.getState().team;
+    const showNames = team.abilityNames !== false;
+    const showTargets = team.abilityTargets !== false;
+    const showRings = team.abilityRings !== false;
+    const showSigns = team.abilitySigns !== false;
     const now = engine.live.playhead;
     const scope = engine.effectsShown.scope;
     const of = togetherKnown(dataset)?.ofPerson;
@@ -95,7 +101,7 @@ export function AbilityOverlay() {
       const u = s.use;
       const colour = `rgb(${unitColor(dataset, u.person).map((c) => Math.round(255 * c)).join(' ')})`;
       const at = placeOf(dataset, u);
-      if (at) {
+      if (at && showRings) {
         if (s.radius !== null) {
           const part = s.phase === 'start' ? s.progress : 1;
           const a = project(...at);
@@ -114,7 +120,7 @@ export function AbilityOverlay() {
       if (!from) continue;
       const target = tracks.get(targetPerson(dataset, u.target, catalogName));
       const w: Vec3 = [hero.x, hero.y, hero.z];
-      if (target && s.phase !== 'start') {
+      if (target && showTargets && s.phase !== 'start') {
         const both: Vec3[] = [w, [target.x, target.y, target.z]];
         line(both, 'ability-target', colour);
         sayLine(both, colour, '3 4');
@@ -129,7 +135,7 @@ export function AbilityOverlay() {
     // Toggles and lasting states (a pack's `iconKinds`): their name and icon while on, greyed a moment after off.
     const mods = modifierSpansSoon(dataset);
     const toggles = toggleIds();
-    if (mods?.size && toggles.length) {
+    if (mods?.size && toggles.length && showNames) {
       const toggleOf = togglesOf(dataset, toggles);
       for (const k of engine.liveTracks) {
         if (scope !== SCOPE_ALL && of?.[k.person] !== scope) continue;
@@ -150,7 +156,7 @@ export function AbilityOverlay() {
     // one written is counted at it.
     const has = new Map<number, Status[]>();
     const spans = statusSpansSoon(dataset);
-    if (spans?.size)
+    if (spans?.size && showSigns)
       for (const k of engine.liveTracks) {
         if (scope !== SCOPE_ALL && of?.[k.person] !== scope) continue;
         const now1 = statusAt(spans.get(k.person), now);
@@ -172,7 +178,7 @@ export function AbilityOverlay() {
         const w = Math.max(...signs.map((s) => statusWord(s).length * SIGN_W[0] + SIGN_W[1]));
         signBlocks.push({ key, x: p.x, y: p.y + (top + bottom) / 2, w, h: bottom - top, far, foot: p.y, at, signs });
       }
-      if (name) {
+      if (name && showNames) {
         const words = name.words.slice(-2).join(' · ') + (name.words.length > 2 ? ` +${name.words.length - 2}` : '');
         const top = -3.3 * ROW;
         const bottom = -1.2 * ROW;

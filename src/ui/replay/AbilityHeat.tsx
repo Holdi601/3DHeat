@@ -5,6 +5,9 @@ import { catalogName } from '../../figures/unitcatalog';
 import { int, t, useLang } from '../../i18n';
 import { abilitiesUsed, castsOf, chosen, type CastChoice, type Place } from '../../match/abilityHeat';
 import { hasSiegeUses } from '../../match/siegeUses';
+import { abilityUsesSoon } from '../../match/abilityUses';
+import { SHOWN_KINDS } from '../../match/abilityShown';
+import { statusSpansSoon } from '../../match/statusSigns';
 import { ANY, keepAbilityHeat, useAbilityHeat } from '../../state/abilityHeatStore';
 import { useRaceStore } from '../../state/raceStore';
 import { useStore } from '../../state/store';
@@ -15,6 +18,35 @@ import { Check, Segmented, Select } from '../controls';
 export function hasAbilities(d: Dataset | null): boolean {
   const named = (name: string) => d?.attrs.find((a) => a.kind === 'category' && a.name.trim().toLowerCase() === name)?.categories;
   return (!!named('event')?.some((c) => /^ability$/i.test(c.trim())) && !!named('text')) || (!!d && hasSiegeUses(d));
+}
+
+/** Which parts of the abilities a recording can fill (`team.abilityNames` and the rest); `ready` false while worked out. */
+export interface AbilityParts {
+  names: boolean;
+  targets: boolean;
+  rings: boolean;
+  signs: boolean;
+  ready: boolean;
+}
+
+const partsMemo = new WeakMap<Dataset, AbilityParts>();
+
+/**
+ * Whether the recording names abilities (names), what they hit (targets), where they were aimed or stood (rings), and
+ * the heroes' states with their ends (signs). Worked out a slice a frame with the replay's own jobs: until then all
+ * true, `ready` false. A Siege recording, for one, has no targets and no signs.
+ */
+export function abilityParts(d: Dataset | null): AbilityParts {
+  if (!d || !hasAbilities(d)) return { names: false, targets: false, rings: false, signs: false, ready: true };
+  const hit = partsMemo.get(d);
+  if (hit) return hit;
+  const uses = abilityUsesSoon(d);
+  const spans = statusSpansSoon(d);
+  if (!uses || !spans) return { names: true, targets: true, rings: true, signs: true, ready: false };
+  const shown = uses.filter((u) => SHOWN_KINDS.has(u.kind));
+  const out = { names: shown.length > 0, targets: shown.some((u) => u.target !== ''), rings: shown.some((u) => !!u.at || u.placeRow >= 0), signs: spans.size > 0, ready: true };
+  partsMemo.set(d, out);
+  return out;
 }
 
 /** Before `useFigureOverlay`, which reads the store's dataset: the loaded one is back by then. */
