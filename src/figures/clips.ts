@@ -193,16 +193,41 @@ export function clipIndex(x: unknown): ClipIndex | undefined {
 
 /** Ability id -> the address of its icon, from every pack installed; the first pack's where two have one. */
 const icons = new Map<string, string>();
+/** Ability or item id -> what it is beside a cast ability (`iconKinds`): an item, a toggle, one shown on the map. */
+const kinds = new Map<string, IconKind>();
+/** The id of a pack's plain sign, for what the game has no picture for (`icons/_sign.webp`). */
+export const SIGN_ICON = '_sign';
 
-export function setPackIcons(packs: readonly { game: string; icons?: Record<string, string> }[], route: string): void {
+export type IconKind = 'item' | 'toggle' | 'map';
+
+export function setPackIcons(packs: readonly { game: string; icons?: Record<string, string>; iconKinds?: Record<string, IconKind> }[], route: string): void {
   icons.clear();
-  for (const p of packs)
+  kinds.clear();
+  for (const p of packs) {
     for (const id of Object.keys(p?.icons ?? {})) if (!icons.has(id)) icons.set(id, `${route}/icon/${encodeURIComponent(p.game)}/${encodeURIComponent(id)}`);
+    for (const [id, k] of Object.entries(iconKindIndex(p?.iconKinds))) if (!kinds.has(id)) kinds.set(id, k);
+  }
 }
 
-/** An ability's icon; undefined: no pack has one, its name stands alone. */
+/** An ability's or item's icon; a pack's plain sign where it has none; undefined: no pack has either, its name stands alone. */
 export function abilityIcon(id: string): string | undefined {
-  return icons.get(id);
+  return icons.get(id) ?? icons.get(SIGN_ICON);
+}
+
+/** What an ability or item is beside a cast one; undefined: a cast ability (or not said). */
+export function iconKind(id: string): IconKind | undefined {
+  return kinds.get(id);
+}
+
+/** The ids every pack names as toggles: their on and off come from the recording's `modifier` rows (`match/toggles.ts`). */
+export function toggleIds(): string[] {
+  return [...kinds].filter(([, k]) => k === 'toggle').map(([id]) => id);
+}
+
+/** A pack's `iconKinds`: id -> item, toggle or map; anything else left out. */
+export function iconKindIndex(x: unknown): Record<string, IconKind> {
+  if (!x || typeof x !== 'object') return {};
+  return Object.fromEntries(Object.entries(x as Record<string, unknown>).filter((e): e is [string, IconKind] => /^[\w-]+$/.test(e[0]) && (e[1] === 'item' || e[1] === 'toggle' || e[1] === 'map')));
 }
 
 /** A pack's ability icons (`icons`): the files inside its own folder `icons`, by the ability's id. */

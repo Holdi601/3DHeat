@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { abilityIcon, clipFor, clipIndex, iconIndex, setPackIcons, KEY_FLOATS, moves, poseAt, readClips, type Clip } from './clips';
+import { abilityIcon, clipFor, clipIndex, iconIndex, iconKind, iconKindIndex, setPackIcons, toggleIds, KEY_FLOATS, moves, poseAt, readClips, type Clip } from './clips';
 
 /** A made-up two-joint crane, Tilda: its arm turns about y, its base slides. */
 function glb(animations: { name: string; seconds: number; turn: number }[], short = false): ArrayBuffer {
@@ -81,6 +81,17 @@ describe('a figure\'s clips', () => {
     expect([abilityIcon('ember_ring'), abilityIcon('lamp_oil')]).toEqual(['/r/icon/b%20c/ember_ring', undefined]);
     setPackIcons([], '/r');
     expect(abilityIcon('ember_ring')).toBeUndefined();
+  });
+
+  it('every cast shows a sign: its own icon, else the pack\'s plain sign; items and toggles said', () => {
+    setPackIcons([{ game: 'm', icons: { ember_ring: 'icons/e.webp', _sign: 'icons/_sign.webp', item_lamp: 'icons/lamp.webp' }, iconKinds: { item_lamp: 'item', windrunner_windrun: 'toggle', ward: 'map' } }], '/r');
+    expect(abilityIcon('ember_ring')).toBe('/r/icon/m/ember_ring');
+    expect(abilityIcon('firework')).toBe('/r/icon/m/_sign');
+    expect([iconKind('item_lamp'), iconKind('windrunner_windrun'), iconKind('ward'), iconKind('ember_ring')]).toEqual(['item', 'toggle', 'map', undefined]);
+    expect(toggleIds()).toEqual(['windrunner_windrun']);
+    expect(iconKindIndex({ a: 'item', b: 'spell', '../c': 'toggle', d: 3 })).toEqual({ a: 'item' });
+    setPackIcons([], '/r');
+    expect([abilityIcon('firework'), toggleIds()]).toEqual([undefined, []]);
   });
 
   it('refuses what is no pack file, and files outside the pack', () => {

@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { catalogItem, catalogName } from '../../figures/unitcatalog';
-import { abilityIcon } from '../../figures/clips';
+import { abilityIcon, toggleIds } from '../../figures/clips';
 import { factsOf, shownAt } from '../../match/abilityShown';
 import { abilityUsesSoon, placeOf } from '../../match/abilityUses';
 import { statusAt, statusSpansSoon, type Status } from '../../match/statusSigns';
+import { modifierNames, modifierSpansSoon, togglesAt, togglesOfNames } from '../../match/toggles';
 import { SCOPE_ALL, togetherKnown } from '../../match/together';
 import { t } from '../../i18n';
 import { useStore } from '../../state/store';
@@ -30,6 +31,17 @@ const VIDEO_CORNERS = 16;
 const OVER = 'translate(-50%, -260%)';
 const UNDER = 'translate(-50%, 60%)';
 const facts = (id: string) => factsOf(catalogItem(id));
+/** Each modifier name's toggle ('' none), kept while the names and the packs' toggles stay. */
+const toggleMemo = new WeakMap<readonly string[], { key: string; of: string[] }>();
+function togglesOf(d: Parameters<typeof modifierNames>[0], toggles: readonly string[]): string[] {
+  const names = modifierNames(d);
+  const key = toggles.join('|');
+  const hit = toggleMemo.get(names);
+  if (hit?.key === key) return hit.of;
+  const of = togglesOfNames(names, toggles);
+  toggleMemo.set(names, { key, of });
+  return of;
+}
 
 /**
  * What the heroes do, over the view: the ability's name above its hero while it lasts, its area on the ground at the
@@ -78,7 +90,7 @@ export function AbilityOverlay() {
       if (wanted) lines.push(...videoLine(points, colour, dash));
     };
     const marks: { x: number; y: number; w: Vec3; colour: string }[] = [];
-    const texts = new Map<number, { x: number; y: number; at: Vec3; words: string[]; colour: string; icon?: string }>();
+    const texts = new Map<number, { x: number; y: number; at: Vec3; words: string[]; colour: string; icon?: string; off?: boolean }>();
     for (const s of shown) {
       const u = s.use;
       const colour = `rgb(${unitColor(dataset, u.person).map((c) => Math.round(255 * c)).join(' ')})`;
@@ -111,7 +123,27 @@ export function AbilityOverlay() {
       if (!over.words.includes(s.name)) over.words.push(s.name);
       // The latest ability's.
       over.icon = abilityIcon(u.ability);
+      over.off = false;
       texts.set(u.person, over);
+    }
+    // Toggles and lasting states (a pack's `iconKinds`): their name and icon while on, greyed a moment after off.
+    const mods = modifierSpansSoon(dataset);
+    const toggles = toggleIds();
+    if (mods?.size && toggles.length) {
+      const toggleOf = togglesOf(dataset, toggles);
+      for (const k of engine.liveTracks) {
+        if (scope !== SCOPE_ALL && of?.[k.person] !== scope) continue;
+        const now1 = togglesAt(mods.get(k.person), toggleOf, now);
+        if (!now1.length) continue;
+        const over = texts.get(k.person) ?? { x: 0, y: 0, at: [k.x, k.y, k.z] as Vec3, words: [], colour: `rgb(${unitColor(dataset, k.person).map((c) => Math.round(255 * c)).join(' ')})`, off: true };
+        for (const { ability, on } of now1) {
+          const name = facts(ability)?.name || ability.replace(/_/g, ' ');
+          if (!over.words.includes(name)) over.words.push(name);
+          if (on) over.off = false;
+          over.icon = abilityIcon(ability) ?? over.icon;
+        }
+        texts.set(k.person, over);
+      }
     }
     // Per hero its signs below and its ability's name above, placed with every other kind of word (`labelRoom.ts`):
     // the signs with the units' names first, the ability names after them, the nearest first; whatever would lie over
@@ -125,7 +157,7 @@ export function AbilityOverlay() {
         if (now1.length) has.set(k.person, now1);
       }
     const signBlocks: (Written & { foot: number; at: Vec3; signs: Status[] })[] = [];
-    const nameBlocks: (Written & { foot: number; at: Vec3; words: string; icon?: string; colour: string })[] = [];
+    const nameBlocks: (Written & { foot: number; at: Vec3; words: string; icon?: string; colour: string; off: boolean })[] = [];
     for (const key of new Set([...texts.keys(), ...has.keys()])) {
       const name = texts.get(key);
       const k = tracks.get(key);
@@ -145,7 +177,7 @@ export function AbilityOverlay() {
         const top = -3.3 * ROW;
         const bottom = -1.2 * ROW;
         const w = words.length * NAME_W[0] + NAME_W[1] + (name.icon ? NAME_W[2] : 0);
-        nameBlocks.push({ key, x: p.x, y: p.y + (top + bottom) / 2, w, h: bottom - top, far, foot: p.y, at, words, icon: name.icon, colour: name.colour });
+        nameBlocks.push({ key, x: p.x, y: p.y + (top + bottom) / 2, w, h: bottom - top, far, foot: p.y, at, words, icon: name.icon, colour: name.colour, off: !!name.off });
       }
     }
     const signHost = signs.current;
@@ -166,7 +198,7 @@ export function AbilityOverlay() {
     });
     labelRoom.ask('abilities', TIER.ability, nameBlocks, width, height, (named) => {
       fill(nameHost, named, () => document.createElement('div'), (el, { item: p, more }) => {
-        el.className = 'ability-name';
+        el.className = p.off ? 'ability-name ability-off' : 'ability-name';
         const words = p.words + (more ? ` (+${more})` : '');
         const look = `${p.icon ?? ''}|${words}`;
         if (el.dataset.look !== look) {

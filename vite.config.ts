@@ -10,7 +10,7 @@ import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:z
 import { encodePackFigure, PACK_FIGURE_FORMAT, type PackFigure } from './src/figures/figurepackBin.ts';
 import { packLevelEnv, platesFromModelGlb, type PackVariant } from './src/figures/modelpack.ts';
 import { preferFromCookie, preferredModels } from './src/figures/modelprefer.ts';
-import { iconIndex } from './src/figures/clips.ts';
+import { iconIndex, iconKindIndex, type IconKind } from './src/figures/clips.ts';
 import { catalogIndexItem, FACT_KINDS, packEntryServable, packGameName, packIndexUnit, type PackFileEntry } from './src/figures/packIndexFiles.ts';
 import { classify, glbExtras, jsonExtras, LEVEL_IMAGE, linkLayouts, linkThumbs, TERRAIN_BIN, type CatalogIndex, type CatalogItem } from './src/data/catalogIndex.ts';
 import { buildCommandIndex } from './tools/commandIndex.ts';
@@ -319,6 +319,7 @@ function modelPack(): Plugin {
     /** The pack's level climates (`packLevelEnv`: War Thunder's, picking its models' looks). */
     levelEnv?: Record<string, string[]>;
     icons: Record<string, string>;
+    iconKinds: Record<string, IconKind>;
     /** The pack's `scale`: its models' metres to the game's (a Dota pack's inches-as-metres to the data's units). */
     scale: number;
   }
@@ -330,7 +331,7 @@ function modelPack(): Plugin {
     const had = packs.get(p);
     if (had?.key === key) return had;
     packs.delete(p);
-    const pack = JSON.parse(readFileSync(p, 'utf8')) as { format?: string; version?: number; game?: string; scale?: number; levelEnv?: unknown; icons?: unknown; units?: Record<string, PackFileEntry> };
+    const pack = JSON.parse(readFileSync(p, 'utf8')) as { format?: string; version?: number; game?: string; scale?: number; levelEnv?: unknown; icons?: unknown; iconKinds?: unknown; units?: Record<string, PackFileEntry> };
     if (!pack || pack.format !== '3dheat-model-pack' || pack.version !== 1 || typeof pack.units !== 'object') return null;
     const game = packGameName(pack.game);
     const files: Record<string, string> = {};
@@ -344,7 +345,7 @@ function modelPack(): Plugin {
     }
     const scale = typeof pack.scale === 'number' && pack.scale > 0 ? pack.scale : 1;
     const levelEnv = packLevelEnv(pack.levelEnv);
-    const out: Pack = { key, game, dir: p.replace(/[\\/][^\\/]+$/, ''), files, units, scale, icons: iconIndex(pack.icons), ...(levelEnv ? { levelEnv } : {}) };
+    const out: Pack = { key, game, dir: p.replace(/[\\/][^\\/]+$/, ''), files, units, scale, icons: iconIndex(pack.icons), iconKinds: iconKindIndex(pack.iconKinds), ...(levelEnv ? { levelEnv } : {}) };
     packs.set(p, out);
     return out;
   };
@@ -486,7 +487,7 @@ function modelPack(): Plugin {
                 }),
               )
             : k.units;
-        const index = JSON.stringify({ version: 1, packs: all.map((k) => ({ game: k.game, units: units(k), ...(k.levelEnv ? { levelEnv: k.levelEnv } : {}), ...(Object.keys(k.icons).length ? { icons: k.icons } : {}) })) });
+        const index = JSON.stringify({ version: 1, packs: all.map((k) => ({ game: k.game, units: units(k), ...(k.levelEnv ? { levelEnv: k.levelEnv } : {}), ...(Object.keys(k.icons).length ? { icons: k.icons } : {}), ...(Object.keys(k.iconKinds).length ? { iconKinds: k.iconKinds } : {}) })) });
         res.setHeader('Content-Type', 'application/json');
         res.setHeader('Cache-Control', 'no-cache');
         if (fresh(`"${createHash('sha1').update(index).digest('hex').slice(0, 20)}"`)) return;

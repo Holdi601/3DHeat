@@ -43,7 +43,7 @@
  */
 
 import { halfBits, modelMaterials, modelVariants, readFloats, toSrgb, type GltfSkinParts, type ModelImage, type ModelMaterial, type ModelVariant } from './modelSkin';
-import type { ClipIndex } from './clips';
+import type { ClipIndex, IconKind } from './clips';
 
 type Vec3 = [number, number, number];
 
@@ -209,7 +209,7 @@ export interface ModelPackIndex {
    * In order of precedence where two packs could stand for the same vehicle. `levelEnv`: the pack's level climates
    * (`packLevelEnv`), which pick its models' looks on the game's levels.
    */
-  packs: { game: string; units: Record<string, ModelPackUnit>; levelEnv?: Record<string, string[]>; /** Its abilities' icons: the ability's id -> the file (`clips.ts` `iconIndex`). */ icons?: Record<string, string> }[];
+  packs: { game: string; units: Record<string, ModelPackUnit>; levelEnv?: Record<string, string[]>; /** Its abilities' icons: the ability's id -> the file (`clips.ts` `iconIndex`). */ icons?: Record<string, string>; /** What an id is beside a cast ability (`clips.ts` `iconKindIndex`). */ iconKinds?: Record<string, IconKind> }[];
 }
 
 /** A name as names are matched across games: lower case, letters and digits only ("M1A2 SEP" -> "m1a2sep"). */

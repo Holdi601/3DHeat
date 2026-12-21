@@ -64,6 +64,8 @@ struct Pack {
     level_env: Option<Value>,
     /// Its abilities' icons: the ability's id -> the file in the pack's `icons` folder.
     icons: Map<String, Value>,
+    /// What an id is beside a cast ability (`iconKindIndex` in `src/figures/clips.ts`): item, toggle or map.
+    icon_kinds: Map<String, Value>,
 }
 
 /// A unit's looks as the index lists them (`variants`), cut to what picks one; none with one look only.
@@ -112,6 +114,13 @@ fn icons(doc: &Value) -> Map<String, Value> {
     };
     let all = doc.get("icons").and_then(Value::as_object);
     all.into_iter().flatten().filter(|(_, v)| v.as_str().is_some_and(fits)).map(|(k, v)| (k.clone(), v.clone())).collect()
+}
+
+/// A pack's `iconKinds` (`iconKindIndex` in `src/figures/clips.ts`): id -> "item", "toggle" or "map"; anything else left out.
+fn icon_kinds(doc: &Value) -> Map<String, Value> {
+    let ok = |k: &str| !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    let all = doc.get("iconKinds").and_then(Value::as_object);
+    all.into_iter().flatten().filter(|(k, v)| ok(k.as_str()) && v.as_str().is_some_and(|v| ["item", "toggle", "map"].contains(&v))).map(|(k, v)| (k.clone(), v.clone())).collect()
 }
 
 /// A unit's movements (`clips`, `src/figures/clips.ts` `clipIndex`): the file beside its model, and each clip's length.
@@ -225,7 +234,7 @@ fn read_pack(path: &Path) -> Option<Pack> {
         }
         units.insert(unit, Value::Object(u));
     }
-    Some(Pack { game, dir: path.parent()?.to_path_buf(), scale, files, units, level_env: level_env(&doc), icons: icons(&doc) })
+    Some(Pack { game, dir: path.parent()?.to_path_buf(), scale, files, units, level_env: level_env(&doc), icons: icons(&doc), icon_kinds: icon_kinds(&doc) })
 }
 
 /// Whether the request is for this window's own address (`Host`, as `catalog.rs`).
@@ -444,6 +453,9 @@ async fn index(State(s): State<Shared>, headers: HeaderMap) -> Response {
         }
         if !p.icons.is_empty() {
             o["icons"] = Value::Object(p.icons.clone());
+        }
+        if !p.icon_kinds.is_empty() {
+            o["iconKinds"] = Value::Object(p.icon_kinds.clone());
         }
         o
     }).collect::<Vec<_>>() }).to_string();
@@ -759,6 +771,12 @@ mod tests {
         assert_eq!(clip_file(&p, "tilda"), Some(dir.join("tilda.clips.glb")));
         assert_eq!(clip_file(&p, "otto"), None);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn icon_kinds_only_the_three() {
+        let got = icon_kinds(&json!({ "iconKinds": { "item_blink": "item", "windrunner_windrun": "toggle", "ward": "map", "x": "spell", "../y": "item", "n": 3 } }));
+        assert_eq!(Value::Object(got), json!({ "item_blink": "item", "windrunner_windrun": "toggle", "ward": "map" }));
     }
 
     #[test]
