@@ -35,6 +35,7 @@ import { buildMeshFigure, type MeshFigureData } from './meshfig';
 import { figureFromModelGlb, figureSide, kinFor, MODEL_PACK_ROUTE, modelVariantName, packSide, sidesMeet, vehicleKey, type ModelPackIndex, type PackVariant, type UnitSide } from './modelpack';
 import { VehicleNames, vehicleSide } from './vehiclenames';
 import { setPackLevelClimates } from './looks';
+import { arma3SoldierKeys } from '../data/armaUnits';
 import type { Template } from './kit';
 
 export interface FigurePack {
@@ -540,7 +541,12 @@ export function packGameOf(names: Iterable<string>): string | null {
   const count = new Map<string, number>();
   for (const raw of names) {
     const id = raw.toLowerCase();
-    for (const [g, ids] of idsByGame) if (ids.has(id)) count.set(g, (count.get(g) ?? 0) + 1);
+    for (const [g, ids] of idsByGame) {
+      // (an Arma 3 soldier's key the pack has only a stand-in of counts too: `packIdVariants`)
+      if (ids.has(id) || (g === 'arma3' && id.startsWith('arma3-soldier:') && packIdVariants(g, id).some((k) => ids.has(k)))) {
+        count.set(g, (count.get(g) ?? 0) + 1);
+      }
+    }
   }
   let best: string | null = null;
   let top = 0;
@@ -578,10 +584,16 @@ export function ownGameModel(game: string, id: string): string | undefined {
  * the map's buildings by their entity names (`dota_goodguys_tower3_bot`, `good_rax_melee_mid`,
  * `npc_dota_watch_tower_top`, `npc_dota_ward_base`), the pack by the unit's (`goodguys_tower3_bot`,
  * `goodguys_melee_rax_mid`, `watch_tower`, `observer_wards`). DCS's ejected pilot, `Pilot`, is the pack's
- * `pilot_parashut` (only in a DCS recording: elsewhere a pilot is a soldier on foot).
+ * `pilot_parashut` (only in a DCS recording: elsewhere a pilot is a soldier on foot). An Arma 3 soldier's key
+ * (`arma3-soldier:west:spotter`) is followed by its role's stand-ins on that side (`arma3SoldierKeys`), for a pack
+ * without a soldier of that role.
  */
 export function packIdVariants(game: string, id: string): string[] {
   const k = id.trim().toLowerCase();
+  if (game === 'arma3') {
+    const keys = arma3SoldierKeys(k);
+    return keys.length ? keys : [k];
+  }
   // DCS recordings name an ejected pilot `Pilot`; the pack files him by his model (`pilot_parashut`).
   if (game === 'dcs') return k === 'pilot' ? [k, 'pilot_parashut'] : [k];
   if (game !== 'dota') return [k];

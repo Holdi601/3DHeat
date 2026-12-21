@@ -213,7 +213,7 @@ describe('OCAP for Arma 3 and Arma Reforger', () => {
     expect(of('U0 #0')).toBe('arma3-soldier:west:leader');
     expect(of('U1 #1')).toBe('arma3-soldier:east:mg');
     expect(of('U2 #2')).toBe('arma3-soldier:guer:at');
-    expect(of('U3 #3')).toBe('');
+    expect(of('U3 #3')).toBe('arma3-soldier:civ:civilian');
     expect(ocapHints(t).columns.extra).toContain('Figure');
   });
 

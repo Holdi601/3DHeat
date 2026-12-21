@@ -121,37 +121,90 @@ const SOLDIER_CLASS: Record<string, string> = {
   engineer: 'engineer',
   explosivespecialist: 'explosive',
   gl: 'gl',
+  sniper: 'sniper',
+  marksman: 'marksman',
+  pilot: 'pilot',
+  crew: 'crew',
 };
 
-/** A slot's text (the lobby's "GPMG", "Asst. MG", "Coy Commander@Coy HQ") as a role: the first that matches. */
+/**
+ * A slot's text (the lobby's "GPMG", "Asst. MG", "Coy Commander@Coy HQ") as a role: the first that matches. The
+ * Arma 3 extractor reads the same words the same way (`soldiers.py` `ROLE_WORDS`).
+ */
 const SOLDIER_SLOT: [RegExp, string][] = [
-  // An assistant carries a rifle and the gunner's ammunition: a rifleman.
+  // An assistant carries a rifle and the gunner's ammunition: the game's assistant autorifleman for a gunner's,
+  // else a rifleman.
+  [/\b(asst|assistant|ammo|ammunition)\b.*\b(g?pmg|lmg|mg|ar|bar|auto.?rifleman|machine.?gunner)\b|\b(g?pmg|lmg|mg|ar|auto.?rifleman)\b.*\b(asst|assistant)\b/i, 'mgAssist'],
   [/\b(asst|assistant|ammo|ammunition)\b/i, 'rifleman'],
   // A medic's slot may name a rank too ("Medic (WO2)").
   [/\b(medic|cls|cmt\d?|ctm|corpsman|medical)\b/i, 'medic'],
+  [/\b(uav|drone)\b/i, 'uav'],
+  [/\b(heli|helicopter|rotary)\w*\b.*\bpilot\b|\bpilot\b.*\b(heli|helicopter|rotary)/i, 'helipilot'],
+  [/\bpilot\b/i, 'pilot'],
+  [/\b(crew|crewman|driver)\b/i, 'crew'],
   [/\b(commander|leader|sl|tl|ftl|[12]?ic|sgt|sergeant|cpl|corporal)\b/i, 'leader'],
   [/\b(officer|oc|wo[12]|lt|capt|captain|major)\b/i, 'officer'],
   [/\b(g?pmg|lmg|mg|ar|bar|auto.?rifleman|machine.?gunner)\b/i, 'mg'],
-  [/\b([lmh]?at|anti.?tank)\b/i, 'at'],
   [/\b(aa|anti.?air)\b/i, 'aa'],
-  [/\b(engineer|sapper)\b/i, 'engineer'],
+  [/\b(mat|hat|missile|javelin|titan)\b/i, 'mat'],
+  [/\b([lr]?at|anti.?tank)\b/i, 'at'],
+  [/\b(engineer|sapper|logistics)\b/i, 'engineer'],
+  [/\brepair\b/i, 'repair'],
   [/\b(demo|demolitions?|explosives?)\b/i, 'explosive'],
   [/\b(gl|grenadier)\b/i, 'gl'],
+  [/\b(spotter|observer)\b/i, 'spotter'],
+  [/\bsniper\b/i, 'sniper'],
+  [/\b(marksman|dmr)\b/i, 'marksman'],
 ];
 
 /** The extractor's soldier units by OCAP side (`soldiers.py`: `arma3-soldier:<side>:<role>`). */
-const SOLDIER_SIDE: Record<string, string> = { WEST: 'west', EAST: 'east', GUER: 'guer', INDEPENDENT: 'guer', RESISTANCE: 'guer' };
+const SOLDIER_SIDE: Record<string, string> = { WEST: 'west', EAST: 'east', GUER: 'guer', INDEPENDENT: 'guer', RESISTANCE: 'guer', CIV: 'civ', CIVILIAN: 'civ' };
+
+/**
+ * A role the pack has no soldier of for a side: the next one to stand in, as the extractor lists its soldiers'
+ * names (`soldiers.py` `NEAREST`). A pack written before a role was added has the nearer ones.
+ */
+export const ARMA3_NEAREST_ROLE: Record<string, string> = {
+  mgAssist: 'rifleman', spotter: 'sniper', sniper: 'marksman', marksman: 'rifleman', mat: 'at', repair: 'engineer',
+  explosive: 'engineer', engineer: 'rifleman', uav: 'rifleman', helipilot: 'pilot', pilot: 'crew', crew: 'rifleman',
+  journalist: 'civilian', officer: 'leader', leader: 'rifleman', mg: 'rifleman', medic: 'rifleman', at: 'rifleman',
+  aa: 'at', gl: 'rifleman',
+};
+
+/**
+ * The keys an Arma 3 soldier's figure key may have in the pack, the key itself first, then its role's stand-ins
+ * (`ARMA3_NEAREST_ROLE`) on the same side; [] for anything else.
+ */
+export function arma3SoldierKeys(key: string): string[] {
+  const m = /^arma3-soldier:(\w+):(\w+)$/i.exec(key.trim());
+  if (!m) return [];
+  const side = m[1].toLowerCase();
+  const out: string[] = [];
+  const roles = Object.keys(ARMA3_NEAREST_ROLE);
+  let role: string | undefined = roles.find((r) => r.toLowerCase() === m[2].toLowerCase()) ?? m[2];
+  while (role && out.length < 12) {
+    const k = `arma3-soldier:${side}:${role}`.toLowerCase();
+    if (out.includes(k)) break;
+    out.push(k);
+    role = ARMA3_NEAREST_ROLE[role];
+  }
+  return out;
+}
 
 /**
  * An Arma 3 soldier as the Arma 3 model pack's soldier of their side and role (`arma3-soldier:west:leader`), the
- * `Unit` column of an infantry row; '' for a civilian or a side the pack has no soldiers of. `role` is OCAP's role
- * class of the frame (`Leader`, `MG`, `Man`...) or, in recordings without one, the slot's text; `slot` the slot's
- * text. A plain `Man` is what the slot says, else a rifleman. The key names no built-in figure: without the pack the
- * row's role and type find theirs as before.
+ * `Figure` column of an infantry row; '' for a side the pack has no soldiers of. `role` is OCAP's role class of the
+ * frame (`Leader`, `MG`, `Man`...) or, in recordings without one, the slot's text; `slot` the slot's text. A plain
+ * `Man` is what the slot says, else a rifleman; a civilian is a civilian, a pilot or a journalist. The key names no
+ * built-in figure: without the pack the row's role and type find theirs as before.
  */
 export function arma3SoldierUnit(side: string, role: string, slot = ''): string {
   const s = SOLDIER_SIDE[side.trim().toUpperCase()];
   if (!s) return '';
+  if (s === 'civ') {
+    const t = `${role.split('@')[0]} ${slot.split('@')[0]}`;
+    return `arma3-soldier:civ:${/\bpilot\b/i.test(t) ? 'pilot' : /\b(journalist|press|reporter)\b/i.test(t) ? 'journalist' : 'civilian'}`;
+  }
   const cls = SOLDIER_CLASS[role.trim().toLowerCase()];
   if (cls) return `arma3-soldier:${s}:${cls}`;
   for (const text of [role, slot]) {
