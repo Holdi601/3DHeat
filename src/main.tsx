@@ -114,6 +114,7 @@ if (import.meta.env.DEV) {
       'mass/outcomeClient': () => import('./mass/outcomeClient'),
       'data/sourcePreview': () => import('./data/sourcePreview'),
       'data/automap': () => import('./data/automap'),
+      'data/modelLoader': () => import('./data/modelLoader'),
       'tactics/missions': () => import('./tactics/missions'),
       'state/planStore': () => import('./state/planStore'),
       'session/marks': () => import('./session/marks'),

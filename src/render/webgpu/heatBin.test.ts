@@ -31,7 +31,7 @@ describe('heat binning shaders', () => {
     const bin = binWgsl();
     expect(bin).toContain('rank = atomicAdd(&wgCount[at], select(1u, bp.sparse.z + 1u, u.binCfg.x > 0.5));');
     expect(bin).toContain('select(1u, bp.sparse.z + 1u, abs(w) > 65000.0 || u.binCfg.x > 0.5)');
-    expect(HEAT_WGSL).toMatch(/dirCfg2 +: vec4<f32>,\n(?: +\/\/.*\n)* +binCfg +: vec4<f32>,\n\};/);
+    expect(HEAT_WGSL).toMatch(/dirCfg2 +: vec4<f32>,\n(?: +\/\/.*\n)* +binCfg +: vec4<f32>,\n(?: +\/\/.*\n)* +cutHi +: vec4<f32>,\n +cutSlab +: vec4<f32>,\n\};/);
   });
 
   it('read the listed rows instead of the block starts', () => {

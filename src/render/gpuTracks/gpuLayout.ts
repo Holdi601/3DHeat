@@ -11,11 +11,12 @@ import { TRAIL_SEGMENTS_GL } from './glsl';
 import { visWords } from './visibility';
 import { SCOPE_ALL, SCOPE_NONE } from '../../match/together';
 import { eventRange } from './events';
+import { NO_CUT } from '../../cut/draw';
 import type { GpuTrackStore } from './store';
 import type { GpuTracksParams } from '../types';
 
 /** Uniform bytes (`U` in `PLACE_WGSL`). */
-export const TRACKS_UNIFORM_BYTES = 208;
+export const TRACKS_UNIFORM_BYTES = 256;
 /** Trail vertices the tracks' trail buffer holds, 32 bytes each (128 MB): the web's and the viewport's (`TRACKS_TRAIL_ROOM`). */
 export const TRAIL_ROOM = 4_000_000;
 /** Most trail segments a unit: the same on WebGL2 (`glsl.ts`). */
@@ -138,5 +139,8 @@ export function writeTracksUniform(
   ui[49] = count;
   // Whose (`match/together.ts`).
   fl[50] = scope;
+  // The cut, and the one track it never takes.
+  ui[51] = f.keep !== undefined && f.keep >= 0 ? f.keep + 1 : 0;
+  fl.set(f.cut ?? NO_CUT, 52);
   return { markSeconds, trailsOn: f.trailSeconds > 0 || weapons > 0 || markSeconds > 0 || drop !== null, events: [first, count] };
 }

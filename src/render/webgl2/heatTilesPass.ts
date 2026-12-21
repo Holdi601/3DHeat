@@ -8,6 +8,7 @@
  * a grid of quads lifted to them, from an R32F array beside each bank's.
  */
 
+import { CUT_GLSL, NO_CUT } from '../../cut/draw';
 import { TEAM_LIGHTNESS } from '../colors';
 import { holeTexels, KERNEL_MIN_CELLS, type HeatTileDraw } from '../heatTiles/source';
 import { HEIGHT, TILE } from '../heatTiles/tileFormat';
@@ -97,6 +98,12 @@ uniform vec4 uRect;
 uniform vec3 uLift;
 uniform sampler2DArray uHeights;
 ${VIEW_GLSL}
+${CUT_GLSL}
+// What is left of the heat at a place of a tile. Tiles without heights lie flat, wherever their rows were: never cut by height.
+float cutLeft() {
+  float y = uLift.x > 0.5 ? vWorld.y : clamp(0.0, uCutLo.y, uCutHi.y);
+  return cutAway(vec3(vWorld.x, y, vWorld.z)) ? uCutLo.w : 1.0;
+}
 // The heights' slope at a tile's texture coordinates: their change per texel along u and v (as the WebGPU pass).
 vec2 slopeAt(vec2 uv) {
   vec2 p = clamp(uv, 0.0, 1.0) * ${HEIGHT}.0 - 0.5;
@@ -145,13 +152,15 @@ float ramp(float d) {
 void main() {
   vec2 p = vUv * ${TILE}.0;
   float tilt = slant();
+  float left = cutLeft();
+  if (left <= 0.0) discard;
   if (uKernelOn < 0.5) {
     vec2 pb = p - 0.5;
     vec2 b = floor(pb);
     vec2 f = pb - b;
     ivec2 q = ivec2(b);
     vec4 v = mix(mix(cell(q), cell(q + ivec2(1, 0)), f.x), mix(cell(q + ivec2(0, 1)), cell(q + ivec2(1, 1)), f.x), f.y);
-    outColor = shade(v * uK * tilt);
+    outColor = shade(v * uK * tilt * left);
     return;
   }
   float w = uPersp > 0.5 ? max(vDepth, 1e-6) : 1.0;
@@ -185,7 +194,7 @@ void main() {
       acc += uNeutralL < 0.0 ? vec4(v.r * r, v.g * r, v.b * r * r, 0.0) : v * r;
     }
   }
-  float kk = uK * kept * kept;
+  float kk = uK * kept * kept * left;
   // S = sum of v^2 / w per row: v = ramp * scale * kept^2, w = scale (uK = amp * scale).
   outColor = uFour == 1 && uNeutralL < 0.0 ? vec4(acc.r * kk, acc.g * kk, acc.b * kk * kept * kept, 0.0) : shade(acc * kk);
 }`;
@@ -222,7 +231,7 @@ export class GlHeatTiles {
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`heat tiles program: ${gl.getProgramInfoLog(p)}`);
     this.prog = p;
-    this.loc = Object.fromEntries(['uViewProj', 'uGround', 'uRect', 'uUv', 'uTiles', 'uLayer', 'uK', 'uReach', 'uCell', 'uKernelOn', 'uPersp', 'uRadius', 'uMinPx', 'uMaxPx', 'uPpu', 'uCentre', 'uEdge', 'uFalloff', 'uSmooth', 'uKeepMass', 'uNeutralL', 'uFour', 'uUseCurve', 'uCurve', 'uHole', 'uHoleW', 'uLift', 'uHeights'].map((n) => [n, gl.getUniformLocation(p, n)]));
+    this.loc = Object.fromEntries(['uViewProj', 'uGround', 'uRect', 'uUv', 'uTiles', 'uLayer', 'uK', 'uReach', 'uCell', 'uKernelOn', 'uPersp', 'uRadius', 'uMinPx', 'uMaxPx', 'uPpu', 'uCentre', 'uEdge', 'uFalloff', 'uSmooth', 'uKeepMass', 'uNeutralL', 'uFour', 'uUseCurve', 'uCurve', 'uHole', 'uHoleW', 'uLift', 'uHeights', 'uCutLo', 'uCutHi', 'uCutSlab'].map((n) => [n, gl.getUniformLocation(p, n)]));
     this.heat = this.bank(false, LAYERS);
     this.vao = gl.createVertexArray()!;
     this.curve = gl.createTexture()!;
@@ -292,7 +301,7 @@ export class GlHeatTiles {
   }
 
   /** Draws into the bound framebuffer (viewport set; `fourTarget` when it holds team colours); leaves blending off. */
-  draw(d: HeatTileDraw & { uploadsPending?: boolean }, viewProj: Float32Array, fourTarget: boolean): void {
+  draw(d: HeatTileDraw & { uploadsPending?: boolean }, viewProj: Float32Array, fourTarget: boolean, cut: Float32Array | null = null): void {
     const gl = this.gl;
     this.frame++;
     d.uploadsPending = false;
@@ -307,6 +316,10 @@ export class GlHeatTiles {
     gl.bindVertexArray(this.vao);
     gl.uniformMatrix4fv(this.loc.uViewProj, false, viewProj);
     gl.uniform1f(this.loc.uGround, d.ground);
+    const c = cut ?? NO_CUT;
+    gl.uniform4f(this.loc.uCutLo, c[0], c[1], c[2], c[3]);
+    gl.uniform4f(this.loc.uCutHi, c[4], c[5], c[6], c[7]);
+    gl.uniform4f(this.loc.uCutSlab, c[8], c[9], c[10], c[11]);
     const k = d.kernel;
     gl.uniform1f(this.loc.uKernelOn, k ? 1 : 0);
     if (k) {

@@ -1,5 +1,6 @@
 import { UNIT_GROUPS } from '../data/unitGroups';
 import type { ModelDetail } from '../figures/detail';
+import type { BoxCut, SideCut } from '../cut/side';
 import { resolveTeamPalette, saveTeamPalettePref, savedTeamPalettePref, setTeamPaletteId, teamPaletteId, type TeamPaletteId, type TeamPalettePref } from '../render/colors';
 import { deriveOutcome } from '../data/outcome';
 import { addRoundNumbers } from '../match/roundNumbers';
@@ -299,6 +300,15 @@ export interface SliceSettings {
   outsideOpacity: number;
   /** Cut the datapoints too, not just the geometry. */
   clipHeat: boolean;
+  /** Cut the level (not there: it is, as every slice saved before 2026-12-21). */
+  clipLevel?: boolean;
+  /** A storey's band: the level is cut at this height, under its ceiling; the data reaches on to the next floor. */
+  mapTop?: number | null;
+  /** Only what lies under the ground (`cut/under.ts`), whatever the slab says; the ground is a faint trace. */
+  under?: boolean;
+  /** Beside the height, and without it: the front of the map taken away, a box around a room (`cut/side.ts`). */
+  side?: SideCut;
+  box?: BoxCut;
 }
 
 /**

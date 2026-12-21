@@ -367,7 +367,7 @@ export function ReplayOverlay() {
       const u = ui.byKey.get(r.followUnit);
       if (u) {
         const p = personAt(u, now);
-        if (p !== r.follow && engine.liveTracks.some((tr) => tr.person === p)) r.followTo(p);
+        if (p !== r.follow && engine.trackOf(p)) r.followTo(p);
       }
     }
 
@@ -375,7 +375,7 @@ export function ReplayOverlay() {
     if (r.target) {
       const u = ui.byKey.get(r.target);
       const p = u ? personAt(u, now) : null;
-      if (p !== null && p !== r.targetPerson && engine.liveTracks.some((tr) => tr.person === p)) useReplayStore.setState({ targetPerson: p });
+      if (p !== null && p !== r.targetPerson && engine.trackOf(p)) useReplayStore.setState({ targetPerson: p });
     }
 
     const live = engine.liveTracks;

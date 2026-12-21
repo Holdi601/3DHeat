@@ -6,7 +6,7 @@
 
 use heat3d_viewport::generated::*;
 use heat3d_viewport::loader::PageChunk;
-use heat3d_viewport::packet::{Packet, PlanEntry};
+use heat3d_viewport::packet::{NO_CUT, Packet, PlanEntry};
 use heat3d_viewport::wgpu;
 use heat3d_viewport::Renderer;
 
@@ -80,7 +80,8 @@ fn packet(total: usize, radius_texels: f32, team: bool) -> Packet {
     f[F_MIN_PX] = 1.0;
     f[F_MAX_PX] = 64.0;
     f[F_SPRITE_TEXELS] = radius_texels.min(24.0);
-    f[F_SLICE_AXIS] = -1.0;
+    f[F_CUT_LEVEL..F_CUT_LEVEL + 12].copy_from_slice(&NO_CUT);
+    f[F_CUT_DATA..F_CUT_DATA + 12].copy_from_slice(&NO_CUT);
     f[F_TEAM_COUNT] = 2.0;
     f[F_TEAM_NEUTRAL] = -1.0;
     f[F_TEAM_SLICES] = 2.0;

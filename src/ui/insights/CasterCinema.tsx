@@ -159,7 +159,7 @@ export function CasterCinema() {
     }
     castTracks.clear();
     for (const p of tracks) castTracks.add(p);
-    const placed = tracks.map((p) => engine.liveTracks.find((tr) => tr.person === p) ?? null);
+    const placed = tracks.map((p) => engine.trackOf(p) ?? null);
     const subjects: Subject[] = [];
     placed.forEach((p, i) => p && subjects.push({ x: p.x, y: p.y, z: p.z, size: sizes[i] }));
     if (!subjects.length) subjects.push({ x: m.x, y: m.y, z: m.z, size: SIZE_GROUND * k });

@@ -42,6 +42,9 @@ const PATHS = {
   list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   camera: 'M3 7h12v10H3V7Zm12 4 6-3v8l-6-3',
   panelRight: 'M4 5h16v14H4V5Zm10 0v14',
+  // Pushed to and fro across a line; moved any way.
+  push: 'M3 12h18M12 3 8 7m4-4 4 4M12 21l-4-4m4 4 4-4M12 3v5m0 8v5',
+  move: 'M12 3v18M3 12h18M12 3 9.5 5.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5',
   follow: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0-13v4m0 10v4M3 12h4m10 0h4',
   stand: 'M12 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm-3 14 1-7-2-1 1-4h6l1 4-2 1 1 7M4 21h16',
   left: 'M15 5l-7 7 7 7',

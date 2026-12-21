@@ -18,7 +18,7 @@ use std::time::Instant;
 
 use crate::generated::*;
 use crate::overlays::ZoneSlot;
-use crate::packet::{FilterSet, Packet};
+use crate::packet::{FilterSet, Packet, NO_CUT};
 
 /// A member's own view for the video fallback (Stage 8): its targets, drawn with the host's packet.
 pub mod member_view;
@@ -31,7 +31,7 @@ pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 /// How long a heat read waits for the packet it names before it takes what is drawn.
 const HEAT_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
 const SCENE_CLEAR: [f64; 3] = [0.086, 0.09, 0.102];
-const SCENE_UNIFORM_BYTES: usize = 64 + 16 * 8;
+const SCENE_UNIFORM_BYTES: usize = 64 + 16 * 10;
 const BIN_PARAM_BYTES: usize = crate::generated::BIN_PARAM_BYTES as usize;
 /// Binned only where rows outnumber texels this much (`BIN_MIN_ROWS_PER_TEXEL`).
 const BIN_MIN_ROWS_PER_TEXEL: f64 = 0.25;
@@ -2201,11 +2201,9 @@ impl Renderer {
             u[34] = 1.0;
         }
         u[35] = 0.0;
-        let slice = p.flag(F_SLICE_ON);
-        u[36] = if slice { p.f(F_SLICE_AXIS) } else { -1.0 };
-        u[37] = if slice { p.f(F_SLICE_MIN) } else { 0.0 };
-        u[38] = if slice { p.f(F_SLICE_MAX) } else { 0.0 };
-        u[39] = if slice { p.f(F_SLICE_OUTSIDE) } else { 1.0 };
+        // Nothing cut: what is cut puts its lanes over these (`put_cut`).
+        u[36..40].copy_from_slice(&NO_CUT[..4]);
+        u[48..56].copy_from_slice(&NO_CUT[4..]);
         let cull = p.flag(F_CULL_GEOMETRY);
         u[40..43].copy_from_slice(&f[F_CAMERA_FORWARD..F_CAMERA_FORWARD + 3]);
         u[43] = if p.flag(F_CULL_PLANAR) { 1.0 } else { 0.0 };
@@ -2214,6 +2212,12 @@ impl Renderer {
         u[46] = if vertex_colour { 1.0 } else { 0.0 };
         u[47] = 0.0;
         bytemuck::cast_slice(&u).to_vec()
+    }
+
+    /// The cut's lanes in a scene uniform (`pushSceneUniform`'s `cut`).
+    fn put_cut(u: &mut [u8], cut: &[f32; CUT_LANES as usize]) {
+        u[36 * 4..40 * 4].copy_from_slice(bytemuck::cast_slice(&cut[..4]));
+        u[48 * 4..56 * 4].copy_from_slice(bytemuck::cast_slice(&cut[4..]));
     }
 
     fn draw_scene(&mut self, encoder: &mut wgpu::CommandEncoder, p: &Packet, last: bool) {
@@ -2260,6 +2264,9 @@ impl Renderer {
                 }
             }
             let plain = self.scene_uniform(p, far, 0.0, 1.0, false, false);
+            // The trails, the shots and the marks: cut a pixel at a time, as the page's `dataOffset`.
+            let mut data = plain.clone();
+            Self::put_cut(&mut data, &p.cut_data());
             // The glyphs' uniforms (`GpuSymbols.write`): the view, the canvas, the style, the camera, the sides.
             let mut glyph_uniform = |gl: &crate::packet::Glyphs| {
                 let f = p.frame.as_ref().unwrap();
@@ -2279,11 +2286,11 @@ impl Renderer {
             let glyph = p.glyphs.as_ref().filter(|_| crate::figures::Figures::has_glyphs(&figs)).map(&mut glyph_uniform);
             // The GPU tracks' glyph run, with the frame's symbol settings (`drawGlyphs`).
             let track_glyph = p.tracks.as_ref().and_then(|t| t.glyphs.as_ref()).filter(|_| tracks_on).map(glyph_uniform);
-            let (c, l, r, o) = (self.ring.push(&cube, 256), self.ring.push(&look, 256), self.ring.push(&rel, 256), self.ring.push(&plain, 256));
+            let (c, l, r, o, d) = (self.ring.push(&cube, 256), self.ring.push(&look, 256), self.ring.push(&rel, 256), self.ring.push(&plain, 256), self.ring.push(&data, 256));
             let g = |off| self.figures.group(&self.device, &self.ring.buf, off);
             let glyph = glyph.and_then(|off| self.figures.glyph_group(&self.device, &self.ring.buf, off));
             let track_glyph = track_glyph.and_then(|off| self.figures.glyph_group(&self.device, &self.ring.buf, off));
-            Some((g(c), p.flag(F_SHOW_LOOK).then(|| g(l)), g(r), g(o), glyph, track_glyph, o))
+            Some((g(c), p.flag(F_SHOW_LOOK).then(|| g(l)), g(r), g(o), glyph, track_glyph, d, g(d)))
         };
         let ov = self.overlay_groups(p, true, (0.0, 0.0));
         let rg = self.range_groups(encoder, p);
@@ -2351,19 +2358,19 @@ impl Renderer {
                 self.figures.draw_under_lines(&mut pass, &figs, plain);
             }
         }
-        if let Some((cube, look, rel, plain, _, _, plain_at)) = &fig_groups {
+        if let Some((cube, look, rel, plain, _, _, data_at, data)) = &fig_groups {
             self.figures.draw_cubes(&mut pass, &figs, cube, look.as_ref());
             self.figures.draw(&mut pass, &figs, rel, false);
             self.tracks.draw(&mut pass, &self.figures, plain, false);
-            self.tracks.draw_trails(&mut pass, &self.device, &self.ring.buf, *plain_at);
-            self.figures.draw_tris(&mut pass, &figs, plain, false);
-            self.figures.draw_trails(&mut pass, &figs, plain);
+            self.tracks.draw_trails(&mut pass, &self.device, &self.ring.buf, *data_at);
+            self.figures.draw_tris(&mut pass, &figs, data, false);
+            self.figures.draw_trails(&mut pass, &figs, data);
             self.draw_shells(&mut pass, p, occ);
             self.figures.draw(&mut pass, &figs, rel, true);
             self.tracks.draw(&mut pass, &self.figures, plain, true);
             // The shots and bursts are see-through too: over the see-through level, or its shells hid them.
             self.tracks.draw_events(&mut pass);
-            self.figures.draw_tris(&mut pass, &figs, plain, true);
+            self.figures.draw_tris(&mut pass, &figs, data, true);
         }
         self.draw_shells(&mut pass, p, occ);
         if !under {
@@ -2378,7 +2385,7 @@ impl Renderer {
             self.ranges.draw_ground(&mut pass, Some(g), &self.range_meshes());
         }
         self.ranges.draw_shells(&mut pass, p, rg.shell.as_ref());
-        if let Some((_, _, _, plain, glyph, track_glyph, _)) = &fig_groups {
+        if let Some((_, _, _, plain, glyph, track_glyph, ..)) = &fig_groups {
             if let Some(g) = track_glyph {
                 self.tracks.draw_glyphs(&mut pass, &self.figures, g);
             }
@@ -2563,7 +2570,7 @@ impl Renderer {
     /// A mesh surface's uniform (`pushSceneUniform` with a tint, a rim, relief, flat shading,
     /// captured colour and the texture: 1 the ground's, 2 the structures').
     #[allow(clippy::too_many_arguments)]
-    fn mesh_uniform(&mut self, p: &Packet, fade: (f32, f32), opacity: f32, tint: [f32; 3], fresnel: f32, relief: bool, flat: bool, vertex_colour: bool, texture: f32) -> u64 {
+    fn mesh_uniform(&mut self, p: &Packet, fade: (f32, f32), opacity: f32, tint: [f32; 3], fresnel: f32, relief: bool, flat: bool, vertex_colour: bool, texture: f32, solid: bool) -> u64 {
         let mut u = self.scene_uniform(p, fade, opacity, p.f(F_LEVEL_BRIGHTNESS), relief, vertex_colour);
         let mut put = |lane: usize, v: f32| u[lane * 4..lane * 4 + 4].copy_from_slice(&v.to_le_bytes());
         put(24, tint[0]);
@@ -2572,13 +2579,19 @@ impl Renderer {
         put(27, fresnel);
         put(35, if flat { 1.0 } else { 0.0 });
         put(47, texture);
+        // The level's cut; the depth-only slots (their rim is 1 and no colour) leave no trace that could hide what is behind it.
+        let mut cut = p.cut_level();
+        if solid {
+            cut[3] = 0.0;
+        }
+        Self::put_cut(&mut u, &cut);
         self.ring.push(&u, 256)
     }
 
     /// Whether this frame's mesh draws discard nothing (`occlusion::plain`) for a set drawn
     /// textured or not.
     fn plain(&self, p: &Packet, textured: bool) -> bool {
-        crate::occlusion::plain(p.flag(F_SLICE_ON), p.flag(F_CULL_GEOMETRY) && (p.f(F_CULL_NEAR) > 0.0 || p.f(F_CULL_FAR) > 0.0), textured)
+        crate::occlusion::plain(p.flag(F_CUT_LEVEL_ON), p.flag(F_CULL_GEOMETRY) && (p.f(F_CULL_NEAR) > 0.0 || p.f(F_CULL_FAR) > 0.0), textured)
     }
 
     /// A pipeline's group 0: one uniform slot.
@@ -2633,7 +2646,7 @@ impl Renderer {
         if let Some(t) = terrain {
             // `pushMeshUniforms`' terrain slot: the level's look, its classes' colours when asked.
             if self.terrain.prepare(&self.device, &self.queue, t) {
-                g.terrain = Some(self.mesh_uniform(p, (1e9, 1e9 + 1.0), p.f(F_LEVEL_OPACITY), [1.0; 3], 0.0, true, false, t.colours, 0.0));
+                g.terrain = Some(self.mesh_uniform(p, (1e9, 1e9 + 1.0), p.f(F_LEVEL_OPACITY), [1.0; 3], 0.0, true, false, t.colours, 0.0, false));
             }
             g.boxes = self.terrain.any_boxes(Some(t));
         }
@@ -2652,21 +2665,21 @@ impl Renderer {
                 continue;
             }
             let t = tex == 1;
-            g.ground[0][tex] = self.mesh_uniform(p, far, opacity, [1.0; 3], 0.0, true, false, p.flag(F_LEVEL_COLOURS), if t { 1.0 } else { 0.0 });
+            g.ground[0][tex] = self.mesh_uniform(p, far, opacity, [1.0; 3], 0.0, true, false, p.flag(F_LEVEL_COLOURS), if t { 1.0 } else { 0.0 }, false);
             if any_tile {
-                g.ground[1][tex] = self.mesh_uniform(p, far, opacity, [1.0; 3], 0.0, true, false, p.flag(F_TILES_COLOURS), if t { 1.0 } else { 0.0 });
+                g.ground[1][tex] = self.mesh_uniform(p, far, opacity, [1.0; 3], 0.0, true, false, p.flag(F_TILES_COLOURS), if t { 1.0 } else { 0.0 }, false);
             }
             // Textured structures in their own colours, no rim: surfaces, not shells.
-            g.faces[tex] = self.mesh_uniform(p, far, face, if st { [1.0; 3] } else { tint }, if st { 0.0 } else { 1.0 }, false, flat, st, if st && t { 2.0 } else { 0.0 });
+            g.faces[tex] = self.mesh_uniform(p, far, face, if st { [1.0; 3] } else { tint }, if st { 0.0 } else { 1.0 }, false, flat, st, if st && t { 2.0 } else { 0.0 }, false);
             // Glass: over solid textured structures in its own texture, see-through; over shells, one of them.
-            g.glass[tex] = if st && self.meshes().any(|m| m.glass.is_some()) { self.mesh_uniform(p, far, LEVEL_GLASS_OPACITY * face, [1.0; 3], 0.0, false, false, true, if t { 2.0 } else { 0.0 }) } else { g.faces[tex] };
+            g.glass[tex] = if st && self.meshes().any(|m| m.glass.is_some()) { self.mesh_uniform(p, far, LEVEL_GLASS_OPACITY * face, [1.0; 3], 0.0, false, false, true, if t { 2.0 } else { 0.0 }, false) } else { g.faces[tex] };
             // The seal's colour is masked: the texture decides only the cut-out, whenever it has arrived.
-            g.seal[tex] = self.mesh_uniform(p, far, face, tint, 1.0, false, flat, false, if t { 2.0 } else { 0.0 });
+            g.seal[tex] = self.mesh_uniform(p, far, face, tint, 1.0, false, flat, false, if t { 2.0 } else { 0.0 }, true);
         }
-        g.wire = self.mesh_uniform(p, far, wire, tint, 0.0, false, false, false, 0.0);
+        g.wire = self.mesh_uniform(p, far, wire, tint, 0.0, false, false, false, 0.0, false);
         let gw = p.f(F_GROUND_WIRE_OPACITY);
         if gw > 0.0 {
-            g.ground_wire = Some(self.mesh_uniform(p, (f[F_GROUND_WIRE_FADE], f[F_GROUND_WIRE_FADE + 1]), gw, [1.0; 3], 0.0, false, false, false, 0.0));
+            g.ground_wire = Some(self.mesh_uniform(p, (f[F_GROUND_WIRE_FADE], f[F_GROUND_WIRE_FADE + 1]), gw, [1.0; 3], 0.0, false, false, false, 0.0, false));
             // `ensureGroundWire`: built off this thread, the first time it is asked for.
             let token = self.level_token;
             for (id, m) in self.level.iter_mut().enumerate().map(|(k, m)| (LEVEL_WIRE_ID | k as u32, m)).chain(self.world.iter_mut().map(|(k, m)| (*k, m))) {
@@ -2678,10 +2691,10 @@ impl Renderer {
                 }
             }
         }
-        g.water = self.mesh_uniform(p, far, p.f(F_WATER_OPACITY), water_tint, 0.0, false, false, false, 0.0);
+        g.water = self.mesh_uniform(p, far, p.f(F_WATER_OPACITY), water_tint, 0.0, false, false, false, 0.0, false);
         // The plants: solid, their own colour or the level's grey, no relief cues (`plants.ts`).
         if let (true, Some(pf)) = (self.plants.ready(), &p.plants) {
-            g.plants = Some(self.mesh_uniform(p, far, 1.0, [1.0; 3], 0.0, false, false, pf.colour, 0.0));
+            g.plants = Some(self.mesh_uniform(p, far, 1.0, [1.0; 3], 0.0, false, false, pf.colour, 0.0, false));
         }
         g.solid = st && face >= 0.999;
         g
@@ -2700,7 +2713,7 @@ impl Renderer {
             let tint = [f[F_STRUCT_TINT], f[F_STRUCT_TINT + 1], f[F_STRUCT_TINT + 2]];
             let (face, flat) = (p.f(F_STRUCT_FACE_OPACITY), p.flag(F_STRUCT_FLAT));
             let far = (1e9, 1e9 + 1.0);
-            [self.mesh_uniform(p, far, face, tint, 1.0, false, flat, false, 0.0), self.mesh_uniform(p, far, face, tint, 1.0, false, flat, false, 2.0)]
+            [self.mesh_uniform(p, far, face, tint, 1.0, false, flat, false, 0.0, true), self.mesh_uniform(p, far, face, tint, 1.0, false, flat, false, 2.0, true)]
         });
         let scene = &self.scene.as_ref().unwrap().1;
         let sd = &self.struct_depth.as_ref().unwrap().1;
@@ -2750,6 +2763,7 @@ impl Renderer {
             u[17] = self.height as f32;
             u[18] = PEEL_EPSILON_REVERSE;
             u[19] = w;
+            u[20..32].copy_from_slice(&p.cut_level());
             self.ring.push(bytemuck::cast_slice(&u), 256)
         });
         let depth = &self.depth.as_ref().unwrap().1;
@@ -3045,11 +3059,11 @@ impl Renderer {
                 // their lengths and caps for `vsLineSum`.
                 let lanes = bin_bases.as_ref().filter(|_| self.line_binned).map(|b| [b[i], e.chunk, i as u32, sprites[i]]);
                 let slots = if self.line_binned { (-1, 0) } else { (-1, -1) };
-                let u = self.heat_uniform(p, e.chunk as usize, e.min_row, e.max_row, weight, bases[i], lanes, slots, field_size, false);
+                let u = self.heat_uniform(p, e.chunk as usize, e.min_row, e.max_row, weight, bases[i], lanes, slots, field_size, false, p.cut_data());
                 offsets.push(Some(self.ring.push(&u, HEAT_STRIDE)));
                 if self.line_binned {
                     self.line_caps_pass = true;
-                    let u = self.heat_uniform(p, e.chunk as usize, e.min_row, e.max_row, weight, bases[i], None, (-1, -1), field_size, false);
+                    let u = self.heat_uniform(p, e.chunk as usize, e.min_row, e.max_row, weight, bases[i], None, (-1, -1), field_size, false, p.cut_data());
                     self.line_caps_pass = false;
                     caps_offset = Some(self.ring.push(&u, HEAT_STRIDE));
                 }
@@ -3066,7 +3080,7 @@ impl Renderer {
             }
             let lanes = bin_bases.as_ref().filter(|_| i < bin_count).map(|b| [b[i], e.chunk, i as u32, sprites[i]]);
             let has_dirs = want_dirs && self.modes.dirs.contains_key(&(e.chunk as usize));
-            let u = self.heat_uniform(p, e.chunk as usize, e.min_row, e.max_row, weight, bases[i], lanes, (split_slot, weight_slot), field_size, has_dirs);
+            let u = self.heat_uniform(p, e.chunk as usize, e.min_row, e.max_row, weight, bases[i], lanes, (split_slot, weight_slot), field_size, has_dirs, p.cut_data());
             offsets.push(Some(self.ring.push(&u, HEAT_STRIDE)));
         }
 
@@ -3358,8 +3372,8 @@ impl Renderer {
             Some("playback trail")
         } else if p.flag(F_RATE_ON) {
             Some("rate map")
-        } else if p.flag(F_SLICE_ON) && p.flag(F_SLICE_CLIP_HEAT) {
-            Some("slice")
+        } else if p.flag(F_CUT_DATA_ON) {
+            Some("cut")
         } else if p.f(F_CULL_NEAR) > 0.0 || p.f(F_CULL_FAR) > 0.0 {
             Some("distance cut")
         } else if ps.ground != p.flag(F_GROUND_PROJECTED) {
@@ -3630,6 +3644,7 @@ impl Renderer {
         slots: (i32, i32),
         field: Option<(u32, u32)>,
         has_dirs: bool,
+        cut: [f32; CUT_LANES as usize],
     ) -> Vec<u8> {
         let (split_slot, weight_slot) = slots;
         let c = self.chunk_ref(chunk).unwrap();
@@ -3736,11 +3751,8 @@ impl Renderer {
         u[69] = p.f(F_NEAR);
         u[70] = p.f(F_FAR);
         u[71] = if self.heat_w > 0 { self.width as f32 / self.heat_w as f32 } else { 1.0 };
-        let slice = p.flag(F_SLICE_ON) && p.flag(F_SLICE_CLIP_HEAT);
-        u[72] = if slice { p.f(F_SLICE_AXIS) } else { -1.0 };
-        u[73] = if slice { p.f(F_SLICE_MIN) } else { 0.0 };
-        u[74] = if slice { p.f(F_SLICE_MAX) } else { 0.0 };
-        u[75] = if slice { p.f(F_SLICE_OUTSIDE) } else { 1.0 };
+        u[72..76].copy_from_slice(&cut[..4]);
+        u[108..116].copy_from_slice(&cut[4..]);
         u[76] = p.f(F_OCCLUDED_EXTRA);
         u[77] = p.f(F_OCCLUSION_FLOOR);
         // How many peeled layers hold structures this frame (`activeLayers`).

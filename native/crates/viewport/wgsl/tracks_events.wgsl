@@ -7,23 +7,35 @@ struct U {
   // The place shader's own, then whose events are drawn (z).
   rest : array<vec4<f32>, 5>,
   ev : vec4<f32>,
+  cutLo : vec4<f32>,
+  cutHi : vec4<f32>,
+  cutSlab : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : U;
+
+fn cutAway(p : vec3<f32>) -> bool {
+  if (any(p < u.cutLo.xyz) || any(p > u.cutHi.xyz)) { return true; }
+  if (u.cutHi.w < 0.5) { return false; }
+  let s = dot(p.xz, u.cutSlab.xy);
+  return s < u.cutSlab.z || s > u.cutSlab.w;
+}
+
 struct EventOut {
   @builtin(position) pos : vec4<f32>,
   @location(0) colour : vec4<f32>,
   @location(1) disc : vec3<f32>,
+  @location(2) world : vec3<f32>,
 };
 fn pxAt(p : vec3<f32>) -> f32 {
   if (u.px.x > 0.0) { return distance(p, u.cam.xyz) / u.px.x; }
   return u.px.y;
 }
 fn EMIT(p : vec3<f32>, colour : vec4<f32>, disc : vec3<f32>) -> EventOut {
-  return EventOut(u.viewProj * vec4<f32>(p, 1.0), colour, disc);
+  return EventOut(u.viewProj * vec4<f32>(p, 1.0), colour, disc, p);
 }
 @vertex
 fn vsEvent(@builtin(vertex_index) vid : u32, @location(0) eo : vec4<f32>, @location(1) ee : vec4<f32>, @location(2) ek : vec4<f32>) -> EventOut {
-  let NONE = EventOut(vec4<f32>(2.0, 2.0, 2.0, 1.0), vec4<f32>(0.0), vec3<f32>(0.0));
+  let NONE = EventOut(vec4<f32>(2.0, 2.0, 2.0, 1.0), vec4<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0));
   let cam = u.cam;
   let units = u.lod.x;
   let size = u.lod.y;
@@ -143,6 +155,7 @@ fn vsEvent(@builtin(vertex_index) vid : u32, @location(0) eo : vec4<f32>, @locat
 }
 @fragment
 fn fsEvent(in : EventOut) -> @location(0) vec4<f32> {
+  if (cutAway(in.world)) { discard; }
   var a = in.colour.a;
   var c = in.colour.rgb;
   if (in.disc.z > 0.5) {

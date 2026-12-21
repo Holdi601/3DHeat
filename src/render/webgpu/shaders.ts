@@ -7,6 +7,7 @@ import { surfaceLightWgsl } from '../surfaceLight';
 import { WEDGE_DISC_PX, WEDGE_FULL_PX, WEDGE_TIGHT_MAX } from '../direction';
 import { DEPTH_WGSL } from '../depth';
 import { STRUCTURE_LIGHT_EXPONENT } from '../levelLight';
+import { CUT_LINE, CUT_LINE_SHARE, cutWgsl, TRACE_WGSL } from '../../cut/draw';
 
 /**
  * The team palettes (render/colors.ts TEAM_PALETTES) in Oklab, end to end,
@@ -71,8 +72,13 @@ export const FLAG_RATE = 1024;
  *
  * 432 since directional heat: the wedge, two vec4s (`dirCfg`, `dirCfg2`). Still inside it.
  * `binCfg` takes the last 16 of those bytes (the struct was 416).
+ *
+ * 464 since the cut is a box and a slab (cut/draw.ts). Still inside it.
  */
-export const HEAT_UNIFORM_BYTES = 432;
+export const HEAT_UNIFORM_BYTES = 464;
+
+/** The cut's test on the lanes every uniform block here calls the same. */
+const CUT_WGSL = cutWgsl('u.cutLo', 'u.cutHi', 'u.cutSlab');
 
 /**
  * The level's atlas, its tiles, and how a fragment reads them: the bindings
@@ -164,8 +170,13 @@ struct PeelUniforms {
   // xy: viewport in pixels, z: depth-compare epsilon, w: 1 once the atlas has
   // decoded, so its cut-out texels are not surfaces
   cfg      : vec4<f32>,
+  // The cut (cut/draw.ts): low xyz and what is left outside it, high xyz and 1 with a slab, the slab on the ground.
+  cutLo    : vec4<f32>,
+  cutHi    : vec4<f32>,
+  cutSlab  : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : PeelUniforms;
+${CUT_WGSL}
 @group(0) @binding(1) var prevDepth : texture_depth_2d;
 
 struct PeelOut {
@@ -173,6 +184,7 @@ struct PeelOut {
   // -1 on a vertex with no texture.
   @location(0) uv : vec2<f32>,
   @location(1) @interpolate(flat) tile : vec4<f32>,
+  @location(2) world : vec3<f32>,
 };
 
 @vertex
@@ -185,6 +197,7 @@ fn vsPeel(
   out.pos = u.viewProj * vec4<f32>(position, 1.0);
   out.uv = meshUv(uv);
   out.tile = meshTile(tile);
+  out.world = position;
   return out;
 }
 
@@ -198,6 +211,8 @@ fn fsPeel(in : PeelOut) {
   // Reverse-Z: at or in front of the last layer is at or above it, by a share of its depth (render/depth.ts).
   if (in.pos.z >= prev * (1.0 - u.cfg.z)) { discard; }
   if (u.cfg.w > 0.5 && (in.tile.z != 0.0 || in.uv.x >= 0.0) && alpha < 0.5) { discard; }
+  // What is cut away hides nothing: neither gone nor as a trace does it stand before the heat.
+  if (cutAway(in.world)) { discard; }
 }
 `;
 
@@ -205,8 +220,8 @@ fn fsPeel(in : PeelOut) {
 export const PEEL_WGSL = peelWgsl(ATTRIBUTES_WGSL);
 export const PEEL_NATIVE_WGSL = peelWgsl(ATTRIBUTES_NATIVE_WGSL);
 
-/** Bytes in the peel pass uniform buffer: a mat4 and one vec4. */
-export const PEEL_UNIFORM_BYTES = 80;
+/** Bytes in the peel pass uniform buffer: a mat4, one vec4 and the cut's three. */
+export const PEEL_UNIFORM_BYTES = 128;
 
 /** Bytes in the composite pass uniform buffer: five `vec4<f32>` (the fifth the rate map's). */
 export const COMPOSITE_UNIFORM_BYTES = 80;
@@ -252,9 +267,8 @@ struct HeatUniforms {
   // w: scene-to-heat resolution ratio, for reading the depth texture when the
   //    heat target has been throttled below canvas size
   depthCfg      : vec4<f32>,
-  // x: slice axis as a float — 0 x, 1 y, 2 z, negative disables
-  // y,z: slab bounds on that axis   w: what survives outside it
-  sliceCfg      : vec4<f32>,
+  // The cut's low corner (cut/draw.ts), w what is left outside; the other lanes are the last of the struct.
+  cutLo         : vec4<f32>,
   // x: dimming per surface beyond the first — see occlusionExtra in the engine
   // y: least visibility an occluded point keeps, whatever the surface count
   // z: how many peeled depth layers are valid this frame
@@ -282,9 +296,13 @@ struct HeatUniforms {
   // x 1: a row of this chunk is a cell of pre-summed rows (the desktop app's sums): it makes
   // its bin cell dense, folded from the sums, never kept as a sparse row. yzw spare.
   binCfg        : vec4<f32>,
+  // The cut's high corner, w 1 with a slab; the slab's direction on the ground, from, to.
+  cutHi         : vec4<f32>,
+  cutSlab       : vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> u : HeatUniforms;
+${CUT_WGSL}
 ${TEAM_PALETTE_WGSL}
 // One bearing byte a row, four to a word; 255 is "no direction".
 @group(0) @binding(16) var<storage, read> dirs : array<u32>;
@@ -599,14 +617,9 @@ fn vsHeat(@builtin(vertex_index) vid : u32) -> VsOut {
   }
   out.fade = fade;
 
-  // Outside the slice slab. Tested on the world position, so the same plane
-  // cuts the data as cuts the geometry.
+  // Outside the cut: tested on the world position, as the level's own fragments are.
   var visible = 1.0;
-  if (u.sliceCfg.x >= 0.0) {
-    var coord = p.x;
-    if (u.sliceCfg.x > 1.5) { coord = p.z; } else if (u.sliceCfg.x > 0.5) { coord = p.y; }
-    if (coord < u.sliceCfg.y || coord > u.sliceCfg.z) { visible = visible * u.sliceCfg.w; }
-  }
+  if (cutAway(p)) { visible = visible * u.cutLo.w; }
   out.visible = visible;
 
   var clip = u.viewProj * vec4<f32>(p, 1.0);
@@ -1296,8 +1309,16 @@ struct SceneUniforms {
   camera   : vec4<f32>,
   // fade start, fade end, size/length, brightness
   cfg      : vec4<f32>,
+  // What only the level's passes read (MeshUniforms).
+  level    : array<vec4<f32>, 3>,
+  // The cut (cut/draw.ts): low xyz and what is left outside it, high xyz and 1 with a slab, the slab on the ground.
+  cutLo    : vec4<f32>,
+  level2   : array<vec4<f32>, 2>,
+  cutHi    : vec4<f32>,
+  cutSlab  : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : SceneUniforms;
+${CUT_WGSL}
 
 struct LineOut {
   @builtin(position) pos : vec4<f32>,
@@ -1323,6 +1344,7 @@ override alphaPass : f32 = 0.0;
 @fragment
 fn fsLine(in : LineOut) -> @location(0) vec4<f32> {
   if (alphaPass > 0.5 && (alphaPass < 1.5) != (in.colour.a >= ${SEE_THROUGH_BELOW})) { discard; }
+  if (cutAway(in.world)) { discard; }
   let d = distance(in.world, u.camera.xyz);
   let fade = 1.0 - smoothstep(u.cfg.x, u.cfg.y, d);
   if (fade <= 0.001) { discard; }
@@ -1528,8 +1550,8 @@ struct MeshUniforms {
   relief   : vec4<f32>,
   // elevation ramp strength, low Y, high Y, flat-normal flag
   elev     : vec4<f32>,
-  // slice axis (0 x, 1 y, 2 z; negative disables), slab min, slab max, outside
-  slice    : vec4<f32>,
+  // The cut (cut/draw.ts): low xyz and what is left outside it, high xyz and 1 with a slab, the slab on the ground.
+  cutLo    : vec4<f32>,
   // The distance cull, applied to the level as well as to the heat: without it
   // the plane removes the datapoints and leaves the building standing in front
   // of them, which hides the thing the plane was moved there to reveal.
@@ -1541,8 +1563,11 @@ struct MeshUniforms {
   // w: 1 to draw the ground from its texture atlas, lighting softened; 2 to
   //    draw structures from it with the lighting whole.
   cullCfg  : vec4<f32>,
+  cutHi    : vec4<f32>,
+  cutSlab  : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : MeshUniforms;
+${CUT_WGSL}
 // The level's texture atlas and its tiles. Their own group, so the scene
 // uniforms' bind group - shared with every other pipeline - does not have to
 // know textures exist. A 1x1 placeholder is bound when the level has none.
@@ -1596,13 +1621,24 @@ fn cullsAway(world : vec3<f32>) -> bool {
   if (u.cullCfg.y > 0.0 && camDist > u.cullCfg.y) { return true; }
   return false;
 }
-/** How much of a surface at this world position survives the slice slab. */
-fn sliceFade(world : vec3<f32>) -> f32 {
-  if (u.slice.x < 0.0) { return 1.0; }
-  var coord = world.x;
-  if (u.slice.x > 1.5) { coord = world.z; } else if (u.slice.x > 0.5) { coord = world.y; }
-  if (coord < u.slice.y || coord > u.slice.z) { return u.slice.w; }
-  return 1.0;
+${TRACE_WGSL}
+/** How much of a surface at this world position the cut leaves. */
+fn cutFade(world : vec3<f32>) -> f32 {
+  return select(1.0, u.cutLo.w, cutAway(world));
+}
+
+/** The line where the viewer's cut goes through a wall: from above, from the side, round a box. perPixel: what a pixel spans on it. */
+fn cutLine(p : vec3<f32>, perPixel : vec3<f32>) -> f32 {
+  if (u.cutHi.w > -0.5 && u.cutHi.w < 1.5) { return 0.0; }
+  let f = max(perPixel, vec3<f32>(1e-9));
+  let top = (u.cutHi.xyz - p) / f;
+  let low = (p - u.cutLo.xyz) / f;
+  var inside = min(top.y, min(min(top.x, top.z), min(low.x, low.z)));
+  if (u.cutHi.w > 1.5) {
+    let s = dot(p.xz, u.cutSlab.xy);
+    inside = min(inside, min(s - u.cutSlab.z, u.cutSlab.w - s) / max(dot(perPixel.xz, abs(u.cutSlab.xy)), 1e-9));
+  }
+  return select(0.0, 1.0 - smoothstep(1.0, 2.0, inside), inside >= 0.0);
 }
 
 @fragment
@@ -1634,8 +1670,14 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
     texel = sampled.rgb / sampled.a;
   }
 
-  let fade = sliceFade(in.world);
+  var fade = cutFade(in.world);
   if (fade <= 0.0) { discard; }
+  var trace = 1.0;
+  if (u.cfg.z >= 0.999 && fade < 1.0) {
+    trace = traceLight(in.pos.xy, fade);
+    if (trace <= 0.0) { discard; }
+    fade = 1.0;
+  }
 
   var n = normalize(in.normal);
   if (u.elev.w > 0.0) {
@@ -1729,9 +1771,11 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
     }
   }
   if (sw > 0.0) {
-    return vec4<f32>(u.tint.rgb * surfaceShade(base, shadeOut, n, normalize(u.camera.xyz - in.world), surf, sw, u.cfg.w), alpha * fade);
+    base = surfaceShade(base, shadeOut, n, normalize(u.camera.xyz - in.world), surf, sw, u.cfg.w);
+    shadeOut = 1.0;
   }
-  return vec4<f32>(u.tint.rgb * base * shadeOut, alpha * fade);
+  let edge = ${CUT_LINE_SHARE} * cutLine(in.world, abs(dp1) + abs(dp2));
+  return vec4<f32>(mix(u.tint.rgb * base * shadeOut * trace, vec3<f32>(${CUT_LINE.join(', ')}), edge), mix(alpha * fade, 1.0, edge));
 }
 `;
 
@@ -1748,11 +1792,15 @@ struct MeshUniforms {
   tint     : vec4<f32>,
   relief   : vec4<f32>,
   elev     : vec4<f32>,
-  slice    : vec4<f32>,
+  // The cut (cut/draw.ts): low xyz and what is left outside it, high xyz and 1 with a slab, the slab on the ground.
+  cutLo    : vec4<f32>,
   cullAxis : vec4<f32>,
   cullCfg  : vec4<f32>,
+  cutHi    : vec4<f32>,
+  cutSlab  : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : MeshUniforms;
+${CUT_WGSL}
 
 struct WireOut {
   @builtin(position) pos : vec4<f32>,
@@ -1795,13 +1843,9 @@ fn fsWire(in : WireOut) -> @location(0) vec4<f32> {
   var fade = in.distanceFade;
   if (fade <= 0.0) { discard; }
   if (cullsAway(in.world)) { discard; }
-  if (u.slice.x >= 0.0) {
-    var coord = in.world.x;
-    if (u.slice.x > 1.5) { coord = in.world.z; } else if (u.slice.x > 0.5) { coord = in.world.y; }
-    if (coord < u.slice.y || coord > u.slice.z) {
-      if (u.slice.w <= 0.0) { discard; }
-      fade = fade * u.slice.w;
-    }
+  if (cutAway(in.world)) {
+    if (u.cutLo.w <= 0.0) { discard; }
+    fade = fade * u.cutLo.w;
   }
   return vec4<f32>(u.tint.rgb, u.cfg.z * fade);
 }
@@ -1930,7 +1974,8 @@ fn vsPeelBox(
   @location(7) r2 : vec4<f32>,
 ) -> PeelOut {
   var out : PeelOut;
-  out.pos = u.viewProj * vec4<f32>(boxPoint(corner, r0, r1, r2), 1.0);
+  out.world = boxPoint(corner, r0, r1, r2);
+  out.pos = u.viewProj * vec4<f32>(out.world, 1.0);
   out.uv = vec2<f32>(-1.0);
   out.tile = vec4<f32>(0.0);
   return out;

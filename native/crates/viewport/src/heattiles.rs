@@ -19,12 +19,15 @@ use heat3d_core::tiles::{decode_tile, TileStore, HEIGHT, TILE};
 
 use crate::generated::*;
 
+/// The numbers of the pass's uniform after the view: the kernel's 16, then the cut's lanes.
+pub const TILES_NUMBERS: usize = 16 + CUT_LANES as usize;
+
 /// `SECTION_HEAT_TILES`: what the page draws this frame.
 #[derive(Clone, Default)]
 pub struct TilesFrame {
     pub key: String,
     /// The pass's numbers after the view (the WGSL's `U` from `ground` on).
-    pub uniform: [f32; 16],
+    pub uniform: [f32; TILES_NUMBERS],
     /// The ramp's curve while it is on.
     pub curve: Option<Vec<f32>>,
     /// 1 (heat) or 4 (heat and the group colour's Oklab a, b, L).
@@ -528,7 +531,7 @@ impl HeatTiles {
             return;
         }
         // The uniform: the view, then the page's numbers (neutral L only into a team colour target).
-        let mut u = [0f32; 32];
+        let mut u = [0f32; 16 + TILES_NUMBERS];
         u[..16].copy_from_slice(&view_proj[..16]);
         u[16..].copy_from_slice(&t.uniform);
         let rgba_target = matches!(format, wgpu::TextureFormat::Rgba16Float | wgpu::TextureFormat::Rgba32Float);
@@ -536,7 +539,7 @@ impl HeatTiles {
             u[29] = 0.0;
         }
         let ubuf = self.uniform.get_or_insert_with(|| {
-            device.create_buffer(&wgpu::BufferDescriptor { label: Some("heat tiles uniform"), size: 128, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false })
+            device.create_buffer(&wgpu::BufferDescriptor { label: Some("heat tiles uniform"), size: ((16 + TILES_NUMBERS) * 4) as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false })
         });
         queue.write_buffer(ubuf, 0, bytemuck::cast_slice(&u));
         let curve = self.curve.get_or_insert_with(|| {

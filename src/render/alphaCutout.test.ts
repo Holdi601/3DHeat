@@ -113,7 +113,7 @@ describe('alpha cut-out in the depth-only passes', () => {
     // whose texture has arrived and 0 for one without - rather than the
     // structures' colour slot, whose mode is 0 in the shell look.
     const sealSlot = method(file, 'pushSealUniform');
-    expect(sealSlot).toMatch(/model\.structure\.flat,\s*false,\s*textured \? 2 : false,\s*\)/);
+    expect(sealSlot).toMatch(/model\.structure\.flat,\s*false,\s*textured \? 2 : false,/);
     expect(sealSlot).not.toContain('structure.textured');
     expect(method(file, 'pushMeshUniforms')).toContain(
       'const seal = pair((textured) => this.pushSealUniform(params, model, textured));',

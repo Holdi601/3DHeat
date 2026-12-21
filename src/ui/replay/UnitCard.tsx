@@ -53,7 +53,8 @@ export function UnitCard() {
 /** A unit's newest track, where a track that just ended is still drawn beside it. */
 function liveTrackOf(engine: Engine, unit: Unit, now: number) {
   const now0 = personAt(unit, now);
-  return engine.liveTracks.find((x) => x.person === now0) ?? engine.liveTracks.find((x) => unit.persons.includes(x.person));
+  // The cut may have taken it away: it is in the match all the same.
+  return engine.trackOf(now0) ?? engine.liveTracks.find((x) => unit.persons.includes(x.person));
 }
 
 const isRelative = (f: string) => (RELATIVE_FIELDS as readonly string[]).includes(f);
@@ -128,7 +129,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
     const now = engine.live.playhead;
     const tr = liveTrackOf(engine, unit, now);
     const k = unitsPerMetre(dataset);
-    const refTr = !second && r.follow !== null && r.followUnit !== unit.key ? engine.liveTracks.find((x) => x.person === r.follow) : undefined;
+    const refTr = !second && r.follow !== null && r.followUnit !== unit.key ? engine.trackOf(r.follow) : undefined;
     let html = '';
     if (tr) {
       const dom = domainOf(dataset, tr.person);

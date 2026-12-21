@@ -17,6 +17,7 @@
  * weights, and the planner. The GPU work is in webgpu/worldHeat.ts and webgl2/worldHeat.ts.
  */
 
+import { cutKey } from '../cut/draw';
 import { CURVE_LUT_SIZE } from '../state/curve';
 import type { Bounds } from '../state/types';
 import type { ChunkDrawPlan, FrameParams } from './types';
@@ -485,13 +486,17 @@ export interface WorldHeatDraw {
   bricks?: { key: string; ids: bigint[]; version: number; scale: number; place: { sx: number; sz: number; sv: number } };
   /** The bars' look (render/worldBars.ts), when `kind` is 'bars'. */
   bars?: BarsLook | null;
-  /** The cloud's look and cut. */
+  /**
+   * The data's cut the rows of this build are taken by (`cut/draw.ts`): the one it was started with, while
+   * `FrameParams.cut` is where the cut is now. A field half built with one cut and half with the next would be
+   * neither; the cloud is cut at the draw besides, so it follows at once.
+   */
+  cut?: Float32Array | null;
+  /** The cloud's look and altitude band. */
   volume: {
     opacity: number;
     /** Heights the cloud is drawn between; null: all of it. */
     band: [number, number] | null;
-    /** The slice slab (render/types.ts `slice`), cutting the cloud as it cuts the rows. */
-    slab: { axis: 0 | 1 | 2; min: number; max: number } | null;
   };
 }
 
@@ -511,6 +516,8 @@ export interface PlannerInput {
   windowKey: string;
   rowLo: number;
   rowHi: number;
+  /** The data's cut (`cut/draw.ts` cutKey): moved, the build starts over once the one under way is done, as a window that jumps does - dragging it would otherwise never finish one. */
+  cutKey?: string;
   /** The window only grows (cumulative playback): rows already in the grid stay. */
   growing: boolean;
   rowsPerFrame: number;
@@ -547,6 +554,7 @@ export interface PlannerStep {
 export class WorldHeatPlanner {
   private sig = '';
   private windowKey = '';
+  private cutKey = '';
   private lo = 0;
   private hi = 0;
   private cursor = 0;
@@ -555,7 +563,7 @@ export class WorldHeatPlanner {
   private lastPublish = -Infinity;
   /** Set when the window moved during a build: start over once it is done. */
   private stale = false;
-  private pending: { windowKey: string; lo: number; hi: number } | null = null;
+  private pending: { windowKey: string; cutKey: string; lo: number; hi: number } | null = null;
 
   /** Forget everything: the next step starts over. */
   clear(): void {
@@ -564,30 +572,31 @@ export class WorldHeatPlanner {
   }
 
   step(i: PlannerInput): PlannerStep {
+    const cutKey = i.cutKey ?? '';
     if (i.hold && this.wouldReset(i)) return { reset: false, lo: this.cursor, hi: this.cursor, publish: false, busy: true, ready: this.ready };
     let reset = false;
     if (i.sig !== this.sig) {
       this.sig = i.sig;
       this.ready = false;
-      this.begin(i.windowKey, i.rowLo, i.rowHi);
+      this.begin(i.windowKey, cutKey, i.rowLo, i.rowHi);
       reset = true;
-    } else if (i.windowKey !== this.windowKey || i.rowLo !== this.lo || i.rowHi !== this.hi) {
+    } else if (cutKey !== this.cutKey || i.windowKey !== this.windowKey || i.rowLo !== this.lo || i.rowHi !== this.hi) {
       const building = this.cursor < this.hi;
-      if (i.growing && i.rowLo === this.lo && i.rowHi >= this.hi && !this.stale) {
+      if (i.growing && cutKey === this.cutKey && i.rowLo === this.lo && i.rowHi >= this.hi && !this.stale) {
         // More rows at the end: added to what is there.
         this.hi = i.rowHi;
         this.windowKey = i.windowKey;
       } else if (building) {
         this.stale = true;
-        this.pending = { windowKey: i.windowKey, lo: i.rowLo, hi: i.rowHi };
+        this.pending = { windowKey: i.windowKey, cutKey, lo: i.rowLo, hi: i.rowHi };
       } else {
-        this.begin(i.windowKey, i.rowLo, i.rowHi);
+        this.begin(i.windowKey, cutKey, i.rowLo, i.rowHi);
         reset = true;
       }
     }
     if (this.stale && this.cursor >= this.hi && !this.unpublished && this.pending) {
       const p = this.pending;
-      this.begin(p.windowKey, p.lo, p.hi);
+      this.begin(p.windowKey, p.cutKey, p.lo, p.hi);
       reset = true;
     }
     const lo = this.cursor;
@@ -612,15 +621,17 @@ export class WorldHeatPlanner {
   /** Whether `step` would start a build over (zero the sums) for this input. */
   private wouldReset(i: PlannerInput): boolean {
     if (i.sig !== this.sig) return true;
-    if (i.windowKey !== this.windowKey || i.rowLo !== this.lo || i.rowHi !== this.hi) {
-      const append = i.growing && i.rowLo === this.lo && i.rowHi >= this.hi && !this.stale;
+    const cut = (i.cutKey ?? '') !== this.cutKey;
+    if (cut || i.windowKey !== this.windowKey || i.rowLo !== this.lo || i.rowHi !== this.hi) {
+      const append = i.growing && !cut && i.rowLo === this.lo && i.rowHi >= this.hi && !this.stale;
       if (!append && this.cursor >= this.hi) return true;
     }
     return this.stale && this.cursor >= this.hi && !this.unpublished && !!this.pending;
   }
 
-  private begin(windowKey: string, lo: number, hi: number): void {
+  private begin(windowKey: string, cutKey: string, lo: number, hi: number): void {
     this.windowKey = windowKey;
+    this.cutKey = cutKey;
     this.lo = lo;
     this.hi = Math.max(lo, hi);
     this.cursor = lo;
@@ -662,6 +673,8 @@ export interface WorldFrameInput {
   /** What decides the field but the window (`PlannerInput.sig`). */
   sig: string;
   windowKey: string;
+  /** The data's side of the cut now; null: none. */
+  cut?: Float32Array | null;
   rowLo: number;
   rowHi: number;
   growing: boolean;
@@ -697,6 +710,8 @@ export class WorldHeatFrames {
   private fold: WorldHeatDraw['fold'] | null = null;
   private foldKey = '';
   private wasReady = false;
+  /** The cut the build under way was started with. */
+  private cut: Float32Array | null = null;
   /** The grid and kernel of the last field published: another one's is metered anew (`WorldFrame.firstReady`). */
   private readyKey = '';
 
@@ -774,6 +789,7 @@ export class WorldHeatFrames {
     const st = this.planner.step({
       sig: `${i.sig}|${foldKey}|${i.channels}`,
       windowKey: i.windowKey,
+      cutKey: cutKey(i.cut),
       rowLo: i.rowLo,
       rowHi: i.rowHi,
       growing: i.growing,
@@ -785,6 +801,7 @@ export class WorldHeatFrames {
     // widths: the new bars then stood on the old width's scale until the camera next moved, and glided to theirs
     // while it stood still (2026-12-21).
     const readyKey = `${foldKey}|${i.channels}`;
+    if (st.reset) this.cut = i.cut ?? null;
     const firstReady = (st.ready && !this.wasReady) || (st.publish && readyKey !== this.readyKey);
     this.wasReady = st.ready;
     if (st.publish) this.readyKey = readyKey;
@@ -803,6 +820,7 @@ export class WorldHeatFrames {
         radius,
         kernel: i.kernel,
         fold: this.fold,
+        cut: this.cut,
         volume: i.volume,
         bars: i.kind === 'bars' ? (i.bars ?? null) : null,
       },

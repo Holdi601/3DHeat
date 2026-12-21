@@ -10,12 +10,18 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { FlyCamera, type WheelAction } from './camera';
 import { setViewElement } from '../ui/viewKeys';
+import { storeysAt } from '../cut/storeys';
+import { useStore } from '../state/store';
+import { useCut } from '../ui/docks/cut';
+import { installCutKeys } from '../ui/docks/cutKeys';
+import { useShell } from '../ui/shell/shellStore';
 
 const W = 1600;
 const H = 900;
 type Listener = (e: unknown) => void;
 
-function rig(preset: string | null, wheel: WheelAction) {
+/** `first`: listeners of the window's own, heard before the view's (the capture phase); one that stops the event keeps it from the camera. */
+function rig(preset: string | null, wheel: WheelAction, first?: () => void) {
   const cam = new FlyCamera();
   const on = new Map<string, Listener[]>();
   const add = (type: string, fn: Listener) => on.set(type, [...(on.get(type) ?? []), fn]);
@@ -37,6 +43,7 @@ function rig(preset: string | null, wheel: WheelAction) {
   if (!hadWin) g.window = { addEventListener: add, removeEventListener() {} };
   if (!hadDoc) g.document = { addEventListener() {}, removeEventListener() {}, activeElement: canvas, pointerLockElement: null };
   setViewElement(canvas);
+  first?.();
   const off = cam.attach(canvas);
   if (preset) cam.setPreset(preset);
   cam.wheelAction = wheel;
@@ -45,8 +52,10 @@ function rig(preset: string | null, wheel: WheelAction) {
   cam.speed = 100;
   cam.update(0, W / H, 60, 0.05, 40_000);
   const fire = (type: string, e: Record<string, unknown>) => {
+    let stopped = false;
     for (const fn of on.get(type) ?? [])
-      fn({ preventDefault() {}, stopPropagation() {}, timeStamp: 0, button: 0, buttons: 0, shiftKey: false, ctrlKey: false, altKey: false, metaKey: false, deltaX: 0, deltaY: 0, deltaMode: 0, clientX: 800, clientY: 450, target: canvas, ...e });
+      if (!stopped)
+        fn({ preventDefault() {}, stopPropagation: () => void (stopped = true), timeStamp: 0, button: 0, buttons: 0, shiftKey: false, ctrlKey: false, altKey: false, metaKey: false, deltaX: 0, deltaY: 0, deltaMode: 0, clientX: 800, clientY: 450, target: canvas, ...e });
   };
   const r3 = (v: number) => Math.round(v * 1000) / 1000;
   /** What the camera is now, in the three things an input may change. */
@@ -143,6 +152,29 @@ describe('one mouse input, one action', () => {
       expect(r.cam.speed).toBe(speed);
       r.detach();
     }
+  });
+
+  it('the cut key held: the wheel is the cut\'s alone, with every modifier and in every view', () => {
+    const layout = useShell.getState().layout;
+    useShell.setState({ layout: 'docks' });
+    useCut.setState({ place: { storeys: storeysAt([{ floor: 0 }, { floor: 3 }, { floor: 6 }], 1), minY: 0, maxY: 9, unitsPerMetre: 1, heights: null, outside: null } });
+    const cutAt = () => JSON.stringify(useStore.getState().slice);
+    for (const [, preset] of VIEWS)
+      for (const keys of Object.values(MODS)) {
+        useStore.getState().patchSlice({ enabled: true, center: 4.5, thickness: 3 });
+        const r = rig(preset, 'zoom', installCutKeys);
+        r.fire('keydown', { key: 'Dead', code: 'Backquote' });
+        const was = cutAt();
+        expect(r.changed(() => r.fire('wheel', { ...keys, deltaY: -100 }))).toEqual([]);
+        expect(cutAt()).not.toBe(was);
+        r.fire('keyup', { key: 'Dead', code: 'Backquote' });
+        const now = cutAt();
+        expect(r.changed(() => r.fire('wheel', { deltaY: 100 }))).toEqual(['view']);
+        expect(cutAt()).toBe(now);
+        r.detach();
+      }
+    useCut.setState({ place: null });
+    useShell.setState({ layout });
   });
 
   it('with the wheel set to the speed, Ctrl+wheel is the zoom', () => {

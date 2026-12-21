@@ -1,0 +1,582 @@
+/* The cut bar (ui/docks/CutBar.tsx): at the view's left edge, over a picture that is dark in both themes, so its
+   colours are its own. Amber: something is cut away. */
+
+.cut-bar {
+  --cut-w: 92px;
+  --cut-h: 200px;
+  --cut-amber: #ffd35a;
+  --cut-ink: #f2efe8;
+  --cut-dim: #c9c6bf;
+  position: absolute;
+  z-index: var(--z-hud, 3);
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: var(--cut-w);
+  padding: 6px;
+  border-radius: 9px;
+  background: rgba(8, 9, 11, 0.82);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  color: var(--cut-dim);
+  font-size: 11px;
+  user-select: none;
+  touch-action: none;
+}
+
+.cut-bar.on {
+  box-shadow: inset 0 0 0 1px rgba(255, 211, 90, 0.6);
+}
+
+/* The key held: the wheel is the bar's now. */
+.cut-bar.held {
+  box-shadow: inset 0 0 0 1.5px var(--cut-amber);
+}
+
+@media (max-width: 1499px) {
+  .cut-bar {
+    --cut-w: 90px;
+    --cut-h: 150px;
+  }
+}
+
+@media (min-width: 2200px) {
+  .cut-bar {
+    --cut-w: 104px;
+    --cut-h: 280px;
+  }
+}
+
+.cut-bar button {
+  min-width: 0;
+  height: 22px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--cut-dim);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.cut-bar button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+
+.cut-bar button.on {
+  background: rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 -2px 0 var(--cut-ink);
+  color: #fff;
+}
+
+.cut-head,
+.cut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.cut-head > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cut-row > button {
+  flex: 1;
+}
+
+/* ------------------------------------------------------------------- ruler */
+
+.cut-ruler {
+  position: relative;
+  height: var(--cut-h);
+  cursor: crosshair;
+}
+
+.cut-bar .cut-storey {
+  position: absolute;
+  left: 0;
+  width: 25px;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid #0b0c0f;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  transition: none;
+}
+
+.cut-bar .cut-storey.guessed {
+  border: 1px dashed rgba(255, 255, 255, 0.35);
+}
+
+.cut-bar .cut-storey.on,
+.cut-bar .cut-storey.on:hover {
+  background: var(--cut-amber);
+  box-shadow: none;
+  color: #111;
+  font-weight: 700;
+}
+
+.cut-rail {
+  position: absolute;
+  left: 28px;
+  top: 0;
+  bottom: 0;
+  width: 18px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.cut-band {
+  position: absolute;
+  left: 28px;
+  width: 18px;
+  min-height: 4px;
+  border-radius: 3px;
+  background: rgba(255, 211, 90, 0.3);
+  box-shadow: inset 0 0 0 1.5px var(--cut-amber);
+  cursor: grab;
+  transition:
+    bottom 0.16s ease-out,
+    height 0.16s ease-out;
+}
+
+.cut-band.off {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px rgba(242, 239, 232, 0.4);
+  cursor: crosshair;
+}
+
+.cut-bar.dragging .cut-band {
+  transition: none;
+  cursor: grabbing;
+}
+
+/* The grips are easier to hit than they look: 14 px, half of it outside the band. */
+.cut-edge {
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  height: 14px;
+  cursor: ns-resize;
+}
+
+.cut-edge.hi {
+  top: -7px;
+}
+
+.cut-edge.lo {
+  bottom: -7px;
+}
+
+.cut-edge::after {
+  content: '';
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  top: 5px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--cut-ink);
+  box-shadow: 0 0 0 1px #0b0c0f;
+}
+
+.cut-bar.on .cut-edge::after {
+  background: var(--cut-amber);
+}
+
+.cut-data {
+  position: absolute;
+  left: 49px;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column-reverse;
+  pointer-events: none;
+}
+
+.cut-data i {
+  flex: 1;
+  margin-top: 1px;
+  background: rgba(242, 239, 232, 0.5);
+}
+
+.cut-bar.on .cut-data i {
+  background: rgba(242, 239, 232, 0.2);
+}
+
+.cut-bar.on .cut-data i.in {
+  background: var(--cut-amber);
+}
+
+.cut-bar .cut-dot {
+  position: absolute;
+  left: 46px;
+  width: 11px;
+  height: 11px;
+  padding: 0;
+  margin-bottom: -5px;
+  border: 1.5px solid #0b0c0f;
+  border-radius: 50%;
+  background: #fff;
+  transition: none;
+}
+
+.cut-bar .cut-dot.outside:not(:hover) {
+  border-color: #fff;
+  background: transparent;
+}
+
+.cut-bar .cut-dot[hidden] {
+  display: none;
+}
+
+.cut-bar .cut-dot:hover {
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.35);
+}
+
+.cut-bar .cut-dot.spot {
+  border-radius: 2px;
+  background: #ff9d2e;
+  rotate: 45deg;
+}
+
+/* ----------------------------------------------------------- from the side */
+
+.cut-handle {
+  position: absolute;
+  z-index: var(--z-hud, 3);
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  padding: 0 7px;
+  border: 1.5px solid #ffd35a;
+  border-radius: 15px;
+  background: rgba(8, 9, 11, 0.86);
+  color: #ffd35a;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: grab;
+  touch-action: none;
+  transition: none;
+}
+
+.cut-handle:hover:not(:disabled) {
+  background: #ffd35a;
+  color: #111;
+}
+
+.cut-handle:active {
+  cursor: grabbing;
+}
+
+.cut-handle[hidden] {
+  display: none;
+}
+
+.cut-draw {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-hud, 3);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.cut-draw svg {
+  width: 100%;
+  height: 100%;
+}
+
+.cut-draw polygon {
+  fill: rgba(255, 211, 90, 0.12);
+  stroke: #ffd35a;
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+.cut-draw p {
+  position: absolute;
+  left: 50%;
+  bottom: 64px;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 7px 14px;
+  border-radius: 16px;
+  background: rgba(8, 9, 11, 0.9);
+  box-shadow: inset 0 0 0 1px rgba(255, 211, 90, 0.65);
+  color: #f2efe8;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* ----------------------------------------------------------------- caption */
+
+.cut-tag {
+  position: absolute;
+  left: calc(100% + 18px);
+  transform: translateY(50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 5px 5px 10px;
+  border-radius: 7px;
+  background: rgba(8, 9, 11, 0.9);
+  box-shadow: inset 0 0 0 1px rgba(255, 211, 90, 0.65);
+  color: var(--cut-ink);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.cut-tag::before {
+  content: '';
+  position: absolute;
+  left: -12px;
+  top: 50%;
+  width: 12px;
+  border-top: 1px solid rgba(255, 211, 90, 0.65);
+}
+
+.cut-tag p {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin: 0;
+}
+
+.cut-tag p span,
+.cut-tag small {
+  color: #c9c6bf;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cut-tag small i {
+  font-style: normal;
+}
+
+/* One short line a while after the last change; whole again with the pointer on the bar. */
+.cut-bar:not(:hover, .dragging, .held) .cut-tag.brief {
+  padding-block: 1px;
+}
+
+.cut-bar:not(:hover, .dragging, .held) .cut-tag.brief > div {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.cut-bar:not(:hover, .dragging, .held) .cut-tag.brief :is(p span, em, small i) {
+  display: none;
+}
+
+.cut-tag em {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--cut-amber);
+  font-size: 11px;
+  font-style: normal;
+}
+
+.cut-bar .cut-tag button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 22px;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.cut-bar.on .cut-under.on {
+  background: var(--cut-amber);
+  box-shadow: none;
+  color: #111;
+  font-weight: 700;
+}
+
+.cut-bar .cut-under {
+  height: auto;
+  min-height: 22px;
+  padding: 4px 3px;
+}
+
+.cut-bar .cut-read {
+  font-variant-numeric: tabular-nums;
+}
+
+.cut-bar .cut-follow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: auto;
+  min-height: 26px;
+  padding: 3px 5px;
+  text-align: left;
+  line-height: 1.15;
+  white-space: normal;
+}
+
+.cut-follow .icon-svg {
+  flex: none;
+}
+
+/* ------------------------------------------------------------- the numbers */
+
+.cut-exact-box {
+  position: absolute;
+  left: calc(100% + 18px);
+  bottom: 0;
+  width: 230px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: rgba(8, 9, 11, 0.95);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  color: var(--cut-ink);
+  font-size: 12px;
+}
+
+.cut-exact-box label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.cut-exact-box label > span:first-child {
+  width: 44px;
+}
+
+.cut-exact-box input {
+  flex: 1;
+  min-width: 0;
+}
+
+.cut-exact-box p {
+  margin: 8px 0 5px;
+}
+
+.cut-exact-box .seg {
+  display: flex;
+  gap: 4px;
+}
+
+.cut-exact-box .seg button {
+  flex: 1;
+  height: 24px;
+  padding: 0 4px;
+  line-height: 22px;
+}
+
+/* ------------------------------------------- the one selected, cut away */
+
+.cut-to {
+  position: absolute;
+  z-index: var(--z-hud, 3);
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: visible;
+}
+
+.cut-to[hidden] {
+  display: none;
+}
+
+.cut-to i {
+  position: absolute;
+  left: -15px;
+  top: -8px;
+  width: 30px;
+  height: 16px;
+  border: 1.5px dashed #ffd35a;
+  border-radius: 50%;
+}
+
+.cut-to > span {
+  position: absolute;
+  left: 0;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 6px 0 10px;
+  border-radius: 12px;
+  background: #ffd35a;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  color: #111;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cut-to:hover > span {
+  background: #ffe08a;
+}
+
+.cut-to kbd {
+  border-color: rgba(0, 0, 0, 0.3);
+  background: rgba(0, 0, 0, 0.12);
+  color: #111;
+}
+
+/* At eye level nothing is cut: only the storeys, ivory, to stand on. */
+.cut-bar.eye .cut-storey.on {
+  background: var(--cut-ink);
+}
+
+.cut-bar.eye > :not(.cut-ruler),
+.cut-bar.eye :is(.cut-rail, .cut-band),
+.cut-bar.eye:not(:has(.cut-storey)) {
+  display: none;
+}
+
+/* Only the view on the page: the ruler and the caption stay, for a cut nobody sees would mislead. */
+.app.docks.clean .cut-bar:not(.on),
+.app.docks.clean .cut-bar > :not(.cut-ruler) {
+  display: none;
+}
+
+/* What was clicked or picked: at the right, since the bar and its caption have the left. Beside the bar where the
+   right is taken, by the small map or the damage window. */
+.app.docks .stage:has(.cut-bar) .inspect-hud {
+  left: auto;
+  right: 12px;
+  align-items: flex-end;
+  max-height: calc(100% - 180px);
+}
+
+.app.docks .stage:has(.cut-bar):has(.tac-map.pip, .dmg-window) .inspect-hud {
+  left: 126px;
+  right: auto;
+  align-items: flex-start;
+}
+
+@media (min-width: 2200px) {
+  .app.docks .stage:has(.cut-bar):has(.tac-map.pip, .dmg-window) .inspect-hud {
+    left: 138px;
+  }
+}

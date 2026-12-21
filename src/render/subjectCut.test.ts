@@ -1,23 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { CUT_ABOVE_M, cutHeight, easeCut, sliceDrawFor } from './subjectCut';
+import { CUT_ABOVE_M, cutHeight, easeCut } from './subjectCut';
+import { cutDrawFor, insideCut } from '../cut/draw';
 
 const off = { enabled: false, axis: 'y' as const, center: 0, thickness: 500, outsideOpacity: 0, clipHeat: true };
 
 describe("the caster's cut through the level (FB12-M7)", () => {
   it('cuts the level, never the data or the figures, above the height', () => {
-    const s = sliceDrawFor(off, 12)!;
-    expect(s.axis).toBe(1);
-    expect(s.max).toBe(12);
-    expect(s.min).toBeLessThan(-1e20);
-    expect(s.outside).toBe(0);
-    expect(s.clipHeat).toBe(false);
-    expect(sliceDrawFor(off, null)).toBeNull();
-    expect(sliceDrawFor(off, NaN)).toBeNull();
+    const s = cutDrawFor(off, 12)!;
+    expect(insideCut(s.level, 1e6, 11.9, -1e6)).toBe(true);
+    expect(insideCut(s.level, 0, -1e6, 0)).toBe(true);
+    expect(insideCut(s.level, 0, 12.1, 0)).toBe(false);
+    expect(s.level![3]).toBe(0);
+    expect(s.data).toBeNull();
+    expect(cutDrawFor(off, null)).toBeNull();
+    expect(cutDrawFor(off, NaN)).toBeNull();
   });
 
   it("leaves the viewer's own slice as it is", () => {
-    const own = sliceDrawFor({ ...off, enabled: true, axis: 'x', center: 10, thickness: 4, outsideOpacity: 0.3 }, 12)!;
-    expect(own).toEqual({ axis: 0, min: 8, max: 12, outside: 0.3, clipHeat: true });
+    const own = cutDrawFor({ ...off, enabled: true, axis: 'x', center: 10, thickness: 4, outsideOpacity: 0.25 }, 12)!;
+    for (const side of [own.level!, own.data!]) {
+      expect([side[0], side[4], side[3]]).toEqual([8, 12, 0.25]);
+      expect(insideCut(side, 10, 500, 0)).toBe(true);
+      expect(insideCut(side, 12.5, 0, 0)).toBe(false);
+    }
   });
 
   it("cuts at the chest of the lowest unit filmed, so every one of them is in sight", () => {

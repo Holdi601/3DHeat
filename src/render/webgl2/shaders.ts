@@ -1,3 +1,4 @@
+import { CUT_GLSL, CUT_LINE, CUT_LINE_SHARE, TRACE_GLSL } from '../../cut/draw';
 import { CURVE_U0, CURVE_U1 } from '../../state/curve';
 import { TEAM_CHROMA, TEAM_LIGHTNESS, teamPaletteLab } from '../colors';
 import {
@@ -161,11 +162,8 @@ uniform int   uCullPlanar;     // 1 = measure along the view axis, not from the 
 
 uniform vec2  uNearFar;
 
-// The slab of world to draw. Outside it, a point contributes uSliceOutside.
-uniform int   uSliceAxis;      // -1 disables
-uniform vec2  uSliceRange;
-uniform float uSliceOutside;
-
+// The cut of the world to draw (cut/draw.ts). Outside it, a point contributes uCutLo.w.
+${CUT_GLSL}
 // The user's volumes, as a filter: see volumes/gpu.ts.
 ${VOLUME_GLSL}
 
@@ -422,12 +420,9 @@ void main() {
   // ---- how much of this point survives the world it sits in
   float visible = 1.0;
 
-  // Outside the slice slab. Checked on the world position, so it cuts the same
+  // Outside the cut. Checked on the world position, so it cuts the same
   // plane through the data as through the geometry.
-  if (uSliceAxis >= 0) {
-    float coord = uSliceAxis == 0 ? p.x : (uSliceAxis == 1 ? p.y : p.z);
-    if (coord < uSliceRange.x || coord > uSliceRange.y) visible *= uSliceOutside;
-  }
+  if (cutAway(p)) visible *= uCutLo.w;
 
   // The window depth this sprite must beat to count as in front of the level.
   // The comparison itself happens per fragment: sampling a depth texture from a
@@ -558,10 +553,7 @@ uniform usampler2D uPosTex;`,
   if (from < 0 || to < from) throw new Error('line heat shader: splat tail not found');
   const tail = `  // ---- how much of this point survives the world it sits in
   float visible = 1.0;
-  if (uSliceAxis >= 0) {
-    float coord = uSliceAxis == 0 ? p.x : (uSliceAxis == 1 ? p.y : p.z);
-    if (coord < uSliceRange.x || coord > uSliceRange.y) visible *= uSliceOutside;
-  }
+  if (cutAway(p)) visible *= uCutLo.w;
   vVisible = visible;
 
   // ---- the segment from the route's previous sample to this row
@@ -1315,11 +1307,8 @@ uniform float uContourIndex;   // every nth line drawn heavier; 0 disables
 uniform float uElevRange;
 uniform vec2  uElevBand;       // (lowY, highY)
 
-// Slice slab: fade or discard whatever is outside it.
-uniform int   uSliceAxis;      // -1 disables
-uniform vec2  uSliceRange;
-uniform float uSliceOutside;
-${CULL_UNIFORMS}
+// The cut (cut/draw.ts): fade or discard whatever is outside it.
+${CUT_GLSL}${TRACE_GLSL}${CULL_UNIFORMS}
 layout(location = 0) out vec4 outColor;
 ${ATLAS_SAMPLE}
 ${SURFACE_GLSL}
@@ -1349,12 +1338,14 @@ ${CULL_TEST}
     if (sampled.a < 0.5) discard;
     texel = sampled.rgb / sampled.a;
   }
-  float sliceFade = 1.0;
-  if (uSliceAxis >= 0) {
-    float coord = uSliceAxis == 0 ? vWorld.x : (uSliceAxis == 1 ? vWorld.y : vWorld.z);
-    if (coord < uSliceRange.x || coord > uSliceRange.y) {
-      if (uSliceOutside <= 0.0) discard;
-      sliceFade = uSliceOutside;
+  float cutFade = 1.0;
+  float trace = 1.0;
+  if (cutAway(vWorld)) {
+    if (uCutLo.w <= 0.0) discard;
+    if (uOpacity < 0.999) cutFade = uCutLo.w;
+    else {
+      trace = traceLight(gl_FragCoord.xy, uCutLo.w);
+      if (trace <= 0.0) discard;
     }
   }
 
@@ -1454,8 +1445,22 @@ ${CULL_TEST}
       lum = bright * pow(max(lum / bright, 0.0), ${STRUCTURE_LIGHT_EXPONENT});
     }
   }
-  if (sw > 0.0) outColor = vec4(uTint * surfaceShade(base, lum, n, normalize(uCameraPos - vWorld), surf, sw, uBrightness), alpha * sliceFade);
-  else outColor = vec4(uTint * base * lum, alpha * sliceFade);
+  if (sw > 0.0) outColor = vec4(uTint * surfaceShade(base, lum, n, normalize(uCameraPos - vWorld), surf, sw, uBrightness), alpha * cutFade);
+  else outColor = vec4(uTint * base * lum, alpha * cutFade);
+  outColor.rgb *= trace;
+  // The line where the viewer's cut goes through a wall.
+  if (uCutHi.w < -0.5 || uCutHi.w > 1.5) {
+    vec3 span = abs(dp1) + abs(dp2);
+    vec3 f = max(span, vec3(1e-9));
+    vec3 top = (uCutHi.xyz - vWorld) / f;
+    vec3 low = (vWorld - uCutLo.xyz) / f;
+    float inside = min(top.y, min(min(top.x, top.z), min(low.x, low.z)));
+    if (uCutHi.w > 1.5) {
+      float s = dot(vWorld.xz, uCutSlab.xy);
+      inside = min(inside, min(s - uCutSlab.z, uCutSlab.w - s) / max(dot(span.xz, abs(uCutSlab.xy)), 1e-9));
+    }
+    if (inside >= 0.0) outColor = mix(outColor, vec4(${CUT_LINE.join(', ')}, 1.0), ${CUT_LINE_SHARE} * (1.0 - smoothstep(1.0, 2.0, inside)));
+  }
 }
 `;
 
@@ -1493,8 +1498,10 @@ layout(location = 3) in vec2 aUv;
 ${TILE_VS}
 uniform mat4 uViewProj;
 out vec2 vUv;
+out vec3 vWorld;
 void main() {
   vUv = aUv;
+  vWorld = aPos;
   vTile = tileRect(aTile);
   gl_Position = uViewProj * vec4(aPos, 1.0);
 }
@@ -1504,10 +1511,12 @@ export const PEEL_FS = `#version 300 es
 precision highp float;
 in vec2 vUv;
 in vec4 vTile;
+in vec3 vWorld;
 uniform sampler2D uPrevDepth;
 uniform sampler2D uAtlas;
 uniform float uTexture;        // above 0 once the atlas has decoded
 uniform vec2 uViewport;
+${CUT_GLSL}
 ${ATLAS_SAMPLE}
 void main() {
   float prev = texture(uPrevDepth, gl_FragCoord.xy / uViewport).r;
@@ -1522,6 +1531,8 @@ void main() {
   if (gl_FragCoord.z <= prev + ${PEEL_EPSILON}) discard;
 #endif
   if (uTexture > 0.0 && (vTile.z != 0.0 || vUv.x >= 0.0) && alpha < 0.5) discard;
+  // What the cut takes away is no layer in front of the heat.
+  if (cutAway(vWorld)) discard;
 }
 `;
 
@@ -1562,21 +1573,15 @@ in vec3  vWorld;
 in float vFade;
 uniform vec3  uTint;
 uniform float uOpacity;
-uniform int   uSliceAxis;
-uniform vec2  uSliceRange;
-uniform float uSliceOutside;
-${CULL_UNIFORMS}
+${CUT_GLSL}${CULL_UNIFORMS}
 layout(location = 0) out vec4 outColor;
 void main() {
   float fade = vFade;
   if (fade <= 0.0) discard;
 ${CULL_TEST}
-  if (uSliceAxis >= 0) {
-    float coord = uSliceAxis == 0 ? vWorld.x : (uSliceAxis == 1 ? vWorld.y : vWorld.z);
-    if (coord < uSliceRange.x || coord > uSliceRange.y) {
-      if (uSliceOutside <= 0.0) discard;
-      fade *= uSliceOutside;
-    }
+  if (cutAway(vWorld)) {
+    if (uCutLo.w <= 0.0) discard;
+    fade *= uCutLo.w;
   }
   outColor = vec4(uTint, uOpacity * fade);
 }
@@ -1605,9 +1610,11 @@ uniform float uFadeStart;
 uniform float uFadeEnd;
 // 0 every triangle, 1 the solid ones only, 2 the see-through ones only (SEE_THROUGH_BELOW).
 uniform float uAlphaPass;
+${CUT_GLSL}
 layout(location = 0) out vec4 outColor;
 void main() {
   if (uAlphaPass > 0.5 && (uAlphaPass < 1.5) != (vColor.a >= ${SEE_THROUGH_BELOW})) discard;
+  if (cutAway(vWorld)) discard;
   float d = distance(vWorld, uCameraPos);
   float fade = 1.0 - smoothstep(uFadeStart, uFadeEnd, d);
   if (fade <= 0.001) discard;
@@ -1816,9 +1823,11 @@ layout(location = 7) in vec4 aR2;
 uniform mat4 uViewProj;
 out vec2 vUv;
 out vec4 vTile;
+out vec3 vWorld;
 void main() {
   vUv = vec2(-1.0);
   vTile = vec4(0.0);
-  gl_Position = uViewProj * vec4(dot(aR0.xyz, aCorner) + aR0.w, dot(aR1.xyz, aCorner) + aR1.w, dot(aR2.xyz, aCorner) + aR2.w, 1.0);
+  vWorld = vec3(dot(aR0.xyz, aCorner) + aR0.w, dot(aR1.xyz, aCorner) + aR1.w, dot(aR2.xyz, aCorner) + aR2.w);
+  gl_Position = uViewProj * vec4(vWorld, 1.0);
 }
 `;

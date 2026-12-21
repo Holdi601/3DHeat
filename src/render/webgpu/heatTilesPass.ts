@@ -29,6 +29,7 @@
  * bank's (one small layer per tile layer). A tile without lies flat at `ground`.
  */
 
+import { CUT_LANES, cutWgsl, NO_CUT } from '../../cut/draw';
 import { TEAM_LIGHTNESS } from '../colors';
 import { holeTexels, KERNEL_MIN_CELLS, type HeatTileDraw } from '../heatTiles/source';
 import { HEIGHT, TILE } from '../heatTiles/tileFormat';
@@ -39,6 +40,8 @@ export const TILE_LAYERS = 192;
 export const TILE_LAYERS_RGBA = 160;
 export const TILE_UPLOADS_PER_FRAME = 6;
 export const TILE_INST_FLOATS = 20;
+/** The view, the kernel's numbers and the cut's lanes (`U` of the shader). */
+export const TILE_UNIFORM_BYTES = 128 + CUT_LANES * 4;
 /** Quads each way a tile with heights is drawn with: one per height cell. */
 export const TILE_GRID = HEIGHT;
 /** Cells each way a pixel reads at most (the LOD keeps the sprite within `KERNEL_CELLS`; a slanted view reads more along it). */
@@ -54,12 +57,20 @@ struct U {
   radius: f32, minPx: f32, maxPx: f32, pxPerUnit: f32,
   centre: f32, edge: f32, falloff: f32, smoothRamp: f32,
   keepMass: f32, neutralL: f32, useCurve: f32, holeW: f32,
+  // The data's cut (cut/draw.ts), by the cells' mean height.
+  cutLo: vec4<f32>, cutHi: vec4<f32>, cutSlab: vec4<f32>,
 };
 // neutralL < 0: the tiles carry the rate map's sums (R, P, R) and the pass writes (R, P, S, 0).
 // hole: the cells (texel units, min / max) where rows draw instead, weighing u.holeW.
 // lift: (has heights, the vertical scale, quads each way, 0): heights times the scale, else flat at u.ground.
 struct Inst { rect: vec4<f32>, uv: vec4<f32>, k: f32, layer: f32, cell: f32, reach: f32, hole: vec4<f32>, lift: vec4<f32> };
 @group(0) @binding(0) var<uniform> u: U;
+${cutWgsl('u.cutLo', 'u.cutHi', 'u.cutSlab')}
+// What is left of the heat at a place of a tile. Tiles without heights lie flat, wherever their rows were: never cut by height.
+fn cutLeft(world: vec3<f32>, lifted: bool) -> f32 {
+  let y = select(clamp(0.0, u.cutLo.y, u.cutHi.y), world.y, lifted);
+  return select(1.0, u.cutLo.w, cutAway(vec3<f32>(world.x, y, world.z)));
+}
 @group(0) @binding(1) var<storage, read> inst: array<Inst>;
 @group(0) @binding(2) var tiles: texture_2d_array<f32>;
 // The ramp's curve as the rows' splat reads it (centre at 0, rim at the end), linear between entries.
@@ -189,6 +200,8 @@ fn slant(world: vec3<f32>) -> f32 {
 @fragment fn fs(i: VOut) -> @location(0) vec4<f32> {
   let p = i.uv * ${TILE}.0;
   let tilt = slant(i.world);
+  let left = cutLeft(i.world, i.lift.x > 0.5);
+  if (left <= 0.0) { discard; }
   if (u.kernelOn < 0.5) {
     // Bilinear by hand: r32float is not filterable everywhere.
     let pb = p - 0.5;
@@ -197,7 +210,7 @@ fn slant(world: vec3<f32>) -> f32 {
     let q = vec2<i32>(b);
     let v = mix(mix(cell(q, i.layer, i.hole), cell(q + vec2<i32>(1, 0), i.layer, i.hole), f.x),
                 mix(cell(q + vec2<i32>(0, 1), i.layer, i.hole), cell(q + vec2<i32>(1, 1), i.layer, i.hole), f.x), f.y);
-    return shade(v * i.k * tilt);
+    return shade(v * i.k * tilt * left);
   }
   // The rows' sprite radius at this depth (their pixel clamp), never under KERNEL_MIN_CELLS cells.
   let w = select(1.0, max(i.depth, 1e-6), u.perspective > 0.5);
@@ -229,7 +242,7 @@ fn slant(world: vec3<f32>) -> f32 {
       acc += select(v * r, vec4<f32>(v.r * r, v.g * r, v.b * r * r, 0.0), u.neutralL < 0.0);
     }
   }
-  let kk = i.k * kept * kept;
+  let kk = i.k * kept * kept * left;
   if (FOUR && u.neutralL < 0.0) {
     // S = sum of v^2 / w per row: v = ramp * scale * kept^2, w = scale (i.k = amp * scale).
     return vec4<f32>(acc.r * kk, acc.g * kk, acc.b * kk * kept * kept, 0.0);
@@ -348,7 +361,7 @@ export class GpuHeatTiles {
     });
     this.uniform = device.createBuffer({
       label: 'heat tiles uniform',
-      size: 128,
+      size: TILE_UNIFORM_BYTES,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     this.inst = this.makeInst(this.instCap);
@@ -402,6 +415,7 @@ export class GpuHeatTiles {
     format: GPUTextureFormat,
     d: HeatTileDraw & { uploadsPending?: boolean },
     viewProj: Float32Array,
+    cut: Float32Array | null = null,
   ): void {
     this.frame++;
     d.uploadsPending = false;
@@ -441,7 +455,7 @@ export class GpuHeatTiles {
       this.inst = this.makeInst(this.instCap);
     }
     this.device.queue.writeBuffer(this.inst, 0, data as unknown as BufferSource, 0, n * TILE_INST_FLOATS);
-    const u = new Float32Array(32);
+    const u = new Float32Array(TILE_UNIFORM_BYTES / 4);
     u.set(viewProj.subarray(0, 16), 0);
     u[16] = d.ground;
     u[17] = d.scale;
@@ -459,6 +473,7 @@ export class GpuHeatTiles {
     // Negative: the rate map's sums (see the shader).
     u[29] = d.rate ? -1 : format.startsWith('rgba') ? TEAM_LIGHTNESS : 0;
     u[31] = d.hole ? d.holeWeight : 1;
+    u.set(cut ?? NO_CUT, 32);
     this.device.queue.writeBuffer(this.uniform, 0, u as unknown as BufferSource);
     const pipeline = this.pipeline(format, four);
     if (!bank.bind || bank.bindFormat !== format || bank.bindInst !== this.inst) {

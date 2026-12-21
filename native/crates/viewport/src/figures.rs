@@ -35,7 +35,7 @@ const W_LINE: &str = include_str!("../wgsl/line.wgsl");
 const W_SYMBOL: &str = include_str!("../wgsl/symbol.wgsl");
 
 /// Bytes of the scene uniforms each draw reads (`SCENE_UNIFORM_BYTES`).
-pub const SCENE_UNIFORM_BYTES: u64 = 64 + 16 * 8;
+pub const SCENE_UNIFORM_BYTES: u64 = 64 + 16 * 10;
 
 struct FigureMesh {
     buf: wgpu::Buffer,

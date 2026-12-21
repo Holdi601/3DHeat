@@ -9,7 +9,10 @@ struct U {
   m : vec4<u32>,     // markers, 1 when every track is shown, bits: 1 drop lines, 2 the fog off, the floor's height (f32 bits)
   x : vec4<u32>,     // the playhead's remainder below cam.w (f32 bits), where the aim keys start in tracks, where the greyed bits start in vis (0: none)
   sym : vec4<f32>,   // far mode (0 figure, 1 arrow, 2 symbol), symbol threshold px, symbol px, 1: drop lines on weapons
-  ev : vec4<u32>,    // the events under way (`events.ts`): the first, how many
+  ev : vec4<u32>,    // the events under way (`events.ts`): the first, how many, whose (`match/together.ts`, a float); the track drawn whatever the cut (its number and 1; 0: none)
+  cutLo : vec4<f32>, // the cut (`cut/draw.ts`)
+  cutHi : vec4<f32>,
+  cutSlab : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : U;
 @group(0) @binding(1) var<storage, read> tracks : array<u32>;
@@ -21,6 +24,14 @@ struct U {
 @group(0) @binding(7) var<storage, read_write> trail : array<vec4<f32>>;   // per vertex: position, then colour
 @group(0) @binding(8) var<storage, read> vis : array<u32>;   // a bit a track: shown
 @group(0) @binding(9) var<storage, read> keysA1 : array<vec2<u32>>;   // the keys past the first buffer's room
+
+fn cutAway(p : vec3<f32>) -> bool {
+  if (any(p < u.cutLo.xyz) || any(p > u.cutHi.xyz)) { return true; }
+  if (u.cutHi.w < 0.5) { return false; }
+  let s = dot(p.xz, u.cutSlab.xy);
+  return s < u.cutSlab.z || s > u.cutSlab.w;
+}
+
 
 const TRACK_U32 = 16u;
 const KEYS_PER_BUFFER = 268369920u;
@@ -306,6 +317,9 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   let ndc = clip.xy / clip.w;
   if (abs(ndc.x) > 1.3 || abs(ndc.y) > 1.3) { return; }
 
+  // Outside the cut the unit is not drawn; the part of its trail inside is (`TRAIL_WGSL`).
+  let away = u.ev.w != i + 1u && cutAway(P);
+
   // Forward and up.
   let speed = length(V);
   var f = vec3<f32>(1.0, 0.0, 0.0);
@@ -376,7 +390,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   let tag = -1000.0 - f32(word);
   var glyphA = look.y;
   var dart = look.z > 0.5;
-  if (look.x > 0.0) {
+  if (look.x > 0.0 && !away) {
     // Full when big as drawn (after the smallest-figure growth), coarse down to a third of that (or the figure's own far threshold), far below (`figures/detail.ts`).
     var scale = u.lod.y;
     if (look.w < 0.5) { scale = max(u.lod.y, u.px.z * pxSize / longest); }
@@ -438,7 +452,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
       dart = true;
     }
   }
-  if (dart) {
+  if (dart && !away) {
     // Its domain's dart, from that dart's own run (`symbols/darts.ts`).
     let dm = dartIndex(dom);
     let slot = atomicAdd(&counts[dm], 1u);
@@ -450,7 +464,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
       inst[o + 3u] = vec4<f32>(team * tsign, tag);
     }
   }
-  if (glyphA > 0.0) {
+  if (glyphA > 0.0 && !away) {
     var gpx = glyphPx(dom);
     var ga = glyphA * gapA;
     if (dom == 11u || dom == 12u) {

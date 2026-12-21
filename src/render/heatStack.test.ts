@@ -65,7 +65,7 @@ function drawn(n: number, p: Partial<DrawnRows> = {}): DrawnRows {
     splitNegative: [0, 0],
     lifetime: null,
     cull: null,
-    slice: null,
+    clip: null,
     groundY: null,
     ...p,
   };

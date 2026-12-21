@@ -1,4 +1,5 @@
 import { spinSeconds } from '../spinClock';
+import { CUT_LANES, NO_CUT, solidCut } from '../../cut/draw';
 import { CaptureTarget } from './captureTarget';
 import { GpuZones } from './zones';
 import { GpuSpawnMarks } from './spawnMarks';
@@ -37,6 +38,7 @@ import { GpuBoxes, type BoxCell } from './boxes';
 import { GpuPlants } from './plants';
 import type { PlantPlan } from '../plants';
 import { filterColumnData, packFilterTable, packSignTables, PERSON_FILTER_COLUMN } from '../filterTables';
+import { UNDER_COLUMN } from '../../cut/under';
 import { FilterStaging, type StageOps } from '../filterStaging';
 import {
   CHUNK_ROWS,
@@ -131,10 +133,10 @@ const SCENE_FORMAT: GPUTextureFormat = 'rgba8unorm';
 const DEPTH_FORMAT: GPUTextureFormat = GPU_DEPTH_FORMAT;
 /** Bytes in a scene uniform buffer: mat4 + 2 vec4. */
 // mat4 + camera vec4 + cfg vec4 + tint vec4 + relief vec4 + elevation vec4 +
-// slice vec4 + the distance cull's axis and bounds. Shared by the line, cube,
-// look, mesh and wire shaders; the ones that do not declare the later fields
-// simply never read them.
-const SCENE_UNIFORM_BYTES = 64 + 16 * 8;
+// the cut's low corner + the distance cull's axis and bounds + the cut's other two
+// (cut/draw.ts). Shared by the line, cube, look, mesh and wire shaders; the ones
+// that do not declare the later fields simply never read them.
+const SCENE_UNIFORM_BYTES = 64 + 16 * 10;
 
 /** A chunk on its way to the GPU, a slice a frame; see `flushDataUpload`. */
 interface PendingChunk {
@@ -411,7 +413,7 @@ export class WebgpuRenderer implements Renderer {
     // A chunk given back has nothing to stage.
     resident: (c, column) => !!this.chunks[c]?.evicted || this.filterColumns.has(`${c}:${column}`),
     source: (column) => (this.dataset ? filterColumnData(this.dataset, column) : null),
-    ready: (c, column) => !this.fullNative || this.coreColumnReady(c, column),
+    ready: (c, column) => !this.fullNative || column === UNDER_COLUMN || this.coreColumnReady(c, column),
     reserve: (c) => {
       const bytes = Math.max(4, this.chunks[c].rows * 4);
       if (this.gpuBytesUsed + bytes > this.gpuBudgetBytes) this.evictFilterColumns(new Set(), bytes);
@@ -3295,10 +3297,19 @@ export class WebgpuRenderer implements Renderer {
       params.gridExtent * 1.15,
       0,
       1,
+      undefined,
+      0,
+      null,
+      false,
+      false,
+      false,
+      null,
     );
-    const cubeOffset = this.pushSceneUniform(params, 1e9, 1e9 + 1, params.cubeSize, 1);
-    const plainOffset = this.pushSceneUniform(params, 1e9, 1e9 + 1, 0, 1);
-    const lookOffset = this.pushSceneUniform(params, 1e9, 1e9 + 1, params.lookLength, 1);
+    // The units come without the ones cut away (`Engine.filterCubes`); the trails, the shots and the marks are cut a pixel at a time.
+    const cubeOffset = this.pushSceneUniform(params, 1e9, 1e9 + 1, params.cubeSize, 1, undefined, 0, null, false, false, false, null);
+    const plainOffset = this.pushSceneUniform(params, 1e9, 1e9 + 1, 0, 1, undefined, 0, null, false, false, false, null);
+    const dataOffset = params.cut?.data ? this.pushSceneUniform(params, 1e9, 1e9 + 1, 0, 1, undefined, 0, null, false, false, false, params.cut.data) : plainOffset;
+    const lookOffset = this.pushSceneUniform(params, 1e9, 1e9 + 1, params.lookLength, 1, undefined, 0, null, false, false, false, null);
     this.frameMeshes = this.meshesInView(params);
     const model = params.level?.kind === 'model' ? params.level : null;
     this.frameTerrain = model ? (params.terrain ?? null) : null;
@@ -3386,18 +3397,18 @@ export class WebgpuRenderer implements Renderer {
         // Relative to the camera: see FrameParams.viewProjRel.
         const o = params.origin;
         const relCamera = Float32Array.of(params.cameraPos[0] - o[0], params.cameraPos[1] - o[1], params.cameraPos[2] - o[2]);
-        const relOffset = this.pushSceneUniform({ ...params, viewProj: params.viewProjRel, cameraPos: relCamera }, 1e9, 1e9 + 1, 0, 1);
+        const relOffset = this.pushSceneUniform({ ...params, viewProj: params.viewProjRel, cameraPos: relCamera }, 1e9, 1e9 + 1, 0, 1, undefined, 0, null, false, false, false, null);
         this.figures.draw(pass, params.figureBatches, this.sceneBindGroup(this.figures.pipeline, 'figures', relOffset));
       }
       if (params.gpuTracks && this.tracks) {
         this.tracks.draw(pass, this.figures, group);
-        this.tracks.drawTrails(pass, this.cachedBindGroup(`scene:trackTrail:${plainOffset}`, this.tracks.trailLayout, () => [{ binding: 0, resource: this.uniforms.binding(plainOffset, SCENE_UNIFORM_BYTES) }]));
+        this.tracks.drawTrails(pass, this.cachedBindGroup(`scene:trackTrail:${dataOffset}`, this.tracks.trailLayout, () => [{ binding: 0, resource: this.uniforms.binding(dataOffset, SCENE_UNIFORM_BYTES) }]));
       }
     }
     if (params.sceneTris && params.sceneTriVertCount > 0) {
       this.triBuffer = this.uploadLines(this.triBuffer, params.sceneTris, params.sceneTriVertCount, 'scene triangles');
       pass.setPipeline(this.triPipeline);
-      pass.setBindGroup(0, this.sceneBindGroup(this.triPipeline, 'tris', plainOffset));
+      pass.setBindGroup(0, this.sceneBindGroup(this.triPipeline, 'tris', dataOffset));
       pass.setVertexBuffer(0, this.triBuffer);
       pass.draw(params.sceneTriVertCount);
     }
@@ -3410,7 +3421,7 @@ export class WebgpuRenderer implements Renderer {
         'trails',
       );
       pass.setPipeline(this.linePipeline);
-      pass.setBindGroup(0, this.sceneBindGroup(this.linePipeline, 'line', plainOffset));
+      pass.setBindGroup(0, this.sceneBindGroup(this.linePipeline, 'line', dataOffset));
       pass.setVertexBuffer(0, this.trailBuffer);
       pass.draw(params.trailVertCount);
     }
@@ -3424,7 +3435,7 @@ export class WebgpuRenderer implements Renderer {
     if (params.gpuTracks && this.tracks) this.tracks.drawEvents(pass);
     if (params.sceneTris && params.sceneTriVertCount > 0 && this.triBuffer) {
       pass.setPipeline(this.triSeePipeline);
-      pass.setBindGroup(0, this.sceneBindGroup(this.triSeePipeline, 'trisSee', plainOffset));
+      pass.setBindGroup(0, this.sceneBindGroup(this.triSeePipeline, 'trisSee', dataOffset));
       pass.setVertexBuffer(0, this.triBuffer);
       pass.draw(params.sceneTriVertCount);
     }
@@ -3690,6 +3701,8 @@ export class WebgpuRenderer implements Renderer {
       model.structure.flat,
       false,
       textured ? 2 : false,
+      // The trace of a wall cut away hides nothing.
+      solidCut(params.cut?.level),
     );
   }
 
@@ -4037,6 +4050,7 @@ export class WebgpuRenderer implements Renderer {
     // The cut-out test, whenever the mesh's texture has arrived: foliage never
     // occludes heat, whether or not the structures are drawn from it.
     u[19] = textured ? 1 : 0;
+    u.set(params.cut?.level ?? NO_CUT, 20);
     return this.uniforms.push(u, PEEL_UNIFORM_BYTES);
   }
 
@@ -4101,7 +4115,7 @@ export class WebgpuRenderer implements Renderer {
     // Heat from tiles (Stage 6) under the rows: only where the target was just cleared.
     // The rate map's target only with tiles that carry its sums (a pyramid split by group, `HeatTileDraw.rate`).
     if (!field && params.heatTiles && (!extend || fresh) && (!params.heat.rate || params.heatTiles.rate)) {
-      (this.heatTiles ??= new GpuHeatTiles(this.device)).draw(encoder, target, format, params.heatTiles, params.viewProj);
+      (this.heatTiles ??= new GpuHeatTiles(this.device)).draw(encoder, target, format, params.heatTiles, params.viewProj, params.cut?.data);
     }
 
     const weight = params.sampleWeight * params.heatGain;
@@ -4355,6 +4369,8 @@ export class WebgpuRenderer implements Renderer {
       const blocks = Math.min(plan.blockCount, MAX_BLOCKS);
       for (let b = 0; b < blocks && packed.length < MAX_BLOCKS; b++) packed.push(plan.blockStarts[b]);
     }
+    // By the cut this build was started with, not where it is by now.
+    const taken: FrameParams = { ...params, cut: { level: null, data: wh.cut ?? null } };
     this.worldBlocks ??= this.device.createBuffer({ label: 'world heat blocks', size: MAX_BLOCKS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     this.device.queue.writeBuffer(this.worldBlocks, 0, new Uint32Array(packed) as unknown as BufferSource);
     const wedges = kind !== 'bin' && !!params.direction && params.direction.half < Math.PI;
@@ -4370,7 +4386,7 @@ export class WebgpuRenderer implements Renderer {
       if (params.splitMode !== 0 && splitSlot < 0) return;
       const hasDirs = wedges && this.chunkDirs(chunk) !== null;
       const rows = blocks * SAMPLE_BLOCK;
-      const offset = this.writeHeatUniform(params, chunk, plan, wh.weight, filters, splitSlot, starts[index], null, hasDirs, [0, plan.chunk, index, rows]);
+      const offset = this.writeHeatUniform(taken, chunk, plan, wh.weight, filters, splitSlot, starts[index], null, hasDirs, [0, plan.chunk, index, rows]);
       const group = this.cachedBindGroup(
         `world:${kind}:${plan.chunk}:${chunk.filterKey}:${offset}:${world.generation}:${chunk.passBits ? 'p' : ''}:${chunk.dirs ? 'd' : ''}:${chunk.lineStarts ? 'l' : ''}`,
         pipeline.getBindGroupLayout(0),
@@ -4482,17 +4498,19 @@ export class WebgpuRenderer implements Renderer {
         ? 'lifetimes'
         : params.volumes
           ? 'volumes'
-          : params.filters.length > 0
-            ? 'filters'
-            : params.weightColumn
-              ? 'value weight'
-              : params.splitMode !== 0
-                ? 'split by a column'
-                : (params.useTeamSign || params.heat.teamColors || params.mode === 'heat-difference') && ps.groupsMerged
-                  ? 'groups summed together'
-                  : params.sampleWeight !== 1
-                    ? 'a sampled plan'
-                    : null;
+          : params.cut?.data
+            ? 'cut'
+            : params.filters.length > 0
+              ? 'filters'
+              : params.weightColumn
+                ? 'value weight'
+                : params.splitMode !== 0
+                  ? 'split by a column'
+                  : (params.useTeamSign || params.heat.teamColors || params.mode === 'heat-difference') && ps.groupsMerged
+                    ? 'groups summed together'
+                    : params.sampleWeight !== 1
+                      ? 'a sampled plan'
+                      : null;
     if (why) {
       ps.keepRows(why);
       return null;
@@ -4945,6 +4963,7 @@ export class WebgpuRenderer implements Renderer {
     flat = false,
     vertexColour = false,
     texture: boolean | 1 | 2 = false,
+    cut: Float32Array | null | undefined = params.cut?.level,
   ): number {
     const u = this.scratchFor(SCENE_UNIFORM_BYTES);
     u.set(params.viewProj, 0);
@@ -4974,12 +4993,10 @@ export class WebgpuRenderer implements Renderer {
     // welded structure geometry whose interpolated normals round off every
     // corner. Never for the ground, which is a sampled height grid.
     u[35] = flat ? 1 : 0;
-    // The slice slab applies to every world-space pass, not just the ground.
-    const slice = params.slice;
-    u[36] = slice ? slice.axis : -1;
-    u[37] = slice ? slice.min : 0;
-    u[38] = slice ? slice.max : 0;
-    u[39] = slice ? slice.outside : 1;
+    // The cut: the level's own for every pass of it; what is recorded on it and what is laid over the picture say theirs.
+    const c = cut ?? NO_CUT;
+    for (let k = 0; k < 4; k++) u[36 + k] = c[k];
+    for (let k = 4; k < CUT_LANES; k++) u[44 + k] = c[k];
     // The distance cull, applied to the level as well as the heat. See cullsAway
     // in the mesh and wire shaders.
     const cull = params.heat.cullGeometry;
@@ -5108,12 +5125,10 @@ export class WebgpuRenderer implements Renderer {
     u[69] = params.near;
     u[70] = params.far;
     u[71] = this.heatWidth > 0 ? this.width / this.heatWidth : 1;
-    // The slice slab. A negative axis disables it.
-    const slice = params.slice && params.slice.clipHeat ? params.slice : null;
-    u[72] = slice ? slice.axis : -1;
-    u[73] = slice ? slice.min : 0;
-    u[74] = slice ? slice.max : 0;
-    u[75] = slice ? slice.outside : 1;
+    // The data's cut (cut/draw.ts): its first lanes here, the rest at the end of the struct.
+    const cut = params.cut?.data ?? NO_CUT;
+    for (let k = 0; k < 4; k++) u[72 + k] = cut[k];
+    for (let k = 4; k < CUT_LANES; k++) u[104 + k] = cut[k];
     // Per-surface dimming beyond the first, the visibility floor, and how many
     // peeled layers actually hold geometry this frame.
     u[76] = params.heat.occludedExtra;
@@ -5556,7 +5571,7 @@ export class WebgpuRenderer implements Renderer {
     // Compiled ahead (`makeAhead`); here only if drawn before that was done.
     this.topPipeline ??= this.device.createRenderPipeline(this.topDesc('top lines', 'line-list'));
     this.topBuffer = this.uploadLines(this.topBuffer, data, count, 'top lines');
-    const offset = this.pushSceneUniform(params, 1e9, 1e9 + 1, 0, 1);
+    const offset = this.pushSceneUniform(params, 1e9, 1e9 + 1, 0, 1, undefined, 0, null, false, false, false, null);
     return { pipeline: this.topPipeline, group: this.sceneBindGroup(this.topPipeline, 'top', offset), buffer: this.topBuffer, count };
   }
 
@@ -5634,7 +5649,7 @@ export class WebgpuRenderer implements Renderer {
       this.topTriData = data;
       this.topTriCount = count;
     }
-    const offset = this.pushSceneUniform(params, 1e9, 1e9 + 1, 0, 1);
+    const offset = this.pushSceneUniform(params, 1e9, 1e9 + 1, 0, 1, undefined, 0, null, false, false, false, null);
     return { pipeline: this.topTriPipeline, group: this.sceneBindGroup(this.topTriPipeline, 'topTris', offset), buffer: this.topTriBuffer, count };
   }
 

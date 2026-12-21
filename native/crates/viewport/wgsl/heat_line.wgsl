@@ -48,9 +48,8 @@ struct HeatUniforms {
   // w: scene-to-heat resolution ratio, for reading the depth texture when the
   //    heat target has been throttled below canvas size
   depthCfg      : vec4<f32>,
-  // x: slice axis as a float — 0 x, 1 y, 2 z, negative disables
-  // y,z: slab bounds on that axis   w: what survives outside it
-  sliceCfg      : vec4<f32>,
+  // The cut's low corner (cut/draw.ts), w what is left outside; the other lanes are the last of the struct.
+  cutLo         : vec4<f32>,
   // x: dimming per surface beyond the first — see occlusionExtra in the engine
   // y: least visibility an occluded point keeps, whatever the surface count
   // z: how many peeled depth layers are valid this frame
@@ -78,9 +77,20 @@ struct HeatUniforms {
   // x 1: a row of this chunk is a cell of pre-summed rows (the desktop app's sums): it makes
   // its bin cell dense, folded from the sums, never kept as a sparse row. yzw spare.
   binCfg        : vec4<f32>,
+  // The cut's high corner, w 1 with a slab; the slab's direction on the ground, from, to.
+  cutHi         : vec4<f32>,
+  cutSlab       : vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> u : HeatUniforms;
+
+fn cutAway(p : vec3<f32>) -> bool {
+  if (any(p < u.cutLo.xyz) || any(p > u.cutHi.xyz)) { return true; }
+  if (u.cutHi.w < 0.5) { return false; }
+  let s = dot(p.xz, u.cutSlab.xy);
+  return s < u.cutSlab.z || s > u.cutSlab.w;
+}
+
 const TEAM_PAL_COUNT : u32 = 3u;
 var<private> TEAM_PAL : array<vec3<f32>, 16> = array<vec3<f32>, 16>(vec3<f32>(0.633081, -0.050381, -0.157431), vec3<f32>(0.628962, 0.173425, 0.106689), vec3<f32>(0.665982, -0.127789, 0.022112), vec3<f32>(0.500276, 0.159695, -0.092602), vec3<f32>(0.500039, 0.031769, -0.181990), vec3<f32>(0.499600, 0.082919, 0.099391), vec3<f32>(0.666403, 0.174624, -0.062976), vec3<f32>(0.666125, 0.023723, 0.132763), vec3<f32>(0.534435, -0.090149, 0.107512), vec3<f32>(0.659281, 0.068486, 0.129925), vec3<f32>(0.599090, -0.055567, -0.119931), vec3<f32>(0.532905, 0.184104, 0.000348), vec3<f32>(0.665982, -0.127789, 0.022112), vec3<f32>(0.499599, 0.093327, -0.159699), vec3<f32>(0.500542, -0.083401, 0.099817), vec3<f32>(0.666728, 0.092297, -0.160173));
 var<private> TEAM_PAL_START : array<u32, 3> = array<u32, 3>(0u, 0u, 9u);
@@ -470,14 +480,9 @@ fn vsHeat(@builtin(vertex_index) vid : u32) -> VsOut {
   }
   out.fade = fade;
 
-  // Outside the slice slab. Tested on the world position, so the same plane
-  // cuts the data as cuts the geometry.
+  // Outside the cut: tested on the world position, as the level's own fragments are.
   var visible = 1.0;
-  if (u.sliceCfg.x >= 0.0) {
-    var coord = p.x;
-    if (u.sliceCfg.x > 1.5) { coord = p.z; } else if (u.sliceCfg.x > 0.5) { coord = p.y; }
-    if (coord < u.sliceCfg.y || coord > u.sliceCfg.z) { visible = visible * u.sliceCfg.w; }
-  }
+  if (cutAway(p)) { visible = visible * u.cutLo.w; }
   out.visible = visible;
 
   // ---- the segment from the route's previous sample to this row

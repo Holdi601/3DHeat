@@ -49,6 +49,7 @@ import {
 } from '../types';
 import { TEAM_LIGHTNESS, teamPaletteIndex } from '../colors';
 import { filterColumnData, packFilterTable, packSignTables } from '../filterTables';
+import { UNDER_COLUMN } from '../../cut/under';
 import { CURVE_LUT_SIZE } from '../../state/curve';
 import { MAX_GPU_VOLUMES, VOLUME_BLOCK_FLOATS } from '../../volumes/gpu';
 import { MAX_ZONES, ZONE_MIN_PX, ZONE_STATE_FLOATS, ZONE_VERTEX_FLOATS } from '../zoneShaders';
@@ -820,8 +821,10 @@ export class NativeRenderer implements Renderer {
   /** A load the page built has its filter columns here: each chunk's rows of each filter's column. */
   private sendPageColumns(filters: readonly ActiveFilter[]): void {
     const ds = this.dataset;
-    if (!ds || ds.native) return;
+    if (!ds) return;
     for (const f of filters) {
+      // The core reads its own data's columns; the under ground is worked out here.
+      if (ds.native && f.column !== UNDER_COLUMN) continue;
       const name = coreColumnName(f.column);
       if (this.sentColumns.has(name)) continue;
       this.sentColumns.add(name);
@@ -1217,7 +1220,7 @@ export class NativeRenderer implements Renderer {
         this.tileStoreSent = true;
         void this.invoke('viewport_heat_tiles').catch((e: unknown) => console.warn('native viewport: heat tiles', e));
       }
-      writeHeatTiles(w, p.heatTiles, p.heatTiles.rate ? -1 : TEAM_LIGHTNESS);
+      writeHeatTiles(w, p.heatTiles, p.heatTiles.rate ? -1 : TEAM_LIGHTNESS, p.cut?.data);
     }
     if (p.cubes && p.cubeCount > 0) {
       w.open(SECTION.cubes);

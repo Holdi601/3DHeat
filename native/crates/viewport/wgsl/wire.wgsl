@@ -6,11 +6,22 @@ struct MeshUniforms {
   tint     : vec4<f32>,
   relief   : vec4<f32>,
   elev     : vec4<f32>,
-  slice    : vec4<f32>,
+  // The cut (cut/draw.ts): low xyz and what is left outside it, high xyz and 1 with a slab, the slab on the ground.
+  cutLo    : vec4<f32>,
   cullAxis : vec4<f32>,
   cullCfg  : vec4<f32>,
+  cutHi    : vec4<f32>,
+  cutSlab  : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : MeshUniforms;
+
+fn cutAway(p : vec3<f32>) -> bool {
+  if (any(p < u.cutLo.xyz) || any(p > u.cutHi.xyz)) { return true; }
+  if (u.cutHi.w < 0.5) { return false; }
+  let s = dot(p.xz, u.cutSlab.xy);
+  return s < u.cutSlab.z || s > u.cutSlab.w;
+}
+
 
 struct WireOut {
   @builtin(position) pos : vec4<f32>,
@@ -53,13 +64,9 @@ fn fsWire(in : WireOut) -> @location(0) vec4<f32> {
   var fade = in.distanceFade;
   if (fade <= 0.0) { discard; }
   if (cullsAway(in.world)) { discard; }
-  if (u.slice.x >= 0.0) {
-    var coord = in.world.x;
-    if (u.slice.x > 1.5) { coord = in.world.z; } else if (u.slice.x > 0.5) { coord = in.world.y; }
-    if (coord < u.slice.y || coord > u.slice.z) {
-      if (u.slice.w <= 0.0) { discard; }
-      fade = fade * u.slice.w;
-    }
+  if (cutAway(in.world)) {
+    if (u.cutLo.w <= 0.0) { discard; }
+    fade = fade * u.cutLo.w;
   }
   return vec4<f32>(u.tint.rgb, u.cfg.z * fade);
 }

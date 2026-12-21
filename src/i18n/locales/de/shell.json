@@ -331,5 +331,18 @@
   "shell.value.clean": "Nur die Ansicht. F4 oder Esc holt die Leisten zurück.",
   "shell.key.eyeLevel": "In der Mitte des Bildes auf Augenhöhe stehen oder wieder nach oben",
   "shell.key.saveView": "Diese Ansicht speichern",
-  "shell.key.goView": "Zu einer gespeicherten Ansicht gehen (die ersten drei)"
+  "shell.key.goView": "Zu einer gespeicherten Ansicht gehen (die ersten drei)",
+  "shell.when.docks": "(in der neuen Oberfläche)",
+  "shell.key.cutTap": "Alles, und zurück zum Schnitt",
+  "shell.key.cutWheel": "Schnitt: eine Etage hoch oder runter",
+  "shell.key.cutThick": "Schnitt: dicker oder dünner",
+  "shell.key.cutUp": "Schnitt: eine Etage hoch",
+  "shell.key.cutSide": "Seitenschnitt an / aus",
+  "shell.key.cutPull": "Seitenschnitt näher",
+  "shell.key.cutPush": "Seitenschnitt weiter weg",
+  "shell.key.cutDown": "Schnitt: eine Etage runter",
+  "shell.key.cutSelect": "Schnitt auf den gewählten Spieler oder die Stelle",
+  "shell.key.cutFollow": "Schnitt folgt der Etage des verfolgten Spielers",
+  "shell.dev.teams": "Teams",
+  "shell.dev.busy": "{label}…"
 }

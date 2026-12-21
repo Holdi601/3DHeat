@@ -10,16 +10,24 @@
  * a fraction of a second on a few million rows.
  */
 
+import { cutKey } from '../cut/draw';
 import { buildHeatField, type HeatField, type HeatReading } from './heatStack';
+import type { DrawnRows } from './pick';
+import type { Dataset } from '../state/types';
 import { runSliced } from './inspector';
 
 /** What a field was built from: equal signatures, equal fields. */
 export function readingSignature(r: HeatReading): string {
   const d = r.drawn;
   const k = r.kernel;
+  return [rowsSignature(r.dataset, r.mode, d), cutKey(d.clip), k.radius, r.weight ? r.weight.scale : ''].join('|');
+}
+
+/** Which rows are drawn, but for the cut: the same as long as the same ones are. */
+export function rowsSignature(ds: Dataset, mode: string, d: DrawnRows): string {
   return [
-    r.dataset.id,
-    r.mode,
+    ds.id,
+    mode,
     d.rowLo,
     d.rowHi,
     d.filters.map((f) => f.key).join(';'),
@@ -33,11 +41,8 @@ export function readingSignature(r: HeatReading): string {
     // A lifetime window moves on with the playhead even where the rows do not.
     d.lifetime ? Math.round(d.lifetime.now * 4) / 4 : '',
     d.cull ? `${d.cull.near},${d.cull.far},${d.cull.eye.x.toFixed(0)},${d.cull.eye.y.toFixed(0)},${d.cull.eye.z.toFixed(0)}` : '',
-    d.slice ? `${d.slice.axis},${d.slice.min},${d.slice.max}` : '',
     d.cut ? `${d.cut.near.toFixed(1)},${d.cut.far.toFixed(1)},${d.cut.eye.x.toFixed(0)},${d.cut.eye.y.toFixed(0)},${d.cut.eye.z.toFixed(0)}` : '',
     d.groundY ?? '',
-    k.radius,
-    r.weight ? r.weight.scale : '',
   ].join('|');
 }
 

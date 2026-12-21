@@ -303,6 +303,7 @@ export function isElapsedAxis(column: string): boolean {
 }
 
 const PERSON_NAMES = [
+  /^(person|player)$/i,
   /^name$/i,
   /player.*(id|name)/i,
   /(^|_)user(_|$|id|name)/i,

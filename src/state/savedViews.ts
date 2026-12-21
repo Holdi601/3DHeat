@@ -10,6 +10,7 @@
  * said (`applyView`'s list of what could not be restored).
  */
 
+import { cutParts } from '../cut/draw';
 import { create } from 'zustand';
 import type { Engine } from '../render/engine';
 import { toFilterSpec } from '../insights/apply';
@@ -164,7 +165,7 @@ export function applyView(engine: Engine, v: ViewState): string[] {
   useStore.getState().seek(playhead);
   useStore.getState().patchHeat(v.heat);
   useStore.getState().patchLines(v.lines);
-  useStore.getState().patchSlice(v.slice);
+  useStore.getState().patchSlice({ ...cutParts(v.slice), ...v.slice });
   useStore.getState().patchCamera({ fov: v.camera.fov, projection: v.camera.projection });
   // Layers.
   const vs = useVolumeStore.getState();

@@ -92,7 +92,8 @@ describe('the shortcut table', () => {
         const run = /^(\d)…(\d)$/.exec(last);
         const caps = run ? [run[1], run[2]] : [last];
         for (const cap of caps) {
-          const text = '`' + (mods ? `${mods}+${cap}` : cap) + '`';
+          const all = mods ? `${mods}+${cap}` : cap;
+          const text = cap === '`' ? `\`\` ${all} \`\`` : `\`${all}\``;
           if (!doc.includes(text)) missing.push(`${s.id}: ${text}`);
         }
       }

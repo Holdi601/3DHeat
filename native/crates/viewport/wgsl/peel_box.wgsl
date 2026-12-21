@@ -31,8 +31,20 @@ struct PeelUniforms {
   // xy: viewport in pixels, z: depth-compare epsilon, w: 1 once the atlas has
   // decoded, so its cut-out texels are not surfaces
   cfg      : vec4<f32>,
+  // The cut (cut/draw.ts): low xyz and what is left outside it, high xyz and 1 with a slab, the slab on the ground.
+  cutLo    : vec4<f32>,
+  cutHi    : vec4<f32>,
+  cutSlab  : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : PeelUniforms;
+
+fn cutAway(p : vec3<f32>) -> bool {
+  if (any(p < u.cutLo.xyz) || any(p > u.cutHi.xyz)) { return true; }
+  if (u.cutHi.w < 0.5) { return false; }
+  let s = dot(p.xz, u.cutSlab.xy);
+  return s < u.cutSlab.z || s > u.cutSlab.w;
+}
+
 @group(0) @binding(1) var prevDepth : texture_depth_2d;
 
 struct PeelOut {
@@ -40,6 +52,7 @@ struct PeelOut {
   // -1 on a vertex with no texture.
   @location(0) uv : vec2<f32>,
   @location(1) @interpolate(flat) tile : vec4<f32>,
+  @location(2) world : vec3<f32>,
 };
 
 @vertex
@@ -52,6 +65,7 @@ fn vsPeel(
   out.pos = u.viewProj * vec4<f32>(position, 1.0);
   out.uv = meshUv(uv);
   out.tile = meshTile(tile);
+  out.world = position;
   return out;
 }
 
@@ -65,6 +79,8 @@ fn fsPeel(in : PeelOut) {
   // Reverse-Z: at or in front of the last layer is at or above it, by a share of its depth (render/depth.ts).
   if (in.pos.z >= prev * (1.0 - u.cfg.z)) { discard; }
   if (u.cfg.w > 0.5 && (in.tile.z != 0.0 || in.uv.x >= 0.0) && alpha < 0.5) { discard; }
+  // What is cut away hides nothing: neither gone nor as a trace does it stand before the heat.
+  if (cutAway(in.world)) { discard; }
 }
 
 fn boxPoint(c : vec3<f32>, r0 : vec4<f32>, r1 : vec4<f32>, r2 : vec4<f32>) -> vec3<f32> {
@@ -79,7 +95,8 @@ fn vsPeelBox(
   @location(7) r2 : vec4<f32>,
 ) -> PeelOut {
   var out : PeelOut;
-  out.pos = u.viewProj * vec4<f32>(boxPoint(corner, r0, r1, r2), 1.0);
+  out.world = boxPoint(corner, r0, r1, r2);
+  out.pos = u.viewProj * vec4<f32>(out.world, 1.0);
   out.uv = vec2<f32>(-1.0);
   out.tile = vec4<f32>(0.0);
   return out;

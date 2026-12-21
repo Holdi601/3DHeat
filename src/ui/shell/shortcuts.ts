@@ -97,6 +97,8 @@ const k = (id: string, scope: ShortcutScope, keys: string[][], o: Opt = {}): Sho
 const hold: Opt = { hold: true };
 const NOT_PLAN: Place[] = ['heat', 'match', 'race', 'vehicle'];
 const VALUE: Opt = { shiftBig: true, smooth: true };
+/** The cut bar's keys are the new layout's: the classic one has its Slice panel. */
+const CUT: Opt = { places: ['heat', 'match', 'plan'], when: 'shell.when.docks' };
 
 export const SHORTCUTS: Shortcut[] = [
   // The shell: the same everywhere.
@@ -180,6 +182,18 @@ export const SHORTCUTS: Shortcut[] = [
   k('cullIn', 'heat', [['Alt', '[']], VALUE),
   k('cullOut', 'heat', [['Alt', ']']], VALUE),
   k('cullToggle', 'heat', [['\\']]),
+
+  // The cut (ui/docks/cutKeys.ts): the key left of 1, whatever it prints.
+  k('cutTap', 'view', [['`']], CUT),
+  k('cutWheel', 'view', [['`', 'Wheel']], { ...CUT, hold: true, over: ['wheel', 'isoZoom', 'followZoom'] }),
+  k('cutThick', 'view', [['`', 'Shift', 'Wheel']], { ...CUT, hold: true }),
+  k('cutUp', 'view', [['Alt', 'PgUp']], CUT),
+  k('cutDown', 'view', [['Alt', 'PgDn']], CUT),
+  k('cutSelect', 'view', [['Shift', '`']], CUT),
+  k('cutFollow', 'view', [['Ctrl', '`']], CUT),
+  k('cutSide', 'view', [['\\']], { ...CUT, over: ['cullToggle'] }),
+  k('cutPull', 'view', [['Alt', '[']], { ...CUT, over: ['cullIn'] }),
+  k('cutPush', 'view', [['Alt', ']']], { ...CUT, over: ['cullOut'] }),
 
   // The figure replay.
   // Was B, which is Draw on every tab now (2026-12-20): Shift+M, "mark the moment".

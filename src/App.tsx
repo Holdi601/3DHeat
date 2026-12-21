@@ -137,6 +137,7 @@ import { SessionLayer } from './ui/session/SessionLayer';
 import { useVideoStore } from './session/video';
 import { installShellKeys, setShellEngine } from './ui/shell/keys';
 import { CloseCue, DockStrip, PageHead, PageMore } from './ui/docks/Inspector';
+import { CutBar } from './ui/docks/CutBar';
 import { Lens } from './ui/docks/Lens';
 import { moreKey, pageOf } from './ui/docks/pages';
 import { Rail } from './ui/docks/Rail';
@@ -772,6 +773,7 @@ export function App() {
               {!globeTab && <ProjectionBadge />}
               <ToastHost />
               {docks && <CloseCue />}
+              {docks && <CutBar />}
               <RestoredBar />
               <ContentWatchHost />
               {!globeTab && <ViewHint />}

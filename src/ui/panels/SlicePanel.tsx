@@ -1,6 +1,7 @@
-import { useStore } from '../../state/store';
+import { useStore, type SliceSettings } from '../../state/store';
 import { Check, Section, Segmented, Slider } from '../controls';
 import { num, t } from '../../i18n';
+import { anyCut } from '../../cut/side';
 
 /**
  * The slice slab: a cut through the world, so you can see inside it.
@@ -16,7 +17,9 @@ import { num, t } from '../../i18n';
  */
 export function SlicePanel() {
   const slice = useStore((s) => s.slice);
-  const patchSlice = useStore((s) => s.patchSlice);
+  const patch = useStore((s) => s.patchSlice);
+  // A slab set here is the slab as this panel has it, not a storey of the docks' cut bar.
+  const patchSlice = (p: Partial<SliceSettings>) => patch({ mapTop: undefined, ...p });
   const level = useStore((s) => s.level);
   const dataset = useStore((s) => s.dataset);
 
@@ -35,8 +38,8 @@ export function SlicePanel() {
     <Section
       title={t('heat.slicePanel.title')}
       right={
-        <span style={{ color: slice.enabled ? 'var(--accent)' : 'var(--text-faint)' }}>
-          {slice.enabled ? slice.axis.toUpperCase() : t('heat.slicePanel.off')}
+        <span style={{ color: anyCut(slice) ? 'var(--accent)' : 'var(--text-faint)' }}>
+          {slice.enabled ? slice.axis.toUpperCase() : slice.side ? t('docks.cut.sideCut') : slice.box ? t('docks.cut.box') : t('heat.slicePanel.off')}
         </span>
       }
     >
@@ -53,6 +56,9 @@ export function SlicePanel() {
           })
         }
       />
+      {/* Made on the new layout's cut bar, and still cutting here: named, and taken away with a click. */}
+      {slice.side && <Check label={t('docks.cut.sideCut')} checked onChange={() => patch({ side: undefined })} />}
+      {slice.box && <Check label={t('docks.cut.box')} checked onChange={() => patch({ box: undefined })} />}
       {!slice.enabled && (
         <div className="hint">{t('heat.slicePanel.hint')}</div>
       )}

@@ -14,6 +14,7 @@
 import type { Dataset } from '../../state/types';
 import type { SliceJob } from '../../data/slices';
 import { BLAST_PX } from '../../data/blasts';
+import { CUT_GLSL, cutWgsl } from '../../cut/draw';
 import { DUST, DUST_FROM, FIRE, FIRE_CORE, FLASH_CORE, FLASH_FLAME, GUN_LOOK, WATER, type GunClass } from '../weapons';
 
 export const EVENT_F32 = 12;
@@ -256,23 +257,28 @@ struct U {
   // The place shader's own, then whose events are drawn (z).
   rest : array<vec4<f32>, 5>,
   ev : vec4<f32>,
+  cutLo : vec4<f32>,
+  cutHi : vec4<f32>,
+  cutSlab : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : U;
+${cutWgsl('u.cutLo', 'u.cutHi', 'u.cutSlab')}
 struct EventOut {
   @builtin(position) pos : vec4<f32>,
   @location(0) colour : vec4<f32>,
   @location(1) disc : vec3<f32>,
+  @location(2) world : vec3<f32>,
 };
 fn pxAt(p : vec3<f32>) -> f32 {
   if (u.px.x > 0.0) { return distance(p, u.cam.xyz) / u.px.x; }
   return u.px.y;
 }
 fn EMIT(p : vec3<f32>, colour : vec4<f32>, disc : vec3<f32>) -> EventOut {
-  return EventOut(u.viewProj * vec4<f32>(p, 1.0), colour, disc);
+  return EventOut(u.viewProj * vec4<f32>(p, 1.0), colour, disc, p);
 }
 @vertex
 fn vsEvent(@builtin(vertex_index) vid : u32, @location(0) eo : vec4<f32>, @location(1) ee : vec4<f32>, @location(2) ek : vec4<f32>) -> EventOut {
-  let NONE = EventOut(vec4<f32>(2.0, 2.0, 2.0, 1.0), vec4<f32>(0.0), vec3<f32>(0.0));
+  let NONE = EventOut(vec4<f32>(2.0, 2.0, 2.0, 1.0), vec4<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0));
   let cam = u.cam;
   let units = u.lod.x;
   let size = u.lod.y;
@@ -280,6 +286,7 @@ fn vsEvent(@builtin(vertex_index) vid : u32, @location(0) eo : vec4<f32>, @locat
 }
 @fragment
 fn fsEvent(in : EventOut) -> @location(0) vec4<f32> {
+  if (cutAway(in.world)) { discard; }
   var a = in.colour.a;
   var c = in.colour.rgb;
   if (in.disc.z > 0.5) {
@@ -306,11 +313,13 @@ uniform vec4 uLod;
 uniform float uScope;
 out vec4 vColour;
 out vec3 vDisc;
+out vec3 vWorld;
 const vec4 NONE = vec4(2.0, 2.0, 2.0, 1.0);
 float pxAt(vec3 p) { return uPx.x > 0.0 ? distance(p, uCam.xyz) / uPx.x : uPx.y; }
 vec4 EMIT(vec3 p, vec4 colour, vec3 disc) {
   vColour = colour;
   vDisc = disc;
+  vWorld = p;
   return uViewProj * vec4(p, 1.0);
 }
 vec4 place(uint vid) {
@@ -322,6 +331,7 @@ vec4 place(uint vid) {
 void main() {
   vColour = vec4(0.0);
   vDisc = vec3(0.0);
+  vWorld = vec3(0.0);
   gl_Position = place(uint(gl_VertexID));
 }
 `;
@@ -330,8 +340,11 @@ export const EVENT_GLSL_FS = `#version 300 es
 precision highp float;
 in vec4 vColour;
 in vec3 vDisc;
+in vec3 vWorld;
 layout(location = 0) out vec4 outColor;
+${CUT_GLSL}
 void main() {
+  if (cutAway(vWorld)) discard;
   float a = vColour.a;
   vec3 c = vColour.rgb;
   if (vDisc.z > 0.5) {

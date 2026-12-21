@@ -6,7 +6,7 @@
 use std::sync::{Arc, Mutex};
 
 use heat3d_viewport::generated::*;
-use heat3d_viewport::packet::Packet;
+use heat3d_viewport::packet::{Packet, NO_CUT};
 use heat3d_viewport::wgpu;
 use heat3d_viewport::{LevelMesh, Renderer};
 
@@ -53,7 +53,8 @@ fn packet(vp: &[f32; 16], eye: [f32; 3], seq: u32) -> Packet {
     f[F_WIDTH] = W as f32;
     f[F_HEIGHT] = H as f32;
     f[F_HEAT_SCALE] = 1.0;
-    f[F_SLICE_AXIS] = -1.0;
+    f[F_CUT_LEVEL..F_CUT_LEVEL + 12].copy_from_slice(&NO_CUT);
+    f[F_CUT_DATA..F_CUT_DATA + 12].copy_from_slice(&NO_CUT);
     f[F_LEVEL_ON] = 1.0;
     f[F_LEVEL_OPACITY] = 1.0;
     f[F_LEVEL_BRIGHTNESS] = 1.0;

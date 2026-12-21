@@ -35,7 +35,6 @@ import {
   type FrameResult,
   type GpuLimits,
   type Renderer,
-  type SliceDraw,
 } from '../types';
 import {
   checkFramebuffer,
@@ -48,7 +47,9 @@ import {
   warmPrograms,
   type ClipControl,
   type FloatTargetSupport,
+  putCut,
 } from './glutil';
+import { solidCut } from '../../cut/draw';
 import {
   COMPOSITE_FS,
   CUBE_FS,
@@ -2564,6 +2565,7 @@ export class Webgl2Renderer implements Renderer {
     u.mat4('uViewProj', params.viewProj);
     u.f2('uViewport', this.width, this.height);
     u.i1('uPrevDepth', 0);
+    putCut(gl, u, solidCut(params.cut?.level));
 
     let prev = this.sceneDepth;
     for (let i = 0; i < this.peelFbo.length; i++) {
@@ -2589,6 +2591,7 @@ export class Webgl2Renderer implements Renderer {
         pb.u.mat4('uViewProj', params.viewProj);
         pb.u.f2('uViewport', this.width, this.height);
         pb.u.i1('uPrevDepth', 0);
+        putCut(gl, pb.u, solidCut(params.cut?.level));
         pb.u.f1('uTexture', 0);
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, this.blankTex());
@@ -2639,7 +2642,7 @@ export class Webgl2Renderer implements Renderer {
       u.mat4('uViewProj', params.viewProj);
       // The slice applies here for the same reason it applies to the seal: a
       // wall cut open must stop counting as a wall.
-      this.setSlice(u, params.slice);
+      putCut(gl, u, solidCut(params.cut?.level));
     this.setCull(u, params);
       this.setRelief(u, null);
       for (const m of meshes) {
@@ -2688,7 +2691,7 @@ export class Webgl2Renderer implements Renderer {
     gl.depthMask(false);
     gl.useProgram(prog);
     u.mat4('uViewProj', params.viewProj);
-    this.setSlice(u, params.slice);
+    putCut(gl, u, solidCut(params.cut?.level));
     this.setCull(u, params);
     this.setRelief(u, null);
     this.bindAtlas(u, m, true, 2);
@@ -2739,7 +2742,7 @@ export class Webgl2Renderer implements Renderer {
     // The slice has to apply here too, or slicing a wall open would leave its
     // depth behind and the heat inside would stay hidden by a wall you can see
     // through.
-    this.setSlice(u, params.slice);
+    putCut(gl, u, solidCut(params.cut?.level));
     this.setCull(u, params);
     // Nothing else in the shader can affect depth, but the uniforms it reads
     // must still be defined: an unset relief block would discard on a stale
@@ -2767,7 +2770,7 @@ export class Webgl2Renderer implements Renderer {
     gl.useProgram(prog);
     u.mat4('uViewProj', params.viewProj);
     u.f3('uCameraPos', params.cameraPos[0], params.cameraPos[1], params.cameraPos[2]);
-    this.setSlice(u, params.slice);
+    putCut(gl, u, solidCut(params.cut?.level));
     this.setCull(u, params);
     this.setRelief(u, null);
     gl.activeTexture(gl.TEXTURE0);
@@ -2853,7 +2856,10 @@ export class Webgl2Renderer implements Renderer {
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(pass === 1);
     gl.bindVertexArray(this.triVao);
+    // The scene's own shapes - shots, marks, bands - are of the data. The program is shared: off again behind them.
+    putCut(gl, u, params.cut?.data);
     gl.drawArrays(gl.TRIANGLES, 0, vertCount);
+    putCut(gl, u, null);
     gl.disable(gl.BLEND);
     gl.depthMask(true);
     u.f1('uAlphaPass', 0);
@@ -2890,7 +2896,9 @@ export class Webgl2Renderer implements Renderer {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(vao);
+    if (which === 'trail') putCut(gl, u, params.cut?.data);
     gl.drawArrays(gl.LINES, 0, vertCount);
+    if (which === 'trail') putCut(gl, u, null);
     gl.disable(gl.BLEND);
   }
 
@@ -2978,7 +2986,7 @@ export class Webgl2Renderer implements Renderer {
       // show the sampling grid rather than the hill.
       u.f1('uFlatNormals', 0);
       this.setRelief(u, level);
-      this.setSlice(u, params.slice);
+      putCut(gl, u, params.cut?.level);
       this.setCull(u, params);
       for (const m of grounds) {
         u.f1('uVertexColour', (m.tile ? look.colours : level.vertexColours) ? 1 : 0);
@@ -3007,7 +3015,7 @@ export class Webgl2Renderer implements Renderer {
         wire.u.f3('uCameraPos', params.cameraPos[0], params.cameraPos[1], params.cameraPos[2]);
         wire.u.f1('uFadeStart', level.groundWireFade[0]);
         wire.u.f1('uFadeEnd', level.groundWireFade[1]);
-        this.setSlice(wire.u, params.slice);
+        putCut(gl, wire.u, params.cut?.level);
         this.setCull(wire.u, params);
         for (const m of grounds) {
           if (!m.groundWireIbo || m.groundWireCount === 0 || this.geometryPending.has(m.groundWireIbo)) continue;
@@ -3036,7 +3044,7 @@ export class Webgl2Renderer implements Renderer {
       tu.f1('uFlatNormals', 0);
       tu.f1('uVertexColour', tf.colours ? 1 : 0);
       this.setRelief(tu, level);
-      this.setSlice(tu, params.slice);
+      putCut(gl, tu, params.cut?.level);
       this.setCull(tu, params);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.blankTex());
@@ -3067,7 +3075,7 @@ export class Webgl2Renderer implements Renderer {
       // program, and a uniform holds whatever the ground pass last wrote.
       u.f1('uVertexColour', 0);
       this.setRelief(u, null);
-      this.setSlice(u, params.slice);
+      putCut(gl, u, params.cut?.level);
       this.setCull(u, params);
       for (const m of waters) {
         this.bindAtlas(u, m, false);
@@ -3112,7 +3120,7 @@ export class Webgl2Renderer implements Renderer {
       u.f1('uVertexColour', s.textured ? 1 : 0);
       // Structures are shells, not terrain: no relief cues on them.
       this.setRelief(u, null);
-      this.setSlice(u, params.slice);
+      putCut(gl, u, params.cut?.level);
       this.setCull(u, params);
       for (const m of faces) {
         this.bindAtlas(u, m, s.textured, 2);
@@ -3131,7 +3139,7 @@ export class Webgl2Renderer implements Renderer {
         b.u.f1('uFlatNormals', s.flat ? 1 : 0);
         b.u.f1('uVertexColour', 0);
         this.setRelief(b.u, null);
-        this.setSlice(b.u, params.slice);
+        putCut(gl, b.u, params.cut?.level);
         this.setCull(b.u, params);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, this.blankTex());
@@ -3164,7 +3172,7 @@ export class Webgl2Renderer implements Renderer {
       u.f1('uFlatNormals', 0);
       u.f1('uVertexColour', s.textured ? 1 : 0);
       this.setRelief(u, null);
-      this.setSlice(u, params.slice);
+      putCut(gl, u, params.cut?.level);
       this.setCull(u, params);
       for (const m of glass) {
         this.bindAtlas(u, m, s.textured, 2);
@@ -3192,7 +3200,7 @@ export class Webgl2Renderer implements Renderer {
       // No fade on structure edges: they outline objects, not a grid.
       wire.u.f1('uFadeStart', 1e9);
       wire.u.f1('uFadeEnd', 1e9 + 1);
-      this.setSlice(wire.u, params.slice);
+      putCut(gl, wire.u, params.cut?.level);
       this.setCull(wire.u, params);
       for (const m of wires) {
         gl.bindVertexArray(m.wireVao);
@@ -3263,7 +3271,7 @@ export class Webgl2Renderer implements Renderer {
     u.f1('uFlatNormals', 0);
     u.f1('uVertexColour', level.plants?.colour ? 1 : 0);
     this.setRelief(u, null);
-    this.setSlice(u, params.slice);
+    putCut(gl, u, params.cut?.level);
     this.setCull(u, params);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.blankTex());
@@ -3301,17 +3309,10 @@ export class Webgl2Renderer implements Renderer {
     if (poly) gl.uniform4fv(poly, b.subarray(VOL_POLY, VOLUME_BLOCK_FLOATS));
   }
 
-  /** The slice slab, for any pass that draws world-space geometry. */
-  private setSlice(u: UniformCache, slice: SliceDraw | null): void {
-    u.i1('uSliceAxis', slice ? slice.axis : -1);
-    u.f2('uSliceRange', slice ? slice.min : 0, slice ? slice.max : 0);
-    u.f1('uSliceOutside', slice ? slice.outside : 1);
-  }
-
   /**
    * The distance cull, for a pass that draws level geometry.
    *
-   * Called wherever `setSlice` is, and for the same reason: both cut the world
+   * Called wherever `putCut` is, and for the same reason: both cut the world
    * and both have to cut it identically for every part of it. A far plane that
    * removed the heat and left the building in front of it hides the thing it was
    * moved there to reveal.
@@ -3469,7 +3470,7 @@ export class Webgl2Renderer implements Renderer {
     // Heat from tiles (Stage 6) under the rows: only where the target was just cleared.
     // The rate map's target only with tiles that carry its sums (a pyramid split by group, `HeatTileDraw.rate`).
     if (!field && !world && params.heatTiles && (!extend || fresh) && (!params.heat.rate || params.heatTiles.rate)) {
-      (this.heatTiles ??= new GlHeatTiles(gl)).draw(params.heatTiles, params.viewProj, this.heatChannels === 4);
+      (this.heatTiles ??= new GlHeatTiles(gl)).draw(params.heatTiles, params.viewProj, this.heatChannels === 4, params.cut?.data ?? null);
     }
 
     const weight = world ? world.d.weight : params.sampleWeight * params.heatGain;
@@ -3618,10 +3619,7 @@ export class Webgl2Renderer implements Renderer {
     u.i1('uStructDepth', structUnit);
     gl.activeTexture(gl.TEXTURE0 + structUnit);
     gl.bindTexture(gl.TEXTURE_2D, groundCull ? this.structDepth : this.sceneDepth);
-    const slice = params.slice && params.slice.clipHeat ? params.slice : null;
-    u.i1('uSliceAxis', slice ? slice.axis : -1);
-    u.f2('uSliceRange', slice ? slice.min : 0, slice ? slice.max : 0);
-    u.f1('uSliceOutside', slice ? slice.outside : 1);
+    putCut(gl, u, params.cut?.data);
     this.setVolumes(u, params.volumes);
 
     gl.bindVertexArray(this.emptyVao);

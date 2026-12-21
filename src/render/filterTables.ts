@@ -1,4 +1,5 @@
 import type { Dataset, FilterSpec, SplitRule, ViewMode } from '../state/types';
+import { UNDER_COLUMN, underOf } from '../cut/under';
 import { FILTER_MASK_CAPACITY, type ActiveFilter, type SplitMode } from './types';
 
 /**
@@ -21,6 +22,7 @@ export const PERSON_FILTER_COLUMN = '\u0000person';
 /** Per-row values for a filter or the split: a retained column, or the person ids. */
 export function filterColumnData(ds: Dataset, column: string): ArrayLike<number> | null {
   if (column === PERSON_FILTER_COLUMN) return ds.personId;
+  if (column === UNDER_COLUMN) return underOf(ds)?.flags ?? null;
   return ds.attrs.find((a) => a.name === column)?.data ?? null;
 }
 

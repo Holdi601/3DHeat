@@ -17,6 +17,7 @@
  */
 
 import { CURVE_U0, CURVE_U1 } from '../../state/curve';
+import { cutFrom, hardCut } from '../../cut/draw';
 import type { FrameParams } from '../types';
 import { cloudDepth, gridCells, type WorldGrid, type WorldHeatDraw, type WorldLook } from '../worldHeat';
 import { GpuBars } from './worldBars';
@@ -369,12 +370,16 @@ struct ViewParams {
   look : vec4<f32>,
   // floor, team colours, team boost, opacity
   look2 : vec4<f32>,
-  // altitude band low, high (origin-relative; low > high: none), slab axis (-1 none), steps at most
+  // altitude band low, high (origin-relative; low > high: none), unused, steps at most
   band : vec4<f32>,
-  // slab low, high (origin-relative), the ground's height (origin-relative), 1 to paint it where nothing is drawn
+  // unused xy, the ground's height (origin-relative), 1 to paint it where nothing is drawn
   slab : vec4<f32>,
   // the cloud: the depth that takes one step's opacity (a third of the kernel radius, world units), unused yzw
   march : vec4<f32>,
+  // the data's cut (cut/draw.ts), origin-relative
+  cutLo : vec4<f32>,
+  cutHi : vec4<f32>,
+  cutSlab : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> vp : ViewParams;
 @group(0) @binding(1) var depthTex : texture_depth_2d;
@@ -540,10 +545,8 @@ fn fsMarch(in : FsOut) -> MarchOut {
   span = slabSpan(p0.y, dir.y, vp.origin.y, vp.origin.y + vp.size.y, span);
   span = slabSpan(p0.z, dir.z, vp.origin.z, vp.origin.z + vp.size.z, span);
   if (vp.band.x <= vp.band.y) { span = slabSpan(p0.y, dir.y, vp.band.x, vp.band.y, span); }
-  if (vp.band.z > -0.5) {
-    let ax = u32(vp.band.z);
-    span = slabSpan(p0[ax], dir[ax], vp.slab.x, vp.slab.y, span);
-  }
+  for (var k = 0u; k < 3u; k++) { span = slabSpan(p0[k], dir[k], vp.cutLo[k], vp.cutHi[k], span); }
+  if (vp.cutHi.w > 0.5) { span = slabSpan(dot(p0.xz, vp.cutSlab.xy), dot(dir.xz, vp.cutSlab.xy), vp.cutSlab.z, vp.cutSlab.w, span); }
   if (span.y <= span.x) { return res; }
   // Samples on planes fixed in the world, across the ray's steepest axis, half the shortest cell apart (doubled
   // until they fit the most steps), counted from the grid's corner: a point of the cloud is read at the same place
@@ -643,7 +646,7 @@ fn fsBlit(in : FsOut) -> @location(0) vec4<f32> {
 `;
 
 /** `ViewParams`: the inverse view, then seven vec4s. */
-export const VIEW_BYTES = 16 * 4 + 8 * 16;
+export const VIEW_BYTES = 16 * 4 + 11 * 16;
 
 /** Inverse of a column-major 4x4, in double precision. */
 export function invert4(m: ArrayLike<number>, out: Float32Array): boolean {
@@ -1100,14 +1103,11 @@ export class GpuWorldHeat {
     const band = d.volume.band;
     v[36] = band ? band[0] - o[1] : 1;
     v[37] = band ? band[1] - o[1] : 0;
-    const slab = d.volume.slab;
-    v[38] = slab ? slab.axis : -1;
     v[39] = MARCH_STEPS;
-    v[40] = slab ? slab.min - o[slab.axis] : 0;
-    v[41] = slab ? slab.max - o[slab.axis] : 0;
     v[42] = params.heat.groundY - o[1];
     v[43] = params.level ? 0 : 1;
     v[44] = cloudDepth(d.radius);
+    cutFrom(hardCut(params.cut?.data), o, v, 48);
     this.device.queue.writeBuffer(this.viewParams, 0, v as unknown as BufferSource);
   }
 

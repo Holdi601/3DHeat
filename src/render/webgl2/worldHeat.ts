@@ -18,6 +18,7 @@
 
 import { CURVE_U0, CURVE_U1 } from '../../state/curve';
 import { invert4 } from '../volumeContours';
+import { CUT_LANES, cutFrom, hardCut } from '../../cut/draw';
 import type { FrameParams } from '../types';
 import { cloudDepth, type WorldGrid, type WorldHeatDraw, type WorldLook } from '../worldHeat';
 import { MARCH_STEPS, STAMP_MAX_CELLS } from '../webgpu/worldHeat';
@@ -155,10 +156,7 @@ export function worldPointVs(): string {
   return (
     s.slice(0, tailFrom) +
     `  float visible = 1.0;
-  if (uSliceAxis >= 0) {
-    float coord = uSliceAxis == 0 ? p.x : (uSliceAxis == 1 ? p.y : p.z);
-    if (coord < uSliceRange.x || coord > uSliceRange.y) visible *= uSliceOutside;
-  }
+  if (cutAway(p)) visible *= uCutLo.w;
   if (reject || fade <= 0.0 || visible <= 0.0) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
@@ -306,8 +304,9 @@ uniform vec4  uVSize;        // grid size x, height, size z, layers
 uniform vec4  uVScreen;      // the heat target's size, scene pixels per heat texel, the shortest cell side
 uniform vec4  uVLook;        // the cloud: 1 / frame gain, saturation, signed, response
 uniform vec4  uVLook2;       // floor, team colours, team boost, opacity
-uniform vec4  uVBand;        // altitude band low, high (origin-relative; low > high: none), slab axis (-1 none), steps
-uniform vec4  uVSlab;        // slab low, high (origin-relative), the ground's height, 1 to paint it where nothing is drawn
+uniform vec4  uVBand;        // altitude band low, high (origin-relative; low > high: none), unused, steps
+uniform vec4  uVSlab;        // unused xy, the ground's height, 1 to paint it where nothing is drawn
+uniform vec4  uVCut[3];      // the data's cut (cut/draw.ts), origin-relative
 uniform vec4  uVMarch;       // the cloud's depth unit (worldHeat.ts cloudDepth), unused yzw
 uniform vec4  uVEdges[${EDGE_VEC4S}];  // the layers' edges relative to the bottom, uneven layers only
 uniform ivec4 uVDims;        // cells across x, layers, cells across z, tiles across
@@ -481,10 +480,8 @@ void main() {
   span = slabSpan(p0.y, dir.y, uVOrigin.y, uVOrigin.y + uVSize.y, span);
   span = slabSpan(p0.z, dir.z, uVOrigin.z, uVOrigin.z + uVSize.z, span);
   if (uVBand.x <= uVBand.y) span = slabSpan(p0.y, dir.y, uVBand.x, uVBand.y, span);
-  if (uVBand.z > -0.5) {
-    int ax = int(uVBand.z);
-    span = slabSpan(p0[ax], dir[ax], uVSlab.x, uVSlab.y, span);
-  }
+  for (int k = 0; k < 3; k++) span = slabSpan(p0[k], dir[k], uVCut[0][k], uVCut[1][k], span);
+  if (uVCut[1].w > 0.5) span = slabSpan(dot(p0.xz, uVCut[2].xy), dot(dir.xz, uVCut[2].xy), uVCut[2].z, uVCut[2].w, span);
   if (span.y <= span.x) return;
   // Samples on planes fixed in the world across the ray's steepest axis, each a slice cut to the span, opacity per
   // the kernel's depth unit: as on WebGPU (worldHeat.ts WORLD_MARCH_WGSL), which says why.
@@ -662,6 +659,7 @@ export class GlWorldHeat {
 
   private readonly edges = new Float32Array(EDGE_VEC4S * 4);
   private readonly inv = new Float32Array(16);
+  private readonly cutLanes = new Float32Array(CUT_LANES);
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
@@ -906,9 +904,13 @@ export class GlWorldHeat {
     u.f4('uVLook', 1 / Math.max(1e-9, params.heatGain), h.saturation, params.mode === 'heat-difference' || h.signed ? 1 : 0, h.response);
     u.f4('uVLook2', h.floor, h.teamColors ? 1 : 0, h.teamBoost, d.volume.opacity);
     const band = d.volume.band;
-    const slab = d.volume.slab;
-    u.f4('uVBand', band ? band[0] - o[1] : 1, band ? band[1] - o[1] : 0, slab ? slab.axis : -1, MARCH_STEPS);
-    u.f4('uVSlab', slab ? slab.min - o[slab.axis] : 0, slab ? slab.max - o[slab.axis] : 0, h.groundY - o[1], params.level ? 0 : 1);
+    u.f4('uVBand', band ? band[0] - o[1] : 1, band ? band[1] - o[1] : 0, 0, MARCH_STEPS);
+    u.f4('uVSlab', 0, 0, h.groundY - o[1], params.level ? 0 : 1);
+    const cut = u.loc('uVCut[0]') ?? u.loc('uVCut');
+    if (cut) {
+      cutFrom(hardCut(params.cut?.data), o, this.cutLanes);
+      gl.uniform4fv(cut, this.cutLanes);
+    }
     u.f4('uVMarch', cloudDepth(d.radius), 0, 0, 0);
     const edges = u.loc('uVEdges[0]') ?? u.loc('uVEdges');
     if (edges) gl.uniform4fv(edges, edgeArray(g, g.yEdges[0], this.edges));

@@ -38,6 +38,13 @@ export function toggleEyeLevel(engine: Engine): boolean {
   return true;
 }
 
+/** At eye level: to another storey's floor, `floor` its world height; looking as before. */
+export function standOn(engine: Engine, floor: number): void {
+  const pose = engine.cameraPose();
+  const d = useStore.getState().dataset;
+  engine.setCameraPose({ x: pose.position.x, y: floor + EYE_HEIGHT * (d ? unitsPerMetre(d) : 1), z: pose.position.z }, pose.forward);
+}
+
 /** Back up where the camera was; false when it was not at eye level. */
 export function leaveEyeLevel(engine: Engine): boolean {
   const { from } = useEyeLevel.getState();

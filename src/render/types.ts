@@ -1,3 +1,4 @@
+import type { CutDraw } from '../cut/draw';
 import type { KeptTrails } from './native/keptTrails';
 import type { VolumeDraw } from '../volumes/gpu';
 import type { VolumeContourDraw } from './volumeContours';
@@ -260,24 +261,6 @@ export interface HeatUniforms {
    * the terrain or a depth blit that WebGPU will not do.
    */
   hideBehindGround: boolean;
-}
-
-/**
- * A slab of world to draw, with everything outside it cut away.
- *
- * Given to every pass that draws something positional — the level, the heat, the
- * team cubes — because a slice that only applied to one of them would leave heat
- * hanging in the air where its building was.
- */
-export interface SliceDraw {
-  /** 0 = x, 1 = y, 2 = z. */
-  axis: number;
-  min: number;
-  max: number;
-  /** What to multiply geometry outside the slab by. 0 removes it. */
-  outside: number;
-  /** Whether datapoints are cut as well as geometry. */
-  clipHeat: boolean;
 }
 
 export interface CubeInstance {
@@ -665,8 +648,8 @@ export interface FrameParams {
   /** Camera near/far, needed to turn a depth sample back into a distance. */
   near: number;
   far: number;
-  /** The slab of world to draw. Null draws everything. */
-  slice: SliceDraw | null;
+  /** What is cut away of the level and of the data, each on its own (`cut/draw.ts`). Null draws everything. */
+  cut: CutDraw | null;
   /**
    * The user's volumes as a filter on the heat (volumes/gpu.ts): only the rows
    * inside them, or only those outside. Null or absent filters nothing.
@@ -1234,4 +1217,7 @@ export interface GpuTracksParams {
 weaponDrops?: boolean;
   /** Units out of sight are held where last seen, whole, rather than faded out (`TeamSettings.fogMode` 'off'). */
   fogOff?: boolean;
+  /** The data's side of the cut (`cut/draw.ts`), and the track it never takes (the one followed). */
+  cut?: Float32Array | null;
+  keep?: number;
 }

@@ -23,7 +23,7 @@ import { dartMesh } from '../symbols/darts';
 /** Every domain's dart in one mesh: each feedback row keeps its own shape (`symbols/darts.ts`). */
 const DART_ALL = dartMesh();
 import type { GlFigures } from './figures';
-import { compileProgram, UniformCache } from './glutil';
+import { compileProgram, putCut, UniformCache } from './glutil';
 import { visWords } from '../gpuTracks/visibility';
 import { LINE_FS } from './shaders';
 
@@ -278,6 +278,8 @@ export class GlTracks {
     const words = visWords(s);
     gl.uniform4f(U.loc('uOpt'), weapons > 0 ? weapons : -1, visible ? 0 : 1, visible && visible.length > words ? 1 : 0, words);
     gl.uniform4f(U.loc('uSym'), p.farMode ?? 0, p.symbolThreshold ?? 36, p.symbolPx ?? 28, p.fogOff ? 1 : 0);
+    U.i1('uKeep', p.keep !== undefined && p.keep >= 0 ? p.keep + 1 : 0);
+    putCut(gl, U, p.cut);
     gl.bindVertexArray(this.emptyVao);
     gl.enable(gl.RASTERIZER_DISCARD);
     gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, this.tf);
@@ -295,6 +297,8 @@ export class GlTracks {
     this.dartU.f3('uCameraPos', camera[0], camera[1], camera[2]);
     this.dartU.f1('uFadeStart', 1e9);
     this.dartU.f1('uFadeEnd', 1e9 + 1);
+    // Whole units: the ones cut away are not placed at all.
+    putCut(gl, this.dartU, null);
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(true);
@@ -304,7 +308,7 @@ export class GlTracks {
     gl.disable(gl.BLEND);
 
     // The figures, near enough to be more than darts.
-    const near = nearFigures(s, { t: p.t, viewProj, camera, focalPx: p.focalPx, orthoPx: p.orthoPx, minPixels: p.minPixels, stale: p.stale, scale: p.scale, fullPx: p.fullPx, dartPx: p.dartPx, visible, noWeapons: weapons <= 0, farMode: p.farMode ?? 0, symbolThreshold: p.symbolThreshold ?? 36, origin: rel.origin });
+    const near = nearFigures(s, { t: p.t, viewProj, camera, focalPx: p.focalPx, orthoPx: p.orthoPx, minPixels: p.minPixels, stale: p.stale, scale: p.scale, fullPx: p.fullPx, dartPx: p.dartPx, visible, noWeapons: weapons <= 0, farMode: p.farMode ?? 0, symbolThreshold: p.symbolThreshold ?? 36, origin: rel.origin, cut: p.cut, keep: p.keep });
     if (near.length) figures.draw(near, rel.viewProj, rel.camera, null, 1);
     this.near = near.length ? { near, viewProj: rel.viewProj, camera: rel.camera } : null;
 
@@ -319,6 +323,7 @@ export class GlTracks {
       this.streakU.f3('uCameraPos', camera[0], camera[1], camera[2]);
       this.streakU.f1('uFadeStart', 1e9);
       this.streakU.f1('uFadeEnd', 1e9 + 1);
+      putCut(gl, this.streakU, p.cut);
       gl.bindVertexArray(up.streakVao);
       gl.drawArraysInstanced(gl.LINES, 0, 2, s.tracks);
     }
@@ -344,6 +349,7 @@ export class GlTracks {
       T.f3('uCameraPos', camera[0], camera[1], camera[2]);
       T.f1('uFadeStart', 1e9);
       T.f1('uFadeEnd', 1e9 + 1);
+      putCut(gl, T, p.cut);
       gl.bindVertexArray(up.streakVao);
       gl.drawArraysInstanced(gl.LINES, 0, (TRAIL_SEGMENTS_GL + 1) * 2, s.tracks);
     }
@@ -356,6 +362,7 @@ export class GlTracks {
       this.markU.f3('uCameraPos', camera[0], camera[1], camera[2]);
       this.markU.f1('uFadeStart', 1e9);
       this.markU.f1('uFadeEnd', 1e9 + 1);
+      putCut(gl, this.markU, p.cut);
       gl.bindVertexArray(up.markVao);
       gl.drawArraysInstanced(gl.LINES, 0, 6, s.markers.count);
     }
@@ -393,6 +400,7 @@ export class GlTracks {
     gl.uniform4f(E.loc('uPx'), p.focalPx, p.orthoPx, 0, 0);
     gl.uniform4f(E.loc('uLod'), p.store.units, p.scale, 0, 0);
     gl.uniform1f(E.loc('uScope'), scope);
+    putCut(gl, E, p.cut);
     gl.bindVertexArray(up.eventVao);
     gl.bindBuffer(gl.ARRAY_BUFFER, up.events);
     for (let k = 0; k < 3; k++) gl.vertexAttribPointer(k, 4, gl.FLOAT, false, EVENT_F32 * 4, (first * EVENT_F32 + k * 4) * 4);

@@ -160,7 +160,7 @@ describe('bars as a world heat kind', () => {
     weight: 1,
     budgetBytes: 64 * 1024 * 1024,
     limits: { maxBinding: 1 << 30, max3D: 2048 },
-    volume: { opacity: 1, band: null, slab: null },
+    volume: { opacity: 1, band: null },
     bars: { style: 'hexagons', height: 1, sharpness: 2, ground: null },
     ...over,
   });

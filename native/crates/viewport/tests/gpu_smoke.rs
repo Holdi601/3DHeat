@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use heat3d_viewport::generated::*;
 use heat3d_viewport::heatmodes::{RowData, ROW_DIRS, ROW_LINES};
 use heat3d_viewport::loader::PageChunk;
-use heat3d_viewport::packet::{Contours, Glyphs, KeyedArray, Overlays, Packet, PlanEntry, PointPart, Ranges, Spawns, Top, TracksFrame, WorldBars, WorldFold, WorldFrame, Zones};
+use heat3d_viewport::packet::{Contours, Glyphs, KeyedArray, Overlays, Packet, PlanEntry, PointPart, Ranges, Spawns, Top, TracksFrame, WorldBars, WorldFold, WorldFrame, Zones, NO_CUT};
 use heat3d_viewport::LevelMesh;
 use heat3d_viewport::wgpu;
 use heat3d_viewport::Renderer;
@@ -66,7 +66,8 @@ fn packet() -> Packet {
     f[F_SATURATION] = 1.0;
     f[F_MIN_PX] = 1.0;
     f[F_MAX_PX] = 32.0;
-    f[F_SLICE_AXIS] = -1.0;
+    f[F_CUT_LEVEL..F_CUT_LEVEL + 12].copy_from_slice(&NO_CUT);
+    f[F_CUT_DATA..F_CUT_DATA + 12].copy_from_slice(&NO_CUT);
     f[F_SHOW_GRID] = 1.0;
     f[F_GRID_SPACING] = 0.1;
     f[F_GRID_EXTENT] = 1.0;
@@ -571,7 +572,7 @@ fn draws_heat_offscreen() {
 #[test]
 fn draws_heat_tiles_offscreen() {
     use heat3d_core::tiles::{encode_tile, tile_id, Meta, TileStore, TILE};
-    use heat3d_viewport::heattiles::TilesFrame;
+    use heat3d_viewport::heattiles::{TilesFrame, TILES_NUMBERS};
     let required = std::env::var("HEAT3D_GPU_SMOKE").is_ok_and(|v| v == "1");
     let adapter = match heat3d_viewport::viewport::adapter(None) {
         Ok((_, a, _)) => a,
@@ -617,7 +618,8 @@ fn draws_heat_tiles_offscreen() {
     inst[8] = 1.0;
     inst[10] = 1.0 / TILE as f32;
     inst[12..16].copy_from_slice(&[1e9, 1e9, -1e9, -1e9]);
-    let mut uniform = [0f32; 16];
+    let mut uniform = [0f32; TILES_NUMBERS];
+    uniform[16..].copy_from_slice(&NO_CUT);
     uniform[1] = 1.0;
     let tiles = TilesFrame { key: key.into(), uniform, curve: None, components: 1, wkey: 0, weights: Vec::new(), tiles: vec![(tile_id(0, 0, 0), inst)] };
     let mut p = packet();
@@ -1535,7 +1537,7 @@ fn world(volume: bool, flags: u32, grid_id: u32, ny: u32, channels: u32, t: u32,
         fold: Some(WorldFold { t, ty, across, taps }),
         opacity: 0.8,
         band: None,
-        slab: None,
+        cut: None,
         plan: vec![PlanEntry { chunk: 0, min_row: 0, max_row: SIDE * SIDE, starts: vec![0] }],
         ..Default::default()
     }
@@ -1695,7 +1697,13 @@ fn draws_world_heat_offscreen() {
     let mut cloud = world_packet();
     let mut w = world(true, all | WORLD_UNIFORM_Y, 4, 20, 1, 3, 3);
     w.band = Some((0.2, 0.9));
-    w.slab = Some((0, 0.1, 0.9));
+    let mut cut = NO_CUT;
+    (cut[0], cut[4]) = (0.1, 0.9);
+    w.cut = Some(cut);
+    if let Some(f) = cloud.frame.as_mut() {
+        f[F_CUT_DATA_ON] = 1.0;
+        f[F_CUT_DATA..F_CUT_DATA + 12].copy_from_slice(&cut);
+    }
     cloud.world = Some(w);
     r.draw(&[cloud.clone()], &view, (SIDE, SIDE), false);
     for _ in 0..10 {

@@ -93,6 +93,10 @@ describe('autoMap — group column', () => {
     expect(m.teamId).not.toBe('squad_id');
   });
 
+  it('takes a column simply called person or player', () => {
+    for (const c of ['person', 'Player']) expect(autoMap(input(['time', 'x', 'y', 'z', c, 'team'], [['0', '1', '2', '3', 'Player 1', 'Red']], [true, true, true, true, false, false])).personId).toBe(c);
+  });
+
   it('still finds a stand-in group when the named one was rejected', () => {
     // The fallback path looks for a low-cardinality string column, which is what
     // difference mode wants on its two sides.

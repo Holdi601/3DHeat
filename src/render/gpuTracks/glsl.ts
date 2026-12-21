@@ -13,6 +13,7 @@
  * up + weapon speed (-1: no streak), team colour.
  */
 
+import { CUT_GLSL } from '../../cut/draw';
 import { CHUNK_SHIFT, FLAG_GAPS, FLAG_NOSE } from './store';
 import { GAP_FADE_GLSL } from '../../data/gaps';
 import { WRECK_GREY, WRECK_TINT } from '../../figures/wreck';
@@ -110,6 +111,8 @@ uniform vec4 uPx;             // focal px (0: orthographic), px size when orthog
 uniform vec4 uLod;            // units a metre, scale at true size, full figure from px, figure (not dart) from px
 uniform vec4 uOpt;            // weapon streak s (<0: weapons hidden), 1 when every track is shown, 1 when greyed bits follow, the shown bits' words
 uniform vec4 uSym;            // far mode (0 figure, 1 arrow, 2 symbol), symbol threshold px, symbol px, 1 the fog off
+uniform int uKeep;            // the one unit the cut leaves alone (its number and 1; 0: none)
+${CUT_GLSL}
 out vec4 oOrigin;
 out vec4 oForward;
 out vec4 oUp;
@@ -319,6 +322,8 @@ void main() {
   }
   oUp = vec4(up, sp);
   oOrigin = vec4(P, 0.0);
+  // Outside the cut: neither, and the part of its trail inside is (\`LINE_FS\`).
+  if (gl_VertexID + 1 != uKeep && cutAway(P)) return;
   // Off screen: neither dart nor glyph (its streak may still show).
   vec4 clip = uViewProj * vec4(P, 1.0);
   if (clip.w <= 0.0) return;

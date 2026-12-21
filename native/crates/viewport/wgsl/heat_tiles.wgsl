@@ -6,12 +6,27 @@ struct U {
   radius: f32, minPx: f32, maxPx: f32, pxPerUnit: f32,
   centre: f32, edge: f32, falloff: f32, smoothRamp: f32,
   keepMass: f32, neutralL: f32, useCurve: f32, holeW: f32,
+  // The data's cut (cut/draw.ts), by the cells' mean height.
+  cutLo: vec4<f32>, cutHi: vec4<f32>, cutSlab: vec4<f32>,
 };
 // neutralL < 0: the tiles carry the rate map's sums (R, P, R) and the pass writes (R, P, S, 0).
 // hole: the cells (texel units, min / max) where rows draw instead, weighing u.holeW.
 // lift: (has heights, the vertical scale, quads each way, 0): heights times the scale, else flat at u.ground.
 struct Inst { rect: vec4<f32>, uv: vec4<f32>, k: f32, layer: f32, cell: f32, reach: f32, hole: vec4<f32>, lift: vec4<f32> };
 @group(0) @binding(0) var<uniform> u: U;
+
+fn cutAway(p : vec3<f32>) -> bool {
+  if (any(p < u.cutLo.xyz) || any(p > u.cutHi.xyz)) { return true; }
+  if (u.cutHi.w < 0.5) { return false; }
+  let s = dot(p.xz, u.cutSlab.xy);
+  return s < u.cutSlab.z || s > u.cutSlab.w;
+}
+
+// What is left of the heat at a place of a tile. Tiles without heights lie flat, wherever their rows were: never cut by height.
+fn cutLeft(world: vec3<f32>, lifted: bool) -> f32 {
+  let y = select(clamp(0.0, u.cutLo.y, u.cutHi.y), world.y, lifted);
+  return select(1.0, u.cutLo.w, cutAway(vec3<f32>(world.x, y, world.z)));
+}
 @group(0) @binding(1) var<storage, read> inst: array<Inst>;
 @group(0) @binding(2) var tiles: texture_2d_array<f32>;
 // The ramp's curve as the rows' splat reads it (centre at 0, rim at the end), linear between entries.
@@ -141,6 +156,8 @@ fn slant(world: vec3<f32>) -> f32 {
 @fragment fn fs(i: VOut) -> @location(0) vec4<f32> {
   let p = i.uv * 256.0;
   let tilt = slant(i.world);
+  let left = cutLeft(i.world, i.lift.x > 0.5);
+  if (left <= 0.0) { discard; }
   if (u.kernelOn < 0.5) {
     // Bilinear by hand: r32float is not filterable everywhere.
     let pb = p - 0.5;
@@ -149,7 +166,7 @@ fn slant(world: vec3<f32>) -> f32 {
     let q = vec2<i32>(b);
     let v = mix(mix(cell(q, i.layer, i.hole), cell(q + vec2<i32>(1, 0), i.layer, i.hole), f.x),
                 mix(cell(q + vec2<i32>(0, 1), i.layer, i.hole), cell(q + vec2<i32>(1, 1), i.layer, i.hole), f.x), f.y);
-    return shade(v * i.k * tilt);
+    return shade(v * i.k * tilt * left);
   }
   // The rows' sprite radius at this depth (their pixel clamp), never under KERNEL_MIN_CELLS cells.
   let w = select(1.0, max(i.depth, 1e-6), u.perspective > 0.5);
@@ -181,7 +198,7 @@ fn slant(world: vec3<f32>) -> f32 {
       acc += select(v * r, vec4<f32>(v.r * r, v.g * r, v.b * r * r, 0.0), u.neutralL < 0.0);
     }
   }
-  let kk = i.k * kept * kept;
+  let kk = i.k * kept * kept * left;
   if (FOUR && u.neutralL < 0.0) {
     // S = sum of v^2 / w per row: v = ramp * scale * kept^2, w = scale (i.k = amp * scale).
     return vec4<f32>(acc.r * kk, acc.g * kk, acc.b * kk * kept * kept, 0.0);

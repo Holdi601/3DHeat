@@ -332,5 +332,17 @@
   "shell.value.clean": "Only the view. F4 or Esc brings the bars back.",
   "shell.key.eyeLevel": "Stand at eye level in the middle of the picture, or back up",
   "shell.key.saveView": "Save this view",
-  "shell.key.goView": "Go to a saved view (the first three)"
+  "shell.key.goView": "Go to a saved view (the first three)",
+  "shell.dev.busy": "{label}…",
+  "shell.when.docks": "(in the new layout)",
+  "shell.key.cutTap": "Everything, and back to the cut",
+  "shell.key.cutWheel": "Cut: a floor up or down",
+  "shell.key.cutThick": "Cut: thicker or thinner",
+  "shell.key.cutUp": "Cut: a floor up",
+  "shell.key.cutDown": "Cut: a floor down",
+  "shell.key.cutSelect": "Cut to the selected player or spot",
+  "shell.key.cutFollow": "Cut follows the floor of the player followed",
+  "shell.key.cutSide": "Side cut on / off",
+  "shell.key.cutPull": "Side cut nearer",
+  "shell.key.cutPush": "Side cut further away"
 }

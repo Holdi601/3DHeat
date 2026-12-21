@@ -10,8 +10,8 @@ struct MeshUniforms {
   relief   : vec4<f32>,
   // elevation ramp strength, low Y, high Y, flat-normal flag
   elev     : vec4<f32>,
-  // slice axis (0 x, 1 y, 2 z; negative disables), slab min, slab max, outside
-  slice    : vec4<f32>,
+  // The cut (cut/draw.ts): low xyz and what is left outside it, high xyz and 1 with a slab, the slab on the ground.
+  cutLo    : vec4<f32>,
   // The distance cull, applied to the level as well as to the heat: without it
   // the plane removes the datapoints and leaves the building standing in front
   // of them, which hides the thing the plane was moved there to reveal.
@@ -23,8 +23,18 @@ struct MeshUniforms {
   // w: 1 to draw the ground from its texture atlas, lighting softened; 2 to
   //    draw structures from it with the lighting whole.
   cullCfg  : vec4<f32>,
+  cutHi    : vec4<f32>,
+  cutSlab  : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : MeshUniforms;
+
+fn cutAway(p : vec3<f32>) -> bool {
+  if (any(p < u.cutLo.xyz) || any(p > u.cutHi.xyz)) { return true; }
+  if (u.cutHi.w < 0.5) { return false; }
+  let s = dot(p.xz, u.cutSlab.xy);
+  return s < u.cutSlab.z || s > u.cutSlab.w;
+}
+
 // The level's texture atlas and its tiles. Their own group, so the scene
 // uniforms' bind group - shared with every other pipeline - does not have to
 // know textures exist. A 1x1 placeholder is bound when the level has none.
@@ -185,13 +195,30 @@ fn cullsAway(world : vec3<f32>) -> bool {
   if (u.cullCfg.y > 0.0 && camDist > u.cullCfg.y) { return true; }
   return false;
 }
-/** How much of a surface at this world position survives the slice slab. */
-fn sliceFade(world : vec3<f32>) -> f32 {
-  if (u.slice.x < 0.0) { return 1.0; }
-  var coord = world.x;
-  if (u.slice.x > 1.5) { coord = world.z; } else if (u.slice.x > 0.5) { coord = world.y; }
-  if (coord < u.slice.y || coord > u.slice.z) { return u.slice.w; }
-  return 1.0;
+
+fn traceLight(pixel : vec2<f32>, left : f32) -> f32 {
+  let q = vec2<u32>(pixel) & vec2<u32>(1u);
+  let n = ceil(left * 4.0 - 0.001);
+  return select(0.0, min(1.0, left * 4.0 / max(n, 1.0)), f32(2u * (q.x ^ q.y) + q.y) < n);
+}
+
+/** How much of a surface at this world position the cut leaves. */
+fn cutFade(world : vec3<f32>) -> f32 {
+  return select(1.0, u.cutLo.w, cutAway(world));
+}
+
+/** The line where the viewer's cut goes through a wall: from above, from the side, round a box. perPixel: what a pixel spans on it. */
+fn cutLine(p : vec3<f32>, perPixel : vec3<f32>) -> f32 {
+  if (u.cutHi.w > -0.5 && u.cutHi.w < 1.5) { return 0.0; }
+  let f = max(perPixel, vec3<f32>(1e-9));
+  let top = (u.cutHi.xyz - p) / f;
+  let low = (p - u.cutLo.xyz) / f;
+  var inside = min(top.y, min(min(top.x, top.z), min(low.x, low.z)));
+  if (u.cutHi.w > 1.5) {
+    let s = dot(p.xz, u.cutSlab.xy);
+    inside = min(inside, min(s - u.cutSlab.z, u.cutSlab.w - s) / max(dot(perPixel.xz, abs(u.cutSlab.xy)), 1e-9));
+  }
+  return select(0.0, 1.0 - smoothstep(1.0, 2.0, inside), inside >= 0.0);
 }
 
 @fragment
@@ -223,8 +250,14 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
     texel = sampled.rgb / sampled.a;
   }
 
-  let fade = sliceFade(in.world);
+  var fade = cutFade(in.world);
   if (fade <= 0.0) { discard; }
+  var trace = 1.0;
+  if (u.cfg.z >= 0.999 && fade < 1.0) {
+    trace = traceLight(in.pos.xy, fade);
+    if (trace <= 0.0) { discard; }
+    fade = 1.0;
+  }
 
   var n = normalize(in.normal);
   if (u.elev.w > 0.0) {
@@ -318,7 +351,9 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
     }
   }
   if (sw > 0.0) {
-    return vec4<f32>(u.tint.rgb * surfaceShade(base, shadeOut, n, normalize(u.camera.xyz - in.world), surf, sw, u.cfg.w), alpha * fade);
+    base = surfaceShade(base, shadeOut, n, normalize(u.camera.xyz - in.world), surf, sw, u.cfg.w);
+    shadeOut = 1.0;
   }
-  return vec4<f32>(u.tint.rgb * base * shadeOut, alpha * fade);
+  let edge = 0.65 * cutLine(in.world, abs(dp1) + abs(dp2));
+  return vec4<f32>(mix(u.tint.rgb * base * shadeOut * trace, vec3<f32>(1.0, 0.83, 0.35), edge), mix(alpha * fade, 1.0, edge));
 }

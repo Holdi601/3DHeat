@@ -5,6 +5,7 @@
 use anyhow::{bail, ensure, Result};
 
 use crate::generated::*;
+use crate::heattiles::TILES_NUMBERS;
 
 #[derive(Clone)]
 pub struct PlanEntry {
@@ -154,8 +155,8 @@ pub struct WorldFrame {
     pub fold: Option<WorldFold>,
     pub opacity: f32,
     pub band: Option<(f32, f32)>,
-    /// The slice slab: axis, min, max.
-    pub slab: Option<(u32, f32, f32)>,
+    /// The cut the rows of this build are taken by (cut/draw.ts `CUT_LANES`); none: every row.
+    pub cut: Option<[f32; CUT_LANES as usize]>,
     /// The rows to add to the grid this frame.
     pub plan: Vec<PlanEntry>,
     /// The cloud from heat bricks (`heatBricks/`): its sums laid here from the core's octree, not rows.
@@ -356,7 +357,23 @@ impl Packet {
     pub fn flag(&self, at: usize) -> bool {
         self.f(at) > 0.5
     }
+
+    /// The level's side of the cut (cut/draw.ts), and the data's.
+    pub fn cut_level(&self) -> [f32; CUT_LANES as usize] {
+        self.cut(F_CUT_LEVEL_ON, F_CUT_LEVEL)
+    }
+
+    pub fn cut_data(&self) -> [f32; CUT_LANES as usize] {
+        self.cut(F_CUT_DATA_ON, F_CUT_DATA)
+    }
+
+    fn cut(&self, on: usize, at: usize) -> [f32; CUT_LANES as usize] {
+        self.frame.as_ref().filter(|_| self.flag(on)).and_then(|f| f[at..at + CUT_LANES as usize].try_into().ok()).unwrap_or(NO_CUT)
+    }
 }
+
+/// The lanes of nothing cut (`NO_CUT` of cut/draw.ts).
+pub const NO_CUT: [f32; CUT_LANES as usize] = [-1e20, -1e20, -1e20, 0.0, 1e20, 1e20, 1e20, 0.0, 0.0, 0.0, 0.0, 0.0];
 
 struct Words<'a> {
     w: &'a [u32],
@@ -460,10 +477,10 @@ fn read_world(s: &mut Words) -> Result<WorldFrame> {
         taps.extend(s.slice(m)?.iter().map(|x| f(*x)));
         w.fold = Some(WorldFold { t, ty, across: n, taps });
     }
-    let v: Vec<f32> = s.slice(7)?.iter().map(|x| f(*x)).collect();
+    let v: Vec<f32> = s.slice(4 + CUT_LANES as usize)?.iter().map(|x| f(*x)).collect();
     w.opacity = v[0];
     w.band = (v[1] > 0.5).then_some((v[2], v[3]));
-    w.slab = (v[4] > -0.5).then_some((v[4] as u32, v[5], v[6]));
+    w.cut = v[4..].try_into().ok();
     w.plan = read_plan(s)?;
     if s.at < s.w.len() && s.take()? == 1 {
         let key = s.string()?;
@@ -677,8 +694,8 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
             SECTION_HEAT_TILES => {
                 let f = |w: &[u32]| w.iter().map(|x| f32::from_bits(*x)).collect::<Vec<f32>>();
                 let key = s.string()?;
-                let mut uniform = [0f32; 16];
-                uniform.copy_from_slice(&f(s.slice(16)?));
+                let mut uniform = [0f32; TILES_NUMBERS];
+                uniform.copy_from_slice(&f(s.slice(TILES_NUMBERS)?));
                 let curve = if s.take()? == 1 { Some(f(s.slice(CURVE_LUT_SIZE as usize)?)) } else { None };
                 let components = s.take()?;
                 let wkey = s.take()?;
@@ -973,9 +990,9 @@ mod tests {
 
     #[test]
     fn heat_tiles_section() {
-        // Key "ab", 16 numbers, no curve, one component, two channels' weights, one tile.
+        // Key "ab", 16 numbers, the cut's 12, no curve, one component, two channels' weights, one tile.
         let mut body = vec![2u32, u32::from_le_bytes([b'a', b'b', 0, 0])];
-        body.extend((0..16).map(|i| (i as f32).to_bits()));
+        body.extend((0..TILES_NUMBERS).map(|i| (i as f32).to_bits()));
         body.extend([0, 1, 7, 2, 1f32.to_bits(), (-1f32).to_bits(), 1, 3, 5, 6]);
         body.extend((0..TILE_INST_FLOATS).map(|i| (i as f32 * 0.5).to_bits()));
         let mut w = vec![PACKET_MAGIC, PACKET_VERSION, 1, 1, SECTION_HEAT_TILES, body.len() as u32];
@@ -993,11 +1010,12 @@ mod tests {
     fn world_heat_section() {
         let f = |v: f32| v.to_bits();
         // Volume, one channel, reset + publish, grid 7: corner, cell, 2 x 1 x 3, the kernel; two
-        // edges; the fold (T 0, TY 0, one weight each); a band, no slab; one plan entry, one block.
+        // edges; the fold (T 0, TY 0, one weight each); a band, nothing cut; one plan entry, one block.
         let mut body = vec![1u32, 1, WORLD_RESET | WORLD_PUBLISH, 7, f(-1.0), f(-2.0), f(0.5), 2, 1, 3, f(0.1), f(2.0), f(1.0), f(0.0), f(1.0), f(0.5)];
         body.extend([2, f(0.0), f(1.0)]);
         body.extend([1, 0, 0, 1, f(1.0), 1, f(1.0)]);
-        body.extend([f(0.8), f(1.0), f(0.2), f(0.6), f(-1.0), 0, 0]);
+        body.extend([f(0.8), f(1.0), f(0.2), f(0.6)]);
+        body.extend(NO_CUT.map(f));
         body.extend([1, 4, 0, 4096, 1, 0, 1, 0]);
         let mut w = vec![PACKET_MAGIC, PACKET_VERSION, 3, 1, SECTION_WORLD_HEAT, body.len() as u32];
         w.extend_from_slice(&body);
@@ -1008,7 +1026,7 @@ mod tests {
         assert_eq!(wf.edges, Some(vec![0.0, 1.0]));
         let fold = wf.fold.unwrap();
         assert_eq!((fold.t, fold.ty, fold.across, fold.taps), (0, 0, 1, vec![1.0, 1.0]));
-        assert_eq!((wf.band, wf.slab), (Some((0.2, 0.6)), None));
+        assert_eq!((wf.band, wf.cut), (Some((0.2, 0.6)), Some(NO_CUT)));
         assert_eq!((wf.plan.len(), wf.plan[0].chunk, wf.plan[0].starts.clone()), (1, 4, vec![0]));
         assert!(wf.bricks.is_none());
         // The cloud from heat bricks after the plan: key "o1", set 5, weight 4096, x flipped, two ids.

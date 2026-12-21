@@ -269,7 +269,7 @@ const everything = (ds: Dataset): DrawnRows => ({
   splitNegative: [0, 0],
   lifetime: null,
   cull: null,
-  slice: null,
+  clip: null,
   groundY: null,
 });
 

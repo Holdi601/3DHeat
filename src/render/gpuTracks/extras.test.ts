@@ -217,7 +217,7 @@ describe('shots and flashes in the GPU tracks', () => {
 
   it('are read from their columns, and drawn by a shader that takes their layout', () => {
     for (const c of ['event', 'shot', 'gun', 'seconds']) expect(EVENT_COLUMNS).toContain(c);
-    expect(TRACKS_UNIFORM_BYTES).toBe(208);
+    expect(TRACKS_UNIFORM_BYTES).toBe(256);
     for (const sh of [EVENT_WGSL, EVENT_GLSL_VS]) {
       expect(sh).not.toMatch(/undefined|NaN|\[object/);
       expect(sh).toContain('ek.x');

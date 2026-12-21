@@ -12,6 +12,7 @@
  * what the shared layers already carry (the tactics board, marks, notes).
  */
 
+import { cutParts } from '../cut/draw';
 import type { Engine } from '../render/engine';
 import { toFilterSpec } from '../insights/apply';
 import { useStore } from '../state/store';
@@ -356,7 +357,7 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
       key: 'slice',
       deps: () => [useStore.getState().slice],
       capture: () => useStore.getState().slice,
-      apply: (v) => useStore.getState().patchSlice(shaped(useStore.getState().slice, v)),
+      apply: (v) => useStore.getState().patchSlice({ ...shaped(useStore.getState().slice, v), ...cutParts(v) }),
     },
     {
       key: 'layers',

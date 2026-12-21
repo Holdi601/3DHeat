@@ -13,10 +13,12 @@
  * filters, the volumes - rides along only on the frames it changed.
  */
 
+import { NO_CUT } from '../../cut/draw';
 import { SAMPLE_BLOCK, type ActiveFilter, type FrameParams, type MemberFigures, type MemberTris, type SymbolParams } from '../types';
 import { INSTANCE_STRIDE, type FigureBatch } from '../../figures/instances';
 import type { ViewMode } from '../../state/types';
 import { PERSON_FILTER_COLUMN } from '../filterTables';
+import { UNDER_COLUMN } from '../../cut/under';
 import { CURVE_LUT_SIZE } from '../../state/curve';
 import { holeTexels, type HeatTileDraw } from '../heatTiles/source';
 import { TILE_GRID, TILE_INST_FLOATS, tileLift } from '../webgpu/heatTilesPass';
@@ -211,12 +213,11 @@ export const FRAME_FIELDS: ReadonlyArray<readonly [string, number]> = [
   ['splitNegative', 2],
   ['splitScale', 2],
   ['weightScale', 1],
-  ['sliceOn', 1],
-  ['sliceAxis', 1],
-  ['sliceMin', 1],
-  ['sliceMax', 1],
-  ['sliceOutside', 1],
-  ['sliceClipHeat', 1],
+  // The cut (cut/draw.ts `CUT_LANES`): whether the level is cut and its lanes, the same for the data.
+  ['cutLevelOn', 1],
+  ['cutLevel', 12],
+  ['cutDataOn', 1],
+  ['cutData', 12],
   ['palette', 1],
   ['levelOn', 1],
   ['levelOpacity', 1],
@@ -329,7 +330,7 @@ const ACCUM: Record<FrameParams['accumMode'], number> = { reset: 0, mean: 1, ema
 
 /** The core's name for a filter's column. */
 export function coreColumnName(column: string): string {
-  return column === PERSON_FILTER_COLUMN ? '@person' : column;
+  return column === PERSON_FILTER_COLUMN ? '@person' : column === UNDER_COLUMN ? '@under' : column;
 }
 
 /** Growable word buffer: one packet a frame, no allocation once it has grown. */
@@ -451,7 +452,7 @@ function fnv(s: string): number {
 }
 
 /** `SECTION.heatTiles` for the native viewport (see there), the section opened and closed here. */
-export function writeHeatTiles(w: PacketWriter, d: HeatTileDraw, neutralL: number): void {
+export function writeHeatTiles(w: PacketWriter, d: HeatTileDraw, neutralL: number, cut: Float32Array | null = null): void {
   const k = d.kernel;
   w.open(SECTION.heatTiles);
   w.string(d.pyramid);
@@ -474,6 +475,7 @@ export function writeHeatTiles(w: PacketWriter, d: HeatTileDraw, neutralL: numbe
     curve ? 1 : 0,
     d.hole ? d.holeWeight : 1,
   ]);
+  w.floats(cut ?? NO_CUT);
   w.word(curve ? 1 : 0);
   if (curve) w.floats(k!.curve!);
   const wt = d.weights;
@@ -568,13 +570,10 @@ export function writeFrame(w: PacketWriter, p: FrameParams, palette: number, vie
   f[FRAME_AT.splitScale] = p.splitScale[0];
   f[FRAME_AT.splitScale + 1] = p.splitScale[1];
   set('weightScale', p.weightScale);
-  const slice = p.slice ?? null;
-  set('sliceOn', slice !== null);
-  set('sliceAxis', slice?.axis ?? -1);
-  set('sliceMin', slice?.min ?? 0);
-  set('sliceMax', slice?.max ?? 0);
-  set('sliceOutside', slice?.outside ?? 1);
-  set('sliceClipHeat', slice?.clipHeat ?? false);
+  set('cutLevelOn', !!p.cut?.level);
+  f.set(p.cut?.level ?? NO_CUT, FRAME_AT.cutLevel);
+  set('cutDataOn', !!p.cut?.data);
+  f.set(p.cut?.data ?? NO_CUT, FRAME_AT.cutData);
   set('palette', palette);
   const lv = p.level?.kind === 'model' ? p.level : null;
   set('levelOn', lv !== null);
@@ -803,7 +802,7 @@ export const WORLD_RATE = 128;
  * buffers again), its corner x and z, cell, nx, ny, nz; the radius, the row weight, the kernel's
  * centre, edge and falloff, how far the field has faded in over the sprites; the layers' edges (count, floats; 0 when the viewport has this grid's),
  * the fold's weights (0, or 1, T, TY, the across and the up weights each a count and floats); the
- * cloud's opacity, altitude band (on, low, high) and slab (axis or -1, min, max); then the rows to
+ * cloud's opacity, altitude band (on, low, high) and the cut its rows are taken by (12 lanes); then the rows to
  * add this frame as `writePlan` writes a plan.
  */
 export function writeWorldHeat(w: PacketWriter, d: WorldHeatDraw, o: { gridId: number; edges: boolean; fold: boolean; noLevel: boolean; plan: WorldHeatDraw['plan']; reset: boolean; publish: boolean }, maxBlocks: number): void {
@@ -839,7 +838,8 @@ export function writeWorldHeat(w: PacketWriter, d: WorldHeatDraw, o: { gridId: n
     w.floats(d.fold.y);
   }
   const v = d.volume;
-  w.floats([v.opacity, v.band ? 1 : 0, v.band ? v.band[0] : 0, v.band ? v.band[1] : 0, v.slab ? v.slab.axis : -1, v.slab ? v.slab.min : 0, v.slab ? v.slab.max : 0]);
+  w.floats([v.opacity, v.band ? 1 : 0, v.band ? v.band[0] : 0, v.band ? v.band[1] : 0]);
+  w.floats(d.cut ?? NO_CUT);
   writePlan(w, o.plan, maxBlocks);
   const b = d.bricks;
   w.word(b ? 1 : 0);

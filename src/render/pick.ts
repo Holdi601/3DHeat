@@ -1,3 +1,4 @@
+import { insideCut } from '../cut/draw';
 import type { Dataset } from '../state/types';
 import { filterColumnData } from './filterTables';
 import type { ActiveFilter } from './types';
@@ -589,7 +590,8 @@ export interface DrawnRows {
   splitNegative: [number, number];
   lifetime: { now: number; defaultLifetime: number } | null;
   cull: { near: number; far: number; planar: boolean; eye: Vec3; forward: Vec3 } | null;
-  slice: { axis: 0 | 1 | 2; min: number; max: number } | null;
+  /** The data's cut, when it leaves nothing outside (`cut/draw.ts`). */
+  clip: Float32Array | null;
   /**
    * A parallel view's cut (`FlyCamera.cut`): only rows between `near` and
    * `far` along `forward` from `eye` are drawn - the projection's own planes,
@@ -678,11 +680,7 @@ export function rowDrawn(
     if (Math.max(0, d.lifetime.now - ds.time[i]) > life) return false;
   }
 
-  if (d.slice) {
-    const coord = d.slice.axis === 0 ? x : d.slice.axis === 1 ? y : z;
-    if (coord < d.slice.min || coord > d.slice.max) return false;
-  }
-  return true;
+  return insideCut(d.clip, x, y, z);
 }
 
 /**

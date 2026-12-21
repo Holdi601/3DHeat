@@ -205,6 +205,21 @@ In the Figure overlay mode, which the Match tab uses ([Match replay](match-repla
 
 Time keys (`K`, `J`, `L`, `,`, `.`) work here as above, and the [marking keys](#drawing-and-marking). `V` needs a followed unit. `M` is the 2D map here, and "move" in the Tactics tab.
 
+## The cut (new layout)
+
+From [`cutKeys.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/ui/docks/cutKeys.ts). In the [new layout](ui-guide.md#two-layouts) on the Heatmap, Match and Tactics tabs: cutting the map and the data to a floor, with the bar at the left edge of the view. The key is the one left of `1`, whatever it prints (`^` on a German keyboard, `²` on a French one); the bar shows yours.
+
+| Key | Effect |
+|---|---|
+| `` ` `` tapped | Everything, and back to the last cut. With no cut yet: to the floor of the player selected or followed, or of the spot clicked, else the roof comes off |
+| `` ` `` held + wheel | A floor up or down; without floors the band moves by its own thickness |
+| `` ` `` held + `Shift` + wheel | Thicker or thinner |
+| `Alt+Page Up` / `Alt+Page Down` | A floor up / down |
+| `` Shift+` `` | Cut to the player selected or the spot clicked |
+| `` Ctrl+` `` | The cut follows the floor of the player the camera follows, or stops |
+| `\` | Side cut on / off: the front of the map away, facing you |
+| `Alt+[` / `Alt+]` | Pull the side cut nearer / push it further, while there is one |
+
 ## Following a unit
 
 While the camera follows a unit, the wheel and the flying keys steer around the unit instead of flying free ([Camera](camera.md#while-following-a-unit)):

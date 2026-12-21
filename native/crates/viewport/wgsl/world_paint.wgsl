@@ -12,12 +12,16 @@ struct ViewParams {
   look : vec4<f32>,
   // floor, team colours, team boost, opacity
   look2 : vec4<f32>,
-  // altitude band low, high (origin-relative; low > high: none), slab axis (-1 none), steps at most
+  // altitude band low, high (origin-relative; low > high: none), unused, steps at most
   band : vec4<f32>,
-  // slab low, high (origin-relative), the ground's height (origin-relative), 1 to paint it where nothing is drawn
+  // unused xy, the ground's height (origin-relative), 1 to paint it where nothing is drawn
   slab : vec4<f32>,
   // the cloud: the depth that takes one step's opacity (a third of the kernel radius, world units), unused yzw
   march : vec4<f32>,
+  // the data's cut (cut/draw.ts), origin-relative
+  cutLo : vec4<f32>,
+  cutHi : vec4<f32>,
+  cutSlab : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> vp : ViewParams;
 @group(0) @binding(1) var depthTex : texture_depth_2d;

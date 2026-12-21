@@ -924,7 +924,7 @@ impl Renderer {
             }
             let has_dirs = wedges && self.modes.dirs.contains_key(&(e.chunk as usize));
             let rows = n as u32 * SAMPLE_BLOCK;
-            let u = self.heat_uniform(p, e.chunk as usize, e.min_row, e.max_row, w.weight, bases[i] as u32, Some([0, e.chunk, i as u32, rows]), (split_slot, weight_slot), None, has_dirs);
+            let u = self.heat_uniform(p, e.chunk as usize, e.min_row, e.max_row, w.weight, bases[i] as u32, Some([0, e.chunk, i as u32, rows]), (split_slot, weight_slot), None, has_dirs, w.cut.unwrap_or(NO_CUT));
             jobs.push((e.chunk as usize, self.ring.push(&u, HEAT_STRIDE), rows));
         }
         if jobs.is_empty() {
@@ -1017,17 +1017,21 @@ impl Renderer {
         let (lo, hi) = w.band.map_or((1.0, 0.0), |(lo, hi)| (rel(lo, 1), rel(hi, 1)));
         v[36] = lo;
         v[37] = hi;
-        v[38] = w.slab.map_or(-1.0, |s| s.0 as f32);
         v[39] = WORLD_MARCH_STEPS as f32;
-        if let Some((axis, min, max)) = w.slab {
-            let k = (axis as usize).min(2);
-            v[40] = rel(min, k);
-            v[41] = rel(max, k);
-        }
         v[42] = rel(p.f(F_GROUND_Y), 1);
         v[43] = if w.has(WORLD_NO_LEVEL) { 1.0 } else { 0.0 };
         // `cloudDepth`: the cloud's opacity per a third of the kernel radius, not per cell.
         v[44] = g.radius.max(1e-6) / WORLD_CELLS_PER_RADIUS as f32;
+        // The data's cut as it is this frame, from the origin (`cutFrom`); one that leaves a trace is in the rows alone (`hardCut`).
+        let c = Some(p.cut_data()).filter(|c| c[3] <= 0.0).unwrap_or(NO_CUT);
+        v[48..60].copy_from_slice(&c);
+        for k in 0..3 {
+            v[48 + k] = rel(c[k], k);
+            v[52 + k] = rel(c[4 + k], k);
+        }
+        let along = o[0] * c[8] as f64 + o[2] * c[9] as f64;
+        v[58] = (c[10] as f64 - along) as f32;
+        v[59] = (c[11] as f64 - along) as f32;
         Some(v)
     }
 

@@ -9,7 +9,8 @@ import { playedRange, rangeStart, roundOn, runOutOfRound } from '../match/roundP
 import { arrayCurve, type KeptTrails } from './native/keptTrails';
 import { SampleCurves } from './sampleTrailCurve';
 import { sliceBudget, sliceFrame, sliceFrameEnd, slicePending } from '../data/slices';
-import { easeCut, sliceDrawFor } from './subjectCut';
+import { easeCut } from './subjectCut';
+import { anyCut, cutDrawFor, cutKey, FAR, hardCut, insideCut, type CutDraw } from '../cut/draw';
 import { linesUnder, roofCut, roofsCanOpen } from './openRoofs';
 import { peopleTriangles } from './peopleThrough';
 import { boxesSteps } from './gpuTracks/near';
@@ -127,7 +128,8 @@ import { BudgetController, candidateRange, everyRowBudget, HEAT_LEVEL_MAX_TEXELS
 import { Inspector, type PickContext } from './inspector';
 import type { DrawnRows } from './pick';
 import type { HeatReading, RowWeight, SpriteKernel } from './heatStack';
-import { HeatFieldService } from './heatField';
+import { UNDER_FILTER, underOf, type Under } from '../cut/under';
+import { HeatFieldService, rowsSignature } from './heatField';
 import { lookAtDistance, lookAtPitch, type Vec3 } from './pose';
 import { useInspectStore } from '../state/inspectStore';
 import { effectiveGpuBudget } from './budget';
@@ -757,6 +759,26 @@ export class Engine {
   readonly heatField = new HeatFieldService(() => this.heatReading());
   /** Which heat rows the last frame drew, for answering a click on one. */
   private drawn: DrawnRows | null = null;
+  /** Only what lies under the ground is shown (`cut/under.ts`); null: not. */
+  private underNow: Under | null = null;
+  /** What the last frame cut away, of the level and of the data. */
+  get cutDrawn(): CutDraw | null {
+    return this.cutNow;
+  }
+  /** What lies under the ground shown: the ground itself is a faint trace. */
+  private underGround(l: LevelDraw | null): LevelDraw | null {
+    if (!l || !this.underNow || snapshot().slice.clipLevel === false) return l;
+    return { ...l, opacity: Math.min(l.opacity, GROUND_GHOST), groundWireOpacity: Math.min(l.groundWireOpacity, GROUND_GHOST) };
+  }
+  /** The heat rows the last frame drew, for a count of them; null without heat. */
+  rowsDrawn(): DrawnRows | null {
+    const d = this.drawn;
+    return d && { ...d, teamSign: d.teamSign?.slice() ?? null, splitSign: d.splitSign?.slice() ?? null };
+  }
+  /** The same as long as the same rows are drawn, wherever the cut is. */
+  rowsKey(): string {
+    return this.drawn && this.dataset ? rowsSignature(this.dataset, snapshot().mode, this.drawn) : '';
+  }
   /** Directional heat: the rows' bearings, the wedge and field settings, a clicked spot's directions. */
   private readonly directions = new DirectionController({
     dataset: () => this.dataset,
@@ -994,6 +1016,19 @@ export class Engine {
    * (box yaw). What the replay's labels and the follow camera read.
    */
   liveTracks: { person: number; row: number; x: number; y: number; z: number; yaw: number; pitch: number; q: number[] | null }[] = [];
+  /** The units alive now that the cut takes away: not drawn and not labelled, so not in `liveTracks`, but in the match and somewhere (`trackOf`). */
+  cutUnits: typeof this.liveTracks = [];
+
+  /** Where a person is now, drawn or cut away; undefined for one not in the match. */
+  trackOf(person: number): (typeof this.liveTracks)[number] | undefined {
+    const is = (x: { person: number }) => x.person === person;
+    return this.liveTracks.find(is) ?? this.cutUnits.find(is);
+  }
+
+  /** Whether the cut leaves a unit standing there. */
+  private unitInCut(cut: Float32Array, x: number, y: number, z: number): boolean {
+    return insideCut(cut, x, y, z) && (this.underNow?.at(x, y, z) ?? true);
+  }
   /**
    * The caster's cut (FB12-M7, `subjectCut.ts`): the level above this height,
    * world units, is not drawn, so the units it films stay in sight; null for
@@ -1002,6 +1037,8 @@ export class Engine {
   subjectCut: number | null = null;
   /** The match replay's open roofs (`openRoofs.ts`): the height the level is cut at now, world units, or null. */
   private roofsAt: number | null = null;
+  /** What is cut away this frame of the level and of the data (`cut/draw.ts`): the one cut everything drawn, labelled and clicked goes by. */
+  private cutNow: CutDraw | null = null;
   /** The hole outlines under that height, and what they were made of. */
   private rimsUnder: { of: Float32Array; y: number; lines: { data: Float32Array; count: number } | null } | null = null;
   /** The people behind walls (`peopleThrough.ts`), with the objectives' triangles before them: two arrays in turn, since the renderers know an array by its identity. */
@@ -1252,11 +1289,8 @@ export class Engine {
       return p ? [p.x, p.y, p.z] : null;
     },
     plane: (sx, sy, y) => {
-      const ray = this.rayAt(sx, sy);
-      if (!ray || Math.abs(ray.dir.y) < 1e-9) return null;
-      const t = (y - ray.origin.y) / ray.dir.y;
-      if (!(t > 0) || !Number.isFinite(t)) return null;
-      return [ray.origin.x + ray.dir.x * t, y, ray.origin.z + ray.dir.z * t];
+      const p = this.planeAt(sx, sy, y);
+      return p && [p.x, p.y, p.z];
     },
     toScreen: (p) => this.toScreen(p[0], p[1], p[2]),
     vertical: (sx, sy, x, z) => {
@@ -1423,11 +1457,20 @@ export class Engine {
   private filterCubes(cubes: Float32Array, count: number, stride: number, rows: Int32Array, poses: Float32Array | null, posed: Uint8Array | null, exact: Float64Array | null = null): number {
     const v = useVolumeStore.getState();
     const keep = this.volumesLive() ? volumeFilter(v.volumes, v.filter) : null;
-    if (!keep) return count;
+    // The cut takes whole units, by where they stand; the one followed stays whatever it is behind.
+    const cut = this.cutNow?.data ?? null;
+    this.cutUnits = [];
+    if (!keep && !cut) return count;
+    const follow = useReplayStore.getState().follow;
+    const pid = this.dataset?.personId ?? null;
     let j = 0;
     for (let i = 0; i < count; i++) {
       const o = i * stride;
-      if (!keep(cubes[o], cubes[o + 1], cubes[o + 2])) continue;
+      if (keep && !keep(cubes[o], cubes[o + 1], cubes[o + 2])) continue;
+      if (cut && !this.unitInCut(cut, cubes[o], cubes[o + 1], cubes[o + 2]) && !(follow !== null && pid && rows[i] >= 0 && pid[rows[i]] === follow)) {
+        if (pid && rows[i] >= 0) this.cutUnits.push({ person: pid[rows[i]], row: rows[i], x: cubes[o], y: cubes[o + 1], z: cubes[o + 2], yaw: cubes[o + 6], pitch: cubes[o + 7], q: null });
+        continue;
+      }
       if (i !== j) {
         cubes.copyWithin(j * stride, o, o + stride);
         if (rows.length > i) rows[j] = rows[i];
@@ -1885,6 +1928,15 @@ export class Engine {
     const far = this.mirrorPoint(b.x, b.y, b.z);
     const len = Math.hypot(far.x - origin.x, far.y - origin.y, far.z - origin.z) || 1;
     return { origin, dir: { x: (far.x - origin.x) / len, y: (far.y - origin.y) / len, z: (far.z - origin.z) / len } };
+  }
+
+  /** The place at height `y` under a point of the view; null where the view does not reach it. */
+  planeAt(cssX: number, cssY: number, y: number): { x: number; y: number; z: number } | null {
+    const ray = this.rayAt(cssX, cssY);
+    if (!ray || Math.abs(ray.dir.y) < 1e-9) return null;
+    const t = (y - ray.origin.y) / ray.dir.y;
+    if (!(t > 0) || !Number.isFinite(t)) return null;
+    return { x: ray.origin.x + ray.dir.x * t, y, z: ray.origin.z + ray.dir.z * t };
   }
 
   /**
@@ -3039,7 +3091,9 @@ export class Engine {
    */
   private gpuFrame(s: ReturnType<typeof snapshot>, store: GpuTrackStore): void {
     this.lastGpuStore = store;
+    this.cutUnits = [];
     const t = this.playhead;
+    const r = useReplayStore.getState();
     const hgt = Math.max(1, this.cssSize()[1]);
     const persp = this.camera.projection === 'perspective';
     const focal = persp ? hgt / (2 * Math.tan((s.camera.fov * Math.PI) / 360)) : 0;
@@ -3081,9 +3135,10 @@ export class Engine {
       symbolThreshold: symbolThreshold(s.team.figurePixels, s.team.symbolPx),
       symbolPx: s.team.symbolPx,
       weaponDrops: s.team.weaponMarks,
+      cut: this.cutNow?.data,
+      keep: r.follow !== null ? (store.trackOf[r.follow] ?? -1) : -1,
     };
     // The units in question, on the CPU.
-    const r = useReplayStore.getState();
     const want = new Set<number>();
     if (r.follow !== null) want.add(r.follow);
     if (r.pairFrom !== null) want.add(r.pairFrom);
@@ -3106,7 +3161,12 @@ export class Engine {
     // as the compute pass places them, never read back from the GPU.
     if (now < this.allTracksUntil) this.allTracks.collect(store, t, s.timeline.defaultLifetime, this.gpuTracksParams.visible ?? null, want, tracks);
     else this.allTracks.rest();
-    this.liveTracks = tracks;
+    // As on the CPU path (`filterCubes`): what the cut takes is not drawn, so it has no label either.
+    const cut = this.cutNow?.data ?? null;
+    if (cut) {
+      this.liveTracks = [];
+      for (const x of tracks) (x.person === r.follow || this.unitInCut(cut, x.x, x.y, x.z) ? this.liveTracks : this.cutUnits).push(x);
+    } else this.liveTracks = tracks;
     // Fires burning on the units: the burning ones only, placed on the CPU (figures/fires.ts).
     if (s.team.fires && this.dataset) {
       const ortho = persp ? 0 : this.camera.orthoHeight / hgt;
@@ -3703,11 +3763,18 @@ export class Engine {
   }
 
   /** The objectives' vertices (`from` to `to` of `data`) at a fraction of their alpha, to draw over the picture. */
-  /** The hole outlines not over the open roofs' cut, made anew when the cut has moved half a metre. */
+  /** The height the level is cut at from above; Infinity: not. */
+  private levelTop(): number {
+    const c = this.cutNow?.level;
+    return c && c[5] < FAR * 0.5 && c[3] <= 0.02 ? c[5] : Infinity;
+  }
+
+  /** The hole outlines not over the cut, made anew when the cut has moved half a metre. */
   private rimsInSight(): { data: Float32Array; count: number } | null {
     const rims = this.damage.rims;
-    if (!rims || this.roofsAt === null) return rims;
-    const y = Math.round(this.roofsAt * 2) / 2;
+    const top = this.levelTop();
+    if (!rims || top === Infinity) return rims;
+    const y = Math.round(top * 2) / 2;
     if (this.rimsUnder?.of !== rims.data || this.rimsUnder.y !== y) this.rimsUnder = { of: rims.data, y, lines: linesUnder(rims, y) };
     return this.rimsUnder.lines;
   }
@@ -4023,25 +4090,17 @@ export class Engine {
     const perspective = this.camera.projection === 'perspective';
     const worldPerPixel = perspective ? (t: number) => (2 * (t + near)) / (m11 * hgt) : () => 2 / (m11 * hgt);
 
-    // The level is drawn only inside the slice and the distance cull, when
+    // The level is drawn only inside the cut and the distance cull, when
     // those apply to it; a click goes through what is not drawn.
-    const sl = s.slice;
     const hs = s.heat;
     const eye = { x: this.camPos[0], y: this.camPos[1], z: this.camPos[2] };
     const fwd = { x: this.camFwd[0], y: this.camFwd[1], z: this.camFwd[2] };
-    const sliceHides = sl.enabled && sl.outsideOpacity <= 0.02;
-    const axis = sl.axis === 'x' ? 0 : sl.axis === 'y' ? 1 : 2;
-    // The caster's cut and the open roofs, which a slice of the viewer's own replaces.
-    const cutAt = sl.enabled ? null : (this.subjectCut ?? this.roofsAt);
+    const levelCut = this.cutNow?.level && this.cutNow.level[3] <= 0.02 ? this.cutNow.level : null;
     const cullHides = hs.cullGeometry && (hs.cullNear > 0 || hs.cullFar > 0);
     const accept =
-      sliceHides || cullHides || cutAt !== null
+      cullHides || levelCut
         ? (x: number, y: number, z: number) => {
-            if (cutAt !== null && y > cutAt) return false;
-            if (sliceHides) {
-              const v = axis === 0 ? x : axis === 1 ? y : z;
-              if (v < sl.center - sl.thickness * 0.5 || v > sl.center + sl.thickness * 0.5) return false;
-            }
+            if (!insideCut(levelCut, x, y, z)) return false;
             if (cullHides) {
               const dist = hs.cullPlanar
                 ? (x - eye.x) * fwd.x + (y - eye.y) * fwd.y + (z - eye.z) * fwd.z
@@ -4525,6 +4584,10 @@ export class Engine {
     const vehicleTab = race.tab === 'vehicle';
     const raceTab = race.tab === 'race' || boardTab || vehicleTab;
     this.stepRoofs(s, s.mode === 'team' && !raceTab, dt);
+    // The viewer's cut, else the caster's over the units it films, else the open roofs.
+    const under = s.slice.enabled && s.slice.under && !raceTab ? underOf(this.dataset) : null;
+    this.underNow = under?.flags ? under : null;
+    this.cutNow = cutDrawFor(s.slice, raceTab ? null : (this.subjectCut ?? this.roofsAt), this.underNow?.top ?? null);
     if (raceTab !== this.raceWasTab) {
       this.raceWasTab = raceTab;
       this.chase = null;
@@ -4755,7 +4818,8 @@ export class Engine {
     );
     // The person filter is one of these: a slot over the person ids, so the heat
     // shows the selected people as the box replay does.
-    const askedFilters = buildActiveFilters(this.dataset, s.filters, this.filterCache);
+    const ownFilters = buildActiveFilters(this.dataset, s.filters, this.filterCache);
+    const askedFilters = this.underNow && s.slice.clipHeat ? [...ownFilters, UNDER_FILTER] : ownFilters;
     // What the heat draws this frame: the filters asked for once their columns
     // are on the GPU for every chunk, the previous ones until then. Everything
     // below - the accumulation's signature, the sides' counts, the picking -
@@ -5049,9 +5113,7 @@ export class Engine {
       // engine keeps the converged field and only recomposites it.
       h.occlusion,
       h.hideBehindGround ? 1 : 0,
-      s.slice.enabled
-        ? `slice:${s.slice.axis}:${s.slice.center}:${s.slice.thickness}:${s.slice.outsideOpacity}:${s.slice.clipHeat ? 1 : 0}`
-        : '',
+      anyCut(s.slice) ? `cut:${cutKey(this.cutNow?.level)}:${cutKey(this.cutNow?.data)}` : '',
       groundY,
       width,
       height,
@@ -5461,6 +5523,8 @@ export class Engine {
         cubes = raw.data;
         cubeCount = raw.count;
         if (cubes) cubeCount = this.filterCubes(cubes, cubeCount, CUBE_STRIDE, this.cursor.cubeRows, null, null);
+        // Every moment of the recording, and nobody's place now.
+        this.cutUnits = [];
       } else {
         // The lifetime is what decides how long someone with no further samples
         // keeps being drawn, so it doubles as the staleness cut-off here.
@@ -5547,7 +5611,7 @@ export class Engine {
           exact: motion ? this.motion.exact : undefined,
           origin: this.originArr,
           session: s.team.session,
-          ...(damage ? { extra: (b: InstanceBatches) => void drawFits(damage.changes, cursorAt + damage.offset, b, this.originArr, units, this.roofsAt ?? Infinity) } : {}),
+          ...(damage ? { extra: (b: InstanceBatches) => void drawFits(damage.changes, cursorAt + damage.offset, b, this.originArr, units, this.levelTop()) } : {}),
         };
         // The session members watching as video, each from its own camera (`memberFigures.ts`); this view's build last.
         const memberCams = renderer.memberCameras?.() ?? [];
@@ -5799,7 +5863,6 @@ export class Engine {
     // draws, by the rules the shader applies to them.
     if (this.dataset && !raceTab && s.mode !== 'team') {
       const [rowLo, rowHi] = candidateRange(this.dataset, timeLo, timeHi);
-      const sl = s.slice;
       this.drawn = {
         rowLo,
         rowHi,
@@ -5822,16 +5885,9 @@ export class Engine {
                 forward: { x: this.camFwd[0], y: this.camFwd[1], z: this.camFwd[2] },
               }
             : null,
-        // A slice that clips the heat to nothing outside it hides those rows;
+        // A cut that leaves nothing of the heat outside it hides those rows;
         // one that only dims them still draws them.
-        slice:
-          sl.enabled && sl.clipHeat && sl.outsideOpacity <= 0
-            ? {
-                axis: sl.axis === 'x' ? 0 : sl.axis === 'y' ? 1 : 2,
-                min: sl.center - sl.thickness * 0.5,
-                max: sl.center + sl.thickness * 0.5,
-              }
-            : null,
+        clip: hardCut(this.cutNow?.data),
         // The parallel view's cut, by the projection's planes (`orthoCutPlanes`).
         cut: this.camera.projection === 'orthographic' && this.camera.cutOn
           ? {
@@ -5931,7 +5987,6 @@ export class Engine {
     let worldHeat: WorldHeatDraw | null = null;
     if (worldKind && this.dataset) {
       const lineHeat = worldLines;
-      const sl = s.slice;
       // Bars stand on a field of their own grain (`barWidth`): the heat's radius sets the spots, the paint and the
       // cloud, never a bar's width or height (user test 2026-12-12, H1).
       const wr = worldRadiusFor(worldKind, h);
@@ -5955,7 +6010,6 @@ export class Engine {
             (renderer as { dataGeneration?: number }).dataGeneration ?? 0,
             this.frameGain,
             h.groundProjected ? `ground:${groundY}` : '',
-            sl.enabled && sl.clipHeat ? `slice:${sl.axis}:${sl.center}:${sl.thickness}:${sl.outsideOpacity}` : '',
             teamSign ? teamSign.join(',') : '',
             `${split.mode}:${split.column ?? ''}:${split.sign ? split.sign.join(',') : ''}:${split.positiveRange.join(',')}:${split.negativeRange.join(',')}`,
             splitScale.join(','),
@@ -5969,6 +6023,7 @@ export class Engine {
             rateMap ? 'rate' : '',
           ].join('|'),
           windowKey: `${windowSig}|${lifetimeParams ? lifetimeParams.now : ''}|${lineTrail ? lineTrail.now : ''}`,
+          cut: this.cutNow?.data,
           rowLo: rowRange[0],
           rowHi: rowRange[1],
           growing,
@@ -5983,7 +6038,6 @@ export class Engine {
           volume: {
             opacity: Math.max(0, Math.min(1, h.volumeOpacity)),
             band: h.volumeBand.on ? [Math.min(h.volumeBand.lo, h.volumeBand.hi), Math.max(h.volumeBand.lo, h.volumeBand.hi)] : null,
-            slab: sl.enabled ? { axis: sl.axis === 'x' ? 0 : sl.axis === 'y' ? 1 : 2, min: sl.center - sl.thickness * 0.5, max: sl.center + sl.thickness * 0.5 } : null,
           },
           // Bars (render/worldBars.ts): each stands where its heat is; the shape and the height are the user's.
           bars: { style: h.barStyle, height: h.barHeight, sharpness: h.barSharpness, ground: null, log: h.barHeightScale === 'log', glowFrom: h.barGlowFrom, glow: h.barGlow },
@@ -6034,7 +6088,6 @@ export class Engine {
         barWidth: barsWidth,
       };
     } else if (worldKind && bricksAsked && this.heatBrickSource) {
-      const sl = s.slice;
       const r = renderer as { worldHeatFolding?: boolean; worldHeatSwaps?: number; worldHeatUploaded?: number; worldHeatUploading?: boolean };
       const bf = this.brickFrames.frame(this.heatBrickSource, {
         radius: h.radius,
@@ -6050,11 +6103,10 @@ export class Engine {
         volume: {
           opacity: Math.max(0, Math.min(1, h.volumeOpacity)),
           band: h.volumeBand.on ? [Math.min(h.volumeBand.lo, h.volumeBand.hi), Math.max(h.volumeBand.lo, h.volumeBand.hi)] : null,
-          slab: sl.enabled ? { axis: sl.axis === 'x' ? 0 : sl.axis === 'y' ? 1 : 2, min: sl.center - sl.thickness * 0.5, max: sl.center + sl.thickness * 0.5 } : null,
         },
       });
       if (bf) {
-        worldHeat = { ...bf.draw, sprites: worldSprites, fade: worldFade };
+        worldHeat = { ...bf.draw, cut: this.cutNow?.data, sprites: worldSprites, fade: worldFade };
         const up = bf.draw.upload;
         // Written whole: the copy here goes (the GPU has it).
         if (up && (r.worldHeatUploaded ?? 0) === up.version) this.heatBrickSource.uploaded(up.version);
@@ -6147,7 +6199,7 @@ export class Engine {
         // so there is nothing behind the ground any more. A level with no
         // geometry has no ground either.
         hideBehindGround:
-          h.hideBehindGround && !h.groundProjected && Boolean(s.level),
+          h.hideBehindGround && !h.groundProjected && Boolean(s.level) && !this.underNow,
       },
       plan,
       candidateRows,
@@ -6224,7 +6276,7 @@ export class Engine {
       objectivesUnder: underAll,
       topTriCount: (through ?? this.objectiveTopTris)?.count ?? 0,
       direction,
-      level: vehicleTab ? null : lookOn ? tacticalLevel(buildLevelDraw(s.level, this.levelDrawBias())) : buildLevelDraw(s.level, this.levelDrawBias()),
+      level: vehicleTab ? null : this.underGround(lookOn ? tacticalLevel(buildLevelDraw(s.level, this.levelDrawBias())) : buildLevelDraw(s.level, this.levelDrawBias())),
       terrain: vehicleTab ? null : this.terrainFrame(s.level),
       post: lookOn ? this.lookPost(s) : null,
       // Auto-focus uses whatever the view was last framed on, which is the only
@@ -6243,8 +6295,7 @@ export class Engine {
       // (`orthoBack`), and the cut moves both (`orthoCutPlanes`).
       near: this.camera.camera.near,
       far: this.camera.camera.far,
-      // The viewer's slice, else the caster's cut over the units it films (`subjectCut.ts`).
-      slice: sliceDrawFor(s.slice, raceTab ? null : (this.subjectCut ?? this.roofsAt)),
+      cut: this.cutNow,
       volumes: volumeDraw,
       // Where the volumes cut the level: in every mode, the race tab aside.
       volumeContours: raceTab ? null : volumeContourDraw(useVolumeStore.getState().volumes),
@@ -6898,6 +6949,9 @@ function rangeSig(): string {
   if (rangeSigOf.ranges !== r.ranges) rangeSigOf = { ranges: r.ranges, json: JSON.stringify(r.ranges) };
   return `${rangeSigOf.json}|${r.selected}|${r.follow}|${r.targetPerson}|${r.pair}`;
 }
+/** The ground's opacity while what lies under it is shown. */
+const GROUND_GHOST = 0.08;
+
 let rangeSigOf: { ranges: unknown; json: string } = { ranges: null, json: '' };
 
 function buildLevelDraw(level: Level | null, bias = 1): LevelDraw | null {

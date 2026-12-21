@@ -10,6 +10,7 @@
  * The test and the sizes are the place shader's (`shader.ts`).
  */
 
+import { insideCut } from '../../cut/draw';
 import type { Dataset } from '../../state/types';
 import { fallbackWord } from '../../figures/symbolClass';
 import { FADE_FROM, farLook, WEAPON_PX } from '../symbols/lod';
@@ -94,6 +95,9 @@ export interface NearFrame {
    */
   origin?: ArrayLike<number>;
   symbolThreshold?: number;
+  /** The data's side of the cut (`cut/draw.ts`), and the track it never takes. */
+  cut?: Float32Array | null;
+  keep?: number;
 }
 
 /** A turret of a mesh whose turrets name their guns: its vertices, its gun (`GUN_AT`: the key plus one, 0 the hull), its rest and whether its gun is raised. */
@@ -225,6 +229,7 @@ export function nearFigures(s: GpuTrackStore, f: NearFrame, limit = 20000): Figu
     const flags = s.trackData[i * TRACK_U32 + 5];
     if (f.noWeapons && flags & 4) continue;
     if (!evaluateTrack(s, i, f.t, f.stale, pose)) continue;
+    if (f.cut && i !== f.keep && !insideCut(f.cut, pose.x, pose.y, pose.z)) continue;
     const pxSize = persp ? Math.hypot(pose.x - cx, pose.y - cy, pose.z - cz) / f.focalPx : f.orthoPx;
     const trueLen = (L * f.scale) / pxSize;
     if (trueLen < least) continue;
