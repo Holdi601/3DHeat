@@ -364,4 +364,37 @@ describe('trails without a most', () => {
     own(none, c, 90, 20, 80, eyeAt(12));
     expect(none.lines.left).toBeGreaterThan(0);
   });
+
+  // 2026-12-21: 300 s of trails of 1,000 units took the browser 18 ms a frame: every chunk of 32 points drew its two
+  // ends, and those alone made the whole trail as coarse as they came.
+  it('short of room, a browser joins old chunks into blocks and is exact at the unit, coarser the further back', () => {
+    const c = circling(4, 400);
+    const some = new OwnTrails(3000);
+    let l = own(some, c, 390, 4, 300, eyeAt(12));
+    const chunks = () => [...some.lines.units.values()].reduce((n, u) => n + u.length, 0);
+    for (let i = 0; i < 40; i++) l = own(some, c, 390, 4, 300, eyeAt(12));
+    // 7,500 points a unit: 235 chunks of 32.
+    expect(chunks()).toBeLessThan(4 * 50);
+    expect(some.lines.left).toBe(0);
+    expect(l.count).toBeLessThanOrEqual(3000);
+    expect(reach(l, 300)).toBeCloseTo(300, 1);
+    // How far a line cuts the circle of unit 0, by its age.
+    const cut = (from: number, to: number) => {
+      let worst = 0;
+      for (let i = 0; i < l.count; i += 2) {
+        const [a, b] = [i * 7, i * 7 + 7];
+        const age = (1 - l.data[b + 6] / 0.8) * 300;
+        if (l.data[a] > 11 || age < from || age > to) continue;
+        worst = Math.max(worst, 10 - Math.hypot((l.data[a] + l.data[b]) / 2, (l.data[a + 2] + l.data[b + 2]) / 2));
+      }
+      return worst;
+    };
+    expect(cut(0, 5)).toBeLessThan(0.6);
+    expect(cut(0, 5)).toBeLessThan(cut(200, 300));
+    // Backwards into the blocks and on again: the whole length still, nothing lost.
+    for (const t of [380, 300, 330, 390]) {
+      for (let i = 0; i < 20; i++) l = own(some, c, t, 4, 300, eyeAt(12));
+      expect(reach(l, 300), `${t}`).toBeCloseTo(300, 1);
+    }
+  });
 });

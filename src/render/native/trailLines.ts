@@ -7,12 +7,19 @@
  * points whose measure is under what can be seen from the eye's distance to the chunk, so a trail far off
  * is a few lines and a bend close by keeps all of its points; nothing is worked out again as the camera
  * moves. A chunk's first and last points, a break's ends and the points of a chunk still filling always stay.
+ *
+ * The browser draws a set number of vertices at most: past them the lines get coarser, the older the more, and full
+ * chunks are joined into blocks of `BLOCK` (a few a frame), whose two ends are all a straight stretch takes.
  */
 
 import { TRAIL_POINT_FLOATS } from './keptTrails';
 
 /** Points a chunk. */
 export const CHUNK = 32;
+/** Chunks a block. */
+const BLOCK = 8;
+/** Blocks made at most a frame: each measures its points once more. */
+const BLOCKS_A_FRAME = 24;
 /** Part of the trail's seconds by which its fading may be off before that counts like being off the line. */
 const FADE_PART = 1 / 32;
 const F = TRAIL_POINT_FLOATS;
@@ -30,12 +37,12 @@ export interface Chunk {
   /** The largest measure between its ends: under it, the ends alone are drawn. */
   most: number;
   /** The inner points drawn at a tolerance of `shownAt` to half as much again: not looked for again in between. */
-  shown: Uint8Array;
+  shown: Uint16Array;
   shownAt: number;
 }
 
-const NONE = new Uint8Array(0);
-const newChunk = (at: number): Chunk => ({ lo: at, hi: at, pts: new Float32Array(CHUNK * F), off: new Float32Array(CHUNK).fill(Infinity), box: new Float64Array(6), from: 0, to: 0, most: Infinity, shown: NONE, shownAt: -1 });
+const NONE = new Uint16Array(0);
+const newChunk = (at: number, size = CHUNK): Chunk => ({ lo: at, hi: at, pts: new Float32Array(size * F), off: new Float32Array(size).fill(Infinity), box: new Float64Array(6), from: 0, to: 0, most: Infinity, shown: NONE, shownAt: -1 });
 
 /** How far point `i` is off the straight line from `a` to `b`; where the fading is off too, off its place at its time. */
 function offLine(p: Float32Array, a: number, b: number, i: number, fade: number): number {
@@ -90,6 +97,27 @@ export function measure(c: Chunk, secs: number): void {
   c.shownAt = -1;
 }
 
+/** Whether every place of `c` holds a point. */
+const full = (c: Chunk) => c.lo === 0 && c.hi === c.off.length;
+
+/** The oldest `BLOCK` full chunks in a row, as one block; false when there are not so many. */
+export function join(chunks: Chunk[], secs: number): boolean {
+  let a = 0;
+  let run = 0;
+  // The newest two stay chunks: played back and forth, points are taken off and put on there.
+  for (let i = 0; i < chunks.length - 2 && run < BLOCK; i++) {
+    run = chunks[i].off.length === CHUNK && full(chunks[i]) ? run + 1 : 0;
+    a = i + 1 - run;
+  }
+  if (run < BLOCK) return false;
+  const b = newChunk(0, CHUNK * BLOCK);
+  for (let i = 0; i < BLOCK; i++) b.pts.set(chunks[a + i].pts, i * CHUNK * F);
+  b.hi = CHUNK * BLOCK;
+  measure(b, secs);
+  chunks.splice(a, BLOCK, b);
+  return true;
+}
+
 /** A section's words, read in order. */
 class Words {
   at = 0;
@@ -139,6 +167,7 @@ export class TrailLines {
     const flat = w.float();
     const next = new Map<number, Chunk[]>();
     const drawn: Drawn[] = [];
+    let blocks = this.most < Infinity ? BLOCKS_A_FRAME : 0;
     for (let i = 0; i < units; i++) {
       const person = w.word();
       const again = w.word() !== 0;
@@ -151,7 +180,8 @@ export class TrailLines {
       drop(chunks, front, back);
       addFront(chunks, w.points());
       addBack(chunks, w.points());
-      for (const c of chunks) if (c.lo === 0 && c.hi === CHUNK && c.to - c.from !== CHUNK) measure(c, secs);
+      for (const c of chunks) if (full(c) && c.to - c.from !== c.off.length) measure(c, secs);
+      if (blocks && chunks.length > BLOCK && join(chunks, secs)) blocks--;
       next.set(person, chunks);
       drawn.push({ chunks, head: w.points(), rgb, scale, secs });
     }
@@ -160,11 +190,11 @@ export class TrailLines {
     for (let i = 0; ; i++) {
       this.count = 0;
       this.left = 0;
-      for (const d of drawn) this.unit(d, now, eye, perUnit * this.coarse, flat * this.coarse);
-      if (!this.left || i === 12) break;
+      for (const d of drawn) this.unit(d, now, eye, perUnit, flat);
+      if (!this.left || i === 16) break;
       this.coarse *= 2;
     }
-    if (this.left) this.coarse = 4096;
+    if (this.left) this.coarse = 65536;
     else if (this.coarse > 1 && this.count * 2.5 < this.most) this.coarse /= 2;
   }
 
@@ -186,12 +216,14 @@ export class TrailLines {
     };
     for (const c of d.chunks) {
       // A chunk still filling is measured only where the lines have to get coarser than can be seen.
-      if (this.coarse > 1 && c.to - c.from !== CHUNK && (c.from !== c.lo || c.to !== c.hi)) measure(c, d.secs);
+      if (this.coarse > 1 && c.to - c.from !== c.off.length && (c.from !== c.lo || c.to !== c.hi)) measure(c, d.secs);
       let tol = -1;
       if (c.to > c.from && c.from <= c.lo && c.to >= c.hi) {
         let q = 0;
         for (let a = 0; a < 3; a++) q += Math.max(0, c.box[a * 2] - eye[a], eye[a] - c.box[a * 2 + 1]) ** 2;
-        tol = Math.sqrt(q) * perUnit + flat;
+        // Where there is no room for all: exact at the unit, the coarser the further back.
+        const age = Math.max(0, Math.min(1, (now - c.pts[(c.hi - 1) * F + 3]) / d.secs));
+        tol = (Math.sqrt(q) * perUnit + flat) * (1 + (this.coarse - 1) * age * age);
       }
       if (c.most <= tol) {
         point(c.pts, c.lo * F);
@@ -202,7 +234,7 @@ export class TrailLines {
           c.shownAt = tol / 1.2;
           const list: number[] = [];
           for (let i = c.from + 1; i < c.to - 1; i++) if (c.off[i] > c.shownAt) list.push(i);
-          c.shown = Uint8Array.from(list);
+          c.shown = Uint16Array.from(list);
         }
         point(c.pts, c.lo * F);
         for (const i of c.shown) if (i > c.lo && i < c.hi - 1) point(c.pts, i * F);
@@ -223,18 +255,31 @@ export class TrailLines {
       next.set(this.data);
       this.data = next;
     }
-    const u = p[po + 3] < from ? (from - p[po + 3]) / (q[qo + 3] - p[po + 3]) : 0;
     const out = this.data;
-    let o = this.count * 7;
-    for (let e = 0; e < 2; e++) {
-      const at = e ? 1 : u;
-      const t = e ? q[qo + 3] : Math.max(from, p[po + 3]);
-      for (let a = 0; a < 3; a++) out[o++] = p[po + a] + (q[qo + a] - p[po + a]) * at;
-      out[o++] = d.rgb[0];
-      out[o++] = d.rgb[1];
-      out[o++] = d.rgb[2];
-      out[o++] = Math.max(0, Math.min(1, 1 - (now - t) / d.secs)) * d.scale;
+    const o = this.count * 7;
+    const { rgb, scale, secs } = d;
+    let x = p[po];
+    let y = p[po + 1];
+    let z = p[po + 2];
+    let t = p[po + 3];
+    if (t < from) {
+      const u = (from - t) / (q[qo + 3] - t);
+      x += (q[qo] - x) * u;
+      y += (q[qo + 1] - y) * u;
+      z += (q[qo + 2] - z) * u;
+      t = from;
     }
+    out[o] = x;
+    out[o + 1] = y;
+    out[o + 2] = z;
+    out[o + 7] = q[qo];
+    out[o + 8] = q[qo + 1];
+    out[o + 9] = q[qo + 2];
+    out[o + 3] = out[o + 10] = rgb[0];
+    out[o + 4] = out[o + 11] = rgb[1];
+    out[o + 5] = out[o + 12] = rgb[2];
+    out[o + 6] = Math.max(0, Math.min(1, 1 - (now - t) / secs)) * scale;
+    out[o + 13] = Math.max(0, Math.min(1, 1 - (now - q[qo + 3]) / secs)) * scale;
     this.count += 2;
   }
 }
@@ -264,7 +309,7 @@ function drop(chunks: Chunk[], front: number, back: number): void {
 function addBack(chunks: Chunk[], pts: Float32Array): void {
   for (let o = 0; o < pts.length; o += F) {
     let c = chunks[chunks.length - 1];
-    if (!c || c.hi === CHUNK) chunks.push((c = newChunk(0)));
+    if (!c || c.hi === c.off.length) chunks.push((c = newChunk(0)));
     put(c, c.hi++, pts, o);
   }
 }
