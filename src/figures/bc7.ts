@@ -1,7 +1,10 @@
 /**
  * RGBA8 to BC7, a quarter of the size on the graphics card, off the page's thread (`skinWorker.ts`). One of the
  * format's eight ways of writing a block is used (mode 6: one line of colours with alpha, sixteen steps on it),
- * which is simple and quick; a block where it is far off (`far`) is a few in a thousand of a model's atlas.
+ * which is simple and quick. Measured over the 1,071 colour images of a hero pack, each at its atlas size: median
+ * 44 dB, the 5th percentile 38 dB; blocks more than 8 levels off a median 5 % of an image, up to 44 % in small noisy
+ * images that were already JPEG (2.8 % median at 512 px and up). Alike by eye at 4x; where a picture shows it, the
+ * partitioned modes or an uncompressed atlas are the way on.
  */
 
 const W4 = [0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64];
