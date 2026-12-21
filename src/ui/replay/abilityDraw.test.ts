@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Dataset } from '../../state/types';
 import { factsOf } from '../../match/abilityShown';
-import { circlePoints, lineEnds, linePath, targetPerson, videoLine } from './abilityDraw';
+import { circlePoints, cornersFor, lineEnds, linePath, readable, targetPerson, videoLine } from './abilityDraw';
 import { labelsMessage, parseLabels } from '../../session/videoLabels';
 
 const top = (x: number, _y: number, z: number) => ({ x, y: z });
@@ -43,5 +43,26 @@ describe('ability layer', () => {
     expect(targetPerson(d([0, 1, 0]), 'hero_oskarine', nameOf)).toBe(1);
     expect(targetPerson(d([0, 1, 1]), 'hero_oskarine', nameOf)).toBe(-1);
     expect(targetPerson(d([0, 1, 0]), 'lantern', nameOf)).toBe(-1);
+  });
+  const at = (key: number, x: number, y: number, far: number) => ({ key, x, y, w: 80, h: 20, far });
+  it('writes as many names as there is room for, not forty', () => {
+    const many = Array.from({ length: 300 }, (_, i) => at(i, 50 + (i % 20) * 90, 15 + Math.floor(i / 20) * 25, i));
+    expect(readable(many, 1920, 1080, new Set())).toHaveLength(300);
+  });
+  it('in a crowd the nearest can be read, and it says how many it stands before', () => {
+    const got = readable([at(1, 100, 100, 50), at(2, 110, 105, 10), at(3, 120, 100, 30), at(4, 600, 100, 90), at(5, -500, 100, 1)], 1920, 1080, new Set());
+    expect(got.map((g) => [g.item.key, g.more])).toEqual([[2, 2], [4, 0]]);
+    // Nobody in the picture is lost: written or counted.
+    expect(got.reduce((n, g) => n + 1 + g.more, 0)).toBe(4);
+  });
+  it('two at almost one distance do not take turns', () => {
+    const was = new Set<number>();
+    expect(readable([at(1, 100, 100, 50), at(2, 100, 100, 51)], 800, 600, was)[0].item.key).toBe(1);
+    for (const near of [50, 49, 45]) expect(readable([at(1, 100, 100, 51), at(2, 100, 100, near)], 800, 600, was)[0].item.key).toBe(1);
+    expect(readable([at(1, 100, 100, 51), at(2, 100, 100, 30)], 800, 600, was)[0].item.key).toBe(2);
+  });
+  it('a circle far off has fewer corners', () => {
+    expect(cornersFor(400)).toBe(48);
+    expect(cornersFor(10)).toBeLessThan(16);
   });
 });

@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { catalogItem, catalogName } from '../../figures/unitcatalog';
 import { abilityIcon } from '../../figures/clips';
 import { factsOf, shownAt } from '../../match/abilityShown';
@@ -9,18 +9,20 @@ import { t } from '../../i18n';
 import { useStore } from '../../state/store';
 import { unitColor } from '../../render/colors';
 import { useAnimationFrame, useEngine } from '../EngineContext';
+import { watchSize } from '../watchSize';
 import { labelsFrom, labelsWanted, type WorldLabel } from '../../session/videoLabels';
 import { nativeLabels } from '../../render/native/labels/layer';
-import { circlePoints, lineEnds, linePath, targetPerson, videoLine } from './abilityDraw';
+import { circlePoints, cornersFor, lineEnds, linePath, readable, targetPerson, videoLine, type Written } from './abilityDraw';
 import './abilityOverlay.css';
 
 type Vec3 = readonly [number, number, number];
 
-/** Most abilities drawn at once, the latest first: more cannot be read. */
-const MOST = 40;
-/** Signs drawn at once, and the most of one hero. */
-const MOST_SIGNS = 40;
+/** Signs of one hero at once; more are counted. */
 const SIGNS_EACH = 3;
+/** About as wide as a letter of a name and of a sign, and what is round them, px. */
+const NAME_W = [6.4, 16, 23];
+const SIGN_W = [5.6, 12];
+const ROW = 16;
 /** A ring's corners for the members watching as video: each is a line of the 500 a message may hold. */
 const VIDEO_CORNERS = 16;
 /** Where a name and a sign stand to their hero's point. */
@@ -41,21 +43,26 @@ export function AbilityOverlay() {
   const names = useRef<HTMLDivElement>(null);
   const signs = useRef<HTMLDivElement>(null);
   const places = useRef<HTMLDivElement>(null);
+  const wereWritten = useRef(new Set<number>());
+  const root = useRef<HTMLDivElement>(null);
+  const size = useRef<{ w: number; h: number } | null>(null);
+  useEffect(() => (root.current ? watchSize(root.current, size) : undefined), [on]);
 
   useAnimationFrame(() => {
-    if (!engine || !dataset || !svg.current || !names.current || !signs.current || !places.current) return;
+    if (!engine || !dataset || !size.current || !svg.current || !names.current || !signs.current || !places.current) return;
     const uses = abilityUsesSoon(dataset);
     const now = engine.live.playhead;
     const scope = engine.effectsShown.scope;
     const of = togetherKnown(dataset)?.ofPerson;
     const session = useStore.getState().team.session;
     const shown = uses?.length
-      ? shownAt(uses, now, facts)
-          .filter(({ use: u }) => (scope === SCOPE_ALL || of?.[u.person] === scope) && (session < 0 || !dataset.sessionId || dataset.sessionId[u.row] === session))
-          .slice(-MOST)
+      ? shownAt(uses, now, facts).filter(({ use: u }) => (scope === SCOPE_ALL || of?.[u.person] === scope) && (session < 0 || !dataset.sessionId || dataset.sessionId[u.row] === session))
       : [];
     const tracks = new Map(engine.liveTracks.map((k) => [k.person, k]));
     const project = (x: number, y: number, z: number) => engine.project(x, y, z);
+    const { w: width, h: height } = size.current;
+    const eye = engine.cameraPose().position;
+    const farOf = (w: Vec3) => Math.hypot(w[0] - eye.x, w[1] - eye.y, w[2] - eye.z);
     // Every line and word by its place in the world: the page projects it, the native viewport and the members
     // watching as video (`videoLabels.ts`) place it with the camera of their own picture.
     const wanted = labelsWanted();
@@ -71,7 +78,7 @@ export function AbilityOverlay() {
       if (wanted) lines.push(...videoLine(points, colour, dash));
     };
     const marks: { x: number; y: number; w: Vec3; colour: string }[] = [];
-    const texts = new Map<number, { x: number; y: number; w: Vec3; words: string[]; colour: string; icon?: string }>();
+    const texts = new Map<number, { x: number; y: number; at: Vec3; words: string[]; colour: string; icon?: string }>();
     for (const s of shown) {
       const u = s.use;
       const colour = `rgb(${unitColor(dataset, u.person).map((c) => Math.round(255 * c)).join(' ')})`;
@@ -79,7 +86,9 @@ export function AbilityOverlay() {
       if (at) {
         if (s.radius !== null) {
           const part = s.phase === 'start' ? s.progress : 1;
-          line(circlePoints(at, s.radius, part), `ability-area ability-${s.phase}`, colour);
+          const a = project(...at);
+          const b = project(at[0] + s.radius, at[1], at[2]);
+          line(circlePoints(at, s.radius, part, cornersFor(a && b ? 2 * Math.hypot(a.x - b.x, a.y - b.y) : Infinity)), `ability-area ability-${s.phase}`, colour);
           sayLine(circlePoints(at, s.radius, part, VIDEO_CORNERS), colour);
         } else {
           const p = project(...at);
@@ -98,22 +107,44 @@ export function AbilityOverlay() {
         line(both, 'ability-target', colour);
         sayLine(both, colour, '3 4');
       }
-      const over = texts.get(u.person) ?? { x: from.x, y: from.y, w, words: [], colour };
+      const over = texts.get(u.person) ?? { x: from.x, y: from.y, at: w, words: [], colour };
       if (!over.words.includes(s.name)) over.words.push(s.name);
       // The latest ability's.
       over.icon = abilityIcon(u.ability);
       texts.set(u.person, over);
     }
-    const states: { x: number; y: number; w: Vec3; dy: number; word: string; helps: boolean }[] = [];
+    // Per hero its words above and its signs below, as one block. Those that can be read are written: the nearest
+    // heroes', the others counted at the one they would lie over.
+    const has = new Map<number, Status[]>();
     const spans = statusSpansSoon(dataset);
     if (spans?.size)
       for (const k of engine.liveTracks) {
-        if (states.length >= MOST_SIGNS) break;
         if (scope !== SCOPE_ALL && of?.[k.person] !== scope) continue;
-        const has = statusAt(spans.get(k.person), now).slice(0, SIGNS_EACH);
-        const p = has.length ? project(k.x, k.y, k.z) : null;
-        if (p) for (const [i, s] of has.entries()) states.push({ x: p.x, y: p.y + 16 * i, w: [k.x, k.y, k.z], dy: 16 * i, word: statusWord(s), helps: HELPS.has(s) });
+        const now1 = statusAt(spans.get(k.person), now);
+        if (now1.length) has.set(k.person, now1);
       }
+    const blocks: (Written & { foot: number; at: Vec3; words: string; icon?: string; colour: string; signs: Status[] })[] = [];
+    for (const key of new Set([...texts.keys(), ...has.keys()])) {
+      const name = texts.get(key);
+      const k = tracks.get(key);
+      const at: Vec3 | null = name?.at ?? (k ? [k.x, k.y, k.z] : null);
+      const p = at && project(...at);
+      if (!p) continue;
+      const signs = has.get(key) ?? [];
+      const words = name ? name.words.slice(-2).join(' · ') + (name.words.length > 2 ? ` +${name.words.length - 2}` : '') : '';
+      const top = name ? -3.3 * ROW : 0.5 * ROW;
+      const bottom = signs.length ? (0.6 + Math.min(SIGNS_EACH, signs.length)) * ROW : -1.2 * ROW;
+      const w = Math.max(name ? words.length * NAME_W[0] + NAME_W[1] + (name.icon ? NAME_W[2] : 0) : 0, ...signs.map((s) => statusWord(s).length * SIGN_W[0] + SIGN_W[1]));
+      blocks.push({ key, x: p.x, y: p.y + (top + bottom) / 2, w, h: bottom - top, far: farOf(at), foot: p.y, at, words, icon: name?.icon, colour: name?.colour ?? '', signs });
+    }
+    const written = readable(blocks, width, height, wereWritten.current);
+    const named = written.filter((b) => b.item.words);
+    const states: { x: number; y: number; w: Vec3; dy: number; word: string; helps: boolean }[] = [];
+    for (const { item: p, more } of written) {
+      const rest = Math.max(0, p.signs.length - SIGNS_EACH) + (p.words ? 0 : more);
+      const shown = p.signs.slice(0, SIGNS_EACH);
+      for (const [i, s] of shown.entries()) states.push({ x: p.x, y: p.foot + ROW * i, w: p.at, dy: ROW * i, word: statusWord(s) + (rest && i === shown.length - 1 ? ` +${rest}` : ''), helps: HELPS.has(s) });
+    }
     fill(signs.current, states, () => document.createElement('div'), (el, p) => {
       el.className = p.helps ? 'ability-sign ability-helps' : 'ability-sign';
       if (el.textContent !== p.word) el.textContent = p.word;
@@ -133,9 +164,9 @@ export function AbilityOverlay() {
       el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`;
       nativeLabels.anchor(el, ...p.w);
     });
-    fill(names.current, [...texts.values()], () => document.createElement('div'), (el, p) => {
+    fill(names.current, named, () => document.createElement('div'), (el, { item: p, more }) => {
       el.className = 'ability-name';
-      const words = p.words.slice(-2).join(' · ');
+      const words = p.words + (more ? ` (+${more})` : '');
       const look = `${p.icon ?? ''}|${words}`;
       if (el.dataset.look !== look) {
         el.dataset.look = look;
@@ -149,20 +180,21 @@ export function AbilityOverlay() {
           el.prepend(img);
         }
       }
-      el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) ${OVER}`;
+      el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.foot.toFixed(1)}px) ${OVER}`;
       el.style.borderColor = p.colour;
-      nativeLabels.anchor(el, ...p.w);
+      nativeLabels.anchor(el, ...p.at);
     });
     if (wanted) {
-      for (const p of texts.values()) said.push({ p: [...p.w], t: p.words.slice(-2).join(' · '), g: 'ability-overlay', k: 'ability-name', tf: OVER, st: { 'border-color': p.colour } });
-      for (const p of states) said.push({ p: [...p.w], dy: p.dy, t: p.word, g: 'ability-overlay', k: p.helps ? 'ability-sign ability-helps' : 'ability-sign', tf: UNDER });
+      // A member's camera is their own: every hero's, the nearest to ours first where a message is full.
+      for (const p of [...texts.values()].sort((a, b) => farOf(a.at) - farOf(b.at))) said.push({ p: [...p.at], t: p.words.slice(-2).join(' · '), g: 'ability-overlay', k: 'ability-name', tf: OVER, st: { 'border-color': p.colour } });
+      for (const p of blocks) for (const [i, s] of p.signs.slice(0, SIGNS_EACH).entries()) said.push({ p: [...p.at], dy: ROW * i, t: statusWord(s), g: 'ability-overlay', k: HELPS.has(s) ? 'ability-sign ability-helps' : 'ability-sign', tf: UNDER });
       labelsFrom('abilities', [...said, ...lines]);
     }
   }, on);
 
   if (!on) return null;
   return (
-    <div className="ability-overlay" data-testid="ability-overlay" aria-hidden="true">
+    <div ref={root} className="ability-overlay" data-testid="ability-overlay" aria-hidden="true">
       <svg ref={svg} />
       <div ref={names} />
       <div ref={signs} />

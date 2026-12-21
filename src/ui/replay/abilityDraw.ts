@@ -43,6 +43,40 @@ export function videoLine(points: readonly Vec3[], colour: string, dash = ''): W
   return points.slice(1).map((q, i) => ({ p: [...points[i]], q: [...q], t: '', g: '', k: '', st }));
 }
 
+/** Corners a circle needs `px` wide on screen: fewer far off, where nobody sees them. */
+export function cornersFor(px: number): number {
+  return px > 160 ? CORNERS : px > 40 ? 24 : 12;
+}
+
+/** Something written at a place on screen: its box's middle, its size, and how far it is from the eye. */
+export interface Written {
+  key: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  far: number;
+}
+
+/**
+ * What of `items` is written so that everything can be read: the nearest first, whatever would lie over one that is
+ * there already left out and counted at it (`more`: "+2"). No fixed number: as many as the picture has room for. What
+ * lies outside the picture is left out uncounted. `was`: the keys written last time, which keep their place against
+ * one only a little nearer, so two of a distance do not take turns; it is set to those written now.
+ */
+export function readable<T extends Written>(items: readonly T[], width: number, height: number, was: Set<number>): { item: T; more: number }[] {
+  const rank = (i: T) => (was.has(i.key) ? i.far * 0.8 : i.far);
+  const over = (a: Written, b: Written) => Math.abs(a.x - b.x) * 2 < a.w + b.w && Math.abs(a.y - b.y) * 2 < a.h + b.h;
+  const out: { item: T; more: number }[] = [];
+  for (const item of items.filter((i) => i.x > -i.w && i.x < width + i.w && i.y > -i.h && i.y < height + i.h).sort((a, b) => rank(a) - rank(b))) {
+    const hit = out.find((o) => over(o.item, item));
+    if (hit) hit.more++;
+    else out.push({ item, more: 0 });
+  }
+  was.clear();
+  for (const o of out) was.add(o.item.key);
+  return out;
+}
 
 const plain = (s: string) => s.toLowerCase().replace(/^npc_dota_/, '').replace(/^hero_/, '').replace(/[^a-z0-9]/g, '');
 
