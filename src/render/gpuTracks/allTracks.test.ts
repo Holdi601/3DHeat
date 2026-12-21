@@ -109,7 +109,7 @@ describe('every unit on the CPU while the GPU places the figures', () => {
     }
   });
 
-  it('after a jump shows no unit at its old place: only those evaluated at the new time', () => {
+  it('after a jump has every unit of a mission in that very frame, none at its old place', () => {
     const d = walkers(60, 20);
     const s = gpuTrackStore(d, { maxKeys: 1e9 })!;
     const all = new AllTracks();
@@ -117,13 +117,45 @@ describe('every unit on the CPU while the GPU places the figures', () => {
     settle(all, s, 10);
     const out: LiveTrack[] = [];
     all.collect(s, 2, 2, null, new Set(), out);
-    expect(out.length).toBeGreaterThan(0);
-    expect(out.length).toBeLessThanOrEqual(Math.ceil(60 / MIN_PERIOD));
+    // (An eighth of them, before: a paused replay drew one frame after a seek, and most units had no label.)
+    expect(out.length).toBe(60);
     expect(all.exact).toBe(out.length);
     for (const r of out) {
       expect(evaluateTrack(s, s.trackOf[r.person], 2, 2, pose)).toBe(true);
       expect([r.x, r.y, r.z]).toEqual([pose.x, pose.y, pose.z]);
     }
+  });
+
+  it('says until when a paused replay has to draw on, and then lets it rest', () => {
+    const d = walkers(60, 20);
+    const s = gpuTrackStore(d, { maxKeys: 1e9 })!;
+    const all = new AllTracks();
+    const at = (t: number, visible: Uint32Array | null = null) => {
+      const out: LiveTrack[] = [];
+      all.collect(s, t, 2, visible, new Set(), out);
+      return out.length;
+    };
+    expect(all.settled).toBe(false);
+    // A seek: all at once.
+    expect(at(5)).toBe(60);
+    expect(all.settled).toBe(true);
+    // Played on and paused: until each was looked at where the playhead stopped.
+    at(5.02);
+    expect(all.settled).toBe(false);
+    for (let f = 1; f < MIN_PERIOD; f++) at(5.02);
+    expect(all.settled).toBe(true);
+    // Another team shown, or somebody asks again after a while: anew.
+    const shown = new Uint32Array(2).fill(0xffffffff);
+    at(5.02, shown);
+    expect(all.settled).toBe(false);
+    for (let f = 1; f < MIN_PERIOD; f++) at(5.02, shown);
+    expect(all.settled).toBe(true);
+    all.rest();
+    expect(all.settled).toBe(false);
+    // A moment with nobody there is settled too: no drawing on for nothing.
+    at(500);
+    expect(at(500)).toBe(0);
+    expect(all.settled).toBe(true);
   });
 
   it('evaluates about EXACT_PER_FRAME units a frame, the rest along their velocity', () => {

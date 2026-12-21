@@ -66,4 +66,12 @@ describe('placing the units\' labels', () => {
     const map = readFileSync(new URL('./TacticalMap.tsx', import.meta.url), 'utf8');
     expect(map).toMatch(/engine\.askAllTracks\(\);/);
   });
+
+  it('draws the units a paused replay asks for, and the tracks once they are built', () => {
+    // A DCS mission (4,449 units, placed by the GPU) opened paused or seeked while paused: nothing drew the frame
+    // after the tracks were built, and one unit in eight had a label, until the camera moved (2026-12-21).
+    const src = readFileSync(new URL('../../render/engine.ts', import.meta.url), 'utf8');
+    expect(src).toMatch(/if \(this\.gpuTracksParams && !this\.allTracks\.settled\) this\.invalidate\(1\);/);
+    expect(src).toMatch(/if \(gpuAsked && \(gpuAsked !== this\.gpuTracksParams\?\.store \|\|.*!this\.allTracks\.settled\)\)\) compositeOnly = false;/);
+  });
 });

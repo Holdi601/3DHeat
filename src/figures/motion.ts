@@ -88,6 +88,9 @@ export function emptySample(): MotionSample {
 /** Rows a step of the model's work goes through, about: well under a millisecond's worth for each pass. */
 const ROWS_A_STEP = 1 << 15;
 
+/** A trail's straight pieces leave the curve by no more than this (`bends`). */
+const TRAIL_TOLERANCE_M = 0.03;
+
 const cache = new WeakMap<Dataset, MotionModel | null>();
 const jobs = new WeakMap<Dataset, SliceJob<MotionModel | null>>();
 
@@ -685,7 +688,8 @@ export class MotionModel {
 
   /**
    * The curve of person `p` from `from` to `to`, as points `step` seconds or
-   * less apart and on every kept sample, in time order; `emit` returns false
+   * less apart and on every kept sample, in time order - fewer where the curve runs straight between two
+   * samples (`bends`), as a line drawn through them is the same; `emit` returns false
    * to stop. A break in the track (another session, a gap the track does not
    * cross) starts a new piece: `emit`'s `join` is false for its first point.
    */
@@ -713,7 +717,7 @@ export class MotionModel {
         continue;
       }
       const t1 = Math.min(to, this.times[k + 1]);
-      const n = Math.min(32, Math.max(1, Math.ceil((t1 - t) / step)));
+      const n = Math.min(32, Math.max(1, Math.ceil((t1 - t) / step)), this.bends(k));
       for (let i = 0; i <= n; i++) {
         if (i === 0 && join) continue;
         const ti = t + ((t1 - t) * i) / n;
@@ -725,6 +729,40 @@ export class MotionModel {
       k++;
       t = this.times[k];
     }
+  }
+
+  /**
+   * How many straight pieces draw the curve from knot `k` to the next within 3 cm (`TRAIL_TOLERANCE_M`). A soldier
+   * standing or walking on is one piece, not 25 a second: at a few hundred units' trails the points were most of
+   * the frame (Arma, 25 ms in the worst one).
+   */
+  private bends(k: number): number {
+    const { px, py, pz } = this.d;
+    const vel = this.vel;
+    const r0 = this.knots[k];
+    const r1 = this.knots[k + 1];
+    const cx = px[r1] - px[r0];
+    const cy = py[r1] - py[r0];
+    const cz = pz[r1] - pz[r0];
+    const chord = Math.hypot(cx, cy, cz);
+    const tol = TRAIL_TOLERANCE_M * this.units;
+    // The tangents are held to 1.5 chords (`evaluate`): the curve cannot leave it further than this.
+    if (chord * 2.5 <= tol) return 1;
+    const h = this.times[k + 1] - this.times[k];
+    let off = 0;
+    for (let o = k * 3; o <= k * 3 + 3; o += 3) {
+      const x = vel[o] * h;
+      const y = vel[o + 1] * h;
+      const z = vel[o + 2] * h;
+      const l = Math.hypot(x, y, z);
+      const f = l > 1.5 * chord ? (1.5 * chord) / l : 1;
+      const along = ((x * cx + y * cy + z * cz) * f) / chord;
+      const side = Math.sqrt(Math.max(0, l * f * l * f - along * along));
+      // Setting off backwards counts whole: the piece would cut the turn off.
+      off += along < 0 ? side + chord - along : side;
+    }
+    // A chord of a curve is off it by an eighth of its second derivative, here at most four times `off`.
+    return Math.max(1, Math.ceil(Math.sqrt(off / (2 * tol))));
   }
 
   private attitude(a: number, b: number, s: number, out: MotionSample): void {

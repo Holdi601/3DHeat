@@ -2948,6 +2948,8 @@ export class Engine {
    */
   askAllTracks(): void {
     this.allTracksUntil = performance.now() + 500;
+    // A paused replay draws no unit anew by itself: on until every one has its place.
+    if (this.gpuTracksParams && !this.allTracks.settled) this.invalidate(1);
   }
 
   /** Person `person`'s label is drawn: placed exactly from the next frame on, not along its velocity (`AllTracks`). */
@@ -3072,7 +3074,7 @@ export class Engine {
     // Every other shown unit too while the labels or the 2D map ask for them (`askAllTracks`): placed on the CPU
     // as the compute pass places them, never read back from the GPU.
     if (now < this.allTracksUntil) this.allTracks.collect(store, t, s.timeline.defaultLifetime, this.gpuTracksParams.visible ?? null, want, tracks);
-    else this.allTracks.count = 0;
+    else this.allTracks.rest();
     this.liveTracks = tracks;
     // Fires burning on the units: the burning ones only, placed on the CPU (figures/fires.ts).
     if (s.team.fires && this.dataset) {
@@ -5335,6 +5337,12 @@ export class Engine {
     const figureSig = figureBuildSig(s.team, useDetailDistance.getState().distance);
     if (teamDrawn && this.dataset && figureSig !== this.figureSig) compositeOnly = false;
     this.figureSig = figureSig;
+    // A dataset of many thousands of units (an overlay of many matches): every
+    // unit placed by the GPU, the CPU only sets the playhead (gpuTracks/).
+    const gpuAsked = teamDrawn && !showAll && !s.team.showRawSamples && s.team.figures ? this.gpuStoreFor(s, renderer) : null;
+    // Its tracks have just been built (or built anew, the models here), or every unit's place is asked for: drawn
+    // though the replay is paused and the camera still. Without it no unit showed until something moved.
+    if (gpuAsked && (gpuAsked !== this.gpuTracksParams?.store || (performance.now() < this.allTracksUntil && !this.allTracks.settled))) compositeOnly = false;
 
     if (plan === EMPTY_PLAN) submitted = 0;
     this.live.accumMode = compositeOnly ? 'skip' : accumMode;
@@ -5345,9 +5353,6 @@ export class Engine {
     let trailVerts: Float32Array | null = null;
     let trailVertCount = 0;
     let keptTrails: KeptTrails | null = null;
-    // A dataset of many thousands of units (an overlay of many matches): every
-    // unit placed by the GPU, the CPU only sets the playhead (gpuTracks/).
-    const gpuAsked = teamDrawn && !showAll && !s.team.showRawSamples && s.team.figures ? this.gpuStoreFor(s, renderer) : null;
     // Still being built (a slice a frame): neither path draws the units yet, and frames keep coming until it is done.
     const gpuPending = gpuAsked === undefined;
     if (gpuPending || slicePending()) this.invalidate(2);

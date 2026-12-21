@@ -41,6 +41,11 @@ export interface LiveTrack {
 export const EXACT_PER_FRAME = 600;
 /** Every unit evaluated at least every this many frames. */
 export const MIN_PERIOD = 8;
+/**
+ * Units evaluated in the frame after a jump (no place known yet), about: 6,000 take a millisecond or two, so a seek
+ * or a drag of the time bar has every unit of a mission in its very frame instead of another eighth each frame.
+ */
+export const EXACT_AFTER_JUMP = 6000;
 /** A playhead moving more than this (seconds) between frames, or back: a jump (every place forgotten). */
 export const JUMP_S = 0.5;
 
@@ -64,10 +69,29 @@ export class AllTracks {
   private readonly pose: TrackPose = emptyPose();
   private frame = 0;
   private lastT = NaN;
+  private lastVisible: Uint32Array | null = null;
+  /** Frames until every shown unit was evaluated at the playhead standing still (`settled`). */
+  private due = 1;
+  private resting = true;
   /** Units placed by the last `collect`, those evaluated exactly, and its milliseconds. */
   count = 0;
   exact = 0;
   ms = 0;
+
+  /**
+   * Whether another `collect` at the same playhead would only repeat this one: while not, a paused replay has to
+   * draw on, or most of its units stay without a place (and so without a label).
+   */
+  get settled(): boolean {
+    return this.due <= 0;
+  }
+
+  /** Nobody asks for the units now: when somebody does again, every one is looked at anew. */
+  rest(): void {
+    this.count = 0;
+    this.due = 1;
+    this.resting = true;
+  }
 
   /** Person `p` placed exactly in the next frame (its label is drawn): not along its velocity. */
   exactly(p: number): void {
@@ -102,9 +126,16 @@ export class AllTracks {
     this.next = this.now;
     this.now = asked;
     this.next.fill(0);
-    if (!(t >= this.lastT && t - this.lastT <= JUMP_S)) this.state.fill(UNKNOWN);
+    const jump = !(t >= this.lastT && t - this.lastT <= JUMP_S);
+    if (jump) this.state.fill(UNKNOWN);
+    const usual = Math.max(MIN_PERIOD, Math.ceil(n / EXACT_PER_FRAME));
+    if (jump || t !== this.lastT || visible !== this.lastVisible || this.resting) this.due = usual;
+    this.resting = false;
     this.lastT = t;
-    const period = Math.max(MIN_PERIOD, Math.ceil(n / EXACT_PER_FRAME));
+    this.lastVisible = visible;
+    const period = jump ? Math.ceil(n / EXACT_AFTER_JUMP) || 1 : usual;
+    if (jump && period === 1) this.due = 0;
+    else this.due--;
     const phase = this.frame++ % period;
     const { at, rows, state, pose, pool, aim } = this;
     const personOf = store.personOf;
