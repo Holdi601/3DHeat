@@ -19,7 +19,7 @@
  *   size      the bar width set to five values, then a step with the `]` key: each drawn exactly as wide as asked, on
  *             its lattice, its time to show and the worst frame while it builds
  *   cloud     the cloud: flicker at rest, a pan by whole pixels (the picture shifted back must match), its brightness
- *             over one world rectangle from three zooms
+ *             over one world rectangle from three zooms; its hot places in the ramp's hot colours, as the spots'
  *   perf      frame times (p99, max) while the camera orbits, bars and cloud, against plain sprites on the same path
  *
  * All parts but `follow` hold the exposure (`followExposure` off): they judge the geometry on one scale.
@@ -101,6 +101,8 @@ export const LIMITS = {
   cloudPanMean: 0.02,
   cloudPanP99: 0.5,
   cloudZoom: 0.12,
+  /** The cloud's pixels in the ramp's hot colours (yellow), a share of the spots' in the same view. */
+  cloudHot: 0.4,
   /**
    * Frame times on a GPU, ms, against the same view with plain sprites (a browser's own pacing misses a vsync now and
    * then whatever is drawn): the bars and the cloud may add this much to its p99 and max.
@@ -705,6 +707,21 @@ async function part([name, styles]) {
       prev = f;
     }
     out.flicker = worst;
+    // Its hot places show the ramp's hot colours, as the spots do in the same view, each on its own metered scale: seen
+    // through the faint heat round them they were red, and the whole cloud with them (2026-12-21).
+    const hot = async (display) => {
+      st().patchHeat({ display });
+      if (display === 'volume') await T.ready('volume');
+      await T.settle(12);
+      await globalThis.__3dheat_engine.autoExpose();
+      await T.settle(6);
+      const f = await T.frame();
+      let n = 0;
+      for (let i = 0; i < f.rgba.length; i += 4) if (f.rgba[i] > 200 && f.rgba[i + 1] > 140 && f.rgba[i] - f.rgba[i + 2] > 90) n++;
+      return n;
+    };
+    T.oblique(30, -35, T.span * 0.5);
+    out.hot = { sprites: await hot('sprites'), volume: await hot('volume') };
     // A pan by whole pixels in a parallel view at an angle, rays running through the cloud's depth: the picture moves
     // by exactly that much. A sampling fixed to the screen and not to the world reads each spot at other depths.
     const h = T.span * 0.6;
@@ -837,8 +854,8 @@ export function judge(name, r) {
     const zr = Math.max(...z) / Math.max(1e-9, Math.min(...z)) - 1;
     const pm = Math.max(...r.pan.map((p) => p.mean));
     const pp = Math.max(...r.pan.map((p) => p.p99));
-    const ok = r.flicker <= L.cloudFlicker && pm <= L.cloudPanMean && pp <= L.cloudPanP99 && zr <= L.cloudZoom;
-    return [ok, true, `cloud: flicker ${r.flicker} px; pan mean ${fmt(pm, 3)} p99 ${fmt(pp)} /255; zoom brightness ${z.map((v) => fmt(v, 1)).join(' / ')} (${fmt(100 * zr, 1)} %) (limits ${L.cloudFlicker} px, ${L.cloudPanMean}, ${L.cloudPanP99}, ${100 * L.cloudZoom} %)`];
+    const ok = r.flicker <= L.cloudFlicker && pm <= L.cloudPanMean && pp <= L.cloudPanP99 && zr <= L.cloudZoom && r.hot.volume >= L.cloudHot * r.hot.sprites;
+    return [ok, r.hot.sprites > 50, `cloud: ${r.hot.volume} px in the hot colours, spots ${r.hot.sprites} (limit ${L.cloudHot} of them); flicker ${r.flicker} px; pan mean ${fmt(pm, 3)} p99 ${fmt(pp)} /255; zoom brightness ${z.map((v) => fmt(v, 1)).join(' / ')} (${fmt(100 * zr, 1)} %) (limits ${L.cloudFlicker} px, ${L.cloudPanMean}, ${L.cloudPanP99}, ${100 * L.cloudZoom} %)`];
   }
   if (name === 'perf') {
     const line = `perf: ${Object.entries(r).map(([k, v]) => `${k} p50 ${fmt(v.p50, 1)} p99 ${fmt(v.p99, 1)} max ${fmt(v.max, 1)} ms`).join('; ')}`;

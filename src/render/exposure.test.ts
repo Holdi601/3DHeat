@@ -159,5 +159,8 @@ describe('a dense battle in a wide view keeps its detail', () => {
     for (let k = 0; k < 60; k++) spots.push([20 + ((k * 67) % 360), 20 + ((k * 41) % 210), 8 + (k % 5)]);
     const e = autoExposure(field([...spots, [200, 125, 1000]], 12, 4));
     expect(shown(10, e.saturation!)).toBeGreaterThan(0.2);
+    // Even where the hot places are enough of the picture to pull it up: at most twice the plain percentile.
+    const paths = field([...spots.map(([x, y]) => [x, y, 1] as [number, number, number]), [80, 60, 300], [200, 125, 500], [320, 190, 1000]], 12);
+    expect(autoExposure(paths).saturation! / autoExposure(paths, { visible: 0 }).saturation!).toBeLessThanOrEqual(2.0001);
   });
 });

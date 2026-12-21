@@ -505,7 +505,10 @@ void main() {
   float n = min(kHi - kLo + 1.0, uVBand.w + 2.0);
   float slice = s * length(dir) / max(abs(da), 1e-12);
   float per = slice / max(uVMarch.x, 1e-9);
-  vec4 acc = vec4(0.0);
+  // Thickness adds up along the ray, the colour is the hottest heat's (WORLD_MARCH_WGSL, which says why).
+  float alpha = 0.0;
+  vec3 tint = vec3(0.0);
+  float heavy = 0.0;
   float peak = 0.0;
   float peakSigned = 0.0;
   for (int i = 0; i < ${MARCH_STEPS} + 2; i++) {
@@ -524,10 +527,14 @@ void main() {
     if (abs(hv.r) * uVLook.x <= 1e-4 * uVLook.y) continue;
     vec4 c = heatColour(hv);
     float al = 1.0 - pow(1.0 - clamp(c.a * uVLook2.w, 0.0, 0.995), per * part);
-    acc = acc + vec4(c.rgb * al, al) * (1.0 - acc.a);
-    if (acc.a > 0.995) break;
+    float q = hv.r * uVLook.x / max(uVLook.y, 1e-6);
+    float w = q * q * q * q * part * (1.0 - alpha);
+    tint += c.rgb * w;
+    heavy += w;
+    alpha += al * (1.0 - alpha);
+    if (alpha > 0.995) break;
   }
-  outColour = acc;
+  outColour = heavy > 0.0 ? vec4(tint / heavy * alpha, alpha) : vec4(0.0);
   outMeter = vec4(peakSigned, 0.0, 0.0, 0.0);
 }
 `;

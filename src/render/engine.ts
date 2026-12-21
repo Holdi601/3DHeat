@@ -6228,7 +6228,7 @@ export class Engine {
     const dataPending = ((renderer as { dataPending?: boolean }).dataPending ?? false) || tilesWaiting;
     // Nor while paint, cloud or bars still show the field before (or the spots fading out): switching to the bars was
     // metered on what stood there first and again on the bars, and the scale went up and down.
-    const fieldComing = !!worldKind && !!this.dataset && !tl.playing && (this.worldBusy || this.worldMeterAt > 0) && this.autoExposeWaited < FOLLOW_WAIT_FRAMES;
+    const fieldComing = worldAsked !== null && !!this.dataset && !tl.playing && (!worldKind || this.worldBusy || this.worldMeterAt > 0) && this.autoExposeWaited < FOLLOW_WAIT_FRAMES;
     if (fieldComing && this.autoExposePending > 0) this.autoExposeWaited++;
     else if (this.autoExposePending > 0 && (this.dataset || this.heatTileSource || this.heatBrickSource) && !dataPending) {
       // Metered once the field holds every row it is going to (the frames a plan takes, the sprite
@@ -6260,7 +6260,7 @@ export class Engine {
     if (this.followDue !== null && !this.followMetering && this.autoExposePending === 0) {
       // Paint, cloud and bars: the field of the rows asked for, not the one shown until it is built. While time
       // plays there is always a next one under way; the one shown is a moment old and whole.
-      const built = !this.worldBusy || tl.playing;
+      const built = tl.playing || (!this.worldBusy && (worldAsked === null || !!worldKind));
       if ((this.accumFrames >= convergeFrames && built) || this.followWaited++ >= FOLLOW_WAIT_FRAMES) {
         const g = this.followDue;
         this.followDue = null;

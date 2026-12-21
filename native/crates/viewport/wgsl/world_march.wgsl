@@ -187,7 +187,13 @@ fn fsMarch(in : FsOut) -> MarchOut {
   // looks the same on any grid the data and memory give), each slice taking its length's share.
   let slice = s * length(dir) / max(abs(da), 1e-12);
   let per = slice / max(vp.march.x, 1e-9);
-  var acc = vec4<f32>(0.0);
+  // The cloud's thickness adds up along the ray, its colour is that of the hottest heat on it (each step weighs by its
+  // heat to the fourth power, so sides and teams still blend). Colour laid front to back was the mean of the wide
+  // faint shell in front of every hot place: the cloud stayed red where spots and paint show yellow and white, and
+  // the exposure, metered on the hottest value of each ray, set a scale the cloud never reached (2026-12-21).
+  var alpha = 0.0;
+  var tint = vec3<f32>(0.0);
+  var heavy = 0.0;
   var peak = 0.0;
   var peakSigned = 0.0;
   for (var i = 0.0; i < n; i += 1.0) {
@@ -203,10 +209,14 @@ fn fsMarch(in : FsOut) -> MarchOut {
     if (abs(hv.r) * vp.look.x <= 1e-4 * vp.look.y) { continue; }
     let c = heatColour(hv);
     let a = 1.0 - pow(1.0 - clamp(c.a * vp.look2.w, 0.0, 0.995), per * part);
-    acc = acc + vec4<f32>(c.rgb * a, a) * (1.0 - acc.a);
-    if (acc.a > 0.995) { break; }
+    let q = hv.r * vp.look.x / max(vp.look.y, 1e-6);
+    let w = q * q * q * q * part * (1.0 - alpha);
+    tint = tint + c.rgb * w;
+    heavy = heavy + w;
+    alpha = alpha + a * (1.0 - alpha);
+    if (alpha > 0.995) { break; }
   }
-  res.colour = acc;
+  if (heavy > 0.0) { res.colour = vec4<f32>(tint / heavy * alpha, alpha); }
   res.meter = vec4<f32>(peakSigned, 0.0, 0.0, 0.0);
   return res;
 }

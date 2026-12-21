@@ -45,6 +45,11 @@ export interface ExposureOptions {
    * lay past the percentile, one white blob (War Thunder, 2026-12-21).
    */
   visible?: number;
+  /**
+   * The most leaving the faint out may raise the reference, a factor. Heat gathered in a few spots far hotter than the
+   * paths between them (a CS2 match) kept raising it until only the spots were left.
+   */
+  visibleMost?: number;
 }
 
 export const DEFAULT_EXPOSURE: Required<ExposureOptions> = {
@@ -54,6 +59,7 @@ export const DEFAULT_EXPOSURE: Required<ExposureOptions> = {
   target: 0.85,
   epsilon: 1e-4,
   visible: 0.02,
+  visibleMost: 2,
 };
 
 /**
@@ -68,6 +74,7 @@ export const BARS_EXPOSURE: Required<ExposureOptions> = {
   target: 1,
   epsilon: 1e-4,
   visible: 0,
+  visibleMost: 1,
 };
 
 /** A new bars reading this near the scale's top (a factor) leaves it: see `ExposureFollower.propose`. */
@@ -111,7 +118,7 @@ export function autoExposure(
   samples: Float32Array | null,
   opts: ExposureOptions = {},
 ): ExposureResult {
-  const { percentile, target, epsilon, visible } = { ...DEFAULT_EXPOSURE, ...opts };
+  const { percentile, target, epsilon, visible, visibleMost } = { ...DEFAULT_EXPOSURE, ...opts };
   if (!samples || samples.length === 0) {
     return { saturation: null, coverage: 0, reference: 0, lit: 0 };
   }
@@ -133,8 +140,10 @@ export function autoExposure(
   // again, until nothing changes (it only ever rises, a few steps on real fields).
   let from = 0;
   let reference = 0;
+  let most = Infinity;
   for (let k = 0; k < 32; k++) {
-    const r = lit[Math.min(lit.length - 1, Math.max(0, from + Math.floor(percentile * (lit.length - from))))];
+    const r = Math.min(most, lit[Math.min(lit.length - 1, Math.max(0, from + Math.floor(percentile * (lit.length - from))))]);
+    if (k === 0) most = r * Math.max(1, visibleMost);
     if (!(r > reference)) break;
     reference = r;
     while (from < lit.length && lit[from] < visible * reference) from++;
