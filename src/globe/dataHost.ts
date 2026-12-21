@@ -648,7 +648,7 @@ export function transfers(kind: AskKind, answer: unknown): Transferable[] {
     add(a.values.values, a.values.rows, a.layout?.keys, a.layout?.places);
   } else if (kind === 'mesh') {
     const m = (answer as Ask['mesh']['answer']).mesh;
-    add(m.vertices, m.indices, m.ranges, m.lines, m.lineRanges, m.bounds);
+    add(m.vertices, m.across, m.indices, m.ranges, m.lines, m.lineRanges, m.bounds);
   } else if (kind === 'gridTile') {
     add(answer as Uint16Array | null);
   } else if (kind === 'trackLevel' && answer) {

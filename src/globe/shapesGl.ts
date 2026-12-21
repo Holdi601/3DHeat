@@ -41,16 +41,21 @@ const FLAT = 22_000;
 const FILL_VS = `#version 300 es
 layout(location=0) in vec3 aHi;
 layout(location=1) in vec3 aLo;
+layout(location=2) in float aAcross;
 uniform float uTop;
 uniform float uBottom;
 uniform float uSolid;
 out float vW;
+out float vHigh;
 out vec3 vPos;
 out vec3 vUp;
 ${EYE_GLSL}
 void main() {
   vec3 up = upAt(aHi);
-  float h = (gl_VertexID & 1) == 0 ? uTop : uBottom;
+  // A block no taller than its piece of land is wide twice over: a small island stays an island, not a needle in the sky.
+  float top = uSolid > 0.5 ? min(uTop, 2.0 * aAcross) : uTop;
+  float h = (gl_VertexID & 1) == 0 ? top : uBottom;
+  vHigh = float(1 - (gl_VertexID & 1));
   vec3 p = fromEye(aHi, aLo) + up * h;
   vec4 c = uProj * vec4(uRot * p, 1.0);
   vW = c.w;
@@ -82,6 +87,7 @@ precision highp float;
 in float vW;
 in vec3 vPos;
 in vec3 vUp;
+in float vHigh;
 uniform vec4 uColour;
 uniform vec3 uLight;
 ${DEPTH_GLSL}
@@ -94,8 +100,10 @@ void main() {
   // The top is lit as the round ground, not triangle by triangle.
   float top = step(0.6, dot(n, up));
   n = mix(n, up, top);
-  float l = 0.45 + 0.55 * max(dot(n, uLight), 0.0);
-  outColour = vec4(uColour.rgb * mix(l * 0.85, 0.35 + 0.65 * l, top), uColour.a);
+  float l = 0.5 + 0.5 * dot(n, uLight);
+  // A coast turns this way and that at every step: its walls differ only gently, or they fall apart into slats. Darker towards the foot.
+  float wall = (0.5 + 0.22 * l) * mix(0.62, 1.0, vHigh);
+  outColour = vec4(uColour.rgb * mix(wall, 0.62 + 0.38 * l, top), uColour.a);
 }`;
 
 const LINE_VS = `#version 300 es
@@ -137,7 +145,7 @@ void main() { gl_Position = vec4(vec2(float((gl_VertexID << 1) & 2), float(gl_Ve
 const BOX = [0, 4, 1, 1, 4, 5, 2, 3, 6, 3, 7, 6, 0, 2, 4, 2, 6, 4, 1, 5, 3, 3, 5, 7, 4, 6, 5, 5, 6, 7, 0, 1, 2, 1, 3, 2];
 
 interface GpuShapes {
-  mesh: Omit<ShapeMesh, 'vertices' | 'indices' | 'lines'>;
+  mesh: Omit<ShapeMesh, 'vertices' | 'across' | 'indices' | 'lines'>;
   fillVao: WebGLVertexArrayObject;
   lineVao: WebGLVertexArrayObject;
   lineBuf: WebGLBuffer;
@@ -196,20 +204,24 @@ export class ShapesGl {
       lineVao: gl.createVertexArray()!,
       lineBuf: null as unknown as WebGLBuffer,
       buffers: [],
-      waiting: 3,
-      bytes: m.vertices.byteLength + m.indices.byteLength + m.lines.byteLength,
+      waiting: 4,
+      bytes: m.vertices.byteLength + m.across.byteLength + m.indices.byteLength + m.lines.byteLength,
     };
     const up = () => void s.waiting--;
     const vb = this.uploads.add(gl.ARRAY_BUFFER, m.vertices, up);
     const ib = this.uploads.add(gl.ELEMENT_ARRAY_BUFFER, m.indices, up);
     s.lineBuf = this.uploads.add(gl.ARRAY_BUFFER, m.lines, up);
-    s.buffers.push(vb, ib, s.lineBuf);
+    const ab = this.uploads.add(gl.ARRAY_BUFFER, m.across, up);
+    s.buffers.push(vb, ab, ib, s.lineBuf);
     gl.bindVertexArray(s.fillVao);
     gl.bindBuffer(gl.ARRAY_BUFFER, vb);
     for (const [loc, off] of [[0, 0], [1, 12]]) {
       gl.enableVertexAttribArray(loc);
       gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 24, off);
     }
+    gl.bindBuffer(gl.ARRAY_BUFFER, ab);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 4, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
     gl.bindVertexArray(s.lineVao);
     for (let loc = 0; loc < 4; loc++) {

@@ -29,7 +29,7 @@ void main() {
   float t = mix(texelFetch(uTable, ivec2(int(i), 0), 0).r, texelFetch(uTable, ivec2(int(i) + 1, 0), 0).r, x - i);
   // Below the scale's start it fades to nothing instead of ending at an edge.
   float below = clamp(1.0 + (log2(v) - uLog.x) * 0.5, 0.0, 1.0);
-  float a = uOpacity * below * mix(0.5, 1.0, smoothstep(0.0, 0.45, t));
+  float a = uOpacity * below * mix(0.42, 1.0, smoothstep(0.0, 0.4, t));
   outColour = vec4(ramp(t), a);
 }`;
 
@@ -42,6 +42,13 @@ export interface DensityScale {
 
 export const TABLE = 256;
 const ROOM = 8;
+/** The busy half of the multiples gets most of the colours: main routes stand out of a dense net, faint ones stay dark lines. */
+const CONTRAST = 1.8;
+/** The value in the middle of the colours. */
+export const midOf = (s: DensityScale): number => {
+  const [lo, hi] = scaleEnds(s);
+  return s.kind === 'log' ? lo * (hi / lo) ** (0.5 ** (1 / CONTRAST)) : s.ranks[Math.round((s.ranks.length - 1) * 0.525)];
+};
 
 /** The scale's ends: nearly all cells lie between them. By multiples it spans a million at most, so the steps stay large enough to see. */
 export function scaleEnds({ ranks, kind }: DensityScale): [number, number] {
@@ -58,7 +65,7 @@ export function onScale(s: DensityScale, v: number): number {
   const [lo, hi] = scaleEnds(s);
   if (!(v > lo)) return 0;
   if (v >= hi) return 1;
-  if (s.kind === 'log') return Math.log(v / lo) / Math.log(hi / lo);
+  if (s.kind === 'log') return (Math.log(v / lo) / Math.log(hi / lo)) ** CONTRAST;
   const r = s.ranks;
   let a = 0;
   let b = r.length - 1;

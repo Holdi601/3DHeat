@@ -1540,6 +1540,8 @@
     "globe.days.save": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "globe.days.saveTitle": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "globe.total.cells": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
+    "globe.total.share": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
+    "globe.values.stepsRank": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "heat.curveEditor.centre": "ca",
     "heat.curveEditor.preset.linear": "lb pt",
     "heat.curveEditor.preset.plateau": "da it lb mt nl pl",

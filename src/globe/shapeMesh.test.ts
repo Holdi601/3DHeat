@@ -57,6 +57,14 @@ describe('countries as prisms', async () => {
     for (let r = 0; r < set.regions.length; r++) expect(openEdges(m, r), set.regions[r].id).toBe(0);
   });
 
+  it('know how wide each piece of land is, so an island is no needle when its country stands up', () => {
+    expect(m.across.length).toBe(m.vertices.length / 6);
+    const r = set.regions.findIndex((x) => x.a3 === 'IND');
+    const at = [...m.indices.slice(m.ranges[r * 2], m.ranges[r * 2] + m.ranges[r * 2 + 1])].map((i) => m.across[i]);
+    expect(at.reduce((a, b) => Math.max(a, b))).toBeGreaterThan(1.5e6);
+    expect(at.reduce((a, b) => Math.min(a, b))).toBeLessThan(1e5);
+  });
+
   it('cover the area the shape has', () => {
     for (const id of ['FIN', 'RUS', 'ZAF', 'CAN', 'ATA', 'VAT', 'FJI']) {
       const r = set.regions.findIndex((x) => x.id === id);

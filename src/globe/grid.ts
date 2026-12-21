@@ -19,6 +19,19 @@ export const TILE = 512;
 /** Most cells the copy in memory may have (four bytes each, and a third more for its coarser ones). */
 const BASE_CELLS = 40_000_000;
 const DEG = Math.PI / 180;
+/** Picture levels finer than the cells, so that they are rounded and not enlarged. */
+const CLOSER = 2;
+/** Between two cells the picture goes by this power of their values: evenly to the eye, on a scale of multiples. */
+const SOFT = 0.2;
+/** Weights of the four cells round a place `t` of the way from the second to the third (a cubic kernel that is never negative): round spots, no diamonds, nothing brighter than the cells are. */
+function around(t: number, w: Float64Array): void {
+  const near = (x: number) => (6 * x * x * x - 10 * x * x + 14 / 3) / 6;
+  const far = (x: number) => ((-2 / 3) * x * x * x + 4 * x * x - 8 * x + 16 / 3) / 6;
+  w[0] = far(1 + t);
+  w[1] = near(t);
+  w[2] = near(1 - t);
+  w[3] = far(2 - t);
+}
 
 interface Copy {
   w: number;
@@ -145,7 +158,7 @@ export class DensityGrid {
     const sorted = some.subarray(0, k).sort();
     const ranks = Float32Array.from({ length: 1001 }, (_, q) => (k ? sorted[Math.round((q / 1000) * (k - 1))] : 0));
     const degrees = Math.abs(this.raster.info.lonAt(1) - this.raster.info.lonAt(0)) * (this.win ? 1 : this.step);
-    return { ranks, maxZoom: Math.max(0, Math.min(16, Math.ceil(Math.log2(360 / (TILE * degrees)) + 0.4))), filled: this.filled, top: this.top };
+    return { ranks, maxZoom: Math.max(0, Math.min(16, Math.ceil(Math.log2(360 / (TILE * degrees)) + 0.4) + CLOSER)), filled: this.filled, top: this.top };
   }
 
   /**
@@ -178,14 +191,14 @@ export class DensityGrid {
     }
     const w = Math.ceil(info.width / s);
     const h = Math.ceil(info.height / s);
-    const j0 = Math.max(0, Math.floor(Math.min(rows[0], rows[TILE - 1])));
-    const j1 = Math.min(h - 1, Math.ceil(Math.max(rows[0], rows[TILE - 1])) + 1);
+    const j0 = Math.max(0, Math.floor(Math.min(rows[0], rows[TILE - 1])) - 1);
+    const j1 = Math.min(h - 1, Math.ceil(Math.max(rows[0], rows[TILE - 1])) + 2);
     let i0 = Infinity;
     let i1 = -1;
     for (const c of cols) {
       if (c < -1 || c > w) continue;
-      i0 = Math.min(i0, Math.floor(c));
-      i1 = Math.max(i1, Math.ceil(c) + 1);
+      i0 = Math.min(i0, Math.floor(c) - 1);
+      i1 = Math.max(i1, Math.ceil(c) + 2);
     }
     if (j1 < j0 || i1 < 0) return null;
     i0 = Math.max(0, i0);
@@ -206,6 +219,41 @@ export class DensityGrid {
     }
     const out = new Float32Array(TILE * TILE);
     let any = false;
+    if (cells / s < 0.7) {
+      // Closer than the cells: rounded between them instead of a mosaic. Even ground stays exactly as it is.
+      const x0 = i0;
+      const span = i1 - i0 + 1;
+      const roots = new Float32Array(span * (j1 - j0 + 1));
+      for (let v = j0; v <= j1; v++) for (let u = i0; u <= i1; u++) roots[(v - j0) * span + u - i0] = Math.max(0, data[(v - oy) * dw + u - ox]) ** SOFT;
+      const wx = new Float64Array(4);
+      const wy = new Float64Array(4);
+      const line = new Float64Array(span);
+      for (let j = 0; j < TILE; j++) {
+        const v = rows[j];
+        if (v < -0.5 || v > h - 0.5) continue;
+        const b = Math.floor(v);
+        around(v - b, wy);
+        line.fill(0);
+        for (let m = 0; m < 4; m++) {
+          const o = (Math.max(j0, Math.min(j1, b - 1 + m)) - j0) * span;
+          for (let u = 0; u < span; u++) line[u] += roots[o + u] * wy[m];
+        }
+        const k = this.times((v + 0.5) * s) / (scaleTo || 1);
+        for (let i = 0; i < TILE; i++) {
+          const u = cols[i];
+          if (u < -0.5 || u > w - 0.5) continue;
+          const l = Math.floor(u);
+          around(u - l, wx);
+          let q = 0;
+          for (let m = 0; m < 4; m++) q += line[Math.max(0, Math.min(span - 1, l - 1 + m - x0))] * wx[m];
+          if (q > 1e-9) {
+            out[j * TILE + i] = q ** (1 / SOFT) * k;
+            any = true;
+          }
+        }
+      }
+      return any ? out : null;
+    }
     for (let j = 0; j < TILE; j++) {
       const v = rows[j];
       if (v < -0.5 || v > h - 0.5) continue;

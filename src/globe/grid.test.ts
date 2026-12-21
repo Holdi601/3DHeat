@@ -43,10 +43,26 @@ describe('density grids', () => {
       expect(i.ranks[500]).toBeCloseTo(7, 3);
       for (const [z, x, y] of [[0, 0, 0], [1, 1, 0], [3, 4, 3], [4, 3, 8]] as const) {
         const t = (await g.tile(z, x, y, 1))!;
-        const j = z === 0 ? 200 : 300;
+        const j = z === 0 ? 200 : 340;
         expect(t[j * TILE + 200], `${cells} ${z}`).toBeCloseTo(7, 2);
       }
     }
+  });
+
+  it('is rounded, not a mosaic, closer than its cells, and never brighter than they are', async () => {
+    const r = await world(360, 180, (x, y) => (x === 185 && y === 80 ? 100 : 0));
+    const { g, info } = await filled(r);
+    // Two levels finer than the cells are asked for.
+    expect(512 * 2 ** info.maxZoom).toBeGreaterThan(360 * 4);
+    const z = info.maxZoom;
+    const n = 2 ** z;
+    const t = (await g.tile(z, Math.floor((185.5 / 360) * n), Math.floor(((1 - Math.asinh(Math.tan((9.5 * Math.PI) / 180)) / Math.PI) / 2) * n), 1))!;
+    const row = Math.floor(t.reduce((b, v, i) => (v > t[b] ? i : b), 0) / TILE);
+    const line = [...t.subarray(row * TILE, (row + 1) * TILE)].filter((v) => v > 0);
+    const top = Math.max(...line);
+    expect(top).toBeLessThanOrEqual(info.top);
+    // It rises and falls over several texels.
+    expect(new Set(line).size).toBeGreaterThan(3);
   });
 
   it('keeps the whole when it is drawn in tiles, and a line stays where it is', async () => {

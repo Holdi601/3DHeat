@@ -12,11 +12,13 @@
 
 import { ShapeUtils, Vector2 } from 'three';
 import { geodeticToEcef, WGS84, type Vec3d } from './geodesy';
-import type { RegionSet } from './regions';
+import { regionArea, type RegionSet } from './regions';
 
 export interface ShapeMesh {
   /** Six floats a vertex: high and low halves of the position; vertices in pairs, top then bottom. */
   vertices: Float32Array;
+  /** Per vertex: metres across the piece of land it belongs to (an island by itself, a mainland as a whole). */
+  across: Float32Array;
   indices: Uint32Array;
   /** Per region: first index and how many. */
   ranges: Uint32Array;
@@ -106,6 +108,8 @@ class Buf<T extends Float32Array | Uint32Array> {
 export function buildShapeMesh(set: Pick<RegionSet, 'shapes'>): ShapeMesh {
   const v = new Buf(new Float32Array(1 << 16));
   const idx = new Buf(new Uint32Array(1 << 16));
+  const wide = new Buf(new Float32Array(1 << 14));
+  let across = 0;
   const ln = new Buf(new Float32Array(1 << 16));
   const n = set.shapes.length;
   const ranges = new Uint32Array(n * 2);
@@ -126,6 +130,9 @@ export function buildShapeMesh(set: Pick<RegionSet, 'shapes'>): ShapeMesh {
     const at = v.n / 12;
     put(v, lon, lat);
     put(v, lon, lat);
+    wide.room(2);
+    wide.a[wide.n++] = across;
+    wide.a[wide.n++] = across;
     return at;
   };
   const tri = (a: number, b: number, c: number) => {
@@ -142,6 +149,7 @@ export function buildShapeMesh(set: Pick<RegionSet, 'shapes'>): ShapeMesh {
     lineRanges[r * 2] = ln.n / 12;
     const firstVertex = v.n / 12;
     for (const poly of set.shapes[r]) {
+      across = Math.sqrt(regionArea([poly]));
       const rings = poly.map((ring, i) => {
         const d = densify(ring);
         // Outside counter-clockwise, holes clockwise: the inside is always on the left.
@@ -252,5 +260,5 @@ export function buildShapeMesh(set: Pick<RegionSet, 'shapes'>): ShapeMesh {
     }
     bounds.set([cx, cy, cz, Math.acos(Math.max(-1, Math.min(1, low))) + 0.001], r * 4);
   }
-  return { vertices: v.done(), indices: idx.done(), ranges, lines: ln.done(), lineRanges, bounds };
+  return { vertices: v.done(), across: wide.done(), indices: idx.done(), ranges, lines: ln.done(), lineRanges, bounds };
 }

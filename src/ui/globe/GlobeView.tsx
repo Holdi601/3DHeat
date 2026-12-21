@@ -58,7 +58,7 @@ const LABEL_BAND: Record<WorldLabel['kind'], { min: number; max: number; rank: n
 };
 const MAX_LABELS = 60;
 
-function drawLabels(ctx: CanvasRenderingContext2D, f: CameraFrame, tiles: Entry[], eyeHeight: number, dpr: number): void {
+function drawLabels(ctx: CanvasRenderingContext2D, f: CameraFrame, tiles: Entry[], eyeHeight: number, dpr: number, boxes: ReadonlyArray<[number, number, number, number]>): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, f.width, f.height);
   const cand: Array<{ l: WorldLabel; x: number; y: number; d: number; rank: number }> = [];
@@ -78,7 +78,8 @@ function drawLabels(ctx: CanvasRenderingContext2D, f: CameraFrame, tiles: Entry[
     }
   }
   cand.sort((a, b) => a.rank - b.rank || a.d - b.d);
-  const taken: Array<[number, number, number, number]> = [];
+  // What stands over the map (total, legend, bars) is taken from the start: no name half under a box.
+  const taken: Array<[number, number, number, number]> = [...boxes];
   ctx.textAlign = 'center';
   ctx.textBaseline = 'bottom';
   ctx.lineJoin = 'round';
@@ -235,8 +236,25 @@ export function GlobeView() {
         if (useGlobeStore.getState().heat && useGlobeStore.getState().heat!.visible !== (mode === 'spots')) useGlobeStore.getState().patchHeat({ visible: mode === 'spots' });
       }
     };
+    /** The boxes over the map, CSS pixels of the view; looked at four times a second, not in every frame. */
+    let boxes: Array<[number, number, number, number]> = [];
+    let boxesAt = 0;
+    const lookAtBoxes = () => {
+      const at = canvas.getBoundingClientRect();
+      const now = [...(canvas.parentElement?.querySelectorAll('.globe-total, .globe-legend, .globe-bar, .globe-readout, .globe-tilt, .globe-play, .globe-credits') ?? [])].map((e): [number, number, number, number] => {
+        const r = e.getBoundingClientRect();
+        return [r.left - at.left, r.top - at.top, r.right - at.left, r.bottom - at.top];
+      });
+      if (now.length === boxes.length && now.every((b, i) => b.every((x, k) => Math.abs(x - boxes[i][k]) < 1))) return;
+      boxes = now;
+      dirty = true;
+    };
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
+      if (now - boxesAt > 250) {
+        boxesAt = now;
+        lookAtBoxes();
+      }
       follow(now);
       lastNow = now;
       // Held keys move the camera every frame by the time passed (input.ts), not by the key repeat.
@@ -317,7 +335,7 @@ export function GlobeView() {
       const heat: HeatSettings | null = hs && hs.visible && hs.scale > 0 ? { radius: hs.radius, scale: hs.scale, gain: hs.gain, opacity: hs.opacity } : null;
       const st = gl.draw(f, draw, heat, uploads, layers.extras(cam, now));
       lastStats = { ...st, selected: sel.tiles.length };
-      if (ctx) drawLabels(ctx, f, useGlobeLayers.getState().names ? draw : [], eyeGeo[2], dpr);
+      if (ctx) drawLabels(ctx, f, useGlobeLayers.getState().names ? draw : [], eyeGeo[2], dpr, filming ? [] : boxes);
       if (ctx && shown) {
         const s = useGlobeLayers.getState();
         drawStory(ctx, f, cw, ch, useStory.getState().story, shown, storyWords(s, useStory.getState().story.source, filming ? creditTexts(tiles.credits, s) : []));

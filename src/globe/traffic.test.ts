@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { cameraFrame } from './camera';
 import { DataHost, type Asset, type PlacesMeta, type TracksMeta } from './dataHost';
-import { onScale, scaleEnds, scaleTable, TABLE, type DensityScale } from './densityGl';
+import { midOf, onScale, scaleEnds, scaleTable, TABLE, type DensityScale } from './densityGl';
 import { WGS84 } from './geodesy';
 import { TILE, TILE_SCALE } from './grid';
 import { moverAt } from './moveGl';
@@ -166,11 +166,15 @@ describe('how busy a place is, as a colour', () => {
       for (let i = 1; i < TABLE; i++) expect(t[i]).toBeGreaterThanOrEqual(t[i - 1]);
     }
   });
-  it('by multiples: ten times more is the same step anywhere', () => {
-    const [lo] = scaleEnds(log);
-    const a = onScale(log, lo * 100) - onScale(log, lo * 10);
-    const b = onScale(log, lo * 1000) - onScale(log, lo * 100);
-    expect(a).toBeCloseTo(b, 6);
+  it('by multiples: ten times more is always a step, and a larger one where it is busy', () => {
+    const [lo, hi] = scaleEnds(log);
+    const at = [1, 10, 100, 1000, 10_000].map((k) => onScale(log, lo * k * 1.0001));
+    for (let i = 2; i < at.length; i++) expect(at[i] - at[i - 1]).toBeGreaterThan(at[i - 1] - at[i - 2]);
+    expect(onScale(log, midOf(log))).toBeCloseTo(0.5, 3);
+    // Room above the busiest thousandth, but never in data that is even all over.
+    expect(hi).toBeGreaterThan(log.ranks[999] * 2);
+    const even: DensityScale = { ranks: new Float32Array(1001).fill(5), kind: 'log' };
+    expect(onScale(even, 5)).toBe(1);
   });
   it('by rank: the middle place has the middle colour', () => {
     const skew: DensityScale = { ranks: Float32Array.from({ length: 1001 }, (_, i) => (i < 900 ? 1 + i / 1000 : 1e6 * (i - 890))), kind: 'rank' };

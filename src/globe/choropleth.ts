@@ -19,7 +19,7 @@ export interface ValueLook {
   time: number;
   /** Divide by nothing, by square kilometre, or by another column (people). */
   per: 'none' | 'area' | number;
-  /** Colours in even steps of the value, or by rank. */
+  /** Colours in even steps of the value, or by rank: every step of colour covers as much land. */
   scale: 'even' | 'rank';
   ramp: RampId;
   /** Stand up as blocks: kilometres of the highest; 0 lies flat. */
@@ -44,6 +44,8 @@ export interface RegionValues {
   of: Map<string, number>;
   /** The same, rising. */
   sorted: Float64Array;
+  /** How much of the land with a value lies below each of them, 0 to 1. */
+  below: Float64Array;
 }
 
 /** Each region's value. Several rows of one region (and time) are added up; a missing or empty divisor leaves the region without. */
@@ -89,11 +91,29 @@ export function regionValues(look: ValueLook, table: TableMeta | null, shapes: S
       if (d) of.set(k, v / d);
     }
   }
-  return { set, of, sorted: Float64Array.from(of.values()).sort() };
+  // Large countries fill the map and are few in a list with hundreds of islands: counted by area, the colours on the map are spread evenly.
+  const areas = new Map(regions[set]?.map((r) => [r.id, r.area]));
+  const order = [...of].sort((a, b) => a[1] - b[1]);
+  const n = order.length;
+  const sorted = Float64Array.from(order, (o) => o[1]);
+  const below = new Float64Array(n);
+  let sum = 0;
+  for (let i = 0; i < n; ) {
+    // Equal values share one colour: the middle of their run.
+    let e = i;
+    let land = 0;
+    while (e < n && sorted[e] === sorted[i]) land += Math.max(areas.get(order[e++][0]) ?? 0, 1);
+    below.fill(sum + land / 2, i, e);
+    sum += land;
+    i = e;
+  }
+  const [lo, hi] = [below[0], below[n - 1]];
+  for (let i = 0; i < n; i++) below[i] = hi > lo ? (below[i] - lo) / (hi - lo) : 1;
+  return { set, of, sorted, below };
 }
 
 /** Where a value is on the colours, 0 to 1. */
-export function shareOf(v: number, sorted: Float64Array, scale: ValueLook['scale']): number {
+export function shareOf(v: number, { sorted, below }: Pick<RegionValues, 'sorted' | 'below'>, scale: ValueLook['scale']): number {
   const n = sorted.length;
   if (n < 2) return 1;
   const lo = Math.min(sorted[0], 0);
@@ -106,10 +126,7 @@ export function shareOf(v: number, sorted: Float64Array, scale: ValueLook['scale
     if (sorted[m] < v) a = m + 1;
     else b = m;
   }
-  // Equal values share one colour: the middle of their run.
-  let e = a;
-  while (e + 1 < n && sorted[e + 1] === v) e++;
-  return (a + e) / 2 / (n - 1);
+  return below[Math.min(a, n - 1)];
 }
 
 /** Colours are drawn in this many steps, so regions of a colour go in one draw. */
@@ -131,7 +148,7 @@ export function valuesNow(s: Needs): RegionValues | null {
   const o = last?.of;
   const v = s.values;
   const w = o?.values;
-  if (o && w && o.table === s.table && o.shapes === s.shapes && o.rowsBy === s.rowsBy && (v.per !== 'area' || o.regions === s.regions) && v.source === w.source && v.column === w.column && v.time === w.time && v.per === w.per) return last!.is;
+  if (o && w && o.table === s.table && o.shapes === s.shapes && o.rowsBy === s.rowsBy && o.regions === s.regions && v.source === w.source && v.column === w.column && v.time === w.time && v.per === w.per) return last!.is;
   const is = regionValues(v, s.table, s.shapes, s.rowsBy, s.regions);
   last = { of: { values: s.values, table: s.table, shapes: s.shapes, rowsBy: s.rowsBy, regions: s.regions }, is };
   return is;

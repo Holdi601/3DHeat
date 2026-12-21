@@ -140,7 +140,7 @@
   "globe.legend.paths": "Weg je Fläche: km je km²",
   "globe.legend.quiet": "ruhig",
   "globe.legend.busiest": "am vollsten",
-  "globe.legend.stepsLog": "Die Farben gehen nach Vielfachen (logarithmisch).",
+  "globe.legend.stepsLog": "Die Farben gehen nach Vielfachen (logarithmisch), die meisten für die belebten Orte.",
   "globe.legend.stepsRank": "Die Farben gehen nach Rang: Die mittlere Farbe ist der mittlere Ort.",
   "globe.columns.ramp.traffic": "Nacht",
   "globe.heat.error.archive": "Dieses Archiv konnte nicht gelesen werden. Es sollte ein Tag mit Flugzeugspuren sein, wie er veröffentlicht wird (.tar, oder alle Teile .tar.aa, .tar.ab zusammen).",
@@ -180,12 +180,12 @@
   "globe.values.perColumn": "{name} je {other}",
   "globe.values.even": "Gleichmäßig",
   "globe.values.evenTitle": "Gleicher Farbschritt heißt gleicher Schritt im Wert",
-  "globe.values.rankTitle": "Die mittlere Farbe ist das mittlere Land: Nachbarn in der Reihenfolge sind zu unterscheiden, auch wenn eines weit vorn liegt",
+  "globe.values.rankTitle": "Länder in der Reihenfolge ihres Werts, jede Farbstufe deckt gleich viel Land: Auch wenn eines weit vorn liegt, sind die anderen zu unterscheiden",
   "globe.values.stand": "Länder",
   "globe.values.flat": "Flach",
   "globe.values.flatTitle": "Farbe auf dem Boden",
   "globe.values.raised": "Erhoben",
-  "globe.values.raisedTitle": "Blöcke so hoch wie ihr Wert: doppelter Wert, doppelte Höhe",
+  "globe.values.raisedTitle": "Blöcke so hoch wie ihr Wert: doppelter Wert, doppelte Höhe. Kleine Inseln bleiben niedriger, sonst wären sie Nadeln.",
   "globe.values.unknown": "{n, plural, one {# Name ist} other {# Namen sind}} hier kein Land und nicht gezeigt: {names}",
   "globe.values.noneKnown": "Keine der Zeilen nennt ein Land, Bundesland oder eine Provinz, die hier bekannt ist ({names}).",
   "globe.values.more": "{n} weitere",
@@ -277,5 +277,7 @@
   "globe.days.left": "Ausgelassen (doppelt geöffnet oder keine Zusammenfassung): {names}",
   "globe.days.save": "Zusammenfassung dieses Tages speichern",
   "globe.days.saveTitle": "Eine kleine Datei (wenige MB) mit dem Weg in jeder Zelle nach Höhe und den Zahlen nach Stunde, Muster und Fluggesellschaft. Hundert davon öffnen zusammen in deutlich unter einer Minute.",
-  "globe.total.cells": "{n, plural, one {# Zelle} other {# Zellen}}"
+  "globe.total.cells": "{n, plural, one {# Zelle} other {# Zellen}}",
+  "globe.total.share": "der Summe",
+  "globe.values.stepsRank": "Die Farben gehen nach Rang: Jede Farbstufe deckt gleich viel Land."
 }

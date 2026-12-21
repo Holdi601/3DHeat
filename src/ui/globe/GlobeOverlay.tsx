@@ -3,7 +3,7 @@ import { airlineName } from '../../globe/airlines';
 import { useStory } from '../../globe/storyStore';
 import { valuesNow } from '../../globe/choropleth';
 import { measured, type Measure } from '../../globe/data';
-import { scaleEnds } from '../../globe/densityGl';
+import { midOf, scaleEnds } from '../../globe/densityGl';
 import { clearArea } from '../../globe/layerActions';
 import { useGlobeLayers } from '../../globe/layerStore';
 import { rampCss } from '../../globe/ramps';
@@ -82,10 +82,11 @@ export function GlobeTotal() {
   const added = height.kind === 'count' || height.kind === 'sum';
   return (
     <div className="globe-total">
-      {data && totals && (
+      {data && totals && (plainValue || area) && (
         <>
           <div className="globe-total-of">{measureText(height, data.columns)}</div>
           {plainValue ? <div className="globe-total-value">{valueText(kept)}</div> : added && <div className="globe-total-value">{num((kept / all) * 100, 2)} %</div>}
+          {!plainValue && added && <div className="globe-total-share">{t('globe.total.share')}</div>}
           <div className="globe-total-area">{area || t('globe.total.all')}</div>
           {area && plainValue && added && all > 0 && <div className="globe-total-share">{t('globe.total.of', { share: num((kept / all) * 100, 2), total: legendNumber(all) })}</div>}
           {height.kind !== 'count' && <div className="globe-total-share">{t(cells ? 'globe.total.cells' : 'globe.total.rows', { n: totals.kept.rows })}</div>}
@@ -149,7 +150,7 @@ function PathLegend() {
   const [lo, hi] = scaleEnds({ ranks, kind: look.scale });
   const days = useGlobeLayers((s) => !!s.days);
   const words = !tracks && grid!.unitless;
-  const mid = look.scale === 'log' ? Math.sqrt(lo * hi) : ranks[Math.round((ranks.length - 1) * 0.525)];
+  const mid = midOf({ ranks, kind: look.scale });
   return (
     <div className="globe-legend">
       <div className="globe-legend-title">{tracks || days ? t('globe.legend.paths') : t(words ? 'globe.legend.gridPlain' : grid!.measured ? 'globe.legend.gridMeasured' : 'globe.legend.grid', { name })}</div>

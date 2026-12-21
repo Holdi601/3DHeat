@@ -34,10 +34,10 @@ export function storyWords(s: LayerState, source: string, credits: string[]): St
   const area = areaText(s);
   const plain = !(s.grid ? s.grid.unitless : data.unitless) || height.kind === 'count';
   return {
-    total: plain ? valueText(height.kind === 'sum' && Math.abs(kept) >= 1000 ? Math.round(kept) : kept) : `${share} %`,
+    total: plain ? valueText(height.kind === 'sum' && Math.abs(kept) >= 1000 ? Math.round(kept) : kept) : area ? `${share} %` : '',
     of: measureText(height, data.columns),
     area: area || t('globe.total.all'),
-    share: area && plain && share ? t('globe.total.of', { share, total: legendNumber(all) }) : '',
+    share: !area || !share ? '' : plain ? t('globe.total.of', { share, total: legendNumber(all) }) : t('globe.total.share'),
     percent: share,
     source: from,
   };

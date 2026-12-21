@@ -112,7 +112,7 @@ export function GlobeValueControls() {
                 { value: 'flat', label: t('globe.values.flat'), title: t('globe.values.flatTitle') },
                 { value: 'raised', label: t('globe.values.raised'), title: t('globe.values.raisedTitle') },
               ]}
-              onChange={(x) => colourBy({ raised: x === 'raised' ? 800 : 0 })}
+              onChange={(x) => colourBy({ raised: x === 'raised' ? 500 : 0 })}
             />
           </div>
           {v.raised > 0 && <Slider label={t('globe.columns.tall')} value={v.raised} min={20} max={4000} logarithmic format={(x) => `${int(x)} km`} onChange={(raised) => colourBy({ raised: Math.max(1, raised) })} />}
@@ -174,7 +174,7 @@ export function GlobeValueLegend() {
   const n = sorted.length;
   const lo = s.values.scale === 'even' ? Math.min(0, sorted[0]) : sorted[0];
   const hi = sorted[n - 1];
-  const mid = s.values.scale === 'even' ? (lo + hi) / 2 : sorted[n >> 1];
+  const mid = s.values.scale === 'even' ? (lo + hi) / 2 : sorted[Math.max(0, v.below.findIndex((x) => x >= 0.5))];
   return (
     <div className="globe-legend">
       <div className="globe-legend-title">{text}</div>
@@ -187,7 +187,7 @@ export function GlobeValueLegend() {
         </div>
       </div>
       <div className="globe-total-share">
-        {t(s.values.scale === 'even' ? 'globe.legend.stepsEven' : 'globe.legend.stepsRank')} {t('globe.values.without', { n })}
+        {t(s.values.scale === 'even' ? 'globe.legend.stepsEven' : 'globe.values.stepsRank')} {t('globe.values.without', { n })}
       </div>
     </div>
   );

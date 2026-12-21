@@ -43,7 +43,12 @@ describe('countries by value', () => {
   });
 
   it('gives colours by rank or evenly, equal values one colour', () => {
-    const s = Float64Array.of(1, 2, 2, 1000);
+    const rows = (areas: number[]) => regionValues({ ...VALUE_LOOK, source: 'rows' }, null, null, { set: 'countries', ids: ['A', 'B', 'C', 'D'], tallies: [2, 1000, 1, 2].map((sum) => ({ rows: 1, valued: 1, sum, min: sum, max: sum })), none: emptyTally(), measure: { kind: 'sum', column: 0 } }, { countries: ['A', 'B', 'C', 'D'].map((id, i) => ({ id, area: areas[i] }) as RegionInfo) })!;
+    const s = rows([1e9, 1e9, 1e9, 1e9]);
+    expect([...s.sorted]).toEqual([1, 2, 2, 1000]);
+    // A hundred islets do not push the large ones into one colour: what counts is how much land each step covers.
+    const land = rows([4e12, 4e12, 1e6, 4e12]);
+    expect(shareOf(2, land, 'rank')).toBeCloseTo(4 / 10, 2);
     expect(shareOf(1, s, 'rank')).toBe(0);
     expect(shareOf(2, s, 'rank')).toBeCloseTo(0.5);
     expect(shareOf(1000, s, 'rank')).toBe(1);

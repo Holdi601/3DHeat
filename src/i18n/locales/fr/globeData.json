@@ -140,7 +140,7 @@
   "globe.legend.paths": "Path per area: km per km²",
   "globe.legend.quiet": "quiet",
   "globe.legend.busiest": "busiest",
-  "globe.legend.stepsLog": "Colours go by multiples (logarithmic).",
+  "globe.legend.stepsLog": "Colours go by multiples (logarithmic), with more of them for the busy places.",
   "globe.legend.stepsRank": "Colours go by rank: the middle colour is the middle place.",
   "globe.columns.ramp.traffic": "Night",
   "globe.heat.error.archive": "This archive could not be read. It should be a day of aircraft traces as published (.tar, or all its parts .tar.aa, .tar.ab together).",
@@ -180,12 +180,12 @@
   "globe.values.perColumn": "{name} per {other}",
   "globe.values.even": "Even",
   "globe.values.evenTitle": "The same step of colour is the same step of the value",
-  "globe.values.rankTitle": "The middle colour is the middle country: neighbours in the order are told apart even when one is far ahead",
+  "globe.values.rankTitle": "Countries in the order of their value, every step of colour covering as much land: even one far ahead leaves the others apart",
   "globe.values.stand": "Countries",
   "globe.values.flat": "Flat",
   "globe.values.flatTitle": "Coloured on the ground",
   "globe.values.raised": "Raised",
-  "globe.values.raisedTitle": "Blocks as high as their value: twice the value is twice the height",
+  "globe.values.raisedTitle": "Blocks as high as their value: twice the value is twice the height. Small islands stay lower, or they would be needles.",
   "globe.values.unknown": "{n, plural, one {# name is} other {# names are}} no country here and not shown: {names}",
   "globe.values.noneKnown": "None of the rows names a country, state or province known here ({names}).",
   "globe.values.more": "{n} more",
@@ -277,5 +277,7 @@
   "globe.days.left": "Left out (opened twice, or no summary): {names}",
   "globe.days.save": "Save a summary of this day",
   "globe.days.saveTitle": "A small file (a few MB) with the path in every cell by height, and the counts by hour, type and airline. A hundred of them open together in well under a minute.",
-  "globe.total.cells": "{n, plural, one {# cell} other {# cells}}"
+  "globe.total.cells": "{n, plural, one {# cell} other {# cells}}",
+  "globe.total.share": "of the total",
+  "globe.values.stepsRank": "Colours go by rank: every step of colour covers as much land."
 }

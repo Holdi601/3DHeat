@@ -436,7 +436,7 @@ export class GlobeLayers {
     const list: FillDraw[] = [];
     for (const [r, n] of v.of) {
       const region = at.get(r);
-      if (region !== undefined) list.push({ region, colour: [...valueColour(shareOf(n, v.sorted, look.scale), look.ramp), look.opacity], height: blockHeight(n, v.sorted, look.raised) });
+      if (region !== undefined) list.push({ region, colour: [...valueColour(shareOf(n, v, look.scale), look.ramp), look.opacity], height: blockHeight(n, v.sorted, look.raised) });
     }
     list.sort((a, b) => a.colour[0] - b.colour[0] || a.colour[1] - b.colour[1]);
     this.coloured = { of: key, list };
