@@ -1884,7 +1884,7 @@ export class NativeRenderer implements Renderer {
   /** One slice of a mesh (`viewport_mesh`: id, vertices, total bytes, offset, then the bytes). */
   private sendMesh(u: { mesh: FigureMesh; at: number }): boolean {
     const d = u.mesh.data;
-    const room = this.meshBudget - this.meshBytes;
+    const room = u.mesh.whole ? d.byteLength : this.meshBudget - this.meshBytes;
     // Not while the shared memory has more on its way than a few frames' worth (`rawBodies.ts`).
     if (room <= 0 || this.raw.inFlight > MESH_IN_FLIGHT) return false;
     // Whole vertices, so the viewport's see-through test reads each one once.
@@ -1915,9 +1915,8 @@ export class NativeRenderer implements Renderer {
       if (this.meshBytes >= this.meshBudget) return;
       this.sendMesh(u);
     }
-    if (starting) return;
     while (this.meshBytes < this.meshBudget) {
-      const mesh = nextToUpload();
+      const mesh = nextToUpload(starting);
       if (!mesh) return;
       this.meshFor(mesh, false);
     }

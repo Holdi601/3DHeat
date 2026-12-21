@@ -6,7 +6,7 @@
  * `probe-vehicle-heat.mjs`.
  *
  *   node tools/probe-vehicle-session.mjs --exe <3dheat-app.exe> --match <file> --many <folder> [--vehicle <id>]
- *        [--seconds 8] [--steps play,pause,host,many] [--out <folder>] [--port 5391] [--strict]
+ *        [--seconds 8] [--steps play,pause,host,packs,many] [--packs warthunder,wows] [--out <folder>] [--port 5391] [--strict]
  *
  * The app's page has to be a development build (`npx vite build --mode development` into `web/` beside the exe): the
  * probe drives it through its hooks. The recordings stay local. Hidden window; hold the GPU lock (agent rules).
@@ -283,46 +283,141 @@ try {
     await tab('vehicle');
     await openHits();
   }
-  if (STEPS.has('host')) {
+  const step = async (name, run) => {
+    if (!STEPS.has(name)) return;
+    await run().catch((e) => {
+      failed++;
+      log(`step ${name} stopped: ${String(e?.message ?? e).slice(0, 400)}`);
+    });
+  };
+  /** The app's own session, a member of it in a browser (the page the app's server hands out); null when it is not up. */
+  const joinMember = async () => {
     const up = await page.waitForFunction(() => globalThis.__heat3dSession.store.getState().state === 'joined' && globalThis.__heat3dSession.store.getState().role === 'host', null, { timeout: 60_000 }).then(() => true, () => false);
     log(`the app's own session: ${up ? 'joined as its host' : 'NOT up'}`);
-    if (up) {
-      await page.evaluate(() => globalThis.__heat3dSession.client.invite('viewer', 5, 3_600_000, 'probe'));
-      const token = await (await page.waitForFunction(() => globalThis.__heat3dSession.store.getState().lastInvite?.token, null, { timeout: 20_000 })).jsonValue();
-      member = await chromium.launch({ channel: 'chromium', args: ['--ignore-gpu-blocklist', '--renderer-process-limit=2', '--num-raster-threads=2'] });
-      const mp = await (await member.newContext({ viewport: { width: 1000, height: 700 }, ignoreHTTPSErrors: true })).newPage();
-      await mp.goto(`https://127.0.0.1:${PORT}/#invite=${token}`, { waitUntil: 'commit', timeout: 60_000 });
-      await mp.waitForFunction(() => !!window.__heat3dSession?.client?.engine, null, { timeout: 180_000 });
-      await mp.fill('.session-join input[autocomplete="nickname"]', 'Member').catch(() => {});
-      await mp.locator('.session-join button[type="submit"]').click();
-      await mp.waitForFunction(() => window.__heat3dSession.store.getState().state === 'joined', null, { timeout: 60_000 });
-      log('a member joined');
-      await measure('hosting, member just joined');
-      // What the member is offered it takes, as the friend did.
-      const said = await mp.evaluate(async () => {
-        const out = [];
-        for (let k = 0; k < 20; k++) {
-          for (const b of document.querySelectorAll('button')) if (/^(yes|download|load|get|ja)\b/i.test(b.textContent.trim()) && b.offsetParent && !b.disabled && !b.dataset.probed) {
-            b.dataset.probed = '1';
-            out.push(b.textContent.trim().slice(0, 40));
-            b.click();
-          }
-          await new Promise((r) => setTimeout(r, 500));
-        }
-        return out;
-      });
-      log(`the member pressed: ${said.join(' | ') || 'nothing offered'}`);
-      await measure('hosting, member downloading (a)');
-      await measure('hosting, member downloading (b)');
-      await measure('hosting, filter dragged', dragging);
-      const look = await mp.evaluate(() => ({ tab: document.querySelector('[role=tab][aria-selected=true]')?.textContent ?? '', text: document.body.innerText.slice(0, 200).replace(/\s+/g, ' ') }));
-      log(`the member sees: ${JSON.stringify(look)}`);
-      await mp.screenshot({ path: path.join(OUT, 'member.png') }).catch(() => {});
-      await member.close();
-      member = null;
+    if (!up) return null;
+    await page.evaluate(() => globalThis.__heat3dSession.client.invite('viewer', 5, 3_600_000, 'probe'));
+    const token = await (await page.waitForFunction(() => globalThis.__heat3dSession.store.getState().lastInvite?.token, null, { timeout: 20_000 })).jsonValue();
+    member = await chromium.launch({ channel: 'chromium', args: ['--ignore-gpu-blocklist', '--renderer-process-limit=2', '--num-raster-threads=2'] });
+    const mp = await (await member.newContext({ viewport: { width: 1000, height: 700 }, ignoreHTTPSErrors: true })).newPage();
+    // The app's server speaks HTTPS to everybody but its own window.
+    const at = (await page.evaluate(() => globalThis.__heat3dSession.client.serverUrl())).replace(/^(http|ws):/, 'https:');
+    await mp.goto(`${at.replace(/\/ws$/, '').replace(/\/$/, '')}/#invite=${token}`, { waitUntil: 'commit', timeout: 60_000 });
+    await mp.waitForFunction(() => !!window.__heat3dSession?.client?.engine, null, { timeout: 180_000 });
+    await mp.evaluate((invite) => window.__heat3dSession.client.join({ url: window.location.origin, name: 'Member', password: '', invite }), token);
+    for (let k = 0; k < 60; k++) {
+      const st = await mp.evaluate(() => window.__heat3dSession.store.getState().state);
+      if (st === 'joined') break;
+      // In the waiting room: the host lets it in.
+      await page.evaluate(() => { const s = globalThis.__heat3dSession; for (const w of s.store.getState().waiting ?? []) s.client.admin('admit', w.id); });
+      if (k === 59) throw new Error(`the member did not get in: ${JSON.stringify(await mp.evaluate(() => { const s = window.__heat3dSession.store.getState(); return [s.state, s.error, window.location.href.slice(0, 40)]; }))}`);
+      await sleep(500);
     }
-  }
-  if (STEPS.has('many')) {
+    log('a member joined');
+    return mp;
+  };
+  await step('host', async () => {
+    const mp = await joinMember();
+    if (!mp) return;
+    await measure('hosting, member just joined');
+    // What the member is offered it takes, as the friend did.
+    const said = await mp.evaluate(async () => {
+      const out = [];
+      for (let k = 0; k < 20; k++) {
+        for (const b of document.querySelectorAll('button')) if (/^(yes|download|load|get|ja)\b/i.test(b.textContent.trim()) && b.offsetParent && !b.disabled && !b.dataset.probed) {
+          b.dataset.probed = '1';
+          out.push(b.textContent.trim().slice(0, 40));
+          b.click();
+        }
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      return out;
+    });
+    log(`the member pressed: ${said.join(' | ') || 'nothing offered'}`);
+    await measure('hosting, member downloading (a)');
+    await measure('hosting, member downloading (b)');
+    await measure('hosting, filter dragged', dragging);
+    const look = await mp.evaluate(() => ({ tab: document.querySelector('[role=tab][aria-selected=true]')?.textContent ?? '', text: document.body.innerText.slice(0, 200).replace(/\s+/g, ' ') }));
+    log(`the member sees: ${JSON.stringify(look)}`);
+    await mp.screenshot({ path: path.join(OUT, 'member.png') }).catch(() => {});
+    await member.close();
+    member = null;
+  });
+  // The host shares whole model packs (`--packs`, by game) with the member, who fetches every file of them: read,
+  // hashed and sent by the app while it plays.
+  await step('packs', async () => {
+    const mp = await joinMember();
+    if (!mp) return;
+    const frames = (secs) => mp.evaluate(async (secs) => {
+      const dts = [], t0 = performance.now();
+      for (let last = t0; performance.now() - t0 < secs * 1000;) {
+        await new Promise((r) => requestAnimationFrame(r));
+        dts.push(performance.now() - last);
+        last = performance.now();
+      }
+      dts.sort((a, b) => a - b);
+      return [dts[dts.length >> 1], dts[Math.floor(dts.length * 0.99)], dts[dts.length - 1]].map((x) => x.toFixed(1)).join('/');
+    }, secs);
+    const share = page.evaluate(async (games) => {
+      const c = globalThis.__heat3dSession.client, at = new URL(c.serverUrl(), location.href).origin, out = [];
+      const call = async (body) => {
+        const r = await fetch(`${at}/__heat3d/share`, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${c.hostToken()}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
+        return r.ok ? r.json() : { error: `${r.status} ${await r.text()}` };
+      };
+      const items = (await call())?.items ?? [];
+      out.push(`${items.length} items on offer`);
+      for (const g of games) {
+        const it = items.find((i) => i.kind === 'model-pack' && i.game === g);
+        const t0 = performance.now();
+        const r = it ? await call({ path: it.path, rights: true, allow_extracted: true, confidential_ok: false }) : { error: 'no such pack' };
+        out.push(`${g}: ${r.item ? `${r.item.files} files, ${(r.item.size / 1e9).toFixed(2)} GB, read and hashed in ${((performance.now() - t0) / 1000).toFixed(1)} s` : r.error}`);
+        globalThis.__shared = out;
+      }
+      // As the host's window does after Allow all: its list read again, the room following it.
+      await globalThis.__heat3dSession.room?.useShareIndex?.setState?.({ index: await call(), at: Date.now() });
+      return out;
+    }, arg('packs', 'warthunder,wows').split(','));
+    await measure('hosting, whole packs read and hashed for the share');
+    await measure('hosting, whole packs read and hashed for the share (b)');
+    log(`shared: ${(await share).join(' | ')}`);
+    const [ok, no] = [/^(yes|download|load|get|ja)\b/i, /^(no|not now|nein)\b/i];
+    const said = await mp.evaluate(async ([y]) => {
+      const out = [];
+      for (let k = 0; k < 10; k++) {
+        for (const b of document.querySelectorAll('button')) if (new RegExp(y, 'i').test(b.textContent.trim()) && b.offsetParent && !b.disabled && !b.dataset.probed) (b.dataset.probed = '1'), out.push(b.textContent.trim().slice(0, 40)), b.click();
+        await new Promise((r) => setTimeout(r, 300));
+      }
+      return out;
+    }, [ok.source, no.source]);
+    log(`the member pressed: ${said.join(' | ') || 'nothing offered'}`);
+    // Every file of the packs asked for, six at a time as a browser does, on top of what the member's page fetches itself.
+    await mp.evaluate(async () => {
+      const auth = { Authorization: `Bearer ${window.__heat3dSession.client.token()}` };
+      const got = (window.__got = { files: 0, bytes: 0, failed: 0, stop: false });
+      const { items } = await (await fetch('/api/shared', { headers: auth })).json();
+      const list = [];
+      for (const i of items) if (i.kind === 'model-pack') list.push(...(await (await fetch(`/a/${i.manifest}`, { headers: auth })).json()).files.map((f) => f.hash));
+      const next = async () => {
+        for (let h; !got.stop && (h = list.shift());) {
+          const r = await fetch(`/a/${h}`, { headers: auth }).then((r) => (r.ok ? r.arrayBuffer() : null), () => null);
+          if (r) (got.files++, (got.bytes += r.byteLength));
+          else got.failed++;
+        }
+      };
+      for (let k = 0; k < 6; k++) void next();
+    });
+    for (const k of ['a', 'b', 'c']) {
+      const was = await mp.evaluate(() => window.__got.bytes);
+      let theirs = '';
+      await measure(`hosting, member fetching whole packs (${k})`, async () => (theirs = await frames(SECONDS - 1)));
+      const got = await mp.evaluate(() => ({ ...window.__got }));
+      log(`   the member's own frames ${theirs} ms; it has ${got.files} files, ${(got.bytes / 1e9).toFixed(2)} GB (${((got.bytes - was) / 1e6 / SECONDS).toFixed(0)} MB/s), ${got.failed} failed`);
+    }
+    await measure('hosting, member fetching whole packs, filter dragged', dragging);
+    await mp.evaluate(() => (window.__got.stop = true));
+    await member.close();
+    member = null;
+  });
+  await step('many', async () => {
     await tab('match');
     await load(many);
     await sleep(15_000);
@@ -335,7 +430,7 @@ try {
     await measure(`${many.length} matches paused, hit analysis`);
     await playing(true);
     await measure(`${many.length} matches playing, filter dragged`, dragging);
-  }
+  });
   writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(rows, null, 1));
 } catch (e) {
   console.log(`STOPPED: ${String(e?.stack ?? e).slice(0, 1200)}`);

@@ -17,7 +17,7 @@ import { useEngine } from '../EngineContext';
 import { flyTo } from '../replay/replayView';
 import { unitsPerMetre } from '../replay/replayData';
 import type { Dataset } from '../../state/types';
-import { legendStops, useHitMass, vehicleName } from '../../vehicle/mass/client';
+import { legendStops, useHitMass, usePanelHits, vehicleName } from '../../vehicle/mass/client';
 import { usePersonHits } from '../../person/client';
 import { HeatLegendView } from './HeatLegend';
 import { PersonBodyView } from './PersonBodyView';
@@ -44,7 +44,7 @@ export function VehicleOverlay() {
 
 /** Over the view in the hit analysis: the vehicle, its hits and the plates' colour key. */
 function HitMassHud() {
-  const m = useHitMass();
+  const m = usePanelHits();
   const scheme = useStore((s) => s.heat.scheme.positive);
   const r = m.result;
   if (!m.vehicle || !r) return null;

@@ -10,6 +10,7 @@
  */
 
 import { create } from 'zustand';
+import { useShallow } from 'zustand/react/shallow';
 import { catalogItem } from '../../figures/unitcatalog';
 import { cleanName, family, nameKey } from '../../figures/vehiclenames';
 import { call, coreEndpoint, inNativeApp } from '../../data/native/core';
@@ -132,6 +133,16 @@ export const useHitMass = create<HitMassState>((set) => ({
   heatLegend: null,
   set: (p) => set(p),
 }));
+
+/** The state the panels are drawn from: without what only the view shows, so a new heat or new marks draw no panel. */
+export function usePanelHits(): Omit<HitMassState, 'heatMesh' | 'drawn' | 'colours'> {
+  return useHitMass(
+    useShallow((s) => {
+      const { heatMesh: _mesh, drawn: _drawn, colours: _colours, ...rest } = s;
+      return rest;
+    }),
+  );
+}
 
 if (import.meta.env.DEV) (globalThis as { __hitMass?: typeof useHitMass }).__hitMass = useHitMass;
 
@@ -390,9 +401,10 @@ export async function refreshView(): Promise<void> {
       heat: heatAsk(st, draft),
     });
     const now = useHitMass.getState();
+    const view = ++views;
     // The heat goes on the GPU a slice a frame; shown with its legend once all of it is there, the last one until then.
     if (r.heat) {
-      const mesh = newMesh(r.heat.mesh, r.heat.count);
+      const mesh = newMesh(r.heat.mesh, r.heat.count, undefined, draft);
       const legend = r.heat.legend;
       const mine = ++heatGen;
       // A newer one asked for does not hold this one back: the heat follows a slider step by step.
@@ -400,21 +412,24 @@ export async function refreshView(): Promise<void> {
       uploading = new Promise((done) => makeResident([mesh], () => {
         if (mine > heatShown) {
           heatShown = mine;
-          useHitMass.getState().set({ heatMesh: mesh, heatLegend: legend });
+          // Under a hand the numbers and marks come with the heat they belong to, in one step: the panel is drawn once.
+          useHitMass.getState().set({ heatMesh: mesh, heatLegend: legend, ...(draft && view === views ? { drawn: drawnMarks(r, now.markBy), result: draftResult(r), error: null } : {}) });
         }
         done();
       }));
-      // One heat on its way to the GPU while the next is worked out, not more: they would queue up behind the hand.
-      if (draft) await Promise.race([before, new Promise((res) => setTimeout(res, 500))]);
+      if (draft) {
+        // One heat on its way to the GPU while the next is worked out, not more: they would queue up behind the hand.
+        await Promise.race([before, new Promise((res) => setTimeout(res, 500))]);
+        return;
+      }
     } else if (now.layer !== 'heat' || !now.platesKey) {
       heatShown = ++heatGen;
       if (now.heatMesh) useHitMass.getState().set({ heatMesh: null, heatLegend: null });
     }
     // The view's new colours and marks this frame, the panel's numbers and charts the next: two short frames, not one long.
-    useHitMass.getState().set({ drawn: drawnMarks(r, now.markBy), ...(draft && r.heat ? {} : { colours: plateRgb(r, now.compare ? 'diff' : r.metric) }), error: null, ...(now.metricAuto && !now.compare && r.metric !== now.metric ? { metric: r.metric } : {}) });
+    useHitMass.getState().set({ drawn: drawnMarks(r, now.markBy), colours: plateRgb(r, now.compare ? 'diff' : r.metric), error: null, ...(now.metricAuto && !now.compare && r.metric !== now.metric ? { metric: r.metric } : {}) });
     await new Promise((res) => requestAnimationFrame(() => setTimeout(res, 0)));
-    const last = useHitMass.getState().result;
-    useHitMass.getState().set({ result: draft && last && last.key === r.key ? { ...r, charts: last.charts, top: last.top, spans: last.spans, calibres: last.calibres, ...(r.heat ? { stats: last.stats, colours: last.colours, compare: last.compare } : {}) } : r });
+    useHitMass.getState().set({ result: draft ? draftResult(r) : r });
     if (!draft) for (const cb of viewListeners) cb();
   } catch (e) {
     useHitMass.getState().set({ error: (e as Error).message });
@@ -427,6 +442,15 @@ export async function refreshView(): Promise<void> {
   }
 }
 
+/** A draft's answer with what a draft leaves out (charts, spans, plate numbers) kept from the last whole one. */
+function draftResult(r: ViewResult): ViewResult {
+  const last = useHitMass.getState().result;
+  if (!last || last.key !== r.key) return r;
+  return { ...r, charts: last.charts, top: last.top, spans: last.spans, calibres: last.calibres, ...(r.heat ? { stats: last.stats, colours: last.colours, compare: last.compare } : {}) };
+}
+
+/** Answers come so far: a draft's numbers that reach the page after a newer answer are not shown. */
+let views = 0;
 /** The heat mesh asked last: an older one that reaches the GPU later is not shown. */
 let heatGen = 0;
 /** The newest of them shown (or let go). */
@@ -434,7 +458,7 @@ let heatShown = 0;
 /** The heat mesh last sent on its way to the GPU: done once it is there. */
 let uploading: Promise<void> = Promise.resolve();
 /** The triangles the heat's surface is cut to while a slider is held. */
-const DRAFT_TRIANGLES = 14_000;
+const DRAFT_TRIANGLES = 10_000;
 let holding = false;
 /** A filter slider taken (true) or let go: held, the view follows with less worked out; let go, all of it is. */
 export function holdFilter(on: boolean): void {

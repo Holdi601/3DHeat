@@ -24,7 +24,7 @@ import { expandContainerFiles } from '../../data/container';
 import { formatBytes } from '../../data/memory';
 import { platesHere } from '../../vehicle/plates';
 import { il2PartLabel } from '../../vehicle/il2parts';
-import { cancelHits, editedFilter, fileOfHit, heatRadiusOf, hitFilesOf, holdFilter, legendStops, loadedHitFiles, loadHits, metaOf, NO_DATA_CSS, patchFilter, patchHits, RESULT_COLOURS, showHit, startCompareSets, stopCompareSets, useHitMass, vehicleName } from '../../vehicle/mass/client';
+import { cancelHits, editedFilter, fileOfHit, heatRadiusOf, hitFilesOf, holdFilter, legendStops, loadedHitFiles, loadHits, metaOf, NO_DATA_CSS, patchFilter, patchHits, RESULT_COLOURS, showHit, startCompareSets, stopCompareSets, useHitMass, usePanelHits, vehicleName } from '../../vehicle/mass/client';
 import { HEAT_VALUES } from '../../vehicle/mass/heat';
 import { useSharedHits } from '../../vehicle/mass/sessionHits';
 import { HeatLegendView } from './HeatLegend';
@@ -129,7 +129,7 @@ const METRICS: PlateMetric[] = ['rate', 'density', 'lethal', 'fire', 'crew', 'am
 const FIELDS_ON_AXES: BinField[] = ['angle', 'speed', 'distance', 'descent', 'effMm', 'calibre'];
 
 export function HitMassPanel({ engine }: { engine?: Engine | null }) {
-  const s = useHitMass();
+  const s = usePanelHits();
   const filePick = useRef<HTMLInputElement>(null);
   const folderPick = useRef<HTMLInputElement>(null);
   const [pose, setPose] = useState(true);

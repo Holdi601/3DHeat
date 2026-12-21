@@ -78,6 +78,12 @@ export interface FigureMesh {
    * rows (`mounts.ts`) in one draw of the whole mesh.
    */
   readonly guns?: boolean;
+  /**
+   * Sent to the GPU in one go, ahead of the meshes waiting, whatever a frame may send (`residency.ts`): a mesh of a few
+   * megabytes at most that follows a hand (the heat under a dragged filter). In slices each takes its own turn, and the
+   * native viewport's shared memory a round trip a slice.
+   */
+  readonly whole?: boolean;
 }
 
 /** Where a turret's vertex keeps the gun it is: minus one minus its key (`mountKeys` in mounts.ts); 0: none. Darts have their shape there (over 0), persons their leg (`personRig.ts`). */
@@ -195,8 +201,8 @@ export function adoptMesh(t: Template, data: Float32Array, count: number, parts?
 }
 
 /** A mesh made elsewhere and drawn as it is (a race car's level of detail, `race/carDraws.ts`), with its atlas if any. */
-export function newMesh(data: Float32Array, count: number, skin?: SkinRef): FigureMesh {
-  return { id: nextId++, data, count, ...(skin ? { skin } : {}) };
+export function newMesh(data: Float32Array, count: number, skin?: SkinRef, whole = false): FigureMesh {
+  return { id: nextId++, data, count, ...(skin ? { skin } : {}), ...(whole ? { whole } : {}) };
 }
 
 /** Where a mesh vertex keeps its edge code (`markEdges`), the third of the three spare floats. */

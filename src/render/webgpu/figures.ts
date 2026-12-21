@@ -279,7 +279,7 @@ export class GpuFigures {
   /** Writes what this frame's budget allows of an upload; the mesh once it is whole, else null. */
   private write(u: MeshUpload): MeshGpu | null {
     const d = u.mesh.data;
-    const room = this.budget - this.uploadedBytes;
+    const room = u.mesh.whole ? d.byteLength : this.budget - this.uploadedBytes;
     if (room <= 0) return null;
     // Whole vertices, so the see-through test reads each one once.
     const V = MESH_STRIDE * 4;
@@ -317,9 +317,8 @@ export class GpuFigures {
       if (this.uploadedBytes >= this.budget) return;
       this.write(u);
     }
-    if (starting) return;
     while (this.uploadedBytes < this.budget) {
-      const mesh = nextToUpload();
+      const mesh = nextToUpload(starting);
       if (!mesh) return;
       this.meshFor(mesh);
     }

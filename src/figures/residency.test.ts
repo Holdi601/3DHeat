@@ -52,6 +52,18 @@ describe("mesh residency", () => {
     expect(nextToUpload()).toBe(a);
   });
 
+  it("puts a mesh sent in one go ahead of the others, also while playback starts", () => {
+    setMeshUploader(true);
+    const a = mesh(21);
+    const heat = { ...mesh(22), whole: true };
+    makeResident([a]);
+    makeResident([heat]);
+    expect(nextToUpload(true)).toBe(heat);
+    expect(nextToUpload(true)).toBeUndefined();
+    expect(uploadsWaiting()).toBe(1);
+    expect(nextToUpload()).toBe(a);
+  });
+
   it("holds pack work through the start of playback, and lets it go on pausing", () => {
     const t = 1_000_000;
     let ran = 0;

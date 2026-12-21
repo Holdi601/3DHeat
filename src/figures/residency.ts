@@ -43,16 +43,21 @@ export function makeResident(meshes: FigureMesh[], done?: () => void): void {
   for (const m of meshes) {
     if (resident.has(m.id) || queued.has(m.id)) continue;
     queued.add(m.id);
-    queue.push(m);
+    if (m.whole) queue.unshift(m);
+    else queue.push(m);
   }
   if (!done) return;
   if (meshes.every((m) => resident.has(m.id))) done();
   else waits.push({ meshes, done });
 }
 
-/** The next mesh asked for ahead of drawing, for the uploader (it says `markResident` once it is there). */
-export function nextToUpload(): FigureMesh | undefined {
+/**
+ * The next mesh asked for ahead of drawing, for the uploader (it says `markResident` once it is there). `onlyWhole`:
+ * only one sent in one go (`FigureMesh.whole`), while playback starts and the others wait.
+ */
+export function nextToUpload(onlyWhole = false): FigureMesh | undefined {
   for (;;) {
+    if (onlyWhole && !queue[0]?.whole) return undefined;
     const m = queue.shift();
     if (!m) return undefined;
     queued.delete(m.id);
