@@ -5,8 +5,9 @@
  * rating by key, converting replays with a stand-in converter (one fails, one
  * needs Oodle), the maps tab (new maps, extract all), search, the list, the
  * Type filter and the view by map and mode (files with old and new names the
- * same, a whole group opened with one click, English and German), and Open in
- * 3DHeat loading a match into the viewer.
+ * same, a whole group opened with one click, English and German), the new
+ * layout's table and tree at three sizes in both languages, and Open in 3DHeat
+ * loading a match into the viewer.
  *
  *   node tools/smoke-library.mjs
  *
@@ -204,6 +205,45 @@ try {
   await page.evaluate(() => localStorage.setItem('heat3d.language', 'en'));
   await page.reload({ waitUntil: 'domcontentloaded' });
   await until('back in English', async () => (await cards()) > 0, 120_000);
+
+  // ---------------------------------------------------------- the new layout's table
+  const docked = await page.context().newPage();
+  docked.on('pageerror', (e) => errors.push(String(e)));
+  for (const lang of ['en', 'de']) {
+    await docked.goto(`${APP}?layout=docks`, { timeout: 300_000, waitUntil: 'domcontentloaded' });
+    await docked.evaluate((l) => {
+      localStorage.setItem('heat3d.language', l);
+      localStorage.removeItem('heat3d.library');
+    }, lang);
+    await docked.reload({ waitUntil: 'domcontentloaded' });
+    await docked.locator('.app').first().waitFor({ timeout: 120_000 });
+    await docked.evaluate(async () => (await import('/src/library/store.ts')).useLibrary.getState().setOpen(true));
+    await until(`the table shows its matches (${lang})`, async () => (await docked.getByTestId('lib-line-mode').count()) > 0 && (await docked.locator('.lib-trow:not(.wait)').count()) > 0, 60_000);
+    for (const width of [1366, 1600, 2560]) {
+      await docked.setViewportSize({ width, height: width === 1366 ? 768 : width === 1600 ? 900 : 1440 });
+      await wait(500);
+      const out = await docked.evaluate(() => {
+        const wide = innerWidth + 1;
+        const stick = [...document.querySelectorAll('.lib-table *, .lib-tree *')].filter((e) => e.getBoundingClientRect().right > wide).map((e) => e.className);
+        const cut = [...document.querySelectorAll('.lib-table-head > button')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent);
+        return [...stick, ...cut];
+      });
+      check(`table ${width} ${lang}: nothing sticks out or is cut`, out.length === 0, out.slice(0, 4).join(', '));
+      await docked.screenshot({ path: join(SHOTS, `20-table-${width}-${lang}.png`) });
+    }
+    const moments = await docked.locator('.lib-trow .c-moments').allInnerTexts();
+    check(`moments are counts or empty, never a file size (${lang})`, moments.every((m) => /^[\d.,\s]*$/.test(m)), moments.slice(0, 3).join(' | '));
+    if (lang === 'de') continue;
+    // One map picked: its count, a word on mixed modes, the other maps' boxes off, their links on.
+    const box = docked.locator('.lib-tree input[type=checkbox]:not(:disabled), .lib-line input[type=checkbox]:not(:disabled)').first();
+    await box.click();
+    await until('picking a map says how many', async () => /^\d+ picked/.test((await docked.getByTestId('lib-picked').innerText()).trim()));
+    check("other maps' boxes are off", (await docked.locator('.lib-line input[type=checkbox]:disabled, .lib-tree input[type=checkbox]:disabled').count()) > 0);
+    check("other maps' links still work", (await docked.locator('.lib-line .lib-link:disabled').count()) === 0);
+    await docked.screenshot({ path: join(SHOTS, '21-table-picked.png') });
+  }
+  await docked.evaluate(() => localStorage.setItem('heat3d.language', 'en'));
+  await docked.close();
 
   // ---------------------------------------------------------- open in 3DHeat
   await page.locator('.lib-search').fill('match_000');

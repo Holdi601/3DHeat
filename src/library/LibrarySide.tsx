@@ -243,7 +243,8 @@ function Collections() {
   );
 }
 
-export function LibrarySide() {
+/** `folded`: the tree above it has the maps, modes and types (LibraryTree.tsx), so the filters start closed. */
+export function LibrarySide({ folded = false }: { folded?: boolean }) {
   useLang();
   const facets = useLibrary((s) => s.facets);
   const filter = useLibrary((s) => s.filter);
@@ -269,12 +270,12 @@ export function LibrarySide() {
           </div>
         )}
         <RatingFilter />
-        <Facet dim="game" title={t('library.facet.game')} open max={10} />
-        <Facet dim="map" title={t('library.facet.map')} open />
-        <Facet dim="mode" title={t('library.facet.mode')} open />
-        <Facet dim="type" title={t('library.facet.type')} open />
-        <Facet dim="kind" title={t('library.facet.kind')} open />
-        <Facet dim="conv" title={t('library.facet.conv')} open />
+        <Facet dim="game" title={t('library.facet.game')} open={!folded} max={10} />
+        <Facet dim="map" title={t('library.facet.map')} open={!folded} />
+        <Facet dim="mode" title={t('library.facet.mode')} open={!folded} />
+        <Facet dim="type" title={t('library.facet.type')} open={!folded} />
+        <Facet dim="kind" title={t('library.facet.kind')} open={!folded} />
+        <Facet dim="conv" title={t('library.facet.conv')} open={!folded} />
         <Facet dim="outcome" title={t('library.facet.outcome')} />
         <Facet dim="event" title={t('library.facet.event')} />
         <Facet dim="team" title={t('library.facet.team')} />

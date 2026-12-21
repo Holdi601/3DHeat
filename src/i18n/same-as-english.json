@@ -129,6 +129,7 @@
     "library.queue.pause",
     "library.root.offline",
     "library.sort.name",
+    "library.table.match",
     "live.title",
     "maneuver.kind.crank",
     "maneuver.kind.drag",

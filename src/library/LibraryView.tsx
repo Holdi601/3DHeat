@@ -26,6 +26,8 @@ import { editTargets, LibraryInspector } from './LibraryInspector';
 import { LibraryDupes, LibraryMaps, LibrarySettings } from './LibraryMaps';
 import { convertItems, LibraryQueue } from './LibraryQueue';
 import { LibrarySide } from './LibrarySide';
+import { LibraryTable } from './LibraryTable';
+import { LibraryTree } from './LibraryTree';
 import { openFromAddress, openItems, type OpenHow } from './open';
 import { allIds, itemAt, refreshAll, refreshSide, startPolling, targets, useLibrary, type LibView } from './store';
 import './library.css';
@@ -191,6 +193,7 @@ function TopBar({ docked }: { docked: boolean }) {
   const n = selected.size || (focus !== null ? 1 : 0);
   // Before the first folder there is nothing to search, sort, convert or open: the welcome's one button is the way on.
   const empty = status !== null && status.roots === 0;
+  const table = docked && layout === 'groups';
   const tabs: LibView[] = ['items', 'maps', 'dupes', 'settings'];
   const jobs = status?.jobs;
   const open = (how: OpenHow) => void openItems(targets(), how);
@@ -216,16 +219,17 @@ function TopBar({ docked }: { docked: boolean }) {
       {view === 'items' && !empty && (
         <>
           <input ref={search} className="lib-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('library.search')} aria-label={t('library.search')} />
-          <select value={sort} onChange={(e) => setSort(e.target.value, desc)} aria-label={t('library.sort.label')}>
+          {/* The table's own column heads sort it. */}
+          {!table && <select value={sort} onChange={(e) => setSort(e.target.value, desc)} aria-label={t('library.sort.label')}>
             {SORTS.map((s) => (
               <option key={s} value={s}>
                 {t(`library.sort.${s}`)}
               </option>
             ))}
-          </select>
-          <button type="button" className="lib-icon-btn" onClick={() => setSort(sort, !desc)} title={desc ? t('library.sort.desc') : t('library.sort.asc')} aria-label={desc ? t('library.sort.desc') : t('library.sort.asc')}>
+          </select>}
+          {!table && <button type="button" className="lib-icon-btn" onClick={() => setSort(sort, !desc)} title={desc ? t('library.sort.desc') : t('library.sort.asc')} aria-label={desc ? t('library.sort.desc') : t('library.sort.asc')}>
             {desc ? '↓' : '↑'}
-          </button>
+          </button>}
           <span className="lib-seg" role="group" aria-label={t('library.layout')}>
             <button type="button" className={layout === 'grid' ? 'on' : ''} onClick={() => setLayout('grid')} title={`${t('library.layoutGrid')} (G)`}>
               ▦
@@ -252,8 +256,8 @@ function TopBar({ docked }: { docked: boolean }) {
             {t('library.act.convertN', { count: n })}
           </button>
           <span className="lib-split">
-            <button type="button" className="primary" disabled={!n} onClick={() => open('view')} data-usage="cmd:lib.open">
-              {t('library.act.openN', { count: n })}
+            <button type="button" className="primary" disabled={!n} onClick={() => open(table ? 'heat' : 'view')} data-usage="cmd:lib.open">
+              {t(table ? 'library.table.open' : 'library.act.openN', { count: n })}
             </button>
             <OpenMenu disabled={!n} onPick={open} />
           </span>
@@ -436,9 +440,9 @@ function useLibraryKeys() {
   }, []);
 }
 
-function Listing() {
+function Listing({ docked }: { docked: boolean }) {
   const layout = useLibrary((s) => s.layout);
-  return layout === 'groups' ? <LibraryGroups /> : <LibraryGrid />;
+  return layout !== 'groups' ? <LibraryGrid /> : docked ? <LibraryTable /> : <LibraryGroups />;
 }
 
 export function LibraryView() {
@@ -450,6 +454,8 @@ export function LibraryView() {
   const inspector = useLibrary((s) => s.inspector);
   const standalone = useLibrary((s) => s.standalone);
   const docks = useShell((s) => s.layout === 'docks') && !standalone;
+  const table = useLibrary((s) => s.layout === 'groups') && docks;
+  const focus = useLibrary((s) => s.focus);
   const page = useRef<HTMLDivElement>(null);
   useLibraryKeys();
   usePageKeys(page, open && docks);
@@ -481,9 +487,9 @@ export function LibraryView() {
           <>
             {!docks && <LibrarySide />}
             <main className="lib-main">
-              <Listing />
+              <Listing docked={docks} />
             </main>
-            {inspector && <LibraryInspector />}
+            {inspector && (!table || focus !== null) && <LibraryInspector />}
           </>
         ) : view === 'maps' ? (
           <LibraryMaps />
@@ -501,7 +507,8 @@ export function LibraryView() {
     <div className={`lib-root-view${docks ? ' docked' : ''}`} ref={page} tabIndex={-1} role="dialog" aria-label={t('library.title')} data-usage-area="library">
       {docks ? (
         <>
-          <FullSide onBack={() => useLibrary.getState().setOpen(false)}>{sideHere && <LibrarySide />}</FullSide>
+          <FullSide onBack={() => useLibrary.getState().setOpen(false)}>{sideHere && <LibraryTree />}
+            {sideHere && <LibrarySide folded />}</FullSide>
           <div className="lib-page">{inner}</div>
         </>
       ) : (

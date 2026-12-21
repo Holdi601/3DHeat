@@ -7,6 +7,7 @@
  */
 
 import { create } from 'zustand';
+import { useShell } from '../ui/shell/shellStore';
 import { lib, type Collection, type FacetAnswer, type Filter, type Item, type Job, type Root, type Status } from './api';
 
 export const PAGE = 200;
@@ -25,12 +26,13 @@ interface Kept {
 const KEY = 'heat3d.library';
 
 function kept(): Kept {
-  const base: Kept = { layout: 'grid', thumb: 220, sort: 'started', desc: true, inspector: true };
+  // The new layout's Library starts as its table of matches (LibraryTable.tsx).
+  const base: Kept = { layout: useShell.getState().layout === 'docks' ? 'groups' : 'grid', thumb: 220, sort: 'started', desc: true, inspector: true };
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Kept> | null;
     if (!raw) return base;
     return {
-      layout: raw.layout === 'list' || raw.layout === 'groups' ? raw.layout : 'grid',
+      layout: raw.layout === 'list' || raw.layout === 'groups' || raw.layout === 'grid' ? raw.layout : base.layout,
       thumb: typeof raw.thumb === 'number' ? Math.min(360, Math.max(140, raw.thumb)) : base.thumb,
       sort: typeof raw.sort === 'string' ? raw.sort : base.sort,
       desc: raw.desc !== false,

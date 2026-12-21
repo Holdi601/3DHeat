@@ -38,6 +38,11 @@ export interface Item {
   conv: Conv | null;
   converter: string | null;
   converterVersion: string | null;
+  /** The event (tournament, league) a source named, in full. */
+  event: string | null;
+  teams: string[] | null;
+  /** Rows of its table (moments of telemetry); null where the file does not say without being read whole. */
+  rows: number | null;
 }
 
 export interface Filter {
@@ -83,6 +88,8 @@ export interface Group {
   count: number;
   bytes: number;
   seconds: number;
+  /** When the newest of them was played. */
+  last?: number | null;
 }
 
 export type Facets = Record<string, FacetValue[]> & { totals?: never };
@@ -273,9 +280,6 @@ export interface Settings {
 
 export interface ItemDetail extends Item {
   path: string;
-  teams: string[] | null;
-  /** The event (tournament, league) the file's source named, from its `.meta.json`. */
-  event: string | null;
   gameVersion: string | null;
   matchId: string | null;
   extra: Record<string, unknown> | null;

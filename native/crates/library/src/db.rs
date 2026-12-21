@@ -557,9 +557,14 @@ pub struct Row {
     pub conv: Option<String>,
     pub converter: Option<String>,
     pub converter_version: Option<String>,
+    pub event: Option<String>,
+    /// The sides that played, by name.
+    pub teams: Option<Value>,
+    /// The rows of its table (moments of telemetry), as its manifest, its summary or a Parquet footer says; none where nothing does.
+    pub rows: Option<i64>,
 }
 
-const ROW_COLS: &str = "i.id, i.kind, i.format, i.name, i.title, i.game, i.map, i.mode, i.started, i.duration, i.players, i.outcome, i.size, i.has_thumb, i.rating, i.flag, i.label, i.missing, i.conv, i.converter, i.converter_version, i.type";
+const ROW_COLS: &str = "i.id, i.kind, i.format, i.name, i.title, i.game, i.map, i.mode, i.started, i.duration, i.players, i.outcome, i.size, i.has_thumb, i.rating, i.flag, i.label, i.missing, i.conv, i.converter, i.converter_version, i.type, i.event, i.teams, json_extract(i.extra, '$.rows')";
 
 fn row(r: &rusqlite::Row) -> rusqlite::Result<Row> {
     Ok(Row {
@@ -585,6 +590,9 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Row> {
         converter: r.get(19)?,
         converter_version: r.get(20)?,
         match_type: r.get(21)?,
+        event: r.get(22)?,
+        teams: r.get::<_, Option<String>>(23)?.and_then(|t| serde_json::from_str(&t).ok()),
+        rows: r.get::<_, Option<i64>>(24).ok().flatten().filter(|n| *n > 0),
     })
 }
 
@@ -599,6 +607,9 @@ pub fn order_by(sort: &str, desc: bool) -> String {
         "game" => "i.game",
         "added" => "i.added",
         "players" => "i.players",
+        "outcome" => "i.outcome COLLATE NOCASE",
+        "event" => "i.event COLLATE NOCASE",
+        "rows" => "json_extract(i.extra, '$.rows')",
         // Undated items (levels, packs) after every dated match, by their file time.
         _ => "i.started",
     };
@@ -645,6 +656,8 @@ pub struct Group {
     pub count: i64,
     pub bytes: i64,
     pub seconds: f64,
+    /// When the newest of them was played.
+    pub last: Option<i64>,
 }
 
 /// The groups of the filter's matches and recordings that are there now, by game, map, mode and type. A replay is in none:
@@ -652,12 +665,12 @@ pub struct Group {
 pub fn groups(c: &Connection, f: &Filter) -> Result<Vec<Group>> {
     let (w, p) = f.sql(c, Dim::None)?;
     let mut st = c.prepare_cached(&format!(
-        "SELECT game, map, mode, type, count(*), sum(size), coalesce(sum(duration), 0.0) FROM (
-            SELECT i.game, nullif(i.map, '') map, nullif(i.mode, '') mode, nullif(i.type, '') type, i.size, i.duration FROM items i WHERE {w} AND i.kind IN ('match', 'recording') AND i.missing = 0)
+        "SELECT game, map, mode, type, count(*), sum(size), coalesce(sum(duration), 0.0), max(started) FROM (
+            SELECT i.game, nullif(i.map, '') map, nullif(i.mode, '') mode, nullif(i.type, '') type, i.size, i.duration, i.started FROM items i WHERE {w} AND i.kind IN ('match', 'recording') AND i.missing = 0)
          GROUP BY game, map, mode, type ORDER BY game IS NULL, game, map IS NULL, map COLLATE NOCASE, mode IS NULL, mode COLLATE NOCASE, type IS NULL, type COLLATE NOCASE"
     ))?;
     let out = st
-        .query_map(params_from_iter(p.iter()), |r| Ok(Group { game: r.get(0)?, map: r.get(1)?, mode: r.get(2)?, match_type: r.get(3)?, count: r.get(4)?, bytes: r.get(5)?, seconds: r.get(6)? }))?
+        .query_map(params_from_iter(p.iter()), |r| Ok(Group { game: r.get(0)?, map: r.get(1)?, mode: r.get(2)?, match_type: r.get(3)?, count: r.get(4)?, bytes: r.get(5)?, seconds: r.get(6)?, last: r.get(7)? }))?
         .collect::<rusqlite::Result<_>>()?;
     Ok(out)
 }
@@ -1020,6 +1033,7 @@ mod tests {
         let mut c = open(&dir.path().join("lib.sqlite")).unwrap();
         let mut a = scanned("p/one", "cs2", "de_nuke", 1000);
         a.meta.event = Some("Made Up Masters 2026".into());
+        a.meta.extra = json!({ "rows": 1200 });
         a.meta.teams = vec!["Alpha".into(), "Bravo".into()];
         a.meta.tags = vec!["pro".into()];
         let mut b = scanned("p/two", "cs2", "de_nuke", 2000);
@@ -1031,6 +1045,13 @@ mod tests {
         assert_eq!(count(Filter { team: vec!["Bravo".into()], ..Default::default() }), 2);
         assert_eq!(count(Filter { team: vec!["Charlie".into(), "Alpha".into()], ..Default::default() }), 2);
         assert_eq!(count(Filter { tag: vec!["pro".into()], ..Default::default() }), 1);
+        // A row says its event and its teams, and the listing goes by the event.
+        let rows = list(&c, &Filter::default(), "event", false, 0, 10).unwrap().1;
+        assert_eq!(rows.iter().map(|r| r.event.as_deref()).collect::<Vec<_>>(), [Some("Made Up Masters 2026"), Some("Other Cup"), None]);
+        assert_eq!(rows[0].teams, Some(json!(["Alpha", "Bravo"])));
+        // How many moments a match holds, where its file says; the rest stay empty and last.
+        let rows = list(&c, &Filter::default(), "rows", true, 0, 10).unwrap().1;
+        assert_eq!(rows.iter().map(|r| r.rows).collect::<Vec<_>>(), [Some(1200), None, None]);
         // Search finds the event and a team.
         assert_eq!(count(Filter { q: "masters".into(), ..Default::default() }), 1);
         assert_eq!(count(Filter { q: "charlie".into(), ..Default::default() }), 1);

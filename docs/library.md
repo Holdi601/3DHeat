@@ -105,6 +105,16 @@ The **mode** is what is played (Competitive, Conquest, Domination, Race), the **
 
 A level with only one thing in it has no line of its own: *Alpha › Conquest › Pro* is one line. The filters on the left and the search narrow the groups: tick two types there, and a map opens with those two. A click on a name shows its matches in the grid, where you can also tick any matches of the map, of any mode and type, and open those.
 
+In the **new layout** (Settings) the groups are a table, and the Library starts with it:
+
+- **At the left, a tree** of maps, modes and types with how many matches each has. A click shows only that part, the same click again (or **All matches**) everything. With many maps it has a search of its own, and an order: most matches, last played, A to Z. The table goes by the same order.
+- **A tick box on every line**: a map, a mode, a type or one match. The line above the table says what is picked. The button at the top opens it as one heat map.
+- Types may be mixed. Modes too, and then a line says that both ways of playing lie over each other. A heat map shows one map: while something is ticked, the tick boxes of other maps are off, but **Open all as a heat map** there still changes the map.
+- **Moments** is how many rows of telemetry a match holds, as its file says in its head (`.3dheat`) or its foot (Parquet). It stays empty where the file does not say, a CSV table for example: no file is read whole for it.
+- **Type**, **Event** and **Team** above the table narrow it. The last two, and the column **Event**, are there only when some match has them. The event is short in the table (`HC 2026`), its tip has it in full.
+- A click on a column's head sorts the matches inside every group.
+- With more than 200 matches every map starts folded to one line, except the one open in the view. A folded map can be ticked and opened as it is.
+
 The same is one click away in other places:
 
 - the ▶ at the end of a map in the **Map** filter opens that map;

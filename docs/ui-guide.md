@@ -48,6 +48,7 @@ The gear's **Layout** setting (also in the palette) switches between two arrange
 | Whom to show | The unit list's ticks | **only** and **hide** on each row and each team of the list |
 | Graphs of who is followed | The flight data panel | **Graphs** in the time row |
 | Colour of the track in Race | The track's section | **Coloured by** in the bar under the top bar, with its key in the view |
+| The Library | Pictures, with filters at the left | A table of matches under map, mode and type with a tick box on each level, and a tree of them at the left ([The Library](library.md)). `G` and `L` show pictures and the plain list as before |
 | Panels | Left, in task groups | Right, on five pages with a button each: **Display**, **Filter**, a list (**Players**, **Laps**, **Data**, ...), **Analyse**, **Views**. `Shift+1` … `Shift+5` (not on Tactics, where they give tasks); the open page's button or `Ctrl+B` closes it, and what is needed now and then is under **More settings** at the end of a page |
 | Tools | Quick bar and marking bar over the view | The rail at the left edge: **Select**, **Draw**, **Pin**, **Measure** (on Tactics the board's tools), undo and redo |
 | Camera | Quick bar, keys | The rail: **Follow** (in a match), **Top**, **Tilted**, **Eye level**, **Reset**, and three buttons for the first saved views (an empty one saves the view) |

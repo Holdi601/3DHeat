@@ -1797,3 +1797,363 @@ button.lib-chip {
     display: none;
   }
 }
+
+/* --------------------------------------------- the table and the tree (new layout) */
+
+.lib-table {
+  --cols: 60px minmax(160px, 3fr) minmax(120px, 1fr) minmax(70px, 0.8fr) 70px 84px;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 var(--sp-3);
+}
+
+.lib-table.events {
+  --cols: 60px minmax(160px, 3fr) minmax(80px, 0.8fr) minmax(120px, 1fr) minmax(70px, 0.8fr) 70px 84px;
+}
+
+.lib-table-bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 48px;
+}
+
+.lib-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 0 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: var(--surface-2, var(--panel-2));
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.lib-pick.on {
+  border-color: var(--line-strong);
+}
+
+.lib-pick.wide {
+  display: flex;
+  margin: 0 0 6px;
+}
+
+.lib-pick select {
+  max-width: 200px;
+  height: 28px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.lib-pick.wide select {
+  flex: 1;
+  min-width: 0;
+}
+
+.lib-pick option {
+  background: var(--panel);
+}
+
+.lib-picked {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-table-bar > .lib-hint {
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-mixed {
+  flex: none;
+  margin: 0 0 8px;
+  padding: 7px 12px;
+  border: 1px solid var(--warn, #d9a441);
+  border-radius: var(--r-md);
+  font-size: var(--fs-sm);
+}
+
+.lib-table-head,
+.lib-trow {
+  display: grid;
+  grid-template-columns: var(--cols);
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-2) 0 0;
+}
+
+.lib-table-head {
+  flex: none;
+  height: 30px;
+  border-bottom: 1px solid var(--line);
+}
+
+.lib-table-head > button {
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  text-align: left;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.lib-table-head > button.on {
+  color: var(--text);
+}
+
+.lib-table-head > .c-moments,
+.lib-table .lib-trow > .c-moments {
+  text-align: right;
+}
+
+.lib-table-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  outline: none;
+}
+
+.lib-stuck {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 0;
+}
+
+.lib-stuck > span {
+  display: block;
+  height: 30px;
+  padding: 0 var(--sp-3);
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: 30px;
+}
+
+.lib-line,
+.lib-trow,
+.lib-more {
+  position: absolute;
+  right: 0;
+  left: 0;
+}
+
+.lib-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 var(--sp-2) 0 4px;
+}
+
+.lib-line.map {
+  align-items: flex-end;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.lib-line.mode::before {
+  content: '';
+  position: absolute;
+  inset: 5px 0 3px;
+  z-index: -1;
+  border-radius: var(--r-md);
+  background: var(--panel-2);
+}
+
+.lib-line.type {
+  padding-left: 28px;
+}
+
+.lib-line input,
+.lib-trow > input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.lib-trow > input {
+  justify-self: end;
+}
+
+.lib-fold {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  transform: rotate(-90deg);
+}
+
+.lib-fold[aria-expanded='true'] {
+  transform: none;
+}
+
+.lib-line-name {
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-line > .lib-hint {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-line > .lib-link {
+  flex: none;
+}
+
+/* On a type's line the words show when one is on it: the page is no column of the same five words. */
+@media (hover: hover) {
+  .lib-line.type:not(:hover) > .lib-link:not(:focus-visible) {
+    opacity: 0;
+  }
+}
+
+.lib-trow {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  user-select: none;
+}
+
+.lib-trow > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-trow > .c-match {
+  color: var(--text);
+}
+
+.lib-trow > .c-when,
+.lib-trow > .c-length,
+.lib-trow > .c-moments {
+  font-variant-numeric: tabular-nums;
+}
+
+.lib-trow:hover {
+  background: var(--surface-hover);
+}
+
+.lib-trow.focus {
+  outline: 1px solid var(--line-strong);
+  outline-offset: -1px;
+}
+
+/* Another map than the one ticked: its names and links stay live, only its tick boxes are off. */
+.lib-trow.off,
+.lib-line.off > .lib-hint {
+  opacity: 0.6;
+}
+
+.lib-trow.wait::before {
+  content: '';
+  grid-column: 2;
+  width: 45%;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--panel-2);
+}
+
+.lib-more {
+  padding: 0 0 0 68px;
+  border: 0;
+  background: none;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+
+.lib-more:hover {
+  color: var(--text);
+}
+
+.lib-tree {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  margin: 0 0 14px;
+}
+
+.lib-tree input[type='search'] {
+  width: 100%;
+  margin: 0 0 6px;
+}
+
+.lib-tree-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 3px 8px 3px 10px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+
+.lib-tree-line > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-tree-line > small {
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.lib-tree-line.mode {
+  padding-left: 24px;
+  color: var(--text-dim);
+}
+
+.lib-tree-line.type {
+  min-height: 24px;
+  padding-left: 38px;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.lib-tree-line:hover,
+.lib-tree-line.on {
+  background: var(--panel-2);
+  color: var(--text);
+}
