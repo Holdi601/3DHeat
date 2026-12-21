@@ -26,5 +26,3 @@ export function wingmanOffset(k: number, length: number, fx: number, fz: number,
   return out;
 }
 
-/** Most planes one squadron is drawn as: past any the games fly (12 in World of Warships). */
-export const MAX_PLANES = 24;

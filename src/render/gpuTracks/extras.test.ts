@@ -6,7 +6,7 @@ import { wingmanOffset } from '../../figures/formation';
 import { FLASH_SECONDS, mountsOf, type GunTable } from '../../figures/mounts';
 import type { SliceJob } from '../../data/slices';
 import { EV_FIREBALL, EV_FLASH, EV_WATER, EVENT_CLASSES, EVENT_F32, EVENT_GLSL_VS, EVENT_WGSL, EventList, eventRange, type TrackEvents } from './events';
-import { EVENT_COLUMNS, storeEvents } from './extras';
+import { EVENT_COLUMNS, storeEvents, wingmenOf } from './extras';
 import { evaluateTrack, emptyPose } from './evaluate';
 import { TRACKS_UNIFORM_BYTES } from './gpuLayout';
 import { gpuTrackStore } from './store';
@@ -87,6 +87,15 @@ describe('a squadron in the GPU tracks', () => {
     expect(planesAt(d, 1, 30)).toBe(5);
     expect(planesAt(d, 1, 31)).toBe(3);
     expect(planeEnds(d, 0)).toBeNull();
+  });
+
+  // Order of 2026-12-21: no fixed most of planes a squadron (it was 24); as many as the recording says.
+  it('flies as every plane the recording names, 40 as well', () => {
+    const list: Row[] = [];
+    for (let t = 0; t <= 20; t++) list.push({ p: 0, t, ev: t === 0 ? 'unit_start' : 'position', value: t === 0 ? 40 : undefined, kind: 'aircraft', type: 'dive_bomber', x: 100 * t, y: 300, z: 0 });
+    const d = table(list, ['a squadron of 40']);
+    expect(wingmenOf(d, 0)!.length).toBe(39);
+    expect(gpuTrackStore(d, { maxKeys: 1e9 })!.personOf.filter((p) => p === 0).length).toBe(40);
   });
 
   it('flies as its planes in formation, as many as are up', () => {

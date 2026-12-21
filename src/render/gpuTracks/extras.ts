@@ -17,7 +17,7 @@ import type { SliceJob } from '../../data/slices';
 import { dropsOf, unitOwners, type Drop } from '../../data/drops';
 import { personUnitGroups, UNIT_GROUPS } from '../../data/unitGroups';
 import { planeEnds } from '../../data/squadrons';
-import { MAX_PLANES, wingmanOffset } from '../../figures/formation';
+import { wingmanOffset } from '../../figures/formation';
 import { dropFigure } from '../../figures/unitFigures';
 import { FLASH_SECONDS, flashRadius, muzzleOf, type GunNow, type GunTable, type Mounts } from '../../figures/mounts';
 import { quatOfFrame } from '../../figures/motion';
@@ -111,7 +111,7 @@ export function dropTrack(p: DropPath, buf: Float64Array, pack: (q: number[]) =>
 /** When a squadron's wingmen end (index 0: wingman 1), Infinity for one that flies on; null: no squadron, or one plane. */
 export function wingmenOf(d: Dataset, person: number): Float64Array | null {
   const e = planeEnds(d, person);
-  return e && e.length > 1 ? e.subarray(1, Math.min(e.length, MAX_PLANES)) : null;
+  return e && e.length > 1 ? e.subarray(1) : null;
 }
 
 /** A leader's keys (`lead`: x, y, z, t each) moved to wingman `k`'s place about it, for the keys before `end`; how many. `ways`: the way it flies at a key. */

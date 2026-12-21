@@ -27,7 +27,7 @@ import { CUBE_STRIDE } from '../data/tracks';
 import { CATALOG } from './catalog';
 import { finish, newKit, placeFrame, poseFrame, TemplateCache, type Template } from './kit';
 import { ring } from './parts';
-import { MAX_PLANES, wingmanOffset } from './formation';
+import { wingmanOffset } from './formation';
 import { planesAt } from '../data/squadrons';
 import { loadPackFigures, modelPackIndexStamp, ownGameModel, ownGameModelNamed, packFigureIndexed, packFigurePending, packFigureSource, packGameOf } from './figurepack';
 import { builtFigure } from './packModels';
@@ -1292,7 +1292,7 @@ export class FigureReplay {
         const slot = this.gearUpAt(d, drawn, row, dom === Domain.Heli) ? gearUpPitch(still) : still;
         this.batches.add(m, rf, scale, team, alpha, 0, slot, this.lookOf(m.skin, row));
         // A squadron: its other planes about the leader, as many as are up now (`formation.ts`).
-        const planes = air && !dead && row >= 0 && d.personId && o.time !== undefined ? Math.min(planesAt(d, d.personId[row], o.time) ?? 1, MAX_PLANES) : 1;
+        const planes = air && !dead && row >= 0 && d.personId && o.time !== undefined ? (planesAt(d, d.personId[row], o.time) ?? 1) : 1;
         for (let k = 1; k < planes; k++) {
           const w = wingmanOffset(k, longest(t) * scale, rf.f[0], rf.f[2], wingAt);
           const at: Vec3 = [rf.o[0] + w[0], rf.o[1] + w[1], rf.o[2] + w[2]];
