@@ -110,9 +110,11 @@ export type GroundAt = (x: number, z: number, from?: number) => number | null;
 
 /**
  * The ground an objective with a room of its own is laid on: a bomb site's or a buy zone's outline is its floor and
- * `height` its room's height, so its shapes go on the first surface below the room's top - the floor, or a crate
- * standing on it - and never on the roof over it, where a ground from above the level put them (user test
- * 2026-12-12, H8). Nothing under the top there (a flat map image above the room, a hole): the ground from above.
+ * `height` its room's height, so its shapes go on the first surface below the room's top and never on the roof over
+ * it, where a ground from above the level put them (user test 2026-12-12, H8). They keep to the floor under what
+ * stands on it: laid over crates, tables and the lintels of doors, the ring climbed and fell at each, and from inside
+ * the room its steep pieces were wedges across the view. A step or a platform with nothing under it carries them.
+ * Nothing under the top there (a flat map image above the room, a hole): the ground from above.
  * The ground from above for every other objective.
  */
 export function objectiveGround(o: Objective, axes: Dataset['axes'] | null, ground: GroundAt | null): GroundAt | null {
@@ -125,8 +127,19 @@ export function objectiveGround(o: Objective, axes: Dataset['axes'] | null, grou
   const rise = Math.abs(toWorld(up, axes)[1]);
   if (!Number.isFinite(floor) || !(rise > 0)) return ground;
   const top = floor + rise;
-  return (x, z) => ground(x, z, top) ?? ground(x, z);
+  const low = floor + rise * LOW;
+  return (x, z) => {
+    const y = ground(x, z, top);
+    if (y === null) return ground(x, z);
+    if (y <= low) return y;
+    const under = ground(x, z, low);
+    if (under !== null && under >= floor - rise * LOW) return under;
+    return y <= floor + rise / 2 ? y : floor;
+  };
 }
+
+/** The share of a room's height up to which a surface is its floor, not a thing standing on it. */
+const LOW = 0.2;
 
 /**
  * The battles to draw: those the replay plays or the heat shows (the picked

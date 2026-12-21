@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Dataset } from '../state/types';
 import type { Level } from './level';
 import type { LevelDraw } from './types';
-import { amongPeople, fromInside, heightsOf, linesUnder, roofCut, roofsCanOpen, ROOF_ABOVE_FEET_M } from './openRoofs';
+import { amongPeople, fromInside, heightsOf, linesUnder, roofCut, roofsCanOpen, ROOF_ABOVE_FEET_M, besideSomeone } from './openRoofs';
 
 /** People on two floors, 0 and 4 m, a few on the roof at 9 m. */
 const people = (scale = 1, spread = 60) => {
@@ -59,5 +59,23 @@ describe('open roofs', () => {
     expect(left.count).toBe(4);
     expect([left.data[1], left.data[15]]).toEqual([1, 3]);
     expect(linesUnder(all, 0)).toBeNull();
+  });
+});
+
+describe('someone on the roof', () => {
+  const people = [{ x: 10, y: 12, z: -4 }];
+  it('the eye at their height beside them is among people: what they stand on is not cut away', () => {
+    expect(besideSomeone(false, [12, 13.7, -4], people, 1)).toBe(true);
+    expect(besideSomeone(false, [12, 13.7, -4], [], 1)).toBe(false);
+  });
+  it('from above and from afar the roofs stay open', () => {
+    expect(besideSomeone(false, [12, 17, -4], people, 1)).toBe(false);
+    expect(besideSomeone(false, [18, 13.7, -4], people, 1)).toBe(false);
+    expect(besideSomeone(false, [12, 10, -4], people, 1)).toBe(false);
+  });
+  it('leaves a little later than it enters, and goes by metres', () => {
+    expect(besideSomeone(true, [16.5, 13.7, -4], people, 1)).toBe(true);
+    expect(besideSomeone(false, [16.5, 13.7, -4], people, 1)).toBe(false);
+    expect(besideSomeone(false, [212, 170, -4], [{ x: 10, y: 12, z: -4 }], 100)).toBe(true);
   });
 });

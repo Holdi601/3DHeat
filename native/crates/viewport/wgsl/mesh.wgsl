@@ -280,6 +280,11 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
   if (u.cullCfg.w > 1.5 && dot(n, u.camera.xyz - in.world) < 0.0) {
     n = -n;
   }
+  // Ground seen from below is a ceiling: lit as the floor it is above, a room's ceiling was the brightest thing in it.
+  // By the flat face: a hill's smooth normals turn away from the camera a little before its faces do.
+  if (u.tint.w <= 0.0 && u.cullCfg.w < 1.5 && dot(faceRaw, n) * dot(faceRaw, u.camera.xyz - in.world) < 0.0) {
+    n = -n;
+  }
   // The texture's normal, roughness and metal (levelSurface), where the level has them and a pixel is near enough.
   var surf = vec4<f32>(0.5, 0.5, 1.0, 0.0);
   var sw = 0.0;

@@ -1373,6 +1373,8 @@ ${CULL_TEST}
   // depth test is down to rounding; lit by its own normal, the back one comes
   // out in dark triangles through the front.
   if (uTexture > 1.5 && dot(n, uCameraPos - vWorld) < 0.0) n = -n;
+  // Ground seen from below is a ceiling (MESH_WGSL, webgpu/shaders.ts).
+  if (uFresnel <= 0.0 && uTexture < 1.5 && dot(faceRaw, n) * dot(faceRaw, uCameraPos - vWorld) < 0.0) n = -n;
   // The texture's normal, roughness and metal (SURFACE_GLSL), where the level has them and a pixel is near enough.
   vec4 surf = vec4(0.5, 0.5, 1.0, 0.0);
   float sw = 0.0;

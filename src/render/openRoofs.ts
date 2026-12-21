@@ -79,6 +79,23 @@ export function amongPeople(was: boolean, eyeY: number, cut: number | null, unit
   return cut !== null && eyeY < cut + (was ? OUT_ABOVE_M : IN_BELOW_M) * unitsPerMetre;
 }
 
+/** Beside someone at their height: this near and this far over their feet (metres), and a little more to leave again. */
+const BESIDE_M = 5;
+const OVER_FEET_M = 3;
+const LEAVE = 1.4;
+
+/**
+ * Whether the eye is beside one of the people wherever they are, on a roof too: what they stand on is there and solid
+ * then. (The open roof is cut over the top floor much used, so someone over it stood on nothing, under a black sky.)
+ */
+export function besideSomeone(was: boolean, eye: ArrayLike<number>, people: readonly { x: number; y: number; z: number }[], unitsPerMetre: number): boolean {
+  const k = unitsPerMetre * (was ? LEAVE : 1);
+  return people.some((p) => {
+    const over = eye[1] - p.y;
+    return over > -k && over < OVER_FEET_M * k && Math.hypot(eye[0] - p.x, eye[2] - p.z) < BESIDE_M * k;
+  });
+}
+
 /** The see-through look an indoor level opens with (`ui/replay/buildings.ts`): changed by the viewer, it is theirs. */
 const SHELL_AT_MOST = 0.25;
 

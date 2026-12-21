@@ -33,5 +33,15 @@ describe('another map than the data\'s', () => {
     expect(levelMismatch('avg_berlin', 'avg_stalingrad.glb', null)).toBe(true);
     expect(levelMismatch('avg_berlin', 'avg_stalingrad.glb', 'avg_stalingrad.glb')).toBe(false);
     expect(levelMismatch(null, 'avg_stalingrad.glb', null)).toBe(false);
+    // The same map, written by a file's rules: spaces, hyphens, marks.
+    for (const [map, file] of [
+      ['Kafe Dostoyevsky', 'r6_Kafe-Dostoyevsky.glb'],
+      ['Nighthaven Labs', 'r6_Nighthaven-Labs.glb'],
+      ["Admiral's Bay", 'admirals_bay.glb'],
+      ['Fjällräven', 'fjallraven.glb'],
+      ['maps/de_dust2', 'de_dust2.glb'],
+    ])
+      expect(levelMismatch(map, file, null), map).toBe(false);
+    expect(levelMismatch('Stadium Alpha', 'r6_Stadium-Bravo.glb', null)).toBe(true);
   });
 });

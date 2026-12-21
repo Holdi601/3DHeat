@@ -64,6 +64,17 @@ describe("an objective's room is laid on its floor", () => {
     expect(objectiveGround(o, null, ground)).toBe(ground);
   });
 
+  it('keeps to the floor under what stands on it, and climbs a step that has none under it', () => {
+    const table = FLOOR + 60; // of a room of 96
+    const step = FLOOR + 40;
+    const g: GroundAt = (x, _z, from = 1e9) => (x < 600 ? [table, FLOOR] : x < 700 ? [step] : x < 800 ? [table] : [FLOOR - 400]).find((y) => y <= from) ?? null;
+    const at = objectiveGround(site(), null, g)!;
+    expect(at(550, 700)).toBe(FLOOR);
+    expect(at(650, 700)).toBe(step);
+    expect(at(750, 700)).toBe(FLOOR); // a closed box: its floor is the room's
+    expect(at(850, 700)).toBe(FLOOR - 400); // a hole in it
+  });
+
   it('nothing under the room: the ground from above', () => {
     const only: GroundAt = (_x, _z, from) => (from === undefined ? 7 : null);
     expect(objectiveGround(site(), null, only)!(688, 720)).toBe(7);

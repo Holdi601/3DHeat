@@ -11,7 +11,7 @@ import { SampleCurves } from './sampleTrailCurve';
 import { sliceBudget, sliceFrame, sliceFrameEnd, slicePending } from '../data/slices';
 import { easeCut } from './subjectCut';
 import { anyCut, cutDrawFor, cutKey, FAR, hardCut, insideCut, type CutDraw } from '../cut/draw';
-import { amongPeople, fromInside, linesUnder, roofCut, roofsCanOpen } from './openRoofs';
+import { amongPeople, besideSomeone, fromInside, linesUnder, roofCut, roofsCanOpen } from './openRoofs';
 import { RimsNear } from './rimsNear';
 import { peopleTriangles } from './peopleThrough';
 import { boxesSteps } from './gpuTracks/near';
@@ -233,6 +233,8 @@ export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise
 }
 /** The replay's objectives over the picture, where the ground hides them: this much of their alpha. */
 const OBJECTIVE_XRAY = 0.4;
+/** From inside the rooms: walls are walls there. Not nought, which the zones' shaders take for the ground's own pass. */
+const ROOM_XRAY = 1e-4;
 /** Stands for a match in `objectiveSources`, which finds the matches shown among those that have an objective. */
 const ONE_OBJECTIVE = [{}] as unknown as Objective[];
 /** The replay's objective lines (areas, targets), over the picture only: this much of their alpha. */
@@ -3800,7 +3802,8 @@ export class Engine {
         const tr = r.follow !== null ? this.liveTracks.find((x) => x.person === r.follow) : undefined;
         const cut = roofCut(this.dataset, units, tr ? tr.y : null);
         // Following someone from behind, the camera is in the walls as often as in the room: opened as from above.
-        this.inRooms = cockpit || (r.follow === null && amongPeople(wasIn, this.camPos[1], cut, units));
+        this.inRooms =
+          cockpit || (r.follow === null && (amongPeople(wasIn, this.camPos[1], cut, units) || besideSomeone(wasIn, this.camPos, this.liveTracks, units)));
         next = this.inRooms ? null : easeCut(was, cut, dt, units);
         if (next !== null && was !== null && Math.abs(next - was) < 0.002 * units) next = was;
       }
@@ -3829,6 +3832,11 @@ export class Engine {
     const out = peopleTriangles(fr.peopleDrawn, fr.peopleCount, this.camPos, this.camFwd, this.camera.projection !== 'perspective', this.throughTris[k], from);
     this.throughTris[k] = out.data;
     return out;
+  }
+
+  /** How much of the objectives shows through what hides them: a trace from above, next to nothing from inside a room. */
+  private throughWalls(): number {
+    return this.inRooms ? ROOM_XRAY : OBJECTIVE_XRAY;
   }
 
   /** The top lines that change on a click, not a frame: the renderer uploads them only when their version moves. */
@@ -3963,7 +3971,7 @@ export class Engine {
           return this.inspector.surfaceState.ready;
         },
         groundKey: level,
-        xray: s.mode === 'team' ? OBJECTIVE_XRAY : 1,
+        xray: s.mode === 'team' ? this.throughWalls() : 1,
       },
       base,
       baseCount,
@@ -6289,7 +6297,7 @@ export class Engine {
       spawnMarks: spawnDraw,
       objectiveZones:
         (!raceBuilt || boardTab) && objectiveSrc.length && this.objectiveDraw.zones
-          ? { ...this.objectiveDraw.zones, ground: s.mode === 'team', xray: s.mode === 'team' ? OBJECTIVE_XRAY : 1 }
+          ? { ...this.objectiveDraw.zones, ground: s.mode === 'team', xray: s.mode === 'team' ? this.throughWalls() : 1 }
           : null,
       groundTriCount: objGround?.count ?? 0,
       objectivesUnder: underAll,
