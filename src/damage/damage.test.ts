@@ -239,6 +239,9 @@ describe('shooters and MOBAs: hurt rows with body parts, fire grenades, abilitie
       ['bob', '', '', 5],
     ]);
     expect(log.events[0].attackerPerson).toBe(person(d, 'A'));
+    // The player's name is the tracks' own column, not an attribute, in a file loaded by the guess.
+    const bare = damageLogOf(dataset(rows.map(({ player: _player, ...r }) => r as Row)));
+    expect([bare.events[0].attacker, bare.events[0].attackerVehicle]).toEqual(['A', 'Silver']);
   });
 
   it('CS2: body parts, a molotov\'s ticks as one fire, the fatal hurt', () => {

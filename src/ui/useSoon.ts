@@ -70,7 +70,7 @@ export function useSoonWith<T>(
       value: undefined as T | undefined,
       job: null as Promise<T> | null,
     };
-    s.job = inFrames(g).then((v) => {
+    s.job = inFrames(g, true).then((v) => {
       s.done = true;
       s.value = v;
       return v;

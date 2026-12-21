@@ -187,6 +187,8 @@ export function sliced<K extends object, T>(cache: WeakMap<K, T>, jobs: WeakMap<
 interface Queued {
   g: SliceJob<unknown>;
   resolve: (v: unknown) => void;
+  /** Asked for by a panel on show: before the work nobody looks at yet. */
+  shown: boolean;
 }
 
 const queued: Queued[] = [];
@@ -213,7 +215,8 @@ function pump(): void {
     const r = runSlice(job.g);
     lastQueuedStep = performance.now();
     if (!r) break;
-    queued.shift();
+    // Not the first any more where its own step asked for another.
+    queued.splice(queued.indexOf(job), 1);
     job.resolve(r.value);
     if (sliceLeft() <= 0) break;
   }
@@ -229,17 +232,22 @@ function schedule(): void {
 /**
  * Work nobody draws from this frame (the panels' lists, the ground fit) done a slice a frame between the
  * engine's frames, in the same budget as the frame's own jobs (`runSlice`): a panel that opens, or data that
- * settles after a load, never holds a frame. Jobs run one after another in the order asked. Without a frame
+ * settles after a load, never holds a frame. Jobs run one after another in the order asked, a panel's (`shown`) first. Without a frame
  * loop (tests, tools) the job runs whole at once.
  *
  * Chained on timers instead, slices ran back to back while the browser put its frames off: a ground fit's
  * 6 ms slices held one frame for 130 ms.
  */
-export function inFrames<T>(g: SliceJob<T>): Promise<T> {
+export function inFrames<T>(g: SliceJob<T>, shown = false): Promise<T> {
   if (!slicing()) return Promise.resolve(drainJob(g));
   noteOrigin(g);
   return new Promise<T>((resolve) => {
-    queued.push({ g, resolve: resolve as (v: unknown) => void });
+    const job: Queued = { g, resolve: resolve as (v: unknown) => void, shown };
+    // Behind the panels' other jobs, before the rest: a click's 80 ms of work waited 15 s and more for the ground
+    // fit of a big battle (War Thunder's damage window stayed at "Reading the damage").
+    const behind = shown ? queued.findIndex((q) => !q.shown) : -1;
+    if (behind >= 0) queued.splice(behind, 0, job);
+    else queued.push(job);
     schedule();
   });
 }
@@ -281,7 +289,7 @@ export function soon<K extends object, T>(steps: (k: K) => SliceJob<T>, key: K):
   noteOrigin(g);
   const first = g.next();
   if (first.done) return { value: first.value };
-  const job = inFrames(g);
+  const job = inFrames(g, true);
   byKey.set(key, job);
   void job.then(() => byKey.delete(key));
   return job;

@@ -314,7 +314,8 @@ function GameTeam({ g, team, dataset, sort }: { g: GameMatch; team: GameMatch['t
           const u = unitOf(dataset, p.name);
           return (
             <tr
-              key={p.name}
+              // Two bots of a team may have one name.
+              key={all.indexOf(p)}
               onClick={() => {
                 if (u) selectAndFollow(u, u.persons[u.persons.length - 1]);
               }}

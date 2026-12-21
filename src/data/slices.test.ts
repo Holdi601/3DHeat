@@ -174,6 +174,25 @@ describe('work between frames', () => {
     expect(n).toBeGreaterThan(4);
   });
 
+  it('works out what a panel on show asks for before the background work already queued', async () => {
+    const loop = frames();
+    sliceBudget.ms = 4;
+    const ground = { steps: 0 };
+    const background = inFrames(job(60, 1, ground));
+    loop.frame();
+    const order: string[] = [];
+    void background.then(() => order.push('ground fit'));
+    const later = inFrames(job(3, 1, { steps: 0 })).then(() => order.push('later background'));
+    const first = (soon(() => job(8, 1, { steps: 0 }), {}) as Promise<number>).then(() => order.push('damage window'));
+    const second = (soon(() => job(3, 1, { steps: 0 }), {}) as Promise<number>).then(() => order.push('unit card'));
+    let n = 0;
+    while (inFramesPending() && n++ < 200) loop.frame();
+    await Promise.all([background, later, first, second]);
+    // Panels in the order asked, then the background work in the order asked.
+    expect(order).toEqual(['damage window', 'unit card', 'ground fit', 'later background']);
+    expect(ground.steps).toBe(60);
+  });
+
   it('works a value out once however many ask for it, and answers at once when it is worked out', async () => {
     const loop = frames();
     sliceBudget.ms = 4;

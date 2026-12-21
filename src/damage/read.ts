@@ -551,7 +551,7 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
       if (p !== undefined) {
         e.attackerPerson = p;
         e.attackerVehicle = heroOfP.get(p) ?? '';
-        e.attacker = nameOf.get(p) || e.attacker;
+        e.attacker = nameOf.get(p) || d.personLabels[p] || e.attacker;
       }
     }
     if (!e.victim && e.victimPerson >= 0) e.victim = nameOf.get(e.victimPerson) ?? '';
