@@ -20,6 +20,13 @@
   animation: pop-in var(--motion-base) var(--motion-ease);
 }
 
+/* In a narrow view the middle reaches into the heat legend, at the right end of the same height: over it then. */
+@container stage (max-width: 940px) {
+  .stage:has(.heat-legend) .restored-bar {
+    bottom: 150px;
+  }
+}
+
 :root[data-quality="low"] .restored-bar {
   backdrop-filter: none;
   background: var(--panel);

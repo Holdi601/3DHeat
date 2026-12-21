@@ -7,7 +7,7 @@
  *
  *   node tools/demo-data.mjs                                  once: the demo tables in tools/.shots/demo
  *   npx vite --port 5297 --strictPort --host 127.0.0.1
- *   node tools/check-ui-parts.mjs http://127.0.0.1:5297/
+ *   node tools/check-ui-parts.mjs http://127.0.0.1:5297/ [--gpu]
  *
  * Pictures go to the folder in HEAT3D_SHOTS (none when unset).
  */
@@ -16,7 +16,7 @@ import { chromium } from 'playwright';
 
 const url = process.argv[2];
 if (!url) {
-  console.log('usage: node tools/check-ui-parts.mjs <dev server address>');
+  console.log('usage: node tools/check-ui-parts.mjs <dev server address> [--gpu]');
   process.exit(2);
 }
 const DEMO = resolve(import.meta.dirname, '.shots', 'demo');
@@ -33,7 +33,7 @@ const fail = (m) => {
 };
 const ok = (m) => console.log('ok  ', m);
 
-const b = await chromium.launch({ headless: true, args: ['--renderer-process-limit=2', '--num-raster-threads=2', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const b = await chromium.launch({ headless: true, args: ['--renderer-process-limit=2', '--num-raster-threads=2', ...(process.argv.includes('--gpu') ? ['--use-angle=d3d11', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'])] });
 try {
   const ctx = await b.newContext({ viewport: { width: 1600, height: 900 } });
   const p = await ctx.newPage();
@@ -154,6 +154,8 @@ try {
         out.controls += before.length;
         at(side, id)?.querySelector(':scope > header')?.click();
       }
+      // The last section folds with the next drawing: counted before that, its controls would seem lost.
+      await wait(120);
       for (const id of m.MOVABLES) {
         if (!m.sectionThere(id)) continue;
         const slot = document.createElement('div');
@@ -212,7 +214,8 @@ try {
         if (!note) return ['no note'];
         const n = note.getBoundingClientRect();
         const over = [];
-        for (const sel of ['.quick-bar', '.mark-bar', '.auto-level', '.heat-legend', '.projection-badge', '.toast-host', '.race-hud', '.globe-tilt', '.cut-panel'])
+        // Not the cards of the cars on Race: they fill the view of a small window, take no clicks, and the note goes.
+        for (const sel of ['.quick-bar', '.mark-bar', '.auto-level', '.heat-legend', '.projection-badge', '.toast-host', '.globe-tilt', '.cut-panel'])
           for (const el of document.querySelectorAll(sel)) {
             const r = el.getBoundingClientRect();
             if (r.width && r.height && r.left < n.right && r.right > n.left && r.top < n.bottom && r.bottom > n.top) over.push(sel);
