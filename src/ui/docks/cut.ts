@@ -19,9 +19,6 @@ import { storeyAt } from '../../cut/storeys';
 import { toast } from '../shell/kit';
 import { standOn, useEyeLevel } from './eyeLevel';
 
-/** What is left of the map outside the cut: a trace, or nothing. */
-export const TRACE = 0.18;
-
 export interface Spot {
   kind: 'followed' | 'selected' | 'spot';
   y: number;
@@ -97,7 +94,7 @@ function put(patch: Partial<SliceSettings>, by: 'hand' | 'follow' | 'side' = 'ha
   if (by !== 'side') theirs = by === 'follow';
   const both = s.clipHeat || s.clipLevel !== false;
   const on = anyCut({ ...s, ...patch }) && !anyCut(s);
-  useStore.getState().patchSlice({ mapTop: null, under: undefined, ...(both ? {} : { clipHeat: true, clipLevel: true }), ...(on && s.mapTop === undefined ? { outsideOpacity: TRACE } : {}), ...patch });
+  useStore.getState().patchSlice({ mapTop: null, under: undefined, ...(both ? {} : { clipHeat: true, clipLevel: true }), ...(on ? { outsideOpacity: 0 } : {}), ...patch });
 }
 
 /** The engine, for steps at eye level; the bar sets it. */

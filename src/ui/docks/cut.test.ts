@@ -353,12 +353,9 @@ describe('what the cut takes', () => {
     expect(takes()).toEqual([true, true]);
   });
 
-  it('leaves a trace of the map at first, and what was set after that', () => {
+  it('leaves nothing of the map outside, whatever a view saved before it says', () => {
+    useStore.getState().patchSlice({ outsideOpacity: 0.18 });
     stepCut(-1);
-    expect(slice().outsideOpacity).toBeGreaterThan(0);
-    useStore.getState().patchSlice({ outsideOpacity: 0 });
-    toggleCut();
-    toggleCut();
     expect(slice().outsideOpacity).toBe(0);
   });
 });

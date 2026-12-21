@@ -38,7 +38,7 @@ side view         Position = where the slab is
 | Axis | **Height** | *Height* (Y), *X* or *Z*. Switching the axis moves the slab to the middle of the new axis. |
 | **Position** | the middle | Centre of the slab, in world units, across the span of the axis (500 steps). |
 | **Thickness** | 15% of the span | From 1/500 of the span to twice the span, in logarithmic steps. Reads *past the world* once it is as wide as the span: one side then reaches past the world and it is a plain cut rather than a slab. |
-| **Outside the slab** | 0, *removed* | How much of what lies outside stays visible, 0-100%. A faint trace of what was cut away is often easier to read than removing it outright. |
+| **Outside the slab** | 0, *removed* | How much of what lies outside stays visible, 0-100%. A faint trace of what was cut away is often easier to read than removing it outright. It needs a see-through level (**Level opacity** under 100%): of a solid level nothing is left outside the slab. |
 | **Cut the datapoints too** | on | Off leaves the heat whole, so it shows through the cut - useful for seeing what is above and below the slab. |
 
 The span of an axis is that of the 3D level when one is loaded, otherwise that of the dataset.

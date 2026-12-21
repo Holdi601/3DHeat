@@ -161,27 +161,6 @@ export function solidCut(c: Float32Array | null | undefined): Float32Array | nul
 }
 const solid = new WeakMap<Float32Array, Float32Array>();
 
-/**
- * What a trace of a solid wall leaves of this pixel, `left` being its share: how bright it is drawn, 0 for not at all.
- * Of each two by two pixels as many as the share needs, evenly spread and a little dimmed to make it exact, the same
- * ones for everything behind it: a calm grey, where scattered pixels flicker. Blended, a building's inner walls and
- * roofs - dozens behind one another - add up to a solid one again, and what a pass draws unblended is not faded at all.
- */
-export const TRACE_WGSL = /* wgsl */ `
-fn traceLight(pixel : vec2<f32>, left : f32) -> f32 {
-  let q = vec2<u32>(pixel) & vec2<u32>(1u);
-  let n = ceil(left * 4.0 - 0.001);
-  return select(0.0, min(1.0, left * 4.0 / max(n, 1.0)), f32(2u * (q.x ^ q.y) + q.y) < n);
-}
-`;
-export const TRACE_GLSL = /* glsl */ `
-float traceLight(vec2 pixel, float left) {
-  uvec2 q = uvec2(pixel) & uvec2(1u);
-  float n = ceil(left * 4.0 - 0.001);
-  return float(2u * (q.x ^ q.y) + q.y) < n ? min(1.0, left * 4.0 / max(n, 1.0)) : 0.0;
-}
-`;
-
 /** The cut as a part of a key: what changes when the picture has to be made anew for it. */
 export function cutKey(c: Float32Array | null | undefined): string {
   return c ? Array.from(c).join(',') : '';

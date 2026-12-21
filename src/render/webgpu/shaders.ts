@@ -9,7 +9,7 @@ import { WEDGE_DISC_PX, WEDGE_FULL_PX, WEDGE_TIGHT_MAX } from '../direction';
 import { DEPTH_WGSL } from '../depth';
 import { LINE_FADE_WGSL } from '../lineFade';
 import { STRUCTURE_LIGHT_EXPONENT } from '../levelLight';
-import { CUT_LINE, CUT_LINE_SHARE, cutWgsl, TRACE_WGSL } from '../../cut/draw';
+import { CUT_LINE, CUT_LINE_SHARE, cutWgsl } from '../../cut/draw';
 import { CUT_FACE, planWgsl } from '../planLook';
 
 /**
@@ -1712,7 +1712,7 @@ fn cullsAway(world : vec3<f32>) -> bool {
   if (u.cullCfg.y > 0.0 && camDist > u.cullCfg.y) { return true; }
   return false;
 }
-${TRACE_WGSL}${planWgsl('u.cutHi', 'u.cutSlab')}
+${planWgsl('u.cutHi', 'u.cutSlab')}
 /** How much of a surface at this world position the cut leaves. */
 fn cutFade(world : vec3<f32>) -> f32 {
   return select(1.0, u.cutLo.w, cutAway(world));
@@ -1761,14 +1761,10 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
     texel = sampled.rgb / sampled.a;
   }
 
-  var fade = cutFade(in.world);
-  if (fade <= 0.0) { discard; }
-  var trace = 1.0;
-  if (u.cfg.z >= 0.999 && fade < 1.0) {
-    trace = traceLight(in.pos.xy, fade);
-    if (trace <= 0.0) { discard; }
-    fade = 1.0;
-  }
+  // Outside the cut a see-through level is fainter; a solid one is gone. A trace of it would have to leave pixels
+  // out, and a pattern of dots shimmers as soon as the camera moves.
+  let fade = cutFade(in.world);
+  if (fade <= 0.0 || (u.cfg.z >= 0.999 && fade < 1.0)) { discard; }
 
   var n = normalize(in.normal);
   if (u.elev.w > 0.0) {
@@ -1877,7 +1873,7 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
   // The inside of what the cut goes through (planLook.ts).
   if (behind && u.cfg.z >= 0.999 && !(u.cullCfg.w > 0.5 && textured) && cutAway(u.camera.xyz) && !cutAway(in.world)) { return vec4<f32>(${CUT_FACE}, 1.0); }
   let edge = ${CUT_LINE_SHARE} * cutLine(in.world, abs(dp1) + abs(dp2));
-  return vec4<f32>(mix(u.tint.rgb * base * shadeOut * trace, vec3<f32>(${CUT_LINE.join(', ')}), edge), mix(alpha * fade, 1.0, edge));
+  return vec4<f32>(mix(u.tint.rgb * base * shadeOut, vec3<f32>(${CUT_LINE.join(', ')}), edge), mix(alpha * fade, 1.0, edge));
 }
 `;
 

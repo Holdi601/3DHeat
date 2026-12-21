@@ -26,7 +26,7 @@ import { rowAtTime } from '../replay/kindFields';
 import { personAt, unitsReady } from '../replay/units';
 import { Icon } from '../shell/Icon';
 import { browserLayoutMap, layoutFromLanguage, printed } from '../shell/keyboardLayout';
-import { clearCut, cutToHeight, cutToSpot, cutToStoreys, cutUnder, cutWords, drag, eyeLevel, following, followLook, putBand, setCutEngine, setTakes, slabDeep, spots, storeyName, toggleBox, toggleCut, toggleFollowFloor, toggleSide, TRACE, useCut, type Spot } from './cut';
+import { clearCut, cutToHeight, cutToSpot, cutToStoreys, cutUnder, cutWords, drag, eyeLevel, following, followLook, putBand, setCutEngine, setTakes, slabDeep, spots, storeyName, toggleBox, toggleCut, toggleFollowFloor, toggleSide, useCut, type Spot } from './cut';
 import { cutWheel, installCutKeys } from './cutKeys';
 import { CutAside } from './CutAside';
 import { useEyeLevel } from './eyeLevel';
@@ -445,9 +445,8 @@ function useCounts(): void {
   }, [engine]);
 }
 
-/** The exact heights, and what is left of the map outside. */
+/** The exact heights, and how deep the slab of a side cut is. */
 function Exact({ place, band }: { place: CutPlace; band: Band | null }) {
-  const left = useStore((s) => s.slice.outsideOpacity);
   const side = useStore((s) => s.slice.side);
   const m = place.unitsPerMetre;
   const b = band ?? { lo: place.minY, hi: place.maxY };
@@ -493,14 +492,6 @@ function Exact({ place, band }: { place: CutPlace; band: Band | null }) {
           {!!side.deep && <span>m</span>}
         </label>
       )}
-      <p>{t('docks.cut.left')}</p>
-      <div className="seg">
-        {([['trace', TRACE], ['gone', 0]] as const).map(([k, v]) => (
-          <button key={k} type="button" className={left > 0 === v > 0 ? 'on' : ''} aria-pressed={left > 0 === v > 0} data-testid={`cut-left-${k}`} onClick={() => useStore.getState().patchSlice({ outsideOpacity: v })}>
-            {t(`docks.cut.${k}`)}
-          </button>
-        ))}
-      </div>
     </div>
   );
 }

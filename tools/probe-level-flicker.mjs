@@ -8,7 +8,11 @@
  * twice, a sheet lying in a floor) fighting, or a see-through pass whose order changes. A look fails when more
  * than `--max` (default 0.2 %) of the pixels change between any two frames.
  *
- *   node tools/probe-level-flicker.mjs [--backend=webgpu|webgl2] [--frames=12] [--max=0.002] [--out=DIR] level.glb ...
+ *   node tools/probe-level-flicker.mjs [--backend=webgpu|webgl2] [--frames=12] [--max=0.002] [--cut] [--out=DIR] level.glb ...
+ *
+ * With `--cut` the level is judged under motion instead, whole and cut to the middle of its height: a slow orbit
+ * (0.02 degrees a frame), and for the cut a slow drag of it. A pixel that jumps and comes back within three frames
+ * is flicker (`sparkle.mjs`); a cut look fails with more than `--max` (then 0.5 %) over what the whole level has.
  *
  * Starts its own dev server (port 5321). Hold the GPU lock (agent-rules) while it runs. Real levels stay local:
  * give their paths, never commit them.
@@ -18,12 +22,14 @@ import { spawn } from 'node:child_process';
 import { createReadStream, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { basename, join, resolve } from 'node:path';
+import { sparkle } from './sparkle.mjs';
 
 const argv = process.argv.slice(2);
 const opt = (name, d) => argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? d;
 const BACKEND = opt('backend', 'webgpu');
 const FRAMES = Number(opt('frames', 12));
-const MAX = Number(opt('max', 0.002));
+const CUT = argv.includes('--cut');
+const MAX = Number(opt('max', CUT ? 0.005 : 0.002));
 const OUT = resolve(opt('out', 'level-flicker-results'));
 const FILES = argv.filter((a) => !a.startsWith('--'));
 if (!FILES.length) {
@@ -75,7 +81,7 @@ try {
     await page.waitForFunction(() => Boolean(globalThis.__3dheat_engine?.live?.backend && globalThis.__3dheat_engine.live.backend !== 'none'), null, { timeout: 180000 });
     await page.addStyleTag({ content: '[data-testid="start-screen"]{display:none!important}' });
     const got = await page.evaluate(
-      async ([n, port, frames]) => {
+      async ([n, port, frames, cut, sparkleText]) => {
         const bytes = await (await fetch(`http://127.0.0.1:${port}/${encodeURIComponent(n)}`)).blob();
         const { loadSharedLevel } = await import('/src/session/sharedLevel.ts');
         await loadSharedLevel(n, [new File([bytes], n, { type: 'model/gltf-binary' })]);
@@ -98,6 +104,61 @@ try {
           { at: [c[0] + span * 0.35, b.maxY + span * 0.25, c[2] + span * 0.35], look: c },
         ];
         const out = [];
+        if (cut) {
+          const sparkle = new Function(`return (${sparkleText})`)();
+          useStore.setState((s) => ({ level: s.level ? { ...s.level, structureOpacity: 1 } : s.level }));
+          const tall = b.maxY - b.minY;
+          const mid = b.minY + tall * 0.45;
+          const band = (y) => useStore.getState().patchSlice(y === null ? { enabled: false } : { enabled: true, axis: 'y', center: y, thickness: tall * 0.3, outsideOpacity: 0, clipLevel: true, clipHeat: true, mapTop: null });
+          const far = span * 0.55;
+          const place = (deg, up) => {
+            const a = (deg * Math.PI) / 180;
+            eng.placeCamera({ x: c[0] + Math.sin(a) * far, y: mid + far * up, z: c[2] + Math.cos(a) * far }, { x: c[0], y: mid, z: c[2] });
+          };
+          const settle = async () => {
+            for (let k = 0; k < 200 && (k < 30 || rd?.uploadsPending); k++) {
+              await raf();
+              await eng.captureFrame();
+            }
+          };
+          const judge = async (move) => {
+            const kept = [];
+            let worst = 0;
+            const series = [];
+            let lit = 0;
+            for (let f = 0; f < frames; f++) {
+              move(f);
+              await raf();
+              const fr = await eng.captureFrame();
+              if (!fr) return null;
+              kept.push(fr.rgba.slice());
+              if (kept.length > 3) kept.shift();
+              if (kept.length === 3) {
+                const x = sparkle(...kept);
+                worst = Math.max(worst, x);
+                series.push(Math.round(x * 1e4) / 1e4);
+              }
+              if (!f) for (let i = 0; i < fr.rgba.length; i += 4) if (fr.rgba[i] + fr.rgba[i + 1] + fr.rgba[i + 2] > 30) lit++;
+            }
+            return { worst, series, lit: lit / (kept[0].length / 4) };
+          };
+          for (const [vi, up] of [0.9, 0.35].entries()) {
+            band(null);
+            place(30, up);
+            await settle();
+            const whole = await judge((f) => place(30 + f * 0.02, up));
+            band(mid);
+            place(30, up);
+            await settle();
+            const orbit = await judge((f) => place(30 + f * 0.02, up));
+            place(30, up);
+            await settle();
+            const drag = await judge((f) => band(mid + f * tall * 0.0005));
+            if (!whole || !orbit || !drag) return { error: 'no frame read back' };
+            out.push({ look: 'whole, orbit', view: vi, ...whole, over: 0 }, { look: 'cut, orbit', view: vi, ...orbit, over: orbit.worst - whole.worst }, { look: 'cut, dragged', view: vi, ...drag, over: drag.worst - whole.worst });
+          }
+          return { looks: out };
+        }
         for (const [look, opacity] of [['see-through', 0.25], ['solid', 1], ['see-through again', 0.25]]) {
           useStore.setState((s) => ({ level: s.level ? { ...s.level, structureOpacity: opacity } : s.level }));
           for (const [vi, v] of views.entries()) {
@@ -148,7 +209,7 @@ try {
         }
         return { looks: out };
       },
-      [name, FP, FRAMES],
+      [name, FP, FRAMES, CUT, sparkle.toString()],
     );
     await page.screenshot({ path: join(OUT, `${name.replace(/\.glb$/i, '')}-${BACKEND}.png`) }).catch(() => {});
     await page.close();
@@ -158,8 +219,12 @@ try {
       continue;
     }
     for (const l of got.looks) {
-      const bad = l.worst > MAX;
+      const bad = (CUT ? l.over : l.worst) > MAX;
       failed ||= bad;
+      if (CUT) {
+        console.log(`${name} ${l.look} view ${l.view}: ${(l.worst * 100).toFixed(3)} % of pixels jump and come back at most (${(l.lit * 100).toFixed(0)} % drawn)${bad ? '  FLICKER ' + l.series.join(' ') : ''}`);
+        continue;
+      }
       console.log(`${name} ${l.look} view ${l.view}: ${(l.worst * 100).toFixed(3)} % of pixels changed at most between still frames (${(l.lit * 100).toFixed(0)} % drawn, settled in ${l.settleMs} ms, ${l.swaps} level swaps while measured)${bad ? '  FLICKER ' + l.series.join(' ') : ''}`);
     }
     results.push({ name, ...got, errors });

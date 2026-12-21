@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SliceSettings } from '../state/store';
 import { readFileSync } from 'node:fs';
-import { CUT_GLSL, cutDrawFor, cutParts, FAR, insideCut, lanes, NO_CUT, solidCut, TRACE_GLSL, TRACE_WGSL } from './draw';
+import { CUT_GLSL, cutDrawFor, cutParts, FAR, insideCut, lanes, NO_CUT, solidCut } from './draw';
 import { followStep, noFollow, type FloorFollow } from './follow';
 import { addHeight, closeHeights, countBetween, emptyHeights, heightSteps, mostAt } from './heights';
 import { bandOf, dragBand, firstThickness, mostlyIn, step, storeyBand, storeysOfBand, thicker, toBand, toHeight, toStoreys, type Place } from './moves';
@@ -452,24 +452,11 @@ describe('the trace of what is cut away', () => {
     expect(CUT_GLSL).toMatch(/if \(uCutHi\.x <= uCutLo\.x\) return false;[\s\S]*lessThan/);
   });
 
-  it('is the same share of a wall drawn solid, however many stand behind one another', () => {
-    // The test both renderers make (`TRACE_WGSL`, `TRACE_GLSL`), as numbers.
-    const light = (x: number, y: number, left: number) => {
-      const n = Math.ceil(left * 4 - 0.001);
-      const [a, b] = [x & 1, y & 1];
-      return 2 * (a ^ b) + b < n ? Math.min(1, (left * 4) / Math.max(n, 1)) : 0;
-    };
-    for (const left of [0.05, 0.18, 0.5, 0.6, 1]) {
-      const all = [0, 1, 2, 3].map((k) => light(k & 1, k >> 1, left));
-      expect(all.reduce((a, b) => a + b) / 4).toBeCloseTo(left);
-    }
-    expect([0, 1, 2, 3].map((k) => light(k & 1, k >> 1, 0))).toEqual([0, 0, 0, 0]);
-    for (const text of [TRACE_WGSL, TRACE_GLSL]) for (const part of ['ceil(left * 4.0 - 0.001)', '2u * (q.x ^ q.y) + q.y) < n', 'min(1.0, left * 4.0 / max(n, 1.0))']) expect(text).toContain(part);
-  });
-
-  it('is never drawn as if it were whole: the passes without blending leave pixels out', () => {
+  it('leaves nothing of a solid level outside: a pattern of dots would shimmer', () => {
     const mesh = (file: string) => readFileSync(file, 'utf8').replace(/\s+/g, ' ');
-    expect(mesh('src/render/webgpu/shaders.ts')).toContain('if (u.cfg.z >= 0.999 && fade < 1.0) { trace = traceLight(in.pos.xy, fade); if (trace <= 0.0) { discard; } fade = 1.0; }');
-    expect(mesh('src/render/webgl2/shaders.ts')).toContain('if (uOpacity < 0.999) cutFade = uCutLo.w; else { trace = traceLight(gl_FragCoord.xy, uCutLo.w); if (trace <= 0.0) discard; }');
+    expect(mesh('src/render/webgpu/shaders.ts')).toContain('if (fade <= 0.0 || (u.cfg.z >= 0.999 && fade < 1.0)) { discard; }');
+    expect(mesh('src/render/webgl2/shaders.ts')).toContain('if (uCutLo.w <= 0.0 || uOpacity >= 0.999) discard;');
+    // No test of a pixel's place against the cut, in either.
+    for (const f of ['src/render/webgpu/shaders.ts', 'src/render/webgl2/shaders.ts', 'src/cut/draw.ts']) expect(mesh(f)).not.toMatch(/traceLight|vec2<u32>\((in\.)?pos|uvec2\(gl_FragCoord/);
   });
 });

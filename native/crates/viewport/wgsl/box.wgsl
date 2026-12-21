@@ -273,12 +273,6 @@ fn cullsAway(world : vec3<f32>) -> bool {
   return false;
 }
 
-fn traceLight(pixel : vec2<f32>, left : f32) -> f32 {
-  let q = vec2<u32>(pixel) & vec2<u32>(1u);
-  let n = ceil(left * 4.0 - 0.001);
-  return select(0.0, min(1.0, left * 4.0 / max(n, 1.0)), f32(2u * (q.x ^ q.y) + q.y) < n);
-}
-
 fn planned() -> bool { return u.cutHi.w < -2.5; }
 fn planShade(p : vec3<f32>, n : vec3<f32>, back : bool) -> vec3<f32> {
   let metre = -u.cutHi.w - 3.0;
@@ -347,14 +341,10 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
     texel = sampled.rgb / sampled.a;
   }
 
-  var fade = cutFade(in.world);
-  if (fade <= 0.0) { discard; }
-  var trace = 1.0;
-  if (u.cfg.z >= 0.999 && fade < 1.0) {
-    trace = traceLight(in.pos.xy, fade);
-    if (trace <= 0.0) { discard; }
-    fade = 1.0;
-  }
+  // Outside the cut a see-through level is fainter; a solid one is gone. A trace of it would have to leave pixels
+  // out, and a pattern of dots shimmers as soon as the camera moves.
+  let fade = cutFade(in.world);
+  if (fade <= 0.0 || (u.cfg.z >= 0.999 && fade < 1.0)) { discard; }
 
   var n = normalize(in.normal);
   if (u.elev.w > 0.0) {
@@ -463,7 +453,7 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
   // The inside of what the cut goes through (planLook.ts).
   if (behind && u.cfg.z >= 0.999 && !(u.cullCfg.w > 0.5 && textured) && cutAway(u.camera.xyz) && !cutAway(in.world)) { return vec4<f32>(vec3<f32>(0.048, 0.049, 0.05), 1.0); }
   let edge = 0.65 * cutLine(in.world, abs(dp1) + abs(dp2));
-  return vec4<f32>(mix(u.tint.rgb * base * shadeOut * trace, vec3<f32>(1.0, 0.83, 0.35), edge), mix(alpha * fade, 1.0, edge));
+  return vec4<f32>(mix(u.tint.rgb * base * shadeOut, vec3<f32>(1.0, 0.83, 0.35), edge), mix(alpha * fade, 1.0, edge));
 }
 
 fn boxPoint(c : vec3<f32>, r0 : vec4<f32>, r1 : vec4<f32>, r2 : vec4<f32>) -> vec3<f32> {
