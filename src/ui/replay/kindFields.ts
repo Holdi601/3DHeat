@@ -41,7 +41,7 @@ export function wrongForDomain(id: string, domain: Domain): boolean {
 /** Not an assault gun (StuG) nor a tank destroyer: those are ground, as a War Thunder tank's card is. */
 const AIR = /aircraft|airplane|plane|fighter|bomber|attacker|assault(?!.?gun)|interceptor|heli|drone|uav|jet|glider|^air$/i;
 const SEA = /ship|boat|destroyer|cruiser|frigate|battleship|submarine|naval|aircraft.?carrier|^carrier$|corvette|barge|torpedo_?boat|^sea$/i;
-const GROUND = /tank|spaa|apc|ifv|ground|vehicle|truck|car\b|artillery|atgm|howitzer|tank_?destroyer|spg|armou?r|infantry|soldier|static/i;
+const GROUND = /tank|spaa|apc|ifv|ground|vehicle|truck|car\b|artillery|atgm|howitzer|tank_?destroyer|spg|armou?r|infantry|soldier|static|^marker$|^mission$|^waypoint$/i;
 
 /** A kind or type word's domain, null when it says none. */
 export function domainOfWord(word: string): Domain | null {

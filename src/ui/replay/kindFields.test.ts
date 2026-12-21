@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../../state/types';
 import { domainOf, domainOfWord, isVehicleField, VEHICLE_FIELDS, wrongForDomain } from './kindFields';
+import { unitsOf } from './units';
 
 /** One track a person, each with the given columns' words on its row. */
 function table(cols: Record<string, string[]>): Dataset {
@@ -57,6 +58,13 @@ describe('a unit card by what the unit is', () => {
     expect(domainOf(table({ hero: ['Crystal Maiden'] }), 0)).toBe('ground');
     expect(domainOf(table({ pawn: ['BP_Soldier'], kind: ['helicopter'] }), 0)).toBe('air');
     expect(domainOf(table({ name: ['Viper 1'] }), 0)).toBe('air');
+  });
+
+  it('takes a map marker for a place: no airspeed, no player (Arma, 2026-12: "dot · player" with a Mach number)', () => {
+    const d = table({ Type: ['Marker', 'Man', 'Mission'], Player: ['', '1', ''] });
+    expect(domainOf(d, 0)).toBe('ground');
+    expect(domainOf(d, 2)).toBe('ground');
+    expect(unitsOf(d).units.map((u) => u.kind)).toEqual(['ai', 'player', 'ai']);
   });
 
   it("shows a ship's turn rate and radius, not its airspeed", () => {

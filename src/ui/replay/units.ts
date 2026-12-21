@@ -136,6 +136,8 @@ function* sortSteps(keys: string[]): Generator<void, Int32Array, void> {
   return a;
 }
 
+/** A place on the map or the mission's own rows (an Arma recording's Type), nobody's unit. */
+const PLACE_TYPE = /^(marker|mission|waypoint)$/i;
 const WEAPON_TYPE = /(weapon|missile|rocket|bomb|shell|projectile|torpedo|bullet|grenade|decoy|flare|chaff)/i;
 
 export function unitsOf(d: Dataset): UnitIndex {
@@ -266,7 +268,7 @@ export function* unitsSteps(d: Dataset): Generator<void, UnitIndex, void> {
     const flag = text(aiCol, first);
     const pf = text(playerFlag, first);
     const said = text(canon, first);
-    if (sent) ai = true;
+    if (sent || PLACE_TYPE.test(type.trim())) ai = true;
     else if (said) ai = said === 'ai';
     else if (aiCol && TRUE.test(flag)) ai = true;
     else if (aiCol && FALSE.test(flag)) ai = false;
