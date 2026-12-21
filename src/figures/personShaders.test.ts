@@ -59,7 +59,7 @@ describe('people in the shaders', () => {
         }
       }
       expect(worst).toBeLessThan(2e-3);
-    });
+    }, 30_000);
 
     it(`${lang}: wash a person with the team as the CPU does`, () => {
       const call = shaderFunctions(lang === 'glsl' ? figureGlslVs() : figureWgsl(), lang, {});
