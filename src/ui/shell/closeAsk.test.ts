@@ -63,8 +63,7 @@ describe('the way back from the Library', () => {
     const bar = src.slice(src.indexOf('<header className="lib-top">'));
     expect(bar.indexOf('data-testid="library-back"')).toBeGreaterThan(0);
     expect(bar.indexOf('data-testid="library-back"')).toBeLessThan(bar.indexOf('lib-brand'));
-    const en = JSON.parse(readFileSync(join(__dirname, '../../i18n/locales/en/library.json'), 'utf8')) as Record<string, string>;
-    expect(en['library.back']).toBe('Back to the viewer');
+    expect(src).toContain('<BackWords />');
   });
 });
 

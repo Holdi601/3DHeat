@@ -8,7 +8,7 @@ nav_order: 21
 
 The 3DHeat Library keeps your replays, Tacview recordings, demos, converted matches, extracted levels, model packs and Watcher sessions in one place. You manage them the way a photo library manages photos: you add the folders where they are, and the Library shows them as a grid of pictures. You can filter, rate, tag and collect them, convert many at once, and open one match or a whole collection in 3DHeat.
 
-It is part of the desktop app ([The native app](native-app.md)). Open it with the **Library** button at the top of the side panel (or `Ctrl+O`), or start it in a window of its own. Over the viewer, **← Back to the viewer** is the first button in the Library's top bar; `Esc` (from every page of the Library: what is open over it closes first, then a selection is cleared) and `Ctrl+O` go back too. The window's X with the Library over the viewer closes only the Library; nothing done in the Library quits the app. The X of the Library's own window closes only that window.
+It is part of the desktop app ([The native app](native-app.md)). Open it with the **Library** button at the top of the side panel (or `Ctrl+O`), or start it in a window of its own. Over the viewer, the first button at the top left says what it leads back to (**Back to** the match or map that waits); `Esc` (from every page of the Library: what is open over it closes first, then a selection is cleared) and `Ctrl+O` go back too. The window's X with the Library over the viewer closes only the Library; nothing done in the Library quits the app. The X of the Library's own window closes only that window, and a viewer it opened comes to the front.
 
 ```
 3dheat-app --library

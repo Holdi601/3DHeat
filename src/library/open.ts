@@ -14,6 +14,7 @@ import { openMass, useMass } from '../mass/client';
 import { useSessionStore } from '../session/store';
 import { useRaceStore } from '../state/raceStore';
 import { useStore } from '../state/store';
+import { forgetWaiting } from '../ui/shell/fullPage';
 import { toast } from '../ui/shell/kit';
 import { takeFiles } from '../ui/panels/OpenData';
 import { fetchFiles, lib } from './api';
@@ -130,6 +131,7 @@ export async function openHere(ids: number[], how: OpenHow): Promise<void> {
     set({ busy: null });
   }
   remember(r.files.map((f) => f.id));
+  if (how !== 'mass') forgetWaiting();
   useLibrary.getState().setOpen(false);
   if (how === 'mass') {
     const ok = await openMass(files.map((file) => ({ file, path: file.name })));

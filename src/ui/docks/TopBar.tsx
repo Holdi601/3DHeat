@@ -3,7 +3,7 @@
  * the workspaces, Find anything, Watch together and the key overview. It
  * draws again when a tab, the session or the language changes, never per
  * frame. The settings have no button of their own here: they are in the Open
- * menu, in Find anything and on Ctrl+comma, and unfold under the menu.
+ * menu, in Find anything and on Ctrl+comma, on a page of their own.
  */
 
 import { useRef, useState } from 'react';
@@ -12,7 +12,7 @@ import { connLabel } from '../../session/connText';
 import { useSessionStore } from '../../session/store';
 import { useEngine } from '../EngineContext';
 import { Icon } from '../shell/Icon';
-import { SettingsMenu, WorkspaceBar } from '../shell/Shell';
+import { WorkspaceBar } from '../shell/Shell';
 import { keyText } from '../shell/shortcuts';
 import { useShell } from '../shell/shellStore';
 import { OpenMenu } from './OpenMenu';
@@ -42,7 +42,6 @@ export function TopBar() {
           <Icon name="chevron" size={14} />
         </button>
         {menu && <OpenMenu engine={engine} button={button} onClose={() => setMenu(false)} />}
-        <SettingsMenu />
       </div>
       <WorkspaceBar short />
       <span className="dock-space" />

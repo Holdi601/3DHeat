@@ -144,6 +144,8 @@ import { NotDrawnNote } from './ui/panels/NotDrawnNote';
 import { SessionLayer } from './ui/session/SessionLayer';
 import { useVideoStore } from './session/video';
 import { installShellKeys, setShellEngine } from './ui/shell/keys';
+import { watchFullPages } from './ui/shell/fullPage';
+import { SettingsPage } from './ui/docks/SettingsPage';
 import { CloseCue, DockStrip, PageHead, PageMore } from './ui/docks/Inspector';
 import { CutBar } from './ui/docks/CutBar';
 import { Lens } from './ui/docks/Lens';
@@ -269,6 +271,7 @@ export function App() {
   useEffect(() => installCrashCapture(), []);
   // The shell's keys (palette, key sheet, side panel, workspaces), ahead of every other handler.
   useEffect(() => installShellKeys(), []);
+  useEffect(() => watchFullPages(), []);
   // The label size on the document, so every kind of label over the view takes
   // it - units, events, objectives, the grid, place names, race and board labels
   // - and not only the units' own (`--label-scale` in the stylesheets).
@@ -803,6 +806,7 @@ export function App() {
         <GamesPage />
         <WelcomeHost />
         <LibraryView />
+        {docks && <SettingsPage />}
         <ConfirmHost />
         <LevelsFolderHost />
         <UsageHost />

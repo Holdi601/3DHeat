@@ -13,6 +13,8 @@ import { formatBytes } from '../data/memory';
 import { extractorIcon, hideBroken } from '../extractors/icon';
 import { heldBack, releasesUrl } from '../extractors/manager';
 import { ContentWatchBar, NewContentBadge } from '../extractors/ContentNotices';
+import { FullPage } from '../ui/docks/FullPage';
+import { useShell } from '../ui/shell/shellStore';
 import { confirmDialog, Dialog, toast } from '../ui/shell/kit';
 import { openGames, useGames, usePluginsPoll } from './gamesStore';
 import {
@@ -33,9 +35,17 @@ const APP_RELEASES = 'https://github.com/Holdi601/3DHeat/releases/latest';
 export function GamesPage() {
   useLang();
   const open = useGames((s) => s.page);
+  const docks = useShell((s) => s.layout === 'docks');
   usePluginsPoll(open);
   if (!open) return null;
   const close = () => useGames.getState().setPage(false);
+  // A page of its own in the docks, a dialog over the viewer in the classic layout.
+  if (docks)
+    return (
+      <FullPage id="games" title={t('games.title')} onBack={close}>
+        <GamesBody />
+      </FullPage>
+    );
   return (
     <Dialog title={t('games.title')} onClose={close} className="games-page" wide>
       <GamesBody />

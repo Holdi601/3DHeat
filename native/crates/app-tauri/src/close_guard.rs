@@ -91,6 +91,28 @@ pub fn closes<R: Runtime>(app: &tauri::AppHandle<R>, label: &str) -> bool {
     label != "main" || app.try_state::<Guard>().is_none_or(|g| g.closing())
 }
 
+/// The window that comes to the front when the one labelled `closing` goes: the first one ("main": the viewer,
+/// or the Library with the viewers it opened), else the viewer opened last.
+fn next_front(closing: &str, labels: &[String]) -> Option<String> {
+    let left = || labels.iter().filter(|l| *l != closing);
+    let number = |l: &str| l.strip_prefix("viewer-").and_then(|n| n.parse::<u32>().ok());
+    left().find(|l| *l == "main").or_else(|| left().max_by_key(|l| number(l))).cloned()
+}
+
+/// `window` closes for good: the app's other window comes to the front, not whatever lay under it. Only when this
+/// one had the focus: a window that closes in the background takes nobody's keyboard.
+pub fn hand_over<R: Runtime>(window: &tauri::Window<R>) {
+    if !window.is_focused().unwrap_or(false) {
+        return;
+    }
+    let windows = window.app_handle().webview_windows();
+    let labels: Vec<String> = windows.keys().cloned().collect();
+    if let Some(w) = next_front(window.label(), &labels).and_then(|l| windows.get(&l)) {
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
 /// The page heard the X.
 #[tauri::command]
 pub fn close_seen(guard: tauri::State<'_, Guard>) {
@@ -119,6 +141,14 @@ mod tests {
         g.allow();
         assert!(g.closing());
         assert_eq!(g.request(), Decision::Close);
+    }
+
+    #[test]
+    fn a_closed_window_hands_over_to_the_apps_other_one() {
+        let l = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(next_front("viewer-2", &l(&["viewer-2", "viewer-10", "main"])).as_deref(), Some("main"));
+        assert_eq!(next_front("main", &l(&["viewer-2", "main", "viewer-10"])).as_deref(), Some("viewer-10"));
+        assert_eq!(next_front("main", &l(&["main"])), None);
     }
 
     #[test]

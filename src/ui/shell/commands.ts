@@ -33,6 +33,7 @@ import indexData from 'virtual:command-index';
 import { WORKSPACES, type Workspace } from './keys';
 import { comboText, runShortcut, shortcut } from './shortcuts';
 import { DEV_ONLY_KEYS, devToolsOn, panelHidden, setPanelHidden, taskOf, useShell, WORKSPACE_TASKS, type Layout, type Task, type Theme } from './shellStore';
+import { leaveFullPage } from './fullPage';
 import { toast } from './kit';
 import { hasEvents } from '../replay/eventStep';
 import { openCommands } from './openCommands';
@@ -204,6 +205,7 @@ function findControl(section: HTMLElement, text: string): { focus: HTMLElement; 
  * Resolves to the control or section header, or null when it could not be found.
  */
 export async function reveal(target: { tab?: Workspace; mode?: string; path: string[]; label?: string }): Promise<HTMLElement | null> {
+  leaveFullPage();
   const race = useRaceStore.getState();
   if (target.tab && race.tab !== target.tab) {
     race.setTab(target.tab);

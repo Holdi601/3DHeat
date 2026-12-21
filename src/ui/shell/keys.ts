@@ -18,6 +18,7 @@ import { bindActions, digitOf, hit, hitIndex } from './shortcuts';
 import { lastWay, stepBack } from './wayBack';
 import { toolInHand } from './escTool';
 import { useWheel } from './radial';
+import { leaveFullPage } from './fullPage';
 
 /** The workspaces in the bar's order: Ctrl+Shift+1 to 6. */
 export const WORKSPACES = ['heat', 'race', 'match', 'plan', 'vehicle', 'globe'] as const;
@@ -83,6 +84,7 @@ export function shellKeyDown(ev: KeyboardEvent): boolean {
   if (hit('library', ev) && !useLibrary.getState().standalone) return SHELL_ACTIONS.library(), true;
   if (hit('openFiles', ev) && !useLibrary.getState().open) return SHELL_ACTIONS.openFiles(), true;
   if (hit('workspace', ev)) {
+    leaveFullPage();
     useRaceStore.getState().setTab(WORKSPACES[digitOf(ev) - 1]);
     return true;
   }

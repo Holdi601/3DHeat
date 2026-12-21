@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useMarks } from '../../session/marks';
 import { installShellKeys, shellKeyDown } from './keys';
 import { Dialog } from './kit';
-import { SettingsMenu } from './Shell';
+import { SettingsMenu } from './settings';
 import { useShell } from './shellStore';
 import { addWay, CloseX, lastWay, stepBack } from './wayBack';
 
@@ -35,7 +35,7 @@ const WINDOWS: Record<string, string> = {
   'ui/panels/LoadCard.tsx': 'load',
   'ui/session/SessionPanel.tsx': 'session',
   'ui/shell/CommandPalette.tsx': 'palette',
-  'ui/shell/Shell.tsx': 'settings',
+  'ui/shell/settings.tsx': 'settings',
   'ui/shell/kit.tsx': 'dialog',
   'ui/signs/SignEditor.tsx': 'signs',
   'ui/vehicle/VehicleSheet.tsx': 'vehicle-sheet',
@@ -49,9 +49,14 @@ const CARDS: Record<string, string> = {
   'ui/help/HelpPanel.tsx': 'help',
 };
 
-/** Full pages: a labelled button at the top left (its test id), and `useWayBack` for `Esc`. */
-const PAGES: Record<string, { way: string; button: string }> = {
-  'library/LibraryView.tsx': { way: 'library', button: 'library-back' },
+/**
+ * Full pages: a button at the top left that says where it leads. In the docks it is one component
+ * (ui/docks/FullPage.tsx), which `<FullPage id="...">` brings along; the classic Library has its own in its header.
+ */
+const PAGES: Record<string, string> = {
+  'library/LibraryView.tsx': 'library',
+  'plugins/GamesPage.tsx': 'games',
+  'ui/docks/SettingsPage.tsx': 'settings',
 };
 
 /** Menus: `Esc` closes them, as does a click beside them or a pick; no X on a list that goes with the first click. */
@@ -137,8 +142,7 @@ describe('every window has its way back', () => {
       .filter((f) => {
         if (WINDOWS[f.file] && f.ways.includes(WINDOWS[f.file])) return false;
         // The page itself: its button and its place in the row of Esc.
-        const page = PAGES[f.file];
-        return !(page && f.source.includes(`data-testid="${page.button}"`) && f.source.includes(`useWayBack('${page.way}'`));
+        return !(PAGES[f.file] && f.source.includes('<FullSide onBack=') && f.source.includes(`useWayBack('${PAGES[f.file]}'`));
       })
       .map((f) => `${f.file}:${f.line}`);
     expect(wrong, 'no way back: put <CloseX way="..."> into its head and its name into WINDOWS').toEqual([]);
@@ -147,7 +151,7 @@ describe('every window has its way back', () => {
   it('nothing in the list is gone, and every name is used once', () => {
     for (const [file, way] of Object.entries(WINDOWS)) expect(found.some((f) => f.file === file && f.ways.includes(way)), `${file} ${way}`).toBe(true);
     for (const [file, way] of Object.entries(CARDS)) expect(sourceOf(file), file).toContain(`<CloseX way="${way}"`);
-    const names = [...Object.values(WINDOWS), ...Object.values(CARDS), ...Object.values(MENUS), ...Object.values(PAGES).map((p) => p.way)];
+    const names = [...Object.values(WINDOWS), ...Object.values(CARDS), ...Object.values(MENUS), ...Object.values(PAGES).map((p) => `full-${p}`)];
     expect(new Set(names).size).toBe(names.length);
   });
 
@@ -156,16 +160,20 @@ describe('every window has its way back', () => {
     expect(wrong, 'a menu without useWayBack: add it and its name to MENUS').toEqual([]);
   });
 
-  it('a full page leads back with a labelled button at the top left', () => {
-    for (const [file, page] of Object.entries(PAGES)) {
-      const s = sourceOf(file);
-      const at = s.indexOf(`data-testid="${page.button}"`);
-      expect(at, file).toBeGreaterThan(0);
-      // First in its header, with words in it.
-      const head = s.lastIndexOf('<header', at);
-      expect(s.slice(head, at).match(/<button/g)).toHaveLength(1);
-      expect(s.slice(at, at + 200)).toMatch(/\{t\('/);
+  it('a full page leads back with a button at the top left that says where to', () => {
+    for (const [file, id] of Object.entries(PAGES)) {
+      if (id !== 'library') expect(sourceOf(file), file).toMatch(new RegExp(`<FullPage\\s+id="${id}"`));
     }
+    // The one component: the button first in its column, `Esc` bound, never an X as well.
+    const page = sourceOf('ui/docks/FullPage.tsx');
+    expect(page).toMatch(/<div className="full-side">\s*<BackButton onBack=\{onBack\} \/>/);
+    expect(page).toContain('useWayBack(`full-${id}`, onBack)');
+    expect(page).not.toContain('CloseX');
+    // The classic Library: first in its header, the same words.
+    const lib = sourceOf('library/LibraryView.tsx');
+    const at = lib.indexOf('data-testid="library-back"');
+    expect(lib.slice(lib.lastIndexOf('<header', at), at).match(/<button/g)).toHaveLength(1);
+    expect(lib.slice(at, at + 200)).toContain('<BackWords />');
   });
 
   it('the settings, in either layout, and every dialog show the X', () => {

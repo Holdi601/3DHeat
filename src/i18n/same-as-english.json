@@ -269,7 +269,9 @@
     "wholeMatches.name",
     "globe.columns.ramp.sand",
     "globe.paths.minutes",
-    "globe.story.video"
+    "globe.story.video",
+    "docks.back.live",
+    "docks.settings.updates"
   ],
   "fr": [
     "analysis.ins.kinds.capture",

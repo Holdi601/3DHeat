@@ -10,6 +10,7 @@
  * searches, G grid, L list, M by map and mode, Esc back to the viewer.
  */
 
+import { BackWords, FullSide, usePageKeys } from '../ui/docks/FullPage';
 import { useShell } from '../ui/shell/shellStore';
 import { digitOf, hit, hitIndex } from '../ui/shell/shortcuts';
 import { useEffect, useRef, useState } from 'react';
@@ -156,7 +157,8 @@ function NotHere() {
   );
 }
 
-function TopBar() {
+/** `docked`: the way back is in the column at the left (ui/docks/FullPage.tsx), not here. */
+function TopBar({ docked }: { docked: boolean }) {
   const filter = useLibrary((s) => s.filter);
   const patch = useLibrary((s) => s.patchFilter);
   const sort = useLibrary((s) => s.sort);
@@ -195,9 +197,9 @@ function TopBar() {
   return (
     <header className="lib-top">
       {/* The way back first, where the eye starts: never off the edge, never only a faint word at the far end. */}
-      {!standalone && (
-        <button type="button" className="lib-back" onClick={() => useLibrary.getState().setOpen(false)} title={`${t('library.back')} (Esc, Ctrl+O)`} data-usage="cmd:lib.close" data-testid="library-back">
-          <span aria-hidden="true">←</span> {t('library.back')}
+      {!standalone && !docked && (
+        <button type="button" className="lib-back" onClick={() => useLibrary.getState().setOpen(false)} data-usage="cmd:lib.close" data-testid="library-back">
+          <span aria-hidden="true">←</span> <BackWords />
         </button>
       )}
       <div className="lib-brand">
@@ -446,7 +448,11 @@ export function LibraryView() {
   const available = useLibrary((s) => s.available);
   const status = useLibrary((s) => s.status);
   const inspector = useLibrary((s) => s.inspector);
+  const standalone = useLibrary((s) => s.standalone);
+  const docks = useShell((s) => s.layout === 'docks') && !standalone;
+  const page = useRef<HTMLDivElement>(null);
   useLibraryKeys();
+  usePageKeys(page, open && docks);
   // Over everything: Esc goes one step back in here and never closes a window under it.
   useWayBack('library', libraryBack, open);
   // Over the whole page: the native viewport under it rests meanwhile (render/native/stageCover.ts).
@@ -461,9 +467,11 @@ export function LibraryView() {
   }, [open]);
   if (!open) return null;
   const empty = status !== null && status.roots === 0;
-  return (
-    <div className="lib-root-view" role="dialog" aria-label={t('library.title')} data-usage-area="library">
-      <TopBar />
+  // A page under the top bar in the docks, with the way back where every page has it (ui/docks/FullPage.tsx).
+  const sideHere = available !== false && view === 'items' && !empty;
+  const inner = (
+    <>
+      <TopBar docked={docks} />
       <div className="lib-body">
         {available === false ? (
           <NotHere />
@@ -471,7 +479,7 @@ export function LibraryView() {
           <Welcome />
         ) : view === 'items' ? (
           <>
-            <LibrarySide />
+            {!docks && <LibrarySide />}
             <main className="lib-main">
               <Listing />
             </main>
@@ -487,6 +495,18 @@ export function LibraryView() {
       </div>
       <LibraryQueue />
       <StatusLine />
+    </>
+  );
+  return (
+    <div className={`lib-root-view${docks ? ' docked' : ''}`} ref={page} tabIndex={-1} role="dialog" aria-label={t('library.title')} data-usage-area="library">
+      {docks ? (
+        <>
+          <FullSide onBack={() => useLibrary.getState().setOpen(false)}>{sideHere && <LibrarySide />}</FullSide>
+          <div className="lib-page">{inner}</div>
+        </>
+      ) : (
+        inner
+      )}
       <AddFolder />
     </div>
   );

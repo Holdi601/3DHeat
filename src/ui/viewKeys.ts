@@ -33,10 +33,10 @@ export function isTextEntry(target: EventTarget | null): boolean {
   return !!role && TEXT_ROLES.has(role);
 }
 
-/** Whether an element is inside a modal dialog. */
+/** Whether an element is inside a modal dialog or a page over the whole view (ui/docks/FullPage.tsx). */
 function inModal(target: EventTarget | null): boolean {
   const el = target as Element | null;
-  return !!el && typeof el.closest === 'function' && !!el.closest('[aria-modal="true"]');
+  return !!el && typeof el.closest === 'function' && !!el.closest('[aria-modal="true"], .full-page, .lib-root-view.docked');
 }
 
 /**

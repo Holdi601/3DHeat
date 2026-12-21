@@ -14,26 +14,17 @@ import { useSessionStore } from '../../session/store';
 import { useHelpStore } from '../../state/helpStore';
 import { useRaceStore } from '../../state/raceStore';
 import { HelpButton } from '../help/HelpPanel';
-import { LanguagePicker } from '../LanguagePicker';
-import { MotionSetting } from '../MotionSetting';
-import { TeamTintSetting } from '../TeamTintSetting';
-import { UnitsPicker } from '../UnitsPicker';
-import { DetailDistanceSetting, ModelDetailSetting } from '../panels/UnitModels';
 import { SessionButton } from '../session/SessionButton';
 import { LibraryButton } from '../../library/LibraryView';
-import { UsageSettingsRow } from '../usage/UsageUI';
-import { AppUpdateSettingsRow } from '../AppUpdate';
-import { CrashSettingsRow } from '../crash/CrashUI';
-import { NativeViewportSettingsRow } from '../NativeViewportSetting';
-import { MapsFrom } from '../levels/LevelsFolder';
 import { Icon, type IconName } from './Icon';
 import { SectionScope } from './placement';
 import { GroupTask, TASK_PAGE } from '../docks/pages';
 import { WORKSPACES, type Workspace } from './keys';
-import { taskOf, useShell, WORKSPACE_TASKS, type Layout, type Task, type Theme } from './shellStore';
-import { setRestoreOnStart, useRestorePref } from '../../session/restorePref';
+import { taskOf, useShell, WORKSPACE_TASKS, type Task } from './shellStore';
+import { SettingsMenu } from './settings';
+import { leaveFullPage } from './fullPage';
 import './shell.css';
-import { CloseX, useWayBack } from './wayBack';
+import { useWayBack } from './wayBack';
 
 const WORKSPACE_ICON: Record<Workspace, IconName> = { heat: 'heat', race: 'race', match: 'match', plan: 'plan', vehicle: 'vehicle', globe: 'globe' };
 const WORKSPACE_LABEL: Record<Workspace, string> = {
@@ -180,7 +171,11 @@ function HeaderOverflow() {
 export function WorkspaceBar({ short = false }: { short?: boolean }) {
   useLang();
   const tab = useRaceStore((s) => s.tab);
-  const setTab = useRaceStore((s) => s.setTab);
+  // A tab leads back from a full page: the lit one to what waits there, as it was.
+  const setTab = (w: Workspace) => {
+    leaveFullPage();
+    if (w !== useRaceStore.getState().tab) useRaceStore.getState().setTab(w);
+  };
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = bar.current;
@@ -279,127 +274,3 @@ export function More({ id, children }: { id: string; children: ReactNode }) {
   );
 }
 
-/** When 3DHeat starts: the last level, data and session put back, or an empty start (`session/restorePref.ts`). */
-function RestoreSetting() {
-  const on = useRestorePref((s) => s.on);
-  return (
-    <label className="check" title={t('shell.restore.hint')}>
-      <input type="checkbox" checked={on} onChange={(e) => setRestoreOnStart(e.target.checked)} data-testid="restore-setting" />
-      {t('shell.restore.setting')}
-    </label>
-  );
-}
-
-/** Classic or the docks: at any time, and back; nothing loaded, picked or placed changes with it. */
-function LayoutSetting() {
-  const layout = useShell((s) => s.layout);
-  const setLayout = useShell((s) => s.setLayout);
-  return (
-    <div className="settings-row" data-testid="layout-setting">
-      <span title={t('shell.layout.hint')}>{t('shell.layout.label')}</span>
-      <div className="seg">
-        {(['classic', 'docks'] as Layout[]).map((v) => (
-          <button key={v} type="button" className={layout === v ? 'on' : ''} aria-pressed={layout === v} title={t('shell.layout.hint')} data-testid={`layout-${v}`} onClick={() => setLayout(v)}>
-            {t(`shell.layout.${v}`)}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** The settings: theme, motion, units and language, behind the gear. */
-export function SettingsMenu() {
-  useLang();
-  const open = useShell((s) => s.settings);
-  const setOpen = useShell((s) => s.setSettings);
-  const theme = useShell((s) => s.theme);
-  const setTheme = useShell((s) => s.setTheme);
-  const devTools = useShell((s) => s.devTools);
-  const setDevTools = useShell((s) => s.setDevTools);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: PointerEvent) => {
-      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
-    };
-    window.addEventListener('pointerdown', close);
-    return () => window.removeEventListener('pointerdown', close);
-  }, [open, setOpen]);
-  const themes: Array<{ v: Theme; icon: IconName }> = [
-    { v: 'dark', icon: 'moon' },
-    { v: 'light', icon: 'sun' },
-    { v: 'system', icon: 'settings' },
-  ];
-  return (
-    <div className="settings-menu" ref={box}>
-      <button
-        type="button"
-        className={`ghost icon-btn${open ? ' on' : ''}`}
-        aria-expanded={open}
-        data-usage="panel:settings"
-        aria-label={t('shell.settings.title')}
-        title={t('shell.settings.title')}
-        onClick={() => setOpen(!open)}
-      >
-        <Icon name="settings" />
-      </button>
-      {open && (
-        <div className="settings-popover" role="dialog" aria-label={t('shell.settings.title')}>
-          <div className="settings-title">
-            {t('shell.settings.title')}
-            <CloseX way="settings" onClose={() => setOpen(false)} />
-          </div>
-          <div className="settings-row">
-            <span>{t('shell.theme.label')}</span>
-            <div className="seg">
-              {themes.map(({ v, icon }) => (
-                <button key={v} type="button" className={theme === v ? 'on' : ''} aria-pressed={theme === v} onClick={() => setTheme(v)}>
-                  <Icon name={icon} size={13} /> {t(`shell.theme.${v}`)}
-                </button>
-              ))}
-            </div>
-          </div>
-          <LayoutSetting />
-          <div className="settings-row">
-            <MotionSetting />
-          </div>
-          <div className="settings-row">
-            <TeamTintSetting />
-          </div>
-          <div className="settings-row">
-            <ModelDetailSetting />
-          </div>
-          <div className="settings-row">
-            <DetailDistanceSetting />
-          </div>
-          <div className="settings-row">
-            <MapsFrom />
-          </div>
-          <div className="settings-row">
-            <RestoreSetting />
-          </div>
-          <div className="settings-row">
-            <span>{t('units.title')}</span>
-            <UnitsPicker />
-          </div>
-          <div className="settings-row">
-            <span>{t('common.language')}</span>
-            <LanguagePicker />
-          </div>
-          {/* Last and off by default: test data, the frame readout and render internals (ui/panels/DevToolsPanel.tsx). */}
-          <div className="settings-row">
-            <label className="check" title={t('shell.dev.settingHint')}>
-              <input type="checkbox" checked={devTools} onChange={(e) => setDevTools(e.target.checked)} data-testid="dev-tools-setting" />
-              {t('shell.dev.setting')}
-            </label>
-          </div>
-          <UsageSettingsRow onOpen={() => setOpen(false)} />
-          <CrashSettingsRow onOpen={() => setOpen(false)} />
-          <AppUpdateSettingsRow onOpen={() => setOpen(false)} />
-          <NativeViewportSettingsRow />
-        </div>
-      )}
-    </div>
-  );
-}

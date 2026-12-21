@@ -116,6 +116,9 @@ pub fn attach(window: &WebviewWindow) {
                 _ => false,
             };
             if closes {
+                if let tauri::WindowEvent::CloseRequested { .. } = e {
+                    crate::close_guard::hand_over(&w);
+                }
                 crate::viewport::closed(&w);
             }
         });

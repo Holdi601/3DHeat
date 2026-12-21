@@ -240,7 +240,7 @@ Without any of these the app is self-contained: everything it needs starts with 
 
 ## Closing the app
 
-The main window's X (and `Alt+F4`) asks the page first (`close_guard.rs`, `src/ui/shell/closeAsk.ts`). With the Library over the viewer, the X closes only the Library and says so. With other people in the session this window hosts, while you are in someone else's session, or with data or a level loaded, it asks **Quit 3DHeat?** and says what ends (*The session ends for the 2 people in it.*, and whether your data and level come back at the next start); **Quit** closes the app, **Cancel** keeps it open. With none of that it quits at once. A page that does not answer within 3 seconds (it hangs) is not waited on: the window closes as before. The Library's own window and the viewer windows it opens close without a question.
+The main window's X (and `Alt+F4`) asks the page first (`close_guard.rs`, `src/ui/shell/closeAsk.ts`). With the Library over the viewer, the X closes only the Library and says so. With other people in the session this window hosts, while you are in someone else's session, or with data or a level loaded, it asks **Quit 3DHeat?** and says what ends (*The session ends for the 2 people in it.*, and whether your data and level come back at the next start); **Quit** closes the app, **Cancel** keeps it open. With none of that it quits at once. A page that does not answer within 3 seconds (it hangs) is not waited on: the window closes as before. The Library's own window and the viewer windows it opens close without a question; when one of them had the focus, the app's other window comes to the front.
 
 ## The Library
 

@@ -55,7 +55,9 @@ The new layout is being built step by step; what has not moved yet looks as it d
 
 ## The way back
 
-The same in both layouts and everywhere: a window, a panel or a pop-up has an **X** at its top right, and `Esc` goes one step back - what was opened last closes first, whatever has the focus. In a text box `Esc` leaves the box and the next one closes the window around it; a marking or drawing tool in hand is put down before a window beside the view closes. A note, a chart or feedback that is not saved yet is not thrown away without asking. The Library has **Back to the viewer** first in its header (`Esc` and `Ctrl+O` too); everything is as it was left.
+The same in both layouts and everywhere: a window, a panel or a pop-up has an **X** at its top right, and `Esc` goes one step back - what was opened last closes first, whatever has the focus. In a text box `Esc` leaves the box and the next one closes the window around it; a marking or drawing tool in hand is put down before a window beside the view closes. A note, a chart or feedback that is not saved yet is not thrown away without asking. 
+
+A page that covers the view instead - the Library, and in the new layout the settings and **Your games** too - has no X but a button that says where it leads: **Back to** the match, the map or the laps that wait, with the time or the filters under it. In the new layout it is always the first thing at the top left, the tabs above stay on show, and a click on the lit tab leads back as well; the classic Library has it first in its header. `Esc` does the same. Everything is as it was left: camera, time, selection. A match that was playing waits while the page is open and plays on at return; in a shared session the clock keeps running for everyone.
 
 ## Task groups
 

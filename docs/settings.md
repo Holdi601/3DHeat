@@ -17,6 +17,8 @@ At the top of the sidebar:
 | **?** | Help mode: what every colour means, and what the control or label under the pointer does (also `Shift+F1`) |
 | Gear | Settings: **Theme**, **Animations**, **Units** and **Language** |
 
+In the new layout they are a page of their own (**Open > Settings**, or `Ctrl+,`), in groups, with **Find a setting**.
+
 In the settings:
 
 | Control | What it does |

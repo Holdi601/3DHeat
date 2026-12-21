@@ -68,6 +68,13 @@ const OPEN = [
   ['library-add', 'heat', async (m) => (await m('library/store.ts')).useLibrary.setState({ open: true, addOpen: true })],
 ];
 
+/** The full pages: how each opens, and what is gone when it is left. */
+const FULL = [
+  ['library', async (m) => (await m('library/store.ts')).useLibrary.getState().setOpen(true), '.lib-root-view'],
+  ['settings', async (m) => (await m('ui/shell/shellStore.ts')).useShell.getState().setSettings(true), '.full-page'],
+  ['games', async (m) => (await m('plugins/gamesStore.ts')).useGames.getState().setPage(true), '.full-page'],
+];
+
 const run = (p, fn) => p.evaluate(`(${fn.toString()})((f) => import('/src/' + f))`);
 const there = (p, way) => p.locator(`[data-way="${way}"]`).count();
 
@@ -127,6 +134,8 @@ try {
       let tab = '';
       check(`${at}: nothing waits for Esc with nothing open`, (await run(p, async (m) => (await m('ui/shell/wayBack.tsx')).lastWay()?.id ?? '')) === '');
       for (const [way, on, open, name = way] of OPEN) {
+        // A full page in the docks, checked below.
+        if ((name === 'settings' || name === 'your-games') && layout === 'docks') continue;
         if (tab !== on) {
           await p.evaluate(async (t) => (await import('/src/state/raceStore.ts')).useRaceStore.getState().setTab(t), on);
           await p.waitForTimeout(1200);
@@ -152,30 +161,67 @@ try {
         check(`${at}: ${name}: Esc closes it`, (await there(p, way)) === 0, box ? 'the second press, the first left its text box' : '');
         check(`${at}: ${name}: the view as it was`, before === (await p.evaluate(state)));
       }
-      // The full page goes back with its button, and with Esc.
-      await p.evaluate(async () => (await import('/src/library/store.ts')).useLibrary.getState().setOpen(true));
-      await p.waitForSelector('[data-testid="library-back"]');
-      await shot('library');
-      await p.click('[data-testid="library-back"]');
-      check(`${at}: the Library's button leads back`, (await p.locator('.lib-root-view').count()) === 0);
+      const mark = layout === 'docks' ? 'full-back' : 'library-back';
+      const pages = layout === 'docks' ? FULL : FULL.slice(0, 1);
+      // Every full page leads back to a match that plays on: with its button, with Esc, and with the lit tab.
+      await p.evaluate(async () => (await import('/src/state/raceStore.ts')).useRaceStore.getState().setTab('match'));
+      await p.waitForTimeout(1500);
+      const playing = () => p.evaluate(() => window.__3dheat.useStore.getState().timeline.playing);
+      const seat = () => p.evaluate(() => JSON.stringify([window.__3dheat_engine.camera.yaw, window.__3dheat_engine.camera.target, document.querySelector('.tabs .on')?.textContent]));
+      const places = [];
+      for (const [name, open, gone] of pages)
+        for (const how of layout === 'docks' ? ['button', 'Esc', 'tab'] : ['button', 'Esc']) {
+          await p.evaluate(() => window.__3dheat.useStore.getState().setPlaying(true));
+          const was = await seat();
+          await run(p, open);
+          await p.waitForSelector(`[data-testid="${mark}"]`, { timeout: 10_000 });
+          await p.waitForTimeout(700);
+          check(`${at}: ${name}: what plays waits`, !(await playing()));
+          if (how === 'button') {
+            const r = await p.evaluate((m) => {
+              const e = document.querySelector(`[data-testid="${m}"]`);
+              const q = e.getBoundingClientRect();
+              const top = document.elementFromPoint(q.left + 10, q.top + 10);
+              return { at: [q.left, q.top, q.width, q.height].map(Math.round).join(' '), free: e.contains(top), text: e.innerText.replace(/\s+/g, ' ') };
+            }, mark);
+            check(`${at}: ${name}: the way back is on show and names what waits`, r.free && /\w/.test(r.text), r.text);
+            places.push(r.at);
+            await shot(`page-${name}`);
+            await p.click(`[data-testid="${mark}"]`);
+          } else if (how === 'Esc') await p.keyboard.press('Escape');
+          else await p.click('.dock-top .tabs .on');
+          await p.waitForTimeout(400);
+          check(`${at}: ${name}: ${how} leads back, and it plays on`, (await p.locator(gone).count()) === 0 && (await playing()) && (await seat()) === was);
+        }
+      check(`${at}: the way back is at one place on every page`, new Set(places).size === 1, places.join(' | '));
+      await p.evaluate(() => window.__3dheat.useStore.getState().setPlaying(false));
 
-      // One over the other: the last opened first. And the X itself, by a click.
-      await run(p, OPEN.find((o) => o[0] === 'versus')[2]);
-      await run(p, OPEN[0][2]);
-      await p.waitForSelector('[data-way="settings"]');
-      await p.click('.units-more');
-      await p.waitForSelector('[data-way="units"]');
-      await shot('settings-units');
+      // One over the other: the last opened first.
+      const stack = ['versus', layout === 'docks' ? 'palette' : 'settings'];
+      for (const w of stack) await run(p, OPEN.find((o) => o[0] === w)[2]);
+      if (layout === 'classic') {
+        await p.waitForSelector('[data-way="settings"]');
+        await p.click('.units-more');
+        await p.waitForSelector('[data-way="units"]');
+        await shot('settings-units');
+        stack.push('units');
+      }
       const left = [];
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 6 && left.at(-1) !== ''; i++) {
         await p.keyboard.press('Escape');
         await p.waitForTimeout(250);
-        left.push(`${await there(p, 'units')}${await there(p, 'settings')}${await there(p, 'versus')}`);
+        const now = [];
+        for (const w of stack) if (await there(p, w)) now.push(w);
+        // A text box lets go first: the same ones again.
+        if (now.join() !== left.at(-1)) left.push(now.join());
       }
-      check(`${at}: three open, three presses, one at a time`, left.join() === '011,001,000', left.join());
-      await run(p, OPEN[0][2]);
-      await p.click('[data-way="settings"]');
-      check(`${at}: a click on the X closes the settings`, (await there(p, 'settings')) === 0);
+      const want = stack.map((_, i) => stack.slice(0, stack.length - 1 - i).join());
+      check(`${at}: several open, one at a time`, left.filter((x) => x !== stack.join()).join('|') === want.join('|'), left.join('|'));
+      // And the X itself, by a click.
+      const [way, , open] = OPEN.find((o) => o[0] === (layout === 'docks' ? 'versus' : 'settings'));
+      await run(p, open);
+      await p.click(`[data-way="${way}"]`);
+      check(`${at}: a click on the X closes it`, (await there(p, way)) === 0);
       check(`${at}: no errors on the page`, errors.length === 0, errors.slice(0, 3).join(' | '));
       await ctx.close();
     }
