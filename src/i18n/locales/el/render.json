@@ -28,5 +28,6 @@
   "render.webgpu.noContext": "Δεν ήταν δυνατή η λήψη περιβάλλοντος καμβά {api}.",
   "render.backend.recoveredNative": "Η εγγενής προβολή είχε σφάλμα γραφικών, γι’ αυτό ανέλαβε η κανονική προβολή. Τα δεδομένα σου είναι ακόμα εδώ. Κάνε επανεκκίνηση της εφαρμογής για να δοκιμάσεις ξανά την εγγενή προβολή.",
   "render.backend.recovered": "Η κάρτα γραφικών είχε σφάλμα, γι’ αυτό η προβολή ξεκίνησε ξανά. Τα δεδομένα σου είναι ακόμα εδώ.",
-  "render.backend.recoverFailed": "Η κάρτα γραφικών είχε σφάλμα και η προβολή δεν μπόρεσε να ξεκινήσει ξανά. Κάνε επανεκκίνηση της εφαρμογής."
+  "render.backend.recoverFailed": "Η κάρτα γραφικών είχε σφάλμα και η προβολή δεν μπόρεσε να ξεκινήσει ξανά. Κάνε επανεκκίνηση της εφαρμογής.",
+  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them."
 }

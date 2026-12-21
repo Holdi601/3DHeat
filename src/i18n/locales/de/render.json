@@ -29,5 +29,6 @@
   "render.memory.refused": "Der Ansicht ging der Arbeitsspeicher aus. 3DHeat hat Fahrzeugmodelle und Spalten freigegeben, die es wieder laden kann. Sie kommen zurück, sobald du sie brauchst.",
   "render.backend.recoveredNative": "Die native Ansicht hatte einen Grafikfehler, deshalb hat die normale Ansicht übernommen. Deine Daten sind noch da. Starte die App neu, um die native Ansicht wieder zu nutzen.",
   "render.backend.recovered": "Die Grafikkarte hatte einen Fehler, deshalb wurde die Ansicht neu gestartet. Deine Daten sind noch da.",
-  "render.backend.recoverFailed": "Die Grafikkarte hatte einen Fehler und die Ansicht konnte nicht neu starten. Bitte starte die App neu."
+  "render.backend.recoverFailed": "Die Grafikkarte hatte einen Fehler und die Ansicht konnte nicht neu starten. Bitte starte die App neu.",
+  "render.notDrawn.hitMarks": "Bis zu {count, plural, one {# Treffermarke} other {# Treffermarken}} nicht gezeigt: So viele zeichnet der Browser nicht auf einmal. Näher heran werden es weniger, die Desktop-App zeigt alle."
 }

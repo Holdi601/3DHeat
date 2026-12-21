@@ -27,7 +27,14 @@ export class VertexBuffer {
     this.data = next;
   }
 
-  /** Another buffer's vertices after these. */
+  /** Room for `n` vertices the caller writes into `data` itself, from the float returned on. */
+  take(n: number): number {
+    this.grow(n);
+    const o = this.count * 7;
+    this.count += n;
+    return o;
+  }
+
   /** The first `n` vertices of `data` (seven floats each) added to these. */
   appendRaw(data: Float32Array, n: number): void {
     if (n <= 0) return;
@@ -36,6 +43,7 @@ export class VertexBuffer {
     this.count += n;
   }
 
+  /** Another buffer's vertices after these. */
   append(b: VertexBuffer): void {
     if (!b.count) return;
     this.grow(b.count);

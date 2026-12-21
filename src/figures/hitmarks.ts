@@ -65,15 +65,18 @@ import { packGameOf } from './figurepack';
 import { bodyOf, FireBody } from '../data/fires';
 import type { FirePose } from './fires';
 
-/** Marks drawn a frame at most: the nearest units' first, the newest of each first. */
+/** Marks drawn a frame at most in a browser: the nearest units' first, the newest of each first; the app draws all of them. */
 export const MAX_MARKS = 1500;
 /** A floating marker's radius on the figure, m, and its least on screen, px. */
 export const MARK_M = 0.16;
 export const MARK_MIN_PX = 3.5;
 /** A mark on the surface: its hole's least radius on screen, px. */
 export const DECAL_MIN_PX = 1.2;
-/** Marks a frame may draw more than the last, from the frame they are ready. */
+/** Marks a frame may draw more than the last, from the frame they are ready, and a tenth of those on top. */
 const RAMP = 100;
+/** How far from a unit's own point its marks may lie, m: a bomber's wing, a battleship's bow. */
+const REACH = 30;
+const SHIP_REACH = 200;
 /** Below this many pixels a mark's hole is not drawn. */
 const FAR_PX = 0.2;
 /** Seconds a floating marker stays over a fresh hit. */
@@ -656,6 +659,8 @@ export interface MarkView {
   session: number;
   eye: ArrayLike<number>;
   pixelSize: (x: number, y: number, z: number) => number;
+  /** Whether a unit there, `r` wide to every side, may be in the picture; not given: all are looked at. */
+  inSight?: (x: number, y: number, z: number, r: number) => boolean;
   /** Data units in a metre. */
   units: number;
   /** This viewer's marks times their calibre (`TeamSettings.hitMarkScale`; 1: the calibre). */
@@ -737,7 +742,12 @@ export class HitMarkLayer {
   private readonly aimNow: AimNow = { yaw: NaN, pitch: NaN };
   private readonly gunNow: GunNow = { yaw: NaN, pitch: NaN };
   /** The marks drawn last frame: where (data space) and which hit, for the pointer. */
-  readonly drawn = { xyz: new Float32Array(MAX_MARKS * 3), hit: new Int32Array(MAX_MARKS), radius: new Float32Array(MAX_MARKS), count: 0 };
+  readonly drawn = { xyz: new Float32Array(256 * 3), hit: new Int32Array(256), radius: new Float32Array(256), count: 0 };
+  /**
+   * The marks of units in sight the last frame had no room for (`most`): at most so many, those on their far sides
+   * counted too. 0 while they still come in over the first frames.
+   */
+  left = 0;
   // The frame's scratch: the mark's centre and the two ways across it (on the surface, or facing the eye).
   private cx = 0;
   private cy = 0;
@@ -753,39 +763,47 @@ export class HitMarkLayer {
   private ey = 0;
   private ez = 0;
   private out: VertexBuffer | null = null;
+  /** The corners of the piece being written (`corners`), in the figures' double precision until they go into the buffer. */
+  private readonly at = new Float64Array(18 * 3);
 
   /** Per unit hit, this frame: its pose (x y z, forward, up, scale, row, turret yaw and gun pitch now) and distance from the eye. */
   private poses = new Float64Array(0);
   private dist = new Float64Array(0);
   private order = new Int32Array(0);
   private readonly byDist = (i: number, j: number) => this.dist[i] - this.dist[j];
-  /** The marks these frames drew from, and how many a frame may draw now (`RAMP` more each frame up to `MAX_MARKS`). */
+  /** The marks these frames drew from, and how many a frame may draw now (`RAMP` more each frame up to `most`). */
   private last: HitMarks | null = null;
 
   /** Forgets the marks drawn last (their data was unloaded). */
   release(): void {
     this.last = null;
     this.drawn.count = 0;
+    this.left = 0;
     // The marks still asked of the worker: their answers are not waited for.
     pending.clear();
   }
   private cap = 0;
 
+  /** `most`: how many marks a frame draws at most (`MAX_MARKS` in a browser, all of them in the app). */
+  constructor(private readonly most = Infinity) {}
+
   /**
    * Appends the marks of the hits in the window ending at `v.t` to `out`:
-   * each unit hit posed once, those whose marks would all be below a pixel
-   * left out, then the nearest units' marks first, the newest of each first,
-   * up to `MAX_MARKS`. Returns how many were drawn.
+   * each unit hit posed once, those out of the picture or whose marks would
+   * all be below a pixel left out, then the nearest units' marks first, the
+   * newest of each first, up to `most` (`left`: how many had no room).
+   * Returns how many were drawn.
    */
   build(m: HitMarks, v: MarkView, out: VertexBuffer): number {
     this.drawn.count = 0;
+    this.left = 0;
     if (!m.count) return 0;
     this.out = out;
     // Newly ready marks come in over a few frames, so the first frame with them is not the one that grows the buffers.
     if (m !== this.last) {
       this.last = m;
       this.cap = RAMP;
-    } else this.cap = Math.min(MAX_MARKS, this.cap + RAMP);
+    } else this.cap = Math.min(this.most, Math.ceil(this.cap * 1.1) + RAMP);
     const cap = this.cap;
     const aim = aimSoon(v.dataset);
     const mounts = mountsSoon(v.dataset);
@@ -811,6 +829,9 @@ export class HitMarkLayer {
       // Drawn as a box or a symbol, or as a stand-in while its model is on its way: no figure surface to mark.
       if (p.kind !== undefined && (!p.kind || p.real === false)) continue;
       this.kinds[i] = p.kind;
+      // Out of the picture with everything on it.
+      const wide = (m.body[first] === FireBody.Ship ? SHIP_REACH : REACH) * v.units * (p.scale > 0 ? p.scale : 1);
+      if (v.inSight && !v.inSight(p.x, p.y, p.z, wide)) continue;
       const ps = v.pixelSize(p.x, p.y, p.z);
       // Every mark of it below a fifth of a pixel, and no floating marker wanted: nothing to see.
       if (!v.float && m.largest[i] * v.units * v.markScale < FAR_PX * ps) continue;
@@ -836,7 +857,8 @@ export class HitMarkLayer {
     const order = this.order.subarray(0, shown);
     order.sort(this.byDist);
     const from = v.t - v.seconds;
-    for (let j = 0; j < shown && this.drawn.count < cap; j++) {
+    const whole = cap >= this.most;
+    for (let j = 0; j < shown && (this.drawn.count < cap || whole); j++) {
       const i = order[j];
       const o = i * 13;
       p.x = this.poses[o];
@@ -861,9 +883,15 @@ export class HitMarkLayer {
         if (m.time[m.marks[mid]] <= v.t) lo = mid + 1;
         else hi = mid;
       }
-      for (let q = lo - 1; q >= a && this.drawn.count < cap; q--) {
+      for (let q = lo - 1; q >= a; q--) {
         const k = m.marks[q];
         if (m.time[k] < from) break;
+        if (this.drawn.count >= cap) {
+          // No room: counted, so the picture can say what is missing from it.
+          if (whole) this.left++;
+          else break;
+          continue;
+        }
         if (v.session >= 0 && m.session[k] >= 0 && m.session[k] !== v.session) continue;
         // A mark is drawn once it is on the figure the unit is drawn as; until then not at all.
         const veh = m.vehicles[m.vehicle[k]];
@@ -964,11 +992,23 @@ export class HitMarkLayer {
     if (float) shown = Math.max(shown, this.marker(x, y, z, v, size, ps, age, kill, col, alpha));
     if (shown <= 0) return;
     const i = this.drawn.count++;
+    if (i >= this.drawn.hit.length) this.growDrawn();
     this.drawn.xyz[i * 3] = this.cx;
     this.drawn.xyz[i * 3 + 1] = this.cy;
     this.drawn.xyz[i * 3 + 2] = this.cz;
     this.drawn.hit[i] = m.hit[k];
     this.drawn.radius[i] = shown;
+  }
+
+  private growDrawn(): void {
+    const n = this.drawn.hit.length * 2;
+    const xyz = new Float32Array(n * 3);
+    xyz.set(this.drawn.xyz);
+    const hit = new Int32Array(n);
+    hit.set(this.drawn.hit);
+    const radius = new Float32Array(n);
+    radius.set(this.drawn.radius);
+    Object.assign(this.drawn, { xyz, hit, radius });
   }
 
   /**
@@ -1045,6 +1085,10 @@ export class HitMarkLayer {
     this.cy = y + ey * lift;
     this.cz = z + ez * lift;
     const step = lift * 0.2;
+    // Its hole under the least size a mark is drawn at: seven pixels across, ring and all. As plain discs over each
+    // other, the outcome's under the rest, the same outline for a third of the triangles (thousands of these in sight
+    // over a battlefield of many matches). While it fades, whole: discs would shine through each other.
+    if (hole < DECAL_MIN_PX * ps && alpha >= 1) return this.small(look, r, step, col, kill, through);
     switch (look) {
       case Look.Hole:
         this.ellipse(r * 2.3, r * 2.3, 0, SCORCH, 0.8 * alpha);
@@ -1076,6 +1120,43 @@ export class HitMarkLayer {
         this.ellipse(r, r, step, BLACK, alpha);
         this.ring(r * 1.5, r * 2.1, step, col, alpha);
         return r * 2.1;
+    }
+  }
+
+  /** A mark drawn at its least size (`decal`). Returns its radius. */
+  private small(look: Look, r: number, step: number, col: readonly number[], kill: boolean, through: boolean): number {
+    let wide = r * 2.1;
+    switch (look) {
+      case Look.Hole:
+        wide = r * (kill ? 3.6 : 2.75);
+        this.ellipse(wide, wide, 0, col, 1);
+        if (kill) this.ellipse(r * 3.1, r * 3.1, step, WHITE, 1);
+        this.ellipse(r * 2.3, r * 2.3, step * 2, SCORCH, 0.95);
+        this.diamond(r * 1.2, r * 1.2, step * 3, BLACK, 1);
+        return wide;
+      case Look.Splash:
+        this.ellipse(wide, wide, 0, col, 1);
+        this.ellipse(r * 1.7, r * 1.7, step, METAL, 0.95);
+        this.diamond(r * 0.8, r * 0.8, step * 2, DENT, 1);
+        return wide;
+      case Look.Gouge:
+        this.ellipse(r * 4, r * 1.3, 0, col, 1);
+        this.ellipse(r * 3.5, r * 0.9, step, METAL, 0.95);
+        this.diamond(r * 3.2, r * 0.4, step * 2, DENT, 1);
+        return r * 4;
+      case Look.Scorch:
+        // The soot's points show what is under them, so the ring stays a ring.
+        wide = r * (kill ? 5.2 : 4.4);
+        this.star(r * 4, 0, SOOT, 0.85);
+        this.diamond(r * 1.6, r * 1.6, step, through ? BLACK : ASH, 0.9);
+        this.ring(r * 4, r * (kill ? 4.7 : 4.4), step, kill ? WHITE : col, 1);
+        if (kill) this.ring(r * 4.7, wide, step, col, 1);
+        return wide;
+      default:
+        this.ellipse(wide, wide, 0, col, 1);
+        this.ellipse(r * 1.5, r * 1.5, step, RIM, 0.95);
+        this.diamond(r * 1.2, r * 1.2, step * 2, BLACK, 1);
+        return wide;
     }
   }
 
@@ -1113,17 +1194,52 @@ export class HitMarkLayer {
     return rad * 1.3;
   }
 
-  /** An ellipse round the centre, `a` along b, `bb` along u, eight triangles, `lift` off it. */
+  /** An ellipse round the centre, `a` along b, `bb` along u, eight-sided, six triangles, `lift` off it. */
   private ellipse(a: number, bb: number, lift: number, col: readonly number[], alpha: number): void {
-    const o = this.out!;
-    const r = col[0], g = col[1], b = col[2];
-    const x = this.cx + this.ex * lift, y = this.cy + this.ey * lift, z = this.cz + this.ez * lift;
-    for (let i = 0; i < 8; i++) {
-      const c0 = RING[i], c1 = RING[i + 1];
-      o.vertex(x, y, z, r, g, b, alpha);
-      o.vertex(x + this.bx * c0[0] * a + this.ux * c0[1] * bb, y + this.by * c0[0] * a + this.uy * c0[1] * bb, z + this.bz * c0[0] * a + this.uz * c0[1] * bb, r, g, b, alpha);
-      o.vertex(x + this.bx * c1[0] * a + this.ux * c1[1] * bb, y + this.by * c1[0] * a + this.uy * c1[1] * bb, z + this.bz * c1[0] * a + this.uz * c1[1] * bb, r, g, b, alpha);
+    this.fan(a, bb, lift, col, alpha, 1);
+  }
+
+  /** The same with four corners, two triangles: the middle of a small mark, a pixel or three wide. */
+  private diamond(a: number, bb: number, lift: number, col: readonly number[], alpha: number): void {
+    this.fan(a, bb, lift, col, alpha, 2);
+  }
+
+  /** Every `every`th corner of `RING` round the centre, as a fan from the first. */
+  private fan(a: number, bb: number, lift: number, col: readonly number[], alpha: number, every: 1 | 2): void {
+    this.corners(0, a, bb, lift);
+    const n = 8 / every - 2;
+    let o = this.out!.take(n * 3);
+    for (let i = every; i < 8 - every; i += every) {
+      o = this.put(o, 0, col, alpha);
+      o = this.put(o, i, col, alpha);
+      o = this.put(o, i + every, col, alpha);
     }
+  }
+
+  /** The nine corners of `RING`, `a` along b and `q` along u round the centre, `lift` off it, into `at` from corner `first`. */
+  private corners(first: number, a: number, q: number, lift: number): void {
+    const x = this.cx + this.ex * lift, y = this.cy + this.ey * lift, z = this.cz + this.ez * lift;
+    const at = this.at;
+    for (let i = 0, k = first * 3; i < 9; i++, k += 3) {
+      const s = RING[i][0] * a, t = RING[i][1] * q;
+      at[k] = x + this.bx * s + this.ux * t;
+      at[k + 1] = y + this.by * s + this.uy * t;
+      at[k + 2] = z + this.bz * s + this.uz * t;
+    }
+  }
+
+  /** Corner `i` of `at` as a vertex at float `o` of the buffer; the float after it. */
+  private put(o: number, i: number, col: readonly number[], alpha: number): number {
+    const d = this.out!.data;
+    const at = this.at;
+    d[o] = at[i * 3];
+    d[o + 1] = at[i * 3 + 1];
+    d[o + 2] = at[i * 3 + 2];
+    d[o + 3] = col[0];
+    d[o + 4] = col[1];
+    d[o + 5] = col[2];
+    d[o + 6] = alpha;
+    return o + 7;
   }
 
   /** The soot star round the centre, its points `a` out, sixteen triangles, `lift` off it. */
@@ -1141,18 +1257,16 @@ export class HitMarkLayer {
 
   /** A ring from `r0` to `r1` (along b; `q0` to `q1` along u, the same where not given), `lift` off the centre. */
   private ring(r0: number, r1: number, lift: number, col: readonly number[], alpha: number, q0 = r0, q1 = r1): void {
-    const o = this.out!;
-    const r = col[0], g = col[1], b = col[2];
-    const x = this.cx + this.ex * lift, y = this.cy + this.ey * lift, z = this.cz + this.ez * lift;
-    const at = (c: number[], s: number, q: number, k: 0 | 1 | 2) => (k === 0 ? x + this.bx * c[0] * s + this.ux * c[1] * q : k === 1 ? y + this.by * c[0] * s + this.uy * c[1] * q : z + this.bz * c[0] * s + this.uz * c[1] * q);
+    this.corners(0, r0, q0, lift);
+    this.corners(9, r1, q1, lift);
+    let o = this.out!.take(48);
     for (let i = 0; i < 8; i++) {
-      const c0 = RING[i], c1 = RING[i + 1];
-      o.vertex(at(c0, r0, q0, 0), at(c0, r0, q0, 1), at(c0, r0, q0, 2), r, g, b, alpha);
-      o.vertex(at(c0, r1, q1, 0), at(c0, r1, q1, 1), at(c0, r1, q1, 2), r, g, b, alpha);
-      o.vertex(at(c1, r1, q1, 0), at(c1, r1, q1, 1), at(c1, r1, q1, 2), r, g, b, alpha);
-      o.vertex(at(c0, r0, q0, 0), at(c0, r0, q0, 1), at(c0, r0, q0, 2), r, g, b, alpha);
-      o.vertex(at(c1, r1, q1, 0), at(c1, r1, q1, 1), at(c1, r1, q1, 2), r, g, b, alpha);
-      o.vertex(at(c1, r0, q0, 0), at(c1, r0, q0, 1), at(c1, r0, q0, 2), r, g, b, alpha);
+      o = this.put(o, i, col, alpha);
+      o = this.put(o, i + 9, col, alpha);
+      o = this.put(o, i + 10, col, alpha);
+      o = this.put(o, i, col, alpha);
+      o = this.put(o, i + 10, col, alpha);
+      o = this.put(o, i + 1, col, alpha);
     }
   }
 }

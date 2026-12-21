@@ -28,5 +28,6 @@
   "render.webgpu.noContext": "Nem sikerült {api}-vászonkontextust létrehozni.",
   "render.backend.recoveredNative": "A natív nézet grafikus hibába ütközött, ezért a normál nézet vette át a helyét. Az adataid még megvannak. Indítsd újra az alkalmazást, hogy újra kipróbáld a natív nézetet.",
   "render.backend.recovered": "A videokártya hibába ütközött, ezért a nézet újraindult. Az adataid még megvannak.",
-  "render.backend.recoverFailed": "A videokártya hibába ütközött, és a nézet nem tudott újraindulni. Kérlek, indítsd újra az alkalmazást."
+  "render.backend.recoverFailed": "A videokártya hibába ütközött, és a nézet nem tudott újraindulni. Kérlek, indítsd újra az alkalmazást.",
+  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them."
 }

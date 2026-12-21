@@ -215,6 +215,80 @@ describe('hit marks', () => {
     expect(layer.build(m, view(5, 10), out)).toBe(2);
   });
 
+  /** Frames until every mark has come in. */
+  const settled = (layer: HitMarkLayer, m: HitMarks, v: MarkView) => {
+    const out = new VertexBuffer();
+    let n = 0;
+    for (let f = 0; f < 60; f++) {
+      out.reset();
+      n = layer.build(m, v, out);
+    }
+    return { n, out };
+  };
+
+  it('draws every one of 8,000 marks, 1,300 of them on one vehicle, and the pointer finds the last as well', () => {
+    // 45 matches together have up to 7,710 in sight, one unit up to 1,234 (War Thunder, counted 2026-12-21).
+    const m = marks(Array.from({ length: 8000 }, (_, i) => [i / 1000, i < 1300 ? 0 : 1 + (i % 400), 'damage', false, -1]));
+    const layer = new HitMarkLayer();
+    expect(settled(layer, m, view(10, Infinity)).n).toBe(8000);
+    expect(new Set(layer.drawn.hit.subarray(0, 8000)).size).toBe(8000);
+    expect(layer.drawn.radius[7999]).toBeGreaterThan(0);
+    expect(layer.left).toBe(0);
+  });
+
+  it('with a limit (a browser), the nearest vehicle keeps all of its marks and the rest are counted', () => {
+    const m = marks(Array.from({ length: 3000 }, (_, i) => [i / 1000, i < 1300 ? 0 : 1 + (i % 100), 'damage', false, -1]));
+    const layer = new HitMarkLayer(1500);
+    const first = new VertexBuffer();
+    layer.build(m, view(10, Infinity), first);
+    // Still coming in: nothing is called missing yet.
+    expect(layer.left).toBe(0);
+    expect(settled(layer, m, view(10, Infinity)).n).toBe(1500);
+    expect(Array.from(layer.drawn.hit.subarray(0, 1500)).filter((h) => h < 1400).length).toBe(1300);
+    expect(layer.left).toBe(1500);
+  });
+
+  it('leaves a mark out by its size on screen, never by its age', () => {
+    // The oldest is a 152 mm hole, the newest rifle rounds.
+    const m = marks([[0, 0, 'damage', false, -1], ...Array.from({ length: 50 }, (_, i): [number, number, Outcome, boolean, number] => [1 + i, 0, 'hit', false, -1])]);
+    m.calibre.fill(7.62);
+    m.calibre[0] = 152;
+    indexByUnit(m);
+    const layer = new HitMarkLayer();
+    const at = (ps: number) => settled(layer, m, { ...view(100, Infinity), pixelSize: () => ps }).n;
+    expect(at(0.1)).toBe(1);
+    expect(layer.drawn.hit[0]).toBe(100);
+    // Zoomed in, every one of them.
+    expect(at(0.001)).toBe(51);
+  });
+
+  it('draws a mark at its least size with a third of the triangles, as wide and in the same colours', () => {
+    for (const [outcome, kill] of [['damage', false], ['kill', true], ['nodamage', false], ['hit', false]] as [Outcome, boolean][]) {
+      const m = marks([[1, 0, outcome, kill, -1]]);
+      const layer = new HitMarkLayer();
+      const hole = markRadius(120, 0, 1) * (kill ? 1.4 : 1);
+      const one = (ps: number) => {
+        const r = settled(layer, m, { ...view(10, Infinity), pixelSize: () => ps });
+        return { n: r.out.count, wide: layer.drawn.radius[0], colours: new Set(colours(r.out).keys()) };
+      };
+      // Just over and just under the size where its hole is as small as one is drawn (1.2 px).
+      const whole = one(hole / 1.21), small = one(hole / 1.19);
+      expect(small.n, outcome).toBeLessThan(whole.n * 0.6);
+      expect(small.wide / whole.wide).toBeCloseTo(1, 1);
+      expect([...small.colours].sort()).toEqual([...whole.colours].sort());
+    }
+  });
+
+  it('spends nothing on units out of the picture', () => {
+    const m = marks([[1, 0, 'damage', false, -1], [1, 5, 'damage', false, -1]]);
+    const layer = new HitMarkLayer();
+    const asked: number[] = [];
+    const v = { ...view(10, Infinity), inSight: (x: number, _y: number, _z: number, r: number) => (asked.push(r), x < 40) };
+    expect(settled(layer, m, v).n).toBe(1);
+    expect(layer.drawn.hit[0]).toBe(100);
+    expect(Math.min(...asked)).toBeGreaterThan(10);
+  });
+
   it('puts a point onto the nearest surface of the figure, turned to it', () => {
     // A box 4 m long, 2 m high, 2 m wide.
     const k = newKit();

@@ -28,5 +28,6 @@
   "render.webgpu.noContext": "{api} tuval bağlamı alınamadı.",
   "render.backend.recoveredNative": "Yerel görünüm bir grafik hatası verdi, bu yüzden normal görünüm devraldı. Verilerin hâlâ burada. Yerel görünümü yeniden denemek için uygulamayı yeniden başlat.",
   "render.backend.recovered": "Ekran kartı bir hata verdi, bu yüzden görünüm yeniden başlatıldı. Verilerin hâlâ burada.",
-  "render.backend.recoverFailed": "Ekran kartı bir hata verdi ve görünüm yeniden başlayamadı. Lütfen uygulamayı yeniden başlat."
+  "render.backend.recoverFailed": "Ekran kartı bir hata verdi ve görünüm yeniden başlayamadı. Lütfen uygulamayı yeniden başlat.",
+  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them."
 }

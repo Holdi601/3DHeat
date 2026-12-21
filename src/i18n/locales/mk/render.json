@@ -28,5 +28,6 @@
   "render.webgpu.noContext": "Не можеше да се добие {api}-контекст за платното.",
   "render.backend.recoveredNative": "Изворниот приказ наиде на графичка грешка, па вообичаениот приказ презеде. Твоите податоци се сè уште тука. Рестартирај ја апликацијата за повторно да го пробаш изворниот приказ.",
   "render.backend.recovered": "Графичката картичка наиде на грешка, па приказот беше повторно стартуван. Твоите податоци се сè уште тука.",
-  "render.backend.recoverFailed": "Графичката картичка наиде на грешка и приказот не можеше повторно да стартува. Рестартирај ја апликацијата."
+  "render.backend.recoverFailed": "Графичката картичка наиде на грешка и приказот не можеше повторно да стартува. Рестартирај ја апликацијата.",
+  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them."
 }

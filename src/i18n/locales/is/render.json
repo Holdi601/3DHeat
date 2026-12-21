@@ -28,5 +28,6 @@
   "render.webgpu.noContext": "Ekki tókst að fá {api}-samhengi fyrir strigann.",
   "render.backend.recoveredNative": "Innbyggða sýnin lenti í grafíkvillu, svo venjulega sýnin tók við. Gögnin þín eru enn hér. Endurræstu forritið til að prófa innbyggðu sýnina aftur.",
   "render.backend.recovered": "Skjákortið lenti í villu, svo sýnin var ræst aftur. Gögnin þín eru enn hér.",
-  "render.backend.recoverFailed": "Skjákortið lenti í villu og sýnin gat ekki ræst aftur. Endurræstu forritið."
+  "render.backend.recoverFailed": "Skjákortið lenti í villu og sýnin gat ekki ræst aftur. Endurræstu forritið.",
+  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them."
 }

@@ -28,5 +28,6 @@
   "render.webgpu.noContext": "Nije moguće dobiti {api} kontekst platna.",
   "render.backend.recoveredNative": "Izvorni prikaz je naišao na grafičku grešku, pa je preuzeo obični prikaz. Tvoji podaci su još tu. Ponovo pokreni aplikaciju da opet probaš izvorni prikaz.",
   "render.backend.recovered": "Grafička kartica je naišla na grešku, pa je prikaz ponovo pokrenut. Tvoji podaci su još tu.",
-  "render.backend.recoverFailed": "Grafička kartica je naišla na grešku i prikaz se nije mogao ponovo pokrenuti. Ponovo pokreni aplikaciju."
+  "render.backend.recoverFailed": "Grafička kartica je naišla na grešku i prikaz se nije mogao ponovo pokrenuti. Ponovo pokreni aplikaciju.",
+  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them."
 }

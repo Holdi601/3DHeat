@@ -28,5 +28,6 @@
   "render.webgpu.noContext": "{api}のキャンバスコンテキストを取得できませんでした。",
   "render.backend.recoveredNative": "ネイティブ表示でグラフィックのエラーが起きたため、通常の表示に切り替えました。データはそのまま残っています。ネイティブ表示をもう一度使うには、アプリを再起動してください。",
   "render.backend.recovered": "グラフィックカードでエラーが起きたため、表示を再起動しました。データはそのまま残っています。",
-  "render.backend.recoverFailed": "グラフィックカードでエラーが起き、表示を再起動できませんでした。アプリを再起動してください。"
+  "render.backend.recoverFailed": "グラフィックカードでエラーが起き、表示を再起動できませんでした。アプリを再起動してください。",
+  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them."
 }

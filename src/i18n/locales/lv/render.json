@@ -28,5 +28,6 @@
   "render.webgpu.noContext": "Neizdevās iegūt {api} audekla kontekstu.",
   "render.backend.recoveredNative": "Vietējais skats saskārās ar grafikas kļūdu, tāpēc parastais skats pārņēma darbu. Tavi dati joprojām ir šeit. Restartē lietotni, lai vēlreiz izmēģinātu vietējo skatu.",
   "render.backend.recovered": "Videokartei radās kļūda, tāpēc skats tika palaists no jauna. Tavi dati joprojām ir šeit.",
-  "render.backend.recoverFailed": "Videokartei radās kļūda, un skatu neizdevās palaist no jauna. Lūdzu, restartē lietotni."
+  "render.backend.recoverFailed": "Videokartei radās kļūda, un skatu neizdevās palaist no jauna. Lūdzu, restartē lietotni.",
+  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them."
 }

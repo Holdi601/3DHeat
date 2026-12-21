@@ -1,5 +1,6 @@
 import { advanceSpin } from './spinClock';
 import { hiddenUnitPersons } from '../data/unitGroups';
+import { noteLeftOut } from '../data/notDrawn';
 import { noteFrame } from '../ui/motion';
 import { valueWeight } from './valueWeight';
 import { Matrix4, Vector3 } from 'three';
@@ -41,7 +42,7 @@ import { emptySample, MotionModel, MotionRefiner } from '../figures/motion';
 import { WeaponLayer, type LiveBoxes, type WeaponView } from './weapons';
 import { FireLayer, type FirePose, type FireView } from '../figures/fires';
 import { FireBody, firesSoon } from '../data/fires';
-import { HitMarkLayer, hitMarksStep, stepStats, type HitMarks, type MarkPose, type MarkView } from '../figures/hitmarks';
+import { HitMarkLayer, MAX_MARKS, hitMarksStep, stepStats, type HitMarks, type MarkPose, type MarkView } from '../figures/hitmarks';
 import { forgetGpuTrackStore, gpuTrackStoreSliced, keyTime, kindIsStandIn, registeredGpuTrackStore, rowOfKey, trackFloats, TRACK_U32, type GpuTrackStore } from './gpuTracks/store';
 import { emptyPose, evaluateTrack, heldFor } from './gpuTracks/evaluate';
 import { rotateByQuat, type UnitFrame } from '../marks/frame';
@@ -200,6 +201,8 @@ const HIT_MARK_BUDGET_MS = 2;
 const BUDGET_TICK_MS = 200;
 /** How long a lost WebGL2 context is waited for before a fresh canvas takes its place (`recoverRenderer`). */
 const CONTEXT_RESTORE_MS = 3000;
+/** The desktop app: only the machine limits what is drawn; a browser keeps fixed limits. */
+const inApp = '__TAURI_INTERNALS__' in globalThis;
 /** How long a frame may spend building line heat's routes (`buildLinesSteps`). */
 const LINES_STEP_MS = 12;
 
@@ -883,10 +886,10 @@ export class Engine {
     this.effectScope = effectScopeOf(m, s.team.effects ?? 'auto', s.team.session, person, row);
   }
   /** Marks where shots struck the units (figures/hitmarks.ts), onto the same triangles as the fires. */
-  private readonly hitMarkLayer = new HitMarkLayer();
+  private readonly hitMarkLayer = new HitMarkLayer(inApp ? Infinity : MAX_MARKS);
   /** The fires and hit marks as each video member's camera sees them (`memberEffects.ts`): layers of their own, the host's picks kept. */
   private readonly memberFireLayer = new FireLayer();
-  private readonly memberMarkLayer = new HitMarkLayer();
+  private readonly memberMarkLayer = new HitMarkLayer(inApp ? Infinity : MAX_MARKS);
   private readonly memberWeapons = new WeaponLayer();
   /** Where units out of sight were last seen (fog of war "Last known", `figures/lastKnown.ts`), onto the frame's triangles. */
   private readonly lastKnown = new LastKnownLayer();
@@ -1312,6 +1315,18 @@ export class Engine {
   /** The volumes filter as last packed, and what it was packed from. */
   private volumeDraw: VolumeDraw | null = null;
   private volumeDrawFrom: unknown = null;
+
+  /** Whether something at a world point, `r` wide to every side, may be in the picture (the camera's sides; not how far it sees). */
+  private readonly inSight = (x: number, y: number, z: number, r: number): boolean => {
+    const m = this.pickViewProj;
+    const w = m[3] * x + m[7] * y + m[11] * z + m[15];
+    for (let i = 0; i < 2; i++) {
+      // The side planes, row 3 plus and minus row i, each r of its own length wide.
+      const at = m[i] * x + m[4 + i] * y + m[8 + i] * z + m[12 + i];
+      for (const s of [1, -1]) if (w + s * at < -r * Math.hypot(m[3] + s * m[i], m[7] + s * m[4 + i], m[11] + s * m[8 + i])) return false;
+    }
+    return true;
+  };
 
   /** A world point in CSS pixels of the canvas, or null behind the camera. */
   toScreen(x: number, y: number, z: number): [number, number] | null {
@@ -3258,7 +3273,7 @@ export class Engine {
     const base = Math.min(wa ? wa.base : Infinity, at ? at.base : Infinity, lk ? lk.base : Infinity);
     const host = this.figureTris;
     const mv = this.markView;
-    const keepEye = mv.eye, keepPs = mv.pixelSize;
+    const keepEye = mv.eye, keepPs = mv.pixelSize, keepSight = mv.inSight;
     const fv = this.fireView;
     const fireEye = fv.eye, firePs = fv.pixelSize;
     const ids = cams.map((c) => c.id);
@@ -3275,6 +3290,8 @@ export class Engine {
           if (at.marks && at.marks.count) {
             mv.eye = eye;
             mv.pixelSize = pixelSize;
+            // Their own way of looking is not known here: all round them.
+            mv.inSight = undefined;
             this.memberMarkLayer.build(at.marks, mv, out);
           }
         }
@@ -3284,6 +3301,7 @@ export class Engine {
       this.poseScales = null;
       mv.eye = keepEye;
       mv.pixelSize = keepPs;
+      mv.inSight = keepSight;
       fv.eye = fireEye;
       fv.pixelSize = firePs;
       if (at) this.fireStore = at.store;
@@ -3346,6 +3364,7 @@ export class Engine {
     v.session = team.session;
     v.eye = eye;
     v.pixelSize = pixelSize;
+    v.inSight = this.inSight;
     v.units = this.fireView.units;
     v.markScale = team.hitMarkScale;
     v.dataset = d;
@@ -5863,6 +5882,7 @@ export class Engine {
         sceneTriVertCount = this.figureTris.count;
       }
     }
+    noteLeftOut('hitMarks', !raceBuilt && s.mode === 'team' && this.hitMarkLayer.drawn.count ? this.hitMarkLayer.left : 0);
     // The fires and hit marks as each video member's camera sees them: built with the host's camera they grew in a
     // member's picture as the host flew away (user test 2026-12-20, `memberEffects.ts`).
     if (!compositeOnly) this.memberTris = !raceBuilt && s.mode === 'team' ? this.buildMemberEffects(renderer) : null;
