@@ -10,9 +10,10 @@
  */
 
 import { ACTION, AIM_STEP, gaitStride, gaitWord, POSE_MARK, poseWord, speedQ, SPEED_STEPS, STANCE_MARK, stanceWord, GAIT_MARK, type TeamTint } from '../../figures/personRig';
-import type { PersonNow } from '../../figures/personMotion';
 import { decodeKey, trackFloats, TRACK_U32, type GpuTrackStore } from './store';
 import type { TrackPose } from './evaluate';
+
+export { packPerson } from './personWord';
 
 /** A person's legs, of their figure's longest side (a standing person's height). */
 const LEG_OF_HEIGHT = 0.52;
@@ -23,15 +24,6 @@ const FALL_S = 0.7;
 /** The legs turn to the way walked from this speed on, whole from the second (m/s). */
 const TURN_FROM = 0.1;
 const TURN_WHOLE = 0.5;
-
-/** A key's word: the stride phase, the stance, on the back, stepping back into this key, in the air, lean, aim pitch. */
-export function packPerson(n: PersonNow, back: boolean, pitch: number): number {
-  const phase = Math.floor((n.phase - Math.floor(n.phase)) * 1024) & 1023;
-  const level = Math.max(0, Math.min(126, Math.round(n.level * 63)));
-  const lean = Math.max(0, Math.min(30, Math.round((Math.max(-1, Math.min(1, n.lean)) + 1) * 15)));
-  const aim = Math.max(0, Math.min(126, Math.round((Number.isFinite(pitch) ? pitch : 0) / AIM_STEP) + 63));
-  return (phase | (level << 10) | (n.supine ? 1 << 17 : 0) | (back ? 1 << 18 : 0) | (n.air > 0.5 ? 1 << 19 : 0) | (lean << 20) | (aim << 25)) >>> 0;
-}
 
 const K0 = [0, 0, 0, 0];
 const K1 = [0, 0, 0, 0];

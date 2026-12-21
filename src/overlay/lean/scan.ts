@@ -36,6 +36,9 @@
 
 import { CHUNK_KEYS, CHUNK_SHIFT, CHUNK_U32, encodeChunk } from '../../render/gpuTracks/chunks';
 import { DeathOnce } from '../../data/oneDeath';
+import type { AttributeColumn, Dataset } from '../../state/types';
+import { personNow, postureColumns, trackSteps } from '../../figures/personMotion';
+import { LEAN_LEG, packPerson } from '../../render/gpuTracks/personWord';
 
 /** Tolerances, metres: 0 keeps every sample (doubles aside); the rest thin the tracks when they would not fit. */
 export const KEY_LEVELS = [0, 0.25, 0.5, 1, 2, 5, 10, 25] as const;
@@ -108,6 +111,10 @@ export interface LeanSpec {
   meta: string[];
   /** The alive column (1 alive, 0 a wreck), where the files have one. */
   alive?: string | null;
+  /** The units are (or may be) people: their strides and stances are written with the keys (`Pass2Result.keysP`). */
+  people?: boolean;
+  /** The columns that say how a person holds themselves (`docs/stances.md`). */
+  posture?: string[];
   /** Data units a metre. */
   units: number;
 }
@@ -121,6 +128,7 @@ export function specColumns(s: LeanSpec, pass: 1 | 2): string[] {
   if (pass === 1) c.push(s.team, ...s.meta);
   else if (s.look === 'vector') c.push(s.dirX, s.dirY, s.dirZ, s.roll);
   else if (s.look === 'yawPitch') c.push(s.yaw, s.pitch, s.roll);
+  if (pass === 2 && s.people) c.push(...(s.posture ?? []));
   return [...new Set(c.filter((x): x is string => !!x))];
 }
 
@@ -593,6 +601,87 @@ export interface Pass2Result {
   chunkOff: Uint32Array;
   /** One a key: the attitude, snorm8 x4; empty without one. */
   keysB: Uint32Array;
+  /** One a key: how the person holds themselves (`gpuTracks/personWord.ts`); empty where the units are no people. */
+  keysP: Uint32Array;
+}
+
+/** A posture column as the generic loader makes it: numbers, or labels. */
+function attribute(name: string, a: ArrayLike<unknown>, n: number): AttributeColumn {
+  let text = false;
+  for (let i = 0; i < n && !text; i++) text = typeof a[i] === 'string' && a[i] !== '' && !Number.isFinite(Number(a[i]));
+  if (!text) return { name, kind: 'number', data: Float32Array.from(numbers(a, n)!) } as unknown as AttributeColumn;
+  const categories: string[] = [];
+  const at = new Map<string, number>();
+  const data = new Uint32Array(n);
+  for (let i = 0; i < n; i++) {
+    const v = toText(a[i]);
+    let k = at.get(v);
+    if (k === undefined) {
+      at.set(v, (k = categories.length));
+      categories.push(v);
+    }
+    data[i] = k;
+  }
+  return { name, kind: 'category', categories, data } as unknown as AttributeColumn;
+}
+
+/**
+ * The people's words at the kept keys (`rowOf`), from all their own rows as `gpuTracks/store.ts` works them out: the
+ * same motion (`trackSteps`), a job's rows at a time.
+ */
+function personWords(cols: Columns, s: LeanSpec, p: Prepared, yawAt: ((i: number) => number) | null, offset: Uint32Array, used: Uint32Array, rowOf: Int32Array, out: Uint32Array): void {
+  const { n, t, unit, own } = p;
+  const U = p.units;
+  const start = new Uint32Array(U + 1);
+  const last = new Float64Array(U).fill(-Infinity);
+  const rows = new Int32Array(n);
+  const mine = (i: number) => {
+    const u = unit[i];
+    if (u < 0 || !own[i] || t[i] < last[u] || t[i] - last[u] < DOUBLE) return -1;
+    last[u] = t[i];
+    return u;
+  };
+  for (let i = 0; i < n; i++) {
+    const u = mine(i);
+    if (u >= 0) start[u + 1]++;
+  }
+  for (let u = 0; u < U; u++) start[u + 1] += start[u];
+  const fill = start.slice(0, U);
+  last.fill(-Infinity);
+  for (let i = 0; i < n; i++) {
+    const u = mine(i);
+    if (u >= 0) rows[fill[u]++] = i;
+  }
+  let yaw: Float32Array | undefined;
+  if (yawAt) {
+    yaw = new Float32Array(n);
+    for (let i = 0; i < n; i++) if (unit[i] >= 0 && own[i]) yaw[i] = yawAt(i);
+  }
+  const d = {
+    count: n,
+    time: t,
+    px: p.x,
+    py: p.y,
+    pz: p.z,
+    yaw,
+    metresPerUnit: 1 / s.units,
+    attrs: (s.posture ?? []).filter((c) => cols[c]).map((c) => attribute(c, cols[c]!, n)),
+  } as unknown as Dataset;
+  const columns = postureColumns(d);
+  const now = personNow();
+  for (let u = 0; u < U; u++) {
+    if (!used[u]) continue;
+    const g = trackSteps(d, columns, { rows, from: start[u], to: start[u + 1] }, LEAN_LEG, u);
+    let r = g.next();
+    while (!r.done) r = g.next();
+    const tr = r.value;
+    let before = -Infinity;
+    for (let k = offset[u]; k < offset[u] + used[u]; k++) {
+      tr.at(t[rowOf[k]], NaN, NaN, now);
+      out[k] = packPerson(now, now.phase < before, NaN);
+      before = now.phase;
+    }
+  }
 }
 
 /**
@@ -687,6 +776,8 @@ export function scanPass2(cols: Columns, n: number, s: LeanSpec, base: Float64Ar
   const attitude = s.look !== 'none';
   const keysB = new Uint32Array(attitude ? total : 0);
   const used = new Uint32Array(U);
+  const keysP = new Uint32Array(s.people ? total : 0);
+  const rowOf = new Int32Array(keysP.length);
   // The rows of the chunk each unit is filling, and a chunk's keys as numbers.
   const pend = new Int32Array(U * CHUNK_KEYS);
   const buf = new Float64Array(CHUNK_KEYS * 4);
@@ -745,6 +836,7 @@ export function scanPass2(cols: Columns, n: number, s: LeanSpec, base: Float64Ar
     const k = used[u]++;
     const key = offset[u] + k;
     pend[u * CHUNK_KEYS + (k & (CHUNK_KEYS - 1))] = i;
+    if (rowOf.length) rowOf[key] = i;
     if (((k + 1) & (CHUNK_KEYS - 1)) === 0) flush(u, k + 1);
     if (!attitude) return;
     if (yawAt) {
@@ -769,5 +861,6 @@ export function scanPass2(cols: Columns, n: number, s: LeanSpec, base: Float64Ar
   }
   th.finish(emit);
   for (let u = 0; u < U; u++) if (used[u] & (CHUNK_KEYS - 1)) flush(u, used[u]);
-  return { offset, used, keysA, keysB, spans, chunkOff };
+  if (keysP.length) personWords(cols, s, p, yawAt, offset, used, rowOf, keysP);
+  return { offset, used, keysA, keysB, keysP, spans, chunkOff };
 }

@@ -9,6 +9,7 @@ import { unitsPerMetreOf } from '../../data/worldUnits';
 import { applyHints, autoMap, geoOfHints, parseHints } from '../../data/automap';
 import type { ColumnMapping, GeoReference, TimeUnit } from '../../state/types';
 import type { LeanSpec } from './scan';
+import { POSTURE_COLUMNS } from '../../figures/personMotion';
 
 const TIME_SCALE: Partial<Record<TimeUnit, number>> = {
   seconds: 1,
@@ -59,6 +60,9 @@ export function leanSpec(input: SpecInput): SpecResult {
   // An alive column (1 alive, 0 a wreck): when a dead unit lives again, so one destruction is one death (`oneDeath.ts`).
   const alive = input.columns.find((c) => /^(alive|is_?alive)$/i.test(c.trim()) && input.numeric[input.columns.indexOf(c)]) ?? null;
   const look = mapping.lookMode === 'vector' && mapping.dirX && mapping.dirY && mapping.dirZ ? 'vector' : mapping.lookMode === 'yawPitch' && mapping.yaw ? 'yawPitch' : 'none';
+  // Their stance, lean and jumps, for the figures (`figures/personMotion.ts`); a table that names no kind of unit is people's.
+  const posture = input.columns.filter((c) => POSTURE_COLUMNS.includes(c.trim().toLowerCase()));
+  const people = posture.length > 0 || !input.columns.some((c) => NAME_COLUMN.test(c.trim()) || TYPE_COLUMN.test(c.trim()));
   const scale = mapping.axes.scale || 1;
   const entitySize = mapping.entitySize ? mapping.entitySize * scale : undefined;
   const metresPerUnit = mapping.metresPerUnit ? mapping.metresPerUnit / scale : undefined;
@@ -83,6 +87,7 @@ export function leanSpec(input: SpecInput): SpecResult {
     roll,
     meta,
     alive,
+    ...(people ? { people, posture } : {}),
     units: unitsPerMetreOf({ entitySize, metresPerUnit }),
   };
   return { ok: true, spec, mapping, entitySize, metresPerUnit };
@@ -103,6 +108,7 @@ export function specFor(spec: LeanSpec, columns: Set<string>): LeanSpec | null {
     pitch: opt(spec.pitch),
     roll: opt(spec.roll),
     alive: opt(spec.alive ?? null),
+    ...(spec.posture ? { posture: spec.posture.filter((c) => columns.has(c)) } : {}),
   };
 }
 

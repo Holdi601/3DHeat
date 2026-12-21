@@ -15,7 +15,7 @@ import { leanSpec, sharedGeo, specFor } from './spec';
 import type { LeanSpec } from './scan';
 import { COMPRESSORS } from '../../data/parquetCodecs';
 
-export type LoadRequest = { files: File[]; maxKeys: number; threads: number; name: string };
+export type LoadRequest = { files: File[]; maxKeys: number; peopleKeys?: number; threads: number; name: string };
 /** The page took a piece in (`kind: 'piece'`): the next may come. */
 export type PieceAck = { kind: 'ack'; part: ArrayBuffer };
 
@@ -37,7 +37,7 @@ export type LoadResponse =
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
 
 /** The arrays that grow with the keys: past `PIECE` they go to the page in pieces. */
-export type BigKey = 'keysA' | 'keysB' | 'trackData';
+export type BigKey = 'keysA' | 'keysB' | 'keysP' | 'trackData';
 /**
  * Bytes a piece. A browser hands no buffer past 2 GiB from a worker to the
  * page (postMessage throws), while the keys of a large load are up to 4 GiB.
@@ -154,7 +154,8 @@ ctx.onmessage = async (ev: MessageEvent<LoadRequest | PieceAck>) => {
     onAck?.();
     return;
   }
-  const { files, maxKeys, threads, name } = ev.data;
+  const { files, threads, name } = ev.data;
+  let maxKeys = ev.data.maxKeys;
   const post = (r: LoadResponse, transfer?: Transferable[]) => ctx.postMessage(r, transfer ?? []);
   const ms: Record<string, number> = {};
   let t0 = performance.now();
@@ -187,6 +188,7 @@ ctx.onmessage = async (ev: MessageEvent<LoadRequest | PieceAck>) => {
       post({ kind: 'error', reason: sp.reason });
       return;
     }
+    if (sp.spec.people) maxKeys = Math.min(maxKeys, ev.data.peopleKeys ?? maxKeys);
     const skipped: string[] = [];
     const used: { file: File; md: FileMetaData; spec: LeanSpec }[] = [];
     metas.forEach((md, i) => {
@@ -264,7 +266,7 @@ ctx.onmessage = async (ev: MessageEvent<LoadRequest | PieceAck>) => {
     if (geo) d.geo = geo;
     stripTrackStrings(built);
     // The big arrays first, piece by piece (copied out a piece at a time, so the worker holds one piece more).
-    for (const key of ['keysA', 'keysB', 'trackData'] as const) {
+    for (const key of ['keysA', 'keysB', 'keysP', 'trackData'] as const) {
       const a = built[key];
       if (a.byteLength <= PIECE) continue;
       for (let o = 0; o < a.byteLength; o += PART) {
@@ -280,7 +282,7 @@ ctx.onmessage = async (ev: MessageEvent<LoadRequest | PieceAck>) => {
       }
       built[key] = new Uint32Array(0);
     }
-    const transfer: ArrayBufferLike[] = [built.groupStart.buffer, built.trackData.buffer, built.keysA.buffer, built.keysB.buffer, built.trackRow.buffer, built.trackGroup.buffer, built.trackFile.buffer, built.trackRows.buffer, built.markers.data.buffer, built.markers.team.buffer, built.markers.group.buffer];
+    const transfer: ArrayBufferLike[] = [built.groupStart.buffer, built.trackData.buffer, built.keysA.buffer, built.keysB.buffer, built.keysP.buffer, built.trackRow.buffer, built.trackGroup.buffer, built.trackFile.buffer, built.trackRows.buffer, built.markers.data.buffer, built.markers.team.buffer, built.markers.group.buffer];
     for (const a of [d.px, d.py, d.pz, d.time, d.lifetime, d.personId, d.teamId, d.personShared, d.personTeam, d.personSlot, d.teamSizes]) if (a) transfer.push(a.buffer);
     for (const a of d.attrs) transfer.push(a.data.buffer);
     post({ kind: 'done', built, skipped, ms }, [...new Set(transfer)] as Transferable[]);

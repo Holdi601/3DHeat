@@ -335,6 +335,8 @@ describe('lean overlay loader', () => {
     expect(b.limit).toBe('gpuBuffer');
     const small = leanBudget({ gpuMaxBufferBytes: 4e9, vramBytes: null, freeBytes: null, totalBytes: null, deviceMemoryGB: 8 });
     expect(small.limit).toBe('ram');
+    expect(small.peopleKeys).toBeLessThan(small.maxKeys);
+    expect(b.peopleKeys).toBe(b.maxKeys);
     expect(small.maxKeys).toBe(Math.floor(2e9 / PEAK_KEY_BYTES));
   });
 

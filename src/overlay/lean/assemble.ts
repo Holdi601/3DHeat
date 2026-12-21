@@ -26,6 +26,7 @@ import { packDeadSpan } from '../../data/deaths';
 import { CHUNK_KEYS, CHUNK_SHIFT, CHUNK_U32, encodeChunk } from '../../render/gpuTracks/chunks';
 import { BOX, KEY_LEVELS, SPAN, STEPS, type LeanSpec, type Pass1Result, type Pass2Result } from './scan';
 import { holdFor } from '../../data/despawn';
+import { stridesBetween } from '../../render/gpuTracks/personWord';
 
 export interface LeanFile {
   name: string;
@@ -110,6 +111,8 @@ export interface LeanBuilt {
   trackData: Uint32Array;
   keysA: Uint32Array;
   keysB: Uint32Array;
+  /** One a key: how a person holds themselves there (`gpuTracks/personWord.ts`); empty where the units are no people. */
+  keysP: Uint32Array;
   keys: number;
   /** Own samples read. */
   samples: number;
@@ -197,6 +200,7 @@ export class LeanAssembler {
   private jobUsed: (Uint32Array | null)[] = [];
   private keysA: Uint32Array | null = null;
   private keysB: Uint32Array | null = null;
+  private keysP: Uint32Array | null = null;
   private allocKeys = 0;
 
   constructor(
@@ -429,6 +433,7 @@ export class LeanAssembler {
     this.allocKeys = offset[T];
     this.keysA = new Uint32Array(this.allocKeys * 2);
     this.keysB = new Uint32Array(this.spec.look !== 'none' ? this.allocKeys : 0);
+    this.keysP = new Uint32Array(this.spec.people ? this.allocKeys : 0);
     this.jobUsed = this.jobs.map(() => null);
     // The level counts of every job are no longer needed: only the chosen one, in the slots.
     for (let j = 0; j < this.jobs.length; j++) this.jobKeys[j] = null;
@@ -454,12 +459,15 @@ export class LeanAssembler {
     const A = this.keysA!;
     const B = this.keysB!;
     const withB = B.length > 0 && r.keysB.length > 0;
+    const P = this.keysP!;
+    const withP = P.length > 0 && r.keysP.length > 0;
     for (let u = 0; u < slot.length; u++) {
       const n = r.used[u];
       if (!n || slot[u] < 0) continue;
       const o = r.offset[u];
       A.set(r.keysA.subarray(o * 2, (o + n) * 2), slot[u] * 2);
       if (withB) B.set(r.keysB.subarray(o, o + n), slot[u]);
+      if (withP) P.set(r.keysP.subarray(o, o + n), slot[u]);
     }
     this.jobUsed[j] = r.used;
     this.jobSpans[j] = r.spans;
@@ -481,6 +489,8 @@ export class LeanAssembler {
     const A = this.keysA!;
     const B = this.keysB!;
     const withB = B.length > 0;
+    const P = this.keysP!;
+    const withP = P.length > 0;
     const offset = this.offset!;
     const wr = offset.slice(0, T);
     const lastT = new Float64Array(T).fill(-Infinity);
@@ -532,6 +542,7 @@ export class LeanAssembler {
           if (dst !== s0) {
             A.copyWithin(dst * 2, s0 * 2, (s0 + n) * 2);
             if (withB) B.copyWithin(dst, s0, s0 + n);
+            if (withP) P.copyWithin(dst, s0, s0 + n);
           }
           const c = Math.ceil(n / CHUNK_KEYS);
           CT.set(RS.subarray(RC[u] * CHUNK_U32, (RC[u] + c) * CHUNK_U32), (chunkAt[tr] + (len >> CHUNK_SHIFT)) * CHUNK_U32);
@@ -544,6 +555,7 @@ export class LeanAssembler {
           for (let k = k0; k < n; k++) {
             decode(RS, runSpan(k), s0 + k, q);
             if (withB) B[dst + k - k0] = B[s0 + k];
+            if (withP) P[dst + k - k0] = P[s0 + k];
             if (++q === CHUNK_KEYS) {
               encodeChunk(buf, q, A, offset[tr] + (c << CHUNK_SHIFT), CT, (chunkAt[tr] + c) * CHUNK_U32);
               c++;
@@ -554,6 +566,15 @@ export class LeanAssembler {
         }
         // The run's attitudes on the same side as the key before it, as within a run, so slerps take the short arc.
         if (withB && dst > offset[tr] && quatDot(B[dst - 1], B[dst]) < 0) for (let k = dst; k < dst + m; k++) B[k] = negQuat(B[k]);
+        // A person's strides go on from the run before: its first key as far into them as the last one and the way between.
+        if (withP && dst > offset[tr]) {
+          const span = (k: number) => (chunkAt[tr] + ((k - offset[tr]) >> CHUNK_SHIFT)) * CHUNK_U32;
+          decode(CT, span(dst - 1), dst - 1, 0);
+          decode(CT, span(dst), dst, 1);
+          const on = stridesBetween(Math.hypot(buf[4] - buf[0], buf[6] - buf[2]) / this.spec.units, buf[7] - buf[3], (P[dst] >>> 18) & 1);
+          const shift = (((P[dst - 1] & 1023) + Math.round(on * 1024) - (P[dst] & 1023)) % 1024) + 1024;
+          for (let k = dst; k < dst + m; k++) P[k] = ((P[k] & ~1023) | ((P[k] + shift) & 1023)) >>> 0;
+        }
         wr[tr] = dst + m;
         lastT[tr] = lastTime;
       }
@@ -569,6 +590,7 @@ export class LeanAssembler {
       if (cursor !== s && n > 0) {
         A.copyWithin(cursor * 2, s * 2, (s + n) * 2);
         if (withB) B.copyWithin(cursor, s, s + n);
+        if (withP) P.copyWithin(cursor, s, s + n);
       }
       const o = i * TRACK_U32;
       trackData[o] = cursor;
@@ -580,8 +602,10 @@ export class LeanAssembler {
     // Views, not copies: a copy of gigabytes of keys would double the peak for the few dropped.
     const keysA = A.subarray(0, keys * 2);
     const keysB = withB ? B.subarray(0, keys) : new Uint32Array(0);
+    const keysP = withP ? P.subarray(0, keys) : new Uint32Array(0);
     this.keysA = null;
     this.keysB = null;
+    this.keysP = null;
 
     lap('closeUp');
     // The standing-in dataset: each track's first and last key, and what it is.
@@ -741,6 +765,7 @@ export class LeanAssembler {
       trackData,
       keysA,
       keysB,
+      keysP,
       keys,
       samples,
       level: this.level,

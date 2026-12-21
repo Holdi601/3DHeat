@@ -41,7 +41,7 @@ ctx.onmessage = async (ev: MessageEvent<DecodeRequest>) => {
       ctx.postMessage({ id: q.id, ok: true, pass: 1, result: r } satisfies DecodeResponse, transfer as Transferable[]);
     } else {
       const r = scanPass2(cols, n, q.spec, q.base, q.alloc, q.level);
-      ctx.postMessage({ id: q.id, ok: true, pass: 2, result: r } satisfies DecodeResponse, [r.offset.buffer, r.used.buffer, r.keysA.buffer, r.keysB.buffer, r.spans.buffer, r.chunkOff.buffer] as Transferable[]);
+      ctx.postMessage({ id: q.id, ok: true, pass: 2, result: r } satisfies DecodeResponse, [r.offset.buffer, r.used.buffer, r.keysA.buffer, r.keysB.buffer, r.keysP.buffer, r.spans.buffer, r.chunkOff.buffer] as Transferable[]);
     }
   } catch (e) {
     ctx.postMessage({ id: q.id, ok: false, error: e instanceof Error ? e.message : String(e) } satisfies DecodeResponse);

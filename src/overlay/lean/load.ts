@@ -12,13 +12,13 @@
 import { unitsPerMetreOf } from '../../data/worldUnits';
 import { parquetMetadataAsync } from 'hyparquet';
 import type { Dataset } from '../../state/types';
-import { registerGpuTrackStore, TRACK_U32, TrackFigures, wholeHere, type GpuTrackStore } from '../../render/gpuTracks/store';
+import { FLAG_PERSON, registerGpuTrackStore, TRACK_U32, TrackFigures, wholeHere, type GpuTrackStore } from '../../render/gpuTracks/store';
 import { WAIT, type SliceJob } from '../../data/slices';
 import { matchIndexSteps } from '../../figures/match';
 import { teamHeatColor, teamMemberColor } from '../../render/colors';
 import { restoreTrackStringsSteps, type LeanBuilt } from './assemble';
 import { cameraTracksSteps } from '../../render/lookAids';
-import type { LoadProgress, LoadRequest, LoadResponse, PieceAck } from './loadWorker';
+import type { BigKey, LoadProgress, LoadRequest, LoadResponse, PieceAck } from './loadWorker';
 import { asyncBuffer, readColumns } from './columns';
 import { MAX_TAB_ARRAY_BYTES } from '../../data/memory';
 
@@ -31,6 +31,8 @@ export const KEY_BYTES = 12.5;
  * its chunk span's share. Worker and page share one wall (`MAX_TAB_ARRAY_BYTES`).
  */
 export const PEAK_KEY_BYTES = 2 * 12 + 0.5;
+/** A person's key says how they hold themselves as well (`gpuTracks/personWord.ts`), in 4 bytes more. */
+const PERSON_BYTES = 4;
 
 
 /** What the load holds besides the keys at that peak: the decodes in flight, the units' records, the page's own. */
@@ -39,6 +41,8 @@ export const LOAD_HEADROOM = 4e9;
 export interface LeanBudget {
   /** Most keys the load may keep. */
   maxKeys: number;
+  /** The same for people, whose keys take more. */
+  peopleKeys: number;
   /** What bounds it: the GPU's largest buffer, its memory, or the machine's. */
   limit: 'gpuBuffer' | 'gpuMemory' | 'ram';
   ramBytes: number;
@@ -60,8 +64,9 @@ export function leanBudget(o: { gpuMaxBufferBytes: number; vramBytes: number | n
   const ramBytes = Math.min(ram, MAX_TAB_ARRAY_BYTES - LOAD_HEADROOM);
   const ramKeys = Math.floor(ramBytes / PEAK_KEY_BYTES);
   const maxKeys = Math.max(1, Math.min(gpuBuffer, gpuMemory, ramKeys));
+  const peopleKeys = Math.max(1, Math.min(gpuBuffer, Math.floor((gpuMemory * KEY_BYTES) / (KEY_BYTES + PERSON_BYTES)), Math.floor(ramBytes / (PEAK_KEY_BYTES + 2 * PERSON_BYTES))));
   const limit = maxKeys === gpuBuffer ? 'gpuBuffer' : maxKeys === gpuMemory ? 'gpuMemory' : 'ram';
-  return { maxKeys, limit, ramBytes, gpuBytes: Number.isFinite(gpuMemory) ? gpuMemory * KEY_BYTES : o.gpuMaxBufferBytes };
+  return { maxKeys, peopleKeys, limit, ramBytes, gpuBytes: Number.isFinite(gpuMemory) ? gpuMemory * KEY_BYTES : o.gpuMaxBufferBytes };
 }
 
 export type LeanColour = 'team' | 'group';
@@ -161,6 +166,8 @@ function* leanStoreSteps(b: LeanBuilt, colour: LeanColour, figures = new TrackFi
     const row = b.trackRow[i];
     const weapon = row >= 0 && kinds.some((a) => WEAPON_WORD.test(a.categories![(a.data as Uint32Array)[row]] ?? ''));
     figures.place(trackData, f32, i * TRACK_U32, i, row, b.keysB.length > 0, colour === 'group' ? teamHeatColor(b.trackGroup[i], G) : null, weapon);
+    // A figure with joints walks and takes the stances its keys say.
+    if (b.keysP.length && figures.meshes[trackData[i * TRACK_U32 + 3] & 0xffff]?.person) trackData[i * TRACK_U32 + 5] |= FLAG_PERSON;
     personOf[i] = i;
     trackOf[i] = i;
   }
@@ -180,6 +187,7 @@ function* leanStoreSteps(b: LeanBuilt, colour: LeanColour, figures = new TrackFi
     trackData,
     keysA: b.keysA,
     keysB: b.keysB,
+    keysAim: b.keysP.length ? b.keysP : null,
     keyRow: null,
     trackRow: b.trackRow,
     markers: { count: M, data: b.markers.data, colour: mc },
@@ -191,7 +199,7 @@ function* leanStoreSteps(b: LeanBuilt, colour: LeanColour, figures = new TrackFi
     units: unitsPerMetreOf(d),
     tolerance: b.tolerance,
     samples: b.samples,
-    bytes: trackData.byteLength + b.keysA.byteLength + b.keysB.byteLength,
+    bytes: trackData.byteLength + b.keysA.byteLength + b.keysB.byteLength + b.keysP.byteLength,
     buildMs: performance.now() - t0,
   };
   return store;
@@ -248,7 +256,7 @@ export function loadLeanOverlay(files: File[], name: string, budget: LeanBudget,
         rej(Object.assign(new Error(r.reason), { detail: r.detail }));
       } else {
         w.terminate();
-        for (const [key, whole] of big) r.built[key as 'keysA' | 'keysB' | 'trackData'] = new Uint32Array(whole.buffer);
+        for (const [key, whole] of big) r.built[key as BigKey] = new Uint32Array(whole.buffer);
         big.clear();
         // The rest a few milliseconds at a time: the figures' models alone took seconds of one frame.
         void runSliced(handover(r.built)).then((store) => {
@@ -267,7 +275,7 @@ export function loadLeanOverlay(files: File[], name: string, budget: LeanBudget,
     };
   });
   const threads = Math.max(2, Math.min(8, Math.floor((navigator.hardwareConcurrency || 4) / 2)));
-  w.postMessage({ files, maxKeys: budget.maxKeys, threads, name } satisfies LoadRequest);
+  w.postMessage({ files, maxKeys: budget.maxKeys, peopleKeys: budget.peopleKeys, threads, name } satisfies LoadRequest);
   return {
     promise,
     cancel: () => {
