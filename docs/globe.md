@@ -5,7 +5,7 @@ nav_order: 24
 
 # World map
 
-The **World map** tab (called Globe before December 2026) shows the whole earth as a 3D map. The ground is streamed from open map data as you look around: from space only continents, seas and borders, more detail as you come down - roads, rivers, lakes and towns, and the buildings standing in the streets. Put heat on it from any file of coordinates (latitude and longitude, MGRS, UTM), or from loaded data that knows where on the earth it is.
+The **World map** tab (called Globe before December 2026) shows the whole earth as a 3D map. The ground is streamed from open map data as you look around: from space only continents, seas and borders, more detail as you come down - roads, rivers, lakes and towns, and the buildings standing in the streets. Put your own rows on it - spots of heat or 3D columns - from any file of coordinates (latitude and longitude, MGRS, UTM), from a map grid (GeoTIFF), or from loaded data that knows where on the earth it is; show countries and states, pick some, and read the total of what lies in them.
 
 ## Use it
 
@@ -14,7 +14,7 @@ The **World map** tab (called Globe before December 2026) shows the whole earth 
    - **Drag** (or middle-drag) moves the earth under the pointer; `W` `A` `S` `D` or the arrows move it while held.
    - **Scroll** zooms to where the pointer is; `Space` or `E` goes up, `Q` down, `=` and `-` zoom; **double-click** flies closer there.
    - **Right-drag** (or `Shift`+drag) turns and tilts the view; held, `Shift+W`/`Shift+S` tilt and `Shift+A`/`Shift+D` turn.
-   - `O` looks straight down with north up (2D), `I` tilts into the 3D view, `R` turns north up at the look's tilt, `F` flies to the heat, `Shift+F` shows the whole earth.
+   - `O` looks straight down with north up (2D), `I` tilts into the 3D view, `R` turns north up at the look's tilt, `F` flies to your data, `Shift+F` shows the whole earth.
    - The **tilt control** at the top right of the view does the same by mouse: **2D** / **3D**, a slider for how far (0° looks straight down, up to 80°) and a compass that turns north back up.
 3. **Tilt and height.** The view tips fully (up to 80°) anywhere from a country's height (about 600 km) down to the street, and less and less above that, until from space (about 8,000 km and up) it looks straight down. The change is smooth, with no height at which tilting stops. The tilt you set is kept while you zoom: zooming out flattens the view, coming back down tips it back again. With **3D buildings** or **Terrain** the view starts tilted (55°), so it tips into 3D on the way down from space; switching from **Map** to one of them tilts it too. Going to a place keeps the tilt.
 4. **Go to a place**: type it and press **Go**. Any of these work:
@@ -37,6 +37,8 @@ The **World map** tab (called Globe before December 2026) shows the whole earth 
 | **3D buildings** | The flat map with the buildings standing on it, at their mapped height. |
 | **Terrain** | Hills and mountains at their real height, with the buildings. |
 
+The bar at the top of the view switches the **colours of the earth**: **Natural** (the map's or the satellite pictures' own), **Dark** (the same, darker and calmer, so columns and lines stand out) and **Quiet** (only a dark sea and one plain land colour: no roads, fields or cities). In the side panel **Names of places** switches the names, and **Thin blue rim of air round the earth** the glow at the edge of the ball - switch it off when you compare colours there.
+
 **Satellite pictures** lays the satellite mosaic (and, in the US and France, the national aerial photos) over the ground instead of the map colours; roads, borders and buildings stay on top. **Detail** (Low, Normal, High) says how fine the ground must be before it is good enough: Low loads less and draws less, High is sharper further away.
 
 ### What shows at which height
@@ -52,25 +54,109 @@ The globe is a quadtree of map tiles. A tile is split into four finer ones while
 
 Tiles behind the horizon or outside the view are never loaded. While a tile loads, the nearest coarser one already there stands in, so the view fills at once and sharpens; the bare globe (sea blue, ice caps beyond 85°) shows only where nothing has loaded yet.
 
-## Heat on the map
+## Data on the map
 
-Open the **Heat on the map** section:
+Open the **Data on the map** section:
 
-- **Open a file of places…** reads
-  - a table (comma, semicolon or tab separated) whose first row names the columns: `lat`/`latitude` and `lon`/`lng`/`longitude`, or one column `mgrs`, `utm`, `position` or `coordinates` holding places in any of the forms above; optionally a `weight` or `value` column (a row counts that much) and an `alt`/`height` column (metres);
-  - GeoJSON with `Point` or `MultiPoint` features (a `weight` or `value` property weighs them), or a JSON list of records with the same field names.
+- **Open a file…** (or drop it on the globe) reads
+  - a table (comma, semicolon or tab separated) whose first row names the columns: `lat`/`latitude` and `lon`/`lng`/`longitude`, or one column `mgrs`, `utm`, `position` or `coordinates` holding places in any of the forms above. An `alt`/`height` column (metres) is the height; every other number column can be shown. A `weight` or `value` column is shown first;
+  - GeoJSON: points as rows, polygons as shapes (below); or a JSON list of records with the same field names;
+  - a map grid: GeoTIFF (`.tif`; also BigTIFF, tiled or in strips, uncompressed or packed with LZW, Deflate or PackBits; in latitude and longitude, web Mercator, UTM or Mollweide) or an ASCII grid (`.asc`).
+- **Use the loaded data** puts every row of the loaded data on the globe with its number columns, when the data says where on the earth it is: a Tacview recording, or a table from the [Watcher](https://github.com/Holdi601/3DHeat-Watcher) (DCS, MSFS, X-Plane, IL-2) - see [World backdrop](world-backdrop.md#where-the-data-is-the-geographic-reference). DCS data is placed through its theatre's own projection.
+- **People of the world, 2025** loads an example that comes with 3DHeat: how many people live where.
 
-  You can also drop the file on the globe.
-- **Use the loaded data** puts every row of the loaded data on the globe, when the data says where on the earth it is: a Tacview recording, or a table from the [Watcher](https://github.com/Holdi601/3DHeat-Watcher) (DCS, MSFS, X-Plane, IL-2) - see [World backdrop](world-backdrop.md#where-the-data-is-the-geographic-reference). DCS data is placed through its theatre's own projection.
+The panel says how many rows were read; rows whose place cannot be read are counted and left out, never guessed. Files are read in the background, piece by piece, so the globe keeps moving meanwhile.
 
-The panel says how many heat points were made from how many rows. Rows closer than about a metre to each other become one point with their weights added; rows whose place cannot be read are counted and left out.
+Above the view, one click changes how the rows are shown: **Spots**, **Columns** or **Hidden**.
+
+### Columns
+
+Each column stands on one cell of the earth and shows that cell's rows. All cells of one size cover the **same area** wherever they lie (a HEALPix grid on the WGS 84 ellipsoid), so a column at the equator and one in Norway can be compared - squares of latitude and longitude would shrink towards the poles.
+
+- **Height shows** and **Colour shows**: the number of rows, or the sum, the average or the highest value of any number column. The two can differ: height for how many, colour for how high.
+- **Cell size**: **Fit the zoom** makes cells finer as you come closer. Every cell has exactly four finer ones in it, and a column splits into its four, which start where it stood and as high as it was - nothing pops. Between two sizes the view waits until the finer one is clearly due, so it never flips to and fro. The slider picks one size instead, from about 1,600 km across down to about 25 m.
+- **How tall**, **Shape** (round, square, hexagon), **Thickness**, **Solid** (how see-through) and four colour scales. Every scale goes steadily from dark to light, so more reads as more also in greyscale and with a colour vision deficiency.
+- **Heights**: **In proportion** (twice the value, twice the height) or **Small ones raised** (the square root; the legend then says so).
+
+The **legend** at the bottom left says what the colours and the full height stand for and how large a cell is. The scale is set by all rows, whatever is picked, so counting only one country never makes its columns grow. The very highest cells (one in two hundred) lie above the end of the colour scale: they take its last colour and go on growing in height, so no two different values look the same height.
+
+**Point at a column** to read its exact value, the nearest town, the country, how many rows it stands for and how large its cell is.
+
+Columns are solid things in the scene: the earth hides those behind it, hills and mountains hide those behind them, and each stands on the ground at its place.
+
+### Spots
+
+Spots are the heat map: each place spreads a spot of colour, and rows closer than about a metre become one point with their weights added.
 
 - **Spot size** is how far each place spreads its heat on the ground (metres). It starts at a size that suits the data's spread (about a two-hundredth of it); **Spot size to fit the data** goes back to that.
 - **Strength** makes the whole heat hotter or cooler; **See-through** sets how much of the ground shows through.
 
 The colours mean the same at every zoom: the hottest place on the earth is the top of the scale, worked out once for the spot size, so zooming in or out changes how large a hot spot looks, never how hot it reads. Far out, where a spot would be smaller than a pixel and a half, it is drawn that large and correspondingly fainter, so nothing vanishes between pixels and the total heat stays the same.
 
-Heat points keep their height: data from aircraft floats at the aircraft's altitude. The heat is drawn over the ground, not hidden by hills or buildings in front of it.
+Spots keep their height: data from aircraft floats at the aircraft's altitude. They are drawn over the ground, not hidden by hills or buildings in front of them. Above six million rows only columns are offered.
+
+## Traffic: paths and density
+
+**Paths** draws what moved - aircraft, ships, vehicles, players - as fine lines, and the more paths run through a place, the brighter it is, so the routes appear by themselves.
+
+- **What makes paths.** Loaded data whose rows say who they are and when (Tacview, Watcher tables, a table of your own with a name or id column and a time column), and aircraft traces: a day of the [adsb.lol](https://www.adsb.lol/docs/open-data/historical/) history as published (`.tar`, or its parts `.tar.aa`, `.tar.ab` ... all chosen together, nothing to unpack), or single trace files, also from your own readsb or tar1090 receiver. Several days can be opened together.
+- **Honest lines.** Between two positions the line follows the great circle. Where nothing was received for longer than **Join gaps of up to** (30 minutes unless you change it) the line stays open. A jump no aircraft could fly is not joined. Positions that change a path by less than a stated distance are left out when a file is read, and the panel says how many positions there were, how many remain and that distance.
+- **What the colour means.** Kilometres of path per square kilometre, added up over all paths. A path is a stated width on the ground; seen from so far away that this is less than a pixel, it is drawn a pixel wide and that much fainter. So a colour means the same from space and over a harbour. **By multiples** (logarithmic) or **By rank** (percentiles) lets a faint route and the busiest strait show in one picture; the legend says which.
+- **Which paths**: by height, time of day, aircraft type, airline (from the callsign) and the beginning of a callsign, registration or name. The bars show how much path there is at each height and hour; drag over them. The picture follows at once, the total within a moment. The colour scale stays that of all paths, so two filters can be compared.
+- **At their height** lifts the paths of aircraft off the ground, **10 times as high** stretches the heights so climbs show from far away.
+- **Columns** shows the same paths as kilometres and hours under way per cell, with the exact total, also by country and area.
+
+**Many days at once.** **Save a summary of this day** writes a small file (`.h3dday`, a few MB for all the world's flights): the kilometres and hours in every cell of about 6 km, in five bands of height and each country's part apart, with the counts by hour, type and airline. Open many of them together and they are added up: density, columns, totals, countries and stories work as with a single day, and the bars choose the heights. A day given twice counts once, and the panel names it. For one callsign, one hour in one place or the replay, open the day itself.
+
+**Play** at the bottom runs the paths in time: every aircraft or vehicle under way as a small arrowhead between its two nearest positions, with as much path behind it as you choose. Point at one for its callsign, type and airline.
+
+**Density of a grid.** A map grid (GeoTIFF or ASCII in latitude and longitude or web Mercator), for example a ship traffic grid, can be shown cell by cell with **Density**. The file is not converted and not unpacked: a smaller copy is made while it is read, and finer cells are read from the file where you look closer. The file may be far larger than the memory; one of 9.8 GB (2.4 billion cells) takes about a minute and a half. Cells counted per cell are shown per square kilometre, because cells get narrower towards the poles; **Measured** shows the numbers as they are. For a file that does not say what it counts, the legend only says *quiet* to *busiest*. Files of more than half a billion cells are added up in small blocks for columns and totals: the total of all is exact, and along a border a block counts for the country its middle is in (the panel says so).
+
+The **Quiet** look (dark sea, plain land, thin borders) suits both.
+
+## Countries
+
+**Countries** in the bar over the view shows the borders; the **Countries** section has the rest.
+
+- Click a country to **pick** it, click it again to let it go; pick as many as you like, each gets its own colour. Or type a name (in your language or in English, or a code like `FI`) and press `Enter`: it is picked and the view flies there.
+- **States and provinces** shows the parts of all countries instead. GeoJSON polygons you open become a third set, **From the file**.
+- With data loaded, picking countries **counts only what lies in them**: the columns elsewhere sink away, and the large number at the left is the exact total, with its share of everything. **Count only inside the picked ones** switches that off.
+- **Fill** and **Line width** set how strong the colour and the lines are.
+
+The number is added up from the rows themselves, not from the columns on screen, so it does not depend on the cell size. A row belongs to the country its place lies in; one up to two kilometres off a coast counts to that coast (harbours, small islands and rounded coordinates). The rows of the people of the world were counted by country from the original grid.
+
+The shapes lie on the ground itself, over hills and valleys, flat or steep, sharp at every zoom: they are drawn as thin volumes that cut the ground, not as a second surface over it, so they never flicker against it and never sink into a mountain.
+
+**Which borders.** The shapes are [Natural Earth](https://www.naturalearthdata.com/)'s, at 1:10 million (1:50 million from far away). Natural Earth draws who controls the land in fact. Some borders are disputed; showing them this way takes no side. Coasts are simplified: near the ground they may differ from the map under them by some hundred metres.
+
+### Countries coloured by a value
+
+Open a table with one row per country - a name in English or your language, or an ISO code, and any number columns, also with a year column - and the countries are coloured by it. The same works for states and provinces, for GeoJSON shapes that carry numbers, and for the rows on the map counted per country.
+
+- **Divide by** nothing, the area in km², or another column of the table (people, for a value per person).
+- Colours **by rank** or **evenly** with the value; the legend says which and how many areas have a value. Areas without one stay uncoloured.
+- **Raised** makes each country a block as high as its value: twice the value, twice the height.
+- The list below shows the order; point at a country for its exact value. Names in the table that are no country known here are listed, not dropped silently.
+
+## Count in an area
+
+- **Between two latitudes** draws two lines round the earth; drag them on the globe and the total counts along. **The latitudes of the picked countries** sets them to a country's south and north.
+- **Between two longitudes**, or **Draw an area**: click its corners; a double click closes it.
+- Areas and picked countries go together: what lies in all of them is counted. Every total is added up from all rows.
+
+## True size
+
+Flat maps stretch the north. With a country picked, **True size** lays a copy of its shape elsewhere on the earth: slid along its own latitude, anywhere, or held in the middle of the view while the earth turns under it. The shape is turned round the earth's middle, never stretched; its north stays north.
+
+## Stories
+
+**Story** turns what you found into a short film:
+
+1. Set the map as you want it - place, tilt, columns, countries, area - and press **Save this view as a step**. Give it a title and a sentence; `{total}` and `{share}` in it become what is counted there. **Name this place** puts a label at the middle of the view.
+2. Move on, save the next step, and so on. Between two steps the camera flies, and the lines, copies and heights move along, so the total counts on the way.
+3. **Play** shows it (space pauses, the arrows go step by step, `Esc` leaves). **Save as a video** writes MP4 or WebM up to 3840 x 2160: each picture is taken only when everything on it is loaded. The sources of all that is shown are written into every picture.
+
+A story can be saved to a file and opened again; the data itself is not in it. **Example: the same latitude** makes one from the people of the world.
 
 ## Sources and their terms
 
@@ -81,6 +167,9 @@ The globe uses the same open sources, the same tile cache and the same limits as
 | Roads, railways, water, land cover, borders, buildings, names | [OpenFreeMap](https://openfreemap.org) vector tiles (OpenMapTiles schema) from [OpenStreetMap](https://www.openstreetmap.org/copyright) |
 | Heights | [Mapterhorn](https://mapterhorn.com) (Copernicus GLO-30 and national surveys); the AWS Terrain Tiles if it cannot be reached |
 | Satellite pictures (optional) | [EOX Sentinel-2 cloudless](https://cloudless.eox.at) 2016; USGS National Map orthoimagery over the US, IGN BD ORTHO over France |
+| Countries, states and provinces, town names in the read-out | [Natural Earth](https://www.naturalearthdata.com/) (public domain) |
+| The people of the world (the example) | [GHSL GHS-POP R2023A](https://human-settlement.emergency.copernicus.eu/ghs_pop2023.php), European Commission, Joint Research Centre (CC BY 4.0), added into cells of about 13 km |
+| Flight history (files you open) | [adsb.lol](https://www.adsb.lol) and its contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) |
 | Runways | [OurAirports](https://ourairports.com/data/) (public domain) |
 
 - Tiles are downloaded only while the globe is open and only for what the camera shows; four tiles at a time are in hand, so no server sees more than four requests from it at once. Re-checked on 12 December 2026: OpenFreeMap's terms are written for apps and websites that show its maps (the limits on automated collection are about bulk downloads, which the globe does not make); Mapterhorn publishes its tile endpoint without a usage policy and asks for credit.
@@ -102,11 +191,23 @@ The tab was called **Globe**. In use it is a map - you look at streets, coasts a
 
 Measured with `node tools/probe-globe.mjs` (headless Chromium, real GPU, Direct3D 11, 2026-12-21; a flight from space to a city, a full turn tilted at street level, a pan across the city, tiles streaming from the network as it goes, 60,000 heat points shown; then the same turn and a pan tilted at 66° over Paris with 3D buildings at High detail): the flight's 1,139 frames took the globe 1.2 ms typical, 3.6 ms at the 99th percentile and 4.5 ms at worst; the 659 frames tilted with buildings at High took 1.8 ms typical, 3.6 ms at the 99th percentile and 7.7 ms at worst; in both, the time between frames was 16.7 ms typical and 16.8 ms at the 99th percentile and at worst (no frame missed at 60 Hz). The probe also tilts the view by the real mouse and keys at street, city and region height, zooms out to space and back in and checks that the tilt returns, and checks that the tab row marks exactly one tab. `PROBE_CHANNEL=msedge` runs it in Edge, the engine of the desktop app's web view; it passes there too (headless Edge: the globe's work per frame at most 17.2 ms, time between frames 21.9 ms at the 99th percentile, 47 ms at worst). The probe fails when the globe's own work per frame passes 12 ms at the 99th percentile or 40 ms at its worst, or when the time between frames passes 40 ms at the 99th percentile.
 
+The layers on top were measured the same way (1600 x 900, 60 Hz, 2026-12-21) with `node tools/probe-globe-columns.mjs` and `node tools/probe-globe-traffic.mjs`; the time between frames was 16.8 ms at the 99th percentile and at worst in every one of these motions:
+
+| Motion | Globe's work per frame: typical / 99th percentile / worst |
+| --- | --- |
+| Space to a city and back over the people of the world, columns splitting and joining | 2.5 / 8.8 / 12.7 ms |
+| 1.2 million columns in view, turning and coming closer | 0.7 / 1.3 / 3.1 ms |
+| 310,000 pieces of path, from space to near the ground and back | 0.8 / 2.1 / 3.2 ms |
+| Replay of the same paths | 0.8 / 1.2 / 1.4 ms |
+| The example story playing | 0.8 / 2.3 / 4.7 ms |
+
+A real day of flights (97 million received positions, 3.6 GB) opens in about 42 seconds from a local disk; its replay over Europe took 0.6 / 1.0 / 1.2 ms a frame. The probes also check that totals are right, that an even grid keeps one colour at every distance, and that a view at rest draws nothing.
+
 ## Limits
 
 - The ground stops at 85° north and south (where Web Mercator tiles stop); the poles are plain ice-coloured caps.
 - The globe is always lit from over the viewer's shoulder: there is no night side and no sun position yet.
-- Heat is not hidden behind hills or buildings, and lines, figures, replays and the heat engine of the other tabs are not on the globe yet.
+- Spots, paths and traffic grids are not hidden behind hills or buildings (the earth itself hides them), and the figures and the heat engine of the other tabs are not on the globe yet.
 - Only the Earth for now. The Moon and Mars come next (below).
 - The globe draws with WebGL2 in the page, also in the desktop app (its web view); the desktop app's native viewport does not draw it yet.
 
@@ -118,8 +219,10 @@ The globe is planned in stages:
 |---|---|---|
 | 1 | Earth globe in the web viewer: streamed terrain and map features (buildings by zoom), level of detail from space to street, three looks and satellite pictures, coordinates in every common form, heat from latitude/longitude files and placed data, credits, static tests and a frame probe | done |
 | 2 | Bodies beyond the Earth through the same engine: the Moon (NASA Moon Trek LRO WAC mosaic, LOLA heights) and Mars (Mars Trek Viking/MOLA, MOLA heights), each with its radius, tiling (their services use geographic, not Web Mercator, tiles), height source and credit line | open |
-| 3 | The other tabs' data on the globe: heat, lines and replays of DCS and other real-world-located recordings drawn earth-centred (the heat engine in earth-centred coordinates), tracks and figures at true positions, and the flat world backdrop and the globe sharing tiles | open |
-| 4 | Real-life statistics: choropleth by country/region (counts per area), time slider, and imports of common open datasets (GeoJSON/CSV from public statistics portals) | open |
+| 3 | The other tabs' data on the globe: the heat engine in earth-centred coordinates, figures at true positions, and the flat world backdrop and the globe sharing tiles | open |
+| 4 | Real-life statistics: 3D columns on an equal-area grid, countries and provinces, totals by country, GeoTIFF and ASCII grids | done |
+| 4b | Traffic density from paths and grids, a day of flights replayed; countries coloured by value; totals by latitude, longitude or a drawn area; true sizes; stories with saved places and video | done |
+| 4c | Many days of flights at once from a small summary of each day | done |
 | 5 | Native viewport: the globe in the desktop app's wgpu viewport (below) | open |
 | 6 | Optional photorealistic 3D tiles (Google Photorealistic 3D Tiles, Cesium ion) with the user's own key, entered in the settings and kept only on the machine | open |
 | 7 | Game planets: bodies from space games' own data through their extractors | open |
@@ -137,8 +240,10 @@ The desktop app's native viewport (wgpu, `native/`) gets the globe as a second s
 
 ## For developers
 
-- [`src/globe`](https://github.com/Holdi601/3DHeat/tree/main/src/globe): `geodesy.ts` (ellipsoids, ECEF, horizon test, double splitting), `coords.ts` (typed places, MGRS/UTM back to degrees), `lod.ts` (tile selection by screen-space error, horizon and frustum culling), `camera.ts` (the globe camera, relative model-view matrices, panning, zooming, flights), `tiles.ts` (requests, stand-ins, eviction, ground heights), `gl.ts` (WebGL2 renderer), `heat.ts` (points, kernel, colour scale, file reading), `features.ts` (borders and country names), `store.ts`, `heatActions.ts`.
+- [`src/globe`](https://github.com/Holdi601/3DHeat/tree/main/src/globe): `geodesy.ts` (ellipsoids, ECEF, horizon test, double splitting), `coords.ts` (typed places, MGRS/UTM back to degrees), `lod.ts` (tile selection by screen-space error, horizon and frustum culling), `camera.ts` (the globe camera, relative model-view matrices, panning, zooming, flights), `tiles.ts` (requests, stand-ins, eviction, ground heights), `gl.ts` (WebGL2 renderer), `heat.ts` (points, kernel, colour scale), `features.ts` (borders and country names), `store.ts`, `heatActions.ts`.
+- Data, columns and countries: `cells.ts` (the equal-area grid), `places.ts`, `raster.ts` and `rasterPlaces.ts` (reading files), `regions.ts` (which country a place is in), `data.ts` (rows sorted along the grid once; levels, totals and shares from that), all in one worker (`dataHost.ts`, `dataWorker.ts`, `dataClient.ts`); `columnsMesh.ts`, `columnsGl.ts`, `columnsView.ts` (columns), `shapeMesh.ts`, `shapesGl.ts` (countries laid on the ground through the stencil buffer), `skyGl.ts`; `traces.ts`, `tar.ts`, `tracesRead.ts` (aircraft traces, read in several workers), `tracks.ts` (paths: filter, thinning per distance, cells, replay pieces), `tracksGl.ts`, `moveGl.ts`, `grid.ts`, `days.ts` (a day as a small summary), `gridGl.ts` and `densityGl.ts` (traffic added up in a float picture and coloured through one scale); `choropleth.ts`, `compare.ts`, `story.ts`, `storyPicture.ts`, `storyVideo.ts`; `layers.ts` (all of it, frame by frame), `layerStore.ts`, `layerActions.ts`.
+- The shipped shapes and the example are made by `tools/build-globe-shapes.mjs` and `tools/build-globe-population.mjs` from the originals.
 - [`src/ui/globe`](https://github.com/Holdi601/3DHeat/tree/main/src/ui/globe): the view and the side panel.
 - Tiles come from [`src/world/tileBuild.ts`](https://github.com/Holdi601/3DHeat/tree/main/src/world/tileBuild.ts) with `globe: { flat, buildings }`: positions earth-centred relative to the tile's centre instead of on a data plane, the open sea as its own surface at sea level (crisp coasts from space), borders and continent/country/state names added, the height grid returned for the camera's ground clearance.
 - Each body brings its ellipsoid (`Ellipsoid` in `geodesy.ts`); the engine takes it as a parameter everywhere. Stage 2 adds the Moon's and Mars's tile builders and tiling schemes.
-- Tests: `src/globe/globe.test.ts` (round trips to below a millimetre, every coordinate form including MGRS at all precisions round the world, LOD bounds and coverage, street-level precision against plain floats, zoom-invariant heat, file reading, stand-ins and request order, globe tiles from a synthetic vector tile). Browser probe with pass/fail thresholds: `node tools/probe-globe.mjs [url] [outDir]`.
+- Tests: `src/globe/globe.test.ts` (round trips to below a millimetre, every coordinate form including MGRS at all precisions round the world, LOD bounds and coverage, street-level precision against plain floats, zoom-invariant heat, file reading, stand-ins and request order, globe tiles from a synthetic vector tile). The data side has its own: `cells`, `regions`, `data`, `shapeMesh`, `raster`, `columnsView`, `tracks`, `grid`, `choropleth`, `compare` and `story` `.test.ts`. Browser probes with pass/fail thresholds: `node tools/probe-globe.mjs [url] [outDir]` and `node tools/probe-globe-columns.mjs [url] [outDir]`.

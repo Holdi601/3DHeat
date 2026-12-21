@@ -130,3 +130,393 @@
   color: var(--text-dim);
   line-height: 1.35;
 }
+
+/* What is used all the time, on the view itself (GlobeOverlay). */
+.globe-bar {
+  position: absolute;
+  z-index: var(--z-hud);
+  left: 50%;
+  top: 8px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: stretch;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100% - 460px);
+  padding: 5px;
+  background: var(--glass);
+  border-radius: 6px;
+}
+
+.globe-bar .seg {
+  flex-wrap: nowrap;
+}
+
+.globe-bar button {
+  padding: 5px 10px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.globe-bar > button.on,
+.globe-panel button.on {
+  background: var(--accent-fill-strong);
+  border-color: var(--accent-dim);
+  color: var(--text);
+}
+
+.globe-total {
+  position: absolute;
+  z-index: var(--z-hud);
+  left: 8px;
+  top: 84px;
+  max-width: 300px;
+  padding: 10px 14px;
+  background: var(--glass);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.globe-total-of,
+.globe-total-share {
+  color: var(--text-dim);
+}
+
+.globe-total-value {
+  font-size: 30px;
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.globe-total-clear {
+  margin-top: 6px;
+  font-size: 11px;
+}
+
+.globe-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+  max-height: 96px;
+  overflow: auto;
+}
+
+.globe-tags button {
+  padding: 2px 7px;
+  font-size: 11px;
+  border-radius: 10px;
+}
+
+.globe-tags i,
+.globe-region i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  border-radius: 2px;
+  border: 1px solid var(--line);
+  vertical-align: -1px;
+}
+
+.globe-legends {
+  position: absolute;
+  z-index: var(--z-hud);
+  left: 8px;
+  bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.globe-legend {
+  pointer-events: auto;
+  width: 250px;
+  padding: 8px 12px;
+  background: var(--glass);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.globe-legend-title {
+  margin-bottom: 6px;
+}
+
+.globe-legend-ramp i {
+  display: block;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.globe-legend-ramp div {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+}
+
+.globe-legend-height {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  color: var(--text-dim);
+}
+
+.globe-hover {
+  position: absolute;
+  z-index: calc(var(--z-hud) + 1);
+  transform: translate(14px, calc(-100% - 10px));
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  max-width: 280px;
+  padding: 6px 10px;
+  background: var(--glass-strong);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 11.5px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.globe-hover strong {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.globe-hover .dim {
+  color: var(--text-dim);
+}
+
+.globe-buttons {
+  flex-wrap: wrap;
+}
+
+.globe-regions input {
+  width: 100%;
+  margin: 6px 0 4px;
+}
+
+.globe-regions ul {
+  max-height: 220px;
+  margin: 0 0 6px;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.globe-regions li {
+  display: flex;
+}
+
+.globe-region {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 6px;
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+}
+
+.globe-region-fly {
+  padding: 3px 7px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-dim);
+}
+
+.globe-ramps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.globe-ramps button {
+  padding: 3px;
+}
+
+.globe-ramps i {
+  display: block;
+  height: 12px;
+  border-radius: 2px;
+}
+
+/* Bars to choose a range on (GlobeTraffic). */
+.globe-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  height: 44px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.globe-bars i {
+  flex: 1;
+  background: var(--line);
+  border-radius: 1px 1px 0 0;
+}
+
+.globe-bars i.on {
+  background: var(--accent-dim);
+}
+
+.globe-wide {
+  width: 100%;
+}
+
+.globe-many ul {
+  max-height: 132px;
+}
+
+.globe-many .globe-region {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.globe-many .globe-region.on {
+  background: var(--accent-fill-strong);
+  color: var(--text);
+}
+
+.globe-many small {
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.globe-play {
+  position: absolute;
+  left: 50%;
+  bottom: 34px;
+  transform: translateX(-50%);
+  z-index: var(--z-hud);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  max-width: calc(100% - 24px);
+  border-radius: 8px;
+  background: var(--glass);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.globe-play output {
+  min-width: 62px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.globe-play input[type='range'] {
+  width: min(38vw, 420px);
+}
+
+.globe-play-go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.globe-ranks .globe-region {
+  position: relative;
+  display: flex;
+  gap: 8px;
+}
+
+.globe-ranks .globe-region b {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent-dim);
+  opacity: 0.35;
+}
+
+.globe-ranks .globe-region span {
+  position: relative;
+  flex: 1;
+}
+
+.globe-ranks .globe-region small {
+  position: relative;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.globe-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.globe-steps li {
+  border-radius: 6px;
+}
+
+.globe-steps li.on {
+  background: var(--accent-dim);
+}
+
+.globe-step-head {
+  display: flex;
+}
+
+.globe-step-head button:first-child {
+  flex: 1;
+  overflow: hidden;
+  background: none;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.globe-step {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 4px 10px;
+}
+
+.globe-step textarea {
+  resize: vertical;
+}
+
+.globe-dots {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.globe-dots button {
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border-radius: 50%;
+  opacity: 0.55;
+}
+
+.globe-dots button.on {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.globe-story {
+  bottom: 42px;
+  right: 8px;
+  left: auto;
+  transform: none;
+  opacity: 0.75;
+}

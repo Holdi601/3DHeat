@@ -105,7 +105,12 @@ export const PAGE_MAP: Record<string, Pages> = {
   },
   globe: {
     first: 'display',
-    pages: { display: { main: ['globe.goto.title', 'globe.look.title', 'globe.heat.title', 'globe.about.title'] } },
+    pages: {
+      display: { main: ['globe.goto.title', 'globe.data.title', 'globe.countries.title', 'globe.look.title', 'globe.heat.title', 'globe.about.title'] },
+      filter: { main: ['globe.days.title', 'globe.paths.filterTitle', 'globe.area.title'] },
+      analyse: { main: ['globe.values.title', 'globe.compare.title'] },
+      views: { main: ['globe.story.name'] },
+    },
   },
 };
 

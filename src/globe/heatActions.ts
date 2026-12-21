@@ -1,21 +1,16 @@
 /**
- * Filling the globe's heat: from a file of coordinates, or from the loaded
- * data when it is placed on the earth. All of it in slices between frames,
- * and the colour scale worked out again (in slices too) when the radius
- * changes.
+ * The spots (heat) of the rows on the globe: their size, and the colour scale
+ * worked out again, in slices between frames, when the size changes. The rows
+ * themselves are read in `layerActions.ts` and its worker.
  */
 
 import type { Dataset } from '../state/types';
 import { geoFrame } from '../world/geoFrame';
-import { t } from '../i18n';
-import { autoRadius, maxDensity, parseHeatText, PointSink, type HeatPoints } from './heat';
+import { autoRadius, maxDensity, type HeatPoints } from './heat';
 import { useGlobeStore } from './store';
 
 /** Hands the frame back to the browser between slices. */
 const pause = () => new Promise<void>((r) => setTimeout(r, 0));
-
-/** Rows of the loaded data read between pauses. */
-const ROWS_PER_SLICE = 200_000;
 
 let scaleRun = 0;
 
@@ -30,13 +25,12 @@ export async function rescale(): Promise<void> {
   if (now && now.points === h.points && now.radius === h.radius) useGlobeStore.getState().patchHeat({ scale: max > 0 ? 1 / max : 0 });
 }
 
-/** Shows new points with a radius that suits them, and flies over them. */
-export function showPoints(points: HeatPoints): void {
+/** Shows new points with a radius that suits them. */
+export function showHeat(points: HeatPoints, visible = true): void {
   const radius = autoRadius(points);
   const old = useGlobeStore.getState().heat;
-  useGlobeStore.getState().setHeat({ points, radius, auto: true, gain: old?.gain ?? 1, opacity: old?.opacity ?? 0.85, visible: true, scale: 0 });
+  useGlobeStore.getState().setHeat({ points, radius, auto: true, gain: old?.gain ?? 1, opacity: old?.opacity ?? 0.85, visible, scale: 0 });
   void rescale();
-  flyToPoints(points);
 }
 
 /** Flies over the middle of the points, from high enough to see them all (also the globe's F key). */
@@ -64,49 +58,10 @@ export function setRadius(radius: number | 'auto'): void {
   void rescale();
 }
 
-/** Reads a table or GeoJSON file of coordinates into the heat. */
-export async function loadHeatFile(file: File): Promise<void> {
-  const st = useGlobeStore.getState();
-  st.setHeatBusy(t('globe.heat.reading', { name: file.name }));
-  try {
-    const text = await file.text();
-    const r = await parseHeatText(text, file.name, pause);
-    if (!r.points) {
-      st.setHeatBusy(null, t(`globe.heat.error.${r.error}`));
-      return;
-    }
-    st.setHeatBusy(null);
-    showPoints(r.points);
-  } catch (err) {
-    st.setHeatBusy(null, err instanceof Error ? err.message : String(err));
-  }
-}
+/** Opens a table, GeoJSON or raster file: its rows as spots or columns, in the worker (layerActions.ts). */
+export { loadGlobeFile as loadHeatFile } from './layerActions';
 
 /** Whether the loaded data can be put on the globe: it says where on the earth it is. */
 export function datasetOnEarth(d: Dataset | null): boolean {
   return !!d && !!geoFrame(d);
-}
-
-/** The loaded data's rows as heat: each row's place through its geographic reference. */
-export async function heatFromDataset(d: Dataset): Promise<void> {
-  const frame = geoFrame(d);
-  const st = useGlobeStore.getState();
-  if (!frame) {
-    st.setHeatBusy(null, t('globe.heat.error.notPlaced'));
-    return;
-  }
-  st.setHeatBusy(t('globe.heat.readingData', { name: d.name }));
-  const sink = new PointSink();
-  for (let r = 0; r < d.count; r++) {
-    if (r && r % ROWS_PER_SLICE === 0) await pause();
-    const [lat, lon, h] = frame.latLon(d.px[r], d.py[r], d.pz[r]);
-    sink.add(lat, lon, h, 1);
-  }
-  st.setHeatBusy(null);
-  const points = sink.done(d.name);
-  if (!points.count) {
-    st.setHeatBusy(null, t('globe.heat.error.noRows'));
-    return;
-  }
-  showPoints(points);
 }

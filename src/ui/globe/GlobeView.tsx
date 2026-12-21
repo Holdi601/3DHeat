@@ -2,6 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { t, useLang } from '../../i18n';
 import { cameraFrame, effectiveTilt, flight, FOV_Y, maxTilt, orbitBy, panBy, pixelRay, project, viewOf, withTilt, zoomBy, type CameraFrame, type GlobeCamera } from '../../globe/camera';
 import { flyToPoints } from '../../globe/heatActions';
+import { storyAt, storySeconds, type StoryMoment } from '../../globe/story';
+import { drawStory } from '../../globe/storyPicture';
+import { useStory } from '../../globe/storyStore';
+import { storyWords } from './storyWords';
+import { endDrawing, flyToBox, loadGlobeFiles, setBand } from '../../globe/layerActions';
+import { GlobeLayers } from '../../globe/layers';
+import { useGlobeLayers, type LayerState } from '../../globe/layerStore';
 import { heldStep, HELD_CODES, keyAction, tiltForLook, viewKey } from '../../globe/input';
 import { behindHorizon, ecefToGeodetic, rayEllipsoid, WGS84, type Vec3d } from '../../globe/geodesy';
 import { GlobeGl, type HeatSettings } from '../../globe/gl';
@@ -13,6 +20,7 @@ import type { WorldLabel } from '../../world/backdrop';
 import type { LevelCredit } from '../../render/level';
 import { CREDIT } from '../WorldCredits';
 import { formatLatLon, toMgrs } from '../../world/mgrs';
+import { GlobeOverlay } from './GlobeOverlay';
 import { GlobeTiltControl } from './GlobeTiltControl';
 
 /**
@@ -93,11 +101,20 @@ function drawLabels(ctx: CanvasRenderingContext2D, f: CameraFrame, tiles: Entry[
   }
 }
 
+/** Every source of what is on the map, in words, for a picture that leaves the app. */
+function creditTexts(of: LevelCredit[], s: LayerState): string[] {
+  const out = of.map((c) => t(CREDIT[c].key));
+  if ((s.countries.show || s.picked.length || s.values) && s.countries.set !== 'file') out.push(t('globe.countries.credit'));
+  if (s.data?.credit) out.push(s.data.credit.text);
+  return out;
+}
+
 export function GlobeView() {
   useLang();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const labelRef = useRef<HTMLCanvasElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const inStory = useStory((x) => x.at !== null);
   const [credits, setCredits] = useState<LevelCredit[]>(['openfreemap']);
 
   useEffect(() => {
@@ -112,6 +129,9 @@ export function GlobeView() {
       return;
     }
     const ctx = labelCanvas.getContext('2d');
+    const layers = new GlobeLayers(gl.gl, () => {
+      dirty = true;
+    });
     gl.makeBase(WGS84);
     const tiles = new GlobeTiles(workerSource());
     // The first time, the view starts tilted as the look asks: straight down from space, tipping into 3D on the way down.
@@ -121,6 +141,9 @@ export function GlobeView() {
     let raf = 0;
     let lastFrame: CameraFrame | null = null;
     let lastStats: Record<string, number> = {};
+    /** The pointer over the view with no button held, client pixels: what is under it is read out. */
+    let point: { x: number; y: number } | null = null;
+    let pointed = false;
     let fly: { from: GlobeCamera; to: GlobeCamera; start: number; ms: number } | null = null;
     let readoutAt = 0;
     let lastDraw = 0;
@@ -176,8 +199,46 @@ export function GlobeView() {
     }
 
     let heldAt = 0;
+    /** The story's moment shown, and the picture's size while it is written to a video. */
+    let shown: StoryMoment | null = null;
+    let shownLook: unknown = null;
+    let storyAtTime = -1;
+    let filming: { width: number; height: number } | null = null;
+    let lastNow = 0;
+    /** Moves the story's clock on and puts the map as the story has it. */
+    const follow = (now: number) => {
+      const st = useStory.getState();
+      if (st.at === null) {
+        if (shown) dirty = true;
+        shown = null;
+        shownLook = null;
+        storyAtTime = -1;
+        return;
+      }
+      let at = st.at;
+      if (st.playing && !filming && storyAtTime >= 0) {
+        const end = storySeconds(st.story);
+        at = Math.min(end, at + Math.min(0.1, (now - lastNow) / 1000));
+        st.set({ at, playing: at < end });
+      }
+      if (at === storyAtTime && !st.playing) return;
+      storyAtTime = at;
+      shown = storyAt(st.story, at);
+      if (!shown) return;
+      cam = { ...shown.camera, height: cam.height };
+      fly = null;
+      dirty = true;
+      if (shown.look !== shownLook) {
+        shownLook = shown.look;
+        const { mode } = shown.look;
+        useGlobeLayers.getState().set(shown.look);
+        if (useGlobeStore.getState().heat && useGlobeStore.getState().heat!.visible !== (mode === 'spots')) useGlobeStore.getState().patchHeat({ visible: mode === 'spots' });
+      }
+    };
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
+      follow(now);
+      lastNow = now;
       // Held keys move the camera every frame by the time passed (input.ts), not by the key repeat.
       if (held.size) {
         const dt = heldAt ? Math.min(0.1, (now - heldAt) / 1000) : 1 / 60;
@@ -203,12 +264,19 @@ export function GlobeView() {
         dirty = true;
       }
       if (tiles.arrived.length) dirty = true;
+      // What is under the pointer, once a frame at most and not while the view itself moves.
+      if (pointed && point && lastFrame && !fly && !held.size) {
+        pointed = false;
+        const r = canvas.getBoundingClientRect();
+        const k = lastFrame.width / Math.max(1, r.width);
+        layers.hover(lastFrame.eye, pixelRay(lastFrame, (point.x - r.left) * k, (point.y - r.top) * k), groundAt(point.x, point.y), point.x - r.left, point.y - r.top);
+      }
       if (!dirty) return;
       dirty = false;
       const t0 = performance.now();
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const cw = Math.max(1, Math.round(canvas.clientWidth * dpr));
-      const ch = Math.max(1, Math.round(canvas.clientHeight * dpr));
+      const dpr = filming ? Math.max(1, filming.height / 900) : Math.min(2, window.devicePixelRatio || 1);
+      const cw = filming?.width ?? Math.max(1, Math.round(canvas.clientWidth * dpr));
+      const ch = filming?.height ?? Math.max(1, Math.round(canvas.clientHeight * dpr));
       if (canvas.width !== cw || canvas.height !== ch) {
         canvas.width = cw;
         canvas.height = ch;
@@ -227,6 +295,9 @@ export function GlobeView() {
         f = cameraFrame(WGS84, cam, cw, ch, FOV_Y, under);
       } else f = cameraFrame(WGS84, cam, cw, ch, FOV_Y, under);
       lastFrame = f;
+      layers.dpr = dpr;
+      layers.cssWidth = canvas.clientWidth || 1;
+      if (layers.step(f, cam, now, look === 'terrain' ? (la, lo) => tiles.heightAt(la, lo) : null)) dirty = true;
       const uploads = gl.uploadSome(tiles.arrived, (e) => tiles.adopt(e));
       if (tiles.arrived.length) dirty = true;
       const sel = selectTiles({
@@ -244,10 +315,15 @@ export function GlobeView() {
       for (const e of tiles.evictable(KEEP_BYTES, frame)) gl.free(e);
       const hs = useGlobeStore.getState().heat;
       const heat: HeatSettings | null = hs && hs.visible && hs.scale > 0 ? { radius: hs.radius, scale: hs.scale, gain: hs.gain, opacity: hs.opacity } : null;
-      const st = gl.draw(f, draw, heat, uploads);
+      const st = gl.draw(f, draw, heat, uploads, layers.extras(cam, now));
       lastStats = { ...st, selected: sel.tiles.length };
-      if (ctx) drawLabels(ctx, f, draw, eyeGeo[2], dpr);
+      if (ctx) drawLabels(ctx, f, useGlobeLayers.getState().names ? draw : [], eyeGeo[2], dpr);
+      if (ctx && shown) {
+        const s = useGlobeLayers.getState();
+        drawStory(ctx, f, cw, ch, useStory.getState().story, shown, storyWords(s, useStory.getState().story.source, filming ? creditTexts(tiles.credits, s) : []));
+      }
       const spent = performance.now() - t0;
+      layers.onDrawn?.();
       frameLog.work.push(spent);
       frameLog.gap.push(now - lastDraw);
       if (frameLog.work.length > 4000) {
@@ -280,12 +356,61 @@ export function GlobeView() {
     };
     raf = requestAnimationFrame(loop);
 
+    // ---- a story's pictures for a video: drawn at a size of their own, each when all of it is there
+    const settled = () => tiles.pending === 0 && tiles.arrived.length === 0 && layers.idle && layers.counted;
+    const tick = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+    let film: OffscreenCanvas | null = null;
+    useStory.getState().set({
+      stage: {
+        camera: () => ({ ...cam }),
+        async picture(at, width, height) {
+          filming = { width, height };
+          useStory.getState().set({ at, playing: false });
+          const t0 = performance.now();
+          let late = false;
+          // Two frames for what the new moment asks for to be asked, then until it is there.
+          await tick();
+          await tick();
+          while (!settled()) {
+            if (performance.now() - t0 > 8000) {
+              late = true;
+              break;
+            }
+            await tick();
+          }
+          // Once more with everything there, and taken in the same frame: the canvas keeps nothing longer.
+          return await new Promise((done) => {
+            layers.onDrawn = () => {
+              if (!film || film.width !== width || film.height !== height) film = new OffscreenCanvas(width, height);
+              const c = film.getContext('2d')!;
+              c.drawImage(canvas, 0, 0);
+              c.drawImage(labelCanvas, 0, 0);
+              layers.onDrawn = null;
+              done({ canvas: film, late });
+            };
+            dirty = true;
+          });
+        },
+        done() {
+          filming = null;
+          film = null;
+          layers.onDrawn = null;
+          useStory.getState().set({ at: null, playing: false });
+          dirty = true;
+        },
+      },
+    });
+
     // ---- input
     const pointers = new Map<number, { x: number; y: number }>();
     const held = new Set<string>();
     let shiftHeld = false;
-    let mode: 'pan' | 'orbit' | null = null;
+    let mode: 'pan' | 'orbit' | 'shape' | 'edge' | null = null;
+    /** Which edge of the counted band is dragged: 0 south, 1 north. */
+    let edge: 0 | 1 = 0;
     let pinch = 0;
+    /** Where the left button went down, while it has not moved from there: a click. */
+    let press: { x: number; y: number } | null = null;
     const groundAt = (clientX: number, clientY: number) => {
       const f = lastFrame;
       if (!f) return null;
@@ -298,22 +423,55 @@ export function GlobeView() {
       return { lat: g[0], lon: g[1] };
     };
     const pixelScale = () => (lastFrame ? lastFrame.pixelScale / (lastFrame.width / Math.max(1, canvas.clientWidth)) : 800);
+    /** Degrees of latitude about seven pixels are. */
+    const edgeReach = () => ((cam.range / pixelScale()) * 7) / 111_000;
     const onDown = (e: PointerEvent) => {
       canvas.focus();
       canvas.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       fly = null;
+      press = pointers.size === 1 && e.button === 0 && !e.ctrlKey && !e.shiftKey ? { x: e.clientX, y: e.clientY } : null;
+      point = null;
       if (pointers.size === 2) {
         const [a, b] = [...pointers.values()];
         pinch = Math.hypot(a.x - b.x, a.y - b.y);
         mode = null;
       } else mode = e.button === 2 || e.ctrlKey || e.shiftKey ? 'orbit' : 'pan';
+      const g = press ? groundAt(e.clientX, e.clientY) : null;
+      if (g) {
+        const at = layers.edgeAt(g, edgeReach());
+        if (at >= 0) {
+          edge = at as 0 | 1;
+          mode = 'edge';
+        } else {
+          const from = press;
+          // Known within a moment, before the hand has moved far enough for a drag.
+          void layers.grab(g).then((ok) => {
+            if (ok && press === from && mode === 'pan') mode = 'shape';
+          });
+        }
+      }
       // The middle button drags the map, as in the other tabs' map views; no autoscroll.
       if (e.button === 1) e.preventDefault();
     };
     const onMove = (e: PointerEvent) => {
       const prev = pointers.get(e.pointerId);
-      if (!prev) return;
+      if (!prev) {
+        if (e.pointerType !== 'touch') {
+          point = { x: e.clientX, y: e.clientY };
+          pointed = true;
+          const s = useGlobeLayers.getState();
+          const g = s.lat ? groundAt(e.clientX, e.clientY) : null;
+          canvas.style.cursor = s.drawing ? 'crosshair' : g && layers.edgeAt(g, edgeReach()) >= 0 ? 'ns-resize' : '';
+        }
+        return;
+      }
+      if (press) {
+        // A hand is never quite still: only past a few pixels is it a drag.
+        if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < 4) return;
+        press = null;
+        layers.leave();
+      }
       const dx = e.clientX - prev.x;
       const dy = e.clientY - prev.y;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -324,12 +482,33 @@ export function GlobeView() {
         pinch = d;
       } else if (mode === 'pan') cam = panBy(WGS84, cam, dx, dy, pixelScale());
       else if (mode === 'orbit') cam = orbitBy(cam, dx * 0.006, -dy * 0.006);
+      else if (mode === 'shape' || mode === 'edge') {
+        const g = groundAt(e.clientX, e.clientY);
+        if (g && mode === 'shape') layers.drag(g);
+        else if (g) {
+          const { lat } = useGlobeLayers.getState();
+          if (lat) {
+            const next: [number, number] = edge === 0 ? [g.lat, lat[1]] : [lat[0], g.lat];
+            if (next[0] > next[1]) edge = edge === 0 ? 1 : 0;
+            setBand(next);
+          }
+        }
+      }
       dirty = true;
     };
     const onUp = (e: PointerEvent) => {
       pointers.delete(e.pointerId);
       if (pointers.size < 2) pinch = 0;
       if (!pointers.size) mode = null;
+      if (press && e.type === 'pointerup') {
+        const g = groundAt(e.clientX, e.clientY);
+        if (g) void layers.click(g);
+      }
+      press = null;
+    };
+    const onLeave = () => {
+      point = null;
+      layers.leave();
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
@@ -340,6 +519,7 @@ export function GlobeView() {
       dirty = true;
     };
     const onDbl = (e: MouseEvent) => {
+      if (useGlobeLayers.getState().drawing) return endDrawing(true);
       const g = groundAt(e.clientX, e.clientY);
       if (!g) return;
       fly = { from: { ...cam }, to: { ...cam, lat: g.lat, lon: g.lon, range: Math.max(200, cam.range * 0.3) }, start: performance.now(), ms: 900 };
@@ -349,6 +529,11 @@ export function GlobeView() {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Shift') shiftHeld = true;
+      if (useGlobeLayers.getState().drawing && (e.key === 'Enter' || e.key === 'Escape')) {
+        e.preventDefault();
+        e.stopPropagation();
+        return endDrawing(e.key === 'Enter');
+      }
       if (HELD_CODES.has(e.code)) {
         shiftHeld = e.shiftKey;
         held.add(e.code);
@@ -365,7 +550,9 @@ export function GlobeView() {
       else if (a === 'zoomOut') cam = zoomBy(WGS84, cam, 1 / 0.7);
       else if (a === 'frameHeat') {
         const pts = useGlobeStore.getState().heat?.points;
-        if (pts?.count) flyToPoints(pts);
+        const box = useGlobeLayers.getState().data?.box;
+        if (box) flyToBox(box);
+        else if (pts?.count) flyToPoints(pts);
       } else if (a === 'earth') useGlobeStore.getState().flyTo(30, 10, 18_000_000);
       else {
         cam = viewKey(cam, a, look);
@@ -391,6 +578,7 @@ export function GlobeView() {
     canvas.addEventListener('pointermove', onMove);
     canvas.addEventListener('pointerup', onUp);
     canvas.addEventListener('pointercancel', onUp);
+    canvas.addEventListener('pointerleave', onLeave);
     canvas.addEventListener('wheel', onWheel, { passive: false });
     canvas.addEventListener('dblclick', onDbl);
     canvas.addEventListener('keydown', onKey);
@@ -411,7 +599,9 @@ export function GlobeView() {
         fly = null;
         dirty = true;
       },
-      idle: () => tiles.pending === 0 && tiles.arrived.length === 0,
+      idle: () => tiles.pending === 0 && tiles.arrived.length === 0 && layers.idle,
+      /** What the columns and countries drew last, for the probes. */
+      layers: () => ({ ...layers.columns.gpu.drawn, ...layers.shapes.drawn, order: layers.columns.order, paths: { ...layers.paths.drawn }, idle: layers.idle }),
       state: () => ({ inFlight: tiles.inFlightKeys(), arrived: tiles.arrived.length, built: tiles.entries.size, keptMB: Math.round(tiles.bytes / 1048576), errors: tiles.errors, restarts: tiles.restarts, ...lastStats, cam: { ...cam } }),
     };
     return () => {
@@ -423,6 +613,7 @@ export function GlobeView() {
       canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerup', onUp);
       canvas.removeEventListener('pointercancel', onUp);
+      canvas.removeEventListener('pointerleave', onLeave);
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('dblclick', onDbl);
       canvas.removeEventListener('keydown', onKey);
@@ -430,14 +621,26 @@ export function GlobeView() {
       canvas.removeEventListener('blur', onBlur);
       canvas.removeEventListener('contextmenu', noMenu);
       for (const e of tiles.entries.values()) gl.free(e);
+      useStory.getState().set({ stage: null, playing: false });
       tiles.dispose();
+      layers.dispose();
       gl.dispose();
       delete (globalThis as Record<string, unknown>).__globeCamera;
     };
   }, []);
 
   return (
-    <div className="globe-view">
+    <div
+      className="globe-view"
+      onDrop={(e) => {
+        // A day of flights comes in several parts: all of them are taken, not only the first.
+        const files = [...e.dataTransfer.files];
+        if (files.length < 2) return;
+        e.preventDefault();
+        e.stopPropagation();
+        void loadGlobeFiles(files);
+      }}
+    >
       <canvas ref={canvasRef} className="globe-canvas" tabIndex={0} aria-label={t('globe.view.label')} />
       <canvas ref={labelRef} className="globe-labels" aria-hidden="true" />
       {error ? (
@@ -447,8 +650,9 @@ export function GlobeView() {
         </div>
       ) : (
         <>
-          <GlobeReadoutBox />
-          <GlobeTiltControl />
+          {!inStory && <GlobeReadoutBox />}
+          {!inStory && <GlobeTiltControl />}
+          <GlobeOverlay />
           <div className="world-credits globe-credits">
             {credits.map((c, i) => (
               <span key={c}>
@@ -458,10 +662,37 @@ export function GlobeView() {
                 </a>
               </span>
             ))}
+            <DataCredits />
           </div>
         </>
       )}
     </div>
+  );
+}
+
+/** The credits of what is laid over the map: the countries' shapes and the rows shown. */
+function DataCredits() {
+  const shapes = useGlobeLayers((s) => (s.countries.show || s.picked.length > 0) && s.countries.set !== 'file');
+  const credit = useGlobeLayers((s) => s.data?.credit ?? null);
+  return (
+    <>
+      {shapes && (
+        <span>
+          {' · '}
+          <a href="https://www.naturalearthdata.com/" target="_blank" rel="noreferrer">
+            {t('globe.countries.credit')}
+          </a>
+        </span>
+      )}
+      {credit && (
+        <span>
+          {' · '}
+          <a href={credit.href} target="_blank" rel="noreferrer">
+            {credit.text}
+          </a>
+        </span>
+      )}
+    </>
   );
 }
 

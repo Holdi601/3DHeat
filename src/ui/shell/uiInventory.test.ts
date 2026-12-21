@@ -19,7 +19,15 @@ import { buildUiInventory, INVENTORY_FILE, lostFrom, mergeInventory, type UiInve
 /** What left on purpose, as the failure names it, and where it went. */
 const ROUND_BAR = 'The rounds are over the time bar and beside play now (ui/match/Rounds.tsx).';
 const EFFECTS = 'Shots and explosions have their own switch now: this match, all, off (ui/replay/EffectScope.tsx).';
+const GLOBE_DATA = 'The heat of the World map is one way to show its data now: opened, shown and taken off in "Data on the map" (ui/globe/GlobeData.tsx) and by the bar on the view.';
 const LEFT: Record<string, string> = {
+  'section|globe|globe.heat.title': GLOBE_DATA,
+  'control|globe.heat.title|globe.heat.openFile': GLOBE_DATA,
+  'control|globe.heat.title|globe.heat.remove': GLOBE_DATA,
+  'control|globe.heat.title|globe.heat.show': GLOBE_DATA,
+  'control||globe.heat.openFile': GLOBE_DATA,
+  'control||globe.heat.remove': GLOBE_DATA,
+  'control||globe.heat.show': GLOBE_DATA,
   'control||match.rounds.cellTitle': ROUND_BAR,
   'control||match.rounds.next': ROUND_BAR,
   'control||match.rounds.prev': ROUND_BAR,

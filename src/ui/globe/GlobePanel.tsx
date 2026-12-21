@@ -1,25 +1,59 @@
-import { useRef, useState } from 'react';
-import { num, t, useLang } from '../../i18n';
+import { useState } from 'react';
+import { t, useLang } from '../../i18n';
 import { parseCoordinate } from '../../globe/coords';
-import { datasetOnEarth, heatFromDataset, loadHeatFile, rescale, setRadius } from '../../globe/heatActions';
+import { useGlobeLayers } from '../../globe/layerStore';
 import { useGlobeStore, type GlobeDetail, type GlobeLook } from '../../globe/store';
-import { useStore } from '../../state/store';
-import { Check, Section, Segmented, Slider } from '../controls';
+import { Check, Section, Segmented } from '../controls';
+import { GlobeAreaControls, GlobeCompareControls } from './GlobeArea';
+import { GlobeBaseControls, GlobeCountryControls } from './GlobeCountries';
+import { GlobeDays, GlobeGridLook, GlobePathFilter, GlobePathLook } from './GlobeTraffic';
+import { GlobeStoryControls } from './GlobeStory';
+import { GlobeValueControls } from './GlobeValues';
+import { GlobeColumnControls, GlobeDataSource, GlobeSpotControls } from './GlobeData';
 
 /**
- * The globe tab's side panel: go to a place, how the ground is drawn, and the
- * heat of a file of coordinates or of the loaded data (docs/globe.md).
+ * The globe tab's side panel: go to a place, the rows of a file or of the
+ * loaded data as spots or columns, countries, and how the ground is drawn
+ * (docs/globe.md). Its parts are components of their own, for any layout.
  */
 export function GlobePanel() {
   useLang();
+  const paths = useGlobeLayers((s) => !!s.tracks);
+  const days = useGlobeLayers((s) => !!s.days);
   return (
     <>
       <GoTo />
+      <Section title={t('globe.data.title')} defaultOpen>
+        <DataControls />
+      </Section>
+      {days && (
+        <Section title={t('globe.days.title')} defaultOpen>
+          <GlobeDays />
+        </Section>
+      )}
+      {paths && (
+        <Section title={t('globe.paths.filterTitle')} defaultOpen>
+          <GlobePathFilter />
+        </Section>
+      )}
+      <Section title={t('globe.countries.title')} defaultOpen>
+        <GlobeCountryControls />
+      </Section>
+      <Section title={t('globe.area.title')} defaultOpen>
+        <GlobeAreaControls />
+      </Section>
+      <Section title={t('globe.compare.title')} defaultOpen>
+        <GlobeCompareControls />
+      </Section>
+      <Section title={t('globe.values.title')} defaultOpen>
+        <GlobeValueControls />
+      </Section>
+      <Section title={t('globe.story.name')} defaultOpen>
+        <GlobeStoryControls />
+      </Section>
       <Section title={t('globe.look.title')} defaultOpen>
         <LookControls />
-      </Section>
-      <Section title={t('globe.heat.title')} defaultOpen>
-        <HeatControls />
+        <GlobeBaseControls />
       </Section>
       <Section title={t('globe.about.title')}>
         <p className="hint">{t('globe.about.text')}</p>
@@ -103,75 +137,16 @@ function LookControls() {
   );
 }
 
-const metres = (m: number) => (m >= 1000 ? `${num(m / 1000, m >= 10_000 ? 0 : 1)} km` : `${num(m)} m`);
-
-function HeatControls() {
-  const heat = useGlobeStore((s) => s.heat);
-  const busy = useGlobeStore((s) => s.heatBusy);
-  const error = useGlobeStore((s) => s.heatError);
-  const dataset = useStore((s) => s.dataset);
-  const file = useRef<HTMLInputElement>(null);
-  const placed = datasetOnEarth(dataset);
+function DataControls() {
+  const data = useGlobeLayers((s) => !!s.data);
+  const mode = useGlobeLayers((s) => s.mode);
   return (
-    <>
-      <p className="hint">{t('globe.heat.hint')}</p>
-      <div className="row">
-        <button type="button" disabled={!!busy} onClick={() => file.current?.click()}>
-          {t('globe.heat.openFile')}
-        </button>
-        <button type="button" disabled={!!busy || !placed} title={placed ? undefined : t('globe.heat.dataNotPlaced')} onClick={() => dataset && void heatFromDataset(dataset)}>
-          {t('globe.heat.fromData')}
-        </button>
-      </div>
-      <input
-        ref={file}
-        type="file"
-        accept=".csv,.tsv,.txt,.json,.geojson,text/csv,application/json,application/geo+json"
-        style={{ display: 'none' }}
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          e.target.value = '';
-          if (f) void loadHeatFile(f);
-        }}
-      />
-      {busy && <p className="hint">{busy}</p>}
-      {error && <p className="hint bad">{error}</p>}
-      {heat && (
-        <>
-          <p className="hint">
-            {t('globe.heat.counts', { points: num(heat.points.count), rows: num(heat.points.rows), name: heat.points.name })}
-            {heat.points.skipped > 0 && ` ${t('globe.heat.skipped', { n: num(heat.points.skipped) })}`}
-          </p>
-          <Check label={t('globe.heat.show')} checked={heat.visible} onChange={(v) => useGlobeStore.getState().patchHeat({ visible: v })} />
-          <Slider
-            label={t('globe.heat.radius')}
-            hint={t('globe.heat.radiusHint')}
-            value={heat.radius}
-            min={2}
-            max={500_000}
-            logarithmic
-            format={metres}
-            onChange={(v) => setRadius(v)}
-          />
-          {!heat.auto && (
-            <button type="button" onClick={() => setRadius('auto')}>
-              {t('globe.heat.radiusAuto')}
-            </button>
-          )}
-          <Slider label={t('globe.heat.strength')} value={heat.gain} min={0.1} max={20} logarithmic format={(v) => `${num(v, 1)}×`} onChange={(v) => useGlobeStore.getState().patchHeat({ gain: v })} />
-          <Slider label={t('globe.heat.opacity')} value={heat.opacity} min={0} max={1} format={(v) => `${Math.round(v * 100)} %`} onChange={(v) => useGlobeStore.getState().patchHeat({ opacity: v })} />
-          {heat.scale === 0 && <p className="hint">{t('globe.heat.scaling')}</p>}
-          <button
-            type="button"
-            onClick={() => {
-              useGlobeStore.getState().setHeat(null);
-              void rescale();
-            }}
-          >
-            {t('globe.heat.remove')}
-          </button>
-        </>
-      )}
-    </>
+    <div className="globe-panel">
+      <GlobeDataSource />
+      {data && mode === 'columns' && <GlobeColumnControls />}
+      {data && mode === 'spots' && <GlobeSpotControls />}
+      {mode === 'paths' && <GlobePathLook />}
+      {mode === 'paths' && <GlobeGridLook />}
+    </div>
   );
 }

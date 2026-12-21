@@ -264,7 +264,10 @@
     "volumes.tool.polygon",
     "wholeMatches.name",
     "docks.rail.pin",
-    "docks.time.pause"
+    "docks.time.pause",
+    "globe.columns.ramp.sand",
+    "globe.paths.minutes",
+    "globe.story.video"
   ],
   "fr": [
     "analysis.ins.kinds.capture",

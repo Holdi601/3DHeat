@@ -86,7 +86,7 @@ const VP: Array<{ codec: string; container: string }> = [
 ];
 
 /** The codecs to try for a container, in order. */
-function codecsFor(container: VideoContainer, width: number, height: number, fps: number): Array<{ codec: string; container: string; avc: boolean }> {
+export function codecsFor(container: VideoContainer, width: number, height: number, fps: number): Array<{ codec: string; container: string; avc: boolean }> {
   const avc = avcCodecs(width, height, fps).map((codec) => ({ codec, container: 'V_MPEG4/ISO/AVC', avc: true }));
   const vp = VP.map((c) => ({ ...c, avc: false }));
   if (container === 'mp4') return avc;

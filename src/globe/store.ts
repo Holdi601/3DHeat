@@ -96,9 +96,6 @@ export interface GlobeHeat {
 
 interface GlobeState extends Kept {
   heat: GlobeHeat | null;
-  /** Reading a file or the loaded data: a word for the panel. */
-  heatBusy: string | null;
-  heatError: string | null;
   fly: FlyTarget | null;
   readout: GlobeReadout | null;
   angles: GlobeViewAngles;
@@ -111,7 +108,6 @@ interface GlobeState extends Kept {
   setDetail: (d: GlobeDetail) => void;
   setHeat: (h: GlobeHeat | null) => void;
   patchHeat: (p: Partial<GlobeHeat>) => void;
-  setHeatBusy: (b: string | null, error?: string | null) => void;
   flyTo: (lat: number, lon: number, range: number) => void;
   setReadout: (r: GlobeReadout) => void;
 }
@@ -119,8 +115,6 @@ interface GlobeState extends Kept {
 export const useGlobeStore = create<GlobeState>((set, get) => ({
   ...load(),
   heat: null,
-  heatBusy: null,
-  heatError: null,
   fly: null,
   readout: null,
   angles: { tilt: 0, maxTilt: 0, heading: 0 },
@@ -142,12 +136,11 @@ export const useGlobeStore = create<GlobeState>((set, get) => ({
     set({ detail });
     keep(get());
   },
-  setHeat: (heat) => set({ heat, heatError: null }),
+  setHeat: (heat) => set({ heat }),
   patchHeat: (p) => {
     const h = get().heat;
     if (h) set({ heat: { ...h, ...p } });
   },
-  setHeatBusy: (heatBusy, heatError = null) => set({ heatBusy, heatError }),
   flyTo: (lat, lon, range) => set({ fly: { lat, lon, range, seq: (get().fly?.seq ?? 0) + 1 } }),
   setReadout: (readout) => set({ readout }),
 }));

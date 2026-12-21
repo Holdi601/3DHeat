@@ -16,6 +16,9 @@
 import { relativeModelView, type CameraFrame } from './camera';
 import { geodeticToEcef, norm, type Ellipsoid, type Vec3d } from './geodesy';
 import { MIN_PX } from './heat';
+import { compile } from './glCommon';
+import { SkyGl } from './skyGl';
+import { TILE_GRID } from '../world/tileBuild';
 import type { Entry } from './tiles';
 
 /** Bytes taken up to the GPU in one frame at most (one larger tile still goes alone). */
@@ -57,18 +60,31 @@ uniform float uLogC;
 uniform float uKind;
 uniform vec3 uHaze;
 uniform float uHazeRange;
+uniform float uQuiet;
+uniform float uDark;
 out vec4 outColour;
 void main() {
   gl_FragDepth = log2(vLogZ) * uLogC;
   vec3 c = vColour;
   if (uHasTex > 0.5 && vUv.x >= 0.0) c = texture(uTex, vUv).rgb;
+  if (uQuiet > 0.5) {
+    // The quiet look: one muted land, one dark sea (the bare globe under the tiles is sea), buildings a little lighter.
+    vec3 q = uKind > 2.5 || (uKind > 0.5 && uKind < 1.5) ? vec3(0.043, 0.071, 0.118) : uKind > 1.5 ? vec3(0.30, 0.34, 0.41) : vec3(0.172, 0.205, 0.262);
+    float ql = uKind > 0.5 && uKind < 1.5 || uKind > 2.5 ? 1.0 : 0.72 + 0.28 * max(dot(normalize(vNormal), uLight), 0.0);
+    outColour = vec4(mix(q * ql, vec3(0.10, 0.14, 0.20), (1.0 - exp(-vDist / uHazeRange)) * 0.5), 1.0);
+    return;
+  }
+  if (uDark > 0.0) {
+    float g = dot(c, vec3(0.3, 0.59, 0.11));
+    c = mix(c, mix(vec3(g), c, 1.15) * mix(0.34, 0.62, g), uDark);
+  }
   vec3 n = normalize(vNormal);
   float d = max(dot(n, uLight), 0.0);
-  float l = uKind > 1.5 ? 0.42 + 0.58 * d : 0.6 + 0.4 * d;
+  float l = uKind > 1.5 && uKind < 2.5 ? 0.42 + 0.58 * d : 0.6 + 0.4 * d;
   vec3 col = c * l;
   if (uKind > 0.5 && uKind < 1.5) col = mix(col, vec3(0.55, 0.7, 0.85), 0.12 * d);
   float h = 1.0 - exp(-vDist / uHazeRange);
-  outColour = vec4(mix(col, uHaze, h * 0.55), 1.0);
+  outColour = vec4(mix(col, uHaze * (1.0 - 0.55 * uDark), h * 0.55), 1.0);
 }`;
 
 const HEAT_VS = `#version 300 es
@@ -156,23 +172,6 @@ void main() {
   outColour = vec4(ramp(t), a);
 }`;
 
-function compile(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram {
-  const p = gl.createProgram()!;
-  for (const [type, src] of [
-    [gl.VERTEX_SHADER, vs],
-    [gl.FRAGMENT_SHADER, fs],
-  ] as const) {
-    const s = gl.createShader(type)!;
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(`globe shader: ${gl.getShaderInfoLog(s) ?? ''}`);
-    gl.attachShader(p, s);
-  }
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`globe program: ${gl.getProgramInfoLog(p) ?? ''}`);
-  return p;
-}
-
 interface GpuMesh {
   vao: WebGLVertexArrayObject;
   buffers: WebGLBuffer[];
@@ -191,6 +190,22 @@ export interface HeatSettings {
   opacity: number;
 }
 
+/** What else is drawn, and how the ground looks. */
+export interface GlobeExtras {
+  /** 0 as it is, 1 the dark look. */
+  dark: number;
+  /** One muted land and one dark sea instead of the map's colours. */
+  quiet: boolean;
+  atmosphere: boolean;
+  /** After the ground and the water, before buildings: things laid on the ground, which lies between the two heights given (metres). */
+  onGround?: (low: number, high: number) => void;
+  /** After everything solid: things that stand in the scene. */
+  onScene?: () => void;
+}
+
+/** How far a tile's straight cells sag under the round earth, metres. */
+const sagOf = (z: number) => (6_378_137 * ((2 * Math.PI) / 2 ** z / (TILE_GRID - 1)) ** 2) / 8;
+
 export interface DrawStats {
   tiles: number;
   triangles: number;
@@ -203,6 +218,7 @@ export class GlobeGl {
   private readonly tileProg: WebGLProgram;
   private readonly heatProg: WebGLProgram;
   private readonly compProg: WebGLProgram;
+  private readonly sky: SkyGl;
   private readonly u: Record<string, WebGLUniformLocation | null> = {};
   private base: GpuMesh | null = null;
   private heatVao: WebGLVertexArrayObject | null = null;
@@ -215,15 +231,16 @@ export class GlobeGl {
   gpuBytes = 0;
 
   constructor(canvas: HTMLCanvasElement | OffscreenCanvas) {
-    const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, depth: true, powerPreference: 'high-performance', preserveDrawingBuffer: false }) as WebGL2RenderingContext | null;
+    const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, depth: true, stencil: true, powerPreference: 'high-performance', preserveDrawingBuffer: false }) as WebGL2RenderingContext | null;
     if (!gl) throw new Error('WebGL2 is not available');
     this.gl = gl;
     this.floatHeat = !!gl.getExtension('EXT_color_buffer_float');
     this.tileProg = compile(gl, TILE_VS, TILE_FS);
     this.heatProg = compile(gl, HEAT_VS, HEAT_FS);
     this.compProg = compile(gl, COMPOSITE_VS, COMPOSITE_FS);
+    this.sky = new SkyGl(gl);
     for (const [prog, names] of [
-      [this.tileProg, ['uModelView', 'uProj', 'uLight', 'uTex', 'uHasTex', 'uLogC', 'uKind', 'uHaze', 'uHazeRange']],
+      [this.tileProg, ['uModelView', 'uProj', 'uLight', 'uTex', 'uHasTex', 'uLogC', 'uKind', 'uHaze', 'uHazeRange', 'uQuiet', 'uDark']],
       [this.heatProg, ['uEyeHi', 'uEyeLo', 'uRot', 'uProj', 'uRadius', 'uPixelScale', 'uMinPx', 'uScale']],
       [this.compProg, ['uAccum', 'uOpacity', 'uGain']],
     ] as const) {
@@ -423,7 +440,7 @@ export class GlobeGl {
   }
 
   /** Draws a frame: the base, the tiles, the heat. */
-  draw(f: CameraFrame, tiles: Entry[], heat: HeatSettings | null, uploads: number): DrawStats {
+  draw(f: CameraFrame, tiles: Entry[], heat: HeatSettings | null, uploads: number, extra: GlobeExtras | null = null): DrawStats {
     const gl = this.gl;
     const w = gl.drawingBufferWidth;
     const h = gl.drawingBufferHeight;
@@ -431,7 +448,10 @@ export class GlobeGl {
     gl.viewport(0, 0, w, h);
     gl.clearColor(0.02, 0.03, 0.06, 1);
     gl.clearDepth(1);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.clearStencil(0);
+    gl.stencilMask(0xff);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+    if (extra?.atmosphere) this.sky.draw(f);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.depthMask(true);
@@ -451,9 +471,13 @@ export class GlobeGl {
     // Haze over the far ground in a tilted low view; none from space.
     gl.uniform1f(u('uHazeRange'), Math.max(20_000, (eyeR - 6_356_000) * 25));
     gl.uniform1i(u('uTex'), 0);
+    gl.uniform1f(u('uQuiet'), extra?.quiet ? 1 : 0);
+    gl.uniform1f(u('uDark'), extra?.dark ?? 0);
     gl.activeTexture(gl.TEXTURE0);
     let triangles = 0;
-    const drawMesh = (g: GpuMesh) => {
+    /** `parts`: 1 the ground and water, 2 what stands on it, 3 both. */
+    const drawMesh = (g: GpuMesh, parts = 3) => {
+      if (parts === 2 && !g.structure[1]) return;
       relativeModelView(f, g.centre, this.mv);
       gl.uniformMatrix4fv(u('uModelView'), false, this.mv);
       gl.bindVertexArray(g.vao);
@@ -464,8 +488,8 @@ export class GlobeGl {
         [1, g.water],
         [2, g.structure],
       ] as const) {
-        if (!part[1]) continue;
-        gl.uniform1f(u('uKind'), kind);
+        if (!part[1] || !(parts & (kind === 2 ? 2 : 1))) continue;
+        gl.uniform1f(u('uKind'), g === this.base ? 3 : kind);
         // Buildings' walls are wound by their outline; ground and water face up. Walls are drawn both sides.
         if (kind === 2) gl.disable(gl.CULL_FACE);
         gl.drawElements(gl.TRIANGLES, part[1], gl.UNSIGNED_INT, part[0] * 4);
@@ -474,8 +498,24 @@ export class GlobeGl {
       }
     };
     if (this.base) drawMesh(this.base);
-    for (const t of tiles) if (t.gpu) drawMesh(t.gpu as GpuMesh);
+    if (extra?.onGround) {
+      // The ground first, then what is laid on it, then the buildings over that.
+      let low = Infinity;
+      let high = -Infinity;
+      for (const t of tiles) {
+        if (!t.gpu) continue;
+        drawMesh(t.gpu as GpuMesh, 1);
+        const r = t.tile.heightRange;
+        low = Math.min(low, (r?.[0] ?? 0) - sagOf(t.z));
+        high = Math.max(high, r?.[1] ?? 0);
+      }
+      gl.bindVertexArray(null);
+      extra.onGround(Number.isFinite(low) ? low - 30 : -14_000, Number.isFinite(high) ? high + 30 : 14_000);
+      gl.useProgram(this.tileProg);
+      for (const t of tiles) if (t.gpu) drawMesh(t.gpu as GpuMesh, 2);
+    } else for (const t of tiles) if (t.gpu) drawMesh(t.gpu as GpuMesh);
     gl.bindVertexArray(null);
+    extra?.onScene?.();
 
     if (heat && this.heatBuf && this.heatCount) {
       this.ensureAccum(w, h);
@@ -541,6 +581,7 @@ export class GlobeGl {
     gl.deleteProgram(this.tileProg);
     gl.deleteProgram(this.heatProg);
     gl.deleteProgram(this.compProg);
+    this.sky.dispose();
     gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
 }
