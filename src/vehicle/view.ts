@@ -79,6 +79,11 @@ type Choice = Pick<VehicleState, 'vehicle' | 'matches' | 'shooters' | 'weapons' 
 const KEYS: (keyof Choice)[] = ['vehicle', 'matches', 'shooters', 'weapons', 'layer', 'outcomes', 'areaBy'];
 let last: { d: Dataset | null; s: Choice; keep: ReturnType<typeof areaKeep>; packs: number; held: number; ready: boolean; out: VehicleView } | null = null;
 
+/** Lets go of the last view and its match's rows, unless it is of `d`: the match was unloaded, or another one shown. */
+export function releaseVehicleView(d: Dataset | null): void {
+  if (last && last.d !== d) last = null;
+}
+
 export function vehicleView(d: Dataset | null, s: Choice): VehicleView {
   const keep = areaKeep();
   const packs = packFiguresVersion();

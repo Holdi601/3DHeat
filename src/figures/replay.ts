@@ -386,6 +386,8 @@ export class FigureReplay {
     this.attach({ count: 0, attrs: [], personId: null, teamId: null, teamLabels: [], sessionId: null, personLabels: [] } as unknown as Dataset);
     this.dataset = null;
     this.gearRows = undefined;
+    this.frameDeaths = null;
+    this.frameActions = null;
     this.detailHeld.clear();
     this.heldBy.clear();
     this.placed.length = 0;

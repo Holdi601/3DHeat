@@ -23,6 +23,7 @@ import { BoardScene, routeWeight, templateOf } from '../tactics/scene';
 import { hasDirectionTracks } from '../tactics/keyframes';
 import { hasFire } from '../tactics/fire';
 import { VehicleStage } from '../vehicle/stage';
+import { releaseVehicleView } from '../vehicle/view';
 import { FigureReplay, type FigureReplayOptions } from '../figures/replay';
 import { buildMemberFigures, figureBuildSig, memberCamerasSig } from './memberFigures';
 import { buildMemberTris } from './memberEffects';
@@ -4236,6 +4237,7 @@ export class Engine {
       renderer.gpuBudgetBytes = effectiveGpuBudget(s.budget.gpuBudgetBytes, s.budget.gpuBudgetMax, s.budget.gpuBudgetLive);
       // A live view's newer dataset goes up behind the one drawn, which stays until it is all there.
       renderer.setDataset(s.dataset, liveMore ? { hold: true } : undefined);
+      releaseVehicleView(s.dataset);
       if (!s.dataset) {
         // Unloaded: nothing here keeps the data's rows, and its models go with it.
         this.uploadAnnounced = null;

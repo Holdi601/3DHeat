@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { aimOf } from '../figures/aim';
 import { gearUpRows } from '../figures/gearstate';
@@ -8,6 +10,8 @@ import { FigureReplay } from '../figures/replay';
 import type { AttributeColumn, Dataset } from '../state/types';
 import { sessionIndexSteps } from './sessionIndex';
 import { TrackCursor } from './tracks';
+import { releaseVehicleView, vehicleView } from '../vehicle/view';
+import { useVehicleStore } from '../state/vehicleStore';
 
 /**
  * The page's own memory for a load's rows, over what the core's columns take (those are the core's one copy, mapped
@@ -144,6 +148,22 @@ describe("the page's memory beside the core's rows", () => {
       expect(block, holder).toContain(`this.${holder}`);
     const native = readFileSync(new URL('../render/native/nativeRenderer.ts', import.meta.url), 'utf8');
     expect(native.slice(native.indexOf('  setDataset(dataset')).slice(0, 400)).toContain('if (!dataset) this.keptTrails.release()');
+  });
+
+  it('is let go by the Vehicles tab', async () => {
+    let d: Dataset | null = match(30_000);
+    const seen = new WeakRef(d);
+    vehicleView(d, useVehicleStore.getState());
+    // Another match on show, or none: the last view of this one goes, and with it nothing at all may hold its rows.
+    releaseVehicleView(null);
+    d = null;
+    setFlagsFromString('--expose-gc');
+    const gc = runInNewContext('gc') as () => void;
+    for (let k = 0; k < 5 && seen.deref(); k++) {
+      await new Promise((r) => setTimeout(r, 5));
+      gc();
+    }
+    expect(seen.deref()).toBeUndefined();
   });
 
   it('is let go by the trails', () => {

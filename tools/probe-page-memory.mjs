@@ -140,6 +140,7 @@ try {
     if (k % 4 === 3) await memory(`tour, ${k + 1} jumps`);
   }
   if (jumps) await frames('after the tour', 10);
+  await holders('Match tab');
   await openTab(page, 'vehicle');
   await page.setInputFiles('#probe-files', files);
   await page.evaluate(async () => {

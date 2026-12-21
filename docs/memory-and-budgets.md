@@ -113,6 +113,8 @@ Once a dataset is loaded, **Memory in use** (in the Source panel) shows what is 
 
 When a column read on demand needs room, the least recently used columns that nothing uses are evicted first, until it fits the RAM budget. Only the copy in memory goes: the renderers' copies on the GPU stay until the GPU budget wants the room, so a column read again finds its upload still there.
 
+Columns the Match and Vehicles tabs read once (the hit points, the turrets' angles) also go back when nothing reads them any more, once a load holds more than 4 GB of rows in the page.
+
 When both RAM and GPU are under a quarter of their budgets, the panel says so and offers **Use more fidelity**: full-resolution heat and at least 8 million sprites a frame.
 
 ## Huge datasets: the levers
