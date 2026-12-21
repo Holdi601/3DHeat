@@ -2040,7 +2040,8 @@ impl Renderer {
                 self.prof.end(&mut encoder);
                 self.last_submit = Some(self.queue.submit(Some(encoder.finish())));
                 self.timer.submitted(&self.queue);
-                self.prof.submitted();
+                self.tracks.submitted();
+        self.prof.submitted();
                 return;
             }
         };
@@ -2090,6 +2091,7 @@ impl Renderer {
         self.prof.cpu("finish");
         self.last_submit = Some(self.queue.submit(Some(encoder.finish())));
         self.timer.submitted(&self.queue);
+        self.tracks.submitted();
         self.prof.submitted();
         self.presum.submitted();
         self.line_presum.submitted();
@@ -2247,7 +2249,7 @@ impl Renderer {
         if self.tracks.has_guns() {
             self.figures.want_guns(&self.device);
         }
-        let tracks_on = self.tracks.compute(&self.queue, encoder, p.tracks.as_ref().filter(|_| last));
+        let tracks_on = self.tracks.compute(&self.device, &self.queue, encoder, p.tracks.as_ref().filter(|_| last));
         let fig_groups = if figs.is_empty() && !tracks_on {
             None
         } else {

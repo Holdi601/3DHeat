@@ -14,8 +14,8 @@
  *
  * The trails, drop lines and weapon streaks the place shader writes, the deaths'
  * marks (their own pass, from the store's markers sent with the keys) and the
- * far-off glyphs' run are drawn as the web draws them: the trail room is the
- * web's (`TRAIL_ROOM`), and the frame's symbol settings ride in the section.
+ * far-off glyphs' run are drawn as the web draws them: the trail buffer is the
+ * viewport's own to size (`tracks.rs` TrailRoom), and the frame's symbol settings ride in the section.
  *
  * A load the core holds more rows of than the page (`pageStep` > 1) is drawn from the core's keys
  * over every row (`gpuTracks/coreKeys.ts`): the app builds them from the dataset handle and hands
@@ -32,7 +32,8 @@
 
 import { INSTANCE_STRIDE, type FigureMesh } from '../../figures/instances';
 import { KEY_U32, KEYS_PER_BUFFER, sameKeys, type GpuTrackStore } from '../gpuTracks/store';
-import { TRACKS_UNIFORM_BYTES, TRAIL_ROOM, TRAIL_SEGMENTS, trackRuns, writeTracksUniform } from '../gpuTracks/gpuLayout';
+import { TRACKS_UNIFORM_BYTES, trackRuns, writeTracksUniform } from '../gpuTracks/gpuLayout';
+import { firstTrailRoom, TRAIL_TOLERANCE_PX, TRAIL_VERTEX_BYTES } from '../gpuTracks/trailWalk';
 import { visWords } from '../gpuTracks/visibility';
 import { SECTION, type PacketWriter } from './framePacket';
 import { coreTracksRequest, coreTrackTable, parseCoreKeys, type CoreKeys, type CoreTracksRequest } from '../gpuTracks/coreKeys';
@@ -248,7 +249,7 @@ export class NativeTracks {
     w.set(r.argsInit, head + M + r.runsData.length);
     this.post(new Uint8Array(w.buffer));
     arrays.forEach((a, i) => a.byteLength > 0 && this.queue(i, a));
-    this.bytes = arrays.reduce((n, a) => n + a.byteLength, 0) + (k ? (k.keys * 3 + k.chunkU32) * 4 : 0) + r.total * INSTANCE_STRIDE * 4 + TRAIL_ROOM * 32;
+    this.bytes = arrays.reduce((n, a) => n + a.byteLength, 0) + (k ? (k.keys * 3 + k.chunkU32) * 4 : 0) + r.total * INSTANCE_STRIDE * 4 + firstTrailRoom(s.tracks, Infinity) * TRAIL_VERTEX_BYTES;
   }
 
   /** Slices while this frame's time lasts (at least one). */
@@ -326,7 +327,7 @@ export class NativeTracks {
     visSent: Uint32Array | null | undefined,
   ): Uint32Array | null {
     for (let m = 0; m < s.meshes.length; m++) if (runRoom[m] > 0) meshFor(s.meshes[m]);
-    writeTracksUniform(this.u, g, p.viewProj, p.cameraPos, { trailRoom: TRAIL_ROOM, trailSegments: TRAIL_SEGMENTS, marks: (s.markers?.count ?? 0) > 0 });
+    writeTracksUniform(this.u, g, p.viewProj, p.cameraPos, { trailRoom: 0 /* the viewport's own (`tracks.rs`) */, trailTolerance: TRAIL_TOLERANCE_PX, marks: (s.markers?.count ?? 0) > 0 });
     // Drawn from the core's keys: its aim keys follow its chunk spans after the table (`tracks.rs`).
     if (core) new Uint32Array(this.u)[41] = coreAimAt;
     w.open(SECTION.tracks);

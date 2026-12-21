@@ -117,7 +117,8 @@ import { MAX_GPU_VOLUMES } from '../../volumes/gpu';
 import { SHELL_UNIFORM_BYTES, SHELL_WGSL } from '../../ranges/shellShaders';
 import { SHELL_FLOATS } from '../../ranges/shells';
 import { FINISH_WGSL, MARKS_WGSL, PLACE_WGSL, TRAIL_WGSL } from '../gpuTracks/shader';
-import { TRACKS_UNIFORM_BYTES, TRAIL_ROOM } from '../gpuTracks/gpuLayout';
+import { TRACKS_UNIFORM_BYTES } from '../gpuTracks/gpuLayout';
+import { TRAIL_TOLERANCE_PX } from '../gpuTracks/trailWalk';
 import { EVENT_F32, EVENT_VERTS, EVENT_WGSL } from '../gpuTracks/events';
 import { TRACK_U32 } from '../gpuTracks/store';
 import { HEAT_TILES_WGSL, TILE_INST_FLOATS, TILE_LAYERS, TILE_LAYERS_RGBA, TILE_UPLOADS_PER_FRAME } from '../webgpu/heatTilesPass';
@@ -270,7 +271,7 @@ export function nativeConstants(): string {
   flt('PEEL_EPSILON_REVERSE', PEEL_EPSILON_REVERSE);
   flt('LEVEL_GLASS_OPACITY', LEVEL_GLASS_OPACITY);
   int('TRACKS_UNIFORM_BYTES', TRACKS_UNIFORM_BYTES);
-  int('TRACKS_TRAIL_ROOM', TRAIL_ROOM);
+  flt('TRAIL_TOLERANCE_PX', TRAIL_TOLERANCE_PX);
   int('TRACKS_EVENT_F32', EVENT_F32);
   int('TRACKS_EVENT_VERTS', EVENT_VERTS);
   int('TRACK_U32', TRACK_U32);

@@ -10,7 +10,7 @@
 //! mesh with the figures' pipeline (`figures.rs`, meshes resident by id). No CPU work per unit.
 //!
 //! Trails, drop lines and weapon streaks: the place shader writes them as line segments into
-//! the trail buffer (`TRACKS_TRAIL_ROOM` vertices, as the web), the deaths' marks pass
+//! the trail buffer (as big as the trails need, `TrailRoom`), the deaths' marks pass
 //! (`tracks_marks.wgsl`, from the store's markers) adds theirs, finish writes the vertex count
 //! into an indirect line draw. The far-off glyphs' run (after the meshes' runs in the
 //! instances) is drawn with the figures' glyph pipeline, one indirect quad draw.
@@ -25,6 +25,7 @@
 //! the page's frames name it: a dataset of the same rows sent again (the sides lined up anew) never
 //! leaves the units undrawn for the frames the next store takes (`tools/check-figure-flicker.mjs`).
 
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
 
 use heat3d_core::tracks::TrackKeys;
@@ -56,6 +57,59 @@ const BEGIN_CORE: u32 = 3;
 /// Keys the first key buffer holds (`KEYS_PER_BUFFER` in `store.ts`); the rest go in the second.
 const KEYS_PER_BUFFER: u64 = (1 << 28) - (1 << 16);
 
+/// The trail buffer's size and the trails' tolerance from frame to frame, by what the last ones needed (`trailWalk.ts` the
+/// same): a fixed 128 MB held a unit's trail to 48 pieces, two seconds of the eight set (2026-12-21).
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct TrailRoom {
+    /// Vertices the buffer holds, and should hold.
+    room: u32,
+    want: u32,
+    /// How far off a trail's line a key may be to be left out, pixels.
+    tolerance: f32,
+    first: u32,
+    most: u32,
+}
+
+const TRAIL_VERTEX_BYTES: u64 = 32;
+
+impl TrailRoom {
+    /// `binding`: the bytes a shader may write in one buffer.
+    fn new(tracks: u32, binding: u64) -> Self {
+        let most = (binding.min(1 << 29) / TRAIL_VERTEX_BYTES) as u32;
+        let first = most.min(tracks.saturating_mul(64).max(1 << 16));
+        Self { room: first, want: first, tolerance: TRAIL_TOLERANCE_PX, first, most }
+    }
+
+    /// A frame needed so many vertices.
+    fn needed(&mut self, need: u32) {
+        let small = self.first.max(need.saturating_mul(3));
+        self.want = if need as f64 > self.room as f64 * 0.9 {
+            self.most.min(self.room.max((need as f64 * 1.5).ceil().min(u32::MAX as f64) as u32))
+        } else if self.room > small.saturating_mul(3) {
+            small
+        } else {
+            self.room
+        };
+        if need > self.most {
+            self.tolerance = (self.tolerance * 2.0).min(TRAIL_TOLERANCE_PX * 1024.0);
+        } else if self.tolerance > TRAIL_TOLERANCE_PX && (need as f64) < self.most as f64 * 0.3 {
+            self.tolerance = (self.tolerance / 2.0).max(TRAIL_TOLERANCE_PX);
+        }
+    }
+
+    /// The card has no room for a bigger one: no bigger than now, the trails coarser instead.
+    fn refused(&mut self) {
+        self.most = self.most.min(self.room).max(1);
+        self.want = self.room;
+    }
+}
+
+/// States of the read-back of the trails' vertex count.
+const READ_FREE: u8 = 0;
+const READ_COPIED: u8 = 1;
+const READ_MAPPING: u8 = 2;
+const READ_MAPPED: u8 = 3;
+
 struct Store {
     id: u32,
     tracks: u32,
@@ -78,6 +132,8 @@ struct Store {
     instances: wgpu::Buffer,
     vis: wgpu::Buffer,
     trail: wgpu::Buffer,
+    trail_room: TrailRoom,
+    runs: wgpu::Buffer,
     trail_args: wgpu::Buffer,
     place_group: wgpu::BindGroup,
     finish_group: wgpu::BindGroup,
@@ -104,6 +160,8 @@ pub struct Tracks {
     gun_layout: wgpu::BindGroupLayout,
     uniform: wgpu::Buffer,
     mesh_count: wgpu::Buffer,
+    /// The trails' vertex count of a frame before, on its way back (never waited for): the buffer, its state, the store it is of.
+    trail_read: (wgpu::Buffer, Arc<AtomicU8>, u32),
     store: Option<Store>,
     /// The whole store of the dataset before, drawn while the next comes (`clear`), until it is let go.
     held: Option<Store>,
@@ -234,7 +292,8 @@ impl Tracks {
         });
         let event_group = device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("tracks events"), layout: &event_pipeline.get_bind_group_layout(0), entries: &[e(0, &uniform)] });
         let gun_layout = crate::figures::gun_layout(device);
-        Self { place, finish, marks, trail_pipeline, event_pipeline, event_group, events: (0, 0), gun_layout, uniform, mesh_count, store: None, held: None, from_held: false, core: None, placed: false, trails_on: false }
+        let trail_read = (buf("track trails needed", 16, wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST), Arc::new(AtomicU8::new(READ_FREE)), 0);
+        Self { place, finish, marks, trail_pipeline, event_pipeline, event_group, events: (0, 0), gun_layout, uniform, mesh_count, trail_read, store: None, held: None, from_held: false, core: None, placed: false, trails_on: false }
     }
 
     /// GPU bytes the stores hold (the held one too).
@@ -398,27 +457,11 @@ impl Tracks {
         queue.write_buffer(&args_init, 0, bytemuck::cast_slice(args));
         let instances = buf("track instances", (total * INSTANCE_STRIDE as u64 * 4).max(64), s | wgpu::BufferUsages::VERTEX);
         let vis = buf("track visibility", vis_words * 4, s | dst);
-        let trail = buf("track trails", TRACKS_TRAIL_ROOM as u64 * 32, s | wgpu::BufferUsages::VERTEX);
-        let trail_args = buf("track trail draw", 16, s | wgpu::BufferUsages::INDIRECT | dst);
+        let trail_room = TrailRoom::new(tracks, device.limits().max_storage_buffer_binding_size.into());
+        let trail = buf("track trails", trail_room.room as u64 * TRAIL_VERTEX_BYTES, s | wgpu::BufferUsages::VERTEX);
+        let trail_args = buf("track trail draw", 32, s | wgpu::BufferUsages::INDIRECT | dst | wgpu::BufferUsages::COPY_SRC);
         // One instance; finish writes the vertex count.
         queue.write_buffer(&trail_args, 0, bytemuck::cast_slice(&[0u32, 1, 0, 0]));
-        queue.write_buffer(&self.mesh_count, 0, bytemuck::cast_slice(&[m as u32, TRACKS_TRAIL_ROOM, 0, 0]));
-        let place_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("tracks place"),
-            layout: &self.place.get_bind_group_layout(0),
-            entries: &[
-                e(0, &self.uniform),
-                e(1, &bufs[0]),
-                e(2, &bufs[1]),
-                e(3, &bufs[3]),
-                e(4, &runs_buf),
-                e(5, &counts),
-                e(6, &instances),
-                e(7, &trail),
-                e(8, &vis),
-                e(9, &bufs[2]),
-            ],
-        });
         let finish_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("tracks finish"),
             layout: &self.finish.get_bind_group_layout(0),
@@ -426,17 +469,102 @@ impl Tracks {
         });
         // A mark is a vec4 (x, y, z, time).
         let mark_count = (want[4] / 16) as u32;
+        let (place_group, marks) = self.trail_groups(device, &bufs, &runs_buf, &counts, &instances, &vis, mark_count, &trail);
+        let gun_group = (want[GUNS] > 0).then(|| device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("track guns"), layout: &self.gun_layout, entries: &[e(0, &self.uniform), e(1, &bufs[GUNS])] }));
+        let bytes = bufs.iter().map(|b| b.size()).sum::<u64>() + runs_buf.size() + counts.size() + 2 * args_bytes + instances.size() + vis.size() + trail.size();
+        Store { id, tracks, meshes, run_first, run_room, gun_group, glyph_first: runs[m * 2], bufs, want, got, counts, args: args_buf, args_init, args_bytes, instances, vis, trail, trail_room, runs: runs_buf, trail_args, place_group, finish_group, marks, bytes }
+    }
+
+    /// What writes into the trail buffer `trail`: the place pass's bindings and the marks'.
+    #[allow(clippy::too_many_arguments)]
+    fn trail_groups(
+        &self,
+        device: &wgpu::Device,
+        bufs: &[wgpu::Buffer],
+        runs: &wgpu::Buffer,
+        counts: &wgpu::Buffer,
+        instances: &wgpu::Buffer,
+        vis: &wgpu::Buffer,
+        mark_count: u32,
+        trail: &wgpu::Buffer,
+    ) -> (wgpu::BindGroup, Option<(wgpu::BindGroup, u32)>) {
+        let place = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("tracks place"),
+            layout: &self.place.get_bind_group_layout(0),
+            entries: &[
+                e(0, &self.uniform),
+                e(1, &bufs[0]),
+                e(2, &bufs[1]),
+                e(3, &bufs[3]),
+                e(4, runs),
+                e(5, counts),
+                e(6, instances),
+                e(7, trail),
+                e(8, vis),
+                e(9, &bufs[2]),
+            ],
+        });
         let marks = (mark_count > 0).then(|| {
             let g = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("tracks marks"),
                 layout: &self.marks.get_bind_group_layout(0),
-                entries: &[e(0, &self.uniform), e(1, &bufs[4]), e(2, &bufs[5]), e(3, &counts), e(4, &trail)],
+                entries: &[e(0, &self.uniform), e(1, &bufs[4]), e(2, &bufs[5]), e(3, counts), e(4, trail)],
             });
             (g, mark_count)
         });
-        let gun_group = (want[GUNS] > 0).then(|| device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("track guns"), layout: &self.gun_layout, entries: &[e(0, &self.uniform), e(1, &bufs[GUNS])] }));
-        let bytes = bufs.iter().map(|b| b.size()).sum::<u64>() + runs_buf.size() + counts.size() + 2 * args_bytes + instances.size() + vis.size() + trail.size();
-        Store { id, tracks, meshes, run_first, run_room, gun_group, glyph_first: runs[m * 2], bufs, want, got, counts, args: args_buf, args_init, args_bytes, instances, vis, trail, trail_args, place_group, finish_group, marks, bytes }
+        (place, marks)
+    }
+
+    /// What a frame before needed for its trails, once it is back, and the drawn store's trail buffer in another size
+    /// where that asks for one: made beside the old one, which stays where the card refuses. Written anew each frame,
+    /// so nothing is copied.
+    fn follow_trails(&mut self, device: &wgpu::Device) {
+        let (buf, state, of) = &self.trail_read;
+        let mut need = None;
+        if state.load(Ordering::Acquire) == READ_MAPPED {
+            if let Ok(d) = buf.slice(..).get_mapped_range() {
+                need = Some((u32::from_le_bytes(d[0..4].try_into().unwrap()), *of));
+            }
+            buf.unmap();
+            state.store(READ_FREE, Ordering::Release);
+        }
+        let Some(s) = (if self.from_held { self.held.as_mut() } else { self.store.as_mut() }) else { return };
+        if let Some((n, _)) = need.filter(|n| n.1 == s.id) {
+            s.trail_room.needed(n);
+        }
+        let want = s.trail_room.want;
+        if want == s.trail_room.room {
+            return;
+        }
+        let scope = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+        let next = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("track trails"),
+            size: want as u64 * TRAIL_VERTEX_BYTES,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::VERTEX,
+            mapped_at_creation: false,
+        });
+        if pollster::block_on(scope.pop()).is_some() {
+            s.trail_room.refused();
+            return;
+        }
+        let was = std::mem::replace(&mut s.trail, next);
+        s.bytes = s.bytes + s.trail.size() - was.size();
+        s.trail_room.room = want;
+        let mark_count = s.marks.as_ref().map_or(0, |m| m.1);
+        let s = (if self.from_held { self.held.as_ref() } else { self.store.as_ref() }).expect("the store above");
+        let groups = self.trail_groups(device, &s.bufs, &s.runs, &s.counts, &s.instances, &s.vis, mark_count, &s.trail);
+        let s = (if self.from_held { self.held.as_mut() } else { self.store.as_mut() }).expect("the store above");
+        (s.place_group, s.marks) = groups;
+    }
+
+    /// After the frame's submit: the trails' vertex count asked for.
+    pub fn submitted(&mut self) {
+        let (buf, state, _) = &self.trail_read;
+        if state.compare_exchange(READ_COPIED, READ_MAPPING, Ordering::AcqRel, Ordering::Acquire).is_err() {
+            return;
+        }
+        let state = state.clone();
+        buf.slice(..).map_async(wgpu::MapMode::Read, move |r| state.store(if r.is_ok() { READ_MAPPED } else { READ_FREE }, Ordering::Release));
     }
 
     /// A packet's visibility bits, sent only when they change: taken from every packet, the ones
@@ -449,7 +577,7 @@ impl Tracks {
 
     /// Places every unit for this packet's frame: a compute pass before the scene pass that draws
     /// them. False when the packet has no tracks or the store is not whole here yet.
-    pub fn compute(&mut self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, f: Option<&TracksFrame>) -> bool {
+    pub fn compute(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, f: Option<&TracksFrame>) -> bool {
         self.placed = false;
         self.trails_on = false;
         let Some(f) = f else { return false };
@@ -458,9 +586,16 @@ impl Tracks {
             self.held = None;
         }
         self.from_held = p.from_held;
+        self.follow_trails(device);
         // Fields, not `named`: the pass below sets `trails_on` while it reads the store.
         let Some(s) = (if self.from_held { self.held.as_ref() } else { self.store.as_ref().filter(|s| s.id == f.id && s.whole()) }) else { return false };
-        queue.write_buffer(&self.uniform, 0, bytemuck::cast_slice(&f.uniform));
+        let mut uniform = f.uniform.clone();
+        // The trails' room and tolerance are this side's (`writeTracksUniform`).
+        uniform[30] = s.trail_room.room;
+        uniform[31] = s.trail_room.tolerance.to_bits();
+        queue.write_buffer(&self.uniform, 0, bytemuck::cast_slice(&uniform));
+        // Of the store drawn: a held one's meshes are not the next one's.
+        queue.write_buffer(&self.mesh_count, 0, bytemuck::cast_slice(&[s.meshes.len() as u32, s.trail_room.room, 0, 0]));
         // Counters to zero and the draws' instance counts with them, in the encoder: each packet of a
         // present places afresh.
         encoder.clear_buffer(&s.counts, 0, None);
@@ -484,6 +619,14 @@ impl Tracks {
         pass.set_bind_group(0, &s.finish_group, &[]);
         pass.dispatch_workgroups((s.meshes.len() as u32 + 2).div_ceil(64), 1, 1);
         drop(pass);
+        let (read, state, of) = &mut self.trail_read;
+        if state.load(Ordering::Acquire) == READ_FREE {
+            // The most any pass needed since it was read last: the members' pictures are placed with cameras of their own.
+            encoder.copy_buffer_to_buffer(&s.trail_args, 16, read, 0, 4);
+            encoder.clear_buffer(&s.trail_args, 16, Some(4));
+            state.store(READ_COPIED, Ordering::Release);
+            *of = s.id;
+        }
         self.placed = true;
         true
     }
@@ -554,7 +697,33 @@ impl Tracks {
 
 #[cfg(test)]
 mod tests {
-    use super::{pick, Pick};
+    use super::{pick, Pick, TrailRoom};
+    use crate::generated::TRAIL_TOLERANCE_PX;
+
+    #[test]
+    fn the_trail_buffer_follows_the_need_and_a_full_card_makes_trails_coarser() {
+        let mut r = TrailRoom::new(4293, 1 << 30);
+        // 43 battles: 9 MB instead of 128.
+        assert!(r.room as u64 * super::TRAIL_VERTEX_BYTES < 10_000_000);
+        r.needed(r.room / 2);
+        assert_eq!(r.want, r.room);
+        r.needed(r.room * 2);
+        assert_eq!(r.want, r.room * 3);
+        r.room = r.want;
+        r.needed(r.room / 2);
+        assert_eq!((r.want, r.tolerance), (r.room, TRAIL_TOLERANCE_PX));
+        r.refused();
+        r.needed(r.room * 2);
+        assert_eq!(r.want, r.room);
+        assert_eq!(r.tolerance, TRAIL_TOLERANCE_PX * 2.0);
+        r.room = r.first * 4;
+        r.needed(1000);
+        assert_eq!((r.want, r.tolerance), (r.first, TRAIL_TOLERANCE_PX));
+        // Nothing overflows, whatever a counter says.
+        let mut r = TrailRoom::new(u32::MAX, 1 << 40);
+        r.needed(u32::MAX);
+        assert_eq!(r.want, r.most);
+    }
 
     #[test]
     fn a_new_dataset_keeps_the_old_figures_until_the_new_store_is_whole() {

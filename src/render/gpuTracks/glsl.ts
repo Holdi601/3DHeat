@@ -20,8 +20,6 @@ import { WRECK_GREY, WRECK_TINT } from '../../figures/wreck';
 import { C_AGM, C_SAM, C_SHIP, D_BOMB, D_CHAFF, D_FLARE, D_GROUND, D_HELI, D_MARKER, D_MISC, D_MISSILE, D_ROCKET, D_SHELL, D_STATIC, FADE_FROM_F, FALLBACK_AIR, FALLBACK_GROUND, WEAPON_PX_F, WORD_BASE, WORD_DEAD, WORD_MOVING } from '../symbols/shaderConsts';
 
 const f = (x: number) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
-/** `TRAIL_SEGMENTS_GL`, for the shaders above it. */
-const TRAIL_SEGMENTS = 48;
 
 /**
  * \`symbols/lod.ts\` in GLSL, as the WebGPU place shader has it (\`shader.ts\`):
@@ -105,6 +103,7 @@ uniform usampler2D uKeysA;    // RG32UI
 uniform usampler2D uKeysB;    // R32UI
 uniform usampler2D uVis;      // R32UI, a bit a track
 uniform int uW;               // the textures' width
+uniform int uBack;            // the most keys back a trail may go this frame (0: no trails)
 uniform mat4 uViewProj;
 uniform vec4 uCam;            // camera xyz, playhead t
 uniform vec4 uPx;             // focal px (0: orthographic), px size when orthographic, min px, stale s
@@ -314,11 +313,11 @@ void main() {
   // No streak: how many of its keys back its trail may go before a gap in its samples, as -2 less that (\`TRAIL_GLSL_VS\`).
   if (sp < 0.0 && gaps) {
     int back = 0;
-    for (int it = 0; it < ${TRAIL_SEGMENTS}; it++) {
+    for (int it = 0; it < uBack; it++) {
       if (k - back <= first || gapAfter(k - back - 1)) break;
       back++;
     }
-    if (back < ${TRAIL_SEGMENTS}) sp = -2.0 - float(back);
+    if (back < uBack) sp = -2.0 - float(back);
   }
   oUp = vec4(up, sp);
   oOrigin = vec4(P, 0.0);
@@ -389,16 +388,14 @@ void main() {
 }
 `;
 
-/** Most trail segments a unit, as on WebGPU (`webgpu/tracks.ts`). */
-export const TRAIL_SEGMENTS_GL = TRAIL_SEGMENTS;
-
 /**
  * Trails and drop lines, as the WebGPU place shader writes them (`shader.ts`):
  * one instance a track (its placed instance from the feedback buffer, so a
  * hidden, stale or not yet started unit draws nothing), two vertices a line.
- * Line n < 48 is the trail's n-th piece: from where the unit is (n = 0) or
- * its key k - n + 1 back to key k - n, kept while that key is no older than
- * the trail seconds, fading with age; the last line is the drop line, straight
+ * Line n is the trail's n-th piece: from where the unit is (n = 0) or its
+ * key k - (n - 1) uStep back uStep keys, kept while it begins no older than
+ * the trail seconds, fading with age, as many as the busiest unit has keys in
+ * that time (`trailWalk.ts` trailLines); the last line is the drop line, straight
  * down to the data's floor. Units off screen draw neither, as on WebGPU.
  * A trail stops where a gap in the unit's samples was: the eval pass gives
  * how many keys back it may go as its streak speed, -2 less that.
@@ -416,6 +413,7 @@ uniform int uW;
 uniform mat4 uViewProj;
 uniform vec4 uCam;      // camera xyz, playhead t
 uniform vec4 uTrail;    // trail seconds (0: none), 1 for drop lines, the floor's height, segments
+uniform int uStep;      // keys a piece goes back over: 1, more where all units' pieces would be too many
 uniform float uDropWeapons;   // 1: drop lines under weapons too
 uniform float uUnits;   // data units a metre
 out vec4 vColor;
@@ -469,13 +467,15 @@ void main() {
       if (timeAt(mid) <= t) lo = mid; else hi = mid;
     }
     int k = lo;
-    if (n > 0 && (k - n < first || timeAt(k - n + 1) < t - W)) return;
     // Not back across a gap in its samples (the eval pass's count, \`EVAL_GLSL_VS\`).
-    if (n > 0 && iUp.w <= -1.5 && n > int(-iUp.w - 1.5)) return;
-    vec4 key = end ? keyAt(k - n) : (n == 0 ? vec4(P, t) : keyAt(k - n + 1));
+    int oldest = iUp.w <= -1.5 ? max(first, k - int(-iUp.w - 1.5)) : first;
+    int from = k - (n - 1) * uStep;
+    if (n > 0 && (from <= oldest || timeAt(from) < t - W)) return;
+    int to = max(oldest, k - n * uStep);
+    vec4 key = end ? keyAt(to) : (n == 0 ? vec4(P, t) : keyAt(from));
     // A piece within a metre of where the unit is, at both ends, is not drawn: a thing that stays put
     // (a parked tank, a burnt-out tram) draws nothing, however its samples wobble.
-    vec4 other = end ? (n == 0 ? vec4(P, t) : keyAt(k - n + 1)) : keyAt(k - n);
+    vec4 other = end ? (n == 0 ? vec4(P, t) : keyAt(from)) : keyAt(to);
     if (distance(key.xyz, P) < uUnits && distance(other.xyz, P) < uUnits) return;
     p = key.xyz;
     a = 0.8 * clamp(1.0 - (t - key.w) / W, 0.0, 1.0);

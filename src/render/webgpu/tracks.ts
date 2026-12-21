@@ -12,7 +12,8 @@ import { KEY_U32, KEYS_PER_BUFFER, sameKeys, type GpuTrackStore } from '../gpuTr
 import { FINISH_WGSL, MARKS_WGSL, PLACE_WGSL, TRAIL_WGSL } from '../gpuTracks/shader';
 import { visWords } from '../gpuTracks/visibility';
 import { EVENT_F32, EVENT_VERTS, EVENT_WGSL } from '../gpuTracks/events';
-import { TRACKS_UNIFORM_BYTES, TRAIL_ROOM, TRAIL_SEGMENTS, trackRuns, writeTracksUniform } from '../gpuTracks/gpuLayout';
+import { TRACKS_UNIFORM_BYTES, trackRuns, writeTracksUniform } from '../gpuTracks/gpuLayout';
+import { mostTrailRoom, TRAIL_VERTEX_BYTES, TrailRoom } from '../gpuTracks/trailWalk';
 import type { GpuFigures } from './figures';
 import type { GpuSymbols } from './symbols';
 import type { SymbolParams } from '../types';
@@ -83,6 +84,8 @@ interface Uploaded {
   argsInit: Uint32Array;
   instances: GPUBuffer;
   trail: GPUBuffer;
+  /** How big the trail buffer is and how fine the trails are, by what the last frames needed. */
+  trailRoom: TrailRoom;
   trailArgs: GPUBuffer;
   vis: GPUBuffer;
   /** Every turret's rows, bound to the figures' own shader for them; null: none. */
@@ -115,6 +118,9 @@ export class GpuTracks {
   private up: Uploaded | null = null;
   /** Where the glyphs' run starts in the instances. */
   private glyphFirst = 0;
+  /** The trails' vertex count of a frame before, on its way back (never waited for), and whether a buffer of another size is being made. */
+  private readonly trailRead: { buffer: GPUBuffer; state: 'free' | 'copied' | 'mapping'; of: Uploaded | null };
+  private trailComing = false;
   /** GPU bytes held, for the stats. */
   bytes = 0;
 
@@ -129,6 +135,7 @@ export class GpuTracks {
     this.uniform = device.createBuffer({ label: 'tracks uniforms', size: U_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.eventPipeline = p.events;
     this.eventGroup = device.createBindGroup({ label: 'tracks events', layout: p.events.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.uniform } }] });
+    this.trailRead = { buffer: device.createBuffer({ label: 'track trails needed', size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }), state: 'free', of: null };
     this.meshCountBuf = device.createBuffer({ label: 'tracks mesh count', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   }
 
@@ -224,41 +231,15 @@ export class GpuTracks {
     const counts = dev.createBuffer({ label: 'track counts', size: Math.max(16, (M + 2) * 4), usage: S | GPUBufferUsage.COPY_DST });
     const args = buf('track draws', argsInit, S | GPUBufferUsage.INDIRECT);
     const instances = dev.createBuffer({ label: 'track instances', size: Math.max(64, total * INSTANCE_STRIDE * 4), usage: S | GPUBufferUsage.VERTEX });
-    const trail = dev.createBuffer({ label: 'track trails', size: TRAIL_ROOM * 32, usage: S | GPUBufferUsage.VERTEX });
-    const trailArgs = buf('track trail draw', new Uint32Array([0, 1, 0, 0]), S | GPUBufferUsage.INDIRECT);
+    const trailRoom = new TrailRoom(s.tracks, mostTrailRoom(dev.limits.maxStorageBufferBindingSize));
+    const trail = this.trailBuffer(trailRoom.room);
+    const trailArgs = buf('track trail draw', new Uint32Array([0, 1, 0, 0, 0, 0, 0, 0]), S | GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_SRC);
     // The shown bits, and as many again for the greyed ones (`visibility.ts` withHidden).
     const vis = dev.createBuffer({ label: 'track visibility', size: Math.max(16, 2 * visWords(s) * 4), usage: S | GPUBufferUsage.COPY_DST });
     const mk = s.markers && s.markers.count ? s.markers : null;
     const marks = mk ? buf('track marks', mk.data, S) : null;
     const markColour = mk ? buf('track mark colours', mk.colour, S) : null;
-    const markGroup =
-      marks && markColour
-        ? dev.createBindGroup({
-            layout: this.marks.getBindGroupLayout(0),
-            entries: [
-              { binding: 0, resource: { buffer: this.uniform } },
-              { binding: 1, resource: { buffer: marks } },
-              { binding: 2, resource: { buffer: markColour } },
-              { binding: 3, resource: { buffer: counts } },
-              { binding: 4, resource: { buffer: trail } },
-            ],
-          })
-        : null;
-    const placeGroup = dev.createBindGroup({
-      layout: this.place.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: this.uniform } },
-        { binding: 1, resource: { buffer: tracks } },
-        { binding: 2, resource: { buffer: keysA } },
-        { binding: 3, resource: { buffer: keysB } },
-        { binding: 4, resource: { buffer: runs } },
-        { binding: 5, resource: { buffer: counts } },
-        { binding: 6, resource: { buffer: instances } },
-        { binding: 7, resource: { buffer: trail } },
-        { binding: 8, resource: { buffer: vis } },
-        { binding: 9, resource: { buffer: keysA1 } },
-      ],
-    });
+    const trailGroups = this.trailGroups({ tracks, keysA, keysA1, keysB, runs, counts, instances, vis, marks, markColour }, trail);
     const finishGroup = dev.createBindGroup({
       layout: this.finish.getBindGroupLayout(0),
       entries: [
@@ -272,7 +253,62 @@ export class GpuTracks {
     const guns = s.guns ? buf('track guns', s.guns, S) : null;
     const events = s.events ? buf('track events', s.events.data, GPUBufferUsage.VERTEX) : null;
     const bytes = (guns?.size ?? 0) + (events?.size ?? 0) + tracks.size + keysA.size + keysA1.size + keysB.size + runs.size + counts.size + args.size + instances.size + trail.size + vis.size + (marks?.size ?? 0) + (markColour?.size ?? 0);
-    return { store: s, tracks, keysA, keysA1, keysB, runs, runFirst, runRoom, counts, args, argsInit, instances, trail, trailArgs, vis, guns, gunGroup: null, events, visSent: undefined, marks, markColour, markGroup, placeGroup, finishGroup, bytes };
+    return { store: s, tracks, keysA, keysA1, keysB, runs, runFirst, runRoom, counts, args, argsInit, instances, trail, trailRoom, trailArgs, vis, guns, gunGroup: null, events, visSent: undefined, marks, markColour, ...trailGroups, finishGroup, bytes };
+  }
+
+  private trailBuffer(vertices: number): GPUBuffer {
+    return this.device.createBuffer({ label: 'track trails', size: vertices * TRAIL_VERTEX_BYTES, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX });
+  }
+
+  /** What writes into the trail buffer `trail`: the place pass's bindings and the marks'. */
+  private trailGroups(b: Pick<Uploaded, 'tracks' | 'keysA' | 'keysA1' | 'keysB' | 'runs' | 'counts' | 'instances' | 'vis' | 'marks' | 'markColour'>, trail: GPUBuffer): Pick<Uploaded, 'placeGroup' | 'markGroup'> {
+    const group = (p: GPUComputePipeline, buffers: GPUBuffer[]) =>
+      this.device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: buffers.map((buffer, binding) => ({ binding, resource: { buffer } })) });
+    return {
+      placeGroup: group(this.place, [this.uniform, b.tracks, b.keysA, b.keysB, b.runs, b.counts, b.instances, trail, b.vis, b.keysA1]),
+      markGroup: b.marks && b.markColour ? group(this.marks, [this.uniform, b.marks, b.markColour, b.counts, trail]) : null,
+    };
+  }
+
+  /**
+   * What the trails of a frame before needed, read back without waiting, and a buffer of another size once that asks for
+   * one: made beside the old one, which stays until the card has it. Written anew each frame, nothing is copied.
+   */
+  private followTrails(up: Uploaded): void {
+    const r = this.trailRead;
+    if (r.state === 'copied') {
+      r.state = 'mapping';
+      r.buffer.mapAsync(GPUMapMode.READ).then(
+        () => {
+          const need = new Uint32Array(r.buffer.getMappedRange())[0];
+          r.buffer.unmap();
+          r.state = 'free';
+          if (this.up === r.of) r.of!.trailRoom.needed(need);
+        },
+        () => (r.state = 'free'),
+      );
+    }
+    const t = up.trailRoom;
+    if (t.want === t.room || this.trailComing) return;
+    this.trailComing = true;
+    const dev = this.device;
+    const want = t.want;
+    dev.pushErrorScope('out-of-memory');
+    const next = this.trailBuffer(want);
+    dev.popErrorScope().then((refused) => {
+      this.trailComing = false;
+      if (refused || this.up !== up) {
+        next.destroy();
+        if (refused) t.refused();
+        return;
+      }
+      Object.assign(up, this.trailGroups(up, next));
+      this.bytes += next.size - up.trail.size;
+      up.trail.destroy();
+      up.trail = next;
+      t.want = want;
+      t.took();
+    }, () => (this.trailComing = false));
   }
 
   private release(): void {
@@ -303,13 +339,14 @@ export class GpuTracks {
     }
     const up = this.up;
     const s = f.store;
-    const { markSeconds, trailsOn, events } = writeTracksUniform(this.u, f, f.viewProj, f.camera, { trailRoom: TRAIL_ROOM, trailSegments: TRAIL_SEGMENTS, marks: !!up.markGroup });
+    this.followTrails(up);
+    const { markSeconds, trailsOn, events } = writeTracksUniform(this.u, f, f.viewProj, f.camera, { trailRoom: up.trailRoom.room, trailTolerance: up.trailRoom.tolerance, marks: !!up.markGroup });
     if (f.visible && f.visible !== up.visSent) this.device.queue.writeBuffer(up.vis, 0, f.visible.buffer, f.visible.byteOffset, Math.min(f.visible.byteLength, up.vis.size));
     up.visSent = f.visible ?? null;
     this.trailsOn = trailsOn;
     this.events = events;
     this.device.queue.writeBuffer(this.uniform, 0, this.u);
-    this.device.queue.writeBuffer(this.meshCountBuf, 0, new Uint32Array([s.meshes.length, TRAIL_ROOM, 0, 0]));
+    this.device.queue.writeBuffer(this.meshCountBuf, 0, new Uint32Array([s.meshes.length, up.trailRoom.room, 0, 0]));
     // Counters to zero, and the draws' instance counts with them.
     this.device.queue.writeBuffer(up.counts, 0, new Uint32Array(Math.max(4, s.meshes.length + 2)));
     this.device.queue.writeBuffer(up.args, 0, up.argsInit);
@@ -326,6 +363,12 @@ export class GpuTracks {
     pass.setBindGroup(0, up.finishGroup);
     pass.dispatchWorkgroups(Math.ceil((s.meshes.length + 2) / 64));
     pass.end();
+    if (this.trailRead.state === 'free') {
+      encoder.copyBufferToBuffer(up.trailArgs, 16, this.trailRead.buffer, 0, 4);
+      encoder.clearBuffer(up.trailArgs, 16, 4);
+      this.trailRead.state = 'copied';
+      this.trailRead.of = up;
+    }
   }
 
   /** The draws, inside the scene pass: one indirect instanced draw a mesh. */
@@ -371,6 +414,7 @@ export class GpuTracks {
   dispose(): void {
     this.release();
     this.uniform.destroy();
+    this.trailRead.buffer.destroy();
     this.meshCountBuf.destroy();
   }
 }

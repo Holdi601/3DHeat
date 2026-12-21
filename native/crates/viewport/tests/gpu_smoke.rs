@@ -281,9 +281,7 @@ fn tracks_frame() -> TracksFrame {
     uniform[28] = 1;
     uniform[29] = 1;
     uniform[37] = 1;
-    // Trails, the marks' pass (one mark), room for both.
-    uniform[30] = TRACKS_TRAIL_ROOM;
-    uniform[31] = 8;
+    // Trails and the marks' pass (one mark); room for both is the viewport's own to say.
     uniform[32] = f(5.0);
     uniform[34] = f(5.0);
     uniform[35] = f(9.0);

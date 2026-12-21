@@ -6,7 +6,8 @@ import { sliceBudget, sliceFrame } from '../../data/slices';
 import { useModelChoice } from '../../figures/modelChoice';
 import { emptyPose, evaluateTrack } from './evaluate';
 import { PLACE_WGSL, FINISH_WGSL } from './shader';
-import { EVAL_GLSL_VS, TRAIL_GLSL_VS, TRAIL_SEGMENTS_GL } from './glsl';
+import { EVAL_GLSL_VS, TRAIL_GLSL_VS } from './glsl';
+import { mostKeysWithin, trailLines, TRAIL_VERTS_GL } from './trailWalk';
 import { GAP_FADE_S } from '../../data/gaps';
 
 /** Synthetic aircraft circling, each its own radius and start, sampled at 4 Hz. */
@@ -208,13 +209,39 @@ describe('GPU tracks', () => {
     // WebGPU: the drop line after the trail's pieces, from the unit to the floor, 0.55 fading to 0.15.
     expect(PLACE_WGSL).toContain('let drop = (u.m.z & 1u) != 0u && P.y - floorY >= 1.0 && !noDrop;');
     expect(PLACE_WGSL).toContain('trail[v + 2u] = vec4<f32>(P.x, floorY, P.z, 1.0);');
-    // WebGL2: one instance a placed track, the same number of pieces and the drop line last.
-    expect(TRAIL_SEGMENTS_GL).toBe(48);
+    // WebGL2: one instance a placed track, as many pieces as the busiest one needs and the drop line last.
     expect(TRAIL_GLSL_VS).toContain('if (iTeam.w > -99.0) return;');
     expect(TRAIL_GLSL_VS).toContain('if (n == segs) {');
     expect(TRAIL_GLSL_VS).toContain('a = 0.8 * clamp(1.0 - (t - key.w) / W, 0.0, 1.0);');
     // The eval pass marks a placed unit with a gun elevation below -99 (what it is, `symbolClass.ts`), which the trail pass keys on.
     expect(EVAL_GLSL_VS).toContain('-1000.0 - float(word));');
+  });
+
+  it('on WebGL2 a trail has a piece for every key of its seconds, not 48', () => {
+    const s = gpuTrackStore(dataset(12), { maxKeys: 1e9 })!;
+    const key = [0, 0, 0, 0];
+    for (const w of [2, 8, 30]) {
+      let real = 0;
+      for (let i = 0; i < s.tracks; i++) {
+        const [a, n] = [s.trackData[i * TRACK_U32], s.trackData[i * TRACK_U32 + 1]];
+        const t = Array.from({ length: n }, (_, j) => (decodeKey(s, i * TRACK_U32, a + j, key), key[3]));
+        for (let q = 0, o = 0; q < n; q++) {
+          while (t[o] < t[q] - w) o++;
+          real = Math.max(real, q - o + 1);
+        }
+      }
+      const most = mostKeysWithin(s.trackData, s.tracks, w);
+      expect(most).toBeGreaterThanOrEqual(real);
+      expect(most).toBeLessThanOrEqual(real + 128);
+      const l = trailLines(s.trackData, s.tracks, w);
+      expect(l).toEqual({ pieces: most + 2, step: 1 });
+    }
+    // More units than their pieces may be drawn for: each piece over more keys, the trails as long as before.
+    const many = trailLines(s.trackData.slice(), 1, 30);
+    const l = trailLines(Object.assign(s.trackData.slice(), {}), s.tracks, 30);
+    expect(many.pieces * many.step).toBeGreaterThanOrEqual(l.pieces - 2);
+    expect(l.pieces * 2 * s.tracks).toBeLessThan(TRAIL_VERTS_GL);
+    expect(trailLines(s.trackData, s.tracks, 0).pieces).toBe(0);
   });
 
   it('fades a unit out in a gap in its samples, hides it there and brings it back where the next sample is', () => {
@@ -277,10 +304,10 @@ describe('GPU tracks', () => {
     for (let n = 1; n < pts.length; n++) if (pts[n][1]) expect(pts[n][0] - pts[n - 1][0]).toBeLessThan(1);
     // The shaders: the gap bit kept off the attitude's w, the fade, the trail stopping there.
     expect(PLACE_WGSL).toContain('fn gapAfter(j : u32) -> bool');
-    expect(PLACE_WGSL).toContain('if (gaps && gapAfter(j - 1u)) { break; }');
+    expect(PLACE_WGSL).toContain('if (j <= first || z.w < t - W || (gaps && gapAfter(j - 1u))) { break; }');
     expect(PLACE_WGSL).toContain('f32(i32(v & 0x7fffffffu) >> 24u) / 127.0');
     expect(EVAL_GLSL_VS).toContain('gapA = gapFade(t - A0.w, before);');
-    expect(TRAIL_GLSL_VS).toContain('n > int(-iUp.w - 1.5)');
+    expect(TRAIL_GLSL_VS).toContain('int oldest = iUp.w <= -1.5 ? max(first, k - int(-iUp.w - 1.5)) : first;');
   });
 });
 

@@ -7,7 +7,6 @@
  */
 
 import { DART_MESHES } from '../symbols/darts';
-import { TRAIL_SEGMENTS_GL } from './glsl';
 import { visWords } from './visibility';
 import { SCOPE_ALL, SCOPE_NONE } from '../../match/together';
 import { eventRange } from './events';
@@ -18,10 +17,6 @@ import type { GpuTracksParams } from '../types';
 
 /** Uniform bytes (`U` in `PLACE_WGSL`). */
 export const TRACKS_UNIFORM_BYTES = 256;
-/** Trail vertices the tracks' trail buffer holds, 32 bytes each (128 MB): the web's and the viewport's (`TRACKS_TRAIL_ROOM`). */
-export const TRAIL_ROOM = 4_000_000;
-/** Most trail segments a unit: the same on WebGL2 (`glsl.ts`). */
-export const TRAIL_SEGMENTS = TRAIL_SEGMENTS_GL;
 /** Pixels across a death's marker. */
 export const MARKER_PX = 9;
 
@@ -72,9 +67,9 @@ export function trackRuns(s: GpuTrackStore, triangleBudget: number): TrackRuns {
 
 /** What the backend holds that the uniform depends on. */
 export interface TracksUniformRoom {
-  /** Trail vertices there is room for (0: no trails written), and the most segments a unit. */
+  /** Trail vertices there is room for (0: no trails written), and how far off its line a skipped key may be, px (`trailWalk.ts`). */
   trailRoom: number;
-  trailSegments: number;
+  trailTolerance: number;
   /** Whether the deaths' marks are on the GPU (their pass runs). */
   marks: boolean;
 }
@@ -110,7 +105,7 @@ export function writeTracksUniform(
   ui[28] = s.tracks;
   ui[29] = s.meshes.length;
   ui[30] = room.trailRoom;
-  ui[31] = room.trailSegments;
+  fl[31] = room.trailTolerance;
   fl[32] = f.trailSeconds;
   const weapons = f.weapons ?? 1.5;
   fl[33] = weapons > 0 ? weapons : -1;

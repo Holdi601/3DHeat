@@ -11,8 +11,9 @@
 
 import { INSTANCE_STRIDE, MESH_STRIDE, type FigureBatch } from '../../figures/instances';
 import { figureGlslVs } from '../figureShaders';
-import { EVAL_GLSL_FS, EVAL_GLSL_VS, MARK_GLSL_VS, STREAK_GLSL_VS, TRAIL_GLSL_VS, TRAIL_SEGMENTS_GL } from '../gpuTracks/glsl';
+import { EVAL_GLSL_FS, EVAL_GLSL_VS, MARK_GLSL_VS, STREAK_GLSL_VS, TRAIL_GLSL_VS } from '../gpuTracks/glsl';
 import { nearFigures } from '../gpuTracks/near';
+import { trailLines } from '../gpuTracks/trailWalk';
 import { EVENT_F32, EVENT_GLSL_FS, EVENT_GLSL_VS, EVENT_VERTS, eventRange } from '../gpuTracks/events';
 import { SCOPE_ALL, SCOPE_NONE } from '../../match/together';
 import { sameKeys, type GpuTrackStore } from '../gpuTracks/store';
@@ -270,6 +271,8 @@ export class GlTracks {
     gl.activeTexture(gl.TEXTURE0);
     const U = this.evalU;
     U.i1('uW', up.width);
+    const lines = trailLines(s.trackData, s.tracks, p.trailSeconds);
+    U.i1('uBack', lines.pieces * lines.step);
     U.mat4('uViewProj', viewProj);
     gl.uniform4f(U.loc('uCam'), camera[0], camera[1], camera[2], p.t);
     gl.uniform1f(U.loc('uTLo'), p.t - Math.fround(p.t));
@@ -343,7 +346,8 @@ export class GlTracks {
       T.mat4('uViewProj', viewProj);
       gl.uniform4f(T.loc('uCam'), camera[0], camera[1], camera[2], p.t);
       gl.uniform1f(T.loc('uTLo'), p.t - Math.fround(p.t));
-      gl.uniform4f(T.loc('uTrail'), p.trailSeconds, drop === null ? 0 : 1, drop ?? 0, TRAIL_SEGMENTS_GL);
+      gl.uniform4f(T.loc('uTrail'), p.trailSeconds, drop === null ? 0 : 1, drop ?? 0, lines.pieces);
+      T.i1('uStep', lines.step);
       gl.uniform1f(T.loc('uDropWeapons'), p.weaponDrops ? 1 : 0);
       gl.uniform1f(T.loc('uUnits'), s.units);
       T.f3('uCameraPos', camera[0], camera[1], camera[2]);
@@ -351,7 +355,7 @@ export class GlTracks {
       T.f1('uFadeEnd', 1e9 + 1);
       putCut(gl, T, p.cut);
       gl.bindVertexArray(up.streakVao);
-      gl.drawArraysInstanced(gl.LINES, 0, (TRAIL_SEGMENTS_GL + 1) * 2, s.tracks);
+      gl.drawArraysInstanced(gl.LINES, 0, (lines.pieces + 1) * 2, s.tracks);
     }
     const markSeconds = p.markerSeconds ?? 0;
     if (up.markVao && markSeconds > 0 && s.markers) {

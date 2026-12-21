@@ -21,6 +21,7 @@ import { dartIndex as dartIndexOf } from '../symbols/darts';
 import { WRECK_GREY, WRECK_TINT } from '../../figures/wreck';
 import { GEAR_UP, NO_PITCH } from '../../figures/instances';
 import { FAR_RATIO, FULL_FROM_PX } from '../../figures/detail';
+import { TRAIL_LOOKS, TRAIL_PART, TRAIL_STEP_KEYS } from './trailWalk';
 import { C_AGM, C_SAM, C_SHIP, D_BOMB, D_CHAFF, D_FLARE, D_GROUND, D_HELI, D_MARKER, D_MISC, D_MISSILE, D_ROCKET, D_SHELL, D_STATIC, FADE_FROM_F, FALLBACK_AIR, FALLBACK_GROUND, WEAPON_PX_F, WORD_BASE, WORD_DEAD, WORD_MOVING } from '../symbols/shaderConsts';
 
 const f = (x: number) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
@@ -37,7 +38,7 @@ struct U {
   cam : vec4<f32>,   // camera xyz, playhead t
   px : vec4<f32>,    // focal length in px (0: orthographic), px size when orthographic, min px, stale s
   lod : vec4<f32>,   // units a metre, scale at true size, full figure from px, figure (not dart) from px
-  n : vec4<u32>,     // tracks, meshes, trail vertex room, most trail segments a unit
+  n : vec4<u32>,     // tracks, meshes, trail vertex room, how far off a trail's line a key may be to be left out, px (f32 bits)
   trail : vec4<f32>, // trail seconds (0: none), weapon streak seconds (<0: weapons hidden), marker seconds, marker px
   m : vec4<u32>,     // markers, 1 when every track is shown, bits: 1 drop lines, 2 the fog off, 4 and 8 the team colour on people, the floor's height (f32 bits)
   x : vec4<u32>,     // the playhead's remainder below cam.w (f32 bits), where the aim keys start in tracks, where the greyed bits start in vis (0: none)
@@ -244,6 +245,70 @@ fn trailAlpha(dom : u32, cls : u32, age : f32) -> f32 {
   if (dom == ${D_BOMB}u) { return 0.2; }
   if (dom == ${D_MISSILE}u || dom == ${D_ROCKET}u) { return select(0.25, 0.85, age < burnSeconds(dom, cls)); }
   return 0.8;
+}
+
+// The trail's pieces not written yet, their ends as pairs (\`trailWalk.ts\`).
+var<private> trailPart : array<vec4<f32>, ${TRAIL_PART * 2}>;
+var<private> trailParts : u32;
+
+// The square of how far p is from the line a to b.
+fn offLine2(p : vec3<f32>, a : vec3<f32>, b : vec3<f32>) -> f32 {
+  let d = b - a;
+  let l2 = dot(d, d);
+  var s = 0.0;
+  if (l2 > 0.0) { s = clamp(dot(p - a, d) / l2, 0.0, 1.0); }
+  let q = p - a - d * s;
+  return dot(q, q);
+}
+
+fn pixelAt(p : vec3<f32>) -> f32 {
+  if (u.px.x > 0.0) { return distance(p, u.cam.xyz) / u.px.x; }
+  return u.px.y;
+}
+
+// Over how many keys back from j (at a) the trail's next piece goes: as many as lie on its line, no more than \`ask\`
+// (\`trailWalk.ts\` trailPieces, line for line).
+fn trailStep(j : u32, first : u32, ask : u32, a : vec4<f32>, P : vec3<f32>, W : f32, gaps : bool) -> u32 {
+  let longest = max(clamp(W / 16.0, 0.5, 1.0), W * ${f(TRAIL_LOOKS)} / 1000.0);
+  let aBy = distance(a.xyz, P) < u.lod.x;
+  var s = min(ask, j - first);
+  while (s > 1u) {
+    let b = keyAt(j - s);
+    var ok = a.w - b.w <= longest && b.w >= -W;
+    let by = aBy && distance(b.xyz, P) < u.lod.x;
+    let tol = bitcast<f32>(u.n.w) * min(pixelAt(a.xyz), pixelAt(b.xyz));
+    var seen = 0u;
+    for (var m = 1u; m < ${TRAIL_LOOKS}u && ok; m = m + 1u) {
+      let q = (s * m) / ${TRAIL_LOOKS}u;
+      if (q == seen) { continue; }
+      seen = q;
+      let key = keyAt(j - q).xyz;
+      ok = offLine2(key, a.xyz, b.xyz) <= tol * tol || (by && distance(key, P) < u.lod.x);
+    }
+    if (gaps) {
+      for (var g = 1u; g <= s && ok; g = g + 1u) { ok = !gapAfter(j - g); }
+    }
+    if (ok) { return s; }
+    s = s >> 1u;
+  }
+  return 1u;
+}
+
+// The pieces kept so far into the trail buffer, fading over W seconds: those there is room for, all of them counted.
+fn writeTrail(tc : vec3<f32>, alpha : f32, W : f32) {
+  if (trailParts == 0u) { return; }
+  let base = atomicAdd(&counts[u.n.y], trailParts * 2u);
+  for (var n = 0u; n < trailParts; n = n + 1u) {
+    if (base + n * 2u + 2u > u.n.z) { break; }
+    let v = (base + n * 2u) * 2u;
+    let a = trailPart[n * 2u];
+    let b = trailPart[n * 2u + 1u];
+    trail[v] = vec4<f32>(a.xyz, 1.0);
+    trail[v + 1u] = vec4<f32>(tc, alpha * clamp(1.0 + a.w / W, 0.0, 1.0));
+    trail[v + 2u] = vec4<f32>(b.xyz, 1.0);
+    trail[v + 3u] = vec4<f32>(tc, alpha * clamp(1.0 + b.w / W, 0.0, 1.0));
+  }
+  trailParts = 0u;
 }
 
 @compute @workgroup_size(64)
@@ -537,47 +602,41 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
     trail[tb * 2u + 3u] = vec4<f32>(tc, 0.0);
     return;
   }
-  var segs = 0u;
-  if (W > 0.0) {
-    segs = 1u;
-    var j = k;
-    loop {
-      if (j <= first || segs >= u.n.w) { break; }
-      if (timeAt(j) < t - W) { break; }
-      // It breaks where a gap in the samples was.
-      if (gaps && gapAfter(j - 1u)) { break; }
-      j = j - 1u;
-      segs = segs + 1u;
+  if (drop) {
+    let base = atomicAdd(&counts[u.n.y], 2u);
+    if (base + 2u <= u.n.z) {
+      let v = base * 2u;
+      trail[v] = vec4<f32>(P, 1.0);
+      trail[v + 1u] = vec4<f32>(team, 0.55);
+      trail[v + 2u] = vec4<f32>(P.x, floorY, P.z, 1.0);
+      trail[v + 3u] = vec4<f32>(team, 0.15);
     }
   }
-  let lines = segs + select(0u, 1u, drop);
-  let base = atomicAdd(&counts[u.n.y], lines * 2u);
-  if (base + lines * 2u > u.n.z) { return; }
-  if (drop) {
-    let v = (base + segs * 2u) * 2u;
-    trail[v] = vec4<f32>(P, 1.0);
-    trail[v + 1u] = vec4<f32>(team, 0.55);
-    trail[v + 2u] = vec4<f32>(P.x, floorY, P.z, 1.0);
-    trail[v + 3u] = vec4<f32>(team, 0.15);
-  }
-  var a = P;
-  var ta = t;
-  var kk = k;
-  for (var n = 0u; n < segs; n = n + 1u) {
-    let key = keyAt(kk);
-    let v = (base + n * 2u) * 2u;
+  if (W <= 0.0) { return; }
+  // As far back as is set, over every key that lies on the line between two others (\`trailWalk.ts\`).
+  trailParts = 0u;
+  var a = vec4<f32>(P, t);
+  var j = k;
+  var z = keyAt(k);
+  var step = 1u;
+  loop {
     // A piece within a metre of where the unit is, at both ends, is not drawn: a thing that stays put
     // (a parked tank, a burnt-out tram) draws nothing, however its samples wobble.
-    let near = distance(a, P) < u.lod.x && distance(key.xyz, P) < u.lod.x;
-    let fade = select(1.0, 0.0, near);
-    trail[v] = vec4<f32>(a, 1.0);
-    trail[v + 1u] = vec4<f32>(tc, fade * ta0 * clamp(1.0 - (t - ta) / W, 0.0, 1.0));
-    trail[v + 2u] = vec4<f32>(key.xyz, 1.0);
-    trail[v + 3u] = vec4<f32>(tc, fade * ta0 * clamp(1.0 - (t - key.w) / W, 0.0, 1.0));
-    a = key.xyz;
-    ta = key.w;
-    if (kk > first) { kk = kk - 1u; }
+    if (distance(a.xyz, P) >= u.lod.x || distance(z.xyz, P) >= u.lod.x) {
+      trailPart[trailParts * 2u] = a;
+      trailPart[trailParts * 2u + 1u] = z;
+      trailParts = trailParts + 1u;
+      if (trailParts == ${TRAIL_PART}u) { writeTrail(tc, ta0, W); }
+    }
+    // It breaks where a gap in the samples was.
+    if (j <= first || z.w < t - W || (gaps && gapAfter(j - 1u))) { break; }
+    let s = trailStep(j, first, step, z, P, W, gaps);
+    a = z;
+    j = j - s;
+    z = keyAt(j);
+    step = min(s * 2u, ${TRAIL_STEP_KEYS}u);
   }
+  writeTrail(tc, ta0, W);
 }
 `;
 
@@ -638,7 +697,7 @@ export const FINISH_WGSL = /* wgsl */ `
 @group(0) @binding(1) var<storage, read> counts : array<u32>;
 @group(0) @binding(2) var<storage, read_write> args : array<u32>;
 @group(0) @binding(3) var<uniform> n : vec4<u32>;   // meshes, trail vertex room (counts: the meshes', the trail's, the glyphs')
-@group(0) @binding(4) var<storage, read_write> trailArgs : array<u32>;
+@group(0) @binding(4) var<storage, read_write> trailArgs : array<u32>;   // the draw's four words, then the most vertices any pass needed since it was read
 
 @compute @workgroup_size(64)
 fn finish(@builtin(global_invocation_id) gid : vec3<u32>) {
@@ -647,6 +706,7 @@ fn finish(@builtin(global_invocation_id) gid : vec3<u32>) {
     // The trail's vertex count: whole segments that fitted.
     let c = counts[n.x];
     trailArgs[0] = min(c, n.y);
+    trailArgs[4] = max(trailArgs[4], c);
     return;
   }
   if (m == n.x + 1u) {
