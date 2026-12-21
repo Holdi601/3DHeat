@@ -2,6 +2,12 @@
 
 What changed for people who use the viewer, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/). Releases of the app are tagged `v<version>`; the sections before them are dated.
 
+## 0.3.0
+
+- **Rainbow Six, Forza and Arma Reforger the right way round:** these worlds were drawn in mirror image, with writing on the walls backwards and left and right exchanged. Older tables, laps and levels are turned while they load; nothing has to be made again. "Invert world axis" is now kept for each game.
+- **Converters can ask for a newer 3DHeat:** a release that needs one is not offered before 3DHeat itself is updated, and **Your games** says so.
+- **Sessions with an older 3DHeat (0.2.0) go on working.** Only data, cameras and marks of the three games above are held back between the two versions, with a note who has to update.
+
 ## 0.2.0 (2026-11-28)
 
 What is new in the app since 0.1.0:

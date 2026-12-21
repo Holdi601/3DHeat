@@ -1,6 +1,6 @@
 [package]
 name = "heat3d-session"
-version = "0.1.0"
+version.workspace = true
 edition = "2021"
 license = "MIT"
 description = "3DHeat multiplayer session server: roles, limits, presence, follow, look-here and the shared layers' operation log"

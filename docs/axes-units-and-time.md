@@ -59,6 +59,8 @@ Three games' files are in mirror image as long as they do not carry the frame ma
 
 Of a lap only the line on the ground is turned: steering, sideways load, slip and the wheels are the car's own left and right. The code is in [`frames.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/data/frames.ts) and [`levelFit.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/state/levelFit.ts).
 
+How the other games were checked: units that stand on the ground were laid on the level as read and mirrored, and the ground told which one is right ([`frameCheck.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/data/frameCheck.ts)). Read as they are, these came out the right way round: Counter-Strike 2, War Thunder, World of Warships, Dota 2, Deadlock and DCS (its ground units by latitude and longitude). Not checked this way: Battlefield and IL-2. Arma 3 recordings hold no height, so the ground cannot tell there. No recording of a real Arma Reforger match has been checked yet.
+
 ### Unit scale
 
 **Unit scale** multiplies every position. *1 (m)* sets 1, *0.01 (cm→m)* sets 0.01 (Unreal Engine units are centimetres, so use 0.01; Source-engine units are inches, so use 0.0254; neither is metres), and the box accepts any value. A typed 0 or a value that is not a number is replaced by 1.
