@@ -46,6 +46,8 @@ export interface PackCar {
   images?: PackImage[];
   /** Version 2: where the wheels' size comes from - `telemetry`: measured from the laps the tool found for the car; `estimate`: from its shape. */
   wheelSize?: 'telemetry' | 'estimate';
+  /** A shared pack (`carPieces.ts`): the host's file has this car, but it is not shared here: known by name only. */
+  absent?: boolean;
 }
 
 /**
@@ -125,6 +127,8 @@ export interface CarPack {
   version?: number;
   /** Version 2 and 3: the file itself, each car's data (and version 3's images) read from it when needed. */
   blob?: Blob;
+  /** Shared by a session's host (`carPieces.ts`): used while the page lives, never kept in this browser as the user's own. */
+  shared?: boolean;
 }
 
 const MAGIC = 'H3DCARS1';
@@ -192,7 +196,8 @@ export function parseCarPackV2(head: ArrayBuffer, size: number, blob: Blob): Car
   return { game: header.game, source: header.source, cars: header.cars, data: new ArrayBuffer(0), version, blob };
 }
 
-function checkCarV2(car: PackCar, size: number, version: number): void {
+/** Everything a version 2 or 3 car's drawing relies on that its description tells (`parseCarPackV2`). */
+export function checkCarV2(car: PackCar, size: number, version: number): void {
   const bad = (what: string) => new Error(`car file: ${car?.key ?? 'a car'}: ${what}`);
   if (!wholeWheels(car)) throw bad('wheels');
   const whole = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;

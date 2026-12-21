@@ -380,13 +380,18 @@ fn read_index(main: &Path) -> Result<serde_json::Value, &'static str> {
     Ok(doc)
 }
 
-/// A model pack's units for the host to pick from: each unit's id, model file and its size, the names it is
-/// known by, and the bytes every share of the pack takes (its index and other own files). Only for the host.
+/// A pack's bodies for the host to pick from: a model pack's units, a car file's cars, a figure pack's figures;
+/// each with its id, its file's size, the names it is known by, and the bytes every share of the pack takes (its
+/// index and other own files). Only for the host.
 pub fn pack_listing(root: &Path, rel: &str) -> Result<serde_json::Value, &'static str> {
-    if classify(rel).map(|c| c.0) != Some(Kind::ModelPack) {
+    let kind = classify(rel).map(|c| c.0).ok_or("not-a-pack")?;
+    let main = inside(root, rel).ok_or("outside")?;
+    if crate::pieces::one_file(kind) {
+        return one_file_listing(&main, kind);
+    }
+    if kind != Kind::ModelPack {
         return Err("not-a-pack");
     }
-    let main = inside(root, rel).ok_or("outside")?;
     let dir = main.parent().ok_or("outside")?;
     let doc = read_index(&main)?;
     let base: u64 = pack_base(dir).iter().filter_map(|n| std::fs::metadata(dir.join(n)).ok()).map(|m| m.len()).sum();
@@ -426,19 +431,47 @@ pub fn pack_listing(root: &Path, rel: &str) -> Result<serde_json::Value, &'stati
     Ok(serde_json::json!({ "game": game, "base": base, "total": total, "files": sizes.len(), "units": units }))
 }
 
+fn one_file_listing(main: &Path, kind: Kind) -> Result<serde_json::Value, &'static str> {
+    let pack = crate::pieces::bodies_of(main, kind)?;
+    let base = pack.index.1.len() as u64;
+    let mut seen = std::collections::HashSet::new();
+    let units: Vec<serde_json::Value> = pack
+        .bodies
+        .iter()
+        .filter(|b| seen.insert(b.id.clone()))
+        .map(|b| {
+            let mut u = serde_json::json!({ "id": b.id, "file": b.path, "size": b.size });
+            if let Some(n) = &b.name {
+                u["name"] = n.clone().into();
+            }
+            if !b.names.is_empty() {
+                u["names"] = b.names.clone().into();
+            }
+            u
+        })
+        .collect();
+    let total = std::fs::metadata(main).map_err(|_| "unreadable")?.len();
+    Ok(serde_json::json!({ "game": pack.game.to_lowercase(), "base": base, "total": total, "files": units.len(), "units": units }))
+}
+
 /// The files a share of some of a pack's units takes: the pack's own files (its index, hit parts) and the model of
 /// each unit named (by id, as the index has it; ids it has not are left out), each checked as `files_of` checks.
+/// A pack that is one file (`pieces.rs`) has its named bodies written out into `pieces` (all of them without `units`).
 /// Also the ids found, so the host knows what was shared.
 pub fn files_of_units(
     list: &Blocklist,
     root: &Path,
     rel: &str,
-    units: &[String],
+    units: Option<&[String]>,
+    pieces: &Path,
 ) -> Result<(Vec<(String, PathBuf)>, Option<&'static str>, Vec<String>), &'static str> {
-    if classify(rel).map(|c| c.0) != Some(Kind::ModelPack) {
-        return Err("not-a-pack");
-    }
+    let kind = classify(rel).map(|c| c.0).ok_or("not-a-pack")?;
     let main = inside(root, rel).ok_or("outside")?;
+    if crate::pieces::one_file(kind) {
+        let (files, found) = crate::pieces::write_pieces(&main, kind, units, pieces)?;
+        return Ok((files, list.confidential(&main), found));
+    }
+    let units = units.filter(|_| kind == Kind::ModelPack).ok_or("not-a-pack")?;
     let dir = main.parent().ok_or("outside")?.to_path_buf();
     let doc = read_index(&main)?;
     let by_id: std::collections::HashMap<String, &serde_json::Value> =
@@ -908,23 +941,23 @@ mod tests {
             assert!(l["base"].as_u64().unwrap() > 2);
             assert_eq!(l["total"].as_u64().unwrap(), l["base"].as_u64().unwrap() + 400);
             // One unit: the index, the hit parts, its model; nothing else of the pack.
-            let (f, conf, found) = files_of_units(&bl, &root, &rel, &["ALPHA".into(), "nope".into()]).unwrap();
+            let (f, conf, found) = files_of_units(&bl, &root, &rel, Some(&["ALPHA".into(), "nope".into()]), &root).unwrap();
             let names: Vec<&str> = f.iter().map(|(n, _)| n.as_str()).collect();
             assert_eq!(names, ["hit-parts.json", "model-pack.json", "alpha.glb"]);
             assert_eq!((conf, found), (None, vec!["alpha".to_string()]));
             // Two units of one file: the file once.
-            let (f, _, found) = files_of_units(&bl, &root, &rel, &["beta".into(), "beta_twin".into(), "evil".into()]).unwrap();
+            let (f, _, found) = files_of_units(&bl, &root, &rel, Some(&["beta".into(), "beta_twin".into(), "evil".into()]), &root).unwrap();
             assert_eq!(f.len(), 3);
             assert_eq!(found, ["beta", "beta_twin"]);
         }
         // Not a pack: refused.
-        assert!(files_of_units(&bl, &root, "warthunder/alpha/alpha.glb", &["x".into()]).is_err());
+        assert!(files_of_units(&bl, &root, "warthunder/alpha/alpha.glb", Some(&["x".into()]), &root).is_err());
         assert!(pack_listing(&root, "../x/model-pack.json").is_err());
         // A marked folder inside the pack makes a share with its units confidential, one without them not.
         std::fs::write(root.join("model-packs/wows/units/.3dheat-confidential"), "").unwrap();
-        assert_eq!(files_of_units(&bl, &root, "model-packs/wows/model-pack.json", &["alpha".into()]).unwrap().1, None);
+        assert_eq!(files_of_units(&bl, &root, "model-packs/wows/model-pack.json", Some(&["alpha".into()]), &root).unwrap().1, None);
         assert_eq!(
-            files_of_units(&bl, &root, "model-packs/wows/model-pack.json", &["beta".into()]).unwrap().1,
+            files_of_units(&bl, &root, "model-packs/wows/model-pack.json", Some(&["beta".into()]), &root).unwrap().1,
             Some("confidential-marker")
         );
         let _ = std::fs::remove_dir_all(&root);

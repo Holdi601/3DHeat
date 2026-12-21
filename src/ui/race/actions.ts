@@ -56,11 +56,15 @@ export async function loadCarFile(file: Blob): Promise<void> {
   });
 }
 
-/** The car files kept from earlier visits. */
-export async function restoreCarFiles(): Promise<void> {
-  if (useRaceStore.getState().carPacks.length) return;
-  const packs = await storedCarPacks();
-  if (packs.length) useRaceStore.getState().setCarPacks(packs);
+let restored: Promise<void> | null = null;
+
+/** The car files kept from earlier visits, read once; this browser's own go before a session's shared ones of the same game. */
+export function restoreCarFiles(): Promise<void> {
+  return (restored ??= storedCarPacks().then((packs) => {
+    const store = useRaceStore.getState();
+    const kept = packs.filter((p) => !store.carPacks.some((c) => c.game === p.game && !c.shared));
+    if (kept.length) store.setCarPacks([...store.carPacks.filter((c) => !kept.some((p) => p.game === c.game)), ...kept]);
+  }));
 }
 
 export async function loadLapFiles(files: Iterable<LapFile>, after?: () => void): Promise<void> {

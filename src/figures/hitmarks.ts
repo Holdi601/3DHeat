@@ -48,6 +48,7 @@
  * for the pointer to find one and say whose it was.
  */
 
+import { followSessionPacks } from './packModels';
 import type { VertexBuffer } from '../race/geometry';
 import type { Dataset } from '../state/types';
 import { drain, explosiveAmmo, hitsFull, hitsOfSteps, hitsReady, OUTCOMES, type HitSet, type VehicleHit } from '../vehicle/hits';
@@ -416,6 +417,8 @@ function markWorker(): Worker | null {
   if (worker === undefined) {
     try {
       worker = typeof Worker === 'undefined' ? null : new Worker(new URL('./markWorker.ts', import.meta.url), { type: 'module' });
+      // A session's shared packs: marks go onto the same figures the units are drawn as.
+      if (worker) followSessionPacks((msg) => worker?.postMessage(msg));
       worker?.addEventListener('message', (e: MessageEvent<Placed>) => {
         const job = pending.get(e.data.id);
         if (!job) return;

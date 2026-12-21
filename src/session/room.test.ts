@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { CATALOG, FIGURES } from '../figures/catalog';
+import { installFigurePackIndex, removeFigurePack } from '../figures/figurepack';
+import { useRaceStore } from '../state/raceStore';
 import { useStore } from '../state/store';
 import { useShareIndex, type CatalogEntry } from './assets';
 import { useLacks, setMyLacks, myLacks } from './lacks';
@@ -38,6 +41,7 @@ describe('the host room', () => {
     // A server without the pack's list of units: the whole pack, as before.
     usePackListings.setState({ by: { 'model-packs/wt/model-pack.json': 'failed' } });
     useStore.setState({ dataset: null });
+    useRaceStore.setState({ laps: [], carPacks: [] });
     loadLevel(null);
   });
 
@@ -54,7 +58,7 @@ describe('the host room', () => {
   });
 
   it('ids are short and safe to travel in presence', () => {
-    for (const k of ['level', 'catalog', 'model-pack', 'data'] as const) expect(needId(k, 'Some Map Name With Spaces')).toMatch(/^[a-z0-9_-]{1,24}$/);
+    for (const k of ['level', 'catalog', 'model-pack', 'cars', 'figure-pack', 'data'] as const) expect(needId(k, 'Some Map Name With Spaces')).toMatch(/^[a-z0-9_-]{1,24}$/);
     expect(needId('level', 'a')).not.toBe(needId('level', 'b'));
     setMyLacks(['lvabc', 'BAD ID', 'ct1']);
     expect(myLacks()).toBe('lvabc,ct1');
@@ -152,5 +156,58 @@ describe('the host room', () => {
     useStore.setState({ dataset: null });
     useShareIndex.setState({ index: { available: true, items, blocked: 0, shared: [] }, at: 3 });
     expect(hostRoom().needs.map((n) => n.kind)).toEqual(['level', 'catalog']);
+  });
+
+  it("the cars of the host's laps, from the file of their game, with more after new laps", () => {
+    const files = [item('racer/racer.h3dcars', 'cars', 'racer', 'racer', 9e6), item('other/other.h3dcars', 'cars', 'other', 'other', 9e6), item('figure-packs/mine/figures.json', 'figure-pack', '', 'mine')];
+    const show = (shared: object[]) => useShareIndex.setState({ index: { available: true, items: files, blocked: 0, shared: shared as never }, at: 5 });
+    const listed = (game: string, ids: string[]) => ({ game, base: 100, total: 9e6, files: ids.length, units: ids.map((id, i) => ({ id, file: `cars/${i}.h3dcar`, size: 1000 * (i + 1), name: id })) });
+    // The game's name in the car file is not its folder's.
+    usePackListings.setState({ by: { 'racer/racer.h3dcars': listed('racer-horizon', ['one', 'two', 'three']), 'other/other.h3dcars': listed('other', ['x']) } });
+    const car = (key: string, ordinal: number) => ({ key, ordinals: [ordinal], make: 'Synthetic', model: key, year: 2020, height: 1.4, length: 4, wheels: [], lights: [] });
+    const lap = (ordinal: number) => ({ id: String(ordinal), game: 'Racer-Horizon', car: { ordinal } }) as never;
+    show([]);
+    // Laps without a car file of this machine: drawn as the viewer's own cars, nothing to share, named as such.
+    useRaceStore.setState({ laps: [lap(2)], carPacks: [] });
+    expect(hostRoom()).toMatchObject({ needs: [] });
+    expect(hostRoom().standIns).toHaveLength(1);
+    useRaceStore.setState({ carPacks: [{ game: 'Racer-Horizon', source: '', cars: [car('ONE', 1), car('Two', 2), car('Three', 3)], data: new ArrayBuffer(0) }] });
+    const id = needId('cars', 'Racer-Horizon');
+    let r = hostRoom();
+    expect(r.needs).toEqual([{ id, kind: 'cars', name: 'racer', game: 'Racer-Horizon', size: 2100, units: 1 }]);
+    expect(r.standIns).toBeUndefined();
+    expect(needSource(id)).toMatchObject({ path: 'racer/racer.h3dcars', units: ['two'], total: 2100 });
+    // Shared; then a lap of another car: one more is offered, and members lack it until it is.
+    show([{ id: 'c1', kind: 'cars', game: 'racer', name: 'racer', size: 2100, files: 2, manifest: 'c'.repeat(64), path: 'racer/racer.h3dcars', units: 1, of: 3, unitIds: ['two'] }]);
+    useRaceStore.setState({ laps: [lap(2), lap(3)] });
+    r = hostRoom();
+    expect(r.offers).toMatchObject([{ need: id, kind: 'cars', units: 1, of: 3 }]);
+    expect(offerCovers(r.offers[0], r.needs[0])).toBe(false);
+    expect(packPlans()).toMatchObject([{ needed: ['three', 'two'], shared: ['two'], missing: ['three'] }]);
+    // What travels names no file or folder of the host's.
+    expect(JSON.stringify(r)).not.toContain('h3dcars');
+    // The laps gone: what is shared stays shared, nothing more is asked for.
+    useRaceStore.setState({ laps: [] });
+    expect(packPlans().length && hostRoom().needs).toMatchObject([{ id, units: 1 }]);
+    expect(packPlans()).toMatchObject([{ needed: [], missing: [] }]);
+  });
+
+  it('the figure pack: only the figures drawn, of the pack that has them all', () => {
+    const files = [item('figure-packs/mine/figures-old.json', 'figure-pack', '', 'mine'), item('figure-packs/mine/figures.json', 'figure-pack', '', 'mine')];
+    useShareIndex.setState({ index: { available: true, items: files, blocked: 0, shared: [] }, at: 6 });
+    const listed = (ids: string[]) => ({ game: '', base: 10, total: 1e6, files: ids.length, units: ids.map((id) => ({ id, file: `figures/${id}.json`, size: 50 })) });
+    usePackListings.setState({ by: { 'figure-packs/mine/figures.json': listed(['tiger-i-e', 't-72b3']), 'figure-packs/mine/figures-old.json': listed(['tiger-i-e']) } });
+    const d = { attrs: [{ name: 'vehicle', kind: 'category', categories: ['tiger-i-e', 'jeep'], data: Uint32Array.from([0, 1]), min: 0, max: 1 }], count: 2, personLabels: [], teamLabels: [], bounds: { minX: 0, maxX: 1, minY: 0, maxY: 1, minZ: 0, maxZ: 1, minT: 0, maxT: 1 } } as never;
+    useStore.setState({ dataset: d });
+    // No pack in use on the host's page: nothing of it is drawn, nothing is offered.
+    expect(hostRoom().needs).toEqual([]);
+    installFigurePackIndex(CATALOG, { version: 1, figures: { 'tiger-i-e': 'a', 't-72b3': 'b' } }, FIGURES);
+    try {
+      const id = needId('figure-pack', 'figures');
+      expect(hostRoom().needs).toEqual([{ id, kind: 'figure-pack', name: 'mine', game: '', size: 60, units: 1 }]);
+      expect(needSource(id)).toMatchObject({ path: 'figure-packs/mine/figures.json', units: ['tiger-i-e'] });
+    } finally {
+      removeFigurePack(CATALOG, FIGURES);
+    }
   });
 });

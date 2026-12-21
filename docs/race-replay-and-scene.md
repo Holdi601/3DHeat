@@ -376,6 +376,11 @@ Code: [`src/race/replay.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/ra
 
 ### Car files
 
+In a session the host shares only the cars its laps are drawn as: the server takes each out of the file as a piece of
+its own (`native/crates/session/src/pieces.rs`) with a list of every car's name, and the member's viewer puts them
+together as a car file with those cars in it
+([`carPieces.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/race/carPieces.ts)).
+
 A car file (`.h3dcars`) starts with 8 bytes of magic, a little-endian uint32
 header length and the header as UTF-8 JSON, padded with spaces to 4 bytes
 ([`carPack.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/race/carPack.ts)).

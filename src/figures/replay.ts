@@ -28,7 +28,7 @@ import { finish, newKit, placeFrame, poseFrame, TemplateCache, type Template } f
 import { ring } from './parts';
 import { MAX_PLANES, wingmanOffset } from './formation';
 import { planesAt } from '../data/squadrons';
-import { loadPackFigures, modelPackIndexStamp, ownGameModel, ownGameModelNamed, packFigureIndexed, packFigurePending, packGameOf } from './figurepack';
+import { loadPackFigures, modelPackIndexStamp, ownGameModel, ownGameModelNamed, packFigureIndexed, packFigurePending, packFigureSource, packGameOf } from './figurepack';
 import { builtFigure } from './packModels';
 import { registerTemplateHolder } from './meshBudget';
 import { buildAt, detailLevelHeld, FINE_FROM_PX, fineFromFor, fineHeld, FULL_FROM_PX } from './detail';
@@ -513,6 +513,18 @@ export class FigureReplay {
     return this.knowsTypes(d) || this.agentOnly;
   }
 
+  /** Whether the data is a close-quarters table (`tactical.ts`), whose rows are soldiers, drones and gadgets. */
+  closeQuarters(d: Dataset): boolean {
+    if (d !== this.dataset) this.attach(d);
+    return !!this.tactical;
+  }
+
+  /** Whether the data names the agents its players wear and nothing else (`AGENT_COLUMN`). */
+  namesAgents(d: Dataset): boolean {
+    if (d !== this.dataset) this.attach(d);
+    return this.agentOnly;
+  }
+
   /** The figure for a row, by its name and type labels; null for none. */
   kindOf(d: Dataset, row: number): string | null {
     if (d !== this.dataset) this.attach(d);
@@ -590,6 +602,62 @@ export class FigureReplay {
     }
     if (quick >= 0) this.kindsByIndex.set(quick, k);
     return k;
+  }
+
+  /**
+   * Every figure the data's rows may be drawn as, at any moment of it: each different set of names, types, guns and
+   * stances once, through the same lookups as a frame's rows (`kindOf`, `soldierKind`; `sweptKind` and `posedKind`: a
+   * swing wing in each of its sweeps, a person as they are and in the stance the row says). What a session's host
+   * shares is worked out from this (`session/neededModels.ts`), so what is shared is what is drawn: a player's agent
+   * or operator of a later round too, not only the first row's.
+   * Yields every few thousand rows. `add` gets, for each different set, the figure the data names (null: none, the
+   * plain soldier stands in), a row of it, and the figures it may be drawn as. `rows`: only these rows.
+   */
+  *kindsUsed(d: Dataset, add: (own: string | null, row: number, kinds: string[]) => void, rows?: readonly number[]): Generator<void, void, void> {
+    if (d !== this.dataset) this.attach(d);
+    const tac = this.tactical;
+    const cols = tac
+      ? [tac.pawn, tac.operator, tac.primaryClass, tac.side, tac.stance, tac.unitType]
+      : [...this.names, ...this.types, this.units?.kind, this.units?.type, this.units?.name, this.units?.calibre, this.loadout?.weapon, this.loadout?.side, this.stanceCol];
+    const read = [...new Set(cols.filter((c): c is AttributeColumn => !!c))];
+    if (!read.length) return;
+    const seen = new Set<string | number>();
+    // One number for a row's values where they fit in one (almost always): a text per row was most of the time.
+    const spans = read.map((c) => (c.categories ? c.categories.length + 1 : 1 << 16));
+    const packed = spans.reduce((a, b) => a * b, 1) <= Number.MAX_SAFE_INTEGER;
+    // A number column's values, numbered as they come (a torpedo's calibre: a handful).
+    const numbers = read.map(() => new Map<number, number>());
+    const at = (i: number, row: number): number => {
+      const v = read[i].data[row];
+      if (read[i].categories) return Math.min(v, spans[i] - 1);
+      let n = numbers[i].get(v);
+      if (n === undefined) numbers[i].set(v, (n = Math.min(numbers[i].size, spans[i] - 1)));
+      return n;
+    };
+    let last: string | number = '';
+    const count = rows ? rows.length : d.count;
+    for (let i = 0; i < count; i++) {
+      if ((i & 4095) === 4095) yield;
+      const row = rows ? rows[i] : i;
+      let key: string | number = packed ? 0 : '';
+      for (let c = 0; c < read.length; c++) key = packed ? (key as number) * spans[c] + at(c, row) : `${key}${at(c, row)},`;
+      if (key === last || seen.has(key)) continue;
+      seen.add((last = key));
+      if (tac && hiddenRow(tac, row)) continue;
+      const own = this.kindOf(d, row);
+      if (!own && this.specialOf(d, row)) continue;
+      const kind = own ?? this.soldierKind(d, row);
+      const kinds: string[] = [];
+      const sweeps: (Sweep | null)[] = SWING_MACH.has(kind) ? [null, 'spread', 'mid', 'swept'] : [null];
+      for (const s of sweeps) {
+        const k = named(kind, s);
+        kinds.push(k);
+        // The build it lies down or crouches as, where it is not posed by its rig (`posedKind`, once its model is here).
+        const st = this.stanceCol && CATALOG[k]?.domain === 'person' ? this.stanceAt(row) : null;
+        if (st) kinds.push(posed(k, st, (n) => !!CATALOG[n]));
+      }
+      add(own, row, kinds);
+    }
   }
 
   /** The row's type labels joined (what `classOfType` reads); its names where the data has no types. */
@@ -746,7 +814,7 @@ export class FigureReplay {
       // Asked of the worker that builds figures where there is one (`builtFigure`); else built here.
       if (!this.madeKinds.has(kind) && this.builtSoon(kind, false) === undefined) {
         this.template(kind)?.coarse?.();
-        this.madeKinds.add(kind);
+        this.madeKinds.set(kind, packFigureSource(kind));
       }
       yield p / persons;
     }
@@ -782,8 +850,26 @@ export class FigureReplay {
     return this.templates.get(kind, e.build);
   }
 
-  /** Kinds whose template and coarse build are made (`templateSoon`). */
-  private readonly madeKinds = new Set<string>();
+  /** The packs' index `madeKinds` were last held against (`takeNewPacks`). */
+  private madeStamp = -1;
+
+  /**
+   * A figure pack that came while its figures were on screen already, under the same names (one a session's host
+   * shared): they stay drawn as they are until the pack's are here, then change.
+   */
+  private takeNewPacks(): void {
+    if (this.madeStamp === modelPackIndexStamp()) return;
+    this.madeStamp = modelPackIndexStamp();
+    for (const [kind, from] of this.madeKinds) {
+      if (from === packFigureSource(kind)) continue;
+      this.madeKinds.set(kind, packFigureSource(kind));
+      this.interim.add(kind);
+      void loadPackFigures([kind]);
+    }
+  }
+
+  /** Kinds whose template and coarse build are made (`templateSoon`), each with the pack data it is of (`packFigureSource`). */
+  private readonly madeKinds = new Map<string, string>();
   /** Kinds being made, a step a frame. */
   private readonly making = new Map<string, SliceJob<void>>();
 
@@ -834,7 +920,7 @@ export class FigureReplay {
     if (pack && !packFigurePending(kind)) return undefined;
     this.templates.set(kind, t);
     if (pack) this.interim.add(kind);
-    this.madeKinds.add(kind);
+    this.madeKinds.set(kind, packFigureSource(kind));
     return t;
   }
 
@@ -844,7 +930,7 @@ export class FigureReplay {
       yield FRESH;
       t.coarse();
     }
-    this.madeKinds.add(kind);
+    this.madeKinds.set(kind, packFigureSource(kind));
   }
 
   /** Kinds built before their pack model's data was here. */
@@ -888,6 +974,7 @@ export class FigureReplay {
     this.restCount = 0;
     this.glyphs.count = 0;
     if (d !== this.dataset) this.attach(d);
+    this.takeNewPacks();
     const aim = o.time !== undefined ? aimSoon(d) : null;
     // Rows per gun (a ship's turrets, `mounts.ts`): each turret turned by its own.
     const mounts = o.time !== undefined && !this.cpuPlace ? mountsSoon(d) : null;

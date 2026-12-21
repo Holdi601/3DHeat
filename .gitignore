@@ -78,6 +78,10 @@ races/
 # Maps, levels and models, by type.
 *.glb
 *.h3dcars
+*.h3dcar
+# Except the made-up car file of the sharing tests (native/vectors/make-share-vectors.mjs).
+!native/vectors/share/cars.h3dcars
+!native/vectors/share/pieces/cars/cars/*.h3dcar
 *.gltf
 *.obj
 *.stl

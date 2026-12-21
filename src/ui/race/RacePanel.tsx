@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from '
 import { classOf, type Finding, type Phase, type Segment } from '../../race/analysis';
 import { carBody } from '../../race/carMatch';
 import type { BodyKind } from '../../race/carBodies';
-import type { CarPack } from '../../race/carPack';
+import { packCarName, type CarPack } from '../../race/carPack';
 import { carKey } from '../../race/envelope';
 import type { CarProfile } from '../../race/profile';
 import { describeBasis, describeEvent, FAULTS, type ControlEvent, type ControlKind, type ControlSummary } from '../../race/control';
@@ -107,6 +107,11 @@ function shapeLine(lap: LapTrace, packs: CarPack[]): string {
   const name = match.car
     ? (model?.name ?? '')
     : (match.spec?.name ?? t('race.ui.shapes.body', { body: BODY_NAMES[match.body](), era: match.era }));
+  // A session host's car that was not shared: the viewer's own body, and why.
+  if (match.car?.absent) {
+    const own = t('race.ui.shapes.body', { body: BODY_NAMES[match.body](), era: match.era });
+    return `${t('race.ui.shapes.drawnAs', { kind: 'plain', name: match.spec?.name ?? own })} · ${t('race.ui.shapes.notShared', { name: packCarName(match.car) })}`;
+  }
   const line = t('race.ui.shapes.drawnAs', { kind: match.kind, name });
   return model?.pack?.car.wheelSize === 'telemetry' ? `${line} · ${t('race.ui.shapes.sizeFromLaps')}` : line;
 }
@@ -120,7 +125,7 @@ function CarFiles() {
   useEffect(() => {
     void restoreCarFiles();
   }, []);
-  const count = packs.reduce((sum, p) => sum + p.cars.length, 0);
+  const count = packs.reduce((sum, p) => sum + p.cars.filter((c) => !c.absent).length, 0);
   return (
     <div style={{ marginTop: 8 }}>
       <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>

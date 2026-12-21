@@ -32,8 +32,9 @@ export interface PackAsk {
 }
 
 /** Packs a session's host shared, installed here as on the page (`session/sharedPacks.ts`). */
+/** The packs a session's host shared, for each worker that builds figures (`packModels.ts` `postSessionPacks`). */
 export interface PackInstall {
-  session: { models: import("./modelpack").ModelPackIndex | null; catalogs: import("./unitcatalog").UnitCatalogIndex | null };
+  session: { models: import("./modelpack").ModelPackIndex | null; catalogs: import("./unitcatalog").UnitCatalogIndex | null; figures?: import("./figurepack").FigurePackIndex | null };
 }
 
 /** A template without its coarse, far and finest builds (those come as their own). */
@@ -107,7 +108,7 @@ function pumpFine(): void {
 
 self.onmessage = async (e: MessageEvent<PackAsk | PackInstall>) => {
   if ("session" in e.data) {
-    await installSessionPacks(e.data.session.models, e.data.session.catalogs);
+    await installSessionPacks(e.data.session.models, e.data.session.catalogs, e.data.session.figures);
     return;
   }
   if (e.data.built) {

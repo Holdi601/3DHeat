@@ -25,7 +25,7 @@ import { fitDetails } from './specs/detail-fit';
 import { buildMeshFigure } from './meshfig';
 import { MESH_FIGURES } from './meshes';
 import { inFrames } from '../data/slices';
-import { fetchFigurePackIndex, installFigurePackIndex, installModelPackIndex, installModelPackIndexJob } from './figurepack';
+import { fetchFigurePackIndex, installFigurePackIndex, installModelPackIndex, installModelPackIndexJob, type FigurePackIndex } from './figurepack';
 import { fetchModelPackIndex, type ModelPackIndex } from './modelpack';
 import { clearLegacyModelPreference } from './modelprefer';
 import { fetchUnitCatalogs, installUnitCatalogs, lendCatalogModels, lendCatalogModelsJob, type UnitCatalogIndex } from './unitcatalog';
@@ -246,13 +246,13 @@ clearLegacyModelPreference();
  * build it (`loadPackFigures`).
  */
 /** The packs and catalogues this page's server handed out, kept for `installSessionPacks`. */
-let served: { models: ModelPackIndex | null; catalogs: UnitCatalogIndex | null } = { models: null, catalogs: null };
+let served: { figures: FigurePackIndex | null; models: ModelPackIndex | null; catalogs: UnitCatalogIndex | null } = { figures: null, models: null, catalogs: null };
 
 export const figurePackReady: Promise<number> =
   typeof location === 'undefined'
     ? Promise.resolve(0)
     : Promise.all([fetchFigurePackIndex(), fetchModelPackIndex(), fetchUnitCatalogs()]).then(([p, m, c]) => {
-        served = { models: m, catalogs: c };
+        served = { figures: p, models: m, catalogs: c };
         // A slice a frame between the engine's frames (`inFrames`): every game's packs and catalogues were one task
         // of about 200 ms as they arrived, a held frame at every start.
         return inFrames(
@@ -269,15 +269,18 @@ export const figurePackReady: Promise<number> =
 
 /**
  * Model packs and unit catalogues a session's host shared (`session/sharedPacks.ts`), installed beside the server's
- * own: a game the server already has keeps its own. Replaces what was shared before; returns how many units.
+ * own: a game the server already has keeps its own, and so does a page whose server has a figure pack. Replaces what
+ * was shared before; returns how many units.
  */
-export async function installSessionPacks(models: ModelPackIndex | null, catalogs: UnitCatalogIndex | null): Promise<number> {
+export async function installSessionPacks(models: ModelPackIndex | null, catalogs: UnitCatalogIndex | null, figures: FigurePackIndex | null = null): Promise<number> {
   await figurePackReady;
   const games = (xs: { game: string }[] | undefined) => new Set((xs ?? []).map((x) => x.game));
   const own = { m: games(served.models?.packs), c: games(served.catalogs?.games) };
   const m: ModelPackIndex = { version: 1, packs: [...(served.models?.packs ?? []), ...(models?.packs ?? []).filter((p) => !own.m.has(p.game))] };
   const c: UnitCatalogIndex = { version: 1, games: [...(served.catalogs?.games ?? []), ...(catalogs?.games ?? []).filter((g) => !own.c.has(g.game))] };
-  const n = m.packs.length ? installModelPackIndex(CATALOG, m, FIGURES, ALIASES) : 0;
+  // The figures before the models, as at the start: a unit with its game's own model keeps that.
+  const f = figures && !served.figures ? installFigurePackIndex(CATALOG, figures, FIGURES, ALIASES) : 0;
+  const n = f + (m.packs.length ? installModelPackIndex(CATALOG, m, FIGURES, ALIASES) : 0);
   installUnitCatalogs(c.games.length ? c : null);
   return n + lendCatalogModels(c.games.length ? c : null, m.packs.length ? m : null, ALIASES);
 }

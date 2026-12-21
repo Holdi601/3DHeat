@@ -30,7 +30,7 @@ export interface CatalogEntry {
   extracted: boolean;
   /** Marked confidential (a confidential folder, a marker file, a word): shared only after a warned confirmation. */
   confidential: boolean;
-  /** A model pack shared in part: only these units (by the pack's ids), with the pack's own files; `total` is their size. */
+  /** A pack shared in part: only these units, cars or figures (by the pack's ids), with the pack's own files; `total` is their size. */
   units?: string[];
 }
 
@@ -45,7 +45,7 @@ export interface SharedItem {
   manifest: string;
   /** Marked confidential by the host's machine: for people entitled to see it only. */
   confidential?: boolean;
-  /** Some of a model pack's units only: how many, of how many the pack has. */
+  /** Some of a pack's units, cars or figures only: how many, of how many the pack has. */
   units?: number;
   of?: number;
 }
@@ -58,7 +58,7 @@ export interface ShareIndex {
   shared: (SharedItem & { path?: string; unitIds?: string[] })[];
 }
 
-/** A model pack's units as the host picks from them (`/__heat3d/share/pack`): sizes in bytes. */
+/** A pack's units, cars or figures as the host picks from them (`/__heat3d/share/pack`): sizes in bytes. */
 export interface PackListing {
   game: string;
   /** What every share of the pack takes: its index and its other own files. */
@@ -141,7 +141,7 @@ export async function publishData(): Promise<boolean> {
 }
 export const shareItem = (path: string, rights: boolean, allowExtracted: boolean, confidentialOk = false, units?: string[]) =>
   hostCall<{ item: SharedItem }>('', { path, rights, allow_extracted: allowExtracted, confidential_ok: confidentialOk, ...(units?.length ? { units } : {}) });
-/** A model pack's units with their sizes (the host's own catalogue folder). */
+/** A pack's units, cars or figures with their sizes (the host's own catalogue folder). */
 export const packListing = (path: string) => hostCall<PackListing>('/pack', { path });
 export const unshare = (id: string) => hostCall<null>('/stop', { id });
 
@@ -255,9 +255,9 @@ export function sharedHash(f: File): string | undefined {
 /**
  * Loads a shared item where it belongs, by itself: a level as the level (its
  * layouts, its tiled terrain when it has one), a
- * unit catalogue or a model pack into the figures (`sharedPacks.ts`); a single
- * other file (a range catalogue, a car pack) is saved for the member to load
- * where it goes.
+ * unit catalogue, a model or figure pack into the figures and a game's cars into
+ * the race replay (`sharedPacks.ts`); a single other file (a range catalogue)
+ * is saved for the member to load where it goes.
  */
 export async function loadShared(item: SharedItem, onProgress?: (done: number, all: number) => void): Promise<'level' | 'pack' | 'kept'> {
   const { manifest, files } = await fetchShared(item, onProgress);
@@ -265,7 +265,7 @@ export async function loadShared(item: SharedItem, onProgress?: (done: number, a
     const { loadSharedLevel } = await import('./sharedLevel');
     if (await loadSharedLevel(manifest.name, files)) return 'level';
   }
-  if (manifest.kind === 'catalog' || manifest.kind === 'model-pack') {
+  if (manifest.kind === 'catalog' || manifest.kind === 'model-pack' || manifest.kind === 'cars' || manifest.kind === 'figure-pack') {
     const { installSharedPack } = await import('./sharedPacks');
     if (await installSharedPack(manifest.kind, manifest.game, files)) return 'pack';
   }

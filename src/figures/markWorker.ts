@@ -4,8 +4,10 @@
  * them and the figure's main turret; or finds the scale a battle's points
  * are in (`fitScale`) from the figures hit most. A figure is built once.
  */
-import { CATALOG, figurePackReady } from './catalog';
-import { loadPackFigures } from './figurepack';
+import { CATALOG, figurePackReady, installSessionPacks } from './catalog';
+import { loadPackFigures, setSharedFigureSource } from './figurepack';
+import type { PackInstall } from './packWorker';
+import { sharedFigureBytes } from './sharedFigure';
 import type { Template } from './kit';
 import { fitScale, gunJoints, reachOf, snapToFigure, type GunJoint } from './snap';
 import { turretOf } from './turret';
@@ -33,10 +35,20 @@ interface Ask {
   fit?: { figure: string; pts: Float32Array; dir: Float32Array }[];
 }
 
-self.onmessage = async (e: MessageEvent<Ask>) => {
+setSharedFigureSource(sharedFigureBytes);
+/** The shared packs being put in place: a figure asked for after them waits for it. */
+let installing: Promise<unknown> = Promise.resolve();
+
+self.onmessage = async (e: MessageEvent<Ask | PackInstall>) => {
+  if ('session' in e.data) {
+    const s = e.data.session;
+    installing = installing.then(() => installSessionPacks(s.models, s.catalogs, s.figures)).then(() => built.clear());
+    return;
+  }
   const { id, figure, pts, yaw, dir, on, scale, fit } = e.data;
   // The figures as the model worker draws them: a local figure pack's (`figurepack.ts`) when there is one.
   await figurePackReady;
+  await installing;
   await loadPackFigures(fit ? fit.map((f) => f.figure) : [figure]);
   if (fit) {
     let s = 1;

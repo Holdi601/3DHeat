@@ -200,7 +200,8 @@ export function carBody(lap: LapTrace, packs: CarPack[]): CarBody {
   const model =
     match.kind === 'openWheel'
       ? undefined
-      : match.pack && match.car
+      : // A car of the host's file that is not shared here yet: the viewer's own body until it comes.
+        match.pack && match.car && !match.car.absent
         ? packCarModel(match.pack, match.car)
         : bodyModel(match.body, match.era, match.spec);
   const body = { match, model };

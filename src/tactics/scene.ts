@@ -9,7 +9,7 @@
 import { applyLive } from './live';
 import { VertexBuffer, type Rgb } from '../race/geometry';
 import { CATALOG } from '../figures/catalog';
-import { packFigurePending } from '../figures/figurepack';
+import { loadPackFigures, packFigurePending } from '../figures/figurepack';
 import { place, poseFrame, TemplateCache, type Template } from '../figures/kit';
 import { InstanceBatches, meshOf, NO_PITCH, type FigureBatch } from '../figures/instances';
 import { directionOf } from './keyframes';
@@ -120,7 +120,11 @@ export function templateOf(kind: string): Template | null {
   if (interim.has(kind) && !packFigurePending(kind)) {
     interim.delete(kind);
     templates.drop(kind);
-  } else if (!interim.has(kind) && packFigurePending(kind)) interim.add(kind);
+  } else if (!interim.has(kind) && packFigurePending(kind)) {
+    interim.add(kind);
+    // Built before a pack brought its own figure of this name (one a session's host shared): asked for now.
+    void loadPackFigures([kind]);
+  }
   return templates.get(kind, e.build);
 }
 

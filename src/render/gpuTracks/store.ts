@@ -42,7 +42,7 @@ import type { Dataset } from '../../state/types';
 import { unitColor } from '../colors';
 import { FigureReplay } from '../../figures/replay';
 import { meshOf, type FigureMesh } from '../../figures/instances';
-import { noteStandIn } from '../../figures/packModels';
+import { followSessionPacks, noteStandIn } from '../../figures/packModels';
 import { poseFrame } from '../../figures/kit';
 import { positionRows, quatOfFrame } from '../../figures/motion';
 import { CATALOG } from '../../figures/catalog';
@@ -265,6 +265,11 @@ function kindModels(kind: string): { done: boolean; value: KindModels | null; fa
       modelWorker = null;
     }
     if (modelWorker) {
+      // A session's shared packs: the kinds the worker had no model of, and those the packs draw otherwise, are asked again.
+      followSessionPacks((msg) => {
+        modelWorker?.postMessage(msg);
+        for (const [k, job] of kindJobs) if (job.done && (!job.value || job.standIn || msg.session.figures?.figures[k])) kindJobs.delete(k);
+      });
       modelWorker.onmessage = (e: MessageEvent<ModelAnswer>) => {
         const job = kindJobs.get(e.data.kind);
         if (!job) return;

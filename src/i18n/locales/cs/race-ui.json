@@ -280,6 +280,7 @@
   "race.ui.shapes.none": "Žádný soubor s auty: vlastní auta prohlížeče podle druhu a éry. Pro tvar každého auta jej jednou vytvořte z nainstalované hry pomocí:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Vykresleno jako: {name}} sameModel {Vykresleno jako: {name} (stejný model, nejbližší podle let)} sameMake {Vykresleno jako: {name} (stejná značka, nejbližší podle let)} similar {Vykresleno jako: {name} (nejbližší auto)} plain {Vykresleno jako: {name}} other {Vykresleno jako: monopost}}",
   "race.ui.shapes.sizeFromLaps": "Velikost kol změřena z vašich kol",
+  "race.ui.shapes.notShared": "the host has not shared the {name}",
   "race.ui.shapes.body": "{body}, {era, select, classic {klasické} retro {80. a 90. léta} other {moderní}}",
   "race.ui.shapes.body.saloon": "sedan",
   "race.ui.shapes.body.coupe": "kupé",

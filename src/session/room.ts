@@ -1,7 +1,7 @@
 /**
  * The host's room: what the host has on screen that every member needs too -
- * the map, the game's unit catalogue and model pack, the host's data - and
- * what of it the host shares. The host's viewer keeps it in a document only
+ * the map, the game's unit catalogue and model pack, the cars of the host's
+ * laps, the figures of its figure pack, the host's data - and what of it the host shares. The host's viewer keeps it in a document only
  * the host may write (`host-room`, native/crates/session/src/roles.rs), so
  * every member follows it live:
  *
@@ -18,21 +18,27 @@
  */
 
 import { create } from 'zustand';
+import { gameName } from '../data/pickIdentity';
 import { FIGURES_ONLY, OTHER_DATA, setHostModelChoice } from '../figures/modelChoice';
 import { currentCatalogSelection } from '../state/catalogSelection';
+import { useRaceStore } from '../state/raceStore';
 import { useStore } from '../state/store';
-import { inCache, itemBytes, loadHostData, loadShared, refreshShareIndex, useShareIndex, type CatalogEntry, type PackListing, type ShareKind, type SharedItem } from './assets';
+import { inCache, itemBytes, loadHostData, loadShared, refreshShareIndex, useShareIndex, type CatalogEntry, type PackListing, type ShareIndex, type ShareKind, type SharedItem } from './assets';
 import { loadedData } from './dataRefs';
 import { dataKey, dataName, publishedData, type DataProgress } from './dataShare';
 import { sameLevel } from './levelRequest';
 import { setMyLacks, useLacks } from './lacks';
-import { dataUnitNames, knownUnits, modelNeedsOf, neededByNames, packListingOf, unitsBytes } from './neededModels';
+import { carNeedsOf, dataUnitNames, knownUnits, modelNeedsOf, neededByNames, packListingOf, unitsBytes } from './neededModels';
 import { registerSharedDoc } from './shared';
+import type { PackKind } from './sharedPacks';
 import { useSessionStore } from './store';
 
 export const ROOM_DOC = 'host-room';
 
-export type NeedKind = 'level' | 'catalog' | 'model-pack' | 'data';
+export type NeedKind = 'level' | 'catalog' | 'model-pack' | 'cars' | 'figure-pack' | 'data';
+
+/** A pack of bodies - a game's unit models, its cars, the figure pack - of which only those the session needs are shared. */
+export const isBodies = (kind: string): kind is 'model-pack' | 'cars' | 'figure-pack' => kind === 'model-pack' || kind === 'cars' || kind === 'figure-pack';
 
 /** Something the host has on screen that members need too. */
 export interface Need {
@@ -44,7 +50,7 @@ export interface Need {
   size: number;
   /** How many files it is (the host's data: every file of its pick). */
   files?: number;
-  /** A model pack: how many of its unit models the session needs (the loaded data's, and those shared already). */
+  /** A pack of bodies: how many of its models, cars or figures the session needs (the loaded data's, and those shared already). */
   units?: number;
 }
 
@@ -61,7 +67,7 @@ export interface Offer {
   /** The manifest's hash (the data's own hash for `data`). */
   manifest: string;
   confidential?: boolean;
-  /** Some of a model pack's units only: how many, of how many the pack has. */
+  /** Some of a pack's models, cars or figures only: how many, of how many the pack has. */
   units?: number;
   of?: number;
 }
@@ -78,7 +84,7 @@ export interface RoomState {
    */
   models?: string;
   modelsGame?: string;
-  /** Units the host itself draws as simple figures (no game model on its machine either), by the data's names. */
+  /** Units and cars the host itself draws as simple figures (no game model on its machine either), by the data's names. */
   standIns?: string[];
 }
 
@@ -111,7 +117,7 @@ function readRoom(v: unknown): RoomState {
   const str = (x: unknown) => (typeof x === 'string' ? x : '');
   const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : 0);
   const needs = (Array.isArray(o.needs) ? o.needs : [])
-    .filter((n) => n && typeof n.id === 'string' && ['level', 'catalog', 'model-pack', 'data'].includes(n.kind))
+    .filter((n) => n && typeof n.id === 'string' && ['level', 'catalog', 'model-pack', 'cars', 'figure-pack', 'data'].includes(n.kind))
     .map((n) => ({ id: n.id, kind: n.kind, name: str(n.name), game: str(n.game), size: num(n.size), ...(num(n.files) > 1 ? { files: num(n.files) } : {}), ...(num(n.units) > 0 ? { units: num(n.units) } : {}) }));
   const offers = (Array.isArray(o.offers) ? o.offers : [])
     .filter((x) => x && typeof x.id === 'string' && typeof x.need === 'string' && /^[0-9a-f]{64}$/.test(str(x.manifest)))
@@ -142,7 +148,7 @@ export function dataNeedId(picked: Parameters<typeof dataKey>[0]): string {
 export function needId(kind: NeedKind, key: string): string {
   let h = 2166136261;
   for (const c of `${kind}|${key.toLowerCase()}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
-  const pre = { level: 'lv', catalog: 'ct', 'model-pack': 'mp', data: 'dt' }[kind];
+  const pre = { level: 'lv', catalog: 'ct', 'model-pack': 'mp', cars: 'cr', 'figure-pack': 'fg', data: 'dt' }[kind];
   return `${pre}${h.toString(36)}`;
 }
 
@@ -151,18 +157,18 @@ export function needId(kind: NeedKind, key: string): string {
 /** The host's own record of which catalogue item answers each need (paths stay here). */
 const sources = new Map<string, CatalogEntry>();
 
-/** The catalogue item a need is made from, on the host's machine (a model pack: the units the session needs only). */
+/** The catalogue item a need is made from, on the host's machine (a pack of bodies: those the session needs only). */
 export function needSource(id: string): CatalogEntry | undefined {
   return sources.get(id);
 }
 
-/** A model pack need on the host: its pack, its unit list, what the session needs of it and what is shared of it. */
+/** A pack need on the host: its pack, the list of its bodies, what the session needs of it and what is shared of it. */
 export interface PackPlan {
   need: string;
   /** The whole pack, as the catalogue lists it. */
   pack: CatalogEntry;
   listing: PackListing;
-  /** Units the loaded data is drawn with (by the pack's ids). */
+  /** Units, cars or figures the loaded data is drawn with (by the pack's ids). */
   needed: string[];
   /** Units shared now; null when the whole pack is. */
   shared: string[] | null;
@@ -172,14 +178,54 @@ export interface PackPlan {
 
 const plans = new Map<string, PackPlan>();
 
-/** The host's model pack needs with their plans, for the panel. */
+/** The host's pack needs with their plans, for the panel. */
 export function packPlans(): PackPlan[] {
   return [...plans.values()];
 }
 
-/** Whether a shared item gives all a need asks for (a model pack shared in part may not). */
+/** Whether a shared item gives all a need asks for (a pack shared in part may not). */
 export function offerCovers(o: Pick<Offer, 'units'> | undefined, n: Pick<Need, 'units'>): boolean {
   return !!o && (o.units === undefined || o.units >= (n.units ?? 0));
+}
+
+/**
+ * The item of the catalogue folder a need is shared from, with its list: the one shared from already, else the one with
+ * all (or most) of the wanted bodies; the likely ones (`first`) are read first, the others only where those lack some.
+ * Null while its list is being read (the room is published again then), or when there is none.
+ */
+function packItem(items: CatalogEntry[], want: Iterable<string>, fits: (i: CatalogEntry, l: PackListing) => boolean, first: (i: CatalogEntry) => boolean): { item: CatalogEntry; listing: PackListing | 'failed' } | null {
+  const wanted = [...want].map((x) => x.toLowerCase());
+  const taken = new Set((useShareIndex.getState().index?.shared ?? []).map((s) => s.path));
+  let best: { item: CatalogEntry; listing: PackListing; n: number } | null = null;
+  for (const item of [...items].sort((a, b) => Number(taken.has(b.path)) - Number(taken.has(a.path)) || Number(first(b)) - Number(first(a)))) {
+    const listing = packListingOf(item.path, publishRoom);
+    // One after the other: a car file's list may be tens of megabytes to read.
+    if (listing === 'loading') return null;
+    // No list (an older server, a file of an old version): only by hand, whole - or it is shared so already.
+    if (listing === 'failed') {
+      if (taken.has(item.path) && first(item)) return { item, listing };
+      continue;
+    }
+    if (!fits(item, listing)) continue;
+    if (taken.has(item.path)) return { item, listing };
+    const n = knownUnits(listing, wanted).length;
+    if (n > (best?.n ?? 0)) best = { item, listing, n };
+    if (n === wanted.length) break;
+  }
+  return best;
+}
+
+/** The games whose cars are shared (as their files name the game), also when no loaded lap needs them now. */
+function carsShared(items: CatalogEntry[], index: ShareIndex | null): string[] {
+  const out: string[] = [];
+  for (const s of index?.shared ?? []) {
+    if (s.kind !== 'cars' || !s.path || !items.some((i) => i.path === s.path)) continue;
+    const l = packListingOf(s.path, publishRoom);
+    if (typeof l !== 'object') continue;
+    // As the loaded cars' file writes the game, where it is loaded.
+    out.push(useRaceStore.getState().carPacks.find((p) => p.game.toLowerCase() === l.game)?.game ?? (l.game || s.game));
+  }
+  return out;
 }
 
 /**
@@ -227,31 +273,55 @@ export function hostRoom(): RoomState {
     needs.push({ id, kind: 'catalog', name: it.name, game: g, size: itemBytes(it) });
     sources.set(id, it);
   }
+  /** A need for `want` of a pack of bodies, with what is shared of it already; all of it where it has no list or is shared whole. */
+  const bodies = (kind: 'model-pack' | 'cars' | 'figure-pack', id: string, it: CatalogEntry, listing: PackListing | 'failed', wanted: Iterable<string>, inGame = it.game) => {
+    // Cars are called by their game, not by their file.
+    const name = kind === 'cars' ? (gameName(it.game) ?? it.name) : it.name;
+    const shared = index?.shared.find((s) => s.path === it.path);
+    if (listing === 'failed' || (shared && !shared.unitIds)) {
+      needs.push({ id, kind, name, game: inGame, size: itemBytes(it) });
+      sources.set(id, it);
+      return;
+    }
+    const want = knownUnits(listing, wanted);
+    const sharedIds = shared?.unitIds ?? [];
+    const all = knownUnits(listing, [...want, ...sharedIds]);
+    if (!all.length) return;
+    const have = new Set(sharedIds);
+    plans.set(id, { need: id, pack: it, listing, needed: want, shared: shared ? sharedIds : [], missing: want.filter((u) => !have.has(u)) });
+    const size = unitsBytes(listing, all);
+    needs.push({ id, kind, name, game: inGame, size, units: all.length });
+    sources.set(id, { ...it, units: all, total: size });
+  };
   let names: Set<string> | null = null;
   for (const path of packIds) {
     const it = items.find((i) => i.kind === 'model-pack' && i.path === path);
     if (!it || needs.some((n) => n.kind === 'model-pack' && n.game === it.game)) continue;
     const id = needId('model-pack', it.game);
-    const shared = index?.shared.find((s) => s.path === it.path);
     const listing = packListingOf(it.path, publishRoom);
     if (listing === 'loading') continue;
-    // No list of its units (an older server): the whole pack, as before; also when the whole pack is shared.
-    if (listing === 'failed' || (shared && !shared.unitIds)) {
-      needs.push({ id, kind: 'model-pack', name: it.name, game: it.game, size: itemBytes(it) });
-      sources.set(id, it);
-      continue;
-    }
     // The units the data is drawn with; on a page without packs, the units its names name.
-    let want = knownUnits(listing, modelNeeds.byGame.get(listing.game || it.game) ?? modelNeeds.byGame.get(it.game) ?? []);
-    if (!want.length) want = knownUnits(listing, neededByNames(listing, (names ??= dataUnitNames(dataset))));
-    const sharedIds = shared?.unitIds ?? [];
-    const all = knownUnits(listing, [...want, ...sharedIds]);
-    if (!all.length) continue;
-    const have = new Set(sharedIds);
-    plans.set(id, { need: id, pack: it, listing, needed: want, shared: shared ? sharedIds : [], missing: want.filter((u) => !have.has(u)) });
-    const size = unitsBytes(listing, all);
-    needs.push({ id, kind: 'model-pack', name: it.name, game: it.game, size, units: all.length });
-    sources.set(id, { ...it, units: all, total: size });
+    let want: Iterable<string> = [];
+    if (listing !== 'failed') {
+      want = knownUnits(listing, modelNeeds.byGame.get(listing.game || it.game) ?? modelNeeds.byGame.get(it.game) ?? []);
+      if (!(want as string[]).length) want = neededByNames(listing, (names ??= dataUnitNames(dataset)));
+    }
+    bodies('model-pack', id, it, listing, want);
+  }
+  // The cars the loaded laps are drawn as, of each car file they come from.
+  const race = useRaceStore.getState();
+  const carNeeds = carNeedsOf(race.laps, race.carPacks);
+  for (const g of new Set([...carNeeds.byGame.keys(), ...carsShared(items, index)])) {
+    const want = carNeeds.byGame.get(g) ?? new Set<string>();
+    const it = packItem(items.filter((i) => i.kind === 'cars'), want, (i, l) => l.game === g.toLowerCase() || (l.game === '' && i.game === g), (i) => i.game === g);
+    if (it) bodies('cars', needId('cars', g), it.item, it.listing, want, g);
+  }
+  // The figure pack's figures the data is drawn with.
+  const figureItems = items.filter((i) => i.kind === 'figure-pack');
+  const figureShared = index?.shared.some((s) => s.kind === 'figure-pack') ?? false;
+  if (modelNeeds.figures.size || figureShared) {
+    const it = packItem(figureItems, modelNeeds.figures, () => true, (i) => /(^|\/)figures\.json$/i.test(i.path));
+    if (it) bodies('figure-pack', needId('figure-pack', 'figures'), it.item, it.listing, modelNeeds.figures);
   }
   // The loaded data: every file of the pick (each match's container and the documents beside them).
   const picked = loadedData().picked;
@@ -290,24 +360,24 @@ export function hostRoom(): RoomState {
       offers.push({ id: 'data', need: dataNeed.id, kind: 'data', name: ds.name, game: '', size: ds.size, files: 1, manifest: ds.hash });
   }
   const models = { models: sel.modelChoice, modelsGame: sel.dataGame || OTHER_DATA };
-  const standIns = modelNeeds.standIns.slice(0, STAND_INS_MAX).map((x) => x.slice(0, 80));
+  const standIns = [...new Set([...modelNeeds.standIns, ...carNeeds.standIns])].slice(0, STAND_INS_MAX).map((x) => x.slice(0, 80));
   return { level: needs.find((n) => n.kind === 'level')?.id ?? '', needs, offers, ...models, ...(standIns.length ? { standIns } : {}) };
 }
 
-/** Model packs the host shared and installed for itself (by manifest), so it is not done twice. */
+/** Packs the host shared and installed for itself (by manifest), so it is not done twice. */
 const hostAdopted = new Set<string>();
 
 /**
- * The host draws what it shares: a model pack its own page's server does not hand out (the app's window, a browser
- * on `3dheat serve`) is installed here from the shared copy, as each member installs it, so host and members draw
+ * The host draws what it shares: a pack its own page does not have - a model or figure pack its server does not hand
+ * out (the app's window, a browser on `3dheat serve`), a game's cars it loaded no file of - is installed here from the shared copy, as each member installs it, so host and members draw
  * the same models. A page whose server has the pack (the dev and preview servers) keeps its own.
  */
 export async function adoptHostPacks(): Promise<void> {
   for (const o of useRoom.getState().doc.offers) {
-    if (o.kind !== 'model-pack' || hostAdopted.has(o.manifest)) continue;
+    const need = useRoom.getState().doc.needs.find((n) => n.id === o.need);
+    if (!need || !isBodies(o.kind) || hostAdopted.has(o.manifest)) continue;
     hostAdopted.add(o.manifest);
-    const { fetchModelPackIndex } = await import('../figures/modelpack');
-    if ((await fetchModelPackIndex())?.packs.some((p) => p.game === o.game)) continue;
+    if (await ownPack(need)) continue;
     try {
       await loadShared(offerItem(o));
     } catch {
@@ -397,7 +467,7 @@ let followed = '';
 const triedLocal = new Set<string>();
 /** Shared items installed here (packs, data, levels loaded) in this session. */
 const installed = new Set<string>();
-/** Needs this member took a shared item for: a newer share of the same (a model pack with more models) loads by itself. */
+/** Needs this member took a shared item for: a newer share of the same (a pack with more of its bodies) loads by itself. */
 const acceptedNeeds = new Set<string>();
 /** Offers the member said Yes to and that are still to come (by manifest): on their way, never asked about again. */
 const accepting = new Set<string>();
@@ -435,12 +505,22 @@ function haveData(n: Need): boolean {
 
 async function havePack(n: Need): Promise<boolean> {
   const { sharedGames } = await import('./sharedPacks');
-  if (sharedGames(n.kind as 'catalog' | 'model-pack').has(n.game)) return true;
+  if (sharedGames(n.kind as PackKind).has(n.game)) return true;
   return ownPack(n);
 }
 
-/** The member's own machine has it: its server's packs and catalogues (the dev server; none on a session server). */
+/** The member's own machine has it: its server's packs and catalogues (the dev server; none on a session server), its own car file of the game. */
 async function ownPack(n: Need): Promise<boolean> {
+  if (n.kind === 'cars') {
+    // The car files kept in this browser from earlier visits, read now (the race replay's panel reads them only when open).
+    const { restoreCarFiles } = await import('../ui/race/actions');
+    await restoreCarFiles();
+    return useRaceStore.getState().carPacks.some((p) => !p.shared && p.game === n.game);
+  }
+  if (n.kind === 'figure-pack') {
+    const { fetchFigurePackIndex } = await import('../figures/figurepack');
+    return !!(await fetchFigurePackIndex());
+  }
   // The member's own machine: its server's packs and catalogues (the dev server; none on a session server).
   if (n.kind === 'catalog') {
     const { fetchUnitCatalogs } = await import('../figures/unitcatalog');
@@ -510,11 +590,11 @@ async function checkOnce(): Promise<void> {
     let own = false;
     if (n.kind === 'level') have = haveLevel(n);
     else if (n.kind === 'data') have = haveData(n);
-    else if (n.kind === 'model-pack' && offer) {
+    else if (isBodies(n.kind) && offer) {
       // A pack shared in part: this share of it, or the member's own copy of the pack.
       own = await ownPack(n);
       have = own || installed.has(offer.manifest);
-      // A newer share of a pack this member took before (more models: new data): loaded by itself, only new files fetched.
+      // A newer share of a pack this member took before (more of its bodies: new data): loaded by itself, only new files fetched.
       if (!have && acceptedNeeds.has(n.id)) have = await loadOffer(offer).catch(() => false);
     } else have = installed.has(offer?.manifest ?? '') || (await havePack(n));
     if (!have && n.kind === 'level' && !triedLocal.has(n.id)) {
@@ -530,7 +610,7 @@ async function checkOnce(): Promise<void> {
     if (have) {
       setStatus(n.id, 'have');
       // Some of the models still missing (the host shared part of them): the host is told, as for anything lacked.
-      if (n.kind === 'model-pack' && !own && !offerCovers(offer, n)) lacks.push(n.id);
+      if (isBodies(n.kind) && !own && !offerCovers(offer, n)) lacks.push(n.id);
       continue;
     }
     // The host's data downloaded and handed to the data panel: loading now, not asked for again.

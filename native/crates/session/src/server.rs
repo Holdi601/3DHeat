@@ -464,6 +464,31 @@ struct Store {
     uploaded: std::sync::atomic::AtomicU64,
     /// Items of the catalogue the host shares (`share.rs`).
     shared: RwLock<Vec<Shared>>,
+    /// Held while an item is shared, and while pieces no item has are deleted.
+    sharing: tokio::sync::Mutex<()>,
+}
+
+impl Store {
+    /// Where the bodies taken out of one-file packs are kept (`pieces.rs`), by hash: only while an item has them.
+    fn pieces(&self) -> PathBuf {
+        self.state_dir.join("pieces")
+    }
+
+    /// Deletes the pieces no shared item has (also those a run before this one left).
+    async fn drop_pieces(&self) {
+        let _one = self.sharing.lock().await;
+        let keep: std::collections::HashSet<String> = self.shared.read().unwrap().iter().flat_map(|s| s.hashes.clone()).collect();
+        let dir = self.pieces();
+        let _ = tokio::task::spawn_blocking(move || {
+            for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                if !keep.contains(e.file_name().to_string_lossy().as_ref()) {
+                    // A member still fetching it (Windows): the next time.
+                    let _ = std::fs::remove_file(e.path());
+                }
+            }
+        })
+        .await;
+    }
 }
 
 /// An item the host shares: what members see of it, and the hashes it put on offer.
@@ -484,7 +509,7 @@ struct Shared {
     /// Where it is under the catalogue folder: the host's own list only, never a member's.
     #[serde(skip)]
     path: String,
-    /// Some of a model pack's units only (the ones the session's data needs, and those the host added): how many,
+    /// Some of a pack's units only (the ones the session's data needs, and those the host added): how many,
     /// and of how many the pack has. None: the whole item.
     #[serde(skip_serializing_if = "Option::is_none")]
     units: Option<usize>,
@@ -591,6 +616,7 @@ pub async fn start(cfg: ServeConfig) -> Result<Running, String> {
         uploading: tokio::sync::Semaphore::new(2),
         uploaded: std::sync::atomic::AtomicU64::new(0),
         shared: RwLock::new(Vec::new()),
+        sharing: tokio::sync::Mutex::new(()),
     });
     let audit = Arc::new(AuditLog::new(&cfg.state_dir));
     // Sharing from the catalogue: the host's browser only (the gateway forwards it with the host's token).
@@ -1149,8 +1175,8 @@ struct ShareReq {
     /// The host confirms sharing this item marked confidential, warned (only with people entitled to see it).
     #[serde(default)]
     confidential_ok: bool,
-    /// A model pack: only these units (by the pack's ids), with the pack's own files; replaces an earlier share of
-    /// some of its units. None: the whole item.
+    /// A model pack, a car file or a figure pack: only these units, cars or figures (by the pack's ids), with the
+    /// pack's own files; replaces an earlier share of some of them. None: the whole item.
     #[serde(default)]
     units: Option<Vec<String>>,
 }
@@ -1160,7 +1186,7 @@ struct PackReq {
     path: String,
 }
 
-/// A model pack's units with their sizes, for the host to see what sharing some of them sends.
+/// A pack's units, cars or figures with their sizes, for the host to see what sharing some of them sends.
 async fn share_pack(State(st): State<ShareState>, body: axum::body::Bytes) -> Response {
     let Ok(req) = serde_json::from_slice::<PackReq>(&body) else {
         return refuse(StatusCode::BAD_REQUEST, "shape");
@@ -1212,7 +1238,7 @@ async fn share_item(State(st): State<ShareState>, body: axum::body::Bytes) -> Re
     let confidential_ok = req.confidential_ok;
     let marked = matches!(verdict, share::Verdict::Confidential(_));
     let units = match (&req.units, kind) {
-        (Some(u), share::Kind::ModelPack) if !u.is_empty() && u.len() <= share::MAX_FILES => Some(u.clone()),
+        (Some(u), k) if k.extracted() && !u.is_empty() && u.len() <= share::MAX_FILES => Some(u.clone()),
         (Some(_), _) => return refused("units"),
         (None, _) => None,
     };
@@ -1225,14 +1251,22 @@ async fn share_item(State(st): State<ShareState>, body: axum::body::Bytes) -> Re
     } else {
         None
     };
+    // One share at a time: the pieces it writes are not dropped as unused before the item stands.
+    let sharing = st.store.sharing.lock().await;
+    let pieces = st.store.pieces();
     let hashed = tokio::task::spawn_blocking(move || -> Result<(Vec<(String, PathBuf, String, u64)>, bool, Option<Vec<String>>), String> {
         let (files, conf, found) = match &units {
             Some(u) => {
-                let (f, c, found) = share::files_of_units(&bl, &root, &rel, u).map_err(|e| e.to_string())?;
+                let (f, c, found) = share::files_of_units(&bl, &root, &rel, Some(u), &pieces).map_err(|e| e.to_string())?;
                 if found.is_empty() {
                     return Err("units".into());
                 }
                 (f, c, Some(found))
+            }
+            // All of a figure pack: a file per figure too, as the members' pages read them.
+            None if kind == share::Kind::FigurePack => {
+                let (f, c, _) = share::files_of_units(&bl, &root, &rel, None, &pieces).map_err(|e| e.to_string())?;
+                (f, c, None)
             }
             None => {
                 let (f, c) = share::files_of(&bl, &root, &rel, kind).map_err(|e| e.to_string())?;
@@ -1259,7 +1293,11 @@ async fn share_item(State(st): State<ShareState>, body: axum::body::Bytes) -> Re
     .unwrap_or_else(|_| Err("failed".into()));
     let (files, confidential, found) = match hashed {
         Ok((f, c, found)) => (f, c || marked, found),
-        Err(why) => return refused(&why),
+        Err(why) => {
+            drop(sharing);
+            st.store.drop_pieces().await;
+            return refused(&why);
+        }
     };
     let manifest = share::Manifest {
         format: "3dheat-share".into(),
@@ -1317,6 +1355,8 @@ async fn share_item(State(st): State<ShareState>, body: axum::body::Bytes) -> Re
             }
         }
     }
+    drop(sharing);
+    st.store.drop_pieces().await;
     // The host's confirmation, with the time: what was shared, never where it is.
     st.audit.write(
         &serde_json::json!({ "t": now_ms(), "event": "shared", "id": item.id, "kind": kind, "name": item.name, "files": item.files, "bytes": size, "rights_confirmed": true, "extracted_allowed": req.allow_extracted && kind.extracted(), "confidential_confirmed": confidential, "units": item.units })
@@ -1351,6 +1391,7 @@ async fn share_stop(State(st): State<ShareState>, body: axum::body::Bytes) -> Re
             }
         }
     }
+    st.store.drop_pieces().await;
     st.audit.write(&serde_json::json!({ "t": now_ms(), "event": "unshared", "id": gone.id }).to_string());
     StatusCode::NO_CONTENT.into_response()
 }
@@ -1388,6 +1429,7 @@ pub fn test_gateway(web_root: PathBuf, state_dir: PathBuf, host_token: String, p
         uploading: tokio::sync::Semaphore::new(2),
         uploaded: std::sync::atomic::AtomicU64::new(0),
         shared: RwLock::new(Vec::new()),
+        sharing: tokio::sync::Mutex::new(()),
     });
     let core = core_router(store, Some(web_root), &[], &[], &[]);
     let mut session = Config::default();
@@ -1422,5 +1464,83 @@ pub async fn gateway_main() -> i32 {
             eprintln!("{e}");
             1
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn call(r: &Router, path: &str, body: serde_json::Value) -> (StatusCode, serde_json::Value) {
+        let req = Request::builder().method("POST").uri(path).body(Body::from(body.to_string())).unwrap();
+        let res = r.clone().oneshot(req).await.unwrap();
+        let code = res.status();
+        let bytes = axum::body::to_bytes(res.into_body(), 1 << 20).await.unwrap();
+        (code, serde_json::from_slice(&bytes).unwrap_or_default())
+    }
+
+    /// The host shares some of a car file and a figure pack (made up: `native/vectors/share`), then more of them, then
+    /// stops: members are offered a file per body and an index, only of what was named; what no item has is deleted.
+    #[tokio::test]
+    async fn cars_and_figures_are_shared_body_by_body() {
+        let base = std::env::temp_dir().join(format!("heat3d-share-pieces-{}", auth::token()));
+        let vectors = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vectors/share");
+        let root = base.join("levels");
+        std::fs::create_dir_all(root.join("racer")).unwrap();
+        std::fs::create_dir_all(root.join("figure-packs/mine")).unwrap();
+        std::fs::copy(vectors.join("cars.h3dcars"), root.join("racer/racer.h3dcars")).unwrap();
+        std::fs::copy(vectors.join("figures.json"), root.join("figure-packs/mine/figures.json")).unwrap();
+        let state = base.join("state");
+        std::fs::create_dir_all(&state).unwrap();
+        let store = Arc::new(Store {
+            assets: RwLock::new(HashMap::new()),
+            state_dir: state.clone(),
+            max_upload: 1 << 20,
+            uploading: tokio::sync::Semaphore::new(1),
+            uploaded: std::sync::atomic::AtomicU64::new(0),
+            shared: RwLock::new(Vec::new()),
+            sharing: tokio::sync::Mutex::new(()),
+        });
+        let r = share_router(store.clone(), Arc::new(AuditLog::new(&state)), Some(ShareConfig { root, blocklist: share::Blocklist::default() }));
+        let pieces = || std::fs::read_dir(state.join("pieces")).map(|d| d.count()).unwrap_or(0);
+        for (path, first, more, wrong) in [
+            ("racer/racer.h3dcars", "syn_saloon_1", "syn_saloon_2", "syn_saloon_9"),
+            ("figure-packs/mine/figures.json", "t-72b3", "tiger-i-e@synth one", "nothing"),
+        ] {
+            let (_, list) = call(&r, "/pack", serde_json::json!({ "path": path })).await;
+            let units = list["units"].as_array().unwrap();
+            assert_eq!(units.len(), 3, "{path}");
+            let size = |id: &str| units.iter().find(|u| u["id"] == id).unwrap()["size"].as_u64().unwrap();
+            // Made from a game's models: only with the host's word for it, as before.
+            let (code, e) = call(&r, "/", serde_json::json!({ "path": path, "rights": true, "units": [first] })).await;
+            assert_eq!((code, e["error"].as_str().unwrap()), (StatusCode::FORBIDDEN, "extracted"));
+            let ask = |units: serde_json::Value| serde_json::json!({ "path": path, "rights": true, "allow_extracted": true, "units": units });
+            let (_, e) = call(&r, "/", ask(serde_json::json!([wrong]))).await;
+            assert_eq!(e["error"], "units");
+            assert_eq!(pieces(), 0, "nothing is left of a refused share");
+            let (_, a) = call(&r, "/", ask(serde_json::json!([first.to_uppercase()]))).await;
+            assert_eq!((&a["item"]["units"], &a["item"]["of"], &a["item"]["files"]), (&serde_json::json!(1), &serde_json::json!(3), &serde_json::json!(2)), "{a}");
+            assert_eq!(a["item"]["size"].as_u64().unwrap(), list["base"].as_u64().unwrap() + size(first));
+            assert_eq!(pieces(), 2);
+            let (_, b) = call(&r, "/", ask(serde_json::json!([first, more]))).await;
+            assert_eq!(b["item"]["size"].as_u64().unwrap(), list["base"].as_u64().unwrap() + size(first) + size(more));
+            // One item still, its first body the same file as before (members keep it), every file on offer and there.
+            let shared = store.shared.read().unwrap().clone();
+            assert_eq!(shared.len(), 1);
+            assert_eq!((shared[0].unit_ids.len(), pieces()), (2, 3));
+            let on = store.assets.read().unwrap().clone();
+            for h in &shared[0].hashes {
+                assert_eq!(share::hash_file(&on[h].path).unwrap().0, *h);
+            }
+            let (code, _) = call(&r, "/stop", serde_json::json!({ "id": b["item"]["id"] })).await;
+            assert_eq!(code, StatusCode::NO_CONTENT);
+            assert_eq!((pieces(), store.assets.read().unwrap().len()), (0, 0));
+        }
+        // All of a figure pack is a file per figure too; all of a car file is the file itself.
+        for (path, files) in [("figure-packs/mine/figures.json", 4), ("racer/racer.h3dcars", 1)] {
+            let (_, a) = call(&r, "/", serde_json::json!({ "path": path, "rights": true, "allow_extracted": true })).await;
+            assert_eq!((a["item"]["files"].as_u64(), a["item"]["units"].is_null()), (Some(files), true), "{a}");
+        }
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

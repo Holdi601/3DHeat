@@ -4,6 +4,7 @@
  * member tells the host it still lacks some. Nothing is fetched here: loading is stubbed.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useRaceStore } from '../state/raceStore';
 
 const loaded: string[] = [];
 /** Held by a test while a download runs. */
@@ -33,12 +34,12 @@ const check = async () => {
   await checkMemberRoom();
   await settle();
 };
-const room = (units: number, offer: { manifest: string; units: number } | null) =>
+const room = (units: number, offer: { manifest: string; units: number } | null, kind: 'model-pack' | 'cars' | 'figure-pack' = 'model-pack') =>
   useRoom.setState({
     doc: {
       level: '',
-      needs: [{ id: mp, kind: 'model-pack', name: 'wows', game: 'wows', size: 1000, units }],
-      offers: offer ? [{ id: offer.manifest.slice(0, 4), need: mp, kind: 'model-pack', name: 'wows', game: 'wows', size: 900, files: 3, manifest: offer.manifest, units: offer.units, of: 1182 }] : [],
+      needs: [{ id: needId(kind, 'wows'), kind, name: 'wows', game: 'wows', size: 1000, units }],
+      offers: offer ? [{ id: offer.manifest.slice(0, 4), need: needId(kind, 'wows'), kind, name: 'wows', game: 'wows', size: 900, files: 3, manifest: offer.manifest, units: offer.units, of: 1182 }] : [],
     },
   });
 
@@ -70,6 +71,33 @@ describe('a member and a model pack shared in part', () => {
     expect(loaded).toEqual(['a'.repeat(64), 'b'.repeat(64)]);
     expect(useMemberRoom.getState().ask).toEqual([]);
     expect(myLacks()).toBe('');
+  });
+
+  for (const kind of ['cars', 'figure-pack'] as const) {
+    it(`${kind}: asked once, more of them come by themselves, lacked until all are here`, async () => {
+      const id = needId(kind, 'wows');
+      room(2, { manifest: 'e'.repeat(64), units: 1 }, kind);
+      await check();
+      expect(useMemberRoom.getState().ask.map((o) => o.kind)).toEqual([kind]);
+      await acceptMemberAsk();
+      await check();
+      expect(useMemberRoom.getState().status[id]).toBe('have');
+      expect(myLacks()).toBe(id);
+      room(2, { manifest: 'f'.repeat(64), units: 2 }, kind);
+      await check();
+      expect(loaded).toEqual(['e'.repeat(64), 'f'.repeat(64)]);
+      expect(useMemberRoom.getState().ask).toEqual([]);
+      expect(myLacks()).toBe('');
+    });
+  }
+
+  it("cars: a member with the game's own car file is asked for nothing", async () => {
+    useRaceStore.setState({ carPacks: [{ game: 'wows', source: '', cars: [], data: new ArrayBuffer(0) }] });
+    room(1, { manifest: 'e'.repeat(64), units: 1 }, 'cars');
+    await check();
+    expect(useMemberRoom.getState().ask).toEqual([]);
+    expect(myLacks()).toBe('');
+    useRaceStore.setState({ carPacks: [] });
   });
 
   it('a member who said No is not loaded for', async () => {

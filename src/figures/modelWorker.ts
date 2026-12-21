@@ -6,8 +6,10 @@
  * (`render/gpuTracks/store.ts` TrackFigures).
  */
 
-import { CATALOG, figurePackReady } from './catalog';
-import { loadPackFigures, packFigureFailure, packFigurePending } from './figurepack';
+import { CATALOG, figurePackReady, installSessionPacks } from './catalog';
+import { loadPackFigures, packFigureFailure, packFigurePending, setSharedFigureSource } from './figurepack';
+import type { PackInstall } from './packWorker';
+import { sharedFigureBytes } from './sharedFigure';
 import { TemplateCache } from './kit';
 import { meshOf, type FigureMesh } from './instances';
 import { gunTable, type GunTable } from './mounts';
@@ -32,7 +34,19 @@ const RETRY_S = [2, 5, 10];
 const templates = new TemplateCache();
 const plain = (m: FigureMesh | null): ModelMesh | null => (m ? sentMesh(m) : null);
 
-self.onmessage = async (e: MessageEvent<ModelAsk>) => {
+setSharedFigureSource(sharedFigureBytes);
+/** The shared packs being put in place: a kind asked for after them waits for it. */
+let installing: Promise<unknown> = Promise.resolve();
+
+self.onmessage = async (e: MessageEvent<ModelAsk | PackInstall>) => {
+  if ('session' in e.data) {
+    const s = e.data.session;
+    installing = installing.then(() => installSessionPacks(s.models, s.catalogs, s.figures)).then(() => {
+      // A figure the shared pack draws under the name of one built already: built again from the pack.
+      for (const k of Object.keys(s.figures?.figures ?? {})) templates.drop(k);
+    });
+    return;
+  }
   const kind = e.data.kind;
   // The meshes handed over, not copied: a copy is made on the page's thread as the message is read.
   const post = (a: ModelAnswer) => {
@@ -46,6 +60,7 @@ self.onmessage = async (e: MessageEvent<ModelAsk>) => {
   // A local figure pack (`figurepack.ts`), when there is one, is in place before the first build, and the kind's data
   // from it is here before the kind is built.
   await figurePackReady;
+  await installing;
   await loadPackFigures([kind]);
   for (const s of RETRY_S) {
     if (packFigureFailure(kind) !== 'retry') break;

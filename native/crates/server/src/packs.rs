@@ -3,8 +3,8 @@
 //! `unitCatalogs`), so "Unit models: Game models" draws the extracted models in the app too.
 //!
 //! - `/__heat3d/model-pack` (`model_pack_router`): `GET /` the packs' index, `{ version: 1,
-//!   packs: [{ game, units: { <unit>: { tag, domain, type, kind, name, names, aliases, variants } },
-//!   levelEnv }] }` (`variants`: the unit's looks, `levelEnv`: War Thunder's level climates),
+//!   packs: [{ game, units: { <unit>: { tag, domain, type, kind, name, names, aliases, variants, rig } },
+//!   levelEnv }] }` (`variants`: the unit's looks, `rig`: a person's joints, `levelEnv`: War Thunder's level climates),
 //!   from `HEAT3D_MODEL_PACK` (paths separated by `;`) or every `<levels>/model-packs/<game>/
 //!   model-pack.json`; `GET /u/<game>/<unit>?v=<tag>` the unit's model as the pack has it
 //!   (`model/gltf-binary`, its scale in `x-heat3d-scale`): the page makes it into its figure
@@ -97,6 +97,38 @@ fn level_env(doc: &Value) -> Option<Value> {
     (!out.is_empty()).then_some(Value::Object(out))
 }
 
+/// A person's joints (`rig`, `src/figures/personRig.ts`) as the index carries them (`indexRig` in
+/// `src/figures/packIndexFiles.ts`): format 1, its points to the millimetre, whether armed, its pose.
+fn rig(e: &Value) -> Option<Value> {
+    let r = e.get("rig")?.as_object()?;
+    if r.get("format").and_then(Value::as_f64) != Some(1.0) {
+        return None;
+    }
+    let points: Map<String, Value> = r
+        .get("points")?
+        .as_object()?
+        .iter()
+        .filter_map(|(k, v)| {
+            let at: Option<Vec<f64>> = v.as_array()?.iter().map(Value::as_f64).collect();
+            let at = at.filter(|a| a.len() == 3)?;
+            Some((k.clone(), json!(at.iter().map(|n| (n * 1000.0).round() / 1000.0).collect::<Vec<f64>>())))
+        })
+        .collect();
+    if points.is_empty() {
+        return None;
+    }
+    let mut out = Map::new();
+    out.insert("format".into(), 1.into());
+    out.insert("points".into(), Value::Object(points));
+    if r.get("armed").and_then(Value::as_bool) == Some(true) {
+        out.insert("armed".into(), true.into());
+    }
+    if let Some(p) = r.get("pose").and_then(Value::as_str) {
+        out.insert("pose".into(), p.chars().take(64).collect::<String>().into());
+    }
+    Some(Value::Object(out))
+}
+
 /// The format of what `/u/` hands out, part of each unit's tag: a page that cached another form asks again.
 const UNIT_FORM: &str = "glb1";
 
@@ -137,6 +169,11 @@ fn read_pack(path: &Path) -> Option<Pack> {
         }
         if let Some(v) = variants(e) {
             u.insert("variants".into(), v);
+        }
+        if u.get("domain").and_then(Value::as_str) == Some("person") {
+            if let Some(v) = rig(e) {
+                u.insert("rig".into(), v);
+            }
         }
         units.insert(unit, Value::Object(u));
     }
@@ -421,6 +458,9 @@ mod tests {
             "units": { "T_80UD": { "file": "t_80ud.glb", "name": "T-80UD", "domain": "ground", "names": ["T-80 UD", 3], "aliases": [],
                          "variants": [{ "name": "default", "default": true, "label": "x" }, { "name": "winter", "env": "winter", "source": "location" }, 4] },
                        "T_72": { "file": "t_72.glb", "variants": [{ "name": "default", "default": true }] },
+                       "seal": { "file": "seal.glb", "domain": "person", "rig": { "format": 1, "armed": true, "pose": "stand", "extra": 1,
+                         "points": { "head": [0, 1.70049, 0.0126], "hip": [0, "x", 0] } } },
+                       "crate": { "file": "crate.glb", "domain": "object", "rig": { "format": 1, "points": { "head": [0, 1, 0] } } },
                        "bad": { "file": "../x.glb" } } });
         std::fs::write(base.join("model-pack.json"), doc.to_string()).unwrap();
         let p = read_pack(&base.join("model-pack.json")).unwrap();
@@ -434,6 +474,9 @@ mod tests {
         assert_eq!(u["tag"].as_str().unwrap().len(), 16);
         assert_eq!(u["variants"], json!([{ "name": "default", "default": true }, { "name": "winter", "env": "winter" }]));
         assert!(p.units["t_72"].get("variants").is_none());
+        // A person's joints, to the millimetre, as `packIndexFiles.test.ts` has them; nothing else's.
+        assert_eq!(p.units["seal"]["rig"], json!({ "format": 1, "points": { "head": [0.0, 1.7, 0.013] }, "armed": true, "pose": "stand" }));
+        assert!(p.units["crate"].get("rig").is_none());
         assert_eq!(p.level_env, Some(json!({ "avg_x": ["forest", "default"] })));
         let _ = std::fs::remove_dir_all(&base);
     }

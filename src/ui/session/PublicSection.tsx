@@ -12,7 +12,7 @@ import { t, useLang } from '../../i18n';
 import { session } from '../../session/client';
 import { itemBytes, loadShared, refreshShareIndex, sharedItems, unshare, useShareIndex, type CatalogEntry, type SharedItem } from '../../session/assets';
 import { useLoadedRefs } from '../../session/dataRefs';
-import { needSource, packPlans, refreshHostRoom, useRoom } from '../../session/room';
+import { isBodies, needSource, packPlans, refreshHostRoom, useRoom } from '../../session/room';
 import { gameName } from '../../data/pickIdentity';
 import { useCatalogSelection } from '../../state/catalogSelection';
 import { PackChooser, PackPlanRow } from './SharePacks';
@@ -286,8 +286,8 @@ export function ShareAssets() {
   // A pack shared in part stays in the list: more of its models can be added.
   const sharedPaths = useMemo(() => new Set((index?.shared ?? []).filter((s) => !s.unitIds).map((s) => s.path ?? '')), [index]);
   const open = useMemo(() => (index?.items ?? []).filter((i) => !sharedPaths.has(i.path)), [index, sharedPaths]);
-  // The games of what is loaded: the level's, the data's, those whose models the data is drawn with.
-  const games = useMemo(() => new Set([...room.needs.map((n) => n.game), sel.level?.game ?? '', sel.dataGame ?? '', ...sel.modelPackGames].filter(Boolean)), [room, sel]);
+  // The games of what is loaded: the level's, the data's, those whose models or cars the data is drawn with.
+  const games = useMemo(() => new Set([...room.needs.map((n) => (n.kind === 'cars' ? (needSource(n.id)?.game ?? n.game) : n.game)), sel.level?.game ?? '', sel.dataGame ?? '', ...sel.modelPackGames].filter(Boolean)), [room, sel]);
   const scoped = !allGames && games.size > 0;
   const inScope = useMemo(() => (scoped ? open.filter((i) => games.has(i.game)) : open), [open, games, scoped]);
   const matching = useMemo(() => {
@@ -304,7 +304,7 @@ export function ShareAssets() {
   const levelShared = !!levelNeed && room.offers.some((o) => o.need === levelNeed.id);
   const plans = packPlans();
   const gameItems = levelItem
-    ? room.needs.filter((n) => (n.kind === 'catalog' || n.kind === 'model-pack') && !room.offers.some((o) => o.need === n.id)).map((n) => needSource(n.id)).filter((x): x is CatalogEntry => !!x)
+    ? room.needs.filter((n) => (n.kind === 'catalog' || isBodies(n.kind)) && !room.offers.some((o) => o.need === n.id)).map((n) => needSource(n.id)).filter((x): x is CatalogEntry => !!x)
     : [];
   const dataNeed = room.needs.find((n) => n.kind === 'data');
   const dataShared = !!dataNeed && room.offers.some((o) => o.need === dataNeed.id);
@@ -349,10 +349,10 @@ export function ShareAssets() {
             {t(gameItems.length ? 'session.share.levelWithPacks' : 'session.share.level', { name: levelItem.name, size: sizeText(itemBytes(levelItem) + gameItems.reduce((a, i) => a + itemBytes(i), 0)) })}
           </button>
         )}
-        {levelItem && !levelShared && gameItems.some((i) => i.units) && (
+        {levelItem && !levelShared && gameItems.some((i) => i.units && i.kind === 'model-pack') && (
           <p className="session-hint" data-testid="share-level-models">
             {gameItems
-              .filter((i) => i.units)
+              .filter((i) => i.units && i.kind === 'model-pack')
               .map((i) => t('session.share.levelModels', { n: i.units!.length, game: gameName(i.game) ?? i.game, size: sizeText(itemBytes(i)) }))
               .join(' ')}
           </p>
@@ -370,7 +370,7 @@ export function ShareAssets() {
       {index && !index.available && <p className="session-hint">{t('session.share.noCatalog')}</p>}
       {plans.length > 0 && (
         <>
-          <h4>{t('session.share.pack.heading')}</h4>
+          <h4>{t(plans.some((p) => p.pack.kind !== 'model-pack') ? 'session.share.pack.headingAll' : 'session.share.pack.heading')}</h4>
           <p className="session-hint">{t('session.share.pack.lead')}</p>
           <ul className="session-list" data-testid="pack-plans">
             {plans.map((p) => (
@@ -396,7 +396,7 @@ export function ShareAssets() {
           <input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t('session.share.filter')} aria-label={t('session.share.filter')} />
           <ul className="session-list" data-testid="share-can">
             {shown.map((it) => (
-              <li key={it.path} className={`session-member-row${it.kind === 'model-pack' ? ' session-pack-row' : ''}`}>
+              <li key={it.path} className={`session-member-row${isBodies(it.kind) ? ' session-pack-row' : ''}`}>
                 <label className="session-check session-pick">
                   <input type="checkbox" checked={picked.has(it.path)} onChange={() => toggle(it.path)} />
                   <span className="session-name" title={`${it.game} · ${t(`session.share.kind.${it.kind}`)}`}>
@@ -409,7 +409,7 @@ export function ShareAssets() {
                   {it.extracted ? ` · ${t('session.share.extracted')}` : ''}
                   {it.confidential ? ` · ${t('session.share.confidential')}` : ''}
                 </span>
-                {it.kind === 'model-pack' && (
+                {isBodies(it.kind) && (
                   <details className="session-more session-pack-pick">
                     <summary>{t('session.share.pack.pickModels')}</summary>
                     <PackChooser

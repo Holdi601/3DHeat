@@ -32,6 +32,8 @@ import {
 } from '../../session/room';
 import { useSessionStore } from '../../session/store';
 import { subscribeCatalogSelection } from '../../state/catalogSelection';
+import { useNeedsStamp } from '../../session/neededModels';
+import { useRaceStore } from '../../state/raceStore';
 import { useStore } from '../../state/store';
 import { useShareRights } from './PublicSection';
 import { shareEntries, sizeText } from './shareFlow';
@@ -100,7 +102,16 @@ function RoomDriver() {
           const [st, nm] = await Promise.all([import('../../state/store'), import('../../session/neededModels')]);
           const d = st.useStore.getState().dataset;
           const n = nm.modelNeedsOf(d);
-          return { rows: d?.count ?? 0, models: [...n.byGame].flatMap(([g, u]) => [...u].map((x) => `${g}:${x}`)).sort(), standIns: n.standIns };
+          return { rows: d?.count ?? 0, models: [...n.byGame].flatMap(([g, u]) => [...u].map((x) => `${g}:${x}`)).sort(), standIns: n.standIns, figures: [...n.figures].sort() };
+        },
+        // The loaded laps' cars: what each is drawn as here, and whether that is a car file's (`race/carMatch.ts`).
+        carsDrawn: async () => {
+          const [{ carBody }, { packCarName }] = await Promise.all([import('../../race/carMatch'), import('../../race/carPack')]);
+          const s = useRaceStore.getState();
+          return s.laps.map((l) => {
+            const b = carBody(l, s.carPacks);
+            return { lap: l.car.name ?? '', match: b.match.car ? packCarName(b.match.car) : '', kind: b.match.kind, model: b.model?.name ?? '', own: !b.model?.pack };
+          });
         },
         // How fine the models are drawn (Settings › Model detail), shared with the figures' view.
         modelDetail: async () => (await import('../../state/store')).useStore.getState().team.modelDetail,
@@ -118,6 +129,9 @@ function RoomDriver() {
       subscribeCatalogSelection(() => publishRoom()),
       useShareIndex.subscribe(() => publishRoom()),
       useLoadedRefs.subscribe(() => publishRoom()),
+      // Every row of large data looked at; laps loaded, and the car files they are drawn from.
+      useNeedsStamp.subscribe(() => publishRoom()),
+      useRaceStore.subscribe((s, p) => (s.laps !== p.laps || s.carPacks !== p.carPacks) && publishRoom()),
       useSessionStore.subscribe((s, p) => s.info?.dataset !== p.info?.dataset && publishRoom()),
       // Asked again when a member joins, lacks something, or the map changes.
       useLacks.subscribe(() => updateHostAsk()),
@@ -138,7 +152,7 @@ function RoomDriver() {
   useEffect(() => {
     if (!joined || role === 'host' || !role) return;
     const check = () => void checkMemberRoom();
-    const subs = [useRoom.subscribe(check), useStore.subscribe((s, p) => s.level !== p.level && check()), useLoadedRefs.subscribe(check)];
+    const subs = [useRoom.subscribe(check), useStore.subscribe((s, p) => s.level !== p.level && check()), useLoadedRefs.subscribe(check), useRaceStore.subscribe((s, p) => s.carPacks !== p.carPacks && check())];
     check();
     return () => {
       for (const u of subs) u();
@@ -277,7 +291,7 @@ function MemberAsk() {
         <ul className="session-room-list">
           {ask.map((o) => (
             <li key={o.manifest}>
-              {needLabel({ kind: o.kind === 'level' || o.kind === 'course' ? 'level' : o.kind, name: o.name, game: o.game, files: o.files })} · {sizeText(o.size)}
+              {needLabel({ kind: o.kind === 'level' || o.kind === 'course' ? 'level' : o.kind, name: o.kind === 'cars' ? (needs.find((n) => n.id === o.need)?.name ?? o.name) : o.name, game: o.game, files: o.files })} · {sizeText(o.size)}
               {o.confidential ? ` · ${t('session.share.confidential')}` : ''}
             </li>
           ))}

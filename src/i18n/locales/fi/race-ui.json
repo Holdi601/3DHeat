@@ -280,6 +280,7 @@
   "race.ui.shapes.none": "Ei autotiedostoa: katseluohjelman omat autot lajin ja aikakauden mukaan. Jokaisen auton omaa muotoa varten tee tiedosto kerran asennetusta pelistäsi komennolla:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Piirretty näin: {name}} sameModel {Piirretty näin: {name} (sama malli, vuosiltaan lähin)} sameMake {Piirretty näin: {name} (sama merkki, vuosiltaan lähin)} similar {Piirretty näin: {name} (lähin auto)} plain {Piirretty näin: {name}} other {Piirretty näin: yksipaikkainen kilpa-auto}}",
   "race.ui.shapes.sizeFromLaps": "Pyörien koko mitattu kierroksistasi",
+  "race.ui.shapes.notShared": "the host has not shared the {name}",
   "race.ui.shapes.body": "{body}, {era, select, classic {klassinen} retro {80- ja 90-luku} other {moderni}}",
   "race.ui.shapes.body.saloon": "sedan",
   "race.ui.shapes.body.coupe": "coupé",

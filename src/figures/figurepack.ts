@@ -47,6 +47,8 @@ export interface FigurePackIndex {
   version: 1;
   figures: Record<string, string>;
   units?: Record<string, string>;
+  /** Where a figure is read from, when not from this page's server (a pack a session's host shared: `session/sharedPacks.ts`). */
+  at?: Record<string, string>;
 }
 
 /** Where the dev and preview servers serve the pack's index (404 when there is none); a figure is at `/f/<name>?v=<tag>` under it. */
@@ -172,7 +174,9 @@ export function installFigurePackIndex<E extends Entry>(
 ): number {
   if (!index || index.version !== 1 || typeof index.figures !== 'object') return 0;
   const names = Object.keys(index.figures).filter((n) => typeof index.figures[n] === 'string');
-  for (const n of names) indexed.set(n, { tag: index.figures[n], at: `${FIGURE_PACK_ROUTE}/f/${encodeURIComponent(n)}` });
+  // What a unit is drawn as is worked out again (`kindOf`): its alias may name another figure now.
+  packIndexStamp++;
+  for (const n of names) indexed.set(n, { tag: index.figures[n], at: index.at?.[n] ?? `${FIGURE_PACK_ROUTE}/f/${encodeURIComponent(n)}` });
   return install(catalog, names, lazyBuilder, index.units, builders, aliases);
 }
 
@@ -545,6 +549,11 @@ export function loadPackFigures(names: Iterable<string>): Promise<void> {
   return Promise.all(waits).then(() => undefined);
 }
 
+/** Where a pack figure's data comes from ('' for a figure of no pack): another one after another pack was installed. */
+export function packFigureSource(name: string): string {
+  return source(name) ?? '';
+}
+
 /** Whether `name` is a figure of an installed index (a pack figure, built from its data once that is here). */
 export function packFigureIndexed(name: string): boolean {
   return indexed.has(name);
@@ -570,7 +579,7 @@ export function packFigureData(name: string): MeshFigureData | undefined {
   return dataOf(name);
 }
 
-/** Where a shared pack's unit model is made into its figure (`session/sharedPacks.ts`; the page and the pack worker each register it). */
+/** Where a shared pack's unit model is made into its figure, or a shared figure read (`session/sharedPacks.ts`; the page and the pack worker each register it). */
 let sharedFigure: ((at: string) => Promise<ArrayBuffer | Uint8Array | null>) | null = null;
 
 export function setSharedFigureSource(f: typeof sharedFigure): void {
@@ -630,7 +639,7 @@ function withSkinAt(m: MeshFigureData, at: string, tag: string): MeshFigureData 
 
 /** A pack figure's data, or why there is none (`PackFetchFailure`). */
 async function fetchPackFigure(at: string, tag: string): Promise<MeshFigureData | PackFetchFailure> {
-  if (at.startsWith('shared:')) {
+  if (/^shared(-figure)?:/.test(at)) {
     try {
       const bytes = sharedFigure ? await sharedFigure(at) : null;
       const m = bytes ? decodePackFigure(bytes) : null;

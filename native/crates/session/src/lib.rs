@@ -24,6 +24,7 @@ pub mod gateway;
 pub mod ipc;
 pub mod lan;
 pub mod limits;
+pub mod pieces;
 pub mod proxy;
 pub mod roles;
 pub mod server;

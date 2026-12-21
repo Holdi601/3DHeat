@@ -308,8 +308,23 @@ function load(names: string[]): Promise<void> {
   return Promise.all(waits).then(() => undefined);
 }
 
-/** Hands the pack worker the packs a session's host shared (`session/sharedPacks.ts`); false without a worker. */
+/** The packs a session's host shared, as last handed out. */
+let sessionPacks: import("./packWorker").PackInstall | null = null;
+const sessionFollowers = new Set<(msg: import("./packWorker").PackInstall) => void>();
+
+/**
+ * For a worker that builds figures of its own (the GPU tracks' models, the hit marks): `post` gets the shared packs
+ * now, if there are any, and again whenever more of them were installed on the page.
+ */
+export function followSessionPacks(post: (msg: import("./packWorker").PackInstall) => void): void {
+  sessionFollowers.add(post);
+  if (sessionPacks) post(sessionPacks);
+}
+
+/** Hands the workers the packs a session's host shared (`session/sharedPacks.ts`); false without a pack worker. */
 export function postSessionPacks(msg: import("./packWorker").PackInstall): boolean {
+  sessionPacks = msg;
+  for (const post of sessionFollowers) post(msg);
   if (!worker) return false;
   worker.postMessage(msg);
   // The builder's catalogue too; what it built before stands as built (as the page's own builds did).
@@ -368,6 +383,7 @@ export function installPackModels(): boolean {
     pending.clear();
     changed();
   };
+  if (sessionPacks) for (const w of [worker, builder]) w?.postMessage(sessionPacks);
   setPackTemplateSource({ get: adoptedTemplate, load });
   return true;
 }

@@ -1,6 +1,6 @@
 /**
- * Unit models in a session's share panel. The host: each model pack the
- * loaded data is drawn with, where it is, how many of its models the data
+ * Unit models, cars and figures in a session's share panel. The host: each pack
+ * the loaded data and laps are drawn with, where it is, how many of its models the data
  * needs and what sharing them sends (and how long members take to fetch
  * it), with a button for the needed ones (more after new data) and a list
  * to add any other of the pack's models. A member: which units are still
@@ -10,10 +10,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { int, t, useLang } from '../../i18n';
 import type { CatalogEntry, PackListing } from '../../session/assets';
-import { downloadSeconds, knownUnits, modelNeedsOf, packListingOf, unitsBytes, usePackListings } from '../../session/neededModels';
+import { carNeedsOf, downloadSeconds, knownUnits, modelNeedsOf, packListingOf, unitsBytes, useNeedsStamp, usePackListings } from '../../session/neededModels';
 import { gameName } from '../../data/pickIdentity';
 import { useMemberRoom, useRoom, type PackPlan } from '../../session/room';
 import { useSessionStore } from '../../session/store';
+import { useRaceStore } from '../../state/raceStore';
 import { useStore } from '../../state/store';
 import { sizeText } from './shareFlow';
 
@@ -31,6 +32,13 @@ export function timeText(bytes: number, mbit = UPLOAD_MBIT): string {
 
 /** The pack's folder under the levels folder, as the host knows it (never shown to members). */
 const folderOf = (path: string) => path.replace(/\/model-pack\.json$/i, '');
+
+/** What a pack is called in the list: a game's models, its cars, the figure pack. */
+function packTitle(pack: CatalogEntry): string {
+  const game = gameName(pack.game) ?? pack.game;
+  if (pack.kind === 'cars') return t('session.share.pack.titleCars', { game });
+  return pack.kind === 'figure-pack' ? t('session.share.pack.titleFigures', { name: pack.name }) : t('session.share.pack.title', { game });
+}
 
 /** A unit's name for the lists: its name, else its id. */
 const unitLabel = (u: PackListing['units'][number]) => (u.name && u.name.toLowerCase() !== u.id ? `${u.name} (${u.id})` : u.id);
@@ -92,17 +100,16 @@ export function PackChooser({ pack, base, busy, onShare }: { pack: CatalogEntry;
   );
 }
 
-/** The host: one model pack the loaded data is drawn with - where it is, what the data needs of it, what is shared. */
+/** The host: one pack the loaded data is drawn with - where it is, what the data needs of it, what is shared. */
 export function PackPlanRow({ plan, source, busy, onShare }: { plan: PackPlan; source: CatalogEntry | undefined; busy: boolean; onShare: (e: CatalogEntry) => void }) {
   useLang();
   const { listing, needed, shared, missing, pack } = plan;
-  const game = gameName(pack.game) ?? pack.game;
   const neededBytes = unitsBytes(listing, needed);
   const missingBytes = missing.length ? unitsBytes(listing, missing) - (shared?.length ? listing.base : 0) : 0;
   const sendBytes = source ? (source.total ?? source.size) : neededBytes;
   return (
     <li className="session-pack" data-testid="pack-plan">
-      <div className="session-name">{t('session.share.pack.title', { game })}</div>
+      <div className="session-name">{packTitle(pack)}</div>
       <p className="session-hint">{t('session.share.pack.where', { folder: folderOf(pack.path), n: int(listing.units.length), size: sizeText(listing.total) })}</p>
       {needed.length > 0 ? (
         <p className="session-hint" data-testid="pack-needed">
@@ -133,7 +140,7 @@ export function PackPlanRow({ plan, source, busy, onShare }: { plan: PackPlan; s
 
 type Why = 'host' | 'notShared' | 'notLoaded' | 'loading' | 'other';
 
-/** A member: the units still drawn as simple figures, grouped by why. */
+/** A member: the units and cars still drawn as simple figures, grouped by why. */
 export function MemberStandIns() {
   useLang();
   const dataset = useStore((s) => s.dataset);
@@ -142,12 +149,17 @@ export function MemberStandIns() {
   const progress = useMemberRoom((s) => s.progress);
   const role = useSessionStore((s) => s.role);
   const joined = useSessionStore((s) => s.state === 'joined');
+  const laps = useRaceStore((s) => s.laps);
+  const carPacks = useRaceStore((s) => s.carPacks);
+  useNeedsStamp((s) => s.n);
+  if (role === 'host' || !joined) return null;
   // Worked out again when the packs change (the memo keys on the model pack stamp).
-  const needs = dataset ? modelNeedsOf(dataset) : null;
-  if (role === 'host' || !joined || !needs || !needs.standIns.length) return null;
+  const units = dataset ? modelNeedsOf(dataset).standIns : [];
+  const cars = carNeedsOf(laps, carPacks).standIns;
+  if (!units.length && !cars.length) return null;
   const hostStands = new Set(doc.standIns ?? []);
-  const packNeeds = doc.needs.filter((n) => n.kind === 'model-pack');
-  const packWhy = (): Why => {
+  const packWhy = (kinds: string[]): Why => {
+    const packNeeds = doc.needs.filter((n) => kinds.includes(n.kind));
     if (!packNeeds.length) return 'notShared';
     for (const n of packNeeds) {
       const offer = doc.offers.find((o) => o.need === n.id);
@@ -159,16 +171,21 @@ export function MemberStandIns() {
     }
     return 'other';
   };
-  const why = packWhy();
   const groups = new Map<Why, string[]>();
-  for (const name of needs.standIns) {
-    const w: Why = hostStands.has(name) ? 'host' : why;
-    groups.set(w, [...(groups.get(w) ?? []), name]);
+  for (const [names, kinds] of [
+    [units, ['model-pack', 'figure-pack']],
+    [cars, ['cars']],
+  ] as const) {
+    const why = packWhy([...kinds]);
+    for (const name of names) {
+      const w: Why = hostStands.has(name) ? 'host' : why;
+      groups.set(w, [...(groups.get(w) ?? []), name]);
+    }
   }
   const order: Why[] = ['loading', 'notLoaded', 'notShared', 'other', 'host'];
   return (
     <section className="session-sec" data-testid="stand-ins">
-      <h3>{t('session.share.standIns.title', { n: needs.standIns.length })}</h3>
+      <h3>{t('session.share.standIns.title', { n: units.length + cars.length })}</h3>
       <ul className="session-note">
         {order
           .filter((w) => groups.has(w))
