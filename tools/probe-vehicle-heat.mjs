@@ -14,7 +14,8 @@
  * distances written.
  *
  * `--strict` fails (exit 1) when a count's frame p99 is over `--p99 <ms>` (default 25) or its max over
- * `--max <ms>` (default 100), or when a filter's answer takes longer than `--answer <ms>` (default 1500).
+ * `--max <ms>` (default 100), or when a filter's answer takes longer than `--answer <ms>` (default 1500); while the
+ * slider is dragged, when a frame takes over `--drag-max <ms>` (33) or the heat follows under `--heats` (10) times a second.
  * The app (`--target app`) is started hidden (`HEAT3D_HIDDEN_WINDOW`), its page served by the dev server it was
  * built for; hold the GPU lock (agent rules). Synthetic data only; the files go to `--out` (default the temp folder).
  */
@@ -38,8 +39,12 @@ const STRICT = process.argv.includes('--strict');
 const P99 = Number(arg('p99', '25'));
 const MAX = Number(arg('max', '100'));
 const ANSWER = Number(arg('answer', '1500'));
+const HEATS = Number(arg('heats', '10'));
+const DRAG_MAX = Number(arg('drag-max', '33'));
 const EXE = arg('exe', path.join(process.env.CARGO_TARGET_DIR ?? 'native/target', 'release', '3dheat-app.exe'));
 const PORT = Number(arg('cdp-port', '9341'));
+/** An error of a measured run stays here: the page finds no report address to send it to. */
+const NO_REPORTS = '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(OUT, { recursive: true });
 
@@ -129,7 +134,7 @@ async function openBrowser() {
   const { chromium } = await import('playwright');
   // Full Chromium (not the headless shell): the real GPU. `--enable-gpu` stops Dawn's D3D12 device here, so WebGPU goes without it.
   const gpu = TARGET === 'webgpu' ? ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist'] : ['--ignore-gpu-blocklist', '--enable-gpu'];
-  const browser = await chromium.launch({ channel: 'chromium', args: [...gpu, '--renderer-process-limit=2', '--num-raster-threads=2'] });
+  const browser = await chromium.launch({ channel: 'chromium', args: [...gpu, '--renderer-process-limit=2', '--num-raster-threads=2', NO_REPORTS] });
   const page = await browser.newPage({ viewport: { width: 1600, height: 950 } });
   await page.goto(`${URL}${URL.includes('?') ? '&' : '?'}backend=${TARGET}`, { waitUntil: 'domcontentloaded' });
   return { page, close: () => browser.close().catch(() => {}) };
@@ -160,7 +165,7 @@ async function openApp() {
   const app = spawn(EXE, [], {
     env: {
       ...process.env,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT} "${NO_REPORTS}"`,
       HEAT3D_HIDDEN_WINDOW: '1',
       HEAT3D_NO_UPDATE: '1',
       HEAT3D_DATA_DIR: path.join(data, 'data'),
@@ -392,7 +397,7 @@ try {
     await page.screenshot({ path: path.join(OUT, `${TARGET}-${n}.png`) }).catch(() => {});
     const r = { target: TARGET, hits: n, shown: info.hits, marks: info.marks, plates: info.plates, heat: info.heat, loadMs: load, frames: f, answerMs: answer, drag };
     results.push(r);
-    const ok = f.p99 <= P99 && f.max <= MAX && answer <= ANSWER && (!drag || (drag.p99 <= P99 && drag.max <= MAX && drag.steps >= 4 && drag.outside === 0));
+    const ok = f.p99 <= P99 && f.max <= MAX && answer <= ANSWER && (!drag || (drag.p99 <= P99 && drag.max <= DRAG_MAX && drag.heats >= HEATS * 4 && drag.outside === 0));
     verdict(!STRICT || ok, `${n} hits (${info.hits} on the vehicle, ${info.marks} marks, ${info.plates ? 'plates' : 'no plates'}${info.heat ? ', surface heat' : ''}): frames p50 ${f.p50.toFixed(1)} p99 ${f.p99.toFixed(1)} max ${f.max.toFixed(1)} ms over ${f.n}; filter answered in ${answer.toFixed(0)} ms; loaded in ${(load / 1000).toFixed(1)} s`);
     if (drag) console.log(`     distance slider dragged: frames p50 ${drag.p50.toFixed(1)} p99 ${drag.p99.toFixed(1)} max ${drag.max.toFixed(1)} ms over ${drag.n}; the view followed ${drag.steps} times, the heat ${drag.heats}; let go: ${drag.kept} of ${info.hits} hits, all shown after ${drag.settleMs.toFixed(0)} ms; ${drag.unknown} without a distance${drag.outside ? `; WRONG by ${drag.outside}` : ''}`);
   }

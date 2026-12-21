@@ -30,6 +30,7 @@ import { useSharedHits } from '../../vehicle/mass/sessionHits';
 import { HeatLegendView } from './HeatLegend';
 import { inKilometres } from './rangeMath';
 import { RangeSlider } from './RangeSlider';
+import { useSessionStore } from '../../session/store';
 import type { BinField, Grouping, HitFilter, PlateMetric, Range, RangeField } from '../../vehicle/mass/analyze';
 import type { Compare } from '../../vehicle/mass/hitWorker';
 import { EFFECTS, EFFECTS_IN_DATA, RESULTS, type Effect, type HitResult } from '../../vehicle/mass/types';
@@ -167,6 +168,7 @@ export function HitMassPanel({ engine }: { engine?: Engine | null }) {
   const flt = editedFilter(s);
   const scheme = useStore((x) => x.heat.scheme.positive);
   const shared = useSharedHits();
+  const hosting = useSessionStore((x) => x.role === 'host');
   const calibreItems = r?.calibres ?? [];
   const matchItems = f?.matches ?? [];
   const matchName = useMemo(() => (id: string) => f?.matchNames[id] ?? id, [f]);
@@ -420,7 +422,7 @@ export function HitMassPanel({ engine }: { engine?: Engine | null }) {
           )}
           <Check label={t('vhits.heat.marks')} title={t('vhits.heat.marksTitle')} checked={s.showMarks} onChange={(showMarks) => patchHits({ showMarks })} />
           {shared.loading && <div className="hint" data-vhits="shared">{t('vhits.heat.sharedLoading', { n: int(shared.loading.hits) })}</div>}
-          {!shared.loading && shared.pack && <div className="hint" data-vhits="shared">{t('vhits.heat.shared', { n: int(shared.pack.hits) })}</div>}
+          {!shared.loading && shared.pack && !hosting && <div className="hint" data-vhits="shared">{t('vhits.heat.shared', { n: int(shared.pack.hits) })}</div>}
           {shared.error && <div className="hint vehicle-warn">{t('vhits.heat.sharedError', { error: shared.error })}</div>}
         </Section>
 

@@ -33,6 +33,8 @@ const PORT = Number(arg('port', '5391'));
 const CDP = Number(arg('cdp-port', '9343'));
 const P99 = Number(arg('p99', '33'));
 const STRICT = process.argv.includes('--strict');
+/** An error of a measured run stays here: the page finds no report address to send it to. */
+const NO_REPORTS = '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const T0 = Date.now();
 const log = (s) => console.log(`[${((Date.now() - T0) / 1000).toFixed(0)} s] ${s}`);
@@ -74,7 +76,7 @@ rmSync(data, { recursive: true, force: true });
 const app = spawn(EXE, [], {
   env: {
     ...process.env,
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${CDP}`,
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${CDP} "${NO_REPORTS}"`,
     WEBVIEW2_USER_DATA_FOLDER: path.join(data, 'webview2'),
     HEAT3D_HIDDEN_WINDOW: '1',
     HEAT3D_NO_UPDATE: '1',
@@ -267,6 +269,7 @@ try {
 
   await load([MATCH]);
   await sleep(12_000);
+  log(`level: ${await page.evaluate(() => globalThis.__3dheat.useStore.getState().level?.name ?? 'none')}`);
   await measure('1 match playing, Match tab');
   if (STEPS.has('play') || STEPS.has('pause')) {
     await tab('vehicle');
@@ -297,7 +300,7 @@ try {
     if (!up) return null;
     await page.evaluate(() => globalThis.__heat3dSession.client.invite('viewer', 5, 3_600_000, 'probe'));
     const token = await (await page.waitForFunction(() => globalThis.__heat3dSession.store.getState().lastInvite?.token, null, { timeout: 20_000 })).jsonValue();
-    member = await chromium.launch({ channel: 'chromium', args: ['--ignore-gpu-blocklist', '--renderer-process-limit=2', '--num-raster-threads=2'] });
+    member = await chromium.launch({ channel: 'chromium', args: ['--ignore-gpu-blocklist', '--renderer-process-limit=2', '--num-raster-threads=2', NO_REPORTS] });
     const mp = await (await member.newContext({ viewport: { width: 1000, height: 700 }, ignoreHTTPSErrors: true })).newPage();
     // The app's server speaks HTTPS to everybody but its own window.
     const at = (await page.evaluate(() => globalThis.__heat3dSession.client.serverUrl())).replace(/^(http|ws):/, 'https:');

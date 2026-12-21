@@ -183,9 +183,21 @@ With two filter sets, each has its own ranges. In a session the ranges are share
 
 ## Speed
 
-Everything is counted in a worker; the page gets each plate's numbers, the marks and the charts, and draws the view's colours and marks in one frame and the panel in the next. `node tools/smoke-vehicle-hits.mjs` loads made-up matches through the panel, sets filters and a comparison, opens a mark's card and measures the frame times meanwhile (`VHITS_SET=<folder>` or `VHITS_LIST=<file>` for a local set of your own).
+Everything is counted in a worker; the page gets the painted surface, the marks, each plate's numbers and the charts. The surface goes to the GPU once and stays there: a frame only draws it, so the number of hits does not change the frame time. While a slider is held, the heat is worked out on a coarser surface (10,000 triangles) and sent in one piece, without the charts and plate numbers; letting go works out all of it.
 
-Measured on this project's test machine while other heavy jobs kept every core busy (real GPU, dev build):
+`node tools/probe-vehicle-heat.mjs --strict` measures it with made-up hits on one tank and fails when a frame, a filter's answer or a dragged slider is too slow. In the desktop app, on this project's test machine (RTX 5080, no game running, optimised build), page frame times over 8 s with the turntable turning:
+
+| Hits on the vehicle | Frames p50 / p99 / longest | A filter shown after | Distance slider dragged: frames | The heat follows |
+|---|---|---|---|---|
+| 1,330 | 16.7 / 17.5 / 26.1 ms | 41 ms | 16.7 / 20.3 / 20.4 ms | 15 times a second |
+| 10,000 | 16.7 / 18.3 / 25.0 ms | 38 ms | 16.7 / 20.2 / 20.5 ms | 15 times a second |
+| 100,000 | 16.7 / 17.9 / 23.1 ms | 87 ms | 16.7 / 19.7 / 21.1 ms | 15 times a second |
+
+`node tools/probe-vehicle-session.mjs` measures the tab as it is used, with matches of your own: one match playing underneath, paused, a session hosted with a member who joins and downloads, many matches loaded, a filter dragged in each. With 32 War Thunder matches loaded (8 million rows, 33,692 hits) and playing: 16.7 / 18.7 / 21.7 ms, dragged 16.6 / 20.9 / 22.4 ms.
+
+`node tools/smoke-vehicle-hits.mjs` loads made-up matches through the panel, sets filters and a comparison, opens a mark's card and measures the frame times meanwhile (`VHITS_SET=<folder>` or `VHITS_LIST=<file>` for a local set of your own).
+
+Loading, measured on this project's test machine while other heavy jobs kept every core busy (real GPU, dev build):
 
 | What | Result |
 |---|---|
