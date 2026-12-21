@@ -146,6 +146,7 @@ impl Manager {
         }
         let Ok(m) = self.manifest(pid) else { return set("failed", Some("the plugin went away".into())) };
         self.retire(&m);
+        self.settle_plugin(&m).await;
         if extract {
             if let Some(prog) = m.program_for(Cap::Maps, &self.installed_v()).map(str::to_owned) {
                 let manual = m.capabilities.maps.as_ref().is_some_and(|c| c.manual);
@@ -230,6 +231,7 @@ impl Manager {
     pub fn plugins_state(&self) -> Value {
         let env = self.env();
         let state = self.state();
+        let given = self.settings().games;
         let by_id = |id: &str| state["extractors"].as_array().and_then(|a| a.iter().find(|x| x["id"] == id)).cloned().unwrap_or(Value::Null);
         let mut list: Vec<(u8, String, Value)> = Vec::new();
         for m in self.manifests() {
@@ -297,7 +299,7 @@ impl Manager {
                 Some(json!({ "program": p, "manual": c.manual, "known": known, "entries": entries, "extract": x["extract"] }))
             };
             let (catalogue, models) = (content(Cap::Catalogue), content(Cap::Models));
-            let detected = env.detect(&m.detect);
+            let detected = env.detect(&m.id, &m.detect);
             let folders: Vec<Value> = env.replay_folders(&m).into_iter().map(|(g, f, p)| json!({ "game": g, "format": f, "path": p })).collect();
             let version = m.programs.iter().filter(|p| needed.contains(&p.id)).find_map(|p| self.installed(&p.id));
             let job = self.inner.lock().unwrap().plugin_jobs.get(&m.id).cloned();
@@ -312,6 +314,7 @@ impl Manager {
                 "id": m.id, "name": m.name, "kind": m.kind, "what": m.what, "games": m.games, "platforms": m.platforms,
                 "available": available, "caps": m.caps(), "main": m.main().id, "icon": icon,
                 "detected": detected, "replayFolders": folders,
+                "givenFolders": given.iter().filter(|g| g.plugin == m.id).map(|g| &g.path).collect::<Vec<_>>(),
                 "installed": installed, "partial": own_installed && !missing.is_empty(), "version": version,
                 "programs": programs, "needed": needed, "missing": missing, "updates": updates, "retired": retired,
                 "maps": maps, "catalogue": catalogue, "models": models, "setup": job, "newContent": m.new_content, "requirements": m.requirements,

@@ -35,6 +35,9 @@
 //! - `POST /plugins/install/{plugin}[?extract=1][&only=<id>@<v>,...]` installs what the plugin needs
 //!   (with `only`, exactly the updates the user confirmed), then extracts its new maps (202).
 //! - `POST /plugins/setup` with `{"plugins":[...],"extract":true}`: the welcome's one click (202).
+//! - `POST /plugins/folder` with `{"path","plugin"?}`: the games in a folder the user chose (`folders.rs`), as
+//!   `{"added":[{"plugin","game","name","path","checked"}]}`, or 422 `{"error","code"}` where it holds none that can be read.
+//!   `POST /plugins/folder/forget/{plugin}` looks in the usual places again.
 //! - `POST /plugins/remove/{plugin}`, `POST /plugins/welcome?done=0|1`, `GET /plugins/icon/{plugin}`.
 
 use std::net::SocketAddr;
@@ -283,6 +286,28 @@ async fn plugin_remove(State(m): State<M>, Path(pid): Path<String>) -> Response 
 }
 
 #[derive(serde::Deserialize)]
+struct GameFolder {
+    path: String,
+    /// The plugin whose game it should hold; none: whatever is in it.
+    #[serde(default)]
+    plugin: Option<String>,
+}
+
+async fn game_folder(State(m): State<M>, Json(b): Json<GameFolder>) -> Response {
+    match m.add_game_folder(&b.path, b.plugin.as_deref()).await {
+        Ok(added) => Json(json!({ "added": added })).into_response(),
+        Err(e) => (StatusCode::UNPROCESSABLE_ENTITY, Json(json!({ "error": e.words(), "code": e.code() }))).into_response(),
+    }
+}
+
+async fn game_folder_forget(State(m): State<M>, Path(pid): Path<String>) -> Response {
+    match m.forget_game_folders(&pid) {
+        Ok(()) => Json(m.plugins_state()).into_response(),
+        Err(e) => refused(StatusCode::CONFLICT, e),
+    }
+}
+
+#[derive(serde::Deserialize)]
 struct Done {
     done: Option<String>,
 }
@@ -383,6 +408,8 @@ pub fn router(manager: Option<Arc<Manager>>, auth: Auth) -> Router {
             .route("/plugins/install/{pid}", post(plugin_install))
             .route("/plugins/setup", post(plugin_setup).layer(axum::extract::DefaultBodyLimit::max(64 << 10)))
             .route("/plugins/remove/{pid}", post(plugin_remove))
+            .route("/plugins/folder", post(game_folder).layer(axum::extract::DefaultBodyLimit::max(16 << 10)))
+            .route("/plugins/folder/forget/{pid}", post(game_folder_forget))
             .route("/plugins/welcome", post(plugin_welcome))
             .route("/plugins/icon/{pid}", get(plugin_icon))
             .route("/content", get(content))

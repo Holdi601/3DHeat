@@ -54,10 +54,19 @@ pub struct Env {
     pub data: Option<PathBuf>,
     /// Every Steam library (the folder holding `steamapps`).
     pub steam: Vec<PathBuf>,
+    /// The folders the user showed a plugin's games in (its id, the folder): looked at before the usual places.
+    pub given: Vec<(String, PathBuf)>,
 }
 
 fn var(k: &str) -> Option<PathBuf> {
     std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from)
+}
+
+/// The game folders the user chose, as the manager keeps them (`<data>/extractors/manager.json`, `games`).
+fn given_folders(data: &Path) -> Vec<(String, PathBuf)> {
+    let text = std::fs::read_to_string(data.join("extractors").join("manager.json")).unwrap_or_default();
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+    v["games"].as_array().into_iter().flatten().filter_map(|g| Some((g["plugin"].as_str()?.to_owned(), PathBuf::from(g["path"].as_str()?)))).collect()
 }
 
 /// The Steam libraries `libraryfolders.vdf` of these Steam installs names, and the installs.
@@ -117,6 +126,7 @@ impl Env {
             }
         }
         e.steam = steam_libraries(&steam_installs);
+        e.given = data.map(given_folders).unwrap_or_default();
         e
     }
 
@@ -149,7 +159,10 @@ impl Env {
         };
         let starts: Vec<PathBuf> = if let Some(inner) = head.strip_prefix('{').and_then(|h| h.strip_suffix('}')) {
             if let Some(folder) = inner.strip_prefix("steam:") {
-                self.steam.iter().map(|l| l.join("steamapps").join("common").join(folder)).collect()
+                // A game shown by hand is where its Steam folder would be.
+                let by_hand = |pid: &str| crate::built_in().iter().any(|m| m.id == pid && m.detect.steam.iter().any(|s| s == folder));
+                let given = self.given.iter().filter(|(pid, _)| by_hand(pid)).map(|(_, p)| p.clone());
+                given.chain(self.steam.iter().map(|l| l.join("steamapps").join("common").join(folder))).collect()
             } else {
                 self.named(inner).map(|p| vec![p.to_path_buf()]).unwrap_or_default()
             }
@@ -184,8 +197,11 @@ impl Env {
         out
     }
 
-    /// Where the game of `d` is on this machine: the first Steam folder or path that is there.
-    pub fn detect(&self, d: &Detect) -> Option<PathBuf> {
+    /// Where the game of plugin `id` is on this machine: the folder the user chose, else the first Steam folder or path that is there.
+    pub fn detect(&self, id: &str, d: &Detect) -> Option<PathBuf> {
+        if let Some((_, p)) = self.given.iter().find(|(pid, p)| pid == id && p.is_dir()) {
+            return Some(p.clone());
+        }
         for name in &d.steam {
             for lib in &self.steam {
                 let p = lib.join("steamapps").join("common").join(name);
@@ -214,7 +230,7 @@ impl Env {
 }
 
 /// `*` and `?` against a name, ignoring case.
-fn wild(pat: &str, name: &str) -> bool {
+pub(crate) fn wild(pat: &str, name: &str) -> bool {
     let (p, n): (Vec<char>, Vec<char>) = (pat.to_lowercase().chars().collect(), name.to_lowercase().chars().collect());
     let (mut i, mut j, mut star, mut mark) = (0usize, 0usize, None::<usize>, 0usize);
     while j < n.len() {
@@ -260,11 +276,29 @@ mod tests {
         assert!(env.expand(&Place::On { path: "{systemdrive}/Games".into(), os: vec!["linux".into()] }).is_empty());
         let all = crate::built_in();
         let wtm = all.iter().find(|m| m.id == "warthunder").unwrap();
-        assert!(env.detect(&wtm.detect).is_some());
+        assert!(env.detect("warthunder", &wtm.detect).is_some());
         assert_eq!(env.replay_folders(wtm).len(), 1);
         let wotm = all.iter().find(|m| m.id == "wot").unwrap();
         assert_eq!(env.replay_folders(wotm)[0].1, "wotreplay");
-        assert!(env.detect(&all.iter().find(|m| m.id == "dcs").unwrap().detect).is_none());
+        assert!(env.detect("dcs", &all.iter().find(|m| m.id == "dcs").unwrap().detect).is_none());
+    }
+
+    #[test]
+    fn a_folder_the_user_chose_comes_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("lib/steamapps/common/War Thunder/Replays")).unwrap();
+        std::fs::create_dir_all(root.join("mine/WT/Replays")).unwrap();
+        std::fs::create_dir_all(root.join("extractors")).unwrap();
+        let mine = root.join("mine/WT");
+        let text = serde_json::json!({ "games": [{ "plugin": "warthunder", "game": "warthunder", "path": mine }, { "plugin": "dcs", "game": "dcs", "path": root.join("gone") }] });
+        std::fs::write(root.join("extractors/manager.json"), text.to_string()).unwrap();
+        let env = Env { os: "windows", steam: vec![root.join("lib")], given: given_folders(root), ..Default::default() };
+        let all = crate::built_in();
+        let of = |id: &str| all.iter().find(|m| m.id == id).unwrap();
+        assert_eq!(env.detect("warthunder", &of("warthunder").detect), Some(mine.clone()));
+        assert_eq!(env.replay_folders(of("warthunder"))[0].2, mine.join("Replays"), "its replays are found there too");
+        assert_eq!(env.detect("dcs", &of("dcs").detect), None, "a folder that went away is no game");
     }
 
     #[test]

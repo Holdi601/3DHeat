@@ -323,3 +323,71 @@ async fn a_plugin_installed_and_extracted_in_one_click() {
     assert!(m.install_plugin("nope", None, false).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// "Add a game folder...": only a folder the game's own extractor finds the game in is used, and
+/// it is taken back when it goes away or is forgotten.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_game_folder_is_used_once_its_extractor_finds_the_game_there() {
+    let program = fake::fake_exe();
+    let dir = std::env::temp_dir().join(format!("heat3d-extractors-folder-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let releases: fake::Shared = Arc::new(Mutex::new(Default::default()));
+    releases.lock().unwrap().by_repo.insert("Holdi601/Fake-heat3d-a".into(), fake::release("heat3d-a", "1.0.0", &program));
+    let addr = fake::serve(releases.clone()).await;
+    let m = manager(format!("http://{addr}"), &dir);
+    m.set_tool_settings(dir.join("settings"));
+    let mut a = fake::plugin("a", "Game A", "heat3d-a", "{data}/nowhere");
+    a.detect.processes = vec!["GameA.exe".into()];
+    let mut b = fake::plugin("b", "Game B", "heat3d-b", "{data}/nowhere");
+    b.detect.processes = vec!["GameB.exe".into()];
+    m.set_manifests(vec![a, b]);
+    let set = dir.join("settings").join("heat3d-a.json");
+    let chosen = || std::fs::read_to_string(&set).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).map(|v| v["games"]["fakegame"].clone());
+
+    // The program is there, the game's files are not (a leftover of an old install).
+    let (left, good) = (dir.join("old").join("a"), dir.join("odd place").join("my games").join("a"));
+    for d in [&left, &good] {
+        std::fs::create_dir_all(d.join("bin")).unwrap();
+        std::fs::write(d.join("bin").join("GameA.exe"), b"").unwrap();
+    }
+    std::fs::write(good.join("game.dat"), b"").unwrap();
+    std::fs::create_dir_all(dir.join("empty")).unwrap();
+    let s = |p: &Path| p.to_string_lossy().into_owned();
+
+    let code = |r: Result<Vec<serde_json::Value>, heat3d_extractors::folders::Refused>| r.unwrap_err().code();
+    assert_eq!(code(m.add_game_folder("nowhere/at/all", None).await), "noFolder");
+    assert_eq!(code(m.add_game_folder(&s(&dir.join("empty")), None).await), "noGame");
+    assert_eq!(code(m.add_game_folder(&s(&good), Some("b")).await), "otherGame");
+
+    // Before its extractor is installed the program has to do; the extractor is asked once it is.
+    let r = m.add_game_folder(&s(&good), None).await.unwrap();
+    assert_eq!((r[0]["plugin"].as_str(), r[0]["checked"].as_bool()), (Some("a"), Some(false)));
+    assert_eq!(m.plugins_state()["plugins"][0]["detected"], s(&good));
+    assert_eq!(chosen(), None);
+    m.install_plugin("a", None, false).unwrap();
+    until("the plugin set up", || m.plugins_state()["plugins"][0]["setup"]["phase"] == "done").await;
+    assert_eq!(chosen(), Some(s(&good).into()), "its extractor was shown the folder");
+    assert!(m.check("heat3d-a").await.checks.iter().any(|c| c.id == "game:fakegame" && c.ok));
+
+    // Installed: a folder it finds no game in is refused, and the one before stays.
+    assert_eq!(code(m.add_game_folder(&s(&left), Some("a")).await), "notInstall");
+    assert_eq!(chosen(), Some(s(&good).into()));
+    assert_eq!(m.plugins_state()["plugins"][0]["givenFolders"], serde_json::json!([s(&good)]));
+    // Pointed at the folder above it: the game's own folder is what is kept.
+    let above = dir.join("odd place").join("my games");
+    assert_eq!(m.add_game_folder(&s(&above), None).await.unwrap()[0]["path"], s(&good));
+
+    // The folder goes away (an unplugged drive): the usual places again; and back once it is there.
+    let away = dir.join("away");
+    std::fs::rename(dir.join("odd place"), &away).unwrap();
+    m.check("heat3d-a").await;
+    assert_eq!(chosen(), Some(serde_json::Value::Null));
+    std::fs::rename(&away, dir.join("odd place")).unwrap();
+    m.check("heat3d-a").await;
+    assert_eq!(chosen(), Some(s(&good).into()));
+
+    m.forget_game_folders("a").unwrap();
+    assert_eq!(chosen(), Some(serde_json::Value::Null));
+    assert!(m.plugins_state()["plugins"][0]["detected"].is_null());
+    let _ = std::fs::remove_dir_all(&dir);
+}

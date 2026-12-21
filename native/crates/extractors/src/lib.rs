@@ -5,8 +5,9 @@
 //! of their code: it finds their releases (only the repositories of the index
 //! built in, `index::SHIPPED`), downloads and verifies an archive, unpacks it
 //! into the user's own app data folder, and starts the program there as a
-//! process of its own (`HEAT3D_MANAGED=1`, `HEAT3D_LEVELS`). Nothing about the
-//! user's games or folders is kept: what is installed is read from the folders.
+//! process of its own (`HEAT3D_MANAGED=1`, `HEAT3D_LEVELS`). Of the
+//! user's games only a folder they chose by hand is kept (`folders`), on this
+//! computer; what is installed is read from the folders.
 //!
 //! `route` serves it to the viewer's Extractors panel, to the owner of the
 //! machine only.
@@ -16,6 +17,7 @@
 
 pub mod content_watch;
 mod cut_off;
+pub mod folders;
 pub mod leash;
 mod level_files;
 pub mod index;

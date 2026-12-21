@@ -1,7 +1,9 @@
 /** "Your games" in the docks: every state of a game in words with its next step, the order, the fold, the single maps. */
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => vi.stubGlobal('location', { search: '?layout=docks' }));
 
@@ -9,6 +11,7 @@ import type { CatalogItem } from '../data/catalogIndex';
 import type { MapGame } from '../extractors/manager';
 import { foldLines, gameLine, LINES, mapLines, mapsHeld, orderLines, withNews } from './gameLine';
 import { GameLines, getInTurn, stateWords } from './GameLines';
+import { FolderOf, takeFolder, whyNot } from './GameFolder';
 import { useGames } from './gamesStore';
 import type { Plugin, PluginsState } from './plugins';
 
@@ -149,5 +152,44 @@ describe('single maps', () => {
     const lines = mapLines([{ game: 'tank', label: '', found: true, build: null, maps, counts: counts({ current: 3 }) }], [item('tank', 'mill', 5), item('other', 'farm', 7), item('tank', 'hill_old', 9)]);
     expect(lines.map((l) => l.path)).toEqual(['tank/mill.glb', null, null]);
     expect(lines[0].bytes).toBe(5);
+  });
+});
+
+describe('a game folder shown by hand', () => {
+  beforeEach(() => {
+    vi.stubGlobal('window', globalThis);
+    // The tests above put their own reload in.
+    useGames.setState(useGames.getInitialState(), true);
+  });
+  const answer = (status: number, body: unknown) => ({ ok: status < 400, status, json: async () => body }) as Response;
+
+  it('is sent to the manager for the game asked for, and the maps are looked up anew', async () => {
+    const asked: [string, unknown][] = [];
+    const now = state([game({ id: 'tank', givenFolders: ['D:/odd/Tank'], detected: 'D:/odd/Tank' }, { new: 2 })]);
+    vi.stubGlobal('fetch', async (url: string, o: RequestInit) => {
+      asked.push([url, o.body ? JSON.parse(o.body as string) : null]);
+      return answer(200, url.endsWith('/plugins') ? now : { added: [{ plugin: 'tank', name: 'Tank game', path: 'D:/odd/Tank' }] });
+    });
+    useGames.setState({ route: { base: '', headers: {} } as never });
+    expect(await takeFolder('D:/odd', { id: 'tank', name: 'Tank game' })).toBe(true);
+    expect(asked[0]).toEqual(['/plugins/folder', { path: 'D:/odd', plugin: 'tank' }]);
+    expect(asked.map((a) => a[0])).toContain('/status/x-maps?fresh=1');
+    const html = renderToStaticMarkup(<FolderOf p={now.plugins[0]} />);
+    expect(html).toContain('In the folder you chose: D:/odd/Tank');
+    expect(html).toContain('Find it by itself again');
+    expect(renderToStaticMarkup(<FolderOf p={game({})} />)).not.toContain('by itself again');
+  });
+
+  it('is refused in words that say why', async () => {
+    const of = { id: 'tank', name: 'Tank game' };
+    vi.stubGlobal('fetch', async () => answer(422, { error: 'no', code: 'otherGame' }));
+    useGames.setState({ route: { base: '', headers: {} } as never });
+    expect(await takeFolder('D:/x', of)).toBe(false);
+    expect(whyNot({ code: 'otherGame' }, of)).toBe('Tank game is not in this folder.');
+    const native = readFileSync(join(__dirname, '../../native/crates/extractors/src/folders.rs'), 'utf8');
+    const codes = [...native.matchAll(/Refused::\w+ => "(\w+)",/g)].map((m) => m[1]);
+    expect(codes).toHaveLength(6);
+    for (const code of codes) expect(whyNot({ code }, of), code).not.toMatch(/^games\.|object/);
+    expect(whyNot(new Error('something else'), of)).toBe('something else');
   });
 });

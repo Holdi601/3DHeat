@@ -97,6 +97,8 @@ export interface Plugin {
   icon: boolean;
   /** Where the game is on this computer, if it is. */
   detected: string | null;
+  /** The folders of its games the user showed it (`GameFolder.tsx`); none from an older manager. */
+  givenFolders?: string[];
   replayFolders: { game: string; format: string; path: string }[];
   installed: boolean;
   partial: boolean;

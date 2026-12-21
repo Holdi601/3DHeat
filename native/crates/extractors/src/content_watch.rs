@@ -866,8 +866,8 @@ async fn ask_tool(m: &Arc<Manager>, t: &Tool, auto: bool, yields: bool) -> ToolR
     if installs.is_empty() {
         // The program's check names no folder: the plugin's manifest may still find the game.
         if let Some(p) = &t.plugin {
-            let (d, env) = (p.detect.clone(), m.env());
-            if let Some(found) = tokio::task::spawn_blocking(move || env.detect(&d)).await.ok().flatten() {
+            let (g, d, env) = (p.game.clone(), p.detect.clone(), m.env());
+            if let Some(found) = tokio::task::spawn_blocking(move || env.detect(&g, &d)).await.ok().flatten() {
                 installs.push((p.game.clone(), found));
             }
         }

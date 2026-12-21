@@ -231,6 +231,10 @@ export async function ask(route: Route, method: 'GET' | 'POST', path: string, js
   const body = json === undefined ? undefined : JSON.stringify(json);
   const r = await fetch(route.base + path, { method, headers, body, cache: 'no-store' });
   const answer: unknown = await r.json().catch(() => null);
-  if (!r.ok) throw new Error((answer as { error?: string } | null)?.error ?? `${r.status}`);
+  if (!r.ok) {
+    const said = answer as { error?: string; code?: string } | null;
+    // `code`: the reason as a word the page says in its own language, where the manager gives one.
+    throw Object.assign(new Error(said?.error ?? `${r.status}`), { code: said?.code });
+  }
   return answer;
 }

@@ -17,6 +17,7 @@ import { Icon } from '../ui/shell/Icon';
 import { confirmDialog, toast } from '../ui/shell/kit';
 import { failedLine, foldLines, gameLine, mapLines, mapsHeld, orderLines, withNews, type MapLineOf } from './gameLine';
 import { Card, contentWords, getContent, UpdateDialog } from './GamesPage';
+import { chooseFolder, FolderDialog, FolderOf } from './GameFolder';
 import { useGames } from './gamesStore';
 import { pluginProgress, pluginStatus, type Plugin, type PluginsState } from './plugins';
 
@@ -112,6 +113,11 @@ export function GameSide({ words, setWords }: { words: string; setWords: (w: str
         <Icon name="search" size={15} />
         {looking ? t('games.lookingUpdates') : t('games.lookAgain')}
       </button>
+      <button type="button" className="game-look" title={t('games.folder.about')} data-usage="games:folder" data-testid="games-add-folder" onClick={() => void chooseFolder()}>
+        <Icon name="folder" size={15} />
+        {t('games.folder.add')}
+      </button>
+      <FolderDialog />
     </>
   );
 }
@@ -186,7 +192,7 @@ export async function nextStep(p: Plugin): Promise<void> {
       for (const x of [p.maps, p.models, p.catalogue]) if (x?.extract?.running) await act(`/cancel/${encodeURIComponent(x.program)}`);
       return;
     case 'where':
-      await act(`/run/${encodeURIComponent(p.main)}`);
+      await chooseFolder(p);
       return;
     case 'check':
       await act(`/status/${maps}?fresh=1`);
@@ -299,6 +305,7 @@ function Line({ p, state, open, onOpen }: { p: Plugin; state: PluginsState; open
       {asking && <UpdateDialog p={p} onClose={() => setAsking(false)} />}
       {open && (
         <div className="game-open">
+          <FolderOf p={p} />
           <Maps p={p} />
           <Card p={p} state={state} inside />
         </div>

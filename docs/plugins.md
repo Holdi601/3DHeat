@@ -73,7 +73,7 @@ A 3DHeat plugin is one program that does everything 3DHeat can do for one game, 
 | `replays` | Per replay format: `game`, `format` (the Library's name: `wrpl`, `dem`, `rec`, `ue-replay`, ...), file `patterns`, the `folders` the game writes them to, and the `converter`: the `names` its converted matches carry, its `output` (`parquet`, `3dheat`), and `currentFrom`. With `currentFrom`, matches converted by that version or later are kept; without it, any match converted by an older version than the one installed is converted again. |
 | `newContent` | How new maps or content are looked for in the background: the verb (`checkNew`, or `status` for a program from before it), how often, only while the game is closed, and which map states may be extracted without asking (`new`), where the user turned that on. 3DHeat's background check asks `check-new` straight away when the main program has a `checkNew` verb or `newContent.verb` is `checkNew`; otherwise it reads the program's `--help`, and falls back to `status`. Where the program's own `--check --json` names no game folder, `detect` finds the game, so a running or updating game is still left alone. |
 | `requirements` | What the program needs. Its `--check --json` reports each one by `id`; `auto: true` means the program sees to it itself. |
-| `detect` | How 3DHeat knows the game is on this computer before anything is installed: folder names under `steamapps/common` of every Steam library, other `paths`, and the game's `processes`. |
+| `detect` | How 3DHeat knows the game is on this computer before anything is installed: folder names under `steamapps/common` of every Steam library, other `paths`, and the game's `processes`: in a plugin of several games one program per game, in the order of `games` (a folder the user points at is known by them, see [A game in an unusual place](#a-game-in-an-unusual-place)). |
 
 ### Verbs
 
@@ -93,6 +93,17 @@ Each verb is the list of arguments after the program, with these placeholders: `
 ### Places
 
 Folders in `replays[].folders` and `detect.paths` use forward slashes and these placeholders: `{home}`, `{documents}`, `{localappdata}`, `{appdata}`, `{programdata}`, `{programfiles}`, `{programfilesx86}`, `{systemdrive}`, `{xdgdata}`, `{data}` (3DHeat's own data folder), and `{steam:<folder>}`, which means that folder under `steamapps/common` in every Steam library. One path segment may hold `*` or `?` (`{systemdrive}/Games/World_of_Tanks*/replays`). `..` is never allowed. A place that only applies to some systems is written as `{ "path": "...", "os": ["linux"] }`. A place with a placeholder this system has no value for (for example `{programfiles}` on Linux) is skipped.
+
+## A game in an unusual place
+
+A game that is in no Steam library and in none of `detect.paths` can be shown by hand: in the new layout, **Your games** has **Add a game folder…** under the list, and every game's unfolded line says where it was found, with **Choose another folder…**. 3DHeat works out which games are in the folder, so there is nothing else to pick, and a folder of several games gives all of them.
+
+A folder is only used if the game really is in it:
+
+1. One of the game's own programs (`detect.processes`) has to be in the folder, up to seven folders down. A folder that only has the right name is refused.
+2. If the game's extractor is installed, it is asked (`--check --json`) whether it finds the game there: the check `game:<key>` has to be ok and name that folder. If not, the folder used before stays. If it is not installed yet, it is asked right after its installation.
+
+The folder is kept on this computer only: in `manager.json` (`games`), and for the extractor in its own settings file `extractors/settings/<id>.json` as `{"games": {"<key>": "<folder>"}}`, the same setting its window writes. Replays are then looked for in that folder too. If the folder goes away (an unplugged drive), the usual places count again until it is back; **Find it by itself again** forgets it. Nothing in the folder is changed. Network folders need a drive letter.
 
 ## Joining two programs into one
 

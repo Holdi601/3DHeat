@@ -1,7 +1,8 @@
 //! The manager's own settings, in `<data>/extractors/manager.json`: whether
 //! updates are installed without asking, the versions the user chose to
 //! skip, whether the first-start welcome was seen, and whether new content is
-//! extracted without asking (`content_watch`). Nothing else, and nothing of it
+//! extracted without asking (`content_watch`), and the game folders they chose
+//! by hand (`folders`). Nothing else, and nothing of it
 //! goes into a session or shared file.
 
 use std::collections::BTreeMap;
@@ -9,6 +10,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::folders::GivenGame;
 use crate::version;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -28,6 +30,9 @@ pub struct Settings {
     /// replace one waits for the user's click.
     #[serde(default = "on")]
     pub auto_extract_new: bool,
+    /// The games the user showed the folder of (`folders`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub games: Vec<GivenGame>,
 }
 
 fn on() -> bool {
@@ -36,7 +41,7 @@ fn on() -> bool {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { auto_update: false, skip: BTreeMap::new(), welcomed: false, auto_extract_new: true }
+        Settings { auto_update: false, skip: BTreeMap::new(), welcomed: false, auto_extract_new: true, games: vec![] }
     }
 }
 

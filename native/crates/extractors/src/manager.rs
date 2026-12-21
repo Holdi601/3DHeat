@@ -231,6 +231,8 @@ pub struct Manager {
     pub(crate) watch: crate::content_watch::Watch,
     /// The levels folder the user picked in the app (`set_levels`), in place of `cfg.levels`.
     levels: std::sync::RwLock<Option<PathBuf>>,
+    /// The extractors' own settings folder where it is not the user's (`set_tool_settings`).
+    pub(crate) tool_settings: std::sync::RwLock<Option<PathBuf>>,
 }
 
 fn clip(s: &str, n: usize) -> String {
@@ -285,7 +287,7 @@ impl Manager {
             .map_err(|e| format!("no HTTPS client: {e}"))?;
         let settings = Settings::load(&cfg.data.join("extractors").join("manager.json"));
         let watch = crate::content_watch::Watch::load(&cfg.data.join("extractors"));
-        Ok(Manager { cfg, http, inner: Mutex::new(Inner { settings, ..Default::default() }), watch, levels: Default::default() })
+        Ok(Manager { cfg, http, inner: Mutex::new(Inner { settings, ..Default::default() }), watch, levels: Default::default(), tool_settings: Default::default() })
     }
 
     /// This process's manager, made on first use; `None` where it cannot work (no data folder, no build for this platform).
@@ -730,6 +732,7 @@ impl Manager {
     pub(crate) fn command_as(&self, id: &str, low: bool) -> Result<(PathBuf, std::process::Command), String> {
         let e = self.entry(id)?;
         let v = self.installed(id).ok_or("not installed")?;
+        self.settle_folders(id);
         let exe = self.exe(e, &v);
         let levels = self.levels();
         let _ = std::fs::create_dir_all(&levels);

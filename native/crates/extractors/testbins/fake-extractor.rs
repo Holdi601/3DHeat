@@ -61,7 +61,13 @@ fn maps(levels: &Path, version: &str) -> Vec<(String, &'static str, Option<Strin
     out
 }
 
+/// A folder chosen for it (`<levels>/../settings/<id>.json`, as the kit's `games`) counts where it holds `game.dat`.
 fn game_dir(levels: &Path) -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let own = levels.parent()?.join("settings").join(exe.with_extension("json").file_name()?);
+    if let Some(p) = std::fs::read_to_string(own).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v["games"]["fakegame"].as_str().map(PathBuf::from)) {
+        return p.join("game.dat").is_file().then_some(p);
+    }
     let d = levels.parent()?.join("fake-game");
     d.is_dir().then_some(d)
 }

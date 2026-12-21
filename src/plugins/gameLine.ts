@@ -8,7 +8,7 @@ import type { CatalogItem } from '../data/catalogIndex';
 import { mapCounts, type MapGame, type MapState } from '../extractors/manager';
 import { contentAction, pluginError, pluginStatus, type Plugin } from './plugins';
 
-/** What the button does; `where` is the tool's own window, where a game is shown to it by hand. */
+/** What the button does; `where` asks for the folder the game is in (GameFolder.tsx). */
 export type Step = 'add' | 'finish' | 'retry' | 'update' | 'newMaps' | 'changedMaps' | 'models' | 'catalogue' | 'cancel' | 'check' | 'where' | null;
 
 /** In the list: something to do, something running, all there, not on this computer. */
