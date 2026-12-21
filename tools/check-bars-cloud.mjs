@@ -32,7 +32,7 @@
  *     --shots          write pictures
  *
  * Exit 0: every part passed; 1: a part failed (printed with its numbers); 2: the run could not judge (nothing drawn,
- * no picture read back, the app did not start). Frame times are judged on a GPU only (`--software` reports them).
+ * no picture read back, the app did not start). Frame times are measured on a GPU only (`--software` skips them, and the size part does not judge its frames there).
  *
  * Synthetic data only. The app's run belongs in the release gate beside `check-figure-flicker.mjs`.
  */
@@ -826,6 +826,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const s = await r.page.evaluate(setup);
     console.log(`${TARGET} (${loaded.backend}, ${loaded.gpu}), ${loaded.rows} rows, data ${Math.round(s.span)} units across`);
     for (const name of PARTS) {
+      // Software rendering: frame times say nothing about a GPU, and an orbit of a million rows can outlast the renderer.
+      if (name === 'perf' && SOFTWARE) {
+        console.log('  ok   perf: software rendering, frame times not measured');
+        continue;
+      }
       const res = await r.page.evaluate(part, [name, STYLES]).catch((e) => ({ error: String(e?.message ?? e).slice(0, 400) }));
       if (name === 'size' && !res.error) res.key = await keyStep(r.page).catch((e) => ({ error: String(e?.message ?? e).slice(0, 400) }));
       results[name] = res;
