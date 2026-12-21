@@ -41,7 +41,12 @@ fn vsEvent(@builtin(vertex_index) vid : u32, @location(0) eo : vec4<f32>, @locat
   let size = u.lod.y;
   let scope = u.ev.z;
   // Another match's than the one shown (-1: all are).
-  if (scope > -0.5 && abs(ek.z - scope) > 0.5) { return NONE; }
+  let whose = floor(scope);
+  if (whose > -0.5 && abs(ek.z - whose) > 0.5) { return NONE; }
+  // The fraction: the shots and their flashes alone, or the explosions alone (EVENT_PART).
+  let part = scope - whose;
+  if (part > 0.1 && part < 0.4 && ek.x > 8.5) { return NONE; }
+  if (part > 0.4 && ek.x < 8.5) { return NONE; }
   let age = cam.w - eo.w;
   let kind = ek.x;
   let q = vid / 6u;

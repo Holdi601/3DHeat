@@ -6,13 +6,13 @@
 
 import { useEffect, useState } from 'react';
 import { t, useLang } from '../../i18n';
-import { ALL_UP_TO, SCOPE_NONE } from '../../match/together';
+import { ALL_UP_TO, SCOPE_ALL, SCOPE_NONE } from '../../match/together';
 import { useStore } from '../../state/store';
 import { Segmented } from '../controls';
 import { useEngine } from '../EngineContext';
 import './effectScope.css';
 
-interface Shown {
+export interface Shown {
   scope: number;
   atOnce: number;
   label: string;
@@ -30,7 +30,7 @@ function watchShown(engine: { effectsShown: Shown }, set: (next: (was: Shown) =>
 }
 
 /** What the engine shows now, looked at twice a second: it changes when a unit is picked or data is loaded. */
-function useShown(): Shown {
+export function useShown(): Shown {
   const engine = useEngine();
   const [shown, setShown] = useState<Shown>({ scope: -1, atOnce: 1, label: '' });
   useEffect(() => (engine ? watchShown(engine, setShown) : undefined), [engine]);
@@ -55,7 +55,7 @@ export function EffectScopeControl() {
   const patchTeam = useStore((s) => s.patchTeam);
   const { atOnce, scope } = useShown();
   const many = atOnce > 1;
-  const one = many && (effects === 'one' || (effects === 'auto' && atOnce > ALL_UP_TO));
+  const one = many && (effects === 'one' || (effects === 'auto' && scope !== SCOPE_ALL));
   const value: Choice = !weapons ? 'off' : one ? 'one' : 'all';
   const options: { value: Choice; label: string; title?: string }[] = [
     ...(many ? [{ value: 'one' as const, label: t('effects.one'), title: t('effects.oneTitle') }] : []),
@@ -68,7 +68,7 @@ export function EffectScopeControl() {
         <span>{t('effects.label')}</span>
       </div>
       {/* With one match "On" keeps the choice by itself for the next load of many. */}
-      <Segmented<Choice> value={value} options={options} onChange={(v) => patchTeam(v === 'off' ? { weapons: false } : { weapons: true, ...(many ? { effects: v } : {}) })} />
+      <Segmented<Choice> value={value} options={options} onChange={(v) => patchTeam(v === 'off' ? { weapons: false } : { weapons: true, shots: true, explosions: true, ...(many ? { effects: v } : {}) })} />
       {/* Why none show: many matches at once and no unit picked (`match/together.ts` SCOPE_NONE); "All" is one click above. */}
       {noneShownHint({ weapons, effects, atOnce, scope }) && (
         <div className="effect-scope-hint" data-testid="effect-scope-hint">

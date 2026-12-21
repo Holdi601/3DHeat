@@ -383,6 +383,10 @@ export interface TeamSettings {
   abilityTargets?: boolean;
   abilityRings?: boolean;
   abilitySigns?: boolean;
+  /** Of those: the shots with their tracers and muzzle flashes; the explosions; and what is thrown or set (smoke, fire, a planted bomb: figures/effects.ts). */
+  shots: boolean;
+  explosions: boolean;
+  gadgets: boolean;
   /** Whose explosions, shots, smoke and fires where matches play together: 'auto' (all of a few, else one's), 'one', 'all' (match/together.ts). */
   effects: EffectScope;
   /** Fires burning on units, flames and smoke from fire_on to fire_off (figures/fires.ts). */
@@ -974,6 +978,9 @@ const store = create<AppState>((set) => ({
     figurePixels: 36,
     ...savedFar(),
     weapons: true,
+    shots: true,
+    explosions: true,
+    gadgets: true,
     effects: 'auto',
     fires: true,
     session: -1,

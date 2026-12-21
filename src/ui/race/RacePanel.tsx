@@ -1129,27 +1129,25 @@ const maps = (): Array<{ value: RaceMap; label: string; title: string }> => [
   { value: 'mistakes', label: t('race.ui.view.maps.mistakes'), title: t('race.ui.view.maps.mistakesTitle') },
 ];
 
-function RaceViewSection() {
-  const view = useRaceStore((s) => s.view);
-  const patch = useRaceStore((s) => s.patchView);
+/** What the track's colours mean; nothing for the laps' own, which the laps themselves are the key of. */
+export function RaceMapKey({ map }: { map: RaceMap }) {
   return (
-    <Section title={t('race.ui.view.title')} defaultOpen>
-      <Segmented value={view.map} options={maps()} onChange={(map) => patch({ map })} />
-      {view.map === 'where' && (
+    <>
+      {map === 'where' && (
         <div className="scale-legend">
           <span>{t('race.ui.view.gains')}</span>
           <i className="diverging" />
           <span>{t('race.ui.view.loses')}</span>
         </div>
       )}
-      {view.map === 'mistakes' && (
+      {map === 'mistakes' && (
         <div className="scale-legend">
           <span>{t('race.ui.view.fewLaps')}</span>
           <i className="mistake-scale" />
           <span>{t('race.ui.view.mostLaps')}</span>
         </div>
       )}
-      {view.map === 'why' && (
+      {map === 'why' && (
         <div className="legend-row">
           {Object.entries(CAUSE_COLORS)
             .filter(([k]) => k !== 'context')
@@ -1161,6 +1159,17 @@ function RaceViewSection() {
             ))}
         </div>
       )}
+    </>
+  );
+}
+
+function RaceViewSection() {
+  const view = useRaceStore((s) => s.view);
+  const patch = useRaceStore((s) => s.patchView);
+  return (
+    <Section title={t('race.ui.view.title')} defaultOpen>
+      <Segmented value={view.map} options={maps()} onChange={(map) => patch({ map })} />
+      <RaceMapKey map={view.map} />
       <div className="row wrap" style={{ gap: 12, marginTop: 8 }}>
         <Check label={t('race.ui.view.lines')} checked={view.lines} onChange={(lines) => patch({ lines })} />
         <Check label={t('race.ui.view.cars')} checked={view.cars} onChange={(cars) => patch({ cars })} />

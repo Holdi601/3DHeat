@@ -24,6 +24,7 @@ import { useTileHeat } from '../render/heatTiles/tileHeat';
 import { useStore } from '../state/store';
 import type { ColorStop } from '../state/types';
 import { useEngine } from './EngineContext';
+import { useShell } from './shell/shellStore';
 
 const css = (s: ColorStop) => `rgba(${s.rgb[0]}, ${s.rgb[1]}, ${s.rgb[2]}, ${s.alpha})`;
 
@@ -50,8 +51,8 @@ function unitText(scale: HeatScale): string {
   return t(`heat.legend.unit.${scale.unit}`, { area: t(`heat.legend.area.${area}`) });
 }
 
-export function HeatLegend() {
-  useLang();
+/** The scale as the picture has it now, for the legend over the view and for the one in the docks' bar (docks/Scale.tsx). */
+export function useLegendScale() {
   const engine = useEngine();
   const dataset = useStore((s) => s.dataset);
   const mode = useStore((s) => heatModeFor(s.mode, s.lines));
@@ -62,11 +63,6 @@ export function HeatLegend() {
   const positiveTeams = useStore((s) => s.positiveTeams);
   const negativeTeams = useStore((s) => s.negativeTeams);
   const status = useSplitStatus();
-  const shown = useStore((s) => s.heat.showLegend);
-  // Heat from tiles alone (no rows loaded): a count is one row's sprite, so the numbers hold; the
-  // sides are the pyramid's groups.
-  const tilesOn = useTileHeat((s) => s.on);
-  const channels = useTileHeat((s) => s.channels);
 
   const difference = mode === 'heat-difference';
   const rate = difference && heat.splitRate;
@@ -85,7 +81,8 @@ export function HeatLegend() {
         response,
         floor: heat.floor,
         kernel: {
-          radius: heat.radius,
+          // In metres, whatever the map counts in (a CS2 map's units are inches).
+          radius: heat.radius / upm,
           minPx: heat.minPixelRadius,
           maxPx: heat.maxPixelRadius,
           zoomInvariant: heat.zoomInvariant,
@@ -99,7 +96,7 @@ export function HeatLegend() {
         shares: shares ? counts : null,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [heat.saturation, response, heat.floor, heat.radius, heat.minPixelRadius, heat.maxPixelRadius, heat.zoomInvariant, heat.centerIntensity, heat.edgeIntensity, heat.falloff, heat.smoothRamp, heat.useCurve, heat.curve, heat.weightBy, mode, shares, counts.per, counts.positive, counts.negative],
+    [heat.saturation, response, heat.floor, heat.radius, upm, heat.minPixelRadius, heat.maxPixelRadius, heat.zoomInvariant, heat.centerIntensity, heat.edgeIntensity, heat.falloff, heat.smoothRamp, heat.useCurve, heat.curve, heat.weightBy, mode, shares, counts.per, counts.positive, counts.negative],
   );
   // The bars' log scale: the middle tick where a bar stands half as tall as the tallest (worldBars.ts barHeightOf).
   const range = barsLog ? barLogRange(heat.saturation, engine?.barsOneRow ?? 0) : 1;
@@ -113,8 +110,27 @@ export function HeatLegend() {
         }),
       }
     : linearScale;
+  const { positive, negative } = heat.scheme;
+  const gradient = difference
+    ? `linear-gradient(to right, ${[...stops(negative, 50, 0).reverse(), ...stops(positive, 50, 100)].join(', ')})`
+    : `linear-gradient(to right, ${stops(positive, 0, 100).join(', ')})`;
+  return { dataset, mode, heat, upm, split, positiveTeams, negativeTeams, status, difference, rate, bars, barsLog, scale, gradient };
+}
 
-  if ((!dataset && !tilesOn) || !shown || (mode !== 'heat-simple' && mode !== 'heat-difference' && mode !== 'heat-lines')) return null;
+/** Whether the docks' bar has the scale: one side only, so one ramp says it all. The others keep theirs over the view. */
+export const scaleInBar = (docks: boolean, mode: string, bars: boolean): boolean => docks && !bars && (mode === 'heat-simple' || mode === 'heat-lines');
+
+export function HeatLegend() {
+  useLang();
+  const engine = useEngine();
+  const { dataset, mode, heat, upm, split, positiveTeams, negativeTeams, status, difference, rate, bars, barsLog, scale, gradient } = useLegendScale();
+  const docks = useShell((s) => s.layout === 'docks');
+  // Heat from tiles alone (no rows loaded): a count is one row's sprite, so the numbers hold; the
+  // sides are the pyramid's groups.
+  const tilesOn = useTileHeat((s) => s.on);
+  const channels = useTileHeat((s) => s.channels);
+
+  if ((!dataset && !tilesOn) || !heat.showLegend || scaleInBar(docks, mode, bars) || (mode !== 'heat-simple' && mode !== 'heat-difference' && mode !== 'heat-lines')) return null;
 
   // What each side of a difference is.
   const wl = difference && dataset ? wonLostOf(split, dataset) : null;
@@ -125,11 +141,6 @@ export function HeatLegend() {
   };
   const plusName = wl ? t('heat.legend.won') : split.kind === 'teams' ? teamNames(positiveTeams) || '+' : t('heat.legend.plus');
   const minusName = wl ? t('heat.legend.lost') : split.kind === 'teams' ? teamNames(negativeTeams) || '−' : t('heat.legend.minus');
-
-  const { positive, negative } = heat.scheme;
-  const gradient = difference
-    ? `linear-gradient(to right, ${[...stops(negative, 50, 0).reverse(), ...stops(positive, 50, 100)].join(', ')})`
-    : `linear-gradient(to right, ${stops(positive, 0, 100).join(', ')})`;
 
   let ticks: { at: number; text: string }[];
   if (rate) {

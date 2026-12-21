@@ -1,0 +1,187 @@
+/**
+ * The row above the view that says what is in it. The heat: what is counted (six
+ * choices), that choice in words, and how many of the moments loaded are drawn.
+ * The players: the row "On the map", each kind of thing drawn a switch with its
+ * word (mapRow.ts), and in the Heatmap tab the count of the players' matches.
+ */
+
+import { useEffect, useMemo } from 'react';
+import { bandOf } from '../../cut/moves';
+import { countBetween } from '../../cut/heights';
+import { int, t, useLang } from '../../i18n';
+import { SCOPE_ALL } from '../../match/together';
+import { rowsOf } from '../../state/lineage';
+import { useObjectivesStore } from '../../state/objectivesStore';
+import { useRaceStore } from '../../state/raceStore';
+import { useReplayStore } from '../../state/replayStore';
+import { useStore } from '../../state/store';
+import type { Dataset } from '../../state/types';
+import { useEngine } from '../EngineContext';
+import { useObjectivesHeld } from '../match/ObjectivesPanel';
+import { useShown, type Shown } from '../replay/EffectScope';
+import { useRowsDataset } from '../replay/hooks';
+import { filterWords } from './picture';
+import { bindActions, hit, keyText } from '../shell/shortcuts';
+import { Icon, type IconName } from '../shell/Icon';
+import { typing } from '../viewKeys';
+import { useSoon } from '../useSoon';
+import { count, countedIn, countedNow, kindsSteps, type Counted } from './counted';
+import { useCut } from './cut';
+import { kindsHeld, matchesHeld, ROW_KEYS, settingsNow, stateOf, step, type RowKind } from './mapRow';
+import './caption.css';
+
+/** Fewer moments than this say little: the row says so. */
+export const FEW = 100;
+
+const TABS = new Set(['heat', 'match']);
+
+const ICONS: Record<Counted, IconName> = { all: 'all', went: 'move', fired: 'cursor', hit: 'pin', out: 'close', made: 'flag' };
+
+export function Caption() {
+  useLang();
+  const tab = useRaceStore((s) => s.tab);
+  const team = useStore((s) => s.mode === 'team');
+  // The heights a level's fit gives do not matter here: only new rows draw the row again.
+  const d = useRowsDataset();
+  if (!d || !TABS.has(tab)) return null;
+  return (
+    <div className="caption-row" data-testid="caption-row">
+      {team ? <MapRow d={d} /> : <Counting d={d} />}
+      {!(team && tab === 'match') && <Moments d={d} short={team} />}
+    </div>
+  );
+}
+
+/** The kinds that are there, and their switches as they stand. */
+function MapRow({ d }: { d: Dataset }) {
+  const engine = useEngine();
+  const shown = useShown();
+  const objectives = useObjectivesHeld();
+  const kinds = useMemo(() => kindsHeld(d, { objectives }), [d, objectives]);
+  // What the switches read: drawn again when one of these changes, wherever it was changed.
+  useStore((s) => s.team);
+  useObjectivesStore((s) => s.on);
+  useReplayStore((s) => `${s.overlayLabels}${s.labels}${s.aids.look}${s.aids.vectors}${s.ranges.on}${JSON.stringify(s.dropLines)}`);
+  const now = settingsNow(d, shown);
+
+  useEffect(() => {
+    if (!engine) return;
+    const press = (key: string) => {
+      const kind = kinds.find((k) => ROW_KEYS[k] === key);
+      if (kind) step(kind, d, engine.effectsShown);
+      return !!kind;
+    };
+    const keys = [...new Set(Object.values(ROW_KEYS))];
+    const onKey = (e: KeyboardEvent) => {
+      if (typing(e)) return;
+      const key = keys.find((k) => hit(k, e));
+      if (!key || !press(key)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    const unbind = bindActions(Object.fromEntries(keys.map((k) => [k, () => void press(k)])));
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      unbind();
+    };
+  }, [engine, d, kinds]);
+
+  if (!kinds.length) return null;
+  return (
+    <div className="map-row" role="group" aria-label={t('docks.row.label')} data-testid="map-row">
+      <span className="map-row-head">{t('docks.row.label')}</span>
+      {kinds.map((k) => {
+        const s = stateOf(k, now);
+        const key = ROW_KEYS[k];
+        return (
+          <button
+            key={k}
+            type="button"
+            className={s.on ? 'on' : ''}
+            aria-pressed={s.on}
+            title={`${t(`docks.row.${k}Title`)}${key ? ` (${keyText(key)})` : ''}`}
+            data-usage={`row:${k}`}
+            data-testid={`row-${k}`}
+            onClick={() => step(k, d, shown)}
+          >
+            <i aria-hidden />
+            {t(`docks.row.${k}`)}
+            {s.word && <small>{` · ${wordOf(k, s.word, d, shown)}`}</small>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+const wordOf = (k: RowKind, word: string, d: Dataset, shown: Shown) =>
+  k !== 'explosions' ? t(`docks.row.${word}`) : word === 'all' ? t('docks.row.all', { count: matchesHeld(d) }) : shown.scope === SCOPE_ALL || shown.scope >= 0 ? t('docks.row.one') : t('docks.row.pick');
+
+/** What is counted: six choices, and the one in force in words. */
+function Counting({ d }: { d: Dataset }) {
+  const filters = useStore((s) => s.filters);
+  const mode = useStore((s) => s.mode);
+  const split = useStore((s) => s.split);
+  const session = useStore((s) => s.team.session);
+  const held = useSoon(kindsSteps, rowsOf(d) as Dataset);
+  const choices = held ? countedIn(held) : [];
+  const now = held ? countedNow(filters, held) : (['all'] as Counted[]);
+  const what = now ? now.map((c, i) => t(i ? `docks.counted.${c}Also` : `docks.counted.${c}`)).join(', ') : t('docks.counted.some');
+  const matches = matchesHeld(d);
+  const of = session >= 0 && d.sessionLabels[session] ? d.sessionLabels[session] : matches > 1 ? t('docks.counted.matches', { count: matches }) : d.name;
+  // Who the picture leaves out is said: only these players, only that team.
+  const who = filters.filter((f) => f.kind === 'persons' || f.kind === 'teams').map((f) => filterWords(d, f));
+  const sides = mode === 'heat-difference' && split.kind !== 'teams' ? [t('docks.counted.compared', { column: split.column })] : [];
+  const words = [...sides, ...who, of].join(' · ');
+  return (
+    <>
+      {choices.length > 0 && held && (
+        <div className="counted" role="group" aria-label={t('docks.counted.label')} data-testid="counted">
+          {choices.map((c) => {
+            const on = !!now?.includes(c);
+            return (
+              <button
+                key={c}
+                type="button"
+                className={on ? 'on' : ''}
+                aria-pressed={on}
+                aria-label={t(`docks.counted.${c}`)}
+                title={`${t(`docks.counted.${c}`)}${c === 'all' ? '' : `\n${t('docks.counted.also')}`}`}
+                data-usage={`counted:${c}`}
+                data-testid={`counted-${c}`}
+                onClick={(e) => useStore.getState().setFilters(count(useStore.getState().filters, held, c, e.ctrlKey || e.metaKey))}
+              >
+                <Icon name={ICONS[c]} size={14} />
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <span className="caption-words" title={`${what} · ${words}`} data-testid="caption-words">
+        <b>{what}</b>
+        {` · ${words}`}
+      </span>
+    </>
+  );
+}
+
+/** How many of the moments loaded are drawn, exactly; counted while the time stands (CutBar.tsx, `useCounts`). */
+function Moments({ d, short }: { d: Dataset; short: boolean }) {
+  const drawn = useCut((s) => s.drawn);
+  const slice = useStore((s) => s.slice);
+  const share = d.native?.pageStep ?? 1;
+  const all = d.native?.rows ?? d.count;
+  if (short) return <span className="caption-count">{`${t('docks.counted.matches', { count: matchesHeld(d) })} · ${t('docks.counted.moments', { count: all })}`}</span>;
+  if (!drawn) return null;
+  const band = slice.clipHeat ? bandOf(slice) : null;
+  const n = slice.clipHeat && slice.under && drawn.under !== undefined ? drawn.under : band ? countBetween(drawn, band.lo, band.hi) : drawn.total;
+  // Of a load too big for the page only every so many-th moment is here to count: said as about.
+  const about = share > 1 ? '≈ ' : '';
+  return (
+    <span className="caption-count" data-testid="caption-count">
+      {n * share < FEW && <em title={t('docks.counted.fewTitle')}>{t('docks.counted.few')}</em>}
+      <b>{`${about}${int(n * share)}`}</b> {t('docks.counted.of', { count: all })}
+    </span>
+  );
+}

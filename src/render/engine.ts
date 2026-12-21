@@ -3195,6 +3195,7 @@ export class Engine {
       visible: this.dataset ? withHidden(store, this.dataset, trackVisibility(store, this.dataset, s.teamVisibility, s.filters, s.team.unitsHidden), t) : null,
       weapons: s.team.weapons ? 1.5 : 0,
       effectScope: this.effectScope,
+      eventKinds: s.team.shots === false ? (s.team.explosions === false ? 'none' : 'explosions') : s.team.explosions === false ? 'shots' : 'all',
       markerSeconds: markerSeconds(),
       farMode: FAR_MODE_ID[s.team.farMode],
       fogOff: s.team.fogMode === 'off',
@@ -5665,7 +5666,7 @@ export class Engine {
         this.noteDetailNow(figureOptions.fullPx ?? FULL_FROM_PX, performance.now());
         // What the events leave behind for a while, in the thrower's colour.
         const d = this.dataset;
-        this.effects.build(d, cursorAt, s.team.session, units, (row) => {
+        if (s.team.gadgets !== false) this.effects.build(d, cursorAt, s.team.session, units, (row) => {
           const p = d.personId ? d.personId[row] : 0;
           return unitColor(d, p);
         }, fr.tris, (row) => this.effectScope === SCOPE_ALL || (this.effectScope !== SCOPE_NONE && this.together?.ids?.[row] === this.effectScope));
@@ -5698,6 +5699,8 @@ export class Engine {
           t: cursorAt,
           session: s.team.session,
           scope: this.effectScope,
+          shots: s.team.shots !== false,
+          explosions: s.team.explosions !== false,
           eye,
           pixelSize,
           motion: motion ?? MotionModel.of(d),

@@ -1,0 +1,254 @@
+#!/usr/bin/env node
+/**
+ * The bar over the view and the row under it, on a real page, by real clicks: what is shown first in the bar, teams
+ * or sides through half-time, a filter added from the menu, changed and taken off, the two ends of the colour scale,
+ * what is counted, the row "On the map", "only" in the list, the arrows, the graphs of who is followed, the track's
+ * colours. The bar stays one line and nothing in it is cut off or lies on its neighbour. Made-up data only.
+ *
+ *   node tools/demo-data.mjs                                  once: the demo tables in tools/.shots/demo
+ *   npx vite --port 5297 --strictPort --host 127.0.0.1
+ *   node tools/check-lens.mjs http://127.0.0.1:5297/ [--gpu] [--sizes 1366,1600] [--lang de]
+ *
+ * Pictures go to the folder in HEAT3D_SHOTS.
+ */
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { chromium } from 'playwright';
+
+const url = process.argv[2];
+if (!url || url.startsWith('--')) {
+  console.log('usage: node tools/check-lens.mjs <dev server address> [--gpu] [--sizes 1366,1600,2560] [--lang de]');
+  process.exit(2);
+}
+const arg = (f, or) => (process.argv.includes(f) ? process.argv[process.argv.indexOf(f) + 1] : or);
+const DEMO = resolve(import.meta.dirname, '.shots', 'demo');
+const dir = process.env.HEAT3D_SHOTS;
+if (dir) mkdirSync(dir, { recursive: true });
+const lang = arg('--lang', 'en');
+let failed = 0;
+let at = '';
+const check = (name, good, detail = '') => {
+  if (!good) failed++;
+  console.log(`${good ? 'ok  ' : 'FAIL'} ${at}: ${name}${detail !== '' ? ` - ${detail}` : ''}`);
+};
+
+const b = await chromium.launch({
+  headless: true,
+  args: ['--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND', ...(process.argv.includes('--gpu') ? ['--use-angle=d3d11', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'])],
+});
+
+/** A page with one demo table open. */
+async function open(width, file) {
+  const height = { 1366: 768, 2560: 1440 }[width] ?? 900;
+  const ctx = await b.newContext({ viewport: { width, height } });
+  await ctx.addInitScript((l) => localStorage.setItem('heat3d.language', l), lang);
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  await p.goto(`${url}?layout=docks`, { waitUntil: 'load' });
+  await p.waitForFunction(() => !!window.__3dheat_engine && !!window.__3dheat, null, { timeout: 120_000 });
+  const [chooser] = await Promise.all([p.waitForEvent('filechooser', { timeout: 10_000 }), p.evaluate(() => {
+    delete window.showOpenFilePicker;
+    delete window.showDirectoryPicker;
+    return window.__3dheat.modules['ui/shell/openCommands']().then((m) => void m.runOpen(null, 'files'));
+  })]);
+  await chooser.setFiles([`${DEMO}/${file}`]);
+  await p.waitForSelector('[data-testid="load-card-go"]:not([disabled])', { timeout: 60_000 }).then((el) => el.click());
+  await p.waitForFunction(() => !!window.__3dheat.useStore.getState().dataset, null, { timeout: 120_000 });
+  await p.waitForTimeout(1500);
+  const id = (t) => `[data-testid="${t}"]`;
+  return {
+    p, ctx, errors, id,
+    wait: (ms) => p.waitForTimeout(ms),
+    shot: (name) => (dir ? p.screenshot({ path: `${dir}/lens-${name}-${width}-${lang}.png` }) : undefined),
+    shown: (t) => p.locator(`${id(t)}:visible`).count(),
+    state: () => p.evaluate(() => {
+      const s = window.__3dheat.useStore.getState();
+      return { filters: s.filters, mode: s.mode, team: s.team, labels: s.dataset.teamLabels, heat: { saturation: s.heat.saturation, floor: s.heat.floor }, cam: window.__3dheat_engine.camera?.position?.join?.(',') ?? '', at: window.__3dheat_engine.live.playhead };
+    }),
+    whole: async (what) => {
+      const bad = await p.evaluate(() => {
+        const out = [];
+        for (const bar of document.querySelectorAll('.dock-lens, .dock-filters, .map-row, .counted, .caption-row')) {
+          const r = bar.getBoundingClientRect();
+          if (!r.width) continue;
+          const kids = [...bar.children].filter((x) => x.getBoundingClientRect().width && getComputedStyle(x).position !== 'fixed');
+          for (const k of kids) {
+            const q = k.getBoundingClientRect();
+            if (q.right > r.right + 1 || q.left < r.left - 1) out.push(`${k.className || k.textContent} ends at ${Math.round(q.right)} in a bar to ${Math.round(r.right)}`);
+          }
+          for (let i = 1; i < kids.length; i++) {
+            const [a, z] = [kids[i - 1].getBoundingClientRect(), kids[i].getBoundingClientRect()];
+            if (z.left < a.right - 1 && z.top < a.bottom - 1 && a.top < z.bottom - 1) out.push(`${kids[i].className || kids[i].textContent} lies on ${kids[i - 1].className || kids[i - 1].textContent}`);
+          }
+        }
+        const lens = document.querySelector('.dock-lens')?.getBoundingClientRect();
+        if (lens && lens.height > 60) out.push(`the bar is ${Math.round(lens.height)} px high: two lines`);
+        return out;
+      });
+      check(`${what}: the bar is one line and whole`, !bad.length, bad.join('; '));
+    },
+  };
+}
+
+async function shooter(width) {
+  at = `${width} ${lang}`;
+  const { p, ctx, errors, id, wait, shot, shown, state, whole } = await open(width, 'shooter.parquet');
+  // ------------------------------------------------------ Match
+  await p.click('.dock-top [data-usage="ws:match"]');
+  await wait(2500);
+  await p.evaluate(() => window.__3dheat.useStore.getState().setPlaying(false));
+  await whole('Match');
+  await shot('match');
+  check('the bar starts with what is shown', (await p.locator('.dock-lens > *').first().getAttribute('data-testid')) === 'dock-scope');
+  const row = await p.evaluate(() => [...document.querySelectorAll('.map-row button')].map((x) => x.dataset.testid));
+  check('the row offers what the match has, and nothing a fight on foot cannot have', row.includes('row-names') && row.includes('row-shots') && !row.includes('row-heights') && !row.includes('row-explosions'), row.join(', '));
+  const names = await p.locator('.replay-label:visible').count();
+  await p.click(id('row-names'));
+  await wait(300);
+  const without = await p.locator('.replay-label:visible').count();
+  await p.click(id('row-names'));
+  check('one click takes the names off the map', names > 0 && without < names, `${names}, then ${without}`);
+
+  // Teams or sides: past half-time the first team defends.
+  const before = await state();
+  const sides = await shown('teams-or-sides');
+  check('a game of rounds has the switch', sides === 1);
+  if (sides) {
+    const colours = () => p.evaluate(() => [...document.querySelectorAll('.dock-filters .team > i')].map((x) => x.style.background).join('|'));
+    const c0 = await colours();
+    await p.click(id('teams-or-sides'));
+    await p.waitForFunction((l) => window.__3dheat.useStore.getState().dataset.teamLabels.join() !== l, before.labels.join(), { timeout: 10_000 }).catch(() => {});
+    await wait(600);
+    const now = await state();
+    check('by side the two are attack and defence, in the same two colours', now.labels.join() !== before.labels.join() && (await colours()) === c0, now.labels.join(', '));
+    check('the camera and the clock stay', now.cam === before.cam && Math.abs(now.at - before.at) < 0.01);
+    await shot('sides');
+    await whole('Match by side');
+    await p.click(id('teams-or-sides'));
+    await wait(600);
+    check('the second click brings the teams back', (await state()).labels.join() === before.labels.join());
+  }
+
+  // Only this player.
+  const row1 = p.locator(`${id('unit-only')}`).first();
+  await row1.scrollIntoViewIfNeeded().catch(() => {});
+  await row1.click({ force: true }).catch(() => check('the list has "only"', false));
+  await wait(400);
+  check('"only" is one filter, said in the bar', (await state()).filters.length === 1 && (await shown('filter-chip')) === 1);
+  await shot('only');
+  await p.click(id('filter-off'));
+  await wait(200);
+  check('its cross takes it off', (await state()).filters.length === 0);
+
+  // The graphs of who is followed: not for people on foot.
+  check('no flight graphs for people on foot', (await shown('graphs')) === 0);
+
+  // ------------------------------------------------------ Heatmap
+  await p.click('.dock-top [data-usage="ws:heat"]');
+  await wait(1200);
+  if ((await state()).mode === 'team') await p.evaluate(() => window.__3dheat.useStore.getState().setMode('heat-simple'));
+  await wait(800);
+  await whole('Heatmap');
+  await shot('heat');
+  await p.click(id('counted-made'));
+  await wait(600);
+  check('one click counts the knock-outs made', (await state()).filters.length === 1 && (await shown('filter-chip')) === 1, await p.locator(id('caption-words')).innerText());
+  await shot('counted');
+  await whole('Heatmap, knock-outs made');
+  await p.click(id('counted-all'));
+  await wait(200);
+  check('and everything again', (await state()).filters.length === 0);
+  // A filter from the menu.
+  await p.click(id('filter-add'));
+  await wait(300);
+  await shot('add-filter');
+  const inView = await p.locator('.filter-pop').boundingBox();
+  check('the menu lies in the window', !!inView && inView.x >= 0 && inView.x + inView.width <= width);
+  await p.keyboard.press('Escape');
+  await wait(200);
+  check('Esc closes it', (await p.locator('.filter-pop').count()) === 0);
+  // The scale.
+  const drag = async (end, by) => {
+    const h = await p.locator(id(`scale-${end}`)).boundingBox();
+    await p.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(h.x + h.width / 2 + by, h.y + h.height / 2, { steps: 5 });
+    await p.mouse.up();
+    await wait(200);
+  };
+  const h0 = (await state()).heat;
+  await drag('hi', -40);
+  const h1 = (await state()).heat;
+  await drag('lo', 25);
+  const h2 = (await state()).heat;
+  check('the right end to the left is brighter, the left end to the right lifts single spots', h1.saturation < h0.saturation && h2.floor > h1.floor && h2.saturation === h1.saturation, JSON.stringify([h0, h1, h2]));
+  await shot('scale');
+  // Paths, with the way they went.
+  await p.evaluate(() => window.__3dheat.useStore.getState().setMode('heat-lines'));
+  await wait(1500);
+  await whole('Paths');
+  await shot('paths');
+  check('no error on the page', !errors.length, errors.join(' | '));
+  await ctx.close();
+}
+
+/** Vehicles, ten matches together, and the air. */
+async function vehicles(width) {
+  for (const file of ['tanks.parquet', 'air.parquet']) {
+    const what = file.split('.')[0];
+    at = `${width} ${lang} ${what}`;
+    const { p, ctx, errors, id, wait, shot, shown, state, whole } = await open(width, file);
+    await p.click('.dock-top [data-usage="ws:match"]');
+    await wait(2500);
+    await whole('Match');
+    check('no switch for sides in a game without them', (await shown('teams-or-sides')) === 0);
+    if (what === 'tanks') {
+      const state0 = (await state()).team;
+      const word = () => p.locator(id('row-explosions')).innerText();
+      const words = [await word()];
+      for (let i = 0; i < 2; i++) {
+        await p.click(id('row-explosions'));
+        await wait(300);
+        words.push(await word());
+      }
+      check('explosions: this match, all, off', new Set(words).size === 3 && state0.explosions !== false, words.join(' | '));
+      await p.click(id('row-explosions'));
+    } else check('height lines and speed arrows in the air', (await shown('row-heights')) === 1 && (await shown('row-arrows')) === 1);
+    await p.mouse.click(width * 0.35, 300);
+    await p.keyboard.press('KeyV');
+    await wait(600);
+    check('graphs of who is followed', (await shown('graphs')) === 1);
+    await p.click(id('graphs')).catch(() => {});
+    await wait(400);
+    check('open over the time bar', (await shown('graphs-box')) === 1);
+    await shot(`graphs-${what}`);
+    await whole('Match, followed');
+    check('no error on the page', !errors.length, errors.join(' | '));
+    await ctx.close();
+  }
+}
+
+async function race(width) {
+  at = `${width} ${lang} race`;
+  const { p, ctx, errors, id, wait, shot, whole, shown } = await open(width, 'shooter.parquet');
+  await p.evaluate(async () => (await window.__3dheat.modules['ui/race/actions']()).loadDemoLaps());
+  await p.click('.dock-top [data-usage="ws:race"]');
+  await wait(1500);
+  const before = await shown('race-key');
+  await p.click(`${id('race-colours')} button:nth-child(3)`);
+  await wait(500);
+  check('a colour for the track has its key in the view', (await shown('race-key')) === 1, `${before}, then ${await shown('race-key')}`);
+  await whole('Race');
+  await shot('race');
+  check('no error on the page', !errors.length, errors.join(' | '));
+  await ctx.close();
+}
+
+try {
+  for (const s of arg('--sizes', '1600').split(',')) for (const f of [shooter, vehicles, race]) await f(Number(s)).catch((e) => check('ran to its end', false, e.message.split('\n')[0]));
+} finally {
+  await b.close();
+}
+console.log(failed ? `${failed} failed` : 'all passed');
+process.exit(failed ? 1 : 0);

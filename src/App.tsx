@@ -151,7 +151,10 @@ import { CutBar } from './ui/docks/CutBar';
 import { GhostRound } from './ui/docks/GhostRound';
 import { AreaTag } from './ui/docks/AreaTag';
 import { FollowChip } from './ui/docks/FollowChip';
+import { Caption } from './ui/docks/Caption';
+import { Graphs } from './ui/docks/Graphs';
 import { Lens } from './ui/docks/Lens';
+import { RaceKey } from './ui/docks/RaceColours';
 import { moreKey, pageOf } from './ui/docks/pages';
 import { Rail } from './ui/docks/Rail';
 import { TopBar } from './ui/docks/TopBar';
@@ -188,6 +191,9 @@ const modes = (): Array<{ value: ViewMode; label: string; title: string }> => [
     title: t('app.mode.lineHeat.title'),
   },
 ];
+
+/** The docks' "Show": the players first, then the heat's four kinds; the words are the design's (ui/docks). */
+const SHOW: ViewMode[] = ['team', 'heat-simple', 'heat-difference', 'heat-teams', 'heat-lines'];
 
 /** The number keys, in the mode bar's order. */
 
@@ -326,6 +332,7 @@ export function App() {
     [dataset, capabilities, columnSplit, lang],
   );
   const figuresOption = modeOptions.find((m) => m.value === 'team');
+  const showOptions = docks ? SHOW.map((v) => ({ ...modeOptions.find((m) => m.value === v)!, label: t(`docks.show.${v}`) })) : modeOptions;
 
   /**
    * Ask the host its real memory, once, at startup.
@@ -456,6 +463,7 @@ export function App() {
           <div className="dock-caption">
             <UpdateBanner />
             <AppUpdateBanner />
+            <Caption />
           </div>
         )}
         <aside className="sidebar" data-task={docks ? 'all' : sidebarTask} data-page={docks ? page : undefined} data-fold={docks && !moreOpen ? 'more' : undefined}>
@@ -527,6 +535,13 @@ export function App() {
             <>
               <div style={{ padding: '12px 16px 0' }}>
                 <SoftwareRenderingWarning />
+                {docks ? (
+                  <Movable id="bar.heatModes">
+                    {/* One bar of choices: the players or a heat of them (ui/docks/Lens.tsx). */}
+                    <Segmented value={mode} options={showOptions} onChange={(v) => (v === 'team' ? enterReplay() : setMode(v))} />
+                    <HeatDisplayBar />
+                  </Movable>
+                ) : (
                 <Movable id="bar.matchView">
                 <Segmented<MatchView>
                   value={matchView}
@@ -543,7 +558,8 @@ export function App() {
                   onChange={(v) => (v === 'replay' ? enterReplay() : setMode(lastHeat.current))}
                 />
                 </Movable>
-                {matchView === 'heat' && (
+                )}
+                {!docks && matchView === 'heat' && (
                   <Movable id="bar.heatModes">
                   <div style={{ marginTop: 8 }}>
                     <Segmented value={mode} options={modeOptions.filter((m) => m.value !== 'team')} onChange={setMode} />
@@ -605,7 +621,7 @@ export function App() {
             */}
             <SoftwareRenderingWarning />
             <Movable id="bar.heatModes">
-              <Segmented value={mode} options={modeOptions} onChange={setMode} />
+              <Segmented value={mode} options={showOptions} onChange={setMode} />
               <HeatDisplayBar />
             </Movable>
             {/* What the difference sets against what: where Difference is picked, not under Compare alone. */}
@@ -755,6 +771,7 @@ export function App() {
                   <RaceWheelLabels />
                   <RaceHud />
                   <RaceEmpty />
+                  {docks && <RaceKey />}
                 </>
               ) : (
                 <>
@@ -762,7 +779,8 @@ export function App() {
               <ManeuverLabels />
               <HeatLabels />
               <ReplayOverlay />
-              <EffectScopeNote />
+              {/* In the docks the row above the view says it (ui/docks/Caption.tsx). */}
+              {!docks && <EffectScopeNote />}
               <HandoverNote />
               <NotDrawnNote />
               <CasterCinema />
@@ -799,6 +817,7 @@ export function App() {
               {docks && <AreaTag />}
               {docks && <CutBar />}
               {docks && <FollowChip />}
+              {docks && !raceTab && <Graphs />}
               <RestoredBar />
               <ContentWatchHost />
               {!globeTab && <ViewHint />}

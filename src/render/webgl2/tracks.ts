@@ -16,7 +16,7 @@ import { nearFigures } from '../gpuTracks/near';
 import { trailLines } from '../gpuTracks/trailWalk';
 import { PERSON_STRIDE, placedPeople } from '../peopleThrough';
 import type { GlPeople } from './people';
-import { EVENT_F32, EVENT_GLSL_FS, EVENT_GLSL_VS, EVENT_VERTS, eventRange } from '../gpuTracks/events';
+import { EVENT_F32, EVENT_GLSL_FS, EVENT_GLSL_VS, EVENT_PART, EVENT_VERTS, eventRange } from '../gpuTracks/events';
 import { SCOPE_ALL, SCOPE_NONE } from '../../match/together';
 import { sameKeys, sameRows, type GpuTrackStore } from '../gpuTracks/store';
 import type { GpuTracksParams, SymbolParams } from '../types';
@@ -402,7 +402,7 @@ export class GlTracks {
   drawEvents(p: GpuTracksParams, viewProj: Float32Array, camera: ArrayLike<number>): void {
     const up = this.up;
     const scope = p.effectScope ?? SCOPE_ALL;
-    if (!up?.events || !this.eventProg || (p.weapons ?? 1.5) <= 0 || scope === SCOPE_NONE) return;
+    if (!up?.events || !this.eventProg || (p.weapons ?? 1.5) <= 0 || scope === SCOPE_NONE || p.eventKinds === 'none') return;
     const [first, count] = eventRange(p.store.events, p.t);
     if (count <= 0) return;
     const gl = this.gl;
@@ -415,7 +415,7 @@ export class GlTracks {
     gl.uniform4f(E.loc('uCam'), camera[0], camera[1], camera[2], p.t);
     gl.uniform4f(E.loc('uPx'), p.focalPx, p.orthoPx, 0, 0);
     gl.uniform4f(E.loc('uLod'), p.store.units, p.scale, 0, 0);
-    gl.uniform1f(E.loc('uScope'), scope);
+    gl.uniform1f(E.loc('uScope'), scope + EVENT_PART[p.eventKinds ?? 'all']);
     putCut(gl, E, p.cut);
     gl.bindVertexArray(up.eventVao);
     gl.bindBuffer(gl.ARRAY_BUFFER, up.events);

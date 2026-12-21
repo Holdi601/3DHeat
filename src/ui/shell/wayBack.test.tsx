@@ -20,6 +20,7 @@ import { addWay, CloseX, lastWay, stepBack } from './wayBack';
 
 /** Every window, panel and pop-up drawn by its own markup, and the name of its way back (`CloseX way=...`). */
 const WINDOWS: Record<string, string> = {
+  'ui/docks/Filters.tsx': 'filter-edit',
   'extractors/ContentNotices.tsx': 'content',
   'library/LibraryView.tsx': 'library-add',
   'ui/UnitsPicker.tsx': 'units',
@@ -46,6 +47,7 @@ const WINDOWS: Record<string, string> = {
 
 /** Without `role="dialog"`, but closed by hand all the same. */
 const CARDS: Record<string, string> = {
+  'ui/docks/Graphs.tsx': 'graphs',
   'ui/PickCard.tsx': 'pick',
   'ui/ProjectionBadge.tsx': 'cut',
   'ui/help/HelpPanel.tsx': 'help',
@@ -66,6 +68,7 @@ const MENUS: Record<string, string> = {
   'library/LibraryView.tsx': 'library-open',
   'ui/dashboards/Canvas.tsx': 'dash-menu',
   'ui/dashboards/DashboardWindow.tsx': 'dash-more',
+  'ui/docks/Filters.tsx': 'filters',
   'ui/docks/FollowChip.tsx': 'follow-camera',
   'ui/docks/OpenMenu.tsx': 'open-menu',
   'ui/notes/AnalysisWindow.tsx': 'analysis-export',

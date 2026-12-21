@@ -33,6 +33,14 @@ export function matchModes(set: MatchSet, games: GameMatch[]): { index: number; 
  * airfields, areas and bombing targets, each shown or not, their labels; and,
  * with battles of several modes loaded, which mode's are shown.
  */
+/** Whether anything loaded has objectives to show: a match's own, a many-match load's, or the level's. */
+export function useObjectivesHeld(): boolean {
+  const games = useMatchStore((s) => s.games.some((g) => !!g.objectives?.length));
+  const lite = useObjectivesStore((s) => s.lite.some((l) => l.objectives.length > 0));
+  const layout = useLevelHasLayouts();
+  return games || lite || !!layout;
+}
+
 export function ObjectivesPanel() {
   const engine = useEngine();
   const dataset = useStore((s) => s.dataset);

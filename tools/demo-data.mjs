@@ -497,7 +497,7 @@ console.log('air rows', air.write(join(OUT, 'air.parquet'), AIR_HINTS));
 // ------------------------------------------------------------------ shooter
 
 const SHOOT_COLS = {
-  time: 'DOUBLE', round: 'STRING', player_name: 'STRING', team: 'STRING',
+  time: 'DOUBLE', round: 'STRING', player_name: 'STRING', team: 'STRING', side: 'STRING',
   x: 'DOUBLE', y: 'DOUBLE', z: 'DOUBLE', yaw: 'DOUBLE',
   event: 'STRING', other: 'STRING', weapon: 'STRING', won: 'INT32',
   earn_credits: 'DOUBLE', cost_spent_credits: 'DOUBLE', helmet: 'INT32', inventory: 'STRING',
@@ -507,7 +507,7 @@ const SHOOT_HINTS = {
     x: 'x', y: 'y', z: 'z', time: 'time', timeUnit: 'seconds',
     personId: 'player_name', teamId: 'team', sessionId: 'round',
     lookMode: 'yawPitch', yaw: 'yaw', angleUnit: 'degrees',
-    extra: ['event', 'other', 'weapon', 'won', 'earn_credits', 'cost_spent_credits', 'helmet', 'inventory'],
+    extra: ['event', 'side', 'other', 'weapon', 'won', 'earn_credits', 'cost_spent_credits', 'helmet', 'inventory'],
   },
   axes: { up: 'y' },
   entity: { size: 0.7 },
@@ -523,16 +523,19 @@ for (let r = 1; r <= 12; r++) {
   const round = `Round ${String(r).padStart(2, '0')}`;
   const first = shooter.n;
   const ps = [];
-  for (const team of ['Blue', 'Red']) {
+  // Half-time after six rounds: the teams swap attack and defence.
+  const teams = { attack: r <= 6 ? 'Blue' : 'Red', defense: r <= 6 ? 'Red' : 'Blue' };
+  for (const side of ['attack', 'defense']) {
+    const team = teams[side];
     for (let i = 0; i < 5; i++) {
       const weapon = i === 0 ? 'Sniper rifle' : pickOne(['Assault rifle', 'Assault rifle', 'SMG', 'Shotgun', 'Pistol']);
-      const lane = team === 'Blue' ? pickOne(['left', 'mid', 'mid', 'right']) : null;
+      const lane = side === 'attack' ? pickOne(['left', 'mid', 'mid', 'right']) : null;
       const s0 = pickOne([{ x: -50, z: 35 }, { x: 50, z: 35 }, { x: 0, z: 10 }, { x: -30, z: 60 }, { x: 30, z: 60 }]);
-      const site = team === 'Red' ? { x: s0.x + rand(-10, 10), z: s0.z + rand(-8, 8) } : null;
+      const site = side === 'defense' ? { x: s0.x + rand(-10, 10), z: s0.z + rand(-8, 8) } : null;
       ps.push({
-        name: `${team} ${i + 1}`, team, weapon, lane, site, wp: 0, alive: true,
+        name: `${team} ${i + 1}`, team, side, weapon, lane, site, wp: 0, alive: true,
         helmet: R() < 0.7 ? 1 : 0, inventory: pickOne(['smoke|flash', 'flash', 'smoke', '']),
-        x: team === 'Blue' ? rand(-20, 20) : rand(-20, 20), z: team === 'Blue' ? -72 : 72, yaw: team === 'Blue' ? 0 : 180,
+        x: side === 'attack' ? rand(-20, 20) : rand(-20, 20), z: side === 'attack' ? -72 : 72, yaw: side === 'attack' ? 0 : 180,
       });
     }
   }
@@ -546,7 +549,7 @@ for (let r = 1; r <= 12; r++) {
     for (const p of ps) {
       if (!p.alive) continue;
       let goal;
-      if (p.team === 'Blue') {
+      if (p.side === 'attack') {
         const w = LANES[p.lane][Math.min(p.wp, 3)];
         p.off ??= LANES[p.lane].map(() => ({ x: rand(-7, 7), z: rand(-5, 5) }));
         goal = { x: w.x + p.off[Math.min(p.wp, 3)].x, z: w.z + p.off[Math.min(p.wp, 3)].z };
@@ -555,14 +558,14 @@ for (let r = 1; r <= 12; r++) {
       const dx = goal.x - p.x;
       const dz = goal.z - p.z;
       const d = Math.hypot(dx, dz);
-      if (d < 3 && p.team === 'Blue') p.wp++;
+      if (d < 3 && p.side === 'attack') p.wp++;
       if (d > 0.5) {
-        const sp = (p.team === 'Blue' ? 4.5 : 2) * DT;
+        const sp = (p.side === 'attack' ? 4.5 : 2) * DT;
         p.x += (dx / d) * Math.min(sp, d);
         p.z += (dz / d) * Math.min(sp, d);
         p.yaw = heading(dx, dz);
       }
-      if (p.team === 'Blue' && p.wp >= 3 && !planted && t > 30 && Math.abs(p.z - 35) < 6) {
+      if (p.side === 'attack' && p.wp >= 3 && !planted && t > 30 && Math.abs(p.z - 35) < 6) {
         planted = true;
         ev.push({ p, event: 'plant' });
       }
@@ -575,7 +578,7 @@ for (let r = 1; r <= 12; r++) {
         if (d > (a.weapon === 'Sniper rifle' ? 70 : 30)) continue;
         a.yaw = heading(b.x - a.x, b.z - a.z);
         // the middle gap is a choke the attackers die in; the sites' cover helps the defenders
-        const choke = Math.abs(b.x) < 6 && Math.abs(b.z) < 16 && b.team === 'Blue';
+        const choke = Math.abs(b.x) < 6 && Math.abs(b.z) < 16 && b.side === 'attack';
         const p = 0.02 + (choke ? 0.06 : 0) + (a.weapon === 'Sniper rifle' ? 0.02 : 0) - (b.helmet ? 0.01 : 0);
         if (R() < 0.3) ev.push({ p: a, event: 'fire', other: b.name, weapon: a.weapon });
         if (R() < p) {
@@ -586,21 +589,21 @@ for (let r = 1; r <= 12; r++) {
         }
       }
     }
-    const blueUp = ps.some((p) => p.team === 'Blue' && p.alive);
-    const redUp = ps.some((p) => p.team === 'Red' && p.alive);
-    if (!blueUp) winner = 'Red';
-    else if (!redUp) winner = 'Blue';
-    else if (t >= 90) winner = planted ? 'Blue' : 'Red';
+    const attackUp = ps.some((p) => p.side === 'attack' && p.alive);
+    const defenseUp = ps.some((p) => p.side === 'defense' && p.alive);
+    if (!attackUp) winner = teams.defense;
+    else if (!defenseUp) winner = teams.attack;
+    else if (t >= 90) winner = planted ? teams.attack : teams.defense;
     for (const p of ps) {
       if (!p.alive && !ev.some((e) => e.p === p)) continue;
-      shooter.push({ time: t, round, player_name: p.name, team: p.team, x: p.x, y: yardH(p.x, p.z), z: p.z, yaw: p.yaw, event: 'position', weapon: p.weapon, helmet: p.helmet, inventory: p.inventory });
+      shooter.push({ time: t, round, player_name: p.name, team: p.team, side: p.side, x: p.x, y: yardH(p.x, p.z), z: p.z, yaw: p.yaw, event: 'position', weapon: p.weapon, helmet: p.helmet, inventory: p.inventory });
     }
     for (const e of ev) {
       const p = e.p;
-      shooter.push({ time: t + 0.1, round, player_name: p.name, team: p.team, x: p.x, y: yardH(p.x, p.z), z: p.z, yaw: p.yaw, event: e.event, other: e.other, weapon: e.weapon ?? p.weapon, earn_credits: e.earn, cost_spent_credits: e.cost, helmet: p.helmet, inventory: p.inventory });
+      shooter.push({ time: t + 0.1, round, player_name: p.name, team: p.team, side: p.side, x: p.x, y: yardH(p.x, p.z), z: p.z, yaw: p.yaw, event: e.event, other: e.other, weapon: e.weapon ?? p.weapon, earn_credits: e.earn, cost_spent_credits: e.cost, helmet: p.helmet, inventory: p.inventory });
     }
   }
-  winner ??= 'Red';
+  winner ??= teams.defense;
   for (let i = first; i < shooter.n; i++) shooter.data.won[i] = shooter.data.team[i] === winner ? 1 : 0;
 }
 console.log('shooter rows', shooter.write(join(OUT, 'shooter.parquet'), SHOOT_HINTS));

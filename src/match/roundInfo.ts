@@ -17,6 +17,7 @@
 import type { AttributeColumn, Dataset } from '../state/types';
 import { rowsOf } from '../state/lineage';
 import { endReasonKey, outcomeColumns, roundNumberColumn, WINNER } from '../data/outcome';
+import { TEAM_RAW } from '../data/teamSides';
 import { roundsOf } from './rounds';
 
 /** How a round ended, as the icon that says it: a Siege defuser is its bomb. */
@@ -80,6 +81,8 @@ export interface RoundMatch {
   teams: [string, string];
   /** For each round (as `rounds`), the team index the first and the second of them played as. */
   sides: [number, number][];
+  /** For each round, what the first and the second of them played as by the data's own word ("attack", "CT"); '' where it does not say. */
+  plays: [string, string][];
   /** Rounds in a half, by the first swap; 0 where none is seen. */
   half: number;
 }
@@ -91,6 +94,12 @@ export interface RoundPlan {
   ownSessions: boolean;
   /** Whether any round has a preparation to skip. */
   prepared: boolean;
+}
+
+/** Whether a word says attack or defence ("T", "CT", "attack", "Defenders"); null for any other. */
+export function roleOf(word: string): 'attack' | 'defence' | null {
+  const w = word.trim().toLowerCase();
+  return /^(t|terrorists?|attack(ers?|ing)?|offen[cs]e)$/.test(w) ? 'attack' : /^(ct|counter[- _]?terrorists?|defen[cs]e|defend(ers?|ing))$/.test(w) ? 'defence' : null;
 }
 
 /** Rows gone through between yields. */
@@ -255,7 +264,8 @@ function* build(d: Dataset): Generator<void, RoundPlan | null, void> {
   const playing = d.teamLabels.map((l) => !/^(-1|none|unknown|neutral|spectators?)?$/i.test(l.trim()));
   const nameless = d.personLabels.map((l) => !l.trim());
   const nameCol = nameColumn(d, TEAM_NAME);
-  const sideCol = nameColumn(d, SIDE_NAME);
+  // Teams put together by who they are (data/teamGroups.ts): the data's own column still says T and CT.
+  const sideCol = nameColumn(d, SIDE_NAME) ?? d.attrs.find((a) => a.name === TEAM_RAW && a.categories?.some((c) => roleOf(c))) ?? null;
   const kinds = eventCol
     ? eventCol.categories!.map((c) => {
         const l = c.split(':')[0].trim();
@@ -437,7 +447,7 @@ function* build(d: Dataset): Generator<void, RoundPlan | null, void> {
   const matches: RoundMatch[] = [];
   for (const r of rounds) {
     let m = matches[matches.length - 1];
-    if (!m || m.id !== r.match) matches.push((m = { id: r.match, rounds: [], teams: ['', ''], sides: [], half: 0 }));
+    if (!m || m.id !== r.match) matches.push((m = { id: r.match, rounds: [], teams: ['', ''], sides: [], plays: [], half: 0 }));
     m.rounds.push(r.id);
   }
   const nobody = new Map<number, number>();
@@ -514,6 +524,7 @@ function score(m: RoundMatch, rounds: RoundInfo[], sideOf: (id: number) => Map<n
       role = as || role;
     }
     m.sides.push(sides ?? [-1, -1]);
+    m.plays.push(sides ? [playsAs(id, sides[0]), playsAs(id, sides[1])] : ['', '']);
     r.overtime = m.half > 0 && r.number > 2 * m.half;
     // A round missing from the file: the score after it is not known.
     if (r.number !== expect) now = null;

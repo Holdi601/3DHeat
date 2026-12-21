@@ -113,6 +113,39 @@ function drawPage(g: CanvasRenderingContext2D, stage: HTMLElement, k: number, to
   }
 }
 
+/** The scale stands in the bar over the view: into the picture's corner with it, as the legend would be. */
+function drawScale(g: CanvasRenderingContext2D, k: number, right: number, bottom: number): void {
+  const bar = document.querySelector<HTMLElement>('.dock-scale');
+  const words = bar?.querySelector<HTMLElement>('.dock-scale-is')?.innerText.replace(/\s+/g, ' ').trim();
+  if (!words) return;
+  const { positive } = useStore.getState().heat.scheme;
+  g.font = `600 ${Math.round(12 * k)}px system-ui, sans-serif`;
+  const wide = 120 * k;
+  const w = wide + g.measureText(words).width + 30 * k;
+  const h = 28 * k;
+  const x = right - w - 12 * k;
+  const y = bottom - h - 12 * k;
+  g.fillStyle = 'rgba(12, 14, 18, 0.82)';
+  g.fillRect(x, y, w, h);
+  const ramp = g.createLinearGradient(x + 10 * k, 0, x + 10 * k + wide, 0);
+  for (const s of positive) ramp.addColorStop(Math.max(0, Math.min(1, s.pos)), `rgba(${s.rgb.join(', ')}, ${s.alpha})`);
+  g.fillStyle = ramp;
+  g.fillRect(x + 10 * k, y + 9 * k, wide, 10 * k);
+  // Past the right handle everything is at full brightness, as in the bar.
+  const full = fullFrom(bar!.querySelector<HTMLElement>('.hi')?.style.left ?? '');
+  g.fillStyle = '#ffffff';
+  g.fillRect(x + 10 * k + wide * full, y + 9 * k, wide * (1 - full), 10 * k);
+  g.fillStyle = '#e8eaee';
+  g.textBaseline = 'middle';
+  g.fillText(words, x + wide + 20 * k, y + h / 2);
+}
+
+/** Where the right handle stands ("62.5%") as a share of the ramp; the end where nothing says. */
+export function fullFrom(left: string): number {
+  const v = parseFloat(left) / 100;
+  return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1;
+}
+
 /** The view with its line above and what the page draws over it; null when no frame can be read. */
 export async function viewPicture(engine: Engine): Promise<Blob | null> {
   engine.invalidate(1);
@@ -133,6 +166,7 @@ export async function viewPicture(engine: Engine): Promise<Blob | null> {
   picture.getContext('2d')!.putImageData(new ImageData(Uint8ClampedArray.from(f.rgba), f.width, f.height), 0, 0);
   g.drawImage(picture, 0, head);
   drawPage(g, stage, k, head);
+  if (!stage.querySelector('.heat-legend')) drawScale(g, k, c.width, c.height);
   g.textBaseline = 'middle';
   g.fillStyle = '#ffffff';
   g.font = `600 ${Math.round(14 * k)}px system-ui, sans-serif`;

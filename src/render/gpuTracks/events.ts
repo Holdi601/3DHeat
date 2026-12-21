@@ -26,6 +26,9 @@ export const EV_WATER = 10;
 export const EV_CLOUD = 11;
 export const EV_POP = 12;
 
+/** Which kinds are drawn, as the fraction of the match they are of in the uniforms: a match's number keeps it exactly past a million. */
+export const EVENT_PART: Record<'all' | 'shots' | 'explosions' | 'none', number> = { all: 0, shots: 0.25, explosions: 0.5, none: 0 };
+
 export interface TrackEvents {
   count: number;
   data: Float32Array;
@@ -151,7 +154,12 @@ function body(wgsl: boolean): string {
   const least = `clamp(ek.y * ${n(BLAST_PX[2])}, ${n(BLAST_PX[0])}, ${n(BLAST_PX[1])})`;
   return `
   // Another match's than the one shown (-1: all are).
-  if (scope > -0.5 && abs(ek.z - scope) > 0.5) { return NONE; }
+  ${F} whose = floor(scope);
+  if (whose > -0.5 && abs(ek.z - whose) > 0.5) { return NONE; }
+  // The fraction: the shots and their flashes alone, or the explosions alone (EVENT_PART).
+  ${F} part = scope - whose;
+  if (part > 0.1 && part < 0.4 && ek.x > ${n(EV_FLASH + 0.5)}) { return NONE; }
+  if (part > 0.4 && ek.x < ${n(EV_FLASH + 0.5)}) { return NONE; }
   ${F} age = cam.w - eo.w;
   ${F} kind = ek.x;
   ${let_('uint')} q = vid / 6${u || 'u'};

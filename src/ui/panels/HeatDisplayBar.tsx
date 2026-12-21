@@ -67,10 +67,20 @@ export function HeatDisplayBar() {
   return (
     <div className="heat-display" style={{ marginTop: 8 }}>
       {!docks && tipsRow}
-      <Segmented value={display} options={options} onChange={(v) => patchHeat({ display: v })} />
+      {docks && mode === 'heat-lines' ? (
+        // Routes in the docks: the lines themselves, or which way they went. How the heat is drawn is on the Display page then.
+        <Segmented<'lines' | 'arrows' | 'streams'>
+          value={heat.dirField === 'off' ? 'lines' : heat.dirField === 'arrows' ? 'arrows' : 'streams'}
+          options={(['lines', 'arrows', 'streams'] as const).map((v) => ({ value: v, label: t(`docks.show.${v}`), title: t(`docks.show.${v}Title`) }))}
+          onChange={(v) => patchHeat({ dirField: v === 'lines' ? 'off' : v })}
+        />
+      ) : (
+        <Segmented value={display} options={options} onChange={(v) => patchHeat({ display: v })} />
+      )}
       {/* In the docks the choice stands in the bar over the view, what belongs to it on the Display page. */}
       <Movable id="bar.heatDisplay">
       {docks && tipsRow}
+      {docks && mode === 'heat-lines' && <Segmented value={display} options={options} onChange={(v) => patchHeat({ display: v })} />}
       {tips.shown && (
         <div className="hint" data-testid="display-tip" style={{ marginTop: 4 }}>
           {t(display === 'surface' ? 'heat.display.surfaceHint' : display === 'volume' ? 'heat.display.volumeHint' : display === 'bars' ? 'heat.display.barsHint' : 'heat.display.spritesHint')}

@@ -579,6 +579,103 @@ export function shownTeamIndex(d: Dataset, session: number, raw: number): number
   return d.teamLabels.indexOf(rawTeamLabels(d)[raw] ?? '\u0000');
 }
 
+/** What a grouping of the rows by team changes of a dataset. */
+export interface Grouping {
+  fields: Pick<Dataset, 'teamId' | 'teamLabels' | 'personTeam' | 'personSlot' | 'teamSizes'>;
+  /** The column that keeps the data's own teams, where the grouping added one. */
+  raw: AttributeColumn | null;
+  spec?: TeamMapSpec;
+  maps?: (Int32Array | null)[];
+}
+
+/** The two teams of a stretch of rows (`round`: the round column's value rounded, plus one; 0 for a whole session), as `d` numbers them. */
+export interface GroupPart {
+  session: number;
+  round: number;
+  first: number;
+  second: number;
+}
+
+/** What the data itself calls the team shown as `shown` in that stretch; '' where no team of the data is shown so. */
+export function dataTeamName(d: Dataset, part: Pick<GroupPart, 'session' | 'round'>, shown: number): string {
+  const was = teamMaps.get(d);
+  const labels = rawTeamLabels(d);
+  if (!was) return labels[shown] ?? '';
+  const map = was.parts.find((w) => w.session === part.session && (was.roundColumn === null || w.round === part.round))?.teams ?? was.fallback;
+  return labels[map.indexOf(shown)] ?? '';
+}
+
+/** The grouping `d` has now. */
+export function groupingOf(d: Dataset): Grouping {
+  return {
+    fields: { teamId: d.teamId, teamLabels: d.teamLabels, personTeam: d.personTeam, personSlot: d.personSlot, teamSizes: d.teamSizes },
+    raw: d.attrs.find((a) => a.name === TEAM_RAW) ?? null,
+    spec: teamMaps.get(d),
+    maps: sessionMaps.get(d),
+  };
+}
+
+/** `d` with its rows' teams as `g` has them: a new dataset that shares everything else. */
+export function withGrouping(d: Dataset, g: Grouping): Dataset {
+  const next: Dataset = { ...d, ...g.fields, attrs: [...d.attrs.filter((a) => a.name !== TEAM_RAW), ...(g.raw ? [g.raw] : [])] };
+  if (g.spec) teamMaps.set(next, g.spec);
+  if (g.maps) sessionMaps.set(next, g.maps);
+  return next;
+}
+
+/**
+ * Two of `d`'s teams put together anew, stretch by stretch: the first of each part becomes the team that stands at
+ * the lower of `pair`'s places, the second the one at the higher, under `names`. Every other team keeps its place,
+ * so the two colours stay the same two. A pause every `SEGMENT_ROWS` rows.
+ */
+export function* regroupSteps(d: Dataset, column: string | null, parts: readonly GroupPart[], pair: readonly [number, number], names: readonly [string, string]): Generator<void, Grouping | null, void> {
+  const raw = rawTeams(d);
+  if (!raw || !d.teamId) return null;
+  const was = teamMaps.get(d);
+  const base = raw.labels.map((_, t) => was?.fallback[t] ?? t);
+  const lo = Math.min(...pair);
+  const hi = Math.max(...pair);
+  const labels = d.teamLabels.slice();
+  labels[lo] = names[0];
+  labels[hi] = names[1];
+  const spec: TeamMapSpec = {
+    roundColumn: column,
+    fallback: base,
+    parts: parts.map((p) => {
+      const had = was?.parts.find((w) => w.session === p.session && (was.roundColumn === null || w.round === p.round))?.teams ?? base;
+      return { session: p.session, round: p.round, teams: base.map((f, t) => (had[t] === p.first ? lo : had[t] === p.second ? hi : f)) };
+    }),
+  };
+  const maps: (Int32Array | null)[] = new Array(Math.max(1, d.sessionLabels.length)).fill(null);
+  const byKey = new Map<number, number[]>();
+  for (const p of spec.parts) {
+    byKey.set(p.session * 20_011 + p.round, p.teams);
+    maps[p.session] ??= Int32Array.from(p.teams);
+  }
+  const col = column === null ? null : d.attrs.find((a) => a.name === column)?.data;
+  const sid = d.sessionId;
+  const team = new Uint16Array(d.count);
+  let lastKey = NaN;
+  let map = base;
+  for (let r = 0; r < d.count; r++) {
+    if (r && r % SEGMENT_ROWS === 0) yield;
+    const v = col ? col[r] : NaN;
+    const key = (sid ? sid[r] : 0) * 20_011 + (Number.isFinite(v) ? Math.round(v) + 1 : 0);
+    if (key !== lastKey) {
+      lastKey = key;
+      map = byKey.get(key) ?? base;
+    }
+    team[r] = map[raw.team[r]];
+  }
+  yield;
+  return {
+    fields: { teamId: team, teamLabels: labels, ...roster(d, team, labels.length) },
+    raw: d.attrs.find((a) => a.name === TEAM_RAW) ?? rawColumn(raw.team, raw.labels),
+    spec,
+    maps,
+  };
+}
+
 const checks = new WeakMap<Dataset, SideCheck>();
 
 /** What lining up the sides did to a dataset `withTeamSides` made (undefined for any other). */

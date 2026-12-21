@@ -77,6 +77,9 @@ export interface WeaponView {
   figureMesh?: (kind: string) => FigureMesh | null;
   /** Whose events are drawn where matches play together: a match's index, or `SCOPE_ALL`, `SCOPE_NONE` (`match/together.ts`). */
   scope?: number;
+  /** False: no shots, tracers and muzzle flashes; no explosions, bursts and clouds. Absent: drawn. */
+  shots?: boolean;
+  explosions?: boolean;
   /** Kinds switched off in the legend (`data/unitGroups.ts`): their drops are not drawn. */
   unitsHidden?: readonly string[];
 }
@@ -609,6 +612,8 @@ export class WeaponLayer {
     const e = eventsOf(d, units, view.motion, view.kindOfRow);
     const t = view.t;
     const px = view.pixelSize;
+    const showShots = view.shots !== false;
+    const showBursts = view.explosions !== false;
     let n = 0;
     // Of the match played alone, and of the one whose effects are shown where several play together.
     const scope = view.scope ?? SCOPE_ALL;
@@ -628,13 +633,14 @@ export class WeaponLayer {
       // A weapon in flight is a unit and keeps its smoke, whosever it is; bullets and bursts go with the match shown.
       if ((kind === '~projectile' || kind === '~explosion') && !inSession(row)) continue;
       if (kind === '~projectile') {
-        if (m && m.at(p, t - 0.05, view.session, this.s2)) {
+        if (showShots && m && m.at(p, t - 0.05, view.session, this.s2)) {
           this.streak(out, [this.s2.x, this.s2.y, this.s2.z], at, view, TRACER, 0.95, 0.3 * units, 2);
           n++;
         }
         continue;
       }
       if (kind === '~explosion') {
+        if (!showBursts) continue;
         const r = Math.max(5 * units, blastPixels(5) * px(at[0], at[1], at[2]));
         ball(out, at, r, FIRE, 0.6);
         n++;
@@ -659,7 +665,7 @@ export class WeaponLayer {
     // Shots: the round flies from the gun at its speed, out to its impact or range.
     const shots = e.shots;
     const span = e.longestShot + 0.1;
-    for (let i = lowerBound(shots, t - span); i < shots.length && shots[i].t <= t; i++) {
+    for (let i = showShots ? lowerBound(shots, t - span) : shots.length; i < shots.length && shots[i].t <= t; i++) {
       let s = shots[i];
       if (!inSession(s.row)) continue;
       if (s.end && s.person !== undefined && m && m.at(s.person, s.t, view.session, this.s)) {
@@ -697,6 +703,7 @@ export class WeaponLayer {
       const b = e.bursts[i];
       if (!inSession(b.row) || t - b.t > b.seconds) continue;
       if (b.flash) {
+        if (!showShots) continue;
         const age = t - b.t;
         const r = Math.max(b.r * units, 3 * px(b.x, b.y, b.z));
         muzzleFlash((c, rr, col, a) => ball(out, c, rr, col, a), [b.x, b.y, b.z], r, 0.95 * (1 - age / b.seconds));
@@ -714,7 +721,7 @@ export class WeaponLayer {
       const h = struck[i];
       if (!m) break;
       if (!inSession(h.row)) continue;
-      if (inferRounds && h.gun && h.attacker >= 0 && h.attacker !== h.victim) n += this.inferredBurst(out, h, view, units);
+      if (showShots && inferRounds && h.gun && h.attacker >= 0 && h.attacker !== h.victim) n += this.inferredBurst(out, h, view, units);
       if (h.t > t) continue;
       const age = t - h.t;
       if (h.kill) {
@@ -968,7 +975,7 @@ export class WeaponLayer {
    * the smaller it is. The outermost ball first: each is blended over what is behind it and hides nothing.
    */
   private explosion(out: VertexBuffer, at: Vec3, age: number, radius: number, seconds: number, view: WeaponView, units: number, look: BlastLook = 'fire'): void {
-    if (age < 0 || age > seconds) return;
+    if (view.explosions === false || age < 0 || age > seconds) return;
     const r = Math.max(radius * units, blastPixels(radius) * view.pixelSize(at[0], at[1], at[2]));
     const s = age / seconds;
     const cloud = CLOUDS[look];

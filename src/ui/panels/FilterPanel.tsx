@@ -235,7 +235,7 @@ function LaterColumns({ later }: { later: ColumnEntry[] }) {
   );
 }
 
-function FilterRow({
+export function FilterRow({
   attr,
   spec,
   onChange,

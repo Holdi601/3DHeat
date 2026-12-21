@@ -198,6 +198,13 @@ export const SHORTCUTS: Shortcut[] = [
   k('cutPull', 'view', [['Alt', '[']], { ...CUT, over: ['cullIn'] }),
   k('cutPush', 'view', [['Alt', ']']], { ...CUT, over: ['cullOut'] }),
 
+  // The row "On the map" of the new layout (ui/docks/mapRow.ts).
+  k('rowNames', 'replay', [['Shift', 'L']], { when: 'shell.when.docksFigures' }),
+  k('rowTrails', 'replay', [['Shift', 'T']], { when: 'shell.when.docksFigures' }),
+  k('rowShots', 'replay', [['Shift', 'X']], { when: 'shell.when.docksFigures' }),
+  k('rowSight', 'replay', [['Shift', 'R']], { when: 'shell.when.docksFigures' }),
+  k('rowObjectives', 'replay', [['Shift', 'O']], { when: 'shell.when.docksFigures' }),
+
   // The figure replay.
   // Was B, which is Draw on every tab now (2026-12-20): Shift+M, "mark the moment".
   k('bookmark', 'replay', [['Shift', 'M']], { when: 'shell.when.figures' }),

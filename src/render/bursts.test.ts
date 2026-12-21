@@ -192,6 +192,8 @@ describe('matches played together', () => {
     expect(effectScopeOf(m, 'auto', 3, -1)).toBe(SCOPE_ALL);
     const few = steps(table(Array.from({ length: ALL_UP_TO }, (_, i) => position(i, i)).flat(), { persons: ['a', 'b', 'c', 'd'], sessions: ALL_UP_TO }));
     expect(effectScopeOf(few, 'auto', -1, -1)).toBe(SCOPE_ALL);
+    // Somebody followed: their match, however few play.
+    expect(effectScopeOf(few, 'auto', -1, 1)).toBe(1);
     expect(effectScopeOf(few, 'one', -1, 1)).toBe(1);
     // A person in several matches: the match of the row it is at.
     expect(effectScopeOf({ ids: Uint32Array.of(4, 5), labels: [], atOnce: 9, ofPerson: Int32Array.of(-1) }, 'auto', -1, 0, 1)).toBe(5);
@@ -233,7 +235,7 @@ describe('matches played together', () => {
       expect(one).toBeLessThanOrEqual(rule);
     }
     // Both shaders leave the others out by it.
-    for (const sh of [EVENT_WGSL, EVENT_GLSL_VS]) expect(sh).toContain('abs(ek.z - scope) > 0.5');
+    for (const sh of [EVENT_WGSL, EVENT_GLSL_VS]) expect(sh).toContain('abs(ek.z - whose) > 0.5');
   });
 });
 

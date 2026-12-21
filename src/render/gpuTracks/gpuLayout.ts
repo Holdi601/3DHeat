@@ -8,7 +8,7 @@
 
 import { visWords } from './visibility';
 import { SCOPE_ALL, SCOPE_NONE } from '../../match/together';
-import { eventRange } from './events';
+import { EVENT_PART, eventRange } from './events';
 import { NO_CUT } from '../../cut/draw';
 import { teamTintLevel } from '../../ui/teamTint';
 import { FIXED_MESHES, FLAG_PERSON, RING_MESH, TRACK_U32, type GpuTrackStore } from './store';
@@ -151,11 +151,12 @@ export function writeTracksUniform(
   fl[47] = f.weaponDrops ? 1 : 0;
   // Which of the store's events may be under way now (`events.ts`): the first and how many; none while weapons are hidden.
   const scope = f.effectScope ?? SCOPE_ALL;
-  const [first, count] = weapons > 0 && scope !== SCOPE_NONE ? eventRange(s.events, f.t) : [0, 0];
+  const kinds = f.eventKinds ?? 'all';
+  const [first, count] = weapons > 0 && kinds !== 'none' && scope !== SCOPE_NONE ? eventRange(s.events, f.t) : [0, 0];
   ui[48] = first;
   ui[49] = count;
-  // Whose (`match/together.ts`).
-  fl[50] = scope;
+  // Whose (`match/together.ts`), and in its fraction which kinds (`events.ts` EVENT_PART).
+  fl[50] = scope + EVENT_PART[kinds];
   // The cut, and the one track it never takes.
   ui[51] = f.keep !== undefined && f.keep >= 0 ? f.keep + 1 : 0;
   fl.set(f.cut ?? NO_CUT, 52);

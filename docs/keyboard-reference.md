@@ -234,6 +234,11 @@ While the camera follows a unit, the wheel and the flying keys steer around the 
 | `V` / `Shift+V` in the new layout | Start or stop following / the next camera on the player |
 | `Shift+[` / `Shift+]` in the new layout | Follow the player before / the next player of the list |
 | `H` | Head-up display (cockpit and padlock views) |
+| `Shift+L` in the new layout | Names on the map on and off |
+| `Shift+T` in the new layout | Trails: short, long, off |
+| `Shift+X` in the new layout | Shots on and off |
+| `Shift+R` in the new layout | Sight lines of people, or the weapon ranges of vehicles, on and off |
+| `Shift+O` in the new layout | Objectives on and off |
 | `Esc` | Stop looking at the second unit, then stop following |
 
 ## Tactics board

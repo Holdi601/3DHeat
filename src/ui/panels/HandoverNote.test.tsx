@@ -35,6 +35,6 @@ describe('the note over the view while something has not reached it', () => {
   });
 
   it('is on the view', () => {
-    expect(readFileSync(new URL('../../App.tsx', import.meta.url), 'utf8')).toMatch(/<EffectScopeNote \/>\s*<HandoverNote \/>/);
+    expect(readFileSync(new URL('../../App.tsx', import.meta.url), 'utf8')).toMatch(/<EffectScopeNote \/>\}?\s*<HandoverNote \/>/);
   });
 });

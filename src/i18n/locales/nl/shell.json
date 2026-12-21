@@ -355,5 +355,10 @@
   "shell.key.cutPull": "Side cut nearer",
   "shell.key.cutPush": "Side cut further away",
   "shell.key.nextLap": "The next lap",
-  "shell.key.prevLap": "The lap before"
+  "shell.key.prevLap": "The lap before",
+  "shell.key.rowNames": "Names on the map on and off",
+  "shell.key.rowTrails": "Trails: short, long, off",
+  "shell.key.rowShots": "Shots on and off",
+  "shell.key.rowSight": "Sight lines or ranges on and off",
+  "shell.key.rowObjectives": "Objectives on and off"
 }

@@ -41,6 +41,13 @@ The gear's **Layout** setting (also in the palette) switches between two arrange
 | Tabs | Under the header of the side panel | In the top bar |
 | **Search…**, **?**, playing together | Header of the side panel, quick bar | Right end of the top bar |
 | What is shown (Heat, Difference, ...; replay or heat; which match) | Top of the side panel | The bar under the top bar, on every page |
+| What it is a picture of | The panels | First in that bar: the map and the match (a click opens the page with the data). Then what is shown (**Players**, **Heat**, **Compare**, **By team**, **Paths**), the teams (a click hides one), **+ Filter** with the filters used before, a chip for each filter in force (click to change it, **×** takes it off), and the colour scale |
+| Teams or sides | | In a game of rounds the switch with two arrows before the teams puts the rows together by team or by attack and defence, since the teams change sides at half-time. The two colours stay |
+| Heat strength | **Saturation**, **Minimum heat** | The two ends of the colour scale: the right one to the left makes the heat brighter, the left one to the right lifts single spots. The keys `-`, `=`, `;` and `'` do it too |
+| On the map | Team viewer section | While the players are shown, a row over the view switches names, trails, shots, explosions, sight lines or ranges, objectives and more, as far as the data has them. In a heat mode it says what is counted instead: **All**, moved, fired, hit, lost, kills |
+| Whom to show | The unit list's ticks | **only** and **hide** on each row and each team of the list |
+| Graphs of who is followed | The flight data panel | **Graphs** in the time row |
+| Colour of the track in Race | The track's section | **Coloured by** in the bar under the top bar, with its key in the view |
 | Panels | Left, in task groups | Right, on five pages with a button each: **Display**, **Filter**, a list (**Players**, **Laps**, **Data**, ...), **Analyse**, **Views**. `Shift+1` … `Shift+5` (not on Tactics, where they give tasks); the open page's button or `Ctrl+B` closes it, and what is needed now and then is under **More settings** at the end of a page |
 | Tools | Quick bar and marking bar over the view | The rail at the left edge: **Select**, **Draw**, **Pin**, **Measure** (on Tactics the board's tools), undo and redo |
 | Camera | Quick bar, keys | The rail: **Follow** (in a match), **Top**, **Tilted**, **Eye level**, **Reset**, and three buttons for the first saved views (an empty one saves the view) |

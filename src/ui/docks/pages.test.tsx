@@ -64,7 +64,8 @@ describe('the inspector page of every section', () => {
 
 describe('the bars of the tabs', () => {
   it('have each one place in the docks', () => {
-    const other = ['bar.missionFlow'];
+    // The classic layout's choice of players or heat: one bar with the kinds of heat in the docks.
+    const other = ['bar.missionFlow', 'bar.matchView'];
     expect([...LENS_BARS, ...PAGE_BARS.map(([id]) => id), ...other].sort()).toEqual([...MOVABLES].sort());
   });
 

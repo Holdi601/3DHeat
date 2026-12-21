@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { useStore } from '../../state/store';
 import type { Dataset } from '../../state/types';
-import { filterWords, pictureWords } from './picture';
+import { filterWords, fullFrom, pictureWords } from './picture';
 
 const d = {
   name: 'made up',
@@ -21,6 +21,12 @@ describe('the line on a picture', () => {
     expect(filterWords(d, { kind: 'categories', column: 'Weapon', allowed: [1, 2, 3, 4] })).toBe('Weapon: rifle, pistol, knife +1');
     expect(filterWords(d, { kind: 'persons', allowed: [0] })).toBe('Juno');
     expect(filterWords(d, { kind: 'persons', allowed: [0, 1, 2, 3] })).toBe('without 1 players');
+  });
+
+  it('has the scale of the bar, its bright end where the handle stands', () => {
+    expect(fullFrom('62.5%')).toBe(0.625);
+    expect(fullFrom('')).toBe(1);
+    expect(fullFrom('140%')).toBe(1);
   });
 
   it('says the time shown and the hidden teams, so the picture stands by itself', () => {

@@ -17,8 +17,12 @@ import { useStagedCount } from '../Staged';
 import { teamName } from './replayView';
 import { selectAndFollow } from './ReplayOverlay';
 import { clearLook, lookAtUnit } from './pair';
+import { useShell } from '../shell/shellStore';
 import { NoteBadge } from '../notes/NoteBadge';
 import { UnitModelsNote } from '../panels/UnitModels';
+
+/** So many teams are listed apart; more (a free-for-all) are one list. */
+const TEAMS_APART = 6;
 
 /** Rows a section lists before asking for a search. */
 const MAX_ROWS = 400;
@@ -37,6 +41,23 @@ export function setUnitsShown(d: Dataset, persons: number[], shown: boolean): vo
   s.setFilters(allowed.size >= all ? rest : [...rest, { kind: 'persons', allowed: [...allowed].sort((a, b) => a - b) } as FilterSpec]);
 }
 
+/** Whether these tracks are the only ones shown. */
+export function onlyShown(filters: readonly FilterSpec[], persons: readonly number[]): boolean {
+  const f = filters.find((x) => x.kind === 'persons');
+  return !!f && f.kind === 'persons' && f.allowed.length === persons.length && persons.every((p) => f.allowed.includes(p));
+}
+
+/** Only these: figures, trails and heat of nobody else. Once more: everybody again. */
+export function setOnly(persons: readonly number[]): void {
+  const s = useStore.getState();
+  const rest = s.filters.filter((x) => x.kind !== 'persons');
+  if (onlyShown(s.filters, persons)) return s.setFilters(rest);
+  // The camera does not stay on somebody who is no longer there.
+  const r = useReplayStore.getState();
+  if (r.follow !== null && !persons.includes(r.follow)) r.stopFollow();
+  s.setFilters([...rest, { kind: 'persons', allowed: [...persons].sort((a, b) => a - b) }]);
+}
+
 /**
  * Every unit of the replay, players and AI apart, each by name: a click
  * follows it and shows its data, the eye shows or hides it. Searchable;
@@ -51,6 +72,7 @@ export function UnitList() {
   const selected = useReplayStore((s) => s.selected);
   const target = useReplayStore((s) => s.target);
   const now = usePlayhead();
+  const docks = useShell((s) => s.layout === 'docks');
   const [query, setQuery] = useState('');
   // Decoys, shells and debris: hundreds in an air combat recording, out of the lists unless asked for.
   const [decoys, setDecoys] = useState(false);
@@ -134,6 +156,7 @@ export function UnitList() {
             ⌖
           </button>
         )}
+        {docks && <OnlyButton persons={u.persons} on={onlyShown(filters, u.persons)} />}
         <button
           className={`eye${shown ? '' : ' off'}`}
           title={shown ? t('replay.units.hide') : t('replay.units.show')}
@@ -148,18 +171,20 @@ export function UnitList() {
     );
   };
 
+  const teams = docks ? [...new Set(groups.player.map((u) => u.team))].sort((a, b) => a - b) : [];
   // Hidden by the recording now (ACMI Visible 0): out of the list while it is, as it is out of the view.
   const unhidden = (u: Unit) => !hiddenSpans(dataset) || !u.persons.every((p) => hiddenAt(dataset, p, now));
-  const block = (kind: UnitKind, all: Unit[], open: boolean) => {
+  const block = (kind: UnitKind, all: Unit[], open: boolean, team?: number) => {
     const list = hiddenSpans(dataset) ? all.filter(unhidden) : all;
     if (!list.length) return null;
     const persons = list.flatMap((u) => u.persons);
     const anyShown = list.some(visible);
     return (
-      <UnitGroup key={kind} open={open} list={list} row={row}>
+      <UnitGroup key={team === undefined ? kind : `team${team}`} open={open} list={list} row={row}>
           <span>
-            {t(`replay.units.${kind}`)} <span className="count">{int(list.length)}</span>
+            {team === undefined ? t(`replay.units.${kind}`) : teamName(dataset, team)} <span className="count">{int(list.length)}</span>
           </span>
+          {team !== undefined && <OnlyButton persons={persons} on={onlyShown(filters, persons)} />}
           <button
             className="small link"
             onClick={(e) => {
@@ -178,7 +203,8 @@ export function UnitList() {
       <input className="unit-search" type="search" placeholder={t('replay.units.search')} value={query} onChange={(e) => setQuery(e.target.value)} />
       <UnitModelsNote />
       {index.units.length > 1 && <SortControl sort={sort} />}
-      {block('player', groups.player, true)}
+      {/* In the docks under their team's name, which can be looked at alone. */}
+      {docks && teams.length > 1 && teams.length <= TEAMS_APART ? teams.map((x) => block('player', groups.player.filter((u) => u.team === x), true, x)) : block('player', groups.player, true)}
       {block('ai', groups.ai, groups.player.length === 0 || !!query)}
       {block('weapon', groups.weapon, !!query)}
       {groups.decoys > 0 && (
@@ -188,6 +214,27 @@ export function UnitList() {
       {index.aiFrom === 'pilot' && <div className="hint">{t('replay.units.aiByPilot')}</div>}
       {index.aiFrom === 'userId' && <div className="hint">{t('replay.units.aiByUser')}</div>}
     </Section>
+  );
+}
+
+/** "only": this player or team alone, everywhere; lit while it is. */
+function OnlyButton({ persons, on }: { persons: number[]; on: boolean }) {
+  return (
+    <button
+      type="button"
+      className={`only${on ? ' on' : ''}`}
+      aria-pressed={on}
+      title={t(on ? 'docks.list.everybody' : 'docks.list.onlyTitle')}
+      data-usage="units:only"
+      data-testid="unit-only"
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setOnly(persons);
+      }}
+    >
+      {t('docks.list.only')}
+    </button>
   );
 }
 

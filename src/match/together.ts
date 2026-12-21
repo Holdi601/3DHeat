@@ -14,10 +14,10 @@ import type { Dataset } from '../state/types';
 import { matchColumn } from './matches';
 import { isOverlay } from './overlay';
 
-/** 'auto': all while few matches play at once, else one; 'one': the followed or selected unit's match; 'all'. */
+/** 'auto': one as soon as somebody is followed or selected, else all while few matches play at once; 'one': the followed or selected unit's match; 'all'. */
 export type EffectScope = 'auto' | 'one' | 'all';
 export const EFFECT_SCOPES: readonly EffectScope[] = ['auto', 'one', 'all'];
-/** So many matches at once still read with all their effects. */
+/** So many matches at once still read with all their effects, while nobody is followed. */
 export const ALL_UP_TO = 3;
 
 /** Which match's effects are drawn: every one, none (many play and no unit says which), else its index. */
@@ -110,7 +110,7 @@ export function togetherKnown(d: Dataset): Together | null {
  */
 export function effectScopeOf(m: Together | null, scope: EffectScope, session: number, person: number, row = -1): number {
   if (!m) return SCOPE_NONE;
-  if (!m.ids || session >= 0 || scope === 'all' || (scope === 'auto' && m.atOnce <= ALL_UP_TO)) return SCOPE_ALL;
+  if (!m.ids || session >= 0 || scope === 'all' || (scope === 'auto' && m.atOnce <= (person < 0 ? ALL_UP_TO : 1))) return SCOPE_ALL;
   if (person < 0) return m.atOnce > 1 ? SCOPE_NONE : SCOPE_ALL;
   const g = m.ofPerson[person] ?? -1;
   return g >= 0 ? g : row >= 0 ? m.ids[row] : SCOPE_NONE;
