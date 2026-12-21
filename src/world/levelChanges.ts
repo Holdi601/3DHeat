@@ -41,6 +41,8 @@ export interface LevelRound {
   fits: LevelFit[];
   /** Holes by the part of the level they are in, each in time order. */
   parts: Map<string, LevelHole[]>;
+  /** Parts somebody dropped through, and the hit from which they were open: a hatch has fallen there, anything else only has its holes. */
+  falls: Map<string, number>;
   /** Every time something changes, ascending. */
   times: Float64Array;
 }
@@ -84,6 +86,7 @@ export function parseLevelChanges(j: unknown, match: string, doc?: unknown): Lev
     if (!r || typeof r.round !== 'number' || !Array.isArray(r.changes)) continue;
     const fits = new Map<number, LevelFit>();
     const parts = new Map<string, LevelHole[]>();
+    const falls = new Map<string, number>();
     const times: number[] = [];
     const list = r.changes as Record<string, unknown>[];
     for (const c of list) {
@@ -95,6 +98,7 @@ export function parseLevelChanges(j: unknown, match: string, doc?: unknown): Lev
       times.push(c.t);
       if (down < Infinity) times.push(down);
     }
+    for (const c of list) if (c?.kind === 'fall' && typeof c.t === 'number' && typeof c.part === 'string') falls.set(c.part, Math.min(c.t, falls.get(c.part) ?? Infinity));
     for (const c of list) {
       if (c?.kind !== 'hole' || typeof c.t !== 'number' || !nums(c.p, 3)) continue;
       const hole: LevelHole = { t: c.t, p: axes(c.p) };
@@ -119,7 +123,7 @@ export function parseLevelChanges(j: unknown, match: string, doc?: unknown): Lev
     for (const h of parts.values()) h.sort(byTime);
     for (const f of fits.values()) f.holes.sort(byTime);
     times.sort((a, b) => a - b);
-    rounds.push({ round: r.round, start: starts.get(r.round) ?? times[0] ?? Infinity, fits: [...fits.values()], parts, times: Float64Array.from(new Set(times)) });
+    rounds.push({ round: r.round, start: starts.get(r.round) ?? times[0] ?? Infinity, fits: [...fits.values()], parts, falls, times: Float64Array.from(new Set(times)) });
   }
   rounds.sort((a, b) => a.start - b.start);
   return { match, rounds };

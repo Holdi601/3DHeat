@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Dataset } from '../state/types';
 import type { Level } from './level';
-import { heightsOf, linesUnder, roofCut, roofsCanOpen, ROOF_ABOVE_FEET_M } from './openRoofs';
+import type { LevelDraw } from './types';
+import { amongPeople, fromInside, heightsOf, linesUnder, roofCut, roofsCanOpen, ROOF_ABOVE_FEET_M } from './openRoofs';
 
 /** People on two floors, 0 and 4 m, a few on the roof at 9 m. */
 const people = (scale = 1, spread = 60) => {
@@ -31,6 +32,24 @@ describe('open roofs', () => {
     expect(roofsCanOpen(level({ bounds: { maxY: 5 } }), people(), 1)).toBe(false);
     expect(roofsCanOpen(level({ placement: {} }), people(), 1)).toBe(false);
     expect(roofsCanOpen(null, people(), 1)).toBe(false);
+  });
+
+  it('is no help from inside a room: there the level is whole and its walls are solid', () => {
+    const cut = roofCut(people(), 1, null);
+    // Standing on the upper floor, on the lower one, and looking in from above.
+    expect(amongPeople(false, 4 + 1.7, cut, 1)).toBe(true);
+    expect(amongPeople(false, 1.7, cut, 1)).toBe(true);
+    expect(amongPeople(false, 12, cut, 1)).toBe(false);
+    expect(amongPeople(false, 1.7, null, 1)).toBe(false);
+    // At the edge it stays what it was.
+    expect([amongPeople(false, 6.7, cut, 1), amongPeople(true, 6.7, cut, 1)]).toEqual([false, true]);
+    const shell = { opacity: 1, structure: { faceOpacity: 0.2, wireOpacity: 0.5, tint: [0.5, 0.6, 0.7], showFaces: true, showWire: false, flat: true, textured: false } } as unknown as LevelDraw;
+    expect(fromInside(shell).structure).toMatchObject({ textured: true, faceOpacity: 1, showWire: false });
+    // The viewer's own look is left alone: more solid already, or without faces.
+    for (const own of [{ faceOpacity: 0.6 }, { showFaces: false }, { textured: true }]) {
+      const l = { ...shell, structure: { ...shell.structure, ...own } } as LevelDraw;
+      expect(fromInside(l)).toBe(l);
+    }
   });
 
   it('takes the outlines on what is cut away along', () => {

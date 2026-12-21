@@ -219,8 +219,9 @@ What a match changed in its level, for games whose replays say it (Rainbow Six S
 ] } ] }
 ```
 
-- `fit`: something put on the level: a reinforced `wall` or `hatch`, a `barricade`. It stands from `t` (`from` when it was begun) until `down`, if it came down. `p` and the quaternion `q` (x, y, z, w) are its own frame, `size` its rectangle in it (x0, y0, x1, y1).
+- `fit`: something put on the level: a reinforced `wall` or `hatch`, a `barricade`. It stands from `t` (`from` when it was begun) until `down`, if it came down. One the round began with (a window's barricade) says `standing` and has no `slot` or `player`. `p` and the quaternion `q` (x, y, z, w) are its own frame, `size` its rectangle in it (x0, y0, x1, y1).
 - `hole`: what was opened, as a ball of radius `r` or a box (half sizes along `axes`), either in a `part` of the level - the id a level names its breakable objects by, `structure:... breakable <id>` - or in a `fit` of the round.
+- `fall` (from the reader 0.15.1 on): somebody dropped through the `part`, so it was open from `t`, the last hit before. The recording tells no fall and does not say which parts are hatches; the viewer takes a part that is one in the level (lying, about 2.2 metres square) away whole, others keep their holes.
 - Every round begins with the level whole, at the round's `starts_at` in the match document.
 
 ## Writers

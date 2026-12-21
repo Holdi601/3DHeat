@@ -11,7 +11,8 @@ import { SampleCurves } from './sampleTrailCurve';
 import { sliceBudget, sliceFrame, sliceFrameEnd, slicePending } from '../data/slices';
 import { easeCut } from './subjectCut';
 import { anyCut, cutDrawFor, cutKey, FAR, hardCut, insideCut, type CutDraw } from '../cut/draw';
-import { linesUnder, roofCut, roofsCanOpen } from './openRoofs';
+import { amongPeople, fromInside, linesUnder, roofCut, roofsCanOpen } from './openRoofs';
+import { RimsNear } from './rimsNear';
 import { peopleTriangles } from './peopleThrough';
 import { boxesSteps } from './gpuTracks/near';
 import { warmSymbolAtlas } from './symbols/atlas';
@@ -1039,6 +1040,9 @@ export class Engine {
   private roofsAt: number | null = null;
   /** What is cut away this frame of the level and of the data (`cut/draw.ts`): the one cut everything drawn, labelled and clicked goes by. */
   private cutNow: CutDraw | null = null;
+  /** The eye is inside the level's rooms: whole and solid, not opened (`openRoofs.ts`). */
+  private inRooms = false;
+  private readonly rimsNear = new RimsNear();
   /** The hole outlines under that height, and what they were made of. */
   private rimsUnder: { of: Float32Array; y: number; lines: { data: Float32Array; count: number } | null } | null = null;
   /** The people behind walls (`peopleThrough.ts`), with the objectives' triangles before them: two arrays in turn, since the renderers know an array by its identity. */
@@ -3781,24 +3785,34 @@ export class Engine {
 
   /**
    * The match replay's open roofs, brought to where they belong this frame: over the floor of the one followed, else
-   * over the highest floor the recording uses (`openRoofs.ts`). Not through someone's own eyes, nor on the race,
-   * vehicle and board tabs.
+   * over the highest floor the recording uses (`openRoofs.ts`). Not from inside the rooms, whose walls are solid then,
+   * nor through someone's own eyes, nor on the race, vehicle and board tabs.
    */
   private stepRoofs(s: ReturnType<typeof snapshot>, on: boolean, dt: number): void {
     const was = this.roofsAt;
     const r = useReplayStore.getState();
+    const [wasIn, cockpit] = [this.inRooms, r.follow !== null && r.followMode === 'cockpit'];
     let next: number | null = null;
-    if (on && this.dataset && r.roofs === 'open' && !(r.follow !== null && r.followMode === 'cockpit')) {
+    this.inRooms = false;
+    if (on && this.dataset && r.roofs === 'open') {
       const units = unitsPerMetre(this.dataset);
       if (roofsCanOpen(s.level, this.dataset, units)) {
         const tr = r.follow !== null ? this.liveTracks.find((x) => x.person === r.follow) : undefined;
-        next = easeCut(was, roofCut(this.dataset, units, tr ? tr.y : null), dt, units);
+        const cut = roofCut(this.dataset, units, tr ? tr.y : null);
+        // Following someone from behind, the camera is in the walls as often as in the room: opened as from above.
+        this.inRooms = cockpit || (r.follow === null && amongPeople(wasIn, this.camPos[1], cut, units));
+        next = this.inRooms ? null : easeCut(was, cut, dt, units);
         if (next !== null && was !== null && Math.abs(next - was) < 0.002 * units) next = was;
       }
     }
-    if (next === was) return;
+    if (next === was && wasIn === this.inRooms) return;
     this.roofsAt = next;
     this.invalidate(2);
+  }
+
+  /** The level's look this frame: solid from inside its rooms (`openRoofs.ts`). */
+  private levelNow(draw: LevelDraw | null): LevelDraw | null {
+    return draw && this.inRooms ? fromInside(draw) : draw;
   }
 
   /** The people of this frame's figures behind the level's walls, after the objectives' own triangles; null for none. */
@@ -3819,7 +3833,7 @@ export class Engine {
 
   /** The top lines that change on a click, not a frame: the renderer uploads them only when their version moves. */
   private staticTop(): { data: Float32Array; count: number; version: number } | null {
-    const rims = this.damageNow ? this.rimsInSight() : null;
+    const rims = this.damageNow && !this.inRooms ? this.rimsInSight() : null;
     const lines = withSuspicionLines(withInsightLines(withManeuverLines(withPlaceLines(rims))));
     const c = this.staticTopCache;
     if ((lines?.data ?? null) === c.lines) return c.out;
@@ -5797,6 +5811,11 @@ export class Engine {
         trailVerts = lines.data;
         trailVertCount = lines.count;
       }
+      // In the rooms the holes are outlined where they are in sight, not through the walls.
+      if (this.inRooms && this.damageNow && this.dataset) {
+        const lines = this.rimsNear.after(trailVerts, trailVertCount, this.damage.rims, this.camPos, unitsPerMetre(this.dataset));
+        if (lines) [trailVerts, trailVertCount] = [lines.data, lines.count];
+      }
     }
 
     // The battles' objectives: in the replay on the ground with the trails, in the heatmap over the heat
@@ -6276,7 +6295,7 @@ export class Engine {
       objectivesUnder: underAll,
       topTriCount: (through ?? this.objectiveTopTris)?.count ?? 0,
       direction,
-      level: vehicleTab ? null : this.underGround(lookOn ? tacticalLevel(buildLevelDraw(s.level, this.levelDrawBias())) : buildLevelDraw(s.level, this.levelDrawBias())),
+      level: vehicleTab ? null : this.underGround(lookOn ? tacticalLevel(buildLevelDraw(s.level, this.levelDrawBias())) : this.levelNow(buildLevelDraw(s.level, this.levelDrawBias()))),
       terrain: vehicleTab ? null : this.terrainFrame(s.level),
       post: lookOn ? this.lookPost(s) : null,
       // Auto-focus uses whatever the view was last framed on, which is the only

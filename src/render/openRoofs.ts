@@ -7,6 +7,7 @@
 
 import type { Dataset } from '../state/types';
 import type { Level } from './level';
+import type { LevelDraw } from './types';
 
 /** Above this many structure triangles a level is a place with rooms rather than a few boxes. */
 const ROOMS_FROM_TRIANGLES = 300_000;
@@ -63,6 +64,29 @@ export function roofsCanOpen(level: Level | null, d: Dataset | null, unitsPerMet
 export function roofCut(d: Dataset, unitsPerMetre: number, followedFeet: number | null): number | null {
   const feet = followedFeet ?? heightsOf(d)?.top ?? null;
   return feet === null || !Number.isFinite(feet) ? null : feet + ROOF_ABOVE_FEET_M * unitsPerMetre;
+}
+
+/** The eye is in the rooms from this far over the cut down (metres), and out of them again this far over it. */
+const IN_BELOW_M = 0.5;
+const OUT_ABOVE_M = 1;
+
+/**
+ * Whether the eye is among the people rather than over them: open roofs and see-through walls are for looking in from
+ * above. From inside a room the open roof is a black sky over walls cut off at the head, and a dozen see-through walls
+ * behind one another are fog, in which a hole in the nearest cannot be told. `was`: the answer the frame before.
+ */
+export function amongPeople(was: boolean, eyeY: number, cut: number | null, unitsPerMetre: number): boolean {
+  return cut !== null && eyeY < cut + (was ? OUT_ABOVE_M : IN_BELOW_M) * unitsPerMetre;
+}
+
+/** The see-through look an indoor level opens with (`ui/replay/buildings.ts`): changed by the viewer, it is theirs. */
+const SHELL_AT_MOST = 0.25;
+
+/** The level as it is drawn from inside its rooms: its walls solid, in the ground's own grey, without edges over them. */
+export function fromInside(draw: LevelDraw): LevelDraw {
+  const s = draw.structure;
+  if (s.textured || !s.showFaces || s.faceOpacity > SHELL_AT_MOST) return draw;
+  return { ...draw, structure: { ...s, textured: true, faceOpacity: 1, showWire: false } };
 }
 
 /** Lines (seven floats a vertex, two a line) that lie under a height: what is cut away takes the outlines drawn on it along. */

@@ -40,6 +40,8 @@ interface Part {
   structure: CutMesh;
   /** A wall, a floor, a door, a hatch: its holes are what one shoots and walks through, and are outlined. */
   panel: boolean;
+  /** A hatch in a floor: one lid, and what opens a doorway in a wall drops it whole. */
+  lid: boolean;
   /** Whether it is drawn with holes now. */
   shown: boolean;
   /** The last cut made, and for how many holes of which round. */
@@ -148,9 +150,11 @@ export function* liftParts(level: ModelLevel, struck: ReadonlySet<string>): Gene
   const e = yield* sift(level.structureEdges ?? NONE, 2, edges, 3, Infinity);
   const parts: Part[] = [];
   for (let i = 0; i < ids.length; i++) {
-    const p: Part = { id: ids[i], ground: ground.take(i), structure: { tris: structure.take(i), edges: edges.take(i) }, panel: false, shown: false, cut: null };
+    const p: Part = { id: ids[i], ground: ground.take(i), structure: { tris: structure.take(i), edges: edges.take(i) }, panel: false, lid: false, shown: false, cut: null };
     if (p.ground.length || p.structure.tris.length) {
-      p.panel = isPanel(boundsOf([p]));
+      const box = boundsOf([p]);
+      p.panel = isPanel(box);
+      p.lid = isHatch(box);
       parts.push(p);
     }
     if (i % 32 === 31) yield;
@@ -217,6 +221,26 @@ function isPanel(b: Bounds): boolean {
   return d[0] < 0.45 && d[1] > 0.7;
 }
 
+/**
+ * A hatch: lying, about two metres square (2.2), a lid's height (0.4). The level names no part of it so, and the
+ * carpets and floor pieces of its size lie flatter (0.1 at most) or are not square.
+ */
+export function isHatch(b: Bounds): boolean {
+  const [x, y, z] = [b.maxX - b.minX, b.maxY - b.minY, b.maxZ - b.minZ];
+  return y > 0.25 && y < 0.6 && Math.min(x, z) > 1.9 && Math.max(x, z) < 2.5;
+}
+
+/** Whether a hole is a charge's, a grenade's or a hammer's: of 13 hatches in 10 matches that took one, all but one were never hit again. */
+export const dropsLid = (h: LevelHole): boolean => (h.box ? Math.max(h.box[0], h.box[1], h.box[2]) >= 0.2 : (h.r ?? 0) >= 0.5);
+
+/** How many holes a part had when somebody dropped through it; Infinity for nobody. */
+function fallenAt(round: LevelRound, id: string): number {
+  const t = round.falls.get(id);
+  return t === undefined ? Infinity : Math.max(1, countBy(round.parts.get(id)!, t));
+}
+
+const GONE: CutMesh = { tris: new Float32Array(0), edges: new Float32Array(0) };
+
 /** The outlines of every panel's holes, as the engine's top lines (seven floats a vertex); null for none. */
 function rimLines(tiles: readonly Tile[]): { data: Float32Array; count: number } | null {
   let n = 0;
@@ -262,9 +286,10 @@ function makeTile(parts: Part[], bounds: Bounds, round: LevelRound | null, count
         // On from the last cut when time went forward.
         const from = p.cut && p.cut.round === round && p.cut.n < counts[i] ? p.cut : null;
         const next: LevelHole[] = holes.slice(from ? from.n : 0, counts[i]);
+        const open = p.lid && (counts[i] >= fallenAt(round, p.id) || holes.slice(0, counts[i]).some(dropsLid));
         const ground = from ? from.ground : { tris: p.ground, edges: NO_EDGES };
         const structure = from ? from.structure : p.structure;
-        p.cut = { round, n: counts[i], ground: cutMesh(ground, next), structure: cutMesh(wire ? structure : { ...structure, edges: NO_EDGES }, next) };
+        p.cut = open ? { round, n: counts[i], ground: GONE, structure: GONE } : { round, n: counts[i], ground: cutMesh(ground, next), structure: cutMesh(wire ? structure : { ...structure, edges: NO_EDGES }, next) };
       }
       shape = { ground: p.cut.ground.tris, structure: p.cut.structure };
     }

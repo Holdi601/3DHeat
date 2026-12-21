@@ -6,6 +6,9 @@
  */
 export function unitsPerMetreOf(d: { entitySize?: number; metresPerUnit?: number }): number {
   if (d.metresPerUnit && d.metresPerUnit > 0) return 1 / d.metresPerUnit;
+  // Said in metres already: how wide a person is told (0.6 for Rainbow Six, 0.8 elsewhere) is no other unit. Its people,
+  // reinforced walls and barricades came out at three quarters of their size, hung over the floor's edge.
+  if (d.entitySize && d.entitySize >= 0.4 && d.entitySize <= 1.6) return 1;
   return d.entitySize ? d.entitySize / 0.8 : 1;
 }
 
@@ -18,6 +21,8 @@ export function metresPerUnitOfHints(h: { kind?: unknown; entity?: { size?: numb
   const m = h.entity?.metresPerUnit;
   if (typeof m === 'number' && Number.isFinite(m) && m > 0) return m;
   if (h.kind === 'wows-replay') return WOWS_METRES_PER_UNIT;
+  // World of Tanks says 7, a tank's length in metres: read as a person's size its tanks came out 60 m long.
+  if (h.kind === 'wot-replay') return 1;
   return undefined;
 }
 

@@ -27,6 +27,9 @@ describe('metres a world unit is', () => {
     expect(metresPerUnitOfHints({ entity: { size: 32 } })).toBeUndefined();
     expect(unitsPerMetreOf({ entitySize: 32 })).toBeCloseTo(40, 9);
     expect(unitsPerMetreOf({})).toBe(1);
+    // A person 0.6 wide in metres is no unit of 1.33 m (Rainbow Six: people and barricades at 3/4 of their size).
+    for (const size of [0.5, 0.6, 0.8, 1]) expect(unitsPerMetreOf({ entitySize: size })).toBe(1);
+    expect(metresPerUnitOfHints({ kind: 'wot-replay', entity: { size: 7 } })).toBe(1);
     expect(applyHints(emptyColumnMapping(), { entity: { size: 32 } }, columns, numeric).metresPerUnit).toBeUndefined();
   });
   it('the overlay load sizes the figures by it too (scaled coordinates: a unit that many times smaller)', () => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { breakableId, breakableRanges } from '../data/breakables';
 import { InstanceBatches } from '../figures/instances';
 import { changesBy, parseLevelChanges } from '../world/levelChanges';
-import { drawFits, geometryBusy, LevelDamage, RIM_COLOUR } from './levelDamage';
+import { drawFits, dropsLid, geometryBusy, isHatch, LevelDamage, RIM_COLOUR } from './levelDamage';
 import type { ModelLevel } from './level';
 import { cutMesh } from './meshCut';
 
@@ -160,6 +160,56 @@ describe('the level changes of a match', () => {
     expect(b.list[0].mesh.count).toBeGreaterThan(n);
     b.reset();
     expect(drawFits(c, 31, b)).toBe(0);
+  });
+});
+
+describe('a hatch in a floor', () => {
+  const box = (x: number, y: number, z: number) => ({ minX: 0, minY: 0, minZ: 0, maxX: x, maxY: y, maxZ: z });
+  it('is told from carpets, floor pieces and walls by its size', () => {
+    expect(isHatch(box(2.2, 0.4, 2.2))).toBe(true);
+    for (const b of [box(2.2, 0.1, 2.3), box(2.2, 0.3, 1.4), box(0.2, 3, 2.2), box(2.2, 3, 2.2), box(9, 0.4, 9)]) expect(isHatch(b)).toBe(false);
+  });
+
+  it('drops whole for a charge or a grenade, not for shots and blows', () => {
+    const at = { t: 1, p: [0, 0, 0] as [number, number, number] };
+    for (const h of [{ box: [0.5, 0.5, 0.45] }, { box: [0.2, 0.2, 0.5] }, { r: 0.7 }]) expect(dropsLid({ ...at, ...h } as never)).toBe(true);
+    for (const h of [{ r: 0.03 }, { r: 0.2 }, { box: [0.1, 0.1, 0.1] }]) expect(dropsLid({ ...at, ...h } as never)).toBe(false);
+  });
+
+  it('is gone from the charge on, back with the time, and holed by shots', () => {
+    // A lid of 2.2 x 0.4 x 2.2: its top and one side.
+    const c = (x: number, y: number, z: number) => [x, y, z, 0, 1, 0];
+    const lid = [c(0, 0.4, 0), c(2.2, 0.4, 0), c(2.2, 0.4, 2.2), c(0, 0.4, 0), c(2.2, 0.4, 2.2), c(0, 0.4, 2.2), c(0, 0, 0), c(2.2, 0, 0), c(2.2, 0.4, 0)].flat();
+    const n = lid.length / 6;
+    const l = { ...level(), vertices: Float32Array.from(lid), structureIndices: Uint32Array.from({ length: n }, (_, i) => i), structureEdges: new Uint32Array(0), structureGlass: 0, breakables: { ids: ['5'], ranges: Uint32Array.from([0, 0, n]) } } as unknown as ModelLevel;
+    const hole = (t: number, more: object) => ({ t, kind: 'hole', part: '5', p: [1.1, 1.1, 0.4], ...more });
+    const ch = parseLevelChanges({ format: 'heat3d-level-changes', rounds: [{ round: 1, changes: [hole(10, { r: 0.1 }), hole(20, { box: [0.5, 0.5, 0.45], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] }), hole(30, { r: 0.1 })] }] }, 'm')!;
+    const d = new LevelDamage();
+    while (d.update(l, ch, 0, false));
+    const left = () => d.tiles.reduce((s, t) => s + t.structureIndices.length, 0);
+    const whole = left();
+    d.update(l, ch, 11, false);
+    expect(left()).toBeGreaterThan(whole);
+    d.update(l, ch, 21, false);
+    expect(left()).toBe(0);
+    d.update(l, ch, 31, false);
+    expect(left()).toBe(0);
+    d.update(l, ch, 9, false);
+    expect(left()).toBe(whole);
+  });
+
+  it('has fallen from the shot after which somebody dropped through it, a wall has not', () => {
+    const doc = { format: 'heat3d-level-changes', rounds: [{ round: 1, changes: [{ t: 10, r: 0.1 }, { t: 12, r: 0.1 }, { t: 30, r: 0.1 }].map((h) => ({ ...h, kind: 'hole', part: '5', p: [1.1, 1.1, 0.4] })).concat({ t: 12, kind: 'fall', part: '5' } as never) }] };
+    const c = parseLevelChanges(doc, 'm')!;
+    const lying = [[0, 0.4, 0], [2.2, 0.4, 0], [2.2, 0.4, 2.2], [0, 0, 0], [2.2, 0, 0], [2.2, 0.4, 0]];
+    const upright = lying.map(([x, y, z]) => [x, z, y]);
+    for (const [corners, open] of [[lying, true], [upright, false]] as const) {
+      const l = { ...level(), vertices: Float32Array.from(corners.flatMap((p) => [...p, 0, 1, 0])), structureIndices: Uint32Array.from([0, 1, 2, 3, 4, 5]), structureEdges: new Uint32Array(0), structureGlass: 0, breakables: { ids: ['5'], ranges: Uint32Array.from([0, 0, 6]) } } as unknown as ModelLevel;
+      const d = new LevelDamage();
+      while (d.update(l, c, 0, false));
+      const gone = (t: number) => (d.update(l, c, t, false), d.tiles.every((x) => !x.structureIndices.length));
+      expect([gone(11), gone(12.5), gone(31), gone(11)]).toEqual([false, open, open, false]);
+    }
   });
 });
 
