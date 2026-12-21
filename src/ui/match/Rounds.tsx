@@ -10,8 +10,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { int, t } from '../../i18n';
 import { isDraw, plantSite, type MatchDoc } from '../../match/matchDoc';
+import { matchesOf, pickMatches } from '../../match/matches';
 import { mayHaveRounds, roundEndKind, roundPlanSteps, type RoundEndKind, type RoundInfo, type RoundMatch, type RoundPlan } from '../../match/roundInfo';
-import { followSeek, goToRound, matchPlayed, roundPlayed, roundStep, setSkip } from '../../match/roundPlay';
+import { goToRound, matchPlayed, openRounds, roundPlayed, roundStep, setSkip } from '../../match/roundPlay';
 import { teamCss } from '../../render/colors';
 import { useMatchStore } from '../../state/matchStore';
 import { useReplayStore } from '../../state/replayStore';
@@ -42,7 +43,7 @@ export function useRounds(): RoundsShown | null {
   const plan = useSoon(roundPlanSteps, on ? d : null);
   // Worked out: the round the time stands in is on.
   useEffect(() => {
-    if (plan) followSeek();
+    if (plan) openRounds();
   }, [plan]);
   if (!on || !d || !plan) return null;
   return { d, plan, match: matchPlayed(plan, session), round: roundPlayed(plan, session, number) };
@@ -173,7 +174,11 @@ function Bar({ d, plan, match, round }: RoundsShown) {
           value={match.id}
           onChange={(e) => {
             const m = plan.matches.find((x) => x.id === e.target.value);
-            if (m) goToRound(plan, plan.rounds[m.rounds[0]]);
+            if (!m) return;
+            // As the list of matches picks it, where that is by a filter: else its units stay hidden.
+            const entry = matchesOf(d).entries.find((x) => x.id === m.id);
+            if (entry) pickMatches(d, [entry.index]);
+            goToRound(plan, plan.rounds[m.rounds[0]]);
           }}
         >
           {plan.matches.map((m) => (

@@ -12,6 +12,7 @@
  */
 
 import { playbackRange } from '../data/sessions';
+import { playbackDriver } from '../state/playbackDriver';
 import { useMatchStore } from '../state/matchStore';
 import { useRoundStore, type RoundEnd } from '../state/roundStore';
 import { useStore } from '../state/store';
@@ -167,16 +168,19 @@ export function readPlayhead(read: () => number): void {
  * The round follows the time: sought from elsewhere (an event, a note, a
  * bookmark, the whole-match bar, another viewer of the session), the round of
  * the same match that time is in is on. Runs with every seek, before anything
- * reads the range, and once the rounds are worked out.
+ * reads the range.
  */
 export function followSeek(): void {
+  followTime(useStore.getState().timeline.playhead);
+}
+
+function followTime(t: number): void {
   const s = useStore.getState();
   const d = s.dataset;
   if (s.mode !== 'team' || !d) return;
   const plan = roundPlanReady(d);
   if (!plan) return;
   const session = s.team.session;
-  const t = s.timeline.playhead;
   const number = useRoundStore.getState().round;
   const now = roundPlayed(plan, session, number);
   if (now ? t >= now.start && t <= now.end : session < 0 && plan.matches.length > 1) return;
@@ -186,8 +190,36 @@ export function followSeek(): void {
   if (id >= 0 && plan.rounds[id] !== now) setRound(plan, plan.rounds[id]);
 }
 
+/** Where the time stood as the figure replay opened, while its rounds are worked out: the frames until then hold it in the first. */
+let opened: number | null = null;
+
+/**
+ * The figure replay opens where the time stands: in the round of that moment. Told when it opens and when the
+ * rounds are worked out, whichever is later.
+ */
+export function openRounds(): void {
+  const s = useStore.getState();
+  if (s.mode !== 'team') return;
+  const t = opened ?? playheadNow();
+  if (!s.dataset || !roundPlanReady(s.dataset)) {
+    opened = t;
+    return;
+  }
+  opened = null;
+  followTime(t);
+  const round = roundsNow()?.round;
+  // A session's clock says the time itself.
+  if (!round || (playbackDriver.session && s.timeline.playing)) return;
+  const at = t < round.start || t >= round.end ? roundBegin(round, useRoundStore.getState().skip) : t;
+  if (at !== playheadNow()) useStore.getState().seek(at);
+}
+
 useStore.subscribe((s, was) => {
-  if (s.timeline.seekNonce !== was.timeline.seekNonce || s.mode !== was.mode) followSeek();
+  if (s.dataset !== was.dataset || s.mode !== 'team') opened = null;
+  if (s.timeline.seekNonce !== was.timeline.seekNonce) {
+    opened = null;
+    followSeek();
+  } else if (s.mode === 'team' && was.mode !== 'team') openRounds();
 });
 
 /** Told around a round's end, when playback goes on in another round (or the same again): `after` how far the time moved. */

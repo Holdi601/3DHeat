@@ -145,7 +145,7 @@
 
 .round-choices select {
   width: auto;
-  max-width: 150px;
+  max-width: 170px;
 }
 
 .round-choices button {
@@ -221,10 +221,6 @@
 @container timeline-bar (max-width: 1240px) {
   .round-choices .txt {
     display: none;
-  }
-
-  .round-choices select {
-    max-width: 118px;
   }
 
   .round-bar {

@@ -3,6 +3,7 @@ import type { ModelDetail } from '../figures/detail';
 import { resolveTeamPalette, saveTeamPalettePref, savedTeamPalettePref, setTeamPaletteId, teamPaletteId, type TeamPaletteId, type TeamPalettePref } from '../render/colors';
 import { deriveOutcome } from '../data/outcome';
 import { addRoundNumbers } from '../match/roundNumbers';
+import { firstRound } from '../match/rounds';
 import { isUnassignedTeam, lineUpSides, teamSidesSaved } from '../data/teamSides';
 import { create } from 'zustand';
 import { calibrate, cameraForExtent } from '../data/calibrate';
@@ -1097,7 +1098,8 @@ export const useStore = create<AppState>((set) => ({
           // worth watching, and it is one pass over a count that ingest already
           // made. `-1` when the data has no session column, which leaves the
           // behaviour exactly as it was.
-          session: busiestSession(d),
+          // Rounds: the first of that match, where watching it starts.
+          session: firstRound(d, busiestSession(d)),
         },
         camera: { ...s.camera, flySpeed: cal.flySpeed, far: cal.far, near: cal.near },
         // Fall back to a mode the data can actually support rather than showing

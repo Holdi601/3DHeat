@@ -105,7 +105,8 @@ async function load(v, shape, matches = ['fox-bear']) {
     const p = await loader.preview(files[0]);
     const m = autoMap({ columns: p.columns, rows: p.rows, numeric: p.numeric, logicalTypes: p.logicalTypes, hints: p.hints, constant: p.constant, fileCount: files.length });
     const cs2 = shape === 'cs2';
-    const mapping = { ...m, sessionId: cs2 ? 'roundId' : 'match', teamId: 'side', personId: 'player', time: 'time', x: 'x', y: 'y', z: 'z', extra: ['match', 'round', 'phase', 'event', 'other', 'won', 'roundEndReason', cs2 ? 'place' : 'site', 'weapon', 'team'] };
+    const mapping = { ...m, sessionId: cs2 ? 'roundId' : 'match', teamId: 'side', personId: 'player', extraNumeric: {}, time: 'time', x: 'x', y: 'y', z: 'z', extra: ['match', 'round', 'phase', 'event', 'other', 'won', 'roundEndReason', cs2 ? 'place' : 'site', 'weapon', 'team'] };
+    for (const c of mapping.extra) mapping.extraNumeric[c] = c === 'round' || c === 'won';
     const size = await loader.measure(files);
     const ds = await loader.ingest(files, mapping, p.columns, 'made-up match', 1, size.rows);
     await units.prepareUnits(ds);
@@ -121,7 +122,7 @@ const matchTab = (v) => S(v, async () => {
 });
 const state = (v) => S(v, async () => {
   const s = window.__3dheat.useStore.getState();
-  const r = await window.__3dheat.modules['match/roundPlay']();
+  const r = await import('/src/match/roundPlay.ts');
   const now = r.roundsNow();
   const u = (await window.__3dheat.modules['state/replayStore']()).useReplayStore.getState();
   const c = window.__3dheat_engine.cameraPose();
@@ -135,8 +136,11 @@ async function alone(shape) {
   const p = v.page;
   await load(v, shape);
   await matchTab(v);
+  await p.click('[data-testid="crash-first"] button', { timeout: 2000 }).catch(() => undefined);
   check('the strip shows', await p.waitForSelector(bar, { timeout: 60_000 }).then(() => true, () => false));
   await wait(1500);
+  const first = await state(v);
+  check('opens at the first round’s start', first.round === 1 && first.head - first.start < 1, JSON.stringify([first.round, first.head, first.start, first.playing]));
   const fit = await S(v, () => {
     const box = (s) => document.querySelector(s).getBoundingClientRect();
     const b = box('[data-testid="round-bar"]');
@@ -149,7 +153,7 @@ async function alone(shape) {
   });
   check(`${ROUNDS} rounds fit at 1366 px`, fit.cells === ROUNDS && !fit.scrolls && fit.out === 0 && fit.least >= 15, JSON.stringify(fit));
   check('how each round ended, the swaps and overtime are marked', fit.icons === ROUNDS && fit.swaps >= 1 && fit.ot === 1);
-  const at = fit.play.findIndex((x) => x === 'play');
+  const at = fit.play.lastIndexOf('play');
   check('previous and next stand beside play', fit.play[at - 1] === 'round-prev' && fit.play[at + 1] === 'round-next' && fit.play[at + 2] === 'round-again', fit.play.join(' '));
   await shot(v, `rounds-${shape}-1366`);
 
@@ -243,7 +247,7 @@ async function alone(shape) {
   // No frame held by a round change: the frames while playing, without and with a change every half second.
   const frames = (steps) => S(v, async (steps) => {
     const st = window.__3dheat.useStore.getState();
-    const { stepPlayedRound } = await window.__3dheat.modules['match/roundPlay']();
+    const { stepPlayedRound } = await import('/src/match/roundPlay.ts');
     st.setPlaying(true);
     const out = [];
     let last = performance.now();
@@ -297,8 +301,8 @@ async function alone(shape) {
   await p.waitForSelector('.round-match', { timeout: 30_000 });
   await p.selectOption('.round-match', { index: 1 });
   await wait(500);
-  s = await S(v, async () => { const n = (await window.__3dheat.modules['match/roundPlay']()).roundsNow(); return [n.match.id, n.round?.number, document.querySelectorAll('.round-tab').length]; });
-  check('two matches: each its own rounds', s[1] === 1 && s[2] === ROUNDS && /owl/.test(s[0]), JSON.stringify(s));
+  s = await S(v, async () => { const n = (await import('/src/match/roundPlay.ts')).roundsNow(); return [n.match.id, n.round?.number, document.querySelectorAll('.round-tab').length, document.querySelector('.match-row.on')?.textContent ?? '']; });
+  check('two matches: each its own rounds', s[1] === 1 && s[2] === ROUNDS && /owl/.test(s[0]) && /owl/.test(s[3]), JSON.stringify(s));
   await shot(v, `rounds-${shape}-two`);
   await p.setViewportSize({ width: 2560, height: 1440 });
   await wait(800);
@@ -340,7 +344,7 @@ async function together(shape) {
     // Everyone writes down, on this machine's one clock, the round they are in and the time shown.
     for (const v of all)
       await S(v, async () => {
-        const { roundsNow } = await window.__3dheat.modules['match/roundPlay']();
+        const { roundsNow } = await import('/src/match/roundPlay.ts');
         window.__rounds = [];
         setInterval(() => window.__rounds.push([Date.now(), roundsNow()?.round?.number ?? null, window.__3dheat_engine.live.playhead]), 20);
       });

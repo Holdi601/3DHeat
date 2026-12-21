@@ -27,7 +27,7 @@ A match with rounds (Counter-Strike 2, Rainbow Six Siege, Valorant and any other
 - **The strip** has one box per round; click one to play it. The round played is outlined. A box is tinted and underlined in the colour of the side that won it, and its icon says how it ended: eliminated, bomb exploded, bomb defused, time ran out. A line between two boxes is where the teams change sides; a yellow one is where overtime starts. What the data does not say is left out.
 - **Point at a box** for its score, the winner, how it ended, the bomb site, the first kill, and the kills and deaths of the player you follow (or selected) in that round.
 - **Beside Play**: the round before (`9`), the next round (`0`), and this round once more from its start (`Shift+Home`). `Shift+Page Up` and `Shift+Page Down` still work.
-- **At the end of a round**: *Then the next round* (as it comes), *Then this round again*, or *Then stop*.
+- **At the end of a round**: *At end: next round* (as it comes), *At end: repeat*, or *At end: stop*.
 - **Skip preparation** starts every round at the action: after Counter-Strike's freeze time, after Siege's drone phase. Off as it comes, so you see the full round with its drones; click it again to get them back.
 - **Whole match** stretches the time bar over the whole match, with a tick where each round starts. Otherwise the bar is the round played. Its marks: grey kills, blue the kills and deaths of the player you follow, yellow a bomb planted, green defused, orange exploded, red bookmarks. Click a mark to go there.
 

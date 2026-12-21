@@ -48,3 +48,11 @@ export function roundsOf(d: Pick<Dataset, 'sessionLabels' | 'roleColumns' | 'ses
 export function sessionsAreRounds(d: Pick<Dataset, 'sessionLabels' | 'roleColumns' | 'sessionId'>): boolean {
   return roundsOf(d) !== null;
 }
+
+/** The first round of the match the session `session` is a round of; `session` itself where sessions are no rounds. */
+export function firstRound(d: Pick<Dataset, 'sessionLabels' | 'roleColumns' | 'sessionId'>, session: number): number {
+  const rounds = roundsOf(d);
+  const now = rounds?.[session];
+  if (!rounds || !now) return session;
+  return rounds.reduce((a, b) => (b.match === now.match && b.number < a.number ? b : a), now).session;
+}

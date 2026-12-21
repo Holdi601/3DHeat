@@ -283,7 +283,7 @@ function FilterRow({
         <div className="label">
           <span>{title}</span>
           <span className="val">
-            {active ? `${fmt(min)} … ${fmt(max)}` : `${fmt(attr.min)} … ${fmt(attr.max)}`}
+            {(active ? [min, max] : [attr.min, attr.max]).map(whole ? int : fmt).join(' … ')}
           </span>
         </div>
         <div className="row">

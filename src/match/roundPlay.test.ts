@@ -1,9 +1,9 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useStore } from '../state/store';
 import { parseRoundChoices, useRoundStore } from '../state/roundStore';
 import type { Dataset } from '../state/types';
 import { roundPlan } from './roundInfo';
-import { afterRound, goToRound, matchPlayed, onRoundCarried, passRoundEnd, playedRange, replayRound, roundsNow, runOutOfRound, setSkip, stepPlayedRound } from './roundPlay';
+import { afterRound, goToRound, matchPlayed, onRoundCarried, openRounds, passRoundEnd, playedRange, readPlayhead, replayRound, roundsNow, runOutOfRound, setSkip, stepPlayedRound } from './roundPlay';
 import { ACTION, PREP, SIEGE_GAP, synthRounds } from './roundsSynth';
 
 const LONG = PREP + ACTION;
@@ -122,6 +122,47 @@ for (const shape of ['cs2', 'siege'] as const) {
     });
   });
 }
+
+describe('opening the figure replay', () => {
+  const d = () => synthRounds('cs2', [{ name: 'one', rounds: rounds(4) }]);
+  // The engine's playhead, held in the range played as its frames do.
+  let head = 0;
+  beforeEach(() => {
+    readPlayhead(() => head);
+  });
+  afterEach(() => readPlayhead(() => useStore.getState().timeline.playhead));
+
+  it('is in the round the time stands in, also where the rounds are worked out a moment later', () => {
+    for (const late of [false, true]) {
+      const set = d();
+      if (!late) roundPlan(set);
+      const s = useStore.getState();
+      useStore.setState({ dataset: set, mode: 'heat-simple', team: { ...s.team, session: 0 }, timeline: { ...s.timeline, playing: false } });
+      head = 2 * LONG + 7;
+      useStore.getState().setMode('team');
+      if (late) {
+        // A frame in between holds the time in the round picked so far.
+        head = LONG;
+        roundPlan(set);
+        openRounds();
+      }
+      expect([now(), useStore.getState().team.session]).toEqual([3, 2]);
+      if (late) expect(useStore.getState().timeline.playhead).toBe(2 * LONG + 7);
+    }
+  });
+
+  it('starts at a round’s start, not at its end, for a match just loaded', () => {
+    const set = d();
+    roundPlan(set);
+    const s = useStore.getState();
+    // Loaded with another round as the session: the time is before it.
+    useStore.setState({ dataset: set, mode: 'heat-simple', team: { ...s.team, session: 1 }, timeline: { ...s.timeline, playing: false } });
+    head = 0;
+    useStore.getState().setMode('team');
+    expect(now()).toBe(1);
+    expect(roundsNow()!.round!.start).toBe(0);
+  });
+});
 
 describe('time past a round’s end', () => {
   const plan = roundPlan(synthRounds('cs2', [{ name: 'a', rounds: rounds(4) }]))!;

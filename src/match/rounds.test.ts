@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { roundsOf, sessionsAreRounds } from './rounds';
+import { firstRound, roundsOf, sessionsAreRounds } from './rounds';
 
 const data = (labels: string[], session = 'roundId') => ({ sessionLabels: labels, sessionId: new Uint32Array(1), roleColumns: { session } });
 
@@ -21,6 +21,12 @@ describe('the rounds of a match (FB12-M5)', () => {
       ['m', 12],
     ]);
     expect(roundsOf(data(['x', 'y'], 'round'))!.map((x) => x.number)).toEqual([1, 2]);
+  });
+
+  it('the first round of a match, from any of its rounds', () => {
+    const d = data(['a #02', 'a #01', 'b #02', 'b #03']);
+    expect([0, 1, 2, 3, -1].map((s) => firstRound(d, s))).toEqual([1, 1, 2, 2, -1]);
+    expect(firstRound(data(['x', 'y'], 'match'), 1)).toBe(1);
   });
 
   it('is not fooled by sessions that are not rounds', () => {
