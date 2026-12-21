@@ -676,6 +676,8 @@ export class WebgpuRenderer implements Renderer {
     // time is what the engine sizes the heat by, since the display's refresh
     // hides any headroom from the frame time.
     want('timestamp-query');
+    // Figures' atlases at a quarter of the size (`figureSkins.ts`).
+    want('texture-compression-bc');
     const filterable = want('float32-filterable');
     // Storage buffers default to a 128MiB binding limit, which is below one
     // chunk's worth on a wide dataset; ask for whatever the adapter allows.

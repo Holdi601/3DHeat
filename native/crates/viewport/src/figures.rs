@@ -71,7 +71,7 @@ struct FigureMesh {
     see: bool,
 }
 
-/// A pack model's atlas (`figures/skinLayout.ts`), RGBA8 with its mip levels, written a slice at a
+/// A pack model's atlas (`figures/skinLayout.ts`), RGBA8 or BC7 with its mip levels, written a slice at a
 /// time by the page; drawn with once every byte has come.
 struct SkinTex {
     tex: wgpu::Texture,
@@ -83,13 +83,26 @@ struct SkinTex {
     w: u32,
     h: u32,
     levels: u32,
+    packed: bool,
     total: u64,
     received: u64,
 }
 
+/// The bit of an atlas header's levels word that says its bytes are BC7 blocks (`figures/bc7.ts`); levels need four.
+const SKIN_PACKED: u32 = 0x80;
+
+/// Bytes of `rows` rows of one level `w` wide: RGBA8, or BC7 blocks of 4 x 4 pixels, 16 bytes each.
+fn level_bytes(w: u32, rows: u32, packed: bool) -> u64 {
+    if packed {
+        w.div_ceil(4) as u64 * rows.div_ceil(4) as u64 * 16
+    } else {
+        w as u64 * rows as u64 * 4
+    }
+}
+
 /// Bytes of an atlas `w` x `h` with `levels` mip levels.
-fn skin_bytes(w: u32, h: u32, levels: u32) -> u64 {
-    (0..levels).map(|l| (w >> l).max(1) as u64 * (h >> l).max(1) as u64 * 4).sum()
+fn skin_bytes(w: u32, h: u32, levels: u32, packed: bool) -> u64 {
+    (0..levels).map(|l| level_bytes((w >> l).max(1), (h >> l).max(1), packed)).sum()
 }
 
 /// Per-frame vertex data (instances, cubes), written in one go before the submit.
@@ -592,7 +605,8 @@ impl Figures {
     fn skin_slice(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, bytes: &[u8]) -> anyhow::Result<()> {
         anyhow::ensure!(bytes.len() >= 32, "atlas header");
         let w = |k: usize| u32::from_le_bytes([bytes[k * 4], bytes[k * 4 + 1], bytes[k * 4 + 2], bytes[k * 4 + 3]]);
-        let (id, sw, sh, levels, level, y, rows) = (w(1), w(2), w(3), w(4) & 0xff, w(5), w(6), w(7));
+        let (id, sw, sh, levels, level, y, rows) = (w(1), w(2), w(3), w(4) & 0x7f, w(5), w(6), w(7));
+        let packed = w(4) & SKIN_PACKED != 0;
         let base = w(4) >> 8;
         if sw == 0 || sh == 0 {
             if let Some(s) = self.skins.remove(&id) {
@@ -606,7 +620,11 @@ impl Figures {
         anyhow::ensure!(sw <= 8192 && sh <= 8192 && (1..=14).contains(&levels) && level < levels, "atlas of {sw} x {sh}, {levels} levels");
         let (lw, lh) = ((sw >> level).max(1), (sh >> level).max(1));
         let data = &bytes[32..];
-        anyhow::ensure!(y + rows <= lh && data.len() as u64 == lw as u64 * rows as u64 * 4, "atlas slice out of bounds");
+        anyhow::ensure!(y as u64 + rows as u64 <= lh as u64 && data.len() as u64 == level_bytes(lw, rows, packed), "atlas slice out of bounds");
+        if packed {
+            anyhow::ensure!(device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC), "a compressed atlas on a card without BC7");
+            anyhow::ensure!(sw % 4 == 0 && sh % 4 == 0 && y % 4 == 0 && (rows % 4 == 0 || y + rows == lh), "a compressed atlas in broken blocks");
+        }
         if !self.skins.contains_key(&id) {
             let tex = device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("figure atlas"),
@@ -614,7 +632,7 @@ impl Figures {
                 mip_level_count: levels,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8Unorm,
+                format: if packed { wgpu::TextureFormat::Bc7RgbaUnorm } else { wgpu::TextureFormat::Rgba8Unorm },
                 usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
             });
@@ -639,18 +657,21 @@ impl Figures {
                     b.surface = Some((id, both));
                 }
             }
-            let total = skin_bytes(sw, sh, levels);
+            let total = skin_bytes(sw, sh, levels, packed);
             self.skin_bytes += total;
-            self.skins.insert(id, SkinTex { tex, view, group, base, surface: None, w: sw, h: sh, levels, total, received: 0 });
+            self.skins.insert(id, SkinTex { tex, view, group, base, surface: None, w: sw, h: sh, levels, packed, total, received: 0 });
         }
         let s = self.skins.get_mut(&id).expect("made above");
-        anyhow::ensure!(s.w == sw && s.h == sh && s.levels == levels, "atlas {id} changed its size");
+        anyhow::ensure!(s.w == sw && s.h == sh && s.levels == levels && s.packed == packed, "atlas {id} changed its size");
         if rows > 0 {
+            // Blocks are written whole, also where a small level ends inside one.
+            let whole = |n: u32| if packed { n.next_multiple_of(4) } else { n };
+            let line = level_bytes(lw, 1, packed) as u32;
             queue.write_texture(
                 wgpu::TexelCopyTextureInfo { texture: &s.tex, mip_level: level, origin: wgpu::Origin3d { x: 0, y, z: 0 }, aspect: wgpu::TextureAspect::All },
                 data,
-                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(lw * 4), rows_per_image: Some(rows) },
-                wgpu::Extent3d { width: lw, height: rows, depth_or_array_layers: 1 },
+                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(line), rows_per_image: Some(if packed { rows.div_ceil(4) } else { rows }) },
+                wgpu::Extent3d { width: whole(lw), height: whole(rows), depth_or_array_layers: 1 },
             );
             s.received += data.len() as u64;
         }
@@ -1161,6 +1182,16 @@ mod tests {
         // Sent anew from its first slice: the set starts over.
         take_part(&mut pos, &part(0, &[1.0, 2.0, 3.0]));
         assert_eq!(pos[&7].1.len(), 3);
+    }
+
+    /// An atlas's bytes as the page counts them (`figureSkins.ts` `packedBytes`), down to levels smaller than a block.
+    #[test]
+    fn a_compressed_atlas_counts_whole_blocks() {
+        assert_eq!(skin_bytes(8, 8, 4, false), (64 + 16 + 4 + 1) * 4);
+        assert_eq!(skin_bytes(8, 8, 4, true), (4 + 1 + 1 + 1) * 16);
+        assert_eq!(level_bytes(6, 3, true), 32);
+        // A quarter of the size, as good as.
+        assert!(skin_bytes(2048, 2048, 8, true) * 4 <= skin_bytes(2048, 2048, 8, false) + 64);
     }
 
     /// Every figure shader read and checked as the graphics card's driver would get it, without one.

@@ -18,10 +18,13 @@ import { readGlb } from './modelpack';
 import { imageBytes } from './modelSkin';
 import { SKIN_GUTTER, SKIN_LEVELS, SURFACE_GUTTER, surfaceSize, type SkinCell, type SkinRef } from './skinLayout';
 import { SHARED_CACHE, sharedCacheKey } from './sharedFigure';
+import { bc7Bytes, encodeBc7 } from './bc7';
 
 export interface SkinAsk {
   id: number;
   skin: SkinRef;
+  /** `ready`: compressed (`bc7.ts`) if it was kept from before, else as it is. `make`: compressed, made now and kept. Absent: as it is. */
+  packed?: 'ready' | 'make';
 }
 
 export interface SkinAnswer {
@@ -32,6 +35,8 @@ export interface SkinAnswer {
   levels?: Uint8Array[];
   /** The surface atlas's levels (`SkinRef.surface`), half `w` x `h` first. */
   surface?: Uint8Array[];
+  /** The levels are BC7 blocks. */
+  packed?: boolean;
   /** Images that could not be read or decoded: their cells keep the material's colour (counted, never a hole). */
   bad?: number;
   error?: string;
@@ -220,6 +225,59 @@ async function build(skin: SkinRef): Promise<SkinAnswer & { levels: Uint8Array[]
   return { id: 0, w: skin.w, h: skin.h, levels, ...(surface ? { surface } : {}), ...(bad ? { bad } : {}) };
 }
 
+/** Compressed atlases kept in this browser, by their model's version (`SkinRef.key` has the pack's tag). */
+const KEPT = '3dheat-atlas-bc7-1';
+/** The most kept, the oldest going first: about a gigabyte. */
+const MOST_KEPT = 160;
+const keptAt = (skin: SkinRef) => `/__heat3d/kept-atlas/${encodeURIComponent(`${skin.key}|${skin.w}x${skin.h}|${skin.surface ? 's' : ''}`)}`;
+
+/** Bytes of each level, the atlas's first, then its surface atlas's. */
+function packedSizes(skin: SkinRef): number[] {
+  const of = (w: number, h: number) => Array.from({ length: SKIN_LEVELS }, (_, l) => bc7Bytes(Math.max(1, w >> l), Math.max(1, h >> l)));
+  const s = surfaceSize(skin.w, skin.h);
+  return [...of(skin.w, skin.h), ...(skin.surface ? of(s.w, s.h) : [])];
+}
+
+/** A kept file's levels; null: not the size this atlas has (another version wrote it). */
+export function splitKept(bytes: Uint8Array, skin: SkinRef): (SkinAnswer & { levels: Uint8Array[] }) | null {
+  const sizes = packedSizes(skin);
+  if (bytes.length !== sizes.reduce((a, b) => a + b, 0)) return null;
+  let at = 0;
+  const all = sizes.map((n) => bytes.slice(at, (at += n)));
+  return { id: 0, w: skin.w, h: skin.h, packed: true, levels: all.slice(0, SKIN_LEVELS), ...(skin.surface ? { surface: all.slice(SKIN_LEVELS) } : {}) };
+}
+
+async function kept(skin: SkinRef): Promise<(SkinAnswer & { levels: Uint8Array[] }) | null> {
+  // A file the user opened (a race car's) is not kept: its key says nothing of its contents.
+  if (skin.blob || typeof caches === 'undefined') return null;
+  try {
+    const hit = await (await caches.open(KEPT)).match(keptAt(skin));
+    return hit ? splitKept(new Uint8Array(await hit.arrayBuffer()), skin) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The atlas built and compressed: about a second for the largest, on this worker's own thread. */
+async function pack(skin: SkinRef): Promise<SkinAnswer & { levels: Uint8Array[] }> {
+  const a = await build(skin);
+  const s = surfaceSize(skin.w, skin.h);
+  const of = (levels: Uint8Array[], w: number, h: number) => levels.map((x, l) => encodeBc7(x, Math.max(1, w >> l), Math.max(1, h >> l)));
+  const levels = of(a.levels, skin.w, skin.h);
+  const surface = a.surface && of(a.surface, s.w, s.h);
+  // One with an image missing is not kept: it may be there next time.
+  if (!skin.blob && !a.bad && typeof caches !== 'undefined')
+    try {
+      const c = await caches.open(KEPT);
+      await c.put(keptAt(skin), new Response(new Blob([...levels, ...(surface ?? [])] as Uint8Array<ArrayBuffer>[])));
+      const all = await c.keys();
+      for (const old of all.slice(0, Math.max(0, all.length - MOST_KEPT))) await c.delete(old);
+    } catch {
+      // No room to keep it: made again next time.
+    }
+  return { ...a, packed: true, levels, ...(surface ? { surface } : {}) };
+}
+
 /** An atlas and its `SKIN_LEVELS` - 1 halvings. */
 function mips(top: Uint8Array, w: number, h: number): Uint8Array[] {
   const levels: Uint8Array[] = [top];
@@ -233,10 +291,10 @@ function mips(top: Uint8Array, w: number, h: number): Uint8Array[] {
 
 if (typeof self !== 'undefined' && typeof (self as unknown as { document?: unknown }).document === 'undefined' && typeof window === 'undefined') {
   self.onmessage = async (e: MessageEvent<SkinAsk>) => {
-    const { id, skin } = e.data;
+    const { id, skin, packed } = e.data;
     const post = (a: SkinAnswer, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(a, transfer);
     try {
-      const a = await build(skin);
+      const a = (packed && (await kept(skin))) || (packed === 'make' ? await pack(skin) : await build(skin));
       post({ ...a, id }, [...a.levels, ...(a.surface ?? [])].map((l) => l.buffer as ArrayBuffer));
     } catch (err) {
       post({ id, error: String(err) });

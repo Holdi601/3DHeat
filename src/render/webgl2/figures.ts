@@ -29,8 +29,12 @@ const SURFACE_UNIT = 21;
 /** The unit of the poses of figures moved by their own clips (`figures/poseStore.ts`). */
 const POSE_UNIT = 23;
 
+/** `COMPRESSED_RGBA_BPTC_UNORM_EXT`: BC7. */
+const BPTC = 0x8e8c;
+
 interface SkinGl {
   tex: WebGLTexture;
+  packed: boolean;
   w: number;
   surface?: WebGLTexture;
   sw?: number;
@@ -82,14 +86,16 @@ export class GlFigures {
       setMeshUploader(true);
       poseStore.uploader(true);
     }
+    const bptc = uploader && !!gl.getExtension('EXT_texture_compression_bptc');
     this.skins = uploader
       ? new FigureSkins<SkinGl>(
           {
-            create: (w, h, levels, surf) => {
+            packs: () => bptc,
+            create: (w, h, levels, surf, packed) => {
               const make = (tw: number, th: number) => {
                 const tex = gl.createTexture()!;
                 this.withSkinUnit(tex, () => {
-                  gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA8, tw, th);
+                  gl.texStorage2D(gl.TEXTURE_2D, levels, packed ? BPTC : gl.RGBA8, tw, th);
                   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
                   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
                   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -98,7 +104,7 @@ export class GlFigures {
                 });
                 return tex;
               };
-              return { tex: make(w, h), w, ...(surf ? { surface: make(surf.w, surf.h), sw: surf.w } : {}) };
+              return { tex: make(w, h), w, packed, ...(surf ? { surface: make(surf.w, surf.h), sw: surf.w } : {}) };
             },
             write: (t, level, y, rows, data, layer) =>
               this.withSkinUnit(layer === 1 && t.surface ? t.surface : t.tex, () => {
@@ -106,7 +112,9 @@ export class GlFigures {
                 gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
                 gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
                 gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
-                gl.texSubImage2D(gl.TEXTURE_2D, level, 0, y, Math.max(1, (layer === 1 ? t.sw! : t.w) >> level), rows, gl.RGBA, gl.UNSIGNED_BYTE, data);
+                const lw = Math.max(1, (layer === 1 ? t.sw! : t.w) >> level);
+                if (t.packed) gl.compressedTexSubImage2D(gl.TEXTURE_2D, level, 0, y, lw, rows, BPTC, data);
+                else gl.texSubImage2D(gl.TEXTURE_2D, level, 0, y, lw, rows, gl.RGBA, gl.UNSIGNED_BYTE, data);
               }),
             destroy: (t) => {
               gl.deleteTexture(t.tex);

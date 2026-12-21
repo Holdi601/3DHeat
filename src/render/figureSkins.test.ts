@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { FIGURE_SKIN_BUDGET, FigureSkins, figureSkinsState, setFigureSkinBudget, setSkinBuilder, setSurfaceMaps, surfaceMapsDrawn, surfaceMapsFrame } from './figureSkins';
+import { FIGURE_SKIN_BUDGET, FigureSkins, figureSkinsState, packedBytes, setFigureSkinBudget, setSkinBuilder, setSurfaceMaps, surfaceMapsDrawn, surfaceMapsFrame } from './figureSkins';
 import { SKIN_LEVELS, skinBytes, type SkinRef } from '../figures/skinLayout';
 
 const ref = (key: string, side = 64): SkinRef => ({ key, at: `/u/${key}`, tag: 't', w: side, h: side, cells: [] });
@@ -176,5 +176,116 @@ describe('figure atlases on the GPU', () => {
     expect(surfaceMapsDrawn()).toBe(false);
     surfaceMapsFrame(15, 9100);
     expect(surfaceMapsDrawn()).toBe(true);
+  });
+});
+
+describe('atlases compressed on the card', () => {
+  type Tex = { id: number; packed: boolean; got: number };
+  function card(reads = true) {
+    const made: Tex[] = [];
+    const gone: Tex[] = [];
+    const frame = { bytes: 0 };
+    return {
+      made,
+      gone,
+      frame,
+      gpu: {
+        packs: () => reads,
+        create: (_w: number, _h: number, _l: number, _s: unknown, packed: boolean) => {
+          const t = { id: made.length + 1, packed, got: 0 };
+          made.push(t);
+          return t;
+        },
+        write: (t: Tex, _level: number, y: number, _rows: number, data: Uint8Array) => {
+          if (t.packed) expect(y % 4).toBe(0);
+          t.got += data.byteLength;
+          frame.bytes += data.byteLength;
+        },
+        destroy: (t: Tex) => void gone.push(t),
+      },
+    };
+  }
+  const packedAnswer = (r: SkinRef) => {
+    const make = (w: number, h: number) => Array.from({ length: SKIN_LEVELS }, (_, l) => new Uint8Array(Math.ceil(Math.max(1, w >> l) / 4) * Math.ceil(Math.max(1, h >> l) / 4) * 16));
+    return Promise.resolve({ id: 0, w: r.w, h: r.h, packed: true, levels: make(r.w, r.h), ...(r.surface ? { surface: make(r.w >> 1, r.h >> 1) } : {}) });
+  };
+  const run = async (s: FigureSkins<Tex>, r: SkinRef, frames = 60, each?: (t: Tex | null) => void) => {
+    for (let i = 0; i < frames; i++) {
+      s.get(r);
+      s.pump();
+      each?.(s.get(r));
+      await settle();
+    }
+    return s.get(r);
+  };
+
+  it('is drawn as it is first, then the compressed one, never nothing between and never a frame over its bytes', async () => {
+    const asks: unknown[] = [];
+    setSkinBuilder((r, packed) => {
+      asks.push(packed);
+      return packed === 'make' ? packedAnswer(r) : answer(r);
+    });
+    const c = card();
+    const s = new FigureSkins(c.gpu, 1024);
+    const r = { ...ref('swap', 64), surface: true };
+    const seen: (boolean | null)[] = [];
+    await run(s, r, 80, (t) => {
+      expect(c.frame.bytes).toBeLessThanOrEqual(1024 + 256);
+      c.frame.bytes = 0;
+      if (t) expect(t.got).toBe(t.packed ? packedBytes(r) : skinBytes(64, 64) + skinBytes(32, 32));
+      const now = t ? t.packed : null;
+      if (now !== seen[seen.length - 1] || !seen.length) seen.push(now);
+    });
+    expect(seen).toEqual([null, false, true]);
+    expect(asks).toEqual(['ready', 'make']);
+    expect(c.gone).toEqual([c.made[0]]);
+    expect(s.bytes).toBe(packedBytes(r));
+    expect(s.bytes).toBeLessThan((skinBytes(64, 64) + skinBytes(32, 32)) / 3);
+    s.dispose();
+    expect(s.bytes).toBe(0);
+    expect(c.gone.length).toBe(2);
+  });
+
+  it('kept from before comes compressed at once', async () => {
+    setSkinBuilder(packedAnswer);
+    const c = card();
+    const s = new FigureSkins(c.gpu, 1 << 20);
+    const r = ref('kept', 64);
+    expect((await run(s, r, 5))?.packed).toBe(true);
+    expect(c.made.length).toBe(1);
+    expect(s.bytes).toBe(packedBytes(r));
+    s.dispose();
+  });
+
+  it('stays as it is on a card without BC7, at an odd size, and where it could not be compressed', async () => {
+    const asks: unknown[] = [];
+    setSkinBuilder((r, packed) => {
+      asks.push(packed);
+      return packed === 'make' ? Promise.resolve({ id: 0, error: 'none' }) : answer(r);
+    });
+    for (const [reads, side, want] of [[false, 64, [undefined]], [true, 66, [undefined]], [true, 64, ['ready', 'make']]] as const) {
+      asks.length = 0;
+      const c = card(reads);
+      const s = new FigureSkins(c.gpu, 1 << 20);
+      expect((await run(s, ref(`as-is-${reads}-${side}`, side), 10))?.packed).toBe(false);
+      expect(asks).toEqual(want);
+      expect(c.gone).toEqual([]);
+      s.dispose();
+    }
+  });
+
+  it('gives the budget back: more atlases fit once the first ones are compressed', async () => {
+    setSkinBuilder((r, packed) => (packed === 'make' ? packedAnswer(r) : answer(r)));
+    setFigureSkinBudget(skinBytes(64, 64) * 2);
+    const c = card();
+    const s = new FigureSkins(c.gpu, 1 << 20);
+    const all = ['a', 'b', 'c', 'd', 'e'].map((k) => ref(`many-${k}`, 64));
+    for (let i = 0; i < 40; i++) {
+      for (const r of all) s.get(r);
+      s.pump();
+      await settle();
+    }
+    expect(all.map((r) => s.get(r)?.packed)).toEqual([true, true, true, true, true]);
+    s.dispose();
   });
 });

@@ -23,6 +23,7 @@ const SKIN_BYTES_PER_FRAME = 4 * 1024 * 1024;
 interface SkinGpu {
   tex: GPUTexture;
   w: number;
+  packed: boolean;
   group: GPUBindGroup;
   surface?: GPUTexture;
   sw?: number;
@@ -253,23 +254,28 @@ export class GpuFigures {
     const sampler = device.createSampler({ label: 'figure atlas', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', maxAnisotropy: 4 });
     this.skins = new FigureSkins<SkinGpu>(
       {
-        create: (w, h, levels, surf) => {
-          const tex = device.createTexture({ label: 'figure atlas', size: [w, h], mipLevelCount: levels, format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+        packs: () => device.features.has('texture-compression-bc'),
+        create: (w, h, levels, surf, packed) => {
+          const format: GPUTextureFormat = packed ? 'bc7-rgba-unorm' : 'rgba8unorm';
+          const tex = device.createTexture({ label: 'figure atlas', size: [w, h], mipLevelCount: levels, format, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
           const view = tex.createView();
           const group = device.createBindGroup({ label: 'figure atlas', layout: skinGroup, entries: [{ binding: 0, resource: view }, { binding: 1, resource: sampler }] });
-          if (!surf) return { tex, w, group };
-          const surface = device.createTexture({ label: 'figure surface atlas', size: [surf.w, surf.h], mipLevelCount: levels, format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+          if (!surf) return { tex, w, group, packed };
+          const surface = device.createTexture({ label: 'figure surface atlas', size: [surf.w, surf.h], mipLevelCount: levels, format, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
           const surfaceGroupOf = device.createBindGroup({
             label: 'figure atlas with surface',
             layout: surfaceGroup,
             entries: [{ binding: 0, resource: view }, { binding: 1, resource: sampler }, { binding: 2, resource: surface.createView() }],
           });
-          return { tex, w, group, surface, sw: surf.w, surfaceGroup: surfaceGroupOf };
+          return { tex, w, group, packed, surface, sw: surf.w, surfaceGroup: surfaceGroupOf };
         },
         write: (t, level, y, rows, data, layer) => {
           const target = layer === 1 && t.surface ? t.surface : t.tex;
           const lw = Math.max(1, (layer === 1 ? t.sw! : t.w) >> level);
-          device.queue.writeTexture({ texture: target, mipLevel: level, origin: { x: 0, y } }, data, { bytesPerRow: lw * 4, rowsPerImage: rows }, { width: lw, height: rows });
+          // Blocks of 4 x 4 written whole, also where a small level ends inside one.
+          const whole = (n: number) => Math.ceil(n / 4) * 4;
+          if (t.packed) device.queue.writeTexture({ texture: target, mipLevel: level, origin: { x: 0, y } }, data, { bytesPerRow: whole(lw) * 4, rowsPerImage: whole(rows) / 4 }, { width: whole(lw), height: whole(rows) });
+          else device.queue.writeTexture({ texture: target, mipLevel: level, origin: { x: 0, y } }, data, { bytesPerRow: lw * 4, rowsPerImage: rows }, { width: lw, height: rows });
         },
         destroy: (t) => {
           t.tex.destroy();

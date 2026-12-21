@@ -23,6 +23,7 @@
 import { lookSkin, skinBytes, SKIN_LEVELS, surfaceSize, type SkinRef } from '../figures/skinLayout';
 import { lookFor, sceneLookContext } from '../figures/looks';
 import type { SkinAnswer, SkinAsk } from '../figures/skinWorker';
+import { bc7Bytes } from '../figures/bc7';
 
 /** GPU bytes all renderers' figure atlases may take together (RGBA8 with mip levels; a 2048 x 2048 atlas is 22 MB). */
 export const FIGURE_SKIN_BUDGET = 256 * 1024 * 1024;
@@ -35,10 +36,12 @@ const DROP_FRAMES = 1800;
 
 /** What a renderer does with an atlas: makes its texture (and its surface atlas's, `surface` its size), writes rows of a level, lets it go. */
 export interface SkinGpu<T> {
-  create(w: number, h: number, levels: number, surface: { w: number; h: number } | null): T;
-  /** Rows `y` to `y + rows` of mip level `level` (its width `w >> level`), RGBA8; `layer` 1: of the surface atlas. */
+  create(w: number, h: number, levels: number, surface: { w: number; h: number } | null, packed: boolean): T;
+  /** Rows `y` to `y + rows` of mip level `level` (its width `w >> level`), RGBA8, or for a `packed` texture BC7 blocks (`y` a multiple of 4); `layer` 1: of the surface atlas. */
   write(tex: T, level: number, y: number, rows: number, data: Uint8Array, layer: 0 | 1): void;
   destroy(tex: T): void;
+  /** The card reads BC7: atlases are compressed to a quarter once they are here (`figures/bc7.ts`). */
+  packs?(): boolean;
 }
 
 let budget = FIGURE_SKIN_BUDGET;
@@ -96,19 +99,44 @@ interface Entry<T> {
   bytes: number;
   used: number;
   tex?: T;
-  /** The levels on their way: the atlas's, then its surface atlas's. */
-  levels?: Uint8Array[];
-  /** How many of `levels` are the atlas's (the rest its surface atlas's). */
-  base: number;
+  /** It is drawn compressed, or never will be (`no`: the compressed one could not be made). */
+  packed?: boolean | 'no';
+  /** What is on its way to the card: the atlas itself, or (while that is drawn) the compressed one to take its place. */
+  load?: Load<T>;
   /** Bytes of the surface atlas (counted in `bytes`). */
   surfaceBytes: number;
-  level: number;
-  row: number;
   /** Asked for, and no room for it at the last frame's start (it waits for an atlas to go). */
   blocked?: boolean;
 }
 
+interface Load<T> {
+  tex?: T;
+  packed: boolean;
+  /** The atlas's levels, then its surface atlas's. */
+  levels: Uint8Array[];
+  /** How many of `levels` are the atlas's. */
+  base: number;
+  level: number;
+  row: number;
+}
+
+/** Bytes of an atlas as BC7, its surface atlas with it. */
+export function packedBytes(ref: SkinRef): number {
+  const of = (w: number, h: number) => Array.from({ length: SKIN_LEVELS }, (_, l) => bc7Bytes(Math.max(1, w >> l), Math.max(1, h >> l))).reduce((a, b) => a + b, 0);
+  const s = surfaceSize(ref.w, ref.h);
+  return of(ref.w, ref.h) + (ref.surface ? of(s.w, s.h) : 0);
+}
+
+/** Blocks are 4 x 4: an atlas whose sides are no multiple of it stays as it is. */
+const packable = (ref: SkinRef) => {
+  const s = surfaceSize(ref.w, ref.h);
+  return ref.w % 4 === 0 && ref.h % 4 === 0 && (!ref.surface || (s.w % 4 === 0 && s.h % 4 === 0));
+};
+
+let packing = false;
 let worker: Worker | null | undefined;
+/** Compresses, one atlas at a time, beside the one that makes them: a figure never waits for its atlas behind it. */
+let packer: Worker | null | undefined;
 let nextAsk = 1;
 let building = 0;
 const answers = new Map<number, (a: SkinAnswer) => void>();
@@ -116,6 +144,31 @@ const answers = new Map<number, (a: SkinAnswer) => void>();
 const failed = new Set<string>();
 let badImages = 0;
 const stores = new Set<FigureSkins<unknown>>();
+
+function skinPacker(): Worker | null {
+  if (packer !== undefined) return packer;
+  try {
+    packer = typeof Worker === 'undefined' ? null : new Worker(new URL('../figures/skinWorker.ts', import.meta.url), { type: 'module' });
+  } catch {
+    packer = null;
+  }
+  return packer;
+}
+
+function packAtlas(ref: SkinRef): Promise<SkinAnswer> {
+  if (builder) return builder(ref, 'make');
+  const w = skinPacker();
+  if (!w) return Promise.resolve({ id: 0, error: 'no worker' });
+  return new Promise((resolve) => {
+    w.onmessage = (e: MessageEvent<SkinAnswer>) => resolve(e.data);
+    w.onerror = () => {
+      packer = null;
+      resolve({ id: 0, error: 'atlas packer failed' });
+    };
+    const ask: SkinAsk = { id: 0, skin: ref, packed: 'make' };
+    w.postMessage(ask);
+  });
+}
 
 function skinWorker(): Worker | null {
   if (worker !== undefined) return worker;
@@ -140,20 +193,22 @@ function skinWorker(): Worker | null {
 }
 
 /** Makes atlases in place of the worker (tests); null: the worker again. */
-let builder: ((ref: SkinRef) => Promise<SkinAnswer>) | null = null;
-export function setSkinBuilder(b: ((ref: SkinRef) => Promise<SkinAnswer>) | null): void {
+type SkinBuilder = (ref: SkinRef, packed?: SkinAsk['packed']) => Promise<SkinAnswer>;
+let builder: SkinBuilder | null = null;
+export function setSkinBuilder(b: SkinBuilder | null): void {
   builder = b;
+  packing = false;
   failed.clear();
 }
 
-function buildAtlas(ref: SkinRef): Promise<SkinAnswer> {
-  if (builder) return builder(ref);
+function buildAtlas(ref: SkinRef, packed?: SkinAsk['packed']): Promise<SkinAnswer> {
+  if (builder) return builder(ref, packed);
   const w = skinWorker();
   if (!w) return Promise.resolve({ id: 0, error: 'no worker' });
   const id = nextAsk++;
   return new Promise((resolve) => {
     answers.set(id, resolve);
-    const ask: SkinAsk = { id, skin: ref };
+    const ask: SkinAsk = { id, skin: ref, ...(packed ? { packed } : {}) };
     w.postMessage(ask);
   });
 }
@@ -192,7 +247,7 @@ export class FigureSkins<T> {
     if (!e) {
       const s = surfaceSize(ref.w, ref.h);
       const surfaceBytes = ref.surface ? skinBytes(s.w, s.h) : 0;
-      e = { ref, state: 'wanted', bytes: skinBytes(ref.w, ref.h) + surfaceBytes, surfaceBytes, used: this.frame, base: SKIN_LEVELS, level: 0, row: 0 };
+      e = { ref, state: 'wanted', bytes: skinBytes(ref.w, ref.h) + surfaceBytes, surfaceBytes, used: this.frame };
       this.entries.set(ref.key, e);
     }
     e.used = this.frame;
@@ -226,15 +281,16 @@ export class FigureSkins<T> {
     let room = this.perFrame;
     for (const e of this.entries.values()) {
       if (room <= 0) break;
-      if (e.state === 'uploading') room = this.upload(e, room);
+      if (e.load) room = this.upload(e, e.load, room);
     }
+    this.packNext();
   }
 
   private start(e: Entry<T>): void {
     e.state = 'building';
     this.bytes += e.bytes;
     building++;
-    void buildAtlas(e.ref).then((a) => {
+    void buildAtlas(e.ref, this.gpu.packs?.() && packable(e.ref) ? 'ready' : undefined).then((a) => {
       building--;
       if (this.entries.get(e.ref.key) !== e) return;
       if (a.bad) badImages += a.bad;
@@ -244,37 +300,77 @@ export class FigureSkins<T> {
         this.drop(e.ref.key, e);
         return;
       }
-      e.levels = e.ref.surface ? [...a.levels, ...a.surface!] : a.levels;
-      e.base = a.levels.length;
-      e.level = 0;
-      e.row = 0;
+      if (a.packed) this.weigh(e, packedBytes(e.ref));
+      e.load = this.loadOf(e, a);
       e.state = 'uploading';
     });
   }
 
+  private loadOf(e: Entry<T>, a: SkinAnswer): Load<T> {
+    return { packed: a.packed === true, levels: e.ref.surface ? [...a.levels!, ...a.surface!] : a.levels!, base: a.levels!.length, level: 0, row: 0 };
+  }
+
+  /** An atlas counted at another size from now on: a compressed one. */
+  private weigh(e: Entry<T>, bytes: number): void {
+    this.bytes += bytes - e.bytes;
+    e.surfaceBytes = Math.round((e.surfaceBytes * bytes) / e.bytes);
+    e.bytes = bytes;
+  }
+
+  /** The next atlas drawn lately is compressed, one at a time; it is drawn as it is until the other is whole on the card. */
+  private packNext(): void {
+    if (!this.gpu.packs?.() || packing) return;
+    for (const e of this.entries.values()) {
+      if (e.state !== 'ready' || e.packed || e.load || this.frame - e.used > IDLE_FRAMES) continue;
+      if (!packable(e.ref)) {
+        e.packed = 'no';
+        continue;
+      }
+      packing = true;
+      void packAtlas(e.ref).then((a) => {
+        packing = false;
+        if (this.entries.get(e.ref.key) !== e) return;
+        if (!a.packed || a.levels?.length !== SKIN_LEVELS || (e.ref.surface && a.surface?.length !== SKIN_LEVELS)) e.packed = 'no';
+        else e.load = this.loadOf(e, a);
+      });
+      return;
+    }
+  }
+
   /** Writes rows of an atlas on its way within `room` bytes; what is left of the room. */
-  private upload(e: Entry<T>, room: number): number {
+  private upload(e: Entry<T>, l: Load<T>, room: number): number {
     // Made here, in the frame's own work, not where the worker's answer came in.
     const s = surfaceSize(e.ref.w, e.ref.h);
-    e.tex ??= this.gpu.create(e.ref.w, e.ref.h, SKIN_LEVELS, e.ref.surface ? s : null);
-    while (room > 0 && e.levels && e.level < e.levels.length) {
-      const layer = e.level >= e.base ? 1 : 0;
-      const level = e.level - (layer ? e.base : 0);
+    l.tex ??= this.gpu.create(e.ref.w, e.ref.h, SKIN_LEVELS, e.ref.surface ? s : null, l.packed);
+    // Compressed rows go four at a time, a row of blocks.
+    const by = l.packed ? 4 : 1;
+    while (room > 0 && l.level < l.levels.length) {
+      const layer = l.level >= l.base ? 1 : 0;
+      const level = l.level - (layer ? l.base : 0);
       const lw = Math.max(1, (layer ? s.w : e.ref.w) >> level);
       const lh = Math.max(1, (layer ? s.h : e.ref.h) >> level);
-      const rows = Math.min(lh - e.row, Math.max(1, Math.floor(room / (lw * 4))));
-      const data = e.levels[e.level].subarray(e.row * lw * 4, (e.row + rows) * lw * 4);
-      this.gpu.write(e.tex!, level, e.row, rows, data, layer);
+      const line = l.packed ? Math.ceil(lw / 4) * 16 : lw * 4;
+      const rows = Math.min(lh - l.row, by * Math.max(1, Math.floor(room / line)));
+      const data = l.levels[l.level].subarray((l.row / by) * line, Math.ceil((l.row + rows) / by) * line);
+      this.gpu.write(l.tex, level, l.row, rows, data, layer);
       room -= data.byteLength;
-      e.row += rows;
-      if (e.row >= lh) {
-        e.level++;
-        e.row = 0;
+      l.row += rows;
+      if (l.row >= lh) {
+        l.level++;
+        l.row = 0;
       }
     }
-    if (e.levels && e.level >= e.levels.length) {
-      e.levels = undefined;
+    if (l.level >= l.levels.length) {
+      // Whole: drawn from now on, the one it replaces let go.
+      const was = e.tex;
+      e.tex = l.tex;
+      e.load = undefined;
       e.state = 'ready';
+      if (l.packed) {
+        if (was) this.weigh(e, packedBytes(e.ref));
+        e.packed = true;
+      }
+      if (was) this.gpu.destroy(was);
     }
     return room;
   }
@@ -291,9 +387,10 @@ export class FigureSkins<T> {
 
   private drop(k: string, e: Entry<T>): void {
     if (e.tex) this.gpu.destroy(e.tex);
+    if (e.load?.tex) this.gpu.destroy(e.load.tex);
     if (e.state !== 'wanted') this.bytes -= e.bytes;
     e.tex = undefined;
-    e.levels = undefined;
+    e.load = undefined;
     this.entries.delete(k);
   }
 

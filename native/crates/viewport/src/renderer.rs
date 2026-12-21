@@ -867,7 +867,9 @@ impl Renderer {
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("3DHeat viewport"),
             // The frame timer's timestamps where the card has them (`gputime.rs`).
-            required_features: (if heat_f32 { want } else { wgpu::Features::empty() }) | crate::gputime::features(have),
+            required_features: (if heat_f32 { want } else { wgpu::Features::empty() }) | crate::gputime::features(have)
+                // Figures' atlases at a quarter of the size (`figures.rs` `skin_slice`).
+                | (have & wgpu::Features::TEXTURE_COMPRESSION_BC),
             required_limits: limits,
             ..Default::default()
         }))?;

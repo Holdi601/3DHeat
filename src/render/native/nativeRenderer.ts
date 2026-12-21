@@ -262,6 +262,8 @@ const EVICT_PER_FRAME = 4;
 const SKIN_BYTES_PER_FRAME = 1024 * 1024;
 /** `viewport_mesh` headers of an atlas's slice and of a mesh's atlas (`native/crates/viewport/src/figures.rs`). */
 const SKIN_SLICE = 0xfffffffe;
+/** In its levels word: the slice is BC7 blocks (`figures.rs` `SKIN_PACKED`). */
+const SKIN_PACKED = 0x80;
 const MESH_SKIN = 0xfffffffd;
 /** And of rows of the poses of figures moved by their own clips (`figures/poseStore.ts`). */
 const POSE_SLICE = 0xfffffffc;
@@ -432,6 +434,8 @@ export class NativeRenderer implements Renderer {
    */
   private heatOwed = false;
   private gpuMs: number | null = null;
+  /** The card reads BC7 (`bc7` in the viewport's info): figures' atlases go over compressed. */
+  private readsBc7 = false;
 
   private constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -441,6 +445,7 @@ export class NativeRenderer implements Renderer {
     this.drawsLabels = drawsLabels;
     this.gpuName = info;
     this.heatPrecision = /heat f32/.test(info) ? 'f32' : 'f16';
+    this.readsBc7 = /, bc7\)/.test(info);
     // The card's own limits, as the viewport made its device (`texture N, buffer N` in its info).
     const lim = (k: string, def: number) => Number(new RegExp(k + ' (\\d+)').exec(info)?.[1] ?? def);
     this.gpuLimits = { maxTextureSize: lim('texture', 16384), maxBufferBytes: lim('buffer', 2 ** 31 - 4) };
@@ -1853,14 +1858,15 @@ export class NativeRenderer implements Renderer {
   private meshBudget = MESH_BYTES_PER_FRAME;
   /** Pack models' atlases in the viewport (ids of its own), and the atlas each mesh there was last told to draw with. */
   private nextSkin = 1;
-  private readonly skins = new FigureSkins<{ id: number; w: number; h: number; levels: number; surface?: { id: number; w: number; h: number } }>(
+  private readonly skins = new FigureSkins<{ id: number; w: number; h: number; levels: number; packed: boolean; surface?: { id: number; w: number; h: number } }>(
     {
-      create: (w, h, levels, surf) => ({ id: this.nextSkin++, w, h, levels, ...(surf ? { surface: { id: this.nextSkin++, w: surf.w, h: surf.h } } : {}) }),
+      packs: () => this.readsBc7,
+      create: (w, h, levels, surf, packed) => ({ id: this.nextSkin++, w, h, levels, packed, ...(surf ? { surface: { id: this.nextSkin++, w: surf.w, h: surf.h } } : {}) }),
       write: (t, level, y, rows, data, layer) => {
         // A surface atlas's slices name the atlas it belongs to in the levels word (`figures.rs` `skin_slice`).
         const s = layer === 1 && t.surface ? t.surface : null;
         const buf = new ArrayBuffer(32 + data.byteLength);
-        new Uint32Array(buf, 0, 8).set([SKIN_SLICE, s ? s.id : t.id, s ? s.w : t.w, s ? s.h : t.h, t.levels | (s ? t.id << 8 : 0), level, y, rows]);
+        new Uint32Array(buf, 0, 8).set([SKIN_SLICE, s ? s.id : t.id, s ? s.w : t.w, s ? s.h : t.h, t.levels | (t.packed ? SKIN_PACKED : 0) | (s ? t.id << 8 : 0), level, y, rows]);
         new Uint8Array(buf, 32).set(data);
         void this.raw.send('viewport_mesh', new Uint8Array(buf)).catch((e: unknown) => console.warn('native viewport: atlas', e));
       },

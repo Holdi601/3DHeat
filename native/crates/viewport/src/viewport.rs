@@ -364,13 +364,15 @@ impl Viewport {
             // The card's limits ride along, so the page sizes its tables and buffers by them (`gpuLimits`).
             let l = renderer.device.limits();
             let info = format!(
-                "{} ({:?}, {:?}, heat {}, texture {}, buffer {})",
+                "{} ({:?}, {:?}, heat {}, texture {}, buffer {}{})",
                 renderer.info.name,
                 renderer.info.backend,
                 format,
                 if renderer.heat_precision_f32() { "f32" } else { "f16" },
                 l.max_texture_dimension_2d,
-                l.max_buffer_size.min(l.max_storage_buffer_binding_size as u64)
+                l.max_buffer_size.min(l.max_storage_buffer_binding_size as u64),
+                // Figures' atlases may come compressed (`nativeRenderer.ts` `skins`).
+                if renderer.device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC) { ", bc7" } else { "" }
             );
             let _ = ready_tx.send(Ok(info));
             // A panic in a frame stops the viewport, not the app: the page's web engine takes over.
