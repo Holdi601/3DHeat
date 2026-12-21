@@ -63,6 +63,9 @@ import { gameOfLevel } from '../../data/catalogIndex';
 import { catalogItems, droppedNote, useAutoLevel } from './autoLevel';
 import { LevelTurnHint } from './LevelTurnHint';
 import { sameLevel, settleLevelRequest, takeLevelRequest, useLevelRequest } from '../../session/levelRequest';
+import { ClassicOnly, Home } from '../docks/Home';
+import { useHomes } from '../docks/homes';
+import { useShell } from '../shell/shellStore';
 import { unloadLevel } from '../../session/unload';
 import { groundWireDefault } from '../../render/groundWire';
 
@@ -813,6 +816,10 @@ export function LevelPanel() {
   // Arma recordings (OCAP): their world's level from the levels folder, whether or not the catalogue is open.
   useArmaLevelAuto((f) => loadModel(f));
 
+  const docks = useShell((s) => s.layout === 'docks');
+  /** The levels folder is read while its part of the window is up. */
+  const onMap = useHomes((s) => s.shown && s.part === 'map');
+
   const mdl = level?.kind === 'model' ? level : null;
   // Every structure field is optional on the level, so resolve the defaults once
   // rather than sprinkling fallbacks through the JSX.
@@ -826,11 +833,41 @@ export function LevelPanel() {
   // The placed kinds drawn as plants and those drawn as structures, counted apart: each switch says what it shows.
   const pc = plantCounts(mdl?.plants);
 
-  return (
-    <Section title={t('heat.levelPanel.title')}>
-      {!level && <div className="hint">{t('heat.levelPanel.nothingLoaded')}</div>}
-      <CatalogSection loadModel={(f) => loadModel(f)} />
+  // Of the maps kept here, those of the data's own map (Siege, Battlefield).
+  const offers = (
+    <>
+      {r6Offers.map((o) => (
+        <button
+          key={o.meta.id}
+          disabled={!!busy}
+          onClick={() => void loadR6(o)}
+          title={t('heat.levelPanel.r6Title', { map: o.want.map })}
+        >
+          {t('heat.levelPanel.r6', { map: o.want.map })}
+        </button>
+      ))}
+      {bfOffers.map((o) => {
+        const id = parseFrostbiteGameKey(o.meta.game)!;
+        return (
+          <button
+            key={o.meta.id}
+            disabled={!!busy}
+            onClick={() => void loadBf(o)}
+            title={t('heat.levelPanel.bfTitle', { map: id.map, game: folderGameName(id.game) })}
+          >
+            {t('heat.levelPanel.bf', { map: id.map, game: folderGameName(id.game) })}
+          </button>
+        );
+      })}
+    </>
+  );
 
+  return (
+    <Section title={t('heat.levelPanel.title')} home="pieces">
+      <Home id="map.shown">{!level && <div className="hint">{t('heat.levelPanel.nothingLoaded')}</div>}</Home>
+      {(!docks || onMap) && <CatalogSection loadModel={(f) => loadModel(f)} />}
+
+      <Home id="map.own">
       <div className="row">
         <button disabled={!!busy} onClick={() => void loadImage()}>
           {t('heat.levelPanel.mapImage')}
@@ -841,33 +878,20 @@ export function LevelPanel() {
         <button disabled={!!busy} onClick={() => void loadDota()} title={t('heat.levelPanel.dotaTitle')}>
           {t('heat.levelPanel.dota')}
         </button>
-        {r6Offers.map((o) => (
-          <button
-            key={o.meta.id}
-            disabled={!!busy}
-            onClick={() => void loadR6(o)}
-            title={t('heat.levelPanel.r6Title', { map: o.want.map })}
-          >
-            {t('heat.levelPanel.r6', { map: o.want.map })}
-          </button>
-        ))}
-        {bfOffers.map((o) => {
-          const id = parseFrostbiteGameKey(o.meta.game)!;
-          return (
-            <button
-              key={o.meta.id}
-              disabled={!!busy}
-              onClick={() => void loadBf(o)}
-              title={t('heat.levelPanel.bfTitle', { map: id.map, game: folderGameName(id.game) })}
-            >
-              {t('heat.levelPanel.bf', { map: id.map, game: folderGameName(id.game) })}
-            </button>
-          );
-        })}
+        {!docks && offers}
       </div>
+      </Home>
+      {docks && (r6Offers.length > 0 || bfOffers.length > 0) && (
+        <Home id="map.shown" at={2}>
+          <div className="row wrap">{offers}</div>
+        </Home>
+      )}
 
-      <WorldBackdrop busy={!!busy} toLevel={worldLevelFrom} fromModel={worldModelFrom} setError={setError} setNote={setNote} />
+      <Home id="map.world">
+        <WorldBackdrop busy={!!busy} toLevel={worldLevelFrom} fromModel={worldModelFrom} setError={setError} setNote={setNote} />
+      </Home>
 
+      <Home id="map.look" at={2}>
       <div className="field">
         <div className="label">
           <span>{t('heat.levelPanel.simplification')}</span>
@@ -883,7 +907,9 @@ export function LevelPanel() {
           {t('heat.levelPanel.simplificationHint', { extensions: MODEL_EXTENSIONS.replace(/,/g, ' ') })}
         </div>
       </div>
+      </Home>
 
+      <Home id="map.shown" at={3}>
       {busy && (
         <>
           <div className="hint">{t('heat.levelPanel.busy', { label: busy })}</div>
@@ -895,9 +921,11 @@ export function LevelPanel() {
       )}
       {error && <div className="err">{error}</div>}
       {note && <div className="hint">{note}</div>}
+      </Home>
 
       {level && (
         <>
+          <Home id="map.look">
           <div className="hint">
             <b>{level.name}</b>
             <br />
@@ -1190,9 +1218,10 @@ export function LevelPanel() {
               )}
             </>
           )}
+          </Home>
 
           {img && (
-            <>
+            <Home id="map.place">
               <Check
                 label={t('heat.levelPanel.flip')}
                 checked={img.flipZ}
@@ -1254,20 +1283,25 @@ export function LevelPanel() {
                 onChange={(elevation) => patchLevel({ elevation })}
                 hint={t('heat.levelPanel.elevationHint')}
               />
-            </>
+            </Home>
           )}
 
+          <Home id="map.own" at={2}>
           <div className="row">
             <button disabled={!!busy} onClick={() => void saveCurrent()}>
               {t('heat.levelPanel.saveToLibrary')}
             </button>
+            <ClassicOnly in="sheet.unload">
             <button onClick={() => unloadLevel()} title={t('heat.unload.levelTitle')} data-testid="level-unload">
               {t('heat.unload.level')}
             </button>
+            </ClassicOnly>
           </div>
+          </Home>
         </>
       )}
 
+      <Home id="map.own" at={1}>
       <div className="field">
         <div className="label">
           <span>{t('heat.levelPanel.library')}</span>
@@ -1321,6 +1355,7 @@ export function LevelPanel() {
           </>
         )}
       </div>
+      </Home>
     </Section>
   );
 }

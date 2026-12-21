@@ -1,6 +1,6 @@
 import { connect } from '../../live/live';
 import { noteLoadedFiles } from '../../suspicion/client';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { autoMap } from '../../data/automap';
 import {
   describeSelection,
@@ -44,7 +44,12 @@ import { LoadPlan, type LoadPlanResult } from './LoadPlan';
 import { MemoryPanel } from './MemoryPanel';
 import { recallChoice, rememberChoice, sourceKey } from '../../data/columnProfile';
 import { activeClauses } from '../../data/rowFilter';
-import { dataTaken, noteDataFiles, useDataHandoff } from '../../session/dataRefs';
+import { dataTaken, handPicked, noteDataFiles, useDataHandoff } from '../../session/dataRefs';
+import { ClassicOnly, Home } from '../docks/Home';
+import { HowMuch } from '../docks/HowMuch';
+import { NO_PICK, usePickStatus, type PickStatus, type Way } from '../docks/partLines';
+import { useSessionOpen } from '../../session/sessionOpen';
+import { useShell } from '../shell/shellStore';
 import { DatasetSummary, WorkspaceActions } from './DatasetPanel';
 import { DATA_EXTENSIONS, openSessionFile, RecentSession } from './OpenData';
 import { downloadSession } from '../../session/sessionFile';
@@ -59,8 +64,7 @@ import { effectiveGpuBudget } from '../../render/budget';
 import { coreFitOf, wholeFitsOf } from '../../data/loadFit';
 import { chosenMatches, countBy, matchUnits, NO_FILTER, orderMatches, passesFilter, wholeMatchesThatFit, type MatchUnit } from '../../data/wholeMatches';
 import { dataKey, useMatchSubset } from '../../state/matchSubset';
-import { SubsetLoadedLine, WholeMatchesField } from './WholeMatches';
-import { reveal } from '../shell/commands';
+import { showMatchChoice, SubsetLoadedLine, WholeMatchesField } from './WholeMatches';
 import { eventColumnOf, isHitPurpose, purposeMapping, purposeOffers, type PurposeId } from '../../data/purpose';
 import { usePurpose } from '../../state/purpose';
 import { openHitPurpose } from './purposeActions';
@@ -661,6 +665,21 @@ export function SourcePanel() {
   }, [units]);
 
   // Once some matches are loaded: how many fit now (memory freed, a budget raised), and a way to choose again.
+  const docks = useShell((s) => s.layout === 'docks');
+  const gaps = useSessionOpen((s) => !!s.report);
+  /** What the choice of how much comes to, and which memory is the tighter one for it. */
+  const way: Way = chosen ? 'some' : loadStride > 1 ? 'thin' : 'all';
+  const gpuNow = fit?.limitedBy === 'gpu';
+  usePickStatusOf({ name: pickName, loaded: loadedPick, columns: columnsState, rules: activeClauses(mapping?.rowFilter).length, way, fit: fit?.verdict ?? null });
+  // The other layout draws the panel anew: a pick that waits for Load goes along.
+  const waits = useRef(false);
+  waits.current = picked.length > 0 && !loadedPick && !loadActive;
+  useEffect(() => {
+    const layout = useShell.getState().layout;
+    return () => {
+      if (waits.current && useShell.getState().layout !== layout) handPicked(chosenRef.current);
+    };
+  }, []);
   const [goSoon, setGoSoon] = useState(0);
   useEffect(() => {
     useMatchSubset.setState({
@@ -674,9 +693,7 @@ export function SourcePanel() {
             },
             change: () => {
               useMatchSubset.getState().setMode('whole');
-              void reveal({ path: ['heat.sourcePanel.title'] }).then(() =>
-                document.querySelector<HTMLElement>('[data-testid="whole-matches"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }),
-              );
+              showMatchChoice();
             },
           }
         : null,
@@ -690,11 +707,18 @@ export function SourcePanel() {
 
   return (
     <>
-      <Section title={t('heat.sourcePanel.title')} defaultOpen>
+      <Section title={t('heat.sourcePanel.title')} defaultOpen home="pieces">
         {/* What is loaded first, then the ways to open data: real data is the first step. */}
-        <DatasetSummary />
-        <WorkspaceActions />
-        <SubsetLoadedLine />
+        <Home id="data.loaded">
+          <DatasetSummary />
+        </Home>
+        <Home id="sheet.unload">
+          <WorkspaceActions />
+        </Home>
+        <Home id="data.much">
+          <SubsetLoadedLine />
+        </Home>
+        <Home id="data.loaded" at={1}>
         {loadedPick && <PurposeSwitch current={shownPurpose} offers={offers} files={chosenRef.current} />}
         <div className="row wrap">
           {/* Not the primary button: over an empty view the start screen's Open files is, and after a pick Load is. */}
@@ -702,6 +726,7 @@ export function SourcePanel() {
             {t('heat.sourcePanel.openFiles')}
           </button>
           <button onClick={() => void pick(true, true)}>{t('heat.sourcePanel.openFolder')}</button>
+          <ClassicOnly in="open.menu">
           <button onClick={() => openSessionFile()} title={t('heat.sourcePanel.openSessionTitle')}>
             {t('heat.sourcePanel.openSession')}
           </button>
@@ -711,11 +736,18 @@ export function SourcePanel() {
           <button data-testid="source-live" onClick={() => connect()} title={t('live.openTitle')}>
             {t('live.open')}
           </button>
+          </ClassicOnly>
         </div>
         <RecentSession />
-        <div className="source-session-report">
-          <SessionOpenReport />
-        </div>
+        </Home>
+        {(!docks || gaps) && (
+          <Home id="data.gaps">
+            <div className="source-session-report">
+              <SessionOpenReport />
+            </div>
+          </Home>
+        )}
+        <Home id="data.loaded" at={2}>
         <div
           ref={dropRef}
           className={`dropzone${hot ? ' hot' : ''}`}
@@ -726,6 +758,8 @@ export function SourcePanel() {
           onDragLeave={() => setHot(false)}
           onDrop={async (e) => {
             e.preventDefault();
+            // Taken here: the window round it (ui/docks/DataWindow.tsx) takes what is dropped beside.
+            e.stopPropagation();
             setHot(false);
             void accept(await filesFromDataTransfer(e.dataTransfer));
           }}
@@ -787,7 +821,33 @@ export function SourcePanel() {
           </div>
         )}
 
+        </Home>
+
+        <Home id="data.much" at={1}>
+        {docks && footprint && fit && size && (
+          <HowMuch
+            way={way}
+            fit={fit.verdict}
+            need={gpuNow ? footprint.gpuBytes : native ? native.coreBytes + native.pageBytes : footprint.peakBytes}
+            budget={gpuNow ? allBudget : native ? native.budget : budgets.ram}
+            onGpu={gpuNow}
+            someOffered={wholeOffered}
+            recommended={strideNeeded && maxFit > 0}
+            stride={stride}
+            onWay={(w) => {
+              if (w === 'some') return useMatchSubset.getState().setMode('whole');
+              if (wholeOffered) useMatchSubset.getState().setMode('stride');
+              setStrideTouched(true);
+              setStride(w === 'all' ? 1 : Math.max(2, suggested));
+            }}
+            onStride={(n) => {
+              setStrideTouched(true);
+              setStride(n);
+            }}
+          />
+        )}
         {footprint && fit && size && (
+          <SizeDetails open={fit.verdict !== 'fits'}>
           <div className="field">
             <div className="label">
               <span>{t('heat.sourcePanel.memory')}</span>
@@ -841,7 +901,7 @@ export function SourcePanel() {
               </div>
             ))}
 
-            {!chosen && (
+            {!docks && !chosen && (
             <div className="row">
               <span style={{ color: 'var(--text-dim)', fontSize: 11 }}>{t('heat.sourcePanel.strideBefore')}</span>
               <input
@@ -871,9 +931,10 @@ export function SourcePanel() {
               })}
             </div>
           </div>
+          </SizeDetails>
         )}
 
-        {wholeOffered && size && (
+        {wholeOffered && size && (!docks || chosen) && (
           <WholeMatchesField
             units={units}
             ordered={ordered}
@@ -884,6 +945,7 @@ export function SourcePanel() {
             need={allNeed}
             budget={allBudget}
             suggest={suggest}
+            ways={!docks}
           />
         )}
 
@@ -907,6 +969,7 @@ export function SourcePanel() {
                 : t('heat.sourcePanel.load', { count: picked.length })}
           </button>
         )}
+        </Home>
       </Section>
 
       <MemoryPanel />
@@ -929,6 +992,7 @@ export function SourcePanel() {
           key={columnsState === 'ok' ? 'advanced' : 'mapping'}
           title={columnsState === 'ok' ? t('heat.sourcePanel.mappingAdvanced') : t('heat.sourcePanel.mapping')}
           defaultOpen={columnsState !== 'ok'}
+          home="cols.map"
         >
           {preview.format === 'csv' && (
             <div className="field">
@@ -1287,6 +1351,25 @@ export function SourcePanel() {
       )}
     </>
   );
+}
+
+/** What the load takes, number by number: under one line in the docks, where the choice above says it in words. */
+function SizeDetails({ open, children }: { open: boolean; children: ReactNode }) {
+  const docks = useShell((s) => s.layout === 'docks');
+  if (!docks) return children;
+  return (
+    <details key={String(open)} open={open}>
+      <summary>{t('docks.dw.sizes')}</summary>
+      {children}
+    </details>
+  );
+}
+
+/** Says the pick's state to the window's own lines (ui/docks/partLines.ts), when it changes. */
+function usePickStatusOf(now: PickStatus): void {
+  const key = JSON.stringify(now);
+  useEffect(() => usePickStatus.setState(JSON.parse(key) as PickStatus), [key]);
+  useEffect(() => () => usePickStatus.setState(NO_PICK), []);
 }
 
 /**

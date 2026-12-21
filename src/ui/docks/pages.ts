@@ -28,11 +28,6 @@ interface Pages {
 
 const CAMERA = 'heat.viewPanel.camera.title';
 const SLICE = 'heat.slicePanel.title';
-const LEVEL = 'heat.levelPanel.title';
-const SOURCE = 'heat.sourcePanel.title';
-/** What is loaded, with a pick's own steps right under it. */
-const SOURCES = [SOURCE, 'heat.sourcePanel.mapping', 'heat.loadPlan.filterTitle', 'heat.loadPlan.columnsTitle', 'heat.sourcePanel.mappingAdvanced'];
-const MEMORY = 'heat.memoryPanel.title';
 
 const VIEWS = { main: ['analysis.views.title', CAMERA, 'heat.pathPanel.title'], more: ['heat.viewPanel.performance'] };
 const HEAT_DISPLAY = ['heat.linePanel.title', 'heat.heatPanel.shape', 'heat.heatPanel.colours', 'value.section', 'direction.section', 'heat.heatPanel.depth'];
@@ -44,7 +39,8 @@ export const PAGE_MAP: Record<string, Pages> = {
     pages: {
       display: { main: ['replay.overlay.title', 'heat.teamPanel.title', ...HEAT_DISPLAY], more: ['heat.heatPanel.culling', 'heat.heatPanel.clamps'] },
       filter: { main: FILTERS },
-      list: { main: [...SOURCES, LEVEL, MEMORY], more: ['extractors.title', 'lean.title', 'shell.dev.title'] },
+      // What is loaded, the map and the memory are in a window of their own (homes.ts).
+      list: { main: ['extractors.title'], more: ['lean.title', 'shell.dev.title'] },
       analyse: { main: ['heat.splitPanel.title', 'volumes.title', 'insights.title', 'mass.title', 'heat.measurePanel.title', 'notes.title'] },
       views: VIEWS,
     },
@@ -59,7 +55,7 @@ export const PAGE_MAP: Record<string, Pages> = {
       filter: { main: FILTERS },
       list: {
         main: ['match.picker.title', 'replay.units.title', 'replay.events.title', 'replay.bookmarks.title', 'objectives.title', 'match.panel.scoreboard', 'match.panel.match'],
-        more: [...SOURCES, LEVEL, MEMORY, 'match.matches.title', 'match.series.title', 'match.recording.section'],
+        more: ['match.matches.title', 'match.series.title', 'match.recording.section'],
       },
       analyse: { main: ['replay.stats.title', 'match.panel.across', 'volumes.title', 'insights.title', 'suspicion.title', 'notes.title'] },
       views: { main: ['replay.title', 'analysis.views.title', CAMERA, 'replay.geo.title', 'replay.media.title'] },
@@ -70,7 +66,7 @@ export const PAGE_MAP: Record<string, Pages> = {
     pages: {
       display: { main: ['race.ui.view.title'] },
       filter: { main: [SLICE] },
-      list: { main: ['race.ui.laps.title', LEVEL] },
+      list: { main: ['race.ui.laps.title'] },
       analyse: { main: ['race.ui.stats.title', 'race.ui.insights.title', 'race.ui.corners.title', 'race.ui.control.title', 'race.ui.cars.title', 'race.ui.cars.titleOne'] },
       views: { main: [CAMERA] },
     },
@@ -82,7 +78,7 @@ export const PAGE_MAP: Record<string, Pages> = {
       filter: { main: [SLICE] },
       list: {
         main: ['tactics.tools', 'tactics.selected', 'tactics.palette', 'tactics.tasks.title', 'tactics.move.title', 'tactics.timing.title', 'tactics.file'],
-        more: [LEVEL, 'objectives.title'],
+        more: ['objectives.title'],
       },
       analyse: { main: ['planDebrief.title', 'planDebrief.mission.title', 'tactics.tele.title'] },
       views: { main: [CAMERA] },
@@ -94,8 +90,8 @@ export const PAGE_MAP: Record<string, Pages> = {
       display: { main: ['vehicle.look.title', 'vhits.heat.title', 'vhits.colour.title', 'phits.view.title'] },
       filter: { main: ['vehicle.area.title', 'vehicle.filter.title', 'vhits.filter.title', 'vhits.filter.titleA', 'vhits.filter.titleB', 'phits.filter.title'] },
       list: {
-        main: ['vehicle.panel.title', 'vhits.vehicle.title', 'vhits.load.title', 'phits.load.title', ...SOURCES, 'vhits.entry.title', 'phits.entry.title'],
-        more: [MEMORY, 'phits.sources.title'],
+        main: ['vehicle.panel.title', 'vhits.vehicle.title', 'vhits.load.title', 'phits.load.title', 'vhits.entry.title', 'phits.entry.title'],
+        more: ['phits.sources.title'],
       },
       analyse: {
         main: ['vhits.plate.title', 'vhits.hit.title', 'phits.hit.title', 'vehicle.stats.title', 'vehicle.breakdown.title', 'vehicle.sectors.title', 'vehicle.regions.title', 'vehicle.modules.title', 'vhits.compare.title', 'vhits.charts.title', 'phits.charts.title', 'vhits.top.title', 'phits.top.title'],
@@ -181,18 +177,18 @@ const tell = () => {
   });
 };
 
-/** For a section: its page and place while the docks are on, null in the classic layout and inside another section. */
-export function usePagePlace(id: string): PagePlace | null {
+/** For a section: its page and place while the docks are on, null in the classic layout, inside another section, and for one that is on no page (null). */
+export function usePagePlace(id: string | null): PagePlace | null {
   const docks = useShell((s) => s.layout === 'docks');
   const tab = useRaceStore((s) => s.tab);
   const task = useContext(GroupTask);
   const inner = useContext(InSection);
-  const place = docks && !inner ? placeOnPage(tab, id, task) : null;
+  const place = docks && !inner && id ? placeOnPage(tab, id, task) : null;
   const page = place?.page;
   const order = place?.order ?? 0;
   const more = !!place?.more;
   useLayoutEffect(() => {
-    if (!page) return;
+    if (!page || !id) return;
     const me: Here = { id, page, order, more };
     here.add(me);
     tell();

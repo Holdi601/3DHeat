@@ -18,14 +18,8 @@ import { useMatchSubset } from '../../state/matchSubset';
 import { useStore } from '../../state/store';
 import { reveal } from '../shell/commands';
 import { MapChoice, PurposeList } from './PurposeChoice';
+import { showMatchChoice } from './WholeMatches';
 import { CloseX } from '../shell/wayBack';
-
-/** The data panel's choice of matches, opened and in view. */
-function showMatches(): void {
-  void reveal({ path: ['heat.sourcePanel.title'] }).then(() =>
-    document.querySelector<HTMLElement>('[data-testid="whole-matches"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }),
-  );
-}
 
 /**
  * Too big for memory: load some matches whole (recommended), or every match
@@ -55,7 +49,7 @@ function WholeChoice({ whole }: { whole: PendingWhole }) {
           <small>{whole.stride > 1 ? t('wholeMatches.way.strideHint') : t('wholeMatches.way.allHint')}</small>
         </span>
       </label>
-      <button type="button" className="link" onClick={showMatches}>
+      <button type="button" className="link" onClick={showMatchChoice}>
         {t('wholeMatches.card.choose')}
       </button>
     </div>

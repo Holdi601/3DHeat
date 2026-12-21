@@ -20,6 +20,7 @@ import { addWay, CloseX, lastWay, stepBack } from './wayBack';
 
 /** Every window, panel and pop-up drawn by its own markup, and the name of its way back (`CloseX way=...`). */
 const WINDOWS: Record<string, string> = {
+  'ui/docks/DataWindow.tsx': 'data-window',
   'ui/docks/Filters.tsx': 'filter-edit',
   'extractors/ContentNotices.tsx': 'content',
   'library/LibraryView.tsx': 'library-add',

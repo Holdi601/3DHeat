@@ -37,7 +37,8 @@ import { leaveFullPage } from './fullPage';
 import { toast } from './kit';
 import { hasEvents } from '../replay/eventStep';
 import { openCommands } from './openCommands';
-import { SECTION_PLACES, showInHost } from './placement';
+import { FOLDS, homeOf, openHomes, partOf, sectionOfHome, useHomes, type HomeId } from '../docks/homes';
+import { hostPlace, SECTION_PLACES, showInHost } from './placement';
 import { addChartTo } from '../signs/addChart';
 import { useSignStore } from '../../volumes/signs/store';
 import { useVolumeStore } from '../../volumes/store';
@@ -199,6 +200,24 @@ function findControl(section: HTMLElement, text: string): { focus: HTMLElement; 
   return null;
 }
 
+/** A place its host draws apart: the fold, and the control in it, in view and focused. */
+async function revealApart(id: string, label?: string): Promise<HTMLElement | null> {
+  const place = await waitFor(() => hostPlace(id, label));
+  if (!place) return null;
+  const hit = label ? await waitFor(() => findControl(place, say(label)), 400) : null;
+  if (hit) {
+    hit.mark.scrollIntoView({ block: 'center' });
+    hit.focus.focus({ preventScroll: true });
+    flash(hit.mark, 'flash-control');
+    return hit.focus;
+  }
+  const header = place.querySelector<HTMLElement>(':scope > header');
+  place.scrollIntoView({ block: 'nearest' });
+  (header ?? place).focus({ preventScroll: true });
+  flash(place, 'flash');
+  return header ?? place;
+}
+
 /**
  * Shows a section (and a control in it): the workspace and mode switched to,
  * the panel shown, the group picked, the sections opened, the control focused.
@@ -207,12 +226,16 @@ function findControl(section: HTMLElement, text: string): { focus: HTMLElement; 
 export async function reveal(target: { tab?: Workspace; mode?: string; path: string[]; label?: string }): Promise<HTMLElement | null> {
   leaveFullPage();
   const race = useRaceStore.getState();
-  if (target.tab && race.tab !== target.tab) {
+  // One place on every tab (ui/docks/homes.ts): the tab stays. The window over the view goes for anything outside it.
+  const apart = target.path.length > 0 && hostPlace(target.path[0], target.label) !== undefined;
+  if (!apart) useHomes.getState().close();
+  if (target.tab && race.tab !== target.tab && !apart) {
     race.setTab(target.tab);
     await nextFrame();
   }
   // The host that has it shows its place (a drawer's page); in its own panel the side panel is shown.
-  if (!(target.path.length && showInHost(target.path[0])) && panelHidden()) setPanelHidden(false);
+  if (!(target.path.length && showInHost(target.path[0], target.label)) && panelHidden()) setPanelHidden(false);
+  if (apart) return revealApart(target.path[0], target.label);
   if (target.path.length && !(await waitFor(() => findSection(target.path[0]), 250)) && target.mode) {
     useStore.getState().setMode(target.mode as ViewMode);
   }
@@ -533,7 +556,32 @@ export function buildCommands(engine: Engine | null): Command[] {
   // Sections and settings: this workspace's from the page, every workspace's from the index.
   const seen = new Set<string>();
   const seenText = new Set<string>();
+  // The window "Data, map, memory": one place on every tab, its folds by their own names, today's section names as words.
+  const inWindow = shell.layout === 'docks';
+  const inHome = (id: HomeId) => [t('docks.dw.title'), t(`docks.dw.part.${partOf(id)}`)];
+  if (inWindow)
+    for (const f of FOLDS)
+      if (f.id !== 'data.gaps')
+        out.push({
+          id: `section.dw.${f.id}`,
+          label: t(`docks.dw.fold.${f.id}`),
+          group: 'section',
+          hint: inHome(f.id).join(' › '),
+          words: say(sectionOfHome(f.id)),
+          run: () => openHomes(f.id),
+        });
   const add = (e: IndexEntry, fromPage: boolean) => {
+    const home = inWindow ? homeOf(e.path[0], e.label) : null;
+    if (home) {
+      // The folds are above; the Open menu's and "Start over" are actions of their own.
+      if (!e.label || home === 'open.menu' || home === 'sheet.unload' || seen.has(`dw|${home}|${e.label}`)) return;
+      seen.add(`dw|${home}|${e.label}`);
+      const label = say(e.label);
+      if (label.includes('.') && label === e.label) return;
+      const { path, label: key } = e;
+      out.push({ id: `setting.dw|${home}|${key}`, label, group: 'setting', hint: [...inHome(home), t(`docks.dw.fold.${home}`)].join(' › '), words: say(path[0]), run: () => void reveal({ path, label: key }) });
+      return;
+    }
     const sig = `${e.tab}|${e.path.join('>')}|${e.label ?? ''}`;
     if (seen.has(sig)) return;
     seen.add(sig);

@@ -53,7 +53,7 @@ describe('a section and its place', () => {
     const gone = registerHost({ has: (id) => id === 'heat.sourcePanel.title', show });
     useShell.setState({ sidebarHidden: true });
     showLoadGroup();
-    expect(show).toHaveBeenCalledWith('heat.sourcePanel.title');
+    expect(show).toHaveBeenCalledWith('heat.sourcePanel.title', undefined);
     expect(useShell.getState().sidebarHidden).toBe(true);
     expect(showInHost('heat.filterPanel.title')).toBe(false);
     gone();

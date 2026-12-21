@@ -10,6 +10,7 @@ import { panelHidden, useShell } from '../shell/shellStore';
 import inventory from '../shell/uiInventory.json';
 import { viewActions } from '../viewShortcuts';
 import { PageHead } from './Inspector';
+import { SECTION_HOME } from './homes';
 import { LENS_BARS } from './Lens';
 import { openPage, PAGE_BARS, PAGE_MAP, pageOf, PAGES, placeOnPage, pressPage, TASK_PAGE, UNNAMED } from './pages';
 
@@ -39,14 +40,14 @@ describe('the inspector page of every section', () => {
 
   it('leaves no section without a page of its own choosing', () => {
     const named = new Set(Object.values(PAGE_MAP).flatMap((m) => Object.values(m.pages).flatMap((p) => [...p.main, ...(p.more ?? [])])));
-    // One inside another goes with it.
-    expect(sections.filter((id) => !id.includes(' > ') && !named.has(id))).toEqual([]);
+    // One inside another goes with it; what is needed once a session is in a window of its own (homes.test.tsx).
+    expect(sections.filter((id) => !id.includes(' > ') && !named.has(id) && !(id in SECTION_HOME))).toEqual([]);
   });
 
   it('puts one it does not know on the page of its task group, never away', () => {
     for (const [task, page] of Object.entries(TASK_PAGE)) expect(placeOnPage('heat', 'made.up', task as 'load')).toEqual({ page, order: UNNAMED, more: false });
     expect(PAGES).toContain(placeOnPage('globe', 'made.up', null).page);
-    expect(placeOnPage('match', 'heat.sourcePanel.title', 'load')).toMatchObject({ page: 'list', more: true });
+    expect(placeOnPage('match', 'match.matches.title', 'load')).toMatchObject({ page: 'list', more: true });
   });
 
   it('marks a section with its page in the docks, its inner ones not (the classic layout: placement.test.tsx)', () => {

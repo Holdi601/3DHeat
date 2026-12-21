@@ -6,6 +6,8 @@ import { useMatchSubset, useSubsetNow } from '../../state/matchSubset';
 import { openMass, useMass } from '../../mass/client';
 import { int, list, t, useLang } from '../../i18n';
 import { Check } from '../controls';
+import { reveal } from '../shell/commands';
+import { useShell } from '../shell/shellStore';
 
 /**
  * The data panel's choice of matches (`data/wholeMatches.ts`): whole matches
@@ -30,9 +32,17 @@ export interface WholeMatchesProps {
   budget: number;
   /** For picking by hand: the matches newest first would load (as many as fit). */
   suggest: string[];
+  /** Its own choice between whole matches and all of them; false where the choice is above it (ui/docks/HowMuch.tsx). */
+  ways?: boolean;
 }
 
 const SHOWN = 150;
+
+/** The data panel's choice of matches, opened and in view: beside "How much to load" in the docks' window. */
+export function showMatchChoice(): void {
+  const label = useShell.getState().layout === 'docks' ? 'wholeMatches.title' : undefined;
+  void reveal({ path: ['heat.sourcePanel.title'], label }).then(() => document.querySelector<HTMLElement>('[data-testid="whole-matches"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+}
 
 const orderLabel = (o: MatchOrder): string => t(`wholeMatches.order.${o}`);
 
@@ -114,6 +124,7 @@ export function WholeMatchesField(p: WholeMatchesProps) {
               })}
         </div>
       )}
+      {p.ways !== false && (
       <div className="whole-matches-ways" role="radiogroup" aria-label={t('wholeMatches.how')}>
         <label className={on ? 'on' : ''}>
           <input type="radio" name="whole-matches-way" checked={on} disabled={strideNeeded && fitAll === 0} onChange={() => setMode('whole')} />
@@ -140,6 +151,7 @@ export function WholeMatchesField(p: WholeMatchesProps) {
           </span>
         </label>
       </div>
+      )}
 
       {on && (
         <>

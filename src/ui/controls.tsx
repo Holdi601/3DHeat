@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { rememberSection, registerSection, sectionId, wasOpen } from './shell/sections';
 import { InSection, usePagePlace } from './docks/pages';
-import { Placed, usePlacement } from './shell/placement';
+import { Home } from './docks/Home';
+import type { HomeId } from './docks/homes';
+import { Placed, showInHost, usePlacement } from './shell/placement';
+import { useShell } from './shell/shellStore';
 import { Jog } from './Jog';
 import { num, t } from '../i18n';
 import { NumberBox } from './NumberBox';
@@ -12,16 +15,21 @@ export function Section({
   children,
   defaultOpen = false,
   right,
+  home,
 }: {
   title: string;
   children: ReactNode;
   defaultOpen?: boolean;
   right?: ReactNode;
+  /** In the docks it is no section of a page: its home in "Data, map, memory" (ui/docks/homes.ts), or 'pieces' when its parts name theirs. */
+  home?: HomeId | 'pieces';
 }) {
   // Kept by the key of the title, so a section left open is open again next
   // time and in any language. A section the panel opens by itself (it has
   // something to show) is open whatever was kept: memory never hides it.
   const id = useMemo(() => sectionId(title), [title]);
+  const docks = useShell((s) => s.layout === 'docks');
+  const housed = docks && !!home;
   const [open, setOpenState] = useState(() => defaultOpen || wasOpen(id));
   const setOpen = (v: boolean) => {
     setOpenState(v);
@@ -33,17 +41,19 @@ export function Section({
   useEffect(
     () =>
       registerSection(id, () => {
+        if (housed) return void showInHost(id);
         setOpenState(true);
         rememberSection(id, true);
         noteOpen(id.includes(' ') || id === title ? null : `sec:${id}`, true);
       }),
-    [id],
+    [id, housed],
   );
   // Drawn in its panel, or where a slot asks for it (ui/shell/placement.tsx).
   const place = usePlacement(id);
   // Its page and place in the docks' inspector (ui/docks/pages.ts); nothing in the classic layout.
-  const onPage = usePagePlace(id);
+  const onPage = usePagePlace(housed ? null : id);
   const inner = <InSection value>{children}</InSection>;
+  if (housed) return home === 'pieces' ? inner : <Home id={home}>{inner}</Home>;
   if (place?.frame === 'bare')
     return (
       <Placed place={place}>

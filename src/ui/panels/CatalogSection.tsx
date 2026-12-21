@@ -7,6 +7,8 @@ import { catalogIndexFrom, classify, fetchCatalogIndex, fingerprint, LEVEL_IMAGE
 import { folderGameName, mapTitle } from '../../data/mapNames';
 import { notePickedLevel, useCatalogSelection } from '../../state/catalogSelection';
 import { sameLevel } from '../../session/levelRequest';
+import { Home } from '../docks/Home';
+import { useShell } from '../shell/shellStore';
 import { UnitModels } from './UnitModels';
 import { catalogModel, useAutoLevel } from './autoLevel';
 import type { ModelUrl } from '../../data/modelParse';
@@ -242,7 +244,12 @@ export function CatalogSection({ loadModel }: { loadModel: LoadModel }) {
   // On screen only while that level is really there (after Unload the level the pick is still remembered).
   const onScreen = !!map && selection.level?.id === map.item.path && !!level && sameLevel(level.name, map.item);
 
+  const docks = useShell((s) => s.layout === 'docks');
+  const models = <UnitModels game={game} />;
+
   return (
+    <>
+    <Home id="map.shown" at={1}>
     <div className="catalog" data-catalog>
       {(server || inApp()) && <MapsFrom root={index?.root} />}
       {index && index.pending > 0 && <div className="hint">{t('catalog.hashing', { count: int(index.pending) })}</div>}
@@ -319,8 +326,15 @@ export function CatalogSection({ loadModel }: { loadModel: LoadModel }) {
           />
         </div>
       )}
-      <UnitModels game={game} />
+      {!docks && models}
     </div>
+    </Home>
+    {docks && (
+      <Home id="map.models">
+        <div className="catalog">{models}</div>
+      </Home>
+    )}
+    </>
   );
 }
 

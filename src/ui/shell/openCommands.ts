@@ -27,11 +27,13 @@ import { useStore } from '../../state/store';
 import { openSessionFile, restoreLastSession, takeFiles } from '../panels/OpenData';
 import { loadLapFiles } from '../race/actions';
 import { reveal } from './commands';
+import { openHomes } from '../docks/homes';
+import { useShell } from './shellStore';
 import type { IconName } from './Icon';
 import type { Workspace } from './keys';
 import { comboText, shortcut } from './shortcuts';
 
-export type OpenId = 'files' | 'folder' | 'session' | 'together' | 'live' | 'map' | 'library' | 'extractors' | 'games' | 'mass' | 'reopen' | 'lastSession';
+export type OpenId = 'files' | 'folder' | 'session' | 'together' | 'live' | 'window' | 'map' | 'library' | 'extractors' | 'games' | 'mass' | 'reopen' | 'lastSession';
 
 export interface OpenCommand {
   id: OpenId;
@@ -82,10 +84,14 @@ export function openCommands(engine: Engine | null): OpenCommand[] {
   // A member of someone else's session has the host's state, not one of their own to open.
   const guest = ss.state === 'joined' && ss.role !== 'host';
   const keyed = (keyId: string) => ({ keyId, keys: shortcut(keyId)?.keys.map(comboText).join(' / ') });
+  const docks = useShell.getState().layout === 'docks';
   const out: OpenCommand[] = [
     { id: 'files', label: t('app.empty.start.openFiles'), icon: 'file', ...keyed('openFiles'), disabled: loading, run: () => openPicked(engine, false) },
     { id: 'folder', label: t('app.empty.start.openFolder'), icon: 'folder', disabled: loading, run: () => openPicked(engine, true) },
-    { id: 'map', label: t('heat.levelPanel.title'), icon: 'plan', run: async () => void (await reveal({ tab: LEVEL_TABS.includes(tab) ? tab : 'heat', path: ['heat.levelPanel.title'] })) },
+    docks
+      ? // The map is in the docks' window of what one needs once a session (ui/docks/homes.ts): it comes up as it was left.
+        { id: 'window', label: t('docks.dw.open'), title: t('docks.dw.lead'), icon: 'plan', run: () => openHomes() }
+      : { id: 'map', label: t('heat.levelPanel.title'), icon: 'plan', run: async () => void (await reveal({ tab: LEVEL_TABS.includes(tab) ? tab : 'heat', path: ['heat.levelPanel.title'] })) },
     { id: 'session', label: t('app.empty.start.openSession'), title: t('heat.sourcePanel.openSessionTitle'), icon: 'note', disabled: guest, run: () => openSessionFile() },
     { id: 'together', label: t('session.cmd.panel'), icon: 'people', run: () => useSessionStore.getState().setPanel(true) },
     { id: 'live', label: t('live.open'), title: t('live.openTitle'), icon: 'live', run: () => connect() },

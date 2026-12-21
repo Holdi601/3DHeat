@@ -6,7 +6,7 @@
  * menu, in Find anything and on Ctrl+comma, on a page of their own.
  */
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { t, useLang } from '../../i18n';
 import { connLabel } from '../../session/connText';
 import { useSessionStore } from '../../session/store';
@@ -15,6 +15,7 @@ import { Icon } from '../shell/Icon';
 import { WorkspaceBar } from '../shell/Shell';
 import { keyText } from '../shell/shortcuts';
 import { useShell } from '../shell/shellStore';
+import { onOpenMenu } from './homes';
 import { OpenMenu } from './OpenMenu';
 
 export function TopBar() {
@@ -23,6 +24,8 @@ export function TopBar() {
   const [menu, setMenu] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const sheet = useShell((s) => s.sheet);
+  // The palette leads to what is in the menu by opening it.
+  useEffect(() => onOpenMenu(() => setMenu(true)), []);
   return (
     <header className="dock-top" data-testid="dock-top">
       <div className="dock-open">

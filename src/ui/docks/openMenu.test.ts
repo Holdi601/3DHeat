@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { openCommands } from '../shell/openCommands';
+import { useShell } from '../shell/shellStore';
 import { itemLine, OPEN_GROUPS } from './OpenMenu';
 
 describe('the Open menu', () => {
   it('has every way to open something, once', () => {
+    useShell.setState({ layout: 'docks' });
     const ids = OPEN_GROUPS.flatMap((g) => g.ids);
     expect(new Set(ids).size).toBe(ids.length);
     // What was open before is in the other column.

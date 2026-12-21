@@ -40,6 +40,8 @@ const SOURCE = 'heat.sourcePanel.title';
 
 /** The Source panel's place shown - the side panel, on a group that holds it - so the mapping and Load are in sight. */
 export function showLoadGroup(): void {
+  // In the docks the load card over the view says it all (LoadCard.tsx); the window with the panel stays out of the way.
+  if (useShell.getState().layout === 'docks') return;
   if (showInHost(SOURCE)) return;
   const shell = useShell.getState();
   if (panelHidden(shell)) setPanelHidden(false);

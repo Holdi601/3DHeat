@@ -1,0 +1,258 @@
+/* The window "Data, map, memory" of the docks (DataWindow.tsx). */
+
+.dw-root {
+  display: contents;
+}
+
+.dw-scrim {
+  position: fixed;
+  inset: var(--dock-top) 0 0;
+  z-index: var(--z-modal);
+  display: flex;
+  justify-content: center;
+  padding: 14px 24px 22px;
+  background: rgba(3, 5, 8, 0.5);
+}
+
+:root[data-theme='light'] .dw-scrim {
+  background: rgba(30, 40, 55, 0.28);
+}
+
+.dw {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  width: min(1040px, 100%);
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: 10px;
+  background: var(--panel);
+  outline: none;
+}
+
+.dw-side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 16px 10px 10px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  border-right: 1px solid var(--line-soft);
+}
+
+.dw-side h2 {
+  margin: 0 6px 2px;
+  font-size: var(--fs-lg, 16px);
+}
+
+.dw-side > p {
+  margin: 0 6px 12px;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+}
+
+.dw-side nav {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dw-side nav button {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-dim);
+  text-align: left;
+}
+
+.dw-side nav button:hover,
+.dw-side nav button.on {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.dw-side nav button.on {
+  border-color: var(--line-strong, var(--line));
+}
+
+.dw-side nav .icon-svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.dw-side nav span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.dw-side nav b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* A long map name wraps rather than end in dots: the line is there to be read. */
+.dw-side nav small {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.dw-over {
+  margin-top: 12px;
+  padding: 10px 6px 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+.dw-over h4 {
+  margin: 0 0 6px;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.dw-over .row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.dw-over .row button {
+  text-align: left;
+}
+
+.dw-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dw-main > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 12px 0 18px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.dw-main > header h3 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--fs-lg, 16px);
+}
+
+.dw-folds {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: 16px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.dw-folds .section > header {
+  min-height: 40px;
+}
+
+.dw-note {
+  overflow: hidden;
+  color: var(--text-dim);
+  font-weight: var(--fw-normal, 400);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The pieces of the panels, in the order of their homes; a fold's own spacing between them. */
+.home-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.home-slot:empty {
+  display: none;
+}
+
+.home-piece {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.home-piece:empty {
+  display: none;
+}
+
+/* Wider than the side panel these were made for: numbers and lists in two columns, text no longer than one reads. */
+.dw-folds .hint {
+  max-width: 78ch;
+}
+
+.dw-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 28px;
+  align-items: start;
+}
+
+.dw-grid > .wide {
+  grid-column: 1 / -1;
+}
+
+.dw-none {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 70ch;
+  padding: 18px;
+  color: var(--text-dim);
+}
+
+.dw-none p {
+  margin: 0;
+}
+
+.dw-none b {
+  color: var(--text);
+}
+
+/* Needs about so much of so much, and in a word whether that fits. */
+.dw-fit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--panel-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.dw-fit::before {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--good);
+  content: '';
+}
+
+.dw-fit.tight::before {
+  background: var(--warn);
+}
+
+.dw-fit.no::before {
+  background: var(--bad);
+}

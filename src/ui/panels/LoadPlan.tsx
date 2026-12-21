@@ -19,6 +19,7 @@ import { formatCount } from '../../data/synth';
 import type { ColumnMapping } from '../../state/types';
 import { num, t } from '../../i18n';
 import { Section } from '../controls';
+import { ToFilter } from '../docks/HowMuch';
 
 /**
  * The load's plan, before Load is pressed: which rows to read (the pre-filter)
@@ -209,8 +210,10 @@ export const LoadPlan = memo(function LoadPlan({
 
   return (
     <>
-      <Section title={t('heat.loadPlan.filterTitle')} defaultOpen={active.length > 0}>
-        <div className="hint">{t('heat.loadPlan.filterHint')}</div>
+      <Section title={t('heat.loadPlan.filterTitle')} defaultOpen={active.length > 0} home="data.rows">
+        <div className="hint">
+          {t('heat.loadPlan.filterHint')} <ToFilter />
+        </div>
         {quick.length > 0 && (
           <div className="row wrap">
             {killValues.length > 0 && eventColumn && (
@@ -390,7 +393,7 @@ function ColumnCosts({
   const kept = suggestions.filter((s) => s.kept).reduce((a, s) => a + s.bytes, 0);
   const waiting = suggestions.filter((s) => s.later).length;
   return (
-    <Section title={t('heat.loadPlan.columnsTitle')} defaultOpen={excessBytes > 0}>
+    <Section title={t('heat.loadPlan.columnsTitle')} defaultOpen={excessBytes > 0} home="cols.cost">
       <div role="group" aria-label={t('heat.loadPlan.columnsTitle')} data-testid="column-costs">
         <div className="hint">{t('heat.loadPlan.columnsHint', { kept: formatBytes(kept) })}</div>
         {waiting > 0 && <div className="hint" data-testid="columns-later-note">{t('heat.loadPlan.laterNote', { count: waiting })}</div>}

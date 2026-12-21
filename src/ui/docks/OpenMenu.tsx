@@ -22,7 +22,7 @@ import { useWayBack } from '../shell/wayBack';
 /** The left column: its groups in order, each entry one of the ways to open. */
 export const OPEN_GROUPS: Array<{ title: string; ids: OpenId[] }> = [
   { title: 'docks.open', ids: ['files', 'folder', 'library', 'session', 'live'] },
-  { title: 'docks.menu.map', ids: ['map', 'games', 'extractors', 'mass'] },
+  { title: 'docks.menu.map', ids: ['window', 'games', 'extractors', 'mass'] },
   { title: 'docks.menu.share', ids: ['together'] },
 ];
 
@@ -32,7 +32,7 @@ const ABOUT: Partial<Record<OpenId, string>> = {
   folder: 'docks.menu.folderAbout',
   library: 'docks.menu.libraryAbout',
   session: 'docks.menu.sessionAbout',
-  map: 'docks.menu.mapAbout',
+  window: 'docks.dw.about',
   games: 'docks.menu.gamesAbout',
   extractors: 'docks.menu.extractorsAbout',
   mass: 'docks.menu.massAbout',

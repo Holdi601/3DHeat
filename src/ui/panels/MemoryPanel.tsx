@@ -132,7 +132,7 @@ export function MemoryPanel() {
   const shown = showAll ? columns : columns.slice(0, 8);
 
   return (
-    <Section title={t('heat.memoryPanel.title')}>
+    <Section title={t('heat.memoryPanel.title')} home="mem.use">
       <div data-testid="memory-panel">
         <div className="hint">
           {t('heat.memoryPanel.ram', {

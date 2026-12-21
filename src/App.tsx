@@ -146,6 +146,7 @@ import { useVideoStore } from './session/video';
 import { installShellKeys, setShellEngine } from './ui/shell/keys';
 import { watchFullPages } from './ui/shell/fullPage';
 import { SettingsPage } from './ui/docks/SettingsPage';
+import { DataWindow } from './ui/docks/DataWindow';
 import { CloseCue, DockStrip, PageHead, PageMore } from './ui/docks/Inspector';
 import { CutBar } from './ui/docks/CutBar';
 import { GhostRound } from './ui/docks/GhostRound';
@@ -479,7 +480,7 @@ export function App() {
           )}
           {docks && <PageMore />}
           {/* The host's data loads on the tabs without a data panel too. */}
-          {(raceTab || planTab || globeTab) && <SourceInWaiting />}
+          {!docks && (raceTab || planTab || globeTab) && <SourceInWaiting />}
 
           {globeTab ? (
             <GlobePanel />
@@ -490,9 +491,7 @@ export function App() {
                 <SoftwareRenderingWarning />
               </div>
               <TaskBar tab="vehicle" />
-              <TaskGroup task="load">
-                <SourcePanel />
-              </TaskGroup>
+              <TaskGroup task="load">{!docks && <SourcePanel />}</TaskGroup>
               {/* Its own groups: Explore (the vehicle, the look, the filter) and Analyse (the tallies). */}
               <VehiclePanel />
               <TaskGroup task="present">
@@ -503,7 +502,7 @@ export function App() {
             <TacticsPanel
               load={
                 <>
-                  <LevelPanel />
+                  {!docks && <LevelPanel />}
                   <LayoutReference />
                 </>
               }
@@ -520,7 +519,7 @@ export function App() {
               <TaskBar tab="race" />
               <TaskGroup task="load">
                 <RacePanel part="load" />
-                <LevelPanel />
+                {!docks && <LevelPanel />}
               </TaskGroup>
               <TaskGroup task="analyse">
                 <RacePanel part="analyse" />
@@ -576,12 +575,12 @@ export function App() {
               {/* Grouped by task (ui/shell/Shell.tsx); the level first: it is loaded before the data. */}
               <TaskGroup task="load">
                 <Staged>
-                  <LevelPanel />
-                  {!dataset && <SourcePanel />}
+                  {!docks && <LevelPanel />}
+                  {!docks && !dataset && <SourcePanel />}
                   <MatchPicker />
                   <SeriesPanel />
                   <GameOverview />
-                  {dataset && <SourcePanel />}
+                  {!docks && dataset && <SourcePanel />}
                 </Staged>
               </TaskGroup>
               <TaskGroup task="explore">
@@ -657,8 +656,8 @@ export function App() {
             only when turned on (DevToolsPanel).
           */}
           <TaskGroup task="load">
-            <SourcePanel />
-            <LevelPanel />
+            {!docks && <SourcePanel />}
+            {!docks && <LevelPanel />}
             <ExtractorsPanel />
             <More id="heat.load">
               <LeanOverlayPanel />
@@ -700,6 +699,13 @@ export function App() {
           )}
         </aside>
         {docks && <DockStrip />}
+        {/* What is loaded, the map and the memory: one window on every tab (ui/docks/homes.ts), its panels always there behind it. */}
+        {docks && (
+          <DataWindow>
+            <SourcePanel />
+            <LevelPanel />
+          </DataWindow>
+        )}
 
         <div
           className="stage"

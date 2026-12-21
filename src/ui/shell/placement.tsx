@@ -147,8 +147,10 @@ export function Movable({ id, children }: { id: (typeof MOVABLES)[number]; child
 export interface SectionHost {
   /** Whether it has a place for the section on this tab, shown now or not. */
   has: (id: string) => boolean;
-  /** Shows that place: opens the drawer, turns to the page. */
-  show: (id: string) => void;
+  /** Shows that place: opens the drawer, turns to the page. `label`: for this control of it, where its controls are apart. */
+  show: (id: string, label?: string) => void;
+  /** The element that place is once shown, where it is not the section itself (ui/docks/homes.ts). */
+  find?: (id: string, label?: string) => HTMLElement | null;
 }
 
 const hosts: SectionHost[] = [];
@@ -163,14 +165,20 @@ export function registerHost(h: SectionHost): () => void {
 }
 
 /** Asks the host that has the section to show it; false when none has: it is in the side panel then. */
-export function showInHost(id: string): boolean {
+export function showInHost(id: string, label?: string): boolean {
   for (let i = hosts.length - 1; i >= 0; i--) {
     if (!hosts[i].has(id)) continue;
-    hosts[i].show(id);
+    hosts[i].show(id, label);
     return true;
   }
   return !!placementOf(id);
 }
 
+/** The place itself of a section whose host draws it apart (`SectionHost.find`): undefined when none does, null while it is not drawn yet. */
+export function hostPlace(id: string, label?: string): HTMLElement | null | undefined {
+  for (let i = hosts.length - 1; i >= 0; i--) if (hosts[i].find && hosts[i].has(id)) return hosts[i].find!(id, label);
+  return undefined;
+}
+
 /** The elements sections are drawn in, for the lookups that go through the page (the palette, the usage statistics, the help). */
-export const SECTION_PLACES = '.sidebar, .section-slot';
+export const SECTION_PLACES = '.sidebar, .section-slot, .dw';
