@@ -1,0 +1,6 @@
+.ability-overlay, .ability-overlay > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+.ability-overlay path { fill: none; stroke: currentColor; stroke-width: 2; }
+.ability-overlay .ability-cast, .ability-overlay .ability-channel { fill: currentColor; fill-opacity: 0.16; }
+.ability-overlay .ability-channel { stroke-dasharray: 8 4; }
+.ability-overlay .ability-target { stroke-width: 1.5; stroke-dasharray: 3 4; }
+.ability-overlay .ability-name { position: absolute; left: 0; top: 0; padding: 1px 6px; border-left: 3px solid; border-radius: 3px; background: rgb(12 15 20 / 0.82); color: #f2f4f7; font-size: 12px; white-space: nowrap; }

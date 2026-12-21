@@ -39,6 +39,8 @@ export interface CatalogUnit {
   type?: string;
   rank?: number;
   br?: Record<string, number>;
+  /** The game's own numbers; a list is one a level (an ability's radius, duration, channel time ...). */
+  numbers?: Record<string, number | number[]>;
 }
 
 export interface UnitCatalogIndex {

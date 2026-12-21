@@ -13,6 +13,7 @@ import { addBookmark } from './BookmarkPanel';
 import { shownEventTimes } from './eventStep';
 import { GeoOverlay } from './GeoOverlay';
 import { TacticalLabels } from './TacticalLabels';
+import { AbilityOverlay } from './AbilityOverlay';
 import { Subtitles } from './Subtitles';
 import { MediaPlayer } from './Media';
 import './replay.css';
@@ -156,6 +157,7 @@ export function ReplayExtras() {
     <>
       <GeoOverlay />
       <TacticalLabels />
+      <AbilityOverlay />
       <CockpitHud />
       <TacticalHud />
       <TacticalMap />
