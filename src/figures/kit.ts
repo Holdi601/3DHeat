@@ -378,6 +378,11 @@ export class TemplateCache {
     this.built.set(key, t);
   }
 
+  /** The build held, if any: never builds one. */
+  peek(key: string): Template | undefined {
+    return this.built.get(key);
+  }
+
   /** Forgets a build, so the next `get` builds it again. */
   drop(key: string): void {
     this.built.delete(key);

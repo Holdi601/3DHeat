@@ -194,6 +194,9 @@ export function teamRingMesh(level: 1 | 2): FigureMesh {
 /** A unit's model is a dart below this many pixels long at true size ("At a distance: arrow"). */
 const CPU_DART_PX = 3;
 
+/** How long a stand-in and the model taking its place are drawn together. */
+const SWAP_MS = 350;
+
 const aimNow: AimNow = { yaw: NaN, pitch: NaN };
 
 /** The longest side of a template, metres. */
@@ -273,6 +276,7 @@ export class FigureReplay {
       this.madeKinds.delete(kind);
       this.interim.delete(kind);
     }
+    for (const [kind, s] of this.swaps) if (s.was === t) this.swaps.delete(kind);
   }
   /** Per person, how many times true size it was drawn last frame. */
   readonly drawnScale = new Map<number, number>();
@@ -860,10 +864,34 @@ export class FigureReplay {
     // again once the data is here.
     if (this.interim.has(kind) && !packFigurePending(kind)) {
       this.interim.delete(kind);
+      const was = this.templates.peek(kind);
       this.templates.drop(kind);
-      this.madeKinds.delete(kind);
+      // `madeKinds` keeps it: a pack model comes with all its builds made, and made here again a slice at a time the
+      // unit was a box for a frame just as its model arrived.
+      const t = this.templates.get(kind, e.build);
+      if (was && was !== t && motionOn()) this.swaps.set(kind, { was, since: performance.now() });
+      return t;
     } else if (!this.interim.has(kind) && packFigurePending(kind)) this.interim.add(kind);
     return this.templates.get(kind, e.build);
+  }
+
+  /** Kinds whose model just took its stand-in's place: the stand-in, and when (wall clock, ms). */
+  private readonly swaps = new Map<string, { was: Template; since: number }>();
+
+  /**
+   * The stand-in still drawn over a kind's new model, and both their strengths: the model fades in over the stand-in,
+   * then the stand-in out over the model, so nothing behind shows through at any moment. Null outside a change.
+   */
+  private swapNow(kind: string): { was: Template; model: number; standIn: number } | null {
+    const s = this.swaps.get(kind);
+    if (!s) return null;
+    const k = Math.max(0, (performance.now() - s.since) / SWAP_MS);
+    if (k >= 1) {
+      this.swaps.delete(kind);
+      return null;
+    }
+    markSlicePending(); // another frame, also in a paused scene
+    return { was: s.was, model: Math.min(1, 2 * k), standIn: Math.min(1, 2 - 2 * k) };
   }
 
   /** The packs' index `madeKinds` were last held against (`takeNewPacks`). */
@@ -1143,7 +1171,10 @@ export class FigureReplay {
           continue;
         }
       }
-      const alpha = (look ? look.figure : 1) * fade;
+      const whole = (look ? look.figure : 1) * fade;
+      const swap = this.cpuPlace ? null : this.swapNow(kind!);
+      const alpha = swap ? whole * swap.model : whole;
+      let standInDrawn = !swap;
       if (this.cpuPlace) placeFrame(this.tris, drawn, fr, scale, shown);
       else if ((drawn.rig || hasJoints(drawn)) && CATALOG[kind!]?.domain === 'person') {
         // A person leans their upper body (a roll about the forward axis: elevation +a leans left) and blends into a new
@@ -1156,7 +1187,12 @@ export class FigureReplay {
         const words = m.person ? this.personWords(d, row, m, fr, scale, o.time, pose.lean, aim) : null;
         const skin = m.person ? this.lookOf(m.skin, row) : undefined;
         this.batches.add(m, rf, scale, team, alpha * pose.blend, words ? words[0] : 0, words ? words[1] : roll, skin);
-        if (m.person && this.frameTint > 0 && !dead) this.batches.add(teamRingMesh(this.frameTint === 2 ? 2 : 1), rf, scale, team, alpha, 0, NO_PITCH);
+        if (m.person && this.frameTint > 0 && !dead) this.batches.add(teamRingMesh(this.frameTint === 2 ? 2 : 1), rf, scale, team, whole, 0, NO_PITCH);
+        if (swap) {
+          standInDrawn = true;
+          const wm = meshOf(buildAt(swap.was, level, 0));
+          this.batches.add(wm, rf, scale, team, whole * swap.standIn, words && wm.person ? words[0] : 0, words && wm.person ? words[1] : roll);
+        }
         const was = pose.prev ? this.template(pose.prev) : null;
         if (was && pose.blend < 1) {
           const wm = meshOf(buildAt(was, level, fine ? Infinity : 0));
@@ -1191,7 +1227,15 @@ export class FigureReplay {
           this.batches.add(m, { ...rf, o: at }, scale, team, alpha, 0, slot, this.lookOf(m.skin, row));
         }
       }
-      if (!dead && !this.cpuPlace && CATALOG[kind!]?.domain === 'person') this.notePerson(fr.o, scale, shown, alpha);
+      if (swap && !standInDrawn) {
+        // As long on screen as the model where units are grown to stay readable, its gun where the model's is.
+        const s = scale > o.scale ? Math.max(o.scale, (scale * longest(t)) / longest(swap.was)) : scale;
+        const joints = !!aim && o.time !== undefined && hasJoints(swap.was);
+        if (joints) aim.at(row, o.time!, aimNow);
+        const pitch = joints && Number.isFinite(aimNow.pitch) ? aimNow.pitch : NO_PITCH;
+        this.batches.add(meshOf(buildAt(swap.was, level, 0)), relativeFrame(fr, o.origin), s, team, whole * swap.standIn, joints && Number.isFinite(aimNow.yaw) ? aimNow.yaw : 0, dead ? spinPitch(0) : pitch);
+      }
+      if (!dead && !this.cpuPlace && CATALOG[kind!]?.domain === 'person') this.notePerson(fr.o, scale, shown, whole);
       this.placed.push({ box: i, row, kind: kind!, fr, scale, min: t.min, max: t.max, shown: !this.interim.has(kind!) });
     }
     // A close-quarters table's placed gadgets, each from its own rows until its round ends.
