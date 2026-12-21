@@ -6,7 +6,7 @@ nav_order: 4
 
 # Slice
 
-**Slice** cuts the world like a slice of cake, so you can look inside buildings. Use it when walls hide the interesting heat, for example to see one floor of a building.
+**Slice** cuts the world like a slice of cake, so you can look inside buildings. Use it when walls hide the interesting heat, for example to see one floor of a building. The inside of a wall, a floor or the ground shows dark and solid where the cut goes through it (on a level drawn without textures and not see-through).
 
 ## Try it
 

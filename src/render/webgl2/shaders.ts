@@ -1,4 +1,5 @@
 import { CUT_GLSL, CUT_LINE, CUT_LINE_SHARE, TRACE_GLSL } from '../../cut/draw';
+import { CUT_FACE_GLSL, PLAN_GLSL } from '../planLook';
 import { CURVE_U0, CURVE_U1 } from '../../state/curve';
 import { TEAM_CHROMA, TEAM_LIGHTNESS, teamPaletteLab } from '../colors';
 import {
@@ -1378,7 +1379,7 @@ uniform float uElevRange;
 uniform vec2  uElevBand;       // (lowY, highY)
 
 // The cut (cut/draw.ts): fade or discard whatever is outside it.
-${CUT_GLSL}${TRACE_GLSL}${CULL_UNIFORMS}
+${CUT_GLSL}${TRACE_GLSL}${PLAN_GLSL}${CULL_UNIFORMS}
 layout(location = 0) out vec4 outColor;
 ${ATLAS_SAMPLE}
 ${SURFACE_GLSL}
@@ -1520,6 +1521,18 @@ ${CULL_TEST}
   if (sw > 0.0) outColor = vec4(uTint * surfaceShade(base, lum, n, normalize(uCameraPos - vWorld), surf, sw, uBrightness), alpha * cutFade);
   else outColor = vec4(uTint * base * lum, alpha * cutFade);
   outColor.rgb *= trace;
+  // Seen from behind, by the flat face: a corner's smooth normal turns away before its faces do.
+  bool behind = dot(faceRaw, vNormal) * dot(faceRaw, uCameraPos - vWorld) < 0.0;
+  // The open roofs from above: a plan, not a haze of see-through walls (planLook.ts).
+  if (planned()) {
+    outColor = vec4(planShade(vWorld, n, behind), uOpacity * cutFade);
+    return;
+  }
+  // The inside of what the cut goes through (planLook.ts).
+  if (behind && uOpacity >= 0.999 && !(uTexture > 0.5 && textured) && cutAway(uCameraPos) && !cutAway(vWorld)) {
+    outColor = vec4(${CUT_FACE_GLSL}, 1.0);
+    return;
+  }
   // The line where the viewer's cut goes through a wall.
   if (uCutHi.w < -0.5 || uCutHi.w > 1.5) {
     vec3 span = abs(dp1) + abs(dp2);

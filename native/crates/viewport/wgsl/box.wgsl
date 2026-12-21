@@ -279,6 +279,23 @@ fn traceLight(pixel : vec2<f32>, left : f32) -> f32 {
   return select(0.0, min(1.0, left * 4.0 / max(n, 1.0)), f32(2u * (q.x ^ q.y) + q.y) < n);
 }
 
+fn planned() -> bool { return u.cutHi.w < -2.5; }
+fn planShade(p : vec3<f32>, n : vec3<f32>, back : bool) -> vec3<f32> {
+  let metre = -u.cutHi.w - 3.0;
+  let down = (u.cutHi.y - p.y) / metre;
+  let flat_ = smoothstep(0.5, 0.75, abs(n.y));
+  // Walls: darkest where they are cut, lighter toward the floor, where most of the furniture is; the two ways walls run apart.
+  let wall = mix(0.13, 0.42, clamp((down - 0.5) / 1.5, 0.0, 1.0)) * (1.0 + 0.22 * dot(n, vec3<f32>(0.8, 0.0, 0.6)));
+  // Floors: the storey shown lightest, what lies on tables and shelves a shade under it, what lies deeper dimmer.
+  let floor_ = mix(0.56, 0.74, smoothstep(1.2, 1.8, down)) * mix(1.0, 0.5, smoothstep(2.6, 7.0, down));
+  var grey = mix(wall, floor_, flat_);
+  // The inside of a wall, seen where it is cut.
+  if (back) { grey = 0.05; }
+  let off = max(max(u.cutSlab.xy - p.xz, p.xz - u.cutSlab.zw), vec2<f32>(0.0)) / metre;
+  grey = mix(grey, 0.13, 0.72 * smoothstep(3.0, 16.0, length(off)));
+  return vec3<f32>(0.97, 0.985, 1.0) * grey;
+}
+
 /** How much of a surface at this world position the cut leaves. */
 fn cutFade(world : vec3<f32>) -> f32 {
   return select(1.0, u.cutLo.w, cutAway(world));
@@ -286,7 +303,7 @@ fn cutFade(world : vec3<f32>) -> f32 {
 
 /** The line where the viewer's cut goes through a wall: from above, from the side, round a box. perPixel: what a pixel spans on it. */
 fn cutLine(p : vec3<f32>, perPixel : vec3<f32>) -> f32 {
-  if (u.cutHi.w > -0.5 && u.cutHi.w < 1.5) { return 0.0; }
+  if ((u.cutHi.w > -0.5 && u.cutHi.w < 1.5) || planned()) { return 0.0; }
   let f = max(perPixel, vec3<f32>(1e-9));
   let top = (u.cutHi.xyz - p) / f;
   let low = (p - u.cutLo.xyz) / f;
@@ -436,6 +453,12 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
     base = surfaceShade(base, shadeOut, n, normalize(u.camera.xyz - in.world), surf, sw, u.cfg.w);
     shadeOut = 1.0;
   }
+  // Seen from behind, by the flat face: a corner's smooth normal turns away before its faces do.
+  let behind = dot(faceRaw, in.normal) * dot(faceRaw, u.camera.xyz - in.world) < 0.0;
+  // The open roofs from above: a plan, not a haze of see-through walls (planLook.ts).
+  if (planned()) { return vec4<f32>(planShade(in.world, n, behind), u.cfg.z * fade); }
+  // The inside of what the cut goes through (planLook.ts).
+  if (behind && u.cfg.z >= 0.999 && !(u.cullCfg.w > 0.5 && textured) && cutAway(u.camera.xyz) && !cutAway(in.world)) { return vec4<f32>(vec3<f32>(0.048, 0.049, 0.05), 1.0); }
   let edge = 0.65 * cutLine(in.world, abs(dp1) + abs(dp2));
   return vec4<f32>(mix(u.tint.rgb * base * shadeOut * trace, vec3<f32>(1.0, 0.83, 0.35), edge), mix(alpha * fade, 1.0, edge));
 }

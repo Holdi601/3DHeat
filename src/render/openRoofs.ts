@@ -8,6 +8,7 @@
 import type { Dataset } from '../state/types';
 import type { Level } from './level';
 import type { LevelDraw } from './types';
+import { planLanes } from './planLook';
 
 /** Above this many structure triangles a level is a place with rooms rather than a few boxes. */
 const ROOMS_FROM_TRIANGLES = 300_000;
@@ -23,6 +24,8 @@ interface Heights {
   top: number;
   /** The width of the space nearly all rows lie in, data units. */
   span: number;
+  /** Where nine rows in ten lie each way: the building, more or less, without the spawns outside. */
+  at: { minX: number; minZ: number; maxX: number; maxZ: number };
 }
 
 const known = new WeakMap<Float32Array, Heights | null>();
@@ -44,7 +47,10 @@ export function heightsOf(d: Pick<Dataset, 'px' | 'py' | 'pz' | 'count'>): Heigh
   const y = take(d.py);
   const [x, z] = [take(d.px), take(d.pz)];
   const wide = (v: Float32Array) => at(v, 0.98) - at(v, 0.02);
-  const out = y.length && x.length && z.length ? { top: at(y, TOP_FLOOR_SHARE), span: Math.max(wide(x), wide(z)) } : null;
+  const out =
+    y.length && x.length && z.length
+      ? { top: at(y, TOP_FLOOR_SHARE), span: Math.max(wide(x), wide(z)), at: { minX: at(x, 0.05), minZ: at(z, 0.05), maxX: at(x, 0.95), maxZ: at(z, 0.95) } }
+      : null;
   known.set(d.py, out);
   return out;
 }
@@ -96,10 +102,24 @@ export function besideSomeone(was: boolean, eye: ArrayLike<number>, people: read
   });
 }
 
+/** The eye looks down on the open level from this far over the cut (metres); under it a followed one's camera is among walls. */
+const ABOVE_M = 1.5;
+
+/** Whether the eye is over the open level, to draw it as a plan (`planLook.ts`). `was`: the answer the frame before. */
+export function overPlan(was: boolean, eyeY: number, cut: number | null, unitsPerMetre: number): boolean {
+  return cut !== null && eyeY > cut + ABOVE_M * unitsPerMetre * (was ? 0.6 : 1);
+}
+
+/** The lanes (`cut/draw.ts`) of an open level drawn as a plan, over the recording's building. */
+export function planOf(cut: Float32Array, d: Dataset, unitsPerMetre: number): Float32Array {
+  const h = heightsOf(d);
+  return h ? planLanes(cut, h.at, unitsPerMetre) : cut;
+}
+
 /** The see-through look an indoor level opens with (`ui/replay/buildings.ts`): changed by the viewer, it is theirs. */
 const SHELL_AT_MOST = 0.25;
 
-/** The level as it is drawn from inside its rooms: its walls solid, in the ground's own grey, without edges over them. */
+/** The level as it is drawn from inside its rooms, and as a plan: its walls solid, in the ground's own grey, without edges over them. */
 export function fromInside(draw: LevelDraw): LevelDraw {
   const s = draw.structure;
   if (s.textured || !s.showFaces || s.faceOpacity > SHELL_AT_MOST) return draw;

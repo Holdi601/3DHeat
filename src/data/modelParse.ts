@@ -719,7 +719,10 @@ class MeshBuilder {
       if (z > maxZ) maxZ = z;
     }
 
-    if (!this.hasNormals) computeNormals(vertices, indices);
+    if (!this.hasNormals) {
+      computeNormals(vertices, indices);
+      if (woundInsideOut(vertices, indices, { minX, minY, minZ, maxX, maxY, maxZ })) for (let i = 0; i < vertices.length; i += 6) for (let k = 3; k < 6; k++) vertices[i + k] = -vertices[i + k];
+    }
 
     return {
       vertices,
@@ -830,6 +833,47 @@ function asRgb(raw: Float32Array, vertices: number): Float32Array | null {
     out[i * 3 + 2] = raw[i * 4 + 2];
   }
   return out;
+}
+
+/** Cells across the ground `woundInsideOut` looks down on. */
+const LOOK_DOWN = 64;
+
+/**
+ * Whether a level without normals of its own is wound the other way round: seen from above, most of what lies on top
+ * faces down. Its normals are turned then, or it is lit from below, and a cut through it shows its floors as the
+ * insides of walls (`render/planLook.ts`). A sheet or two the wrong way round decides nothing.
+ */
+export function woundInsideOut(vertices: Float32Array, indices: Uint32Array, b: MeshBounds): boolean {
+  const sx = LOOK_DOWN / Math.max(1e-6, b.maxX - b.minX);
+  const sz = LOOK_DOWN / Math.max(1e-6, b.maxZ - b.minZ);
+  const top = new Float32Array(LOOK_DOWN * LOOK_DOWN).fill(-Infinity);
+  const faces = new Int8Array(LOOK_DOWN * LOOK_DOWN);
+  for (let i = 0; i + 2 < indices.length; i += 3) {
+    const [p, q, r] = [indices[i] * 6, indices[i + 1] * 6, indices[i + 2] * 6];
+    const e1x = vertices[q] - vertices[p];
+    const e1y = vertices[q + 1] - vertices[p + 1];
+    const e1z = vertices[q + 2] - vertices[p + 2];
+    const e2x = vertices[r] - vertices[p];
+    const e2y = vertices[r + 1] - vertices[p + 1];
+    const e2z = vertices[r + 2] - vertices[p + 2];
+    const nx = e1y * e2z - e1z * e2y;
+    const ny = e1z * e2x - e1x * e2z;
+    const nz = e1x * e2y - e1y * e2x;
+    // Lying flat, more or less.
+    if (!(ny * ny > nx * nx + nz * nz)) continue;
+    const cx = Math.min(LOOK_DOWN - 1, Math.floor(((vertices[p] + vertices[q] + vertices[r]) / 3 - b.minX) * sx));
+    const cz = Math.min(LOOK_DOWN - 1, Math.floor(((vertices[p + 2] + vertices[q + 2] + vertices[r + 2]) / 3 - b.minZ) * sz));
+    const c = cz * LOOK_DOWN + cx;
+    const y = (vertices[p + 1] + vertices[q + 1] + vertices[r + 1]) / 3;
+    if (!(y > top[c])) continue;
+    top[c] = y;
+    faces[c] = ny > 0 ? 1 : -1;
+  }
+  let up = 0;
+  let down = 0;
+  for (const f of faces) if (f > 0) up++;
+  else if (f < 0) down++;
+  return down >= 8 && down > 3 * up;
 }
 
 export function computeNormals(vertices: Float32Array, indices: Uint32Array): void {

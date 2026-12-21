@@ -1,10 +1,13 @@
 /**
  * The hole outlines about an eye in the rooms: those near it, with depth, so the holes of the walls in sight are
- * outlined and those behind them are not. From above they are drawn over the picture instead (`FrameParams.topStatic`).
+ * outlined and those behind them are not. From over a level drawn as a plan (`planLook.ts`) likewise, from further off;
+ * over a see-through one they are drawn over the picture instead (`FrameParams.topStatic`).
  */
 
 /** How far from the eye a hole is still outlined, metres. */
 export const RIMS_NEAR_M = 14;
+/** The same from above. */
+export const RIMS_ABOVE_M = 120;
 /** The list is made again once the eye has gone this far, metres. */
 const AGAIN_M = 1.5;
 /** Drawn a little nearer than they lie (toward the eye, so nothing moves on the screen): the wall they are the edge of would cover them. */
@@ -16,15 +19,19 @@ type Lines = { data: Float32Array; count: number };
 export class RimsNear {
   private of: Float32Array | null = null;
   private readonly at = [Infinity, 0, 0];
+  private reach = 0;
   private near = new Float32Array(0);
   private n = 0;
   private out = new Float32Array(0);
 
-  /** `lines` (seven floats a vertex, two a line) near `eye`, after `count` vertices of `before`; null for neither. */
-  after(before: Float32Array | null, count: number, lines: Lines | null, eye: ArrayLike<number>, unitsPerMetre: number): Lines | null {
+  /** `lines` (seven floats a vertex, two a line) within `reachM` of `eye`, after `count` vertices of `before`; null for neither. */
+  after(before: Float32Array | null, count: number, lines: Lines | null, eye: ArrayLike<number>, unitsPerMetre: number, reachM = RIMS_NEAR_M): Lines | null {
     if (!lines) return before ? { data: before, count } : null;
     const far = Math.hypot(eye[0] - this.at[0], eye[1] - this.at[1], eye[2] - this.at[2]);
-    if (this.of !== lines.data || !(far <= AGAIN_M * unitsPerMetre)) this.gather(lines, eye, (RIMS_NEAR_M + AGAIN_M) * unitsPerMetre);
+    if (this.of !== lines.data || this.reach !== reachM || !(far <= AGAIN_M * unitsPerMetre)) {
+      this.reach = reachM;
+      this.gather(lines, eye, (reachM + AGAIN_M) * unitsPerMetre);
+    }
     const need = (count + this.n) * STRIDE;
     if (this.out.length < need) this.out = new Float32Array(need * 2);
     if (before && count) this.out.set(before.subarray(0, count * STRIDE));

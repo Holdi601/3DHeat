@@ -330,6 +330,34 @@ describe('glTF / GLB', () => {
   });
 });
 
+describe('a level wound inside out', () => {
+  /** Twelve houses on a ground sheet, `turn`: the triangles' other way round; one floor is always the wrong way. */
+  const town = (turn: boolean): string => {
+    const v: string[] = [];
+    const f: string[] = [];
+    const quad = (p: number[][], flip = false) => {
+      const at = v.length + 1;
+      for (const c of p) v.push(`v ${c.join(' ')}`);
+      for (const t of [[0, 1, 2], [0, 2, 3]]) f.push(`f ${(flip !== turn ? [...t].reverse() : t).map((i) => at + i).join(' ')}`);
+    };
+    for (let i = 0; i < 12; i++) {
+      const [x, z] = [(i % 4) * 10, Math.floor(i / 4) * 10];
+      quad([[x, 3, z], [x, 3, z + 4], [x + 4, 3, z + 4], [x + 4, 3, z]], i === 5); // the roof
+      quad([[x, 0, z], [x + 4, 0, z], [x + 4, 0, z + 4], [x, 0, z + 4]]); // its underside
+      quad([[x + 5, 0, z], [x + 5, 0, z + 5], [x + 9, 0, z + 5], [x + 9, 0, z]]); // the yard
+    }
+    return `${[...v, ...f].join('\n')}\n`;
+  };
+  it("gets its normals turned: roofs and yards face up; one right as it is keeps them", () => {
+    for (const turn of [false, true]) {
+      const m = parseObj(town(turn));
+      let up = 0;
+      for (let i = 0; i < m.vertices.length; i += 6) if (m.vertices[i + 1] === 3) up += m.vertices[i + 4] > 0.9 ? 1 : -1;
+      expect(up).toBe(40); // eleven roofs of twelve, four corners each
+    }
+  });
+});
+
 describe('computeNormals', () => {
   it('produces the correct facing for a known triangle', () => {
     // Counter-clockwise in the XZ plane viewed from +Y -> normal points +Y.

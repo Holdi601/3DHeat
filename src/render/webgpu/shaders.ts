@@ -9,6 +9,7 @@ import { WEDGE_DISC_PX, WEDGE_FULL_PX, WEDGE_TIGHT_MAX } from '../direction';
 import { DEPTH_WGSL } from '../depth';
 import { STRUCTURE_LIGHT_EXPONENT } from '../levelLight';
 import { CUT_LINE, CUT_LINE_SHARE, cutWgsl, TRACE_WGSL } from '../../cut/draw';
+import { CUT_FACE, planWgsl } from '../planLook';
 
 /**
  * The team palettes (render/colors.ts TEAM_PALETTES) in Oklab, end to end,
@@ -1708,7 +1709,7 @@ fn cullsAway(world : vec3<f32>) -> bool {
   if (u.cullCfg.y > 0.0 && camDist > u.cullCfg.y) { return true; }
   return false;
 }
-${TRACE_WGSL}
+${TRACE_WGSL}${planWgsl('u.cutHi', 'u.cutSlab')}
 /** How much of a surface at this world position the cut leaves. */
 fn cutFade(world : vec3<f32>) -> f32 {
   return select(1.0, u.cutLo.w, cutAway(world));
@@ -1716,7 +1717,7 @@ fn cutFade(world : vec3<f32>) -> f32 {
 
 /** The line where the viewer's cut goes through a wall: from above, from the side, round a box. perPixel: what a pixel spans on it. */
 fn cutLine(p : vec3<f32>, perPixel : vec3<f32>) -> f32 {
-  if (u.cutHi.w > -0.5 && u.cutHi.w < 1.5) { return 0.0; }
+  if ((u.cutHi.w > -0.5 && u.cutHi.w < 1.5) || planned()) { return 0.0; }
   let f = max(perPixel, vec3<f32>(1e-9));
   let top = (u.cutHi.xyz - p) / f;
   let low = (p - u.cutLo.xyz) / f;
@@ -1866,6 +1867,12 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
     base = surfaceShade(base, shadeOut, n, normalize(u.camera.xyz - in.world), surf, sw, u.cfg.w);
     shadeOut = 1.0;
   }
+  // Seen from behind, by the flat face: a corner's smooth normal turns away before its faces do.
+  let behind = dot(faceRaw, in.normal) * dot(faceRaw, u.camera.xyz - in.world) < 0.0;
+  // The open roofs from above: a plan, not a haze of see-through walls (planLook.ts).
+  if (planned()) { return vec4<f32>(planShade(in.world, n, behind), u.cfg.z * fade); }
+  // The inside of what the cut goes through (planLook.ts).
+  if (behind && u.cfg.z >= 0.999 && !(u.cullCfg.w > 0.5 && textured) && cutAway(u.camera.xyz) && !cutAway(in.world)) { return vec4<f32>(${CUT_FACE}, 1.0); }
   let edge = ${CUT_LINE_SHARE} * cutLine(in.world, abs(dp1) + abs(dp2));
   return vec4<f32>(mix(u.tint.rgb * base * shadeOut * trace, vec3<f32>(${CUT_LINE.join(', ')}), edge), mix(alpha * fade, 1.0, edge));
 }

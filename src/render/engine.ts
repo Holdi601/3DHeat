@@ -15,8 +15,9 @@ import { SampleCurves } from './sampleTrailCurve';
 import { sliceBudget, sliceFrame, sliceFrameEnd, slicePending } from '../data/slices';
 import { easeCut } from './subjectCut';
 import { anyCut, cutDrawFor, cutKey, FAR, hardCut, insideCut, type CutDraw } from '../cut/draw';
-import { amongPeople, besideSomeone, fromInside, linesUnder, roofCut, roofsCanOpen } from './openRoofs';
-import { RimsNear } from './rimsNear';
+import { amongPeople, besideSomeone, fromInside, linesUnder, overPlan, planOf, roofCut, roofsCanOpen } from './openRoofs';
+import { RIMS_ABOVE_M, RimsNear } from './rimsNear';
+import { peopleTriangles } from './peopleThrough';
 import { boxesSteps } from './gpuTracks/near';
 import { warmSymbolAtlas } from './symbols/atlas';
 import { CUBE_STRIDE, TrackCursor } from '../data/tracks';
@@ -1069,6 +1070,10 @@ export class Engine {
   private cutNow: CutDraw | null = null;
   /** The eye is inside the level's rooms: whole and solid, not opened (`openRoofs.ts`). */
   private inRooms = false;
+  /** The eye is over the open level: drawn as a plan (`planLook.ts`). */
+  private overPlan = false;
+  /** This frame draws it so. */
+  private planOn = false;
   private readonly rimsNear = new RimsNear();
   /** The hole outlines under that height, and what they were made of. */
   private rimsUnder: { of: Float32Array; y: number; lines: { data: Float32Array; count: number } | null } | null = null;
@@ -3772,6 +3777,8 @@ export class Engine {
     const [wasIn, cockpit] = [this.inRooms, r.follow !== null && r.followMode === 'cockpit'];
     let next: number | null = null;
     this.inRooms = false;
+    const wasOver = this.overPlan;
+    this.overPlan = false;
     if (on && this.dataset && r.roofs === 'open') {
       const units = unitsPerMetre(this.dataset);
       if (roofsCanOpen(s.level, this.dataset, units)) {
@@ -3782,16 +3789,31 @@ export class Engine {
           cockpit || (r.follow === null && (amongPeople(wasIn, this.camPos[1], cut, units) || besideSomeone(wasIn, this.camPos, this.liveTracks, units)));
         next = this.inRooms ? null : easeCut(was, cut, dt, units);
         if (next !== null && was !== null && Math.abs(next - was) < 0.002 * units) next = was;
+        this.overPlan = overPlan(wasOver, this.camPos[1], next, units);
       }
     }
-    if (next === was && wasIn === this.inRooms) return;
+    if (next === was && wasIn === this.inRooms && wasOver === this.overPlan) return;
     this.roofsAt = next;
     this.invalidate(2);
   }
 
-  /** The level's look this frame: solid from inside its rooms (`openRoofs.ts`). */
+  /** The level's look this frame: solid from inside its rooms and, over them, as a plan (`openRoofs.ts`). */
   private levelNow(draw: LevelDraw | null): LevelDraw | null {
-    return draw && this.inRooms ? fromInside(draw) : draw;
+    return draw && (this.inRooms || this.planOn) ? fromInside(draw) : draw;
+  }
+
+  /**
+   * The open roofs drawn as a plan: from over them, with no cut of the viewer's or the caster's, the look the level
+   * opened with, and no display of its own look (the tactical one).
+   */
+  private stepPlan(s: ReturnType<typeof snapshot>): void {
+    this.planOn = false;
+    const c = this.cutNow;
+    if (!this.overPlan || !c?.level || !this.dataset || this.subjectCut !== null || anyCut(s.slice) || useReplayStore.getState().look.on) return;
+    const draw = buildLevelDraw(s.level, this.levelDrawBias());
+    if (!draw || fromInside(draw) === draw) return;
+    this.planOn = true;
+    this.cutNow = { ...c, level: planOf(c.level, this.dataset, unitsPerMetre(this.dataset)) };
   }
 
   /** Whether the people the level's walls and floors hide show through them (`peopleThrough.ts`). */
@@ -3808,7 +3830,7 @@ export class Engine {
 
   /** The top lines that change on a click, not a frame: the renderer uploads them only when their version moves. */
   private staticTop(): { data: Float32Array; count: number; version: number } | null {
-    const rims = this.damageNow && !this.inRooms ? this.rimsInSight() : null;
+    const rims = this.damageNow && !this.inRooms && !this.planOn ? this.rimsInSight() : null;
     const lines = withSuspicionLines(withInsightLines(withManeuverLines(withPlaceLines(rims))));
     const c = this.staticTopCache;
     if ((lines?.data ?? null) === c.lines) return c.out;
@@ -4587,6 +4609,7 @@ export class Engine {
     const under = s.slice.enabled && s.slice.under && !raceTab ? underOf(this.dataset) : null;
     this.underNow = under?.flags ? under : null;
     this.cutNow = cutDrawFor(s.slice, raceTab ? null : (this.subjectCut ?? this.roofsAt), this.underNow?.top ?? null);
+    this.stepPlan(s);
     if (raceTab !== this.raceWasTab) {
       this.raceWasTab = raceTab;
       this.chase = null;
@@ -5801,8 +5824,8 @@ export class Engine {
         trailVertCount = lines.count;
       }
       // In the rooms the holes are outlined where they are in sight, not through the walls.
-      if (this.inRooms && this.damageNow && this.dataset) {
-        const lines = this.rimsNear.after(trailVerts, trailVertCount, this.damage.rims, this.camPos, unitsPerMetre(this.dataset));
+      if ((this.inRooms || this.planOn) && this.damageNow && this.dataset) {
+        const lines = this.rimsNear.after(trailVerts, trailVertCount, this.rimsInSight(), this.camPos, unitsPerMetre(this.dataset), this.planOn ? RIMS_ABOVE_M : undefined);
         if (lines) [trailVerts, trailVertCount] = [lines.data, lines.count];
       }
     }
