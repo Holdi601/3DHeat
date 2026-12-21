@@ -103,6 +103,29 @@ describe('a salvo', () => {
     expect(flying).toBe(0);
   });
 
+  it('takes the gun from the weapon where the ammunition only says AP or HE, and a gunfire row as no round (World of Warships)', () => {
+    const base = ship('main battery');
+    const n = base.count;
+    const cat = (name: string, values: string[]): AttributeColumn => {
+      const labels = [...new Set(values)];
+      return { name, kind: 'category', data: Uint32Array.from(values.map((v) => labels.indexOf(v))), min: 0, max: labels.length - 1, categories: labels };
+    };
+    const ev = base.attrs[0];
+    const events = Array.from(ev.data as Uint32Array, (v) => ev.categories![v]);
+    const gun = (weapon: string, name: string, more: string[] = events): Dataset => ({
+      ...base,
+      id: name,
+      attrs: [cat('event', more), cat('ammoType', more.map((e) => (e === 'shot' ? 'AP' : ''))), cat('weapon', more.map((e) => (e === 'shot' || e === 'gunfire' ? weapon : ''))), base.attrs[2], { name: 'gunId', kind: 'number', data: new Float32Array(n), min: 0, max: 0 } as AttributeColumn],
+    });
+    const main = draw(base, 5);
+    expect(draw(gun('main_gun', 'wows-main'), 5).count).toBe(main.count);
+    expect(draw(gun('secondary_gun', 'wows-sec'), 5).count).toBeLessThan(main.count);
+    // The row at 5 s as the gun that fired: nothing flies from it, along the ship's nose or anywhere.
+    const fired = events.map((e, i) => (e === 'position' && base.time![i] === 5 ? 'gunfire' : e));
+    expect(fired).toContain('gunfire');
+    expect(draw(gun('main_gun', 'wows-fired', fired), 5.5).count).toBe(draw(gun('main_gun', 'wows-main'), 5.5).count);
+  });
+
   it('draws secondary and anti-aircraft rounds thinner and paler than the main guns', () => {
     const main = draw(ship('main battery'), 5);
     const aa = draw(ship('AA'), 5);

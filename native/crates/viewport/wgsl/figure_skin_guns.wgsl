@@ -1,0 +1,373 @@
+
+struct SceneUniforms {
+  viewProj : mat4x4<f32>,
+  camera   : vec4<f32>,
+  cfg      : vec4<f32>,
+};
+@group(0) @binding(0) var<uniform> u : SceneUniforms;
+@group(1) @binding(0) var skinTex : texture_2d<f32>;
+@group(1) @binding(1) var skinSampler : sampler;
+struct TracksUniforms {
+  viewProj : mat4x4<f32>,
+  cam      : vec4<f32>,   // w: the playhead
+};
+@group(2) @binding(0) var<uniform> tracksU : TracksUniforms;
+@group(2) @binding(1) var<storage, read> guns : array<u32>;
+
+fn gunHalf(v : u32, sh : u32) -> f32 { return f32(i32(v << (16u - sh)) >> 16u) / 32767.0; }
+fn gunFrom(i : u32, code : u32, t : f32) -> vec3<f32> {
+  let none = vec3<f32>(0.0, -100.0, 0.0);
+  if (code < 1u || i >= guns[0]) { return none; }
+  let o = guns[1u + i];
+  if (o == 0u) { return none; }
+  var sec = 0u;
+  if (code > 1000u) { sec = 1u; }
+  let n = code - 1u - sec * 1000u;
+  if (n >= guns[o + sec]) { return none; }
+  let g = o + 2u + (sec * guns[o] + n) * 6u;
+  let c = guns[g + 1u];
+  if (c == 0u) { return none; }
+  let b = u32(clamp(floor((t - bitcast<f32>(guns[g + 4u])) * bitcast<f32>(guns[g + 5u])), 0.0, f32(guns[g + 3u] - 1u)));
+  var lo = max(1u, guns[guns[g + 2u] + b]) - 1u;
+  var hi = min(c, guns[guns[g + 2u] + b + 1u] + 2u);
+  loop {
+    if (hi - lo <= 1u) { break; }
+    let mid = (lo + hi) >> 1u;
+    if (bitcast<f32>(guns[guns[g] + mid * 2u]) <= t) { lo = mid; } else { hi = mid; }
+  }
+  let a = guns[g] + lo * 2u;
+  let z = guns[g] + min(c - 1u, lo + 1u) * 2u;
+  let ta = bitcast<f32>(guns[a]);
+  let tz = bitcast<f32>(guns[z]);
+  var s = 0.0;
+  if (tz > ta) { s = clamp((t - ta) / (tz - ta), 0.0, 1.0); }
+  let wa = guns[a + 1u];
+  let wz = guns[z + 1u];
+  let yaw = mix(gunHalf(wa, 0u), gunHalf(wz, 0u), s) * 50.26548245743669;
+  if ((wa >> 16u) == 32768u) { return vec3<f32>(yaw, none.y, 1.0); }
+  let pa = gunHalf(wa, 16u);
+  var pz = pa;
+  if ((wz >> 16u) != 32768u) { pz = gunHalf(wz, 16u); }
+  return vec3<f32>(yaw, mix(pa, pz, s) * 1.5707963267948966, 1.0);
+}
+
+struct FigureOut {
+  @builtin(position) pos : vec4<f32>,
+  @location(0) colour : vec4<f32>,
+  @location(1) world : vec3<f32>,
+  @location(2) edge : vec3<f32>,
+  @location(3) @interpolate(flat) solid : f32,
+  @location(4) normal : vec3<f32>,
+  @location(5) gloss : f32,
+  @location(6) uv : vec2<f32>,
+  // Whether the triangle is in the atlas, its cut-out threshold, its tint word; the team's colour.
+  @location(7) @interpolate(flat) skin : vec3<f32>,
+  @location(8) @interpolate(flat) team : vec3<f32>,
+};
+// 0 every part, 1 the solid parts only, 2 the see-through ones only (SEE_THROUGH_BELOW): a constant of the pipeline.
+override alphaPass : f32 = 0.0;
+
+fn shadeFigure(base : vec3<f32>, n : vec3<f32>, gloss : f32) -> vec3<f32> {
+  if (n.x == 0.0 && n.y == 0.0 && n.z == 0.0) { return min(vec3<f32>(1.0), base * 1.0); }
+  let sun = max(0.0, dot(n, vec3<f32>(0.4561, 0.7906, 0.4358)));
+  let h = 0.5 + 0.5 * n.y;
+  let up = max(0.0, n.y);
+  let sheen = gloss * (0.07 + 0.3 * up * up);
+  let ground = vec3<f32>(0.27, 0.26, 0.25);
+  let light = 0.06 + ground + (vec3<f32>(0.46, 0.48, 0.52) - ground) * h + vec3<f32>(0.82, 0.8, 0.76) * sun;
+  let c = base * light + sheen * vec3<f32>(0.78, 0.88, 1.0);
+  return min(c, vec3<f32>(0.7)) + 0.3 * (1.0 - exp(-max(c - vec3<f32>(0.7), vec3<f32>(0.0)) / 0.3));
+}
+
+fn lookColour(own : vec3<f32>, team : vec3<f32>, tw : f32) -> vec3<f32> {
+  var base = own;
+  let bits = floor(tw);
+  if (bits > 1.5) {
+    let k = clamp(dot(own, vec3<f32>(0.299, 0.587, 0.114)) * 2.4, 0.45, 1.0);
+    // A fraction on the word: how much of the team's colour (a person's team colour strength, personRig.ts).
+    let wa = select(0.35, tw - bits, tw - bits > 0.004);
+    base = mix(own, min(team * k, vec3<f32>(1.0)), vec3<f32>(wa));
+  }
+  if (bits - 2.0 * floor(bits * 0.5) > 0.5) { base = team * base; }
+  return base;
+}
+
+fn edgeOf(code : f32) -> vec3<f32> {
+  if (code < 0.5) { return vec3<f32>(1.0); }
+  let c = u32(code - 0.5);
+  let k = c % 3u;
+  let m = c / 3u;
+  let b = vec3<f32>(select(0.0, 1.0, k == 0u), select(0.0, 1.0, k == 1u), select(0.0, 1.0, k == 2u));
+  return max(b, vec3<f32>(f32(m & 1u), f32((m >> 1u) & 1u), f32((m >> 2u) & 1u)));
+}
+
+fn edgeShade(e : vec3<f32>) -> f32 {
+  let w = max(fwidth(e), vec3<f32>(1e-6));
+  let px = e / w;
+  let near = min(px.x, min(px.y, px.z));
+  let across = mix(1.0 / w, vec3<f32>(1e6), step(vec3<f32>(0.999), e));
+  let size = min(across.x, min(across.y, across.z));
+  let line = (1.0 - smoothstep(0.35, 1.35, near)) * smoothstep(3.0, 9.0, size);
+  return 1.0 - 0.5 * line;
+}
+
+fn personLegAt(psi : f32, beta : f32, S : f32, lift : f32, R : f32, L : f32) -> vec3<f32> {
+  if (psi < beta) {
+    let xf = beta * S * 0.5 - S * psi;
+    return vec3<f32>(xf, 0.0, sqrt(max(R * R - xf * xf, 0.0)));
+  }
+  let u = (psi - beta) / (1.0 - beta);
+  let m = -S * (1.0 - beta);
+  let u2 = u * u;
+  let u3 = u2 * u;
+  let xf = (2.0 * u3 - 3.0 * u2 + 1.0) * (-beta * S * 0.5) + (u3 - 2.0 * u2 + u) * m + (3.0 * u2 - 2.0 * u3) * (beta * S * 0.5) + (u3 - u2) * m;
+  let su = sin(3.14159265 * u);
+  return vec3<f32>(xf, lift * su, sqrt(max(R * R - xf * xf, 0.0)) + 0.3 * L * su);
+}
+fn personRotZ(o : vec3<f32>, c : vec2<f32>, a : f32, w : f32, point : bool) -> vec3<f32> {
+  if (w <= 0.0) { return o; }
+  let cc = select(vec2<f32>(0.0), c, point);
+  let d = o.xy - cc;
+  let cs = cos(a);
+  let sn = sin(a);
+  let r = vec2<f32>(d.x * cs - d.y * sn, d.x * sn + d.y * cs) + cc;
+  return vec3<f32>(mix(o.xy, r, vec2<f32>(w)), o.z);
+}
+fn personRotX(o : vec3<f32>, c : vec2<f32>, a : f32, w : f32, point : bool) -> vec3<f32> {
+  if (w <= 0.0) { return o; }
+  let cc = select(vec2<f32>(0.0), c, point);
+  let d = o.yz - cc;
+  let cs = cos(a);
+  let sn = sin(a);
+  let r = vec2<f32>(d.x * cs - d.y * sn, d.x * sn + d.y * cs) + cc;
+  return vec3<f32>(o.x, mix(o.yz, r, vec2<f32>(w)));
+}
+fn personTint(tw : f32, B : f32) -> f32 {
+  if (B < 1048575.5) { return tw; }
+  let t = u32(B + 0.5) & 3u;
+  let bits = floor(tw);
+  if (t == 3u || bits - 2.0 * floor(bits * 0.5) > 0.5) { return tw; }
+  if (t == 0u) { return 0.0; }
+  return 2.0 + select(0.55, 0.3, t == 1u);
+}
+fn personPose(p0 : vec3<f32>, A : f32, B : f32, point : bool, art0 : vec4<f32>, art1 : vec4<f32>, art2 : vec4<f32>) -> vec3<f32> {
+  // No words (a renderer pass that knows nothing of people): as built.
+  if (A < 4095.5 && B < 1048575.5) { return p0; }
+  let P = art0.yzw;
+  let Q = art1.xyz;
+  let limb = floor(art1.w + 0.0005);
+  let wQ = clamp((art1.w - limb) / 0.99, 0.0, 1.0);
+  let wP = art2.x;
+  let L = max(floor(-art2.y) / 1000.0, 0.05);
+  let a0 = select(0.0, A - 4096.0, A > 4095.5);
+  let ai = floor(a0);
+  let phase = a0 - ai;
+  let v = (ai - 256.0 * floor(ai / 256.0)) / 16.0;
+  var crouch = floor(ai / 256.0) / 7.0;
+  var lean = 0.0;
+  var aim = 0.0;
+  var pr = 0.0;
+  var act = 0u;
+  if (B > 1048575.5) {
+    let b = u32(B + 0.5) - 1048576u;
+    lean = f32((b >> 2u) & 31u) / 15.0 - 1.0;
+    aim = (f32((b >> 7u) & 63u) - 31.0) * 0.034906585;
+    act = (b >> 13u) & 7u;
+    pr = f32((b >> 16u) & 15u) / 15.0;
+  }
+  let vn = v / L;
+  let run = smoothstep(1.8, 3.6, vn);
+  let S = select(0.0, L * (1.0 + 0.43 * max(vn, 0.5)) * min(1.0, vn / 0.5), v > 0.0);
+  let beta = 0.62 - 0.24 * run;
+  let lift = L * (0.1 + 0.18 * run) * min(1.0, vn / 0.5);
+  let R = 0.995 * L;
+  var fl = personLegAt(phase, beta, S, lift, R, L);
+  var fr = personLegAt(fract(phase + 0.5), beta, S, lift, R, L);
+  if (act == 3u) { crouch = max(crouch, pr); }
+  if (act == 4u) {
+    fl = vec3<f32>(0.0, pr * 0.35 * L, L);
+    fr = fl;
+  }
+  let hipY = min(R, min(fl.z, fr.z)) - crouch * 0.38 * L;
+  let armed = abs(limb - 1.0) < 0.5;
+  let half_ = clamp(0.5 * aim, -0.6, 0.6);
+  var tau = select(0.0, half_, armed) - crouch * 0.35 + 0.012 * sin(1.9 * u.camera.w + 6.283 * phase);
+  var head = select(clamp(0.7 * aim, -0.7, 0.7), aim - half_, armed);
+  var roll = lean * 0.436332313;
+  let sp = sin(3.14159265 * pr);
+  if (act == 1u) { tau = tau + 0.07 * (1.0 - pr); }
+  if (act == 2u) {
+    tau = tau - 0.3 * sp;
+    roll = roll + 0.15 * sp;
+  }
+  if (act == 3u) {
+    tau = tau - 0.45 * pr;
+    head = head - 0.3 * pr;
+  }
+  var o = p0;
+  if (limb > 1.5 && limb < 3.5) {
+    let f = select(fr, fl, limb < 2.5);
+    let ty = f.y - hipY;
+    let d = clamp(length(vec2<f32>(f.x, ty)), 0.05 * L, R);
+    let la = max(0.02 * L, length(vec2<f32>(Q.x - P.x, P.y - Q.y)));
+    let lb = max(0.02 * L, L - (P.y - Q.y));
+    let th1 = atan2(f.x, -ty) + acos(clamp((la * la + d * d - lb * lb) / (2.0 * la * d), -1.0, 1.0));
+    let K = acos(clamp((la * la + lb * lb - d * d) / (2.0 * la * lb), -1.0, 1.0));
+    let th2 = th1 - (3.14159265 - K);
+    let th1r = atan2(Q.x - P.x, P.y - Q.y);
+    o = personRotZ(o, Q.xy, th2 - th1 + th1r, wQ, point);
+    o = personRotZ(o, P.xy, th1 - th1r, wP, point);
+  } else if (limb > 3.5 && limb < 5.5) {
+    let xo = select(fl.x, fr.x, limb < 4.5);
+    o = personRotZ(o, Q.xy, 0.12 + 0.9 * run, wQ, point);
+    o = personRotZ(o, P.xy, 0.9 * atan2(xo, L) * (1.0 - 0.5 * crouch), wP, point);
+    o = personRotZ(o, vec2<f32>(0.0, 1.25 * L), tau, 1.0, point);
+    o = personRotX(o, vec2<f32>(1.25 * L, 0.0), roll, 1.0, point);
+  } else if (limb > 0.5) {
+    o = personRotZ(o, Q.xy, head, wQ, point);
+    o = personRotZ(o, P.xy, tau, wP, point);
+    o = personRotX(o, P.yz, roll, wP, point);
+  }
+  if (point) { o.y = o.y + hipY - L; }
+  if (act >= 5u) {
+    let a = select(select(1.57079633 * pr, -1.57079633 * pr, act == 6u), 1.45 * pr, act == 5u);
+    o = personRotZ(o, vec2<f32>(0.0), a, 1.0, point);
+    if (point) { o.y = o.y + select(0.16, 0.12, act == 5u) * L * pr; }
+  }
+  return o;
+}
+
+fn articulate(v0 : vec3<f32>, yaw : f32, pitch0 : f32, point : bool, art0 : vec4<f32>, art1 : vec4<f32>, art2 : vec4<f32>) -> vec3<f32> {
+  var v = v0;
+  let kind = art0.x;
+  if (kind > 5.5) { return personPose(v0, yaw, pitch0, point, art0, art1, art2); }
+  // Landing gear up (GEAR_UP off the slot): a gear part folds into its pivot.
+  let gearUp = pitch0 < -250.0 && pitch0 > -999.0;
+  var pitch = pitch0;
+  if (gearUp) { pitch = pitch0 + 200.0; }
+  if (kind > 4.5) {
+    if (gearUp && point) { return art0.yzw; }
+    return v;
+  }
+  if (kind > 3.5) {
+    var power = 1.0;
+    if (pitch < -100.5) { power = clamp((-101.0 - pitch) / 98.0, 0.0, 1.0); }
+    let a = u.camera.w * art1.w * power;
+    let k = art1.xyz;
+    var c0 = vec3<f32>(0.0);
+    if (point) { c0 = art0.yzw; }
+    let w = v - c0;
+    return c0 + w * cos(a) + cross(k, w) * sin(a) + k * dot(k, w) * (1.0 - cos(a));
+  }
+  if (kind >= 1.5 && pitch > -50.0) {
+    let d = vec3<f32>(cos(art1.w), 0.0, sin(art1.w));
+    var tr = vec3<f32>(0.0);
+    if (point) { tr = art1.xyz; }
+    let w = v - tr;
+    let along = dot(w, d);
+    let side = w - d * along - vec3<f32>(0.0, w.y, 0.0);
+    let a = pitch - art2.x;
+    let c = cos(a);
+    let s = sin(a);
+    v = tr + d * (along * c - w.y * s) + vec3<f32>(0.0, along * s + w.y * c, 0.0) + side;
+  }
+  if (kind > 0.5 && kind < 2.5) {
+    let a = yaw - art0.w;
+    let c = cos(a);
+    let s = sin(a);
+    var cp = vec2<f32>(0.0);
+    if (point) { cp = art0.yz; }
+    let r = v.xz - cp;
+    let q = cp + vec2<f32>(r.x * c - r.y * s, r.x * s + r.y * c);
+    v = vec3<f32>(q.x, v.y, q.y);
+  }
+  return v;
+}
+
+@vertex
+fn vsFigure(
+  @location(0) position : vec3<f32>,
+  @location(1) colour : vec4<f32>,
+  @location(2) normal : vec4<f32>,
+  @location(3) tint : f32,
+  @location(4) origin : vec4<f32>,
+  @location(5) forward : vec4<f32>,
+  @location(6) upAxis : vec4<f32>,
+  @location(7) team : vec4<f32>,
+  @location(8) art0 : vec4<f32>,
+  @location(9) art1 : vec4<f32>,
+  @location(10) art2 : vec4<f32>,
+) -> FigureOut {
+  var out : FigureOut;
+  // Not drawn: a dart's vertex of another domain's shape (`symbols/darts.ts`).
+  var dom = 0.0;
+  if (team.w <= -999.5) { dom = f32((u32(-team.w - 999.5) >> 16u) & 15u); }
+  dom = max(dom, 1.0);
+  if (origin.w <= 0.0 || (art2.y > 0.5 && abs(art2.y - 1.0 - dom) > 0.5)) {
+    out.pos = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+    out.colour = vec4<f32>(0.0);
+    out.world = vec3<f32>(0.0);
+    out.edge = vec3<f32>(1.0);
+    out.solid = 1.0;
+    out.normal = vec3<f32>(0.0);
+    out.gloss = 0.0;
+    out.uv = vec2<f32>(0.0);
+    out.skin = vec3<f32>(0.0);
+    out.team = vec3<f32>(0.0);
+    return out;
+  }
+  let f = forward.xyz;
+  let up = upAxis.xyz;
+  let r = cross(f, up);
+  var yaw = upAxis.w;
+  var elev = team.w;
+  // Its turrets have rows of their own (`gpuTracks/guns.ts`): the slot names the track; each as built where nothing is read for it.
+  if (yaw < -999.5) {
+    let gun = gunFrom(u32(-999.5 - yaw), u32(max(0.0, -art2.y) + 0.5), tracksU.cam.w);
+    yaw = art0.w + gun.x;
+    if (art0.x < 3.5) { elev = gun.y; }
+  }
+  let p = articulate(position, yaw, elev, true, art0, art1, art2) * origin.w;
+  let local = f * p.x + up * p.y + r * p.z;
+  let world = origin.xyz + local;
+  let an = articulate(normal.xyz, yaw, elev, false, art0, art1, art2);
+  let n = f * an.x + up * an.y + r * an.z;
+  var tw = tint - 8.0 * floor(tint / 8.0);
+  if (art0.x > 5.5) { tw = personTint(tw, team.w); }
+  // The place in the atlas: -(1 + x * 4096 + y), 12 bits an axis (figures/skinLayout.ts packSkinUv).
+  let q = max(-art2.w - 1.0, 0.0);
+  let qx = floor(q / 4096.0);
+  out.uv = vec2<f32>(qx, q - qx * 4096.0) / 4095.0;
+  out.skin = vec3<f32>(select(0.0, 1.0, art2.w < -0.5), floor(tint / 8.0) / 255.0, tw);
+  out.team = team.rgb;
+  out.normal = n;
+  out.gloss = normal.w;
+  out.colour = vec4<f32>(colour.rgb, colour.a * forward.w);
+  out.world = world;
+  out.edge = edgeOf(art2.z);
+  out.solid = select(0.0, 1.0, colour.a >= 0.995);
+  out.pos = u.viewProj * vec4<f32>(world, 1.0);
+  return out;
+}
+
+@fragment
+fn fsFigure(in : FigureOut) -> @location(0) vec4<f32> {
+  // Sampled before anything is left out, in uniform control flow.
+  let tex = textureSample(skinTex, skinSampler, in.uv);
+  let k = edgeShade(in.edge);
+  if (alphaPass > 0.5 && (alphaPass < 1.5) != (in.solid > 0.5)) { discard; }
+  let inAtlas = in.skin.x > 0.5;
+  if (inAtlas && tex.a < in.skin.y) { discard; }
+  let own = select(in.colour.rgb, tex.rgb, inAtlas);
+  var base = lookColour(own, in.team, in.skin.z);
+  if (in.team.r < 0.0) { base = -in.team * (0.55 + 0.9 * dot(own, vec3<f32>(0.299, 0.587, 0.114))); }
+  let nl = length(in.normal);
+  var nn = vec3<f32>(0.0);
+  if (nl > 1e-6) { nn = in.normal / nl; }
+  let lit = shadeFigure(base, nn, in.gloss);
+  let a = in.colour.a * select(1.0, tex.a, inAtlas && in.solid < 0.5);
+  let d = distance(in.world, u.camera.xyz);
+  let fade = 1.0 - smoothstep(u.cfg.x, u.cfg.y, d);
+  if (fade <= 0.001) { discard; }
+  return vec4<f32>(lit * k, a * fade);
+}

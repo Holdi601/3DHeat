@@ -11,8 +11,9 @@
  * after the tracks where the store has them, `store.ts`).
  */
 
-import { CHUNK_SHIFT, CHUNK_U32, FAR_PX_SHIFT, FLAG_GAPS, FLAG_NOSE, KEYS_PER_BUFFER, TRACK_U32 } from './store';
+import { CHUNK_SHIFT, CHUNK_U32, FAR_PX_SHIFT, FLAG_GAPS, FLAG_GUNS, FLAG_NOSE, KEYS_PER_BUFFER, TRACK_U32 } from './store';
 import { GAP_FADE_WGSL } from '../../data/gaps';
+import { GUN_TRACK_BASE } from './guns';
 import { dartIndex as dartIndexOf } from '../symbols/darts';
 import { WRECK_GREY, WRECK_TINT } from '../../figures/wreck';
 import { GEAR_UP, NO_PITCH } from '../../figures/instances';
@@ -38,6 +39,7 @@ struct U {
   m : vec4<u32>,     // markers, 1 when every track is shown, bits: 1 drop lines, 2 the fog off, the floor's height (f32 bits)
   x : vec4<u32>,     // the playhead's remainder below cam.w (f32 bits), where the aim keys start in tracks, where the greyed bits start in vis (0: none)
   sym : vec4<f32>,   // far mode (0 figure, 1 arrow, 2 symbol), symbol threshold px, symbol px, 1: drop lines on weapons
+  ev : vec4<u32>,    // the events under way (\`events.ts\`): the first, how many
 };
 @group(0) @binding(0) var<uniform> u : U;
 @group(0) @binding(1) var<storage, read> tracks : array<u32>;
@@ -438,6 +440,11 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
           // Landing gear up at the key (store.ts GEAR_UP_WORD): figures/instances.ts GEAR_UP off the slot.
           if ((wa & 0xffffu) == 0xfffeu) { gPitch = ${f(NO_PITCH - GEAR_UP)}; }
         }
+      }
+      // Its turrets by their own rows: the figure's vertex shader looks them up by the track (\`guns.ts\`).
+      if ((flags & ${FLAG_GUNS}u) != 0u) {
+        tYaw = -${f(GUN_TRACK_BASE)} - f32(i);
+        gPitch = ${f(NO_PITCH)};
       }
       inst[o] = vec4<f32>(P, scale);
       inst[o + 1u] = vec4<f32>(f, look.x * gapA);

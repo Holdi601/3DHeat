@@ -84,7 +84,8 @@ export class AllTracks {
    */
   collect(store: GpuTrackStore, t: number, stale: number, visible: Uint32Array | null, skip: ReadonlySet<number>, out: LiveTrack[]): void {
     const t0 = performance.now();
-    const n = store.tracks;
+    // The persons' own tracks: a squadron's wingmen and bombs have no label of their own.
+    const n = store.extraFrom ?? store.tracks;
     if (this.store !== store || this.state.length < n) {
       this.store = store;
       this.hint = new Int32Array(n).fill(-1);

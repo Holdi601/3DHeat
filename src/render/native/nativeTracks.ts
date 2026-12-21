@@ -158,7 +158,8 @@ export class NativeTracks {
 
   /**
    * The store's arrays as the viewport's buffers take them, in their order (tracks, keys, keys past
-   * the first buffer, attitudes, the deaths' marks and their colours; `webgpu/tracks.ts` upload).
+   * the first buffer, attitudes, the deaths' marks and their colours, every turret's rows, the events;
+   * `webgpu/tracks.ts` upload).
    */
   private arrays(s: GpuTrackStore): Uint32Array[] {
     let trackWords: Uint32Array = s.trackData;
@@ -172,7 +173,7 @@ export class NativeTracks {
     const keysA1 = s.keys > KEYS_PER_BUFFER ? s.keysA.subarray(KEYS_PER_BUFFER * KEY_U32, s.keys * KEY_U32) : new Uint32Array(4);
     const mk = s.markers && s.markers.count ? s.markers : null;
     const marks = mk ? new Uint32Array(mk.data.buffer, mk.data.byteOffset, mk.data.length) : new Uint32Array(0);
-    return [trackWords, keysA, keysA1, s.keysB, marks, mk ? mk.colour : new Uint32Array(0)];
+    return [trackWords, keysA, keysA1, s.keysB, marks, mk ? mk.colour : new Uint32Array(0), s.guns ?? new Uint32Array(0), s.events ? new Uint32Array(s.events.data.buffer, s.events.data.byteOffset, s.events.data.length) : new Uint32Array(0)];
   }
 
   private queue(buffer: number, a: Uint32Array): void {
@@ -186,7 +187,7 @@ export class NativeTracks {
   private wantsCore(s: GpuTrackStore): boolean {
     const n = s.dataset.native;
     const force = coreTracksForced();
-    return !!this.askCore && !!n && force !== false && (n.pageStep > 1 || force === true) && s.tracks > 0 && this.maxKeys() > 0;
+    return !!this.askCore && !!n && force !== false && (n.pageStep > 1 || (force === true && s.extraFrom === undefined)) && s.tracks > 0 && this.maxKeys() > 0;
   }
 
   /** A new store: the begin message now (or once the core's keys are built), its arrays a slice at a time from there on. */
@@ -237,11 +238,12 @@ export class NativeTracks {
     const r = trackRuns(laid, triangleBudget);
     this.runRoom = r.runRoom;
     const M = s.meshes.length;
-    const head = 11;
+    const head = 5 + arrays.length;
     const w = new Uint32Array(head + M + r.runsData.length + r.argsInit.length);
     w.set([k ? BEGIN_CORE : BEGIN, this.id, laid.tracks, M, Math.max(4, 2 * visWords(laid))], 0);
     arrays.forEach((a, i) => (w[5 + i] = a.byteLength));
-    for (let m = 0; m < M; m++) w[head + m] = s.meshes[m].id;
+    // A mesh whose turrets name their guns says so in its id's top bit (`tracks.rs`).
+    for (let m = 0; m < M; m++) w[head + m] = (s.meshes[m].id | (s.meshes[m].guns ? 0x80000000 : 0)) >>> 0;
     w.set(r.runsData, head + M);
     w.set(r.argsInit, head + M + r.runsData.length);
     this.post(new Uint8Array(w.buffer));

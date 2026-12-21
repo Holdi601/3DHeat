@@ -64,6 +64,15 @@ interface SeeDraw {
   /** A part of the mesh (`FigureMesh.parts`): its first vertex and vertex count. Absent: the whole mesh. */
   first?: number;
   verts?: number;
+  /** Every turret's rows, for a figure drawn with them (`GunPipelines`). */
+  guns?: GPUBindGroup | null;
+}
+
+/** The figures' pipelines whose turrets each turn by their own rows (`figureWgsl` guns): solid and see-through, plain, with atlas, with surface maps. */
+interface GunPipelines {
+  plain: [GPURenderPipeline, GPURenderPipeline];
+  skin: [GPURenderPipeline, GPURenderPipeline];
+  surface: [GPURenderPipeline, GPURenderPipeline];
 }
 
 export class GpuFigures {
@@ -77,6 +86,15 @@ export class GpuFigures {
   /** The same with surface maps (`figureWgsl(true, true)`), made in the background; till then the two above draw. */
   private surfacePipeline: GPURenderPipeline | null = null;
   private seeSurfacePipeline: GPURenderPipeline | null = null;
+  /**
+   * The same again for figures whose turrets each turn by their own rows, made off the frame once a store has such
+   * rows (`gunLayout` asked for); till then their turrets are drawn as built.
+   */
+  private gunPipelines: GunPipelines | null = null;
+  private readonly gunGroupLayout: GPUBindGroupLayout;
+  private makeGuns: (() => void) | null = null;
+  /** The plain figures' group 1, where the others have their atlas. */
+  private readonly noAtlas: GPUBindGroup;
   /** Pack models' atlases (`figureSkins.ts`). */
   readonly skins: FigureSkins<SkinGpu>;
   private readonly seeDraws: SeeDraw[] = [];
@@ -119,11 +137,32 @@ export class GpuFigures {
     });
     const surfaceLayout = device.createPipelineLayout({ bindGroupLayouts: [scene, surfaceGroup] });
     let surfaceModule: GPUShaderModule | null = null;
-    const describe = (alphaPass: number, depthWriteEnabled: boolean, skin = false, surface = false): GPURenderPipelineDescriptor => ({
-      label: `figures${alphaPass === 2 ? ' see-through' : ''}${skin ? ' with atlas' : ''}${surface ? ' and surface' : ''}`,
-      layout: surface ? surfaceLayout : skin ? skinLayout : layout,
+    const none = device.createBindGroupLayout({ label: 'no atlas', entries: [] });
+    this.noAtlas = device.createBindGroup({ label: 'no atlas', layout: none, entries: [] });
+    this.gunGroupLayout = device.createBindGroupLayout({
+      label: 'figure guns',
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } },
+        { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+      ],
+    });
+    const gunModules = new Map<string, GPUShaderModule>();
+    const moduleOf = (skin: boolean, surface: boolean, guns: boolean): GPUShaderModule => {
+      if (guns) {
+        const key = `${skin} ${surface}`;
+        let m = gunModules.get(key);
+        if (!m) gunModules.set(key, (m = device.createShaderModule({ label: 'figures with guns', code: figureWgsl(skin, surface, true) })));
+        return m;
+      }
+      return surface ? (surfaceModule ??= device.createShaderModule({ label: 'figures with surface maps', code: figureWgsl(true, true) })) : skin ? skinModule : module;
+    };
+    const describe = (alphaPass: number, depthWriteEnabled: boolean, skin = false, surface = false, guns = false): GPURenderPipelineDescriptor => ({
+      label: `figures${alphaPass === 2 ? ' see-through' : ''}${skin ? ' with atlas' : ''}${surface ? ' and surface' : ''}${guns ? ' and guns' : ''}`,
+      layout: guns
+        ? device.createPipelineLayout({ bindGroupLayouts: [scene, surface ? surfaceGroup : skin ? skinGroup : none, this.gunGroupLayout] })
+        : surface ? surfaceLayout : skin ? skinLayout : layout,
       vertex: {
-        module: surface ? (surfaceModule ??= device.createShaderModule({ label: 'figures with surface maps', code: figureWgsl(true, true) })) : skin ? skinModule : module,
+        module: moduleOf(skin, surface, guns),
         entryPoint: 'vsFigure',
         buffers: [
           {
@@ -151,7 +190,7 @@ export class GpuFigures {
           },
         ],
       },
-      fragment: { module: surface ? surfaceModule! : skin ? skinModule : module, entryPoint: 'fsFigure', constants: { alphaPass }, targets: [{ format: colorFormat, blend }] },
+      fragment: { module: moduleOf(skin, surface, guns), entryPoint: 'fsFigure', constants: { alphaPass }, targets: [{ format: colorFormat, blend }] },
       primitive: { topology: 'triangle-list' },
       depthStencil: { format: depthFormat, depthWriteEnabled, depthCompare: GPU_DEPTH_TEST },
     });
@@ -163,6 +202,16 @@ export class GpuFigures {
         this.seeSurfacePipeline = see;
       })
       .catch((e: unknown) => console.warn('figures: surface pipelines', e));
+    this.makeGuns = () => {
+      this.makeGuns = null;
+      const pair = (skin: boolean, surface: boolean) =>
+        Promise.all([device.createRenderPipelineAsync(describe(1, true, skin, surface, true)), device.createRenderPipelineAsync(describe(2, false, skin, surface, true))]);
+      void Promise.all([pair(false, false), pair(true, false), pair(true, true)])
+        .then(([plain, skin, surface]) => {
+          this.gunPipelines = { plain, skin, surface };
+        })
+        .catch((e: unknown) => console.warn('figures: gun pipelines', e));
+    };
     this.pipeline = pipeline(1, true);
     this.seePipeline = pipeline(2, false);
     this.skinPipeline = pipeline(1, true, true);
@@ -281,7 +330,7 @@ export class GpuFigures {
    * `first[m]` of `instances`, and its count is in `args` (indirect draw
    * arguments, 16 bytes a mesh).
    */
-  drawIndirect(pass: GPURenderPassEncoder, meshes: FigureMesh[], instances: GPUBuffer, first: Uint32Array, room: Uint32Array, args: GPUBuffer, bindGroup: GPUBindGroup): void {
+  drawIndirect(pass: GPURenderPassEncoder, meshes: FigureMesh[], instances: GPUBuffer, first: Uint32Array, room: Uint32Array, args: GPUBuffer, bindGroup: GPUBindGroup, guns: GPUBindGroup | null = null): void {
     this.frame++;
     const cur = { p: null as GPURenderPipeline | null };
     for (let i = 0; i < meshes.length; i++) {
@@ -290,12 +339,19 @@ export class GpuFigures {
       if (!m) continue;
       m.used = this.frame;
       noteDrawn(meshes[i]);
-      const skin = this.bind(pass, this.skinOf(meshes[i]), false, cur, bindGroup);
+      const own = meshes[i].guns ? guns : null;
+      const skin = this.bind(pass, this.skinOf(meshes[i]), false, cur, bindGroup, own);
       pass.setVertexBuffer(0, m.buf);
       pass.setVertexBuffer(1, instances, first[i] * INSTANCE_STRIDE * 4);
       pass.drawIndirect(args, i * 16);
-      if (m.see) this.seeDraws.push({ m, instances, offset: first[i] * INSTANCE_STRIDE * 4, group: bindGroup, skin, count: i * 16, args });
+      if (m.see) this.seeDraws.push({ m, instances, offset: first[i] * INSTANCE_STRIDE * 4, group: bindGroup, skin, count: i * 16, args, guns: own });
     }
+  }
+
+  /** The layout of the group a store's turret rows are bound in (the tracks' uniform, the rows); asking makes their pipelines. */
+  get gunLayout(): GPUBindGroupLayout {
+    this.makeGuns?.();
+    return this.gunGroupLayout;
   }
 
   /** A mesh's atlas (or a batch's look's, `skin`) once it is whole on the GPU (asked for otherwise); null: drawn in its vertex colours. */
@@ -308,15 +364,18 @@ export class GpuFigures {
    * Sets the pipeline a mesh is drawn with, with its atlas (and its surface atlas, where it has one and surface maps
    * are drawn) or without (`cur`: the one set last); returns the atlas.
    */
-  private bind(pass: GPURenderPassEncoder, skin: SkinGpu | null, see: boolean, cur: { p: GPURenderPipeline | null }, group: GPUBindGroup): SkinGpu | null {
+  private bind(pass: GPURenderPassEncoder, skin: SkinGpu | null, see: boolean, cur: { p: GPURenderPipeline | null }, group: GPUBindGroup, guns: GPUBindGroup | null = null): SkinGpu | null {
     const surface = skin?.surfaceGroup && this.surfacePipeline && surfaceMapsDrawn() ? skin.surfaceGroup : null;
-    const p = surface ? (see ? this.seeSurfacePipeline! : this.surfacePipeline!) : skin ? (see ? this.seeSkinPipeline : this.skinPipeline) : see ? this.seePipeline : this.pipeline;
+    const own = guns ? this.gunPipelines : null;
+    const p = own ? (surface ? own.surface : skin ? own.skin : own.plain)[see ? 1 : 0] : surface ? (see ? this.seeSurfacePipeline! : this.surfacePipeline!) : skin ? (see ? this.seeSkinPipeline : this.skinPipeline) : see ? this.seePipeline : this.pipeline;
     if (cur.p !== p) {
       pass.setPipeline(p);
       pass.setBindGroup(0, group);
       cur.p = p;
     }
     if (skin) pass.setBindGroup(1, surface ?? skin.group);
+    else if (own) pass.setBindGroup(1, this.noAtlas);
+    if (own) pass.setBindGroup(2, guns);
     return skin;
   }
 
@@ -329,7 +388,7 @@ export class GpuFigures {
     const cur = { p: null as GPURenderPipeline | null };
     for (const d of this.seeDraws) {
       cur.p = null;
-      this.bind(pass, d.skin, true, cur, d.group);
+      this.bind(pass, d.skin, true, cur, d.group, d.guns);
       pass.setVertexBuffer(0, d.m.buf);
       pass.setVertexBuffer(1, d.instances, d.offset);
       if (d.args) pass.drawIndirect(d.args, d.count);

@@ -12,7 +12,7 @@
 
 import type { Dataset, FilterSpec } from '../../state/types';
 import { keyTime, trackFloats, TRACK_U32, type GpuTrackStore } from './store';
-import { hiddenUnitPersons } from '../../data/unitGroups';
+import { hiddenUnitPersons, UNIT_GROUPS } from '../../data/unitGroups';
 
 const NONE: readonly string[] = [];
 
@@ -60,12 +60,14 @@ export function trackVisibility(s: GpuTrackStore, d: Dataset, team: Record<numbe
     }
   }
   let bits: Uint32Array | null = null;
-  if (hiddenTeam.size || allowedTeams || allowedPersons || tests.length || offUnits) {
+  if (hiddenTeam.size || allowedTeams || allowedPersons || tests.length || offUnits || (s.extraFrom !== undefined && unitsHidden.length)) {
     bits = new Uint32Array(Math.max(1, Math.ceil(s.tracks / 32)));
     for (let i = 0; i < s.tracks; i++) {
       const p = s.personOf[i];
       if (allowedPersons && !allowedPersons.has(p)) continue;
-      if (offUnits && offUnits[p]) continue;
+      // A bomb or rocket goes with its own kind in the legend, not with who dropped it.
+      const drop = s.extraFrom !== undefined && i >= s.extraFrom ? s.extraGroup![i - s.extraFrom] : 0;
+      if (drop ? unitsHidden.includes(UNIT_GROUPS[drop - 1]) : offUnits && offUnits[p]) continue;
       if (personTeam) {
         const t = personTeam[p];
         if (hiddenTeam.has(t) || (allowedTeams && !allowedTeams.has(t))) continue;

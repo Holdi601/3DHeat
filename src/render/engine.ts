@@ -3340,7 +3340,7 @@ export class Engine {
     const p = this.gpuTracksParams;
     if (!p) return null;
     const st = p.store;
-    return { tracks: st.tracks, keys: st.keys, samples: st.samples, tolerance: st.tolerance, cpuMB: Math.round(st.bytes / 1e6), gpuMB: Math.round((this.renderer?.gpuTracksBytes ?? 0) / 1e6), buildMs: Math.round(st.buildMs), dartPx: Math.round(p.dartPx * 10) / 10 };
+    return { tracks: st.extraFrom ?? st.tracks, keys: st.keys, samples: st.samples, tolerance: st.tolerance, cpuMB: Math.round(st.bytes / 1e6), gpuMB: Math.round((this.renderer?.gpuTracksBytes ?? 0) / 1e6), buildMs: Math.round(st.buildMs), dartPx: Math.round(p.dartPx * 10) / 10 };
   }
 
   /** How many times true size a person's figure was drawn last frame (1 when not drawn as a figure). */

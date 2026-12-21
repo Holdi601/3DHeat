@@ -65,6 +65,23 @@ function squadronsOf(d: Dataset): Map<number, Squadron> | null {
   return out;
 }
 
+/**
+ * When each plane of a squadron is lost, the wingman flying last first: `[k]` the time from which plane `k`
+ * (0: the leader) is gone, Infinity for one that is not shot down. Null as `planesAt`.
+ */
+export function planeEnds(d: Dataset, person: number): Float64Array | null {
+  const s = squadronsOf(d)?.get(person);
+  if (!s) return null;
+  const n = Math.max(0, Math.round(s.start));
+  const out = new Float64Array(n).fill(Infinity);
+  let left = s.start;
+  for (let i = 0; i < s.at.length; i++) {
+    left -= s.lost[i];
+    for (let k = Math.max(0, Math.ceil(left)); k < n && out[k] === Infinity; k++) out[k] = s.at[i];
+  }
+  return out;
+}
+
 /** A squadron's planes at time `t` (never below 0); null for a person that is no squadron or whose count the data does not give. */
 export function planesAt(d: Dataset, person: number, t: number): number | null {
   const s = squadronsOf(d)?.get(person);

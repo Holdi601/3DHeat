@@ -2182,6 +2182,9 @@ impl Renderer {
         // `drawScene` pushes them (the cubes' size, the look lines' length, the figures relative to the origin).
         let figs = self.figures.prepare(&self.device, &self.queue, p);
         // The GPU tracks placed first, in a compute pass of their own (`drawScene`).
+        if self.tracks.has_guns() {
+            self.figures.want_guns(&self.device);
+        }
         let tracks_on = self.tracks.compute(&self.queue, encoder, p.tracks.as_ref().filter(|_| last));
         let fig_groups = if figs.is_empty() && !tracks_on {
             None
@@ -2297,6 +2300,7 @@ impl Renderer {
             self.figures.draw(&mut pass, &figs, rel, false);
             self.tracks.draw(&mut pass, &self.figures, plain, false);
             self.tracks.draw_trails(&mut pass, &self.device, &self.ring.buf, *plain_at);
+            self.tracks.draw_events(&mut pass);
             self.figures.draw_tris(&mut pass, &figs, plain, false);
             self.figures.draw_trails(&mut pass, &figs, plain);
             self.draw_shells(&mut pass, p, occ);

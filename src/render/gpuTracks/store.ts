@@ -60,6 +60,12 @@ import { retime } from '../../data/retime';
 import { makeResident } from '../../figures/residency';
 import { modelLru, registerMeshHolder } from '../../figures/meshBudget';
 import { matchIndexSteps } from '../../figures/match';
+import { columnsPending } from '../../data/columnWant';
+import { gunTable, MOUNT_COLUMNS, mountsSteps, type GunTable, type Mounts } from '../../figures/mounts';
+import { encodeChunk } from './chunks';
+import { DROP_KEYS, dropPaths, dropTrack, EVENT_COLUMNS, storeEvents, wingmenOf, wingTrack, type DropPath, type PlaceAt } from './extras';
+import { hasEvents, wholeOnPage, type TrackEvents } from './events';
+import { gunWords } from './guns';
 
 export { CHUNK_KEYS, CHUNK_SHIFT, CHUNK_U32, encodeChunk } from './chunks';
 
@@ -90,6 +96,8 @@ export const FLAG_AIM = 8;
 export const FLAG_GAPS = 16;
 /** The track turns its nose onto its flight when fast (`noseOnFlight`: fliers, not ships or vehicles). */
 export const FLAG_NOSE = 32;
+/** The track's turrets turn by their own rows (`guns`): its instance names its track instead of one turret yaw. */
+export const FLAG_GUNS = 64;
 /** Where in slot 5 a track's own far threshold is (`figures/detail.ts` `farBelowPx`): bits 8-15, px; 0 the usual. */
 export const FAR_PX_SHIFT = 8;
 /** A track's own far threshold (px at the default `fullPx`, 0: the usual third) from its slot 5. */
@@ -169,6 +177,17 @@ export interface GpuTrackStore {
   readonly trackRow?: Int32Array;
   /** Deaths to mark, where the data has them. */
   readonly markers?: TrackMarkers | null;
+  /**
+   * The first of the tracks that are no person's own (`extras.ts`): a squadron's wingmen and what is dropped, their
+   * `personOf` the squadron's or the dropper's person. Absent: every track is a person's.
+   */
+  readonly extraFrom?: number;
+  /** Per track from `extraFrom` on, the legend group of a drop (its place in `UNIT_GROUPS` plus one), 0 for a wingman. */
+  readonly extraGroup?: Uint8Array;
+  /** Every turret's own rows for the shader (`guns.ts`), null where the data has none. */
+  readonly guns?: Uint32Array | null;
+  /** Shots, muzzle flashes and bursts (`events.ts`), null where the data has none. */
+  readonly events?: TrackEvents | null;
   readonly keys: number;
   /** First the darts, the far stand-ins, one a domain (`symbols/darts.ts`); then each figure's full, coarse and far builds. */
   readonly meshes: FigureMesh[];
@@ -213,6 +232,8 @@ interface KindModels {
   air: boolean;
   /** `Template.farFromPx` (0: the usual threshold). */
   farPx: number;
+  /** Its turrets that name a gun. */
+  guns: GunTable | null;
 }
 
 /** Ids for the meshes the worker built: far above the ones `meshOf` counts up from, so the two never meet. */
@@ -245,8 +266,8 @@ function kindModels(kind: string): { done: boolean; value: KindModels | null; fa
         const job = kindJobs.get(e.data.kind);
         if (!job) return;
         const m = e.data.models;
-        const adopt = (x: { data: Float32Array; count: number; skin?: FigureMesh['skin'] } | null): FigureMesh | null => (x ? { id: workerMeshId++, data: x.data, count: x.count, ...(x.skin ? { skin: x.skin } : {}) } : null);
-        job.value = m ? { full: adopt(m.full)!, coarse: adopt(m.coarse), far: adopt(m.far), longest: m.longest, air: m.air, farPx: m.farPx ?? 0 } : null;
+        const adopt = (x: { data: Float32Array; count: number; skin?: FigureMesh['skin']; guns?: boolean } | null): FigureMesh | null => (x ? { id: workerMeshId++, data: x.data, count: x.count, ...(x.skin ? { skin: x.skin } : {}), ...(x.guns ? { guns: true } : {}) } : null);
+        job.value = m ? { full: adopt(m.full)!, coarse: adopt(m.coarse), far: adopt(m.far), longest: m.longest, air: m.air, farPx: m.farPx ?? 0, guns: m.guns ?? null } : null;
         // On their way to the GPU while the tracks are still being built, a slice a frame (`figures/residency.ts`).
         if (job.value) {
           const meshes = [job.value.full, job.value.coarse, job.value.far].filter((x, i, all): x is FigureMesh => !!x && all.indexOf(x) === i);
@@ -301,7 +322,7 @@ export class TrackFigures {
   /** Per mesh, the tracks that may draw with it. */
   readonly meshTracks = new Uint32Array(0x10000);
   private readonly meshIndex = new Map<FigureMesh, number>(DARTS.map((m, i) => [m, i]));
-  private readonly kindMeshes = new Map<string, { full: number; coarse: number; far: number; longest: number; air: boolean; farPx: number } | null>();
+  private readonly kindMeshes = new Map<string, { full: number; coarse: number; far: number; longest: number; air: boolean; farPx: number; guns: GunTable | null } | null>();
   private readonly fr = new FigureReplay();
   private readonly knows: boolean;
 
@@ -362,7 +383,7 @@ export class TrackFigures {
         else {
           const full = this.meshFor(v.full);
           const coarse = v.coarse ? this.meshFor(v.coarse) : full;
-          this.kindMeshes.set(kind, { full, coarse, far: v.far ? this.meshFor(v.far) : coarse, longest: v.longest, air: v.air, farPx: v.farPx });
+          this.kindMeshes.set(kind, { full, coarse, far: v.far ? this.meshFor(v.far) : coarse, longest: v.longest, air: v.air, farPx: v.farPx, guns: v.guns });
         }
         return;
       }
@@ -383,12 +404,18 @@ export class TrackFigures {
     const fa = t.far?.();
     yield FRESH;
     const far = fa ? this.meshFor(meshOf(fa)) : coarse;
-    this.kindMeshes.set(kind, { full, coarse, far, longest: Math.max(t.max[0] - t.min[0], t.max[1] - t.min[1], t.max[2] - t.min[2], 0.1), air: t.anchor === 'centre', farPx: t.farFromPx ?? 0 });
+    this.kindMeshes.set(kind, { full, coarse, far, longest: Math.max(t.max[0] - t.min[0], t.max[1] - t.min[1], t.max[2] - t.min[2], 0.1), air: t.anchor === 'centre', farPx: t.farFromPx ?? 0, guns: gunTable(t) });
   }
 
-  place(trackData: Uint32Array, f32: Float32Array, o8: number, p: number, row: number, attitude: boolean, colour?: [number, number, number] | null, weapon = false): void {
+  /** The guns of a kind placed or prepared before (`GunTable`), null where its turrets name none. */
+  gunsOf(kind: string | null): GunTable | null {
+    return (kind && this.kindMeshes.get(kind)?.guns) || null;
+  }
+
+  /** `only`: the kind to draw, whatever the row's is (a bomb, on its dropper's row). */
+  place(trackData: Uint32Array, f32: Float32Array, o8: number, p: number, row: number, attitude: boolean, colour?: [number, number, number] | null, weapon = false, only: string | null = null): void {
     const d = this.d;
-    let kind = row >= 0 ? this.kindAt(row) : null;
+    let kind = only ?? (row >= 0 ? this.kindAt(row) : null);
     let km = kind ? this.kindMeshes.get(kind) : undefined;
     if (kind && km === undefined) {
       const t = this.fr.templateOf(kind);
@@ -398,7 +425,7 @@ export class TrackFigures {
         const coarse = c ? this.meshFor(meshOf(c)) : full;
         const fa = t.far?.();
         const far = fa ? this.meshFor(meshOf(fa)) : coarse;
-        km = { full, coarse, far, longest: Math.max(t.max[0] - t.min[0], t.max[1] - t.min[1], t.max[2] - t.min[2], 0.1), air: t.anchor === 'centre', farPx: t.farFromPx ?? 0 };
+        km = { full, coarse, far, longest: Math.max(t.max[0] - t.min[0], t.max[1] - t.min[1], t.max[2] - t.min[2], 0.1), air: t.anchor === 'centre', farPx: t.farFromPx ?? 0, guns: gunTable(t) };
       } else km = null;
       this.kindMeshes.set(kind, km);
     }
@@ -414,7 +441,7 @@ export class TrackFigures {
     trackData[o8 + 5] = ((trackData[o8 + 5] & 0xffff0000) | (km && km.air ? FLAG_AIR : 0) | (attitude ? FLAG_ATTITUDE : 0) | (weapon || isWeaponKind(kind) ? FLAG_WEAPON : 0) | (Math.min(255, Math.round(km?.farPx ?? 0)) << FAR_PX_SHIFT)) >>> 0;
     trackData[o8 + 6] = ((trackData[o8 + 6] & 0xffff0000) | (km ? km.far : 0)) >>> 0;
     // What it is far off: its domain, symbol class and team (`symbolClass.ts`).
-    const uc = classify(kind, row >= 0 ? this.fr.typeText(d, row) : '');
+    const uc = classify(kind, row >= 0 && !only ? this.fr.typeText(d, row) : '');
     trackData[o8 + 15] = packWord(uc, d.personTeam ? team : null);
     // Decoys and shells go with the weapons: hidden with them, streaked like them.
     if (isWeaponDomain(uc.domain) || (isEffectDomain(uc.domain) && uc.domain !== Domain.Misc)) trackData[o8 + 5] |= FLAG_WEAPON;
@@ -609,8 +636,55 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
   const rollCol = d.attrs.find((a) => a.kind !== 'category' && /^roll$/i.test(a.name.trim()));
   const roll = rollCol ? (rollCol.data as Float32Array) : null;
 
-  const chunkCount = yield* chunkCountSteps(start, keep, persons);
-  const trackData = new Uint32Array(persons * TRACK_U32);
+  // What is drawn besides (`extras.ts`): the room its tracks and keys need.
+  const whole = wholeOnPage(d);
+  // A reader that waits for its columns is only asked for them where frames go on meanwhile.
+  const wanted = whole ? (hasEvents(d) ? [...MOUNT_COLUMNS, ...EVENT_COLUMNS] : MOUNT_COLUMNS) : [];
+  if (syncBuild === 0 && sliceBudget.ms !== Infinity) while (columnsPending(wanted)) yield WAIT;
+  const placeAt: PlaceAt = (p, t, out) => {
+    const a = start[p];
+    const b = start[p + 1];
+    if (a >= b || t < time[rows[a]] || t > time[rows[b - 1]] + 5) return false;
+    let lo = a;
+    let hi = b;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (time[rows[mid]] <= t) lo = mid;
+      else hi = mid;
+    }
+    const r0 = rows[lo];
+    const r1 = rows[Math.min(b - 1, lo + 1)];
+    const s = time[r1] > time[r0] ? Math.min(1, Math.max(0, (t - time[r0]) / (time[r1] - time[r0]))) : 0;
+    out[0] = px[r0] + (px[r1] - px[r0]) * s;
+    out[1] = py[r0] + (py[r1] - py[r0]) * s;
+    out[2] = pz[r0] + (pz[r1] - pz[r0]) * s;
+    return true;
+  };
+  let drops: DropPath[] = whole ? yield* dropPaths(d, units, placeAt, (p) => (start[p + 1] > start[p] ? py[rows[(start[p] + start[p + 1]) >> 1]] : NaN)) : [];
+  let wings = new Map<number, Float64Array>();
+  let extraTracks = drops.length;
+  let extraKeys = drops.length * DROP_KEYS;
+  let extraChunks = drops.length;
+  if (whole)
+    for (let p = 0; p < persons; p++) {
+      const w = start[p + 1] > start[p] ? wingmenOf(d, p) : null;
+      if (!w) continue;
+      wings.set(p, w);
+      const n = start[p + 1] - start[p];
+      extraTracks += w.length;
+      extraKeys += w.length * n;
+      extraChunks += w.length * Math.ceil(n / CHUNK_KEYS);
+    }
+  // No room for them beside every unit's own keys: the units alone.
+  if (keys + extraKeys > o.maxKeys) {
+    drops = [];
+    wings = new Map();
+    extraTracks = extraKeys = extraChunks = 0;
+  }
+
+  const ownChunks = yield* chunkCountSteps(start, keep, persons);
+  const chunkCount = ownChunks + extraChunks;
+  const trackData = new Uint32Array((persons + extraTracks) * TRACK_U32);
   const f32 = new Float32Array(trackData.buffer);
   const chunkData = new Uint32Array(chunkCount * CHUNK_U32);
   const chunkF = new Float32Array(chunkData.buffer);
@@ -618,10 +692,10 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
   let keptTime = new Float64Array(256);
   const gapMark = new Uint8Array(samples);
   let chunkAt = 0;
-  const keysA = new Uint32Array(keys * KEY_U32);
-  const keysB = new Uint32Array(keys);
-  const keyRow = new Int32Array(keys);
-  const personOf = new Int32Array(persons);
+  const keysA = new Uint32Array((keys + extraKeys) * KEY_U32);
+  const keysB = new Uint32Array(keys + extraKeys);
+  const keyRow = new Int32Array(keys + extraKeys);
+  const personOf = new Int32Array(persons + extraTracks);
   const trackOf = new Int32Array(persons).fill(-1);
   const ends = endsOf(d);
   yield;
@@ -735,6 +809,92 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
     trackOf[p] = tracks;
     tracks++;
   }
+  // The wingmen and the drops, tracks of their own after the persons' (`extras.ts`).
+  const extraFrom = tracks;
+  const extraGroup = new Uint8Array(extraTracks);
+  /** Track `tracks` from `n` keys in `buf` (x, y, z, t each); its attitudes and rows are in `keysB` and `keyRow` already. */
+  const addTrack = (buf: Float64Array, n: number, p: number, group: number): number => {
+    const o8 = tracks * TRACK_U32;
+    trackData[o8] = key;
+    trackData[o8 + 1] = n;
+    trackData[o8 + 7] = chunkAt + 1;
+    let lo = [Infinity, Infinity, Infinity];
+    let hi = [-Infinity, -Infinity, -Infinity];
+    for (let k = 0; k < n; k++) for (let j = 0; j < 3; j++) {
+      lo[j] = Math.min(lo[j], buf[k * 4 + j]);
+      hi[j] = Math.max(hi[j], buf[k * 4 + j]);
+    }
+    for (let k = 0; k < n; k += CHUNK_KEYS) {
+      encodeChunk(buf.subarray(k * 4), Math.min(CHUNK_KEYS, n - k), keysA, key + k, chunkF, chunkAt);
+      chunkAt += CHUNK_U32;
+    }
+    f32.set(lo, o8 + 8);
+    f32[o8 + 11] = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 1e-6) / STEPS;
+    f32[o8 + 12] = buf[3];
+    f32[o8 + 13] = Math.max(buf[(n - 1) * 4 + 3] - buf[3], 1e-6) / STEPS;
+    personOf[tracks] = p;
+    extraGroup[tracks - extraFrom] = group;
+    key += n;
+    return o8;
+  };
+  let lead = new Float64Array(0);
+  let wing = new Float64Array(0);
+  for (const [p, ends_] of wings) {
+    const i = trackOf[p];
+    if (i < 0) continue;
+    yield;
+    const o0 = i * TRACK_U32;
+    const first = trackData[o0];
+    const n = trackData[o0 + 1];
+    if (lead.length < n * 4) {
+      lead = new Float64Array(n * 4);
+      wing = new Float64Array(n * 4);
+    }
+    for (let k = 0; k < n; k++) {
+      const c = trackData[o0 + 7] - 1 + (k >>> CHUNK_SHIFT) * CHUNK_U32;
+      const a = keysA[(first + k) * KEY_U32];
+      const b = keysA[(first + k) * KEY_U32 + 1];
+      lead.set([chunkF[c] + (a & 0xffff) * chunkF[c + 3], chunkF[c + 1] + (a >>> 16) * chunkF[c + 3], chunkF[c + 2] + (b & 0xffff) * chunkF[c + 3], chunkF[c + 4] + (b >>> 16) * chunkF[c + 5]], k * 4);
+    }
+    // The way it flies at each key; where it stays put, the way it is written to face.
+    const up = [0, 1, 0];
+    const ways = (k: number, f: number[]) => {
+      const a = Math.max(0, k - 1) * 4;
+      const b = Math.min(n - 1, k + 1) * 4;
+      const x = lead[b] - lead[a];
+      const z = lead[b + 2] - lead[a + 2];
+      if (Math.hypot(x, z) > 0.1 * units) {
+        f[0] = x;
+        f[2] = z;
+      } else if (d.yaw) frameOfAttitude(keysB[first + k], f, up);
+    };
+    for (let k = 0; k < ends_.length; k++) {
+      const m = wingTrack(lead, n, ways, k + 1, f32[o0 + 4] * units, ends_[k], wing);
+      if (!m) continue;
+      keysB.copyWithin(key, first, first + m);
+      keyRow.copyWithin(key, first, first + m);
+      const o8 = addTrack(wing, m, p, 0);
+      figures.place(trackData, f32, o8, p, keyRow[first], !!d.yaw);
+      trackData[o8 + 5] |= trackData[o0 + 5] & FLAG_GAPS;
+      // Shot down: gone then; else as long as its leader.
+      f32[o8 + 14] = ends_[k] === Infinity ? f32[o0 + 14] : 1;
+      tracks++;
+    }
+  }
+  const fall = new Float64Array(DROP_KEYS * 4);
+  for (let i = 0; i < drops.length; i++) {
+    if ((i & 255) === 255) yield;
+    const x = drops[i];
+    dropTrack(x, fall, packQuat, keysB.subarray(key, key + DROP_KEYS));
+    keyRow.fill(x.drop.row, key, key + DROP_KEYS);
+    const o8 = addTrack(fall, DROP_KEYS, x.drop.owner, x.group);
+    yield* figures.prepare(x.kind);
+    figures.place(trackData, f32, o8, x.drop.owner, x.drop.row, true, null, true, x.kind ?? NO_KIND);
+    trackData[o8 + 5] |= FLAG_AIR;
+    f32[o8 + 14] = 1;
+    tracks++;
+  }
+
   // The chunk spans after the tracks: slot 7 from an index into them (plus one) to where they are.
   const head = Math.max(1, tracks) * TRACK_U32;
   const table = new Uint32Array(head + chunkAt);
@@ -743,7 +903,12 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
   for (let i = 0; i < tracks; i++) table[i * TRACK_U32 + 7] += head - 1;
   yield;
   const keysAim = yield* aimKeys(d, keyRow.subarray(0, key), table, tracks, units);
-  return {
+  // Every turret by its own rows, where the figure's turrets name their guns.
+  const mounts: Mounts | null = whole ? yield* mountsSteps(d) : null;
+  const guns = mounts ? yield* gunWords(mounts, trackOf, tracks) : null;
+  const gunsOf = (i: number) => figures.gunsOf(figures.kindAt(keyRow[table[i * TRACK_U32]]));
+  if (guns) for (let i = 0; i < extraFrom; i++) if (guns[1 + i] && gunsOf(i)) table[i * TRACK_U32 + 5] |= FLAG_GUNS;
+  const store: GpuTrackStore = {
     dataset: d,
     tracks,
     trackData: table,
@@ -759,10 +924,30 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
     units,
     tolerance,
     samples,
-    bytes: table.byteLength + key * (KEY_U32 * 4 + 4),
+    bytes: table.byteLength + key * (KEY_U32 * 4 + 4) + (guns?.byteLength ?? 0),
     buildMs: performance.now() - t0,
+    ...(tracks > extraFrom ? { extraFrom, extraGroup: extraGroup.subarray(0, tracks - extraFrom) } : {}),
+    guns,
   };
+  const events = whole ? yield* storeEvents(store, drops, mounts, gunsOf, (row) => figures.kindAt(row), placeAt) : null;
+  return { ...store, events, bytes: store.bytes + (events?.data.byteLength ?? 0), buildMs: performance.now() - t0 };
 }
+
+/** The forward and up of a key's attitude (`packQuat`). */
+function frameOfAttitude(v: number, f: number[], u: number[]): void {
+  const x = ((v << 24) >> 24) / 127, y = ((v << 16) >> 24) / 127, z = ((v << 8) >> 24) / 127, w = ((v & 0x7fffffff) >> 24) / 127;
+  const l = Math.hypot(x, y, z, w) || 1;
+  const [a, b, c, e] = [x / l, y / l, z / l, w / l];
+  f[0] = 1 - 2 * (b * b + c * c);
+  f[1] = 2 * (a * b + c * e);
+  f[2] = 2 * (a * c - b * e);
+  u[0] = 2 * (a * b - c * e);
+  u[1] = 1 - 2 * (a * a + c * c);
+  u[2] = 2 * (b * c + a * e);
+}
+
+/** A drop of no known kind: no figure (`TrackFigures.place`), its glyph. */
+const NO_KIND = '-';
 
 /**
  * The turret and gun at each key, where the data has them, and an aircraft's landing gear up where it is

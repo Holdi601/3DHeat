@@ -21,6 +21,8 @@ const W_FIGURE: &str = include_str!("../wgsl/figure.wgsl");
 const W_FIGURE_SKIN: &str = include_str!("../wgsl/figure_skin.wgsl");
 /// The same with surface maps (`figureWgsl(true, true)`): the surface atlas at binding 2 of group 1.
 const W_FIGURE_SKIN_SURFACE: &str = include_str!("../wgsl/figure_skin_surface.wgsl");
+/// The same three for the GPU tracks' figures whose turrets each turn by their own rows (`tracks.rs`).
+const W_FIGURE_GUNS: [&str; 3] = [include_str!("../wgsl/figure_guns.wgsl"), include_str!("../wgsl/figure_skin_guns.wgsl"), include_str!("../wgsl/figure_skin_surface_guns.wgsl")];
 /// `viewport_mesh` headers that are not a mesh's slice: a slice of an atlas (`[SKIN_SLICE, skin,
 /// w, h, levels | base << 8, level, y, rows]`, then the rows; `w` 0 lets the atlas go; `base` not
 /// 0: it is the surface atlas of atlas `base`), and which atlas a mesh draws with (`[MESH_SKIN,
@@ -105,7 +107,63 @@ impl FigureFrame {
     }
 }
 
+/// The figures' pipelines with every turret's rows in group 2, solid and see-through: plain, with
+/// an atlas, with its surface atlas too.
+struct GunPipes {
+    pipes: [[wgpu::RenderPipeline; 2]; 3],
+    /// The plain ones' group 1, where the others have their atlas.
+    no_atlas: wgpu::BindGroup,
+}
+
+/// Group 2 of `GunPipes`: the tracks' uniform (its playhead) and every turret's rows (`guns.ts`).
+pub fn gun_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    let entry = |binding: u32, ty: wgpu::BufferBindingType| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::VERTEX,
+        ty: wgpu::BindingType::Buffer { ty, has_dynamic_offset: false, min_binding_size: None },
+        count: None,
+    };
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("figure guns"), entries: &[entry(0, wgpu::BufferBindingType::Uniform), entry(1, wgpu::BufferBindingType::Storage { read_only: true })] })
+}
+
+const MESH_ATTRS: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x4, 2 => Float32x4, 3 => Float32, 8 => Float32x4, 9 => Float32x4, 10 => Float32x4];
+const INST_ATTRS: [wgpu::VertexAttribute; 4] = wgpu::vertex_attr_array![4 => Float32x4, 5 => Float32x4, 6 => Float32x4, 7 => Float32x4];
+
+/// A figure pipeline: the solid parts writing depth (`see` false), or the see-through ones.
+fn figure_pipeline(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module: &wgpu::ShaderModule, see: bool) -> wgpu::RenderPipeline {
+    let constants = [("alphaPass", if see { 2.0 } else { 1.0 })];
+    let options = wgpu::PipelineCompilationOptions { constants: &constants, ..Default::default() };
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(if see { "figures see-through" } else { "figures" }),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module,
+            entry_point: Some("vsFigure"),
+            buffers: &[
+                Some(wgpu::VertexBufferLayout { array_stride: MESH_STRIDE as u64 * 4, step_mode: wgpu::VertexStepMode::Vertex, attributes: &MESH_ATTRS }),
+                Some(wgpu::VertexBufferLayout { array_stride: INSTANCE_STRIDE as u64 * 4, step_mode: wgpu::VertexStepMode::Instance, attributes: &INST_ATTRS }),
+            ],
+            compilation_options: options.clone(),
+        },
+        fragment: Some(wgpu::FragmentState {
+            module,
+            entry_point: Some("fsFigure"),
+            targets: &[Some(wgpu::ColorTargetState { format: SCENE_FORMAT, blend: Some(alpha_blend()), write_mask: wgpu::ColorWrites::ALL })],
+            compilation_options: options,
+        }),
+        primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleList, ..Default::default() },
+        depth_stencil: depth(!see),
+        multisample: Default::default(),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
 pub struct Figures {
+    /// Made on a thread of their own once a store has turrets' rows (`want_guns`): compiled on the
+    /// render thread they would hold a frame. Until then such turrets are drawn as built.
+    guns: std::sync::Arc<std::sync::OnceLock<GunPipes>>,
+    guns_wanted: bool,
     layout: wgpu::BindGroupLayout,
     solid: wgpu::RenderPipeline,
     see: wgpu::RenderPipeline,
@@ -218,8 +276,6 @@ impl Figures {
         let m_cube = module("cube", W_CUBE);
         let m_look = module("look", W_LOOK);
 
-        const MESH_ATTRS: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x4, 2 => Float32x4, 3 => Float32, 8 => Float32x4, 9 => Float32x4, 10 => Float32x4];
-        const INST_ATTRS: [wgpu::VertexAttribute; 4] = wgpu::vertex_attr_array![4 => Float32x4, 5 => Float32x4, 6 => Float32x4, 7 => Float32x4];
         let skin_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("figure atlas"),
             entries: &[
@@ -246,50 +302,12 @@ impl Figures {
         let pl_surface = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("figures with surface maps"), bind_group_layouts: &[Some(&layout), Some(&surface_layout)], immediate_size: 0 });
         let m_fig_skin = module("figures with atlas", W_FIGURE_SKIN);
         let m_fig_surface = module("figures with surface maps", W_FIGURE_SKIN_SURFACE);
-        // `skin`: 0 plain, 1 with the atlas, 2 with the atlas and its surface atlas.
-        let figure = |alpha_pass: f64, write: bool, skin: u8| {
-            let constants = [("alphaPass", alpha_pass)];
-            let options = wgpu::PipelineCompilationOptions { constants: &constants, ..Default::default() };
-            let m_fig = match skin {
-                2 => &m_fig_surface,
-                1 => &m_fig_skin,
-                _ => &m_fig,
-            };
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(if alpha_pass > 1.5 { "figures see-through" } else { "figures" }),
-                layout: Some(match skin {
-                    2 => &pl_surface,
-                    1 => &pl_skin,
-                    _ => &pl,
-                }),
-                vertex: wgpu::VertexState {
-                    module: m_fig,
-                    entry_point: Some("vsFigure"),
-                    buffers: &[
-                        Some(wgpu::VertexBufferLayout { array_stride: MESH_STRIDE as u64 * 4, step_mode: wgpu::VertexStepMode::Vertex, attributes: &MESH_ATTRS }),
-                        Some(wgpu::VertexBufferLayout { array_stride: INSTANCE_STRIDE as u64 * 4, step_mode: wgpu::VertexStepMode::Instance, attributes: &INST_ATTRS }),
-                    ],
-                    compilation_options: options.clone(),
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: m_fig,
-                    entry_point: Some("fsFigure"),
-                    targets: &[Some(wgpu::ColorTargetState { format: SCENE_FORMAT, blend: Some(alpha_blend()), write_mask: wgpu::ColorWrites::ALL })],
-                    compilation_options: options,
-                }),
-                primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleList, ..Default::default() },
-                depth_stencil: depth(write),
-                multisample: Default::default(),
-                multiview_mask: None,
-                cache: None,
-            })
-        };
-        let solid = figure(1.0, true, 0);
-        let see = figure(2.0, false, 0);
-        let solid_skin = figure(1.0, true, 1);
-        let see_skin = figure(2.0, false, 1);
-        let solid_surface = figure(1.0, true, 2);
-        let see_surface = figure(2.0, false, 2);
+        let solid = figure_pipeline(device, &pl, &m_fig, false);
+        let see = figure_pipeline(device, &pl, &m_fig, true);
+        let solid_skin = figure_pipeline(device, &pl_skin, &m_fig_skin, false);
+        let see_skin = figure_pipeline(device, &pl_skin, &m_fig_skin, true);
+        let solid_surface = figure_pipeline(device, &pl_surface, &m_fig_surface, false);
+        let see_surface = figure_pipeline(device, &pl_surface, &m_fig_surface, true);
         // As the page's (`webgpu/figures.ts`): mip levels blended, the cells' gutters keep neighbours apart.
         let skin_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("figure atlas"),
@@ -445,7 +463,7 @@ impl Figures {
             cache: None,
         });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
-        Self { layout, solid, see, solid_skin, see_skin, solid_surface, see_surface, skin_layout, surface_layout, skin_sampler, skins: HashMap::new(), mesh_skin: HashMap::new(), skin_bytes: 0, cube, look, tri, tri_see, trail, overlay, glyph, glyph_layout, atlas: None, sampler, top_line, top_tri, under_tri, top_static: None, top_tris: None, ground_tris: None, positions: HashMap::new(), tris_want: None, ground_want: None, tris_made: None, ground_made: None, cube_vb, cube_ib, look_vb, meshes: HashMap::new(), ring, under_kept: Vec::new(), bytes: 0 }
+        Self { guns: Default::default(), guns_wanted: false, layout, solid, see, solid_skin, see_skin, solid_surface, see_surface, skin_layout, surface_layout, skin_sampler, skins: HashMap::new(), mesh_skin: HashMap::new(), skin_bytes: 0, cube, look, tri, tri_see, trail, overlay, glyph, glyph_layout, atlas: None, sampler, top_line, top_tri, under_tri, top_static: None, top_tris: None, ground_tris: None, positions: HashMap::new(), tris_want: None, ground_want: None, tris_made: None, ground_made: None, cube_vb, cube_ib, look_vb, meshes: HashMap::new(), ring, under_kept: Vec::new(), bytes: 0 }
     }
 
     fn ring_buffer(device: &wgpu::Device, size: u64) -> wgpu::Buffer {
@@ -601,6 +619,57 @@ impl Figures {
     /// surface atlas with it when that has come too. `cur` is what was set last (0 nothing, 1
     /// plain, 2 with an atlas, 3 with an atlas and its surface atlas).
     pub fn bind_mesh(&self, pass: &mut wgpu::RenderPass<'_>, mesh: u32, see: bool, group: &wgpu::BindGroup, cur: &mut u8, skin: u32) {
+        self.bind_mesh_guns(pass, mesh, see, group, cur, skin, None);
+    }
+
+    /// Makes the pipelines for figures whose turrets each turn by their own rows, off the render
+    /// thread, the first time it is called.
+    pub fn want_guns(&mut self, device: &wgpu::Device) {
+        if std::mem::replace(&mut self.guns_wanted, true) {
+            return;
+        }
+        let (device, out) = (device.clone(), self.guns.clone());
+        let (scene, skin, surface) = (self.layout.clone(), self.skin_layout.clone(), self.surface_layout.clone());
+        let made = std::thread::Builder::new().name("gun pipelines".into()).spawn(move || {
+            let none = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("no atlas"), entries: &[] });
+            let guns = gun_layout(&device);
+            let of = |k: usize, one: &wgpu::BindGroupLayout| {
+                let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("figures with guns"), bind_group_layouts: &[Some(&scene), Some(one), Some(&guns)], immediate_size: 0 });
+                let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("figures with guns"), source: wgpu::ShaderSource::Wgsl(W_FIGURE_GUNS[k].into()) });
+                [false, true].map(|see| figure_pipeline(&device, &layout, &module, see))
+            };
+            let pipes = [of(0, &none), of(1, &skin), of(2, &surface)];
+            let no_atlas = device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("no atlas"), layout: &none, entries: &[] });
+            let _ = out.set(GunPipes { pipes, no_atlas });
+        });
+        if let Err(e) = made {
+            eprintln!("viewport: gun pipelines: {e}");
+        }
+    }
+
+    /// Whether the pipelines `want_guns` asked for are made.
+    pub fn guns_ready(&self) -> bool {
+        self.guns.get().is_some()
+    }
+
+    /// `bind_mesh`, with every turret's rows (`gun_layout`) for a figure drawn with them.
+    #[allow(clippy::too_many_arguments)]
+    pub fn bind_mesh_guns(&self, pass: &mut wgpu::RenderPass<'_>, mesh: u32, see: bool, group: &wgpu::BindGroup, cur: &mut u8, skin: u32, guns: Option<&wgpu::BindGroup>) {
+        if let (Some(rows), Some(g)) = (guns, self.guns.get()) {
+            let (k, bind) = match self.skin_of(mesh, skin) {
+                Some(s) => self.surface_of(s).map_or((1, &s.group), |both| (2, both)),
+                None => (0, &g.no_atlas),
+            };
+            let want = 4 + k as u8;
+            if *cur != want {
+                pass.set_pipeline(&g.pipes[k][see as usize]);
+                pass.set_bind_group(0, group, &[]);
+                pass.set_bind_group(2, rows, &[]);
+                *cur = want;
+            }
+            pass.set_bind_group(1, bind, &[]);
+            return;
+        }
         match self.skin_of(mesh, skin) {
             Some(s) => {
                 let (want, bind) = match self.surface_of(s) {

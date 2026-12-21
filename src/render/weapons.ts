@@ -101,11 +101,11 @@ const MS = 1;
 const SMOKE: Rgb = [0.9, 0.9, 0.88];
 const TRACER: Rgb = [1.0, 0.82, 0.32];
 const TRACER_INFERRED: Rgb = [1.0, 0.86, 0.45];
-const FIRE: Rgb = [1.0, 0.55, 0.15];
-const FIRE_CORE: Rgb = [1.0, 0.9, 0.55];
-const DARK: Rgb = [0.18, 0.17, 0.16];
+export const FIRE: Rgb = [1.0, 0.55, 0.15];
+export const FIRE_CORE: Rgb = [1.0, 0.9, 0.55];
+export const DARK: Rgb = [0.18, 0.17, 0.16];
 
-interface Shot {
+export interface Shot {
   /** When it was fired. */
   t: number;
   row: number;
@@ -141,7 +141,7 @@ export function gunClassOf(word: string): GunClass {
 }
 
 /** How each class's rounds are drawn: colour, width (m), least pixels, alpha, and whether the arc behind it shows. */
-const GUN_LOOK: Record<GunClass, { col: Rgb; width: number; px: number; alpha: number; trail: boolean }> = {
+export const GUN_LOOK: Record<GunClass, { col: Rgb; width: number; px: number; alpha: number; trail: boolean }> = {
   main: { col: [1.0, 0.62, 0.18], width: 1.2, px: 4, alpha: 1, trail: true },
   secondary: { col: [1.0, 0.9, 0.6], width: 0.4, px: 2, alpha: 0.75, trail: false },
   aa: { col: [0.85, 0.9, 1.0], width: 0.2, px: 1.2, alpha: 0.45, trail: false },
@@ -151,7 +151,7 @@ const GUN_LOOK: Record<GunClass, { col: Rgb; width: number; px: number; alpha: n
 /** Gravity, m/s^2: a shell's arc from its flight time. */
 const G = 9.81;
 
-interface Burst {
+export interface Burst {
   t: number;
   /** A gun's muzzle flash rather than a burst. */
   flash?: boolean;
@@ -184,7 +184,7 @@ interface Launch {
   settled?: boolean;
 }
 
-interface WeaponEnd {
+export interface WeaponEnd {
   person: number;
   t: number;
   x: number;
@@ -203,6 +203,16 @@ interface Events {
 }
 
 const cache = new WeakMap<Dataset, Events>();
+
+/**
+ * Where a dataset's shots, bursts and weapon ends go one by one instead of into lists (`gpuTracks/events.ts`: an
+ * overlay of hundreds of matches has millions of them); its hits and releases are left out then.
+ */
+export interface EventSink {
+  shot(s: Shot): void;
+  burst(b: Burst): void;
+  end(w: WeaponEnd): void;
+}
 
 function category(d: Dataset, re: RegExp): { ids: Uint32Array; labels: string[] } | null {
   const a = d.attrs.find((c) => c.kind === 'category' && c.categories && re.test(c.name.trim()));
@@ -283,7 +293,7 @@ function eventsOf(d: Dataset, units: number, motion: MotionModel | null, kindOfR
   return r.value;
 }
 
-function* eventsSteps(d: Dataset, units: number, motion: MotionModel | null, kindOfRow: (row: number) => string | null): SliceJob<Events> {
+export function* eventsSteps(d: Dataset, units: number, motion: MotionModel | null, kindOfRow: (row: number) => string | null, sink: EventSink | null = null): SliceJob<Events> {
   const e = noEvents();
   const time = d.time;
   const ev = category(d, /^events?$/i);
@@ -309,7 +319,9 @@ function* eventsSteps(d: Dataset, units: number, motion: MotionModel | null, kin
     weaponTracks++;
     const r = lastRow[p];
     const big = /bomb/i.test(cls.cls) ? 14 : /torpedo/i.test(cls.cls) ? 10 : 6;
-    e.ends.push({ person: p, t: time[r], x: d.px[r], y: d.py[r], z: d.pz[r], r: big });
+    const end = { person: p, t: time[r], x: d.px[r], y: d.py[r], z: d.pz[r], r: big };
+    if (sink) sink.end(end);
+    else e.ends.push(end);
   }
   e.ends.sort((a, b) => a.t - b.t);
   if (!ev) return e;
@@ -333,8 +345,21 @@ function* eventsSteps(d: Dataset, units: number, motion: MotionModel | null, kin
   const valueCol = numeric(d, /^(value|speed)$/i);
   const other = category(d, /^(other|attacker|killer|victim|target)$/i);
   const weapon = category(d, /^(weapon|ammo|ammunition)$/i);
-  // What fired a shot, where the data says: a gun or weapon class, else the weapon or ammunition words.
-  const gunWord = category(d, /^(gun|gun.?class|weapon.?class|weapon.?type|battery|ammo.?type)$/i);
+  // What fired a shot, where the data says: a gun or weapon class, else the weapon, else the ammunition. World of
+  // Warships names the gun only in `weapon` (its `ammoType` is AP, HE): the first that says a class is taken.
+  const gunWords = [category(d, /^(gun|gun.?class|weapon.?class|weapon.?type|battery)$/i), weapon, category(d, /^ammo.?type$/i)];
+  const gunClass = (r: number): GunClass => {
+    for (const c of gunWords) {
+      const g = c ? gunClassOf(c.labels[c.ids[r]] ?? '') : '';
+      if (g) return g;
+    }
+    return '';
+  };
+  // Rows that say which gun fired, beside the shots themselves (World of Warships' `gunfire`): the flash at that gun's
+  // muzzle (`figures/mounts.ts`), not a round of their own.
+  const gunNo = numeric(d, /^gun.?id$/i);
+  const isGunfire = labels.map((l) => /^gunfire$/i.test(l));
+  const flashesOnly = !!gunNo && labels.some((l) => /^shots?$/i.test(l));
   // A mark left on the level (`markKind`): an impact row naming one is a mark, never a burst.
   const markKind = category(d, /^mark.?kind$/i);
   const markEmpty = markKind ? markKind.labels.map((l) => !l.trim()) : null;
@@ -351,6 +376,9 @@ function* eventsSteps(d: Dataset, units: number, motion: MotionModel | null, kin
     return footOf[p] === 1;
   };
 
+  // A shot's number within its own match: the matches of an overlay count theirs from the start again.
+  const shotKey = (r: number): number => (shotCol ? shotCol[r] + (d.sessionId ? d.sessionId[r] * 2 ** 32 : 0) : NaN);
+
   // Impacts by shot id, for where a shot ends.
   const impactAt = new Map<number, Vec3>();
   const impactTime = new Map<number, number>();
@@ -358,11 +386,12 @@ function* eventsSteps(d: Dataset, units: number, motion: MotionModel | null, kin
     if ((r & ROWS_MASK) === ROWS_MASK) yield;
     const id = ev.ids[r];
     if (isImpact[id]) {
-      if (shotCol && Number.isFinite(shotCol[r]) && !impactAt.has(shotCol[r])) {
-        impactAt.set(shotCol[r], [d.px[r], d.py[r], d.pz[r]]);
-        impactTime.set(shotCol[r], time[r]);
+      const key = shotKey(r);
+      if (Number.isFinite(key) && !impactAt.has(key)) {
+        impactAt.set(key, [d.px[r], d.py[r], d.pz[r]]);
+        impactTime.set(key, time[r]);
       }
-    } else if (shotCol && /^tracer$/i.test(labels[id]) && Number.isFinite(shotCol[r])) tracerIds.add(shotCol[r]);
+    } else if (shotCol && /^tracer$/i.test(labels[id]) && Number.isFinite(shotCol[r])) tracerIds.add(shotKey(r));
   }
 
   const who = (name: string, t: number): number => {
@@ -384,6 +413,8 @@ function* eventsSteps(d: Dataset, units: number, motion: MotionModel | null, kin
     return best;
   };
 
+  const addShot = (s: Shot) => void (sink ? sink.shot(s) : e.shots.push(s));
+  const addBurst = (b: Burst) => void (sink ? sink.burst(b) : e.bursts.push(b));
   // Torpedoes that are units of their own (`data/unitTracks.ts`) run as their figures: their launch rows draw no streak.
   const torpedoUnits = !!personUnitGroups(d)?.includes(1 + UNIT_GROUPS.indexOf('torpedo'));
   for (let r = 0; r < d.count; r++) {
@@ -392,7 +423,8 @@ function* eventsSteps(d: Dataset, units: number, motion: MotionModel | null, kin
     const t = time[r];
     if (isShot[id]) {
       if (torpedoUnits && TORPEDO_SHOT.test(labels[id])) continue;
-      const sid = shotCol ? shotCol[r] : NaN;
+      if (flashesOnly && isGunfire[id] && Number.isFinite(gunNo![r])) continue;
+      const sid = shotKey(r);
       // A WoT shot that has its tracer: the tracer is drawn.
       if (/^shot$/i.test(labels[id]) && Number.isFinite(sid) && tracerIds.has(sid)) continue;
       let end = Number.isFinite(sid) ? impactAt.get(sid) : undefined;
@@ -431,7 +463,7 @@ function* eventsSteps(d: Dataset, units: number, motion: MotionModel | null, kin
         const len = Math.hypot(w.x - o[0], w.y - o[1], w.z - o[2]);
         if (len > 1e-3) {
           const sp = 850 * units;
-          e.shots.push({ t: t - len / sp, row: r, o, dir: [(w.x - o[0]) / len, (w.y - o[1]) / len, (w.z - o[2]) / len], speed: sp, range: len, end: [w.x, w.y, w.z], person: pid[r] });
+          addShot({ t: t - len / sp, row: r, o, dir: [(w.x - o[0]) / len, (w.y - o[1]) / len, (w.z - o[2]) / len], speed: sp, range: len, end: [w.x, w.y, w.z], person: pid[r] });
           e.longestShot = Math.max(e.longestShot, len / sp);
           continue;
         }
@@ -440,8 +472,7 @@ function* eventsSteps(d: Dataset, units: number, motion: MotionModel | null, kin
       if (!range) range = (torpedo ? 3000 : person ? 60 : 1500) * units;
       // A person's gun is at the eye, not the feet.
       if (person) o[1] += 1.45 * units;
-      const word = (gunWord ? gunWord.labels[gunWord.ids[r]] : '') || (weapon ? weapon.labels[weapon.ids[r]] : '') || '';
-      const gun: GunClass = torpedo ? 'torpedo' : gunClassOf(word ?? '');
+      const gun: GunClass = torpedo ? 'torpedo' : gunClass(r);
       // Where its impact says when it landed: flown in that time, on the arc gravity gives a shell that long in
       // the air (a torpedo runs flat). A ship's salvo at 15 km is 10 s up, its arc some 120 m high.
       const flightSaid = flightCol ? flightCol[r] : NaN;
@@ -455,14 +486,15 @@ function* eventsSteps(d: Dataset, units: number, motion: MotionModel | null, kin
         sp = range / flight;
         if (!torpedo && flight > 1) arc = ((G * flight * flight) / 8) * units;
       }
-      e.shots.push({ t, row: r, o, dir, speed: sp, range, arc, gun });
+      addShot({ t, row: r, o, dir, speed: sp, range, arc, gun });
       e.longestShot = Math.max(e.longestShot, range / sp);
     } else if (isMuzzle[id]) {
-      e.bursts.push({ t, x: d.px[r], y: d.py[r], z: d.pz[r], r: 1.2, seconds: 0.15, flash: true });
+      addBurst({ t, x: d.px[r], y: d.py[r], z: d.pz[r], r: 1.2, seconds: 0.15, flash: true });
     } else if (isImpact[id]) {
       if (markKind && !markEmpty![markKind.ids[r]]) continue;
-      e.bursts.push({ t, x: d.px[r], y: d.py[r], z: d.pz[r], r: /flak/i.test(labels[id]) ? 6 : 3, seconds: 0.9 });
-    } else if (isHit[id] || isDeath[id] || (!hasDeath && isKill[id])) {
+      addBurst({ t, x: d.px[r], y: d.py[r], z: d.pz[r], r: /flak/i.test(labels[id]) ? 6 : 3, seconds: 0.9 });
+    } else if (sink) continue;
+    else if (isHit[id] || isDeath[id] || (!hasDeath && isKill[id])) {
       // At the victim, the attacker named; for a kill row at the killer, the other way round.
       const reversed = !hasDeath && isKill[id];
       const named = other ? who(other.labels[other.ids[r]] ?? '', t) : -1;
@@ -733,20 +765,11 @@ export class WeaponLayer {
     }
     const hit = this.dropPaths.get(k);
     if (hit !== undefined) return hit;
-    const to: Vec3 = [k.x, k.y, k.z];
     let from: Vec3 | null = null;
-    if (!k.air) {
-      // Rolled off a ship's stern: it sinks from where the data puts it to where it goes off.
-      from = to;
-      const sunk: Vec3 = [k.x, k.y - DEPTH_CHARGE_SINK * units, k.z];
-      const path = { from, to: sunk };
-      this.dropPaths.set(k, path);
-      return path;
-    }
     // The owner's squadron nearest the place it comes down, where it was when it let go.
     const m = view.motion;
     let best = Infinity;
-    for (const p of this.squadrons.get(k.owner) ?? []) {
+    for (const p of k.air ? (this.squadrons.get(k.owner) ?? []) : []) {
       if (!m || !m.at(p, k.t, -1, this.s)) continue;
       const dist = Math.hypot(this.s.x - k.x, this.s.z - k.z);
       if (dist < best) {
@@ -754,12 +777,7 @@ export class WeaponLayer {
         from = [this.s.x, this.s.y, this.s.z];
       }
     }
-    // None in sight: straight down from the squadrons' usual height, else from as high as it falls in its time.
-    if (!from || best > MAX_DROP_REACH * units) {
-      const h = Number.isFinite(this.airHeight) && this.airHeight > k.y ? this.airHeight - k.y : 0.5 * 9.81 * k.fall * k.fall * units;
-      from = [k.x, k.y + h, k.z];
-    }
-    const path = { from, to };
+    const path = dropEnds(k, from, this.airHeight, units);
     this.dropPaths.set(k, path);
     return path;
   }
@@ -1046,10 +1064,10 @@ export function ball(out: VertexBuffer, c: Vec3, r: number, col: Rgb, alpha: num
 }
 
 /** Seconds a drop's burst lasts; how deep a ship's depth charge sinks, metres; how far its aircraft may be, metres. */
-const DROP_BURST = 2.5;
+export const DROP_BURST = 2.5;
 const DEPTH_CHARGE_SINK = 20;
 const MAX_DROP_REACH = 4000;
-const WATER: Rgb = [0.85, 0.92, 1.0];
+export const WATER: Rgb = [0.85, 0.92, 1.0];
 
 /**
  * A drop's place a share `s` (0..1) of its fall along: a rocket flies straight, a bomb (and a depth charge, an
@@ -1061,8 +1079,21 @@ export function dropPoint(k: Pick<Drop, 'group' | 'air'>, from: Vec3, to: Vec3, 
   return [from[0] + (to[0] - from[0]) * q, from[1] + (to[1] - from[1]) * fall, from[2] + (to[2] - from[2]) * q];
 }
 
+/**
+ * Where a drop starts and ends: from `squadron`, where its owner's nearest squadron was as it let go (null: none
+ * known; one too far off is not taken), else straight down from the squadrons' usual height (`airHeight`, NaN:
+ * from as high as it falls in its time); a ship's depth charge sinks from where the data puts it.
+ */
+export function dropEnds(k: Drop, squadron: Vec3 | null, airHeight: number, units: number): { from: Vec3; to: Vec3 } {
+  const at: Vec3 = [k.x, k.y, k.z];
+  if (!k.air) return { from: at, to: [k.x, k.y - DEPTH_CHARGE_SINK * units, k.z] };
+  if (squadron && Math.hypot(squadron[0] - k.x, squadron[2] - k.z) <= MAX_DROP_REACH * units) return { from: squadron, to: at };
+  const h = Number.isFinite(airHeight) && airHeight > k.y ? airHeight - k.y : 0.5 * 9.81 * k.fall * k.fall * units;
+  return { from: [k.x, k.y + h, k.z], to: at };
+}
+
 /** Which way a drop points a share `s` along (its velocity's direction). */
-function dropDir(k: Pick<Drop, 'group' | 'air'>, from: Vec3, to: Vec3, s: number): Vec3 {
+export function dropDir(k: Pick<Drop, 'group' | 'air'>, from: Vec3, to: Vec3, s: number): Vec3 {
   const q = Math.min(1, Math.max(0, s));
   const dy = k.group === 'rocket' || !k.air ? to[1] - from[1] : 2 * q * (to[1] - from[1]);
   const v: Vec3 = [to[0] - from[0], dy, to[2] - from[2]];

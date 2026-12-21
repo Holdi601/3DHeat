@@ -203,11 +203,13 @@ fn mesh_slice() -> Vec<u8> {
 /// passes (place, marks, finish), bindings and indirect draws (meshes, trails, glyphs) are what is checked.
 fn tracks_messages() -> Vec<Vec<u8>> {
     let le = |w: &[u32]| w.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>();
-    // Tracks, keys, keys (2), attitudes, one death's mark and its colour.
-    let want = [64u32, 16, 16, 16, 16, 4];
+    // Tracks, keys, keys (2), attitudes, one death's mark and its colour, the turrets' rows (none
+    // for the track), one event.
+    let want = [64u32, 16, 16, 16, 16, 4, 8, 48];
     let mut begin = vec![0u32, 5, 1, 1, 4];
     begin.extend_from_slice(&want);
-    begin.push(7);
+    // The mesh, its turrets naming their guns.
+    begin.push(7 | 1 << 31);
     begin.extend_from_slice(&[0, 1, 1, 1]);
     begin.extend_from_slice(&[3, 0, 0, 0, 6, 0, 0, 0]);
     let mut out = vec![le(&begin)];
@@ -247,7 +249,7 @@ fn core_tracks(r: &mut Renderer) {
     for j in 0..6 {
         table[8 + j] = e.span[j].to_bits();
     }
-    let want = [64u32, 0, 0, 0, 16, 4];
+    let want = [64u32, 0, 0, 0, 16, 4, 0, 0];
     let mut begin = vec![3u32, 6, 1, 1, 4];
     begin.extend_from_slice(&want);
     begin.push(7);
@@ -285,6 +287,8 @@ fn tracks_frame() -> TracksFrame {
     uniform[34] = f(5.0);
     uniform[35] = f(9.0);
     uniform[36] = 1;
+    // One event under way.
+    uniform[49] = 1;
     TracksFrame { id: 5, uniform, vis: Some(vec![1, 0, 0, 0]), glyphs: Some(Glyphs { style: 0.0, mode: 2.0, ticks: 0.0, sides: vec![1.0; 64], instances: Vec::new() }) }
 }
 
@@ -402,7 +406,16 @@ fn draws_heat_offscreen() {
     heat_modes(&mut r, &view);
     let mut with_tracks = packet();
     with_tracks.tracks = Some(tracks_frame());
-    r.draw(&[with_tracks.clone(), with_tracks], &view, (SIDE, SIDE), false);
+    r.draw(&[with_tracks.clone(), with_tracks.clone()], &view, (SIDE, SIDE), false);
+    // The figures' pipelines with turrets' rows, made on a thread of their own, then drawn with.
+    for _ in 0..600 {
+        if r.figures.guns_ready() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(r.figures.guns_ready(), "the gun pipelines made");
+    r.draw(&[with_tracks], &view, (SIDE, SIDE), false);
     // The same drawn from the core's keys.
     core_tracks(&mut r);
     let mut with_core = packet();

@@ -3,8 +3,9 @@
  * torpedoes, and what is dropped): the squadron is drawn where its own track
  * puts it while its carrier stays on its own positions, the torpedo runs,
  * a bomb is drawn falling and nothing is left in the air after its burst,
- * and each kind's switch in the legend (`team.unitsHidden`) hides that kind
- * only. On both track paths (CPU figures, GPU tracks) and, with --webgpu, on
+ * the squadron is drawn as its planes (six, two of them shot down later),
+ * a shell flies to its aim point and is gone after, and each kind's switch
+ * in the legend (`team.unitsHidden`) hides that kind only. On both track paths (CPU figures, GPU tracks) and, with --webgpu, on
  * both backends.
  *
  * Synthetic data only, shaped as the converter writes it once loaded (each
@@ -100,7 +101,7 @@ async function open(backend, query) {
 async function load(page) {
   return page.evaluate(() => {
     const rows = [];
-    const add = (r) => rows.push({ unit: '', unitKind: '', unitType: '', vehicle: '', how: '', value: NaN, calibre: NaN, ammoType: '', reason: '', weapon: '', seconds: NaN, ...r });
+    const add = (r) => rows.push({ unit: '', unitKind: '', unitType: '', vehicle: '', how: '', value: NaN, calibre: NaN, ammoType: '', reason: '', weapon: '', seconds: NaN, toX: NaN, toY: NaN, toZ: NaN, ...r });
     // At the converter's 15 m a unit: the carrier steams east at 7.5 m/s, the destroyer 2.2 km off.
     for (let t = 0; t <= 60; t += 0.5) {
       add({ p: 0, t, ev: 'position', x: 0.5 * t, y: 0, z: 0, type: 'aircraft carrier', vehicle: 'PASA104-Langley' });
@@ -111,6 +112,7 @@ async function load(page) {
     const air = (t) => ({ x: 10 + 8 * (t - 10), y: Math.min(27, 3 * (t - 10)) + 2, z: 0 });
     add({ ...sq, t: 10, ev: 'unit_start', ...air(10), how: 'flight', value: 6 });
     for (let i = 0, t = 10; t <= 30; t += i++ % 2 ? 0.2 : 0.3) add({ ...sq, t, ev: 'unit', ...air(t), how: 'flight' });
+    add({ ...sq, t: 24, ev: 'plane_lost', ...air(24), value: 5 });
     add({ ...sq, t: 30, ev: 'unit_end', ...air(30), reason: 'removed' });
     // The destroyer's torpedo: 12 s to 22 s, 30 m/s south.
     const tp = { p: 3, unit: 'torpedo:1:1', unitKind: 'torpedo', calibre: 533, type: 'destroyer', vehicle: 'PASD005-Farragut' };
@@ -118,6 +120,8 @@ async function load(page) {
     add({ ...tp, t: 22, ev: 'unit_end', x: 120, y: -0.1, z: 55, reason: 'hit' });
     // A bomb let go at 20 s (the squadron at 90, 29, 0), down 3 s later at (93, 0, 4).
     add({ p: 0, t: 20, ev: 'drop', x: 93, y: 0, z: 4, ammoType: 'bomb', reason: 'bomb', weapon: 'aircraft', seconds: 3, type: 'aircraft carrier' });
+    // A main gun's shell from the destroyer at 35 s, 1.5 km west: 1.76 s in the air at 850 m/s.
+    add({ p: 1, t: 35, ev: 'shot', x: 120, y: 0.5, z: 80, weapon: 'main_gun', ammoType: 'AP', value: 850, toX: 20, toY: 0, toZ: 80, type: 'destroyer' });
     rows.sort((a, b) => a.t - b.t);
     const n = rows.length;
     const cat = (name, key) => {
@@ -141,6 +145,7 @@ async function load(page) {
         cat('event', 'ev'), cat('type', 'type'), cat('vehicle', 'vehicle'), cat('unit', 'unit'), cat('unitKind', 'unitKind'), cat('unitType', 'unitType'),
         cat('how', 'how'), cat('ammoType', 'ammoType'), cat('reason', 'reason'), cat('weapon', 'weapon'),
         num('value', 'value'), num('calibre', 'calibre'), num('seconds', 'seconds'),
+        num('toX', 'toX'), num('toY', 'toY'), num('toZ', 'toZ'),
       ],
       warnings: [],
       bounds: { minX: -5, minY: -1, minZ: -5, maxX: 260, maxY: 30, maxZ: 85 },
@@ -148,7 +153,8 @@ async function load(page) {
     });
     s.setMode('team');
     s.patchTimeline({ mode: 'play', window: 'cumulative', playing: false, speed: 1 });
-    s.patchTeam({ trailSeconds: 0, figureScale: 1, figurePixels: 0, showLookDirection: false, weapons: true, unitsHidden: [] });
+    // Every figure in its full build: software rendering is slow enough that the detail would follow the frame time.
+    s.patchTeam({ trailSeconds: 0, figureScale: 1, figurePixels: 0, showLookDirection: false, weapons: true, unitsHidden: [], modelDetail: 'high' });
     if (globalThis.__3dheat.useStore.getState().showGrid) s.toggle('showGrid');
     globalThis.__3dheat_replay.getState().setDropLines?.(false);
   });
@@ -244,8 +250,33 @@ for (const backend of backends) {
       }
       const f = diffNear(falling, fallingOff, 40);
       const l = diffNear(later, laterOff, 80);
-      // Drops are drawn by the weapons layer, which the GPU-tracks path does not run (as with every shot).
-      report(`${name}, bomb falls and is gone after`, path === 'gpu' ? null : f[0] > 3 && l[0] + l[1] === 0, `bomb pixels while falling ${f[0]}, left after its burst ${l[0] + l[1]}`);
+      report(`${name}, bomb falls and is gone after`, f[0] > 3 && l[0] + l[1] === 0, `bomb pixels while falling ${f[0]}, left after its burst ${l[0] + l[1]}`);
+      // The squadron's first two wingmen, beside and behind the leader (`figures/formation.ts`), at 17 s and once five are shot down.
+      const wings = async (t) => {
+        const x = 10 + 8 * (t - 10);
+        const y = Math.min(27, 3 * (t - 10)) + 2;
+        const eye = [x - 1, y + 5, 0.01];
+        const p = [[x, y, 0], [x - 0.85, y - 0.2, 1.15], [x - 0.85, y - 0.2, -1.15]];
+        await frame(page, t, eye, [x, y, 0], [], p);
+        await page.waitForTimeout(500);
+        const on = await frame(page, t, eye, [x, y, 0], [], p);
+        if (opt('shot')) await page.screenshot({ path: `${opt('shot')}/units-${backend}-${path}-planes-${t}.png` });
+        const off = await frame(page, t, eye, [x, y, 0], ['dive_bomber'], p);
+        return on && off ? diffNear(on, off, 45) : [-1, -1, -1];
+      };
+      const six = await wings(17);
+      const one = await wings(26);
+      report(`${name}, squadron flies as its planes`, six.every((v) => v > 20) && one[0] > 20 && one[1] <= NOISE && one[2] <= NOISE, `pixels at the leader and two wingmen ${six.join(' ')}, with five shot down ${one.join(' ')}`);
+      // The shell half way at 35.88 s, and nothing there after it landed.
+      const spt = [[70, 0.5, 80]];
+      const seye = [70, 8, 95];
+      await frame(page, 35.88, seye, spt[0], [], spt);
+      const shell = await frame(page, 35.88, seye, spt[0], [], spt);
+      if (opt('shot')) await page.screenshot({ path: `${opt('shot')}/units-${backend}-${path}-shell.png` });
+      const before = await frame(page, 34, seye, spt[0], [], spt);
+      const after = await frame(page, 40, seye, spt[0], [], spt);
+      const sh = shell && before && after ? [diffNear(shell, before, 60)[0], diffNear(after, before, 60)[0]] : [-1, -1];
+      report(`${name}, shell flies to its aim point`, sh[0] > 8 && sh[1] === 0, `pixels half way ${sh[0]}, after it landed ${sh[1]}`);
     } finally {
       await browser.close();
     }

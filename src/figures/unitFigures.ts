@@ -48,7 +48,8 @@ const ROLE_OF_TYPE: Record<string, Role> = { fighter: 'F', dive_bomber: 'D', tor
 /** The figure of a plane by its type and name; null when none fits (an airship). */
 export function planeFigure(type: string, name: string): string | null {
   const ty = type.trim().toLowerCase();
-  if (ty === 'airship') return null;
+  // The airship escorted in Airship Escort: a rigid one.
+  if (ty === 'airship') return CATALOG['zeppelin'] ? 'zeppelin' : null;
   const m = WOWS_PLANE.exec(name.trim());
   const role: Role = ROLE_OF_TYPE[ty] ?? (m && 'FDBLS'.includes(m[2].toUpperCase()) ? (m[2].toUpperCase() as Role) : 'F');
   // Scouts are float planes whatever their navy.

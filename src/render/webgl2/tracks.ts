@@ -4,14 +4,16 @@
  * every unit at the playhead (`gpuTracks/glsl.ts`) into an instance buffer,
  * which one instanced draw shows as darts; the few units big enough to be
  * figures are placed on the CPU (`gpuTracks/near.ts`) and drawn as figure
- * batches; then the weapons' streaks and the death markers, each one
- * instanced draw. The CPU does nothing per unit beyond a box test.
+ * batches; then the weapons' streaks, the shots with their flashes and
+ * impacts (`gpuTracks/events.ts`) and the death markers, each one instanced
+ * draw. The CPU does nothing per unit beyond a box test.
  */
 
 import { INSTANCE_STRIDE, MESH_STRIDE, type FigureBatch } from '../../figures/instances';
 import { figureGlslVs } from '../figureShaders';
 import { EVAL_GLSL_FS, EVAL_GLSL_VS, MARK_GLSL_VS, STREAK_GLSL_VS, TRAIL_GLSL_VS, TRAIL_SEGMENTS_GL } from '../gpuTracks/glsl';
 import { nearFigures } from '../gpuTracks/near';
+import { EVENT_F32, EVENT_GLSL_FS, EVENT_GLSL_VS, EVENT_VERTS, eventRange } from '../gpuTracks/events';
 import { sameKeys, type GpuTrackStore } from '../gpuTracks/store';
 import type { GpuTracksParams, SymbolParams } from '../types';
 import type { GlSymbols } from './symbols';
@@ -41,6 +43,9 @@ interface Uploaded {
   streakVao: WebGLVertexArrayObject;
   marks: WebGLBuffer | null;
   markVao: WebGLVertexArrayObject | null;
+  /** The shots, flashes and impacts, in time order. */
+  events: WebGLBuffer | null;
+  eventVao: WebGLVertexArrayObject | null;
   bytes: number;
 }
 
@@ -55,6 +60,9 @@ export class GlTracks {
   private readonly markU: UniformCache;
   private readonly trailProg: WebGLProgram;
   private readonly trailU: UniformCache;
+  /** Made when a store first has events. */
+  private eventProg: WebGLProgram | null = null;
+  private eventU: UniformCache | null = null;
   private readonly emptyVao: WebGLVertexArrayObject;
   private readonly tf: WebGLTransformFeedback;
   private up: Uploaded | null = null;
@@ -187,10 +195,27 @@ export class GlTracks {
       gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, true, 20, 16);
       gl.vertexAttribDivisor(1, 1);
     }
+    let events: WebGLBuffer | null = null;
+    let eventVao: WebGLVertexArrayObject | null = null;
+    if (s.events) {
+      events = gl.createBuffer()!;
+      eventVao = gl.createVertexArray()!;
+      gl.bindVertexArray(eventVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, events);
+      gl.bufferData(gl.ARRAY_BUFFER, s.events.data, gl.STATIC_DRAW);
+      for (let k = 0; k < 3; k++) {
+        gl.enableVertexAttribArray(k);
+        gl.vertexAttribDivisor(k, 1);
+      }
+      if (!this.eventProg) {
+        this.eventProg = compileProgram(gl, EVENT_GLSL_VS, EVENT_GLSL_FS, 'track events');
+        this.eventU = new UniformCache(gl, this.eventProg);
+      }
+    }
     gl.bindVertexArray(null);
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
-    const bytes = s.trackData.byteLength + s.keysA.byteLength + s.keysB.byteLength + s.tracks * INSTANCE_STRIDE * 4 + (mk?.count ?? 0) * 20;
-    return { store: s, width, tracks, keysA, keysB, vis, visSent: undefined, instances, dartBuf, dartVao, streakVao, marks, markVao, bytes };
+    const bytes = (s.events?.data.byteLength ?? 0) + s.trackData.byteLength + s.keysA.byteLength + s.keysB.byteLength + s.tracks * INSTANCE_STRIDE * 4 + (mk?.count ?? 0) * 20;
+    return { store: s, width, tracks, keysA, keysB, vis, visSent: undefined, instances, dartBuf, dartVao, streakVao, marks, markVao, events, eventVao, bytes };
   }
 
   private release(): void {
@@ -198,8 +223,8 @@ export class GlTracks {
     if (!u) return;
     const gl = this.gl;
     for (const t of [u.tracks, u.keysA, u.keysB, u.vis]) gl.deleteTexture(t);
-    for (const b of [u.instances, u.dartBuf, u.marks]) if (b) gl.deleteBuffer(b);
-    for (const v of [u.dartVao, u.streakVao, u.markVao]) if (v) gl.deleteVertexArray(v);
+    for (const b of [u.instances, u.dartBuf, u.marks, u.events]) if (b) gl.deleteBuffer(b);
+    for (const v of [u.dartVao, u.streakVao, u.markVao, u.eventVao]) if (v) gl.deleteVertexArray(v);
     this.up = null;
     this.bytes = 0;
   }
@@ -321,6 +346,22 @@ export class GlTracks {
       gl.bindVertexArray(up.streakVao);
       gl.drawArraysInstanced(gl.LINES, 0, (TRAIL_SEGMENTS_GL + 1) * 2, s.tracks);
     }
+    // Shots, flashes and impacts under way: the stretch of the buffer that may be (no first instance in WebGL2: the
+    // attributes start there instead).
+    const [first, count] = weapons > 0 ? eventRange(s.events, p.t) : [0, 0];
+    if (up.events && this.eventProg && count > 0) {
+      const E = this.eventU!;
+      gl.useProgram(this.eventProg);
+      E.mat4('uViewProj', viewProj);
+      gl.uniform4f(E.loc('uCam'), camera[0], camera[1], camera[2], p.t);
+      gl.uniform4f(E.loc('uPx'), p.focalPx, p.orthoPx, 0, 0);
+      gl.uniform4f(E.loc('uLod'), s.units, p.scale, 0, 0);
+      gl.bindVertexArray(up.eventVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, up.events);
+      for (let k = 0; k < 3; k++) gl.vertexAttribPointer(k, 4, gl.FLOAT, false, EVENT_F32 * 4, (first * EVENT_F32 + k * 4) * 4);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, EVENT_VERTS, count);
+      gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    }
     const markSeconds = p.markerSeconds ?? 0;
     if (up.markVao && markSeconds > 0 && s.markers) {
       gl.useProgram(this.markProg);
@@ -357,6 +398,7 @@ export class GlTracks {
     this.release();
     const gl = this.gl;
     for (const p of [this.evalProg, this.dartProg, this.streakProg, this.markProg, this.trailProg]) gl.deleteProgram(p);
+    if (this.eventProg) gl.deleteProgram(this.eventProg);
     gl.deleteVertexArray(this.emptyVao);
     gl.deleteTransformFeedback(this.tf);
   }

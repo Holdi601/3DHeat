@@ -228,6 +228,9 @@ describe('a ship\'s squadrons and torpedoes as units of their own', () => {
     expect(CATALOG[fr.kindOf(d, firstRow(d, 0)) ?? '']?.domain ?? 'sea').not.toBe('air');
     // Every plane figure named is one the catalogue has, for every navy and role.
     for (const nation of 'AJGBURIFHWZVS') for (const role of 'FDBLS') expect(CATALOG[planeFigure('', `P${nation}A${role}101_X`) ?? '']).toBeTruthy();
+    // Airship Escort's airship is one, not a plane (none fits it otherwise).
+    expect(planeFigure('airship', '')).toBe('zeppelin');
+    expect(len('zeppelin')).toBeGreaterThan(60);
     for (const c of [450, 457, 533, 550, 569, 600, 610, NaN]) expect(CATALOG[torpedoFigure(c)]).toBeTruthy();
   });
 
@@ -251,6 +254,21 @@ describe('a ship\'s squadrons and torpedoes as units of their own', () => {
     expect(planesAt(d, 0, 21)).toBeNull();
   });
 
+  it('draws a squadron as its planes, as many as are up, each in its place about the leader', () => {
+    const d = dataset();
+    const row = firstRow(d, person(d, 'Carrier · dive bomber 1'));
+    const fr = new FigureReplay();
+    const drawn = (time: number) => {
+      fr.build(d, Float32Array.from([60, 20, 0, 1, 1, 1, 0, 0, 1, 1, 1, 1]), 1, Int32Array.of(row), { scale: 1 / 15, unknown: 'box', time });
+      const at: string[] = [];
+      for (const b of fr.batches.list) for (let i = 0; i < b.count; i++) at.push(`${b.data[i * 16].toFixed(3)} ${b.data[i * 16 + 2].toFixed(3)}`);
+      return at;
+    };
+    expect(new Set(drawn(15)).size).toBe(6);
+    expect(drawn(15).length).toBe(6);
+    expect(drawn(21).length).toBe(4);
+  });
+
   it('lists each kind for the legend, counts those out, and its switch hides only that kind (CPU and GPU)', () => {
     const d = dataset();
     expect(unitGroupsPresent(d, ['bomb'])).toEqual(['dive_bomber', 'torpedo', 'bomb']);
@@ -262,6 +280,9 @@ describe('a ship\'s squadrons and torpedoes as units of their own', () => {
     const s = gpuTrackStore(d, { maxKeys: 1e9 })!;
     const bits = trackVisibility(s, d, {}, [], ['dive_bomber']);
     for (let i = 0; i < s.tracks; i++) expect(isShown(bits, i), `track of ${d.personLabels[s.personOf[i]]}`).toBe(s.personOf[i] !== person(d, 'Carrier · dive bomber 1'));
+    // A bomb by its own switch, not its dropper's.
+    const bombs = trackVisibility(s, d, {}, [], ['bomb']);
+    expect(Array.from({ length: s.tracks }, (_, i) => i).filter((i) => !isShown(bombs, i))).toEqual([s.tracks - 1]);
   });
 
   it('drops a bomb from its squadron to where it comes down, and it is gone after', () => {

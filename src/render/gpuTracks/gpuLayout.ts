@@ -3,17 +3,18 @@
  * for every backend that places them (the WebGPU renderer's `webgpu/tracks.ts`
  * and the native viewport's `native/nativeTracks.ts`): the per-mesh runs of
  * instances with their indirect draw arguments, and the place shader's
- * 192-byte uniform (`U` in `shader.ts`), lane for lane.
+ * uniform (`U` in `shader.ts`), lane for lane.
  */
 
 import { DART_MESHES } from '../symbols/darts';
 import { TRAIL_SEGMENTS_GL } from './glsl';
 import { visWords } from './visibility';
+import { eventRange } from './events';
 import type { GpuTrackStore } from './store';
 import type { GpuTracksParams } from '../types';
 
 /** Uniform bytes (`U` in `PLACE_WGSL`). */
-export const TRACKS_UNIFORM_BYTES = 192;
+export const TRACKS_UNIFORM_BYTES = 208;
 /** Trail vertices the tracks' trail buffer holds, 32 bytes each (128 MB): the web's and the viewport's (`TRACKS_TRAIL_ROOM`). */
 export const TRAIL_ROOM = 4_000_000;
 /** Most trail segments a unit: the same on WebGL2 (`glsl.ts`). */
@@ -77,8 +78,8 @@ export interface TracksUniformRoom {
 
 /**
  * The place shader's uniform for a frame into `u` (`TRACKS_UNIFORM_BYTES`), as both backends
- * write it. Returns the marks' seconds (0: the marks pass does not run) and whether anything
- * draws trail lines.
+ * write it. Returns the marks' seconds (0: the marks pass does not run), whether anything
+ * draws trail lines, and the stretch of events to draw.
  */
 export function writeTracksUniform(
   u: ArrayBuffer,
@@ -86,7 +87,7 @@ export function writeTracksUniform(
   viewProj: ArrayLike<number>,
   camera: ArrayLike<number>,
   room: TracksUniformRoom,
-): { markSeconds: number; trailsOn: boolean } {
+): { markSeconds: number; trailsOn: boolean; events: [first: number, count: number] } {
   const s = f.store;
   const fl = new Float32Array(u, 0, TRACKS_UNIFORM_BYTES / 4);
   const ui = new Uint32Array(u, 0, TRACKS_UNIFORM_BYTES / 4);
@@ -129,5 +130,9 @@ export function writeTracksUniform(
   fl[45] = f.symbolThreshold ?? 36;
   fl[46] = f.symbolPx ?? 28;
   fl[47] = f.weaponDrops ? 1 : 0;
-  return { markSeconds, trailsOn: f.trailSeconds > 0 || weapons > 0 || markSeconds > 0 || drop !== null };
+  // Which of the store's events may be under way now (`events.ts`): the first and how many; none while weapons are hidden.
+  const [first, count] = weapons > 0 ? eventRange(s.events, f.t) : [0, 0];
+  ui[48] = first;
+  ui[49] = count;
+  return { markSeconds, trailsOn: f.trailSeconds > 0 || weapons > 0 || markSeconds > 0 || drop !== null, events: [first, count] };
 }

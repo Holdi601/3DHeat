@@ -37,9 +37,15 @@ const W_PLACE: &str = include_str!("../wgsl/tracks_place.wgsl");
 const W_FINISH: &str = include_str!("../wgsl/tracks_finish.wgsl");
 const W_MARKS: &str = include_str!("../wgsl/tracks_marks.wgsl");
 const W_TRAIL: &str = include_str!("../wgsl/tracks_trail.wgsl");
+const W_EVENTS: &str = include_str!("../wgsl/tracks_events.wgsl");
 /// The arrays the page sends: tracks (+ aim keys), keys, keys past the first buffer, attitudes,
-/// the deaths' marks (x, y, z, time) and their colours.
-const ARRAYS: usize = 6;
+/// the deaths' marks (x, y, z, time) and their colours, every turret's rows (`guns.ts`), and the
+/// shots, flashes and bursts in time order (`events.ts`).
+const ARRAYS: usize = 8;
+const GUNS: usize = 6;
+const EVENTS: usize = 7;
+/// In a mesh's id in the begin message: its turrets name their guns.
+const MESH_GUNS: u32 = 1 << 31;
 
 /// Message kinds (`nativeTracks.ts`).
 const BEGIN: u32 = 0;
@@ -53,9 +59,12 @@ const KEYS_PER_BUFFER: u64 = (1 << 28) - (1 << 16);
 struct Store {
     id: u32,
     tracks: u32,
+    /// The meshes' ids, `MESH_GUNS` set on those whose turrets name their guns.
     meshes: Vec<u32>,
     run_first: Vec<u32>,
     run_room: Vec<u32>,
+    /// Every turret's rows with the tracks' uniform, for the figures' gun pipelines; none without rows.
+    gun_group: Option<wgpu::BindGroup>,
     /// Where the glyphs' run starts in the instances (after the meshes' runs, `gpuLayout.ts`).
     glyph_first: u32,
     /// The `ARRAYS`; the bytes each will hold and has.
@@ -88,6 +97,11 @@ pub struct Tracks {
     finish: wgpu::ComputePipeline,
     marks: wgpu::ComputePipeline,
     trail_pipeline: wgpu::RenderPipeline,
+    event_pipeline: wgpu::RenderPipeline,
+    event_group: wgpu::BindGroup,
+    /// This frame's events under way: the first and how many.
+    events: (u32, u32),
+    gun_layout: wgpu::BindGroupLayout,
     uniform: wgpu::Buffer,
     mesh_count: wgpu::Buffer,
     store: Option<Store>,
@@ -194,7 +208,33 @@ impl Tracks {
         let buf = |label: &str, size: u64, usage: wgpu::BufferUsages| device.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size, usage, mapped_at_creation: false });
         let uniform = buf("tracks uniforms", TRACKS_UNIFORM_BYTES as u64, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
         let mesh_count = buf("tracks mesh count", 16, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
-        Self { place, finish, marks, trail_pipeline, uniform, mesh_count, store: None, held: None, from_held: false, core: None, placed: false, trails_on: false }
+        // The shots, flashes and bursts: an instance each, triangles blended as the trails are (`GpuTracks.create`).
+        let em = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("tracks events"), source: wgpu::ShaderSource::Wgsl(W_EVENTS.into()) });
+        let event_attrs = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4];
+        let event_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("tracks events"),
+            layout: None,
+            vertex: wgpu::VertexState {
+                module: &em,
+                entry_point: Some("vsEvent"),
+                compilation_options: Default::default(),
+                buffers: &[Some(wgpu::VertexBufferLayout { array_stride: TRACKS_EVENT_F32 as u64 * 4, step_mode: wgpu::VertexStepMode::Instance, attributes: &event_attrs })],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &em,
+                entry_point: Some("fsEvent"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState { format: crate::renderer::SCENE_FORMAT, blend: Some(crate::figures::alpha_blend()), write_mask: wgpu::ColorWrites::ALL })],
+            }),
+            primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleList, ..Default::default() },
+            depth_stencil: crate::figures::depth(false),
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+        let event_group = device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("tracks events"), layout: &event_pipeline.get_bind_group_layout(0), entries: &[e(0, &uniform)] });
+        let gun_layout = crate::figures::gun_layout(device);
+        Self { place, finish, marks, trail_pipeline, event_pipeline, event_group, events: (0, 0), gun_layout, uniform, mesh_count, store: None, held: None, from_held: false, core: None, placed: false, trails_on: false }
     }
 
     /// GPU bytes the stores hold (the held one too).
@@ -304,11 +344,11 @@ impl Tracks {
         let buf = |label: &str, size: u64, usage: wgpu::BufferUsages| {
             device.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: size.max(16).next_multiple_of(4), usage, mapped_at_creation: false })
         };
-        let labels = ["tracks", "track keys", "track keys (2)", "track attitudes", "track marks", "track mark colours"];
+        let labels = ["tracks", "track keys", "track keys (2)", "track attitudes", "track marks", "track mark colours", "track guns", "track events"];
         let mut want = want;
         let mut got = [0u64; ARRAYS];
         let bufs: Vec<wgpu::Buffer> = match core {
-            None => labels.iter().zip(want).map(|(l, n)| buf(l, n, s | dst)).collect(),
+            None => labels.iter().zip(want).enumerate().map(|(i, (l, n))| buf(l, n, if i == EVENTS { wgpu::BufferUsages::VERTEX } else { s } | dst)).collect(),
             Some(k) => {
                 // The page sends the table only; the core's chunk spans after it, its keys and
                 // attitudes whole, written now into buffers mapped at creation.
@@ -342,7 +382,7 @@ impl Tracks {
                         }
                         v.push(b);
                     } else {
-                        v.push(buf(l, want[i], s | dst));
+                        v.push(buf(l, want[i], if i == EVENTS { wgpu::BufferUsages::VERTEX } else { s } | dst));
                     }
                 }
                 v
@@ -394,8 +434,9 @@ impl Tracks {
             });
             (g, mark_count)
         });
+        let gun_group = (want[GUNS] > 0).then(|| device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("track guns"), layout: &self.gun_layout, entries: &[e(0, &self.uniform), e(1, &bufs[GUNS])] }));
         let bytes = bufs.iter().map(|b| b.size()).sum::<u64>() + runs_buf.size() + counts.size() + 2 * args_bytes + instances.size() + vis.size() + trail.size();
-        Store { id, tracks, meshes, run_first, run_room, glyph_first: runs[m * 2], bufs, want, got, counts, args: args_buf, args_init, args_bytes, instances, vis, trail, trail_args, place_group, finish_group, marks, bytes }
+        Store { id, tracks, meshes, run_first, run_room, gun_group, glyph_first: runs[m * 2], bufs, want, got, counts, args: args_buf, args_init, args_bytes, instances, vis, trail, trail_args, place_group, finish_group, marks, bytes }
     }
 
     /// A packet's visibility bits, sent only when they change: taken from every packet, the ones
@@ -437,6 +478,7 @@ impl Tracks {
             pass.set_bind_group(0, g, &[]);
             dispatch(&mut pass, *n);
         }
+        self.events = if s.want[EVENTS] > 0 { (f.uniform[48], f.uniform[49]) } else { (0, 0) };
         self.trails_on = lane(32) > 0.0 || lane(33) > 0.0 || mark_seconds > 0.0 || f.uniform[38] & 1 != 0;
         pass.set_pipeline(&self.finish);
         pass.set_bind_group(0, &s.finish_group, &[]);
@@ -455,11 +497,12 @@ impl Tracks {
             if s.run_room[i] == 0 {
                 continue;
             }
+            let (id, guns) = (id & !MESH_GUNS, s.gun_group.as_ref().filter(|_| id & MESH_GUNS != 0));
             let Some((mesh, has_see)) = figures.mesh_whole(id) else { continue };
             if see && !has_see {
                 continue;
             }
-            figures.bind_mesh(pass, id, see, group, &mut cur, 0);
+            figures.bind_mesh_guns(pass, id, see, group, &mut cur, 0, guns);
             pass.set_vertex_buffer(0, mesh.slice(..));
             pass.set_vertex_buffer(1, s.instances.slice(s.run_first[i] as u64 * INSTANCE_STRIDE as u64 * 4..));
             pass.draw_indirect(&s.args, i as u64 * 16);
@@ -479,6 +522,26 @@ impl Tracks {
         pass.set_bind_group(0, &g, &[]);
         pass.set_vertex_buffer(0, s.trail.slice(..));
         pass.draw_indirect(&s.trail_args, 0);
+    }
+
+    /// Whether the store drawn has turrets with rows of their own (`Figures::want_guns`).
+    pub fn has_guns(&self) -> bool {
+        self.store.as_ref().is_some_and(|s| s.gun_group.is_some())
+    }
+
+    /// The shots, flashes and bursts under way (`drawEvents`), inside the scene pass after the trails: one instanced draw.
+    pub fn draw_events(&self, pass: &mut wgpu::RenderPass<'_>) {
+        let Some(s) = self.active().filter(|_| self.placed && self.events.1 > 0) else { return };
+        // Never past what is there, whatever the packet says.
+        let have = (s.want[EVENTS] / (TRACKS_EVENT_F32 as u64 * 4)) as u32;
+        let (first, last) = (self.events.0.min(have), self.events.0.saturating_add(self.events.1).min(have));
+        if first >= last {
+            return;
+        }
+        pass.set_pipeline(&self.event_pipeline);
+        pass.set_bind_group(0, &self.event_group, &[]);
+        pass.set_vertex_buffer(0, s.bufs[EVENTS].slice(..));
+        pass.draw(0..TRACKS_EVENT_VERTS, first..last);
     }
 
     /// The far-off glyphs' run (symbols, weapons, decoys), over everything in the scene: one

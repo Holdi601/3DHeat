@@ -32,7 +32,7 @@ import type { SkinRef } from './skinLayout';
 import { TINT_TEAM, tintOf, washed } from './tint';
 import { personArticulate, personTint, PERSON_KIND, rigMesh } from './personRig';
 import { wreckShade } from './wreck';
-import { partOfJoints, turretParts } from './mounts';
+import { mountKeys, partOfJoints, turretParts } from './mounts';
 
 export const MESH_STRIDE = 24;
 export const INSTANCE_STRIDE = 16;
@@ -73,7 +73,15 @@ export interface FigureMesh {
    * turret yaw and gun elevation (`InstanceBatches.add` with `part`). Absent: one part.
    */
   readonly parts?: Uint32Array;
+  /**
+   * Its turrets' vertices name their gun (`GUN_AT`): placed by the GPU (`render/gpuTracks/`), each turns by its own
+   * rows (`mounts.ts`) in one draw of the whole mesh.
+   */
+  readonly guns?: boolean;
 }
+
+/** Where a turret's vertex keeps the gun it is: minus one minus its key (`mountKeys` in mounts.ts); 0: none. Darts have their shape there (over 0), persons their leg (`personRig.ts`). */
+export const GUN_AT = 21;
 
 /** Where a mesh vertex keeps its packed place in its mesh's atlas (`skinLayout.ts` `packSkinUv`; 0: none), the last float. */
 export const SKIN_AT = 23;
@@ -108,6 +116,9 @@ export function meshOf(t: Template): FigureMesh {
   const split = turretParts(joints).length >= 2;
   const jointPart = split ? partOfJoints(joints) : null;
   const vpart = split ? new Uint16Array(count) : null;
+  // Which gun each turret is, on its vertices (`GUN_AT`).
+  const keys = joints.length && !t.rig ? mountKeys(t) : null;
+  const gunPart = keys?.some((k) => k >= 0) ? partOfJoints(joints) : null;
   let o = 0;
   for (const [d, n, jn, tint, x] of parts) {
     for (let i = 0, j = 0, v = 0; i < d.length; i += 7, j += 4, v++) {
@@ -128,6 +139,7 @@ export function meshOf(t: Template): FigureMesh {
       if (jt) writeJoint(data, o + 12, jt, jt.parent >= 0 ? joints[jt.parent] : undefined, joints);
       if (x) data[o + SKIN_AT] = x[v * 2 + 1];
       if (vpart && jointPart && ji >= 0) vpart[o / MESH_STRIDE] = jointPart[ji];
+      if (gunPart && ji >= 0 && gunPart[ji] > 0) data[o + GUN_AT] = -1 - keys![gunPart[ji] - 1];
       o += MESH_STRIDE;
     }
   }
@@ -140,7 +152,7 @@ export function meshOf(t: Template): FigureMesh {
   markEdges(data, count);
   // A person: every vertex moves with its limb (`personRig.ts`).
   const person = !!t.rig && rigMesh(data, count, t.rig);
-  m = { id: nextId++, data, count, ...(t.skin ? { skin: t.skin } : {}), ...(laid ? { parts: laid } : {}), ...(person ? { person } : {}) };
+  m = { id: nextId++, data, count, ...(t.skin ? { skin: t.skin } : {}), ...(laid ? { parts: laid } : {}), ...(gunPart ? { guns: true } : {}), ...(person ? { person } : {}) };
   meshes.set(t, m);
   return m;
 }
@@ -176,7 +188,8 @@ export function byPart(data: Float32Array, count: number, vpart: ArrayLike<numbe
  */
 export function adoptMesh(t: Template, data: Float32Array, count: number, parts?: Uint32Array): FigureMesh {
   const person = count > 0 && data[12] === PERSON_KIND;
-  const m = { id: nextId++, data, count, ...(t.skin ? { skin: t.skin } : {}), ...(parts && parts.length ? { parts } : {}), ...(person ? { person } : {}) };
+  const guns = !person && !!t.joints?.length && mountKeys(t).some((k) => k >= 0);
+  const m = { id: nextId++, data, count, ...(t.skin ? { skin: t.skin } : {}), ...(parts && parts.length ? { parts } : {}), ...(guns ? { guns } : {}), ...(person ? { person } : {}) };
   meshes.set(t, m);
   return m;
 }

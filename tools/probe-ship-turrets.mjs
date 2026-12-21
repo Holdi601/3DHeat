@@ -12,7 +12,10 @@
  * moments, no flash is drawn while it plays through the firing, or p99 > 50 ms. Screenshots of a ship followed
  * close go to `--out` (default tools/.shots/ship-turrets) for a look; nothing of the recording goes in the repo.
  *
- *   node tools/probe-ship-turrets.mjs --match=<recording.parquet> [--url=http://127.0.0.1:5273/] [--webgl] [--out=DIR]
+ * With `--gputracks` the units are placed by the GPU, as in loads of thousands (`render/gpuTracks/`): there it
+ * fails when no ship's turrets are looked up by their own rows, or no shot or flash is under way while it plays.
+ *
+ *   node tools/probe-ship-turrets.mjs --match=<recording.parquet> [--url=http://127.0.0.1:5273/] [--webgl] [--gputracks] [--out=DIR]
  *
  * The recording's `.match.json` beside it is loaded too. Needs the dev server (with the World of Warships model
  * pack in its levels folder). Hold the GPU lock (agent-rules) while it runs.
@@ -27,6 +30,7 @@ const opt = (name, d = null) => argv.find((a) => a.startsWith(`--${name}=`))?.sl
 const MATCH = opt('match');
 const base = opt('url', 'http://127.0.0.1:5273/');
 const webgl = argv.includes('--webgl');
+const gpuTracks = argv.includes('--gputracks');
 const OUT = resolve(opt('out', 'tools/.shots/ship-turrets'));
 /** How far behind the followed ship the camera sits (data units). */
 const FOLLOW = Number(opt('follow', '60'));
@@ -50,7 +54,7 @@ for (const f of files) {
   const body = readFileSync(f);
   await page.route(`**/__turretprobe/${basename(f)}`, (r) => r.fulfill({ body, contentType: 'application/octet-stream' }));
 }
-await page.goto(base + (webgl ? '?backend=webgl2' : ''), { waitUntil: 'domcontentloaded', timeout: 180_000 });
+await page.goto(`${base}?gputracks=${gpuTracks ? 1 : 0}${webgl ? '&backend=webgl2' : ''}`, { waitUntil: 'domcontentloaded', timeout: 180_000 });
 await page.waitForFunction(() => Boolean(globalThis.__3dheat_engine && globalThis.__3dheat), null, { timeout: 180_000 });
 await page.waitForTimeout(1500);
 
@@ -127,6 +131,8 @@ const run = await page.evaluate(async (at) => {
   const gaps = [];
   let last = performance.now();
   let maxFlashes = 0, maxParts = 0, maxTurned = 0;
+  // Placed by the GPU: the ships whose turrets have rows of their own (`FLAG_GUNS`), the events that may be under way.
+  let ships = 0, eventsNow = 0;
   // Each turret part against itself half a second before (the same mesh, part and place in its batch).
   let both = 0, moved = 0, prev = null, frames = 0;
   const t0 = performance.now();
@@ -135,6 +141,16 @@ const run = await page.evaluate(async (at) => {
     const now = performance.now();
     gaps.push(now - last);
     last = now;
+    const gs = e.gpuTracksParams?.store;
+    if (gs) {
+      if (!ships && gs.guns) for (let i = 0; i < gs.tracks; i++) if (gs.trackData[i * 16 + 5] & 64) ships++;
+      const ev = gs.events;
+      if (ev) {
+        const at = (t) => Math.max(0, Math.min(ev.starts.length - 1, Math.floor((t - ev.from) / ev.step)));
+        const t = e.gpuTracksParams.t;
+        eventsNow = Math.max(eventsNow, ev.starts[at(t) + 1] - ev.starts[at(t - ev.longest)]);
+      }
+    }
     const l = look();
     maxFlashes = Math.max(maxFlashes, l.flashes);
     if (l.parts > maxParts) {
@@ -162,6 +178,8 @@ const run = await page.evaluate(async (at) => {
     both,
     moved,
     maxFlashes,
+    ships,
+    eventsNow,
     now: st.getState().timeline?.time ?? null,
     gaps,
   };
@@ -176,6 +194,7 @@ console.log(`${basename(MATCH)}: ${prep.rows.toLocaleString()} rows, ${prep.pers
 console.log(`  gunfire rows ${prep.gunfire}, busiest 10 s from ${prep.at.toFixed(1)} s with ${prep.inWindow}, following unit ${prep.ship}`);
 console.log(`  turret parts drawn ${run.parts}, turned off their rest ${run.turned}; turned on within half a second: ${run.moved} of ${run.both} looks`);
 console.log(`  muzzle flashes in a frame, most: ${run.maxFlashes}`);
+if (run.path !== 'cpu') console.log(`  ships whose turrets each read their own rows on the GPU: ${run.ships}; shots, flashes and bursts under way, most: ${run.eventsNow}`);
 console.log(`  frames: median ${stats.median.toFixed(1)} ms, p99 ${stats.p99.toFixed(1)} ms, max ${stats.max.toFixed(1)} ms`);
 for (const m of errors.slice(0, 5)) console.log(`  pageerror: ${m}`);
 const fails = [];
@@ -184,6 +203,11 @@ if (run.path === 'cpu') {
   else if (run.turned < run.parts / 5) fails.push(`only ${run.turned} of ${run.parts} turrets turned`);
   if (run.both === 0 || run.moved === 0) fails.push('no turret turned while it played');
   if (run.maxFlashes === 0) fails.push('no muzzle flash');
+}
+if (gpuTracks !== (run.path !== 'cpu')) fails.push(`placed by ${run.path}`);
+if (run.path !== 'cpu') {
+  if (!run.ships) fails.push('no ship with turrets of its own rows');
+  if (!run.eventsNow) fails.push('no shot or flash under way');
 }
 if (stats.p99 > 50) fails.push(`p99 ${stats.p99.toFixed(1)} ms`);
 if (errors.length) fails.push(`${errors.length} page errors`);

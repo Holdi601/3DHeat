@@ -104,6 +104,28 @@ export function mountKeys(t: Template): Int32Array {
   return out;
 }
 
+/** A figure's guns without its template (the model worker's answer): per turret part its gun key, rest and muzzle (`muzzlesOf`). */
+export interface GunTable {
+  keys: Int32Array;
+  rests: Float32Array;
+  muzzles: Float32Array;
+  /** The figure's longest side, which a flash's size goes by (template units). */
+  size: number;
+}
+
+/** A figure's guns (`GunTable`); null for one whose turrets name none. */
+export function gunTable(t: Template): GunTable | null {
+  const keys = mountKeys(t);
+  if (!keys.some((k) => k >= 0)) return null;
+  const parts = turretParts(t.joints);
+  return {
+    keys,
+    rests: Float32Array.from(parts, (j) => t.joints![j].rest),
+    muzzles: muzzlesOf(t),
+    size: Math.max(t.max[0] - t.min[0], t.max[2] - t.min[2]),
+  };
+}
+
 /** One gun's keyframes: its rows in time order. */
 interface GunTrack {
   rows: Int32Array;
@@ -125,6 +147,11 @@ export class Mounts {
     private readonly yaw: Float32Array,
     private readonly pitch: Float32Array | null,
   ) {}
+
+  /** The rows' times (`Dataset.time`). */
+  get time(): Dataset['time'] {
+    return this.d.time;
+  }
 
   /** Whether a person has rows for any of its guns. */
   has(person: number): boolean {
@@ -163,6 +190,17 @@ export class Mounts {
     out.yaw = lerp(this.yaw[a], this.yaw[b], f);
     out.pitch = this.pitch ? lerp(this.pitch[a], this.pitch[b], f) : NaN;
     return true;
+  }
+
+  /** The rows of `person`'s gun `key` (time order), or null; `value` reads one. */
+  rows(person: number, key: number): Int32Array | null {
+    return this.turrets[person]?.get(key)?.rows ?? null;
+  }
+
+  /** Where a `turret` row says its gun points, as written: yaw from its rest, elevation (NaN: none). */
+  value(row: number, out: GunNow): void {
+    out.yaw = this.yaw[row];
+    out.pitch = this.pitch ? this.pitch[row] : NaN;
   }
 
   /** The `gunfire` rows of `person`'s gun `key` (time order), or null. */
@@ -364,7 +402,11 @@ export function muzzlesOf(t: Template): Float32Array {
  * (`articulate` in instances.ts): raised about the trunnion, then carried round about the turret's pivot.
  */
 export function muzzleAt(t: Template, k: number, rest: number, yaw: number, pitch: number, out: number[]): number[] {
-  const m = muzzlesOf(t);
+  return muzzleOf(muzzlesOf(t), k, rest, yaw, pitch, out);
+}
+
+/** `muzzleAt` from a figure's muzzles alone (`GunTable.muzzles`). */
+export function muzzleOf(m: Float32Array, k: number, rest: number, yaw: number, pitch: number, out: number[]): number[] {
   const o = k * 8;
   const el = Number.isFinite(pitch) && pitch > NO_PITCH_BELOW ? pitch : m[o + 5];
   const dx = Math.cos(m[o + 4]), dz = Math.sin(m[o + 4]);
@@ -379,6 +421,11 @@ export function muzzleAt(t: Template, k: number, rest: number, yaw: number, pitc
   out[1] = y;
   out[2] = m[o + 7] + rx * s + rz * c;
   return out;
+}
+
+/** A muzzle flash's radius for a figure `size` long (template units). */
+export function flashRadius(size: number): number {
+  return Math.max(1, 0.025 * size);
 }
 
 /** A gun's muzzle flash this frame: where (the figure's frame applied), how big and how bright. */
@@ -427,7 +474,7 @@ export function addTurretParts(
         fr.o[0] + (fr.f[0] * x + fr.u[0] * y + r[0] * z) * scale,
         fr.o[1] + (fr.f[1] * x + fr.u[1] * y + r[1] * z) * scale,
         fr.o[2] + (fr.f[2] * x + fr.u[2] * y + r[2] * z) * scale,
-        Math.max(1, 0.025 * size) * scale,
+        flashRadius(size) * scale,
         0.95 * (1 - age / FLASH_SECONDS),
       );
     }

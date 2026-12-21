@@ -26,6 +26,8 @@ import { CUBE_STRIDE } from '../data/tracks';
 import { CATALOG } from './catalog';
 import { finish, newKit, placeFrame, poseFrame, TemplateCache, type Template } from './kit';
 import { ring } from './parts';
+import { MAX_PLANES, wingmanOffset } from './formation';
+import { planesAt } from '../data/squadrons';
 import { loadPackFigures, modelPackIndexStamp, ownGameModel, ownGameModelNamed, packFigureIndexed, packFigurePending, packGameOf } from './figurepack';
 import { builtFigure } from './packModels';
 import { registerTemplateHolder } from './meshBudget';
@@ -156,6 +158,9 @@ export interface FigureReplayOptions {
   /** The session on show (-1 for all): a tactical table's placed gadgets are drawn for it (`gadgetLayer.ts`). */
   session?: number;
 }
+
+/** Where a wingman flies from its leader, a frame's scratch. */
+const wingAt = [0, 0, 0];
 
 /** `fr` moved by minus `o`, for the instance buffers. */
 function relativeFrame(fr: Frame3, o: ArrayLike<number> | undefined): Frame3 {
@@ -1073,7 +1078,16 @@ export class FigureReplay {
         // A wreck's propellers and rotors stand still.
         const still = dead ? spinPitch(0) : NO_PITCH;
         const m = meshOf(drawn);
-        this.batches.add(m, relativeFrame(fr, o.origin), scale, team, alpha, 0, this.gearUpAt(d, drawn, row, dom === Domain.Heli) ? gearUpPitch(still) : still, this.lookOf(m.skin, row));
+        const rf = relativeFrame(fr, o.origin);
+        const slot = this.gearUpAt(d, drawn, row, dom === Domain.Heli) ? gearUpPitch(still) : still;
+        this.batches.add(m, rf, scale, team, alpha, 0, slot, this.lookOf(m.skin, row));
+        // A squadron: its other planes about the leader, as many as are up now (`formation.ts`).
+        const planes = air && !dead && row >= 0 && d.personId && o.time !== undefined ? Math.min(planesAt(d, d.personId[row], o.time) ?? 1, MAX_PLANES) : 1;
+        for (let k = 1; k < planes; k++) {
+          const w = wingmanOffset(k, longest(t) * scale, rf.f[0], rf.f[2], wingAt);
+          const at: Vec3 = [rf.o[0] + w[0], rf.o[1] + w[1], rf.o[2] + w[2]];
+          this.batches.add(m, { ...rf, o: at }, scale, team, alpha, 0, slot, this.lookOf(m.skin, row));
+        }
       }
       this.placed.push({ box: i, row, kind: kind!, fr, scale, min: t.min, max: t.max, shown: !this.interim.has(kind!) });
     }

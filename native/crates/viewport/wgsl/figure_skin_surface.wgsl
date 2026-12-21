@@ -338,11 +338,17 @@ fn vsFigure(
   let f = forward.xyz;
   let up = upAxis.xyz;
   let r = cross(f, up);
-  let p = articulate(position, upAxis.w, team.w, true, art0, art1, art2) * origin.w;
+  var yaw = upAxis.w;
+  var elev = team.w;
+  // Its turrets have rows of their own (`gpuTracks/guns.ts`): the slot names the track; each as built where nothing is read for it.
+  if (yaw < -999.5) {
+    yaw = art0.w;
+  }
+  let p = articulate(position, yaw, elev, true, art0, art1, art2) * origin.w;
   let local = f * p.x + up * p.y + r * p.z;
   let world = origin.xyz + local;
   out.local = local;
-  let an = articulate(normal.xyz, upAxis.w, team.w, false, art0, art1, art2);
+  let an = articulate(normal.xyz, yaw, elev, false, art0, art1, art2);
   let n = f * an.x + up * an.y + r * an.z;
   var tw = tint - 8.0 * floor(tint / 8.0);
   if (art0.x > 5.5) { tw = personTint(tw, team.w); }

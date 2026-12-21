@@ -11,6 +11,7 @@ import { INSTANCE_STRIDE } from '../../figures/instances';
 import { KEY_U32, KEYS_PER_BUFFER, sameKeys, type GpuTrackStore } from '../gpuTracks/store';
 import { FINISH_WGSL, MARKS_WGSL, PLACE_WGSL, TRAIL_WGSL } from '../gpuTracks/shader';
 import { visWords } from '../gpuTracks/visibility';
+import { EVENT_F32, EVENT_VERTS, EVENT_WGSL } from '../gpuTracks/events';
 import { TRACKS_UNIFORM_BYTES, TRAIL_ROOM, TRAIL_SEGMENTS, trackRuns, writeTracksUniform } from '../gpuTracks/gpuLayout';
 import type { GpuFigures } from './figures';
 import type { GpuSymbols } from './symbols';
@@ -82,6 +83,10 @@ interface Uploaded {
   trail: GPUBuffer;
   trailArgs: GPUBuffer;
   vis: GPUBuffer;
+  /** Every turret's rows, bound to the figures' own shader for them; null: none. */
+  gunGroup: GPUBindGroup | null;
+  guns: GPUBuffer | null;
+  events: GPUBuffer | null;
   /** The visibility bits last sent, to send them again only when they change. */
   visSent: Uint32Array | null | undefined;
   marks: GPUBuffer | null;
@@ -100,6 +105,10 @@ export class GpuTracks {
   private readonly meshCountBuf: GPUBuffer;
   private readonly u = new ArrayBuffer(U_BYTES);
   private readonly trailPipeline: GPURenderPipeline;
+  private readonly eventPipeline: GPURenderPipeline;
+  private readonly eventGroup: GPUBindGroup;
+  /** This frame's events under way: the first and how many. */
+  private events: [number, number] = [0, 0];
   private trailsOn = false;
   private up: Uploaded | null = null;
   /** Where the glyphs' run starts in the instances. */
@@ -109,13 +118,15 @@ export class GpuTracks {
 
   private constructor(
     private readonly device: GPUDevice,
-    p: { place: GPUComputePipeline; finish: GPUComputePipeline; marks: GPUComputePipeline; trail: GPURenderPipeline },
+    p: { place: GPUComputePipeline; finish: GPUComputePipeline; marks: GPUComputePipeline; trail: GPURenderPipeline; events: GPURenderPipeline },
   ) {
     this.place = p.place;
     this.finish = p.finish;
     this.marks = p.marks;
     this.trailPipeline = p.trail;
     this.uniform = device.createBuffer({ label: 'tracks uniforms', size: U_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.eventPipeline = p.events;
+    this.eventGroup = device.createBindGroup({ label: 'tracks events', layout: p.events.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.uniform } }] });
     this.meshCountBuf = device.createBuffer({ label: 'tracks mesh count', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   }
 
@@ -128,7 +139,9 @@ export class GpuTracks {
     const compute = (label: string, code: string, entryPoint: string) =>
       device.createComputePipelineAsync({ label, layout: 'auto', compute: { module: device.createShaderModule({ label, code }), entryPoint } });
     const tm = device.createShaderModule({ label: 'tracks trail', code: TRAIL_WGSL });
-    const [place, finish, marks, trail] = await Promise.all([
+    const em = device.createShaderModule({ label: 'tracks events', code: EVENT_WGSL });
+    const blend: GPUBlendState = { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } };
+    const [place, finish, marks, trail, events] = await Promise.all([
       compute('tracks place', PLACE_WGSL, 'place'),
       compute('tracks finish', FINISH_WGSL, 'finish'),
       compute('tracks marks', MARKS_WGSL, 'marks'),
@@ -140,8 +153,16 @@ export class GpuTracks {
         primitive: { topology: 'line-list' },
         depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: GPU_DEPTH_TEST },
       }),
+      device.createRenderPipelineAsync({
+        label: 'tracks events',
+        layout: 'auto',
+        vertex: { module: em, entryPoint: 'vsEvent', buffers: [{ arrayStride: EVENT_F32 * 4, stepMode: 'instance', attributes: [0, 1, 2].map((k) => ({ shaderLocation: k, offset: k * 16, format: 'float32x4' as const })) }] },
+        fragment: { module: em, entryPoint: 'fsEvent', targets: [{ format: colorFormat, blend }] },
+        primitive: { topology: 'triangle-list' },
+        depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: GPU_DEPTH_TEST },
+      }),
     ]);
-    return new GpuTracks(device, { place, finish, marks, trail });
+    return new GpuTracks(device, { place, finish, marks, trail, events });
   }
 
   /**
@@ -246,14 +267,16 @@ export class GpuTracks {
         { binding: 4, resource: { buffer: trailArgs } },
       ],
     });
-    const bytes = tracks.size + keysA.size + keysA1.size + keysB.size + runs.size + counts.size + args.size + instances.size + trail.size + vis.size + (marks?.size ?? 0) + (markColour?.size ?? 0);
-    return { store: s, tracks, keysA, keysA1, keysB, runs, runFirst, runRoom, counts, args, argsInit, instances, trail, trailArgs, vis, visSent: undefined, marks, markColour, markGroup, placeGroup, finishGroup, bytes };
+    const guns = s.guns ? buf('track guns', s.guns, S) : null;
+    const events = s.events ? buf('track events', s.events.data, GPUBufferUsage.VERTEX) : null;
+    const bytes = (guns?.size ?? 0) + (events?.size ?? 0) + tracks.size + keysA.size + keysA1.size + keysB.size + runs.size + counts.size + args.size + instances.size + trail.size + vis.size + (marks?.size ?? 0) + (markColour?.size ?? 0);
+    return { store: s, tracks, keysA, keysA1, keysB, runs, runFirst, runRoom, counts, args, argsInit, instances, trail, trailArgs, vis, guns, gunGroup: null, events, visSent: undefined, marks, markColour, markGroup, placeGroup, finishGroup, bytes };
   }
 
   private release(): void {
     const u = this.up;
     if (!u) return;
-    for (const b of [u.tracks, u.keysA, u.keysA1, u.keysB, u.runs, u.counts, u.args, u.instances, u.trail, u.trailArgs, u.vis, u.marks, u.markColour]) b?.destroy();
+    for (const b of [u.tracks, u.keysA, u.keysA1, u.keysB, u.runs, u.counts, u.args, u.instances, u.trail, u.trailArgs, u.vis, u.marks, u.markColour, u.guns, u.events]) b?.destroy();
     this.writes = [];
     this.up = null;
     this.bytes = 0;
@@ -278,10 +301,11 @@ export class GpuTracks {
     }
     const up = this.up;
     const s = f.store;
-    const { markSeconds, trailsOn } = writeTracksUniform(this.u, f, f.viewProj, f.camera, { trailRoom: TRAIL_ROOM, trailSegments: TRAIL_SEGMENTS, marks: !!up.markGroup });
+    const { markSeconds, trailsOn, events } = writeTracksUniform(this.u, f, f.viewProj, f.camera, { trailRoom: TRAIL_ROOM, trailSegments: TRAIL_SEGMENTS, marks: !!up.markGroup });
     if (f.visible && f.visible !== up.visSent) this.device.queue.writeBuffer(up.vis, 0, f.visible.buffer, f.visible.byteOffset, Math.min(f.visible.byteLength, up.vis.size));
     up.visSent = f.visible ?? null;
     this.trailsOn = trailsOn;
+    this.events = events;
     this.device.queue.writeBuffer(this.uniform, 0, this.u);
     this.device.queue.writeBuffer(this.meshCountBuf, 0, new Uint32Array([s.meshes.length, TRAIL_ROOM, 0, 0]));
     // Counters to zero, and the draws' instance counts with them.
@@ -306,7 +330,19 @@ export class GpuTracks {
   draw(pass: GPURenderPassEncoder, figures: GpuFigures, bindGroup: GPUBindGroup): void {
     const up = this.up;
     if (!up || this.writes.length > 0) return;
-    figures.drawIndirect(pass, up.store.meshes, up.instances, up.runFirst, up.runRoom, up.args, bindGroup);
+    if (up.guns && !up.gunGroup)
+      up.gunGroup = this.device.createBindGroup({ label: 'track guns', layout: figures.gunLayout, entries: [{ binding: 0, resource: { buffer: this.uniform } }, { binding: 1, resource: { buffer: up.guns } }] });
+    figures.drawIndirect(pass, up.store.meshes, up.instances, up.runFirst, up.runRoom, up.args, bindGroup, up.gunGroup);
+  }
+
+  /** The shots, flashes and bursts under way (`gpuTracks/events.ts`), inside the scene pass after the trails: one instanced draw. */
+  drawEvents(pass: GPURenderPassEncoder): void {
+    const up = this.up;
+    if (!up?.events || !this.events[1] || this.writes.length > 0) return;
+    pass.setPipeline(this.eventPipeline);
+    pass.setBindGroup(0, this.eventGroup);
+    pass.setVertexBuffer(0, up.events);
+    pass.draw(EVENT_VERTS, this.events[1], 0, this.events[0]);
   }
 
   /** The glyphs (symbols, weapons, decoys), inside the scene pass after the trails: one indirect quad draw. */

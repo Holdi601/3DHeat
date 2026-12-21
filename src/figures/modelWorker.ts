@@ -10,6 +10,7 @@ import { CATALOG, figurePackReady } from './catalog';
 import { loadPackFigures, packFigureFailure, packFigurePending } from './figurepack';
 import { TemplateCache } from './kit';
 import { meshOf, type FigureMesh } from './instances';
+import { gunTable, type GunTable } from './mounts';
 
 export interface ModelAsk {
   kind: string;
@@ -20,12 +21,14 @@ export interface ModelMesh {
   count: number;
   /** The mesh's atlas (`FigureMesh.skin`). */
   skin?: import('./skinLayout').SkinRef;
+  /** Its turrets' vertices name their gun (`FigureMesh.guns`). */
+  guns?: boolean;
 }
 
 export interface ModelAnswer {
   kind: string;
   /** null: the catalogue has no figure for the kind. */
-  models: { full: ModelMesh; coarse: ModelMesh | null; far: ModelMesh | null; longest: number; air: boolean; farPx?: number } | null;
+  models: { full: ModelMesh; coarse: ModelMesh | null; far: ModelMesh | null; longest: number; air: boolean; farPx?: number; guns?: GunTable } | null;
   /** The kind is a game model that could not be had (after `RETRY_S`): `models` are its stand-in figure's. */
   standIn?: boolean;
   error?: string;
@@ -35,7 +38,7 @@ export interface ModelAnswer {
 const RETRY_S = [2, 5, 10];
 
 const templates = new TemplateCache();
-const plain = (m: FigureMesh | null): ModelMesh | null => (m ? { data: m.data, count: m.count, ...(m.skin ? { skin: m.skin } : {}) } : null);
+const plain = (m: FigureMesh | null): ModelMesh | null => (m ? { data: m.data, count: m.count, ...(m.skin ? { skin: m.skin } : {}), ...(m.guns ? { guns: true } : {}) } : null);
 
 self.onmessage = async (e: MessageEvent<ModelAsk>) => {
   const kind = e.data.kind;
@@ -68,6 +71,7 @@ self.onmessage = async (e: MessageEvent<ModelAsk>) => {
     const full = meshOf(t);
     const c = t.coarse?.();
     const fa = t.far?.();
+    const guns = gunTable(t);
     post({
       kind,
       ...(standIn ? { standIn } : {}),
@@ -78,6 +82,7 @@ self.onmessage = async (e: MessageEvent<ModelAsk>) => {
         longest: Math.max(t.max[0] - t.min[0], t.max[1] - t.min[1], t.max[2] - t.min[2], 0.1),
         air: t.anchor === 'centre',
         ...(t.farFromPx ? { farPx: t.farFromPx } : {}),
+        ...(guns ? { guns } : {}),
       },
     });
   } catch (err) {

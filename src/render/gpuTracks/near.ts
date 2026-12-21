@@ -14,10 +14,12 @@ import type { Dataset } from '../../state/types';
 import { fallbackWord } from '../../figures/symbolClass';
 import { FADE_FROM, farLook, WEAPON_PX } from '../symbols/lod';
 import { farBelowPx } from '../../figures/detail';
-import { gearUpPitch, INSTANCE_STRIDE, NO_PITCH, spinPitch, type FigureBatch } from '../../figures/instances';
+import { gearUpPitch, GUN_AT, INSTANCE_STRIDE, MESH_STRIDE, NO_PITCH, spinPitch, type FigureBatch, type FigureMesh } from '../../figures/instances';
+import type { GunNow } from '../../figures/mounts';
+import { gunFrom } from './guns';
 import { aimSoon, type AimNow } from '../../figures/aim';
 import { emptyPose, evaluateTrack } from './evaluate';
-import { farPxOf, GEAR_UP_WORD, keyTime, TRACK_U32, trackDeadAt, type GpuTrackStore } from './store';
+import { farPxOf, FLAG_GUNS, GEAR_UP_WORD, keyTime, TRACK_U32, trackDeadAt, type GpuTrackStore } from './store';
 import { wreckColour } from '../../figures/wreck';
 import { isGreyed, isShown, visWords } from './visibility';
 import type { SliceJob } from '../../data/slices';
@@ -93,12 +95,44 @@ export interface NearFrame {
   symbolThreshold?: number;
 }
 
-/** One growable instance run a mesh. */
+/** A turret of a mesh whose turrets name their guns: its vertices, its gun (`GUN_AT`: the key plus one, 0 the hull), its rest and whether its gun is raised. */
+interface GunPart {
+  first: number;
+  verts: number;
+  code: number;
+  rest: number;
+  raised: boolean;
+}
+
+const gunParts = new WeakMap<FigureMesh, GunPart[]>();
+/** A mesh's hull and turrets, each drawn on its own with its own yaw; a mesh of one turret is one part. */
+function gunPartsOf(m: FigureMesh): GunPart[] {
+  let out = gunParts.get(m);
+  if (out) return out;
+  out = [];
+  const spans = m.parts ?? new Uint32Array([0, m.count]);
+  for (let k = 0; k * 2 + 1 < spans.length; k++) {
+    const first = spans[k * 2], verts = spans[k * 2 + 1];
+    if (!verts) continue;
+    // The first of its vertices that names a gun (the hull and its turret are one part where there is one turret).
+    let v = first;
+    while (v < first + verts && !(m.data[v * MESH_STRIDE + GUN_AT] < 0)) v++;
+    const o = v * MESH_STRIDE;
+    const own = v < first + verts;
+    out.push({ first, verts, code: own ? Math.round(-m.data[o + GUN_AT]) : 0, rest: own ? m.data[o + 15] : 0, raised: own && m.data[o + 12] < 3.5 });
+  }
+  gunParts.set(m, out);
+  return out;
+}
+const gunNow: GunNow = { yaw: 0, pitch: NaN };
+
+/** One growable instance run a mesh, or a part of one (`GunPart`). */
 class Runs {
-  private readonly runs = new Map<number, { data: Float32Array; count: number }>();
-  add(mesh: number): Float32Array {
-    let r = this.runs.get(mesh);
-    if (!r) this.runs.set(mesh, (r = { data: new Float32Array(64 * INSTANCE_STRIDE), count: 0 }));
+  private readonly runs = new Map<number, { data: Float32Array; count: number; mesh: number; part?: GunPart }>();
+  add(mesh: number, k = 0, part?: GunPart): Float32Array {
+    const key = part ? (k + 1) * 0x10000 + mesh : mesh;
+    let r = this.runs.get(key);
+    if (!r) this.runs.set(key, (r = { data: new Float32Array(64 * INSTANCE_STRIDE), count: 0, mesh, ...(part ? { part } : {}) }));
     if ((r.count + 1) * INSTANCE_STRIDE > r.data.length) {
       const d = new Float32Array(r.data.length * 2);
       d.set(r.data);
@@ -108,7 +142,7 @@ class Runs {
   }
   batches(s: GpuTrackStore): FigureBatch[] {
     const out: FigureBatch[] = [];
-    for (const [m, r] of this.runs) if (r.count) out.push({ mesh: s.meshes[m], data: r.data, count: r.count });
+    for (const r of this.runs.values()) if (r.count) out.push({ mesh: s.meshes[r.mesh], data: r.data, count: r.count, ...(r.part ? { first: r.part.first, verts: r.part.verts } : {}) });
     return out;
   }
 }
@@ -140,6 +174,7 @@ function spinOf(d: Dataset): ((row: number) => number) | null {
 }
 
 const pose = emptyPose();
+const oneRow = new Float32Array(INSTANCE_STRIDE);
 const gaits = new WeakMap<GpuTrackStore, GaitTracker>();
 function gaitOf(s: GpuTrackStore): GaitTracker {
   let g = gaits.get(s);
@@ -203,7 +238,9 @@ export function nearFigures(s: GpuTrackStore, f: NearFrame, limit = 20000): Figu
     if (drawnLen < f.fullPx) mesh = meshes >>> 16;
     if (drawnLen < farBelowPx(f.fullPx, farPxOf(flags))) mesh = s.trackData[i * TRACK_U32 + 6] & 0xffff;
     const c = s.trackData[i * TRACK_U32 + 2];
-    const out = runs.add(mesh);
+    // Every turret by its own rows (`guns.ts`): its parts are laid out from one row, each with its own angles.
+    const parts = flags & FLAG_GUNS && s.guns && s.meshes[mesh]?.guns ? gunPartsOf(s.meshes[mesh]) : null;
+    const out = parts ? oneRow : runs.add(mesh);
     out[0] = pose.x - ox;
     out[1] = pose.y - oy;
     out[2] = pose.z - oz;
@@ -245,6 +282,17 @@ export function nearFigures(s: GpuTrackStore, f: NearFrame, limit = 20000): Figu
       const [act, prog] = dead ? [ACTION.dead, 1] : g.air > 0 ? [ACTION.air, g.air] : actionAt(pid >= 0 ? actionsSoon(s.dataset) : null, pid, f.t);
       out[11] = dead ? gaitWord(0, 0, g.word % 1) : g.word;
       out[15] = poseWord(teamTintLevel(), 0, aim && Number.isFinite(aimNow.pitch) ? aimNow.pitch : 0, act, prog);
+    }
+    if (parts) {
+      for (let k = 0; k < parts.length; k++) {
+        const part = parts[k];
+        const row = runs.add(mesh, k, part);
+        row.set(out);
+        if (!part.code) continue;
+        const has = gunFrom(s.guns!, i, part.code, f.t, gunNow);
+        row[11] = part.rest + (has ? gunNow.yaw : 0);
+        if (part.raised) row[15] = has && Number.isFinite(gunNow.pitch) ? gunNow.pitch : NO_PITCH;
+      }
     }
     n++;
   }

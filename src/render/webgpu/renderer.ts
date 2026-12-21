@@ -3357,6 +3357,7 @@ export class WebgpuRenderer implements Renderer {
       if (params.gpuTracks && this.tracks) {
         this.tracks.draw(pass, this.figures, group);
         this.tracks.drawTrails(pass, this.cachedBindGroup(`scene:trackTrail:${plainOffset}`, this.tracks.trailLayout, () => [{ binding: 0, resource: this.uniforms.binding(plainOffset, SCENE_UNIFORM_BYTES) }]));
+        this.tracks.drawEvents(pass);
       }
     }
     if (params.sceneTris && params.sceneTriVertCount > 0) {

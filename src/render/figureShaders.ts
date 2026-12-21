@@ -13,7 +13,8 @@
  * lit colour and the triangle's feature edges (`figureEdge`).
  */
 
-import { GEAR_UP, GEAR_UP_BELOW, MESH_STRIDE, NO_PITCH_BELOW } from '../figures/instances';
+import { GEAR_UP, GEAR_UP_BELOW, MESH_STRIDE, NO_PITCH, NO_PITCH_BELOW } from '../figures/instances';
+import { GUN_TRACK_BELOW, gunWgsl } from './gpuTracks/guns';
 import { WRECK_BASE, WRECK_GAIN } from '../figures/wreck';
 import { AMBIENT, GROUND_COLOR, KNEE, SHEEN_BASE, SHEEN_COLOR, SHEEN_UP, SKY_COLOR, SUN_COLOR, SUN_DIR, UNLIT } from '../figures/light';
 import { SKIN_UV_STEPS } from '../figures/skinLayout';
@@ -735,9 +736,10 @@ ${
 
 /**
  * The figures' shaders in WGSL (`vsFigure`, `fsFigure`). `skin`: the atlas variant (`figureGlslFs`), its atlas and
- * sampler in group 1.
+ * sampler in group 1. `guns`: the variant for the GPU tracks' figures whose turrets each turn by their own rows, those
+ * in group 2 (`gpuTracks/guns.ts`): a turret's vertex looks its gun up at the playhead.
  */
-export function figureWgsl(skin = false, surface = false): string {
+export function figureWgsl(skin = false, surface = false, guns = false): string {
   const surf = skin && surface;
   return /* wgsl */ `
 struct SceneUniforms {
@@ -746,7 +748,14 @@ struct SceneUniforms {
   cfg      : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : SceneUniforms;
-${skin ? '@group(1) @binding(0) var skinTex : texture_2d<f32>;\n@group(1) @binding(1) var skinSampler : sampler;\n' : ''}${surf ? '// The surface atlas: normal x, y, roughness, metal (`figures/skinLayout.ts`).\n@group(1) @binding(2) var surfaceTex : texture_2d<f32>;\n' : ''}
+${skin ? '@group(1) @binding(0) var skinTex : texture_2d<f32>;\n@group(1) @binding(1) var skinSampler : sampler;\n' : ''}${surf ? '// The surface atlas: normal x, y, roughness, metal (`figures/skinLayout.ts`).\n@group(1) @binding(2) var surfaceTex : texture_2d<f32>;\n' : ''}${guns ? `struct TracksUniforms {
+  viewProj : mat4x4<f32>,
+  cam      : vec4<f32>,   // w: the playhead
+};
+@group(2) @binding(0) var<uniform> tracksU : TracksUniforms;
+@group(2) @binding(1) var<storage, read> guns : array<u32>;
+${gunWgsl(NO_PITCH)}
+` : ''}
 struct FigureOut {
   @builtin(position) pos : vec4<f32>,
   @location(0) colour : vec4<f32>,
@@ -809,10 +818,19 @@ fn vsFigure(
   let f = forward.xyz;
   let up = upAxis.xyz;
   let r = cross(f, up);
-  let p = articulate(position, upAxis.w, team.w, true, art0, art1, art2) * origin.w;
+  var yaw = upAxis.w;
+  var elev = team.w;
+  // Its turrets have rows of their own (\`gpuTracks/guns.ts\`): the slot names the track; each as built where nothing is read for it.
+  if (yaw < ${f(GUN_TRACK_BELOW)}) {${guns ? `
+    let gun = gunFrom(u32(${f(GUN_TRACK_BELOW)} - yaw), u32(max(0.0, -art2.y) + 0.5), tracksU.cam.w);
+    yaw = art0.w + gun.x;
+    if (art0.x < 3.5) { elev = gun.y; }` : `
+    yaw = art0.w;`}
+  }
+  let p = articulate(position, yaw, elev, true, art0, art1, art2) * origin.w;
   let local = f * p.x + up * p.y + r * p.z;
   let world = origin.xyz + local;${surf ? '\n  out.local = local;' : ''}
-  let an = articulate(normal.xyz, upAxis.w, team.w, false, art0, art1, art2);
+  let an = articulate(normal.xyz, yaw, elev, false, art0, art1, art2);
   let n = f * an.x + up * an.y + r * an.z;
   var tw = tint - ${f(TINT_CUT)} * floor(tint / ${f(TINT_CUT)});
   if (art0.x > 5.5) { tw = personTint(tw, team.w); }

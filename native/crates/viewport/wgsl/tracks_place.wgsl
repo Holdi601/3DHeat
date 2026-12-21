@@ -9,6 +9,7 @@ struct U {
   m : vec4<u32>,     // markers, 1 when every track is shown, bits: 1 drop lines, 2 the fog off, the floor's height (f32 bits)
   x : vec4<u32>,     // the playhead's remainder below cam.w (f32 bits), where the aim keys start in tracks, where the greyed bits start in vis (0: none)
   sym : vec4<f32>,   // far mode (0 figure, 1 arrow, 2 symbol), symbol threshold px, symbol px, 1: drop lines on weapons
+  ev : vec4<u32>,    // the events under way (`events.ts`): the first, how many
 };
 @group(0) @binding(0) var<uniform> u : U;
 @group(0) @binding(1) var<storage, read> tracks : array<u32>;
@@ -420,6 +421,11 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
           // Landing gear up at the key (store.ts GEAR_UP_WORD): figures/instances.ts GEAR_UP off the slot.
           if ((wa & 0xffffu) == 0xfffeu) { gPitch = -300.0; }
         }
+      }
+      // Its turrets by their own rows: the figure's vertex shader looks them up by the track (`guns.ts`).
+      if ((flags & 64u) != 0u) {
+        tYaw = -1000.0 - f32(i);
+        gPitch = -100.0;
       }
       inst[o] = vec4<f32>(P, scale);
       inst[o + 1u] = vec4<f32>(f, look.x * gapA);
