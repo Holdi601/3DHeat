@@ -55,6 +55,24 @@ describe('ability layer', () => {
     // Nobody in the picture is lost: written or counted.
     expect(got.reduce((n, g) => n + 1 + g.more, 0)).toBe(4);
   });
+  it('thousands of words: the same as weighing each against all written, and quick', () => {
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const many = Array.from({ length: 6000 }, (_, i) => ({ key: i, x: rnd() * 2100 - 90, y: rnd() * 1200 - 60, w: 20 + rnd() * 200, h: 12 + rnd() * 30, far: rnd() * 1000 }));
+    const t0 = performance.now();
+    const got = readable(many, 1920, 1080, new Set());
+    const ms = performance.now() - t0;
+    // The plain way: each against every one written before.
+    const over = (a: (typeof many)[number], b: (typeof many)[number]) => Math.abs(a.x - b.x) * 2 < a.w + b.w && Math.abs(a.y - b.y) * 2 < a.h + b.h;
+    const want: { item: (typeof many)[number]; more: number }[] = [];
+    for (const item of many.filter((i) => i.x > -i.w && i.x < 1920 + i.w && i.y > -i.h && i.y < 1080 + i.h).sort((a, b) => a.far - b.far)) {
+      const hit = want.find((o) => over(o.item, item));
+      if (hit) hit.more++;
+      else want.push({ item, more: 0 });
+    }
+    expect(got.map((g) => [g.item.key, g.more])).toEqual(want.map((g) => [g.item.key, g.more]));
+    expect(ms).toBeLessThan(100);
+  });
   it('two at almost one distance do not take turns', () => {
     const was = new Set<number>();
     expect(readable([at(1, 100, 100, 50), at(2, 100, 100, 51)], 800, 600, was)[0].item.key).toBe(1);

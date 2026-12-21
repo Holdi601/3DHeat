@@ -27,7 +27,43 @@ import { unitPrefs } from '../../state/unitsStore';
 import { lookAtUnit } from './pair';
 import { nativeLabels } from '../../render/native/labels/layer';
 import { warmReplay } from './prefetch';
+import { readable, type Written } from './abilityDraw';
 import { namedByCaster } from '../insights/cinemaStore';
+
+/** An event's box on screen per letter, around its words and high, CSS pixels at label size 1 (`.replay-event` 11 px). */
+const EVENT_LETTER = 6.3;
+const EVENT_PAD = 12;
+const EVENT_ROW = 17;
+/** Each event row's words as written, made once (thousands of events go through a frame). */
+const eventTexts = new WeakMap<object, Map<number, string>>();
+function eventText(d: object, row: number, make: () => string): string {
+  let m = eventTexts.get(d);
+  if (!m) eventTexts.set(d, (m = new Map()));
+  let s = m.get(row);
+  if (s === undefined) {
+    const w = make();
+    m.set(row, (s = w.length > 60 ? `${w.slice(0, 59)}…` : w));
+  }
+  return s;
+}
+
+/**
+ * The events (`rows`, in time order) of the last `seconds` before `now`, as the range `[from, to)` of `rows`: all of
+ * them, no most (`readable` decides which words can be read).
+ */
+export function eventsSince(rows: ArrayLike<number>, time: ArrayLike<number>, now: number, seconds: number): [number, number] {
+  const first = (before: (t: number) => boolean) => {
+    let lo = 0;
+    let hi = rows.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (before(time[rows[mid]])) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  return [first((t) => t < now - seconds), first((t) => t <= now)];
+}
 
 /** Pixels a click may be off a unit and still be on it. */
 const HIT_PX = 16;
@@ -222,6 +258,7 @@ export function ReplayOverlay() {
   /** Labels not placed lately, and the frame they went (`LABEL_KEEP_FRAMES`). */
   const unseen = useRef(new Map<HTMLDivElement, number>());
   const events = useRef(new Map<number, HTMLDivElement>());
+  const eventsWritten = useRef(new Set<number>());
   const cursor = useRef<{ x: number; y: number } | null>(null);
   const placed = useRef<Placed[]>([]);
   const texts = useRef(new Map<number, LabelText>());
@@ -700,43 +737,41 @@ export function ReplayOverlay() {
     const shown = new Set<number>();
     const kinds = new Set((r.eventKinds ?? (ev ? defaultKindsOf(ev.labels) : [])).filter(markedInView));
     if (ev && dataset.time && (!overlayed || r.overlayMarkers)) {
-      // From the first event at most ten seconds old: the rows are in time order.
-      let lo = 0;
-      let hi = ev.rows.length;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (dataset.time[ev.rows[mid]] < now - 10) lo = mid + 1;
-        else hi = mid;
-      }
-      for (let i = lo; i < ev.rows.length && shown.size < 60; i++) {
+      const [lo, end] = eventsSince(ev.rows, dataset.time, now, 10);
+      // Every event of the last ten seconds in the picture: those that can be read written, the nearest first, the
+      // others counted at the one they would lie over ("death +4"). No fixed number.
+      const cands: (Written & { words: string; age: number })[] = [];
+      for (let i = lo; i < end; i++) {
         const row = ev.rows[i];
         const age = now - dataset.time[row];
-        if (age < 0) break;
         if (session >= 0 && dataset.sessionId && dataset.sessionId[row] !== session) continue;
         if (!kinds.has(ev.labels[i])) continue;
+        const words = eventText(ev, row, () => eventWords(ev.texts[i] ? `${ev.labels[i]}: ${ev.texts[i]}` : ev.labels[i]));
         const p = engine.project(dataset.px[row], dataset.py[row], dataset.pz[row]);
         if (!p) {
-          if (wanted) {
-            const words = eventWords(ev.texts[i] ? `${ev.labels[i]}: ${ev.texts[i]}` : ev.labels[i]);
-            said.push({ p: [dataset.px[row], dataset.py[row], dataset.pz[row]], t: words.length > 60 ? `${words.slice(0, 59)}…` : words, g: 'replay-overlay', k: 'replay-event', tf: 'translate(-50%, -50%)', st: { opacity: String(1 - age / 10) } });
-          }
+          if (wanted) said.push({ p: [dataset.px[row], dataset.py[row], dataset.pz[row]], t: words, g: 'replay-overlay', k: 'replay-event', tf: 'translate(-50%, -50%)', st: { opacity: String(1 - age / 10) } });
           continue;
         }
+        const far = Math.hypot(dataset.px[row] - cam.x, dataset.py[row] - cam.y, dataset.pz[row] - cam.z);
+        cands.push({ key: row, x: p.x, y: p.y, w: (words.length * EVENT_LETTER + EVENT_PAD) * scale, h: EVENT_ROW * scale, far, words, age });
+      }
+      for (const { item, more } of readable(cands, W, H, eventsWritten.current)) {
+        const row = item.key;
         shown.add(row);
+        const words = more ? `${item.words} +${more}` : item.words;
         let el = events.current.get(row);
         if (!el) {
           el = document.createElement('div');
           el.className = 'replay-event';
           el.translate = false;
-          const words = eventWords(ev.texts[i] ? `${ev.labels[i]}: ${ev.texts[i]}` : ev.labels[i]);
-          el.textContent = words.length > 60 ? `${words.slice(0, 59)}…` : words;
           host.appendChild(el);
           events.current.set(row, el);
         }
-        el.style.opacity = String(1 - age / 10);
-        el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`;
+        if (el.textContent !== words) el.textContent = words;
+        el.style.opacity = String(1 - item.age / 10);
+        el.style.transform = `translate(${item.x.toFixed(1)}px, ${item.y.toFixed(1)}px) translate(-50%, -50%)`;
         nativeLabels.anchor(el, dataset.px[row], dataset.py[row], dataset.pz[row]);
-        if (wanted) said.push({ p: [dataset.px[row], dataset.py[row], dataset.pz[row]], t: el.textContent ?? '', g: 'replay-overlay', k: 'replay-event', tf: 'translate(-50%, -50%)', st: { opacity: String(1 - age / 10) } });
+        if (wanted) said.push({ p: [dataset.px[row], dataset.py[row], dataset.pz[row]], t: words, g: 'replay-overlay', k: 'replay-event', tf: 'translate(-50%, -50%)', st: { opacity: String(1 - item.age / 10) } });
       }
     }
     if (wanted) labelsFrom('replay', said);
