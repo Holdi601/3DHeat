@@ -412,7 +412,7 @@ export function GlobeView() {
         dirty = true;
       },
       idle: () => tiles.pending === 0 && tiles.arrived.length === 0,
-      state: () => ({ inFlight: tiles.inFlightKeys(), arrived: tiles.arrived.length, built: tiles.entries.size, errors: tiles.errors, restarts: tiles.restarts, ...lastStats, cam: { ...cam } }),
+      state: () => ({ inFlight: tiles.inFlightKeys(), arrived: tiles.arrived.length, built: tiles.entries.size, keptMB: Math.round(tiles.bytes / 1048576), errors: tiles.errors, restarts: tiles.restarts, ...lastStats, cam: { ...cam } }),
     };
     return () => {
       lastCamera = { ...cam };

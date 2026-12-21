@@ -523,6 +523,7 @@ describe('the tile budget', () => {
       sources: [],
       downloaded: 0,
       notes: [],
+      heightRange: [0, 120] as [number, number],
     });
     // A leaf at zoom 12 is wanted: it and its ancestor two levels up are asked for.
     const leaf: Selected = { z: 12, x: 2075, y: 1409, distance: 100, error: 5 };
@@ -541,6 +542,15 @@ describe('the tile budget', () => {
     for (const e of set.arrived.splice(0)) set.adopt(e);
     set.update([leaf], 3);
     expect(set.evictable(0, 3).map((e) => e.key)).toEqual(['10/518/352']);
+    // Its height range stays known after it is given back: the LOD's choice of tiles must not change
+    // because a coarse tile left the budget (probe 2026-12-21: on High, tilted over a city, the view
+    // swapped between sharp and coarse for ever and never finished loading).
+    expect(set.heightRange(10, 518, 352)).toEqual([0, 120]);
+    expect(set.heightRange(12, 2075, 1409)).toEqual([0, 120]);
+    expect(set.heightRange(11, 1037, 704)).toBeNull();
+    // A new look (flat instead of terrain) has other heights: they are learnt again.
+    set.setOptions({ flat: true, buildings: true, imagery: false });
+    expect(set.heightRange(12, 2075, 1409)).toBeNull();
   });
 });
 

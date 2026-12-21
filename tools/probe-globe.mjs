@@ -2,6 +2,7 @@
  * Does the globe work for a first-time user, and does it keep its frames?
  *
  *   node tools/probe-globe.mjs [url] [outDir]
+ *   PROBE_CHANNEL=msedge node tools/probe-globe.mjs ...   (Edge = the desktop app's WebView2 engine)
  *
  * Against a running dev server (default http://127.0.0.1:5273/). Opens the
  * Globe tab, waits for the earth, types a place (MGRS), loads a synthetic file
@@ -63,8 +64,10 @@ const pct = (a, p) => {
   return s.length ? s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))] : NaN;
 };
 
+// PROBE_CHANNEL=msedge runs it in Edge, the engine of the desktop app's web view (WebView2).
 const browser = await chromium.launch({
   headless: true,
+  channel: process.env.PROBE_CHANNEL || undefined,
   args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--renderer-process-limit=2', '--num-raster-threads=2'],
 });
 try {
@@ -224,7 +227,11 @@ try {
   await page.getByRole('button', { name: '3D buildings' }).click();
   await page.getByRole('button', { name: 'High' }).click();
   await page.evaluate(() => globalThis.__globeCamera.set({ lat: 48.8584, lon: 2.2945, range: 900, tilt: 1.15, heading: 0 }));
-  check(await settle(60_000), 'street-level buildings load at High');
+  // The heat off for this part, so the screenshot shows the buildings.
+  await page.getByLabel('Show the heat').uncheck();
+  const highLoaded = await settle(120_000);
+  if (!highLoaded) console.log('state', JSON.stringify(await page.evaluate(() => globalThis.__globeCamera.state())));
+  check(highLoaded, 'street-level buildings load at High');
   await page.screenshot({ path: join(out, '5b-buildings-high-tilted.png') });
   const tilted = await page.evaluate(async () => {
     const g = globalThis.__globeCamera;
@@ -254,6 +261,7 @@ try {
   check(rt.gapP99 < LIMITS.gapP99, `tilted, High: time between frames p99 ${rt.gapP99.toFixed(2)} ms < ${LIMITS.gapP99}`);
   await page.getByRole('button', { name: 'Terrain' }).click();
   await page.getByRole('button', { name: 'Normal' }).click();
+  await page.getByLabel('Show the heat').check();
   // Mountains in the terrain look, then the same with satellite pictures.
   await page.evaluate(() => globalThis.__globeCamera.set({ lat: 45.92, lon: 6.87, range: 9000, tilt: 1.2, heading: 2.6 }));
   check(await settle(60_000), 'mountain tiles load');

@@ -33,6 +33,8 @@ const RETRY_MS = 20_000;
 const STUCK_MS = 45_000;
 /** The deepest zoom whose height grid is looked up. */
 const HEIGHT_ZOOM_MAX = 16;
+/** Height ranges remembered past their tile's eviction (16 bytes each), for the LOD's bounds. */
+const HEIGHTS_KEPT = 200_000;
 
 /** Unused for globe tiles (they are not on a plane); the request type wants one. */
 const NO_GEO: GeoReference = { lat0: 0, lon0: 0, projection: 'tangent-plane' };
@@ -148,6 +150,8 @@ export class GlobeTiles {
   /** The way tiles are built; a change starts again (the old ones are dropped as new ones arrive). */
   setOptions(o: GlobeTileOptions & { imagery: boolean }): boolean {
     if (o.flat === this.options.flat && o.buildings === this.options.buildings && o.imagery === this.options.imagery) return false;
+    // Flat ground and terrain have other heights (and buildings stand on either): learnt again.
+    if (o.flat !== this.options.flat || o.buildings !== this.options.buildings) this.heights.clear();
     this.options = { ...o };
     // Every tile on screen is wanted again with the new look; the old ones stand in meanwhile.
     for (const e of this.entries.values()) e.lastUsed = -1;
@@ -271,6 +275,11 @@ export class GlobeTiles {
       return;
     }
     this.failedAt.delete(k);
+    if (r.tile.heightRange) {
+      this.heights.delete(k);
+      this.heights.set(k, r.tile.heightRange);
+    }
+    if (this.heights.size > HEIGHTS_KEPT) for (const old of this.heights.keys()) if (this.heights.size > HEIGHTS_KEPT * 0.75) this.heights.delete(old); else break;
     const [z, x, y] = k.split('/').map(Number);
     const m = r.tile.mesh;
     const bytes =
@@ -351,8 +360,17 @@ export class GlobeTiles {
     return null;
   }
 
-  /** A built tile's height range, for the LOD's bounds. */
-  heightRange = (z: number, x: number, y: number): [number, number] | null => this.entries.get(`${z}/${x}/${y}`)?.tile.heightRange ?? null;
+  /**
+   * A tile's height range once it was built, for the LOD's bounds - kept after
+   * the tile itself is given back. Taken from the built tiles alone, the
+   * choice of tiles changed whenever a coarse tile was given back (its range
+   * became unknown, its box grew), which asked for other tiles, which pushed
+   * out the tiles just loaded: on High, tilted over a city, the view swapped
+   * between sharp and coarse for ever and never finished loading (probe
+   * 2026-12-21).
+   */
+  private readonly heights = new Map<string, [number, number]>();
+  heightRange = (z: number, x: number, y: number): [number, number] | null => this.heights.get(`${z}/${x}/${y}`) ?? null;
 
   dispose(): void {
     if (this.retryTimer) clearTimeout(this.retryTimer);
