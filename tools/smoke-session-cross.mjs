@@ -68,6 +68,7 @@ import { chromium } from 'playwright';
 import { impair } from './net-impair.mjs';
 import { apart, motionOf as playMotionOf, playState, sample } from './playback-motion.mjs';
 import { ownAppEnv, RELAY_OFF } from './own-app-env.mjs';
+import { tickAgreement } from './share-agree.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -441,6 +442,7 @@ const roomStatus = (v) => S(v, () => window.__heat3dSession.room.useMemberRoom.g
 async function okConfirms(v) {
   for (let i = 0; i < 4; i++) {
     await sleep(400);
+    await tickAgreement(v.page);
     const b = v.page.locator('.confirm .dialog-actions button.primary');
     if (await b.isVisible().catch(() => false)) await b.click();
   }
@@ -613,7 +615,7 @@ async function mapSwitchChecks(host, members, how) {
   await shot(host, 'map2-asked');
   if (how === 'decline') {
     await host.page.getByTestId('room-host-decline').click();
-    for (const v of members) check(`"Don't share": ${v.name} is told it lacks the new map, not asked to download`, await until(v, () => /crossmap2/.test(document.querySelector('[data-testid="room-member-missing"]')?.textContent ?? '') && !document.querySelector('[data-testid="room-member-ask"]'), null, 20_000), `${await memberAsk(v)} | ${await roomLevelHave(v)}`);
+    for (const v of members) check(`"Don't share": ${v.name} is told the host is not sharing the new map, not asked to download`, await until(v, () => /crossmap2/.test(document.querySelector('[data-testid="room-member-not-sharing"]')?.textContent ?? '') && !document.querySelector('[data-testid="room-member-ask"]'), null, 20_000), `${await memberAsk(v)} | ${await roomLevelHave(v)}`);
     await shot(members[0], 'map2-missing');
     await openPanel(host);
     await host.page.getByTestId('share-level').click();
@@ -621,9 +623,11 @@ async function mapSwitchChecks(host, members, how) {
     await closePanel(host);
   } else if (how === 'parts') {
     await host.page.getByTestId('room-host-choose').click();
+    await tickAgreement(host.page);
     await host.page.getByTestId('room-host-share-parts').click();
     await okConfirms(host);
   } else {
+    await tickAgreement(host.page);
     await host.page.getByTestId('room-host-share').click();
     await okConfirms(host);
   }
@@ -2213,6 +2217,7 @@ async function caseB() {
   await host.page.getByTestId('room-host-choose').click();
   for (const k of ['model-pack', 'data']) await host.page.getByTestId(`room-part-${k}`).uncheck();
   await shot(host, 'choose-parts');
+  await tickAgreement(host.page);
   await host.page.getByTestId('room-host-share-parts').click();
   await okConfirms(host);
   for (const v of [app, m]) {

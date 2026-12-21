@@ -38,6 +38,7 @@ import { impair } from './net-impair.mjs';
 import { writeSyntheticMatches } from './synthetic-matches.mjs';
 import { serveBin } from './serve-bin.mjs';
 import { ownAppEnv, RELAY_OFF } from './own-app-env.mjs';
+import { tickAgreement } from './share-agree.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -255,6 +256,7 @@ const until = async (v, fn, a, ms = 30_000) => {
 const okConfirms = async (v) => {
   for (let i = 0; i < 4; i++) {
     await wait(400);
+    await tickAgreement(v.page);
     const b = v.page.locator('.confirm .dialog-actions button.primary');
     if (await b.isVisible().catch(() => false)) await b.click();
   }
@@ -530,6 +532,7 @@ try {
       if (document.querySelector('[data-testid="room-host-publishing"] progress')) window.__sawPublishing = true;
     }).observe(document.body, { childList: true, subtree: true });
   });
+  await tickAgreement(host.page);
   await host.page.getByTestId('room-host-share').click();
   await okConfirms(host);
   check('the host published every file and their list', await until(host, (n) => {

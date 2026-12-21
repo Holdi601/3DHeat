@@ -232,7 +232,6 @@
   "session.share.sharing": "Compartiendo",
   "session.share.shareAnyway": "Compartir este paquete",
   "session.share.rightsConfirm": "¿Compartir {name} con las personas de esta sesión? Confirma que tienes los derechos para compartirlo.",
-  "session.share.extractedWarn": "{name} se creó a partir de los archivos de modelos del propio juego. Estos paquetes se quedan en este equipo salvo que lo permitas: compártelo solo si las condiciones del juego te dejan. ¿Compartirlo igualmente?",
   "session.share.shared": "{name} está compartido",
   "session.share.refused": "No compartido: {why}",
   "session.share.sharedTitle": "Compartido",

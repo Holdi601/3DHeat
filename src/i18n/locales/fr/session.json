@@ -509,7 +509,6 @@
   "session.share.sharing": "Partage en cours",
   "session.share.shareAnyway": "Partager ce pack",
   "session.share.rightsConfirm": "Partager {name} avec les gens de cette session ? Confirmez que vous avez le droit de le partager.",
-  "session.share.extractedWarn": "{name} a été créé à partir des fichiers du jeu. Ces paquets restent sur cet ordinateur sauf si vous autorisez le partage : ne le partage que si les règles du jeu le permettent. Le partager quand même ?",
   "session.share.shared": "{name} est partagé",
   "session.share.refused": "Non partagé : {why}",
   "session.share.sharedTitle": "Partagé",

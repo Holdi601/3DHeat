@@ -138,7 +138,7 @@ export function PackPlanRow({ plan, source, busy, onShare }: { plan: PackPlan; s
   );
 }
 
-type Why = 'host' | 'notShared' | 'notLoaded' | 'loading' | 'other';
+type Why = 'host' | 'withheld' | 'notShared' | 'notLoaded' | 'loading' | 'other';
 
 /** A member: the units and cars still drawn as simple figures, grouped by why. */
 export function MemberStandIns() {
@@ -161,6 +161,7 @@ export function MemberStandIns() {
   const packWhy = (kinds: string[]): Why => {
     const packNeeds = doc.needs.filter((n) => kinds.includes(n.kind));
     if (!packNeeds.length) return 'notShared';
+    if (packNeeds.some((n) => doc.notSharing?.includes(n.id))) return 'withheld';
     for (const n of packNeeds) {
       const offer = doc.offers.find((o) => o.need === n.id);
       if (!offer) return 'notShared';
@@ -182,7 +183,7 @@ export function MemberStandIns() {
       groups.set(w, [...(groups.get(w) ?? []), name]);
     }
   }
-  const order: Why[] = ['loading', 'notLoaded', 'notShared', 'other', 'host'];
+  const order: Why[] = ['loading', 'notLoaded', 'withheld', 'notShared', 'other', 'host'];
   return (
     <section className="session-sec" data-testid="stand-ins">
       <h3>{t('session.share.standIns.title', { n: units.length + cars.length })}</h3>

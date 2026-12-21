@@ -10,11 +10,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { t, useLang } from '../../i18n';
 import { session } from '../../session/client';
-import { itemBytes, loadShared, refreshShareIndex, sharedItems, unshare, useShareIndex, type CatalogEntry, type SharedItem } from '../../session/assets';
+import { itemBytes, loadShared, refreshShareIndex, sharedItems, useShareIndex, type CatalogEntry, type SharedItem } from '../../session/assets';
 import { useLoadedRefs } from '../../session/dataRefs';
-import { isBodies, needSource, packPlans, refreshHostRoom, useRoom } from '../../session/room';
+import { isBodies, needSource, packPlans, stopAsset, useRoom } from '../../session/room';
 import { gameName } from '../../data/pickIdentity';
 import { useCatalogSelection } from '../../state/catalogSelection';
+import { AgreementStatus } from './ShareAgreement';
 import { PackChooser, PackPlanRow } from './SharePacks';
 import { shareEntries, sizeText } from './shareFlow';
 import { directFirewall, goPublic, linkFingerprint, refreshPublic, stopPublic, usePublic, type CertKind, type DirectMode, type DirectStatus, type PublicMode, type PublicStatus } from '../../session/public';
@@ -339,6 +340,7 @@ export function ShareAssets() {
         <input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} data-testid="share-rights" />
         {t('session.share.rightsTick')}
       </label>
+      <AgreementStatus />
       {showsAddress && (
         <label className="session-check">
           <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
@@ -447,7 +449,7 @@ export function ShareAssets() {
                   {t(`session.share.kind.${s.kind}`)} · {s.units ? `${t('session.share.unitsOf', { n: s.units, of: s.of ?? s.units })} · ` : ''}
                   {sizeText(s.size)}
                 </span>
-                <button type="button" className="ghost small" onClick={() => void unshare(s.id).then(refreshHostRoom)}>
+                <button type="button" className="ghost small" onClick={() => void stopAsset(s)}>
                   {t('session.share.stop')}
                 </button>
               </li>

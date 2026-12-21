@@ -776,6 +776,17 @@
   padding-left: var(--sp-4);
 }
 
+/* The rights to game assets (ShareAgreement.tsx): the notice, the tick. */
+.session-agree {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.session-agree p {
+  margin: 0;
+}
+
 /* Invite people: its steps, one under the other. */
 .session-invite-toggle {
   align-self: flex-start;

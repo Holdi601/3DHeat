@@ -1,18 +1,20 @@
 /**
  * The host sharing several things at once (the panel's ticked items, the
- * loaded level, what the room's members lack): one confirmation of the
- * rights for all of them (or the panel's tick), one warning for packs made
- * from a game's own files, a warning per item marked confidential (the
- * local configuration's folders and words, the marker file: the host decides
- * each), and a warning before anything big. Then each is shared in turn and
- * the room follows.
+ * loaded level, what the room's members lack): for items of the catalogue
+ * folder the one question about game assets (`ShareAgreement.tsx`: what goes
+ * out, the rights, a tick), unless the host agreed to them in this session
+ * already; for its own data and laps one confirmation (or the panel's tick);
+ * a warning per item marked confidential (the local configuration's folders
+ * and words, the marker file: the host decides each), and one before anything
+ * big. Then each is shared in turn and the room follows.
  */
 
 import { int, t } from '../../i18n';
-import { itemBytes, publishData, refreshShareIndex, shareItem, type CatalogEntry } from '../../session/assets';
+import { agreeShare, itemBytes, notAgreed, publishData, refreshShareIndex, shareItem, type CatalogEntry } from '../../session/assets';
 import { publishLaps } from '../../session/lapShare';
 import { publishRoom } from '../../session/room';
 import { confirmDialog, toast } from '../shell/kit';
+import { askAgreement } from './agreement';
 
 /** Above this, the host is warned before it is shared: members fetch it all from this machine. */
 export const BIG_SHARE = 512 * 1024 * 1024;
@@ -22,25 +24,31 @@ export const sizeText = (n: number) =>
 
 /**
  * Shares `items` (and the loaded data when `data`, the loaded laps when `laps`), after the warnings.
- * `rightsGiven`: the host ticked "I may share these" already (no extra
- * question). Returns how many were shared.
+ * `rightsGiven`: the host ticked "I may share these" for its data already (no
+ * extra question). `assetsAgreed`: the items' places the host ticked the game
+ * assets' notice for in the question it answered (the room's card). Returns how many were shared.
  */
-export async function shareEntries(items: CatalogEntry[], opts: { rightsGiven?: boolean; data?: { name: string; size: number } | null; laps?: { name: string; size: number } | null } = {}): Promise<number> {
+export async function shareEntries(items: CatalogEntry[], opts: { rightsGiven?: boolean; assetsAgreed?: string[]; data?: { name: string; size: number } | null; laps?: { name: string; size: number } | null } = {}): Promise<number> {
   const data = opts.data ?? null;
   const laps = opts.laps ?? null;
   if (!items.length && !data && !laps) return 0;
-  const names = [...items.map((i) => i.name), ...(data ? [data.name] : []), ...(laps ? [laps.name] : [])];
+  const names = [...(data ? [data.name] : []), ...(laps ? [laps.name] : [])];
+  const asked = notAgreed(items);
   const total = items.reduce((a, i) => a + itemBytes(i), 0) + (data?.size ?? 0) + (laps?.size ?? 0);
-  if (!opts.rightsGiven && !(await confirmDialog(t('session.share.rightsConfirmMany', { list: names.join(', ') }), t('session.share.share')))) return 0;
-  if (total > BIG_SHARE && !(await confirmDialog(t('session.share.bigWarn', { size: sizeText(total) }), t('session.share.shareAnyway')))) return 0;
-  const extracted = items.filter((i) => i.extracted);
-  let allowExtracted = false;
-  if (extracted.length) {
-    allowExtracted = await confirmDialog(t('session.share.extractedWarn', { name: extracted.map((i) => i.name).join(', ') }), t('session.share.shareAnyway'));
+  if (asked.length && !asked.every((i) => opts.assetsAgreed?.includes(i.path)) && !(await askAgreement(items))) return 0;
+  if (names.length && !opts.rightsGiven && !(await confirmDialog(t('session.share.rightsConfirmMany', { list: names.join(', ') }), t('session.share.share')))) return 0;
+  // The question about game assets said how big they are.
+  if (!asked.length && total > BIG_SHARE && !(await confirmDialog(t('session.share.bigWarn', { size: sizeText(total) }), t('session.share.shareAnyway')))) return 0;
+  if (asked.length) {
+    try {
+      await agreeShare(asked.map((i) => i.path));
+    } catch (e) {
+      toast(t('session.share.refused', { why: e instanceof Error ? e.message : String(e) }), 'bad', 5000);
+      return 0;
+    }
   }
   let n = 0;
   for (const it of items) {
-    if (it.extracted && !allowExtracted) continue;
     // Marked confidential: the host decides for this one item, after a clear warning.
     let confidential = false;
     if (it.confidential) {
@@ -48,7 +56,7 @@ export async function shareEntries(items: CatalogEntry[], opts: { rightsGiven?: 
       if (!confidential) continue;
     }
     try {
-      await shareItem(it.path, true, allowExtracted, confidential, it.units);
+      await shareItem(it.path, confidential, it.units);
       n++;
     } catch (e) {
       toast(t('session.share.refused', { why: `${it.name}: ${e instanceof Error ? e.message : String(e)}` }), 'bad', 5000);

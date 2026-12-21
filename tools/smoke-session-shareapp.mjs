@@ -23,6 +23,7 @@ import { NO_REPORTS } from './own-app-env.mjs';
 import { dropInApp, holdFiles, openAppPage } from './release-app-page.mjs';
 import { impair } from './net-impair.mjs';
 import { syntheticCarFile } from './synthetic-cars.mjs';
+import { tickAgreement } from './share-agree.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -158,12 +159,14 @@ async function hostShares(v, kinds, units, ms) {
   for (const end = Date.now() + ms; Date.now() < end; await wait(250)) {
     const doc = await room(v);
     if (kinds.every((k) => doc.offers.some((o) => o.kind === k && (!units[k] || o.units >= units[k])))) return { ok: true, asked };
+    await tickAgreement(v.page);
     const ask = await S(v, () => (document.querySelector('[data-testid="room-host-share"]:not([disabled])') ? (window.__heat3dSession.room.useHostAsk.getState().ask?.needs.map((x) => x.kind) ?? null) : null));
     if (!ask) continue;
     asked.push(ask.join('+'));
     await S(v, () => document.querySelector('[data-testid="room-host-share"]')?.click());
     for (let i = 0; i < 6; i++) {
       await wait(400);
+      await tickAgreement(v.page);
       await S(v, () => document.querySelector('.confirm .dialog-actions button.primary')?.click());
     }
   }

@@ -113,6 +113,12 @@ pub struct ShareLocal {
     pub blocked: Vec<String>,
     #[serde(default)]
     pub blocked_words: Vec<String>,
+    /// "I hold the rights to the items below and want to share them": for a server without a host at its page.
+    #[serde(default)]
+    pub rights_confirmed: bool,
+    /// The items that is said of, by their place under the catalogue folder (a model pack by its folder).
+    #[serde(default)]
+    pub items: Vec<String>,
 }
 
 impl LocalConfig {

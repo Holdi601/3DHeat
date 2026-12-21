@@ -26,6 +26,7 @@ import { NO_REPORTS } from './own-app-env.mjs';
 import { impair } from './net-impair.mjs';
 import { serveBin } from './serve-bin.mjs';
 import { syntheticCarFile } from './synthetic-cars.mjs';
+import { tickAgreement } from './share-agree.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -137,6 +138,7 @@ const until = async (v, fn, a, ms = 30_000) => {
 const okConfirms = async (v, n = 4) => {
   for (let i = 0; i < n; i++) {
     await wait(500);
+    await tickAgreement(v.page);
     const b = v.page.locator('.confirm .dialog-actions button.primary');
     if (await b.isVisible().catch(() => false)) await b.click();
   }
@@ -241,6 +243,7 @@ async function hostShares(kinds, ms) {
     return { ask: r.useHostAsk.getState().ask?.needs.map((x) => x.kind) ?? null, open: !!document.querySelector('[data-testid="room-host-share"]:not([disabled])'), offered: doc.needs.filter((x) => doc.offers.some((o) => o.need === x.id)).map((x) => x.kind) };
   });
   while (Date.now() < end) {
+    await tickAgreement(host.page);
     const s = await state();
     if (kinds.every((k) => s.offered.includes(k))) return true;
     if (s.ask && s.open) {

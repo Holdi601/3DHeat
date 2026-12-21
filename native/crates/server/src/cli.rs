@@ -698,7 +698,9 @@ async fn run(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathBuf>, m
         .or(share.catalog.clone())
         .or_else(|| std::env::var_os("HEAT3D_LEVELS").map(PathBuf::from))
         .filter(|d| d.is_dir());
-    cfg.share = catalog.map(|root| ShareConfig { root, blocklist: Blocklist::new(&share.blocked, &share.blocked_words) });
+    // Items agreed to in the configuration are for a server without a host at its page: the app always asks its host.
+    let agreed = if share.rights_confirmed && hooks.is_none() { share.items.clone() } else { Vec::new() };
+    cfg.share = catalog.map(|root| ShareConfig { root, blocklist: Blocklist::new(&share.blocked, &share.blocked_words), agreed });
     let cert_file = match &cfg.tls {
         TlsMode::SelfSigned(dir) => Some(dir.join("cert.pem")),
         TlsMode::Files { cert, .. } => Some(cert.clone()),
@@ -831,7 +833,7 @@ async fn run(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathBuf>, m
         );
     }
     if cfg.share.is_some() {
-        println!("  Sharing: catalogue items the host confirms (session panel); confidential ones only after a warning");
+        println!("  Sharing: only the catalogue items the host agrees to share, for this session (session panel)");
     }
     if direct {
         let s = public

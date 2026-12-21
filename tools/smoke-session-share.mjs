@@ -31,6 +31,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serveBin } from './serve-bin.mjs';
+import { tickAgreement } from './share-agree.mjs';
 
 const APP = process.env.APP ?? 'http://127.0.0.1:5297/';
 // The session server built from this checkout (or HEAT3D_SERVE_BIN): tools/serve-bin.mjs.
@@ -169,6 +170,7 @@ const until = async (v, fn, arg, ms = 30_000) => {
 const role = (v) => S(v, () => window.__heat3dSession.store.getState().role);
 const levelName = (v) => S(v, async () => (await import('/src/state/store.ts')).useStore.getState().level?.name ?? null);
 const okConfirm = async (v) => {
+  await tickAgreement(v.page);
   const b = v.page.locator('.confirm .dialog-actions button.primary');
   if (await b.isVisible().catch(() => false)) await b.click();
 };
@@ -224,8 +226,9 @@ check('the host is asked to share, naming who lacks it', await until(host, () =>
 const askText = await host.page.getByTestId('room-host-ask').textContent();
 check('the question lists the map, the unit list and the models', /testmap/.test(askText) && /unit list/.test(askText) && /unit models/.test(askText), askText);
 await shot(host, '03-host-asked');
-// The host decides with one press: Allow all (the pack made from game files is warned about once).
+// The host decides with one press: Allow all (the notice about game assets ticked first).
 check('the host has three choices: Allow all, Do not share, Choose parts', (await host.page.getByTestId('room-host-decline').isVisible()) && (await host.page.getByTestId('room-host-choose').isVisible()));
+await tickAgreement(host.page);
 await host.page.getByTestId('room-host-share').click();
 for (let i = 0; i < 4; i++) {
   await wait(500);
@@ -291,6 +294,7 @@ check('the host is asked again when the map changes (A lacks it)', await until(h
 // This time: Choose parts, the map only, one Share press.
 await host.page.getByTestId('room-host-choose').click();
 check('Choose parts shows a box per part', await host.page.getByTestId('room-part-level').isVisible());
+await tickAgreement(host.page);
 await host.page.getByTestId('room-host-share-parts').click();
 for (let i = 0; i < 3; i++) {
   await wait(400);

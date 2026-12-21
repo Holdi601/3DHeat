@@ -2,11 +2,18 @@
 //! figure or model packs from the host's catalogue folder (the levels folder
 //! the extractors write into), by content hash.
 //!
-//! Off until the host shares an item, and then only that item: the host
-//! confirms holding the rights to it (logged with the time), the members
-//! fetch its files by their SHA-256 (`/a/<hash>`) after its manifest, and
-//! check each hash before using it. Paths never leave the host's machine:
-//! members see a name, a kind and sizes.
+//! Off until the host agrees, item by item, that it holds the rights to share
+//! them in this session (`Grant`, logged with the time), and then only those
+//! items: the members fetch an item's files by their SHA-256 (`/a/<hash>`)
+//! after its manifest, and check each hash before using it. The agreement is
+//! never kept: the next session asks again. Paths never leave the host's
+//! machine: members see a name, a kind and sizes.
+//!
+//! **Links**: the catalogue folder may hold links to folders elsewhere (packs
+//! kept on another disk). The host's list shows such items; with the host's
+//! agreement the item's own folder is followed once and that place is kept
+//! (`Grant::of`). Only files really inside it are shared; any other link that
+//! leaves it is refused, and so is the item once its link leads elsewhere.
 //!
 //! **Confidential** material is recognised and needs a second, explicit
 //! confirmation with a warning before it is shared (the host decides who is
@@ -16,12 +23,8 @@
 //! a `.3dheat-confidential` file (or under one), and anything whose path has
 //! a word that marks confidential material. Links are followed before
 //! checking, so a link from the catalogue into a confidential folder is
-//! confidential too. What is not inside the catalogue folder, or is no item
+//! confidential too. What the catalogue folder does not have, or is no item
 //! of it, is never shared.
-//!
-//! Packs made from a game's own models (model packs, car packs, local figure
-//! packs) are local by nature: never shared unless the host allows it for
-//! that pack, with a warning.
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -49,7 +52,7 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// Made from a game's own models: shared only when the host allows it per pack.
+    /// Made from a game's own models (marked so in the host's list).
     pub fn extracted(self) -> bool {
         matches!(self, Kind::ModelPack | Kind::Cars | Kind::FigurePack)
     }
@@ -59,13 +62,11 @@ impl Kind {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "verdict", content = "reason", rename_all = "kebab-case")]
 pub enum Verdict {
-    /// With the host's confirmation that it may.
+    /// With the host's agreement (`Grant`).
     Ok,
-    /// A pack made from a game's models: only with the host's per-pack permission.
-    Extracted,
-    /// Marked confidential (why): only with the host's explicit per-item confirmation, warned.
+    /// Marked confidential (why): only with the host's explicit per-item confirmation too, warned.
     Confidential(&'static str),
-    /// Never: not inside the catalogue folder, or not an item of it.
+    /// Never: not in the catalogue folder, a file that is a link to elsewhere, or not an item of it.
     Blocked(&'static str),
 }
 
@@ -205,7 +206,7 @@ pub fn classify(rel: &str) -> Option<(Kind, String, String)> {
     None
 }
 
-/// The verdict on `rel` under `root`: blocked when it is not inside the root, confidential when marked so.
+/// The verdict on `rel` under `root`: blocked when it is no file of the catalogue folder, confidential when marked so.
 pub fn verdict(
     list: &Blocklist,
     root: &Path,
@@ -226,14 +227,11 @@ pub fn verdict(
             return (Verdict::Confidential(why), Some(what));
         }
     }
-    if what.0.extracted() {
-        return (Verdict::Extracted, Some(what));
-    }
     (Verdict::Ok, Some(what))
 }
 
-/// `rel` under `root`, when it names a file inside it (no `..`, no root or drive of its own,
-/// and still inside once links are followed).
+/// `rel` under `root`, when it names a file there: no `..`, no root or drive of its own. The folder it is in may be
+/// reached through a link (what may be shared of it is the host's to agree to: `Grant`); the file itself is in it.
 pub fn inside(root: &Path, rel: &str) -> Option<PathBuf> {
     if rel.is_empty()
         || rel.len() > 1024
@@ -248,12 +246,42 @@ pub fn inside(root: &Path, rel: &str) -> Option<PathBuf> {
         return None;
     }
     let full = root.join(p);
-    let real_root = std::fs::canonicalize(root).ok()?;
+    let folder = std::fs::canonicalize(full.parent()?).ok()?;
     let real = std::fs::canonicalize(&full).ok()?;
-    if !real.starts_with(&real_root) || !real.is_file() {
+    if !real.starts_with(&folder) || !real.is_file() {
         return None;
     }
     Some(full)
+}
+
+/// The host's agreement to share one item: the item's folder, followed through its links once, when the host agreed.
+/// Files are shared only while the folder still leads there, and only those really inside it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Grant {
+    folder: PathBuf,
+    real: PathBuf,
+}
+
+impl Grant {
+    /// For an item of the catalogue folder (`classify`), as it is now.
+    pub fn of(root: &Path, rel: &str) -> Result<Self, &'static str> {
+        classify(rel).ok_or("not-an-item")?;
+        let main = inside(root, rel).ok_or("outside")?;
+        let folder = main.parent().ok_or("outside")?.to_path_buf();
+        let real = std::fs::canonicalize(&folder).map_err(|_| "outside")?;
+        Ok(Self { folder, real })
+    }
+
+    /// The item's folder still leads where it did when the host agreed.
+    pub fn holds(&self) -> bool {
+        std::fs::canonicalize(&self.folder).is_ok_and(|r| r == self.real)
+    }
+
+    /// Where a file of the item really is; None when that is not inside the folder agreed to.
+    pub fn file(&self, p: &Path) -> Option<PathBuf> {
+        let real = std::fs::canonicalize(p).ok()?;
+        (self.holds() && real.starts_with(&self.real) && real.is_file()).then_some(real)
+    }
 }
 
 /// One file of a shared item.
@@ -328,12 +356,14 @@ pub fn files_of(
         _ => {}
     }
     let mut confidential = None;
+    let folder = std::fs::canonicalize(&dir).map_err(|_| "outside")?;
     for (_, p) in &out {
         if confidential.is_none() {
             confidential = list.confidential(p);
         }
         let real = std::fs::canonicalize(p).map_err(|_| "unreadable")?;
-        if !real.starts_with(std::fs::canonicalize(root).map_err(|_| "outside")?) {
+        // The item's own folder, wherever it is: a link in it that leads out of it is refused.
+        if !real.starts_with(&folder) {
             return Err("outside");
         }
     }
@@ -478,7 +508,7 @@ pub fn files_of_units(
         doc["units"].as_object().into_iter().flatten().map(|(k, v)| (k.to_lowercase(), v)).collect();
     let mut out: Vec<(String, PathBuf)> = pack_base(&dir).into_iter().map(|n| (n.clone(), dir.join(n))).collect();
     let mut found = Vec::new();
-    let real_root = std::fs::canonicalize(root).map_err(|_| "outside")?;
+    let folder = std::fs::canonicalize(&dir).map_err(|_| "outside")?;
     for id in units {
         let id = id.trim().to_lowercase();
         let Some(file) = by_id.get(&id).and_then(|e| unit_file(e)) else { continue };
@@ -487,7 +517,7 @@ pub fn files_of_units(
         }
         let p = dir.join(&file);
         let Ok(real) = std::fs::canonicalize(&p) else { continue };
-        if !real.starts_with(&real_root) || !real.is_file() {
+        if !real.starts_with(&folder) || !real.is_file() {
             return Err("outside");
         }
         found.push(id);
@@ -623,9 +653,11 @@ fn walk(
         } else {
             format!("{prefix}/{name}")
         };
-        if p.is_dir() {
+        // What the folder's own listing says of it; only a link is asked where it leads.
+        let Ok(ft) = e.file_type() else { continue };
+        if ft.is_dir() || (ft.is_symlink() && p.is_dir()) {
             walk(&p, &rel, out, depth + 1)?;
-        } else if p.is_file() {
+        } else if ft.is_file() || p.is_file() {
             out.push((rel, p));
         }
     }
@@ -657,6 +689,9 @@ pub fn list(blocks: &Blocklist, root: &Path) -> (Vec<serde_json::Value>, usize) 
     let _ = walk_list(root, "", &mut files, 0);
     let mut items = Vec::new();
     let mut blocked = 0usize;
+    // Which folders lie outside the catalogue folder really: reached through a link.
+    let real_root = std::fs::canonicalize(root).ok();
+    let mut away: std::collections::HashMap<PathBuf, bool> = std::collections::HashMap::new();
     for (rel, size) in files {
         let (v, what) = verdict(blocks, root, &rel);
         let Some((kind, game, name)) = what else {
@@ -667,12 +702,19 @@ pub fn list(blocks: &Blocklist, root: &Path) -> (Vec<serde_json::Value>, usize) 
         }
         match v {
             Verdict::Blocked(_) => blocked += 1,
-            _ => items.push(serde_json::json!({
-                "path": rel, "kind": kind, "game": game, "name": name, "size": size,
-                "total": total_size(root, &rel, kind, size),
-                "extracted": kind.extracted(),
-                "confidential": matches!(v, Verdict::Confidential(_)),
-            })),
+            _ => {
+                let folder = root.join(&rel).parent().unwrap_or(root).to_path_buf();
+                let linked = *away.entry(folder).or_insert_with_key(|d| {
+                    std::fs::canonicalize(d).ok().zip(real_root.as_ref()).is_some_and(|(d, r)| !d.starts_with(r))
+                });
+                items.push(serde_json::json!({
+                    "path": rel, "kind": kind, "game": game, "name": name, "size": size,
+                    "total": total_size(root, &rel, kind, size),
+                    "extracted": kind.extracted(),
+                    "linked": linked,
+                    "confidential": matches!(v, Verdict::Confidential(_)),
+                }))
+            }
         }
     }
     (items, blocked)
@@ -703,7 +745,15 @@ fn walk_list(
             format!("{prefix}/{name}")
         };
         let Ok(ft) = e.file_type() else { continue };
-        if ft.is_dir() {
+        // A folder kept elsewhere and linked here is listed too, unless the link leads back above itself.
+        let link = ft.is_symlink() && e.path().is_dir();
+        if link {
+            let up = std::fs::canonicalize(e.path()).ok().zip(std::fs::canonicalize(dir).ok());
+            if !up.is_some_and(|(to, here)| !here.starts_with(to)) {
+                continue;
+            }
+        }
+        if ft.is_dir() || link {
             walk_list(&e.path(), &rel, out, depth + 1)?;
         } else if ft.is_file() && classify(&rel).is_some() {
             out.push((rel, e.metadata().map(|m| m.len()).unwrap_or(0)));
@@ -713,7 +763,7 @@ fn walk_list(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn tree() -> PathBuf {
@@ -824,16 +874,9 @@ mod tests {
             v("hushhush-maps/e/e.glb"),
             Verdict::Confidential("confidential-name")
         );
-        // Packs made from games' models: only with per-pack permission.
-        assert_eq!(
-            v("model-packs/warthunder/model-pack.json"),
-            Verdict::Extracted
-        );
-        assert_eq!(v("forza/forza.h3dcars"), Verdict::Extracted);
-        assert_eq!(
-            v("figure-packs/local-pack/figures.json"),
-            Verdict::Extracted
-        );
+        for pack in ["model-packs/warthunder/model-pack.json", "forza/forza.h3dcars", "figure-packs/local-pack/figures.json"] {
+            assert_eq!(v(pack), Verdict::Ok);
+        }
         // Not an item, not inside the root, or no such file.
         for bad in [
             "../x.glb",
@@ -906,8 +949,78 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// The user's own setup: packs and a game's levels kept on another disk, linked into the catalogue folder.
+    #[test]
+    fn a_linked_folder_is_shared_from_where_the_host_agreed_and_nothing_beside_it() {
+        let root = tree();
+        let bl = local(&root);
+        let away = std::env::temp_dir().join(format!("heat3d-share-away-{}", crate::auth::token()));
+        pack(&away.join("a"), "elsewhere");
+        pack(&away.join("b"), "elsewhere");
+        std::fs::create_dir_all(away.join("a/maps/harbour")).unwrap();
+        std::fs::write(away.join("a/maps/harbour/harbour.glb"), "level").unwrap();
+        std::fs::write(away.join("secret.txt"), "no").unwrap();
+        let link = root.join("model-packs/elsewhere");
+        link_dir(&away.join("a/model-packs/elsewhere"), &link);
+        link_dir(&away.join("a/maps"), &root.join("sea"));
+        link_dir(&root, &root.join("round/about"));
+        let rel = "model-packs/elsewhere/model-pack.json";
+        // Listed for the host, marked as linked; the link back to the folder itself is not walked.
+        let (items, blocked) = list(&bl, &root);
+        assert_eq!(blocked, 0);
+        let of = |p: &str| items.iter().find(|i| i["path"] == p).unwrap_or_else(|| panic!("{p}"))["linked"].as_bool().unwrap();
+        assert!(of(rel) && of("sea/harbour/harbour.glb") && !of("warthunder/alpha/alpha.glb"));
+        assert!(!items.iter().any(|i| i["path"].as_str().unwrap().starts_with("round/")));
+        // Agreed to: files of that folder, no others.
+        let g = Grant::of(&root, rel).unwrap();
+        let (f, _, _) = files_of_units(&bl, &root, rel, Some(&["alpha".into()]), &root).unwrap();
+        assert!(f.len() == 3 && f.iter().all(|(_, p)| g.file(p).is_some()));
+        assert!(g.file(&away.join("secret.txt")).is_none());
+        assert!(g.file(&root.join("warthunder/alpha/alpha.glb")).is_none());
+        for bad in ["model-packs/elsewhere/../../secret.txt", "model-packs/elsewhere/units/beta.glb", "../x/model-pack.json", "model-packs/none/model-pack.json", "C:/x/model-pack.json"] {
+            assert!(Grant::of(&root, bad).is_err(), "{bad}");
+        }
+        // A link inside the pack that leads out of it: the whole pack is refused, and so is a unit behind it.
+        link_dir(&away.join("b"), &away.join("a/model-packs/elsewhere/more"));
+        assert_eq!(files_of(&bl, &root, rel, Kind::ModelPack).unwrap_err(), "outside");
+        unlink_dir(&away.join("a/model-packs/elsewhere/more"));
+        assert!(files_of(&bl, &root, rel, Kind::ModelPack).is_ok());
+        // The link leads elsewhere now (also to a pack of the same name): no longer what the host agreed to.
+        assert!(g.holds());
+        unlink_dir(&link);
+        assert!(!g.holds());
+        link_dir(&away.join("b/model-packs/elsewhere"), &link);
+        assert!(!g.holds() && g.file(&link.join("alpha.glb")).is_none());
+        for l in ["model-packs/elsewhere", "sea", "round/about"] {
+            unlink_dir(&root.join(l));
+        }
+        for d in [&root, &away] {
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
+
+    /// A folder link as people make them: a junction on Windows (no administrator rights), a symbolic link elsewhere.
+    pub(crate) fn link_dir(to: &Path, at: &Path) {
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        #[cfg(windows)]
+        {
+            // `/` in a path is an option to cmd.
+            let w = |p: &Path| p.to_string_lossy().replace('/', "\\");
+            assert!(std::process::Command::new("cmd").args(["/c", "mklink", "/J", &w(at), &w(to)]).output().unwrap().status.success());
+        }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(to, at).unwrap();
+    }
+
+    pub(crate) fn unlink_dir(at: &Path) {
+        #[cfg(windows)]
+        std::fs::remove_dir(at).unwrap();
+        #[cfg(unix)]
+        std::fs::remove_file(at).unwrap();
+    }
+
     /// A synthetic pack of `game` under `root`: two units in their own files, one alias sharing a file, hit parts.
-    fn pack(root: &Path, game: &str) {
+    pub(crate) fn pack(root: &Path, game: &str) {
         let dir = root.join("model-packs").join(game);
         std::fs::create_dir_all(dir.join("units")).unwrap();
         let index = serde_json::json!({ "format": "3dheat-model-pack", "version": 1, "game": game, "units": {

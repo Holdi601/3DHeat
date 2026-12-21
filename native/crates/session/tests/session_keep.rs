@@ -46,6 +46,29 @@ async fn a_server_started_again_takes_the_kept_session_up() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// Many changes in a row, each written off to the side: the file ends with the last one, and stays gone once forgotten.
+#[test]
+fn the_last_change_is_the_one_on_disk() {
+    let dir = std::env::temp_dir().join(format!("heat3d-keep-order-{}", auth::token()));
+    let file = dir.join("k.json");
+    let last = |f: &std::path::Path| std::fs::read(f).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).map(|v| v["extra"]["n"].clone());
+    let settled = |want: Option<serde_json::Value>| {
+        std::thread::sleep(Duration::from_millis(150));
+        assert_eq!(last(&file), want);
+    };
+    let k = Keeper::new(Some(file.clone()));
+    for round in 0..5 {
+        for n in 0..50 {
+            k.set_extra("n", Some(serde_json::json!(round * 100 + n)));
+        }
+        settled(Some(serde_json::json!(round * 100 + 49)));
+    }
+    k.set_extra("n", Some(serde_json::json!("late")));
+    k.forget();
+    settled(None);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[test]
 fn an_old_or_broken_file_starts_a_new_session() {
     let dir = std::env::temp_dir().join(format!("heat3d-keep-old-{}", auth::token()));

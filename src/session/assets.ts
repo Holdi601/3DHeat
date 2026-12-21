@@ -5,7 +5,9 @@
  *
  * The host lists its catalogue (`/__heat3d/share`, the host's token only;
  * items marked confidential are flagged and need a second, warned
- * confirmation), confirms the rights per item, and shares it. A member lists what
+ * confirmation), agrees that it holds the rights to the items it picks
+ * (`agreeShare`: per item, this session only, kept by the server, which
+ * serves nothing without it), and shares them. A member lists what
  * is shared (`/api/shared`), fetches an item's manifest and then each file
  * by its SHA-256 (`/a/<hash>`), and checks every hash before using it. The
  * files are kept in this browser's cache by hash and checked again when
@@ -26,8 +28,10 @@ export interface CatalogEntry {
   size: number;
   /** What sharing it sends in all: a level with its side files (textures, terrain, layouts), a pack with its folder. */
   total?: number;
-  /** Made from a game's own models: shared only when the host allows it for this pack. */
+  /** Made from a game's own models. */
   extracted: boolean;
+  /** Its folder is a link in the catalogue folder: followed when the host agrees, to that place only. */
+  linked?: boolean;
   /** Marked confidential (a confidential folder, a marker file, a word): shared only after a warned confirmation. */
   confidential: boolean;
   /** A pack shared in part: only these units, cars or figures (by the pack's ids), with the pack's own files; `total` is their size. */
@@ -56,6 +60,8 @@ export interface ShareIndex {
   blocked: number;
   /** What is shared now; the host's list has each item's place in the catalogue folder. */
   shared: (SharedItem & { path?: string; unitIds?: string[] })[];
+  /** The items (their places) the host agreed to share in this session; nothing else can be shared. */
+  agreed?: string[];
 }
 
 /** A pack's units, cars or figures as the host picks from them (`/__heat3d/share/pack`): sizes in bytes. */
@@ -128,6 +134,12 @@ export async function refreshShareIndex(): Promise<ShareIndex | null> {
   }
 }
 
+/** The items of these the host has not agreed to share in this session yet. */
+export function notAgreed<T extends { path: string }>(items: T[], index: ShareIndex | null = useShareIndex.getState().index): T[] {
+  const agreed = new Set(index?.agreed ?? []);
+  return items.filter((i) => !agreed.has(i.path));
+}
+
 /** What an item sends in all, bytes. */
 export const itemBytes = (it: CatalogEntry): number => it.total ?? it.size;
 
@@ -139,8 +151,13 @@ export async function publishData(): Promise<boolean> {
   const { publishLoadedData } = await import('./dataShare');
   return publishLoadedData();
 }
-export const shareItem = (path: string, rights: boolean, allowExtracted: boolean, confidentialOk = false, units?: string[]) =>
-  hostCall<{ item: SharedItem }>('', { path, rights, allow_extracted: allowExtracted, confidential_ok: confidentialOk, ...(units?.length ? { units } : {}) });
+/** The host ticked that it holds the rights to these items and wants to share them in this session (`ui/session/ShareAgreement.tsx`). */
+export const agreeShare = (paths: string[]) => hostCall<{ agreed: string[]; refused: string[] }>('/agree', { paths, rights: true });
+/** The host takes that back for every item: the server stops serving them at once. */
+export const withdrawShare = () => hostCall<null>('/withdraw', {});
+/** Shares an item the host agreed to share (the server refuses any other). */
+export const shareItem = (path: string, confidentialOk = false, units?: string[]) =>
+  hostCall<{ item: SharedItem }>('', { path, confidential_ok: confidentialOk, ...(units?.length ? { units } : {}) });
 /** A pack's units, cars or figures with their sizes (the host's own catalogue folder). */
 export const packListing = (path: string) => hostCall<PackListing>('/pack', { path });
 export const unshare = (id: string) => hostCall<null>('/stop', { id });

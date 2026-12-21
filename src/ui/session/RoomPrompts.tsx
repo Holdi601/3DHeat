@@ -8,8 +8,9 @@
  */
 
 import { useEffect, useState } from 'react';
+import { gameName } from '../../data/pickIdentity';
 import { t, useLang } from '../../i18n';
-import { refreshShareIndex, useShareIndex } from '../../session/assets';
+import { notAgreed, refreshShareIndex, useShareIndex } from '../../session/assets';
 import { loadedData, useLoadedRefs } from '../../session/dataRefs';
 import { usePublishProgress, type DataProgress } from '../../session/dataShare';
 import { useLacks } from '../../session/lacks';
@@ -37,6 +38,7 @@ import { useNeedsStamp } from '../../session/neededModels';
 import { useRaceStore } from '../../state/raceStore';
 import { useStore } from '../../state/store';
 import { useShareRights } from './PublicSection';
+import { AssetTick, ShareAgreementHost, useAssetTick } from './ShareAgreement';
 import { shareEntries, sizeText } from './shareFlow';
 
 const needLabel = (n: { kind: string; name: string; game: string; files?: number; units?: number }) =>
@@ -174,6 +176,8 @@ function RoomDriver() {
 /**
  * The host: members lack what is on the host's screen. One press decides:
  * Allow all, Don't share, or Choose parts (a box per part, then one Share).
+ * With game assets among them the host has not agreed to share in this session,
+ * the question says so and waits for the tick (`ShareAgreement.tsx`).
  */
 function HostAsk() {
   const ask = useHostAsk((s) => s.ask);
@@ -181,8 +185,11 @@ function HostAsk() {
   const [busy, setBusy] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [parts, setParts] = useState<Set<string> | null>(null);
+  const index = useShareIndex((s) => s.index);
+  const chosen = parts ?? new Set((ask?.needs ?? []).map((n) => n.id));
+  const assets = notAgreed((ask?.needs ?? []).filter((n) => !choosing || chosen.has(n.id)).map((n) => needSource(n.id)).filter((x): x is NonNullable<typeof x> => !!x), index);
+  const tick = useAssetTick(assets.map((i) => i.path));
   if (!ask) return null;
-  const chosen = parts ?? new Set(ask.needs.map((n) => n.id));
   const share = async (ids: Set<string>) => {
     const needs = ask.needs.filter((n) => ids.has(n.id));
     const items = needs.map((n) => needSource(n.id)).filter((x): x is NonNullable<typeof x> => !!x);
@@ -191,7 +198,7 @@ function HostAsk() {
     setBusy(true);
     try {
       // "Allow all" and "Share" are the host's confirmation; the panel's tick says it for later shares too.
-      await shareEntries(items, { rightsGiven: true, data: data ? { name: data.name, size: data.size } : null, laps: laps ? { name: laps.name, size: laps.size } : null });
+      await shareEntries(items, { rightsGiven: true, assetsAgreed: assets.map((i) => i.path), data: data ? { name: data.name, size: data.size } : null, laps: laps ? { name: laps.name, size: laps.size } : null });
       if (!rights) setRights(true);
     } finally {
       setBusy(false);
@@ -220,8 +227,10 @@ function HostAsk() {
           const label = (
             <>
               {needLabel(n)}
+              {n.kind === 'level' && n.game ? ` · ${gameName(n.game) ?? n.game}` : ''}
               {n.size ? ` · ${sizeText(n.size)}` : ''}
               {needSource(n.id)?.extracted ? ` · ${t('session.share.extracted')}` : ''}
+              {needSource(n.id)?.linked ? ` · ${t('session.agree.linked')}` : ''}
               {needSource(n.id)?.confidential ? ` · ${t('session.share.confidential')}` : ''}
               {ask.members.length > 1 && ask.who[n.id] ? <span className="session-flag"> ({ask.who[n.id].join(', ')})</span> : null}
             </>
@@ -240,10 +249,11 @@ function HostAsk() {
           );
         })}
       </ul>
+      {assets.length > 0 && <AssetTick tick={tick} disabled={busy} />}
       <p className="session-hint">{t('session.room.hostDecide')}</p>
       {choosing ? (
         <div className="session-actions">
-          <button type="button" className="primary" disabled={busy || chosen.size === 0} onClick={() => void share(chosen)} data-testid="room-host-share-parts">
+          <button type="button" className="primary" disabled={busy || chosen.size === 0 || !tick.given} onClick={() => void share(chosen)} data-testid="room-host-share-parts">
             {busy ? t('session.share.sharing') : t('session.room.shareParts', { n: chosen.size, size: sizeText(total) })}
           </button>
           <button type="button" disabled={busy} onClick={() => setChoosing(false)}>
@@ -252,7 +262,7 @@ function HostAsk() {
         </div>
       ) : (
         <div className="session-actions">
-          <button type="button" className="primary" disabled={busy} onClick={() => void share(new Set(ask.needs.map((n) => n.id)))} data-testid="room-host-share">
+          <button type="button" className="primary" disabled={busy || !tick.given} onClick={() => void share(new Set(ask.needs.map((n) => n.id)))} data-testid="room-host-share">
             {busy ? t('session.share.sharing') : t('session.room.allowAll', { size: sizeText(total) })}
           </button>
           <button type="button" disabled={busy} onClick={declineHostAsk} data-testid="room-host-decline">
@@ -274,7 +284,10 @@ function MemberAsk() {
   const error = useMemberRoom((s) => s.error);
   const needs = useRoom((s) => s.doc.needs);
   const status = useMemberRoom((s) => s.status);
-  const missing = needs.filter((n) => status[n.id] === 'missing');
+  const notSharing = useRoom((s) => s.doc.notSharing);
+  const [seen, setSeen] = useState('');
+  const missing = needs.filter((n) => status[n.id] === 'missing' && !notSharing?.includes(n.id));
+  const withheld = needs.filter((n) => status[n.id] === 'missing' && notSharing?.includes(n.id));
   if (progress) {
     const bytes = progress.total !== undefined && progress.bytes !== undefined ? (progress as DataProgress & { name: string }) : null;
     return (
@@ -326,6 +339,18 @@ function MemberAsk() {
       </div>
     );
   }
+  // The host said no to its game assets: said once, plainly; what is missing is drawn with stand-ins.
+  const no = withheld.map((n) => n.id).join();
+  if (withheld.length && no !== seen) {
+    return (
+      <div className="session-room-card info" role="status" data-testid="room-member-not-sharing">
+        {t('session.room.notSharing', { list: withheld.map(needLabel).join(', ') })}
+        <button type="button" className="ghost small" onClick={() => setSeen(no)}>
+          {t('shell.close')}
+        </button>
+      </div>
+    );
+  }
   if (missing.length) {
     return (
       <div className="session-room-card info" role="status" data-testid="room-member-missing">
@@ -350,6 +375,7 @@ export function RoomPrompts() {
             <>
               <HostPublishing />
               <HostAsk />
+              <ShareAgreementHost />
             </>
           ) : (
             <MemberAsk />

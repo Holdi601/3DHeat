@@ -39,6 +39,7 @@ import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { impair } from './net-impair.mjs';
 import { ownAppEnv, RELAY_OFF } from './own-app-env.mjs';
+import { tickAgreement } from './share-agree.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -362,9 +363,11 @@ async function phase1() {
   check('the host loads its matches', await until(host, () => !!window.__heat3dSession.client.view.stateExtra?.()?.data, null, 120_000));
   const asked = await until(host, () => !!document.querySelector('[data-testid="room-host-share"]'), null, 60_000);
   check('the host is asked to share with the guests', asked);
+  await tickAgreement(host.page);
   if (asked) await host.page.getByTestId('room-host-share').click();
   for (let i = 0; i < 4; i++) {
     await sleep(400);
+    await tickAgreement(host.page);
     const ok = host.page.locator('.confirm .dialog-actions button.primary');
     if (await ok.isVisible().catch(() => false)) await ok.click();
   }

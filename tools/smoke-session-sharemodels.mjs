@@ -1,7 +1,11 @@
 /**
  * Sharing unit models, end to end, as people use it, with the members on a bad line (`net-impair.mjs`: delay,
  * jitter, loss): a real session server (`3dheat serve`) on a synthetic catalogue folder of three games, each with a
- * model pack of a few small units and one big one no match uses.
+ * model pack of a few small units and one big one no match uses. The packs are kept in another folder and linked in,
+ * as people do whose levels disk is full.
+ *
+ * - Before the host agrees to share its game assets nothing of them is served to a member, and no member can agree:
+ *   the question's Share is off until the host ticks the notice.
  *
  * - The host's share list shows what belongs to what is loaded (the level's game) and says so; "Show all games"
  *   shows every game's items.
@@ -13,6 +17,8 @@
  *   is a simple figure, and why (the host has no model of it either).
  * - The host loads a second match with one more unit: the panel offers that one model, the host shares it, and each
  *   member takes it by itself (no new question for the pack), fetching only the new model's file and the manifest.
+ * - The host stops sharing its game assets in the panel: the server serves none of them from then on. A map of
+ *   another game is asked about anew, unticked; on "Don't share" the members are told the host is not sharing it.
  *
  *   node tools/smoke-session-sharemodels.mjs [--delay MS] [--jitter MS] [--loss P] [--shots DIR]
  *
@@ -22,12 +28,14 @@
  */
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { NO_REPORTS } from './own-app-env.mjs';
 import { impair } from './net-impair.mjs';
 import { serveBin } from './serve-bin.mjs';
+import { tickAgreement } from './share-agree.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -86,12 +94,14 @@ function glb(size, pad = 0) {
   return Buffer.concat([head, c(js.length, 0x4e4f534a), js, c(bin.length, 0x004e4942), bin]);
 }
 
-const put = (rel, body) => {
-  const f = join(ROOT, rel);
+/** Where the packs really are: linked into the catalogue folder. */
+const AWAY = `${ROOT}-packs`;
+const put = (rel, body, root = ROOT) => {
+  const f = join(root, rel);
   mkdirSync(join(f, '..'), { recursive: true });
   writeFileSync(f, body);
 };
-rmSync(ROOT, { recursive: true, force: true });
+for (const d of [ROOT, AWAY]) rmSync(d, { recursive: true, force: true });
 /**
  * Three games, each with a level, a catalogue and a pack: units a, b, c (small) and huge (4 MiB, never used).
  * Each model is its own size: files of the same bytes are one file by hash, and nothing would be fetched for a new one.
@@ -101,15 +111,18 @@ const GAMES = [
   { game: 'synthair', domain: 'air', type: 'fighter', stand: 'fighter' },
   { game: 'synthland', domain: 'ground', type: 'mbt', stand: 'mbt' },
 ];
+const modelOf = (u) => glb({ a: 6, b: 7, c: 8, huge: 9 }[u], u === 'huge' ? 4 << 20 : 2000);
 for (const g of GAMES) {
   put(`${g.game}/map1/map1.glb`, glb(400));
   put(`${g.game}/catalog.json`, JSON.stringify({ format: '3dheat-catalog', version: 1, game: g.game, items: ['a', 'b', 'c'].map((u) => ({ id: `${g.game}_${u}`, name: `${g.game} ${u}`, kind: g.type, domain: g.domain })) }));
   const units = {};
   for (const u of ['a', 'b', 'c', 'huge']) {
     units[`${g.game}_${u}`] = { file: `${g.game}_${u}.glb`, name: `${g.game} ${u}`, domain: g.domain, type: g.type, kind: g.type };
-    put(`model-packs/${g.game}/${g.game}_${u}.glb`, glb({ a: 6, b: 7, c: 8, huge: 9 }[u], u === 'huge' ? 4 << 20 : 2000));
+    put(`${g.game}/${g.game}_${u}.glb`, modelOf(u), AWAY);
   }
-  put(`model-packs/${g.game}/model-pack.json`, JSON.stringify({ format: '3dheat-model-pack', version: 1, game: g.game, units }));
+  put(`${g.game}/model-pack.json`, JSON.stringify({ format: '3dheat-model-pack', version: 1, game: g.game, units }), AWAY);
+  mkdirSync(join(ROOT, 'model-packs'), { recursive: true });
+  symlinkSync(join(AWAY, g.game), join(ROOT, 'model-packs', g.game), 'junction');
 }
 console.log(`SHARE_ROOT ${ROOT}`);
 
@@ -177,6 +190,7 @@ const until = async (v, fn, a, ms = 30_000) => {
 const okConfirms = async (v, n = 4) => {
   for (let i = 0; i < n; i++) {
     await wait(500);
+    await tickAgreement(v.page);
     const b = v.page.locator('.confirm .dialog-actions button.primary');
     if (await b.isVisible().catch(() => false)) await b.click();
   }
@@ -259,6 +273,27 @@ await shot(host, '01-host-panel');
 
 // ------------------------------------------------------------ share, members download
 check('the host is asked to share', await until(host, () => !!document.querySelector('[data-testid="room-host-ask"]'), null, 60_000));
+const MODEL_A = createHash('sha256').update(modelOf('a')).digest('hex');
+/** What a member's own token gets from the server: a model by its hash, the list of what is shared, and saying yes in the host's place. */
+const tries = (v) => S(v, async (hash) => {
+  const c = window.__heat3dSession.client;
+  const at = new URL(c.serverUrl(), location.href).origin;
+  const go = (path, body) => fetch(`${at}${path}`, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${c.token()}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body) }).then((r) => r, () => ({ status: 0, json: async () => ({}) }));
+  const pack = 'model-packs/synthsea/model-pack.json';
+  return {
+    file: (await go(`/a/${hash}`)).status,
+    list: ((await (await go('/api/shared')).json()).items ?? []).length,
+    agree: (await go('/__heat3d/share/agree', { paths: [pack], rights: true })).status,
+    share: (await go('/__heat3d/share', { path: pack, rights: true, allow_extracted: true })).status,
+  };
+}, MODEL_A);
+const before = await tries(members[0]);
+check('before the host agrees a member gets nothing, and cannot agree in its place', before.file === 404 && before.list === 0 && [before.agree, before.share].every((x) => x === 401 || x === 403), JSON.stringify(before));
+check('the question about game assets comes unticked, Share is off, "Don\'t share" is not', await S(host, () => {
+  const [tick, yes, no] = ['agree-tick', 'room-host-share', 'room-host-decline'].map((x) => document.querySelector(`[data-testid="${x}"]`));
+  return !!tick && !tick.checked && yes.disabled && !no.disabled;
+}));
+await shot(host, '01b-host-agreement');
 /**
  * The host says yes to every question until the room offers each kind of `kinds`. The members' lists of what they
  * lack come in one after the other over the bad line, so there can be more than one question. Each is logged; when
@@ -273,6 +308,7 @@ async function hostShares(kinds, ms) {
     return { ask: r.useHostAsk.getState().ask?.needs.map((x) => x.kind) ?? null, open: !!document.querySelector('[data-testid="room-host-share"]:not([disabled])'), offered: doc.needs.filter((x) => doc.offers.some((o) => o.need === x.id)).map((x) => x.kind) };
   });
   while (Date.now() < end) {
+    await tickAgreement(host.page);
     const s = await state();
     if (kinds.every((k) => s.offered.includes(k))) return true;
     if (s.ask && s.open) {
@@ -290,6 +326,8 @@ check('the host shares everything the members lack', await hostShares(['level', 
 const shared = async () => S(host, () => window.__heat3dSession.room.useShareIndex.getState().index?.shared ?? []);
 check('the pack is shared in part: 2 of 4 models', await until(host, () => (window.__heat3dSession.room.useShareIndex.getState().index?.shared ?? []).some((s) => s.kind === 'model-pack' && s.units === 2 && s.of === 4), null, 30_000), JSON.stringify((await shared()).map((s) => [s.kind, s.units, s.of, s.size])));
 const packItem = (await shared()).find((s) => s.kind === 'model-pack');
+const after = await tries(members[0]);
+check('after it the model of the linked pack is served to a member, over the bad line', after.file === 200 && after.list > 0, JSON.stringify(after));
 check('the shared pack is small: the big unit stays home', !!packItem && packItem.size < 1 << 20, String(packItem?.size));
 for (const v of members) {
   check(`${v.label} is asked to download`, await until(v, () => !!document.querySelector('[data-testid="room-member-ask"]'), null, 60_000));
@@ -363,6 +401,29 @@ for (const v of members) {
   check(`${v.label}: with the new match, the third unit is drawn with its model`, await until(v, drawsModels, ['synthsea', 3], 300_000), JSON.stringify(await drawn(v)));
 }
 await shot(members[1], '04-member-third');
+
+// ------------------------------------------------------------ the host changes its mind, then another game
+await S(host, () => window.__heat3dSession.store.getState().setPanel(true));
+await host.page.getByTestId('agree-withdraw').click({ timeout: 10_000 });
+check('the host stops sharing its game assets: none is on offer any more, its match still is', await until(members[0], () => {
+  const d = window.__heat3dSession.room.useRoom.getState().doc;
+  return d.offers.length > 0 && d.offers.every((o) => o.kind === 'data') && (d.notSharing ?? []).length > 0;
+}, null, 30_000), JSON.stringify(await S(members[0], () => window.__heat3dSession.room.useRoom.getState().doc)));
+const gone = await tries(members[0]);
+check('the server serves none of them from then on', gone.file === 404 && gone.list === 0, JSON.stringify(gone));
+await S(host, async () => {
+  const c = await import('/src/ui/panels/CatalogSection.tsx');
+  const l = await import('/src/ui/panels/autoLevel.tsx');
+  const it = await c.catalogLevel((i) => i.name === 'map1' && i.game === 'synthair');
+  if (it) await l.loadCatalogLevel(it, true);
+});
+// The same map name here and there: what the members lack is the other game's unit list (and models, once data needs them).
+const again = await until(host, () => !!document.querySelector('[data-testid="room-host-ask"] [data-testid="agree-tick"]:not(:checked)'), null, 60_000);
+check('something of another game is asked about anew, unticked', again, (await host.page.getByTestId('room-host-ask').textContent({ timeout: 2000 }).catch(() => '')) ?? '');
+await shot(host, '05-host-other-game');
+if (again) await host.page.getByTestId('room-host-decline').click();
+for (const v of members) check(`${v.label} is told the host is not sharing it`, await until(v, () => /not sharing/.test(document.querySelector('[data-testid="room-member-not-sharing"]')?.textContent ?? ''), null, 30_000), (await v.page.getByTestId('room-member-not-sharing').textContent({ timeout: 2000 }).catch(() => '')) ?? '');
+await shot(members[0], '06-member-not-sharing');
 
 // The software renderer losing its context with three pages on one CPU is this machine's, not the page's.
 const real = errors.filter((e) => !/WebGL2 context lost/.test(e));

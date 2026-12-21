@@ -23,7 +23,7 @@ import { FIGURES_ONLY, OTHER_DATA, setHostModelChoice } from '../figures/modelCh
 import { currentCatalogSelection } from '../state/catalogSelection';
 import { useRaceStore } from '../state/raceStore';
 import { useStore } from '../state/store';
-import { inCache, itemBytes, loadHostData, loadShared, refreshShareIndex, useShareIndex, type CatalogEntry, type PackListing, type ShareIndex, type ShareKind, type SharedItem } from './assets';
+import { inCache, itemBytes, loadHostData, loadShared, refreshShareIndex, unshare, useShareIndex, withdrawShare, type CatalogEntry, type PackListing, type ShareIndex, type ShareKind, type SharedItem } from './assets';
 import { loadedData } from './dataRefs';
 import { dataKey, dataName, publishedData, type DataProgress } from './dataShare';
 import { lapsBytes, lapsTag, loadPublishedLaps, publishedLaps } from './lapShare';
@@ -87,6 +87,8 @@ export interface RoomState {
    */
   models?: string;
   modelsGame?: string;
+  /** Needs (maps, models: the host's extracted game assets) the host said it is not sharing; a member is told so. */
+  notSharing?: string[];
   /** Units and cars the host itself draws as simple figures (no game model on its machine either), by the data's names. */
   standIns?: string[];
 }
@@ -139,7 +141,8 @@ function readRoom(v: unknown): RoomState {
   const models = /^[\w-]{0,40}$/.test(str(o.models)) ? str(o.models) : '';
   const modelsGame = /^[\w-]{0,40}$/.test(str(o.modelsGame)) ? str(o.modelsGame) : '';
   const standIns = (Array.isArray(o.standIns) ? o.standIns : []).filter((x): x is string => typeof x === 'string' && x !== '').slice(0, STAND_INS_MAX).map((x) => x.slice(0, 80));
-  return { level: str(o.level), needs, offers, ...(models || modelsGame ? { models, modelsGame } : {}), ...(standIns.length ? { standIns } : {}) };
+  const notSharing = (Array.isArray(o.notSharing) ? o.notSharing : []).filter((x): x is string => typeof x === 'string' && needs.some((n) => n.id === x));
+  return { level: str(o.level), needs, offers, ...(notSharing.length ? { notSharing } : {}), ...(models || modelsGame ? { models, modelsGame } : {}), ...(standIns.length ? { standIns } : {}) };
 }
 
 /** The data need's id of a pick: the same for the same files on any machine. */
@@ -183,6 +186,36 @@ export interface PackPlan {
 }
 
 const plans = new Map<string, PackPlan>();
+
+/** Needs answered from the catalogue folder the host said no to, or stopped sharing: what a member is told. */
+const withheld = new Set<string>();
+/** Those of them the host stopped sharing itself: not asked about again until the host shares them again. */
+const stopped = new Set<string>();
+
+/** The server serves these no more (all of them without `path`): the room says so at once, and the host is not asked again about them. */
+async function noteStopped(path?: string): Promise<void> {
+  for (const [id, it] of sources) {
+    if (path !== undefined && it.path !== path) continue;
+    withheld.add(id);
+    stopped.add(id);
+  }
+  const { index, at } = useShareIndex.getState();
+  const left = <T,>(list: T[] | undefined, of: (x: T) => string | undefined) => (path === undefined ? [] : (list ?? []).filter((x) => of(x) !== path));
+  if (index) useShareIndex.setState({ index: { ...index, shared: left(index.shared, (s) => s.path), agreed: left(index.agreed, (p) => p) }, at });
+  await refreshHostRoom();
+}
+
+/** The host takes back the agreement to share its game assets in this session: the server stops at once, the room follows. */
+export async function withdrawAssets(): Promise<void> {
+  await withdrawShare();
+  await noteStopped();
+}
+
+/** The host stops sharing one item (and with it the agreement to share it). */
+export async function stopAsset(item: { id: string; path?: string }): Promise<void> {
+  await unshare(item.id);
+  await noteStopped(item.path ?? '');
+}
 
 /** The host's pack needs with their plans, for the panel. */
 export function packPlans(): PackPlan[] {
@@ -359,6 +392,12 @@ export function hostRoom(): RoomState {
       ...(s.units ? { units: s.units, ...(s.of ? { of: s.of } : {}) } : {}),
     });
   }
+  // Shared (again): no longer said no to.
+  for (const o of offers) {
+    withheld.delete(o.need);
+    stopped.delete(o.need);
+  }
+  const notSharing = needs.filter((n) => withheld.has(n.id) && sources.has(n.id)).map((n) => n.id);
   const ds = useSessionStore.getState().info?.dataset;
   const dataNeed = needs.find((n) => n.kind === 'data');
   const pub = publishedData();
@@ -378,7 +417,7 @@ export function hostRoom(): RoomState {
     offers.push({ id: 'laps', need: lapNeed.id, kind: 'laps', name: lapNeed.name, game: lapNeed.game, size: laps.size, files: laps.files, manifest: laps.manifest, units: lapNeed.units });
   const models = { models: sel.modelChoice, modelsGame: sel.dataGame || OTHER_DATA };
   const standIns = [...new Set([...modelNeeds.standIns, ...carNeeds.standIns])].slice(0, STAND_INS_MAX).map((x) => x.slice(0, 80));
-  return { level: needs.find((n) => n.kind === 'level')?.id ?? '', needs, offers, ...models, ...(standIns.length ? { standIns } : {}) };
+  return { level: needs.find((n) => n.kind === 'level')?.id ?? '', needs, offers, ...(notSharing.length ? { notSharing } : {}), ...models, ...(standIns.length ? { standIns } : {}) };
 }
 
 /** Packs the host shared and installed for itself (by manifest), so it is not done twice. */
@@ -421,6 +460,7 @@ export function unsharedLacks(): Map<string, string[]> {
     if (offerCovers(doc.offers.find((o) => o.need === n.id), n)) continue;
     // Only what the host can share (a catalogue item, or its loaded data and laps).
     if (n.kind !== 'data' && n.kind !== 'laps' && !sources.has(n.id)) continue;
+    if (stopped.has(n.id)) continue;
     const names = members.filter((m) => m.connected && (by[m.id] ?? []).includes(n.id)).map((m) => m.name);
     if (names.length) out.set(n.id, names);
   }
@@ -455,10 +495,13 @@ export function updateHostAsk(): void {
   useHostAsk.setState({ ask: { needs, members, key, who: Object.fromEntries(lacks) } });
 }
 
+/** The host said "Don't share" (to all of it, or to what it left out): members are told, and nothing is asked until something new comes. */
 export function declineHostAsk(): void {
   const s = useHostAsk.getState();
   if (!s.ask) return;
   useHostAsk.setState({ ask: null, declined: new Set([...s.declined, s.ask.key]) });
+  for (const n of s.ask.needs) if (sources.has(n.id)) withheld.add(n.id);
+  publishRoom();
 }
 
 // ------------------------------------------------------------ a member
@@ -492,6 +535,8 @@ const accepting = new Set<string>();
 let lapsTaken = '';
 
 export function resetMemberRoom(): void {
+  withheld.clear();
+  stopped.clear();
   hostAdopted.clear();
   followed = '';
   triedLocal.clear();

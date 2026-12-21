@@ -358,8 +358,8 @@ try {
     }, secs);
     const share = page.evaluate(async (games) => {
       const c = globalThis.__heat3dSession.client, at = new URL(c.serverUrl(), location.href).origin, out = [];
-      const call = async (body) => {
-        const r = await fetch(`${at}/__heat3d/share`, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${c.hostToken()}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
+      const call = async (body, path = '') => {
+        const r = await fetch(`${at}/__heat3d/share${path}`, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${c.hostToken()}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
         return r.ok ? r.json() : { error: `${r.status} ${await r.text()}` };
       };
       const items = (await call())?.items ?? [];
@@ -367,7 +367,8 @@ try {
       for (const g of games) {
         const it = items.find((i) => i.kind === 'model-pack' && i.game === g);
         const t0 = performance.now();
-        const r = it ? await call({ path: it.path, rights: true, allow_extracted: true, confidential_ok: false }) : { error: 'no such pack' };
+        if (it) await call({ paths: [it.path], rights: true }, '/agree');
+        const r = it ? await call({ path: it.path }) : { error: 'no such pack' };
         out.push(`${g}: ${r.item ? `${r.item.files} files, ${(r.item.size / 1e9).toFixed(2)} GB, read and hashed in ${((performance.now() - t0) / 1000).toFixed(1)} s` : r.error}`);
         globalThis.__shared = out;
       }
