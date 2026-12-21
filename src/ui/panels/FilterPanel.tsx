@@ -1,3 +1,4 @@
+import { AbilityHeat } from '../replay/AbilityHeat';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
 import { CANON, isCanonical } from '../../data/canonical';
@@ -104,6 +105,7 @@ export function FilterPanel() {
         <div className="hint">{t('heat.filterPanel.hint')}</div>
       )}
       <fieldset disabled={locked} className="filter-rows" aria-disabled={locked}>
+      <AbilityHeat />
       <SiegePresets attrs={dataset.attrs} filters={filters} setFilters={setFilters} />
 
       {teamRow && <TeamFilterRow column={teamRow} labels={dataset.teamLabels} sizes={dataset.teamSizes} />}

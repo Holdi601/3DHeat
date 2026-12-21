@@ -26,7 +26,7 @@ const facts = (id: string) => factsOf(catalogItem(id));
 export function AbilityOverlay() {
   const engine = useEngine();
   const dataset = useStore((s) => s.dataset);
-  const on = useStore((s) => s.mode === 'team' && s.team.weapons && s.timeline.mode === 'play') && !!engine && !!dataset;
+  const on = useStore((s) => s.mode === 'team' && s.team.weapons && s.team.abilities !== false && s.timeline.mode === 'play') && !!engine && !!dataset;
   const svg = useRef<SVGSVGElement>(null);
   const names = useRef<HTMLDivElement>(null);
   const signs = useRef<HTMLDivElement>(null);

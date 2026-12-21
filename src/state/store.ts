@@ -374,6 +374,8 @@ export interface TeamSettings {
   weaponMarks: boolean;
   /** Weapons in flight with their smoke, tracers, impacts, hits and kills (render/weapons.ts). */
   weapons: boolean;
+  /** Heroes' abilities by name, area and target, and their states (`ui/replay/AbilityOverlay.tsx`); shown unless false. */
+  abilities?: boolean;
   /** Whose explosions, shots, smoke and fires where matches play together: 'auto' (all of a few, else one's), 'one', 'all' (match/together.ts). */
   effects: EffectScope;
   /** Fires burning on units, flames and smoke from fire_on to fire_off (figures/fires.ts). */

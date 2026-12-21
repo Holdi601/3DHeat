@@ -1,3 +1,4 @@
+import { useAbilityHeatBack } from './ui/replay/AbilityHeat';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { notePick } from './usage/hooks';
 import { installUsage, setUsageEngine } from './usage/track';
@@ -288,6 +289,7 @@ export function App() {
     if (tab === 'match') applyBuildings(useReplayStore.getState().buildings === 'solid');
     else if (tab === 'heat') applyBuildings(false);
   }, [tab, setMode]);
+  useAbilityHeatBack();
   useFigureOverlay();
   const matchView: MatchView = mode === 'team' ? 'replay' : 'heat';
 

@@ -16,6 +16,7 @@ import { lengthText, useUnits } from '../../state/unitsStore';
 import { useReplayStore } from '../../state/replayStore';
 import { FigureControls } from './FigureControls';
 import { EffectScopeControl } from '../replay/EffectScope';
+import { AbilityShowControl } from '../replay/AbilityHeat';
 import { SortControl } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
 import { lineUpSides, saveTeamSides, sideCheckOf, teamSidesSaved, withTeamSides } from '../../data/teamSides';
@@ -54,6 +55,7 @@ export function TeamPanel() {
       />
       <FigureControls />
       <EffectScopeControl />
+      <AbilityShowControl />
       <Check
         label={t('heat.teamPanel.interpolate')}
         checked={team.interpolate}
