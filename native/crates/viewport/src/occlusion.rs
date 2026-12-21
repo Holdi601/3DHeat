@@ -1075,7 +1075,8 @@ pub struct Occlusion {
     /// The same with no fragment work and nothing that discards, for an untextured level with no
     /// slice and no distance cut (`plain`): the card tests and writes depth before shading.
     pub seal_plain: wgpu::RenderPipeline,
-    /// The ground, water and solid faces' pipeline without the discards, for the same frames.
+    /// The ground, water and solid faces' pipeline without the discards, for the same frames (the
+    /// terrain, its boxes and the plants have theirs: `Terrain`, `Plants`).
     pub mesh_plain: wgpu::RenderPipeline,
     pub wire: wgpu::RenderPipeline,
     pub peel: wgpu::RenderPipeline,
@@ -1107,16 +1108,30 @@ pub fn mesh_pipe(device: &wgpu::Device, m: &wgpu::ShaderModule, label: &str, dep
     mesh_pipe_with(device, m, label, depth_write, colour_write, wgpu::PrimitiveTopology::TriangleList, "fsMesh")
 }
 
-/// `mesh.wgsl` with nothing that discards, and `fsDepth`, a fragment stage that only keeps the
-/// bindings (its colour is masked): for frames where the mesh shader would discard nothing - no
-/// slice, no distance cut, no texture with cut-outs - which a shader that may discard keeps the
-/// card from testing depth early.
+/// `plain_wgsl` of the level's meshes.
 pub fn plain_mesh_wgsl() -> String {
+    plain_wgsl(W_MESH)
+}
+
+/// One of the level's shaders (`mesh.wgsl`, `terrain.wgsl`, `box.wgsl`, `plants.wgsl`: they share
+/// `fsMesh`) with nothing that discards, and `fsDepth`, a fragment stage that only keeps the
+/// bindings (its colour is masked): for frames where the shader would discard nothing - no cut (a
+/// storey, a side, a box), no distance cut, no texture with cut-outs - which a shader that may
+/// discard keeps the card from testing depth early. Whatever cuts belongs in the shader as
+/// written: both are compiled at start, so the first press of a cut waits for nothing.
+pub fn plain_wgsl(src: &str) -> String {
     // As checked out: a Windows checkout may have CRLF line ends.
-    let mut s = W_MESH.replace("\r\n", "\n");
-    for line in ["  if (cullsAway(in.world)) { discard; }\n", "    if (sampled.a < 0.5) { discard; }\n", "  if (fade <= 0.0) { discard; }\n"] {
-        assert_eq!(s.matches(line).count(), 1, "mesh.wgsl: {line}");
-        s = s.replacen(line, "", 1);
+    let mut s = src.replace("\r\n", "\n");
+    for (line, instead) in [
+        ("  if (cullsAway(in.world)) { discard; }\n", ""),
+        ("    if (sampled.a < 0.5) { discard; }\n", ""),
+        ("  var fade = cutFade(in.world);\n", "  let fade = 1.0;\n"),
+        ("  if (fade <= 0.0) { discard; }\n", ""),
+        ("  var trace = 1.0;\n  if (u.cfg.z >= 0.999 && fade < 1.0) {\n    trace = traceLight(in.pos.xy, fade);\n    if (trace <= 0.0) { discard; }\n    fade = 1.0;\n  }\n", "  let trace = 1.0;\n"),
+        ("  let edge = 0.65 * cutLine(in.world, abs(dp1) + abs(dp2));\n", "  let edge = 0.0;\n"),
+    ] {
+        assert_eq!(s.matches(line).count(), 1, "the level's fsMesh: {line}");
+        s = s.replacen(line, instead, 1);
     }
     s.push_str(
         "\n@fragment\nfn fsDepth(in : MeshOut) -> @location(0) vec4<f32> {\n  // Depth only: the atlas reads keep their bindings (one group for every mesh pipeline), the colour is masked.\n  return (textureSampleLevel(atlas, atlasSampler, vec2<f32>(0.5), 0.0) + textureSampleLevel(surfaceTex, atlasSampler, vec2<f32>(0.5), 0.0)) * 0.0;\n}\n",

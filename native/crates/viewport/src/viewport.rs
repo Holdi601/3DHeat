@@ -299,7 +299,9 @@ pub fn adapter(make: Option<&MakeSurface>) -> anyhow::Result<(wgpu::Instance, wg
         match pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
             compatible_surface: surface.as_ref(),
-            force_fallback_adapter: false,
+            // `HEAT3D_SOFTWARE_ADAPTER=1`: the processor draws (Windows' WARP, lavapipe) - the GPU tests
+            // on a PC whose card is busy with something else.
+            force_fallback_adapter: std::env::var("HEAT3D_SOFTWARE_ADAPTER").is_ok_and(|v| v == "1"),
             // The card's own limits, not rounded down to a bucket: one binding per chunk wants all of it.
             apply_limit_buckets: false,
         })) {

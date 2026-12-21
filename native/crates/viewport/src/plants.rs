@@ -81,8 +81,16 @@ pub fn build(device: &wgpu::Device, b: &[u8]) -> anyhow::Result<Option<BuiltPlan
     Ok(Some(BuiltPlants { shapes, colours, indices, trees, spans, kind_at, tree_count: (nt / PLANT_FLOATS as usize) as u32, bytes }))
 }
 
+/// `plants.wgsl` with nothing that discards (`occlusion::plain_wgsl`): no plant has a texture with cut-outs.
+pub fn plain_plants_wgsl() -> String {
+    crate::occlusion::plain_wgsl(W_PLANTS)
+}
+
 pub struct Plants {
+    /// Cuts (a storey, a side, a box, the distance).
     pub pipeline: wgpu::RenderPipeline,
+    /// The same without the discards, for the frames with no cut (`occlusion::plain`).
+    pub plain: wgpu::RenderPipeline,
     held: Option<BuiltPlants>,
     /// Tree bytes written so far; drawn once all are.
     written: u64,
@@ -101,11 +109,12 @@ impl Plants {
         const COLOUR: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![2 => Float32x3];
         const TREE: [wgpu::VertexAttribute; 3] = wgpu::vertex_attr_array![5 => Float32x4, 6 => Float32x4, 7 => Float32x4];
         let m = module(device, "plants", W_PLANTS);
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("plants"),
+        let m_plain = module(device, "plants, no discard", &plain_plants_wgsl());
+        let made = |label: &str, m: &wgpu::ShaderModule| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(label),
             layout: None,
             vertex: wgpu::VertexState {
-                module: &m,
+                module: m,
                 entry_point: Some("vsPlant"),
                 buffers: &[
                     Some(wgpu::VertexBufferLayout { array_stride: 24, step_mode: wgpu::VertexStepMode::Vertex, attributes: &SHAPE }),
@@ -115,7 +124,7 @@ impl Plants {
                 compilation_options: Default::default(),
             },
             fragment: Some(wgpu::FragmentState {
-                module: &m,
+                module: m,
                 entry_point: Some("fsMesh"),
                 targets: &[Some(wgpu::ColorTargetState { format: SCENE_FORMAT, blend: Some(blend()), write_mask: wgpu::ColorWrites::ALL })],
                 compilation_options: Default::default(),
@@ -126,7 +135,7 @@ impl Plants {
             multiview_mask: None,
             cache: None,
         });
-        Self { pipeline, held: None, written: 0 }
+        Self { pipeline: made("plants", &m), plain: made("plants (plain)", &m_plain), held: None, written: 0 }
     }
 
     /// The level's new plants (or none), made by `build`.

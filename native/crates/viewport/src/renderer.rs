@@ -2405,7 +2405,7 @@ impl Renderer {
                 }
             }
             if let (true, true, Some(t)) = (lv.boxes, occludes(p, true), &p.terrain) {
-                self.draw_boxes_with(&mut pass, &self.terrain.depth, lv.seal[0], t);
+                self.draw_boxes_with(&mut pass, self.boxes_depth(p), lv.seal[0], t);
             }
         }
     }
@@ -2430,9 +2430,10 @@ impl Renderer {
             }
         }
         if let (Some(off), Some(t)) = (lv.terrain, &p.terrain) {
-            let g0 = self.group0(&self.terrain.pipeline, off);
-            let g1 = self.plain_atlas_group(&self.terrain.pipeline);
-            self.terrain.draw(pass, t, &g0, &g1);
+            let plain = self.plain(p, false);
+            let g0 = self.group0(self.terrain.ground(plain), off);
+            let g1 = self.plain_atlas_group(self.terrain.ground(plain));
+            self.terrain.draw(pass, t, plain, &g0, &g1);
         }
         // Its triangle edges over the top, not instead of it.
         if let Some(off) = lv.ground_wire {
@@ -2458,7 +2459,7 @@ impl Renderer {
         }
         // The plants in view: solid and depth-writing, as the ground (`plants.rs`).
         if let (Some(off), Some(pf)) = (lv.plants, &p.plants) {
-            let pipe = &self.plants.pipeline;
+            let pipe = if self.plain(p, false) { &self.plants.plain } else { &self.plants.pipeline };
             pass.set_pipeline(pipe);
             pass.set_bind_group(0, &self.group0(pipe, off), &[]);
             pass.set_bind_group(1, &self.plain_atlas_group(pipe), &[]);
@@ -2499,12 +2500,14 @@ impl Renderer {
     fn draw_faces(&self, pass: &mut wgpu::RenderPass<'_>, p: &Packet, lv: &LevelSlots, pipe: &wgpu::RenderPipeline) {
         for m in self.meshes().filter(|m| p.flag(if m.tile { F_TILES_FACES } else { F_STRUCT_FACES })) {
             if let Some(s) = &m.structure {
+                // The solid ones without the discards where nothing would discard.
+                let pipe = if std::ptr::eq(pipe, &self.mesh) && self.plain(p, m.texture.is_some()) { &self.occ.mesh_plain } else { pipe };
                 self.draw_set(pass, pipe, lv.faces[m.texture.is_some() as usize], m, s);
             }
         }
         // A tiled terrain's objects, with the same look: untextured shells (or solid, with the solid pass).
         if let (true, true, Some(t)) = (lv.boxes, p.flag(F_TILES_FACES), &p.terrain) {
-            let bp = if std::ptr::eq(pipe, &self.occ.faces) { &self.terrain.shell } else { &self.terrain.solid };
+            let bp = if std::ptr::eq(pipe, &self.occ.faces) { &self.terrain.shell } else if self.plain(p, false) { &self.terrain.solid_plain } else { &self.terrain.solid };
             self.draw_boxes_with(pass, bp, lv.faces[0], t);
         }
     }
@@ -2592,6 +2595,11 @@ impl Renderer {
     /// textured or not.
     fn plain(&self, p: &Packet, textured: bool) -> bool {
         crate::occlusion::plain(p.flag(F_CUT_LEVEL_ON), p.flag(F_CULL_GEOMETRY) && (p.f(F_CULL_NEAR) > 0.0 || p.f(F_CULL_FAR) > 0.0), textured)
+    }
+
+    /// The placed objects' depth-only pipeline this frame.
+    fn boxes_depth(&self, p: &Packet) -> &wgpu::RenderPipeline {
+        if self.plain(p, false) { &self.terrain.depth_plain } else { &self.terrain.depth }
     }
 
     /// A pipeline's group 0: one uniform slot.
@@ -2742,7 +2750,7 @@ impl Renderer {
                 }
             }
             if let (true, Some(t)) = (boxes, &p.terrain) {
-                self.draw_boxes_with(&mut pass, &self.terrain.depth, offs[0], t);
+                self.draw_boxes_with(&mut pass, self.boxes_depth(p), offs[0], t);
             }
         }
     }

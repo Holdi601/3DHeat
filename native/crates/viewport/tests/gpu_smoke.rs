@@ -527,6 +527,13 @@ fn draws_heat_offscreen() {
     }
     r.draw(&[on_terrain.clone()], &view, (SIDE, SIDE), false);
     on_terrain.frame.as_mut().unwrap()[F_STRUCT_FACE_OPACITY] = 1.0;
+    r.draw(&[on_terrain.clone()], &view, (SIDE, SIDE), false);
+    // And with a cut on: the terrain's and the boxes' pipelines that cut, made with the plain ones.
+    {
+        let f = on_terrain.frame.as_mut().unwrap();
+        f[F_CUT_LEVEL_ON] = 1.0;
+        f[F_CUT_LEVEL + 4] = 0.5;
+    }
     r.draw(&[on_terrain], &view, (SIDE, SIDE), false);
     r.level_message(&[LEVEL_TERRAIN, 0, 0, 0, 0, 0, 0].iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<u8>>()).expect("no terrain");
     // An image level (`LEVEL_NONE`, then `LEVEL_MAP`): the map quad, 2 x 2.
@@ -1270,9 +1277,20 @@ fn draws_plants() {
     with_plants.plants = Some(heat3d_viewport::plants::PlantsFrame { colour: true, draws: vec![[0, 0, 0, 1], [0, 1, 1, 1], [5, 0, 0, 1], [0, 9, 0, 1], [0, 0, 1, 7]] });
     r.draw(&[with_plants.clone()], &view, (SIDE, SIDE), false);
     let after = read_back(&r, &out);
+    // The shaders that cut (`occlusion::plain`): with a cut that takes nothing the same picture as the
+    // plain ones, below the plants none of them, with the ground kept.
+    let mut cut = with_plants.clone();
+    cut.frame.as_mut().unwrap()[F_CUT_LEVEL_ON] = 1.0;
+    r.draw(&[cut.clone()], &view, (SIDE, SIDE), false);
+    let whole = read_back(&r, &out);
+    cut.frame.as_mut().unwrap()[F_CUT_LEVEL + 5] = 0.4001;
+    r.draw(&[cut], &view, (SIDE, SIDE), false);
+    let below = read_back(&r, &out);
     let error = pollster::block_on(scope.pop());
     assert!(error.is_none(), "validation error: {error:?}");
     assert!(mean_diff(&before, &after) > 0.5, "the plants drawn: {}", mean_diff(&before, &after));
+    assert!(mean_diff(&whole, &after) < 0.01, "the shaders that cut draw what the plain ones do: {}", mean_diff(&whole, &after));
+    assert!(mean_diff(&below, &before) < 0.1 * mean_diff(&after, &before), "the cut takes the plants: {}", mean_diff(&below, &before));
     // Gone with the level.
     r.level_message(&[LEVEL_PLANTS, 0, 0, 0, 0, 0, 0].iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<u8>>()).expect("no plants");
     assert!(!r.plants.ready());

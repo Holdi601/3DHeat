@@ -15,11 +15,20 @@ const W_TERRAIN: &str = include_str!("../wgsl/terrain.wgsl");
 const W_BOX: &str = include_str!("../wgsl/box.wgsl");
 const W_PEEL_BOX: &str = include_str!("../wgsl/peel_box.wgsl");
 
+/// `terrain.wgsl` and `box.wgsl` with nothing that discards (`occlusion::plain_wgsl`).
+pub fn plain_terrain_wgsl() -> String {
+    crate::occlusion::plain_wgsl(W_TERRAIN)
+}
+pub fn plain_box_wgsl() -> String {
+    crate::occlusion::plain_wgsl(W_BOX)
+}
+
 /// The terrain's tiles and node grid, once the page has sent `LEVEL_TERRAIN`.
 struct Tiles {
     heights: wgpu::Texture,
     classes: wgpu::Texture,
-    group2: wgpu::BindGroup,
+    /// For the ground's pipeline that cuts, then the plain one's.
+    group2: [wgpu::BindGroup; 2],
     side: u32,
     layers: u32,
     grid: wgpu::Buffer,
@@ -40,11 +49,16 @@ pub struct TerrainFrame {
 }
 
 pub struct Terrain {
+    /// The ground, cut (a storey, a side, a box, the distance), and the same without the discards
+    /// for the frames with no cut (`occlusion::plain`).
     pub pipeline: wgpu::RenderPipeline,
+    pub plain: wgpu::RenderPipeline,
     /// The boxes' pipelines: see-through faces, solid faces, depth only, the peeled layers.
     pub shell: wgpu::RenderPipeline,
     pub solid: wgpu::RenderPipeline,
+    pub solid_plain: wgpu::RenderPipeline,
     pub depth: wgpu::RenderPipeline,
+    pub depth_plain: wgpu::RenderPipeline,
     pub peel: wgpu::RenderPipeline,
     tiles: Option<Tiles>,
     uniform: wgpu::Buffer,
@@ -67,7 +81,7 @@ fn blend() -> wgpu::BlendState {
 
 const INSTANCE: [wgpu::VertexAttribute; 3] = wgpu::vertex_attr_array![5 => Float32x4, 6 => Float32x4, 7 => Float32x4];
 
-fn pipe(device: &wgpu::Device, m: &wgpu::ShaderModule, label: &str, vs: &str, first: wgpu::VertexBufferLayout<'_>, colour: Option<bool>, depth_write: bool) -> wgpu::RenderPipeline {
+fn pipe(device: &wgpu::Device, m: &wgpu::ShaderModule, label: &str, vs: &str, fs: &str, first: wgpu::VertexBufferLayout<'_>, colour: Option<bool>, depth_write: bool) -> wgpu::RenderPipeline {
     let inst = wgpu::VertexBufferLayout { array_stride: BOX_FLOATS as u64 * 4, step_mode: wgpu::VertexStepMode::Instance, attributes: &INSTANCE };
     let targets = [colour.map(|all| wgpu::ColorTargetState { format: SCENE_FORMAT, blend: Some(blend()), write_mask: if all { wgpu::ColorWrites::ALL } else { wgpu::ColorWrites::empty() } })];
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -76,7 +90,7 @@ fn pipe(device: &wgpu::Device, m: &wgpu::ShaderModule, label: &str, vs: &str, fi
         vertex: wgpu::VertexState { module: m, entry_point: Some(vs), buffers: &[Some(first), Some(inst)], compilation_options: Default::default() },
         fragment: Some(wgpu::FragmentState {
             module: m,
-            entry_point: Some(if colour.is_some() { "fsMesh" } else { "fsPeel" }),
+            entry_point: Some(fs),
             targets: if colour.is_some() { &targets } else { &[] },
             compilation_options: Default::default(),
         }),
@@ -96,16 +110,18 @@ impl Terrain {
         let vb = |stride: u64, attributes: &'static [wgpu::VertexAttribute]| wgpu::VertexBufferLayout { array_stride: stride, step_mode: wgpu::VertexStepMode::Vertex, attributes };
         let m_terrain = module(device, "terrain", W_TERRAIN);
         let m_box = module(device, "boxes", W_BOX);
+        let m_terrain_plain = module(device, "terrain, no discard", &plain_terrain_wgsl());
+        let m_box_plain = module(device, "boxes, no discard", &plain_box_wgsl());
         let m_peel = module(device, "boxes peel", W_PEEL_BOX);
         let uniform = device.create_buffer(&wgpu::BufferDescriptor { label: Some("terrain uniforms"), size: 16 * 16 + 16, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         // The terrain's nodes: the grid, then INSTANCE_FLOATS (12) per node as the boxes' rows.
         let terrain_inst = wgpu::VertexBufferLayout { array_stride: TERRAIN_INSTANCE_FLOATS as u64 * 4, step_mode: wgpu::VertexStepMode::Instance, attributes: &INSTANCE };
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("terrain"),
+        let ground = |label: &str, m: &wgpu::ShaderModule| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(label),
             layout: None,
-            vertex: wgpu::VertexState { module: &m_terrain, entry_point: Some("vsTerrain"), buffers: &[Some(vb(12, &GRID)), Some(terrain_inst)], compilation_options: Default::default() },
+            vertex: wgpu::VertexState { module: m, entry_point: Some("vsTerrain"), buffers: &[Some(vb(12, &GRID)), Some(terrain_inst.clone())], compilation_options: Default::default() },
             fragment: Some(wgpu::FragmentState {
-                module: &m_terrain,
+                module: m,
                 entry_point: Some("fsMesh"),
                 targets: &[Some(wgpu::ColorTargetState { format: SCENE_FORMAT, blend: Some(blend()), write_mask: wgpu::ColorWrites::ALL })],
                 compilation_options: Default::default(),
@@ -117,17 +133,25 @@ impl Terrain {
             cache: None,
         });
         Self {
-            pipeline,
-            shell: pipe(device, &m_box, "boxes shell", "vsBox", vb(24, &CORNER), Some(true), false),
-            solid: pipe(device, &m_box, "boxes solid", "vsBox", vb(24, &CORNER), Some(true), true),
-            depth: pipe(device, &m_box, "boxes depth", "vsBox", vb(24, &CORNER), Some(false), true),
-            peel: pipe(device, &m_peel, "boxes peel", "vsPeelBox", vb(24, &CORNER_ONLY), None, true),
+            pipeline: ground("terrain", &m_terrain),
+            plain: ground("terrain (plain)", &m_terrain_plain),
+            shell: pipe(device, &m_box, "boxes shell", "vsBox", "fsMesh", vb(24, &CORNER), Some(true), false),
+            solid: pipe(device, &m_box, "boxes solid", "vsBox", "fsMesh", vb(24, &CORNER), Some(true), true),
+            solid_plain: pipe(device, &m_box_plain, "boxes solid (plain)", "vsBox", "fsMesh", vb(24, &CORNER), Some(true), true),
+            depth: pipe(device, &m_box, "boxes depth", "vsBox", "fsMesh", vb(24, &CORNER), Some(false), true),
+            depth_plain: pipe(device, &m_box_plain, "boxes depth (plain)", "vsBox", "fsDepth", vb(24, &CORNER), Some(false), true),
+            peel: pipe(device, &m_peel, "boxes peel", "vsPeelBox", "fsPeel", vb(24, &CORNER_ONLY), None, true),
             tiles: None,
             uniform,
             instances: None,
             cells: HashMap::new(),
             bytes: 0,
         }
+    }
+
+    /// The ground's pipeline: the one that cuts, or the plain one (`occlusion::plain`).
+    pub fn ground(&self, plain: bool) -> &wgpu::RenderPipeline {
+        if plain { &self.plain } else { &self.pipeline }
     }
 
     pub fn active(&self) -> bool {
@@ -185,15 +209,16 @@ impl Terrain {
                 let heights = tex("terrain heights", wgpu::TextureFormat::R16Uint);
                 let classes = tex("terrain classes", wgpu::TextureFormat::R8Uint);
                 let array = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
-                let group2 = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                // One a pipeline: a pipeline's own (automatic) layout takes no other's groups.
+                let group2 = [&self.pipeline, &self.plain].map(|pipe| device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some("terrain tiles"),
-                    layout: &self.pipeline.get_bind_group_layout(2),
+                    layout: &pipe.get_bind_group_layout(2),
                     entries: &[
                         wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&array(&heights)) },
                         wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&array(&classes)) },
                         wgpu::BindGroupEntry { binding: 2, resource: self.uniform.as_entire_binding() },
                     ],
-                });
+                }));
                 let init = |label: &str, data: &[u8], usage| crate::buffer_init(&device, &wgpu::util::BufferInitDescriptor { label: Some(label), contents: data, usage });
                 self.bytes = side as u64 * side as u64 * 3 * layers as u64;
                 self.tiles = Some(Tiles {
@@ -273,13 +298,14 @@ impl Terrain {
     }
 
     /// The nodes, after `prepare`, with the ground's uniform group and the plain texture group.
-    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, f: &TerrainFrame, group0: &wgpu::BindGroup, atlas: &wgpu::BindGroup) {
+    /// `plain`: with the pipeline that discards nothing; the groups are that pipeline's.
+    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, f: &TerrainFrame, plain: bool, group0: &wgpu::BindGroup, atlas: &wgpu::BindGroup) {
         let (Some(t), Some(inst)) = (&self.tiles, &self.instances) else { return };
         let count = f.count.min((inst.size() / (TERRAIN_INSTANCE_FLOATS as u64 * 4)) as u32);
-        pass.set_pipeline(&self.pipeline);
+        pass.set_pipeline(self.ground(plain));
         pass.set_bind_group(0, group0, &[]);
         pass.set_bind_group(1, atlas, &[]);
-        pass.set_bind_group(2, &t.group2, &[]);
+        pass.set_bind_group(2, &t.group2[plain as usize], &[]);
         pass.set_vertex_buffer(0, t.grid.slice(..));
         pass.set_vertex_buffer(1, inst.slice(..));
         pass.set_index_buffer(t.grid_index.slice(..), wgpu::IndexFormat::Uint32);
