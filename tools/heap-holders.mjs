@@ -97,7 +97,7 @@ export async function heapHolders(file) {
   const { meta, nodes: N, edges: E, strings } = await read(file);
   const nf = meta.node_fields.length, ef = meta.edge_fields.length;
   const at = (f) => meta.node_fields.indexOf(f), eat = (f) => meta.edge_fields.indexOf(f);
-  const [NAME, SIZE, EDGES] = [at('name'), at('self_size'), at('edge_count')];
+  const [NAME, SIZE, EDGES, ID] = [at('name'), at('self_size'), at('edge_count'), at('id')];
   const [ETYPE, ENAME, TO] = [eat('type'), eat('name_or_index'), eat('to_node')];
   const etypes = meta.edge_types[0];
   const n = N.n / nf, first = new Uint32Array(n + 1);
@@ -113,6 +113,9 @@ export async function heapHolders(file) {
       if (etypes[E.a[o + ETYPE]] === 'weak') continue;
       const to = E.a[o + TO] / nf;
       if (from[to] >= 0) continue;
+      // A WeakMap's table keeps no value by itself, only its key does: the snapshot draws the way from both.
+      const table = etypes[E.a[o + ETYPE]] === 'internal' ? /pair in WeakMap \(table @(\d+)\)$/.exec(strings[E.a[o + ENAME]]) : null;
+      if (table && Number(table[1]) === N.a[i * nf + ID]) continue;
       from[to] = i;
       by[to] = e;
       queue[tail++] = to;
@@ -134,7 +137,7 @@ export async function heapHolders(file) {
       if (/^(buffer|backing_store|elements|table|context|properties|code|shared|map)$/.test(name) || (name === '[]' && path[0] === '[]')) continue;
       path.unshift(name === '[]' ? '[]' : `${/^(Object|Array|system|)$/.test(owner) || owner.length > 40 || owner.startsWith('system') ? '' : `${owner}.`}${name}`);
     }
-    const p = path.slice(-7).join(' > ');
+    const p = path.slice(-9).join(' > ');
     const h = held.get(p) ?? { path: p, bytes: 0, count: 0, biggest: 0 };
     h.bytes += size;
     h.count++;

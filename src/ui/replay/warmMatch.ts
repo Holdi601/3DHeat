@@ -29,6 +29,8 @@ export function installMatchWarm(store: Host): () => void {
   let last: Dataset | null = null;
   const check = () => {
     const d = store.getState().dataset;
+    // Unloaded: its rows are not kept here.
+    if (!d) last = null;
     if (!d || isOverlay(d) || !d.time || !d.personId) return;
     const rows = rowsOf(d);
     if (rows === last) return;

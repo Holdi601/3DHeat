@@ -292,6 +292,26 @@ let lastR6Auto = '';
 /** The same for the Battlefield level picked for a set of tables. */
 let lastBfAuto = '';
 
+/**
+ * A level the session hands over is loaded, now and later. Outside the panel: a listener made in it keeps all the panel
+ * saw when it was made, and the level of that moment stayed in memory after it was put away.
+ */
+function takeHandedLevel(load: { readonly current: (f: File) => unknown }): () => void {
+  const take = () => {
+    const { file, layouts } = useLevelHandoff.getState();
+    if (!file) return;
+    useLevelHandoff.setState({ file: null, layouts: null });
+    void (async () => {
+      if (layouts) await loadLayoutFiles([layouts]);
+      await load.current(file);
+    })();
+  };
+  take();
+  return useLevelHandoff.subscribe((s, prev) => {
+    if (s.nonce !== prev.nonce) take();
+  });
+}
+
 export function LevelPanel() {
   useUnits();
   const level = useStore((s) => s.level);
@@ -741,21 +761,7 @@ export function LevelPanel() {
   // A level handed over from the session (the host shared it): as if picked here, by whichever panel takes it first.
   const loadModelRef = useRef(loadModel);
   loadModelRef.current = loadModel;
-  useEffect(() => {
-    const take = () => {
-      const { file, layouts } = useLevelHandoff.getState();
-      if (!file) return;
-      useLevelHandoff.setState({ file: null, layouts: null });
-      void (async () => {
-        if (layouts) await loadLayoutFiles([layouts]);
-        await loadModelRef.current(file);
-      })();
-    };
-    take();
-    return useLevelHandoff.subscribe((s, prev) => {
-      if (s.nonce !== prev.nonce) take();
-    });
-  }, []);
+  useEffect(() => takeHandedLevel(loadModelRef), []);
 
   // A level asked for by name (an opened session file's): the levels folder's, else the library's.
   const levelAsk = useLevelRequest((st) => (st.status === 'pending' ? st.nonce : 0));

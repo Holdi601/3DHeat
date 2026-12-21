@@ -160,6 +160,11 @@ function* fieldOf(t: Template): Steps<DistanceField> {
 /** The one job under way: another vehicle's is dropped when that is no longer the one shown. */
 let job: { t: Template; hits: object; g: Steps<Vec3> } | null = null;
 
+/** Lets go of the job under way and the vehicle's hits in it. */
+export function releaseFit(): void {
+  job = null;
+}
+
 /** `offsetFor` within the frame's share of time (`data/slices.ts`): null while it is worked out (a tenth of a second whole). */
 export function offsetSoon(t: Template, hits: { local: Vec3 | null }[]): Vec3 | null {
   const had = offsets.get(t)?.get(hits);

@@ -14,6 +14,7 @@ import { placeBoxHits } from './boxes';
 import { CATALOG } from '../figures/catalog';
 import { loadPackFigures, packFigurePending, packFiguresVersion, packGameOf, wholePackFigure } from '../figures/figurepack';
 import { areaKeep, inArea } from './area';
+import { releaseFit } from './fit';
 
 export interface VehicleView {
   set: HitSet | null;
@@ -82,6 +83,7 @@ let last: { d: Dataset | null; s: Choice; keep: ReturnType<typeof areaKeep>; pac
 /** Lets go of the last view and its match's rows, unless it is of `d`: the match was unloaded, or another one shown. */
 export function releaseVehicleView(d: Dataset | null): void {
   if (last && last.d !== d) last = null;
+  if (!d) releaseFit();
 }
 
 export function vehicleView(d: Dataset | null, s: Choice): VehicleView {

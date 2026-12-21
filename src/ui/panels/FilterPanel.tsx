@@ -108,14 +108,11 @@ export function FilterPanel() {
 
       {teamRow && <TeamFilterRow column={teamRow} labels={dataset.teamLabels} sizes={dataset.teamSizes} />}
 
-      {listed(dataset.attrs).map((attr) => (
-        <FilterRow
-          key={attr.name}
-          attr={{ ...attr, data: NO_ROWS }}
-          spec={filterFor(attr.name)}
-          onChange={(next) => replace(attr.name, next)}
-        />
-      ))}
+      {listed(dataset.attrs).map((a) => {
+        // The rows' own array in no prop and no function: the last tree drawn would keep a column given back (1.2 GB of them on 30 million rows).
+        const attr = { ...a, data: NO_ROWS };
+        return <FilterRow key={attr.name} attr={attr} spec={filterFor(attr.name)} onChange={(next) => replace(attr.name, next)} />;
+      })}
 
       {later.length > 0 && <LaterColumns later={later} />}
 

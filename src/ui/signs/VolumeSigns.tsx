@@ -114,6 +114,23 @@ function hiddenByLevel(engine: Engine, p: Vec3): boolean {
   return Math.hypot(hit.x - o.x, hit.y - o.y, hit.z - o.z) < len * 0.985;
 }
 
+/** Outside the component: a listener made in it keeps the dataset it was made with, after that was unloaded. */
+function followResults(dirty: Set<string>, flags: Map<string, string>, setTick: (f: (n: number) => number) => void): () => void {
+  return signClient.subscribe((ids) => {
+    let render = ids.size === 0;
+    for (const id of ids) {
+      dirty.add(id);
+      const d = signClient.results.get(id);
+      const f = d ? sampleNote(d) : '';
+      if (flags.get(id) !== f) {
+        flags.set(id, f);
+        render = true;
+      }
+    }
+    if (render) setTick((n) => n + 1);
+  });
+}
+
 export function VolumeSigns() {
   const engine = useEngine();
   const lang = useLang();
@@ -141,19 +158,7 @@ export function VolumeSigns() {
   // what the boards say around the chart changes: a first result, a sample
   // note, a build starting or ending (an empty set).
   const flags = useRef(new Map<string, string>());
-  useEffect(() => signClient.subscribe((ids) => {
-    let render = ids.size === 0;
-    for (const id of ids) {
-      dirty.current.add(id);
-      const d = signClient.results.get(id);
-      const f = d ? sampleNote(d) : '';
-      if (flags.current.get(id) !== f) {
-        flags.current.set(id, f);
-        render = true;
-      }
-    }
-    if (render) setTick((n) => n + 1);
-  }), []);
+  useEffect(() => followResults(dirty.current, flags.current, setTick), []);
   useEffect(() => {
     const restyle = () => {
       if (root.current) signClient.restyle(readTheme(root.current));
