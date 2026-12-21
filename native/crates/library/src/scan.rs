@@ -240,6 +240,15 @@ fn is_gone(roots: &HashMap<i64, PathBuf>, root: Option<i64>, path: &str) -> bool
     reachable && matches!(p.try_exists(), Ok(false))
 }
 
+/// What was read is written only while its file is still there, looked up with the catalogue's writer held: a scan works
+/// on what it saw when it walked. A file renamed since then would come back under its old name as a second item, without
+/// the user's rating, and take the first one's place once the file is renamed back.
+/// Gives what is still there, and the paths that are not.
+fn still_there(batch: Vec<Scanned>) -> (Vec<Scanned>, Vec<String>) {
+    let (there, left): (Vec<Scanned>, Vec<Scanned>) = batch.into_iter().partition(|s| Path::new(&s.path).exists());
+    (there, left.into_iter().map(|s| s.path).collect())
+}
+
 fn root_paths(lib: &Library) -> Result<HashMap<i64, PathBuf>> {
     let c = lib.reader()?;
     let mut st = c.prepare("SELECT id, path FROM roots")?;
@@ -250,6 +259,7 @@ fn root_paths(lib: &Library) -> Result<HashMap<i64, PathBuf>> {
 /// Scans one root: new and changed files read, gone ones marked missing.
 pub fn scan_root(lib: &Library, root_id: i64, root: &Path) -> Result<Stats> {
     let t0 = Instant::now();
+    let began = now_ms();
     let mut stats = Stats { root: root.to_string_lossy().into_owned(), ..Default::default() };
     lib.set_progress(|p| {
         p.running = true;
@@ -315,8 +325,17 @@ pub fn scan_root(lib: &Library, root_id: i64, root: &Path) -> Result<Stats> {
             }
             stats.files -= skipped.len() as u64;
             errors.fetch_add(batch.iter().filter(|s| s.error.is_some()).count() as u64, Ordering::Relaxed);
+            #[cfg(test)]
+            tests::before_write();
             {
                 let mut c = lib.writer()?;
+                let (batch, left) = still_there(batch);
+                for p in &left {
+                    stats.files -= 1;
+                    if is_gone(&roots, Some(root_id), p) {
+                        seen.remove(p);
+                    }
+                }
                 // Where names have no case, a file whose name only changed its case is still "there" under the old one.
                 let respelled = |p: &str, new: &str| !seen.contains(p) && p.to_lowercase() == new.to_lowercase();
                 moved.extend(db::follow_moved(&mut c, &batch, &|r, p, new| respelled(p, new) || is_gone(&roots, r, p))?);
@@ -329,14 +348,14 @@ pub fn scan_root(lib: &Library, root_id: i64, root: &Path) -> Result<Stats> {
     stats.read_ms = t1.elapsed().as_millis() as u64;
     stats.errors = errors.load(Ordering::Relaxed);
     // Gone: missing now (kept, with everything the user set).
-    let gone: Vec<i64> = known.iter().filter(|(p, v)| !v.3 && !seen.contains(*p) && !moved.contains(&v.0)).map(|(_, v)| v.0).collect();
-    stats.missing = gone.len() as u64;
+    let gone: Vec<(i64, &String)> = known.iter().filter(|(p, v)| !v.3 && !seen.contains(*p) && !moved.contains(&v.0)).map(|(p, v)| (v.0, p)).collect();
     stats.moved = moved.len() as u64;
     {
         let mut c = lib.writer()?;
         let tx = c.transaction()?;
-        for id in &gone {
-            tx.execute("UPDATE items SET missing = 1 WHERE id = ?1", params![id])?;
+        for (id, path) in &gone {
+            // Not what was added or followed to another name since this scan began: it has not seen that.
+            stats.missing += tx.execute("UPDATE items SET missing = 1 WHERE id = ?1 AND path = ?2 AND scanned <= ?3", params![id, path, began])? as u64;
         }
         tx.execute(
             "UPDATE roots SET online = 1, last_scan = ?1, scan_ms = ?2, files = ?3 WHERE id = ?4",
@@ -371,6 +390,7 @@ pub fn add_files(lib: &Library, paths: &[PathBuf]) -> Result<Vec<i64>> {
     }
     let known = root_paths(lib)?;
     let mut c = lib.writer()?;
+    let (batch, _) = still_there(batch);
     db::follow_moved(&mut c, &batch, &|r, p, _| is_gone(&known, r, p))?;
     db::upsert(&mut c, &batch)
 }
@@ -436,4 +456,69 @@ pub fn deep_left(lib: &Library) -> u64 {
         .ok()
         .and_then(|c| c.query_row("SELECT count(*) FROM items WHERE missing = 0 AND kind NOT IN ('session', 'models') AND deep = 0 AND (format = 'acmi' OR (format = 'parquet' AND has_thumb = 0) OR sha256 IS NULL)", [], |r| r.get::<_, i64>(0)).ok())
         .unwrap_or(0) as u64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{normal_path, testkit};
+    use std::cell::RefCell;
+
+    thread_local! {
+        /// Run once by the next scan on this thread, after it read the files and before it writes what it read.
+        static MEANWHILE: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
+    }
+    pub fn before_write() {
+        if let Some(f) = MEANWHILE.with(|m| m.borrow_mut().take()) {
+            f();
+        }
+    }
+
+    fn items(lib: &Library) -> Vec<(i64, String, i64, bool)> {
+        let c = lib.reader().unwrap();
+        let mut st = c.prepare("SELECT id, name, rating, missing FROM items ORDER BY id").unwrap();
+        let v = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, i64>(3)? != 0))).unwrap().collect::<rusqlite::Result<_>>().unwrap();
+        v
+    }
+
+    /// CI, 2026-12-21: a file renamed and added under its new name while a scan was at work. The scan wrote it back under
+    /// its old name as a second item, and marked the renamed one missing.
+    #[test]
+    fn a_file_renamed_while_a_scan_works_stays_one_item() {
+        let tmp = tempfile::tempdir().unwrap();
+        let files = normal_path(tmp.path()).join("files");
+        std::fs::create_dir_all(&files).unwrap();
+        let (one, uno) = (files.join("one.3dheat"), files.join("uno.3dheat"));
+        std::fs::write(&one, testkit::container("cs2", "de_test", "one", "fake-converter", "0.1.0")).unwrap();
+        // Opened, not started: no scanner of its own.
+        let lib = std::sync::Arc::new(Library::open(&tmp.path().join("data")).unwrap());
+        let root = lib.add_root(&files, false).unwrap();
+        lib.scan_now(root).unwrap();
+        let id = items(&lib)[0].0;
+        db::edit(&mut lib.writer().unwrap(), &db::Edit { ids: vec![id], rating: Some(4), ..Default::default() }).unwrap();
+
+        let rename = |from: &Path, to: &Path| {
+            let (l, from, to) = (lib.clone(), from.to_path_buf(), to.to_path_buf());
+            MEANWHILE.with(|m| {
+                *m.borrow_mut() = Some(Box::new(move || {
+                    // The clock's next millisecond: the scan began before this.
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                    std::fs::rename(&from, &to).unwrap();
+                    assert_eq!(add_files(&l, &[to]).unwrap(), [id]);
+                }))
+            });
+        };
+        // The scan sees a file to read again (another time), which is renamed under its hands.
+        let touch = |p: &Path, s: u64| std::fs::File::options().write(true).open(p).unwrap().set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(s)).unwrap();
+        touch(&one, 1_700_000_000);
+        rename(&one, &uno);
+        lib.scan_now(root).unwrap();
+        assert_eq!(items(&lib), [(id, "uno.3dheat".into(), 4, false)]);
+        // And back: still the rated one.
+        touch(&uno, 1_700_000_100);
+        rename(&uno, &one);
+        lib.scan_now(root).unwrap();
+        lib.scan_now(root).unwrap();
+        assert_eq!(items(&lib), [(id, "one.3dheat".into(), 4, false)]);
+    }
 }

@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use heat3d_library::{db, scan, testkit, Library};
+use heat3d_library::{db, normal_path, scan, testkit, Library, Settings};
 use serde_json::{json, Value};
 
 fn write(p: &Path, match_name: &str) {
@@ -26,19 +26,24 @@ struct Lib {
     lib: Arc<Library>,
     root: i64,
     files: PathBuf,
-    tmp: tempfile::TempDir,
+    /// The folder of all of it, spelled as the catalogue spells it.
+    dir: PathBuf,
+    _tmp: tempfile::TempDir,
 }
 
 fn library(names: &[&str]) -> Lib {
     let tmp = tempfile::tempdir().unwrap();
-    let files = tmp.path().join("files");
+    // A temp folder may come with a short 8.3 name (`RUNNER~1`); the catalogue keeps the real one.
+    let dir = normal_path(tmp.path());
+    let files = dir.join("files");
+    std::fs::create_dir_all(&files).unwrap();
     for n in names {
         write(&at(&files, n), n);
     }
-    let lib = Library::start(&tmp.path().join("data")).unwrap();
+    let lib = Library::start(&dir.join("data")).unwrap();
     let root = lib.add_root(&files, false).unwrap();
     lib.scan_now(root).unwrap();
-    Lib { lib, root, files, tmp }
+    Lib { lib, root, files, dir, _tmp: tmp }
 }
 
 impl Lib {
@@ -133,14 +138,14 @@ fn a_file_moved_to_another_folder_of_the_library_and_one_that_comes_back() {
     l.rate(one, 1);
     l.rate(two, 2);
     // Into a second folder, which is scanned before the first one notices.
-    let other = l.tmp.path().join("other");
+    let other = l.dir.join("other");
     rename(&at(&l.files, "one.3dheat"), &other.join("uno.3dheat"));
     let r2 = l.lib.add_root(&other, false).unwrap();
     l.lib.scan_now(r2).unwrap();
     l.lib.scan_now(l.root).unwrap();
     assert_eq!(l.at(&other.join("uno.3dheat")), Some((one, false)));
     // Gone for a while (missing), then back under another name.
-    let away = l.tmp.path().join("away.3dheat");
+    let away = l.dir.join("away.3dheat");
     rename(&at(&l.files, "two.3dheat"), &away);
     l.lib.scan_now(l.root).unwrap();
     assert_eq!(l.at(&at(&l.files, "two.3dheat")), Some((two, true)));
@@ -156,10 +161,10 @@ fn a_folder_that_is_away_gives_nothing_up() {
     let id = l.id("one.3dheat");
     l.rate(id, 5);
     // The drive is unplugged; the same file lies in another folder.
-    let other = l.tmp.path().join("other");
+    let other = l.dir.join("other");
     std::fs::create_dir_all(&other).unwrap();
     std::fs::copy(at(&l.files, "one.3dheat"), other.join("one.3dheat")).unwrap();
-    let away = l.tmp.path().join("unplugged");
+    let away = l.dir.join("unplugged");
     std::fs::rename(&l.files, &away).unwrap();
     let r2 = l.lib.add_root(&other, false).unwrap();
     l.lib.scan_now(r2).unwrap();
@@ -167,4 +172,50 @@ fn a_folder_that_is_away_gives_nothing_up() {
     l.lib.scan_now(l.root).unwrap();
     assert_eq!((l.id("one.3dheat"), l.count()), (id, 2));
     assert_eq!(l.detail(id)["rating"], 5);
+}
+
+/// Another way to the same folder: a junction (Windows, as model packs are kept elsewhere), a symlink.
+fn link(target: &Path, at: &Path) {
+    #[cfg(windows)]
+    assert!(std::process::Command::new("cmd").arg("/C").arg("mklink").arg("/J").arg(at).arg(target).output().unwrap().status.success());
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, at).unwrap();
+}
+
+#[test]
+fn a_folder_reached_through_a_link_keeps_what_the_user_set() {
+    let l = library(&[]);
+    let (real, linked) = (l.dir.join("on another drive"), l.dir.join("linked"));
+    write(&real.join("one.3dheat"), "one");
+    link(&real, &linked);
+    let root = l.lib.add_root(&linked, false).unwrap();
+    l.lib.scan_now(root).unwrap();
+    let id = l.at(&real.join("one.3dheat")).unwrap().0;
+    l.rate(id, 3);
+    // Renamed through the link, found by a scan; renamed again and added by itself, as a conversion does it.
+    rename(&linked.join("one.3dheat"), &linked.join("uno.3dheat"));
+    l.lib.scan_now(root).unwrap();
+    assert_eq!((l.at(&real.join("uno.3dheat")), l.count()), (Some((id, false)), 1));
+    rename(&linked.join("uno.3dheat"), &linked.join("eins.3dheat"));
+    assert_eq!(scan::add_files(&l.lib, &[linked.join("eins.3dheat")]).unwrap(), [id]);
+    l.lib.scan_now(root).unwrap();
+    assert_eq!((l.at(&real.join("eins.3dheat")), l.count()), (Some((id, false)), 1));
+    assert_eq!(l.detail(id)["rating"], 3);
+}
+
+#[test]
+fn a_file_moved_into_a_library_folder_behind_a_link_stays_one_item() {
+    let l = library(&["one.3dheat"]);
+    let id = l.id("one.3dheat");
+    l.rate(id, 2);
+    let (real, linked) = (l.dir.join("on another drive"), l.dir.join("linked"));
+    std::fs::create_dir_all(&real).unwrap();
+    link(&real, &linked);
+    l.lib.set_settings(Settings { library_dir: linked.clone(), ..Default::default() }).unwrap();
+    let root = l.lib.add_root(&linked, false).unwrap();
+    assert_eq!(l.lib.move_into_library(&[id]).unwrap()["moved"], 1);
+    l.lib.scan_now(root).unwrap();
+    l.lib.scan_now(l.root).unwrap();
+    assert_eq!((l.at(&real.join("cs2").join("one.3dheat")), l.count()), (Some((id, false)), 1));
+    assert_eq!(l.detail(id)["rating"], 2);
 }

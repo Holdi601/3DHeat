@@ -308,6 +308,9 @@ impl Library {
     /// Moves items' files into the library folder (`<library>\<game>\<name>`); the catalogue follows.
     pub fn move_into_library(&self, ids: &[i64]) -> Result<serde_json::Value> {
         let dest_root = self.settings().library_dir;
+        std::fs::create_dir_all(&dest_root)?;
+        // Spelled as a scan spells it (a linked folder, a mapped drive), or the next scan makes each file a second item.
+        let dest_root = normal_path(&dest_root);
         let mut moved = 0;
         let mut failed = Vec::new();
         for id in ids {
@@ -317,20 +320,43 @@ impl Library {
                 continue;
             }
             let dir = dest_root.join(game.as_deref().unwrap_or("other"));
-            let r = (|| -> Result<PathBuf> {
+            let r = (|| -> Result<()> {
                 std::fs::create_dir_all(&dir)?;
                 let name = src.file_name().ok_or_else(|| anyhow!("no file name"))?.to_string_lossy().into_owned();
                 let stem = meta::display_stem(&src);
                 let ext = name[stem.len()..].to_owned();
                 let mut dest = dir.join(&name);
                 let mut k = 1;
-                while dest.exists() {
+                // Nor the name of a file that is only away: its item keeps it.
+                let taken = |p: &Path| -> Result<bool> { Ok(p.exists() || self.reader()?.prepare("SELECT 1 FROM items WHERE path = ?1")?.exists(params![p.to_string_lossy()])?) };
+                while taken(&dest)? {
                     dest = dir.join(format!("{stem} ({k}){ext}"));
                     k += 1;
                 }
-                if std::fs::rename(&src, &dest).is_err() {
-                    std::fs::copy(&src, &dest)?;
-                    std::fs::remove_file(&src)?;
+                // The file and its item in one step for everyone else: a scan at work meanwhile sees both where they were or
+                // both where they go, never the file without its item (it would become a second one).
+                let place = |from: &Path| -> Result<()> {
+                    let mut c = self.writer()?;
+                    let tx = c.transaction()?;
+                    let root: Option<i64> = tx.query_row("SELECT id FROM roots WHERE ?1 LIKE path || '%' ORDER BY length(path) DESC LIMIT 1", params![dest.to_string_lossy()], |r| r.get(0)).ok();
+                    tx.execute("UPDATE items SET path = ?1, name = ?2, root = ?3 WHERE id = ?4", params![dest.to_string_lossy(), dest.file_name().map(|n| n.to_string_lossy().into_owned()), root, id])?;
+                    std::fs::rename(from, &dest)?;
+                    if from != src {
+                        if let Err(e) = std::fs::remove_file(&src) {
+                            let _ = std::fs::remove_file(&dest);
+                            return Err(e.into());
+                        }
+                    }
+                    Ok(tx.commit()?)
+                };
+                if place(&src).is_err() {
+                    // Another drive: copied first, under a name no scan takes up.
+                    let part = dir.join(format!("{name}.part"));
+                    let done = std::fs::copy(&src, &part).map_err(Into::into).and_then(|_| place(&part));
+                    if done.is_err() {
+                        let _ = std::fs::remove_file(&part);
+                    }
+                    done?;
                 }
                 // A match's side files go with it (`<stem>.events.parquet`, `<stem>.match.json`).
                 if let Some(parent) = src.parent() {
@@ -341,15 +367,10 @@ impl Library {
                         }
                     }
                 }
-                Ok(dest)
+                Ok(())
             })();
             match r {
-                Ok(dest) => {
-                    let c = self.writer()?;
-                    let root: Option<i64> = c.query_row("SELECT id FROM roots WHERE ?1 LIKE path || '%' ORDER BY length(path) DESC LIMIT 1", params![dest.to_string_lossy()], |r| r.get(0)).ok();
-                    c.execute("UPDATE items SET path = ?1, name = ?2, root = ?3 WHERE id = ?4", params![dest.to_string_lossy(), dest.file_name().map(|n| n.to_string_lossy().into_owned()), root, id])?;
-                    moved += 1;
-                }
+                Ok(()) => moved += 1,
                 Err(e) => failed.push(serde_json::json!({ "id": id, "error": format!("{e:#}") })),
             }
         }
