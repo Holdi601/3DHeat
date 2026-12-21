@@ -12,6 +12,7 @@ import { visWords } from './visibility';
 import { SCOPE_ALL, SCOPE_NONE } from '../../match/together';
 import { eventRange } from './events';
 import { NO_CUT } from '../../cut/draw';
+import { teamTintLevel } from '../../ui/teamTint';
 import type { GpuTrackStore } from './store';
 import type { GpuTracksParams } from '../types';
 
@@ -119,8 +120,8 @@ export function writeTracksUniform(
   ui[36] = s.markers?.count ?? 0;
   ui[37] = f.visible ? 0 : 1;
   const drop = f.dropFloor ?? null;
-  // Bit 1 drop lines, bit 2 the fog off (held where last seen: `TeamSettings.fogMode`).
-  ui[38] = (drop === null ? 0 : 1) | (f.fogOff ? 2 : 0);
+  // Bit 1 drop lines, bit 2 the fog off (held where last seen: `TeamSettings.fogMode`), then the team colour on people (two bits).
+  ui[38] = (drop === null ? 0 : 1) | (f.fogOff ? 2 : 0) | (teamTintLevel() << 2);
   fl[39] = drop ?? 0;
   // The playhead past what its f32 holds (2 ms at five hours: half a metre at 250 m/s), and where the aim keys start.
   fl[40] = f.t - fl[19];

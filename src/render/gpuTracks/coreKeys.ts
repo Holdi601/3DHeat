@@ -17,7 +17,7 @@ import type { Dataset } from '../../state/types';
 import { positionRows } from '../../figures/motion';
 import { endsOf, holdAfterKeys } from '../../data/despawn';
 import { deathsOf, lastDeadSpan, packDeadSpan } from '../../data/deaths';
-import { FLAG_AIM, FLAG_GAPS, HOLD_ON, setDeadSpan, TRACK_U32, TrackFigures, type GpuTrackStore } from './store';
+import { FLAG_AIM, FLAG_GAPS, FLAG_PERSON, HOLD_ON, setDeadSpan, TRACK_U32, TrackFigures, type GpuTrackStore } from './store';
 import { aimRequest } from '../../figures/aim';
 import { gearColumnNames } from '../../figures/gearstate';
 import { Domain } from '../../figures/symbolClass';
@@ -144,7 +144,7 @@ export function coreTrackTable(s: GpuTrackStore, k: CoreKeys): CoreTable {
     out[o + 1] = e[q + 1];
     out[o + 7] = head + e[q + 2];
     for (let j = 0; j < 6; j++) out[o + 8 + j] = e[q + 3 + j];
-    out[o + 5] = ((out[o + 5] & ~(FLAG_GAPS | FLAG_AIM)) | (e[q + 11] & PERSON_GAPS ? FLAG_GAPS : 0) | (k.aim ? FLAG_AIM : 0)) >>> 0;
+    out[o + 5] = ((out[o + 5] & ~(FLAG_GAPS | FLAG_AIM | FLAG_PERSON)) | (e[q + 11] & PERSON_GAPS ? FLAG_GAPS : 0) | (k.aim ? FLAG_AIM : 0)) >>> 0;
     const t0 = ef[q + 9];
     const t1 = ef[q + 10];
     const hold = holdAfterKeys(ends, p, t1);

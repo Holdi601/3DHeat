@@ -118,6 +118,8 @@ export interface ModelPackUnit {
   variants?: PackVariant[];
   /** A person's joints as its extractor wrote them (`personRig.ts` `parseRig`, format 1). */
   rig?: unknown;
+  /** A person posed with no joints (seated, kneeling at a launcher): the unit of the same pack drawn in its place while it walks. */
+  movingAs?: string;
 }
 
 /** A look as a pack's index lists it: what picks it (`figures/looks.ts`), without loading the model. */

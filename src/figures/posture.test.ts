@@ -5,6 +5,8 @@ import { CATALOG } from './catalog';
 import { extent, LOCAL } from './kit';
 import { expand, InstanceBatches, meshOf } from './instances';
 import { LEAN_MAX, leanFrom, posed, stanceFrom } from './posture';
+import { STEP_S } from './personMotion';
+import { poseParts, stanceParts } from './personRig';
 import { FigureReplay, teamRingMesh } from './replay';
 import { CUBE_STRIDE } from '../data/tracks';
 
@@ -49,7 +51,8 @@ describe('posture', () => {
     // Drawn leaning right (elevation -max): the head goes right (+z), the feet stay.
     const side = (pitch: number) => {
       const b = new InstanceBatches();
-      b.add(meshOf(t), LOCAL, 1, [1, 1, 1], 1, 0, pitch);
+      // As a figure without a rig leans; one with a rig: `personRig.test.ts`.
+      b.add(meshOf({ ...t, rig: undefined }), LOCAL, 1, [1, 1, 1], 1, 0, pitch);
       const out = new VertexBuffer();
       expand(b.list[0], out);
       let topZ = 0;
@@ -70,7 +73,7 @@ describe('posture', () => {
     expect(Math.abs(right.foot - upright.foot)).toBeLessThan(0.01);
   });
 
-  it('draws a row in the stance and lean its columns give, and blends a change of stance', () => {
+  it('draws a person in the stance and lean the columns give, one figure on its way between two', () => {
     const d = {
       count: 2,
       time: new Float64Array([0, 1]),
@@ -90,15 +93,19 @@ describe('posture', () => {
       fr.build(d, cubes, 1, Int32Array.of(row), { scale: 1, unknown: 'soldier', time });
       // The team ring under a person (`teamRingMesh`) is a batch of its own, not a stance.
       const rings = new Set([teamRingMesh(1).id, teamRingMesh(2).id]);
-      return fr.batches.list.filter((b) => b.count > 0 && !rings.has(b.mesh.id)).length;
+      const own = fr.batches.list.filter((b) => b.count > 0 && !rings.has(b.mesh.id));
+      expect(own.length).toBe(1);
+      expect(fr.kindsDrawn[0]).toBe('soldier');
+      const s = stanceParts(own[0].data[8]);
+      return { level: s.level, lean: poseParts(own[0].data[15]).lean };
     };
-    expect(draw(0, 0.9)).toBe(1);
-    expect(fr.kindsDrawn[0]).toBe('soldier');
-    // The new stance and the old drawn together while the change blends, then the new alone.
-    expect(draw(1, 1.05)).toBe(2);
-    expect(fr.kindsDrawn[0]).toBe('soldier-prone');
-    expect(draw(1, 1.5)).toBe(1);
-    // One person, noted once for their shape behind walls (`render/peopleThrough.ts`), not once a stance.
+    expect(draw(0, 0.9)).toEqual({ level: 0, lean: 1 });
+    const half = draw(1, 1 + STEP_S);
+    expect(half.level).toBeCloseTo(1, 1);
+    expect(draw(1, 2).level).toBe(2);
+    // Back at the same moment it is the same picture, whatever was drawn between.
+    expect(draw(1, 1 + STEP_S)).toEqual(half);
+    // One person, noted once for their shape behind walls (`render/peopleThrough.ts`).
     expect(fr.peopleCount).toBe(1);
   });
 });

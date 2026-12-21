@@ -358,7 +358,8 @@ function invertedOf(m: Float32Array, P: Float32Array, nt: number, ids: Int32Arra
 
 /** Checks a figure (see the top); `tol` the touching distance (default `tolFor`), `yaw` and `pitch` how far its turrets turn and its guns rise for the posed check (radians). */
 export function checkGeometry(t: Template, opts: { tol?: number; yaw?: number; pitch?: number } = {}): GeomReport {
-  const { data: m, count } = meshOf(t);
+  // A person as built: the limbs' joints (`personRig.ts`) cut its long faces for bending.
+  const { data: m, count } = meshOf(t.rig ? { ...t, rig: undefined } : t);
   const nt = Math.floor(count / 3);
   const tol = opts.tol ?? tolFor(t);
   const ext = Math.max(t.max[0] - t.min[0], t.max[1] - t.min[1], t.max[2] - t.min[2]);

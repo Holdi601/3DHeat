@@ -88,7 +88,9 @@
       "viewPitch": null,
       "dropped": false,
       "kind": null,
-      "airborne": [],
+      "airborne": [
+        0
+      ],
       "alive": null,
       "events": "Event",
       "death": [

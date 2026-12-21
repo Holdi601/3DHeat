@@ -124,7 +124,7 @@ function dataset(rs: Row[], entitySize?: number): Dataset {
     pitch: Float32Array.from(rs, (r) => r.pitch),
     bounds: { minX: -1e6, minY: -1e4, minZ: -1e6, maxX: 1e6, maxY: 1e4, maxZ: 1e6 },
     timeRange: [rs[0].t, rs[n - 1].t],
-    attrs: [cat('Event', EVENTS, Uint32Array.from(rs, (r) => r.ev)), { name: 'roll', kind: 'number', data: Float32Array.from(rs, (r) => r.roll), min: -90, max: 90 } as AttributeColumn],
+    attrs: [cat('Event', EVENTS, Uint32Array.from(rs, (r) => r.ev)), cat('kind', ['truck'], new Uint32Array(n)), { name: 'roll', kind: 'number', data: Float32Array.from(rs, (r) => r.roll), min: -90, max: 90 } as AttributeColumn],
     warnings: [],
     ...(entitySize ? { entitySize } : {}),
   } as unknown as Dataset;
@@ -177,7 +177,8 @@ function expected(s: GpuTrackStore): Uint8Array {
 
 /** The aim case's columns, in the order its rows file carries them after the others. */
 const AIM_F32 = ['turretYaw', 'gunPitch', 'viewYaw', 'viewPitch', 'alive', 'LandingGear', 'AGL'] as const;
-const KINDS = ['', 'aircraft', 'helicopter', 'tank'];
+// The rest are trucks: people's keys hold a stance of the page's (`people.ts`), the core builds none.
+const KINDS = ['truck', 'aircraft', 'helicopter', 'tank'];
 
 /**
  * The rows with turrets, guns, views, deaths and aircraft: tanks 6-9 with turret yaw and gun columns (gaps,
@@ -215,7 +216,7 @@ function aimDataset(rs: Row[]): { d: Dataset; cols: Float32Array[]; kind: Uint32
   const num = (name: string, data: Float32Array) => ({ name, kind: 'number', data, min: -180, max: 360 }) as AttributeColumn;
   d.attrs = [
     { ...d.attrs[0], data: ev, categories: [...EVENTS, 'death'], max: EVENTS.length } as AttributeColumn,
-    d.attrs[1],
+    d.attrs.find((a) => a.name === 'roll')!,
     ...AIM_F32.map((name, k) => num(name, cols[k])),
     { name: 'kind', kind: 'category', data: kind, min: 0, max: KINDS.length - 1, categories: KINDS } as AttributeColumn,
   ];
@@ -252,8 +253,9 @@ function gunsDataset(rs: Row[]): { d: Dataset; cols: Float32Array[]; weapon: Uin
   const num = (name: string, data: Float32Array) => ({ name, kind: 'number', data, min: -4, max: 4 }) as AttributeColumn;
   d.attrs = [
     { ...d.attrs[0], data: ev, categories: [...EVENTS, 'death'], max: EVENTS.length } as AttributeColumn,
-    d.attrs[1],
+    d.attrs.find((a) => a.name === 'roll')!,
     ...GUNS_F32.map((name, k) => num(name, cols[k])),
+    d.attrs[1],
     { name: 'weapon', kind: 'category', data: weapon, min: 0, max: WEAPONS.length - 1, categories: WEAPONS } as AttributeColumn,
   ];
   return { d, cols, weapon, ev };

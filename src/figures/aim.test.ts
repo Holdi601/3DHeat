@@ -70,7 +70,7 @@ describe('turrets that turn and guns that rise', () => {
   });
 
   it('has shaders that move the parts', () => {
-    expect(figureGlslVs()).toContain('articulate(aPos, iUp.w, iTeam.w, true)');
+    expect(figureGlslVs()).toContain('articulate(aPos, iUp.w, iTeam.w, stance, true)');
     expect(figureGlslVs()).toContain('layout(location = 10) in vec4 aArt2');
     expect(figureWgsl()).toContain('@location(10) art2');
   });

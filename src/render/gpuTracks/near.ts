@@ -16,17 +16,16 @@ import { fallbackWord } from '../../figures/symbolClass';
 import { FADE_FROM, farLook, WEAPON_PX } from '../symbols/lod';
 import { farBelowPx } from '../../figures/detail';
 import { gearUpPitch, GUN_AT, INSTANCE_STRIDE, MESH_STRIDE, NO_PITCH, spinPitch, type FigureBatch, type FigureMesh } from '../../figures/instances';
-import { beforeLetGo, hasVertices, legWord } from '../../figures/meshVertices';
+import { beforeLetGo, hasVertices } from '../../figures/meshVertices';
 import type { GunNow } from '../../figures/mounts';
 import { gunFrom } from './guns';
 import { aimSoon, type AimNow } from '../../figures/aim';
 import { emptyPose, evaluateTrack } from './evaluate';
-import { farPxOf, FLAG_GUNS, GEAR_UP_WORD, keyTime, TRACK_U32, trackDeadAt, type GpuTrackStore } from './store';
+import { farPxOf, FLAG_GUNS, FLAG_PERSON, GEAR_UP_WORD, keyTime, TRACK_U32, trackDeadAt, type GpuTrackStore } from './store';
 import { wreckColour } from '../../figures/wreck';
 import { isGreyed, isShown, visWords } from './visibility';
 import type { SliceJob } from '../../data/slices';
-import { ACTION, GaitTracker, gaitWord, poseWord } from '../../figures/personRig';
-import { actionAt, actionsSoon } from '../../figures/personActions';
+import { personInstance } from './people';
 import { teamTintLevel } from '../../ui/teamTint';
 
 interface Boxes {
@@ -187,12 +186,7 @@ function spinOf(d: Dataset): ((row: number) => number) | null {
 
 const pose = emptyPose();
 const oneRow = new Float32Array(INSTANCE_STRIDE);
-const gaits = new WeakMap<GpuTrackStore, GaitTracker>();
-function gaitOf(s: GpuTrackStore): GaitTracker {
-  let g = gaits.get(s);
-  if (!g) gaits.set(s, (g = new GaitTracker()));
-  return g;
-}
+const personOut = [0, 0, 0];
 const aimNow: AimNow = { yaw: NaN, pitch: NaN };
 
 /**
@@ -283,18 +277,15 @@ export function nearFigures(s: GpuTrackStore, f: NearFrame, limit = 20000): Figu
     }
     out[15] = aim && Number.isFinite(aimNow.pitch) ? aimNow.pitch : spin ? spin(s.keyRow![pose.key]) : NO_PITCH;
     // Its landing gear up at the key (`figures/gearstate.ts`), as the place pass has it.
-    if (s.keysAim && s.keysAim[pose.key] === GEAR_UP_WORD) out[15] = gearUpPitch(out[15]);
-    // A person: the gait and pose words (`figures/personRig.ts`) in place of the turret and gun.
-    const pm = s.meshes[mesh];
-    if (pm && pm.person) {
-      const row = s.keyRow ? s.keyRow[pose.key] : -1;
-      const pid = row >= 0 && s.dataset.personId ? s.dataset.personId[row] : -1 - i;
-      const L = Math.max(0.05, Math.floor(-legWord(pm)) / 1000);
-      const g = gaitOf(s).step(pid, pose.x, pose.y, pose.z, pose.f[0], pose.f[2], f.t, scale, L, 0);
-      const dead = out[12] < 0;
-      const [act, prog] = dead ? [ACTION.dead, 1] : g.air > 0 ? [ACTION.air, g.air] : actionAt(pid >= 0 ? actionsSoon(s.dataset) : null, pid, f.t);
-      out[11] = dead ? gaitWord(0, 0, g.word % 1) : g.word;
-      out[15] = poseWord(teamTintLevel(), 0, aim && Number.isFinite(aimNow.pitch) ? aimNow.pitch : 0, act, prog);
+    if (s.keysAim && !(flags & FLAG_PERSON) && s.keysAim[pose.key] === GEAR_UP_WORD) out[15] = gearUpPitch(out[15]);
+    // A person: the gait, pose and stance words (`people.ts`), as the place pass makes them.
+    if (flags & FLAG_PERSON && s.keysAim) {
+      const dA = flags >>> 16;
+      const since = out[12] < 0 && dA ? f.t - t0 - ((dA - 1) / 65534) * (b.span[i * 2 + 1] - t0) : NaN;
+      personInstance(s, i, f.t, pose, teamTintLevel(), since, personOut);
+      out[11] = personOut[0];
+      out[15] = personOut[1];
+      out[8] = personOut[2];
     }
     if (parts) {
       for (let k = 0; k < parts.length; k++) {

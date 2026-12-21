@@ -27,7 +27,6 @@ import type { Kitbag, Stance } from './infantry';
 import type { GadgetKind } from './gadgets';
 import { personRows } from '../data/flight';
 import { operatorFigureName, operatorOf, operatorSlug } from './operators';
-import { stanceFrom } from './posture';
 
 /**
  * The band colours of the two sides, fixed, beside the team's colour: attack
@@ -299,11 +298,6 @@ export function textAt(a: AttributeColumn | null, row: number): string {
   return a.categories?.[(a.data as Uint32Array)[row]] ?? '';
 }
 
-/** The stance a text says (`posture.ts` reads every game's words), standing where it says none. */
-function stanceOf(text: string): Stance {
-  return stanceFrom(text) ?? 'stand';
-}
-
 function sideOf(text: string): 'attack' | 'defense' | null {
   const t = text.trim().toLowerCase();
   if (/^(attack|attacker|attackers|atk|offen[cs]e|t)$/.test(t)) return 'attack';
@@ -338,23 +332,25 @@ const DRONE_OF_TYPE: Record<string, string> = {
   'kludge-drone': 'kludge-drone',
 };
 
-/** The figure a tactical table's row is drawn as (a soldier, a drone), null for a row drawn by none. */
+/**
+ * The figure a tactical table's row is drawn as (a soldier, a drone), null for a row drawn by none. A soldier stands: the
+ * stance the row says is its pose (`personMotion.ts`), or its figure's own variant where it has no joints (`replay.ts`).
+ */
 export function tacticalFigure(c: TacticalColumns, row: number): string | null {
   const pawn = textAt(c.pawn, row).trim().toLowerCase();
   if (pawn && HIDDEN_PAWN.test(pawn)) return null;
   if (pawn === 'drone') return DRONE_OF_TYPE[textAt(c.unitType, row).trim().toLowerCase()] ?? droneFigure(textAt(c.operator, row));
   const cls = textAt(c.primaryClass, row).trim().toLowerCase();
   const carry = CARRY_OF_CLASS[cls] ?? 'rifle';
-  const stance = stanceOf(textAt(c.stance, row));
   // An operator the viewer knows is their own figure, holding the row's weapon class where they have one of it.
   const op = operatorOf(textAt(c.operator, row));
-  if (op) return operatorFigureName(operatorSlug(op.name), op.carries.includes(carry) ? carry : op.carries[0], stance, op.look.side);
-  return operatorName(carry, stance, sideOf(textAt(c.side, row)));
+  if (op) return operatorFigureName(operatorSlug(op.name), op.carries.includes(carry) ? carry : op.carries[0], 'stand', op.look.side);
+  return operatorName(carry, 'stand', sideOf(textAt(c.side, row)));
 }
 
 /** The cache key of a row's figure: the texts `tacticalFigure` reads. */
 export function tacticalKey(c: TacticalColumns, row: number): string {
-  return `${textAt(c.pawn, row)}\u0001${textAt(c.primaryClass, row)}\u0001${textAt(c.stance, row)}\u0001${textAt(c.side, row)}\u0001${textAt(c.operator, row)}\u0001${textAt(c.unitType, row)}`;
+  return `${textAt(c.pawn, row)}\u0001${textAt(c.primaryClass, row)}\u0001${textAt(c.side, row)}\u0001${textAt(c.operator, row)}\u0001${textAt(c.unitType, row)}`;
 }
 
 /**

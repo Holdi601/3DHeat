@@ -19,6 +19,8 @@ export interface PackFileEntry {
   variants?: unknown;
   /** A person's joints (`personRig.ts`). */
   rig?: unknown;
+  /** The pack's unit drawn in its place while it is on the move. */
+  movingAs?: unknown;
   key?: string;
   gameBuild?: string;
   source?: string;
@@ -50,6 +52,7 @@ export function packIndexUnit(e: PackFileEntry): Omit<ModelPackUnit, 'tag'> {
     ...(aliases.length ? { aliases } : {}),
     ...(variants.length ? { variants } : {}),
     ...(e.domain === 'person' && rig ? { rig } : {}),
+    ...(e.domain === 'person' && typeof e.movingAs === 'string' && e.movingAs ? { movingAs: e.movingAs } : {}),
   };
 }
 

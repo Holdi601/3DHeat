@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { articulate, expand, meshOf, MESH_STRIDE, NO_PITCH, type FigureBatch } from './instances';
 import { CATALOG } from './catalog';
-import { ACTION, AIM_STEP, GaitTracker, gaitStride, gaitWord, GAIT_MARK, LIMB, parseRig, PERSON_KIND, poseParts, poseWord, POSE_MARK, SPEED_STEPS, speedQ, syntheticRig, type PersonRig } from './personRig';
+import { ACTION, AIM_STEP, gaitWord, GAIT_MARK, LIMB, parseRig, PERSON_KIND, poseParts, poseWord, POSE_MARK, shapeRig, speedQ, stanceParts, stanceWord, syntheticRig, type PersonRig } from './personRig';
 import { finish, newKit, type Template } from './kit';
 import { block } from './parts';
 import { figureGlslVs, figureWgsl } from '../render/figureShaders';
@@ -74,14 +74,14 @@ function nearest(m: Float32Array, count: number, limb: number, at: [number, numb
 }
 
 const at: number[] = [0, 0, 0];
-function posed(m: Float32Array, p: number, A: number, B: number): [number, number, number] {
-  articulate(m, p, m[p], m[p + 1], m[p + 2], A, B, true, at, 0);
+function posed(m: Float32Array, p: number, A: number, B: number, C = 0): [number, number, number] {
+  articulate(m, p, m[p], m[p + 1], m[p + 2], A, B, true, at, 0, C);
   return [at[0], at[1], at[2]];
 }
 
 describe('people: the words', () => {
-  it('carry the gait and the pose and round-trip', () => {
-    const A = gaitWord(speedQ(1.4), 0.5, 0.3);
+  it('carry the gait, the pose and the stance and round-trip', () => {
+    const A = gaitWord(speedQ(1.4), 0.3);
     expect(A).toBeGreaterThanOrEqual(GAIT_MARK);
     expect(A - GAIT_MARK - Math.floor(A - GAIT_MARK)).toBeCloseTo(0.3, 4);
     const B = poseWord(2, -0.4, 0.2, ACTION.reload, 0.6);
@@ -93,6 +93,16 @@ describe('people: the words', () => {
     expect(q.progress).toBeCloseTo(0.6, 1);
     // Whole numbers below float32's 2^24: exact on the GPU.
     expect(Math.fround(B)).toBe(B);
+    const C = stanceWord(1.5, true, -0.7, 0.5);
+    expect(Math.fround(C)).toBe(C);
+    const g = stanceParts(C);
+    expect(g.level).toBeCloseTo(1.5, 2);
+    expect(g.supine).toBe(true);
+    expect(g.legs).toBeCloseTo(-0.7, 1);
+    expect(g.air).toBeCloseTo(0.5, 1);
+    expect(stanceParts(stanceWord(2, false, Math.PI / 2, 1))).toEqual({ level: 2, supine: false, legs: Math.PI / 2, air: 1 });
+    // An up axis is no stance.
+    expect(stanceParts(1).level).toBe(0);
   });
 
   it('leave a slot without a word standing still in its own colours', () => {
@@ -145,6 +155,45 @@ describe('people: the rig', () => {
   });
 });
 
+describe('people: a rig from the shape', () => {
+  it('finds the joints of a figure in a T pose with no skeleton', () => {
+    const { t, rig } = tposed();
+    const got = shapeRig(t)!;
+    expect(got).toBeTruthy();
+    expect(got.armed).toBe(false);
+    for (const [name, far] of [['hip_l', 0.12], ['knee_r', 0.12], ['ankle_l', 0.08], ['shoulder_r', 0.12], ['elbow_l', 0.12], ['wrist_r', 0.15], ['neck', 0.12]] as const) {
+      const a = got.points[name]!;
+      const b = rig.points[name]!;
+      expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), name).toBeLessThan(far);
+    }
+  });
+
+  it('is made for a built operator on the ring of their side, the ring staying on the ground', () => {
+    const t = CATALOG['op-ash-rifle-attack'].build();
+    expect(t.rig).toBeTruthy();
+    const mesh = meshOf(t);
+    const m = mesh.data;
+    let ring = 0;
+    for (let v = 0; v < mesh.count; v++) {
+      const p = v * MESH_STRIDE;
+      if (Math.floor(m[p + 19] + 0.0005) !== LIMB.base) continue;
+      ring++;
+      expect(m[p + 1]).toBeLessThan(0.05);
+      expect(posed(m, p, gaitWord(40, 0.3), POSE_MARK, stanceWord(2, false, 0, 0))).toEqual([m[p], m[p + 1], m[p + 2]]);
+    }
+    expect(ring).toBeGreaterThan(100);
+  });
+
+  it('is none for a figure that holds its arms in, or stands on no two legs', () => {
+    expect(shapeRig(CATALOG.soldier.build())).toBeNull();
+    const k = newKit();
+    block(k.fixed, k.fr, [0, 0, 0.6], 0.5, 0.5, 1.2, [0.5, 0.5, 0.5]);
+    block(k.fixed, k.fr, [0, 0, 1.45], 0.2, 1.7, 0.1, [0.5, 0.5, 0.5]);
+    block(k.fixed, k.fr, [0, 0, 1.7], 0.2, 0.2, 0.2, [0.5, 0.5, 0.5]);
+    expect(shapeRig(finish(k, 'ground'))).toBeNull();
+  });
+});
+
 describe('people: the pose', () => {
   it('stands still with no gait word and strides further the faster they go', () => {
     const { m, count, L } = rigged();
@@ -153,7 +202,7 @@ describe('people: the pose', () => {
       let lo = Infinity;
       let hi = -Infinity;
       for (let i = 0; i < 64; i++) {
-        const x = posed(m, foot, gaitWord(speedQ(v), 0, i / 64), poseWord(1, 0, 0, 0, 0))[0];
+        const x = posed(m, foot, gaitWord(speedQ(v), i / 64), poseWord(1, 0, 0, 0, 0))[0];
         lo = Math.min(lo, x);
         hi = Math.max(hi, x);
       }
@@ -165,76 +214,105 @@ describe('people: the pose', () => {
     expect(walk).toBeGreaterThan(0.3 * L);
     expect(run).toBeGreaterThan(walk);
     // Running lifts the feet higher.
-    const lift = (v: number) => Math.max(...Array.from({ length: 64 }, (_, i) => posed(m, foot, gaitWord(speedQ(v), 0, i / 64), POSE_MARK)[1]));
+    const lift = (v: number) => Math.max(...Array.from({ length: 64 }, (_, i) => posed(m, foot, gaitWord(speedQ(v), i / 64), POSE_MARK)[1]));
     expect(lift(4)).toBeGreaterThan(lift(1.4));
-  });
-
-  it('keeps the standing foot still on the ground (no foot sliding)', () => {
-    const { m, count, L } = rigged();
-    const foot = nearest(m, count, LIMB.legL, [0, 0, -0.1]);
-    for (const v of [1.2, 1.4, 3, 4.5]) {
-      const g = new GaitTracker();
-      const dt = 1 / 60;
-      let prev: [number, number] | null = null;
-      let planted = 0;
-      let worst = 0;
-      for (let i = 0; i < 600; i++) {
-        const t = i * dt;
-        const x = v * t;
-        const { word } = g.step(1, x, 0, 0, 1, 0, t, 1, L, 0);
-        // The sole under the ankle (the foot's own corners roll over it as the shin tilts).
-        articulate(m, foot, 0, 0, -0.1, word, POSE_MARK, true, at, 0);
-        const f = [at[0], at[1], at[2]];
-        const wx = x + f[0];
-        if (i > 60 && f[1] < 0.002 && prev && prev[1] < 0.002) {
-          worst = Math.max(worst, Math.abs(wx - prev[0]) / dt);
-          planted++;
-        }
-        prev = [wx, f[1]];
-      }
-      // A good part of the time on the ground, and there it moves at under 5 % of the body's speed.
-      expect(planted).toBeGreaterThan(100);
-      expect(worst).toBeLessThan(0.05 * v);
-    }
-  });
-
-  it('moves the stride phase with the distance, at the stride the shader sweeps by', () => {
-    const g = new GaitTracker();
-    const L = 0.94;
-    let last = g.step(7, 0, 0, 0, 1, 0, 0, 1, L, 0).word;
-    let cycles = 0;
-    for (let i = 1; i <= 600; i++) {
-      const w = g.step(7, 1.4 * (i / 60), 0, 0, 1, 0, i / 60, 1, L, 0).word;
-      const d = (w % 1) - (last % 1);
-      cycles += d < -0.5 ? d + 1 : d;
-      last = w;
-    }
-    const S = gaitStride(speedQ(1.4) / SPEED_STEPS, L);
-    // Ten seconds at 1.4 m/s, minus the speed's easing at the start.
-    expect(cycles).toBeGreaterThan((13.4 / S) * 0.97);
-    expect(cycles).toBeLessThan((14 / S) * 1.04);
   });
 
   it('crouches, kneels to plant, falls when killed and lies down', () => {
     const { m, count } = rigged();
     const head = nearest(m, count, LIMB.upperFree, [0, 1.7, 0]);
     const h = (A: number, B: number) => posed(m, head, A, B)[1];
-    const stand = h(gaitWord(0, 0, 0), poseWord(1, 0, 0, 0, 0));
-    expect(h(gaitWord(0, 1, 0), poseWord(1, 0, 0, 0, 0))).toBeLessThan(stand - 0.25);
-    expect(h(gaitWord(0, 0, 0), poseWord(1, 0, 0, ACTION.use, 1))).toBeLessThan(stand - 0.25);
-    expect(h(gaitWord(0, 0, 0), poseWord(1, 0, 0, ACTION.dead, 1))).toBeLessThan(0.6);
-    expect(h(gaitWord(0, 0, 0), poseWord(1, 0, 0, ACTION.prone, 1))).toBeLessThan(0.6);
+    const stand = h(gaitWord(0, 0), poseWord(1, 0, 0, 0, 0));
+    expect(posed(m, head, gaitWord(0, 0), POSE_MARK, stanceWord(1, false, 0, 0))[1]).toBeLessThan(stand - 0.25);
+    expect(h(gaitWord(0, 0), poseWord(1, 0, 0, ACTION.use, 1))).toBeLessThan(stand - 0.25);
+    expect(h(gaitWord(0, 0), poseWord(1, 0, 0, ACTION.dead, 1))).toBeLessThan(0.6);
+    const prone = posed(m, head, gaitWord(0, 0), POSE_MARK, stanceWord(2, false, 0, 0));
+    expect(prone[1]).toBeLessThan(0.6);
+    // On the belly the head is ahead, on the back behind.
+    expect(prone[0]).toBeGreaterThan(0.3);
+    expect(posed(m, head, gaitWord(0, 0), POSE_MARK, stanceWord(2, true, 0, 0))[0]).toBeLessThan(-0.3);
     // Halfway through the fall it is on its way down, backwards.
-    const mid = posed(m, head, gaitWord(0, 0, 0), poseWord(1, 0, 0, ACTION.dead, 0.5));
+    const mid = posed(m, head, gaitWord(0, 0), poseWord(1, 0, 0, ACTION.dead, 0.5));
     expect(mid[1]).toBeLessThan(stand);
     expect(mid[0]).toBeLessThan(0);
+  });
+
+  it('goes from one stance to the next without a jump, no part through the ground', () => {
+    const { m, count } = rigged();
+    for (const supine of [false, true]) {
+      let before: number[] | null = null;
+      for (let q = 0; q <= 200; q++) {
+        const now: number[] = [];
+        for (let v = 0; v < count; v += 7) now.push(...posed(m, v * MESH_STRIDE, gaitWord(0, 0.2), POSE_MARK, stanceWord(q / 100, supine, 0, 0)));
+        for (let k = 0; k < now.length; k++) {
+          if (before) expect(Math.abs(now[k] - before[k])).toBeLessThan(0.06);
+          if (k % 3 === 1) expect(now[k]).toBeGreaterThan(-0.13);
+        }
+        before = now;
+      }
+      // Lying, all of it is low.
+      expect(Math.max(...before!.filter((_, k) => k % 3 === 1))).toBeLessThan(0.65);
+    }
+  });
+
+  it('keeps a held weapon on the aim standing, crouched and lying', () => {
+    const t = CATALOG.soldier.build();
+    const mesh = meshOf(t);
+    const m = mesh.data;
+    // Two points of the weapon, the farthest forward and one well behind it on the same limb.
+    let tip = -1;
+    for (let v = 0; v < mesh.count; v++) {
+      const p = v * MESH_STRIDE;
+      if (Math.floor(m[p + 19] + 0.0005) === LIMB.hold && m[p + 19] % 1 > 0.98 && (tip < 0 || m[p] > m[tip])) tip = p;
+    }
+    expect(tip).toBeGreaterThanOrEqual(0);
+    let butt = -1;
+    for (let v = 0; v < mesh.count; v++) {
+      const p = v * MESH_STRIDE;
+      if (Math.floor(m[p + 19] + 0.0005) !== LIMB.hold || m[p + 19] % 1 < 0.98) continue;
+      if (m[p] < m[tip] - 0.25 && (butt < 0 || Math.abs(m[p + 1] - m[tip + 1]) < Math.abs(m[butt + 1] - m[tip + 1]))) butt = p;
+    }
+    expect(butt).toBeGreaterThanOrEqual(0);
+    const slope = (aim: number, level: number, supine = false) => {
+      const C = stanceWord(level, supine, 0, 0);
+      const a = posed(m, tip, gaitWord(0, 0), poseWord(1, 0, aim, 0, 0), C);
+      const b = posed(m, butt, gaitWord(0, 0), poseWord(1, 0, aim, 0, 0), C);
+      return Math.atan2(a[1] - b[1], a[0] - b[0]);
+    };
+    const rest = Math.atan2(m[tip + 1] - m[butt + 1], m[tip] - m[butt]);
+    for (const [level, supine] of [[0, false], [1, false], [2, false], [2, true]] as const) {
+      expect(slope(0, level, supine)).toBeCloseTo(rest, 1);
+      expect(slope(0.4, level, supine) - slope(0, level, supine)).toBeCloseTo(0.4, 1);
+    }
+  });
+
+  it('turns the legs to the way walked and not the body', () => {
+    const { m, count } = rigged();
+    const foot = nearest(m, count, LIMB.legL, [0, 0, -0.1]);
+    const nose = nearest(m, count, LIMB.upperFree, [0.1, 1.65, 0]);
+    const span = (C: number) => {
+      let x = 0;
+      let z = 0;
+      for (let i = 0; i < 32; i++) {
+        const p = posed(m, foot, gaitWord(speedQ(2), i / 32), POSE_MARK, C);
+        x = Math.max(x, Math.abs(p[0]));
+        z = Math.max(z, Math.abs(p[2] + 0.1));
+      }
+      return [x, z];
+    };
+    const ahead = span(stanceWord(0, false, 0, 0));
+    const aside = span(stanceWord(0, false, Math.PI / 2, 0));
+    expect(ahead[0]).toBeGreaterThan(0.3);
+    expect(aside[1]).toBeGreaterThan(0.3);
+    expect(aside[0]).toBeLessThan(0.15);
+    expect(posed(m, nose, gaitWord(0, 0), POSE_MARK, stanceWord(0, false, Math.PI / 2, 0))[2]).toBeCloseTo(posed(m, nose, gaitWord(0, 0), POSE_MARK, 0)[2], 5);
   });
 
   it('turns the head to the aim', () => {
     const { m, count } = rigged();
     const nose = nearest(m, count, LIMB.upperFree, [0.1, 1.65, 0]);
-    const up = posed(m, nose, gaitWord(0, 0, 0), poseWord(1, 0, 0.5, 0, 0));
-    const down = posed(m, nose, gaitWord(0, 0, 0), poseWord(1, 0, -0.5, 0, 0));
+    const up = posed(m, nose, gaitWord(0, 0), poseWord(1, 0, 0.5, 0, 0));
+    const down = posed(m, nose, gaitWord(0, 0), poseWord(1, 0, -0.5, 0, 0));
     expect(up[1]).toBeGreaterThan(down[1]);
   });
 });
@@ -244,7 +322,7 @@ describe('people: team colour', () => {
     const { m } = rigged();
     const batch = (team: 0 | 1 | 2): number[] => {
       const d = new Float32Array(16);
-      d.set([0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 0, gaitWord(0, 0, 0), 0, 0, 1, poseWord(team, 0, 0, 0, 0)]);
+      d.set([0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 0, gaitWord(0, 0), 0, 0, 1, poseWord(team, 0, 0, 0, 0)]);
       const out = new VertexBuffer();
       const b: FigureBatch = { mesh: { id: -1, data: m.slice(0, 3 * MESH_STRIDE), count: 3 }, data: d, count: 1 };
       expand(b, out);

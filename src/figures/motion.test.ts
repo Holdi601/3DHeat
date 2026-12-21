@@ -255,6 +255,21 @@ describe('instanced figures', () => {
       const b = new InstanceBatches();
       b.add(meshOf(t), fr, 3, team);
       expand(b.list[0], gpu);
+      if (t.rig) {
+        // A person's long faces are cut where the limbs bend: the same surface, in more pieces.
+        const area = (v: VertexBuffer) => {
+          let a = 0;
+          for (let i = 0; i + 2 < v.count; i += 3) {
+            const [p, q, w] = [0, 7, 14].map((k) => [0, 1, 2].map((j) => v.data[i * 7 + k + j]));
+            const [e, g] = [q, w].map((x) => x.map((c, j) => c - p[j]));
+            a += Math.hypot(e[1] * g[2] - e[2] * g[1], e[2] * g[0] - e[0] * g[2], e[0] * g[1] - e[1] * g[0]) / 2;
+          }
+          return a;
+        };
+        expect(gpu.count, name).toBeGreaterThan(cpu.count);
+        expect(area(gpu) / area(cpu), name).toBeCloseTo(1, 2);
+        continue;
+      }
       expect(gpu.count, name).toBe(cpu.count);
       // The mesh holds the fixed part, then the team part, as placeFrame writes them.
       let worst = 0;

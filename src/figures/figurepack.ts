@@ -324,6 +324,9 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
   const newRealNames = new Map<string, string[]>();
   const newLooks = new Map<string, PackVariant[]>();
   const newRigs = new Map<string, PersonRig>();
+  // Units drawn as another of their pack while they move (`movingAs`): its variant -> game and unit id; and every person's variant.
+  const moves = new Map<string, string>();
+  const variantOf = new Map<string, string>();
   const names: string[] = [];
   const units: Record<string, string> = {};
   /** A pack unit as it may be lent: its own variant, where its model is, its side. */
@@ -363,6 +366,10 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
       // A person's joints, where its extractor wrote them (`personRig.ts`).
       const rig = info.domain === 'person' ? parseRig(info.rig) : null;
       if (rig) newRigs.set(name, rig);
+      if (info.domain === 'person') {
+        variantOf.set(`${pack.game}:${id}`, name);
+        if (typeof info.movingAs === 'string') moves.set(name, `${pack.game}:${info.movingAs.trim().toLowerCase()}`);
+      }
       // The pack's vehicles by their real names, for recordings of another game drawn with this game's models
       // (`modelOfVehicleIn`, the unit models choice).
       const real = [info.name, ...(info.names ?? [])].filter((n): n is string => typeof n === 'string' && n.trim() !== '');
@@ -446,7 +453,12 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
   for (const [n, r] of newRealNames) realNames.set(n, r);
   packLooks.clear();
   for (const [n, v] of newLooks) packLooks.set(n, v);
-  setPackRigs(newRigs);
+  const newMoving = new Map<string, string>();
+  for (const [n, to] of moves) {
+    const as = variantOf.get(to);
+    if (as && as !== n) newMoving.set(n, as);
+  }
+  setPackRigs(newRigs, newMoving);
   packGameList = index.packs.filter((p) => p && typeof p.game === 'string').map((p) => p.game);
   // The packs' level climates: which look a level picks (`looks.ts`).
   setPackLevelClimates(index.packs.map((p) => p?.levelEnv));

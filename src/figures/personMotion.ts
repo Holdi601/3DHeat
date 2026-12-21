@@ -1,0 +1,620 @@
+/**
+ * How a person moves, as a function of time alone: the stride, the way the legs go, the stance and the way between
+ * two stances, the lean, being in the air. Everything a figure's pose needs (`personRig.ts`) is worked out per person
+ * from the rows once and then looked up at the playhead, so the picture at a moment is the same whether it was played
+ * to, scrubbed to, run backwards or slowed down, and nothing depends on the frames drawn before.
+ *
+ * - The stride phase counts strides along the path: each step of the path adds its length over the stride at the
+ *   speed there (`gaitStride`), so a foot on the ground stays where it is. Between two rows it goes with the place the
+ *   figure is drawn at, not with the clock.
+ * - Moving sideways the legs turn towards the way (up to a quarter turn), moving back they step backwards.
+ * - The stance is a level: 0 standing, 1 crouched, 2 lying, with the way between them eased at a person's pace. From a
+ *   text column (`stance`) a step takes `STEP_S`; a share (`crouch`, `duck`, `prone`) is followed as it is.
+ * - In the air: the data's own flag, else a rise or fall no staircase makes.
+ *
+ * The columns, the same for every game: `docs/stances.md`.
+ */
+
+import type { AttributeColumn, Dataset } from '../state/types';
+import { unitsPerMetreOf } from '../data/worldUnits';
+import { personRowsSteps } from '../data/flight';
+import { rowsOf } from '../state/lineage';
+import { markSlicePending, runSlice, sliceLeft, type SliceJob } from '../data/slices';
+import { columnsPending } from '../data/columnWant';
+import { leanFrom, stanceFrom } from './posture';
+import { gaitStride, SPEED_STEPS, speedQ } from './personRig';
+import { MotionModel, positionRows } from './motion';
+
+const STANCE_COLUMN = /^(stance|posture|pose)$/i;
+const LEAN_COLUMN = /^(lean|leaning|peek)$/i;
+/** How far down into a crouch, 0 to 1 (or a flag), best first. */
+const CROUCH_COLUMNS = ['crouch', 'crouching', 'crouched', 'duck', 'duck_amount', 'duckamount', 'ducking', 'ducked', 'is_crouching', 'is_ducking'];
+/** How far from there to lying, 0 to 1 (or a flag). */
+const PRONE_COLUMNS = ['prone', 'proning', 'is_prone', 'crawling'];
+/** In the air: a flag, or its opposite. */
+const AIR_COLUMNS = ['airborne', 'is_airborne', 'in_air', 'inair', 'jumping'];
+const GROUND_COLUMNS = ['on_ground', 'onground', 'grounded', 'is_on_ground'];
+
+/** What a reader asks of the columns left in the files (`data/columnWant.ts`). */
+export const POSTURE_COLUMNS: readonly string[] = ['stance', 'posture', 'pose', 'lean', 'leaning', 'peek', ...CROUCH_COLUMNS, ...PRONE_COLUMNS, ...AIR_COLUMNS, ...GROUND_COLUMNS];
+
+/** Seconds a step between two stances takes, said by a word; the least a share's whole step takes. */
+export const STEP_S = 0.3;
+const SHARE_S = 0.15;
+/** Seconds between rows up to which a share is followed between them; further apart its change is a step's. */
+const DENSE_S = 0.35;
+/** Seconds a full lean, a turn of the legs by a radian, and leaving the ground take at least. */
+const LEAN_S = 0.12;
+const LEGS_S = 0.15;
+const AIR_S = 0.1;
+/** Half the time the speed at a moment is taken over. */
+const SPEED_HALF_S = 0.2;
+/** Slower than this (m/s) a person stands: a recording's jitter is no walk; from `WALK_FROM` it is one, whole. */
+const STILL_BELOW = 0.1;
+const WALK_FROM = 0.3;
+/** Metres a second no person moves at: a jump in the path (a new round, a lift) adds no strides. */
+const TOO_FAST = 14;
+/** A person who was a while still and moves no further than this in a second is not on the move (`moving`). */
+const MOVED_M = 0.35;
+
+/** What a dataset says about how its people hold themselves. */
+export interface PostureColumns {
+  stance: AttributeColumn | null;
+  /** The stance column's labels read once each. */
+  codes: (number | null)[] | null;
+  crouch: Float32Array | null;
+  prone: Float32Array | null;
+  lean: AttributeColumn | null;
+  leans: number[] | null;
+  air: Float32Array | null;
+  /** `air` says when it is on the ground. */
+  ground: boolean;
+}
+
+const CODE = { stand: 0, crouch: 1, prone: 2, supine: 3 } as const;
+
+function numeric(d: Dataset, names: readonly string[]): Float32Array | null {
+  for (const n of names) {
+    const a = d.attrs.find((x) => x.kind !== 'category' && x.name.trim().toLowerCase() === n);
+    if (a) return a.data as Float32Array;
+  }
+  return null;
+}
+
+/** The posture columns of a dataset; null where it has none of them. */
+export function postureColumns(d: Dataset): PostureColumns | null {
+  const stance = d.attrs.find((a) => STANCE_COLUMN.test(a.name.trim())) ?? null;
+  const lean = d.attrs.find((a) => LEAN_COLUMN.test(a.name.trim())) ?? null;
+  const crouch = numeric(d, CROUCH_COLUMNS);
+  const prone = numeric(d, PRONE_COLUMNS);
+  const up = numeric(d, AIR_COLUMNS);
+  const down = up ? null : numeric(d, GROUND_COLUMNS);
+  if (!stance && !lean && !crouch && !prone && !up && !down) return null;
+  const codeOf = (c: string): number | null => {
+    const s = stanceFrom(c);
+    return s ? CODE[s] : null;
+  };
+  return {
+    stance,
+    codes: stance?.kind === 'category' ? (stance.categories ?? []).map(codeOf) : null,
+    crouch,
+    prone,
+    lean,
+    leans: lean?.kind === 'category' ? (lean.categories ?? []).map((c) => leanFrom(c)) : null,
+    air: up ?? down,
+    ground: !!down,
+  };
+}
+
+/** The stance a row says, as a code (0 stand, 1 crouch, 2 prone, 3 supine); null where it says none. */
+export function stanceCode(c: PostureColumns | null, row: number): number | null {
+  if (!c?.stance || row < 0) return null;
+  if (c.codes) return c.codes[(c.stance.data as Uint32Array)[row]] ?? null;
+  const s = stanceFrom((c.stance.data as Float32Array)[row]);
+  return s ? CODE[s] : null;
+}
+
+function leanAt(c: PostureColumns, row: number): number {
+  if (!c.lean) return 0;
+  return c.leans ? (c.leans[(c.lean.data as Uint32Array)[row]] ?? 0) : leanFrom((c.lean.data as Float32Array)[row]);
+}
+
+/** The level a row says (0 standing, 1 crouched, 2 lying); NaN where it says none. */
+function shareAt(c: PostureColumns, row: number): number {
+  const k = c.crouch ? c.crouch[row] : NaN;
+  const p = c.prone ? c.prone[row] : NaN;
+  if (!Number.isFinite(k) && !Number.isFinite(p)) return NaN;
+  const lie = Number.isFinite(p) ? Math.max(0, Math.min(1, p)) : 0;
+  return lie > 0 ? 1 + lie : Math.max(0, Math.min(1, k || 0));
+}
+
+/** A value over time: straight between its keys, held outside them. */
+export class Keyed {
+  t: number[] = [];
+  v: number[] = [];
+  private near = 0;
+
+  /** Adds a key; one that changes nothing on a level stretch moves the last along. */
+  add(t: number, v: number): void {
+    const n = this.t.length;
+    if (n && t <= this.t[n - 1]) {
+      this.v[n - 1] = v;
+      return;
+    }
+    if (n >= 2 && this.v[n - 1] === v && this.v[n - 2] === v) {
+      this.t[n - 1] = t;
+      return;
+    }
+    this.t.push(t);
+    this.v.push(v);
+  }
+
+  get last(): number {
+    return this.v.length ? this.v[this.v.length - 1] : 0;
+  }
+
+  at(t: number): number {
+    const T = this.t;
+    const n = T.length;
+    if (!n) return 0;
+    if (t <= T[0]) return this.v[0];
+    if (t >= T[n - 1]) return this.v[n - 1];
+    const lo = (this.near = search(T, 0, n - 1, t, this.near));
+    const s = (t - T[lo]) / (T[lo + 1] - T[lo]);
+    return this.v[lo] + (this.v[lo + 1] - this.v[lo]) * s;
+  }
+}
+
+/** The last of `T[a..b]` at or before `t` (`T[a] <= t`), trying `near` and the one after it first. */
+function search(T: ArrayLike<number>, a: number, b: number, t: number, near: number): number {
+  for (let k = near; k <= near + 1; k++) if (k >= a && k < b && T[k] <= t && t < T[k + 1]) return k;
+  let lo = a;
+  let hi = b + 1;
+  while (hi - lo > 1) {
+    const m = (lo + hi) >> 1;
+    if (T[m] <= t) lo = m;
+    else hi = m;
+  }
+  return lo;
+}
+
+/** Follows a target that is known at rows: no faster than `least` seconds a unit, between rows up to `DENSE_S` apart straight. */
+function follow(out: Keyed, t0: number, t1: number, v: number, least: number): void {
+  const cur = out.last;
+  const dt = t1 - t0;
+  const gap = v - cur;
+  const need = Math.abs(gap) * least;
+  if (need < 1e-6) {
+    out.add(t1, v);
+    return;
+  }
+  if (need > dt) {
+    out.add(t1, cur + gap * (dt / need));
+    return;
+  }
+  const dur = Math.max(Math.min(dt, DENSE_S), need);
+  if (dur < dt) out.add(t1 - dur, cur);
+  out.add(t1, v);
+}
+
+/** The speed a person's legs go at: none for a recording's jitter. */
+function legSpeed(v: number): number {
+  if (v <= STILL_BELOW) return 0;
+  if (v >= WALK_FROM) return v;
+  return (v * (v - STILL_BELOW)) / (WALK_FROM - STILL_BELOW);
+}
+
+/** A person's pose at a moment (`PersonTrack.at`). */
+export interface PersonNow {
+  /** The stride phase, strides (its fraction is where in the stride). */
+  phase: number;
+  /** Metres a second the legs go at. */
+  speed: number;
+  /** 0 standing, 1 crouched, 2 lying. */
+  level: number;
+  /** Lying on the back. */
+  supine: boolean;
+  /** -1 to the person's own left ... 1 right. */
+  lean: number;
+  /** 0 on the ground ... 1 in the air. */
+  air: number;
+  /** The way the legs go from where the body faces, radians, right positive, a quarter turn at most. */
+  legs: number;
+}
+
+export function personNow(): PersonNow {
+  return { phase: 0, speed: 0, level: 0, supine: false, lean: 0, air: 0, legs: 0 };
+}
+
+const WIDE = Math.PI / 2;
+/** A grown person's leg, metres. */
+const USUAL_LEG = 0.9;
+
+/** One person's rows worked out (`trackSteps`). */
+export class PersonTrack {
+  /** The path's rows: time, place (metres), metres gone, strides gone. */
+  readonly t: Float64Array;
+  readonly x: Float64Array;
+  readonly z: Float64Array;
+  readonly gone: Float64Array;
+  readonly strides: Float64Array;
+  readonly level = new Keyed();
+  /** 1 from a key on while lying is on the back. */
+  readonly back = new Keyed();
+  readonly lean = new Keyed();
+  readonly air = new Keyed();
+  readonly legs = new Keyed();
+  private near = 0;
+
+  constructor(
+    readonly n: number,
+    /** The leg length the strides are counted for, metres. */
+    readonly leg: number,
+  ) {
+    this.t = new Float64Array(n);
+    this.x = new Float64Array(n);
+    this.z = new Float64Array(n);
+    this.gone = new Float64Array(n);
+    this.strides = new Float64Array(n);
+  }
+
+  private seg(t: number): number {
+    return (this.near = search(this.t, 0, this.n - 1, t, this.near));
+  }
+
+  /** Metres gone at `t`. */
+  goneAt(t: number): number {
+    const n = this.n;
+    if (!n || t <= this.t[0]) return 0;
+    if (t >= this.t[n - 1]) return this.gone[n - 1];
+    const k = this.seg(t);
+    return this.gone[k] + ((this.gone[k + 1] - this.gone[k]) * (t - this.t[k])) / (this.t[k + 1] - this.t[k]);
+  }
+
+  /** Metres a second at `t`, over `SPEED_HALF_S` either side (within the rows). */
+  speedAt(t: number): number {
+    const n = this.n;
+    if (n < 2) return 0;
+    const a = Math.max(this.t[0], t - SPEED_HALF_S);
+    const b = Math.min(this.t[n - 1], t + SPEED_HALF_S);
+    // Past the last row it stands there.
+    if (b - a < 1e-3) return 0;
+    return (this.goneAt(b) - this.goneAt(a)) / (2 * SPEED_HALF_S);
+  }
+
+  /** Whether the person is on the move: they went somewhere in the last second (`model-pack.json` `movingAs`). */
+  moving(t: number): boolean {
+    return this.goneAt(t + 0.15) - this.goneAt(t - 1) > MOVED_M;
+  }
+
+  /** The strides gone at `t`, drawn at (`x`, `z`) metres (NaN: straight between the rows). */
+  phaseAt(t: number, x: number, z: number): number {
+    const n = this.n;
+    if (n < 2 || t <= this.t[0]) return this.strides[0] ?? 0;
+    if (t >= this.t[n - 1]) return this.strides[n - 1];
+    const k = this.seg(t);
+    const d = this.strides[k + 1] - this.strides[k];
+    if (d === 0) return this.strides[k];
+    const cx = this.x[k + 1] - this.x[k];
+    const cz = this.z[k + 1] - this.z[k];
+    const l2 = cx * cx + cz * cz;
+    const s = Number.isFinite(x) && l2 > 1e-8 ? ((x - this.x[k]) * cx + (z - this.z[k]) * cz) / l2 : (t - this.t[k]) / (this.t[k + 1] - this.t[k]);
+    return this.strides[k] + d * Math.max(0, Math.min(1, s));
+  }
+
+  /** The person at `t`, drawn at (`x`, `z`) metres. */
+  at(t: number, x: number, z: number, out: PersonNow): PersonNow {
+    out.phase = this.phaseAt(t, x, z);
+    out.speed = legSpeed(this.speedAt(t));
+    out.level = this.level.at(t);
+    out.supine = this.back.at(t) > 0.5;
+    out.lean = this.lean.at(t);
+    out.air = this.air.at(t);
+    out.legs = this.legs.at(t);
+    return out;
+  }
+}
+
+/** What `trackSteps` reads: the rows of one person in time order, their times, and where the path breaks. */
+export interface PathRows {
+  rows: ArrayLike<number>;
+  /** The rows' times (`motion.ts` evens some out); absent: the data's. */
+  times?: ArrayLike<number>;
+  /** 1 where the path does not go on to the next row. */
+  broken?: ArrayLike<number>;
+  from: number;
+  to: number;
+}
+
+const WORK = 1 << 12;
+
+/** Works one person out, yielding every few thousand rows. */
+export function* trackSteps(d: Dataset, c: PostureColumns | null, r: PathRows, leg: number, seed = 0): SliceJob<PersonTrack> {
+  const n = r.to - r.from;
+  const units = unitsPerMetreOf(d);
+  const out = new PersonTrack(n, leg);
+  const { t, x, z, gone, strides } = out;
+  if (!n) return out;
+  const row = (i: number) => r.rows[r.from + i];
+  const broken = (i: number) => (r.broken ? r.broken[r.from + i] === 1 : false);
+  const y = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    if (i % WORK === WORK - 1) yield;
+    const k = row(i);
+    t[i] = r.times ? r.times[r.from + i] : d.time![k];
+    x[i] = d.px[k] / units;
+    y[i] = d.py[k] / units;
+    z[i] = d.pz[k] / units;
+  }
+  for (let i = 1; i < n; i++) {
+    const ds = Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1]);
+    const dt = t[i] - t[i - 1];
+    gone[i] = gone[i - 1] + (broken(i - 1) || ds > 0.5 + TOO_FAST * dt ? 0 : ds);
+  }
+  yield;
+  // The way the legs go, from the data's heading: back once past a hundred degrees, forward again under eighty.
+  const yaw = d.yaw;
+  let back = false;
+  const reversed = new Uint8Array(n);
+  if (yaw) {
+    let a = 0;
+    let b = 0;
+    out.legs.add(t[0], 0);
+    for (let i = 0; i < n; i++) {
+      if (i % WORK === WORK - 1) yield;
+      while (t[a] < t[i] - SPEED_HALF_S && a < i) a++;
+      if (b < i) b = i;
+      while (b + 1 < n && t[b + 1] <= t[i] + SPEED_HALF_S) b++;
+      const p = a === b ? Math.max(0, i - 1) : a;
+      const q = a === b ? Math.min(n - 1, i + 1) : b;
+      const way = gone[q] - gone[p];
+      let want = 0;
+      if (way / Math.max(1e-3, t[q] - t[p]) > WALK_FROM) {
+        const h = yaw[row(i)];
+        // A heading of 0 looks along -z, turning right positive (`figures/kit.ts` poseFrame).
+        const fx = Math.sin(h);
+        const fz = -Math.cos(h);
+        const mx = x[q] - x[p];
+        const mz = z[q] - z[p];
+        if (Math.hypot(mx, mz) > 0.3 * way) {
+          const off = Math.atan2(-fz * mx + fx * mz, fx * mx + fz * mz);
+          if (Math.abs(off) > (100 * Math.PI) / 180) back = true;
+          else if (Math.abs(off) < (80 * Math.PI) / 180) back = false;
+          want = back ? off - Math.sign(off) * Math.PI : off;
+          want = Math.max(-WIDE, Math.min(WIDE, want));
+        }
+      }
+      reversed[i] = back ? 1 : 0;
+      if (Number.isFinite(want)) {
+        if (i) follow(out.legs, t[i - 1], t[i], want, LEGS_S);
+        else out.legs.v[0] = want;
+      }
+    }
+  }
+  yield;
+  strides[0] = (seed * 0.618034) % 1;
+  const L = leg;
+  for (let i = 1; i < n; i++) {
+    if (i % WORK === WORK - 1) yield;
+    const ds = gone[i] - gone[i - 1];
+    let add = 0;
+    if (ds > 0) {
+      const v = speedQ(legSpeed(out.speedAt((t[i] + t[i - 1]) / 2))) / SPEED_STEPS;
+      const S = gaitStride(v, L);
+      // Hardly moving the stride goes to nothing: no more steps than a slow walk's.
+      if (S > 0) add = Math.min(ds / S, 0.6 * (t[i] - t[i - 1]) + ds / L);
+    }
+    strides[i] = strides[i - 1] + (reversed[i] ? -add : add);
+  }
+  yield;
+  yield* posture(c, out, row, y);
+  return out;
+}
+
+/** The stance, the lean and being in the air, over the person's rows. */
+function* posture(c: PostureColumns | null, out: PersonTrack, row: (i: number) => number, y: Float64Array): SliceJob<void> {
+  const { t, n, gone } = out;
+  const shares = !!c && (!!c.crouch || !!c.prone);
+  // The words: where the way goes to from the row that says it, and lying on the back.
+  let goal = -1;
+  let flip = false;
+  const say = (i: number, code: number): void => {
+    // From the belly onto the back and round: up to a crouch first, then down the other way.
+    const lying = code >= 2 ? (code === 3 ? 1 : 0) : -1;
+    flip = lying >= 0 && lying !== out.back.last && out.level.last > 1.02;
+    if (lying >= 0 && !flip) out.back.add(t[i], lying);
+    goal = code;
+  };
+  const step = (from: number, to: number): void => {
+    // On from `from` to `to` (seconds) at a step a `STEP_S`.
+    let at = from;
+    if (flip) {
+      const down = (out.level.last - 1) * STEP_S;
+      if (at + down > to) {
+        out.level.add(to, out.level.last - (to - at) / STEP_S);
+        return;
+      }
+      at += down;
+      out.level.add(at, 1);
+      out.back.add(at - 1e-4, out.back.last);
+      out.back.add(at, goal === 3 ? 1 : 0);
+      flip = false;
+    }
+    const want = Math.min(2, goal);
+    const cur = out.level.last;
+    const need = Math.abs(want - cur) * STEP_S;
+    if (need < 1e-6) out.level.add(to, want);
+    else if (at + need <= to) {
+      out.level.add(at, cur);
+      out.level.add(at + need, want);
+      out.level.add(to, want);
+    } else {
+      out.level.add(at, cur);
+      out.level.add(to, cur + Math.sign(want - cur) * ((to - at) / STEP_S));
+    }
+  };
+  out.back.add(t[0], 0);
+  let started = false;
+  let leanStarted = false;
+  let airStarted = false;
+  for (let i = 0; i < n; i++) {
+    if (i % WORK === WORK - 1) yield;
+    const r = row(i);
+    const before = i ? t[i - 1] : t[i];
+    if (c) {
+      const v = shares ? shareAt(c, r) : NaN;
+      const code = stanceCode(c, r);
+      if (shares) {
+        // The word beside a share says which way up a lying person is, and all there is where the share is empty.
+        if (code !== null && code >= 2) out.back.add(t[i], code === 3 ? 1 : 0);
+        const w = Number.isFinite(v) ? v : code === null ? NaN : Math.min(2, code);
+        if (Number.isFinite(w)) {
+          if (!started) out.level.add(t[i], w);
+          else follow(out.level, before, t[i], w, SHARE_S);
+          started = true;
+        } else if (started) out.level.add(t[i], out.level.last);
+      } else if (c.stance) {
+        if (goal >= 0 && i) step(before, t[i]);
+        if (code !== null && code !== goal) {
+          if (goal < 0) {
+            out.level.add(t[i], Math.min(2, code));
+            out.back.add(t[i], code === 3 ? 1 : 0);
+            goal = code;
+          } else say(i, code);
+        }
+      }
+      if (c.lean) {
+        const l = leanAt(c, r);
+        if (!leanStarted) out.lean.add(t[i], l);
+        else follow(out.lean, before, t[i], l, LEAN_S);
+        leanStarted = true;
+      }
+    }
+    // In the air: said, or a rise or fall steeper than any stairs, or falling freely.
+    let up = 0;
+    const said = c?.air ? c.air[r] : NaN;
+    if (Number.isFinite(said)) up = (said > 0.5) !== c!.ground ? 1 : 0;
+    else if (!c?.air && i > 0 && i + 1 < n) {
+      const h0 = t[i] - t[i - 1];
+      const h1 = t[i + 1] - t[i];
+      if (h0 < 0.3 && h1 < 0.3 && h0 > 1e-3 && h1 > 1e-3) {
+        const v0 = (y[i] - y[i - 1]) / h0;
+        const v1 = (y[i + 1] - y[i]) / h1;
+        const along = (gone[i + 1] - gone[i - 1]) / (h0 + h1);
+        const fall = (v1 - v0) / ((h0 + h1) / 2);
+        const v = Math.abs(v0 + v1) / 2;
+        // A teleport is no jump.
+        if (v < 40 && ((v > 1.6 && v > 1.2 * along) || (v > 1 && fall < -7 && fall > -40))) up = 1;
+      }
+    }
+    if (!airStarted) out.air.add(t[i], up);
+    else follow(out.air, before, t[i], up, AIR_S);
+    airStarted = true;
+  }
+  // What the last row says goes on past it.
+  if (c?.stance && !shares && goal >= 0 && n) {
+    step(t[n - 1], t[n - 1] + 2 * STEP_S);
+    if (flip || out.level.last !== Math.min(2, goal)) step(out.level.t[out.level.t.length - 1], t[n - 1] + 6 * STEP_S);
+  }
+}
+
+/** The people of a dataset, each worked out when first drawn. */
+export class PersonMotions {
+  private readonly tracks = new Map<number, PersonTrack>();
+  private readonly jobs = new Map<number, SliceJob<PersonTrack>>();
+  private model: MotionModel | null = null;
+  /** Rows by person, where there is no motion model to take the path from. */
+  private index: SliceJob<{ start: Uint32Array; rows: Uint32Array } | null> | null = null;
+  private byPerson: { start: Uint32Array; rows: Uint32Array } | null | undefined;
+  readonly columns: PostureColumns | null;
+
+  constructor(
+    readonly d: Dataset,
+    /** Whether the columns were all in memory: made again once they are. */
+    public whole: boolean,
+  ) {
+    this.columns = postureColumns(d);
+  }
+
+  /** Whether `d` says the same of its people: the same places, headings and posture columns. */
+  same(d: Dataset): boolean {
+    const a = this.d;
+    if (a.px !== d.px || a.pz !== d.pz || a.yaw !== d.yaw || a.time !== d.time || a.personId !== d.personId) return false;
+    const x = this.columns;
+    const y = postureColumns(d);
+    if (!x || !y) return x === y;
+    return x.stance?.data === y.stance?.data && x.crouch === y.crouch && x.prone === y.prone && x.lean?.data === y.lean?.data && x.air === y.air;
+  }
+
+  /** Person `p` for legs `leg` metres long; null while they are worked out, a slice a frame. */
+  track(p: number, leg: number): PersonTrack | null {
+    const hit = this.tracks.get(p);
+    // The same figure's builds differ by millimetres; another figure's strides are counted anew.
+    if (hit && Math.abs(hit.leg - leg) <= 0.04 * leg) return hit;
+    let g = this.jobs.get(p);
+    if (!g) {
+      const rows = this.rowsOf(p);
+      if (!rows) return hit ?? null;
+      this.jobs.set(p, (g = trackSteps(this.d, this.columns, rows, leg, p)));
+    }
+    if (sliceLeft() <= 0) {
+      markSlicePending();
+      return hit ?? null;
+    }
+    const r = runSlice(g);
+    if (!r) {
+      markSlicePending();
+      return hit ?? null;
+    }
+    this.jobs.delete(p);
+    this.tracks.set(p, r.value);
+    return r.value;
+  }
+
+  /** Whether person `p` is on the move at `t` (`PersonTrack.moving`); no while they are worked out. */
+  moving(p: number, t: number): boolean {
+    return (this.tracks.get(p) ?? this.track(p, USUAL_LEG))?.moving(t) ?? false;
+  }
+
+  private rowsOf(p: number): PathRows | null {
+    const m = (this.model ??= MotionModel.of(this.d));
+    if (m) return { rows: m.knots, times: m.times, broken: m.end, from: m.start[p], to: m.start[p + 1] };
+    if (!MotionModel.ready(this.d)) return null;
+    if (this.byPerson === undefined) {
+      const g = (this.index ??= personRowsSteps(this.d));
+      if (sliceLeft() <= 0) {
+        markSlicePending();
+        return null;
+      }
+      const r = runSlice(g);
+      if (!r) {
+        markSlicePending();
+        return null;
+      }
+      this.byPerson = r.value;
+    }
+    if (!this.byPerson) return null;
+    const { own, ids } = positionRows(this.d);
+    const rows: number[] = [];
+    for (let k = this.byPerson.start[p]; k < this.byPerson.start[p + 1]; k++) {
+      const r = this.byPerson.rows[k];
+      if ((!own || own[ids![r]]) && Number.isFinite(this.d.px[r]) && (!rows.length || this.d.time![r] - this.d.time![rows[rows.length - 1]] > 1e-3)) rows.push(r);
+    }
+    return { rows, from: 0, to: rows.length };
+  }
+}
+
+const motions = new WeakMap<object, PersonMotions>();
+
+/** The people of `d` (`PersonMotions`), its posture columns asked for where they wait in the files. */
+export function personMotions(d: Dataset): PersonMotions | null {
+  if (!d.time || !d.personId) return null;
+  const here = !columnsPending(POSTURE_COLUMNS);
+  const key = rowsOf(d);
+  let m = motions.get(key);
+  // Another table of the same rows (a column came) is another only where one of what this reads is.
+  if (m && (m.d !== d || (here && !m.whole)) && !m.same(d)) m = undefined;
+  if (!m) motions.set(key, (m = new PersonMotions(d, here)));
+  else m.whole ||= here;
+  return m;
+}

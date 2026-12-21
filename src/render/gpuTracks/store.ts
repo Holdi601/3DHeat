@@ -70,6 +70,9 @@ import { encodeChunk } from './chunks';
 import { DROP_KEYS, dropPaths, dropTrack, EVENT_COLUMNS, storeEvents, wingmenOf, wingTrack, type DropPath, type PlaceAt } from './extras';
 import { hasEvents, wholeOnPage, type TrackEvents } from './events';
 import { gunWords } from './guns';
+import { packPerson } from './people';
+import { legWord } from '../../figures/meshVertices';
+import { personNow, POSTURE_COLUMNS, postureColumns, trackSteps } from '../../figures/personMotion';
 
 export { CHUNK_KEYS, CHUNK_SHIFT, CHUNK_U32, encodeChunk } from './chunks';
 
@@ -102,6 +105,8 @@ export const FLAG_GAPS = 16;
 export const FLAG_NOSE = 32;
 /** The track's turrets turn by their own rows (`guns`): its instance names its track instead of one turret yaw. */
 export const FLAG_GUNS = 64;
+/** The track is a person with joints: its keys' words in `keysAim` say how they hold themselves (`people.ts`). */
+export const FLAG_PERSON = 128;
 /** Where in slot 5 a track's own far threshold is (`figures/detail.ts` `farBelowPx`): bits 8-15, px; 0 the usual. */
 export const FAR_PX_SHIFT = 8;
 /** A track's own far threshold (px at the default `fullPx`, 0: the usual third) from its slot 5. */
@@ -174,7 +179,7 @@ export interface GpuTrackStore {
   /**
    * One a key where the data has turrets and guns (`figures/aim.ts`): the
    * turret's yaw and the gun's elevation (`packAim`). Uploaded after the
-   * tracks, in the same buffer; the tracks it is for carry `FLAG_AIM`.
+   * tracks, in the same buffer; the tracks it is for carry `FLAG_AIM`, a person's (`people.ts`) `FLAG_PERSON`.
    */
   readonly keysAim?: Uint32Array | null;
   /** The row standing for each track, where keys have no rows of their own (the lean overlay). */
@@ -731,7 +736,7 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
   // What is drawn besides (`extras.ts`): the room its tracks and keys need.
   const whole = wholeOnPage(d);
   // A reader that waits for its columns is only asked for them where frames go on meanwhile.
-  const wanted = whole ? (hasEvents(d) ? [...MOUNT_COLUMNS, ...EVENT_COLUMNS] : MOUNT_COLUMNS) : [];
+  const wanted = whole ? [...MOUNT_COLUMNS, ...(hasEvents(d) ? EVENT_COLUMNS : []), ...POSTURE_COLUMNS] : [];
   if (syncBuild === 0 && sliceBudget.ms !== Infinity) while (columnsPending(wanted)) yield WAIT;
   const placeAt: PlaceAt = (p, t, out) => {
     const a = start[p];
@@ -994,7 +999,7 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
   table.set(chunkData.subarray(0, chunkAt), head);
   for (let i = 0; i < tracks; i++) table[i * TRACK_U32 + 7] += head - 1;
   yield;
-  const keysAim = yield* aimKeys(d, keyRow.subarray(0, key), table, tracks, units);
+  const keysAim = yield* aimKeys(d, keyRow.subarray(0, key), table, tracks, units, figures.meshes, extraFrom);
   // Every turret by its own rows, where the figure's turrets name their guns.
   const mounts: Mounts | null = whole ? yield* mountsSteps(d) : null;
   const guns = mounts ? yield* gunWords(mounts, trackOf, tracks) : null;
@@ -1046,9 +1051,9 @@ const NO_KIND = '-';
 
 /**
  * The turret and gun at each key, where the data has them, and an aircraft's landing gear up where it is
- * (`GEAR_UP_WORD` on a key with no aim); marks the tracks that have them.
+ * (`GEAR_UP_WORD` on a key with no aim); a person's stride and stance (`people.ts`); marks the tracks that have them.
  */
-function* aimKeys(d: Dataset, keyRow: Int32Array, trackData: Uint32Array, tracks: number, units: number): SliceJob<Uint32Array | null> {
+function* aimKeys(d: Dataset, keyRow: Int32Array, trackData: Uint32Array, tracks: number, units: number, meshes: readonly FigureMesh[], extraFrom: number): SliceJob<Uint32Array | null> {
   const aim = yield* aimSteps(d);
   if (!d.time) return null;
   const gc = gearColumns(d);
@@ -1058,7 +1063,10 @@ function* aimKeys(d: Dataset, keyRow: Int32Array, trackData: Uint32Array, tracks
     const dom = (trackData[i * TRACK_U32 + 15] >>> 16) & 15;
     if (dom === Domain.Air || dom === Domain.Heli) flying.push(i);
   }
-  if (!aim && !flying.length) return null;
+  // The people whose figures have joints.
+  const people: number[] = [];
+  for (let i = 0; i < extraFrom; i++) if (meshes[trackData[i * TRACK_U32 + 3] & 0xffff]?.person) people.push(i);
+  if (!aim && !flying.length && !people.length) return null;
   const out = new Uint32Array(keyRow.length);
   const now: AimNow = { yaw: NaN, pitch: NaN };
   // A slice's end every few thousand keys: a recording of 650,000 keys took 25 ms here, gear and all, in one go.
@@ -1086,6 +1094,31 @@ function* aimKeys(d: Dataset, keyRow: Int32Array, trackData: Uint32Array, tracks
     for (let k = 0; k < keyRow.length; k++) if (up[k] && out[k] === 0xffffffff) out[k] = GEAR_UP_WORD;
   }
   for (let i = 0; i < tracks; i++) trackData[i * TRACK_U32 + 5] |= FLAG_AIM;
+  // A person's keys say their stride, stance and the like in place of a turret (`people.ts`).
+  if (people.length) {
+    const cols = postureColumns(d);
+    const n = personNow();
+    const time = d.time;
+    let since = 0;
+    for (const i of people) {
+      const o = i * TRACK_U32;
+      const first = trackData[o];
+      const count = trackData[o + 1];
+      const leg = Math.max(0.05, Math.floor(-legWord(meshes[trackData[o + 3] & 0xffff])) / 1000);
+      if ((since += count) > 0x1000) {
+        since = 0;
+        yield;
+      }
+      const tr = yield* trackSteps(d, cols, { rows: keyRow, from: first, to: first + count }, leg, i);
+      for (let k = 0; k < count; k++) {
+        const r = keyRow[first + k];
+        tr.at(time[r], NaN, NaN, n);
+        const pitch = aim ? (aim.at(r, time[r], now), now.pitch) : NaN;
+        out[first + k] = packPerson(n, k > 0 && tr.strides[k] < tr.strides[k - 1], pitch);
+      }
+      trackData[o + 5] = ((trackData[o + 5] | FLAG_PERSON) & ~FLAG_AIM) >>> 0;
+    }
+  }
   return out;
 }
 

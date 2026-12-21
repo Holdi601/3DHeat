@@ -30,7 +30,7 @@ import type { Joint, Template } from './kit';
 import { shade } from './light';
 import type { SkinRef } from './skinLayout';
 import { TINT_TEAM, tintOf, washed } from './tint';
-import { personArticulate, personTint, PERSON_KIND, rigMesh } from './personRig';
+import { bends, cutAcross, personArticulate, personTint, PERSON_KIND, rigMesh, STANCE_MARK } from './personRig';
 import { wreckShade } from './wreck';
 import { mountKeys, partOfJoints, turretParts } from './mounts';
 
@@ -64,7 +64,7 @@ export interface FigureMesh {
    * draws the mesh with it once it is on the GPU (`render/figureSkins.ts`), in its vertex colours until then.
    */
   readonly skin?: SkinRef;
-  /** A person's mesh (`personRig.ts`): its instances carry the gait and pose words in the yaw and elevation slots. */
+  /** A person's mesh (`personRig.ts`): its instances carry the gait and pose words in the yaw and elevation slots, the stance word in the up axis's x. */
   readonly person?: boolean;
   /**
    * A figure with several turrets that turn on their own (a ship): its vertices laid out by part - part 0 the hull
@@ -127,7 +127,7 @@ export function meshOf(t: Template): FigureMesh {
     [t.team, t.teamN, t.teamJ, TINT_TEAM, undefined],
   ];
   const joints = t.joints ?? [];
-  const count = (t.fixed.length + t.team.length) / 7;
+  let count = (t.fixed.length + t.team.length) / 7;
   let data: Float32Array = new Float32Array(count * MESH_STRIDE);
   // Several turrets that turn on their own: each vertex's part, for laying them out part by part (`FigureMesh.parts`).
   const split = turretParts(joints).length >= 2;
@@ -165,6 +165,13 @@ export function meshOf(t: Template): FigureMesh {
     const x = byPart(data, count, vpart, turretParts(joints).length + 1);
     data = x.data;
     laid = x.parts;
+  }
+  // A plain person's long faces are cut where the body bends.
+  if (t.rig && !vpart && !t.skin && count < 6000) {
+    let low = Infinity;
+    for (let v = 0; v < count; v++) low = Math.min(low, data[v * MESH_STRIDE + 1]);
+    data = cutAcross(data, count, bends(t.rig, low));
+    count = data.length / MESH_STRIDE;
   }
   markEdges(data, count);
   // A person: every vertex moves with its limb (`personRig.ts`).
@@ -362,13 +369,13 @@ function writeJoint(out: Float32Array, o: number, j: Joint, parent: Joint | unde
  * a turret yaw and a gun elevation - what the shaders do, in JavaScript: a
  * gun is first raised about its trunnion, across the way it was built
  * pointing, then carried round with its turret about the turret's vertical.
- * `m` is the mesh data, `p` the vertex's offset; the result goes in `out`.
+ * `m` is the mesh data, `p` the vertex's offset; the result goes in `out`. `stance`: a person's stance word.
  */
-export function articulate(m: Float32Array, p: number, x: number, y: number, z: number, yaw: number, pitch: number, point: boolean, out: number[], time = 0): void {
+export function articulate(m: Float32Array, p: number, x: number, y: number, z: number, yaw: number, pitch: number, point: boolean, out: number[], time = 0, stance = 0): void {
   const kind = m[p + 12];
-  // A person's limb: the gait word in the yaw slot, the pose word in the elevation slot (`personRig.ts`).
+  // A person's limb: the gait word in the yaw slot, the pose word in the elevation slot, the stance word (`personRig.ts`).
   if (kind > 5.5) {
-    personArticulate(m, p, x, y, z, yaw, pitch, point, time, out);
+    personArticulate(m, p, x, y, z, yaw, pitch, stance, point, time, out);
     return;
   }
   const up = pitch < GEAR_UP_BELOW && pitch > -999;
@@ -518,7 +525,9 @@ export function expand(b: FigureBatch, out: VertexBuffer, time = 0): void {
     const o = i * INSTANCE_STRIDE;
     const ox = d[o], oy = d[o + 1], oz = d[o + 2], k = d[o + 3];
     const fx = d[o + 4], fy = d[o + 5], fz = d[o + 6], alpha = d[o + 7];
-    const ux = d[o + 8], uy = d[o + 9], uz = d[o + 10];
+    // A person's stance word in place of its up axis's x: its up is up.
+    const stance = d[o + 8] > STANCE_MARK - 0.5 ? d[o + 8] : 0;
+    const ux = stance ? 0 : d[o + 8], uy = d[o + 9], uz = d[o + 10];
     const rx = fy * uz - fz * uy, ry = fz * ux - fx * uz, rz = fx * uy - fy * ux;
     const tr = d[o + 12], tg = d[o + 13], tb = d[o + 14];
     const yaw = d[o + 11], pitch = d[o + 15];
@@ -526,12 +535,12 @@ export function expand(b: FigureBatch, out: VertexBuffer, time = 0): void {
     const v1 = b.verts !== undefined ? v0 + b.verts : b.mesh.count;
     for (let v = v0; v < v1; v++) {
       const p = v * MESH_STRIDE;
-      articulate(m, p, m[p], m[p + 1], m[p + 2], yaw, pitch, true, at, time);
+      articulate(m, p, m[p], m[p + 1], m[p + 2], yaw, pitch, true, at, time, stance);
       const a = at[0] * k, bb = at[1] * k, c = at[2] * k;
       const tint = tintOf(m[p + 12] > 5.5 ? personTint(m[p + 11] % 8, pitch) + Math.floor(m[p + 11] / 8) * 8 : m[p + 11]);
       const own: Rgb = tint.wash ? washed([m[p + 3], m[p + 4], m[p + 5]], [tr, tg, tb], tint.amount) : [m[p + 3], m[p + 4], m[p + 5]];
       const base: Rgb = tr < 0 ? wreckShade(m[p + 3], m[p + 4], m[p + 5], [-tr, -tg, -tb]) : tint.team ? [tr * own[0], tg * own[1], tb * own[2]] : own;
-      articulate(m, p, m[p + 7], m[p + 8], m[p + 9], yaw, pitch, false, at, time);
+      articulate(m, p, m[p + 7], m[p + 8], m[p + 9], yaw, pitch, false, at, time, stance);
       const na = at[0], nb = at[1], nc = at[2];
       const lit = shade(base, [fx * na + ux * nb + rx * nc, fy * na + uy * nb + ry * nc, fz * na + uz * nb + rz * nc], m[p + 10]);
       out.vertex(ox + fx * a + ux * bb + rx * c, oy + fy * a + uy * bb + ry * c, oz + fz * a + uz * bb + rz * c, lit[0], lit[1], lit[2], m[p + 6] * alpha);

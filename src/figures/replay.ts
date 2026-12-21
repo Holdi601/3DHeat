@@ -48,7 +48,8 @@ import { figureFor, heroColumnName, HERO_COLUMN } from './match';
 import { SWING_MACH } from './specs/swing';
 import { classify, Domain, isEffectDomain, noseOnFlight, packWord, WORD_BASE, WORD_DEAD, WORD_MOVING } from './symbolClass';
 import { deadAt, deadSince, deathsSoon, type Deaths } from '../data/deaths';
-import { ACTION, GaitTracker, gaitWord, poseWord, type TeamTint } from './personRig';
+import { ACTION, gaitWord, movingFigure, poseWord, speedQ, stanceWord, type TeamTint } from './personRig';
+import { personMotions, personNow, stanceCode, postureColumns, type PersonMotions, type PostureColumns } from './personMotion';
 import type { Stance } from './infantry';
 import { actionAt, actionsSoon, type PersonActions } from './personActions';
 import { teamTintLevel } from '../ui/teamTint';
@@ -83,7 +84,9 @@ const STANCE_COLUMN = /^(stance|posture|pose)$/i;
 const SIDE_COLUMN = /^(team|team.?name|team.?raw|side|faction|coalition|army|alliance)$/i;
 const NATION_COLUMN = /^(country|nation|nationality)$/i;
 const LEAN_COLUMN = /^(lean|leaning|peek)$/i;
-/** Seconds of data time a change of stance takes to blend over, and the lean's time constant. */
+/** Seconds a person takes to fall over. */
+const FALL_S = 0.7;
+/** Seconds of data time a change of stance takes to blend over, and the lean's time constant (figures without a rig). */
 const POSE_BLEND = 0.2;
 const LEAN_TAU = 0.08;
 
@@ -389,6 +392,7 @@ export class FigureReplay {
     this.gearRows = undefined;
     this.frameDeaths = null;
     this.frameActions = null;
+    this.framePeople = null;
     this.detailHeld.clear();
     this.heldBy.clear();
     this.placed.length = 0;
@@ -398,9 +402,6 @@ export class FigureReplay {
     this.dataset = d;
     // The figures only the match before had.
     this.batches.prune();
-    // People's strides and poses are per dataset's person ids.
-    this.gait.forget();
-    this.people.clear();
     this.packStamp = -1;
     this.kinds.clear();
     this.kindsByIndex.clear();
@@ -417,6 +418,7 @@ export class FigureReplay {
     this.stanceOf = this.stanceCol && this.stanceCol.kind === 'category' ? (this.stanceCol.categories ?? []).map((c) => stanceFrom(c)) : null;
     this.leanCol = d.attrs.find((a) => LEAN_COLUMN.test(a.name.trim())) ?? null;
     this.poses.clear();
+    this.posture = undefined;
     this.names = cats.filter((a) => NAME_COLUMN.test(a.name.trim()));
     this.heroCols = this.names.map((a) => HERO_COLUMN.test(a.name.trim()));
     this.sideCols = cats.filter((a) => SIDE_COLUMN.test(a.name.trim()));
@@ -730,9 +732,8 @@ export class FigureReplay {
   private posedKind(row: number, kind: string): string {
     if (!this.stanceCol || row < 0 || CATALOG[kind]?.domain !== 'person') return kind;
     const st = this.stanceAt(row);
-    // A person with a rig crouches by its pose (`personRig.ts`); a game's model lies down by it too, in its own look
-    // (a built figure has its own lying builds).
-    if (st && this.templateSoon(kind)?.rig && (st === 'crouch' || st === 'stand' || kind.includes('@model:'))) return kind;
+    // A person with a rig crouches and lies down by its pose (`personRig.ts`), the way there drawn too.
+    if (st && this.templateSoon(kind)?.rig) return kind;
     return st ? posed(kind, st, (n) => !!CATALOG[n]) : kind;
   }
 
@@ -740,7 +741,7 @@ export class FigureReplay {
    * A person's pose now: the lean eased towards the row's, and the pose it is
    * still blending from with how far the blend is (1: done). A jump in time
    * (a seek) or motion turned off (`ui/motion.ts`, also below 30 fps) skips
-   * the easing.
+   * the easing. For figures without a rig; one with a rig is posed by `personWords`.
    */
   private poseNow(person: number, kind: string, lean: number, time: number): { lean: number; prev: string | null; blend: number } {
     const smooth = motionOn();
@@ -767,7 +768,6 @@ export class FigureReplay {
     return this.template(kind);
   }
 
-  private readonly gait = new GaitTracker();
   private frameDeaths: Deaths | null = null;
   private frameActions: PersonActions | null = null;
   private frameTint: TeamTint = 2;
@@ -780,55 +780,56 @@ export class FigureReplay {
     if (this.stanceOf) return this.stanceOf[(this.stanceCol.data as Uint32Array)[row]] ?? null;
     return stanceFrom(this.valueAt(this.stanceCol, row));
   }
-  private readonly people = new Map<number, { t: number; crouch: number; lie: number; lieAs: number; fall: number }>();
+  private framePeople: PersonMotions | null = null;
+  private readonly now = personNow();
+  /** A row's posture alone, while its person is still being worked out (`personMotion.ts`). */
+  private posture: PostureColumns | null | undefined;
 
   /**
-   * A person's gait and pose words now (`personRig.ts`): the stride from how they move, crouching, lying down and
-   * getting up eased from the stance column, the aim from where they look, and what they do - killed (falling over
-   * the first 0.7 s), in the air, planting or defusing, reloading, firing - from the deaths and the event rows.
+   * A person's gait, pose and stance words now (`personRig.ts`): the stride, the way the legs go, the stance on its way
+   * from one to the next, the lean and being in the air as `personMotion.ts` has them at the playhead, the aim from
+   * where they look, and what they do - killed (falling over the first 0.7 s, from the stance they were in), planting
+   * or defusing, reloading, firing - from the deaths and the event rows. The same at a moment however it was come to.
+   * `size`: world units a figure's metre takes at true size.
    */
-  private personWords(d: Dataset, row: number, m: FigureMesh, fr: Frame3, scale: number, time: number | undefined, lean: number, aim: Aim | null): [number, number] {
+  private personWords(d: Dataset, row: number, m: FigureMesh, fr: Frame3, size: number, time: number | undefined, aim: Aim | null): [number, number, number] {
     const tint = this.frameTint;
-    if (row < 0 || !d.personId || time === undefined) return [0, poseWord(tint, lean, 0, 0, 0)];
+    if (row < 0 || !d.personId || time === undefined) {
+      const lean = this.leanCol && row >= 0 ? leanFrom(this.valueAt(this.leanCol, row)) : 0;
+      return [0, poseWord(tint, lean, 0, 0, 0), this.stillStance(d, row)];
+    }
     const id = d.personId[row];
     const L = Math.max(0.05, Math.floor(-legWord(m)) / 1000);
-    let st = this.people.get(id);
-    if (!st) this.people.set(id, (st = { t: time, crouch: 0, lie: 0, lieAs: 0, fall: 0 }));
-    const dt = time - st.t;
-    const jump = dt < 0 || dt > 1 || !motionOn();
-    st.t = time;
-    const stance = this.stanceAt(row);
-    const ease = (from: number, to: number, tau: number) => (jump ? to : from + (to - from) * (1 - Math.exp(-dt / tau)));
-    st.crouch = ease(st.crouch, stance === 'crouch' ? 1 : 0, 0.15);
-    const lying = stance === 'prone' ? ACTION.prone : stance === 'supine' ? ACTION.supine : 0;
-    if (lying) st.lieAs = lying;
-    st.lie = ease(st.lie, lying ? 1 : 0, 0.25);
-    const g = this.gait.step(id, fr.o[0], fr.o[1], fr.o[2], fr.f[0], fr.f[2], time, scale, L, st.crouch);
+    const deaths = this.frameDeaths;
+    const since = deaths && deaths.any ? deadSince(deaths, id, time) : NaN;
+    const dead = Number.isFinite(since);
     let pitch = 0;
     if (aim) {
       aim.at(row, time, aimNow);
       if (Number.isFinite(aimNow.pitch)) pitch = aimNow.pitch;
     }
-    const deaths = this.frameDeaths;
-    const since = deaths && deaths.any ? deadSince(deaths, id, time) : NaN;
     let act = 0;
     let prog = 0;
-    if (Number.isFinite(since)) {
+    if (dead) {
       act = ACTION.dead;
-      prog = Math.min(1, Math.max(0, (time - since) / 0.7));
+      prog = Math.min(1, Math.max(0, (time - since) / FALL_S));
       prog = prog * prog * (3 - 2 * prog);
-    } else if (st.lie > 0.02) {
-      act = st.lieAs;
-      prog = st.lie;
-    } else if (g.air > 0) {
-      act = ACTION.air;
-      prog = g.air;
-    } else {
-      [act, prog] = actionAt(this.frameActions, id, time);
-    }
-    // Lying, falling or in the air the legs do not walk.
-    const word = act === ACTION.dead || act === ACTION.prone || act === ACTION.supine ? gaitWord(0, st.crouch, g.word % 1) : g.word;
-    return [word, poseWord(tint, lean, pitch, act, prog)];
+    } else [act, prog] = actionAt(this.frameActions, id, time);
+    // Figures larger than life take longer strides.
+    const units = unitsPerMetreOf(d);
+    const big = size / Math.max(1e-9, units);
+    const track = this.framePeople?.track(id, L * big) ?? null;
+    if (!track) return [gaitWord(0, 0), poseWord(tint, 0, pitch, act, prog), this.stillStance(d, row)];
+    const n = track.at(dead ? Math.min(time, since) : time, fr.o[0] / units, fr.o[2] / units, this.now);
+    // Falling the legs do not walk.
+    return [gaitWord(dead ? 0 : speedQ(n.speed / big), n.phase), poseWord(tint, n.lean, pitch, act, prog), stanceWord(n.level, n.supine, n.legs, dead ? 0 : n.air)];
+  }
+
+  /** The stance word of what the row itself says. */
+  private stillStance(d: Dataset, row: number): number {
+    if (this.posture === undefined) this.posture = postureColumns(d);
+    const code = stanceCode(this.posture, row) ?? 0;
+    return stanceWord(Math.min(2, code), code === 3, 0, 0);
   }
 
   /**
@@ -1049,6 +1050,7 @@ export class FigureReplay {
     // What every person's pose words read this frame (`personWords`), looked up once.
     this.frameDeaths = deaths;
     this.frameActions = o.time !== undefined && d.personId ? actionsSoon(d) : null;
+    this.framePeople = o.time !== undefined ? personMotions(d) : null;
     this.frameTint = teamTintLevel();
     for (let i = 0; i < count; i++) {
       const c = i * CUBE_STRIDE;
@@ -1089,6 +1091,9 @@ export class FigureReplay {
       if (!kind && o.unknown === 'soldier') kind = this.soldierKind(d, row);
       if (kind) kind = this.posedKind(row, this.sweptKind(d, row, kind));
       const dead = !!deaths && deaths.any && row >= 0 && deadAt(deaths, d.personId![row], o.time!);
+      // A pack's person posed with no joints walks (and falls) as the figure its pack names for that (`movingAs`).
+      const walker = kind && row >= 0 && d.personId && o.time !== undefined ? movingFigure(kind) : undefined;
+      if (walker && CATALOG[walker] && (dead || this.framePeople?.moving(d.personId![row], o.time!)) && this.templateSoon(walker)) kind = walker;
       // A wreck's colour, and the dead bit that crosses out its symbol; an instance carries the colour negated.
       const wreck = dead ? wreckColour([cubes[c + 3], cubes[c + 4], cubes[c + 5]]) : null;
       const shown: [number, number, number] = wreck ? wreck : [cubes[c + 3], cubes[c + 4], cubes[c + 5]];
@@ -1194,26 +1199,28 @@ export class FigureReplay {
       let standInDrawn = !swap;
       if (this.cpuPlace) placeFrame(this.tris, drawn, fr, scale, shown);
       else if ((drawn.rig || hasJoints(drawn)) && CATALOG[kind!]?.domain === 'person') {
-        // A person leans their upper body (a roll about the forward axis: elevation +a leans left) and blends into a new
-        // stance; one with a rig walks, runs, crouches, aims and acts by its pose words (`personRig.ts`).
-        const target = this.leanCol && row >= 0 ? leanFrom(this.valueAt(this.leanCol, row)) : 0;
-        const pose = d.personId && row >= 0 && o.time !== undefined ? this.poseNow(d.personId[row], kind!, target, o.time) : { lean: target, prev: null, blend: 1 };
-        const roll = -pose.lean * LEAN_MAX;
-        const rf = relativeFrame(fr, o.origin);
+        // One with a rig walks, runs, crouches, lies down, aims and acts by its pose words (`personRig.ts`); one without
+        // leans its upper body (a roll about the forward axis: elevation +a leans left) and blends into a new stance.
         const m = meshOf(drawn);
-        const words = m.person ? this.personWords(d, row, m, fr, scale, o.time, pose.lean, aim) : null;
+        const words = m.person ? this.personWords(d, row, m, fr, o.scale, o.time, aim) : null;
+        const target = !words && this.leanCol && row >= 0 ? leanFrom(this.valueAt(this.leanCol, row)) : 0;
+        const pose = !words && d.personId && row >= 0 && o.time !== undefined ? this.poseNow(d.personId[row], kind!, target, o.time) : { lean: target, prev: null, blend: 1 };
+        const roll = -pose.lean * LEAN_MAX;
+        const level0 = relativeFrame(fr, o.origin);
+        // The stance word goes in the up axis's x: a person's up is up.
+        const rf = words ? { ...level0, u: [words[2], 1, 0] as Vec3 } : level0;
         const skin = m.person ? this.lookOf(m.skin, row) : undefined;
         this.batches.add(m, rf, scale, team, alpha * pose.blend, words ? words[0] : 0, words ? words[1] : roll, skin);
-        if (m.person && this.frameTint > 0 && !dead) this.batches.add(teamRingMesh(this.frameTint === 2 ? 2 : 1), rf, scale, team, whole, 0, NO_PITCH);
+        if (m.person && this.frameTint > 0 && !dead) this.batches.add(teamRingMesh(this.frameTint === 2 ? 2 : 1), level0, scale, team, whole, 0, NO_PITCH);
         if (swap) {
           standInDrawn = true;
           const wm = meshOf(buildAt(swap.was, level, 0));
-          this.batches.add(wm, rf, scale, team, whole * swap.standIn, words && wm.person ? words[0] : 0, words && wm.person ? words[1] : roll);
+          this.batches.add(wm, words && wm.person ? rf : level0, scale, team, whole * swap.standIn, words && wm.person ? words[0] : 0, words && wm.person ? words[1] : roll);
         }
         const was = pose.prev ? this.template(pose.prev) : null;
         if (was && pose.blend < 1) {
           const wm = meshOf(buildAt(was, level, fine ? Infinity : 0));
-          this.batches.add(wm, rf, scale, team, alpha * (1 - pose.blend), words && wm.person ? words[0] : 0, words && wm.person ? words[1] : roll);
+          this.batches.add(wm, words && wm.person ? rf : level0, scale, team, alpha * (1 - pose.blend), words && wm.person ? words[0] : 0, words && wm.person ? words[1] : roll);
         }
       } else if (mounts && o.time !== undefined && row >= 0 && d.personId && mounts.has(d.personId[row]) && meshOf(drawn).parts && mountKeys(drawn).some((k) => k >= 0)) {
         // Each turret by its own rows (`mounts.ts`): the hull is part 0 of the mesh, turret k part k + 1, each drawn

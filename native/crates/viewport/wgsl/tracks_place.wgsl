@@ -6,7 +6,7 @@ struct U {
   lod : vec4<f32>,   // units a metre, scale at true size, full figure from px, figure (not dart) from px
   n : vec4<u32>,     // tracks, meshes, trail vertex room, most trail segments a unit
   trail : vec4<f32>, // trail seconds (0: none), weapon streak seconds (<0: weapons hidden), marker seconds, marker px
-  m : vec4<u32>,     // markers, 1 when every track is shown, bits: 1 drop lines, 2 the fog off, the floor's height (f32 bits)
+  m : vec4<u32>,     // markers, 1 when every track is shown, bits: 1 drop lines, 2 the fog off, 4 and 8 the team colour on people, the floor's height (f32 bits)
   x : vec4<u32>,     // the playhead's remainder below cam.w (f32 bits), where the aim keys start in tracks, where the greyed bits start in vis (0: none)
   sym : vec4<f32>,   // far mode (0 figure, 1 arrow, 2 symbol), symbol threshold px, symbol px, 1: drop lines on weapons
   ev : vec4<u32>,    // the events under way (`events.ts`): the first, how many, whose (`match/together.ts`, a float); the track drawn whatever the cut (its number and 1; 0: none)
@@ -58,6 +58,46 @@ fn gapFade(since : f32, before : f32) -> f32 {
   var lead = 0.5;
   if (before > 0.0) { lead = clamp(before, 0.05, 1.2); }
   return clamp(1.0 - (since - lead) / 0.3, 0.0, 1.0);
+}
+
+
+fn personInstance(wa : u32, wb : u32, A0 : vec4<f32>, A1 : vec4<f32>, sP : f32, P : vec3<f32>, V : vec3<f32>, fw : vec3<f32>, longest : f32, units : f32, tint : u32, dead : f32) -> vec3<f32> {
+  let leg = min(2.0, longest) * 0.52;
+  let back = ((wb >> 18u) & 1u) == 1u;
+  var phase = f32(wa & 1023u) / 1024.0;
+  let c = A1.xz - A0.xz;
+  let l2 = dot(c, c);
+  if (l2 > 1e-8) {
+    let along = clamp(dot(P.xz - A0.xz, c) / l2, 0.0, 1.0);
+    let chord = sqrt(l2) / units;
+    let v = min(floor(chord / max(1e-6, A1.w - A0.w) * 16.0 + 0.5), 255.0) / 16.0;
+    if (v > 0.0) {
+      let S = leg * (1.0 + 0.43 * max(v / leg, 0.5)) * min(1.0, v / leg / 0.5);
+      phase = phase + select(1.0, -1.0, back) * along * chord / S;
+    }
+  }
+  let la = f32((wa >> 10u) & 127u) / 63.0;
+  let lb = f32((wb >> 10u) & 127u) / 63.0;
+  let alive = dead < 0.0;
+  let speed = select(0.0, length(V.xz) / units, alive);
+  var legs = 0.0;
+  if (speed > 0.1) {
+    legs = atan2(-fw.z * V.x + fw.x * V.z, fw.x * V.x + fw.z * V.z);
+    if (back) { legs = legs - sign(legs) * 3.141592653589793; }
+    legs = clamp(legs, -1.5707963267948966, 1.5707963267948966) * min(1.0, (speed - 0.1) / 0.4);
+  }
+  let fall = select(clamp(dead / 0.7, 0.0, 1.0), 0.0, alive);
+  let pr = fall * fall * (3.0 - 2.0 * fall);
+  let A = 4096.0 + clamp(floor(speed * 16.0 + 0.5), 0.0, 255.0) + min(fract(phase), 0.9995);
+  let lean = u32(clamp(floor(mix(f32((wa >> 20u) & 31u), f32((wb >> 20u) & 31u), sP) + 0.5), 0.0, 30.0));
+  let aim = u32(clamp(floor(mix(f32(wa >> 25u), f32(wb >> 25u), sP) + 0.5), 0.0, 126.0));
+  let B = 8388608u + (tint & 3u) + 4u * lean + 128u * aim + 16384u * select(5u, 0u, alive) + 131072u * u32(pr * 63.0 + 0.5);
+  let level = u32(clamp(floor(mix(la, lb, sP) * 511.0 + 0.5), 0.0, 1022.0));
+  let supine = (select(wb, wa, la >= lb) >> 17u) & 1u;
+  let turn = u32(clamp(floor(legs / 1.5707963267948966 * 63.0 + 63.5), 0.0, 126.0));
+  let air = select(0.0, mix(f32((wa >> 19u) & 1u), f32((wb >> 19u) & 1u), sP), alive);
+  let C = 8388608u + level + 1024u * supine + 2048u * turn + 262144u * u32(air * 31.0 + 0.5);
+  return vec3<f32>(A, f32(B), f32(C));
 }
 
 
@@ -265,6 +305,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   var V : vec3<f32>;
   var sP = 0.0;
   var kb = k;
+  var K1 = A0;
   // A gap in its samples after this key (`data/gaps.ts`): held there, faded out once its next update is late, then hidden.
   let gaps = (flags & 16u) != 0u;
   let inGap = gaps && k < last && gapAfter(k);
@@ -287,6 +328,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   } else {
     kb = k + 1u;
     let A1 = keyAt(k + 1u);
+    K1 = A1;
     let h = A1.w - A0.w;
     let s = clamp((t - A0.w) / h, 0.0, 1.0);
     sP = s;
@@ -376,6 +418,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   // A wreck between its death and its return to life (`store.ts` setDeadSpan, as fractions of its keys): charred grey,
   // which its model's instance carries negated (`figures/wreck.ts`), and its symbol crossed out.
   var tsign = 1.0;
+  var deadFor = -1.0;
   let dA = tracks[b + 5u] >> 16u;
   if (dA != 0u) {
     let frac = age / max(timeAt(last) + age, 1e-6);
@@ -383,6 +426,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
     if (frac >= f32(dA - 1u) / 65534.0 && (dB == 0u || frac < f32(dB - 1u) / 65534.0)) {
       team = vec3<f32>(0.15) + 0.06 * team;
       tsign = -1.0;
+      deadFor = max(0.0, age - f32(dA - 1u) / 65534.0 * (timeAt(last) + age));
       word = (word & ~1048576u) | 2097152u;
     }
   }
@@ -411,7 +455,15 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
       // The turret and gun, where the store has them after the tracks: between keys the short way round.
       var tYaw = 0.0;
       var gPitch = -100.0;
-      if ((flags & 8u) != 0u) {
+      var upx = up;
+      if ((flags & 128u) != 0u && u.x.y + kb < arrayLength(&tracks)) {
+        // A person: the gait, pose and stance words from the keys either side (`people.ts`).
+        let held = select(V, vec3<f32>(0.0), kb == k);
+        let w = personInstance(tracks[u.x.y + k], tracks[u.x.y + kb], A0, K1, sP, P, held, f, longest, u.lod.x, u.m.z >> 2u, deadFor);
+        tYaw = w.x;
+        gPitch = w.y;
+        upx = vec3<f32>(w.z, 1.0, 0.0);
+      } else if ((flags & 8u) != 0u) {
         let ia = u.x.y + k;
         let ib = u.x.y + kb;
         if (ib < arrayLength(&tracks)) {
@@ -443,7 +495,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
       }
       inst[o] = vec4<f32>(P, scale);
       inst[o + 1u] = vec4<f32>(f, look.x * gapA);
-      inst[o + 2u] = vec4<f32>(up, tYaw);
+      inst[o + 2u] = vec4<f32>(upx, tYaw);
       inst[o + 3u] = vec4<f32>(team * tsign, gPitch);
     } else if (u.sym.x > 1.5 || look.w > 0.5) {
       // Its mesh's run is full: its symbol or glyph.

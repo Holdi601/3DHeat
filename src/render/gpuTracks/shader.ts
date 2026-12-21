@@ -8,13 +8,15 @@
  *
  * Instance (4 x vec4, as `figures/instances.ts`): origin + scale, forward +
  * alpha, up + turret yaw, team colour + gun elevation (from the aim keys
- * after the tracks where the store has them, `store.ts`).
+ * after the tracks where the store has them, `store.ts`); a person's words in
+ * those slots (`people.ts`).
  */
 
-import { CHUNK_SHIFT, CHUNK_U32, FAR_PX_SHIFT, FLAG_GAPS, FLAG_GUNS, FLAG_NOSE, KEYS_PER_BUFFER, TRACK_U32 } from './store';
+import { CHUNK_SHIFT, CHUNK_U32, FAR_PX_SHIFT, FLAG_GAPS, FLAG_GUNS, FLAG_NOSE, FLAG_PERSON, KEYS_PER_BUFFER, TRACK_U32 } from './store';
 import { cutWgsl } from '../../cut/draw';
 import { GAP_FADE_WGSL } from '../../data/gaps';
 import { GUN_TRACK_BASE } from './guns';
+import { PEOPLE_WGSL } from './people';
 import { dartIndex as dartIndexOf } from '../symbols/darts';
 import { WRECK_GREY, WRECK_TINT } from '../../figures/wreck';
 import { GEAR_UP, NO_PITCH } from '../../figures/instances';
@@ -37,7 +39,7 @@ struct U {
   lod : vec4<f32>,   // units a metre, scale at true size, full figure from px, figure (not dart) from px
   n : vec4<u32>,     // tracks, meshes, trail vertex room, most trail segments a unit
   trail : vec4<f32>, // trail seconds (0: none), weapon streak seconds (<0: weapons hidden), marker seconds, marker px
-  m : vec4<u32>,     // markers, 1 when every track is shown, bits: 1 drop lines, 2 the fog off, the floor's height (f32 bits)
+  m : vec4<u32>,     // markers, 1 when every track is shown, bits: 1 drop lines, 2 the fog off, 4 and 8 the team colour on people, the floor's height (f32 bits)
   x : vec4<u32>,     // the playhead's remainder below cam.w (f32 bits), where the aim keys start in tracks, where the greyed bits start in vis (0: none)
   sym : vec4<f32>,   // far mode (0 figure, 1 arrow, 2 symbol), symbol threshold px, symbol px, 1: drop lines on weapons
   ev : vec4<u32>,    // the events under way (\`events.ts\`): the first, how many, whose (\`match/together.ts\`, a float); the track drawn whatever the cut (its number and 1; 0: none)
@@ -78,6 +80,7 @@ fn gapAfter(j : u32) -> bool {
   return (keysB[j] & 0x80000000u) != 0u;
 }
 ${GAP_FADE_WGSL}
+${PEOPLE_WGSL}
 
 fn rot(q : vec4<f32>, v : vec3<f32>) -> vec3<f32> {
   let t = 2.0 * cross(q.xyz, v);
@@ -278,6 +281,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   var V : vec3<f32>;
   var sP = 0.0;
   var kb = k;
+  var K1 = A0;
   // A gap in its samples after this key (\`data/gaps.ts\`): held there, faded out once its next update is late, then hidden.
   let gaps = (flags & ${FLAG_GAPS}u) != 0u;
   let inGap = gaps && k < last && gapAfter(k);
@@ -300,6 +304,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   } else {
     kb = k + 1u;
     let A1 = keyAt(k + 1u);
+    K1 = A1;
     let h = A1.w - A0.w;
     let s = clamp((t - A0.w) / h, 0.0, 1.0);
     sP = s;
@@ -389,6 +394,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   // A wreck between its death and its return to life (\`store.ts\` setDeadSpan, as fractions of its keys): charred grey,
   // which its model's instance carries negated (\`figures/wreck.ts\`), and its symbol crossed out.
   var tsign = 1.0;
+  var deadFor = -1.0;
   let dA = tracks[b + 5u] >> 16u;
   if (dA != 0u) {
     let frac = age / max(timeAt(last) + age, 1e-6);
@@ -396,6 +402,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
     if (frac >= f32(dA - 1u) / 65534.0 && (dB == 0u || frac < f32(dB - 1u) / 65534.0)) {
       team = vec3<f32>(${f(WRECK_GREY)}) + ${f(WRECK_TINT)} * team;
       tsign = -1.0;
+      deadFor = max(0.0, age - f32(dA - 1u) / 65534.0 * (timeAt(last) + age));
       word = (word & ~${WORD_MOVING}u) | ${WORD_DEAD}u;
     }
   }
@@ -424,7 +431,15 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
       // The turret and gun, where the store has them after the tracks: between keys the short way round.
       var tYaw = 0.0;
       var gPitch = -100.0;
-      if ((flags & 8u) != 0u) {
+      var upx = up;
+      if ((flags & ${FLAG_PERSON}u) != 0u && u.x.y + kb < arrayLength(&tracks)) {
+        // A person: the gait, pose and stance words from the keys either side (\`people.ts\`).
+        let held = select(V, vec3<f32>(0.0), kb == k);
+        let w = personInstance(tracks[u.x.y + k], tracks[u.x.y + kb], A0, K1, sP, P, held, f, longest, u.lod.x, u.m.z >> 2u, deadFor);
+        tYaw = w.x;
+        gPitch = w.y;
+        upx = vec3<f32>(w.z, 1.0, 0.0);
+      } else if ((flags & 8u) != 0u) {
         let ia = u.x.y + k;
         let ib = u.x.y + kb;
         if (ib < arrayLength(&tracks)) {
@@ -456,7 +471,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
       }
       inst[o] = vec4<f32>(P, scale);
       inst[o + 1u] = vec4<f32>(f, look.x * gapA);
-      inst[o + 2u] = vec4<f32>(up, tYaw);
+      inst[o + 2u] = vec4<f32>(upx, tYaw);
       inst[o + 3u] = vec4<f32>(team * tsign, gPitch);
     } else if (u.sym.x > 1.5 || look.w > 0.5) {
       // Its mesh's run is full: its symbol or glyph.
