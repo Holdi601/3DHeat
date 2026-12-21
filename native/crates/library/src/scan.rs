@@ -1,7 +1,8 @@
 //! Scanning: walks a folder, finds what the library keeps, and reads the new
 //! and changed files' metadata on every core, writing in batches. A file whose
-//! size and time are unchanged is not opened again; a file gone is marked
-//! missing (its ratings, tags and notes are kept); a folder that cannot be
+//! size and time are unchanged is not opened again; a file renamed or moved
+//! keeps its item (found by its fingerprint); a file gone is marked missing
+//! (its ratings, tags and notes are kept); a folder that cannot be
 //! reached (an unplugged drive, the NAS asleep) is marked offline and nothing
 //! under it changes.
 //!
@@ -48,6 +49,8 @@ pub struct Stats {
     pub root: String,
     pub files: u64,
     pub changed: u64,
+    /// Files found again under another name or in another folder.
+    pub moved: u64,
     pub missing: u64,
     pub errors: u64,
     pub walk_ms: u64,
@@ -226,6 +229,24 @@ fn read_one(f: &Found, root_id: Option<i64>, levels: &HashMap<String, (u64, Stri
     }
 }
 
+/// Whether an item's file is no longer where it was. A folder that cannot be reached (an unplugged drive, the NAS
+/// asleep) says nothing about its files.
+fn is_gone(roots: &HashMap<i64, PathBuf>, root: Option<i64>, path: &str) -> bool {
+    let p = Path::new(path);
+    let reachable = match root.and_then(|r| roots.get(&r)) {
+        Some(r) => r.is_dir(),
+        None => p.ancestors().last().is_some_and(Path::exists),
+    };
+    reachable && matches!(p.try_exists(), Ok(false))
+}
+
+fn root_paths(lib: &Library) -> Result<HashMap<i64, PathBuf>> {
+    let c = lib.reader()?;
+    let mut st = c.prepare("SELECT id, path FROM roots")?;
+    let v = st.query_map([], |r| Ok((r.get(0)?, PathBuf::from(r.get::<_, String>(1)?))))?.collect::<rusqlite::Result<_>>()?;
+    Ok(v)
+}
+
 /// Scans one root: new and changed files read, gone ones marked missing.
 pub fn scan_root(lib: &Library, root_id: i64, root: &Path) -> Result<Stats> {
     let t0 = Instant::now();
@@ -280,6 +301,8 @@ pub fn scan_root(lib: &Library, root_id: i64, root: &Path) -> Result<Stats> {
         .build()?;
     let done = AtomicU64::new(0);
     let errors = AtomicU64::new(0);
+    let roots = root_paths(lib)?;
+    let mut moved = std::collections::HashSet::new();
     let (lv, rest): (Vec<&Found>, Vec<&Found>) = changed.iter().partition(|f| f.class.kind == Kind::Level);
     for part in [lv, rest] {
         let pictures = level_pictures(lib);
@@ -292,7 +315,13 @@ pub fn scan_root(lib: &Library, root_id: i64, root: &Path) -> Result<Stats> {
             }
             stats.files -= skipped.len() as u64;
             errors.fetch_add(batch.iter().filter(|s| s.error.is_some()).count() as u64, Ordering::Relaxed);
-            db::upsert(&mut *lib.writer()?, &batch)?;
+            {
+                let mut c = lib.writer()?;
+                // Where names have no case, a file whose name only changed its case is still "there" under the old one.
+                let respelled = |p: &str, new: &str| !seen.contains(p) && p.to_lowercase() == new.to_lowercase();
+                moved.extend(db::follow_moved(&mut c, &batch, &|r, p, new| respelled(p, new) || is_gone(&roots, r, p))?);
+                db::upsert(&mut c, &batch)?;
+            }
             let n = done.fetch_add(chunk.len() as u64, Ordering::Relaxed) + chunk.len() as u64;
             lib.set_progress(|p| p.done = n);
         }
@@ -300,8 +329,9 @@ pub fn scan_root(lib: &Library, root_id: i64, root: &Path) -> Result<Stats> {
     stats.read_ms = t1.elapsed().as_millis() as u64;
     stats.errors = errors.load(Ordering::Relaxed);
     // Gone: missing now (kept, with everything the user set).
-    let gone: Vec<i64> = known.iter().filter(|(p, v)| !v.3 && !seen.contains(*p)).map(|(_, v)| v.0).collect();
+    let gone: Vec<i64> = known.iter().filter(|(p, v)| !v.3 && !seen.contains(*p) && !moved.contains(&v.0)).map(|(_, v)| v.0).collect();
     stats.missing = gone.len() as u64;
+    stats.moved = moved.len() as u64;
     {
         let mut c = lib.writer()?;
         let tx = c.transaction()?;
@@ -339,7 +369,10 @@ pub fn add_files(lib: &Library, paths: &[PathBuf]) -> Result<Vec<i64>> {
         let root = roots.iter().filter(|(_, r)| p.starts_with(r)).max_by_key(|(_, r)| r.len()).map(|(id, _)| *id);
         batch.push(read_one(&Found { path: p.clone(), class, size: md.len(), mtime: mtime_ms(&md) }, root, &levels, &levels_root, &pictures));
     }
-    db::upsert(&mut *lib.writer()?, &batch)
+    let known = root_paths(lib)?;
+    let mut c = lib.writer()?;
+    db::follow_moved(&mut c, &batch, &|r, p, _| is_gone(&known, r, p))?;
+    db::upsert(&mut c, &batch)
 }
 
 /// One round of the deep pass: up to `n` items read whole. Returns how many were done.

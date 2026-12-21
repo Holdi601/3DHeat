@@ -40,7 +40,7 @@ The dialog also lists folders found on this computer that are worth adding: the 
 
 A **watched** folder is looked at again every few minutes (Settings), so new replays appear by themselves. Press ⟳ next to a folder to look at it now.
 
-**Drives that are not there.** An unplugged drive or a NAS that is asleep shows its folder as *offline*. Nothing under it changes: its items keep their ratings, tags and notes, and come back when the drive does. A file that was deleted or moved shows as *missing*, with everything you set on it kept. The **Only missing files** filter lists them.
+**Drives that are not there.** An unplugged drive or a NAS that is asleep shows its folder as *offline*. Nothing under it changes: its items keep their ratings, tags and notes, and come back when the drive does. **Renamed and moved files.** Rename a file or move it to another folder of the Library: its item goes with it, with rating, label, note, tags and collections. The Library knows it by its content, not by its name. A copy is an item of its own. A file that was deleted, or moved out of the Library's folders, shows as *missing*, with everything you set on it kept. The **Only missing files** filter lists them.
 
 ## What the Library reads
 

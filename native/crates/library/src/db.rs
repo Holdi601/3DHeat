@@ -232,6 +232,38 @@ pub fn upsert(c: &mut Connection, batch: &[Scanned]) -> Result<Vec<i64>> {
     Ok(ids)
 }
 
+/// Renamed and moved files keep their item, so their rating, label, note, tags, collections and links stay with them:
+/// a new path takes over the item of a file with the same content (fingerprint, size and format) that is not where it
+/// was. `gone` says whether the file of an item (its root, its path) is no longer there; it gets the new path too. To be followed by `upsert`,
+/// which refreshes what the file says. Returns the items that moved. One item goes to one new file only.
+pub fn follow_moved(c: &mut Connection, batch: &[Scanned], gone: &dyn Fn(Option<i64>, &str, &str) -> bool) -> Result<Vec<i64>> {
+    let tx = c.transaction()?;
+    let mut moved = Vec::new();
+    {
+        let mut there = tx.prepare_cached("SELECT 1 FROM items WHERE path = ?1")?;
+        // The item with something of the user's first, then the one of the same time and name, then the oldest.
+        let mut same = tx.prepare_cached(
+            "SELECT i.id, i.root, i.path, i.missing FROM items i WHERE i.qhash = ?1 AND i.size = ?2 AND i.format = ?3
+             ORDER BY (i.rating <> 0 OR i.flag <> 0 OR i.label IS NOT NULL OR i.note IS NOT NULL OR EXISTS (SELECT 1 FROM collection_items ci WHERE ci.item = i.id)) DESC,
+                      i.mtime = ?4 DESC, i.name = ?5 DESC, EXISTS (SELECT 1 FROM item_tags it WHERE it.item = i.id) DESC, i.id",
+        )?;
+        let mut go = tx.prepare_cached("UPDATE items SET path = ?1 WHERE id = ?2")?;
+        for s in batch {
+            let Some(q) = &s.qhash else { continue };
+            if there.exists(params![s.path])? {
+                continue;
+            }
+            let of: Vec<(i64, Option<i64>, String, bool)> =
+                same.query_map(params![q, s.size, s.format, s.mtime, s.name], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, i64>(3)? != 0)))?.collect::<rusqlite::Result<_>>()?;
+            let Some((id, ..)) = of.into_iter().find(|(id, root, path, missing)| !moved.contains(id) && (*missing || gone(*root, path, &s.path))) else { continue };
+            go.execute(params![s.path, id])?;
+            moved.push(id);
+        }
+    }
+    tx.commit()?;
+    Ok(moved)
+}
+
 /// The search text of an item: its names, map, game, mode, players, tags, note.
 fn reindex_tx(c: &Connection, id: i64) -> Result<()> {
     let text: Option<String> = c
