@@ -49,7 +49,7 @@ import type { Vec3 } from '../race/geometry';
 import { regionOf } from './regions';
 import { acmiHitsSteps, isAcmiData } from './acmiHits';
 import { localFromWorld } from './places';
-import { columnsPending } from '../data/columnWant';
+import { columnsPending, columnsRead } from '../data/columnWant';
 import { markSlicePending, runSlice, sliceLeft } from '../data/slices';
 import { vehicleWorkDone } from '../state/vehicleStore';
 
@@ -969,6 +969,7 @@ export function* hitsOfSteps(d: Dataset): Generator<void, HitSet, void> {
   const full = !columnsPending(HIT_COLUMNS);
   const set = yield* hitsSteps(d);
   cache.set(d, { set, full, version: ++versions });
+  if (full) columnsRead(HIT_COLUMNS);
   return set;
 }
 

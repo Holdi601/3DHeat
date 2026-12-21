@@ -118,6 +118,13 @@ export function holdShared(handle: number, buf: ArrayBuffer): void {
   list.push(buf);
 }
 
+/** The dataset no longer holds `buf` (a column given back to the files): freed once nothing reads it any more. */
+export function disownShared(handle: number, buf: ArrayBufferLike): void {
+  const list = owned.get(handle);
+  const i = list?.indexOf(buf as ArrayBuffer) ?? -1;
+  if (i >= 0) list!.splice(i, 1);
+}
+
 /** Gives back every buffer of dataset `handle`; how many. */
 export function releaseOwned(handle: number, release: (b: ArrayBuffer) => void = releaseShared): number {
   const list = owned.get(handle);

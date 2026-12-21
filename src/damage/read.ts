@@ -34,7 +34,8 @@
  */
 
 import type { AttributeColumn, Dataset } from '../state/types';
-import type { SliceJob } from '../data/slices';
+import { columnsPending, columnsRead } from '../data/columnWant';
+import { sliceBudget, WAIT, type SliceJob } from '../data/slices';
 import {
   EMPTY_LOG,
   isOverTime,
@@ -147,6 +148,12 @@ export function damageLogOf(d: Dataset): DamageLog {
 
 const cache = new WeakMap<Dataset, DamageLog>();
 
+/** The number columns the log is read from: a load may leave them in the files until asked for (`columnWant.ts`). */
+const DAMAGE_COLUMNS: readonly string[] = [
+  'crewDamaged', 'damage', 'value', 'health', 'own', 'hitLocalX', 'hitLocalY', 'hitLocalZ', 'fireLocalX', 'fireLocalY',
+  'fireLocalZ', 'floodLocalX', 'floodLocalY', 'floodLocalZ', 'gunId',
+];
+
 /** The dataset's damage log if it has been worked out already, else null (nothing is started). */
 export function damageLogReady(d: Dataset): DamageLog | null {
   return cache.get(d) ?? null;
@@ -156,8 +163,11 @@ export function damageLogReady(d: Dataset): DamageLog | null {
 export function* damageLogSteps(d: Dataset): SliceJob<DamageLog> {
   const had = cache.get(d);
   if (had) return had;
+  // Read without them the log named no crew hurt and no place on the unit. Waited for only where frames go on meanwhile.
+  if (sliceBudget.ms !== Infinity) while (columnsPending(DAMAGE_COLUMNS)) yield WAIT;
   const log = yield* damageSteps(d);
   cache.set(d, log);
+  columnsRead(DAMAGE_COLUMNS);
   return log;
 }
 

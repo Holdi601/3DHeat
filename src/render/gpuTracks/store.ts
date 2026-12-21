@@ -62,7 +62,7 @@ import { makeResident } from '../../figures/residency';
 import { modelLru, registerMeshHolder } from '../../figures/meshBudget';
 import { giveAgain, meshBytes, wanted } from '../../figures/meshVertices';
 import { matchIndexSteps } from '../../figures/match';
-import { columnsPending } from '../../data/columnWant';
+import { columnsPending, columnsRead } from '../../data/columnWant';
 import { modelPackIndexStamp } from '../../figures/figurepack';
 import { modelChoiceStamp } from '../../figures/modelChoice';
 import { gunTable, MOUNT_COLUMNS, mountsSteps, type GunTable, type Mounts } from '../../figures/mounts';
@@ -1024,6 +1024,7 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
   if (figures.late.size) lateKinds.set(d, { kinds: [...figures.late], built: performance.now() });
   else lateKinds.delete(d);
   const events = whole ? yield* storeEvents(store, drops, mounts, gunsOf, (row) => figures.kindAt(row), placeAt) : null;
+  columnsRead(wanted);
   return { ...store, events, bytes: store.bytes + (events?.data.byteLength ?? 0), buildMs: performance.now() - t0 };
 }
 

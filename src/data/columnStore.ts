@@ -4,7 +4,8 @@ import { chooseEvictions, rowMapBytes, sourceBuffers } from './columnSource';
 import type { ColumnWorkerRequest, ColumnWorkerResponse } from './columnWorker';
 import { say, type Msg } from './msg';
 import { residentBytes, stringBytes } from './resident';
-import { setColumnAsk } from './columnWant';
+import { setColumnAsk, setColumnDone } from './columnWant';
+import { disownShared } from './native/shared';
 import { onMemoryRefused } from './pageRoom';
 
 /**
@@ -331,7 +332,12 @@ export function evictColumn(name: string): boolean {
   // Never one the view is using: the picture would change under it.
   if (!st || !ds || !e || e.state !== 'resident' || pinnedColumns(st).has(name)) return false;
   const i = ds.attrs.findIndex((a) => a.name === name);
-  if (i >= 0) ds.attrs.splice(i, 1);
+  if (i >= 0) {
+    // Mapped from the core: the list of what the dataset holds lets go of it too, or nothing was freed. Collected, not
+    // released at once: a job half way through the column reads on.
+    if (ds.native) disownShared(ds.native.handle, ds.attrs[i].data.buffer);
+    ds.attrs.splice(i, 1);
+  }
   useColumnStore.setState((s) => ({
     entries: { ...s.entries, [name]: { ...e, state: 'evicted', evictions: e.evictions + 1 } },
     evicted: s.evicted + 1,
@@ -388,12 +394,43 @@ function askColumns(names: readonly string[]): boolean {
   for (const n of names) {
     const name = lowerOf.byLower.get(n.toLowerCase());
     const e = name ? entries[name] : undefined;
+    if (e?.onDemand) {
+      const w = readers.get(e.name);
+      if (w) w.add(names);
+      else readers.set(e.name, new Set([names]));
+    }
     if (e && e.state !== 'resident' && e.state !== 'error') want.push(e.name);
   }
   if (!want.length) return false;
   // Not in the asker's own turn: a panel asks while it renders, and the read changes the store.
   queueMicrotask(() => void ensureColumns(want));
   return true;
+}
+
+/** The readers' lists that asked for a column and are not through with it, by column. */
+const readers = new Map<string, Set<readonly string[]>>();
+
+/**
+ * A load's columns in the page past which those read once (the hits, the turrets' aim) go back when their readers are
+ * through. The page's collector counts every mapped column, and near 8 GB of arrays it never stops collecting: 14 such
+ * columns are 1.7 GB on 30 million rows.
+ */
+export const keepRead = { bytes: 4 * 1024 ** 3 };
+
+/** A reader is through with the columns it asked for as `names` (`columnsRead`). */
+function columnsDone(names: readonly string[]): void {
+  const free: string[] = [];
+  for (const [name, w] of readers) {
+    if (!w.delete(names) || w.size) continue;
+    readers.delete(name);
+    free.push(name);
+  }
+  const ds = host?.getState().dataset;
+  if (!free.length || !ds || residentBytes(ds) <= keepRead.bytes) return;
+  // Not in the reader's own turn: it may be drawing.
+  queueMicrotask(() => {
+    if (host?.getState().dataset === ds) for (const name of free) if (!readers.has(name)) evictColumn(name);
+  });
 }
 
 /**
@@ -403,6 +440,7 @@ function askColumns(names: readonly string[]): boolean {
 export function installColumnDemand(store: ColumnHost & { subscribe: (fn: () => void) => () => void }): () => void {
   host = store;
   setColumnAsk(askColumns);
+  setColumnDone(columnsDone);
   onMemoryRefused(evictIdleColumns);
   let seen: unknown[] = [];
   return store.subscribe(() => {
@@ -412,6 +450,7 @@ export function installColumnDemand(store: ColumnHost & { subscribe: (fn: () => 
     const datasetChanged = now[0] !== seen[0];
     seen = now;
     if (datasetChanged) {
+      readers.clear();
       // A load's row map is taken when its dataset is shown, not when it
       // arrives: a load made for something else (a comparison, a mass run)
       // must not take the place of the one on screen.

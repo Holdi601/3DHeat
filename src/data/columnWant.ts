@@ -19,6 +19,21 @@ export function setColumnAsk(f: ColumnAsk | null): void {
   ask = f;
 }
 
+let done: ((names: readonly string[]) => void) | null = null;
+
+/** What the column store does once a reader is through with its columns (`installColumnDemand`). */
+export function setColumnDone(f: ((names: readonly string[]) => void) | null): void {
+  done = f;
+}
+
+/**
+ * A reader that asked for `names` (the same list) has worked its answer out from all of them and keeps that: the
+ * columns nothing else waits for may go back to the files. On a load that fills the page they do (`columnStore.ts`).
+ */
+export function columnsRead(names: readonly string[]): void {
+  done?.(names);
+}
+
 /** Asks for those of `names` that wait in the files; true while any of them is still to arrive. */
 export function columnsPending(names: readonly string[]): boolean {
   return ask ? ask(names) : false;

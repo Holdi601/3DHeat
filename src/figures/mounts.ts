@@ -19,7 +19,7 @@ import type { Frame3, Rgb } from '../race/geometry';
 import type { Joint, Template } from './kit';
 import { NO_PITCH, NO_PITCH_BELOW, type FigureMesh, type InstanceBatches } from './instances';
 import type { SkinRef } from './skinLayout';
-import { columnsPending } from '../data/columnWant';
+import { columnsPending, columnsRead } from '../data/columnWant';
 import { markSlicePending, runSlice, sliceLeft, type SliceJob } from '../data/slices';
 
 /** The columns the guns are read from (`columnWant.ts`: a load may leave them in the files until asked for). */
@@ -273,6 +273,7 @@ export function* mountsSteps(d: Dataset): Generator<void, Mounts | null, void> {
   const time = d.time;
   if (!gid || !ev?.categories || !time) {
     cache.set(d, { m: null, full });
+    if (full) columnsRead(MOUNT_COLUMNS);
     return null;
   }
   const yawCol = num(d, 'turretYaw');
@@ -317,6 +318,7 @@ export function* mountsSteps(d: Dataset): Generator<void, Mounts | null, void> {
   }
   if (!any) {
     cache.set(d, { m: null, full });
+    if (full) columnsRead(MOUNT_COLUMNS);
     return null;
   }
   const byTime = (l: number[]) => {
@@ -343,6 +345,7 @@ export function* mountsSteps(d: Dataset): Generator<void, Mounts | null, void> {
   const again = cache.get(d);
   if (again !== undefined && (again.full || !full)) return again.m;
   cache.set(d, { m: out, full });
+  if (full) columnsRead(MOUNT_COLUMNS);
   return out;
 }
 

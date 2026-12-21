@@ -39,7 +39,7 @@
 
 import type { AttributeColumn, Dataset } from '../state/types';
 import { personRowsSteps } from '../data/flight';
-import { columnsPending } from '../data/columnWant';
+import { columnsPending, columnsRead } from '../data/columnWant';
 import { markSlicePending, runSlice, sliceLeft, type SliceJob } from '../data/slices';
 
 const YAW_NAMES = ['turretYaw', 'turret_yaw', 'TurretYaw', 'turretHeading'];
@@ -549,5 +549,6 @@ export function* aimSteps(d: Dataset): Generator<void, Aim | null, void> {
   const again = cache.get(d);
   if (again !== undefined && (again.full || !full)) return again.aim;
   cache.set(d, { aim: out, full });
+  if (full) columnsRead(AIM_COLUMNS);
   return out;
 }
