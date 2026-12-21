@@ -106,6 +106,19 @@ npm run check:visual -- --only=frametime --webgpu --gpu   frame times on this ma
 npm run check:visual -- --url=http://127.0.0.1:5285/   against a server already running
 ```
 
+### `qa-all-games.mjs`
+
+Goes through a first session in every kind of game, without anyone looking on: load the data (and its level), fly, play, play backwards, scrub, click a unit and open its damage window, draw a mark, switch the four heat displays, open the Vehicles tab. Each step is judged by numbers: units and heat really in the picture, no page error, a figure for each unit, no flicker on a still view, no jitter while playing, frame times (p99 and the longest; on a real graphics card only), a warning of missing rows, and controls that something covers. It exits with 1 when a step fails and writes a table of games and steps.
+
+```
+node tools/qa-all-games.mjs                                              four made-up matches, on the graphics card
+node tools/qa-all-games.mjs --software                                   the same on a software adapter (frame times reported, not judged)
+node tools/qa-all-games.mjs --manifest games.json --levels <folder> --shots    your own converted matches, with their levels and pictures
+node tools/qa-all-games.mjs --only=<game,...> --profile                  some games, with what the longest frames were spent on
+```
+
+The manifest is a list such as `[{ "game": "dcs", "file": "D:/matches/mission.3dheat", "level": true, "tabs": ["vehicle"] }]`.
+
 ### `check-figure-flicker.mjs`
 
 The flicker gate: plays a match with figures (a synthetic CS2-sized one, 100 players) and fails on any frame where the figures vanish and come back. Four parts: a steady camera while it plays, the team map switched on and off (the dataset sent again), an orbit, and a pause. Each frame is read back and its figure pixels counted against the same view with the figures off. Exit 0 passed, 1 failed, 2 nothing judged.

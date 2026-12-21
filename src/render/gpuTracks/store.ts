@@ -354,8 +354,12 @@ export class TrackFigures {
   private readonly kindMeshes = new Map<string, { full: number; coarse: number; far: number; longest: number; air: boolean; farPx: number; guns: GunTable | null } | null>();
   private readonly fr = new FigureReplay();
   private readonly knows: boolean;
+  /** Kinds given up waiting for (`patienceMs`): their tracks are symbols until the store is built again with them. */
+  readonly late = new Set<string>();
+  private waitedSince = NaN;
 
-  constructor(private readonly d: Dataset) {
+  /** `patienceMs`: how long `prepare` waits for the model worker, all kinds together. */
+  constructor(private readonly d: Dataset, private readonly patienceMs = Infinity) {
     this.knows = this.fr.knowsTypes(d);
     // The meshes this store's tracks draw with stay in the figure budget for as long as it lives.
     registerMeshHolder(this);
@@ -405,7 +409,15 @@ export class TrackFigures {
     // From the model worker where there is one: this thread only waits.
     const job = kindModels(kind);
     if (job) {
-      while (!job.done) yield WAIT;
+      while (!job.done) {
+        const now = performance.now();
+        if (Number.isNaN(this.waitedSince)) this.waitedSince = now;
+        if (now - this.waitedSince >= this.patienceMs) {
+          this.late.add(kind);
+          return;
+        }
+        yield WAIT;
+      }
       if (!job.failed) {
         const v = job.value;
         if (!v) this.kindMeshes.set(kind, null);
@@ -446,6 +458,8 @@ export class TrackFigures {
     const d = this.d;
     let kind = only ?? (row >= 0 ? this.kindAt(row) : null);
     let km = kind ? this.kindMeshes.get(kind) : undefined;
+    // Not here yet: a symbol, never built on this thread meanwhile.
+    if (kind && km === undefined && this.late.has(kind)) km = null;
     if (kind && km === undefined) {
       const t = this.fr.templateOf(kind);
       if (t) {
@@ -553,6 +567,27 @@ const builtFor = new WeakMap<Dataset, string>();
 const againCache = new WeakMap<Dataset, GpuTrackStore | null>();
 const againJobs = new WeakMap<Dataset, SliceJob<GpuTrackStore | null>>();
 
+/**
+ * How long a store waits for its figures' models, ms. A DCS mission of 4,449 units names 108 kinds and more; their
+ * models took the worker 80 s, and until the last was here no unit was drawn at all (2026-12-21). After this the
+ * units show as symbols where their model is not here, and the store is built again as the models come.
+ */
+export const MODEL_PATIENCE_MS = 1500;
+/** Built again at most this often while some models are still to come. */
+const LATE_EVERY_MS = 8000;
+/** The kinds a dataset's store was built without, and when. */
+const lateKinds = new WeakMap<Dataset, { kinds: string[]; built: number }>();
+
+/** Whether a store built without some models is due again: all of them here now, or some and a while has passed. */
+function lateModelsHere(d: Dataset): boolean {
+  const l = lateKinds.get(d);
+  if (!l) return false;
+  // One let go meanwhile is asked for again by the build.
+  let here = 0;
+  for (const k of l.kinds) if (kindJobs.get(k)?.done !== false) here++;
+  return here === l.kinds.length || (here > 0 && performance.now() - l.built > LATE_EVERY_MS);
+}
+
 /** Changes when a unit may be drawn as another figure: the packs' index came, or another model was chosen. */
 function figuresStamp(): string {
   return `${modelChoiceStamp()}|${modelPackIndexStamp()}`;
@@ -566,7 +601,8 @@ function figuresStamp(): string {
  *
  * Built before the model packs' index was here, its units are the built-in
  * figures: once the packs come (or another model is chosen) it is built anew
- * the same way, and the one before is drawn until then.
+ * the same way, and the one before is drawn until then. The same where the
+ * models took longer than `MODEL_PATIENCE_MS`: symbols first, then figures.
  */
 export function gpuTrackStoreSliced(d: Dataset, o: BuildOptions, after?: (s: GpuTrackStore) => SliceJob<void>): GpuTrackStore | null | undefined {
   const build = function* (): SliceJob<GpuTrackStore | null> {
@@ -580,7 +616,7 @@ export function gpuTrackStoreSliced(d: Dataset, o: BuildOptions, after?: (s: Gpu
   if (hit) {
     const was = builtFor.get(d);
     // Tracks another loader registered, or built whole, are what they are.
-    if (registered.has(d) || was === undefined || (was === figuresStamp() && !againJobs.has(d))) return hit;
+    if (registered.has(d) || was === undefined || (was === figuresStamp() && !againJobs.has(d) && !lateModelsHere(d))) return hit;
     const next = sliced(againCache, againJobs, d, build);
     if (next === undefined) return hit;
     againCache.delete(d);
@@ -677,7 +713,9 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
   // What each track is drawn as: the catalogue's name index first, a slice at a time (built whole on first asking,
   // it held a frame 20 ms).
   yield* matchIndexSteps();
-  const figures = new TrackFigures(d);
+  // With figures on screen already (other packs came, another model was chosen) it waits for all of them: no figure
+  // goes back to a symbol.
+  const figures = new TrackFigures(d, cache.has(d) && !lateKinds.has(d) ? Infinity : MODEL_PATIENCE_MS);
   // Every kind asked of the model worker at once, so it builds them while the keys are worked out.
   for (let p = 0; p < persons; p++) {
     if ((p & 255) === 255) yield;
@@ -983,6 +1021,8 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
     ...(tracks > extraFrom ? { extraFrom, extraGroup: extraGroup.subarray(0, tracks - extraFrom) } : {}),
     guns,
   };
+  if (figures.late.size) lateKinds.set(d, { kinds: [...figures.late], built: performance.now() });
+  else lateKinds.delete(d);
   const events = whole ? yield* storeEvents(store, drops, mounts, gunsOf, (row) => figures.kindAt(row), placeAt) : null;
   return { ...store, events, bytes: store.bytes + (events?.data.byteLength ?? 0), buildMs: performance.now() - t0 };
 }
@@ -1190,4 +1230,5 @@ export function forgetGpuTrackStore(d: Dataset): void {
   slicedJobs.delete(d);
   againCache.delete(d);
   againJobs.delete(d);
+  lateKinds.delete(d);
 }
