@@ -484,5 +484,6 @@
   "docks.stance.down": "knocked out",
   "docks.people.title": "People and stances",
   "docks.people.held": "In this recording: {held}.",
-  "docks.people.missing": "Not in it: {missing}. People then stand; nothing is guessed."
+  "docks.people.missing": "Not in it: {missing}. People then stand; nothing is guessed.",
+  "docks.follow.keys": "Wheel or W/S: closer and further · Shift+V: next camera · V stops"
 }

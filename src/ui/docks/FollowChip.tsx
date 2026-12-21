@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { inFrames, type SliceJob } from '../../data/slices';
 import { deadAt, deathsSoon } from '../../data/deaths';
-import { lang, t } from '../../i18n';
+import { lang, num, t } from '../../i18n';
 import { rgbToCss, teamBaseColor } from '../../render/colors';
 import { rowsOf } from '../../state/lineage';
 import { FOLLOW_MODES, useReplayStore, type FollowMode } from '../../state/replayStore';
@@ -28,6 +28,10 @@ import { typing } from '../viewKeys';
 import { useSoon } from '../useSoon';
 import { useEyeLevel } from './eyeLevel';
 import { usePopover } from './TimeParts';
+import { Check, Slider } from '../controls';
+import { DISTANT, NEEDS_TARGET } from '../replay/ReplayPanel';
+import { lookTargets } from '../replay/pair';
+import type { UnitIndex } from '../replay/units';
 
 /** Seconds of a fight's start or end within which the two still count as fighting. */
 const NEAR_S = 8;
@@ -202,8 +206,60 @@ function Chip() {
               <span>{t(`replay.follow.${m}Title`)}</span>
             </button>
           ))}
+          {index && <CameraMore mode={mode} index={index} now={engine?.live.playhead ?? 0} />}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Under the cameras: how far, the target and its swap, the head-up display, looking ahead again, and the keys. */
+export function CameraMore({ mode, index, now }: { mode: FollowMode; index: UnitIndex; now: number }) {
+  const distance = useReplayStore((s) => s.followDistance);
+  const target = useReplayStore((s) => s.target);
+  const followUnit = useReplayStore((s) => s.followUnit);
+  const hud = useReplayStore((s) => s.hud);
+  const r = useReplayStore.getState;
+  return (
+    <div className="follow-more" data-testid="follow-more">
+      {DISTANT.includes(mode) && (
+        <Slider
+          label={t('replay.followDistance')}
+          value={distance}
+          min={2}
+          max={20000}
+          logarithmic
+          onChange={(v) => r().setFollowDistance(v)}
+          format={(v) => (v >= 1000 ? t('replay.km', { v: num(v / 1000, 1) }) : t('replay.m', { v: num(v, 0) }))}
+        />
+      )}
+      {NEEDS_TARGET.includes(mode) && (
+        <div className="field">
+          <div className="label">
+            <span>{t('replay.target.label')}</span>
+            {target && (
+              <button type="button" className="small link" onClick={() => r().swapTarget()} title={t('replay.target.swapTitle')}>
+                {t('replay.target.swap')}
+              </button>
+            )}
+          </div>
+          <select value={target ?? ''} onChange={(e) => r().setTarget(e.target.value || null)}>
+            <option value="">{t('replay.target.none')}</option>
+            {lookTargets(index, followUnit, now).map((u) => (
+              <option key={u.key} value={u.key}>
+                {u.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {(mode === 'cockpit' || mode === 'padlock') && <Check label={t('replay.hud.show')} checked={hud} onChange={(v) => r().patchSaved({ hud: v })} title={t('replay.hud.showTitle')} />}
+      {(mode === 'cockpit' || mode === 'fixed' || mode === 'satellite') && (
+        <button type="button" className="small" onClick={() => r().resetView()}>
+          {t('replay.follow.reset')}
+        </button>
+      )}
+      <p className="hint">{t('docks.follow.keys')}</p>
     </div>
   );
 }

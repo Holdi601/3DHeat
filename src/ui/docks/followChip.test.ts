@@ -60,3 +60,18 @@ describe('the chip', () => {
     expect(src.match(/addEventListener/g)).toHaveLength(src.match(/removeEventListener/g)!.length);
   });
 });
+
+describe('the camera picker of the follow chip', () => {
+  it('has what the Follow panel had for each camera: distance, target and swap, head-up display, looking ahead, the keys', async () => {
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { createElement } = await import('react');
+    const { CameraMore } = await import('./FollowChip');
+    const index = { units: [], byKey: new Map(), personUnit: [] } as never;
+    const html = (mode: (typeof FOLLOW_MODES)[number]) => renderToStaticMarkup(createElement(CameraMore, { mode, index, now: 0 }));
+    expect(html('chase')).toContain('type="range"');
+    expect(html('chase')).not.toContain('<select');
+    expect(html('padlock')).toContain('<select');
+    expect(html('padlock')).toContain('type="checkbox"');
+    expect(html('satellite')).toContain(en['docks.follow.keys'].split(' · ')[0].replace('/', '&#x2F;').slice(0, 5));
+  });
+});

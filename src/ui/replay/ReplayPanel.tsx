@@ -111,9 +111,9 @@ function FigurePanel() {
 }
 
 /** Views that sit some distance from the unit, where the distance slider means something. */
-const DISTANT: FollowMode[] = ['chase', 'orbit', 'fixed', 'target', 'satellite'];
+export const DISTANT: FollowMode[] = ['chase', 'orbit', 'fixed', 'target', 'satellite'];
 /** Views that need a second unit. */
-const NEEDS_TARGET: FollowMode[] = ['padlock', 'target'];
+export const NEEDS_TARGET: FollowMode[] = ['padlock', 'target'];
 
 /** Following a unit: which view, how far, the target, the measured pair and the chart of the unit. */
 function CameraPanel() {

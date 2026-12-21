@@ -1776,3 +1776,21 @@
   gap: 6px;
   white-space: nowrap;
 }
+
+/* Under the cameras of the follow chip: distance, target, head-up display, the keys. */
+.follow-more {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 8px 9px 2px;
+  border-top: 1px solid var(--line);
+}
+
+.follow-pop .follow-more button {
+  display: inline-flex;
+  flex-direction: row;
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-color: var(--line);
+}

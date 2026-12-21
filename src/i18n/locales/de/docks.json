@@ -484,5 +484,6 @@
   "docks.stance.down": "kampfunfähig",
   "docks.people.title": "Personen und Haltungen",
   "docks.people.held": "In dieser Aufnahme: {held}.",
-  "docks.people.missing": "Nicht darin: {missing}. Personen stehen dann; nichts wird geraten."
+  "docks.people.missing": "Nicht darin: {missing}. Personen stehen dann; nichts wird geraten.",
+  "docks.follow.keys": "Mausrad oder W/S: näher und weiter · Shift+V: nächste Kamera · V beendet"
 }
