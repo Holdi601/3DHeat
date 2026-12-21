@@ -273,6 +273,11 @@ try {
     (await M['state/raceStore']()).useRaceStore.getState().setTab('vehicle');
     (await M['state/vehicleStore']()).useVehicleStore.getState().patch({ turntable: true, spin: 20 });
   });
+  // The app's first-start dialog (a fresh data folder: which maps folder) is closed.
+  for (let i = 0; i < 5 && (await page.locator('.dialog-scrim').count()); i++) {
+    await page.evaluate(() => document.querySelector('.dialog-scrim .dialog-head button')?.click());
+    await sleep(300);
+  }
   if (!(await page.locator('[data-vhits=enter]').count())) await page.getByText('Hits over many matches').first().click({ timeout: 60_000 });
   await page.locator('[data-vhits=enter]').first().click({ timeout: 30_000 });
   await page.waitForSelector('[data-vhits=files]', { state: 'attached', timeout: 30_000 });
