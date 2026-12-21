@@ -48,6 +48,7 @@
     "dash.ws.heat",
     "dash.ws.match",
     "docks.cut.box",
+    "docks.jump.gadgets",
     "docks.page.filter",
     "docks.rail.pin",
     "docks.rail.reset",

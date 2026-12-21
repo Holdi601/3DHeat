@@ -161,8 +161,9 @@ export const SHORTCUTS: Shortcut[] = [
   k('toStart', 'view', [['Home']]),
   k('toEnd', 'view', [['End']]),
   // Every view with events, not only the figure replay (ui/replay/eventStep.ts).
-  k('nextEvent', 'view', [['PgDn']]),
-  k('prevEvent', 'view', [['PgUp']]),
+  // On the Race tab of the new layout to the next corner or mistake (ui/docks/lapStep.ts).
+  k('nextEvent', 'view', [['PgDn']], { places: ['heat', 'match', 'race'] }),
+  k('prevEvent', 'view', [['PgUp']], { places: ['heat', 'match', 'race'] }),
   k('clear', 'view', [['Esc']], { places: ['heat', 'match', 'race'] }),
   k('saveView', 'view', [['Y']]),
   k('goView', 'view', [['Alt', '1…3']]),
@@ -181,6 +182,8 @@ export const SHORTCUTS: Shortcut[] = [
   k('minHeatUp', 'heat', [["'"]], VALUE),
   k('cullIn', 'heat', [['Alt', '[']], VALUE),
   k('cullOut', 'heat', [['Alt', ']']], VALUE),
+  // The picture of the view (ui/docks/picture.ts): a text marked on the page is copied as ever.
+  k('picture', 'look', [['Ctrl', 'C']], { when: 'shell.when.docksNoText' }),
   k('cullToggle', 'heat', [['\\']]),
 
   // The cut (ui/docks/cutKeys.ts): the key left of 1, whatever it prints.
@@ -200,6 +203,10 @@ export const SHORTCUTS: Shortcut[] = [
   k('bookmark', 'replay', [['Shift', 'M']], { when: 'shell.when.figures' }),
   k('map', 'replay', [['M']], { when: 'shell.when.figures' }),
   k('followView', 'replay', [['V'], ['Shift', 'V']], { when: 'shell.when.figures' }),
+  // The new layout's: V starts and stops following there, Shift+V is the next camera (ui/docks/FollowChip.tsx).
+  k('followToggle', 'replay', [['V']], { when: 'shell.when.docksFigures', over: ['followView'] }),
+  k('nextPlayer', 'replay', [['Shift', ']']], { when: 'shell.when.following', over: ['radiusUp'] }),
+  k('prevPlayer', 'replay', [['Shift', '[']], { when: 'shell.when.following', over: ['radiusDown'] }),
   k('hud', 'replay', [['H']], { when: 'shell.when.figures' }),
   // Following a unit, the wheel brings the camera closer to it or further away instead of zooming at the pointer.
   k('followZoom', 'replay', [['Wheel']], { when: 'shell.when.following', over: ['wheel', 'isoZoom'] }),
@@ -238,6 +245,8 @@ export const SHORTCUTS: Shortcut[] = [
   // Race analysis.
   k('racePlay', 'race', [['K']]),
   k('raceStart', 'race', [['Home']]),
+  k('nextLap', 'race', [['0']], { when: 'shell.when.docks' }),
+  k('prevLap', 'race', [['9']], { when: 'shell.when.docks' }),
 
   // The tactics board.
   // The board's tools by letter. The digits were its keys too until 2026-12-20; the digits are the heat's on

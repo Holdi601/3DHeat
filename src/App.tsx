@@ -148,6 +148,9 @@ import { watchFullPages } from './ui/shell/fullPage';
 import { SettingsPage } from './ui/docks/SettingsPage';
 import { CloseCue, DockStrip, PageHead, PageMore } from './ui/docks/Inspector';
 import { CutBar } from './ui/docks/CutBar';
+import { GhostRound } from './ui/docks/GhostRound';
+import { AreaTag } from './ui/docks/AreaTag';
+import { FollowChip } from './ui/docks/FollowChip';
 import { Lens } from './ui/docks/Lens';
 import { moreKey, pageOf } from './ui/docks/pages';
 import { Rail } from './ui/docks/Rail';
@@ -792,7 +795,10 @@ export function App() {
               {!globeTab && <ProjectionBadge />}
               <ToastHost />
               {docks && <CloseCue />}
+              {docks && <GhostRound />}
+              {docks && <AreaTag />}
               {docks && <CutBar />}
+              {docks && <FollowChip />}
               <RestoredBar />
               <ContentWatchHost />
               {!globeTab && <ViewHint />}

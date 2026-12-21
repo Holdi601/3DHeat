@@ -42,6 +42,7 @@ import { toast } from './shell/kit';
 import { saveViewNow } from './shell/commands';
 import { forgetEyeLevel, leaveEyeLevel, toggleEyeLevel, useEyeLevel } from './docks/eyeLevel';
 import { PAGES, pressPage } from './docks/pages';
+import { stepLap } from './docks/lapStep';
 import { panelHidden, setPanelHidden, useShell } from './shell/shellStore';
 import { bindActions, digitOf, hitIndex, placesOf, shortcut, type Place, type ShortcutAction } from './shell/shortcuts';
 import { typesCharacter, typing, viewHasKeys } from './viewKeys';
@@ -406,6 +407,8 @@ export function viewActions(engine: Engine | null): Record<string, Act> {
       race.patchReplay({ playing: !race.replay.playing });
     },
     raceStart: () => raceClock.set(0),
+    nextLap: () => void stepLap(1),
+    prevLap: () => void stepLap(-1),
   };
   for (const id of Object.keys(VALUE_KEYS)) out[id] = value(id);
   return out;
@@ -417,6 +420,8 @@ export function markKeyLive(id: string): boolean {
   if (id === 'markOff') return m.tool !== 'off' || !!currentDraft();
   if (id === 'markUndo' || id === 'markRedo') return m.bar || m.tool !== 'off';
   // Outside the figure replay, Page Up and Page Down scroll the side panel unless the view has the keyboard.
+  const race = useRaceStore.getState().tab === 'race';
+  if (id === 'nextLap' || id === 'prevLap' || (race && (id === 'nextEvent' || id === 'prevEvent'))) return useShell.getState().layout === 'docks' && viewHasKeys();
   if (id === 'nextEvent' || id === 'prevEvent') return useStore.getState().mode === 'team' || viewHasKeys();
   return true;
 }

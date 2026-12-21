@@ -378,7 +378,7 @@
 }
 
 /* A tab without such a bar has no row for it. */
-.dock-lens:not(:has(> .section-slot:not(:empty))),
+.dock-lens:not(:has(> :is(.section-slot:not(:empty), .dock-laps))),
 .dock-lens > .section-slot:empty {
   display: none;
 }
@@ -512,6 +512,53 @@
   height: 22px;
 }
 
+/* The bar of whole matches: no playhead to drag, but a span may be marked on it. */
+.app.docks .scrub input[type='range']:disabled {
+  pointer-events: none;
+}
+
+/* A span of time: a stretch of the bar with a handle at each end, amber as everything cut out is. */
+.dock-span {
+  --track: calc(100% - 14px);
+  position: absolute;
+  top: 3px;
+  left: calc(7px + var(--from, 0) * var(--track));
+  width: calc((var(--to, 1) - var(--from, 0)) * var(--track));
+  height: 16px;
+  border-block: 1px solid var(--cut-amber, #ffd35a);
+  background: color-mix(in srgb, var(--cut-amber, #ffd35a) 26%, transparent);
+  pointer-events: none;
+}
+
+.dock-span button {
+  position: absolute;
+  top: -3px;
+  width: 16px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: ew-resize;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.dock-span button::after {
+  content: '';
+  position: absolute;
+  inset: 0 4px;
+  border-radius: 3px;
+  background: var(--cut-amber, #ffd35a);
+}
+
+.dock-span .from {
+  left: -8px;
+}
+
+.dock-span .to {
+  right: -8px;
+}
+
 .app.docks .round-bar {
   height: var(--dock-round);
 }
@@ -592,6 +639,107 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The choices side by side, or the one in force with a list, by the room the bar has. */
+.app.docks > .timeline-bar:has(> .dock-transport) {
+  container: transport / inline-size;
+}
+
+.dock-show-pick {
+  position: relative;
+  display: none;
+}
+
+.dock-show-pick > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+}
+
+.dock-show-pick .dock-pop {
+  right: auto;
+  left: 0;
+  width: 320px;
+}
+
+.dock-show-pick .dock-pop button {
+  display: grid;
+  gap: 2px;
+  padding: 7px 10px;
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+}
+
+.dock-show-pick .dock-pop button.on {
+  background: var(--surface-3);
+}
+
+.dock-show-pick small {
+  color: var(--text-dim);
+  white-space: normal;
+}
+
+@container transport (max-width: 1159px) {
+  .dock-showing.full .dock-show-pick {
+    display: block;
+  }
+
+  .dock-showing.full > .seg {
+    display: none;
+  }
+}
+
+/* The laps: the one watched, the one it is compared with. */
+.dock-laps {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.dock-laps .swatch {
+  flex: none;
+  width: 14px;
+  height: 4px;
+  border-radius: 2px;
+}
+
+.dock-lap-now {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
+  color: var(--text);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dock-lap-against {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-dim);
+  font-size: 12.5px;
+}
+
+.dock-charts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dock-lap-against .slower {
+  color: var(--bad);
+}
+
+.dock-lap-against .faster {
+  color: var(--good);
+}
+
 .dock-step select,
 .dock-step input {
   width: auto;
@@ -606,6 +754,197 @@
 
 .dock-step input {
   width: 60px;
+}
+
+/* The event jump: the word between the arrows is a button, its card opens over it. */
+.dock-jump {
+  position: relative;
+}
+
+.dock-jump-kind {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 26px;
+  min-width: 86px;
+  max-width: 150px;
+  padding: 0 6px;
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+.dock-jump-kind > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dock-jump-pop {
+  right: auto;
+  left: 0;
+  width: 280px;
+}
+
+.dock-kinds {
+  display: flex;
+  flex-direction: column;
+}
+
+.dock-kinds button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 30px;
+  padding: 0 8px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.dock-kinds button.on {
+  background: var(--panel-2);
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.dock-kinds .n {
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.dock-speed-now {
+  width: 44px;
+  height: 26px;
+  padding: 0;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.dock-speed.on .dock-speed-now {
+  border-color: var(--line-strong);
+  font-weight: 650;
+}
+
+/* The second round: its players over the view, its button in the strip. */
+.ghost-round {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.app.docks .round-tab.second {
+  outline: 1.5px dashed var(--text);
+  outline-offset: -2px;
+}
+
+.round-second {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px;
+  white-space: nowrap;
+}
+
+@media (max-width: 1499px) {
+  .round-second:not(.on) .txt {
+    display: none;
+  }
+}
+
+/* Whom the camera follows, at the top right of the view; under the bar of a tool in the hand. */
+.follow-chip {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: var(--z-hud, 3);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--panel);
+  color: var(--text);
+}
+
+.app.docks .stage:has(.mark-bar) .follow-chip {
+  top: 104px;
+}
+
+.app.clean .follow-chip:not(:hover, :focus-within) {
+  opacity: 0.6;
+}
+
+.follow-chip .who {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 180px;
+  padding: 0 4px;
+}
+
+.follow-chip .who i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.follow-chip .who b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.follow-chip .bar {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--line);
+}
+
+.follow-chip .cam {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  white-space: nowrap;
+}
+
+.follow-pop {
+  top: calc(100% + 6px);
+  bottom: auto;
+  gap: 2px;
+  width: 320px;
+}
+
+.follow-pop button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  height: auto;
+  padding: 6px 9px;
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+  white-space: normal;
+}
+
+.follow-pop button.on {
+  background: var(--panel-2);
+  border-color: var(--line-strong);
+}
+
+.follow-pop button span {
+  color: var(--text-dim);
+  font-size: 12px;
 }
 
 .dock-label {
@@ -682,6 +1021,10 @@
 
   .dock-transport {
     gap: 7px;
+  }
+
+  .dock-jump-kind {
+    max-width: 86px;
   }
 
   .dock-showing .seg button {
@@ -1329,4 +1672,31 @@
   .lib-root-view.docked {
     grid-template-columns: 300px minmax(0, 1fr);
   }
+}
+
+/* The tag on the ground marked with the Area tool. */
+.area-tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: var(--z-hud);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 2px 2px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--panel);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.area-tag[hidden] {
+  display: none;
+}
+
+.area-tag .icon-btn {
+  min-width: 24px;
+  height: 24px;
 }

@@ -264,6 +264,8 @@ export interface ModelLevel {
   // heat vanishing for no reason. Optional so a partially-specified level still
   // renders, using the fallbacks in `structureDraw`.
   structureOpacity?: number;
+  /** The look of a solid map while it is glass or lines (`ui/docks/walls.ts`), to go back to. */
+  solidLook?: { opacity: number; groundWireOpacity?: number; structureOpacity?: number; showStructureWire?: boolean };
   structureWireOpacity?: number;
   /** Wireframe tint, sRGB 0..1. */
   structureTint?: [number, number, number];

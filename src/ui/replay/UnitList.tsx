@@ -7,10 +7,10 @@ import { rgbToCss, teamBaseColor } from '../../render/colors';
 import { int, t, useLang } from '../../i18n';
 import { Check, Section } from '../controls';
 import { SortControl } from '../sort/SortControl';
-import { sortList } from '../sort/order';
 import { useSort } from '../sort/useSort';
 import { usePlayhead, useRowsDataset } from './hooks';
-import { personAt, sortUnits, unitsInPlaySteps, vehicleOf, type Unit, type UnitKind, unitsSteps } from './units';
+import { sortedUnits, unitSorts, UNIT_SORT } from './unitOrder';
+import { personAt, unitsInPlaySteps, vehicleOf, type Unit, type UnitKind, unitsSteps } from './units';
 import { useSoonWith, useSoon } from '../useSoon';
 import { rowsOf } from '../../state/lineage';
 import { useStagedCount } from '../Staged';
@@ -66,18 +66,7 @@ export function UnitList() {
     const f = filters.find((x) => x.kind === 'categories' && /^(match(_?id)?|source file)$/i.test(x.column.trim()));
     return unitsInPlaySteps(dataset, session, f && f.kind === 'categories' ? { column: f.column, allowed: f.allowed } : null);
   }, [dataset, session, filters]);
-  const sort = useSort<Unit>(
-    'replay.units',
-    [
-      { id: 'name', label: t('ui.sort.name'), key: (u) => u.name },
-      { id: 'team', label: t('ui.sort.team'), key: (u) => (dataset && u.team >= 0 ? teamName(dataset, u.team) : null) },
-      { id: 'vehicle', label: t('ui.sort.vehicle'), key: (u) => u.vehicle },
-      // The vehicle's class by the game's catalogue: tanks with tanks, fighters with fighters.
-      { id: 'kind', label: t('ui.sort.kind'), key: (u) => u.vehicleClass ?? null },
-      { id: 'time', label: t('ui.sort.time'), key: (u) => u.spans[0]?.[0], kind: 'number', dir: 'asc' },
-    ],
-    'name',
-  );
+  const sort = useSort<Unit>(UNIT_SORT, unitSorts(dataset), 'name');
   const language = useLang();
   const groups = useMemo(() => {
     if (!index || inPlay === undefined) return null;
@@ -85,10 +74,7 @@ export function UnitList() {
     const match = (u: Unit) =>
       (!inPlay || inPlay.has(u.key)) &&
       (!q || u.name.toLowerCase().includes(q) || u.vehicles.some((v) => v.toLowerCase().includes(q)) || !!u.vehicleClass?.toLowerCase().includes(q) || u.nation?.toLowerCase() === q);
-    // Name order first (quick, by rank); another sort refines it, so ties stay by name.
-    const { option, dir } = sort;
-    const order = (list: Unit[]) => (option.id === 'name' ? sortList(list, null, 'text', dir) : sortList(list, option.key, option.kind ?? 'text', dir, language));
-    const by = (k: UnitKind) => order(sortUnits(index.units.filter((u) => u.kind === k && match(u) && (decoys || !u.decoy))));
+    const by = (k: UnitKind) => sortedUnits(index.units.filter((u) => u.kind === k && match(u) && (decoys || !u.decoy)), sort.option, sort.dir, language);
     return { player: by('player'), ai: by('ai'), weapon: by('weapon'), decoys: index.units.reduce((n, u) => n + (u.decoy && match(u) ? 1 : 0), 0) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index, query, inPlay, decoys, sort.by, sort.dir, language]);

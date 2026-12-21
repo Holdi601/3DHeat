@@ -13,6 +13,7 @@
  */
 
 import { cutParts } from '../cut/draw';
+import { spanFrom } from '../state/timeSpan';
 import type { Engine } from '../render/engine';
 import { toFilterSpec } from '../insights/apply';
 import { useStore } from '../state/store';
@@ -313,12 +314,12 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
       deps: () => {
         const t = useStore.getState().timeline;
         const r = useRoundStore.getState();
-        return [t.mode, t.window, t.loop, t.windowSeconds, t.fadeOut, t.defaultLifetime, r.end, r.skip];
+        return [t.mode, t.window, t.loop, t.windowSeconds, t.fadeOut, t.defaultLifetime, t.span, r.end, r.skip];
       },
       // With what happens at a round's end and whether its preparation is skipped: everyone passes the ends alike.
-      capture: () => ({ ...pick(useStore.getState().timeline, TIMELINE_KEYS), roundEnd: useRoundStore.getState().end as string, roundSkip: useRoundStore.getState().skip }),
+      capture: () => ({ ...pick(useStore.getState().timeline, TIMELINE_KEYS), span: useStore.getState().timeline.span ?? null, roundEnd: useRoundStore.getState().end as string, roundSkip: useRoundStore.getState().skip }),
       apply: (v) => {
-        useStore.getState().patchTimeline(shaped(pick(useStore.getState().timeline, TIMELINE_KEYS), v));
+        useStore.getState().patchTimeline({ ...shaped(pick(useStore.getState().timeline, TIMELINE_KEYS), v), span: spanFrom((v as { span?: unknown } | null)?.span) });
         const r = useRoundStore.getState();
         const x = shaped({ roundEnd: r.end as string, roundSkip: r.skip }, v);
         // Not kept as this viewer's own choice.

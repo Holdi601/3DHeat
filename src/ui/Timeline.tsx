@@ -4,7 +4,7 @@ import { useStore } from '../state/store';
 import type { TimelineMode, WindowMode } from '../state/store';
 import { useAnimationFrame, useEngine } from './EngineContext';
 import { num, t } from '../i18n';
-import { ReplayMarks } from './replay/ReplayMarks';
+import { ReplayMarks, type MarkStops } from './replay/ReplayMarks';
 import { NoteMarks } from './notes/NoteMarks';
 import { MAX_SPEED, MIN_SPEED, parseSpeed, saveSpeed, speedDigits, speedOptions } from '../state/playbackSpeed';
 import { NumberBox } from './NumberBox';
@@ -180,7 +180,7 @@ export function usePlaySpan() {
 type PlaySpan = ReturnType<typeof usePlaySpan>;
 
 /** The scrubber with the marks of events, notes and marks on it. */
-export function Scrub({ dataset, range, span, hasTime, isAll }: PlaySpan) {
+export function Scrub({ dataset, range, span, hasTime, isAll, stops, children }: PlaySpan & { stops?: MarkStops | null; children?: ReactNode }) {
   const engine = useEngine();
   const seek = useStore((s) => s.seek);
   const slider = useRef<HTMLInputElement>(null);
@@ -215,8 +215,9 @@ export function Scrub({ dataset, range, span, hasTime, isAll }: PlaySpan) {
         }}
         onChange={(e) => seek(Number(e.target.value))}
       />
-      <ReplayMarks range={range} />
+      <ReplayMarks range={range} stops={stops} />
       <NoteMarks range={range} />
+      {children}
     </div>
   );
 }

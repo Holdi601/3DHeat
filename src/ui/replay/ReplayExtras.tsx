@@ -10,6 +10,9 @@ import { CockpitHud } from './CockpitHud';
 import { TacticalHud } from './TacticalHud';
 import { StatsTable } from './StatsPanel';
 import { addBookmark } from './BookmarkPanel';
+import { toggleBookmark } from '../docks/TimeParts';
+import { followSomeone } from '../docks/follow';
+import { useShell } from '../shell/shellStore';
 import { shownEventTimes } from './eventStep';
 import { GeoOverlay } from './GeoOverlay';
 import { TacticalLabels } from './TacticalLabels';
@@ -57,6 +60,8 @@ export function ReplayExtras() {
       bookmark: () => {
         const d = useStore.getState().dataset;
         if (!d) return;
+        // The docks' bookmark goes on and off at one place.
+        if (useShell.getState().layout === 'docks') return toggleBookmark(engine, d, d.timeRange[1] - d.timeRange[0]);
         addBookmark(engine, d);
         say(t('replay.bookmarks.added'));
       },
@@ -66,6 +71,11 @@ export function ReplayExtras() {
       },
       followView: (back) => {
         const r = useReplayStore.getState();
+        if (useShell.getState().layout === 'docks') {
+          if (!back) return void (followSomeone(engine) || say(t('docks.rail.noOne')));
+          // Shift+V goes on to the next camera there.
+          back = false;
+        }
         if (r.follow === null) return say(t('replay.follow.needUnit'));
         const i = FOLLOW_MODES.indexOf(r.followMode);
         const next = FOLLOW_MODES[(i + (back ? FOLLOW_MODES.length - 1 : 1)) % FOLLOW_MODES.length];

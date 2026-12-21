@@ -79,11 +79,11 @@ describe('the next and the previous event', () => {
     expect(hasEvents(null)).toBe(false);
   });
 
-  it('is one action with a key and a palette entry on the Heatmap and Match tabs', () => {
+  it('is one action with a key and a palette entry on the Heatmap, Match and Race tabs', () => {
     const acts = viewActions(null);
     for (const [id, code] of [['nextEvent', 'PageDown'], ['prevEvent', 'PageUp']] as const) {
       expect(typeof acts[id]).toBe('function');
-      expect(placesOf(shortcut(id)!)).toEqual(['heat', 'match']);
+      expect(placesOf(shortcut(id)!)).toEqual(['heat', 'match', 'race']);
       expect(hitIndex(id, { code, key: code, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false })).toBe(0);
       expect(readFileSync(join(__dirname, '../shell/commands.ts'), 'utf8')).toContain(`action('${id}'`);
     }

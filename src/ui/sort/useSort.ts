@@ -50,7 +50,8 @@ export interface Sort<T> {
 
 const PREFIX = 'heat3d.sort.';
 
-function read(list: string): { by: string; dir: SortDir } | null {
+/** The sort kept for a list, as its panel last had it; null when never changed. */
+export function keptSort(list: string): { by: string; dir: SortDir } | null {
   try {
     const raw = localStorage.getItem(PREFIX + list);
     if (!raw) return null;
@@ -81,7 +82,7 @@ export function naturalDir<T>(o: SortOption<T> | undefined): SortDir {
  */
 export function useSort<T>(list: string, options: SortOption<T>[], by: string, dir?: SortDir): Sort<T> {
   const [state, setState] = useState(() => {
-    const kept = read(list);
+    const kept = keptSort(list);
     return kept ?? { by, dir: dir ?? naturalDir(options.find((o) => o.id === by)) };
   });
   const option = options.find((o) => o.id === state.by) ?? options.find((o) => o.id === by) ?? options[0];

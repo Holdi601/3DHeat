@@ -27,6 +27,8 @@ const WINDOWS: Record<string, string> = {
   'ui/compare/ComparePanel.tsx': 'compare',
   'ui/damage/DamagePanel.tsx': 'damage',
   'ui/dashboards/DashboardWindow.tsx': 'dashboards',
+  'ui/docks/RaceTransport.tsx': 'race-more',
+  'ui/docks/TimeParts.tsx': 'jump',
   'ui/docks/Transport.tsx': 'time-more',
   'ui/insights/AiSettings.tsx': 'ai',
   'ui/mass/MassPanel.tsx': 'mass',
@@ -64,6 +66,7 @@ const MENUS: Record<string, string> = {
   'library/LibraryView.tsx': 'library-open',
   'ui/dashboards/Canvas.tsx': 'dash-menu',
   'ui/dashboards/DashboardWindow.tsx': 'dash-more',
+  'ui/docks/FollowChip.tsx': 'follow-camera',
   'ui/docks/OpenMenu.tsx': 'open-menu',
   'ui/notes/AnalysisWindow.tsx': 'analysis-export',
   'ui/shell/Shell.tsx': 'overflow',
@@ -156,7 +159,7 @@ describe('every window has its way back', () => {
   });
 
   it('every menu closes with Esc', () => {
-    const wrong = found.filter((f) => f.role === 'menu' && !OWN_KEYS.has(f.file) && !(MENUS[f.file] && f.source.includes(`useWayBack('${MENUS[f.file]}'`))).map((f) => `${f.file}:${f.line}`);
+    const wrong = found.filter((f) => f.role === 'menu' && !OWN_KEYS.has(f.file) && !(MENUS[f.file] && new RegExp(`(useWayBack|usePopover)\\('${MENUS[f.file]}'`).test(f.source))).map((f) => `${f.file}:${f.line}`);
     expect(wrong, 'a menu without useWayBack: add it and its name to MENUS').toEqual([]);
   });
 

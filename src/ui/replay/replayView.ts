@@ -125,7 +125,13 @@ export function flyTo(engine: Engine, d: Dataset, at: { x: number; y: number; z:
   // above. Without this the camera landed behind a hill or inside a building
   // whenever one stood on the line it came in along.
   [fx, fy, fz] = clearView(engine, at, [fx, fy, fz], dist, k);
-  const to = { x: at.x - fx * dist, y: at.y - fy * dist, z: at.z - fz * dist };
+  glideTo(engine, { x: at.x - fx * dist, y: at.y - fy * dist, z: at.z - fz * dist }, { x: fx, y: fy, z: fz });
+}
+
+/** The camera over half a second to `to`, looking along `f1`; the next flight takes over from it. */
+export function glideTo(engine: Engine, to: { x: number; y: number; z: number }, f1: { x: number; y: number; z: number }): void {
+  const from = engine.cameraPose();
+  const { x: fx, y: fy, z: fz } = f1;
   const start = performance.now();
   const id = ++flight;
   const p0 = from.position;

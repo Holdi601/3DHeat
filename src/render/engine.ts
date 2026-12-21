@@ -21,6 +21,7 @@ import { boxesSteps } from './gpuTracks/near';
 import { warmSymbolAtlas } from './symbols/atlas';
 import { CUBE_STRIDE, TrackCursor } from '../data/tracks';
 import { HEAT_RESPONSE_CODE, snapshot, useStore, type HeatSettings } from '../state/store';
+import { fixedWindow } from '../state/timeSpan';
 import { raceClock, raceHover, replayLength, useRaceStore, type RaceState } from '../state/raceStore';
 import { RaceScene } from '../race/scene';
 import { RaceCars } from '../race/carDraws';
@@ -4811,10 +4812,12 @@ export class Engine {
     const maxLife = this.dataset
       ? Math.max(this.dataset.maxLifetimeGap, tl.defaultLifetime)
       : tl.defaultLifetime;
-    const timeHi = showAll ? range[1] : this.playhead;
+    // The end of the window of `fixed` and its length: before the playhead, or a span with ends of its own.
+    const fixed = fixedWindow(tl, this.playhead);
+    const timeHi = showAll ? range[1] : tl.window === 'fixed' ? fixed.end : this.playhead;
     let timeLo = range[0];
     if (!showAll) {
-      if (tl.window === 'fixed') timeLo = Math.max(range[0], timeHi - tl.windowSeconds);
+      if (tl.window === 'fixed') timeLo = Math.max(range[0], timeHi - fixed.seconds);
       else if (tl.window === 'lifetime') timeLo = Math.max(range[0], timeHi - maxLife);
     }
     // Line heat played back: every route drawn up to where its person is now,
@@ -4823,10 +4826,10 @@ export class Engine {
     // the longest segment, for the segments people are in the middle of.
     const lineTrail =
       !raceTab && !showAll && s.mode === 'heat-lines' && this.lines !== null
-        ? { now: this.playhead, tail: tl.window === 'cumulative' ? 1e30 : Math.max(1e-3, tl.windowSeconds) }
+        ? { now: timeHi, tail: tl.window === 'cumulative' ? 1e30 : Math.max(1e-3, tl.window === 'fixed' ? fixed.seconds : tl.windowSeconds) }
         : null;
     if (lineTrail) {
-      timeLo = tl.window === 'cumulative' ? range[0] : Math.max(range[0], this.playhead - lineTrail.tail);
+      timeLo = tl.window === 'cumulative' ? range[0] : Math.max(range[0], timeHi - lineTrail.tail);
     }
     const rowsHi = lineTrail ? timeHi + this.lines!.maxSeconds : timeHi;
     const useLifetime =

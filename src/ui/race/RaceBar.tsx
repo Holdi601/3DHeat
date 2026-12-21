@@ -10,6 +10,8 @@ import { causeGroup, lapColors, mapScale } from '../../race/scene';
 import { raceClock, raceHover, replayLength, useRaceStore } from '../../state/raceStore';
 import { int, num, t, useLang } from '../../i18n';
 import { Segmented } from '../controls';
+import { RaceTransport } from '../docks/RaceTransport';
+import { useShell } from '../shell/shellStore';
 import { lineUpAt, seekToDistance } from './actions';
 import { LineKey } from './RacePanel';
 import { lengthArg } from '../../state/unitsStore';
@@ -33,12 +35,14 @@ function Transport() {
   const patch = useRaceStore((s) => s.patchReplay);
   const charts = useRaceStore((s) => s.view.charts);
   const patchView = useRaceStore((s) => s.patchView);
+  const docks = useShell((s) => s.layout === 'docks');
   const end = replayLength({ laps, offsets, replay, analysis });
   const refDistance = useMemo(() => {
     if (!analysis) return 0;
     const ref = analysis.alignment.laps.find((l) => l.lap === analysis.alignment.reference)!;
     return distanceAt(ref.channels.time, analysis.alignment.grid, clock);
   }, [analysis, clock]);
+  if (docks) return <RaceTransport clock={clock} end={end} distance={refDistance} modes={modes()} speeds={SPEEDS} />;
   return (
     <div className="race-transport">
       <button

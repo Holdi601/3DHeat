@@ -11,11 +11,15 @@ import { soon } from '../../data/slices';
 import { t } from '../../i18n';
 import type { Engine } from '../../render/engine';
 import type { Dataset } from '../../state/types';
+import { useRaceStore } from '../../state/raceStore';
 import { useReplayStore } from '../../state/replayStore';
 import { useStore } from '../../state/store';
 import { toast } from '../shell/kit';
 import { defaultEventKinds, eventColumn, eventRows, eventRowsSteps, type EventRows } from './replayData';
 import { flyTo } from './replayView';
+import { jump } from '../docks/jump';
+import { raceJump } from '../docks/lapStep';
+import { useShell } from '../shell/shellStore';
 
 /** Whether the data names events at all: cheap, from its columns. */
 export function hasEvents(d: Dataset | null): boolean {
@@ -59,8 +63,12 @@ export function shownEventTimes(): number[] {
  * frames (`data/slices.ts`), so a press never holds one.
  */
 export async function stepEvent(engine: Engine | null, forward: boolean): Promise<boolean> {
+  // The race tab's go through its corners or mistakes.
+  if (useRaceStore.getState().tab === 'race') return raceJump(engine, forward);
   const d = useStore.getState().dataset;
   if (!d) return false;
+  // The docks' arrows go by the kind picked between them (ui/docks/jump.ts).
+  if (useShell.getState().layout === 'docks') return jump(engine, forward);
   const found = d.time ? soon(eventRowsSteps, d) : { value: null };
   const ev = found instanceof Promise ? await found.then(() => eventRows(d)) : found.value;
   const s = useStore.getState();

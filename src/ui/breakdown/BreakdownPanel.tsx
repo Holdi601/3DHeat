@@ -282,7 +282,7 @@ function BreakdownBody() {
     const own = hl ? s.filters.filter((f) => f !== hl.filter) : s.filters;
     return currentScope({ ...s, filters: own }, playhead);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dataset, timeline.mode, timeline.window, timeline.windowSeconds, timeline.defaultLifetime, filters, teamVisibility, mode, session, playhead, hl]);
+  }, [dataset, timeline.mode, timeline.window, timeline.windowSeconds, timeline.span, timeline.defaultLifetime, filters, teamVisibility, mode, session, playhead, hl]);
 
   // Counted again when the rows change, not when a render makes an equal scope.
   const scopeK = scopeKey(scope);

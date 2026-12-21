@@ -7,6 +7,7 @@
 
 import { buildActiveFilters, buildGroupTable } from '../render/filterTables';
 import type { useStore } from '../state/store';
+import { fixedWindow } from '../state/timeSpan';
 import type { Dataset, FilterSpec } from '../state/types';
 import type { Scope } from './stats';
 
@@ -21,8 +22,9 @@ export function currentScope(s: AppState, playhead: number): Scope {
   let timeLo = -Infinity;
   let timeHi = Infinity;
   if (!showAll) {
-    timeHi = playhead;
-    timeLo = tl.window === 'fixed' ? Math.max(range[0], playhead - tl.windowSeconds) : -Infinity;
+    const fixed = fixedWindow(s.mode === 'team' ? { ...tl, span: null } : tl, playhead);
+    timeHi = tl.window === 'fixed' ? fixed.end : playhead;
+    timeLo = tl.window === 'fixed' ? Math.max(range[0], fixed.end - fixed.seconds) : -Infinity;
   }
   return {
     timeLo,

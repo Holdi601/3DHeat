@@ -1,43 +1,41 @@
 /**
  * The bottom bar of the docks on Heatmap and Match: play beside the round and
- * its arrows, the time, the next event, the speed, and how much of the time
- * played is on the picture ("Showing"). What is needed now and then (playing
- * backwards, the tail's length, looping) is behind one button. The scrubber,
+ * its arrows, the time, the next event of a kind, a bookmark, the speed, and
+ * how much of the time played is on the picture ("Showing"). What is needed
+ * now and then (the tail's length, a speed of one's own, looping) is behind
+ * one button. The scrubber,
  * the clock and the strip of rounds are the classic time bar's own
  * (ui/Timeline.tsx, ui/match/Rounds.tsx); the time is written by the frame,
  * nothing here draws again while it runs.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { int, num, t, useLang } from '../../i18n';
-import { PLAYBACK_SPEEDS, saveSpeed } from '../../state/playbackSpeed';
 import { useStore, type TimelineSettings } from '../../state/store';
 import { RoundBar, RoundButton } from '../match/Rounds';
-import { hasEvents } from '../replay/eventStep';
 import { Icon } from '../shell/Icon';
 import { keyText, runShortcut } from '../shell/shortcuts';
+import { spanOf, spanRound } from '../../state/timeSpan';
+import { useEngine } from '../EngineContext';
+import { SpanBar, setSpan, spanText } from './SpanBar';
 import { Clock, Scrub, SpeedControl, TimeSettings, usePlaySpan } from '../Timeline';
 import { CloseX } from '../shell/wayBack';
+import { BookmarkButton, EventJump, setSpeed, SpeedStepper, useJumpShown, usePopover } from './TimeParts';
 
 /** What of the time is on the picture. */
-export type Showing = 'whole' | 'upToNow' | 'last' | 'instant';
-export const SHOWING: Showing[] = ['whole', 'upToNow', 'last', 'instant'];
+export type Showing = 'whole' | 'upToNow' | 'last' | 'instant' | 'span';
+export const SHOWING: Showing[] = ['whole', 'upToNow', 'last', 'instant', 'span'];
 
 /** "Showing" is the time bar's mode and its history in one. */
-export function showingOf(tl: Pick<TimelineSettings, 'mode' | 'window'>): Showing {
+export function showingOf(tl: Pick<TimelineSettings, 'mode' | 'window' | 'span'>): Showing {
   if (tl.mode === 'all') return 'whole';
+  if (spanOf(tl)) return 'span';
   return tl.window === 'cumulative' ? 'upToNow' : tl.window === 'fixed' ? 'last' : 'instant';
 }
 
-export function patchFor(s: Showing): Partial<Pick<TimelineSettings, 'mode' | 'window'>> {
+export function patchFor(s: Exclude<Showing, 'span'>): Partial<Pick<TimelineSettings, 'mode' | 'window'>> {
   if (s === 'whole') return { mode: 'all' };
   return { mode: 'play', window: s === 'upToNow' ? 'cumulative' : s === 'last' ? 'fixed' : 'lifetime' };
-}
-
-/** The next speed of the list up or down from the one now, which may be one of its own. */
-export function speedStep(now: number, up: boolean): number {
-  const next = up ? PLAYBACK_SPEEDS.find((x) => x > now * 1.0001) : [...PLAYBACK_SPEEDS].reverse().find((x) => x < now * 0.9999);
-  return next ?? now;
 }
 
 export function Transport() {
@@ -51,6 +49,9 @@ export function Transport() {
   const whole = heat && at.isAll;
   const [more, setMore] = useState(false);
   const playing = tl.playing && !tl.reverse;
+  const now = showingOf(tl);
+  const span = spanOf(tl);
+  const engine = useEngine();
 
   const play = () => {
     if (playing) return setPlaying(false);
@@ -59,22 +60,30 @@ export function Transport() {
       patchTimeline({ mode: 'play', window: 'cumulative', reverse: false });
       if (heat) seek(range[0]);
     } else patchTimeline({ reverse: false });
+    // A span is played from its start.
+    const head = engine?.live.playhead ?? tl.playhead;
+    if (heat && span && !(head >= span[0] && head < span[1])) seek(span[0]);
     setPlaying(true);
   };
   const show = (s: Showing) => {
+    if (s === 'span') {
+      // A quarter of the length round where the time stands; the one there stays.
+      if (now !== 'span') setSpan(spanRound(whole ? (range[0] + range[1]) / 2 : (engine?.live.playhead ?? tl.playhead), range));
+      return;
+    }
     patchTimeline(patchFor(s));
     if (s === 'whole') setPlaying(false);
   };
-  const speed = (v: number) => {
-    patchTimeline({ speed: v });
-    saveSpeed(v);
-  };
-  const now = showingOf(tl);
+  const word = (s: Showing) => (s === 'span' && span ? spanText(span, range) : s === 'last' ? t('docks.time.last', { s: num(tl.windowSeconds, tl.windowSeconds < 10 ? 1 : 0) }) : t(`docks.time.${s}`));
+  const jump = useJumpShown(!whole && hasTime);
+  const back = tl.playing && !!tl.reverse;
 
   return (
     <>
       <RoundBar />
-      <Scrub {...at} />
+      <Scrub {...at} stops={jump?.marks ?? null}>
+        {heat && hasTime && <SpanBar range={range} />}
+      </Scrub>
       <div className="dock-transport" data-testid="dock-transport">
         {!rounds && !whole && (
           <button type="button" className="ghost icon-btn" disabled={!hasTime} aria-label={t('heat.timeline.toStart')} title={`${t('heat.timeline.toStart')} (${keyText('toStart')})`} data-usage="cmd:toStart" onClick={() => seek(range[0])}>
@@ -92,32 +101,19 @@ export function Transport() {
           </div>
         )}
         <RoundButton what="again" />
-        {!whole && <Clock {...at} />}
-        {!whole && hasEvents(dataset) && (
-          <div className="dock-step" role="group" aria-label={t('docks.time.event')}>
-            <button type="button" className="ghost icon-btn" aria-label={t('docks.time.prevEvent')} title={`${t('docks.time.prevEvent')} (${keyText('prevEvent')})`} data-usage="cmd:prevEvent" onClick={() => runShortcut('prevEvent')}>
-              <Icon name="left" size={14} />
-            </button>
-            <span>{t('docks.time.event')}</span>
-            <button type="button" className="ghost icon-btn" aria-label={t('docks.time.nextEvent')} title={`${t('docks.time.nextEvent')} (${keyText('nextEvent')})`} data-usage="cmd:nextEvent" onClick={() => runShortcut('nextEvent')}>
-              <Icon name="right" size={14} />
-            </button>
-          </div>
-        )}
         {!whole && (
-          <div className="dock-step" role="group" aria-label={t('heat.timeline.speed')}>
-            <button type="button" className="ghost icon-btn" aria-label={t('docks.time.slower')} title={`${t('docks.time.slower')} (${keyText('slower')})`} data-usage="cmd:slower" onClick={() => speed(speedStep(tl.speed, false))}>
-              <span aria-hidden="true">−</span>
-            </button>
-            <SpeedControl speed={tl.speed} onSpeed={speed} />
-            <button type="button" className="ghost icon-btn" aria-label={t('docks.time.faster')} title={`${t('docks.time.faster')} (${keyText('faster')})`} data-usage="cmd:faster" onClick={() => speed(speedStep(tl.speed, true))}>
-              <span aria-hidden="true">+</span>
-            </button>
-          </div>
+          <button type="button" className={`ghost icon-btn${back ? ' on' : ''}`} disabled={!hasTime} aria-pressed={back} aria-label={t('docks.time.back')} title={`${t('docks.time.back')} (${keyText('playBack')})`} data-usage="cmd:playBack" data-testid="dock-back" onClick={() => runShortcut('playBack')}>
+            <Icon name="playBack" />
+          </button>
         )}
+        {!whole && <Clock {...at} />}
+        {jump && jump.there.length > 0 && <EventJump jump={jump} mode={mode} />}
+        {!whole && dataset && hasTime && <BookmarkButton engine={engine} dataset={dataset} span={at.span} keys={mode === 'team'} />}
+        {!whole && <SpeedStepper speed={tl.speed} />}
         {heat && (
-          <div className="dock-showing" role="group" aria-label={t('docks.time.showing')}>
+          <div className={`dock-showing${whole ? '' : ' full'}`} role="group" aria-label={t('docks.time.showing')}>
             <span className="dock-label">{t('docks.time.showing')}</span>
+            {!whole && <ShowingPicker now={now} word={word} onPick={show} />}
             <div className="seg">
               {SHOWING.map((s) => (
                 <button
@@ -132,7 +128,7 @@ export function Transport() {
                   // The span again: how long it is.
                   onClick={() => (now === s && s === 'last' ? setMore(true) : show(s))}
                 >
-                  {s === 'last' ? t('docks.time.last', { s: num(tl.windowSeconds, tl.windowSeconds < 10 ? 1 : 0) }) : t(`docks.time.${s}`)}
+                  {word(s)}
                 </button>
               ))}
             </div>
@@ -146,16 +142,35 @@ export function Transport() {
   );
 }
 
-/** Now and then: backwards, the tail and its length, looping; in a card over the bar. */
+/** Where the bar has no room for the choices side by side: the one in force, and the list of them over it, each with what it does. */
+function ShowingPicker({ now, word, onPick }: { now: Showing; word: (s: Showing) => string; onPick: (s: Showing) => void }) {
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  const box = usePopover('showing', open, close);
+  return (
+    <div className="dock-show-pick" ref={box}>
+      <button type="button" aria-expanded={open} aria-haspopup="dialog" title={t('docks.time.showing')} data-usage="panel:showing" data-testid="show-pick" onClick={() => setOpen(!open)}>
+        <span>{word(now)}</span> <Icon name="chevron" size={11} />
+      </button>
+      {open && (
+        <div className="dock-pop" role="radiogroup" aria-label={t('docks.time.showing')}>
+          {SHOWING.map((s) => (
+            <button key={s} type="button" role="radio" aria-checked={now === s} className={now === s ? 'on' : ''} data-usage={`show:${s}`} data-testid={`pick-${s}`} onClick={() => (onPick(s), close())}>
+              <b>{word(s)}</b>
+              <small>{t(`docks.time.${s}Title`)}</small>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Now and then: a speed of one's own, the tail and its length, looping; in a card over the bar. */
 function TimeMore({ open, onOpen, lines, round }: { open: boolean; onOpen: (v: boolean) => void; lines: boolean; round: boolean }) {
-  const box = useRef<HTMLDivElement>(null);
-  const back = useStore((s) => s.timeline.playing && s.timeline.reverse);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && onOpen(false);
-    window.addEventListener('pointerdown', away);
-    return () => window.removeEventListener('pointerdown', away);
-  }, [open, onOpen]);
+  const close = useCallback(() => onOpen(false), [onOpen]);
+  const box = usePopover(null, open, close);
+  const speed = useStore((s) => s.timeline.speed);
   return (
     <div className="dock-time-more" ref={box}>
       <button type="button" className={`ghost icon-btn${open ? ' on' : ''}`} aria-expanded={open} aria-label={t('docks.time.more')} title={t('docks.time.more')} data-usage="panel:timeMore" data-testid="time-more" onClick={() => onOpen(!open)}>
@@ -165,11 +180,12 @@ function TimeMore({ open, onOpen, lines, round }: { open: boolean; onOpen: (v: b
         <div className="dock-pop" role="dialog" aria-label={t('docks.time.more')}>
           <div className="dock-pop-head">
             {t('docks.time.more')}
-            <CloseX way="time-more" onClose={() => onOpen(false)} />
+            <CloseX way="time-more" onClose={close} />
           </div>
-          <button type="button" className={back ? 'on' : ''} aria-pressed={back} data-usage="cmd:playBack" onClick={() => runShortcut('playBack')}>
-            <Icon name="playBack" size={14} /> {t('docks.time.back')} <kbd>{keyText('playBack')}</kbd>
-          </button>
+          <label>
+            {t('heat.timeline.speed')}
+            <SpeedControl speed={speed} onSpeed={setSpeed} />
+          </label>
           <TimeSettings lines={lines} round={round} />
         </div>
       )}

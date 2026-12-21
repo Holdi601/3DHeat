@@ -12,7 +12,7 @@
  * in:
  *
  *     python -m heat3d_capture laps "<course name>" -o races/course
- *     HEAT3D_LAPS_CSV=races/course.csv npx vitest run src/data/raceLaps.test.ts
+ *     HEAT3D_LAPS_CSV=races/course.csv npx vitest run src/data/lapStep.test.ts
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';

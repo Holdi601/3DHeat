@@ -90,6 +90,10 @@
   "shell.key.cullToggle": "Coupure lointaine désactivée / réactivée",
   "shell.key.bookmark": "Ajouter un signet",
   "shell.key.map": "Carte 2D : coin, vue entière, désactivée",
+  "shell.key.followToggle": "Follow, or stop following",
+  "shell.key.nextPlayer": "Follow the next player",
+  "shell.key.prevPlayer": "Follow the player before",
+  "shell.key.picture": "Copy the view as a picture",
   "shell.key.followView": "Vue caméra suivante / précédente de l’unité suivie",
   "shell.key.hud": "Affichage tête haute (vues cockpit et verrouillage)",
   "shell.key.playBack": "Lire en arrière ; encore pour mettre en pause",
@@ -337,6 +341,8 @@
   "shell.key.saveView": "Save this view",
   "shell.key.goView": "Go to a saved view (the first three)",
   "shell.dev.busy": "{label}…",
+  "shell.when.docksFigures": "in the figure replay, new layout",
+  "shell.when.docksNoText": "new layout, with no text marked",
   "shell.when.docks": "(in the new layout)",
   "shell.key.cutTap": "Everything, and back to the cut",
   "shell.key.cutWheel": "Cut: a floor up or down",
@@ -347,5 +353,7 @@
   "shell.key.cutFollow": "Cut follows the floor of the player followed",
   "shell.key.cutSide": "Side cut on / off",
   "shell.key.cutPull": "Side cut nearer",
-  "shell.key.cutPush": "Side cut further away"
+  "shell.key.cutPush": "Side cut further away",
+  "shell.key.nextLap": "The next lap",
+  "shell.key.prevLap": "The lap before"
 }

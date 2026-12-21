@@ -90,6 +90,10 @@
   "shell.key.cullToggle": "Fernbegrenzung aus / wieder an",
   "shell.key.bookmark": "Ein Lesezeichen setzen",
   "shell.key.map": "2D-Karte: Ecke, ganze Ansicht, aus",
+  "shell.key.followToggle": "Folgen oder nicht mehr folgen",
+  "shell.key.nextPlayer": "Dem nächsten Spieler folgen",
+  "shell.key.prevPlayer": "Dem vorigen Spieler folgen",
+  "shell.key.picture": "Die Ansicht als Bild kopieren",
   "shell.key.followView": "Nächste / vorherige Kameraansicht der verfolgten Einheit",
   "shell.key.hud": "Head-up-Anzeige (Cockpit- und Padlock-Ansicht)",
   "shell.key.playBack": "Rückwärts abspielen; nochmal für Pause",
@@ -335,6 +339,8 @@
   "shell.key.eyeLevel": "In der Mitte des Bildes auf Augenhöhe stehen oder wieder nach oben",
   "shell.key.saveView": "Diese Ansicht speichern",
   "shell.key.goView": "Zu einer gespeicherten Ansicht gehen (die ersten drei)",
+  "shell.when.docksFigures": "in der Figuren-Wiedergabe, neue Anordnung",
+  "shell.when.docksNoText": "neue Anordnung, wenn kein Text markiert ist",
   "shell.when.docks": "(in der neuen Oberfläche)",
   "shell.key.cutTap": "Alles, und zurück zum Schnitt",
   "shell.key.cutWheel": "Schnitt: eine Etage hoch oder runter",
@@ -347,5 +353,7 @@
   "shell.key.cutSelect": "Schnitt auf den gewählten Spieler oder die Stelle",
   "shell.key.cutFollow": "Schnitt folgt der Etage des verfolgten Spielers",
   "shell.dev.teams": "Teams",
-  "shell.dev.busy": "{label}…"
+  "shell.dev.busy": "{label}…",
+  "shell.key.nextLap": "Nächste Runde ansehen",
+  "shell.key.prevLap": "Vorherige Runde ansehen"
 }

@@ -7,7 +7,7 @@
  * frame.
  */
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { t, useLang } from '../../i18n';
 import { useMarks } from '../../session/marks';
 import { usePlanStore, type BoardTool } from '../../state/planStore';
@@ -15,12 +15,17 @@ import { useRaceStore } from '../../state/raceStore';
 import { useReplayStore } from '../../state/replayStore';
 import { useSavedViews, type SavedView } from '../../state/savedViews';
 import { useStore } from '../../state/store';
+import { useVolumeStore } from '../../volumes/store';
 import { useEngine } from '../EngineContext';
 import { followSomeone } from './follow';
 import { toolKeys } from '../tactics/boardKeys';
 import { Icon, type IconName } from '../shell/Icon';
 import { toast } from '../shell/kit';
-import { keyText, runShortcut } from '../shell/shortcuts';
+import { bindActions, hit, keyText, runShortcut } from '../shell/shortcuts';
+import { typing } from '../viewKeys';
+import { openPage } from './pages';
+import { useArea } from './AreaTag';
+import { copyPicture, textMarked } from './picture';
 import { useEyeLevel } from './eyeLevel';
 
 /** The saved views with a button of their own. */
@@ -45,24 +50,62 @@ export function Rail() {
   if (tab === 'globe') return null;
   return (
     <nav className="dock-rail" aria-label={t('docks.rail')} data-testid="dock-rail">
-      {tab === 'plan' ? <BoardTools /> : <MarkTools />}
+      {tab === 'plan' ? <BoardTools /> : <MarkTools tab={tab} />}
       <span className="dock-space" />
       <CameraViews tab={tab} />
       {(tab === 'heat' || tab === 'match') && <Slots />}
+      <PictureButton />
     </nav>
   );
 }
 
-function MarkTools() {
+/**
+ * A piece of ground marked point by point, and the numbers for inside it: the volumes' polygon, one press away. Once
+ * it is closed its numbers are shown on the Analyse page; it only counts, the picture stays whole.
+ */
+function AreaTool() {
+  const on = useVolumeStore((s) => s.drawing === 'polygon');
+  const there = useStore((s) => !!s.dataset);
+  const count = useVolumeStore((s) => s.volumes.length);
+  const was = useRef<number | null>(null);
+  useEffect(() => {
+    if (on) was.current = count;
+    // Closed, not given up: there is one more.
+    else if (was.current !== null) {
+      if (count > was.current) {
+        useArea.setState({ id: useVolumeStore.getState().volumes.at(-1)?.id ?? null });
+        openPage('analyse');
+      }
+      was.current = null;
+    }
+  }, [on, count]);
+  const press = () => {
+    const v = useVolumeStore.getState();
+    if (on) return v.cancelDraw();
+    // One tool in the hand at a time.
+    useMarks.getState().setTool('off');
+    v.startDraw('polygon');
+    toast(t('volumes.hint.polygon'), 'info', 5000, 'tool');
+  };
+  return <RailButton icon="area" label={t('docks.rail.area')} title={t('docks.rail.areaTitle')} on={on} disabled={!there} usage="tool:area" onClick={press} />;
+}
+
+function MarkTools({ tab }: { tab: string }) {
   const tool = useMarks((s) => s.tool);
+  const area = useVolumeStore((s) => s.drawing !== null);
+  // Another tool taken up, by a key too: the area is put down.
+  useEffect(() => {
+    if (tool !== 'off') useVolumeStore.getState().cancelDraw();
+  }, [tool]);
   const undo = useMarks((s) => s.past.length > 0);
   const redo = useMarks((s) => s.future.length > 0);
   return (
     <>
-      <RailButton icon="cursor" label={t('docks.rail.select')} title={t('docks.rail.selectTitle')} keys={tool === 'off' ? undefined : 'Esc'} on={tool === 'off'} usage="tool:select" onClick={() => useMarks.getState().setTool('off')} />
+      <RailButton icon="cursor" label={t('docks.rail.select')} title={t('docks.rail.selectTitle')} keys={tool === 'off' && !area ? undefined : 'Esc'} on={tool === 'off' && !area} usage="tool:select" onClick={() => (useMarks.getState().setTool('off'), useVolumeStore.getState().cancelDraw())} />
       <RailButton icon="draw" label={t('marks.tool.draw')} title={t('docks.rail.drawTitle')} keys={first('markDraw')} on={tool === 'draw' || tool === 'erase'} usage="tool:draw" onClick={() => (tool === 'draw' ? useMarks.getState().setTool('off') : useMarks.getState().setTool('draw'))} />
       <RailButton icon="pin" label={t('docks.rail.pin')} title={t('marks.tool.pin')} keys={first('markPin')} on={tool === 'pin'} usage="tool:pin" onClick={() => runShortcut('markPin')} />
       <RailButton icon="ruler" label={t('marks.tool.measure')} keys={first('markMeasure')} on={tool === 'measure'} usage="tool:measure" onClick={() => runShortcut('markMeasure')} />
+      {(tab === 'heat' || tab === 'match') && <AreaTool />}
       <UndoRedo undo={undo} redo={redo} onUndo={() => runShortcut('markUndo')} onRedo={() => runShortcut('markRedo')} />
     </>
   );
@@ -123,7 +166,7 @@ function CameraViews({ tab }: { tab: string }) {
     <>
       <span className="dock-rail-head">{t('docks.rail.camera')}</span>
       {((tab === 'match' && figures) || (follow && tab !== 'race')) && (
-        <RailButton icon="follow" label={t('docks.rail.follow')} title={t(follow ? 'docks.rail.followOff' : 'docks.rail.followTitle')} on={follow} usage="cam:follow" onClick={() => followSomeone(engine) || toast(t('docks.rail.noOne'))} />
+        <RailButton icon="follow" label={t('docks.rail.follow')} title={t(follow ? 'docks.rail.followOff' : 'docks.rail.followTitle')} keys={first('followToggle')} on={follow} usage="cam:follow" onClick={() => followSomeone(engine) || toast(t('docks.rail.noOne'))} />
       )}
       <RailButton icon="above" label={t('docks.rail.top')} title={t('shell.key.topView')} keys={keys('topView')} on={parallel && top} disabled={!there} usage="cam:top" onClick={() => (parallel && top ? engine?.setProjection('perspective') : runShortcut('topView'), setTop(true))} />
       <RailButton icon="plan" label={t('docks.rail.tilted')} title={t('shell.key.isoView')} keys={keys('isoView')} on={parallel && !top} disabled={!there} usage="cam:tilted" onClick={() => (runShortcut('isoView'), setTop(false))} />
@@ -131,6 +174,27 @@ function CameraViews({ tab }: { tab: string }) {
       <RailButton icon="sync" label={t('docks.rail.reset')} title={t('shell.key.resetView')} keys={keys('resetView')} disabled={!there} usage="cam:reset" onClick={() => runShortcut('resetView')} />
     </>
   );
+}
+
+/** The view as a picture on the clipboard: here and with Ctrl+C. */
+function PictureButton() {
+  const engine = useEngine();
+  useEffect(() => {
+    if (!engine) return;
+    const take = () => void copyPicture(engine);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || typing(e) || textMarked() || !hit('picture', e)) return;
+      e.preventDefault();
+      take();
+    };
+    const unbind = bindActions({ picture: take });
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      unbind();
+    };
+  }, [engine]);
+  return <RailButton icon="picture" label={t('docks.picture.label')} title={t('docks.picture.title')} disabled={!engine} usage="cmd:picture" onClick={() => runShortcut('picture')} />;
 }
 
 function Slots() {

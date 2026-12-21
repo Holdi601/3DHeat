@@ -14,6 +14,7 @@ import { useInspectStore, type PickResult } from '../state/inspectStore';
 import { useReplayStore } from '../state/replayStore';
 import { captureView } from '../state/savedViews';
 import { useStore } from '../state/store';
+import { spanOf } from '../state/timeSpan';
 import { matchesOf, pickedMatches } from '../match/matches';
 import { dataRef, rowAnchor, type Anchor, type Vec3 } from './anchors';
 
@@ -166,8 +167,9 @@ export function anchorChoices(engine: Engine, first: Anchor): Anchor[] {
     if (ds.time) {
       const t = engine.live.playhead;
       const tl = st.timeline;
-      const from = tl.mode === 'play' && tl.window === 'fixed' ? Math.max(ds.timeRange[0], t - tl.windowSeconds) : Math.max(ds.timeRange[0], t - 30);
-      add({ kind: 'time', data: ref, from, to: t, session: label });
+      const span = spanOf(tl);
+      const from = span ? span[0] : tl.mode === 'play' && tl.window === 'fixed' ? Math.max(ds.timeRange[0], t - tl.windowSeconds) : Math.max(ds.timeRange[0], t - 30);
+      add({ kind: 'time', data: ref, from, to: span ? span[1] : t, session: label });
     }
     add({ kind: 'place', data: ref, point: centrePoint(engine), t: ds.time && st.timeline.mode !== 'all' ? engine.live.playhead : null });
     add({ kind: 'data', data: ref });

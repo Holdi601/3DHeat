@@ -253,7 +253,7 @@ function VersusBody() {
   const scope = useMemo(
     () => currentScope(useStore.getState(), playhead),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [dataset, timeline.mode, timeline.window, timeline.windowSeconds, timeline.defaultLifetime, filters, teamVisibility, mode, session, playhead],
+    [dataset, timeline.mode, timeline.window, timeline.windowSeconds, timeline.span, timeline.defaultLifetime, filters, teamVisibility, mode, session, playhead],
   );
   const schema = useMemo(() => (dataset ? buildSchema(dataset) : null), [dataset]);
   const builtins = useMemo(() => (dataset && schema ? builtinMetrics(dataset).filter((m) => binds(schema, m.expr)) : []), [dataset, schema]);

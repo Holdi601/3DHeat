@@ -218,6 +218,7 @@ From [`cutKeys.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/ui/docks/cu
 | `` Shift+` `` | Cut to the player selected or the spot clicked |
 | `` Ctrl+` `` | The cut follows the floor of the player the camera follows, or stops |
 | `\` | Side cut on / off: the front of the map away, facing you |
+| `Ctrl+C` | Copy the view as a picture, in the new layout and with no text marked |
 | `Alt+[` / `Alt+]` | Pull the side cut nearer / push it further, while there is one |
 
 ## Following a unit
@@ -230,6 +231,8 @@ While the camera follows a unit, the wheel and the flying keys steer around the 
 | `A` / `D`, `Q` / `E` | Orbit around the unit (chase and orbit views) |
 | Drag | Look around the unit; in the cockpit, look around inside |
 | `V` / `Shift+V` | Next / previous camera view |
+| `V` / `Shift+V` in the new layout | Start or stop following / the next camera on the player |
+| `Shift+[` / `Shift+]` in the new layout | Follow the player before / the next player of the list |
 | `H` | Head-up display (cockpit and padlock views) |
 | `Esc` | Stop looking at the second unit, then stop following |
 
@@ -317,7 +320,7 @@ With **Ruler active** ([Measure](measure.md)):
 
 ## Race analysis tab
 
-In the Race analysis tab `K` plays and pauses the race replay, `Home` rewinds it, and the number keys do nothing. The camera views (`F`, `R`, `O`, `I`), `Shift+1` … `Shift+9` and the session keys work as above. See [Race analysis](race-analysis.md).
+In the Race analysis tab `K` plays and pauses the race replay, `Home` rewinds it, and the number keys do nothing. In the new layout `9` and `0` watch the lap before and the next lap, and `Page Up` / `Page Down` jump to the corner or mistake before and the next one, with the focus in the view. The camera views (`F`, `R`, `O`, `I`), `Shift+1` … `Shift+9` and the session keys work as above. See [Race analysis](race-analysis.md).
 
 ## World map tab
 

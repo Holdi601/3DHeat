@@ -30,6 +30,7 @@ import { clearCut, cutToHeight, cutToSpot, cutToStoreys, cutUnder, cutWords, dra
 import { cutWheel, installCutKeys } from './cutKeys';
 import { CutAside } from './CutAside';
 import { useEyeLevel } from './eyeLevel';
+import { hasBuildings, isModel, nextWalls, wallsOf, wallsPatch } from './walls';
 import './cut.css';
 
 const TABS = new Set(['heat', 'match', 'plan']);
@@ -361,6 +362,7 @@ function Bar({ place }: { place: CutPlace }) {
             <span>{t('docks.cut.follow')}</span>
           </button>
         )}
+        <WallsButton />
         {cut.exact && <Exact place={place} band={band} />}
       </div>
       {!eye && <CutAside place={place} />}
@@ -493,5 +495,18 @@ function Exact({ place, band }: { place: CutPlace; band: Band | null }) {
         </label>
       )}
     </div>
+  );
+}
+
+/** Solid, glass, lines: how much of the map stands in the way. */
+function WallsButton() {
+  const level = useStore((s) => (isModel(s.level) ? s.level : null));
+  if (!level) return null;
+  const now = wallsOf(level);
+  const what = `docks.walls.${now}${hasBuildings(level) || now === 'lines' ? '' : 'Ground'}`;
+  return (
+    <button type="button" className={`cut-walls${now === 'solid' ? '' : ' on'}`} aria-pressed={now !== 'solid'} title={t('docks.walls.title')} data-usage="cut:walls" data-testid="cut-walls" onClick={() => useStore.getState().patchLevel(wallsPatch(level, nextWalls(level)))}>
+      {t(what)}
+    </button>
   );
 }

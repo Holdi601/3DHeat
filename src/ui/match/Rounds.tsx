@@ -23,6 +23,9 @@ import { useRowsDataset } from '../replay/hooks';
 import { unitsOf } from '../replay/units';
 import { comboText, runShortcut, shortcut } from '../shell/shortcuts';
 import { useSoon } from '../useSoon';
+import { useShell } from '../shell/shellStore';
+import { toast } from '../shell/kit';
+import { clickRound, dropGhost, ghostOf, useGhost } from '../docks/ghost';
 import './rounds.css';
 
 /** A side's score in its colour. */
@@ -148,6 +151,8 @@ function Bar({ d, plan, match, round }: RoundsShown) {
   const [over, setOver] = useState<{ id: number; x: number } | null>(null);
   const cells = useMemo(() => match.rounds.map((id) => ({ r: plan.rounds[id], told: told(plan.rounds[id], d, docs) })), [plan, match, d, docs]);
   const on = round?.id ?? -1;
+  const docks = useShell((s) => s.layout === 'docks');
+  const ghost = useGhost((g) => ghostOf(g, d));
 
   // The round on stays in sight in a strip longer than its place (a long overtime on a narrow window).
   useLayoutEffect(() => {
@@ -213,12 +218,12 @@ function Bar({ d, plan, match, round }: RoundsShown) {
             type="button"
             data-round={r.number}
             data-usage="cmd:roundCell"
-            className={`round-tab${r.id === on ? ' on' : ''}${r.swap ? ' swap' : ''}${r.overtime && !cells[i - 1]?.r.overtime ? ' ot' : ''}${k.draw ? ' draw' : ''}`}
+            className={`round-tab${r.id === on ? ' on' : ''}${docks && r.id === ghost ? ' second' : ''}${r.swap ? ' swap' : ''}${r.overtime && !cells[i - 1]?.r.overtime ? ' ot' : ''}${k.draw ? ' draw' : ''}`}
             style={k.winner >= 0 ? ({ '--won': teamCss(k.winner) } as React.CSSProperties) : undefined}
             aria-label={cardLines(d, match, r, k).join('. ')}
             aria-pressed={r.id === on}
             tabIndex={r.id === on || (on < 0 && i === 0) ? 0 : -1}
-            onClick={() => goToRound(plan, r)}
+            onClick={(e) => (docks && clickRound(d, r.id, on, e.ctrlKey || e.metaKey)) || goToRound(plan, r)}
             onMouseEnter={(e) => point(r.id, e.currentTarget)}
             onFocus={(e) => point(r.id, e.currentTarget)}
             onBlur={() => setOver(null)}
@@ -228,6 +233,7 @@ function Bar({ d, plan, match, round }: RoundsShown) {
           </button>
         ))}
       </div>
+      {docks && round && match.rounds.length > 1 && <SecondRound number={ghost !== null ? (plan.rounds[ghost]?.number ?? null) : null} now={round.number} />}
       <span className="round-choices">
         <select data-testid="round-end" aria-label={t('match.rounds.endTitle')} title={t('match.rounds.endTitle')} value={end} onChange={(e) => patch({ end: e.target.value as RoundEnd })}>
           {ROUND_ENDS.map((x) => (
@@ -249,6 +255,24 @@ function Bar({ d, plan, match, round }: RoundsShown) {
       </span>
       {over && plan.rounds[over.id] && <Card d={d} match={match} r={plan.rounds[over.id]} k={told(plan.rounds[over.id], d, docs)} x={over.x} />}
     </div>
+  );
+}
+
+/** A second round over the one watched, without a key: pressed, then the round clicked; and away again. */
+function SecondRound({ number, now }: { number: number | null; now: number }) {
+  const waiting = useGhost((g) => g.waiting);
+  const press = () => {
+    if (number !== null || waiting) return dropGhost();
+    useGhost.setState({ waiting: true });
+    toast(t('docks.ghost.pick', { n: int(now) }), 'info', 5000, 'ghost');
+  };
+  const text = number !== null ? t('docks.ghost.with', { n: int(number) }) : t('docks.ghost.label');
+  return (
+    <button type="button" className={`round-second${number !== null || waiting ? ' on' : ''}`} aria-pressed={number !== null || waiting} aria-label={text} title={t(number !== null ? 'docks.ghost.awayTitle' : 'docks.ghost.title')} data-usage="cmd:secondRound" data-testid="round-second" onClick={press}>
+      <Glyph d="M4 9l8-5 8 5-8 5-8-5Zm0 5 8 5 8-5" />
+      <span className="txt">{text}</span>
+      {number !== null && <span aria-hidden="true">×</span>}
+    </button>
   );
 }
 

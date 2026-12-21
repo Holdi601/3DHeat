@@ -13,6 +13,7 @@ import type { Engine } from '../../render/engine';
 import { useStore } from '../../state/store';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { Icon } from '../shell/Icon';
+import { useWayBack } from '../shell/wayBack';
 import { boxBetween, moveBox, pushSide, setBox, useCut } from './cut';
 
 /** The handles keep off the view's edges, px. */
@@ -139,18 +140,9 @@ function BoxTool({ place }: { place: CutPlace }) {
   const line: RefObject<SVGPolygonElement | null> = useRef(null);
   const [drawing, setDrawing] = useState(false);
   useEffect(() => {
-    const stop = (ev: KeyboardEvent) => {
-      if (ev.key !== 'Escape') return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      useCut.setState({ boxing: false });
-    };
-    window.addEventListener('keydown', stop, true);
-    return () => {
-      window.removeEventListener('keydown', stop, true);
-      useCut.setState({ boxing: false });
-    };
+    return () => useCut.setState({ boxing: false });
   }, []);
+  useWayBack('cut-box', () => useCut.setState({ boxing: false }));
   const down = (ev: ReactPointerEvent<HTMLDivElement>) => {
     const r = ev.currentTarget.getBoundingClientRect();
     if (!engine || ev.button !== 0) return;

@@ -453,6 +453,8 @@ export interface TimelineSettings {
   reverse?: boolean;
   /** Window length for `fixed`, in seconds. */
   windowSeconds: number;
+  /** For `fixed`: a span with two ends of its own, picked on the time bar, instead of the seconds before the playhead (`timeSpan.ts`). */
+  span?: [number, number] | null;
   /**
    * Fraction of a datapoint's life spent fading out, in `lifetime` mode.
    *
@@ -1130,6 +1132,7 @@ const store = create<AppState>((set) => ({
           playhead: d.timeRange[0],
           seekNonce: s.timeline.seekNonce + 1,
           playing: false,
+          span: null,
         },
       };
     });
@@ -1258,7 +1261,8 @@ const store = create<AppState>((set) => ({
       timeline: { ...s.timeline, playhead: t, seekNonce: s.timeline.seekNonce + 1 },
     })),
   setPlaying: (playing) => set((s) => ({ timeline: { ...s.timeline, playing } })),
-  patchTimeline: (p) => set((s) => ({ timeline: { ...s.timeline, ...p } })),
+  // Another way of showing the time is the end of the span.
+  patchTimeline: (p) => set((s) => ({ timeline: { ...s.timeline, ...(s.timeline.span && ('mode' in p || 'window' in p) ? { span: null } : null), ...p } })),
   setFilters: (filters) => set({ filters }),
   setTeamSplit: (positiveTeams, negativeTeams) => set({ positiveTeams, negativeTeams }),
   setSplit: (split) => set({ split }),

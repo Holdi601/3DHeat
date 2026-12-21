@@ -1074,6 +1074,13 @@ button.icon-btn.on {
   animation: pop-in var(--motion-base) var(--motion-ease);
 }
 
+.toast button {
+  height: auto;
+  margin-left: 10px;
+  padding: 0;
+  pointer-events: auto;
+}
+
 .toast.good {
   border-color: var(--good);
 }

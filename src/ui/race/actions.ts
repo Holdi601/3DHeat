@@ -270,7 +270,7 @@ export function loadDemoLaps(stamp = Date.now()): void {
 }
 
 /** The reference lap's time at `s` metres - where the clock puts it there. */
-function referenceTimeAt(s: number): number | null {
+export function referenceTimeAt(s: number): number | null {
   const a = useRaceStore.getState().analysis;
   if (!a) return null;
   const ref = a.alignment.laps.find((l) => l.lap === a.alignment.reference);

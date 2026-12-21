@@ -3,11 +3,12 @@ import { FlyCamera, SPACE_TAP_MS } from '../../render/camera';
 import type { Engine } from '../../render/engine';
 import { setViewElement } from '../viewKeys';
 import { leaveEyeLevel, toggleEyeLevel, useEyeLevel, EYE_HEIGHT } from './eyeLevel';
-import { patchFor, SHOWING, showingOf, speedStep } from './Transport';
+import { patchFor, SHOWING, showingOf } from './Transport';
+import { speedStep } from './TimeParts';
 
 describe('"Showing": the time bar\'s mode and history as one choice', () => {
   it('reads back what it set, from any state before', () => {
-    for (const s of SHOWING)
+    for (const s of SHOWING.filter((x) => x !== 'span'))
       for (const mode of ['all', 'play'] as const)
         for (const window of ['cumulative', 'fixed', 'lifetime'] as const) expect(showingOf({ mode, window, ...patchFor(s) })).toBe(s);
   });
@@ -23,8 +24,12 @@ describe('the speed buttons', () => {
     expect(speedStep(1, false)).toBe(0.5);
     expect(speedStep(3, true)).toBe(4);
     expect(speedStep(3, false)).toBe(2);
+    expect(speedStep(16, true)).toBe(16);
+    expect(speedStep(0.25, false)).toBe(0.25);
+    // Typed by hand beyond the steps: back among them.
     expect(speedStep(1800, true)).toBe(1800);
-    expect(speedStep(0.01, false)).toBe(0.01);
+    expect(speedStep(1800, false)).toBe(16);
+    expect(speedStep(0.01, true)).toBe(0.25);
   });
 });
 
