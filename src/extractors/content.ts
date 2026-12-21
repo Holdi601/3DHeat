@@ -47,6 +47,8 @@ export interface ContentState {
   autoExtractNew: boolean;
   everyHours: number;
   checking: boolean;
+  /** What the regular look waits for (quiet.ts): a match plays, or others are in the session. */
+  paused?: 'playing' | 'session' | null;
   lastRound: number | null;
   nextRound: number | null;
   tools: ContentTool[];
@@ -105,6 +107,21 @@ export function skippedLines(s: ContentState | null): string[] {
   return (s?.tools ?? [])
     .filter((x) => x.skipped === 'running' || x.skipped === 'updating')
     .map((x) => t(x.skipped === 'running' ? 'content.skipped.running' : 'content.skipped.updating', { name: x.name }));
+}
+
+/** What works in the background right now, in words: the tools being looked with, else those adding something. */
+export function workingLine(s: ContentState | null): string | null {
+  const names = (list: ContentTool[]) => list.map((x) => x.name).join(', ');
+  const extracting = (s?.tools ?? []).filter((x) => x.extracting);
+  if (extracting.length) return t('content.working.extracting', { name: names(extracting) });
+  const checking = (s?.tools ?? []).filter((x) => x.checking);
+  return checking.length ? t('content.working.checking', { name: names(checking) }) : null;
+}
+
+/** Why the regular look keeps still, in words. */
+export function pausedLine(s: ContentState | null): string | null {
+  if (!s?.paused) return null;
+  return t(s.paused === 'session' ? 'content.paused.session' : 'content.paused.playing');
 }
 
 // ---------------------------------------------------------------- the shared state

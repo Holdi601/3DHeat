@@ -281,18 +281,16 @@ impl Manager {
 
     /// `status --json` now, at low priority with `low` (the unattended content check).
     pub(crate) async fn run_status_as(&self, id: &str, low: bool) -> Status {
-        let (_, c) = match self.command_as(id, low) {
+        let (_, mut c) = match self.command_as(id, low) {
             Ok(c) => c,
             Err(e) => return failed(&e),
         };
-        let mut c = tokio::process::Command::from(c);
-        c.args(["status", "--json"]).env("HEAT3D_NO_UPDATE", "1").stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).kill_on_drop(true);
-        let out = match tokio::time::timeout(self.cfg.status_timeout, c.output()).await {
-            Err(_) => return failed("the map status took too long"),
-            Ok(Err(e)) => return failed(&format!("could not start it: {e}")),
-            Ok(Ok(o)) => o,
+        c.args(["status", "--json"]).env("HEAT3D_NO_UPDATE", "1");
+        let out = match crate::leash::run(c, low, self.cfg.status_timeout, MAX_STATUS_OUT, || false).await {
+            Err(e) => return failed(&format!("the map status: {e}")),
+            Ok(o) => o,
         };
-        let mut s = parse_status(&out.stdout[..out.stdout.len().min(MAX_STATUS_OUT)]);
+        let mut s = parse_status(&out.stdout);
         if s.error.is_some() && !out.status.success() {
             s.error = Some(format!("the map status ended with {}", out.status));
         }

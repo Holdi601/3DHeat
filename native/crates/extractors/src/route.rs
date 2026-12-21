@@ -312,6 +312,17 @@ async fn content_dismiss(State(m): State<M>, Query(q): Query<Dismiss>) -> Respon
     }
 }
 
+#[derive(serde::Deserialize)]
+struct Still {
+    why: Option<content_watch::Quiet>,
+}
+
+/// The page plays a match or shares a session (said again every half minute while it does), or no longer.
+async fn content_quiet(State(m): State<M>, Query(q): Query<Still>) -> Response {
+    m.watch.keep_still(q.why);
+    StatusCode::NO_CONTENT.into_response()
+}
+
 async fn content_settings(State(m): State<M>, Query(q): Query<SettingsQuery>) -> Response {
     let r = match q.auto_extract_new.as_deref() {
         Some("1") => content_watch::set_auto_extract(&m, true),
@@ -361,6 +372,7 @@ pub fn router(manager: Option<Arc<Manager>>, auth: Auth) -> Router {
             .route("/plugins/icon/{pid}", get(plugin_icon))
             .route("/content", get(content))
             .route("/content/check", post(content_check))
+            .route("/content/quiet", post(content_quiet))
             .route("/content/dismiss", post(content_dismiss))
             .route("/content/settings", post(content_settings))
             .with_state(m),

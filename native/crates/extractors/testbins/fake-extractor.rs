@@ -16,6 +16,10 @@
 //! as `game:fakegame`); the install's items are `<levels>/.fake-items.txt`
 //! (`kind:id` a line), the catalogue made from them `<levels>/fakegame/catalog.json`.
 //! `sleep <s>` just waits (a stand-in for a game's program in its folder).
+//! With `<levels>/.fake-slow.txt` (a number) `check-new` first works for as many tenths of a
+//! second (a look; `.fake-slow-extract.txt`: an extract, a part of the first map written), each noted in `<levels>/.fake-ticks` (its process id, then the count).
+//! `leash <file>` runs this program on a leash (`leash.rs`), ticking into the file: the
+//! stand-in for an app that is ended while an extractor works.
 
 use std::path::{Path, PathBuf};
 
@@ -42,6 +46,8 @@ fn maps(levels: &Path, version: &str) -> Vec<(String, &'static str, Option<Strin
     let mut out: Vec<_> = have
         .iter()
         .map(|id| match entries.get(id).and_then(|e| e["extractor_version"].as_str()) {
+            // As the kit sees it: files without a record are an old extract.
+            None if levels.join("fakegame").join(format!("{id}.glb")).is_file() => (id.clone(), "current", None),
             None => (id.clone(), "new", None),
             Some(v) if v == version => (id.clone(), "current", Some(v.to_string())),
             Some(v) => (id.clone(), "outdated", Some(v.to_string())),
@@ -158,6 +164,24 @@ fn check_new(id: &str, version: &str, levels: &Path, auto: bool) -> Value {
     doc
 }
 
+fn tick(file: &Path, tenths: u32) {
+    for n in 1..=tenths {
+        std::fs::write(file, format!("{} {n}", std::process::id())).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
+/// Windows' background mode, as the extractors released before 2026-12-21 ask for it.
+#[allow(unsafe_code)]
+fn background() {
+    #[cfg(windows)]
+    // SAFETY: a plain call on this program itself.
+    unsafe {
+        use windows_sys::Win32::System::Threading::{GetCurrentProcess, SetPriorityClass, PROCESS_MODE_BACKGROUND_BEGIN};
+        assert_ne!(SetPriorityClass(GetCurrentProcess(), PROCESS_MODE_BACKGROUND_BEGIN), 0);
+    }
+}
+
 fn main() {
     let exe = std::env::current_exe().unwrap();
     let id = exe.file_stem().unwrap().to_string_lossy().to_string();
@@ -180,8 +204,28 @@ fn main() {
             }
         }
         ["sleep", secs] => std::thread::sleep(std::time::Duration::from_secs(secs.parse().unwrap_or(5))),
+        ["tick", file] => tick(Path::new(file), 600),
+        ["tick", file, "background"] => {
+            background();
+            tick(Path::new(file), 600)
+        }
+        ["leash", file] => {
+            let mut c = std::process::Command::new(&exe);
+            c.args(["tick", file]);
+            let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+            let _ = rt.block_on(heat3d_extractors::leash::run(c, true, std::time::Duration::from_secs(90), 1024, || false));
+        }
         ["check-new", rest @ ..] if kit => {
-            let doc = check_new(&id, &version, levels, rest.contains(&"--auto-extract"));
+            let auto = rest.contains(&"--auto-extract");
+            let slow = levels.join(if auto { ".fake-slow-extract.txt" } else { ".fake-slow.txt" });
+            if let Some(n) = std::fs::read_to_string(slow).ok().and_then(|t| t.trim().parse().ok()) {
+                if let Some((m, ..)) = maps(levels, &version).into_iter().find(|m| auto && m.1 == "new") {
+                    std::fs::create_dir_all(levels.join("fakegame")).unwrap();
+                    std::fs::write(levels.join("fakegame").join(format!("{m}.glb")), b"half").unwrap();
+                }
+                tick(&levels.join(".fake-ticks"), n);
+            }
+            let doc = check_new(&id, &version, levels, auto);
             if rest.contains(&"--json") {
                 println!("{doc}");
             }

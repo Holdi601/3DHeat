@@ -23,5 +23,9 @@
   "content.never": "No look yet. It looks every {hours} hours, while your games are closed.",
   "content.skipped.running": "{name}: not looked at, the game was running. It tries again soon.",
   "content.skipped.updating": "{name}: not looked at, the game was updating. It tries again soon.",
+  "content.working.checking": "Looking for new things in the background: {name}",
+  "content.working.extracting": "Adding new things in the background: {name}",
+  "content.paused.playing": "The regular look waits until nothing plays.",
+  "content.paused.session": "The regular look waits until you are alone in the session.",
   "content.badge": "{count} new"
 }

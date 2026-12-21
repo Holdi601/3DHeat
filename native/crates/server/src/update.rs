@@ -70,6 +70,9 @@ fn now() -> u64 {
 }
 
 fn cache_file() -> Option<PathBuf> {
+    if let Some(d) = std::env::var_os("HEAT3D_DATA_DIR") {
+        return Some(PathBuf::from(d).join("update-check-3DHeat.json"));
+    }
     let base = std::env::var_os("LOCALAPPDATA")
         .map(|d| PathBuf::from(d).join("3DHeat"))
         .or_else(|| std::env::var_os("XDG_CACHE_HOME").map(|d| PathBuf::from(d).join("3dheat")))

@@ -15,6 +15,15 @@
   animation: pop-in var(--motion-base) var(--motion-ease);
 }
 
+.cw-working {
+  width: auto;
+  max-width: min(380px, calc(100% - 32px));
+  padding: 6px var(--sp-3);
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+  pointer-events: none;
+}
+
 .cw-head {
   display: flex;
   align-items: center;

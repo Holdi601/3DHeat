@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asking, isContentState, itemWord, noticeButton, noticesOf, noticeText, noticeWarning, pollMs, skippedLines, type ContentState, type Notice } from './content';
+import { asking, isContentState, itemWord, noticeButton, noticesOf, noticeText, noticeWarning, pausedLine, pollMs, skippedLines, workingLine, type ContentState, type Notice } from './content';
 
 const n = (p: Partial<Notice>): Notice => ({
   key: 'heat3d-x:g:maps',
@@ -54,6 +54,16 @@ describe('new content notices', () => {
     expect(asking(noticesOf(s, 'heat3d-x'))).toHaveLength(1);
     expect(isContentState(s)).toBe(true);
     expect(isContentState({ format: 'other', notices: [] })).toBe(false);
+  });
+
+  it('say what works in the background, and what the look waits for', () => {
+    const tool = { id: 'heat3d-x', name: 'Fake', source: 'index' as const, verb: 'check-new' as const, checkedAt: 1, skipped: null, error: null, checking: true, extracting: false, everyHours: 6 };
+    expect(workingLine(state({ tools: [tool] }))).toBe('Looking for new things in the background: Fake');
+    expect(workingLine(state({ tools: [{ ...tool, extracting: true }] }))).toBe('Adding new things in the background: Fake');
+    expect(workingLine(state({ tools: [{ ...tool, checking: false }] }))).toBeNull();
+    expect(pausedLine(state({ paused: 'playing' }))).toBe('The regular look waits until nothing plays.');
+    expect(pausedLine(state({ paused: 'session' }))).toBe('The regular look waits until you are alone in the session.');
+    expect(pausedLine(state({ paused: null }))).toBeNull();
   });
 
   it('follow a running look closely, else every 20 seconds', () => {

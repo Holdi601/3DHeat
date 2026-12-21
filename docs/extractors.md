@@ -44,21 +44,25 @@ Behind it the manager runs the extractor's `status --json` (it only reads, excep
 
 The look stays out of your way:
 
-- Each extractor runs at low priority (Windows: below normal; Linux: `nice -n 10`) and never opens a window.
+- Each extractor runs at low priority (Windows: idle; Linux: `nice -n 10`) and never opens a window. One runs at a time, also with several 3DHeat apps open over the same levels folder (`<levels>/.heat3d-status/look.lock`), and it ends when 3DHeat ends, also after a crash.
+- While a match or a lap plays, or others are in your session, no look starts, and one under way is held still until that is over. A look you asked for yourself (**Look for new things now**) goes on.
+- While it works, a line over the 3D view and in the Extractors section names the extractor.
+- A map that 3DHeat was closed in the middle of is extracted again at the next look (`<levels>/.heat3d-status/<id>.adding` names what was under way).
 - Before an extractor is even started, each of its games is looked at: a program running from the game's folder (the folder the extractor's own check found), one of the game's programs its plugin names, or an update under way (Steam's app manifest, or a file at the top of the game folder written in the last 10 minutes). Such a game is left out; if all of an extractor's games are, the extractor is not started and 3DHeat looks again in half an hour. Only which programs run is read, nothing of them.
 - An extractor that is open, installing or extracting is not asked.
 
-How each extractor is asked: one that answers `check-new` (its `--help` names it, tools of the extractor kit) is run as `check-new --json`, with `--auto-extract` while the setting is on, and `--game KEY` per game when some of its games are left out; the result is its status file `<levels>/.heat3d-status/<id>.json` (below). An older one is asked `status --json` and nothing is extracted by itself. A plugin's manifest (`plugin.json` beside the program) may set the interval (`newContent.everyHours`), name the game's programs (`detect.processes`), or mark the program `legacy` (its work done by the plugin's main program: then it is not asked). A manifest whose main program has a `checkNew` verb (or `newContent.verb: "checkNew"`) is asked `check-new` without its `--help` first, with the manifest's own arguments; a `status` verb is the fallback when `--help` names neither. Where the program's own `--check --json` names no game folder, the manifest's `detect` (Steam folders, paths) finds the game, so it is still left alone while it runs or updates. After any extract the extractor is looked at again, so the notices follow.
+How each extractor is asked: one that answers `check-new` (its `--help` names it, tools of the extractor kit) is run as `check-new --json`, once more with `--auto-extract` if that found something new and the setting is on, and `--game KEY` per game when some of its games are left out; the result is its status file `<levels>/.heat3d-status/<id>.json` (below). An older one is asked `status --json` and nothing is extracted by itself. A plugin's manifest (`plugin.json` beside the program) may set the interval (`newContent.everyHours`), name the game's programs (`detect.processes`), or mark the program `legacy` (its work done by the plugin's main program: then it is not asked). A manifest whose main program has a `checkNew` verb (or `newContent.verb: "checkNew"`) is asked `check-new` without its `--help` first, with the manifest's own arguments; a `status` verb is the fallback when `--help` names neither. Where the program's own `--check --json` names no game folder, the manifest's `detect` (Steam folders, paths) finds the game, so it is still left alone while it runs or updates. After any extract the extractor is looked at again, so the notices follow.
 
-What it keeps, in `extractors/content.json` of the app data folder: when each extractor was asked, how, and which notices you put away. Two 3DHeat windows (the app and the Library) share it, and only one of them looks at a time (`extractors/content-watch.lock`). Nothing of it goes into a session file or anywhere else.
+What it keeps, in `extractors/content.json` of the app data folder: when each extractor was asked, how, and which notices you put away. Two 3DHeat windows (the app and the Library) share it, and only one of them looks at a time (`extractors/content-watch.lock`). An app started with `HEAT3D_NO_CONTENT_WATCH=1` or hidden for a test (`HEAT3D_HIDDEN_WINDOW=1`) never looks by itself, and `HEAT3D_DATA_DIR` gives an app a data folder of its own, extractors included. Nothing of it goes into a session file or anywhere else.
 
 For other parts of the app, and plugins, the manager serves (the owner only, as below):
 
 | | |
 |---|---|
-| `GET /__heat3d/extractors/content` | `{"format": "3dheat-content-state", autoExtractNew, everyHours, checking, lastRound, nextRound, tools: [{id, name, source: "plugin"\|"index", verb: "check-new"\|"status"\|null, checkedAt, skipped: "running"\|"updating"\|"busy"\|"notFound"\|"nothing"\|null, error, checking, extracting, everyHours, content: {tool, toolVersion, at, games: [{game, label, found, build, buildChanged, skipped, newMaps, replaceMaps, newContent, replaceContent, newItems: {kind: [ids]}, newItemCount, autoExtracted, failed}]}}], notices: [...]}`; times in seconds since 1970 |
+| `GET /__heat3d/extractors/content` | `{"format": "3dheat-content-state", autoExtractNew, everyHours, checking, paused: "playing"\|"session"\|null, lastRound, nextRound, tools: [{id, name, source: "plugin"\|"index", verb: "check-new"\|"status"\|null, checkedAt, skipped: "running"\|"updating"\|"busy"\|"notFound"\|"nothing"\|null, error, checking, extracting, everyHours, content: {tool, toolVersion, at, games: [{game, label, found, build, buildChanged, skipped, newMaps, replaceMaps, newContent, replaceContent, newItems: {kind: [ids]}, newItemCount, autoExtracted, failed}]}}], notices: [...]}`; times in seconds since 1970 |
 | a notice | `{key, tool, game, label, kind: "maps"\|"content"\|"items"\|"replace"\|"added", count, ids, itemKinds, replaces, action, sig}`; `action` (or `null` for one that only tells) is the body for `POST /__heat3d/extractors/extract/<tool>` |
 | `POST .../content/check[?id=<id>]` | looks now (every extractor, or one); 202, 409 while a look runs |
+| `POST .../content/quiet[?why=playing\|session]` | the regular look keeps still (said again within 90 s, or it is over), or, without `why`, goes on |
 | `POST .../content/dismiss?key=<key>&sig=<sig>` | puts a notice away until its set changes |
 | `POST .../content/settings?autoExtractNew=0\|1` | the setting (`POST .../settings?autoExtractNew=` takes it too) |
 
@@ -186,6 +190,8 @@ scheduled task runs to look for new content without anyone watching:
 - `--auto-extract` extracts only what adds files: maps and content that are new and were never
   extracted. Anything that would replace files (changed, outdated) is listed in `replace_maps` /
   `replace_content` and waits for you.
+- What the install holds by item (vehicles, weapons) is kept in `<levels>/.heat3d-status/<id>.items.json` and read
+  again only when the game's build, its files or the tool changed: that is most of a look that finds nothing new.
 - It writes its answer to `<levels>/.heat3d-status/<id>.json` (whole or not at all; the entries of games
   not checked this time stay), and prints it with `--json`:
 

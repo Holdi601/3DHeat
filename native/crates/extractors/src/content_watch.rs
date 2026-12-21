@@ -9,7 +9,7 @@
 //! - `check-new --json [--auto-extract] [--game KEY]`, the kit's unattended
 //!   check (tools/extractor-kit), with `--auto-extract` while the setting
 //!   "Extract new content automatically" is on (`Settings::auto_extract_new`,
-//!   on by default). It only adds: what would replace files is listed in
+//!   on by default) and a plain look found something new. It only adds: what would replace files is listed in
 //!   `replace_maps` / `replace_content` and waits for the user's click. The
 //!   result is the tool's status file, `<levels>/.heat3d-status/<id>.json`.
 //! - a tool from before that verb (its `--help` does not name it): `status --json`,
@@ -38,19 +38,27 @@
 //! and which notices the user put away (one per set: a new set shows again). Two
 //! 3DHeat windows share it, and a lock file lets only one of them check at a time.
 //!
-//! Served by `route` as `GET /content`, `POST /content/check[?id=]`,
+//! One look at a time: a round holds a lock in the manager's folder and one in the levels
+//! folder, so a second window, or an app with a data folder of its own, waits. A program
+//! started here is on a leash (`leash.rs`): idle priority, and it ends with the app. While
+//! the page plays a match or shares a session (`POST /content/quiet`, said again every
+//! half minute) no round begins, and one under way is held still, not ended. An app
+//! started hidden for a test never looks by itself (`automatic`).
+//!
+//! Served by `route` as `GET /content`, `POST /content/quiet[?why=playing|session]`, `POST /content/check[?id=]`,
 //! `POST /content/dismiss?key=&sig=`, `POST /content/settings?autoExtractNew=0|1`.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
+use crate::cut_off;
 use crate::manager::{Check, Manager};
 use crate::maps::Status;
 
@@ -70,6 +78,25 @@ const MAX_HELP_OUT: usize = 64 << 10;
 /// How long `check-new` may take: a plain look, and one that extracts what is new.
 const LOOK_TIMEOUT: Duration = Duration::from_secs(20 * 60);
 const EXTRACT_TIMEOUT: Duration = Duration::from_secs(6 * 3600);
+/// How long a page's "keep still" holds without being said again (the page closed, or stopped).
+const QUIET_FOR: Duration = Duration::from_secs(90);
+
+/// Why the look keeps still: what the page is doing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Quiet {
+    /// A match (or a lap) plays.
+    Playing,
+    /// Others are in the session.
+    Session,
+}
+
+/// Whether this app looks by itself: not one started hidden for a test (`HEAT3D_HIDDEN_WINDOW`), nor with
+/// `HEAT3D_NO_CONTENT_WATCH` set.
+pub fn automatic(env: impl Fn(&str) -> Option<std::ffi::OsString>) -> bool {
+    let set = |k: &str| env(k).is_some_and(|v| !v.is_empty() && v != "0");
+    !set("HEAT3D_HIDDEN_WINDOW") && !set("HEAT3D_NO_CONTENT_WATCH")
+}
 
 fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
@@ -602,6 +629,8 @@ struct WatchInner {
     round: bool,
     /// Looks asked for after an extract, not begun yet (the state says "looking" meanwhile).
     pending: usize,
+    /// The round under way keeps still while the page asks for it (the regular one; not one the user started).
+    yields: bool,
 }
 
 /// The watch's state, one per manager.
@@ -613,6 +642,7 @@ pub struct Watch {
     pub schedule: Schedule,
     inner: Mutex<WatchInner>,
     wake: tokio::sync::Notify,
+    quiet: Mutex<Option<(Quiet, Instant)>>,
 }
 
 impl Watch {
@@ -635,7 +665,25 @@ impl Watch {
             schedule,
             inner: Mutex::new(WatchInner { saved, ..Default::default() }),
             wake: tokio::sync::Notify::new(),
+            quiet: Mutex::new(None),
         }
+    }
+
+    /// The page plays a match or shares a session (said again while it does), or no longer does (`None`).
+    pub fn keep_still(&self, why: Option<Quiet>) {
+        *self.quiet.lock().unwrap() = why.map(|w| (w, Instant::now()));
+        if why.is_none() {
+            self.wake.notify_one();
+        }
+    }
+
+    /// Why the look has to keep still now.
+    pub fn quiet(&self) -> Option<Quiet> {
+        self.quiet_at(Instant::now())
+    }
+
+    fn quiet_at(&self, now: Instant) -> Option<Quiet> {
+        self.quiet.lock().unwrap().filter(|(_, at)| now.saturating_duration_since(*at) < QUIET_FOR).map(|(w, _)| w)
     }
 
     /// Something changed what is installed: the regular check looks again now (a new tool is due).
@@ -712,17 +760,14 @@ fn read_status_file(m: &Manager, id: &str) -> Option<Result<ToolContent, String>
     Some(std::fs::read(&p).map_err(|e| e.to_string()).and_then(|b| parse_status_file(&b, id)))
 }
 
-async fn output(c: std::process::Command, timeout: Duration, limit: usize) -> Result<(bool, Vec<u8>), String> {
-    let mut c = tokio::process::Command::from(c);
-    c.env("HEAT3D_NO_UPDATE", "1").stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).kill_on_drop(true);
-    match tokio::time::timeout(timeout, c.output()).await {
-        Err(_) => Err("it took too long".into()),
-        Ok(Err(e)) => Err(format!("could not start it: {e}")),
-        Ok(Ok(o)) => Ok((o.status.success(), o.stdout[..o.stdout.len().min(limit)].to_vec())),
-    }
+/// Runs a program of the look; `yields`: held still while the page plays or shares.
+async fn output(m: &Manager, mut c: std::process::Command, timeout: Duration, limit: usize, yields: bool) -> Result<(bool, Vec<u8>), String> {
+    c.env("HEAT3D_NO_UPDATE", "1");
+    let said = crate::leash::run(c, true, timeout, limit, || yields && m.watch.quiet().is_some()).await?;
+    Ok((said.status.success(), said.stdout))
 }
 
-async fn verb_of(m: &Manager, t: &Tool) -> Option<Verb> {
+async fn verb_of(m: &Manager, t: &Tool, yields: bool) -> Option<Verb> {
     let key = (t.id.clone(), t.version.clone());
     if let Some(v) = m.watch.inner.lock().unwrap().verbs.get(&key) {
         return *v;
@@ -735,7 +780,7 @@ async fn verb_of(m: &Manager, t: &Tool) -> Option<Verb> {
     let verb = match m.command_as(&t.id, true) {
         Ok((_, mut c)) => {
             c.arg("--help");
-            match output(c, Duration::from_secs(60), MAX_HELP_OUT).await {
+            match output(m, c, Duration::from_secs(60), MAX_HELP_OUT, yields).await {
                 Ok((_, out)) => verb_from_help(&out).or(status.then_some(Verb::Status)),
                 Err(_) => return None, // not kept: asked again next time
             }
@@ -746,8 +791,59 @@ async fn verb_of(m: &Manager, t: &Tool) -> Option<Verb> {
     verb
 }
 
-/// Asks one tool. `auto`: with `--auto-extract` (the setting, for a check-new tool).
-async fn ask_tool(m: &Arc<Manager>, t: &Tool, auto: bool) -> ToolRun {
+/// The tool's `check-new` for `games` (`None`: all of them at once), then its status file.
+async fn check_new(m: &Arc<Manager>, t: &Tool, games: &[Option<String>], auto: bool, yields: bool) -> Result<ToolContent, String> {
+    for game in games {
+        let (_, mut c) = m.command_as(&t.id, true).map_err(|e| e.to_string())?;
+        match t.plugin.as_ref().and_then(|p| p.check_new.as_deref()) {
+            Some(args) => {
+                let levels = m.levels();
+                let levels = levels.to_string_lossy();
+                c.args(heat3d_plugins::fill(args, None, None, &[], Some(&levels), None).into_iter().filter(|a| !a.is_empty()));
+            }
+            None => {
+                c.args(["check-new", "--json"]);
+            }
+        }
+        if auto {
+            c.arg("--auto-extract");
+        }
+        if let Some(g) = game {
+            c.args(["--game", g]);
+        }
+        let (ok, _) = output(m, c, if auto { EXTRACT_TIMEOUT } else { LOOK_TIMEOUT }, 16 << 20, yields).await.map_err(|e| format!("the check: {e}"))?;
+        if !ok {
+            return Err("the check ended with an error".into());
+        }
+    }
+    read_status_file(m, &t.id).unwrap_or_else(|| Err("the check wrote no status file".into()))
+}
+
+/// Extracts what the look just found new, and first again what an ended app left half done.
+async fn add_new(m: &Arc<Manager>, t: &Tool, games: &[Option<String>], levels: &Path, yields: bool) -> Result<(), String> {
+    let Some(Ok(found)) = read_status_file(m, &t.id) else { return Ok(()) };
+    for (game, ids) in cut_off::half_done(levels, &t.id, &found) {
+        if !games.iter().any(|g| g.as_ref().is_none_or(|g| *g == game)) {
+            return Ok(()); // its game runs now: the note stays for the next look
+        }
+        let (_, mut c) = m.command_as(&t.id, true).map_err(|e| e.to_string())?;
+        c.arg("extract").args(&ids).args(["--game", &game]);
+        let (ok, _) = output(m, c, EXTRACT_TIMEOUT, 16 << 20, yields).await.map_err(|e| format!("extracting again: {e}"))?;
+        if !ok {
+            return Err("extracting again what was cut off ended with an error".into());
+        }
+    }
+    let new = cut_off::new_ids(&found);
+    if !new.is_empty() {
+        cut_off::begin(levels, &t.id, &new).map_err(|e| format!("the levels folder: {e}"))?;
+        check_new(m, t, games, true, yields).await?;
+    }
+    cut_off::done(levels, &t.id);
+    Ok(())
+}
+
+/// Asks one tool. `auto`: with `--auto-extract` (the setting, for a check-new tool); `yields`: the regular look.
+async fn ask_tool(m: &Arc<Manager>, t: &Tool, auto: bool, yields: bool) -> ToolRun {
     let mut run = ToolRun { at: now(), ..Default::default() };
     let skip = |mut r: ToolRun, why: &str| {
         r.skipped = Some(why.into());
@@ -759,9 +855,9 @@ async fn ask_tool(m: &Arc<Manager>, t: &Tool, auto: bool) -> ToolRun {
     if m.running(&t.id) || m.busy(&t.id) || m.inner.lock().unwrap().extracts.get(&t.id).is_some_and(|x| x.running) {
         return skip(run, "busy");
     }
-    run.verb = verb_of(m, t).await;
+    run.verb = verb_of(m, t, yields).await;
     let Some(verb) = run.verb else { return skip(run, "nothing") };
-    let check = m.check_and_keep(&t.id).await;
+    let check = m.check_and_keep_as(&t.id, true).await;
     if let Some(e) = check.error {
         run.error = Some(e);
         return run;
@@ -795,37 +891,12 @@ async fn ask_tool(m: &Arc<Manager>, t: &Tool, auto: bool) -> ToolRun {
     match verb {
         Verb::CheckNew => {
             // Every game at once, or each free one by itself (the tool keeps the others in its file).
-            let runs: Vec<Option<&String>> = if free.len() == busy.len() { vec![None] } else { free.into_iter().map(Some).collect() };
-            for game in runs {
-                let Ok((_, mut c)) = m.command_as(&t.id, true) else { break };
-                match t.plugin.as_ref().and_then(|p| p.check_new.as_deref()) {
-                    Some(args) => {
-                        let levels = m.levels();
-                        let levels = levels.to_string_lossy();
-                        c.args(heat3d_plugins::fill(args, None, None, &[], Some(&levels), None).into_iter().filter(|a| !a.is_empty()));
-                    }
-                    None => {
-                        c.args(["check-new", "--json"]);
-                    }
-                }
-                if auto {
-                    c.arg("--auto-extract");
-                }
-                if let Some(g) = game {
-                    c.args(["--game", g]);
-                }
-                match output(c, if auto { EXTRACT_TIMEOUT } else { LOOK_TIMEOUT }, 16 << 20).await {
-                    Ok((true, _)) => {}
-                    Ok((false, _)) => run.error = Some("the check ended with an error".into()),
-                    Err(e) => run.error = Some(format!("the check: {e}")),
-                }
-            }
-            if run.error.is_none() {
-                if let Some(Err(e)) = read_status_file(m, &t.id) {
-                    run.error = Some(e);
-                } else if read_status_file(m, &t.id).is_none() {
-                    run.error = Some("the check wrote no status file".into());
-                }
+            let games: Vec<Option<String>> = if free.len() == busy.len() { vec![None] } else { free.into_iter().cloned().map(Some).collect() };
+            let levels = m.levels();
+            // A plain look first; it extracts only where that found something new (`cut_off.rs` notes what).
+            run.error = check_new(m, t, &games, false, yields).await.err();
+            if run.error.is_none() && auto {
+                run.error = add_new(m, t, &games, &levels, yields).await.err();
             }
             // The map status the panel keeps (if it took one) follows what was found and extracted.
             if m.inner.lock().unwrap().status.contains_key(&t.id) {
@@ -846,14 +917,20 @@ async fn ask_tool(m: &Arc<Manager>, t: &Tool, auto: bool) -> ToolRun {
     run
 }
 
-/// Holds the lock file while it lives: one window checks at a time.
-struct RoundLock(#[allow(dead_code)] std::fs::File);
+/// Holds the lock files while it lives: one look at a time, for this data folder and for the levels folder.
+struct RoundLock(#[allow(dead_code)] Vec<std::fs::File>);
+
+fn round_lock(m: &Manager) -> Option<RoundLock> {
+    let mut held = try_lock(&m.watch.lock)?;
+    held.0.append(&mut try_lock(&m.levels().join(STATUS_DIR).join("look.lock"))?.0);
+    Some(held)
+}
 
 fn try_lock(path: &Path) -> Option<RoundLock> {
     let _ = std::fs::create_dir_all(path.parent()?);
     let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(path).ok()?;
     f.try_lock().ok()?;
-    Some(RoundLock(f))
+    Some(RoundLock(vec![f]))
 }
 
 /// Takes the round for the caller (false while one runs).
@@ -863,8 +940,11 @@ fn claim(m: &Manager) -> bool {
 }
 
 /// One round over `only` (or every due tool), once `claim`ed. `auto`: as the setting says (`None`) or as given.
-async fn round(m: &Arc<Manager>, only: Option<Vec<String>>, auto: Option<bool>) {
-    let lock = try_lock(&m.watch.lock);
+/// `yields`: the regular look, which keeps still while the page plays or shares; one the user or an extract
+/// asked for goes on.
+async fn round(m: &Arc<Manager>, only: Option<Vec<String>>, auto: Option<bool>, yields: bool) {
+    let lock = round_lock(m);
+    m.watch.inner.lock().unwrap().yields = yields;
     if lock.is_some() {
         m.watch.reload();
         let auto = auto.unwrap_or_else(|| m.settings().auto_extract_new);
@@ -881,7 +961,10 @@ async fn round(m: &Arc<Manager>, only: Option<Vec<String>>, auto: Option<bool>) 
             if !due {
                 continue;
             }
-            let run = ask_tool(m, &t, auto).await;
+            if yields && m.watch.quiet().is_some() {
+                break; // the rest stay due
+            }
+            let run = ask_tool(m, &t, auto, yields).await;
             {
                 let mut inner = m.watch.inner.lock().unwrap();
                 let fallback = run.fallback.clone().or_else(|| inner.saved.tools.get(&t.id).and_then(|r| r.fallback.clone()).filter(|_| run.verb == Some(Verb::Status)));
@@ -901,7 +984,7 @@ async fn round(m: &Arc<Manager>, only: Option<Vec<String>>, auto: Option<bool>) 
 
 /// Starts the regular check (once per manager; later calls do nothing).
 pub fn start(m: &Arc<Manager>) {
-    if m.watch.started.swap(true, Ordering::SeqCst) {
+    if !automatic(|k| std::env::var_os(k)) || m.watch.started.swap(true, Ordering::SeqCst) {
         return;
     }
     let m = m.clone();
@@ -919,11 +1002,14 @@ pub fn start(m: &Arc<Manager>) {
                     .collect()
             };
             let n = now();
-            if lasts.iter().any(|(l, e)| s.due(m.watch.since, n, *l, *e)) && claim(&m) {
-                round(&m, None, None).await;
+            let quiet = m.watch.quiet().is_some();
+            if !quiet && lasts.iter().any(|(l, e)| s.due(m.watch.since, n, *l, *e)) && claim(&m) {
+                round(&m, None, None, true).await;
+                // Another window looks, or the page plays again: not asked in a loop.
+                tokio::time::sleep(Duration::from_secs(1)).await;
                 continue;
             }
-            let wait = s.sleep_for(m.watch.since, n, &lasts);
+            let wait = if quiet { 30 } else { s.sleep_for(m.watch.since, n, &lasts) };
             tokio::select! {
                 _ = tokio::time::sleep(Duration::from_secs(wait)) => {}
                 _ = m.watch.wake.notified() => {}
@@ -940,8 +1026,23 @@ pub fn check_now(m: &Arc<Manager>, only: Option<Vec<String>>) -> bool {
     let m = m.clone();
     tokio::spawn(async move {
         let only = Some(only.unwrap_or_else(|| tools(&m).into_iter().map(|t| t.id).collect()));
-        round(&m, only, None).await;
+        round(&m, only, None, false).await;
     });
+    true
+}
+
+/// The page plays a match or shares a session (`POST /content/quiet`), or no longer does.
+pub fn keep_still(m: &Manager, why: Option<Quiet>) {
+    m.watch.keep_still(why);
+}
+
+/// The regular look at `id` now, whenever it is due (the tests; the schedule has its own); false while a round runs.
+#[doc(hidden)]
+pub async fn look_as_scheduled(m: &Arc<Manager>, id: &str) -> bool {
+    if !claim(m) {
+        return false;
+    }
+    round(m, Some(vec![id.to_string()]), None, true).await;
     true
 }
 
@@ -961,7 +1062,7 @@ pub fn after_extract(m: &Arc<Manager>, id: &str) {
         // A round under way first finishes.
         for _ in 0..3600 {
             if claim(&m) {
-                round(&m, Some(vec![id]), Some(false)).await;
+                round(&m, Some(vec![id]), Some(false), false).await;
                 return;
             }
             tokio::time::sleep(Duration::from_secs(1)).await;
@@ -998,10 +1099,11 @@ pub fn set_auto_extract(m: &Manager, on: bool) -> Result<(), String> {
 pub fn state(m: &Manager) -> Value {
     let s = m.watch.schedule;
     let inner_tools = tools(m);
-    let (saved, checking, round) = {
+    let (saved, checking, round, yields) = {
         let i = m.watch.inner.lock().unwrap();
-        (i.saved.clone(), i.checking.clone(), i.round || i.pending > 0)
+        (i.saved.clone(), i.checking.clone(), i.round || i.pending > 0, i.round && i.yields)
     };
+    let quiet = m.watch.quiet();
     let mut all = vec![];
     let mut next: Option<u64> = None;
     let list: Vec<Value> = inner_tools
@@ -1044,6 +1146,8 @@ pub fn state(m: &Manager) -> Value {
         "autoExtractNew": m.settings().auto_extract_new,
         "everyHours": s.every / HOUR,
         "checking": round || !checking.is_empty(),
+        // Held still: what the page is doing (`Quiet`), while a round under way waits for it.
+        "paused": if yields { quiet } else { None },
         "lastRound": saved.last_round,
         "nextRound": next,
         "tools": list,
@@ -1091,6 +1195,26 @@ mod tests {
         assert_eq!(s.sleep_for(start, start + 100, &[(mine, 6 * H)]), 600);
         assert_eq!(s.sleep_for(start, start + 100 + 6 * H, &[(mine, 6 * H)]), 30);
         assert_eq!(s.sleep_for(start, start, &[]), 600);
+    }
+
+    #[test]
+    fn an_app_started_hidden_for_a_test_never_looks_by_itself() {
+        let env = |set: &'static [(&str, &str)]| move |k: &str| set.iter().find(|(n, _)| *n == k).map(|(_, v)| std::ffi::OsString::from(v));
+        assert!(automatic(env(&[])));
+        assert!(automatic(env(&[("HEAT3D_HIDDEN_WINDOW", "0")])));
+        assert!(!automatic(env(&[("HEAT3D_HIDDEN_WINDOW", "1")])));
+        assert!(!automatic(env(&[("HEAT3D_NO_CONTENT_WATCH", "1")])));
+    }
+
+    #[test]
+    fn keeping_still_ends_when_the_page_stops_asking_for_it() {
+        let w = Watch::load(Path::new("no-such-folder"));
+        assert_eq!(w.quiet(), None);
+        w.keep_still(Some(Quiet::Playing));
+        assert_eq!(w.quiet(), Some(Quiet::Playing));
+        assert_eq!(w.quiet_at(Instant::now() + QUIET_FOR + Duration::from_secs(1)), None, "a page that is gone holds nothing up");
+        w.keep_still(None);
+        assert_eq!(w.quiet(), None);
     }
 
     #[test]

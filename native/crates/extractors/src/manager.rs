@@ -62,9 +62,13 @@ pub struct Config {
     pub status_timeout: Duration,
 }
 
-/// `<data>` of this user: `%LOCALAPPDATA%\3DHeat`, on macOS `~/Library/Application Support/3DHeat`,
+/// `<data>` of this user: `HEAT3D_DATA_DIR` where set, else `%LOCALAPPDATA%\3DHeat`, on macOS `~/Library/Application Support/3DHeat`,
 /// else `${XDG_DATA_HOME:-~/.local/share}/3dheat`.
 pub fn default_data_dir() -> Option<PathBuf> {
+    // A folder named for this app alone (a test's), as for the rest of its data (`heat3d_library::data_dir`).
+    if let Some(d) = std::env::var_os("HEAT3D_DATA_DIR").filter(|v| !v.is_empty()) {
+        return Some(PathBuf::from(d));
+    }
     if cfg!(windows) {
         std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()).map(|d| PathBuf::from(d).join("3DHeat"))
     } else if cfg!(target_os = "macos") {
@@ -731,19 +735,21 @@ impl Manager {
 
     /// Asks the extractor what it needs (`--check --json`): the game found, files from the user's install, room.
     pub async fn check(&self, id: &str) -> Check {
+        self.check_as(id, false).await
+    }
+
+    async fn check_as(&self, id: &str, low: bool) -> Check {
         let fail = |e: String| Check { version: None, levels: None, checks: vec![], error: Some(e) };
-        let (_, c) = match self.command(id) {
+        let (_, mut c) = match self.command_as(id, low) {
             Ok(c) => c,
             Err(err) => return fail(err),
         };
-        let mut c = tokio::process::Command::from(c);
-        c.args(["--check", "--json"]).env("HEAT3D_NO_UPDATE", "1").stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
-        let out = match tokio::time::timeout(self.cfg.check_timeout, c.output()).await {
-            Err(_) => return fail("the check took too long".into()),
-            Ok(Err(err)) => return fail(format!("could not start it: {err}")),
-            Ok(Ok(o)) => o,
+        c.args(["--check", "--json"]).env("HEAT3D_NO_UPDATE", "1");
+        let out = match crate::leash::run(c, low, self.cfg.check_timeout, MAX_CHECK_OUT, || false).await {
+            Err(err) => return fail(format!("the check: {err}")),
+            Ok(o) => o,
         };
-        let mut c = parse_check(&out.stdout[..out.stdout.len().min(MAX_CHECK_OUT)]);
+        let mut c = parse_check(&out.stdout);
         if c.error.is_some() && !out.status.success() {
             c.error = Some(format!("the check ended with {}", out.status));
         }
@@ -752,7 +758,11 @@ impl Manager {
 
     /// Runs the check and keeps its answer for the panel.
     pub async fn check_and_keep(&self, id: &str) -> Check {
-        let c = self.check(id).await;
+        self.check_and_keep_as(id, false).await
+    }
+
+    pub(crate) async fn check_and_keep_as(&self, id: &str, low: bool) -> Check {
+        let c = self.check_as(id, low).await;
         self.inner.lock().unwrap().checks.insert(id.into(), c.clone());
         c
     }

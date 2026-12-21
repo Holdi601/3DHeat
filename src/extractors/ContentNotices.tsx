@@ -20,11 +20,13 @@ import {
   noticesOf,
   noticeText,
   noticeWarning,
+  pausedLine,
   pollMs,
   refreshContent,
   setAutoExtract,
   skippedLines,
   useContent,
+  workingLine,
   type Notice,
 } from './content';
 import './content.css';
@@ -122,7 +124,16 @@ export function ContentWatchHost() {
   const [closed, setClosed] = useState<string>('');
   const list = state?.notices ?? [];
   const keyOfSet = list.map((n) => n.sig).join(',');
-  if (!list.length || libraryOpen || closed === keyOfSet) return null;
+  const working = workingLine(state);
+  const hidden = !list.length || closed === keyOfSet;
+  if (libraryOpen || (hidden && !working)) return null;
+  // Nothing to ask, but something works in the background: one line says what.
+  if (hidden)
+    return (
+      <div className="cw-host cw-working" role="status" data-content-working="">
+        {working}
+      </div>
+    );
   return (
     <aside className="cw-host" aria-label={t('content.title')} data-usage-area="content">
       <header className="cw-head">
@@ -132,6 +143,11 @@ export function ContentWatchHost() {
         </button>
       </header>
       <ContentNoticeList list={list} max={3} />
+      {working && (
+        <div className="hint" role="status" data-content-working="">
+          {working}
+        </div>
+      )}
     </aside>
   );
 }
@@ -178,6 +194,7 @@ export function ContentWatchBar() {
   // Nothing installed that could look: nothing to say yet.
   if (!state?.tools.length) return null;
   const skipped = skippedLines(state);
+  const now = workingLine(state) ?? pausedLine(state);
   const when = state.lastRound ? new Date(state.lastRound * 1000).toLocaleString() : null;
   return (
     <section className="cw-bar" aria-label={t('content.title')}>
@@ -198,6 +215,11 @@ export function ContentWatchBar() {
         </button>
       </div>
       <div className="hint">{when ? t('content.last', { when, hours: state.everyHours }) : t('content.never', { hours: state.everyHours })}</div>
+      {now && (
+        <div className="hint" role="status">
+          {now}
+        </div>
+      )}
       {skipped.map((s) => (
         <div key={s} className="hint">
           {s}

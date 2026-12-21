@@ -23,5 +23,9 @@
   "content.never": "Noch nicht gesucht. Es sucht alle {hours} Stunden, während deine Spiele geschlossen sind.",
   "content.skipped.running": "{name}: nicht durchsucht, das Spiel lief gerade. Es versucht es bald noch einmal.",
   "content.skipped.updating": "{name}: nicht durchsucht, das Spiel wurde gerade aktualisiert. Es versucht es bald noch einmal.",
+  "content.working.checking": "Sucht im Hintergrund nach Neuem: {name}",
+  "content.working.extracting": "Fügt im Hintergrund Neues hinzu: {name}",
+  "content.paused.playing": "Die regelmäßige Suche wartet, bis nichts mehr läuft.",
+  "content.paused.session": "Die regelmäßige Suche wartet, bis du allein in der Sitzung bist.",
   "content.badge": "{count} neu"
 }

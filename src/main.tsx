@@ -13,6 +13,7 @@ import { CURVE_PRESETS, evalCurve } from './state/curve';
 import { installColumnDemand } from './data/columnStore';
 import { installGroundFit } from './data/groundFitRun';
 import { installMatchWarm } from './ui/replay/warmMatch';
+import { installQuiet } from './extractors/quiet';
 import './app.css';
 
 // The columns on demand follow the view: read what it uses, evict what it does not (data/columnStore).
@@ -21,6 +22,8 @@ installColumnDemand(useStore);
 installGroundFit(useStore);
 // The Match tab's events and marks, worked out between frames after a load (ui/replay/warmMatch).
 installMatchWarm(useStore);
+// The look for new maps keeps still while a match plays or a session is shared.
+installQuiet();
 
 // The app window's X asks first: the Library over the viewer closes, people or data make it ask (ui/shell/closeAsk).
 if ('__TAURI_INTERNALS__' in window) void import('./ui/shell/closeAsk').then((m) => m.installCloseAsk());
@@ -68,6 +71,7 @@ if (import.meta.env.DEV) {
       'render/record': () => import('./render/record'),
       'data/loader': () => import('./data/loader'),
       'data/columnStore': () => import('./data/columnStore'),
+      'data/native/shared': () => import('./data/native/shared'),
       'render/filterTables': () => import('./render/filterTables'),
       'state/levelLayoutsStore': () => import('./state/levelLayoutsStore'),
       'tactics/movemap/store': () => import('./tactics/movemap/store'),

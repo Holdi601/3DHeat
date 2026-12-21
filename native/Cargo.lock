@@ -2315,6 +2315,7 @@ dependencies = [
  "flate2",
  "fs4",
  "heat3d-plugins",
+ "libc",
  "reqwest",
  "rustls",
  "serde",

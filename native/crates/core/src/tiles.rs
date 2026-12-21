@@ -1757,6 +1757,9 @@ pub fn default_root() -> PathBuf {
     if let Some(p) = std::env::var_os("HEAT3D_TILE_CACHE") {
         return PathBuf::from(p);
     }
+    if let Some(d) = std::env::var_os("HEAT3D_DATA_DIR") {
+        return PathBuf::from(d).join("heat-tiles");
+    }
     let base = std::env::var_os("LOCALAPPDATA")
         .or_else(|| std::env::var_os("XDG_CACHE_HOME"))
         .map(PathBuf::from)
