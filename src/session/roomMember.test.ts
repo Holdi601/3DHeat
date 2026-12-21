@@ -6,12 +6,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const loaded: string[] = [];
+/** Held by a test while a download runs. */
+let gate: Promise<void> = Promise.resolve();
 vi.mock('./assets', async (orig) => {
   const real = (await orig()) as object;
   return {
     ...real,
     inCache: async () => false,
     loadShared: async (it: { manifest: string }) => {
+      await gate;
       loaded.push(it.manifest);
       return 'pack';
     },
@@ -77,5 +80,50 @@ describe('a member and a model pack shared in part', () => {
     await check();
     expect(loaded).toEqual([]);
     expect(useMemberRoom.getState().ask.map((o) => o.manifest)).toEqual(['d'.repeat(64)]);
+  });
+
+  it('what the host shares after the Yes is a question of its own (its items come one after the other)', async () => {
+    const cat = needId('catalog', 'wows');
+    const pack = { id: 'p', need: mp, kind: 'model-pack' as const, name: 'wows', game: 'wows', size: 900, files: 3, manifest: 'f'.repeat(64) };
+    const list = { id: 'c', need: cat, kind: 'catalog' as const, name: 'wows', game: 'wows', size: 10, files: 1, manifest: 'e'.repeat(64) };
+    const needs = [
+      { id: cat, kind: 'catalog' as const, name: 'wows', game: 'wows', size: 10 },
+      { id: mp, kind: 'model-pack' as const, name: 'wows', game: 'wows', size: 900 },
+    ];
+    useRoom.setState({ doc: { level: '', needs, offers: [list] } });
+    await check();
+    expect(useMemberRoom.getState().ask.map((o) => o.kind)).toEqual(['catalog']);
+    await acceptMemberAsk();
+    useRoom.setState({ doc: { level: '', needs, offers: [list, pack] } });
+    await check();
+    expect(useMemberRoom.getState().ask.map((o) => o.kind)).toEqual(['model-pack']);
+    expect(loaded).toEqual(['e'.repeat(64)]);
+  });
+
+  it('a check while the accepted items download asks for none of them again', async () => {
+    const cat = needId('catalog', 'wows');
+    const needs = [
+      { id: cat, kind: 'catalog' as const, name: 'wows', game: 'wows', size: 10 },
+      { id: mp, kind: 'model-pack' as const, name: 'wows', game: 'wows', size: 900 },
+    ];
+    const offers = [
+      { id: 'c', need: cat, kind: 'catalog' as const, name: 'wows', game: 'wows', size: 10, files: 1, manifest: '1'.repeat(64) },
+      { id: 'p', need: mp, kind: 'model-pack' as const, name: 'wows', game: 'wows', size: 900, files: 3, manifest: '2'.repeat(64) },
+    ];
+    useRoom.setState({ doc: { level: '', needs, offers } });
+    await check();
+    expect(useMemberRoom.getState().ask).toHaveLength(2);
+    let open = () => {};
+    gate = new Promise((r) => (open = r));
+    const done = acceptMemberAsk();
+    // A map that loads, or a change of the room, checks again meanwhile.
+    await check();
+    expect(useMemberRoom.getState().ask).toEqual([]);
+    expect(useMemberRoom.getState().status).toMatchObject({ [cat]: 'loading', [mp]: 'loading' });
+    open();
+    await done;
+    await check();
+    expect(loaded).toEqual(['1'.repeat(64), '2'.repeat(64)]);
+    expect(useMemberRoom.getState().status).toMatchObject({ [cat]: 'have', [mp]: 'have' });
   });
 });

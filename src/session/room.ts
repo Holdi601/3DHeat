@@ -399,6 +399,8 @@ const triedLocal = new Set<string>();
 const installed = new Set<string>();
 /** Needs this member took a shared item for: a newer share of the same (a model pack with more models) loads by itself. */
 const acceptedNeeds = new Set<string>();
+/** Offers the member said Yes to and that are still to come (by manifest): on their way, never asked about again. */
+const accepting = new Set<string>();
 
 export function resetMemberRoom(): void {
   hostAdopted.clear();
@@ -406,6 +408,7 @@ export function resetMemberRoom(): void {
   triedLocal.clear();
   installed.clear();
   acceptedNeeds.clear();
+  accepting.clear();
   useMemberRoom.setState({ status: {}, ask: [], declined: new Set(), progress: null, error: null });
   setMyLacks([]);
   setHostModelChoice(null);
@@ -497,6 +500,12 @@ async function checkOnce(): Promise<void> {
   if (doc.level !== followed) triedLocal.delete(doc.level);
   for (const n of doc.needs) {
     const offer = doc.offers.find((o) => o.need === n.id);
+    // Said Yes to and still on its way (the map just loaded runs this check while the rest downloads).
+    if (offer && accepting.has(offer.manifest)) {
+      setStatus(n.id, 'loading');
+      lacks.push(n.id);
+      continue;
+    }
     let have = false;
     let own = false;
     if (n.kind === 'level') have = haveLevel(n);
@@ -561,12 +570,16 @@ async function loadOffer(o: Offer): Promise<boolean> {
 /** The member said Yes: everything asked is fetched, checked and loaded, one after the other. */
 export async function acceptMemberAsk(): Promise<void> {
   const list = useMemberRoom.getState().ask;
+  for (const o of list) accepting.add(o.manifest);
   useMemberRoom.setState({ ask: [], error: null });
   for (const o of list) {
     try {
       await loadOffer(o);
     } catch {
       useMemberRoom.setState({ error: o.name });
+    } finally {
+      // Not come: the check below asks again.
+      accepting.delete(o.manifest);
     }
   }
   void checkMemberRoom();

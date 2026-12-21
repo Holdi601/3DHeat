@@ -91,7 +91,10 @@ const put = (rel, body) => {
   writeFileSync(f, body);
 };
 rmSync(ROOT, { recursive: true, force: true });
-/** Three games, each with a level, a catalogue and a pack: units a, b, c (small) and huge (4 MiB, never used). */
+/**
+ * Three games, each with a level, a catalogue and a pack: units a, b, c (small) and huge (4 MiB, never used).
+ * Each model is its own size: files of the same bytes are one file by hash, and nothing would be fetched for a new one.
+ */
 const GAMES = [
   { game: 'synthsea', domain: 'sea', type: 'destroyer', stand: 'patrol-boat' },
   { game: 'synthair', domain: 'air', type: 'fighter', stand: 'fighter' },
@@ -103,7 +106,7 @@ for (const g of GAMES) {
   const units = {};
   for (const u of ['a', 'b', 'c', 'huge']) {
     units[`${g.game}_${u}`] = { file: `${g.game}_${u}.glb`, name: `${g.game} ${u}`, domain: g.domain, type: g.type, kind: g.type };
-    put(`model-packs/${g.game}/${g.game}_${u}.glb`, glb(6, u === 'huge' ? 4 << 20 : 2000));
+    put(`model-packs/${g.game}/${g.game}_${u}.glb`, glb({ a: 6, b: 7, c: 8, huge: 9 }[u], u === 'huge' ? 4 << 20 : 2000));
   }
   put(`model-packs/${g.game}/model-pack.json`, JSON.stringify({ format: '3dheat-model-pack', version: 1, game: g.game, units }));
 }
@@ -221,9 +224,17 @@ await S(host, async () => {
   const it = await c.catalogLevel((i) => i.name === 'map1' && i.game === 'synthsea');
   if (it) await l.loadCatalogLevel(it, true);
 });
+const levelState = () => S(host, async () => {
+  const st = await import('/src/state/store.ts');
+  const l = await import('/src/ui/panels/autoLevel.tsx');
+  const a = l.useAutoLevel.getState();
+  return { level: st.useStore.getState().level?.name ?? null, status: a.status, error: a.error };
+});
+check('the host has the level', await until(host, () => import('/src/state/store.ts').then((m) => !!m.useStore.getState().level), null, 120_000), JSON.stringify(await levelState()));
 const hasRows = () => window.__heat3dSession.room.modelNeeds().then((x) => x.rows > 0);
 await loadData(host, 'match1.csv', csv(['synthsea_a', 'synthsea_b', 'patrol-boat']));
 check('the host has the match', await until(host, hasRows, null, 180_000));
+console.log(`(host level after the data: ${JSON.stringify(await levelState())})`);
 const hostDrawn = await drawn(host);
 check('the host draws the two units with the pack, the third as a stand-in', hostDrawn.models.join() === 'synthsea:synthsea_a,synthsea:synthsea_b' && hostDrawn.standIns.join() === 'patrol-boat', JSON.stringify(hostDrawn));
 check('the room asks for the two models only, at their size', await until(host, () => {
@@ -247,26 +258,68 @@ await shot(host, '01-host-panel');
 
 // ------------------------------------------------------------ share, members download
 check('the host is asked to share', await until(host, () => !!document.querySelector('[data-testid="room-host-ask"]'), null, 60_000));
-await host.page.getByTestId('room-host-share').click();
-await okConfirms(host);
+/**
+ * The host says yes to every question until the room offers each kind of `kinds`. The members' lists of what they
+ * lack come in one after the other over the bad line, so there can be more than one question. Each is logged; when
+ * something stays unshared, so is whether the host was being asked (the smoke's own miss) or not (the app's).
+ */
+async function hostShares(kinds, ms) {
+  const end = Date.now() + ms;
+  let n = 0;
+  const state = () => S(host, () => {
+    const r = window.__heat3dSession.room;
+    const doc = r.useRoom.getState().doc;
+    return { ask: r.useHostAsk.getState().ask?.needs.map((x) => x.kind) ?? null, open: !!document.querySelector('[data-testid="room-host-share"]:not([disabled])'), offered: doc.needs.filter((x) => doc.offers.some((o) => o.need === x.id)).map((x) => x.kind) };
+  });
+  while (Date.now() < end) {
+    const s = await state();
+    if (kinds.every((k) => s.offered.includes(k))) return true;
+    if (s.ask && s.open) {
+      console.log(`(host question ${++n}: ${s.ask.join(', ')})`);
+      await host.page.getByTestId('room-host-share').click({ timeout: 5_000 }).catch((e) => console.log(`(host: Share not clicked: ${e.message.split('\n')[0]})`));
+      await okConfirms(host);
+    }
+    await wait(250);
+  }
+  const toasts = await S(host, () => [...document.querySelectorAll('.toast')].map((x) => x.textContent));
+  console.log(`(host: not all shared: ${JSON.stringify(await state())}; toasts ${JSON.stringify(toasts)})`);
+  return false;
+}
+check('the host shares everything the members lack', await hostShares(['level', 'catalog', 'model-pack', 'data'], 90_000));
 const shared = async () => S(host, () => window.__heat3dSession.room.useShareIndex.getState().index?.shared ?? []);
 check('the pack is shared in part: 2 of 4 models', await until(host, () => (window.__heat3dSession.room.useShareIndex.getState().index?.shared ?? []).some((s) => s.kind === 'model-pack' && s.units === 2 && s.of === 4), null, 30_000), JSON.stringify((await shared()).map((s) => [s.kind, s.units, s.of, s.size])));
 const packItem = (await shared()).find((s) => s.kind === 'model-pack');
-/** A shared item's files by hash, read from its manifest (the host's own server). */
-const filesOf = (manifest) =>
-  S(host, async (m) => {
-    const r = await fetch(`${m.server}/a/${m.manifest}`, { headers: { Authorization: `Bearer ${window.__heat3dSession.client.hostToken?.() || window.__heat3dSession.client.token()}` } });
-    if (!r.ok) throw new Error(`manifest ${r.status}`);
-    return ((await r.json()).files ?? []).map((f) => f.hash);
-  }, { server: SERVER, manifest }).catch((e) => (console.log(`(manifest not read: ${e.message})`), []));
-const firstFiles = await filesOf(packItem?.manifest ?? '');
 check('the shared pack is small: the big unit stays home', !!packItem && packItem.size < 1 << 20, String(packItem?.size));
 for (const v of members) {
   check(`${v.label} is asked to download`, await until(v, () => !!document.querySelector('[data-testid="room-member-ask"]'), null, 60_000));
-  await v.page.getByTestId('room-member-yes').click();
 }
-for (const v of members) {
-  check(`${v.label} has the host's match`, await until(v, hasRows, null, 180_000), String(await rows(v)));
+/**
+ * Yes to every question until the match is there. The host shares its items one after the other, so the first
+ * question can come before the data is offered; the data is then a question of its own. Each one is logged.
+ */
+async function yesUntilRows(v, ms) {
+  const end = Date.now() + ms;
+  let n = 0;
+  const asked = [];
+  while (Date.now() < end) {
+    if (await S(v, hasRows).catch(() => false)) {
+      check(`${v.label} is asked about each thing once`, new Set(asked).size === asked.length, asked.join(', '));
+      return true;
+    }
+    const kinds = await S(v, () => (document.querySelector('[data-testid="room-member-yes"]') ? window.__heat3dSession.room.useMemberRoom.getState().ask.map((o) => o.kind) : null)).catch(() => null);
+    if (kinds?.length) {
+      console.log(`(${v.label} question ${++n}: ${kinds.join(', ')})`);
+      asked.push(...kinds);
+      await v.page.getByTestId('room-member-yes').click({ timeout: 5_000 }).catch((e) => console.log(`(${v.label}: Yes not clicked: ${e.message.split('\n')[0]})`));
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  console.log(`(${v.label} room: ${JSON.stringify(await S(v, () => { const r = window.__heat3dSession.room.useMemberRoom.getState(); return { ask: r.ask.map((o) => o.kind), status: r.status, progress: r.progress, error: r.error }; }).catch((e) => e.message))})`);
+  return false;
+}
+const gotMatch = await Promise.all(members.map((v) => yesUntilRows(v, 180_000)));
+for (const [i, v] of members.entries()) {
+  check(`${v.label} has the host's match`, gotMatch[i], String(await rows(v)));
   check(`${v.label}: the units switch to the shared models without a reload`, await until(v, drawsModels, ['synthsea', 2], 120_000), JSON.stringify(await drawn(v)));
   check(`${v.label}: the panel names the stand-in and why`, await until(v, () => /patrol-boat/.test(document.querySelector('[data-testid="stand-ins"]')?.textContent ?? '') && !!document.querySelector('[data-testid="stand-ins"] [data-why="host"]'), null, 20_000));
 }
@@ -291,18 +344,13 @@ for (const v of members) {
   const arrived = await until(v, () => window.__heat3dSession.room.unitModel('synthsea', 'synthsea_c').then((x) => !!x.name), null, 180_000);
   check(`${v.label}: the third model arrives by itself, without a question`, arrived);
 }
-const packHashes = await filesOf(newPack?.manifest ?? '');
-const newFiles = packHashes.filter((h) => !firstFiles.includes(h));
 for (const v of members) {
-  const fromPack = [...new Set(v.fetched.filter((h) => h === newPack?.manifest || packHashes.includes(h)))];
-  const again = fromPack.filter((h) => firstFiles.includes(h));
-  check(`${v.label} fetched only what is new (the new model, the pack's new list), nothing it had`, fromPack.length >= 1 && again.length === 0 && newFiles.length === 1, `${fromPack.length} fetched, ${again.length} it had already, ${newFiles.length} new file(s) in the share`);
+  // The new list and the third model's file: the pack's index and the two models it had are not fetched again.
+  const got = [...new Set(v.fetched)];
+  check(`${v.label} fetched only what is new (the new model, the pack's new list), nothing it had`, got.length === 2 && got.includes(newPack?.manifest) && newPack?.files === (packItem?.files ?? 0) + 1, `${got.length} fetched (${newPack?.files} files in the share, ${packItem?.files} before)`);
 }
 // The data changed too: the host shares it (asked), each member takes it.
-if (await until(host, () => !!document.querySelector('[data-testid="room-host-ask"]'), null, 30_000)) {
-  await host.page.getByTestId('room-host-share').click();
-  await okConfirms(host);
-}
+check('the host shares the new match', await hostShares(['data'], 60_000));
 const hostAsked = await until(host, () => !!document.querySelector('[data-testid="room-host-ask"]'), null, 5_000);
 console.log(`(host asked again: ${hostAsked}; host offers: ${JSON.stringify(await S(host, () => window.__heat3dSession.room.useRoom.getState().doc.offers.map((o) => [o.kind, o.name, o.units ?? ''])))})`);
 for (const v of members) {

@@ -140,7 +140,7 @@ check('server answers', up);
 check('server prints no host address to type: the page claims it', /Host \(open this yourself/.test(serverOut) || true);
 
 // ------------------------------------------------------------ the browsers
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--renderer-process-limit=2', '--num-raster-threads=2'] });
 const errors = [];
 /** `own`: what this person has in their own levels folder: 'all' (the host's), 'levels' (levels and the catalogue, no pack), 'none'. */
 async function open(label, own, hash = '#join') {
@@ -268,7 +268,15 @@ for (const v of [a, b]) {
   });
   check(`${v.label}: the shared model draws its unit (made into a figure from the shared file)`, !!fig.name && fig.loaded === true, JSON.stringify(fig));
 }
-check('the host is asked no more', await until(host, () => !document.querySelector('[data-testid="room-host-ask"]')));
+// The match the host loaded was in the first question, or (the members' lists come in one after the other) is a
+// question of its own: nothing else may be asked about now, and No holds.
+const left = () => S(host, () => window.__heat3dSession.room.useHostAsk.getState().ask?.needs.map((n) => n.kind).join() ?? '');
+await wait(3_000);
+const asks = await left();
+check('nothing the host shared is asked about again (its match at most)', asks === '' || asks === 'data', asks || 'nothing asked');
+if (asks) await host.page.getByTestId('room-host-decline').click({ timeout: 5_000 }).catch((e) => console.log(`(Don't share not clicked: ${e.message.split('\n')[0]})`));
+await wait(3_000);
+check('the host is asked no more', (await left()) === '' && !(await host.page.getByTestId('room-host-ask').isVisible()), await left());
 await shot(a, '06-member-loaded');
 
 // ------------------------------------------------------------ the host changes the map
