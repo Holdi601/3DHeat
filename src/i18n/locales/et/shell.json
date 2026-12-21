@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "Võta märk ära",
   "shell.key.libGrid": "Näita ruudustikuna",
   "shell.key.libList": "Näita loendina",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "Näita või peida üksikasjad",
   "shell.key.libOpen": "Ava valitud üksused",
   "shell.key.libClear": "Tühista valik või sulge kogu",

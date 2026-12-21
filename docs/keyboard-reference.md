@@ -279,7 +279,7 @@ In the [Library](library.md) over the view (`Ctrl+O`).
 | Arrow keys | Move between the items; with `Shift`, select along the way |
 | `0` … `5` | Stars |
 | `P` / `X` / `U` | Mark as a pick / rejected / take the mark away |
-| `G` / `L` | Grid / list |
+| `G` / `L` / `M` | Grid / list / groups by map, mode and type |
 | `I` | Details on or off |
 | `Enter` | Open the selected items |
 | `Esc` | Deselect, then close the Library |

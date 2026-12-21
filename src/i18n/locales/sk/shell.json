@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "Zrušiť označenie",
   "shell.key.libGrid": "Zobraziť ako mriežku",
   "shell.key.libList": "Zobraziť ako zoznam",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "Zobraziť alebo skryť podrobnosti",
   "shell.key.libOpen": "Otvoriť vybrané položky",
   "shell.key.libClear": "Zrušiť výber alebo zavrieť Knižnicu",

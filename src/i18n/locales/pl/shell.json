@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "Zdejmij oznaczenie",
   "shell.key.libGrid": "Pokaż jako siatkę",
   "shell.key.libList": "Pokaż jako listę",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "Pokaż lub ukryj szczegóły",
   "shell.key.libOpen": "Otwórz zaznaczone elementy",
   "shell.key.libClear": "Odznacz lub zamknij Bibliotekę",

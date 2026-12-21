@@ -3,6 +3,7 @@
 //! sessions, managed like photos in a photo library (docs/library.md).
 //!
 //! - `kinds`: what a file is by its name; `meta`: what is in it (open formats only);
+//! - `naming`: a match's mode and type, in the words of the converters' file names;
 //! - `db`: the SQLite catalogue, its filters, facets, search and collections;
 //! - `scan`: walking folders, the fast and the deep pass;
 //! - `thumb`: the thumbnails; `extractors` and `jobs`: the installed
@@ -19,6 +20,7 @@ pub mod extractors;
 pub mod jobs;
 pub mod kinds;
 pub mod meta;
+pub mod naming;
 pub mod scan;
 #[doc(hidden)]
 pub mod testkit;

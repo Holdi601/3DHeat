@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "De markering weghalen",
   "shell.key.libGrid": "Als raster tonen",
   "shell.key.libList": "Als lijst tonen",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "De details tonen of verbergen",
   "shell.key.libOpen": "De gekozen items openen",
   "shell.key.libClear": "Selectie opheffen, of de Bibliotheek sluiten",

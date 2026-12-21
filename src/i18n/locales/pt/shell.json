@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "Tirar a marca",
   "shell.key.libGrid": "Mostrar como grelha",
   "shell.key.libList": "Mostrar como lista",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "Mostrar ou esconder os detalhes",
   "shell.key.libOpen": "Abrir os itens escolhidos",
   "shell.key.libClear": "Desselecionar, ou fechar a Biblioteca",

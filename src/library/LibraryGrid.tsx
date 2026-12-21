@@ -111,7 +111,7 @@ const Card = memo(function Card({ it, index, selected, focused, token }: { it: I
       <div className="lib-meta">
         <div className="lib-title">{title}</div>
         <div className="lib-sub">
-          {it.kind === 'level' || it.kind === 'models' ? kindName(it.kind) : [it.map, it.mode].filter(Boolean).join(' · ') || kindName(it.kind)}
+          {it.kind === 'level' || it.kind === 'models' ? kindName(it.kind) : [it.map, it.mode, it.type].filter(Boolean).join(' · ') || kindName(it.kind)}
         </div>
         <div className="lib-sub lib-row">
           <span>{date(it.started, false)}</span>
@@ -216,6 +216,7 @@ export function LibraryGrid() {
           <span className="c-game">{t('library.col.game')}</span>
           <span className="c-title">{t('library.col.title')}</span>
           <span className="c-map">{t('library.col.map')}</span>
+          <span className="c-mode">{t('library.col.mode')}</span>
           <span className="c-date">{t('library.col.date')}</span>
           <span className="c-len">{t('library.col.length')}</span>
           <span className="c-pl">{t('library.col.players')}</span>
@@ -252,6 +253,7 @@ const ListRow = memo(function ListRow({ it, index, selected, focused }: { it: It
         <small>{it.kind === 'replay' || it.kind === 'match' ? formatName(it.format) : kindName(it.kind)}</small>
       </span>
       <span className="c-map">{it.map}</span>
+      <span className="c-mode" title={[it.mode, it.type].filter(Boolean).join(' · ')}>{[it.mode, it.type].filter(Boolean).join(' · ')}</span>
       <span className="c-date">{date(it.started)}</span>
       <span className="c-len">{length(it.duration)}</span>
       <span className="c-pl">{it.players ?? ''}</span>

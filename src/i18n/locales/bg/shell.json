@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "Махни отметката",
   "shell.key.libGrid": "Покажи като мрежа",
   "shell.key.libList": "Покажи като списък",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "Покажи или скрий подробностите",
   "shell.key.libOpen": "Отвори избраните елементи",
   "shell.key.libClear": "Махни избора или затвори Библиотеката",

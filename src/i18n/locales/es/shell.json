@@ -216,6 +216,7 @@
   "shell.key.libUnflag": "Quitar la marca",
   "shell.key.libGrid": "Mostrar como cuadrícula",
   "shell.key.libList": "Mostrar como lista",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "Mostrar u ocultar los detalles",
   "shell.key.libOpen": "Abrir los elementos elegidos",
   "shell.key.libClear": "Deseleccionar, o cerrar la Biblioteca",

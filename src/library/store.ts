@@ -12,7 +12,7 @@ import { lib, type Collection, type FacetAnswer, type Filter, type Item, type Jo
 export const PAGE = 200;
 
 export type LibView = 'items' | 'maps' | 'dupes' | 'settings';
-export type Layout = 'grid' | 'list';
+export type Layout = 'grid' | 'list' | 'groups';
 
 interface Kept {
   layout: Layout;
@@ -30,7 +30,7 @@ function kept(): Kept {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Kept> | null;
     if (!raw) return base;
     return {
-      layout: raw.layout === 'list' ? 'list' : 'grid',
+      layout: raw.layout === 'list' || raw.layout === 'groups' ? raw.layout : 'grid',
       thumb: typeof raw.thumb === 'number' ? Math.min(360, Math.max(140, raw.thumb)) : base.thumb,
       sort: typeof raw.sort === 'string' ? raw.sort : base.sort,
       desc: raw.desc !== false,

@@ -3,8 +3,10 @@
  * session as a new user would have it. The welcome screen, adding the levels
  * folder and a folder of matches, the grid with its pictures, a filter, a
  * rating by key, converting replays with a stand-in converter (one fails, one
- * needs Oodle), the maps tab (new maps, extract all), search, the list, and
- * Open in 3DHeat loading a match into the viewer.
+ * needs Oodle), the maps tab (new maps, extract all), search, the list, the
+ * Type filter and the view by map and mode (files with old and new names the
+ * same, a whole group opened with one click, English and German), and Open in
+ * 3DHeat loading a match into the viewer.
  *
  *   node tools/smoke-library.mjs
  *
@@ -65,7 +67,7 @@ process.on('exit', () => {
   vite.kill();
 });
 // The machine's own GPU (a software renderer is slow and loads the machine).
-const browser = await chromium.launch({ args: ['--enable-gpu', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : [])], timeout: 600_000 });
+const browser = await chromium.launch({ args: ['--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND', '--enable-gpu', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : [])], timeout: 600_000 });
 const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
@@ -161,6 +163,48 @@ try {
   await shot('08-list');
   await page.keyboard.press('g');
 
+  // ---------------------------------------------------------- type, by map and mode
+  await page.locator('.lib-search').fill('');
+  await wait(500);
+  const facet = (name) => page.locator('.lib-facet', { has: page.getByRole('button', { name, exact: false }) });
+  await facet('Type').locator('.lib-check', { hasText: 'Premier' }).first().click();
+  await until('the type filter shows only its matches', async () => (await cards()) > 0 && (await page.locator('.lib-card .lib-sub', { hasText: 'Premier' }).count()) === (await cards()));
+  const names = await page.locator('.lib-card .lib-title').allInnerTexts();
+  check('files with old and with new names have the same type', names.some((n) => /_match_/.test(n)) && names.some((n) => /_Competitive_Premier_/.test(n)), names.join(', '));
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await page.locator('.lib-scroll').click({ position: { x: 5, y: 5 } }).catch(() => {});
+  await page.keyboard.press('m');
+  await until('the view by map and mode shows the groups', async () => (await page.locator('.lib-group-row').count()) >= 6);
+  await wait(500);
+  await shot('09-groups');
+  // The map names its folder has (`Forest-Valley`) and the game's own (`forest_valley`) are one map.
+  const row = page.locator('.lib-group[data-map="forest_valley"] .lib-group-row').first();
+  const said = Number(/(\d+) match/.exec(await row.innerText())?.[1]);
+  const [together] = await Promise.all([page.context().waitForEvent('page', { timeout: 60_000 }), row.locator('.lib-link').click()]);
+  const asked = await together
+    .waitForResponse((r) => r.url().endsWith('/library/open'), { timeout: 120_000 })
+    .then((r) => r.request().postDataJSON().ids.length)
+    .catch(() => 0);
+  check('one click opens a whole group in one window', said > 1 && asked === said, `${asked} of ${said}`);
+  await together.close();
+  await page.evaluate(() => localStorage.setItem('heat3d.language', 'de'));
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await until('the groups in German, kept over a reload', async () => (await page.getByText('Alle als Heatmap öffnen').count()) > 0 && (await page.locator('.lib-group-row').count()) >= 6, 120_000);
+  await wait(500);
+  await shot('10-groups-de');
+  await page.locator('.lib-group-name').first().click();
+  await until('a group shows its matches', async () => (await cards()) > 0);
+  await page.locator('.lib-card:not(.placeholder)').first().click();
+  await until('the details offer all like it', async () => (await page.getByText(/dieser Art öffnen/).count()) > 0);
+  await shot('11-grid-de');
+  await page.keyboard.press('l');
+  await wait(400);
+  await shot('12-list-de');
+  await page.keyboard.press('g');
+  await page.evaluate(() => localStorage.setItem('heat3d.language', 'en'));
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await until('back in English', async () => (await cards()) > 0, 120_000);
+
   // ---------------------------------------------------------- open in 3DHeat
   await page.locator('.lib-search').fill('match_000');
   await until('the match with a table is found', async () => (await cards()) === 1);
@@ -180,7 +224,7 @@ try {
     return false;
   })();
   check('Open in 3DHeat hands the match to the viewer', loaded);
-  await viewer.screenshot({ path: join(SHOTS, '09-viewer.png') });
+  await viewer.screenshot({ path: join(SHOTS, '13-viewer.png') });
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) {
   check('the smoke test ran through', false, String(e));

@@ -13,6 +13,7 @@ import { t, useLang } from '../i18n';
 import { toast } from '../ui/shell/kit';
 import { lib, thumbSrc, type LevelsAnswer, type MapExtractor, type Settings } from './api';
 import { canonGame, date, gameMark, gameName, size } from './games';
+import { openTogether } from './groups';
 import { openExtractors } from './LibraryQueue';
 import { refreshJobs, useLibrary } from './store';
 
@@ -268,6 +269,9 @@ export function LibraryMaps() {
                       <div key={w.map} className="lib-maprow">
                         <span className="lib-maprow-name">{w.map}</span>
                         <span className="lib-hint">{t('library.maps.uses', { count: w.uses })}</span>
+                        <button type="button" className="lib-link" title={t('library.group.openMap', { map: w.map })} onClick={() => void openTogether({ game: [g], map: [w.map] })} data-usage="cmd:lib.openMap">
+                          {t('library.group.together')}
+                        </button>
                         {/* Not installed: the one Install is in the extractor's box above, each map only says what it needs. */}
                         {x?.installed ? (
                           <button type="button" className="small" onClick={() => void extract(x, g, [w.map])} data-usage="cmd:lib.extractMissing">
@@ -294,14 +298,19 @@ export function LibraryMaps() {
                         {l.extractor ? ` · ${l.extractor}` : ''}
                         {l.gameVersion ? ` · ${l.gameVersion}` : ''}
                       </div>
-                      <div className="lib-sub">
+                      <div className="lib-level-links">
                         {l.kind === 'level' && (
                           <button type="button" className="lib-link" onClick={() => useLibrary.getState().setFilter({ game: [g], map: [l.map ?? ''] })} disabled={!l.uses}>
                             {t('library.maps.uses', { count: l.uses })}
                           </button>
                         )}
-                        {l.sha256 && <code title={l.sha256}> {l.sha256.slice(0, 10)}</code>}
+                        {l.kind === 'level' && l.uses > 0 && (
+                          <button type="button" className="lib-link" title={t('library.group.openMap', { map: l.map ?? l.name })} onClick={() => void openTogether({ game: [g], map: [l.map ?? ''] })} data-usage="cmd:lib.openMap">
+                            {t('library.group.together')}
+                          </button>
+                        )}
                       </div>
+                      {l.sha256 && <div className="lib-sub"><code title={l.sha256}>{l.sha256.slice(0, 10)}</code></div>}
                     </div>
                   </div>
                 ))}

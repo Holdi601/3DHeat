@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "Poista merkki",
   "shell.key.libGrid": "Näytä ruudukkona",
   "shell.key.libList": "Näytä listana",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "Näytä tai piilota tiedot",
   "shell.key.libOpen": "Avaa valitut kohteet",
   "shell.key.libClear": "Poista valinta tai sulje kirjasto",

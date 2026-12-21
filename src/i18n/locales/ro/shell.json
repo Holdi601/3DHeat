@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "Scoate marcajul",
   "shell.key.libGrid": "Arată ca grilă",
   "shell.key.libList": "Arată ca listă",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "Arată sau ascunde detaliile",
   "shell.key.libOpen": "Deschide elementele alese",
   "shell.key.libClear": "Deselectează sau închide Biblioteca",

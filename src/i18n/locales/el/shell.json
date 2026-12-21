@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "Αφαίρεση της σήμανσης",
   "shell.key.libGrid": "Εμφάνιση ως πλέγμα",
   "shell.key.libList": "Εμφάνιση ως λίστα",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "Εμφάνιση ή απόκρυψη λεπτομερειών",
   "shell.key.libOpen": "Άνοιγμα των επιλεγμένων στοιχείων",
   "shell.key.libClear": "Αποεπιλογή ή κλείσιμο της Βιβλιοθήκης",

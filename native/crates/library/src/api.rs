@@ -162,6 +162,7 @@ fn route(lib: &Arc<Library>, method: &str, path: &str, query: &[(String, String)
             ok(json!({ "ids": ids }))
         }
         ("GET", ["facets"]) => ok(db::facets(&*lib.reader()?, &Filter::from_query(query))?),
+        ("GET", ["groups"]) => ok(json!({ "groups": db::groups(&*lib.reader()?, &Filter::from_query(query))? })),
         ("GET", ["item", _]) => match db::detail(&*lib.reader()?, id(1).unwrap_or(-1))? {
             Some(d) => ok(d),
             None => not_found(),

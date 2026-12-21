@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "Fjern mærket",
   "shell.key.libGrid": "Vis som gitter",
   "shell.key.libList": "Vis som liste",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "Vis eller skjul detaljerne",
   "shell.key.libOpen": "Åbn de valgte elementer",
   "shell.key.libClear": "Fravælg, eller luk biblioteket",

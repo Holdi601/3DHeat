@@ -6,6 +6,8 @@
 //! reached (an unplugged drive, the NAS asleep) is marked offline and nothing
 //! under it changes.
 //!
+//! Matches the catalogue knows from before their mode and type were kept are asked for them once (`words`).
+//!
 //! Two passes: the fast one (names, sizes, headers, manifests, summaries,
 //! thumbnails) shows the items at once; the deep one reads what needs the whole
 //! file (an ACMI recording's tracks and length, full SHA-256 hashes) in the
@@ -345,6 +347,7 @@ pub fn scan_root(lib: &Library, root_id: i64, root: &Path) -> Result<Stats> {
             lib.set_progress(|p| p.done = n);
         }
     }
+    words(lib, root_id, &found, &pool)?;
     stats.read_ms = t1.elapsed().as_millis() as u64;
     stats.errors = errors.load(Ordering::Relaxed);
     // Gone: missing now (kept, with everything the user set).
@@ -366,6 +369,32 @@ pub fn scan_root(lib: &Library, root_id: i64, root: &Path) -> Result<Stats> {
     lib.relink()?;
     stats.total_ms = t0.elapsed().as_millis() as u64;
     Ok(stats)
+}
+
+/// The mode and type of matches read before those were kept, or by older words (`naming::VERSION`): only the head of each
+/// file is read again, and nothing else of the item changes.
+fn words(lib: &Library, root_id: i64, found: &[Found], pool: &rayon::ThreadPool) -> Result<()> {
+    let ask: HashMap<String, i64> = {
+        let c = lib.reader()?;
+        let mut st = c.prepare("SELECT path, id FROM items WHERE root = ?1 AND missing = 0 AND typed < ?2 AND error IS NULL AND kind IN ('match', 'recording', 'replay')")?;
+        let v = st.query_map(params![root_id, crate::naming::VERSION], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+        v
+    };
+    if ask.is_empty() {
+        return Ok(());
+    }
+    let ask: Vec<(&Found, i64)> = found.iter().filter_map(|f| Some((f, *ask.get(&*f.path.to_string_lossy())?))).collect();
+    lib.set_progress(|p| {
+        p.changed = ask.len() as u64;
+        p.done = 0;
+    });
+    for chunk in ask.chunks(512) {
+        // A file that cannot be read now keeps what is known of it.
+        let new: Vec<_> = pool.install(|| chunk.par_iter().filter_map(|(f, id)| meta::read_fast(&f.path, &f.class).ok().map(|m| (*id, m.mode, m.match_type))).collect());
+        db::set_words(&mut *lib.writer()?, &new)?;
+        lib.set_progress(|p| p.done += chunk.len() as u64);
+    }
+    Ok(())
 }
 
 /// Adds or refreshes single files (a converter's outputs) under their root, or none.

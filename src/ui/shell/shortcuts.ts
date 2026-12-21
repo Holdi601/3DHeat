@@ -269,6 +269,7 @@ export const SHORTCUTS: Shortcut[] = [
   k('libUnflag', 'library', [['U']]),
   k('libGrid', 'library', [['G']]),
   k('libList', 'library', [['L']]),
+  k('libGroups', 'library', [['M']]),
   k('libInfo', 'library', [['I']]),
   k('libOpen', 'library', [['Enter']]),
   k('libClear', 'library', [['Esc']]),

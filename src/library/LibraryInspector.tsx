@@ -11,6 +11,7 @@ import { t, useLang } from '../i18n';
 import { toast } from '../ui/shell/kit';
 import { lib, type ItemDetail } from './api';
 import { date, formatName, gameName, kindName, length, size } from './games';
+import { groupFilter, openTogether } from './groups';
 import { ConvTag, Stars, Thumb } from './LibraryGrid';
 import { convertItems, installHint } from './LibraryQueue';
 import { openItems } from './open';
@@ -89,6 +90,30 @@ function Flag({ flag }: { flag: number }) {
         {t('library.flag.reject')}
       </button>
     </span>
+  );
+}
+
+/** Every match of this one's map, mode and type, in one click. */
+function OpenLikeIt({ d }: { d: ItemDetail }) {
+  const { id, game, map, mode, type } = d;
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setN(0);
+    if (map)
+      void lib
+        .groups(groupFilter({}, { game, map, mode, type }))
+        .then((r) => live && setN(r.groups.reduce((a, g) => a + g.count, 0)))
+        .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [id, game, map, mode, type]);
+  if (n < 2) return null;
+  return (
+    <button type="button" title={[map, mode, type].filter(Boolean).join(' · ')} onClick={() => void openTogether(groupFilter({}, { game, map, mode, type }))} data-usage="cmd:lib.openGroup">
+      {t('library.group.like', { count: n })}
+    </button>
   );
 }
 
@@ -175,6 +200,7 @@ export function LibraryInspector() {
             {d.conv === 'none' || d.conv === null ? t('library.act.convert') : t('library.act.reconvert')}
           </button>
         )}
+        {(d.kind === 'match' || d.kind === 'recording') && <OpenLikeIt d={d} />}
       </div>
       {job && job.state === 'failed' && (
         <div className="lib-error" role="alert">
@@ -192,6 +218,7 @@ export function LibraryInspector() {
         <Row k={t('library.facet.event')} v={d.event} />
         <Row k={t('library.col.map')} v={d.map} />
         <Row k={t('library.insp.mode')} v={d.mode} />
+        <Row k={t('library.facet.type')} v={d.type} />
         <Row k={t('library.col.date')} v={date(d.started)} />
         <Row k={t('library.col.length')} v={length(d.duration)} />
         <Row k={t('library.col.players')} v={d.players ?? (pilots !== null ? t('library.insp.pilots', { count: pilots }) : null)} />

@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "Odstrani oznako",
   "shell.key.libGrid": "Pokaži kot mrežo",
   "shell.key.libList": "Pokaži kot seznam",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "Pokaži ali skrij podrobnosti",
   "shell.key.libOpen": "Odpri izbrane elemente",
   "shell.key.libClear": "Odznači ali zapri Knjižnico",

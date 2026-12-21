@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "표시 없애기",
   "shell.key.libGrid": "격자로 보기",
   "shell.key.libList": "목록으로 보기",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "자세한 정보 보이기 또는 숨기기",
   "shell.key.libOpen": "선택한 항목 열기",
   "shell.key.libClear": "선택 해제 또는 라이브러리 닫기",

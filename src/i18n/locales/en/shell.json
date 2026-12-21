@@ -217,6 +217,7 @@
   "shell.key.libUnflag": "Take the mark away",
   "shell.key.libGrid": "Show as a grid",
   "shell.key.libList": "Show as a list",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "Show or hide the details",
   "shell.key.libOpen": "Open the selected items",
   "shell.key.libClear": "Deselect, or close the Library",

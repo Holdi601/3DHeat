@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "Nuimti žymą",
   "shell.key.libGrid": "Rodyti kaip tinklelį",
   "shell.key.libList": "Rodyti kaip sąrašą",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "Rodyti arba slėpti informaciją",
   "shell.key.libOpen": "Atidaryti pasirinktus elementus",
   "shell.key.libClear": "Panaikinti pasirinkimą arba uždaryti biblioteką",

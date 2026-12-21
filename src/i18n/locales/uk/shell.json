@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "Прибрати позначку",
   "shell.key.libGrid": "Показати сіткою",
   "shell.key.libList": "Показати списком",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "Показати або сховати подробиці",
   "shell.key.libOpen": "Відкрити вибрані елементи",
   "shell.key.libClear": "Зняти вибір або закрити Бібліотеку",

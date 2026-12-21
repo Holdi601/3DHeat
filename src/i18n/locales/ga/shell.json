@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "Bain an marc",
   "shell.key.libGrid": "Taispeáin mar eangach",
   "shell.key.libList": "Taispeáin mar liosta",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "Taispeáin nó folaigh na sonraí",
   "shell.key.libOpen": "Oscail na míreanna roghnaithe",
   "shell.key.libClear": "Díroghnaigh, nó dún an Leabharlann",

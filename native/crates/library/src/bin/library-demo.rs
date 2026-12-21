@@ -3,7 +3,8 @@
 //!   library-demo <dir> [--table FILE.parquet] [--matches N]
 //!
 //! writes `<dir>/files` (matches of several made-up games and maps with heat
-//! pictures, Tacview recordings, demos, replays to convert), `<dir>/data/levels`
+//! pictures, half of them named by map, mode and type, half by an older name
+//! with the same words in their match document, Tacview recordings, demos, replays to convert), `<dir>/data/levels`
 //! (levels with map pictures) and `<dir>/data/extractors/installed.json`
 //! naming the stand-in converter beside this program.
 
@@ -48,25 +49,41 @@ fn summary(seed: u64, players: usize, winner: &str, duration: f64) -> String {
     )
 }
 
-fn container(game: &str, map: &str, stem: &str, version: &str, started: &str, summary: &str, table: Option<&[u8]>) -> Vec<u8> {
-    let mut members = vec![format!(r#"{{"name":"{stem}.summary.json","role":"summary"}}"#)];
-    let mut roles = format!(r#""summary":"{stem}.summary.json""#);
+#[allow(clippy::too_many_arguments)]
+fn container(game: &str, map: &str, stem: &str, version: &str, started: &str, summary: &str, doc: &str, table: Option<&[u8]>) -> Vec<u8> {
+    let mut members = vec![format!(r#"{{"name":"{stem}.summary.json","role":"summary"}},{{"name":"{stem}.match.json","role":"match"}}"#)];
+    let mut roles = format!(r#""summary":"{stem}.summary.json","match":"{stem}.match.json""#);
     if table.is_some() {
         members.insert(0, format!(r#"{{"name":"{stem}.parquet","role":"table","compression":"stored"}}"#));
         roles = format!(r#""table":"{stem}.parquet",{roles}"#);
     }
     let manifest = format!(
-        r#"{{"format":"3dheat","format_version":"1.0","game":"{game}","source":"demo","converter":{{"name":"fake-converter","version":"{version}"}},"match":"{stem}","map":"{map}","mode":"Demo","started":"{started}","roles":{{{roles}}},"members":[{}]}}"#,
+        r#"{{"format":"3dheat","format_version":"1.0","game":"{game}","source":"demo","converter":{{"name":"fake-converter","version":"{version}"}},"match":"{stem}","map":"{map}","started":"{started}","roles":{{{roles}}},"members":[{}]}}"#,
         members.join(",")
     );
     let sname = format!("{stem}.summary.json");
     let tname = format!("{stem}.parquet");
+    let dname = format!("{stem}.match.json");
     let mut parts: Vec<(&str, &[u8])> = vec![("manifest.json", manifest.as_bytes())];
     if let Some(t) = table {
         parts.push((&tname, t));
     }
     parts.push((&sname, summary.as_bytes()));
+    parts.push((&dname, doc.as_bytes()));
     testkit::zip(&parts, false)
+}
+
+/// What the i-th match of a game was: (mode, type, a match document that says the same).
+fn kind(game: &str, i: usize) -> (&'static str, &'static str, String) {
+    let players = (0..10).map(|p| format!("{{\"name\":\"Player {p}\"}}")).collect::<Vec<_>>().join(",");
+    match (game, i % 3) {
+        ("warthunder", 0) => ("Conquest", "Realistic-Ground", r#"{"battleClass":"RB ground","difficulty":"realistic","mission":"demo_Conq1"}"#.into()),
+        ("warthunder", 1) => ("Domination", "Realistic-Ground", r#"{"battleClass":"RB ground","difficulty":"realistic","mission":"demo_Dom2"}"#.into()),
+        ("warthunder", _) => ("Domination", "Arcade-Ground", r#"{"battleClass":"AB ground","difficulty":"arcade","mission":"demo_Dom"}"#.into()),
+        ("cs2", 0) => ("Competitive", "Premier", format!(r#"{{"halfLength":12,"players":[{players}],"header":{{"server_name":"Valve demo"}},"profiles":{{"1":{{"rank":15000}}}}}}"#)),
+        ("cs2", _) => ("Competitive", "Pro", format!(r#"{{"halfLength":12,"players":[{players}],"tournament":"Made Up Cup 2026"}}"#)),
+        _ => ("Made-Up-War", "unknown-type", r#"{"mission":"Made_Up_War"}"#.into()),
+    }
 }
 
 fn main() {
@@ -80,13 +97,16 @@ fn main() {
     for i in 0..n {
         let (game, maps) = games[i % 3];
         let map = maps[(i / 3) % 3];
-        let stem = format!("{map}_match_{i:03}");
         let day = 1 + (i % 28);
+        let (mode, kind, doc) = kind(game, i / 9);
+        // Every second one named by the converters' rule, in its map's folder.
+        let name: String = map.split('_').filter(|w| *w != "de").map(|w| w[..1].to_uppercase() + &w[1..]).collect::<Vec<_>>().join("-");
+        let (folder, stem) = if (i / 3) % 2 == 1 { (name.as_str(), format!("{name}_{mode}_{kind}_2026-{:02}-{day:02}-match{i:03}", 1 + (i / 28) % 12)) } else { (map, format!("{map}_match_{i:03}")) };
         let started = format!("2026-{:02}-{day:02}T{:02}:{:02}:00Z", 1 + (i / 28) % 12, 10 + i % 12, (i * 7) % 60);
         let s = summary(i as u64 + 1, 6 + (i * 5) % 20, if i % 3 == 0 { "Red" } else { "Blue" }, 600.0 + (i * 97 % 1800) as f64);
         let version = if i % 5 == 0 { "0.0.9" } else { "0.1.0" };
         let with_table = table.as_deref().filter(|_| i % 4 == 0);
-        write(&files.join(game).join(map).join(format!("{stem}.3dheat")), &container(game, map, &stem, version, &started, &s, with_table));
+        write(&files.join(game).join(folder).join(format!("{stem}.3dheat")), &container(game, map, &stem, version, &started, &s, &doc, with_table));
     }
     // Recordings and demos.
     for (i, (lat, lon)) in [(42.0, 42.0), (34.5, 36.0), (36.2, -115.0)].iter().enumerate() {

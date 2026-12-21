@@ -10,9 +10,10 @@ import { t, useLang } from '../i18n';
 import { confirmDialog, toast } from '../ui/shell/kit';
 import { lib, type FacetValue, type Filter } from './api';
 import { date, gameName, kindName, size } from './games';
+import { openTogether } from './groups';
 import { refreshSide, targets, useLibrary } from './store';
 
-type ListKey = 'game' | 'map' | 'mode' | 'outcome' | 'kind' | 'format' | 'tag' | 'player' | 'converter' | 'year' | 'conv' | 'event' | 'team';
+type ListKey = 'game' | 'map' | 'mode' | 'type' | 'outcome' | 'kind' | 'format' | 'tag' | 'player' | 'converter' | 'year' | 'conv' | 'event' | 'team';
 
 function label(dim: ListKey, v: string): string {
   if (v === '') return t('library.facet.none');
@@ -50,12 +51,23 @@ function Facet({ dim, title, open: start = false, max = 8 }: { dim: ListKey; tit
           {values.length > 12 && <input className="lib-facet-find" value={find} placeholder={t('library.facet.find')} onChange={(e) => setFind(e.target.value)} />}
           {list.map((x) => {
             const v = String(x.v ?? '');
-            return (
+            const row = (
               <label key={v} className={`lib-check${picked.includes(v) ? ' on' : ''}`}>
                 <input type="checkbox" checked={picked.includes(v)} onChange={() => toggle(v)} />
                 <span className="lib-check-label">{label(dim, v)}</span>
                 <span className="lib-count">{x.n}</span>
               </label>
+            );
+            if (dim !== 'map' || !v) return row;
+            // A map opens whole from here, in one click.
+            const whole = t('library.group.openMap', { map: v });
+            return (
+              <div key={v} className="lib-facet-row">
+                {row}
+                <button type="button" className="lib-icon-btn" title={whole} aria-label={whole} onClick={() => void openTogether({ ...filter, map: [v] })} data-usage="cmd:lib.openMap">
+                  ▶
+                </button>
+              </div>
             );
           })}
           {shown.length > max && (
@@ -259,9 +271,10 @@ export function LibrarySide() {
         <RatingFilter />
         <Facet dim="game" title={t('library.facet.game')} open max={10} />
         <Facet dim="map" title={t('library.facet.map')} open />
+        <Facet dim="mode" title={t('library.facet.mode')} open />
+        <Facet dim="type" title={t('library.facet.type')} open />
         <Facet dim="kind" title={t('library.facet.kind')} open />
         <Facet dim="conv" title={t('library.facet.conv')} open />
-        <Facet dim="mode" title={t('library.facet.mode')} />
         <Facet dim="outcome" title={t('library.facet.outcome')} />
         <Facet dim="event" title={t('library.facet.event')} />
         <Facet dim="team" title={t('library.facet.team')} />

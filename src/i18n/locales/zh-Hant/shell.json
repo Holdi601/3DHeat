@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "移除標記",
   "shell.key.libGrid": "以格狀顯示",
   "shell.key.libList": "以清單顯示",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "顯示或隱藏詳細資訊",
   "shell.key.libOpen": "開啟所選項目",
   "shell.key.libClear": "取消選取，或關閉資料庫",

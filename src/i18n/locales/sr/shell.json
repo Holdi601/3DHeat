@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "Уклони ознаку",
   "shell.key.libGrid": "Прикажи као мрежу",
   "shell.key.libList": "Прикажи као списак",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "Прикажи или сакриј детаље",
   "shell.key.libOpen": "Отвори изабране ставке",
   "shell.key.libClear": "Одзначи или затвори Библиотеку",

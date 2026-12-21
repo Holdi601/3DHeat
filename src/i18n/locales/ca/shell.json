@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "Treu la marca",
   "shell.key.libGrid": "Mostra com a quadrícula",
   "shell.key.libList": "Mostra com a llista",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "Mostra o amaga els detalls",
   "shell.key.libOpen": "Obre els elements triats",
   "shell.key.libClear": "Deselecciona, o tanca la Biblioteca",

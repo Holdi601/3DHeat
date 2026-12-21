@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "A jelölés levétele",
   "shell.key.libGrid": "Megjelenítés rácsként",
   "shell.key.libList": "Megjelenítés listaként",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "A részletek megjelenítése vagy elrejtése",
   "shell.key.libOpen": "A kijelölt elemek megnyitása",
   "shell.key.libClear": "Kijelölés megszüntetése vagy a Könyvtár bezárása",

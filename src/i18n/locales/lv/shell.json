@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "Noņemt atzīmi",
   "shell.key.libGrid": "Rādīt kā režģi",
   "shell.key.libList": "Rādīt kā sarakstu",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "Rādīt vai slēpt detaļas",
   "shell.key.libOpen": "Atvērt atlasītos vienumus",
   "shell.key.libClear": "Noņemt atlasi vai aizvērt bibliotēku",

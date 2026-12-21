@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "Togli il segno",
   "shell.key.libGrid": "Mostra come griglia",
   "shell.key.libList": "Mostra come elenco",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "Mostra o nascondi i dettagli",
   "shell.key.libOpen": "Apri gli elementi scelti",
   "shell.key.libClear": "Deseleziona, o chiudi la Libreria",

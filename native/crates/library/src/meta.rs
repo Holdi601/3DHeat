@@ -18,6 +18,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::kinds::{game_from_path, game_id, Class, Kind};
+use crate::naming;
 
 /// Everything the catalogue keeps about an item, beyond its path, size and time.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -25,6 +26,8 @@ pub struct Meta {
     pub game: Option<String>,
     pub map: Option<String>,
     pub mode: Option<String>,
+    /// `Ranked`, `Pro`, `Realistic-Ground`, `Dry-12-Laps-GT3` ... (`naming`).
+    pub match_type: Option<String>,
     /// Unix milliseconds.
     pub started: Option<i64>,
     /// Seconds.
@@ -58,6 +61,8 @@ pub struct Meta {
     pub event: Option<String>,
     /// Tags the file's source gave it (added to the item's tags; the user's own stay).
     pub tags: Vec<String>,
+    /// What its match document says of its mode and type (`naming::facts`), until the words are made.
+    pub facts: Value,
 }
 
 /// Reads the fast metadata of a classified file: headers, manifests, summaries.
@@ -73,12 +78,15 @@ pub fn read_fast(path: &Path, class: &Class) -> Result<Meta> {
         (Kind::Level, _) | (Kind::Models, _) => read_level(path)?,
         _ => Meta::default(),
     };
-    if matches!(class.kind, Kind::Match | Kind::Replay | Kind::Recording) {
-        apply_sidecar(path, &mut m);
-    }
     if m.game.is_none() {
         m.game = class.game.map(str::to_owned).or_else(|| game_from_path(path).map(str::to_owned));
     }
+    if matches!(class.kind, Kind::Match | Kind::Replay | Kind::Recording) {
+        let side = sidecar(path);
+        apply_source_meta(&mut m, &side);
+        name_words(path, &mut m, &side);
+    }
+    m.facts = Value::Null;
     if m.started.is_none() {
         m.started = date_from_name(&path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
     }
@@ -271,6 +279,14 @@ pub fn read_container(path: &Path) -> Result<Meta> {
     };
     if let Some(s) = member("summary") {
         apply_summary(&mut m, &s);
+        // The document only for what neither the name nor the manifest tells: it can be large.
+        let (mode, kind) = named(path, &m);
+        if mode.is_none() || kind.is_none() {
+            let (mode, kind) = naming::describe(m.game.as_deref(), &display_stem(path), &Value::Null, m.mode.as_deref(), m.map.as_deref(), &Value::Null);
+            if mode.is_none() || kind.is_none() {
+                m.facts = member("match").map_or(Value::Null, |d| naming::facts(&d));
+            }
+        }
     } else if let Some(d) = member("match") {
         apply_match_doc(&mut m, &d);
     }
@@ -293,15 +309,33 @@ fn merge_extra(into: &mut Value, add: Value) {
 /// `<stem>.meta.json` beside an item: what the file's source said of the match (a fetcher of pro
 /// matches writes one): event, title, teams, players, date, tags, links. It fills what the file
 /// itself does not say; the event, title and tags are only ever in it (docs/library.md).
-pub fn apply_sidecar(path: &Path, m: &mut Meta) {
+/// `null` when there is none.
+pub fn sidecar(path: &Path) -> Value {
     let side = path.with_file_name(format!("{}.meta.json", display_stem(path)));
-    let Ok(md) = std::fs::metadata(&side) else { return };
-    if md.len() > 1 << 20 {
-        return;
+    match std::fs::metadata(&side) {
+        Ok(md) if md.len() <= 1 << 20 => std::fs::read(&side).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null),
+        _ => Value::Null,
     }
-    if let Ok(v) = std::fs::read(&side).map_err(anyhow::Error::from).and_then(|b| serde_json::from_slice::<Value>(&b).map_err(Into::into)) {
-        apply_source_meta(m, &v);
-    }
+}
+
+/// The words of a file named by the converters' rule: such a name stands in its map's folder, or its converter is known.
+fn named(path: &Path, m: &Meta) -> naming::Words {
+    let stem = display_stem(path);
+    let map = stem.split('_').next().unwrap_or_default();
+    let ours = m.converter.is_some() || path.parent().and_then(Path::file_name).is_some_and(|d| d.to_string_lossy().eq_ignore_ascii_case(map));
+    if ours { naming::from_name(&stem) } else { None }.unwrap_or_default()
+}
+
+/// The mode and the type, in the words of the converters' file names: read from such a name, and for the rest (an
+/// older name, what the name leaves open) from what the match says. A word nobody told stays empty.
+fn name_words(path: &Path, m: &mut Meta, side: &Value) {
+    let (mode, kind) = named(path, m);
+    // A manifest may carry what its source said itself.
+    let own = json!({ "event": m.event, "tags": m.tags });
+    let side = if side.is_object() { side } else { &own };
+    let (mode2, kind2) = if mode.is_some() && kind.is_some() { (None, None) } else { naming::describe(m.game.as_deref(), &display_stem(path), &m.facts, m.mode.as_deref(), m.map.as_deref(), side) };
+    m.mode = mode.or(mode2);
+    m.match_type = kind.or(kind2);
 }
 
 /// The source's keys (sidecar or manifest): `event`, `title`, `teams`, `players`, `started`, `map`, `tags`, and a few for show.
@@ -415,6 +449,7 @@ pub fn apply_match_doc(m: &mut Meta, d: &Value) {
     if m.mode.is_none() {
         m.mode = str_of(d, "battleClass").or_else(|| str_of(d, "mode"));
     }
+    m.facts = naming::facts(d);
     if let Some(v) = str_of(d, "replayVersion").or_else(|| str_of(d, "gameVersion")) {
         m.game_version = Some(v);
     }
@@ -873,7 +908,10 @@ pub fn read_dem(path: &Path) -> Result<Meta> {
     let mut dir = String::new();
     for (field, wt, v, bytes) in pb_fields(&body) {
         match (field, wt) {
-            (3, 2) => merge_extra(&mut m.extra, json!({ "server": s(bytes) })),
+            (3, 2) => {
+                merge_extra(&mut m.extra, json!({ "server": s(bytes) }));
+                merge_extra(&mut m.facts, json!({ "serverName": s(bytes) }));
+            }
             (5, 2) => m.map = Some(s(bytes)).filter(|x| !x.is_empty()),
             (6, 2) => dir = s(bytes),
             (13, 0) => m.game_version = Some(format!("build {v}")),
@@ -912,7 +950,7 @@ fn read_game_info(m: &mut Meta, b: &[u8]) {
         for (f, wt, v, bytes) in pb_fields(dota) {
             match (f, wt) {
                 (1, 0) => m.match_id = Some(v.to_string()),
-                (2, 0) => m.mode = Some(format!("mode {v}")),
+                (2, 0) => merge_extra(&mut m.facts, json!({ "gameMode": v })),
                 (3, 0) => m.outcome = Some(match v { 2 => "Radiant".into(), 3 => "Dire".into(), _ => v.to_string() }),
                 (5, 2) => {
                     for (pf, pwt, _, pb) in pb_fields(bytes) {
@@ -1112,7 +1150,7 @@ mod tests {
         )
         .unwrap();
         let mut m = Meta { teams: vec!["From the demo".into()], ..Default::default() };
-        apply_sidecar(&item, &mut m);
+        apply_source_meta(&mut m, &sidecar(&item));
         assert_eq!(m.event.as_deref(), Some("Made Up Cup 2026"));
         assert_eq!(m.title.as_deref(), Some("Alpha vs Bravo, map 1 (Nuke) - Made Up Cup 2026"));
         assert_eq!(m.teams, vec!["From the demo".to_owned()], "the file's own teams win");
@@ -1124,7 +1162,7 @@ mod tests {
         assert!(m.extra.get("junk").is_none());
         // No sidecar: nothing changes.
         let mut n = Meta::default();
-        apply_sidecar(&dir.path().join("other.3dheat"), &mut n);
+        apply_source_meta(&mut n, &sidecar(&dir.path().join("other.3dheat")));
         assert_eq!(n, Meta::default());
     }
 

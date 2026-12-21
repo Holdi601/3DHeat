@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "Убрать отметку",
   "shell.key.libGrid": "Показать сеткой",
   "shell.key.libList": "Показать списком",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "Показать или скрыть подробности",
   "shell.key.libOpen": "Открыть выбранные элементы",
   "shell.key.libClear": "Снять выбор или закрыть Библиотеку",

@@ -80,11 +80,38 @@ A match's thumbnail is a small heat map of where the action was, drawn from its 
 ## Finding things
 
 - **Search** finds names, maps, games, modes, players, tags and notes, with word prefixes (`dus` finds `de_dust2`).
-- **Filters** on the left: game, map, kind, converted, mode, winner, event, teams, year, tags, players, converter version, file type, a date range, rating and picks, and only items with copies. Each value shows how many items it has. The count is taken over the other filters, so ticking a second game adds to the first.
+- **Filters** on the left: game, map, mode, type, kind, converted, winner, event, teams, year, tags, players, converter version, file type, a date range, rating and picks, and only items with copies. Each value shows how many items it has. The count is taken over the other filters, so ticking a second game adds to the first.
 - **Sort** by date played, date added, name, map, game, length, players, file size or rating.
-- **Grid or list**. The slider sets the size of the pictures.
+- **Grid, list, or groups by map, mode and type** (`G`, `L`, `M`). The slider sets the size of the pictures.
 
 The grid draws only what is in sight and loads its items 200 at a time, so a library of 100,000 items scrolls like one of 100.
+
+### Mode and type
+
+The **mode** is what is played (Competitive, Conquest, Domination, Race), the **type** is the kind of match (Premier, Pro, Ranked, Realistic-Ground, Random-T10; for races the weather, the laps and the class or car). They are the same words the converters put into the file names: `<Map>_<Mode>_<Type>_..._<id>`.
+
+- A file with such a name says both in its name. A file with an older name gets the same words from what is in it: its manifest, its match document, or the `.meta.json` beside it. So old and new files stand in the same groups.
+- What a match does not say stays open: its value in the filter is *(none)*. The Library does not guess.
+- A replay that is not converted yet has a mode and a type only when its file tells them (Dota 2 demos do in part). Once it is converted, it has those of its match.
+- A Library from before this version learns the words at the next look at each folder. Ratings, tags, notes and saved filters stay as they are.
+
+### A whole group in one click
+
+**Groups** (`M`) lists every map, under it its modes, and under a mode its types. **Open all as a heat map** opens everything of that line as one load, so the matches lie over each other:
+
+- at a type (*Pro*) only the matches of that type;
+- at a mode (*Alpha › Conquest*) all of its types mixed;
+- at a map all of its modes and types mixed.
+
+A level with only one thing in it has no line of its own: *Alpha › Conquest › Pro* is one line. The filters on the left and the search narrow the groups: tick two types there, and a map opens with those two. A click on a name shows its matches in the grid, where you can also tick any matches of the map, of any mode and type, and open those.
+
+The same is one click away in other places:
+
+- the ▶ at the end of a map in the **Map** filter opens that map;
+- **Open all as a heat map** in **Maps and levels** opens everything played on that map;
+- **Open all like this** in a match's details opens every match of the same map, mode and type.
+
+Only what opens as it is belongs to a group: converted matches and Tacview recordings that are there now. A map name two games share is not mixed: the Library shows both, and you pick one. Before a very large load (over 4 GB) it asks.
 
 ## Rating, flags, tags, notes, collections
 
@@ -96,7 +123,7 @@ The grid draws only what is in sight and loads its items 200 at a time, so a lib
 | Note | free text per item, searchable |
 | Collections | **made by hand**: `+` makes one from the selection, and `+` on a collection adds the selection to it. **Smart**: **Save the filter as a smart collection** keeps the current filter and search, and the collection fills itself |
 
-Selecting works as in a photo library: click, `Ctrl`+click to add, `Shift`+click for a run, `Ctrl+A` for everything the filter shows. The arrow keys move, `Enter` opens, `G` and `L` switch between grid and list, `I` shows or hides the details, `Ctrl+F` searches, and `Esc` goes back to the viewer (one step at a time: a selection is cleared first).
+Selecting works as in a photo library: click, `Ctrl`+click to add, `Shift`+click for a run, `Ctrl+A` for everything the filter shows. The arrow keys move, `Enter` opens, `G`, `L` and `M` switch between grid, list and by map and mode, `I` shows or hides the details, `Ctrl+F` searches, and `Esc` goes back to the viewer (one step at a time: a selection is cleared first).
 
 **Duplicates** lists the groups of copies (the same fingerprint), largest first, with the space they take. *Identical* means their full hashes agree. Nothing is deleted there.
 

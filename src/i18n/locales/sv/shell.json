@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "Ta bort markeringen",
   "shell.key.libGrid": "Visa som rutnät",
   "shell.key.libList": "Visa som lista",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "Visa eller dölj detaljerna",
   "shell.key.libOpen": "Öppna de markerade objekten",
   "shell.key.libClear": "Avmarkera, eller stäng biblioteket",

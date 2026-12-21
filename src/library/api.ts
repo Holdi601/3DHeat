@@ -23,6 +23,8 @@ export interface Item {
   game: string | null;
   map: string | null;
   mode: string | null;
+  /** `Ranked`, `Pro`, `Realistic-Ground` ...: the word of the converters' file names. */
+  type: string | null;
   started: number | null;
   duration: number | null;
   players: number | null;
@@ -43,6 +45,8 @@ export interface Filter {
   game?: string[];
   map?: string[];
   mode?: string[];
+  /** The type of match: ranked, pro, realistic ... */
+  type?: string[];
   outcome?: string[];
   kind?: string[];
   format?: string[];
@@ -68,6 +72,17 @@ export interface Filter {
 export interface FacetValue {
   v: string | number;
   n: number;
+}
+
+/** Matches of one map, mode and type (`null`: nobody told). */
+export interface Group {
+  game: string | null;
+  map: string | null;
+  mode: string | null;
+  type: string | null;
+  count: number;
+  bytes: number;
+  seconds: number;
 }
 
 export type Facets = Record<string, FacetValue[]> & { totals?: never };
@@ -210,6 +225,7 @@ export const lib = {
     call<{ total: number; offset: number; items: Item[] }>('GET', 'items', undefined, filterQuery(f, { sort, desc, offset, limit })),
   ids: (f: Filter, sort: string, desc: boolean) => call<{ ids: number[] }>('GET', 'ids', undefined, filterQuery(f, { sort, desc })),
   facets: (f: Filter) => call<FacetAnswer>('GET', 'facets', undefined, filterQuery(f)),
+  groups: (f: Filter) => call<{ groups: Group[] }>('GET', 'groups', undefined, filterQuery(f)),
   item: (id: number) => call<ItemDetail>('GET', `item/${id}`),
   edit: (e: { ids: number[]; rating?: number; flag?: number; label?: string | null; note?: string | null; addTags?: string[]; removeTags?: string[] }) => call('POST', 'edit', e),
   collections: () => call<Collection[]>('GET', 'collections'),

@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "去掉标记",
   "shell.key.libGrid": "以网格显示",
   "shell.key.libList": "以列表显示",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "显示或隐藏详细信息",
   "shell.key.libOpen": "打开所选项目",
   "shell.key.libClear": "取消选择，或关闭资料库",

@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "印を外す",
   "shell.key.libGrid": "グリッドで表示",
   "shell.key.libList": "リストで表示",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "詳細を表示／非表示",
   "shell.key.libOpen": "選んだ項目を開く",
   "shell.key.libClear": "選択解除、またはライブラリを閉じる",

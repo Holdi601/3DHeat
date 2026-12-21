@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "Ta bort merket",
   "shell.key.libGrid": "Vis som rutenett",
   "shell.key.libList": "Vis som liste",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "Vis eller skjul detaljene",
   "shell.key.libOpen": "Åpne de valgte elementene",
   "shell.key.libClear": "Fjern valget, eller lukk biblioteket",

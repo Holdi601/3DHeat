@@ -21,6 +21,8 @@ flate2 = "1"
 png = "0.18"
 snap = "1"
 getrandom = "0.4"
+regex = "1"
+unicode-normalization = "0.1"
 parquet = { version = "60", default-features = false, features = ["snap", "zstd", "lz4", "flate2", "flate2-rust_backend", "brotli"] }
 
 [dev-dependencies]

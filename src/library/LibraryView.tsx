@@ -7,7 +7,7 @@
  *
  * Keys, as in a photo library: arrows move, Shift+arrows select a run,
  * Ctrl+A all, 0-5 rate, P pick, X reject, U unflag, Enter opens, Ctrl+F
- * searches, G grid, L list, Esc back to the viewer.
+ * searches, G grid, L list, M by map and mode, Esc back to the viewer.
  */
 
 import { useShell } from '../ui/shell/shellStore';
@@ -20,6 +20,7 @@ import { coverStage } from '../render/native/stageCover';
 import { lib } from './api';
 import { date, hours, size } from './games';
 import { LibraryGrid, pick } from './LibraryGrid';
+import { LibraryGroups } from './LibraryGroups';
 import { editTargets, LibraryInspector } from './LibraryInspector';
 import { LibraryDupes, LibraryMaps, LibrarySettings } from './LibraryMaps';
 import { convertItems, LibraryQueue } from './LibraryQueue';
@@ -228,6 +229,9 @@ function TopBar() {
             <button type="button" className={layout === 'list' ? 'on' : ''} onClick={() => setLayout('list')} title={`${t('library.layoutList')} (L)`}>
               ☰
             </button>
+            <button type="button" className={layout === 'groups' ? 'on' : ''} onClick={() => setLayout('groups')} title={`${t('library.layoutGroups')} (M)`} data-usage="cmd:lib.groups">
+              {t('library.layoutGroupsShort')}
+            </button>
           </span>
           {layout === 'grid' && <input className="lib-zoom" type="range" min={140} max={360} step={10} value={thumb} onChange={(e) => setThumb(Number(e.target.value))} aria-label={t('library.thumbSize')} />}
         </>
@@ -417,6 +421,7 @@ function useLibraryKeys() {
       if (hit('libUnflag', e)) return void editTargets({ flag: 0 });
       if (hit('libGrid', e)) return s.setLayout('grid');
       if (hit('libList', e)) return s.setLayout('list');
+      if (hit('libGroups', e)) return s.setLayout('groups');
       if (hit('libInfo', e)) return s.toggleInspector();
       if (hit('libOpen', e)) return void openItems(targets());
     };
@@ -424,6 +429,11 @@ function useLibraryKeys() {
     window.addEventListener('keydown', handler, true);
     return () => window.removeEventListener('keydown', handler, true);
   }, []);
+}
+
+function Listing() {
+  const layout = useLibrary((s) => s.layout);
+  return layout === 'groups' ? <LibraryGroups /> : <LibraryGrid />;
 }
 
 export function LibraryView() {
@@ -458,7 +468,7 @@ export function LibraryView() {
           <>
             <LibrarySide />
             <main className="lib-main">
-              <LibraryGrid />
+              <Listing />
             </main>
             {inspector && <LibraryInspector />}
           </>

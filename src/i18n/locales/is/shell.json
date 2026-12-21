@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "Taka merkið af",
   "shell.key.libGrid": "Sýna sem rist",
   "shell.key.libList": "Sýna sem lista",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "Sýna eða fela smáatriðin",
   "shell.key.libOpen": "Opna völdu atriðin",
   "shell.key.libClear": "Afvelja, eða loka safninu",

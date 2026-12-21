@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "Odebrat značku",
   "shell.key.libGrid": "Zobrazit jako mřížku",
   "shell.key.libList": "Zobrazit jako seznam",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "Zobrazit nebo skrýt podrobnosti",
   "shell.key.libOpen": "Otevřít vybrané položky",
   "shell.key.libClear": "Zrušit výběr nebo zavřít Knihovnu",

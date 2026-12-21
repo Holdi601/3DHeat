@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "Die Markierung entfernen",
   "shell.key.libGrid": "Als Raster zeigen",
   "shell.key.libList": "Als Liste zeigen",
+  "shell.key.libGroups": "In Gruppen nach Karte und Modus zeigen",
   "shell.key.libInfo": "Die Details zeigen oder verbergen",
   "shell.key.libOpen": "Die gewählten Einträge öffnen",
   "shell.key.libClear": "Auswahl aufheben oder die Bibliothek schließen",

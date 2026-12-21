@@ -192,6 +192,7 @@
   "shell.key.libUnflag": "İşareti kaldır",
   "shell.key.libGrid": "Izgara olarak göster",
   "shell.key.libList": "Liste olarak göster",
+  "shell.key.libGroups": "Show in groups by map and mode",
   "shell.key.libInfo": "Ayrıntıları göster veya gizle",
   "shell.key.libOpen": "Seçili öğeleri aç",
   "shell.key.libClear": "Seçimi kaldır veya Kütüphaneyi kapat",

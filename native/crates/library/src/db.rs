@@ -132,11 +132,14 @@ pub fn open(path: &Path) -> Result<Connection> {
     c.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -65536;")?;
     c.execute_batch(SCHEMA)?;
     // Columns added after the first release: added to an older catalogue in place.
-    let has_event: bool = c.query_row("SELECT count(*) FROM pragma_table_info('items') WHERE name = 'event'", [], |r| r.get::<_, i64>(0))? > 0;
-    if !has_event {
-        c.execute_batch("ALTER TABLE items ADD COLUMN event TEXT;")?;
+    // `typed`: by which `naming::VERSION` the mode and type were made (0: before there were types).
+    for (name, what) in [("event", "TEXT"), ("type", "TEXT"), ("typed", "INTEGER NOT NULL DEFAULT 0")] {
+        let there: bool = c.query_row("SELECT count(*) FROM pragma_table_info('items') WHERE name = ?1", params![name], |r| r.get::<_, i64>(0))? > 0;
+        if !there {
+            c.execute_batch(&format!("ALTER TABLE items ADD COLUMN {name} {what};"))?;
+        }
     }
-    c.execute_batch("CREATE INDEX IF NOT EXISTS items_event ON items(event);")?;
+    c.execute_batch("CREATE INDEX IF NOT EXISTS items_event ON items(event); CREATE INDEX IF NOT EXISTS items_type ON items(type);")?;
     c.execute("INSERT INTO kv(key, value) VALUES ('schema', ?1) ON CONFLICT(key) DO NOTHING", params![SCHEMA_VERSION.to_string()])?;
     // Levels read before their map was the game's own name (a DCS region is its
     // theatre's, `meta::read_level`) are read again by the next scan: they are few.
@@ -183,13 +186,14 @@ pub fn upsert(c: &mut Connection, batch: &[Scanned]) -> Result<Vec<i64>> {
     let mut ids = Vec::with_capacity(batch.len());
     {
         let mut up = tx.prepare_cached(
-            "INSERT INTO items (path, root, kind, format, name, title, game, map, mode, started, duration, players, teams, outcome, game_version, converter, converter_version, match_id, extra, size, mtime, qhash, sha256, has_thumb, deep, missing, added, scanned, error, stem, source_name, event)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, 0, ?26, ?26, ?27, ?28, ?29, ?30)
+            "INSERT INTO items (path, root, kind, format, name, title, game, map, mode, started, duration, players, teams, outcome, game_version, converter, converter_version, match_id, extra, size, mtime, qhash, sha256, has_thumb, deep, missing, added, scanned, error, stem, source_name, event, type, typed)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, 0, ?26, ?26, ?27, ?28, ?29, ?30, ?31, ?32)
              ON CONFLICT(path) DO UPDATE SET root = excluded.root, kind = excluded.kind, format = excluded.format, name = excluded.name, title = excluded.title, game = excluded.game, map = excluded.map, mode = excluded.mode,
                started = excluded.started, duration = excluded.duration, players = excluded.players, teams = excluded.teams, outcome = excluded.outcome, game_version = excluded.game_version,
                converter = excluded.converter, converter_version = excluded.converter_version, match_id = excluded.match_id, extra = excluded.extra, size = excluded.size, mtime = excluded.mtime,
                qhash = excluded.qhash, sha256 = COALESCE(excluded.sha256, CASE WHEN items.size = excluded.size AND items.mtime = excluded.mtime THEN items.sha256 END),
-               has_thumb = excluded.has_thumb, deep = excluded.deep, missing = 0, scanned = excluded.scanned, error = excluded.error, stem = excluded.stem, source_name = excluded.source_name, event = excluded.event
+               has_thumb = excluded.has_thumb, deep = excluded.deep, missing = 0, scanned = excluded.scanned, error = excluded.error, stem = excluded.stem, source_name = excluded.source_name, event = excluded.event,
+               type = excluded.type, typed = excluded.typed
              RETURNING id",
         )?;
         let mut del_players = tx.prepare_cached("DELETE FROM players WHERE item = ?1")?;
@@ -205,7 +209,8 @@ pub fn upsert(c: &mut Connection, batch: &[Scanned]) -> Result<Vec<i64>> {
             let id: i64 = up.query_row(
                 params![
                     s.path, s.root, s.kind, s.format, s.name, m.title, m.game, m.map, m.mode, m.started, m.duration, m.players, teams, m.outcome, m.game_version, m.converter, m.converter_version, m.match_id, extra, s.size,
-                    s.mtime, s.qhash, s.sha256, s.thumb.is_some() as i64, m.deep as i64, now, s.error, crate::meta::display_stem(std::path::Path::new(&s.path)), m.source_name, m.event
+                    s.mtime, s.qhash, s.sha256, s.thumb.is_some() as i64, m.deep as i64, now, s.error, crate::meta::display_stem(std::path::Path::new(&s.path)), m.source_name, m.event,
+                    m.match_type, crate::naming::VERSION
                 ],
                 |r| r.get(0),
             )?;
@@ -268,7 +273,7 @@ pub fn follow_moved(c: &mut Connection, batch: &[Scanned], gone: &dyn Fn(Option<
 fn reindex_tx(c: &Connection, id: i64) -> Result<()> {
     let text: Option<String> = c
         .query_row(
-            "SELECT coalesce(i.title,'') || ' ' || i.name || ' ' || coalesce(i.map,'') || ' ' || coalesce(i.game,'') || ' ' || coalesce(i.mode,'') || ' ' || coalesce(i.outcome,'') || ' ' || coalesce(i.note,'') || ' ' || coalesce(i.event,'') || ' ' ||
+            "SELECT coalesce(i.title,'') || ' ' || i.name || ' ' || coalesce(i.map,'') || ' ' || coalesce(i.game,'') || ' ' || coalesce(i.mode,'') || ' ' || coalesce(i.type,'') || ' ' || coalesce(i.outcome,'') || ' ' || coalesce(i.note,'') || ' ' || coalesce(i.event,'') || ' ' ||
                     coalesce((SELECT group_concat(j.value, ' ') FROM json_each(CASE WHEN json_valid(i.teams) THEN i.teams ELSE '[]' END) j), '') || ' ' ||
                     coalesce((SELECT group_concat(name, ' ') FROM players WHERE item = i.id), '') || ' ' ||
                     coalesce((SELECT group_concat(t.name, ' ') FROM item_tags it JOIN tags t ON t.id = it.tag WHERE it.item = i.id), '')
@@ -303,6 +308,9 @@ pub struct Filter {
     pub game: Vec<String>,
     pub map: Vec<String>,
     pub mode: Vec<String>,
+    /// `Ranked`, `Pro`, `Realistic-Ground` ...: the type of match, as its file name says it (`naming`).
+    #[serde(rename = "type")]
+    pub match_type: Vec<String>,
     pub outcome: Vec<String>,
     pub kind: Vec<String>,
     pub format: Vec<String>,
@@ -332,6 +340,7 @@ pub enum Dim {
     Game,
     Map,
     Mode,
+    Type,
     Outcome,
     Kind,
     Format,
@@ -356,6 +365,7 @@ impl Filter {
                 "game" => Some(&mut f.game),
                 "map" => Some(&mut f.map),
                 "mode" => Some(&mut f.mode),
+                "type" => Some(&mut f.match_type),
                 "outcome" => Some(&mut f.outcome),
                 "kind" => Some(&mut f.kind),
                 "format" => Some(&mut f.format),
@@ -415,6 +425,9 @@ impl Filter {
         }
         if skip != Dim::Mode {
             any_of(&mut w, &mut p, "i.mode", &self.mode);
+        }
+        if skip != Dim::Type {
+            any_of(&mut w, &mut p, "i.type", &self.match_type);
         }
         if skip != Dim::Outcome {
             any_of(&mut w, &mut p, "i.outcome", &self.outcome);
@@ -529,6 +542,8 @@ pub struct Row {
     pub game: Option<String>,
     pub map: Option<String>,
     pub mode: Option<String>,
+    #[serde(rename = "type")]
+    pub match_type: Option<String>,
     pub started: Option<i64>,
     pub duration: Option<f64>,
     pub players: Option<i64>,
@@ -544,7 +559,7 @@ pub struct Row {
     pub converter_version: Option<String>,
 }
 
-const ROW_COLS: &str = "i.id, i.kind, i.format, i.name, i.title, i.game, i.map, i.mode, i.started, i.duration, i.players, i.outcome, i.size, i.has_thumb, i.rating, i.flag, i.label, i.missing, i.conv, i.converter, i.converter_version";
+const ROW_COLS: &str = "i.id, i.kind, i.format, i.name, i.title, i.game, i.map, i.mode, i.started, i.duration, i.players, i.outcome, i.size, i.has_thumb, i.rating, i.flag, i.label, i.missing, i.conv, i.converter, i.converter_version, i.type";
 
 fn row(r: &rusqlite::Row) -> rusqlite::Result<Row> {
     Ok(Row {
@@ -569,6 +584,7 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Row> {
         conv: r.get(18)?,
         converter: r.get(19)?,
         converter_version: r.get(20)?,
+        match_type: r.get(21)?,
     })
 }
 
@@ -618,6 +634,69 @@ pub fn rows_by_id(c: &Connection, ids: &[i64]) -> Result<Vec<Row>> {
     Ok(out)
 }
 
+/// Matches that belong together: one map, one mode, one type. What a click opens as one load.
+#[derive(Debug, Serialize)]
+pub struct Group {
+    pub game: Option<String>,
+    pub map: Option<String>,
+    pub mode: Option<String>,
+    #[serde(rename = "type")]
+    pub match_type: Option<String>,
+    pub count: i64,
+    pub bytes: i64,
+    pub seconds: f64,
+}
+
+/// The groups of the filter's matches and recordings that are there now, by game, map, mode and type. A replay is in none:
+/// its converted match is.
+pub fn groups(c: &Connection, f: &Filter) -> Result<Vec<Group>> {
+    let (w, p) = f.sql(c, Dim::None)?;
+    let mut st = c.prepare_cached(&format!(
+        "SELECT game, map, mode, type, count(*), sum(size), coalesce(sum(duration), 0.0) FROM (
+            SELECT i.game, nullif(i.map, '') map, nullif(i.mode, '') mode, nullif(i.type, '') type, i.size, i.duration FROM items i WHERE {w} AND i.kind IN ('match', 'recording') AND i.missing = 0)
+         GROUP BY game, map, mode, type ORDER BY game IS NULL, game, map IS NULL, map COLLATE NOCASE, mode IS NULL, mode COLLATE NOCASE, type IS NULL, type COLLATE NOCASE"
+    ))?;
+    let out = st
+        .query_map(params_from_iter(p.iter()), |r| Ok(Group { game: r.get(0)?, map: r.get(1)?, mode: r.get(2)?, match_type: r.get(3)?, count: r.get(4)?, bytes: r.get(5)?, seconds: r.get(6)? }))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(out)
+}
+
+/// New words for the mode and type of items already in the catalogue; everything else of them stays. A saved filter
+/// that names a mode's old word gets the new one too, so it goes on finding the same matches.
+pub fn set_words(c: &mut Connection, words: &[(i64, Option<String>, Option<String>)]) -> Result<()> {
+    let tx = c.transaction()?;
+    let mut renamed = std::collections::BTreeSet::new();
+    for (id, mode, kind) in words {
+        let old: Option<String> = tx.query_row("SELECT mode FROM items WHERE id = ?1", params![id], |r| r.get(0)).optional()?.flatten();
+        if let (Some(old), Some(new)) = (old, mode) {
+            if old != *new {
+                renamed.insert((old, new.clone()));
+            }
+        }
+        tx.execute("UPDATE items SET mode = ?1, type = ?2, typed = ?3 WHERE id = ?4", params![mode, kind, crate::naming::VERSION, id])?;
+        reindex_tx(&tx, *id)?;
+    }
+    if !renamed.is_empty() {
+        let saved: Vec<(i64, String)> = {
+            let mut st = tx.prepare("SELECT id, query FROM collections WHERE smart = 1 AND query IS NOT NULL")?;
+            let v = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+            v
+        };
+        for (id, q) in saved {
+            let Ok(mut f) = serde_json::from_str::<Filter>(&q) else { continue };
+            let more: Vec<String> = renamed.iter().filter(|(old, new)| f.mode.contains(old) && !f.mode.contains(new)).map(|(_, new)| new.clone()).collect();
+            if !more.is_empty() {
+                f.mode.extend(more);
+                f.mode.dedup();
+                tx.execute("UPDATE collections SET query = ?1 WHERE id = ?2", params![serde_json::to_string(&f)?, id])?;
+            }
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}
+
 /// Counts per value of each dimension, each over the filter without its own dimension.
 pub fn facets(c: &Connection, f: &Filter) -> Result<Value> {
     let mut out = serde_json::Map::new();
@@ -625,6 +704,7 @@ pub fn facets(c: &Connection, f: &Filter) -> Result<Value> {
         ("game", Dim::Game, "i.game"),
         ("map", Dim::Map, "i.map"),
         ("mode", Dim::Mode, "i.mode"),
+        ("type", Dim::Type, "i.type"),
         ("outcome", Dim::Outcome, "i.outcome"),
         ("kind", Dim::Kind, "i.kind"),
         ("format", Dim::Format, "i.format"),
@@ -674,7 +754,7 @@ pub fn facets(c: &Connection, f: &Filter) -> Result<Value> {
 pub fn detail(c: &Connection, id: i64) -> Result<Option<Value>> {
     let base = c
         .query_row(
-            "SELECT path, kind, format, name, title, game, map, mode, started, duration, players, teams, outcome, game_version, converter, converter_version, match_id, extra, size, mtime, qhash, sha256, rating, flag, label, note, missing, added, scanned, error, source, conv, has_thumb, root, event
+            "SELECT path, kind, format, name, title, game, map, mode, started, duration, players, teams, outcome, game_version, converter, converter_version, match_id, extra, size, mtime, qhash, sha256, rating, flag, label, note, missing, added, scanned, error, source, conv, has_thumb, root, event, type
              FROM items WHERE id = ?1",
             params![id],
             |r| {
@@ -691,7 +771,7 @@ pub fn detail(c: &Connection, id: i64) -> Result<Option<Value>> {
                     "rating": r.get::<_, i64>(22)?, "flag": r.get::<_, i64>(23)?, "label": r.get::<_, Option<String>>(24)?, "note": r.get::<_, Option<String>>(25)?,
                     "missing": r.get::<_, i64>(26)? != 0, "added": r.get::<_, i64>(27)?, "scanned": r.get::<_, i64>(28)?, "error": r.get::<_, Option<String>>(29)?,
                     "source": r.get::<_, Option<i64>>(30)?, "conv": r.get::<_, Option<String>>(31)?, "thumb": r.get::<_, i64>(32)? != 0, "root": r.get::<_, Option<i64>>(33)?,
-                    "event": r.get::<_, Option<String>>(34)?,
+                    "event": r.get::<_, Option<String>>(34)?, "type": r.get::<_, Option<String>>(35)?,
                 }))
             },
         )
@@ -882,6 +962,11 @@ pub fn relink(c: &Connection, installed: &dyn Fn(&str, Option<&str>) -> Option<b
          UPDATE items SET source = (
             SELECT r.id FROM items r WHERE r.kind IN ('replay', 'recording') AND r.game IS items.game AND (r.stem = items.match_id OR r.match_id = items.match_id) AND r.missing = 0 ORDER BY r.mtime DESC LIMIT 1)
          WHERE kind = 'match' AND source IS NULL AND converter IS NOT NULL AND match_id IS NOT NULL;",
+    )?;
+    // A replay only its converter reads: its match says what was played.
+    c.execute_batch(
+        "UPDATE items SET (mode, type) = (SELECT coalesce(items.mode, o.mode), coalesce(items.type, o.type) FROM items o WHERE o.source = items.id AND o.missing = 0 ORDER BY o.mtime DESC LIMIT 1)
+         WHERE kind = 'replay' AND (mode IS NULL OR type IS NULL) AND EXISTS (SELECT 1 FROM items o WHERE o.source = items.id AND o.missing = 0);",
     )?;
     // Each converted item: current or outdated against the converter installed now.
     let mut st = c.prepare("SELECT id, converter, converter_version FROM items WHERE kind = 'match' AND converter IS NOT NULL")?;
