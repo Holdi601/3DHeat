@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Dataset } from '../../state/types';
-import { circlePoints, factsOf, lineEnds, linePath, targetPerson, videoLine } from './abilityDraw';
+import { factsOf } from '../../match/abilityShown';
+import { circlePoints, lineEnds, linePath, targetPerson, videoLine } from './abilityDraw';
 import { labelsMessage, parseLabels } from '../../session/videoLabels';
 
 const top = (x: number, _y: number, z: number) => ({ x, y: z });

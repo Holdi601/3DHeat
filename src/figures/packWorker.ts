@@ -15,6 +15,9 @@ import { meshOf } from "./instances";
 import { muzzlesOf, turretParts } from "./mounts";
 import { turretOf } from "./turret";
 import { attachRig } from "./personRig";
+import { readClips } from "./clips";
+import { bakePoses, clipMesh, readSkeleton, type PoseSet } from "./clipFigure";
+import { clipSource } from "./clipSets";
 import { TemplateCache } from "./kit";
 import { tinyFromPx } from "./detail";
 import { tinyBuild, tinyReady } from "./tiny";
@@ -33,6 +36,8 @@ export interface PackAsk {
   ahead?: boolean;
   /** The figure's full build with its triangles (`Template.team`, `fixed`), which the page's own figures go without. */
   whole?: boolean;
+  /** The figure's own movements (`clipSets.ts`): its poses, and its builds bound to its joints. */
+  clips?: boolean;
 }
 
 /** Packs a session's host shared, installed here as on the page (`session/sharedPacks.ts`). */
@@ -86,6 +91,9 @@ export interface PackAnswer {
   retrying?: number;
   /** This answer is to `PackAsk.whole`: `lods` holds the full build with its triangles, no mesh. */
   whole?: boolean;
+  /** This answer is to `PackAsk.clips`: `meshes` in the order full, coarse, far (each once, as `coarse` and `far` say); no set: it has none that can be played. */
+  clips?: boolean;
+  poses?: PoseSet;
   error?: string;
 }
 
@@ -140,6 +148,10 @@ self.onmessage = async (e: MessageEvent<PackAsk | PackInstall | PackRelease>) =>
   }
   if (e.data.whole) {
     await answerWhole(e.data.name);
+    return;
+  }
+  if (e.data.clips) {
+    await answerClips(e.data.name);
     return;
   }
   if (e.data.fine) {
@@ -255,6 +267,45 @@ async function answerWhole(name: string): Promise<void> {
     post({ name, whole: true, lods: [plain] });
   } catch (err) {
     post({ name, whole: true, error: String(err) });
+  }
+}
+
+/** A file a pack's index names; null: there is none. */
+async function fileOf(url: string): Promise<{ bytes: Uint8Array; scale: number } | null> {
+  const r = await fetch(url);
+  // The pack's measure, where it is not the game's own (`figureFromModelGlb`).
+  const scale = Number(r.headers.get("x-heat3d-scale"));
+  return r.status === 200 ? { bytes: new Uint8Array(await r.arrayBuffer()), scale: scale > 0 ? scale : 1 } : null;
+}
+
+/** The figure's poses and its builds bound to joints: built again here, as their triangles stayed behind (`packed`). */
+async function answerClips(name: string): Promise<void> {
+  const post = (a: PackAnswer, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(a, transfer);
+  await figurePackReady;
+  const from = clipSource(name);
+  try {
+    if (!from) throw new Error("no clips");
+    await loadPackFigures([name]);
+    const t = packFigureLoaded(name) ? CATALOG[name]?.build() : null;
+    const v = encodeURIComponent(from.tag);
+    const [model, clips] = await Promise.all([fileOf(`${from.model}?v=${v}&raw=1`), fileOf(`${from.clips}?v=${v}`)]);
+    if (!t || !model || !clips) throw new Error("its files are not there");
+    const skeleton = readSkeleton(model.bytes, model.scale);
+    const poses = skeleton && bakePoses(skeleton, readClips(clips.bytes.buffer as ArrayBuffer), from.names);
+    if (!skeleton || !poses) throw new Error("no joints, or no clip that moves");
+    const builds = [t, t.coarse?.() ?? null, t.far?.() ?? null];
+    const lods: Template[] = [];
+    const at = builds.map((b) => (b ? (lods.includes(b) ? lods.indexOf(b) : lods.push(b) - 1) : -1));
+    const meshes: PackMesh[] = [];
+    for (const b of lods) {
+      const m = meshOf(b);
+      const data = clipMesh(m.data, m.count, skeleton);
+      if (!data) throw new Error("a build does not fit its joints");
+      meshes.push({ data, count: m.count });
+    }
+    post({ name, clips: true, poses, meshes, coarse: at[1], far: at[2] }, [poses.data.buffer as ArrayBuffer, ...meshes.map((m) => m.data.buffer as ArrayBuffer)]);
+  } catch (err) {
+    post({ name, clips: true, error: String(err) });
   }
 }
 

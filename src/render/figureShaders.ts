@@ -19,6 +19,7 @@ import { WRECK_BASE, WRECK_GAIN } from '../figures/wreck';
 import { AMBIENT, GROUND_COLOR, KNEE, SHEEN_BASE, SHEEN_COLOR, SHEEN_UP, SKY_COLOR, SUN_COLOR, SUN_DIR, UNLIT } from '../figures/light';
 import { SKIN_UV_STEPS } from '../figures/skinLayout';
 import { PAINT_WASH, TINT_CUT, WASH_GAIN, WASH_RANGE } from '../figures/tint';
+import { POSE_ROW } from '../figures/clipFigure';
 import { AIM_STEP, ANKLE, CROUCH_DROP, FOOT_DOWN, FOOT_UP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, STANCE_MARK, TEAM_WASH } from '../figures/personRig';
 import { surfaceLightGlsl, surfaceLightWgsl } from './surfaceLight';
 
@@ -648,6 +649,97 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
 }`;
 }
 
+/** A vertex moved by its figure's clips (`figures/clipFigure.ts`, words of `clipWords.ts`): up to four joints, three poses. GLSL ES 3.0. */
+function glslClip(): string {
+  return `
+vec4 poseRow(float joint, float row) {
+  int i = int(joint);
+  return texelFetch(uPoses, ivec2((i % ${POSE_ROW}) * 3 + int(row), i / ${POSE_ROW}), 0);
+}
+vec4 clipRow(float base, float key, float n, float j, float row) {
+  float k = floor(key);
+  return mix(poseRow(base + k * n + j, row), poseRow(base + (k + 1.0) * n + j, row), key - k);
+}
+vec3 clipJoint(vec4 q, float j, float w, vec3 up, float yaw, vec2 share, float n) {
+  if (w <= 0.0) return vec3(0.0);
+  float base = up.x - ${f(STANCE_MARK)};
+  vec4 a = clipRow(base, yaw, n, j, 0.0);
+  vec4 b = clipRow(base, yaw, n, j, 1.0);
+  vec4 c = clipRow(base, yaw, n, j, 2.0);
+  if (share.x > 0.0) {
+    a = mix(a, clipRow(base, up.y, n, j, 0.0), share.x);
+    b = mix(b, clipRow(base, up.y, n, j, 1.0), share.x);
+    c = mix(c, clipRow(base, up.y, n, j, 2.0), share.x);
+  }
+  if (share.y > 0.0) {
+    vec4 d = clipRow(base, up.z, n, j, 0.0);
+    // Zeros: that clip leaves this joint alone.
+    if (dot(d.xyz, d.xyz) > 0.0) {
+      a = mix(a, d, share.y);
+      b = mix(b, clipRow(base, up.z, n, j, 1.0), share.y);
+      c = mix(c, clipRow(base, up.z, n, j, 2.0), share.y);
+    }
+  }
+  return vec3(dot(a, q), dot(b, q), dot(c, q)) * w;
+}
+vec3 clipPose(vec3 v, vec3 up, float yaw, float word, bool point) {
+  vec4 q = vec4(v, point ? 1.0 : 0.0);
+  float s = word - ${f(POSE_MARK)};
+  vec2 share = vec2(mod(floor(s / 4.0), 1024.0), floor(s / 4096.0)) / 1023.0;
+  float n = aArt0.w;
+  float j1 = floor(aArt0.y / 256.0);
+  float j3 = floor(aArt0.z / 256.0);
+  return clipJoint(q, aArt0.y - 256.0 * j1, aArt1.x, up, yaw, share, n) + clipJoint(q, j1, aArt1.y, up, yaw, share, n)
+    + clipJoint(q, aArt0.z - 256.0 * j3, aArt1.z, up, yaw, share, n) + clipJoint(q, j3, aArt1.w, up, yaw, share, n);
+}`;
+}
+
+/** `glslClip` in WGSL. */
+function wgslClip(): string {
+  return `
+fn poseRow(joint : f32, row : f32) -> vec4<f32> {
+  let i = u32(joint);
+  return textureLoad(poses, vec2<u32>((i % ${POSE_ROW}u) * 3u + u32(row), i / ${POSE_ROW}u), 0);
+}
+fn clipRow(base : f32, key : f32, n : f32, j : f32, row : f32) -> vec4<f32> {
+  let k = floor(key);
+  return mix(poseRow(base + k * n + j, row), poseRow(base + (k + 1.0) * n + j, row), key - k);
+}
+fn clipJoint(q : vec4<f32>, j : f32, w : f32, up : vec3<f32>, yaw : f32, share : vec2<f32>, n : f32) -> vec3<f32> {
+  if (w <= 0.0) { return vec3<f32>(0.0); }
+  let base = up.x - ${f(STANCE_MARK)};
+  var a : vec4<f32> = clipRow(base, yaw, n, j, 0.0);
+  var b : vec4<f32> = clipRow(base, yaw, n, j, 1.0);
+  var c : vec4<f32> = clipRow(base, yaw, n, j, 2.0);
+  if (share.x > 0.0) {
+    a = mix(a, clipRow(base, up.y, n, j, 0.0), share.x);
+    b = mix(b, clipRow(base, up.y, n, j, 1.0), share.x);
+    c = mix(c, clipRow(base, up.y, n, j, 2.0), share.x);
+  }
+  if (share.y > 0.0) {
+    let d = clipRow(base, up.z, n, j, 0.0);
+    // Zeros: that clip leaves this joint alone.
+    if (dot(d.xyz, d.xyz) > 0.0) {
+      a = mix(a, d, share.y);
+      b = mix(b, clipRow(base, up.z, n, j, 1.0), share.y);
+      c = mix(c, clipRow(base, up.z, n, j, 2.0), share.y);
+    }
+  }
+  return vec3<f32>(dot(a, q), dot(b, q), dot(c, q)) * w;
+}
+fn clipPose(v : vec3<f32>, up : vec3<f32>, yaw : f32, word : f32, point : bool, art0 : vec4<f32>, art1 : vec4<f32>) -> vec3<f32> {
+  let q = vec4<f32>(v, select(0.0, 1.0, point));
+  let s = word - ${f(POSE_MARK)};
+  let hi = floor(s / 4096.0);
+  let share = vec2<f32>(floor(s / 4.0) - 1024.0 * hi, hi) / 1023.0;
+  let n = art0.w;
+  let j1 = floor(art0.y / 256.0);
+  let j3 = floor(art0.z / 256.0);
+  return clipJoint(q, art0.y - 256.0 * j1, art1.x, up, yaw, share, n) + clipJoint(q, j1, art1.y, up, yaw, share, n)
+    + clipJoint(q, art0.z - 256.0 * j3, art1.z, up, yaw, share, n) + clipJoint(q, j3, art1.w, up, yaw, share, n);
+}`;
+}
+
 /** \`articulate\` in GLSL ES 3.0: a gun raised about its trunnion, then carried round with its turret. */
 function glslArticulate(): string {
   return `
@@ -763,6 +855,8 @@ layout(location = 10) in vec4 aArt2;    // gun built elevation, dart shape, edge
 uniform mat4 uViewProj;
 // Seconds on the scene's clock (wrapped), for spinning parts.
 uniform float uSpinTime;
+// The poses of figures moved by their own clips (figures/clipFigure.ts).
+uniform highp sampler2D uPoses;
 out vec4 vColor;
 out vec3 vWorld;
 out vec3 vEdge;
@@ -780,6 +874,7 @@ ${skin ? '' : `${glslShade()}${glslLook()}`}
 ${glslEdgeOf()}
 ${glslPerson()}
 ${glslArticulate()}
+${glslClip()}
 void main() {
   // Not drawn: no instance here (scale 0, the WebGL2 tracks' rows that are glyphs), or a dart's vertex of another
   // domain's shape (\`symbols/darts.ts\`: the shape in aArt2.y, the domain in the word below the gun elevation).
@@ -798,10 +893,11 @@ void main() {
   float stance = iUp.x > ${f(STANCE_MARK - 0.5)} ? iUp.x : 0.0;
   vec3 u = stance > 0.0 ? vec3(0.0, 1.0, 0.0) : iUp.xyz;
   vec3 r = cross(f, u);
-  vec3 p = articulate(aPos, iUp.w, iTeam.w, stance, true) * iOrigin.w;
+  bool clip = aArt0.x > 6.5;
+  vec3 p = (clip ? clipPose(aPos, iUp.xyz, iUp.w, iTeam.w, true) : articulate(aPos, iUp.w, iTeam.w, stance, true)) * iOrigin.w;
   vec3 local = f * p.x + u * p.y + r * p.z;
   vec3 world = iOrigin.xyz + local;${surf ? '\n  vLocal = local;' : ''}
-  vec3 an = articulate(aNormal.xyz, iUp.w, iTeam.w, stance, false);
+  vec3 an = clip ? clipPose(aNormal.xyz, iUp.xyz, iUp.w, iTeam.w, false) : articulate(aNormal.xyz, iUp.w, iTeam.w, stance, false);
   vec3 n = f * an.x + u * an.y + r * an.z;
   float tw = mod(aTint, ${f(TINT_CUT)});
   if (aArt0.x > 5.5) tw = personTint(tw, iTeam.w);
@@ -843,6 +939,8 @@ struct SceneUniforms {
   cfg      : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : SceneUniforms;
+// The poses of figures moved by their own clips (figures/clipFigure.ts).
+@group(0) @binding(1) var poses : texture_2d<f32>;
 ${skin ? '@group(1) @binding(0) var skinTex : texture_2d<f32>;\n@group(1) @binding(1) var skinSampler : sampler;\n' : ''}${surf ? '// The surface atlas: normal x, y, roughness, metal (`figures/skinLayout.ts`).\n@group(1) @binding(2) var surfaceTex : texture_2d<f32>;\n' : ''}${guns ? `struct TracksUniforms {
   viewProj : mat4x4<f32>,
   cam      : vec4<f32>,   // w: the playhead
@@ -882,6 +980,7 @@ ${wgslEdgeOf()}
 ${wgslEdgeShade()}
 ${wgslPerson()}
 ${wgslArticulate()}
+${wgslClip()}
 ${surf ? wgslShadeSurface() : ''}
 @vertex
 fn vsFigure(
@@ -924,10 +1023,17 @@ fn vsFigure(
     if (art0.x < 3.5) { elev = gun.y; }` : `
     yaw = art0.w;`}
   }
-  let p = articulate(position, yaw, elev, stance, true, art0, art1, art2) * origin.w;
+  var p : vec3<f32>;
+  var an : vec3<f32>;
+  if (art0.x > 6.5) {
+    p = clipPose(position, upAxis.xyz, yaw, elev, true, art0, art1) * origin.w;
+    an = clipPose(normal.xyz, upAxis.xyz, yaw, elev, false, art0, art1);
+  } else {
+    p = articulate(position, yaw, elev, stance, true, art0, art1, art2) * origin.w;
+    an = articulate(normal.xyz, yaw, elev, stance, false, art0, art1, art2);
+  }
   let local = f * p.x + up * p.y + r * p.z;
   let world = origin.xyz + local;${surf ? '\n  out.local = local;' : ''}
-  let an = articulate(normal.xyz, yaw, elev, stance, false, art0, art1, art2);
   let n = f * an.x + up * an.y + r * an.z;
   var tw = tint - ${f(TINT_CUT)} * floor(tint / ${f(TINT_CUT)});
   if (art0.x > 5.5) { tw = personTint(tw, team.w); }

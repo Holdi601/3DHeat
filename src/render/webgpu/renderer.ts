@@ -3392,13 +3392,13 @@ export class WebgpuRenderer implements Renderer {
 
     if ((params.figureBatches && params.figureBatches.length) || params.gpuTracks) {
       this.figures ??= new GpuFigures(this.device, SCENE_FORMAT, DEPTH_FORMAT, alphaBlend());
-      const group = this.sceneBindGroup(this.figures.pipeline, 'figures', plainOffset);
+      const group = this.figureBindGroup(this.figures, plainOffset);
       if (params.figureBatches && params.figureBatches.length) {
         // Relative to the camera: see FrameParams.viewProjRel.
         const o = params.origin;
         const relCamera = Float32Array.of(params.cameraPos[0] - o[0], params.cameraPos[1] - o[1], params.cameraPos[2] - o[2]);
         const relOffset = this.pushSceneUniform({ ...params, viewProj: params.viewProjRel, cameraPos: relCamera }, 1e9, 1e9 + 1, 0, 1, undefined, 0, null, false, false, false, null);
-        this.figures.draw(pass, params.figureBatches, this.sceneBindGroup(this.figures.pipeline, 'figures', relOffset));
+        this.figures.draw(pass, params.figureBatches, this.figureBindGroup(this.figures, relOffset));
       }
       if (params.gpuTracks && this.tracks) {
         this.tracks.draw(pass, this.figures, group);
@@ -5456,6 +5456,14 @@ export class WebgpuRenderer implements Renderer {
   ): GPUBindGroup {
     return this.cachedBindGroup(`scene:${label}:${offset}`, pipeline.getBindGroupLayout(0), () => [
       { binding: 0, resource: this.uniforms.binding(offset, SCENE_UNIFORM_BYTES) },
+    ]);
+  }
+
+  /** `sceneBindGroup` for the figures, with the poses of those moved by their own clips. */
+  private figureBindGroup(figures: GpuFigures, offset: number): GPUBindGroup {
+    return this.cachedBindGroup(`scene:figures:${offset}:${figures.posesMade}`, figures.pipeline.getBindGroupLayout(0), () => [
+      { binding: 0, resource: this.uniforms.binding(offset, SCENE_UNIFORM_BYTES) },
+      figures.poseEntry(),
     ]);
   }
 

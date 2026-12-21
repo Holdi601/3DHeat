@@ -172,17 +172,21 @@ export interface ClipFacts {
   layer?: boolean;
   /** The speed a run was made for, m/s. */
   speed?: number;
+  /** How a death ends: lying (also where it does not say), still upright or under the ground (the built lying body follows), or dropped from a flier's height. */
+  end?: 'lies' | 'stands' | 'sinks' | 'falls';
 }
+
+const ENDS: readonly unknown[] = ['lies', 'stands', 'sinks', 'falls'];
 
 export function clipIndex(x: unknown): ClipIndex | undefined {
   if (!x || typeof x !== 'object') return undefined;
   const c = x as { format?: unknown; file?: unknown; names?: unknown };
   if (c.format !== 1 || typeof c.file !== 'string' || /[\\/]|\.\./.test(c.file) || !/\.clips\.glb$/i.test(c.file) || !c.names || typeof c.names !== 'object') return undefined;
   const names: ClipIndex['names'] = {};
-  for (const [name, v] of Object.entries(c.names as Record<string, { seconds?: unknown; loop?: unknown; eventAt?: unknown; layer?: unknown; speed?: unknown } | null>)) {
+  for (const [name, v] of Object.entries(c.names as Record<string, { seconds?: unknown; loop?: unknown; eventAt?: unknown; layer?: unknown; speed?: unknown; end?: unknown } | null>)) {
     if (typeof v?.seconds !== 'number' || !(v.seconds > 0)) continue;
     const at = v.eventAt;
-    names[name] = { seconds: v.seconds, loop: v.loop === true, ...(typeof at === 'number' && at >= 0 && at <= v.seconds ? { eventAt: at } : {}), ...(v.layer === true ? { layer: true } : {}), ...(typeof v.speed === 'number' && v.speed > 0 ? { speed: v.speed } : {}) };
+    names[name] = { seconds: v.seconds, loop: v.loop === true, ...(typeof at === 'number' && at >= 0 && at <= v.seconds ? { eventAt: at } : {}), ...(v.layer === true ? { layer: true } : {}), ...(typeof v.speed === 'number' && v.speed > 0 ? { speed: v.speed } : {}), ...(ENDS.includes(v.end) ? { end: v.end as ClipFacts['end'] } : {}) };
   }
   return Object.keys(names).length ? { file: c.file, names } : undefined;
 }

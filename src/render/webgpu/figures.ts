@@ -14,6 +14,7 @@ import { askAgain, hasVertices } from '../../figures/meshVertices';
 import { gpuEvictions, noteDrawn, releaseUndrawn } from '../../figures/meshBudget';
 import { FigureSkins, surfaceMapsDrawn } from '../figureSkins';
 import type { SkinRef } from '../../figures/skinLayout';
+import { POSE_ROWS, POSE_TEXELS, poseStore } from '../../figures/poseStore';
 
 /** Figure atlas bytes written in one frame at most (`figureSkins.ts`). */
 const SKIN_BYTES_PER_FRAME = 4 * 1024 * 1024;
@@ -103,6 +104,31 @@ export class GpuFigures {
   private readonly meshes = new Map<number, MeshGpu>();
   private instances: GPUBuffer | null = null;
   private staging = new Float32Array(0);
+  /** The poses of figures moved by their own clips (`figures/poseStore.ts`); one texel until a figure has any. */
+  private poses: GPUTexture;
+  /** Counts the pose textures made: bind groups hold the one they were made with. */
+  posesMade = 0;
+
+  private poseTexture(w: number, h: number): GPUTexture {
+    this.posesMade++;
+    return this.device.createTexture({ label: 'figure poses', size: [w, h], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+  }
+
+  /** The poses, for the bind group the figures' pipelines read the scene through (binding 1). */
+  poseEntry(): GPUBindGroupEntry {
+    return { binding: 1, resource: this.poses.createView() };
+  }
+
+  /** This frame's slice of the poses (before the frame's bind groups are made). */
+  private pumpPoses(): void {
+    if (!poseStore.wanted) return;
+    if (this.poses.width === 1) {
+      this.poses.destroy();
+      this.poses = this.poseTexture(POSE_TEXELS, POSE_ROWS);
+    }
+    for (const s of poseStore.next())
+      this.device.queue.writeTexture({ texture: this.poses, origin: [0, s.y] }, s.data as Uint16Array<ArrayBuffer>, { bytesPerRow: POSE_TEXELS * 8, rowsPerImage: s.rows }, [POSE_TEXELS, s.rows]);
+  }
   private frame = 0;
 
   constructor(
@@ -118,8 +144,13 @@ export class GpuFigures {
     // One layout for both, so a bind group made for `pipeline` serves the see-through pass too.
     const scene = device.createBindGroupLayout({
       label: 'figures',
-      entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } }],
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
+        { binding: 1, visibility: GPUShaderStage.VERTEX, texture: { sampleType: 'unfilterable-float' } },
+      ],
     });
+    this.poses = this.poseTexture(1, 1);
+    poseStore.uploader(true);
     const layout = device.createPipelineLayout({ bindGroupLayouts: [scene] });
     const skinGroup = device.createBindGroupLayout({
       label: 'figure atlas',
@@ -315,6 +346,7 @@ export class GpuFigures {
    */
   pump(): void {
     this.skins.pump();
+    this.pumpPoses();
     this.uploadedBytes = 0;
     // While playback starts the meshes asked for ahead wait; the frame's own draws take a smaller slice.
     const starting = playbackStarting();
@@ -471,6 +503,8 @@ export class GpuFigures {
 
   dispose(): void {
     setMeshUploader(false);
+    poseStore.uploader(false);
+    this.poses.destroy();
     this.skins.dispose();
     for (const m of this.meshes.values()) m.buf.destroy();
     this.meshes.clear();

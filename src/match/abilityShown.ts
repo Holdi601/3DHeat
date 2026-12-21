@@ -16,6 +16,13 @@ export interface AbilityFacts {
   channelTime?: number | number[];
 }
 
+/** The numbers a catalogue entry holds for an ability; null: it is not catalogued. */
+export function factsOf(item: { name: string; numbers?: Record<string, number | number[]> } | undefined): AbilityFacts | null {
+  if (!item) return null;
+  const n = item.numbers ?? {};
+  return { name: item.name, radius: n.radius, duration: n.duration, channelTime: n.channelTime };
+}
+
 export interface Shown {
   use: Use;
   name: string;

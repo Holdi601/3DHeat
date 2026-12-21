@@ -52,6 +52,11 @@ import { ACTION, gaitWord, movingFigure, poseWord, speedQ, stanceWord, type Team
 import { personMotions, personNow, stanceCode, postureColumns, type PersonMotions, type PostureColumns } from './personMotion';
 import type { Stance } from './infantry';
 import { actionAt, actionsSoon, type PersonActions } from './personActions';
+import { actionsAbout, clipActionsSoon, type ClipActions } from '../match/clipActions';
+import { anyClips, clipsFor } from './clipSets';
+import { clipPoses, clipWords } from './clipWords';
+import { catalogItem } from './unitcatalog';
+import { factsOf } from '../match/abilityShown';
 import { teamTintLevel } from '../ui/teamTint';
 import { personRows } from '../data/flight';
 import { FRESH, markSlicePending, runSlice, sliceLeft, type SliceJob } from '../data/slices';
@@ -86,6 +91,9 @@ const NATION_COLUMN = /^(country|nation|nationality)$/i;
 const LEAN_COLUMN = /^(lean|leaning|peek)$/i;
 /** Seconds a person takes to fall over. */
 const FALL_S = 0.7;
+/** The leg a person's path is worked out for where only the metres gone are read (`ownClips`). */
+const USUAL_LEG_M = 0.9;
+const abilityFacts = (id: string) => factsOf(catalogItem(id));
 /** Seconds of data time a change of stance takes to blend over, and the lean's time constant (figures without a rig). */
 const POSE_BLEND = 0.2;
 const LEAN_TAU = 0.08;
@@ -392,6 +400,7 @@ export class FigureReplay {
     this.gearRows = undefined;
     this.frameDeaths = null;
     this.frameActions = null;
+    this.frameClips = null;
     this.framePeople = null;
     this.detailHeld.clear();
     this.heldBy.clear();
@@ -770,6 +779,7 @@ export class FigureReplay {
 
   private frameDeaths: Deaths | null = null;
   private frameActions: PersonActions | null = null;
+  private frameClips: ClipActions | null = null;
   private frameTint: TeamTint = 2;
   /** The stance column's labels read once each. */
   private stanceOf: (Stance | null)[] | null = null;
@@ -823,6 +833,32 @@ export class FigureReplay {
     const n = track.at(dead ? Math.min(time, since) : time, fr.o[0] / units, fr.o[2] / units, this.now);
     // Falling the legs do not walk.
     return [gaitWord(dead ? 0 : speedQ(n.speed / big), n.phase), poseWord(tint, n.lean, pitch, act, prog), stanceWord(n.level, n.supine, n.legs, dead ? 0 : n.air)];
+  }
+
+  /**
+   * A figure moved by its own clips (`clipSets.ts`): the mesh and words to draw now; null: its built movement (no
+   * clips, not on the GPU yet, or none for this moment). Of the playhead alone, as `personWords`.
+   */
+  private ownClips(d: Dataset, row: number, kind: string, drawn: Template, fr: Frame3, size: number, time: number | undefined): { mesh: FigureMesh; words: ReturnType<typeof clipWords> } | null {
+    if (row < 0 || !d.personId || time === undefined) return null;
+    const clips = clipsFor(kind, drawn);
+    if (!clips) return null;
+    const id = d.personId[row];
+    const units = unitsPerMetreOf(d);
+    // Figures larger than life go fewer of their own metres.
+    const big = size / Math.max(1e-9, units);
+    const since = this.frameDeaths?.any ? deadSince(this.frameDeaths, id, time) : NaN;
+    const track = this.framePeople?.track(id, USUAL_LEG_M * big) ?? null;
+    const at = Number.isFinite(since) ? Math.min(time, since) : time;
+    const poses = clipPoses(clips.set, {
+      time,
+      speed: track ? track.at(at, fr.o[0] / units, fr.o[2] / units, this.now).speed / big : 0,
+      gone: track ? track.goneAt(at) / big : 0,
+      dead: since,
+      actions: actionsAbout(this.frameClips?.get(id), time),
+      person: id,
+    });
+    return poses && { mesh: clips.mesh, words: clipWords(clips.base, poses, this.frameTint) };
   }
 
   /** The stance word of what the row itself says. */
@@ -1051,6 +1087,8 @@ export class FigureReplay {
     this.frameDeaths = deaths;
     this.frameActions = o.time !== undefined && d.personId ? actionsSoon(d) : null;
     this.framePeople = o.time !== undefined ? personMotions(d) : null;
+    // Worked out only where a figure has clips to show it with.
+    this.frameClips = o.time !== undefined && d.personId && anyClips() ? clipActionsSoon(d, abilityFacts) : null;
     this.frameTint = teamTintLevel();
     for (let i = 0; i < count; i++) {
       const c = i * CUBE_STRIDE;
@@ -1197,7 +1235,13 @@ export class FigureReplay {
       const swap = this.cpuPlace ? null : this.swapNow(kind!);
       const alpha = swap ? whole * swap.model : whole;
       let standInDrawn = !swap;
+      const own = this.cpuPlace ? null : this.ownClips(d, row, kind!, drawn, fr, o.scale, o.time);
       if (this.cpuPlace) placeFrame(this.tris, drawn, fr, scale, shown);
+      else if (own) {
+        const level0 = relativeFrame(fr, o.origin);
+        this.batches.add(own.mesh, { ...level0, u: own.words.up as Vec3 }, scale, team, alpha, own.words.yaw, own.words.pitch, this.lookOf(own.mesh.skin, row));
+        if (this.frameTint > 0 && !dead) this.batches.add(teamRingMesh(this.frameTint === 2 ? 2 : 1), level0, scale, team, whole, 0, NO_PITCH);
+      }
       else if ((drawn.rig || hasJoints(drawn)) && CATALOG[kind!]?.domain === 'person') {
         // One with a rig walks, runs, crouches, lies down, aims and acts by its pose words (`personRig.ts`); one without
         // leans its upper body (a roll about the forward axis: elevation +a leans left) and blends into a new stance.

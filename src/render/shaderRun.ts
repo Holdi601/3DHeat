@@ -241,8 +241,8 @@ const WGSL_ONLY = new Set(['atan2', 'select']);
 
 export type Arg = number | boolean | number[];
 
-/** The functions of `src`, called by name with numbers, flags and vectors; `globals`: what they read besides (uniforms, attributes; `u.camera` as `u.camera`). */
-export function shaderFunctions(src: string, lang: 'glsl' | 'wgsl', globals: Record<string, Arg> = {}): (name: string, ...args: Arg[]) => number[] {
+/** The functions of `src`, called by name with numbers, flags and vectors; `globals`: what they read besides (uniforms, attributes; `u.camera` as `u.camera`); `instead`: functions answered here, not from the source (one that reads a texture). */
+export function shaderFunctions(src: string, lang: 'glsl' | 'wgsl', globals: Record<string, Arg> = {}, instead: Record<string, (...args: number[][]) => number[]> = {}): (name: string, ...args: Arg[]) => number[] {
   const wgsl = lang === 'wgsl';
   const fns = new Parser(src, wgsl).functions();
   const val = (a: Arg): Val => (typeof a === 'boolean' ? { k: 'b', v: [a ? 1 : 0] } : F(Array.isArray(a) ? a : [a]));
@@ -319,6 +319,7 @@ export function shaderFunctions(src: string, lang: 'glsl' | 'wgsl', globals: Rec
       });
       return k === 'f' ? F(v) : { k, v };
     }
+    if (instead[name]) return F(instead[name](...args.map((a) => a.v)));
     const f = fns.get(name);
     if (!f) throw new Error(`shader: no function ${name}`);
     if (args.length !== f.params.length) throw new Error(`shader: ${name} takes ${f.params.length}, not ${args.length}`);

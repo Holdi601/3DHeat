@@ -29,6 +29,31 @@ const W_FIGURE_GUNS: [&str; 3] = [include_str!("../wgsl/figure_guns.wgsl"), incl
 /// mesh, skin, 0]`, skin 0 none). See `nativeRenderer.ts`.
 const SKIN_SLICE: u32 = 0xFFFF_FFFE;
 const MESH_SKIN: u32 = 0xFFFF_FFFD;
+/// And rows of the poses of figures moved by their own clips (`[POSE_SLICE, y, rows, 0]`, then half
+/// floats, four a texel; `figures/poseStore.ts`).
+const POSE_SLICE: u32 = 0xFFFF_FFFC;
+/// The pose texture's size (`POSE_TEXELS`, `POSE_ROWS`), made when the first rows come.
+const POSE_TEXELS: u32 = 512 * 3;
+const POSE_ROWS: u32 = 1024;
+
+fn pose_texture(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Texture {
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("figure poses"),
+        size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba16Float,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    })
+}
+
+/// The rows a slice of poses names, if it holds them all.
+fn pose_rows(y: u32, rows: u32, bytes: usize) -> Option<std::ops::Range<u32>> {
+    let end = y.checked_add(rows)?;
+    (rows > 0 && end <= POSE_ROWS && bytes as u64 == rows as u64 * POSE_TEXELS as u64 * 8).then_some(y..end)
+}
 const W_CUBE: &str = include_str!("../wgsl/cube.wgsl");
 const W_LOOK: &str = include_str!("../wgsl/look.wgsl");
 const W_LINE: &str = include_str!("../wgsl/line.wgsl");
@@ -165,6 +190,8 @@ pub struct Figures {
     guns: std::sync::Arc<std::sync::OnceLock<GunPipes>>,
     guns_wanted: bool,
     layout: wgpu::BindGroupLayout,
+    /// The poses of figures moved by their own clips; one texel until the page sends any.
+    poses: wgpu::Texture,
     solid: wgpu::RenderPipeline,
     see: wgpu::RenderPipeline,
     /// The same two for a mesh drawn with its atlas, and the atlas's layout and sampler.
@@ -263,12 +290,20 @@ impl Figures {
     pub fn new(device: &wgpu::Device, out_format: wgpu::TextureFormat) -> Self {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("scene uniforms"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None },
-                count: None,
-            }],
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::VERTEX,
+                    ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: false }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false },
+                    count: None,
+                },
+            ],
         });
         let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("scene uniforms"), bind_group_layouts: &[Some(&layout)], immediate_size: 0 });
         let module = |label: &str, src: &str| device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some(label), source: wgpu::ShaderSource::Wgsl(src.into()) });
@@ -463,7 +498,7 @@ impl Figures {
             cache: None,
         });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
-        Self { guns: Default::default(), guns_wanted: false, layout, solid, see, solid_skin, see_skin, solid_surface, see_surface, skin_layout, surface_layout, skin_sampler, skins: HashMap::new(), mesh_skin: HashMap::new(), skin_bytes: 0, cube, look, tri, tri_see, trail, overlay, glyph, glyph_layout, atlas: None, sampler, top_line, top_tri, under_tri, top_static: None, top_tris: None, ground_tris: None, positions: HashMap::new(), tris_want: None, ground_want: None, tris_made: None, ground_made: None, cube_vb, cube_ib, look_vb, meshes: HashMap::new(), ring, under_kept: Vec::new(), bytes: 0 }
+        Self { guns: Default::default(), guns_wanted: false, layout, poses: pose_texture(device, 1, 1), solid, see, solid_skin, see_skin, solid_surface, see_surface, skin_layout, surface_layout, skin_sampler, skins: HashMap::new(), mesh_skin: HashMap::new(), skin_bytes: 0, cube, look, tri, tri_see, trail, overlay, glyph, glyph_layout, atlas: None, sampler, top_line, top_tri, under_tri, top_static: None, top_tris: None, ground_tris: None, positions: HashMap::new(), tris_want: None, ground_want: None, tris_made: None, ground_made: None, cube_vb, cube_ib, look_vb, meshes: HashMap::new(), ring, under_kept: Vec::new(), bytes: 0 }
     }
 
     fn ring_buffer(device: &wgpu::Device, size: u64) -> wgpu::Buffer {
@@ -475,11 +510,29 @@ impl Figures {
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("figures"),
             layout: &self.layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: uniforms, offset, size: wgpu::BufferSize::new(SCENE_UNIFORM_BYTES) }),
-            }],
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: uniforms, offset, size: wgpu::BufferSize::new(SCENE_UNIFORM_BYTES) }),
+                },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&self.poses.create_view(&Default::default())) },
+            ],
         })
+    }
+
+    /// Rows of the poses, the texture made for the first of them (`POSE_SLICE`).
+    fn pose_slice(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, y: u32, rows: u32, data: &[u8]) -> anyhow::Result<()> {
+        anyhow::ensure!(pose_rows(y, rows, data.len()).is_some(), "poses: {rows} rows from {y}, {} bytes", data.len());
+        if self.poses.width() == 1 {
+            self.poses = pose_texture(device, POSE_TEXELS, POSE_ROWS);
+        }
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo { texture: &self.poses, mip_level: 0, origin: wgpu::Origin3d { x: 0, y, z: 0 }, aspect: wgpu::TextureAspect::All },
+            data,
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(POSE_TEXELS * 8), rows_per_image: Some(rows) },
+            wgpu::Extent3d { width: POSE_TEXELS, height: rows, depth_or_array_layers: 1 },
+        );
+        Ok(())
     }
 
     /// One slice of a mesh from the page: id, vertices, total bytes, offset, then the bytes. A
@@ -490,6 +543,9 @@ impl Figures {
         let (id, count, total, at) = (w(0), w(1), w(2) as u64, w(3) as u64);
         if id == SKIN_SLICE {
             return self.skin_slice(device, queue, bytes);
+        }
+        if id == POSE_SLICE {
+            return self.pose_slice(device, queue, w(1), w(2), &bytes[16..]);
         }
         if id == MESH_SKIN {
             if total == 0 {
@@ -1105,6 +1161,29 @@ mod tests {
         // Sent anew from its first slice: the set starts over.
         take_part(&mut pos, &part(0, &[1.0, 2.0, 3.0]));
         assert_eq!(pos[&7].1.len(), 3);
+    }
+
+    /// Every figure shader read and checked as the graphics card's driver would get it, without one.
+    #[test]
+    fn figure_shaders_are_valid() {
+        use wgpu::naga::{
+            front::wgsl,
+            valid::{Capabilities, ValidationFlags, Validator},
+        };
+        for (name, src) in [("plain", super::W_FIGURE), ("atlas", super::W_FIGURE_SKIN), ("surface", super::W_FIGURE_SKIN_SURFACE), ("guns", super::W_FIGURE_GUNS[0]), ("atlas, guns", super::W_FIGURE_GUNS[1]), ("surface, guns", super::W_FIGURE_GUNS[2])] {
+            let module = wgsl::parse_str(src).unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(src)));
+            Validator::new(ValidationFlags::all(), Capabilities::all()).validate(&module).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        }
+    }
+
+    #[test]
+    fn poses_stay_inside_their_texture() {
+        let row = super::POSE_TEXELS as usize * 8;
+        assert_eq!(super::pose_rows(3, 2, 2 * row), Some(3..5));
+        assert_eq!(super::pose_rows(super::POSE_ROWS - 1, 2, 2 * row), None);
+        assert_eq!(super::pose_rows(u32::MAX, 2, 2 * row), None);
+        assert_eq!(super::pose_rows(0, 2, row), None);
+        assert_eq!(super::pose_rows(0, 0, 0), None);
     }
 
     #[test]

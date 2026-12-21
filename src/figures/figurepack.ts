@@ -30,6 +30,7 @@
  */
 
 import { setPackIcons } from './clips';
+import { setClipSources, type ClipSource } from './clipSets';
 import { parseRig, setPackRigs, withPersonRig, type PersonRig } from './personRig';
 import { decodePackFigure, encodePackFigure } from './figurepackBin';
 import { buildMeshFigure, type MeshFigureData } from './meshfig';
@@ -326,6 +327,7 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
   const newRealNames = new Map<string, string[]>();
   const newLooks = new Map<string, PackVariant[]>();
   const newRigs = new Map<string, PersonRig>();
+  const newClips = new Map<string, ClipSource>();
   // Units drawn as another of their pack while they move (`movingAs`): its variant -> game and unit id; and every person's variant.
   const moves = new Map<string, string>();
   const variantOf = new Map<string, string>();
@@ -368,6 +370,8 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
       // A person's joints, where its extractor wrote them (`personRig.ts`).
       const rig = info.domain === 'person' ? parseRig(info.rig) : null;
       if (rig) newRigs.set(name, rig);
+      // Its own movements, played in place of the built one (`clipSets.ts`); not a shared pack's: its host sends models alone.
+      if (info.clips && !info.at) newClips.set(name, { model: ix.at, tag: ix.tag, clips: `${MODEL_PACK_ROUTE}/clips/${encodeURIComponent(pack.game)}/${encodeURIComponent(id)}`, names: info.clips.names });
       if (info.domain === 'person') {
         variantOf.set(`${pack.game}:${id}`, name);
         if (typeof info.movingAs === 'string') moves.set(name, `${pack.game}:${info.movingAs.trim().toLowerCase()}`);
@@ -461,6 +465,7 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
     if (as && as !== n) newMoving.set(n, as);
   }
   setPackRigs(newRigs, newMoving);
+  setClipSources(newClips);
   packGameList = index.packs.filter((p) => p && typeof p.game === 'string').map((p) => p.game);
   // The packs' level climates: which look a level picks (`looks.ts`).
   setPackLevelClimates(index.packs.map((p) => p?.levelEnv));

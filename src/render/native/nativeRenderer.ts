@@ -68,6 +68,7 @@ import { gpuEvictions, noteDrawn, releaseUndrawn } from '../../figures/meshBudge
 import { symbolAtlas } from '../symbols/atlas';
 import { markResident, nextToUpload, playbackStarting, setMeshUploader, uploaded, uploadsWaiting } from '../../figures/residency';
 import { askAgain, hasVertices } from '../../figures/meshVertices';
+import { poseStore } from '../../figures/poseStore';
 import { NativeTracks } from './nativeTracks';
 import { FigureSkins } from '../figureSkins';
 import { POST_FLOATS, packPostUniforms } from '../post/tacticalPost';
@@ -262,6 +263,8 @@ const SKIN_BYTES_PER_FRAME = 1024 * 1024;
 /** `viewport_mesh` headers of an atlas's slice and of a mesh's atlas (`native/crates/viewport/src/figures.rs`). */
 const SKIN_SLICE = 0xfffffffe;
 const MESH_SKIN = 0xfffffffd;
+/** And of rows of the poses of figures moved by their own clips (`figures/poseStore.ts`). */
+const POSE_SLICE = 0xfffffffc;
 /** `viewport_frame` calls failing in a row before the viewport counts as lost (`NativeRenderer.lost`). */
 const FRAME_FAILURES_LOST = 30;
 /** The last viewport being stopped (`dispose`): the next start waits for it. */
@@ -480,6 +483,7 @@ export class NativeRenderer implements Renderer {
     // this window's last page lets the old ones go first, as their ids start over with the page.
     await t.invoke('viewport_mesh', new Uint8Array(new Uint32Array([0xffffffff, 0, 0, 0]).buffer)).catch(() => {});
     setMeshUploader(true);
+    poseStore.uploader(true);
     const r = new NativeRenderer(canvas, info, nativeLabelsWanted());
     // The frames over the viewport's own channel, off the app's UI thread (`frameChannel.ts`); the
     // commands where it cannot open.
@@ -1929,6 +1933,13 @@ export class NativeRenderer implements Renderer {
   /** A frame's start: uploads under way carried on, then meshes asked for ahead (`makeResident`). */
   private pumpMeshes(): void {
     this.skins.pump();
+    if (poseStore.wanted && this.raw.inFlight <= MESH_IN_FLIGHT)
+      for (const s of poseStore.next()) {
+        const buf = new ArrayBuffer(16 + s.data.byteLength);
+        new Uint32Array(buf, 0, 4).set([POSE_SLICE, s.y, s.rows, 0]);
+        new Uint8Array(buf, 16).set(new Uint8Array(s.data.buffer, s.data.byteOffset, s.data.byteLength));
+        void this.raw.send('viewport_mesh', new Uint8Array(buf)).catch((e: unknown) => console.warn('native viewport: poses', e));
+      }
     this.meshBytes = 0;
     const starting = playbackStarting();
     this.meshBudget = starting ? MESH_BYTES_STARTING : MESH_BYTES_PER_FRAME;
@@ -2121,6 +2132,7 @@ export class NativeRenderer implements Renderer {
     this.unCover();
     this.rectWatch();
     setMeshUploader(false);
+    poseStore.uploader(false);
     this.skins.dispose();
     document.documentElement.classList.remove('native-viewport');
     this.channel?.close();

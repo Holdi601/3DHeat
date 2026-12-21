@@ -1,0 +1,310 @@
+/**
+ * A figure moved by its own pack's clips (`clips.ts`), made ready for the GPU: every clip's poses as joint matrices
+ * in one table (`PoseSet`), and a mesh whose vertices name their joints (`clipMesh`). Worked out in the pack worker;
+ * drawn by `render/figureShaders.ts` (`clipPose`), which mixes up to three poses an instance.
+ *
+ * Pack format (skin format 1): positions stand in the idle pose; `inverseBindMatrices` and `extras.bindToIdle` on
+ * the skin; joints named as in the clips' file; matrices column-major in the figure's frame.
+ */
+
+import type { Clip, ClipFacts } from './clips';
+import { KEY_FLOATS } from './clips';
+import { readGlb } from './modelpack';
+import { halfBits } from './modelSkin';
+
+/** A mesh vertex moved by joints: its `aArt` floats are kind, joints 0 and 1, joints 2 and 3, joints in all, four weights. */
+export const CLIP_KIND = 7;
+/** Joints a row of the pose texture holds, three texels (a matrix's rows) each. */
+export const POSE_ROW = 512;
+/** Half floats a joint's matrix takes. */
+export const POSE_WORDS = 12;
+const STRIDE = 24;
+
+export interface BakedClip extends ClipFacts {
+  /** Its first pose in the set, and how many it has, evenly over `seconds`. */
+  first: number;
+  keys: number;
+}
+
+export interface PoseSet {
+  /** Joints a pose. */
+  joints: number;
+  clips: Record<string, BakedClip>;
+  /** Rows of the pose texture it fills, and their half floats, pose after pose; a matrix of zeros: the clip leaves that joint alone. */
+  rows: number;
+  data: Uint16Array;
+}
+
+type M4 = Float64Array; // row-major 3x4
+
+const mul = (a: M4, b: M4, o: M4 = new Float64Array(12)): M4 => {
+  for (let r = 0; r < 3; r++)
+    for (let c = 0; c < 4; c++) o[r * 4 + c] = a[r * 4] * b[c] + a[r * 4 + 1] * b[4 + c] + a[r * 4 + 2] * b[8 + c] + (c === 3 ? a[r * 4 + 3] : 0);
+  return o;
+};
+
+function trs(q: ArrayLike<number>, t: ArrayLike<number>, s: ArrayLike<number>): M4 {
+  const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
+  const [x, y, z, w] = [q[0] / l, q[1] / l, q[2] / l, q[3] / l];
+  return Float64Array.of(
+    (1 - 2 * (y * y + z * z)) * s[0], 2 * (x * y - z * w) * s[1], 2 * (x * z + y * w) * s[2], t[0],
+    2 * (x * y + z * w) * s[0], (1 - 2 * (x * x + z * z)) * s[1], 2 * (y * z - x * w) * s[2], t[1],
+    2 * (x * z - y * w) * s[0], 2 * (y * z + x * w) * s[1], (1 - 2 * (x * x + y * y)) * s[2], t[2],
+  );
+}
+
+/** The inverse of a 3x4; null where it has none. */
+function inverse(m: ArrayLike<number>): M4 | null {
+  const [a, b, c, , d, e, f, , g, h, i] = Array.from(m);
+  const A = e * i - f * h;
+  const B = f * g - d * i;
+  const C = d * h - e * g;
+  const det = a * A + b * B + c * C;
+  if (Math.abs(det) < 1e-9) return null;
+  const k = 1 / det;
+  const o = Float64Array.of(A * k, (c * h - b * i) * k, (b * f - c * e) * k, 0, B * k, (a * i - c * g) * k, (c * d - a * f) * k, 0, C * k, (b * g - a * h) * k, (a * e - b * d) * k, 0);
+  for (let r = 0; r < 3; r++) o[r * 4 + 3] = -(o[r * 4] * m[3] + o[r * 4 + 1] * m[7] + o[r * 4 + 2] * m[11]);
+  return o;
+}
+
+interface Skeleton {
+  names: string[];
+  parent: number[];
+  rest: { q: number[]; t: number[]; s: number[] }[];
+  inverseBind: M4[];
+  bindToIdle: M4[];
+}
+
+/** The model's vertices with their joints, all levels of detail together, in the template's frame. */
+interface SkinPoints {
+  n: number;
+  p: Float32Array;
+  j: Uint16Array;
+  w: Float32Array;
+}
+
+interface Accessor { bufferView: number; byteOffset?: number; componentType: number; count: number; type?: string }
+interface SkinGltf {
+  nodes: { name?: string; children?: number[]; mesh?: number; skin?: number; rotation?: number[]; translation?: number[]; scale?: number[] }[];
+  meshes: { primitives: { attributes: Record<string, number> }[] }[];
+  accessors: Accessor[];
+  bufferViews: { byteOffset?: number; byteLength: number; byteStride?: number }[];
+  skins?: { joints: number[]; inverseBindMatrices?: number; extras?: { bindToIdle?: number } }[];
+}
+
+export interface ModelSkeleton {
+  skeleton: Skeleton;
+  points: SkinPoints;
+  scale: number;
+}
+
+const SIZE: Record<number, number> = { 5121: 1, 5123: 2, 5126: 4 };
+const WIDTH: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
+
+/** A model's joints and weights; null: it has none (or not as format 1 has them), it keeps its built movement. */
+export function readSkeleton(bytes: Uint8Array, scale = 1): ModelSkeleton | null {
+  const { json, bin } = readGlb(bytes);
+  const g = json as unknown as SkinGltf;
+  const sk = g.skins?.[0];
+  if (!sk || sk.inverseBindMatrices === undefined || sk.extras?.bindToIdle === undefined || !sk.joints.length || sk.joints.length > 255) return null;
+  const dv = new DataView(bin.buffer, bin.byteOffset, bin.byteLength);
+  const read = (i: number | undefined, width: number): Float32Array | null => {
+    const a = i === undefined ? undefined : g.accessors[i];
+    const v = a && g.bufferViews[a.bufferView];
+    if (!a || !v || !SIZE[a.componentType] || WIDTH[a.type ?? 'SCALAR'] !== width) return null;
+    const step = v.byteStride ?? SIZE[a.componentType] * width;
+    const from = (v.byteOffset ?? 0) + (a.byteOffset ?? 0);
+    if (a.count && from + (a.count - 1) * step + SIZE[a.componentType] * width > bin.byteLength) return null;
+    const out = new Float32Array(a.count * width);
+    for (let k = 0; k < a.count; k++)
+      for (let c = 0; c < width; c++) {
+        const at = from + k * step + c * SIZE[a.componentType];
+        out[k * width + c] = a.componentType === 5126 ? dv.getFloat32(at, true) : a.componentType === 5123 ? dv.getUint16(at, true) : dv.getUint8(at);
+      }
+    return out;
+  };
+  const matrices = (i: number | undefined): M4[] | null => {
+    const m = read(i, 16);
+    if (!m || m.length !== sk.joints.length * 16) return null;
+    return sk.joints.map((_, k) => Float64Array.from({ length: 12 }, (_x, c) => m[k * 16 + (c % 4) * 4 + (c >> 2)]));
+  };
+  const inverseBind = matrices(sk.inverseBindMatrices);
+  const bindToIdle = matrices(sk.extras.bindToIdle);
+  if (!inverseBind || !bindToIdle) return null;
+  const at = new Map(sk.joints.map((n, k) => [n, k]));
+  const parent = new Array<number>(sk.joints.length).fill(-1);
+  for (const [n, k] of at) for (const c of g.nodes[n].children ?? []) if (at.has(c)) parent[at.get(c)!] = k;
+  const p: number[] = [];
+  const j: number[] = [];
+  const w: number[] = [];
+  for (const node of g.nodes) {
+    if (node.skin === undefined || node.mesh === undefined) continue;
+    for (const q of g.meshes[node.mesh].primitives) {
+      const P = read(q.attributes.POSITION, 3);
+      const J = read(q.attributes.JOINTS_0, 4);
+      const W = read(q.attributes.WEIGHTS_0, 4);
+      if (!P || !J || !W || J.length !== W.length || J.length / 4 !== P.length / 3) return null;
+      for (let v = 0; v < P.length / 3; v++) {
+        const sum = W[v * 4] + W[v * 4 + 1] + W[v * 4 + 2] + W[v * 4 + 3];
+        if (!(sum > 0)) return null;
+        for (let c = 0; c < 3; c++) p.push(P[v * 3 + c] * scale);
+        for (let c = 0; c < 4; c++) {
+          j.push(W[v * 4 + c] > 0 ? J[v * 4 + c] : 0);
+          w.push(W[v * 4 + c] / sum);
+        }
+      }
+    }
+  }
+  if (!p.length || j.some((x) => x >= sk.joints.length)) return null;
+  return {
+    skeleton: {
+      names: sk.joints.map((n) => g.nodes[n].name ?? ''),
+      parent,
+      rest: sk.joints.map((n) => ({ q: g.nodes[n].rotation ?? [0, 0, 0, 1], t: g.nodes[n].translation ?? [0, 0, 0], s: g.nodes[n].scale ?? [1, 1, 1] })),
+      inverseBind,
+      bindToIdle,
+    },
+    points: { n: p.length / 3, p: Float32Array.from(p), j: Uint16Array.from(j), w: Float32Array.from(w) },
+    scale,
+  };
+}
+
+/** Every clip that moves, as joint matrices; null: none does. */
+export function bakePoses(m: ModelSkeleton, clips: readonly Clip[], facts: Record<string, ClipFacts>): PoseSet | null {
+  const { skeleton: k, scale } = m;
+  const N = k.names.length;
+  const out: PoseSet['clips'] = {};
+  const poses: Float32Array[] = [];
+  for (const c of clips) {
+    const f = facts[c.name];
+    if (!f || c.keys < 2) continue;
+    const track = k.names.map((n) => c.joints.indexOf(n));
+    if (track.every((t) => t < 0)) continue;
+    // A layered clip leaves alone what no key of it moves, itself or through a joint above.
+    const moved = track.map((t) => t >= 0);
+    const under = (i: number): boolean => moved[i] || (k.parent[i] >= 0 && under(k.parent[i]));
+    const first = poses.length;
+    for (let key = 0; key < c.keys; key++) {
+      const world: (M4 | null)[] = new Array<M4 | null>(N).fill(null);
+      const of = (i: number): M4 => {
+        if (world[i]) return world[i]!;
+        const r = k.rest[i];
+        const at = (key * c.joints.length + track[i]) * KEY_FLOATS;
+        const local = track[i] < 0 ? trs(r.q, r.t, r.s) : trs(c.data.subarray(at, at + 4), c.data.subarray(at + 4, at + 7), r.s);
+        return (world[i] = k.parent[i] < 0 ? local : mul(of(k.parent[i]), local));
+      };
+      const pose = new Float32Array(N * POSE_WORDS);
+      for (let i = 0; i < N; i++) {
+        if (f.layer && !under(i)) continue;
+        const a = mul(of(i), k.inverseBind[i]);
+        for (let r = 0; r < 3; r++) a[r * 4 + 3] *= scale;
+        pose.set(a, i * POSE_WORDS);
+      }
+      poses.push(pose);
+    }
+    if (f.end === 'falls') land(m, poses, first, c.keys);
+    out[c.name] = { ...f, seconds: c.seconds, first, keys: c.keys };
+  }
+  if (!poses.length) return null;
+  const rows = Math.ceil((poses.length * N) / POSE_ROW);
+  const data = new Uint16Array(rows * POSE_ROW * POSE_WORDS);
+  for (const [i, pose] of poses.entries()) for (let x = 0; x < pose.length; x++) data[i * N * POSE_WORDS + x] = halfBits(pose[x]);
+  return { joints: N, clips: out, rows, data };
+}
+
+/** A flier's death ends in the air, as the game drops it from there: brought down (or up) to the ground by its last pose. */
+function land(m: ModelSkeleton, poses: Float32Array[], first: number, keys: number): void {
+  const { p, j, w, n } = m.points;
+  const last = poses[first + keys - 1];
+  let low = Infinity;
+  for (let v = 0; v < n; v++) {
+    const b = toBind(m, v, p[v * 3], p[v * 3 + 1], p[v * 3 + 2]);
+    if (!b) continue;
+    let y = 0;
+    for (let c = 0; c < 4; c++) {
+      const a = j[v * 4 + c] * POSE_WORDS + 4;
+      y += w[v * 4 + c] * (last[a] * b[0] + last[a + 1] * b[1] + last[a + 2] * b[2] + last[a + 3]);
+    }
+    low = Math.min(low, y);
+  }
+  if (!Number.isFinite(low)) return;
+  for (let key = 0; key < keys; key++) for (let i = 0; i < m.skeleton.names.length; i++) poses[first + key][i * POSE_WORDS + 7] -= (low * key) / (keys - 1);
+}
+
+/** The matrix that takes vertex `v` of the model from its idle place back to where it was bound. */
+function fromIdle(m: ModelSkeleton, v: number): M4 | null {
+  const sum = new Float64Array(12);
+  for (let c = 0; c < 4; c++) {
+    const w = m.points.w[v * 4 + c];
+    if (!w) continue;
+    const b = m.skeleton.bindToIdle[m.points.j[v * 4 + c]];
+    for (let i = 0; i < 12; i++) sum[i] += w * b[i] * (i % 4 === 3 ? m.scale : 1);
+  }
+  return inverse(sum);
+}
+
+function toBind(m: ModelSkeleton, v: number, x: number, y: number, z: number): [number, number, number] | null {
+  const i = fromIdle(m, v);
+  return i && [i[0] * x + i[1] * y + i[2] * z + i[3], i[4] * x + i[5] * y + i[6] * z + i[7], i[8] * x + i[9] * y + i[10] * z + i[11]];
+}
+
+/** Vertices of a mesh that may stand where the model has none (a disc or ring drawn beside it), of all. */
+const STRAY = 0.02;
+
+/**
+ * A build's mesh (`meshOf`) again, its vertices bound to joints: each takes those of the model's vertex at its
+ * place, whichever build it is of. Null where too many have none there: the figure keeps its built movement.
+ */
+export function clipMesh(data: Float32Array, count: number, m: ModelSkeleton): Float32Array | null {
+  const { p, j, w, n } = m.points;
+  let size = 1e-3;
+  for (let i = 0; i < p.length; i++) size = Math.max(size, Math.abs(p[i]));
+  // The builds keep 16 bits of the box: far finer than this.
+  const cell = size / 1000;
+  const grid = new Map<string, number[]>();
+  const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
+  for (let v = 0; v < n; v++) {
+    const k = key(Math.round(p[v * 3] / cell), Math.round(p[v * 3 + 1] / cell), Math.round(p[v * 3 + 2] / cell));
+    const l = grid.get(k);
+    if (l) l.push(v);
+    else grid.set(k, [v]);
+  }
+  const back = new Map<number, M4 | null>();
+  const out = data.slice(0, count * STRIDE);
+  let stray = 0;
+  for (let o = 0; o < count * STRIDE; o += STRIDE) {
+    const at = [data[o], data[o + 1], data[o + 2]];
+    const c = at.map((x) => Math.round(x / cell));
+    let best = -1;
+    let near = cell * cell;
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dz = -1; dz <= 1; dz++)
+          for (const v of grid.get(key(c[0] + dx, c[1] + dy, c[2] + dz)) ?? []) {
+            const d = (p[v * 3] - at[0]) ** 2 + (p[v * 3 + 1] - at[1]) ** 2 + (p[v * 3 + 2] - at[2]) ** 2;
+            if (d < near) {
+              near = d;
+              best = v;
+            }
+          }
+    if (best < 0) {
+      if (++stray > count * STRAY) return null;
+      best = 0;
+    }
+    let i = back.get(best);
+    if (i === undefined) back.set(best, (i = fromIdle(m, best)));
+    if (!i) return null;
+    for (let r = 0; r < 3; r++) {
+      out[o + r] = i[r * 4] * at[0] + i[r * 4 + 1] * at[1] + i[r * 4 + 2] * at[2] + i[r * 4 + 3];
+      out[o + 7 + r] = i[r * 4] * data[o + 7] + i[r * 4 + 1] * data[o + 8] + i[r * 4 + 2] * data[o + 9];
+    }
+    out[o + 12] = CLIP_KIND;
+    out[o + 13] = j[best * 4] + 256 * j[best * 4 + 1];
+    out[o + 14] = j[best * 4 + 2] + 256 * j[best * 4 + 3];
+    out[o + 15] = m.skeleton.names.length;
+    out.set(w.subarray(best * 4, best * 4 + 4), o + 16);
+    out[o + 20] = 0;
+    out[o + 21] = 0;
+  }
+  return out;
+}

@@ -12,7 +12,8 @@
  */
 
 import { packFigureArrived, setPackTemplateSource } from "./figurepack";
-import { adoptMesh, type FigureMesh } from "./instances";
+import { adoptMesh, newMesh, type FigureMesh } from "./instances";
+import { adoptClips, dropClips, setClipBuilder } from "./clipSets";
 import type { Template } from "./kit";
 import type { PackAnswer } from "./packWorker";
 import { afterPlaybackStart, makeResident, meshHere } from "./residency";
@@ -289,6 +290,10 @@ function adopt(a: PackAnswer): void {
     adoptWhole(a);
     return;
   }
+  if (a.clips) {
+    adoptOwnClips(a);
+    return;
+  }
   retrying.delete(a.name);
   const refill = refilled(a.name, a);
   if (refill && !answers.has(a.name)) return;
@@ -341,6 +346,29 @@ function adopt(a: PackAnswer): void {
   });
 }
 
+/** A figure's own movements: drawn with from when its meshes are on the GPU (its poses follow, `poseStore.ts`). */
+function adoptOwnClips(a: PackAnswer): void {
+  const full = adopted.get(a.name);
+  if (!full || !a.poses || !a.meshes) {
+    // Said once: it keeps its built movement.
+    if (a.error) console.info(`pack figure ${a.name}: moves as built (${a.error})`);
+    if (!full) dropClips(a.name);
+    return;
+  }
+  const set = a.poses;
+  const made = a.meshes.map((m) => newMesh(m.data, m.count, full.skin));
+  const meshes = new Map<Template, FigureMesh>([[full, made[0]]]);
+  const coarse = full.coarse?.();
+  const far = full.far?.();
+  if (coarse && a.coarse !== undefined && a.coarse >= 0) meshes.set(coarse, coarse.skin ? made[a.coarse] : newMesh(a.meshes[a.coarse].data, made[a.coarse].count));
+  if (far && a.far !== undefined && a.far >= 0) meshes.set(far, far.skin ? made[a.far] : newMesh(a.meshes[a.far].data, made[a.far].count));
+  makeResident([...new Set(meshes.values())], () => {
+    if (adopted.get(a.name) !== full) return;
+    adoptClips(a.name, { set, meshes });
+    packFigureArrived();
+  });
+}
+
 /** A pack model let go (`modelLru`): asked for again when drawn next; its finest build goes with it. */
 function evictPack(name: string, t: Template): void {
   if (adopted.get(name) !== t) return;
@@ -348,6 +376,7 @@ function evictPack(name: string, t: Template): void {
   asked.delete(name);
   if (fines.has(name)) dropFine(name);
   fineFailed.delete(name);
+  dropClips(name);
   templateEvicted(t);
   changed();
 }
@@ -482,6 +511,7 @@ export function installPackModels(): boolean {
     return false;
   }
   worker.onmessage = (e: MessageEvent<PackAnswer>) => adopt(e.data);
+  setClipBuilder((name) => worker?.postMessage({ name, clips: true }));
   // A second one for the page's built figures (`builtFigure`): beside a pack model's build, never behind it.
   try {
     builder = new Worker(new URL("./packWorker.ts", import.meta.url), { type: "module" });
@@ -496,6 +526,7 @@ export function installPackModels(): boolean {
   }
   // A worker that cannot run: the figures it was asked for stay their stand-ins, and later ones are built here.
   worker.onerror = () => {
+    setClipBuilder(null);
     setPackTemplateSource(null);
     worker = null;
     for (const done of answers.values()) done();

@@ -5,6 +5,8 @@ struct SceneUniforms {
   cfg      : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : SceneUniforms;
+// The poses of figures moved by their own clips (figures/clipFigure.ts).
+@group(0) @binding(1) var poses : texture_2d<f32>;
 struct TracksUniforms {
   viewProj : mat4x4<f32>,
   cam      : vec4<f32>,   // w: the playhead
@@ -323,6 +325,48 @@ fn articulate(v0 : vec3<f32>, yaw : f32, pitch0 : f32, stance : f32, point : boo
   return v;
 }
 
+fn poseRow(joint : f32, row : f32) -> vec4<f32> {
+  let i = u32(joint);
+  return textureLoad(poses, vec2<u32>((i % 512u) * 3u + u32(row), i / 512u), 0);
+}
+fn clipRow(base : f32, key : f32, n : f32, j : f32, row : f32) -> vec4<f32> {
+  let k = floor(key);
+  return mix(poseRow(base + k * n + j, row), poseRow(base + (k + 1.0) * n + j, row), key - k);
+}
+fn clipJoint(q : vec4<f32>, j : f32, w : f32, up : vec3<f32>, yaw : f32, share : vec2<f32>, n : f32) -> vec3<f32> {
+  if (w <= 0.0) { return vec3<f32>(0.0); }
+  let base = up.x - 8388608.0;
+  var a : vec4<f32> = clipRow(base, yaw, n, j, 0.0);
+  var b : vec4<f32> = clipRow(base, yaw, n, j, 1.0);
+  var c : vec4<f32> = clipRow(base, yaw, n, j, 2.0);
+  if (share.x > 0.0) {
+    a = mix(a, clipRow(base, up.y, n, j, 0.0), share.x);
+    b = mix(b, clipRow(base, up.y, n, j, 1.0), share.x);
+    c = mix(c, clipRow(base, up.y, n, j, 2.0), share.x);
+  }
+  if (share.y > 0.0) {
+    let d = clipRow(base, up.z, n, j, 0.0);
+    // Zeros: that clip leaves this joint alone.
+    if (dot(d.xyz, d.xyz) > 0.0) {
+      a = mix(a, d, share.y);
+      b = mix(b, clipRow(base, up.z, n, j, 1.0), share.y);
+      c = mix(c, clipRow(base, up.z, n, j, 2.0), share.y);
+    }
+  }
+  return vec3<f32>(dot(a, q), dot(b, q), dot(c, q)) * w;
+}
+fn clipPose(v : vec3<f32>, up : vec3<f32>, yaw : f32, word : f32, point : bool, art0 : vec4<f32>, art1 : vec4<f32>) -> vec3<f32> {
+  let q = vec4<f32>(v, select(0.0, 1.0, point));
+  let s = word - 8388608.0;
+  let hi = floor(s / 4096.0);
+  let share = vec2<f32>(floor(s / 4.0) - 1024.0 * hi, hi) / 1023.0;
+  let n = art0.w;
+  let j1 = floor(art0.y / 256.0);
+  let j3 = floor(art0.z / 256.0);
+  return clipJoint(q, art0.y - 256.0 * j1, art1.x, up, yaw, share, n) + clipJoint(q, j1, art1.y, up, yaw, share, n)
+    + clipJoint(q, art0.z - 256.0 * j3, art1.z, up, yaw, share, n) + clipJoint(q, j3, art1.w, up, yaw, share, n);
+}
+
 @vertex
 fn vsFigure(
   @location(0) position : vec3<f32>,
@@ -363,10 +407,17 @@ fn vsFigure(
     yaw = art0.w + gun.x;
     if (art0.x < 3.5) { elev = gun.y; }
   }
-  let p = articulate(position, yaw, elev, stance, true, art0, art1, art2) * origin.w;
+  var p : vec3<f32>;
+  var an : vec3<f32>;
+  if (art0.x > 6.5) {
+    p = clipPose(position, upAxis.xyz, yaw, elev, true, art0, art1) * origin.w;
+    an = clipPose(normal.xyz, upAxis.xyz, yaw, elev, false, art0, art1);
+  } else {
+    p = articulate(position, yaw, elev, stance, true, art0, art1, art2) * origin.w;
+    an = articulate(normal.xyz, yaw, elev, stance, false, art0, art1, art2);
+  }
   let local = f * p.x + up * p.y + r * p.z;
   let world = origin.xyz + local;
-  let an = articulate(normal.xyz, yaw, elev, stance, false, art0, art1, art2);
   let n = f * an.x + up * an.y + r * an.z;
   var tw = tint - 8.0 * floor(tint / 8.0);
   if (art0.x > 5.5) { tw = personTint(tw, team.w); }

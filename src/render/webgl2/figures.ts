@@ -18,6 +18,7 @@ const MESH_BYTES_STARTING = 256 * 1024;
 import { figureGlslFs, figureGlslVs, seeThrough } from '../figureShaders';
 import { compileProgram, programStillCompiling, UniformCache } from './glutil';
 import { FigureSkins, surfaceMapsDrawn } from '../figureSkins';
+import { POSE_ROWS, POSE_TEXELS, poseStore } from '../../figures/poseStore';
 
 /** Figure atlas bytes written in one frame at most (`figureSkins.ts`). */
 const SKIN_BYTES_PER_FRAME = 2 * 1024 * 1024;
@@ -25,6 +26,8 @@ const SKIN_BYTES_PER_FRAME = 2 * 1024 * 1024;
 const SKIN_UNIT = 20;
 /** The unit of their surface atlases (normal and metal/roughness maps), beside it. */
 const SURFACE_UNIT = 21;
+/** The unit of the poses of figures moved by their own clips (`figures/poseStore.ts`). */
+const POSE_UNIT = 23;
 
 interface SkinGl {
   tex: WebGLTexture;
@@ -75,7 +78,10 @@ export class GlFigures {
     const b = gl.createBuffer();
     if (!b) throw new Error('createBuffer failed (figure instances)');
     this.instances = b;
-    if (uploader) setMeshUploader(true);
+    if (uploader) {
+      setMeshUploader(true);
+      poseStore.uploader(true);
+    }
     this.skins = uploader
       ? new FigureSkins<SkinGl>(
           {
@@ -110,6 +116,29 @@ export class GlFigures {
           SKIN_BYTES_PER_FRAME,
         )
       : null;
+  }
+
+  /** The poses' texture, made when a figure has any: a draw before that reads none (`clipPose` is not reached). */
+  private poses: WebGLTexture | null = null;
+
+  /** This frame's slice of the poses. */
+  private pumpPoses(): void {
+    if (!this.uploader || !poseStore.wanted) return;
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0 + POSE_UNIT);
+    if (!this.poses) {
+      this.poses = gl.createTexture()!;
+      gl.bindTexture(gl.TEXTURE_2D, this.poses);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, POSE_TEXELS, POSE_ROWS);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    } else gl.bindTexture(gl.TEXTURE_2D, this.poses);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
+    for (const s of poseStore.next()) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, s.y, POSE_TEXELS, s.rows, gl.RGBA, gl.HALF_FLOAT, s.data);
+    gl.activeTexture(gl.TEXTURE0);
   }
 
   /** Runs `f` with `tex` bound on the atlases' own unit, the first unit active again after. */
@@ -245,6 +274,7 @@ export class GlFigures {
    */
   pump(): void {
     this.skins?.pump();
+    this.pumpPoses();
     this.uploadedBytes = 0;
     const starting = playbackStarting();
     this.budget = starting ? MESH_BYTES_STARTING : MESH_BYTES_PER_FRAME;
@@ -321,6 +351,7 @@ export class GlFigures {
       u.f1('uFadeEnd', 1e9 + 1);
       u.f1('uAlphaPass', pass);
       u.f1('uSpinTime', spinSeconds());
+      gl.uniform1i(u.loc('uPoses'), POSE_UNIT);
       if (prog === this.skinProg || prog === this.surfaceProg) gl.uniform1i(u.loc('uSkin'), SKIN_UNIT);
       if (prog === this.surfaceProg) gl.uniform1i(u.loc('uSurface'), SURFACE_UNIT);
     }
@@ -413,7 +444,11 @@ export class GlFigures {
     this.meshes.clear();
     for (const u of this.partial.values()) gl.deleteBuffer(u.buf);
     this.partial.clear();
-    if (this.uploader) setMeshUploader(false);
+    if (this.uploader) {
+      setMeshUploader(false);
+      poseStore.uploader(false);
+    }
+    if (this.poses) this.gl.deleteTexture(this.poses);
     gl.deleteBuffer(this.instances);
     gl.deleteProgram(this.prog);
   }

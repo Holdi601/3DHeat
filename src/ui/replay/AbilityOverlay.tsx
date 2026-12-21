@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { catalogItem, catalogName } from '../../figures/unitcatalog';
 import { abilityIcon } from '../../figures/clips';
-import { shownAt } from '../../match/abilityShown';
+import { factsOf, shownAt } from '../../match/abilityShown';
 import { abilityUsesSoon, placeOf } from '../../match/abilityUses';
 import { statusAt, statusSpansSoon, type Status } from '../../match/statusSigns';
 import { SCOPE_ALL, togetherKnown } from '../../match/together';
@@ -11,7 +11,7 @@ import { unitColor } from '../../render/colors';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { labelsFrom, labelsWanted, type WorldLabel } from '../../session/videoLabels';
 import { nativeLabels } from '../../render/native/labels/layer';
-import { circlePoints, factsOf, lineEnds, linePath, targetPerson, videoLine } from './abilityDraw';
+import { circlePoints, lineEnds, linePath, targetPerson, videoLine } from './abilityDraw';
 import './abilityOverlay.css';
 
 type Vec3 = readonly [number, number, number];

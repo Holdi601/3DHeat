@@ -1,6 +1,5 @@
 /** The ability layer's geometry and names, apart from the page so they can be tested (`AbilityOverlay.tsx`). */
 
-import type { AbilityFacts } from '../../match/abilityShown';
 import type { WorldLabel } from '../../session/videoLabels';
 import type { Dataset } from '../../state/types';
 
@@ -44,12 +43,6 @@ export function videoLine(points: readonly Vec3[], colour: string, dash = ''): W
   return points.slice(1).map((q, i) => ({ p: [...points[i]], q: [...q], t: '', g: '', k: '', st }));
 }
 
-/** The numbers a catalogue entry holds for an ability; null: it is not catalogued. */
-export function factsOf(item: { name: string; numbers?: Record<string, number | number[]> } | undefined): AbilityFacts | null {
-  if (!item) return null;
-  const n = item.numbers ?? {};
-  return { name: item.name, radius: n.radius, duration: n.duration, channelTime: n.channelTime };
-}
 
 const plain = (s: string) => s.toLowerCase().replace(/^npc_dota_/, '').replace(/^hero_/, '').replace(/[^a-z0-9]/g, '');
 
