@@ -109,7 +109,7 @@ try {
   await sleep(10_000);
   const rows = await page.evaluate(() => globalThis.__3dheat.useStore.getState().dataset.count);
   log(await page.evaluate(() => { const d = globalThis.__3dheat.useStore.getState().dataset, n = d.native; return `rows in the page ${d.count} of ${n?.rows ?? d.count}; ${d.attrs.length} columns, left in the files: ${n?.onDemand.map((c) => c.name).join(' ') || 'none'}`; }));
-  log(`session: ${await page.evaluate(() => { const s = globalThis.__heat3dSession?.store.getState(); return s ? `${s.phase ?? s.status}, ${Object.keys(s.members ?? {}).length} in it` : "none"; })}`);
+  log(`session: ${await page.evaluate(() => { const s = globalThis.__heat3dSession?.store.getState(); return s ? `${s.state}, ${Object.keys(s.members ?? {}).length} in it` : "none"; })}`);
   await memory(`${files.length} matches, ${(rows / 1e6).toFixed(1)}M rows, Heatmap`);
   await openTab(page, 'match');
   await sleep(3000);
