@@ -103,6 +103,9 @@ const TRACER: Rgb = [1.0, 0.82, 0.32];
 const TRACER_INFERRED: Rgb = [1.0, 0.86, 0.45];
 export const FIRE: Rgb = [1.0, 0.55, 0.15];
 export const FIRE_CORE: Rgb = [1.0, 0.9, 0.55];
+/** A muzzle flash: its core's share of its size, and how thick the flame around it is. */
+export const FLASH_CORE = 0.6;
+export const FLASH_FLAME = 0.55;
 export const DARK: Rgb = [0.18, 0.17, 0.16];
 
 export interface Shot {
@@ -621,7 +624,7 @@ export class WeaponLayer {
         const age = t - b.t;
         if (age > b.seconds) continue;
         const r = Math.max(b.r * units, 3 * px(b.x, b.y, b.z));
-        ball(out, [b.x, b.y, b.z], r, FIRE_CORE, 0.95 * (1 - age / b.seconds));
+        muzzleFlash((c, rr, col, a) => ball(out, c, rr, col, a), [b.x, b.y, b.z], r, 0.95 * (1 - age / b.seconds), !!ballSink);
         n++;
         continue;
       }
@@ -892,13 +895,13 @@ export class WeaponLayer {
     const fade = 1 - age / seconds;
     // Fire first, then smoke rising out of it.
     // A bright core inside a translucent fireball, then smoke rising out of it.
-    if (age < seconds * 0.5) {
-      const k = 1 - age / (seconds * 0.5);
-      ball(out, at, r * (0.25 + 0.35 * grow), FIRE_CORE, 0.85 * k);
-      ball(out, at, r * (0.4 + 0.6 * grow), FIRE, 0.45 * k);
-    }
     const smoke: Vec3 = [at[0], at[1] + r * 0.5 * (age / seconds), at[2]];
-    ball(out, smoke, r * (0.4 + 0.7 * (age / seconds)) * grow, DARK, 0.3 * fade);
+    const puff = () => ball(out, smoke, r * (0.4 + 0.7 * (age / seconds)) * grow, DARK, 0.3 * fade);
+    const k = 1 - age / (seconds * 0.5);
+    const core = () => k > 0 && ball(out, at, r * (0.25 + 0.35 * grow), FIRE_CORE, 0.85 * k);
+    const fire = () => k > 0 && ball(out, at, r * (0.4 + 0.6 * grow), FIRE, 0.45 * k);
+    // Instances are blended after everything solid, the outermost first; triangles write depth, the innermost first.
+    for (const f of ballSink ? [puff, fire, core] : [core, fire, puff]) f();
   }
 
   /** The smoke a weapon leaves: its curve over the last `seconds`, widening and fading with age. */
@@ -995,9 +998,25 @@ for (let i = 0; i <= LAT; i++) {
 let ballSink: WeaponView['balls'] = null;
 
 let ballMeshMade: FigureMesh | null = null;
+/** The ball mesh's own alpha, just under `SEE_THROUGH_BELOW`. */
+const BALL_ALPHA = 0.99;
+
+/** The alpha of a ball's instance: its front and back are both blended, and together cover as `alpha` says. */
+export function ballAlpha(alpha: number): number {
+  return 1 - Math.sqrt(1 - Math.min(1, Math.max(0, alpha)));
+}
+
+/** A muzzle flash of `r` at `c`: a white-hot core in an orange flame, given to `add`; `blended`: outermost first (`ballMesh`). */
+export function muzzleFlash(add: (c: Vec3, r: number, col: Rgb, alpha: number) => void, c: Vec3, r: number, alpha: number, blended: boolean): void {
+  if (!blended) add(c, r * FLASH_CORE, FIRE_CORE, alpha);
+  add(c, r, FIRE, FLASH_FLAME * alpha);
+  if (blended) add(c, r * FLASH_CORE, FIRE_CORE, alpha);
+}
 /**
  * The ball as a figure mesh (`figures/instances.ts`): the unit sphere `ball` draws, lit from above as it
- * is, unlit by the figures' light and times the instance's colour (`TINT_TEAM`).
+ * is, unlit by the figures' light and times the instance's colour (`TINT_TEAM`). Its alpha makes it a see-through part
+ * (`SEE_THROUGH_BELOW`): drawn after everything solid, writing no depth. Drawn among the solid ones, a fading ball
+ * hid the ship behind it and showed the background instead: ships with an atlas are drawn after it (2026-12-21).
  */
 export function ballMesh(): FigureMesh {
   if (ballMeshMade) return ballMeshMade;
@@ -1013,7 +1032,7 @@ export function ballMesh(): FigureMesh {
     data[o + 3] = light;
     data[o + 4] = light;
     data[o + 5] = light;
-    data[o + 6] = 1;
+    data[o + 6] = BALL_ALPHA;
     data[o + 11] = TINT_TEAM;
     o += MESH_STRIDE;
   };
@@ -1041,7 +1060,7 @@ export function ball(out: VertexBuffer, c: Vec3, r: number, col: Rgb, alpha: num
   if (alpha <= 0.01) return;
   if (ballSink) {
     const o = ballSink.origin;
-    ballSink.batches.add(ballMesh(), { o: [c[0] - o[0], c[1] - o[1], c[2] - o[2]], f: BALL_F, r: BALL_R, u: BALL_U }, r, col, alpha);
+    ballSink.batches.add(ballMesh(), { o: [c[0] - o[0], c[1] - o[1], c[2] - o[2]], f: BALL_F, r: BALL_R, u: BALL_U }, r, col, ballAlpha(alpha));
     return;
   }
   const v = (k: number) => {

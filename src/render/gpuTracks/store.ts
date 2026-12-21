@@ -62,6 +62,8 @@ import { makeResident } from '../../figures/residency';
 import { modelLru, registerMeshHolder } from '../../figures/meshBudget';
 import { matchIndexSteps } from '../../figures/match';
 import { columnsPending } from '../../data/columnWant';
+import { modelPackIndexStamp } from '../../figures/figurepack';
+import { modelChoiceStamp } from '../../figures/modelChoice';
 import { gunTable, MOUNT_COLUMNS, mountsSteps, type GunTable, type Mounts } from '../../figures/mounts';
 import { encodeChunk } from './chunks';
 import { DROP_KEYS, dropPaths, dropTrack, EVENT_COLUMNS, storeEvents, wingmenOf, wingTrack, type DropPath, type PlaceAt } from './extras';
@@ -519,22 +521,47 @@ export function gpuTrackStore(d: Dataset, o: BuildOptions): GpuTrackStore | null
 
 const slicedCache = new WeakMap<Dataset, GpuTrackStore | null>();
 const slicedJobs = new WeakMap<Dataset, SliceJob<GpuTrackStore | null>>();
+/** What a dataset's store was built against: which packs were there and which models were chosen (`figuresStamp`). */
+const builtFor = new WeakMap<Dataset, string>();
+/** The stores built anew for other packs or models, while the ones before are still drawn. */
+const againCache = new WeakMap<Dataset, GpuTrackStore | null>();
+const againJobs = new WeakMap<Dataset, SliceJob<GpuTrackStore | null>>();
+
+/** Changes when a unit may be drawn as another figure: the packs' index came, or another model was chosen. */
+function figuresStamp(): string {
+  return `${modelChoiceStamp()}|${modelPackIndexStamp()}`;
+}
 
 /**
  * `gpuTrackStore` worked out a slice a frame (`data/slices.ts`): the store
  * (or null: none for this data) once built, `undefined` while it is being
  * built - a recording of thousands of units takes half a second, and no
  * frame may wait for it.
+ *
+ * Built before the model packs' index was here, its units are the built-in
+ * figures: once the packs come (or another model is chosen) it is built anew
+ * the same way, and the one before is drawn until then.
  */
 export function gpuTrackStoreSliced(d: Dataset, o: BuildOptions, after?: (s: GpuTrackStore) => SliceJob<void>): GpuTrackStore | null | undefined {
-  const hit = cache.get(d);
-  if (hit) return hit;
-  const s = sliced(slicedCache, slicedJobs, d, function* () {
+  const build = function* (): SliceJob<GpuTrackStore | null> {
+    builtFor.set(d, figuresStamp());
     const s = yield* buildSteps(d, o);
     // What the first frames would work out on it (`after`): done in the same slices.
     if (s && after) yield* after(s);
     return s;
-  });
+  };
+  const hit = cache.get(d);
+  if (hit) {
+    const was = builtFor.get(d);
+    // Tracks another loader registered, or built whole, are what they are.
+    if (registered.has(d) || was === undefined || (was === figuresStamp() && !againJobs.has(d))) return hit;
+    const next = sliced(againCache, againJobs, d, build);
+    if (next === undefined) return hit;
+    againCache.delete(d);
+    if (next) cache.set(d, next);
+    return next ?? hit;
+  }
+  const s = sliced(slicedCache, slicedJobs, d, build);
   if (s) cache.set(d, s);
   return s;
 }
@@ -1135,4 +1162,6 @@ export function forgetGpuTrackStore(d: Dataset): void {
   cache.delete(d);
   slicedCache.delete(d);
   slicedJobs.delete(d);
+  againCache.delete(d);
+  againJobs.delete(d);
 }

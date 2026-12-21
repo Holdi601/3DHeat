@@ -76,17 +76,21 @@ fn vsEvent(@builtin(vertex_index) vid : u32, @location(0) eo : vec4<f32>, @locat
     let half_ = 0.5 * max(width, least * pxAt(at));
     return EMIT(at + w / wl * side * half_, vec4<f32>(col, alpha * mix(0.35, 1.0, along)), vec3<f32>(0.0));
   }
-  // Balls: a flash one, a fireball its core, its fire and the smoke out of it, water one.
+  // Balls: a flash its flame and its core, a fireball its core, its fire and the smoke out of it, water one.
   if (age < 0.0 || age > ee.w || q > 2u) { return NONE; }
   var at = eo.xyz;
   var r = 0.0;
   var col = vec4<f32>(0.0);
   let left = 1.0 - age / ee.w;
   if (kind == 8.0) {
-    if (q > 0u) { return NONE; }
+    if (q > 1u) { return NONE; }
     at = at + ee.xyz * size;
     r = max(ek.y * size, 3.0 * pxAt(at));
-    col = vec4<f32>(1.0, 0.9, 0.55, 0.95 * left);
+    col = vec4<f32>(vec3<f32>(1.0, 0.55, 0.15), 0.55 * 0.95 * left);
+    if (q == 1u) {
+      r = r * 0.6;
+      col = vec4<f32>(vec3<f32>(1.0, 0.9, 0.55), 0.95 * left);
+    }
   } else if (kind == 10.0) {
     if (q > 0u) { return NONE; }
     let up = min(1.0, age / 0.4);

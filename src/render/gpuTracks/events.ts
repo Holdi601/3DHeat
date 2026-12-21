@@ -12,7 +12,7 @@
 
 import type { Dataset } from '../../state/types';
 import type { SliceJob } from '../../data/slices';
-import { DARK, FIRE, FIRE_CORE, GUN_LOOK, WATER, type GunClass } from '../weapons';
+import { DARK, FIRE, FIRE_CORE, FLASH_CORE, FLASH_FLAME, GUN_LOOK, WATER, type GunClass } from '../weapons';
 
 export const EVENT_F32 = 12;
 /** A shot's kind is its gun's class (`EVENT_CLASSES`); then a muzzle flash, a fireball with its smoke, water thrown up. */
@@ -178,17 +178,21 @@ ${pick((l) => `${V4}(${l.col.map(n).join(', ')}, 0.0)`).replace(/^ {2}/gm, '    
     ${F} half_ = 0.5 * max(width, least * pxAt(at));
     return EMIT(at + w / wl * side * half_, ${V4}(col, alpha * mix(0.35, 1.0, along)), ${V3}(0.0));
   }
-  // Balls: a flash one, a fireball its core, its fire and the smoke out of it, water one.
+  // Balls: a flash its flame and its core, a fireball its core, its fire and the smoke out of it, water one.
   if (age < 0.0 || age > ee.w || q > 2u) { return NONE; }
   ${var_('vec3')} at = eo.xyz;
   ${var_('float')} r = 0.0;
   ${var_('vec4')} col = ${V4}(0.0);
   ${F} left = 1.0 - age / ee.w;
   if (kind == ${n(EV_FLASH)}) {
-    if (q > 0u) { return NONE; }
+    if (q > 1u) { return NONE; }
     at = at + ee.xyz * size;
     r = max(ek.y * size, 3.0 * pxAt(at));
-    col = ${V4}(${FIRE_CORE.map(n).join(', ')}, 0.95 * left);
+    col = ${V4}(${col(FIRE)}, ${n(FLASH_FLAME)} * 0.95 * left);
+    if (q == 1u) {
+      r = r * ${n(FLASH_CORE)};
+      col = ${V4}(${col(FIRE_CORE)}, 0.95 * left);
+    }
   } else if (kind == ${n(EV_WATER)}) {
     if (q > 0u) { return NONE; }
     ${F} up = min(1.0, age / 0.4);

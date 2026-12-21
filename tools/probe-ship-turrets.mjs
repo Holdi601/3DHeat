@@ -182,6 +182,7 @@ const run = await page.evaluate(async (at) => {
     eventsNow,
     now: st.getState().timeline?.time ?? null,
     gaps,
+    steps: (globalThis.__heat3dSlices?.long ?? []).slice(-3).map((x) => `${x.ms.toFixed(0)} ms ${String(x.at).split('\n')[0].slice(0, 80)}`).join('; ') || 'none long',
   };
 }, prep.at);
 await page.screenshot({ path: join(OUT, 'after.png') });
@@ -196,6 +197,10 @@ console.log(`  turret parts drawn ${run.parts}, turned off their rest ${run.turn
 console.log(`  muzzle flashes in a frame, most: ${run.maxFlashes}`);
 if (run.path !== 'cpu') console.log(`  ships whose turrets each read their own rows on the GPU: ${run.ships}; shots, flashes and bursts under way, most: ${run.eventsNow}`);
 console.log(`  frames: median ${stats.median.toFixed(1)} ms, p99 ${stats.p99.toFixed(1)} ms, max ${stats.max.toFixed(1)} ms`);
+// Where in the 10 s the longest frames were, and the longest steps of the page's own sliced work (`data/slices.ts`).
+let into = 0;
+const worst = run.gaps.map((ms) => ({ ms, at: (into += ms) / 1000 })).sort((a, b) => b.ms - a.ms).slice(0, 5);
+console.log(`  longest: ${worst.map((w) => `${w.ms.toFixed(0)} ms at ${w.at.toFixed(1)} s`).join(', ')}; sliced steps: ${run.steps}`);
 for (const m of errors.slice(0, 5)) console.log(`  pageerror: ${m}`);
 const fails = [];
 if (run.path === 'cpu') {

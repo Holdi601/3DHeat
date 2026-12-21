@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { VertexBuffer } from '../race/geometry';
 import { expand, InstanceBatches } from '../figures/instances';
-import { ball, ballMesh } from './weapons';
+import { seeThrough } from './figureShaders';
+import { ball, ballAlpha, ballMesh, muzzleFlash } from './weapons';
 
 describe('weapon balls as instances', () => {
   it('draws the same triangles as one instance of the ball mesh as it did as triangles', () => {
@@ -17,8 +18,25 @@ describe('weapon balls as instances', () => {
     for (let v = 0; v < tris.count; v++) {
       for (let k = 0; k < 7; k++) {
         const want = k < 3 ? tris.data[v * 7 + k] - origin[k] : tris.data[v * 7 + k];
-        expect(placed.data[v * 7 + k], `vertex ${v} float ${k}`).toBeCloseTo(want, 4);
+        // The ball's own alpha is a hair under one: a see-through part, whatever it is blended at.
+        expect(placed.data[v * 7 + k], `vertex ${v} float ${k}`).toBeCloseTo(k === 6 ? want * 0.99 : want, 4);
       }
     }
+  });
+
+  // Drawn among the solid parts, a fading flash hid the ship behind it: ships with an atlas are drawn after the balls.
+  it('draws the balls as see-through parts, front and back together as thick as asked', () => {
+    expect(seeThrough(ballMesh().data)).toBe(true);
+    for (const a of [0, 0.3, 0.95, 1]) expect(1 - (1 - ballAlpha(a)) ** 2).toBeCloseTo(a, 6);
+  });
+
+  it('draws a muzzle flash as a core in a flame, the flame first where they are blended', () => {
+    const radii = (blended: boolean) => {
+      const r: number[] = [];
+      muzzleFlash((_, rr) => r.push(rr), [0, 0, 0], 10, 0.9, blended);
+      return r;
+    };
+    expect(radii(true)).toEqual([10, 6]);
+    expect(radii(false)).toEqual([6, 10]);
   });
 });

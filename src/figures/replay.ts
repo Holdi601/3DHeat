@@ -38,7 +38,7 @@ import { gearUpPitch, hasJoints, InstanceBatches, meshOf, NO_PITCH, spinPitch, t
 import { GEAR_UP_HELI, GEAR_UP_PLANE, gearUpRows } from './gearstate';
 import { aimSoon, type Aim, type AimNow } from './aim';
 import { addTurretParts, mountKeys, mountsSoon, type FlashSink } from './mounts';
-import { ballMesh } from '../render/weapons';
+import { ballAlpha, ballMesh, muzzleFlash } from '../render/weapons';
 import { cameraTracks } from '../render/lookAids';
 import type { Frame3, Vec3 } from '../race/geometry';
 import { frameOfQuat, MotionModel } from './motion';
@@ -192,8 +192,6 @@ export function teamRingMesh(level: 1 | 2): FigureMesh {
 const CPU_DART_PX = 3;
 
 const aimNow: AimNow = { yaw: NaN, pitch: NaN };
-/** A muzzle flash's colour (`render/weapons.ts` draws a gun's flash in the same). */
-const MUZZLE_FIRE: [number, number, number] = [1.0, 0.9, 0.55];
 
 /** The longest side of a template, metres. */
 function longest(t: Template): number {
@@ -251,9 +249,9 @@ export class FigureReplay {
   private readonly kindsByIndex = new Map<number, string | null>();
   /** Per person, where they were drawn last and which way they went: the heading when the data has none. */
   private readonly lastSeen = new Map<number, { x: number; z: number; yaw: number }>();
-  /** A gun's muzzle flash (`mounts.ts` `gunfire` rows): a ball of fire at the muzzle, among the figures' instances. */
+  /** A gun's muzzle flash (`mounts.ts` `gunfire` rows): a flame at the muzzle, among the figures' instances. */
   private readonly flash: FlashSink = (x, y, z, r, alpha) => {
-    if (alpha > 0.01) this.batches.add(ballMesh(), { o: [x, y, z], f: [1, 0, 0], r: [0, 0, 1], u: [0, 1, 0] }, r, MUZZLE_FIRE, alpha);
+    if (alpha > 0.01) muzzleFlash((o, rr, col, a) => this.batches.add(ballMesh(), { o, f: [1, 0, 0], r: [0, 0, 1], u: [0, 1, 0] }, rr, col, ballAlpha(a)), [x, y, z], r, alpha, true);
   };
   /** Per unit the build it was last drawn at: its `detailLevel`, and 4 when its finest (`detail.ts` holds both). */
   private detailHeld = new Map<number, number>();

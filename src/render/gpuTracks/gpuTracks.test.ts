@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../../state/types';
 import { emptySample, MotionModel } from '../../figures/motion';
-import { CHUNK_KEYS, CHUNK_SHIFT, CHUNK_U32, chunkCountSteps, decodeKey, FLAG_GAPS, GAP_BIT, gpuTrackStore, TRACK_U32 } from './store';
+import { CHUNK_KEYS, CHUNK_SHIFT, CHUNK_U32, chunkCountSteps, decodeKey, FLAG_GAPS, GAP_BIT, gpuTrackStore, gpuTrackStoreSliced, TRACK_U32 } from './store';
+import { sliceBudget, sliceFrame } from '../../data/slices';
+import { useModelChoice } from '../../figures/modelChoice';
 import { emptyPose, evaluateTrack } from './evaluate';
 import { PLACE_WGSL, FINISH_WGSL } from './shader';
 import { EVAL_GLSL_VS, TRAIL_GLSL_VS, TRAIL_SEGMENTS_GL } from './glsl';
@@ -294,5 +296,36 @@ describe('the GPU tracks built in steps', () => {
     for (; !r.done; r = g.next()) yields++;
     expect(r.value).toBe(persons * Math.ceil(250 / CHUNK_KEYS));
     expect(yields).toBeGreaterThanOrEqual(Math.floor((persons * 500) / 0x10000) - 1);
+  });
+});
+
+// A load drawn before the model packs' index was there kept its built-in figures for the session (2026-12-21).
+describe('the units when their figures change', () => {
+  it('are built anew once other models are there or chosen, the ones before drawn until then', () => {
+    const d = dataset(6);
+    const o = { maxKeys: 1e9 };
+    const first = gpuTrackStoreSliced(d, o)!;
+    expect(first.tracks).toBe(6);
+    expect(gpuTrackStoreSliced(d, o)).toBe(first);
+    const ms = sliceBudget.ms;
+    try {
+      useModelChoice.getState().set('testgame', 'figures');
+      // A frame at a time: every one of them has units.
+      sliceBudget.ms = 0;
+      let asked = 0;
+      let now = gpuTrackStoreSliced(d, o);
+      for (; now === first && asked < 100_000; asked++) {
+        sliceFrame(performance.now() + asked);
+        now = gpuTrackStoreSliced(d, o);
+      }
+      expect(asked).toBeGreaterThan(1);
+      expect(now).toBeTruthy();
+      expect(now).not.toBe(first);
+      expect(now!.tracks).toBe(6);
+      for (let i = 0; i < 50; i++) expect(gpuTrackStoreSliced(d, o)).toBe(now);
+    } finally {
+      sliceBudget.ms = ms;
+      useModelChoice.getState().set('testgame', '');
+    }
   });
 });
