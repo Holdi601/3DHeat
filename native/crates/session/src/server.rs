@@ -165,12 +165,96 @@ pub(crate) const KEEP_MARK: &str = "\u{1}keep:";
 
 /// The session's lasting part, kept by the core (`ServeConfig::keep_file`): what the gateway last
 /// reported (`Session::kept`), whether the server listened on the network, and what the host's side
-/// keeps beside it (`set_extra`: how it went public). Written on every change, atomically.
+/// keeps beside it (`set_extra`: how it went public). Written on every change, atomically: one writer
+/// at a time, off the session's way, always of the newest state (changes meanwhile share its next write).
 pub struct Keeper {
+    keep: Arc<Keep>,
+}
+
+struct Keep {
     file: Option<PathBuf>,
-    state: Arc<Mutex<KeepState>>,
-    /// One write at a time, each of the state as it is then: an older one never lands last.
-    writing: Arc<Mutex<()>>,
+    state: Mutex<Keeping>,
+    /// Held while the file changes (never waited for with `state` held).
+    disk: Mutex<()>,
+    audit: Option<Arc<AuditLog>>,
+}
+
+#[derive(Default)]
+struct Keeping {
+    st: KeepState,
+    /// Counts the changes: which of them a write is of.
+    change: u64,
+    /// A writer is under way, and takes up what changes meanwhile.
+    writer: bool,
+}
+
+/// How long the file may be held by another program (a virus scanner, a backup) before a write is given up.
+const KEEP_TRY_FOR: Duration = Duration::from_secs(5);
+const KEEP_PAUSE: Duration = Duration::from_millis(50);
+
+impl Keep {
+    /// Writes until the newest state is on disk (or could not be put there, which is logged).
+    fn write_down(&self, file: &std::path::Path) {
+        let tmp = file.with_extension(format!("tmp{}", std::process::id()));
+        let mut done = None;
+        loop {
+            let (change, snapshot) = {
+                let mut k = self.state.lock().unwrap();
+                if done == Some(k.change) {
+                    k.writer = false;
+                    return;
+                }
+                (k.change, k.st.clone())
+            };
+            let since = std::time::Instant::now();
+            loop {
+                match self.put(file, &tmp, &snapshot) {
+                    Ok(()) => break,
+                    // Changed since: that state is tried instead.
+                    Err(_) if self.state.lock().unwrap().change != change => break,
+                    Err(e) if since.elapsed() >= KEEP_TRY_FOR => {
+                        let _ = std::fs::remove_file(&tmp);
+                        eprintln!("3dheat: the session could not be kept on disk: {e}");
+                        if let Some(a) = &self.audit {
+                            a.write(&serde_json::json!({ "t": now_ms(), "event": "keep_failed", "why": e.to_string() }).to_string());
+                        }
+                        break;
+                    }
+                    Err(_) => std::thread::sleep(KEEP_PAUSE),
+                }
+            }
+            done = Some(change);
+        }
+    }
+
+    /// One try: the state in the file's place, or no file for a session that is forgotten.
+    fn put(&self, file: &std::path::Path, tmp: &std::path::Path, st: &KeepState) -> std::io::Result<()> {
+        if st.saved_at != 0 {
+            if let Some(d) = file.parent() {
+                std::fs::create_dir_all(d)?;
+            }
+            std::fs::write(tmp, serde_json::to_vec_pretty(st)?)?;
+        }
+        let _disk = self.disk.lock().unwrap();
+        // Forgotten, perhaps only just now (`forget`): nothing to write down.
+        if self.state.lock().unwrap().st.saved_at == 0 {
+            let _ = std::fs::remove_file(tmp);
+            return gone(file);
+        }
+        // A state from before it was forgotten, and there is a newer one: that is written next.
+        if st.saved_at == 0 {
+            return Ok(());
+        }
+        std::fs::rename(tmp, file)
+    }
+}
+
+/// Deletes a file that may be gone already.
+fn gone(file: &std::path::Path) -> std::io::Result<()> {
+    match std::fs::remove_file(file) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
 }
 
 #[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
@@ -189,7 +273,13 @@ pub struct KeepState {
 
 impl Keeper {
     pub fn new(file: Option<PathBuf>) -> Arc<Self> {
-        Arc::new(Self { file, state: Arc::new(Mutex::new(KeepState { v: 1, ..Default::default() })), writing: Arc::default() })
+        Self::audited(file, None)
+    }
+
+    /// As `new`; a write that had to be given up is noted in the audit log too.
+    pub fn audited(file: Option<PathBuf>, audit: Option<Arc<AuditLog>>) -> Arc<Self> {
+        let state = Mutex::new(Keeping { st: KeepState { v: 1, ..Default::default() }, ..Default::default() });
+        Arc::new(Self { keep: Arc::new(Keep { file, state, disk: Mutex::default(), audit }) })
     }
 
     /// What `file` holds, when it was written within `KEEP_FOR` of `now_ms`.
@@ -199,41 +289,31 @@ impl Keeper {
     }
 
     pub fn state(&self) -> KeepState {
-        self.state.lock().unwrap().clone()
+        self.keep.state.lock().unwrap().st.clone()
     }
 
     /// Starts from what was kept (a server taking a session up again).
     pub fn seed(&self, k: KeepState) {
-        *self.state.lock().unwrap() = KeepState { v: 1, ..k };
+        self.keep.state.lock().unwrap().st = KeepState { v: 1, ..k };
     }
 
     fn change(&self, f: impl FnOnce(&mut KeepState) -> bool) {
-        {
-            let mut st = self.state.lock().unwrap();
-            if !f(&mut st) {
-                return;
-            }
-            st.saved_at = now_ms();
+        let mut k = self.keep.state.lock().unwrap();
+        if !f(&mut k.st) {
+            return;
         }
-        let Some(file) = self.file.clone() else { return };
-        let (state, writing) = (self.state.clone(), self.writing.clone());
-        // Off the session's way; the newest state wins (each writes the whole of it).
-        std::thread::spawn(move || {
-            let _one = writing.lock().unwrap();
-            let snapshot = state.lock().unwrap().clone();
-            // Forgotten since (`forget`): nothing to write down.
-            if snapshot.saved_at == 0 {
-                return;
-            }
-            let Ok(bytes) = serde_json::to_vec_pretty(&snapshot) else { return };
-            if let Some(d) = file.parent() {
-                let _ = std::fs::create_dir_all(d);
-            }
-            let tmp = file.with_extension(format!("tmp{}", std::process::id()));
-            if std::fs::write(&tmp, &bytes).is_ok() && std::fs::rename(&tmp, &file).is_err() {
-                let _ = std::fs::remove_file(&tmp);
-            }
-        });
+        k.st.saved_at = now_ms();
+        k.change += 1;
+        self.write_soon(k);
+    }
+
+    /// Off the session's way: a writer under way takes this change up too, else one starts.
+    fn write_soon(&self, mut k: std::sync::MutexGuard<Keeping>) {
+        let Some(file) = self.keep.file.clone() else { return };
+        if !std::mem::replace(&mut k.writer, true) {
+            let keep = self.keep.clone();
+            std::thread::spawn(move || keep.write_down(&file));
+        }
     }
 
     /// The gateway's report (JSON of `Session::kept`).
@@ -262,10 +342,17 @@ impl Keeper {
 
     /// The session ended on purpose (Stop hosting, the host ended it): nothing to take up again.
     pub fn forget(&self) {
-        *self.state.lock().unwrap() = KeepState { v: 1, ..Default::default() };
-        if let Some(f) = &self.file {
-            let _one = self.writing.lock().unwrap();
-            let _ = std::fs::remove_file(f);
+        {
+            let mut k = self.keep.state.lock().unwrap();
+            k.st = KeepState { v: 1, ..Default::default() };
+            k.change += 1;
+        }
+        let Some(f) = &self.keep.file else { return };
+        let _disk = self.keep.disk.lock().unwrap();
+        let k = self.keep.state.lock().unwrap();
+        // Held by another program just now: tried again off to the side.
+        if k.st.saved_at == 0 && gone(f).is_err() {
+            self.write_soon(k);
         }
     }
 }
@@ -724,7 +811,7 @@ pub async fn start(cfg: ServeConfig) -> Result<Running, String> {
     };
     let mut gcfg = gcfg;
     // A session kept from the last run (the app's, after a restart or a crash): taken up again.
-    let keeper = Keeper::new(cfg.keep_file.clone());
+    let keeper = Keeper::audited(cfg.keep_file.clone(), Some(audit.clone()));
     let restored = cfg.keep_file.as_deref().and_then(|f| Keeper::load(f, now_ms()));
     if let Some(k) = &restored {
         keeper.seed(k.clone());
@@ -1661,6 +1748,27 @@ pub async fn gateway_main() -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// However many changes come while the disk is slow, one writer waits, and it writes the newest state.
+    #[test]
+    fn waiting_changes_share_one_write() {
+        let dir = std::env::temp_dir().join(format!("heat3d-keep-one-{}", auth::token()));
+        let file = dir.join("k.json");
+        let k = Keeper::new(Some(file.clone()));
+        {
+            let _slow = k.keep.disk.lock().unwrap();
+            for n in 0..50 {
+                k.set_extra("n", Some(n.into()));
+            }
+            assert_eq!(Arc::strong_count(&k.keep), 2, "the keeper and one writer");
+        }
+        let since = std::time::Instant::now();
+        while Arc::strong_count(&k.keep) > 1 && since.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(Keeper::load(&file, now_ms()).map(|s| s.extra["n"].clone()), Some(49.into()));
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     async fn call(r: &Router, path: &str, body: serde_json::Value) -> (StatusCode, serde_json::Value) {
         let req = Request::builder().method("POST").uri(path).body(Body::from(body.to_string())).unwrap();

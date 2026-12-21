@@ -51,22 +51,73 @@ async fn a_server_started_again_takes_the_kept_session_up() {
 fn the_last_change_is_the_one_on_disk() {
     let dir = std::env::temp_dir().join(format!("heat3d-keep-order-{}", auth::token()));
     let file = dir.join("k.json");
-    let last = |f: &std::path::Path| std::fs::read(f).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).map(|v| v["extra"]["n"].clone());
-    let settled = |want: Option<serde_json::Value>| {
-        std::thread::sleep(Duration::from_millis(150));
-        assert_eq!(last(&file), want);
-    };
     let k = Keeper::new(Some(file.clone()));
     for round in 0..5 {
         for n in 0..50 {
             k.set_extra("n", Some(serde_json::json!(round * 100 + n)));
         }
-        settled(Some(serde_json::json!(round * 100 + 49)));
+        settled(&file, Some(serde_json::json!(round * 100 + 49)));
     }
     k.set_extra("n", Some(serde_json::json!("late")));
     k.forget();
-    settled(None);
+    settled(&file, None);
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Another program (a virus scanner, a backup) has the file open while the last change is written, or while the session
+/// is forgotten: it is done as soon as the file is let go. Only Windows refuses that at all.
+#[test]
+fn a_file_held_open_is_written_once_it_is_let_go() {
+    let dir = std::env::temp_dir().join(format!("heat3d-keep-held-{}", auth::token()));
+    let file = dir.join("k.json");
+    let k = Keeper::new(Some(file.clone()));
+    k.set_extra("n", Some(serde_json::json!("first")));
+    settled(&file, Some(serde_json::json!("first")));
+
+    let reader = held(&file);
+    k.set_extra("n", Some(serde_json::json!("last")));
+    std::thread::sleep(Duration::from_millis(700));
+    if cfg!(windows) {
+        assert_eq!(last(&file), Some(serde_json::json!("first")), "the reader really is in the way");
+    }
+    drop(reader);
+    settled(&file, Some(serde_json::json!("last")));
+
+    let reader = held(&file);
+    k.forget();
+    if cfg!(windows) {
+        assert!(file.exists(), "the reader really is in the way");
+    }
+    drop(reader);
+    settled(&file, None);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Open for reading, as a program that lets others read it but not replace or delete it.
+fn held(file: &std::path::Path) -> std::fs::File {
+    let mut o = std::fs::OpenOptions::new();
+    o.read(true);
+    #[cfg(windows)]
+    std::os::windows::fs::OpenOptionsExt::share_mode(&mut o, 1);
+    o.open(file).unwrap()
+}
+
+/// The change (`n`) on disk.
+fn last(file: &std::path::Path) -> Option<serde_json::Value> {
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
+    Some(v["extra"]["n"].clone())
+}
+
+/// `want` is on disk within 10 s, and stays.
+fn settled(file: &std::path::Path, want: Option<serde_json::Value>) {
+    for _ in 0..500 {
+        if last(file) == want {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(last(file), want);
 }
 
 #[test]
