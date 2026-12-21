@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aeroAngles, bodyAxes, casOf, deriveSeries, flightSeries, flightSeriesReady, flightSeriesSoon, G0, gatherTrack, gatherTrackSteps, isa, loadFactor, machOf, personRows, segmentsOf, valueAt, windowSlope } from './flight';
+import { paramKindIn, aeroAngles, bodyAxes, casOf, deriveSeries, flightSeries, flightSeriesReady, flightSeriesSoon, G0, gatherTrack, gatherTrackSteps, isa, loadFactor, machOf, personRows, segmentsOf, valueAt, windowSlope } from './flight';
 import { sliceBudget, sliceFrame } from './slices';
 import type { Dataset } from '../state/types';
 
@@ -215,5 +215,15 @@ describe('a track gathered in steps', () => {
     for (; !r.done; r = g.next()) yields++;
     expect(r.value?.time.length).toBe(1);
     expect(yields).toBeGreaterThanOrEqual(Math.floor(n / 16384) - 1);
+  });
+});
+
+describe('health', () => {
+  it('in points is a number, as a share a percentage', () => {
+    const d = (max: number) => ({ attrs: [{ name: 'health', kind: 'number', data: new Float32Array(1), min: 0, max }] }) as unknown as Parameters<typeof paramKindIn>[0];
+    expect(paramKindIn(d(2450), 'health')).toBe('number');
+    expect(paramKindIn(d(100), 'health')).toBe('number');
+    expect(paramKindIn(d(1), 'health')).toBe('ratio');
+    expect(paramKindIn(d(2450), 'throttle')).toBe('ratio');
   });
 });

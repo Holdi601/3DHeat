@@ -78,7 +78,7 @@ import { LEVEL_GLASS_OPACITY, solidStructureCount, structuresOcclude, type Level
 import { groundEdges, groundEdgesInRange } from '../groundEdges';
 import type { LevelIndexSets } from '../levelIndices';
 import { CULL_SLAB_BYTES, SLAB_BYTES, TOUCH_INDICES, beyondReach, glassCounts, objectReach, slabBounds, slabPlan, slabVertices, splitEdges, splitIndices, splitLevel, touchDraws, type SetSplit, type SlabPlan } from '../levelSlabs';
-import { boxOutsideFrustum, diffWorldTiles, frustumPlanes, textureBytes, worldTileBufferBytes } from '../worldTiles';
+import { boxOutsideFrustum, diffWorldTiles, frustumPlanes, textureBytes, TileSwap, worldTileBufferBytes } from '../worldTiles';
 import type { WorldTile } from '../../world/tileSet';
 import { GlTerrain } from './terrain';
 import { GlBoxes, type GlBoxCell } from './boxes';
@@ -494,6 +494,8 @@ export class Webgl2Renderer implements Renderer {
    */
   private tileMeshes = new Map<string, GlMesh>();
   private readonly tileSources = new Map<string, WorldTile>();
+  /** Tiles out of the set, drawn until their replacements are uploaded. */
+  private readonly tileSwap = new TileSwap<GlMesh>();
   /** What the tiles hold on the GPU, buffers and images together. */
   private tileBytes = 0;
   /**
@@ -1347,11 +1349,15 @@ export class Webgl2Renderer implements Renderer {
    */
   setWorldTiles(tiles: WorldTile[]): void {
     const { added, removed } = diffWorldTiles(this.tileSources, tiles);
+    // New content under a known id: the old one goes at once.
+    const kept = new Set(added.map((t) => t.id));
     for (const id of removed) {
       const mesh = this.tileMeshes.get(id);
-      if (mesh) {
-        this.tileBytes -= mesh.bytes;
-        this.freeMesh(mesh);
+      const tile = this.tileSources.get(id);
+      if (mesh && tile) {
+        // One not drawn yet covers nothing; any other stays until its replacements are there.
+        if (this.tileSwap.isHidden(mesh) || kept.has(id)) this.freeTile(mesh);
+        else this.tileSwap.retire(tile, mesh);
       }
       this.tileMeshes.delete(id);
       this.tileSources.delete(id);
@@ -1359,9 +1365,25 @@ export class Webgl2Renderer implements Renderer {
     // Queued, and made a few at a time between frames; see the WebGPU renderer.
     for (const tile of added) {
       this.tileSources.set(tile.id, tile);
-      this.tileQueue.push(tile);
+      const back = this.tileSwap.takeBack(tile);
+      if (back) this.tileMeshes.set(tile.id, back);
+      else this.tileQueue.push(tile);
     }
+    this.settleTiles();
     if (this.tileMeshes.size === 0 && this.tileQueue.length === 0) this.tileBytes = 0;
+  }
+
+  private freeTile(mesh: GlMesh): void {
+    this.tileBytes -= mesh.bytes;
+    this.freeMesh(mesh);
+  }
+
+  /** The old tiles whose replacements are all uploaded go, and those are drawn from now on. */
+  private settleTiles(): void {
+    const waiting = this.tileQueue.filter((t) => this.tileSources.get(t.id) === t && !this.tileMeshes.has(t.id));
+    const made: Array<[WorldTile, GlMesh]> = [];
+    if (this.tileSwap.retired.size) for (const [id, m] of this.tileMeshes) made.push([this.tileSources.get(id)!, m]);
+    for (const m of this.tileSwap.settle(waiting, made)) this.freeTile(m);
   }
 
   /** Tiles set but not yet made; see `flushTiles`. */
@@ -1650,6 +1672,7 @@ export class Webgl2Renderer implements Renderer {
       this.tileBytes += mesh.bytes;
       made++;
     }
+    if (made) this.settleTiles();
   }
 
   /**
@@ -2318,7 +2341,7 @@ export class Webgl2Renderer implements Renderer {
     // drawn into while this frame's shells may still be reading them.
     const levelReady = this.levelMeshes.filter((m) => this.meshReady(m));
     if (params.ranges && !params.compositeOnly && params.level?.kind === 'model' && levelReady.length > 0 && levelReady.length >= this.levelMeshes.filter((m) => !m.late).length) {
-      const meshes = [...levelReady, ...this.tileMeshes.values()];
+      const meshes = [...levelReady, ...this.tileSwap.shown(this.tileMeshes.values())];
       (this.ranges ??= new GlRanges(gl, this.clipControl)).takeViews(params.ranges, meshes, this.levelMeshes);
     }
     this.frameTimer.end();
@@ -2784,9 +2807,9 @@ export class Webgl2Renderer implements Renderer {
       if (cull && m.bounds && (beyondReach(m.bounds, cam, reach) || boxOutsideFrustum(this.planes, m.bounds))) continue;
       out.push(m);
     }
-    if (this.tileMeshes.size === 0) return out;
+    if (this.tileMeshes.size === 0 && this.tileSwap.retired.size === 0) return out;
     if (!cull) frustumPlanes(params.viewProj, this.planes);
-    for (const m of this.tileMeshes.values()) {
+    for (const m of this.tileSwap.shown(this.tileMeshes.values())) {
       if (m.bounds && boxOutsideFrustum(this.planes, m.bounds)) continue;
       out.push(m);
     }

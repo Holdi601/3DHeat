@@ -33,6 +33,7 @@ pub mod shown;
 pub mod stage;
 pub mod sync;
 pub mod terrain;
+pub mod tile_swap;
 pub mod tracks;
 pub mod trailkeep;
 pub mod video;

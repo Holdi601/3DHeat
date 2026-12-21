@@ -27,7 +27,7 @@ import { floatToHalf, halfToFloat } from '../half';
 import { forcedHeatPrecision } from '../webgl2/glutil';
 import { LEVEL_GLASS_OPACITY, solidStructureCount, structuresOcclude, type Level } from '../level';
 import { groundEdges, groundEdgesInRange } from '../groundEdges';
-import { boxOutsideFrustum, diffWorldTiles, frustumPlanes, textureBytes, worldTileBufferBytes } from '../worldTiles';
+import { boxOutsideFrustum, diffWorldTiles, frustumPlanes, textureBytes, TileSwap, worldTileBufferBytes } from '../worldTiles';
 import type { WorldTile } from '../../world/tileSet';
 import { GpuTerrain } from './terrain';
 import { GpuBoxes, type BoxCell } from './boxes';
@@ -574,6 +574,8 @@ export class WebgpuRenderer implements Renderer {
    */
   private tileMeshes = new Map<string, GpuMesh>();
   private readonly tileSources = new Map<string, WorldTile>();
+  /** Tiles out of the set, drawn until their replacements are uploaded. */
+  private readonly tileSwap = new TileSwap<GpuMesh>();
   /** What the tiles hold on the GPU, buffers and images together. */
   private tileBytes = 0;
   /**
@@ -2652,11 +2654,15 @@ export class WebgpuRenderer implements Renderer {
    */
   setWorldTiles(tiles: WorldTile[]): void {
     const { added, removed } = diffWorldTiles(this.tileSources, tiles);
+    // New content under a known id: the old one goes at once.
+    const kept = new Set(added.map((t) => t.id));
     for (const id of removed) {
       const mesh = this.tileMeshes.get(id);
-      if (mesh) {
-        this.tileBytes -= mesh.bytes;
-        this.freeMesh(mesh);
+      const tile = this.tileSources.get(id);
+      if (mesh && tile) {
+        // One not drawn yet covers nothing; any other stays until its replacements are there.
+        if (this.tileSwap.isHidden(mesh) || kept.has(id)) this.freeTile(mesh);
+        else this.tileSwap.retire(tile, mesh);
       }
       this.tileMeshes.delete(id);
       this.tileSources.delete(id);
@@ -2666,9 +2672,25 @@ export class WebgpuRenderer implements Renderer {
     // lost whenever the view moved over new ground.
     for (const tile of added) {
       this.tileSources.set(tile.id, tile);
-      this.tileQueue.push(tile);
+      const back = this.tileSwap.takeBack(tile);
+      if (back) this.tileMeshes.set(tile.id, back);
+      else this.tileQueue.push(tile);
     }
+    this.settleTiles();
     if (this.tileMeshes.size === 0 && this.tileQueue.length === 0) this.tileBytes = 0;
+  }
+
+  private freeTile(mesh: GpuMesh): void {
+    this.tileBytes -= mesh.bytes;
+    this.freeMesh(mesh);
+  }
+
+  /** The old tiles whose replacements are all uploaded go, and those are drawn from now on. */
+  private settleTiles(): void {
+    const waiting = this.tileQueue.filter((t) => this.tileSources.get(t.id) === t && !this.tileMeshes.has(t.id));
+    const made: Array<[WorldTile, GpuMesh]> = [];
+    if (this.tileSwap.retired.size) for (const [id, m] of this.tileMeshes) made.push([this.tileSources.get(id)!, m]);
+    for (const m of this.tileSwap.settle(waiting, made)) this.freeTile(m);
   }
 
   /** Tiles set but not yet made; see `flushTiles`. */
@@ -2690,6 +2712,7 @@ export class WebgpuRenderer implements Renderer {
       if (tile.image && tile.uvs) this.uploadTileImage(tile.image, mesh, tile.id);
       made++;
     }
+    if (made) this.settleTiles();
   }
 
   /**
@@ -3098,9 +3121,9 @@ export class WebgpuRenderer implements Renderer {
       if (cull && m.bounds && (beyondReach(m.bounds, cam, reach) || boxOutsideFrustum(this.planes, m.bounds))) continue;
       out.push(m);
     }
-    if (this.tileMeshes.size === 0) return out;
+    if (this.tileMeshes.size === 0 && this.tileSwap.retired.size === 0) return out;
     if (!cull) frustumPlanes(params.viewProj, this.planes);
-    for (const m of this.tileMeshes.values()) {
+    for (const m of this.tileSwap.shown(this.tileMeshes.values())) {
       if (m.bounds && boxOutsideFrustum(this.planes, m.bounds)) continue;
       out.push(m);
     }
@@ -3290,7 +3313,7 @@ export class WebgpuRenderer implements Renderer {
     if (params.ranges) {
       this.ranges ??= new GpuRanges(this.device, SCENE_FORMAT, DEPTH_FORMAT);
       const level = this.frameMeshes.filter((m) => !m.tile);
-      if (model && level.length > 0) this.ranges.takeViews(encoder, params.ranges, [...level, ...this.tileMeshes.values()], this.levelMeshes);
+      if (model && level.length > 0) this.ranges.takeViews(encoder, params.ranges, [...level, ...this.tileSwap.shown(this.tileMeshes.values())], this.levelMeshes);
       this.ranges.prepare(params, params.ranges);
     }
 

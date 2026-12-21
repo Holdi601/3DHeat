@@ -251,6 +251,14 @@ export const PARAMS: ParamDef[] = [
 
 export const PARAM_BY_ID: Record<string, ParamDef> = Object.fromEntries(PARAMS.map((p) => [p.id, p]));
 
+/** A parameter's kind in this data: health is a share (Tacview, 0..1) or points (Dota 912, a player's 100), by its column. */
+export function paramKindIn(d: Pick<Dataset, 'attrs'> | null, id: string): ParamKind {
+  const kind = PARAM_BY_ID[id].kind;
+  if (id !== 'health' || !d) return kind;
+  const col = d.attrs.find((a) => a.kind === 'number' && /^health$/i.test(a.name.trim()));
+  return col && col.max > 1.5 ? 'number' : kind;
+}
+
 /** Columns a parameter reads, so the "other columns" list does not show them twice. */
 export function paramColumnNames(): Set<string> {
   const s = new Set<string>();

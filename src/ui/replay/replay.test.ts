@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { braa, useReplayStore } from '../../state/replayStore';
 import { defaultEventKinds, eventBursts, eventRows, markedInView, trackName } from './replayData';
+import { teamName } from './replayView';
 import { personAt, prettyVehicle, sortUnits, unitsOf } from './units';
 import { allFields, formatValue } from './fields';
 import { matchesOf, pickMatches } from '../../match/matches';
@@ -27,6 +28,12 @@ describe('debrief', () => {
     expect(trackName(d, 0, 0)).toBe('Viper 1 (F-16C_50)');
     expect(trackName(d, 1, 0)).toBe('T-90A');
     expect(trackName(d, 2, 0)).toBe('player7');
+  });
+
+  it('names no team for a number below zero (Squad bots read "-1")', () => {
+    const d = { teamLabels: ['-1', '1', 'Blue'] } as unknown as Dataset;
+    expect([0, 2].map((k) => teamName(d, k))).toEqual(['', 'Blue']);
+    expect(teamName(d, 1)).toContain('1');
   });
 
   it('finds the event rows in time order', () => {
@@ -56,6 +63,16 @@ describe('debrief', () => {
     // The deploy is an event; the gadget's samples are not; a "drone" row of an operator is no drone sample.
     expect(Array.from(e.rows)).toEqual([0, 4]);
     expect(e.labels).toEqual(['gadget_deploy', 'drone']);
+  });
+
+  it("takes Deadlock's running currency counts for samples, not events (22,000 chips a match)", () => {
+    const d = {
+      count: 3,
+      time: new Float32Array([0, 1, 2]),
+      personId: new Uint32Array([0, 0, 0]),
+      attrs: [{ name: 'event', kind: 'category', data: new Uint32Array([0, 1, 2]), min: 0, max: 2, categories: ['currency_0', 'currency_3', 'kill'] }],
+    } as unknown as Dataset;
+    expect(eventRows(d)!.labels).toEqual(['kill']);
   });
 
   it('picks a pair with two shift-clicks and follows with one click', () => {

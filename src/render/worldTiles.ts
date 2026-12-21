@@ -31,6 +31,68 @@ export function diffWorldTiles(
 }
 
 /**
+ * Whether two tiles cover the same ground: the middle of the smaller one (seen from above) lies in the other. A tile
+ * and one of its quarters do; two neighbours, whose skirts touch, do not.
+ */
+export function tilesOverlap(a: Bounds, b: Bounds): boolean {
+  const area = (t: Bounds) => (t.maxX - t.minX) * (t.maxZ - t.minZ);
+  const [small, big] = area(a) <= area(b) ? [a, b] : [b, a];
+  const x = (small.minX + small.maxX) / 2;
+  const z = (small.minZ + small.maxZ) / 2;
+  return x > big.minX && x < big.maxX && z > big.minZ && z < big.maxZ;
+}
+
+/**
+ * Tiles taken out of the set whose replacements are still being uploaded. A set changes at once, uploads take
+ * several frames: with the old tile freed at once, its ground was a black hole until the new ones were there, at
+ * every change of detail (2026-12: a DCS map blinked as the camera came near). So the old one is drawn until all of
+ * its replacements are uploaded, and they are not drawn before: the ground is always there, and never twice.
+ */
+export class TileSwap<M> {
+  /** Out of the set, still drawn. */
+  readonly retired = new Map<string, { tile: WorldTile; mesh: M }>();
+  private hidden = new Set<M>();
+
+  retire(tile: WorldTile, mesh: M): void {
+    this.retired.set(tile.id, { tile, mesh });
+  }
+
+  /** A tile wanted again before its replacements came: its mesh, still there. */
+  takeBack(tile: WorldTile): M | null {
+    const r = this.retired.get(tile.id);
+    if (r?.tile !== tile) return null;
+    this.retired.delete(tile.id);
+    return r.mesh;
+  }
+
+  isHidden(mesh: M): boolean {
+    return this.hidden.has(mesh);
+  }
+
+  /** After the set or the uploads changed: which retired meshes to free now; the rest stay drawn. */
+  settle(waiting: readonly WorldTile[], made: Iterable<readonly [WorldTile, M]>): M[] {
+    const free: M[] = [];
+    this.hidden.clear();
+    if (!this.retired.size) return free;
+    for (const [id, r] of this.retired) {
+      if (waiting.some((w) => tilesOverlap(w.bounds, r.tile.bounds))) continue;
+      this.retired.delete(id);
+      free.push(r.mesh);
+    }
+    if (this.retired.size) for (const [t, m] of made) for (const r of this.retired.values()) if (tilesOverlap(t.bounds, r.tile.bounds)) this.hidden.add(m);
+    return free;
+  }
+
+  /** The tile meshes to draw: those made, without the ones waiting for their siblings, and the retired ones. */
+  shown(made: Iterable<M>): M[] {
+    const out: M[] = [];
+    for (const m of made) if (!this.hidden.has(m)) out.push(m);
+    for (const r of this.retired.values()) out.push(r.mesh);
+    return out;
+  }
+}
+
+/**
  * Bytes a tile's buffers take on the GPU, before its texture.
  *
  * As the renderers allocate them: colour and UVs always backed (white and -1 for

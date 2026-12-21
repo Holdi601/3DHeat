@@ -89,8 +89,11 @@ export function* eventKindsSteps(ev: EventRows): Generator<void, EventKinds, voi
   return out;
 }
 
-/** Labels an event column uses for rows that are only samples (`unit`: a squadron's or torpedo's own sample, World of Warships). */
-const NOT_EVENTS = /^(position|positions|pos|sample|move|movement|tick|frame|state|alive|unit|none|-)$/i;
+/**
+ * Labels an event column uses for rows that are only samples (`unit`: a squadron's or torpedo's own sample, World of
+ * Warships; `currency_3`: Deadlock's running count of a currency by its number, thousands a match).
+ */
+const NOT_EVENTS = /^(position|positions|pos|sample|move|movement|tick|frame|state|alive|unit|currency_\d+|none|-)$/i;
 
 /**
  * An event label as its kind and its text: ACMI events read "Kind: text"
@@ -232,7 +235,7 @@ export function dropLinesOn(d: Dataset, setting: boolean | null): boolean {
  * shot and flak puff is a row, thousands a match. Still a chip away.
  */
 // An ACMI recording's Removed (every shell, flare and chaff leaving), Unplaced and Debug (Tacview shows those only when asked) too.
-const NOISY_EVENTS = /^(explosions?|flak|gun_?shots?|shots? ?fired|fire_?stop|reload(ed)?|bullet_?rearm|tracer|impact|smoke_?puff|removed|unplaced|debug)$/i;
+const NOISY_EVENTS = /^(explosions?|flak|gun_?shots?|shots? ?fired|fire_?stop|reload(ed)?|bullet_?rearm|tracer|impact|smoke_?puff|removed|unplaced|debug|reward|after_?hit)$/i;
 
 /**
  * Kinds left out of the floating labels in the view whatever the list shows:

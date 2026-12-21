@@ -743,7 +743,8 @@ export class ObjectiveLayerDraw {
           y: p.anchor[1],
           z: p.anchor[2],
           kind: 'target',
-          text: '',
+          // A level layout's own name for it ("Bounty rune", "M-COM A"); a recording's bombing target is only that.
+          text: o.type === 'objective' ? o.name : '',
           rgb,
           priority: 1,
         });

@@ -3,7 +3,7 @@ import { useStore } from '../../state/store';
 import { useReplayStore } from '../../state/replayStore';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { labelsFromScreen, labelsWanted } from '../../session/videoLabels';
-import { flightSeries, PARAM_BY_ID, valueAt } from '../../data/flight';
+import { flightSeries, paramKindIn, valueAt } from '../../data/flight';
 import { MotionModel, emptySample } from '../../figures/motion';
 import { formatValue } from './fields';
 import { unitsOf } from './units';
@@ -203,7 +203,7 @@ export function CockpitHud() {
     const val = (id: string) => (series ? valueAt(series, id, now) : NaN);
     const fmt = (id: string) => {
       const v = val(id);
-      return Number.isFinite(v) ? formatValue(PARAM_BY_ID[id].kind, v, unitPrefs()) : '—';
+      return Number.isFinite(v) ? formatValue(paramKindIn(dataset, id), v, unitPrefs()) : '—';
     };
     const box = (x: number, y: number, text: string, align: CanvasTextAlign) => {
       g.textAlign = align;

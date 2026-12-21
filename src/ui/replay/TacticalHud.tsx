@@ -3,7 +3,7 @@ import { useStore } from '../../state/store';
 import { useReplayStore } from '../../state/replayStore';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { labelsFromScreen, labelsWanted } from '../../session/videoLabels';
-import { flightSeries, PARAM_BY_ID, valueAt } from '../../data/flight';
+import { flightSeries, paramKindIn, valueAt } from '../../data/flight';
 import { MotionModel, emptySample } from '../../figures/motion';
 import { formatValue } from './fields';
 import { unitsOf } from './units';
@@ -296,7 +296,7 @@ export function TacticalHud() {
       let next = prev === undefined ? v : prev + (id === 'heading' ? ((((v - prev) % 360) + 540) % 360) - 180 : v - prev) * Math.min(1, dt * 8);
       if (id === 'heading') next = ((next % 360) + 360) % 360;
       shown.current[id] = next;
-      el.textContent = id === 'g' || id === 'mach' ? next.toFixed(id === 'g' ? 1 : 2) : formatValue(PARAM_BY_ID[id].kind, next, prefs);
+      el.textContent = id === 'g' || id === 'mach' ? next.toFixed(id === 'g' ? 1 : 2) : formatValue(paramKindIn(dataset, id), next, prefs);
     }
     if (gBar.current) {
       const g = shown.current.g;

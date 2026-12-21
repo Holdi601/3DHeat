@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byGame, catalogIndexFrom, classify, fingerprint, glbExtras, levelFor, levelForMap, linkLayouts, type CatalogItem } from './catalogIndex';
+import { byGame, catalogIndexFrom, classify, fingerprint, glbExtras, levelFor, levelForMap, linkLayouts, onlyLevelOf, type CatalogItem } from './catalogIndex';
 
 const item = (path: string): CatalogItem => ({ path, ...classify(path)!, bytes: 1, mtime: 1, sha256: null, extractor: null, gameBuild: null });
 
@@ -52,6 +52,20 @@ describe('catalogue folder index', () => {
     expect(levelForMap(wows, 'spaces/44_Path_warrior', 'wows')?.path).toBe('wows/44_Path_warrior/44_Path_warrior.glb');
     expect(levelFor(wows, 'spaces/45_Zigzag')).toBeNull();
     expect(byGame(items).map((g) => g.game)).toEqual(['battlefield-1', 'battlefield-4', 'cs2']);
+  });
+
+  it('finds a level its extractor named with the game first, under the id the matches give (Siege)', () => {
+    const r6 = [item('r6/r6_Testhouse.glb'), item('r6/r6_Testbank.glb'), item('cs2/de_x.glb')];
+    expect(levelForMap(r6, 'Testhouse', 'r6siege')?.path).toBe('r6/r6_Testhouse.glb');
+    expect(levelForMap(r6, 'Elsewhere', 'r6siege')).toBeNull();
+  });
+
+  it('takes the only level of a game played on one map when the match names none, and of no other game', () => {
+    const all = [item('dota/dota.glb'), item('cs2/de_x.glb')];
+    expect(onlyLevelOf(all, 'dota2')?.path).toBe('dota/dota.glb');
+    expect(onlyLevelOf(all, 'cs2')).toBeNull();
+    expect(onlyLevelOf([...all, item('dota/dota_old.glb')], 'dota2')).toBeNull();
+    expect(onlyLevelOf(all, null)).toBeNull();
   });
 
   it('joins a level to its movement map beside it', () => {

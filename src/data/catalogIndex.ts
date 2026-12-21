@@ -272,5 +272,22 @@ export function levelFor(items: readonly CatalogItem[], map: string, game?: stri
  * name in any (a container's game id need not be its folder's name).
  */
 export function levelForMap(items: readonly CatalogItem[], map: string, game: string | null): CatalogItem | null {
-  return (game ? levelFor(items, map, game) : null) ?? levelFor(items, map);
+  const folder = levelFolderOf(game);
+  // An extractor may write the game before the map (`r6/r6_Clubhouse.glb` for the match's `Clubhouse`).
+  return (folder ? (levelFor(items, map, folder) ?? levelFor(items, `${folder}_${map}`, folder)) : null) ?? levelFor(items, map);
+}
+
+/** The levels folder of a game whose files give it another id (`r6siege` matches, levels in `r6`). */
+const FOLDER_OF: Record<string, string> = { r6siege: 'r6', dota2: 'dota', 'war-thunder': 'warthunder' };
+const levelFolderOf = (game: string | null): string | null => (game ? (FOLDER_OF[game.toLowerCase()] ?? game) : null);
+
+/** Games played on one map: their matches need not name it. */
+const ONE_MAP_GAMES = new Set(['dota', 'deadlock']);
+
+/** The level for data that names its game and no map: the only one of a game played on one map; null otherwise. */
+export function onlyLevelOf(items: readonly CatalogItem[], game: string | null): CatalogItem | null {
+  const folder = levelFolderOf(game);
+  if (!folder || !ONE_MAP_GAMES.has(folder)) return null;
+  const levels = items.filter((it) => it.kind === 'level' && it.game === folder);
+  return levels.length === 1 ? levels[0] : null;
 }

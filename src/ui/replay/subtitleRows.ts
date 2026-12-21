@@ -71,21 +71,27 @@ function* subtitleSteps(d: Dataset): SliceJob<Subtitle[]> {
         const row = ev.rows[i];
         out.push({ time: time[row], who: who(row), text, session: d.sessionId ? d.sessionId[row] : -1 });
       }
+    // The rows whose event is one of words, for a column that is only sometimes chat.
+    const spoken = new Set<number>();
+    if (ev) for (let i = 0; i < ev.labels.length; i++) if (SPOKEN.test(ev.labels[i].trim())) spoken.add(ev.rows[i]);
     for (const a of d.attrs) {
       if (a.kind !== 'category' || !a.categories || !CHAT_COLUMN.test(a.name.trim())) continue;
       const ids = a.data as Uint32Array;
       const empty = a.categories.map((c) => !c || !c.trim());
+      // `text` beside events says what each event is about (an ability, an item: `item_chipped_vest`): words only
+      // on a row whose event is a message.
+      const ofEvents = !!ev && /^text$/i.test(a.name.trim());
       // A chat column that is mostly full is not chat: a per-row text a game writes every frame.
       let n = 0;
       for (let r = 0; r < d.count; r++) {
-        if (!empty[ids[r]]) n++;
+        if (!empty[ids[r]] && (!ofEvents || spoken.has(r))) n++;
         if ((r & (STEP - 1)) === STEP - 1) yield;
       }
-      if (n === 0 || n > d.count / 4) continue;
+      if (n === 0 || (!ofEvents && n > d.count / 4)) continue;
       let last = '';
       for (let r = 0; r < d.count; r++) {
         if ((r & (STEP - 1)) === STEP - 1) yield;
-        if (empty[ids[r]]) continue;
+        if (empty[ids[r]] || (ofEvents && !spoken.has(r))) continue;
         const text = a.categories[ids[r]].trim();
         const key = `${time[r]}|${text}`;
         // The same line logged by every row of one moment once.

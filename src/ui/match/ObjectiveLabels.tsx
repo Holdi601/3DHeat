@@ -11,11 +11,13 @@ import { nativeLabels } from '../../render/native/labels/layer';
 /** Pixels kept between two labels. */
 const GAP = 3;
 
-function textOf(l: ObjectiveLabel): string {
+export function textOf(l: ObjectiveLabel): string {
   switch (l.kind) {
     case 'zone':
     case 'site':
       return l.text;
+    case 'target':
+      return l.text || t('objectives.label.target');
     case 'spawn':
       return l.text ? t('objectives.label.spawnCount', { count: Number(l.text) }) : t('objectives.label.spawn');
     default:

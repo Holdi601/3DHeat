@@ -6,7 +6,7 @@ import { t, useLang } from '../../i18n';
 import {
   available,
   flightSeries,
-  PARAM_BY_ID,
+  PARAM_BY_ID, paramKindIn,
   PARAMS,
   sampleIndex,
   valueAt,
@@ -224,7 +224,7 @@ export function ChartDock() {
         const id = chart.param;
         if (at)
           parts.push(
-            `${l.unit.name} ${formatValue(PARAM_BY_ID[id].kind, valueAt(l.s, id, tNow), units)}`,
+            `${l.unit.name} ${formatValue(paramKindIn(dataset, id), valueAt(l.s, id, tNow), units)}`,
           );
       } else if (plot.kind === 'xy') {
         const vx = valueAt(l.s, chart.x, tNow);
@@ -243,12 +243,12 @@ export function ChartDock() {
         }
         if (at)
           parts.push(
-            `${l.unit.name} ${formatValue(PARAM_BY_ID[chart.x].kind, vx, units)} · ${formatValue(PARAM_BY_ID[chart.y].kind, vy, units)}`,
+            `${l.unit.name} ${formatValue(paramKindIn(dataset, chart.x), vx, units)} · ${formatValue(paramKindIn(dataset, chart.y), vy, units)}`,
           );
       } else if (i === 0 && 'ids' in plot && plot.ids) {
         for (const id of plot.ids)
           parts.push(
-            `${fieldName(id)} ${formatValue(PARAM_BY_ID[id].kind, valueAt(l.s, id, tNow), units)}`,
+            `${fieldName(id)} ${formatValue(paramKindIn(dataset, id), valueAt(l.s, id, tNow), units)}`,
           );
       }
     });
@@ -452,8 +452,8 @@ export function ChartDock() {
             <span key={id} style={{ color: CHART_COLORS[i], marginRight: 10 }}>
               {t('replay.graph.range', {
                 name: fieldName(id),
-                lo: formatValue(PARAM_BY_ID[id].kind, plot.scales![i][0], units),
-                hi: formatValue(PARAM_BY_ID[id].kind, plot.scales![i][1], units),
+                lo: formatValue(paramKindIn(dataset, id), plot.scales![i][0], units),
+                hi: formatValue(paramKindIn(dataset, id), plot.scales![i][1], units),
               })}
             </span>
           ))}

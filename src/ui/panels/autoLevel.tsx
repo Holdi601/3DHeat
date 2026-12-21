@@ -23,7 +23,10 @@ import { levelMismatch, stem } from './levelMismatch';
 import { sameData } from '../../state/lineage';
 import { create } from 'zustand';
 import { useEffect } from 'react';
-import { fetchCatalogIndex, levelForMap, type CatalogItem } from '../../data/catalogIndex';
+import { fetchCatalogIndex, levelForMap, onlyLevelOf, type CatalogItem } from '../../data/catalogIndex';
+import { frostbiteLevelsFor } from '../../data/frostbiteLevel';
+import { listLevels } from '../../data/levelLibrary';
+import { bestR6Level } from '../../data/r6Level';
 import { modelLoader } from '../../data/modelLoader';
 import { IMPORT_DEFAULT_LOD, LOD_TARGETS } from '../../data/simplify';
 import { int, t, useLang } from '../../i18n';
@@ -122,8 +125,16 @@ export async function loadPickedLevel(file: File): Promise<void> {
   }
 }
 
-/** Games whose levels the level panel picks by itself already (Siege by map version, Battlefield by map column). */
-const OWN_PICKERS = /^(r6|battlefield-)/i;
+/**
+ * Whether the level panel picks this map from the saved levels itself (Siege by map version, Battlefield by map
+ * column). It looks at nothing else: without a saved one the levels folder is searched here, as for every game
+ * (maps the extractor had written there never came by themselves, 2026-12-21).
+ */
+async function savedLevelFor(game: string, map: string | null): Promise<boolean> {
+  if (!map || !/^(r6|battlefield-)/i.test(game)) return false;
+  const saved = await listLevels().catch(() => []);
+  return /^r6/i.test(game) ? !!bestR6Level(saved, { map, world: null }) : frostbiteLevelsFor(saved, map).length === 1;
+}
 
 /** Games with no map extractor yet: without a level of their map, a ground traced from the units' tracks. */
 const TRACK_GROUND_GAMES = /^ghpc$/i;
@@ -289,8 +300,13 @@ async function streamTheatreUnder(d: Dataset): Promise<boolean> {
 async function pickLevel(d: Dataset): Promise<void> {
   const { wanted } = useAutoLevel.getState();
   const game = wanted?.game ?? null;
-  if (game && OWN_PICKERS.test(game)) return;
   useAutoLevel.setState({ status: 'loading' });
+  if (game && (await savedLevelFor(game, wanted?.map ?? null))) return void useAutoLevel.setState({ status: 'none' });
+  if (!wanted?.map) {
+    const only = onlyLevelOf(await catalogItems(), game);
+    if (levelTaken() || !sameData(useStore.getState().dataset, d)) return void useAutoLevel.setState({ status: 'none' });
+    if (only) return loadCatalogLevel(only);
+  }
   if (wanted?.map) {
     const hit = levelForMap(await catalogItems(), wanted.map, game);
     if (levelTaken() || !sameData(useStore.getState().dataset, d)) return void useAutoLevel.setState({ status: 'none' });

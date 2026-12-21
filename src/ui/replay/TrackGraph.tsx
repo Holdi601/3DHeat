@@ -3,7 +3,7 @@ import { useStore } from '../../state/store';
 import { useReplayStore } from '../../state/replayStore';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { t } from '../../i18n';
-import { flightSeries, PARAM_BY_ID, sampleIndex, valueAt, available, type FlightSeries } from '../../data/flight';
+import { flightSeries, PARAM_BY_ID, paramKindIn, sampleIndex, valueAt, available, type FlightSeries } from '../../data/flight';
 import { fieldName, formatValue } from './fields';
 import { useUnits } from '../../state/unitsStore';
 
@@ -86,7 +86,7 @@ export function TrackGraph({ person }: { person: number }) {
     }
     if (readout.current) {
       const i = sampleIndex(series, now);
-      const text = i < 0 ? '' : lines.map((id) => `${fieldName(id)} ${formatValue(PARAM_BY_ID[id].kind, valueAt(series, id, now), units)}`).join(' · ');
+      const text = i < 0 ? '' : lines.map((id) => `${fieldName(id)} ${formatValue(paramKindIn(dataset, id), valueAt(series, id, now), units)}`).join(' · ');
       if (readout.current.textContent !== text) readout.current.textContent = text;
     }
   }, !!series && !!spans);
@@ -124,8 +124,8 @@ export function TrackGraph({ person }: { person: number }) {
           <span key={id} style={{ color: COLORS[i], marginRight: 8 }}>
             {t('replay.graph.range', {
               name: fieldName(id),
-              lo: formatValue(PARAM_BY_ID[id].kind, spans.y[id][0], units),
-              hi: formatValue(PARAM_BY_ID[id].kind, spans.y[id][1], units),
+              lo: formatValue(paramKindIn(dataset, id), spans.y[id][0], units),
+              hi: formatValue(paramKindIn(dataset, id), spans.y[id][1], units),
             })}
           </span>
         ))}

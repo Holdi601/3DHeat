@@ -1,25 +1,18 @@
+/* A row of its own under the whole app (`.app`'s grid): it covers no control, least of all the time bar's. */
 .crash-notice {
-  position: fixed;
-  left: 12px;
-  bottom: 12px;
-  z-index: 60;
+  grid-column: 1 / -1;
+  grid-row: 3;
   display: flex;
   gap: 8px;
   align-items: center;
-  max-width: min(640px, calc(100vw - 24px));
-  padding: 8px 10px;
-  border-radius: 8px;
+  padding: 6px 16px;
   background: var(--panel, #1d2230);
   color: var(--text, #e8ecf4);
-  border: 1px solid var(--border, #3a4256);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  border-top: 1px solid var(--border, #3a4256);
   font-size: 13px;
 }
 .crash-notice span {
   flex: 1;
-}
-.crash-first {
-  opacity: 0.92;
 }
 .crash-about {
   margin: 0 0 8px;

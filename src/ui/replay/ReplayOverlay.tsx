@@ -8,6 +8,7 @@ import { rgbToCss, teamBaseColor } from '../../render/colors';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { labelsFrom, labelsWanted, type WorldLabel } from '../../session/videoLabels';
 import { defaultEventKinds, eventRowsSteps, eventWords, markedInView, unitsPerMetre } from './replayData';
+import { domainOf, wrongForDomain } from './kindFields';
 import { allFields, fieldName, fieldShort, fieldText, isNumeric, type FieldContext } from './fields';
 import { personAt, unitsOf, unitsSoon, type Unit } from './units';
 import { soon } from '../../data/slices';
@@ -640,8 +641,10 @@ export function ReplayOverlay() {
       if (at && hit !== null && tr && unit) {
         const c = ctxOf(unit, hit, tr);
         const rows: string[] = [];
+        const dom = domainOf(dataset, hit);
         for (const f of allFields()) {
-          if (f === 'name') continue;
+          // As the card: no Mach number for a tank or a soldier.
+          if (f === 'name' || wrongForDomain(f, dom)) continue;
           const v = fieldText(c, f, team);
           if (v) rows.push(`<span>${esc(fieldName(f))}</span><b>${esc(v)}</b>`);
         }

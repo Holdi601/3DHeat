@@ -72,6 +72,9 @@ function category(d: Dataset, names: string[]): ((row: number) => string) | null
 /** A World of Warships ship's index (PGSC107-Yorck, PJSB006-Fuso-1943): P, nation, S, class, number. */
 const WOWS_SHIP = /^P[A-Z]S[ABCDSX]\d{3}/;
 
+/** Columns only games of people on foot have: R6's operator, Valorant's agent, a MOBA's hero, Squad's and R6's pawn, CS2's money, Battlefield's recorded player. */
+const ON_FOOT = /^(operator|agent|hero|champion|pawn|cashSpentTotal|subject_side)$/i;
+
 const domains = new WeakMap<Dataset, Map<number, Domain>>();
 
 /** A track's domain: air (also where nothing says), ground or sea. */
@@ -97,6 +100,8 @@ export function domainOf(d: Dataset, person: number): Domain {
       out = item ? domainOfWord(item.domain ?? '') : WOWS_SHIP.test(id) ? 'sea' : null;
     }
   }
+  // A shooter's or a MOBA's table names no kind: its people walk (an operator's card showed Mach and G).
+  if (!out && d.attrs.some((a) => ON_FOOT.test(a.name.trim()))) return 'ground';
   // Nothing says (yet: a column may still be loading): air, not kept, so a later answer counts.
   if (!out) return 'air';
   m.set(person, out);

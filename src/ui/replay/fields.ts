@@ -9,7 +9,7 @@
  */
 
 import { domainOfWord, isVehicleField, VEHICLE_FIELDS, vehicleFieldText } from './kindFields';
-import { flightSeries, flightSeriesSoon, PARAM_BY_ID, PARAMS, valueAt, type FlightSeries, type ParamKind } from '../../data/flight';
+import { flightSeries, flightSeriesSoon, PARAM_BY_ID, paramKindIn, PARAMS, valueAt, type FlightSeries, type ParamKind } from '../../data/flight';
 import { num, t } from '../../i18n';
 import { rowsOf } from '../../state/lineage';
 import type { Dataset } from '../../state/types';
@@ -271,7 +271,7 @@ export function fieldText(c: FieldContext, id: string, teamLabel: (team: number)
   const { v, estimate } = paramValue(c, id);
   if (!Number.isFinite(v)) return '';
   if (id === 'heading' || id === 'course') return (estimate ? '~' : '') + headingText(c, v);
-  return (estimate ? '~' : '') + formatValue(def.kind, v, c.units);
+  return (estimate ? '~' : '') + formatValue(paramKindIn(c.d, id), v, c.units);
 }
 
 /** Fields whose value is a number, which a label writes with its abbreviation. */

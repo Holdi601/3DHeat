@@ -649,6 +649,11 @@ pub struct Renderer {
     /// Tile messages (meshes, images) not made yet: a few milliseconds of them a frame, so a
     /// streaming burst costs no frame (`flushTiles`).
     world_queue: std::collections::VecDeque<Vec<u8>>,
+    /// Tiles taken out of the set, drawn until their replacements are made (`tile_swap.rs`).
+    world_out: std::collections::BTreeMap<u32, crate::occlusion::GpuMesh>,
+    /// The bounds of the tiles in the queue, and the tiles made that wait for their siblings.
+    world_waiting: HashMap<u32, [f32; 6]>,
+    world_hidden: std::collections::HashSet<u32>,
     /// An image level's picture (`LEVEL_MAP`).
     map: Option<(wgpu::Texture, wgpu::TextureView)>,
     /// Bumped per level: the ground's edges built for an older one are dropped.
@@ -1178,6 +1183,9 @@ impl Renderer {
             level_touched: std::cell::Cell::new(0),
             world: Default::default(),
             world_queue: Default::default(),
+            world_out: Default::default(),
+            world_waiting: Default::default(),
+            world_hidden: Default::default(),
             map: None,
             level_token: 0,
             wire_wanted: Vec::new(),
@@ -1385,7 +1393,12 @@ impl Renderer {
             }
             LEVEL_PLANTS => self.plants.set(crate::plants::build(&self.device, b)?),
             LEVEL_PLANT_TREES => self.plants.trees(&self.queue, b)?,
-            LEVEL_MESH if w(1)? != 0 => self.world_queue.push_back(b.to_vec()),
+            LEVEL_MESH if w(1)? != 0 => {
+                if let Some(bounds) = crate::tile_swap::message_bounds(b) {
+                    self.world_waiting.insert(w(1)?, bounds);
+                }
+                self.world_queue.push_back(b.to_vec());
+            }
             LEVEL_IMAGE if w(1)? != 0 => self.world_queue.push_back(b.to_vec()),
             LEVEL_MESH => {
                 let l = LevelMesh::parse(&b[8..]).ok_or_else(|| anyhow::anyhow!("level mesh body"))?;
@@ -1428,10 +1441,19 @@ impl Renderer {
                 if id == u32::MAX {
                     self.world.clear();
                     self.world_queue.clear();
+                    self.world_out.clear();
+                    self.world_waiting.clear();
                 } else {
-                    self.world.remove(&id);
+                    // One not drawn yet covers nothing; any other stays until its replacements are made.
+                    if let Some(m) = self.world.remove(&id) {
+                        if !self.world_hidden.contains(&id) {
+                            self.world_out.insert(id, m);
+                        }
+                    }
                     self.world_queue.retain(|m| of(m) != id);
+                    self.world_waiting.remove(&id);
                 }
+                self.settle_world();
             }
             LEVEL_MAP => {
                 let (width, height) = (w(1)?, w(2)?);
@@ -1453,13 +1475,30 @@ impl Renderer {
         Ok(())
     }
 
+    /// `settleTiles`: the old tiles whose replacements are all made go, and those are drawn from now on.
+    fn settle_world(&mut self) {
+        let out: Vec<_> = self.world_out.iter().map(|(k, m)| (*k, m.bounds)).collect();
+        let made: Vec<_> = if out.is_empty() { Vec::new() } else { self.world.iter().map(|(k, m)| (*k, m.bounds)).collect() };
+        let waiting: Vec<_> = self.world_waiting.values().copied().collect();
+        let (free, hidden) = crate::tile_swap::settle(&out, &waiting, &made);
+        for k in free {
+            self.world_out.remove(&k);
+        }
+        self.world_hidden = hidden;
+    }
+
     /// `flushTiles`: queued tile meshes and images made for up to 3 ms, at least one.
     fn flush_world(&mut self) {
         let until = Instant::now() + std::time::Duration::from_millis(3);
         let mut made = 0;
+        let mut meshes = false;
         while let Some(m) = self.world_queue.pop_front() {
             let w = |k: usize| u32::from_le_bytes([m[k * 4], m[k * 4 + 1], m[k * 4 + 2], m[k * 4 + 3]]);
             let id = w(1);
+            if w(0) == LEVEL_MESH {
+                self.world_waiting.remove(&id);
+                meshes = true;
+            }
             match w(0) {
                 LEVEL_MESH => match LevelMesh::parse(&m[8..]) {
                     Some(l) => match crate::occlusion::GpuMesh::new(&self.device, &l, "tile", true) {
@@ -1486,6 +1525,9 @@ impl Renderer {
                 break;
             }
         }
+        if meshes {
+            self.settle_world();
+        }
     }
 
     /// Whether tile messages wait to be made (another frame is wanted).
@@ -1497,7 +1539,9 @@ impl Renderer {
     /// While a packet is drawn, the tiles outside its view are left out (`meshesInView`); the level never is.
     fn meshes(&self) -> impl Iterator<Item = &crate::occlusion::GpuMesh> {
         let planes = self.view.map(|v| v.planes);
-        self.level.iter().take(self.level_shown).chain(self.world.values().filter(move |m| planes.is_none_or(|pl| !crate::occlusion::box_outside_frustum(&pl, &m.bounds))))
+        // Tiles waiting for their siblings are left out, the ones they replace still drawn (`settle_world`).
+        let tiles = self.world.iter().filter(|(k, _)| !self.world_hidden.contains(k)).map(|(_, m)| m).chain(self.world_out.values());
+        self.level.iter().take(self.level_shown).chain(tiles.filter(move |m| planes.is_none_or(|pl| !crate::occlusion::box_outside_frustum(&pl, &m.bounds))))
     }
 
     /// The ground edges asked for since the last call: (mesh id, level token, ground indices).
@@ -2589,7 +2633,7 @@ impl Renderer {
         let (opacity, face, wire) = (p.f(F_LEVEL_OPACITY), p.f(F_STRUCT_FACE_OPACITY), p.f(F_STRUCT_WIRE_OPACITY));
         let any_tex = self.level.iter().chain(self.meshes()).any(|m| m.texture.is_some());
         let any_bare = self.level.iter().chain(self.meshes()).any(|m| m.texture.is_none());
-        let any_tile = !self.world.is_empty();
+        let any_tile = !self.world.is_empty() || !self.world_out.is_empty();
         for tex in 0..2 {
             if (tex == 1 && !any_tex) || (tex == 0 && !any_bare && !p.flag(F_LEVEL_TEXTURE) && !p.flag(F_TILES_TEXTURE)) {
                 continue;

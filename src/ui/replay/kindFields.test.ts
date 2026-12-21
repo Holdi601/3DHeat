@@ -52,6 +52,13 @@ describe('a unit card by what the unit is', () => {
     for (const f of ['ias', 'mach', 'g', 'energy', 'alt']) expect(wrongForDomain(f, 'ground')).toBe(true);
   });
 
+  it('shows no airspeed or Mach for people on foot (2026-12: an R6 operator had both on the card)', () => {
+    expect(domainOf(table({ operator: ['Ash', 'Jager'] }), 0)).toBe('ground');
+    expect(domainOf(table({ hero: ['Crystal Maiden'] }), 0)).toBe('ground');
+    expect(domainOf(table({ pawn: ['BP_Soldier'], kind: ['helicopter'] }), 0)).toBe('air');
+    expect(domainOf(table({ name: ['Viper 1'] }), 0)).toBe('air');
+  });
+
   it("shows a ship's turn rate and radius, not its airspeed", () => {
     for (const f of ['turnRate', 'turnRadius', 'gs', 'heading', 'course', 'health']) expect(wrongForDomain(f, 'sea')).toBe(false);
     for (const f of ['ias', 'cas', 'tas', 'mach', 'g', 'energy', 'energyRate', 'alt']) expect(wrongForDomain(f, 'sea')).toBe(true);

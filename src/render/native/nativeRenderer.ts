@@ -1064,10 +1064,12 @@ export class NativeRenderer implements Renderer {
    */
   setWorldTiles(tiles: WorldTile[]): void {
     const want = new Map(tiles.map((t) => [t.id, t]));
+    // Told after the new ones are sent: the viewport draws an old tile until those over its ground are made.
+    const gone: number[] = [];
     for (const [key, held] of this.tileMeshes) {
       if (want.get(key) === held.tile) continue;
       this.tileMeshes.delete(key);
-      this.sendLevel(new Uint8Array(new Uint32Array([LEVEL_DROP, held.id]).buffer));
+      gone.push(held.id);
     }
     for (const tile of tiles) {
       if (this.tileMeshes.has(tile.id)) continue;
@@ -1087,6 +1089,7 @@ export class NativeRenderer implements Renderer {
           });
       }
     }
+    for (const id of gone) this.sendLevel(new Uint8Array(new Uint32Array([LEVEL_DROP, id]).buffer));
   }
 
   prepareFilters(filters: ActiveFilter[]): ActiveFilter[] {

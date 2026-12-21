@@ -62,6 +62,15 @@ describe('subtitles', () => {
       [10, '', 'Good kill'],
     ]);
   });
+  it('takes no ability or item id of a `text` column for speech, but the text of a chat row', () => {
+    const d = talk();
+    const labels = ['position', 'ability', 'chat'];
+    const texts = ['', 'test_ability_dash', 'well played'];
+    const cat = (name: string, categories: string[], of: (r: number) => number) => ({ name, kind: 'category' as const, data: Uint32Array.from({ length: d.count }, (_, r) => of(r)), min: 0, max: 2, categories });
+    d.attrs = [cat('event', labels, (r) => (r === 1 ? 1 : r === 2 ? 2 : 0)), cat('text', texts, (r) => (r === 1 ? 1 : r === 2 ? 2 : 0))] as Dataset['attrs'];
+    expect(subtitlesOf(d).map((x) => x.text)).toEqual(['well played']);
+  });
+
   it('shows what was said in the last seconds', () => {
     const s = subtitlesOf(talk());
     expect(subtitlesAt(s, 2.5, -1).map((x) => x.text)).toEqual(['Fox two', 'gg']);

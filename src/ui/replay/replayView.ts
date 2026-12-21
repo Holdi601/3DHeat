@@ -38,9 +38,10 @@ export function groundProbe(engine: Engine, d: Dataset): (x: number, y: number, 
   };
 }
 
-/** A team's name: its label, or "Team 1" where the label is only a number. */
+/** A team's name: its label, or "Team 1" where the label is only a number; nothing for a number below zero (Squad writes -1 for no team). */
 export function teamName(d: Dataset, team: number): string {
   const label = d.teamLabels[team] ?? '';
+  if (/^-\d+$/.test(label.trim())) return '';
   return /^\d+$/.test(label.trim()) ? t('replay.team', { n: label.trim() }) : label;
 }
 

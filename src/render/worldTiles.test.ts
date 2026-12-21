@@ -7,6 +7,7 @@ import {
   diffWorldTiles,
   frustumPlanes,
   textureBytes,
+  TileSwap,
   worldTileBufferBytes,
 } from './worldTiles';
 
@@ -24,6 +25,38 @@ const tile = (id: string, vertexCount = 4): WorldTile => ({
 });
 
 const held = (...tiles: WorldTile[]) => new Map(tiles.map((t) => [t.id, t]));
+
+describe('TileSwap', () => {
+  const at = (id: string, x: number, z: number, w: number): WorldTile => ({ ...tile(id), bounds: { minX: x, minY: 0, minZ: z, maxX: x + w, maxY: 1, maxZ: z + w } });
+
+  it('draws a tile until all four of its quarters are uploaded, and those not before (a DCS map blinked black)', () => {
+    const swap = new TileSwap<{ n: string }>();
+    const old = at('5/0/0', 0, 0, 2);
+    const quarters = [at('6/0/0', 0, 0, 1), at('6/1/0', 1, 0, 1), at('6/0/1', 0, 1, 1), at('6/1/1', 1, 1, 1)];
+    const far = at('6/9/9', 9, 9, 1);
+    const [oldMesh, farMesh] = [{ n: 'old' }, { n: 'far' }];
+    const meshes = quarters.map((q) => ({ n: q.id }));
+    swap.retire(old, oldMesh);
+    for (let made = 0; made < 4; made++) {
+      const list: Array<[WorldTile, { n: string }]> = [[far, farMesh], ...quarters.slice(0, made).map((q, i): [WorldTile, { n: string }] => [q, meshes[i]])];
+      expect(swap.settle(quarters.slice(made), list)).toEqual([]);
+      expect(swap.shown(list.map((l) => l[1])).map((m) => m.n)).toEqual(['far', 'old']);
+    }
+    expect(swap.settle([], quarters.map((q, i) => [q, meshes[i]] as const))).toEqual([oldMesh]);
+    expect(swap.shown(meshes)).toEqual(meshes);
+  });
+
+  it('gives back a tile wanted again before its replacements came, and frees one nothing replaces', () => {
+    const swap = new TileSwap<{ n: string }>();
+    const [a, b] = [at('5/0/0', 0, 0, 2), at('5/1/0', 2, 0, 2)];
+    const [ma, mb] = [{ n: 'a' }, { n: 'b' }];
+    swap.retire(a, ma);
+    swap.retire(b, mb);
+    expect(swap.takeBack(a)).toBe(ma);
+    // Its neighbour waits: that is no replacement of it.
+    expect(swap.settle([at('6/1/0', 1, 0, 1)], [])).toEqual([mb]);
+  });
+});
 
 describe('diffWorldTiles', () => {
   it('uploads only what it has not seen and frees only what is gone', () => {

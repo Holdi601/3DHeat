@@ -50,7 +50,7 @@ import { theatreById } from '../../world/theatres';
 import { lengthText, useUnits } from '../../state/unitsStore';
 import { useRaceStore } from '../../state/raceStore';
 import { useReplayStore } from '../../state/replayStore';
-import { buildingsLook } from '../replay/buildings';
+import { buildingsLook, WIRE_OFF_ABOVE_TRIANGLES } from '../replay/buildings';
 import { NumberBox } from '../NumberBox';
 import { useLevelHandoff } from '../../session/dataRefs';
 import { loadLayoutFiles } from '../../state/levelLayoutsStore';
@@ -79,17 +79,6 @@ const STRUCTURE_DEFAULTS = {
   showStructureFaces: true,
   showStructureWire: true,
 };
-
-/**
- * Above this many structure triangles the edge overlay is off to begin with.
- *
- * An outline per object is a fine cue for a hundred buildings and useless for a
- * hundred thousand: an exported city at 2.2M triangles draws so many edges that
- * every pixel of the built-up area has one in it, and the whole district reads
- * as flat white. Faces alone still show the volumes. The toggle is right there
- * for anyone who wants the edges back on a smaller area, or after slicing.
- */
-const WIRE_OFF_ABOVE_TRIANGLES = 300_000;
 
 /** The simplification target last chosen, kept while the panel is closed. */
 let chosenLod: LodPreset = IMPORT_DEFAULT_LOD;
@@ -220,7 +209,7 @@ export function modelLevelFrom(name: string, m: LoadedModel): ModelLevel {
         }
       : {}),
     structureColours: coloured,
-    ...(coloured && !textured ? buildingsLook(useRaceStore.getState().tab === 'match' && useReplayStore.getState().buildings === 'solid') : {}),
+    ...(coloured && !textured ? buildingsLook(useRaceStore.getState().tab === 'match' && useReplayStore.getState().buildings === 'solid', dense) : {}),
   };
 }
 
