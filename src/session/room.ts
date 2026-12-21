@@ -282,7 +282,9 @@ export function hostRoom(): RoomState {
   const pub = publishedData();
   if (ds?.published && dataNeed && /^[0-9a-f]{64}$/.test(ds.hash)) {
     // This pick, as the host published it (its list's hash); or the one file a server was started with.
-    if (pub && pub.manifest === ds.hash && dataNeedId(loadedData().picked) === dataNeed.id)
+    // A pick published before (other data loaded since, not published yet) offers nothing: its list would
+    // answer the new data's need, and a member holding that list would wait for data that never comes.
+    if (pub && pub.manifest === ds.hash && pub.key === dataKey(loadedData().picked))
       offers.push({ id: 'data', need: dataNeed.id, kind: 'data', name: dataNeed.name, game: '', size: pub.size, files: pub.files, manifest: ds.hash });
     else if (!dataNeed.files && ds.name === dataNeed.name && ds.hash !== pub?.manifest)
       offers.push({ id: 'data', need: dataNeed.id, kind: 'data', name: ds.name, game: '', size: ds.size, files: 1, manifest: ds.hash });

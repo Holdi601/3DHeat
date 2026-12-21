@@ -141,6 +141,24 @@ describe('sharing many matches', () => {
     expect(offer).toMatchObject({ need: need.id, files: 47, manifest: ds[0] });
   });
 
+  it('new data loaded after a publish: no offer until it is published (the old list never answers the new need)', async () => {
+    const server = fakeServer();
+    vi.stubGlobal('fetch', server.fetchFn);
+    const first = pick(2);
+    noteDataFiles(first.map((x) => x.file), first);
+    await publishLoadedData();
+    const list = [...server.store.entries()].find(([, b]) => b[0] === 0x7b)![0];
+    const need = hostRoom().needs.find((n) => n.kind === 'data')!;
+    useSessionStore.setState({ info: { name: '', waitingRoom: false, passwordSet: false, tls: false, exposed: false, maxClients: 8, dataset: { name: need.name, hash: list, size: need.size, levelName: '', levelHash: '', published: true } } });
+    expect(hostRoom().offers.find((o) => o.kind === 'data')).toMatchObject({ need: need.id, manifest: list });
+    // Another match loaded: its need is new, and the first pick's list is not offered for it.
+    const second = pick(3).slice(2);
+    noteDataFiles(second.map((x) => x.file), second);
+    const room = hostRoom();
+    expect(room.needs.find((n) => n.kind === 'data')!.id).not.toBe(need.id);
+    expect(room.offers.find((o) => o.kind === 'data')).toBeUndefined();
+  });
+
   it('a member fetches every file, goes on after dropped connections, and gets the same pick', async () => {
     const server = fakeServer(6_000);
     vi.stubGlobal('fetch', server.fetchFn);

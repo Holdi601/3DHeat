@@ -252,6 +252,14 @@ await okConfirms(host);
 const shared = async () => S(host, () => window.__heat3dSession.room.useShareIndex.getState().index?.shared ?? []);
 check('the pack is shared in part: 2 of 4 models', await until(host, () => (window.__heat3dSession.room.useShareIndex.getState().index?.shared ?? []).some((s) => s.kind === 'model-pack' && s.units === 2 && s.of === 4), null, 30_000), JSON.stringify((await shared()).map((s) => [s.kind, s.units, s.of, s.size])));
 const packItem = (await shared()).find((s) => s.kind === 'model-pack');
+/** A shared item's files by hash, read from its manifest (the host's own server). */
+const filesOf = (manifest) =>
+  S(host, async (m) => {
+    const r = await fetch(`${m.server}/a/${m.manifest}`, { headers: { Authorization: `Bearer ${window.__heat3dSession.client.hostToken?.() || window.__heat3dSession.client.token()}` } });
+    if (!r.ok) throw new Error(`manifest ${r.status}`);
+    return ((await r.json()).files ?? []).map((f) => f.hash);
+  }, { server: SERVER, manifest }).catch((e) => (console.log(`(manifest not read: ${e.message})`), []));
+const firstFiles = await filesOf(packItem?.manifest ?? '');
 check('the shared pack is small: the big unit stays home', !!packItem && packItem.size < 1 << 20, String(packItem?.size));
 for (const v of members) {
   check(`${v.label} is asked to download`, await until(v, () => !!document.querySelector('[data-testid="room-member-ask"]'), null, 60_000));
@@ -283,21 +291,23 @@ for (const v of members) {
   const arrived = await until(v, () => window.__heat3dSession.room.unitModel('synthsea', 'synthsea_c').then((x) => !!x.name), null, 180_000);
   check(`${v.label}: the third model arrives by itself, without a question`, arrived);
 }
-const packHashes = await S(host, async (m) => {
-  const r = await fetch(`${m.server}/a/${m.manifest}`, { headers: { Authorization: `Bearer ${window.__heat3dSession.client.token()}` } });
-  return ((await r.json()).files ?? []).map((f) => f.hash);
-}, { server: SERVER, manifest: newPack?.manifest ?? '' }).catch(() => []);
+const packHashes = await filesOf(newPack?.manifest ?? '');
+const newFiles = packHashes.filter((h) => !firstFiles.includes(h));
 for (const v of members) {
   const fromPack = [...new Set(v.fetched.filter((h) => h === newPack?.manifest || packHashes.includes(h)))];
-  check(`${v.label} fetched only the new model and the pack's new list`, fromPack.length === 2, `${fromPack.length} of the pack's files fetched`);
+  const again = fromPack.filter((h) => firstFiles.includes(h));
+  check(`${v.label} fetched only what is new (the new model, the pack's new list), nothing it had`, fromPack.length >= 1 && again.length === 0 && newFiles.length === 1, `${fromPack.length} fetched, ${again.length} it had already, ${newFiles.length} new file(s) in the share`);
 }
 // The data changed too: the host shares it (asked), each member takes it.
 if (await until(host, () => !!document.querySelector('[data-testid="room-host-ask"]'), null, 30_000)) {
   await host.page.getByTestId('room-host-share').click();
   await okConfirms(host);
 }
+const hostAsked = await until(host, () => !!document.querySelector('[data-testid="room-host-ask"]'), null, 5_000);
+console.log(`(host asked again: ${hostAsked}; host offers: ${JSON.stringify(await S(host, () => window.__heat3dSession.room.useRoom.getState().doc.offers.map((o) => [o.kind, o.name, o.units ?? ''])))})`);
 for (const v of members) {
   const asked = await until(v, () => !!document.querySelector('[data-testid="room-member-ask"]'), null, 60_000);
+  console.log(`(${v.label} asked: ${asked}; room: ${JSON.stringify(await S(v, () => ({ needs: window.__heat3dSession.room.useRoom.getState().doc.needs.map((n) => [n.kind, n.name]), status: window.__heat3dSession.room.useMemberRoom.getState().status, progress: window.__heat3dSession.room.useMemberRoom.getState().progress })))})`);
   const text = asked ? ((await v.page.getByTestId('room-member-ask').textContent().catch(() => '')) ?? '') : '';
   check(`${v.label} is not asked about the models again (only the new match)`, !/unit models/.test(text), text);
   if (asked) await v.page.getByTestId('room-member-yes').click();
