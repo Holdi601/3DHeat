@@ -258,7 +258,7 @@ export class FigureReplay {
   private readonly lastSeen = new Map<number, { x: number; z: number; yaw: number }>();
   /** A gun's muzzle flash (`mounts.ts` `gunfire` rows): a flame at the muzzle, among the figures' instances. */
   private readonly flash: FlashSink = (x, y, z, r, alpha) => {
-    if (alpha > 0.01) muzzleFlash((o, rr, col, a) => this.batches.add(ballMesh(), { o, f: [1, 0, 0], r: [0, 0, 1], u: [0, 1, 0] }, rr, col, ballAlpha(a)), [x, y, z], r, alpha, true);
+    if (alpha > 0.01) muzzleFlash((o, rr, col, a) => this.batches.add(ballMesh(), { o, f: [1, 0, 0], r: [0, 0, 1], u: [0, 1, 0] }, rr, col, ballAlpha(a)), [x, y, z], r, alpha);
   };
   /** Per unit the build it was last drawn at: its `detailLevel`, and 4 when its finest (`detail.ts` holds both). */
   private detailHeld = new Map<number, number>();

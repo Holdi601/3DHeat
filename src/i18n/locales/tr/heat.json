@@ -736,8 +736,6 @@
   "heat.teamPanel.figurePixelsHint": "Yakından gerçek boyutta; uzakta figürler bu kadar piksel uzun kalmak için büyür. 0: her zaman gerçek boyut.",
   "heat.teamPanel.pixels": "{value} px",
   "heat.teamPanel.trueSize": "gerçek boyut",
-  "heat.teamPanel.weapons": "Silahlar, atışlar ve isabetler",
-  "heat.teamPanel.weaponsTitle": "Uçuştaki silahlar dumanla, izli mermiler, çarpmalar, isabetler ve düşürmeler. Bir isabetten çıkarılan izli mermiler kesik çizgilidir.",
   "heat.timeline.reverseKey": "Geriye oynat ({key})",
   "heat.heatPanel.followExposure": "Görünümü izle",
   "heat.heatPanel.followExposureHint": "Kamera her durduğunda pozlamayı yeniden ölçer; böylece içine uçtuğunuz bölge, tüm harita için ölçülen ölçek yerine tüm ısı rampasını kullanır. Küçük değişiklikler yok sayılır ve ölçek sıçramak yerine yumuşakça kayar. Ölçeği kilitleyip yerleri tek bir ölçekte karşılaştırmak için işareti kaldırın; doygunluk noktasını sürüklemek de ölçeği kilitler.",

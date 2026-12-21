@@ -736,8 +736,6 @@
   "heat.teamPanel.figurePixelsHint": "Tamanho real de perto; mais longe as figuras crescem para manter este comprimento em píxeis. 0: sempre tamanho real.",
   "heat.teamPanel.pixels": "{value} px",
   "heat.teamPanel.trueSize": "tamanho real",
-  "heat.teamPanel.weapons": "Armas, disparos e acertos",
-  "heat.teamPanel.weaponsTitle": "Armas em voo com fumo, tracejantes, impactos, acertos e abates. Tracejantes deduzidas de um acerto são tracejadas.",
   "heat.timeline.reverseKey": "Reproduzir para trás ({key})",
   "heat.heatPanel.followExposure": "Seguir a vista",
   "heat.heatPanel.followExposureHint": "Volta a medir a exposição sempre que a câmara para, para que uma região onde entra a voar use toda a rampa de calor em vez da escala medida para o mapa inteiro. As pequenas alterações são ignoradas e a escala desliza em vez de saltar. Desmarque para fixar a escala e comparar locais na mesma escala; arrastar o ponto de saturação também a fixa.",

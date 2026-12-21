@@ -736,8 +736,6 @@
   "heat.teamPanel.figurePixelsHint": "Közelről valódi méretben; távolabb a figurák nőnek, hogy ennyi pixel hosszúak maradjanak. 0: mindig valódi méret.",
   "heat.teamPanel.pixels": "{value} px",
   "heat.teamPanel.trueSize": "valódi méret",
-  "heat.teamPanel.weapons": "Fegyverek, lövések és találatok",
-  "heat.teamPanel.weaponsTitle": "Repülő fegyverek füsttel, nyomjelzők, becsapódások, találatok és megsemmisítések. A találatból kikövetkeztetett nyomjelzők szaggatottak.",
   "heat.timeline.reverseKey": "Lejátszás visszafelé ({key})",
   "heat.heatPanel.followExposure": "Nézet követése",
   "heat.heatPanel.followExposureHint": "Újraméri az expozíciót minden alkalommal, amikor a kamera megáll, így egy terület, ahová berepülsz, a teljes hőskálát használja a teljes térképre mért skála helyett. A kis változásokat figyelmen kívül hagyja, és a skála ugrás helyett folyamatosan változik. Kapcsold ki, ha rögzítenéd a skálát, és egy skálán hasonlítanál össze helyeket; a telítési pont húzása is rögzíti.",

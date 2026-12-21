@@ -9,6 +9,7 @@
 import { DART_MESHES } from '../symbols/darts';
 import { TRAIL_SEGMENTS_GL } from './glsl';
 import { visWords } from './visibility';
+import { SCOPE_ALL, SCOPE_NONE } from '../../match/together';
 import { eventRange } from './events';
 import type { GpuTrackStore } from './store';
 import type { GpuTracksParams } from '../types';
@@ -131,8 +132,11 @@ export function writeTracksUniform(
   fl[46] = f.symbolPx ?? 28;
   fl[47] = f.weaponDrops ? 1 : 0;
   // Which of the store's events may be under way now (`events.ts`): the first and how many; none while weapons are hidden.
-  const [first, count] = weapons > 0 ? eventRange(s.events, f.t) : [0, 0];
+  const scope = f.effectScope ?? SCOPE_ALL;
+  const [first, count] = weapons > 0 && scope !== SCOPE_NONE ? eventRange(s.events, f.t) : [0, 0];
   ui[48] = first;
   ui[49] = count;
+  // Whose (`match/together.ts`).
+  fl[50] = scope;
   return { markSeconds, trailsOn: f.trailSeconds > 0 || weapons > 0 || markSeconds > 0 || drop !== null, events: [first, count] };
 }

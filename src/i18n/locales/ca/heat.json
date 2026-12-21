@@ -736,8 +736,6 @@
   "heat.teamPanel.figurePixelsHint": "Mida real de prop; més lluny les figures creixen per mantenir aquesta llargada en píxels. 0: sempre mida real.",
   "heat.teamPanel.pixels": "{value} px",
   "heat.teamPanel.trueSize": "mida real",
-  "heat.teamPanel.weapons": "Armes, trets i impactes",
-  "heat.teamPanel.weaponsTitle": "Armes en vol amb fum, traçadores, impactes, encerts i abatuts. Les traçadores deduïdes d’un encert són discontínues.",
   "heat.timeline.reverseKey": "Reprodueix cap enrere ({key})",
   "heat.heatPanel.followExposure": "Segueix la vista",
   "heat.heatPanel.followExposureHint": "Torna a mesurar l'exposició cada cop que la càmera s'atura, de manera que una regió on entres volant fa servir tota la rampa de calor en lloc de l'escala mesurada per a tot el mapa. Els canvis petits s'ignoren i l'escala llisca en lloc de saltar. Desmarca-ho per fixar l'escala i comparar llocs en una mateixa escala; arrossegar el punt de saturació també la fixa.",

@@ -14,6 +14,7 @@ import { figureGlslVs } from '../figureShaders';
 import { EVAL_GLSL_FS, EVAL_GLSL_VS, MARK_GLSL_VS, STREAK_GLSL_VS, TRAIL_GLSL_VS, TRAIL_SEGMENTS_GL } from '../gpuTracks/glsl';
 import { nearFigures } from '../gpuTracks/near';
 import { EVENT_F32, EVENT_GLSL_FS, EVENT_GLSL_VS, EVENT_VERTS, eventRange } from '../gpuTracks/events';
+import { SCOPE_ALL, SCOPE_NONE } from '../../match/together';
 import { sameKeys, type GpuTrackStore } from '../gpuTracks/store';
 import type { GpuTracksParams, SymbolParams } from '../types';
 import type { GlSymbols } from './symbols';
@@ -346,22 +347,6 @@ export class GlTracks {
       gl.bindVertexArray(up.streakVao);
       gl.drawArraysInstanced(gl.LINES, 0, (TRAIL_SEGMENTS_GL + 1) * 2, s.tracks);
     }
-    // Shots, flashes and impacts under way: the stretch of the buffer that may be (no first instance in WebGL2: the
-    // attributes start there instead).
-    const [first, count] = weapons > 0 ? eventRange(s.events, p.t) : [0, 0];
-    if (up.events && this.eventProg && count > 0) {
-      const E = this.eventU!;
-      gl.useProgram(this.eventProg);
-      E.mat4('uViewProj', viewProj);
-      gl.uniform4f(E.loc('uCam'), camera[0], camera[1], camera[2], p.t);
-      gl.uniform4f(E.loc('uPx'), p.focalPx, p.orthoPx, 0, 0);
-      gl.uniform4f(E.loc('uLod'), s.units, p.scale, 0, 0);
-      gl.bindVertexArray(up.eventVao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, up.events);
-      for (let k = 0; k < 3; k++) gl.vertexAttribPointer(k, 4, gl.FLOAT, false, EVENT_F32 * 4, (first * EVENT_F32 + k * 4) * 4);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, EVENT_VERTS, count);
-      gl.bindBuffer(gl.ARRAY_BUFFER, null);
-    }
     const markSeconds = p.markerSeconds ?? 0;
     if (up.markVao && markSeconds > 0 && s.markers) {
       gl.useProgram(this.markProg);
@@ -385,6 +370,37 @@ export class GlTracks {
   /** The see-through parts of this frame's near figures (propeller discs), after everything solid. */
   drawSeeThrough(figures: GlFigures): void {
     if (this.near) figures.draw(this.near.near, this.near.viewProj, this.near.camera, null, 2);
+  }
+
+  /**
+   * The shots, flashes and bursts under way (`gpuTracks/events.ts`), after everything solid and the see-through level:
+   * the stretch of the buffer that may be (no first instance in WebGL2: the attributes start there instead).
+   */
+  drawEvents(p: GpuTracksParams, viewProj: Float32Array, camera: ArrayLike<number>): void {
+    const up = this.up;
+    const scope = p.effectScope ?? SCOPE_ALL;
+    if (!up?.events || !this.eventProg || (p.weapons ?? 1.5) <= 0 || scope === SCOPE_NONE) return;
+    const [first, count] = eventRange(p.store.events, p.t);
+    if (count <= 0) return;
+    const gl = this.gl;
+    const E = this.eventU!;
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.useProgram(this.eventProg);
+    E.mat4('uViewProj', viewProj);
+    gl.uniform4f(E.loc('uCam'), camera[0], camera[1], camera[2], p.t);
+    gl.uniform4f(E.loc('uPx'), p.focalPx, p.orthoPx, 0, 0);
+    gl.uniform4f(E.loc('uLod'), p.store.units, p.scale, 0, 0);
+    gl.uniform1f(E.loc('uScope'), scope);
+    gl.bindVertexArray(up.eventVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, up.events);
+    for (let k = 0; k < 3; k++) gl.vertexAttribPointer(k, 4, gl.FLOAT, false, EVENT_F32 * 4, (first * EVENT_F32 + k * 4) * 4);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, EVENT_VERTS, count);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    gl.bindVertexArray(null);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
   }
 
   /** The glyphs (symbols, weapons, decoys) from this frame's placed rows: one instanced quad draw. */

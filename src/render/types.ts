@@ -1218,6 +1218,8 @@ export interface GpuTracksParams {
   dropFloor?: number | null;
   /** One bit a track, set when shown (team toggles, filters); null: all shown. */
   visible?: Uint32Array | null;
+  /** Whose shots and bursts are drawn: a match's index, or `SCOPE_ALL`, `SCOPE_NONE` (`match/together.ts`). */
+  effectScope?: number;
   /** Seconds of streak behind a weapon in flight; 0 hides weapons. */
   weapons?: number;
   /** Seconds a death stays marked; 0 none. */

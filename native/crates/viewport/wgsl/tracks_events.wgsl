@@ -4,6 +4,9 @@ struct U {
   cam : vec4<f32>,
   px : vec4<f32>,
   lod : vec4<f32>,
+  // The place shader's own, then whose events are drawn (z).
+  rest : array<vec4<f32>, 5>,
+  ev : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : U;
 struct EventOut {
@@ -24,6 +27,9 @@ fn vsEvent(@builtin(vertex_index) vid : u32, @location(0) eo : vec4<f32>, @locat
   let cam = u.cam;
   let units = u.lod.x;
   let size = u.lod.y;
+  let scope = u.ev.z;
+  // Another match's than the one shown (-1: all are).
+  if (scope > -0.5 && abs(ek.z - scope) > 0.5) { return NONE; }
   let age = cam.w - eo.w;
   let kind = ek.x;
   let q = vid / 6u;
@@ -94,18 +100,27 @@ fn vsEvent(@builtin(vertex_index) vid : u32, @location(0) eo : vec4<f32>, @locat
   } else if (kind == 10.0) {
     if (q > 0u) { return NONE; }
     let up = min(1.0, age / 0.4);
-    let big = max(ek.y * units, 4.0 * pxAt(at));
+    let big = max(ek.y * units, clamp(ek.y * 1.5, 1.2, 6.0) * pxAt(at));
     at = at + vec3<f32>(0.0, big * 0.6 * up, 0.0);
     r = big * (0.4 + 0.6 * up);
     col = vec4<f32>(0.85, 0.92, 1.0, 0.6 * left);
+  } else if (kind == 11.0) {
+    if (q > 0u) { return NONE; }
+    r = max(ek.y * units, clamp(ek.y * 1.5, 1.2, 6.0) * pxAt(at)) * (0.35 + 0.65 * min(1.0, age / 0.6));
+    col = vec4<f32>(ee.xyz, 0.5 * min(1.0, 2.0 * left));
+  } else if (kind == 12.0) {
+    if (q > 0u) { return NONE; }
+    r = max(ek.y * units, clamp(ek.y * 1.5, 1.2, 6.0) * pxAt(at)) * (1.0 - 0.4 * left);
+    col = vec4<f32>(ee.xyz, 0.9 * left);
   } else {
-    let big = max(ek.y * units, 10.0 * pxAt(at));
-    let grow = min(1.0, age / 0.35);
+    let big = max(ek.y * units, clamp(ek.y * 1.5, 1.2, 6.0) * pxAt(at));
+    let grow = min(1.0, age / min(0.35, ee.w / 3.0));
     let k = 1.0 - age / (ee.w * 0.5);
     if (q == 0u) {
+      if (ek.y < 1.0) { return NONE; }
       at = at + vec3<f32>(0.0, big * 0.5 * (1.0 - left), 0.0);
       r = big * (0.4 + 0.7 * (1.0 - left)) * grow;
-      col = vec4<f32>(vec3<f32>(0.18, 0.17, 0.16), 0.3 * left);
+      col = vec4<f32>(vec3<f32>(0.5, 0.47, 0.43), 0.3 * left);
     } else {
       if (k <= 0.0) { return NONE; }
       if (q == 1u) {

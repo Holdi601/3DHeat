@@ -763,8 +763,6 @@
   "heat.teamPanel.figurePixelsHint": "Dimensione reale da vicino; più lontano le figure crescono per restare lunghe tanti pixel. 0: sempre dimensione reale.",
   "heat.teamPanel.pixels": "{value} px",
   "heat.teamPanel.trueSize": "dimensione reale",
-  "heat.teamPanel.weapons": "Armi, colpi e centri",
-  "heat.teamPanel.weaponsTitle": "Armi in volo con fumo, traccianti, impatti, colpi a segno e abbattimenti. I traccianti dedotti da un colpo sono tratteggiati.",
   "heat.timeline.reverseKey": "Riproduci all’indietro ({key})",
   "heat.sourcePanel.indexing": "Indicizzazione delle unità",
   "heat.filterPanel.siege.title": "Rainbow Six Siege",

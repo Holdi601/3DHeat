@@ -15,6 +15,7 @@ import { int, num, t } from '../../i18n';
 import { lengthText, useUnits } from '../../state/unitsStore';
 import { useReplayStore } from '../../state/replayStore';
 import { FigureControls } from './FigureControls';
+import { EffectScopeControl } from '../replay/EffectScope';
 import { SortControl } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
 import { lineUpSides, saveTeamSides, sideCheckOf, teamSidesSaved, withTeamSides } from '../../data/teamSides';
@@ -52,12 +53,7 @@ export function TeamPanel() {
         format={(v) => lengthText(v, (s) => (s < 10 ? 2 : 1))}
       />
       <FigureControls />
-      <Check
-        label={t('heat.teamPanel.weapons')}
-        checked={team.weapons}
-        onChange={(weapons) => patchTeam({ weapons })}
-        title={t('heat.teamPanel.weaponsTitle')}
-      />
+      <EffectScopeControl />
       <Check
         label={t('heat.teamPanel.interpolate')}
         checked={team.interpolate}

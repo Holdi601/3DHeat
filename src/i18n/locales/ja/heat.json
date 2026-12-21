@@ -736,8 +736,6 @@
   "heat.teamPanel.figurePixelsHint": "近くでは実寸、遠くではこのピクセル長を保つように拡大します。0: 常に実寸。",
   "heat.teamPanel.pixels": "{value} px",
   "heat.teamPanel.trueSize": "実寸",
-  "heat.teamPanel.weapons": "武器・射撃・命中",
-  "heat.teamPanel.weaponsTitle": "飛行中の武器と煙、曳光弾、着弾、命中、撃破。命中から推定した曳光弾は破線で表示します。",
   "heat.timeline.reverseKey": "逆再生（{key}）",
   "heat.heatPanel.followExposure": "ビューに追従",
   "heat.heatPanel.followExposureHint": "カメラが静止するたびに露出を測り直すので、飛び込んだ領域ではマップ全体で測ったスケールではなく、ヒートランプ全体を使えます。小さな変化は無視され、スケールは跳ばずに滑らかに移行します。スケールを固定して場所を同じスケールで比べるにはチェックを外してください。飽和点をドラッグしても固定されます。",

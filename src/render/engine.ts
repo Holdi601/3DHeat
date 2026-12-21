@@ -47,6 +47,7 @@ import { marksTakeUndo, plainLeft, toolTakesPress } from '../marks/press';
 import { poseHeld } from '../marks/hold';
 import { AllTracks } from './gpuTracks/allTracks';
 import { isOverlay } from '../match/overlay';
+import { effectScopeOf, SCOPE_ALL, SCOPE_NONE, togetherSoon, type Together } from '../match/together';
 import { GPU_TRACKS_FROM, GPU_TRACKS_FROM_OVERLAY, gpuTracksForced } from './gpuTracks/forced';
 import { levelIndexSets, onlyIndicesChanged, type LevelIndexUploader } from './levelIndices';
 import { isShown, rayNearTrack, trackVisibility, withHidden } from './gpuTracks/visibility';
@@ -163,7 +164,7 @@ import { volumeFilter } from '../volumes/volume';
 import { postDrawFor, tacticalLevel, tacticalLines, LOOK_TINT, type LookTrack, type TacticalLook } from './tacticalLook';
 import type { PostDraw } from './types';
 import { unitCategory } from '../ui/replay/objectType';
-import { unitsOf } from '../ui/replay/units';
+import { unitsOf, unitsSoon } from '../ui/replay/units';
 import { setViewElement, viewKey } from '../ui/viewKeys';
 import { actionBounds } from './actionFrame';
 import { frameEnd } from './frameEnd';
@@ -828,7 +829,34 @@ export class Engine {
     pixelSize: () => 0,
     units: 1,
     poseOf: (p, body, out) => this.firePose(p, body, out),
+    shown: (p) => this.effectScope === SCOPE_ALL || (this.effectScope !== SCOPE_NONE && (this.together?.ofPerson[p] === this.effectScope || this.together?.ofPerson[p] === -1)),
   };
+  /** The loaded matches as they play together, and whose explosions, shots, smoke and fires are drawn (`match/together.ts`). */
+  private together: Together | null = null;
+  private effectScope = SCOPE_ALL;
+  /** Whose effects are drawn now, for the view's note and the probes. */
+  get effectsShown(): { scope: number; atOnce: number; label: string } {
+    return { scope: this.effectScope, atOnce: this.together?.atOnce ?? 1, label: this.effectScope >= 0 ? (this.together?.labels[this.effectScope] ?? '') : '' };
+  }
+
+  /** Works out `effectScope` for this frame: the match of the unit followed, else of the one selected. */
+  private findEffectScope(s: ReturnType<typeof snapshot>, d: Dataset): void {
+    const m = (this.together = togetherSoon(d));
+    if (!m?.ids) {
+      this.effectScope = m ? SCOPE_ALL : SCOPE_NONE;
+      return;
+    }
+    const r = useReplayStore.getState();
+    let person = r.follow ?? -1;
+    if (person < 0 && r.selected) {
+      // A player's lives, over every match he played in: the one here now.
+      const lives = unitsSoon(d)?.byKey.get(r.selected)?.persons ?? [];
+      const live = this.liveTracks.find((x) => lives.includes(x.person));
+      person = live?.person ?? lives[0] ?? -1;
+    }
+    const row = person >= 0 ? (this.liveTracks.find((x) => x.person === person)?.row ?? -1) : -1;
+    this.effectScope = effectScopeOf(m, s.team.effects ?? 'auto', s.team.session, person, row);
+  }
   /** Marks where shots struck the units (figures/hitmarks.ts), onto the same triangles as the fires. */
   private readonly hitMarkLayer = new HitMarkLayer();
   /** The fires and hit marks as each video member's camera sees them (`memberEffects.ts`): layers of their own, the host's picks kept. */
@@ -3046,6 +3074,7 @@ export class Engine {
       // The team toggles and filters, and what the recording itself hides now (ACMI Visible=0).
       visible: this.dataset ? withHidden(store, this.dataset, trackVisibility(store, this.dataset, s.teamVisibility, s.filters, s.team.unitsHidden), t) : null,
       weapons: s.team.weapons ? 1.5 : 0,
+      effectScope: this.effectScope,
       markerSeconds: markerSeconds(),
       farMode: FAR_MODE_ID[s.team.farMode],
       fogOff: s.team.fogMode === 'off',
@@ -4251,6 +4280,7 @@ export class Engine {
         this.lastKnownAt = null;
         this.smoothTrailBuf = new Float32Array(0);
         this.dropBuf = new Float32Array(0);
+        this.together = null;
       }
       if (!s.dataset) {
         // Unloaded: its models go with it.
@@ -5352,6 +5382,12 @@ export class Engine {
     const membersSig = memberCamerasSig(renderer.memberCameras?.());
     if (teamDrawn && this.dataset && membersSig !== this.membersSig) compositeOnly = false;
     this.membersSig = membersSig;
+    // Whose explosions and shots: another unit followed or selected shows its match's, paused too.
+    if (teamDrawn && this.dataset) {
+      const was = this.effectScope;
+      this.findEffectScope(s, this.dataset);
+      if (was !== this.effectScope) compositeOnly = false;
+    }
     // A new detail distance or figure setting: built again, paused with the camera still too.
     const figureSig = figureBuildSig(s.team, useDetailDistance.getState().distance);
     if (teamDrawn && this.dataset && figureSig !== this.figureSig) compositeOnly = false;
@@ -5523,7 +5559,7 @@ export class Engine {
         this.effects.build(d, cursorAt, s.team.session, units, (row) => {
           const p = d.personId ? d.personId[row] : 0;
           return unitColor(d, p);
-        }, fr.tris);
+        }, fr.tris, (row) => this.effectScope === SCOPE_ALL || (this.effectScope !== SCOPE_NONE && this.together?.ids?.[row] === this.effectScope));
         this.figureTris = { data: fr.tris.data, count: fr.tris.count };
         this.figureBatches = fr.batches.list;
         let verts = 0;
@@ -5552,6 +5588,7 @@ export class Engine {
         const weaponView: WeaponView = {
           t: cursorAt,
           session: s.team.session,
+          scope: this.effectScope,
           eye,
           pixelSize,
           motion: motion ?? MotionModel.of(d),

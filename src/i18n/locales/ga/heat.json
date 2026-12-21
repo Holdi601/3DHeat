@@ -736,8 +736,6 @@
   "heat.teamPanel.figurePixelsHint": "Fíormhéid in aice láimhe; níos faide ar shiúl fásann na fíoracha chun fanacht an oiread sin picteilíní ar fad. 0: fíormhéid i gcónaí.",
   "heat.teamPanel.pixels": "{value} px",
   "heat.teamPanel.trueSize": "fíormhéid",
-  "heat.teamPanel.weapons": "Airm, urchair agus buillí",
-  "heat.teamPanel.weaponsTitle": "Airm ag eitilt le deatach, rianairí, tuairteanna, buillí agus scriosanna. Tá rianairí a tátal ó bhuille briste.",
   "heat.timeline.reverseKey": "Seinn siar ({key})",
   "heat.heatPanel.followExposure": "Lean an t-amharc",
   "heat.heatPanel.followExposureHint": "Tomhaiseann sé an nochtadh arís gach uair a stopann an ceamara, ionas go n-úsáideann réigiún a n-eitlíonn tú isteach ann an grádán teasa ar fad in ionad an scála a tomhaiseadh don léarscáil iomlán. Déantar neamhaird d’athruithe beaga agus sleamhnaíonn an scála in ionad léim. Bain an tic chun an scála a ghlasáil agus áiteanna a chur i gcomparáid ar aon scála amháin; glasálann tarraingt an phointe sáithithe é freisin.",

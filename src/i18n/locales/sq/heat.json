@@ -736,8 +736,6 @@
   "heat.teamPanel.figurePixelsHint": "Madhësi reale nga afër; më larg figurat rriten që të mbeten kaq piksel të gjata. 0: gjithmonë madhësi reale.",
   "heat.teamPanel.pixels": "{value} px",
   "heat.teamPanel.trueSize": "madhësi reale",
-  "heat.teamPanel.weapons": "Armë, të shtëna dhe goditje",
-  "heat.teamPanel.weaponsTitle": "Armë në fluturim me tym, gjurmues, përplasje, goditje dhe rrëzime. Gjurmuesit e nxjerrë nga një goditje janë me vija të ndërprera.",
   "heat.timeline.reverseKey": "Luaj mbrapsht ({key})",
   "heat.heatPanel.followExposure": "Ndiq pamjen",
   "heat.heatPanel.followExposureHint": "Mat sërish ekspozimin sa herë që kamera ndalon, që një zonë ku fluturon brenda të përdorë gjithë shkallën e nxehtësisë në vend të shkallës së matur për gjithë hartën. Ndryshimet e vogla shpërfillen dhe shkalla rrëshqet në vend që të kërcejë. Hiqe shenjën për ta kyçur shkallën dhe për të krahasuar vende në një shkallë të vetme; edhe tërheqja e pikës së ngopjes e kyç atë.",

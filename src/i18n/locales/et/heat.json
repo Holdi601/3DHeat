@@ -736,8 +736,6 @@
   "heat.teamPanel.figurePixelsHint": "Lähedalt tegelik suurus; kaugemal kujundid kasvavad, et püsida nii mitu pikslit pikad. 0: alati tegelik suurus.",
   "heat.teamPanel.pixels": "{value} px",
   "heat.teamPanel.trueSize": "tegelik suurus",
-  "heat.teamPanel.weapons": "Relvad, lasud ja tabamused",
-  "heat.teamPanel.weaponsTitle": "Lennus relvad suitsuga, trasseerivad kuulid, plahvatused, tabamused ja hävitamised. Tabamusest järeldatud trassid on katkendjoonega.",
   "heat.timeline.reverseKey": "Esita tagurpidi ({key})",
   "heat.heatPanel.followExposure": "Järgi vaadet",
   "heat.heatPanel.followExposureHint": "Mõõdab särituse uuesti iga kord, kui kaamera peatub, nii et piirkond, kuhu sisse lendad, kasutab kogu soojusskaalat, mitte kogu kaardi jaoks mõõdetud skaalat. Väikseid muutusi eiratakse ja skaala liugleb, mitte ei hüppa. Eemalda linnuke, et skaala lukustada ja kohti ühel skaalal võrrelda; ka küllastuspunkti lohistamine lukustab selle.",

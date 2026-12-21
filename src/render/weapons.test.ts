@@ -11,7 +11,7 @@ describe('weapon balls as instances', () => {
     const batches = new InstanceBatches();
     const origin = [1, 2, 3];
     // The mesh, placed as the renderers place an instance, is the triangles' own.
-    batches.add(ballMesh(), { o: [10 - origin[0], 20 - origin[1], 30 - origin[2]], f: [1, 0, 0], r: [0, 0, 1], u: [0, 1, 0] }, 4, [1, 0.55, 0.15], 0.6);
+    batches.add(ballMesh(), { o: [10 - origin[0], 20 - origin[1], 30 - origin[2]], f: [1, 0, 0], r: [0, 0, 1], u: [0, 1, 0] }, 4, [1, 0.55, 0.15], ballAlpha(0.6));
     const placed = new VertexBuffer();
     expand(batches.list[0], placed);
     expect(placed.count).toBe(tris.count);
@@ -30,13 +30,9 @@ describe('weapon balls as instances', () => {
     for (const a of [0, 0.3, 0.95, 1]) expect(1 - (1 - ballAlpha(a)) ** 2).toBeCloseTo(a, 6);
   });
 
-  it('draws a muzzle flash as a core in a flame, the flame first where they are blended', () => {
-    const radii = (blended: boolean) => {
-      const r: number[] = [];
-      muzzleFlash((_, rr) => r.push(rr), [0, 0, 0], 10, 0.9, blended);
-      return r;
-    };
-    expect(radii(true)).toEqual([10, 6]);
-    expect(radii(false)).toEqual([6, 10]);
+  it('draws a muzzle flash as a core in a flame, the flame first: both are blended', () => {
+    const r: number[] = [];
+    muzzleFlash((_, rr) => r.push(rr), [0, 0, 0], 10, 0.9);
+    expect(r).toEqual([10, 6]);
   });
 });

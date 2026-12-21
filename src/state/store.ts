@@ -34,6 +34,7 @@ import {
 import { savedSpeed } from './playbackSpeed';
 import { SettleContext } from './settle';
 import type { FarMode } from '../render/symbols/lod';
+import type { EffectScope } from '../match/together';
 import type { SymbolStyle } from '../render/symbols/affiliation';
 import type { HeatDisplay } from '../render/worldHeat';
 import type { BarStyle } from '../render/worldBars';
@@ -363,6 +364,8 @@ export interface TeamSettings {
   weaponMarks: boolean;
   /** Weapons in flight with their smoke, tracers, impacts, hits and kills (render/weapons.ts). */
   weapons: boolean;
+  /** Whose explosions, shots, smoke and fires where matches play together: 'auto' (all of a few, else one's), 'one', 'all' (match/together.ts). */
+  effects: EffectScope;
   /** Fires burning on units, flames and smoke from fire_on to fire_off (figures/fires.ts). */
   fires: boolean;
   /** The shots that struck units, marked where they hit, coloured by what they did (figures/hitmarks.ts). */
@@ -973,6 +976,7 @@ const store = create<AppState>((set) => ({
     figurePixels: 36,
     ...savedFar(),
     weapons: true,
+    effects: 'auto',
     fires: true,
     session: -1,
   },

@@ -1,0 +1,13 @@
+{
+  "effects.label": "Explosions and shots",
+  "effects.labelTitle": "Zbrane v lete s dymom, svietiace strely, dopady, zásahy a zostrelenia. Svietiace strely odvodené zo zásahu sú čiarkované.",
+  "effects.one": "This match",
+  "effects.oneTitle": "Only those of the match the followed or selected unit plays in.",
+  "effects.all": "All",
+  "effects.allTitle": "Those of every match that plays now. With many matches something explodes all the time.",
+  "effects.on": "On",
+  "effects.off": "Off",
+  "effects.note.one": "Explosions and shots of one match only: {match}",
+  "effects.note.pick": "{count, plural, one {# match plays} other {# matches play}} at once. Click a unit to see the explosions and shots of its match.",
+  "effects.note.all": "Show all"
+}

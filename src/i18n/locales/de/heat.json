@@ -737,8 +737,6 @@
   "heat.teamPanel.figurePixelsHint": "Aus der Nähe in echter Größe; weiter weg wachsen Figuren, damit sie so viele Pixel lang bleiben. 0: immer echte Größe.",
   "heat.teamPanel.pixels": "{value} px",
   "heat.teamPanel.trueSize": "echte Größe",
-  "heat.teamPanel.weapons": "Waffen, Schüsse und Treffer",
-  "heat.teamPanel.weaponsTitle": "Waffen im Flug mit Rauch, Leuchtspur, Einschlägen, Treffern und Abschüssen. Aus einem Treffer erschlossene Leuchtspur ist gestrichelt.",
   "heat.timeline.reverseKey": "Rückwärts abspielen ({key})",
   "heat.heatPanel.followExposure": "Der Ansicht folgen",
   "heat.heatPanel.followExposureHint": "Misst die Belichtung jedes Mal neu, wenn die Kamera zur Ruhe kommt, sodass eine Region, in die du hineinfliegst, den ganzen Heatmap-Verlauf nutzt statt der Skala, die für die ganze Karte gemessen wurde. Kleine Änderungen werden ignoriert, und die Skala gleitet, statt zu springen. Deaktiviere es, um die Skala festzuhalten und Orte auf einer Skala zu vergleichen; auch das Ziehen am Sättigungspunkt hält sie fest.",

@@ -736,8 +736,6 @@
   "heat.teamPanel.figurePixelsHint": "Od blizu v pravi velikosti; dlje figure rastejo, da ostanejo toliko pikslov dolge. 0: vedno prava velikost.",
   "heat.teamPanel.pixels": "{value} px",
   "heat.teamPanel.trueSize": "prava velikost",
-  "heat.teamPanel.weapons": "Orožje, streli in zadetki",
-  "heat.teamPanel.weaponsTitle": "Orožje v letu z dimom, sledilnimi naboji, udarci, zadetki in sestrelitvami. Sledilni naboji, sklepani iz zadetka, so črtkani.",
   "heat.timeline.reverseKey": "Predvajaj nazaj ({key})",
   "heat.heatPanel.followExposure": "Sledi pogledu",
   "heat.heatPanel.followExposureHint": "Znova izmeri osvetlitev vsakič, ko se kamera ustavi, tako da območje, v katero priletite, uporabi celotno lestvico toplote namesto lestvice, izmerjene za ves zemljevid. Majhne spremembe so prezrte, lestvica pa drsi, namesto da bi skakala. Počistite potrditev, da zaklenete lestvico in primerjate kraje na eni lestvici; zaklene jo tudi vlečenje točke nasičenja.",

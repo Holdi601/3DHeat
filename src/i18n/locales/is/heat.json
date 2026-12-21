@@ -736,8 +736,6 @@
   "heat.teamPanel.figurePixelsHint": "Raunstærð í návígi; lengra frá stækka myndir til að haldast svona margir dílar á lengd. 0: alltaf raunstærð.",
   "heat.teamPanel.pixels": "{value} px",
   "heat.teamPanel.trueSize": "raunstærð",
-  "heat.teamPanel.weapons": "Vopn, skot og hittni",
-  "heat.teamPanel.weaponsTitle": "Vopn á flugi með reyk, ljósrákum, höggum, hittni og fellingum. Ljósrákir ályktaðar af hittni eru strikaðar.",
   "heat.timeline.reverseKey": "Spila aftur á bak ({key})",
   "heat.heatPanel.followExposure": "Fylgja sjónarhorninu",
   "heat.heatPanel.followExposureHint": "Mælir lýsinguna aftur í hvert sinn sem myndavélin stöðvast, svo svæði sem þú flýgur inn á notar allan hitaskalann í stað skalans sem var mældur fyrir allt kortið. Smábreytingar eru hunsaðar og skalinn rennur í stað þess að stökkva. Taktu hakið af til að læsa skalanum og bera staði saman á einum skala; að draga mettunarpunktinn læsir honum líka.",

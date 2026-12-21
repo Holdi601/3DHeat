@@ -7,19 +7,23 @@
  *
  * `EVENT_F32` floats an event: where it starts (x, y, z) and when; where a shot ends (or, for a flash, where the
  * muzzle is from the unit, metres) and how long it lasts (a shot: its flight); its kind (`EV_*`), its size (a
- * shot's arc, data units; a ball's radius, metres), 0, 0.
+ * shot's arc, data units; a ball's radius, metres), its match (`match/together.ts`), 0. A cloud's or a flash's
+ * colour is where a shot's end would be.
  */
 
 import type { Dataset } from '../../state/types';
 import type { SliceJob } from '../../data/slices';
-import { DARK, FIRE, FIRE_CORE, FLASH_CORE, FLASH_FLAME, GUN_LOOK, WATER, type GunClass } from '../weapons';
+import { BLAST_PX } from '../../data/blasts';
+import { DUST, DUST_FROM, FIRE, FIRE_CORE, FLASH_CORE, FLASH_FLAME, GUN_LOOK, WATER, type GunClass } from '../weapons';
 
 export const EVENT_F32 = 12;
-/** A shot's kind is its gun's class (`EVENT_CLASSES`); then a muzzle flash, a fireball with its smoke, water thrown up. */
+/** A shot's kind is its gun's class (`EVENT_CLASSES`); then a muzzle flash, a fireball with its dust, water thrown up, a cloud, a short flash (`BlastLook`). */
 export const EVENT_CLASSES: readonly GunClass[] = ['main', 'secondary', 'aa', 'torpedo', ''];
 export const EV_FLASH = 8;
 export const EV_FIREBALL = 9;
 export const EV_WATER = 10;
+export const EV_CLOUD = 11;
+export const EV_POP = 12;
 
 export interface TrackEvents {
   count: number;
@@ -41,7 +45,7 @@ export class EventList {
   count = 0;
   longest = 0;
 
-  add(x: number, y: number, z: number, t: number, ex: number, ey: number, ez: number, seconds: number, kind: number, size: number): void {
+  add(x: number, y: number, z: number, t: number, ex: number, ey: number, ez: number, seconds: number, kind: number, size: number, match = 0): void {
     if (!Number.isFinite(x + y + z + t + ex + ey + ez) || !(seconds > 0)) return;
     const o = this.count * EVENT_F32;
     if (o + EVENT_F32 > this.data.length) {
@@ -49,7 +53,7 @@ export class EventList {
       d.set(this.data);
       this.data = d;
     }
-    this.data.set([x, y, z, t, ex, ey, ez, seconds, kind, size, 0, 0], o);
+    this.data.set([x, y, z, t, ex, ey, ez, seconds, kind, size, match, 0], o);
     this.count++;
     // A shot is seen a twentieth of a second past its landing (`EVENT_WGSL`).
     this.longest = Math.max(this.longest, seconds + 0.05);
@@ -100,7 +104,7 @@ export function eventRange(e: TrackEvents | null | undefined, t: number): [numbe
 /** Whether a dataset's event column names shots, impacts or drops: whether its events are worth reading its columns for. */
 export function hasEvents(d: Dataset): boolean {
   const ev = d.attrs.find((a) => a.kind === 'category' && /^events?$/i.test(a.name.trim()));
-  return !!ev?.categories?.some((c) => /^(shots?|tracer|fired?|gunfire|bullet|torpedo|impacts?|explo.*|deton.*|flak|splash|drop|muzzle.*|gun_?shot)$/i.test((c ?? '').trim()));
+  return !!ev?.categories?.some((c) => /^(shots?|tracer|fired?|gunfire|bullet|torpedo|impacts?|explo.*|effect_start|deton.*|flak|splash|drop|muzzle.*|gun_?shot)$/i.test((c ?? '').trim()));
 }
 
 /** Whether a dataset's page rows are all of its rows: a load too big for the page keeps a share of them there (`pageStep`). */
@@ -119,7 +123,7 @@ const looks = EVENT_CLASSES.map((c) => GUN_LOOK[c]);
 
 /**
  * What the two shader languages share, written once: `V3`, `V4` and `SEL(a, b, c)` (c ? b : a) are filled in for
- * each. Reads: eo (start, time), ee (end, seconds), ek (kind, size), `cam` (camera, playhead), `px` (focal length in
+ * each. Reads: eo (start, time), ee (end, seconds), ek (kind, size, match), `scope` (whose are drawn: `match/together.ts`), `cam` (camera, playhead), `px` (focal length in
  * px or 0, orthographic px size), `units`, `size` (data units a metre; at the figures' true size), `vid`.
  */
 function body(wgsl: boolean): string {
@@ -133,7 +137,11 @@ function body(wgsl: boolean): string {
   const u = wgsl ? 'u' : '';
   const float = wgsl ? 'f32' : 'float';
   const pick = (f: (l: (typeof looks)[number]) => string) => looks.map((l, i) => `  if (kind == ${n(i)}) { v = ${f(l)}; }`).join('\n');
+  // The fewest pixels a burst has (`blastPixels`).
+  const least = `clamp(ek.y * ${n(BLAST_PX[2])}, ${n(BLAST_PX[0])}, ${n(BLAST_PX[1])})`;
   return `
+  // Another match's than the one shown (-1: all are).
+  if (scope > -0.5 && abs(ek.z - scope) > 0.5) { return NONE; }
   ${F} age = cam.w - eo.w;
   ${F} kind = ek.x;
   ${let_('uint')} q = vid / 6${u || 'u'};
@@ -196,18 +204,27 @@ ${pick((l) => `${V4}(${l.col.map(n).join(', ')}, 0.0)`).replace(/^ {2}/gm, '    
   } else if (kind == ${n(EV_WATER)}) {
     if (q > 0u) { return NONE; }
     ${F} up = min(1.0, age / 0.4);
-    ${F} big = max(ek.y * units, 4.0 * pxAt(at));
+    ${F} big = max(ek.y * units, ${least} * pxAt(at));
     at = at + ${V3}(0.0, big * 0.6 * up, 0.0);
     r = big * (0.4 + 0.6 * up);
     col = ${V4}(${WATER.map(n).join(', ')}, 0.6 * left);
+  } else if (kind == ${n(EV_CLOUD)}) {
+    if (q > 0u) { return NONE; }
+    r = max(ek.y * units, ${least} * pxAt(at)) * (0.35 + 0.65 * min(1.0, age / 0.6));
+    col = ${V4}(ee.xyz, 0.5 * min(1.0, 2.0 * left));
+  } else if (kind == ${n(EV_POP)}) {
+    if (q > 0u) { return NONE; }
+    r = max(ek.y * units, ${least} * pxAt(at)) * (1.0 - 0.4 * left);
+    col = ${V4}(ee.xyz, 0.9 * left);
   } else {
-    ${F} big = max(ek.y * units, 10.0 * pxAt(at));
-    ${F} grow = min(1.0, age / 0.35);
+    ${F} big = max(ek.y * units, ${least} * pxAt(at));
+    ${F} grow = min(1.0, age / min(0.35, ee.w / 3.0));
     ${F} k = 1.0 - age / (ee.w * 0.5);
     if (q == 0u) {
+      if (ek.y < ${n(DUST_FROM)}) { return NONE; }
       at = at + ${V3}(0.0, big * 0.5 * (1.0 - left), 0.0);
       r = big * (0.4 + 0.7 * (1.0 - left)) * grow;
-      col = ${V4}(${col(DARK)}, 0.3 * left);
+      col = ${V4}(${col(DUST)}, 0.3 * left);
     } else {
       if (k <= 0.0) { return NONE; }
       if (q == 1u) {
@@ -236,6 +253,9 @@ struct U {
   cam : vec4<f32>,
   px : vec4<f32>,
   lod : vec4<f32>,
+  // The place shader's own, then whose events are drawn (z).
+  rest : array<vec4<f32>, 5>,
+  ev : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : U;
 struct EventOut {
@@ -255,7 +275,8 @@ fn vsEvent(@builtin(vertex_index) vid : u32, @location(0) eo : vec4<f32>, @locat
   let NONE = EventOut(vec4<f32>(2.0, 2.0, 2.0, 1.0), vec4<f32>(0.0), vec3<f32>(0.0));
   let cam = u.cam;
   let units = u.lod.x;
-  let size = u.lod.y;${body(true)}
+  let size = u.lod.y;
+  let scope = u.ev.z;${body(true)}
 }
 @fragment
 fn fsEvent(in : EventOut) -> @location(0) vec4<f32> {
@@ -282,6 +303,7 @@ uniform mat4 uViewProj;
 uniform vec4 uCam;
 uniform vec4 uPx;
 uniform vec4 uLod;
+uniform float uScope;
 out vec4 vColour;
 out vec3 vDisc;
 const vec4 NONE = vec4(2.0, 2.0, 2.0, 1.0);
@@ -294,7 +316,8 @@ vec4 EMIT(vec3 p, vec4 colour, vec3 disc) {
 vec4 place(uint vid) {
   vec4 cam = uCam;
   float units = uLod.x;
-  float size = uLod.y;${body(false)}
+  float size = uLod.y;
+  float scope = uScope;${body(false)}
 }
 void main() {
   vColour = vec4(0.0);

@@ -41,6 +41,8 @@ export interface GpuTracksFrame {
   dropFloor?: number | null;
   /** One bit a track, set when shown; null: all. */
   visible?: Uint32Array | null;
+  /** Whose shots and bursts are drawn: a match's index, or `SCOPE_ALL`, `SCOPE_NONE` (`match/together.ts`). */
+  effectScope?: number;
   /** Seconds of streak behind a weapon; 0 hides weapons. */
   weapons?: number;
   /** Seconds a death stays marked; 0 none. */
@@ -335,7 +337,7 @@ export class GpuTracks {
     figures.drawIndirect(pass, up.store.meshes, up.instances, up.runFirst, up.runRoom, up.args, bindGroup, up.gunGroup);
   }
 
-  /** The shots, flashes and bursts under way (`gpuTracks/events.ts`), inside the scene pass after the trails: one instanced draw. */
+  /** The shots, flashes and bursts under way (`gpuTracks/events.ts`), inside the scene pass after everything solid and the see-through level: one instanced draw. */
   drawEvents(pass: GPURenderPassEncoder): void {
     const up = this.up;
     if (!up?.events || !this.events[1] || this.writes.length > 0) return;

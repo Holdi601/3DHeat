@@ -83,9 +83,10 @@ export class EffectLayer {
   /**
    * Appends to `out` every effect alive at `now` in `session` (-1 for all),
    * in the colour of its row's person (`colorOf`), scaled by `unitsPerMetre`
-   * (the data's units in a metre). Returns how many were drawn.
+   * (the data's units in a metre). `shown`: whether a row's effects are drawn (one match's of many played
+   * together: `match/together.ts`); a planted bomb always is, its place is the round's. Returns how many were drawn.
    */
-  build(d: Dataset, now: number, session: number, unitsPerMetre: number, colorOf: (row: number) => [number, number, number], out: VertexBuffer): number {
+  build(d: Dataset, now: number, session: number, unitsPerMetre: number, colorOf: (row: number) => [number, number, number], out: VertexBuffer, shown?: (row: number) => boolean): number {
     const e = effectRows(d);
     if (!e) return 0;
     // The first row that can still be alive: binary search on the start time.
@@ -103,6 +104,7 @@ export class EffectLayer {
       if (age > e.seconds[i]) continue;
       const row = e.rows[i];
       if (session >= 0 && d.sessionId && d.sessionId[row] !== session) continue;
+      if (shown && e.seconds[i] < 40 && !shown(row)) continue;
       const t = this.template(e.figures[i]);
       if (!t) continue;
       // Fade in over the first half second and out over the last second.

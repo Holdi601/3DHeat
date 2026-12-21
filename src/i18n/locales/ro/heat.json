@@ -736,8 +736,6 @@
   "heat.teamPanel.figurePixelsHint": "Mărime reală de aproape; mai departe figurile cresc ca să rămână atâția pixeli de lungi. 0: mereu mărime reală.",
   "heat.teamPanel.pixels": "{value} px",
   "heat.teamPanel.trueSize": "mărime reală",
-  "heat.teamPanel.weapons": "Arme, trageri și lovituri",
-  "heat.teamPanel.weaponsTitle": "Arme în zbor cu fum, trasoare, impacturi, lovituri și doborâri. Trasoarele deduse dintr-o lovitură sunt punctate.",
   "heat.timeline.reverseKey": "Redare înapoi ({key})",
   "heat.heatPanel.followExposure": "Urmărește vederea",
   "heat.heatPanel.followExposureHint": "Măsoară din nou expunerea de fiecare dată când camera se oprește, astfel încât o regiune în care intrați în zbor folosește toată rampa căldurii în loc de scara măsurată pentru întreaga hartă. Schimbările mici sunt ignorate, iar scara alunecă în loc să sară. Debifați pentru a bloca scara și a compara locuri pe aceeași scară; tragerea punctului de saturație o blochează și ea.",

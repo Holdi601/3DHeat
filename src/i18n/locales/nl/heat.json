@@ -736,8 +736,6 @@
   "heat.teamPanel.figurePixelsHint": "Ware grootte van dichtbij; verder weg groeien figuren zodat ze zoveel pixels lang blijven. 0: altijd ware grootte.",
   "heat.teamPanel.pixels": "{value} px",
   "heat.teamPanel.trueSize": "ware grootte",
-  "heat.teamPanel.weapons": "Wapens, schoten en treffers",
-  "heat.teamPanel.weaponsTitle": "Wapens in de lucht met rook, lichtspoor, inslagen, treffers en kills. Lichtspoor afgeleid uit een treffer is gestippeld.",
   "heat.timeline.reverseKey": "Achteruit afspelen ({key})",
   "heat.heatPanel.followExposure": "De weergave volgen",
   "heat.heatPanel.followExposureHint": "Meet de belichting opnieuw telkens als de camera tot rust komt, zodat een gebied waar je in vliegt het hele heatmapverloop gebruikt in plaats van de schaal die voor de hele kaart is gemeten. Kleine veranderingen worden genegeerd en de schaal glijdt in plaats van te springen. Vink het uit om de schaal vast te zetten en plekken op één schaal te vergelijken; slepen aan het verzadigingspunt zet hem ook vast.",

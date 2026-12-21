@@ -16,7 +16,8 @@
  * - `impact`, `explosion` and `flak` rows as bursts - but not an impact row that names a mark left on the
  *   level (`markKind`: Rainbow Six's bullet holes, scorch and breach marks, thousands a match, written at
  *   the round's start for those already there): those are marks, not explosions (2026-12-20, R6 replay
- *   full of orange clouds and grey balls in its rooms);
+ *   full of orange clouds and grey balls in its rooms). Each once, however often the recording repeats it, and
+ *   as big, as long and with the look its shell or gadget has (`data/blasts.ts`);
  * - hit rows on the unit hit (`hit*`, `struck`, `hurt`, `module_destroyed`)
  *   as a flash on it, and death rows as an explosion. Where the data names
  *   the attacker but has no shots (War Thunder), a short burst of tracers is
@@ -42,6 +43,8 @@ import { dropFigure } from '../figures/unitFigures';
 import { TINT_TEAM } from '../figures/tint';
 import { dataToWorld } from './pose';
 import { emptySample, type MotionModel, type MotionSample } from '../figures/motion';
+import { blastPixels, blastReader, type BlastLook } from '../data/blasts';
+import { matchIds, SCOPE_ALL, SCOPE_NONE } from '../match/together';
 import { markSlicePending, runSlice, sliceLeft, type SliceJob } from '../data/slices';
 
 type Rgb = [number, number, number];
@@ -72,6 +75,8 @@ export interface WeaponView {
   balls?: { batches: InstanceBatches; origin: ArrayLike<number> } | null;
   /** A figure's mesh by its name, for what is dropped (`data/drops.ts`); absent: drawn as a dot. */
   figureMesh?: (kind: string) => FigureMesh | null;
+  /** Whose events are drawn where matches play together: a match's index, or `SCOPE_ALL`, `SCOPE_NONE` (`match/together.ts`). */
+  scope?: number;
   /** Kinds switched off in the legend (`data/unitGroups.ts`): their drops are not drawn. */
   unitsHidden?: readonly string[];
 }
@@ -87,7 +92,7 @@ export interface LiveBoxes {
 
 const SHOT = /^(shot|shots|tracer|fire|fired|weapon_fire|bullet|gunfire)$/i;
 const TORPEDO_SHOT = /^torpedo$/i;
-const IMPACT = /^(impact|impacts|explosion|explode|exploded|detonation|detonate|flak|splash)$/i;
+const IMPACT = /^(impact|impacts|explosion|explode|exploded|detonation|detonate|flak|splash|effect_start)$/i;
 const MUZZLE = /^(gun_shot|gunshot|muzzle|muzzle_flash)$/i;
 const HIT = /^(hit|hit_.*|struck|hurt|player_hurt|damaged|module_destroyed|hasbeenhitby)$/i;
 const DEATH = /^(death|died|killed|destroyed|player_death|hasbeendestroyed)$/i;
@@ -106,7 +111,13 @@ export const FIRE_CORE: Rgb = [1.0, 0.9, 0.55];
 /** A muzzle flash: its core's share of its size, and how thick the flame around it is. */
 export const FLASH_CORE = 0.6;
 export const FLASH_FLAME = 0.55;
-export const DARK: Rgb = [0.18, 0.17, 0.16];
+/** The dust and smoke a blast leaves: light enough not to read as a hole in the level behind it (it was nearly black). */
+export const DUST: Rgb = [0.5, 0.47, 0.43];
+/** From this radius on a blast leaves dust, metres. */
+export const DUST_FROM = 1;
+/** A cloud's colour, and a flash's (`BlastLook`). */
+export const CLOUDS: Partial<Record<BlastLook, Rgb>> = { smoke: [0.82, 0.82, 0.8], gas: [0.72, 0.78, 0.32] };
+export const POPS: Partial<Record<BlastLook, Rgb>> = { spark: FIRE_CORE, stun: [1, 1, 1], emp: [0.45, 0.75, 1] };
 
 export interface Shot {
   /** When it was fired. */
@@ -156,6 +167,9 @@ const G = 9.81;
 
 export interface Burst {
   t: number;
+  row: number;
+  /** What it looks like (default: a fireball). */
+  look?: BlastLook;
   /** A gun's muzzle flash rather than a burst. */
   flash?: boolean;
   x: number;
@@ -168,6 +182,7 @@ export interface Burst {
 
 interface Struck {
   t: number;
+  row: number;
   victim: number;
   attacker: number;
   kill: boolean;
@@ -178,6 +193,7 @@ interface Struck {
 
 interface Launch {
   t: number;
+  row: number;
   launcher: number;
   kind: 'bomb' | 'rocket' | 'torpedo' | 'missile';
   /** Worked out on first need: release point and velocity, and how long it flies. */
@@ -189,6 +205,7 @@ interface Launch {
 
 export interface WeaponEnd {
   person: number;
+  row: number;
   t: number;
   x: number;
   y: number;
@@ -203,6 +220,9 @@ interface Events {
   launches: Launch[];
   ends: WeaponEnd[];
   longestShot: number;
+  longestBurst: number;
+  /** Each row's match (`matchIds`); null: one. */
+  matches: Uint32Array | null;
 }
 
 const cache = new WeakMap<Dataset, Events>();
@@ -270,7 +290,7 @@ function* namesOf(d: Dataset): Generator<void, Map<string, number[]>, void> {
 /** Rows between the steps of the events' work (`eventsSteps`): about a millisecond. */
 const ROWS_MASK = (1 << 15) - 1;
 const jobs = new WeakMap<Dataset, SliceJob<Events>>();
-const noEvents = (): Events => ({ shots: [], bursts: [], struck: [], launches: [], ends: [], longestShot: 0 });
+const noEvents = (): Events => ({ shots: [], bursts: [], struck: [], launches: [], ends: [], longestShot: 0, longestBurst: 0, matches: null });
 
 /**
  * A dataset's shots, bursts and hits, worked out once within the frames' share
@@ -302,36 +322,53 @@ export function* eventsSteps(d: Dataset, units: number, motion: MotionModel | nu
   const ev = category(d, /^events?$/i);
   if (!time || !d.personId) return e;
   const pid = d.personId;
+  const matches = matchIds(d)?.ids ?? null;
+  e.matches = matches;
+  const labels = ev ? ev.labels.map((l) => l.trim()) : [];
+  const isImpact = labels.map((l) => IMPACT.test(l));
 
   // Weapon tracks: where each ends, a burst.
   const persons = d.personLabels.length;
   const firstRow = new Int32Array(persons).fill(-1);
   const lastRow = new Int32Array(persons).fill(-1);
+  const landed = new Uint8Array(persons);
+  let impacts = 0;
   for (let r = 0; r < d.count; r++) {
     if ((r & ROWS_MASK) === ROWS_MASK) yield;
     const p = pid[r];
     if (firstRow[p] < 0) firstRow[p] = r;
     lastRow[p] = r;
+    if (ev && isImpact[ev.ids[r]]) {
+      landed[p] = 1;
+      impacts++;
+    }
   }
-  let weaponTracks = 0;
+  const weaponPersons: number[] = [];
   for (let p = 0; p < persons; p++) {
     if (firstRow[p] < 0) continue;
     const kind = kindOfRow(firstRow[p]);
     const cls = kind ? CATALOG[kind] : null;
-    if (!cls || cls.domain !== 'missile') continue;
-    weaponTracks++;
+    if (cls && cls.domain === 'missile') weaponPersons.push(p);
+  }
+  const weaponTracks = weaponPersons.length;
+  const weaponSet = new Set(weaponPersons);
+  // Where the table says which weapons struck something (an `impact` on the weapon's own track), the others were only
+  // taken away; and a torpedo or bomb that is a unit of a ship's has its impact on the ship's rows, or none.
+  const saysLanded = weaponPersons.some((p) => landed[p]);
+  const unitGroups = personUnitGroups(d);
+  for (const p of weaponPersons) {
+    if (saysLanded ? !landed[p] : impacts > 0 && unitGroups?.[p]) continue;
+    const cls = CATALOG[kindOfRow(firstRow[p])!]!;
     const r = lastRow[p];
     const big = /bomb/i.test(cls.cls) ? 14 : /torpedo/i.test(cls.cls) ? 10 : 6;
-    const end = { person: p, t: time[r], x: d.px[r], y: d.py[r], z: d.pz[r], r: big };
+    const end = { person: p, row: r, t: time[r], x: d.px[r], y: d.py[r], z: d.pz[r], r: big };
     if (sink) sink.end(end);
     else e.ends.push(end);
   }
   e.ends.sort((a, b) => a.t - b.t);
   if (!ev) return e;
 
-  const labels = ev.labels.map((l) => l.trim());
   const isShot = labels.map((l) => SHOT.test(l) || TORPEDO_SHOT.test(l));
-  const isImpact = labels.map((l) => IMPACT.test(l));
   const isMuzzle = labels.map((l) => MUZZLE.test(l));
   const target = [numeric(d, /^target.?x$/i), numeric(d, /^target.?y$/i), numeric(d, /^target.?z$/i)];
   // Where a shot is meant to land, on the row where it is fired (World of Warships' aim point, heat3d-wows 0.11).
@@ -380,7 +417,7 @@ export function* eventsSteps(d: Dataset, units: number, motion: MotionModel | nu
   };
 
   // A shot's number within its own match: the matches of an overlay count theirs from the start again.
-  const shotKey = (r: number): number => (shotCol ? shotCol[r] + (d.sessionId ? d.sessionId[r] * 2 ** 32 : 0) : NaN);
+  const shotKey = (r: number): number => (shotCol ? shotCol[r] + (matches ? matches[r] * 2 ** 32 : 0) : NaN);
 
   // Impacts by shot id, for where a shot ends.
   const impactAt = new Map<number, Vec3>();
@@ -397,9 +434,15 @@ export function* eventsSteps(d: Dataset, units: number, motion: MotionModel | nu
     } else if (shotCol && /^tracer$/i.test(labels[id]) && Number.isFinite(shotCol[r])) tracerIds.add(shotKey(r));
   }
 
-  const who = (name: string, t: number): number => {
-    const list = names?.get(name.trim().toLowerCase());
+  /** The person of a name in the match of row `at`, the one there at `t` where several bear it. */
+  const who = (name: string, t: number, at: number): number => {
+    let list = names?.get(name.trim().toLowerCase());
     if (!list) return -1;
+    // Two matches played together may both have a player of that name: the row's own match first.
+    if (matches && list.length > 1) {
+      const own = list.filter((p) => firstRow[p] >= 0 && matches[firstRow[p]] === matches[at]);
+      if (own.length) list = own;
+    }
     if (list.length === 1 || !motion) return list[0];
     let best = list[0];
     let bestGap = Infinity;
@@ -417,9 +460,32 @@ export function* eventsSteps(d: Dataset, units: number, motion: MotionModel | nu
   };
 
   const addShot = (s: Shot) => void (sink ? sink.shot(s) : e.shots.push(s));
-  const addBurst = (b: Burst) => void (sink ? sink.burst(b) : e.bursts.push(b));
+  const addBurst = (b: Burst) => {
+    e.longestBurst = Math.max(e.longestBurst, b.seconds);
+    if (sink) sink.burst(b);
+    else e.bursts.push(b);
+  };
+  const blast = blastReader(d);
+  // The bursts of the moment gone through: a recording may write one twice (War Thunder's server sends 45 of 100 so).
+  let now = NaN;
+  const nowRows: number[] = [];
+  const again = (r: number): boolean => {
+    if (time[r] !== now) {
+      now = time[r];
+      nowRows.length = 0;
+    }
+    for (const q of nowRows) if (d.px[q] === d.px[r] && d.py[q] === d.py[r] && d.pz[q] === d.pz[r] && ev.ids[q] === ev.ids[r] && (!matches || matches[q] === matches[r])) return true;
+    nowRows.push(r);
+    return false;
+  };
+  // Bombs and rockets the data also has as drops (`data/drops.ts`): each bursts where its drop comes down.
+  const falls = (dropsOf(d) ?? []).filter((k) => k.group === 'bomb' || k.group === 'rocket' || k.group === 'depth_charge').map((k) => ({ t: k.t + k.fall, x: k.x, z: k.z })).sort((a, b) => a.t - b.t);
+  const dropped = (r: number): boolean => {
+    for (let i = falls.length ? lowerBound(falls, time[r] - 1) : 0; i < falls.length && falls[i].t <= time[r] + 1; i++) if (Math.hypot(falls[i].x - d.px[r], falls[i].z - d.pz[r]) < 60 * units) return true;
+    return false;
+  };
   // Torpedoes that are units of their own (`data/unitTracks.ts`) run as their figures: their launch rows draw no streak.
-  const torpedoUnits = !!personUnitGroups(d)?.includes(1 + UNIT_GROUPS.indexOf('torpedo'));
+  const torpedoUnits = !!unitGroups?.includes(1 + UNIT_GROUPS.indexOf('torpedo'));
   for (let r = 0; r < d.count; r++) {
     if ((r & ROWS_MASK) === ROWS_MASK) yield;
     const id = ev.ids[r];
@@ -492,15 +558,19 @@ export function* eventsSteps(d: Dataset, units: number, motion: MotionModel | nu
       addShot({ t, row: r, o, dir, speed: sp, range, arc, gun });
       e.longestShot = Math.max(e.longestShot, range / sp);
     } else if (isMuzzle[id]) {
-      addBurst({ t, x: d.px[r], y: d.py[r], z: d.pz[r], r: 1.2, seconds: 0.15, flash: true });
+      if (!again(r)) addBurst({ t, row: r, x: d.px[r], y: d.py[r], z: d.pz[r], r: 1.2, seconds: 0.15, flash: true });
     } else if (isImpact[id]) {
       if (markKind && !markEmpty![markKind.ids[r]]) continue;
-      addBurst({ t, x: d.px[r], y: d.py[r], z: d.pz[r], r: /flak/i.test(labels[id]) ? 6 : 3, seconds: 0.9 });
+      // A weapon's own impact bursts where its track ends.
+      if (saysLanded && landed[pid[r]] && weaponSet.has(pid[r])) continue;
+      if (again(r)) continue;
+      const b = blast(r, labels[id], onFoot(pid[r]));
+      if (b && !dropped(r)) addBurst({ t, row: r, x: d.px[r], y: d.py[r], z: d.pz[r], ...b });
     } else if (sink) continue;
     else if (isHit[id] || isDeath[id] || (!hasDeath && isKill[id])) {
       // At the victim, the attacker named; for a kill row at the killer, the other way round.
       const reversed = !hasDeath && isKill[id];
-      const named = other ? who(other.labels[other.ids[r]] ?? '', t) : -1;
+      const named = other ? who(other.labels[other.ids[r]] ?? '', t, r) : -1;
       const victim = reversed ? named : pid[r];
       const attacker = reversed ? pid[r] : named;
       if (victim < 0) continue;
@@ -508,11 +578,11 @@ export function* eventsSteps(d: Dataset, units: number, motion: MotionModel | nu
       const last = e.struck[e.struck.length - 1];
       // The same hit written twice (War Thunder's severe and critical rows): one marker.
       if (last && last.t === t && last.victim === victim && last.kill === !isHit[id]) continue;
-      e.struck.push({ t, victim, attacker, kill: !isHit[id], gun: !EXPLOSIVE.test(w), person: onFoot(victim) });
+      e.struck.push({ t, row: r, victim, attacker, kill: !isHit[id], gun: !EXPLOSIVE.test(w), person: onFoot(victim) });
     } else if (isLaunch[id] && weaponTracks === 0) {
       const w = (weapon ? (weapon.labels[weapon.ids[r]] ?? '') : '').toLowerCase();
       const kind = /bomb/.test(w) ? 'bomb' : /rocket/.test(w) ? 'rocket' : /torpedo/.test(w) ? 'torpedo' : /missile/.test(w) ? 'missile' : null;
-      if (kind) e.launches.push({ t, launcher: pid[r], kind });
+      if (kind) e.launches.push({ t, row: r, launcher: pid[r], kind });
     }
   }
   e.shots.sort((a, b) => a.t - b.t);
@@ -540,7 +610,10 @@ export class WeaponLayer {
     const t = view.t;
     const px = view.pixelSize;
     let n = 0;
-    const inSession = (row: number) => view.session < 0 || !d.sessionId || d.sessionId[row] === view.session;
+    // Of the match played alone, and of the one whose effects are shown where several play together.
+    const scope = view.scope ?? SCOPE_ALL;
+    const matches = e.matches;
+    const inSession = (row: number) => (view.session < 0 || !d.sessionId || d.sessionId[row] === view.session) && (scope === SCOPE_ALL || (matches ? matches[row] === scope : scope !== SCOPE_NONE));
 
     // Weapons in flight: smoke behind them; bullets and shells as streaks; explosions as fireballs.
     const m = view.motion;
@@ -552,6 +625,8 @@ export class WeaponLayer {
       const p = d.personId[row];
       const c = i * live.stride;
       const at: Vec3 = [live.cubes[c], live.cubes[c + 1], live.cubes[c + 2]];
+      // A weapon in flight is a unit and keeps its smoke, whosever it is; bullets and bursts go with the match shown.
+      if ((kind === '~projectile' || kind === '~explosion') && !inSession(row)) continue;
       if (kind === '~projectile') {
         if (m && m.at(p, t - 0.05, view.session, this.s2)) {
           this.streak(out, [this.s2.x, this.s2.y, this.s2.z], at, view, TRACER, 0.95, 0.3 * units, 2);
@@ -560,7 +635,7 @@ export class WeaponLayer {
         continue;
       }
       if (kind === '~explosion') {
-        const r = Math.max(5 * units, 8 * px(at[0], at[1], at[2]));
+        const r = Math.max(5 * units, blastPixels(5) * px(at[0], at[1], at[2]));
         ball(out, at, r, FIRE, 0.6);
         n++;
         continue;
@@ -576,8 +651,8 @@ export class WeaponLayer {
     for (const w of e.ends) {
       if (w.t > t) break;
       const age = t - w.t;
-      if (age > 2.5) continue;
-      this.explosion(out, [w.x, w.y, w.z], age, w.r * units, 2.5, view);
+      if (age > 2.5 || !inSession(w.row)) continue;
+      this.explosion(out, [w.x, w.y, w.z], age, w.r, 2.5, view, units);
       n++;
     }
 
@@ -618,17 +693,17 @@ export class WeaponLayer {
       n++;
     }
 
-    for (let i = lowerBound(e.bursts, t - 1); i < e.bursts.length && e.bursts[i].t <= t; i++) {
+    for (let i = lowerBound(e.bursts, t - e.longestBurst); i < e.bursts.length && e.bursts[i].t <= t; i++) {
       const b = e.bursts[i];
+      if (!inSession(b.row) || t - b.t > b.seconds) continue;
       if (b.flash) {
         const age = t - b.t;
-        if (age > b.seconds) continue;
         const r = Math.max(b.r * units, 3 * px(b.x, b.y, b.z));
-        muzzleFlash((c, rr, col, a) => ball(out, c, rr, col, a), [b.x, b.y, b.z], r, 0.95 * (1 - age / b.seconds), !!ballSink);
+        muzzleFlash((c, rr, col, a) => ball(out, c, rr, col, a), [b.x, b.y, b.z], r, 0.95 * (1 - age / b.seconds));
         n++;
         continue;
       }
-      this.explosion(out, [b.x, b.y, b.z], t - b.t, b.r * units, b.seconds, view);
+      this.explosion(out, [b.x, b.y, b.z], t - b.t, b.r, b.seconds, view, units, b.look);
       n++;
     }
 
@@ -638,6 +713,7 @@ export class WeaponLayer {
     for (let i = lowerBound(struck, t - 3); i < struck.length && struck[i].t <= t + 2.5; i++) {
       const h = struck[i];
       if (!m) break;
+      if (!inSession(h.row)) continue;
       if (inferRounds && h.gun && h.attacker >= 0 && h.attacker !== h.victim) n += this.inferredBurst(out, h, view, units);
       if (h.t > t) continue;
       const age = t - h.t;
@@ -646,7 +722,7 @@ export class WeaponLayer {
         if (h.person || age > 3) continue;
         // Where it died, not where its wreck went.
         if (!m.at(h.victim, h.t, view.session, this.s)) continue;
-        this.explosion(out, [this.s.x, this.s.y, this.s.z], age, 7 * units, 3, view);
+        this.explosion(out, [this.s.x, this.s.y, this.s.z], age, 7, 3, view, units);
         n++;
       } else {
         if (age > 0.7) continue;
@@ -664,13 +740,13 @@ export class WeaponLayer {
     for (let i = lowerBound(e.launches, t - 60); i < e.launches.length && e.launches[i].t <= t; i++) {
       const l = e.launches[i];
       if (!m) break;
-      if (!this.settle(l, view, units)) continue;
+      if (!inSession(l.row) || !this.settle(l, view, units)) continue;
       const age = t - l.t;
       const flight = l.flight!;
       if (age > flight + 2.5) continue;
       if (age > flight) {
         const at = this.ballistic(l, flight, units);
-        this.explosion(out, at, age - flight, (l.kind === 'bomb' ? 14 : 6) * units, 2.5, view);
+        this.explosion(out, at, age - flight, l.kind === 'bomb' ? 14 : 6, 2.5, view, units);
         n++;
         continue;
       }
@@ -684,7 +760,7 @@ export class WeaponLayer {
     }
     // What aircraft and ships drop, where the data says where it comes down (`data/drops.ts`).
     const drops = dropsOf(d);
-    if (drops && m) n += this.drawDrops(out, d, drops, view, units);
+    if (drops && m) n += this.drawDrops(out, d, drops, view, units, inSession);
     this.drawn = n;
     return n;
   }
@@ -701,7 +777,7 @@ export class WeaponLayer {
    * dot a few pixels big far off), then a burst there: a bomb and a rocket a fireball, a depth charge a column of
    * water, an aerial torpedo a splash (its run is the torpedo's own track). Never held: gone once its burst is.
    */
-  private drawDrops(out: VertexBuffer, d: Dataset, drops: readonly Drop[], view: WeaponView, units: number): number {
+  private drawDrops(out: VertexBuffer, d: Dataset, drops: readonly Drop[], view: WeaponView, units: number, inSession: (row: number) => boolean): number {
     const t = view.t;
     const px = view.pixelSize;
     const hidden = view.unitsHidden ?? [];
@@ -711,13 +787,13 @@ export class WeaponLayer {
       const age = t - k.t;
       if (age > k.fall + DROP_BURST) continue;
       if (hidden.includes(k.group)) continue;
-      if (view.session >= 0 && d.sessionId && d.sessionId[k.row] !== view.session) continue;
+      if (!inSession(k.row)) continue;
       const path = this.dropPath(d, k, view, units);
       if (!path) continue;
       const { from, to } = path;
       if (age > k.fall) {
         const a = age - k.fall;
-        if (k.group === 'bomb' || k.group === 'rocket') this.explosion(out, to, a, (k.group === 'bomb' ? 14 : 6) * units, DROP_BURST, view);
+        if (k.group === 'bomb' || k.group === 'rocket') this.explosion(out, to, a, k.group === 'bomb' ? 14 : 6, DROP_BURST, view, units);
         else {
           // Water thrown up: a white column for a depth charge, a small splash for a torpedo entering the water.
           const big = k.group === 'depth_charge' ? 8 : 3;
@@ -886,22 +962,29 @@ export class WeaponLayer {
     return [l.p0![0] + l.v0![0] * age, l.p0![1] + l.v0![1] * age - 0.5 * g * age * age, l.p0![2] + l.v0![2] * age];
   }
 
-  /** A fireball that grows and turns to smoke: its size at true size, or a few pixels at distance. */
-  private explosion(out: VertexBuffer, at: Vec3, age: number, radius: number, seconds: number, view: WeaponView): void {
+  /**
+   * A burst `radius` metres big at `age` of its `seconds`, by its look (`data/blasts.ts`): a fireball with a bright
+   * core and dust rising out of it, a short flash, a cloud, water thrown up. Never smaller than a few pixels, fewer
+   * the smaller it is. The outermost ball first: each is blended over what is behind it and hides nothing.
+   */
+  private explosion(out: VertexBuffer, at: Vec3, age: number, radius: number, seconds: number, view: WeaponView, units: number, look: BlastLook = 'fire'): void {
     if (age < 0 || age > seconds) return;
-    const px = view.pixelSize(at[0], at[1], at[2]);
-    const r = Math.max(radius, 10 * px);
-    const grow = Math.min(1, age / 0.35);
-    const fade = 1 - age / seconds;
-    // Fire first, then smoke rising out of it.
-    // A bright core inside a translucent fireball, then smoke rising out of it.
-    const smoke: Vec3 = [at[0], at[1] + r * 0.5 * (age / seconds), at[2]];
-    const puff = () => ball(out, smoke, r * (0.4 + 0.7 * (age / seconds)) * grow, DARK, 0.3 * fade);
+    const r = Math.max(radius * units, blastPixels(radius) * view.pixelSize(at[0], at[1], at[2]));
+    const s = age / seconds;
+    const cloud = CLOUDS[look];
+    const pop = POPS[look];
+    if (cloud) return ball(out, at, r * (0.35 + 0.65 * Math.min(1, age / 0.6)), cloud, 0.5 * Math.min(1, 2 * (1 - s)));
+    if (pop) return ball(out, at, r * (0.6 + 0.4 * s), pop, 0.9 * (1 - s));
+    if (look === 'water') {
+      const up = Math.min(1, age / 0.4);
+      return ball(out, [at[0], at[1] + r * 0.6 * up, at[2]], r * (0.4 + 0.6 * up), WATER, 0.6 * (1 - s));
+    }
+    const grow = Math.min(1, age / Math.min(0.35, seconds / 3));
+    if (radius >= DUST_FROM) ball(out, [at[0], at[1] + r * 0.5 * s, at[2]], r * (0.4 + 0.7 * s) * grow, DUST, 0.3 * (1 - s));
     const k = 1 - age / (seconds * 0.5);
-    const core = () => k > 0 && ball(out, at, r * (0.25 + 0.35 * grow), FIRE_CORE, 0.85 * k);
-    const fire = () => k > 0 && ball(out, at, r * (0.4 + 0.6 * grow), FIRE, 0.45 * k);
-    // Instances are blended after everything solid, the outermost first; triangles write depth, the innermost first.
-    for (const f of ballSink ? [puff, fire, core] : [core, fire, puff]) f();
+    if (k <= 0) return;
+    ball(out, at, r * (0.4 + 0.6 * grow), FIRE, 0.45 * k);
+    ball(out, at, r * (0.25 + 0.35 * grow), FIRE_CORE, 0.85 * k);
   }
 
   /** The smoke a weapon leaves: its curve over the last `seconds`, widening and fading with age. */
@@ -1006,11 +1089,10 @@ export function ballAlpha(alpha: number): number {
   return 1 - Math.sqrt(1 - Math.min(1, Math.max(0, alpha)));
 }
 
-/** A muzzle flash of `r` at `c`: a white-hot core in an orange flame, given to `add`; `blended`: outermost first (`ballMesh`). */
-export function muzzleFlash(add: (c: Vec3, r: number, col: Rgb, alpha: number) => void, c: Vec3, r: number, alpha: number, blended: boolean): void {
-  if (!blended) add(c, r * FLASH_CORE, FIRE_CORE, alpha);
+/** A muzzle flash of `r` at `c`: a white-hot core in an orange flame, given to `add` outermost first (both are blended). */
+export function muzzleFlash(add: (c: Vec3, r: number, col: Rgb, alpha: number) => void, c: Vec3, r: number, alpha: number): void {
   add(c, r, FIRE, FLASH_FLAME * alpha);
-  if (blended) add(c, r * FLASH_CORE, FIRE_CORE, alpha);
+  add(c, r * FLASH_CORE, FIRE_CORE, alpha);
 }
 /**
  * The ball as a figure mesh (`figures/instances.ts`): the unit sphere `ball` draws, lit from above as it
@@ -1063,10 +1145,12 @@ export function ball(out: VertexBuffer, c: Vec3, r: number, col: Rgb, alpha: num
     ballSink.batches.add(ballMesh(), { o: [c[0] - o[0], c[1] - o[1], c[2] - o[2]], f: BALL_F, r: BALL_R, u: BALL_U }, r, col, ballAlpha(alpha));
     return;
   }
+  // Its front and its back are both blended here too (the triangles under `SEE_THROUGH_BELOW` write no depth).
+  const each = ballAlpha(alpha);
   const v = (k: number) => {
     const u = UNIT[k];
     const light = 0.75 + 0.25 * u[1];
-    out.vertex(c[0] + u[0] * r, c[1] + u[1] * r, c[2] + u[2] * r, Math.min(1, col[0] * light), Math.min(1, col[1] * light), Math.min(1, col[2] * light), alpha);
+    out.vertex(c[0] + u[0] * r, c[1] + u[1] * r, c[2] + u[2] * r, Math.min(1, col[0] * light), Math.min(1, col[1] * light), Math.min(1, col[2] * light), each);
   };
   for (let i = 0; i < LAT; i++) {
     for (let j = 0; j < LON; j++) {

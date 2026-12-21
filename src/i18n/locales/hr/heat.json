@@ -736,8 +736,6 @@
   "heat.teamPanel.figurePixelsHint": "Izbliza u stvarnoj veličini; dalje figure rastu da ostanu toliko piksela duge. 0: uvijek stvarna veličina.",
   "heat.teamPanel.pixels": "{value} px",
   "heat.teamPanel.trueSize": "stvarna veličina",
-  "heat.teamPanel.weapons": "Oružje, hici i pogoci",
-  "heat.teamPanel.weaponsTitle": "Oružje u letu s dimom, svijetlećim zrnima, udarima, pogocima i obaranjima. Svijetleća zrna izvedena iz pogotka su isprekidana.",
   "heat.timeline.reverseKey": "Reprodukcija unatrag ({key})",
   "heat.heatPanel.followExposure": "Prati prikaz",
   "heat.heatPanel.followExposureHint": "Ponovno mjeri ekspoziciju svaki put kad se kamera zaustavi, pa područje u koje uletite koristi cijelu toplinsku skalu umjesto skale izmjerene za cijelu kartu. Male promjene zanemaruju se, a skala klizi umjesto da skače. Isključite potvrdni okvir da biste zaključali skalu i uspoređivali mjesta na jednoj skali; povlačenje točke zasićenja također je zaključava.",

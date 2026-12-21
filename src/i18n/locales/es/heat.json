@@ -772,8 +772,6 @@
   "heat.teamPanel.figurePixelsHint": "Tamaño real de cerca; más lejos las figuras crecen para mantener esta longitud en píxeles. 0: siempre tamaño real.",
   "heat.teamPanel.pixels": "{value} px",
   "heat.teamPanel.trueSize": "tamaño real",
-  "heat.teamPanel.weapons": "Armas, disparos e impactos",
-  "heat.teamPanel.weaponsTitle": "Armas en vuelo con humo, trazadoras, impactos, alcances y derribos. Las trazadoras deducidas de un impacto van discontinuas.",
   "heat.timeline.reverseKey": "Reproducir hacia atrás ({key})",
   "heat.sourcePanel.indexing": "Indexando unidades",
   "heat.filterPanel.siege.title": "Rainbow Six Siege",

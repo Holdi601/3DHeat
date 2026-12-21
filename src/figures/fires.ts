@@ -67,6 +67,8 @@ export interface FireView {
   units: number;
   /** A person's pose at `t` into `out` (`body` what burns: aircraft take their pitch); false when it is not drawn now. */
   poseOf: (person: number, body: FireBody, out: FirePose) => boolean;
+  /** Whether a person's fires are drawn (`match/together.ts`: one match's of many); absent: all. */
+  shown?: (person: number) => boolean;
 }
 
 // Above 1: the scene's triangles are shaded, and a flame gives light rather than takes it.
@@ -122,6 +124,7 @@ export class FireLayer {
   }
 
   private one(f: Fires, k: number, v: FireView): boolean {
+    if (v.shown && !v.shown(f.person[k])) return false;
     const p = this.pose;
     const body = f.body[k] as FireBody;
     p.scale = 1;

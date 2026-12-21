@@ -736,8 +736,6 @@
   "heat.teamPanel.figurePixelsHint": "近处为真实尺寸；远处模型会放大以保持这么多像素长。0：始终真实尺寸。",
   "heat.teamPanel.pixels": "{value} 像素",
   "heat.teamPanel.trueSize": "真实尺寸",
-  "heat.teamPanel.weapons": "武器、射击与命中",
-  "heat.teamPanel.weaponsTitle": "飞行中的武器及其烟迹、曳光弹、弹着、命中和击毁。由命中推断的曳光弹以虚线显示。",
   "heat.timeline.reverseKey": "倒放（{key}）",
   "heat.heatPanel.followExposure": "跟随视图",
   "heat.heatPanel.followExposureHint": "每当相机停稳时重新测光，使你飞入的区域使用整条热度色带，而不是为整张地图测得的标尺。微小变化会被忽略，标尺平滑过渡而不是跳变。取消勾选可锁定标尺，以便在同一标尺上比较各处；拖动饱和点也会将其锁定。",

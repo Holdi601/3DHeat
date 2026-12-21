@@ -736,8 +736,6 @@
   "heat.teamPanel.figurePixelsHint": "Z bliska w rzeczywistym rozmiarze; dalej figury rosną, by zachować tyle pikseli długości. 0: zawsze rzeczywisty rozmiar.",
   "heat.teamPanel.pixels": "{value} px",
   "heat.teamPanel.trueSize": "rzeczywisty rozmiar",
-  "heat.teamPanel.weapons": "Broń, strzały i trafienia",
-  "heat.teamPanel.weaponsTitle": "Broń w locie z dymem, smugaczami, wybuchami, trafieniami i zestrzeleniami. Smugacze wywnioskowane z trafienia są przerywane.",
   "heat.timeline.reverseKey": "Odtwórz wstecz ({key})",
   "heat.heatPanel.followExposure": "Podążaj za widokiem",
   "heat.heatPanel.followExposureHint": "Ponownie mierzy ekspozycję za każdym razem, gdy kamera się zatrzyma, aby obszar, w który wlatujesz, wykorzystywał cały gradient ciepła zamiast skali zmierzonej dla całej mapy. Drobne zmiany są pomijane, a skala zmienia się płynnie zamiast skakać. Odznacz, aby zablokować skalę i porównywać miejsca na jednej skali; przeciągnięcie punktu nasycenia także ją blokuje.",

@@ -736,8 +736,6 @@
   "heat.teamPanel.figurePixelsHint": "近處為真實尺寸；遠處模型會放大以保持這麼多像素長。0：始終真實尺寸。",
   "heat.teamPanel.pixels": "{value} 像素",
   "heat.teamPanel.trueSize": "真實尺寸",
-  "heat.teamPanel.weapons": "武器、射擊與命中",
-  "heat.teamPanel.weaponsTitle": "飛行中的武器及其煙跡、曳光彈、彈著、命中和擊毀。由命中推斷的曳光彈以虛線顯示。",
   "heat.timeline.reverseKey": "倒轉播放（{key}）",
   "heat.heatPanel.followExposure": "跟隨視角",
   "heat.heatPanel.followExposureHint": "每當攝影機停定時重新測光，讓你飛入的區域使用整條熱度漸層，而不是為整張地圖測得的刻度。細微變化會被忽略，刻度會平滑過渡而非跳動。取消勾選即可鎖定刻度，在同一刻度上比較各處；拖曳飽和點也會鎖定它。",

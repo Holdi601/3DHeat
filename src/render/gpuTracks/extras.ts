@@ -21,8 +21,9 @@ import { MAX_PLANES, wingmanOffset } from '../../figures/formation';
 import { dropFigure } from '../../figures/unitFigures';
 import { FLASH_SECONDS, flashRadius, muzzleOf, type GunNow, type GunTable, type Mounts } from '../../figures/mounts';
 import { quatOfFrame } from '../../figures/motion';
-import { DROP_BURST, dropDir, dropEnds, dropPoint, eventsSteps } from '../weapons';
-import { EV_FIREBALL, EV_FLASH, EV_WATER, EVENT_CLASSES, EventList, type TrackEvents } from './events';
+import { CLOUDS, DROP_BURST, POPS, dropDir, dropEnds, dropPoint, eventsSteps } from '../weapons';
+import { EV_CLOUD, EV_FIREBALL, EV_FLASH, EV_POP, EV_WATER, EVENT_CLASSES, EventList, type TrackEvents } from './events';
+import { matchIds } from '../../match/together';
 import { emptyPose, evaluateTrack } from './evaluate';
 import type { GpuTrackStore } from './store';
 
@@ -30,7 +31,7 @@ import type { GpuTrackStore } from './store';
 export const DROP_KEYS = 6;
 
 /** Columns the shots and drops are read from, which a load may have left in the files. */
-export const EVENT_COLUMNS: readonly string[] = ['event', 'shot', 'toX', 'toY', 'toZ', 'targetX', 'targetY', 'targetZ', 'value', 'weapon', 'ammoType', 'gun', 'seconds', 'reason', 'calibre', 'markKind'];
+export const EVENT_COLUMNS: readonly string[] = ['event', 'shot', 'toX', 'toY', 'toZ', 'targetX', 'targetY', 'targetZ', 'value', 'weapon', 'ammoType', 'gun', 'seconds', 'reason', 'calibre', 'markKind', 'type', 'effect', 'ammo', 'ammoName', 'item', 'detail', 'other'];
 
 /** The place of a person at a time from its own rows, straight between two of them; false: not there then. */
 export type PlaceAt = (person: number, t: number, out: number[]) => boolean;
@@ -138,6 +139,8 @@ export function* storeEvents(s: GpuTrackStore, drops: readonly DropPath[], mount
   const units = s.units;
   const list = new EventList();
   const from = [0, 0, 0];
+  const ids = matchIds(d)?.ids ?? null;
+  const match = (row: number) => (ids ? ids[row] : 0);
   yield* eventsSteps(d, units, null, kindOfRow, {
     shot(x) {
       let o: readonly number[] = x.o;
@@ -147,18 +150,21 @@ export function* storeEvents(s: GpuTrackStore, drops: readonly DropPath[], mount
         if (x.person !== undefined && at(x.person, x.t, from)) o = from;
       } else end = [o[0] + x.dir[0] * x.range, o[1] + x.dir[1] * x.range, o[2] + x.dir[2] * x.range];
       const len = Math.hypot(end[0] - o[0], end[1] - o[1], end[2] - o[2]);
-      list.add(o[0], o[1], o[2], x.t, end[0], end[1], end[2], len / x.speed, Math.max(0, EVENT_CLASSES.indexOf(x.gun ?? '')), x.arc ?? 0);
+      list.add(o[0], o[1], o[2], x.t, end[0], end[1], end[2], len / x.speed, Math.max(0, EVENT_CLASSES.indexOf(x.gun ?? '')), x.arc ?? 0, match(x.row));
     },
     burst(b) {
-      list.add(b.x, b.y, b.z, b.t, 0, 0, 0, b.seconds, b.flash ? EV_FLASH : EV_FIREBALL, b.r);
+      const look = b.look ?? 'fire';
+      const col = CLOUDS[look] ?? POPS[look] ?? [0, 0, 0];
+      const kind = b.flash ? EV_FLASH : CLOUDS[look] ? EV_CLOUD : POPS[look] ? EV_POP : look === 'water' ? EV_WATER : EV_FIREBALL;
+      list.add(b.x, b.y, b.z, b.t, col[0], col[1], col[2], b.seconds, kind, b.r, match(b.row));
     },
     end(w) {
-      list.add(w.x, w.y, w.z, w.t, 0, 0, 0, 2.5, EV_FIREBALL, w.r);
+      list.add(w.x, w.y, w.z, w.t, 0, 0, 0, 2.5, EV_FIREBALL, w.r, match(w.row));
     },
   });
   for (const { drop: k, to } of drops) {
     const water = k.group === 'depth_charge' ? 8 : k.group === 'torpedo' ? 3 : 0;
-    list.add(to[0], to[1], to[2], k.t + k.fall, 0, 0, 0, DROP_BURST, water ? EV_WATER : EV_FIREBALL, water || (k.group === 'bomb' ? 14 : 6));
+    list.add(to[0], to[1], to[2], k.t + k.fall, 0, 0, 0, DROP_BURST, water ? EV_WATER : EV_FIREBALL, water || (k.group === 'bomb' ? 14 : 6), match(k.row));
   }
   yield;
   if (mounts && d.time) {
@@ -181,7 +187,7 @@ export function* storeEvents(s: GpuTrackStore, drops: readonly DropPath[], mount
           const rx = f[1] * u[2] - f[2] * u[1];
           const ry = f[2] * u[0] - f[0] * u[2];
           const rz = f[0] * u[1] - f[1] * u[0];
-          list.add(pose.x, pose.y, pose.z, t, f[0] * m[0] + u[0] * m[1] + rx * m[2], f[1] * m[0] + u[1] * m[1] + ry * m[2], f[2] * m[0] + u[2] * m[1] + rz * m[2], FLASH_SECONDS, EV_FLASH, radius);
+          list.add(pose.x, pose.y, pose.z, t, f[0] * m[0] + u[0] * m[1] + rx * m[2], f[1] * m[0] + u[1] * m[1] + ry * m[2], f[2] * m[0] + u[2] * m[1] + rz * m[2], FLASH_SECONDS, EV_FLASH, radius, match(row));
         }
       }
       yield;

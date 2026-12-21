@@ -736,8 +736,6 @@
   "heat.teamPanel.figurePixelsHint": "Iš arti tikro dydžio; toliau figūros didėja, kad išliktų tiek pikselių ilgio. 0: visada tikras dydis.",
   "heat.teamPanel.pixels": "{value} px",
   "heat.teamPanel.trueSize": "tikras dydis",
-  "heat.teamPanel.weapons": "Ginklai, šūviai ir pataikymai",
-  "heat.teamPanel.weaponsTitle": "Skrendantys ginklai su dūmais, trasuojančiomis kulkomis, sprogimais, pataikymais ir numušimais. Iš pataikymo numanomos trasos punktyrinės.",
   "heat.timeline.reverseKey": "Groti atgal ({key})",
   "heat.heatPanel.followExposure": "Sekti vaizdą",
   "heat.heatPanel.followExposureHint": "Iš naujo išmatuoja ekspoziciją kaskart, kai kamera sustoja, kad sritis, į kurią įskrendate, naudotų visą šilumos skalę, o ne visam žemėlapiui išmatuotą skalę. Maži pokyčiai nepaisomi, o skalė keičiasi sklandžiai, be šuolių. Nuimkite žymę, kad užfiksuotumėte skalę ir lygintumėte vietas pagal vieną skalę; įsotinimo taško vilkimas ją taip pat užfiksuoja.",

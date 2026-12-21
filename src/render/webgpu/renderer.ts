@@ -3392,7 +3392,6 @@ export class WebgpuRenderer implements Renderer {
       if (params.gpuTracks && this.tracks) {
         this.tracks.draw(pass, this.figures, group);
         this.tracks.drawTrails(pass, this.cachedBindGroup(`scene:trackTrail:${plainOffset}`, this.tracks.trailLayout, () => [{ binding: 0, resource: this.uniforms.binding(plainOffset, SCENE_UNIFORM_BYTES) }]));
-        this.tracks.drawEvents(pass);
       }
     }
     if (params.sceneTris && params.sceneTriVertCount > 0) {
@@ -3422,6 +3421,7 @@ export class WebgpuRenderer implements Renderer {
     // that, depth tested but not writing depth (`SEE_THROUGH_BELOW`): drawn among the solid,
     // each wrote its depth where it was faint and hid whatever came after it behind it.
     this.figures?.drawSeeThrough(pass);
+    if (params.gpuTracks && this.tracks) this.tracks.drawEvents(pass);
     if (params.sceneTris && params.sceneTriVertCount > 0 && this.triBuffer) {
       pass.setPipeline(this.triSeePipeline);
       pass.setBindGroup(0, this.sceneBindGroup(this.triSeePipeline, 'trisSee', plainOffset));

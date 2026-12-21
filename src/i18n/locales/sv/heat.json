@@ -736,8 +736,6 @@
   "heat.teamPanel.figurePixelsHint": "Verklig storlek nära; längre bort växer figurerna så att de förblir så många pixlar långa. 0: alltid verklig storlek.",
   "heat.teamPanel.pixels": "{value} px",
   "heat.teamPanel.trueSize": "verklig storlek",
-  "heat.teamPanel.weapons": "Vapen, skott och träffar",
-  "heat.teamPanel.weaponsTitle": "Vapen i luften med rök, spårljus, nedslag, träffar och nedskjutningar. Spårljus härlett ur en träff är streckat.",
   "heat.timeline.reverseKey": "Spela baklänges ({key})",
   "heat.heatPanel.followExposure": "Följ vyn",
   "heat.heatPanel.followExposureHint": "Mäter exponeringen på nytt varje gång kameran stannar, så att ett område du flyger in i använder hela värmerampen i stället för skalan som mättes för hela kartan. Små ändringar ignoreras och skalan glider i stället för att hoppa. Avmarkera för att låsa skalan och jämföra platser på en och samma skala; att dra i mättnadspunkten låser den också.",

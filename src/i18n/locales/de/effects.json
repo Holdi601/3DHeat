@@ -1,0 +1,13 @@
+{
+  "effects.label": "Explosionen und Schüsse",
+  "effects.labelTitle": "Waffen im Flug mit Rauch, Leuchtspur, Einschlägen, Treffern und Abschüssen. Aus einem Treffer erschlossene Leuchtspur ist gestrichelt.",
+  "effects.one": "Dieses Match",
+  "effects.oneTitle": "Nur die des Matches, in dem die verfolgte oder gewählte Einheit spielt.",
+  "effects.all": "Alle",
+  "effects.allTitle": "Die aller Matches, die gerade laufen. Bei vielen Matches explodiert ständig etwas.",
+  "effects.on": "An",
+  "effects.off": "Aus",
+  "effects.note.one": "Explosionen und Schüsse nur eines Matches: {match}",
+  "effects.note.pick": "{count, plural, one {# Match läuft} other {# Matches laufen}} gleichzeitig. Klicke eine Einheit an, um die Explosionen und Schüsse ihres Matches zu sehen.",
+  "effects.note.all": "Alle zeigen"
+}

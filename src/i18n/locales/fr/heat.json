@@ -736,8 +736,6 @@
   "heat.teamPanel.figurePixelsHint": "Taille réelle de près ; plus loin, les figures grandissent pour garder cette longueur en pixels. 0 : toujours taille réelle.",
   "heat.teamPanel.pixels": "{value} px",
   "heat.teamPanel.trueSize": "taille réelle",
-  "heat.teamPanel.weapons": "Armes, tirs et coups au but",
-  "heat.teamPanel.weaponsTitle": "Armes en vol avec fumée, traçantes, impacts, coups au but et destructions. Les traçantes déduites d’un coup au but sont en pointillés.",
   "heat.timeline.reverseKey": "Lecture arrière ({key})",
   "heat.heatPanel.followExposure": "Suivre la vue",
   "heat.heatPanel.followExposureHint": "Remesure l’exposition chaque fois que la caméra s’immobilise, pour qu’une région dans laquelle vous entrez en vol utilise toute la rampe de chaleur au lieu de l’échelle mesurée pour toute la carte. Les petits changements sont ignorés et l’échelle glisse au lieu de sauter. Décochez cette option pour figer l’échelle et comparer des endroits sur une même échelle ; faire glisser le point de saturation la fige aussi.",

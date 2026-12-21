@@ -736,8 +736,6 @@
   "heat.teamPanel.figurePixelsHint": "Tuvumā īstajā izmērā; tālāk figūras aug, lai paliktu tik pikseļu garas. 0: vienmēr īstajā izmērā.",
   "heat.teamPanel.pixels": "{value} px",
   "heat.teamPanel.trueSize": "īstais izmērs",
-  "heat.teamPanel.weapons": "Ieroči, šāvieni un trāpījumi",
-  "heat.teamPanel.weaponsTitle": "Ieroči lidojumā ar dūmiem, trasējošām lodēm, triecieniem, trāpījumiem un notriekšanām. No trāpījuma secinātās trases ir raustītas.",
   "heat.timeline.reverseKey": "Atskaņot atpakaļ ({key})",
   "heat.heatPanel.followExposure": "Sekot skatam",
   "heat.heatPanel.followExposureHint": "Atkārtoti nomēra ekspozīciju katru reizi, kad kamera apstājas, lai apgabals, kurā ielido, izmantotu visu siltuma skalu, nevis visai kartei nomērīto skalu. Nelielas izmaiņas tiek ignorētas, un skala mainās plūstoši, nevis lēcienveidā. Noņem atzīmi, lai fiksētu skalu un salīdzinātu vietas pēc vienas skalas; arī piesātinājuma punkta vilkšana to fiksē.",

@@ -736,8 +736,6 @@
   "heat.teamPanel.figurePixelsHint": "Naturlig størrelse tæt på; længere væk vokser figurerne, så de forbliver så mange pixels lange. 0: altid naturlig størrelse.",
   "heat.teamPanel.pixels": "{value} px",
   "heat.teamPanel.trueSize": "naturlig størrelse",
-  "heat.teamPanel.weapons": "Våben, skud og træffere",
-  "heat.teamPanel.weaponsTitle": "Våben i luften med røg, sporlys, nedslag, træffere og nedskydninger. Sporlys udledt af en træffer er stiplet.",
   "heat.timeline.reverseKey": "Afspil baglæns ({key})",
   "heat.heatPanel.followExposure": "Følg visningen",
   "heat.heatPanel.followExposureHint": "Måler eksponeringen igen, hver gang kameraet falder til ro, så et område, du flyver ind i, bruger hele varmerampen i stedet for skalaen målt for hele kortet. Små ændringer ignoreres, og skalaen glider i stedet for at springe. Fjern markeringen for at låse skalaen og sammenligne steder på én skala; at trække i mætningspunktet låser den også.",

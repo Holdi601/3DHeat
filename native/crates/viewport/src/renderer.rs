@@ -2356,12 +2356,13 @@ impl Renderer {
             self.figures.draw(&mut pass, &figs, rel, false);
             self.tracks.draw(&mut pass, &self.figures, plain, false);
             self.tracks.draw_trails(&mut pass, &self.device, &self.ring.buf, *plain_at);
-            self.tracks.draw_events(&mut pass);
             self.figures.draw_tris(&mut pass, &figs, plain, false);
             self.figures.draw_trails(&mut pass, &figs, plain);
             self.draw_shells(&mut pass, p, occ);
             self.figures.draw(&mut pass, &figs, rel, true);
             self.tracks.draw(&mut pass, &self.figures, plain, true);
+            // The shots and bursts are see-through too: over the see-through level, or its shells hid them.
+            self.tracks.draw_events(&mut pass);
             self.figures.draw_tris(&mut pass, &figs, plain, true);
         }
         self.draw_shells(&mut pass, p, occ);

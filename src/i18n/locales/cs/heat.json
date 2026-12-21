@@ -736,8 +736,6 @@
   "heat.teamPanel.figurePixelsHint": "Zblízka ve skutečné velikosti; dál figury rostou, aby zůstaly tolik pixelů dlouhé. 0: vždy skutečná velikost.",
   "heat.teamPanel.pixels": "{value} px",
   "heat.teamPanel.trueSize": "skutečná velikost",
-  "heat.teamPanel.weapons": "Zbraně, výstřely a zásahy",
-  "heat.teamPanel.weaponsTitle": "Zbraně v letu s kouřem, svítící střely, dopady, zásahy a sestřely. Svítící střely odvozené ze zásahu jsou čárkované.",
   "heat.timeline.reverseKey": "Přehrát pozpátku ({key})",
   "heat.heatPanel.followExposure": "Sledovat pohled",
   "heat.heatPanel.followExposureHint": "Znovu změří expozici pokaždé, když se kamera zastaví, takže oblast, do které vletíte, využije celou škálu tepla místo škály změřené pro celou mapu. Drobné změny se ignorují a škála se mění plynule bez skoků. Zrušte zaškrtnutí, chcete-li škálu zamknout a porovnávat místa na jedné škále; zamkne ji i tažení bodu nasycení.",

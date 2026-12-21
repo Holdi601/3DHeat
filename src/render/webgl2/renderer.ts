@@ -2467,7 +2467,10 @@ export class Webgl2Renderer implements Renderer {
     if (params.figureBatches && params.figureBatches.length && this.figures) {
       this.figures.draw(params.figureBatches, params.viewProjRel, this.relCamera, null, 2);
     }
-    if (params.gpuTracks && this.tracks && this.figures) this.tracks.drawSeeThrough(this.figures);
+    if (params.gpuTracks && this.tracks && this.figures) {
+      this.tracks.drawSeeThrough(this.figures);
+      this.tracks.drawEvents(params.gpuTracks, params.viewProj, params.cameraPos);
+    }
     if (params.sceneTris && params.sceneTriVertCount > 0) this.drawSceneTris(params, params.sceneTris, params.sceneTriVertCount, 2);
     if (!under) {
       if (params.groundTris && params.groundTriCount) this.drawTopTris(params, params.groundTris, params.groundTriCount, true);

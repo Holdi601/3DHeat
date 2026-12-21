@@ -736,8 +736,6 @@
   "heat.teamPanel.figurePixelsHint": "Zblízka v skutočnej veľkosti; ďalej figúry rastú, aby zostali toľko pixelov dlhé. 0: vždy skutočná veľkosť.",
   "heat.teamPanel.pixels": "{value} px",
   "heat.teamPanel.trueSize": "skutočná veľkosť",
-  "heat.teamPanel.weapons": "Zbrane, výstrely a zásahy",
-  "heat.teamPanel.weaponsTitle": "Zbrane v lete s dymom, svietiace strely, dopady, zásahy a zostrelenia. Svietiace strely odvodené zo zásahu sú čiarkované.",
   "heat.timeline.reverseKey": "Prehrať dozadu ({key})",
   "heat.heatPanel.followExposure": "Sledovať pohľad",
   "heat.heatPanel.followExposureHint": "Znova zmeria expozíciu zakaždým, keď sa kamera zastaví, takže oblasť, do ktorej vletíte, využije celú škálu tepla namiesto škály zmeranej pre celú mapu. Drobné zmeny sa ignorujú a škála sa mení plynulo bez skokov. Zrušte začiarknutie, ak chcete škálu uzamknúť a porovnávať miesta na jednej škále; uzamkne ju aj ťahanie bodu nasýtenia.",

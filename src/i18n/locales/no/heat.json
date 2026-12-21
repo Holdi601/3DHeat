@@ -736,8 +736,6 @@
   "heat.teamPanel.figurePixelsHint": "Ekte størrelse på nært hold; lenger unna vokser figurene for å holde seg så mange piksler lange. 0: alltid ekte størrelse.",
   "heat.teamPanel.pixels": "{value} px",
   "heat.teamPanel.trueSize": "ekte størrelse",
-  "heat.teamPanel.weapons": "Våpen, skudd og treff",
-  "heat.teamPanel.weaponsTitle": "Våpen i lufta med røyk, sporlys, nedslag, treff og nedskytinger. Sporlys utledet fra et treff er stiplet.",
   "heat.timeline.reverseKey": "Spill baklengs ({key})",
   "heat.heatPanel.followExposure": "Følg visningen",
   "heat.heatPanel.followExposureHint": "Måler eksponeringen på nytt hver gang kameraet blir stående i ro, slik at et område du flyr inn i, bruker hele varmerampen i stedet for skalaen målt for hele kartet. Små endringer ignoreres, og skalaen glir i stedet for å hoppe. Fjern avkryssingen for å låse skalaen og sammenligne steder på én skala; å dra i metningspunktet låser den også.",

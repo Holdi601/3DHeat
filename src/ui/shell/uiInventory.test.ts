@@ -18,11 +18,15 @@ import { buildUiInventory, INVENTORY_FILE, lostFrom, mergeInventory, type UiInve
 
 /** What left on purpose, as the failure names it, and where it went. */
 const ROUND_BAR = 'The rounds are over the time bar and beside play now (ui/match/Rounds.tsx).';
+const EFFECTS = 'Shots and explosions have their own switch now: this match, all, off (ui/replay/EffectScope.tsx).';
 const LEFT: Record<string, string> = {
   'control||match.rounds.cellTitle': ROUND_BAR,
   'control||match.rounds.next': ROUND_BAR,
   'control||match.rounds.prev': ROUND_BAR,
   'part|RoundPicker': ROUND_BAR,
+  'control||heat.teamPanel.weapons': EFFECTS,
+  'control|heat.teamPanel.title|heat.teamPanel.weapons': EFFECTS,
+  'control||heat.teamPanel.weaponsTitle': EFFECTS,
   'control||vhits.field.angleTitle': 'Still the tooltip of the range slider (HitMassPanel.tsx), its key put together in the code.',
   'control||vhits.field.descentTitle': 'Still the tooltip of the range slider (HitMassPanel.tsx), its key put together in the code.',
   'control||vhits.field.speedTitle': 'Still the tooltip of the range slider (HitMassPanel.tsx), its key put together in the code.',

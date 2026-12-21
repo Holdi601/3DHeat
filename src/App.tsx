@@ -132,6 +132,7 @@ import { ContentWatchHost } from './extractors/ContentNotices';
 import { installViewKeys } from './ui/viewShortcuts';
 import { ProjectionBadge } from './ui/ProjectionBadge';
 import { ViewHint } from './ui/ViewHint';
+import { EffectScopeNote } from './ui/replay/EffectScope';
 import { SessionLayer } from './ui/session/SessionLayer';
 import { useVideoStore } from './session/video';
 import { installShellKeys, setShellEngine } from './ui/shell/keys';
@@ -718,6 +719,7 @@ export function App() {
               <ManeuverLabels />
               <HeatLabels />
               <ReplayOverlay />
+              <EffectScopeNote />
               <CasterCinema />
               <ReplayExtras />
               <HitMarkTip />
