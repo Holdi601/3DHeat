@@ -35,7 +35,7 @@ export interface VehicleState {
   showArrows: boolean;
   /** The hit clicked: its card is open and it is ringed. */
   selected: VehicleHit | null;
-  /** The armour plates in place of the surface, each coloured by its hits, where a local model pack has them. */
+  /** The armour plates in place of the surface and its heat, each in one colour by its hits, where a local model pack has them. */
   plates: boolean;
   /** Move the hits to where they lie best on the figure (`vehicle/fit.ts`). */
   fit: boolean;
@@ -76,7 +76,7 @@ export const useVehicleStore = create<VehicleState>((set, get) => ({
   heatBy: 'hits',
   showArrows: false,
   selected: null,
-  plates: true,
+  plates: false,
   fit: true,
   radius: 0,
   exposure: 0,

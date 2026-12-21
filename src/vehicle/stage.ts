@@ -80,11 +80,13 @@ export class VehicleStage {
     // Until it is known how far the hits are moved, the vehicle stands without them.
     const offset = tpl && s.fit && view.fits ? offsetSoon(tpl, view.placed) : NO_OFFSET;
     this.offset = offset ?? NO_OFFSET;
-    // The plates, when asked for and the pack has them: which plate each hit struck (once per hit list), what struck each.
+    // The plates, where the pack has them: which plate each hit struck (once per hit list), what struck each, and where
+    // a hit on a turned turret lies on the turret at rest. The heat needs that too; the plates themselves are drawn when asked for.
     let plates: { list: Plate[]; counts: PlateCount[]; picked: number } | null = null;
-    const list = s.plates ? platesOf(view.figure) : null;
+    const list = platesOf(view.figure);
+    const plated = !!list && list.length > 0;
     shownPlates = null;
-    if (list && list.length) {
+    if (list && plated) {
       const unit = packUnitOf(view.figure)!;
       const names = namesOf(unit.game);
       // Where the turrets pointed: worked out over some frames, and again once its columns are here (null meanwhile).
@@ -98,14 +100,16 @@ export class VehicleStage {
         this.plateCounts = plateCounts(view.hits, list, this.plateAtHit);
         this.plateKey = key;
       }
-      const hover = usePlateHover.getState().plate;
-      plates = { list, counts: this.plateCounts, picked: hover < list.length ? hover : -1 };
-      shownPlates = { list, counts: this.plateCounts };
+      if (s.plates) {
+        const hover = usePlateHover.getState().plate;
+        plates = { list, counts: this.plateCounts, picked: hover < list.length ? hover : -1 };
+        shownPlates = { list, counts: this.plateCounts };
+      }
     }
     const built = this.scene.build({
       plates,
       figure: view.figure ?? '',
-      hits: offset ? shiftHits(plates ? hitsAtRest(view.hits, this.atRest) : view.hits, offset) : NO_HITS,
+      hits: offset ? shiftHits(plated ? hitsAtRest(view.hits, this.atRest) : view.hits, offset) : NO_HITS,
       look: { radius: s.radius, exposure: s.exposure, showPoints: s.showPoints, showHeat: s.showHeat, showArrows: s.showArrows, colourBy: s.colourBy, heatBy: s.heatBy },
       lut: this.lut,
       lutKey: this.lutKey,

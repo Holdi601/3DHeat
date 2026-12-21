@@ -115,8 +115,13 @@ beforeEach(() => {
 });
 
 describe('frames of the Vehicles tab with hits on a turret', () => {
-  for (const [game, rows] of Object.entries(GAMES))
-    it(`makes nothing again while nothing changes: ${game}`, () => {
+  it('shows the heat first, not plates of one colour each', () => {
+    expect(useVehicleStore.getInitialState().plates).toBe(false);
+  });
+
+  for (const [game, rows, shown] of Object.entries(GAMES).flatMap(([g, r]) => [[g, r, false], [g, r, true]] as const))
+    it(`makes nothing again while nothing changes: ${game}, ${shown ? 'plates' : 'heat'}`, () => {
+      useVehicleStore.getState().patch({ plates: shown });
       const stage = new VehicleStage();
       const d = dataset(rows);
       stage.build(d, RAMP);
@@ -127,6 +132,7 @@ describe('frames of the Vehicles tab with hits on a turret', () => {
       expect(forward).toBeGreaterThan(HITS * 0.9);
       for (let f = 0; f < 5; f++) expect(stage.build(d, RAMP)[1]).toBe(false);
       expect(stage.scene.result).toBe(first);
+      expect(first.heat.some((h) => h > 0)).toBe(!shown);
     });
 
   it("makes nothing again while nothing changes: World of Tanks, a point in its parts' boxes", () => {
@@ -204,7 +210,8 @@ describe('the heat worked out over several frames', () => {
       own.build(d, RAMP);
       expect(own.scene.result).toBe(before);
       for (let f = 0; f < 5000 && own.scene.result === before; f++) own.build(d, RAMP);
-      expect(own.scene.result!.auto).toBeGreaterThan(before!.auto);
+      const warm = (h: Float32Array) => h.reduce((n, v) => n + Number(v > 0), 0);
+      expect(warm(own.scene.result!.heat)).toBeGreaterThan(warm(before!.heat));
     } finally {
       useVehicleStore.getState().patch({ radius: 0 });
       sliceBudget.ms = Infinity;
