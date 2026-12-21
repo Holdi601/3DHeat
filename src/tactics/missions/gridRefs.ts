@@ -126,8 +126,8 @@ export function gridPlaceIn(sentence: string, m: MissionState, side: string | nu
     const unit = 10 ** (5 - half);
     const e = Number(digits.slice(0, half)) * unit + unit / 2;
     const n = Number(digits.slice(half)) * unit + unit / 2;
-    // Arma 3's board: x east, z south (`arma.ts`); Reforger's: x east, z north.
-    return { at: { x: e, y: 0, z: m.format === 'reforger-layer' ? n : -n }, by: g[0] };
+    // The board of both: x east, z south.
+    return { at: { x: e, y: 0, z: -n }, by: g[0] };
   }
   return null;
 }

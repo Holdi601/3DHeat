@@ -42,9 +42,9 @@ describe('map references in a briefing', () => {
     expect(gridPlaceIn('Enemy at N10 00.000 W080 00.000', m, 'blue')).toBeNull();
   });
 
-  it('reads Arma grid references, Arma 3 with its north the board\'s -z, Reforger\'s +z', () => {
+  it('reads Arma grid references, Arma 3 with its north the board\'s -z, and so Reforger\'s', () => {
     expect(gridPlaceIn('Enemy armour at grid 045 123', mission('arma-sqm', 'Altis'), 'west')!.at).toEqual({ x: 4550, y: 0, z: -12350 });
-    expect(gridPlaceIn('Enemy armour at grid 045123', mission('reforger-layer', 'Everon'), 'us')!.at).toEqual({ x: 4550, y: 0, z: 12350 });
+    expect(gridPlaceIn('Enemy armour at grid 045123', mission('reforger-layer', 'Everon'), 'us')!.at).toEqual({ x: 4550, y: 0, z: -12350 });
     expect(gridPlaceIn('Infantry in GR 0412', mission('arma-sqm', 'Altis'), 'west')!.at).toEqual({ x: 4500, y: 0, z: -12500 });
     expect(gridPlaceIn('grid 04512', mission('arma-sqm', 'Altis'), 'west')).toBeNull();
     // Not read where the game's map squares are the map's own.

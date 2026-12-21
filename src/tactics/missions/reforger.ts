@@ -22,9 +22,9 @@
  * else the one its prefab's path says (`BLUFOR`, `USSR`, `FIA`), else the
  * catalogue's for a vehicle; US is BLUFOR, USSR OPFOR, FIA Independent.
  *
- * A child entity's `coords` and angles are its parent's frame; positions
- * here are the world's: x east, y up, z north, metres - the frame the
- * Reforger levels and Reforger recordings lie in on the board. A heading is
+ * A child entity's `coords` and angles are its parent's frame; an
+ * entity's `world` here is the game's: x east, y up, z north, metres. The
+ * board has north as -z, as for every game (`rfToBoard`). A heading is
  * `angleY` (or the middle of `angles`), degrees clockwise from north.
  */
 
@@ -96,12 +96,12 @@ export function rfEntities(root: EnfNode): RfEntity[] {
   return out;
 }
 
-/** The board's position and box yaw of a world place (north is +z, as the Reforger levels lie). */
-export const rfToBoard = (p: Vec3): Vec3 => ({ x: p.x, y: p.y, z: p.z });
-export const rfYaw = (headingDeg: number) => ((180 - headingDeg) * Math.PI) / 180;
+/** The board's position and box yaw of a world place (north is -z there), and a board place back in the game's world: the same turn. */
+export const rfToBoard = (p: Vec3): Vec3 => ({ x: p.x, y: p.y, z: 0 - p.z });
+export const rfYaw = (headingDeg: number) => (headingDeg * Math.PI) / 180;
 /** A board yaw back to a heading, degrees clockwise from north, in [0, 360). */
 export function rfHeading(yaw: number): number {
-  const h = 180 - (yaw * 180) / Math.PI;
+  const h = (yaw * 180) / Math.PI;
   return ((h % 360) + 360) % 360;
 }
 

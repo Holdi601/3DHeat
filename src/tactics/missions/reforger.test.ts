@@ -4,7 +4,9 @@ import { readReforgerLayer, reforgerLayer } from './reforger';
 import { newReforgerText, patchReforgerText, writeReforgerLayer } from './reforgerWrite';
 import { missionToPlan } from './index';
 import { planToMission } from './fromPlan';
-import { routeOf } from '../plan';
+import { readPlan, routeOf } from '../plan';
+import { planGame } from '../../data/frames';
+import { turnedPlan } from '../../data/keptPlaces';
 
 /** A small layer as the Workbench saves one; every name, number and resource id made up. */
 const LAYER = `SubScene {
@@ -134,20 +136,20 @@ describe('Arma Reforger layers', () => {
       ['SlotAI1', 'indep', 'infantry'],
     ]);
     const alpha = m.groups[0];
-    // North is +z; facing east is a quarter turn.
-    expect(alpha.units[0].at).toEqual({ x: 1000, y: 20, z: 2000 });
+    // North is the board's -z; facing east is a quarter turn.
+    expect(alpha.units[0].at).toEqual({ x: 1000, y: 20, z: -2000 });
     expect(alpha.units[0].yaw).toBeCloseTo(Math.PI / 2);
     expect(alpha.route.map((w) => w.kind ?? '')).toEqual(['', 'Move', 'SearchAndDestroy', 'Cycle']);
     expect(alpha.route[2].tasks?.[0].kind).toBe('sweep');
     expect(alpha.route[3].tasks?.[0]).toMatchObject({ kind: 'patrol', pattern: 'loop' });
     expect(alpha.route[3].tasks?.[0].points).toHaveLength(3);
     // A child entity in its parent's frame: 10 m to the parent's right, the parent facing east, is 10 m south.
-    expect(m.groups[2].units[0].at).toEqual({ x: 3000, y: 30, z: 3990 });
+    expect(m.groups[2].units[0].at).toEqual({ x: 3000, y: 30, z: -3990 });
     expect(m.groups[3].route.map((w) => w.at)).toEqual([
-      { x: 500, y: 10, z: 500 },
-      { x: 600, y: 10, z: 700 },
+      { x: 500, y: 10, z: -500 },
+      { x: 600, y: 10, z: -700 },
     ]);
-    expect(m.places).toEqual([{ name: 'Spawn_East', kind: 'marker', at: { x: 3100, y: 30, z: 4100 }, side: 'opfor', vis: ['opfor'] }]);
+    expect(m.places).toEqual([{ name: 'Spawn_East', kind: 'marker', at: { x: 3100, y: 30, z: -4100 }, side: 'opfor', vis: ['opfor'] }]);
   });
 
   it('writes the layer back unchanged when the board is unchanged, CRLF too', () => {
@@ -156,12 +158,24 @@ describe('Arma Reforger layers', () => {
     expect(patchReforgerText(crlf, planToMission(planOf(crlf))).text).toBe(crlf);
   });
 
+  it('a plan kept from before the frame mark, its north +z, is turned as it is opened and writes the same layer', () => {
+    const now = planOf();
+    expect(now.game).toBe('arma');
+    const { frame: _frame, ...old } = turnedPlan(now);
+    const back = readPlan(JSON.stringify(old));
+    expect(back.figures.map((g) => [g.keys[0].x, g.keys[0].z])).toEqual(now.figures.map((g) => [g.keys[0].x, g.keys[0].z]));
+    expect(patchReforgerText(LAYER, planToMission(back)).text).toBe(LAYER);
+    // Marked: as it is. On the level alone too; an Arma 3 plan never.
+    expect(readPlan(JSON.stringify(now)).figures[0].keys[0].z).toBe(-2000);
+    expect([planGame({ game: 'arma', level: 'Eden' }), planGame({ game: 'arma', level: 'Altis' }), planGame({ game: 'arma', level: 'Eden', mission: { format: 'arma-sqm', map: 'eden' } })]).toEqual(['reforger', null, null]);
+  });
+
   it('moves and turns units and waypoints, child entities in their parent frame', () => {
     const plan = planOf();
     const alpha = plan.figures.find((f) => f.label === 'Alpha')!;
     routeOf(plan, alpha.id, 0)!.points[2].x = 1250;
     const guard = plan.figures.find((f) => f.label === 'Guard')!;
-    guard.keys[0] = { ...guard.keys[0], x: 3005, z: 3980, yaw: 0 };
+    guard.keys[0] = { ...guard.keys[0], x: 3005, z: -3980, yaw: Math.PI };
     const uaz = plan.figures.find((f) => f.label === 'UAZ469_FIA')!;
     uaz.keys[0] = { ...uaz.keys[0], yaw: Math.PI / 2 };
     const r = patchReforgerText(LAYER, planToMission(plan));
@@ -173,8 +187,8 @@ describe('Arma Reforger layers', () => {
     const m = readReforgerLayer(r.text, 'x.layer');
     expect(m.groups[0].route[2].at.x).toBe(1250);
     expect(m.groups[2].units[0].at.x).toBeCloseTo(3005, 3);
-    expect(m.groups[2].units[0].at.z).toBeCloseTo(3980, 3);
-    expect(m.groups[2].units[0].yaw).toBeCloseTo(0);
+    expect(m.groups[2].units[0].at.z).toBeCloseTo(-3980, 3);
+    expect(m.groups[2].units[0].yaw).toBeCloseTo(Math.PI);
     expect(m.groups[1].units[0].yaw).toBeCloseTo(Math.PI / 2);
   });
 
@@ -184,7 +198,7 @@ describe('Arma Reforger layers', () => {
     const route = routeOf(plan, alpha.id, 0)!;
     // The Search and Destroy waypoint taken out, one added at the end.
     route.points.splice(2, 1);
-    route.points.push({ x: 1400, y: 20, z: 2400 });
+    route.points.push({ x: 1400, y: 20, z: -2400 });
     plan.tasks = plan.tasks.filter((t) => t.kind !== 'sweep');
     for (const t of plan.tasks) if (t.on && t.on.from === 3) t.on = { ...t.on, from: 2 };
     plan.figures = plan.figures.filter((f) => f.label !== 'UAZ469_FIA');
@@ -199,7 +213,7 @@ describe('Arma Reforger layers', () => {
     const m = readReforgerLayer(r.text, 'x.layer');
     expect(m.groups.map((g) => g.name)).toEqual(['Alpha', 'Guard', 'SlotAI1', 'New_squad']);
     expect(m.groups[0].route.map((w) => w.kind ?? '')).toEqual(['', 'Move', 'Cycle', 'Move']);
-    expect(m.groups[0].route[3].at).toEqual({ x: 1400, y: 20, z: 2400 });
+    expect(m.groups[0].route[3].at).toEqual({ x: 1400, y: 20, z: -2400 });
     expect(m.groups[3].side).toBe('opfor');
     expect(m.groups[3].route[1].at).toEqual({ x: 300, y: 5, z: 100 });
     // The Scenario Framework's own logic stays.
@@ -262,7 +276,7 @@ SCR_CharacterTriggerEntity Gate : "{AAAA000000000023}Prefabs/Systems/ScenarioFra
 
   it('moves and resizes each where the entity keeps its radius, height kept', () => {
     const p = planOf(ZONES);
-    zone(p, 'Hill').centre = { x: 1550, y: 0, z: 2450 };
+    zone(p, 'Hill').centre = { x: 1550, y: 0, z: -2450 };
     zone(p, 'Hill').radius = 90;
     zone(p, 'Village').radius = 250;
     zone(p, 'Gate').radius = 25;
@@ -273,18 +287,18 @@ SCR_CharacterTriggerEntity Gate : "{AAAA000000000023}Prefabs/Systems/ScenarioFra
     expect(r.text).toContain(' coords 800 15 900\n SphereRadius 25\n');
     const again = planOf(r.text);
     expect([zone(again, 'Hill').radius, zone(again, 'Village').radius, zone(again, 'Gate').radius]).toEqual([90, 250, 25]);
-    expect(zone(again, 'Hill').centre).toMatchObject({ x: 1550, z: 2450 });
+    expect(zone(again, 'Hill').centre).toMatchObject({ x: 1550, z: -2450 });
     expect(patchReforgerText(r.text, planToMission(again)).text).toBe(r.text);
   });
 
   it('writes a new zone as a trigger entity of its radius, read back as a zone', () => {
     const p = planOf(ZONES);
-    p.areas.push({ id: 'a9', step: 0, team: p.teams[0].id, centre: { x: 4000, y: 12, z: 4100 }, radius: 75, label: 'Rally' });
+    p.areas.push({ id: 'a9', step: 0, team: p.teams[0].id, centre: { x: 4000, y: 12, z: -4100 }, radius: 75, label: 'Rally' });
     const r = patchReforgerText(ZONES, planToMission(p));
     expect(r.summary.added).toEqual(['Rally']);
     expect(r.text.endsWith('SCR_CharacterTriggerEntity Rally : "{47D49EA6A216CFD5}Prefabs/Systems/ScenarioFramework/Triggers/TriggerCharacterSlow.et" {\n coords 4000 12 4100\n SphereRadius 75\n}\n')).toBe(true);
     const again = planOf(r.text);
-    expect(zone(again, 'Rally')).toMatchObject({ radius: 75, centre: { x: 4000, z: 4100 } });
+    expect(zone(again, 'Rally')).toMatchObject({ radius: 75, centre: { x: 4000, z: -4100 } });
     expect(patchReforgerText(r.text, planToMission(again)).text).toBe(r.text);
     // A new layer carries the zone too.
     expect(newReforgerText('Arland', planToMission(p)).text).toContain('SCR_CharacterTriggerEntity Rally');

@@ -22,7 +22,7 @@ import { bankFor, blendAngle, climbAt, ease, flies, turnAmount, turnPath, turnRa
 import { withAims } from './aimLock';
 import { throwFlight } from './fire';
 import { CATALOG } from '../figures/catalog';
-import { FRAME_MARK, needsTurn } from '../data/frames';
+import { FRAME_MARK, planGame } from '../data/frames';
 import { turnedPlan } from '../data/keptPlaces';
 import { readFog, readVis, type PlanFog } from './fog';
 import { readDebrief, type PlanDebrief } from './debriefModel';
@@ -795,5 +795,5 @@ export function readPlan(text: string): Plan {
     }
   }
   // Drawn on a level that was in mirror image then: put where it was meant.
-  return needsTurn(out.game, p.frame) ? turnedPlan(out) : { ...out, frame: FRAME_MARK };
+  return p.frame !== FRAME_MARK && planGame(out) ? turnedPlan(out) : { ...out, frame: FRAME_MARK };
 }

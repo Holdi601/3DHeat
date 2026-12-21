@@ -157,6 +157,34 @@ describe('a table and its level, old and new', () => {
   });
 });
 
+describe('Arma Reforger', () => {
+  // Its worlds in the engine's axes: x east, y up, z north, which is the mirror image of the viewer's.
+  const file = (right: boolean) => {
+    const says = { game: 'arma-reforger', world: 'Eden', format: 3, ...(right ? { frame: FRAME_MARK } : {}) };
+    const b = level(right, says, 'structure:sign');
+    // It says so in the file's own `asset.extras`.
+    const view = new DataView(b);
+    const n = view.getUint32(12, true);
+    const text = new TextDecoder().decode(new Uint8Array(b, 20, n));
+    const said = `"extras":{"heat3d":${JSON.stringify(says)}}`;
+    expect(text).toContain(said);
+    new Uint8Array(b, 20, n).set(new TextEncoder().encode(text.replace(said, `"extras":${JSON.stringify(says)}`).padEnd(n)));
+    return b;
+  };
+
+  it('an old level and a new one are the same, faces outwards', () => {
+    const [a, b] = [parseGlb(file(false)), parseGlb(file(true))];
+    expect([a.game, b.game]).toEqual(['reforger', 'reforger']);
+    expect(round(a.vertices)).toEqual(round(b.vertices));
+    expect([...a.indices]).toEqual([...b.indices]);
+  });
+
+  it('is known by every name its files use; Arma 3 is another game', () => {
+    expect(['arma-reforger', 'Arma Reforger', 'arma-reforger:Eden', 'reforger'].map((n) => needsTurn(n, undefined))).toEqual([true, true, true, true]);
+    expect(['arma3', 'Arma 3', 'arma'].map((n) => needsTurn(n, undefined))).toEqual([false, false, false]);
+  });
+});
+
 describe('what goes with a level', () => {
   const row = (z: number, heading: number) => ({ type: 'objective', position: [1, 0, z], heading });
   const layouts = (right: boolean) => ({

@@ -26,7 +26,7 @@
  */
 
 import { enfBlockText, enfChild, enfEol, enfHead, enfIndent, enfIndentUnit, enfItems, enfLine, enfNumber, enfQuote, enfValue, parseEnfusion, type EnfNode, type EnfOut } from './enfusionText';
-import { RF_COMBAT_IN, RF_SETTINGS, RF_SETTINGS_GUID, RF_TRIGGER, componentOf, rfZone, prefabPath, rfCombatSetting, rfEntities, rfHeading, rfWorld, slotWaypoints, turnOffset, waypointType, type RfEntity } from './reforger';
+import { RF_COMBAT_IN, RF_SETTINGS, RF_SETTINGS_GUID, RF_TRIGGER, componentOf, rfZone, prefabPath, rfCombatSetting, rfEntities, rfHeading, rfToBoard, rfWorld, slotWaypoints, turnOffset, waypointType, type RfEntity } from './reforger';
 import { applyEdits, takeSpan, type TextEdit } from './luaWrite';
 import { alignRoute, type ExportWarning, type MissionExportSummary } from './dcsWrite';
 import type { MissionGroup, MissionState, MissionTask, MissionWaypoint, UnitCategory } from './index';
@@ -488,8 +488,24 @@ function writeZones(p: RfPatch, m: MissionState, all: RfEntity[], summary: Missi
   return out;
 }
 
-/** The layer's text with the plan's changes made (`MissionState` from `planToMission`). */
-export function patchReforgerText(text: string, m: MissionState): { text: string; summary: MissionExportSummary } {
+/** The board's places in the game's world (north +z), as the layer keeps them. */
+function inGame(m: MissionState): MissionState {
+  const tasks = (ts: MissionTask[]) => ts.map((t) => (t.points ? { ...t, points: t.points.map(rfToBoard) } : t));
+  return {
+    ...m,
+    groups: m.groups.map((g) => ({
+      ...g,
+      units: g.units.map((u) => ({ ...u, at: rfToBoard(u.at) })),
+      route: g.route.map((w) => ({ ...w, at: rfToBoard(w.at), ...(w.tasks ? { tasks: tasks(w.tasks) } : {}) })),
+      ...(g.task ? { task: tasks([g.task])[0] } : {}),
+    })),
+    places: m.places.map((p) => ({ ...p, at: rfToBoard(p.at) })),
+  };
+}
+
+/** The layer's text with the plan's changes made (`MissionState` from `planToMission`, board places). */
+export function patchReforgerText(text: string, board: MissionState): { text: string; summary: MissionExportSummary } {
+  const m = inGame(board);
   const root = parseEnfusion(text);
   const all = rfEntities(root);
   const p = new RfPatch(text);

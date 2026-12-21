@@ -32,7 +32,7 @@ import { setMyLacks, useLacks } from './lacks';
 import { carNeedsOf, dataUnitNames, knownUnits, modelNeedsOf, neededByNames, packListingOf, unitsBytes } from './neededModels';
 import { registerSharedDoc } from './shared';
 import { holdOf, useFrameHold } from './frameHold';
-import { mirroredGame, type MirroredGame } from '../data/frames';
+import { mirroredGame, planGame, type MirroredGame } from '../data/frames';
 import { sceneGame } from '../state/sceneFrame';
 import { usePlanStore } from '../state/planStore';
 import { hasContent } from '../tactics/autosave';
@@ -445,7 +445,7 @@ export function shownGame(): MirroredGame | null {
   const { laps } = useRaceStore.getState();
   if (dataset || level || laps.length) return mirroredGame(dataset?.axes?.game) ?? mirroredGame(laps[0]?.game) ?? sceneGame();
   const { plan } = usePlanStore.getState();
-  return hasContent(plan) ? mirroredGame(plan.game) : null;
+  return hasContent(plan) ? planGame(plan) : null;
 }
 
 /** Whether the session is held back from this viewer now (`frameHold.ts`): called as the members, the room or the scene change. */

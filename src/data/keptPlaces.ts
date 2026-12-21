@@ -19,7 +19,7 @@ import type { Plan, PlanFigure, PlanKey, TrackChannel, Vec3 } from '../tactics/p
 import type { Bookmark } from '../ui/replay/bookmarks';
 import type { Sign } from '../volumes/signs/sign';
 import { volumeBounds, type Volume, type VolumeShape } from '../volumes/volume';
-import { FRAME_MARK, needsTurn, turned } from './frames';
+import { FRAME_MARK, planGame, turned } from './frames';
 
 const neg = (v: number) => 0 - v;
 const at = <P extends { z: number }>(p: P): P => ({ ...p, z: neg(p.z) });
@@ -198,7 +198,7 @@ type Doc = { meta: Record<string, unknown>; colls: Record<string, Record<string,
 export function turnedDocs(docs: Record<string, Doc>, mirrored: boolean): Record<string, Doc> {
   const out = { ...docs };
   const board = docs.tactics;
-  if (board && needsTurn(board.meta.game, board.meta.frame)) {
+  if (board && board.meta.frame !== FRAME_MARK && planGame(board.meta)) {
     const plan = turnedPlan({ figures: [], arrows: [], areas: [], notes: [], drawings: [], tasks: [], ...board.meta, ...board.colls } as unknown as Plan) as unknown as Record<string, unknown>;
     out.tactics = {
       meta: { ...board.meta, frame: FRAME_MARK },

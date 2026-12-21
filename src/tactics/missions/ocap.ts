@@ -6,9 +6,8 @@
  * vehicle where it first stood, on the side of its first crew, and the
  * markers with a text as places.
  *
- * Board coordinates are the heat view's for the same recording: Arma 3's
- * north is -z (as for mission.sqm), Reforger's the engine's +z, the frame of
- * the Reforger levels.
+ * Board coordinates are the heat view's for the same recording: north is -z,
+ * for Arma 3 (as for mission.sqm) and Reforger alike.
  */
 
 import { ownSideFog } from './fogRules';
@@ -36,13 +35,9 @@ const CLASS: Record<string, { category: UnitCategory; figure?: string }> = {
 export function readOcapMission(text: string, name: string): MissionState {
   const { doc, reforger } = readOcapDocument(text);
   const delay = doc.captureDelay! > 0 ? doc.captureDelay! : 1;
-  // Board world: east, height, then north as -z (Arma 3) or +z (Reforger).
-  const at = (p: { x: number; y: number; z: number }) => ({
-    x: p.x,
-    y: p.z,
-    z: reforger ? p.y : -p.y,
-  });
-  const yawOf = (dir: number) => ((reforger ? 180 - dir : dir) * Math.PI) / 180;
+  // Board world: east, height, then north as -z.
+  const at = (p: { x: number; y: number; z: number }) => ({ x: p.x, y: p.z, z: -p.y });
+  const yawOf = (dir: number) => (dir * Math.PI) / 180;
   const ents = (doc.entities ?? []).filter((e): e is RawEntity => !!e && typeof e === 'object' && typeof e.id === 'number');
   const byId = new Map(ents.map((e) => [e.id!, e]));
   const groups = new Map<string, MissionGroup & { leader: RawEntity }>();

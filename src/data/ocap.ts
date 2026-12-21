@@ -83,13 +83,13 @@
  * `extensionBuild` "reforger", the world as its world file
  * (`worlds/MP/CTI_Campaign_Eden.ent`), no markers or shots, and positions as
  * the engine has them: [x east, y up, z north]. Read as such, the table's X,
- * Y, Z are east, north and height as for Arma 3, and the hints keep the
- * engine's frame (north is +z, as in the Reforger levels the Reforger
- * extractor writes); the facing is the column Yaw. 3DHeat's own Reforger
+ * Y, Z are east, north and height as for Arma 3, and the hints read them
+ * alike: north the world's -z, as in the levels. 3DHeat's own Reforger
  * recorder (exporters/watcher/mods/reforger, `.jsonl`: a header line, then
  * entity, frame and event lines) is read the same way, with its faction keys.
  */
 
+import { FRAME_MARK } from './frames';
 import { GrowableF64 } from './growable';
 import { armaWorldOf, isReforgerWorldName } from './armaWorlds';
 import { arma3RealVehicle, arma3SoldierUnit, reforgerFactionOfSide, reforgerUnitId, sideOfFaction, winnerOfText } from './armaUnits';
@@ -547,7 +547,6 @@ export function parseOcap(text: string, name = 'recording'): OcapTable {
   const TZ = new GrowableF64();
   const MULT = new GrowableF64();
   const WON = new GrowableF64();
-  const YAW = reforger ? new GrowableF64() : null;
   const TYAW = new GrowableF64();
   const GPITCH = new GrowableF64();
   const S = { Object: [] as string[], Side: [] as string[], Vehicle: [] as string[], Type: [] as string[], Riding: [] as string[], Group: [] as string[], Role: [] as string[], Event: [] as string[], Killer: [] as string[], Victim: [] as string[], Weapon: [] as string[], Text: [] as string[], Color: [] as string[], Shape: [] as string[], GameDate: [] as string[], UTC: [] as string[], Faction: [] as string[], Unit: [] as string[], Figure: [] as string[], Detail: [] as string[] };
@@ -665,7 +664,6 @@ export function parseOcap(text: string, name = 'recording'): OcapTable {
     S.Unit.push(unitWord(e));
     S.Figure.push(t.unit && !reforger && e.type === 'unit' ? soldierWord(side, s.role, str(e.role)) : '');
     WON.push(winner && FIGHTING.has(side) && e.type !== 'mission' && e.type !== 'marker' ? (side === winner ? 1 : 0) : NaN);
-    YAW?.push(180 - s.dir);
     // The turret toward the crew's shot of this frame: its bearing less the hull's heading, its rise over the distance.
     const aim = !t.unit && !ev ? aims.get(e.id!)?.get(f) : undefined;
     if (aim && Number.isFinite(aim[0]) && Number.isFinite(aim[1])) {
@@ -862,7 +860,7 @@ export function parseOcap(text: string, name = 'recording'): OcapTable {
   // The recording's own fields, but for what the table already holds row by row.
   const own: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(doc as Record<string, unknown>)) if (!['entities', 'events', 'Markers', 'times'].includes(k)) own[k] = v;
-  const columns = ['Time', 'Frame', 'X', 'Y', 'Z', 'Object', 'Side', 'Heading', 'Vehicle', 'Type', 'Alive', 'InVehicle', 'Riding', 'Crew', 'Group', 'Role', 'Player', 'Shots', 'Event', 'Killer', 'Victim', 'Weapon', 'Distance', 'Mission', 'World', 'Recording', 'TargetX', 'TargetY', 'TargetZ', 'Text', 'Color', 'Shape', 'GameDate', 'UTC', 'TimeMultiplier', 'Info', 'Game', 'Map', 'Faction', 'Unit', 'Figure', 'Won', 'Winner', 'EndReason', 'Date', 'Duration', 'Detail', 'TurretYaw', 'GunPitch', ...(YAW ? ['Yaw'] : []), ...(downed ? ['Downed'] : [])];
+  const columns = ['Time', 'Frame', 'X', 'Y', 'Z', 'Object', 'Side', 'Heading', 'Vehicle', 'Type', 'Alive', 'InVehicle', 'Riding', 'Crew', 'Group', 'Role', 'Player', 'Shots', 'Event', 'Killer', 'Victim', 'Weapon', 'Distance', 'Mission', 'World', 'Recording', 'TargetX', 'TargetY', 'TargetZ', 'Text', 'Color', 'Shape', 'GameDate', 'UTC', 'TimeMultiplier', 'Info', 'Game', 'Map', 'Faction', 'Unit', 'Figure', 'Won', 'Winner', 'EndReason', 'Date', 'Duration', 'Detail', 'TurretYaw', 'GunPitch', ...(downed ? ['Downed'] : [])];
   const data: (Float64Array | string[])[] = [
     TIME.finish(), FRAME.finish(), X.finish(), Y.finish(), Z.finish(), S.Object, S.Side, HEAD.finish(), S.Vehicle, S.Type,
     alive, INVEH.finish(), S.Riding, CREW.finish(), S.Group, S.Role, PLAYER.finish(), SHOTS.finish(),
@@ -870,7 +868,6 @@ export function parseOcap(text: string, name = 'recording'): OcapTable {
     TX.finish(), TY.finish(), TZ.finish(), S.Text, S.Color, S.Shape, S.GameDate, S.UTC, MULT.finish(), fill(JSON.stringify(own)),
     fill(game), fill(map), S.Faction, S.Unit, S.Figure, WON.finish(), fill(winner), fill(endText), fill(date), new Float64Array(n).fill(duration), S.Detail,
     TYAW.finish(), GPITCH.finish(),
-    ...(YAW ? [YAW.finish()] : []),
     ...(downed ? [downed] : []),
   ];
   return { columns, data, numeric: data.map((d) => d instanceof Float64Array), rows: n, title: mission, world, captureDelay: delay, reforger, game, map };
@@ -880,21 +877,21 @@ export function parseOcap(text: string, name = 'recording'): OcapTable {
 export const OCAP_ENTITY_M = 0.8;
 
 /**
- * How the viewer reads the table: Arma's map, height up, headings as compass
- * bearings. An Arma 3 recording's north is the world's -Z, so a heading of 0
- * looks north, as for ACMI. A Reforger recording keeps the engine's frame
- * (north +Z), the frame of the Reforger levels, and faces by Yaw (the bearing
- * turned into that frame); like those levels it shows mirrored unless the
- * view's world axis is inverted.
+ * How the viewer reads the table: Arma's map, height up, north the world's -Z,
+ * headings as compass bearings, so a heading of 0 looks north, as for ACMI.
+ * Of both games: the levels lie the same way round (`frames.ts`).
  */
-export function ocapHints(t?: Pick<OcapTable, 'reforger'>): {
+export function ocapHints(t?: Partial<Pick<OcapTable, 'game'>>): {
+  game?: string;
+  frame: string;
   axes: { up: 'z'; flipY: boolean };
   entity: { size: number };
   columns: Record<string, unknown>;
 } {
-  const reforger = !!t?.reforger;
   return {
-    axes: { up: 'z', flipY: !reforger },
+    ...(t?.game ? { game: t.game } : {}),
+    frame: FRAME_MARK,
+    axes: { up: 'z', flipY: true },
     // Metres, and a soldier's size: without it the view sizes a unit's box and look length by the map's extent, so on
     // Altis a figureless unit was a box some 60 m wide that walled the view in its side's colour.
     entity: { size: OCAP_ENTITY_M },
@@ -908,7 +905,7 @@ export function ocapHints(t?: Pick<OcapTable, 'reforger'>): {
       teamId: 'Side',
       sessionId: 'Recording',
       lookMode: 'yawPitch',
-      yaw: reforger ? 'Yaw' : 'Heading',
+      yaw: 'Heading',
       angleUnit: 'degrees',
       // Unit before Vehicle: the figures take the first name they know. Date, Duration and EndReason, the same on
       // every row of a recording, stay in the table for the mapping step and the mass analysis.

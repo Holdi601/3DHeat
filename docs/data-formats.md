@@ -185,7 +185,7 @@ A Parquet file can carry its own reading instructions in its footer's key/value 
 | `axes.up` | `"y"` or `"z"` | Up axis. |
 | `axes.flipX/Y/Z` | a boolean | Flips. |
 | `axes.scale` | a number > 0 | Unit scale. |
-| `frame` | `"right-handed"` | Says that with these axes the world is drawn the right way round, not in mirror image. It matters for the games whose files were once written mirrored (Rainbow Six Siege, Forza): one without it is [turned while it loads](axes-units-and-time.md#older-files-in-mirror-image). For any other game it changes nothing. |
+| `frame` | `"right-handed"` | Says that with these axes the world is drawn the right way round, not in mirror image. It matters for the games whose files were once written mirrored (Rainbow Six Siege, Forza, Arma Reforger): one without it is [turned while it loads](axes-units-and-time.md#older-files-in-mirror-image). For any other game it changes nothing. |
 | `entity.size` | a number > 0 | [Entity size](sessions-persons-groups.md#entity-size) (multiplied by the unit scale at load). The only way to set it. Read as a person's size (0.8 m): it also sets how many units make a metre, which sizes the figures. From 0.4 to 1.6 the file is taken to be in metres. |
 | `entity.metresPerUnit` | a number > 0 | How many metres one world unit is (divided by the unit scale at load). Sizes the figures and wins over `entity.size` for that; use it when one tracked thing is not a person (a ship). A `kind: "wows-replay"` table without it is read as 15 m a unit, a `kind: "wot-replay"` one as 1 m. |
 

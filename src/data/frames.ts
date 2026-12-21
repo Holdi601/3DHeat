@@ -22,9 +22,9 @@ import type { MappingHints } from './automap';
 export const FRAME_MARK = 'right-handed';
 
 /** The games whose files without the mark are in mirror image. */
-export type MirroredGame = 'r6' | 'forza';
+export type MirroredGame = 'r6' | 'forza' | 'reforger';
 
-const NAMES: Record<string, MirroredGame> = { r6: 'r6', r6siege: 'r6', rainbowsixsiege: 'r6', r6replay: 'r6', r6replayentities: 'r6' };
+const NAMES: Record<string, MirroredGame> = { r6: 'r6', r6siege: 'r6', rainbowsixsiege: 'r6', r6replay: 'r6', r6replayentities: 'r6', reforger: 'reforger', armareforger: 'reforger' };
 
 /** The mirrored game a file names (a table's `kind` or `game`, a level's or a catalogue's game, what the level library notes, `r6siege:<world>:<map>`), or null. */
 export function mirroredGame(name: unknown): MirroredGame | null {
@@ -32,6 +32,21 @@ export function mirroredGame(name: unknown): MirroredGame | null {
   const n = name.split(':')[0].toLowerCase().replace(/[^a-z0-9]/g, '');
   // Every Forza by its own name: `forza-horizon-6`, `forza-motorsport`.
   return NAMES[n] ?? (n.startsWith('forza') ? 'forza' : null);
+}
+
+/** Reforger's islands, as its levels are named. */
+const REFORGER_LEVEL = /^(?:Eden|Arland|Cain)(?![a-z])/;
+
+/**
+ * The mirrored game a mission plan is for, or null. The board has one Arma for both of its games: the mission it came
+ * from says which, else the level it was drawn on.
+ */
+export function planGame(p: { game?: unknown; level?: unknown; mission?: unknown }): MirroredGame | null {
+  const g = mirroredGame(p.game);
+  if (g || p.game !== 'arma') return g;
+  const m = p.mission as { format?: unknown; map?: unknown } | undefined;
+  if (m?.format === 'reforger-layer' || String(m?.map ?? '').startsWith('Arma Reforger')) return 'reforger';
+  return !m && REFORGER_LEVEL.test(String(p.level ?? '')) ? 'reforger' : null;
 }
 
 /** Whether something of this game and mark has to be turned. */

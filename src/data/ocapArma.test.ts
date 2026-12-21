@@ -249,7 +249,7 @@ describe('OCAP for Arma 3 and Arma Reforger', () => {
     expect(ev[obj.indexOf('marker Objective Oak #M1')]).toBe('marker');
   });
 
-  it('reads Reforger positions as east, north, height and keeps the engine frame for display', async () => {
+  it('reads Reforger positions as east, north, height, and draws them the right way round', async () => {
     const t = parseOcap(JSON.stringify(RF), 'rf');
     expect(t.reforger).toBe(true);
     expect(t.game).toBe('Arma Reforger');
@@ -266,10 +266,11 @@ describe('OCAP for Arma 3 and Arma Reforger', () => {
     expect(col<string[]>(t, 'Faction')[rows[0]]).toBe('US');
     expect(col<Float64Array>(t, 'Won')[rows[0]]).toBe(1);
 
-    // In the viewer: north is +z, as in the Reforger levels; a bearing of 90 looks east.
+    // In the viewer: north is -z, as in the Reforger levels once read; a bearing of 90 looks east.
     const file = new File([gzipSync(Buffer.from(JSON.stringify(RF)))], 'rf.json.gz');
     const hints = ocapHints(t) as MappingHints;
-    expect(hints.axes!.flipY).toBe(false);
+    expect(hints.axes!.flipY).toBe(true);
+    expect([hints.game, hints.frame]).toEqual(['Arma Reforger', 'right-handed']);
     const base: ColumnMapping = {
       x: null,
       y: null,
@@ -295,12 +296,12 @@ describe('OCAP for Arma 3 and Arma Reforger', () => {
     const i = block.personLabels.indexOf('US soldier #0');
     const r = [...block.personIds!.keys()].filter((k) => block.personIds![k] === i);
     const last = r[r.length - 1];
-    expect(block.pz[r[0]]).toBe(6900);
+    expect(block.pz[r[0]]).toBe(-6900);
     expect(block.py[r[0]]).toBe(12);
     // yaw: 0 looks along -z, pi/2 along +x; the bearing 90 is +x.
     expect(Math.sin(block.yaw![last])).toBeCloseTo(1, 5);
-    // Bearing 0 (north, +z): yaw pi.
-    expect(Math.cos(block.yaw![r[0]])).toBeCloseTo(-1, 5);
+    // Bearing 0 (north, -z): yaw 0.
+    expect(Math.cos(block.yaw![r[0]])).toBeCloseTo(1, 5);
   });
 
   it("reads 3DHeat's own Reforger recorder, a cut-off last line skipped", async () => {
@@ -404,9 +405,9 @@ describe('OCAP for Arma 3 and Arma Reforger', () => {
     expect(tank.units[0].type).toBe('Merkava Mk.4');
     expect(m.groups.find((g) => g.name === 'Hunter')!.side).toBe('civ');
     expect(m.places.map((p) => p.name)).toEqual(['Objective Oak']);
-    // Reforger: north +z; through the board's reader, gzipped.
+    // Reforger's too; through the board's reader, gzipped.
     const r = await readMission('rf.json.gz', new Uint8Array(gzipSync(Buffer.from(JSON.stringify(RF)))));
     expect(r.map).toBe('Arma Reforger: Everon');
-    expect(r.groups[0].units[0].at).toEqual({ x: 4800, y: 12, z: 6900 });
+    expect(r.groups[0].units[0].at).toEqual({ x: 4800, y: 12, z: -6900 });
   });
 });
