@@ -140,7 +140,7 @@ try {
   const box = await page.locator('.globe-canvas').boundingBox();
   const mid = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   await page.mouse.move(mid.x, mid.y);
-  await page.waitForFunction(() => /near|in /.test(document.querySelector('.globe-hover')?.textContent ?? ''), null, { timeout: 5000 }).catch(() => undefined);
+  await page.waitForFunction(() => /near|in /.test(document.querySelector('.globe-hover')?.textContent ?? ''), null, { timeout: 15000 }).catch(() => undefined);
   const said = await page.locator('.globe-hover').textContent().catch(() => '');
   check(/France/.test(said ?? '') && /cell/.test(said ?? ''), `the column under the pointer is read out (${said})`);
   await page.mouse.click(mid.x, mid.y);

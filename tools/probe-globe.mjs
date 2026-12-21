@@ -228,7 +228,7 @@ try {
   await page.getByRole('button', { name: 'High' }).click();
   await page.evaluate(() => globalThis.__globeCamera.set({ lat: 48.8584, lon: 2.2945, range: 900, tilt: 1.15, heading: 0 }));
   // The heat off for this part, so the screenshot shows the buildings.
-  await page.getByLabel('Show the heat').uncheck();
+  await page.locator('.globe-panel').getByRole('button', { name: 'Hidden', exact: true }).first().click();
   const highLoaded = await settle(120_000);
   if (!highLoaded) console.log('state', JSON.stringify(await page.evaluate(() => globalThis.__globeCamera.state())));
   check(highLoaded, 'street-level buildings load at High');

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { StepLook, Story, StoryStep } from './story';
 import { lookBetween, lookOf, readStory, startOf, storyAt, storySeconds, whenIs, writeStory } from './story';
 import { useGlobeLayers } from './layerStore';
-import { fillWords, wrapText } from './storyPicture';
+import { drawStory, fillWords, wrapText, type StoryWords } from './storyPicture';
 
 const now = lookOf(useGlobeLayers.getState());
 const step = (lat: number, look: Partial<StepLook> = {}, travel = 4, stay = 2): StoryStep => ({ title: `at ${lat}`, text: '', camera: { lat, lon: 0, height: 0, range: 1e6, heading: 0, tilt: 0 }, travel, stay, look: { ...now, ...look }, labels: [] });
@@ -49,5 +49,12 @@ describe('a story on the globe', () => {
     const w = { total: '5', of: 'people', area: 'in A', share: '12 % of all', percent: '12', source: '' };
     expect(fillWords('{total} of {share} % {else}', w)).toBe('5 of 12 % {else}');
     expect(wrapText((s) => s.length, 'one two three\nfour', 8)).toEqual(['one two', 'three', 'four']);
+  });
+
+  it('draws nothing for a moment whose step the story no longer has', () => {
+    const m = storyAt(story, 0)!;
+    // Not a single call reaches the canvas: it would throw.
+    const ctx = new Proxy({}, { get: () => { throw new Error('drawn'); } }) as unknown as Parameters<typeof drawStory>[0];
+    expect(() => drawStory(ctx, {} as Parameters<typeof drawStory>[1], 100, 100, { ...story, steps: [] }, m, {} as StoryWords)).not.toThrow();
   });
 });

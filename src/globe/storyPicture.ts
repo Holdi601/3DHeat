@@ -44,6 +44,8 @@ export const fillWords = (s: string, w: StoryWords): string => s.replace(/\{(tot
 
 export function drawStory(ctx: Ctx, f: CameraFrame, width: number, height: number, story: Story, m: StoryMoment, w: StoryWords): void {
   const step = story.steps[m.step];
+  // The story was changed under a moment still on its way out: nothing to write for it.
+  if (!step) return;
   const u = height / 1080;
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
