@@ -7,10 +7,15 @@ import { useSoon } from '../useSoon';
 import { useRowsDataset } from './hooks';
 import { goToBookmark } from './BookmarkPanel';
 import { unitsOf } from './units';
+import { useRounds } from '../match/Rounds';
+import { useRoundStore } from '../../state/roundStore';
+import { t } from '../../i18n';
 import './replay.css';
 
 /** Half the scrubber's thumb: where the track's ends are inside the slider. */
 const THUMB = 7;
+/** What a round's events are drawn in: planted, defused, gone off. */
+const TOLD = { plant: '#ffc53d', defuse: '#5fd38a', bomb: '#ff8a3c' } as const;
 /** How far from a mark (pixels) a click still finds it. */
 const REACH = 5;
 
@@ -34,7 +39,9 @@ export function markColumns(
 /**
  * Marks on the timeline, as Tacview's: kills and deaths as a grey density
  * bar, the selected or followed unit's in blue, bookmarks (the recording's
- * and the viewer's) in red. One canvas, drawn again only when what it shows
+ * and the viewer's) in red. Data with rounds adds the bomb's plants (yellow),
+ * defuses (green) and explosions (orange), and where each round starts when the
+ * bar spans the whole match. One canvas, drawn again only when what it shows
  * changes - never for the playhead - so a hundred overlaid matches' marks
  * cost one draw. A click goes to the nearest mark.
  */
@@ -53,6 +60,10 @@ export function ReplayMarks({ range }: { range: readonly number[] }) {
     useBookmarkStore.getState().open(dataset);
   }, [dataset]);
   const on = !!dataset?.time && mode === 'team';
+  const rounds = useRounds();
+  const plan = rounds?.plan ?? null;
+  const match = rounds?.match ?? null;
+  const whole = useRoundStore((s) => s.whole) && !!rounds?.round;
 
   // What is drawn: every mark's time, the own unit's and the bookmarks apart.
   // Worked out between frames (`useSoon`): the bar shows once they are.
@@ -64,9 +75,19 @@ export function ReplayMarks({ range }: { range: readonly number[] }) {
     const other: number[] = [];
     const own: number[] = [];
     const recorded: number[] = [];
+    const told: [number, string][] = [];
+    const starts: number[] = [];
+    // The whole match: every round's session of it; else the session played.
+    const sessions = whole && plan && match ? new Set(match.rounds.map((id) => plan.rounds[id].session)) : null;
+    if (plan && match)
+      for (const id of match.rounds) {
+        const r = plan.rounds[id];
+        starts.push(r.start);
+        if (whole || !plan.ownSessions || r.session === session) for (const m of r.marks) if (m.kind !== 'kill') told.push([m.time, TOLD[m.kind]]);
+      }
     for (const m of all) {
       if (m.kind === 'message') continue;
-      if (session >= 0 && dataset.sessionId && dataset.sessionId[m.row] !== session) continue;
+      if (dataset.sessionId && (sessions ? !sessions.has(dataset.sessionId[m.row]) : session >= 0 && dataset.sessionId[m.row] !== session)) continue;
       if (m.kind === 'bookmark') {
         recorded.push(m.time);
         continue;
@@ -75,8 +96,8 @@ export function ReplayMarks({ range }: { range: readonly number[] }) {
       if (mine && p >= 0 && index.units[index.personUnit[p]]?.key === mine) own.push(m.time);
       else other.push(m.time);
     }
-    return { other, own, recorded };
-  }, [dataset, on, all, session, followUnit, selected]);
+    return { other, own, recorded, told, starts: whole ? starts : [] };
+  }, [dataset, on, all, session, followUnit, selected, plan, match, whole]);
 
   useEffect(() => {
     const c = canvas.current;
@@ -121,8 +142,15 @@ export function ReplayMarks({ range }: { range: readonly number[] }) {
         g.fillStyle = '#e8c35a';
         g.fillRect(Math.round(x(ss.start)), 0, 1, h);
       }
+    // The rounds of a whole match: a light tick where each starts.
+    g.fillStyle = 'rgba(232, 236, 242, 0.55)';
+    for (const at of marks.starts) g.fillRect(Math.round(x(at)), 0, 1, h);
     g.fillStyle = '#6fb6ff';
     for (const t of marks.own) g.fillRect(Math.round(x(t)) - 1, 0, 2, h - 1);
+    for (const [at, color] of marks.told) {
+      g.fillStyle = color;
+      g.fillRect(Math.round(x(at)) - 2, 0, 4, h);
+    }
     g.fillStyle = '#ff5a5a';
     for (const t of [...marks.recorded, ...list.map((b) => b.time)])
       g.fillRect(Math.round(x(t)) - 1, 0, 3, h);
@@ -135,6 +163,7 @@ export function ReplayMarks({ range }: { range: readonly number[] }) {
     <div className="replay-marks">
       <canvas
         ref={canvas}
+        title={plan ? t('match.rounds.marks') : undefined}
         onClick={(e) => {
           if (!marks) return;
           const r = e.currentTarget.getBoundingClientRect();
@@ -146,7 +175,7 @@ export function ReplayMarks({ range }: { range: readonly number[] }) {
             if (d <= REACH && (!best || d < best.d)) best = { d, time: b.time, bookmark: b };
           }
           if (!best)
-            for (const arr of [marks.recorded, marks.own, marks.other])
+            for (const arr of [marks.recorded, marks.told.map((m) => m[0]), marks.own, marks.other])
               for (const time of arr) {
                 const d = Math.abs(x(time) - px);
                 if (d <= REACH && (!best || d < best.d)) best = { d, time };

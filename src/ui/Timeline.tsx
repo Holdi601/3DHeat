@@ -11,7 +11,8 @@ import { NumberBox } from './NumberBox';
 import { realDate, seriesAt } from '../data/series';
 import type { Dataset } from '../state/types';
 import { setTileTimeWindow, useTileHeat } from '../render/heatTiles/tileHeat';
-import { RoundStepper } from './match/RoundPicker';
+import { RoundBar, RoundButton, useRounds, wholeMatch } from './match/Rounds';
+import { useRoundStore } from '../state/roundStore';
 
 const windowModes = (): Array<{ value: WindowMode; label: string; title: string }> => [
   {
@@ -201,7 +202,11 @@ function RowTimeline() {
 
   // The selected session's span in team mode, so the scrubber covers the match
   // being watched rather than the whole file. See `playbackRange`.
-  const range = dataset ? playbackRange(dataset, mode, session) : [0, 1];
+  // Data with rounds: the round on, or the whole match it is in (match/Rounds.tsx).
+  const rounds = useRounds();
+  const whole = useRoundStore((s) => s.whole);
+  const round = rounds?.round ?? null;
+  const range = rounds && round ? (whole ? wholeMatch(rounds) : [round.start, round.end]) : dataset ? playbackRange(dataset, mode, session) : [0, 1];
   const span = Math.max(1e-6, range[1] - range[0]);
   const hasTime = !!dataset?.time;
   const isAll = timeline.mode === 'all';
@@ -234,6 +239,7 @@ function RowTimeline() {
 
   return (
     <>
+      <RoundBar />
       <div className="scrub">
         <input
           // Remount on dataset change so the uncontrolled value picks up the
@@ -291,6 +297,7 @@ function RowTimeline() {
                 {timeline.playing && timeline.reverse ? '❚❚' : '◀'}
               </button>
             )}
+            <RoundButton what="prev" />
             <button
               className="play"
               disabled={!hasTime}
@@ -305,16 +312,19 @@ function RowTimeline() {
             >
               {timeline.playing && !timeline.reverse ? '❚❚' : '▶'}
             </button>
-            <button disabled={!hasTime} title={t('heat.timeline.toStart')} onClick={() => seek(range[0])}>
-              ⏮
-            </button>
+            <RoundButton what="next" />
+            <RoundButton what="again" />
+            {!round && (
+              <button disabled={!hasTime} title={t('heat.timeline.toStart')} onClick={() => seek(range[0])}>
+                ⏮
+              </button>
+            )}
           </>
         )}
 
         <span className="clock" ref={clock}>
           —
         </span>
-        <RoundStepper />
 
         {!isAll && (
           <>
@@ -394,14 +404,17 @@ function RowTimeline() {
               </>
             )}
 
-            <label>
-              <input
-                type="checkbox"
-                checked={timeline.loop}
-                onChange={(e) => patchTimeline({ loop: e.target.checked })}
-              />
-              {t('heat.timeline.loop')}
-            </label>
+            {/* A round's end has its own choice, in the bar of rounds. */}
+            {!round && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={timeline.loop}
+                  onChange={(e) => patchTimeline({ loop: e.target.checked })}
+                />
+                {t('heat.timeline.loop')}
+              </label>
+            )}
           </>
         )}
 

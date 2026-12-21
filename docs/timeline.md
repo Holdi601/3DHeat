@@ -40,6 +40,8 @@ Choosing **All** also stops playback.
 
 The **range** is the dataset's time span - or, in the [figure overlay](box-replay.md) with a session selected, that session's span.
 
+In the Match tab, data with rounds has the match's rounds over the bar and the previous round, next round and replay buttons beside Play; the bar then covers the round, or the whole match, and what happens at a round's end is chosen there instead of with Loop ([Rounds](match-replay.md#rounds)).
+
 ## History
 
 In Play mode:

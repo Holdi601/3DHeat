@@ -286,6 +286,7 @@
   "shell.cap.touch": "Tocar",
   "shell.key.nextRound": "Reproducir la siguiente ronda",
   "shell.key.prevRound": "Reproducir la ronda anterior",
+  "shell.key.replayRound": "Play this round once more",
   "shell.key.gizmoCycle": "Gizmo: mover, girar, tamaño (cada pulsación cambia al siguiente)",
   "shell.key.followZoom": "Acercarse o alejarse de la unidad que sigues",
   "shell.when.following": "(mientras sigues una unidad)",

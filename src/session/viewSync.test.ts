@@ -26,13 +26,15 @@ interface Peer {
  * (TCP: head-of-line blocking, as `tools/net-impair.mjs` does).
  * `opts.ease`: a playing clock eases onto a line as the app's play slice does (`lineClock`), and says its line
  * (`lineTime`); else it is on a new line at once. `opts.keys`: each member's data and clock keys (`ViewEnv`).
+ * `opts.frame`: what each member's page does in a frame, once its playhead is where the clock says; `opts.before`:
+ * what it does before it reads a message.
  */
 function world(
   n: number,
   hostId = 1,
   net?: { delay: number; jitter: number; seed?: number; loss?: number; rto?: number },
   origins: number[] = [],
-  opts: { ease?: boolean; keys?: (id: number) => { data: () => string; clock: () => string } } = {},
+  opts: { ease?: boolean; keys?: (id: number) => { data: () => string; clock: () => string }; frame?: (p: Peer) => void; before?: (p: Peer) => void } = {},
 ) {
   let now = 0;
   const peers: Peer[] = [];
@@ -150,6 +152,7 @@ function world(
     inbound.sort((x, y) => x.due - y.due);
     while (inbound.length && inbound[0].due <= now) {
       const { to: p, m, at } = inbound.shift()!;
+      opts.before?.(p);
       if (m.kind === 'state') {
         p.sync.takeState(m.from, m.json, at, false);
         p.sync.resynced();
@@ -175,6 +178,7 @@ function world(
         else if (p.clock.playing && p.clock.anchor && p.clock.made === p.clock.n) p.clock.t = sharedClock(() => p.clock.anchor!.t + ((now - p.clock.anchor!.w) / 1000) * p.clock.anchor!.rate, () => -p.origin)()!;
         else if (p.clock.playing) p.clock.t += (every / 1000) * p.clock.speed;
         else if (p.clock.glide !== null) p.clock.t += (p.clock.glide - p.clock.t) * 0.5;
+        opts.frame?.(p);
         if (p.clock.playing) p.seen.push(p.clock.t);
       }
       for (const p of peers) p.sync.tick();
@@ -876,5 +880,87 @@ describe('a playing clock off again after a resync (live smoke 2026-12-13)', () 
     expect(m.sync.resyncs.length).toBe(n0 + 2);
     expect(Math.abs(host.clock.t - m.clock.t)).toBeLessThan(0.05);
     expect(m.sync.events.some((e) => e.endsWith('stays different play'))).toBe(false);
+  });
+});
+
+/**
+ * A match played round by round (`match/roundPlay.ts`): at a round's end everyone goes on in the next, its
+ * preparation skipped, without a word sent; what was said before the end and comes after it takes nobody back.
+ */
+describe('rounds: everyone in the same round at the same time', () => {
+  const LONG = 6;
+  const PREP = 2;
+  /** Each page's frames come at their own moments; the last member's page is in the background, on a slow timer. */
+  const play = (net: { delay: number; jitter: number; loss?: number; rto?: number; seed?: number }) => {
+    const frames = new Map<number, number>();
+    const pass = (p: Peer): void => {
+      const k = Number(p.state.mode);
+      const line = p.clock.playing ? (p.clock.lc?.line() ?? p.clock.t) : 0;
+      if (line <= (k + 1) * LONG) return;
+      const from = (k + 1) * LONG + PREP;
+      const dt = line >= from ? 0 : from - (k + 1) * LONG;
+      p.state.mode = String(k + 1);
+      p.clock.t = line + dt;
+      p.clock.n++;
+      p.sync.carry('play', dt, ['mode']);
+    };
+    const w = world(4, 1, net, [], {
+      ease: true,
+      frame: (p) => {
+        frames.set(p.id, (frames.get(p.id) ?? 0) + 1);
+        if (frames.get(p.id)! % (p.id === 4 ? 12 : p.id) === 0) pass(p);
+      },
+      before: pass,
+    });
+    for (const p of w.peers) p.state.mode = '0';
+    w.step(1500, 20);
+    return w;
+  };
+
+  it('on a bad line, with a page in the background, whoever started it', () => {
+    for (const seed of [3, 11, 12, 13, 21])
+      for (const who of [0, 1, 3]) {
+        const w = play({ delay: 120, jitter: 60, loss: 0.04, rto: 250, seed });
+        w.peers[who].clock.t = PREP;
+        w.peers[who].clock.playing = true;
+        w.step(1500, 20);
+        let apart = 0;
+        let worst = 0;
+        for (let i = 0; i < 1500; i++) {
+          w.step(20, 20);
+          const rounds = new Set(w.peers.map((p) => p.state.mode));
+          apart = rounds.size > 1 ? apart + 20 : 0;
+          worst = Math.max(worst, apart);
+          expect(w.peers.every((p) => p.clock.playing)).toBe(true);
+        }
+        const what = `seed ${seed}, started by ${who + 1}`;
+        // Apart for as long as the slowest page takes to its next frame, and no longer.
+        expect(worst, what).toBeLessThanOrEqual(260);
+        const host = w.peers[0];
+        expect(Number(host.state.mode), what).toBeGreaterThanOrEqual(6);
+        for (const p of w.peers) {
+          expect(p.state.mode, what).toBe(host.state.mode);
+          expect(Math.abs(p.clock.t - host.clock.t), what).toBeLessThan(0.02);
+          // Never back into a round's preparation or the round before: the time only goes forward.
+          for (let i = 1; i < p.seen.length; i++) expect(p.seen[i] - p.seen[i - 1], `${what}, member ${p.id}`).toBeGreaterThan(-0.05);
+          expect(p.sync.resyncs, `${what}: ${p.sync.events.slice(-12).join(' | ')}`).toEqual([]);
+        }
+      }
+  });
+
+  it('a round picked by hand reaches everyone', () => {
+    const w = play({ delay: 120, jitter: 60, loss: 0.04, rto: 250, seed: 5 });
+    const [, b] = w.peers;
+    b.clock.t = PREP;
+    b.clock.playing = true;
+    w.step(9000, 20);
+    b.state.mode = '4';
+    b.clock.t = 4 * LONG + PREP;
+    b.clock.n++;
+    w.step(1200, 20);
+    for (const p of w.peers) {
+      expect(p.state.mode).toBe('4');
+      expect(Math.abs(p.clock.t - b.clock.t)).toBeLessThan(0.02);
+    }
   });
 });

@@ -262,6 +262,7 @@
   "shell.cap.touch": "Teagmháil",
   "shell.key.nextRound": "Seinn an chéad bhabhta eile",
   "shell.key.prevRound": "Seinn an babhta roimhe",
+  "shell.key.replayRound": "Play this round once more",
   "shell.scope.marks": "Drawing and marking",
   "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
   "shell.key.markPinTool": "Pin with a note",

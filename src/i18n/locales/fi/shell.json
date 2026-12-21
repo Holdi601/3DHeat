@@ -262,6 +262,7 @@
   "shell.cap.touch": "Kosketus",
   "shell.key.nextRound": "Toista seuraava erä",
   "shell.key.prevRound": "Toista edellinen erä",
+  "shell.key.replayRound": "Play this round once more",
   "shell.scope.marks": "Drawing and marking",
   "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
   "shell.key.markPinTool": "Pin with a note",

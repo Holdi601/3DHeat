@@ -5,7 +5,7 @@ import { valueWeight } from './valueWeight';
 import { Matrix4, Vector3 } from 'three';
 import { estimateSaturation, horizontalExtent } from '../data/calibrate';
 import { buildLinesSteps, heatModeFor, lineSettingsKey, type LineData } from '../data/lines';
-import { playbackRange } from '../data/sessions';
+import { playedRange, rangeStart, roundOn, runOutOfRound } from '../match/roundPlay';
 import { arrayCurve, type KeptTrails } from './native/keptTrails';
 import { SampleCurves } from './sampleTrailCurve';
 import { sliceBudget, sliceFrame, sliceFrameEnd, slicePending } from '../data/slices';
@@ -986,6 +986,8 @@ export class Engine {
    * frame times (a slow frame does not leave this viewer behind, and nothing has to catch up afterwards).
    */
   sessionClock: (() => number | null) | null = null;
+  /** The line that clock plays from, without the moment of easing onto it: where a round ends is told by it, so for everyone alike. */
+  sessionLine: (() => number | null) | null = null;
   /**
    * Live data (src/live): the newest rows are still coming, so playing past the data's end holds there and
    * goes on when they arrive, instead of stopping or starting over.
@@ -4335,8 +4337,8 @@ export class Engine {
       this.glideTarget = null;
     }
 
-    // The selected session's span, not the whole file's. See `playbackRange`.
-    const range = playbackRange(this.dataset, s.mode, s.team.session);
+    // The round on, or the selected session's span, not the whole file's. See `playbackRange`.
+    let range = playedRange(this.dataset, s.mode, s.team.session);
     const playing = s.timeline.playing && !!this.dataset;
     // Played backwards as Tacview's reverse playback: the same, from the end towards the start.
     const back = !!s.timeline.reverse;
@@ -4346,7 +4348,7 @@ export class Engine {
       // Starting from the end restarts, the way every media player does. Without
       // this, pressing Play after a run to the end looks like a dead button.
       const span = range[1] - range[0];
-      if (span > 0 && !back && !this.liveHold && this.playhead >= range[1] - span * 1e-4) this.playhead = range[0];
+      if (span > 0 && !back && !this.liveHold && this.playhead >= range[1] - span * 1e-4) this.playhead = rangeStart(this.dataset, s.mode, s.team.session, range);
       if (span > 0 && back && this.playhead <= range[0] + span * 1e-4) this.playhead = range[1];
     }
     // Played while easing to someone's drag: from where the drag ended.
@@ -4357,7 +4359,8 @@ export class Engine {
     // The session's clock, where it drives: the time it says, the range wrapped as a loop would.
     let clocked = playing && this.sessionClock ? this.sessionClock() : null;
     if (clocked !== null && !Number.isFinite(clocked)) clocked = null;
-    if (clocked !== null && s.timeline.loop && (clocked > range[1] || clocked < range[0])) {
+    const rounds = roundOn(this.dataset, s.mode, s.team.session);
+    if (clocked !== null && s.timeline.loop && !rounds && (clocked > range[1] || clocked < range[0])) {
       const span = range[1] - range[0];
       clocked = span > 0 ? range[0] + ((((clocked - range[0]) % span) + span) % span) : range[0];
     }
@@ -4366,9 +4369,16 @@ export class Engine {
       this.catchUp = 0;
       if (this.liveHold && this.playhead > range[1]) {
         this.playhead = range[1];
+      } else if (rounds) {
+        // The line past the round's end: on in the next. Else in the round, whatever the easing says; a line not
+        // in it yet (another viewer is a moment ahead) waits at its start.
+        const line = this.sessionLine?.() ?? clocked;
+        if (back ? line < range[0] : line > range[1]) {
+          this.playhead = line;
+          range = this.runOut(range, back, false);
+        }
       } else if (this.playhead > range[1] || this.playhead < range[0]) {
-        this.playhead = back ? range[0] : range[1];
-        useStore.getState().setPlaying(false);
+        range = this.runOut(range, back, false);
       }
     } else if (playing) {
       this.playhead += dt * s.timeline.speed * (back ? -1 : 1);
@@ -4381,12 +4391,7 @@ export class Engine {
       if (this.liveHold && !back && this.playhead > range[1]) {
         this.playhead = range[1];
       } else if (this.playhead > range[1] || this.playhead < range[0]) {
-        if (s.timeline.loop) {
-          this.playhead = back ? range[1] : range[0];
-        } else {
-          this.playhead = back ? range[0] : range[1];
-          useStore.getState().setPlaying(false);
-        }
+        range = this.runOut(range, back, s.timeline.loop);
       }
     }
     // Paused, someone else's drag of the timeline arrives a step at a time: eased there, not hopped.
@@ -6251,6 +6256,25 @@ export class Engine {
   }
 
   // ------------------------------------------------------------------ race
+
+  /**
+   * Playback ran past an end of `range`: on in the next round where the data has rounds (as the viewer chose,
+   * `match/roundPlay.ts`), else around again (`loop`) or stopped there. Returns the range played now.
+   */
+  private runOut(range: [number, number], back: boolean, loop: boolean): [number, number] {
+    const s = useStore.getState();
+    const on = runOutOfRound(this.dataset, s.mode, s.team.session, this.playhead, back);
+    if (typeof on === 'number') {
+      this.playhead = on;
+      return playedRange(this.dataset, s.mode, useStore.getState().team.session);
+    }
+    if (loop && on === undefined) this.playhead = back ? range[1] : range[0];
+    else {
+      this.playhead = back ? range[0] : range[1];
+      useStore.getState().setPlaying(false);
+    }
+    return range;
+  }
 
   /** Run the replay clock: forward while playing (from the session's clock where one drives), looping or stopping at the end. */
   private advanceRace(race: RaceState, dt: number): void {

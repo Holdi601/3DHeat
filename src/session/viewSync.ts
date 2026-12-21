@@ -205,6 +205,8 @@ const CLOCK_EASE_MAX_MS = 1500;
  * rather than being sought there: a hop of the figures everyone sees.
  */
 const PUT_EASE_S = 2;
+/** A line read before everyone's clock was carried on (`carry`) may still arrive this long after, ms. */
+const CARRY_LATE_MS = 5000;
 
 export class ViewSync {
   /** Keeps this viewer's view in sync with everyone's (sends its changes, takes theirs). */
@@ -280,6 +282,8 @@ export class ViewSync {
   /** When a paused clock last took a time from someone else (`performance.now()`): a drag eases. */
   private lastRemoteSeek = new Map<string, number>();
   private lastBeat = new Map<string, number>();
+  /** Clocks carried on (`carry`): the line before, by how much, and when, for what was said before and comes after. */
+  private carries = new Map<string, { from: ClockAnchor; dt: number; at: number }>();
   private history: Saved[] = [];
   /** `own`: this viewer's own view put back (`restore`), not someone else's. */
   private again: { at: number; values: Record<string, unknown>; own?: boolean } | null = null;
@@ -509,7 +513,7 @@ export class ViewSync {
     // The clocks: on the host's line within a frame; a little off is eased back, far off (or another play state) taken anew.
     for (const s of this.env.slices()) {
       const k = s.key;
-      const hc = d.c[k];
+      const hc = d.c[k] && this.carriedOn(k, d.c[k], at);
       if (!s.clock || !hc || this.own.has(k) || this.tickNo <= (this.keyQuiet.get(k) ?? -1)) continue;
       if (why.some((w) => w.endsWith(` ${k}`))) continue;
       const v = mine.c[k];
@@ -632,6 +636,37 @@ export class ViewSync {
     this.lastBeat.delete(key);
     this.note(`retime ${key} ${dt.toFixed(3)}`);
     return true;
+  }
+
+  /**
+   * Clock `key` ran into something every viewer passes alike at the same moment of the line - the end of a round,
+   * and on in the next (`match/roundPlay.ts`): the line moves by `dt` seconds here as it does for everyone, and
+   * what changed with it (`also`) is no one's doing, so nothing is sent. The time was put there already.
+   */
+  carry(key: string, dt: number, also: string[]): void {
+    const s = this.env.slices().find((x) => x.key === key && x.clock?.drive);
+    const a = this.anchors.get(key);
+    if (s && a) {
+      this.carries.set(key, { from: a, dt, at: this.env.serverNow() });
+      this.drive(s, { t: a.t + dt, w: a.w, rate: a.rate });
+      this.note(`carry ${key} ${dt.toFixed(3)}`);
+    }
+    if (this.last.has(key)) this.rebase([key, ...also]);
+  }
+
+  private lineAt(a: ClockAnchor, now: number): number {
+    return a.t + ((now - a.w) / 1000) * a.rate;
+  }
+
+  /** Clock `key` as someone said it, carried on like this viewer's where it was said before that and came after. */
+  private carriedOn(key: string, v: ClockValue, at: number): ClockValue {
+    const c = this.carries.get(key);
+    const line = c && this.lineOf(v, at);
+    if (!c || !line || line.rate !== c.from.rate) return v;
+    const now = this.env.serverNow();
+    if (now - c.at > CARRY_LATE_MS) return v;
+    const off = this.lineAt(line, now) - this.lineAt(c.from, now);
+    return Math.abs(off) < Math.min(1, Math.abs(c.dt) / 2) ? { ...v, t: v.t + c.dt } : v;
   }
 
   /** A new connection: what changed in the host's digests meanwhile may be lost, so the next whole one is waited for. */
@@ -852,8 +887,9 @@ export class ViewSync {
   private clockBeat(from: number, msg: Record<string, unknown>, at: number): void {
     const key = typeof msg.k === 'string' ? msg.k : '';
     const s = this.env.slices().find((x) => x.key === key && x.clock);
-    const v = readClock(msg.v);
-    if (!s || !v) return;
+    const said = readClock(msg.v);
+    if (!s || !said) return;
+    const v = this.carriedOn(key, said, at);
     const mine = this.ver.get(key);
     // Only the clock this viewer took from that member (or the one it looks through).
     if (this.peek !== null ? from !== this.peek : !this.enabled || this.own.has(key) || !mine || mine[1] !== from) return;
@@ -912,8 +948,9 @@ export class ViewSync {
       const e = entries[k];
       try {
         if (s.clock) {
-          const v = readClock(e.value);
-          if (!v) continue;
+          const said = readClock(e.value);
+          if (!said) continue;
+          const v = this.carriedOn(k, said, e.at);
           const was = (s.capture() ?? {}) as { playing?: boolean; speed?: number; reverse?: boolean };
           const wasPlaying = !!was.playing;
           const before = s.clock.time();

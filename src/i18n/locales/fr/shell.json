@@ -262,6 +262,7 @@
   "shell.cap.touch": "Toucher",
   "shell.key.nextRound": "Jouer la manche suivante",
   "shell.key.prevRound": "Jouer la manche précédente",
+  "shell.key.replayRound": "Play this round once more",
   "shell.hint.click": "<kbd>Ctrl</kbd><kbd>K</kbd> commandes · <kbd>F1</kbd> touches · <kbd>Shift</kbd><kbd>F1</kbd> aide · cliquez sur la vue pour lui donner le clavier",
   "shell.viewKeys.hint": "Cliquez d'abord sur la vue : ses touches ne marchent que quand elle a le focus, donc taper ailleurs ne déclenche rien.",
   "shell.cmd.frameAction": "Cadrer l'action",

@@ -262,6 +262,7 @@
   "shell.cap.touch": "Tippen",
   "shell.key.nextRound": "Nächste Runde abspielen",
   "shell.key.prevRound": "Vorherige Runde abspielen",
+  "shell.key.replayRound": "Diese Runde noch einmal abspielen",
   "shell.hint.click": "<kbd>Strg</kbd><kbd>K</kbd> Befehle · <kbd>F1</kbd> Tasten · <kbd>Umschalt</kbd><kbd>F1</kbd> Hilfe · Klicke auf die Ansicht, damit sie die Tastatur bekommt",
   "shell.viewKeys.hint": "Klicke zuerst auf die Ansicht: ihre Tasten funktionieren nur, wenn sie den Fokus hat. Wenn du woanders tippst, passiert nichts.",
   "shell.cmd.frameAction": "Aktion einrahmen",

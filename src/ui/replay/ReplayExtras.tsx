@@ -17,13 +17,14 @@ import { MediaPlayer } from './Media';
 import './replay.css';
 import { viewKey } from '../viewKeys';
 import { bindActions, hitIndex } from '../shell/shortcuts';
-import { stepPlayedRound } from '../match/RoundPicker';
+import { readPlayhead, replayRound, stepPlayedRound } from '../../match/roundPlay';
 
 /**
  * The replay's things over the view besides the labels: the 2D map, the
  * chart window, the cockpit's head-up display and the statistics table; and
  * its keys - Shift+M a bookmark, M the map, V the next view (Shift: back), H the
- * head-up display, Shift+Page Up / Page Down the previous and next round.
+ * head-up display, 9 / 0 (or Shift+Page Up / Page Down) the previous and next
+ * round, Shift+Home this round once more.
  */
 export function ReplayExtras() {
   const engine = useEngine();
@@ -79,6 +80,7 @@ export function ReplayExtras() {
       prevRound: () => {
         if (!stepPlayedRound(-1)) say(t('match.rounds.noMore'));
       },
+      replayRound: () => void replayRound(),
     };
     const onKey = (ev: KeyboardEvent) => {
       // Not while typing; the letters only with the view focused (ui/viewKeys.ts).
@@ -101,6 +103,11 @@ export function ReplayExtras() {
       unbind();
     };
   }, [on, engine]);
+
+  // Where the time stands, for the rounds (match/roundPlay.ts).
+  useEffect(() => {
+    if (engine) readPlayhead(() => engine.live.playhead);
+  }, [engine]);
 
   // Pause on event: stop when the playhead passes one of the shown kinds.
   useAnimationFrame(() => {

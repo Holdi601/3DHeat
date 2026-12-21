@@ -53,7 +53,6 @@ import { GameOverview, MatchPicker } from './ui/match/MatchPicker';
 import { SeriesPanel } from './ui/match/SeriesPanel';
 import { matchesAreSessions } from './match/matches';
 import { sessionsAreRounds } from './match/rounds';
-import { RoundPicker } from './ui/match/RoundPicker';
 import { useReplayStore } from './state/replayStore';
 import { usePlanStore } from './state/planStore';
 import './ui/match/match.css';
@@ -487,9 +486,9 @@ export function App() {
                   </div>
                   </Movable>
                 )}
-                {/* Rounds (CS2): the matches themselves are picked below; the replay steps through a match's rounds. */}
+                {/* Rounds (CS2) are picked over the time bar (ui/match/Rounds.tsx), the matches themselves below. */}
                 <Movable id="bar.matches">
-                  {dataset && matchView === 'replay' && sessionsAreRounds(dataset) ? <RoundPicker /> : dataset && !matchesAreSessions(dataset) && <SessionPicker />}
+                  {dataset && !(matchView === 'replay' && sessionsAreRounds(dataset)) && !matchesAreSessions(dataset) && <SessionPicker />}
                 </Movable>
               </div>
               <TaskBar tab="match" />

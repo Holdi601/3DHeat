@@ -1,4 +1,4 @@
-import { playbackRange } from '../data/sessions';
+import { playedRange } from '../match/roundPlay';
 import { useStore } from '../state/store';
 import { poseAlong, type Keyframe, type PathEasing, type PathTiming } from './campath';
 import type { Engine } from './engine';
@@ -216,7 +216,7 @@ export async function renderPath(engine: Engine, opts: RecordOptions): Promise<R
 
       // Playhead over the same axis, across whatever span the timeline is
       // showing — which is the selected session's span when one is selected.
-      const range = playbackRange(s.dataset, s.mode, s.team.session);
+      const range = playedRange(s.dataset, s.mode, s.team.session);
       s.seek(range[0] + (range[1] - range[0]) * u);
 
       // Always force a fresh estimate, even when the camera did not move. A frame

@@ -262,6 +262,7 @@
   "shell.cap.touch": "Trykk",
   "shell.key.nextRound": "Play the next round",
   "shell.key.prevRound": "Play the round before",
+  "shell.key.replayRound": "Play this round once more",
   "shell.scope.marks": "Drawing and marking",
   "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
   "shell.key.markPinTool": "Pin with a note",

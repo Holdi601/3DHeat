@@ -55,6 +55,7 @@ import { clearFollowLive, followLiveGone, followLiveTick, myCamFollow, receiveFo
 import { usePlanStore } from '../state/planStore';
 import { unitsPerMetre as planUnitsPerMetre } from '../tactics/timing';
 import { appSlices, SLICE_WORDS } from './viewSlices';
+import { onRoundCarried, passRoundEnd } from '../match/roundPlay';
 import { loadedDataset } from '../ui/replay/FigureOverlay';
 import { isOverlay } from '../match/overlay';
 import { LinkWatch, ResyncGuard, RetryTimer } from './linkHealth';
@@ -362,6 +363,12 @@ class SessionClient {
     return (this.sliceList ??= appSlices(() => this.engine));
   }
 
+  /** On in the next round when the session's line is past the end of the one on (`match/roundPlay.ts`). */
+  private passRound(): void {
+    const line = this.engine?.sessionLine?.() ?? null;
+    if (line !== null) passRoundEnd(line);
+  }
+
   constructor() {
     setPresenceClock(() => this.clock.now());
     setLiveClock(() => this.clock.now());
@@ -375,6 +382,8 @@ class SessionClient {
       this.view.want(host);
     };
     this.view.onDigest = (d) => this.checkDocs(d.x);
+    // A round's end passed: everyone's line moves on alike, nobody says so.
+    onRoundCarried({ before: () => useSessionStore.getState().state === 'joined' && this.view.tick(), after: (dt) => this.view.carry('play', dt, ['figures', 'match']) });
     // The host keeping the live edge moves the session's line, not only its own playhead (`live/live.ts`).
     playbackDriver.retime = (dt) => this.view.retime('play', dt);
     // ...which it can once the line is its own: its play began while the game's first rows loaded (`ViewSync.lead`).
@@ -645,6 +654,8 @@ class SessionClient {
         }
       }
     }
+    // The rounds' ends are passed here too: a page in the background draws no frames (`match/roundPlay.ts`).
+    this.passRound();
     this.view.tick();
     // Figures this viewer drags on the tactics board: the others watch them move.
     boardLiveTick(performance.now(), (json) => this.send({ case: 'view', value: { kind: VIEW_NUM.clock, json, to: [] } }), this.clock.now());
@@ -903,6 +914,8 @@ class SessionClient {
         if (kind === 'clock' && receiveLiveFeed(v.from, v.json, this.view.hostId())) break;
         if (kind === 'want' && receiveLiveAsk(v.from, v.json, st.role === 'host')) break;
         if (kind === 'clock' && (receiveBoardLive(v.from, v.json) || receiveMarkLive(v.from, v.json) || receiveMeasureLive(v.from, v.json) || receiveFollowLive(v.from, v.json))) break;
+        // A round's end this page has not drawn yet comes before what others said after it.
+        this.passRound();
         this.view.receive(v.from, kind, v.json, at);
         break;
       }

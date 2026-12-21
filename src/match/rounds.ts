@@ -1,9 +1,7 @@
 /**
  * The rounds of a match, where the data's sessions are its rounds (CS2's
- * `roundId` "<match> #NN", Rainbow Six Siege's rounds): which rounds belong to
- * the match being played, which one is played now, and the one before or
- * after it. The replay plays one round at a time; the round picker
- * (ui/match/RoundPicker.tsx) and its keys step through them with this.
+ * `roundId` "<match> #NN"): each one's number and match, from its label. Also
+ * for data whose rounds lie inside a session: `roundInfo.ts`.
  */
 
 import type { Dataset } from '../state/types';
@@ -49,27 +47,4 @@ export function roundsOf(d: Pick<Dataset, 'sessionLabels' | 'roleColumns' | 'ses
 /** Whether the data's sessions are rounds of matches. */
 export function sessionsAreRounds(d: Pick<Dataset, 'sessionLabels' | 'roleColumns' | 'sessionId'>): boolean {
   return roundsOf(d) !== null;
-}
-
-/**
- * The rounds of the match the session `session` is of, in round order; the
- * first match's where no round is played (`session` -1).
- */
-export function matchRounds(rounds: Round[], session: number): Round[] {
-  if (!rounds.length) return [];
-  const now = rounds.find((r) => r.session === session) ?? rounds[0];
-  return rounds.filter((r) => r.match === now.match).sort((a, b) => a.number - b.number || a.session - b.session);
-}
-
-/**
- * The round `step` rounds on from the one played (back for a negative step),
- * within its match; null past the first or the last. With none played, the
- * first round going forward and the last going back.
- */
-export function stepRound(rounds: Round[], session: number, step: number): Round | null {
-  const list = matchRounds(rounds, session);
-  if (!list.length) return null;
-  const i = list.findIndex((r) => r.session === session);
-  if (i < 0) return step >= 0 ? list[0] : list[list.length - 1];
-  return list[i + step] ?? null;
 }

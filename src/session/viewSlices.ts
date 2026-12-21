@@ -37,7 +37,8 @@ import { shaped, type ClockValue, type ViewSlice } from './viewSync';
 import { useMatchSubset, type FitMode } from '../state/matchSubset';
 import { SPAWN_MODES, useSpawnDisplay } from '../state/spawnDisplayStore';
 import type { MatchBalance, MatchOrder } from '../data/wholeMatches';
-import { playbackRange } from '../data/sessions';
+import { playedRange } from '../match/roundPlay';
+import { ROUND_ENDS, useRoundStore, type RoundEnd } from '../state/roundStore';
 import { datasetOrigin, lineClock, sharedClock, type LineClock } from './sharedTime';
 import { playbackDriver } from '../state/playbackDriver';
 import { LOOK_COLOURS, type TacticalLook } from '../render/tacticalLook';
@@ -49,6 +50,8 @@ const BALANCES: MatchBalance[] = ['none', 'maps', 'modes'];
 
 /** The cut as last shared: this viewer's own while in a parallel view, else the last one seen. */
 let sharedCut = { depth: 0, slab: 0 };
+
+const TIMELINE_KEYS = ['mode', 'window', 'loop', 'windowSeconds', 'fadeOut', 'defaultLifetime'] as const;
 
 const MODES: ViewMode[] = ['heat-simple', 'heat-difference', 'heat-teams', 'heat-lines', 'team'];
 const TABS = ['heat', 'race', 'match', 'plan', 'vehicle'] as const;
@@ -307,10 +310,18 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
       key: 'timeline',
       deps: () => {
         const t = useStore.getState().timeline;
-        return [t.mode, t.window, t.loop, t.windowSeconds, t.fadeOut, t.defaultLifetime];
+        const r = useRoundStore.getState();
+        return [t.mode, t.window, t.loop, t.windowSeconds, t.fadeOut, t.defaultLifetime, r.end, r.skip];
       },
-      capture: () => pick(useStore.getState().timeline, ['mode', 'window', 'loop', 'windowSeconds', 'fadeOut', 'defaultLifetime']),
-      apply: (v) => useStore.getState().patchTimeline(shaped(pick(useStore.getState().timeline, ['mode', 'window', 'loop', 'windowSeconds', 'fadeOut', 'defaultLifetime']), v)),
+      // With what happens at a round's end and whether its preparation is skipped: everyone passes the ends alike.
+      capture: () => ({ ...pick(useStore.getState().timeline, TIMELINE_KEYS), roundEnd: useRoundStore.getState().end as string, roundSkip: useRoundStore.getState().skip }),
+      apply: (v) => {
+        useStore.getState().patchTimeline(shaped(pick(useStore.getState().timeline, TIMELINE_KEYS), v));
+        const r = useRoundStore.getState();
+        const x = shaped({ roundEnd: r.end as string, roundSkip: r.skip }, v);
+        // Not kept as this viewer's own choice.
+        useRoundStore.setState({ end: ROUND_ENDS.includes(x.roundEnd as RoundEnd) ? (x.roundEnd as RoundEnd) : r.end, skip: x.roundSkip });
+      },
     },
     {
       key: 'filters',
@@ -689,7 +700,7 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
           // In the data's own time (`sharedTime.ts`): viewers whose datasets begin at different rows share it.
           const origin = datasetOrigin(st.dataset);
           if (!e || e.seekShown !== tl.seekNonce) {
-            const [lo, hi] = playbackRange(st.dataset, st.mode, st.team.session);
+            const [lo, hi] = playedRange(st.dataset, st.mode, st.team.session);
             return origin + (hi > lo ? Math.min(hi, Math.max(lo, tl.playhead)) : tl.playhead);
           }
           return origin + (e.glideTarget ?? e.sessionClock?.() ?? e.live.playhead);
@@ -706,6 +717,7 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
           playbackDriver.session = !!a;
           if (!a) {
             e.sessionClock = null;
+            e.sessionLine = null;
             driven = null;
             return;
           }
@@ -723,6 +735,7 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
             return t.playing && t.seekNonce === made.n && t.speed === made.speed && !!t.reverse === made.reverse;
           });
           e.sessionClock = sharedClock(line, () => -playOrigin());
+          e.sessionLine = sharedClock(line.line, () => -playOrigin());
           driven = { clock: e.sessionClock, line };
         },
         // The line itself while the engine plays from it (not the moment of easing onto it): the data's own time.

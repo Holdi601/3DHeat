@@ -17,7 +17,13 @@ import { describe, expect, it } from 'vitest';
 import { buildUiInventory, INVENTORY_FILE, lostFrom, mergeInventory, type UiInventory } from '../../../tools/uiInventory.ts';
 
 /** What left on purpose, as the failure names it, and where it went. */
-const LEFT: Record<string, string> = {};
+const ROUND_BAR = 'The rounds are over the time bar and beside play now (ui/match/Rounds.tsx).';
+const LEFT: Record<string, string> = {
+  'control||match.rounds.cellTitle': ROUND_BAR,
+  'control||match.rounds.next': ROUND_BAR,
+  'control||match.rounds.prev': ROUND_BAR,
+  'part|RoundPicker': ROUND_BAR,
+};
 
 const root = resolve(__dirname, '../../..');
 const kept = JSON.parse(readFileSync(resolve(root, INVENTORY_FILE), 'utf8')) as UiInventory;
@@ -57,7 +63,7 @@ describe('everything the viewer had is still there', async () => {
     const moved = structuredClone(now);
     moved.sections[from] = list.slice(1);
     moved.sections['somewhere.else'] = [list[0]];
-    expect(lostFrom(kept, moved).filter((x) => x.startsWith('control'))).toEqual([]);
+    expect(lostFrom(kept, moved).filter((x) => x.startsWith('control') && !(x in LEFT))).toEqual([]);
     expect(mergeInventory(kept, moved).sections['somewhere.else']).toEqual([list[0]]);
     expect(lostFrom(kept, mergeInventory(kept, moved))).toEqual([]);
   });

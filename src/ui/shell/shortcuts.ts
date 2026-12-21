@@ -184,9 +184,10 @@ export const SHORTCUTS: Shortcut[] = [
   k('hud', 'replay', [['H']], { when: 'shell.when.figures' }),
   // Following a unit, the wheel brings the camera closer to it or further away instead of zooming at the pointer.
   k('followZoom', 'replay', [['Wheel']], { when: 'shell.when.following', over: ['wheel', 'isoZoom'] }),
-  // A match of rounds (CS2, Siege): the round before and after, as the round picker steps (ui/match/RoundPicker.tsx).
-  k('nextRound', 'replay', [['Shift', 'PgDn']], { when: 'shell.when.figures' }),
-  k('prevRound', 'replay', [['Shift', 'PgUp']], { when: 'shell.when.figures' }),
+  // A match of rounds (CS2, Siege): the buttons beside play (ui/match/Rounds.tsx). 1-8 are the heat's.
+  k('nextRound', 'replay', [['0'], ['Shift', 'PgDn']], { when: 'shell.when.figures' }),
+  k('prevRound', 'replay', [['9'], ['Shift', 'PgUp']], { when: 'shell.when.figures' }),
+  k('replayRound', 'replay', [['Shift', 'Home']], { when: 'shell.when.figures' }),
 
   // Together: a multiplayer session.
   k('lookHere', 'session', [['P']], { when: 'shell.when.session' }),

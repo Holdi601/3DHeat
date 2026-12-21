@@ -22,12 +22,16 @@ Shots, hits, fires and wrecks are drawn on the units and objectives on the level
 
 ### Rounds
 
-A match with rounds (Counter-Strike 2, Rainbow Six Siege) is played one round at a time. The **Round** picker at the top of the Match tab shows which round plays (*Round 5 of 24*):
+A match with rounds (Counter-Strike 2, Rainbow Six Siege, Valorant and any other data with a round number) is played one round at a time. The rounds stand over the time bar, always in sight in the Match tab:
 
-- **Previous** and **Next round** step through the match's rounds; the playhead goes to the start of the round.
-- The strip below has one box per round; click one to play it. Where the match summary is loaded, each box is underlined in the colour of the side that won it.
-- The timeline shows the same **◀ Round 5 of 24 ▶** beside the clock.
-- Keys: `Shift+Page Down` next round, `Shift+Page Up` the round before.
+- **The strip** has one box per round; click one to play it. The round played is outlined. A box is tinted and underlined in the colour of the side that won it, and its icon says how it ended: eliminated, bomb exploded, bomb defused, time ran out. A line between two boxes is where the teams change sides; a yellow one is where overtime starts. What the data does not say is left out.
+- **Point at a box** for its score, the winner, how it ended, the bomb site, the first kill, and the kills and deaths of the player you follow (or selected) in that round.
+- **Beside Play**: the round before (`9`), the next round (`0`), and this round once more from its start (`Shift+Home`). `Shift+Page Up` and `Shift+Page Down` still work.
+- **At the end of a round**: *Then the next round* (as it comes), *Then this round again*, or *Then stop*.
+- **Skip preparation** starts every round at the action: after Counter-Strike's freeze time, after Siege's drone phase. Off as it comes, so you see the full round with its drones; click it again to get them back.
+- **Whole match** stretches the time bar over the whole match, with a tick where each round starts. Otherwise the bar is the round played. Its marks: grey kills, blue the kills and deaths of the player you follow, yellow a bomb planted, green defused, orange exploded, red bookmarks. Click a mark to go there.
+
+Changing the round keeps the camera, the player followed, the speed, and playing or paused. The three choices are remembered. With several matches loaded, the list at the left picks the match and the strip shows that match's rounds. In a [multiplayer session](multiplayer.md) everyone is in the same round at the same time.
 
 Figures replace boxes for every unit whose name or type is known (see [Figures](figures.md)). Data with no name or type column is drawn as soldiers.
 

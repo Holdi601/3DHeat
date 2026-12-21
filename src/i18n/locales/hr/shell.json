@@ -262,6 +262,7 @@
   "shell.cap.touch": "Dodir",
   "shell.key.nextRound": "Pusti sljedeću rundu",
   "shell.key.prevRound": "Pusti prethodnu rundu",
+  "shell.key.replayRound": "Play this round once more",
   "shell.scope.marks": "Drawing and marking",
   "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
   "shell.key.markPinTool": "Pin with a note",
