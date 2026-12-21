@@ -13,7 +13,7 @@ import { usePlateHover, useVehicleStore } from '../state/vehicleStore';
 import { buildColorLut } from '../render/colors';
 import type { FlyCamera } from '../render/camera';
 import { templateOfFigure, VehicleScene, type VehicleFrame } from './scene';
-import { offsetFor, shiftHits } from './fit';
+import { hitsAtRest, offsetFor, shiftHits } from './fit';
 import type { Vec3 } from '../race/geometry';
 import { vehicleView } from './view';
 import { atRest, namesOf, packUnitOf, plateAt, plateCounts, platesOf, platesOfHits, platesVersion, type Plate, type PlateCount } from './plates';
@@ -101,7 +101,7 @@ export class VehicleStage {
     const built = this.scene.build({
       plates,
       figure: view.figure ?? '',
-      hits: shiftHits(plates && this.atRest.size ? view.hits.map((h) => (this.atRest.has(h.id) ? { ...h, local: this.atRest.get(h.id)! } : h)) : view.hits, this.offset),
+      hits: shiftHits(plates ? hitsAtRest(view.hits, this.atRest) : view.hits, this.offset),
       look: { radius: s.radius, exposure: s.exposure, showPoints: s.showPoints, showHeat: s.showHeat, showArrows: s.showArrows, colourBy: s.colourBy, heatBy: s.heatBy },
       lut: this.lut,
       lutKey: this.lutKey,

@@ -199,6 +199,19 @@ class Grid {
           if (list) for (const i of list) fn(i);
         }
   }
+
+  /** `near`, only the cells exactly `r` from the point's own: every point in them is more than `r - 1` cells away. */
+  shell(x: number, y: number, z: number, r: number, fn: (i: number) => void): void {
+    const cx = Math.floor(x / this.cell), cy = Math.floor(y / this.cell), cz = Math.floor(z / this.cell);
+    for (let a = -r; a <= r; a++)
+      for (let b = -r; b <= r; b++) {
+        const side = Math.abs(a) === r || Math.abs(b) === r;
+        for (let c = -r; c <= r; c += side || r === 0 ? 1 : 2 * r) {
+          const list = this.cells.get(this.key(cx + a, cy + b, cz + c));
+          if (list) for (const i of list) fn(i);
+        }
+      }
+  }
 }
 
 /** A hit as the surface takes it: where it landed on the figure, the normal there, how much it counts. */
@@ -218,7 +231,7 @@ export interface Splat {
  */
 export function snapHits(mesh: HeatMesh, hits: { p: Vec3; dir: Vec3 | null; weight: number; tag?: number }[], reach: number, tags?: Uint8Array | null): Splat[] {
   if (!hits.length || mesh.count === 0) return [];
-  const cell = Math.max(mesh.edge * 2, reach / 3);
+  const cell = Math.max(mesh.edge * 2, reach / 12);
   const grid = gridOf(mesh, cell);
   const rings = Math.max(1, Math.ceil(reach / cell));
   const out: Splat[] = [];
@@ -227,7 +240,9 @@ export function snapHits(mesh: HeatMesh, hits: { p: Vec3; dir: Vec3 | null; weig
     let bestScore = Infinity;
     const [x, y, z] = h.p;
     const tag = tags && h.tag !== undefined ? h.tag : -1;
-    grid.near(x, y, z, tag >= 0 ? rings * 2 : rings, (i) => {
+    // Outwards from the point, until no vertex further out can be nearer than the one found.
+    const last = tag >= 0 ? rings * 2 : rings;
+    const look = (i: number) => {
       if (tag >= 0 && tags![i] !== tag) return;
       const ex = mesh.pos[i * 3] - x, ey = mesh.pos[i * 3 + 1] - y, ez = mesh.pos[i * 3 + 2] - z;
       const d = Math.hypot(ex, ey, ez);
@@ -242,7 +257,8 @@ export function snapHits(mesh: HeatMesh, hits: { p: Vec3; dir: Vec3 | null; weig
         bestScore = score;
         best = i;
       }
-    });
+    };
+    for (let r = 0; r <= last && bestScore > (r - 1) * cell; r++) grid.shell(x, y, z, r, look);
     if (best < 0) out.push({ p: [x, y, z], n: null, weight: h.weight });
     else
       out.push({

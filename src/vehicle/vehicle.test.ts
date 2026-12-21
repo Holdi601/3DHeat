@@ -147,6 +147,43 @@ describe('heat on the surface', () => {
     expect(autoSaturation(heat, m.count)).toBeGreaterThan(0);
   });
 
+  it('finds the same vertex as a look through all of them, on a mesh of many', () => {
+    const m = heatMeshOf(plate(), 20_000);
+    const reach = 0.5;
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+    const hits = Array.from({ length: 200 }, (_, i) => ({ p: [rnd() * 1.4, 1 + rnd() * 0.8, rnd() * 1.4] as Vec3, dir: (i % 3 ? [0, i % 2 ? -1 : 1, 0] : null) as Vec3 | null, weight: 1 }));
+    const got = snapHits(m, hits, reach);
+    hits.forEach((h, k) => {
+      let best = Infinity;
+      for (let v = 0; v < m.count; v++) {
+        const d = Math.hypot(m.pos[v * 3] - h.p[0], m.pos[v * 3 + 1] - h.p[1], m.pos[v * 3 + 2] - h.p[2]);
+        if (d > reach) continue;
+        const facing = h.dir ? m.nrm[v * 3] * h.dir[0] + m.nrm[v * 3 + 1] * h.dir[1] + m.nrm[v * 3 + 2] * h.dir[2] : 0;
+        best = Math.min(best, d + (facing > 0.1 ? reach : 0));
+      }
+      const s = got[k];
+      expect(s.n === null).toBe(best === Infinity);
+      if (!s.n) return;
+      const facing = h.dir ? s.n[0] * h.dir[0] + s.n[1] * h.dir[1] + s.n[2] * h.dir[2] : 0;
+      expect(Math.hypot(s.p[0] - h.p[0], s.p[1] - h.p[1], s.p[2] - h.p[2]) + (facing > 0.1 ? reach : 0)).toBeCloseTo(best, 6);
+    });
+  });
+
+  it('hands the frame the same hits at rest until the hits or the turret change', async () => {
+    const { hitsAtRest } = await import('./fit');
+    const hits = [{ id: 1, local: [0, 0, 0] as Vec3 }, { id: 2, local: [1, 0, 0] as Vec3 }];
+    const at = new Map<number, Vec3>([[2, [5, 0, 0]]]);
+    const one = hitsAtRest(hits, at);
+    expect(one.map((h) => h.local)).toEqual([[0, 0, 0], [5, 0, 0]]);
+    expect(hitsAtRest(hits, at)).toBe(one);
+    expect(hitsAtRest(hits, new Map(at))).not.toBe(one);
+    expect(hitsAtRest(hits, new Map([[9, [1, 1, 1] as Vec3]]))).toBe(hits);
+    // The frame's part of it: the stage hands on this array and makes none of its own.
+    const stage = (await import('node:fs')).readFileSync(new URL('./stage.ts', import.meta.url), 'utf8');
+    expect(stage).toContain('hitsAtRest(view.hits, this.atRest)');
+  });
+
   it('falls off as a Gaussian of the distance', () => {
     const m = heatMeshOf(plate(), 8000);
     const heat = splatHeat(m, [{ p: [0, 1.01, 0], n: [0, 1, 0], weight: 1 }], 0.2);

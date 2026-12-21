@@ -151,6 +151,22 @@ export function shiftHits<H extends { local: Vec3 | null; exit?: Vec3 | null }>(
   return out;
 }
 
+const restCache = new WeakMap<object, { at: ReadonlyMap<number, Vec3>; out: unknown[] }>();
+
+/**
+ * The hits with the points `at` gives for some of them (a turret's, turned back to rest), by hit id. Kept per array
+ * and map: the frame asks each time, and a new array each time had the whole heat made again every frame, two seconds
+ * of it on a tank of 394 hits.
+ */
+export function hitsAtRest<H extends { id: number; local: Vec3 | null }>(hits: H[], at: ReadonlyMap<number, Vec3>): H[] {
+  if (!at.size) return hits;
+  const c = restCache.get(hits);
+  if (c && c.at === at) return c.out as H[];
+  const out = hits.some((h) => at.has(h.id)) ? hits.map((h) => (at.has(h.id) ? { ...h, local: at.get(h.id)! } : h)) : hits;
+  restCache.set(hits, { at, out });
+  return out;
+}
+
 /** How well a vehicle's hits lie on its figure once moved: the median distance to the surface (m) and the share within a few cells. */
 export interface FitResidual {
   median: number;
