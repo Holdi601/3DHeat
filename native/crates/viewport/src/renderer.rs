@@ -756,8 +756,9 @@ fn compute(device: &wgpu::Device, m: &wgpu::ShaderModule, entry: &str) -> wgpu::
 }
 
 /// `compute` for a shader that sets every word of its workgroup memory itself before reading it
-/// (the heat bin's gather tables): wgpu's zeroing of it left out. On DX12 that zeroing is a loop
-/// over the 2,816 words that the HLSL compiler (FXC) unrolled for 41 s - most of the app's start.
+/// (the heat bin's gather tables, the resolve's coarse cells): wgpu's zeroing of it left out. On
+/// DX12 that zeroing is a loop over the thousands of words that the HLSL compiler (FXC) unrolls: 41 s
+/// of the app's start for the bin, 27 s for the resolve (`tests/pipeline_times.rs`).
 fn compute_own_init(device: &wgpu::Device, m: &wgpu::ShaderModule, entry: &str) -> wgpu::ComputePipeline {
     device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
         label: Some(entry),
@@ -963,14 +964,22 @@ impl Renderer {
         };
         // The pipelines, on several threads: each compile is the driver's and the shader compiler's
         // CPU time (on DX12 the HLSL compiler's), one after another they held the viewport's start.
+        fn timed<T>(took: &std::sync::Mutex<Vec<(u128, &'static str)>>, what: &'static str, f: impl FnOnce() -> T) -> T {
+            let at = std::time::Instant::now();
+            let made = f();
+            took.lock().unwrap().push((at.elapsed().as_millis(), what));
+            made
+        }
         fn join<T>(h: std::thread::ScopedJoinHandle<'_, T>) -> T {
             h.join().unwrap_or_else(|p| std::panic::resume_unwind(p))
         }
         let software = info.device_type == wgpu::DeviceType::Cpu && std::env::var_os("HEAT3D_GPU_SMOKE").is_none();
         let started = std::time::Instant::now();
+        // How long each part took: one shader the compiler unrolls holds the whole start (native-app.md, "Start").
+        let took = std::sync::Mutex::new(Vec::new());
+        let (d, took) = (&device, &took);
         let (heat_pipes, post, figures, overlays, ranges, modes, occ, tracks, (terrain, plants), world_heat, bin_pipes, scene_pipes) = std::thread::scope(|sc| {
-            let d = &device;
-            let heat_pipes = sc.spawn(|| {
+            let heat_pipes = sc.spawn(|| timed(took, "heat", || {
                 let mut splat = HashMap::new();
                 let mut decay = HashMap::new();
                 let mut merge = HashMap::new();
@@ -980,27 +989,27 @@ impl Renderer {
                     merge.insert(f, render_pipe(d, &m_merge, "vsFullscreen", "fsMerge", f, Some(ADD), &[], None));
                 }
                 (splat, decay, merge)
-            });
-            let post = sc.spawn(|| crate::post::Post::new(d, out_format));
-            let figures = sc.spawn(|| crate::figures::Figures::new(d, out_format));
-            let overlays = sc.spawn(|| crate::overlays::Overlays::new(d, out_format));
-            let ranges = sc.spawn(|| crate::ranges::Ranges::new(d));
-            let modes = sc.spawn(|| crate::heatmodes::HeatModes::new(d, out_format));
-            let occ = sc.spawn(|| crate::occlusion::Occlusion::new(d));
-            let tracks = sc.spawn(|| crate::tracks::Tracks::new(d));
-            let terrain = sc.spawn(|| crate::terrain::Terrain::new(d));
-            let plants = sc.spawn(|| crate::plants::Plants::new(d));
-            let world_heat = sc.spawn(|| world_heat::WorldHeat::new(d, heat_formats, out_format));
+            }));
+            let post = sc.spawn(|| timed(took, "post", || crate::post::Post::new(d, out_format)));
+            let figures = sc.spawn(|| timed(took, "figures", || crate::figures::Figures::new(d, out_format)));
+            let overlays = sc.spawn(|| timed(took, "overlays", || crate::overlays::Overlays::new(d, out_format)));
+            let ranges = sc.spawn(|| timed(took, "ranges", || crate::ranges::Ranges::new(d)));
+            let modes = sc.spawn(|| timed(took, "modes", || crate::heatmodes::HeatModes::new(d, out_format)));
+            let occ = sc.spawn(|| timed(took, "occ", || crate::occlusion::Occlusion::new(d)));
+            let tracks = sc.spawn(|| timed(took, "tracks", || crate::tracks::Tracks::new(d)));
+            let terrain = sc.spawn(|| timed(took, "terrain", || crate::terrain::Terrain::new(d)));
+            let plants = sc.spawn(|| timed(took, "plants", || crate::plants::Plants::new(d)));
+            let world_heat = sc.spawn(|| timed(took, "world heat", || world_heat::WorldHeat::new(d, heat_formats, out_format)));
             // Not on a software adapter, as the web: no faster than the splat on a CPU, and the grid's
             // memory is the process's there (the smoke tests on lavapipe still bin, to cover the path).
-            let bin_pipes = sc.spawn(move || {
+            let bin_pipes = sc.spawn(move || timed(took, "heat bin", || {
                 (!software).then(|| {
                     let m_bin = module(d, "heat bin", W_HEAT_BIN);
                     let m_res = module(d, "heat bin resolve", W_HEAT_RESOLVE);
-                    (compute_own_init(d, &m_bin, "csBin"), compute(d, &m_res, "csResolve"), compute(d, &m_res, "csDilate"))
+                    (compute_own_init(d, &m_bin, "csBin"), compute_own_init(d, &m_res, "csResolve"), compute(d, &m_res, "csDilate"))
                 })
-            });
-            let bin_rest = sc.spawn(move || {
+            }));
+            let bin_rest = sc.spawn(move || timed(took, "heat bin list", || {
                 (!software).then(|| {
                     let m_list = module(d, "heat bin list", W_HEAT_LIST);
                     let m_lut = module(d, "heat bin kernel", W_HEAT_LUT);
@@ -1013,7 +1022,7 @@ impl Renderer {
                     }
                     (compute(d, &m_lut, "csLut"), compute(d, &m_fold, "csArgs"), fold, list_pipe)
                 })
-            });
+            }));
             // The scene's own pipelines here meanwhile.
             let composite = render_pipe(d, &m_comp, "vsFullscreen", "fsComposite", out_format, None, &[], None);
             let mesh = render_pipe(
@@ -1074,7 +1083,10 @@ impl Renderer {
                 (composite, mesh, filter_pass, line),
             )
         });
-        crate::note(&format!("viewport: pipelines made in {} ms", started.elapsed().as_millis()));
+        let mut took = took.lock().unwrap().clone();
+        took.sort_unstable_by(|a, b| b.cmp(a));
+        let longest: Vec<String> = took.iter().take(3).map(|(ms, what)| format!("{what} {ms} ms")).collect();
+        crate::note(&format!("viewport: pipelines made in {} ms (longest: {})", started.elapsed().as_millis(), longest.join(", ")));
         let (splat, decay, merge) = heat_pipes;
         let (composite, mesh, filter_pass, line) = scene_pipes;
         let bin = bin_pipes.map(|((bin, resolve, dilate), (lut, args_pipe, fold, list_pipe))| {
