@@ -29,5 +29,6 @@
   "render.backend.recoveredNative": "Il-veduta nattiva kellha żball grafiku, għalhekk ħadet postha l-veduta normali. Id-data tiegħek għadha hawn. Erġa’ ibda l-app biex terġa’ tipprova l-veduta nattiva.",
   "render.backend.recovered": "Il-karta grafika kellha żball, għalhekk il-veduta reġgħet bdiet. Id-data tiegħek għadha hawn.",
   "render.backend.recoverFailed": "Il-karta grafika kellha żball u l-veduta ma setgħetx terġa’ tibda. Jekk jogħġbok erġa’ ibda l-app.",
-  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them."
+  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them.",
+  "render.notDrawn.trails": "Up to {count, plural, one {# piece} other {# pieces}} of the trails not shown: a browser does not draw that many at once. Shorten the trails, or use the desktop app, which shows all of them."
 }

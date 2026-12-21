@@ -29,5 +29,6 @@
   "render.backend.recoveredNative": "Den native visning fik en grafikfejl, så den normale visning tog over. Dine data er her stadig. Genstart appen for at prøve den native visning igen.",
   "render.backend.recovered": "Grafikkortet fik en fejl, så visningen blev startet igen. Dine data er her stadig.",
   "render.backend.recoverFailed": "Grafikkortet fik en fejl, og visningen kunne ikke starte igen. Genstart appen.",
-  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them."
+  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them.",
+  "render.notDrawn.trails": "Up to {count, plural, one {# piece} other {# pieces}} of the trails not shown: a browser does not draw that many at once. Shorten the trails, or use the desktop app, which shows all of them."
 }

@@ -29,5 +29,6 @@
   "render.backend.recoveredNative": "Vizualizarea nativă a avut o eroare grafică, așa că a preluat vizualizarea normală. Datele tale sunt încă aici. Repornește aplicația ca să încerci din nou vizualizarea nativă.",
   "render.backend.recovered": "Placa video a avut o eroare, așa că vizualizarea a fost repornită. Datele tale sunt încă aici.",
   "render.backend.recoverFailed": "Placa video a avut o eroare și vizualizarea nu a putut reporni. Te rog să repornești aplicația.",
-  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them."
+  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them.",
+  "render.notDrawn.trails": "Up to {count, plural, one {# piece} other {# pieces}} of the trails not shown: a browser does not draw that many at once. Shorten the trails, or use the desktop app, which shows all of them."
 }

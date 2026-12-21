@@ -2,7 +2,7 @@
  * The replay's trails from sample to sample, as a curve the native viewport keeps (`keptTrails.ts`).
  *
  * A load too large for the motion model (`figures/motion.ts`, over 8 million rows: the figure overlay of
- * 20 million rows and more) had its trails built sample to sample every frame (`TrackCursor.buildTrails`)
+ * 20 million rows and more) had its trails built sample to sample every frame (two vertices a pair)
  * and sent whole: about 800 kB a frame at 20 million rows (capacity benchmark 2026-12-13). The same
  * trails are a curve whose knots are the samples, straight from one to the next: kept by the viewport
  * like the motion model's, a frame sends only the samples passed since the frame before and the
@@ -197,6 +197,8 @@ function grow(r: Ring): void {
 export class SampleCurves {
   private curve: SampleCurve | null = null;
   private lastT = NaN;
+  /** The last frame did not read all the rows of its trails: they go on in the next one. */
+  reading = false;
 
   at(d: Dataset, t: number, seconds: number, session: number, minGap: number): SampleCurve {
     let c = this.curve;
@@ -205,7 +207,7 @@ export class SampleCurves {
     }
     this.lastT = t;
     // More rows than a frame reads (a start where many rows a second are played): the rest in the frames after.
-    c.advance(t);
+    this.reading = !c.advance(t);
     return c;
   }
 
@@ -213,5 +215,6 @@ export class SampleCurves {
   release(): void {
     this.curve = null;
     this.lastT = NaN;
+    this.reading = false;
   }
 }

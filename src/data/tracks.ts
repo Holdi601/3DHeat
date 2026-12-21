@@ -63,7 +63,6 @@ export class TrackCursor {
    * a click on a box is answered with.
    */
   cubeRows = new Int32Array(0);
-  private trailBuf = new Float32Array(0);
 
   /** Cap on rows touched by a single rebuild after a seek. */
   private readonly maxScan: number;
@@ -453,80 +452,6 @@ export class TrackCursor {
     return { data: out, count: n };
   }
 
-  /**
-   * Trailing history as line segments, newest opaque and fading backwards.
-   *
-   * Bounded by `maxVerts`: a long trail on a dense dataset would otherwise
-   * generate more geometry than the entire team-viewer frame.
-   */
-  buildTrails(
-    t: number,
-    seconds: number,
-    visible: (person: number) => boolean,
-    maxVerts = 1 << 17,
-  ): { data: Float32Array; count: number } {
-    const {
-      time,
-      personId,
-      px,
-      py,
-      pz,
-      count,
-      personShared,
-      sessionId: sessions,
-    } = this.dataset;
-    if (!time || !personId || seconds <= 0) return { data: this.trailBuf, count: 0 };
-
-    const list = this.sessionList;
-    const lo = this.walkIndex(lowerBound(time, t - seconds, 0, count));
-    const hi = this.walkIndex(this.head);
-    const rows = hi - lo;
-    if (rows <= 1) return { data: this.trailBuf, count: 0 };
-
-    // One segment per consecutive pair per person, so verts ~= 2 * rows.
-    const needed = Math.min(maxVerts, rows * 2) * TRAIL_STRIDE;
-    if (this.trailBuf.length < needed) this.trailBuf = new Float32Array(needed);
-    const out = this.trailBuf;
-    const step = Math.max(1, Math.ceil((rows * 2) / maxVerts));
-
-    const lastRowOf = new Int32Array(this.persons).fill(-1);
-    let v = 0;
-    const limit = Math.floor(out.length / TRAIL_STRIDE) - 2;
-
-    for (let k = lo; k < hi; k += step) {
-      const i = list ? list[k] : k;
-      const p: number = personId[i];
-      // A name worn by several things at once has no track to draw. One bot
-      // name covered hundreds of matches in a week of data, and its consecutive
-      // "samples" typically sat hundreds of metres apart — every segment a line
-      // across the map between two different creatures.
-      if (personShared && personShared[p]) continue;
-      const prev = lastRowOf[p];
-      lastRowOf[p] = i;
-      if (prev < 0) continue;
-      if (!visible(p)) continue;
-      if (v > limit) break;
-      // A trail is the same claim as an interpolation — "these two samples are
-      // one movement" — so it stops at a session boundary for the same reason.
-      //
-      // Compared here rather than read off `lifetime`, because the decimation
-      // below means `prev` is the last row of `p` that was *sampled*, not their
-      // immediate successor, so a non-negative lifetime on `prev` would not
-      // vouch for this particular pair.
-      if (sessions && sessions[prev] !== sessions[i]) continue;
-
-      const r = this.colors[p * 3];
-      const g = this.colors[p * 3 + 1];
-      const b = this.colors[p * 3 + 2];
-      const aAge = 1 - (t - time[prev]) / seconds;
-      const bAge = 1 - (t - time[i]) / seconds;
-
-      v = pushVert(out, v, px[prev], py[prev], pz[prev], r, g, b, clamp01(aAge) * 0.8);
-      v = pushVert(out, v, px[i], py[i], pz[i], r, g, b, clamp01(bAge) * 0.8);
-    }
-    return { data: out, count: v };
-  }
-
   /** Raw samples in the window as cubes, for when interpolation hides detail. */
   buildRawSamples(
     t: number,
@@ -571,28 +496,6 @@ export class TrackCursor {
   personColor(p: number): [number, number, number] {
     return [this.colors[p * 3], this.colors[p * 3 + 1], this.colors[p * 3 + 2]];
   }
-}
-
-function pushVert(
-  out: Float32Array,
-  v: number,
-  x: number,
-  y: number,
-  z: number,
-  r: number,
-  g: number,
-  b: number,
-  a: number,
-): number {
-  const o = v * TRAIL_STRIDE;
-  out[o] = x;
-  out[o + 1] = y;
-  out[o + 2] = z;
-  out[o + 3] = r;
-  out[o + 4] = g;
-  out[o + 5] = b;
-  out[o + 6] = a;
-  return v + 1;
 }
 
 function clamp01(v: number): number {

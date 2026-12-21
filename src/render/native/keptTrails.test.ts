@@ -3,7 +3,9 @@ import type { MotionSample } from '../../figures/motion';
 import { PacketWriter, SECTION } from './framePacket';
 import type { Dataset } from '../../state/types';
 import { SampleCurve, SampleCurves } from '../sampleTrailCurve';
-import { arrayCurve, KeptTrails, TRAIL_POINT_FLOATS, type ArrayCurve, type TrailCurve } from './keptTrails';
+import { arrayCurve, FILL_POINTS, KeptTrails, type ArrayCurve, type TrailCurve, type TrailEye } from './keptTrails';
+import { OwnTrails } from './ownTrails';
+import { TrailLines } from './trailLines';
 
 /**
  * Units moving along x at their own speed, a knot a second (person 1 with a break at 7 s), the
@@ -41,50 +43,19 @@ function curve(persons: number, knots: number): TrailCurve {
   return arrayCurve(c);
 }
 
-/** The viewport's side (`trailkeep.rs`): the section applied, the frame's lines out. */
+/** The viewport's side (`trailkeep.rs`, the same as `TrailLines`): a packet's section applied, the frame's lines out. */
 class Viewport {
-  units = new Map<number, number[][]>();
+  readonly lines: TrailLines;
+  constructor(most = Infinity) {
+    this.lines = new TrailLines(most);
+  }
+  get units() {
+    return this.lines.units;
+  }
   apply(bytes: Uint8Array): number[] {
-    const u32 = new Uint32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
-    const f32 = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
-    let at = 4;
-    const out: number[] = [];
-    for (let s = 0; s < u32[3]; s++) {
-      const tag = u32[at];
-      const len = u32[at + 1];
-      at += 2;
-      if (tag !== SECTION.trails) {
-        at += len;
-        continue;
-      }
-      const count = u32[at++];
-      const now = f32[at++];
-      const next = new Map<number, number[][]>();
-      const points = (n: number) => {
-        const list: number[][] = [];
-        for (let i = 0; i < n; i++, at += TRAIL_POINT_FLOATS) list.push([...f32.subarray(at, at + TRAIL_POINT_FLOATS)]);
-        return list;
-      };
-      for (let i = 0; i < count; i++) {
-        const [person, again] = [u32[at], u32[at + 1]];
-        const [r, g, b, scale, secs] = f32.subarray(at + 2, at + 7);
-        const drop = u32[at + 7];
-        at += 8;
-        let pts = again ? [] : (this.units.get(person) ?? []);
-        pts = pts.slice(Math.min(drop, pts.length));
-        pts.push(...points(u32[at++]));
-        const head = points(u32[at++]);
-        const alpha = (t: number) => Math.min(1, Math.max(0, 1 - (now - t) / secs)) * scale;
-        const all = [...pts, ...head];
-        for (let k = 1; k < all.length; k++) {
-          if (!all[k][4]) continue;
-          for (const v of [all[k - 1], all[k]]) out.push(v[0], v[1], v[2], r, g, b, alpha(v[3]));
-        }
-        next.set(person, pts);
-      }
-      this.units = next;
-    }
-    return out;
+    const n = bytes.byteLength / 4 - 6;
+    this.lines.apply(new Uint32Array(bytes.buffer, bytes.byteOffset + 24, n), new Float32Array(bytes.buffer, bytes.byteOffset + 24, n));
+    return [...this.lines.data.subarray(0, this.lines.count * 7)];
   }
 }
 
@@ -273,5 +244,124 @@ describe('trails from the samples, kept in the viewport', () => {
     let frames = 1;
     while (!c.advance(50)) frames++;
     expect(frames).toBeGreaterThan(1);
+  });
+});
+
+/** Units turning circles of 10, a knot a second for `knots` seconds, cut into 25 pieces each. */
+function circling(persons: number, knots: number): TrailCurve {
+  const start = Int32Array.from({ length: persons + 1 }, (_, p) => p * knots);
+  return arrayCurve({
+    start,
+    times: Float64Array.from({ length: persons * knots }, (_, k) => k % knots),
+    end: Uint8Array.from({ length: persons * knots }, (_, k) => (k % knots === knots - 1 ? 1 : 0)),
+    knotAt: (p, t) => (t < 0 ? -1 : start[p] + Math.min(knots - 1, Math.floor(t))),
+    evaluate(k: number, t: number, out: MotionSample) {
+      const p = Math.floor(k / knots);
+      out.x = Math.cos(t + p) * 10 + p * 50;
+      out.y = 0;
+      out.z = Math.sin(t + p) * 10;
+    },
+    bends: () => 25,
+  });
+}
+
+const eyeAt = (x: number, perUnit = 0.0003): TrailEye => ({ x, y: 0, z: 0, perUnit, flat: 0 });
+
+function own(trails: OwnTrails, c: TrailCurve, t: number, persons: number, secs: number, eye?: TrailEye): { count: number; data: Float32Array } {
+  trails.kept.begin(c, t, 0.04, '', eye);
+  for (let p = 0; p < persons; p++) trails.kept.unit(p, secs, 1, 1, 1, 0.8, 0.01, null);
+  trails.draw();
+  return { count: trails.lines.count, data: trails.lines.data.slice(0, trails.lines.count * 7) };
+}
+
+/** The oldest moment a unit's lines reach, by their alpha. */
+const reach = (l: { data: Float32Array }, secs: number) => {
+  let least = Infinity;
+  for (let i = 6; i < l.data.length; i += 7) least = Math.min(least, l.data[i]);
+  return (1 - least / 0.8) * secs;
+};
+
+// Order of 2026-12-21: 65,536 points over all units, whole units without a trail past them, and a step that grew
+// with the length and cut corners. A trail reaches its set length, whatever it takes.
+describe('trails without a most', () => {
+  it('reach their whole length for every unit, more points than the old limit held, filled over some frames', () => {
+    const c = circling(60, 400);
+    const trails = new OwnTrails(Infinity);
+    let l = own(trails, c, 350, 60, 300);
+    // A frame's work is bounded: the first has the newest part of every unit.
+    expect(trails.kept.filling).toBe(true);
+    expect(trails.kept.drawn).toBe(60);
+    let frames = 1;
+    while (trails.kept.filling) {
+      l = own(trails, c, 350, 60, 300);
+      frames++;
+      expect(frames).toBeLessThan(60);
+    }
+    expect(frames).toBeGreaterThanOrEqual(Math.floor((60 * 300 * 25) / FILL_POINTS));
+    expect(l.count / 2).toBeGreaterThan(60 * 300 * 24);
+    expect(reach(l, 300)).toBeCloseTo(300, 1);
+  });
+
+  it('far off are few lines, none of them off the path by more than cannot be seen', () => {
+    const c = circling(1, 100);
+    const near = own(new OwnTrails(Infinity), c, 90, 1, 80, eyeAt(12));
+    const far = own(new OwnTrails(Infinity), c, 90, 1, 80, eyeAt(2000));
+    expect(far.count * 3).toBeLessThan(near.count);
+    expect(reach(far, 80)).toBeCloseTo(80, 1);
+    // A chord of the circle lies inside it: its middle is what the line cuts off.
+    for (let i = 0; i < far.count; i += 2) {
+      const [a, b] = [i * 7, i * 7 + 7];
+      expect(10 - Math.hypot((far.data[a] + far.data[b]) / 2, (far.data[a + 2] + far.data[b + 2]) / 2)).toBeLessThan(0.61);
+    }
+  });
+
+  it('played backwards takes points off and puts older ones on instead of starting again', () => {
+    const c = circling(3, 100);
+    const kept = new KeptTrails();
+    const view = new Viewport();
+    const at = (k: KeptTrails, t: number) => {
+      k.begin(c, t, 0.04, '');
+      for (let p = 0; p < 3; p++) k.unit(p, 40, 1, 1, 1, 0.8, 0.01, null);
+      writer.begin(1);
+      writer.open(SECTION.trails);
+      k.write(writer);
+      writer.close();
+      return writer.view().slice();
+    };
+    const whole = at(kept, 90);
+    view.apply(whole);
+    kept.sent();
+    for (let t = 89.713; t > 60; t -= 0.7137) {
+      const bytes = at(kept, t);
+      kept.sent();
+      expect(bytes.length).toBeLessThan(whole.length / 10);
+      const [got, fresh] = [view.apply(bytes), new Viewport().apply(at(new KeptTrails(), t))];
+      expect(got.length).toBe(fresh.length);
+      for (let k = 0; k < got.length; k += 5) expect(got[k]).toBeCloseTo(fresh[k], 4);
+    }
+  });
+
+  it('longer trails set while they are drawn go on backwards from what is there', () => {
+    const c = circling(1, 100);
+    const trails = new OwnTrails(Infinity);
+    expect(reach(own(trails, c, 90, 1, 10), 10)).toBeCloseTo(10, 1);
+    expect(reach(own(trails, c, 90, 1, 60), 60)).toBeCloseTo(60, 1);
+  });
+
+  it('get coarser in a browser before anything goes missing, and what is missing is counted', () => {
+    const c = circling(20, 100);
+    const whole = new OwnTrails(Infinity);
+    let all = own(whole, c, 90, 20, 80, eyeAt(12));
+    while (whole.kept.filling) all = own(whole, c, 90, 20, 80, eyeAt(12));
+    const some = new OwnTrails(8000);
+    let l = own(some, c, 90, 20, 80, eyeAt(12));
+    while (some.kept.filling) l = own(some, c, 90, 20, 80, eyeAt(12));
+    expect(all.count).toBeGreaterThan(12_000);
+    expect(l.count).toBeLessThanOrEqual(8000);
+    expect(some.lines.left).toBe(0);
+    expect(reach(l, 80)).toBeCloseTo(80, 1);
+    const none = new OwnTrails(100);
+    own(none, c, 90, 20, 80, eyeAt(12));
+    expect(none.lines.left).toBeGreaterThan(0);
   });
 });

@@ -29,5 +29,6 @@
   "render.backend.recoveredNative": "Вбудований вигляд натрапив на графічну помилку, тому його замінив звичайний вигляд. Твої дані на місці. Перезапусти застосунок, щоб знову спробувати вбудований вигляд.",
   "render.backend.recovered": "Відеокарта натрапила на помилку, тому вигляд запущено знову. Твої дані на місці.",
   "render.backend.recoverFailed": "Відеокарта натрапила на помилку, і вигляд не зміг запуститися знову. Будь ласка, перезапусти застосунок.",
-  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them."
+  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them.",
+  "render.notDrawn.trails": "Up to {count, plural, one {# piece} other {# pieces}} of the trails not shown: a browser does not draw that many at once. Shorten the trails, or use the desktop app, which shows all of them."
 }

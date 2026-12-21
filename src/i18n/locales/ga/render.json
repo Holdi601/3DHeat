@@ -29,5 +29,6 @@
   "render.backend.recoveredNative": "Bhí earráid ghrafaice ag an amharc dúchais, mar sin ghlac an gnáthamharc a áit. Tá do shonraí fós anseo. Atosaigh an aip chun an t-amharc dúchais a thriail arís.",
   "render.backend.recovered": "Bhí earráid ag an gcárta grafaice, mar sin atosaíodh an t-amharc. Tá do shonraí fós anseo.",
   "render.backend.recoverFailed": "Bhí earráid ag an gcárta grafaice agus níorbh fhéidir an t-amharc a atosú. Atosaigh an aip, le do thoil.",
-  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them."
+  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them.",
+  "render.notDrawn.trails": "Up to {count, plural, one {# piece} other {# pieces}} of the trails not shown: a browser does not draw that many at once. Shorten the trails, or use the desktop app, which shows all of them."
 }

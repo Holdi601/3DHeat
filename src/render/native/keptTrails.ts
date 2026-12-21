@@ -1,18 +1,25 @@
 /**
- * The replay's trails kept in the native viewport (`SECTION.trails`, `trailkeep.rs`).
+ * The replay's trails kept where they are drawn (`SECTION.trails`, `trailkeep.rs`; in the browser `trailLines.ts`).
  *
  * The trails were the bulk of each frame's packet: every unit's curve over the last seconds, two
  * vertices a segment, sent whole every frame (1.3 MB a frame scrubbing 17 matches) though only
  * its newest end and its fading changed. Now the viewport keeps each unit's points (xyz, time,
  * whether it joins the one before) and works out the fading itself from the time; a frame sends
- * per unit the points finished since the packet before, how many old ones to let go, and the few
+ * per unit how many points to let go at either end, the points added at either end, and the few
  * points of the knot interval the playhead is in, which change every frame and are not kept.
  *
- * A trail's points are the motion curve's (`MotionModel.trail`): each interval between two knots
- * cut into equal steps, so a finished interval's points do not change as the playhead moves on.
- * The page mirrors what the viewport holds per unit and the frames' packets carry the difference
- * to it; a packet dropped before it went changes nothing the viewport holds, so the next one
- * carries that difference too. Played backwards, or jumped past its trail, a unit starts again.
+ * A trail's points are the motion curve's (`MotionModel.trail`): the knots, and each interval between
+ * two of them cut into equal steps. They depend on the knots alone, not on the playhead, so the page
+ * keeps no points: it knows per unit which knots the viewport holds and works out only those missing.
+ * Playing backwards takes points off the new end and puts older ones on, as cheap as playing on.
+ *
+ * There is no most: a trail always reaches its set length. A start (a jump in time, a longer trail)
+ * is filled from the unit backwards, `FILL_POINTS` a frame over all units, so it does not hold a
+ * frame up; `filling` asks for the next. How many of the points are drawn is decided at the camera,
+ * by how far the line would move on screen (`trailLines.ts`).
+ *
+ * A packet dropped before it went changes nothing the viewport holds, so the next one carries that
+ * difference too.
  */
 
 import type { MotionSample } from '../../figures/motion';
@@ -20,12 +27,26 @@ import type { PacketWriter } from './framePacket';
 
 /** Floats a point: x, y, z, its time (from `base`), 1 when it joins the point before. */
 export const TRAIL_POINT_FLOATS = 5;
-/** Points kept and sent at most a frame, over all units (the old vertex cap, two vertices a segment). */
-export const MAX_TRAIL_POINTS = 1 << 16;
+/** Points a frame works out at most to fill trails up backwards, over all units; the newest ones always go. */
+export const FILL_POINTS = 24_000;
+/** Knots passed since the last frame up to which a trail goes on; past them it starts again from the unit. */
+const GO_ON_KNOTS = 256;
 /** Seconds the times may run from their base before it is set again (float32 keeps a millisecond there). */
 const BASE_SPAN = 4096;
 /** Frames a unit not drawn is remembered on the page. */
 const FORGET_FRAMES = 120;
+
+/** Where the trails are looked at from: a point may be off the line by `perUnit` a unit of distance to `eye`, plus `flat`. */
+export interface TrailEye {
+  x: number;
+  y: number;
+  z: number;
+  perUnit: number;
+  flat: number;
+}
+
+/** Every point drawn. */
+export const ALL_POINTS: TrailEye = { x: 0, y: 0, z: 0, perUnit: 0, flat: 0 };
 
 /**
  * What a trail is made from: per person its knots in time order, the curve through them. Knots are
@@ -41,6 +62,8 @@ export interface TrailCurve {
   /** Person `p`'s last knot at or before `t`; -1 for none. */
   knotAt(p: number, t: number): number;
   evaluate(k: number, t: number, out: MotionSample): void;
+  /** How many straight pieces draw the curve from knot `k` to the next closely enough; absent: one (it is straight). */
+  bends?(k: number): number;
 }
 
 /** A curve held in arrays, knots by person from `start` (`MotionModel`). */
@@ -50,6 +73,7 @@ export interface ArrayCurve {
   end: Uint8Array;
   knotAt(p: number, t: number): number;
   evaluate(k: number, t: number, out: MotionSample): void;
+  bends?(k: number): number;
 }
 
 const asCurve = new WeakMap<ArrayCurve, TrailCurve>();
@@ -65,6 +89,7 @@ export function arrayCurve(c: ArrayCurve): TrailCurve {
       endsAt: (k) => c.end[k] === 1,
       knotAt: (p, at) => c.knotAt(p, at),
       evaluate: (k, at, out) => c.evaluate(k, at, out),
+      bends: (k) => (c.bends ? c.bends(k) : 32),
     };
     asCurve.set(c, t);
   }
@@ -72,26 +97,19 @@ export function arrayCurve(c: ArrayCurve): TrailCurve {
 }
 
 interface Unit {
-  /** The points, `TRAIL_POINT_FLOATS` each, from `at`; `count` of them. */
-  pts: Float32Array;
-  at: number;
-  count: number;
-  /** The running number of the first point (counted since the unit started again). */
-  first: number;
-  /** The knot whose interval comes next, and whether the last point continues a piece. */
-  k: number;
-  join: boolean;
-  lastT: number;
-  /** Bumped each time the unit starts again. */
-  epoch: number;
-  /** What the viewport holds: its epoch (-1 none), its first and end point numbers. */
-  vEpoch: number;
-  vFrom: number;
-  vTo: number;
+  /** The knots the viewport holds the points of, `lo` to `hi` and all between them; `lo` -1: none. */
+  lo: number;
+  hi: number;
+  /** Two knots the unit is known to have moved between, else the knots it is known to have stood still over and their box. */
+  movedA: number;
+  movedB: number;
+  stillA: number;
+  stillB: number;
+  box: Float64Array;
   seen: number;
 }
 
-/** A unit drawn this frame: its colour, fading and head points (in `heads`). */
+/** A unit drawn this frame: its colour and fading, and the knots its trail covers. */
 interface Listed {
   person: number;
   unit: Unit;
@@ -100,11 +118,26 @@ interface Listed {
   b: number;
   scale: number;
   secs: number;
-  headAt: number;
-  headCount: number;
+  lo: number;
+  hi: number;
+  other: ((k: number) => boolean) | null;
 }
 
 const sample = (): MotionSample => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, q: [0, 0, 0, 1], hasAttitude: false });
+
+function emptyBox(b: Float64Array): void {
+  b[0] = b[2] = b[4] = Infinity;
+  b[1] = b[3] = b[5] = -Infinity;
+}
+
+function addTo(b: Float64Array, s: MotionSample): void {
+  if (s.x < b[0]) b[0] = s.x;
+  if (s.x > b[1]) b[1] = s.x;
+  if (s.y < b[2]) b[2] = s.y;
+  if (s.y > b[3]) b[3] = s.y;
+  if (s.z < b[4]) b[4] = s.z;
+  if (s.z > b[5]) b[5] = s.z;
+}
 
 export class KeptTrails {
   private units = new Map<number, Unit>();
@@ -113,19 +146,21 @@ export class KeptTrails {
   private base = NaN;
   private t = 0;
   private step = 1;
+  private eye: TrailEye = ALL_POINTS;
   private frame = 0;
   private listed: Listed[] = [];
-  private heads = new Float32Array(256 * TRAIL_POINT_FLOATS);
-  private headCount = 0;
-  private total = 0;
   /** What the last `write` put in the packet, made the viewport's by `sent`. */
-  private pending: { unit: Unit; epoch: number; from: number; to: number }[] = [];
+  private pending: { unit: Unit; lo: number; hi: number }[] = [];
   private pendingDropped: Unit[] = [];
+  private short = false;
   private readonly s = sample();
+  private readonly boxNow = new Float64Array(6);
+  private pts = new Float32Array(1024 * TRAIL_POINT_FLOATS);
+  private n = 0;
 
-  /** The viewport holds nothing (made again): every unit goes whole with the next packet. */
+  /** The viewport holds nothing (made again): every unit goes whole with the next packets. */
   reset(): void {
-    for (const u of this.units.values()) u.vEpoch = -1;
+    for (const u of this.units.values()) u.lo = -1;
   }
 
   /** The data is unloaded: the curve goes, and with it the rows it read. */
@@ -135,13 +170,19 @@ export class KeptTrails {
     this.listed = [];
     this.pending = [];
     this.pendingDropped = [];
+    this.short = false;
+  }
+
+  /** The last packet left trails shorter than set: they go on in the next frame, which is to come. */
+  get filling(): boolean {
+    return this.short;
   }
 
   /**
-   * A frame's trails begin: at `t`, points `step` seconds apart at most. A new curve, step or `key`
-   * (the session, the trail's length) starts every unit again.
+   * A frame's trails begin: at `t`, seen from `eye`, points `step` seconds apart at most where the
+   * curve bends. A new curve, step or `key` (the session) starts every unit again.
    */
-  begin(curve: TrailCurve, t: number, step: number, key: string): void {
+  begin(curve: TrailCurve, t: number, step: number, key: string, eye: TrailEye = ALL_POINTS): void {
     const k = `${step}|${key}`;
     if (curve !== this.curve || k !== this.key || !(Math.abs(t - this.base) < BASE_SPAN)) {
       this.units.clear();
@@ -151,10 +192,9 @@ export class KeptTrails {
     }
     this.t = t;
     this.step = step;
+    this.eye = eye;
     this.frame++;
     this.listed = [];
-    this.headCount = 0;
-    this.total = 0;
   }
 
   /**
@@ -165,60 +205,20 @@ export class KeptTrails {
   unit(p: number, secs: number, r: number, g: number, b: number, scale: number, still: number, otherSession: ((k: number) => boolean) | null): boolean {
     const c = this.curve;
     if (!c) return false;
-    const t = this.t;
-    const from = t - secs;
+    const first = c.first(p);
+    const hi = c.knotAt(p, this.t);
+    if (first >= c.stop(p) || hi < 0) return false;
+    let lo = c.knotAt(p, this.t - secs);
+    if (lo < first) lo = first;
+    if (lo > hi) return false;
     let u = this.units.get(p);
     if (!u) {
-      u = { pts: new Float32Array(64 * TRAIL_POINT_FLOATS), at: 0, count: 0, first: 0, k: -1, join: false, lastT: -Infinity, epoch: 0, vEpoch: -1, vFrom: 0, vTo: 0, seen: 0 };
+      u = { lo: -1, hi: -1, movedA: -1, movedB: -1, stillA: -1, stillB: -1, box: new Float64Array(6), seen: 0 };
       this.units.set(p, u);
-      this.restart(u, p, from);
-    } else if (t < u.lastT || (u.k >= 0 && (u.k < c.first(p) || (u.k < c.stop(p) && c.timeOf(u.k) < from)))) {
-      // Played backwards, or past all it holds (or the curve let its knots go): the unit starts again.
-      this.restart(u, p, from);
     }
-    u.lastT = t;
     u.seen = this.frame;
-    this.advance(u, p, t, otherSession);
-    // The points older than the trail go, but the last of them: the segment into the trail fades in from it.
-    const F = TRAIL_POINT_FLOATS;
-    while (u.count >= 2 && u.pts[(u.at + 1) * F + 3] + this.base < from) {
-      u.at++;
-      u.count--;
-      u.first++;
-    }
-    const headAt = this.headCount;
-    this.head(u, p, t, otherSession);
-    const heads = this.headCount - headAt;
-    // Its points may wobble (a burnt-out tram rocked by a shell): no trail for that.
-    let x0 = Infinity;
-    let x1 = -Infinity;
-    let y0 = Infinity;
-    let y1 = -Infinity;
-    let z0 = Infinity;
-    let z1 = -Infinity;
-    const box = (a: Float32Array, i: number) => {
-      const x = a[i];
-      const y = a[i + 1];
-      const z = a[i + 2];
-      if (x < x0) x0 = x;
-      if (x > x1) x1 = x;
-      if (y < y0) y0 = y;
-      if (y > y1) y1 = y;
-      if (z < z0) z0 = z;
-      if (z > z1) z1 = z;
-    };
-    // Only whether it moved `still` or more is asked: read from the newest point back, it stops there (a box of
-    // every point of a thousand units each frame was a millisecond of the frame, capacity benchmark 2026-12-13).
-    const moved = () => x1 - x0 >= still || y1 - y0 >= still || z1 - z0 >= still;
-    for (let i = headAt; i < this.headCount; i++) box(this.heads, i * F);
-    for (let i = u.at + u.count - 1; i >= u.at && !moved(); i--) box(u.pts, i * F);
-    const n = u.count + heads;
-    if (n < 2 || !moved() || this.total + n > MAX_TRAIL_POINTS) {
-      this.headCount = headAt;
-      return false;
-    }
-    this.total += n;
-    this.listed.push({ person: p, unit: u, r, g, b, scale, secs, headAt, headCount: heads });
+    if (!this.moved(u, lo, hi, still)) return false;
+    this.listed.push({ person: p, unit: u, r, g, b, scale, secs, lo, hi, other: otherSession });
     return true;
   }
 
@@ -227,120 +227,131 @@ export class KeptTrails {
     return this.listed.length;
   }
 
-  private restart(u: Unit, p: number, from: number): void {
+  /**
+   * Whether the unit moved `still` or more between knot `lo` and now: its samples may wobble (a burnt-out tram
+   * rocked by a shell), no trail for that. What was found is kept, a parked unit's knots are not read again each frame.
+   */
+  private moved(u: Unit, lo: number, hi: number, still: number): boolean {
+    if (u.movedA >= lo && u.movedB <= hi && u.movedA >= 0) return true;
     const c = this.curve!;
-    u.epoch++;
-    u.at = 0;
-    u.count = 0;
-    u.first = 0;
-    u.join = false;
-    const a = c.first(p);
-    const k = c.knotAt(p, from);
-    u.k = k >= 0 ? k : a < c.stop(p) ? a : -1;
-  }
-
-  private push(u: Unit, x: number, y: number, z: number, t: number, join: boolean): void {
-    const F = TRAIL_POINT_FLOATS;
-    if ((u.at + u.count + 1) * F > u.pts.length) {
-      // Room at the front first (the old points gone), else a bigger buffer.
-      if ((u.count + 1) * F * 2 > u.pts.length) {
-        const next = new Float32Array(u.pts.length * 2);
-        next.set(u.pts.subarray(u.at * F, (u.at + u.count) * F));
-        u.pts = next;
-      } else u.pts.copyWithin(0, u.at * F, (u.at + u.count) * F);
-      u.at = 0;
-    }
-    const o = (u.at + u.count) * F;
-    u.pts[o] = x;
-    u.pts[o + 1] = y;
-    u.pts[o + 2] = z;
-    u.pts[o + 3] = t - this.base;
-    u.pts[o + 4] = join ? 1 : 0;
-    u.count++;
-  }
-
-  /** The knot intervals finished by `t`, as `MotionModel.trail` cuts them, into the kept points. */
-  private advance(u: Unit, p: number, t: number, otherSession: ((k: number) => boolean) | null): void {
-    const c = this.curve!;
-    const b = c.stop(p);
     const s = this.s;
-    while (u.k >= 0 && u.k < b) {
-      const k = u.k;
-      const tk = c.timeOf(k);
-      if (tk > t) return;
-      if (c.endsAt(k)) {
-        // The track does not go on from here: its last point, if a piece did not just end on it.
-        if (!u.join) {
-          c.evaluate(k, tk, s);
-          this.push(u, s.x, s.y, s.z, tk, false);
-        }
-        u.join = false;
-        u.k++;
-        continue;
+    const b = this.boxNow;
+    const far = () => b[1] - b[0] >= still || b[3] - b[2] >= still || b[5] - b[4] >= still;
+    const known = u.stillA >= 0 && u.stillA <= lo && u.stillB <= hi && u.stillB >= lo;
+    if (known) {
+      b.set(u.box);
+      for (let k = u.stillB + 1; k <= hi && !far(); k++) {
+        c.evaluate(k, c.timeOf(k), s);
+        addTo(b, s);
       }
-      if (k + 1 >= b) return;
-      const t1 = c.timeOf(k + 1);
-      if (t1 > t) return;
-      const n = Math.min(32, Math.max(1, Math.ceil((t1 - tk) / this.step)));
-      for (let i = 0; i <= n; i++) {
-        if (i === 0 && u.join) continue;
-        const ti = tk + ((t1 - tk) * i) / n;
-        c.evaluate(k, ti, s);
-        let join = i > 0 || u.join;
-        if (join && otherSession && otherSession(c.knotAt(p, ti))) join = false;
-        this.push(u, s.x, s.y, s.z, ti, join);
+      if (!far()) {
+        u.stillB = hi;
+        u.box.set(b);
       }
-      u.join = true;
-      u.k++;
     }
+    if (!known || far()) {
+      // From the newest back, it stops at the first knot far enough off.
+      emptyBox(b);
+      let k = hi;
+      for (; k >= lo; k--) {
+        c.evaluate(k, c.timeOf(k), s);
+        addTo(b, s);
+        if (far()) break;
+      }
+      if (k >= lo) {
+        u.movedA = k;
+        u.movedB = hi;
+        return true;
+      }
+      u.stillA = lo;
+      u.stillB = hi;
+      u.box.set(b);
+    }
+    // Setting off just now: past its last knot, not at the next one yet.
+    c.evaluate(hi, this.t, s);
+    addTo(b, s);
+    return far();
   }
 
-  /** The points of the interval the playhead is in, up to it: sent every frame, not kept. */
-  private head(u: Unit, p: number, t: number, otherSession: ((k: number) => boolean) | null): void {
+  /** Points of knot `k` and the curve up to the next knot. */
+  private countOf(k: number): number {
     const c = this.curve!;
-    const k = u.k;
-    if (k < 0 || k + 1 >= c.stop(p) || c.endsAt(k)) return;
-    const tk = c.timeOf(k);
-    if (tk > t) return;
-    const n = Math.min(32, Math.max(1, Math.ceil((t - tk) / this.step)));
+    return c.bends && !c.endsAt(k) ? this.pieces(k, c.timeOf(k + 1) - c.timeOf(k)) : 1;
+  }
+
+  private pieces(k: number, seconds: number): number {
+    const c = this.curve!;
+    return c.bends ? Math.max(1, Math.min(32, Math.ceil(seconds / this.step), c.bends(k))) : 1;
+  }
+
+  private put(k: number, t: number, join: boolean): void {
     const F = TRAIL_POINT_FLOATS;
-    if ((this.headCount + n + 1) * F > this.heads.length) {
-      const next = new Float32Array(Math.max(this.heads.length * 2, (this.headCount + n + 1) * F * 2));
-      next.set(this.heads.subarray(0, this.headCount * F));
-      this.heads = next;
+    if ((this.n + 1) * F > this.pts.length) {
+      const next = new Float32Array(this.pts.length * 2);
+      next.set(this.pts);
+      this.pts = next;
     }
     const s = this.s;
-    for (let i = 0; i <= n; i++) {
-      if (i === 0 && u.join) continue;
-      const ti = tk + ((t - tk) * i) / n;
-      c.evaluate(k, ti, s);
-      let join = i > 0 || u.join;
-      if (join && otherSession && otherSession(c.knotAt(p, ti))) join = false;
-      const o = this.headCount * F;
-      this.heads[o] = s.x;
-      this.heads[o + 1] = s.y;
-      this.heads[o + 2] = s.z;
-      this.heads[o + 3] = ti - this.base;
-      this.heads[o + 4] = join ? 1 : 0;
-      this.headCount++;
-    }
+    this.curve!.evaluate(k, t, s);
+    const o = this.n++ * F;
+    this.pts[o] = s.x;
+    this.pts[o + 1] = s.y;
+    this.pts[o + 2] = s.z;
+    this.pts[o + 3] = t - this.base;
+    this.pts[o + 4] = join ? 1 : 0;
+  }
+
+  private knot(l: Listed, k: number): void {
+    const c = this.curve!;
+    this.put(k, c.timeOf(k), k > c.first(l.person) && !c.endsAt(k - 1) && !(l.other && l.other(k)));
+  }
+
+  /** The points between knot `k` and the next. */
+  private between(l: Listed, k: number): void {
+    const c = this.curve!;
+    const n = this.countOf(k);
+    if (n < 2) return;
+    const t0 = c.timeOf(k);
+    const t1 = c.timeOf(k + 1);
+    const join = !(l.other && l.other(k));
+    for (let i = 1; i < n; i++) this.put(k, t0 + ((t1 - t0) * i) / n, join);
+  }
+
+  /** The points worked out since `n` was 0 into the packet, their number before them. */
+  private flush(w: PacketWriter): void {
+    w.word(this.n);
+    w.reserveFloats(this.n * TRAIL_POINT_FLOATS).set(this.pts.subarray(0, this.n * TRAIL_POINT_FLOATS));
+    this.n = 0;
   }
 
   /**
-   * The frame's section: the time (from the base), the units drawn, each its person, whether it
-   * starts again, its colour, alpha and seconds, the old points to let go, the new kept points and
-   * the head points. Units the viewport holds and the section does not name are let go.
+   * The frame's section: the units drawn, the time (from the base), the eye, then each unit: its
+   * person, whether it starts again, its colour, alpha and seconds, the points to let go at the old and
+   * at the new end, the points to add at the old end, at the new end, and those up to the playhead.
+   * Units the viewport holds and the section does not name are let go.
    */
   write(w: PacketWriter): void {
-    const F = TRAIL_POINT_FLOATS;
+    const c = this.curve;
     this.pending = [];
+    this.short = false;
     w.word(this.listed.length);
     w.float(this.t - this.base);
+    w.float(this.eye.x);
+    w.float(this.eye.y);
+    w.float(this.eye.z);
+    w.float(this.eye.perUnit);
+    w.float(this.eye.flat);
+    let room = FILL_POINTS;
+    let left = this.listed.length;
     for (const l of this.listed) {
       const u = l.unit;
-      const again = u.vEpoch !== u.epoch;
-      const end = u.first + u.count;
-      const from = again ? u.first : Math.max(u.vTo, u.first);
+      const again = u.lo < 0 || l.hi < u.lo || l.lo > u.hi || l.hi - u.hi > GO_ON_KNOTS;
+      let front = 0;
+      let back = 0;
+      if (!again) {
+        for (let k = u.lo; k < l.lo; k++) front += this.countOf(k);
+        for (let k = l.hi; k < u.hi; k++) back += this.countOf(k);
+      }
       w.word(l.person);
       w.word(again ? 1 : 0);
       w.float(l.r);
@@ -348,20 +359,47 @@ export class KeptTrails {
       w.float(l.b);
       w.float(l.scale);
       w.float(l.secs);
-      w.word(again ? 0 : u.first - u.vFrom);
-      w.word(end - from);
-      const at = u.at + (from - u.first);
-      w.reserveFloats((end - from) * F).set(u.pts.subarray(at * F, (u.at + u.count) * F));
-      w.word(l.headCount);
-      w.reserveFloats(l.headCount * F).set(this.heads.subarray(l.headAt * F, (l.headAt + l.headCount) * F));
-      this.pending.push({ unit: u, epoch: u.epoch, from: u.first, to: end });
+      w.word(front);
+      w.word(back);
+      // The older points: as many knots back as this unit's share of the frame fills, one at least.
+      const top = again ? l.hi : Math.max(u.lo, l.lo);
+      let lo = top;
+      const share = Math.max(1, Math.floor(room / left--));
+      for (let had = 0; lo > l.lo && had < share; ) {
+        const n = this.countOf(--lo);
+        had += n;
+        room -= n;
+      }
+      room = Math.max(0, room);
+      if (lo > l.lo) this.short = true;
+      for (let k = lo; k < top; k++) {
+        this.knot(l, k);
+        this.between(l, k);
+      }
+      this.flush(w);
+      if (again) this.knot(l, l.hi);
+      else
+        for (let k = u.hi; k < l.hi; k++) {
+          this.between(l, k);
+          this.knot(l, k + 1);
+        }
+      this.flush(w);
+      // The interval the playhead is in, up to it: sent every frame, not kept.
+      if (l.hi + 1 < c!.stop(l.person) && !c!.endsAt(l.hi)) {
+        const tk = c!.timeOf(l.hi);
+        const n = this.pieces(l.hi, this.t - tk);
+        const join = !(l.other && l.other(l.hi));
+        if (this.t > tk) for (let i = 1; i <= n; i++) this.put(l.hi, tk + ((this.t - tk) * i) / n, join);
+      }
+      this.flush(w);
+      this.pending.push({ unit: u, lo, hi: l.hi });
     }
     // The units the viewport lets go with this packet: drawn before, not now.
     const named = new Set(this.listed.map((l) => l.unit));
     this.pendingDropped = [];
     for (const [p, u] of this.units) {
       if (!named.has(u)) {
-        if (u.vEpoch >= 0) this.pendingDropped.push(u);
+        if (u.lo >= 0) this.pendingDropped.push(u);
         if (this.frame - u.seen > FORGET_FRAMES) this.units.delete(p);
       }
     }
@@ -370,11 +408,10 @@ export class KeptTrails {
   /** The packet `write` filled went to the viewport: what it holds now. */
   sent(): void {
     for (const s of this.pending) {
-      s.unit.vEpoch = s.epoch;
-      s.unit.vFrom = s.from;
-      s.unit.vTo = s.to;
+      s.unit.lo = s.lo;
+      s.unit.hi = s.hi;
     }
-    for (const u of this.pendingDropped) u.vEpoch = -1;
+    for (const u of this.pendingDropped) u.lo = -1;
     this.pending = [];
     this.pendingDropped = [];
   }

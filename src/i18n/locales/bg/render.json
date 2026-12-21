@@ -29,5 +29,6 @@
   "render.backend.recoveredNative": "Вграденият изглед срещна графична грешка, затова обикновеният изглед пое. Данните ти са още тук. Рестартирай приложението, за да опиташ отново вградения изглед.",
   "render.backend.recovered": "Видеокартата срещна грешка, затова изгледът беше стартиран отново. Данните ти са още тук.",
   "render.backend.recoverFailed": "Видеокартата срещна грешка и изгледът не можа да стартира отново. Моля, рестартирай приложението.",
-  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them."
+  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them.",
+  "render.notDrawn.trails": "Up to {count, plural, one {# piece} other {# pieces}} of the trails not shown: a browser does not draw that many at once. Shorten the trails, or use the desktop app, which shows all of them."
 }

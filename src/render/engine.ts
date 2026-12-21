@@ -8,6 +8,8 @@ import { estimateSaturation, horizontalExtent } from '../data/calibrate';
 import { buildLinesSteps, heatModeFor, lineSettingsKey, type LineData } from '../data/lines';
 import { playedRange, rangeStart, roundOn, runOutOfRound } from '../match/roundPlay';
 import { arrayCurve, type KeptTrails } from './native/keptTrails';
+import { OwnTrails } from './native/ownTrails';
+import { TRAIL_TOLERANCE_PX } from './gpuTracks/trailWalk';
 import { SampleCurves } from './sampleTrailCurve';
 import { sliceBudget, sliceFrame, sliceFrameEnd, slicePending } from '../data/slices';
 import { easeCut } from './subjectCut';
@@ -203,6 +205,12 @@ const BUDGET_TICK_MS = 200;
 const CONTEXT_RESTORE_MS = 3000;
 /** The desktop app: only the machine limits what is drawn; a browser keeps fixed limits. */
 const inApp = '__TAURI_INTERNALS__' in globalThis;
+/** A trail's points are at least this far apart, s, however the curve bends. */
+const TRAIL_STEP_S = 0.04;
+/** Knots the trails of a load too large for the motion model may copy, over all units (about 30 bytes each). */
+const SAMPLE_KNOTS = 2e6;
+/** Vertices of the trails a browser draws at most a frame. */
+const TRAIL_VERTS = 1 << 17;
 /** How long a frame may spend building line heat's routes (`buildLinesSteps`). */
 const LINES_STEP_MS = 12;
 
@@ -825,7 +833,6 @@ export class Engine {
   private readonly effects = new EffectLayer();
   /** Box replay's motion between samples: smooth curves and shortest-arc attitudes (figures/motion.ts). */
   private readonly motion = new MotionRefiner();
-  private readonly motionSample = emptySample();
   /** The trails' curve of samples where there is no motion model (`sampleTrailCurve.ts`). */
   private readonly sampleCurves = new SampleCurves();
   private readonly followSample = emptySample();
@@ -929,7 +936,8 @@ export class Engine {
     dataset: null as unknown as Dataset,
     kindOfRow: (row) => (this.dataset && row >= 0 && row < this.dataset.count ? this.figureReplay.kindOf(this.dataset, row) : null),
   };
-  private smoothTrailBuf = new Float32Array(0);
+  /** The trails where the renderer keeps none itself: a browser's, `TRAIL_VERTS` at most. */
+  private readonly ownTrails = new OwnTrails(inApp ? Infinity : TRAIL_VERTS);
   private figureTris: { data: Float32Array; count: number } | null = null;
   /** This frame's GPU tracks, when the GPU places the units (gpuTracks/). */
   private gpuTracksParams: GpuTracksParams | null = null;
@@ -3626,100 +3634,26 @@ export class Engine {
   }
 
   /**
-   * Trails along the motion curves of the live tracks: line segments,
-   * newest opaque and fading backwards, as `TrackCursor.buildTrails` draws
-   * them sample to sample - but through the samples on the curve the boxes
-   * move along, and up to the box itself.
-   */
-  private smoothTrails(d: Dataset, motion: MotionModel, t: number, seconds: number, session: number): { data: Float32Array; count: number } {
-    const tracks = this.liveTracks;
-    const maxVerts = 1 << 17;
-    const step = Math.max(0.04, (tracks.length * seconds * 2.5) / maxVerts);
-    const need = maxVerts * 7;
-    if (this.smoothTrailBuf.length < need) this.smoothTrailBuf = new Float32Array(need);
-    const out = this.smoothTrailBuf;
-    let v = 0;
-    let px = 0;
-    let py = 0;
-    let pz = 0;
-    let pa = 0;
-    const seen = new Set<number>();
-    const deaths = deathsSoon(d);
-    // Less than this between the trail's points: the thing stayed put, and draws none.
-    const still = motion.units;
-    for (const tr of tracks) {
-      const p = tr.person;
-      if (seen.has(p) || (d.personShared && d.personShared[p])) continue;
-      seen.add(p);
-      // A wreck leaves no trail.
-      if (deaths?.any && deadAt(deaths, p, t)) continue;
-      const from = v;
-      let x0 = Infinity;
-      let x1 = -Infinity;
-      let y0 = Infinity;
-      let y1 = -Infinity;
-      let z0 = Infinity;
-      let z1 = -Infinity;
-      // Chaff, shells and debris leave no trail; a flare a short one of smoke (`symbolClass.ts`).
-      const dom = this.domainOfRow(tr.row);
-      if (dom === Domain.Chaff || dom === Domain.Shell || dom === Domain.Misc) continue;
-      const secs = dom === Domain.Flare ? Math.min(seconds, 1.2) : seconds;
-      const [r, g, b] = dom === Domain.Flare ? [0.78, 0.78, 0.76] : this.cursor!.personColor(p);
-      motion.trail(p, t - secs, t, step, this.motionSample, (sm, ts, join) => {
-        const a = Math.max(0, Math.min(1, 1 - (t - ts) / secs)) * (dom === Domain.Flare ? 0.5 : 0.8);
-        if (join && session >= 0 && d.sessionId && d.sessionId[motion.knots[motion.knotAt(p, ts)]] !== session) join = false;
-        if (join) {
-          if (v + 2 > maxVerts) return false;
-          let o = v * 7;
-          out[o++] = px;
-          out[o++] = py;
-          out[o++] = pz;
-          out[o++] = r;
-          out[o++] = g;
-          out[o++] = b;
-          out[o++] = pa;
-          out[o++] = sm.x;
-          out[o++] = sm.y;
-          out[o++] = sm.z;
-          out[o++] = r;
-          out[o++] = g;
-          out[o++] = b;
-          out[o++] = a;
-          v += 2;
-        }
-        px = sm.x;
-        py = sm.y;
-        pz = sm.z;
-        pa = a;
-        if (sm.x < x0) x0 = sm.x;
-        if (sm.x > x1) x1 = sm.x;
-        if (sm.y < y0) y0 = sm.y;
-        if (sm.y > y1) y1 = sm.y;
-        if (sm.z < z0) z0 = sm.z;
-        if (sm.z > z1) z1 = sm.z;
-        return true;
-      });
-      // Its samples may wobble (a burnt-out tram rocked by a shell): no trail for that.
-      if (x1 - x0 < still && y1 - y0 < still && z1 - z0 < still) v = from;
-    }
-    return { data: out, count: v };
-  }
-
-  /**
-   * `smoothTrails` as the native viewport keeps them (`keptTrails.ts`): the same units, colours and
-   * fading, the points a step apart rounded up to a power of two of the least step (a step that
-   * changed with every unit coming or going would send every trail again).
+   * The live tracks' trails along the curves they move on (`keptTrails.ts`), up to the unit itself, newest opaque and
+   * fading backwards, over the whole length set. Points are left out only where the line would not visibly move for it.
    */
   private keepTrails(kept: KeptTrails, d: Dataset, motion: MotionModel | null, t: number, seconds: number, session: number): void {
     const tracks = this.liveTracks;
-    const raw = Math.max(0.04, (tracks.length * seconds * 2.5) / (1 << 17));
-    const step = 0.04 * 2 ** Math.ceil(Math.log2(raw / 0.04) - 1e-9);
-    // Without a motion model (a load past its rows): the samples themselves, straight from one to the next,
-    // a knot `step` apart at least (`sampleTrailCurve.ts`); a piece is not cut into steps (it is straight).
-    const samples = motion ? null : this.sampleCurves.at(d, t, seconds, session, step);
+    // Without a motion model (a load past its rows): the samples themselves, straight from one to the next, a knot
+    // `minGap` apart at least (`sampleTrailCurve.ts`): it copies them, and may hold `SAMPLE_KNOTS`.
+    const samples = motion ? null : this.sampleCurves.at(d, t, seconds, session, Math.max(TRAIL_STEP_S, (tracks.length * seconds) / SAMPLE_KNOTS));
     const curve = motion ? arrayCurve(motion) : samples!;
-    kept.begin(curve, t, motion ? step : Number.POSITIVE_INFINITY, `${seconds}|${session}`);
+    const lines = Math.max(1, this.canvas.height);
+    const flat = this.camera.projection === 'orthographic';
+    kept.begin(curve, t, TRAIL_STEP_S, `${session}`, {
+      x: this.camPos[0],
+      y: this.camPos[1],
+      z: this.camPos[2],
+      perUnit: flat ? 0 : (TRAIL_TOLERANCE_PX * 2 * Math.tan((useStore.getState().camera.fov * Math.PI) / 360)) / lines,
+      flat: flat ? (TRAIL_TOLERANCE_PX * this.camera.orthoHeight) / lines : 0,
+    });
     const deaths = deathsSoon(d);
+    // Less than this between the trail's points: the thing stayed put, and draws none.
     const still = motion ? motion.units : samples!.units;
     const sessions = session >= 0 && d.sessionId ? d.sessionId : null;
     const knots = motion?.knots;
@@ -3739,14 +3673,7 @@ export class Engine {
       const [r, g, b] = flare ? [0.78, 0.78, 0.76] : this.cursor!.personColor(p);
       kept.unit(p, flare ? Math.min(seconds, 1.2) : seconds, r, g, b, flare ? 0.5 : 0.8, still, otherSession);
     }
-  }
-
-  /** Who the sample-to-sample trails are drawn for: the visible, wrecks not (`smoothTrails` the same). */
-  private trailVisible(visible: (p: number) => boolean, t: number): (p: number) => boolean {
-    const d = this.dataset;
-    const deaths = d ? deathsSoon(d) : null;
-    if (!deaths || !deaths.any) return visible;
-    return (p) => visible(p) && !deadAt(deaths, p, t);
+    if (samples && this.sampleCurves.reading) this.invalidate(1);
   }
 
   /**
@@ -4378,7 +4305,7 @@ export class Engine {
         this.effectsAt = null;
         this.weaponsAt = null;
         this.lastKnownAt = null;
-        this.smoothTrailBuf = new Float32Array(0);
+        this.ownTrails.release();
         this.dropBuf = new Float32Array(0);
         this.together = null;
       }
@@ -5511,6 +5438,7 @@ export class Engine {
     let trailVerts: Float32Array | null = null;
     let trailVertCount = 0;
     let keptTrails: KeptTrails | null = null;
+    let trailsLeft = 0;
     // Still being built (a slice a frame): neither path draws the units yet, and frames keep coming until it is done.
     const gpuPending = gpuAsked === undefined;
     if (gpuPending || slicePending()) this.invalidate(2);
@@ -5728,14 +5656,17 @@ export class Engine {
       if (s.team.trailSeconds > 0 && !drawEverySample) {
         // Along the same curves the boxes move on, where there is one; else sample to sample.
         // Kept where the native viewport draws them: each frame sends only what changed (`keptTrails.ts`).
-        const kept = this.dataset ? renderer.keptTrails : undefined;
-        if (kept && this.dataset) {
+        if (this.dataset) {
+          const own = renderer.keptTrails ? null : this.ownTrails;
+          const kept = renderer.keptTrails ?? own!.kept;
           this.keepTrails(kept, this.dataset, motion, cursorAt, s.team.trailSeconds, s.team.session);
-          keptTrails = kept;
-        } else {
-          const tr = motion && this.dataset ? this.smoothTrails(this.dataset, motion, cursorAt, s.team.trailSeconds, s.team.session) : this.cursor.buildTrails(cursorAt, s.team.trailSeconds, this.trailVisible(visible, cursorAt));
-          trailVerts = tr.data;
-          trailVertCount = tr.count;
+          if (own) {
+            own.draw();
+            trailVerts = own.lines.data;
+            trailVertCount = own.lines.count;
+            trailsLeft = own.lines.left;
+            if (own.kept.filling) this.invalidate(1);
+          } else keptTrails = kept;
         }
       }
       // Drop lines, as Tacview draws them: from each live track straight down
@@ -5882,6 +5813,7 @@ export class Engine {
         sceneTriVertCount = this.figureTris.count;
       }
     }
+    noteLeftOut('trails', !raceBuilt && s.mode === 'team' ? trailsLeft : 0);
     noteLeftOut('hitMarks', !raceBuilt && s.mode === 'team' && this.hitMarkLayer.drawn.count ? this.hitMarkLayer.left : 0);
     // The fires and hit marks as each video member's camera sees them: built with the host's camera they grew in a
     // member's picture as the host flew away (user test 2026-12-20, `memberEffects.ts`).
@@ -6350,6 +6282,8 @@ export class Engine {
     };
 
     renderer.render(params);
+    // Long trails are filled backwards over some frames (`keptTrails.ts`): the next one goes on.
+    if (keptTrails?.filling) this.invalidate(1);
     // Views of the engagement ranges still to take: more frames until they are.
     if (renderer.rangesPending && params.ranges) this.forceRenderFrames = Math.max(this.forceRenderFrames, 1);
     // The native viewport reads and uploads the tiles itself: drawn again until it has them all

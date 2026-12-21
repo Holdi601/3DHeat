@@ -6,7 +6,7 @@
 import { create } from 'zustand';
 
 /** What may be left out. */
-export type LeftOutKind = 'hitMarks';
+export type LeftOutKind = 'hitMarks' | 'trails';
 
 export const useNotDrawn = create<Partial<Record<LeftOutKind, number>>>(() => ({}));
 

@@ -29,5 +29,6 @@
   "render.backend.recoveredNative": "原生檢視發生圖形錯誤，已改用一般檢視。你的資料都還在。重新啟動應用程式即可再次嘗試原生檢視。",
   "render.backend.recovered": "顯示卡發生錯誤，檢視已重新啟動。你的資料都還在。",
   "render.backend.recoverFailed": "顯示卡發生錯誤，檢視無法重新啟動。請重新啟動應用程式。",
-  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them."
+  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them.",
+  "render.notDrawn.trails": "Up to {count, plural, one {# piece} other {# pieces}} of the trails not shown: a browser does not draw that many at once. Shorten the trails, or use the desktop app, which shows all of them."
 }

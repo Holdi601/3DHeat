@@ -29,5 +29,6 @@
   "render.backend.recoveredNative": "原生视图出现图形错误，已改用普通视图。你的数据都还在。重启应用即可再次尝试原生视图。",
   "render.backend.recovered": "显卡出现错误，视图已重新启动。你的数据都还在。",
   "render.backend.recoverFailed": "显卡出现错误，视图无法重新启动。请重启应用。",
-  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them."
+  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them.",
+  "render.notDrawn.trails": "Up to {count, plural, one {# piece} other {# pieces}} of the trails not shown: a browser does not draw that many at once. Shorten the trails, or use the desktop app, which shows all of them."
 }

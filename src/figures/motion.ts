@@ -736,7 +736,7 @@ export class MotionModel {
    * standing or walking on is one piece, not 25 a second: at a few hundred units' trails the points were most of
    * the frame (Arma, 25 ms in the worst one).
    */
-  private bends(k: number): number {
+  bends(k: number): number {
     const { px, py, pz } = this.d;
     const vel = this.vel;
     const r0 = this.knots[k];

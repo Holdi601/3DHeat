@@ -29,5 +29,6 @@
   "render.backend.recoveredNative": "Pamja vendase pati një gabim grafik, ndaj e mori përsipër pamja e zakonshme. Të dhënat e tua janë ende këtu. Rinise aplikacionin për ta provuar sërish pamjen vendase.",
   "render.backend.recovered": "Karta grafike pati një gabim, ndaj pamja u rinis. Të dhënat e tua janë ende këtu.",
   "render.backend.recoverFailed": "Karta grafike pati një gabim dhe pamja nuk mundi të riniset. Të lutem rinise aplikacionin.",
-  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them."
+  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them.",
+  "render.notDrawn.trails": "Up to {count, plural, one {# piece} other {# pieces}} of the trails not shown: a browser does not draw that many at once. Shorten the trails, or use the desktop app, which shows all of them."
 }

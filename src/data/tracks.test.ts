@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { TrackCursor, CUBE_STRIDE, TRAIL_STRIDE } from './tracks';
 import type { Dataset } from '../state/types';
+import { OwnTrails } from '../render/native/ownTrails';
+import { SampleCurves } from '../render/sampleTrailCurve';
 
 /**
  * One person, two matches, and the straight line that must not be drawn.
@@ -61,6 +63,15 @@ const all = () => true;
 /** X of the first cube, or null when nobody was drawn. */
 function firstX(r: { data: Float32Array; count: number }): number | null {
   return r.count > 0 ? r.data[0] : null;
+}
+
+/** The trails from the samples as the view draws them (`engine.keepTrails` without a motion model). */
+function sampleTrails(d: Dataset, t: number, seconds: number): { data: Float32Array; count: number } {
+  const trails = new OwnTrails(Infinity);
+  trails.kept.begin(new SampleCurves().at(d, t, seconds, -1, 0.04), t, 0.04, '');
+  for (let p = 0; p < d.personLabels.length; p++) if (!d.personShared?.[p]) trails.kept.unit(p, seconds, 1, 1, 1, 0.8, 0.01, null);
+  trails.draw();
+  return trails.lines;
 }
 
 describe('TrackCursor and sessions', () => {
@@ -140,9 +151,7 @@ describe('TrackCursor and sessions', () => {
 
   it('draws no trail segment across a session boundary', () => {
     const ds = twoSessions();
-    const cursor = new TrackCursor(ds);
-    cursor.update(30);
-    const { data, count } = cursor.buildTrails(30, 1000, all);
+    const { data, count } = sampleTrails(ds, 30, 1000);
     expect(count).toBeGreaterThan(0);
     // Every segment is a pair of vertices; none may span the gap between the
     // matches, which is the 900-unit jump from x=100 to x=1000.
@@ -271,9 +280,7 @@ describe('TrackCursor and names worn by several things', () => {
 
   it('draws no trail for a shared name', () => {
     const ds = sharedName();
-    const cursor = new TrackCursor(ds);
-    cursor.update(10);
-    expect(cursor.buildTrails(10, 1000, all).count).toBe(0);
+    expect(sampleTrails(ds, 10, 1000).count).toBe(0);
   });
 
   it('still trails an ordinary name in the same load', () => {
@@ -287,9 +294,7 @@ describe('TrackCursor and names worn by several things', () => {
       personShared: new Uint8Array([1, 0]),
       lifetime: new Float32Array([10, 10, -1, -1]),
     };
-    const cursor = new TrackCursor(two);
-    cursor.update(10);
-    const { data, count } = cursor.buildTrails(10, 1000, all);
+    const { data, count } = sampleTrails(two, 10, 1000);
     // Exactly one segment, the player's, from x=900 to x=910.
     expect(count).toBe(2);
     expect(data[0]).toBeCloseTo(900, 5);

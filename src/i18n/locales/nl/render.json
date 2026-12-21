@@ -29,5 +29,6 @@
   "render.backend.recoveredNative": "De native weergave kreeg een grafische fout, dus de normale weergave heeft het overgenomen. Je gegevens zijn er nog. Start de app opnieuw om de native weergave weer te proberen.",
   "render.backend.recovered": "De videokaart kreeg een fout, dus de weergave is opnieuw gestart. Je gegevens zijn er nog.",
   "render.backend.recoverFailed": "De videokaart kreeg een fout en de weergave kon niet opnieuw starten. Start de app opnieuw.",
-  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them."
+  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them.",
+  "render.notDrawn.trails": "Up to {count, plural, one {# piece} other {# pieces}} of the trails not shown: a browser does not draw that many at once. Shorten the trails, or use the desktop app, which shows all of them."
 }

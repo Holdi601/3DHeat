@@ -29,5 +29,6 @@
   "render.backend.recoveredNative": "Изворни приказ је наишао на графичку грешку, па је обични приказ преузео. Твоји подаци су још ту. Поново покрени апликацију да опет пробаш изворни приказ.",
   "render.backend.recovered": "Графичка картица је наишла на грешку, па је приказ поново покренут. Твоји подаци су још ту.",
   "render.backend.recoverFailed": "Графичка картица је наишла на грешку и приказ није могао поново да се покрене. Поново покрени апликацију.",
-  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them."
+  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them.",
+  "render.notDrawn.trails": "Up to {count, plural, one {# piece} other {# pieces}} of the trails not shown: a browser does not draw that many at once. Shorten the trails, or use the desktop app, which shows all of them."
 }

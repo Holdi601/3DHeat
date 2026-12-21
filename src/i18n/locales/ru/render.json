@@ -29,5 +29,6 @@
   "render.backend.recoveredNative": "Встроенный вид столкнулся с графической ошибкой, поэтому его заменил обычный вид. Твои данные на месте. Перезапусти приложение, чтобы снова попробовать встроенный вид.",
   "render.backend.recovered": "Видеокарта столкнулась с ошибкой, поэтому вид был запущен заново. Твои данные на месте.",
   "render.backend.recoverFailed": "Видеокарта столкнулась с ошибкой, и вид не смог запуститься заново. Пожалуйста, перезапусти приложение.",
-  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them."
+  "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them.",
+  "render.notDrawn.trails": "Up to {count, plural, one {# piece} other {# pieces}} of the trails not shown: a browser does not draw that many at once. Shorten the trails, or use the desktop app, which shows all of them."
 }
