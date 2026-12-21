@@ -21,7 +21,7 @@ import { unitsPerMetreOf } from '../data/worldUnits';
 import { PERSON_STRIDE } from '../render/peopleThrough';
 import { VertexBuffer } from '../race/geometry';
 import type { AttributeColumn, Dataset } from '../state/types';
-import { lookSkin, type SkinRef } from './skinLayout';
+import { lookSkin, noteSkinSize, type SkinRef } from './skinLayout';
 import { lookFor, lookMode, sceneLookContext, sceneLookStamp } from './looks';
 import { CUBE_STRIDE } from '../data/tracks';
 import { CATALOG } from './catalog';
@@ -1221,6 +1221,10 @@ export class FigureReplay {
       this.detailHeld.set(who, lv | (fine ? 4 : 0));
       // Placed on the CPU (tools), never a full-detail model's finest: hundreds of thousands of triangles a frame.
       const drawn = buildAt(t, level, fine ? Infinity : 0);
+      if (drawn.skin && !this.cpuPlace) {
+        noteSkinSize(drawn.skin, onScreen);
+        noteSkinSize(this.lookOf(drawn.skin, row), onScreen);
+      }
       if (look && (look.glyph > 0 || look.dart)) {
         const moving = dom !== Domain.Person && dom !== Domain.Static && dom !== Domain.Unknown;
         const w = (word | (moving && !dead ? WORD_MOVING : 0) | deadBit) >>> 0;

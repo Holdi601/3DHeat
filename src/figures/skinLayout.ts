@@ -287,3 +287,28 @@ export function surfaceSize(w: number, h: number): { w: number; h: number } {
   return { w: Math.max(1, w >> 1), h: Math.max(1, h >> 1) };
 }
 export const SURFACE_GUTTER = SKIN_GUTTER / 2;
+
+const sizes = new WeakMap<SkinRef, { px: number; round: number }>();
+let round = 0;
+
+/** A figure with this atlas is `px` long on screen this frame: the largest of a while decides which atlas gets the room (`render/skinRoom.ts`). */
+export function noteSkinSize(ref: SkinRef | undefined, px: number): void {
+  if (!ref) return;
+  const s = sizes.get(ref);
+  if (!s) sizes.set(ref, { px, round });
+  else if (s.round !== round) {
+    s.px = px;
+    s.round = round;
+  } else if (px > s.px) s.px = px;
+}
+
+/** The longest noted this round or the last; 0: none was. */
+export function skinSizeOf(ref: SkinRef): number {
+  const s = sizes.get(ref);
+  return s && round - s.round <= 1 ? s.px : 0;
+}
+
+/** The room was shared out: sizes are taken anew from here. */
+export function nextSkinRound(): void {
+  round++;
+}

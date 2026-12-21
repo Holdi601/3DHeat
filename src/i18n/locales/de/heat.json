@@ -835,6 +835,8 @@
   "heat.memoryPanel.title": "Genutzter Speicher",
   "heat.memoryPanel.ram": "RAM: {used} von {budget} ({percent}%) für {rows} Zeilen.",
   "heat.memoryPanel.gpu": "GPU: {rows} Zeilen + Level {level} von {budget}; {resident} Zeilen im Speicher, {dropped} passten nicht rein.",
+  "heat.memoryPanel.models": "Modelltexturen: {count, plural, one {# Modell} other {# Modelle}}, {used} von {room} auf der Grafikkarte.",
+  "heat.memoryPanel.modelsSmaller": "{count, plural, one {# davon wird} other {# davon werden}} mit kleinerer Textur gezeigt, weil auf der Grafikkarte kein Platz mehr ist.",
   "heat.memoryPanel.heatList": "Heat-Liste: Platz für {rows} Zeilen (max. {max} auf dieser Grafikkarte), {rounds, plural, one {# Runde} other {# Runden}} pro Bild.",
   "heat.memoryPanel.live.gpu": "Karte: {card}, davon erlaubt das System einem Programm {budget}.",
   "heat.memoryPanel.live.gpuCard": "Karte: {card}.",

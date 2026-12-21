@@ -69,6 +69,7 @@ import { dropData, StartScreen } from './ui/panels/OpenData';
 import { LoadCard } from './ui/panels/LoadCard';
 import { TileHeatStatus } from './ui/panels/TileHeatStatus';
 import { useTileHeat } from './render/heatTiles/tileHeat';
+import { figureSkinBytes } from './render/figureSkins';
 import { AutoLevelChip, useAutoLevel } from './ui/panels/autoLevel';
 import { LiveCard } from './ui/live/LiveCard';
 import { setLiveEngine } from './live/live';
@@ -338,7 +339,7 @@ export function App() {
       const ds = useStore.getState().dataset;
       return {
         gpuRows: engine?.live.gpuBytes ?? 0,
-        gpuOther: engine?.live.levelBytes ?? 0,
+        gpuOther: (engine?.live.levelBytes ?? 0) + figureSkinBytes(),
         ram: ds ? residentColumns(ds).reduce((a, c) => a + c.bytes, 0) : 0,
       };
     });

@@ -4,6 +4,7 @@ import { evictColumn, useColumnStore } from '../../data/columnStore';
 import { currentHeld, formatBytes, gpuReading, ramMargin } from '../../data/memory';
 import { RECHECK_MS, useLiveMemory } from '../../data/liveBudget';
 import { effectiveGpuBudget } from '../../render/budget';
+import { figureSkinsState } from '../../render/figureSkins';
 import { formatCount } from '../../data/synth';
 import { useStore } from '../../state/store';
 import { useSettled } from '../../state/settle';
@@ -75,6 +76,7 @@ export function MemoryPanel() {
   const gpuLine = useRef<HTMLDivElement>(null);
   const worldLine = useRef<HTMLDivElement>(null);
   const listLine = useRef<HTMLDivElement>(null);
+  const skinLine = useRef<HTMLDivElement>(null);
   const gpuUsed = useRef(0);
   useAnimationFrame(() => {
     if (!engine || !gpuLine.current) return;
@@ -94,6 +96,14 @@ export function MemoryPanel() {
       const wt = w > 0 ? t('heat.display.memory', { bytes: formatBytes(w) }) : '';
       if (worldLine.current.textContent !== wt) worldLine.current.textContent = wt;
       worldLine.current.style.display = w > 0 ? '' : 'none';
+    }
+    // The models' textures, and how many are drawn smaller because the room is short (`render/skinRoom.ts`).
+    if (skinLine.current) {
+      const s = figureSkinsState();
+      const held = t('heat.memoryPanel.models', { count: s.ready, used: formatBytes(s.mb * 1e6), room: formatBytes(s.budgetMb * 1e6) });
+      const st = s.ready + s.coming === 0 ? '' : s.smaller > 0 ? `${held} ${t('heat.memoryPanel.modelsSmaller', { count: s.smaller })}` : held;
+      if (skinLine.current.textContent !== st) skinLine.current.textContent = st;
+      skinLine.current.style.display = st ? '' : 'none';
     }
     // The heat list against the card's limits (developer tools): every row has room, in one round
     // unless the card's limits are small.
@@ -122,6 +132,7 @@ export function MemoryPanel() {
         </div>
         <div className="hint" ref={gpuLine} />
         <div className="hint" ref={worldLine} style={{ display: 'none' }} />
+        <div className="hint" ref={skinLine} data-testid="memory-models" style={{ display: 'none' }} />
         <LiveBudget />
         {/* The tab's heap and every column's bytes are for debugging the viewer:
             with the developer tools only. The totals above, the columns on

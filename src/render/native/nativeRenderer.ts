@@ -2001,6 +2001,7 @@ export class NativeRenderer implements Renderer {
       }
       if (going.length) setTimeout(some, 16);
     };
+    this.skins.release();
     releaseUndrawn(this.meshes, at, (id) => {
       if (!going.length) setTimeout(some, 16);
       going.push(id);

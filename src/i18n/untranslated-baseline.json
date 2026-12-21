@@ -1769,6 +1769,8 @@
     "heat.memoryPanel.title": "be bg bs ca cs da el et fi ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "heat.memoryPanel.ram": "be bg bs ca cs da el et fi ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "heat.memoryPanel.gpu": "be bg bs ca cs da el et fi ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
+    "heat.memoryPanel.models": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
+    "heat.memoryPanel.modelsSmaller": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "heat.memoryPanel.heatList": "be bg bs ca cs da el et fi ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "heat.memoryPanel.live.gpu": "be bg bs ca cs da el et fi ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "heat.memoryPanel.live.gpuCard": "be bg bs ca cs da el et fi ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",

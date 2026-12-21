@@ -423,6 +423,7 @@ export class GlFigures {
 
   /** The data was unloaded: its figures' meshes go, those still drawn stay. */
   release(): void {
+    this.skins?.release();
     releaseUndrawn(this.meshes, this.frame, (id) => this.drop(id));
   }
 

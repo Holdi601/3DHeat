@@ -6,11 +6,13 @@
  * made in a worker (`figures/skinWorker.ts`), written to the GPU a slice a
  * frame within `perFrame` bytes, and drawn from the frame they are whole.
  *
- * Within a budget (`FIGURE_SKIN_BUDGET`, about a dozen of the largest
- * atlases): past it, atlases not drawn for a while go first, oldest first; one
- * drawn lately is never let go for another, which then waits (and its figure
- * keeps its colours). Nothing here reads anything back from the GPU, and no
- * frame writes more than `perFrame` bytes of atlases.
+ * Within the room there is (`skinRoom.ts`: in the app what the card has free, in
+ * a browser a cap), every model drawn has its atlas; where they do not all fit
+ * at full size, those smaller on screen are drawn from a smaller level. An atlas
+ * changes its size, or its uncompressed form for the compressed one, only once
+ * the new one is whole on the card, so a figure never goes without in between.
+ * Atlases not drawn for a while go first, oldest first. Nothing here reads
+ * anything back from the GPU, and no frame writes more than `perFrame` bytes.
  *
  * A model with normal or metal/roughness maps has a second texture beside its
  * atlas, the surface atlas at half the size (`SkinRef.surface`): made with it,
@@ -20,19 +22,27 @@
  * (`surfaceMapsFrame`).
  */
 
-import { lookSkin, skinBytes, SKIN_LEVELS, surfaceSize, type SkinRef } from '../figures/skinLayout';
+import { knownHostMemory } from '../data/hostMemory';
+import { currentHeld } from '../data/memory';
+import { lookSkin, nextSkinRound, SKIN_LEVELS, skinSizeOf, surfaceSize, type SkinRef } from '../figures/skinLayout';
 import { lookFor, sceneLookContext } from '../figures/looks';
 import type { SkinAnswer, SkinAsk } from '../figures/skinWorker';
-import { bc7Bytes } from '../figures/bc7';
+import { appSkinRoom, FIGURE_SKIN_BUDGET, LAST_STEP, packable, shareSkins, skinStepBytes } from './skinRoom';
 
-/** GPU bytes all renderers' figure atlases may take together (RGBA8 with mip levels; a 2048 x 2048 atlas is 22 MB). */
-export const FIGURE_SKIN_BUDGET = 256 * 1024 * 1024;
+export { FIGURE_SKIN_BUDGET };
 /** Atlases made at once (each is a model's file read, its images decoded and drawn). */
 const BUILDS_AT_ONCE = 2;
 /** Frames an atlas is not drawn before it may go to make room. */
 const IDLE_FRAMES = 120;
-/** Frames an atlas is not drawn before it goes anyway (as meshes do, `webgpu/figures.ts`). */
+/** Frames an atlas is not drawn before it goes anyway in a browser (as meshes do, `webgpu/figures.ts`); the app keeps it while there is room. */
 const DROP_FRAMES = 1800;
+/** Frames between two looks at how the room is shared out, and the fewest an atlas keeps its size unless the room is gone. */
+const SHARE_FRAMES = 60;
+const KEEP_SIZE_FRAMES = 300;
+/** Frames a texture stays after another took its place: a picture on its way may still draw from it (the native viewport's own frames). */
+const LEAVE_FRAMES = 10;
+/** After an unload, when what nothing drew since goes, ms. */
+const RELEASE_MS = 20_000;
 
 /** What a renderer does with an atlas: makes its texture (and its surface atlas's, `surface` its size), writes rows of a level, lets it go. */
 export interface SkinGpu<T> {
@@ -44,10 +54,39 @@ export interface SkinGpu<T> {
   packs?(): boolean;
 }
 
-let budget = FIGURE_SKIN_BUDGET;
-/** Sets the atlases' GPU budget, bytes (0: no atlases; figures keep their colours). */
-export function setFigureSkinBudget(bytes: number): void {
-  budget = Math.max(0, bytes);
+const inApp = () => typeof globalThis !== 'undefined' && '__TAURI_INTERNALS__' in globalThis;
+
+let budget: number | null = null;
+/** Sets the atlases' GPU budget, bytes, in place of the room there is (0: no atlases; figures keep their colours); null: the room again. */
+export function setFigureSkinBudget(bytes: number | null): void {
+  budget = bytes === null ? null : Math.max(0, bytes);
+}
+
+let packs = true;
+/** Compression off or on (for comparing pictures); the atlases here are made again. Also `localStorage['heat3d.figureBc7'] = 'off'` before the start. */
+export function setSkinPacking(on: boolean): void {
+  if (on === packs) return;
+  packs = on;
+  for (const s of stores) s.dropAll();
+}
+try {
+  if (globalThis.localStorage?.getItem('heat3d.figureBc7') === 'off') packs = false;
+} catch {
+  // No storage: on.
+}
+
+let roomFor: unknown;
+let appRoom: number | null = null;
+/** Bytes all renderers' atlases may take now. In the app: worked out with each reading of the machine, against what they held then. */
+function room(): number {
+  if (budget !== null) return budget;
+  if (!inApp()) return FIGURE_SKIN_BUDGET;
+  const host = knownHostMemory();
+  if (host !== roomFor) {
+    roomFor = host;
+    appRoom = appSkinRoom(host, currentHeld(), figureSkinBytes());
+  }
+  return appRoom ?? FIGURE_SKIN_BUDGET;
 }
 
 /** Whether surface atlases are made: off on a machine that says it has little memory (`navigator.deviceMemory` under 4). */
@@ -91,47 +130,40 @@ function effective(ref: SkinRef): SkinRef {
   return f;
 }
 
-type State = 'wanted' | 'building' | 'uploading' | 'ready';
-
 interface Entry<T> {
   ref: SkinRef;
-  state: State;
-  bytes: number;
   used: number;
+  /** The longest on screen since the room was last shared out, and then. */
+  px: number;
+  size: number;
+  /** The step (`skinRoom.ts`) it is to be drawn at, and the frame it last changed. */
+  want: number;
+  changed: number;
+  /** What it is drawn from. */
   tex?: T;
-  /** It is drawn compressed, or never will be (`no`: the compressed one could not be made). */
-  packed?: boolean | 'no';
-  /** What is on its way to the card: the atlas itself, or (while that is drawn) the compressed one to take its place. */
+  bytes: number;
+  step: number;
+  packed: boolean;
+  /** The compressed one could not be made: it stays as it is. */
+  unpackable?: boolean;
+  /** It is being made; its bytes are counted already. */
+  building: number;
+  /** On its way to the card: the first one, or the one to take the other's place. */
   load?: Load<T>;
-  /** Bytes of the surface atlas (counted in `bytes`). */
-  surfaceBytes: number;
-  /** Asked for, and no room for it at the last frame's start (it waits for an atlas to go). */
-  blocked?: boolean;
 }
 
 interface Load<T> {
   tex?: T;
   packed: boolean;
-  /** The atlas's levels, then its surface atlas's. */
+  step: number;
+  bytes: number;
+  /** The atlas's levels from its step on, then its surface atlas's. */
   levels: Uint8Array[];
   /** How many of `levels` are the atlas's. */
   base: number;
   level: number;
   row: number;
 }
-
-/** Bytes of an atlas as BC7, its surface atlas with it. */
-export function packedBytes(ref: SkinRef): number {
-  const of = (w: number, h: number) => Array.from({ length: SKIN_LEVELS }, (_, l) => bc7Bytes(Math.max(1, w >> l), Math.max(1, h >> l))).reduce((a, b) => a + b, 0);
-  const s = surfaceSize(ref.w, ref.h);
-  return of(ref.w, ref.h) + (ref.surface ? of(s.w, s.h) : 0);
-}
-
-/** Blocks are 4 x 4: an atlas whose sides are no multiple of it stays as it is. */
-const packable = (ref: SkinRef) => {
-  const s = surfaceSize(ref.w, ref.h);
-  return ref.w % 4 === 0 && ref.h % 4 === 0 && (!ref.surface || (s.w % 4 === 0 && s.h % 4 === 0));
-};
 
 let packing = false;
 let worker: Worker | null | undefined;
@@ -214,7 +246,7 @@ function buildAtlas(ref: SkinRef, packed?: SkinAsk['packed']): Promise<SkinAnswe
 }
 
 /** Bytes every renderer's atlases take on the GPU (resident or on their way there). */
-function bytesInUse(): number {
+export function figureSkinBytes(): number {
   let n = 0;
   for (const s of stores) n += s.bytes;
   return n;
@@ -222,8 +254,12 @@ function bytesInUse(): number {
 
 export class FigureSkins<T> {
   private readonly entries = new Map<string, Entry<T>>();
+  /** Replaced, drawn from no more: let go a few frames later. */
+  private leaving: { tex: T; bytes: number; at: number }[] = [];
   private frame = 0;
-  /** GPU bytes of this store's atlases (made, or being written). */
+  private shared = -Infinity;
+  private sharedRoom = -1;
+  /** GPU bytes of this store's atlases (made, or being made and written). */
   bytes = 0;
 
   constructor(
@@ -241,119 +277,188 @@ export class FigureSkins<T> {
   get(asked: SkinRef | undefined): T | null {
     if (!asked) return null;
     // A model with looks, drawn without one picked for the unit: the look the level picks (`figures/looks.ts`).
-    const ref = effective(asked.looks ? lookFor(asked, sceneLookContext(), lookSkin)! : asked);
+    const look = asked.looks ? lookFor(asked, sceneLookContext(), lookSkin)! : asked;
+    const ref = effective(look);
     if (failed.has(ref.key)) return null;
     let e = this.entries.get(ref.key);
     if (!e) {
-      const s = surfaceSize(ref.w, ref.h);
-      const surfaceBytes = ref.surface ? skinBytes(s.w, s.h) : 0;
-      e = { ref, state: 'wanted', bytes: skinBytes(ref.w, ref.h) + surfaceBytes, surfaceBytes, used: this.frame };
+      e = { ref, used: this.frame, px: 0, size: 0, want: LAST_STEP, changed: -Infinity, bytes: 0, step: 0, packed: false, building: 0 };
       this.entries.set(ref.key, e);
+      this.shared = -Infinity;
     }
     e.used = this.frame;
-    return e.state === 'ready' ? e.tex! : null;
+    e.px = Math.max(e.px, skinSizeOf(asked), skinSizeOf(look));
+    return e.tex ?? null;
   }
 
   /** Whether this store has an atlas whole on the GPU. */
   has(key: string): boolean {
-    return this.entries.get(key)?.state === 'ready';
+    return this.entries.get(key)?.tex !== undefined;
   }
 
-  /** Whether atlases are on their way (asked for, being made or written). */
+  /** Whether atlases are on their way (asked for, being made or written), or one still has to go. */
   get busy(): boolean {
-    for (const e of this.entries.values()) if (e.state === 'building' || e.state === 'uploading' || (e.state === 'wanted' && !e.blocked && this.frame - e.used <= 2)) return true;
+    if (this.leaving.length) return true;
+    for (const e of this.entries.values()) if (e.building || e.load || (!e.tex && room() > 0 && this.frame - e.used <= 2)) return true;
     return false;
   }
 
-  /** A frame's start: atlases asked for started within the budget, atlases on their way written within `perFrame`. */
+  /** A frame's start: the room shared out, atlases asked for started, those on their way written within `perFrame`. */
   pump(): void {
     this.frame++;
-    // Long unused: gone, budget or not.
-    for (const [k, e] of this.entries) if (this.frame - e.used > DROP_FRAMES) this.drop(k, e);
+    if (this.leaving.length) this.leave(LEAVE_FRAMES);
+    // Long unused: gone, room or not (in the app only when the room is wanted: coming back into view, it is there at once).
+    if (!inApp()) for (const [k, e] of this.entries) if (this.frame - e.used > DROP_FRAMES) this.drop(k, e);
+    const all = room();
+    if (this.frame - this.shared >= SHARE_FRAMES || all !== this.sharedRoom) this.share(all);
+    if (all > 0)
+      for (const e of this.entries.values()) {
+        if (building >= BUILDS_AT_ONCE) break;
+        // Only what the frame drew lately; an atlas asked for once and gone from view is not made.
+        if (!e.tex && !e.load && !e.building && this.frame - e.used <= 2) this.start(e);
+      }
+    let left = this.perFrame;
     for (const e of this.entries.values()) {
-      if (e.state !== 'wanted' || building >= BUILDS_AT_ONCE) continue;
-      // Only what the frame drew lately; an atlas asked for once and gone from view is not made.
-      if (this.frame - e.used > 2) continue;
-      e.blocked = bytesInUse() + e.bytes > budget && !this.makeRoom(e.bytes);
-      if (e.blocked) continue;
-      this.start(e);
+      if (left <= 0) break;
+      if (e.load) left = this.upload(e, e.load, left);
     }
-    let room = this.perFrame;
-    for (const e of this.entries.values()) {
-      if (room <= 0) break;
-      if (e.load) room = this.upload(e, e.load, room);
+    this.change(all);
+  }
+
+  private canPack(e: Entry<T>): boolean {
+    return packs && !e.unpackable && this.gpu.packs?.() === true && packable(e.ref);
+  }
+
+  /** Bytes for this store: the room less what the other renderers' atlases take. */
+  private mine(all: number): number {
+    return all - (figureSkinBytes() - this.bytes);
+  }
+
+  /** Works out the step of every atlas drawn lately; those not drawn go, the oldest first, before one drawn gets smaller. */
+  private share(all: number): void {
+    this.shared = this.frame;
+    this.sharedRoom = all;
+    nextSkinRound();
+    const mine = this.mine(all);
+    const drawn: { key: string; bytes: number[]; side: number; px: number; now: number | null }[] = [];
+    const idle: [string, Entry<T>][] = [];
+    let full = 0;
+    let kept = 0;
+    for (const [key, e] of this.entries) {
+      if (this.frame - e.used > IDLE_FRAMES) {
+        idle.push([key, e]);
+        kept += e.bytes + e.building + (e.load?.bytes ?? 0);
+        continue;
+      }
+      if (e.px > 0) e.size = e.px;
+      e.px = 0;
+      const packed = this.canPack(e);
+      const bytes = Array.from({ length: LAST_STEP + 1 }, (_, i) => skinStepBytes(e.ref, packed, i));
+      full += bytes[0];
+      drawn.push({ key, bytes, side: Math.max(e.ref.w, e.ref.h), px: e.size, now: e.tex ? e.step : null });
     }
-    this.packNext();
+    idle.sort((a, b) => a[1].used - b[1].used);
+    for (const [k, e] of idle) {
+      if (full + kept <= mine) break;
+      kept -= e.bytes + e.building + (e.load?.bytes ?? 0);
+      this.drop(k, e);
+    }
+    for (const [key, step] of shareSkins(drawn, Math.max(0, mine - kept))) this.entries.get(key)!.want = step;
   }
 
   private start(e: Entry<T>): void {
-    e.state = 'building';
-    this.bytes += e.bytes;
+    e.building = skinStepBytes(e.ref, false, this.rawStep(e));
+    this.bytes += e.building;
     building++;
-    void buildAtlas(e.ref, this.gpu.packs?.() && packable(e.ref) ? 'ready' : undefined).then((a) => {
+    void buildAtlas(e.ref, this.canPack(e) ? 'ready' : undefined).then((a) => {
       building--;
       if (this.entries.get(e.ref.key) !== e) return;
       if (a.bad) badImages += a.bad;
-      if (!a.levels || a.w !== e.ref.w || a.h !== e.ref.h || a.levels.length !== SKIN_LEVELS || (e.ref.surface && a.surface?.length !== SKIN_LEVELS)) {
+      this.bytes -= e.building;
+      e.building = 0;
+      if (!this.whole(e, a)) {
         if (a.error) console.warn(`figure atlas ${e.ref.key}: ${a.error}`);
         failed.add(e.ref.key);
         this.drop(e.ref.key, e);
         return;
       }
-      if (a.packed) this.weigh(e, packedBytes(e.ref));
-      e.load = this.loadOf(e, a);
-      e.state = 'uploading';
+      this.send(e, a, a.packed ? e.want : this.rawStep(e));
     });
   }
 
-  private loadOf(e: Entry<T>, a: SkinAnswer): Load<T> {
-    return { packed: a.packed === true, levels: e.ref.surface ? [...a.levels!, ...a.surface!] : a.levels!, base: a.levels!.length, level: 0, row: 0 };
+  /** An uncompressed atlas's step: the one it is to have, or the first below it that fits now (compressed, it grows again). */
+  private rawStep(e: Entry<T>): number {
+    const free = room() - figureSkinBytes();
+    let step = e.want;
+    while (step < LAST_STEP && skinStepBytes(e.ref, false, step) > free) step++;
+    return step;
   }
 
-  /** An atlas counted at another size from now on: a compressed one. */
-  private weigh(e: Entry<T>, bytes: number): void {
-    this.bytes += bytes - e.bytes;
-    e.surfaceBytes = Math.round((e.surfaceBytes * bytes) / e.bytes);
-    e.bytes = bytes;
+  private whole(e: Entry<T>, a: SkinAnswer): boolean {
+    return a.w === e.ref.w && a.h === e.ref.h && a.levels?.length === SKIN_LEVELS && (!e.ref.surface || a.surface?.length === SKIN_LEVELS);
   }
 
-  /** The next atlas drawn lately is compressed, one at a time; it is drawn as it is until the other is whole on the card. */
-  private packNext(): void {
-    if (!this.gpu.packs?.() || packing) return;
+  /** An atlas that was made goes to the card from level `step` on. */
+  private send(e: Entry<T>, a: SkinAnswer, step: number): void {
+    const levels = a.levels!.slice(step);
+    const packed = a.packed === true;
+    const bytes = skinStepBytes(e.ref, packed, step);
+    this.bytes += bytes;
+    e.load = { packed, step, bytes, levels: e.ref.surface ? [...levels, ...a.surface!.slice(step)] : levels, base: levels.length, level: 0, row: 0 };
+  }
+
+  /** The next atlas to be compressed or drawn at another size, one at a time, the ones that give room first; it is drawn as it is until the other is whole on the card. */
+  private change(all: number): void {
+    if (packing || all <= 0) return;
+    const inUse = figureSkinBytes();
+    let next: Entry<T> | null = null;
+    let gives = -Infinity;
     for (const e of this.entries.values()) {
-      if (e.state !== 'ready' || e.packed || e.load || this.frame - e.used > IDLE_FRAMES) continue;
-      if (!packable(e.ref)) {
-        e.packed = 'no';
-        continue;
+      if (!e.tex || e.load || this.frame - e.used > IDLE_FRAMES) continue;
+      const pack = this.canPack(e);
+      if (e.step === e.want && e.packed === pack) continue;
+      // A new size only after a while, except where the room is gone.
+      if (e.packed === pack && inUse <= all && this.frame - e.changed < KEEP_SIZE_FRAMES) continue;
+      const bytes = skinStepBytes(e.ref, pack, e.want);
+      if (bytes > e.bytes && inUse + bytes > all) continue;
+      if (e.bytes - bytes > gives) {
+        gives = e.bytes - bytes;
+        next = e;
       }
-      packing = true;
-      void packAtlas(e.ref).then((a) => {
-        packing = false;
-        if (this.entries.get(e.ref.key) !== e) return;
-        if (!a.packed || a.levels?.length !== SKIN_LEVELS || (e.ref.surface && a.surface?.length !== SKIN_LEVELS)) e.packed = 'no';
-        else e.load = this.loadOf(e, a);
-      });
-      return;
     }
+    if (!next) return;
+    const e = next;
+    const pack = this.canPack(e);
+    packing = true;
+    void (pack ? packAtlas(e.ref) : buildAtlas(e.ref)).then((a) => {
+      packing = false;
+      if (this.entries.get(e.ref.key) !== e || e.load) return;
+      e.changed = this.frame;
+      if (!this.whole(e, a) || (pack && !a.packed)) {
+        if (pack) e.unpackable = true;
+        this.shared = -Infinity;
+      } else this.send(e, a, e.want);
+    });
   }
 
-  /** Writes rows of an atlas on its way within `room` bytes; what is left of the room. */
-  private upload(e: Entry<T>, l: Load<T>, room: number): number {
+  /** Writes rows of an atlas on its way within `left` bytes; what is left of them. */
+  private upload(e: Entry<T>, l: Load<T>, left: number): number {
     // Made here, in the frame's own work, not where the worker's answer came in.
     const s = surfaceSize(e.ref.w, e.ref.h);
-    l.tex ??= this.gpu.create(e.ref.w, e.ref.h, SKIN_LEVELS, e.ref.surface ? s : null, l.packed);
+    const at = (n: number) => Math.max(1, n >> l.step);
+    l.tex ??= this.gpu.create(at(e.ref.w), at(e.ref.h), l.base, e.ref.surface ? { w: at(s.w), h: at(s.h) } : null, l.packed);
     // Compressed rows go four at a time, a row of blocks.
     const by = l.packed ? 4 : 1;
-    while (room > 0 && l.level < l.levels.length) {
+    while (left > 0 && l.level < l.levels.length) {
       const layer = l.level >= l.base ? 1 : 0;
       const level = l.level - (layer ? l.base : 0);
-      const lw = Math.max(1, (layer ? s.w : e.ref.w) >> level);
-      const lh = Math.max(1, (layer ? s.h : e.ref.h) >> level);
+      const lw = Math.max(1, (layer ? s.w : e.ref.w) >> (l.step + level));
+      const lh = Math.max(1, (layer ? s.h : e.ref.h) >> (l.step + level));
       const line = l.packed ? Math.ceil(lw / 4) * 16 : lw * 4;
-      const rows = Math.min(lh - l.row, by * Math.max(1, Math.floor(room / line)));
+      const rows = Math.min(lh - l.row, by * Math.max(1, Math.floor(left / line)));
       const data = l.levels[l.level].subarray((l.row / by) * line, Math.ceil((l.row + rows) / by) * line);
       this.gpu.write(l.tex, level, l.row, rows, data, layer);
-      room -= data.byteLength;
+      left -= data.byteLength;
       l.row += rows;
       if (l.row >= lh) {
         l.level++;
@@ -361,60 +466,69 @@ export class FigureSkins<T> {
       }
     }
     if (l.level >= l.levels.length) {
-      // Whole: drawn from now on, the one it replaces let go.
-      const was = e.tex;
-      e.tex = l.tex;
-      e.load = undefined;
-      e.state = 'ready';
-      if (l.packed) {
-        if (was) this.weigh(e, packedBytes(e.ref));
-        e.packed = true;
-      }
-      if (was) this.gpu.destroy(was);
+      // Whole: drawn from now on; the one it replaces goes a few frames later.
+      if (e.tex !== undefined) this.leaving.push({ tex: e.tex, bytes: e.bytes, at: this.frame });
+      Object.assign(e, { tex: l.tex, bytes: l.bytes, step: l.step, packed: l.packed, load: undefined });
     }
-    return room;
+    return left;
   }
 
-  /** Lets atlases not drawn lately go, oldest first, until `need` more bytes fit; whether they do. */
-  private makeRoom(need: number): boolean {
-    const idle = [...this.entries].filter(([, e]) => e.state === 'ready' && this.frame - e.used > IDLE_FRAMES).sort((a, b) => a[1].used - b[1].used);
-    for (const [k, e] of idle) {
-      if (bytesInUse() + need <= budget) break;
-      this.drop(k, e);
-    }
-    return bytesInUse() + need <= budget;
+  /** Replaced textures let go once `after` frames have passed. */
+  private leave(after: number): void {
+    this.leaving = this.leaving.filter((o) => {
+      if (this.frame - o.at < after) return true;
+      this.bytes -= o.bytes;
+      this.gpu.destroy(o.tex);
+      return false;
+    });
   }
 
   private drop(k: string, e: Entry<T>): void {
-    if (e.tex) this.gpu.destroy(e.tex);
-    if (e.load?.tex) this.gpu.destroy(e.load.tex);
-    if (e.state !== 'wanted') this.bytes -= e.bytes;
+    if (e.tex !== undefined) this.gpu.destroy(e.tex);
+    if (e.load?.tex !== undefined) this.gpu.destroy(e.load.tex);
+    this.bytes -= e.bytes + e.building + (e.load?.bytes ?? 0);
     e.tex = undefined;
     e.load = undefined;
     this.entries.delete(k);
   }
 
-  /** The atlases here: whole on the GPU, on their way (being made, being written), waiting for room, and their megabytes. */
-  state(): { ready: number; coming: number; making: number; waiting: number; mb: number; surfaceMb: number } {
-    let ready = 0;
-    let coming = 0;
-    let making = 0;
-    let waiting = 0;
+  /** The data was unloaded: what nothing draws from now on goes after a while, as the meshes do (`meshBudget.ts` `releaseUndrawn`). */
+  release(): void {
+    const since = this.frame;
+    setTimeout(() => {
+      for (const [k, e] of this.entries) if (e.used <= since) this.drop(k, e);
+      this.leave(0);
+    }, RELEASE_MS);
+  }
+
+  dropAll(): void {
+    for (const [k, e] of [...this.entries]) this.drop(k, e);
+    this.leave(0);
+  }
+
+  /**
+   * The atlases here: whole on the GPU (of them compressed; drawn lately at a smaller size than full), on their way
+   * (being made, being written), asked for, and their megabytes.
+   */
+  state(): { ready: number; packed: number; smaller: number; coming: number; making: number; waiting: number; mb: number; surfaceMb: number } {
+    const n = { ready: 0, packed: 0, smaller: 0, coming: 0, making: 0, waiting: 0 };
     let surface = 0;
     for (const e of this.entries.values()) {
-      if (e.state !== 'wanted') surface += e.surfaceBytes;
-      if (e.state === 'ready') ready++;
-      else if (e.state === 'wanted') waiting++;
-      else {
-        coming++;
-        if (e.state === 'building') making++;
-      }
+      if (e.tex !== undefined) {
+        n.ready++;
+        if (e.packed) n.packed++;
+        if (e.step > 0 && e.want > 0 && this.frame - e.used <= IDLE_FRAMES) n.smaller++;
+        surface += e.bytes - skinStepBytes({ w: e.ref.w, h: e.ref.h }, e.packed, e.step);
+      } else if (e.load || e.building) {
+        n.coming++;
+        if (e.building) n.making++;
+      } else n.waiting++;
     }
-    return { ready, coming, making, waiting, mb: Math.round(this.bytes / 1e5) / 10, surfaceMb: Math.round(surface / 1e5) / 10 };
+    return { ...n, mb: Math.round(this.bytes / 1e5) / 10, surfaceMb: Math.round(surface / 1e5) / 10 };
   }
 
   dispose(): void {
-    for (const [k, e] of [...this.entries]) this.drop(k, e);
+    this.dropAll();
     stores.delete(this as FigureSkins<unknown>);
   }
 }
@@ -426,14 +540,16 @@ export function figureSkinReady(ref: SkinRef): boolean {
 }
 
 /**
- * Every renderer's atlases together (for probes and the resources view): counts, megabytes (surface atlases included,
- * and on their own), the budget, images that failed, whether surface maps are made and drawn.
+ * Every renderer's atlases together (for probes and the Memory panel): counts, megabytes (surface atlases included,
+ * and on their own), the room there is, images that failed, whether surface maps are made and drawn.
  */
-export function figureSkinsState(): { ready: number; coming: number; making: number; waiting: number; failed: number; badImages: number; mb: number; surfaceMb: number; budgetMb: number; surfaceMaps: boolean; surfaceDrawn: boolean } {
-  const out = { ready: 0, coming: 0, making: 0, waiting: 0, failed: failed.size, badImages, mb: 0, surfaceMb: 0, budgetMb: Math.round(budget / 1e6), surfaceMaps, surfaceDrawn: surfaceMapsDrawn() };
+export function figureSkinsState(): ReturnType<FigureSkins<unknown>['state']> & { failed: number; badImages: number; budgetMb: number; surfaceMaps: boolean; surfaceDrawn: boolean } {
+  const out = { ready: 0, packed: 0, smaller: 0, coming: 0, making: 0, waiting: 0, failed: failed.size, badImages, mb: 0, surfaceMb: 0, budgetMb: Math.round(room() / 1e6), surfaceMaps, surfaceDrawn: surfaceMapsDrawn() };
   for (const s of stores) {
     const x = s.state();
     out.ready += x.ready;
+    out.packed += x.packed;
+    out.smaller += x.smaller;
     out.coming += x.coming;
     out.making += x.making;
     out.waiting += x.waiting;
