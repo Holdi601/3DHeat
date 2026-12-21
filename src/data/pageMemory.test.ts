@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { aimOf } from '../figures/aim';
 import { gearUpRows } from '../figures/gearstate';
+import { KeptTrails } from '../render/native/keptTrails';
+import { SampleCurves } from '../render/sampleTrailCurve';
 import { FigureReplay } from '../figures/replay';
 import type { AttributeColumn, Dataset } from '../state/types';
 import { sessionIndexSteps } from './sessionIndex';
@@ -140,5 +142,18 @@ describe("the page's memory beside the core's rows", () => {
     const block = unload.slice(0, unload.indexOf('releaseFigures();'));
     for (const holder of ['uploadAnnounced = null', 'figureReplay.release()', 'vehicleStage = new VehicleStage()', 'markView.dataset = null', 'hitMarkLayer.release()', 'sampleCurves.release()', 'effectsAt = null', 'weaponsAt = null', 'lastKnownAt = null'])
       expect(block, holder).toContain(`this.${holder}`);
+    const native = readFileSync(new URL('../render/native/nativeRenderer.ts', import.meta.url), 'utf8');
+    expect(native.slice(native.indexOf('  setDataset(dataset')).slice(0, 400)).toContain('if (!dataset) this.keptTrails.release()');
+  });
+
+  it('is let go by the trails', () => {
+    const d = match(30_000);
+    const curves = new SampleCurves();
+    const kept = new KeptTrails();
+    kept.begin(curves.at(d, 100, 60, -1, 0.1), 100, 1, '');
+    expect(reaches(curves, d) && reaches(kept, d)).toBe(true);
+    curves.release();
+    kept.release();
+    expect(reaches(curves, d) || reaches(kept, d)).toBe(false);
   });
 });

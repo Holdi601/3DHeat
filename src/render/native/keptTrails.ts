@@ -128,6 +128,15 @@ export class KeptTrails {
     for (const u of this.units.values()) u.vEpoch = -1;
   }
 
+  /** The data is unloaded: the curve goes, and with it the rows it read. */
+  release(): void {
+    this.units.clear();
+    this.curve = null;
+    this.listed = [];
+    this.pending = [];
+    this.pendingDropped = [];
+  }
+
   /**
    * A frame's trails begin: at `t`, points `step` seconds apart at most. A new curve, step or `key`
    * (the session, the trail's length) starts every unit again.

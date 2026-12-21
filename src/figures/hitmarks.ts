@@ -766,6 +766,8 @@ export class HitMarkLayer {
   release(): void {
     this.last = null;
     this.drawn.count = 0;
+    // The marks still asked of the worker: their answers are not waited for.
+    pending.clear();
   }
   private cap = 0;
 

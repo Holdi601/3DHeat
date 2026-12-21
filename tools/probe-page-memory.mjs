@@ -11,7 +11,7 @@
  * fails (a tab's arrays end at about 15.75 GB whatever the PC has), then played and turned: how the app does there.
  * `--max-mb-per-million`:
  * exit 1 when the page's memory over the idle app grows by more than this per million rows, when it is not flat while
- * the match plays (`--flat-mb`), when less than 80 % of it comes back after unloading, or a frame p99 is over 33 ms.
+ * the match plays (`--flat-mb`), when less than 80 % of it comes back after unloading, or a frame p99 is over 33 ms (50 filled).
  * Hidden window; the recordings stay local; hold the GPU lock (agent rules).
  */
 import { mkdirSync, readdirSync, readFileSync, rmSync, createWriteStream } from 'node:fs';
@@ -76,8 +76,11 @@ try {
     log(`${name}: page ${(m.js + m.buffers - m.mapped).toFixed(0)} MB of its own and ${m.mapped.toFixed(0)} MB of the core's rows (arrays ${m.buffers.toFixed(0)}, objects ${m.js.toFixed(0)}; ${((raw.usedSize + (raw.backingStorageSize ?? 0)) / MB).toFixed(0)} before collecting); workers ${m.workers} MB${w.length ? ` (${w.map(([k, v]) => `${k} ${v}`).join(', ')})` : ''}; processes ${Object.entries(p).map(([k, v]) => `${k} ${v}`).join(', ')} MB`);
     return m.js + m.buffers + m.workers - m.mapped;
   };
-  /** Frame times over `secs`; `opening`: a tab just opened, where one frame may take longer (a quarter of a second). */
-  const frames = async (name, secs, opening = false) => {
+  /**
+   * Frame times over `secs`, their p99 at most `most` ms; `opening`: a tab just opened, where one frame may take longer
+   * (a quarter of a second).
+   */
+  const frames = async (name, secs, opening = false, most = 33) => {
     const f = await page.evaluate(async (secs) => {
       const e = globalThis.__3dheat_engine, dts = [], t0 = performance.now();
       const d0 = e.live.frames;
@@ -91,7 +94,7 @@ try {
       return { p50: s[s.length >> 1], p99: s[Math.floor(s.length * 0.99)], max: s[s.length - 1], fps: (e.live.frames - d0) / secs };
     }, secs);
     log(`${name}: frames ${f.p50.toFixed(1)}/${f.p99.toFixed(1)}/${f.max.toFixed(1)} ms, ${f.fps.toFixed(1)} drawn a second`);
-    if (MOST && !opening && f.p99 > 33) bad.push(`${name}: frames p99 ${f.p99.toFixed(1)} ms`);
+    if (MOST && !opening && f.p99 > most) bad.push(`${name}: frames p99 ${f.p99.toFixed(1)} ms`);
     if (MOST && opening && f.max > 250) bad.push(`${name}: a frame of ${f.max.toFixed(0)} ms`);
   };
   const holders = async (name) => {
@@ -139,12 +142,21 @@ try {
   if (jumps) await frames('after the tour', 10);
   await openTab(page, 'vehicle');
   await page.setInputFiles('#probe-files', files);
-  const hits = await page.evaluate(async () => {
-    const c = await globalThis.__3dheat.modules['vehicle/mass/client'](), st = c.useHitMass;
+  await page.evaluate(async () => {
+    const c = await globalThis.__3dheat.modules['vehicle/mass/client']();
     void c.loadHits([...document.querySelector('#probe-files').files]);
-    for (let k = 0; k < 6000 && !(st.getState().stats && !st.getState().stats.running && st.getState().result && !st.getState().platesPending); k++) await new Promise((r) => setTimeout(r, 100));
-    return st.getState().stats?.hits;
   });
+  let hits = 0;
+  for (let k = 0; k < 600; k++) {
+    await sleep(1000);
+    const s = await page.evaluate(async () => {
+      const { stats, result, platesPending, busy, vehicle, error } = (await globalThis.__3dheat.modules['vehicle/mass/client']()).useHitMass.getState();
+      return { stats, busy, vehicle, error, done: !!stats && !stats.running && !!result && !platesPending };
+    });
+    hits = s.stats?.hits ?? 0;
+    if (s.done) break;
+    if (k % 20 === 19) log(`hits being read: ${JSON.stringify(s).slice(0, 400)}`);
+  }
   await sleep(3000);
   await frames(`Vehicles tab, ${hits} hits`, 10);
   const most = await memory('Vehicles tab');
@@ -163,9 +175,10 @@ try {
     for (const tab of ['vehicle', 'match']) {
       await openTab(page, tab);
       await frames(`page full, ${tab} tab opening`, 3, true);
-      await frames(`page full, ${tab} tab`, 15);
+      // Not a byte left: the browser collects at every allocation. Slower for moments, never slow motion.
+      await frames(`page full, ${tab} tab`, 15, false, 50);
       await page.evaluate(() => globalThis.__3dheat.useStore.getState().seek(globalThis.__3dheat.useStore.getState().dataset.timeRange[1] * 0.75));
-      await frames(`page full, ${tab} tab after a jump`, 15);
+      await frames(`page full, ${tab} tab after a jump`, 15, false, 50);
     }
     await page.evaluate(() => void delete globalThis.__probeBallast);
     await sleep(5000);

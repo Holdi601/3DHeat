@@ -10,7 +10,8 @@ import type { Dataset } from '../../state/types';
 import { t } from '../../i18n';
 import { unitsPerMetre } from './replayData';
 
-let probe: { level: unknown; cells: Map<string, { y: number | null; at: number }> } = { level: null, cells: new Map() };
+/** The heights asked for, of the level they are of (held weakly: a level put away is let go). */
+let probe: { level: WeakRef<object> | null; cells: Map<string, { y: number | null; at: number }> } = { level: null, cells: new Map() };
 
 /**
  * The height of the level's surface under a point (data units), or null
@@ -21,7 +22,7 @@ let probe: { level: unknown; cells: Map<string, { y: number | null; at: number }
 export function groundProbe(engine: Engine, d: Dataset): (x: number, y: number, z: number) => number | null {
   const level = useStore.getState().level;
   if (!level) return () => null;
-  if (probe.level !== level) probe = { level, cells: new Map() };
+  if (probe.level?.deref() !== level) probe = { level: new WeakRef(level), cells: new Map() };
   const k = unitsPerMetre(d);
   const cell = 20 * k;
   const top = d.bounds.maxY + 5000 * k;

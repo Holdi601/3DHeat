@@ -644,6 +644,7 @@ export class NativeRenderer implements Renderer {
   setDataset(dataset: Dataset | null): void {
     this.dataset = dataset;
     this.tracks.reset();
+    if (!dataset) this.keptTrails.release();
     const gen = ++this.datasetGen;
     // Per-row data was the old rows'; the engine sends the new ones' after this.
     this.lines = null;
