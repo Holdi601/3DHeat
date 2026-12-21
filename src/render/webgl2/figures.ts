@@ -7,9 +7,10 @@
 
 import { spinSeconds } from '../spinClock';
 import type { FigureBatch, FigureMesh } from '../../figures/instances';
-import { noteDrawn } from '../../figures/meshBudget';
+import { gpuEvictions, noteDrawn } from '../../figures/meshBudget';
 import { INSTANCE_STRIDE, MESH_STRIDE } from '../../figures/instances';
-import { markResident, nextToUpload, playbackStarting, setMeshUploader, uploadsWaiting } from '../../figures/residency';
+import { markResident, nextToUpload, playbackStarting, setMeshUploader, uploaded, uploadsWaiting } from '../../figures/residency';
+import { askAgain, hasVertices } from '../../figures/meshVertices';
 
 /** Figure mesh bytes written in one frame at most (a megabyte is about a millisecond); less while playback starts. */
 const MESH_BYTES_PER_FRAME = 1024 * 1024;
@@ -33,6 +34,7 @@ interface SkinGl {
 }
 
 interface MeshGl {
+  mesh: FigureMesh;
   buf: WebGLBuffer;
   vao: WebGLVertexArrayObject;
   count: number;
@@ -168,6 +170,10 @@ export class GlFigures {
   private meshFor(mesh: FigureMesh): MeshGl | null {
     const m = this.meshes.get(mesh.id);
     if (m) return m;
+    if (!hasVertices(mesh)) {
+      askAgain(mesh);
+      return null;
+    }
     let u = this.partial.get(mesh.id);
     if (!u) {
       if (this.uploadedBytes >= this.budget) return null;
@@ -222,9 +228,9 @@ export class GlFigures {
       gl.vertexAttribDivisor(4 + k, 1);
     }
     gl.bindVertexArray(null);
-    const m: MeshGl = { buf: u.buf, vao, count: u.mesh.count, see: u.see, used: this.frame };
+    const m: MeshGl = { buf: u.buf, vao, mesh: u.mesh, count: u.mesh.count, see: u.see, used: this.frame };
     this.meshes.set(u.mesh.id, m);
-    if (this.uploader) markResident(u.mesh.id, true);
+    if (this.uploader) uploaded(u.mesh);
     return m;
   }
 
@@ -364,8 +370,8 @@ export class GlFigures {
     gl.depthMask(true);
     // Meshes not drawn for a while (another dataset's figures) are let go.
     if (this.frame % 600 === 0) {
-      for (const [id, m] of this.meshes) {
-        if (this.frame - m.used < 600) continue;
+      for (const id of gpuEvictions(this.meshes, this.frame)) {
+        const m = this.meshes.get(id)!;
         gl.deleteBuffer(m.buf);
         gl.deleteVertexArray(m.vao);
         this.meshes.delete(id);

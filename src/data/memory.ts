@@ -610,7 +610,13 @@ export function corePageRows(
   held: Held = currentHeld(),
 ): number {
   const steady = bytesPerRow(m, fileCount).steady;
-  return nativePageRowsFor(host, rows, NATIVE_PAGE_ROWS, held, steady, Math.min(tabBytes, MAX_TAB_ARRAY_BYTES), corePeakPerRow(steady));
+  return nativePageRowsFor(host, rows, NATIVE_PAGE_ROWS, held, coreColumnsPerRow(m, fileCount), Math.min(tabBytes, MAX_TAB_ARRAY_BYTES), corePeakPerRow(steady));
+}
+
+/** Bytes a row of the columns the core maps into the page: as the page's own, but text columns are 16-bit ids. */
+export function coreColumnsPerRow(m: ColumnMapping, fileCount = 1): number {
+  const text = m.extra.filter((c) => m.extraNumeric[c] === false).length;
+  return bytesPerRow(m, fileCount).steady - text * (B_ATTR - 2);
 }
 
 /** The core's bytes a row at its peak, from the page's steady bytes a row (`CORE_PEAK_FACTOR`). */

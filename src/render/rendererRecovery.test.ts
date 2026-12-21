@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  */
 const made: Array<{ canvas: unknown; preference: string; options: { web?: boolean } | undefined }> = [];
 let failCreate = false;
+/** Whether the native viewport starts again. */
+let nativeStarts = false;
 /** Canvases no renderer can be made on (one holding a context of another kind). */
 const refuse = new Set<unknown>();
 
@@ -29,7 +31,7 @@ vi.mock('./createRenderer', () => ({
   createRenderer: vi.fn(async (canvas: unknown, preference: string, options?: { web?: boolean }) => {
     made.push({ canvas, preference, options });
     if (failCreate || refuse.has(canvas)) throw new Error('no adapter');
-    const kind = preference === 'webgl2' ? 'webgl2' : 'webgpu';
+    const kind = preference === 'webgl2' ? 'webgl2' : preference === 'native' && nativeStarts && !options?.web ? 'native' : 'webgpu';
     return { renderer: fakeRenderer(kind), backend: kind, fallbackReason: null };
   }),
 }));
@@ -104,6 +106,7 @@ function engine(): Seam {
     live: { backend: 'native', gpuName: null, residentRows: 0, droppedRows: 0, gpuBytes: 0 },
     backendFallbackReason: null,
     webLostAt: null,
+    nativeLostAt: null,
     onRendererRecovered: null,
   });
   return e;
@@ -112,6 +115,7 @@ function engine(): Seam {
 beforeEach(() => {
   made.length = 0;
   failCreate = false;
+  nativeStarts = false;
   refuse.clear();
   vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1));
   vi.stubGlobal('cancelAnimationFrame', vi.fn());
@@ -123,14 +127,31 @@ afterEach(() => {
 });
 
 describe('the runtime safety net', () => {
-  it('lets the lost native viewport go and makes a web renderer, never the native one again', async () => {
+  it('starts a lost native viewport again, and hands over to the web engine when it is lost again soon', async () => {
+    nativeStarts = true;
     const e = engine();
     const old = e.renderer!;
     const said: unknown[] = [];
     e.onRendererRecovered = (...a) => said.push(a);
     await e.recoverRenderer('GPU device lost');
     expect(old.dispose).toHaveBeenCalledOnce();
-    expect(made).toEqual([{ canvas: e.canvas, preference: 'auto', options: { web: true } }]);
+    expect(e.renderer).not.toBe(old);
+    expect(e.live.backend).toBe('native');
+    expect(e.rebind).toBe(2);
+    await e.recoverRenderer('GPU device lost');
+    expect(e.live.backend).toBe('webgpu');
+    expect(made.map((m) => [m.preference, m.options?.web ?? false])).toEqual([['native', false], ['auto', true]]);
+    expect(said).toEqual([[true, 'native', 'native', 'GPU device lost'], [true, 'native', 'webgpu', 'GPU device lost']]);
+  });
+
+  it('lets the lost native viewport go and takes the web renderer where the native one does not start', async () => {
+    const e = engine();
+    const old = e.renderer!;
+    const said: unknown[] = [];
+    e.onRendererRecovered = (...a) => said.push(a);
+    await e.recoverRenderer('GPU device lost');
+    expect(old.dispose).toHaveBeenCalledOnce();
+    expect(made).toEqual([{ canvas: e.canvas, preference: 'native', options: undefined }]);
     expect(e.renderer?.kind).toBe('webgpu');
     expect(e.live.backend).toBe('webgpu');
     expect(e.backendFallbackReason).toBe('GPU device lost');
@@ -148,6 +169,7 @@ describe('the runtime safety net', () => {
   it('keeps WebGL2 for someone who asked for it', async () => {
     const e = engine();
     (e as unknown as { backendPreference: string }).backendPreference = 'webgl2';
+    e.renderer = fakeRenderer('webgl2');
     await e.recoverRenderer('lost');
     expect(made[0].preference).toBe('webgl2');
   });

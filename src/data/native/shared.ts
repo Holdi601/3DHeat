@@ -126,6 +126,13 @@ export function releaseOwned(handle: number, release: (b: ArrayBuffer) => void =
   return list?.length ?? 0;
 }
 
+/** Bytes of the core's columns mapped into the page now: the core's one copy, not memory of the page's own. */
+export function mappedBytes(): number {
+  let n = 0;
+  for (const list of owned.values()) for (const b of list) n += b.byteLength;
+  return n;
+}
+
 /** Buffers held for dataset `handle` (tests, the Memory panel). */
 export function ownedCount(handle: number): number {
   return owned.get(handle)?.length ?? 0;

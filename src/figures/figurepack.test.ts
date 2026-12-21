@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { ALIASES, CATALOG, FIGURES } from './catalog';
-import { installFigurePack, installFigurePackIndex, loadPackFigures, PACK_FETCHES_AT_ONCE, packFigureFailure, packFigureLoaded, removeFigurePack, type FigurePack } from './figurepack';
+import { installFigurePack, installFigurePackIndex, loadPackFigures, PACK_FETCHES_AT_ONCE, setPackDataRoom, packFigureFailure, packFigureLoaded, removeFigurePack, type FigurePack } from './figurepack';
 import { decodePackFigure, encodePackFigure, lodWords } from './figurepackBin';
 import { figureForName } from './match';
 import type { MeshFigureData } from './meshfig';
@@ -134,6 +134,36 @@ describe('the local figure pack', () => {
     } finally {
       removeFigurePack(CATALOG, FIGURES);
       vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps only the models read last in a worker, and reads one let go again', async () => {
+    const names = ['room-a', 'room-b', 'room-c'];
+    for (const n of names) (CATALOG as Record<string, unknown>)[n] = { ...CATALOG[Object.keys(CATALOG)[0]] };
+    const asked: string[] = [];
+    vi.useFakeTimers({ now: 0, toFake: ['performance', 'setTimeout', 'setInterval', 'clearInterval', 'clearTimeout'] });
+    vi.stubGlobal('fetch', async (url: string) => {
+      asked.push(url);
+      return new Response(encodePackFigure(boxFigure()).slice().buffer, { status: 200 });
+    });
+    try {
+      installFigurePackIndex(CATALOG, { version: 1, figures: Object.fromEntries(names.map((n) => [n, 't'])) }, FIGURES, ALIASES);
+      setPackDataRoom(1);
+      for (const n of names) {
+        await loadPackFigures([n]);
+        // The one just read stays: its build comes next.
+        expect(packFigureLoaded(n)).toBe(true);
+        vi.advanceTimersByTime(30_000);
+      }
+      expect(names.map(packFigureLoaded)).toEqual([false, false, false]);
+      await loadPackFigures([names[0]]);
+      expect([packFigureLoaded(names[0]), asked.length]).toEqual([true, 4]);
+    } finally {
+      setPackDataRoom(Infinity);
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+      removeFigurePack(CATALOG, FIGURES);
+      for (const n of names) delete (CATALOG as Record<string, unknown>)[n];
     }
   });
 

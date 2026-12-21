@@ -5,6 +5,7 @@ import type { ColumnWorkerRequest, ColumnWorkerResponse } from './columnWorker';
 import { say, type Msg } from './msg';
 import { residentBytes, stringBytes } from './resident';
 import { setColumnAsk } from './columnWant';
+import { onMemoryRefused } from './pageRoom';
 
 /**
  * The page's side of the columns on demand (`columnSource.ts`): which columns
@@ -339,6 +340,11 @@ export function evictColumn(name: string): boolean {
   return true;
 }
 
+/** Gives back every column that can be read again and that the view does not use. */
+export function evictIdleColumns(): void {
+  for (const e of Object.values(useColumnStore.getState().entries)) if (e.state === 'resident') evictColumn(e.name);
+}
+
 function receive(res: ColumnWorkerResponse): void {
   const p = pending.get(res.id);
   if (!p) return;
@@ -397,6 +403,7 @@ function askColumns(names: readonly string[]): boolean {
 export function installColumnDemand(store: ColumnHost & { subscribe: (fn: () => void) => () => void }): () => void {
   host = store;
   setColumnAsk(askColumns);
+  onMemoryRefused(evictIdleColumns);
   let seen: unknown[] = [];
   return store.subscribe(() => {
     const s = store.getState();

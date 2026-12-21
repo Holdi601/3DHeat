@@ -9,8 +9,9 @@ import { GPU_DEPTH_TEST } from '../depth';
 import type { FigureBatch, FigureMesh } from '../../figures/instances';
 import { INSTANCE_STRIDE, MESH_STRIDE } from '../../figures/instances';
 import { figureWgsl, seeThrough } from '../figureShaders';
-import { markResident, nextToUpload, playbackStarting, setMeshUploader, uploadsWaiting } from '../../figures/residency';
-import { noteDrawn } from '../../figures/meshBudget';
+import { markResident, nextToUpload, playbackStarting, setMeshUploader, uploaded, uploadsWaiting } from '../../figures/residency';
+import { askAgain, hasVertices } from '../../figures/meshVertices';
+import { gpuEvictions, noteDrawn } from '../../figures/meshBudget';
 import { FigureSkins, surfaceMapsDrawn } from '../figureSkins';
 import type { SkinRef } from '../../figures/skinLayout';
 
@@ -42,6 +43,7 @@ interface MeshUpload {
 }
 
 interface MeshGpu {
+  mesh: FigureMesh;
   buf: GPUBuffer;
   count: number;
   /** Whether any of it is see-through (a propeller's disc, a canopy): drawn again in the see-through pass. */
@@ -266,6 +268,10 @@ export class GpuFigures {
   private meshFor(mesh: FigureMesh): MeshGpu | null {
     const m = this.meshes.get(mesh.id);
     if (m) return m;
+    if (!hasVertices(mesh)) {
+      askAgain(mesh);
+      return null;
+    }
     let u = this.partial.get(mesh.id);
     if (!u) {
       if (this.uploadedBytes >= this.budget) return null;
@@ -292,9 +298,9 @@ export class GpuFigures {
     }
     if (u.at < d.byteLength) return null;
     this.partial.delete(u.mesh.id);
-    const m: MeshGpu = { buf: u.buf, count: u.mesh.count, see: u.see, used: this.frame };
+    const m: MeshGpu = { buf: u.buf, mesh: u.mesh, count: u.mesh.count, see: u.see, used: this.frame };
     this.meshes.set(u.mesh.id, m);
-    markResident(u.mesh.id, true);
+    uploaded(u.mesh);
     return m;
   }
 
@@ -448,8 +454,8 @@ export class GpuFigures {
       first += b.count;
     }
     if (this.frame % 600 === 0) {
-      for (const [id, m] of this.meshes) {
-        if (this.frame - m.used < 600) continue;
+      for (const id of gpuEvictions(this.meshes, this.frame)) {
+        const m = this.meshes.get(id)!;
         m.buf.destroy();
         this.meshes.delete(id);
         markResident(id, false);

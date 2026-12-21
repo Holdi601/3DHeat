@@ -15,6 +15,7 @@
 
 import type { FigureMesh } from "./instances";
 import { noteFrameTime } from "./meshBudget";
+import { hasVertices, letGo } from "./meshVertices";
 
 let uploader = false;
 const queue: FigureMesh[] = [];
@@ -68,6 +69,17 @@ export function nextToUpload(onlyWhole = false): FigureMesh | undefined {
 /** Meshes still waiting their turn. */
 export function uploadsWaiting(): number {
   return queue.length;
+}
+
+/** The uploader has the whole of `m` on the GPU: the page lets go of its vertices where it can have them again. */
+export function uploaded(m: FigureMesh): void {
+  letGo(m);
+  markResident(m.id, true);
+}
+
+/** Whether a mesh can be drawn: on the GPU, or its vertices here to put there. */
+export function meshHere(m: FigureMesh): boolean {
+  return hasVertices(m) || resident.has(m.id);
 }
 
 /** The uploader has put a mesh on the GPU (true), or let it go (false). */

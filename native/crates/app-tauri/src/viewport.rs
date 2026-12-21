@@ -178,6 +178,17 @@ pub fn viewport_show(window: WebviewWindow, seq: u32) {
     with(&window, |v| v.send(Msg::Show(seq)));
 }
 
+/// What a frame is answered with: the viewport's counters, or `{}` while it has drawn none yet (its first frame makes
+/// the shaders, seconds on a busy machine). Nothing at all says there is no viewport: the page then gives it up.
+pub(crate) fn frame_answer(v: &Viewport) -> String {
+    let s = v.snapshot.lock();
+    answer(&s.json)
+}
+
+fn answer(json: &str) -> String {
+    if json.is_empty() { "{}".to_owned() } else { json.to_owned() }
+}
+
 /// One frame (raw packet); answers the viewport's counters as JSON. The page sends its frames over
 /// the viewport's own channel where it can (`frame_channel.rs`), off the UI thread this runs on.
 #[tauri::command]
@@ -186,7 +197,7 @@ pub fn viewport_frame(window: WebviewWindow, request: Request<'_>) -> String {
     let bytes = raw(&request).to_vec();
     with(&window, |v| {
         v.send(Msg::Packet { bytes, took, via: heat3d_viewport::viewport::VIA_IPC });
-        v.snapshot.lock().json.clone()
+        frame_answer(v)
     })
     .unwrap_or_default()
 }
@@ -618,7 +629,7 @@ pub async fn viewport_times(window: WebviewWindow) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{reusable, upload_message, Msg};
+    use super::{answer, reusable, upload_message, Msg};
 
     // An arriving model's mesh and atlas slices through the IPC held the page's thread 30-70 ms a frame: they, and
     // the tracks' store, may come in shared memory, as the same messages their commands make.
@@ -628,6 +639,13 @@ mod tests {
         assert!(matches!(upload_message("viewport_tracks").map(|f| f(vec![2])), Some(Msg::Tracks(b)) if b == [2]));
         assert!(matches!(upload_message("viewport_level").map(|f| f(vec![3])), Some(Msg::Level(_))));
         assert!(upload_message("viewport_frame").is_none());
+    }
+
+    // A viewport busy with its first frame was taken for none: 30 empty answers, half a second, and the web engine drew.
+    #[test]
+    fn a_viewport_that_has_not_drawn_yet_is_no_missing_viewport() {
+        assert_eq!(answer(""), "{}");
+        assert_eq!(answer("{\"frames\":1}"), "{\"frames\":1}");
     }
 
     // FB12-R1: a reload reused the old load's viewport (hidden, or its surface gone bad): frozen for good.

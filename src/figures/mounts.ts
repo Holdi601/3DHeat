@@ -359,6 +359,7 @@ export const FLASH_SECONDS = 0.25;
 const muzzleCache = new WeakMap<Template, Float32Array>();
 
 export function muzzlesOf(t: Template): Float32Array {
+  if (t.muzzles) return t.muzzles;
   const hit = muzzleCache.get(t);
   if (hit) return hit;
   const joints = t.joints ?? [];

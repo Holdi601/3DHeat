@@ -13,6 +13,7 @@
  * Within a page load the same problem is reported once, and at most `PER_LOAD` reports are made.
  */
 
+import { noteRefusal } from '../data/pageRoom';
 import { describeError, fingerprintSource, type CrashReport, type ReportKind, type Severity } from './report';
 import { addNameSource, noteAction, noteLog, noteNames, recentActions, recentLog } from './trail';
 import { attachFullLog, keepReport, sendPending, startAppSending } from './reports';
@@ -145,10 +146,12 @@ export function installCrashCapture(): void {
   window.addEventListener('error', (e) => {
     const err = e.error ?? { name: 'Error', message: e.message, stack: e.filename ? `at ${e.filename}:${e.lineno}:${e.colno}` : '' };
     noteLog('error', String(e.message ?? ''));
+    noteRefusal(String(e.message ?? ''));
     void reportProblem('error', 'error', 'an uncaught error', err);
   });
   window.addEventListener('unhandledrejection', (e) => {
     noteLog('error', `unhandled rejection: ${String((e.reason as Error)?.message ?? e.reason)}`);
+    noteRefusal(String((e.reason as Error)?.message ?? e.reason));
     void reportProblem('error', 'error', 'an unhandled rejection', e.reason);
   });
 
@@ -157,7 +160,9 @@ export function installCrashCapture(): void {
     const original = console[level].bind(console);
     console[level] = (...args: unknown[]) => {
       try {
-        noteLog(level, args.map((a) => (a instanceof Error ? `${a.name}: ${a.message}` : typeof a === 'string' ? a : safeJson(a))).join(' '));
+        const line = args.map((a) => (a instanceof Error ? `${a.name}: ${a.message}` : typeof a === 'string' ? a : safeJson(a))).join(' ');
+        noteLog(level, line);
+        noteRefusal(line);
       } catch {
         // A value that does not print: left out.
       }

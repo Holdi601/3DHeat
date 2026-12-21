@@ -146,7 +146,7 @@ fn frame(app: &AppHandle, label: &str, bytes: Vec<u8>, took: f64) -> String {
     match map.get(label) {
         Some(v) => {
             v.send(Msg::Packet { bytes, took, via: heat3d_viewport::viewport::VIA_CHANNEL });
-            v.snapshot.lock().json.clone()
+            crate::viewport::frame_answer(v)
         }
         None => String::new(),
     }

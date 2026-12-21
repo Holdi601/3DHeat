@@ -139,9 +139,9 @@ The desktop app is bound by the machine only: its memory, its graphics card and 
 |---|---|---|
 | Rows of a load | Built in the app's core for every kind of file (Parquet, `.3dheat`, CSV, Tacview, OCAP, the geo formats, ISO-8601 times, mixes), judged against what the machine has free, less a margin of 5 % of it (2 to 4 GB) | Built in the tab, judged against the RAM budget, at most 12 GB |
 | Category ids | 2 bytes a row in the core (16-bit ids, every category column) | 4 bytes a row |
-| The page's copy of the rows | What free memory leaves beside the core, within what a page's arrays hold (below); past it every k-th row, while the core and the GPU hold every row | The rows themselves |
+| The page's copy of the rows | What free memory leaves beside the core, within what a page's arrays hold (below); past it every k-th row, while the core and the GPU hold every row. When the columns would take over 6 GB of the page, those no view reads by itself (raw values, sight and lock points, engine gauges) stay in the files first; the Filters panel lists them and reads one when it is picked | The rows themselves |
 | Hits of the vehicle-hit analysis | In the core, within the machine's free memory less the same margin | Half the RAM budget, at most 3.5 GB |
-| Figure models | A quarter of the machine's free memory (the figures kept counted as free), at least 512 MB | A quarter of what the browser says (at most 8 GB), at most 2 GB |
+| Figure models | A quarter of the machine's free memory (the figures kept counted as free), at least 512 MB, and at most the card's own share for them. The page lets a model's vertices go once they are on the card and asks for them again when the card has given them up; a match unloaded gives all of them back | A quarter of what the browser says (at most 8 GB), at most 2 GB |
 | GPU rows | What the system allows the app on the card now, less 1 GB or 5 % of the card | The detected or chosen GPU budget |
 | Threads reading files | Every core (Parquet, CSV in the core) | Cores - 2, at most 6 |
 
@@ -149,7 +149,7 @@ The desktop app is bound by the machine only: its memory, its graphics card and 
 
 | What | Limit | Why |
 |---|---|---|
-| Arrays a page holds | 12 GB counted (15.75 GB measured, the rest for the renderer's own buffers) | One renderer's array memory (V8's sandbox) |
+| Arrays a page holds | 12 GB counted (15.75 GB measured, the rest for the renderer's own buffers); an array refused is said in a notice, and models, unused columns and caches that can be loaded again are let go | One renderer's array memory (V8's sandbox) |
 | One array, one shared buffer | 2 GiB: the page's copy stops at 536 million rows (a 4-byte column) | Chromium refuses a larger array |
 | Page parsers at once | 6, for the formats the page parses before the core builds them | Their objects share the page's one 4 GB JavaScript heap |
 | Rows a time sort takes | 4,294,967,295 in the core (32-bit row ids); 400,000,000 in a browser | The row ids' width |

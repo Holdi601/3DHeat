@@ -59,4 +59,40 @@ describe("pack models: a full-detail model's finest build", () => {
     expect(posted.filter((p) => p.fine)).toHaveLength(1);
     rs.setMeshUploader(false);
   });
+
+  it("asks the worker again for vertices the GPU lost, and gives them to the same meshes", async () => {
+    vi.stubGlobal("Worker", FakeWorker);
+    vi.stubGlobal("document", {});
+    const { installPackModels } = await import("./packModels");
+    const { meshOf } = await import("./instances");
+    const { hasVertices } = await import("./meshVertices");
+    const rs = await import("./residency");
+    installPackModels();
+    rs.setMeshUploader(true);
+    let said: { meshes?: unknown } = {};
+    const answer = () => worker!.onmessage!({ data: (said = { name: "n", lods: [plain(), plain()], meshes: [mesh(3), mesh(2)], coarse: 1, far: -1 } as object) });
+    const up = () => {
+      for (let m = rs.nextToUpload(); m; m = rs.nextToUpload()) rs.uploaded(m);
+    };
+    answer();
+    // What the figure keeps of the answer is not its vertices (1.4 GB of them stayed for 153 models).
+    expect(said.meshes).toBeUndefined();
+    up();
+    const t = source.get!("n")!;
+    const [full, coarse] = [meshOf(t), meshOf(t.coarse!())];
+    expect([hasVertices(full), hasVertices(coarse)]).toEqual([false, false]);
+    // The full build's copy went: the coarse one stands in while its vertices are asked for, once.
+    rs.markResident(full.id, false);
+    const before = posted.length;
+    expect(t.drawnAs!(t)).toBe(t.coarse!());
+    expect(t.drawnAs!(t)).toBe(t.coarse!());
+    expect(posted.slice(before)).toEqual([{ name: "n" }]);
+    answer();
+    expect([hasVertices(full), hasVertices(coarse)]).toEqual([true, false]);
+    up();
+    expect(t.drawnAs!(t)).toBe(t);
+    // The figure is the same one, not a second copy.
+    expect(source.get!("n")).toBe(t);
+    rs.setMeshUploader(false);
+  });
 });

@@ -31,7 +31,7 @@ import { packFiguresVersion } from '../figures/figurepack';
 import { effectiveDistance, FINE_FROM_PX, fineFloorPx, FULL_FROM_PX, fullFloorPx, governFine, governFull, governGpuFull } from '../figures/detail';
 import { reportDistanceNow, useDetailDistance } from '../figures/detailDistance';
 import { governLevelBias, levelBias, useLevelDetail } from './levelDetail';
-import { installPackModels } from '../figures/packModels';
+import { installPackModels, releaseFigures } from '../figures/packModels';
 import { notePlayback } from '../figures/residency';
 import { EffectLayer } from '../figures/effects';
 import { emptySample, MotionModel, MotionRefiner } from '../figures/motion';
@@ -788,7 +788,7 @@ export class Engine {
   /** The tactics board's geometry, and where on the level the pointer is while a board tool wants it. */
   private readonly boardScene = new BoardScene();
   /** The vehicle heatmap's figure and its turntable. */
-  private readonly vehicleStage = new VehicleStage();
+  private vehicleStage = new VehicleStage();
   /** Box replay as figures. */
   private readonly figureReplay = new FigureReplay();
   /** Smokes, fires and the bomb from the event rows, in box replay. */
@@ -1478,6 +1478,8 @@ export class Engine {
   private backendPreference: BackendPreference = 'auto';
   /** When a web renderer was last lost (`performance.now`), for `REPEAT_LOSS_MS`. */
   private webLostAt: number | null = null;
+  /** When the native viewport was last lost, likewise. */
+  private nativeLostAt: number | null = null;
   /** A renderer is being made in place of one that was lost (`recoverRenderer`). */
   private recovering = false;
   /**
@@ -1492,7 +1494,8 @@ export class Engine {
   /**
    * The runtime safety net: the renderer can no longer draw (the native viewport's GPU device
    * was lost or its thread stopped, the web's WebGPU device was lost, or its WebGL2 context), so a
-   * web renderer - WebGPU, else WebGL2 - takes over without a reload. The data, the level, the
+   * web renderer - WebGPU, else WebGL2 - takes over without a reload. A native viewport is started
+   * again first, once a minute at most. The data, the level, the
    * view and every setting stay as they are; the next frame sends them to the new renderer
    * (`rebindRenderer`). Never a way around the native viewport: only a technical error gets here.
    *
@@ -1506,7 +1509,7 @@ export class Engine {
     this.recovering = true;
     const from = old.kind;
     // eslint-disable-next-line no-console
-    console.error(`3DHeat: the ${from} renderer stopped (${reason}); the web engine takes over`);
+    console.error(`3DHeat: the ${from} renderer stopped (${reason}); it is started again, or the web engine takes over`);
     this.stop();
     this.renderer = null;
     nativeLabels.attach(null);
@@ -1531,7 +1534,11 @@ export class Engine {
       if (restored && !(await withTimeout(restored, CONTEXT_RESTORE_MS + 2000, 'the context').catch(() => false))) target = this.freshDrawCanvas() ?? target;
       let created: Awaited<ReturnType<typeof createRenderer>>;
       try {
-        created = await withTimeout(createRenderer(target, preference, { web: true }), RECOVER_CREATE_MS, 'the renderer');
+        // A native viewport lost is started once more; lost again soon after, the web engine draws.
+        const native = from === 'native' && (this.nativeLostAt === null || now - this.nativeLostAt >= REPEAT_LOSS_MS);
+        if (from === 'native') this.nativeLostAt = now;
+        const restarted = native ? await this.restartNative(target) : null;
+        created = restarted ?? (await withTimeout(createRenderer(target, preference, { web: true }), RECOVER_CREATE_MS, 'the renderer'));
       } catch (err) {
         // The canvas holds a context of another kind (or one still lost): WebGL2 on a fresh canvas.
         if (target !== this.drawCanvas) target.remove();
@@ -1570,6 +1577,19 @@ export class Engine {
       this.recovering = false;
     }
     this.onRendererRecovered?.(to !== null, from, to, reason);
+  }
+
+  /** The native viewport started again after a loss (or what draws in its place); null when nothing came in time (what comes later is let go). */
+  private async restartNative(canvas: HTMLCanvasElement): Promise<Awaited<ReturnType<typeof createRenderer>> | null> {
+    const start = createRenderer(canvas, 'native');
+    try {
+      return await withTimeout(start, RECOVER_CREATE_MS, 'the native viewport');
+    } catch (err) {
+      void start.then((c) => c.renderer.dispose(), () => {});
+      // eslint-disable-next-line no-console
+      console.warn(`3DHeat: the native viewport did not start again: ${err instanceof Error ? err.message : String(err)}`);
+      return null;
+    }
   }
 
   /**
@@ -4214,6 +4234,13 @@ export class Engine {
       renderer.gpuBudgetBytes = effectiveGpuBudget(s.budget.gpuBudgetBytes, s.budget.gpuBudgetMax, s.budget.gpuBudgetLive);
       // A live view's newer dataset goes up behind the one drawn, which stays until it is all there.
       renderer.setDataset(s.dataset, liveMore ? { hold: true } : undefined);
+      if (!s.dataset) {
+        // Unloaded: nothing here keeps the data's rows, and its models go with it.
+        this.uploadAnnounced = null;
+        this.figureReplay.release();
+        this.vehicleStage = new VehicleStage();
+        releaseFigures();
+      }
       if (s.dataset && !newHeights) {
         // Cleared only once the upload is actually done, so the panel does not
         // claim success while the thread is still packing buffers.

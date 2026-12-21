@@ -13,6 +13,7 @@
 
 import { knownHostMemory } from '../data/hostMemory';
 import type { FigureMesh } from './instances';
+import { hasVertices, meshBytes } from './meshVertices';
 import type { Template } from './kit';
 
 /** A mesh as renderers stamp it: the frame clock (ms) it was last drawn at. */
@@ -88,6 +89,53 @@ export function templateEvicted(t: Template): void {
   }
 }
 
+/** A figure's meshes are let go: their copies on the GPU go once no frame draws them (`gpuEvictions`). */
+function markDropped(meshes: readonly FigureMesh[]): void {
+  for (const m of meshes) (m as { dropped?: boolean }).dropped = true;
+}
+
+/** How long after an unload what is still in use then is looked at again (`MeshLru.clear`), ms. */
+const CLEAR_MS = 60_000;
+
+/** Frames a mesh is not drawn before its copy on the GPU may go. */
+export const GPU_IDLE_FRAMES = 600;
+
+/**
+ * Which of a renderer's meshes go now, of those no frame drew for `GPU_IDLE_FRAMES`: a mesh whose vertices are on the
+ * page (sent again when it is drawn next) and one of a figure let go; a mesh that is on the GPU only
+ * (`meshVertices.ts`) stays there, and goes, the longest undrawn first, while all of them are over `room` bytes.
+ */
+export function gpuEvictions(meshes: Iterable<[number, { mesh: FigureMesh; used: number }]>, frame: number, room = gpuFigureRoom()): number[] {
+  const out: number[] = [];
+  const only: { id: number; used: number; bytes: number }[] = [];
+  let total = 0;
+  for (const [id, m] of meshes) {
+    const bytes = meshBytes(m.mesh);
+    const idle = frame - m.used >= GPU_IDLE_FRAMES;
+    if (idle && (hasVertices(m.mesh) || m.mesh.dropped)) {
+      out.push(id);
+      continue;
+    }
+    total += bytes;
+    if (idle) only.push({ id, used: m.used, bytes });
+  }
+  if (total > room) {
+    only.sort((a, b) => a.used - b.used);
+    for (const m of only) {
+      if (total <= room) break;
+      out.push(m.id);
+      total -= m.bytes;
+    }
+  }
+  return out;
+}
+
+/** The figures' room on the card, bytes: a quarter of it where the machine says how much it has, else 1 GB. */
+export function gpuFigureRoom(host = knownHostMemory()): number {
+  const card = host?.vramBytes ?? 0;
+  return Math.max(FIGURE_MIN, card > 0 ? card / 4 : 1e9);
+}
+
 interface Entry {
   bytes: number;
   meshes: readonly FigureMesh[];
@@ -119,6 +167,8 @@ export class MeshLru {
   private readonly held: (m: FigureMesh) => boolean;
   private readonly now: () => number;
   private scheduled = false;
+  /** Until when everything not in use goes (`clear`), ms. */
+  private clearUntil = -Infinity;
   /** Let go so far (for probes). */
   evicted = 0;
 
@@ -152,6 +202,7 @@ export class MeshLru {
     if (had) {
       this.total -= had.bytes;
       this.entries.delete(key);
+      if (had.meshes !== meshes) markDropped(had.meshes);
     }
     this.entries.set(key, { bytes, meshes, used: this.now(), drop });
     this.total += bytes;
@@ -174,6 +225,13 @@ export class MeshLru {
     if (!e) return;
     this.total -= e.bytes;
     this.entries.delete(key);
+    markDropped(e.meshes);
+  }
+
+  /** Lets go of everything not in use, whatever the budget (the data was unloaded), a step at a time while idle. */
+  clear(): void {
+    this.clearUntil = this.now() + CLEAR_MS;
+    this.schedule();
   }
 
   private inUse(e: Entry, now: number): boolean {
@@ -188,7 +246,7 @@ export class MeshLru {
    * `lookPerStep` entries at most. Returns how many went.
    */
   step(): number {
-    const budget = this.budget();
+    const budget = this.now() < this.clearUntil ? 0 : this.budget();
     if (this.total <= budget) return 0;
     const now = this.now();
     let gone = 0;
@@ -201,6 +259,7 @@ export class MeshLru {
       this.total -= e.bytes;
       gone++;
       this.evicted++;
+      markDropped(e.meshes);
       try {
         e.drop();
       } catch (err) {
@@ -217,7 +276,7 @@ export class MeshLru {
     const run = () => {
       this.scheduled = false;
       const gone = this.step();
-      if (this.total > this.budget()) {
+      if (this.total > this.budget() || (this.total > 0 && this.now() < this.clearUntil)) {
         if (gone > 0) this.schedule();
         // All of what is over is in use now: looked at again in a while.
         else setTimeout(() => this.schedule(), this.idleMs / 2);
@@ -268,8 +327,10 @@ export function figureBudgetBytes(
   override = overrideBytes(),
   app = inApp(),
   free: number | null = freeBytes(),
+  card = knownHostMemory()?.vramBytes ? gpuFigureRoom() : Infinity,
 ): { models: number; fine: number } {
-  const share = app && free !== null ? free / 4 : device / 4;
+  // Drawn from the card: past the figures' room there (where it is known), more of them only push each other out.
+  const share = Math.min(app && free !== null ? free / 4 : device / 4, card);
   const all = override ?? Math.max(FIGURE_MIN, app ? share : Math.min(FIGURE_BROWSER_MAX, share));
   const fine = Math.round(all / 3);
   return { models: all - fine, fine };

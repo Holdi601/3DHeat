@@ -275,6 +275,17 @@ export interface Template {
   farFromPx?: number;
   /** From this length (px) on the finest build (`fine`) is worth its triangles (`lodFromPx`). */
   fineFromPx?: number;
+  /**
+   * The build drawn in place of one of its builds: that build, or, while its mesh is asked for again
+   * (`meshVertices.ts`), another of them that is here.
+   */
+  drawnAs?: (build: Template) => Template;
+  /** Each turret's muzzle (`mounts.ts` `muzzlesOf`), worked out where the figure was built. */
+  muzzles?: Float32Array;
+  /** Its main turret's box (`turret.ts` `turretOf`), worked out where the figure was built. */
+  turret?: import('./turret').TurretBox | null;
+  /** Its triangles were left in the worker that built it (`packModels.ts` `wholeFigure` has them). */
+  bare?: boolean;
   /** A person's joints (`personRig.ts`): its mesh moves its legs, arms, body and head by the data. */
   rig?: import('./personRig').PersonRig;
 }

@@ -7,7 +7,7 @@
  */
 
 import { CATALOG, figurePackReady, installSessionPacks } from './catalog';
-import { loadPackFigures, packFigureFailure, packFigurePending, setSharedFigureSource } from './figurepack';
+import { loadPackFigures, packFigureFailure, packFigurePending, setPackDataRoom, setSharedFigureSource, WORKER_DATA_ROOM } from './figurepack';
 import type { PackInstall } from './packWorker';
 import { sharedFigureBytes } from './sharedFigure';
 import { TemplateCache } from './kit';
@@ -35,6 +35,7 @@ const templates = new TemplateCache();
 const plain = (m: FigureMesh | null): ModelMesh | null => (m ? sentMesh(m) : null);
 
 setSharedFigureSource(sharedFigureBytes);
+setPackDataRoom(WORKER_DATA_ROOM);
 /** The shared packs being put in place: a kind asked for after them waits for it. */
 let installing: Promise<unknown> = Promise.resolve();
 
@@ -94,5 +95,8 @@ self.onmessage = async (e: MessageEvent<ModelAsk | PackInstall>) => {
     });
   } catch (err) {
     post({ kind, models: null, error: String(err) });
+  } finally {
+    // The page has its copy: kept here too, every model of a load stood in the page's memory twice.
+    templates.drop(kind);
   }
 };

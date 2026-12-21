@@ -63,9 +63,10 @@ import { KeptTrails } from './keptTrails';
 import { watchRect } from './watchRect';
 import type { WorldHeatDraw, WorldHeatKind } from '../worldHeat';
 import { INSTANCE_STRIDE, MESH_STRIDE, type FigureMesh } from '../../figures/instances';
-import { noteDrawn } from '../../figures/meshBudget';
+import { gpuEvictions, noteDrawn } from '../../figures/meshBudget';
 import { symbolAtlas } from '../symbols/atlas';
-import { markResident, nextToUpload, playbackStarting, setMeshUploader, uploadsWaiting } from '../../figures/residency';
+import { markResident, nextToUpload, playbackStarting, setMeshUploader, uploaded, uploadsWaiting } from '../../figures/residency';
+import { askAgain, hasVertices } from '../../figures/meshVertices';
 import { NativeTracks } from './nativeTracks';
 import { FigureSkins } from '../figureSkins';
 import { POST_FLOATS, packPostUniforms } from '../post/tacticalPost';
@@ -262,6 +263,8 @@ const SKIN_SLICE = 0xfffffffe;
 const MESH_SKIN = 0xfffffffd;
 /** `viewport_frame` calls failing in a row before the viewport counts as lost (`NativeRenderer.lost`). */
 const FRAME_FAILURES_LOST = 30;
+/** The last viewport being stopped (`dispose`): the next start waits for it. */
+let stopping: Promise<unknown> = Promise.resolve();
 /** This page load, to the viewport (`viewport_start`). */
 const PAGE_LOAD = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
@@ -468,6 +471,8 @@ export class NativeRenderer implements Renderer {
     if (!t) throw new Error('not in the native app');
     // This page load's id: a viewport left by an earlier load (a reload, a page restored after its
     // renderer died) is made anew, never reused with that load's state (FB12-R1).
+    // The last one's end first: overtaken by this start, it would stop the viewport just handed out.
+    await stopping;
     const info = (await t.invoke('viewport_start', { page: PAGE_LOAD })) as string;
     document.documentElement.classList.add('native-viewport');
     // Figure meshes go over a slice a frame (`figures/residency.ts`); a viewport still running from
@@ -1116,6 +1121,10 @@ export class NativeRenderer implements Renderer {
   private frameAnswered(s: unknown, err: unknown): void {
     if (typeof s === 'string' && s) {
       this.failures = 0;
+      // `{}`: there, and still at its first frame. The counters stay as they are; one that never draws is the stall watch's.
+      if (s === '{}') return;
+      this.snap = JSON.parse(s) as Snapshot;
+      this.stall.answered(this.snap.lastSeq, this.sentSeq);
       return;
     }
     this.failures++;
@@ -1366,10 +1375,6 @@ export class NativeRenderer implements Renderer {
       .then((s) => {
         this.packetAnswered(seq);
         this.frameAnswered(s, null);
-        if (typeof s === 'string' && s) {
-          this.snap = JSON.parse(s) as Snapshot;
-          this.stall.answered(this.snap.lastSeq, this.sentSeq);
-        }
         this.gpuMs = performance.now() - t0;
       })
       .catch((e: unknown) => this.frameAnswered(null, e))
@@ -1394,10 +1399,6 @@ export class NativeRenderer implements Renderer {
       .then((s) => {
         this.packetAnswered(seq);
         this.frameAnswered(s, null);
-        if (typeof s === 'string' && s) {
-          this.snap = JSON.parse(s) as Snapshot;
-          this.stall.answered(this.snap.lastSeq, this.sentSeq);
-        }
         this.gpuMs = performance.now() - t0;
       })
       .catch((e: unknown) => this.frameAnswered(null, e))
@@ -1822,7 +1823,7 @@ export class NativeRenderer implements Renderer {
   // ------------------------------------------------------------ figure meshes
 
   /** Meshes the viewport has whole, by id, with the frame each was last drawn in. */
-  private readonly meshes = new Map<number, { used: number }>();
+  private readonly meshes = new Map<number, { mesh: FigureMesh; used: number }>();
   /** Meshes part way over, by id: how many bytes are sent. */
   private readonly meshPartial = new Map<number, { mesh: FigureMesh; at: number }>();
   private meshFrame = 0;
@@ -1863,6 +1864,10 @@ export class NativeRenderer implements Renderer {
       m.used = this.meshFrame;
       return true;
     }
+    if (!hasVertices(mesh)) {
+      askAgain(mesh);
+      return false;
+    }
     let u = this.meshPartial.get(mesh.id);
     if (!u) {
       if (this.meshBytes >= this.meshBudget) return false;
@@ -1900,8 +1905,8 @@ export class NativeRenderer implements Renderer {
     }
     if (u.at < d.byteLength) return false;
     this.meshPartial.delete(u.mesh.id);
-    this.meshes.set(u.mesh.id, { used: this.meshFrame });
-    markResident(u.mesh.id, true);
+    this.meshes.set(u.mesh.id, { mesh: u.mesh, used: this.meshFrame });
+    uploaded(u.mesh);
     return true;
   }
 
@@ -1926,11 +1931,11 @@ export class NativeRenderer implements Renderer {
   private readonly evicting: number[] = [];
 
   /**
-   * Meshes not drawn for 600 frames are let go, here and in the viewport (as `GpuFigures` does): a few a frame, as
+   * Meshes not drawn for 600 frames are let go, here and in the viewport (`gpuEvictions`, as `GpuFigures` does): a few a frame, as
    * each is a message to the viewport (hundreds at once held a frame for 70 ms).
    */
   private evictMeshes(): void {
-    if (this.meshFrame % 600 === 0) for (const [id, m] of this.meshes) if (this.meshFrame - m.used >= 600) this.evicting.push(id);
+    if (this.meshFrame % 600 === 0) this.evicting.push(...gpuEvictions(this.meshes, this.meshFrame));
     for (let sent = 0; sent < EVICT_PER_FRAME && this.evicting.length; ) {
       const id = this.evicting.pop()!;
       const m = this.meshes.get(id);
@@ -2079,7 +2084,7 @@ export class NativeRenderer implements Renderer {
     this.skins.dispose();
     document.documentElement.classList.remove('native-viewport');
     this.channel?.close();
-    void this.invoke('viewport_stop').catch(() => {});
+    stopping = this.invoke('viewport_stop').catch(() => {});
   }
 }
 

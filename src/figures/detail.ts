@@ -136,6 +136,11 @@ export function fineHeld(px: number, was: boolean, finePx = FINE_FROM_PX): boole
  * 3 its tiny build (else the far one).
  */
 export function buildAt(t: Template, level: DetailLevel, px = Infinity): Template {
+  const b = buildFor(t, level, px);
+  return t.drawnAs ? t.drawnAs(b) : b;
+}
+
+function buildFor(t: Template, level: DetailLevel, px: number): Template {
   if (level === 0) return (px >= FINE_FROM_PX ? t.fine?.() : null) ?? t;
   if (level === 1) return t.coarse?.() ?? t;
   if (level === 3) {

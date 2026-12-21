@@ -19,7 +19,7 @@ import { detectBudgets } from '../../data/memory';
 import { probeHostMemory } from '../../data/hostMemory';
 import { namesOf, packUnitOf, platesOf } from '../plates';
 import { figureOfVehicle, OUTCOME_COLOURS, templateOfFigure, type Mark } from '../scene';
-import { loadPackFigures, packFigurePending } from '../../figures/figurepack';
+import { loadWholeFigure, wholePackFigure, packFigurePending } from '../../figures/figurepack';
 import type { Rgb, Vec3 } from '../../race/geometry';
 import type { VehicleHit } from '../hits';
 import type { Grouping, HitFilter, PlateMetric } from './analyze';
@@ -332,7 +332,7 @@ export async function selectVehicle(): Promise<void> {
   const id = st.vehicle;
   const meta = metaOf(id);
   let figure = figureOfVehicle({ id, name: meta?.name ?? id, kind: meta?.cls ?? '' });
-  if (packFigurePending(figure)) await loadPackFigures([figure]).catch(() => null);
+  if (packFigurePending(figure) || wholePackFigure(figure) === undefined) await loadWholeFigure(figure).catch(() => null);
   const key = `${figure}|${id}|${st.grouping}|${loadGen}|${useHitMass.getState().stats?.hits ?? 0}`;
   st.set({ figure, platesPending: true });
   let list = platesOf(figure);

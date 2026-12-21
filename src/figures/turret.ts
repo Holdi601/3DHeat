@@ -23,6 +23,7 @@ const turrets = new WeakMap<Template, TurretBox | null>();
 
 /** The main turret of a figure (`TurretBox`), or null for a figure with none. */
 export function turretOf(t: Template): TurretBox | null {
+  if (t.turret !== undefined) return t.turret;
   const hit = turrets.get(t);
   if (hit !== undefined) return hit;
   let out: TurretBox | null = null;

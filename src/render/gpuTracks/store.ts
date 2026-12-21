@@ -60,6 +60,7 @@ import { markGaps } from '../../data/gaps';
 import { retime } from '../../data/retime';
 import { makeResident } from '../../figures/residency';
 import { modelLru, registerMeshHolder } from '../../figures/meshBudget';
+import { giveAgain, meshBytes, wanted } from '../../figures/meshVertices';
 import { matchIndexSteps } from '../../figures/match';
 import { columnsPending } from '../../data/columnWant';
 import { modelPackIndexStamp } from '../../figures/figurepack';
@@ -244,6 +245,8 @@ let workerMeshId = 1 << 30;
 /** Above 0 while a store is built whole (`gpuTrackStore`): the kinds are built on this thread then. */
 let syncBuild = 0;
 let modelWorker: Worker | null | undefined;
+/** Kinds asked for their meshes' vertices again (`figures/meshVertices.ts`), with those meshes: full, coarse, far. */
+const kindRefills = new Map<string, (FigureMesh | null)[]>();
 const kindJobs = new Map<string, { done: boolean; value: KindModels | null; failed: boolean; standIn?: boolean }>();
 
 /**
@@ -271,10 +274,28 @@ function kindModels(kind: string): { done: boolean; value: KindModels | null; fa
         for (const [k, job] of kindJobs) if (job.done && (!job.value || job.standIn || msg.session.figures?.figures[k])) kindJobs.delete(k);
       });
       modelWorker.onmessage = (e: MessageEvent<ModelAnswer>) => {
-        const job = kindJobs.get(e.data.kind);
-        if (!job) return;
         const m = e.data.models;
-        const adopt = (x: ModelMesh | null): FigureMesh | null => (x ? receivedMesh(x, workerMeshId++) : null);
+        const lods = m ? [m.full, m.coarse, m.far] : [];
+        // Asked for its vertices again (`figures/meshVertices.ts`): the meshes that miss theirs take them.
+        const refill = kindRefills.get(e.data.kind);
+        if (refill) {
+          kindRefills.delete(e.data.kind);
+          const back = refill.filter((x, i): x is FigureMesh => !!x && !!lods[i] && wanted(x) && giveAgain(x, lods[i]!.data, lods[i]!.count));
+          makeResident(back);
+        }
+        const job = kindJobs.get(e.data.kind);
+        if (!job || job.done) return;
+        const own: (FigureMesh | null)[] = [];
+        const again = (): void => {
+          if (kindRefills.has(e.data.kind)) return;
+          kindRefills.set(e.data.kind, own);
+          modelWorker?.postMessage({ kind: e.data.kind });
+        };
+        const adopt = (x: ModelMesh | null): FigureMesh | null => {
+          const mesh = x ? receivedMesh(x, workerMeshId++, again) : null;
+          own.push(mesh);
+          return mesh;
+        };
         job.value = m ? { full: adopt(m.full)!, coarse: adopt(m.coarse), far: adopt(m.far), longest: m.longest, air: m.air, farPx: m.farPx ?? 0, guns: m.guns ?? null } : null;
         // On their way to the GPU while the tracks are still being built, a slice a frame (`figures/residency.ts`).
         if (job.value) {
@@ -283,7 +304,7 @@ function kindModels(kind: string): { done: boolean; value: KindModels | null; fa
           // Kept by last use within the figure budget, never while a tracks store draws with it (`TrackFigures` holds
           // its meshes); let go, the worker builds it again when a store asks for it next.
           const kind = e.data.kind;
-          modelLru.add(`kind:${kind}`, meshes.reduce((s, m) => s + m.data.byteLength, 0), meshes, () => {
+          modelLru.add(`kind:${kind}`, meshes.reduce((s, m) => s + meshBytes(m), 0), meshes, () => {
             if (kindJobs.get(kind) === job) kindJobs.delete(kind);
           });
         }

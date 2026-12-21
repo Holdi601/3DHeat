@@ -8,10 +8,12 @@
  */
 
 import { CATALOG, figurePackReady, installSessionPacks } from "./catalog";
-import { loadPackFigures, packFigureData, packFigureFailure, packFigureLoaded, packStandIn, setSharedFigureSource } from "./figurepack";
+import { loadPackFigures, packFigureData, packFigureFailure, packFigureLoaded, packStandIn, setPackDataRoom, setSharedFigureSource, WORKER_DATA_ROOM } from "./figurepack";
 import { buildMeshFine, finestDeferred } from "./meshfig";
 import { sharedFigureBytes } from "./sharedFigure";
 import { meshOf } from "./instances";
+import { muzzlesOf, turretParts } from "./mounts";
+import { turretOf } from "./turret";
 import { attachRig } from "./personRig";
 import { TemplateCache } from "./kit";
 import { tinyFromPx } from "./detail";
@@ -29,6 +31,8 @@ export interface PackAsk {
   built?: boolean;
   /** With `built`: only built here ahead of its first draw and kept (no answer); a later `built` ask takes it from here. */
   ahead?: boolean;
+  /** The figure's full build with its triangles (`Template.team`, `fixed`), which the page's own figures go without. */
+  whole?: boolean;
 }
 
 /** Packs a session's host shared, installed here as on the page (`session/sharedPacks.ts`). */
@@ -75,6 +79,8 @@ export interface PackAnswer {
    * `PACK_RETRY_S` between); the answer comes once it is here or the server says there is no such model.
    */
   retrying?: number;
+  /** This answer is to `PackAsk.whole`: `lods` holds the full build with its triangles, no mesh. */
+  whole?: boolean;
   error?: string;
 }
 
@@ -85,6 +91,7 @@ const tries = new Map<string, number>();
 const ARRAYS = ["team", "fixed", "teamN", "fixedN", "teamJ", "fixedJ", "fixedX"] as const;
 
 setSharedFigureSource(sharedFigureBytes);
+setPackDataRoom(WORKER_DATA_ROOM);
 
 /** Finest builds asked for, the latest first (the figure just come close). */
 const fineQueue: string[] = [];
@@ -118,6 +125,10 @@ self.onmessage = async (e: MessageEvent<PackAsk | PackInstall>) => {
       return;
     }
     await answerBuilt(e.data.name);
+    return;
+  }
+  if (e.data.whole) {
+    await answerWhole(e.data.name);
     return;
   }
   if (e.data.fine) {
@@ -218,6 +229,24 @@ async function answerBuilt(name: string): Promise<void> {
   }
 }
 
+/** The figure's full build with its triangles, for what reads them on the page (the Vehicles tab's shown vehicle). */
+async function answerWhole(name: string): Promise<void> {
+  const post = (a: PackAnswer) => (self as unknown as Worker).postMessage(a);
+  await figurePackReady;
+  await loadPackFigures([name]);
+  try {
+    const t = packFigureLoaded(name) ? CATALOG[name]?.build() : null;
+    if (!t) {
+      post({ name, whole: true, error: "no readable model on the server" });
+      return;
+    }
+    const { coarse: _c, far: _f, fine: _n, ...plain } = t;
+    post({ name, whole: true, lods: [plain] });
+  } catch (err) {
+    post({ name, whole: true, error: String(err) });
+  }
+}
+
 /** A built figure's answer: its builds (full, coarse, far) and their meshes, each array its own buffer, handed over. */
 function packed(name: string, t: Template, fineAsk: boolean, extra: Partial<PackAnswer>, withTiny = false): [PackAnswer, Transferable[]] {
   const c = fineAsk ? null : (t.coarse?.() ?? null);
@@ -237,13 +266,13 @@ function packed(name: string, t: Template, fineAsk: boolean, extra: Partial<Pack
   const plain = (x: Template | null): PlainTemplate | null => {
     if (!x) return null;
     const { coarse: _c, far: _f, fine: _n, ...rest } = x;
-    const out: PlainTemplate = { ...rest };
+    // What the page reads off the triangles, worked out here: they stay behind (a third of a model's memory), as a
+    // figure on the page is drawn by its mesh. `wholeFigure` (`packModels.ts`) asks for them where they are read.
+    const out: PlainTemplate = { ...rest, bare: true, turret: turretOf(x), ...(turretParts(x.joints).length ? { muzzles: muzzlesOf(x).slice() } : {}) };
     for (const k of ARRAYS) {
       const a = out[k];
       if (!a) continue;
-      // A finest build goes to the page for its mesh alone (it is drawn, never placed or read on the page's
-      // thread): its arrays stay behind, a third of its tens of megabytes.
-      const own = fineAsk ? a.slice(0, 0) : a.slice();
+      const own = a.slice(0, 0);
       transfer.add(own.buffer as ArrayBuffer);
       (out as Record<string, unknown>)[k] = own;
     }

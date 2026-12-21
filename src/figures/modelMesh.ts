@@ -24,6 +24,6 @@ export function sentMesh(m: FigureMesh): ModelMesh {
 }
 
 /** The mesh as the page keeps it, under an id of its own. */
-export function receivedMesh(m: ModelMesh, id: number): FigureMesh {
-  return { id, data: m.data, count: m.count, ...rest(m) };
+export function receivedMesh(m: ModelMesh, id: number, again?: () => void): FigureMesh {
+  return { id, data: m.data, count: m.count, ...rest(m), ...(again ? { again } : {}) };
 }

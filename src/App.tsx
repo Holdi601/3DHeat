@@ -6,6 +6,7 @@ import { CrashHost } from './ui/crash/CrashUI';
 import { restoreWorkspace, startWorkspaceKeep } from './session/workspaceKeep';
 import { RestoredBar } from './ui/panels/RestoredBar';
 import { installCrashCapture, reportProblem, setCrashEngine } from './crash/capture';
+import { setMemorySaid } from './data/pageRoom';
 import { filesFromDataTransfer } from './data/filePick';
 import { probeHostMemory } from './data/hostMemory';
 import { detectBudgets } from './data/memory';
@@ -365,10 +366,11 @@ export function App() {
 
     // The runtime safety net (`Engine.recoverRenderer`): said in plain words, long enough to read.
     e.onRendererRecovered = (ok, from, to, reason) => {
-      toast(t(ok ? (from === 'native' ? 'render.backend.recoveredNative' : 'render.backend.recovered') : 'render.backend.recoverFailed'), ok ? 'info' : 'bad', 12_000);
+      toast(t(ok ? (from === 'native' && to !== 'native' ? 'render.backend.recoveredNative' : 'render.backend.recovered') : 'render.backend.recoverFailed'), ok ? 'info' : 'bad', 12_000);
       // A GPU device lost, the viewport stalled or gone (FB12-R1/R3): reported with why.
-      void reportProblem('gpu', ok ? 'warning' : 'error', `the ${from} renderer stopped; ${to ? `${to} took over` : 'nothing could take over'}`, { name: 'RendererLost', message: reason });
+      void reportProblem('gpu', ok ? 'warning' : 'error', `the ${from} renderer stopped; ${to === from ? 'it was started again' : to ? `${to} took over` : 'nothing could take over'}`, { name: 'RendererLost', message: reason });
     };
+    setMemorySaid(() => toast(t('render.memory.refused'), 'info', 12_000));
     setCrashEngine(() => ({ gpu: e.live.gpuName ?? undefined, renderer: e.live.backend }));
     void e.init(preference).then(() => {
       if (cancelled) return;

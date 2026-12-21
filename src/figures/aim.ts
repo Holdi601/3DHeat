@@ -108,64 +108,69 @@ export interface AimNow {
   pitch: number;
 }
 
+/**
+ * Each person's rows with an aim, in order, and the aim there: 12 bytes such a row and nothing for the others. (Kept
+ * per row of the dataset until 2026-12-21, with links to the last and next row, it was 16 bytes of every row, twice
+ * with the view: 400 MB of a page's memory at 13.5 million rows.)
+ */
 export class Aim {
-  /** Per row, radians; NaN where the row has none. */
-  readonly yaw: Float32Array | null;
-  readonly pitch: Float32Array | null;
   /** Where the player looks, the same way (relative to the hull); null where the data does not say. */
   view: Aim | null = null;
   /** Per person: 1 where its turret is taken from the view (it has no turret rows); null for none so taken. */
   derived: Uint8Array | null = null;
   /** The turret column was left out: it lies as far from the view as random angles (`turretOffView`). */
   turretDropped = false;
-  /** Per row, the person's last row at or before it with an aim, and the next one after it (-1: none). */
-  private readonly prev: Int32Array;
-  private readonly next: Int32Array;
 
-  constructor(
+  private constructor(
     private readonly d: Dataset,
-    yaw: Float32Array | null,
-    pitch: Float32Array | null,
-    prev: Int32Array,
-    next: Int32Array,
-  ) {
-    this.yaw = yaw;
-    this.pitch = pitch;
-    this.prev = prev;
-    this.next = next;
+    /** Where each person's rows start in `rows`. */
+    private readonly start: Uint32Array,
+    private readonly rows: Uint32Array,
+    private readonly yaw: Float32Array | null,
+    private readonly pitch: Float32Array | null,
+  ) {}
+
+  /** The bytes it holds, the view's with it. */
+  get bytes(): number {
+    return this.start.byteLength + this.rows.byteLength + (this.yaw?.byteLength ?? 0) + (this.pitch?.byteLength ?? 0) + (this.view?.bytes ?? 0);
   }
 
-  /** The aim of `d` from its turret and gun per row: each person's rows linked to their last and next aim, in steps. */
+  /** The aim of `d` from its turret and gun per row (radians), in steps. */
   static *build(d: Dataset, yaw: Float32Array | null, pitch: Float32Array | null): Generator<void, Aim, void> {
-    const prev = new Int32Array(d.count).fill(-1);
-    const next = new Int32Array(d.count).fill(-1);
     const idx = yield* personRowsSteps(d);
-    if (idx) {
-      let n = 0;
-      for (let p = 0; p + 1 < idx.start.length; p++) {
-        let last = -1;
-        for (let k = idx.start[p]; k < idx.start[p + 1]; k++) {
-          if (++n === STEP) {
-            n = 0;
-            yield;
-          }
-          const r = idx.rows[k];
-          if ((yaw !== null && Number.isFinite(yaw[r])) || (pitch !== null && Number.isFinite(pitch[r]))) last = r;
-          prev[r] = last;
+    const persons = idx ? idx.start.length - 1 : 0;
+    const start = new Uint32Array(persons + 1);
+    const has = (r: number) => (yaw !== null && Number.isFinite(yaw[r])) || (pitch !== null && Number.isFinite(pitch[r]));
+    let n = 0;
+    let total = 0;
+    for (let p = 0; p < persons; p++) {
+      for (let k = idx!.start[p]; k < idx!.start[p + 1]; k++) {
+        if (++n === STEP) {
+          n = 0;
+          yield;
         }
-        let after = -1;
-        for (let k = idx.start[p + 1] - 1; k >= idx.start[p]; k--) {
-          if (++n === STEP) {
-            n = 0;
-            yield;
-          }
-          const r = idx.rows[k];
-          next[r] = after;
-          if ((yaw !== null && Number.isFinite(yaw[r])) || (pitch !== null && Number.isFinite(pitch[r]))) after = r;
+        if (has(idx!.rows[k])) total++;
+      }
+      start[p + 1] = total;
+    }
+    const rows = new Uint32Array(total);
+    const y = yaw ? new Float32Array(total) : null;
+    const pt = pitch ? new Float32Array(total) : null;
+    for (let p = 0, o = 0; p < persons; p++) {
+      for (let k = idx!.start[p]; k < idx!.start[p + 1]; k++) {
+        if (++n === STEP) {
+          n = 0;
+          yield;
         }
+        const r = idx!.rows[k];
+        if (!has(r)) continue;
+        rows[o] = r;
+        if (y) y[o] = yaw![r];
+        if (pt) pt[o] = pitch![r];
+        o++;
       }
     }
-    return new Aim(d, yaw, pitch, prev, next);
+    return new Aim(d, start, rows, y, pt);
   }
 
   /** The aim of the thing whose row (at or before `t`) is `row`, at time `t`, into `out`. */
@@ -173,16 +178,29 @@ export class Aim {
     out.yaw = NaN;
     out.pitch = NaN;
     const time = this.d.time;
-    if (row < 0 || row >= this.prev.length || !time) return out;
-    const a = this.prev[row];
-    if (a < 0) return out;
-    const b = this.next[a];
+    const pid = this.d.personId;
+    if (row < 0 || row >= this.d.count || !time || !pid) return out;
+    const p = pid[row];
+    if (p + 1 >= this.start.length) return out;
+    // The person's last row with an aim at or before `row`, rows being in time order.
+    const sorted = this.d.timeSorted !== false;
+    let lo = this.start[p] - 1;
+    const end = this.start[p + 1];
+    for (let hi = end; hi - lo > 1; ) {
+      const mid = (lo + hi) >> 1;
+      if (sorted ? this.rows[mid] <= row : time[this.rows[mid]] <= time[row]) lo = mid;
+      else hi = mid;
+    }
+    if (lo < this.start[p]) return out;
+    const a = this.rows[lo];
+    const next = lo + 1 < end ? lo + 1 : lo;
     const ta = time[a];
-    const f = b >= 0 && time[b] > ta && t > ta ? Math.min(1, (t - ta) / (time[b] - ta)) : 0;
-    if (this.yaw) out.yaw = f > 0 ? lerpAngle(this.yaw[a], this.yaw[b], f) : this.yaw[a];
+    const tb = time[this.rows[next]];
+    const f = tb > ta && t > ta ? Math.min(1, (t - ta) / (tb - ta)) : 0;
+    if (this.yaw) out.yaw = f > 0 ? lerpAngle(this.yaw[lo], this.yaw[next], f) : this.yaw[lo];
     if (this.pitch) {
-      const pa = this.pitch[a];
-      const pb = f > 0 ? this.pitch[b] : pa;
+      const pa = this.pitch[lo];
+      const pb = f > 0 ? this.pitch[next] : pa;
       out.pitch = Number.isFinite(pb) ? pa + (pb - pa) * f : pa;
     }
     return out;

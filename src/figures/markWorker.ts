@@ -5,20 +5,23 @@
  * are in (`fitScale`) from the figures hit most. A figure is built once.
  */
 import { CATALOG, figurePackReady, installSessionPacks } from './catalog';
-import { loadPackFigures, setSharedFigureSource } from './figurepack';
+import { loadPackFigures, setPackDataRoom, setSharedFigureSource } from './figurepack';
 import type { PackInstall } from './packWorker';
 import { sharedFigureBytes } from './sharedFigure';
 import type { Template } from './kit';
 import { fitScale, gunJoints, reachOf, snapToFigure, type GunJoint } from './snap';
 import { turretOf } from './turret';
 
+/** The figures snapped onto last, with the grid their triangles are found by: a vehicle's marks come in runs. */
 const built = new Map<string, Template | null>();
+const BUILT_KEPT = 8;
 
 function figureOf(figure: string): Template | null {
   let t = built.get(figure);
   if (t === undefined) {
     t = CATALOG[figure] ? CATALOG[figure].build() : null;
     built.set(figure, t);
+    for (const k of built.keys()) if (built.size > BUILT_KEPT) built.delete(k);
   }
   return t;
 }
@@ -36,6 +39,7 @@ interface Ask {
 }
 
 setSharedFigureSource(sharedFigureBytes);
+setPackDataRoom(0);
 /** The shared packs being put in place: a figure asked for after them waits for it. */
 let installing: Promise<unknown> = Promise.resolve();
 

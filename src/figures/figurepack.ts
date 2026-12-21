@@ -73,6 +73,54 @@ const indexed = new Map<string, { tag: string; at: string }>();
  */
 const fetched = new Map<string, MeshFigureData>();
 const fetching = new Map<string, Promise<void>>();
+/** When each figure's data was last used, and how many bytes of it a thread keeps (`setPackDataRoom`). */
+const usedAt = new Map<string, number>();
+let dataRoom = Infinity;
+/** Data used this lately stays, ms: a build that asked for it is under way. */
+const DATA_IN_USE_MS = 10_000;
+let trimming = false;
+
+/**
+ * How many bytes of models' data this thread keeps for their next build, the last used first. A worker builds a model
+ * once and hands it over: a recording of many matches names hundreds, and each of the page's figure workers kept all
+ * it had read, in the page's own memory (one process, one wall: `data/memory.ts` `MAX_TAB_ARRAY_BYTES`). Let go, a
+ * model is read again from the pack when it is asked for next.
+ */
+export function setPackDataRoom(bytes: number): void {
+  dataRoom = bytes;
+}
+
+/** Data a figure worker keeps for the next build of a model it has read (its finest build, its triangles). */
+export const WORKER_DATA_ROOM = 128e6;
+
+function bytesOf(m: MeshFigureData): number {
+  let n = 0;
+  for (const l of [...m.lods, ...(m.skins ?? [])]) n += typeof l === 'string' ? l.length : l.byteLength;
+  return n;
+}
+
+function trimData(now: number = performance.now()): void {
+  if (dataRoom === Infinity) return;
+  const by = [...fetched].map(([k, m]) => ({ k, bytes: bytesOf(m), at: usedAt.get(k) ?? 0 })).sort((a, b) => b.at - a.at);
+  let kept = 0;
+  let later = false;
+  for (const x of by) {
+    kept += x.bytes;
+    if (kept <= dataRoom) continue;
+    if (now - x.at < DATA_IN_USE_MS) later = true;
+    else {
+      fetched.delete(x.k);
+      usedAt.delete(x.k);
+    }
+  }
+  if (!later || trimming) return;
+  trimming = true;
+  setTimeout(() => {
+    trimming = false;
+    trimData();
+  }, DATA_IN_USE_MS);
+}
+
 /**
  * Why a figure's last fetch brought nothing: 'retry' a fetch that failed on its way (no answer in time, the line
  * dropped, the server busy), worth asking again; 'gone' the server has no such model or it does not read.
@@ -85,7 +133,9 @@ const source = (name: string): string | undefined => {
 };
 const dataOf = (name: string): MeshFigureData | undefined => {
   const k = source(name);
-  return k ? fetched.get(k) : undefined;
+  const m = k ? fetched.get(k) : undefined;
+  if (m && dataRoom !== Infinity) usedAt.set(k!, performance.now());
+  return m;
 };
 /** Counts every change of what the packs draw (an index installed or removed, a figure's data arrived): for views that keep what they built. */
 let version = 0;
@@ -99,6 +149,10 @@ export interface PackTemplateSource {
   get(name: string): Template | undefined;
   /** Asks for figures; resolves once each is here or has failed. */
   load(names: string[]): Promise<void>;
+  /** The figure with its triangles, which `get`'s goes without; null: there is none, undefined: on its way. */
+  whole(name: string): Template | null | undefined;
+  /** Resolves once `whole` has it, or there is none. */
+  loadWhole(name: string): Promise<void>;
 }
 let templateSource: PackTemplateSource | null = null;
 
@@ -127,6 +181,22 @@ export function packFiguresVersion(): number {
  */
 export function packFigurePending(name: string): boolean {
   return indexed.has(name) && !here(name);
+}
+
+/**
+ * A pack figure with its triangles, where the page's own figures go without (`PackTemplateSource`): null where there
+ * is none to be had or the page builds its figures itself, undefined while it is on its way (asked for now;
+ * `packFiguresVersion` moves on once it is here).
+ */
+export function wholePackFigure(name: string): Template | null | undefined {
+  return templateSource && indexed.has(name) ? templateSource.whole(name) : null;
+}
+
+/** Asks for a pack figure and its triangles; resolves once they are here or cannot be had. */
+export async function loadWholeFigure(name: string): Promise<void> {
+  if (!indexed.has(name)) return;
+  await loadPackFigures([name]);
+  await templateSource?.loadWhole(name);
 }
 
 function valid(m: unknown): m is MeshFigureData {
@@ -538,7 +608,9 @@ export function loadPackFigures(names: Iterable<string>): Promise<void> {
         if (!fetching.has(key)) return;
         if (typeof m !== 'string') {
           fetched.set(key, m);
+          usedAt.set(key, performance.now());
           version++;
+          trimData();
         } else failedAt.set(key, m);
         fetching.delete(key);
       });
@@ -795,6 +867,7 @@ export function removeFigurePack<E extends Entry>(catalog: Record<string, E>, bu
   packGameList = [];
   indexed.clear();
   fetched.clear();
+  usedAt.clear();
   fetching.clear();
   failedAt.clear();
   version++;

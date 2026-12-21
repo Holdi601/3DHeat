@@ -15,8 +15,14 @@ import { packFigureArrived, setPackTemplateSource } from "./figurepack";
 import { adoptMesh, type FigureMesh } from "./instances";
 import type { Template } from "./kit";
 import type { PackAnswer } from "./packWorker";
-import { afterPlaybackStart, makeResident } from "./residency";
+import { afterPlaybackStart, makeResident, meshHere } from "./residency";
 import { fineLru, modelLru, templateEvicted } from "./meshBudget";
+import { askAgain, giveAgain, meshBytes, wanted } from "./meshVertices";
+import { meshOf } from "./instances";
+import { noteRefusal, onMemoryRefused } from "../data/pageRoom";
+
+/** How long after its build was refused for want of memory a figure is asked for again, ms. */
+const REFUSED_RETRY_MS = 30_000;
 
 let worker: Worker | null = null;
 const adopted = new Map<string, Template>();
@@ -74,21 +80,67 @@ const fineAsked = new Set<string>();
 /** Figures whose finest build could not be had: not asked for again this visit. */
 const fineFailed = new Set<string>();
 const templateBytes = (t: Template, mesh: FigureMesh): number =>
-  mesh.data.byteLength + [t.team, t.fixed, t.teamN, t.fixedN, t.teamJ, t.fixedJ, t.fixedX].reduce((s, a) => s + (a?.byteLength ?? 0), 0);
+  meshBytes(mesh) + [t.team, t.fixed, t.teamN, t.fixedN, t.teamJ, t.fixedJ, t.fixedX].reduce((s, a) => s + (a?.byteLength ?? 0), 0);
 
 /** A figure's finest build when it is here (and on the GPU); else null, and it is asked for. */
 function fineOf(name: string): Template | null {
   const f = fines.get(name);
-  if (f) {
+  if (f && meshHere(meshOf(f))) {
     fineLru.touch(name);
     return f;
   }
+  // Its copy on the GPU went (another renderer, a full card): asked for afresh.
+  if (f) dropFine(name);
   if (worker && !fineAsked.has(name) && !fineFailed.has(name)) {
     // The worker builds it once no figure is waiting (`packWorker.ts`).
     fineAsked.add(name);
     worker.postMessage({ name, fine: true });
   }
   return null;
+}
+
+function dropFine(name: string): void {
+  fines.delete(name);
+  fineLru.remove(name);
+}
+
+/** Builds whose vertices were asked for again, by what asked the worker for them (`name`, or `built:` and the kind). */
+const refills = new Map<string, FigureMesh[]>();
+
+/**
+ * How a worker's figure gives its meshes' vertices once more (`meshVertices.ts`): it is asked of the worker again, and
+ * the meshes that miss theirs take them from the answer.
+ */
+function againFor(key: string, ask: () => void, meshes: () => FigureMesh[]): () => void {
+  return () => {
+    if (refills.has(key)) return;
+    refills.set(key, meshes());
+    ask();
+  };
+}
+
+/** The answer to an ask for vertices; false when `key` was not asked for them. */
+function refilled(key: string, a: PackAnswer): boolean {
+  const meshes = refills.get(key);
+  if (!meshes) return false;
+  refills.delete(key);
+  const back: FigureMesh[] = [];
+  meshes.forEach((m, i) => {
+    const x = a.meshes?.[i];
+    if (x && wanted(m) && giveAgain(m, x.data, x.count)) back.push(m);
+  });
+  makeResident(back);
+  return true;
+}
+
+/** The build drawn in place of one whose mesh is asked for again: another of the figure's that is here (`Template.drawnAs`). */
+function drawnAsOf(lods: Template[]): (b: Template) => Template {
+  return (b) => {
+    const m = meshOf(b);
+    if (meshHere(m)) return b;
+    askAgain(m);
+    return lods.find((x) => meshHere(meshOf(x))) ?? b;
+  };
 }
 
 function keepFine(name: string, t: Template, mesh: FigureMesh): void {
@@ -105,6 +157,7 @@ function adoptFine(a: PackAnswer): void {
     fineAsked.delete(a.name);
     if (a.error) console.warn(`pack figure ${a.name} (full detail): ${a.error}`);
     fineFailed.add(a.name);
+    if (a.error && noteRefusal(a.error)) setTimeout(() => fineFailed.delete(a.name), REFUSED_RETRY_MS);
     return;
   }
   const t: Template = { ...x };
@@ -114,7 +167,7 @@ function adoptFine(a: PackAnswer): void {
     t.min = base.min;
     t.max = base.max;
   }
-  const mesh = adoptMesh(t, m.data, m.count, m.parts);
+  const mesh = adoptMesh(t, m.data, m.count, m.parts, () => dropFine(a.name));
   // Drawn from the frame it is whole on the GPU; until then the figure's second build stands in. It counts as asked
   // for until then: its upload takes seconds, and asked again each frame meanwhile, the worker built it over and
   // over and each copy queued hundreds of megabytes more for the GPU.
@@ -142,18 +195,22 @@ const buildHere = new Set<string>();
 
 function adoptBuilt(a: PackAnswer): void {
   building.delete(a.name);
+  if (refilled(`built:${a.name}`, a)) return;
   if (!a.lods?.length || !a.meshes || a.meshes.length !== a.lods.length || a.fineHere) {
     if (a.error) console.warn(`figure ${a.name}: ${a.error}`);
     buildHere.add(a.name);
     return;
   }
   const lods: Template[] = a.lods.map((x) => ({ ...x }));
-  const meshes: FigureMesh[] = lods.map((t, i) => adoptMesh(t, a.meshes![i].data, a.meshes![i].count, a.meshes![i].parts));
+  const again = againFor(`built:${a.name}`, () => builder?.postMessage({ name: a.name, built: true }), () => meshes);
+  const meshes: FigureMesh[] = lods.map((t, i) => adoptMesh(t, a.meshes![i].data, a.meshes![i].count, a.meshes![i].parts, again));
+  a.meshes = undefined; // as in `adopt`
   const full = lods[0];
   const coarse = a.coarse !== undefined && a.coarse >= 0 ? lods[a.coarse] : undefined;
   const far = a.far !== undefined && a.far >= 0 ? lods[a.far] : undefined;
   if (coarse) full.coarse = () => coarse;
   if (far) full.far = () => far;
+  full.drawnAs = drawnAsOf(lods);
   // Asked for by a unit to draw (figures built ahead stay in the worker): on the GPU a slice a frame
   // (`residency.ts`), then drawn from the next frame on.
   const b = { t: full, meshes, resident: false };
@@ -205,7 +262,7 @@ export function builtFiguresState(): { here: number; resident: number; building:
   let resident = 0;
   for (const b of built.values()) {
     if (b.resident) resident++;
-    for (const m of b.meshes) bytes += m.data.byteLength;
+    for (const m of b.meshes) bytes += meshBytes(m);
   }
   return { here: built.size, resident, building: building.size, mb: Math.round(bytes / 1e6) };
 }
@@ -228,11 +285,23 @@ function adopt(a: PackAnswer): void {
     adoptFine(a);
     return;
   }
+  if (a.whole) {
+    adoptWhole(a);
+    return;
+  }
   retrying.delete(a.name);
+  const refill = refilled(a.name, a);
+  if (refill && !answers.has(a.name)) return;
   const done = answers.get(a.name);
   answers.delete(a.name);
   if (!a.lods?.length || !a.meshes || a.meshes.length !== a.lods.length) {
     if (a.error) console.warn(`pack figure ${a.name}: ${a.error}`);
+    // Refused for want of memory, not for want of a model: asked for again once room was made.
+    if (a.error && noteRefusal(a.error)) setTimeout(() => {
+      asked.delete(a.name);
+      failed.delete(a.name);
+      packFigureArrived();
+    }, REFUSED_RETRY_MS);
     // Nothing to draw it as but its stand-in (no model, or none for this name): counted as such when it had one.
     if (a.error) failed.add(a.name);
     pending.delete(a.name);
@@ -241,9 +310,12 @@ function adopt(a: PackAnswer): void {
     return;
   }
   const lods: Template[] = a.lods.map((x) => ({ ...x }));
+  const again = againFor(a.name, () => worker?.postMessage({ name: a.name }), () => meshes);
   const meshes: FigureMesh[] = lods.map((t, i) =>
-    adoptMesh(t, a.meshes![i].data, a.meshes![i].count, a.meshes![i].parts),
+    adoptMesh(t, a.meshes![i].data, a.meshes![i].count, a.meshes![i].parts, again),
   );
+  // The closures here live as long as the figure and keep the answer: not its vertices, which the meshes let go of.
+  a.meshes = undefined;
   const full = lods[0];
   const coarse =
     a.coarse !== undefined && a.coarse >= 0 ? lods[a.coarse] : undefined;
@@ -256,6 +328,7 @@ function adopt(a: PackAnswer): void {
     full.tinyFromPx = a.tinyPx;
   }
   if (a.fine) full.fine = () => fineOf(a.name);
+  full.drawnAs = drawnAsOf(lods);
   makeResident(meshes, () => {
     adopted.set(a.name, full);
     // Kept by last use within the figure budget; let go, it is asked of the worker again when drawn next.
@@ -273,14 +346,61 @@ function evictPack(name: string, t: Template): void {
   if (adopted.get(name) !== t) return;
   adopted.delete(name);
   asked.delete(name);
-  const fine = fines.get(name);
-  if (fine) {
-    fines.delete(name);
-    fineLru.remove(name);
-  }
+  if (fines.has(name)) dropFine(name);
   fineFailed.delete(name);
   templateEvicted(t);
   changed();
+}
+
+/**
+ * Figures with their triangles (`PackAsk.whole`), for what reads them on the page: the vehicle the Vehicles tab shows,
+ * its heat's surface. The last few asked for are kept.
+ */
+const wholes = new Map<string, Template | null>();
+const wholeAsks = new Map<string, { done: Promise<void>; end: () => void }>();
+const WHOLES_KEPT = 4;
+
+function adoptWhole(a: PackAnswer): void {
+  const t = a.lods?.[0] ?? null;
+  if (a.error) console.warn(`pack figure ${a.name} (its triangles): ${a.error}`);
+  wholes.set(a.name, t ? { ...t } : null);
+  for (const k of wholes.keys()) if (wholes.size > WHOLES_KEPT) wholes.delete(k);
+  const w = wholeAsks.get(a.name);
+  wholeAsks.delete(a.name);
+  packFigureArrived();
+  w?.end();
+}
+
+/** A pack figure with its triangles: null where it has none to give, undefined while it is on its way (asked for now). */
+function wholeFigure(name: string): Template | null | undefined {
+  const t = wholes.get(name);
+  if (t === undefined) {
+    void loadWhole(name);
+    return undefined;
+  }
+  // The last used are the last to go.
+  wholes.delete(name);
+  wholes.set(name, t);
+  return t;
+}
+
+function loadWhole(name: string): Promise<void> {
+  if (wholes.has(name) || !worker) return Promise.resolve();
+  let w = wholeAsks.get(name);
+  if (!w) {
+    let end = (): void => undefined;
+    const done = new Promise<void>((resolve) => (end = resolve));
+    wholeAsks.set(name, (w = { done, end }));
+    worker.postMessage({ name, whole: true });
+  }
+  return w.done;
+}
+
+/** Forgets the figures not in use, on the page and on the GPU (the data they were of was unloaded). */
+export function releaseFigures(): void {
+  modelLru.clear();
+  fineLru.clear();
+  wholes.clear();
 }
 
 /** A pack model as the page has it, used now (the figure budget keeps it longest). */
@@ -379,11 +499,14 @@ export function installPackModels(): boolean {
     worker = null;
     for (const done of answers.values()) done();
     answers.clear();
+    for (const w of wholeAsks.values()) w.end();
+    wholeAsks.clear();
     retrying.clear();
     pending.clear();
     changed();
   };
   if (sessionPacks) for (const w of [worker, builder]) w?.postMessage(sessionPacks);
-  setPackTemplateSource({ get: adoptedTemplate, load });
+  onMemoryRefused(releaseFigures);
+  setPackTemplateSource({ get: adoptedTemplate, load, whole: wholeFigure, loadWhole });
   return true;
 }

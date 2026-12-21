@@ -45,6 +45,7 @@ export function VehicleSheet() {
       if (!tpl) return;
       m = heatMeshOf(tpl, 60_000, 24, false);
       meshes.set(view.figure, m);
+      for (const k of meshes.keys()) if (meshes.size > 6) meshes.delete(k);
     }
     const tags = CATALOG[view.figure]?.domain === 'person' ? personRegions(m) : null;
     const radius = s.radius > 0 ? s.radius : autoRadius(sizeOf(m));

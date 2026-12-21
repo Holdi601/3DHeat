@@ -15,6 +15,7 @@ import { fallbackWord } from '../../figures/symbolClass';
 import { FADE_FROM, farLook, WEAPON_PX } from '../symbols/lod';
 import { farBelowPx } from '../../figures/detail';
 import { gearUpPitch, GUN_AT, INSTANCE_STRIDE, MESH_STRIDE, NO_PITCH, spinPitch, type FigureBatch, type FigureMesh } from '../../figures/instances';
+import { beforeLetGo, hasVertices, legWord } from '../../figures/meshVertices';
 import type { GunNow } from '../../figures/mounts';
 import { gunFrom } from './guns';
 import { aimSoon, type AimNow } from '../../figures/aim';
@@ -105,6 +106,8 @@ interface GunPart {
 }
 
 const gunParts = new WeakMap<FigureMesh, GunPart[]>();
+// Read while the page has the vertices: they are let go once on the GPU (`figures/meshVertices.ts`).
+beforeLetGo((m) => void (m.guns && gunPartsOf(m)));
 /** A mesh's hull and turrets, each drawn on its own with its own yaw; a mesh of one turret is one part. */
 function gunPartsOf(m: FigureMesh): GunPart[] {
   let out = gunParts.get(m);
@@ -114,6 +117,11 @@ function gunPartsOf(m: FigureMesh): GunPart[] {
   for (let k = 0; k * 2 + 1 < spans.length; k++) {
     const first = spans[k * 2], verts = spans[k * 2 + 1];
     if (!verts) continue;
+    // No turret of it names a gun, or none that was read while its vertices were here.
+    if (!m.guns || !hasVertices(m)) {
+      out.push({ first, verts, code: 0, rest: 0, raised: false });
+      continue;
+    }
     // The first of its vertices that names a gun (the hull and its turret are one part where there is one turret).
     let v = first;
     while (v < first + verts && !(m.data[v * MESH_STRIDE + GUN_AT] < 0)) v++;
@@ -276,7 +284,7 @@ export function nearFigures(s: GpuTrackStore, f: NearFrame, limit = 20000): Figu
     if (pm && pm.person) {
       const row = s.keyRow ? s.keyRow[pose.key] : -1;
       const pid = row >= 0 && s.dataset.personId ? s.dataset.personId[row] : -1 - i;
-      const L = Math.max(0.05, Math.floor(-pm.data[21]) / 1000);
+      const L = Math.max(0.05, Math.floor(-legWord(pm)) / 1000);
       const g = gaitOf(s).step(pid, pose.x, pose.y, pose.z, pose.f[0], pose.f[2], f.t, scale, L, 0);
       const dead = out[12] < 0;
       const [act, prog] = dead ? [ACTION.dead, 1] : g.air > 0 ? [ACTION.air, g.air] : actionAt(pid >= 0 ? actionsSoon(s.dataset) : null, pid, f.t);

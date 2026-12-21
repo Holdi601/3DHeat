@@ -15,7 +15,7 @@
 import { paintPlates, type Plate, type PlateCount } from './plates';
 import { lapColor, VertexBuffer, type Rgb, type Vec3 } from '../race/geometry';
 import { CATALOG } from '../figures/catalog';
-import { ownGameModel, ownGameModelNamed } from '../figures/figurepack';
+import { ownGameModel, ownGameModelNamed, packFigureLoaded, wholePackFigure } from '../figures/figurepack';
 import { TemplateCache, type Template } from '../figures/kit';
 import { figureFor, figureForClass } from '../figures/match';
 import type { Outcome, VehicleHit, VehicleInfo } from './hits';
@@ -99,8 +99,16 @@ export function bareName(id: string): string {
 
 const templates = new TemplateCache();
 
+/**
+ * A figure's template, with its triangles where they are here: a pack figure's come from its worker for the vehicle
+ * shown (`wholePackFigure`), and until then it has its size and joints only (`Template.bare`).
+ */
 export function templateOfFigure(name: string): Template | null {
   const e = CATALOG[name];
+  const whole = wholePackFigure(name);
+  if (whole) return whole;
+  // On the page's thread a pack figure is asked of its source each time: it may have been let go and come back.
+  if (whole === undefined && e && packFigureLoaded(name)) return e.build();
   return e ? templates.get(name, e.build) : null;
 }
 
@@ -306,6 +314,8 @@ export class VehicleScene {
       if (!t) return null;
       m = heatMeshOf(t);
       this.meshes.set(figure, m);
+      // The vehicles looked at last: each is ten megabytes.
+      for (const k of this.meshes.keys()) if (this.meshes.size > 6) this.meshes.delete(k);
       this.tags.set(figure, CATALOG[figure]?.domain === 'person' ? personRegions(m) : null);
     }
     return m;

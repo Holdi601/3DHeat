@@ -14,6 +14,7 @@ import type { NativeLoad } from './native/readers';
 import type { PartRequest, StreamedLoad } from './native/blocks';
 import { expandContainerFiles, isContainer } from './container';
 import { corePageRows } from './memory';
+import { leaveInFiles } from './pageColumns';
 import { rootOf } from '../state/lineage';
 
 /** How a load may parse: files at once, and the RAM budget they share. */
@@ -327,8 +328,10 @@ export class NativeDataSource extends Loader {
         return this.blockBuild(files, refs, core, mapping, columns, name, stride, expectedRows, onProgress, budget);
       }
       try {
-        const pageRows = nativePageRows(corePageRows(mapping, expectedRows, files.length, useStore.getState().budgets.ram));
-        const ds = await nativeBuild({ core, files, refs: refs as NativeFileRef[], mapping, name, stride, expectedRows, onProgress, pageRows });
+        // A load too large for the page leaves the columns no view reads in the files, before any row is left out.
+        const kept = leaveInFiles(mapping, expectedRows / Math.max(1, stride), files.length);
+        const pageRows = nativePageRows(corePageRows(kept, expectedRows, files.length, useStore.getState().budgets.ram));
+        const ds = await nativeBuild({ core, files, refs: refs as NativeFileRef[], mapping: kept, name, stride, expectedRows, onProgress, pageRows });
         this.hold(ds, core);
         return ds;
       } catch (err) {

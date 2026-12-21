@@ -36,6 +36,7 @@ import { buildAt, detailLevelHeld, FINE_FROM_PX, fineFromFor, fineHeld, FULL_FRO
 import { chooseModel, FIGURES_ONLY, modelChoiceOf, modelChoiceStamp } from './modelChoice';
 import { operatorOf, operatorSlug } from './operators';
 import { gearUpPitch, hasJoints, InstanceBatches, meshOf, NO_PITCH, spinPitch, type FigureMesh } from './instances';
+import { legWord } from './meshVertices';
 import { GEAR_UP_HELI, GEAR_UP_PLANE, gearUpRows } from './gearstate';
 import { aimSoon, type Aim, type AimNow } from './aim';
 import { addTurretParts, mountKeys, mountsSoon, type FlashSink } from './mounts';
@@ -377,6 +378,17 @@ export class FigureReplay {
       this.peopleDrawn = next;
     }
     this.peopleDrawn.set([at[0], at[1], at[2], scale, colour[0], colour[1], colour[2], alpha], o);
+  }
+
+  /** The data was unloaded: nothing of it is kept here. */
+  release(): void {
+    if (!this.dataset) return;
+    this.attach({ count: 0, attrs: [], personId: null, teamId: null, teamLabels: [], sessionId: null, personLabels: [] } as unknown as Dataset);
+    this.dataset = null;
+    this.gearRows = undefined;
+    this.detailHeld.clear();
+    this.heldBy.clear();
+    this.placed.length = 0;
   }
 
   private attach(d: Dataset): void {
@@ -774,7 +786,7 @@ export class FigureReplay {
     const tint = this.frameTint;
     if (row < 0 || !d.personId || time === undefined) return [0, poseWord(tint, lean, 0, 0, 0)];
     const id = d.personId[row];
-    const L = Math.max(0.05, Math.floor(-m.data[21]) / 1000);
+    const L = Math.max(0.05, Math.floor(-legWord(m)) / 1000);
     let st = this.people.get(id);
     if (!st) this.people.set(id, (st = { t: time, crouch: 0, lie: 0, lieAs: 0, fall: 0 }));
     const dt = time - st.t;

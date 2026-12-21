@@ -84,6 +84,17 @@ export interface FigureMesh {
    * native viewport's shared memory a round trip a slice.
    */
   readonly whole?: boolean;
+  /**
+   * Its maker's way to give its vertices once more. A mesh with one keeps them on the GPU only: `data` is empty from
+   * when a renderer has it whole until it is asked for again (`meshVertices.ts`).
+   */
+  readonly again?: () => void;
+  /** Bytes of its vertices, once `data` was let go. */
+  readonly bytes?: number;
+  /** The first vertex's `GUN_AT` word, once `data` was let go (`meshVertices.ts` `legWord`). */
+  readonly leg?: number;
+  /** Its figure was let go by the page (`meshBudget.ts`): its copy on the GPU goes once it is not drawn. */
+  readonly dropped?: boolean;
 }
 
 /** Where a turret's vertex keeps the gun it is: minus one minus its key (`mountKeys` in mounts.ts); 0: none. Darts have their shape there (over 0), persons their leg (`personRig.ts`). */
@@ -192,10 +203,10 @@ export function byPart(data: Float32Array, count: number, vpart: ArrayLike<numbe
  * A template's mesh built elsewhere (a worker's `meshOf`, `packWorker.ts`), with its parts where it has them: what
  * `meshOf` gives for it from now on.
  */
-export function adoptMesh(t: Template, data: Float32Array, count: number, parts?: Uint32Array): FigureMesh {
+export function adoptMesh(t: Template, data: Float32Array, count: number, parts?: Uint32Array, again?: () => void): FigureMesh {
   const person = count > 0 && data[12] === PERSON_KIND;
   const guns = !person && !!t.joints?.length && mountKeys(t).some((k) => k >= 0);
-  const m = { id: nextId++, data, count, ...(t.skin ? { skin: t.skin } : {}), ...(parts && parts.length ? { parts } : {}), ...(guns ? { guns } : {}), ...(person ? { person } : {}) };
+  const m = { id: nextId++, data, count, ...(t.skin ? { skin: t.skin } : {}), ...(parts && parts.length ? { parts } : {}), ...(guns ? { guns } : {}), ...(person ? { person } : {}), ...(again ? { again } : {}) };
   meshes.set(t, m);
   return m;
 }
