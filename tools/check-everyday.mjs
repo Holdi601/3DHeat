@@ -207,7 +207,14 @@ async function run(width) {
   check('its handle makes it longer', wider[1] > span[1] && wider[0] === span[0], String(wider));
   await shot('span');
   await whole('Heatmap, a span');
-  await p.locator(id('span')).dblclick({ position: { x: 20, y: 4 } });
+  // While it plays too.
+  const playing = (await tl()).playing;
+  const twice = await p.locator(id('span')).dblclick({ position: { x: 20, y: 4 }, timeout: 5000 }).then(() => '', (e) => e.message.split('\n').filter((l) => l && !l.includes('retrying')).slice(0, 8).join(' | '));
+  check(`the span takes a double click${playing ? ' while it plays' : ''}`, !twice, twice);
+  if (twice) {
+    await p.evaluate(() => window.__3dheat.useStore.getState().setPlaying(false));
+    await p.locator(id('span')).dblclick({ position: { x: 20, y: 4 } });
+  }
   await wait(200);
   check('a double click takes it away', !(await tl()).span);
   const bar = await p.locator('.scrub').first().boundingBox();
