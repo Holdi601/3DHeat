@@ -184,6 +184,13 @@ describe('every window has its way back', () => {
     expect(lib.slice(at, at + 200)).toContain('<BackWords />');
   });
 
+  it('the X of a box sits in the box that is the dialog, not in the dimmed rest of the window', () => {
+    // "Add a folder": the box carries role="dialog", so its X is measured against the box.
+    const lib = sourceOf('library/LibraryView.tsx');
+    expect(lib).toMatch(/<div className="lib-modal-box" role="dialog"[^>]*>\s*<CloseX way="library-add"/);
+    expect(lib).not.toMatch(/<div className="lib-modal" role=/);
+  });
+
   it('the settings, in either layout, and every dialog show the X', () => {
     useShell.getInitialState().settings = true;
     const html = renderToStaticMarkup(<SettingsMenu />);

@@ -133,6 +133,8 @@
   padding: 7px 6px;
   border-color: transparent;
   background: transparent;
+  /* Longer words (German) wrap inside the side column instead of running over the page next to it. */
+  white-space: normal;
   text-align: left;
 }
 

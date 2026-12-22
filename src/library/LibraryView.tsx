@@ -75,8 +75,9 @@ function AddFolder() {
     }
   };
   return (
-    <div className="lib-modal" role="dialog" aria-modal="true" aria-label={t('library.add.title')} onMouseDown={(e) => e.target === e.currentTarget && set({ addOpen: false })}>
-      <div className="lib-modal-box">
+    // The box is the dialog (its X sits in the box's corner), the dimmed rest only closes it.
+    <div className="lib-modal" onMouseDown={(e) => e.target === e.currentTarget && set({ addOpen: false })}>
+      <div className="lib-modal-box" role="dialog" aria-modal="true" aria-label={t('library.add.title')}>
         <CloseX way="library-add" onClose={() => set({ addOpen: false })} />
         <h2>{t('library.add.title')}</h2>
         <p className="lib-hint">{t('library.add.hint')}</p>

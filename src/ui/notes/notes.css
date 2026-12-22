@@ -299,12 +299,19 @@
   flex-direction: column;
 }
 .analysis-head {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: var(--sp-2);
   align-items: center;
-  padding: var(--sp-2) var(--sp-3);
+  /* Room for the X, which stays in the corner when the tools wrap onto a second line (longer words). */
+  padding: var(--sp-2) calc(var(--sp-3) + 34px) var(--sp-2) var(--sp-3);
   border-bottom: 1px solid var(--line);
+}
+.analysis-head > .way-x {
+  position: absolute;
+  top: calc(var(--sp-2) + 2px);
+  right: var(--sp-3);
 }
 .analysis-title {
   flex: 1 1 220px;

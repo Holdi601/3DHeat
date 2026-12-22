@@ -1,0 +1,22 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const rule = (css: string, sel: string) => {
+  const at = css.indexOf(`\n${sel} {`);
+  return at < 0 ? '' : css.slice(at, css.indexOf('}', at));
+};
+
+describe('long words: the Data window side column', () => {
+  it('lets the start-over buttons wrap, so a long German label stays in the column', () => {
+    const css = readFileSync('src/ui/docks/dataWindow.css', 'utf8').replace(/\r\n/g, '\n');
+    expect(rule(css, '.dw-over .row button')).toMatch(/white-space: normal;/);
+  });
+});
+
+describe('the analysis window head', () => {
+  it('keeps its X in the corner when the tools wrap onto a second line', () => {
+    const css = readFileSync('src/ui/notes/notes.css', 'utf8').replace(/\r\n/g, '\n');
+    expect(rule(css, '.analysis-head')).toMatch(/position: relative;/);
+    expect(rule(css, '.analysis-head > .way-x')).toMatch(/position: absolute;[\s\S]*right: var\(--sp-3\);/);
+  });
+});
