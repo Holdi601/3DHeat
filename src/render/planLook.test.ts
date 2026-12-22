@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Dataset } from '../state/types';
 import { cutDrawFor, insideCut, lanes } from '../cut/draw';
 import { heightsOf, overPlan, planOf } from './openRoofs';
-import { PLAN_FROM, PLAN_GLSL, planLanes, planWgsl } from './planLook';
+import { PLAN_FROM, PLAN_GLSL, PLAN_WALL_DEPTH_M, planLanes, planWgsl } from './planLook';
 import { MESH_WGSL } from './webgpu/shaders';
 import { MESH_FS } from './webgl2/shaders';
 import { RIMS_ABOVE_M, RIMS_NEAR_M, RimsNear } from './rimsNear';
@@ -75,6 +75,8 @@ describe('the open level as a plan', () => {
       // Beside it, the same face from behind is the face from in front.
       expect(shade([60, 9, 10], true)).toBeCloseTo(shade([60, 9, 10], false), 5);
       expect(shade([60, 9, 10], true)).toBeGreaterThan(0.1);
+      // In the building's box but on the ground a storey and more under the cut: a bush, shaded as its front.
+      expect(shade([10, 10 - PLAN_WALL_DEPTH_M - 1, 10], true)).toBeCloseTo(shade([10, 10 - PLAN_WALL_DEPTH_M - 1, 10], false), 5);
     }
   });
 
