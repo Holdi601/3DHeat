@@ -23,8 +23,9 @@
  * GPU's draw under half the CPU's pixels fails too (`gpuShort`; 2026-12-22 the app's GPU drew 37 to the CPU's 30,000
  * and this gate only said it could not judge). And in the same poses: after the parts each run stops at one moment and
  * keeps that frame; figure by figure the GPU's silhouette must lie on the CPU's (`poseAgreement`; 2026-12-22 the GPU
- * drew every runner at figure size 3 in a split, the CPU upright). People take no team colour in this gate (the CPU
- * rings their feet, the GPU does not).
+ * drew every runner at figure size 3 in a split, the CPU upright). The gate runs at the team colour setting a new user
+ * has; the ring under a person's feet is part of their silhouette on both paths (the GPU drew none until 2026-12-22,
+ * and the CPU's rings alone took the agreement to 0.89).
  *
  *   node tools/check-figure-flicker.mjs --target app --exe <3dheat-app.exe> [--hidden | --at x,y]
  *   node tools/check-figure-flicker.mjs --target webgl2|webgpu [--url http://127.0.0.1:5273/ | --serve] [--software]
@@ -115,7 +116,6 @@ async function openApp(tag) {
     if (!page) await sleep(100);
   }
   await page.waitForFunction(() => !!globalThis.__heat3dNative && !!globalThis.__3dheat_engine, null, { timeout: 90_000 });
-  await tintOff(page, () => !!globalThis.__heat3dNative && !!globalThis.__3dheat_engine);
   if (!HIDDEN) show(app.pid);
   return { page, close: async () => (await browser.close().catch(() => {}), app.kill(), await sleep(2000)), log: () => log };
 }
@@ -147,19 +147,7 @@ async function openBrowser() {
   const page = await browser.newPage({ viewport: { width: W, height: H } });
   await page.goto(`${URL}${URL.includes('?') ? '&' : '?'}backend=${TARGET}`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => Boolean(globalThis.__3dheat_engine) && Boolean(globalThis.__3dheat), null, { timeout: 120_000 });
-  await tintOff(page, () => Boolean(globalThis.__3dheat_engine) && Boolean(globalThis.__3dheat));
   return { page, close: () => browser.close().catch(() => {}), log: () => '' };
-}
-
-/**
- * People in their own colours (`ui/teamTint.ts`, kept in the page's storage): the CPU rings a tinted person's feet and
- * the GPU does not, which the pose check would count as a different figure. The page is loaded again to take it.
- */
-async function tintOff(page, ready) {
-  if (await page.evaluate(() => localStorage.getItem('3dheat.teamTint') === 'off')) return;
-  await page.evaluate(() => localStorage.setItem('3dheat.teamTint', 'off'));
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(ready, null, { timeout: 120_000 });
 }
 
 async function load(page) {

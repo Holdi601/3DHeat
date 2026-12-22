@@ -550,7 +550,8 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
       var tYaw = 0.0;
       var gPitch = -100.0;
       var upx = up;
-      if ((flags & 128u) != 0u && u.x.y + kb < arrayLength(&tracks)) {
+      let person = (flags & 128u) != 0u && u.x.y + kb < arrayLength(&tracks);
+      if (person) {
         // A person: the gait, pose and stance words from the keys either side (`people.ts`).
         let held = select(V, vec3<f32>(0.0), kb == k);
         let w = personInstance(tracks[u.x.y + k], tracks[u.x.y + kb], A0, K1, sP, P, held, f, longest, u.lod.x, u.m.z >> 2u, deadFor, u.lod.y / u.lod.x, select(pathSpeed(k, first, last, gaps), 0.0, kb == k));
@@ -591,6 +592,19 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
       inst[o + 1u] = vec4<f32>(f, look.x * gapA);
       inst[o + 2u] = vec4<f32>(upx, tYaw);
       inst[o + 3u] = vec4<f32>(team * tsign, gPitch);
+      // A living person's ring on the ground in their team's colour, as the CPU draws it (`figures/replay.ts`
+      // teamRingMesh): wide with the strong team colour, thin otherwise (`ui/teamTint.ts` ringLevel).
+      if (person && deadFor < 0.0 && 8u < u.n.y) {
+        let rm = 7u + select(0u, 1u, ((u.m.z >> 2u) & 3u) == 2u);
+        let rs = atomicAdd(&counts[rm], 1u);
+        if (rs < runs[rm].y) {
+          let ro = (runs[rm].x + rs) * 4u;
+          inst[ro] = vec4<f32>(P, scale);
+          inst[ro + 1u] = vec4<f32>(f, look.x * gapA);
+          inst[ro + 2u] = vec4<f32>(up, 0.0);
+          inst[ro + 3u] = vec4<f32>(team, -100.0);
+        }
+      }
     } else if (u.sym.x > 1.5 || look.w > 0.5) {
       // Its mesh's run is full: its symbol or glyph.
       glyphA = 1.0;

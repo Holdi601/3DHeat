@@ -7,7 +7,7 @@ import { gunKey, gunTable, mountsOf, SECONDARY_GUN, type Mounts } from '../../fi
 import { figureWgsl } from '../figureShaders';
 import { gunFrom, gunWords } from './guns';
 import { nearFigures } from './near';
-import { FLAG_GUNS, gpuTrackStore, TRACK_U32, type GpuTrackStore } from './store';
+import { FLAG_GUNS, FLAG_PERSON, gpuTrackStore, TRACK_U32, type GpuTrackStore } from './store';
 import { PLACE_WGSL } from './shader';
 
 /**
@@ -154,6 +154,8 @@ describe('a figure whose turrets name their guns', () => {
         trackData[o + 3] = id | (id << 16);
         trackData[o + 6] = (trackData[o + 6] & 0xffff0000) | id;
         f32[o + 4] = 24;
+        // Ships, not the people the bare rows would be (no ring under them, `RING_MESH`).
+        trackData[o + 5] &= ~FLAG_PERSON;
         if (base.personOf[i] < 2) trackData[o + 5] |= FLAG_GUNS;
       }
       const s: GpuTrackStore = { ...base, trackData, meshes, guns: words(mountsOf(d)!, Array.from(base.trackOf), base.tracks) };

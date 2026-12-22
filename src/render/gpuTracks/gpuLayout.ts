@@ -6,13 +6,12 @@
  * uniform (`U` in `shader.ts`), lane for lane.
  */
 
-import { DART_MESHES } from '../symbols/darts';
 import { visWords } from './visibility';
 import { SCOPE_ALL, SCOPE_NONE } from '../../match/together';
 import { eventRange } from './events';
 import { NO_CUT } from '../../cut/draw';
 import { teamTintLevel } from '../../ui/teamTint';
-import { FLAG_PERSON, TRACK_U32, type GpuTrackStore } from './store';
+import { FIXED_MESHES, FLAG_PERSON, RING_MESH, TRACK_U32, type GpuTrackStore } from './store';
 import type { GpuTracksParams } from '../types';
 
 /** Uniform bytes (`U` in `PLACE_WGSL`). */
@@ -36,18 +35,20 @@ export interface TrackRuns {
 }
 
 /**
- * A run per mesh: the dart's holds every track of its domain; a figure's as many
- * as it has tracks, within the triangle budget. After the meshes' runs, the
- * glyphs' (`symbols/`): one at most a track.
+ * A run per mesh: the dart's holds every track of its domain, each ring every
+ * person (`RING_MESH`); a figure's as many as it has tracks, within the triangle
+ * budget. After the meshes' runs, the glyphs' (`symbols/`): one at most a track.
  */
 export function trackRuns(s: GpuTrackStore, triangleBudget: number): TrackRuns {
   const M = s.meshes.length;
   const runFirst = new Uint32Array(M);
   const runRoom = new Uint32Array(M);
+  const people = peopleIn(s);
   let total = 0;
   for (let m = 0; m < M; m++) {
     const tris = s.meshes[m].count / 3;
-    runRoom[m] = m < DART_MESHES ? s.meshTracks[m] : Math.min(s.meshTracks[m], Math.floor(triangleBudget / Math.max(1, tris)));
+    const ring = m === RING_MESH || m === RING_MESH + 1;
+    runRoom[m] = ring ? people : m < FIXED_MESHES ? s.meshTracks[m] : Math.min(s.meshTracks[m], Math.floor(triangleBudget / Math.max(1, tris)));
     runFirst[m] = total;
     total += runRoom[m];
   }
@@ -65,6 +66,13 @@ export function trackRuns(s: GpuTrackStore, triangleBudget: number): TrackRuns {
   for (let m = 0; m < M; m++) argsInit[m * 4] = s.meshes[m].count;
   argsInit[M * 4] = 6;
   return { runFirst, runRoom, runsData, argsInit, glyphFirst, total };
+}
+
+/** The tracks drawn as people with joints (`FLAG_PERSON`, a figure of their own): a ring each. */
+function peopleIn(s: Pick<GpuTrackStore, 'tracks' | 'trackData'>): number {
+  let n = 0;
+  for (let i = 0; i < s.tracks; i++) if (s.trackData[i * TRACK_U32 + 5] & FLAG_PERSON && s.trackData[i * TRACK_U32 + 3]) n++;
+  return n;
 }
 
 /** The meshes the people of the store are drawn with (its tracks with `FLAG_PERSON`), in order. */

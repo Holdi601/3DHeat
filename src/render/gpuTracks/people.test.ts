@@ -4,7 +4,11 @@ import { personNow, PersonTrack, postureColumns, trackSteps } from '../../figure
 import { AIM_STEP, GAIT_MARK, poseParts, SPEED_STEPS, stanceParts } from '../../figures/personRig';
 import { emptyPose, evaluateTrack } from './evaluate';
 import { packPerson, PEOPLE_WGSL, personInstance } from './people';
-import { FLAG_AIM, FLAG_PERSON, gpuTrackStore, TRACK_U32, trackFloats } from './store';
+import { FLAG_AIM, FLAG_PERSON, gpuTrackStore, RING_MESH, TRACK_U32, trackFloats } from './store';
+import { trackRuns } from './gpuLayout';
+import { nearFigures } from './near';
+import { teamRingMesh } from '../../figures/replay';
+import { useTeamTint } from '../../ui/teamTint';
 import { PLACE_WGSL } from './shader';
 
 const PEOPLE = 12;
@@ -277,5 +281,45 @@ describe('GPU tracks: people', () => {
   it('is in the place pass', () => {
     expect(PLACE_WGSL).toContain('fn personInstance(');
     expect(PLACE_WGSL).toContain(`(flags & ${FLAG_PERSON}u) != 0u`);
+  });
+});
+
+/**
+ * The ring under a person's feet (2026-12-22): the CPU draws one under every living person at every team colour
+ * setting, the GPU path drew none, and the figure gate's pose check saw the CPU's people larger (median 0.89).
+ */
+describe('GPU tracks: the ring under a person', () => {
+  it('has the rings after the darts and room for one under every person', () => {
+    const s = gpuTrackStore(dataset(), { maxKeys: 1 << 20 })!;
+    expect(s.meshes[RING_MESH]).toBe(teamRingMesh(1));
+    expect(s.meshes[RING_MESH + 1]).toBe(teamRingMesh(2));
+    const r = trackRuns(s, 1e9);
+    expect(r.runRoom[RING_MESH]).toBe(PEOPLE);
+    expect(r.runRoom[RING_MESH + 1]).toBe(PEOPLE);
+  });
+
+  it('puts one under every person drawn near, thin or wide by the team colour setting, none under the truck', () => {
+    const s = gpuTrackStore(dataset(), { maxKeys: 1 << 20 })!;
+    const view = new Float32Array([1e-4, 0, 0, 0, 0, 1e-4, 0, 0, 0, 0, 1e-4, 0, 0, 0, 0, 1]);
+    const near = () => nearFigures(s, { t: 10, viewProj: view, camera: [0, 100, 0], focalPx: 0, orthoPx: 0.002, minPixels: 0, stale: 5, scale: 1, fullPx: 40, dartPx: 5, visible: null, noWeapons: false, farMode: 0 });
+    const was = useTeamTint.getState().setting;
+    try {
+      for (const [setting, ring] of [['off', 1], ['subtle', 1], ['strong', 2]] as const) {
+        useTeamTint.getState().set(setting);
+        const list = near();
+        const rings = list.filter((b) => b.mesh === teamRingMesh(ring));
+        const people = list.filter((b) => b.mesh.person).reduce((n, b) => n + b.count, 0);
+        expect(people).toBe(PEOPLE);
+        expect(rings.reduce((n, b) => n + b.count, 0)).toBe(PEOPLE);
+        expect(list.some((b) => b.mesh === teamRingMesh(ring === 1 ? 2 : 1))).toBe(false);
+      }
+    } finally {
+      useTeamTint.getState().set(was);
+    }
+  });
+
+  it('is in the place pass: a ring for a living person, from the rings\' runs', () => {
+    expect(PLACE_WGSL).toContain(`if (person && deadFor < 0.0 && ${RING_MESH + 1}u < u.n.y)`);
+    expect(PLACE_WGSL).toContain(`let rm = ${RING_MESH}u + select(0u, 1u, ((u.m.z >> 2u) & 3u) == 2u);`);
   });
 });

@@ -21,12 +21,12 @@ import type { GunNow } from '../../figures/mounts';
 import { gunFrom } from './guns';
 import { aimSoon, type AimNow } from '../../figures/aim';
 import { emptyPose, evaluateTrack } from './evaluate';
-import { farPxOf, FLAG_GUNS, FLAG_PERSON, GEAR_UP_WORD, keyTime, TRACK_U32, trackDeadAt, type GpuTrackStore } from './store';
+import { farPxOf, FLAG_GUNS, FLAG_PERSON, GEAR_UP_WORD, keyTime, RING_MESH, TRACK_U32, trackDeadAt, type GpuTrackStore } from './store';
 import { wreckColour } from '../../figures/wreck';
 import { isGreyed, isShown, visWords } from './visibility';
 import type { SliceJob } from '../../data/slices';
 import { personInstance } from './people';
-import { teamTintLevel } from '../../ui/teamTint';
+import { ringLevel, teamTintLevel } from '../../ui/teamTint';
 
 interface Boxes {
   /** Per track: box centre x, y, z, half-diagonal. */
@@ -286,6 +286,16 @@ export function nearFigures(s: GpuTrackStore, f: NearFrame, limit = 20000): Figu
       out[11] = personOut[0];
       out[15] = personOut[1];
       out[8] = personOut[2];
+      // A living person's ring on the ground in their team's colour, as the place pass and the CPU draw it.
+      if (out[12] >= 0 && s.meshes.length > RING_MESH + 1) {
+        const ring = runs.add(RING_MESH + ringLevel(teamTintLevel()) - 1);
+        ring.set(out);
+        ring[8] = pose.u[0];
+        ring[9] = pose.u[1];
+        ring[10] = pose.u[2];
+        ring[11] = 0;
+        ring[15] = NO_PITCH;
+      }
     }
     if (parts) {
       for (let k = 0; k < parts.length; k++) {

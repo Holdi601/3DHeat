@@ -40,7 +40,7 @@
 import { unitsPerMetreOf } from '../../data/worldUnits';
 import type { Dataset } from '../../state/types';
 import { unitColor } from '../colors';
-import { FigureReplay } from '../../figures/replay';
+import { FigureReplay, teamRingMesh } from '../../figures/replay';
 import { meshOf, type FigureMesh } from '../../figures/instances';
 import { followSessionPacks, noteStandIn } from '../../figures/packModels';
 import { poseFrame } from '../../figures/kit';
@@ -56,7 +56,7 @@ import { deadInSpan, deathsOf, lastDeadSpan, packDeadSpan } from '../../data/dea
 import { aimSteps, type AimNow } from '../../figures/aim';
 import { gearColumns, gearUpKeys } from '../../figures/gearstate';
 import { CHUNK_KEYS, CHUNK_SHIFT, CHUNK_U32 } from './chunks';
-import { dartIndex, dartMeshes } from '../symbols/darts';
+import { DART_MESHES, dartIndex, dartMeshes } from '../symbols/darts';
 import { classify, Domain, isEffectDomain, isWeaponDomain, noseOnFlight, packWord } from '../../figures/symbolClass';
 import { markGaps } from '../../data/gaps';
 import { retime } from '../../data/retime';
@@ -109,6 +109,14 @@ export const FLAG_NOSE = 32;
 export const FLAG_GUNS = 64;
 /** The track is a person with joints: its keys' words in `keysAim` say how they hold themselves (`people.ts`). */
 export const FLAG_PERSON = 128;
+/**
+ * The rings under people's feet in their team's colour (`figures/replay.ts` `teamRingMesh`), thin then wide, kept
+ * right after the darts: the place pass puts one under every person it draws, as the CPU does. Without them the people
+ * the graphics card placed stood on bare ground while the CPU's had a ring at every team colour setting (2026-12-22).
+ */
+export const RING_MESH = DART_MESHES;
+/** The meshes every store starts with: the darts, then the two rings. Their runs are not cut by the triangle budget. */
+export const FIXED_MESHES = DART_MESHES + 2;
 /** Where in slot 5 a track's own far threshold is (`figures/detail.ts` `farBelowPx`): bits 8-15, px; 0 the usual. */
 export const FAR_PX_SHIFT = 8;
 /** A track's own far threshold (px at the default `fullPx`, 0: the usual third) from its slot 5. */
@@ -200,7 +208,7 @@ export interface GpuTrackStore {
   /** Shots, muzzle flashes and bursts (`events.ts`), null where the data has none. */
   readonly events?: TrackEvents | null;
   readonly keys: number;
-  /** First the darts, the far stand-ins, one a domain (`symbols/darts.ts`); then each figure's full, coarse and far builds. */
+  /** First the darts, the far stand-ins, one a domain (`symbols/darts.ts`), and the rings (`RING_MESH`); then each figure's full, coarse and far builds. */
   readonly meshes: FigureMesh[];
   /** What holds its meshes in the figure budget for as long as it lives (`figures/meshBudget.ts`). */
   readonly figures?: object;
@@ -682,10 +690,10 @@ export function kindModelsState(): { asked: number; back: number; meshes: number
 }
 
 export class TrackFigures {
-  readonly meshes: FigureMesh[] = [...DARTS];
-  /** Per mesh, the tracks that may draw with it. */
+  readonly meshes: FigureMesh[] = [...DARTS, teamRingMesh(1), teamRingMesh(2)];
+  /** Per mesh, the tracks that may draw with it (the rings' room is the people's, `gpuLayout.ts` `trackRuns`). */
   readonly meshTracks = new Uint32Array(0x10000);
-  private readonly meshIndex = new Map<FigureMesh, number>(DARTS.map((m, i) => [m, i]));
+  private readonly meshIndex = new Map<FigureMesh, number>(this.meshes.map((m, i) => [m, i]));
   private readonly kindMeshes = new Map<string, { full: number; coarse: number; far: number; longest: number; air: boolean; farPx: number; guns: GunTable | null } | null>();
   private readonly fr = new FigureReplay();
   private readonly knows: boolean;
