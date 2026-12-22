@@ -66,6 +66,33 @@ describe('view cones', () => {
     useReplayStore.setState({ aids });
   });
 
+  it('a live person\'s lines end 1.5 m from the eye; none start or end at a dead one', async () => {
+    const d = shooters();
+    for (let i = 0; i < 200 && (!unitsSoon(d) || !deathsSoon(d)); i++) await new Promise((r) => setTimeout(r, 5));
+    const team = useStore.getState().team;
+    useStore.setState({ team: { ...team, showLookDirection: true, lookLength: 20, aimLines: false } });
+    const aids = useReplayStore.getState().aids;
+    useReplayStore.setState({ aids: { ...aids, vectors: 'off', look: 'all', lookFov: 106, aim: 'off', camera: false, lookFull: false } });
+    const tracks: TacticalTrack[] = [0, 1].map((p) => ({ person: p, row: p, x: p * 10, y: 0, z: 0, yaw: 0, pitch: 0 }));
+    const out = new TacticalLayer().build(d, tracks, 8, -1, () => [1, 1, 1], null, 0);
+    expect(out).not.toBeNull();
+    const stride = 7; // x y z r g b a per vertex (tactical.ts STRIDE)
+    const at = (v: number): [number, number, number] => [out!.data[v * stride], out!.data[v * stride + 1], out!.data[v * stride + 2]];
+    let fromLive = 0;
+    for (let v = 0; v + 1 < out!.count; v += 2) {
+      const a = at(v), b = at(v + 1);
+      // Player 1 (dead at 5 s) stands at x = 10: no line may start or end there.
+      for (const q of [a, b]) expect(Math.hypot(q[0] - 10, q[2])).toBeGreaterThan(2);
+      if (Math.hypot(a[0], a[2]) < 1e-6) {
+        fromLive++;
+        expect(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])).toBeCloseTo(LIGHT_CONE_METRES, 4);
+      }
+    }
+    expect(fromLive).toBe(4);
+    useReplayStore.setState({ aids });
+    useStore.setState({ team });
+  });
+
   it('radar cones stay full for the living, none for the destroyed', async () => {
     const d = shooters(true);
     for (let i = 0; i < 200 && (!unitsSoon(d) || !deathsSoon(d)); i++) await new Promise((r) => setTimeout(r, 5));
@@ -83,11 +110,22 @@ describe('view cones', () => {
     useStore.setState({ team });
   });
 
-  it('a light cone reaches only a short way', () => {
+  it('a light cone reaches only a short way: every edge 1.5 m long, however wide the view', () => {
     const f = { o: [0, 0, 0] as [number, number, number], fwd: [1, 0, 0] as [number, number, number], up: [0, 1, 0] as [number, number, number], right: [0, 0, 1] as [number, number, number] };
-    const light = lightCone(f, 90, 16 / 9, LIGHT_CONE_METRES);
-    expect(light).toHaveLength(4);
-    for (const [, b] of light) expect(b[0]).toBeCloseTo(LIGHT_CONE_METRES, 6);
+    expect(LIGHT_CONE_METRES).toBe(1.5);
+    for (const fov of [60, 90, 106, 120, 170]) {
+      const light = lightCone(f, fov, 16 / 9, LIGHT_CONE_METRES);
+      expect(light).toHaveLength(4);
+      for (const [a, b] of light) {
+        expect(a).toEqual([0, 0, 0]);
+        expect(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])).toBeCloseTo(LIGHT_CONE_METRES, 6);
+        expect(b[0]).toBeGreaterThan(0);
+      }
+    }
+    // No field of view: the line of sight alone, as long as asked.
+    const sight = lightCone(f, 0, 16 / 9, LIGHT_CONE_METRES);
+    expect(sight).toHaveLength(1);
+    expect(sight[0][1][0]).toBeCloseTo(LIGHT_CONE_METRES, 6);
     expect(viewCone(f, 90, 16 / 9, 20).edges).toHaveLength(9);
   });
 });
