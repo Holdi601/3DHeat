@@ -117,7 +117,16 @@ export interface PlantKind {
   lodDistances?: number[] | null;
   /** Drawn as the level's structures are (`extras.drawAs = "structure"`), not as a plant. */
   structure?: boolean;
+  /**
+   * Its last shape is the extractor's own stand-in, not one of the game's (`extras.levels` names it, `STAND_IN_NAME`:
+   * War Thunder's trees end in an 18-triangle "glyph" where the game draws a picture of the tree): drawn past the
+   * game's last distance only under `PLANT_NEAR_PX` pixels, its last real shape till then (`pickShape`).
+   */
+  standIn?: boolean;
 }
+
+/** The name (`extras.levels`) of a last shape that is the extractor's stand-in, not one of the game's. */
+export const STAND_IN_NAME = /^(glyph|impostor|stand-?in)$/i;
 
 export interface LevelPlants {
   /** The kinds, those drawn as plants first, then those drawn as structures from `firstStructure` on. */
@@ -349,7 +358,9 @@ export function pickShape(k: PlantKind, seen: number, px: number, was: number): 
     const ds = k.lodDistances;
     if (ds && ds.length) {
       for (let i = 0; i < last && i < ds.length; i++) if (d < ds[i]) return i;
-      return Math.min(last, ds.length);
+      // Past the game's last distance the game draws its own picture of the thing (a tree's impostor); the
+      // extractor's stand-in for it only once the thing is small on screen, its last real shape till then.
+      return Math.min(last, ds.length) === last && k.standIn && p >= PLANT_NEAR_PX ? last - 1 : Math.min(last, ds.length);
     }
     return p >= PLANT_NEAR_PX ? 0 : 1;
   };

@@ -74,6 +74,7 @@ A level can carry its trees and bushes as **plants**: hundreds of thousands of t
 - a patch whose tallest member would be under 2 pixels is skipped too, and the ground's own colour shows the forest there;
 - a kind with the game's own switch distances (`lodDistances`) takes the shape the game would draw at that distance, measured on a 1080-pixel-high, 60-degree view (a smaller window or a wider view switches sooner);
 - a kind without them uses its coarser shape when its members are under 28 pixels, the full shape otherwise.
+- a kind whose last shape is the extractor's own stand-in, not one of the game's (`extras.levels` names it `glyph`, `impostor` or `standin`: War Thunder's trees end in an 18-triangle diamond where the game draws a picture of the tree), takes that stand-in past the game's last distance only once its members are under 28 pixels, its last real shape till then (except in **Simplified**). Before, War Thunder trees 60-130 m from the camera were dark diamonds.
 
 A patch switches back to a finer shape only once it is 8% nearer than where it switched to the coarser one, so nothing flickers at the switch distance.
 
@@ -182,7 +183,7 @@ What the viewer needs from a level, whatever made it:
   - `SCALE`: float VEC3, one size per axis.
   - `_ROW0`, `_ROW1`, `_ROW2` (optional): float VEC4 each, the three rows of each placement's exact 3 x 4 matrix (rotation and size, then the position in the fourth column). Where present they are used instead of the three above: they can also say a stretch along the world's axes after a turn.
   - The node's mesh is the finest shape: triangle primitives with `POSITION` (y up, the foot at the origin, size at scale 1), and optionally `NORMAL`, `COLOR_0` (else the material's base colour) and `TEXCOORD_0` with a base-colour texture (`alphaMode` `MASK` cuts it out; `BLEND` below full opacity, or material `extras.kind: "glass"`, is glass).
-  - `extras: { kind, lods: [<mesh indices of the coarser shapes, finest first>], lodDistances?: [<distance up to which each shape but the last is drawn>], height, drawAs?: "structure" }`; `drawAs: "structure"` draws the kind as a structure (see "Plants and placed models").
+  - `extras: { kind, lods: [<mesh indices of the coarser shapes, finest first>], lodDistances?: [<distance up to which each shape but the last is drawn>], levels?: [<a name per shape, finest first>], height, drawAs?: "structure" }`; `drawAs: "structure"` draws the kind as a structure (see "Plants and placed models"); a last name `glyph`, `impostor` or `standin` marks the last shape as the extractor's stand-in, drawn only small on screen.
   - `node tools/make-town-level.mjs --out=town.glb` writes a made-up level with every one of these (textured houses with glass drawn as structures, fences by exact rows, trees with leaf cards).
 
   Other glTF viewers draw the same trees through the standard extension.

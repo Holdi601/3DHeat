@@ -392,6 +392,62 @@ describe('plants: shapes by distance (placed models with the game\'s own levels 
     expect(shapesAt(Infinity)).toEqual([0]);
   });
 
+  it('a stand-in last shape (War Thunder\'s tree "glyph"): past the game\'s distance only once small on screen', () => {
+    // A 30-unit birch: its own shape to 76 (the game's), then the game draws a picture of it; the file's stand-in
+    // is an 18-triangle diamond. Seen at 60-130 m in a 1600x900 page it was drawn as that diamond near the camera.
+    const k: PlantKind = { name: 'birch', height: 30, lods: [pyramid(30, [0, 1, 0]), pyramid(30, [0.2, 0.2, 0.2])], lodDistances: [76], standIn: true };
+    expect(pickShape(k, 50, 500, -1)).toBe(0);
+    expect(pickShape(k, 200, 140, -1)).toBe(0);
+    expect(pickShape(k, 5000, PLANT_NEAR_PX - 1, -1)).toBe(1);
+    // No flicker at the pixel edge either.
+    expect(pickShape(k, 5000, PLANT_NEAR_PX * (1 + LOD_HYSTERESIS / 2), 1)).toBe(1);
+    expect(pickShape(k, 5000, PLANT_NEAR_PX * (1 + LOD_HYSTERESIS * 2), 1)).toBe(0);
+    expect(pickShape(k, 5000, PLANT_NEAR_PX / (1 + LOD_HYSTERESIS / 2), 0)).toBe(0);
+    expect(pickShape(k, 5000, PLANT_NEAR_PX / (1 + LOD_HYSTERESIS * 2), 0)).toBe(1);
+    // A kind whose last shape is the game's own keeps the game's distances.
+    const game: PlantKind = { ...k, standIn: undefined };
+    expect(pickShape(game, 200, 140, -1)).toBe(1);
+
+    // A frame: birches 20 apart along +z from the camera, each its own kind (its own entry), in Full, Automatic (the
+    // game's distances) and Simplified.
+    const n = 200;
+    const trees = new Float32Array(n * PLANT_FLOATS);
+    const kindOf = new Uint16Array(n);
+    for (let i = 0; i < n; i++) {
+      plantPlacement(trees, i * PLANT_FLOATS, 0, 0, 20 + i * 20, 1, 0);
+      kindOf[i] = i;
+    }
+    const p = buildPlants(Array.from({ length: n }, () => k), trees, kindOf);
+    const v = view([0, 25, 0], [0, 0, 4000]);
+    const plan = new PlantPlan();
+    const px = plantPixels(v.proj, 900, true);
+    const drawn = (bias: number) => {
+      plan.plan(p, v.planes, { camera: v.eye, ...px, bias });
+      const near = { real: 0, standIn: 0 };
+      let far = 0;
+      for (let i = 0; i < plan.draws; i++) {
+        const o = i * 4;
+        for (let j = 0; j < plan.list[o + 3]; j++) {
+          const z = p.instances[(plan.list[o + 2] + j) * PLANT_FLOATS + PLANT_Z];
+          const tall = (30 * px.focalPx) / z;
+          if (plan.list[o + 1] === 1) {
+            if (tall >= PLANT_NEAR_PX * 1.5) near.standIn++;
+            else far++;
+          } else if (tall >= PLANT_NEAR_PX * 1.5) near.real++;
+        }
+      }
+      return { ...near, far };
+    };
+    for (const bias of [Infinity, 1]) {
+      const d = drawn(bias);
+      expect(d.standIn).toBe(0);
+      expect(d.real).toBeGreaterThan(20);
+      // Far off, small: the stand-in.
+      expect(d.far).toBeGreaterThan(0);
+    }
+    expect(drawn(0).real).toBe(0);
+  });
+
   it('a tilted, stretched placement: its entry box holds every corner of its shape as placed', () => {
     const shape = pyramid(4, [1, 1, 1]);
     const k: PlantKind = { name: 'rock', height: 4, lods: [shape] };
@@ -429,7 +485,7 @@ describe('plants: shapes by distance (placed models with the game\'s own levels 
 });
 
 /** A glb: a ground square and `kinds` plants nodes with `per` trees each, in the plants contract. */
-export function plantsGlb(kinds: number, per: number, rotation: 'short' | 'float' = 'short', rows?: number[]): ArrayBuffer {
+export function plantsGlb(kinds: number, per: number, rotation: 'short' | 'float' = 'short', rows?: number[], extras?: Record<string, unknown>): ArrayBuffer {
   const chunks: Uint8Array[] = [];
   let length = 0;
   const views: unknown[] = [];
@@ -492,7 +548,7 @@ export function plantsGlb(kinds: number, per: number, rotation: 'short' | 'float
       name: `plants:test kind${k}`,
       mesh: near,
       extensions: { EXT_mesh_gpu_instancing: { attributes } },
-      extras: { kind: `kind${k}`, lods: [far], height: 8 },
+      extras: { kind: `kind${k}`, lods: [far], height: 8, ...extras },
     });
   }
   length += (4 - (length % 4)) % 4;
@@ -560,6 +616,14 @@ describe('plants: the file', () => {
     expect([...sizes].sort()).toEqual([0.5, 1]);
     expect(maxTurn).toBeGreaterThan(3);
     expect(maxTurn).toBeLessThan(Math.PI + 0.01);
+  });
+
+  it('a kind whose file names its last shape a stand-in ("glyph") knows it; one without the names does not', () => {
+    const named = parseGlb(plantsGlb(1, 4, 'short', undefined, { levels: ['lod0', 'glyph'], lodDistances: [76] })).plants!;
+    expect(named.kinds[0].standIn).toBe(true);
+    expect(named.kinds[0].lodDistances).toEqual([76]);
+    expect(parseGlb(plantsGlb(1, 4, 'short', undefined, { levels: ['lod0', 'lod1'], lodDistances: [76] })).plants!.kinds[0].standIn).toBeUndefined();
+    expect(parseGlb(plantsGlb(1, 4, 'short', undefined, { lodDistances: [76] })).plants!.kinds[0].standIn).toBeUndefined();
   });
 
   it('takes float rotations as well', () => {

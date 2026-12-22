@@ -120,6 +120,8 @@ if (import.meta.env.DEV) {
       'session/marks': () => import('./session/marks'),
       'state/debriefStore': () => import('./state/debriefStore'),
       'ui/panels/autoLevel': () => import('./ui/panels/autoLevel'),
+      'session/sharedLevel': () => import('./session/sharedLevel'),
+      'render/levelDetail': () => import('./render/levelDetail'),
       'tactics/groundPath': () => import('./tactics/groundPath'),
       'tactics/plan': () => import('./tactics/plan'),
       'tactics/fire': () => import('./tactics/fire'),
