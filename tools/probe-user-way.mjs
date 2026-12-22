@@ -10,6 +10,8 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { SourceMapConsumer } from 'source-map-js';
 import { sleep, startApp } from './app-page.mjs';
+import { describe, longFrames } from './trace-frames.mjs';
+import { lateOf } from './capacity-limiter.mjs';
 
 const opt = (n, d) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d;
 const OUT = opt('out');
@@ -19,7 +21,8 @@ const cams = opt('cam') && existsSync(opt('cam')) ? JSON.parse(readFileSync(opt(
 const errors = [];
 const t0 = Date.now();
 const say = (m) => console.log(`${((Date.now() - t0) / 1000).toFixed(0).padStart(4)} s  ${m}`);
-const app = await startApp({ exe: resolve(opt('exe')), out: OUT, env: opt('levels') ? { HEAT3D_LEVELS: resolve(opt('levels')) } : {}, onError: (m) => errors.push(m) });
+// `--browserargs=`: more of the web engine's arguments (a feature turned off, to compare).
+const app = await startApp({ exe: resolve(opt('exe')), out: OUT, args: opt('browserargs', ''), env: opt('levels') ? { HEAT3D_LEVELS: resolve(opt('levels')) } : {}, onError: (m) => errors.push(m) });
 const { page, cdp } = app;
 // How many model workers (`heat3d.modelWorkers`): asked for before the load, so the first kinds go to that many.
 if (opt('workers')) await page.evaluate((n) => localStorage.setItem('heat3d.modelWorkers', n), opt('workers'));
@@ -153,14 +156,18 @@ async function aimNear(t, dist = 220) {
 async function frames(seconds) {
   return page.evaluate(async (s) => {
     const gaps = [];
-    for (let last = performance.now(), end = last + s * 1000; last < end; ) {
+    const begin = performance.now();
+    for (let last = begin, end = last + s * 1000; last < end; ) {
       const now = await new Promise((r) => requestAnimationFrame(() => r(performance.now())));
       gaps.push(now - last);
       last = now;
     }
+    // The page's frames over 50 ms: when after the start (ms) and how long.
+    const long = [];
+    for (let i = 0, t = 0; i < gaps.length; t += gaps[i++]) if (gaps[i] > 50) long.push([Math.round(t), Math.round(gaps[i])]);
     gaps.sort((a, b) => a - b);
     const q = (p) => Math.round(gaps[Math.min(gaps.length - 1, Math.floor(gaps.length * p))] * 10) / 10;
-    return { frames: gaps.length, p50: q(0.5), p99: q(0.99), max: q(1) };
+    return { frames: gaps.length, p50: q(0.5), p99: q(0.99), max: q(1), long: long.slice(0, 12), began: performance.timeOrigin + begin };
   }, seconds);
 }
 
@@ -279,6 +286,95 @@ async function profile(label, work) {
   say(`profile ${label} ${JSON.stringify(f)} sampled ${Math.round(total)} ms:\n    ${top.join('\n    ')}`);
 }
 
+/**
+ * A Chrome trace while `work` runs (`--seektrace=1`): the page's long frames and what filled them (`trace-frames.mjs`),
+ * the viewport's own present intervals and CPU times over the same seconds; the trace kept as `<name>-trace-<label>.json`.
+ */
+async function trace(label, work) {
+  const done = new Promise((r) => cdp.once('Tracing.tracingComplete', r));
+  const cats = ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.frame', 'toplevel', 'v8', 'v8.execute', 'disabled-by-default-v8.cpu_profiler', 'disabled-by-default-v8.gc', 'blink.user_timing', 'gpu'];
+  await cdp.send('Tracing.start', { transferMode: 'ReturnAsStream', traceConfig: { recordMode: 'recordAsMuchAsPossible', includedCategories: cats } });
+  // The sampler's start holds the page a moment: not counted as the jump's.
+  await sleep(1000);
+  const f = await work();
+  await cdp.send('Tracing.end');
+  const { stream } = await done;
+  const parts = [];
+  for (;;) {
+    const r = await cdp.send('IO.read', { handle: stream, size: 1 << 22 });
+    parts.push(Buffer.from(r.data, r.base64Encoded ? 'base64' : 'utf8'));
+    if (r.eof) break;
+  }
+  await cdp.send('IO.close', { handle: stream });
+  const file = join(OUT, `${NAME}-trace-${label.replace(/\W+/g, '-')}.json`);
+  writeFileSync(file, Buffer.concat(parts));
+  const r = await longFrames(JSON.parse(readFileSync(file, 'utf8')), { mapDir: join(dirname(resolve(opt('exe'))), 'web', 'assets') });
+  say(`trace ${label} ${JSON.stringify(f)}\n${describe(r)}`);
+  return { f, r };
+}
+
+/** The viewport's own times since the last call (`NativeRenderer.times`), null without a viewport. */
+const viewportTimes = () => page.evaluate(async () => (await globalThis.__3dheat_engine.renderer?.times?.()) ?? null);
+
+/**
+ * The viewport's presents over the seconds of `f` (a `frames` answer): their intervals (p50, p99, max) and those
+ * over 50 ms - when after the jump (ms), why (`lateOf`: page clock, page work, transit, viewport, carried) and the
+ * present's own steps.
+ */
+function sayViewport(label, nt, f) {
+  if (!nt) return null;
+  const q = (a, p) => (a?.length ? Math.round(a.slice().sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))] * 10) / 10 : null);
+  const late = lateOf(nt, q(nt.intervals, 0.5) ?? 16, 50);
+  const began = f?.began ?? 0;
+  const v = { presents: nt.intervals.length, p50: q(nt.intervals, 0.5), p99: q(nt.intervals, 0.99), max: q(nt.intervals, 1), cpu: [q(nt.cpu, 0.99), q(nt.cpu, 1)], late: late.by };
+  say(`viewport ${label} ${JSON.stringify(v)}${late.worst.map((w) => `\n    +${Math.round(w.at - began)} ms ${w.ms} ms ${w.cause} ${JSON.stringify(w.parts)} step ${JSON.stringify(w.step)}`).join('')}`);
+  return v;
+}
+
+/**
+ * React's work in the frames after a jump (`--fibers=1`): the components' fibers before it, then after `ms` those that
+ * are new objects (each one React went over makes a new one), counted by the nearest element named by its class or
+ * test id. A long list drawn again shows as one name with thousands.
+ */
+async function fibersBefore() {
+  await page.evaluate(() => {
+    const el = document.getElementById('root');
+    const key = el && Object.keys(el).find((k) => k.startsWith('__reactContainer$'));
+    const root = key ? el[key].stateNode : null;
+    const seen = new Set();
+    const walk = (f) => { for (; f; f = f.sibling) (seen.add(f), walk(f.child)); };
+    if (root) walk(root.current);
+    globalThis.__probeFibers = { root, seen };
+  });
+}
+async function fibersAfter() {
+  return page.evaluate(() => {
+    const { root, seen } = globalThis.__probeFibers ?? {};
+    if (!root) return null;
+    const by = new Map();
+    let all = 0;
+    let changed = 0;
+    const label = (f, up) => {
+      if (typeof f.type !== 'string') return up;
+      const p = f.memoizedProps ?? {};
+      const c = typeof p.className === 'string' && p.className ? `.${p.className.trim().split(/\s+/)[0]}` : '';
+      const id = p['data-testid'] ? `[${p['data-testid']}]` : '';
+      return c || id ? `${f.type}${c}${id}` : up;
+    };
+    const walk = (f, up) => {
+      for (; f; f = f.sibling) {
+        all++;
+        const name = label(f, up);
+        if (!seen.has(f)) (changed++, by.set(name, (by.get(name) ?? 0) + 1));
+        walk(f.child, name);
+      }
+    };
+    walk(root.current, 'root');
+    delete globalThis.__probeFibers;
+    return { all, changed, most: [...by].sort((a, b) => b[1] - a[1]).slice(0, 8) };
+  });
+}
+
 let farCam = null;
 try {
   // The Library, as from the welcome page: the folder added, everything in it picked and opened.
@@ -296,7 +392,12 @@ try {
     await sleep(250);
   }
   await cards.first().click();
-  await page.keyboard.press('Control+A');
+  // Every card: the range from the first to the last (shift-click, as in a photo library), the grid scrolled down.
+  for (let i = 0; i < 3; i++) {
+    await cards.last().scrollIntoViewIfNeeded();
+    await cards.last().click({ modifiers: ['Shift'] });
+    await sleep(300);
+  }
   await sleep(500);
   say(`library: ${(await page.locator('.lib-status').innerText()).split('\n')[0]}`);
   await page.getByRole('button', { name: /^Open/ }).last().click();
@@ -308,15 +409,41 @@ try {
   await page.evaluate(async () => (await globalThis.__3dheat.modules['state/raceStore']()).useRaceStore.getState().setTab('match'));
   await sleep(2000);
   say(`match tab ${JSON.stringify(await state())}`);
+  // The page's elements: how many, and those with the most children (a long list a render goes over).
+  const dom = () => page.evaluate(() => {
+    const all = [...document.querySelectorAll('*')];
+    const name = (e) => `${e.tagName.toLowerCase()}${e.id ? `#${e.id}` : ''}${typeof e.className === 'string' && e.className ? `.${e.className.trim().split(/\s+/).slice(0, 2).join('.')}` : ''}${e.dataset?.testid ? `[${e.dataset.testid}]` : ''}`;
+    const big = all.filter((e) => e.children.length > 40).sort((a, b) => b.children.length - a.children.length).slice(0, 6);
+    return { elements: all.length, most: big.map((e) => `${name(e)} < ${e.parentElement ? name(e.parentElement) : ''}: ${e.children.length}`) };
+  });
+  say(`page elements ${JSON.stringify(await dom())}`);
   await page.evaluate(() => globalThis.__3dheat.useStore.getState().patchTimeline({ playing: true }));
   for (const t of nums(opt('at', '30,120,240,360'))) {
     // Watched, not looked at still: from ten seconds before.
-    await page.evaluate((t) => globalThis.__3dheat.useStore.getState().seek(t), t - 10);
-    // Where the frames after a jump go (`--seekprofile=1`: the last moment's ten seconds profiled).
+    const seek = () => page.evaluate((t) => globalThis.__3dheat.useStore.getState().seek(t), t - 10);
+    // Where the frames after a jump go (`--seekprofile=1`: the last moment's ten seconds profiled; `--seektrace=1`
+    // the last moment's jump and ten seconds traced, `=all` every moment's).
     const last = t === nums(opt('at', '30,120,240,360')).at(-1);
+    const traced = opt('seektrace') && (last || opt('seektrace') === 'all');
     let f;
-    if (opt('seekprofile') && last) await profile(`after the jump to ${t - 10} s`, async () => (f = await frames(10)));
-    else f = await frames(10);
+    // The viewport's times from the jump on (`viewportTimes` gives those since the last call).
+    const fibers = opt('fibers') && !traced;
+    const measured = async () => {
+      await viewportTimes();
+      if (fibers) await fibersBefore();
+      await seek();
+      if (fibers) {
+        // The first frames after the jump: what React went over in them.
+        await sleep(150);
+        say(`react after the jump to ${t - 10} s ${JSON.stringify(await fibersAfter())}`);
+        f = await frames(10);
+      } else f = await frames(10);
+    };
+    if (opt('seekprofile') && last) (await seek(), await profile(`after the jump to ${t - 10} s`, async () => (f = await frames(10))));
+    else if (traced) await trace(`jump-${t - 10}s`, measured);
+    else await measured();
+    const vt = sayViewport(`jump-${t - 10}s`, await viewportTimes(), f);
+    if (vt) f = { ...f, viewport: vt };
     if (opt('seekprofile') && last) say(`long slice steps ${JSON.stringify(await page.evaluate(() => { const s = globalThis.__heat3dSlices; const out = s ? { longest: Math.round(s.longest), long: s.long.slice(-8) } : null; if (s) s.long.length = 0; return out; }))}`);
     await picture(`match-${t}s`);
     // And from close by, where the battles are: the units alive then, and the figures drawn of them.

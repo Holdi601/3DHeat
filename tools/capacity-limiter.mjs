@@ -291,6 +291,8 @@ export function lateOf(t, per, over = per + 2.5) {
     out.by[cause] = (out.by[cause] ?? 0) + 1;
     out.worst.push({
       ms: Math.round(iv[k] * 10) / 10,
+      // When it was presented (wall ms).
+      at: at[k],
       cause,
       parts: parts && Object.fromEntries(Object.entries(parts).map(([x, v]) => [x, Math.round(v * 10) / 10])),
       // The present's own way: wake (ms before the present), messages, decode, acquire, draw, present call,
