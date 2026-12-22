@@ -71,7 +71,7 @@ A part named `nav:…` (a level exporter's `nav:walkable`) is a navigation mesh:
 
 A level can carry its trees and bushes as **plants**: hundreds of thousands of them (a World of Warships island map has some 400,000). It can carry the models a map places many times the same way: island tiles, rocks, buildings, wharves, wrecks. They are not part of the level's triangles. Each kind has a few shapes, finest first, and each placement has its own position, turn and size. The viewer draws them with WebGPU, WebGL2 and in the desktop app's viewport, a patch of the map at a time:
 - patches out of view are skipped;
-- a patch whose tallest member would be under 2 pixels is skipped too, and the ground's own colour shows the forest there;
+- a patch whose biggest member (its height or its width, whichever is more: a house is wider than tall) would be under 2 pixels is skipped too, and the ground's own colour shows the forest there;
 - a kind with the game's own switch distances (`lodDistances`) takes the shape the game would draw at that distance, measured on a 1080-pixel-high, 60-degree view (a smaller window or a wider view switches sooner);
 - a kind without them uses its coarser shape when its members are under 28 pixels, the full shape otherwise.
 - a kind whose last shape is the extractor's own stand-in, not one of the game's (`extras.levels` names it `glyph`, `impostor` or `standin`: War Thunder's trees end in an 18-triangle diamond where the game draws a picture of the tree), takes that stand-in past the game's last distance only once its members are under 28 pixels, its last real shape till then (except in **Simplified**). Before, War Thunder trees 60-130 m from the camera were dark diamonds.

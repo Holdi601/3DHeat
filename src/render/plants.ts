@@ -152,7 +152,10 @@ export interface LevelPlants {
   entryKind: Uint32Array;
   entryFirst: Uint32Array;
   entryCount: Uint32Array;
-  /** Per entry: the box its trees fill (min x y z, max x y z) and its tallest tree (level units). */
+  /**
+   * Per entry: the box its trees fill (min x y z, max x y z) and its biggest tree (level units: its height or its
+   * width, whichever is more), for its size on screen.
+   */
   entryBox: Float32Array;
   entryTall: Float32Array;
 }
@@ -279,8 +282,10 @@ export function buildPlants(given: PlantKind[], trees: Float32Array, givenKindOf
       if (c - h < entryBox[b + a]) entryBox[b + a] = c - h;
       if (c + h > entryBox[b + 3 + a]) entryBox[b + 3 + a] = c + h;
     }
-    // Its height: the shape's along its own up, as placed.
-    const tall = (x.top - x.low) * Math.hypot(trees[o + 1], trees[o + 5], trees[o + 9]);
+    // Its size: the shape's height along its own up or its width across, as placed, whichever is more. A house is
+    // wider than tall: by its height alone a town's houses seen from 1.7 km were under `PLANT_SKIP_PX` and left out.
+    const across = 2 * x.reach * Math.max(Math.hypot(trees[o], trees[o + 4], trees[o + 8]), Math.hypot(trees[o + 2], trees[o + 6], trees[o + 10]));
+    const tall = Math.max((x.top - x.low) * Math.hypot(trees[o + 1], trees[o + 5], trees[o + 9]), across);
     if (tall > entryTall[e]) entryTall[e] = tall;
   }
   return { kinds, firstStructure: firstStructure < 0 ? kinds.length : firstStructure, instances, count, grid, minX, minZ, cell, entries, entryKind, entryFirst, entryCount, entryBox, entryTall };

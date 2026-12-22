@@ -465,8 +465,24 @@ describe('plants: shapes by distance (placed models with the game\'s own levels 
         expect(w).toBeLessThanOrEqual(b[3 + a] + 1e-4);
       }
     }
-    // Its height along its own up as placed: 4 tall, the up axis (0, c, sn) unit long.
-    expect(p.entryTall[0]).toBeCloseTo(4, 4);
+    // Its size as placed: 4 tall (the up axis (0, c, sn) unit long), its reach (sqrt 2, a corner) x 2 x 3 wide: the width.
+    expect(p.entryTall[0]).toBeCloseTo(2 * Math.SQRT2 * 3, 4);
+  });
+
+  it('a house wider than tall seen from far off is drawn while it covers more than PLANT_SKIP_PX (it was left out by its height)', () => {
+    // 6 tall, 20 wide (reach 10): from 1,600 up and 3 km off, its height is under 2 px, its width over.
+    const house: PlantKind = { name: 'house', height: 6, reach: 10, lods: [pyramid(6, [1, 1, 1]), pyramid(6, [1, 1, 1])], lodDistances: [1300] };
+    const trees = new Float32Array(PLANT_FLOATS);
+    plantPlacement(trees, 0, 0, 0, 3000, 1, 0);
+    const p = buildPlants([house], trees, new Uint16Array(1));
+    expect(p.entryTall[0]).toBeCloseTo(20, 4);
+    const v = view([0, 1600, 0], [0, 0, 3000]);
+    const px = plantPixels(v.proj, 900, true);
+    const d = Math.hypot(1600, 3000);
+    expect((6 * px.focalPx) / d).toBeLessThan(PLANT_SKIP_PX);
+    const plan = new PlantPlan();
+    plan.plan(p, v.planes, { camera: v.eye, ...px, bias: Infinity });
+    expect(plan.trees).toBe(1);
   });
 
   it('an entry big on the map is not left out because its foot is off screen', () => {
