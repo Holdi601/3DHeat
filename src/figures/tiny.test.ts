@@ -55,6 +55,21 @@ describe("tiny builds", () => {
         }
   });
 
+  it("keeps every turret and gun of a ship or tank, whatever the aim", () => {
+    // Pruned as small loose bits, these lost a moving part (101 catalog figures at the default aim, 2026-12-22).
+    let made = 0;
+    for (const key of ["ticonderoga", "kirov", "type-054a", "bismarck-battleship", "t-35", "leopard-2a5"]) {
+      const t = CATALOG[key].build();
+      for (const aim of [100, 300, 600]) {
+        const tiny = tinyBuild(t, aim);
+        if (!tiny) continue;
+        made++;
+        expect([...jointTris(tiny).keys()].sort(), `${key} at ${aim}`).toEqual([...jointTris(t).keys()].sort());
+      }
+    }
+    expect(made).toBeGreaterThan(12);
+  });
+
   it("looks like what it stands for at the size it is drawn", () => {
     const t = CATALOG.mbt.build();
     const tiny = tinyBuild(t, 400)!;

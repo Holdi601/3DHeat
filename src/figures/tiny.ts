@@ -90,12 +90,15 @@ function weld(p: Part): {
   return { first: Int32Array.from(first), pos, nrm, idx };
 }
 
-/** `p` down to about `tris` triangles by edge collapse (quadric error), then by a coarser cut where that stops short. */
-function simplifyPart(p: Part, tris: number): Part {
-  const w = weld(p);
-  const target = Math.max(3, Math.round(tris) * 3);
+/** The triangles `idx` of the welded `w` cut to about `target` indices: edge collapse, then the grid cut where that stops short. */
+function cut(
+  w: ReturnType<typeof weld>,
+  idx: Uint32Array,
+  target: number,
+  prune: boolean,
+): Uint32Array {
   let [out] = MeshoptSimplifier.simplifyWithAttributes(
-    w.idx,
+    idx,
     w.pos,
     3,
     w.nrm,
@@ -104,10 +107,57 @@ function simplifyPart(p: Part, tris: number): Part {
     null,
     target,
     1,
-    ["Permissive", "Prune"],
+    prune ? ["Permissive", "Prune"] : ["Permissive"],
   );
   if (out.length > target * 1.5)
     [out] = MeshoptSimplifier.simplifySloppy(out, w.pos, 3, null, target, 1);
+  return out;
+}
+
+/**
+ * `out` (the cut of the welded `w`, `j` its corners' joints) with each moving part it lost put back, cut alone and
+ * unpruned: to the pruning a gun is a small loose bit, and with meshoptimizer 1.2 a tank's tiny build had no gun.
+ */
+function keepJoints(
+  j: Uint8Array,
+  w: ReturnType<typeof weld>,
+  out: Uint32Array,
+  tris: number,
+): Uint32Array {
+  const jointOf = (corner: number) => j[w.first[corner]];
+  const kept = new Set<number>();
+  for (let i = 0; i < out.length; i += 3) kept.add(jointOf(out[i]));
+  const lost = new Map<number, number[]>();
+  for (let i = 0; i < w.idx.length; i += 3) {
+    const k = jointOf(w.idx[i]);
+    if (kept.has(k)) continue;
+    let list = lost.get(k);
+    if (!list) lost.set(k, (list = []));
+    list.push(w.idx[i], w.idx[i + 1], w.idx[i + 2]);
+  }
+  if (!lost.size) return out;
+  const share = tris / (w.idx.length / 3);
+  const parts: Uint32Array[] = [out];
+  for (const list of lost.values()) {
+    const idx = Uint32Array.from(list);
+    const back = cut(w, idx, Math.max(1, Math.round((idx.length / 3) * share)) * 3, false);
+    parts.push(back.length ? back : idx);
+  }
+  const all = new Uint32Array(parts.reduce((s, a) => s + a.length, 0));
+  let o = 0;
+  for (const a of parts) {
+    all.set(a, o);
+    o += a.length;
+  }
+  return all;
+}
+
+/** `p` down to about `tris` triangles by edge collapse (quadric error), then by a coarser cut where that stops short. */
+function simplifyPart(p: Part, tris: number): Part {
+  const w = weld(p);
+  const target = Math.max(3, Math.round(tris) * 3);
+  let out = cut(w, w.idx, target, true);
+  if (p.j) out = keepJoints(p.j, w, out, tris);
   const n = out.length;
   const d = new Float32Array(n * 7);
   const nn = p.n ? new Float32Array(n * 4) : undefined;
