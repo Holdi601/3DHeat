@@ -139,7 +139,8 @@ export function settingsNow(d: Dataset | null, scope: { scope: number; atOnce: n
     objectives: useObjectivesStore.getState().on,
     heights: !!d && dropLinesOn(d, r.dropLines),
     arrows: r.aids.vectors !== 'off',
-    many: scope.atOnce > 1,
+    // One match played alone (`team.session`) is all of its own: whose explosions is no question then.
+    many: scope.atOnce > 1 && s.team.session < 0,
     allOfThem: scope.scope === -1,
   };
 }

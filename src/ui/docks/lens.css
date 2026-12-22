@@ -114,6 +114,8 @@
   gap: 6px;
   min-width: 0;
   height: 28px;
+  /* Not the margin of the chips elsewhere (it made the bar over the view taller than its one line). */
+  margin: 0;
   overflow: hidden;
 }
 

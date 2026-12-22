@@ -13,7 +13,7 @@ import { count, COUNTED, countedIn, countedNow, kindsSteps, valuesOf, type Held 
 import { chipsOf, chipWords, KEPT, offered, rememberFilter, usedHere, useUsedFilters, withFilter, without } from './filterChips';
 import { scopeWords } from './Scope';
 import { Result, shortTeam, TEAM_CHARS } from './Filters';
-import { kindsHeld, ROW_KEYS, ROW_KINDS, stateOf, step, weaponsWith, TRAIL_LONG, TRAIL_SHORT, type RowSettings } from './mapRow';
+import { kindsHeld, ROW_KEYS, ROW_KINDS, settingsNow, stateOf, step, weaponsWith, TRAIL_LONG, TRAIL_SHORT, type RowSettings } from './mapRow';
 import { APART, endsOf, momentsWithin, moveEnd, settingsFor } from './Scale';
 
 const src = (f: string) => readFileSync(join(__dirname, f), 'utf8');
@@ -123,6 +123,18 @@ describe('the row "On the map"', () => {
     expect(stateOf('explosions', settings)).toEqual({ on: true, word: 'one' });
     expect(stateOf('explosions', { ...settings, many: false })).toEqual({ on: true });
     expect(stateOf('trails', { ...settings, team: { ...settings.team, trailSeconds: TRAIL_LONG } }).word).toBe('long');
+  });
+
+  it('asks whose explosions only while matches play together, not with one played alone', () => {
+    useStore.getState().patchTeam({ session: -1 });
+    expect(settingsNow(null, { scope: -2, atOnce: 10 }).many).toBe(true);
+    useStore.getState().patchTeam({ session: 0 });
+    expect(settingsNow(null, { scope: -1, atOnce: 10 }).many).toBe(false);
+    useStore.getState().patchTeam({ session: -1 });
+  });
+
+  it('keeps the bar over the view one line: its chips bring no margin of their own', () => {
+    expect(src('lens.css').replace(/\r\n/g, '\n')).toMatch(/\.dock-filters \.chips \{[^}]*margin: 0;/);
   });
 
   it('leaves out what the data cannot show, by the rows and by no list of games', () => {
