@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "Bacainní, colbhaí, comharthaí agus frapaí, tarraingthe soladach ina n-uigeachtaí féin.",
   "heat.levelPanel.structuresShell": "Foirgnimh agus frapaí, tarraingthe mar bhlaosc thrédhearcach ionas gur féidir leat an teas taobh istigh díobh a fheiceáil.",
   "heat.levelPanel.structureParts": "{parts} as {total, plural, one {# pháirt} two {# pháirt} few {# pháirt} many {# bpáirt} other {# páirt}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Uigeacht na struchtúr",
   "heat.levelPanel.structureTextureTitle": "Tarraing struchtúir soladach, sna huigeachtaí agus sna dathanna lenar easpórtáladh iad - ráillí cosanta, ballaí bonn, colbhaí agus comharthaí ráschúrsa easbhainte. Nuair atá sé as, tarraingítear iad mar bhlaosc dhaite thrédhearcach ina ionad, a thaispeánann teas taobh thiar díobh agus taobh istigh díobh.",
   "heat.levelPanel.wireEdges": "Imill sreangfhráma",

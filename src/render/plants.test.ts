@@ -16,6 +16,8 @@ import {
   plantGrid,
   plantPixels,
   plantShapes,
+  plantStructures,
+  PLANT_SPAN,
   pickShape,
   LOD_HYSTERESIS,
   LOD_REF_FOCAL_PX,
@@ -160,14 +162,75 @@ describe('plants: patches', () => {
     const p = buildPlants([k0, { name: 'b', height: 10, lods: [one, one] }, k2], trees, kindOf);
     const s = plantShapes(p);
     expect([...s.kindAt]).toEqual([0, 2, 4]);
-    expect(s.spans.length).toBe(7 * 2);
-    expect(s.spans[1]).toBe(12);
+    // PLANT_SPAN words a (kind, shape): first index, solid indices, glass indices.
+    expect(PLANT_SPAN).toBe(3);
+    expect(s.spans.length).toBe(7 * PLANT_SPAN);
+    expect([...s.spans.subarray(0, 3)]).toEqual([0, 12, 0]);
     // Kind b's two shapes are the one shape kind c starts with.
-    expect(s.spans[4]).toBe(s.spans[6]);
-    expect(s.spans[8]).toBe(s.spans[4]);
+    expect(s.spans[2 * 3]).toBe(s.spans[3 * 3]);
+    expect(s.spans[4 * 3]).toBe(s.spans[2 * 3]);
     // Indices of a later shape are offset past the vertices before it.
-    expect(Math.max(...s.indices.subarray(s.spans[2], s.spans[2] + s.spans[3]))).toBeGreaterThan(4);
+    expect(Math.max(...s.indices.subarray(s.spans[3], s.spans[3] + s.spans[4]))).toBeGreaterThan(4);
     expect(s.indices.length).toBe(12 * 5);
+    // No shape has a texture: no UVs or tiles to send.
+    expect(s.uvs).toBeNull();
+    expect(s.tiles).toBeNull();
+  });
+
+  it('a shape with glass: its solid indices, then its glass, apart', () => {
+    const { trees, kindOf } = forest(10, 100, 1);
+    const sh = { ...pyramid(5, [0.1, 0.1, 0.1]), glass: 3 };
+    const s = plantShapes(buildPlants([{ name: 'house', height: 5, lods: [sh], structure: true }], trees, kindOf));
+    expect([...s.spans]).toEqual([0, 9, 3]);
+  });
+
+  it('textured shapes: their UVs and tiles in one buffer, -1 for a shape without', () => {
+    const { trees, kindOf } = forest(10, 100, 2);
+    const bare = pyramid(5, [0.1, 0.1, 0.1]);
+    const tex = { ...pyramid(5, [0.1, 0.1, 0.1]), uvs: new Float32Array(10).fill(0.25), tiles: new Uint16Array(5).fill(3) };
+    const s = plantShapes(buildPlants([{ name: 'a', height: 5, lods: [bare] }, { name: 'b', height: 5, lods: [tex] }], trees, kindOf));
+    expect([...s.uvs!.subarray(0, 10)]).toEqual(new Array(10).fill(-1));
+    expect([...s.uvs!.subarray(10, 20)]).toEqual(new Array(10).fill(0.25));
+    expect([...s.tiles!]).toEqual([0, 0, 0, 0, 0, 3, 3, 3, 3, 3]);
+  });
+
+  it('kinds drawn as structures go after the plants, their trees with them', () => {
+    const { trees, kindOf } = forest(300, 300, 3);
+    const p = buildPlants([{ ...kind('house'), structure: true }, kind('spruce'), { ...kind('barn'), structure: true }], trees, kindOf);
+    expect(p.kinds.map((k) => k.name)).toEqual(['spruce', 'house', 'barn']);
+    expect(p.firstStructure).toBe(1);
+    expect(plantStructures(p)).toBe(true);
+    // Every tree kept its kind: the spruces were kind 1 (every third from the second), now kind 0.
+    for (let e = 0; e < p.entries; e++) {
+      const name = p.kinds[p.entryKind[e]].name;
+      for (let i = p.entryFirst[e]; i < p.entryFirst[e] + p.entryCount[e]; i++) {
+        const x = p.instances[i * PLANT_FLOATS + PLANT_X];
+        const z = p.instances[i * PLANT_FLOATS + PLANT_Z];
+        const n = Math.round((z / (300 / 18) - 0.5)) * 18 + Math.round(x / (300 / 18) - 0.5);
+        expect(name).toBe(['house', 'spruce', 'barn'][n % 3]);
+      }
+    }
+    expect(plantStructures(buildPlants([kind('spruce')], trees, kindOf))).toBe(false);
+  });
+
+  it('a frame: the plants\' draws before `split`, the structures\' after; each left out when not wanted', () => {
+    const { trees, kindOf } = forest(2000, 1000, 2);
+    const p = buildPlants([{ ...kind('house'), structure: true }, kind('spruce')], trees, kindOf);
+    const v = view([500, 300, -400], [500, 0, 500]);
+    const plan = new PlantPlan();
+    const px = { camera: v.eye, ...plantPixels(v.proj, 1000, true) };
+    plan.plan(p, v.planes, px);
+    expect(plan.split).toBeGreaterThan(0);
+    expect(plan.draws).toBeGreaterThan(plan.split);
+    for (let i = 0; i < plan.draws; i++) expect(plan.list[i * 4] < p.firstStructure).toBe(i < plan.split);
+    const all = plan.trees;
+    plan.plan(p, v.planes, { ...px, structures: false });
+    expect(plan.split).toBe(plan.draws);
+    const trees0 = plan.trees;
+    plan.plan(p, v.planes, { ...px, plants: false });
+    expect(plan.split).toBe(0);
+    expect(plan.draws).toBeGreaterThan(0);
+    expect(trees0 + plan.trees).toBe(all);
   });
 });
 

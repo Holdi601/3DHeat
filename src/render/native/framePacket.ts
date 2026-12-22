@@ -151,7 +151,9 @@ export const SECTION = {
   memberTris: 29,
   /**
    * The level's plants and placed models in view (`FrameParams.level.plants`, `nativePlants.ts`): 0/1 for their own
-   * colours, the draw count, then four words a draw (kind, shape, first tree, trees) as `PlantPlan` lists them.
+   * colours, 0/1 for their texture, the draws of kinds drawn as plants (`PlantPlan.split`; the rest are the kinds
+   * drawn as structures), the draw count, then four words a draw (kind, shape, first tree, trees) as `PlantPlan`
+   * lists them.
    */
   plants: 30,
   /** The people walls and floors hide (`FrameParams.people`, `peopleThrough.ts`): the count, then `PERSON_STRIDE` floats each. */

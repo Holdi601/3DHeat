@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "Barreiras, corretores, sinais e adereços, desenhados sólidos nas suas próprias texturas.",
   "heat.levelPanel.structuresShell": "Edifícios e adereços, desenhados como uma casca transparente para que se veja o calor dentro deles.",
   "heat.levelPanel.structureParts": "{parts} de {total, plural, one {# parte} other {# partes}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Textura das estruturas",
   "heat.levelPanel.structureTextureTitle": "Desenhar as estruturas sólidas, nas texturas e cores com que foram exportadas: os rails de proteção, muros de pneus, corretores e sinais de uma pista extraída. Desligado, desenha-as como a casca translúcida colorida, que mostra o calor atrás e dentro delas.",
   "heat.levelPanel.wireEdges": "Arestas em wireframe",

@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "Μπαριέρες, κερμπ, πινακίδες και αντικείμενα, σχεδιασμένα συμπαγή με τις δικές τους υφές.",
   "heat.levelPanel.structuresShell": "Κτίρια και αντικείμενα, σχεδιασμένα ως διαφανές κέλυφος ώστε να βλέπετε τη θερμότητα μέσα τους.",
   "heat.levelPanel.structureParts": "{parts} από {total, plural, one {# τμήμα} other {# τμήματα}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Υφή κατασκευών",
   "heat.levelPanel.structureTextureTitle": "Σχεδιάζει τις κατασκευές συμπαγείς, με τις υφές και τα χρώματα με τα οποία εξήχθησαν - τις μπαριέρες, τους τοίχους από ελαστικά, τα κερμπ και τις πινακίδες μιας εξαγμένης πίστας αγώνων. Όταν είναι ανενεργό, τις σχεδιάζει ως χρωματισμένο διαφανές κέλυφος, που δείχνει τη θερμότητα πίσω και μέσα τους.",
   "heat.levelPanel.wireEdges": "Ακμές συρμάτινου μοντέλου",

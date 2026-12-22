@@ -3,7 +3,7 @@ import type { WorldLabel } from '../world/backdrop';
 import type { DcsGroundData } from '../world/dcsGround';
 import type { TerrainStream } from '../world/terrainStream';
 import type { Breakables } from '../data/breakables';
-import type { LevelPlants } from './plants';
+import { plantStructures, plantsTextured, type LevelPlants } from './plants';
 
 /**
  * Background geometry: the map under the heat.
@@ -401,6 +401,34 @@ export function structuresColoured(structureIndices: Uint32Array | undefined, co
   return false;
 }
 
+/**
+ * The level's atlas when something draws from it: the level's own UVs, or a placed kind's shapes (`plants.ts`,
+ * whose images the model worker packs into the same atlas). Null otherwise. Every renderer loads it on this.
+ */
+export function levelAtlas(level: Pick<ModelLevel, 'atlas' | 'uvs' | 'plants'>): Blob | null {
+  return level.atlas && (level.uvs || plantsTextured(level.plants)) ? level.atlas : null;
+}
+
+/** Placed kinds drawn as structures (`PlantKind.structure`), with any of their shapes textured. */
+export function plantStructuresTextured(p: LevelPlants | null | undefined): boolean {
+  if (!p || !plantStructures(p)) return false;
+  return plantsTextured({ ...p, kinds: p.kinds.slice(p.firstStructure) });
+}
+
+/** Placements and kinds of a level's plants, those drawn as plants and those drawn as structures apart. */
+export function plantCounts(p: LevelPlants | null | undefined): { plants: number; plantKinds: number; structures: number; structureKinds: number } {
+  const out = { plants: 0, plantKinds: 0, structures: 0, structureKinds: 0 };
+  if (!p) return out;
+  const first = p.firstStructure;
+  out.plantKinds = first;
+  out.structureKinds = p.kinds.length - first;
+  for (let e = 0; e < p.entries; e++) {
+    if (p.entryKind[e] < first) out.plants += p.entryCount[e];
+    else out.structures += p.entryCount[e];
+  }
+  return out;
+}
+
 export function structureDraw(level: ModelLevel): {
   faceOpacity: number;
   wireOpacity: number;
@@ -410,9 +438,10 @@ export function structureDraw(level: ModelLevel): {
   flat: boolean;
   textured: boolean;
 } {
-  const hasStructures = (level.structureIndices?.length ?? 0) > 0;
+  // Placed kinds drawn as structures count: a level whose buildings are all placed kinds has them all the same.
+  const hasStructures = (level.structureIndices?.length ?? 0) > 0 || plantStructures(level.plants);
   return {
-    textured: level.structureTexture === true && ((!!level.uvs && !!level.atlas) || (level.structureColours === true && !!level.colours)),
+    textured: level.structureTexture === true && (!!levelAtlas(level) || (level.structureColours === true && !!level.colours)),
     faceOpacity: level.structureOpacity ?? 0.25,
     wireOpacity: level.structureWireOpacity ?? 0.5,
     tint: level.structureTint ?? [0.35, 0.85, 1],
@@ -428,15 +457,19 @@ export function structureDraw(level: ModelLevel): {
 }
 
 /**
- * How a level's plants are drawn (`LevelDraw.plants`): shown when it has any and they are on; in their own colours
- * when the level shows colour anywhere (its texture, its captured colour, structures in their own paint), else in
- * the level's grey, so a grey map under the heat stays grey.
+ * How a level's plants are drawn (`LevelDraw.plants`): shown when it has any drawn as plants and they are on; in
+ * their own colours when the level shows colour anywhere (its texture, its captured colour, structures in their own
+ * paint), else in the level's grey, so a grey map under the heat stays grey; from their texture with the level's
+ * texture switch. The kinds drawn as structures follow the structures' switches instead (`structureDraw`).
  */
-export function plantsDraw(level: ModelLevel, structure: { textured: boolean }): { show: boolean; colour: boolean } {
-  const any = (level.plants?.count ?? 0) > 0;
+export function plantsDraw(level: ModelLevel, structure: { textured: boolean }): { show: boolean; colour: boolean; texture: boolean } {
+  const p = level.plants;
+  const any = !!p && p.count > 0 && p.firstStructure > 0;
+  const atlas = !!levelAtlas(level);
   return {
     show: any && level.showPlants !== false,
-    colour: (level.showTexture !== false && !!level.uvs && !!level.atlas) || (level.showColours === true && !!level.colours) || structure.textured,
+    colour: (level.showTexture !== false && atlas) || (level.showColours === true && !!level.colours) || structure.textured,
+    texture: atlas && level.showTexture !== false && plantsTextured(p),
   };
 }
 

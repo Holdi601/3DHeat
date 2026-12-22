@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "Vegrið, kantar, skilti og munir, teiknuð heil í eigin áferðum.",
   "heat.levelPanel.structuresShell": "Byggingar og munir, teiknuð sem gegnsæ skel svo þú sjáir hitann inni í þeim.",
   "heat.levelPanel.structureParts": "{parts} af {total, plural, one {# hluta} other {# hlutum}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Áferð mannvirkja",
   "heat.levelPanel.structureTextureTitle": "Teikna mannvirki heil, í áferðunum og litunum sem þau voru flutt út með - vegrið, dekkjaveggi, kanta og skilti útdreginnar kappakstursbrautar. Slökkt teiknar þau í staðinn sem litaða gegnsæja skel, sem sýnir hita á bak við og inni í þeim.",
   "heat.levelPanel.wireEdges": "Vírrammabrúnir",

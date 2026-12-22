@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "Barrières, kerbstones, borden en objecten, massief getekend in hun eigen texturen.",
   "heat.levelPanel.structuresShell": "Gebouwen en objecten, getekend als transparante schil zodat je de heatmap erin kunt zien.",
   "heat.levelPanel.structureParts": "{parts} van {total, plural, one {# deel} other {# delen}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Structuurtextuur",
   "heat.levelPanel.structureTextureTitle": "Structuren massief tekenen, in de texturen en kleuren waarmee ze zijn geëxporteerd – de vangrails, bandenstapels, kerbstones en borden van een geëxtraheerd circuit. Uit tekent ze in plaats daarvan als getinte doorzichtige schil, die de heatmap erachter en erin laat zien.",
   "heat.levelPanel.wireEdges": "Draadmodelranden",

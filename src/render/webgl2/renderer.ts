@@ -1,6 +1,7 @@
 import { GlZones } from './zones';
 import { GlSpawnMarks } from './spawnMarks';
-import { GlPlants } from './plants';
+import { GlPlants, type GlPlantIndices } from './plants';
+import type { PlantPlan } from '../plants';
 import { GlVolumeContours } from './volumeContours';
 import { GlRanges } from './ranges';
 import { VOL_CFG, VOL_INFO, VOL_M, VOL_POLY, VOLUME_BLOCK_FLOATS, type VolumeDraw } from '../../volumes/gpu';
@@ -76,7 +77,7 @@ import {
   BLEND_FS,
   SCALE_FS,
 } from './shaders';
-import { LEVEL_GLASS_OPACITY, solidStructureCount, structuresOcclude, type Level } from '../level';
+import { LEVEL_GLASS_OPACITY, levelAtlas, solidStructureCount, structuresOcclude, type Level } from '../level';
 import { groundEdges, groundEdgesInRange } from '../groundEdges';
 import type { LevelIndexSets } from '../levelIndices';
 import { CULL_SLAB_BYTES, SLAB_BYTES, TOUCH_INDICES, beyondReach, glassCounts, objectReach, slabBounds, slabPlan, slabVertices, splitEdges, splitIndices, splitLevel, touchDraws, type SetSplit, type SlabPlan } from '../levelSlabs';
@@ -515,6 +516,8 @@ export class Webgl2Renderer implements Renderer {
   /** A tiled terrain's placed objects (`boxes.ts`), and the cells of them in view this frame. */
   private boxes: GlBoxes | null = null;
   private frameBoxes: GlBoxCell[] = [];
+  /** This frame's draws of the level's plants and placed models (`GlPlants.plan`), or null. */
+  private framePlants: PlantPlan | null = null;
   private readonly boxPlanes = new Float32Array(20);
   private readonly planes = new Float32Array(20);
   /** The level's slabs are culled by view and reach (`ModelLevel.cullStructures`). */
@@ -977,7 +980,7 @@ export class Webgl2Renderer implements Renderer {
     this.levelOwnBytes = 0;
     // The plants: their shapes at once, their trees a slice a frame (`GlPlants.pump`).
     const plants = level?.kind === 'model' ? (level.plants ?? null) : null;
-    if (plants || this.plants) (this.plants ??= new GlPlants(this.gl)).set(plants);
+    if (plants || this.plants) (this.plants ??= new GlPlants(this.gl, (rects) => this.makeTileTable(rects))).set(plants);
     if (!level) return;
 
     if (level.kind === 'image') {
@@ -1018,7 +1021,8 @@ export class Webgl2Renderer implements Renderer {
       uvTiles: level.uvs && level.tileRects ? level.uvTiles : null,
       tileRects: level.tileRects,
     };
-    const atlas = level.atlas && level.uvs ? level.atlas : null;
+    // The level's own UVs or a placed kind's shapes (their images packed into the same atlas: `levelAtlas`).
+    const atlas = levelAtlas(level);
     const surface = atlas && level.surface && isRawAtlas(level.surface) ? level.surface : null;
     // A tiled terrain's placed objects: small slabs, each with its box, culled by view and reach (`meshesInView`).
     this.levelCull = !!level.cullStructures;
@@ -2394,6 +2398,11 @@ export class Webgl2Renderer implements Renderer {
     } else {
       this.boxes?.clear();
     }
+    // The plants' draws, once a frame for every pass: the kinds drawn as plants with the plants switch, those drawn
+    // as structures with the "Shell faces" one (`PlantPlan.split`).
+    const model = params.level?.kind === 'model' ? params.level : null;
+    const plantsWanted = { plants: !!model?.plants?.show, structures: !!model?.structure.showFaces && !!this.plants?.structures };
+    this.framePlants = model?.plants && this.plants && (plantsWanted.plants || plantsWanted.structures) ? this.plants.plan(params, model.plants.bias ?? 1, plantsWanted) : null;
     // Level geometry first, with depth writes on, so heat sprites behind a wall
     // are correctly hidden by it. Its see-through shells come after the figures
     // and everything else in the scene (`drawLevel`).
@@ -2556,8 +2565,8 @@ export class Webgl2Renderer implements Renderer {
     this.peeledLayers = 0;
     if (params.heat.occlusion <= 0) return;
     if (params.level?.kind !== 'model') return;
-    const { meshes, boxes } = this.occluders(params);
-    if (meshes.length === 0 && boxes.length === 0) return;
+    const { meshes, boxes, plants } = this.occluders(params);
+    if (meshes.length === 0 && boxes.length === 0 && !plants) return;
     if (this.peelFbo.length === 0) return;
     this.peeledLayers = this.peelFbo.length;
 
@@ -2605,6 +2614,20 @@ export class Webgl2Renderer implements Renderer {
         this.boxes.draw(boxes);
         gl.useProgram(prog);
       }
+      if (plants && this.plants && this.framePlants) {
+        const pp = this.plants.peel;
+        gl.useProgram(pp.prog);
+        pp.u.mat4('uViewProj', params.viewProj);
+        pp.u.f2('uViewport', this.width, this.height);
+        pp.u.i1('uPrevDepth', 0);
+        putCut(gl, pp.u, solidCut(params.cut?.level));
+        // The atlas on unit 1, unit 0 the previous layer, as the meshes': a leaf card's cut-out is no surface.
+        this.bindPlantAtlas(pp.u, this.plants, true, 2, 1);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, prev);
+        this.plants.draw(this.framePlants, this.framePlants.split, this.framePlants.draws, 'solid');
+        gl.useProgram(prog);
+      }
       prev = this.peelDepth[i];
     }
 
@@ -2635,8 +2658,8 @@ export class Webgl2Renderer implements Renderer {
     gl.viewport(0, 0, this.width, this.height);
     gl.clearDepth(this.reverseZ ? 0 : 1);
     gl.clear(gl.DEPTH_BUFFER_BIT);
-    const { meshes, boxes } = this.occluders(params);
-    if (meshes.length > 0 || boxes.length > 0) {
+    const { meshes, boxes, plants } = this.occluders(params);
+    if (meshes.length > 0 || boxes.length > 0 || plants) {
       const { prog, u } = this.meshProg;
       gl.useProgram(prog);
       gl.colorMask(false, false, false, false);
@@ -2655,6 +2678,7 @@ export class Webgl2Renderer implements Renderer {
         this.drawStructures(m);
       }
       this.drawBoxesDepth(params, boxes);
+      if (plants) this.drawPlantStructuresDepth(params);
       gl.colorMask(true, true, true, true);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.sceneFbo);
@@ -2723,19 +2747,22 @@ export class Webgl2Renderer implements Renderer {
    * The structures that stand in front of the heat this frame: those drawn (`structuresOcclude`). The seal, the
    * structure-depth target and the peeled layers all take these and no others.
    */
-  private occluders(params: FrameParams): { meshes: GlMesh[]; boxes: GlBoxCell[] } {
+  private occluders(params: FrameParams): { meshes: GlMesh[]; boxes: GlBoxCell[]; plants: boolean } {
     const level = params.level;
-    if (level?.kind !== 'model') return { meshes: [], boxes: [] };
+    if (level?.kind !== 'model') return { meshes: [], boxes: [], plants: false };
+    const fp = this.framePlants;
     return {
       meshes: this.frameMeshes.filter((m) => m.structIbo && m.structCount > 0 && structuresOcclude(level, !!m.tile)),
       boxes: this.boxes && structuresOcclude(level, true) ? this.frameBoxes : [],
+      // The placed kinds drawn as structures: planned only while the structures are shown.
+      plants: !!fp && fp.split < fp.draws && structuresOcclude(level, false),
     };
   }
 
   private sealStructureDepth(params: FrameParams): void {
     if (params.level?.kind !== 'model') return;
-    const { meshes, boxes } = this.occluders(params);
-    if (meshes.length === 0 && boxes.length === 0) return;
+    const { meshes, boxes, plants } = this.occluders(params);
+    if (meshes.length === 0 && boxes.length === 0 && !plants) return;
     const gl = this.gl;
     const { prog, u } = this.meshProg;
     gl.colorMask(false, false, false, false);
@@ -2763,7 +2790,82 @@ export class Webgl2Renderer implements Renderer {
       this.drawStructures(m);
     }
     this.drawBoxesDepth(params, boxes);
+    if (plants) this.drawPlantStructuresDepth(params);
     gl.colorMask(true, true, true, true);
+  }
+
+  /**
+   * The placed kinds drawn as structures into the depth only (colour masked and depth written by the caller), with
+   * the structures' slice and cull, and the atlas's cut-out (`sealStructureDepth`): their solid indices, no glass.
+   */
+  private drawPlantStructuresDepth(params: FrameParams): void {
+    const plan = this.framePlants;
+    const plants = this.plants;
+    if (!plan || !plants || plan.split >= plan.draws || params.level?.kind !== 'model') return;
+    const gl = this.gl;
+    const u = plants.u;
+    gl.useProgram(plants.prog);
+    u.mat4('uViewProj', params.viewProj);
+    u.f3('uCameraPos', params.cameraPos[0], params.cameraPos[1], params.cameraPos[2]);
+    u.f1('uOpacity', params.level.structure.faceOpacity);
+    u.f1('uFresnel', 1);
+    putCut(gl, u, solidCut(params.cut?.level));
+    this.setCull(u, params);
+    this.setRelief(u, null);
+    this.bindPlantAtlas(u, plants, true, 2);
+    plants.draw(plan, plan.split, plan.draws, 'solid');
+    gl.useProgram(this.meshProg.prog);
+  }
+
+  /**
+   * The placed kinds drawn as structures, `which` of their indices, with the structures' look (`drawLevelMesh`'s
+   * faces and glass): blend and depth state set by the caller.
+   */
+  private drawPlantStructures(params: FrameParams, level: NonNullable<FrameParams['level']>, opacity: number, which: GlPlantIndices): void {
+    const plan = this.framePlants;
+    const plants = this.plants;
+    if (!plan || !plants || plan.split >= plan.draws || level.kind !== 'model') return;
+    const s = level.structure;
+    const gl = this.gl;
+    const u = plants.u;
+    gl.useProgram(plants.prog);
+    u.mat4('uViewProj', params.viewProj);
+    u.f3('uCameraPos', params.cameraPos[0], params.cameraPos[1], params.cameraPos[2]);
+    if (s.textured) u.f3('uTint', 1, 1, 1);
+    else u.f3('uTint', s.tint[0], s.tint[1], s.tint[2]);
+    u.f1('uOpacity', opacity);
+    u.f1('uBrightness', level.brightness);
+    u.f1('uFresnel', s.textured ? 0 : 1);
+    u.f1('uFlatNormals', s.flat && which !== 'glass' ? 1 : 0);
+    u.f1('uVertexColour', s.textured ? 1 : 0);
+    this.setRelief(u, null);
+    putCut(gl, u, params.cut?.level);
+    this.setCull(u, params);
+    this.bindPlantAtlas(u, plants, s.textured, 2);
+    plants.draw(plan, plan.split, plan.draws, which);
+  }
+
+  /**
+   * The atlas the plants draw from - the level's, their images packed into it - and their own tile table, as
+   * `bindAtlas` binds a mesh's. Nothing textured until the atlas is here, or when `on` is false.
+   */
+  private bindPlantAtlas(u: UniformCache, plants: GlPlants, on: boolean, mode: 1 | 2 = 2, unit = 0): void {
+    const gl = this.gl;
+    const m = this.levelMeshes[0];
+    const tex = on && plants.textured && m?.texture ? m.texture : null;
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, tex ?? this.blankTex());
+    u.i1('uAtlas', unit);
+    u.f1('uTexture', tex ? mode : 0);
+    const surf = tex && m.surface ? m.surface : null;
+    gl.activeTexture(gl.TEXTURE0 + LEVEL_SURFACE_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, surf ?? this.blankTex());
+    u.i1('uSurface', LEVEL_SURFACE_UNIT);
+    u.f1('uSurfaceOn', surf ? 1 : 0);
+    gl.activeTexture(gl.TEXTURE0 + TILE_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, plants.tileTex ?? this.blankTileTex());
+    u.i1('uTiles', TILE_UNIT);
+    gl.activeTexture(gl.TEXTURE0 + unit);
   }
 
   /** The tiled terrain's objects into the depth only (colour masked by the caller), with the structures' slice and cull. */
@@ -3094,6 +3196,21 @@ export class Webgl2Renderer implements Renderer {
     // The plants: solid, depth-writing, lit as the ground is (`../plants.ts`).
     if (!shells && level.plants?.show && this.plants) this.drawPlants(params, level, this.plants);
 
+    // The placed kinds drawn as structures, with the structures' look: solid with the solid ones, else see-through
+    // with the shells (blended, writing no depth).
+    const solidLook = s.textured && s.faceOpacity >= 0.999;
+    if (solidLook !== shells && this.framePlants && this.framePlants.split < this.framePlants.draws) {
+      if (!solidLook) {
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.depthMask(false);
+      }
+      this.drawPlantStructures(params, level, s.faceOpacity, 'solid');
+      gl.useProgram(prog);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
+
     // Textured and fully opaque is a surface like the ground: it writes depth,
     // so a guardrail's far side cannot draw over its near side, and is drawn
     // with it. Anything less is a shell, blended and depth-neutral as below,
@@ -3188,6 +3305,16 @@ export class Webgl2Renderer implements Renderer {
       gl.depthMask(true);
       gl.disable(gl.BLEND);
     }
+    // The placed kinds' glass, as the level's.
+    if (shells && this.framePlants && this.plants?.anyGlass(this.framePlants)) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      this.drawPlantStructures(params, level, s.textured ? LEVEL_GLASS_OPACITY * s.faceOpacity : s.faceOpacity, 'glass');
+      gl.useProgram(prog);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
 
     if (shells && s.showWire) this.cutLevelEdges();
     const wires = shells ? meshes.filter((m) => m.wireCount > 0 && (m.tile ? look.wire : s.showWire) && this.ensureStructureWire(m)) : [];
@@ -3261,8 +3388,8 @@ export class Webgl2Renderer implements Renderer {
   /** Relief cues for the ground pass; `null` turns them all off. */
   /** The level's plants in view (`GlPlants`), with the level mesh's look: their own colour or the level's grey. */
   private drawPlants(params: FrameParams, level: NonNullable<FrameParams['level']>, plants: GlPlants): void {
-    const plan = plants.plan(params, level.plants?.bias ?? 1);
-    if (!plan || !plan.draws) return;
+    const plan = this.framePlants;
+    if (!plan || plan.split <= 0) return;
     const gl = this.gl;
     const u = plants.u;
     gl.useProgram(plants.prog);
@@ -3277,11 +3404,9 @@ export class Webgl2Renderer implements Renderer {
     this.setRelief(u, null);
     putCut(gl, u, params.cut?.level);
     this.setCull(u, params);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.blankTex());
-    u.i1('uAtlas', 0);
-    u.f1('uTexture', 0);
-    plants.draw(plan);
+    // From their texture, lit whole and from the side seen, as a textured structure (a leaf card is a sheet).
+    this.bindPlantAtlas(u, plants, !!level.plants?.texture, 2);
+    plants.draw(plan, 0, plan.split);
   }
 
   private setRelief(u: UniformCache, level: FrameParams['level'] | null): void {

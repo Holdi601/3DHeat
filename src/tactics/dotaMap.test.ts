@@ -36,10 +36,20 @@ describe('the Dota 2 map', () => {
     expect(patchOf('detailed_740.webp')).toBe('7.40');
   });
 
-  it('knows a dota-map level by its parts', () => {
-    const parts = ['ground:terrain', 'structure:terrain', 'structure:tower', 'structure:ancient', 'structure:tree', 'water:river'];
-    expect(isDotaLevel(parts)).toBe(true);
-    expect(isDotaLevel(parts.filter((p) => p !== 'structure:ancient'))).toBe(false);
+  it('knows a dota-map level by its parts, in every version of the tool', () => {
+    // The first files: the terrain and the trees as parts of the drawn scene.
+    const first = ['ground:terrain', 'structure:terrain', 'structure:tower', 'structure:barracks', 'structure:ancient', 'structure:tree', 'water:river'];
+    // 0.8.0 on (textured): the terrain only in the collision scene, buildings and props per material.
+    const textured = ['ground:cliff_wall001', 'structure:tower', 'structure:tower', 'structure:barracks', 'structure:ancient', 'structure:tree', 'structure:outpost'];
+    // 0.12.0 on: the trees instanced (`plants:<model>` kinds are no parts), so no tree part either.
+    const instanced = ['ground:good_base_stone001', 'structure:tower', 'structure:barracks', 'structure:ancient', 'structure:fountain', 'structure:filler'];
+    for (const parts of [first, textured, instanced]) {
+      expect(isDotaLevel(parts)).toBe(true);
+      expect(isDotaLevel(parts.filter((p) => p !== 'structure:ancient'))).toBe(false);
+      expect(isDotaLevel(parts.filter((p) => p !== 'structure:tower'))).toBe(false);
+    }
+    // A CS2 map called Ancient, or any level with a tower, is no Dota map.
+    expect(isDotaLevel(['ground:concrete', 'structure:ancient', 'structure:tower'])).toBe(false);
     expect(isDotaLevel(['ground:concrete', 'structure:metal'])).toBe(false);
     expect(isDotaLevel(undefined)).toBe(false);
   });

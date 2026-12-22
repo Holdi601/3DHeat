@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "Barrièren, Curbs, Schëlder an Objeten, massiv an hiren eegenen Texture gezeechent.",
   "heat.levelPanel.structuresShell": "Gebaier an Objeten, als duerchsichteg Schuel gezeechent, sou datt Dir d’Heat an hinne gesitt.",
   "heat.levelPanel.structureParts": "{parts} vun {total, plural, one {# Deel} other {# Deeler}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Strukturtextur",
   "heat.levelPanel.structureTextureTitle": "Strukture massiv zeechnen, an den Texturen a Faarwen, mat deene se exportéiert goufen - d’Leitplanken, Pneuwänn, Curbs a Schëlder vun enger extrahéierter Rennstreck. Aus zeechent se amplaz als getéint, duerchsichteg Schuel, déi d’Heat hannert an an hinne weist.",
   "heat.levelPanel.wireEdges": "Drotmodell-Kanten",

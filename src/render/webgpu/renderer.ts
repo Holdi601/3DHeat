@@ -30,13 +30,13 @@ import { withWorldLook, worldLookOf, type WorldHeatDraw } from '../worldHeat';
 import { GpuWorldHeat, WORLD_BIN_BINDINGS, type WorldBinKind } from './worldHeat';
 import { floatToHalf, halfToFloat } from '../half';
 import { forcedHeatPrecision } from '../webgl2/glutil';
-import { LEVEL_GLASS_OPACITY, solidStructureCount, structuresOcclude, type Level } from '../level';
+import { LEVEL_GLASS_OPACITY, levelAtlas, solidStructureCount, structuresOcclude, type Level } from '../level';
 import { groundEdges, groundEdgesInRange } from '../groundEdges';
 import { boxOutsideFrustum, diffWorldTiles, frustumPlanes, textureBytes, TileSwap, worldTileBufferBytes } from '../worldTiles';
 import type { WorldTile } from '../../world/tileSet';
 import { GpuTerrain } from './terrain';
 import { GpuBoxes, type BoxCell } from './boxes';
-import { GpuPlants } from './plants';
+import { GpuPlants, type PlantAtlas, type PlantIndices } from './plants';
 import type { PlantPlan } from '../plants';
 import { filterColumnData, packFilterTable, packSignTables, PERSON_FILTER_COLUMN } from '../filterTables';
 import { UNDER_COLUMN } from '../../cut/under';
@@ -2369,7 +2369,7 @@ export class WebgpuRenderer implements Renderer {
     this.levelOwnBytes = 0;
     // The plants: their shapes at once, their trees a slice a frame (`GpuPlants.pump`).
     const plants = level?.kind === 'model' ? (level.plants ?? null) : null;
-    if (plants || this.plants) (this.plants ??= new GpuPlants(this.device, SCENE_FORMAT, DEPTH_FORMAT, GPU_DEPTH_TEST)).set(plants);
+    if (plants || this.plants) (this.plants ??= new GpuPlants(this.device, SCENE_FORMAT, DEPTH_FORMAT, GPU_DEPTH_TEST, alphaBlend())).set(plants);
     if (!level) return;
 
     if (level.kind === 'image') {
@@ -2407,7 +2407,8 @@ export class WebgpuRenderer implements Renderer {
       tileRects: level.tileRects,
     };
     // Its buffers made over frames (`stepLevelJobs`), then the meshes are the level's: one, or a big level's slabs.
-    const atlas = level.atlas && level.uvs ? level.atlas : null;
+    // The level's own UVs or a placed kind's shapes (their images packed into the same atlas: `levelAtlas`).
+    const atlas = levelAtlas(level);
     const surface = atlas && level.surface ? level.surface : null;
     // A tiled terrain's placed objects: small slabs, each with its box, culled by view and reach (`meshesInView`).
     this.levelCull = !!level.cullStructures;
@@ -3331,7 +3332,9 @@ export class WebgpuRenderer implements Renderer {
     } else {
       this.boxes?.clear();
     }
-    this.framePlants = model?.plants?.show && this.plants ? this.plants.plan(params, model.plants.bias ?? 1) : null;
+    // The kinds drawn as plants with the plants switch, those drawn as structures with the "Shell faces" one.
+    const plantsWanted = { plants: !!model?.plants?.show, structures: !!model?.structure.showFaces && !!this.plants?.structures };
+    this.framePlants = model?.plants && this.plants && (plantsWanted.plants || plantsWanted.structures) ? this.plants.plan(params, model.plants.bias ?? 1, plantsWanted) : null;
     const slots = model ? this.pushMeshUniforms(params, model) : null;
     const mapOffset = params.level?.kind === 'image' ? this.pushMapUniform(params, params.level) : 0;
     // The units' lines of sight, a few faces a frame, in passes of their own before the scene that reads them.
@@ -3524,11 +3527,14 @@ export class WebgpuRenderer implements Renderer {
    * The structures that stand in front of the heat this frame: those drawn (`structuresOcclude`). The seal, the
    * structure-depth target and the peeled layers all take these and no others.
    */
-  private occluders(level: LevelDraw | null): { meshes: GpuMesh[]; boxes: boolean } {
-    if (level?.kind !== 'model') return { meshes: [], boxes: false };
+  private occluders(level: LevelDraw | null): { meshes: GpuMesh[]; boxes: boolean; plants: boolean } {
+    if (level?.kind !== 'model') return { meshes: [], boxes: false, plants: false };
+    const fp = this.framePlants;
     return {
       meshes: this.frameMeshes.filter((m) => m.structBuffer && m.structCount > 0 && structuresOcclude(level, !!m.tile)),
       boxes: !!this.boxes && this.frameBoxes.length > 0 && structuresOcclude(level, true),
+      // The placed kinds drawn as structures: planned only while the structures are shown.
+      plants: !!fp && fp.split < fp.draws && structuresOcclude(level, false),
     };
   }
 
@@ -3553,6 +3559,7 @@ export class WebgpuRenderer implements Renderer {
       pass.setBindGroup(1, this.plainAtlasGroup(this.boxes.depth));
       this.boxes.draw(pass, this.frameBoxes);
     }
+    if (occ.plants) this.drawPlantStructures(pass, this.plants?.depth ?? null, 'plants:seal', slots.seal[this.plantAtlasArrived() ? 1 : 0], 'solid');
   }
 
   private pushMapUniform(
@@ -3611,8 +3618,12 @@ export class WebgpuRenderer implements Renderer {
         ),
       );
     }
-    const anyTexture = this.frameMeshes.some((m) => m.texture !== null);
-    const anyBare = this.frameMeshes.some((m) => m.texture === null) || this.frameBoxes.length > 0;
+    // The placed kinds drawn as structures take the structures' slots, textured once the level's atlas is here.
+    const fp = this.framePlants;
+    const plantStructs = !!fp && fp.split < fp.draws;
+    const plantTex = this.plantAtlasArrived();
+    const anyTexture = this.frameMeshes.some((m) => m.texture !== null) || (plantStructs && plantTex);
+    const anyBare = this.frameMeshes.some((m) => m.texture === null) || this.frameBoxes.length > 0 || (plantStructs && !plantTex);
     // [without a texture, with one]. Only the answers some mesh needs are pushed.
     const pair = (push: (textured: boolean) => number): [number, number] => [
       anyBare ? push(false) : 0,
@@ -3636,7 +3647,7 @@ export class WebgpuRenderer implements Renderer {
       ),
     );
     // Glass (`ModelLevel.structureGlass`): see-through over solid textured structures, as they are over shells.
-    const anyGlass = this.frameMeshes.some((m) => m.glassCount > 0);
+    const anyGlass = this.frameMeshes.some((m) => m.glassCount > 0) || (plantStructs && this.plants!.anyGlass(fp));
     const glass: [number, number] = !anyGlass
       ? [0, 0]
       : !s.textured
@@ -3687,8 +3698,12 @@ export class WebgpuRenderer implements Renderer {
     const terrain = params.terrain
       ? this.pushSceneUniform(params, 1e9, 1e9 + 1, model.opacity, model.brightness, [1, 1, 1], 0, model.relief, false, params.terrain.colours, false)
       : 0;
-    // The plants: solid, their own colour or the level's grey, no relief cues (`plants.ts`).
-    const plants = model.plants?.show && this.plants ? this.pushSceneUniform(params, 1e9, 1e9 + 1, 1, model.brightness, [1, 1, 1], 0, null, false, model.plants.colour, false) : 0;
+    // The plants: solid, their own colour or the level's grey, no relief cues (`plants.ts`); from their texture, lit
+    // whole and from the side seen, as a textured structure (a leaf card is a sheet).
+    const plants =
+      fp && fp.split > 0 && model.plants
+        ? this.pushSceneUniform(params, 1e9, 1e9 + 1, 1, model.brightness, [1, 1, 1], 0, null, false, model.plants.colour, model.plants.texture && plantTex ? 2 : false)
+        : 0;
     return { ground, struct, glass, seal, wire, groundWire, water, terrain, plants };
   }
 
@@ -3757,8 +3772,12 @@ export class WebgpuRenderer implements Renderer {
     // side must not draw over its near side. Anything less is a shell.
     const solid = s.textured && s.faceOpacity >= 0.999;
     if (shells) {
-      if (!solid) this.drawStructureFaces(pass, level, slots, this.structPipeline, 'struct');
+      if (!solid) {
+        this.drawStructureFaces(pass, level, slots, this.structPipeline, 'struct');
+        this.drawPlantStructures(pass, this.plants?.shell ?? null, 'plants:shell', slots.struct[this.plantAtlasArrived() ? 1 : 0], 'solid');
+      }
       this.drawLevelGlass(pass, level, slots);
+      this.drawPlantStructures(pass, this.plants?.shell ?? null, 'plants:glass', slots.glass[this.plantAtlasArrived() ? 1 : 0], 'glass');
       if (s.showWire) this.cutLevelEdges();
       for (const m of meshes) {
         if (m.wireCount === 0 || !(m.tile ? look.wire : s.showWire)) continue;
@@ -3828,15 +3847,50 @@ export class WebgpuRenderer implements Renderer {
     if (level.plants?.show && this.plants) {
       const plan = this.framePlants;
       const pipe = this.plants.pipeline;
-      if (plan && pipe) {
+      if (plan && pipe && plan.split > 0) {
         pass.setPipeline(pipe);
         pass.setBindGroup(0, this.sceneBindGroup(pipe, 'plants', slots.plants));
-        pass.setBindGroup(1, this.plainAtlasGroup(pipe));
-        this.plants.draw(pass, plan);
+        pass.setBindGroup(1, this.plants.atlasGroup(pipe, this.plantAtlas()));
+        this.plants.draw(pass, plan, 0, plan.split);
       }
     }
 
-    if (solid) this.drawStructureFaces(pass, level, slots, this.meshPipeline, 'struct-solid');
+    if (solid) {
+      this.drawStructureFaces(pass, level, slots, this.meshPipeline, 'struct-solid');
+      this.drawPlantStructures(pass, this.plants?.solid ?? null, 'plants:solid', slots.struct[this.plantAtlasArrived() ? 1 : 0], 'solid');
+    }
+  }
+
+  /** Whether the plants draw from the level's atlas this frame: a shape has UVs and the atlas is here. */
+  private plantAtlasArrived(): boolean {
+    return !!this.plants?.textured && !!this.levelMeshes[0]?.texture;
+  }
+
+  /** The atlas the plants draw from: the level's (their images are packed into it) once here, else the placeholder. */
+  private plantAtlas(): PlantAtlas {
+    this.ensureAtlasPlaceholders();
+    const m = this.levelMeshes[0];
+    const arrived = this.plantAtlasArrived();
+    return {
+      texture: arrived ? m.texture! : this.atlasPlaceholder!,
+      levels: arrived ? m.textureLevels : null,
+      surface: arrived && m.surface ? m.surface : this.surfacePlaceholder!,
+      sampler: this.atlasSamplerCache!,
+    };
+  }
+
+  /**
+   * This frame's draws of the placed kinds drawn as structures (`PlantKind.structure`), `which` of their indices,
+   * with one of the plants' structure pipelines and a uniform slot: as `drawStructureFaces` draws the level's own.
+   */
+  private drawPlantStructures(pass: GPURenderPassEncoder, pipe: GPURenderPipeline | null, key: string, offset: number, which: PlantIndices): void {
+    const plan = this.framePlants;
+    const plants = this.plants;
+    if (!plan || !plants || !pipe || plan.split >= plan.draws) return;
+    pass.setPipeline(pipe);
+    pass.setBindGroup(0, this.sceneBindGroup(pipe, key, offset));
+    pass.setBindGroup(1, plants.atlasGroup(pipe, this.plantAtlas()));
+    plants.draw(pass, plan, plan.split, plan.draws, which);
   }
 
   /**
@@ -3900,7 +3954,7 @@ export class WebgpuRenderer implements Renderer {
     if (params.level?.kind !== 'model') return 0;
     // A wall on a world tile is as much a surface to count as one on the level; a hidden one is none.
     const occ = this.occluders(params.level);
-    if (!occ.meshes.length && !occ.boxes) return 0;
+    if (!occ.meshes.length && !occ.boxes && !occ.plants) return 0;
     return this.peelViews.length;
   }
 
@@ -3951,7 +4005,7 @@ export class WebgpuRenderer implements Renderer {
     const model = params.level?.kind === 'model' ? params.level : null;
     const occ = this.occluders(model);
     const meshes = occ.meshes;
-    if (model && (meshes.length > 0 || occ.boxes)) {
+    if (model && (meshes.length > 0 || occ.boxes || occ.plants)) {
       // The structures' own uniform slots, so the slice applies here as it does
       // to the seal: a wall cut open must stop counting as a wall. And the
       // texture, as in the seal: a leaf card's cut-out texels are no wall,
@@ -3974,6 +4028,7 @@ export class WebgpuRenderer implements Renderer {
         pass.setBindGroup(1, this.plainAtlasGroup(this.boxes.depth));
         this.boxes.draw(pass, this.frameBoxes);
       }
+      if (occ.plants) this.drawPlantStructures(pass, this.plants?.depth ?? null, 'plants:structonly', offsets[this.plantAtlasArrived() ? 1 : 0], 'solid');
     }
     // Ended even with nothing drawn: the pass is what clears the target to 1.0,
     // which is what "no structure in front of anything" means, and a level with
@@ -4040,6 +4095,21 @@ export class WebgpuRenderer implements Renderer {
         );
         pass.setBindGroup(1, this.plainAtlasGroup(boxPeel, false));
         this.boxes.draw(pass, this.frameBoxes);
+      }
+      const plantPeel = this.plants?.peel;
+      const fp = this.framePlants;
+      if (occ.plants && plantPeel && fp && this.plants) {
+        const offset = offsets[this.plantAtlasArrived() ? 1 : 0];
+        pass.setPipeline(plantPeel);
+        pass.setBindGroup(
+          0,
+          this.cachedBindGroup(`peelplant:${i}:${offset}:${this.depthGeneration}`, plantPeel.getBindGroupLayout(0), () => [
+            { binding: 0, resource: this.uniforms.binding(offset, PEEL_UNIFORM_BYTES) },
+            { binding: 1, resource: source },
+          ]),
+        );
+        pass.setBindGroup(1, this.plants.atlasGroup(plantPeel, this.plantAtlas()));
+        this.plants.draw(pass, fp, fp.split, fp.draws, 'solid');
       }
       pass.end();
       prev = this.peelViews[i];

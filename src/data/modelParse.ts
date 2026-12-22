@@ -876,7 +876,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
       scale?: number[];
       /** A plants node (`render/plants.ts`): its trees' places, turns and sizes. */
       extensions?: { EXT_mesh_gpu_instancing?: { attributes?: Record<string, number> } };
-      extras?: { kind?: unknown; lods?: unknown; lodDistances?: unknown; fallbackGround?: unknown; r6?: { plate?: unknown } };
+      extras?: { kind?: unknown; lods?: unknown; lodDistances?: unknown; drawAs?: unknown; fallbackGround?: unknown; r6?: { plate?: unknown } };
     }>;
     scenes?: Array<{ nodes?: number[]; extras?: { env?: unknown } }>;
     scene?: number;
@@ -1021,31 +1021,74 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
   const plantKindOf: Uint16Array[] = [];
   const plantMeshes = new Set<number>();
   const shapeCache = new Map<number, PlantShape | null>();
+  // Whether any plant shape is drawn from an image: then the file's images go to the worker's atlas whatever the level has.
+  let plantImages = false;
+  /**
+   * A mesh as one shape: every triangle primitive of it (a model's bark and leaves, a house's walls, roof and
+   * windows), their vertices one after the other, the solid ones' triangles first and the glass's (`isGlass`) last.
+   * Each primitive's colour, or its material's (`factorColours`), and its texture's UVs and image (`textureOf`).
+   */
   const plantShape = (meshIndex: number): PlantShape | null => {
     if (shapeCache.has(meshIndex)) return shapeCache.get(meshIndex)!;
-    let out: PlantShape | null = null;
-    const prim = gltf.meshes?.[meshIndex]?.primitives?.find((q) => q.mode === undefined || q.mode === 4);
-    const pos = prim ? readAccessor(prim.attributes.POSITION) : null;
-    if (prim && pos instanceof Float32Array && pos.length >= 9) {
+    const parts: { pos: Float32Array; nrm: Float32Array | null; idx: Uint32Array; col: Float32Array; uvs: Float32Array | null; image: number; glass: boolean }[] = [];
+    for (const prim of gltf.meshes?.[meshIndex]?.primitives ?? []) {
+      if (prim.mode !== undefined && prim.mode !== 4) continue;
+      const pos = readAccessor(prim.attributes.POSITION);
+      if (!(pos instanceof Float32Array) || pos.length < 9) continue;
       const n = pos.length / 3;
       const idxRaw = readAccessor(prim.indices);
-      const indices = idxRaw instanceof Uint32Array ? idxRaw : idxRaw ? new Uint32Array(idxRaw) : Uint32Array.from({ length: n - (n % 3) }, (_, i) => i);
-      const nrm = readAccessor(prim.attributes.NORMAL);
-      const vertices = new Float32Array(n * 6);
-      for (let i = 0; i < n; i++) {
-        vertices[i * 6] = pos[i * 3];
-        vertices[i * 6 + 1] = pos[i * 3 + 1];
-        vertices[i * 6 + 2] = pos[i * 3 + 2];
-        if (nrm instanceof Float32Array && nrm.length >= n * 3) {
-          vertices[i * 6 + 3] = nrm[i * 3];
-          vertices[i * 6 + 4] = nrm[i * 3 + 1];
-          vertices[i * 6 + 5] = nrm[i * 3 + 2];
+      const idx = idxRaw instanceof Uint32Array ? idxRaw : idxRaw ? new Uint32Array(idxRaw) : Uint32Array.from({ length: n - (n % 3) }, (_, i) => i);
+      const nrmRaw = readAccessor(prim.attributes.NORMAL);
+      const colRaw = readAccessor(prim.attributes.COLOR_0);
+      const col = (colRaw instanceof Float32Array ? asRgb(colRaw, n) : null) ?? factorColours(prim, n) ?? new Float32Array(n * 3).fill(0.6);
+      const tex = textureOf(prim);
+      const uvs = tex.uvs && tex.uvs.length >= n * 2 ? tex.uvs : null;
+      parts.push({ pos, nrm: nrmRaw instanceof Float32Array && nrmRaw.length >= n * 3 ? nrmRaw : null, idx, col, uvs, image: uvs ? tex.image : -1, glass: isGlass(gltf.materials?.[prim.material ?? -1]) });
+    }
+    let out: PlantShape | null = null;
+    if (parts.length) {
+      const nv = parts.reduce((a, q) => a + q.pos.length / 3, 0);
+      const ni = parts.reduce((a, q) => a + q.idx.length, 0);
+      const textured = parts.some((q) => q.uvs);
+      const vertices = new Float32Array(nv * 6);
+      const colours = new Float32Array(nv * 3);
+      const indices = new Uint32Array(ni);
+      const uvs = textured ? new Float32Array(nv * 2).fill(-1) : null;
+      const imageOf = textured ? new Int16Array(nv).fill(-1) : null;
+      let v = 0;
+      let i = 0;
+      let glass = 0;
+      // The solid primitives' triangles first, then the glass's.
+      for (const pass of [false, true]) {
+        for (const q of parts) {
+          if (q.glass !== pass) continue;
+          const n = q.pos.length / 3;
+          const at = new Float32Array(n * 6);
+          for (let k = 0; k < n; k++) {
+            at[k * 6] = q.pos[k * 3];
+            at[k * 6 + 1] = q.pos[k * 3 + 1];
+            at[k * 6 + 2] = q.pos[k * 3 + 2];
+            if (q.nrm) {
+              at[k * 6 + 3] = q.nrm[k * 3];
+              at[k * 6 + 4] = q.nrm[k * 3 + 1];
+              at[k * 6 + 5] = q.nrm[k * 3 + 2];
+            }
+          }
+          if (!q.nrm) computeNormals(at, q.idx);
+          vertices.set(at, v * 6);
+          colours.set(q.col.subarray(0, n * 3), v * 3);
+          if (uvs && imageOf && q.uvs) {
+            uvs.set(q.uvs.subarray(0, n * 2), v * 2);
+            imageOf.fill(q.image, v, v + n);
+          }
+          for (let k = 0; k < q.idx.length; k++) indices[i + k] = q.idx[k] + v;
+          i += q.idx.length;
+          if (pass) glass += q.idx.length;
+          v += n;
         }
       }
-      if (!(nrm instanceof Float32Array && nrm.length >= n * 3)) computeNormals(vertices, indices);
-      const colRaw = readAccessor(prim.attributes.COLOR_0);
-      const colours = (colRaw instanceof Float32Array ? asRgb(colRaw, n) : null) ?? factorColours(prim, n) ?? new Float32Array(n * 3).fill(0.6);
-      out = { vertices, colours, indices };
+      out = { vertices, colours, indices, ...(uvs ? { uvs, imageOf } : {}), ...(glass ? { glass } : {}) };
+      if (uvs) plantImages = true;
     }
     shapeCache.set(meshIndex, out);
     return out;
@@ -1068,7 +1111,9 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
     // The game's own distances, one per shape but the last, rising (`plants.ts`, `lodDistances`); else the pixel rule.
     const rawD = node.extras?.lodDistances;
     const dists = Array.isArray(rawD) && rawD.every((d) => typeof d === 'number' && Number.isFinite(d) && d > 0) ? (rawD as number[]).slice(0, shapes.length - 1) : null;
-    plantKinds.push({ name, height: Math.max(ext.top, 1e-3), low: ext.low, reach: ext.reach, lods: shapes, lodDistances: dists && dists.length ? dists : null });
+    // A building, a wall, furniture: drawn as the level's structures are (see-through, sealed, sliced), not as a plant.
+    const structure = node.extras?.drawAs === 'structure';
+    plantKinds.push({ name, height: Math.max(ext.top, 1e-3), low: ext.low, reach: ext.reach, lods: shapes, lodDistances: dists && dists.length ? dists : null, ...(structure ? { structure } : {}) });
     const count = t.length / 3;
     const r = readAccessor(at.ROTATION);
     const sc = readAccessor(at.SCALE);
@@ -1246,6 +1291,8 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
       at += plantKindOf[i].length;
     });
     mesh.plants = buildPlants(plantKinds, trees, kindOf);
+    // Their images go to the worker's atlas too, packed with the level's (`modelWorker.ts`).
+    if (plantImages && !mesh.images?.length) mesh.images = builder.images;
   }
   const env = gltf.scenes?.[sceneIndex]?.extras?.env ?? gltf.asset?.extras?.env;
   if (typeof env === 'string' && env.trim()) mesh.env = env.trim().toLowerCase();

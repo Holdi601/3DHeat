@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "Bariere, borduri, panouri și obiecte, desenate solid, cu texturile lor.",
   "heat.levelPanel.structuresShell": "Clădiri și obiecte, desenate ca o coajă transparentă, ca să puteți vedea căldura din interiorul lor.",
   "heat.levelPanel.structureParts": "{parts} din {total, plural, one {# parte} few {# părți} other {# de părți}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Textura structurilor",
   "heat.levelPanel.structureTextureTitle": "Desenează structurile solid, cu texturile și culorile cu care au fost exportate – parapetele, zidurile de pneuri, bordurile și panourile unei piste extrase. Oprit, le desenează în schimb ca o coajă transparentă colorată, care arată căldura din spatele și din interiorul lor.",
   "heat.levelPanel.wireEdges": "Muchii wireframe",

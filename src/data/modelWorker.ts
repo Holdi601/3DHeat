@@ -2,6 +2,7 @@
 import type { LevelPlants } from '../render/plants';
 import { buildWireframe, classifyParts, setOfPart, splitByClass, type PartClass } from './classify';
 import { buildAtlas, type BuiltAtlas } from './atlas';
+import { joinPlantUvs, splitPlantUvs } from './plantAtlas';
 import { parseModel, type MeshBounds, type ModelUrl } from './modelParse';
 import { breakableRanges, type Breakables } from './breakables';
 import { errorMsg, msg, type Msg } from './msg';
@@ -115,16 +116,21 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
     // Textures are packed before anything is simplified or compacted, so that
     // from here on a textured level is just one more per-vertex array riding
     // along with the colours.
+    // The plants' textured shapes go into the same atlas, their vertices after the level's (`plantAtlas.ts`); the
+    // level's own part of the UVs (null when only plants are textured) rides on as before.
     let atlas: BuiltAtlas | null = null;
-    if (raw.images?.length) {
+    let levelUvs: { uvs: Float32Array | null; uvTiles: Uint16Array | null } = { uvs: null, uvTiles: null };
+    const joined = raw.images?.length ? joinPlantUvs(raw.uvs, raw.imageOf, raw.plants) : null;
+    if (raw.images?.length && joined) {
       post({
         id,
         kind: 'progress',
         label: msg('data.modelWorker.packing', { count: raw.images.length }),
         fraction: null,
       });
-      atlas = await buildAtlas(raw.uvs, raw.imageOf, raw.images);
+      atlas = await buildAtlas(joined.uvs, joined.imageOf, raw.images);
     }
+    levelUvs = splitPlantUvs(atlas, joined, raw.plants);
 
     post({
       id,
@@ -160,8 +166,8 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
       split.groundIndices,
       groundBudget,
       undefined,
-      atlas?.uvs,
-      atlas?.uvTiles,
+      levelUvs.uvs,
+      levelUvs.uvTiles,
     );
 
     post({
@@ -175,8 +181,8 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
       split.structureIndices,
       structureBudget,
       undefined,
-      atlas?.uvs,
-      atlas?.uvTiles,
+      levelUvs.uvs,
+      levelUvs.uvTiles,
     );
 
     post({ id, kind: 'progress', label: msg('data.modelWorker.wireframe'), fraction: null });
@@ -204,7 +210,7 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
     combined.set(glass0, atGlass);
     combined.set(waterIndices0, atWater);
     combined.set(navIndices0, atNav);
-    const packed = compactGeometry(raw.vertices, combined, raw.colours, atlas?.uvs, atlas?.uvTiles);
+    const packed = compactGeometry(raw.vertices, combined, raw.colours, levelUvs.uvs, levelUvs.uvTiles);
     const groundIndices = packed.indices.slice(0, ground.indices.length);
     const structureIndices = packed.indices.slice(ground.indices.length, atWater);
     const waterIndices = packed.indices.slice(atWater, atNav);

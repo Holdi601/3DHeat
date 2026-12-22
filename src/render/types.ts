@@ -900,9 +900,11 @@ export interface LevelDraw {
    * Model only: the level's plants (`ModelLevel.plants`, `render/plants.ts`): `show` when it has any and they are
    * switched on, `colour` to draw them in their own colours (when the level shows any colour or texture), else grey
    * like the rest of a grey level. `bias` the level's detail (`PlantView.bias`: 1 the game's distances, Infinity
-   * the finest shapes, 0 the coarsest). Absent: none drawn.
+   * the finest shapes, 0 the coarsest). `texture`: the plants drawn from the level's atlas where their shapes have
+   * UVs. `show` is the kinds drawn as plants only; the kinds drawn as structures (`PlantKind.structure`) are drawn
+   * with `structure` (its `showFaces`, `textured`, opacity, glass). Absent: none drawn.
    */
-  plants?: { show: boolean; colour: boolean; bias?: number };
+  plants?: { show: boolean; colour: boolean; texture?: boolean; bias?: number };
 }
 
 /**

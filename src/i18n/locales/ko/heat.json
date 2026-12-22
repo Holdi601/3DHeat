@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "방호벽, 연석, 표지판, 소품을 각자의 텍스처로 불투명하게 그립니다.",
   "heat.levelPanel.structuresShell": "건물과 소품을 투명한 껍질로 그려 그 안의 히트를 볼 수 있게 합니다.",
   "heat.levelPanel.structureParts": "{total, plural, other {파트 #개}} 중 {parts}개.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "구조물 텍스처",
   "heat.levelPanel.structureTextureTitle": "구조물을 내보낼 때의 텍스처와 색으로 불투명하게 그립니다 - 추출한 레이스 트랙의 가드레일, 타이어 벽, 연석, 표지판. 끄면 색을 입힌 투명 껍질로 그려, 그 뒤와 안의 히트가 보입니다.",
   "heat.levelPanel.wireEdges": "와이어프레임 모서리",

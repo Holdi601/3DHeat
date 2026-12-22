@@ -1,28 +1,59 @@
 import { frustumPlanes } from '../worldTiles';
-import { PLANT_FLOATS, PLANT_UPLOAD_BYTES, PLANT_WGSL_VS, PlantPlan, plantPixels, plantShapes, type LevelPlants } from '../plants';
+import { PEEL_PLANT_WGSL_VS, PLANT_FLOATS, PLANT_SPAN, PLANT_UPLOAD_BYTES, PLANT_WGSL_VS, PlantPlan, plantPixels, plantShapes, type LevelPlants } from '../plants';
 import type { FrameParams } from '../types';
-import { MESH_NATIVE_WGSL } from './shaders';
+import { MESH_WGSL, PEEL_WGSL } from './shaders';
+
+/** Which of a draw's indices: a plant's all, a structure's solid ones (faces, seal, peel), or its glass. */
+export type PlantIndices = 'all' | 'solid' | 'glass';
+
+/** The atlas the plants draw from: the level's (`ModelLevel.atlas`, their images packed into it) or a placeholder. */
+export interface PlantAtlas {
+  texture: GPUTexture;
+  /** Mip levels that hold the picture yet; null all. */
+  levels: number | null;
+  surface: GPUTexture;
+  sampler: GPUSampler;
+}
 
 /**
- * A level's plants on WebGPU (`../plants.ts`); the WebGL2 renderer's `plants.ts` does the same. The shapes in one
- * vertex, colour and index buffer, the trees in one instance buffer written a slice a frame when the level arrives
- * (nothing read back, nothing written per frame), then the patches in view (`PlantPlan`) as instanced draws from
- * their first tree. The pipeline is the level mesh's (`fsMesh`) with the plants' vertex stage, solid and
- * depth-writing as the ground; the caller binds its scene uniforms and a plain atlas group.
+ * A level's plants and placed models on WebGPU (`../plants.ts`); the WebGL2 renderer's `plants.ts` does the same.
+ * The shapes in one vertex, colour, UV, tile and index buffer, the trees in one instance buffer written a slice a
+ * frame when the level arrives (nothing read back, nothing written per frame), then the patches in view
+ * (`PlantPlan`) as instanced draws from their first tree.
+ *
+ * The pipelines are the level's own fragment stages with the plants' vertex stages: `pipeline` the plants, solid
+ * and depth-writing as the ground; for the kinds drawn as structures (`PlantKind.structure`) the structure passes'
+ * - `shell` see-through faces (no depth write), `solid` faces that write depth, `depth` the depth seal and the
+ * structure-depth target (colour masked), `peel` the peeled layers - as `boxes.ts` has them for a tiled terrain's
+ * objects. All take the same five vertex buffers. The caller binds group 0 (its scene uniforms, or the peel's);
+ * group 1 is `atlasGroup`: the level's atlas, the plants' own tile table and their `backed` flags.
  */
 export class GpuPlants {
   /** Null until compiled: made in the background (`createRenderPipelineAsync`), so a level's arrival holds no frame. */
   pipeline: GPURenderPipeline | null = null;
+  shell: GPURenderPipeline | null = null;
+  solid: GPURenderPipeline | null = null;
+  depth: GPURenderPipeline | null = null;
+  peel: GPURenderPipeline | null = null;
   private shapeBuf: GPUBuffer | null = null;
   private colourBuf: GPUBuffer | null = null;
+  private uvBuf: GPUBuffer | null = null;
+  private tileBuf: GPUBuffer | null = null;
   private indexBuf: GPUBuffer | null = null;
   private treeBuf: GPUBuffer | null = null;
+  private tileTable: GPUBuffer | null = null;
+  private backed: GPUBuffer | null = null;
   private plants: LevelPlants | null = null;
   private spans: Uint32Array = new Uint32Array(0);
   private kindAt: Uint32Array = new Uint32Array(0);
   private written = 0;
   private readonly planner = new PlantPlan();
   private readonly planes = new Float32Array(20);
+  /** Group 1 per pipeline, made again when the atlas changes (its texture arrives, its mip levels fill). */
+  private groups = new Map<GPURenderPipeline, GPUBindGroup>();
+  private groupsFor: [GPUTexture | null, number | null, GPUTexture | null] = [null, null, null];
+  /** Whether a shape has UVs (the level's atlas then means something to them). */
+  textured = false;
   bytes = 0;
 
   constructor(
@@ -30,48 +61,55 @@ export class GpuPlants {
     format: GPUTextureFormat,
     depthFormat: GPUTextureFormat,
     compare: GPUCompareFunction,
+    blend: GPUBlendState,
   ) {
-    const module = device.createShaderModule({ label: 'plants', code: MESH_NATIVE_WGSL + PLANT_WGSL_VS });
-    void device.createRenderPipelineAsync({
-      label: 'plants',
-      layout: 'auto',
-      vertex: {
-        module,
-        entryPoint: 'vsPlant',
-        buffers: [
-          {
-            arrayStride: 24,
-            attributes: [
+    const module = device.createShaderModule({ label: 'plants', code: MESH_WGSL + PLANT_WGSL_VS });
+    const peel = device.createShaderModule({ label: 'plants peel', code: PEEL_WGSL + PEEL_PLANT_WGSL_VS });
+    const buffers = (peeled: boolean): GPUVertexBufferLayout[] => [
+      {
+        arrayStride: 24,
+        attributes: peeled
+          ? [{ shaderLocation: 0, offset: 0, format: 'float32x3' }]
+          : [
               { shaderLocation: 0, offset: 0, format: 'float32x3' },
               { shaderLocation: 1, offset: 12, format: 'float32x3' },
             ],
-          },
-          { arrayStride: 12, attributes: [{ shaderLocation: 2, offset: 0, format: 'float32x3' }] },
-          {
-            arrayStride: PLANT_FLOATS * 4,
-            stepMode: 'instance',
-            attributes: [
-              { shaderLocation: 5, offset: 0, format: 'float32x4' },
-              { shaderLocation: 6, offset: 16, format: 'float32x4' },
-              { shaderLocation: 7, offset: 32, format: 'float32x4' },
-            ],
-          },
+      },
+      { arrayStride: 12, attributes: peeled ? [] : [{ shaderLocation: 2, offset: 0, format: 'float32x3' }] },
+      { arrayStride: 8, attributes: [{ shaderLocation: 3, offset: 0, format: 'float32x2' }] },
+      { arrayStride: 4, attributes: [{ shaderLocation: 4, offset: 0, format: 'uint32' }] },
+      {
+        arrayStride: PLANT_FLOATS * 4,
+        stepMode: 'instance',
+        attributes: [
+          { shaderLocation: 5, offset: 0, format: 'float32x4' },
+          { shaderLocation: 6, offset: 16, format: 'float32x4' },
+          { shaderLocation: 7, offset: 32, format: 'float32x4' },
         ],
       },
-      fragment: { module, entryPoint: 'fsMesh', targets: [{ format }] },
-      primitive: { topology: 'triangle-list' },
-      depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: compare },
-    }).then(
-      (p) => {
-        this.pipeline = p;
-      },
-      (e: unknown) => console.warn('plants: no pipeline', e),
-    );
+    ];
+    const make = (label: string, target: GPUColorTargetState | null, depthWrite: boolean, set: (p: GPURenderPipeline) => void) =>
+      void device
+        .createRenderPipelineAsync({
+          label,
+          layout: 'auto',
+          vertex: { module: target ? module : peel, entryPoint: target ? 'vsPlant' : 'vsPeelPlant', buffers: buffers(!target) },
+          fragment: target ? { module, entryPoint: 'fsMesh', targets: [target] } : { module: peel, entryPoint: 'fsPeel', targets: [] },
+          primitive: { topology: 'triangle-list' },
+          depthStencil: { format: depthFormat, depthWriteEnabled: depthWrite, depthCompare: compare },
+        })
+        .then(set, (e: unknown) => console.warn(`${label}: no pipeline`, e));
+    make('plants', { format }, true, (p) => (this.pipeline = p));
+    make('plants shell', { format, blend, writeMask: GPUColorWrite.ALL }, false, (p) => (this.shell = p));
+    make('plants solid', { format, blend, writeMask: GPUColorWrite.ALL }, true, (p) => (this.solid = p));
+    make('plants depth', { format, blend, writeMask: 0 }, true, (p) => (this.depth = p));
+    make('plants peel', null, true, (p) => (this.peel = p));
   }
 
   private free(): void {
-    for (const b of [this.shapeBuf, this.colourBuf, this.indexBuf, this.treeBuf]) b?.destroy();
-    this.shapeBuf = this.colourBuf = this.indexBuf = this.treeBuf = null;
+    for (const b of [this.shapeBuf, this.colourBuf, this.uvBuf, this.tileBuf, this.indexBuf, this.treeBuf, this.tileTable, this.backed]) b?.destroy();
+    this.shapeBuf = this.colourBuf = this.uvBuf = this.tileBuf = this.indexBuf = this.treeBuf = this.tileTable = this.backed = null;
+    this.groups.clear();
     this.bytes = 0;
   }
 
@@ -81,6 +119,7 @@ export class GpuPlants {
     this.free();
     this.plants = plants && plants.count ? plants : null;
     this.written = 0;
+    this.textured = false;
     if (!this.plants) return;
     const s = plantShapes(this.plants);
     this.spans = s.spans;
@@ -92,14 +131,20 @@ export class GpuPlants {
     };
     this.shapeBuf = make('plant shapes', s.vertices, GPUBufferUsage.VERTEX);
     this.colourBuf = make('plant colours', s.colours, GPUBufferUsage.VERTEX);
+    // Without a texture a few bytes each, read as -1 and 0 (the `backed` flags): no 12 bytes a vertex for nothing.
+    this.uvBuf = make('plant uvs', s.uvs ?? new Float32Array([-1, -1, -1, -1]), GPUBufferUsage.VERTEX);
+    this.tileBuf = make('plant tiles', s.tiles ?? new Uint32Array(4), GPUBufferUsage.VERTEX);
     this.indexBuf = make('plant indices', s.indices, GPUBufferUsage.INDEX);
+    this.tileTable = make('plant tile table', this.plants.tileRects && s.tiles ? this.plants.tileRects : new Float32Array(4), GPUBufferUsage.STORAGE);
+    this.backed = make('plant attributes', new Uint32Array([1, s.uvs ? 1 : 0, s.tiles && this.plants.tileRects ? 1 : 0, 0]), GPUBufferUsage.UNIFORM);
+    this.textured = !!s.uvs;
     this.treeBuf = this.device.createBuffer({ label: 'plants', size: Math.max(16, this.plants.instances.byteLength), usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
-    this.bytes = this.shapeBuf.size + this.colourBuf.size + this.indexBuf.size + this.treeBuf.size;
+    this.bytes = [this.shapeBuf, this.colourBuf, this.uvBuf, this.tileBuf, this.indexBuf, this.treeBuf, this.tileTable].reduce((a, b) => a + b.size, 0);
   }
 
-  /** Whether trees are still to be written (another frame is wanted). */
+  /** Whether trees are still to be written or a pipeline compiled (another frame is wanted). */
   get pending(): boolean {
-    return !!this.plants && (this.written < this.plants.instances.byteLength || !this.pipeline);
+    return !!this.plants && (this.written < this.plants.instances.byteLength || !this.pipeline || !this.shell || !this.solid || !this.depth || !this.peel);
   }
 
   /** Writes the next slice of the trees, `PLANT_UPLOAD_BYTES` at most. */
@@ -111,27 +156,78 @@ export class GpuPlants {
     this.written += n;
   }
 
-  /** This frame's runs, or null with nothing (yet) to draw. */
-  plan(params: FrameParams, bias = 1): PlantPlan | null {
+  /** Whether some kind is drawn as a structure. */
+  get structures(): boolean {
+    return !!this.plants && this.plants.firstStructure < this.plants.kinds.length;
+  }
+
+  /**
+   * This frame's runs, or null with nothing (yet) to draw: the kinds drawn as plants when `plants`, those drawn as
+   * structures when `structures` (`PlantPlan.split` between them).
+   */
+  plan(params: FrameParams, bias = 1, want: { plants: boolean; structures: boolean } = { plants: true, structures: true }): PlantPlan | null {
     const p = this.plants;
-    if (!p || this.pending || !this.pipeline) return null;
+    if (!p || this.pending) return null;
     frustumPlanes(params.viewProj, this.planes);
-    this.planner.plan(p, this.planes, { camera: params.cameraPos, ...plantPixels(params.proj, params.height, params.perspective), bias });
+    this.planner.plan(p, this.planes, { camera: params.cameraPos, ...plantPixels(params.proj, params.height, params.perspective), bias, ...want });
     return this.planner.draws ? this.planner : null;
   }
 
-  /** Draws `plan` with the pipeline and its bind groups already set. */
-  draw(pass: GPURenderPassEncoder, plan: PlantPlan): void {
-    if (!this.shapeBuf || !this.colourBuf || !this.indexBuf || !this.treeBuf) return;
+  /** Group 1 of one of the plants' pipelines: the level's atlas (or the placeholder), the tile table, the flags. */
+  atlasGroup(pipeline: GPURenderPipeline, atlas: PlantAtlas): GPUBindGroup {
+    const key: [GPUTexture | null, number | null, GPUTexture | null] = [atlas.texture, atlas.levels, atlas.surface];
+    if (key.some((k, i) => k !== this.groupsFor[i])) {
+      this.groups.clear();
+      this.groupsFor = key;
+    }
+    let group = this.groups.get(pipeline);
+    if (!group) {
+      const peel = pipeline === this.peel;
+      group = this.device.createBindGroup({
+        label: 'plants atlas',
+        layout: pipeline.getBindGroupLayout(1),
+        entries: [
+          { binding: 0, resource: atlas.levels ? atlas.texture.createView({ mipLevelCount: atlas.levels }) : atlas.texture.createView() },
+          { binding: 1, resource: atlas.sampler },
+          { binding: 2, resource: { buffer: this.tileTable! } },
+          { binding: 3, resource: { buffer: this.backed! } },
+          // The mesh shader reads the surface atlas (normal, roughness, metal); the peel does not.
+          ...(peel ? [] : [{ binding: 4, resource: atlas.surface.createView() }]),
+        ],
+      });
+      this.groups.set(pipeline, group);
+    }
+    return group;
+  }
+
+  /**
+   * Draws `plan`'s draws `from` to `to` (`PlantPlan.split` parts plants from structures), `which` of their indices,
+   * with the pipeline and both groups already set.
+   */
+  draw(pass: GPURenderPassEncoder, plan: PlantPlan, from: number, to: number, which: PlantIndices = 'all'): void {
+    if (!this.shapeBuf || !this.colourBuf || !this.uvBuf || !this.tileBuf || !this.indexBuf || !this.treeBuf || from >= to) return;
     pass.setVertexBuffer(0, this.shapeBuf);
     pass.setVertexBuffer(1, this.colourBuf);
-    pass.setVertexBuffer(2, this.treeBuf);
+    pass.setVertexBuffer(2, this.uvBuf);
+    pass.setVertexBuffer(3, this.tileBuf);
+    pass.setVertexBuffer(4, this.treeBuf);
     pass.setIndexBuffer(this.indexBuf, 'uint32');
     const l = plan.list;
-    for (let i = 0; i < plan.draws; i++) {
-      const o = (this.kindAt[l[i * 4]] + l[i * 4 + 1]) * 2;
-      pass.drawIndexed(this.spans[o + 1], l[i * 4 + 3], this.spans[o], 0, l[i * 4 + 2]);
+    for (let i = from; i < to; i++) {
+      const o = (this.kindAt[l[i * 4]] + l[i * 4 + 1]) * PLANT_SPAN;
+      const solid = this.spans[o + 1];
+      const glass = this.spans[o + 2];
+      const first = which === 'glass' ? this.spans[o] + solid : this.spans[o];
+      const count = which === 'all' ? solid + glass : which === 'solid' ? solid : glass;
+      if (count > 0) pass.drawIndexed(count, l[i * 4 + 3], first, 0, l[i * 4 + 2]);
     }
+  }
+
+  /** Whether any of `plan`'s structure draws has glass (`PlantShape.glass`). */
+  anyGlass(plan: PlantPlan): boolean {
+    const l = plan.list;
+    for (let i = plan.split; i < plan.draws; i++) if (this.spans[(this.kindAt[l[i * 4]] + l[i * 4 + 1]) * PLANT_SPAN + 2] > 0) return true;
+    return false;
   }
 
   destroy(): void {

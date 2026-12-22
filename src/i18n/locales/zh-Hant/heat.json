@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "護欄、路緣、標誌與道具，以各自的材質實體繪製。",
   "heat.levelPanel.structuresShell": "建築物與道具，以透明外殼繪製，讓你能看到其中的熱度。",
   "heat.levelPanel.structureParts": "{total, plural, other {# 個部件}}中的 {parts} 個。",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "結構材質",
   "heat.levelPanel.structureTextureTitle": "以匯出時的材質與顏色實體繪製結構——擷取出的賽道的護欄、輪胎牆、路緣與標誌。關閉則改以著色的透明外殼繪製，可看到結構後方與內部的熱度。",
   "heat.levelPanel.wireEdges": "線框邊",

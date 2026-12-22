@@ -342,6 +342,7 @@
   "heat.levelPanel.structuresTextured": "Barreras, pianos, señales y objetos, dibujados sólidos con sus propias texturas.",
   "heat.levelPanel.structuresShell": "Edificios y objetos, dibujados como una carcasa transparente para que se vea el calor dentro de ellos.",
   "heat.levelPanel.structureParts": "{parts} de {total, plural, one {# parte} other {# partes}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Textura de las estructuras",
   "heat.levelPanel.structureTextureTitle": "Dibujar las estructuras sólidas, con las texturas y colores con que se exportaron: guardarraíles, muros de neumáticos, pianos y señales de un circuito extraído. Si se desactiva, se dibujan como la carcasa translúcida tintada, que muestra el calor detrás y dentro de ellas.",
   "heat.levelPanel.wireEdges": "Aristas en malla",

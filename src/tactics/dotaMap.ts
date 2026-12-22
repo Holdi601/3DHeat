@@ -90,13 +90,15 @@ export async function dotaLevel(fetcher: typeof fetch = fetch): Promise<ImageLev
 }
 
 /**
- * Whether a level's parts are a 3DHeat Dota (`heat3d-dota-maps`) export: its part names
- * (`ground:terrain`, `structure:tower`, `structure:ancient`, `structure:tree`,
- * ...) say so. Ancients are Dota's alone, so no other game's level matches.
+ * Whether a level's parts are a 3DHeat Dota (`heat3d-dota-maps`) export: its building parts
+ * (`structure:tower`, `structure:barracks`, `structure:ancient`) say so, in every version of the tool. Ancients are
+ * Dota's alone, so no other game's level matches. The rest varies by version and is not asked for: the first files
+ * had `ground:terrain` and `structure:tree` in the drawn scene; since 0.8.0 the terrain lies in the collision scene
+ * only, and since 0.12.0 the trees are instanced kinds (`plants:<model>`), which are no parts.
  */
 export function isDotaLevel(partNames: readonly string[] | undefined): boolean {
   const names = new Set(partNames ?? []);
-  return ['ground:terrain', 'structure:tower', 'structure:ancient', 'structure:tree'].every((n) => names.has(n));
+  return ['structure:tower', 'structure:barracks', 'structure:ancient'].every((n) => names.has(n));
 }
 
 /** What the level library notes on a saved Dota 3D level, so the Dota button finds it again. */

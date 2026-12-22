@@ -61,9 +61,11 @@ fn sampleAtlas(uv : vec2<f32>, tile : vec4<f32>) -> vec4<f32> {
 }
 
 
-fn meshColour(colour : vec3<f32>) -> vec3<f32> { return colour; }
-fn meshUv(uv : vec2<f32>) -> vec2<f32> { return uv; }
-fn meshTile(tile : u32) -> vec4<f32> { return tileRect(tile); }
+@group(1) @binding(3) var<uniform> backed : vec4<u32>;
+
+fn meshColour(colour : vec3<f32>) -> vec3<f32> { return select(vec3<f32>(1.0), colour, backed.x != 0u); }
+fn meshUv(uv : vec2<f32>) -> vec2<f32> { return select(vec2<f32>(-1.0), uv, backed.y != 0u); }
+fn meshTile(tile : u32) -> vec4<f32> { return tileRect(select(0u, tile, backed.z != 0u)); }
 
 
 @group(1) @binding(4) var surfaceTex : texture_2d<f32>;
@@ -366,17 +368,20 @@ fn vsPlant(
   @location(0) position : vec3<f32>,
   @location(1) normal : vec3<f32>,
   @location(2) colour : vec3<f32>,
+  @location(3) uv : vec2<f32>,
+  @location(4) tile : u32,
   @location(5) row0 : vec4<f32>,
   @location(6) row1 : vec4<f32>,
   @location(7) row2 : vec4<f32>,
 ) -> MeshOut {
   var out : MeshOut;
   let world = vec3<f32>(dot(row0.xyz, position) + row0.w, dot(row1.xyz, position) + row1.w, dot(row2.xyz, position) + row2.w);
+  // Through the same rows and made unit again: exact for a turn and an even size, close for a stretched rock.
   out.normal = normalize(vec3<f32>(dot(row0.xyz, normal), dot(row1.xyz, normal), dot(row2.xyz, normal)) + vec3<f32>(0.0, 1e-6, 0.0));
   out.world = world;
-  out.colour = colour;
-  out.uv = vec2<f32>(-1.0);
-  out.tile = vec4<f32>(0.0);
+  out.colour = meshColour(colour);
+  out.uv = meshUv(uv);
+  out.tile = meshTile(tile);
   out.pos = u.viewProj * vec4<f32>(world, 1.0);
   return out;
 }

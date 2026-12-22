@@ -339,6 +339,7 @@
   "heat.levelPanel.structuresTextured": "Barriere, cordoli, cartelli e oggetti, disegnati pieni con le loro texture.",
   "heat.levelPanel.structuresShell": "Edifici e oggetti, disegnati come un guscio trasparente per vedere il calore al loro interno.",
   "heat.levelPanel.structureParts": "{total, plural, one {# parte} other {{parts} di # parti}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Texture delle strutture",
   "heat.levelPanel.structureTextureTitle": "Disegna le strutture piene, con le texture e i colori con cui sono state esportate — guardrail, muri di gomme, cordoli e cartelli di un circuito estratto. Disattivato le disegna invece come guscio colorato trasparente, che mostra il calore dietro e dentro di esse.",
   "heat.levelPanel.wireEdges": "Spigoli in wireframe",

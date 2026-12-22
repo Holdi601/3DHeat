@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "Autoværn, kantsten, skilte og rekvisitter, tegnet massive i deres egne teksturer.",
   "heat.levelPanel.structuresShell": "Bygninger og rekvisitter, tegnet som en gennemsigtig skal, så du kan se varmen inde i dem.",
   "heat.levelPanel.structureParts": "{parts} af {total, plural, one {# del} other {# dele}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Strukturtekstur",
   "heat.levelPanel.structureTextureTitle": "Tegn strukturer massive, i de teksturer og farver de blev eksporteret med - en udtrukket racerbanes autoværn, dækstakke, kantsten og skilte. Slået fra tegnes de i stedet som den tonede, gennemsigtige skal, som viser varmen bag og inde i dem.",
   "heat.levelPanel.wireEdges": "Wireframe-kanter",

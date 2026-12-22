@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "Kaiteet, reunakivet, kyltit ja rekvisiitta piirrettynä kiinteinä omilla tekstuureillaan.",
   "heat.levelPanel.structuresShell": "Rakennukset ja rekvisiitta piirrettynä läpinäkyvänä kuorena, jotta näet lämmön niiden sisällä.",
   "heat.levelPanel.structureParts": "{parts}/{total, plural, one {# osa} other {# osaa}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Rakenteiden tekstuuri",
   "heat.levelPanel.structureTextureTitle": "Piirrä rakenteet kiinteinä niillä tekstuureilla ja väreillä, joilla ne vietiin - irrotetun kilparadan kaiteet, rengasvallit, reunakivet ja kyltit. Pois päältä ne piirretään sävytettynä läpinäkyvänä kuorena, joka näyttää lämmön niiden takana ja sisällä.",
   "heat.levelPanel.wireEdges": "Rautalankareunat",

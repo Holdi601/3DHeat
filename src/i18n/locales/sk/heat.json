@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "Zvodidlá, obrubníky, značky a rekvizity, kreslené plné vo vlastných textúrach.",
   "heat.levelPanel.structuresShell": "Budovy a rekvizity kreslené ako priehľadná škrupina, aby ste videli teplo vnútri nich.",
   "heat.levelPanel.structureParts": "{parts} z {total, plural, one {# časti} few {# častí} many {# časti} other {# častí}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Textúra objektov",
   "heat.levelPanel.structureTextureTitle": "Kresliť objekty plné, v textúrach a farbách, s ktorými boli exportované – zvodidlá, pneumatikové bariéry, obrubníky a značky extrahovanej pretekárskej trate. Vypnuté ich kreslí ako zafarbenú priehľadnú škrupinu, ktorá ukazuje teplo za nimi aj v nich.",
   "heat.levelPanel.wireEdges": "Hrany drôteného modelu",

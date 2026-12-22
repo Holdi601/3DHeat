@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "Barrierat, bordurat, tabelat dhe objektet, të vizatuara të plota me teksturat e tyre.",
   "heat.levelPanel.structuresShell": "Ndërtesat dhe objektet, të vizatuara si guaskë e tejdukshme që të shohësh nxehtësinë brenda tyre.",
   "heat.levelPanel.structureParts": "{parts} nga {total, plural, one {# pjesë} other {# pjesë}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Tekstura e strukturave",
   "heat.levelPanel.structureTextureTitle": "Vizato strukturat të plota, me teksturat dhe ngjyrat me të cilat u eksportuan - parmakët mbrojtës, muret me goma, bordurat dhe tabelat e një piste të nxjerrë. Joaktive i vizaton si guaskë e tejdukshme e ngjyrosur, që tregon nxehtësinë pas dhe brenda tyre.",
   "heat.levelPanel.wireEdges": "Skajet e kornizës",

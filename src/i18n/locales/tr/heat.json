@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "Bariyerler, bordürler, tabelalar ve dekor nesneleri kendi dokularıyla katı olarak çizilir.",
   "heat.levelPanel.structuresShell": "Binalar ve dekor nesneleri, içlerindeki ısıyı görebilmeniz için saydam bir kabuk olarak çizilir.",
   "heat.levelPanel.structureParts": "{total, plural, one {# parçanın} other {# parçanın}} {parts} tanesi.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Yapı dokusu",
   "heat.levelPanel.structureTextureTitle": "Yapıları dışa aktarıldıkları doku ve renklerle katı çiz — çıkarılmış bir yarış pistinin bariyerleri, lastik duvarları, bordürleri ve tabelaları. Kapalıyken bunun yerine renkli, içi görünen bir kabuk olarak çizilir; bu da arkalarındaki ve içlerindeki ısıyı gösterir.",
   "heat.levelPanel.wireEdges": "Tel kafes kenarları",

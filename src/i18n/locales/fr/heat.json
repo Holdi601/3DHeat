@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "Barrières, vibreurs, panneaux et objets, dessinés pleins avec leurs propres textures.",
   "heat.levelPanel.structuresShell": "Bâtiments et objets, dessinés comme une coque transparente pour voir la chaleur à l’intérieur.",
   "heat.levelPanel.structureParts": "{total, plural, one {# partie} other {{parts} sur # parties}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Texture des structures",
   "heat.levelPanel.structureTextureTitle": "Dessiner les structures pleines, avec les textures et couleurs de leur export — glissières, murs de pneus, vibreurs et panneaux d’un circuit extrait. Désactivé, elles sont dessinées comme une coque teintée transparente, qui montre la chaleur derrière et à l’intérieur.",
   "heat.levelPanel.wireEdges": "Arêtes en fil de fer",

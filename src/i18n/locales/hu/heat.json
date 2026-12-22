@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "Korlátok, rázókövek, táblák és tárgyak, tömören, a saját textúrájukkal rajzolva.",
   "heat.levelPanel.structuresShell": "Épületek és tárgyak átlátszó héjként rajzolva, hogy lásd a bennük lévő hőt.",
   "heat.levelPanel.structureParts": "{total, plural, one {# részből} other {# részből}} {parts}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Építménytextúra",
   "heat.levelPanel.structureTextureTitle": "Az építmények tömör rajzolása az exportált textúráikkal és színeikkel - egy kinyert versenypálya szalagkorlátjai, gumifalai, rázókövei és táblái. Kikapcsolva helyettük színezett, átlátszó héj rajzolódik, amely mutatja a mögöttük és bennük lévő hőt.",
   "heat.levelPanel.wireEdges": "Drótvázélek",

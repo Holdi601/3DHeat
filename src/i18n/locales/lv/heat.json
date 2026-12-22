@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "Barjeras, apmales, zīmes un objekti, zīmēti necaurredzami ar savām tekstūrām.",
   "heat.levelPanel.structuresShell": "Ēkas un objekti, zīmēti kā caurspīdīga čaula, lai redzētu siltumu to iekšienē.",
   "heat.levelPanel.structureParts": "{parts} no {total, plural, zero {# daļām} one {# daļas} other {# daļām}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Būvju tekstūra",
   "heat.levelPanel.structureTextureTitle": "Zīmēt būves necaurredzamas, ar tekstūrām un krāsām, ar kurām tās eksportētas — izgūtas sacīkšu trases aizsargbarjeras, riepu sienas, apmales un zīmes. Izslēgts tās zīmē kā tonētu caurredzamu čaulu, kas rāda siltumu aiz tām un to iekšienē.",
   "heat.levelPanel.wireEdges": "Karkasa šķautnes",

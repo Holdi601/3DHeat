@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "バリア、縁石、看板、小物を、それぞれのテクスチャで不透明に描画します。",
   "heat.levelPanel.structuresShell": "建物と小物を透明な殻として描画するので、中のヒートが見えます。",
   "heat.levelPanel.structureParts": "{total, plural, other {#個のパーツ}}中{parts}個。",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "構造物のテクスチャ",
   "heat.levelPanel.structureTextureTitle": "構造物をエクスポート時のテクスチャと色で不透明に描画します - 抽出したレーストラックのガードレール、タイヤバリア、縁石、看板などです。オフにすると色付きの透ける殻として描画し、その裏や中のヒートが見えます。",
   "heat.levelPanel.wireEdges": "ワイヤーフレームのエッジ",

@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "Мантинели, бордюри, табели и обекти, изобразени плътно със собствените им текстури.",
   "heat.levelPanel.structuresShell": "Сгради и обекти, изобразени като прозрачна обвивка, за да виждате топлината вътре в тях.",
   "heat.levelPanel.structureParts": "{parts} от {total, plural, one {# част} other {# части}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Текстура на структурите",
   "heat.levelPanel.structureTextureTitle": "Изобразяване на структурите плътно, с текстурите и цветовете, с които са експортирани – мантинелите, стените от гуми, бордюрите и табелите на извлечена писта. Изключено ги изобразява като оцветена прозрачна обвивка, която показва топлината зад и вътре в тях.",
   "heat.levelPanel.wireEdges": "Ръбове на каркаса",

@@ -30,7 +30,7 @@
 import { spinSeconds } from '../spinClock';
 import { StallWatch } from './stallWatch';
 import type { Dataset } from '../../state/types';
-import type { Level, ModelLevel } from '../level';
+import { levelAtlas, type Level, type ModelLevel } from '../level';
 import { packLineStarts, type LineData, type LineSettings } from '../../data/lines';
 import type { DirSource } from '../direction';
 import { coreDirsRequest, coreLinesRequest } from './coreRows';
@@ -1028,9 +1028,11 @@ export class NativeRenderer implements Renderer {
     // The ground, the structures (faces and edges), the water, the UVs and tiles: the viewport
     // draws them, seals the structures' depth and peels their layers for the heat's occlusion.
     this.sendLevelMesh(level, levelIndexSets(level), false);
-    if (level.atlas && level.uvs) {
+    // The level's own UVs or a placed kind's shapes (their images packed into the same atlas: `levelAtlas`).
+    const atlas = levelAtlas(level);
+    if (atlas) {
       // `loadAtlas`: decoded, its mip levels by the browser's scaler, sent once whole.
-      void imageLevels(level.atlas, ATLAS_MIP_LEVELS, stale)
+      void imageLevels(atlas, ATLAS_MIP_LEVELS, stale)
         .then((img) => {
           if (img && !stale()) this.sendLevel(imageMessage(LEVEL_IMAGE, 0, img.width, img.height, img.levels));
         })

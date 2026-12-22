@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "Ograde, ivičnjaci, znakovi i rekviziti, nacrtani puni, u vlastitim teksturama.",
   "heat.levelPanel.structuresShell": "Zgrade i rekviziti, nacrtani kao prozirna ljuska, tako da se vidi toplota u njima.",
   "heat.levelPanel.structureParts": "{parts} od {total, plural, one {# dijela} few {# dijela} other {# dijelova}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Tekstura struktura",
   "heat.levelPanel.structureTextureTitle": "Nacrtaj strukture pune, u teksturama i bojama s kojima su izvezene – zaštitne ograde, zidovi od guma, ivičnjaci i znakovi izvučene trkaće staze. Kada je isključeno, crtaju se kao obojena prozirna ljuska, koja pokazuje toplotu iza i unutar njih.",
   "heat.levelPanel.wireEdges": "Ivice žičanog modela",

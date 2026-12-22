@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "Barrieri, kerbs, tabelli u props, imfassla solidi bit-textures tagħhom.",
   "heat.levelPanel.structuresShell": "Bini u props, imfassla bħala qoxra trasparenti biex tara s-sħana ġo fihom.",
   "heat.levelPanel.structureParts": "{parts} minn {total, plural, one {# parti} two {# partijiet} few {# partijiet} many {# parti} other {# parti}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Texture tal-istrutturi",
   "heat.levelPanel.structureTextureTitle": "Pinġi l-istrutturi solidi, bit-textures u l-kuluri li ġew esportati bihom - il-guardrails, il-ħitan tat-tajers, il-kerbs u t-tabelli ta' ċirkwit estratt. Mitfi jpinġihom bħala l-qoxra trasparenti kkulurita minflok, li turi s-sħana warajhom u ġo fihom.",
   "heat.levelPanel.wireEdges": "Truf tal-wireframe",

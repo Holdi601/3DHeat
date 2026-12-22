@@ -79,7 +79,11 @@ A patch switches back to a finer shape only once it is 8% nearer than where it s
 
 **Level detail** in the level panel (shown when the level has plants or placed models) sets how fine they are drawn: **Auto** (the default) draws finer when frames are quick and coarser when frames run late (at most 2x the distances and down to a quarter), **Full detail** always draws each kind's finest shape, **Simplified** always its coarsest.
 
-They are solid, lit like the ground, and cut by the slice and the distance cut. They are drawn in their own colours when the level shows any colour (its texture, its captured colour, or structures in their own paint), and grey on a grey level. The level panel's **Trees and placed models (count, kinds)** switch turns them off. Library entries do not keep them.
+Plants are solid, lit like the ground, and cut by the slice and the distance cut. They are drawn in their own colours when the level shows any colour (its texture, its captured colour, or structures in their own paint), and grey on a grey level; from their images with the **Ground texture** switch, leaf cards cut out where the image is see-through. The level panel's **Trees and placed models (count, kinds)** switch turns them off. Library entries do not keep them.
+
+A kind the exporter marks as a building (`drawAs: "structure"`: houses, walls, furniture) is drawn like the level's structures instead, the same in all three renderers: see-through shells or solid with the structures' switches, from its images with **Structure texture**, its glass see-through, cut by the slice, and the heat behind it shows as behind any wall. The structures' line in the level panel counts them (*N placed buildings and objects*). They have no wireframe edges.
+
+Every primitive of a shape is drawn (a house's walls, roof and windows; a tree's trunk and leaves), each in its own colour or image. The images of all kinds go into the level's one texture atlas.
 
 **Show part classification (N)** in the panel (shown for models with more than one part) lists every part with its class and the reason - *labelled by the exporter*, *name matches pattern*, *covers X% of the map, Y% up-facing*, *Y% up-facing, Z% of level height*, *ambiguous - defaulted to ground*. To change one, rename the part in the source model and import again; the split is baked into the index buffers.
 
@@ -175,7 +179,8 @@ What the viewer needs from a level, whatever made it:
   - `ROTATION`: VEC4, normalised short or float, any rotation.
   - `SCALE`: float VEC3, one size per axis.
   - `_ROW0`, `_ROW1`, `_ROW2` (optional): float VEC4 each, the three rows of each placement's exact 3 x 4 matrix (rotation and size, then the position in the fourth column). Where present they are used instead of the three above: they can also say a stretch along the world's axes after a turn.
-  - The node's mesh is the finest shape: one triangle primitive with `POSITION` (y up, the foot at the origin, size at scale 1), `NORMAL` and `COLOR_0`.
-  - `extras: { kind, lods: [<mesh indices of the coarser shapes, finest first>], lodDistances?: [<distance up to which each shape but the last is drawn>], height }`.
+  - The node's mesh is the finest shape: triangle primitives with `POSITION` (y up, the foot at the origin, size at scale 1), and optionally `NORMAL`, `COLOR_0` (else the material's base colour) and `TEXCOORD_0` with a base-colour texture (`alphaMode` `MASK` cuts it out; `BLEND` below full opacity, or material `extras.kind: "glass"`, is glass).
+  - `extras: { kind, lods: [<mesh indices of the coarser shapes, finest first>], lodDistances?: [<distance up to which each shape but the last is drawn>], height, drawAs?: "structure" }`; `drawAs: "structure"` draws the kind as a structure (see "Plants and placed models").
+  - `node tools/make-town-level.mjs --out=town.glb` writes a made-up level with every one of these (textured houses with glass drawn as structures, fences by exact rows, trees with leaf cards).
 
   Other glTF viewers draw the same trees through the standard extension.

@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "护栏、路肩、标志牌和道具，以各自的纹理实体绘制。",
   "heat.levelPanel.structuresShell": "建筑和道具，绘制为透明外壳，以便看到其内部的热度。",
   "heat.levelPanel.structureParts": "{total, plural, other {# 个部件}}中的 {parts} 个。",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "结构纹理",
   "heat.levelPanel.structureTextureTitle": "以导出时的纹理和颜色实体绘制结构——提取出的赛道的护栏、轮胎墙、路肩和标志牌。关闭后改为绘制成带色调的透视外壳，可以显示其后方和内部的热度。",
   "heat.levelPanel.wireEdges": "线框边",

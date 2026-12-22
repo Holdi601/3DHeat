@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "Ograde, rubnici, znakovi i predmeti, iscrtani puni, u vlastitim teksturama.",
   "heat.levelPanel.structuresShell": "Zgrade i predmeti, iscrtani kao prozirna ljuska kako biste vidjeli toplinu unutar njih.",
   "heat.levelPanel.structureParts": "{parts} od {total, plural, one {# dijela} few {# dijela} other {# dijelova}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Tekstura objekata",
   "heat.levelPanel.structureTextureTitle": "Iscrtaj objekte pune, u teksturama i bojama s kojima su izvezeni – zaštitne ograde, zidove od guma, rubnike i znakove izvučene trkaće staze. Kad je isključeno, iscrtavaju se kao obojena prozirna ljuska, koja pokazuje toplinu iza i unutar njih.",
   "heat.levelPanel.wireEdges": "Bridovi žičanog modela",

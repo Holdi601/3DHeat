@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "Відбійники, поребрики, знаки й об’єкти, намальовані суцільними у своїх текстурах.",
   "heat.levelPanel.structuresShell": "Будівлі й об’єкти, намальовані прозорою оболонкою, щоб бачити тепло всередині них.",
   "heat.levelPanel.structureParts": "{parts} з {total, plural, one {# частини} few {# частин} many {# частин} other {# частини}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Текстура споруд",
   "heat.levelPanel.structureTextureTitle": "Малювати споруди суцільними, у тих текстурах і кольорах, з якими їх експортовано, — відбійники, шинні стінки, поребрики й знаки видобутої траси. Якщо вимкнено, вони малюються тонованою прозорою оболонкою, крізь яку видно тепло за ними й усередині них.",
   "heat.levelPanel.wireEdges": "Каркасні ребра",

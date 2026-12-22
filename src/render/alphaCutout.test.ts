@@ -157,8 +157,9 @@ describe('alpha cut-out in the depth-only passes', () => {
     expect(gl).toContain('this.bindAtlas(u, m, s.textured, 2);');
     const gpu = readFileSync(resolve(__dirname, 'webgpu/renderer.ts'), 'utf8').replace(/\r\n/g, '\n');
     expect(gpu).toContain('this.sceneBindGroup(pipeline, key, slots.struct[m.texture !== null ? 1 : 0])');
-    expect(gpu).toContain("if (solid) this.drawStructureFaces(pass, level, slots, this.meshPipeline, 'struct-solid');");
-    expect(gpu).toContain("if (!solid) this.drawStructureFaces(pass, level, slots, this.structPipeline, 'struct');");
+    // Placed kinds drawn as structures (`plants.ts`) with them, in the same look.
+    expect(gpu).toContain("if (solid) {\n      this.drawStructureFaces(pass, level, slots, this.meshPipeline, 'struct-solid');\n      this.drawPlantStructures(pass, this.plants?.solid ?? null, 'plants:solid',");
+    expect(gpu).toContain("if (!solid) {\n        this.drawStructureFaces(pass, level, slots, this.structPipeline, 'struct');\n        this.drawPlantStructures(pass, this.plants?.shell ?? null, 'plants:shell',");
     expect(gpu).toContain('s.textured && textured ? 2 : false,');
   });
 });

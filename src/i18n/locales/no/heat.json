@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "Barrierer, kerbs, skilt og rekvisitter, tegnet heldekkende med egne teksturer.",
   "heat.levelPanel.structuresShell": "Bygninger og rekvisitter, tegnet som et gjennomsiktig skall så du kan se varmen inne i dem.",
   "heat.levelPanel.structureParts": "{parts} av {total, plural, one {# del} other {# deler}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Strukturtekstur",
   "heat.levelPanel.structureTextureTitle": "Tegn strukturer heldekkende, med teksturene og fargene de ble eksportert med - en uttrukket racerbanes autovern, dekkvegger, kerbs og skilt. Av tegner dem i stedet som det fargede, gjennomsiktige skallet, som viser varme bak og inne i dem.",
   "heat.levelPanel.wireEdges": "Trådmodellkanter",

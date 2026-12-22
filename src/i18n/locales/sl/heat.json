@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "Ograje, robniki, znaki in rekviziti, narisani polno v svojih teksturah.",
   "heat.levelPanel.structuresShell": "Stavbe in rekviziti, narisani kot prosojna lupina, da vidite toploto v njih.",
   "heat.levelPanel.structureParts": "{parts} od {total, plural, one {# dela} two {# delov} few {# delov} other {# delov}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Tekstura struktur",
   "heat.levelPanel.structureTextureTitle": "Strukture nariše polno, v teksturah in barvah, s katerimi so bile izvožene – varnostne ograje, stene iz pnevmatik, robnike in znake izvlečene dirkalne steze. Izklop jih nariše kot obarvano prosojno lupino, ki pokaže toploto za njimi in v njih.",
   "heat.levelPanel.wireEdges": "Robovi žičnega modela",

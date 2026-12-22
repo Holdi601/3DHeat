@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "Piirded, äärekivid, sildid ja rekvisiidid, joonistatud täidetuna oma tekstuuridega.",
   "heat.levelPanel.structuresShell": "Hooned ja rekvisiidid, joonistatud läbipaistva kestana, et näeksid soojust nende sees.",
   "heat.levelPanel.structureParts": "{parts} osa {total, plural, one {# osast} other {# osast}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Ehitiste tekstuur",
   "heat.levelPanel.structureTextureTitle": "Joonista ehitised täidetuna, nende ekspordiaegsete tekstuuride ja värvidega - eraldatud võistlusraja piirded, rehviseinad, äärekivid ja sildid. Väljas olles joonistatakse need hoopis toonitud läbipaistva kestana, mis näitab soojust nende taga ja sees.",
   "heat.levelPanel.wireEdges": "Traatmudeli servad",

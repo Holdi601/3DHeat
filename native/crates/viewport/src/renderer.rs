@@ -2412,6 +2412,12 @@ impl Renderer {
             if let (true, true, Some(t)) = (lv.boxes, occludes(p, true), &p.terrain) {
                 self.draw_boxes_with(&mut pass, self.boxes_depth(p), lv.seal[0], t);
             }
+            // The placed kinds drawn as structures: their solid faces, no glass.
+            if let Some(pf) = self.plant_structures(p) {
+                let tex = self.plant_atlas_arrived();
+                let pipe = if self.plain(p, tex) { &self.plants.depth_plain } else { &self.plants.depth };
+                self.draw_plants_with(&mut pass, pipe, lv.seal[tex as usize], pf, pf.split..pf.draws.len(), crate::plants::Which::Solid);
+            }
         }
     }
 
@@ -2462,13 +2468,10 @@ impl Renderer {
                 }
             }
         }
-        // The plants in view: solid and depth-writing, as the ground (`plants.rs`).
+        // The plants in view: solid and depth-writing, as the ground (`plants.rs`); from their texture once here.
         if let (Some(off), Some(pf)) = (lv.plants, &p.plants) {
-            let pipe = if self.plain(p, false) { &self.plants.plain } else { &self.plants.pipeline };
-            pass.set_pipeline(pipe);
-            pass.set_bind_group(0, &self.group0(pipe, off), &[]);
-            pass.set_bind_group(1, &self.plain_atlas_group(pipe), &[]);
-            self.plants.draw(pass, pf);
+            let pipe = if self.plain(p, pf.texture && self.plant_atlas_arrived()) { &self.plants.plain } else { &self.plants.pipeline };
+            self.draw_plants_with(pass, pipe, off, pf, 0..pf.split, crate::plants::Which::All);
         }
         if lv.solid {
             self.draw_faces(pass, p, lv, &self.mesh);
@@ -2515,6 +2518,45 @@ impl Renderer {
             let bp = if std::ptr::eq(pipe, &self.occ.faces) { &self.terrain.shell } else if self.plain(p, false) { &self.terrain.solid_plain } else { &self.terrain.solid };
             self.draw_boxes_with(pass, bp, lv.faces[0], t);
         }
+        // The placed kinds drawn as structures, with the same look (planned only while the faces are shown).
+        if let Some(pf) = self.plant_structures(p) {
+            let tex = self.plant_atlas_arrived();
+            let pp = if std::ptr::eq(pipe, &self.occ.faces) { &self.plants.shell } else if self.plain(p, tex) { &self.plants.solid_plain } else { &self.plants.solid };
+            self.draw_plants_with(pass, pp, lv.faces[tex as usize], pf, pf.split..pf.draws.len(), crate::plants::Which::Solid);
+        }
+    }
+
+    /// This frame's draws when some are of placed kinds drawn as structures (`PlantsFrame::split`), their trees all here.
+    fn plant_structures<'p>(&self, p: &'p Packet) -> Option<&'p crate::plants::PlantsFrame> {
+        p.plants.as_ref().filter(|pf| pf.structures() && self.plants.ready())
+    }
+
+    /// Whether the plants draw from the level's atlas: a shape has UVs and the atlas is here.
+    fn plant_atlas_arrived(&self) -> bool {
+        self.plants.textured() && self.level.first().is_some_and(|m| m.texture.is_some())
+    }
+
+    /// Draws `range` of the frame's plant draws, `which` of their indices, with one of the plants' pipelines, a
+    /// uniform slot (or the peel's group 0, `g0`) and the level's atlas (their images are packed into it).
+    #[allow(clippy::too_many_arguments)]
+    fn draw_plants_with(&self, pass: &mut wgpu::RenderPass<'_>, pipe: &wgpu::RenderPipeline, off: u64, pf: &crate::plants::PlantsFrame, range: std::ops::Range<usize>, which: crate::plants::Which) {
+        let g0 = self.group0(pipe, off);
+        self.draw_plants_grouped(pass, pipe, &g0, pf, range, which);
+    }
+
+    fn draw_plants_grouped(&self, pass: &mut wgpu::RenderPass<'_>, pipe: &wgpu::RenderPipeline, g0: &wgpu::BindGroup, pf: &crate::plants::PlantsFrame, range: std::ops::Range<usize>, which: crate::plants::Which) {
+        if range.is_empty() {
+            return;
+        }
+        let arrived = self.plant_atlas_arrived();
+        let m = self.level.first().filter(|_| arrived);
+        let view = m.and_then(|m| m.texture.as_ref()).map_or(&self.atlas_view, |t| &t.1);
+        let surface = m.and_then(|m| m.surface.as_ref()).map_or(&self.surface_view, |t| &t.1);
+        let Some(g1) = self.plants.atlas_group(&self.device, pipe, view, &self.occ.atlas_sampler, surface) else { return };
+        pass.set_pipeline(pipe);
+        pass.set_bind_group(0, g0, &[]);
+        pass.set_bind_group(1, &g1, &[]);
+        self.plants.draw(pass, pf, range, which);
     }
 
     /// The terrain's placed objects in view with one of its box pipelines and a uniform slot.
@@ -2562,6 +2604,10 @@ impl Renderer {
             if let Some(gl) = &m.glass {
                 self.draw_set(pass, &self.occ.faces, lv.glass[m.texture.is_some() as usize], m, gl);
             }
+        }
+        // The placed kinds' glass, as the level's.
+        if let Some(pf) = self.plant_structures(p).filter(|pf| self.plants.any_glass(pf)) {
+            self.draw_plants_with(pass, &self.plants.shell, lv.glass[self.plant_atlas_arrived() as usize], pf, pf.split..pf.draws.len(), crate::plants::Which::Glass);
         }
         let g = self.group0(&self.occ.wire, lv.wire);
         for m in self.meshes().filter(|m| p.flag(if m.tile { F_TILES_WIRE } else { F_STRUCT_WIRE })) {
@@ -2670,8 +2716,12 @@ impl Renderer {
         let flat = p.flag(F_STRUCT_FLAT);
         let st = p.flag(F_STRUCT_TEXTURED);
         let (opacity, face, wire) = (p.f(F_LEVEL_OPACITY), p.f(F_STRUCT_FACE_OPACITY), p.f(F_STRUCT_WIRE_OPACITY));
-        let any_tex = self.level.iter().chain(self.meshes()).any(|m| m.texture.is_some());
-        let any_bare = self.level.iter().chain(self.meshes()).any(|m| m.texture.is_none());
+        // The placed kinds drawn as structures take the structures' slots, textured once the level's atlas is here.
+        let plant_structs = self.plant_structures(p).is_some();
+        let plant_tex = self.plant_atlas_arrived();
+        let any_tex = self.level.iter().chain(self.meshes()).any(|m| m.texture.is_some()) || (plant_structs && plant_tex);
+        let any_bare = self.level.iter().chain(self.meshes()).any(|m| m.texture.is_none()) || (plant_structs && !plant_tex);
+        let any_glass = self.meshes().any(|m| m.glass.is_some()) || self.plant_structures(p).is_some_and(|pf| self.plants.any_glass(pf));
         let any_tile = !self.world.is_empty() || !self.world_out.is_empty();
         for tex in 0..2 {
             if (tex == 1 && !any_tex) || (tex == 0 && !any_bare && !p.flag(F_LEVEL_TEXTURE) && !p.flag(F_TILES_TEXTURE)) {
@@ -2685,7 +2735,7 @@ impl Renderer {
             // Textured structures in their own colours, no rim: surfaces, not shells.
             g.faces[tex] = self.mesh_uniform(p, far, face, if st { [1.0; 3] } else { tint }, if st { 0.0 } else { 1.0 }, false, flat, st, if st && t { 2.0 } else { 0.0 }, false);
             // Glass: over solid textured structures in its own texture, see-through; over shells, one of them.
-            g.glass[tex] = if st && self.meshes().any(|m| m.glass.is_some()) { self.mesh_uniform(p, far, LEVEL_GLASS_OPACITY * face, [1.0; 3], 0.0, false, false, true, if t { 2.0 } else { 0.0 }, false) } else { g.faces[tex] };
+            g.glass[tex] = if st && any_glass { self.mesh_uniform(p, far, LEVEL_GLASS_OPACITY * face, [1.0; 3], 0.0, false, false, true, if t { 2.0 } else { 0.0 }, false) } else { g.faces[tex] };
             // The seal's colour is masked: the texture decides only the cut-out, whenever it has arrived.
             g.seal[tex] = self.mesh_uniform(p, far, face, tint, 1.0, false, flat, false, if t { 2.0 } else { 0.0 }, true);
         }
@@ -2705,9 +2755,11 @@ impl Renderer {
             }
         }
         g.water = self.mesh_uniform(p, far, p.f(F_WATER_OPACITY), water_tint, 0.0, false, false, false, 0.0, false);
-        // The plants: solid, their own colour or the level's grey, no relief cues (`plants.ts`).
-        if let (true, Some(pf)) = (self.plants.ready(), &p.plants) {
-            g.plants = Some(self.mesh_uniform(p, far, 1.0, [1.0; 3], 0.0, false, false, pf.colour, 0.0, false));
+        // The plants: solid, their own colour or the level's grey, no relief cues (`plants.ts`); from their texture,
+        // lit whole and from the side seen, as a textured structure (a leaf card is a sheet).
+        if let (true, Some(pf)) = (self.plants.ready(), p.plants.as_ref().filter(|pf| pf.plants())) {
+            let texture = if pf.texture && plant_tex { 2.0 } else { 0.0 };
+            g.plants = Some(self.mesh_uniform(p, far, 1.0, [1.0; 3], 0.0, false, false, pf.colour, texture, false));
         }
         g.solid = st && face >= 0.999;
         g
@@ -2720,7 +2772,8 @@ impl Renderer {
             return;
         }
         let boxes = p.flag(F_LEVEL_ON) && occludes(p, true) && self.terrain.any_boxes(p.terrain.as_ref());
-        let on = p.flag(F_LEVEL_ON) && (self.meshes().any(|m| m.structure.is_some() && occludes(p, m.tile)) || boxes);
+        let plants = p.flag(F_LEVEL_ON) && occludes(p, false) && self.plant_structures(p).is_some();
+        let on = p.flag(F_LEVEL_ON) && (self.meshes().any(|m| m.structure.is_some() && occludes(p, m.tile)) || boxes || plants);
         let offs = on.then(|| {
             let f = p.frame.as_ref().unwrap();
             let tint = [f[F_STRUCT_TINT], f[F_STRUCT_TINT + 1], f[F_STRUCT_TINT + 2]];
@@ -2756,6 +2809,11 @@ impl Renderer {
             }
             if let (true, Some(t)) = (boxes, &p.terrain) {
                 self.draw_boxes_with(&mut pass, self.boxes_depth(p), offs[0], t);
+            }
+            if let (true, Some(pf)) = (plants, self.plant_structures(p)) {
+                let tex = self.plant_atlas_arrived();
+                let pipe = if self.plain(p, tex) { &self.plants.depth_plain } else { &self.plants.depth };
+                self.draw_plants_with(&mut pass, pipe, offs[tex as usize], pf, pf.split..pf.draws.len(), crate::plants::Which::Solid);
             }
         }
     }
@@ -2829,6 +2887,19 @@ impl Renderer {
                 pass.set_bind_group(1, &self.plain_atlas_group(&self.terrain.peel), &[]);
                 self.terrain.draw_boxes(&mut pass, t);
             }
+            // The placed kinds drawn as structures: their own group too, the atlas's cut-out as the meshes'.
+            if let Some(pf) = self.plant_structures(p).filter(|_| occludes(p, false)) {
+                let tex = self.plant_atlas_arrived();
+                let bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("plants peel"),
+                    layout: &self.plants.peel.get_bind_group_layout(0),
+                    entries: &[
+                        wgpu::BindGroupEntry { binding: 0, resource: self.ring.binding(offs[tex as usize], PEEL_UNIFORM_BYTES as usize) },
+                        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(prev) },
+                    ],
+                });
+                self.draw_plants_grouped(&mut pass, &self.plants.peel, &bg, pf, pf.split..pf.draws.len(), crate::plants::Which::Solid);
+            }
         }
     }
 
@@ -2837,7 +2908,7 @@ impl Renderer {
         if !p.flag(F_LEVEL_ON) {
             return 0;
         }
-        let walls = self.meshes().any(|m| m.structure.is_some() && occludes(p, m.tile));
+        let walls = self.meshes().any(|m| m.structure.is_some() && occludes(p, m.tile)) || (occludes(p, false) && self.plant_structures(p).is_some());
         self.occ.active_layers(p.f(F_OCCLUSION), walls || (occludes(p, true) && self.terrain.any_boxes(p.terrain.as_ref())))
     }
 

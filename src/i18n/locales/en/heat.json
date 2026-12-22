@@ -342,6 +342,7 @@
   "heat.levelPanel.structuresTextured": "Barriers, kerbs, signs and props, drawn solid in their own textures.",
   "heat.levelPanel.structuresShell": "Buildings and props, drawn as a transparent shell so you can see the heat inside them.",
   "heat.levelPanel.structureParts": "{parts} of {total, plural, one {# part} other {# parts}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Structure texture",
   "heat.levelPanel.structureTextureTitle": "Draw structures solid, in the textures and colours they were exported with - an extracted racetrack's guardrails, tyre walls, kerbs and signs. Off draws them as the tinted see-through shell instead, which shows heat behind and inside them.",
   "heat.levelPanel.wireEdges": "Wireframe edges",

@@ -28,6 +28,9 @@ import {
   structureDraw,
   structuresColoured,
   structuresTextured,
+  levelAtlas,
+  plantCounts,
+  plantStructuresTextured,
   type MapAnchor,
   type ModelLevel,
 } from '../../render/level';
@@ -137,7 +140,8 @@ function modelPayload(level: ModelLevel) {
 /** Assemble a ModelLevel from what the worker produced. */
 export function modelLevelFrom(name: string, m: LoadedModel): ModelLevel {
   const dense = (m.structureTriangles ?? 0) > WIRE_OFF_ABOVE_TRIANGLES;
-  const textured = !!m.atlas && structuresTextured(m.structureIndices, m.uvs, m.uvTiles);
+  // Placed kinds drawn as structures count too (`PlantKind.structure`): a level whose buildings are all placed kinds.
+  const textured = !!m.atlas && (structuresTextured(m.structureIndices, m.uvs, m.uvTiles) || plantStructuresTextured(m.plants));
   // Structures painted per object (an extracted level's own colours): solid in the match replay, as buildings.
   const coloured = structuresColoured(m.structureIndices, m.colours);
   return {
@@ -158,7 +162,7 @@ export function modelLevelFrom(name: string, m: LoadedModel): ModelLevel {
     ...(m.env ? { env: m.env } : {}),
     // On where it exists: a texture is in the file because it was exported to
     // be seen. See `ModelLevel.showTexture`.
-    showTexture: !!(m.uvs && m.atlas),
+    showTexture: !!levelAtlas(m),
     indices: m.indices,
     structureIndices: m.structureIndices,
     ...(m.structureGlass ? { structureGlass: m.structureGlass } : {}),
@@ -196,7 +200,7 @@ export function modelLevelFrom(name: string, m: LoadedModel): ModelLevel {
     //
     // Off with very many structures too: floors and roofs of a level of rooms
     // are ground, and their edges were a white noise over the people.
-    groundWireOpacity: dense || (m.uvs && m.atlas) ? 0 : 0.3,
+    groundWireOpacity: dense || levelAtlas(m) ? 0 : 0.3,
     ...STRUCTURE_DEFAULTS,
     // A level of very many structures without colours of its own: a quiet grey
     // without edges, as one with them see-through (`buildings.ts`). In the cyan
@@ -802,6 +806,8 @@ export function LevelPanel() {
   const partNames = mdl?.partNames ?? [];
   const partClasses = mdl?.partClasses ?? [];
   const structureParts = partClasses.filter((c) => c === 'structure').length;
+  // The placed kinds drawn as plants and those drawn as structures, counted apart: each switch says what it shows.
+  const pc = plantCounts(mdl?.plants);
 
   return (
     <Section title={t('heat.levelPanel.title')}>
@@ -988,9 +994,9 @@ export function LevelPanel() {
                 format={(v) => (v <= 0 ? t('heat.levelPanel.off') : percent(v))}
                 hint={t('heat.levelPanel.elevationRampHint')}
               />
-              {(mdl.plants?.count ?? 0) > 0 && (
+              {pc.plants > 0 && (
                 <Check
-                  label={t('heat.levelPanel.plants', { count: mdl.plants!.count.toLocaleString(), kinds: mdl.plants!.kinds.length })}
+                  label={t('heat.levelPanel.plants', { count: pc.plants.toLocaleString(), kinds: pc.plantKinds })}
                   checked={mdl.showPlants !== false}
                   onChange={(showPlants) => patchLevel({ showPlants })}
                   title={t('heat.levelPanel.plantsTitle')}
@@ -1034,7 +1040,7 @@ export function LevelPanel() {
                 onChange={(wireframe) => patchLevel({ wireframe })}
                 title={t('heat.levelPanel.wireframeTitle')}
               />
-              {(mdl.uvs && mdl.atlas) || mdl.terrain ? (
+              {levelAtlas(mdl) || mdl.terrain ? (
                 <Check
                   label={t('heat.levelPanel.groundTexture')}
                   checked={mdl.showTexture !== false}
@@ -1068,10 +1074,11 @@ export function LevelPanel() {
                         total: partClasses.length,
                       })}`
                     : ''}
+                  {pc.structures > 0 ? ` ${t('heat.levelPanel.placedStructures', { count: pc.structures.toLocaleString(), kinds: pc.structureKinds })}` : ''}
                 </div>
               </div>
 
-              {(mdl.uvs && mdl.atlas) || mdl.structureColours ? (
+              {levelAtlas(mdl) || mdl.structureColours ? (
                 <Check
                   label={t('heat.levelPanel.structureTexture')}
                   checked={mdl.structureTexture === true}

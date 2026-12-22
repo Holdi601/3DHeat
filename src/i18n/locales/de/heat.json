@@ -336,6 +336,7 @@
   "heat.levelPanel.structuresTextured": "Begrenzungen, Randsteine, Schilder und Objekte, massiv in ihren eigenen Texturen gezeichnet.",
   "heat.levelPanel.structuresShell": "Gebäude und Objekte, als transparente Hülle gezeichnet, damit du die Heatmap darin sehen kannst.",
   "heat.levelPanel.structureParts": "{parts} von {total, plural, one {# Teil} other {# Teilen}}.",
+  "heat.levelPanel.placedStructures": "{count} platzierte Gebäude und Objekte ({kinds, plural, one {# Art} other {# Arten}}), gezeichnet wie die Strukturen.",
   "heat.levelPanel.structureTexture": "Strukturtextur",
   "heat.levelPanel.structureTextureTitle": "Strukturen massiv zeichnen, in den Texturen und Farben, mit denen sie exportiert wurden – die Leitplanken, Reifenstapel, Randsteine und Schilder einer extrahierten Rennstrecke. Aus zeichnet sie stattdessen als getönte, durchsichtige Hülle, die die Heatmap dahinter und darin zeigt.",
   "heat.levelPanel.wireEdges": "Drahtgitterkanten",

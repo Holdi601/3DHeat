@@ -21,6 +21,14 @@
  *
  * The shapes are lit by the level's own mesh shader (WebGL2 `MESH_FS`, WebGPU `fsMesh`, the native viewport's
  * `plants.wgsl`), so they follow the level's light, brightness, slice and distance cut like any other solid part.
+ * A shape may carry the level's texture (`PlantShape.uvs`, its images packed into the level's atlas by the model
+ * worker): drawn from it like a textured structure, a leaf card's empty corners cut out.
+ *
+ * A kind the file tags `extras.drawAs = "structure"` (a building, a wall, furniture) is drawn as the level's
+ * structures are, not as a plant: see-through shells or solid with the "Shell faces" look, its glass see-through,
+ * in the depth seal, the structure-depth target and the peeled layers that hide heat behind walls, and cut by the
+ * slice like any wall. The kinds are sorted plants first (`LevelPlants.firstStructure`), so a frame's draws are
+ * the plants' then the structures' (`PlantPlan.split`).
  */
 
 /**
@@ -69,11 +77,27 @@ export const LOD_REF_FOCAL_PX = 540 / Math.tan(Math.PI / 6);
 /** How far past a shape's edge (a share of the distance) the distance must go before that shape changes. */
 export const LOD_HYSTERESIS = 0.08;
 
-/** One shape of a kind: interleaved position + normal (6 floats a vertex), colour (3), triangles. */
+/**
+ * One shape of a kind: interleaved position + normal (6 floats a vertex), colour (3), triangles. All of a glTF
+ * mesh's triangle primitives in one: their vertices one after the other, their triangles the solid ones first and
+ * the glass (`alphaMode` BLEND, `isGlass`) last.
+ */
 export interface PlantShape {
   vertices: Float32Array;
   colours: Float32Array;
   indices: Uint32Array;
+  /**
+   * Texture coordinates, 2 floats a vertex: once the model worker has packed the atlas, into the level's atlas (a
+   * tiled vertex's its image's own, see `tiles`), -1 where the vertex has no texture. Before, the file's own UVs
+   * into the image `imageOf` names. Absent or null when no part of the shape is textured.
+   */
+  uvs?: Float32Array | null;
+  /** Per vertex its tile number in the atlas (`ModelLevel.uvTiles`), 0 for an atlas UV; absent when none tiles. */
+  tiles?: Uint16Array | null;
+  /** Per vertex the file's image its UV is in, -1 none: what the worker packs; dropped once it has. */
+  imageOf?: Int16Array | null;
+  /** The last this-many indices are glass: a structure kind draws them see-through and seals no depth with them. */
+  glass?: number;
 }
 
 export interface PlantKind {
@@ -91,10 +115,20 @@ export interface PlantKind {
    * next takes over. Absent: the first shape down to `PLANT_NEAR_PX` pixels, then the second.
    */
   lodDistances?: number[] | null;
+  /** Drawn as the level's structures are (`extras.drawAs = "structure"`), not as a plant. */
+  structure?: boolean;
 }
 
 export interface LevelPlants {
+  /** The kinds, those drawn as plants first, then those drawn as structures from `firstStructure` on. */
   kinds: PlantKind[];
+  /** The first kind drawn as a structure (`PlantKind.structure`); `kinds.length` when none is. */
+  firstStructure: number;
+  /**
+   * The repeating images' rectangles in the level's atlas, four floats each (`ModelLevel.tileRects`), for the
+   * shapes' `tiles`: the plants' own copy, set by the model worker when a shape tiles. Absent when none does.
+   */
+  tileRects?: Float32Array | null;
   /** `PLANT_FLOATS` per tree, kind by kind, each kind's in patch order. */
   instances: Float32Array;
   count: number;
@@ -154,7 +188,14 @@ export function shapeExtent(s: PlantShape): { top: number; low: number; reach: n
  * kind. A counting sort by (kind, patch), then the entries and their boxes: linear in the trees, done once in the
  * model worker.
  */
-export function buildPlants(kinds: PlantKind[], trees: Float32Array, kindOf: Uint16Array): LevelPlants {
+export function buildPlants(given: PlantKind[], trees: Float32Array, givenKindOf: Uint16Array): LevelPlants {
+  // The plants' kinds first, then the structures', each in file order: a frame's draws come out in that order.
+  const order = given.map((_, i) => i).sort((a, b) => Number(!!given[a].structure) - Number(!!given[b].structure) || a - b);
+  const kinds = order.map((i) => given[i]);
+  const firstStructure = kinds.findIndex((k) => k.structure);
+  const to = new Uint16Array(given.length);
+  order.forEach((from, at) => (to[from] = at));
+  const kindOf = order.every((from, at) => from === at) ? givenKindOf : givenKindOf.map((k) => to[Math.min(k, given.length - 1)]);
   const count = kindOf.length;
   let minX = Infinity;
   let minZ = Infinity;
@@ -233,7 +274,24 @@ export function buildPlants(kinds: PlantKind[], trees: Float32Array, kindOf: Uin
     const tall = (x.top - x.low) * Math.hypot(trees[o + 1], trees[o + 5], trees[o + 9]);
     if (tall > entryTall[e]) entryTall[e] = tall;
   }
-  return { kinds, instances, count, grid, minX, minZ, cell, entries, entryKind, entryFirst, entryCount, entryBox, entryTall };
+  return { kinds, firstStructure: firstStructure < 0 ? kinds.length : firstStructure, instances, count, grid, minX, minZ, cell, entries, entryKind, entryFirst, entryCount, entryBox, entryTall };
+}
+
+/** Whether any shape of the plants is drawn from the atlas: some vertex with a UV or a tile. */
+export function plantsTextured(p: LevelPlants | null | undefined): boolean {
+  if (!p) return false;
+  for (const k of p.kinds) {
+    for (const s of k.lods) {
+      if (s.tiles?.some((t) => t > 0)) return true;
+      if (s.uvs) for (let i = 0; i < s.uvs.length; i += 2) if (s.uvs[i] >= 0) return true;
+    }
+  }
+  return false;
+}
+
+/** Whether any kind of the plants is drawn as a structure. */
+export function plantStructures(p: LevelPlants | null | undefined): boolean {
+  return !!p && p.firstStructure < p.kinds.length;
 }
 
 /** The GPU bytes of a level's plants: the instances and every shape. */
@@ -244,7 +302,7 @@ export function plantBytes(p: LevelPlants): number {
     for (const s of k.lods) {
       if (seen.has(s)) continue;
       seen.add(s);
-      b += s.vertices.byteLength + s.colours.byteLength + s.indices.byteLength;
+      b += s.vertices.byteLength + s.colours.byteLength + s.indices.byteLength + (s.uvs?.byteLength ?? 0) + (s.tiles?.byteLength ?? 0) * 2;
     }
   }
   return b;
@@ -268,6 +326,10 @@ export interface PlantView {
    * `Infinity` the finest shape wherever drawn (Full detail), 0 the coarsest (Simplified). Unset: 1.
    */
   bias?: number;
+  /** Plan the kinds drawn as plants (the plants switch); unset: yes. */
+  plants?: boolean;
+  /** Plan the kinds drawn as structures (the "Shell faces" switch); unset: yes. */
+  structures?: boolean;
 }
 
 /** The pixel scale of a projection (`FrameParams.proj`, column-major) at a viewport `height` pixels high. */
@@ -301,11 +363,13 @@ export function pickShape(k: PlantKind, seen: number, px: number, was: number): 
 
 /**
  * This frame's draws, rebuilt in place: `list` holds (kind, shape (0 the finest), first tree, trees) four ints a
- * draw, `draws` of them; `trees` how many trees they draw, `triangles` how many triangles.
+ * draw, `draws` of them; `trees` how many trees they draw, `triangles` how many triangles. The draws before `split`
+ * are of kinds drawn as plants, those from it on of kinds drawn as structures (`LevelPlants.firstStructure`).
  */
 export class PlantPlan {
   list = new Int32Array(256 * 4);
   draws = 0;
+  split = 0;
   trees = 0;
   triangles = 0;
   /** Each entry's shape last frame (-1 not drawn), for the hysteresis. */
@@ -336,8 +400,12 @@ export class PlantPlan {
    */
   plan(p: LevelPlants, planes: Float32Array | null, view: PlantView): void {
     this.draws = 0;
+    this.split = 0;
     this.trees = 0;
     this.triangles = 0;
+    const wantPlants = view.plants !== false;
+    const wantStructures = view.structures !== false;
+    const first = p.firstStructure ?? p.kinds.length;
     if (this.plants !== p || this.shape.length !== p.entries) {
       this.plants = p;
       this.shape = new Int8Array(p.entries).fill(-1);
@@ -357,7 +425,8 @@ export class PlantPlan {
       const k = p.entryKind[e];
       const b = e * 6;
       let s = -1;
-      if (!(planes && outside(planes, box[b], box[b + 1], box[b + 2], box[b + 3], box[b + 4], box[b + 5]))) {
+      const wanted = k < first ? wantPlants : wantStructures;
+      if (wanted && !(planes && outside(planes, box[b], box[b + 1], box[b + 2], box[b + 3], box[b + 4], box[b + 5]))) {
         const tall = p.entryTall[e];
         let px: number;
         let seen: number;
@@ -378,16 +447,18 @@ export class PlantPlan {
         }
       }
       this.shape[e] = s;
-      const first = p.entryFirst[e];
-      if (s >= 0 && k === rk && s === rs && first === rEnd) {
+      const at = p.entryFirst[e];
+      if (s >= 0 && k === rk && s === rs && at === rEnd) {
         rEnd += p.entryCount[e];
         continue;
       }
       if (rs >= 0) this.push(rk, rs, rFirst, rEnd - rFirst, tris[rk][rs]);
+      // Entries come kind by kind, the plants' kinds first: the draws before the first structure's are the plants'.
+      if (s >= 0 && k < first) this.split = this.draws + 1;
       rk = k;
       rs = s;
-      rFirst = first;
-      rEnd = first + p.entryCount[e];
+      rFirst = at;
+      rEnd = at + p.entryCount[e];
     }
     if (rs >= 0) this.push(rk, rs, rFirst, rEnd - rFirst, tris[rk][rs]);
   }
@@ -404,17 +475,39 @@ function outside(planes: Float32Array, x0: number, y0: number, z0: number, x1: n
   return false;
 }
 
+/** Words a (kind, shape) pair takes in `plantShapes().spans`: its first index, its solid indices, its glass indices. */
+export const PLANT_SPAN = 3;
+
+/** The one set of buffers a backend makes of the plants' shapes (`plantShapes`). */
+export interface PlantShapes {
+  /** Position + normal, 6 floats a vertex. */
+  vertices: Float32Array;
+  /** 3 floats a vertex. */
+  colours: Float32Array;
+  /** 2 floats a vertex, -1 where untextured; null when no shape has a texture. */
+  uvs: Float32Array | null;
+  /** A tile number a vertex (`PlantShape.tiles`); null when no shape tiles. */
+  tiles: Uint32Array | null;
+  /** Every shape's indices, offset to the shared vertices; a shape's solid triangles, then its glass. */
+  indices: Uint32Array;
+  /** `PLANT_SPAN` words a (kind, shape): first index, solid index count, glass index count. Kind `k`'s from pair `kindAt[k]`. */
+  spans: Uint32Array;
+  kindAt: Uint32Array;
+}
+
 /**
- * Where each shape lies in the one vertex, colour and index buffer a backend makes of them: `spans` two words a
- * (kind, shape) - first index and index count, indices already offset to the shared vertex buffer - kind `k`'s from
- * pair `kindAt[k]`; and the three arrays. A draw of (kind, shape) reads pair `kindAt[kind] + shape`.
+ * Where each shape lies in the one vertex, colour, UV, tile and index buffer a backend makes of them: `spans`
+ * `PLANT_SPAN` words a (kind, shape) - first index, solid index count, glass index count, indices already offset to
+ * the shared vertex buffer - kind `k`'s from pair `kindAt[k]`. A draw of (kind, shape) reads pair `kindAt[kind] + shape`.
  */
-export function plantShapes(p: LevelPlants): { vertices: Float32Array; colours: Float32Array; indices: Uint32Array; spans: Uint32Array; kindAt: Uint32Array } {
+export function plantShapes(p: LevelPlants): PlantShapes {
   let nv = 0;
   let ni = 0;
   const shapes: PlantShape[] = [];
   const seen = new Set<PlantShape>();
   let pairs = 0;
+  let anyUv = false;
+  let anyTile = false;
   for (const k of p.kinds) {
     pairs += k.lods.length;
     for (const s of k.lods) {
@@ -423,78 +516,88 @@ export function plantShapes(p: LevelPlants): { vertices: Float32Array; colours: 
       shapes.push(s);
       nv += s.vertices.length / 6;
       ni += s.indices.length;
+      anyUv ||= !!s.uvs;
+      anyTile ||= !!s.tiles;
     }
   }
   const vertices = new Float32Array(nv * 6);
   const colours = new Float32Array(nv * 3);
+  const uvs = anyUv ? new Float32Array(nv * 2).fill(-1) : null;
+  const tiles = anyTile ? new Uint32Array(nv) : null;
   const indices = new Uint32Array(ni);
-  const placed = new Map<PlantShape, [number, number]>();
+  const placed = new Map<PlantShape, [number, number, number]>();
   let v = 0;
   let i = 0;
   for (const s of shapes) {
+    const n = s.vertices.length / 6;
     vertices.set(s.vertices, v * 6);
-    colours.set(s.colours.subarray(0, (s.vertices.length / 6) * 3), v * 3);
+    colours.set(s.colours.subarray(0, n * 3), v * 3);
+    if (uvs && s.uvs) uvs.set(s.uvs.subarray(0, n * 2), v * 2);
+    if (tiles && s.tiles) tiles.set(s.tiles.subarray(0, n), v);
     for (let j = 0; j < s.indices.length; j++) indices[i + j] = s.indices[j] + v;
-    placed.set(s, [i, s.indices.length]);
-    v += s.vertices.length / 6;
+    const glass = Math.min(s.glass ?? 0, s.indices.length);
+    placed.set(s, [i, s.indices.length - glass, glass]);
+    v += n;
     i += s.indices.length;
   }
-  const spans = new Uint32Array(pairs * 2);
+  const spans = new Uint32Array(pairs * PLANT_SPAN);
   const kindAt = new Uint32Array(p.kinds.length);
   let at = 0;
   p.kinds.forEach((k, n) => {
     kindAt[n] = at;
-    for (const s of k.lods) spans.set(placed.get(s)!, (at++) * 2);
+    for (const s of k.lods) spans.set(placed.get(s)!, (at++) * PLANT_SPAN);
   });
-  return { vertices, colours, indices, spans, kindAt };
+  return { vertices, colours, uvs, tiles, indices, spans, kindAt };
 }
 
-/** WebGL2's vertex stage: the shape's corner placed by its tree's rows (`PLANT_FLOATS`); `MESH_FS` lights it. */
-export const PLANT_GLSL_VS = `#version 300 es
-precision highp float;
-layout(location = 0) in vec3 aPos;
-layout(location = 1) in vec3 aNormal;
-layout(location = 2) in vec3 aColour;
-layout(location = 5) in vec4 aRow0;
-layout(location = 6) in vec4 aRow1;
-layout(location = 7) in vec4 aRow2;
-uniform mat4 uViewProj;
-out vec3 vNormal;
-out vec3 vWorld;
-out vec3 vColour;
-out vec2 vUv;
-out vec4 vTile;
-void main() {
-  vec3 world = vec3(dot(aRow0.xyz, aPos) + aRow0.w, dot(aRow1.xyz, aPos) + aRow1.w, dot(aRow2.xyz, aPos) + aRow2.w);
-  // Through the same rows and made unit again: exact for a turn and an even size, close for a stretched rock.
-  vNormal = normalize(vec3(dot(aRow0.xyz, aNormal), dot(aRow1.xyz, aNormal), dot(aRow2.xyz, aNormal)) + vec3(0.0, 1e-6, 0.0));
-  vWorld = world;
-  vColour = aColour;
-  vUv = vec2(-1.0);
-  vTile = vec4(0.0);
-  gl_Position = uViewProj * vec4(world, 1.0);
-}
-`;
-
-/** WebGPU's vertex stage, for a module that has the level's mesh shader (`MESH_NATIVE_WGSL`) before it. */
+/**
+ * WebGPU's vertex stages, for a module that has the level's mesh shader (`MESH_WGSL`) - or, for `vsPeelPlant`, its
+ * peel shader (`PEEL_WGSL`) - before it: the shape's corner placed by its tree's rows (`PLANT_FLOATS`). The colour,
+ * UV and tile go through the level's stand-ins (`meshColour`, `meshUv`, `meshTile`: a level whose shapes have no
+ * texture binds a few bytes for the UVs and tiles, and the `backed` flags say so). Every plant pipeline takes the
+ * same five vertex buffers: shape (0, 1), colour (2), UV (3), tile (4), tree (5, 6, 7).
+ */
 export const PLANT_WGSL_VS = /* wgsl */ `
 @vertex
 fn vsPlant(
   @location(0) position : vec3<f32>,
   @location(1) normal : vec3<f32>,
   @location(2) colour : vec3<f32>,
+  @location(3) uv : vec2<f32>,
+  @location(4) tile : u32,
   @location(5) row0 : vec4<f32>,
   @location(6) row1 : vec4<f32>,
   @location(7) row2 : vec4<f32>,
 ) -> MeshOut {
   var out : MeshOut;
   let world = vec3<f32>(dot(row0.xyz, position) + row0.w, dot(row1.xyz, position) + row1.w, dot(row2.xyz, position) + row2.w);
+  // Through the same rows and made unit again: exact for a turn and an even size, close for a stretched rock.
   out.normal = normalize(vec3<f32>(dot(row0.xyz, normal), dot(row1.xyz, normal), dot(row2.xyz, normal)) + vec3<f32>(0.0, 1e-6, 0.0));
   out.world = world;
-  out.colour = colour;
-  out.uv = vec2<f32>(-1.0);
-  out.tile = vec4<f32>(0.0);
+  out.colour = meshColour(colour);
+  out.uv = meshUv(uv);
+  out.tile = meshTile(tile);
   out.pos = u.viewProj * vec4<f32>(world, 1.0);
+  return out;
+}
+`;
+
+/** The peeled layers' vertex stage for the kinds drawn as structures (after `PEEL_WGSL`). */
+export const PEEL_PLANT_WGSL_VS = /* wgsl */ `
+@vertex
+fn vsPeelPlant(
+  @location(0) position : vec3<f32>,
+  @location(3) uv : vec2<f32>,
+  @location(4) tile : u32,
+  @location(5) row0 : vec4<f32>,
+  @location(6) row1 : vec4<f32>,
+  @location(7) row2 : vec4<f32>,
+) -> PeelOut {
+  var out : PeelOut;
+  out.world = vec3<f32>(dot(row0.xyz, position) + row0.w, dot(row1.xyz, position) + row1.w, dot(row2.xyz, position) + row2.w);
+  out.pos = u.viewProj * vec4<f32>(out.world, 1.0);
+  out.uv = meshUv(uv);
+  out.tile = meshTile(tile);
   return out;
 }
 `;

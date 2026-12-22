@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "Огради, рабници, знаци и реквизити, нацртани цврсто со своите текстури.",
   "heat.levelPanel.structuresShell": "Згради и реквизити, нацртани како проѕирна школка за да ја гледате топлината во нив.",
   "heat.levelPanel.structureParts": "{parts} од {total, plural, one {# дел} other {# дела}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Текстура на структурите",
   "heat.levelPanel.structureTextureTitle": "Цртај ги структурите цврсто, со текстурите и боите со кои се извезени - заштитните огради, ѕидовите од гуми, рабниците и знаците на извлечена писта. Исклучено ги црта како обоена проѕирна школка, која ја покажува топлината зад нив и во нив.",
   "heat.levelPanel.wireEdges": "Рабови на жичниот модел",

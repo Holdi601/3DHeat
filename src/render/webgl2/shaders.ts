@@ -1833,3 +1833,55 @@ void main() {
   gl_Position = uViewProj * vec4(vWorld, 1.0);
 }
 `;
+
+/**
+ * A level's plants and placed models (`../plants.ts`): the shape's corner placed by its tree's three affine rows,
+ * lit by `MESH_FS`. Its UV and tile as the level mesh's (`MESH_VS`): a level whose shapes have no texture leaves
+ * those attributes off, and the renderer sets their constants (-1, 0).
+ */
+export const PLANT_VS = `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec3 aColour;
+layout(location = 3) in vec2 aUv;
+${TILE_VS}
+layout(location = 5) in vec4 aRow0;
+layout(location = 6) in vec4 aRow1;
+layout(location = 7) in vec4 aRow2;
+uniform mat4 uViewProj;
+out vec3 vNormal;
+out vec3 vWorld;
+out vec3 vColour;
+out vec2 vUv;
+void main() {
+  vec3 world = vec3(dot(aRow0.xyz, aPos) + aRow0.w, dot(aRow1.xyz, aPos) + aRow1.w, dot(aRow2.xyz, aPos) + aRow2.w);
+  // Through the same rows and made unit again: exact for a turn and an even size, close for a stretched rock.
+  vNormal = normalize(vec3(dot(aRow0.xyz, aNormal), dot(aRow1.xyz, aNormal), dot(aRow2.xyz, aNormal)) + vec3(0.0, 1e-6, 0.0));
+  vWorld = world;
+  vColour = aColour;
+  vUv = aUv;
+  vTile = tileRect(aTile);
+  gl_Position = uViewProj * vec4(world, 1.0);
+}
+`;
+
+/** The peeled layers' vertex stage for the kinds drawn as structures (`PEEL_FS`). */
+export const PEEL_PLANT_VS = `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 aPos;
+layout(location = 3) in vec2 aUv;
+${TILE_VS}
+layout(location = 5) in vec4 aRow0;
+layout(location = 6) in vec4 aRow1;
+layout(location = 7) in vec4 aRow2;
+uniform mat4 uViewProj;
+out vec2 vUv;
+out vec3 vWorld;
+void main() {
+  vUv = aUv;
+  vTile = tileRect(aTile);
+  vWorld = vec3(dot(aRow0.xyz, aPos) + aRow0.w, dot(aRow1.xyz, aPos) + aRow1.w, dot(aRow2.xyz, aPos) + aRow2.w);
+  gl_Position = uViewProj * vec4(vWorld, 1.0);
+}
+`;

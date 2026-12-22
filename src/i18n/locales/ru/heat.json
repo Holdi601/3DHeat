@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "Отбойники, поребрики, знаки и объекты, нарисованные сплошными в своих текстурах.",
   "heat.levelPanel.structuresShell": "Здания и объекты, нарисованные прозрачной оболочкой, чтобы видеть тепло внутри них.",
   "heat.levelPanel.structureParts": "{parts} из {total, plural, one {# части} few {# частей} many {# частей} other {# части}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Текстура строений",
   "heat.levelPanel.structureTextureTitle": "Рисовать строения сплошными, в тех текстурах и цветах, с которыми они экспортированы, — отбойники, шинные стенки, поребрики и знаки извлечённой трассы. Если выключено, они рисуются тонированной прозрачной оболочкой, сквозь которую видно тепло за ними и внутри них.",
   "heat.levelPanel.wireEdges": "Каркасные рёбра",

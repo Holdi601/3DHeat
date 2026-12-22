@@ -335,6 +335,7 @@
   "heat.levelPanel.structuresTextured": "Užtvaros, bordiūrai, ženklai ir objektai, piešiami vientisi su savo tekstūromis.",
   "heat.levelPanel.structuresShell": "Pastatai ir objektai, piešiami kaip permatomas apvalkalas, kad matytumėte šilumą jų viduje.",
   "heat.levelPanel.structureParts": "{parts} iš {total, plural, one {# dalies} few {# dalių} many {# dalies} other {# dalių}}.",
+  "heat.levelPanel.placedStructures": "{count} placed buildings and objects ({kinds, plural, one {# kind} other {# kinds}}), drawn like the structures.",
   "heat.levelPanel.structureTexture": "Statinių tekstūra",
   "heat.levelPanel.structureTextureTitle": "Piešti statinius vientisus, su tekstūromis ir spalvomis, su kuriomis jie eksportuoti - išgautos lenktynių trasos apsauginius atitvarus, padangų sienas, bordiūrus ir ženklus. Išjungus jie piešiami kaip atspalvintas permatomas apvalkalas, pro kurį matyti šiluma už jų ir jų viduje.",
   "heat.levelPanel.wireEdges": "Karkaso briaunos",
