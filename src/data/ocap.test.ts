@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { gzipSync } from 'node:zlib';
-import { isOcapName, NotOcapError, ocapHints, ocapText, parseOcap } from './ocap';
+import { isOcapName, NotOcapError, OCAP_ENTITY_M, ocapHints, ocapText, parseOcap } from './ocap';
+import { calibrate } from './calibrate';
+import { unitsPerMetreOf } from './worldUnits';
 import { ingestOcap, ocapTableOf } from './ingestOcap';
 import { applyHints, type MappingHints } from './automap';
 import { detectFormat } from './sourcePreview';
 import { figureFor } from '../figures/match';
-import type { ColumnMapping } from '../state/types';
+import type { ColumnMapping, Dataset } from '../state/types';
 import { DEFAULT_AXIS_MAPPING } from '../state/types';
 
 // A mission of our own, in both layouts OCAP writes: unit 0 in OCAP2's
@@ -299,5 +301,23 @@ describe('OCAP', () => {
     expect(block.py[0]).toBe(10);
     expect(block.pz[0]).toBe(-200);
     expect(block.yaw![0]).toBeCloseTo(Math.PI / 2, 6);
+  });
+
+  it('says its units are soldier-sized metres, so a box or a view cone is never sized by the map (was: 60 m red walls on Altis)', () => {
+    const base: ColumnMapping = {
+      x: null, y: null, z: null, lookMode: 'none', yaw: null, pitch: null, dirX: null, dirY: null, dirZ: null,
+      angleUnit: 'radians', personId: null, teamId: null, sessionId: null, time: null, timeUnit: 'seconds',
+      extra: [], extraNumeric: {}, delimiter: ',', axes: { ...DEFAULT_AXIS_MAPPING },
+    };
+    for (const reforger of [false, true]) {
+      const mapping = applyHints(base, ocapHints({ reforger }) as MappingHints, t.columns, t.numeric);
+      expect(mapping.entitySize).toBe(OCAP_ENTITY_M);
+      // An Altis-wide recording: 30 km across.
+      const d = { count: 1000, entitySize: mapping.entitySize, bounds: { minX: 0, maxX: 30000, minY: 0, maxY: 300, minZ: -30000, maxZ: 0 } } as unknown as Dataset;
+      const cal = calibrate(d);
+      expect(cal.cubeSize).toBeLessThanOrEqual(1);
+      expect(cal.lookLength).toBeLessThanOrEqual(4);
+      expect(unitsPerMetreOf(d)).toBe(1);
+    }
   });
 });

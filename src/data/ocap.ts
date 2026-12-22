@@ -876,6 +876,9 @@ export function parseOcap(text: string, name = 'recording'): OcapTable {
   return { columns, data, numeric: data.map((d) => d instanceof Float64Array), rows: n, title: mission, world, captureDelay: delay, reforger, game, map };
 }
 
+/** A recorded unit's size, metres: a soldier's width, as the other people-sized recordings have it. */
+export const OCAP_ENTITY_M = 0.8;
+
 /**
  * How the viewer reads the table: Arma's map, height up, headings as compass
  * bearings. An Arma 3 recording's north is the world's -Z, so a heading of 0
@@ -886,11 +889,15 @@ export function parseOcap(text: string, name = 'recording'): OcapTable {
  */
 export function ocapHints(t?: Pick<OcapTable, 'reforger'>): {
   axes: { up: 'z'; flipY: boolean };
+  entity: { size: number };
   columns: Record<string, unknown>;
 } {
   const reforger = !!t?.reforger;
   return {
     axes: { up: 'z', flipY: !reforger },
+    // Metres, and a soldier's size: without it the view sizes a unit's box and look length by the map's extent, so on
+    // Altis a figureless unit was a box some 60 m wide that walled the view in its side's colour.
+    entity: { size: OCAP_ENTITY_M },
     columns: {
       x: 'X',
       y: 'Y',
