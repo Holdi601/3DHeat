@@ -485,5 +485,7 @@
   "docks.people.missing": "Not in it: {missing}. People then stand; nothing is guessed.",
   "docks.stance.lean": "leaning",
   "docks.stance.down": "knocked out",
-  "docks.follow.keys": "Wheel or W/S: closer and further · Shift+V: next camera · V stops"
+  "docks.follow.keys": "Wheel or W/S: closer and further · Shift+V: next camera · V stops",
+  "docks.value.on": "On",
+  "docks.value.off": "Off"
 }

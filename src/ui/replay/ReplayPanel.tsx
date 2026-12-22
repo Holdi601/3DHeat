@@ -240,7 +240,7 @@ function LabelPanel() {
   // The new layout: the switch, four everyday values and the size; every value in a window; the rest folded. Units are set in Settings.
   if (docks)
     return (
-      <Section title={t('replay.labels.title')}>
+      <Section title={t('replay.labels.title')} right={<HeaderValue text={labels ? everydayValues(labelFieldsFor(dataset, labelFields)).map((f) => t(`replay.field.${f}`)).join(', ') || t('docks.value.on') : t('docks.value.off')} />}>
         {show}
         <EverydayValues fields={fields} chosen={labelFieldsFor(dataset, labelFields)} />
         <button type="button" className="small" data-usage="labels:values" data-testid="labels-values" onClick={() => setValuesOpen(true)}>
@@ -355,11 +355,20 @@ function PeoplePanel() {
   if (!docks || !held?.held.length) return null;
   const words = (list: readonly string[]) => list.map((w) => t(`docks.stance.${w}`)).join(' · ');
   return (
-    <Section title={t('docks.people.title')}>
+    <Section title={t('docks.people.title')} right={<HeaderValue text={words(held.held)} />}>
       <div className="hint" data-testid="people-held">
         {t('docks.people.held', { held: words(held.held) })}
         {held.missing.length > 0 && ` ${t('docks.people.missing', { missing: words(held.missing) })}`}
       </div>
     </Section>
+  );
+}
+
+/** A part's value on its header, so a folded part says how it is set (the new layout). */
+export function HeaderValue({ text }: { text: string }) {
+  return (
+    <span className="sec-value" title={text}>
+      {text}
+    </span>
   );
 }
