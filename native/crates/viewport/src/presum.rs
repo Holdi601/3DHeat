@@ -697,10 +697,11 @@ pub struct Presum {
     /// A buffer of the build the card refused (out of memory): the build stops before it is used.
     oom: std::cell::Cell<bool>,
     /// The rows a build step reads now (`next_step_rows`), where in its chunk the next step starts, the rows
-    /// the step being encoded read, the card's time of its steps (`StepClock`), and the longest step (ms).
+    /// the step being encoded (or the last one) read, the card's time of its steps (`StepClock`), and the
+    /// longest step (ms).
     pub step_rows: u64,
     row_at: u64,
-    step_done: u64,
+    pub step_done: u64,
     clock: Option<StepClock>,
     pub step_ms_max: f32,
     /// The steps' times since the profile last took them (ms).

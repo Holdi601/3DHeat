@@ -577,6 +577,8 @@ enum ReadKind {
 }
 
 pub struct Renderer {
+    /// The parts of the pipelines `new` made, longest first.
+    pub pipeline_parts: Vec<PipelinePart>,
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     pub info: wgpu::AdapterInfo,
@@ -757,6 +759,31 @@ pub(crate) fn tex2d(device: &wgpu::Device, label: &str, w: u32, h: u32, format: 
     });
     let v = t.create_view(&Default::default());
     (t, v)
+}
+
+/// One part of `Renderer::new`'s pipelines (made on a thread of its own): how long it took, and the CPU
+/// time of its thread (`thread_cpu`; None where it is not read).
+#[derive(Clone, Debug)]
+pub struct PipelinePart {
+    pub what: &'static str,
+    pub wall: std::time::Duration,
+    pub cpu: Option<std::time::Duration>,
+}
+
+/// The calling thread's CPU time, kernel and user (Windows only, else None).
+pub fn thread_cpu() -> Option<std::time::Duration> {
+    #[cfg(windows)]
+    {
+        use windows::Win32::Foundation::FILETIME;
+        use windows::Win32::System::Threading::{GetCurrentThread, GetThreadTimes};
+        let (mut c, mut e, mut k, mut u) = (FILETIME::default(), FILETIME::default(), FILETIME::default(), FILETIME::default());
+        // SAFETY: the current thread's pseudo handle, four out-parameters of ours.
+        unsafe { GetThreadTimes(GetCurrentThread(), &mut c, &mut e, &mut k, &mut u) }.ok()?;
+        let t = |f: FILETIME| ((f.dwHighDateTime as u64) << 32) | f.dwLowDateTime as u64;
+        Some(std::time::Duration::from_nanos((t(k) + t(u)) * 100))
+    }
+    #[cfg(not(windows))]
+    None
 }
 
 pub(crate) fn module(device: &wgpu::Device, label: &str, src: &str) -> wgpu::ShaderModule {
@@ -981,10 +1008,13 @@ impl Renderer {
         };
         // The pipelines, on several threads: each compile is the driver's and the shader compiler's
         // CPU time (on DX12 the HLSL compiler's), one after another they held the viewport's start.
-        fn timed<T>(took: &std::sync::Mutex<Vec<(u128, &'static str)>>, what: &'static str, f: impl FnOnce() -> T) -> T {
-            let at = std::time::Instant::now();
+        // Each part's own CPU time too (its thread's): what its compiles cost whatever else runs beside them
+        // (`tests/pipeline_times.rs` weighs it against a reference compiled in the same run).
+        fn timed<T>(took: &std::sync::Mutex<Vec<PipelinePart>>, what: &'static str, f: impl FnOnce() -> T) -> T {
+            let (at, cpu) = (std::time::Instant::now(), thread_cpu());
             let made = f();
-            took.lock().unwrap().push((at.elapsed().as_millis(), what));
+            let cpu = thread_cpu().zip(cpu).map(|(b, a)| b.saturating_sub(a));
+            took.lock().unwrap().push(PipelinePart { what, wall: at.elapsed(), cpu });
             made
         }
         fn join<T>(h: std::thread::ScopedJoinHandle<'_, T>) -> T {
@@ -1041,48 +1071,51 @@ impl Renderer {
                 })
             }));
             // The scene's own pipelines here meanwhile.
-            let composite = render_pipe(d, &m_comp, "vsFullscreen", "fsComposite", out_format, None, &[], None);
-            let mesh = render_pipe(
-                d,
-                &m_mesh,
-                "vsMesh",
-                "fsMesh",
-                SCENE_FORMAT,
-                Some(alpha_blend),
-                &crate::occlusion::mesh_buffers(),
-                // Reverse-Z: nearer is larger, an equal depth passes (`GPU_DEPTH_TEST`).
-                Some(wgpu::DepthStencilState {
-                    format: DEPTH_FORMAT,
-                    depth_write_enabled: Some(true),
-                    depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
-                    stencil: Default::default(),
-                    bias: Default::default(),
-                }),
-            );
-            let filter_pass = compute(d, &m_filter, "main");
-            let m_line = module(d, "line", W_LINE);
-            const LINE_ATTRS: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x4];
-            let line = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("line"),
-                layout: None,
-                vertex: wgpu::VertexState { module: &m_line, entry_point: Some("vsLine"), buffers: &[Some(vbuf(28, &LINE_ATTRS))], compilation_options: Default::default() },
-                fragment: Some(wgpu::FragmentState {
-                    module: &m_line,
-                    entry_point: Some("fsLine"),
-                    targets: &[Some(wgpu::ColorTargetState { format: SCENE_FORMAT, blend: Some(alpha_blend), write_mask: wgpu::ColorWrites::ALL })],
-                    compilation_options: Default::default(),
-                }),
-                primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::LineList, ..Default::default() },
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: DEPTH_FORMAT,
-                    depth_write_enabled: Some(false),
-                    depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
-                    stencil: Default::default(),
-                    bias: Default::default(),
-                }),
-                multisample: Default::default(),
-                multiview_mask: None,
-                cache: None,
+            let scene_pipes = timed(took, "scene", || {
+                let composite = render_pipe(d, &m_comp, "vsFullscreen", "fsComposite", out_format, None, &[], None);
+                let mesh = render_pipe(
+                    d,
+                    &m_mesh,
+                    "vsMesh",
+                    "fsMesh",
+                    SCENE_FORMAT,
+                    Some(alpha_blend),
+                    &crate::occlusion::mesh_buffers(),
+                    // Reverse-Z: nearer is larger, an equal depth passes (`GPU_DEPTH_TEST`).
+                    Some(wgpu::DepthStencilState {
+                        format: DEPTH_FORMAT,
+                        depth_write_enabled: Some(true),
+                        depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
+                        stencil: Default::default(),
+                        bias: Default::default(),
+                    }),
+                );
+                let filter_pass = compute(d, &m_filter, "main");
+                let m_line = module(d, "line", W_LINE);
+                const LINE_ATTRS: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x4];
+                let line = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some("line"),
+                    layout: None,
+                    vertex: wgpu::VertexState { module: &m_line, entry_point: Some("vsLine"), buffers: &[Some(vbuf(28, &LINE_ATTRS))], compilation_options: Default::default() },
+                    fragment: Some(wgpu::FragmentState {
+                        module: &m_line,
+                        entry_point: Some("fsLine"),
+                        targets: &[Some(wgpu::ColorTargetState { format: SCENE_FORMAT, blend: Some(alpha_blend), write_mask: wgpu::ColorWrites::ALL })],
+                        compilation_options: Default::default(),
+                    }),
+                    primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::LineList, ..Default::default() },
+                    depth_stencil: Some(wgpu::DepthStencilState {
+                        format: DEPTH_FORMAT,
+                        depth_write_enabled: Some(false),
+                        depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
+                        stencil: Default::default(),
+                        bias: Default::default(),
+                    }),
+                    multisample: Default::default(),
+                    multiview_mask: None,
+                    cache: None,
+                });
+                (composite, mesh, filter_pass, line)
             });
             let bin_pipes = join(bin_pipes).zip(join(bin_rest));
             (
@@ -1097,12 +1130,12 @@ impl Renderer {
                 (join(terrain), join(plants)),
                 join(world_heat),
                 bin_pipes,
-                (composite, mesh, filter_pass, line),
+                scene_pipes,
             )
         });
-        let mut took = took.lock().unwrap().clone();
-        took.sort_unstable_by(|a, b| b.cmp(a));
-        let longest: Vec<String> = took.iter().take(3).map(|(ms, what)| format!("{what} {ms} ms")).collect();
+        let mut pipeline_parts = took.lock().unwrap().clone();
+        pipeline_parts.sort_unstable_by(|a, b| b.wall.cmp(&a.wall));
+        let longest: Vec<String> = pipeline_parts.iter().take(3).map(|p| format!("{} {} ms", p.what, p.wall.as_millis())).collect();
         crate::note(&format!("viewport: pipelines made in {} ms (longest: {})", started.elapsed().as_millis(), longest.join(", ")));
         let (splat, decay, merge) = heat_pipes;
         let (composite, mesh, filter_pass, line) = scene_pipes;
@@ -1146,6 +1179,7 @@ impl Renderer {
         let presum = crate::presum::Presum::new(&device).timed(&queue);
         let line_presum = crate::presum::Presum::of(&device, crate::presum::Kind::Lines).timed(&queue);
         Ok(Self {
+            pipeline_parts,
             timer,
             prof,
             device,
