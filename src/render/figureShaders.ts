@@ -331,11 +331,14 @@ vec3 personRotX(vec3 o, vec2 c, float a, float w, bool point) {
   vec2 r = vec2(d.x * cs - d.y * sn, d.x * sn + d.y * cs) + cc;
   return vec3(o.x, mix(o.yz, r, w));
 }
-float personTint(float tw, float B) {
+// \`own\`: a textured model's corner (in the atlas): only its paint (TINT_WASH) takes the team's colour, its face,
+// skin and hair keep their own colours (washed, faces turned violet). A built figure is washed all over as before.
+float personTint(float tw, float B, bool own) {
   if (B < ${f(POSE_MARK - 0.5)}) return tw;
   uint t = uint(B) & 3u;
   if (t == 3u || mod(floor(tw), 2.0) > 0.5) return tw;
   if (t == 0u) return 0.0;
+  if (own && mod(floor(floor(tw) * 0.5), 2.0) < 0.5) return tw;
   return 2.0 + (t == 1u ? ${f(TEAM_WASH[1])} : ${f(TEAM_WASH[2])});
 }
 vec3 personRotY(vec3 o, vec2 c, float a, float w, bool point) {
@@ -506,12 +509,15 @@ fn personRotX(o : vec3<f32>, c : vec2<f32>, a : f32, w : f32, point : bool) -> v
   let r = vec2<f32>(d.x * cs - d.y * sn, d.x * sn + d.y * cs) + cc;
   return vec3<f32>(o.x, mix(o.yz, r, vec2<f32>(w)));
 }
-fn personTint(tw : f32, B : f32) -> f32 {
+// \`own\`: a textured model's corner (in the atlas): only its paint (TINT_WASH) takes the team's colour (personTint, GLSL).
+fn personTint(tw : f32, B : f32, own : bool) -> f32 {
   if (B < ${f(POSE_MARK - 0.5)}) { return tw; }
   let t = u32(B) & 3u;
   let bits = floor(tw);
   if (t == 3u || bits - 2.0 * floor(bits * 0.5) > 0.5) { return tw; }
   if (t == 0u) { return 0.0; }
+  let hb = floor(bits * 0.5);
+  if (own && hb - 2.0 * floor(hb * 0.5) < 0.5) { return tw; }
   return 2.0 + select(${f(TEAM_WASH[2])}, ${f(TEAM_WASH[1])}, t == 1u);
 }
 fn personRotY(o : vec3<f32>, c : vec2<f32>, a : f32, w : f32, point : bool) -> vec3<f32> {
@@ -900,7 +906,7 @@ void main() {
   vec3 an = clip ? clipPose(aNormal.xyz, iUp.xyz, iUp.w, iTeam.w, false) : articulate(aNormal.xyz, iUp.w, iTeam.w, stance, false);
   vec3 n = f * an.x + u * an.y + r * an.z;
   float tw = mod(aTint, ${f(TINT_CUT)});
-  if (aArt0.x > 5.5) tw = personTint(tw, iTeam.w);
+  if (aArt0.x > 5.5) tw = personTint(tw, iTeam.w, aArt2.w < -0.5);
 ${
   skin
     ? `  // The place in the atlas: -(1 + x * 4096 + y), 12 bits an axis (figures/skinLayout.ts packSkinUv).
@@ -1036,7 +1042,7 @@ fn vsFigure(
   let world = origin.xyz + local;${surf ? '\n  out.local = local;' : ''}
   let n = f * an.x + up * an.y + r * an.z;
   var tw = tint - ${f(TINT_CUT)} * floor(tint / ${f(TINT_CUT)});
-  if (art0.x > 5.5) { tw = personTint(tw, team.w); }
+  if (art0.x > 5.5) { tw = personTint(tw, team.w, art2.w < -0.5); }
 ${
   skin
     ? `  // The place in the atlas: -(1 + x * 4096 + y), 12 bits an axis (figures/skinLayout.ts packSkinUv).

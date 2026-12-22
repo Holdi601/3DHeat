@@ -148,12 +148,15 @@ fn personRotX(o : vec3<f32>, c : vec2<f32>, a : f32, w : f32, point : bool) -> v
   let r = vec2<f32>(d.x * cs - d.y * sn, d.x * sn + d.y * cs) + cc;
   return vec3<f32>(o.x, mix(o.yz, r, vec2<f32>(w)));
 }
-fn personTint(tw : f32, B : f32) -> f32 {
+// `own`: a textured model's corner (in the atlas): only its paint (TINT_WASH) takes the team's colour (personTint, GLSL).
+fn personTint(tw : f32, B : f32, own : bool) -> f32 {
   if (B < 8388607.5) { return tw; }
   let t = u32(B) & 3u;
   let bits = floor(tw);
   if (t == 3u || bits - 2.0 * floor(bits * 0.5) > 0.5) { return tw; }
   if (t == 0u) { return 0.0; }
+  let hb = floor(bits * 0.5);
+  if (own && hb - 2.0 * floor(hb * 0.5) < 0.5) { return tw; }
   return 2.0 + select(0.55, 0.3, t == 1u);
 }
 fn personRotY(o : vec3<f32>, c : vec2<f32>, a : f32, w : f32, point : bool) -> vec3<f32> {
@@ -496,7 +499,7 @@ fn vsFigure(
   out.local = local;
   let n = f * an.x + up * an.y + r * an.z;
   var tw = tint - 8.0 * floor(tint / 8.0);
-  if (art0.x > 5.5) { tw = personTint(tw, team.w); }
+  if (art0.x > 5.5) { tw = personTint(tw, team.w, art2.w < -0.5); }
   // The place in the atlas: -(1 + x * 4096 + y), 12 bits an axis (figures/skinLayout.ts packSkinUv).
   let q = max(-art2.w - 1.0, 0.0);
   let qx = floor(q / 4096.0);
