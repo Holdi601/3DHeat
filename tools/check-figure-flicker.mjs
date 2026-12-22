@@ -21,7 +21,10 @@
  *
  * The figures placed by the GPU and those placed by the CPU are the same figures on the same frames: a part where the
  * GPU's draw under half the CPU's pixels fails too (`gpuShort`; 2026-12-22 the app's GPU drew 37 to the CPU's 30,000
- * and this gate only said it could not judge).
+ * and this gate only said it could not judge). And in the same poses: after the parts each run stops at one moment and
+ * keeps that frame; figure by figure the GPU's silhouette must lie on the CPU's (`poseAgreement`; 2026-12-22 the GPU
+ * drew every runner at figure size 3 in a split, the CPU upright). People take no team colour in this gate (the CPU
+ * rings their feet, the GPU does not).
  *
  *   node tools/check-figure-flicker.mjs --target app --exe <3dheat-app.exe> [--hidden | --at x,y]
  *   node tools/check-figure-flicker.mjs --target webgl2|webgpu [--url http://127.0.0.1:5273/ | --serve] [--software]
@@ -34,7 +37,7 @@
  *     --shots               write the failing frames and their neighbours as PNG
  *
  * Exit 0: no frame lost its figures; 1: a frame did (printed with its part and number), or the GPU's
- * figures fell far short of the CPU's; 2: the run could not judge (nothing drawn, no picture read back,
+ * figures fell far short of the CPU's or stood otherwise; 2: the run could not judge (nothing drawn, no picture read back,
  * the app did not start). `update.ps1` keeps the last app build on 1 and on 2.
  *
  * Synthetic data only (`probe-capacity.mjs --write cs2 --rows 1`: 100 players, a million rows).
@@ -112,6 +115,7 @@ async function openApp(tag) {
     if (!page) await sleep(100);
   }
   await page.waitForFunction(() => !!globalThis.__heat3dNative && !!globalThis.__3dheat_engine, null, { timeout: 90_000 });
+  await tintOff(page, () => !!globalThis.__heat3dNative && !!globalThis.__3dheat_engine);
   if (!HIDDEN) show(app.pid);
   return { page, close: async () => (await browser.close().catch(() => {}), app.kill(), await sleep(2000)), log: () => log };
 }
@@ -143,7 +147,19 @@ async function openBrowser() {
   const page = await browser.newPage({ viewport: { width: W, height: H } });
   await page.goto(`${URL}${URL.includes('?') ? '&' : '?'}backend=${TARGET}`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => Boolean(globalThis.__3dheat_engine) && Boolean(globalThis.__3dheat), null, { timeout: 120_000 });
+  await tintOff(page, () => Boolean(globalThis.__3dheat_engine) && Boolean(globalThis.__3dheat));
   return { page, close: () => browser.close().catch(() => {}), log: () => '' };
+}
+
+/**
+ * People in their own colours (`ui/teamTint.ts`, kept in the page's storage): the CPU rings a tinted person's feet and
+ * the GPU does not, which the pose check would count as a different figure. The page is loaded again to take it.
+ */
+async function tintOff(page, ready) {
+  if (await page.evaluate(() => localStorage.getItem('3dheat.teamTint') === 'off')) return;
+  await page.evaluate(() => localStorage.setItem('3dheat.teamTint', 'off'));
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(ready, null, { timeout: 120_000 });
 }
 
 async function load(page) {
@@ -179,7 +195,7 @@ async function load(page) {
 // ---- one run: the parts, each frame's figure pixels
 
 /** In the page: sets the view up, then reads `frames` frames a part back and counts the figure pixels of each. */
-async function runParts([parts, frames, gpuTracks, shots]) {
+async function runParts([parts, frames, gpuTracks, shots, still]) {
   globalThis.__heat3dGpuTracks = gpuTracks === 'on';
   const eng = globalThis.__3dheat_engine;
   const useStore = globalThis.__heat3dNative ? await globalThis.__heat3dNative.store() : globalThis.__3dheat.useStore;
@@ -275,7 +291,30 @@ async function runParts([parts, frames, gpuTracks, shots]) {
     if (shots) keep[part] = pics;
   }
   globalThis.__flickerPics = keep;
-  return { counts: out, switches, gpuTracks: !!eng.live.gpuTracks };
+  // One moment held, its frame and figure pixels kept: the same in every run, for the poses (`poseAgreement`).
+  let held = null;
+  if (still) {
+    if (st().dataset !== d0) useStore.setState({ dataset: d0 });
+    st().patchTimeline({ playing: false });
+    st().seek(d0.timeRange[0] + 0.3 * (d0.timeRange[1] - d0.timeRange[0]));
+    pose(20, -40, dist);
+    for (let i = 0; i < 150; i++) await raf();
+    const bg = await background(20);
+    for (let i = 0; i < 30; i++) await raf();
+    const f = await frame();
+    if (f && bg && f.width === bg.width && f.height === bg.height) {
+      const mask = new Uint8Array(f.width * f.height);
+      for (let i = 0, p = 0; i < f.rgba.length; i += 4, p++)
+        mask[p] = Math.abs(f.rgba[i] - bg.rgba[i]) + Math.abs(f.rgba[i + 1] - bg.rgba[i + 1]) + Math.abs(f.rgba[i + 2] - bg.rgba[i + 2]) > 60 ? 1 : 0;
+      const b64 = (u8) => {
+        let x = '';
+        for (let i = 0; i < u8.length; i += 0x8000) x += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+        return btoa(x);
+      };
+      held = { width: f.width, height: f.height, mask: b64(mask), rgba: b64(new Uint8Array(f.rgba.buffer, f.rgba.byteOffset, f.rgba.byteLength)) };
+    }
+  }
+  return { counts: out, switches, gpuTracks: !!eng.live.gpuTracks, held };
 }
 
 /**
@@ -319,6 +358,87 @@ export function gpuShort(medians, min = 200, share = GPU_SHARE) {
   const on = medians.on ?? {};
   const off = medians.off ?? {};
   return Object.keys(off).filter((part) => off[part] > min && part in on && on[part] < share * off[part]);
+}
+
+/** The least pixels a figure (a blob of either run's figure pixels) has to be compared by its silhouette. */
+export const POSE_AREA = 40;
+/** A figure whose silhouettes agree under this share stands otherwise on the GPU than on the CPU. */
+export const POSE_POOR = 0.5;
+/**
+ * The least median agreement of the figures' silhouettes, and the most figures that may stand otherwise. The app's run
+ * of 2026-12-22: 0.84 with 6 of 53 under 0.5 while the GPU drew its people running flat out, 0.96 with none once it
+ * took their speed as the CPU does.
+ */
+export const POSE_MEDIAN = 0.9;
+export const POSE_POOR_SHARE = 0.05;
+
+/**
+ * How well the figures placed by the GPU stand as those placed by the CPU on the same frame: `gpu` and `cpu` their
+ * figure pixels (1 where a figure is), `width` x `height`. Each figure is a blob of the two together (4-connected,
+ * `area` pixels at least, so figures standing apart are judged apart); its agreement is the share of either's pixels
+ * that lie on or next to the other's: 1 the same silhouette, 0 drawn in one run only. Their walk may be at another
+ * point of the stride (the GPU's starts where its keys do), which moves the legs a little; a runner in a split, a
+ * figure lying where the other stands, takes half of it away. Returns the figures, the median agreement and how many
+ * agree under `POSE_POOR`.
+ */
+export function poseAgreement(gpu, cpu, width, height, area = POSE_AREA) {
+  const n = width * height;
+  const seen = new Uint8Array(n);
+  const near = (m, p) => {
+    const x = p % width;
+    const y = (p - x) / width;
+    for (let dy = -1; dy <= 1; dy++) {
+      const yy = y + dy;
+      if (yy < 0 || yy >= height) continue;
+      for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx;
+        if (xx >= 0 && xx < width && m[yy * width + xx]) return true;
+      }
+    }
+    return false;
+  };
+  const scores = [];
+  const ious = [];
+  const stack = [];
+  for (let p0 = 0; p0 < n; p0++) {
+    if (seen[p0] || !(gpu[p0] || cpu[p0])) continue;
+    seen[p0] = 1;
+    stack.push(p0);
+    let size = 0;
+    let both = 0;
+    let all = 0;
+    let overlap = 0;
+    while (stack.length) {
+      const p = stack.pop();
+      size++;
+      if (gpu[p] && cpu[p]) overlap++;
+      if (gpu[p]) {
+        all++;
+        if (near(cpu, p)) both++;
+      }
+      if (cpu[p]) {
+        all++;
+        if (near(gpu, p)) both++;
+      }
+      const x = p % width;
+      for (const q of [x > 0 ? p - 1 : -1, x + 1 < width ? p + 1 : -1, p - width, p + width])
+        if (q >= 0 && q < n && !seen[q] && (gpu[q] || cpu[q])) {
+          seen[q] = 1;
+          stack.push(q);
+        }
+    }
+    if (size >= area) {
+      scores.push(both / all);
+      ious.push(overlap / size);
+    }
+  }
+  const median = (v) => (v.length ? [...v].sort((a, b) => a - b)[v.length >> 1] : 0);
+  return { figures: scores.length, median: median(scores), iou: median(ious), poor: scores.filter((v) => v < POSE_POOR).length };
+}
+
+/** Whether `poseAgreement`'s answer passes: the figures stand as the CPU has them. */
+export function posesAgree(r) {
+  return r.median >= POSE_MEDIAN && r.poor <= POSE_POOR_SHARE * r.figures;
 }
 
 function png(path, f) {
@@ -376,13 +496,20 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   /** Per tracks setting, each part's median figure pixels and whether it was left unjudged (`gpuShort`). */
   const medians = {};
   const unjudgedParts = {};
+  /** Per tracks setting, the held moment's figure pixels (`poseAgreement`). */
+  const held = {};
   for (const tracks of TRACKS) {
     let r = null;
     try {
       r = TARGET === 'app' ? await openApp(tracks) : await openBrowser();
       const loaded = await load(r.page);
       console.log(`${TARGET} (${loaded.backend}, ${loaded.gpu}), ${loaded.rows} rows, figures placed by the ${tracks === 'on' ? 'GPU' : 'CPU'}`);
-      const run = await r.page.evaluate(runParts, [PARTS, FRAMES, tracks, SHOTS]);
+      const run = await r.page.evaluate(runParts, [PARTS, FRAMES, tracks, SHOTS, TRACKS.length > 1]);
+      if (run.held) {
+        const h = run.held;
+        held[tracks] = { width: h.width, height: h.height, mask: new Uint8Array(Buffer.from(h.mask, 'base64')) };
+        png(join(OUT, `pose-${tracks === 'on' ? 'gpu' : 'cpu'}.png`), { width: h.width, height: h.height, rgba: new Uint8Array(Buffer.from(h.rgba, 'base64')) });
+      }
       if (PARTS.includes('line-up')) console.log(`  the line-up switched the dataset ${run.switches} time(s)`);
       if (SHOTS) {
         mkdirSync(OUT, { recursive: true });
@@ -436,7 +563,26 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     failed++;
     if (unjudgedParts.on?.has(part)) unjudged--;
   }
+  // The same figures in the same poses: the held moment's silhouettes, figure by figure.
+  if (TRACKS.length > 1) {
+    const a = held.on;
+    const b = held.off;
+    if (!a || !b || a.width !== b.width || a.height !== b.height) {
+      unjudged++;
+      console.log('  ??   poses: the held moment was not read back in both runs');
+    } else {
+      const p = poseAgreement(a.mask, b.mask, a.width, a.height);
+      const ok = posesAgree(p);
+      if (!p.figures) unjudged++;
+      else if (!ok) failed++;
+      console.log(
+        `  ${!p.figures ? '??  ' : ok ? 'ok  ' : 'FAIL'} poses: ${p.figures} figures, silhouettes of the GPU's on the CPU's: median ${p.median.toFixed(2)} (overlap ${p.iou.toFixed(2)}), ${p.poor} under ${POSE_POOR}` +
+          ` (limits median ${POSE_MEDIAN}, at most ${POSE_POOR_SHARE * 100} % under; pose-gpu.png, pose-cpu.png)`,
+      );
+      results.push({ target: TARGET, part: 'poses', ...p });
+    }
+  }
   writeFileSync(join(OUT, 'flicker.json'), JSON.stringify(results));
-  console.log(failed ? `FAIL: figures vanished and came back, or the GPU drew far fewer, in ${failed} part(s)` : unjudged ? `NOT JUDGED: ${unjudged} part(s) drew no figures or read nothing back` : 'ok: no frame lost its figures');
+  console.log(failed ? `FAIL: figures vanished and came back, or the GPU drew far fewer or stood otherwise, in ${failed} part(s)` : unjudged ? `NOT JUDGED: ${unjudged} part(s) drew no figures or read nothing back` : 'ok: no frame lost its figures');
   process.exit(failed ? 1 : unjudged ? 2 : 0);
 }

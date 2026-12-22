@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dips, gpuShort } from './check-figure-flicker.mjs';
+import { dips, gpuShort, poseAgreement, posesAgree } from './check-figure-flicker.mjs';
 
 describe('figure flicker gate', () => {
   it('passes figures that move smoothly', () => {
@@ -54,5 +54,73 @@ describe('figure flicker gate', () => {
     expect(gpuShort({ on: { still: 10 }, off: { still: 150 } })).toEqual([]);
     expect(gpuShort({ off: { still: 30000 } })).toEqual([]);
     expect(gpuShort({ on: { still: 37 } })).toEqual([]);
+  });
+
+  /** Figures as the gate sees them: a body and two legs, standing (legs `apart` pixels from the middle) or in a split. */
+  const W = 400;
+  const H = 120;
+  const frame = (figures) => {
+    const m = new Uint8Array(W * H);
+    const box = (x0, y0, w, h) => {
+      for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) if (x >= 0 && x < W && y >= 0 && y < H) m[y * W + x] = 1;
+    };
+    // A leg from the hip to the foot, three pixels wide.
+    const leg = (x0, y0, x1, y1) => {
+      for (let k = 0; k <= 40; k++) box(Math.round(x0 + ((x1 - x0) * k) / 40) - 1, Math.round(y0 + ((y1 - y0) * k) / 40), 3, 1);
+    };
+    for (const { x, split, apart = 2, lying } of figures) {
+      if (lying) box(x - 22, 72, 44, 8);
+      else if (split) {
+        // The hips down by the legs' spread, the legs out to either side along the ground.
+        box(x - 3, 54, 7, 22);
+        leg(x, 76, x - 26, 79);
+        leg(x, 76, x + 26, 79);
+      } else {
+        box(x - 3, 40, 7, 22);
+        leg(x, 61, x - apart, 80);
+        leg(x, 61, x + apart, 80);
+      }
+    }
+    return m;
+  };
+  const xs = [30, 90, 150, 210, 270, 330];
+
+  it('passes the same figures standing as the CPU has them, their stride at another step', () => {
+    const cpu = frame(xs.map((x) => ({ x, apart: 2 })));
+    const same = poseAgreement(cpu, cpu, W, H);
+    expect(same).toEqual({ figures: 6, median: 1, iou: 1, poor: 0 });
+    // The GPU's walk at another point of the stride: the legs a few pixels apart, all else the same.
+    const gpu = frame(xs.map((x, i) => ({ x, apart: 2 + (i % 3) * 2 })));
+    const r = poseAgreement(gpu, cpu, W, H);
+    expect(r.figures).toBe(6);
+    expect(r.median).toBeGreaterThan(0.9);
+    expect(posesAgree(r)).toBe(true);
+  });
+
+  it('fails runners in a split or figures lying where the CPU has them standing (2026-12-22)', () => {
+    const cpu = frame(xs.map((x) => ({ x })));
+    const split = poseAgreement(frame(xs.map((x, i) => ({ x, split: i % 2 === 0, lying: i % 2 === 1 }))), cpu, W, H);
+    expect(split.figures).toBe(6);
+    expect(split.median).toBeLessThan(0.9);
+    expect(posesAgree(split)).toBe(false);
+    // The app's frames of 2026-12-22: the GPU's people running flat out, then as the CPU has them.
+    expect(posesAgree({ figures: 53, median: 0.84, iou: 0.53, poor: 6 })).toBe(false);
+    expect(posesAgree({ figures: 53, median: 0.96, iou: 0.68, poor: 0 })).toBe(true);
+    // Two in six lying where the CPU has them stand: a third of the figures, past the share that may.
+    const some = poseAgreement(frame(xs.map((x, i) => ({ x, lying: i < 2 }))), cpu, W, H);
+    expect(some.median).toBe(1);
+    expect(some.poor).toBe(2);
+    expect(posesAgree(some)).toBe(false);
+  });
+
+  it('counts a figure drawn in one run only as one that disagrees, and leaves out specks', () => {
+    const cpu = frame(xs.map((x) => ({ x })));
+    const gpu = frame(xs.slice(1).map((x) => ({ x })));
+    const r = poseAgreement(gpu, cpu, W, H);
+    expect(r.figures).toBe(6);
+    expect(r.poor).toBe(1);
+    const speck = new Uint8Array(W * H);
+    speck[5 * W + 5] = 1;
+    expect(poseAgreement(speck, speck, W, H).figures).toBe(0);
   });
 });
