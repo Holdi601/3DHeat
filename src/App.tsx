@@ -340,7 +340,7 @@ export function App() {
     const stopLive = startLiveBudgets(gpuHint, () => {
       const ds = useStore.getState().dataset;
       return {
-        // The viewport's heat buffers (binning grid, pre-summed cells) with the rows: they take what the rows leave of
+        // The viewport's own buffers (binning grid, pre-summed cells, the units' track stores) with the rows: they take what the rows leave of
         // the viewport's budget and give way to them, so they are not taken from the rows' budget (`gpuOther`), but every
         // other part's room on the card (`cardRoomBeside`) sees them.
         gpuRows: (engine?.live.gpuBytes ?? 0) + (engine?.live.heatBytes ?? 0),

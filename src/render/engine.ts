@@ -317,8 +317,9 @@ export interface LiveReadout {
   /** GPU bytes of the paint and cloud grid (render/worldHeat.ts), apart from both. */
   worldBytes?: number;
   /**
-   * GPU bytes of the heat's own buffers in the native viewport (`Renderer::heat_bytes`): the binning grid and its list,
-   * the pre-summed cells. They take what the rows leave on the card's account and are counted with the rows (`App.tsx`).
+   * GPU bytes of the native viewport's own buffers beside the rows: the heat's (`Renderer::heat_bytes`: the binning
+   * grid and its list, the pre-summed cells) and the units' track stores (`Tracks::bytes`, a held one among them).
+   * They take what the rows leave on the card's account and are counted with the rows (`App.tsx`).
    */
   heatBytes?: number;
   /** The heat list (heatBin.ts): rows it holds, the most the card's limits let it, rounds a frame. */

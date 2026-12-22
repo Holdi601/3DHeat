@@ -182,9 +182,20 @@ pub struct Tracks {
     people_on: bool,
 }
 
-/// The largest store held while the next one comes: past it the two together could run the card
-/// out of memory on the largest loads, and the units go undrawn for the frames the next one takes.
-const HOLD_MAX_BYTES: u64 = 2 << 30;
+/// The largest store held while the next one comes where the page sent no budget for the card; with one,
+/// `hold_fits` by the room the card's account leaves (`Renderer::hold_room`). Past it the units go undrawn for the
+/// frames the next one takes.
+pub const HOLD_MAX_BYTES: u64 = 2 << 30;
+
+/// Whether a whole store of `bytes` is held while the next comes: within `room` (what the card's account leaves beside
+/// the rows coming and the viewport's other buffers) with the next store, as large, beside it; without a budget within
+/// `HOLD_MAX_BYTES`.
+pub fn hold_fits(bytes: u64, room: Option<u64>) -> bool {
+    match room {
+        Some(r) => bytes.saturating_mul(2) <= r,
+        None => bytes <= HOLD_MAX_BYTES,
+    }
+}
 
 /// Which store a frame places from: `store` (id, whole) is the one the page sends, `held` the whole
 /// one kept from before a new dataset. The page draws the current store once it is whole and lets
@@ -315,8 +326,9 @@ impl Tracks {
 
     /// A new dataset: a whole store is held and drawn while the page names it (until it sends the
     /// next or lets it go), any other let go.
-    pub fn clear(&mut self) {
-        if let Some(s) = self.store.take().filter(|s| s.whole() && s.bytes <= HOLD_MAX_BYTES) {
+    /// `room`: `Renderer::hold_room` for the rows the new dataset brings.
+    pub fn clear(&mut self, room: Option<u64>) {
+        if let Some(s) = self.store.take().filter(|s| s.whole() && hold_fits(s.bytes, room)) {
             self.held = Some(s);
         }
         self.core = None;
@@ -332,8 +344,9 @@ impl Tracks {
         self.core = Some((id, keys));
     }
 
-    /// One `viewport_tracks` message: a store begun, a slice of one of its arrays, or the store let go.
-    pub fn message(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, b: &[u8]) -> anyhow::Result<()> {
+    /// One `viewport_tracks` message: a store begun, a slice of one of its arrays, or the store let go. `room`: what
+    /// the card's account leaves a store held while another is begun over it (`Renderer::hold_room`).
+    pub fn message(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, b: &[u8], room: Option<u64>) -> anyhow::Result<()> {
         anyhow::ensure!(b.len() >= 8 && b.len() % 4 == 0, "tracks message of {} bytes", b.len());
         crate::trace(|| format!("tracks message kind {} id {} ({} bytes)", words(b, 0), words(b, 1), b.len()));
         match words(b, 0) {
@@ -359,7 +372,7 @@ impl Tracks {
                     self.core = None;
                 }
                 // A whole store the page begins another over (no new dataset): held while the next comes.
-                if let Some(s) = self.store.take().filter(|s| s.whole() && s.id != id && s.bytes <= HOLD_MAX_BYTES) {
+                if let Some(s) = self.store.take().filter(|s| s.whole() && s.id != id && hold_fits(s.bytes, room)) {
                     self.held = Some(s);
                 }
                 self.store = Some(self.make(device, queue, id, tracks, meshes, run_first, run_room, runs, args, want, vis_words, total, core.as_deref()));
@@ -737,7 +750,22 @@ impl Tracks {
 
 #[cfg(test)]
 mod tests {
-    use super::{pick, Pick, TrailRoom};
+    use super::{hold_fits, pick, Pick, TrailRoom, HOLD_MAX_BYTES};
+
+    /// The last load's units are held while the next comes by the card's room, not up to 2 GiB: a 3 GB store on a card
+    /// with room is held (drawn on), one with no room beside the next load's rows is not; without a budget 2 GiB.
+    #[test]
+    fn held_store_follows_the_cards_room() {
+        const GB: u64 = 1 << 30;
+        assert_eq!(HOLD_MAX_BYTES, 2 * GB);
+        assert!(!hold_fits(3 * GB, None));
+        assert!(hold_fits(2 * GB, None));
+        // 3 GB held, the next store as large beside it: 6 GB of room needed.
+        assert!(hold_fits(3 * GB, Some(10 * GB)));
+        assert!(!hold_fits(3 * GB, Some(5 * GB)));
+        // A small store with little room: still held.
+        assert!(hold_fits(200 << 20, Some(GB)));
+    }
     use crate::generated::TRAIL_TOLERANCE_PX;
 
     #[test]

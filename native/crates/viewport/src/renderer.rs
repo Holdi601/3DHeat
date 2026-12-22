@@ -4126,6 +4126,16 @@ impl Renderer {
         }
     }
 
+    /// The room for the units' last store held while the next comes (`tracks::hold_fits`): the page's budget less the
+    /// rows `rows` bytes (the next load's planned rows, within the budget; the rows here when a store is begun over
+    /// another), the world grid and the heat's buffers. None before the page sent a budget.
+    pub fn hold_room(&self, rows: u64) -> Option<u64> {
+        if self.card_budget == u64::MAX {
+            return None;
+        }
+        Some(self.card_budget.saturating_sub(rows.min(self.card_budget) + self.world_heat.bytes() + self.heat_bytes()))
+    }
+
     /// What the card's account leaves the heat's part that holds `mine` bytes now: the page's budget for this viewport
     /// (`Msg::Budget`: the card's room for this program less the headroom, the level and the figures) less the rows, the
     /// world grid, the units' tracks and the heat's other parts. The rows come first: the heat takes what they leave.

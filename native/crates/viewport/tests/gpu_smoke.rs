@@ -256,14 +256,14 @@ fn core_tracks(r: &mut Renderer) {
     begin.push(7);
     begin.extend_from_slice(&[0, 1, 1, 1]);
     begin.extend_from_slice(&[3, 0, 0, 0, 6, 0, 0, 0]);
-    r.tracks.message(&r.device, &r.queue, &le(&begin)).expect("core begin");
+    r.tracks.message(&r.device, &r.queue, &le(&begin), None).expect("core begin");
     let mut m = le(&[1, 6, 0, 0]);
     m.extend(le(&table));
-    r.tracks.message(&r.device, &r.queue, &m).expect("table");
+    r.tracks.message(&r.device, &r.queue, &m, None).expect("table");
     for (i, len) in [(4u32, 16usize), (5, 4)] {
         let mut m = le(&[1, 6, i, 0]);
         m.extend(std::iter::repeat_n(0u8, len));
-        r.tracks.message(&r.device, &r.queue, &m).expect("marks");
+        r.tracks.message(&r.device, &r.queue, &m, None).expect("marks");
     }
     assert_eq!(r.tracks.ready_id(), 6, "the core-keyed store whole");
 }
@@ -334,7 +334,7 @@ fn draws_heat_offscreen() {
     assert_eq!(r.figures.skin_bytes, (16 + 4 + 1) * 4 + (4 + 1) * 4);
     r.figures.mesh_slice(&r.device, &r.queue, &le(&[0xFFFF_FFFD, 7, 1, 0])).expect("mesh's atlas");
     for m in tracks_messages() {
-        r.tracks.message(&r.device, &r.queue, &m).expect("tracks message");
+        r.tracks.message(&r.device, &r.queue, &m, None).expect("tracks message");
     }
     assert_eq!(r.tracks.ready_id(), 5, "the tracks store whole");
     // A flat level the views are taken from: four corners (position, normal), two triangles.

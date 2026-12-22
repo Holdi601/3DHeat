@@ -179,6 +179,8 @@ interface Snapshot {
   gpuBytes?: number;
   /** The heat's own buffers beside the rows (`Renderer::heat_bytes`): binning grid and list, pre-summed cells. */
   heatBytes?: number;
+  /** The units' track stores on the card (`Tracks::bytes`), the last load's held while the next comes among them. */
+  tracksBytes?: number;
   levelBytes?: number;
   filtersPending?: boolean;
   /** Heat tiles the last frame wanted still being read or decoded (`heattiles.rs`). */
@@ -557,9 +559,12 @@ export class NativeRenderer implements Renderer {
     return this.snap.gpuBytes ?? 0;
   }
 
-  /** The heat's own buffers in the viewport (binning grid, pre-summed cells): on the card's account with the rows. */
+  /**
+   * The viewport's own buffers beside the rows, on the card's account with them: the heat's (binning grid, pre-summed
+   * cells) and the units' track stores (the last load's held while the next comes among them).
+   */
   get heatBytes(): number {
-    return this.snap.heatBytes ?? 0;
+    return (this.snap.heatBytes ?? 0) + (this.snap.tracksBytes ?? 0);
   }
 
   /** Frame packets written so far and their bytes by section (probes: `tools/probe-capacity.mjs` takes two and subtracts). */

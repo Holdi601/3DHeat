@@ -603,11 +603,14 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     crate::trace(|| format!("core dataset ({} chunks)", ds.as_ref().map_or(0, |d| d.chunks.len())));
                     data.page_gen = page_gen;
                     let gen = data.generation.fetch_add(1, Ordering::SeqCst) + 1;
-                    r.tracks.clear();
                     r.clear_dataset(ds.as_ref().is_some_and(|d| loader::has_times(d)));
                     data.core = ds.clone();
                     data.budget.store(budget, Ordering::SeqCst);
                     r.card_budget = budget;
+                    // The last load's units held while this one's come, where the card has room beside its rows.
+                    let planned = ds.as_ref().map_or(0, |d| d.chunks.iter().map(|c| c.rows as u64).sum::<u64>() * if loader::has_times(d) { 12 } else { 8 });
+                    let hold = r.hold_room(planned);
+                    r.tracks.clear(hold);
                     if let Some(ds) = ds {
                         let (device, queue, tx, g, budget) = (r.device.clone(), r.queue.clone(), tx.clone(), data.generation.clone(), data.budget.clone());
                         std::thread::Builder::new()
@@ -658,7 +661,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     }
                     dirty = true;
                 }
-                Msg::PageDataset { has_time, gen, budget, .. } => {
+                Msg::PageDataset { rows, has_time, gen, budget } => {
                     crate::trace(|| "page dataset".into());
                     data.page_gen = gen;
                     data.budget.store(budget, Ordering::SeqCst);
@@ -667,8 +670,9 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     data.core = None;
                     data.chunk_parts.clear();
                     data.column_parts.clear();
-                    r.tracks.clear();
                     r.clear_dataset(has_time);
+                    let hold = r.hold_room(rows * if has_time { 12 } else { 8 });
+                    r.tracks.clear(hold);
                     dirty = true;
                 }
                 Msg::PageChunk(part) => match data.chunk_parts.take(&part).and_then(|m| m.map(|b| PageChunk::parse(&b)).transpose()) {
@@ -814,7 +818,8 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     }
                 }
                 Msg::Tracks(bytes) => {
-                    if let Err(e) = r.tracks.message(&r.device, &r.queue, &bytes) {
+                    let hold = r.hold_room(r.gpu_bytes + r.modes.bytes);
+                    if let Err(e) = r.tracks.message(&r.device, &r.queue, &bytes, hold) {
                         crate::report_error("viewport: a tracks message did not read", &format!("{e:#}"));
                     }
                     dirty = true;
