@@ -345,6 +345,8 @@ export interface Dataset {
    * without rows. From the app's core, worked out once at the load; absent elsewhere (a pass over the rows then).
    */
   personSession?: Uint32Array | null;
+  /** The sessions of each person in more than one (`MANY_SESSIONS`): pairs person, session, by person then session (`build.rs` `many_sessions`). */
+  personManySessions?: Uint32Array | null;
 
   /** Radians. Null when no look direction mapped. */
   yaw: Float32Array | null;

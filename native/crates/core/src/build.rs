@@ -260,6 +260,8 @@ pub struct Built {
     /// Each person's session: the one all its rows are in, `MANY_SESSIONS` where they are in more, `NO_SESSION`
     /// without rows (`person_sessions`).
     pub person_session: Option<Vec<u32>>,
+    /// The sessions of each person in more than one: pairs person, session, by person then session (`many_sessions`).
+    pub person_many_sessions: Option<Vec<u32>>,
     pub shared_count: usize,
     pub attrs: Vec<Attr>,
     /// Category columns past `MAX_GROUPS`, with their counts, in order.
@@ -969,6 +971,10 @@ pub(crate) fn finish(g: Gathered, spec: &BuildSpec, t0: Instant, progress: &(dyn
         (Some(p), Some(s)) if !person_dict.labels.is_empty() => Some(person_sessions(p, s, person_dict.labels.len())),
         _ => None,
     };
+    let mut person_many_sessions = match (&person, &session, &person_session) {
+        (Some(p), Some(s), Some(one)) => Some(many_sessions(p, s, one)),
+        _ => None,
+    };
     let mut session_labels = if session.is_some() { session_dict.labels } else { Vec::new() };
     let mut sessions_dropped = 0;
     if session.is_some() && session_labels.len() > max_sessions {
@@ -978,6 +984,7 @@ pub(crate) fn finish(g: Gathered, spec: &BuildSpec, t0: Instant, progress: &(dyn
         session_start = None;
         session_end = None;
         person_session = None;
+        person_many_sessions = None;
     }
 
     Ok(Built {
@@ -1012,6 +1019,7 @@ pub(crate) fn finish(g: Gathered, spec: &BuildSpec, t0: Instant, progress: &(dyn
         max_lifetime_gap: max_gap,
         person_shared,
         person_session,
+        person_many_sessions,
         shared_count,
         attrs,
         dropped_columns,
@@ -1740,6 +1748,24 @@ pub fn person_sessions(person: &[u32], session: &[u32], people: usize) -> Vec<u3
     out
 }
 
+/// The sessions of each person whose rows are in more than one (`one` from `person_sessions` says `MANY_SESSIONS`):
+/// pairs person, session, by person then session. A player of many of the battles loaded is in many sessions; which
+/// units a round has is then still a look-up, not a pass over that player's rows.
+pub fn many_sessions(person: &[u32], session: &[u32], one: &[u32]) -> Vec<u32> {
+    let mut last = vec![NO_SESSION; one.len()];
+    let mut pairs: Vec<u64> = Vec::new();
+    for (&p, &s) in person.iter().zip(session) {
+        let i = p as usize;
+        if one.get(i) != Some(&MANY_SESSIONS) || last[i] == s {
+            continue;
+        }
+        last[i] = s;
+        pairs.push(((p as u64) << 32) | s as u64);
+    }
+    pairs.sort_unstable();
+    pairs.dedup();
+    pairs.iter().flat_map(|&x| [(x >> 32) as u32, x as u32]).collect()
+}
 
 /// `buildRoster`: person to team, person to slot within it, team sizes.
 fn roster(person: &[u32], team: Option<&[u16]>, people: usize, teams: usize) -> (Vec<u16>, Vec<u16>, Vec<u32>) {
@@ -2115,6 +2141,11 @@ mod tests {
         let person = [0, 1, 0, 1, 9];
         let session = [2, 0, 2, 1, 5];
         assert_eq!(person_sessions(&person, &session, 3), vec![2, MANY_SESSIONS, NO_SESSION]);
+        // Person 1's two sessions, each once though its rows go back and forth.
+        let person = [0, 1, 0, 1, 1, 1];
+        let session = [2, 0, 2, 1, 0, 1];
+        let one = person_sessions(&person, &session, 2);
+        assert_eq!(super::many_sessions(&person, &session, &one), vec![1, 0, 1, 1]);
     }
 
     use super::*;

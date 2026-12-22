@@ -475,6 +475,15 @@ export function* unitsInPlaySteps(d: Dataset, session: number, match: { column: 
       if (ps[p] === session) out.add(u.key);
       else if (ps[p] === MANY_SESSIONS) many = true;
     }
+    // A player of many of the battles loaded: its sessions from the load too (pairs person, session).
+    const pairs = d.personManySessions;
+    if (many && pairs) {
+      for (let i = 0; i + 1 < pairs.length; i += 2) {
+        const u = pairs[i + 1] === session ? units[personUnit[pairs[i]]] : undefined;
+        if (u) out.add(u.key);
+      }
+      many = false;
+    }
     if (!many) {
       cache.set(key, out);
       return out;

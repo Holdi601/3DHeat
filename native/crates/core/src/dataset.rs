@@ -263,7 +263,7 @@ pub struct Dataset {
 pub const TEAM_RAW: &str = "teamRaw";
 
 /// The role columns' names, as `ReadDatasetColumns` asks for them.
-pub const ROLE_COLUMNS: [&str; 18] = [
+pub const ROLE_COLUMNS: [&str; 19] = [
     "@px",
     "@py",
     "@pz",
@@ -282,11 +282,12 @@ pub const ROLE_COLUMNS: [&str; 18] = [
     "@teamSizes",
     "@personShared",
     "@personSession",
+    "@personManySessions",
 ];
 
 /// Columns of the viewer's copy, rather than one value a row.
 fn per_row(name: &str) -> bool {
-    !matches!(name, "@sessionRows" | "@sessionStart" | "@sessionEnd" | "@personTeam" | "@personSlot" | "@teamSizes" | "@personShared" | "@personSession" | CORE_ROW)
+    !matches!(name, "@sessionRows" | "@sessionStart" | "@sessionEnd" | "@personTeam" | "@personSlot" | "@teamSizes" | "@personShared" | "@personSession" | "@personManySessions" | CORE_ROW)
 }
 
 /// The viewer's copy of a thinned load: the core's row each of its rows is (u32, one a page row).
@@ -447,6 +448,7 @@ impl Dataset {
         put("@teamSizes", b.team_sizes.take().map(Col::U32));
         put("@personShared", b.person_shared.take().map(Col::U8));
         put("@personSession", b.person_session.take().map(Col::U32));
+        put("@personManySessions", b.person_many_sessions.take().map(Col::U32));
         let mut names: Vec<String> = ROLE_COLUMNS.iter().filter(|c| cols.contains_key(**c)).map(|c| c.to_string()).collect();
         if thinned_by_person {
             names.push(CORE_ROW.to_owned());

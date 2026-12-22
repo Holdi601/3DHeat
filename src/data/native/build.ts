@@ -602,6 +602,7 @@ async function datasetOfBuilt(o: Omit<NativeBuildOptions, 'refs'> & { refs: Nati
     maxLifetimeGap: step > 1 ? built.pageMaxLifetimeGap : built.maxLifetimeGap,
     personShared: col<Uint8Array>('@personShared'),
     personSession: col<Uint32Array>('@personSession'),
+    personManySessions: col<Uint32Array>('@personManySessions'),
     attrs,
     warnings: [],
     bounds,

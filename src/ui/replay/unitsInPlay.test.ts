@@ -48,4 +48,12 @@ describe('the units of the round played', () => {
     const d = { ...rounds(), personSession: Uint32Array.of(0, 0, 0, 1, 1, MANY_SESSIONS) };
     expect(unitsInPlay(d, 1, null)?.size).toBe(3);
   });
+
+  it('take a player of many rounds from the load’s pairs too, without reading the rows', () => {
+    // Person 5 in rounds 0 and 1 by the load; the rows (all in round 0) say otherwise and are not read.
+    const d = { ...rounds(), personSession: Uint32Array.of(0, 0, 0, 1, 1, MANY_SESSIONS), personManySessions: Uint32Array.of(5, 0, 5, 1) };
+    d.sessionId = new Uint32Array(d.count);
+    expect(unitsInPlay(d, 1, null)?.size).toBe(3);
+    expect(unitsInPlay(d, 0, null)?.size).toBe(4);
+  });
 });
