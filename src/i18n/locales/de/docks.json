@@ -525,5 +525,10 @@
   "docks.abilities.chipLandedSiege": "Wo Gadgets landeten",
   "docks.jump.abilities": "Fähigkeiten",
   "docks.value.count": "{count, plural, one {# an} other {# an}}",
-  "docks.stance.stand": "stehend"
+  "docks.stance.stand": "stehend",
+  "docks.partHit.title": "Getroffener Teil",
+  "docks.partHit.head": "Kopf",
+  "docks.partHit.chest": "Brust",
+  "docks.partHit.arms": "Arme",
+  "docks.partHit.legs": "Beine"
 }

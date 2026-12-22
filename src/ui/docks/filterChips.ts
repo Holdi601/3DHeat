@@ -8,6 +8,7 @@ import { create } from 'zustand';
 import { CANON } from '../../data/canonical';
 import { wonLostKept } from '../../data/wonLost';
 import { stanceKept } from '../../figures/stanceFilter';
+import { partHitKept } from '../../person/partHitFilter';
 import { toFilterSpec } from '../../insights/apply';
 import { int, num, t } from '../../i18n';
 import { filterIsActive } from '../../render/filterTables';
@@ -31,6 +32,8 @@ export interface UnitsLeft {
 export function chipWords(d: Dataset, f: FilterSpec, units?: UnitsLeft): string {
   const stance = stanceKept(f, d);
   if (stance) return `${t('replay.field.stance')}: ${t(`docks.stance.${stance}`)}`;
+  const part = partHitKept(f, d);
+  if (part) return `${t('docks.partHit.title')}: ${t(`docks.partHit.${part}`)}`;
   if (f.kind === 'range') {
     const col = d.attrs.find((a) => a.name === f.column);
     const name = columnLabel(f.column);

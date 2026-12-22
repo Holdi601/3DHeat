@@ -30,6 +30,7 @@ import { useSoon } from '../useSoon';
 import { chipsOf, chipWords, offered, rememberFilter, usedHere, useUsedFilters, withFilter, without, type UnitsLeft } from './filterChips';
 import { abilityGame } from './mapRow';
 import { stanceFilters, stanceKept, withStance } from '../../figures/stanceFilter';
+import { partHitFilters, partHitKept, withPartHit } from '../../person/partHitFilter';
 import { openPage } from './pages';
 import { usePopover, useUnder } from './TimeParts';
 
@@ -154,6 +155,37 @@ export function StanceRow({ d, filters }: { d: Dataset; filters: FilterSpec[] })
           }}
         >
           {t(`docks.stance.${choice}`)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Part hit, one click each: head, chest, arms or legs, as the recording's hit groups name them; a second click takes it off. */
+export function PartHitRow({ d, filters }: { d: Dataset; filters: FilterSpec[] }) {
+  const offered = partHitFilters(d);
+  if (!offered.length) return null;
+  const kept = filters.map((f) => partHitKept(f, d)).find((k) => k !== null) ?? null;
+  const name = t('docks.partHit.title');
+  return (
+    <div className="result" role="group" aria-label={name} data-testid="filter-part-hit">
+      <span>{name}</span>
+      {offered.map(({ part }) => (
+        <button
+          key={part}
+          type="button"
+          role="menuitemcheckbox"
+          aria-checked={kept === part}
+          className={kept === part ? 'on' : undefined}
+          aria-label={`${name}: ${t(`docks.partHit.${part}`)}`}
+          data-usage="filter:partHit"
+          data-testid={`filter-part-${part}`}
+          onClick={() => {
+            const s = useStore.getState();
+            s.setFilters(withPartHit(s.filters, d, part));
+          }}
+        >
+          {t(`docks.partHit.${part}`)}
         </button>
       ))}
     </div>
@@ -327,7 +359,7 @@ function Menu({ d, game, column, filters, onColumn, onClose }: { d: Dataset; gam
   }
   const results = wonLostOffered(d);
   // Won and Lost have their own row.
-  const used = usedHere(d, list, filters).filter((f) => !(f.kind === 'range' && results.includes(f.column) && wonLostKept(f, d)) && !stanceKept(f, d));
+  const used = usedHere(d, list, filters).filter((f) => !(f.kind === 'range' && results.includes(f.column) && wonLostKept(f, d)) && !stanceKept(f, d) && !partHitKept(f, d));
   const columns = offered(d).filter((name) => !results.includes(name));
   return (
     <div className="dock-pop filter-pop" ref={place} role="menu" aria-label={t('docks.filter.add')} data-testid="filter-menu">
@@ -335,6 +367,7 @@ function Menu({ d, game, column, filters, onColumn, onClose }: { d: Dataset; gam
         <Result key={name} d={d} column={name} filters={filters} />
       ))}
       <StanceRow d={d} filters={filters} />
+      <PartHitRow d={d} filters={filters} />
       {used.length > 0 && (
         <div role="group" aria-label={t('docks.filter.used')} data-testid="filter-used">
           <h4>{t('docks.filter.used')}</h4>
