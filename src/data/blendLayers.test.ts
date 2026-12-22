@@ -20,8 +20,9 @@ function glbPainted(layers: unknown[] = [
   { slot: 0, texture: 0, uv: [1, 0, 0, 1, 0, 0] },
   { slot: 1, texture: 1, uv: [0.5, 0, 0, 0.5, 0.25, 0] },
   { slot: 2, texture: 2, uv: [0, -1, 1, 0, 0, 0] },
-]): ArrayBuffer {
-  const positions = new Float32Array([0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1]);
+], name = 'ground:mod_0'): ArrayBuffer {
+  // Ground lies flat; a structure (a wall) stands up.
+  const positions = new Float32Array(name.startsWith('structure:') ? [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0] : [0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1]);
   const uvs = new Float32Array([0, 0, 3, 0, 3, 3, 0, 3]);
   const indices = new Uint16Array([0, 1, 2, 0, 2, 3]);
   const image = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 0xff, 0xd9]);
@@ -42,8 +43,8 @@ function glbPainted(layers: unknown[] = [
     asset: { version: '2.0' },
     scene: 0,
     scenes: [{ nodes: [0] }],
-    nodes: [{ mesh: 0, name: 'ground:mod_0' }],
-    meshes: [{ name: 'ground:mod_0', primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1, _LAYER_WEIGHTS: 3 }, indices: 2, material: 0 }] }],
+    nodes: [{ mesh: 0, name }],
+    meshes: [{ name, primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1, _LAYER_WEIGHTS: 3 }, indices: 2, material: 0 }] }],
     materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } }, extras: { layers } }],
     textures: [0, 1, 2].map(() => ({ source: 0, sampler: 0 })).map((t, i) => ({ ...t, source: i })),
     samplers: [{}],
@@ -98,6 +99,14 @@ describe('painted ground: reading the layers', () => {
       [0, 0, 255, 0],
       [64, 64, 64, 63],
     ]);
+  });
+
+  it("a wall's too: a structure's vertices carry their blend as the ground's do (the worker gives every vertex its set's tile)", () => {
+    const mesh = parseGlb(glbPainted(undefined, 'structure:wall_0'));
+    expect(mesh.parts.map((p) => p.name)).toEqual(['structure:wall_0']);
+    expect(mesh.blendSets?.length).toBe(1);
+    expect(Array.from(mesh.blendOf!)).toEqual([0, 0, 0, 0]);
+    expect(Array.from(mesh.blendWeights!, bytesOf)[1]).toEqual([128, 127, 0, 0]);
   });
 
   it('leaves out a layer it cannot draw, and a primitive with none left blends nothing', () => {
