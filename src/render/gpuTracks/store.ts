@@ -1512,6 +1512,8 @@ function* aimKeys(d: Dataset, keyRow: Int32Array, trackData: Uint32Array, tracks
   if (!aim && !flying.length && !people.length) return null;
   const out = new Uint32Array(keyRow.length);
   const now: AimNow = { yaw: NaN, pitch: NaN };
+  // Every person's aim worked out first, in steps (`Aim` works each out when first asked).
+  if (aim) yield* aim.allSteps();
   // A slice's end every few thousand keys: a recording of 650,000 keys took 25 ms here, gear and all, in one go.
   if (aim)
     for (let k = 0; k < keyRow.length; k++) {

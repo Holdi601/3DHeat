@@ -179,6 +179,30 @@ describe('aim from the data', () => {
     expect(aimOf(lag)!.turretDropped).toBe(false);
   });
 
+  it("works out a person's aim when it is first asked for, from that person's rows only", () => {
+    // 50 tanks of 400 rows each, interleaved as a recording stores them: the Match tab draws a few of them.
+    const persons = 50;
+    const n = persons * 400;
+    const yawDeg = Array.from({ length: n }, (_, r) => (r % persons) + Math.floor(r / persons) / 1000);
+    const d = {
+      ...tanks({ turretYaw: yawDeg, gunPitch: yawDeg.map(() => 1) }, Array.from({ length: n }, (_, r) => Math.floor(r / persons))),
+      personId: Uint32Array.from({ length: n }, (_, r) => r % persons),
+      personLabels: Array.from({ length: persons }, (_, p) => `P${p}`),
+    } as Dataset;
+    const aim = aimOf(d)!;
+    expect(aim.personsBuilt).toBe(0);
+    expect(aim.bytes).toBe(0);
+    const now = { yaw: 0, pitch: 0 };
+    // Person 7's row 207 (its fifth): its own yaw, nobody else's worked out.
+    aim.at(207, 4, now);
+    expect(now.yaw).toBeCloseTo(((7 + 4 / 1000) * Math.PI) / 180);
+    expect(aim.personsBuilt).toBe(1);
+    expect(aim.bytes).toBe(400 * 12);
+    aim.at(7 + 50 * 399, 399, now);
+    expect(aim.personsBuilt).toBe(1);
+    expect(aim.derivedFor(7)).toBe(false);
+  });
+
   it('turns no turret by where an aircraft player looks', () => {
     const d = {
       ...tanks({ viewYaw: [40, 40], viewPitch: [0, 0] }, [0, 0]),

@@ -541,7 +541,7 @@ export class TacticalLayer {
 
   /**
    * A vehicle's two lines (the figures' `aimLines`): its turret's gun, solid
-   * (fainter where the turret is taken from the view, `Aim.derived`), and
+   * (fainter where the turret is taken from the view, `Aim.derivedFor`), and
    * where its player looks, dashed; both from about the turret ring. False
    * where the data says neither now.
    */
@@ -573,7 +573,7 @@ export class TacticalLayer {
     const deg = (v: number) => ((Number.isFinite(v) ? v : 0) * 180) / Math.PI;
     if (turret) {
       const dir = bodyDirection(a, deg(ty), deg(tp));
-      this.line(o, [o[0] + dir[0] * len, o[1] + dir[1] * len, o[2] + dir[2] * len], colour, aim.derived?.[tr.person] === 1 ? 0.4 : 0.95);
+      this.line(o, [o[0] + dir[0] * len, o[1] + dir[1] * len, o[2] + dir[2] * len], colour, aim.derivedFor(tr.person) ? 0.4 : 0.95);
     }
     if (view) {
       const dir = bodyDirection(a, deg(vy), deg(vp));

@@ -81,18 +81,6 @@ function perGun(d: Dataset): { gun: AttributeColumn; weapon: AttributeColumn | n
   return { gun, weapon: weapon?.categories ? weapon : null, main };
 }
 
-/** `v` with every row but the first main gun's (gun 0 of `main_gun`) left out (NaN), in steps. */
-function* firstGunOnly(v: Float32Array, g: NonNullable<ReturnType<typeof perGun>>): Generator<void, Float32Array, void> {
-  const out = new Float32Array(v.length).fill(NaN);
-  const gid = g.gun.data as Float32Array;
-  const w = g.weapon ? (g.weapon.data as Uint32Array) : null;
-  for (let r = 0; r < v.length; r++) {
-    if ((r & (STEP - 1)) === STEP - 1) yield;
-    if (gid[r] === 0 && (!w || g.main[w[r]] === 1)) out[r] = v[r];
-  }
-  return out;
-}
-
 function maxAbs(v: Float32Array): number {
   let m = 0;
   for (let i = 0; i < v.length; i++) {
@@ -108,69 +96,193 @@ export interface AimNow {
   pitch: number;
 }
 
+/** One person's rows with an aim, in order, and the aim there; whether its turret is taken from the view. */
+interface PersonAim {
+  rows: Uint32Array;
+  yaw: Float32Array | null;
+  pitch: Float32Array | null;
+  derived: boolean;
+}
+
+const NO_ROWS: PersonAim = { rows: new Uint32Array(0), yaw: null, pitch: null, derived: false };
+
+/** A row's value (radians), NaN where it has none. */
+type RowValue = (r: number) => number;
+
+/** What a person's aim is read from, row by row (`aimSteps`). */
+interface AimSource {
+  yaw: RowValue | null;
+  pitch: RowValue | null;
+  /** Where the player looks, less the hull: the turret of a person without turret rows (null: none taken). */
+  viewYaw: RowValue | null;
+  viewPitch: RowValue | null;
+  /** Whether the row's unit flies: it takes no turret from its view. */
+  flies: ((r: number) => boolean) | null;
+  /** Whether the row says its unit is dead (`alive` below 0.5), and whether it is a death event. */
+  deadRow: ((r: number) => boolean) | null;
+  death: ((r: number) => boolean) | null;
+}
+
 /**
  * Each person's rows with an aim, in order, and the aim there: 12 bytes such a row and nothing for the others. (Kept
  * per row of the dataset until 2026-12-21, with links to the last and next row, it was 16 bytes of every row, twice
  * with the view: 400 MB of a page's memory at 13.5 million rows.)
+ *
+ * A person's aim is worked out the first time it is asked for, from its own rows only (2026-12-22): worked out for
+ * every row of the dataset at once, 43 battles' 18 million rows went through four passes and four copies of each
+ * column on the page while the Match tab played, for the one match it showed.
  */
 export class Aim {
   /** Where the player looks, the same way (relative to the hull); null where the data does not say. */
   view: Aim | null = null;
-  /** Per person: 1 where its turret is taken from the view (it has no turret rows); null for none so taken. */
-  derived: Uint8Array | null = null;
   /** The turret column was left out: it lies as far from the view as random angles (`turretOffView`). */
   turretDropped = false;
+  private readonly persons: (PersonAim | undefined)[];
+  private held = 0;
 
-  private constructor(
+  constructor(
     private readonly d: Dataset,
-    /** Where each person's rows start in `rows`. */
-    private readonly start: Uint32Array,
-    private readonly rows: Uint32Array,
-    private readonly yaw: Float32Array | null,
-    private readonly pitch: Float32Array | null,
-  ) {}
-
-  /** The bytes it holds, the view's with it. */
-  get bytes(): number {
-    return this.start.byteLength + this.rows.byteLength + (this.yaw?.byteLength ?? 0) + (this.pitch?.byteLength ?? 0) + (this.view?.bytes ?? 0);
+    /** Each person's rows in time order (`personRows`); null where the data has no persons. */
+    private readonly idx: { start: Uint32Array; rows: Uint32Array } | null,
+    private readonly src: AimSource,
+    private readonly hasYaw: boolean,
+    private readonly hasPitch: boolean,
+  ) {
+    this.persons = new Array<PersonAim | undefined>(idx ? idx.start.length - 1 : 0);
   }
 
-  /** The aim of `d` from its turret and gun per row (radians), in steps. */
-  static *build(d: Dataset, yaw: Float32Array | null, pitch: Float32Array | null): Generator<void, Aim, void> {
-    const idx = yield* personRowsSteps(d);
-    const persons = idx ? idx.start.length - 1 : 0;
-    const start = new Uint32Array(persons + 1);
-    const has = (r: number) => (yaw !== null && Number.isFinite(yaw[r])) || (pitch !== null && Number.isFinite(pitch[r]));
+  /** The bytes it holds (the persons worked out so far), the view's with it. */
+  get bytes(): number {
+    return this.held + (this.view?.bytes ?? 0);
+  }
+
+  /** How many persons' aim is worked out. */
+  get personsBuilt(): number {
     let n = 0;
+    for (const a of this.persons) if (a) n++;
+    return n;
+  }
+
+  /**
+   * Per person: 1 where its turret is taken from the view (it has no turret rows); null for none so taken. Works out
+   * every person's aim: for tests and tools; a drawing asks `derivedFor`.
+   */
+  get derived(): Uint8Array | null {
+    const out = new Uint8Array(Math.max(this.d.personLabels.length, 1));
+    let any = false;
+    for (let p = 0; p < this.persons.length; p++)
+      if (this.person(p).derived) {
+        out[p] = 1;
+        any = true;
+      }
+    return any ? out : null;
+  }
+
+  /** Whether person `p`'s turret is taken from the view. */
+  derivedFor(p: number): boolean {
+    return p >= 0 && p < this.persons.length && this.person(p).derived;
+  }
+
+  /** Every person's aim worked out, in steps: for a caller about to ask for all of them (`aimKeys`). */
+  *allSteps(): Generator<void, void, void> {
+    let n = 0;
+    for (let p = 0; p < this.persons.length; p++) {
+      if (this.persons[p]) continue;
+      n += this.idx!.start[p + 1] - this.idx!.start[p];
+      this.person(p);
+      if (n >= STEP) {
+        n = 0;
+        yield;
+      }
+    }
+    if (this.view) yield* this.view.allSteps();
+  }
+
+  private person(p: number): PersonAim {
+    let a = this.persons[p];
+    if (!a) {
+      a = this.build(p);
+      this.persons[p] = a;
+      this.held += a.rows.byteLength + (a.yaw?.byteLength ?? 0) + (a.pitch?.byteLength ?? 0);
+    }
+    return a;
+  }
+
+  /**
+   * Person `p`'s aim: its turret, or where it has no turret rows (and does not fly) its view; a wreck's turret held
+   * where it was when the unit died (War Thunder goes on sending a wreck's turret yaw, wandering round and round, and
+   * a figure turned by it spun on after the tank died); the rows with an aim kept.
+   */
+  private build(p: number): PersonAim {
+    const idx = this.idx!;
+    const from = idx.start[p];
+    const to = idx.start[p + 1];
+    if (to <= from) return NO_ROWS;
+    const s = this.src;
+    const order = idx.rows;
+    const n = to - from;
+    const y = this.hasYaw ? new Float32Array(n) : null;
+    const pt = this.hasPitch ? new Float32Array(n) : null;
+    let own = false;
+    if (s.yaw || s.pitch)
+      for (let k = from; k < to && !own; k++) {
+        const r = order[k];
+        own = (s.yaw !== null && Number.isFinite(s.yaw(r))) || (s.pitch !== null && Number.isFinite(s.pitch(r)));
+      }
+    const fill = !own && (s.viewYaw !== null || s.viewPitch !== null);
+    let derived = false;
+    for (let k = from, i = 0; k < to; k++, i++) {
+      const r = order[k];
+      let a = s.yaw ? s.yaw(r) : NaN;
+      let b = s.pitch ? s.pitch(r) : NaN;
+      if (fill && !(s.flies && s.flies(r))) {
+        const va = s.viewYaw ? s.viewYaw(r) : NaN;
+        const vb = s.viewPitch ? s.viewPitch(r) : NaN;
+        if (Number.isFinite(va) || Number.isFinite(vb)) {
+          a = va;
+          b = vb;
+          derived = true;
+        }
+      }
+      if (y) y[i] = a;
+      if (pt) pt[i] = b;
+    }
+    const time = this.d.time;
+    if (s.deadRow || (s.death && time)) {
+      // Its first death, then every row from then on; each dead row given the last living aim (NaN where none).
+      let at = Infinity;
+      if (s.death && time)
+        for (let k = from; k < to; k++) {
+          const r = order[k];
+          if (s.death(r) && time[r] < at) at = time[r];
+        }
+      let ly = NaN;
+      let lp = NaN;
+      for (let k = from, i = 0; k < to; k++, i++) {
+        const r = order[k];
+        if (!((s.deadRow && s.deadRow(r)) || (time !== null && time[r] >= at))) {
+          if (y && Number.isFinite(y[i])) ly = y[i];
+          if (pt && Number.isFinite(pt[i])) lp = pt[i];
+          continue;
+        }
+        if (y) y[i] = ly;
+        if (pt) pt[i] = lp;
+      }
+    }
     let total = 0;
-    for (let p = 0; p < persons; p++) {
-      for (let k = idx!.start[p]; k < idx!.start[p + 1]; k++) {
-        if (++n === STEP) {
-          n = 0;
-          yield;
-        }
-        if (has(idx!.rows[k])) total++;
-      }
-      start[p + 1] = total;
-    }
+    for (let i = 0; i < n; i++) if ((y && Number.isFinite(y[i])) || (pt && Number.isFinite(pt[i]))) total++;
+    if (!total) return derived ? { ...NO_ROWS, derived } : NO_ROWS;
     const rows = new Uint32Array(total);
-    const y = yaw ? new Float32Array(total) : null;
-    const pt = pitch ? new Float32Array(total) : null;
-    for (let p = 0, o = 0; p < persons; p++) {
-      for (let k = idx!.start[p]; k < idx!.start[p + 1]; k++) {
-        if (++n === STEP) {
-          n = 0;
-          yield;
-        }
-        const r = idx!.rows[k];
-        if (!has(r)) continue;
-        rows[o] = r;
-        if (y) y[o] = yaw![r];
-        if (pt) pt[o] = pitch![r];
-        o++;
-      }
+    const yo = y ? new Float32Array(total) : null;
+    const po = pt ? new Float32Array(total) : null;
+    for (let i = 0, o = 0; i < n; i++) {
+      if (!((y && Number.isFinite(y[i])) || (pt && Number.isFinite(pt[i])))) continue;
+      rows[o] = order[from + i];
+      if (yo) yo[o] = y![i];
+      if (po) po[o] = pt![i];
+      o++;
     }
-    return new Aim(d, start, rows, y, pt);
+    return { rows, yaw: yo, pitch: po, derived };
   }
 
   /** The aim of the thing whose row (at or before `t`) is `row`, at time `t`, into `out`. */
@@ -181,26 +293,27 @@ export class Aim {
     const pid = this.d.personId;
     if (row < 0 || row >= this.d.count || !time || !pid) return out;
     const p = pid[row];
-    if (p + 1 >= this.start.length) return out;
+    if (p >= this.persons.length) return out;
+    const a = this.person(p);
+    const rows = a.rows;
     // The person's last row with an aim at or before `row`, rows being in time order.
     const sorted = this.d.timeSorted !== false;
-    let lo = this.start[p] - 1;
-    const end = this.start[p + 1];
+    let lo = -1;
+    const end = rows.length;
     for (let hi = end; hi - lo > 1; ) {
       const mid = (lo + hi) >> 1;
-      if (sorted ? this.rows[mid] <= row : time[this.rows[mid]] <= time[row]) lo = mid;
+      if (sorted ? rows[mid] <= row : time[rows[mid]] <= time[row]) lo = mid;
       else hi = mid;
     }
-    if (lo < this.start[p]) return out;
-    const a = this.rows[lo];
+    if (lo < 0) return out;
     const next = lo + 1 < end ? lo + 1 : lo;
-    const ta = time[a];
-    const tb = time[this.rows[next]];
+    const ta = time[rows[lo]];
+    const tb = time[rows[next]];
     const f = tb > ta && t > ta ? Math.min(1, (t - ta) / (tb - ta)) : 0;
-    if (this.yaw) out.yaw = f > 0 ? lerpAngle(this.yaw[lo], this.yaw[next], f) : this.yaw[lo];
-    if (this.pitch) {
-      const pa = this.pitch[lo];
-      const pb = f > 0 ? this.pitch[next] : pa;
+    if (a.yaw) out.yaw = f > 0 ? lerpAngle(a.yaw[lo], a.yaw[next], f) : a.yaw[lo];
+    if (a.pitch) {
+      const pa = a.pitch[lo];
+      const pb = f > 0 ? a.pitch[next] : pa;
       out.pitch = Number.isFinite(pb) ? pa + (pb - pa) * f : pa;
     }
     return out;
@@ -222,145 +335,19 @@ const cache = new WeakMap<Dataset, { aim: Aim | null; full: boolean }>();
 /** Rows a step of the working out goes through: well under a millisecond. */
 const STEP = 1 << 15;
 
-/** `out[r] = f(v[r])` for every row, in steps. */
-function* mapSteps(v: Float32Array, f: (x: number) => number): Generator<void, Float32Array, void> {
-  const out = new Float32Array(v.length);
-  for (let r = 0; r < v.length; r++) {
-    if ((r & (STEP - 1)) === STEP - 1) yield;
-    out[r] = f(v[r]);
-  }
-  return out;
-}
-
-/** `world` (degrees) less `hull` (radians) per row, wrapped to a half turn either way; NaN where either is missing. */
-function* fromWorld(world: Float32Array, hull: Float32Array): Generator<void, Float32Array, void> {
-  const out = new Float32Array(world.length).fill(NaN);
-  for (let r = 0; r < out.length; r++) {
-    if ((r & (STEP - 1)) === STEP - 1) yield;
-    if (!Number.isFinite(world[r]) || !Number.isFinite(hull[r])) continue;
+/** `world` (degrees) less `hull` (radians) at row `r`, wrapped to a half turn either way; NaN where either is missing. */
+function fromWorld(world: Float32Array, hull: Float32Array): RowValue {
+  return (r) => {
+    if (!Number.isFinite(world[r]) || !Number.isFinite(hull[r])) return NaN;
     let a = (world[r] * DEG - hull[r]) % (2 * Math.PI);
     if (a > Math.PI) a -= 2 * Math.PI;
     if (a < -Math.PI) a += 2 * Math.PI;
-    out[r] = a;
-  }
-  return out;
-}
-
-/**
- * The turret's yaw and pitch with the rows of every person that has no
- * turret row filled from the view: those persons marked in the answer's
- * `derived` (null where none is).
- */
-function* fillFromView(
-  d: Dataset,
-  yaw: Float32Array | null,
-  pitch: Float32Array | null,
-  vy: Float32Array | null,
-  vp: Float32Array | null,
-): Generator<void, { yaw: Float32Array | null; pitch: Float32Array | null; derived: Uint8Array | null }, void> {
-  if (!vy && !vp) return { yaw, pitch, derived: null };
-  const n = Math.max(d.personLabels.length, 1);
-  const own = new Uint8Array(n);
-  const pid = d.personId;
-  // Aircraft and helicopters look about; they have no turret to turn with it.
-  const kind = d.attrs.find((a) => a.kind === 'category' && /^kind$/i.test(a.name.trim()));
-  const flies = kind?.categories ? Uint8Array.from(kind.categories, (c) => (AIRBORNE.test((c ?? '').trim()) ? 1 : 0)) : null;
-  const kinds = flies && flies.includes(1) ? (kind!.data as Uint32Array) : null;
-  if (yaw || pitch) {
-    for (let r = 0; r < d.count; r++) {
-      if ((r & (STEP - 1)) === STEP - 1) yield;
-      if ((yaw && Number.isFinite(yaw[r])) || (pitch && Number.isFinite(pitch[r]))) own[pid ? pid[r] : 0] = 1;
-    }
-  }
-  const derived = new Uint8Array(n);
-  let any = false;
-  const y = yaw ? yaw.slice() : vy ? new Float32Array(d.count).fill(NaN) : null;
-  const pt = pitch ? pitch.slice() : vp ? new Float32Array(d.count).fill(NaN) : null;
-  for (let r = 0; r < d.count; r++) {
-    if ((r & (STEP - 1)) === STEP - 1) yield;
-    const p = pid ? pid[r] : 0;
-    if (own[p] || (kinds && flies![kinds[r]])) continue;
-    const a = vy ? vy[r] : NaN, b = vp ? vp[r] : NaN;
-    if (!Number.isFinite(a) && !Number.isFinite(b)) continue;
-    if (y) y[r] = a;
-    if (pt) pt[r] = b;
-    derived[p] = 1;
-    any = true;
-  }
-  return { yaw: y, pitch: pt, derived: any ? derived : null };
+    return a;
+  };
 }
 
 /** Events that end a life. */
 const DEATH = /^(death|dead|destroyed|killed|player_death)$/i;
-
-/**
- * Per row, whether its unit is dead then: its `alive` column says 0, or the
- * row is at or after its track's first death event. Null when the data says
- * neither.
- */
-export function* deadRows(d: Dataset): Generator<void, Uint8Array | null, void> {
-  const alive = column(d, ['alive']);
-  const ev = d.attrs.find((a) => a.kind === 'category' && /^(event|events)$/i.test(a.name.trim()));
-  const deathWord = ev?.categories ? Uint8Array.from(ev.categories, (c) => (DEATH.test((c ?? '').trim()) ? 1 : 0)) : null;
-  const deaths = deathWord && deathWord.includes(1) ? (ev!.data as Uint32Array) : null;
-  if (!alive && !deaths) return null;
-  const out = new Uint8Array(d.count);
-  const a = alive ? (alive.data as Float32Array) : null;
-  if (a) {
-    for (let r = 0; r < d.count; r++) {
-      if ((r & (STEP - 1)) === STEP - 1) yield;
-      if (a[r] < 0.5) out[r] = 1;
-    }
-  }
-  if (deaths && d.time && d.personId) {
-    // Each track's first death, then every row of it from then on.
-    const at = new Float64Array(d.personLabels.length).fill(Infinity);
-    for (let r = 0; r < d.count; r++) {
-      if ((r & (STEP - 1)) === STEP - 1) yield;
-      if (deathWord![deaths[r]] && d.time[r] < at[d.personId[r]]) at[d.personId[r]] = d.time[r];
-    }
-    for (let r = 0; r < d.count; r++) {
-      if ((r & (STEP - 1)) === STEP - 1) yield;
-      if (d.time[r] >= at[d.personId[r]]) out[r] = 1;
-    }
-  }
-  return out;
-}
-
-/**
- * The turret and gun with every dead row given its track's last living
- * aim (NaN where it had none): War Thunder goes on sending a wreck's turret
- * yaw, wandering round and round, and a figure turned by it spun on after
- * the tank died. New arrays where a row changes; the given ones otherwise.
- */
-export function* freezeDead(d: Dataset, yaw: Float32Array | null, pitch: Float32Array | null): Generator<void, { yaw: Float32Array | null; pitch: Float32Array | null }, void> {
-  if (!yaw && !pitch) return { yaw, pitch };
-  const dead = yield* deadRows(d);
-  if (!dead || !dead.includes(1)) return { yaw, pitch };
-  const idx = yield* personRowsSteps(d);
-  if (!idx) return { yaw, pitch };
-  const y = yaw ? yaw.slice() : null;
-  const p = pitch ? pitch.slice() : null;
-  let n = 0;
-  for (let k = 0; k + 1 < idx.start.length; k++) {
-    let ly = NaN, lp = NaN;
-    for (let i = idx.start[k]; i < idx.start[k + 1]; i++) {
-      if (++n === STEP) {
-        n = 0;
-        yield;
-      }
-      const r = idx.rows[i];
-      if (!dead[r]) {
-        if (y && Number.isFinite(y[r])) ly = y[r];
-        if (p && Number.isFinite(p[r])) lp = p[r];
-        continue;
-      }
-      if (y) y[r] = ly;
-      if (p) p[r] = lp;
-    }
-  }
-  return { yaw: y, pitch: p };
-}
 
 /**
  * What a core that holds every row needs to work out the same aim (`heat3d_core::tracks::AimInput`): the
@@ -424,32 +411,49 @@ export function aimRequest(d: Dataset): {
 const AIRBORNE = /^(aircraft|air|plane|airplane|jet|fighter|bomber|helicopter|heli|drone|uav)$/i;
 /** Rows the turret is compared with the view on, at most. */
 const CHECK_ROWS = 20000;
+/** Rows looked at for that, at most: every so many of a large dataset's (a battle's millions are not all walked). */
+const SAMPLE_ROWS = 1 << 18;
 /** A turret further from the view than this (median, radians) is not a turret: random angles lie 90 degrees apart. */
 const OFF_VIEW = (45 * Math.PI) / 180;
 
 /**
  * Whether a turret column lies as far from the view as random angles do: the median of how far apart they are
  * (both relative to the hull, radians) over up to `CHECK_ROWS` rows with both, above `OFF_VIEW`. A turret read
- * right follows its player's aim within a degree or two (median): it turns slower, not elsewhere.
+ * right follows its player's aim within a degree or two (median): it turns slower, not elsewhere. Of more than
+ * `SAMPLE_ROWS` rows every so many are looked at; all of them where too few of those have both.
  */
-export function* turretOffView(yaw: Float32Array, view: Float32Array): Generator<void, boolean, void> {
-  let both = 0;
-  for (let r = 0; r < yaw.length; r++) {
-    if ((r & (STEP - 1)) === STEP - 1) yield;
-    if (Number.isFinite(yaw[r]) && Number.isFinite(view[r])) both++;
+export function* turretOffView(yaw: RowValue, view: RowValue, count: number): Generator<void, boolean, void> {
+  const every = Math.max(1, Math.floor(count / SAMPLE_ROWS));
+  for (let by = every; ; by = 1) {
+    let both = 0;
+    for (let r = 0, n = 0; r < count; r += by) {
+      if (++n === STEP) {
+        n = 0;
+        yield;
+      }
+      if (Number.isFinite(yaw(r)) && Number.isFinite(view(r))) both++;
+    }
+    if (both < 200) {
+      if (by > 1) continue;
+      return false;
+    }
+    const take = Math.max(1, Math.floor(both / CHECK_ROWS));
+    const apart: number[] = [];
+    for (let r = 0, k = 0, n = 0; r < count; r += by) {
+      if (++n === STEP) {
+        n = 0;
+        yield;
+      }
+      const a0 = yaw(r);
+      const b0 = view(r);
+      if (!Number.isFinite(a0) || !Number.isFinite(b0) || k++ % take) continue;
+      let a = Math.abs(a0 - b0) % (2 * Math.PI);
+      if (a > Math.PI) a = 2 * Math.PI - a;
+      apart.push(a);
+    }
+    apart.sort((a, b) => a - b);
+    return apart[apart.length >> 1] > OFF_VIEW;
   }
-  if (both < 200) return false;
-  const every = Math.max(1, Math.floor(both / CHECK_ROWS));
-  const apart: number[] = [];
-  for (let r = 0, k = 0; r < yaw.length; r++) {
-    if ((r & (STEP - 1)) === STEP - 1) yield;
-    if (!Number.isFinite(yaw[r]) || !Number.isFinite(view[r]) || k++ % every) continue;
-    let a = Math.abs(yaw[r] - view[r]) % (2 * Math.PI);
-    if (a > Math.PI) a = 2 * Math.PI - a;
-    apart.push(a);
-  }
-  apart.sort((a, b) => a - b);
-  return apart[apart.length >> 1] > OFF_VIEW;
 }
 
 /** The aim of a dataset's vehicles, or null where it has no turret or gun column. Worked out once. */
@@ -491,10 +495,9 @@ export function aimSoon(d: Dataset): Aim | null {
 export function hasAimColumns(d: Dataset): boolean {
   return !!(column(d, YAW_NAMES) || column(d, PITCH_NAMES) || column(d, STEP_NAMES) || (d.yaw && column(d, VIEW_YAW_NAMES)) || (d.pitch && column(d, VIEW_PITCH_NAMES)));
 }
-
 /**
- * `aimOf` in steps of a fraction of a millisecond, for work spread over
- * frames (`figures/hitmarks.ts`): a large battle's aim takes tens of them.
+ * `aimOf` in steps of a fraction of a millisecond, for work spread over frames (`figures/hitmarks.ts`). What it
+ * works out is how each row's aim is read; each person's aim is worked out when first asked for (`Aim`).
  */
 export function* aimSteps(d: Dataset): Generator<void, Aim | null, void> {
   const hit = cache.get(d);
@@ -504,46 +507,75 @@ export function* aimSteps(d: Dataset): Generator<void, Aim | null, void> {
   const yc = column(d, YAW_NAMES);
   // Rows per gun (World of Warships): radians, the first main gun's rows only (see the top).
   const g = perGun(d);
+  const gid = g ? (g.gun.data as Float32Array) : null;
+  const gw = g?.weapon ? (g.weapon.data as Uint32Array) : null;
+  const firstGun = (r: number) => gid![r] === 0 && (!gw || g!.main[gw[r]] === 1);
   const gp = g ? column(d, GUN_PITCH_NAMES) : null;
   const pc = gp ?? column(d, PITCH_NAMES);
   const sc = pc ? null : column(d, STEP_NAMES);
-  let yaw: Float32Array | null = null;
-  let pitch: Float32Array | null = null;
+  let yaw: RowValue | null = null;
+  let pitch: RowValue | null = null;
   if (yc) {
     // World of Tanks writes radians (and has its gun steps); War Thunder degrees. A column past a turn of radians is degrees whatever.
     const v = yc.data as Float32Array;
     const radians = !!g || (!!column(d, STEP_NAMES) && maxAbs(v) <= 2 * Math.PI + 0.01);
-    yaw = radians ? v : yield* mapSteps(v, (x) => x * DEG);
-    if (g) yaw = yield* firstGunOnly(yaw, g);
+    const k = radians ? 1 : DEG;
+    yaw = g ? (r) => (firstGun(r) ? v[r] : NaN) : (r) => v[r] * k;
   }
   if (pc && gp && g) {
-    pitch = yield* firstGunOnly(pc.data as Float32Array, g);
+    const v = pc.data as Float32Array;
+    pitch = (r) => (firstGun(r) ? v[r] : NaN);
   } else if (pc) {
     const v = pc.data as Float32Array;
-    pitch = yield* mapSteps(v, (x) => x * DEG);
+    pitch = (r) => v[r] * DEG;
   } else if (sc) {
     const v = sc.data as Float32Array;
-    pitch = yield* mapSteps(v, (s) => (Number.isFinite(s) ? (STEP_UP + ((STEP_DOWN - STEP_UP) * s) / 63) * DEG : NaN));
+    pitch = (r) => (Number.isFinite(v[r]) ? (STEP_UP + ((STEP_DOWN - STEP_UP) * v[r]) / 63) * DEG : NaN);
   }
   // Where the player looks, less the hull; the turret of a vehicle without turret rows taken from it.
   const vh = column(d, VIEW_YAW_NAMES);
-  const vy = vh && d.yaw ? yield* fromWorld(vh.data as Float32Array, d.yaw) : null;
+  const vy = vh && d.yaw ? fromWorld(vh.data as Float32Array, d.yaw) : null;
   const vpc = column(d, VIEW_PITCH_NAMES);
-  const vp = vpc && d.pitch ? yield* fromWorld(vpc.data as Float32Array, d.pitch) : null;
+  const vp = vpc && d.pitch ? fromWorld(vpc.data as Float32Array, d.pitch) : null;
   // A turret that goes its own way, unrelated to the view, is not one (see the top): taken from the view instead.
-  const dropped = !!(yaw && vy && (yield* turretOffView(yaw, vy)));
+  const dropped = !!(yaw && vy && (yield* turretOffView(yaw, vy, d.count)));
   if (dropped) {
     yaw = null;
     pitch = null;
   }
-  const filled = yield* fillFromView(d, yaw, pitch, vy, vp);
+  // Aircraft and helicopters look about; they have no turret to turn with it.
+  const kind = d.attrs.find((a) => a.kind === 'category' && /^kind$/i.test(a.name.trim()));
+  const fliesWord = kind?.categories ? Uint8Array.from(kind.categories, (c) => (AIRBORNE.test((c ?? '').trim()) ? 1 : 0)) : null;
+  const kinds = fliesWord && fliesWord.includes(1) ? (kind!.data as Uint32Array) : null;
   // A wreck's turret stays where it was when the unit died, whatever the rows after say.
-  const frozen = yield* freezeDead(d, filled.yaw, filled.pitch);
-  const out = frozen.yaw || frozen.pitch ? yield* Aim.build(d, frozen.yaw, frozen.pitch) : null;
+  const alive = column(d, ['alive']);
+  const a = alive ? (alive.data as Float32Array) : null;
+  const ev = d.attrs.find((x) => x.kind === 'category' && /^(event|events)$/i.test(x.name.trim()));
+  const deathWord = ev?.categories ? Uint8Array.from(ev.categories, (c) => (DEATH.test((c ?? '').trim()) ? 1 : 0)) : null;
+  const deaths = deathWord && deathWord.includes(1) ? (ev!.data as Uint32Array) : null;
+  const idx = yield* personRowsSteps(d);
+  const hasYaw = !!(yaw || vy);
+  const hasPitch = !!(pitch || vp);
+  const out = hasYaw || hasPitch
+    ? new Aim(
+        d,
+        idx,
+        {
+          yaw,
+          pitch,
+          viewYaw: vy,
+          viewPitch: vp,
+          flies: kinds ? (r) => fliesWord![kinds[r]] === 1 : null,
+          deadRow: a ? (r) => a[r] < 0.5 : null,
+          death: deaths ? (r) => deathWord![deaths[r]] === 1 : null,
+        },
+        hasYaw,
+        hasPitch,
+      )
+    : null;
   if (out) {
     out.turretDropped = dropped;
-    out.derived = filled.derived;
-    if (vy || vp) out.view = yield* Aim.build(d, vy, vp);
+    if (vy || vp) out.view = new Aim(d, idx, { yaw: vy, pitch: vp, viewYaw: null, viewPitch: null, flies: null, deadRow: null, death: null }, !!vy, !!vp);
   }
   // Another caller may have worked it out meanwhile: one aim per dataset.
   const again = cache.get(d);
