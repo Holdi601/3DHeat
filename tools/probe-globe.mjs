@@ -261,7 +261,7 @@ try {
   check(rt.gapP99 < LIMITS.gapP99, `tilted, High: time between frames p99 ${rt.gapP99.toFixed(2)} ms < ${LIMITS.gapP99}`);
   await page.getByRole('button', { name: 'Terrain' }).click();
   await page.getByRole('button', { name: 'Normal' }).click();
-  await page.getByLabel('Show the heat').check();
+  await page.locator('.globe-panel').getByRole('button', { name: 'Spots', exact: true }).first().click();
   // Mountains in the terrain look, then the same with satellite pictures.
   await page.evaluate(() => globalThis.__globeCamera.set({ lat: 45.92, lon: 6.87, range: 9000, tilt: 1.2, heading: 2.6 }));
   check(await settle(60_000), 'mountain tiles load');
