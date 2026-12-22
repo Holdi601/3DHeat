@@ -61,6 +61,7 @@ import { catalogLevel, CatalogSection, loadCatalogItem, useArmaLevelAuto } from 
 import { droppedNote, useAutoLevel } from './autoLevel';
 import { sameLevel, settleLevelRequest, takeLevelRequest, useLevelRequest } from '../../session/levelRequest';
 import { unloadLevel } from '../../session/unload';
+import { groundWireDefault } from '../../render/groundWire';
 
 /** Longest edge we upload; larger maps are downscaled to fit the GPU. */
 const MAX_MAP_EDGE = 8192;
@@ -200,7 +201,11 @@ export function modelLevelFrom(name: string, m: LoadedModel): ModelLevel {
     //
     // Off with very many structures too: floors and roofs of a level of rooms
     // are ground, and their edges were a white noise over the people.
-    groundWireOpacity: dense || levelAtlas(m) ? 0 : 0.3,
+    //
+    // Off on a dense ground, by how far apart its lines are on the screen
+    // (`groundWire.ts`): a War Thunder terrain's was a white net over the whole
+    // view (2026-12-22). The slider still turns it on.
+    groundWireOpacity: dense || levelAtlas(m) ? 0 : groundWireDefault(m.vertices, m.indices, m.bounds),
     ...STRUCTURE_DEFAULTS,
     // A level of very many structures without colours of its own: a quiet grey
     // without edges, as one with them see-through (`buildings.ts`). In the cyan

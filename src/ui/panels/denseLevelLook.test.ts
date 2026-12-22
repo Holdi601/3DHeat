@@ -5,7 +5,8 @@ import { modelLevelFrom } from './LevelPanel';
 
 const model = (structureTriangles: number) =>
   ({
-    vertices: new Float32Array(9),
+    // Three corners, position and normal each: a triangle of 1 unit sides in a level 1 unit across.
+    vertices: Float32Array.from([0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0]),
     colours: null,
     uvs: null,
     atlas: null,

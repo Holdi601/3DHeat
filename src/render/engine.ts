@@ -1,4 +1,5 @@
 import { advanceSpin } from './spinClock';
+import { groundEdgeLength, groundWireFadeOf } from './groundWire';
 import { hiddenUnitPersons } from '../data/unitGroups';
 import { noteLeftOut } from '../data/notDrawn';
 import { noteFrame } from '../ui/motion';
@@ -44,7 +45,7 @@ import { WeaponLayer, type LiveBoxes, type WeaponView } from './weapons';
 import { FireLayer, type FirePose, type FireView } from '../figures/fires';
 import { FireBody, firesSoon } from '../data/fires';
 import { HitMarkLayer, MAX_MARKS, hitMarksStep, stepStats, type HitMarks, type MarkPose, type MarkView } from '../figures/hitmarks';
-import { forgetGpuTrackStore, gpuTrackStoreSliced, keyTime, kindIsStandIn, registeredGpuTrackStore, rowOfKey, trackFloats, TRACK_U32, type GpuTrackStore } from './gpuTracks/store';
+import { forgetGpuTrackStore, gpuTrackStoreSliced, keyTime, kindIsStandIn, prioritiseLateKinds, registeredGpuTrackStore, takeModelAnswers, rowOfKey, trackFloats, TRACK_U32, type GpuTrackStore } from './gpuTracks/store';
 import { emptyPose, evaluateTrack, heldFor } from './gpuTracks/evaluate';
 import { rotateByQuat, type UnitFrame } from '../marks/frame';
 import { marksTakeUndo, plainLeft, toolTakesPress } from '../marks/press';
@@ -963,6 +964,12 @@ export class Engine {
     if (now - this.detailReportAt < 250) return;
     this.detailReportAt = now;
     reportDistanceNow(effectiveDistance(useDetailDistance.getState().distance, fullPx));
+  }
+
+  /** The view's focal length in pixels; 0 in an orthographic view (the ground wire's fade, `groundWire.ts`). */
+  private levelFocalPx(s: ReturnType<typeof snapshot>): number {
+    if (this.camera.projection !== 'perspective') return 0;
+    return Math.max(1, this.cssSize()[1]) / (2 * Math.tan((s.camera.fov * Math.PI) / 360));
   }
 
   /**
@@ -3141,6 +3148,10 @@ export class Engine {
     this.lastGpuStore = store;
     this.cutUnits = [];
     const t = this.playhead;
+    // Models still to come: the ones the view needs first (`prioritiseLateKinds`), those back taken in within a
+    // budget (`takeModelAnswers`), the rest by the next frames.
+    takeModelAnswers();
+    prioritiseLateKinds(store, t, this.pickViewProj);
     const r = useReplayStore.getState();
     const hgt = Math.max(1, this.cssSize()[1]);
     const persp = this.camera.projection === 'perspective';
@@ -3881,6 +3892,15 @@ export class Engine {
           return this.inspector.surfaceHit(ray)?.y ?? null;
         }
       : null;
+    /** The ground itself, under roofs and trees, for areas and their hatching. */
+    const bare = level
+      ? (x: number, z: number) => {
+          ray.origin.x = x;
+          ray.origin.y = top;
+          ray.origin.z = z;
+          return this.inspector.groundHit(ray)?.y ?? null;
+        }
+      : null;
     const played = s.team.session >= 0 ? s.team.session : null;
     // The first battle with team spawns: its spawns are the ones laid on the ground (the others' same spawns are
     // left out as repeats), and a played match's own document may have none beside the map's shared objectives.
@@ -3920,6 +3940,7 @@ export class Engine {
             }
           : undefined,
         ground,
+        bare,
         ready: () => {
           if (level?.kind !== 'model') return true;
           // Asking starts the level's index; it is built a slice a frame.
@@ -6272,7 +6293,7 @@ export class Engine {
       people,
       topTriCount: this.objectiveTopTris?.count ?? 0,
       direction,
-      level: vehicleTab ? null : this.underGround(lookOn ? tacticalLevel(buildLevelDraw(s.level, this.levelDrawBias())) : this.levelNow(buildLevelDraw(s.level, this.levelDrawBias()))),
+      level: vehicleTab ? null : this.underGround(lookOn ? tacticalLevel(buildLevelDraw(s.level, this.levelDrawBias(), this.levelFocalPx(s))) : this.levelNow(buildLevelDraw(s.level, this.levelDrawBias(), this.levelFocalPx(s)))),
       terrain: vehicleTab ? null : this.terrainFrame(s.level),
       post: lookOn ? this.lookPost(s) : null,
       // Auto-focus uses whatever the view was last framed on, which is the only
@@ -6953,7 +6974,8 @@ const GROUND_GHOST = 0.08;
 
 let rangeSigOf: { ranges: unknown; json: string } = { ranges: null, json: '' };
 
-function buildLevelDraw(level: Level | null, bias = 1): LevelDraw | null {
+/** `focalPx`: the view's focal length in pixels (0: not a perspective view), which the ground wire's fade goes by. */
+function buildLevelDraw(level: Level | null, bias = 1, focalPx = 0): LevelDraw | null {
   if (!level) return null;
   const noStructure = {
     faceOpacity: 0,
@@ -7013,10 +7035,9 @@ function buildLevelDraw(level: Level | null, bias = 1): LevelDraw | null {
     vertexColours: level.showColours === true && !!level.colours,
     texture: level.showTexture !== false && !!level.uvs && !!level.atlas,
     groundWireOpacity: level.groundWireOpacity ?? 0,
-    // Out to a quarter of the level's width, which on a 4km map is about
-    // 1,000m — past the point where a 3m terrain cell still covers more than a
-    // couple of pixels.
-    groundWireFade: [groundExtent * 0.06, groundExtent * 0.25],
+    // Out to where its lines are a few pixels apart (`groundWire.ts`): nearer, the far ground was a white
+    // band of them. Without a perspective, out to a quarter of the level's width.
+    groundWireFade: groundWireFadeOf(groundEdgeLength(level.vertices, level.indices), focalPx) ?? [groundExtent * 0.06, groundExtent * 0.25],
     relief: reliefDraw(level),
     water: waterDraw(level),
     structure,
