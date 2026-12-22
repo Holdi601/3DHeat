@@ -12,7 +12,7 @@ describe('the Labels part of the new layout', () => {
   it('keeps every control of the classic panel: the values in their window, the rest folded, units in Settings', () => {
     const src = readFileSync(new URL('./ReplayPanel.tsx', import.meta.url), 'utf8');
     const docks = src.slice(src.indexOf('if (docks)'), src.indexOf('<UnitsSettings />'));
-    for (const part of ['<LabelValues', '{show}', '{size}', '{declutterCheck}', '{subtitleCheck}', 'setSettings(true)']) expect(docks).toContain(part);
+    for (const part of ['<LabelValues', "t('replay.labels.show')", '<LabelSize />', "t('replay.labels.declutter')", '<LabelSubtitles />', 'setSettings(true)']) expect(docks).toContain(part);
     expect(docks).not.toContain('UnitsSettings');
   });
 });

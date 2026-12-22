@@ -125,6 +125,37 @@
   font-size: 11.5px;
 }
 
+/* Abilities: the switch and its 18 px arrow to the four parts (AbilityParts.tsx), the list under it. */
+.map-row-pair {
+  display: inline-flex;
+  align-items: center;
+}
+
+.map-row button.arrow {
+  width: 18px;
+  padding: 0;
+  justify-content: center;
+  font-size: 11px;
+}
+
+.ability-pop {
+  position: fixed;
+  top: var(--pop-top, 90px);
+  right: auto;
+  bottom: auto;
+  left: var(--pop-left, 0);
+  min-width: 220px;
+}
+
+.ability-pop .ticks {
+  flex-direction: column;
+  margin: 0;
+}
+
+.ability-ticks .tick.cannot {
+  color: var(--text-dim);
+}
+
 @media (max-width: 1499px) {
   .caption-row {
     height: 26px;

@@ -16,6 +16,7 @@ export function Section({
   defaultOpen = false,
   right,
   home,
+  id: named,
 }: {
   title: string;
   children: ReactNode;
@@ -23,11 +24,13 @@ export function Section({
   right?: ReactNode;
   /** In the docks it is no section of a page: its home in "Data, map, memory" (ui/docks/homes.ts), or 'pieces' when its parts name theirs. */
   home?: HomeId | 'pieces';
+  /** Its key where the title's words are not one key's alone (a game's own word for it). */
+  id?: string;
 }) {
   // Kept by the key of the title, so a section left open is open again next
   // time and in any language. A section the panel opens by itself (it has
   // something to show) is open whatever was kept: memory never hides it.
-  const id = useMemo(() => sectionId(title), [title]);
+  const id = useMemo(() => named ?? sectionId(title), [named, title]);
   const docks = useShell((s) => s.layout === 'docks');
   const housed = docks && !!home;
   const [open, setOpenState] = useState(() => defaultOpen || wasOpen(id));

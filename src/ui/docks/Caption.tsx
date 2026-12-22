@@ -29,6 +29,7 @@ import { useSoon } from '../useSoon';
 import { count, countedIn, countedNow, kindsSteps, type Counted } from './counted';
 import { useCut } from './cut';
 import { showingOf } from './Transport';
+import { AbilityArrow, abilityWord } from './AbilityParts';
 import { kindsHeld, matchesHeld, ROW_KEYS, settingsNow, stateOf, step, type RowKind } from './mapRow';
 import './caption.css';
 
@@ -96,21 +97,31 @@ function MapRow({ d }: { d: Dataset }) {
       {kinds.map((k) => {
         const s = stateOf(k, now);
         const key = ROW_KEYS[k];
-        return (
+        // Rainbow Six says "Gadgets" for the abilities' switch.
+        const word = (x: string) => (k === 'abilities' ? abilityWord(d, `docks.row.${x}`) : t(`docks.row.${x}`));
+        const button = (
           <button
             key={k}
             type="button"
             className={s.on ? 'on' : ''}
             aria-pressed={s.on}
-            title={`${t(`docks.row.${k}Title`)}${key ? ` (${keyText(key)})` : ''}`}
+            title={`${word(`${k}Title`)}${key ? ` (${keyText(key)})` : ''}`}
             data-usage={`row:${k}`}
             data-testid={`row-${k}`}
             onClick={() => step(k, d, shown)}
           >
             <i aria-hidden />
-            {t(`docks.row.${k}`)}
+            {word(k)}
             {s.word && <small>{` · ${wordOf(k, s.word, d, shown)}`}</small>}
           </button>
+        );
+        return k !== 'abilities' ? (
+          button
+        ) : (
+          <span key={k} className="map-row-pair">
+            {button}
+            <AbilityArrow d={d} />
+          </span>
         );
       })}
     </div>

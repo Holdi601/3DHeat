@@ -17,8 +17,10 @@ import { useStore, type TeamSettings } from '../../state/store';
 import type { Dataset } from '../../state/types';
 import { domainOf, type Domain } from '../replay/kindFields';
 import { dropLinesOn } from '../replay/replayData';
+import { hasAbilities } from '../replay/AbilityHeat';
+import { hasSiegeUses } from '../../match/siegeUses';
 
-export const ROW_KINDS = ['names', 'trails', 'shots', 'gadgets', 'explosions', 'sight', 'ranges', 'objectives', 'heights', 'arrows'] as const;
+export const ROW_KINDS = ['names', 'trails', 'shots', 'gadgets', 'abilities', 'explosions', 'sight', 'ranges', 'objectives', 'heights', 'arrows'] as const;
 export type RowKind = (typeof ROW_KINDS)[number];
 
 /** The keys of the row (ui/shell/shortcuts.ts); the third is of the sight lines, or of the ranges where there are none. */
@@ -45,6 +47,18 @@ export function domainsOf(d: Dataset): Set<Domain> {
   return out;
 }
 
+/**
+ * Whose abilities a recording holds: a hero game's ('hero', the switch "Abilities" in the place of "Explosions") or
+ * Rainbow Six's ('siege': the operators' gadgets, reinforcements and barricades, on the one switch "Gadgets").
+ */
+export function abilityGame(d: Dataset | null): 'hero' | 'siege' | null {
+  if (!d || !hasAbilities(d)) return null;
+  return hasSiegeUses(d) ? 'siege' : 'hero';
+}
+
+/** The abilities on or off; Rainbow Six: one switch for what is thrown and what the operators set, as its word "Gadgets" says. */
+export const abilitiesPatch = (d: Dataset | null, on: boolean): Partial<TeamSettings> => (abilityGame(d) === 'siege' ? { abilities: on, gadgets: on } : { abilities: on });
+
 const eventWords = (d: Dataset): string[] => d.attrs.filter((a) => a.kind === 'category' && /^events?(.?(type|name))?$/i.test(a.name.trim()) && !isCanonical(a.name)).flatMap((a) => a.categories ?? []);
 
 /** The switches the data has something for, in the row's order. */
@@ -68,7 +82,15 @@ export function kindsHeld(d: Dataset, has: { objectives: boolean }): RowKind[] {
     objectives: has.objectives,
     heights: domains.has('air'),
     arrows: domains.has('air'),
+    abilities: false,
   };
+  // The abilities take the place of the explosions (hero games) or of the gadgets (Rainbow Six): the row keeps its length.
+  const game = abilityGame(d);
+  if (game) {
+    held.abilities = true;
+    if (game === 'hero') held.explosions = false;
+    else held.gadgets = false;
+  }
   return ROW_KINDS.filter((k) => held[k]);
 }
 
@@ -79,7 +101,7 @@ export interface RowState {
 }
 
 export interface RowSettings {
-  team: Pick<TeamSettings, 'trailSeconds' | 'weapons' | 'shots' | 'explosions' | 'gadgets' | 'showLookDirection'>;
+  team: Pick<TeamSettings, 'trailSeconds' | 'weapons' | 'shots' | 'explosions' | 'gadgets' | 'showLookDirection' | 'abilities'>;
   names: boolean;
   look: boolean;
   ranges: boolean;
@@ -102,6 +124,8 @@ export function stateOf(kind: RowKind, s: RowSettings): RowState {
       return { on: s.team.weapons && s.team.shots };
     case 'gadgets':
       return { on: s.team.gadgets };
+    case 'abilities':
+      return { on: s.team.abilities !== false };
     case 'explosions': {
       const on = s.team.weapons && s.team.explosions;
       return on && s.many ? { on, word: s.allOfThem ? 'all' : 'one' } : { on };
@@ -160,6 +184,8 @@ export function step(kind: RowKind, d: Dataset | null, scope: { scope: number; a
       return patchTeam(weaponsWith(now.team, { shots: !st.on }));
     case 'gadgets':
       return patchTeam({ gadgets: !st.on });
+    case 'abilities':
+      return patchTeam(abilitiesPatch(d, !st.on));
     case 'explosions':
       if (st.word === 'one') return patchTeam({ effects: 'all' });
       if (st.on) return patchTeam(weaponsWith(now.team, { explosions: false }));

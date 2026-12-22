@@ -23,6 +23,7 @@ import { int, num, t } from '../../i18n';
 import { More } from '../shell/Shell';
 import { Dialog } from '../shell/kit';
 import { useShell } from '../shell/shellStore';
+import { AbilitiesPanel } from '../docks/AbilityParts';
 import type { Dataset } from '../../state/types';
 import { postureColumns, postureHeld } from '../../figures/personMotion';
 import { usePlayhead, useRowsDataset } from './hooks';
@@ -54,6 +55,7 @@ export function ReplayPanel() {
       <ToolsPanels />
       <LabelPanel />
       <PeoplePanel />
+      <AbilitiesPanel />
     </Staged>
   );
 }
@@ -226,30 +228,24 @@ function LabelPanel() {
   const labels = useReplayStore((s) => s.labels);
   const declutter = useReplayStore((s) => s.declutter);
   const labelFields = useReplayStore((s) => s.labelFields);
-  const labelScale = useReplayStore((s) => s.labelScale);
-  const subtitles = useReplayStore((s) => s.subtitles);
   const [valuesOpen, setValuesOpen] = useState(false);
   const docks = useShell((st) => st.layout === 'docks');
   const fields = useMemo(() => (dataset ? datasetFields(dataset) : []), [dataset]);
   const r = useReplayStore.getState;
   if (!dataset) return null;
-  const show = <Check label={t('replay.labels.show')} checked={labels} onChange={(v) => r().patchSaved({ labels: v })} />;
-  const declutterCheck = <Check label={t('replay.labels.declutter')} checked={declutter} onChange={(v) => r().patchSaved({ declutter: v })} title={t('replay.labels.declutterTitle')} />;
-  const size = <Slider label={t('replay.labels.scale')} value={labelScale} min={0.6} max={2.5} step={0.05} onChange={(v) => r().patchSaved({ labelScale: v })} format={(v) => `${num(v * 100, 0)}%`} />;
-  const subtitleCheck = <Check label={t('replay.labels.subtitles')} checked={subtitles} onChange={(v) => r().patchSaved({ subtitles: v })} title={t('replay.labels.subtitlesTitle')} />;
   // The new layout: the switch, four everyday values and the size; every value in a window; the rest folded. Units are set in Settings.
   if (docks)
     return (
       <Section title={t('replay.labels.title')} right={<HeaderValue text={labels ? everydayValues(labelFieldsFor(dataset, labelFields)).map((f) => t(`replay.field.${f}`)).join(', ') || t('docks.value.on') : t('docks.value.off')} />}>
-        {show}
+        <Check label={t('replay.labels.show')} checked={labels} onChange={(v) => r().patchSaved({ labels: v })} />
         <EverydayValues fields={fields} chosen={labelFieldsFor(dataset, labelFields)} />
         <button type="button" className="small" data-usage="labels:values" data-testid="labels-values" onClick={() => setValuesOpen(true)}>
           {t('docks.labels.values', { count: int(fields.length) })}
         </button>
-        {size}
+        <LabelSize />
         <More id="labels">
-          {declutterCheck}
-          {subtitleCheck}
+          <Check label={t('replay.labels.declutter')} checked={declutter} onChange={(v) => r().patchSaved({ declutter: v })} title={t('replay.labels.declutterTitle')} />
+          <LabelSubtitles />
           <button type="button" className="small link" data-usage="labels:units" onClick={() => useShell.getState().setSettings(true)}>
             {t('docks.labels.units')}
           </button>
@@ -263,15 +259,27 @@ function LabelPanel() {
     );
   return (
     <Section title={t('replay.labels.title')}>
-      {show}
-      {declutterCheck}
+      <Check label={t('replay.labels.show')} checked={labels} onChange={(v) => r().patchSaved({ labels: v })} />
+      <Check label={t('replay.labels.declutter')} checked={declutter} onChange={(v) => r().patchSaved({ declutter: v })} title={t('replay.labels.declutterTitle')} />
       <div className="hint">{t('units.inLabels')}</div>
       <UnitsSettings />
-      {size}
-      {subtitleCheck}
+      <LabelSize />
+      <LabelSubtitles />
       <LabelValues dataset={dataset} fields={fields} />
     </Section>
   );
+}
+
+/** The labels' size: drawn in place in both layouts, so the list of every control finds it. */
+function LabelSize() {
+  const labelScale = useReplayStore((s) => s.labelScale);
+  return <Slider label={t('replay.labels.scale')} value={labelScale} min={0.6} max={2.5} step={0.05} onChange={(v) => useReplayStore.getState().patchSaved({ labelScale: v })} format={(v) => `${num(v * 100, 0)}%`} />;
+}
+
+/** Subtitles of what is said, under the view. */
+function LabelSubtitles() {
+  const subtitles = useReplayStore((s) => s.subtitles);
+  return <Check label={t('replay.labels.subtitles')} checked={subtitles} onChange={(v) => useReplayStore.getState().patchSaved({ subtitles: v })} title={t('replay.labels.subtitlesTitle')} />;
 }
 
 /** Every value a label can say, for every unit or by rules for each kind of object: in its window in the new layout. */

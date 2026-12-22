@@ -15,6 +15,10 @@ import { useReplayStore } from '../../state/replayStore';
 import { useStore } from '../../state/store';
 import type { Dataset } from '../../state/types';
 import { mayHaveRounds } from '../../match/roundInfo';
+import { abilityUsesSteps } from '../../match/abilityUses';
+import { SHOWN_KINDS } from '../../match/abilityShown';
+import { hasSiegeUses } from '../../match/siegeUses';
+import { hasAbilities } from '../replay/AbilityHeat';
 import { autoBookmarksSteps, useBookmarkStore } from '../replay/bookmarks';
 import { clock, withHeights } from '../replay/hooks';
 import { defaultEventKinds, eventKindsSteps, eventRowsSteps } from '../replay/replayData';
@@ -23,8 +27,8 @@ import { unitsSteps } from '../replay/units';
 import { toast } from '../shell/kit';
 import { useEyeLevel } from './eyeLevel';
 
-export type JumpKind = 'kills' | 'mine' | 'shots' | 'objectives' | 'gadgets' | 'bookmarks' | 'all';
-export const JUMP_KINDS: JumpKind[] = ['kills', 'mine', 'shots', 'objectives', 'gadgets', 'bookmarks', 'all'];
+export type JumpKind = 'kills' | 'mine' | 'shots' | 'objectives' | 'gadgets' | 'abilities' | 'bookmarks' | 'all';
+export const JUMP_KINDS: JumpKind[] = ['kills', 'mine', 'shots', 'objectives', 'gadgets', 'abilities', 'bookmarks', 'all'];
 /** Seconds before the event the time may land. */
 export const LEADS = [0, 3, 5, 10];
 
@@ -139,7 +143,16 @@ export function* jumpSteps(d: Dataset, session: number, mine: string | null, sho
     objectives: listOf(...out[2]),
     gadgets: listOf(...out[3]),
     all: listOf(...out[4]),
+    abilities: listOf([], []),
   };
+  // A hero game's abilities, each use as the layer shows it (Rainbow Six's are its gadgets, above).
+  if (time && hasAbilities(d) && !hasSiegeUses(d)) {
+    const uses = yield* abilityUsesSteps(d);
+    const at: number[] = [];
+    const rows: number[] = [];
+    for (const u of uses) if (SHOWN_KINDS.has(u.kind) && here(u.row)) at.push(u.time), rows.push(u.row);
+    lists.abilities = listOf(at, rows);
+  }
   kept.set(rowsOf(d), { key, lists });
   return lists;
 }

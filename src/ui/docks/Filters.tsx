@@ -6,6 +6,7 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { create } from 'zustand';
 import { int, t, useLang } from '../../i18n';
 import { isNeutralTeam, rgbToCss, teamBaseColor } from '../../render/colors';
 import { useColumnStore } from '../../data/columnStore';
@@ -15,16 +16,19 @@ import { groupedBy, groupSteps, type By } from '../../data/teamGroups';
 import { mayHaveRounds, roundPlanSteps } from '../../match/roundInfo';
 import { useSessionStore } from '../../session/store';
 import { rowsOf } from '../../state/lineage';
+import { useAbilityHeat } from '../../state/abilityHeatStore';
 import { useStore } from '../../state/store';
 import type { AttributeColumn, Dataset, FilterSpec } from '../../state/types';
 import { columnLabel, FilterRow, filtersLocked } from '../panels/FilterPanel';
 import { useAutoLevel } from '../panels/autoLevel';
 import { teamName } from '../replay/replayView';
+import { AbilityHeat } from '../replay/AbilityHeat';
 import { unitsSteps, type UnitIndex } from '../replay/units';
 import { Icon } from '../shell/Icon';
 import { CloseX } from '../shell/wayBack';
 import { useSoon } from '../useSoon';
 import { chipsOf, chipWords, offered, rememberFilter, usedHere, useUsedFilters, withFilter, without, type UnitsLeft } from './filterChips';
+import { abilityGame } from './mapRow';
 import { openPage } from './pages';
 import { usePopover, useUnder } from './TimeParts';
 
@@ -35,6 +39,22 @@ export const TEAM_CHARS = 14;
 export const shortTeam = (name: string) => (name.length > TEAM_CHARS ? `${name.slice(0, TEAM_CHARS - 1).trimEnd()}…` : name);
 
 const NO_ROWS = new Float32Array(0);
+
+/** The attribute "Ability" (Rainbow Six: "Gadget"): no column of the rows, the casts' own heat (AbilityHeat.tsx). */
+export const ABILITY_COLUMN = '\u0001ability';
+
+/** What is open: the menu, or the editor of one column; from outside too (Display › Abilities, "Heat map of abilities"). */
+const useFilterOpen = create<{ open: { column: string | null } | null }>(() => ({ open: null }));
+
+/** Opens the Ability filter, with the Match shown as heat: the casts are a heat map. */
+export function openAbilityFilter(): void {
+  const s = useStore.getState();
+  if (s.mode === 'team') s.setMode('heat-simple');
+  useFilterOpen.setState({ open: { column: ABILITY_COLUMN } });
+}
+
+/** Rainbow Six's word where it differs. */
+const abilityText = (d: Dataset | null, key: string) => t(abilityGame(d) === 'siege' ? `${key}Siege` : key);
 
 /** The game the data is of, for its list of filters. */
 const gameNow = () => useAutoLevel.getState().wanted?.game ?? '';
@@ -49,9 +69,13 @@ export function Filters({ d }: { d: Dataset }) {
   const index = useSoon(unitsSteps, persons ? rowsOf(d) : null);
   const units = useMemo(() => (persons?.kind === 'persons' && index ? unitsLeft(index, persons.allowed) : undefined), [index, persons]);
   const chips = chipsOf(d, filters);
-  /** What is open: the menu, or the editor of one column. */
-  const [open, setOpen] = useState<{ column: string | null } | null>(null);
-  const close = useCallback(() => setOpen(null), []);
+  const open = useFilterOpen((s) => s.open);
+  const setOpen = (next: { column: string | null } | null) => useFilterOpen.setState({ open: next });
+  const close = useCallback(() => useFilterOpen.setState({ open: null }), []);
+  // The heat of abilities stands in for the loaded rows while it is shown: a chip of its own, its x goes back.
+  const standing = useAbilityHeat((s) => s.standing);
+  const cast = useAbilityHeat((s) => s.place === 'cast');
+  const loaded = standing?.loaded ?? d;
   const box = usePopover('filters', !!open, close);
   const { row, hidden } = useOverflow(chips.length + (units ? 0.5 : 0));
 
@@ -83,13 +107,23 @@ export function Filters({ d }: { d: Dataset }) {
             </span>
           );
         })}
+        {standing && (
+          <span className="chip" data-testid="filter-chip-ability">
+            <button type="button" className="ghost" disabled={locked} title={t('docks.filter.change')} data-usage="filter:edit" onClick={() => setOpen({ column: ABILITY_COLUMN })}>
+              {abilityText(loaded, cast ? 'docks.abilities.chipUsed' : 'docks.abilities.chipLanded')}
+            </button>
+            <button type="button" className="ghost icon-btn" disabled={locked} aria-label={t('docks.filter.off', { filter: abilityText(loaded, 'docks.abilities.filter') })} title={t('docks.filter.off', { filter: abilityText(loaded, 'docks.abilities.filter') })} data-usage="filter:off" data-testid="filter-off-ability" onClick={() => useAbilityHeat.getState().back()}>
+              <Icon name="close" size={11} />
+            </button>
+          </span>
+        )}
       </span>
       {hidden > 0 && (
         <button type="button" className="ghost more" title={t('docks.filter.restTitle')} data-usage="page:filter" data-testid="filter-rest" onClick={() => openPage('filter')}>
           +{int(hidden)}
         </button>
       )}
-      {open && <Menu d={d} column={open.column} filters={filters} onColumn={(column) => setOpen({ column })} onClose={close} />}
+      {open && <Menu d={loaded} column={open.column} filters={filters} onColumn={(column) => setOpen({ column })} onClose={close} />}
     </div>
   );
 }
@@ -225,6 +259,16 @@ function Menu({ d, column, filters, onColumn, onClose }: { d: Dataset; column: s
   const place = useUnder('filter-add');
   useEffect(() => first.current?.focus({ preventScroll: true }), [column]);
   const set = useStore.getState().setFilters;
+  if (column === ABILITY_COLUMN)
+    return (
+      <div className="dock-pop filter-pop edit" ref={place} role="dialog" aria-label={abilityText(d, 'docks.abilities.filter')} data-testid="filter-edit-ability">
+        <div className="dock-pop-head">
+          {abilityText(d, 'docks.abilities.filter')}
+          <CloseX way="filter-edit" onClose={onClose} />
+        </div>
+        <AbilityHeat />
+      </div>
+    );
   if (column !== null) {
     const a = d.attrs.find((x) => x.name === column);
     if (!a) return null;
@@ -280,6 +324,13 @@ function Menu({ d, column, filters, onColumn, onClose }: { d: Dataset; column: s
       )}
       <div role="group" aria-label={t('docks.filter.by')}>
         <h4>{t('docks.filter.by')}</h4>
+        {abilityGame(d) && (
+          <button type="button" role="menuitem" data-usage="filter:ability" data-testid="filter-ability" onClick={() => openAbilityFilter()}>
+            <span>{abilityText(d, 'docks.abilities.filter')}</span>
+            <small>{abilityText(d, 'docks.abilities.filterSay')}</small>
+            <Icon name="right" size={11} />
+          </button>
+        )}
         {columns.map((name, i) => (
           <button key={name} ref={i || used.length ? undefined : first} type="button" role="menuitem" data-usage="filter:column" onClick={() => onColumn(name)}>
             <span>{columnLabel(name)}</span>

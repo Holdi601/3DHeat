@@ -22,6 +22,7 @@ import { addWay, CloseX, lastWay, stepBack } from './wayBack';
 const WINDOWS: Record<string, string> = {
   'ui/docks/DataWindow.tsx': 'data-window',
   'ui/docks/Filters.tsx': 'filter-edit',
+  'ui/docks/AbilityParts.tsx': 'ability-parts',
   'extractors/ContentNotices.tsx': 'content',
   'library/LibraryView.tsx': 'library-add',
   'ui/UnitsPicker.tsx': 'units',
