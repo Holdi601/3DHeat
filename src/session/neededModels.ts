@@ -33,7 +33,8 @@ export interface ModelNeeds {
 
 const MODEL = '@model:';
 /** The needs worked out, by dataset; `whole` once every row was looked at (before: each unit's first). */
-const memo = new WeakMap<Dataset, { key: string; needs: ModelNeeds; whole: boolean }>();
+/** `asked`: the pass over every row was asked for (`modelNeedsOf` with `whole`). */
+const memo = new WeakMap<Dataset, { key: string; needs: ModelNeeds; whole: boolean; asked?: boolean }>();
 /** Rows looked at in one go, in a view that draws: more are done a slice a frame. */
 const AT_ONCE = 20_000;
 
@@ -114,20 +115,23 @@ function firstRows(d: Dataset): number[] {
 /**
  * What the loaded data needs of the packs, under the unit models chosen now. Memoised per dataset. Large data in a
  * view that draws: at once what each unit's first row needs, and every row's a slice a frame (`useNeedsStamp` says when).
+ * Without `whole` (a host alone in its room) only the first rows': the pass over every row waits for a member, so a
+ * host on its own does not read 18 million rows again whenever a model pack comes while a match plays.
  */
-export function modelNeedsOf(d: Dataset | null): ModelNeeds {
+export function modelNeedsOf(d: Dataset | null, whole = true): ModelNeeds {
   if (!d) return { byGame: new Map(), figures: new Set(), standIns: [] };
   const key = `${modelChoiceStamp()}|${modelPackIndexStamp()}`;
   const had = memo.get(d);
-  if (had?.key === key) return had.needs;
+  if (had?.key === key && (had.whole || had.asked || !whole)) return had.needs;
   if (!slicing() || d.count <= AT_ONCE) {
     const needs = drained(needsJob(d));
     memo.set(d, { key, needs, whole: true });
     return needs;
   }
   // What was known stands until the new is worked out, where it is still of this data (a pack came).
-  const needs = had?.whole ? had.needs : drained(needsJob(d, firstRows(d)));
-  memo.set(d, { key, needs, whole: false });
+  const needs = had?.whole || had?.key === key ? had.needs : drained(needsJob(d, firstRows(d)));
+  memo.set(d, { key, needs, whole: false, asked: whole });
+  if (!whole) return needs;
   void inFrames(needsJob(d)).then((all) => {
     if (memo.get(d)?.key !== key) return;
     memo.set(d, { key, needs: all, whole: true });

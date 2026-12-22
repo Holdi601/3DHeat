@@ -23,6 +23,7 @@ import {
   declineHostAsk,
   declineMemberAsk,
   needSource,
+  othersInRoom,
   publishRoom,
   registerRoomDoc,
   resetMemberRoom,
@@ -146,6 +147,8 @@ function RoomDriver() {
       // What the host shares it draws too (a model pack its own server does not hand out).
       useRoom.subscribe(() => void adoptHostPacks()),
       useSessionStore.subscribe((s, p) => s.members !== p.members && updateHostAsk()),
+      // The first member in: every row's needs are worked out now (`modelNeedsOf`).
+      useSessionStore.subscribe((s, p) => othersInRoom(s.members, s.me) !== othersInRoom(p.members, p.me) && publishRoom()),
     ];
     // The catalogue folder may change (a new extraction): read again now and then.
     const timer = window.setInterval(() => void refreshShareIndex(), 30_000);

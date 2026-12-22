@@ -267,6 +267,11 @@ function carsShared(items: CatalogEntry[], index: ShareIndex | null): string[] {
   return out;
 }
 
+/** Whether anyone but `me` is connected. */
+export function othersInRoom(members: readonly { id: number; connected: boolean }[], me: number | null): boolean {
+  return members.some((m) => m.connected && m.id !== me);
+}
+
 /**
  * What the host's room is now: the level on screen and the unit model packs the data is drawn with (the levels
  * folder's selection, `state/catalogSelection.ts`), the game's unit catalogue, the loaded data, and what is shared.
@@ -280,7 +285,9 @@ export function hostRoom(): RoomState {
   sources.clear();
   plans.clear();
   const dataset = useStore.getState().dataset;
-  const modelNeeds = modelNeedsOf(dataset);
+  // Every row's needs once someone else is in the room; alone, the first rows' (`modelNeedsOf`).
+  const ss = useSessionStore.getState();
+  const modelNeeds = modelNeedsOf(dataset, othersInRoom(ss.members, ss.me));
   let game = '';
   if (level?.name) {
     // The levels folder's level on screen by its id; else one of the same name (picked by hand, from the library).
