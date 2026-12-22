@@ -299,6 +299,8 @@ function* marksFromSteps(d: Dataset, set: HitSet, places: HitPlaces): Generator<
   if (!sorted) keep.sort((a, b) => a.h.time - b.h.time);
   yield;
   const aim = yield* aimSteps(d);
+  // The struck units' aim worked out in steps first (`Aim` works each out when first asked, whole).
+  if (aim) yield* aim.personsSteps(new Set(keep.map((k) => k.person)));
   const now: AimNow = { yaw: NaN, pitch: NaN };
   const out = empty(keep.length);
   const index = new Map<string, number>();

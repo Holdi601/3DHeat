@@ -185,17 +185,26 @@ export class Aim {
 
   /** Every person's aim worked out, in steps: for a caller about to ask for all of them (`aimKeys`). */
   *allSteps(): Generator<void, void, void> {
+    yield* this.personsSteps(Array.from(this.persons.keys()));
+  }
+
+  /**
+   * The aim of `persons` worked out, in steps of about `STEP` rows: for a caller about to ask for many of them in one
+   * go (the hit marks). Asked one by one, each person's aim is worked out in the call that asks, whole.
+   */
+  *personsSteps(persons: readonly number[] | ReadonlySet<number>): Generator<void, void, void> {
+    if (!this.idx) return;
     let n = 0;
-    for (let p = 0; p < this.persons.length; p++) {
-      if (this.persons[p]) continue;
-      n += this.idx!.start[p + 1] - this.idx!.start[p];
+    for (const p of persons) {
+      if (p < 0 || p >= this.persons.length || this.persons[p]) continue;
+      n += this.idx.start[p + 1] - this.idx.start[p];
       this.person(p);
       if (n >= STEP) {
         n = 0;
         yield;
       }
     }
-    if (this.view) yield* this.view.allSteps();
+    if (this.view) yield* this.view.personsSteps(persons);
   }
 
   private person(p: number): PersonAim {

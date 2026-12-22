@@ -203,6 +203,22 @@ describe('aim from the data', () => {
     expect(aim.derivedFor(7)).toBe(false);
   });
 
+  it('works many persons out in steps, not in the one call that asks (the hit marks)', () => {
+    const persons = 4;
+    const n = persons * 40_000;
+    const d = {
+      ...tanks({ turretYaw: Array.from({ length: n }, () => 10) }, Array.from({ length: n }, (_, r) => Math.floor(r / persons))),
+      personId: Uint32Array.from({ length: n }, (_, r) => r % persons),
+      personLabels: ['A', 'B', 'C', 'D'],
+    } as Dataset;
+    const aim = aimOf(d)!;
+    const g = aim.personsSteps([0, 1, 2, 3]);
+    let steps = 0;
+    while (!g.next().done) steps++;
+    expect(steps).toBeGreaterThanOrEqual(3);
+    expect(aim.personsBuilt).toBe(4);
+  });
+
   it('turns no turret by where an aircraft player looks', () => {
     const d = {
       ...tanks({ viewYaw: [40, 40], viewPitch: [0, 0] }, [0, 0]),
