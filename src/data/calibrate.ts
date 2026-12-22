@@ -12,6 +12,11 @@ export interface Calibration {
   near: number;
 }
 
+/** The most a unit's box is, metres, where the data gives no size: a person's height, short of any vehicle's (12 m). */
+export const BOX_MAX_M = 2;
+/** The most a look line is, metres, where the data gives no size: four such boxes. */
+export const LOOK_MAX_M = 8;
+
 export function horizontalExtent(b: Bounds): number {
   const dx = b.maxX - b.minX;
   const dz = b.maxZ - b.minZ;
@@ -38,8 +43,10 @@ export function calibrate(dataset: Dataset): Calibration {
     // A box the size of what it stands for, where the data says how big that
     // is: a fraction of the extent is a guess that makes a player on a CS2 map
     // two pixels wide.
-    cubeSize: dataset.entitySize ?? extent / 500,
-    lookLength: dataset.entitySize ? dataset.entitySize * 4 : extent / 200,
+    // Without a size, a share of the extent - held to a person's box and a few strides of look in the data's own
+    // units (metres unless the hints say otherwise): on a 30 km map the share alone made 60 m walls of boxes.
+    cubeSize: dataset.entitySize ?? Math.min(extent / 500, BOX_MAX_M * unitsPerMetreOf(dataset)),
+    lookLength: dataset.entitySize ? dataset.entitySize * 4 : Math.min(extent / 200, LOOK_MAX_M * unitsPerMetreOf(dataset)),
     flySpeed: extent / 12,
     far: extent * 12,
     // Five centimetres in the data's own units (render/depth.ts): under reverse-Z

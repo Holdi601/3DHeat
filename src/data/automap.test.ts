@@ -250,7 +250,8 @@ describe('autoMap — how big one tracked thing is', () => {
     const base = { bounds, count: 2 } as Parameters<typeof calibrate>[0];
     expect(calibrate({ ...base, entitySize: 32 }).cubeSize).toBe(32);
     expect(calibrate({ ...base, entitySize: 32 }).lookLength).toBe(128);
-    expect(calibrate(base).cubeSize).toBe(8);
+    // No size in the file: a share of the extent, held to a person's box (was 8 here, a 4 km map's 500th).
+    expect(calibrate(base).cubeSize).toBe(2);
   });
 });
 
