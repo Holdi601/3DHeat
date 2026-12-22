@@ -212,6 +212,9 @@ async function vehicles(width) {
     await whole('Match');
     check('no switch for sides in a game without them', (await shown('teams-or-sides')) === 0);
     if (what === 'tanks') {
+      // All ten playing together: whose explosions is the question then (one match alone has two states).
+      await p.evaluate(async () => (await window.__3dheat.modules['match/matches']()).pickMatches(window.__3dheat.useStore.getState().dataset, null));
+      await wait(1500);
       const state0 = (await state()).team;
       const word = () => p.locator(id('row-explosions')).innerText();
       const words = [await word()];

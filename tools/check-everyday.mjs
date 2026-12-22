@@ -174,6 +174,11 @@ async function run(width) {
   // ------------------------------------------------------ Heatmap
   await p.click('.dock-top [data-usage="ws:heat"]');
   await wait(1200);
+  // Back in Players before: "Heat", the second choice of the lens.
+  if ((await p.evaluate(() => window.__3dheat.useStore.getState().mode)) === 'team') {
+    await p.locator('.dock-lens .seg:visible').first().locator('button').nth(1).click();
+    await wait(1200);
+  }
   await whole('Heatmap, whole matches');
   await p.click(id('show-upToNow'));
   await wait(600);
