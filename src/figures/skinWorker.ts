@@ -57,8 +57,13 @@ async function glbOf(at: string, tag: string): Promise<Uint8Array> {
   return b;
 }
 
-/** One level halved (2x2 box filter; an odd last row or column is folded into its neighbour's). */
-export function halve(src: Uint8Array, w: number, h: number): { data: Uint8Array; w: number; h: number } {
+/**
+ * One level halved (2x2 box filter; an odd last row or column is folded into its neighbour's). `byAlpha` (the colour
+ * atlas): the colour is the four texels' weighted by their alpha, so a cut-out's clear texels never lend it theirs -
+ * averaged straight, a hair card's clear texels (any colour, often light) turned its strands into light patches far
+ * off. Without it (the surface atlas, whose alpha is metal) each channel is averaged on its own.
+ */
+export function halve(src: Uint8Array, w: number, h: number, byAlpha = false): { data: Uint8Array; w: number; h: number } {
   const nw = Math.max(1, w >> 1);
   const nh = Math.max(1, h >> 1);
   const out = new Uint8Array(nw * nh * 4);
@@ -70,7 +75,11 @@ export function halve(src: Uint8Array, w: number, h: number): { data: Uint8Array
       const x1 = Math.min(w - 1, x * 2 + 1);
       const a = (y0 * w + x0) * 4, b = (y0 * w + x1) * 4, c = (y1 * w + x0) * 4, d = (y1 * w + x1) * 4;
       const o = (y * nw + x) * 4;
-      for (let k = 0; k < 4; k++) out[o + k] = (src[a + k] + src[b + k] + src[c + k] + src[d + k] + 2) >> 2;
+      const sa = src[a + 3] + src[b + 3] + src[c + 3] + src[d + 3];
+      if (byAlpha && sa > 0 && sa < 4 * 255) {
+        for (let k = 0; k < 3; k++) out[o + k] = Math.round((src[a + k] * src[a + 3] + src[b + k] * src[b + 3] + src[c + k] * src[c + 3] + src[d + k] * src[d + 3]) / sa);
+        out[o + 3] = (sa + 2) >> 2;
+      } else for (let k = 0; k < 4; k++) out[o + k] = (src[a + k] + src[b + k] + src[c + k] + src[d + k] + 2) >> 2;
     }
   }
   return { data: out, w: nw, h: nh };
@@ -83,6 +92,44 @@ export function tintCell(px: Uint8Array, w: number, x0: number, y0: number, cw: 
     for (let x = x0; x < x0 + cw; x++) {
       const o = (y * w + x) * 4;
       for (let k = 0; k < 4; k++) px[o + k] = Math.round(px[o + k] * tint[k]);
+    }
+}
+
+/** Texels this clear or clearer take the cell's colour (`clearTexels`). */
+export const CLEAR_BELOW = 16;
+
+/**
+ * A cell's nearly clear texels (alpha under `CLEAR_BELOW`), gutter included, in the colour of the rest of the cell
+ * (weighted by alpha). Read back from the canvas, such a texel's colour is its stored one divided by its alpha: a
+ * texel of alpha 1 comes back white or black whatever it was. Filtered next to a cut-out's strands, those colours
+ * showed as light patches in the hair; a cell without such texels is left as it is.
+ */
+export function clearTexels(px: Uint8Array, w: number, h: number, x: number, y: number, cw: number, ch: number, g: number): void {
+  const x0 = Math.max(0, x - g), x1 = Math.min(w, x + cw + g), y0 = Math.max(0, y - g), y1 = Math.min(h, y + ch + g);
+  let r = 0, gr = 0, b = 0, sa = 0, clear = 0;
+  for (let yy = y0; yy < y1; yy++)
+    for (let xx = x0; xx < x1; xx++) {
+      const o = (yy * w + xx) * 4;
+      const a = px[o + 3];
+      if (a < CLEAR_BELOW) {
+        clear++;
+        continue;
+      }
+      r += px[o] * a;
+      gr += px[o + 1] * a;
+      b += px[o + 2] * a;
+      sa += a;
+    }
+  if (!clear || !sa) return;
+  const c = [Math.round(r / sa), Math.round(gr / sa), Math.round(b / sa)];
+  for (let yy = y0; yy < y1; yy++)
+    for (let xx = x0; xx < x1; xx++) {
+      const o = (yy * w + xx) * 4;
+      if (px[o + 3] < CLEAR_BELOW) {
+        px[o] = c[0];
+        px[o + 1] = c[1];
+        px[o + 2] = c[2];
+      }
     }
 }
 
@@ -188,6 +235,7 @@ async function build(skin: SkinRef): Promise<SkinAnswer & { levels: Uint8Array[]
     ctx.drawImage(canvas, c.x - G, c.y + c.h - 1, c.w + 2 * G, 1, c.x - G, c.y + c.h, c.w + 2 * G, G);
   }
   const px = new Uint8Array(ctx.getImageData(0, 0, skin.w, skin.h).data.buffer);
+  for (const c of skin.cells) if (c.src !== undefined) clearTexels(px, skin.w, skin.h, c.x, c.y, c.w, c.h, G);
   for (const c of skin.cells) {
     tintCell(px, skin.w, Math.max(0, c.x - G), Math.max(0, c.y - G), Math.min(skin.w, c.x + c.w + G) - Math.max(0, c.x - G), Math.min(skin.h, c.y + c.h + G) - Math.max(0, c.y - G), c.tint);
     // Occlusion (the map's red): baked into the colours, gutter included.
@@ -204,7 +252,7 @@ async function build(skin: SkinRef): Promise<SkinAnswer & { levels: Uint8Array[]
       fillGutter(px, skin.w, skin.h, c.x, c.y, c.w, c.h, G);
     }
   }
-  const levels = mips(px, skin.w, skin.h);
+  const levels = mips(px, skin.w, skin.h, true);
   let surface: Uint8Array[] | undefined;
   if (skin.surface) {
     const s = surfaceSize(skin.w, skin.h);
@@ -278,12 +326,12 @@ async function pack(skin: SkinRef): Promise<SkinAnswer & { levels: Uint8Array[] 
   return { ...a, packed: true, levels, ...(surface ? { surface } : {}) };
 }
 
-/** An atlas and its `SKIN_LEVELS` - 1 halvings. */
-function mips(top: Uint8Array, w: number, h: number): Uint8Array[] {
+/** An atlas and its `SKIN_LEVELS` - 1 halvings (`byAlpha`: the colour atlas, see `halve`). */
+function mips(top: Uint8Array, w: number, h: number, byAlpha = false): Uint8Array[] {
   const levels: Uint8Array[] = [top];
   let lv: { data: Uint8Array; w: number; h: number } = { data: top, w, h };
   for (let l = 1; l < SKIN_LEVELS; l++) {
-    lv = halve(lv.data, lv.w, lv.h);
+    lv = halve(lv.data, lv.w, lv.h, byAlpha);
     levels.push(lv.data);
   }
   return levels;

@@ -6,7 +6,7 @@ import { decodePackFigure, encodePackFigure, lodCounts, lodWords } from './figur
 import { buildMeshFigure, decodeSkin, type MeshFigureData } from './meshfig';
 import { meshOf, SKIN_AT } from './instances';
 import { PAINT_WASH, TINT_CUT, TINT_TEAM, TINT_WASH, tintOf, tintWord, washed } from './tint';
-import { fillGutter, halve, surfaceCell, tintCell } from './skinWorker';
+import { clearTexels, fillGutter, halve, surfaceCell, tintCell } from './skinWorker';
 import { figureGlslFs, figureGlslVs, figureWgsl } from '../render/figureShaders';
 
 /** The first bytes of a PNG `w` x `h` (its signature and header: all `imageSize` reads). */
@@ -416,6 +416,23 @@ describe('model skins: atlas and builds', () => {
     const cell = new Uint8Array(2 * 2 * 4).fill(200);
     tintCell(cell, 2, 1, 0, 1, 2, [0.5, 1, 1, 1]);
     expect([cell[0], cell[4], cell[5], cell[12]]).toEqual([200, 100, 200, 100]);
+  });
+
+  it("keeps a cut-out's clear texels out of its strands' colour, at every level", () => {
+    // Two dark strand texels, two clear ones that read back white (a canvas divides by an alpha of 1).
+    const px = new Uint8Array([30, 20, 10, 255, 255, 255, 255, 1, 30, 20, 10, 255, 255, 255, 255, 0]);
+    const h = halve(px.slice(), 2, 2, true);
+    expect([...h.data]).toEqual([30, 20, 10, 128]); // kept by a cut at 0.5, and as dark as the strands
+    expect([...halve(px.slice(), 2, 2).data.slice(0, 3)]).toEqual([143, 138, 133]); // the old straight mean: light
+    // Read back, the clear texels take the cell's own colour, so filtering next to them stays dark.
+    const cell = px.slice();
+    clearTexels(cell, 2, 2, 0, 0, 2, 2, 0);
+    expect([...cell]).toEqual([30, 20, 10, 255, 30, 20, 10, 1, 30, 20, 10, 255, 30, 20, 10, 0]);
+    // An opaque cell, and the surface atlas (alpha = metal), are left as they were.
+    const opaque = new Uint8Array(16).fill(255);
+    clearTexels(opaque, 2, 2, 0, 0, 2, 2, 0);
+    expect([...opaque]).toEqual(new Array(16).fill(255));
+    expect([...halve(new Uint8Array([128, 128, 255, 0, 128, 128, 255, 255, 128, 128, 255, 0, 128, 128, 255, 0]), 2, 2).data]).toEqual([128, 128, 255, 64]);
   });
 });
 
