@@ -7,6 +7,7 @@ import { block } from './parts';
 import { figureGlslVs, figureWgsl } from '../render/figureShaders';
 import { VertexBuffer } from '../race/geometry';
 import { tintOf } from './tint';
+import { receivedMesh, sentMesh } from './modelMesh';
 
 /** A plain standing person 1.8 m tall, legs apart, arms out in a T: the shape of a game model in its bind pose. */
 function tposed(): { t: Template; rig: PersonRig } {
@@ -139,6 +140,17 @@ describe('people: the rig', () => {
     pts.forEach((p, i) => m.set(p, i * MESH_STRIDE));
     expect(rigMesh(m, pts.length, rig!)).toBe(true);
     for (let v = 0; v < pts.length; v++) expect(m[v * MESH_STRIDE + KIND_AT]).toBe(PERSON_KIND);
+  });
+
+  it('comes from the model worker still a person (the people placed on the graphics card walk and crouch)', () => {
+    const { t, rig } = tposed();
+    t.rig = rig;
+    const m = meshOf(t);
+    expect(m.person).toBe(true);
+    const { id, ...sent } = receivedMesh(sentMesh(m), 7);
+    const { id: _own, ...built } = m;
+    expect(id).toBe(7);
+    expect(sent).toEqual(built);
   });
 
   it('puts every vertex of a person on a limb, legs at the sides', () => {

@@ -15,9 +15,11 @@ export interface ModelMesh {
   parts?: Uint32Array;
   /** Its turrets' vertices name their gun (`FigureMesh.guns`). */
   guns?: boolean;
+  /** A person's mesh (`FigureMesh.person`): without it the people placed on the graphics card neither walk nor crouch. */
+  person?: boolean;
 }
 
-const rest = (m: ModelMesh | FigureMesh) => ({ ...(m.skin ? { skin: m.skin } : {}), ...(m.parts ? { parts: m.parts } : {}), ...(m.guns ? { guns: true } : {}) });
+const rest = (m: ModelMesh | FigureMesh) => ({ ...(m.skin ? { skin: m.skin } : {}), ...(m.parts ? { parts: m.parts } : {}), ...(m.guns ? { guns: true } : {}), ...(m.person ? { person: true } : {}) });
 
 export function sentMesh(m: FigureMesh): ModelMesh {
   return { data: m.data, count: m.count, ...rest(m) };
