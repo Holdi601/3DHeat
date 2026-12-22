@@ -76,7 +76,41 @@ function say(key: string, values: Values): string {
   return marked && out.includes(MARK) ? marked(out) : out;
 }
 
-let reverse: { catalog: Catalog; map: Map<string, string> } | null = null;
+/** Words to key for `keyOf`, for one catalog: built up to `next` of `keys` (all of them once `next` is their length). */
+let reverse: { catalog: Catalog; map: Map<string, string>; keys: string[]; next: number } | null = null;
+
+/** The reverse map for the current catalog, its first `upTo` keys at least built (every key without). */
+function reverseMap(upTo = Infinity): NonNullable<typeof reverse> {
+  if (!reverse || reverse.catalog !== catalog) reverse = { catalog, map: new Map(), keys: Object.keys(english), next: 0 };
+  const r = reverse;
+  const end = Math.min(upTo, r.keys.length);
+  for (; r.next < end; r.next++) {
+    const key = r.keys[r.next];
+    const raw = catalog[key] ?? english[key];
+    if (raw.includes('{')) continue;
+    const said = say(key, NONE);
+    if (!r.map.has(said)) r.map.set(said, key);
+  }
+  return r;
+}
+
+/** Keys a slice of idle time reads back at most (about a millisecond). */
+export const WARM_KEYS = 200;
+
+/**
+ * Builds `keyOf`'s map for the current language while the page is idle, a slice at a time: built on first use
+ * instead, it held a frame 6-9 ms (a section's title read back when a match's scoreboard first showed after a jump).
+ */
+export function warmKeyOf(): void {
+  if (typeof requestIdleCallback !== 'function') return;
+  const step = (): void => {
+    const r = reverseMap(0);
+    if (r.next >= r.keys.length) return;
+    reverseMap(r.next + WARM_KEYS);
+    requestIdleCallback(step, { timeout: 2000 });
+  };
+  requestIdleCallback(step, { timeout: 2000 });
+}
 
 /**
  * The key of a message, from its words in the current language: what a label
@@ -88,17 +122,8 @@ let reverse: { catalog: Catalog; map: Map<string, string> } | null = null;
 export function keyOf(text: string): string | undefined {
   const last = said.get(text);
   if (last !== undefined && (catalog[last] ?? english[last]) !== undefined) return last;
-  if (!reverse || reverse.catalog !== catalog) {
-    const map = new Map<string, string>();
-    for (const key of Object.keys(english)) {
-      const raw = catalog[key] ?? english[key];
-      if (raw.includes('{')) continue;
-      const said = say(key, NONE);
-      if (!map.has(said)) map.set(said, key);
-    }
-    reverse = { catalog, map };
-  }
-  return reverse.map.get(text);
+  const map = reverseMap().map;
+  return map.get(text);
 }
 
 /** Whether a message exists, in English at least. */
@@ -213,6 +238,7 @@ export async function setLanguage(choice: string): Promise<void> {
   if (typeof document !== 'undefined') document.documentElement.lang = code;
   useLangStore.setState({ choice, lang: code });
   if (changed) for (const fn of listeners) fn(code);
+  warmKeyOf();
 }
 
 /** The language at start: the one kept, or the browser's. */

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
-import { int, list, num, setLanguage, t } from '.';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { int, keyOf, list, num, setLanguage, t, warmKeyOf, WARM_KEYS } from '.';
 import { detect, LANGUAGES } from './languages';
 import { argumentNames, formatMessage, messageParts } from './message';
 import { MISTAKE_ORDER } from '../race/stats';
@@ -40,6 +40,34 @@ function branches(text: string): Map<string, Set<string>> {
 
 const english = catalog('en');
 const translated = readdirSync(LOCALES).filter((d) => d !== 'en' && statSync(join(LOCALES, d)).isDirectory());
+
+describe('keyOf', () => {
+  it('builds its map in idle slices, not in the frame that first asks (a scoreboard after a jump in time)', async () => {
+    await setLanguage('en');
+    const idle: (() => void)[] = [];
+    vi.stubGlobal('requestIdleCallback', (fn: () => void) => idle.push(fn));
+    try {
+      warmKeyOf();
+      let slices = 0;
+      while (idle.length && slices < 10_000) {
+        idle.shift()!();
+        slices++;
+      }
+      // English has thousands of messages: many slices, none of more than WARM_KEYS.
+      expect(slices).toBeGreaterThan(5);
+      expect(WARM_KEYS).toBeLessThanOrEqual(200);
+      // Words never said through `t` here: read back from the warmed map. The last message, built in the last slice.
+      const en = catalog('en');
+      const counts = new Map<string, number>();
+      for (const v of Object.values(en)) counts.set(v, (counts.get(v) ?? 0) + 1);
+      const key = Object.keys(en).filter((k) => !en[k].includes('{') && !en[k].includes("'") && counts.get(en[k]) === 1).pop()!;
+      expect(keyOf(en[key])).toBe(key);
+      expect(keyOf('words no message says')).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
 
 describe('messages', () => {
   it('fills in values, plurals by the language, and choices', () => {

@@ -414,8 +414,12 @@ function columnsOf(d: Dataset): { id: string; cols: Float32Array[]; sum: boolean
   return out;
 }
 
-/** Rows a gathering step goes through before it yields (`gatherTrackSteps`): well under a millisecond. */
-const GATHER_STEP = 16384;
+/**
+ * Rows a gathering step goes through before it yields (`gatherTrackSteps`). A player's rows lie spread over a load's
+ * columns: at 43 War Thunder battles (18M rows) a step of 16,384 of them took 13-14 ms in the frame after a jump in
+ * time; a quarter of that is a few milliseconds.
+ */
+export const GATHER_STEP = 4096;
 
 /** A track's samples and the recording's values at them (`TrackInput`); null without any. */
 export function gatherTrack(d: Dataset, idx: { start: Uint32Array; rows: Uint32Array }, person: number, session: number): TrackInput | null {

@@ -77,4 +77,11 @@ describe('every Battlefield game the maps tool writes', () => {
     expect(mapTitle('battlefield-v', 'MP_Arras')).toBe('Arras');
     expect(mapTitle('battlefield-2', 'Strike_at_Karkand')).toBe('Strike At Karkand');
   });
+
+  it("reads other names from one table, nothing from an object's own words (a panel's list asks each render)", () => {
+    expect(canonGame('War Thunder')).toBe('warthunder');
+    expect(canonGame('dota')).toBe('dota2');
+    expect(canonGame('constructor')).toBe('');
+    expect(canonGame('toString')).toBe('');
+  });
 });

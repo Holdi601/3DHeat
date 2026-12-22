@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../state/types';
 import type { Template } from './kit';
-import { aimOf, lerpAngle } from './aim';
+import { aimOf, lerpAngle, PERSON_STEP } from './aim';
+import { sliceBudget, sliceFrame, sliceFrameEnd } from '../data/slices';
 import { articulate, expand, InstanceBatches, meshOf, MESH_STRIDE, NO_PITCH } from './instances';
 import { VertexBuffer } from '../race/geometry';
 import { figureGlslVs, figureWgsl } from '../render/figureShaders';
@@ -217,6 +218,71 @@ describe('aim from the data', () => {
     while (!g.next().done) steps++;
     expect(steps).toBeGreaterThanOrEqual(3);
     expect(aim.personsBuilt).toBe(4);
+  });
+
+  it('a drawing that asks for many persons at once gets them over frames, each frame within its share (a jump in time)', () => {
+    const persons = 40;
+    const n = persons * 20_000;
+    const d = () =>
+      ({
+        ...tanks({ turretYaw: Array.from({ length: n }, (_, r) => r % 360) }, Array.from({ length: n }, (_, r) => Math.floor(r / persons))),
+        personId: Uint32Array.from({ length: n }, (_, r) => r % persons),
+        personLabels: Array.from({ length: persons }, (_, p) => `P${p}`),
+      }) as Dataset;
+    const whole = aimOf(d())!;
+    const stepped = aimOf(d())!;
+    const a = { yaw: 0, pitch: 0 };
+    const b = { yaw: 0, pitch: 0 };
+    try {
+      sliceBudget.ms = 4;
+      let frames = 0;
+      let longest = 0;
+      for (; stepped.personsBuilt < persons && frames < 1000; frames++) {
+        const t0 = performance.now();
+        sliceFrame(t0);
+        // Every person's figure asks in the same frame.
+        for (let p = 0; p < persons; p++) stepped.at(p + persons * 100, 100, a);
+        sliceFrameEnd();
+        longest = Math.max(longest, performance.now() - t0);
+      }
+      expect(frames).toBeGreaterThan(2);
+      expect(stepped.personsBuilt).toBe(persons);
+      // A frame: the share and one step past it at most, not 40 persons' rows (800k).
+      expect(longest).toBeLessThan(40);
+    } finally {
+      sliceBudget.ms = Infinity;
+    }
+    for (let p = 0; p < persons; p++) {
+      stepped.at(p + persons * 100, 100, a);
+      whole.at(p + persons * 100, 100, b);
+      expect(a.yaw).toBe(b.yaw);
+    }
+    expect(stepped.bytes).toBe(whole.bytes);
+  });
+
+  it("splits one person's aim over steps of PERSON_STEP rows, the same aim as asked whole (a jump in time)", () => {
+    const n = 6 * PERSON_STEP;
+    const d = () =>
+      ({
+        ...tanks({ turretYaw: Array.from({ length: n }, (_, r) => r % 360) }, Array.from({ length: n }, (_, r) => r)),
+        personId: new Uint32Array(n),
+        personLabels: ['A'],
+      }) as Dataset;
+    const stepped = aimOf(d())!;
+    const g = stepped.personsSteps([0]);
+    let steps = 0;
+    while (!g.next().done) steps++;
+    expect(steps).toBeGreaterThanOrEqual(5);
+    const whole = aimOf(d())!;
+    const a = { yaw: 0, pitch: 0 };
+    const b = { yaw: 0, pitch: 0 };
+    for (const r of [0, 1, 4097, n - 1]) {
+      stepped.at(r, r, a);
+      whole.at(r, r, b);
+      expect(a.yaw).toBe(b.yaw);
+    }
+    expect(stepped.bytes).toBe(whole.bytes);
+    expect(PERSON_STEP).toBeLessThanOrEqual(1 << 13);
   });
 
   it('turns no turret by where an aircraft player looks', () => {

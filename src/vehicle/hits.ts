@@ -741,11 +741,19 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
   const better = (h: VehicleHit, o: Outcome) => {
     if (RANK[o] < RANK[h.outcome]) h.outcome = o;
   };
+  // A life found without its match (`lifeIndex`), from one pass over the lives, not one per module and death.
+  const lives = lifeIndex(byLife);
+  // The hits gone through since the last yield: marks, modules and deaths each go over a victim's or a life's
+  // hits, and 43 War Thunder battles' of them in one step held a frame 66 ms.
+  let work = 0;
+  const busy = (n: number) => (work += n) >= STEP_ROWS && ((work = 0), true);
 
   // War Thunder's critical and severe hit records: the shooter's hit on the victim nearest in time.
   for (const m of marks) {
+    if (busy(1)) yield;
     const list = byVictim.get(`${m.match}\u0000${m.victim}`);
     if (!list) continue;
+    if (busy(list.length)) yield;
     let best: VehicleHit | null = null;
     for (const h of list) {
       if (m.shooter && h.shooter && h.shooter !== m.shooter) continue;
@@ -756,11 +764,13 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
   }
 
   for (const m of modules) {
+    if (busy(1)) yield;
     const r = m.row;
     const t = time ? time[r] : 0;
     const victim = player(r);
     const lifeId = life(r);
-    const list = byLife.get(keyOf(lifeId, victim, match(r))) ?? findLife(byLife, lifeId, victim);
+    const list = byLife.get(keyOf(lifeId, victim, match(r))) ?? lives(lifeId, victim);
+    if (list && busy(list.length)) yield;
     let last: VehicleHit | null = null;
     if (list) {
       for (const h of list) {
@@ -792,7 +802,9 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
   // Deaths: the killing shot, the hits in its moments, every hit's time to the death and the killing shot's share.
   const dead = new Set<VehicleHit[]>();
   for (const death of deaths) {
-    const list = byLife.get(keyOf(death.life, death.victim, death.match)) ?? findLife(byLife, death.life, death.victim);
+    if (busy(1)) yield;
+    const list = byLife.get(keyOf(death.life, death.victim, death.match)) ?? lives(death.life, death.victim);
+    if (list && busy(list.length)) yield;
     // CS2's people die many times a match under one name: their hurts are tied to deaths below, by health.
     if (!list || dead.has(list) || list[0].region !== null) continue;
     dead.add(list);
@@ -821,6 +833,7 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
   }
   // CS2 lives are not named: a victim's hurts up to the one that left no health are that life's.
   for (const list of byVictim.values()) {
+    if (busy(list.length)) yield;
     let from = 0;
     for (let i = 0; i < list.length; i++) {
       const h = list[i];
@@ -907,13 +920,20 @@ function squadRows(d: Dataset, event: Text, entity: Text, health: Num): { near: 
   return { near, drop };
 }
 
-/** A life's hits found by its id alone or by the victim alone, whichever match the keys hold. */
-function findLife(byLife: Map<string, VehicleHit[]>, lifeId: string, victim: string): VehicleHit[] | undefined {
+/**
+ * A life's hits found by its id alone or by the victim alone, whichever match the keys hold: the first such life
+ * (`byLife`'s order). Was a walk over every life for each module and death without its match: 43 War Thunder
+ * battles' took 36 ms of one frame.
+ */
+export function lifeIndex(byLife: Map<string, VehicleHit[]>): (lifeId: string, victim: string) => VehicleHit[] | undefined {
+  const byId = new Map<string, VehicleHit[]>();
+  const byVictim = new Map<string, VehicleHit[]>();
   for (const [k, list] of byLife) {
     const id = k.slice(k.indexOf('\u0000') + 1);
-    if (lifeId ? k[0] === 'L' && id === lifeId : k[0] === 'V' && id === victim) return list;
+    const to = k[0] === 'L' ? byId : k[0] === 'V' ? byVictim : null;
+    if (to && !to.has(id)) to.set(id, list);
   }
-  return undefined;
+  return (lifeId, victim) => (lifeId ? byId.get(lifeId) : byVictim.get(victim));
 }
 
 /**

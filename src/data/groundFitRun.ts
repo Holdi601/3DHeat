@@ -82,6 +82,28 @@ function sliced<T>(g: Generator<void, T, void>, stale: () => boolean): Promise<T
   );
 }
 
+/** Rows a step of `heightRangeSteps` goes through: well under a millisecond. */
+export const RANGE_STEP = 1 << 17;
+
+/**
+ * The lowest and highest of `py`, a step every `RANGE_STEP` rows: gone through in one go, 18M rows held a frame
+ * 31 ms when the ground fit handed its heights over.
+ */
+export function* heightRangeSteps(py: ArrayLike<number>): Generator<void, [number, number], void> {
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (let from = 0; from < py.length; from += RANGE_STEP) {
+    const to = Math.min(py.length, from + RANGE_STEP);
+    for (let i = from; i < to; i++) {
+      const y = py[i];
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    if (to < py.length) yield;
+  }
+  return [minY, maxY];
+}
+
 /** Follows the store: once, at startup. */
 export function installGroundFit(store: Host): () => void {
   let job = 0;
@@ -103,14 +125,9 @@ export function installGroundFit(store: Host): () => void {
         if (stale()) return;
         const done = surface ? await sliced(groundedHeightsSteps(d, surface, flat), stale) : null;
         if (stale()) return;
-        if (done && store.getState().dataset === d) {
-          let minY = Infinity;
-          let maxY = -Infinity;
-          for (let i = 0; i < done.py.length; i++) {
-            const y = done.py[i];
-            if (y < minY) minY = y;
-            if (y > maxY) maxY = y;
-          }
+        const range = done ? await sliced(heightRangeSteps(done.py), stale) : null;
+        if (done && range && store.getState().dataset === d) {
+          const [minY, maxY] = range;
           const bounds = { ...d.bounds, minY: Math.min(d.bounds.minY, minY), maxY: Math.max(d.bounds.maxY, maxY) };
           const next: Dataset = { ...d, py: done.py, pyTrue: d.pyTrue ?? d.py, bounds };
           groundedHere.set(next, done.grounded);
@@ -154,13 +171,9 @@ export function installGroundFit(store: Host): () => void {
     if (snapped) useGroundFit.setState({ snap: snapped.snap });
     const py = snapped?.py ?? fixed;
     if (!py || store.getState().dataset !== d) return;
-    let minY = Infinity;
-    let maxY = -Infinity;
-    for (let i = 0; i < py.length; i++) {
-      const y = py[i];
-      if (y < minY) minY = y;
-      if (y > maxY) maxY = y;
-    }
+    const range = await sliced(heightRangeSteps(py), stale);
+    if (!range || store.getState().dataset !== d) return;
+    const [minY, maxY] = range;
     // The heights as recorded (after a match's offset is mended) stay with the data, for what it says of a unit's height.
     const pyTrue = d.pyTrue ?? (snapped ? (fixed ?? d.py) : undefined);
     const next: Dataset = { ...d, py, ...(pyTrue ? { pyTrue } : {}), bounds: { ...d.bounds, minY: Math.min(d.bounds.minY, minY), maxY: Math.max(d.bounds.maxY, maxY) } };

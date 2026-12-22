@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { paramKindIn, aeroAngles, bodyAxes, casOf, deriveSeries, flightSeries, flightSeriesReady, flightSeriesSoon, G0, gatherTrack, gatherTrackSteps, isa, loadFactor, machOf, personRows, segmentsOf, valueAt, windowSlope } from './flight';
+import { paramKindIn, aeroAngles, bodyAxes, casOf, deriveSeries, flightSeries, flightSeriesReady, flightSeriesSoon, G0, GATHER_STEP, gatherTrack, gatherTrackSteps, isa, loadFactor, machOf, personRows, segmentsOf, valueAt, windowSlope } from './flight';
 import { sliceBudget, sliceFrame } from './slices';
 import type { Dataset } from '../state/types';
 
@@ -214,7 +214,12 @@ describe('a track gathered in steps', () => {
     let r = g.next();
     for (; !r.done; r = g.next()) yields++;
     expect(r.value?.time.length).toBe(1);
-    expect(yields).toBeGreaterThanOrEqual(Math.floor(n / 16384) - 1);
+    expect(yields).toBeGreaterThanOrEqual(Math.floor(n / GATHER_STEP) - 1);
+  });
+
+  // 43 War Thunder battles: a step of 16,384 of a player's rows spread over 18M took 13-14 ms after a jump in time.
+  it('a step reads at most a few thousand rows', () => {
+    expect(GATHER_STEP).toBeLessThanOrEqual(4096);
   });
 });
 

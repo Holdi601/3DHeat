@@ -140,6 +140,8 @@ export class Aim {
   turretDropped = false;
   private readonly persons: (PersonAim | undefined)[];
   private held = 0;
+  /** Persons whose aim is being worked out a slice at a time (`soon`, `personsSteps`): their jobs. */
+  private readonly pending = new Map<number, Generator<void, PersonAim, void>>();
 
   constructor(
     private readonly d: Dataset,
@@ -179,9 +181,12 @@ export class Aim {
     return any ? out : null;
   }
 
-  /** Whether person `p`'s turret is taken from the view. */
+  /**
+   * Whether person `p`'s turret is taken from the view. False until its aim is worked out where the frame's share of
+   * time is spent (`soon`).
+   */
   derivedFor(p: number): boolean {
-    return p >= 0 && p < this.persons.length && this.person(p).derived;
+    return p >= 0 && p < this.persons.length && !!this.soon(p)?.derived;
   }
 
   /** Every person's aim worked out, in steps: for a caller about to ask for all of them (`aimKeys`). */
@@ -192,40 +197,93 @@ export class Aim {
   }
 
   /**
-   * The aim of `persons` worked out, in steps of about `STEP` rows: for a caller about to ask for many of them in one
-   * go (the hit marks). Asked one by one, each person's aim is worked out in the call that asks, whole. Not the
-   * view's (`view.personsSteps`): the marks do not read it.
+   * The aim of `persons` worked out, in steps of about `PERSON_STEP` rows (one person's split too): for a caller
+   * about to ask for many of them in one go (the hit marks). Not the view's (`view.personsSteps`): the marks do not
+   * read it.
    */
   *personsSteps(persons: readonly number[] | ReadonlySet<number>): Generator<void, void, void> {
     if (!this.idx) return;
     let n = 0;
     for (const p of persons) {
       if (p < 0 || p >= this.persons.length || this.persons[p]) continue;
+      const g = this.steps(p);
+      let r = g.next();
+      while (!r.done) {
+        yield;
+        // Worked out meanwhile by a drawing that asked (`at`): its job is done.
+        if (this.persons[p]) break;
+        r = g.next();
+      }
+      if (r.done) this.done(p, r.value);
       n += this.idx.start[p + 1] - this.idx.start[p];
-      this.person(p);
-      if (n >= STEP) {
+      if (n >= PERSON_STEP) {
         n = 0;
         yield;
       }
     }
   }
 
+  /** Person `p`'s aim, worked out whole now if it is not yet: for tests and tools, `derived`. */
   private person(p: number): PersonAim {
-    let a = this.persons[p];
-    if (!a) {
-      a = this.build(p);
-      this.persons[p] = a;
-      this.held += a.rows.byteLength + (a.yaw?.byteLength ?? 0) + (a.pitch?.byteLength ?? 0);
+    const a = this.persons[p];
+    if (a) return a;
+    const g = this.steps(p);
+    let r = g.next();
+    while (!r.done) r = g.next();
+    return this.done(p, r.value);
+  }
+
+  /**
+   * Person `p`'s aim, or null while it is worked out in the frames' share of time (`data/slices.ts`): what a drawing
+   * asks. Worked out whole in the frame that asked, a jump in time to where many vehicles had not been drawn yet built
+   * them all in one frame (55 ms at 43 War Thunder battles).
+   */
+  private soon(p: number): PersonAim | null {
+    const a = this.persons[p];
+    if (a) return a;
+    if (sliceLeft() <= 0) {
+      markSlicePending();
+      return null;
     }
+    const r = runSlice(this.steps(p));
+    if (!r) {
+      markSlicePending();
+      return null;
+    }
+    return this.done(p, r.value);
+  }
+
+  /** The job working out person `p`'s aim: the one begun, else a new one. */
+  private steps(p: number): Generator<void, PersonAim, void> {
+    let g = this.pending.get(p);
+    if (!g) this.pending.set(p, (g = this.build(p)));
+    return g;
+  }
+
+  private done(p: number, a: PersonAim): PersonAim {
+    this.pending.delete(p);
+    const had = this.persons[p];
+    if (had) return had;
+    this.persons[p] = a;
+    this.held += a.rows.byteLength + (a.yaw?.byteLength ?? 0) + (a.pitch?.byteLength ?? 0);
     return a;
   }
 
   /**
    * Person `p`'s aim: its turret, or where it has no turret rows (and does not fly) its view; a wreck's turret held
    * where it was when the unit died (War Thunder goes on sending a wreck's turret yaw, wandering round and round, and
-   * a figure turned by it spun on after the tank died); the rows with an aim kept.
+   * a figure turned by it spun on after the tank died); the rows with an aim kept. Yields every `PERSON_STEP` rows.
    */
-  private build(p: number): PersonAim {
+  private build(p: number): Generator<void, PersonAim, void> {
+    let w = 0;
+    return this.buildRows(p, () => {
+      if (++w < PERSON_STEP) return false;
+      w = 0;
+      return true;
+    });
+  }
+
+  private *buildRows(p: number, busy: () => boolean): Generator<void, PersonAim, void> {
     const idx = this.idx!;
     const from = idx.start[p];
     const to = idx.start[p + 1];
@@ -238,12 +296,14 @@ export class Aim {
     let own = false;
     if (s.yaw || s.pitch)
       for (let k = from; k < to && !own; k++) {
+        if (busy()) yield;
         const r = order[k];
         own = (s.yaw !== null && Number.isFinite(s.yaw(r))) || (s.pitch !== null && Number.isFinite(s.pitch(r)));
       }
     const fill = !own && (s.viewYaw !== null || s.viewPitch !== null);
     let derived = false;
     for (let k = from, i = 0; k < to; k++, i++) {
+      if (busy()) yield;
       const r = order[k];
       let a = s.yaw ? s.yaw(r) : NaN;
       let b = s.pitch ? s.pitch(r) : NaN;
@@ -265,12 +325,14 @@ export class Aim {
       let at = Infinity;
       if (s.death && time)
         for (let k = from; k < to; k++) {
+          if (busy()) yield;
           const r = order[k];
           if (s.death(r) && time[r] < at) at = time[r];
         }
       let ly = NaN;
       let lp = NaN;
       for (let k = from, i = 0; k < to; k++, i++) {
+        if (busy()) yield;
         const r = order[k];
         if (!((s.deadRow && s.deadRow(r)) || (time !== null && time[r] >= at))) {
           if (y && Number.isFinite(y[i])) ly = y[i];
@@ -306,7 +368,8 @@ export class Aim {
     if (row < 0 || row >= this.d.count || !time || !pid) return out;
     const p = pid[row];
     if (p >= this.persons.length) return out;
-    const a = this.person(p);
+    const a = this.soon(p);
+    if (!a) return out;
     const rows = a.rows;
     // The person's last row with an aim at or before `row`, rows being in time order.
     const sorted = this.d.timeSorted !== false;
@@ -346,6 +409,11 @@ export function lerpAngle(a: number, b: number, f: number): number {
 const cache = new WeakMap<Dataset, { aim: Aim | null; full: boolean }>();
 /** Rows a step of the working out goes through: well under a millisecond. */
 const STEP = 1 << 15;
+/**
+ * Rows of a person's aim a step goes through (`personsSteps`): a few milliseconds. Each row reads several columns
+ * through closures; 32k of them in one step held the frames after a jump in time 9-10 ms.
+ */
+export const PERSON_STEP = 1 << 13;
 
 /** `world` (degrees) less `hull` (radians) at row `r`, wrapped to a half turn either way; NaN where either is missing. */
 function fromWorld(world: Float32Array, hull: Float32Array): RowValue {
