@@ -212,20 +212,17 @@ async function vehicles(width) {
     await whole('Match');
     check('no switch for sides in a game without them', (await shown('teams-or-sides')) === 0);
     if (what === 'tanks') {
-      // All ten playing together: whose explosions is the question then (one match alone has two states).
-      await p.evaluate(async () => (await window.__3dheat.modules['match/matches']()).pickMatches(window.__3dheat.useStore.getState().dataset, null));
-      await wait(1500);
+      // Match plays one of the ten at a time: its explosions are on or off, no question whose (that is the heat's figure overlay).
       const state0 = (await state()).team;
       const word = () => p.locator(id('row-explosions')).innerText();
-      const words = [await word()];
+      const on = () => p.locator(`${id('row-explosions')}.on`).count();
+      const seen = [[await word(), await on()]];
       for (let i = 0; i < 2; i++) {
         await p.click(id('row-explosions'));
-        // Whose are drawn is read from the view twice a second.
-        await wait(800);
-        words.push(await word());
+        await wait(500);
+        seen.push([await word(), await on()]);
       }
-      check('explosions: this match, all, off', new Set(words).size === 3 && state0.explosions !== false, words.join(' | '));
-      await p.click(id('row-explosions'));
+      check('explosions of the match played: on, off, on', state0.explosions !== false && seen.map((x) => x[1]).join('') === '101' && seen[0][0] === seen[2][0], seen.map((x) => x.join(' ')).join(' | '));
     } else check('height lines and speed arrows in the air', (await shown('row-heights')) === 1 && (await shown('row-arrows')) === 1);
     await p.mouse.click(width * 0.35, 300);
     await p.keyboard.press('KeyV');

@@ -180,7 +180,12 @@ async function run(width) {
     await wait(1200);
   }
   await whole('Heatmap, whole matches');
-  await p.click(id('show-upToNow'));
+  // Where the bar is narrow the choices fold into one picker over it.
+  if (await shown('show-upToNow')) await p.click(id('show-upToNow'));
+  else {
+    await p.click(id('show-pick'));
+    await p.click(id('pick-upToNow'));
+  }
   await wait(600);
   await whole('Heatmap, up to now');
   await shot('heat-playing');

@@ -400,13 +400,16 @@ else for (const lang of LANGS)
     await p.waitForTimeout(200);
     check(`${at}: eye level and back up`, Math.abs(down) < 1e-3 && (await pose()) === up);
     const said = [];
-    for (const [id, want] of [['whole', 'all'], ['upToNow', 'play cumulative'], ['last', 'play fixed'], ['instant', 'play lifetime'], ['whole', 'all']]) {
-      // Where the bar is narrow the choices fold into one picker over it.
+    // Where the bar is narrow the choices fold into one picker over it.
+    const showing = async (id) => {
       if (await p.locator(`[data-testid="show-${id}"]:visible`).count()) await p.click(`[data-testid="show-${id}"]`);
       else {
         await p.click('[data-testid="show-pick"]');
         await p.click(`[data-testid="pick-${id}"]`);
       }
+    };
+    for (const [id, want] of [['whole', 'all'], ['upToNow', 'play cumulative'], ['last', 'play fixed'], ['instant', 'play lifetime'], ['whole', 'all']]) {
+      await showing(id);
       if (!(await tl()).startsWith(want)) said.push(`${id}: ${await tl()}`);
     }
     await p.click('[data-testid="dock-play"]');
@@ -430,7 +433,7 @@ else for (const lang of LANGS)
     await shot('time-more');
     await p.keyboard.press('Escape');
     check(`${at}: more about time`, pop && (await p.locator('.dock-pop').count()) === 0);
-    await p.click('[data-testid="show-whole"]');
+    await showing('whole');
 
     // To the classic layout and back, in the page: nothing starts anew.
     await p.click('.dock-top [data-usage="ws:heat"]');
