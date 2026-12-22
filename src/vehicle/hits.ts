@@ -246,6 +246,8 @@ const WOWS_IMPACT = /^impact$/i;
 const MODULE = /^module_destroyed$/i;
 const MARK = /^hit_(critical|severe)$/i;
 const PART = /(\d+)\s*$/;
+/** Every test of an event word in `hitsSteps`: a word none of them takes is a row passed over. */
+const EVENT_TESTS = [OCAP_HIT, DEATH, SQUAD_HIT, IL2_HIT, MODULE, MARK, WOT_STRUCK, CS2_HIT, VICTIM_HIT, WT_SHOT, WOWS_IMPACT];
 /**
  * The War Thunder converter's `hitOutcome` as an outcome: a penetration did damage, a non-penetration none.
  * Gunner, HEAT, PC!'s recorder writes the same words, and `ricochet` for a round that glanced off.
@@ -428,9 +430,20 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
   let lastStruck: VehicleHit | null = null;
   const squadIndex = squad ? squadRows(d, event, entityCol, healthCol) : null;
 
+  // Per event word: 1 where no test below takes a row of it (most rows are places). Such a row is passed over at once,
+  // unless it names the vehicle hit beside a point; read whole, 43 War Thunder battles' 18M rows took 0.8 s of the
+  // Match tab's frames.
+  const eventAttr = find(d, 'event', 'events', 'event type', 'eventType');
+  const quiet =
+    eventAttr?.kind === 'category' && eventAttr.categories
+      ? Uint8Array.from(eventAttr.categories, (c) => (EVENT_TESTS.some((re) => re.test(c ?? '')) ? 0 : 1))
+      : null;
+  const eventIds = quiet ? (eventAttr!.data as Uint32Array) : null;
+
   // A Tacview recording's hits are found apart (`acmiHits.ts`): the rows go round once there.
   for (let r = 0; r < (acmi ? 0 : d.count); r++) {
     if (r % STEP_ROWS === STEP_ROWS - 1) yield;
+    if (quiet && quiet[eventIds![r]] && !(hasLocal && otherVehicle(r))) continue;
     const ev = event(r);
     const t = time ? time[r] : 0;
     if (ocap) {
