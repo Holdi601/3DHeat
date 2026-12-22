@@ -1149,6 +1149,8 @@ pub fn plain_wgsl(src: &str) -> String {
         ("  if (fade <= 0.0) { discard; }\n", ""),
         ("  var trace = 1.0;\n  if (u.cfg.z >= 0.999 && fade < 1.0) {\n    trace = traceLight(in.pos.xy, fade);\n    if (trace <= 0.0) { discard; }\n    fade = 1.0;\n  }\n", "  let trace = 1.0;\n"),
         ("  let edge = 0.65 * cutLine(in.world, abs(dp1) + abs(dp2));\n", "  let edge = 0.0;\n"),
+        // The inside of what a cut goes through: nothing is cut.
+        ("  if (behind && u.cfg.z >= 0.999 && !(u.cullCfg.w > 0.5 && textured) && cutAway(u.camera.xyz) && !cutAway(in.world)) { return vec4<f32>(vec3<f32>(0.048, 0.049, 0.05), 1.0); }\n", ""),
     ] {
         assert_eq!(s.matches(line).count(), 1, "the level's fsMesh: {line}");
         s = s.replacen(line, instead, 1);

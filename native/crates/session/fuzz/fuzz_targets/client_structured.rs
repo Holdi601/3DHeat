@@ -244,6 +244,7 @@ fn build(b: &Body) -> Option<client_msg::Body> {
             since_seq: *since,
             key_pub: key_pub.clone(),
             key_sig: key_sig.clone(),
+            frame: String::new(),
         }),
         Body::Presence {
             pose,
