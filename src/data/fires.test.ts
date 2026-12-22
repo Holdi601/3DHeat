@@ -131,7 +131,23 @@ describe('fire layer', () => {
     // A pixel covers 10 m: a glow, a few pixels big.
     layer.build(f, { ...view, pixelSize: () => 10 }, out);
     expect(layer.far).toBe(1);
-    expect(out.count).toBe(6);
+    // Round and soft, never a square: a middle and an edge that is gone, and fainter the smaller the fire is on screen.
+    const glow = (px: number) => {
+      out.reset();
+      layer.build(f, { ...view, pixelSize: () => px }, out);
+      const v = Array.from({ length: out.count }, (_, i) => Array.from(out.data.subarray(i * 7, i * 7 + 7)));
+      const [cx, cy, cz] = v[0];
+      const rim = v.filter((p) => Math.hypot(p[0] - cx, p[1] - cy, p[2] - cz) > 1e-6);
+      return { alpha: v[0][6], rim: rim.map((p) => p[6]), radii: rim.map((p) => Math.hypot(p[0] - cx, p[1] - cy, p[2] - cz) / px) };
+    };
+    const [closer, farther] = [glow(0.5), glow(10)];
+    for (const g of [closer, farther]) {
+      expect(g.rim.length).toBeGreaterThan(8);
+      expect(g.rim.every((a) => a === 0)).toBe(true);
+      expect(Math.max(...g.radii) - Math.min(...g.radii)).toBeLessThan(0.01);
+    }
+    expect(farther.alpha).toBeLessThan(closer.alpha * 0.6);
+    expect(farther.radii[0]).toBeLessThan(6);
     expect(nearVerts).toBeGreaterThan(6);
     out.reset();
     expect(layer.build(f, { ...view, t: 40 }, out)).toBe(0);

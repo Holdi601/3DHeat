@@ -32,6 +32,8 @@ export const MAX_NEAR = 512;
 export const GLOW_PX = 8;
 /** A glow's least size on screen, px. */
 export const GLOW_MIN_PX = 5;
+/** The faintest a glow gets, however far off (of its full strength). */
+export const GLOW_LEAST = 0.3;
 /** Smoke puffs a fire. */
 const PUFFS = 4;
 
@@ -182,10 +184,12 @@ export class FireLayer {
     const seed = (k * 0.6180339887) % 1;
     // Small on screen at true size: a glow on the figure as drawn.
     if (this.near >= MAX_NEAR || (ps > 0 && trueH / ps < GLOW_PX)) {
-      const s = Math.max(trueH * 0.35, GLOW_MIN_PX * ps * 0.5);
+      const s = Math.max(trueH * 0.35, GLOW_MIN_PX * ps * 0.8);
+      // The smaller the fire is on screen, the fainter: 130 of them over a far town were 130 yellow squares (2026-12-21).
+      const faint = ps > 0 ? Math.max(GLOW_LEAST, Math.min(1, trueH / ps / GLOW_PX)) : 1;
       const flick = 0.85 + 0.15 * Math.sin(v.t * 9 + seed * 40);
       // Lifted half a flame (the figure's drawn size) above the point: over the deck of a figure kept big far off.
-      this.square(flood ? s * 0.3 : Math.max(s * 0.6, H * 0.5), s * flick, flood ? WATER_GLOW : GLOW, 0.95);
+      this.glow(flood ? s * 0.3 : Math.max(s * 0.6, H * 0.5), s * flick, flood ? WATER_GLOW : GLOW, 0.95 * faint);
       this.far++;
       return true;
     }
@@ -239,19 +243,17 @@ export class FireLayer {
     o.vertex(x, y + h, z, r, g, b, alpha * 0.6);
   }
 
-  /** A square facing the eye, centred `lift` above the fire. */
-  private square(lift: number, s: number, col: [number, number, number], alpha: number): void {
+  /** A round glow facing the eye, centred `lift` above the fire: bright in the middle, gone at its edge. */
+  private glow(lift: number, s: number, col: [number, number, number], alpha: number): void {
     const o = this.out!;
     const cx = this.px + this.ux * lift, cy = this.py + this.uy * lift, cz = this.pz + this.uz * lift;
-    const bx = this.bx * s, bz = this.bz * s;
-    const ux = this.ux * s, uy = this.uy * s, uz = this.uz * s;
     const [r, g, b] = col;
-    o.vertex(cx - bx - ux, cy - uy, cz - bz - uz, r, g, b, alpha);
-    o.vertex(cx + bx - ux, cy - uy, cz + bz - uz, r, g, b, alpha);
-    o.vertex(cx + bx + ux, cy + uy, cz + bz + uz, r, g, b, alpha);
-    o.vertex(cx - bx - ux, cy - uy, cz - bz - uz, r, g, b, alpha);
-    o.vertex(cx + bx + ux, cy + uy, cz + bz + uz, r, g, b, alpha);
-    o.vertex(cx - bx + ux, cy + uy, cz - bz + uz, r, g, b, alpha);
+    for (let i = 0; i < 6; i++) {
+      const c0 = RING[i], c1 = RING[i + 1];
+      o.vertex(cx, cy, cz, r, g, b, alpha);
+      o.vertex(cx + (this.bx * c0[0] + this.ux * c0[1]) * s, cy + this.uy * c0[1] * s, cz + (this.bz * c0[0] + this.uz * c0[1]) * s, r, g, b, 0);
+      o.vertex(cx + (this.bx * c1[0] + this.ux * c1[1]) * s, cy + this.uy * c1[1] * s, cz + (this.bz * c1[0] + this.uz * c1[1]) * s, r, g, b, 0);
+    }
   }
 
   /** A round puff facing the eye, `up` above the fire and drifted `drift` along the level right. */
