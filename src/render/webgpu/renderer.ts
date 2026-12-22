@@ -3009,7 +3009,10 @@ export class WebgpuRenderer implements Renderer {
     return group;
   }
 
-  /** The texture group of a pipeline that draws nothing textured and reads no tile table (the tiled terrain's ground and boxes). */
+  /**
+   * The texture group of a pipeline that draws nothing textured (the tiled terrain's ground and boxes), with the
+   * stand-in tile table: every stage that samples the atlas may blend painted layers (`sampleAtlasBlend`), so reads it.
+   */
   private plainAtlasGroup(pipeline: GPURenderPipeline, surface = true): GPUBindGroup {
     this.ensureAtlasPlaceholders();
     let group = this.plainAtlas.get(pipeline);
@@ -3020,6 +3023,7 @@ export class WebgpuRenderer implements Renderer {
         entries: [
           { binding: 0, resource: this.atlasPlaceholder!.createView() },
           { binding: 1, resource: this.atlasSamplerCache! },
+          { binding: 2, resource: { buffer: this.tilePlaceholder! } },
           // The mesh shader's (`fsMesh`) stand-in surface atlas; a peel pipeline reads none.
           ...(surface ? [{ binding: 4, resource: this.surfacePlaceholder!.createView() }] : []),
         ],

@@ -2583,12 +2583,14 @@ impl Renderer {
         self.terrain.draw_boxes(pass, t);
     }
 
-    /// The texture group of a pipeline that draws nothing textured and reads no tile table (the
+    /// The texture group of a pipeline that draws nothing textured, with the stand-in tile table (the
     /// tiled terrain's ground and boxes, `plainAtlasGroup`).
     fn plain_atlas_group(&self, pipe: &wgpu::RenderPipeline) -> wgpu::BindGroup {
         let mut entries = vec![
             wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&self.atlas_view) },
             wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.occ.atlas_sampler) },
+            // Read by every stage that samples the atlas, which may blend painted layers (`sampleAtlasBlend`).
+            wgpu::BindGroupEntry { binding: 2, resource: self.atlas_tiles.as_entire_binding() },
         ];
         // The mesh shader's (`fsMesh`) stand-in surface atlas; the peel reads none.
         if !std::ptr::eq(pipe, &self.terrain.peel) {

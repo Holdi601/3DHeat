@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BLEND_LAYER_VEC4, BLEND_MARK, blendImageUvs, blendTable, planAtlas, planTiling } from './atlas';
 import { parseGlb } from './modelParse';
@@ -244,5 +246,15 @@ describe('painted ground: the shaders', () => {
       const fn = s.slice(s.indexOf('sampleAtlasBlend('));
       expect(fn).toMatch(/if \(total <= 0\.0\)/);
     }
+  });
+
+  it('the plain atlas group (tiled terrain, boxes) binds the stand-in tile table its blending shaders read', () => {
+    // Every fragment stage that samples the atlas reads the tile table now (a blend set lives there), so a group
+    // without binding 2 no longer matches the pipeline's layout (the native viewport failed so on lavapipe).
+    expect(MESH_WGSL).toMatch(/fn sampleAtlas\([^]*?tiles\[/);
+    const src = readFileSync(resolve(__dirname, '../render/webgpu/renderer.ts'), 'utf8').replace(/\r\n/g, '\n');
+    const at = src.indexOf('private plainAtlasGroup(');
+    const body = src.slice(at, src.indexOf('\n  }\n', at));
+    expect(body).toContain('{ binding: 2, resource: { buffer: this.tilePlaceholder! } }');
   });
 });

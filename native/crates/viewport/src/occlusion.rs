@@ -1154,7 +1154,7 @@ pub fn plain_wgsl(src: &str) -> String {
         s = s.replacen(line, instead, 1);
     }
     s.push_str(
-        "\n@fragment\nfn fsDepth(in : MeshOut) -> @location(0) vec4<f32> {\n  // Depth only: the atlas reads keep their bindings (one group for every mesh pipeline), the colour is masked.\n  return (textureSampleLevel(atlas, atlasSampler, vec2<f32>(0.5), 0.0) + textureSampleLevel(surfaceTex, atlasSampler, vec2<f32>(0.5), 0.0)) * 0.0;\n}\n",
+        "\n@fragment\nfn fsDepth(in : MeshOut) -> @location(0) vec4<f32> {\n  // Depth only: the atlas reads keep their bindings (one group for every mesh pipeline: atlas, tile table, surface), the colour is masked.\n  return (textureSampleLevel(atlas, atlasSampler, vec2<f32>(0.5), 0.0) + textureSampleLevel(surfaceTex, atlasSampler, vec2<f32>(0.5), 0.0)) * 0.0 + vec4<f32>(f32(arrayLength(&tiles)) * 0.0);\n}\n",
     );
     s
 }
