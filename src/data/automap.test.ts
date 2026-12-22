@@ -219,6 +219,18 @@ describe('autoMap — a file that says how to read it', () => {
     expect(m.lookMode).toBe('none');
   });
 
+  it('keeps the columns a person\'s stance is read from, with hints and without, past many others', () => {
+    const many = Array.from({ length: 40 }, (_, i) => `stat${i}`);
+    const cols = [...columns, ...many, 'walking', 'duck', 'airborne', 'Stance'];
+    const num = cols.map((c, i) => (i < columns.length ? numeric[i] : c !== 'Stance'));
+    const rws = rows.map((r, k) => [...r, ...many.map((_, i) => `${(k * 7 + i) % 13}`), `${k % 2}`, `${(k % 5) / 4}`, `${k % 3 ? 0 : 1}`, k % 4 ? 'stand' : 'crouch']);
+    for (const m of [autoMap({ columns: cols, rows: rws, numeric: num, hints }), autoMap({ columns: cols, rows: rws, numeric: num })]) {
+      expect(m.extra).toEqual(expect.arrayContaining(['duck', 'airborne', 'Stance']));
+      expect(m.extraNumeric.duck).toBe(true);
+      expect(m.extraNumeric.Stance).toBe(false);
+    }
+  });
+
   it('ignores hints that do not parse', () => {
     expect(parseHints('{not json')).toBeNull();
     expect(parseHints('[1, 2]')).toBeNull();

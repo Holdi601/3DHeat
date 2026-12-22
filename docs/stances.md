@@ -27,6 +27,7 @@ One set for every game. 3DHeat's own converters write these names, and your own 
 
 - A number says more than a word. With `crouch` and `prone` a figure is exactly as low as the player was at that moment; with `stance` alone it takes 0.3 seconds for a step. Where both are there, the numbers say how low, the word which way up.
 - An empty cell means *not known*, not *standing*: the figure stays as it was.
+- These columns are always loaded, however many other columns the file has.
 - Without an `airborne` column, people who rise or fall as in a jump are shown in the air; stairs and lifts are not taken for jumps.
 
 ## What each game's files hold

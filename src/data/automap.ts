@@ -12,6 +12,7 @@ import {
 } from '../state/types';
 import { DCS_PROJECTIONS } from '../world/dcsProjection';
 import { costColumns } from './costs/columns';
+import { postureColumnsOf } from './postureColumns';
 
 /**
  * Guess a column mapping from column names and sampled values.
@@ -216,6 +217,8 @@ export function applyHints(
     // And the breakdown's factor and result columns (factorColumns).
     for (const c of factorColumns(columns, constant)) if (!roles.has(c) && !out.extra.includes(c)) out.extra.push(c);
     for (const c of mapSideColumns(columns)) if (!roles.has(c) && !out.extra.includes(c)) out.extra.push(c);
+    // What the figures' stance is read from (a converter's list may predate them).
+    for (const c of postureColumnsOf(columns)) if (!roles.has(c) && !out.extra.includes(c)) out.extra.push(c);
     for (const c of sideColumns(columns)) if (!roles.has(c) && !out.extra.includes(c) && !numeric[columns.indexOf(c)]) out.extra.push(c);
     out.extraNumeric = {};
     for (const c of out.extra) out.extraNumeric[c] = !!numeric[columns.indexOf(c)];
@@ -688,6 +691,12 @@ export function autoMap(input: AutoMapInput): ColumnMapping {
   }
   // A converter's map side of each row, which lines the teams up.
   for (const c of mapSideColumns(columns)) {
+    if (used.has(c) || mapping.extra.includes(c)) continue;
+    mapping.extra.push(c);
+    mapping.extraNumeric[c] = !!numeric[columns.indexOf(c)];
+  }
+  // What the figures' stance is read from (`docs/stances.md`), past the handful: a CS2 player who never crouches otherwise.
+  for (const c of postureColumnsOf(columns)) {
     if (used.has(c) || mapping.extra.includes(c)) continue;
     mapping.extra.push(c);
     mapping.extraNumeric[c] = !!numeric[columns.indexOf(c)];

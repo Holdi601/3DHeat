@@ -25,20 +25,12 @@ import { leanFrom, stanceFrom } from './posture';
 import { gaitStride, SPEED_STEPS, speedQ } from './personRig';
 import { MotionModel, positionRows } from './motion';
 
+import { AIR_COLUMNS, CROUCH_COLUMNS, DOWN_COLUMNS, GROUND_COLUMNS, POSTURE_COLUMNS, PRONE_COLUMNS } from '../data/postureColumns';
+
+export { POSTURE_COLUMNS };
+
 const STANCE_COLUMN = /^(stance|posture|pose)$/i;
 const LEAN_COLUMN = /^(lean|leaning|peek)$/i;
-/** How far down into a crouch, 0 to 1 (or a flag), best first. */
-const CROUCH_COLUMNS = ['crouch', 'crouching', 'crouched', 'duck', 'duck_amount', 'duckamount', 'ducking', 'ducked', 'is_crouching', 'is_ducking'];
-/** How far from there to lying, 0 to 1 (or a flag). */
-const PRONE_COLUMNS = ['prone', 'proning', 'is_prone', 'crawling'];
-/** In the air: a flag, or its opposite. */
-const AIR_COLUMNS = ['airborne', 'is_airborne', 'in_air', 'inair', 'jumping'];
-/** Down but not dead - knocked out, waiting for a medic -, a flag: on the back until up again. */
-const DOWN_COLUMNS = ['downed', 'is_downed', 'unconscious'];
-const GROUND_COLUMNS = ['on_ground', 'onground', 'grounded', 'is_on_ground'];
-
-/** What a reader asks of the columns left in the files (`data/columnWant.ts`). */
-export const POSTURE_COLUMNS: readonly string[] = ['stance', 'posture', 'pose', 'lean', 'leaning', 'peek', ...CROUCH_COLUMNS, ...PRONE_COLUMNS, ...DOWN_COLUMNS, ...AIR_COLUMNS, ...GROUND_COLUMNS];
 
 /** Seconds a step between two stances takes, said by a word; the least a share's whole step takes. */
 export const STEP_S = 0.3;
