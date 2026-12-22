@@ -286,12 +286,13 @@ fn planShade(p : vec3<f32>, n : vec3<f32>, back : bool) -> vec3<f32> {
   let metre = -u.cutHi.w - 3.0;
   let down = (u.cutHi.y - p.y) / metre;
   let flat_ = smoothstep(0.5, 0.75, abs(n.y));
+  let off = max(max(u.cutSlab.xy - p.xz, p.xz - u.cutSlab.zw), vec2<f32>(0.0)) / metre;
   // Walls: darkest where they are cut, lighter toward the floor, where most of the furniture is; the two ways walls run apart.
-  let wall = mix(0.13, 0.42, clamp((down - 0.5) / 1.5, 0.0, 1.0)) * (1.0 + 0.22 * dot(n, vec3<f32>(0.8, 0.0, 0.6)));
+  // Out of the building nothing is cut: a tree's leaves at the cut's height were as dark as a cut wall, black patches round it.
+  let wall = mix(0.13, 0.42, clamp((down - 0.5) / 1.5 + (off.x + off.y) / 2.0, 0.0, 1.0)) * (1.0 + 0.22 * dot(n, vec3<f32>(0.8, 0.0, 0.6)));
   // Floors: the storey shown lightest, what lies on tables and shelves a shade under it, what lies deeper dimmer.
   let floor_ = mix(0.56, 0.74, smoothstep(1.2, 1.8, down)) * mix(1.0, 0.5, smoothstep(2.6, 7.0, down));
   var grey = mix(wall, floor_, flat_);
-  let off = max(max(u.cutSlab.xy - p.xz, p.xz - u.cutSlab.zw), vec2<f32>(0.0)) / metre;
   // The inside of a wall, seen where it is cut: in the building, standing, in the band just under the cut. Elsewhere a
   // face seen from behind is a sheet - a leaf card, a trailer's roof, a bush or a planter on a floor - and was a black
   // patch in and beside the plan.

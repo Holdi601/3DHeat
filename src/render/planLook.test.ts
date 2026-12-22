@@ -77,6 +77,10 @@ describe('the open level as a plan', () => {
       // Beside it, the same face from behind is the face from in front.
       expect(shade([60, 9, 10], true)).toBeCloseTo(shade([60, 9, 10], false), 5);
       expect(shade([60, 9, 10], true)).toBeGreaterThan(0.1);
+      // A standing face at the cut's height: dark as a cut wall in the building, a tree's leaves beside it no darker than its foot.
+      expect(shade([10, 9.8, 10], false)).toBeLessThan(0.15);
+      expect(shade([43, 9.8, 10], false)).toBeGreaterThan(0.3);
+      expect(shade([43, 9.8, 10], false)).toBeGreaterThanOrEqual(shade([43, 7, 10], false) - 1e-6);
       // In the building's box but down on the storey's floor, under the band a cut wall shows: a planter's leaves, as their front.
       expect(shade([10, 10 - PLAN_WALL_DEPTH_M - 1, 10], true)).toBeCloseTo(shade([10, 10 - PLAN_WALL_DEPTH_M - 1, 10], false), 5);
     }
