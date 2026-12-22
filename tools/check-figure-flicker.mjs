@@ -236,6 +236,13 @@ async function runParts([parts, frames, gpuTracks, shots, still]) {
   const out = {};
   const keep = {};
   let switches = 0;
+  // The native viewport's units after each part: frames drawn from a held store, frames with none and what they waited
+  // for (`nativeTracks.ts` undrawnWhy) - why a part drew no figures, in the log of an unattended update.
+  const why = {};
+  const placed = () => {
+    const t = eng.renderer?.tracks;
+    return t?.frames ? { frames: { ...t.frames }, why: { ...(t.undrawnWhy ?? {}) }, retables: t.retables ?? 0 } : null;
+  };
   for (const part of parts) {
     const counts = [];
     const pics = [];
@@ -276,6 +283,7 @@ async function runParts([parts, frames, gpuTracks, shots, still]) {
       }
     }
     out[part] = counts;
+    why[part] = placed();
     if (shots) keep[part] = pics;
   }
   globalThis.__flickerPics = keep;
@@ -302,7 +310,7 @@ async function runParts([parts, frames, gpuTracks, shots, still]) {
       held = { width: f.width, height: f.height, mask: b64(mask), rgba: b64(new Uint8Array(f.rgba.buffer, f.rgba.byteOffset, f.rgba.byteLength)) };
     }
   }
-  return { counts: out, switches, gpuTracks: !!eng.live.gpuTracks, held };
+  return { counts: out, switches, gpuTracks: !!eng.live.gpuTracks, held, why };
 }
 
 /**
@@ -523,7 +531,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
             (bad.length ? `; lost at frames ${bad.slice(0, 12).join(', ')}${bad.length > 12 ? ` (+${bad.length - 12})` : ''}: ${bad.slice(0, 6).map((i) => `${counts[i - 1]}->${counts[i]}->${counts[i + 1]}`).join(', ')}` : '') +
             (none ? `; ${none} frames not read back` : ''),
         );
-        results.push({ target: TARGET, tracks, part, counts, dips: bad });
+        if (!ok && run.why?.[part]) console.log(`       the viewport's units after it: ${JSON.stringify(run.why[part])}`);
+        results.push({ target: TARGET, tracks, part, counts, dips: bad, placed: run.why?.[part] ?? null });
         if (SHOTS && bad.length) {
           const dir = join(OUT, `${tracks}-${part}`);
           mkdirSync(dir, { recursive: true });
@@ -541,6 +550,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       unjudged++;
       console.log(`  ??   ${tracks}: ${String(e?.message ?? e).slice(0, 600)}`);
     } finally {
+      // An app's own complaints when a part went unjudged or failed: its log's error lines (device lost, validation).
+      if (r && TARGET === 'app' && (unjudged || failed)) {
+        const said = String(r.log() ?? '').split(/\r?\n/).filter((l) => /error|panic|lost|validation|refused/i.test(l));
+        for (const l of said.slice(-8)) console.log(`       app: ${l.slice(0, 300)}`);
+      }
       await r?.close();
     }
   }
