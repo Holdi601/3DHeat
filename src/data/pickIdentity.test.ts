@@ -39,13 +39,17 @@ describe('what a pick is', () => {
 });
 
 /** A synthetic converted CS2 table: `heat3d` hints naming its kind, the map only in a `map` column. */
-function table(name: string, map: string | null, kind: string | null): File {
+function table(name: string, map: string | null, kind: string | null, hintsMap?: string): File {
   const columnData = [
     { name: 'x', data: Float64Array.from([1, 2, 3]) },
     { name: 'y', data: Float64Array.from([4, 5, 6]) },
     ...(map ? [{ name: 'map', data: [map, map, map], type: 'STRING' as const }] : []),
+    // A hero's level, as a converted Dota table has it: a number, never a map's name.
+    ...(hintsMap ? [{ name: 'level', data: Int32Array.from([1, 2, 3]) }] : []),
   ];
-  const kvMetadata = kind ? [{ key: 'heat3d', value: JSON.stringify({ version: 1, kind, columns: { x: 'x', y: 'y' } }) }] : undefined;
+  const kvMetadata = kind
+    ? [{ key: 'heat3d', value: JSON.stringify({ version: 1, kind, ...(hintsMap ? { map: hintsMap } : {}), columns: { x: 'x', y: 'y' } }) }]
+    : undefined;
   return new File([parquetWriteBuffer({ columnData, kvMetadata })], name);
 }
 
@@ -58,6 +62,12 @@ describe('what plain tables say of themselves', () => {
     expect(await tableIdentity([table('m.parquet', 'spaces/44_Path_warrior', 'wows-replay')])).toMatchObject({ map: '44_Path_warrior' });
     expect(await tableIdentity([table('m.parquet', '12345', 'wows-replay')])).toMatchObject({ map: null });
     expect(await tableIdentity([table('m.parquet', 'a/b/c/d/e_map', 'wows-replay')])).toMatchObject({ map: null });
+  });
+
+  it('reads the map the hints name (a converted Dota match: map "dota", a numeric hero level column)', async () => {
+    expect(await tableIdentity([table('m.parquet', null, 'dota2-replay', 'dota')])).toEqual({ gameId: 'dota2', map: 'dota' });
+    // Without it the game alone is known, and the level is the game's only one (`onlyLevelOf`).
+    expect(await tableIdentity([table('m.parquet', null, 'dota2-replay')])).toEqual({ gameId: 'dota2', map: null });
   });
 
   it('names no map when tables disagree or have none, and no game without hints', async () => {
@@ -100,6 +110,8 @@ describe('the level for a map', () => {
   it('finds the one level of that name, in the game named or else in any', () => {
     expect(levelForMap(items, 'test_map_a', 'warthunder')?.path).toBe('warthunder/test_map_a/test_map_a.glb');
     expect(levelForMap(items, 'de_test', 'counter-strike')?.game).toBe('cs2');
+    // The Dota match's map, by the game's id as its table names it.
+    expect(levelForMap([...items, item('dota', 'dota')], 'dota', 'dota2')?.game).toBe('dota');
   });
 
   it('picks none where the name is ambiguous or unknown', () => {

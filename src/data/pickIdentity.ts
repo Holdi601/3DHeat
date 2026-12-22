@@ -127,7 +127,7 @@ const MAP_COLUMNS = ['map', 'mapName', 'level'];
 /**
  * What plain tables (Parquet with no container around them) say about
  * themselves once their footers are read: the game from the `heat3d` hints'
- * kind, the map from the first row's `map` column (a converted CS2 demo names
+ * kind, the map from the hints' `map`, else the first row's `map` column (a converted CS2 demo names
  * no map anywhere else). Null where the tables do not say, or say more than
  * one. At most `limit` tables are looked at; unreadable ones are skipped.
  */
@@ -139,13 +139,21 @@ export async function tableIdentity(files: readonly File[], limit = 50): Promise
       const buf = asyncBufferFromFile(file);
       const metadata = await parquetMetadataAsync(buf);
       const hints = metadata.key_value_metadata?.find((kv) => kv.key === 'heat3d')?.value;
+      let named: string | null = null;
       if (hints) {
         try {
-          const g = gameOfKind((JSON.parse(hints) as { kind?: unknown }).kind);
+          const h = JSON.parse(hints) as { kind?: unknown; map?: unknown };
+          const g = gameOfKind(h.kind);
           if (g) games.add(g);
+          // A converter that knows its map names it in the hints (Dota 2: `map: "dota"`): no column needed.
+          named = typeof h.map === 'string' ? mapName(h.map) : null;
         } catch {
           // Hints that are not JSON say no game.
         }
+      }
+      if (named) {
+        maps.add(named);
+        continue;
       }
       const names = metadata.schema.map((e) => e.name);
       const column = MAP_COLUMNS.find((c) => names.includes(c));
