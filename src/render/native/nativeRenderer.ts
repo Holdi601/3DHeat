@@ -187,7 +187,7 @@ interface Snapshot {
   /** The last packet the viewport drew. */
   lastSeq?: number;
   /** Surface and volume heat (`renderer/world_heat.rs` `world_heat_json`). */
-  world?: { ready: boolean | null; folding: boolean; waiting: boolean; shown: boolean; shownSeq: number; swaps: number; publishes: number; bytes: number; maxBinding: number; max3D: number };
+  world?: { ready: boolean | null; folding: boolean; waiting: boolean; shown: boolean; shownSeq: number; swaps: number; publishes: number; bytes: number; barsBytes?: number; maxBinding: number; max3D: number };
   backend?: string;
   adapter?: string;
   /** The viewport can no longer draw (its GPU device lost, its thread stopped): why (`viewport.rs` `mark_lost`). */
@@ -1599,6 +1599,11 @@ export class NativeRenderer implements Renderer {
 
   get worldHeatBytes(): number {
     return this.snap.world?.bytes ?? 0;
+  }
+
+  /** The bars' list and meter on the card (`WorldHeat::bars_bytes`), for their room (`barsMaxFor`). */
+  get worldBarsBytes(): number {
+    return this.snap.world?.barsBytes ?? 0;
   }
 
   /** The heat's sums (`presum.rs`): the overview drawn from cells instead of rows, and why not. */

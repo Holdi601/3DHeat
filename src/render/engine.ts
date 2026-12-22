@@ -110,7 +110,9 @@ import { shownLayout, wantLayouts } from '../state/levelLayoutsStore';
 import type { Projection } from './camera';
 import { autoExposure, BARS_DEAD_BAND, BARS_EXPOSURE, type ExposureResult } from './exposure';
 import { spriteMass } from './heatScale';
-import { barLayout, barOneRow, BARS_MAX, BARS_MAX_GL, worldRadiusFor } from './worldBars';
+import { barLayout, barOneRow, barsMaxFor, BARS_MAX, BARS_MAX_GL, worldRadiusFor } from './worldBars';
+import { knownHostMemory } from '../data/hostMemory';
+import { cardRoomBeside, currentHeld } from '../data/memory';
 import { FlyCamera, MIN_FLY_SPEED } from './camera';
 import { createRenderer, type BackendPreference } from './createRenderer';
 import {
@@ -2609,6 +2611,21 @@ export class Engine {
 
   /** The heat of a bar of one row, as last drawn (the legend's log scale): 0 before the bars are. */
   barsOneRow = 0;
+  /** Bars a grid may have now (`barsMax`), kept until the card's room says otherwise by a margin. */
+  private barsMaxHeld = BARS_MAX;
+
+  /**
+   * Bars a grid may have: WebGL2's few; a browser's `BARS_MAX`; the app's viewport (which says what its bars hold) as
+   * many as the grid's side and the card's room give (`barsMaxFor`, the one account).
+   */
+  private barsMax(): number {
+    if (this.live.backend === 'webgl2') return BARS_MAX_GL;
+    const r = this.renderer as { worldBarsBytes?: number; worldHeatLimits?: { max3D: number } } | null;
+    if (r?.worldBarsBytes === undefined) return BARS_MAX;
+    const room = cardRoomBeside(knownHostMemory(), currentHeld(), r.worldBarsBytes);
+    this.barsMaxHeld = barsMaxFor(room, r.worldHeatLimits?.max3D ?? 2048, this.barsMaxHeld);
+    return this.barsMaxHeld;
+  }
   private rowMassKey = '';
   private rowMassValue = 0;
 
@@ -5968,6 +5985,7 @@ export class Engine {
       const wr = worldRadiusFor(worldKind, h);
       // A renderer that stamps every row (WebGL2) takes fewer a frame.
       const worldRowsHint = (renderer as { worldHeatRowsPerFrame?: (g: WorldGrid, radius: number, lines: boolean) => number }).worldHeatRowsPerFrame;
+      let barsMaxNow = BARS_MAX;
       const wf = this.worldFrames.frame(
         {
           kind: worldKind,
@@ -6010,7 +6028,7 @@ export class Engine {
           rowsPerFrame: worldRowsHint ? (g) => worldRowsHint.call(renderer, g, wr, lineHeat) : undefined,
           // No new build while the last is folded: it would zero the sums the fold still reads (`PlannerInput.hold`).
           folding: !!(renderer as { worldHeatFolding?: boolean }).worldHeatFolding,
-          maxBars: this.live.backend === 'webgl2' ? BARS_MAX_GL : BARS_MAX,
+          maxBars: (barsMaxNow = this.barsMax()),
           volume: {
             opacity: Math.max(0, Math.min(1, h.volumeOpacity)),
             band: h.volumeBand.on ? [Math.min(h.volumeBand.lo, h.volumeBand.hi), Math.max(h.volumeBand.lo, h.volumeBand.hi)] : null,
@@ -6025,12 +6043,12 @@ export class Engine {
       // height from the action's size rather than the grid's (`BarsLook.span`).
       let barsWidth: number | undefined;
       if (worldHeat.bars) {
-        const lay = barLayout(wf.draw.grid, wf.draw.radius, this.live.backend === 'webgl2' ? BARS_MAX_GL : BARS_MAX, h.barStyle === 'hexagons');
+        const lay = barLayout(wf.draw.grid, wf.draw.radius, barsMaxNow, h.barStyle === 'hexagons');
         this.barsOneRow = barOneRow(this.rowMass(h, wf.draw.radius), lay);
         barsWidth = lay.width;
         const box = actionBounds(this.dataset);
         const span = Math.max(box.maxX - box.minX, box.maxZ - box.minZ);
-        worldHeat.bars = { ...worldHeat.bars, oneRow: this.barsOneRow, span: Number.isFinite(span) && span > 0 ? span : 0 };
+        worldHeat.bars = { ...worldHeat.bars, oneRow: this.barsOneRow, span: Number.isFinite(span) && span > 0 ? span : 0, max: barsMaxNow };
       }
       if (worldSprites) {
         this.invalidate(1);

@@ -184,6 +184,8 @@ pub struct WorldBars {
     pub one_row: f32,
     /// What the tallest bar is measured against (the action's wider side), world units; 0 the grid's wider side.
     pub span: f32,
+    /// Bars the grid may have (`barsMaxFor`: the grid's side and the card's room); all of them listed.
+    pub max: u32,
 }
 
 /// The bricks a cloud is laid from (`writeWorldHeat`): the octree's key, the set's version (a new one
@@ -495,7 +497,7 @@ fn read_world(s: &mut Words) -> Result<WorldFrame> {
     }
     if kind == 2 {
         let v: Vec<f32> = s.slice(5)?.iter().map(|x| f(*x)).collect();
-        let mut bars = WorldBars { hex: v[0] > 0.5, height: v[1], sharpness: v[2], ground: (v[3] > 0.5).then_some(v[4]), log: false, glow_from: 0.9, glow: 1.0, one_row: 0.0, span: 0.0 };
+        let mut bars = WorldBars { hex: v[0] > 0.5, height: v[1], sharpness: v[2], ground: (v[3] > 0.5).then_some(v[4]), log: false, glow_from: 0.9, glow: 1.0, one_row: 0.0, span: 0.0, max: crate::generated::BARS_MAX };
         if s.at + 3 <= s.w.len() {
             let g: Vec<f32> = s.slice(3)?.iter().map(|x| f(*x)).collect();
             (bars.log, bars.glow_from, bars.glow) = (g[0] > 0.5, g[1], g[2]);
@@ -505,6 +507,9 @@ fn read_world(s: &mut Words) -> Result<WorldFrame> {
         }
         if s.at < s.w.len() {
             bars.span = f(s.take()?);
+        }
+        if s.at < s.w.len() {
+            bars.max = (f(s.take()?) as u32).max(1);
         }
         w.bars = Some(bars);
     }
@@ -1072,7 +1077,14 @@ mod tests {
         let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
         let wf = decode(&bytes).unwrap().world.unwrap();
         assert!(!wf.volume && wf.bricks.is_none());
-        assert_eq!(wf.bars, Some(WorldBars { hex: true, height: 1.5, sharpness: 3.0, ground: Some(-4.0), log: true, glow_from: 0.8, glow: 1.5, one_row: 0.25, span: 900.0 }));
+        assert_eq!(wf.bars, Some(WorldBars { hex: true, height: 1.5, sharpness: 3.0, ground: Some(-4.0), log: true, glow_from: 0.8, glow: 1.5, one_row: 0.25, span: 900.0, max: BARS_MAX }));
+        // With the bars the grid may have (the app's, past a browser's 2048 x 2048): taken as sent.
+        let mut more = bars.clone();
+        more.push(f(16777216.0));
+        let mut w = vec![PACKET_MAGIC, PACKET_VERSION, 3, 1, SECTION_WORLD_HEAT, more.len() as u32];
+        w.extend_from_slice(&more);
+        let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+        assert_eq!(decode(&bytes).unwrap().world.unwrap().bars.unwrap().max, 16_777_216);
         let mut w = vec![PACKET_MAGIC, PACKET_VERSION, 4, 1, SECTION_WORLD_HEAT, 1, WORLD_RELEASE];
         w[5] = 1;
         let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();

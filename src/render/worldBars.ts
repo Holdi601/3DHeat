@@ -46,6 +46,8 @@ export interface BarsLook {
   /** The place on the colour scale (0..1) the glow starts from, and how strong it is (0..2). */
   glowFrom?: number;
   glow?: number;
+  /** Bars the grid may have (`barsMaxFor`): the app's viewport lays them out and lists them all by it. */
+  max?: number;
 }
 
 /** The halo round the glowing bars is drawn at this fraction of the picture's size, then blurred over. */
@@ -65,6 +67,25 @@ export function barVerts(style: BarStyle): number {
  */
 export const BARS_MAX = 2048 * 2048;
 export const BARS_MAX_GL = 256 * 256;
+/** Card bytes a bar takes in the app's viewport: its record in the list (`BAR_BYTES`) and its texel of the meter. */
+export const BAR_ROOM_BYTES = 32 + 4;
+
+/**
+ * Bars a grid may have in the app's viewport (bound by its hardware only): as many as the grid's 3D texture side lets
+ * it have (`max3D` squared: 2048 a side on DirectX 12, the same as a browser's `BARS_MAX`; larger where the card's
+ * driver allows it) and the card's room holds (`room`, `BAR_ROOM_BYTES` a bar), as a power of two so the grid is not
+ * laid out again for every small change of the room; `held`: the count in use, kept until the room is short of it by
+ * a fifth or has room for the next by a quarter. Null `room` (a browser, the card not read): `BARS_MAX`.
+ */
+export function barsMaxFor(room: number | null, max3D: number, held = BARS_MAX): number {
+  if (room === null) return BARS_MAX;
+  const wall = Math.max(BARS_MAX_GL, Math.min(2 ** 30, max3D * max3D));
+  const fits = (n: number) => n * BAR_ROOM_BYTES;
+  let n = Math.min(held, wall);
+  if (room < 0.8 * fits(n)) while (n > BARS_MAX_GL && fits(n) > room) n /= 2;
+  else while (n * 2 <= wall && room >= 1.25 * fits(n * 2)) n *= 2;
+  return Math.max(BARS_MAX_GL, Math.floor(n));
+}
 /** The tallest bar at height 1: this share of the action's wider side (`BarsLook.span`), else the grid's. */
 export const BAR_TALL = 0.12;
 /**

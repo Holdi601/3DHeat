@@ -23,6 +23,7 @@ import { CURVE_LUT_SIZE } from '../../state/curve';
 import { holeTexels, type HeatTileDraw } from '../heatTiles/source';
 import { TILE_GRID, TILE_INST_FLOATS, tileLift } from '../webgpu/heatTilesPass';
 import type { WorldHeatDraw } from '../worldHeat';
+import { BARS_MAX } from '../worldBars';
 import { RUN_FLOATS, colourRuns } from './keptArrays';
 
 export const PACKET_MAGIC = 0x46563348; // "H3VF"
@@ -855,10 +856,11 @@ export function writeWorldHeat(w: PacketWriter, d: WorldHeatDraw, o: { gridId: n
     for (const id of b.ids) w.words([Number(id & 0xffffffffn), Number(id >> 32n)]);
   }
   // The bars' look (render/worldBars.ts), after the bricks: shape (1 hexagons), height, sharpness, 1 to stand on the
-  // ground and its height, 1 for a log height, where the glow starts and its strength, the heat of a bar of one row, what the tallest is measured against.
+  // ground and its height, 1 for a log height, where the glow starts and its strength, the heat of a bar of one row, what the tallest is measured against,
+  // and the bars the grid may have (`barsMaxFor`, a power of two: exact as a float).
   if (d.kind === 'bars') {
     const l = d.bars;
-    w.floats([l?.style === 'columns' ? 0 : 1, l?.height ?? 1, l?.sharpness ?? 2.5, l && l.ground !== null ? 1 : 0, l?.ground ?? 0, l?.log ? 1 : 0, l?.glowFrom ?? 0.9, l?.glow ?? 1, l?.oneRow ?? 0, l?.span ?? 0]);
+    w.floats([l?.style === 'columns' ? 0 : 1, l?.height ?? 1, l?.sharpness ?? 2.5, l && l.ground !== null ? 1 : 0, l?.ground ?? 0, l?.log ? 1 : 0, l?.glowFrom ?? 0.9, l?.glow ?? 1, l?.oneRow ?? 0, l?.span ?? 0, l?.max ?? BARS_MAX]);
   }
   w.close();
 }

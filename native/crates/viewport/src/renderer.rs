@@ -4110,10 +4110,10 @@ impl Renderer {
     }
 
     /// Card bytes the heat's own buffers hold beside the rows: the binning grid and its list, the pre-summed cells of
-    /// points and lines. In the snapshot (`heatBytes`); the page counts them on the card's account with the rows
+    /// points and lines, the bars' list and meter. In the snapshot (`heatBytes`); the page counts them on the card's account with the rows
     /// (`App.tsx`), so every other part's room (`cardRoomBeside`) sees them.
     pub fn heat_bytes(&self) -> u64 {
-        self.bin_grid_bytes() + self.bin.as_ref().map_or(0, |b| b.list.size()) + self.presum.held + self.line_presum.held
+        self.bin_grid_bytes() + self.bin.as_ref().map_or(0, |b| b.list.size()) + self.presum.held + self.line_presum.held + self.world_heat.bars_bytes()
     }
 
     /// The pre-summed cells' room (`Presum::step`), for sums that hold `mine` bytes now: half of what the card's account

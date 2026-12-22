@@ -410,6 +410,11 @@ impl WorldHeat {
         self.front.as_ref().map_or_else(|| Look::of(p), |f| f.look)
     }
 
+    /// Bytes the bars hold: their list and their meter.
+    pub fn bars_bytes(&self) -> u64 {
+        self.bars.as_ref().map_or(0, |b| b.list.size() + b.size.0 as u64 * b.size.1 as u64 * 4)
+    }
+
     /// Bytes held: the grid being built (sums, the pass between the folds, the field being folded) and the field shown.
     pub fn bytes(&self) -> u64 {
         let b = self.build.as_ref().map_or(0, |b| b.geo.cells() * (b.geo.channels as u64 * 12 + 8));
@@ -714,7 +719,7 @@ impl Renderer {
         let w = &self.world_heat;
         let ready = w.ready().map_or("null".to_string(), |r| r.to_string());
         format!(
-            "{{\"ready\":{ready},\"folding\":{},\"waiting\":{},\"shown\":{},\"shownSeq\":{},\"swaps\":{},\"publishes\":{},\"bytes\":{},\"maxBinding\":{},\"max3D\":{}}}",
+            "{{\"ready\":{ready},\"folding\":{},\"waiting\":{},\"shown\":{},\"shownSeq\":{},\"swaps\":{},\"publishes\":{},\"bytes\":{},\"barsBytes\":{},\"maxBinding\":{},\"max3D\":{}}}",
             w.folding(),
             w.waiting(),
             w.shown(),
@@ -722,6 +727,7 @@ impl Renderer {
             w.swaps,
             w.publishes,
             w.bytes(),
+            w.bars_bytes(),
             w.max_binding,
             w.max_3d
         )
@@ -1095,9 +1101,10 @@ impl Renderer {
         let g = front.geo;
         // As the field shown was folded (`Look`).
         let folded = front.look;
-        let (k, bnx, bnz, width) = bar_layout(g.nx, g.nz, g.cell, g.radius, BARS_MAX, look.hex);
+        // As many as the page laid the grid out for (`barsMaxFor`), every one listed: a bar with heat is never left out.
+        let (k, bnx, bnz, width) = bar_layout(g.nx, g.nz, g.cell, g.radius, look.max, look.hex);
         let count = bnx as u64 * bnz as u64;
-        let listed = count.min(BARS_LISTED as u64);
+        let listed = count.max(1);
         let size = (self.width.max(1), self.height.max(1));
         let dev = &self.device;
         if self.world_heat.bars.as_ref().is_none_or(|b| b.cap < listed || b.size != (bnx, bnz)) {

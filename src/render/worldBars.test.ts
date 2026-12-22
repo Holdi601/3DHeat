@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barArea, barHeightInverse, barHeightOf, barLayout, barLogRange, barOneRow, barTallest, barVerts, barWidth, BARS_MAX, collapseBars, COLUMN_VERTS, hexCentre, hexOf, HEX_VERTS, worldRadiusFor } from './worldBars';
+import { barArea, barHeightInverse, barHeightOf, barLayout, barLogRange, barOneRow, barTallest, barVerts, barWidth, BARS_MAX, BARS_MAX_GL, barsMaxFor, BAR_ROOM_BYTES, collapseBars, COLUMN_VERTS, hexCentre, hexOf, HEX_VERTS, worldRadiusFor } from './worldBars';
 import { BAR_CELLS, chooseBarGrid, kernelMass, niceWidthUp, worldHeatKind, WorldHeatFrames, type WorldFrameInput } from './worldHeat';
 
 const grid = (nx: number, ny: number, nz: number, edges?: number[]) => ({
@@ -325,5 +325,32 @@ describe("the bars' width is their own", () => {
     const lay2 = barLayout({ nx: 600, nz: 600, cell: 1 }, worldRadiusFor('bars', { radius: 30, barSize: 6 }), BARS_MAX, true);
     expect(barOneRow(10, lay)).toBe(barOneRow(10, lay2));
     expect(barTallest({ nx: 600, nz: 600, cell: 1 }, 1, 500)).toBe(barTallest({ nx: 600, nz: 600, cell: 1 }, 1, 500));
+  });
+});
+
+describe('bars a grid may have', () => {
+  const GB = 1024 ** 3;
+  it('a browser keeps 2048 x 2048 (WebGL2 256 x 256)', () => {
+    expect(BARS_MAX).toBe(2048 * 2048);
+    expect(BARS_MAX_GL).toBe(256 * 256);
+    expect(barsMaxFor(null, 16384)).toBe(BARS_MAX);
+  });
+
+  it('the app: the grid\'s side and the card\'s room, every bar listed', () => {
+    // DirectX 12: a 3D texture side of 2048, the same as a browser's, with room to spare.
+    expect(barsMaxFor(8 * GB, 2048)).toBe(BARS_MAX);
+    // A driver with larger 3D textures (Vulkan): more than 2048 x 2048 go in, as the room holds them.
+    expect(barsMaxFor(8 * GB, 16384)).toBe(2 ** 27);
+    expect(barsMaxFor(8 * GB, 16384) * BAR_ROOM_BYTES).toBeLessThanOrEqual(8 * GB);
+    expect(barsMaxFor(GB, 16384)).toBe(2 ** 24);
+    // A card nearly full: fewer bars (wider), never fewer than WebGL2's.
+    expect(barsMaxFor(20 * 1024 ** 2, 2048)).toBe(2 ** 19);
+    expect(barsMaxFor(0, 2048)).toBe(BARS_MAX_GL);
+    // Held while the room moves a little: no new layout for every reading.
+    const held = barsMaxFor(GB, 16384);
+    expect(barsMaxFor(GB * 0.9, 16384, held)).toBe(held);
+    expect(barsMaxFor(GB * 1.1, 16384, held)).toBe(held);
+    expect(barsMaxFor(GB * 0.4, 16384, held)).toBe(held / 2);
+    expect(barsMaxFor(GB * 2, 16384, held)).toBe(held * 2);
   });
 });
