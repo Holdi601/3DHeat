@@ -18,6 +18,77 @@ use tauri::{Manager, WebviewWindow};
 pub fn prepare() {
     #[cfg(target_os = "linux")]
     linux::prepare();
+    #[cfg(windows)]
+    {
+        let given = std::env::var(BROWSER_ARGS).ok();
+        std::env::set_var(BROWSER_ARGS, browser_args(given.as_deref()));
+    }
+}
+
+/// Where WebView2 takes extra switches for its browser from, read when the first window's web engine starts.
+#[cfg_attr(not(windows), allow(dead_code))]
+const BROWSER_ARGS: &str = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS";
+
+/// Turned off in the web engine: Tauri's own three (its default switches, which a value in `BROWSER_ARGS`
+/// replaces), and the memory reclaimer, a task on the page's thread every few seconds that held a frame
+/// 22-30 ms each time while a large match played (measured: frames after a jump in time).
+#[cfg_attr(not(windows), allow(dead_code))]
+const OFF_FEATURES: [&str; 4] = ["msWebOOUI", "msPdfOOUI", "msSmartScreenProtection", "PartitionAllocMemoryReclaimer"];
+
+/// The switches `given` (the variable's value, if any) holds, with every `--disable-features` merged into one that
+/// also turns off `OFF_FEATURES`: Chromium takes only the last such switch, so a second one would undo the first.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn browser_args(given: Option<&str>) -> String {
+    let mut rest: Vec<&str> = Vec::new();
+    let mut off: Vec<&str> = OFF_FEATURES.to_vec();
+    for a in given.unwrap_or("").split_whitespace() {
+        match a.strip_prefix("--disable-features=") {
+            Some(list) => {
+                for f in list.split(',').map(str::trim).filter(|f| !f.is_empty()) {
+                    if !off.contains(&f) {
+                        off.push(f);
+                    }
+                }
+            }
+            None => rest.push(a),
+        }
+    }
+    let mut out = rest.join(" ");
+    if !out.is_empty() {
+        out.push(' ');
+    }
+    out.push_str("--disable-features=");
+    out.push_str(&off.join(","));
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::browser_args;
+
+    #[test]
+    fn turns_the_reclaimer_and_tauris_defaults_off_with_nothing_given() {
+        assert_eq!(
+            browser_args(None),
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,PartitionAllocMemoryReclaimer"
+        );
+        assert_eq!(browser_args(Some("  ")), browser_args(None));
+    }
+
+    #[test]
+    fn merges_every_disable_features_into_one_and_keeps_the_other_switches() {
+        let a = browser_args(Some(
+            "--host-resolver-rules=\"MAP *.workers.dev ~NOTFOUND\" --disable-features=CalculateNativeWinOcclusion,msWebOOUI --remote-debugging-port=9333 --disable-features=Foo",
+        ));
+        assert_eq!(a.matches("--disable-features=").count(), 1);
+        assert!(a.starts_with("--host-resolver-rules="));
+        assert!(a.contains("--remote-debugging-port=9333"));
+        assert!(a.ends_with(
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,PartitionAllocMemoryReclaimer,CalculateNativeWinOcclusion,Foo"
+        ));
+        // Run again on its own output (a second window, a restart with the variable inherited): unchanged.
+        assert_eq!(browser_args(Some(&a)), a);
+    }
 }
 
 /// How a window is built for that. Linux: an RGBA window from the start (GTK cannot change
