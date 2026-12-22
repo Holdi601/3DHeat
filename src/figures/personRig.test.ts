@@ -277,15 +277,21 @@ describe('people: the pose', () => {
     const { m, count } = rigged();
     for (const supine of [false, true]) {
       let before: number[] | null = null;
+      // The worst over every step, checked once: an expect per corner and step was 700,000 of them, past the
+      // time limit in a full run on a busy machine.
+      let jump = 0;
+      let lowest = Infinity;
       for (let q = 0; q <= 200; q++) {
         const now: number[] = [];
         for (let v = 0; v < count; v += 7) now.push(...posed(m, v * MESH_STRIDE, gaitWord(0, 0.2), POSE_MARK, stanceWord(q / 100, supine, 0, 0)));
         for (let k = 0; k < now.length; k++) {
-          if (before) expect(Math.abs(now[k] - before[k])).toBeLessThan(0.06);
-          if (k % 3 === 1) expect(now[k]).toBeGreaterThan(-0.13);
+          if (before) jump = Math.max(jump, Math.abs(now[k] - before[k]));
+          if (k % 3 === 1) lowest = Math.min(lowest, now[k]);
         }
         before = now;
       }
+      expect(jump).toBeLessThan(0.06);
+      expect(lowest).toBeGreaterThan(-0.13);
       // Lying, all of it is low.
       expect(Math.max(...before!.filter((_, k) => k % 3 === 1))).toBeLessThan(0.65);
     }

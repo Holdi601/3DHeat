@@ -10,11 +10,13 @@ vi.mock('./native/build', () => ({
   },
 }));
 
-import { installColumnDemand, keepRead, useColumnStore, type ColumnHost } from './columnStore';
+import { ensureColumns, installColumnDemand, keepRead, useColumnStore, type ColumnHost } from './columnStore';
 import { columnsPending, columnsRead } from './columnWant';
 import { holdShared, mappedBytes, releaseOwned } from './native/shared';
 
 let handle = 7;
+/** The last store's demand, undone after each test even where it failed half way. */
+let undoLast = () => {};
 const KEEP = keepRead.bytes;
 
 /** A core-built load of 1,000 rows with `later` left in its files, shown in a store of its own. */
@@ -35,19 +37,23 @@ function shown(later: string[]) {
     for (const f of subs) f();
   };
   const undo = installColumnDemand(store);
+  undoLast = undo;
   set({ dataset });
   return { dataset, set, undo };
 }
 
-/** Asks as a reader does, until its columns are here. */
+/**
+ * Asks as a reader does, then waits for the reads that started (no clock: the first read imports the core's module,
+ * which took longer than a hundred timer turns on a busy machine).
+ */
 async function read(names: readonly string[]): Promise<void> {
-  for (let k = 0; columnsPending(names); k++) {
-    if (k > 100) throw new Error('never arrived');
-    await new Promise((r) => setTimeout(r));
-  }
+  if (!columnsPending(names)) return;
+  await ensureColumns(names);
+  expect(columnsPending(names), `${names} arrived`).toBe(false);
 }
 
 afterEach(() => {
+  undoLast();
   keepRead.bytes = KEEP;
   releaseOwned(handle, () => {});
 });
