@@ -27,3 +27,10 @@
   padding: 1px 8px;
   font-size: 11.5px;
 }
+
+/* Under the choice: why no explosions show while many matches play and no unit is picked. */
+.effect-scope-hint {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--text-dim, var(--text));
+}

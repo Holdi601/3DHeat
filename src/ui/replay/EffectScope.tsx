@@ -6,7 +6,7 @@
 
 import { useEffect, useState } from 'react';
 import { t, useLang } from '../../i18n';
-import { ALL_UP_TO } from '../../match/together';
+import { ALL_UP_TO, SCOPE_NONE } from '../../match/together';
 import { useStore } from '../../state/store';
 import { Segmented } from '../controls';
 import { useEngine } from '../EngineContext';
@@ -39,12 +39,21 @@ function useShown(): Shown {
 
 type Choice = 'one' | 'all' | 'off';
 
+/**
+ * Whether the line under the choice says why no explosion shows: one match's only (by choice, or 'auto' past
+ * `ALL_UP_TO` matches at once) and no unit picked, so none (43 War Thunder battles: none at all, and nothing said why).
+ */
+export function noneShownHint(o: { weapons: boolean; effects: string; atOnce: number; scope: number }): boolean {
+  const one = o.atOnce > 1 && (o.effects === 'one' || (o.effects === 'auto' && o.atOnce > ALL_UP_TO));
+  return o.weapons && one && o.scope === SCOPE_NONE;
+}
+
 /** Explosions and shots: this match's, all matches', none; with one match playing: on or off. */
 export function EffectScopeControl() {
   const weapons = useStore((s) => s.team.weapons);
   const effects = useStore((s) => s.team.effects);
   const patchTeam = useStore((s) => s.patchTeam);
-  const { atOnce } = useShown();
+  const { atOnce, scope } = useShown();
   const many = atOnce > 1;
   const one = many && (effects === 'one' || (effects === 'auto' && atOnce > ALL_UP_TO));
   const value: Choice = !weapons ? 'off' : one ? 'one' : 'all';
@@ -60,6 +69,12 @@ export function EffectScopeControl() {
       </div>
       {/* With one match "On" keeps the choice by itself for the next load of many. */}
       <Segmented<Choice> value={value} options={options} onChange={(v) => patchTeam(v === 'off' ? { weapons: false } : { weapons: true, ...(many ? { effects: v } : {}) })} />
+      {/* Why none show: many matches at once and no unit picked (`match/together.ts` SCOPE_NONE); "All" is one click above. */}
+      {noneShownHint({ weapons, effects, atOnce, scope }) && (
+        <div className="effect-scope-hint" data-testid="effect-scope-hint">
+          {t('effects.hint', { count: atOnce })}
+        </div>
+      )}
     </div>
   );
 }

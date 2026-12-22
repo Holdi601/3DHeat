@@ -35,5 +35,6 @@
   "effects.abilities.count": "{count, plural, one {# use shown.} other {# uses shown.}}",
   "effects.abilities.without": "{count, plural, one {# more has} other {# more have}} no point in the recording.",
   "effects.abilities.go": "Show heat map",
-  "effects.abilities.back": "Back to all data"
+  "effects.abilities.back": "Back to all data",
+  "effects.hint": "No explosions show now: {count, plural, one {# match plays} other {# matches play}} at once, so only the picked unit's match has them. Pick a unit, or choose All."
 }

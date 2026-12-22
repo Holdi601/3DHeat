@@ -35,5 +35,6 @@
   "effects.abilities.count": "{count, plural, one {# Einsatz gezeigt.} other {# Einsätze gezeigt.}}",
   "effects.abilities.without": "{count, plural, one {# weiterer hat} other {# weitere haben}} keinen Punkt in der Aufzeichnung.",
   "effects.abilities.go": "Heatmap zeigen",
-  "effects.abilities.back": "Zurück zu allen Daten"
+  "effects.abilities.back": "Zurück zu allen Daten",
+  "effects.hint": "Gerade sind keine Explosionen zu sehen: {count, plural, one {# Match läuft} other {# Matches laufen}} gleichzeitig, daher zeigt nur das Match der gewählten Einheit welche. Wähle eine Einheit oder „Alle“."
 }
