@@ -14,7 +14,7 @@
  * (0.02 degrees a frame), and for the cut a slow drag of it. A pixel that jumps and comes back within three frames
  * is flicker (`sparkle.mjs`); a cut look fails with more than `--max` (then 0.5 %) over what the whole level has.
  *
- * Starts its own dev server (port 5321). Hold the GPU lock (agent-rules) while it runs. Real levels stay local:
+ * Starts its own dev server (port 5321), or uses the one `--url=` names. Hold the GPU lock (agent-rules) while it runs. Real levels stay local:
  * give their paths, never commit them.
  */
 import { chromium } from 'playwright';
@@ -50,20 +50,26 @@ const files = createServer((q, r) => {
 });
 await new Promise((res) => files.listen(0, '127.0.0.1', res));
 const FP = files.address().port;
-const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', '5321', '--strictPort', '--host', '127.0.0.1'], {
-  env: { ...process.env, BROWSER: 'none' },
-  stdio: ['ignore', 'pipe', 'pipe'],
-  windowsHide: true,
-});
-await new Promise((res, rej) => {
-  const t = setTimeout(() => rej(new Error('no dev server')), 120000);
-  server.stdout.on('data', (d) => {
-    if (/Local:|ready in/i.test(String(d))) {
-      clearTimeout(t);
-      res();
-    }
+// `--url=` a dev server already running (its own start can take minutes while another one builds the same cache).
+const GIVEN = opt('url', '');
+const server = GIVEN
+  ? null
+  : spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', '5321', '--strictPort', '--host', '127.0.0.1'], {
+      env: { ...process.env, BROWSER: 'none' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+const BASE = GIVEN ? GIVEN.replace(/\/$/, '') : 'http://127.0.0.1:5321';
+if (server)
+  await new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error('no dev server')), 120000);
+    server.stdout.on('data', (d) => {
+      if (/Local:|ready in/i.test(String(d))) {
+        clearTimeout(t);
+        res();
+      }
+    });
   });
-});
 const browser = await chromium.launch({
   headless: true,
   channel: 'msedge',
@@ -77,7 +83,7 @@ try {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.routeWebSocket(/./, () => {});
-    await page.goto(`http://127.0.0.1:5321/?backend=${BACKEND}`, { waitUntil: 'domcontentloaded', timeout: 180000 });
+    await page.goto(`${BASE}/?backend=${BACKEND}`, { waitUntil: 'domcontentloaded', timeout: 180000 });
     await page.waitForFunction(() => Boolean(globalThis.__3dheat_engine?.live?.backend && globalThis.__3dheat_engine.live.backend !== 'none'), null, { timeout: 180000 });
     await page.addStyleTag({ content: '[data-testid="start-screen"]{display:none!important}' });
     const got = await page.evaluate(
@@ -233,6 +239,6 @@ try {
   writeFileSync(join(OUT, `level-flicker-${BACKEND}.json`), JSON.stringify(results, null, 1));
   await browser.close();
   files.close();
-  server.kill();
+  server?.kill();
 }
 process.exit(failed ? 1 : 0);
