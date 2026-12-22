@@ -64,7 +64,7 @@ export async function nativeHandle() {
 
 /** Starts the app; `{ page, cdp, pid, close }` once its engine is up. */
 export async function startApp({ exe, out, port = 5391, cdpPort = 9343, args = '', env = {}, onError = () => {} }) {
-  const data = path.join(out, 'app-data');
+  const data = path.join(out, `app-data-${process.pid}`);
   rmSync(data, { recursive: true, force: true });
   const app = spawn(exe, [], {
     env: {

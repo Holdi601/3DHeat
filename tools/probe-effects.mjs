@@ -10,9 +10,11 @@
  *   node tools/probe-effects.mjs --files=<folder|file,file> --out=DIR --name=before [--match=<regex on file names>]
  *     [--levels=<levels folder>] [--url=http://127.0.0.1:5297/] [--backend=webgl2] [--gputracks=0|1]
  *     [--at=60,120] [--focus=burst|units] [--dist=<m>] [--yaw=] [--pitch=] [--cam=<file.json>] [--play=<s>]
- *     [--view=match|overlay] [--events=<regex>] [--exe=<the desktop app>] [--limit=<s>] [--set='{"team":{...}}'] [--follow=<unit label regex>] [--pick] [--no-level]
+ *     [--view=match|overlay] [--events=<regex>] [--exe=<the desktop app>] [--limit=<s>] [--set='{"team":{...}}'] [--follow=<unit label regex>] [--pick] [--phases=default,all,pick] [--runs=<n>] [--no-level]
  *
  * `--pick`: a unit of the match with the most bursts at the first of `--at` is selected, as by a click.
+ * `--phases`: the pictures and frame times with the default, with all matches' effects and with a unit picked, one after
+ *   the other on one load; `--runs`: the frame times so many times. The units drawn as a stand-in are counted by type.
  * With `--cam` the camera is read from the file where it exists, else written there. Hold the GPU lock (agent
  * rules) while it runs. Numbers go to `<out>/<name>.json`; nothing of a recording goes into the repository.
  */
@@ -63,7 +65,7 @@ process.on('exit', () => server?.kill());
 
 const software = has('software');
 const errors = [];
-const app = EXE ? await startApp({ exe: resolve(EXE), out: OUT, onError: (m) => errors.push(m) }) : null;
+const app = EXE ? await startApp({ exe: resolve(EXE), out: OUT, env: opt('levels') ? { HEAT3D_LEVELS: resolve(opt('levels')) } : {}, onError: (m) => errors.push(m) }) : null;
 const browser = app ? null : await chromium.launch({
   channel: 'chromium',
   headless: true,
@@ -93,6 +95,7 @@ setTimeout(async () => {
   await Promise.race([Promise.all([browser?.close(), app?.close()]).catch(() => {}), sleep(5000)]);
   process.exit(3);
 }, Number(opt('limit', '900')) * 1000).unref();
+if (app) page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning' || /3dheat native|overlay/i.test(m.text())) && !/404|Failed to load resource/.test(m.text()) && errors.push(`${m.type()}: ${m.text().slice(0, 300)}`));
 await sleep(1500);
 
 const t0 = Date.now();
@@ -180,6 +183,8 @@ if (opt('view') === 'overlay' && opt('gputracks') !== '0') {
 const camFile = opt('cam');
 const kept = camFile && existsSync(camFile) ? JSON.parse(readFileSync(camFile, 'utf8')) : null;
 const shots = [];
+const phases = (opt('phases') ?? '').split(',');
+const plays = [];
 await page.evaluate((events) => {
   const h = globalThis.__3dheat;
   const d = h.useStore.getState().dataset;
@@ -209,8 +214,8 @@ const perSecond = await page.evaluate(() => {
   return { ...out, total: rows.length, once: once.length };
 });
 console.log(`burst rows ${perSecond.total}, distinct ${perSecond.once}`);
-if (has('pick'))
-  await page.evaluate(async (t) => {
+const pick = () =>
+  page.evaluate(async (t) => {
     const h = globalThis.__3dheat;
     const { d, once } = globalThis.__burst;
     const ids = d.sessionId ?? d.attrs.find((a) => a.name === 'session' && a.kind === 'category')?.data;
@@ -225,6 +230,33 @@ if (has('pick'))
       break;
     }
   }, at[0]);
+if (has('pick')) await pick();
+
+/** The live units and those of them without a model (a stand-in is drawn), by type; how far the model worker is. */
+const models = () =>
+  page.evaluate(async () => {
+    const e = globalThis.__3dheat_engine;
+    const s = e.gpuTracksParams?.store;
+    const kinds = (await globalThis.__3dheat.modules['render/gpuTracks/store']?.())?.kindModelsState();
+    const mem = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : null;
+    if (!s) return { ready: false, kinds, mem };
+    const t = e.live.playhead ?? e.playhead;
+    const f = new Float32Array(s.trackData.buffer, s.trackData.byteOffset, s.trackData.length);
+    const type = s.dataset.attrs.find((a) => a.kind === 'category' && /^(vehicle|unittype|unit type)$/i.test(a.name));
+    const names = {};
+    let live = 0, bare = 0;
+    for (let i = 0; i < s.tracks; i++) {
+      const o = i * 16;
+      if (f[o + 12] > t || f[o + 12] + f[o + 13] * 65535 < t) continue;
+      live++;
+      if (s.trackData[o + 3]) continue;
+      bare++;
+      const row = s.keyRow ? s.keyRow[s.trackData[o]] : -1;
+      const n = row >= 0 && type ? type.categories[type.data[row]] : '?';
+      names[n] = (names[n] ?? 0) + 1;
+    }
+    return { ready: true, live, bare, meshes: s.meshes.length, kinds, mem, names: Object.fromEntries(Object.entries(names).sort((a, b) => b[1] - a[1]).slice(0, 25)) };
+  });
 
 /** The view as a picture; the app's own viewport is no part of its page's screenshot. */
 async function picture(path) {
@@ -272,94 +304,115 @@ const count = () =>
     return { t, bursts, burstsInView, liveRows, live, inView: seen, gpu: !!e.gpuTracksParams, balls: e.weaponBalls?.total ?? 0, drawn: e.weapons?.drawn ?? 0, shown: e.effectsShown ?? null };
   });
 
-for (const t of at) {
-  const cam = await page.evaluate(
-    async ([t, kept, focus, dist, yaw, pitch, follow]) => {
-      const h = globalThis.__3dheat;
+// How long units stay without their model after a load: every ten seconds, until nothing has changed for a while.
+if (opt('phases'))
+  for (let i = 0, same = 0, was = ''; i < 18 && same < 4; i++) {
+    const m = await models();
+    console.log(`  models after ${((Date.now() - t0) / 1000).toFixed(0)} s: ${JSON.stringify({ ...m, names: undefined })}`);
+    const now = `${m.bare}|${m.kinds?.back}`;
+    same = m.ready && now === was ? same + 1 : 0;
+    was = now;
+    await sleep(10_000);
+  }
+for (const phase of phases) {
+  if (phase === 'default') await page.evaluate(() => globalThis.__3dheat.useStore.getState().patchTeam({ effects: 'auto' }));
+  if (phase === 'all') await page.evaluate(() => globalThis.__3dheat.useStore.getState().patchTeam({ effects: 'all' }));
+  if (phase === 'pick') {
+    await page.evaluate(() => globalThis.__3dheat.useStore.getState().patchTeam({ effects: 'auto' }));
+    await pick();
+  }
+  const tag = phase ? `-${phase}` : '';
+  if (phase) console.log(` ${phase}`);
+  for (const t of at) {
+    const cam = await page.evaluate(
+      async ([t, kept, focus, dist, yaw, pitch, follow]) => {
+        const h = globalThis.__3dheat;
+        const e = globalThis.__3dheat_engine;
+        const raf = () => new Promise((r) => requestAnimationFrame(r));
+        const { d, once } = globalThis.__burst;
+        const st = h.useStore.getState();
+        st.seek(t);
+        st.patchTimeline({ playing: false });
+        for (let i = 0; i < 30; i++) await raf();
+        if (follow) return null;
+        if (kept) {
+          e.camera.setOrientationDegrees(kept.yaw, kept.pitch);
+          e.camera.position.set(...kept.pos);
+          e.camera.moved = true;
+          return kept;
+        }
+        const near = once.filter((r) => Math.abs(d.time[r] - t) < 3);
+        let c;
+        const med = (a) => a.sort((x, y) => x - y)[a.length >> 1];
+        if (focus === 'burst' && near.length) {
+          // The burst with the most others about it.
+          let best = -1;
+          for (const r of near) {
+            const n = near.filter((q) => Math.hypot(d.px[q] - d.px[r], d.pz[q] - d.pz[r]) < dist / 2).length;
+            if (n > best) {
+              best = n;
+              c = [d.px[r], d.py[r], d.pz[r]];
+            }
+          }
+        } else {
+          const x = [], y = [], z = [];
+          for (let r = 0; r < d.count; r += Math.max(1, Math.floor(d.count / 40000))) {
+            x.push(d.px[r]);
+            y.push(d.py[r]);
+            z.push(d.pz[r]);
+          }
+          c = [med(x), med(y), med(z)];
+        }
+        e.camera.setOrientationDegrees(yaw, pitch);
+        const f = e.camera.forward(e.camera.position.clone());
+        const pos = [c[0] - f.x * dist, c[1] - f.y * dist, c[2] - f.z * dist];
+        e.camera.position.set(...pos);
+        e.camera.moved = true;
+        return { yaw, pitch, pos };
+      },
+      [t, kept?.[t] ?? null, opt('focus', 'units'), Number(opt('dist', '400')), Number(opt('yaw', '40')), Number(opt('pitch', '-25')), opt('follow')],
+    );
+    if (cam) shots.push([t, cam]);
+    await sleep(Number(opt('settle', '4000')));
+    const c = await count();
+    await picture(join(OUT, `${NAME}${tag}-${t}s.png`));
+    console.log(`  ${t} s: ${JSON.stringify(c)}`);
+    if (opt('phases')) console.log(`    models: ${JSON.stringify(await models())}`);
+  }
+  if (camFile && !kept) writeFileSync(camFile, JSON.stringify(Object.fromEntries(shots)));
+
+  const seconds = Number(opt('play', '0'));
+  for (let run = 0; seconds > 0 && run < Number(opt('runs', '1')); run++) {
+    await page.evaluate((t) => {
+      const st = globalThis.__3dheat.useStore.getState();
+      st.seek(t);
+      st.patchTimeline({ playing: true, speed: 1 });
+    }, at[0]);
+    const play = await page.evaluate(async (seconds) => {
       const e = globalThis.__3dheat_engine;
       const raf = () => new Promise((r) => requestAnimationFrame(r));
-      const { d, once } = globalThis.__burst;
-      const st = h.useStore.getState();
-      st.seek(t);
-      st.patchTimeline({ playing: false });
-      for (let i = 0; i < 30; i++) await raf();
-      if (follow) return null;
-      if (kept) {
-        e.camera.setOrientationDegrees(kept.yaw, kept.pitch);
-        e.camera.position.set(...kept.pos);
-        e.camera.moved = true;
-        return kept;
+      for (const t1 = performance.now(); performance.now() - t1 < 4000; ) await raf();
+      const gaps = [];
+      const work = [];
+      let last = performance.now();
+      for (const t1 = last; performance.now() - t1 < seconds * 1000; ) {
+        await raf();
+        const now = performance.now();
+        gaps.push(now - last);
+        last = now;
+        if (e.live.frameMs !== undefined) work.push(e.live.frameMs);
       }
-      const near = once.filter((r) => Math.abs(d.time[r] - t) < 3);
-      let c;
-      const med = (a) => a.sort((x, y) => x - y)[a.length >> 1];
-      if (focus === 'burst' && near.length) {
-        // The burst with the most others about it.
-        let best = -1;
-        for (const r of near) {
-          const n = near.filter((q) => Math.hypot(d.px[q] - d.px[r], d.pz[q] - d.pz[r]) < dist / 2).length;
-          if (n > best) {
-            best = n;
-            c = [d.px[r], d.py[r], d.pz[r]];
-          }
-        }
-      } else {
-        const x = [], y = [], z = [];
-        for (let r = 0; r < d.count; r += Math.max(1, Math.floor(d.count / 40000))) {
-          x.push(d.px[r]);
-          y.push(d.py[r]);
-          z.push(d.pz[r]);
-        }
-        c = [med(x), med(y), med(z)];
-      }
-      e.camera.setOrientationDegrees(yaw, pitch);
-      const f = e.camera.forward(e.camera.position.clone());
-      const pos = [c[0] - f.x * dist, c[1] - f.y * dist, c[2] - f.z * dist];
-      e.camera.position.set(...pos);
-      e.camera.moved = true;
-      return { yaw, pitch, pos };
-    },
-    [t, kept?.[t] ?? null, opt('focus', 'units'), Number(opt('dist', '400')), Number(opt('yaw', '40')), Number(opt('pitch', '-25')), opt('follow')],
-  );
-  if (cam) shots.push([t, cam]);
-  await sleep(Number(opt('settle', '4000')));
-  const c = await count();
-  await picture(join(OUT, `${NAME}-${t}s.png`));
-  console.log(`  ${t} s: ${JSON.stringify(c)}`);
+      globalThis.__3dheat.useStore.getState().patchTimeline({ playing: false });
+      const q = (a, p) => [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))];
+      return { frames: gaps.length, p50: q(gaps, 0.5), p99: q(gaps, 0.99), max: q(gaps, 1), work50: work.length ? q(work, 0.5) : null, work99: work.length ? q(work, 0.99) : null };
+    }, seconds);
+    plays.push({ phase, ...play });
+    console.log(`  play: ${JSON.stringify(play)}`);
+  }
 }
-if (camFile && !kept) writeFileSync(camFile, JSON.stringify(Object.fromEntries(shots)));
-
-let play = null;
-const seconds = Number(opt('play', '0'));
-if (seconds > 0) {
-  await page.evaluate((t) => {
-    const st = globalThis.__3dheat.useStore.getState();
-    st.seek(t);
-    st.patchTimeline({ playing: true, speed: 1 });
-  }, at[0]);
-  play = await page.evaluate(async (seconds) => {
-    const e = globalThis.__3dheat_engine;
-    const raf = () => new Promise((r) => requestAnimationFrame(r));
-    for (const t1 = performance.now(); performance.now() - t1 < 4000; ) await raf();
-    const gaps = [];
-    const work = [];
-    let last = performance.now();
-    for (const t1 = last; performance.now() - t1 < seconds * 1000; ) {
-      await raf();
-      const now = performance.now();
-      gaps.push(now - last);
-      last = now;
-      if (e.live.frameMs !== undefined) work.push(e.live.frameMs);
-    }
-    globalThis.__3dheat.useStore.getState().patchTimeline({ playing: false });
-    const q = (a, p) => [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))];
-    return { frames: gaps.length, p50: q(gaps, 0.5), p99: q(gaps, 0.99), max: q(gaps, 1), work50: work.length ? q(work, 0.5) : null, work99: work.length ? q(work, 0.99) : null };
-  }, seconds);
-  console.log(`  play: ${JSON.stringify(play)}`);
-}
-if (opt('eval')) console.log(JSON.stringify(await page.evaluate(opt('eval'))));
-writeFileSync(join(OUT, `${NAME}.json`), JSON.stringify({ loaded, perSecond, play, errors }));
-for (const m of [...new Set(errors)].slice(0, 5)) console.log(`  error: ${m}`);
+if (opt('eval')) console.log(JSON.stringify(await page.evaluate(opt('eval')).catch((e) => String(e).slice(0, 300))));
+writeFileSync(join(OUT, `${NAME}.json`), JSON.stringify({ loaded, perSecond, plays, errors }));
+for (const m of [...new Set(errors)].slice(0, 12)) console.log(`  error: ${m}`);
 await browser?.close();
 await app?.close();
 server?.kill();
