@@ -415,7 +415,17 @@ try {
   });
   await wait(600);
   const to = p.locator('[data-testid="cut-to"]');
-  check('one hidden by the cut has a button', await to.waitFor({ state: 'visible', timeout: 4000 }).then(() => true, () => false), await to.innerText().catch(() => ''));
+  // When it comes, and whether it stays: seen every 100 ms for 6 s.
+  const seen = await p.evaluate(async () => {
+    const out = [];
+    for (let i = 0; i < 60; i++) {
+      const b = document.querySelector('[data-testid="cut-to"]');
+      out.push(b && !b.hidden && b.getClientRects().length ? 1 : 0);
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return out.join('');
+  });
+  check('one hidden by the cut has a button', seen.slice(0, 40).includes('1') && !seen.slice(seen.indexOf('1')).includes('0'), seen);
   const card = await p.locator('.unit-card').innerText().catch(() => '');
   check('and is not said to have left', card.length > 0 && !card.includes(JSON.parse(readFileSync(new URL(`../src/i18n/locales/${lang}/replay.json`, import.meta.url), 'utf8'))['replay.card.gone']), card.slice(0, 80).replace(/\s+/g, ' '));
   await shot('hidden-player');
