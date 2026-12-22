@@ -299,6 +299,31 @@ export function lookSkin(ref: SkinRef, i: number): SkinRef {
   return (made[i] ??= { key: `${ref.key}#${i}`, at: ref.at, tag: ref.tag, w: ref.w, h: ref.h, cells: look.cells, ...(look.surface ? { surface: true } : {}) });
 }
 
+/** How far past its image's edge a triangle's coordinates may reach and still be drawn from it, clamped (`atlasShift`). */
+export const UV_OVER = 0.1;
+
+/**
+ * The whole number of images a triangle's coordinates (`lo`..`hi` on one axis) are moved by to lie in its image: the
+ * one that leaves least of it outside, that part then clamped to the edge (`packSkinUv`). Null when more than `UV_OVER`
+ * would be outside (a tiled texture): drawn without it. A hair card's coordinates run a little past the edge (Snake's
+ * to -0.044); taken only when the triangle lay inside after a whole move, 13 % of his cards were drawn as plain white
+ * quads, the pale patches in his hair.
+ */
+export function atlasShift(lo: number, hi: number): number | null {
+  if (!Number.isFinite(lo) || !Number.isFinite(hi)) return null;
+  const a = Math.floor(lo + 1e-4);
+  let best: number | null = null;
+  let over = Infinity;
+  for (const d of [a, a + 1]) {
+    const o = Math.max(0, d - lo) + Math.max(0, hi - d - 1);
+    if (o < over) {
+      over = o;
+      best = d;
+    }
+  }
+  return over <= UV_OVER ? best : null;
+}
+
 /** The steps a packed coordinate has an axis (12 bits). */
 export const SKIN_UV_STEPS = 4095;
 

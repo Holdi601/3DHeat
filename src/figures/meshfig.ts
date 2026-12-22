@@ -20,7 +20,7 @@ import { lodCounts, lodWords } from './figurepackBin';
 import { Mesh, type Corner } from './mesh';
 import { halfValue, type ModelImage, type ModelMaterial, type ModelVariant } from './modelSkin';
 import { NO_MATERIAL } from './modelpack';
-import { packSkinUv, skinLayout, type SkinLayout } from './skinLayout';
+import { atlasShift, packSkinUv, skinLayout, type SkinLayout } from './skinLayout';
 import { TINT_CUT, TINT_WASH } from './tint';
 import { ring } from './parts';
 import { FAR_TRIS_PER_PX2, lodFromPx } from './detail';
@@ -226,12 +226,12 @@ function emitLook(k: Kit, m: MeshFigureData, p: Float32Array, idx: Uint16Array, 
         at = t;
         const us = [0, 1, 2].map((q) => sk.uv[look.idx[t * 3 + q] * 2]);
         const vs = [0, 1, 2].map((q) => sk.uv[look.idx[t * 3 + q] * 2 + 1]);
-        fits = us.every(Number.isFinite) && vs.every(Number.isFinite);
-        if (fits) {
-          du = Math.floor(Math.min(...us) + 1e-4);
-          dv = Math.floor(Math.min(...vs) + 1e-4);
-          fits = Math.max(...us) - du <= 1.001 && Math.max(...vs) - dv <= 1.001;
-        }
+        // Moved by whole images into its image, a little past the edge clamped (`atlasShift`).
+        const su = atlasShift(Math.min(...us), Math.max(...us));
+        const sv = atlasShift(Math.min(...vs), Math.max(...vs));
+        fits = su !== null && sv !== null;
+        du = su ?? 0;
+        dv = sv ?? 0;
       }
       if (fits) uv = packSkinUv(layout.cells[cell], sk.uv[v * 2] - du, sk.uv[v * 2 + 1] - dv, layout.w, layout.h);
     }
