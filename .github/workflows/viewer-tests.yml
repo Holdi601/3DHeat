@@ -1,0 +1,28 @@
+# The viewer's whole test suite (vitest: src/ and tools/) and its type check, on every push to main.
+# native.yml runs only the two test files the native app shares; without this a broken viewer test stayed red
+# on the developers' machines only.
+name: viewer-tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Types
+        run: npx tsc --noEmit -p .
+      - name: Tests
+        run: npx vitest run
