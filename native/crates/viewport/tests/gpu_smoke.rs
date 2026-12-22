@@ -1254,8 +1254,21 @@ fn draws_plants() {
     r.draw(&[scene()], &view, (SIDE, SIDE), false);
     let before = read_back(&r, &out);
     let mut pl = Vec::new();
-    words(&mut pl, &[LEVEL_PLANTS, 2, 1, 36, 18, 6, 24]);
-    words(&mut pl, &[0, 3, 3, 3]);
+    // Head (`PLANTS_HEAD`): pairs, kinds, vertex, colour, index, tree, UV, tile and tile-rectangle words, the first kind
+    // drawn as a structure (1: none of the one kind). Then the spans (`PLANT_SPAN`: first, solid, glass indices).
+    let plants_message = |first_structure: u32, glass: u32| {
+        let mut pl = Vec::new();
+        words(&mut pl, &[LEVEL_PLANTS, 2, 1, 36, 18, 6, 24, 0, 0, 0, first_structure]);
+        words(&mut pl, &[0, 3, 0, 3, 3 - glass, glass]);
+        words(&mut pl, &[0]);
+        floats(&mut pl, &[-0.4, 0.0, -0.15, 0.0, 1.0, 0.0, 0.4, 0.0, -0.15, 0.0, 1.0, 0.0, 0.0, 0.5, 0.15, 0.0, 1.0, 0.0]);
+        floats(&mut pl, &[-0.1, 0.0, -0.05, 0.0, 1.0, 0.0, 0.1, 0.0, -0.05, 0.0, 1.0, 0.0, 0.0, 0.1, 0.05, 0.0, 1.0, 0.0]);
+        floats(&mut pl, &[0.9, 0.1, 0.1].repeat(6));
+        words(&mut pl, &[0, 1, 2, 3, 4, 5]);
+        pl
+    };
+    words(&mut pl, &[LEVEL_PLANTS, 2, 1, 36, 18, 6, 24, 0, 0, 0, 1]);
+    words(&mut pl, &[0, 3, 0, 3, 3, 0]);
     words(&mut pl, &[0]);
     // Leaning shapes, so the test's top-down camera sees them as triangles, not lines.
     floats(&mut pl, &[-0.4, 0.0, -0.15, 0.0, 1.0, 0.0, 0.4, 0.0, -0.15, 0.0, 1.0, 0.0, 0.0, 0.5, 0.15, 0.0, 1.0, 0.0]);
@@ -1272,7 +1285,7 @@ fn draws_plants() {
     assert!(r.plants.ready(), "every tree written");
     assert!(r.level_bytes() > 0);
     let mut with_plants = scene();
-    with_plants.plants = Some(heat3d_viewport::plants::PlantsFrame { colour: true, draws: vec![[0, 0, 0, 1], [0, 1, 1, 1], [5, 0, 0, 1], [0, 9, 0, 1], [0, 0, 1, 7]] });
+    with_plants.plants = Some(heat3d_viewport::plants::PlantsFrame { colour: true, texture: false, split: 5, draws: vec![[0, 0, 0, 1], [0, 1, 1, 1], [5, 0, 0, 1], [0, 9, 0, 1], [0, 0, 1, 7]] });
     r.draw(&[with_plants.clone()], &view, (SIDE, SIDE), false);
     let after = read_back(&r, &out);
     // The shaders that cut (`occlusion::plain`): with a cut that takes nothing the same picture as the
@@ -1290,7 +1303,25 @@ fn draws_plants() {
     assert!(mean_diff(&whole, &after) < 0.01, "the shaders that cut draw what the plain ones do: {}", mean_diff(&whole, &after));
     assert!(mean_diff(&below, &before) < 0.1 * mean_diff(&after, &before), "the cut takes the plants: {}", mean_diff(&below, &before));
     // Gone with the level.
-    r.level_message(&[LEVEL_PLANTS, 0, 0, 0, 0, 0, 0].iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<u8>>()).expect("no plants");
+    // The same kind drawn as a structure (`drawAs: "structure"`), its far shape all glass: through the structures'
+    // passes (shells, glass, seal, structure depth, peeled layers), with rows to occlude.
+    let scope = r.device.push_error_scope(wgpu::ErrorFilter::Validation);
+    r.level_message(&plants_message(0, 3)).expect("structure plants");
+    r.level_message(&tr).expect("plant trees");
+    assert!(r.plants.ready());
+    let mut structures = packet();
+    structures.color_lut = Some(vec![0; (LUT_WIDTH * LUT_HEIGHT * 4) as usize]);
+    structures.plants = Some(heat3d_viewport::plants::PlantsFrame { colour: true, texture: false, split: 0, draws: vec![[0, 0, 0, 1], [0, 1, 1, 1]] });
+    let mut no_structures = structures.clone();
+    no_structures.plants = None;
+    r.draw(&[no_structures], &view, (SIDE, SIDE), false);
+    let bare = read_back(&r, &out);
+    r.draw(&[structures], &view, (SIDE, SIDE), false);
+    let built = read_back(&r, &out);
+    let error = pollster::block_on(scope.pop());
+    assert!(error.is_none(), "validation error drawing placed structures: {error:?}");
+    assert!(mean_diff(&bare, &built) > 0.05, "the placed structures drawn: {}", mean_diff(&bare, &built));
+    r.level_message(&[LEVEL_PLANTS, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<u8>>()).expect("no plants");
     assert!(!r.plants.ready());
     r.draw(&[with_plants], &view, (SIDE, SIDE), false);
     assert!(mean_diff(&before, &read_back(&r, &out)) < 0.01, "no plants drawn once gone");
