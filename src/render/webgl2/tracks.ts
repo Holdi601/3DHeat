@@ -18,7 +18,7 @@ import { PERSON_STRIDE, placedPeople } from '../peopleThrough';
 import type { GlPeople } from './people';
 import { EVENT_F32, EVENT_GLSL_FS, EVENT_GLSL_VS, EVENT_VERTS, eventRange } from '../gpuTracks/events';
 import { SCOPE_ALL, SCOPE_NONE } from '../../match/together';
-import { sameKeys, type GpuTrackStore } from '../gpuTracks/store';
+import { sameKeys, sameRows, type GpuTrackStore } from '../gpuTracks/store';
 import type { GpuTracksParams, SymbolParams } from '../types';
 import type { GlSymbols } from './symbols';
 import { dartMesh } from '../symbols/darts';
@@ -239,8 +239,8 @@ export class GlTracks {
   draw(p: GpuTracksParams, viewProj: Float32Array, camera: ArrayLike<number>, figures: GlFigures, rel: { viewProj: Float32Array; camera: ArrayLike<number>; origin: ArrayLike<number> }, people: GlPeople | null = null): void {
     const gl = this.gl;
     const s = p.store;
-    if (this.up && this.up.store !== s && sameKeys(this.up.store, s)) {
-      // Recoloured: only the tracks' table again (the markers' colours with it), not the keys.
+    if (this.up && this.up.store !== s && (sameKeys(this.up.store, s) || sameRows(this.up.store, s))) {
+      // Recoloured, or models came late: only the tracks' table again (the markers' colours with it), not the keys.
       gl.deleteTexture(this.up.tracks);
       this.up.tracks = this.texture(s.trackData, 4, this.up.width);
       if (this.up.marks && s.markers) this.up.marks = this.markBuffer(s, this.up.marks);

@@ -56,6 +56,13 @@ const SLICE: u32 = 1;
 const FREE: u32 = 2;
 /// A begin message for a store drawn from the core's keys (`core_keys`, same id).
 const BEGIN_CORE: u32 = 3;
+/// A store that is a whole one with another table and mesh list (models that came late, `fillSteps`): its
+/// keys, attitudes, guns and events are the other's buffers, shared; only the arrays the message counts
+/// bytes for come (the table, the marks' colours). Re-sending the keys was 357 MB a fill at 43 War Thunder
+/// battles, every 2 s while models came (2026-12-22).
+const RETABLE: u32 = 4;
+/// The arrays a re-tabled store has of its own (copied from the other's, then written over).
+const OWN_ON_RETABLE: [usize; 2] = [0, 5];
 /// Keys the first key buffer holds (`KEYS_PER_BUFFER` in `store.ts`); the rest go in the second.
 const KEYS_PER_BUFFER: u64 = (1 << 28) - (1 << 16);
 
@@ -126,6 +133,8 @@ struct Store {
     /// The `ARRAYS`; the bytes each will hold and has.
     bufs: Vec<wgpu::Buffer>,
     want: [u64; ARRAYS],
+    /// The bytes of each array still to come before it is whole (`want` on a begin; a re-table's own).
+    need: [u64; ARRAYS],
     got: [u64; ARRAYS],
     counts: wgpu::Buffer,
     args: wgpu::Buffer,
@@ -149,8 +158,33 @@ struct Store {
 
 impl Store {
     fn whole(&self) -> bool {
-        self.want == self.got
+        whole(&self.need, &self.got)
     }
+}
+
+/// Whether every array has what it waits for.
+fn whole(need: &[u64; ARRAYS], got: &[u64; ARRAYS]) -> bool {
+    need.iter().zip(got).all(|(n, g)| g >= n)
+}
+
+/// The words of a begin or re-table message: where its meshes start (after `from` in a re-table).
+fn head_words(kind: u32) -> usize {
+    5 + ARRAYS + usize::from(kind == RETABLE)
+}
+
+/// What a re-tabled store waits for: of the arrays it owns, the bytes the message says come; the others
+/// are the store's it shares them with, whole already. Its buffers are as large as the other's.
+fn retable_need(sizes: &[u64; ARRAYS], old_want: &[u64; ARRAYS]) -> anyhow::Result<[u64; ARRAYS]> {
+    let mut need = [0u64; ARRAYS];
+    for i in 0..ARRAYS {
+        if OWN_ON_RETABLE.contains(&i) {
+            anyhow::ensure!(sizes[i] <= old_want[i], "re-table of array {i}: {} bytes over {}", sizes[i], old_want[i]);
+            need[i] = sizes[i];
+        } else {
+            anyhow::ensure!(sizes[i] == 0, "re-table sends array {i}, which it shares");
+        }
+    }
+    Ok(need)
 }
 
 pub struct Tracks {
@@ -350,8 +384,8 @@ impl Tracks {
         anyhow::ensure!(b.len() >= 8 && b.len() % 4 == 0, "tracks message of {} bytes", b.len());
         crate::trace(|| format!("tracks message kind {} id {} ({} bytes)", words(b, 0), words(b, 1), b.len()));
         match words(b, 0) {
-            kind @ (BEGIN | BEGIN_CORE) => {
-                let head = 5 + ARRAYS;
+            kind @ (BEGIN | BEGIN_CORE | RETABLE) => {
+                let head = head_words(kind);
                 anyhow::ensure!(b.len() >= head * 4, "tracks begin");
                 let (id, tracks, m, vis_words) = (words(b, 1), words(b, 2), words(b, 3) as usize, words(b, 4) as u64);
                 let want: [u64; ARRAYS] = std::array::from_fn(|i| words(b, 5 + i) as u64);
@@ -363,6 +397,20 @@ impl Tracks {
                 let run_first: Vec<u32> = (0..m).map(|i| runs[i * 2]).collect();
                 let run_room: Vec<u32> = (0..m).map(|i| runs[i * 2 + 1]).collect();
                 let total = runs[m * 2] as u64 + runs[m * 2 + 1] as u64;
+                if kind == RETABLE {
+                    let from = words(b, 5 + ARRAYS);
+                    // The store it shares its keys with: the current one whole, or the held one.
+                    let old = self.store.as_ref().filter(|s| s.id == from && s.whole()).or(self.held.as_ref().filter(|s| s.id == from));
+                    let Some(old) = old else { anyhow::bail!("re-table of tracks store {from}, which is not here") };
+                    anyhow::ensure!(old.tracks == tracks, "re-table of {} tracks over {}", tracks, old.tracks);
+                    let need = retable_need(&want, &old.want)?;
+                    let next = self.make(device, queue, id, tracks, meshes, run_first, run_room, runs, args, old.want, vis_words, total, None, Some((old, need)));
+                    if let Some(s) = self.store.take().filter(|s| s.whole() && s.id != id && hold_fits(s.bytes, room)) {
+                        self.held = Some(s);
+                    }
+                    self.store = Some(next);
+                    return Ok(());
+                }
                 let core = match kind {
                     // Taken: once on the GPU the CPU copy goes (a gigabyte at 100M rows).
                     BEGIN_CORE => Some(self.core.take().filter(|c| c.0 == id).map(|c| c.1).ok_or_else(|| anyhow::anyhow!("no core keys for tracks store {id}"))?),
@@ -375,7 +423,7 @@ impl Tracks {
                 if let Some(s) = self.store.take().filter(|s| s.whole() && s.id != id && hold_fits(s.bytes, room)) {
                     self.held = Some(s);
                 }
-                self.store = Some(self.make(device, queue, id, tracks, meshes, run_first, run_room, runs, args, want, vis_words, total, core.as_deref()));
+                self.store = Some(self.make(device, queue, id, tracks, meshes, run_first, run_room, runs, args, want, vis_words, total, core.as_deref(), None));
             }
             SLICE => {
                 anyhow::ensure!(b.len() >= 16, "tracks slice");
@@ -417,6 +465,7 @@ impl Tracks {
         vis_words: u64,
         total: u64,
         core: Option<&TrackKeys>,
+        reuse: Option<(&Store, [u64; ARRAYS])>,
     ) -> Store {
         let s = wgpu::BufferUsages::STORAGE;
         let dst = wgpu::BufferUsages::COPY_DST;
@@ -426,9 +475,27 @@ impl Tracks {
         let labels = ["tracks", "track keys", "track keys (2)", "track attitudes", "track marks", "track mark colours", "track guns", "track events"];
         let mut want = want;
         let mut got = [0u64; ARRAYS];
-        let bufs: Vec<wgpu::Buffer> = match core {
-            None => labels.iter().zip(want).enumerate().map(|(i, (l, n))| buf(l, n, if i == EVENTS { wgpu::BufferUsages::VERTEX } else { s } | dst)).collect(),
-            Some(k) => {
+        // The table and the marks' colours can be copied into a re-tabled store (`RETABLE`).
+        let usage = |i: usize| if i == EVENTS { wgpu::BufferUsages::VERTEX } else { s } | dst | if OWN_ON_RETABLE.contains(&i) { wgpu::BufferUsages::COPY_SRC } else { wgpu::BufferUsages::empty() };
+        let bufs: Vec<wgpu::Buffer> = match (core, reuse) {
+            (_, Some((old, _))) => {
+                // The other's buffers, shared; of the table and the colours a copy, written over by the slices.
+                let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("tracks re-table") });
+                let v = (0..ARRAYS)
+                    .map(|i| {
+                        if !OWN_ON_RETABLE.contains(&i) {
+                            return old.bufs[i].clone();
+                        }
+                        let b = buf(labels[i], old.bufs[i].size(), usage(i));
+                        enc.copy_buffer_to_buffer(&old.bufs[i], 0, &b, 0, old.bufs[i].size());
+                        b
+                    })
+                    .collect();
+                queue.submit([enc.finish()]);
+                v
+            }
+            (None, None) => labels.iter().zip(want).enumerate().map(|(i, (l, n))| buf(l, n, usage(i))).collect(),
+            (Some(k), None) => {
                 // The page sends the table only; the core's chunk spans after it, its keys and
                 // attitudes whole, written now into buffers mapped at creation.
                 let keys = k.keys as u64;
@@ -445,7 +512,7 @@ impl Tracks {
                         // In a scope of its own: a refused buffer has no mapping to fill (a full card,
                         // `crate::buffer_init`); it is said as memory and stays empty, the device stays.
                         let scope = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
-                        let b = device.create_buffer(&wgpu::BufferDescriptor { label: Some(l), size: n.max(16).next_multiple_of(4), usage: s | dst, mapped_at_creation: true });
+                        let b = device.create_buffer(&wgpu::BufferDescriptor { label: Some(l), size: n.max(16).next_multiple_of(4), usage: usage(i), mapped_at_creation: true });
                         if let Some(e) = pollster::block_on(scope.pop()) {
                             crate::report_memory("viewport: the graphics card's memory is full", &format!("{l} ({n} bytes): {e}"));
                         } else {
@@ -461,7 +528,7 @@ impl Tracks {
                         }
                         v.push(b);
                     } else {
-                        v.push(buf(l, want[i], if i == EVENTS { wgpu::BufferUsages::VERTEX } else { s } | dst));
+                        v.push(buf(l, want[i], usage(i)));
                     }
                 }
                 v
@@ -498,8 +565,11 @@ impl Tracks {
         let mark_count = (want[4] / 16) as u32;
         let (place_group, marks) = self.trail_groups(device, &bufs, &runs_buf, &counts, &instances, &vis, mark_count, &trail);
         let gun_group = (want[GUNS] > 0).then(|| device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("track guns"), layout: &self.gun_layout, entries: &[e(0, &self.uniform), e(1, &bufs[GUNS])] }));
-        let bytes = bufs.iter().map(|b| b.size()).sum::<u64>() + runs_buf.size() + counts.size() + 2 * args_bytes + instances.size() + vis.size() + trail.size();
-        Store { id, tracks, meshes, run_first, run_room, gun_group, glyph_first: runs[m * 2], bufs, want, got, counts, args: args_buf, args_init, args_bytes, instances, vis, trail, trail_room, runs: runs_buf, trail_args, people, people_args, place_group, finish_group, marks, bytes }
+        // A re-tabled store counts only the buffers it owns: the rest are the other's.
+        let owned = |i: usize| reuse.is_none() || OWN_ON_RETABLE.contains(&i);
+        let bytes = bufs.iter().enumerate().filter(|(i, _)| owned(*i)).map(|(_, b)| b.size()).sum::<u64>() + runs_buf.size() + counts.size() + 2 * args_bytes + instances.size() + vis.size() + trail.size();
+        let need = reuse.map_or(want, |(_, n)| n);
+        Store { id, tracks, meshes, run_first, run_room, gun_group, glyph_first: runs[m * 2], bufs, want, need, got, counts, args: args_buf, args_init, args_bytes, instances, vis, trail, trail_room, runs: runs_buf, trail_args, people, people_args, place_group, finish_group, marks, bytes }
     }
 
     /// What writes into the trail buffer `trail`: the place pass's bindings and the marks'.
@@ -750,7 +820,7 @@ impl Tracks {
 
 #[cfg(test)]
 mod tests {
-    use super::{hold_fits, pick, Pick, TrailRoom, HOLD_MAX_BYTES};
+    use super::{head_words, hold_fits, pick, retable_need, whole, Pick, TrailRoom, ARRAYS, BEGIN, HOLD_MAX_BYTES, RETABLE};
 
     /// The last load's units are held while the next comes by the card's room, not up to 2 GiB: a 3 GB store on a card
     /// with room is held (drawn on), one with no room beside the next load's rows is not; without a budget 2 GiB.
@@ -805,5 +875,27 @@ mod tests {
         assert_eq!(pick(None, Some(1), 1), Pick { keep_held: true, from_held: true });
         // No held store: the current one as before.
         assert_eq!(pick(Some((3, true)), None, 3), Pick { keep_held: false, from_held: false });
+    }
+
+    #[test]
+    fn models_that_came_late_send_the_table_again_not_the_keys() {
+        // A whole store's arrays: tracks, keys, keys (2), attitudes, marks, colours, guns, events.
+        let old = [64_000u64, 300_000_000, 0, 57_000_000, 1_600, 400, 9_000, 2_000_000];
+        // The re-table names the table and the colours; everything else is the old store's.
+        let sizes = [64_000u64, 0, 0, 0, 0, 400, 0, 0];
+        let need = retable_need(&sizes, &old).unwrap();
+        assert_eq!(need, sizes);
+        // Whole once the table and the colours are there: the keys never came again.
+        let mut got = [0u64; ARRAYS];
+        assert!(!whole(&need, &got));
+        got[0] = 64_000;
+        assert!(!whole(&need, &got));
+        got[5] = 400;
+        assert!(whole(&need, &got));
+        // It may not send what it shares, nor more than the buffer holds.
+        assert!(retable_need(&[64_000, 4, 0, 0, 0, 0, 0, 0], &old).is_err());
+        assert!(retable_need(&[64_004, 0, 0, 0, 0, 0, 0, 0], &old).is_err());
+        // Its meshes start a word later: after the store it shares with.
+        assert_eq!(head_words(RETABLE), head_words(BEGIN) + 1);
     }
 }

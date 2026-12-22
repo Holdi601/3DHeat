@@ -19,6 +19,11 @@ export interface ModelAsk {
   kind: string;
 }
 
+/** The pack data a worker keeps (`setPackDataRoom`): the workers' room shared among them (`render/gpuTracks/store.ts`). */
+export interface ModelRoom {
+  room: number;
+}
+
 export interface ModelAnswer {
   kind: string;
   /** null: the catalogue has no figure for the kind. */
@@ -26,6 +31,8 @@ export interface ModelAnswer {
   /** The kind is a game model that could not be had (after `RETRY_S`): `models` are its stand-in figure's. */
   standIn?: boolean;
   error?: string;
+  /** Milliseconds in the worker: its pack data fetched (and the packs waited for), its meshes built (probes: `kindModelsState`). */
+  ms?: { fetch: number; build: number };
 }
 
 /** Seconds before each further try of a game model whose fetch failed on its way; the tracks wait for it meanwhile. */
@@ -39,7 +46,11 @@ setPackDataRoom(WORKER_DATA_ROOM);
 /** The shared packs being put in place: a kind asked for after them waits for it. */
 let installing: Promise<unknown> = Promise.resolve();
 
-self.onmessage = async (e: MessageEvent<ModelAsk | PackInstall>) => {
+self.onmessage = async (e: MessageEvent<ModelAsk | PackInstall | ModelRoom>) => {
+  if ('room' in e.data) {
+    setPackDataRoom(e.data.room);
+    return;
+  }
   if ('session' in e.data) {
     const s = e.data.session;
     installing = installing.then(() => installSessionPacks(s.models, s.catalogs, s.figures)).then(() => {
@@ -49,6 +60,8 @@ self.onmessage = async (e: MessageEvent<ModelAsk | PackInstall>) => {
     return;
   }
   const kind = e.data.kind;
+  const t0 = performance.now();
+  let fetched = t0;
   // The meshes handed over, not copied: a copy is made on the page's thread as the message is read.
   const post = (a: ModelAnswer) => {
     const m = a.models;
@@ -56,7 +69,8 @@ self.onmessage = async (e: MessageEvent<ModelAsk | PackInstall>) => {
     const models = m ? { ...m, full: own(m.full)!, coarse: own(m.coarse), far: own(m.far) } : null;
     const transfer = new Set<ArrayBuffer>();
     for (const x of models ? [models.full, models.coarse, models.far] : []) if (x) transfer.add(x.data.buffer as ArrayBuffer);
-    (self as unknown as Worker).postMessage({ ...a, models }, [...transfer]);
+    const ms = { fetch: fetched - t0, build: performance.now() - fetched };
+    (self as unknown as Worker).postMessage({ ...a, models, ms }, [...transfer]);
   };
   // A local figure pack (`figurepack.ts`), when there is one, is in place before the first build, and the kind's data
   // from it is here before the kind is built.
@@ -68,6 +82,7 @@ self.onmessage = async (e: MessageEvent<ModelAsk | PackInstall>) => {
     await new Promise((go) => setTimeout(go, s * 1000));
     await loadPackFigures([kind]);
   }
+  fetched = performance.now();
   const standIn = packFigurePending(kind);
   try {
     const entry = CATALOG[kind];

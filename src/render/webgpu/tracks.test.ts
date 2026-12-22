@@ -114,4 +114,30 @@ describe('WebGPU tracks', () => {
     expect(copied).toEqual([20, 36, 52]);
     expect(drawn).toEqual([0, 2, 4]);
   });
+
+  // Models that come after the tracks are put into the store that is there: the keys, most of a gigabyte in a large
+  // overlay, stay on the card; sent again, no unit was drawn until all of them were over.
+  it('keep the keys on the card when models come late, and place every unit in the same frame', async () => {
+    const { d, made, written } = device();
+    const t = await GpuTracks.create(d, 'rgba8unorm', 'depth32float');
+    const a = store();
+    for (let i = 0; i < 100 && (i === 0 || t.uploading); i++) t.compute(encoder().e, frame(a));
+    expect(t.uploading).toBe(false);
+    const keys = made.filter((b) => /^track (keys|attitudes)/.test(b.label));
+    expect(keys).toHaveLength(3);
+
+    written.length = 0;
+    const b: GpuTrackStore = { ...a, trackData: a.trackData.slice(), meshes: [...a.meshes, mesh(2)], meshTracks: Uint32Array.of(1, 1) };
+    const e = encoder();
+    t.compute(e.e, frame(b));
+    expect(e.passes()).toBe(1);
+    expect(written.filter((w) => /^track (keys|attitudes)/.test(w.label))).toHaveLength(0);
+    expect(written.some((w) => w.label === 'tracks')).toBe(true);
+    expect(keys.every((k) => !k.gone)).toBe(true);
+    expect(made.filter((x) => x.label === 'tracks').map((x) => x.gone)).toEqual([true, false]);
+
+    // Other rows: all anew, the old keys let go.
+    t.compute(encoder().e, frame(store()));
+    expect(keys.every((k) => k.gone)).toBe(true);
+  });
 });

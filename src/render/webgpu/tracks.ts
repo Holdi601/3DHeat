@@ -9,7 +9,7 @@
 import { VERTS_A_PERSON } from '../peopleThrough';
 import { GPU_DEPTH_TEST } from '../depth';
 import { INSTANCE_STRIDE } from '../../figures/instances';
-import { KEY_U32, KEYS_PER_BUFFER, sameKeys, type GpuTrackStore } from '../gpuTracks/store';
+import { KEY_U32, KEYS_PER_BUFFER, sameKeys, sameRows, type GpuTrackStore } from '../gpuTracks/store';
 import { FINISH_WGSL, MARKS_WGSL, PLACE_WGSL, TRAIL_WGSL } from '../gpuTracks/shader';
 import { visWords } from '../gpuTracks/visibility';
 import { EVENT_F32, EVENT_VERTS, EVENT_WGSL } from '../gpuTracks/events';
@@ -207,7 +207,8 @@ export class GpuTracks {
     }
   }
 
-  private upload(s: GpuTrackStore, triangleBudget: number): Uploaded {
+  /** `from`: the upload of a store of the same rows (`sameRows`: models that came late), whose keys, guns, events and marks are taken as they are. */
+  private upload(s: GpuTrackStore, triangleBudget: number, from: Uploaded | null = null): Uploaded {
     const dev = this.device;
     const buf = (label: string, data: ArrayBufferView, usage: number) => {
       const b = dev.createBuffer({ label, size: Math.max(16, Math.ceil(data.byteLength / 4) * 4), usage: usage | GPUBufferUsage.COPY_DST });
@@ -226,10 +227,10 @@ export class GpuTracks {
     }
     const tracks = buf('tracks', trackWords, S);
     // The keys in two buffers when there are more than one may hold.
-    const keysA = buf('track keys', s.keysA.subarray(0, Math.min(s.keys, KEYS_PER_BUFFER) * KEY_U32), S);
+    const keysA = from?.keysA ?? buf('track keys', s.keysA.subarray(0, Math.min(s.keys, KEYS_PER_BUFFER) * KEY_U32), S);
     // Only the keys there are: the array past them is room the load did not use.
-    const keysA1 = buf('track keys (2)', s.keys > KEYS_PER_BUFFER ? s.keysA.subarray(KEYS_PER_BUFFER * KEY_U32, s.keys * KEY_U32) : new Uint32Array(4), S);
-    const keysB = buf('track attitudes', s.keysB, S);
+    const keysA1 = from?.keysA1 ?? buf('track keys (2)', s.keys > KEYS_PER_BUFFER ? s.keysA.subarray(KEYS_PER_BUFFER * KEY_U32, s.keys * KEY_U32) : new Uint32Array(4), S);
+    const keysB = from?.keysB ?? buf('track attitudes', s.keysB, S);
     // A run per mesh, then the glyphs' run (`gpuLayout.ts`).
     const M = s.meshes.length;
     const { runFirst, runRoom, runsData, argsInit, glyphFirst, total } = trackRuns(s, triangleBudget);
@@ -244,7 +245,7 @@ export class GpuTracks {
     // The shown bits, and as many again for the greyed ones (`visibility.ts` withHidden).
     const vis = dev.createBuffer({ label: 'track visibility', size: Math.max(16, 2 * visWords(s) * 4), usage: S | GPUBufferUsage.COPY_DST });
     const mk = s.markers && s.markers.count ? s.markers : null;
-    const marks = mk ? buf('track marks', mk.data, S) : null;
+    const marks = mk ? (from?.marks ?? buf('track marks', mk.data, S)) : null;
     const markColour = mk ? buf('track mark colours', mk.colour, S) : null;
     const trailGroups = this.trailGroups({ tracks, keysA, keysA1, keysB, runs, counts, instances, vis, marks, markColour }, trail);
     const finishGroup = dev.createBindGroup({
@@ -257,8 +258,8 @@ export class GpuTracks {
         { binding: 4, resource: { buffer: trailArgs } },
       ],
     });
-    const guns = s.guns ? buf('track guns', s.guns, S) : null;
-    const events = s.events ? buf('track events', s.events.data, GPUBufferUsage.VERTEX) : null;
+    const guns = from ? from.guns : s.guns ? buf('track guns', s.guns, S) : null;
+    const events = from ? from.events : s.events ? buf('track events', s.events.data, GPUBufferUsage.VERTEX) : null;
     const bytes = (guns?.size ?? 0) + (events?.size ?? 0) + tracks.size + keysA.size + keysA1.size + keysB.size + runs.size + counts.size + args.size + instances.size + trail.size + vis.size + (marks?.size ?? 0) + (markColour?.size ?? 0);
     return { store: s, tracks, keysA, keysA1, keysB, runs, runFirst, runRoom, counts, args, argsInit, people: personMeshes(s), peopleArgs: null, instances, trail, trailRoom, trailArgs, vis, guns, gunGroup: null, events, visSent: undefined, marks, markColour, ...trailGroups, finishGroup, bytes };
   }
@@ -318,11 +319,16 @@ export class GpuTracks {
     }, () => (this.trailComing = false));
   }
 
-  private release(): void {
+  /** Lets the upload go, but for the buffers `next` took over from it. */
+  private release(next: Uploaded | null = null): void {
     const u = this.up;
     if (!u) return;
-    for (const b of [u.tracks, u.keysA, u.keysA1, u.keysB, u.runs, u.counts, u.args, u.peopleArgs, u.instances, u.trail, u.trailArgs, u.vis, u.marks, u.markColour, u.guns, u.events]) b?.destroy();
-    this.writes = [];
+    const taken = new Set<GPUBuffer | null>(next ? [next.keysA, next.keysA1, next.keysB, next.marks, next.guns, next.events] : []);
+    for (const b of [u.tracks, u.keysA, u.keysA1, u.keysB, u.runs, u.counts, u.args, u.peopleArgs, u.instances, u.trail, u.trailArgs, u.vis, u.marks, u.markColour, u.guns, u.events]) {
+      if (!b || taken.has(b)) continue;
+      b.destroy();
+      this.writes = this.writes.filter((w) => w.buffer !== b);
+    }
     this.up = null;
     this.bytes = 0;
   }
@@ -334,6 +340,13 @@ export class GpuTracks {
       this.device.queue.writeBuffer(this.up.tracks, 0, f.store.trackData.buffer, f.store.trackData.byteOffset, f.store.trackData.byteLength);
       if (this.up.markColour && f.store.markers) this.device.queue.writeBuffer(this.up.markColour, 0, f.store.markers.colour.buffer, f.store.markers.colour.byteOffset, f.store.markers.colour.byteLength);
       this.up.store = f.store;
+    }
+    if (this.up && this.up.store !== f.store && sameRows(this.up.store, f.store)) {
+      // Models came late: the table, the runs and the instances anew, over the keys that are there. Sent again, every unit was gone meanwhile.
+      const next = this.upload(f.store, f.triangleBudget, this.up);
+      this.release(next);
+      this.up = next;
+      this.bytes = next.bytes;
     }
     if (!this.up || this.up.store !== f.store) {
       this.release();

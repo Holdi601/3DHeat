@@ -3,11 +3,12 @@
  * whole in the viewport stays drawn while the next one goes over, so the units never go for those
  * frames (`tools/check-figure-flicker.mjs` caught 20 frames without figures in the app).
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Dataset } from '../../state/types';
 import { gpuTrackStore, type GpuTrackStore } from '../gpuTracks/store';
 import type { FrameParams, GpuTracksParams } from '../types';
 import type { PacketWriter } from './framePacket';
+import { useHandover, waitAfter } from '../../data/handover';
 import { NativeTracks } from './nativeTracks';
 
 const PERSONS = 6;
@@ -115,6 +116,261 @@ describe('native GPU tracks across a new dataset', () => {
     expect(idB).not.toBe(idA);
     await settle();
     expect(sent.filter(([k, id]) => k === 2 && id === idA)).toHaveLength(1);
+  });
+
+  it('keeps the store drawn while the same one with models that came late goes over', async () => {
+    const tracks = new NativeTracks(async () => {});
+    const a = gpuTrackStore(dataset(), { maxKeys: 1 << 20 })!;
+    const drawn = (s: GpuTrackStore) => {
+      const r = recorder();
+      tracks.write(r.w, params(s), () => true, false);
+      return r.sections.map((x) => x[0]);
+    };
+    drawn(a);
+    await settle();
+    const [idA] = drawn(a);
+    // No new dataset in between: the engine simply hands over the store with more meshes.
+    const b = { ...a, trackData: a.trackData.slice(), meshes: [...a.meshes, a.meshes[0]], meshTracks: Uint32Array.from([...a.meshTracks, 1]) };
+    expect(drawn(b)).toEqual([idA]);
+    await settle();
+    const [idB] = drawn(b);
+    expect(idB).toBeTruthy();
+    expect(idB).not.toBe(idA);
+  });
+
+  it('draws units in every frame while models come late, one store after another before the last is over', async () => {
+    // 43 War Thunder battles: models came every 2 s for minutes, each a new store while the one before was still going over.
+    const waiting: Array<() => void> = [];
+    const tracks = new NativeTracks(() => new Promise<void>((r) => waiting.push(r)));
+    const go = async () => {
+      while (waiting.length) waiting.shift()!();
+      await settle();
+    };
+    let s = gpuTrackStore(dataset(), { maxKeys: 1 << 20 })!;
+    const frame = (x: GpuTrackStore) => {
+      const r = recorder();
+      tracks.write(r.w, params(x), () => true, false);
+      return r.sections.length;
+    };
+    // The first store: not drawn until it is over (the load's wait, not flicker).
+    expect(frame(s)).toBe(0);
+    for (let i = 0; i < 20 && frame(s) === 0; i++) await go();
+    expect(frame(s)).toBe(1);
+    expect(tracks.frames.beforeFirst).toBeGreaterThan(0);
+    for (let fill = 0; fill < 6; fill++) {
+      s = { ...s, trackData: s.trackData.slice(), meshes: [...s.meshes, s.meshes[0]], meshTracks: Uint32Array.from([...s.meshTracks, 1]) };
+      // A few frames of it going over (the app taking its messages now and then), then the next fill comes.
+      for (let f = 0; f < 3; f++) {
+        expect(frame(s)).toBe(1);
+        if (f === 1) await go();
+      }
+    }
+    for (let i = 0; i < 20; i++) {
+      expect(frame(s)).toBe(1);
+      await go();
+    }
+    expect(tracks.frames.undrawn).toBe(0);
+    expect(tracks.frames.held).toBeGreaterThan(0);
+  });
+
+  it('draws a store on while its table goes again in place, recoloured', async () => {
+    // The table of the store drawn sent again (`sameKeys`): no unit was drawn until it was over (43 War Thunder battles).
+    const waiting: Array<() => void> = [];
+    const tracks = new NativeTracks(() => new Promise<void>((r) => waiting.push(r)));
+    const go = async () => {
+      while (waiting.length) waiting.shift()!();
+      await settle();
+    };
+    const s = gpuTrackStore(dataset(), { maxKeys: 1 << 20 })!;
+    const frame = (x: GpuTrackStore) => {
+      const r = recorder();
+      tracks.write(r.w, params(x), () => true, false);
+      return r.sections.length;
+    };
+    for (let i = 0; i < 20 && frame(s) === 0; i++) await go();
+    expect(frame(s)).toBe(1);
+    const recoloured = { ...s, trackData: s.trackData.slice() };
+    for (let f = 0; f < 6; f++) {
+      expect(frame(recoloured)).toBe(1);
+      if (f % 2) await go();
+    }
+    expect(tracks.frames.undrawn).toBe(0);
+    expect(tracks.undrawnWhy).toEqual({});
+  });
+
+  it('sends the table and mesh list again for models that came late, never the keys', async () => {
+    const sent: Uint32Array[] = [];
+    const tracks = new NativeTracks(async (m) => {
+      sent.push(new Uint32Array(m.slice(0, Math.min(m.byteLength, 128) & ~3).buffer));
+    });
+    const a = gpuTrackStore(dataset(), { maxKeys: 1 << 20 })!;
+    const frame = (s: GpuTrackStore) => {
+      const r = recorder();
+      tracks.write(r.w, params(s), () => true, false);
+      return r.sections.map((x) => x[0]);
+    };
+    frame(a);
+    await settle();
+    const [idA] = frame(a);
+    sent.length = 0;
+    const b = { ...a, trackData: a.trackData.slice(), meshes: [...a.meshes, a.meshes[0]], meshTracks: Uint32Array.from([...a.meshTracks, 1]) };
+    // The one drawn stays drawn while the new table goes over.
+    expect(frame(b)).toEqual([idA]);
+    await settle();
+    const [idB] = frame(b);
+    expect(idB).not.toBe(idA);
+    const kinds = sent.map((u) => u[0]);
+    const retable = sent.find((u) => u[0] === 4)!;
+    expect(retable).toBeTruthy();
+    expect(kinds).not.toContain(0);
+    // Its sizes: the table and the marks' colours only; and the store whose keys it keeps.
+    expect(retable[5]).toBe(a.trackData.byteLength);
+    expect([retable[6], retable[7], retable[8], retable[9], retable[11], retable[12]]).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(retable[13]).toBe(idA);
+    // Slices only of the table (and colours): no key went again.
+    const slices = sent.filter((u) => u[0] === 1);
+    expect(slices.length).toBeGreaterThan(0);
+    expect(slices.every((u) => u[2] === 0 || u[2] === 5)).toBe(true);
+    // The one before let go once the new is drawn.
+    await settle();
+    expect(sent.some((u) => u[0] === 2 && u[1] === idA)).toBe(true);
+    expect(tracks.retables).toBe(1);
+    expect(tracks.frames.undrawn).toBe(0);
+  });
+
+  it('begins a store again when the page had no memory to send it, and draws the one before until then', async () => {
+    const now = vi.spyOn(performance, 'now');
+    let clock = 1000;
+    now.mockImplementation(() => clock);
+    try {
+      const tracks = new NativeTracks(async () => {});
+      const a = gpuTrackStore(dataset(), { maxKeys: 1 << 20 })!;
+      const drawn = (s: GpuTrackStore) => {
+        const r = recorder();
+        tracks.write(r.w, params(s), () => true, false);
+        return r.sections.map((x) => x[0]);
+      };
+      drawn(a);
+      await settle();
+      const [idA] = drawn(a);
+      // The next store: its arrays cannot be put together, as in a page whose arrays are at their end.
+      let full = true;
+      // Other keys too (a store built whole again): its arrays go over whole.
+      const b = { ...a, keysB: a.keysB.slice(), trackData: a.trackData.slice(), meshes: [...a.meshes, a.meshes[0]], meshTracks: Uint32Array.from([...a.meshTracks, 1]) };
+      Object.defineProperty(b, 'guns', {
+        get: () => {
+          if (full) throw new RangeError('Array buffer allocation failed');
+          return a.guns;
+        },
+      });
+      for (let i = 0; i < 3; i++) {
+        expect(drawn(b)).toEqual([idA]);
+        await settle();
+        clock += 16;
+      }
+      full = false;
+      clock += waitAfter(1);
+      expect(drawn(b)).toEqual([idA]);
+      await settle();
+      const [idB] = drawn(b);
+      expect(idB).toBeTruthy();
+      expect(idB).not.toBe(idA);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  /** The viewport's side: each store's buffers, put together from their slices. */
+  function viewport() {
+    const stores = new Map<number, { want: number[]; bufs: Uint8Array[]; got: number[] }>();
+    const take = (b: Uint8Array) => {
+      const u = new Uint32Array(b.slice(0, b.byteLength & ~3).buffer);
+      if (u[0] === 0) {
+        const want = [...u.subarray(5, 13)];
+        stores.set(u[1], { want, bufs: want.map((n) => new Uint8Array(n)), got: want.map(() => 0) });
+      } else if (u[0] === 1) {
+        const s = stores.get(u[1])!;
+        s.bufs[u[2]].set(b.subarray(16), u[3]);
+        s.got[u[2]] += b.byteLength - 16;
+      } else if (u[0] === 2) stores.delete(u[1]);
+    };
+    return { stores, take };
+  }
+
+  it('sends what the app did not take again, before anything after it, and says so with numbers', async () => {
+    useHandover.setState({ waiting: {} });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const app = viewport();
+    let calls = 0;
+    const told: { count: number; bytes: number; tries: number }[] = [];
+    // The begin message and the first slice are refused three times each.
+    const tracks = new NativeTracks(
+      async (b) => {
+        told.push(...Object.values(useHandover.getState().waiting));
+        if (calls++ < 6 && calls % 4 !== 0) throw new Error('the app did not take it');
+        app.take(b);
+      },
+      null,
+      () => 0,
+      () => 0,
+    );
+    const a = gpuTrackStore(dataset(), { maxKeys: 1 << 20 })!;
+    const drawn = () => {
+      const r = recorder();
+      tracks.write(r.w, params(a), () => true, false);
+      return r.sections.length;
+    };
+    for (let i = 0; i < 50 && !drawn(); i++) await settle();
+    expect(drawn()).toBe(1);
+    const [s] = app.stores.values();
+    expect(s.got).toEqual(s.want);
+    expect(new Uint32Array(s.bufs[1].buffer)).toEqual(a.keysA.slice(0, s.want[1] / 4));
+    expect(told.length).toBeGreaterThan(0);
+    expect(told[0]).toMatchObject({ kind: 'units', count: a.tracks });
+    expect(told[0].bytes).toBeGreaterThan(0);
+    expect(useHandover.getState().waiting).toEqual({});
+    warn.mockRestore();
+  });
+
+  it('goes on in smaller slices where the page had no memory for one, nothing left out', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const Real = Uint8Array;
+    const app = viewport();
+    const tracks = new NativeTracks(async (b) => app.take(b), null, () => 0, () => 0);
+    const a = gpuTrackStore(dataset(), { maxKeys: 1 << 20 })!;
+    // A page at the end of its memory: nothing over 20 kB is to be had for a while, slices of any size after that.
+    let left = 2;
+    vi.stubGlobal(
+      'Uint8Array',
+      class extends Real {
+        constructor(...args: unknown[]) {
+          if (typeof args[0] === 'number' && args[0] > 1000 && left-- > 0) throw new RangeError('Array buffer allocation failed');
+          super(...(args as [number]));
+        }
+      },
+    );
+    try {
+      let n = 0;
+      const drawn = () => {
+        const r = recorder();
+        tracks.write(r.w, params(a), () => true, false);
+        n += r.sections.length;
+      };
+      for (let i = 0; i < 50 && !n; i++) {
+        drawn();
+        await settle();
+      }
+      expect(n).toBeGreaterThan(0);
+      expect(left).toBeLessThan(0);
+      expect(app.stores.size).toBe(1);
+      const [s] = app.stores.values();
+      expect(s.got).toEqual(s.want);
+      expect(new Uint32Array(s.bufs[1].buffer)).toEqual(a.keysA.slice(0, s.want[1] / 4));
+      expect(new Uint32Array(s.bufs[3].buffer)).toEqual(a.keysB.slice(0, s.want[3] / 4));
+    } finally {
+      vi.unstubAllGlobals();
+      warn.mockRestore();
+    }
   });
 
   it('lets the held store go when the GPU no longer places the units', async () => {
