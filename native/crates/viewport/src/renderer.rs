@@ -975,10 +975,6 @@ impl Renderer {
         };
         let vbuf =
             |stride: u64, attrs: &'static [wgpu::VertexAttribute]| wgpu::VertexBufferLayout { array_stride: stride, step_mode: wgpu::VertexStepMode::Vertex, attributes: attrs };
-        const POS_NORMAL: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3];
-        const COLOUR: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![2 => Float32x3];
-        const UV: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![3 => Float32x2];
-        const TILE: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![4 => Uint32];
         let alpha_blend = wgpu::BlendState {
             color: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::SrcAlpha, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add },
             alpha: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add },
@@ -1053,7 +1049,7 @@ impl Renderer {
                 "fsMesh",
                 SCENE_FORMAT,
                 Some(alpha_blend),
-                &[Some(vbuf(24, &POS_NORMAL)), Some(vbuf(12, &COLOUR)), Some(vbuf(8, &UV)), Some(vbuf(4, &TILE))],
+                &crate::occlusion::mesh_buffers(),
                 // Reverse-Z: nearer is larger, an equal depth passes (`GPU_DEPTH_TEST`).
                 Some(wgpu::DepthStencilState {
                     format: DEPTH_FORMAT,

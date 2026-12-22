@@ -1165,20 +1165,27 @@ pub fn plain(slice: bool, cull: bool, textured: bool) -> bool {
     !slice && !cull && !textured && std::env::var("HEAT3D_VIEWPORT_PLAIN").as_deref() != Ok("off")
 }
 
-fn mesh_pipe_with(device: &wgpu::Device, m: &wgpu::ShaderModule, label: &str, depth_write: bool, colour_write: bool, topology: wgpu::PrimitiveTopology, fs: &str) -> wgpu::RenderPipeline {
+/// The level mesh's five vertex buffers (`LevelBuffers::set`'s slots), for every pipeline with `vsMesh`:
+/// position + normal, colour, UV, tile and the painted ground's layer weights. One list, so a
+/// pipeline cannot miss one the shader reads (the renderer's own mesh pipeline once did).
+pub fn mesh_buffers() -> [Option<wgpu::VertexBufferLayout<'static>>; 5] {
     const POS_NORMAL: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3];
     const COLOUR: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![2 => Float32x3];
     const UV: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![3 => Float32x2];
     const TILE: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![4 => Uint32];
     const BLEND: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![5 => Unorm8x4];
     let vbuf = |stride: u64, attrs: &'static [wgpu::VertexAttribute]| Some(wgpu::VertexBufferLayout { array_stride: stride, step_mode: wgpu::VertexStepMode::Vertex, attributes: attrs });
+    [vbuf(24, &POS_NORMAL), vbuf(12, &COLOUR), vbuf(8, &UV), vbuf(4, &TILE), vbuf(4, &BLEND)]
+}
+
+fn mesh_pipe_with(device: &wgpu::Device, m: &wgpu::ShaderModule, label: &str, depth_write: bool, colour_write: bool, topology: wgpu::PrimitiveTopology, fs: &str) -> wgpu::RenderPipeline {
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(label),
         layout: None,
         vertex: wgpu::VertexState {
             module: m,
             entry_point: Some("vsMesh"),
-            buffers: &[vbuf(24, &POS_NORMAL), vbuf(12, &COLOUR), vbuf(8, &UV), vbuf(4, &TILE), vbuf(4, &BLEND)],
+            buffers: &mesh_buffers(),
             compilation_options: Default::default(),
         },
         fragment: Some(wgpu::FragmentState {
@@ -1335,6 +1342,20 @@ pub fn draw_set(pass: &mut wgpu::RenderPass<'_>, pipe: &wgpu::RenderPipeline, gr
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn mesh_buffers_feed_every_input_of_the_mesh_vertex_stage() {
+        // vsMesh's inputs, as written in mesh.wgsl: each @location must come from a buffer of `mesh_buffers`.
+        let src = super::W_MESH.replace("\r\n", "\n");
+        let at = src.find("fn vsMesh(").expect("vsMesh");
+        let head = &src[at..at + src[at..].find(") ->").expect("vsMesh's inputs")];
+        let wanted: Vec<u32> = head.split("@location(").skip(1).map(|s| s[..s.find(')').unwrap()].parse().unwrap()).collect();
+        let given: Vec<u32> = super::mesh_buffers().iter().flatten().flat_map(|b| b.attributes.iter().map(|a| a.shader_location)).collect();
+        assert!(!wanted.is_empty());
+        for l in &wanted {
+            assert!(given.contains(l), "vsMesh reads @location({l}), no mesh buffer gives it: {given:?}");
+        }
+    }
+
     use super::*;
 
     #[test]
