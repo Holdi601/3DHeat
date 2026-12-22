@@ -119,6 +119,22 @@ const IDLE_TIMEOUT_MS = 250;
 /** The level index's steps between idle checks: under a millisecond (200k, the default, ran 5-9 ms past the idle time). */
 const IDLE_SLICE_ROWS = 20_000;
 
+/** A surface indexed under a few places only (`Inspector.localSteps`). */
+export interface LocalSurface {
+  level: ModelLevel;
+  index: SurfaceIndex;
+}
+/** The places' grid over the level, columns a side; their share of it past which the whole level's index is waited for. */
+const LOCAL_GRID = 1024;
+/** Floats a place: min x, min z, max x, max z, the highest the ground is asked from there. */
+const LOCAL_STRIDE = 5;
+const LOCAL_MOST = 0.25;
+/** A triangle over more columns than this is looked up in a grid this many times coarser (the ground's big ones). */
+const LOCAL_SPAN = 64;
+const LOCAL_COARSE = 32;
+/** Triangles looked at between yields, a multiple of three. */
+const LOCAL_STEP = 3 * 20_000;
+
 /** The level's indexes: what is drawn, and the navigation mesh, which is not. */
 interface LevelIndex {
   main: SurfaceIndex;
@@ -415,6 +431,106 @@ export class Inspector {
       const tile = raycastTiles(this.tiles, down, main ? main.t : Infinity, null);
       if (tile) return { ...tile, structure: tile.cls === 'structure' };
       return main ? { ...main, structure: this.index!.main.sets[main.set].name === 'structure' } : null;
+    });
+  }
+
+  /**
+   * The level's surface under a few places only, indexed on its own: what a level's objectives are laid on while the
+   * whole level's index is still being built. That index is built in idle time and on a big indoor level takes a minute
+   * (4.5 million triangles, most of them in one building); the triangles under a map's bomb sites alone take a fraction
+   * of a second, in the frames' own budget. A ray straight down within the places meets the same surface in both.
+   * `rects`: min x, min z, max x, max z and the highest a ray starts from for each place, world units (`footprints`).
+   * A ray from higher there may miss what lies over that height. Null when there is nothing to index this way: no
+   * model level, a terrain (asked without an index), or places that cover much of the level.
+   */
+  *localSteps(rects: Float32Array): Generator<void, LocalSurface | null, void> {
+    const level = this.level;
+    if (level?.kind !== 'model' || level.terrain || rects.length < LOCAL_STRIDE) return null;
+    const b = level.bounds;
+    const n = LOCAL_GRID;
+    const sx = n / Math.max(1e-6, b.maxX - b.minX);
+    const sz = n / Math.max(1e-6, b.maxZ - b.minZ);
+    const col = (x: number) => Math.min(n - 1, Math.max(0, Math.floor((x - b.minX) * sx)));
+    const row = (z: number) => Math.min(n - 1, Math.max(0, Math.floor((z - b.minZ) * sz)));
+    // Each column: the highest the ground is asked from in it (a room's top), -Infinity where nothing is asked.
+    const top = new Float32Array(n * n).fill(-Infinity);
+    let marked = 0;
+    for (let i = 0; i + LOCAL_STRIDE - 1 < rects.length; i += LOCAL_STRIDE) {
+      for (let r = row(rects[i + 1]); r <= row(rects[i + 3]); r++)
+        for (let c = col(rects[i]); c <= col(rects[i + 2]); c++) {
+          if (top[r * n + c] === -Infinity) marked++;
+          top[r * n + c] = Math.max(top[r * n + c], rects[i + 4]);
+        }
+      yield;
+    }
+    if (marked > n * n * LOCAL_MOST) return null;
+    // The same at a 32nd of the columns, for the triangles over many of them.
+    const k = LOCAL_COARSE;
+    const cn = n / k;
+    const coarse = new Float32Array(cn * cn).fill(-Infinity);
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        const q = ((r / k) | 0) * cn + ((c / k) | 0);
+        if (top[r * n + c] > coarse[q]) coarse[q] = top[r * n + c];
+      }
+      if (r % 64 === 63) yield;
+    }
+    const v = level.vertices;
+    const sets: { name: 'ground' | 'structure' | 'water'; indices: Uint32Array }[] = [];
+    for (const [name, indices] of [['ground', level.indices], ['structure', level.structureIndices], ['water', level.waterIndices]] as const) {
+      const all = indices ?? new Uint32Array(0);
+      let grow = new Uint32Array(Math.min(all.length, 3 << 16));
+      let m = 0;
+      for (let t = 0; t + 2 < all.length; t += 3) {
+        const a = all[t] * 6;
+        const bb = all[t + 1] * 6;
+        const c = all[t + 2] * 6;
+        // Under the highest place the ground is asked from in one of its columns: nothing over a room's top is met.
+        const low = Math.min(v[a + 1], v[bb + 1], v[c + 1]);
+        const c0 = col(Math.min(v[a], v[bb], v[c]));
+        const c1 = col(Math.max(v[a], v[bb], v[c]));
+        const r0 = row(Math.min(v[a + 2], v[bb + 2], v[c + 2]));
+        const r1 = row(Math.max(v[a + 2], v[bb + 2], v[c + 2]));
+        let hit = false;
+        if ((c1 - c0 + 1) * (r1 - r0 + 1) > LOCAL_SPAN) {
+          // A triangle over many columns (the ground's big ones): asked of the coarse grid.
+          for (let r = (r0 / k) | 0; r <= ((r1 / k) | 0) && !hit; r++) for (let q = (c0 / k) | 0; q <= ((c1 / k) | 0); q++) if (coarse[r * cn + q] >= low) { hit = true; break; }
+        } else for (let r = r0; r <= r1 && !hit; r++) for (let q = c0; q <= c1; q++) if (top[r * n + q] >= low) { hit = true; break; }
+        if (hit) {
+          if (m + 3 > grow.length) {
+            const bigger = new Uint32Array(Math.min(all.length, grow.length * 2 + 3));
+            bigger.set(grow);
+            grow = bigger;
+          }
+          grow[m++] = all[t];
+          grow[m++] = all[t + 1];
+          grow[m++] = all[t + 2];
+        }
+        if (t % LOCAL_STEP === 0) yield;
+      }
+      sets.push({ name, indices: grow.slice(0, m) });
+    }
+    const steps = buildSurfaceIndex(v, sets, IDLE_SLICE_ROWS);
+    for (;;) {
+      const r = steps.next();
+      if (r.done) return { level, index: r.value };
+      yield;
+    }
+  }
+
+  /** What a ray straight down meets in a surface indexed by `localSteps`: the first surface, or with `under` the ground under what stands on it (`groundHit`). */
+  localHit(local: LocalSurface, ray: { origin: Vec3; dir: Vec3 }, under: boolean): Vec3 | null {
+    const vertices = local.level.vertices;
+    if (!under) {
+      const hit = raycastSurface(local.index, vertices, ray, Infinity, null);
+      const tile = raycastTiles(this.tiles, ray, hit ? hit.t : Infinity, null);
+      return (tile ?? hit)?.point ?? null;
+    }
+    return groundUnder(ray, (down) => {
+      const main = raycastSurface(local.index, vertices, down, Infinity, null);
+      const tile = raycastTiles(this.tiles, down, main ? main.t : Infinity, null);
+      if (tile) return { ...tile, structure: tile.cls === 'structure' };
+      return main ? { ...main, structure: local.index.sets[main.set].name === 'structure' } : null;
     });
   }
 

@@ -70,7 +70,7 @@ import { drawFits, geometryBusy, LevelDamage } from './levelDamage';
 import { wantObjectives, wantTimeline } from '../state/objectivesLazy';
 import { objectivesOfOneMode, toWorld, type Objective } from '../match/objectives';
 import { replayTeamIndex, sessionOfMatch, teamPointsOf, teamsBySpawns } from '../data/teamSpawns';
-import { ObjectiveLayerDraw, objectiveSources, stateKey, type ObjectiveSource } from './objectives';
+import { ObjectiveLayerDraw, objectiveSources, stateKey, type GroundAt, type ObjectiveSource } from './objectives';
 import { withPlaceLines } from '../mass/placeLines';
 import { withManeuverLines } from '../insights/maneuver/lines';
 import { withInsightLines } from '../insights/highlight';
@@ -3970,12 +3970,28 @@ export class Engine {
           if (!this.inspector.surfaceState.ready) this.inspector.surfaceHit(ray);
           return this.inspector.surfaceState.ready;
         },
+        // Meanwhile the surface under the objectives alone: a bomb site within a second of the level, not a minute.
+        near: level?.kind === 'model' ? (rects) => this.nearGround(rects, top) : undefined,
         groundKey: level,
         xray: s.mode === 'team' ? this.throughWalls() : 1,
       },
       base,
       baseCount,
     );
+  }
+
+  /** The ground and the bare ground under some places only (`Inspector.localSteps`), as the objectives ask them. */
+  private *nearGround(rects: Float32Array, top: number): Generator<void, { ground: GroundAt; bare: GroundAt } | null, void> {
+    const local = yield* this.inspector.localSteps(rects);
+    if (!local) return null;
+    const ray = { origin: { x: 0, y: top, z: 0 }, dir: { x: 0, y: -1, z: 0 } };
+    const at = (x: number, z: number, from: number, under: boolean): number | null => {
+      ray.origin.x = x;
+      ray.origin.y = from;
+      ray.origin.z = z;
+      return this.inspector.localHit(local, ray, under)?.y ?? null;
+    };
+    return { ground: (x, z, from) => at(x, z, from ?? top, false), bare: (x, z) => at(x, z, top, true) };
   }
 
   /** A world point as the camera sees it, or back: the mirror is its own inverse. */

@@ -127,14 +127,9 @@ export type GroundAt = (x: number, z: number, from?: number) => number | null;
  * The ground from above for every other objective.
  */
 export function objectiveGround(o: Objective, axes: Dataset['axes'] | null, ground: GroundAt | null): GroundAt | null {
-  if (!ground || !(o.height > 0) || !(o.shape === 'outline' || o.shape === 'box') || o.layer === 'areas' || o.layer === 'bounds') return ground;
-  const corners = o.shape === 'outline' && o.points.length ? o.points : [o.position];
-  let floor = Infinity;
-  for (const q of corners) floor = Math.min(floor, toWorld(q, axes)[1]);
-  // The room's height in the world's units (the data's up axis, whichever it is, is the world's y).
-  const up: Vec3 = axes?.up === 'z' ? [0, 0, o.height] : [0, o.height, 0];
-  const rise = Math.abs(toWorld(up, axes)[1]);
-  if (!Number.isFinite(floor) || !(rise > 0)) return ground;
+  const room = ground ? roomOf(o, axes) : null;
+  if (!ground || !room) return ground;
+  const { floor, rise } = room;
   const top = floor + rise;
   const low = floor + rise * LOW;
   return (x, z) => {
@@ -145,6 +140,24 @@ export function objectiveGround(o: Objective, axes: Dataset['axes'] | null, grou
     if (under !== null && under >= floor - rise * LOW) return under;
     return y <= floor + rise / 2 ? y : floor;
   };
+}
+
+/** An objective's room (`objectiveGround`): its floor and height, world units; null when it has none. */
+function roomOf(o: Objective, axes: Dataset['axes'] | null): { floor: number; rise: number } | null {
+  if (!(o.height > 0) || !(o.shape === 'outline' || o.shape === 'box') || o.layer === 'areas' || o.layer === 'bounds') return null;
+  const corners = o.shape === 'outline' && o.points.length ? o.points : [o.position];
+  let floor = Infinity;
+  for (const q of corners) floor = Math.min(floor, toWorld(q, axes)[1]);
+  // The room's height in the world's units (the data's up axis, whichever it is, is the world's y).
+  const up: Vec3 = axes?.up === 'z' ? [0, 0, o.height] : [0, o.height, 0];
+  const rise = Math.abs(toWorld(up, axes)[1]);
+  return Number.isFinite(floor) && rise > 0 ? { floor, rise } : null;
+}
+
+/** The highest the ground is asked from over an objective: its room's top, or anywhere (Infinity). */
+function roomTop(o: Objective, axes: Dataset['axes'] | null): number {
+  const room = roomOf(o, axes);
+  return room ? room.floor + room.rise * 1.01 : Infinity;
 }
 
 /** The share of a room's height up to which a surface is its floor, not a thing standing on it. */
@@ -388,10 +401,54 @@ function appendTris(out: Float32Array, v: number, xyz: Float32Array, rgb: readon
   return v;
 }
 
+/**
+ * The surface under some places only (`footprints`: min x, min z, max x, max z, top each, world), made a step at a time;
+ * null when it would not be small.
+ */
+export type NearGround = (rects: Float32Array) => Generator<void, { ground: GroundAt; bare: GroundAt } | null, void>;
+
+/**
+ * Where the objectives lie, a world box each (min x, min z, max x, max z) and the highest the ground is asked from
+ * there (a room's top, `objectiveGround`; else none, Infinity): everything `place` asks the ground for is inside one -
+ * an outline's corners and the path between them, a ring, a marker, the points of a spawn and its label.
+ */
+export function footprints(sources: ObjectiveSource[], dataAxes: Dataset['axes'] | null): Float32Array {
+  const out: number[] = [];
+  for (const src of sources) {
+    const axes = src.world ? null : dataAxes;
+    const scale = axes?.scale || 1;
+    for (const o of src.objectives) {
+      const c = toWorld(o.position, axes);
+      // Round the middle: a ring's radius, a box's half diagonal, a marker's size (`place`).
+      const box = o.shape === 'box' && o.size ? Math.hypot(o.size[0], o.size[2]) / 2 : 0;
+      const marker = o.type === 'airfield' ? 90 : o.type === 'base' ? 60 : 25;
+      const e = (o.shape === 'points' || ((o.shape === 'outline' || o.shape === 'hatch') && o.points.length > 1) ? 0 : Math.max(o.radius, box, o.radius > 0 || box > 0 ? 0 : marker)) * scale + scale;
+      let [x0, z0, x1, z1] = [c[0] - e, c[2] - e, c[0] + e, c[2] + e];
+      // A spawn's points each with a ring of at most 25 m; an outline's corners.
+      const pad = (o.shape === 'points' ? 25 : 0) * scale + scale;
+      for (const q of o.points) {
+        const w = toWorld(q, axes);
+        x0 = Math.min(x0, w[0] - pad);
+        z0 = Math.min(z0, w[2] - pad);
+        x1 = Math.max(x1, w[0] + pad);
+        z1 = Math.max(z1, w[2] + pad);
+      }
+      out.push(x0, z0, x1, z1, roomTop(o, axes));
+    }
+  }
+  return Float32Array.from(out);
+}
+
 /** Lays one battle's objectives on the ground, yielding now and then. */
-function* place(sources: ObjectiveSource[], dataAxes: Dataset['axes'] | null, ground: GroundAt | null, ready: () => boolean, bare: GroundAt | null = ground): SliceJob<Placed[]> {
-  // The level's surface is indexed a slice a frame too: until it is, nothing is laid.
-  if (ground) while (!ready()) yield WAIT;
+function* place(sources: ObjectiveSource[], dataAxes: Dataset['axes'] | null, ground: GroundAt | null, ready: () => boolean, bare: GroundAt | null = ground, near?: NearGround): SliceJob<Placed[]> {
+  // The level's whole surface is indexed in idle time, a minute on a big indoor level: meanwhile the surface under
+  // the objectives alone, indexed in the frames' budget. Where that is no shortcut (they cover much of the level),
+  // nothing is laid until the whole is.
+  if (ground && !ready()) {
+    const local = near ? yield* near(footprints(sources, dataAxes)) : null;
+    if (local && !ready()) [ground, bare] = [local.ground, local.bare];
+    else while (!ready()) yield WAIT;
+  }
   const out: Placed[] = [];
   const seen = new Set<string>();
   for (const src of sources) {
@@ -618,6 +675,8 @@ export interface ObjectiveFrame {
   bare?: GroundAt | null;
   /** Whether the ground can be asked yet (the level's surface is indexed). */
   ready: () => boolean;
+  /** Until it is: the surface under the objectives alone (`NearGround`). */
+  near?: NearGround;
   /** Something that makes the ground ask again: the level, the axes. */
   groundKey: unknown;
   /** The share of their alpha the filled shapes' edges keep over everything (`top`): faint in the replay, whole over the heat. */
@@ -684,7 +743,7 @@ export class ObjectiveLayerDraw {
     if (key.length !== this.key.length || key.some((k, i) => k !== this.key[i])) {
       this.key = key;
       this.placed = null;
-      this.job = f.sources.length ? place(f.sources, f.axes, f.ground, f.ready, f.bare ?? f.ground) : null;
+      this.job = f.sources.length ? place(f.sources, f.axes, f.ground, f.ready, f.bare ?? f.ground, f.near) : null;
     }
     if (this.job) {
       const r = runSlice(this.job);
