@@ -312,7 +312,12 @@ try {
   for (const t of nums(opt('at', '30,120,240,360'))) {
     // Watched, not looked at still: from ten seconds before.
     await page.evaluate((t) => globalThis.__3dheat.useStore.getState().seek(t), t - 10);
-    const f = await frames(10);
+    // Where the frames after a jump go (`--seekprofile=1`: the last moment's ten seconds profiled).
+    const last = t === nums(opt('at', '30,120,240,360')).at(-1);
+    let f;
+    if (opt('seekprofile') && last) await profile(`after the jump to ${t - 10} s`, async () => (f = await frames(10)));
+    else f = await frames(10);
+    if (opt('seekprofile') && last) say(`long slice steps ${JSON.stringify(await page.evaluate(() => { const s = globalThis.__heat3dSlices; const out = s ? { longest: Math.round(s.longest), long: s.long.slice(-8) } : null; if (s) s.long.length = 0; return out; }))}`);
     await picture(`match-${t}s`);
     // And from close by, where the battles are: the units alive then, and the figures drawn of them.
     const far = await page.evaluate(() => { const c = globalThis.__3dheat_engine.camera; return { pos: c.position.toArray(), yaw: c.yawDegrees, pitch: (c.pitch * 180) / Math.PI }; });
