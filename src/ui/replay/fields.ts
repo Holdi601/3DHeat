@@ -8,7 +8,7 @@
  * written with "~".
  */
 
-import { domainOfWord, isVehicleField, VEHICLE_FIELDS, vehicleFieldText } from './kindFields';
+import { domainOfWord, isVehicleField, rowAtTime, VEHICLE_FIELDS, vehicleFieldText } from './kindFields';
 import { flightSeries, flightSeriesSoon, PARAM_BY_ID, paramKindIn, PARAMS, valueAt, type FlightSeries, type ParamKind } from '../../data/flight';
 import { num, t } from '../../i18n';
 import { rowsOf } from '../../state/lineage';
@@ -22,9 +22,10 @@ import { formatLatLon, toMgrs } from '../../world/mgrs';
 import { relativeValue, velocityOf } from './relative';
 import { declination } from '../../world/wmm';
 import { operatorLabel } from '../../figures/tactical';
+import { postureColumns, postureHeld, postureSign, type PostureColumns } from '../../figures/personMotion';
 
 /** Fields that are not flight parameters. */
-export const INFO_FIELDS = ['name', 'vehicle', 'team', 'kind', 'range', 'bearing', 'relBearing', 'aspect', 'closure', 'losRate', 'altDiff', 'bullseye', 'position', 'mgrs', 'magHeading'] as const;
+export const INFO_FIELDS = ['name', 'vehicle', 'stance', 'team', 'kind', 'range', 'bearing', 'relBearing', 'aspect', 'closure', 'losRate', 'altDiff', 'bullseye', 'position', 'mgrs', 'magHeading'] as const;
 
 /** Fields only a recording placed on the earth has. */
 const GEO_FIELDS = new Set(['position', 'mgrs', 'magHeading']);
@@ -206,6 +207,11 @@ export function fieldText(c: FieldContext, id: string, teamLabel: (team: number)
       const v = vehicleOf(c.unit, c.person);
       return v && v !== c.unit.name && !c.unit.name.startsWith(v) ? v : '';
     }
+    case 'stance': {
+      // As the figures hold themselves (figures/personMotion.ts); standing says nothing, so labels stay calm.
+      const sign = postureSign(posturesOf(c.d), rowAtTime(c.d, c.person, c.time));
+      return sign ? t(`docks.stance.${sign}`) : '';
+    }
     case 'team':
       return c.unit.team >= 0 ? teamLabel(c.unit.team) : '';
     case 'kind':
@@ -289,10 +295,21 @@ export function datasetFields(d: Dataset): string[] {
     (p) => p.derived || p.columns?.some((c) => names.has(c.toLowerCase())) || (p.sumColumns && d.attrs.some((a) => p.sumColumns!.test(a.name.trim()))),
   ).map((p) => p.id);
   const placed = !!geoFrame(d);
-  const info = INFO_FIELDS.filter((f) => (f !== 'bullseye' || bullseyes(d).size > 0) && (placed || !GEO_FIELDS.has(f)));
+  // Stance only where the recording says how its people hold themselves.
+  const stance = postureHeld(posturesOf(d)).held.some((w) => w === 'crouch' || w === 'prone' || w === 'air');
+  const info = INFO_FIELDS.filter((f) => (f !== 'bullseye' || bullseyes(d).size > 0) && (placed || !GEO_FIELDS.has(f)) && (f !== 'stance' || stance));
   // A tank's and a ship's own: where the data has units that drive or sail.
   const vehicle = drivesOrSails(d) ? [...VEHICLE_FIELDS] : [];
   return [...info, ...vehicle, ...params];
+}
+
+const postures = new WeakMap<Dataset, PostureColumns | null>();
+
+/** The posture columns, looked up once per dataset: a label asks every frame. */
+function posturesOf(d: Dataset): PostureColumns | null {
+  let c = postures.get(d);
+  if (c === undefined) postures.set(d, (c = postureColumns(d)));
+  return c;
 }
 
 const driving = new WeakMap<Dataset, boolean>();

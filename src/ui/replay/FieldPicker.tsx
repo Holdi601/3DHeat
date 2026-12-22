@@ -9,7 +9,7 @@ import { useSort } from '../sort/useSort';
 
 /** Groups the field chips are shown in. */
 const GROUPS: { id: string; fields: (f: string) => boolean }[] = [
-  { id: 'who', fields: (f) => ['name', 'vehicle', 'team', 'kind'].includes(f) },
+  { id: 'who', fields: (f) => ['name', 'vehicle', 'stance', 'team', 'kind'].includes(f) },
   { id: 'relative', fields: (f) => f === 'bullseye' || (RELATIVE_FIELDS as readonly string[]).includes(f) },
   { id: 'place', fields: (f) => ['position', 'mgrs', 'magHeading'].includes(f) },
   { id: 'flight', fields: (f) => ['alt', 'agl', 'tas', 'ias', 'cas', 'gs', 'mach', 'vs', 'heading', 'hdm', 'course', 'pitch', 'roll', 'aoa', 'aos'].includes(f) },

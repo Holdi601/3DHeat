@@ -335,10 +335,11 @@ function LabelValues({ dataset, fields }: { dataset: Dataset; fields: string[] }
 }
 
 /** The values most labels want, as ticks beside each other: those the data has. */
-const EVERYDAY: readonly string[] = ['name', 'vehicle', 'health', 'gs', 'tas'];
+const EVERYDAY: readonly string[] = ['name', 'stance', 'vehicle', 'health', 'gs', 'tas'];
 
 /** The everyday values the data has; one speed: over the ground where the data has it, else through the air. */
-export const everydayValues = (fields: readonly string[]): string[] => EVERYDAY.filter((f) => fields.includes(f) && !(f === 'tas' && fields.includes('gs')));
+// People: their stance in the place of a vehicle (DELTA4.md, 6).
+export const everydayValues = (fields: readonly string[]): string[] => EVERYDAY.filter((f) => fields.includes(f) && !(f === 'tas' && fields.includes('gs')) && !(f === 'vehicle' && fields.includes('stance')));
 
 function EverydayValues({ fields, chosen }: { fields: string[]; chosen: string[] }) {
   const offered = everydayValues(fields);
