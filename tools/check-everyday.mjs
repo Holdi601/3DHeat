@@ -152,9 +152,11 @@ async function run(width) {
   await whole('Two rounds');
   await shot('two-rounds');
   // Back with "Players", the first choice of the lens: the rounds are there again, the second one still laid over.
-  await p.locator('.dock-lens .seg').first().locator('button').first().click();
+  await p.locator('.dock-lens .seg:visible').first().locator('button').first().click();
   await wait(1200);
-  check('"Players" brings the rounds back', (await shown('round-now')) === 1 && (await p.locator('.round-tab.second').count()) === 1);
+  const back = [await p.evaluate(() => window.__3dheat.useStore.getState().mode), await shown('round-now'), await p.locator('.round-tab.second').count()];
+  await shot('rounds-back');
+  check('"Players" brings the rounds back', back[0] === 'team' && back[1] === 1 && back[2] === 1, back.join(' '));
   await p.click(id('round-second'));
   await wait(200);
   check('and taken away by its button', (await p.locator('.round-tab.second').count()) === 0);

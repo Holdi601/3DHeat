@@ -152,7 +152,10 @@ const bars = () => {
   // The bar over the view is one line: what needs more is on a page.
   const lens = document.querySelector('.dock-lens');
   const line = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dock-lens'));
-  if (lens && shown(lens) && lens.getBoundingClientRect().height > line + 1) out.push(`the bar over the view is ${Math.round(lens.getBoundingClientRect().height)} px high, not ${line}`);
+  if (lens && shown(lens) && lens.getBoundingClientRect().height > line + 1) {
+    const tall = [...lens.querySelectorAll('*')].filter((x) => x.getClientRects().length).sort((x, z) => z.getBoundingClientRect().height - x.getBoundingClientRect().height).slice(0, 3).map((x) => `${x.tagName.toLowerCase()}.${String(x.className).split(' ')[0]} ${Math.round(x.getBoundingClientRect().height)}`);
+    out.push(`the bar over the view is ${Math.round(lens.getBoundingClientRect().height)} px high, not ${line} (${tall.join(', ')})`);
+  }
   // A word cut off in a bar: every button there shows its whole text.
   for (const b of document.querySelectorAll('.dock-top button, .dock-lens button, .dock-rail button, .dock-strip button')) {
     if (!shown(b) || b.closest('.dock-menu, .settings-popover')) continue;
@@ -396,7 +399,12 @@ else for (const lang of LANGS)
     check(`${at}: eye level and back up`, Math.abs(down) < 1e-3 && (await pose()) === up);
     const said = [];
     for (const [id, want] of [['whole', 'all'], ['upToNow', 'play cumulative'], ['last', 'play fixed'], ['instant', 'play lifetime'], ['whole', 'all']]) {
-      await p.click(`[data-testid="show-${id}"]`);
+      // Where the bar is narrow the choices fold into one picker over it.
+      if (await p.locator(`[data-testid="show-${id}"]:visible`).count()) await p.click(`[data-testid="show-${id}"]`);
+      else {
+        await p.click('[data-testid="show-pick"]');
+        await p.click(`[data-testid="pick-${id}"]`);
+      }
       if (!(await tl()).startsWith(want)) said.push(`${id}: ${await tl()}`);
     }
     await p.click('[data-testid="dock-play"]');

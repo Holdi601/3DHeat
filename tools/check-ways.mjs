@@ -65,7 +65,13 @@ const OPEN = [
     while (!r.done) r = it.next();
     (await m('ui/damage/DamagePanel.tsx')).useDamageUi.getState().open([...r.value.byKey.keys()][0]);
   }],
-  ['library-add', 'heat', async (m) => (await m('library/store.ts')).useLibrary.setState({ open: true, addOpen: true })],
+  // As one comes to it: the Library first, then its "Add a folder" box.
+  ['library-add', 'heat', async (m) => {
+    const { useLibrary } = await m('library/store.ts');
+    useLibrary.getState().setOpen(true);
+    await new Promise((r) => setTimeout(r, 400));
+    useLibrary.setState({ addOpen: true });
+  }],
 ];
 
 /** The full pages: how each opens, and what is gone when it is left. */
@@ -141,6 +147,9 @@ try {
           await p.waitForTimeout(1200);
           tab = on;
         }
+        // Held still: a page over the view holds what plays, and the time it stood at is written then.
+        await p.evaluate(() => window.__3dheat.useStore.getState().setPlaying(false));
+        await p.waitForTimeout(100);
         const before = await p.evaluate(state);
         await run(p, open);
         const shown = await p.waitForSelector(`[data-way="${way}"]`, { timeout: 15_000 }).catch(() => null);
@@ -161,6 +170,8 @@ try {
         check(`${at}: ${name}: Esc closes it`, (await there(p, way)) === 0, box ? 'the second press, the first left its text box' : '');
         const after = await p.evaluate(state);
         check(`${at}: ${name}: the view as it was`, before === after, `${before} -> ${after}`);
+        // The Library behind its box goes too.
+        if (name === 'library-add') await run(p, async (m) => (await m('ui/shell/fullPage.ts')).leaveFullPage());
       }
       const mark = layout === 'docks' ? 'full-back' : 'library-back';
       const pages = layout === 'docks' ? FULL : FULL.slice(0, 1);
