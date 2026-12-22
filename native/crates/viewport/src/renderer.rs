@@ -241,6 +241,22 @@ fn bin_cell_bytes(f: &BinFrame) -> u64 {
     ch * 8 + 4 + BIN_SPARSE as u64 * slot_words_for(f) as u64 * 4 + if f.occlusion.is_some() { ch * 8 + 4 } else { 0 }
 }
 
+/// Bytes a texel of the binning grid's four float textures (sums, radii and their edge copies) beside its sums.
+const BIN_GRID_TEXEL_BYTES: u64 = 4 * 16;
+
+/// Whether a binning grid of `cells` cells of `cell_bytes` fits (`GpuHeatBin.fits`): its sums within one storage
+/// binding and the largest buffer (`binding`, with a quarter to spare as the page has it), and the whole grid - sums
+/// and textures - within `room`, what the card's account leaves the binning (`Renderer::heat_room`). Without a room
+/// (no budget from the page yet) the sums within the page's own cap (`BIN_MAX_BYTES`, 768 MiB), as a browser has it.
+pub fn bin_fits(cells: f64, cell_bytes: u64, room: Option<u64>, binding: f64) -> bool {
+    let sums = cells * cell_bytes as f64 * 1.25;
+    sums <= binding
+        && match room {
+            Some(r) => cells * (cell_bytes + BIN_GRID_TEXEL_BYTES) as f64 <= r as f64,
+            None => sums <= BIN_MAX_BYTES as f64,
+        }
+}
+
 /// `listRounds`: each plan entry's list base, and the rounds whose rows fit `capacity` (an entry never split).
 fn list_rounds(slots: &[u32], capacity: u32) -> (Vec<u32>, Vec<Vec<usize>>) {
     let mut bases = Vec::with_capacity(slots.len());
@@ -3371,11 +3387,7 @@ impl Renderer {
                 depth_scale: if self.heat_w > 0 { self.width as f32 / self.heat_w as f32 } else { 1.0 },
             });
         }
-        let cells = (f.width + 2 * BIN_APRON) as f64 * (f.height + 2 * BIN_APRON) as f64;
-        let bytes = cells * bin_cell_bytes(&f) as f64 * 1.25;
-        let limits = self.device.limits();
-        let cap = (BIN_MAX_BYTES as f64).min(limits.max_storage_buffer_binding_size as f64).min(limits.max_buffer_size as f64);
-        (bytes <= cap).then_some(f)
+        self.bin_fits(&f).then_some(f)
     }
 
     /// The active line level's weights on screen for this frame's view (`Presum::line_screen`).
@@ -4074,13 +4086,44 @@ impl Renderer {
                 depth_scale: if self.heat_w > 0 { self.width as f32 / self.heat_w as f32 } else { 1.0 },
             });
         }
-        // `fits`: within one binding and BIN_MAX_BYTES.
-        let cells = (f.width + 2 * BIN_APRON) as f64 * (f.height + 2 * BIN_APRON) as f64;
-        let bytes = cells * bin_cell_bytes(&f) as f64 * 1.25;
-        let limits = self.device.limits();
-        let cap = (BIN_MAX_BYTES as f64).min(limits.max_storage_buffer_binding_size as f64).min(limits.max_buffer_size as f64);
+        // `fits`: within one binding and the room the card's account leaves it.
         let _ = bin;
-        (bytes <= cap).then_some(f)
+        self.bin_fits(&f).then_some(f)
+    }
+
+    /// `bin_fits` for this frame's grid, against the card's limits and the heat's room on the account.
+    fn bin_fits(&self, f: &BinFrame) -> bool {
+        let cells = (f.width + 2 * BIN_APRON) as f64 * (f.height + 2 * BIN_APRON) as f64;
+        let limits = self.device.limits();
+        let binding = (limits.max_storage_buffer_binding_size as f64).min(limits.max_buffer_size as f64);
+        bin_fits(cells, bin_cell_bytes(f), self.heat_room(self.bin_grid_bytes()), binding)
+    }
+
+    /// Card bytes the binning grid holds now: its sums, its textures, tiles and coarse cells.
+    fn bin_grid_bytes(&self) -> u64 {
+        self.bin.as_ref().map_or(0, |b| {
+            b.bins.as_ref().map_or(0, |x| x.size())
+                + b.grid.as_ref().map_or(0, |g| g.w as u64 * g.h as u64 * BIN_GRID_TEXEL_BYTES + g.tiles.size() + g.reach.size() + g.coarse.size())
+        })
+    }
+
+    /// Card bytes the heat's own buffers hold beside the rows: the binning grid and its list, the pre-summed cells of
+    /// points and lines. In the snapshot (`heatBytes`); the page counts them on the card's account with the rows
+    /// (`App.tsx`), so every other part's room (`cardRoomBeside`) sees them.
+    pub fn heat_bytes(&self) -> u64 {
+        self.bin_grid_bytes() + self.bin.as_ref().map_or(0, |b| b.list.size()) + self.presum.held + self.line_presum.held
+    }
+
+    /// What the card's account leaves the heat's part that holds `mine` bytes now: the page's budget for this viewport
+    /// (`Msg::Budget`: the card's room for this program less the headroom, the level and the figures) less the rows, the
+    /// world grid, the units' tracks and the heat's other parts. The rows come first: the heat takes what they leave.
+    /// None before the page sent a budget.
+    pub fn heat_room(&self, mine: u64) -> Option<u64> {
+        if self.card_budget == u64::MAX {
+            return None;
+        }
+        let held = self.gpu_bytes + self.modes.bytes + self.world_heat.bytes() + self.tracks.bytes() + self.heat_bytes();
+        Some(self.card_budget.saturating_sub(held.saturating_sub(mine)))
     }
 
     /// `GpuHeatBin.begin`: grid, parameters, kernel table, list capacities; returns each entry's list base.
@@ -5052,6 +5095,29 @@ pub fn half_to_f32(h: u16) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The binning grid in the app grows by the card's account, not to 768 MiB; the cap without a budget stays.
+    #[test]
+    fn bin_grid_takes_the_room_the_account_leaves() {
+        const MIB: f64 = 1024.0 * 1024.0;
+        let binding = 2_147_483_644.0;
+        // A 4K canvas (3840 x 2160 and the apron) with team colours at full heat resolution: past 768 MiB.
+        let cells = (3840.0 + 2.0 * BIN_APRON as f64) * (2160.0 + 2.0 * BIN_APRON as f64);
+        let cell = 7 * 8 + 4 + BIN_SPARSE as u64 * 3 * 4;
+        assert!(cells * cell as f64 * 1.25 > BIN_MAX_BYTES as f64);
+        assert_eq!(BIN_MAX_BYTES as f64, 768.0 * MIB);
+        // No budget from the page (a browser's cap): splatted.
+        assert!(!bin_fits(cells, cell, None, binding));
+        // The app with room on the card: binned.
+        assert!(bin_fits(cells, cell, Some(6 << 30), binding));
+        // Too little room left by the rows: splatted, nothing missing.
+        assert!(!bin_fits(cells, cell, Some(512 << 20), binding));
+        // Never past one storage binding, whatever the room.
+        assert!(!bin_fits(cells * 2.0, cell, Some(64 << 30), binding));
+        // A small grid fits both ways, as before.
+        assert!(bin_fits(1920.0 * 1080.0, 64, None, binding));
+        assert!(bin_fits(1920.0 * 1080.0, 64, Some(1 << 30), binding));
+    }
 
     /// As exposure.test.ts: every fifth bar alone met the tallest one time in five.
     #[test]

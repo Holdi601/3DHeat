@@ -314,6 +314,11 @@ export interface LiveReadout {
   levelBytes: number;
   /** GPU bytes of the paint and cloud grid (render/worldHeat.ts), apart from both. */
   worldBytes?: number;
+  /**
+   * GPU bytes of the heat's own buffers in the native viewport (`Renderer::heat_bytes`): the binning grid and its list,
+   * the pre-summed cells. They take what the rows leave on the card's account and are counted with the rows (`App.tsx`).
+   */
+  heatBytes?: number;
   /** The heat list (heatBin.ts): rows it holds, the most the card's limits let it, rounds a frame. */
   heatList?: { rows: number; max: number; rounds: number } | null;
   /** The desktop app's heat sums (`HeatSums`): the overview from cells, not rows. */
@@ -6290,6 +6295,7 @@ export class Engine {
     // uploads, so it is read every frame rather than at them.
     this.live.levelBytes = renderer.levelBytes;
     this.live.worldBytes = (renderer as { worldHeatBytes?: number }).worldHeatBytes ?? 0;
+    this.live.heatBytes = (renderer as { heatBytes?: number }).heatBytes ?? 0;
     this.live.heatList = (renderer as { heatList?: { rows: number; max: number; rounds: number } | null }).heatList ?? null;
     this.live.heatSums = (renderer as { heatSums?: import('./native/nativeRenderer').HeatSums | null }).heatSums ?? null;
     this.live.heatLineSums = (renderer as { heatLineSums?: import('./native/nativeRenderer').HeatSums | null }).heatLineSums ?? null;
