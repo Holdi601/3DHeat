@@ -65,17 +65,19 @@ describe('the open level as a plan', () => {
     expect(insideCut(cutDrawFor({ ...band, enabled: false, box: { minX: 0, maxX: 5, minZ: 0, maxZ: 5 } } as never, null)!.level, 20, 1, 2)).toBe(false);
   });
 
-  it('is black on the inside of a wall in the building only: round it a sheet seen from behind is shaded as its front (was: black leaf cards and roofs beside the plan)', () => {
+  it('is black on the inside of a wall in the building only, where it is cut: elsewhere a sheet seen from behind is shaded as its front (was: black leaf cards and roofs in and beside the plan)', () => {
     // A cut at 10 m, one unit a metre, the building from (0, 0) to (40, 20).
     const hi = [0, 10, 0, -(PLAN_FROM + 1)], slab = [0, 0, 40, 20];
     for (const [lang, src, g] of [['wgsl', planWgsl('u.cutHi', 'u.cutSlab'), { 'u.cutHi': hi, 'u.cutSlab': slab }], ['glsl', PLAN_GLSL, { uCutHi: hi, uCutSlab: slab }]] as const) {
-      const shade = (p: number[], back: boolean) => shaderFunctions(src, lang, g)('planShade', p, [1, 0, 0], back)[0];
+      const shade = (p: number[], back: boolean, n = [1, 0, 0]) => shaderFunctions(src, lang, g)('planShade', p, n, back)[0];
       // In the building, a wall's inside where it is cut: black.
-      expect(shade([10, 9, 10], true)).toBeLessThan(0.06);
+      expect(shade([10, 9.5, 10], true)).toBeLessThan(0.06);
+      // There, a leaf card lying flat seen from below: no wall, shaded as its front.
+      expect(shade([10, 9.5, 10], true, [0, 1, 0])).toBeCloseTo(shade([10, 9.5, 10], false, [0, 1, 0]), 5);
       // Beside it, the same face from behind is the face from in front.
       expect(shade([60, 9, 10], true)).toBeCloseTo(shade([60, 9, 10], false), 5);
       expect(shade([60, 9, 10], true)).toBeGreaterThan(0.1);
-      // In the building's box but on the ground a storey and more under the cut: a bush, shaded as its front.
+      // In the building's box but down on the storey's floor, under the band a cut wall shows: a planter's leaves, as their front.
       expect(shade([10, 10 - PLAN_WALL_DEPTH_M - 1, 10], true)).toBeCloseTo(shade([10, 10 - PLAN_WALL_DEPTH_M - 1, 10], false), 5);
     }
   });

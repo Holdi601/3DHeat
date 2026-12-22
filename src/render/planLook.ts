@@ -11,8 +11,11 @@
 /** The lane's value for one unit a metre is -(this + 1): apart from -1 and 2, the viewer's own cuts. */
 export const PLAN_FROM = 3;
 
-/** How far under the cut a wall's inside is drawn black, metres: a storey, from the cut down to its floor. */
-export const PLAN_WALL_DEPTH_M = 3;
+/**
+ * How far under the cut a wall's inside is drawn black, metres: the band a cut wall shows from above. Deeper, the planters,
+ * bushes and furniture on the storey's floor stand, whose leaf cards seen from behind are no wall's inside.
+ */
+export const PLAN_WALL_DEPTH_M = 1;
 
 /** Turns the lanes of an open roof into the plan's. `at`: where the building stands, world units. */
 export function planLanes(cut: Float32Array, at: { minX: number; minZ: number; maxX: number; maxZ: number }, unitsPerMetre: number): Float32Array {
@@ -36,10 +39,10 @@ const body = (hi: string, slab: string, F: string, P2: string, V2: string, V3: s
   ${F} floor_ = mix(0.56, 0.74, smoothstep(1.2, 1.8, down)) * mix(1.0, 0.5, smoothstep(2.6, 7.0, down));
   ${F} grey = mix(wall, floor_, flat_);
   ${P2} off = max(max(${slab}.xy - p.xz, p.xz - ${slab}.zw), ${V2}(0.0)) / metre;
-  // The inside of a wall, seen where it is cut: in the building, down to the floor of the storey shown. Elsewhere a face
-  // seen from behind is a sheet - a leaf card, a trailer's roof, a bush on the ground under the storey shown - and was a
-  // black patch beside the plan.
-  if (back && off.x + off.y <= 0.0 && down < ${PLAN_WALL_DEPTH_M.toFixed(1)}) { grey = 0.05; }
+  // The inside of a wall, seen where it is cut: in the building, standing, in the band just under the cut. Elsewhere a
+  // face seen from behind is a sheet - a leaf card, a trailer's roof, a bush or a planter on a floor - and was a black
+  // patch in and beside the plan.
+  if (back && off.x + off.y <= 0.0 && down < ${PLAN_WALL_DEPTH_M.toFixed(1)} && flat_ < 0.5) { grey = 0.05; }
   grey = mix(grey, 0.13, 0.72 * smoothstep(3.0, 16.0, length(off)));
   return ${V3}(0.97, 0.985, 1.0) * grey;
 `;
