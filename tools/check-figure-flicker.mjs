@@ -19,6 +19,10 @@
  * figures smoothly, so their pixel count changes by a few percent a frame; a figure set that is
  * dropped and drawn again changes it by far more.
  *
+ * The figures placed by the GPU and those placed by the CPU are the same figures on the same frames: a part where the
+ * GPU's draw under half the CPU's pixels fails too (`gpuShort`; 2026-12-22 the app's GPU drew 37 to the CPU's 30,000
+ * and this gate only said it could not judge).
+ *
  *   node tools/check-figure-flicker.mjs --target app --exe <3dheat-app.exe> [--hidden | --at x,y]
  *   node tools/check-figure-flicker.mjs --target webgl2|webgpu [--url http://127.0.0.1:5273/ | --serve] [--software]
  *     --serve               starts its own dev server (port 5287) instead of --url (CI: `native.yml`)
@@ -29,8 +33,9 @@
  *     --parts a,b           only these parts
  *     --shots               write the failing frames and their neighbours as PNG
  *
- * Exit 0: no frame lost its figures; 1: a frame did (printed with its part and number); 2: the run
- * could not judge (nothing drawn, no picture read back, the app did not start).
+ * Exit 0: no frame lost its figures; 1: a frame did (printed with its part and number), or the GPU's
+ * figures fell far short of the CPU's; 2: the run could not judge (nothing drawn, no picture read back,
+ * the app did not start). `update.ps1` keeps the last app build on 1 and on 2.
  *
  * Synthetic data only (`probe-capacity.mjs --write cs2 --rows 1`: 100 players, a million rows).
  * The app's run is the release gate `update.ps1` (the start folder) runs on a new build before
@@ -298,6 +303,22 @@ export function dips(counts, min = 200) {
   return bad;
 }
 
+/** The least share of the CPU's figure pixels the GPU's must reach on the same match, camera and frames. */
+export const GPU_SHARE = 0.5;
+
+/**
+ * The parts where the figures placed by the GPU draw far fewer pixels than those placed by the CPU (under `GPU_SHARE`
+ * of them): the same rows, camera and frames, so the two pictures hold the same figures (2026-12-22: in the app the
+ * GPU's drew 37 pixels to the CPU's 30,000 and the gate only said it could not judge). `medians`: per tracks setting
+ * (`on`: the GPU places, `off`: the CPU) the median figure pixels of each part. A part the CPU draws too few
+ * figures in to judge (`min`) is left out; one the GPU did not run is too.
+ */
+export function gpuShort(medians, min = 200, share = GPU_SHARE) {
+  const on = medians.on ?? {};
+  const off = medians.off ?? {};
+  return Object.keys(off).filter((part) => off[part] > min && part in on && on[part] < share * off[part]);
+}
+
 function png(path, f) {
   const row = f.width * 4 + 1;
   const raw = Buffer.alloc(row * f.height);
@@ -350,6 +371,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   let failed = 0;
   let unjudged = 0;
   const results = [];
+  /** Per tracks setting, each part's median figure pixels and whether it was left unjudged (`gpuShort`). */
+  const medians = {};
+  const unjudgedParts = {};
   for (const tracks of TRACKS) {
     let r = null;
     try {
@@ -372,8 +396,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         const none = counts.filter((n) => n < 0).length;
         const med = shown.length ? [...shown].sort((a, b) => a - b)[shown.length >> 1] : 0;
         const ok = bad.length === 0 && med > 200 && none < counts.length / 2;
-        if (med <= 200 || none >= counts.length / 2) unjudged++;
-        else if (bad.length) failed++;
+        (medians[tracks] ??= {})[part] = none >= counts.length / 2 ? -1 : med;
+        if (med <= 200 || none >= counts.length / 2) {
+          unjudged++;
+          (unjudgedParts[tracks] ??= new Set()).add(part);
+        } else if (bad.length) failed++;
         console.log(
           `  ${ok ? 'ok  ' : med <= 200 || none >= counts.length / 2 ? '??  ' : 'FAIL'} ${part}: ${counts.length} frames, figure pixels median ${med}, min ${Math.min(...counts)}` +
             (bad.length ? `; lost at frames ${bad.slice(0, 12).join(', ')}${bad.length > 12 ? ` (+${bad.length - 12})` : ''}: ${bad.slice(0, 6).map((i) => `${counts[i - 1]}->${counts[i]}->${counts[i + 1]}`).join(', ')}` : '') +
@@ -400,7 +427,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       await r?.close();
     }
   }
+  // The GPU's figures against the CPU's: far fewer pixels on the same frames is a failure, not a part left unjudged.
+  const short = gpuShort(medians);
+  for (const part of short) {
+    console.log(`  FAIL ${part}: the figures placed by the GPU drew ${medians.on[part]} pixels, those placed by the CPU ${medians.off[part]} (under ${GPU_SHARE * 100} % of them)`);
+    failed++;
+    if (unjudgedParts.on?.has(part)) unjudged--;
+  }
   writeFileSync(join(OUT, 'flicker.json'), JSON.stringify(results));
-  console.log(failed ? `FAIL: figures vanished and came back in ${failed} part(s)` : unjudged ? `NOT JUDGED: ${unjudged} part(s) drew no figures or read nothing back` : 'ok: no frame lost its figures');
+  console.log(failed ? `FAIL: figures vanished and came back, or the GPU drew far fewer, in ${failed} part(s)` : unjudged ? `NOT JUDGED: ${unjudged} part(s) drew no figures or read nothing back` : 'ok: no frame lost its figures');
   process.exit(failed ? 1 : unjudged ? 2 : 0);
 }

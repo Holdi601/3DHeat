@@ -121,7 +121,7 @@ The manifest is a list such as `[{ "game": "dcs", "file": "D:/matches/mission.3d
 
 ### `check-figure-flicker.mjs`
 
-The flicker gate: plays a match with figures (a synthetic CS2-sized one, 100 players) and fails on any frame where the figures vanish and come back. Four parts: a steady camera while it plays, the team map switched on and off (the dataset sent again), an orbit, and a pause. Each frame is read back and its figure pixels counted against the same view with the figures off. Exit 0 passed, 1 failed, 2 nothing judged.
+The flicker gate: plays a match with figures (a synthetic CS2-sized one, 100 players) and fails on any frame where the figures vanish and come back. Four parts: a steady camera while it plays, the team map switched on and off (the dataset sent again), an orbit, and a pause. Each frame is read back and its figure pixels counted against the same view with the figures off. It runs once with the figures placed by the GPU and once by the CPU, and also fails where the GPU's draw under half the CPU's pixels in a part (the same match, camera and frames). Exit 0 passed, 1 failed, 2 nothing judged.
 
 ```
 node tools/check-figure-flicker.mjs --target app --exe <3dheat-app.exe> --hidden   the desktop app, window hidden, GPU and page-placed figures
@@ -129,7 +129,7 @@ node tools/check-figure-flicker.mjs --target webgl2 --software --serve          
 node tools/check-figure-flicker.mjs ... --parts line-up --gpu-tracks on --shots    one part, figures placed on the GPU, pictures of the failing frames
 ```
 
-The release build of the desktop app (`update.ps1` in the start folder) runs it on every new build and keeps the last build when it fails.
+The release build of the desktop app (`update.ps1` in the start folder) runs it on every new build and keeps the last build when it fails or judges nothing.
 
 ### `convert-media.mjs`
 
