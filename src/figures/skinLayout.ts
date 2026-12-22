@@ -86,6 +86,8 @@ export interface SkinCell {
   /** Its roughness and metal (factors, times the maps'); absent: 1 and 0. */
   rough?: number;
   metal?: number;
+  /** A cut-out's threshold (glTF `MASK` `alphaCutoff`, 0..1): its levels keep the share it covers (`keepCoverage`). */
+  cut?: number;
 }
 
 /** One of a model's looks beyond its default (`ModelVariant`): when it is picked, and its cells (the default's places). */
@@ -180,6 +182,7 @@ function cellLook(m: ModelMaterial, images: ModelImage[]): Omit<SkinCell, 'x' | 
   if (src(m.ao) !== undefined) out.ao = src(m.ao);
   if (m.rough !== undefined) out.rough = m.rough;
   if (m.metal !== undefined) out.metal = m.metal;
+  if (m.alpha === 'mask') out.cut = m.cutoff ?? 0.5;
   return out;
 }
 
@@ -240,7 +243,7 @@ function layoutIn(images: ModelImage[] | undefined, materials: ModelMaterial[] |
     }
     if (!im) return -1;
     const look = cellLook(m, images);
-    const key = `${m.image}|${look.tint.map((c) => c.toFixed(3)).join(',')}|${look.nrm}|${look.nscale}|${look.mr}|${look.ao}|${look.rough}|${look.metal}`;
+    const key = `${m.image}|${look.tint.map((c) => c.toFixed(3)).join(',')}|${look.nrm}|${look.nscale}|${look.mr}|${look.ao}|${look.rough}|${look.metal}|${look.cut}`;
     let c = keyed.get(key);
     if (c === undefined) {
       c = cells.length;

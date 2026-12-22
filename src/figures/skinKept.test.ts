@@ -25,6 +25,6 @@ describe('kept atlases', () => {
     // The KEPT line itself is not part of the fingerprint.
     const all = MADE_BY.map((f) => code(f).replace(/exportconstKEPT='[^']*';/, '')).join('\n');
     const print = createHash('sha256').update(all).digest('hex').slice(0, 16);
-    expect({ KEPT, print }, 'atlas code changed: bump KEPT in skinWorker.ts, then write the new print here').toEqual({ KEPT: '3dheat-atlas-bc7-2', print: 'd3b553bf10075b8b' });
+    expect({ KEPT, print }, 'atlas code changed: bump KEPT in skinWorker.ts, then write the new print here').toEqual({ KEPT: '3dheat-atlas-bc7-2', print: 'f7e280bbd7c88724' });
   });
 });

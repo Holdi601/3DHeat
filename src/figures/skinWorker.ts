@@ -85,6 +85,42 @@ export function halve(src: Uint8Array, w: number, h: number, byAlpha = false): {
   return { data: out, w: nw, h: nh };
 }
 
+/**
+ * A cut-out cell's levels keep the share of it that stands (`SkinCell.cut`): halving averages a hair card's thin
+ * strands' alpha under the cut, so far off the hair thinned to a few strands and the head's skin showed through in
+ * pale patches. Each level's alpha in the cell (and its gutter) is scaled so that as many of its texels reach the cut
+ * as at the full size. `levels` the colour atlas's, the full size first, each made from the one before unscaled.
+ */
+export function keepCoverage(levels: Uint8Array[], w: number, h: number, cells: readonly SkinCell[], gutter: number): void {
+  for (const c of cells) {
+    if (c.cut === undefined || c.src === undefined) continue;
+    const cut = Math.max(1, Math.min(255, Math.round(c.cut * 255)));
+    let stand = 0;
+    for (let y = c.y; y < c.y + c.h; y++) for (let x = c.x; x < c.x + c.w; x++) if (levels[0][(y * w + x) * 4 + 3] >= cut) stand++;
+    const share = stand / (c.w * c.h);
+    if (share <= 0 || share >= 1) continue;
+    for (let l = 1; l < levels.length; l++) {
+      const lw = Math.max(1, w >> l), lh = Math.max(1, h >> l);
+      const x0 = c.x >> l, y0 = c.y >> l, cw = Math.max(1, c.w >> l), ch = Math.max(1, c.h >> l);
+      const px = levels[l];
+      const hist = new Uint32Array(256);
+      for (let y = y0; y < Math.min(lh, y0 + ch); y++) for (let x = x0; x < Math.min(lw, x0 + cw); x++) hist[px[(y * lw + x) * 4 + 3]]++;
+      // The alpha that as many texels reach as stood at the full size: scaled to the cut.
+      const want = Math.max(1, Math.round(share * cw * ch));
+      let at = 255;
+      for (let n = 0; at > 0; at--) if ((n += hist[at]) >= want) break;
+      if (at <= 0 || at === cut) continue;
+      const k = cut / at;
+      const g = Math.ceil(gutter / 2 ** l);
+      for (let y = Math.max(0, y0 - g); y < Math.min(lh, y0 + ch + g); y++)
+        for (let x = Math.max(0, x0 - g); x < Math.min(lw, x0 + cw + g); x++) {
+          const o = (y * lw + x) * 4 + 3;
+          px[o] = Math.min(255, Math.round(px[o] * k));
+        }
+    }
+  }
+}
+
 /** The material's colour multiplied into a cell and its gutter (both sRGB: the product of two powers is one). */
 export function tintCell(px: Uint8Array, w: number, x0: number, y0: number, cw: number, ch: number, tint: readonly number[]): void {
   if (tint[0] >= 0.999 && tint[1] >= 0.999 && tint[2] >= 0.999 && tint[3] >= 0.999) return;
@@ -253,6 +289,7 @@ async function build(skin: SkinRef): Promise<SkinAnswer & { levels: Uint8Array[]
     }
   }
   const levels = mips(px, skin.w, skin.h, true);
+  keepCoverage(levels, skin.w, skin.h, skin.cells, G);
   let surface: Uint8Array[] | undefined;
   if (skin.surface) {
     const s = surfaceSize(skin.w, skin.h);
