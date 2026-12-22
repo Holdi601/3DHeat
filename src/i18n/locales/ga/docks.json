@@ -524,5 +524,6 @@
   "docks.abilities.chipLanded": "Where abilities landed",
   "docks.abilities.chipLandedSiege": "Where gadgets landed",
   "docks.jump.abilities": "Abilities",
-  "docks.value.count": "{count, plural, one {# on} other {# on}}"
+  "docks.value.count": "{count, plural, one {# on} other {# on}}",
+  "docks.stance.stand": "standing"
 }

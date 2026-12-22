@@ -29,6 +29,7 @@ import { CloseX } from '../shell/wayBack';
 import { useSoon } from '../useSoon';
 import { chipsOf, chipWords, offered, rememberFilter, usedHere, useUsedFilters, withFilter, without, type UnitsLeft } from './filterChips';
 import { abilityGame } from './mapRow';
+import { stanceFilters, stanceKept, withStance } from '../../figures/stanceFilter';
 import { openPage } from './pages';
 import { usePopover, useUnder } from './TimeParts';
 
@@ -124,6 +125,37 @@ export function Filters({ d }: { d: Dataset }) {
         </button>
       )}
       {open && <Menu d={d} game={abilityGame(loaded)} column={open.column} filters={filters} onColumn={(column) => setOpen({ column })} onClose={close} />}
+    </div>
+  );
+}
+
+/** Stance, one click each: standing, crouched, lying or in the air, as the recording says them; one at a time, a second click takes it off. */
+export function StanceRow({ d, filters }: { d: Dataset; filters: FilterSpec[] }) {
+  const offered = stanceFilters(d);
+  if (!offered.length) return null;
+  const kept = filters.map((f) => stanceKept(f, d)).find((k) => k !== null) ?? null;
+  const name = t('replay.field.stance');
+  return (
+    <div className="result" role="group" aria-label={name} data-testid="filter-stance">
+      <span>{name}</span>
+      {offered.map(({ choice }) => (
+        <button
+          key={choice}
+          type="button"
+          role="menuitemcheckbox"
+          aria-checked={kept === choice}
+          className={kept === choice ? 'on' : undefined}
+          aria-label={`${name}: ${t(`docks.stance.${choice}`)}`}
+          data-usage="filter:stance"
+          data-testid={`filter-stance-${choice}`}
+          onClick={() => {
+            const s = useStore.getState();
+            s.setFilters(withStance(s.filters, d, choice));
+          }}
+        >
+          {t(`docks.stance.${choice}`)}
+        </button>
+      ))}
     </div>
   );
 }
@@ -295,13 +327,14 @@ function Menu({ d, game, column, filters, onColumn, onClose }: { d: Dataset; gam
   }
   const results = wonLostOffered(d);
   // Won and Lost have their own row.
-  const used = usedHere(d, list, filters).filter((f) => !(f.kind === 'range' && results.includes(f.column) && wonLostKept(f, d)));
+  const used = usedHere(d, list, filters).filter((f) => !(f.kind === 'range' && results.includes(f.column) && wonLostKept(f, d)) && !stanceKept(f, d));
   const columns = offered(d).filter((name) => !results.includes(name));
   return (
     <div className="dock-pop filter-pop" ref={place} role="menu" aria-label={t('docks.filter.add')} data-testid="filter-menu">
       {results.map((name) => (
         <Result key={name} d={d} column={name} filters={filters} />
       ))}
+      <StanceRow d={d} filters={filters} />
       {used.length > 0 && (
         <div role="group" aria-label={t('docks.filter.used')} data-testid="filter-used">
           <h4>{t('docks.filter.used')}</h4>
