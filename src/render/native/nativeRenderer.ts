@@ -493,7 +493,8 @@ export class NativeRenderer implements Renderer {
     // this window's last page lets the old ones go first, as their ids start over with the page.
     await t.invoke('viewport_mesh', new Uint8Array(new Uint32Array([0xffffffff, 0, 0, 0]).buffer)).catch(() => {});
     setMeshUploader(true);
-    poseStore.uploader(true);
+    // The viewport grows its pose texture as the store asks (`figures.rs` `pose_slice`), to the card's longest side.
+    poseStore.uploader(true, Number(/texture (\d+)/.exec(info)?.[1] ?? 8192));
     const r = new NativeRenderer(canvas, info, nativeLabelsWanted());
     // The frames over the viewport's own channel, off the app's UI thread (`frameChannel.ts`); the
     // commands where it cannot open.

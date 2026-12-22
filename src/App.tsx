@@ -71,6 +71,7 @@ import { TileHeatStatus } from './ui/panels/TileHeatStatus';
 import { useTileHeat } from './render/heatTiles/tileHeat';
 import { figureSkinBytes } from './render/figureSkins';
 import { figureShapeBytes } from './figures/meshBudget';
+import { poseStore } from './figures/poseStore';
 import { AutoLevelChip, useAutoLevel } from './ui/panels/autoLevel';
 import { LiveCard } from './ui/live/LiveCard';
 import { setLiveEngine } from './live/live';
@@ -344,7 +345,7 @@ export function App() {
         // the viewport's budget and give way to them, so they are not taken from the rows' budget (`gpuOther`), but every
         // other part's room on the card (`cardRoomBeside`) sees them.
         gpuRows: (engine?.live.gpuBytes ?? 0) + (engine?.live.heatBytes ?? 0),
-        gpuOther: (engine?.live.levelBytes ?? 0) + figureSkinBytes() + figureShapeBytes(),
+        gpuOther: (engine?.live.levelBytes ?? 0) + figureSkinBytes() + figureShapeBytes() + poseStore.bytes,
         ram: ds ? residentColumns(ds).reduce((a, c) => a + c.bytes, 0) : 0,
       };
     });

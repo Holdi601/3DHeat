@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { POSE_ROW, POSE_WORDS, type PoseSet } from './clipFigure';
-import { PoseStore } from './poseStore';
+import { POSE_ROW_BYTES, POSE_ROWS, PoseStore } from './poseStore';
 
 const set = (rows: number): PoseSet => ({ joints: 3, clips: {}, rows, data: new Uint16Array(rows * POSE_ROW * POSE_WORDS) });
 const ROW = POSE_ROW * POSE_WORDS * 2;
@@ -45,5 +45,47 @@ describe('pose store', () => {
     s.baseOf(c);
     [...s.next()];
     expect([s.baseOf(a), s.baseOf(c)]).toEqual([0, 2 * POSE_ROW]);
+  });
+});
+
+describe('pose texture room', () => {
+  const sets = (n: number, rows: number) => Array.from({ length: n }, () => set(rows));
+
+  it('a browser keeps 1,024 rows: a set past them has no room and keeps its built movement', () => {
+    expect(POSE_ROWS).toBe(1024);
+    const s = new PoseStore(POSE_ROWS, () => null);
+    s.uploader(true);
+    const all = sets(6, 200);
+    for (const a of all) s.baseOf(a);
+    [...s.next(1e9)];
+    // Five of 200 rows fit, the sixth does not.
+    expect(all.filter((a) => s.baseOf(a) >= 0)).toHaveLength(5);
+    expect(s.size).toBe(POSE_ROWS);
+  });
+
+  it('the app grows it by the card\'s room: every one of 60 sets of 200 rows is drawn from', () => {
+    const asked: number[] = [];
+    const s = new PoseStore(POSE_ROWS, (mine) => (asked.push(mine), 1e9));
+    s.uploader(true, 16384);
+    const all = sets(60, 200);
+    for (const a of all) s.baseOf(a);
+    [...s.next(1e12)];
+    expect(all.every((a) => s.baseOf(a) >= 0)).toBe(true);
+    expect(s.size).toBe(16384);
+    expect(s.bytes).toBe(16384 * POSE_ROW_BYTES);
+    // Asked with what it holds then; within the card's room only.
+    const tight = new PoseStore(POSE_ROWS, () => 3000 * POSE_ROW_BYTES);
+    tight.uploader(true, 16384);
+    for (const a of all) tight.baseOf(a);
+    expect(tight.size).toBe(2048);
+    // Never past the renderer's longest side.
+    const side = new PoseStore(POSE_ROWS, () => 1e12);
+    side.uploader(true, 4096);
+    for (const a of all) side.baseOf(a);
+    expect(side.size).toBe(4096);
+    // A renderer that cannot grow (a browser's, after the viewport) starts over at its size.
+    side.uploader(true);
+    expect(side.size).toBe(POSE_ROWS);
+    expect(all.some((a) => side.baseOf(a) >= 0)).toBe(false);
   });
 });

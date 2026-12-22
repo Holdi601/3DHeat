@@ -32,9 +32,17 @@ const MESH_SKIN: u32 = 0xFFFF_FFFD;
 /// And rows of the poses of figures moved by their own clips (`[POSE_SLICE, y, rows, 0]`, then half
 /// floats, four a texel; `figures/poseStore.ts`).
 const POSE_SLICE: u32 = 0xFFFF_FFFC;
-/// The pose texture's size (`POSE_TEXELS`, `POSE_ROWS`), made when the first rows come.
+/// The pose texture's size (`POSE_TEXELS`, `POSE_ROWS`), made when the first rows come. It grows as the page's store
+/// does (`PoseStore`, by the card's room), to the card's longest texture side: a slice past its rows makes a taller one
+/// beside it, copies the rows over on the card and takes its place (`pose_slice`).
 const POSE_TEXELS: u32 = 512 * 3;
 const POSE_ROWS: u32 = 1024;
+
+/// The pose texture's rows for a slice ending at `end`: the next power of two (as the store doubles), at least
+/// `POSE_ROWS`, at most `max` (the card's longest side).
+fn pose_height(end: u32, max: u32) -> u32 {
+    end.checked_next_power_of_two().unwrap_or(max).max(POSE_ROWS).min(max)
+}
 
 fn pose_texture(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
@@ -44,15 +52,15 @@ fn pose_texture(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Texture
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format: wgpu::TextureFormat::Rgba16Float,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
     })
 }
 
-/// The rows a slice of poses names, if it holds them all.
-fn pose_rows(y: u32, rows: u32, bytes: usize) -> Option<std::ops::Range<u32>> {
+/// The rows a slice of poses names, if it holds them all within `max` rows (the card's longest texture side).
+fn pose_rows(y: u32, rows: u32, bytes: usize, max: u32) -> Option<std::ops::Range<u32>> {
     let end = y.checked_add(rows)?;
-    (rows > 0 && end <= POSE_ROWS && bytes as u64 == rows as u64 * POSE_TEXELS as u64 * 8).then_some(y..end)
+    (rows > 0 && end <= max && bytes as u64 == rows as u64 * POSE_TEXELS as u64 * 8).then_some(y..end)
 }
 const W_CUBE: &str = include_str!("../wgsl/cube.wgsl");
 const W_LOOK: &str = include_str!("../wgsl/look.wgsl");
@@ -568,9 +576,18 @@ impl Figures {
 
     /// Rows of the poses, the texture made for the first of them (`POSE_SLICE`).
     fn pose_slice(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, y: u32, rows: u32, data: &[u8]) -> anyhow::Result<()> {
-        anyhow::ensure!(pose_rows(y, rows, data.len()).is_some(), "poses: {rows} rows from {y}, {} bytes", data.len());
-        if self.poses.width() == 1 {
-            self.poses = pose_texture(device, POSE_TEXELS, POSE_ROWS);
+        let max = device.limits().max_texture_dimension_2d;
+        let Some(range) = pose_rows(y, rows, data.len(), max) else { anyhow::bail!("poses: {rows} rows from {y}, {} bytes", data.len()) };
+        let had = if self.poses.width() == 1 { 0 } else { self.poses.height() };
+        if range.end > had {
+            // Beside the old one, its rows copied over on the card (writes queued for it go first), then in its place.
+            let grown = pose_texture(device, POSE_TEXELS, pose_height(range.end, max));
+            if had > 0 {
+                let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("figure poses grown") });
+                enc.copy_texture_to_texture(self.poses.as_image_copy(), grown.as_image_copy(), wgpu::Extent3d { width: POSE_TEXELS, height: had, depth_or_array_layers: 1 });
+                queue.submit(Some(enc.finish()));
+            }
+            self.poses = grown;
         }
         queue.write_texture(
             wgpu::TexelCopyTextureInfo { texture: &self.poses, mip_level: 0, origin: wgpu::Origin3d { x: 0, y, z: 0 }, aspect: wgpu::TextureAspect::All },
@@ -1262,11 +1279,20 @@ mod tests {
     #[test]
     fn poses_stay_inside_their_texture() {
         let row = super::POSE_TEXELS as usize * 8;
-        assert_eq!(super::pose_rows(3, 2, 2 * row), Some(3..5));
-        assert_eq!(super::pose_rows(super::POSE_ROWS - 1, 2, 2 * row), None);
-        assert_eq!(super::pose_rows(u32::MAX, 2, 2 * row), None);
-        assert_eq!(super::pose_rows(0, 2, row), None);
-        assert_eq!(super::pose_rows(0, 0, 0), None);
+        let max = 16384;
+        assert_eq!(super::pose_rows(3, 2, 2 * row, max), Some(3..5));
+        // Past the first texture's rows: taken (the texture grows), never past the card's longest side.
+        assert_eq!(super::pose_rows(super::POSE_ROWS - 1, 2, 2 * row, max), Some(super::POSE_ROWS - 1..super::POSE_ROWS + 1));
+        assert_eq!(super::pose_rows(max - 1, 2, 2 * row, max), None);
+        assert_eq!(super::pose_rows(u32::MAX, 2, 2 * row, max), None);
+        assert_eq!(super::pose_rows(0, 2, row, max), None);
+        assert_eq!(super::pose_rows(0, 0, 0, max), None);
+        // Grown to the next power of two the store doubles to, at least the first size, at most the card's side.
+        assert_eq!(super::pose_height(5, max), super::POSE_ROWS);
+        assert_eq!(super::pose_height(super::POSE_ROWS + 1, max), 2 * super::POSE_ROWS);
+        assert_eq!(super::pose_height(3000, max), 4096);
+        assert_eq!(super::pose_height(max, max), max);
+        assert_eq!(super::pose_height(u32::MAX, max), max);
     }
 
     #[test]
