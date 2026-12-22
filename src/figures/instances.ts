@@ -538,7 +538,7 @@ export function expand(b: FigureBatch, out: VertexBuffer, time = 0): void {
       articulate(m, p, m[p], m[p + 1], m[p + 2], yaw, pitch, true, at, time, stance);
       const a = at[0] * k, bb = at[1] * k, c = at[2] * k;
       const tint = tintOf(m[p + 12] > 5.5 ? personTint(m[p + 11] % 8, pitch, m[p + 23] < -0.5) + Math.floor(m[p + 11] / 8) * 8 : m[p + 11]);
-      const own: Rgb = tint.wash ? washed([m[p + 3], m[p + 4], m[p + 5]], [tr, tg, tb], tint.amount) : [m[p + 3], m[p + 4], m[p + 5]];
+      const own: Rgb = tint.wash ? washed([m[p + 3], m[p + 4], m[p + 5]], [tr, tg, tb], tint.amount, tint.person) : [m[p + 3], m[p + 4], m[p + 5]];
       const base: Rgb = tr < 0 ? wreckShade(m[p + 3], m[p + 4], m[p + 5], [-tr, -tg, -tb]) : tint.team ? [tr * own[0], tg * own[1], tb * own[2]] : own;
       articulate(m, p, m[p + 7], m[p + 8], m[p + 9], yaw, pitch, false, at, time, stance);
       const na = at[0], nb = at[1], nc = at[2];

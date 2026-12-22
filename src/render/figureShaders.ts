@@ -18,7 +18,7 @@ import { GUN_TRACK_BELOW, gunWgsl } from './gpuTracks/guns';
 import { WRECK_BASE, WRECK_GAIN } from '../figures/wreck';
 import { AMBIENT, GROUND_COLOR, KNEE, SHEEN_BASE, SHEEN_COLOR, SHEEN_UP, SKY_COLOR, SUN_COLOR, SUN_DIR, UNLIT } from '../figures/light';
 import { SKIN_UV_STEPS } from '../figures/skinLayout';
-import { PAINT_WASH, TINT_CUT, WASH_GAIN, WASH_RANGE } from '../figures/tint';
+import { PAINT_WASH, SKIN_DARK, SKIN_HUE, SKIN_SAT, SKIN_SPARE, TINT_CUT, WASH_GAIN, WASH_RANGE } from '../figures/tint';
 import { POSE_ROW } from '../figures/clipFigure';
 import { AIM_STEP, ANKLE, CROUCH_DROP, FOOT_DOWN, FOOT_UP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, STANCE_MARK, TEAM_WASH } from '../figures/personRig';
 import { surfaceLightGlsl, surfaceLightWgsl } from './surfaceLight';
@@ -179,14 +179,25 @@ fn edgeShade(e : vec3<f32>) -> f32 {
  * or a model's paint washed with it at its own lightness; else its own. GLSL ES 3.0.
  */
 function glslLook(): string {
+  const [h, sa, dk] = [SKIN_HUE.map(f), SKIN_SAT.map(f), SKIN_DARK.map(f)];
   return `
+// How skin-like a colour is (figures/tint.ts skinLike).
+float skinLike(vec3 c) {
+  if (c.x < c.y || c.y < c.z) return 0.0;
+  float span = c.x - c.z;
+  if (span <= 0.0001) return 0.0;
+  float hu = (c.y - c.z) / span;
+  float sa = span / max(c.x, 0.0001);
+  return smoothstep(${h[0]}, ${h[1]}, hu) * (1.0 - smoothstep(${h[2]}, ${h[3]}, hu)) * smoothstep(${sa[0]}, ${sa[1]}, sa) * (1.0 - smoothstep(${sa[2]}, ${sa[3]}, sa)) * smoothstep(${dk[0]}, ${dk[1]}, c.x);
+}
 vec3 lookColour(vec3 own, vec3 team, float tw) {
   vec3 base = own;
   float bits = floor(tw);
   if (bits > 1.5) {
     float k = clamp(dot(own, vec3(0.299, 0.587, 0.114)) * ${f(WASH_GAIN)}, ${f(WASH_RANGE[0])}, ${f(WASH_RANGE[1])});
     // A fraction on the word: how much of the team's colour (a person's team colour strength, personRig.ts).
-    float wa = tw - bits > 0.004 ? tw - bits : ${f(PAINT_WASH)};
+    // A person's: skin-coloured texels spared by half (SKIN_SPARE).
+    float wa = tw - bits > 0.004 ? (tw - bits) * (1.0 - ${f(SKIN_SPARE)} * skinLike(own)) : ${f(PAINT_WASH)};
     base = mix(own, min(team * k, vec3(1.0)), wa);
   }
   if (mod(bits, 2.0) > 0.5) base = team * base;
@@ -195,14 +206,25 @@ vec3 lookColour(vec3 own, vec3 team, float tw) {
 }
 
 function wgslLook(): string {
+  const [h, sa, dk] = [SKIN_HUE.map(f), SKIN_SAT.map(f), SKIN_DARK.map(f)];
   return `
+// How skin-like a colour is (figures/tint.ts skinLike).
+fn skinLike(c : vec3<f32>) -> f32 {
+  if (c.x < c.y || c.y < c.z) { return 0.0; }
+  let span = c.x - c.z;
+  if (span <= 0.0001) { return 0.0; }
+  let hu = (c.y - c.z) / span;
+  let sa = span / max(c.x, 0.0001);
+  return smoothstep(${h[0]}, ${h[1]}, hu) * (1.0 - smoothstep(${h[2]}, ${h[3]}, hu)) * smoothstep(${sa[0]}, ${sa[1]}, sa) * (1.0 - smoothstep(${sa[2]}, ${sa[3]}, sa)) * smoothstep(${dk[0]}, ${dk[1]}, c.x);
+}
 fn lookColour(own : vec3<f32>, team : vec3<f32>, tw : f32) -> vec3<f32> {
   var base = own;
   let bits = floor(tw);
   if (bits > 1.5) {
     let k = clamp(dot(own, vec3<f32>(0.299, 0.587, 0.114)) * ${f(WASH_GAIN)}, ${f(WASH_RANGE[0])}, ${f(WASH_RANGE[1])});
     // A fraction on the word: how much of the team's colour (a person's team colour strength, personRig.ts).
-    let wa = select(${f(PAINT_WASH)}, tw - bits, tw - bits > 0.004);
+    // A person's: skin-coloured texels spared by half (SKIN_SPARE).
+    let wa = select(${f(PAINT_WASH)}, (tw - bits) * (1.0 - ${f(SKIN_SPARE)} * skinLike(own)), tw - bits > 0.004);
     base = mix(own, min(team * k, vec3<f32>(1.0)), vec3<f32>(wa));
   }
   if (bits - 2.0 * floor(bits * 0.5) > 0.5) { base = team * base; }

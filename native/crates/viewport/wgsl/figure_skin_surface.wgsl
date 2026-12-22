@@ -42,13 +42,23 @@ fn shadeFigure(base : vec3<f32>, n : vec3<f32>, gloss : f32) -> vec3<f32> {
   return min(c, vec3<f32>(0.7)) + 0.3 * (1.0 - exp(-max(c - vec3<f32>(0.7), vec3<f32>(0.0)) / 0.3));
 }
 
+// How skin-like a colour is (figures/tint.ts skinLike).
+fn skinLike(c : vec3<f32>) -> f32 {
+  if (c.x < c.y || c.y < c.z) { return 0.0; }
+  let span = c.x - c.z;
+  if (span <= 0.0001) { return 0.0; }
+  let hu = (c.y - c.z) / span;
+  let sa = span / max(c.x, 0.0001);
+  return smoothstep(0.1, 0.2, hu) * (1.0 - smoothstep(0.75, 0.9, hu)) * smoothstep(0.1, 0.2, sa) * (1.0 - smoothstep(0.65, 0.8, sa)) * smoothstep(0.08, 0.15, c.x);
+}
 fn lookColour(own : vec3<f32>, team : vec3<f32>, tw : f32) -> vec3<f32> {
   var base = own;
   let bits = floor(tw);
   if (bits > 1.5) {
     let k = clamp(dot(own, vec3<f32>(0.299, 0.587, 0.114)) * 2.4, 0.45, 1.0);
     // A fraction on the word: how much of the team's colour (a person's team colour strength, personRig.ts).
-    let wa = select(0.35, tw - bits, tw - bits > 0.004);
+    // A person's: skin-coloured texels spared by half (SKIN_SPARE).
+    let wa = select(0.35, (tw - bits) * (1.0 - 0.5 * skinLike(own)), tw - bits > 0.004);
     base = mix(own, min(team * k, vec3<f32>(1.0)), vec3<f32>(wa));
   }
   if (bits - 2.0 * floor(bits * 0.5) > 0.5) { base = team * base; }

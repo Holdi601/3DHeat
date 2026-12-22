@@ -34,11 +34,38 @@ export const WASH_RANGE: readonly [number, number] = [0.45, 1];
  * A tint word's parts. A washed word's fraction, where it has one, is how much of the team's colour it takes (a
  * person's team colour strength, `personRig.ts` `personTint`); none, `PAINT_WASH`.
  */
-export function tintOf(w: number): { team: boolean; wash: boolean; cut: number; amount: number } {
+export function tintOf(w: number): { team: boolean; wash: boolean; cut: number; amount: number; person: boolean } {
   const r = w % TINT_CUT;
   const bits = Math.floor(r);
   const f = r - bits;
-  return { team: (bits & TINT_TEAM) !== 0, wash: (bits & TINT_WASH) !== 0, cut: Math.floor(w / TINT_CUT) / 255, amount: f > 0.004 ? f : PAINT_WASH };
+  return { team: (bits & TINT_TEAM) !== 0, wash: (bits & TINT_WASH) !== 0, cut: Math.floor(w / TINT_CUT) / 255, amount: f > 0.004 ? f : PAINT_WASH, person: f > 0.004 };
+}
+
+/**
+ * How much of a person's team colour a skin-coloured texel is spared: half. A game model's bare arms are part of its
+ * body texture, so the clothing's mark alone cannot leave them out; faces and hair are not washed at all.
+ */
+export const SKIN_SPARE = 0.5;
+/** Skin's hues, as (g - b) / (r - b): from red-brown to yellowish. Edges of the band, soft between each pair. */
+export const SKIN_HUE: readonly [number, number, number, number] = [0.1, 0.2, 0.75, 0.9];
+/** Skin's saturation, (r - b) / r. */
+export const SKIN_SAT: readonly [number, number, number, number] = [0.1, 0.2, 0.65, 0.8];
+/** Below this red a texel is too dark to tell (fading in up to the second). */
+export const SKIN_DARK: readonly [number, number] = [0.08, 0.15];
+
+const smooth = (a: number, b: number, x: number): number => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+const band = (x: number, e: readonly number[]): number => smooth(e[0], e[1], x) * (1 - smooth(e[2], e[3], x));
+
+/** How skin-like a colour is, 0..1 (the shaders' `skinLike`): red over green over blue, a skin's hue and saturation. */
+export function skinLike(c: readonly number[]): number {
+  const [r, g, b] = c;
+  if (r < g || g < b) return 0;
+  const span = r - b;
+  if (span <= 1e-4) return 0;
+  return band((g - b) / span, SKIN_HUE) * band(span / Math.max(r, 1e-4), SKIN_SAT) * smooth(SKIN_DARK[0], SKIN_DARK[1], r);
 }
 
 /** A tint word for a vertex: team, wash, and a cut-out threshold 0..1 (0: none). */
@@ -47,7 +74,9 @@ export function tintWord(team: boolean, wash: boolean, cut = 0): number {
 }
 
 /** A washed paint's colour (`TINT_WASH`), as the shaders make it: `base` mixed with the team's colour at its lightness. */
-export function washed(base: readonly number[], team: readonly number[], amount = PAINT_WASH): [number, number, number] {
+export function washed(base: readonly number[], team: readonly number[], amount = PAINT_WASH, person = false): [number, number, number] {
+  // A person's team colour (a fraction on the word) spares skin-coloured texels by half (`SKIN_SPARE`).
+  if (person) amount *= 1 - SKIN_SPARE * skinLike(base);
   const lum = 0.299 * base[0] + 0.587 * base[1] + 0.114 * base[2];
   const k = Math.max(WASH_RANGE[0], Math.min(WASH_RANGE[1], lum * WASH_GAIN));
   return [0, 1, 2].map((c) => base[c] + (Math.min(1, team[c] * k) - base[c]) * amount) as [number, number, number];

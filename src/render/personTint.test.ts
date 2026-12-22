@@ -4,9 +4,10 @@
  * at the Subtle default. A built figure (no atlas) is washed all over as before. Read from the shader's own text.
  */
 import { describe, expect, it } from 'vitest';
-import { figureGlslVs, figureWgsl } from './figureShaders';
+import { figureGlslFs, figureGlslVs, figureWgsl } from './figureShaders';
 import { POSE_MARK, TEAM_WASH } from '../figures/personRig';
-import { TINT_TEAM, TINT_WASH } from '../figures/tint';
+import { PAINT_WASH, SKIN_SPARE, TINT_TEAM, TINT_WASH, skinLike, washed } from '../figures/tint';
+import { shaderFunctions } from './shaderRun';
 
 /** The GLSL `personTint` as a JavaScript function (its own text, the types taken out). */
 function personTintOf(src: string): (tw: number, B: number, own: boolean) => number {
@@ -45,4 +46,43 @@ describe("a person's team colour", () => {
     }
     expect(figureGlslVs(false)).toContain('personTint(tw, iTeam.w, aArt2.w < -0.5)');
   });
+});
+
+/** Bare arms are part of a model's body texture, so they carry the clothing's mark: skin-coloured texels are spared by half. */
+describe("a person's team colour on skin-coloured texels", () => {
+  const skins = [[0.92, 0.74, 0.62], [0.78, 0.55, 0.42], [0.45, 0.3, 0.22], [0.27, 0.18, 0.13]];
+  const cloth = [[0.3, 0.3, 0.32], [0.2, 0.28, 0.4], [0.25, 0.32, 0.2], [0.6, 0.6, 0.6]];
+  it("is in the shader that colours a model's texels", () => {
+    expect(figureGlslFs(true)).toContain('skinLike(own)');
+    expect(figureWgsl(true)).toContain('skinLike(own)');
+  });
+  it('knows skin from cloth', () => {
+    for (const c of skins) expect(skinLike(c)).toBeGreaterThan(0.9);
+    for (const c of cloth) expect(skinLike(c)).toBe(0);
+  });
+  const team = [0.2, 0.45, 1];
+  const moved = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  it("a person's wash moves skin half as far; a vehicle's paint as before", () => {
+    for (const c of skins) {
+      const full = moved(washed(c, team, TEAM_WASH[1]), c);
+      expect(moved(washed(c, team, TEAM_WASH[1], true), c)).toBeCloseTo(full * (1 - SKIN_SPARE), 4);
+      expect(washed(c, team, PAINT_WASH)).toEqual(washed(c, team));
+    }
+    for (const c of cloth) expect(washed(c, team, TEAM_WASH[1], true)).toEqual(washed(c, team, TEAM_WASH[1]));
+  });
+  for (const [lang, src] of [['glsl', figureGlslVs()], ['wgsl', figureWgsl(true)]] as const) {
+    it(`${lang}: the shader washes as the CPU does`, () => {
+      const call = shaderFunctions(src, lang);
+      for (const c of [...skins, ...cloth]) {
+        expect(call('skinLike', c)[0]).toBeCloseTo(skinLike(c), 5);
+        // A person's word: the wash bit and the strength as its fraction; a vehicle's: the bit alone.
+        const person = call('lookColour', c, team, TINT_WASH + TEAM_WASH[1]);
+        const cpu = washed(c, team, TEAM_WASH[1], true);
+        for (let i = 0; i < 3; i++) expect(person[i]).toBeCloseTo(cpu[i], 4);
+        const paint = call('lookColour', c, team, TINT_WASH);
+        const before = washed(c, team);
+        for (let i = 0; i < 3; i++) expect(paint[i]).toBeCloseTo(before[i], 4);
+      }
+    });
+  }
 });
