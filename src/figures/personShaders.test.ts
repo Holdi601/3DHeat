@@ -63,7 +63,11 @@ describe('people in the shaders', () => {
 
     it(`${lang}: wash a person with the team as the CPU does`, () => {
       const call = shaderFunctions(lang === 'glsl' ? figureGlslVs() : figureWgsl(), lang, {});
-      for (const team of [0, 1, 2, 3] as const) for (const tw of [0, 1, 2.4, 3.1, 7]) expect(call('personTint', tw, poseWord(team, 0, 0, 0, 0))[0]).toBeCloseTo(personTint(tw, poseWord(team, 0, 0, 0, 0)), 5);
+      for (const own of [false, true]) {
+        for (const team of [0, 1, 2, 3] as const) {
+          for (const tw of [0, 1, 2.4, 3.1, 7]) expect(call('personTint', tw, poseWord(team, 0, 0, 0, 0), own)[0]).toBeCloseTo(personTint(tw, poseWord(team, 0, 0, 0, 0), own), 5);
+        }
+      }
     });
   }
 });

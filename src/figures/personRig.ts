@@ -942,7 +942,7 @@ function smoothstep(e0: number, e1: number, x: number): number {
 }
 
 /** A person vertex's tint word (`tint.ts`) for the pose word's team colour strength. */
-export function personTint(tw: number, B: number): number {
+export function personTint(tw: number, B: number, own = false): number {
   if (!(B >= POSE_MARK - 0.5)) return tw;
   const team = Math.floor(B + 0.5) & 3;
   if (team === 3) return tw;
@@ -950,6 +950,9 @@ export function personTint(tw: number, B: number): number {
   // The team's own parts (a built person's uniform) keep it at every strength.
   if (base % 2 === 1) return tw;
   if (team === 0) return 0;
+  // A textured model's corner (`own`, in the atlas): only its paint (TINT_WASH) takes the team's colour; face, skin and
+  // hair keep their own.
+  if (own && Math.floor(base / 2) % 2 === 0) return tw;
   return 2 + TEAM_WASH[team];
 }
 
