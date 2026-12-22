@@ -165,6 +165,9 @@ import { Transport } from './ui/docks/Transport';
 import './ui/docks/docks.css';
 import { togglePlay } from './ui/shell/commands';
 import { taskOf, useShell } from './ui/shell/shellStore';
+import { modelLoader } from './data/modelLoader';
+import { atlasCeiling } from './data/atlas';
+import { inApp } from './appHost';
 
 /** The view modes, in the viewer's language: a function, so the words are looked up when shown. */
 const modes = (): Array<{ value: ViewMode; label: string; title: string }> => [
@@ -430,6 +433,8 @@ export function App() {
       setShellEngine(e);
       setUsageEngine(e);
       setLiveEngine(e);
+      // Levels' atlases as large as this renderer takes: the card's own room in the app, the browser's cap in a browser.
+      modelLoader.atlasMax = atlasCeiling(inApp(), e.rendererInfo()?.maxTextureSize);
       if (import.meta.env.DEV || '__TAURI_INTERNALS__' in globalThis) {
         // Handle for the smoke test and console poking: dev, and the native app's probes.
         (window as unknown as Record<string, unknown>).__3dheat_engine = e;

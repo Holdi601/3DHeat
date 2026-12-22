@@ -87,6 +87,8 @@ export interface LoadedModel {
  * here, in the viewer's, before anything reaches the UI.
  */
 class ModelLoader {
+  /** The atlas ceiling of the renderer the levels are drawn with (`atlasCeiling`); set when it starts. */
+  atlasMax: number | undefined;
   private worker: Worker | null = null;
   private nextId = 1;
   private active: {
@@ -167,7 +169,7 @@ class ModelLoader {
         if (this.worker === worker) this.worker = null;
         done?.reject(new Error(ev.message || say(message('data.modelLoader.crashed'))));
       };
-      worker.postMessage({ id, file, targetTriangles, overrides, ...(only ? { only } : {}) } satisfies ModelRequest);
+      worker.postMessage({ id, file, targetTriangles, overrides, ...(only ? { only } : {}), ...(this.atlasMax ? { atlasMax: this.atlasMax } : {}) } satisfies ModelRequest);
     });
   }
 

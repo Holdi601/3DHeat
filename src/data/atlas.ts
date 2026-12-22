@@ -29,6 +29,21 @@ import type { ImageSurface, RawImage } from './modelParse';
 export const ATLAS_MAX = 8192;
 
 /**
+ * The desktop app's ceiling. The app has no browser caps, only the graphics card's: it takes what the card allows, up
+ * to this (a 16384 atlas is 1 GiB of pixels before its mip levels, and the largest a 2D canvas may be).
+ */
+export const APP_ATLAS_MAX = 16384;
+
+/**
+ * The atlas ceiling where the level is drawn: a browser keeps `ATLAS_MAX`; the app (`app`) the card's own texture
+ * limit (`gpuMax`, the renderer's), up to `APP_ATLAS_MAX`, never under `ATLAS_MAX`.
+ */
+export function atlasCeiling(app: boolean, gpuMax: number | null | undefined): number {
+  if (!app || !gpuMax || gpuMax <= ATLAS_MAX) return ATLAS_MAX;
+  return Math.min(APP_ATLAS_MAX, gpuMax);
+}
+
+/**
  * Pixels of each cell given over to a copy of the image's own edge.
  *
  * Without it, sampling near a cell's border at a coarse mip blends in whatever
@@ -819,6 +834,7 @@ export async function buildAtlas(
   uvs: Float32Array | null | undefined,
   imageOf: Int16Array | null | undefined,
   images: RawImage[] | undefined,
+  max = ATLAS_MAX,
 ): Promise<BuiltAtlas | null> {
   if (!uvs || !imageOf || !images?.length) return null;
   // Only the images a vertex draws: a material's normal or metal/roughness maps are files' images too, and
@@ -837,7 +853,7 @@ export async function buildAtlas(
       return size;
     }),
   );
-  const plan = planAtlas(sizes);
+  const plan = planAtlas(sizes, max);
   const tiling = planTiling(uvs, imageOf, images, plan);
   const atlas = await composeAtlas(images, plan, tiling, true);
   if (!atlas) return null;

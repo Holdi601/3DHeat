@@ -30,6 +30,8 @@ export interface ModelRequest {
   overrides?: Record<string, PartClass>;
   /** `structures`: only the file's placed objects (`ParseOptions`), for a tiled terrain's level. */
   only?: 'structures';
+  /** The atlas's largest side (`atlasCeiling`); `ATLAS_MAX` when unset. */
+  atlasMax?: number;
 }
 
 export type ModelResponse =
@@ -112,7 +114,7 @@ export type ModelResponse =
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
 
 ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
-  const { id, file, targetTriangles, overrides, only } = ev.data;
+  const { id, file, targetTriangles, overrides, only, atlasMax } = ev.data;
   const post = (r: ModelResponse, transfer?: Transferable[]) =>
     transfer ? ctx.postMessage(r, transfer) : ctx.postMessage(r);
 
@@ -148,7 +150,7 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
         const imageOf = new Int16Array(n + blendImages.imageOf.length);
         imageOf.set(joined.imageOf);
         imageOf.set(blendImages.imageOf, n);
-        atlas = await buildAtlas(uvs, imageOf, raw.images);
+        atlas = await buildAtlas(uvs, imageOf, raw.images, atlasMax);
         if (atlas) {
           const tileOf = new Map<number, number>();
           for (let i = 0; i < blendImages.imageOf.length; i++) tileOf.set(blendImages.imageOf[i], atlas.uvTiles?.[n + i] ?? 0);
@@ -160,7 +162,7 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
             blendTiles = table.setTile;
           }
         }
-      } else atlas = await buildAtlas(joined.uvs, joined.imageOf, raw.images);
+      } else atlas = await buildAtlas(joined.uvs, joined.imageOf, raw.images, atlasMax);
     }
     levelUvs = splitPlantUvs(atlas, joined, raw.plants);
     // A blended vertex carries its set's tile; its weights ride along with the other columns from here on.

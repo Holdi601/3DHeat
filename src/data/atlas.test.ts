@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  APP_ATLAS_MAX,
   ATLAS_MAX,
+  atlasCeiling,
   GUTTER,
   TILE_SLACK,
   atlasType,
@@ -34,6 +36,27 @@ function overlaps(a: AtlasCell, b: AtlasCell): boolean {
 function cellsOf(plan: ReturnType<typeof planAtlas>): AtlasCell[] {
   return plan.cells.filter((c): c is AtlasCell => c !== null);
 }
+
+describe('atlasCeiling', () => {
+  it('keeps the browser at its cap and gives the app the card, up to its own ceiling', () => {
+    expect(atlasCeiling(false, 16384)).toBe(ATLAS_MAX);
+    expect(atlasCeiling(true, 16384)).toBe(16384);
+    expect(atlasCeiling(true, 32768)).toBe(APP_ATLAS_MAX);
+    // A card (or a fallback renderer) with less room: never over what it takes, never under the browser's.
+    expect(atlasCeiling(true, 8192)).toBe(ATLAS_MAX);
+    expect(atlasCeiling(true, undefined)).toBe(ATLAS_MAX);
+  });
+
+  it("lets the app's atlas keep a level's textures at full size where the browser's shrinks them", () => {
+    // A textured level: 474 colour maps of 512 pixels (an R6 map) do not fit 8192 whole.
+    const sizes = Array.from({ length: 474 }, () => ({ width: 512, height: 512 }));
+    const cellWidth = (max: number) => cellsOf(planAtlas(sizes, max))[0].width;
+    expect(cellWidth(ATLAS_MAX)).toBeLessThan(512);
+    const app = planAtlas(sizes, atlasCeiling(true, 16384));
+    expect(cellsOf(app)[0].width).toBe(512);
+    expect(Math.max(app.width, app.height)).toBeLessThanOrEqual(16384);
+  });
+});
 
 describe('planAtlas', () => {
   it('keeps the ground at full size when small textures share the atlas', () => {

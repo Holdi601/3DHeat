@@ -36,7 +36,10 @@ export const LEVEL_INDICES = 8;
 /** The level's surface atlas (`ModelLevel.surface`: normal, roughness, metal), laid out as `LEVEL_IMAGE`. */
 export const LEVEL_SURFACE = 9;
 
-/** The largest texture side the viewport is sent (wgpu's default limit); larger ones are scaled down, as `loadAtlas` does on a smaller device. */
+/**
+ * The largest texture side the viewport is sent where the caller names no other (wgpu's default limit); larger ones are
+ * scaled down, as `loadAtlas` does on a smaller device. A level's atlas is sent up to the card's own limit.
+ */
 export const NATIVE_TEXTURE_LIMIT = 8192;
 
 export interface MeshSource {

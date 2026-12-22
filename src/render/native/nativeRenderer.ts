@@ -1077,7 +1077,8 @@ export class NativeRenderer implements Renderer {
     const atlas = levelAtlas(level);
     if (atlas) {
       // `loadAtlas`: decoded, its mip levels by the browser's scaler, sent once whole.
-      void imageLevels(atlas, ATLAS_MIP_LEVELS, stale)
+      // As large as the card takes (`atlasCeiling` made it so): not the browser's 8192.
+      void imageLevels(atlas, ATLAS_MIP_LEVELS, stale, true, this.gpuLimits.maxTextureSize)
         .then((img) => {
           if (img && !stale()) this.sendLevel(imageMessage(LEVEL_IMAGE, 0, img.width, img.height, img.levels));
         })
@@ -1086,7 +1087,7 @@ export class NativeRenderer implements Renderer {
         });
       if (level.surface && isRawAtlas(level.surface)) {
         // Its surface atlas (normal, roughness, metal), raw: its levels as they are.
-        void imageLevels(level.surface, SURFACE_MIP_LEVELS, stale)
+        void imageLevels(level.surface, SURFACE_MIP_LEVELS, stale, true, this.gpuLimits.maxTextureSize)
           .then((img) => {
             if (img && !stale()) this.sendLevel(imageMessage(LEVEL_SURFACE, 0, img.width, img.height, img.levels));
           })
