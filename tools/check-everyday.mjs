@@ -207,16 +207,15 @@ async function run(width) {
   check('its handle makes it longer', wider[1] > span[1] && wider[0] === span[0], String(wider));
   await shot('span');
   await whole('Heatmap, a span');
-  // While it plays too.
+  // While it plays too. The stretch lets the presses through to the time bar under it: a double click there, inside it.
   const playing = (await tl()).playing;
-  const twice = await p.locator(id('span')).dblclick({ position: { x: 20, y: 4 }, timeout: 5000 }).then(() => '', (e) => e.message.split('\n').filter((l) => l && !l.includes('retrying')).slice(0, 8).join(' | '));
-  check(`the span takes a double click${playing ? ' while it plays' : ''}`, !twice, twice);
-  if (twice) {
-    await p.evaluate(() => window.__3dheat.useStore.getState().setPlaying(false));
-    await p.locator(id('span')).dblclick({ position: { x: 20, y: 4 } });
-  }
+  const twice = async () => {
+    const r = await p.locator(id('span')).boundingBox();
+    await p.mouse.dblclick(r.x + 20, r.y + r.height / 2);
+  };
+  await twice();
   await wait(200);
-  check('a double click takes it away', !(await tl()).span);
+  check(`a double click takes it away${playing ? ', while it plays' : ''}`, !(await tl()).span);
   const bar = await p.locator('.scrub').first().boundingBox();
   await p.keyboard.down('Shift');
   await p.mouse.move(bar.x + bar.width * 0.3, bar.y + bar.height / 2);
@@ -226,7 +225,7 @@ async function run(width) {
   await p.keyboard.up('Shift');
   const drawn = (await tl()).span;
   check('Shift and a drag draw one', !!drawn && drawn[1] > drawn[0], String(drawn));
-  await p.locator(id('span')).dblclick({ position: { x: 20, y: 4 } });
+  await twice();
 
   // ------------------------------------------------------ Race
   await p.evaluate(async () => (await window.__3dheat.modules['ui/race/actions']()).loadDemoLaps());
