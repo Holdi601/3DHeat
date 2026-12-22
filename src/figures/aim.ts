@@ -57,6 +57,7 @@ const STEP_UP = 20;
 const STEP_DOWN = -8;
 
 const DEG = Math.PI / 180;
+const TURN = 2 * Math.PI;
 
 function column(d: Dataset, names: string[]): AttributeColumn | null {
   for (const n of names) {
@@ -185,12 +186,15 @@ export class Aim {
 
   /** Every person's aim worked out, in steps: for a caller about to ask for all of them (`aimKeys`). */
   *allSteps(): Generator<void, void, void> {
-    yield* this.personsSteps(Array.from(this.persons.keys()));
+    const all = Array.from(this.persons.keys());
+    yield* this.personsSteps(all);
+    if (this.view) yield* this.view.personsSteps(all);
   }
 
   /**
    * The aim of `persons` worked out, in steps of about `STEP` rows: for a caller about to ask for many of them in one
-   * go (the hit marks). Asked one by one, each person's aim is worked out in the call that asks, whole.
+   * go (the hit marks). Asked one by one, each person's aim is worked out in the call that asks, whole. Not the
+   * view's (`view.personsSteps`): the marks do not read it.
    */
   *personsSteps(persons: readonly number[] | ReadonlySet<number>): Generator<void, void, void> {
     if (!this.idx) return;
@@ -204,7 +208,6 @@ export class Aim {
         yield;
       }
     }
-    if (this.view) yield* this.view.personsSteps(persons);
   }
 
   private person(p: number): PersonAim {
@@ -348,10 +351,9 @@ const STEP = 1 << 15;
 function fromWorld(world: Float32Array, hull: Float32Array): RowValue {
   return (r) => {
     if (!Number.isFinite(world[r]) || !Number.isFinite(hull[r])) return NaN;
-    let a = (world[r] * DEG - hull[r]) % (2 * Math.PI);
-    if (a > Math.PI) a -= 2 * Math.PI;
-    if (a < -Math.PI) a += 2 * Math.PI;
-    return a;
+    const a = world[r] * DEG - hull[r];
+    // Wrapped by a multiple of a turn, not `%`: a float remainder made this a quarter of the Match tab's work.
+    return a > Math.PI || a < -Math.PI ? a - TURN * Math.round(a / TURN) : a;
   };
 }
 
