@@ -76,10 +76,12 @@ const MAPPING = { x: 'x', y: 'y', z: 'z', time: 'time', personId: 'player', team
 
 // ---- the renderer
 
-async function openApp() {
+async function openApp(tag) {
   if (!EXE) throw new Error('--exe is required with --target app');
-  const data = join(DIR, 'app-data');
-  rmSync(data, { recursive: true, force: true });
+  // A folder of its own each run, cleared with retries: the last run's WebView2 may still hold its files a moment after
+  // the app ended (2026-12-22: EPERM on the shared folder left the CPU's run unjudged).
+  const data = join(DIR, `app-data-${tag}`);
+  rmSync(data, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
   const app = spawn(EXE, [], {
     env: {
       ...ownAppEnv(data),
@@ -377,7 +379,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   for (const tracks of TRACKS) {
     let r = null;
     try {
-      r = TARGET === 'app' ? await openApp() : await openBrowser();
+      r = TARGET === 'app' ? await openApp(tracks) : await openBrowser();
       const loaded = await load(r.page);
       console.log(`${TARGET} (${loaded.backend}, ${loaded.gpu}), ${loaded.rows} rows, figures placed by the ${tracks === 'on' ? 'GPU' : 'CPU'}`);
       const run = await r.page.evaluate(runParts, [PARTS, FRAMES, tracks, SHOTS]);
