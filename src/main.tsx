@@ -57,6 +57,7 @@ if (import.meta.env.DEV) {
       'data/fileHandles': () => import('./data/fileHandles'),
       'session/dataRefs': () => import('./session/dataRefs'),
       'session/room': () => import('./session/room'),
+      'ui/docks/pages': () => import('./ui/docks/pages'),
       'ui/panels/OpenData': () => import('./ui/panels/OpenData'),
       'insights/store': () => import('./insights/store'),
       'insights/highlight': () => import('./insights/highlight'),
