@@ -141,6 +141,20 @@ async function run(width) {
   await wait(900);
   check('a second round is laid over the first', (await p.locator('.round-tab.second').count()) === 1);
   await shot('second-round');
+  // As a heat map: what differs between the two.
+  await p.click(id('round-compare'));
+  await wait(2500);
+  // The difference of the two, and the caption names both (the round pickers live in the classic bar only).
+  const mode = await p.evaluate(() => window.__3dheat.useStore.getState().mode);
+  const words = (await p.locator(id('caption-words')).first().textContent().catch(() => '')) ?? '';
+  const two = [...words.matchAll(/\d+/g)].map((m) => m[0]).slice(0, 2);
+  check('"As heat" sets the two rounds against each other', mode === 'heat-difference' && two.length === 2 && two[0] !== two[1], `${mode}: ${words}`);
+  await whole('Two rounds');
+  await shot('two-rounds');
+  // Back with "Players", the first choice of the lens: the rounds are there again, the second one still laid over.
+  await p.locator('.dock-lens .seg').first().locator('button').first().click();
+  await wait(1200);
+  check('"Players" brings the rounds back', (await shown('round-now')) === 1 && (await p.locator('.round-tab.second').count()) === 1);
   await p.click(id('round-second'));
   await wait(200);
   check('and taken away by its button', (await p.locator('.round-tab.second').count()) === 0);
@@ -224,6 +238,18 @@ async function run(width) {
   await shot('race-jump');
   check('and offers corners and mistakes', (await shown('jump-corners')) + (await shown('jump-mistakes')) >= 1);
   await p.keyboard.press('Escape');
+  await wait(200);
+  // The other cars, each by its fastest lap.
+  if (await shown('lap-others')) {
+    await p.click(id('lap-others'));
+    await wait(300);
+    await shot('race-others');
+    const card = await p.locator(id('lap-others-menu')).boundingBox();
+    check('the list of the other cars lies in the window', !!card && card.x >= 0 && card.x + card.width <= width);
+    await p.locator(`${id('lap-others-menu')} button`).last().click();
+    await wait(600);
+    check('and a click compares with that lap', (await race()).against >= 0 && (await shown('lap-others-menu')) === 0);
+  } else check('the bar offers the other cars', false);
   check('no error on the page', !errors.length, errors.join(' | '));
   await ctx.close();
 }

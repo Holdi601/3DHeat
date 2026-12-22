@@ -282,7 +282,8 @@ else for (const lang of LANGS)
     check(`${at}: Esc closes it`, (await p.locator('.dock-menu').count()) === 0);
     await p.click('[data-testid="dock-open"]');
     await p.click('[data-testid="open-settings"]');
-    await p.waitForSelector('.settings-popover');
+    // The settings are a page of their own in the docks (src/ui/docks/SettingsPage.tsx).
+    await p.waitForSelector('[data-testid="full-settings"]');
     // Faded in.
     await p.waitForTimeout(300);
     await shot('settings');

@@ -165,6 +165,14 @@ async function shooter(width) {
   await shot('add-filter');
   const inView = await p.locator('.filter-pop').boundingBox();
   check('the menu lies in the window', !!inView && inView.x >= 0 && inView.x + inView.width <= width);
+  // Won and lost, one click each, at its top.
+  await p.locator(id('filter-won')).first().click();
+  await wait(400);
+  const won = (await state()).filters.length;
+  await shot('won');
+  await p.locator(id('filter-won')).first().click();
+  await wait(200);
+  check('Won is one click, and one more takes it off', won === 1 && (await state()).filters.length === 0, String(won));
   await p.keyboard.press('Escape');
   await wait(200);
   check('Esc closes it', (await p.locator('.filter-pop').count()) === 0);

@@ -159,7 +159,8 @@ try {
         if (box) await p.keyboard.press('Escape');
         await p.waitForTimeout(250);
         check(`${at}: ${name}: Esc closes it`, (await there(p, way)) === 0, box ? 'the second press, the first left its text box' : '');
-        check(`${at}: ${name}: the view as it was`, before === (await p.evaluate(state)));
+        const after = await p.evaluate(state);
+        check(`${at}: ${name}: the view as it was`, before === after, `${before} -> ${after}`);
       }
       const mark = layout === 'docks' ? 'full-back' : 'library-back';
       const pages = layout === 'docks' ? FULL : FULL.slice(0, 1);

@@ -104,7 +104,13 @@ const wrong = (p, box) =>
     if (!root) return [`${sel} is not there`];
     const out = [];
     const r = root.getBoundingClientRect();
-    if (r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1) out.push(`the box is outside the window: ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`);
+    // On a page that scrolls up and down (a full page in the docks) the content may be taller than the window:
+    // then the scroll area is what has to sit inside the window, and the content only across.
+    let pane = root.parentElement;
+    while (pane && !(['auto', 'scroll'].includes(getComputedStyle(pane).overflowY) && pane.clientHeight)) pane = pane.parentElement;
+    const v = pane ? pane.getBoundingClientRect() : r;
+    if (pane && (v.top < -1 || v.bottom > innerHeight + 1)) out.push(`its scroll area is outside the window: ${[v.top, v.bottom].map(Math.round)}`);
+    if (r.left < -1 || r.right > innerWidth + 1 || (!pane && (r.top < -1 || r.bottom > innerHeight + 1))) out.push(`the box is outside the window: ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`);
     const seen = [...root.querySelectorAll('*')].filter((x) => x.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) !== false && x.getBoundingClientRect().width);
     for (const x of [root, ...seen]) if (x.scrollWidth > x.clientWidth + 2 && ['auto', 'scroll'].includes(getComputedStyle(x).overflowX) && x.clientWidth) out.push(`${x.className || x.tagName} scrolls sideways (${x.scrollWidth} in ${x.clientWidth})`);
     const controls = seen.filter((x) => x.matches('button, input:not([type=checkbox]), select, h2, h3, label'));
@@ -170,6 +176,14 @@ for (const width of arg('--sizes', '1366,1600,2560').split(',').map(Number))
       const open2 = await wrong(p, id('games-page'));
       check('Your games, a game unfolded: whole', !open2.length, open2.join('; '));
       await shot('games-open');
+      // A game in an unusual place: its folder is asked for (typed, where there is no window of the system for it).
+      await p.click(id('games-add-folder'));
+      await p.waitForTimeout(400);
+      check('"Add a game folder…" asks for the folder', (await p.locator(id('game-folder-path')).count()) === 1);
+      await shot('games-folder');
+      await p.keyboard.press('Escape');
+      await p.waitForTimeout(300);
+      check('Esc closes the question only', (await p.locator(id('game-folder-path')).count()) === 0 && (await p.locator(id('games-page')).count()) === 1);
     }
     await p.keyboard.press('Escape');
     await p.waitForTimeout(400);
@@ -211,7 +225,7 @@ for (const width of arg('--sizes', '1366,1600,2560').split(',').map(Number))
     } else check('the question comes up', false);
 
     // ---------------------------------------------------------------- the guest's line
-    await p.evaluate(async () => (await window.__mod('/src/session/room.ts')).useMemberRoom.setState({ stopped: true }));
+    await p.evaluate(async () => (await window.__3dheat.modules['session/room']()).useMemberRoom.setState({ stopped: true }));
     await p.waitForTimeout(300);
     const line = await p.locator(id('share-stopped')).boundingBox();
     check('the guest is told over the view why the map is gone, on one line', !!line && line.height < 60, JSON.stringify(line));
