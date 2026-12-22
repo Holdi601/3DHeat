@@ -15,6 +15,7 @@
  *                             fires, kills, wrecks and turret aim
  *   tanks/match-NN.parquet    the same matches one file each (many-match load)
  *   air.parquet               a 4 against 4 air fight with missiles and flares
+ *   heroes.parquet            a hero match with abilities and states (demo-heroes.mjs)
  *   shooter.parquet           12 rounds of 5 against 5 on foot, with a value
  *                             (credits) economy, helmets and utility
  *
@@ -500,14 +501,14 @@ const SHOOT_COLS = {
   time: 'DOUBLE', round: 'STRING', player_name: 'STRING', team: 'STRING', side: 'STRING',
   x: 'DOUBLE', y: 'DOUBLE', z: 'DOUBLE', yaw: 'DOUBLE',
   event: 'STRING', other: 'STRING', weapon: 'STRING', won: 'INT32',
-  earn_credits: 'DOUBLE', cost_spent_credits: 'DOUBLE', helmet: 'INT32', inventory: 'STRING',
+  earn_credits: 'DOUBLE', cost_spent_credits: 'DOUBLE', helmet: 'INT32', inventory: 'STRING', duck_amount: 'DOUBLE',
 };
 const SHOOT_HINTS = {
   columns: {
     x: 'x', y: 'y', z: 'z', time: 'time', timeUnit: 'seconds',
     personId: 'player_name', teamId: 'team', sessionId: 'round',
     lookMode: 'yawPitch', yaw: 'yaw', angleUnit: 'degrees',
-    extra: ['event', 'side', 'other', 'weapon', 'won', 'earn_credits', 'cost_spent_credits', 'helmet', 'inventory'],
+    extra: ['event', 'side', 'other', 'weapon', 'won', 'earn_credits', 'cost_spent_credits', 'helmet', 'inventory', 'duck_amount'],
   },
   axes: { up: 'y' },
   entity: { size: 0.7 },
@@ -581,6 +582,9 @@ for (let r = 1; r <= 12; r++) {
         const choke = Math.abs(b.x) < 6 && Math.abs(b.z) < 16 && b.side === 'attack';
         const p = 0.02 + (choke ? 0.06 : 0) + (a.weapon === 'Sniper rifle' ? 0.02 : 0) - (b.helmet ? 0.01 : 0);
         if (R() < 0.3) ev.push({ p: a, event: 'fire', other: b.name, weapon: a.weapon });
+        // Who fires from cover crouches (the stance column, as Counter-Strike's duck amount).
+        // No draw of the random numbers: the rounds stay as they were.
+        if (a.side === 'defense') a.duck = 1;
         if (R() < p) {
           b.alive = false;
           ev.push({ p: b, event: 'death', other: a.name, weapon: a.weapon });
@@ -596,7 +600,9 @@ for (let r = 1; r <= 12; r++) {
     else if (t >= 90) winner = planted ? teams.attack : teams.defense;
     for (const p of ps) {
       if (!p.alive && !ev.some((e) => e.p === p)) continue;
-      shooter.push({ time: t, round, player_name: p.name, team: p.team, side: p.side, x: p.x, y: yardH(p.x, p.z), z: p.z, yaw: p.yaw, event: 'position', weapon: p.weapon, helmet: p.helmet, inventory: p.inventory });
+      shooter.push({ time: t, round, player_name: p.name, team: p.team, side: p.side, x: p.x, y: yardH(p.x, p.z), z: p.z, yaw: p.yaw, event: 'position', weapon: p.weapon, helmet: p.helmet, inventory: p.inventory, duck_amount: p.duck ?? 0 });
+      // Up again once the fight is over.
+      if (p.duck && k % 12 === 0) p.duck = 0;
     }
     for (const e of ev) {
       const p = e.p;
