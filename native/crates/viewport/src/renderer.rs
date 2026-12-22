@@ -1875,7 +1875,8 @@ impl Renderer {
         // step shares a submit with the frame's draw. Built in the frame's own submit, the build's first
         // counts at 5M rows lost the device on every run (2026-12-14, a968ffa0: a 3.3 s submit).
         if let Some(groups) = packets.iter().rev().find(|p| p.frame.is_some()).map(|p| p.f(F_TEAM_COUNT)) {
-            let room = self.card_budget.saturating_sub(self.gpu_bytes + self.modes.bytes) / 2;
+            let (room, budgeted) = self.sums_room(self.presum.held);
+            self.presum.budgeted = budgeted;
             let busy = |s: &crate::presum::Presum| !matches!(s.stage, crate::presum::Stage::Ready | crate::presum::Stage::Off);
             if busy(&self.presum) || busy(&self.line_presum) {
                 let mut build = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("heat sums build") });
@@ -3278,7 +3279,8 @@ impl Renderer {
         if !matches!(self.line_presum.stage, crate::presum::Stage::Idle | crate::presum::Stage::Off) && self.line_presum.ground != ground {
             self.line_presum.invalidate();
         }
-        let room = self.card_budget.saturating_sub(self.gpu_bytes + self.modes.bytes + self.presum.held) / 2;
+        let (room, budgeted) = self.sums_room(self.line_presum.held);
+        self.line_presum.budgeted = budgeted;
         let src = crate::presum::LineSrc { starts: &self.modes.lines, line_box: self.modes.line_box, ground };
         self.line_presum.step(encoder, &self.queue, &self.chunks, self.dropped_rows, groups, room, Some(&src));
     }
@@ -4112,6 +4114,16 @@ impl Renderer {
     /// (`App.tsx`), so every other part's room (`cardRoomBeside`) sees them.
     pub fn heat_bytes(&self) -> u64 {
         self.bin_grid_bytes() + self.bin.as_ref().map_or(0, |b| b.list.size()) + self.presum.held + self.line_presum.held
+    }
+
+    /// The pre-summed cells' room (`Presum::step`), for sums that hold `mine` bytes now: half of what the card's account
+    /// leaves the heat (the other half for the world grid and the binning grid), and whether that is the account's (the
+    /// page sent a budget). Before a budget, half of what the rows leave, and `PRESUM_BYTES` caps the sums.
+    fn sums_room(&self, mine: u64) -> (u64, bool) {
+        match self.heat_room(mine) {
+            Some(r) => (r / 2, true),
+            None => (self.card_budget.saturating_sub(self.gpu_bytes + self.modes.bytes) / 2, false),
+        }
     }
 
     /// What the card's account leaves the heat's part that holds `mine` bytes now: the page's budget for this viewport

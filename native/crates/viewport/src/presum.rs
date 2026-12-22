@@ -79,8 +79,9 @@ const LSUM_WORDS: u64 = 14;
 const EXTRA_WORDS: u64 = 4;
 /// The least card memory a build needs free (its hash and a level).
 const MIN_ROOM: u64 = 512 << 20;
-/// The card memory the sums may take (env `HEAT3D_PRESUM_BYTES`).
-const PRESUM_BYTES: u64 = 1 << 30;
+/// The card memory the sums may take where the page sent no budget for the card; with one, the room the card's
+/// account leaves them (`sums_budget`). Env `HEAT3D_PRESUM_BYTES` caps it either way.
+pub const PRESUM_BYTES: u64 = 1 << 30;
 /// The cells (and the rows of the leaves a window cuts) cost at most this share of the rows.
 pub const COST_SHARE: f64 = 0.5;
 /// A finest level whose cells are more than this share of the rows saves nothing: built coarser.
@@ -193,6 +194,13 @@ pub struct LineSrc<'a> {
 /// `budget` bytes, the coarser levels taken as many cells again (a level of a map's lanes and spots
 /// holds a half to a quarter of the finer one's; measured on the CS2-sized map at 100M rows, 0.88 more).
 /// A build stops adding levels where the next would pass `budget` (`Stage::UpCount`).
+/// The sums' budget at a build's start: the room the renderer gives them (`Renderer::sums_room`, from the card's
+/// account) less the build's own peak; without a budget from the page (`budgeted` false) at most `PRESUM_BYTES`, as
+/// it was; `env` (`HEAT3D_PRESUM_BYTES`) caps it either way.
+pub fn sums_budget(room: u64, peak: u64, budgeted: bool, env: Option<u64>) -> u64 {
+    env.unwrap_or(if budgeted { u64::MAX } else { PRESUM_BYTES }).min(room.saturating_sub(peak))
+}
+
 pub fn leaves_for(cells: u64, budget: u64, extra: u64) -> u32 {
     let mut l = LEAVES_MAX;
     while l > 1 && (cells as f64 * LEVELS_SHARE) * (cell_bytes(l) + extra) as f64 > budget as f64 {
@@ -677,8 +685,10 @@ pub struct Presum {
     /// Card bytes held now (levels) and the most a build held for a while.
     pub held: u64,
     pub peak: u64,
-    /// Card bytes the levels may take (`PRESUM_BYTES`, at most what the card has room for).
+    /// Card bytes the levels may take (`sums_budget`).
     budget: u64,
+    /// Whether the room given to `step` is the card's account's (the page sent a budget); else `PRESUM_BYTES` caps it.
+    pub budgeted: bool,
     tries: u32,
     /// Bound where a pass reads no finer level's sums (or no column); `dummy_rw` where it writes none (a
     /// buffer is never bound read-only and writable in one pass).
@@ -737,6 +747,7 @@ impl Presum {
             held: 0,
             peak: 0,
             budget: 0,
+            budgeted: false,
             tries: 0,
             dummy: device.create_buffer(&wgpu::BufferDescriptor { label: Some("presum none"), size: 16, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false }),
             dummy_rw: device.create_buffer(&wgpu::BufferDescriptor { label: Some("presum none (written)"), size: 16, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false }),
@@ -970,7 +981,7 @@ impl Presum {
 
     /// One step of the build, encoded into the frame (`STEP_ROWS` rows at most). `chunks`: the load's
     /// chunks (all present, none dropped, else nothing is built); `groups`: the frame's group count;
-    /// `room`: card bytes the sums may take (half of what the rows leave of the page's budget).
+    /// `room`: card bytes the sums may take (`Renderer::sums_room`: half of what the card's account leaves the heat).
     #[allow(clippy::too_many_arguments)]
     pub fn step(&mut self, encoder: &mut wgpu::CommandEncoder, queue: &wgpu::Queue, chunks: &[Option<GpuChunk>], dropped: u64, groups: u32, room: u64, lines: Option<&LineSrc>) {
         self.learn_step();
@@ -1101,7 +1112,7 @@ impl Presum {
                     }
                     return self.begin(chunks, self.total, gb, merged, top - 1, lb);
                 }
-                let budget = env_f("HEAT3D_PRESUM_BYTES").map_or(PRESUM_BYTES, |v| v as u64).min(room.saturating_sub(self.peak));
+                let budget = sums_budget(room, self.peak, self.budgeted, env_f("HEAT3D_PRESUM_BYTES").map(|v| v as u64));
                 let extra = self.spec.extra_bytes() + self.kind.cell_bytes(1) - cell_bytes(1);
                 if cells as u64 * (cell_bytes(1) + extra) > budget {
                     return self.off("card memory");
@@ -1793,6 +1804,30 @@ pub fn sums_cpu(rows: &[[u32; 4]], bits: [u32; 3], gb: u32, leaves: u32, leaf_ro
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// In the app the sums take the room the card's account gives them, not 1 GiB: a load whose cells need more is
+    /// summed, with every leaf; without a budget (and with `HEAT3D_PRESUM_BYTES`) the old cap stays.
+    #[test]
+    fn sums_take_the_accounts_room() {
+        const GIB: u64 = 1 << 30;
+        let peak = 300 << 20;
+        // 80M cells of an open map: 1.3 GB at one leaf, past 1 GiB.
+        let cells = 80_000_000u64;
+        let need = |budget: u64| cells * cell_bytes(1) <= budget;
+        let old = sums_budget(6 * GIB, peak, false, None);
+        assert_eq!(old, PRESUM_BYTES);
+        assert!(!need(old), "1 GiB turns these sums off (\"card memory\")");
+        let app = sums_budget(12 * GIB, peak, true, None);
+        assert_eq!(app, 12 * GIB - peak);
+        assert!(need(app));
+        // And with 16 time leaves (a window cuts at most a sixteenth of the rows on each side).
+        assert_eq!(leaves_for(cells, app, 0), 16);
+        // The room is the limit: a nearly full card gives what it has.
+        assert_eq!(sums_budget(GIB / 2, peak, true, None), GIB / 2 - peak);
+        assert_eq!(sums_budget(peak / 2, peak, true, None), 0);
+        // The variable caps it either way.
+        assert_eq!(sums_budget(12 * GIB, peak, true, Some(GIB)), GIB);
+    }
 
     /// A build step is sized by the card's time it took (2026-12-14: whole 10M-row chunks a step lost
     /// the device or took seconds): a slow step shrinks the next at once, a fast one at most doubles it,

@@ -18,7 +18,7 @@ import {
   valueScale,
   type PresumView,
 } from './presum';
-import { edgePlan } from './presumGpu';
+import { PRESUM_WEB_BYTES, edgePlan } from './presumGpu';
 
 // The same cases as presum.rs's tests: the browser's sums follow the desktop's rules.
 describe('pre-summed heat helpers', () => {
@@ -170,5 +170,17 @@ describe('pre-summed heat helpers', () => {
         seen.set(buf, Number(e[1]));
       }
     }
+  });
+});
+
+describe('the sums\' room', () => {
+  it('a browser keeps 256 MiB; the app\'s viewport takes the card\'s account\'s room, not 1 GiB', () => {
+    expect(PRESUM_WEB_BYTES).toBe(256 * 1024 * 1024);
+    const rs = readFileSync(new URL('../../../native/crates/viewport/src/renderer.rs', import.meta.url), 'utf8');
+    const ps = readFileSync(new URL('../../../native/crates/viewport/src/presum.rs', import.meta.url), 'utf8');
+    // Points and lines both ask the account (`sums_room`), the fixed GiB only without a budget.
+    expect(rs.match(/self\.sums_room\(self\.(line_)?presum\.held\)/g)?.length).toBe(2);
+    expect(ps).toMatch(/let budget = sums_budget\(room, self\.peak, self\.budgeted,/);
+    expect(ps).toMatch(/if budgeted \{ u64::MAX \} else \{ PRESUM_BYTES \}/);
   });
 });
