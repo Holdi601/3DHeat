@@ -113,6 +113,15 @@ export function wholeOnPage(d: Dataset): boolean {
   return (d.native?.pageStep ?? 1) <= 1;
 }
 
+/**
+ * Whether every event row of a dataset is on the page: all its rows, or a copy the core chose by the keys (the figure
+ * overlay's, `pageTolerance`), which keeps every row that is not a unit's own position. Gated on all rows, an overlay of
+ * 1,000 figures and more drew no shot and no explosion at all (2026-12-21).
+ */
+export function eventsOnPage(d: Dataset): boolean {
+  return wholeOnPage(d) || d.native?.pageTolerance !== undefined;
+}
+
 // ------------------------------------------------------------------------------------------------- shaders
 
 /** Pieces of a shot's arc behind it; the quads an event may be, and their vertices. */

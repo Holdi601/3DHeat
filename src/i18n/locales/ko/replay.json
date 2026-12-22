@@ -555,5 +555,8 @@
   "replay.look.part.feedAll": "모든 유닛의 이벤트",
   "replay.look.part.feedAllTitle": "모든 유닛의 격파 및 이벤트 목록. 끄면: 지켜보는 유닛만, 지켜보는 유닛이 없으면 화면 안의 유닛",
   "replay.look.resume": "디렉터 재개",
-  "replay.planes": "{n, plural, one {# plane} other {# planes}}"
+  "replay.planes": "{n, plural, one {# plane} other {# planes}}",
+  "replay.overlay.onPage": "The app's core could not build the figure overlay ({why}), so it is built here, on the page: {rows} rows.",
+  "replay.overlay.slim": "With every column it would take about {gb} GB, so it takes along only the columns the figures, shots and explosions are drawn from.",
+  "replay.overlay.thinned": "Even so it would not fit, so it keeps only every {step}th position of each unit; every shot, hit and explosion stays."
 }

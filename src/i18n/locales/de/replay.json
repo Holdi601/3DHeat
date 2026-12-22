@@ -569,5 +569,8 @@
   "replay.vehicle.ahead": "geradeaus",
   "replay.vehicle.hits": "{n} · {through} durchgeschlagen",
   "replay.vehicle.reloads": "{n} (zuletzt vor {s} s)",
-  "replay.planes": "{n, plural, one {# Flugzeug} other {# Flugzeuge}}"
+  "replay.planes": "{n, plural, one {# Flugzeug} other {# Flugzeuge}}",
+  "replay.overlay.onPage": "Der Kern der App konnte das Figuren-Overlay nicht bauen ({why}), daher wird es hier auf der Seite gebaut: {rows} Zeilen.",
+  "replay.overlay.slim": "Mit allen Spalten bräuchte es etwa {gb} GB, daher nimmt es nur die Spalten mit, aus denen Figuren, Schüsse und Explosionen gezeichnet werden.",
+  "replay.overlay.thinned": "Auch so passt es nicht, daher behält es nur jede {step}. Position jeder Einheit; alle Schüsse, Treffer und Explosionen bleiben."
 }

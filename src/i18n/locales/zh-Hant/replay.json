@@ -555,5 +555,8 @@
   "replay.look.part.feedAll": "所有單位的事件",
   "replay.look.part.feedAllTitle": "所有單位的擊殺與事件列表。關閉：只顯示正在觀看的單位的；沒有觀看單位時，顯示視野內單位的",
   "replay.look.resume": "恢復導演",
-  "replay.planes": "{n, plural, one {# plane} other {# planes}}"
+  "replay.planes": "{n, plural, one {# plane} other {# planes}}",
+  "replay.overlay.onPage": "The app's core could not build the figure overlay ({why}), so it is built here, on the page: {rows} rows.",
+  "replay.overlay.slim": "With every column it would take about {gb} GB, so it takes along only the columns the figures, shots and explosions are drawn from.",
+  "replay.overlay.thinned": "Even so it would not fit, so it keeps only every {step}th position of each unit; every shot, hit and explosion stays."
 }

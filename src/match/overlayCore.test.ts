@@ -3,7 +3,7 @@ import type { Dataset } from '../state/types';
 import type { SourceBlock } from '../data/builder';
 import { DatasetBuilder } from '../data/builder';
 import { buildOverlay, figuresAtLeastSteps, isOverlay, overlayGroups, runSteps } from './overlay';
-import { buildOverlayAsync, pageByKeysOf } from './overlayBuild';
+import { buildOverlayAsync, overlayPageColumns, overlayThin, pageByKeysOf, type OverlayNote } from './overlayBuild';
 import { OVERLAY_PAGE_MIN_ROWS, overlayPageRows, overlayPartSender, type OverlayCoreSink, type OverlayCoreStats, type OverlayPart, type OverlayPartIo } from './overlayCore';
 import { GPU_TRACKS_FROM_OVERLAY } from '../render/gpuTracks/forced';
 
@@ -84,6 +84,38 @@ describe('figure overlay built by the core', () => {
     expect(seen.finish!.byKeys).toBeNull();
   });
 
+  it('sends 4 bytes a row of every column, also of those the loaded data keeps in 1 or 2', async () => {
+    // A core-built dataset keeps a column of few labels in a Uint8Array or Uint16Array: passed on as they were,
+    // the core read past the part and the page built the overlay itself (43 War Thunder battles, 2026-12-22).
+    const d = synth(20_000);
+    const ev = d.attrs[0];
+    d.attrs = [
+      { ...ev, data: Uint8Array.from(ev.data as Uint32Array) } as unknown as Dataset['attrs'][number],
+      { name: 'Vehicle', kind: 'category', data: Uint16Array.from({ length: d.count }, (_, i) => i % 3), min: 0, max: 2, categories: ['a', 'b', 'c'] } as unknown as Dataset['attrs'][number],
+    ];
+    const opts = { groups: null, colour: 'team' as const, only: null };
+    const { blockRequests } = await import('../data/native/blocks');
+    const { sink, seen } = fakeCore();
+    const sent: SourceBlock[] = [];
+    const append = sink.append.bind(sink);
+    sink.append = (block) => {
+      sent.push(block);
+      // Each column's bytes in the request the real sink makes: 4 a row, as the core reads them.
+      for (const r of blockRequests('t', block)) {
+        if (r.body.case !== 'appendBlock') continue;
+        const rows = Number(r.body.value.rows);
+        for (const a of r.body.value.attrs ?? []) expect(Number(a.values!.length)).toBe(rows * 4);
+      }
+      append(block);
+    };
+    const o = await buildOverlayAsync(d, opts, { core: sink, worker: false, yieldToPage: async () => {} });
+    expect(o!.native?.handle).toBe(42);
+    expect(seen.rows).toBe(d.count);
+    const all = sent.flatMap((b) => [...(b.attrs.find((a) => a.name === 'Event')!.data as Uint32Array)]);
+    expect(all.filter((v) => v === 1).length).toBe([...(ev.data as Uint32Array)].filter((v) => v === 1).length);
+    for (const b of sent) for (const a of b.attrs) expect(a.data.BYTES_PER_ELEMENT).toBe(4);
+  });
+
   it('falls back to the page when the core cannot build it', async () => {
     const d = synth(5_000);
     const opts = { groups: null, colour: 'group' as const, only: null };
@@ -95,6 +127,62 @@ describe('figure overlay built by the core', () => {
       expect(o!.count).toBe(buildOverlay(d, opts)!.count);
       expect(seen.dropped).toBe(1);
     }
+  });
+
+  it('says so in numbers when the page builds it in place of the core, never silently', async () => {
+    const d = synth(5_000);
+    const notes: OverlayNote[] = [];
+    const { sink } = fakeCore('finish');
+    await buildOverlayAsync(d, { groups: null, colour: 'team', only: null }, { core: sink, worker: false, yieldToPage: async () => {}, onNote: (n) => notes.push(n) });
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatchObject({ why: 'no memory', rows: 5_000, slim: false });
+    expect(notes[0].bytes).toBeGreaterThan(5_000 * 48);
+  });
+
+  it('takes only the columns the figures draw from where every column would not fit the page', async () => {
+    const d = synth(5_000);
+    const many = Array.from({ length: 40 }, (_, i) => ({ name: `afterHit${i}`, kind: 'number', data: new Float32Array(d.count), min: 0, max: 1 }));
+    d.attrs = [...d.attrs, { name: 'unitType', kind: 'category', data: new Uint32Array(d.count), min: 0, max: 0, categories: ['tank'] }, ...many] as Dataset['attrs'];
+    const all = overlayPageColumns(d);
+    expect(all.keep).toBeNull();
+    const tight = overlayPageColumns(d, all.bytes / 3);
+    expect(tight.keep).not.toBeNull();
+    expect(tight.bytes).toBeLessThan(all.bytes / 3);
+    const o = await buildOverlayAsync(d, { groups: null, colour: 'team', only: null, columns: tight.keep }, { core: null, worker: false, yieldToPage: async () => {} });
+    const names = o!.attrs.map((a) => a.name);
+    expect(names).toEqual(expect.arrayContaining(['Event', 'unitType']));
+    expect(names.some((n) => n.startsWith('afterHit'))).toBe(false);
+    // The figures' events are all there.
+    const ev = o!.attrs.find((a) => a.name === 'Event')!;
+    expect(Array.from(ev.data as Uint32Array).filter((v) => ev.categories![v].trim() === 'kill').length).toBe(Math.ceil((5_000 - 3) / 40));
+  });
+
+  it('keeps every few positions of each unit and every event where even the slim columns would not fit', async () => {
+    const d = synth(40_000);
+    const slim = overlayPageColumns(d, 1);
+    expect(slim.step).toBeGreaterThan(1);
+    const step = 4;
+    const thin = overlayThin(d, step)!;
+    const o = await buildOverlayAsync(d, { groups: null, colour: 'team', only: null, thin }, { core: null, worker: false, yieldToPage: async () => {} });
+    const ev = o!.attrs.find((a) => a.name === 'Event')!;
+    const kinds = Array.from(ev.data as Uint32Array, (v) => ev.categories![v].trim());
+    const kills = [...(d.attrs[0].data as Uint32Array)].filter((v) => v === 1).length;
+    // Every kill there, the positions about a quarter.
+    expect(kinds.filter((k) => k === 'kill').length).toBe(kills);
+    const positions = kinds.filter((k) => k === 'position').length;
+    expect(Math.abs(positions - (d.count - kills) / step)).toBeLessThan(step * 5 * 3);
+    // Each unit of each round keeps its tracks: the same figures as the whole build.
+    expect(o!.personLabels.length).toBe(buildOverlay(d, { groups: null, colour: 'team', only: null })!.personLabels.length);
+    expect(overlayThin(d, 1)).toBeNull();
+  });
+
+  it('builds the thinned copy on the page where the core fails and says the step', async () => {
+    const d = synth(5_000);
+    const notes: OverlayNote[] = [];
+    const { sink } = fakeCore('finish');
+    const o = await buildOverlayAsync(d, { groups: null, colour: 'team', only: null }, { core: sink, worker: false, yieldToPage: async () => {}, onNote: (n) => notes.push(n) });
+    expect(notes[0].step).toBe(1);
+    expect(o!.count).toBe(5_000);
   });
 
   it('gives the build up when it is stopped', async () => {

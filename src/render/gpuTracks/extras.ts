@@ -8,8 +8,8 @@
  * - the turrets of ships with several (`guns.ts`);
  * - shots, muzzle flashes at the gun that fired, impacts and where drops come down (`events.ts`).
  *
- * All from the page's rows: a load the page holds only a share of (`wholeOnPage`) has none of these, rather than
- * some of its shots shown as if they were all.
+ * All from the page's rows: a load the page holds only a share of has none of these, rather than some of its shots
+ * shown as if they were all; the overlay's copy by the keys holds every event row and has them (`eventsOnPage`).
  */
 
 import type { Dataset } from '../../state/types';

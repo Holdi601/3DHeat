@@ -104,12 +104,22 @@ export function* overlayGroupSteps(d: Dataset): Steps<OverlayGroups | null> {
   return out;
 }
 
+/** A loaded column kept in fewer than 4 bytes a row (`data/native/build.ts`). */
+type Narrow = Uint8Array | Uint16Array;
+
 export interface OverlayOptions {
   /** Group indices to overlay; null for all. */
   groups: number[] | null;
   colour: OverlayColour;
   /** Only the groups one player takes part in: their tracks (person ids). */
   only: number[] | null;
+  /** Which of the loaded columns the overlay takes along (`overlayPageColumns`); all where absent. */
+  columns?: ((name: string) => boolean) | null;
+  /**
+   * Only the picked groups' rows `keep` says (the page's build where the core could not: its position rows
+   * thinned, every event kept - `overlayBuild.ts`); `rows`: about how many that is. Every picked row where absent.
+   */
+  thin?: { keep: (row: number) => boolean; rows: number } | null;
 }
 
 /** The groups the persons `who` take part in. */
@@ -265,7 +275,9 @@ export function* overlayRowSteps(
     n += x.rows;
   }
   if (n === 0) return null;
-  const all = n === d.count;
+  const thin = opts.thin ?? null;
+  if (thin) n = Math.max(1, Math.min(n, thin.rows));
+  const all = !thin && n === d.count;
   // A thing per person per group: a table where it fits, else a map.
   const persons = d.personId ? Math.max(1, d.personLabels.length) : 1;
   const pairTable = persons * span <= 1 << 25 ? new Int32Array(persons * span).fill(-1) : null;
@@ -292,7 +304,8 @@ export function* overlayRowSteps(
   const groupName = g.via === 'session' ? 'session' : g.column!;
   const groupCats: string[] = [];
   const groupIndex = new Int32Array(span).fill(-1);
-  const others = d.attrs.filter((a) => a.name !== groupName);
+  const keep = opts.columns ?? null;
+  const others = d.attrs.filter((a) => a.name !== groupName && (!keep || keep(a.name)));
   const slice = Math.max(1, Math.min(sliceRows, n));
   // Loaded rows a block looks through at most for its picked ones: a step stays short where few are picked.
   const scan = Math.max(slice, OVERLAY_STEP_ROWS) * 4;
@@ -302,6 +315,7 @@ export function* overlayRowSteps(
   const teamIds = new Uint32Array(slice);
   const groupIds = new Uint32Array(slice);
   let from = 0;
+  let sent = 0;
   while (from < d.count) {
     // The next slice: up to `slice` picked rows from `from` on.
     let m = 0;
@@ -310,7 +324,7 @@ export function* overlayRowSteps(
       const end = Math.min(d.count, from + scan);
       for (; to < end && m < slice; to++) {
         const v = ids[to];
-        if (v < span && take[v]) rows[m++] = to;
+        if (v < span && take[v] && (!thin || thin.keep(to))) rows[m++] = to;
       }
     } else {
       to = Math.min(d.count, from + slice);
@@ -343,14 +357,17 @@ export function* overlayRowSteps(
     }
     if (m > 0) {
       // Every row taken: the loaded columns' own rows (the builder copies them); else this slice's.
+      // A core-built dataset keeps a column of few labels in 1 or 2 bytes a row (`data/native/build.ts`): the
+      // block's columns are 4 bytes a row whatever they came as - passed on as they were, the core read past the
+      // part at 43 War Thunder battles and the page built the overlay itself (2026-12-22).
       const f32 = (a: Float32Array) => {
-        if (!rows) return a.subarray(from, to);
+        if (!rows) return a instanceof Float32Array ? a.subarray(from, to) : Float32Array.from((a as Narrow).subarray(from, to));
         const out = new Float32Array(m);
         for (let k = 0; k < m; k++) out[k] = a[rows[k]];
         return out;
       };
       const u32 = (a: Uint32Array) => {
-        if (!rows) return a.subarray(from, to);
+        if (!rows) return a instanceof Uint32Array ? a.subarray(from, to) : Uint32Array.from((a as Narrow).subarray(from, to));
         const out = new Uint32Array(m);
         for (let k = 0; k < m; k++) out[k] = a[rows[k]];
         return out;
@@ -383,8 +400,9 @@ export function* overlayRowSteps(
         n,
       );
     }
+    sent += m;
     from = to;
     yield to;
   }
-  return { rows: n };
+  return { rows: thin ? sent : n };
 }

@@ -196,6 +196,21 @@ describe('shots and flashes in the GPU tracks', () => {
     expect(shots[1][7]).toBeCloseTo(9, 0);
   });
 
+  it('are drawn from an overlay whose page copy the core chose by the keys, not from one that keeps every k-th row', () => {
+    const list: Row[] = [];
+    for (let t = 0; t <= 20; t += 5) list.push({ p: 0, t, ev: 'position', x: 10 * t });
+    list.push({ p: 0, t: 1, ev: 'shot', weapon: 'main_gun', ammo: 'AP', shot: 3 }, { p: 0, t: 4, ev: 'impact', shot: 3, x: 900 });
+    list.push({ p: 0, t: 6, ev: 'explosion', x: 300, z: 40 });
+    const thinned = { ...table(list, ['tank']), native: { handle: 1, rows: 400, pageStep: 8, chunks: [], shared: false, onDemand: [] } } as unknown as Dataset;
+    expect(gpuTrackStore(thinned, { maxKeys: 1e9 })!.events).toBeNull();
+    const byKeys = { ...thinned, native: { ...thinned.native!, pageTolerance: 0.5 } } as Dataset;
+    const e = gpuTrackStore(byKeys, { maxKeys: 1e9 })!.events!;
+    expect(e.count).toBeGreaterThanOrEqual(2);
+    const at = Array.from({ length: e.count }, (_, i) => e.data[i * EVENT_F32 + 3]).sort((x, y) => x - y);
+    expect(at[0]).toBeCloseTo(1);
+    expect(at.some((x) => Math.abs(x - 6) < 0.01)).toBe(true);
+  });
+
   it('flash at the muzzle of the gun that fired, turned as its turret was then', () => {
     const list: Row[] = [];
     for (let t = 0; t <= 20; t += 5) list.push({ p: 0, t, ev: 'position', x: 0 });

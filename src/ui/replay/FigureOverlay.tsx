@@ -5,7 +5,8 @@ import { useReplayStore } from '../../state/replayStore';
 import { useRaceStore } from '../../state/raceStore';
 import type { Dataset, FilterSpec } from '../../state/types';
 import { groupsWithSteps, isOverlay, overlayGroupsKnown, overlayGroups, type OverlayColour, type OverlayGroup, type OverlayGroups } from '../../match/overlay';
-import { buildOverlayAsync, overlayGroupsAsync, runStepsAsync } from '../../match/overlayBuild';
+import { buildOverlayAsync, overlayGroupsAsync, runStepsAsync, type OverlayNote } from '../../match/overlayBuild';
+import { toast } from '../shell/kit';
 import { useMatchStore } from '../../state/matchStore';
 import type { MatchDoc } from '../../match/matchDoc';
 import type { GameMatch } from '../../match/wtMatch';
@@ -96,7 +97,7 @@ export function applyOverlay(): void {
     building = job;
     // Built in steps and sorted in a worker (in the app: by the core, `match/overlayCore.ts`): the page and the view
     // go on meanwhile (capacity benchmark 2026-12-13).
-    buildOverlayAsync(base, { ...overlay, only }, { signal: stop.signal, onProgress: (p) => building === job && useReplayStore.setState({ overlayBuild: p }) })
+    buildOverlayAsync(base, { ...overlay, only }, { signal: stop.signal, onProgress: (p) => building === job && useReplayStore.setState({ overlayBuild: p }), onNote: sayOverlayNote })
       .then(async (d) => {
         // No longer wanted: an overlay the core holds goes back (`letGo`).
         if (building !== job) return letGo(d);
@@ -138,6 +139,20 @@ export function useFigureOverlay(): void {
   const dataset = useStore((s) => s.dataset);
   const overlay = useReplayStore((s) => s.overlay);
   useEffect(() => applyOverlay(), [tab, mode, dataset, overlay]);
+}
+
+/** Said when the overlay is not built where it should be, or not with every column: in plain words, with its numbers. */
+export function overlayNoteText(n: OverlayNote): string {
+  const gb = Math.round(n.bytes / 1e8) / 10;
+  const parts = [];
+  if (n.why) parts.push(t('replay.overlay.onPage', { why: n.why, rows: int(n.rows) }));
+  if (n.slim) parts.push(t('replay.overlay.slim', { gb }));
+  if (n.step > 1) parts.push(t('replay.overlay.thinned', { step: int(n.step) }));
+  return parts.join(' ');
+}
+
+function sayOverlayNote(n: OverlayNote): void {
+  toast(overlayNoteText(n), n.why ? 'bad' : 'info', 15_000, 'overlay-note');
 }
 
 /** The figure overlay's build, over the view while it runs: what it does and how far it is. */
