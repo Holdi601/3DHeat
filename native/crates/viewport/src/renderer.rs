@@ -2392,7 +2392,7 @@ impl Renderer {
                 pass.draw(0..*n, 0..1);
             }
         }
-        // In `drawScene`'s order: cubes, figures, the scene's triangles, trails; then what is
+        // In `drawScene`'s order: cubes, the lines, figures, the scene's triangles; then what is
         // see-through, depth tested but not writing depth (`SEE_THROUGH_BELOW`); the far-off glyphs
         // over all of it; the overlay last.
         // The objectives under the units (`drawObjectivesUnder`): the marks on the ground (the zones'
@@ -2415,11 +2415,13 @@ impl Renderer {
         }
         if let Some((cube, look, rel, plain, _, _, data_at, data)) = &fig_groups {
             self.figures.draw_cubes(&mut pass, &figs, cube, look.as_ref());
+            // The lines (trails, view cones, look lines, hole outlines) before the figures, writing no depth: a
+            // figure drawn after stands over every line, so none crosses a person's body or face.
+            self.figures.draw_trails(&mut pass, &figs, data);
             self.figures.draw(&mut pass, &figs, rel, false);
             self.tracks.draw(&mut pass, &self.figures, plain, false);
             self.tracks.draw_trails(&mut pass, &self.device, &self.ring.buf, *data_at);
             self.figures.draw_tris(&mut pass, &figs, data, false);
-            self.figures.draw_trails(&mut pass, &figs, data);
             self.draw_shells(&mut pass, p, occ);
             self.figures.draw(&mut pass, &figs, rel, true);
             self.tracks.draw(&mut pass, &self.figures, plain, true);

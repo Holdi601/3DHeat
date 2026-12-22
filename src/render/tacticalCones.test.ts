@@ -1,3 +1,4 @@
+import { lineBase } from './lineFade';
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../state/types';
 import { TacticalLayer, type TacticalTrack } from './tactical';
@@ -86,6 +87,11 @@ describe('view cones', () => {
       if (Math.hypot(a[0], a[2]) < 1e-6) {
         fromLive++;
         expect(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])).toBeCloseTo(LIGHT_CONE_METRES, 4);
+        // Faded out near the camera (lineFade.ts): marked, from 0.5 at the eye to nothing at the end.
+        const alpha = (w: number) => out!.data[w * stride + 6];
+        expect(alpha(v)).toBeLessThan(0);
+        expect(lineBase(alpha(v))).toBeCloseTo(0.5, 4);
+        expect(lineBase(alpha(v + 1))).toBeCloseTo(0, 4);
       }
     }
     expect(fromLive).toBe(4);

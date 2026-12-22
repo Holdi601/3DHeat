@@ -1,4 +1,5 @@
 import { CUT_GLSL, CUT_LINE, CUT_LINE_SHARE, TRACE_GLSL } from '../../cut/draw';
+import { LINE_FADE_GLSL } from '../lineFade';
 import { CUT_FACE_GLSL, PLAN_GLSL } from '../planLook';
 import { CURVE_U0, CURVE_U1 } from '../../state/curve';
 import { TEAM_CHROMA, TEAM_LIGHTNESS, teamPaletteLab } from '../colors';
@@ -1697,14 +1698,16 @@ uniform float uFadeEnd;
 // 0 every triangle, 1 the solid ones only, 2 the see-through ones only (SEE_THROUGH_BELOW).
 uniform float uAlphaPass;
 ${CUT_GLSL}
+${LINE_FADE_GLSL}
 layout(location = 0) out vec4 outColor;
 void main() {
-  if (uAlphaPass > 0.5 && (uAlphaPass < 1.5) != (vColor.a >= ${SEE_THROUGH_BELOW})) discard;
+  if (uAlphaPass > 0.5 && (uAlphaPass < 1.5) != (lineBase(vColor.a) >= ${SEE_THROUGH_BELOW})) discard;
   if (cutAway(vWorld)) discard;
   float d = distance(vWorld, uCameraPos);
-  float fade = 1.0 - smoothstep(uFadeStart, uFadeEnd, d);
+  // A look line fades out near the camera (lineFade.ts).
+  float fade = (1.0 - smoothstep(uFadeStart, uFadeEnd, d)) * (vColor.a < 0.0 ? lineAlpha(vColor.a, d) / max(lineBase(vColor.a), 1e-6) : 1.0);
   if (fade <= 0.001) discard;
-  outColor = vec4(vColor.rgb, vColor.a * fade);
+  outColor = vec4(vColor.rgb, lineBase(vColor.a) * fade);
 }
 `;
 

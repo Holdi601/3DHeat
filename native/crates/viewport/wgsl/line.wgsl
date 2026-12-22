@@ -23,6 +23,19 @@ fn cutAway(p : vec3<f32>) -> bool {
 }
 
 
+fn lineBase(enc : f32) -> f32 {
+  if (enc >= 0.0) { return enc; }
+  let x = -enc;
+  return (x - floor(x)) / 0.999;
+}
+fn lineAlpha(enc : f32, d : f32) -> f32 {
+  if (enc >= 0.0) { return enc; }
+  let x = -enc;
+  let m = floor(x);
+  let k = m / 8.0;
+  return (x - m) / 0.999 * smoothstep(2.0 * k, 6.0 * k, d);
+}
+
 struct LineOut {
   @builtin(position) pos : vec4<f32>,
   @location(0) colour : vec4<f32>,
@@ -46,10 +59,11 @@ override alphaPass : f32 = 0.0;
 
 @fragment
 fn fsLine(in : LineOut) -> @location(0) vec4<f32> {
-  if (alphaPass > 0.5 && (alphaPass < 1.5) != (in.colour.a >= 0.995)) { discard; }
+  if (alphaPass > 0.5 && (alphaPass < 1.5) != (lineBase(in.colour.a) >= 0.995)) { discard; }
   if (cutAway(in.world)) { discard; }
   let d = distance(in.world, u.camera.xyz);
-  let fade = 1.0 - smoothstep(u.cfg.x, u.cfg.y, d);
+  // A look line fades out near the camera (lineFade.ts).
+  let fade = (1.0 - smoothstep(u.cfg.x, u.cfg.y, d)) * select(1.0, lineAlpha(in.colour.a, d) / max(lineBase(in.colour.a), 1e-6), in.colour.a < 0.0);
   if (fade <= 0.001) { discard; }
-  return vec4<f32>(in.colour.rgb, in.colour.a * fade);
+  return vec4<f32>(in.colour.rgb, lineBase(in.colour.a) * fade);
 }

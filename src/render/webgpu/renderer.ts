@@ -3414,6 +3414,22 @@ export class WebgpuRenderer implements Renderer {
       }
     }
 
+    // The lines (trails, view cones, look lines, hole outlines) before the figures, writing no depth: a figure
+    // drawn after stands over every line, so none crosses a person's body or face, even one in front of it
+    // (`figureLines.test.ts`).
+    if (params.trailVerts && params.trailVertCount > 0) {
+      this.trailBuffer = this.uploadLines(
+        this.trailBuffer,
+        params.trailVerts,
+        params.trailVertCount,
+        'trails',
+      );
+      pass.setPipeline(this.linePipeline);
+      pass.setBindGroup(0, this.sceneBindGroup(this.linePipeline, 'line', dataOffset));
+      pass.setVertexBuffer(0, this.trailBuffer);
+      pass.draw(params.trailVertCount);
+    }
+
     if ((params.figureBatches && params.figureBatches.length) || params.gpuTracks) {
       this.figures ??= new GpuFigures(this.device, SCENE_FORMAT, DEPTH_FORMAT, alphaBlend());
       const group = this.figureBindGroup(this.figures, plainOffset);
@@ -3435,19 +3451,6 @@ export class WebgpuRenderer implements Renderer {
       pass.setBindGroup(0, this.sceneBindGroup(this.triPipeline, 'tris', dataOffset));
       pass.setVertexBuffer(0, this.triBuffer);
       pass.draw(params.sceneTriVertCount);
-    }
-
-    if (params.trailVerts && params.trailVertCount > 0) {
-      this.trailBuffer = this.uploadLines(
-        this.trailBuffer,
-        params.trailVerts,
-        params.trailVertCount,
-        'trails',
-      );
-      pass.setPipeline(this.linePipeline);
-      pass.setBindGroup(0, this.sceneBindGroup(this.linePipeline, 'line', dataOffset));
-      pass.setVertexBuffer(0, this.trailBuffer);
-      pass.draw(params.trailVertCount);
     }
 
     // The see-through structures over all of it (see `drawLevel`).

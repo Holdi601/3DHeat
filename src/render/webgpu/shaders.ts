@@ -7,6 +7,7 @@ import { BLEND_LAYER_VEC4, BLEND_MARK } from '../../data/atlas';
 import { surfaceLightWgsl } from '../surfaceLight';
 import { WEDGE_DISC_PX, WEDGE_FULL_PX, WEDGE_TIGHT_MAX } from '../direction';
 import { DEPTH_WGSL } from '../depth';
+import { LINE_FADE_WGSL } from '../lineFade';
 import { STRUCTURE_LIGHT_EXPONENT } from '../levelLight';
 import { CUT_LINE, CUT_LINE_SHARE, cutWgsl, TRACE_WGSL } from '../../cut/draw';
 import { CUT_FACE, planWgsl } from '../planLook';
@@ -1376,6 +1377,7 @@ struct SceneUniforms {
 };
 @group(0) @binding(0) var<uniform> u : SceneUniforms;
 ${CUT_WGSL}
+${LINE_FADE_WGSL}
 
 struct LineOut {
   @builtin(position) pos : vec4<f32>,
@@ -1400,12 +1402,13 @@ override alphaPass : f32 = 0.0;
 
 @fragment
 fn fsLine(in : LineOut) -> @location(0) vec4<f32> {
-  if (alphaPass > 0.5 && (alphaPass < 1.5) != (in.colour.a >= ${SEE_THROUGH_BELOW})) { discard; }
+  if (alphaPass > 0.5 && (alphaPass < 1.5) != (lineBase(in.colour.a) >= ${SEE_THROUGH_BELOW})) { discard; }
   if (cutAway(in.world)) { discard; }
   let d = distance(in.world, u.camera.xyz);
-  let fade = 1.0 - smoothstep(u.cfg.x, u.cfg.y, d);
+  // A look line fades out near the camera (lineFade.ts).
+  let fade = (1.0 - smoothstep(u.cfg.x, u.cfg.y, d)) * select(1.0, lineAlpha(in.colour.a, d) / max(lineBase(in.colour.a), 1e-6), in.colour.a < 0.0);
   if (fade <= 0.001) { discard; }
-  return vec4<f32>(in.colour.rgb, in.colour.a * fade);
+  return vec4<f32>(in.colour.rgb, lineBase(in.colour.a) * fade);
 }
 `;
 

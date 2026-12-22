@@ -20,7 +20,7 @@ describe('see-through parts and effects', () => {
     expect(figureGlslVs()).toContain(`aColor.a >= ${SEE_THROUGH_BELOW}`);
     expect(figureWgsl()).toContain('override alphaPass');
     expect(figureWgsl()).toContain(`colour.a >= ${SEE_THROUGH_BELOW}`);
-    expect(LINE_FS).toContain(`vColor.a >= ${SEE_THROUGH_BELOW}`);
-    expect(LINE_WGSL).toContain(`in.colour.a >= ${SEE_THROUGH_BELOW}`);
+    expect(LINE_FS).toContain(`lineBase(vColor.a) >= ${SEE_THROUGH_BELOW}`);
+    expect(LINE_WGSL).toContain(`lineBase(in.colour.a) >= ${SEE_THROUGH_BELOW}`);
   });
 });

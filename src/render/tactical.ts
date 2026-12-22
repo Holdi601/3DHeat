@@ -27,6 +27,7 @@ import { unitShape } from '../ui/replay/objectType';
 import { useStore } from '../state/store';
 import { aimSoon, type AimNow } from '../figures/aim';
 import { LIGHT_CONE_METRES, cameraGlyph, cameraTracks, fovAt, lightCone, personConeLength, viewCone, type LookFrame } from './lookAids';
+import { nearFaded } from './lineFade';
 import { deadAt, deathsSoon } from '../data/deaths';
 import { pointAt, recordedColumns, slotsAt, withSlots } from '../ranges/recorded';
 import { detectRangeGame, type GameCatalogue } from '../ranges/catalog';
@@ -432,6 +433,10 @@ export class TacticalLayer {
   }
 
   private line(a: Vec3, b: Vec3, c: ArrayLike<number>, alpha: number, alphaB = alpha): void {
+    if (this.nearFade > 0) {
+      alpha = nearFaded(alpha, this.nearFade);
+      alphaB = nearFaded(alphaB, this.nearFade);
+    }
     this.reserve(2);
     let o = this.n * STRIDE;
     const B = this.buf;
@@ -469,6 +474,8 @@ export class TacticalLayer {
   }
 
   private readonly aimNow: AimNow = { yaw: NaN, pitch: NaN };
+  /** While a look aid is drawn: the world's units per metre, its lines fading out near the camera (`lineFade.ts`). */
+  private nearFade = 0;
 
   /** The look aids of one track (`lookAids.ts`): its camera glyph, its gun's line, or its view cone. */
   private look(
@@ -755,7 +762,14 @@ export class TacticalLayer {
       }
 
       // ---- where it looks: the recorded camera, a turret's gun, a player's eyes
-      if (lookAids && !dead) this.look(d, tr, i, p, bright, k, cams, aim, lookOn && inScope(aids.look, tr), !!aim && inScope(aids.aim, tr), aids.camera, aids.lookFov, team.lookLength, t, axesNow, team.aimLines, aids.lookFull);
+      if (lookAids && !dead) {
+        this.nearFade = k;
+        try {
+          this.look(d, tr, i, p, bright, k, cams, aim, lookOn && inScope(aids.look, tr), !!aim && inScope(aids.aim, tr), aids.camera, aids.lookFov, team.lookLength, t, axesNow, team.aimLines, aids.lookFull);
+        } finally {
+          this.nearFade = 0;
+        }
+      }
 
       const row = tr.row;
       if (dead || row < 0 || !cols.any) continue;

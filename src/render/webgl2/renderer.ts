@@ -2474,6 +2474,11 @@ export class Webgl2Renderer implements Renderer {
     this.relCamera[0] = params.cameraPos[0] - o[0];
     this.relCamera[1] = params.cameraPos[1] - o[1];
     this.relCamera[2] = params.cameraPos[2] - o[2];
+    // The lines (trails, view cones, look lines, hole outlines) before the figures, writing no depth: a figure
+    // drawn after stands over every line, so none crosses a person's body or face (`figureLines.test.ts`).
+    if (params.trailVerts && params.trailVertCount > 0) {
+      this.drawDynamicLines(params, params.trailVerts, params.trailVertCount, this.trailVao, this.trailBuf, 'trail');
+    }
     if (params.figureBatches && params.figureBatches.length) {
       this.figures ??= new GlFigures(this.gl, true);
       this.figures.draw(params.figureBatches, params.viewProjRel, this.relCamera, null, 1);
@@ -2484,9 +2489,6 @@ export class Webgl2Renderer implements Renderer {
       this.tracks.draw(params.gpuTracks, params.viewProj, params.cameraPos, this.figures, { viewProj: params.viewProjRel, camera: this.relCamera, origin: o }, params.gpuTracks.people ? (this.people ??= new GlPeople(this.gl)) : null);
     }
     if (params.sceneTris && params.sceneTriVertCount > 0) this.drawSceneTris(params, params.sceneTris, params.sceneTriVertCount, 1);
-    if (params.trailVerts && params.trailVertCount > 0) {
-      this.drawDynamicLines(params, params.trailVerts, params.trailVertCount, this.trailVao, this.trailBuf, 'trail');
-    }
     // The see-through structures over all of it: a figure behind one shows
     // through it as the ground behind it does, and one in front hides it.
     if (params.level?.kind === 'model') this.drawLevel(params, params.level, true);
@@ -3019,7 +3021,10 @@ export class Webgl2Renderer implements Renderer {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(vao);
     if (which === 'trail') putCut(gl, u, params.cut?.data);
+    // Lines write no depth: the figures drawn after them stand over them.
+    gl.depthMask(false);
     gl.drawArrays(gl.LINES, 0, vertCount);
+    gl.depthMask(true);
     if (which === 'trail') putCut(gl, u, null);
     gl.disable(gl.BLEND);
   }
