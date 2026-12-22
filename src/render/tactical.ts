@@ -26,7 +26,7 @@ import { unitsPerMetre } from '../ui/replay/replayData';
 import { unitShape } from '../ui/replay/objectType';
 import { useStore } from '../state/store';
 import { aimSoon, type AimNow } from '../figures/aim';
-import { cameraGlyph, cameraTracks, fovAt, viewCone, type LookFrame } from './lookAids';
+import { cameraGlyph, cameraTracks, fovAt, personConeLength, viewCone, type LookFrame } from './lookAids';
 import { pointAt, recordedColumns, slotsAt, withSlots } from '../ranges/recorded';
 import { detectRangeGame, type GameCatalogue } from '../ranges/catalog';
 import { gameSensors, sensorsFor, type SensorSpec } from '../ranges/sensors';
@@ -526,7 +526,7 @@ export class TacticalLayer {
     const level = Math.hypot(a.fwd[0], a.fwd[2]) > 1e-6;
     const up: Vec3 = level ? a.up : [0, 1, 0];
     const eye: Vec3 = [p[0], p[1] + 1.6 * k, p[2]];
-    const c = viewCone({ o: eye, fwd: a.fwd, up, right: a.right }, fov, aspect, Math.max(1e-6, length));
+    const c = viewCone({ o: eye, fwd: a.fwd, up, right: a.right }, fov, aspect, personConeLength(length, k));
     for (const [x, y] of c.edges) this.line(x, y, colour, 0.85, 0.35);
     for (const [x, y] of c.mid) this.line(x, y, colour, 0.25);
   }

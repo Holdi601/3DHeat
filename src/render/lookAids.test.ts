@@ -1,10 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../state/types';
-import { cameraGlyph, cameraTracks, fovAt, verticalFov, viewCone, type LookFrame } from './lookAids';
+import { cameraGlyph, cameraTracks, fovAt, PERSON_CONE_METRES, personConeLength, verticalFov, viewCone, type LookFrame } from './lookAids';
 
 const f: LookFrame = { o: [0, 0, 0], fwd: [1, 0, 0], up: [0, 1, 0], right: [0, 0, 1] };
 
 describe('where people look', () => {
+  it("holds a person's view cone to a few metres, whatever the map's size makes the look length", () => {
+    // An Arma recording without an entity size: the look length is a 200th of a 25 km extent.
+    expect(personConeLength(125, 1)).toBe(PERSON_CONE_METRES);
+    expect(personConeLength(3, 1)).toBe(3);
+    // Source units (about 40 a metre): the same metres in the data's units.
+    expect(personConeLength(5000, 40)).toBe(PERSON_CONE_METRES * 40);
+    expect(personConeLength(NaN, 1)).toBe(PERSON_CONE_METRES);
+    // So its upper edges stay low: at a 90 degree view the far rim is under 5 m above the eye.
+    const c = viewCone(f, 90, 16 / 9, personConeLength(125, 1));
+    const top = Math.max(...c.edges.flat().map((p) => p[1]));
+    expect(top).toBeLessThan(5);
+  });
+
   it('draws a view cone as wide as its field of view', () => {
     const c = viewCone(f, 90, 1, 10);
     // Four edges, the far rim, the line of sight; a rim halfway.

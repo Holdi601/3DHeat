@@ -34,6 +34,19 @@ const at = (f: LookFrame, a: number, r: number, u: number): Vec3 => [
   f.o[2] + f.fwd[2] * a + f.right[2] * r + f.up[2] * u,
 ];
 
+/** How far a person's view cone reaches, metres: a few strides, to read the way they face, never a ray across the map. */
+export const PERSON_CONE_METRES = 8;
+
+/**
+ * A person's view cone length: the view's look length (`calibrate.ts`, a share of the map's extent where the data
+ * gives no size) held to `PERSON_CONE_METRES`, in the data's own units (`unitsPerMetre`). A cone as long as the map
+ * is wide sends its upper edges up into the sky and its rim across everything in the view.
+ */
+export function personConeLength(length: number, unitsPerMetre: number): number {
+  const most = PERSON_CONE_METRES * (unitsPerMetre > 0 ? unitsPerMetre : 1);
+  return Number.isFinite(length) && length > 0 ? Math.min(length, most) : most;
+}
+
 /**
  * A view cone as line segments (pairs of points): from the eye to the four
  * corners of the view at `length`, the far rim, and a fainter rim halfway
