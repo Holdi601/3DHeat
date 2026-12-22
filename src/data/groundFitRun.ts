@@ -203,6 +203,9 @@ export function installGroundFit(store: Host): () => void {
       return;
     }
     const d = s.dataset;
+    // Said of the new dataset at once, before its check is made: the one before is let go even when the check
+    // takes long or never finishes (a match loaded in another's place kept the first one held, CI 2026-12-22).
+    useGroundFit.setState({ dataset: d, level: s.level, checks: [], fixes: madeHere.get(d) ?? [], snap: null, grounded: groundedOf(d) });
     settleHeights(d, true);
     void run(d, s.level).finally(() => settleHeights(d, false));
   };
