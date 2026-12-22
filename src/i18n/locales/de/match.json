@@ -138,7 +138,7 @@
   "match.picker.all": "Alle {count, plural, one {# Match} other {# Matches}} auf einmal",
   "match.picker.allSub": "Alle Matches zusammen abgespielt, jedes mit seiner eigenen Uhr",
   "match.picker.addTitle": "Dieses Match zusammen mit den anderen angehakten abspielen",
-  "match.picker.rows": "{count, plural, one {# Zeile} other {# Zeilen}}",
+  "match.picker.rows": "{count, plural, one {# Moment} other {# Momente}}",
   "match.picker.sessionHint": "Das Figuren-Replay spielt jeweils ein Match ab. Um mehrere Matches oder Runden übereinanderzulegen, nutze das Figuren-Overlay im Tab „Heatmap“.",
   "match.game.title": "Punktetafel · {map}",
   "match.game.recordedBy": "aufgezeichnet von {name}",
@@ -198,5 +198,7 @@
   "match.rounds.fullTitle": "Die Vorbereitung wird übersprungen. Klicken, um wieder ganze Runden mit Freeze Time und Drohnenphase abzuspielen",
   "match.rounds.whole": "Ganzes Match",
   "match.rounds.wholeTitle": "Die Zeitleiste zeigt das ganze Match statt nur einer Runde",
-  "match.rounds.marks": "Grau: Kills. Blau: die des verfolgten Spielers. Gelb: Bombe gelegt. Grün: entschärft. Orange: explodiert. Rot: Lesezeichen. Auf eine Markierung klicken, um dorthin zu springen."
+  "match.rounds.marks": "Grau: Kills. Blau: die des verfolgten Spielers. Gelb: Bombe gelegt. Grün: entschärft. Orange: explodiert. Rot: Lesezeichen. Auf eine Markierung klicken, um dorthin zu springen.",
+  "match.picker.titleRounds": "Runden im Replay",
+  "match.picker.allRounds": "Alle {count, plural, one {# Runde} other {# Runden}} auf einmal"
 }

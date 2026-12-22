@@ -198,5 +198,7 @@
   "match.rounds.fullTitle": "The preparation is skipped. Click to play full rounds again, with freeze time and drone phase",
   "match.rounds.whole": "Whole match",
   "match.rounds.wholeTitle": "The time bar covers the whole match instead of one round",
-  "match.rounds.marks": "Grey: kills. Blue: the followed player's. Yellow: bomb planted. Green: defused. Orange: exploded. Red: bookmarks. Click a mark to go there."
+  "match.rounds.marks": "Grey: kills. Blue: the followed player's. Yellow: bomb planted. Green: defused. Orange: exploded. Red: bookmarks. Click a mark to go there.",
+  "match.picker.titleRounds": "Rounds in the replay",
+  "match.picker.allRounds": "All {count, plural, one {# round} other {# rounds}} at once"
 }

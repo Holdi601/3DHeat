@@ -940,7 +940,7 @@
   "heat.legend.minus": "− Seite",
   "heat.legend.teams": "{first} und {more} weitere",
   "heat.legend.unit.rows": "Zeilen pro {area}, geglättet über den Sprite",
-  "heat.legend.unit.share": "% der Zeilen der Seite pro {area}",
+  "heat.legend.unit.share": "% der Momente der Seite pro {area}",
   "heat.legend.unit.match": "Zeilen pro {area} in einem Match der Seite",
   "heat.legend.unit.heat": "Heat (Sprite-Gewichte addiert)",
   "heat.legend.unit.rate": "Anteil der + Seite an den Zeilen an einer Stelle, im Vergleich zum Gesamtanteil",

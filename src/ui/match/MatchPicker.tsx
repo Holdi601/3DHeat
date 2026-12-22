@@ -36,6 +36,11 @@ function describe(e: MatchEntry, games: GameMatch[], docs: MatchDoc[]): { name: 
 
 const NO_ENTRIES: MatchEntry[] = [];
 
+/** Entries that are the rounds of one match ("Round 01", CS2's "<match> #03") are called rounds, not matches. */
+export function areRounds(names: readonly string[]): boolean {
+  return names.length > 1 && names.every((n) => /^(round|runde)\s*\d+$/i.test(n.trim()) || /\s#\d+$/.test(n));
+}
+
 /**
  * The matches in the loaded replay: one, several or all of them played back
  * at once. A click picks one; the box beside it adds or takes away one more.
@@ -82,6 +87,7 @@ export function MatchPicker() {
   const isOn = (e: MatchEntry) => picked === null || picked.includes(e.index);
   // The figure replay plays one match or all of them; the heat adds up any set.
   const multi = set.via === 'column' && mode !== 'team';
+  const rounds = areRounds(set.entries.map((e) => describe(e, games, docs).name));
   // Pick, and bring them into view: matches on different maps are kilometres apart.
   const pick = (picked: number[] | null) => {
     const b = pickMatches(dataset, picked);
@@ -91,10 +97,10 @@ export function MatchPicker() {
     }
   };
   return (
-    <Section title={t('match.picker.title')} defaultOpen right={<span className="count">{set.entries.length > 1 ? int(set.entries.length) : ''}</span>}>
+    <Section title={t(rounds ? 'match.picker.titleRounds' : 'match.picker.title')} defaultOpen right={<span className="count">{set.entries.length > 1 ? int(set.entries.length) : ''}</span>}>
       {set.entries.length > 1 && !replay && (
         <div className={`match-row${picked === null ? ' on' : ''}`} onClick={() => pick(null)}>
-          <div className="match-name">{t('match.picker.all', { count: set.entries.length })}</div>
+          <div className="match-name">{t(rounds ? 'match.picker.allRounds' : 'match.picker.all', { count: set.entries.length })}</div>
           <div className="match-sub">{t('match.picker.allSub')}</div>
         </div>
       )}

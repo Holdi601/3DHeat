@@ -138,7 +138,7 @@
   "match.picker.all": "All {count, plural, one {# match} other {# matches}} at once",
   "match.picker.allSub": "Every match played back together, each on its own clock",
   "match.picker.addTitle": "Play this match together with the others ticked",
-  "match.picker.rows": "{count, plural, one {# row} other {# rows}}",
+  "match.picker.rows": "{count, plural, one {# moment} other {# moments}}",
   "match.picker.sessionHint": "The figure replay plays one match at a time. To lay several matches or rounds over each other, use the Figure overlay in the Heatmap tab.",
   "match.game.title": "Scoreboard · {map}",
   "match.game.recordedBy": "recorded by {name}",
@@ -198,5 +198,7 @@
   "match.rounds.fullTitle": "The preparation is skipped. Click to play full rounds again, with freeze time and drone phase",
   "match.rounds.whole": "Whole match",
   "match.rounds.wholeTitle": "The time bar covers the whole match instead of one round",
-  "match.rounds.marks": "Grey: kills. Blue: the followed player's. Yellow: bomb planted. Green: defused. Orange: exploded. Red: bookmarks. Click a mark to go there."
+  "match.rounds.marks": "Grey: kills. Blue: the followed player's. Yellow: bomb planted. Green: defused. Orange: exploded. Red: bookmarks. Click a mark to go there.",
+  "match.picker.titleRounds": "Rounds in the replay",
+  "match.picker.allRounds": "All {count, plural, one {# round} other {# rounds}} at once"
 }

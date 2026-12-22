@@ -920,7 +920,7 @@
   "heat.legend.area.km": "km²",
   "heat.legend.area.m100": "100 m²",
   "heat.legend.unit.rows": "rows per {area}, smoothed over the sprite",
-  "heat.legend.unit.share": "% of the side's rows per {area}",
+  "heat.legend.unit.share": "% of the side's moments per {area}",
   "heat.legend.unit.match": "rows per {area} in one match of the side",
   "heat.legend.unit.heat": "heat (sprite weights added up)",
   "heat.legend.unit.rate": "the + side's share of the rows at a place, around its share overall",
