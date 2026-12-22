@@ -273,8 +273,21 @@ async function build(skin: SkinRef): Promise<SkinAnswer & { levels: Uint8Array[]
   return { id: 0, w: skin.w, h: skin.h, levels, ...(surface ? { surface } : {}), ...(bad ? { bad } : {}) };
 }
 
-/** Compressed atlases kept in this browser, by their model's version (`SkinRef.key` has the pack's tag). */
-const KEPT = '3dheat-atlas-bc7-1';
+/**
+ * Compressed atlases kept in this browser, by their model's version (`SkinRef.key` has the pack's tag). The name
+ * changes with every change to how an atlas is made (`skinKept.test.ts` holds it to the code), so an atlas made
+ * before is never used again; the older ones are deleted (`dropOlder`).
+ */
+export const KEPT = '3dheat-atlas-bc7-2';
+const KEPT_FAMILY = '3dheat-atlas-bc7-';
+let dropped = false;
+
+/** The atlases older versions kept, deleted once a session: up to a gigabyte no one reads any more. */
+async function dropOlder(): Promise<void> {
+  if (dropped) return;
+  dropped = true;
+  for (const name of await caches.keys()) if (name.startsWith(KEPT_FAMILY) && name !== KEPT) await caches.delete(name);
+}
 /** The most kept, the oldest going first: about a gigabyte. */
 const MOST_KEPT = 160;
 const keptAt = (skin: SkinRef) => `/__heat3d/kept-atlas/${encodeURIComponent(`${skin.key}|${skin.w}x${skin.h}|${skin.surface ? 's' : ''}`)}`;
@@ -299,6 +312,7 @@ async function kept(skin: SkinRef): Promise<(SkinAnswer & { levels: Uint8Array[]
   // A file the user opened (a race car's) is not kept: its key says nothing of its contents.
   if (skin.blob || typeof caches === 'undefined') return null;
   try {
+    await dropOlder();
     const hit = await (await caches.open(KEPT)).match(keptAt(skin));
     return hit ? splitKept(new Uint8Array(await hit.arrayBuffer()), skin) : null;
   } catch {
