@@ -257,6 +257,9 @@ pub struct Built {
     pub lifetime: Option<Vec<f32>>,
     pub max_lifetime_gap: f64,
     pub person_shared: Option<Vec<u8>>,
+    /// Each person's session: the one all its rows are in, `MANY_SESSIONS` where they are in more, `NO_SESSION`
+    /// without rows (`person_sessions`).
+    pub person_session: Option<Vec<u32>>,
     pub shared_count: usize,
     pub attrs: Vec<Attr>,
     /// Category columns past `MAX_GROUPS`, with their counts, in order.
@@ -962,6 +965,10 @@ pub(crate) fn finish(g: Gathered, spec: &BuildSpec, t0: Instant, progress: &(dyn
         person_shared = Some(life.shared);
     }
     let lifetime_ms = t_life.elapsed().as_secs_f64() * 1e3;
+    let mut person_session = match (&person, &session) {
+        (Some(p), Some(s)) if !person_dict.labels.is_empty() => Some(person_sessions(p, s, person_dict.labels.len())),
+        _ => None,
+    };
     let mut session_labels = if session.is_some() { session_dict.labels } else { Vec::new() };
     let mut sessions_dropped = 0;
     if session.is_some() && session_labels.len() > max_sessions {
@@ -970,6 +977,7 @@ pub(crate) fn finish(g: Gathered, spec: &BuildSpec, t0: Instant, progress: &(dyn
         session_rows = None;
         session_start = None;
         session_end = None;
+        person_session = None;
     }
 
     Ok(Built {
@@ -1003,6 +1011,7 @@ pub(crate) fn finish(g: Gathered, spec: &BuildSpec, t0: Instant, progress: &(dyn
         lifetime,
         max_lifetime_gap: max_gap,
         person_shared,
+        person_session,
         shared_count,
         attrs,
         dropped_columns,
@@ -1710,6 +1719,28 @@ pub fn fill_flat_heights(persons: &[u32], unit: &Dict, how: &Dict, vertical: &mu
     filled
 }
 
+/// A person's session where its rows are in more than one (`person_sessions`).
+pub const MANY_SESSIONS: u32 = u32::MAX - 1;
+/// A person's session where it has no rows.
+pub const NO_SESSION: u32 = u32::MAX;
+
+/// Each person's session, one pass over the rows: which units a round has is then a look-up a person, not a pass over
+/// every row on the viewer's thread (43 War Thunder battles: 18 million rows read again and again while the Match
+/// tab played, 2026-12-22).
+pub fn person_sessions(person: &[u32], session: &[u32], people: usize) -> Vec<u32> {
+    let mut out = vec![NO_SESSION; people];
+    for (&p, &s) in person.iter().zip(session) {
+        let Some(o) = out.get_mut(p as usize) else { continue };
+        if *o == NO_SESSION {
+            *o = s;
+        } else if *o != s {
+            *o = MANY_SESSIONS;
+        }
+    }
+    out
+}
+
+
 /// `buildRoster`: person to team, person to slot within it, team sizes.
 fn roster(person: &[u32], team: Option<&[u16]>, people: usize, teams: usize) -> (Vec<u16>, Vec<u16>, Vec<u32>) {
     let mut person_team = vec![0u16; people];
@@ -2077,6 +2108,15 @@ pub fn pack_times(c: &ChunkInfo, time: &[f32], life: &[f32], max_gap: f64, out: 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn each_person_knows_its_session() {
+        use super::{person_sessions, MANY_SESSIONS, NO_SESSION};
+        // Person 0 in session 2 only, person 1 in sessions 0 and 1, person 2 without rows, person 9 past the roster.
+        let person = [0, 1, 0, 1, 9];
+        let session = [2, 0, 2, 1, 5];
+        assert_eq!(person_sessions(&person, &session, 3), vec![2, MANY_SESSIONS, NO_SESSION]);
+    }
+
     use super::*;
 
     #[test]

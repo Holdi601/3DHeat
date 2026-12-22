@@ -44,6 +44,11 @@ export interface AxisMapping {
   scale: number;
 }
 
+/** `Dataset.personSession` of a person whose rows are in more than one session (`build.rs` MANY_SESSIONS). */
+export const MANY_SESSIONS = 0xfffffffe;
+/** `Dataset.personSession` of a person without rows (`build.rs` NO_SESSION). */
+export const NO_SESSION = 0xffffffff;
+
 export const DEFAULT_AXIS_MAPPING: AxisMapping = {
   up: 'z',
   flipX: false,
@@ -334,6 +339,12 @@ export interface Dataset {
    * Null when there is no time or no person column to detect it from.
    */
   personShared: Uint8Array | null;
+
+  /**
+   * Each person's session (`sessionId`): the one all its rows are in, `MANY_SESSIONS` where they are in more, `NO_SESSION`
+   * without rows. From the app's core, worked out once at the load; absent elsewhere (a pass over the rows then).
+   */
+  personSession?: Uint32Array | null;
 
   /** Radians. Null when no look direction mapped. */
   yaw: Float32Array | null;

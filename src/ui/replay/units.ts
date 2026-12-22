@@ -18,7 +18,7 @@
 import { classOfType, isEffectDomain } from '../../figures/symbolClass';
 import { OBJECT_PAWN } from '../../figures/tactical';
 import { CANON } from '../../data/canonical';
-import type { AttributeColumn, Dataset } from '../../state/types';
+import { MANY_SESSIONS, type AttributeColumn, type Dataset } from '../../state/types';
 import { personRows, personRowsSteps } from '../../data/flight';
 import { trackName } from './replayData';
 import { isOverlay } from '../../match/overlay';
@@ -462,9 +462,26 @@ export function* unitsInPlaySteps(d: Dataset, session: number, match: { column: 
   if (!cache) playCache.set(rowsOf(d), (cache = new Map()));
   const hit = cache.get(key);
   if (hit) return hit;
-  const idx = yield* personRowsSteps(d);
   const { units, personUnit } = unitsOf(d);
   const out = new Set<string>();
+  // Each person's session from the load (`personSession`): a look-up a person. Read off the rows, 43 War Thunder
+  // battles' 18 million were read again while the Match tab played (1.7 of 4 s of its thread, 2026-12-22).
+  const ps = d.personSession;
+  if (ps && !match && session >= 0) {
+    let many = false;
+    for (let p = 0; p < personUnit.length; p++) {
+      const u = units[personUnit[p]];
+      if (!u) continue;
+      if (ps[p] === session) out.add(u.key);
+      else if (ps[p] === MANY_SESSIONS) many = true;
+    }
+    if (!many) {
+      cache.set(key, out);
+      return out;
+    }
+    out.clear();
+  }
+  const idx = yield* personRowsSteps(d);
   const col = match ? d.attrs.find((a) => a.name === match.column) : undefined;
   const allowed = match ? new Set(match.allowed) : null;
   if (idx) {
