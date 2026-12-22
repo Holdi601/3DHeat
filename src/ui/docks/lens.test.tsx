@@ -9,7 +9,7 @@ import { useStore } from '../../state/store';
 import type { Dataset, FilterSpec } from '../../state/types';
 import { SHORTCUTS } from '../shell/shortcuts';
 import { onlyShown, setOnly } from '../replay/UnitList';
-import { count, COUNTED, countedIn, countedNow, kindsSteps, valuesOf } from './counted';
+import { count, COUNTED, countedIn, countedNow, kindsSteps, valuesOf, type Held } from './counted';
 import { chipsOf, chipWords, KEPT, offered, rememberFilter, usedHere, useUsedFilters, withFilter, without } from './filterChips';
 import { scopeWords } from './Scope';
 import { Result, shortTeam, TEAM_CHARS } from './Filters';
@@ -18,6 +18,8 @@ import { APART, endsOf, momentsWithin, moveEnd, settingsFor } from './Scale';
 
 const src = (f: string) => readFileSync(join(__dirname, f), 'utf8');
 const at = (k: EventKind) => EVENT_KINDS.indexOf(k);
+/** What a column of every kind there could be holds: each kind at its place in the taxonomy. */
+const kinds = (...k: EventKind[]): Held => new Map(k.map((x) => [x, at(x)]));
 const words = en as Record<string, string>;
 
 /** A small table: `events` a row, a weapon and a round. */
@@ -45,20 +47,41 @@ const all = <T,>(g: Generator<unknown, T, void>): T => {
 };
 
 describe('what is counted', () => {
-  const held = all(kindsSteps(data(['position', 'fire', 'launch', 'hit', 'damage', 'death', 'crash', 'kill']))) as ReadonlySet<EventKind>;
+  const held = all(kindsSteps(data(['position', 'fire', 'launch', 'hit', 'damage', 'death', 'crash', 'kill'])));
 
   it('offers only what the rows hold, read from the rows and not from the list of every kind there could be', () => {
-    expect([...held].sort()).toEqual(['crash', 'damage', 'death', 'fire', 'hit', 'kill', 'launch', 'position']);
+    expect([...held.keys()].sort()).toEqual(['crash', 'damage', 'death', 'fire', 'hit', 'kill', 'launch', 'position']);
     expect(countedIn(held)).toEqual([...COUNTED]);
-    expect(countedIn(new Set<EventKind>(['position', 'kill']))).toEqual(['all', 'went', 'made']);
-    expect(countedIn(new Set<EventKind>(['position']))).toEqual([]);
-    expect(countedIn(new Set())).toEqual([]);
+    expect(countedIn(kinds('position', 'kill'))).toEqual(['all', 'went', 'made']);
+    expect(countedIn(kinds('position'))).toEqual([]);
+    expect(countedIn(new Map())).toEqual([]);
   });
 
   it('counts the damage taken as "hit", and the hits where the source has no damage', () => {
     expect(valuesOf('hit', held)).toEqual([at('damage')]);
-    expect(valuesOf('hit', new Set<EventKind>(['hit']))).toEqual([at('hit')]);
-    expect(valuesOf('hit', new Set<EventKind>(['kill']))).toBeNull();
+    expect(valuesOf('hit', kinds('hit'))).toEqual([at('hit')]);
+    expect(valuesOf('hit', kinds('kill'))).toBeNull();
+  });
+
+  it('reads a column that lists only the kinds there are: the value of a kind is its place in that list', () => {
+    // As data/canonical.ts adds it: position, fire, kill, death in the taxonomy's order, nothing else.
+    const d = data([]);
+    const labels = ['position', 'fire', 'kill', 'death'];
+    d.count = 4;
+    d.attrs = [{ name: CANON.event, kind: 'category', data: Uint32Array.from([0, 1, 2, 3]), categories: labels, min: 0, max: 3 }];
+    const own = all(kindsSteps(d));
+    expect([...own.entries()]).toEqual([['position', 0], ['fire', 1], ['kill', 2], ['death', 3]]);
+    expect(countedIn(own)).toEqual(['all', 'went', 'fired', 'out', 'made']);
+    expect(count([], own, 'made')).toEqual([{ kind: 'categories', column: CANON.event, allowed: [2] }]);
+    expect(countedNow([{ kind: 'categories', column: CANON.event, allowed: [3] }], own)).toEqual(['out']);
+  });
+
+  it('is worked out once: asked again, its first step is the answer (the caption asks on every draw)', () => {
+    const d = data(['position', 'kill']);
+    all(kindsSteps(d));
+    const again = kindsSteps(d).next();
+    expect(again.done).toBe(true);
+    expect([...(again.value as Held).keys()]).toEqual(['position', 'kill']);
   });
 
   it('a click counts only this, the lit one again everything, Ctrl adds and takes away', () => {
