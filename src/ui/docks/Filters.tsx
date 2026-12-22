@@ -44,7 +44,7 @@ const NO_ROWS = new Float32Array(0);
 export const ABILITY_COLUMN = '\u0001ability';
 
 /** What is open: the menu, or the editor of one column; from outside too (Display › Abilities, "Heat map of abilities"). */
-const useFilterOpen = create<{ open: { column: string | null } | null }>(() => ({ open: null }));
+export const useFilterOpen = create<{ open: { column: string | null } | null }>(() => ({ open: null }));
 
 /** Opens the Ability filter, with the Match shown as heat: the casts are a heat map. */
 export function openAbilityFilter(): void {
@@ -123,7 +123,7 @@ export function Filters({ d }: { d: Dataset }) {
           +{int(hidden)}
         </button>
       )}
-      {open && <Menu d={loaded} column={open.column} filters={filters} onColumn={(column) => setOpen({ column })} onClose={close} />}
+      {open && <Menu d={d} game={abilityGame(loaded)} column={open.column} filters={filters} onColumn={(column) => setOpen({ column })} onClose={close} />}
     </div>
   );
 }
@@ -253,17 +253,18 @@ function Teams({ d }: { d: Dataset }) {
 }
 
 /** The card under the bar: the filters used before and the columns to filter by, or one column's values. */
-function Menu({ d, column, filters, onColumn, onClose }: { d: Dataset; column: string | null; filters: FilterSpec[]; onColumn: (column: string) => void; onClose: () => void }) {
+function Menu({ d, game, column, filters, onColumn, onClose }: { d: Dataset; game: 'hero' | 'siege' | null; column: string | null; filters: FilterSpec[]; onColumn: (column: string) => void; onClose: () => void }) {
   const list = useUsedFilters((s) => s.used[gameNow()]);
   const first = useRef<HTMLButtonElement>(null);
   const place = useUnder('filter-add');
   useEffect(() => first.current?.focus({ preventScroll: true }), [column]);
   const set = useStore.getState().setFilters;
+  const word = (key: string) => t(game === 'siege' ? `${key}Siege` : key);
   if (column === ABILITY_COLUMN)
     return (
-      <div className="dock-pop filter-pop edit" ref={place} role="dialog" aria-label={abilityText(d, 'docks.abilities.filter')} data-testid="filter-edit-ability">
+      <div className="dock-pop filter-pop edit" ref={place} role="dialog" aria-label={word('docks.abilities.filter')} data-testid="filter-edit-ability">
         <div className="dock-pop-head">
-          {abilityText(d, 'docks.abilities.filter')}
+          {word('docks.abilities.filter')}
           <CloseX way="filter-edit" onClose={onClose} />
         </div>
         <AbilityHeat />
@@ -324,10 +325,10 @@ function Menu({ d, column, filters, onColumn, onClose }: { d: Dataset; column: s
       )}
       <div role="group" aria-label={t('docks.filter.by')}>
         <h4>{t('docks.filter.by')}</h4>
-        {abilityGame(d) && (
+        {game && (
           <button type="button" role="menuitem" data-usage="filter:ability" data-testid="filter-ability" onClick={() => openAbilityFilter()}>
-            <span>{abilityText(d, 'docks.abilities.filter')}</span>
-            <small>{abilityText(d, 'docks.abilities.filterSay')}</small>
+            <span>{word('docks.abilities.filter')}</span>
+            <small>{word('docks.abilities.filterSay')}</small>
             <Icon name="right" size={11} />
           </button>
         )}

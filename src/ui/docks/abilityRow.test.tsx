@@ -93,3 +93,13 @@ describe('the jump arrows', () => {
     expect(r.value.abilities.times.length).toBe(0);
   });
 });
+
+describe('Heat map of abilities', () => {
+  it('opens the Ability filter with the match shown as heat', async () => {
+    const { openAbilityFilter, useFilterOpen, ABILITY_COLUMN } = await import('./Filters');
+    useStore.getState().setMode('team');
+    openAbilityFilter();
+    expect(useStore.getState().mode).toBe('heat-simple');
+    expect(useFilterOpen.getState().open).toEqual({ column: ABILITY_COLUMN });
+  });
+});
