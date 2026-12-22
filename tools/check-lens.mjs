@@ -217,7 +217,8 @@ async function vehicles(width) {
       const words = [await word()];
       for (let i = 0; i < 2; i++) {
         await p.click(id('row-explosions'));
-        await wait(300);
+        // Whose are drawn is read from the view twice a second.
+        await wait(800);
         words.push(await word());
       }
       check('explosions: this match, all, off', new Set(words).size === 3 && state0.explosions !== false, words.join(' | '));
