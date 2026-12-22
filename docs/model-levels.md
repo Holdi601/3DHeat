@@ -77,7 +77,7 @@ A level can carry its trees and bushes as **plants**: hundreds of thousands of t
 
 A patch switches back to a finer shape only once it is 8% nearer than where it switched to the coarser one, so nothing flickers at the switch distance.
 
-**Level detail** in the level panel (shown when the level has plants or placed models) sets how fine they are drawn: **Auto** (the default) draws finer when frames are quick and coarser when frames run late (at most 2x the distances and down to a quarter), **Full detail** always draws each kind's finest shape, **Simplified** always its coarsest.
+**Level detail** in the level panel (shown when the level has plants or placed models) sets how fine they are drawn: **Auto** (the default) draws each kind by the game's own distances and coarser while frames run late (down to a quarter of them), **Full detail** always as the game draws it: the game's own distances, never shrunk, and the finest shape of a kind the game gives no distances (drawing the finest shape everywhere drew a War Thunder town's 35M triangles in view through every structure pass, p99 30 ms; as the game: 7.7M, p99 10-16 ms), **Simplified** always its coarsest.
 
 Plants are solid, lit like the ground, and cut by the slice and the distance cut. They are drawn in their own colours when the level shows any colour (its texture, its captured colour, or structures in their own paint), and grey on a grey level; from their images with the **Ground texture** switch, leaf cards cut out where the image is see-through. The level panel's **Trees and placed models (count, kinds)** switch turns them off. Library entries do not keep them.
 

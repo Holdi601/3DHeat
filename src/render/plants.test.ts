@@ -332,7 +332,7 @@ describe('plants: shapes by distance (placed models with the game\'s own levels 
     expect(pickShape(k, 0, PLANT_NEAR_PX - 1, -1)).toBe(1);
   });
 
-  it('a frame: near tiles fine, far ones coarse; Full the finest everywhere, Simplified the coarsest', () => {
+  it('a frame: near tiles fine, far ones coarse; Full as the game, Simplified the coarsest', () => {
     // 64 tiles in a row along +z, 40 apart, one kind each, each its own single placement (unique island tiles).
     const kinds: PlantKind[] = [];
     const trees = new Float32Array(64 * PLANT_FLOATS);
@@ -360,8 +360,10 @@ describe('plants: shapes by distance (placed models with the game\'s own levels 
     expect(game.get(3)).toBe(1); // 100 away
     expect(game.get(20)).toBe(2); // 800 away
     expect(plan.triangles).toBeGreaterThan(0);
+    // Full: the game's own distances, never shrunk (the finest shape everywhere drew a War Thunder town's 35M
+    // triangles in view through every structure pass); a kind without distances its finest.
     const full = shapes(Infinity);
-    expect([...full.values()].every((s) => s === 0)).toBe(true);
+    expect([...full.entries()]).toEqual([...game.entries()]);
     const simple = shapes(0);
     expect([...simple.values()].every((s) => s === 2)).toBe(true);
     expect(simple.size).toBe(full.size);
@@ -369,6 +371,25 @@ describe('plants: shapes by distance (placed models with the game\'s own levels 
     expect(game.get(2)).toBe(1);
     const sharp = shapes(2);
     expect(sharp.get(2)).toBe(0);
+  });
+
+  it('Full: a kind the game gives no distances is drawn in its finest shape however far', () => {
+    const k = kind('tree', 10);
+    const trees = new Float32Array(PLANT_FLOATS);
+    plantPlacement(trees, 0, 0, 0, 1500, 1, 0);
+    const p = buildPlants([k], trees, new Uint16Array(1));
+    const v = view([0, 25, 0], [0, 0, 2000]);
+    const plan = new PlantPlan();
+    const px = plantPixels(v.proj, 1080, true);
+    const shapesAt = (bias: number) => {
+      plan.plan(p, v.planes, { camera: v.eye, ...px, bias });
+      const s: number[] = [];
+      for (let i = 0; i < plan.draws; i++) for (let j = 0; j < plan.list[i * 4 + 3]; j++) s.push(plan.list[i * 4 + 1]);
+      return s;
+    };
+    // 1,500 away it is under PLANT_NEAR_PX: coarse by the game's rule, finest at Full.
+    expect(shapesAt(1)).toEqual([1]);
+    expect(shapesAt(Infinity)).toEqual([0]);
   });
 
   it('a tilted, stretched placement: its entry box holds every corner of its shape as placed', () => {

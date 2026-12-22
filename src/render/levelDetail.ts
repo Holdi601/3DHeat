@@ -3,9 +3,11 @@
  * instanced kinds of `plants.ts`, each with the game's own levels of detail). Each viewer's own, kept per browser
  * and never part of a session's shared view: every member's hardware decides for itself.
  *
- * - `auto` (the default): the game's own distances near the camera, stretched while frames have room (up to twice
- *   as far) and shrunk while they run late (down to a quarter), a step a frame (`governLevelBias`);
- * - `full`: the finest shape of everything drawn, wherever it is (the slowest);
+ * - `auto` (the default): the game's own distances, shrunk while frames run late (down to a quarter), a step a
+ *   frame (`governLevelBias`), and back up to them while frames have room;
+ * - `full`: as the game draws it: each kind's shape by the game's own distances, never shrunk, and the finest shape
+ *   of a kind the game gives no distances (the slowest). Not the finest shape everywhere: on a War Thunder town that
+ *   was 35M triangles in view drawn by every structure pass (p99 30 ms), the game's own distances 7.7M (11.6 ms);
  * - `simple`: the coarsest shape of everything (the fastest, a plain view).
  */
 
@@ -42,9 +44,9 @@ export const useLevelDetail = create<LevelDetailState>((set) => ({
   },
 }));
 
-/** The automatic detail's range: a quarter of the game's distances while frames run late, twice them with room. */
+/** The automatic detail's range: a quarter of the game's distances while frames run late, at most the game's own. */
 export const LEVEL_BIAS_MIN = 0.25;
-export const LEVEL_BIAS_MAX = 2;
+export const LEVEL_BIAS_MAX = 1;
 /** Frames longer than this (ms, smoothed) shrink the distances; shorter than `LEVEL_ROOM_MS` stretch them. */
 export const LEVEL_LATE_MS = 18;
 export const LEVEL_ROOM_MS = 12;
@@ -61,7 +63,7 @@ export function governLevelBias(bias: number, frameMs: number): number {
   return b;
 }
 
-/** The bias a frame draws with (`PlantView.bias`): Full the finest everywhere, Simplified the coarsest, else `auto`. */
+/** The bias a frame draws with (`PlantView.bias`): Full as the game (`PlantPlan.plan`), Simplified the coarsest, else `auto`. */
 export function levelBias(detail: LevelDetail, auto: number): number {
   return detail === 'full' ? Infinity : detail === 'simple' ? 0 : auto;
 }

@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { governLevelBias, LEVEL_BIAS_MAX, LEVEL_BIAS_MIN, levelBias } from './levelDetail';
 
 describe('level detail', () => {
-  it('Full draws the finest shapes, Simplified the coarsest, Automatic what the governor says', () => {
+  it('Full draws as the game (the planner reads Infinity so), Simplified the coarsest, Automatic what the governor says', () => {
     expect(levelBias('full', 0.5)).toBe(Infinity);
     expect(levelBias('simple', 1.5)).toBe(0);
-    expect(levelBias('auto', 1.5)).toBe(1.5);
+    expect(levelBias('auto', 0.5)).toBe(0.5);
+    // Automatic never draws finer than the game: Full is never the coarser of the two.
+    expect(LEVEL_BIAS_MAX).toBe(1);
   });
 
   it('late frames shrink the distances fast, frames with room stretch them slowly, 60 Hz holds', () => {

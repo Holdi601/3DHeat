@@ -12,9 +12,9 @@
  *
  * Each frame only the entries are looked at, never the trees (`PlantPlan`): one out of view is left out, one whose
  * tallest tree would be under `PLANT_SKIP_PX` pixels too (the ground's own tint stands in for a forest that far off),
- * the rest take the shape their distance asks for, scaled by the level's detail (`PlantView.bias`: Full the finest
- * everywhere, Simplified the coarsest, Automatic the game's distances, stretched while frames have room and shrunk
- * while they run late). A shape changes only once the distance is `LOD_HYSTERESIS` past its edge, so a camera
+ * the rest take the shape their distance asks for, scaled by the level's detail (`PlantView.bias`: Full as the game
+ * draws it - its own distances, the finest shape where a kind has none -, Simplified the coarsest, Automatic the
+ * game's distances, shrunk while frames run late). A shape changes only once the distance is `LOD_HYSTERESIS` past its edge, so a camera
  * hovering at an edge does not make it flicker. Entries of one kind next to each other with the same answer become
  * one draw. The instance buffer is written once, when the level arrives, a slice a frame (`PLANT_UPLOAD_BYTES`);
  * nothing is written per frame.
@@ -443,7 +443,16 @@ export class PlantPlan {
         }
         if (px >= PLANT_SKIP_PX) {
           const kind = p.kinds[k];
-          s = bias === Infinity ? 0 : bias <= 0 ? kind.lods.length - 1 : pickShape(kind, seen / bias, px * bias, this.shape[e]);
+          // Full (Infinity): the game's own distances where the kind has them, as the game draws it; its finest
+          // shape where it has none.
+          s =
+            bias === Infinity
+              ? kind.lodDistances?.length
+                ? pickShape(kind, seen, px, this.shape[e])
+                : 0
+              : bias <= 0
+                ? kind.lods.length - 1
+                : pickShape(kind, seen / bias, px * bias, this.shape[e]);
         }
       }
       this.shape[e] = s;
