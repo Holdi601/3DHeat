@@ -154,7 +154,9 @@ const bars = () => {
   const line = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dock-lens'));
   if (lens && shown(lens) && lens.getBoundingClientRect().height > line + 1) {
     const tall = [...lens.querySelectorAll('*')].filter((x) => x.getClientRects().length).sort((x, z) => z.getBoundingClientRect().height - x.getBoundingClientRect().height).slice(0, 3).map((x) => `${x.tagName.toLowerCase()}.${String(x.className).split(' ')[0]} ${Math.round(x.getBoundingClientRect().height)}`);
-    out.push(`the bar over the view is ${Math.round(lens.getBoundingClientRect().height)} px high, not ${line} (${tall.join(', ')})`);
+    const f = lens.querySelector('.dock-filters');
+    const kids = f ? [...f.childNodes].map((x) => { const r = x.nodeType === 1 ? x.getBoundingClientRect() : (() => { const g = document.createRange(); g.selectNodeContents(x); return g.getBoundingClientRect(); })(); return `${x.nodeType === 1 ? `${x.tagName.toLowerCase()}.${String(x.className).split(' ')[0]}` : `"${x.textContent.slice(0, 12)}"`} ${Math.round(r.height)}@${Math.round(r.top)}`; }) : [];
+    out.push(`the bar over the view is ${Math.round(lens.getBoundingClientRect().height)} px high, not ${line} (${tall.join(', ')}; filters: ${kids.join(', ')})`);
   }
   // A word cut off in a bar: every button there shows its whole text.
   for (const b of document.querySelectorAll('.dock-top button, .dock-lens button, .dock-rail button, .dock-strip button')) {
