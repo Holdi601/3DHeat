@@ -67,6 +67,7 @@ if (import.meta.env.DEV) {
       'render/volumeContours': () => import('./render/volumeContours'),
       'ui/insights/cinemaStore': () => import('./ui/insights/cinemaStore'),
       'ui/insights/Caster': () => import('./ui/insights/Caster'),
+      'ui/teamTint': () => import('./ui/teamTint'),
       'insights/cast/moments': () => import('./insights/cast/moments'),
       'insights/cast/source': () => import('./insights/cast/source'),
       'match/matches': () => import('./match/matches'),
