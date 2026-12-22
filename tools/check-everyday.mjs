@@ -257,7 +257,7 @@ async function run(width) {
 }
 
 try {
-  for (const s of arg('--sizes', '1600').split(',')) await run(Number(s)).catch((e) => check('ran to its end', false, e.message.split('\n')[0]));
+  for (const s of arg('--sizes', '1600').split(',')) await run(Number(s)).catch((e) => check('ran to its end', false, e.message.split('\n').filter((l) => l && !l.includes('retrying') && !l.includes('×')).slice(0, 3).join(' | ')));
 } finally {
   await b.close();
 }
