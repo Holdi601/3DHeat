@@ -35,7 +35,7 @@ import { KEY_U32, KEYS_PER_BUFFER, sameKeys, sameRows, type GpuTrackStore } from
 import { personMeshes, TRACKS_UNIFORM_BYTES, trackRuns, writeTracksUniform } from '../gpuTracks/gpuLayout';
 import { firstTrailRoom, TRAIL_TOLERANCE_PX, TRAIL_VERTEX_BYTES } from '../gpuTracks/trailWalk';
 import { visWords } from '../gpuTracks/visibility';
-import { SECTION, type PacketWriter } from './framePacket';
+import { nativeMeshId, SECTION, type PacketWriter } from './framePacket';
 import { coreTracksRequest, coreTrackTable, parseCoreKeys, type CoreKeys, type CoreTracksRequest } from '../gpuTracks/coreKeys';
 import type { FrameParams } from '../types';
 import { handedOver, notTaken, untilTaken, waitAfter } from '../../data/handover';
@@ -56,6 +56,29 @@ const BEGIN_CORE = 3;
  * (`tracks.rs` `RETABLE`). Begun anew, every fill sent its 357 MB of keys again (43 War Thunder battles, 2026-12-22).
  */
 const RETABLE = 4;
+
+/** A mesh's flags in the begin and re-table messages (`tracks.rs`): its turrets name their guns; people are drawn with it. */
+export const MESH_GUNS = 1;
+export const MESH_PEOPLE = 2;
+
+/**
+ * The meshes of a begin or re-table message: their ids as the viewport knows them (`nativeMeshId`), every bit the id's,
+ * then a word of flags each. Never a flag
+ * in an id's own bits: the model worker's ids start at 1 << 30 (`store.ts`) and the darts' are below 0, and while the
+ * people's flag was bit 30 of the id (2026-12-21), the viewport took it off every id, the worker's meshes went unknown
+ * there and no unit the graphics card placed was drawn in the app (2026-12-22).
+ * `people`: the meshes people are drawn with (`personMeshes`).
+ */
+export function meshWords(meshes: readonly Pick<FigureMesh, 'id' | 'guns'>[], people: readonly number[]): Uint32Array {
+  const M = meshes.length;
+  const w = new Uint32Array(2 * M);
+  for (let m = 0; m < M; m++) {
+    w[m] = nativeMeshId(meshes[m].id);
+    w[M + m] = meshes[m].guns ? MESH_GUNS : 0;
+  }
+  for (const m of people) if (m >= 0 && m < M) w[M + m] |= MESH_PEOPLE;
+  return w;
+}
 
 /** `localStorage['heat3d.retable'] = 'off'`: late models go over as whole stores again (probes: what it did before). */
 function retableOff(): boolean {
@@ -310,15 +333,13 @@ export class NativeTracks {
     this.runRoom = r.runRoom;
     const M = s.meshes.length;
     const head = 5 + arrays.length;
-    const w = new Uint32Array(head + M + r.runsData.length + r.argsInit.length);
+    const w = new Uint32Array(head + 2 * M + r.runsData.length + r.argsInit.length);
     w.set([k ? BEGIN_CORE : BEGIN, this.id, laid.tracks, M, Math.max(4, 2 * visWords(laid))], 0);
     arrays.forEach((a, i) => (w[5 + i] = bytesIn(a)));
-    // A mesh whose turrets name their guns says so in its id's top bit (`tracks.rs`).
-    for (let m = 0; m < M; m++) w[head + m] = (s.meshes[m].id | (s.meshes[m].guns ? 0x80000000 : 0)) >>> 0;
-    // One people are drawn with, in the next: their blobs behind walls come from its instances (`peopleThrough.ts`).
-    for (const m of personMeshes(laid)) w[head + m] = (w[head + m] | 0x40000000) >>> 0;
-    w.set(r.runsData, head + M);
-    w.set(r.argsInit, head + M + r.runsData.length);
+    // The meshes' ids, then their flags: guns named, people drawn with it (their blobs behind walls, `peopleThrough.ts`).
+    w.set(meshWords(s.meshes, personMeshes(laid)), head);
+    w.set(r.runsData, head + 2 * M);
+    w.set(r.argsInit, head + 2 * M + r.runsData.length);
     this.post(new Uint8Array(w.buffer));
     arrays.forEach((a, i) => this.queue(i, a));
   }
@@ -350,12 +371,11 @@ export class NativeTracks {
       const sizes = [tableWords.byteLength, 0, 0, 0, 0, colours.byteLength, 0, 0];
       const M = s.meshes.length;
       const head = 6 + sizes.length;
-      const w = new Uint32Array(head + M + r.runsData.length + r.argsInit.length);
+      const w = new Uint32Array(head + 2 * M + r.runsData.length + r.argsInit.length);
       w.set([RETABLE, this.id, laid.tracks, M, Math.max(4, 2 * visWords(laid)), ...sizes, from], 0);
-      for (let m = 0; m < M; m++) w[head + m] = (s.meshes[m].id | (s.meshes[m].guns ? 0x80000000 : 0)) >>> 0;
-      for (const m of personMeshes(laid)) w[head + m] = (w[head + m] | 0x40000000) >>> 0;
-      w.set(r.runsData, head + M);
-      w.set(r.argsInit, head + M + r.runsData.length);
+      w.set(meshWords(s.meshes, personMeshes(laid)), head);
+      w.set(r.runsData, head + 2 * M);
+      w.set(r.argsInit, head + 2 * M + r.runsData.length);
       this.bytes = tableWords.byteLength + colours.byteLength + r.total * INSTANCE_STRIDE * 4;
       this.post(new Uint8Array(w.buffer));
       this.queue(0, [tableWords]);

@@ -680,6 +680,19 @@ export const NO_SKIN = 0xffff_ffff;
  */
 export const MESH_PART = 0x4000_0000;
 
+/** Where the darts' meshes (ids below 0, `symbols/darts.ts`) are in the viewport's ids: this plus the dart's number. */
+export const DART_IDS = 0x2000_0000;
+
+/**
+ * A mesh's id as the viewport knows it (`viewport_mesh`, the frame's figures, the tracks' meshes): the page's own, a
+ * dart's moved to `DART_IDS` and up. As a word a dart's id ran into the headers that are no mesh (`0xffffffff` every
+ * mesh let go, `SKIN_SLICE`, `MESH_SKIN`, `POSE_SLICE` in `figures.rs`) and into the flag bits beside the ids
+ * (2026-12-22: dart -4 was read as rows of poses; a dart let go would have let every mesh go).
+ */
+export function nativeMeshId(id: number): number {
+  return id < 0 ? DART_IDS + Math.min(-id, DART_IDS - 1) : id >>> 0;
+}
+
 export function writeFigures(w: PacketWriter, batches: readonly FigureBatch[], sent: (id: number) => boolean, lookSkin?: (b: FigureBatch) => number): void {
   let n = 0;
   for (const b of batches) if (b.count > 0 && sent(b.mesh.id)) n++;
@@ -688,10 +701,11 @@ export function writeFigures(w: PacketWriter, batches: readonly FigureBatch[], s
     if (!(b.count > 0) || !sent(b.mesh.id)) continue;
     const look = b.skin && lookSkin ? lookSkin(b) : 0;
     const part = b.verts !== undefined ? MESH_PART : 0;
+    const id = nativeMeshId(b.mesh.id);
     if (look) {
-      w.word((LOOK_SKIN | part | b.mesh.id) >>> 0);
+      w.word((LOOK_SKIN | part | id) >>> 0);
       w.word(look);
-    } else w.word((part | b.mesh.id) >>> 0);
+    } else w.word((part | id) >>> 0);
     if (part) {
       w.word(b.first ?? 0);
       w.word(b.verts!);

@@ -45,10 +45,19 @@ const W_EVENTS: &str = include_str!("../wgsl/tracks_events.wgsl");
 const ARRAYS: usize = 8;
 const GUNS: usize = 6;
 const EVENTS: usize = 7;
-/// In a mesh's id in the begin message: its turrets name their guns.
-const MESH_GUNS: u32 = 1 << 31;
+/// A mesh's flags in the begin and re-table messages, in a word of their own after the meshes' ids (`mesh_words`): its
+/// turrets name their guns.
+const MESH_GUNS: u32 = 1;
 /// People are drawn with it.
-const MESH_PEOPLE: u32 = 1 << 30;
+const MESH_PEOPLE: u32 = 2;
+
+/// The meshes of a begin or re-table message from word `head`: their ids, every bit of them the mesh's own, then a word
+/// of flags each (`MESH_GUNS`, `MESH_PEOPLE`; `nativeTracks.ts` `meshWords`). Never flags in the ids' own bits: the
+/// model worker's ids start at 1 << 30 and the darts' are below 0, and from 2026-12-21 the people's bit (1 << 30), taken
+/// off every id here, made the worker's meshes unknown and no unit placed by the card was drawn (2026-12-22).
+fn mesh_words(all: &[u32], head: usize, m: usize) -> (Vec<u32>, Vec<u32>) {
+    (all[head..head + m].to_vec(), all[head + m..head + 2 * m].to_vec())
+}
 
 /// Message kinds (`nativeTracks.ts`).
 const BEGIN: u32 = 0;
@@ -122,8 +131,10 @@ const READ_MAPPED: u8 = 3;
 struct Store {
     id: u32,
     tracks: u32,
-    /// The meshes' ids, `MESH_GUNS` set on those whose turrets name their guns.
+    /// The meshes' ids, as the page has them.
     meshes: Vec<u32>,
+    /// Those whose turrets name their guns (`MESH_GUNS`).
+    guns: Vec<bool>,
     run_first: Vec<u32>,
     run_room: Vec<u32>,
     /// Every turret's rows with the tracks' uniform, for the figures' gun pipelines; none without rows.
@@ -389,11 +400,11 @@ impl Tracks {
                 anyhow::ensure!(b.len() >= head * 4, "tracks begin");
                 let (id, tracks, m, vis_words) = (words(b, 1), words(b, 2), words(b, 3) as usize, words(b, 4) as u64);
                 let want: [u64; ARRAYS] = std::array::from_fn(|i| words(b, 5 + i) as u64);
-                anyhow::ensure!(b.len() / 4 == head + m + (m + 1) * 2 + (m + 1) * 4, "tracks begin of {} words for {m} meshes", b.len() / 4);
+                anyhow::ensure!(b.len() / 4 == head + 2 * m + (m + 1) * 2 + (m + 1) * 4, "tracks begin of {} words for {m} meshes", b.len() / 4);
                 let all: Vec<u32> = (0..b.len() / 4).map(|k| words(b, k)).collect();
-                let meshes = all[head..head + m].to_vec();
-                let runs = &all[head + m..head + m + (m + 1) * 2];
-                let args = &all[head + m + (m + 1) * 2..];
+                let meshes = mesh_words(&all, head, m);
+                let runs = &all[head + 2 * m..head + 2 * m + (m + 1) * 2];
+                let args = &all[head + 2 * m + (m + 1) * 2..];
                 let run_first: Vec<u32> = (0..m).map(|i| runs[i * 2]).collect();
                 let run_room: Vec<u32> = (0..m).map(|i| runs[i * 2 + 1]).collect();
                 let total = runs[m * 2] as u64 + runs[m * 2 + 1] as u64;
@@ -456,7 +467,7 @@ impl Tracks {
         queue: &wgpu::Queue,
         id: u32,
         tracks: u32,
-        meshes: Vec<u32>,
+        (meshes, flags): (Vec<u32>, Vec<u32>),
         run_first: Vec<u32>,
         run_room: Vec<u32>,
         runs: &[u32],
@@ -535,8 +546,8 @@ impl Tracks {
             }
         };
         let m = meshes.len();
-        let people: Vec<u32> = (0..m as u32).filter(|&i| meshes[i as usize] & MESH_PEOPLE != 0).collect();
-        let meshes: Vec<u32> = meshes.iter().map(|id| id & !MESH_PEOPLE).collect();
+        let people: Vec<u32> = (0..m as u32).filter(|&i| flags[i as usize] & MESH_PEOPLE != 0).collect();
+        let guns: Vec<bool> = flags.iter().map(|f| f & MESH_GUNS != 0).collect();
         let people_args = (!people.is_empty()).then(|| {
             let b = buf("track people draws", people.len() as u64 * 16, wgpu::BufferUsages::INDIRECT | dst);
             queue.write_buffer(&b, 0, bytemuck::cast_slice(&people.iter().map(|_| [VERTS_A_PERSON, 0, 0, 0]).collect::<Vec<[u32; 4]>>()));
@@ -569,7 +580,7 @@ impl Tracks {
         let owned = |i: usize| reuse.is_none() || OWN_ON_RETABLE.contains(&i);
         let bytes = bufs.iter().enumerate().filter(|(i, _)| owned(*i)).map(|(_, b)| b.size()).sum::<u64>() + runs_buf.size() + counts.size() + 2 * args_bytes + instances.size() + vis.size() + trail.size();
         let need = reuse.map_or(want, |(_, n)| n);
-        Store { id, tracks, meshes, run_first, run_room, gun_group, glyph_first: runs[m * 2], bufs, want, need, got, counts, args: args_buf, args_init, args_bytes, instances, vis, trail, trail_room, runs: runs_buf, trail_args, people, people_args, place_group, finish_group, marks, bytes }
+        Store { id, tracks, meshes, guns, run_first, run_room, gun_group, glyph_first: runs[m * 2], bufs, want, need, got, counts, args: args_buf, args_init, args_bytes, instances, vis, trail, trail_room, runs: runs_buf, trail_args, people, people_args, place_group, finish_group, marks, bytes }
     }
 
     /// What writes into the trail buffer `trail`: the place pass's bindings and the marks'.
@@ -745,7 +756,7 @@ impl Tracks {
             if s.run_room[i] == 0 {
                 continue;
             }
-            let (id, guns) = (id & !MESH_GUNS, s.gun_group.as_ref().filter(|_| id & MESH_GUNS != 0));
+            let guns = s.gun_group.as_ref().filter(|_| s.guns[i]);
             let Some((mesh, has_see)) = figures.mesh_whole(id) else { continue };
             if see && !has_see {
                 continue;
@@ -820,7 +831,7 @@ impl Tracks {
 
 #[cfg(test)]
 mod tests {
-    use super::{head_words, hold_fits, pick, retable_need, whole, Pick, TrailRoom, ARRAYS, BEGIN, HOLD_MAX_BYTES, RETABLE};
+    use super::{head_words, hold_fits, mesh_words, pick, retable_need, whole, Pick, TrailRoom, ARRAYS, BEGIN, HOLD_MAX_BYTES, MESH_GUNS, MESH_PEOPLE, RETABLE};
 
     /// The last load's units are held while the next comes by the card's room, not up to 2 GiB: a 3 GB store on a card
     /// with room is held (drawn on), one with no room beside the next load's rows is not; without a budget 2 GiB.
@@ -875,6 +886,23 @@ mod tests {
         assert_eq!(pick(None, Some(1), 1), Pick { keep_held: true, from_held: true });
         // No held store: the current one as before.
         assert_eq!(pick(Some((3, true)), None, 3), Pick { keep_held: false, from_held: false });
+    }
+
+    /// 2026-12-22: the people's flag was the id's bit 30 and taken off every id here; the model worker's meshes have ids
+    /// from 1 << 30, so they were looked for under another id and no unit the card placed was drawn in the app. The ids
+    /// come through whole (the worker's, a dart's below 0), the flags in their own words.
+    #[test]
+    fn mesh_ids_keep_every_bit_and_flags_ride_beside_them() {
+        let worker = 1u32 << 30;
+        let dart = (-4i32) as u32;
+        let head = head_words(BEGIN);
+        let mut all = vec![0u32; head];
+        all.extend_from_slice(&[worker + 3, dart, 7]);
+        all.extend_from_slice(&[MESH_PEOPLE, 0, MESH_GUNS | MESH_PEOPLE]);
+        all.extend_from_slice(&[0; 8]);
+        let (ids, flags) = mesh_words(&all, head, 3);
+        assert_eq!(ids, vec![worker + 3, dart, 7]);
+        assert_eq!(flags, vec![MESH_PEOPLE, 0, MESH_GUNS | MESH_PEOPLE]);
     }
 
     #[test]

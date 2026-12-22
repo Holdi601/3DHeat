@@ -209,8 +209,8 @@ fn tracks_messages() -> Vec<Vec<u8>> {
     let want = [64u32, 16, 16, 16, 16, 4, 8, 48];
     let mut begin = vec![0u32, 5, 1, 1, 4];
     begin.extend_from_slice(&want);
-    // The mesh, its turrets naming their guns.
-    begin.push(7 | 1 << 31);
+    // The mesh, then its flags: its turrets name their guns (`tracks.rs` `MESH_GUNS`).
+    begin.extend_from_slice(&[7, 1]);
     begin.extend_from_slice(&[0, 1, 1, 1]);
     begin.extend_from_slice(&[3, 0, 0, 0, 6, 0, 0, 0]);
     let mut out = vec![le(&begin)];
@@ -253,7 +253,8 @@ fn core_tracks(r: &mut Renderer) {
     let want = [64u32, 0, 0, 0, 16, 4, 0, 0];
     let mut begin = vec![3u32, 6, 1, 1, 4];
     begin.extend_from_slice(&want);
-    begin.push(7);
+    // The mesh, then its flags (none).
+    begin.extend_from_slice(&[7, 0]);
     begin.extend_from_slice(&[0, 1, 1, 1]);
     begin.extend_from_slice(&[3, 0, 0, 0, 6, 0, 0, 0]);
     r.tracks.message(&r.device, &r.queue, &le(&begin), None).expect("core begin");

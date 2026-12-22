@@ -9,7 +9,8 @@ import { gpuTrackStore, type GpuTrackStore } from '../gpuTracks/store';
 import type { FrameParams, GpuTracksParams } from '../types';
 import type { PacketWriter } from './framePacket';
 import { useHandover, waitAfter } from '../../data/handover';
-import { NativeTracks } from './nativeTracks';
+import { MESH_GUNS, MESH_PEOPLE, meshWords, NativeTracks } from './nativeTracks';
+import { DART_IDS, nativeMeshId } from './framePacket';
 
 const PERSONS = 6;
 
@@ -406,5 +407,52 @@ describe('native GPU tracks across a new dataset', () => {
     tracks.reset();
     await settle();
     expect(sent.filter(([k]) => k === 2)).toHaveLength(1);
+  });
+});
+
+/**
+ * 2026-12-22: the people's flag rode in bit 30 of a mesh's id and the viewport took that bit off every id; the model
+ * worker's meshes have ids from 1 << 30 (`store.ts`), so the viewport looked for them under other ids and in the app no
+ * unit the graphics card placed was drawn (the update's figure gate: 37 pixels to the CPU's 30,000).
+ */
+describe('the meshes of a tracks store as the viewport reads them', () => {
+  it('keeps every id whole and puts the flags in words of their own', () => {
+    const worker = 2 ** 30;
+    const w = meshWords([{ id: worker + 2 }, { id: -4 }, { id: 7, guns: true }, { id: worker, guns: true }], [0, 3]);
+    // A dart's id (below 0) where no header of `viewport_mesh` is (`nativeMeshId`).
+    expect(Array.from(w.subarray(0, 4))).toEqual([worker + 2, DART_IDS + 4, 7, worker]);
+    expect(Array.from(w.subarray(4))).toEqual([MESH_PEOPLE, 0, MESH_GUNS, MESH_GUNS | MESH_PEOPLE]);
+  });
+
+  it('sends a begin message of the ids, their flags, the runs and the draws, the worker\'s ids as they are', async () => {
+    const sent: Uint32Array[] = [];
+    const tracks = new NativeTracks(async (b) => void sent.push(new Uint32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength))));
+    const a = gpuTrackStore(dataset(), { maxKeys: 1 << 20 })!;
+    const s = { ...a, meshes: a.meshes.map((m, i) => ({ ...m, id: 2 ** 30 + i })) };
+    tracks.write(recorder().w, params(s), () => true, false);
+    await settle();
+    const begin = sent.find((m) => m[0] === 0)!;
+    expect(begin).toBeTruthy();
+    const M = begin[3];
+    expect(M).toBe(s.meshes.length);
+    // The words `tracks.rs` reads: the head (kind, id, tracks, meshes, visibility words, eight arrays' sizes), the ids,
+    // their flags, then each mesh's run (first, room) and its draw (four words), one more of each for the glyphs.
+    const head = 5 + 8;
+    expect(begin.length).toBe(head + 2 * M + (M + 1) * 2 + (M + 1) * 4);
+    expect(Array.from(begin.subarray(head, head + M))).toEqual(s.meshes.map((m) => m.id));
+    for (const f of begin.subarray(head + M, head + 2 * M)) expect(f & ~(MESH_GUNS | MESH_PEOPLE)).toBe(0);
+  });
+
+  it('gives the darts ids that are no header of the meshes\' channel and no flag of the frame\'s mesh words', () => {
+    // `figures.rs`: every mesh let go, an atlas's slice, a mesh's atlas, rows of poses.
+    const headers = [0xffffffff, 0xfffffffe, 0xfffffffd, 0xfffffffc];
+    for (let d = 1; d <= 100; d++) {
+      const id = nativeMeshId(-d);
+      expect(headers).not.toContain(id);
+      // Under `MESH_PART` (bit 30) and the look's atlas (bit 31), clear of the model worker's ids (from 1 << 30).
+      expect(id).toBeLessThan(2 ** 30);
+    }
+    expect(nativeMeshId(7)).toBe(7);
+    expect(nativeMeshId(2 ** 30 + 5)).toBe(2 ** 30 + 5);
   });
 });

@@ -59,7 +59,7 @@ import { ViewshedPlan } from '../../ranges/viewshed';
 import { SHELL_FLOATS, shellMesh } from '../../ranges/shells';
 import { SHELL_UNIFORM_BYTES } from '../../ranges/shellShaders';
 import { FACES, GROUND_UNIFORM_BYTES, MAX_VIEWS, VIEW_FACE } from '../../ranges/viewshedShaders';
-import { FRAME_TIME_WRAP, PacketWriter, SECTION, WORLD_RELEASE, coreColumnName, NO_SKIN, writeFigures, writeMemberFigures, writeMemberTris, writeFilters, writeFrame, writeGeometry, writeHeatTiles, writePlan, writeWorldHeat } from './framePacket';
+import { FRAME_TIME_WRAP, PacketWriter, SECTION, WORLD_RELEASE, coreColumnName, NO_SKIN, nativeMeshId, writeFigures, writeMemberFigures, writeMemberTris, writeFilters, writeFrame, writeGeometry, writeHeatTiles, writePlan, writeWorldHeat } from './framePacket';
 import { KeptTrails } from './keptTrails';
 import { watchRect } from './watchRect';
 import type { WorldHeatDraw, WorldHeatKind } from '../worldHeat';
@@ -1971,7 +1971,7 @@ export class NativeRenderer implements Renderer {
     if ((this.meshSkin.get(mesh.id) ?? 0) === id) return;
     if (id) this.meshSkin.set(mesh.id, id);
     else this.meshSkin.delete(mesh.id);
-    void this.raw.send('viewport_mesh', new Uint8Array(new Uint32Array([MESH_SKIN, mesh.id, id, 0]).buffer)).catch(() => {});
+    void this.raw.send('viewport_mesh', new Uint8Array(new Uint32Array([MESH_SKIN, nativeMeshId(mesh.id), id, 0]).buffer)).catch(() => {});
   }
 
   /** One slice of a mesh (`viewport_mesh`: id, vertices, total bytes, offset, then the bytes). */
@@ -2000,7 +2000,7 @@ export class NativeRenderer implements Renderer {
         handedOver('meshes');
       }
       const id = u.mesh.id;
-      new Uint32Array(buf, 0, 4).set([id, u.mesh.count, d.byteLength, u.at]);
+      new Uint32Array(buf, 0, 4).set([nativeMeshId(id), u.mesh.count, d.byteLength, u.at]);
       new Uint8Array(buf, 16).set(new Uint8Array(d.buffer, d.byteOffset + u.at, n));
       // Slices may come in any order (`mesh_slice` counts them): one not taken goes again by itself.
       void untilTaken({ key: handoverKey('mesh'), kind: 'models', bytes: n }, () => this.raw.send('viewport_mesh', new Uint8Array(buf)), () => this.meshes.has(id) || this.meshPartial.has(id));
@@ -2061,7 +2061,7 @@ export class NativeRenderer implements Renderer {
     this.meshes.delete(id);
     this.meshSkin.delete(id);
     markResident(id, false);
-    const buf = new Uint32Array([id, 0, 0, 0]);
+    const buf = new Uint32Array([nativeMeshId(id), 0, 0, 0]);
     void this.raw.send('viewport_mesh', new Uint8Array(buf.buffer)).catch(() => {});
   }
 
