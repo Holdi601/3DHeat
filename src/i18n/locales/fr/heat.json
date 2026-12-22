@@ -836,6 +836,8 @@
   "heat.memoryPanel.gpu": "GPU : {rows} lignes + niveau de {level} sur {budget} ; {resident} lignes en mémoire, {dropped} n'ont pas tenu.",
   "heat.memoryPanel.models": "Model textures: {count, plural, one {# model} other {# models}}, {used} of {room} on the graphics card.",
   "heat.memoryPanel.modelsSmaller": "{count, plural, one {# is} other {# are}} shown with a smaller texture because the graphics card has no more room.",
+  "heat.memoryPanel.shapes": "Model shapes: {used} of {room}.",
+  "heat.memoryPanel.shapesLetGo": "{count, plural, one {# was let go for room and is built again when needed.} other {# were let go for room and are built again when needed.}}",
   "heat.memoryPanel.heatList": "Liste de chaleur : place pour {rows} lignes ({max} au plus sur cette carte graphique), {rounds} manche(s) par image.",
   "heat.memoryPanel.heap": "Tas JavaScript de cet onglet : {used} sur {limit}.",
   "heat.memoryPanel.heapAll": "Mémoire de cette page, ouvriers inclus : {used}.",

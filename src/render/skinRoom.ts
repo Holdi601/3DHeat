@@ -10,7 +10,7 @@
  */
 
 import type { HostMemory } from '../data/hostMemory';
-import { gpuReading, type Held } from '../data/memory';
+import { cardRoomBeside, type Held } from '../data/memory';
 import { bc7Bytes } from '../figures/bc7';
 import { SKIN_LEVELS, surfaceSize, type SkinRef } from '../figures/skinLayout';
 
@@ -46,11 +46,7 @@ export function skinStepBytes(ref: Pick<SkinRef, 'w' | 'h' | 'surface'>, packed:
  * not read. Never under 0: a card that others fill leaves none, and every model is drawn at the smallest size.
  */
 export function appSkinRoom(host: HostMemory | null, held: Held, atlases: number): number | null {
-  const g = host && gpuReading(host, held);
-  if (!g) return null;
-  // Everything else of ours there: as the system counts it, else as this viewer does.
-  const rest = Math.max(0, Math.max(g.own ?? 0, held.gpuRows + held.gpuOther) - atlases);
-  return Math.max(0, g.forUs - g.headroom - rest);
+  return cardRoomBeside(host, held, atlases);
 }
 
 /** An atlas asking for room. */

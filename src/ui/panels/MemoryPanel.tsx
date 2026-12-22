@@ -5,6 +5,7 @@ import { currentHeld, formatBytes, gpuReading, ramMargin } from '../../data/memo
 import { RECHECK_MS, useLiveMemory } from '../../data/liveBudget';
 import { effectiveGpuBudget } from '../../render/budget';
 import { figureSkinsState } from '../../render/figureSkins';
+import { figureCacheState } from '../../figures/meshBudget';
 import { formatCount } from '../../data/synth';
 import { useStore } from '../../state/store';
 import { useSettled } from '../../state/settle';
@@ -77,6 +78,7 @@ export function MemoryPanel() {
   const worldLine = useRef<HTMLDivElement>(null);
   const listLine = useRef<HTMLDivElement>(null);
   const skinLine = useRef<HTMLDivElement>(null);
+  const shapeLine = useRef<HTMLDivElement>(null);
   const gpuUsed = useRef(0);
   useAnimationFrame(() => {
     if (!engine || !gpuLine.current) return;
@@ -104,6 +106,16 @@ export function MemoryPanel() {
       const st = s.ready + s.coming === 0 ? '' : s.smaller > 0 ? `${held} ${t('heat.memoryPanel.modelsSmaller', { count: s.smaller })}` : held;
       if (skinLine.current.textContent !== st) skinLine.current.textContent = st;
       skinLine.current.style.display = st ? '' : 'none';
+    }
+    // The models' shapes against their room (`figures/meshBudget.ts`), and how many were let go for it.
+    if (shapeLine.current) {
+      const c = figureCacheState();
+      const n = c.models.n + c.fine.n;
+      const held = n ? t('heat.memoryPanel.shapes', { used: formatBytes((c.models.mb + c.fine.mb) * 1e6), room: formatBytes((c.models.budgetMb + c.fine.budgetMb) * 1e6) }) : '';
+      const gone = c.models.evicted + c.fine.evicted;
+      const st = held && gone > 0 ? `${held} ${t('heat.memoryPanel.shapesLetGo', { count: gone })}` : held;
+      if (shapeLine.current.textContent !== st) shapeLine.current.textContent = st;
+      shapeLine.current.style.display = st ? '' : 'none';
     }
     // The heat list against the card's limits (developer tools): every row has room, in one round
     // unless the card's limits are small.
@@ -133,6 +145,7 @@ export function MemoryPanel() {
         <div className="hint" ref={gpuLine} />
         <div className="hint" ref={worldLine} style={{ display: 'none' }} />
         <div className="hint" ref={skinLine} data-testid="memory-models" style={{ display: 'none' }} />
+        <div className="hint" ref={shapeLine} data-testid="memory-shapes" style={{ display: 'none' }} />
         <LiveBudget />
         {/* The tab's heap and every column's bytes are for debugging the viewer:
             with the developer tools only. The totals above, the columns on

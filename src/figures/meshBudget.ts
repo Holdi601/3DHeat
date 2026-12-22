@@ -12,6 +12,7 @@
  */
 
 import { knownHostMemory } from '../data/hostMemory';
+import { cardRoomBeside, currentHeld } from '../data/memory';
 import type { FigureMesh } from './instances';
 import { hasVertices, meshBytes } from './meshVertices';
 import type { Template } from './kit';
@@ -153,8 +154,14 @@ export function undrawnSince(meshes: Iterable<[number, { mesh: FigureMesh; used:
   return out;
 }
 
-/** The figures' room on the card, bytes: a quarter of it where the machine says how much it has, else 1 GB. */
-export function gpuFigureRoom(host = knownHostMemory()): number {
+/**
+ * The figures' shapes' room on the card, bytes. In the app: by the one account of the card (`cardRoomBeside`), what
+ * the system gives this program less everything else of ours there, the shapes held now counted as theirs. In a
+ * browser, which says nothing of the card: a quarter of what the machine says, else 1 GB.
+ */
+export function gpuFigureRoom(host = knownHostMemory(), app = inApp(), held = currentHeld(), shapes = heldByCaches()): number {
+  const room = app ? cardRoomBeside(host, held, shapes) : null;
+  if (room !== null) return Math.max(FIGURE_MIN, room);
   const card = host?.vramBytes ?? 0;
   return Math.max(FIGURE_MIN, card > 0 ? card / 4 : 1e9);
 }
@@ -385,6 +392,11 @@ export const modelLru = new MeshLru('models', () => current().models);
 /** The finest builds (`Template.fine`): kept while drawn, a few seconds at least. */
 export const fineLru = new MeshLru('fine', () => current().fine, { idleMs: 3000 });
 heldByCaches = () => modelLru.bytes + fineLru.bytes;
+
+/** Bytes the figures' shapes take (both caches): part of what the viewer holds on the card (`Held.gpuOther`). */
+export function figureShapeBytes(): number {
+  return heldByCaches();
+}
 
 /** The caches' state, for probes. */
 export function figureCacheState(): { models: { n: number; mb: number; budgetMb: number; evicted: number }; fine: { n: number; mb: number; budgetMb: number; evicted: number } } {

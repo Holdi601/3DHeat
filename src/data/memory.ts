@@ -472,6 +472,20 @@ export function currentHeld(): Held {
   }
 }
 
+/**
+ * The room on the card for one part of this viewer that holds `mine` bytes there now (the figures' atlases, their
+ * shapes): what the system gives this program, less the headroom and less everything else of ours there - as the
+ * system counts it, else as `held` says (the rows, the level and every such part, `mine` among them). The one account
+ * every part grows by: what one takes, the next reading takes from the others' room. Null: the card was not read
+ * (a browser), each part keeps its cap. Never under 0.
+ */
+export function cardRoomBeside(host: HostMemory | null, held: Held, mine: number): number | null {
+  const g = host && gpuReading(host, held);
+  if (!g) return null;
+  const rest = Math.max(0, Math.max(g.own ?? 0, held.gpuRows + held.gpuOther) - mine);
+  return Math.max(0, g.forUs - g.headroom - rest);
+}
+
 /** How the GPU budget was made from a reading of the card, for the Memory panel. */
 export interface GpuReading {
   /** The card's own memory. */

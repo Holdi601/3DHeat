@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { clearMeshHolders, figureBudgetBytes, FIGURE_MIN, MeshLru, noteDrawn, noteFrameTime, registerMeshHolder, registerTemplateHolder, templateEvicted } from './meshBudget';
+import { clearMeshHolders, figureBudgetBytes, FIGURE_MIN, gpuFigureRoom, MeshLru, noteDrawn, noteFrameTime, registerMeshHolder, registerTemplateHolder, templateEvicted } from './meshBudget';
 import type { FigureMesh } from './instances';
 import { TemplateCache, type Template } from './kit';
 
@@ -170,5 +170,23 @@ describe('figure mesh budget (FB12-R stability)', () => {
   it('has no fixed ceiling in the app (only the hardware)', () => {
     const src = readFileSync(join(__dirname, 'meshBudget.ts'), 'utf8');
     expect(src).not.toMatch(/FIGURE_APP_MAX/);
+  });
+
+  it('the shapes\' room on the card follows the card in the app, by the one account, not a quarter of it', () => {
+    const GB = 1024 ** 3;
+    // A 24 GB card, others hold 1 GB, this app 6 GB (rows 3, level 1, shapes 2).
+    const host = { totalBytes: 64 * GB, freeBytes: 32 * GB, cpus: 16, platform: 'win32', vramBytes: 24 * GB, vramSource: 't', vramBudgetBytes: 22.8 * GB, vramUsedBytes: 7 * GB, vramOwnBytes: 6 * GB };
+    const held = { gpuRows: 3 * GB, gpuOther: 3 * GB, ram: 0 };
+    const app = gpuFigureRoom(host, true, held, 2 * GB);
+    // What the card gives less headroom and what else of ours is there: far past a quarter (6 GB).
+    expect(app).toBeGreaterThan(24 * GB / 4);
+    // The shapes held are theirs: holding more of them does not take their room.
+    expect(gpuFigureRoom({ ...host, vramUsedBytes: 8 * GB, vramOwnBytes: 7 * GB }, true, { ...held, gpuOther: 4 * GB }, 3 * GB)).toBeCloseTo(app, -6);
+    // Others taking the card leave less, never under the least.
+    const less = gpuFigureRoom({ ...host, vramUsedBytes: 23 * GB }, true, held, 2 * GB);
+    expect(less).toBeLessThan(app - 15 * GB);
+    expect(less).toBeGreaterThanOrEqual(FIGURE_MIN);
+    // A browser: a quarter, as before.
+    expect(gpuFigureRoom(host, false, held, 2 * GB)).toBe(24 * GB / 4);
   });
 });

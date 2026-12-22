@@ -845,6 +845,8 @@
   "heat.memoryPanel.gpu": "GPU: {rows} filas + nivel de {level} de {budget}; {resident} filas residentes, {dropped} no cabían.",
   "heat.memoryPanel.models": "Model textures: {count, plural, one {# model} other {# models}}, {used} of {room} on the graphics card.",
   "heat.memoryPanel.modelsSmaller": "{count, plural, one {# is} other {# are}} shown with a smaller texture because the graphics card has no more room.",
+  "heat.memoryPanel.shapes": "Model shapes: {used} of {room}.",
+  "heat.memoryPanel.shapesLetGo": "{count, plural, one {# was let go for room and is built again when needed.} other {# were let go for room and are built again when needed.}}",
   "heat.memoryPanel.heatList": "Lista de calor: espacio para {rows} filas (máx. {max} en esta tarjeta gráfica), {rounds, plural, one {# ronda} other {# rondas}} por cuadro.",
   "heat.memoryPanel.live.gpu": "Tarjeta: {card}, de la cual el sistema permite a un programa {budget}.",
   "heat.memoryPanel.live.gpuCard": "Tarjeta: {card}.",
