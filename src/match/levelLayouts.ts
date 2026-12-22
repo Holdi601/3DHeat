@@ -169,7 +169,7 @@ export function outOfBounds(areas: Objective[]): Objective[] {
 
 /**
  * Ground a mission excludes for everyone: one hatching for all its areas together, and only where they take ground
- * out of the play area - outside it is out of bounds anyway. War Thunder's Berlin has 17 of them over each other,
+ * out of the play area - outside it is out of bounds anyway. The War Thunder test level has 17 of them over each other,
  * most of each beyond the battle; hatched one by one they were a net over the whole town (2026-12-21).
  */
 export function excludedGround(excluded: Objective[], areas: Objective[]): Objective | null {

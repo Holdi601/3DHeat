@@ -403,7 +403,7 @@ export class Inspector {
    * The ground under a point, whatever stands on it: the ray from above goes on through roofs and trees down to the
    * first surface that is no structure. Where there is none (a bridge over nothing, a level of structures only), the
    * lowest surface it met. Areas of a level's layout lie on it: laid on the surface from above, their hatching went
-   * up and down every house (Berlin, 2026-12-21: a net over the town).
+   * up and down every house (the test level, 2026-12-21: a net over the town).
    */
   groundHit(ray: { origin: Vec3; dir: Vec3 }): Vec3 | null {
     const level = this.level;
