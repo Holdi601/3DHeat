@@ -61,17 +61,19 @@ fn gapFade(since : f32, before : f32) -> f32 {
 }
 
 
-fn personInstance(wa : u32, wb : u32, A0 : vec4<f32>, A1 : vec4<f32>, sP : f32, P : vec3<f32>, V : vec3<f32>, fw : vec3<f32>, longest : f32, units : f32, tint : u32, dead : f32) -> vec3<f32> {
+fn personInstance(wa : u32, wb : u32, A0 : vec4<f32>, A1 : vec4<f32>, sP : f32, P : vec3<f32>, V : vec3<f32>, fw : vec3<f32>, longest : f32, units : f32, tint : u32, dead : f32, big : f32, walk : f32) -> vec3<f32> {
   let leg = min(2.0, longest) * 0.52;
   let back = ((wb >> 18u) & 1u) == 1u;
   var phase = f32(wa & 1023u) / 1024.0;
   let c = A1.xz - A0.xz;
   let l2 = dot(c, c);
+  var leap = false;
   if (l2 > 1e-8) {
     let along = clamp(dot(P.xz - A0.xz, c) / l2, 0.0, 1.0);
     let chord = sqrt(l2) / units;
+    leap = chord > 0.5 + 14.0 * max(0.0, A1.w - A0.w);
     let v = min(floor(chord / max(1e-6, A1.w - A0.w) * 16.0 + 0.5), 255.0) / 16.0;
-    if (v > 0.0) {
+    if (v > 0.0 && !leap) {
       let S = leg * (1.0 + 0.43 * max(v / leg, 0.5)) * min(1.0, v / leg / 0.5);
       phase = phase + select(1.0, -1.0, back) * along * chord / S;
     }
@@ -79,7 +81,8 @@ fn personInstance(wa : u32, wb : u32, A0 : vec4<f32>, A1 : vec4<f32>, sP : f32, 
   let la = f32((wa >> 10u) & 127u) / 63.0;
   let lb = f32((wb >> 10u) & 127u) / 63.0;
   let alive = dead < 0.0;
-  let speed = select(0.0, length(V.xz) / units, alive);
+  var speed = select(walk, walk * (walk - 0.1) / 0.19999999999999998, walk < 0.3);
+  speed = select(0.0, speed, alive && walk > 0.1);
   var legs = 0.0;
   if (speed > 0.1) {
     legs = atan2(-fw.z * V.x + fw.x * V.z, fw.x * V.x + fw.z * V.z);
@@ -88,7 +91,7 @@ fn personInstance(wa : u32, wb : u32, A0 : vec4<f32>, A1 : vec4<f32>, sP : f32, 
   }
   let fall = select(clamp(dead / 0.7, 0.0, 1.0), 0.0, alive);
   let pr = fall * fall * (3.0 - 2.0 * fall);
-  let A = 4096.0 + clamp(floor(speed * 16.0 + 0.5), 0.0, 255.0) + min(fract(phase), 0.9995);
+  let A = 4096.0 + clamp(floor(speed / max(big, 0.01) * 16.0 + 0.5), 0.0, 255.0) + min(fract(phase), 0.9995);
   let lean = u32(clamp(floor(mix(f32((wa >> 20u) & 31u), f32((wb >> 20u) & 31u), sP) + 0.5), 0.0, 30.0));
   let aim = u32(clamp(floor(mix(f32(wa >> 25u), f32(wb >> 25u), sP) + 0.5), 0.0, 126.0));
   let B = 8388608u + (tint & 3u) + 4u * lean + 128u * aim + 16384u * select(5u, 0u, alive) + 131072u * u32(pr * 63.0 + 0.5);
@@ -159,6 +162,33 @@ fn vel(j : u32, first0 : u32, last0 : u32, gaps : bool) -> vec3<f32> {
     return (o.xyz - p.xyz) / (o.w - p.w);
   }
   return vec3<f32>(0.0);
+}
+
+// A person's metres a second about the playhead as the CPU takes it (`personMotion.ts` speedAt): the way gone along
+// the keys over 0.2 s either side, within the track; a step faster than anyone runs (a jump in the recording) and
+// a gap in the samples add none. Not the speed of the curve between two keys: a person shuffling on the spot ran there.
+fn pathSpeed(k : u32, first : u32, last : u32, gaps : bool) -> f32 {
+  let a = max(timeAt(first), -0.2);
+  let b = min(timeAt(last), 0.2);
+  if (b - a < 1e-3) { return 0.0; }
+  var j = k;
+  for (var n = 0u; n < 32u; n = n + 1u) {
+    if (j <= first || timeAt(j) <= a) { break; }
+    j = j - 1u;
+  }
+  var gone = 0.0;
+  var p = keyAt(j);
+  for (var n = 0u; n < 2u * 32u; n = n + 1u) {
+    if (j >= last || p.w >= b) { break; }
+    let q = keyAt(j + 1u);
+    let h = q.w - p.w;
+    let chord = length(q.xz - p.xz) / u.lod.x;
+    let over = min(q.w, b) - max(p.w, a);
+    if (h > 0.0 && over > 0.0 && chord <= 0.5 + 14.0 * h && !(gaps && gapAfter(j))) { gone = gone + chord * over / h; }
+    j = j + 1u;
+    p = q;
+  }
+  return gone / 0.4;
 }
 
 fn noseWeight(v : f32) -> f32 {
@@ -523,7 +553,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
       if ((flags & 128u) != 0u && u.x.y + kb < arrayLength(&tracks)) {
         // A person: the gait, pose and stance words from the keys either side (`people.ts`).
         let held = select(V, vec3<f32>(0.0), kb == k);
-        let w = personInstance(tracks[u.x.y + k], tracks[u.x.y + kb], A0, K1, sP, P, held, f, longest, u.lod.x, u.m.z >> 2u, deadFor);
+        let w = personInstance(tracks[u.x.y + k], tracks[u.x.y + kb], A0, K1, sP, P, held, f, longest, u.lod.x, u.m.z >> 2u, deadFor, u.lod.y / u.lod.x, select(pathSpeed(k, first, last, gaps), 0.0, kb == k));
         tYaw = w.x;
         gPitch = w.y;
         upx = vec3<f32>(w.z, 1.0, 0.0);

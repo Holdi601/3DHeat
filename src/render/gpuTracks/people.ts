@@ -10,7 +10,8 @@
  */
 
 import { ACTION, AIM_STEP, gaitStride, gaitWord, POSE_MARK, poseWord, speedQ, SPEED_STEPS, STANCE_MARK, stanceWord, GAIT_MARK, type TeamTint } from '../../figures/personRig';
-import { decodeKey, trackFloats, TRACK_U32, type GpuTrackStore } from './store';
+import { decodeKey, FLAG_GAPS, GAP_BIT, trackFloats, TRACK_U32, type GpuTrackStore } from './store';
+import { legSpeed, SPEED_HALF_S, STILL_BELOW, TOO_FAST, WALK_FROM } from '../../figures/personMotion';
 import type { TrackPose } from './evaluate';
 
 export { packPerson } from './personWord';
@@ -24,15 +25,60 @@ const FALL_S = 0.7;
 /** The legs turn to the way walked from this speed on, whole from the second (m/s). */
 const TURN_FROM = 0.1;
 const TURN_WHOLE = 0.5;
+/** The smallest figure size over true size the gait is worked out for (`figureScale` is at least 0.01). */
+const MIN_BIG = 0.01;
+/** Metres a step may go besides `TOO_FAST` a second and still be walked (`personMotion.ts` `trackSteps`). */
+export const LEAP_M = 0.5;
+/** Keys a person's speed is taken over at most on either side of the playhead (`pathSpeed`). */
+export const PATH_KEYS = 32;
+
+const P0 = [0, 0, 0, 0];
+const P1 = [0, 0, 0, 0];
+
+/**
+ * A person's metres a second at `t` as the CPU takes it (`PersonTrack.speedAt`): the way gone along the keys of track
+ * `i` over `SPEED_HALF_S` either side, within the track; a step faster than anyone runs and a gap add none. The place
+ * pass's `pathSpeed`.
+ */
+export function pathSpeed(s: GpuTrackStore, i: number, k: number, t: number): number {
+  const b = i * TRACK_U32;
+  const first = s.trackData[b];
+  const last = first + s.trackData[b + 1] - 1;
+  const gaps = (s.trackData[b + 5] & FLAG_GAPS) !== 0;
+  decodeKey(s, b, first, P0);
+  const a = Math.max(P0[3], t - SPEED_HALF_S);
+  decodeKey(s, b, last, P0);
+  const e = Math.min(P0[3], t + SPEED_HALF_S);
+  if (e - a < 1e-3) return 0;
+  let j = k;
+  for (let n = 0; n < PATH_KEYS; n++) {
+    decodeKey(s, b, j, P0);
+    if (j <= first || P0[3] <= a) break;
+    j--;
+  }
+  decodeKey(s, b, j, P0);
+  let gone = 0;
+  for (let n = 0; n < 2 * PATH_KEYS && j < last && P0[3] < e; n++, j++) {
+    decodeKey(s, b, j + 1, P1);
+    const h = P1[3] - P0[3];
+    const chord = Math.hypot(P1[0] - P0[0], P1[2] - P0[2]) / s.units;
+    const over = Math.min(P1[3], e) - Math.max(P0[3], a);
+    if (h > 0 && over > 0 && chord <= LEAP_M + TOO_FAST * h && !(gaps && s.keysB[j] & GAP_BIT)) gone += (chord * over) / h;
+    for (let c = 0; c < 4; c++) P0[c] = P1[c];
+  }
+  return gone / (2 * SPEED_HALF_S);
+}
 
 const K0 = [0, 0, 0, 0];
 const K1 = [0, 0, 0, 0];
 
 /**
  * The instance words of the person on track `i` at the place `pose` has for the playhead; `dead`: seconds since they
- * were killed (negative or NaN: alive). `out`: gait, pose, stance word.
+ * were killed (negative or NaN: alive). `out`: gait, pose, stance word. `big`: the figures' size over true size
+ * (`figureScale`): a figure three times larger than life walks a third as fast for its legs, as the CPU draws it
+ * (`FigureReplay.personWords`). Taken at its true speed, every runner at 3x stood in a split (2026-12-22).
  */
-export function personInstance(s: GpuTrackStore, i: number, t: number, pose: TrackPose, tint: TeamTint, dead: number, out: number[]): void {
+export function personInstance(s: GpuTrackStore, i: number, t: number, pose: TrackPose, tint: TeamTint, dead: number, out: number[], big = 1): void {
   const b = i * TRACK_U32;
   const k = pose.key;
   const last = s.trackData[b] + s.trackData[b + 1] - 1;
@@ -42,6 +88,10 @@ export function personInstance(s: GpuTrackStore, i: number, t: number, pose: Tra
   const leg = Math.min(TALLEST, trackFloats(s.trackData)[b + 4]) * LEG_OF_HEIGHT;
   let phase = (wa & 1023) / 1024;
   let sP = 0;
+  // A step between the keys faster than anyone runs is a jump in the recording, no walk (`personMotion.ts` TOO_FAST):
+  // the CPU's person stands there and its stride goes no further. Taken as a run, every person of a recording in another
+  // unit than metres (a million rows of 250 "metres" a second) stood in a split on the GPU, upright on the CPU (2026-12-22).
+  let leap = false;
   if (kb !== k) {
     decodeKey(s, b, k, K0);
     decodeKey(s, b, kb, K1);
@@ -53,15 +103,17 @@ export function personInstance(s: GpuTrackStore, i: number, t: number, pose: Tra
     if (l2 > 1e-8) {
       const along = Math.max(0, Math.min(1, ((pose.x - K0[0]) * cx + (pose.z - K0[2]) * cz) / l2));
       const chord = Math.sqrt(l2) / s.units;
+      leap = chord > LEAP_M + TOO_FAST * h;
       const S = gaitStride(speedQ(chord / h) / SPEED_STEPS, leg);
-      if (S > 0) phase += ((wb >>> 18) & 1 ? -1 : 1) * ((along * chord) / S);
+      if (S > 0 && !leap) phase += ((wb >>> 18) & 1 ? -1 : 1) * ((along * chord) / S);
     }
   }
   const mix = (x: number, y: number) => x + (y - x) * sP;
   const la = ((wa >>> 10) & 127) / 63;
   const lb = ((wb >>> 10) & 127) / 63;
   const alive = !(dead >= 0);
-  const speed = alive && !pose.held ? Math.hypot(pose.vx, pose.vz) / s.units : 0;
+  // The legs' speed as the CPU's: the way gone about now (`pathSpeed`), none for a recording's jitter (`legSpeed`).
+  const speed = alive && !pose.held ? legSpeed(pathSpeed(s, i, k, t)) : 0;
   let legs = 0;
   if (speed > TURN_FROM) {
     legs = Math.atan2(-pose.f[2] * pose.vx + pose.f[0] * pose.vz, pose.f[0] * pose.vx + pose.f[2] * pose.vz);
@@ -69,7 +121,7 @@ export function personInstance(s: GpuTrackStore, i: number, t: number, pose: Tra
     legs = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, legs)) * Math.min(1, (speed - TURN_FROM) / (TURN_WHOLE - TURN_FROM));
   }
   const fall = alive ? 0 : Math.min(1, dead / FALL_S);
-  out[0] = gaitWord(speedQ(speed), phase);
+  out[0] = gaitWord(speedQ(speed / Math.max(MIN_BIG, big)), phase);
   out[1] = poseWord(tint, mix(((wa >>> 20) & 31) / 15 - 1, ((wb >>> 20) & 31) / 15 - 1), mix((wa >>> 25) - 63, (wb >>> 25) - 63) * AIM_STEP, alive ? 0 : ACTION.dead, fall * fall * (3 - 2 * fall));
   out[2] = stanceWord(mix(la, lb), ((la >= lb ? wa : wb) >>> 17) % 2 === 1, legs, alive ? mix((wa >>> 19) & 1, (wb >>> 19) & 1) : 0);
 }
@@ -79,20 +131,23 @@ const f = (x: number) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 /**
  * `personInstance` for the place pass: `wa`, `wb` the keys' words, `A0`, `A1` the keys (position, time), `sP` how far
  * between them, `P`, `V`, `fw` where the unit is drawn, its velocity and forward, `longest` its figure's longest side,
- * `units` data units a metre, `tint` the team colour setting, `dead` seconds since its death (below 0: alive).
+ * `units` data units a metre, `tint` the team colour setting, `dead` seconds since its death (below 0: alive), `big`
+ * the figures' size over true size, `walk` its metres a second about now (`pathSpeed`, 0 where it is held).
  */
 export const PEOPLE_WGSL = /* wgsl */ `
-fn personInstance(wa : u32, wb : u32, A0 : vec4<f32>, A1 : vec4<f32>, sP : f32, P : vec3<f32>, V : vec3<f32>, fw : vec3<f32>, longest : f32, units : f32, tint : u32, dead : f32) -> vec3<f32> {
+fn personInstance(wa : u32, wb : u32, A0 : vec4<f32>, A1 : vec4<f32>, sP : f32, P : vec3<f32>, V : vec3<f32>, fw : vec3<f32>, longest : f32, units : f32, tint : u32, dead : f32, big : f32, walk : f32) -> vec3<f32> {
   let leg = min(${f(TALLEST)}, longest) * ${f(LEG_OF_HEIGHT)};
   let back = ((wb >> 18u) & 1u) == 1u;
   var phase = f32(wa & 1023u) / 1024.0;
   let c = A1.xz - A0.xz;
   let l2 = dot(c, c);
+  var leap = false;
   if (l2 > 1e-8) {
     let along = clamp(dot(P.xz - A0.xz, c) / l2, 0.0, 1.0);
     let chord = sqrt(l2) / units;
+    leap = chord > ${f(LEAP_M)} + ${f(TOO_FAST)} * max(0.0, A1.w - A0.w);
     let v = min(floor(chord / max(1e-6, A1.w - A0.w) * ${f(SPEED_STEPS)} + 0.5), 255.0) / ${f(SPEED_STEPS)};
-    if (v > 0.0) {
+    if (v > 0.0 && !leap) {
       let S = leg * (1.0 + 0.43 * max(v / leg, 0.5)) * min(1.0, v / leg / 0.5);
       phase = phase + select(1.0, -1.0, back) * along * chord / S;
     }
@@ -100,7 +155,8 @@ fn personInstance(wa : u32, wb : u32, A0 : vec4<f32>, A1 : vec4<f32>, sP : f32, 
   let la = f32((wa >> 10u) & 127u) / 63.0;
   let lb = f32((wb >> 10u) & 127u) / 63.0;
   let alive = dead < 0.0;
-  let speed = select(0.0, length(V.xz) / units, alive);
+  var speed = select(walk, walk * (walk - ${f(STILL_BELOW)}) / ${f(WALK_FROM - STILL_BELOW)}, walk < ${f(WALK_FROM)});
+  speed = select(0.0, speed, alive && walk > ${f(STILL_BELOW)});
   var legs = 0.0;
   if (speed > ${f(TURN_FROM)}) {
     legs = atan2(-fw.z * V.x + fw.x * V.z, fw.x * V.x + fw.z * V.z);
@@ -109,7 +165,7 @@ fn personInstance(wa : u32, wb : u32, A0 : vec4<f32>, A1 : vec4<f32>, sP : f32, 
   }
   let fall = select(clamp(dead / ${f(FALL_S)}, 0.0, 1.0), 0.0, alive);
   let pr = fall * fall * (3.0 - 2.0 * fall);
-  let A = ${f(GAIT_MARK)} + clamp(floor(speed * ${f(SPEED_STEPS)} + 0.5), 0.0, 255.0) + min(fract(phase), 0.9995);
+  let A = ${f(GAIT_MARK)} + clamp(floor(speed / max(big, ${f(MIN_BIG)}) * ${f(SPEED_STEPS)} + 0.5), 0.0, 255.0) + min(fract(phase), 0.9995);
   let lean = u32(clamp(floor(mix(f32((wa >> 20u) & 31u), f32((wb >> 20u) & 31u), sP) + 0.5), 0.0, 30.0));
   let aim = u32(clamp(floor(mix(f32(wa >> 25u), f32(wb >> 25u), sP) + 0.5), 0.0, 126.0));
   let B = ${POSE_MARK}u + (tint & 3u) + 4u * lean + 128u * aim + 16384u * select(${ACTION.dead}u, 0u, alive) + 131072u * u32(pr * 63.0 + 0.5);

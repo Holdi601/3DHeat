@@ -16,7 +16,8 @@ import { CHUNK_SHIFT, CHUNK_U32, FAR_PX_SHIFT, FLAG_GAPS, FLAG_GUNS, FLAG_NOSE, 
 import { cutWgsl } from '../../cut/draw';
 import { GAP_FADE_WGSL } from '../../data/gaps';
 import { GUN_TRACK_BASE } from './guns';
-import { PEOPLE_WGSL } from './people';
+import { LEAP_M, PATH_KEYS, PEOPLE_WGSL } from './people';
+import { SPEED_HALF_S, TOO_FAST } from '../../figures/personMotion';
 import { dartIndex as dartIndexOf } from '../symbols/darts';
 import { WRECK_GREY, WRECK_TINT } from '../../figures/wreck';
 import { GEAR_UP, NO_PITCH } from '../../figures/instances';
@@ -141,6 +142,33 @@ fn vel(j : u32, first0 : u32, last0 : u32, gaps : bool) -> vec3<f32> {
     return (o.xyz - p.xyz) / (o.w - p.w);
   }
   return vec3<f32>(0.0);
+}
+
+// A person's metres a second about the playhead as the CPU takes it (\`personMotion.ts\` speedAt): the way gone along
+// the keys over ${f(SPEED_HALF_S)} s either side, within the track; a step faster than anyone runs (a jump in the recording) and
+// a gap in the samples add none. Not the speed of the curve between two keys: a person shuffling on the spot ran there.
+fn pathSpeed(k : u32, first : u32, last : u32, gaps : bool) -> f32 {
+  let a = max(timeAt(first), -${f(SPEED_HALF_S)});
+  let b = min(timeAt(last), ${f(SPEED_HALF_S)});
+  if (b - a < 1e-3) { return 0.0; }
+  var j = k;
+  for (var n = 0u; n < ${PATH_KEYS}u; n = n + 1u) {
+    if (j <= first || timeAt(j) <= a) { break; }
+    j = j - 1u;
+  }
+  var gone = 0.0;
+  var p = keyAt(j);
+  for (var n = 0u; n < 2u * ${PATH_KEYS}u; n = n + 1u) {
+    if (j >= last || p.w >= b) { break; }
+    let q = keyAt(j + 1u);
+    let h = q.w - p.w;
+    let chord = length(q.xz - p.xz) / u.lod.x;
+    let over = min(q.w, b) - max(p.w, a);
+    if (h > 0.0 && over > 0.0 && chord <= ${f(LEAP_M)} + ${f(TOO_FAST)} * h && !(gaps && gapAfter(j))) { gone = gone + chord * over / h; }
+    j = j + 1u;
+    p = q;
+  }
+  return gone / ${f(2 * SPEED_HALF_S)};
 }
 
 fn noseWeight(v : f32) -> f32 {
@@ -500,7 +528,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
       if ((flags & ${FLAG_PERSON}u) != 0u && u.x.y + kb < arrayLength(&tracks)) {
         // A person: the gait, pose and stance words from the keys either side (\`people.ts\`).
         let held = select(V, vec3<f32>(0.0), kb == k);
-        let w = personInstance(tracks[u.x.y + k], tracks[u.x.y + kb], A0, K1, sP, P, held, f, longest, u.lod.x, u.m.z >> 2u, deadFor);
+        let w = personInstance(tracks[u.x.y + k], tracks[u.x.y + kb], A0, K1, sP, P, held, f, longest, u.lod.x, u.m.z >> 2u, deadFor, u.lod.y / u.lod.x, select(pathSpeed(k, first, last, gaps), 0.0, kb == k));
         tYaw = w.x;
         gPitch = w.y;
         upx = vec3<f32>(w.z, 1.0, 0.0);

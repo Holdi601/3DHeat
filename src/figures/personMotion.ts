@@ -42,12 +42,12 @@ const LEAN_S = 0.12;
 const LEGS_S = 0.15;
 const AIR_S = 0.1;
 /** Half the time the speed at a moment is taken over. */
-const SPEED_HALF_S = 0.2;
+export const SPEED_HALF_S = 0.2;
 /** Slower than this (m/s) a person stands: a recording's jitter is no walk; from `WALK_FROM` it is one, whole. */
-const STILL_BELOW = 0.1;
-const WALK_FROM = 0.3;
+export const STILL_BELOW = 0.1;
+export const WALK_FROM = 0.3;
 /** Metres a second no person moves at: a jump in the path (a new round, a lift) adds no strides. */
-const TOO_FAST = 14;
+export const TOO_FAST = 14;
 /** A person who was a while still and moves no further than this in a second is not on the move (`moving`). */
 const MOVED_M = 0.35;
 
@@ -230,7 +230,7 @@ function follow(out: Keyed, t0: number, t1: number, v: number, least: number): v
 }
 
 /** The speed a person's legs go at: none for a recording's jitter. */
-function legSpeed(v: number): number {
+export function legSpeed(v: number): number {
   if (v <= STILL_BELOW) return 0;
   if (v >= WALK_FROM) return v;
   return (v * (v - STILL_BELOW)) / (WALK_FROM - STILL_BELOW);

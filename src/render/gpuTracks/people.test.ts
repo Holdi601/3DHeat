@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../../state/types';
 import { personNow, PersonTrack, postureColumns, trackSteps } from '../../figures/personMotion';
-import { AIM_STEP, poseParts, stanceParts } from '../../figures/personRig';
+import { AIM_STEP, GAIT_MARK, poseParts, SPEED_STEPS, stanceParts } from '../../figures/personRig';
 import { emptyPose, evaluateTrack } from './evaluate';
-import { packPerson, personInstance } from './people';
+import { packPerson, PEOPLE_WGSL, personInstance } from './people';
 import { FLAG_AIM, FLAG_PERSON, gpuTrackStore, TRACK_U32, trackFloats } from './store';
 import { PLACE_WGSL } from './shader';
 
@@ -144,6 +144,134 @@ describe('GPU tracks: people', () => {
       last = p.progress;
     }
     expect(last).toBe(1);
+  });
+
+  it('walks a figure larger than life slower for its legs, as the CPU draws it, in the same stride', () => {
+    // The CPU's gait word takes the speed over the figure's size (`FigureReplay.personWords`: speedQ(speed / big)). The GPU's took
+    // the true speed: at figure size 3 every runner was drawn in a stride three times too long, a split (2026-12-22).
+    const s = gpuTrackStore(dataset(), { maxKeys: 1 << 20 })!;
+    const pose = emptyPose();
+    const one = [0, 0, 0];
+    const three = [0, 0, 0];
+    const speedOf = (w: number) => Math.floor(w - GAIT_MARK) / SPEED_STEPS;
+    let running = 0;
+    for (let i = 0; i < s.tracks; i++) {
+      if (s.personOf[i] >= PEOPLE) continue;
+      for (let t = 1; t < SECONDS - 1; t += 0.25) {
+        expect(evaluateTrack(s, i, t, Infinity, pose)).toBe(true);
+        personInstance(s, i, t, pose, 1, NaN, one);
+        personInstance(s, i, t, pose, 1, NaN, three, 3);
+        expect(Math.abs(speedOf(three[0]) - speedOf(one[0]) / 3), `track ${i} at ${t}`).toBeLessThanOrEqual(1 / SPEED_STEPS);
+        expect(three[0] % 1).toBeCloseTo(one[0] % 1, 6);
+        expect(three.slice(1)).toEqual(one.slice(1));
+        if (speedOf(one[0]) > 3) running++;
+      }
+    }
+    expect(running).toBeGreaterThan(100);
+    // The place pass the same: the figure's size over true size from its uniform.
+    expect(PEOPLE_WGSL).toMatch(/dead : f32, big : f32, walk : f32\) -> vec3<f32>/);
+    expect(PEOPLE_WGSL).toContain('speed / max(big, ');
+    expect(PLACE_WGSL).toContain('deadFor, u.lod.y / u.lod.x, select(pathSpeed(k, first, last, gaps), 0.0, kb == k))');
+  });
+
+  it('lets people stand where the recording jumps faster than anyone runs, as the CPU does', () => {
+    // A recording in another unit than metres (the gate's synthetic CS2 match: 250 units a second, no size said, so
+    // 250 m/s): the CPU's people stand there (`personMotion.ts` TOO_FAST, no strides for a jump), the GPU's ran flat out
+    // in a split (2026-12-22).
+    const d = dataset();
+    const far = { ...d, px: d.px.map((x) => x * 40), pz: d.pz.map((z) => z * 40) } as Dataset;
+    const s = gpuTrackStore(far, { maxKeys: 1 << 20 })!;
+    const f = trackFloats(s.trackData);
+    const pose = emptyPose();
+    const out = [0, 0, 0];
+    const now = personNow();
+    let compared = 0;
+    for (let i = 0; i < s.tracks; i++) {
+      const p = s.personOf[i];
+      if (p >= PEOPLE || p % 5 === 4) continue;
+      const cpu = trackOf(far, p, Math.min(2, f[i * TRACK_U32 + 4]) * 0.52);
+      for (let t = 1; t < SECONDS - 1; t += 0.5) {
+        expect(evaluateTrack(s, i, t, Infinity, pose)).toBe(true);
+        personInstance(s, i, t, pose, 1, NaN, out);
+        cpu.at(t, NaN, NaN, now);
+        expect(now.speed).toBe(0);
+        expect(Math.floor(out[0] - GAIT_MARK), `u${p} at ${t}`).toBe(0);
+        compared++;
+      }
+    }
+    expect(compared).toBeGreaterThan(200);
+    expect(PLACE_WGSL).toContain('fn pathSpeed(');
+    expect(PLACE_WGSL).toContain('chord <= 0.5 + 14.0 * h');
+  });
+
+  it('takes the speed over the way gone about now, as the CPU: one shuffling on the spot does not run', () => {
+    // Held at a place, the synthetic CS2 players step about a metre and a half to and fro every sixteenth of a second.
+    // The curve between two such keys goes at 20 m/s; the CPU's speed is the way gone over 0.4 s, jumps left out.
+    const P = 2;
+    const HZ = 16;
+    const n = 20 * HZ;
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+    const px = new Float32Array(P * n);
+    const pz = new Float32Array(P * n);
+    const time = new Float32Array(P * n);
+    const personId = new Uint32Array(P * n);
+    const at = [
+      [0, 0],
+      [50, 0],
+    ];
+    for (let r = 0; r < P * n; r++) {
+      const p = r % P;
+      if (p === 0) {
+        at[0][0] += (rnd() - 0.5) * 3;
+        at[0][1] += (rnd() - 0.5) * 3;
+      } else at[1][0] += 4 / HZ;
+      px[r] = at[p][0];
+      pz[r] = at[p][1];
+      time[r] = Math.floor(r / P) / HZ;
+      personId[r] = p;
+    }
+    const d = {
+      ...dataset(),
+      count: P * n,
+      px,
+      py: new Float32Array(P * n),
+      pz,
+      time,
+      yaw: null,
+      personId,
+      personLabels: ['shuffles', 'walks'],
+      personShared: new Uint8Array(P),
+      personTeam: new Uint16Array(P),
+      timeRange: [0, (n - 1) / HZ],
+      attrs: [],
+    } as unknown as Dataset;
+    const s = gpuTrackStore(d, { maxKeys: 1 << 20 })!;
+    const f = trackFloats(s.trackData);
+    const pose = emptyPose();
+    const out = [0, 0, 0];
+    const now = personNow();
+    const sum = [0, 0, 0];
+    for (let i = 0; i < s.tracks; i++) {
+      const p = s.personOf[i];
+      const cpu = trackOf(d, p, Math.min(2, f[i * TRACK_U32 + 4]) * 0.52);
+      for (let t = 2; t < 18; t += 0.37) {
+        expect(evaluateTrack(s, i, t, Infinity, pose)).toBe(true);
+        personInstance(s, i, t, pose, 1, NaN, out);
+        cpu.at(t, NaN, NaN, now);
+        const off = Math.abs(Math.floor(out[0] - GAIT_MARK) / SPEED_STEPS - now.speed);
+        // The keys leave out some of the shuffle's samples: alike over time, not at every moment.
+        if (p === 0) {
+          sum[0] += off;
+          sum[1] += now.speed;
+          sum[2]++;
+        } else expect(off, `walks at ${t}`).toBeLessThanOrEqual(1 / SPEED_STEPS);
+        if (p === 1) expect(now.speed).toBeCloseTo(4, 1);
+      }
+    }
+    // The CPU's shuffle goes at some 9 m/s on average (its steps within TOO_FAST count); the curve's was over 16.
+    expect(sum[1] / sum[2]).toBeGreaterThan(5);
+    expect(sum[0] / sum[2]).toBeLessThan(0.3);
   });
 
   it('is in the place pass', () => {
