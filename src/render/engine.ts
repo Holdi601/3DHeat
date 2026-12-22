@@ -17,7 +17,6 @@ import { easeCut } from './subjectCut';
 import { anyCut, cutDrawFor, cutKey, FAR, hardCut, insideCut, type CutDraw } from '../cut/draw';
 import { amongPeople, besideSomeone, fromInside, linesUnder, overPlan, planOf, roofCut, roofsCanOpen } from './openRoofs';
 import { RimsNear, rimsReach, rimsWay } from './rimsNear';
-import { peopleTriangles } from './peopleThrough';
 import { boxesSteps } from './gpuTracks/near';
 import { warmSymbolAtlas } from './symbols/atlas';
 import { CUBE_STRIDE, TrackCursor } from '../data/tracks';
