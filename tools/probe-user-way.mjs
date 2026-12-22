@@ -219,7 +219,8 @@ async function bursts(t) {
   for (const dist of [160, 50]) {
     await page.evaluate(([[x, y, z], dist]) => {
       const cam = globalThis.__3dheat_engine.camera;
-      cam.setOrientationDegrees(40, -30);
+      // From high above: a burst in a street is not behind the houses in front of it.
+      cam.setOrientationDegrees(40, -65);
       const f = cam.forward(cam.position.clone());
       cam.position.set(x - f.x * dist, y - f.y * dist, z - f.z * dist);
       cam.moved = true;
