@@ -32,6 +32,8 @@ const NONE = new Uint32Array(0);
 const NO_EDGES = new Float32Array(0);
 /** A hole's outline. */
 export const RIM_COLOUR: readonly [number, number, number] = [1, 0.78, 0.2];
+/** How strongly a hole is outlined: faint, so the bullet holes of a round shot at one wall stay a hint, not a crust. */
+export const RIM_ALPHA = 0.45;
 
 /** A struck part as it is before anything happens to it. */
 interface Part {
@@ -265,7 +267,7 @@ function rimLines(tiles: readonly Tile[]): { data: Float32Array; count: number }
       data[o + 3] = RIM_COLOUR[0];
       data[o + 4] = RIM_COLOUR[1];
       data[o + 5] = RIM_COLOUR[2];
-      data[o + 6] = 0.95;
+      data[o + 6] = RIM_ALPHA;
     }
   return { data, count: n };
 }

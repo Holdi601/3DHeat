@@ -4,6 +4,25 @@
  * over a see-through one they are drawn over the picture instead (`FrameParams.topStatic`).
  */
 
+/** From outside the rooms every hole in sight is outlined (the walls in front hide theirs). */
+export const RIMS_ALL_M = Infinity;
+
+/**
+ * How the hole outlines are drawn this frame: `depth` with the frame's lines, depth tested, so a figure or a wall
+ * in front of a hole hides its outline; `over` the picture (`FrameParams.topStatic`), only where no people are
+ * drawn and the eye is outside the rooms; else `none`. Over the picture they had gone over the faces of people
+ * standing in front of a shot wall.
+ */
+export function rimsWay(linesMade: boolean, peopleDrawn: boolean, inside: boolean): 'depth' | 'over' | 'none' {
+  if (linesMade) return 'depth';
+  return inside || peopleDrawn ? 'none' : 'over';
+}
+
+/** How far from the eye a hole is outlined: near in the rooms, further over a plan, every one from outside. */
+export function rimsReach(inRooms: boolean, plan: boolean): number {
+  return inRooms ? RIMS_NEAR_M : plan ? RIMS_ABOVE_M : RIMS_ALL_M;
+}
+
 /** How far from the eye a hole is still outlined, metres. */
 export const RIMS_NEAR_M = 14;
 /** The same from above. */

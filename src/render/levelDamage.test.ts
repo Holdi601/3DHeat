@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { breakableId, breakableRanges } from '../data/breakables';
 import { InstanceBatches } from '../figures/instances';
 import { changesBy, parseLevelChanges } from '../world/levelChanges';
-import { drawFits, dropsLid, geometryBusy, isHatch, LevelDamage, RIM_COLOUR } from './levelDamage';
+import { drawFits, dropsLid, geometryBusy, isHatch, LevelDamage, RIM_ALPHA, RIM_COLOUR } from './levelDamage';
 import type { ModelLevel } from './level';
 import { cutMesh } from './meshCut';
 
@@ -313,6 +313,9 @@ describe('the struck parts of the level', () => {
     expect(r.data.length).toBe(r.count * 7);
     for (let i = 0; i < r.count; i++) expect(Math.hypot(r.data[i * 7] - 4, r.data[i * 7 + 1] - 1.5)).toBeGreaterThan(0.48);
     expect([...r.data.subarray(3, 6)].map((x) => Math.round(x * 100) / 100)).toEqual([...RIM_COLOUR]);
+    // Faint: a wall shot all round is a hint of its holes, not a crust of yellow rings.
+    expect(r.data[6]).toBeCloseTo(RIM_ALPHA, 5);
+    expect(RIM_ALPHA).toBeLessThanOrEqual(0.5);
     expect(d.rims).toBe(r);
     d.update(l, c, 9, false);
     expect(d.rims).toBeNull();

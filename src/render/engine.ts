@@ -16,7 +16,7 @@ import { sliceBudget, sliceFrame, sliceFrameEnd, slicePending } from '../data/sl
 import { easeCut } from './subjectCut';
 import { anyCut, cutDrawFor, cutKey, FAR, hardCut, insideCut, type CutDraw } from '../cut/draw';
 import { amongPeople, besideSomeone, fromInside, linesUnder, overPlan, planOf, roofCut, roofsCanOpen } from './openRoofs';
-import { RIMS_ABOVE_M, RimsNear } from './rimsNear';
+import { RimsNear, rimsReach, rimsWay } from './rimsNear';
 import { peopleTriangles } from './peopleThrough';
 import { boxesSteps } from './gpuTracks/near';
 import { warmSymbolAtlas } from './symbols/atlas';
@@ -1075,6 +1075,8 @@ export class Engine {
   /** This frame draws it so. */
   private planOn = false;
   private readonly rimsNear = new RimsNear();
+  /** How the hole outlines went this frame (`rimsWay`): kept over an idle frame, which makes no lines. */
+  private rimsHow: 'depth' | 'over' | 'none' = 'over';
   /** The hole outlines under that height, and what they were made of. */
   private rimsUnder: { of: Float32Array; y: number; lines: { data: Float32Array; count: number } | null } | null = null;
   /** Seconds of data still to make up while playing (a session member behind or ahead of the others), a little a frame. */
@@ -3830,7 +3832,7 @@ export class Engine {
 
   /** The top lines that change on a click, not a frame: the renderer uploads them only when their version moves. */
   private staticTop(): { data: Float32Array; count: number; version: number } | null {
-    const rims = this.damageNow && !this.inRooms && !this.planOn ? this.rimsInSight() : null;
+    const rims = this.damageNow && this.rimsHow === 'over' ? this.rimsInSight() : null;
     const lines = withSuspicionLines(withInsightLines(withManeuverLines(withPlaceLines(rims))));
     const c = this.staticTopCache;
     if ((lines?.data ?? null) === c.lines) return c.out;
@@ -5517,7 +5519,9 @@ export class Engine {
     // person every frame while the view sits still is the one cost that would make
     // recompositing-when-idle worth avoiding.
     if (teamDrawn && !compositeOnly) this.teamDrawnAt = this.playhead;
-    if (teamDrawn && this.cursor && !compositeOnly && !gpuStore && !gpuPending) {
+    const linesMade = !!(teamDrawn && this.cursor && !gpuStore && !gpuPending);
+    if (!compositeOnly) this.rimsHow = rimsWay(linesMade && !!this.damageNow && !!this.dataset, teamDrawn, this.inRooms || this.planOn);
+    if (linesMade && this.cursor && !compositeOnly) {
       const visible = this.personVisibility(s.teamVisibility, s.filters);
       // `all` mode ignores the playhead, so the cursor is placed at the end and
       // every sample in range is drawn rather than one live position per person.
@@ -5823,9 +5827,9 @@ export class Engine {
         trailVerts = lines.data;
         trailVertCount = lines.count;
       }
-      // In the rooms the holes are outlined where they are in sight, not through the walls.
-      if ((this.inRooms || this.planOn) && this.damageNow && this.dataset) {
-        const lines = this.rimsNear.after(trailVerts, trailVertCount, this.rimsInSight(), this.camPos, unitsPerMetre(this.dataset), this.planOn ? RIMS_ABOVE_M : undefined);
+      // The holes are outlined where they are in sight, depth tested: not through the walls, never over a face.
+      if (this.rimsHow === 'depth' && this.damageNow && this.dataset) {
+        const lines = this.rimsNear.after(trailVerts, trailVertCount, this.rimsInSight(), this.camPos, unitsPerMetre(this.dataset), rimsReach(this.inRooms, this.planOn));
         if (lines) [trailVerts, trailVertCount] = [lines.data, lines.count];
       }
     }
