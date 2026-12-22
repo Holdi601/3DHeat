@@ -112,7 +112,7 @@ function cards(n, w, y0, h) {
 
 /**
  * The town as a glb. `houses`, `trees`, `fences` placements of each kind on a `size` square; `seed` for the
- * layout. Returns the file's bytes.
+ * layout. The town lies round the origin. Returns the file's bytes.
  */
 export function townLevel({ houses = 400, trees = 600, fences = 200, size = 800, seed = 4242 } = {}) {
   const chunks = [];
@@ -177,10 +177,12 @@ export function townLevel({ houses = 400, trees = 600, fences = 200, size = 800,
   const meshes = [];
   const mesh = (name, primitives) => meshes.push({ name, primitives }) - 1;
   const nodes = [];
+  // The town's corner: it lies round the origin, where the app's synthetic heat (`src/data/synth.ts`) lies too.
+  const o = -size / 2;
 
   // The ground, and a hall in the middle of the town: an ordinary structure, two storeys, brick and glass.
   const g = new Prim();
-  g.quad([0, 0, size], [size, 0, size], [size, 0, 0], [0, 0, 0], [0, 1, 0]);
+  g.quad([o, 0, o + size], [o + size, 0, o + size], [o + size, 0, o], [o, 0, o], [0, 1, 0]);
   nodes.push({ name: 'ground:town-test', mesh: mesh('ground', [prim(g, GROUND)]) });
   const W = 10;
   const D = 8;
@@ -191,7 +193,7 @@ export function townLevel({ houses = 400, trees = 600, fences = 200, size = 800,
     const r = roof(ox - W * s, oz - D * s, ox + W * s, oz + D * s, 2 * STOREY, 4);
     return [prim(w, BRICK, true), prim(f, FLOOR), prim(r, ROOF)];
   };
-  nodes.push({ name: 'structure:town-test hall', mesh: mesh('hall', hall(size / 2, size / 2, 1.5)) });
+  nodes.push({ name: 'structure:town-test hall', mesh: mesh('hall', hall(0, 0, 1.5)) });
 
   // The house: near (walls, floor, roof, windows), middle (walls, roof), far (a box).
   const near = mesh('house near', [
@@ -228,14 +230,14 @@ export function townLevel({ houses = 400, trees = 600, fences = 200, size = 800,
     nodes.push({
       name: 'props:town-test house',
       mesh: near,
-      extensions: { EXT_mesh_gpu_instancing: { attributes: placements(houses, (i) => [size * 0.1 + (i % side) * lot + lot / 2, size * 0.1 + Math.floor(i / side) * lot + lot / 2, Math.floor(rnd() * 4) * (Math.PI / 2) + 0.1, 0.9 + rnd() * 0.2]) } },
+      extensions: { EXT_mesh_gpu_instancing: { attributes: placements(houses, (i) => [o + size * 0.1 + (i % side) * lot + lot / 2, o + size * 0.1 + Math.floor(i / side) * lot + lot / 2, Math.floor(rnd() * 4) * (Math.PI / 2) + 0.1, 0.9 + rnd() * 0.2]) } },
       extras: { kind: 'house', drawAs: 'structure', lods: [mid, far], lodDistances: [90, 260] },
     });
   if (trees > 0)
     nodes.push({
       name: 'plants:town-test tree',
       mesh: tree,
-      extensions: { EXT_mesh_gpu_instancing: { attributes: placements(trees, () => [rnd() * size * 0.12, rnd() * size, rnd() * Math.PI * 2, 0.8 + rnd() * 0.5]) } },
+      extensions: { EXT_mesh_gpu_instancing: { attributes: placements(trees, () => [o + rnd() * size * 0.12, o + rnd() * size, rnd() * Math.PI * 2, 0.8 + rnd() * 0.5]) } },
       extras: { kind: 'tree', lods: [treeFar], lodDistances: [120] },
     });
   if (fences > 0) {
@@ -243,8 +245,8 @@ export function townLevel({ houses = 400, trees = 600, fences = 200, size = 800,
     const rows = [new Float32Array(fences * 4), new Float32Array(fences * 4), new Float32Array(fences * 4)];
     const t = new Float32Array(fences * 3);
     for (let i = 0; i < fences; i++) {
-      const x = size * 0.1 + (i % side) * lot + lot / 2;
-      const z = size * 0.1 + (Math.floor(i / side) % side) * lot + lot * 0.92;
+      const x = o + size * 0.1 + (i % side) * lot + lot / 2;
+      const z = o + size * 0.1 + (Math.floor(i / side) % side) * lot + lot * 0.92;
       rows[0].set([lot * 0.8, 0, 0, x], i * 4);
       rows[1].set([0, 1, 0, 0], i * 4);
       rows[2].set([0, 0, 1, z], i * 4);
@@ -257,10 +259,10 @@ export function townLevel({ houses = 400, trees = 600, fences = 200, size = 800,
 
   length += (4 - (length % 4)) % 4;
   const bin = new Uint8Array(length);
-  let o = 0;
+  let at = 0;
   for (const c of chunks) {
-    bin.set(c, o);
-    o += c.byteLength;
+    bin.set(c, at);
+    at += c.byteLength;
   }
   const json = new TextEncoder().encode(
     JSON.stringify({
