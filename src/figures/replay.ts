@@ -57,7 +57,7 @@ import { anyClips, clipsFor } from './clipSets';
 import { clipPoses, clipWords } from './clipWords';
 import { catalogItem } from './unitcatalog';
 import { factsOf } from '../match/abilityShown';
-import { teamTintLevel } from '../ui/teamTint';
+import { ringLevel, teamTintLevel } from '../ui/teamTint';
 import { personRows } from '../data/flight';
 import { FRESH, markSlicePending, runSlice, sliceLeft, type SliceJob } from '../data/slices';
 import { wreckColour } from './wreck';
@@ -1259,7 +1259,7 @@ export class FigureReplay {
         const rf = words ? { ...level0, u: [words[2], 1, 0] as Vec3 } : level0;
         const skin = m.person ? this.lookOf(m.skin, row) : undefined;
         this.batches.add(m, rf, scale, team, alpha * pose.blend, words ? words[0] : 0, words ? words[1] : roll, skin);
-        if (m.person && this.frameTint > 0 && !dead) this.batches.add(teamRingMesh(this.frameTint === 2 ? 2 : 1), level0, scale, team, whole, 0, NO_PITCH);
+        if (m.person && !dead) this.batches.add(teamRingMesh(ringLevel(this.frameTint)), level0, scale, team, whole, 0, NO_PITCH);
         if (swap) {
           standInDrawn = true;
           const wm = meshOf(buildAt(swap.was, level, 0));

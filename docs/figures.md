@@ -93,7 +93,7 @@ Every person figure moves by the data, in every game: built figures and game mod
 
 It is all done on the graphics card, per person by three numbers a frame; far-off people (their far and tiny builds) stand still. Crowds placed whole by the graphics card walk and change stance the same way.
 
-**Team colour on people** (Settings): *Strong* (default) shows each person's side from far away, *Subtle* keeps more of their own look, *Off* shows only their own colours. A model's textures and a built figure's clothes stay readable on top; parts drawn in the team's colour anyway (a built soldier's uniform) keep it. A ring on the ground under each living person shows their side as well, from far away and through the level's see-through walls: wide with *Strong*, thin with *Subtle*, none with *Off*. A person of no team gets the neutral grey.
+**Team colour on people** (Settings): *Subtle* (default) keeps their own look with a hint of their side, *Strong* shows each person's side from far away (a textured uniform then takes the team's colour all over), *Off* shows only their own colours. A model's textures and a built figure's clothes stay readable on top; parts drawn in the team's colour anyway (a built soldier's uniform) keep it. A ring on the ground under each living person shows their side as well, from far away and through the level's see-through walls: wide with *Strong*, thin with *Subtle* and *Off*. A person of no team gets the neutral grey.
 
 **Drones and other small units**: a Rainbow Six Siege drone is drawn as the drone it is where the recording names its type (a shock drone, Echo's Yokai, Flores' RCE-Ratero, Brava's Kludge drone), else by whose drone it is.
 
