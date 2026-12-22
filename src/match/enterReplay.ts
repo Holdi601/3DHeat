@@ -6,10 +6,14 @@
  */
 
 import { useStore } from '../state/store';
+import { takeWatched } from './roundSplit';
 
 export function enterReplay(): void {
   const s = useStore.getState();
   const entering = s.mode !== 'team';
+  // Back from two rounds in the heat: the round watched before, not every match at once.
+  const back = entering ? takeWatched(s.dataset) : null;
+  if (back !== null && back !== s.team.session) s.patchTeam({ session: back });
   s.setMode('team');
   if (!entering || !s.dataset?.time) return;
   useStore.getState().patchTimeline({ mode: 'play', playing: true });

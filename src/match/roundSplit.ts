@@ -7,6 +7,7 @@
  */
 
 import { roundNumberColumn } from '../data/outcome';
+import { rowsOf } from '../state/lineage';
 import { useStore } from '../state/store';
 import type { Dataset, SplitRule } from '../state/types';
 import { matchesOf } from './matches';
@@ -36,10 +37,24 @@ export function splitByRounds(ds: Dataset, a: number, b: number): boolean {
   return true;
 }
 
+/**
+ * What was watched in Match before two rounds went to the heat, and what the heat took instead: "Players" leads back
+ * to that round (`enterReplay.ts`), unless another match was picked meanwhile.
+ */
+let watched: { data: Dataset; was: number; set: number } | null = null;
+
+/** The match played alone (`team.session`) to go back to from the heat, once; null for none. */
+export function takeWatched(ds: Dataset | null): number | null {
+  const w = watched;
+  watched = null;
+  return w && ds && rowsOf(ds) === w.data && useStore.getState().team.session === w.set ? w.was : null;
+}
+
 /** From Match to the heat: the two rounds of the match watched, over their whole length. */
 export function compareRounds(ds: Dataset, match: string, a: number, b: number): boolean {
   if (!splitByRounds(ds, a, b)) return false;
   const s = useStore.getState();
+  const was = s.team.session;
   const set = matchesOf(ds);
   const one = set.entries.find((e) => e.id === match);
   // Played were the rounds of one session: the heat counts both of them, and no other match's.
@@ -48,6 +63,7 @@ export function compareRounds(ds: Dataset, match: string, a: number, b: number):
     s.setFilters([...s.filters.filter((f) => !(f.kind === 'categories' && f.column === set.column)), { kind: 'categories', column: set.column!, allowed: [one.index] }]);
   } else if (one && set.via === 'session' && set.entries.length > 1) session = one.index;
   s.patchTeam({ session });
+  watched = { data: rowsOf(ds), was, set: session };
   s.setPlaying(false);
   s.patchTimeline({ mode: 'all' });
   s.setMode('heat-difference');

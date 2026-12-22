@@ -9,7 +9,8 @@ import { buildSplitTable, splitSideCounts } from '../render/filterTables';
 import { useStore } from '../state/store';
 import type { Dataset } from '../state/types';
 import { clickRound, dropGhost, useGhost } from '../ui/docks/ghost';
-import { compareRounds, roundsOfSplit, roundsToCompare, splitByRounds } from './roundSplit';
+import { enterReplay } from './enterReplay';
+import { compareRounds, roundsOfSplit, roundsToCompare, splitByRounds, takeWatched } from './roundSplit';
 
 /** Two matches of three rounds; round 2 has twice the rows. */
 function data(): Dataset {
@@ -71,6 +72,31 @@ describe('two rounds against each other', () => {
     expect([s.mode, s.timeline.mode, s.team.session, s.timeline.playing]).toEqual(['heat-difference', 'all', -1, false]);
     expect(s.filters).toEqual([{ kind: 'categories', column: 'match', allowed: [1] }]);
     expect(roundsOfSplit(s.split, d)).toEqual([1, 3]);
+  });
+
+  it('lead back with "Players" to the match watched before, not every match at once', () => {
+    const d = data();
+    // Each round its own match played alone: the heat counts them all, the way back is the one watched.
+    useStore.setState({ dataset: d, mode: 'team' });
+    useStore.getState().patchTeam({ session: 0 });
+    useStore.setState({ dataset: { ...d, attrs: [d.attrs[1]] } as Dataset });
+    const one = useStore.getState().dataset!;
+    expect(compareRounds(one, 'r1', 1, 3)).toBe(true);
+    expect(useStore.getState().team.session).toBe(-1);
+    enterReplay();
+    expect([useStore.getState().mode, useStore.getState().team.session]).toEqual(['team', 0]);
+    // Once: a later visit to the heat and back keeps what is picked then.
+    expect(takeWatched(one)).toBeNull();
+  });
+
+  it('keep a match picked in the heat meanwhile', () => {
+    const d = { ...data(), attrs: [data().attrs[1]] } as Dataset;
+    useStore.setState({ dataset: d, mode: 'team' });
+    useStore.getState().patchTeam({ session: 0 });
+    compareRounds(d, 'r1', 1, 3);
+    useStore.getState().patchTeam({ session: 1 });
+    enterReplay();
+    expect(useStore.getState().team.session).toBe(1);
   });
 
   it('are named in the bar, and the pair laid over each other is what it starts with', async () => {
