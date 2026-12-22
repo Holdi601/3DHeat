@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { figureFromModelGlb, NO_MATERIAL, type ModelFigure } from './modelpack';
-import { halfBits, halfValue, imageSize, readFloats, toSrgb } from './modelSkin';
-import { lookSkin, packSkinUv, SKIN_GUTTER, skinBytes, skinLayout, unpackSkinUv } from './skinLayout';
+import { halfBits, halfValue, imageSize, MAX_VARIANTS, modelVariants, readFloats, toSrgb, type ModelMaterial } from './modelSkin';
+import { lookSkin, packSkinUv, SKIN_CELL_MAX, SKIN_GUTTER, SKIN_MAX_SIDE, SKIN_MAX_SIDE_APP, skinBytes, skinLayout, skinLimitsFor, unpackSkinUv } from './skinLayout';
 import { decodePackFigure, encodePackFigure, lodCounts, lodWords } from './figurepackBin';
 import { buildMeshFigure, decodeSkin, type MeshFigureData } from './meshfig';
 import { meshOf, SKIN_AT } from './instances';
@@ -416,5 +416,45 @@ describe('model skins: atlas and builds', () => {
     const cell = new Uint8Array(2 * 2 * 4).fill(200);
     tintCell(cell, 2, 1, 0, 1, 2, [0.5, 1, 1, 1]);
     expect([cell[0], cell[4], cell[5], cell[12]]).toEqual([200, 100, 200, 100]);
+  });
+});
+
+describe('model skins: the app\'s limits', () => {
+  // Eight images of 1024: more than a 2048 atlas holds at full size.
+  const images = Array.from({ length: 8 }, (_, i) => ({ w: 1024, h: 1024, png: true, src: i }));
+  const materials = images.map((_, i) => ({ color: [1, 1, 1, 1] as [number, number, number, number], image: i }));
+
+  it('a browser: atlases of 2048, images of 1024 at most, four looks', () => {
+    expect([SKIN_MAX_SIDE, SKIN_CELL_MAX, MAX_VARIANTS]).toEqual([2048, 1024, 4]);
+    const l = skinLayout(images, materials, undefined, skinLimitsFor(false))!;
+    expect(Math.max(l.w, l.h)).toBeLessThanOrEqual(2048);
+    expect(l.cells.every((c) => c.w < 1024)).toBe(true);
+  });
+
+  it('the app: the images at full size in an atlas of up to 4096, every look kept', () => {
+    const l = skinLayout(images, materials, undefined, skinLimitsFor(true))!;
+    expect(Math.max(l.w, l.h)).toBeLessThanOrEqual(SKIN_MAX_SIDE_APP);
+    expect(Math.max(l.w, l.h)).toBeGreaterThan(2048);
+    expect(l.cells.every((c) => c.w === 1024 && c.h === 1024)).toBe(true);
+    // A place packed in one float still lands within a texel of the largest atlas.
+    const a = l.cells[7];
+    const [u, v] = unpackSkinUv(packSkinUv(a, 0.3, 0.6, l.w, l.h))!;
+    expect(Math.abs(u * l.w - (a.x + 0.3 * a.w))).toBeLessThanOrEqual(1);
+    expect(Math.abs(v * l.h - (a.y + 0.6 * a.h))).toBeLessThanOrEqual(1);
+    // A model a browser's atlas holds at full size is laid out the same either way.
+    const small = images.slice(0, 3).map((im) => ({ ...im, w: 512, h: 512 }));
+    const app = skinLayout(small, materials.slice(0, 3), undefined, skinLimitsFor(true))!;
+    expect(app).toEqual(skinLayout(small, materials.slice(0, 3), undefined, skinLimitsFor(false)));
+    expect(app.cells.every((c) => c.w === 512)).toBe(true);
+  });
+
+  it('the app keeps a model\'s sixth look; a browser its first four', () => {
+    const mats: ModelMaterial[] = Array.from({ length: 7 }, () => ({ color: [1, 1, 1, 1] as [number, number, number, number] }));
+    const g = {
+      extensions: { KHR_materials_variants: { variants: Array.from({ length: 6 }, (_, i) => ({ name: `look${i}` })) } },
+      meshes: [{ primitives: [{ material: 0, extensions: { KHR_materials_variants: { mappings: Array.from({ length: 6 }, (_, i) => ({ material: i + 1, variants: [i] })) } } }] }],
+    };
+    expect(modelVariants(g, mats.map((m) => ({ ...m })), 4)).toHaveLength(4);
+    expect(modelVariants(g, mats.map((m) => ({ ...m })), skinLimitsFor(true).variants)).toHaveLength(6);
   });
 });

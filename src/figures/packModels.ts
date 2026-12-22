@@ -511,11 +511,15 @@ export function installPackModels(): boolean {
     return false;
   }
   worker.onmessage = (e: MessageEvent<PackAnswer>) => adopt(e.data);
+  // In the app the workers lay models out with the app's limits (`skinLimits`): the page's own flag is not theirs.
+  const app = typeof globalThis !== "undefined" && "__TAURI_INTERNALS__" in globalThis;
+  if (app) worker.postMessage({ skinApp: true });
   setClipBuilder((name) => worker?.postMessage({ name, clips: true }));
   // A second one for the page's built figures (`builtFigure`): beside a pack model's build, never behind it.
   try {
     builder = new Worker(new URL("./packWorker.ts", import.meta.url), { type: "module" });
     builder.onmessage = (e: MessageEvent<PackAnswer>) => adopt(e.data);
+    if (app) builder.postMessage({ skinApp: true });
     builder.onerror = () => {
       builder = null;
       for (const k of building) buildHere.add(k);

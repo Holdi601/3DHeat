@@ -24,12 +24,45 @@
  * same; an instance is drawn with the atlas of its look.
  */
 
-import type { ModelImage, ModelMaterial, ModelVariant } from './modelSkin';
+import { MAX_VARIANTS, setModelVariantsMax, type ModelImage, type ModelMaterial, type ModelVariant } from './modelSkin';
 
-/** The longest side of a figure's atlas, px. */
+/** The longest side of a figure's atlas in a browser, px. */
 export const SKIN_MAX_SIDE = 2048;
-/** The longest side of one image in it, px (the contract's 1024 for a model's finest level). */
+/** The longest side of one image in it in a browser, px (the contract's 1024 for a model's finest level). */
 export const SKIN_CELL_MAX = 1024;
+/**
+ * The app's (bound by its hardware only): an atlas up to 4096 px a side, an image up to 2048 - the most a vertex's
+ * place in one float (`packSkinUv`, 12 bits an axis) still finds within a texel; a model's every look (`MAX_VARIANTS`
+ * a browser's). Only models whose images do not fit a browser's atlas at full size get the larger one; the card's
+ * room decides each atlas's drawn size as before (`render/skinRoom.ts`).
+ */
+export const SKIN_MAX_SIDE_APP = 4096;
+export const SKIN_CELL_MAX_APP = 2048;
+
+export interface SkinLimits {
+  side: number;
+  cell: number;
+  /** Looks a model keeps, its default among them. */
+  variants: number;
+}
+
+/** A browser's limits (`app` false) or the app's. */
+export function skinLimitsFor(app: boolean): SkinLimits {
+  return app ? { side: SKIN_MAX_SIDE_APP, cell: SKIN_CELL_MAX_APP, variants: Infinity } : { side: SKIN_MAX_SIDE, cell: SKIN_CELL_MAX, variants: MAX_VARIANTS };
+}
+
+let limitsNow = skinLimitsFor(typeof globalThis !== 'undefined' && '__TAURI_INTERNALS__' in globalThis);
+
+/** The limits models are laid out with here: the page's own; a worker is told the page's (`setSkinApp`). */
+export function skinLimits(): SkinLimits {
+  return limitsNow;
+}
+
+/** A worker building models for the app's page takes the app's limits. */
+export function setSkinApp(app: boolean): void {
+  limitsNow = skinLimitsFor(app);
+  setModelVariantsMax(limitsNow.variants);
+}
 /** Edge pixels repeated round each image, px. */
 export const SKIN_GUTTER = 8;
 /** Mip levels of an atlas, its full size included. */
@@ -160,7 +193,17 @@ export function cellHasSurface(c: SkinCell): boolean {
  * model's looks, default first), a material a look draws otherwise gets a cell of its own, as big as the largest
  * image it is drawn with, and each further look its cells (`looks`); materials only a look draws get none.
  */
-export function skinLayout(images: ModelImage[] | undefined, materials: ModelMaterial[] | undefined, variants?: ModelVariant[]): SkinLayout | null {
+export function skinLayout(images: ModelImage[] | undefined, materials: ModelMaterial[] | undefined, variants?: ModelVariant[], lim: SkinLimits = skinLimits()): SkinLayout | null {
+  // The app's larger atlas only where a browser's would shrink the images: a model that fits one keeps its size.
+  if (lim.side > SKIN_MAX_SIDE) {
+    const small = layoutIn(images, materials, variants, SKIN_MAX_SIDE, lim.cell);
+    if (!small || small.whole) return small?.layout ?? null;
+  }
+  return layoutIn(images, materials, variants, lim.side, lim.cell)?.layout ?? null;
+}
+
+/** `skinLayout` within an atlas of `SIDE` and cells of `CELL`; `whole`: every image at its size (within `CELL`). */
+function layoutIn(images: ModelImage[] | undefined, materials: ModelMaterial[] | undefined, variants: ModelVariant[] | undefined, SIDE: number, CELL: number): { layout: SkinLayout; whole: boolean } | null {
   if (!images?.length || !materials?.length) return null;
   const others = (variants ?? []).slice(1);
   /** Per default material, what each further look draws it with (-1: itself). */
@@ -208,17 +251,17 @@ export function skinLayout(images: ModelImage[] | undefined, materials: ModelMat
   });
   if (!cells.length) return null;
   const full = cells.map((c) => {
-    const k = Math.min(1, SKIN_CELL_MAX / Math.max(c.w, c.h));
+    const k = Math.min(1, CELL / Math.max(c.w, c.h));
     return [c.w * k, c.h * k];
   });
   const area = full.reduce((s, [w, h]) => s + (w + 2 * SKIN_GUTTER) * (h + 2 * SKIN_GUTTER), 0);
-  let s = Math.min(1, Math.sqrt((0.9 * SKIN_MAX_SIDE * SKIN_MAX_SIDE) / area));
+  let s = Math.min(1, Math.sqrt((0.9 * SIDE * SIDE) / area));
   for (let tries = 0; tries < 40; tries++, s *= 0.92) {
     cells.forEach((c, i) => {
-      c.w = Math.min(SKIN_CELL_MAX, round4(full[i][0] * s));
-      c.h = Math.min(SKIN_CELL_MAX, round4(full[i][1] * s));
+      c.w = Math.min(CELL, round4(full[i][0] * s));
+      c.h = Math.min(CELL, round4(full[i][1] * s));
     });
-    const used = shelve(cells, SKIN_MAX_SIDE);
+    const used = shelve(cells, SIDE);
     if (!used) continue;
     const looks = others.map((v, vi): SkinLook => {
       const own = cells.map((c) => ({ ...c }));
@@ -232,7 +275,8 @@ export function skinLayout(images: ModelImage[] | undefined, materials: ModelMat
     });
     const d = variants?.[0];
     const lookDefault = d && (d.team || d.faction || d.nation || d.env) ? { ...(d.team ? { team: d.team } : {}), ...(d.faction ? { faction: d.faction } : {}), ...(d.nation ? { nation: d.nation } : {}), ...(d.env ? { env: d.env } : {}) } : undefined;
-    return { w: pow2(used.w), h: pow2(used.h), cells, cellOf, surface: cells.some(cellHasSurface), looks, ...(looks.length && lookDefault ? { lookDefault } : {}) };
+    const layout: SkinLayout = { w: pow2(used.w), h: pow2(used.h), cells, cellOf, surface: cells.some(cellHasSurface), looks, ...(looks.length && lookDefault ? { lookDefault } : {}) };
+    return { layout, whole: tries === 0 && s === 1 };
   }
   return null;
 }

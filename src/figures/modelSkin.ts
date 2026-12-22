@@ -326,14 +326,21 @@ interface GltfVariantsJson {
   meshes?: { primitives?: { material?: number; extensions?: { KHR_materials_variants?: { mappings?: { material?: unknown; variants?: unknown }[] } } }[] }[];
 }
 
-/** At most this many looks a model (the contract's default + 3). */
+/** At most this many looks a model in a browser (the contract's default + 3); the app keeps every look (`skinLimits`). */
 export const MAX_VARIANTS = 4;
+
+/** Looks a model keeps here: a browser's `MAX_VARIANTS`, every one in the app's page (and its workers, `setSkinApp`). */
+let variantsMax = typeof globalThis !== 'undefined' && '__TAURI_INTERNALS__' in globalThis ? Infinity : MAX_VARIANTS;
+
+export function setModelVariantsMax(n: number): void {
+  variantsMax = n;
+}
 
 /**
  * A model's looks (`KHR_materials_variants`), at most `MAX_VARIANTS`, the default first; marks the materials only a
  * look draws (`spare`). Empty for a file without the extension or with one look only.
  */
-export function modelVariants(g: GltfVariantsJson, materials: ModelMaterial[]): ModelVariant[] {
+export function modelVariants(g: GltfVariantsJson, materials: ModelMaterial[], max = variantsMax): ModelVariant[] {
   const list = g.extensions?.KHR_materials_variants?.variants;
   if (!Array.isArray(list) || list.length < 2) return [];
   const str = (x: unknown) => (typeof x === 'string' && x.trim() ? x.trim() : undefined);
@@ -368,7 +375,7 @@ export function modelVariants(g: GltfVariantsJson, materials: ModelMaterial[]): 
   });
   // The default first (the file's marked one, else the first), then the others in the file's order, at most four.
   const d = Math.max(0, out.findIndex((v) => v.default));
-  const sorted = [out[d], ...out.filter((_, i) => i !== d)].slice(0, MAX_VARIANTS);
+  const sorted = [out[d], ...out.filter((_, i) => i !== d)].slice(0, max);
   sorted[0] = { ...sorted[0], default: true, map: [] };
   return sorted;
 }

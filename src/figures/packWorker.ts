@@ -10,6 +10,7 @@
 import { CATALOG, figurePackReady, installSessionPacks } from "./catalog";
 import { dropPackData, loadPackFigures, packFigureData, packFigureFailure, packFigureLoaded, packStandIn, setPackDataRoom, setSharedFigureSource, WORKER_DATA_ROOM } from "./figurepack";
 import { buildMeshFine, finestDeferred } from "./meshfig";
+import { setSkinApp } from "./skinLayout";
 import { sharedFigureBytes } from "./sharedFigure";
 import { meshOf } from "./instances";
 import { muzzlesOf, turretParts } from "./mounts";
@@ -126,7 +127,12 @@ function pumpFine(): void {
   }, 0);
 }
 
-self.onmessage = async (e: MessageEvent<PackAsk | PackInstall | PackRelease>) => {
+self.onmessage = async (e: MessageEvent<PackAsk | PackInstall | PackRelease | { skinApp: boolean }>) => {
+  // The page runs in the app: models are laid out with the app's limits (`skinLimits`).
+  if ("skinApp" in e.data) {
+    setSkinApp(e.data.skinApp);
+    return;
+  }
   if ("release" in e.data) {
     builtHere = new TemplateCache();
     aheadQueue.length = 0;
