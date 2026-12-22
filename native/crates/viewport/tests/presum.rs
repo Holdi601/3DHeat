@@ -745,7 +745,9 @@ fn build_steps_stay_short_and_read_parts_of_chunks() {
         r.presum.json()
     );
     assert!(steps_rows.iter().all(|&n| n <= CAP), "steps within HEAT3D_PRESUM_STEP_ROWS: {steps_rows:?}");
-    assert!(most_read > 0 && most_read <= CAP, "a step read at most {CAP} rows, not {most_read}");
+    // A step that reaches a chunk's end goes on into the next one by a whole block of 4,096 rows at least
+    // (`STEP_ALIGN`): over the cap by less than that block.
+    assert!(most_read > 0 && most_read < CAP + 4096, "a step read at most {CAP} rows and a block, not {most_read}");
     assert!(most_read < CHUNK as u64, "a step read a part of a chunk ({most_read} of {CHUNK} rows)");
     // Every row counted and accumulated (more where it was counted again, coarser), in steps of the cap.
     assert!(read >= 2 * total as u64, "the steps read {read} rows, every row twice at least ({total})");
