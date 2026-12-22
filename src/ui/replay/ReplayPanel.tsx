@@ -24,6 +24,7 @@ import { More } from '../shell/Shell';
 import { Dialog } from '../shell/kit';
 import { useShell } from '../shell/shellStore';
 import { AbilitiesPanel } from '../docks/AbilityParts';
+import { HeaderValue } from '../sectionValue';
 import type { Dataset } from '../../state/types';
 import { postureColumns, postureHeld } from '../../figures/personMotion';
 import { usePlayhead, useRowsDataset } from './hooks';
@@ -373,10 +374,4 @@ function PeoplePanel() {
 }
 
 /** A part's value on its header, so a folded part says how it is set (the new layout). */
-export function HeaderValue({ text }: { text: string }) {
-  return (
-    <span className="sec-value" title={text}>
-      {text}
-    </span>
-  );
-}
+export { HeaderValue };

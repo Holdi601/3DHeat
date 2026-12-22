@@ -9,6 +9,7 @@ import { useRangeInfo } from '../../ranges/layer';
 import type { RangeStyle, RangeUnits } from '../../ranges/settings';
 import { DATA_RANGE_COLOURS, DATA_RANGE_KINDS, isConsumable, type DataRange } from '../../ranges/dataRanges';
 import { unitsOf } from './units';
+import { useOnOffValue } from '../sectionValue';
 
 const rgb = (c: [number, number, number]) => `rgb(${c.map((x) => Math.round(x * 255)).join(',')})`;
 
@@ -23,12 +24,13 @@ export function RangesPanel() {
   const r = useReplayStore((s) => s.ranges);
   const info = useRangeInfo();
   const units = useUnits();
+  const value = useOnOffValue(r.on);
   if (!dataset) return null;
   const set = useReplayStore.getState().setRanges;
   const index = unitsOf(dataset);
   const len = (m: number) => formatLong(m, units, m < 10 ? 1 : 0);
   return (
-    <Section title={t('ranges.title')} defaultOpen={false}>
+    <Section title={t('ranges.title')} defaultOpen={false} right={value}>
       <Check label={t('ranges.on')} checked={r.on} onChange={(v) => set({ on: v })} title={t('ranges.onTitle')} />
       {r.on && info.data && <RecordedRanges index={index} />}
       {r.on && !info.data && (

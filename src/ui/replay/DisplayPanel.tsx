@@ -17,6 +17,10 @@ import { hasVolleys } from '../../salvo/volleys';
 import { cameraTracks } from '../../render/lookAids';
 import { unitsOf } from './units';
 import { selectAndFollow } from './ReplayOverlay';
+import { useCountValue } from '../sectionValue';
+
+/** The aids that draw lines for some units, counted on the part's header. */
+const AID_LINES = ['vectors', 'pathAhead', 'attitudeLines', 'radar', 'locks', 'links', 'engagement', 'pilotSight', 'engagements'] as const;
 
 /** A display aid's "for whom" choice. */
 function ScopeSelect({
@@ -73,6 +77,8 @@ export function DisplayPanel() {
   // The columns, not the aim itself: worked out here, the aim held the page for most of a second on opening a battle.
   const hasAim = useMemo(() => (dataset ? hasAimColumns(dataset) : false), [dataset]);
   const hasSalvos = useMemo(() => hasVolleys(dataset), [dataset]);
+  // The header's value: how many of the lines are on.
+  const value = useCountValue(AID_LINES.filter((k) => aids[k] !== 'off').length + (aids.lineOfSight ? 1 : 0));
   // The recorded cameras, each by its unit and its first track.
   const cameras = useMemo(() => {
     if (!dataset) return [];
@@ -85,7 +91,7 @@ export function DisplayPanel() {
   const r = useReplayStore.getState;
   const set = (p: Partial<DisplayAids>) => r().setAids(p);
   return (
-    <Section title={t('replay.aids.title')}>
+    <Section title={t('replay.aids.title')} right={value}>
       <ScopeSelect
         label={t('replay.aids.vectors')}
         title={t('replay.aids.vectorsTitle')}

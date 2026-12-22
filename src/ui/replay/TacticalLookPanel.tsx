@@ -2,6 +2,7 @@ import { Check, Section, Segmented } from '../controls';
 import { useReplayStore } from '../../state/replayStore';
 import { LOOK_COLOURS, LOOK_QUALITIES, type TacticalLook } from '../../render/tacticalLook';
 import { t } from '../../i18n';
+import { useOnOffValue } from '../sectionValue';
 
 const SWITCHES: Array<keyof TacticalLook> = ['bloom', 'edges', 'contours', 'grid', 'scan', 'rings', 'ladders', 'panels', 'feedAll', 'director'];
 
@@ -13,8 +14,9 @@ const SWITCHES: Array<keyof TacticalLook> = ['bloom', 'edges', 'contours', 'grid
 export function TacticalLookPanel() {
   const look = useReplayStore((s) => s.look);
   const set = (p: Partial<TacticalLook>) => useReplayStore.getState().setLook(p);
+  const value = useOnOffValue(look.on);
   return (
-    <Section title={t('replay.look.title')} defaultOpen={look.on}>
+    <Section title={t('replay.look.title')} defaultOpen={look.on} right={value}>
       <Check label={t('replay.look.on')} checked={look.on} onChange={(on) => set({ on })} title={t('replay.look.onTitle')} />
       {look.on && (
         <>
