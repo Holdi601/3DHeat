@@ -1,6 +1,6 @@
 /**
  * The desktop app started for a probe: hidden, with its own data folder, its page driven over the DevTools port. The
- * page has to be a build with the probe hooks (`import.meta.env.DEV`), in `web/` beside the exe.
+ * page is a development build in `web/` beside the exe; its probe handle comes from the native hook (`nativeHandle`).
  */
 import { execFile, spawn } from 'node:child_process';
 import { rmSync } from 'node:fs';
@@ -40,6 +40,28 @@ async function quietCdp(port) {
   return t;
 }
 
+/**
+ * In the page: `globalThis.__3dheat` from the native hook (`window.__heat3dNative`, src/data/native/devHook.ts) where a
+ * built app has no development handle - its state store, the replay's store, and the workspace tabs by their buttons
+ * (`data-usage="ws:<tab>"`, the same in every language). Probes that use more of the handle's `modules` get undefined.
+ */
+export async function nativeHandle() {
+  if (globalThis.__3dheat) return 'dev';
+  const n = globalThis.__heat3dNative;
+  const useStore = await n.store();
+  const useReplayStore = await n.replayStore();
+  const setTab = (tab) => document.querySelector(`[data-usage="ws:${tab === 'vehicles' ? 'vehicle' : tab}"]`)?.click();
+  globalThis.__3dheat = {
+    useStore,
+    native: true,
+    modules: {
+      'state/replayStore': async () => ({ useReplayStore }),
+      'state/raceStore': async () => ({ useRaceStore: { getState: () => ({ setTab }) } }),
+    },
+  };
+  return 'native';
+}
+
 /** Starts the app; `{ page, cdp, pid, close }` once its engine is up. */
 export async function startApp({ exe, out, port = 5391, cdpPort = 9343, args = '', env = {}, onError = () => {} }) {
   const data = path.join(out, 'app-data');
@@ -68,7 +90,9 @@ export async function startApp({ exe, out, port = 5391, cdpPort = 9343, args = '
       if (!page) await sleep(100);
     }
     page.on('pageerror', (e) => onError(String(e).slice(0, 200)));
-    await page.waitForFunction(() => !!globalThis.__3dheat_engine && !!globalThis.__3dheat, null, { timeout: 180_000 });
+    // A built app has no `__3dheat` (the development server's handle) but its native hook: the same parts from that.
+    await page.waitForFunction(() => !!globalThis.__3dheat_engine && !!(globalThis.__3dheat || globalThis.__heat3dNative), null, { timeout: 180_000 });
+    await page.evaluate(nativeHandle);
     for (let i = 0; i < 40; i++) {
       if (await page.locator('.dialog-scrim').count()) {
         await page.evaluate(() => document.querySelector('.dialog-scrim .dialog-head button')?.click());
