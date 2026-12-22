@@ -78,8 +78,9 @@ import { ATLAS_MIP_LEVELS, LEVEL_DROP, LEVEL_IMAGE, LEVEL_MAP, LEVEL_NONE, LEVEL
 import { isRawAtlas, SURFACE_MIP_LEVELS } from '../../data/atlas';
 import { levelIndexSets, type LevelIndexSets } from '../levelIndices';
 import { slabPlan, type SlabSource } from '../levelSlabs';
+import { handedOver, handoverKey, notTaken, untilTaken, waitAfter, type HandoverKind } from '../../data/handover';
 import { prepareShared, releaseShared, sharedAvailable, takeShared } from '../../data/native/shared';
-import { sendMessageParts, type MessageBytes, type PartSender } from './messageParts';
+import { bytesOf, sendMessageParts, type MessageBytes, type PartSender } from './messageParts';
 import { RawBodies } from './rawBodies';
 import { teamMapOf } from '../../data/teamSides';
 import { KEYS_PER_BUFFER } from '../gpuTracks/store';
@@ -238,6 +239,7 @@ const ROW_DIRS = 0;
 const ROW_LINES = 1;
 /** Bytes of per-row data in one `viewport_rows` message at most. */
 const ROW_SLICE_BYTES = 4 * 1024 * 1024;
+const LEAST_ROW_SLICE_BYTES = 64 * 1024;
 const DATA_SLICE_ROWS = 262_144;
 /** Whether two arrays hold the same numbers. */
 function sameFloats(a: Float32Array, b: Float32Array): boolean {
@@ -261,6 +263,8 @@ const MESH_BYTES_PER_FRAME = 1024 * 1024;
 const MESH_BYTES_STARTING = 256 * 1024;
 /** Mesh and atlas bytes on their way to the app (`rawBodies.ts`) past which no more mesh slices are sent this frame. */
 const MESH_IN_FLIGHT = 4 * MESH_BYTES_PER_FRAME;
+/** What a message sent in parts brings, for the line that says it was refused (`data/handover.ts`). */
+const PART_KIND: Readonly<Record<string, HandoverKind>> = { viewport_chunk: 'heat', viewport_column: 'heat', viewport_level: 'level' };
 /** Unused meshes let go a frame at most (`evictMeshes`). */
 const EVICT_PER_FRAME = 4;
 /** Pack models' atlas bytes sent in one frame at most (`render/figureSkins.ts`), beside the meshes'. */
@@ -297,7 +301,7 @@ export class NativeRenderer implements Renderer {
   /** The level's plants and placed models, sent as `GpuPlants` uploads them and planned per frame (`nativePlants.ts`). */
   private readonly plants = new NativePlants((b) => this.sendLevel(b));
   private readonly tracks = new NativeTracks(
-    (bytes) => this.raw.send('viewport_tracks', bytes).catch((e: unknown) => console.warn('native viewport: tracks', e)),
+    (bytes) => this.raw.send('viewport_tracks', bytes),
     (args) => this.invoke('viewport_core_tracks', args),
     () => Math.floor(this.gpuTracksMaxBytes / 8),
   );
@@ -749,72 +753,79 @@ export class NativeRenderer implements Renderer {
     const hasTime = !!(ds.time && ds.lifetime);
     const chunks = Math.ceil(ds.count / CHUNK_ROWS);
     for (let ci = 0; ci < chunks; ci++) {
-      if (gen !== this.datasetGen) return;
-      const start = ci * CHUNK_ROWS;
-      const rows = Math.min(CHUNK_ROWS, ds.count - start);
-      const mn = [Infinity, Infinity, Infinity];
-      const mx = [-Infinity, -Infinity, -Infinity];
-      for (let s = start; s < start + rows; s += DATA_SLICE_ROWS) {
-        const e = Math.min(start + rows, s + DATA_SLICE_ROWS);
-        for (let i = s; i < e; i++) {
-          const x = ds.px[i];
-          const y = ds.py[i];
-          const z = ds.pz[i];
-          if (x < mn[0]) mn[0] = x;
-          if (x > mx[0]) mx[0] = x;
-          if (y < mn[1]) mn[1] = y;
-          if (y > mx[1]) mx[1] = y;
-          if (z < mn[2]) mn[2] = z;
-          if (z > mx[2]) mx[2] = z;
-        }
-        await new Promise((r) => setTimeout(r, 0));
-      }
-      const size = [0, 1, 2].map((k) => Math.max(1e-6, mx[k] - mn[k]));
-      const head = 16;
-      const bytes = new ArrayBuffer(head * 4 + rows * 8 + (hasTime ? rows * 4 : 0));
-      const hu = new Uint32Array(bytes, 0, head);
-      const hf = new Float32Array(bytes, 0, head);
-      let timeMin = 0;
-      let timeScale = 1;
-      let lifeScale = 1;
-      let invTime = 0;
-      let invLife = 0;
-      if (hasTime) {
-        timeMin = ds.time![start];
-        const span = Math.max(1e-6, ds.time![start + rows - 1] - timeMin);
-        const lifeCap = Math.max(1e-6, ds.maxLifetimeGap);
-        timeScale = span / 65535;
-        lifeScale = lifeCap / 65534;
-        invTime = 65535 / span;
-        invLife = 65534 / lifeCap;
-      }
-      hu[0] = ci;
-      hu[1] = start;
-      hu[2] = rows;
-      hu[3] = hasTime ? 1 : 0;
-      hf.set([mn[0], mn[1], mn[2], size[0], size[1], size[2], timeMin, timeScale, lifeScale], 4);
-      const pos = new Uint32Array(bytes, head * 4, rows * 2);
-      const times = hasTime ? new Uint32Array(bytes, head * 4 + rows * 8, rows) : null;
-      const sx = 65535 / size[0];
-      const sy = 65535 / size[1];
-      const sz = 65535 / size[2];
-      for (let s = 0; s < rows; s += DATA_SLICE_ROWS) {
-        const e = Math.min(rows, s + DATA_SLICE_ROWS);
-        for (let i = s; i < e; i++) {
-          const r = start + i;
-          pos[i * 2] = clampU16((ds.px[r] - mn[0]) * sx) | (clampU16((ds.py[r] - mn[1]) * sy) << 16);
-          pos[i * 2 + 1] = clampU16((ds.pz[r] - mn[2]) * sz) | ((ds.teamId ? ds.teamId[r] : 0) << 16);
-          if (times) {
-            const life = ds.lifetime![r];
-            const l = life < 0 ? 65535 : Math.min(65534, clampU16(life * invLife));
-            times[i] = clampU16((ds.time![r] - timeMin) * invTime) | (l << 16);
-          }
-        }
-        await new Promise((r) => setTimeout(r, 0));
-      }
-      if (gen !== this.datasetGen) return;
-      await this.sendParts('viewport_chunk', new Uint8Array(bytes), () => gen === this.datasetGen).catch((e: unknown) => console.warn('native viewport: chunk', e));
+      const here = () => gen === this.datasetGen;
+      if (!here()) return;
+      const bytes = await untilTaken({ key: `chunk ${ci}`, kind: 'heat', bytes: Math.min(CHUNK_ROWS, ds.count - ci * CHUNK_ROWS) * (hasTime ? 12 : 8) }, () => this.packPageChunk(ds, ci, hasTime), here);
+      if (!bytes || !here()) return;
+      await this.sendParts('viewport_chunk', bytes, here);
     }
+  }
+
+  /** One chunk of a load the page built, as the viewport takes it. */
+  private async packPageChunk(ds: Dataset, ci: number, hasTime: boolean): Promise<Uint8Array> {
+    const start = ci * CHUNK_ROWS;
+    const rows = Math.min(CHUNK_ROWS, ds.count - start);
+    const mn = [Infinity, Infinity, Infinity];
+    const mx = [-Infinity, -Infinity, -Infinity];
+    for (let s = start; s < start + rows; s += DATA_SLICE_ROWS) {
+      const e = Math.min(start + rows, s + DATA_SLICE_ROWS);
+      for (let i = s; i < e; i++) {
+        const x = ds.px[i];
+        const y = ds.py[i];
+        const z = ds.pz[i];
+        if (x < mn[0]) mn[0] = x;
+        if (x > mx[0]) mx[0] = x;
+        if (y < mn[1]) mn[1] = y;
+        if (y > mx[1]) mx[1] = y;
+        if (z < mn[2]) mn[2] = z;
+        if (z > mx[2]) mx[2] = z;
+      }
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    const size = [0, 1, 2].map((k) => Math.max(1e-6, mx[k] - mn[k]));
+    const head = 16;
+    const bytes = new ArrayBuffer(head * 4 + rows * 8 + (hasTime ? rows * 4 : 0));
+    const hu = new Uint32Array(bytes, 0, head);
+    const hf = new Float32Array(bytes, 0, head);
+    let timeMin = 0;
+    let timeScale = 1;
+    let lifeScale = 1;
+    let invTime = 0;
+    let invLife = 0;
+    if (hasTime) {
+      timeMin = ds.time![start];
+      const span = Math.max(1e-6, ds.time![start + rows - 1] - timeMin);
+      const lifeCap = Math.max(1e-6, ds.maxLifetimeGap);
+      timeScale = span / 65535;
+      lifeScale = lifeCap / 65534;
+      invTime = 65535 / span;
+      invLife = 65534 / lifeCap;
+    }
+    hu[0] = ci;
+    hu[1] = start;
+    hu[2] = rows;
+    hu[3] = hasTime ? 1 : 0;
+    hf.set([mn[0], mn[1], mn[2], size[0], size[1], size[2], timeMin, timeScale, lifeScale], 4);
+    const pos = new Uint32Array(bytes, head * 4, rows * 2);
+    const times = hasTime ? new Uint32Array(bytes, head * 4 + rows * 8, rows) : null;
+    const sx = 65535 / size[0];
+    const sy = 65535 / size[1];
+    const sz = 65535 / size[2];
+    for (let s = 0; s < rows; s += DATA_SLICE_ROWS) {
+      const e = Math.min(rows, s + DATA_SLICE_ROWS);
+      for (let i = s; i < e; i++) {
+        const r = start + i;
+        pos[i * 2] = clampU16((ds.px[r] - mn[0]) * sx) | (clampU16((ds.py[r] - mn[1]) * sy) << 16);
+        pos[i * 2 + 1] = clampU16((ds.pz[r] - mn[2]) * sz) | ((ds.teamId ? ds.teamId[r] : 0) << 16);
+        if (times) {
+          const life = ds.lifetime![r];
+          const l = life < 0 ? 65535 : Math.min(65534, clampU16(life * invLife));
+          times[i] = clampU16((ds.time![r] - timeMin) * invTime) | (l << 16);
+        }
+      }
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    return new Uint8Array(bytes);
   }
 
   private partId = 0;
@@ -825,6 +836,11 @@ export class NativeRenderer implements Renderer {
     shared: sharedAvailable() ? { prepare: prepareShared, take: takeShared, release: releaseShared } : null,
     sharedWorks: null,
     warn: (msg, e) => console.warn(msg, e),
+    refused: (e, tries, at) => {
+      notTaken(`${at.cmd} ${at.id}`, { kind: PART_KIND[at.cmd] ?? 'heat', count: 0, bytes: at.bytes, sent: at.sent, tries }, e);
+      return new Promise((r) => setTimeout(r, waitAfter(tries)));
+    },
+    over: (at) => handedOver(`${at.cmd} ${at.id}`),
   };
 
   /** Figure meshes, their atlases and the tracks' store: in shared memory from a size up (`rawBodies.ts`). */
@@ -858,17 +874,15 @@ export class NativeRenderer implements Renderer {
         const rows = Math.min(CHUNK_ROWS, ds.count - start);
         const nameBytes = new TextEncoder().encode(name);
         const nameWords = Math.ceil(nameBytes.length / 4);
-        const buf = new ArrayBuffer((3 + nameWords) * 4 + (src ? rows * 4 : 0));
-        const u = new Uint32Array(buf, 0, 3);
-        u[0] = ci;
-        u[1] = src ? rows : 0;
-        u[2] = nameBytes.length;
-        new Uint8Array(buf, 12, nameBytes.length).set(nameBytes);
-        if (src) {
-          const out = new Float32Array(buf, (3 + nameWords) * 4, rows);
-          for (let i = 0; i < rows; i++) out[i] = src[start + i];
-        }
-        void this.sendParts('viewport_column', new Uint8Array(buf)).catch((e: unknown) => console.warn('native viewport: column', e));
+        const head = new Uint32Array(3 + nameWords);
+        head[0] = ci;
+        head[1] = src ? rows : 0;
+        head[2] = nameBytes.length;
+        new Uint8Array(head.buffer, 12, nameBytes.length).set(nameBytes);
+        const here = () => this.dataset === ds;
+        // An f32 column's rows go into the parts as they lie, no copy of them made first.
+        const f32 = () => (src instanceof Float32Array ? src.subarray(start, start + rows) : Float32Array.from({ length: rows }, (_, i) => src![start + i]));
+        void untilTaken({ key: `column ${name} ${ci}`, kind: 'heat', bytes: rows * 4 }, () => (src ? [bytesOf(head), bytesOf(f32())] : bytesOf(head)), here).then((body) => body && this.sendParts('viewport_column', body, here));
       }
     }
   }
@@ -939,8 +953,7 @@ export class NativeRenderer implements Renderer {
       h[5] = offset;
       new Float32Array(buf, 24, 6).set(box);
       if (data) new Uint8Array(buf, 48, n).set(data);
-      this.rowsSent++;
-      return this.invoke('viewport_rows', new Uint8Array(buf)).catch((e: unknown) => console.warn('native viewport: rows', e));
+      return this.invoke('viewport_rows', new Uint8Array(buf)).then(() => this.rowsSent++);
     };
     const run = this.rowChain[kind].then(async () => {
       await this.datasetSent;
@@ -986,24 +999,40 @@ export class NativeRenderer implements Renderer {
     const ds = this.dataset;
     const lines = this.lines;
     const angles = this.angles;
-    await send(0xffffffff, null);
+    const wanted = () => seq === this.rowDataSeq[kind] && gen === this.datasetGen;
+    const key = handoverKey('rows');
+    await untilTaken({ key, kind: 'heat', bytes: 0 }, () => send(0xffffffff, null), wanted);
     const chunks = this.chunkRows();
     if (!chunks) return this.sendCoreRows(kind, seq, gen);
     if (!ds || (kind === ROW_LINES ? !lines : !angles)) return;
     for (let ci = 0; ci < chunks.length; ci++) {
-      if (seq !== this.rowDataSeq[kind] || gen !== this.datasetGen) return;
+      if (!wanted()) return;
       const { start, rows } = chunks[ci];
-      let data: Uint8Array;
-      if (kind === ROW_LINES) {
-        data = new Uint8Array(packLineStarts(ds, lines!, start, rows, 3).buffer);
-      } else {
-        // `chunkDirs`: a byte a row, 255 (no bearing) past the rows to the word.
-        data = new Uint8Array((Math.max(4, rows) + 3) & ~3).fill(255);
-        data.set(angles!.subarray(start, start + rows));
-      }
-      for (let at = 0; at < data.byteLength; at += ROW_SLICE_BYTES) {
-        if (seq !== this.rowDataSeq[kind] || gen !== this.datasetGen) return;
-        await send(ci, data.subarray(at, Math.min(data.byteLength, at + ROW_SLICE_BYTES)), data.byteLength, at);
+      const data = await untilTaken(
+        { key, kind: 'heat', bytes: rows * (kind === ROW_LINES ? 4 : 1) },
+        () => {
+          if (kind === ROW_LINES) return new Uint8Array(packLineStarts(ds, lines!, start, rows, 3).buffer);
+          // `chunkDirs`: a byte a row, 255 (no bearing) past the rows to the word.
+          const dirs = new Uint8Array((Math.max(4, rows) + 3) & ~3).fill(255);
+          dirs.set(angles!.subarray(start, start + rows));
+          return dirs;
+        },
+        wanted,
+      );
+      if (!data) return;
+      for (let at = 0; at < data.byteLength; ) {
+        if (!wanted()) return;
+        const n = await untilTaken(
+          { key, kind: 'heat', bytes: data.byteLength },
+          async (tries) => {
+            const size = Math.min(data.byteLength - at, Math.max(LEAST_ROW_SLICE_BYTES, ROW_SLICE_BYTES >> (2 * tries)));
+            await send(ci, data.subarray(at, at + size), data.byteLength, at);
+            return size;
+          },
+          wanted,
+        );
+        if (!n) return;
+        at += n;
         await new Promise((r) => setTimeout(r, 0));
       }
     }
@@ -1015,8 +1044,11 @@ export class NativeRenderer implements Renderer {
   private levelChain: Promise<void> = Promise.resolve();
 
   private sendLevel(bytes: MessageBytes): void {
+    const token = this.levelToken;
+    // The word that lets the old level go is always sent; what belongs to a level only while it is the one shown.
+    const none = bytes instanceof Uint8Array && bytes.byteLength === 4;
     this.levelChain = this.levelChain
-      .then(() => this.sendParts('viewport_level', bytes))
+      .then(() => this.sendParts('viewport_level', bytes, () => none || token === this.levelToken))
       .catch((e: unknown) => console.warn('native viewport: level', e));
   }
 
@@ -1879,6 +1911,9 @@ export class NativeRenderer implements Renderer {
   /** Meshes part way over, by id: how many bytes are sent. */
   private readonly meshPartial = new Map<number, { mesh: FigureMesh; at: number }>();
   private meshFrame = 0;
+  /** Refusals of a slice in a row, and when the next is tried. */
+  private meshTries = 0;
+  private meshWait = -Infinity;
   /** The glyph atlas went over (`viewport_glyphs`); it is the same for the page's life. */
   private atlasSent = false;
   private meshBytes = 0;
@@ -1895,7 +1930,7 @@ export class NativeRenderer implements Renderer {
         const buf = new ArrayBuffer(32 + data.byteLength);
         new Uint32Array(buf, 0, 8).set([SKIN_SLICE, s ? s.id : t.id, s ? s.w : t.w, s ? s.h : t.h, t.levels | (t.packed ? SKIN_PACKED : 0) | (s ? t.id << 8 : 0), level, y, rows]);
         new Uint8Array(buf, 32).set(data);
-        void this.raw.send('viewport_mesh', new Uint8Array(buf)).catch((e: unknown) => console.warn('native viewport: atlas', e));
+        void untilTaken({ key: handoverKey('atlas'), kind: 'models', bytes: data.byteLength }, () => this.raw.send('viewport_mesh', new Uint8Array(buf)));
       },
       destroy: (t) => {
         for (const id of t.surface ? [t.surface.id, t.id] : [t.id]) void this.raw.send('viewport_mesh', new Uint8Array(new Uint32Array([SKIN_SLICE, id, 0, 0, 0, 0, 0, 0]).buffer)).catch(() => {});
@@ -1949,10 +1984,26 @@ export class NativeRenderer implements Renderer {
     const V = MESH_STRIDE * 4;
     const n = Math.min(d.byteLength - u.at, Math.max(V, Math.floor(room / V) * V));
     if (n > 0) {
-      const buf = new ArrayBuffer(16 + n);
-      new Uint32Array(buf, 0, 4).set([u.mesh.id, u.mesh.count, d.byteLength, u.at]);
+      if (performance.now() < this.meshWait) return false;
+      let buf: ArrayBuffer;
+      try {
+        buf = new ArrayBuffer(16 + n);
+      } catch (e) {
+        // No memory on the page for this slice: it goes a little later.
+        this.meshTries++;
+        notTaken('meshes', { kind: 'models', count: 0, bytes: d.byteLength, sent: u.at, tries: this.meshTries }, e);
+        this.meshWait = performance.now() + waitAfter(this.meshTries);
+        return false;
+      }
+      if (this.meshTries) {
+        this.meshTries = 0;
+        handedOver('meshes');
+      }
+      const id = u.mesh.id;
+      new Uint32Array(buf, 0, 4).set([id, u.mesh.count, d.byteLength, u.at]);
       new Uint8Array(buf, 16).set(new Uint8Array(d.buffer, d.byteOffset + u.at, n));
-      void this.raw.send('viewport_mesh', new Uint8Array(buf)).catch((e: unknown) => console.warn('native viewport: mesh', e));
+      // Slices may come in any order (`mesh_slice` counts them): one not taken goes again by itself.
+      void untilTaken({ key: handoverKey('mesh'), kind: 'models', bytes: n }, () => this.raw.send('viewport_mesh', new Uint8Array(buf)), () => this.meshes.has(id) || this.meshPartial.has(id));
       u.at += n;
       this.meshBytes += n;
     }

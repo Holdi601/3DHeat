@@ -154,13 +154,26 @@ export function markSlicePending(): void {
 /** The frame (`windowStart`) each job last took a step in (`sliced`). */
 const steppedIn = new WeakMap<object, number>();
 
+/** When a key's job had no memory for a step: begun again `REFUSED_AGAIN_MS` later. */
+const refusedAt = new WeakMap<object, number>();
+export const REFUSED_AGAIN_MS = 2000;
+
 /**
  * A result worked out a slice a frame, once per key: the result when done,
- * `undefined` while it is being worked out.
+ * `undefined` while it is being worked out. A job the page had no memory for throws once and is begun again
+ * a little later: a generator that threw is at its end, and its "result" was kept as the answer for good.
  */
 export function sliced<K extends object, T>(cache: WeakMap<K, T>, jobs: WeakMap<K, SliceJob<T>>, key: K, start: () => SliceJob<T>): T | undefined {
   if (cache.has(key)) return cache.get(key);
   let g = jobs.get(key);
+  const refused = refusedAt.get(key);
+  if (refused !== undefined) {
+    if (performance.now() - refused < REFUSED_AGAIN_MS) {
+      pendingAt = performance.now();
+      return undefined;
+    }
+    refusedAt.delete(key);
+  }
   if (!g) {
     g = start();
     jobs.set(key, g);
@@ -172,7 +185,16 @@ export function sliced<K extends object, T>(cache: WeakMap<K, T>, jobs: WeakMap<
     pendingAt = performance.now();
     return undefined;
   }
-  const r = runSlice(g);
+  let r: { value: T } | undefined;
+  try {
+    r = runSlice(g);
+  } catch (e) {
+    if (e instanceof RangeError) {
+      jobs.delete(key);
+      refusedAt.set(key, performance.now());
+    }
+    throw e;
+  }
   steppedIn.set(g, windowStart);
   if (!r) {
     pendingAt = performance.now();
@@ -187,6 +209,7 @@ export function sliced<K extends object, T>(cache: WeakMap<K, T>, jobs: WeakMap<
 interface Queued {
   g: SliceJob<unknown>;
   resolve: (v: unknown) => void;
+  reject: (e: unknown) => void;
   /** Asked for by a panel on show: before the work nobody looks at yet. */
   shown: boolean;
 }
@@ -212,7 +235,15 @@ function pump(): void {
   }
   while (queued.length) {
     const job = queued[0];
-    const r = runSlice(job.g);
+    let r: { value: unknown } | undefined;
+    try {
+      r = runSlice(job.g);
+    } catch (e) {
+      // Its asker is told, and the jobs behind it go on.
+      queued.splice(queued.indexOf(job), 1);
+      job.reject(e);
+      continue;
+    }
     lastQueuedStep = performance.now();
     if (!r) break;
     // Not the first any more where its own step asked for another.
@@ -241,8 +272,8 @@ function schedule(): void {
 export function inFrames<T>(g: SliceJob<T>, shown = false): Promise<T> {
   if (!slicing()) return Promise.resolve(drainJob(g));
   noteOrigin(g);
-  return new Promise<T>((resolve) => {
-    const job: Queued = { g, resolve: resolve as (v: unknown) => void, shown };
+  return new Promise<T>((resolve, reject) => {
+    const job: Queued = { g, resolve: resolve as (v: unknown) => void, reject, shown };
     // Behind the panels' other jobs, before the rest: a click's 80 ms of work waited 15 s and more for the ground
     // fit of a big battle (War Thunder's damage window stayed at "Reading the damage").
     const behind = shown ? queued.findIndex((q) => !q.shown) : -1;
@@ -291,6 +322,7 @@ export function soon<K extends object, T>(steps: (k: K) => SliceJob<T>, key: K):
   if (first.done) return { value: first.value };
   const job = inFrames(g, true);
   byKey.set(key, job);
-  void job.then(() => byKey.delete(key));
+  const through = () => void byKey.delete(key);
+  void job.then(through, through);
   return job;
 }

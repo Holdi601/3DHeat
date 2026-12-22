@@ -137,6 +137,7 @@ import { installViewKeys } from './ui/viewShortcuts';
 import { ProjectionBadge } from './ui/ProjectionBadge';
 import { ViewHint } from './ui/ViewHint';
 import { EffectScopeNote } from './ui/replay/EffectScope';
+import { HandoverNote } from './ui/panels/HandoverNote';
 import { NotDrawnNote } from './ui/panels/NotDrawnNote';
 import { SessionLayer } from './ui/session/SessionLayer';
 import { useVideoStore } from './session/video';
@@ -753,6 +754,7 @@ export function App() {
               <HeatLabels />
               <ReplayOverlay />
               <EffectScopeNote />
+              <HandoverNote />
               <NotDrawnNote />
               <CasterCinema />
               <ReplayExtras />

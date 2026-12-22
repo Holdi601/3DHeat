@@ -172,3 +172,67 @@ describe('sendMessageParts', () => {
     }
   });
 });
+
+describe('a part refused', () => {
+  /** The app and the page say no to the first `no` parts from the `from`-th on. */
+  function refusing(from: number, no: number, opts = { shared: false }) {
+    const f = fakeApp(opts);
+    const inner = f.s.invoke;
+    const sizesSent: number[] = [];
+    const refused: { tries: number; sent: number; bytes: number }[] = [];
+    let n = 0;
+    let over = 0;
+    f.s.invoke = async (cmd, args) => {
+      if (args instanceof Uint8Array) {
+        if (n >= from && n++ < from + no) throw new RangeError('Array buffer allocation failed');
+        if (n < from) n++;
+        sizesSent.push(args.byteLength - 16);
+      }
+      return inner(cmd, args);
+    };
+    f.s.refused = async (_e, tries, at) => void refused.push({ tries, sent: at.sent, bytes: at.bytes });
+    f.s.over = () => over++;
+    return { ...f, refused, sizesSent, overs: () => over };
+  }
+  const big = message(1_000_000);
+  const bigSizes = { ipc: 400_000, sharedMin: 50, shared: 300_000 };
+
+  it('goes again from where it stood, in smaller parts, until the message is whole', async () => {
+    const f = refusing(1, 2);
+    await sendMessageParts(f.s, 'viewport_chunk', 9, big, () => true, bigSizes);
+    expect(f.done).toHaveLength(1);
+    expect(f.done[0].bytes).toEqual(big);
+    expect(f.refused).toEqual([
+      { tries: 1, sent: 400_000, bytes: 1_000_000 },
+      { tries: 2, sent: 400_000, bytes: 1_000_000 },
+    ]);
+    expect(f.sizesSent[0]).toBe(400_000);
+    expect(Math.max(...f.sizesSent.slice(1))).toBe(65_536);
+    expect(f.overs()).toBe(1);
+  });
+
+  it('is given up, and no longer waited for, once its data is gone', async () => {
+    const f = refusing(0, 1e9);
+    let go = true;
+    f.s.refused = async (_e, tries) => {
+      if (tries === 3) go = false;
+    };
+    await sendMessageParts(f.s, 'viewport_chunk', 9, big, () => go, bigSizes);
+    expect(f.done).toHaveLength(0);
+    expect(f.overs()).toBe(1);
+  });
+
+  it('of shared memory goes by the IPC', async () => {
+    const f = fakeApp({ shared: true });
+    const inner = f.s.invoke;
+    let n = 0;
+    f.s.invoke = async (cmd, args) => {
+      if (cmd === 'viewport_upload_done' && n++ === 1) throw new Error('not taken');
+      return inner(cmd, args);
+    };
+    f.s.refused = async () => {};
+    await sendMessageParts(f.s, 'viewport_chunk', 9, big, () => true, bigSizes);
+    expect(f.done).toHaveLength(1);
+    expect(f.done[0].bytes).toEqual(big);
+  });
+});

@@ -31,5 +31,10 @@
   "render.backend.recovered": "Die Grafikkarte hatte einen Fehler, deshalb wurde die Ansicht neu gestartet. Deine Daten sind noch da.",
   "render.backend.recoverFailed": "Die Grafikkarte hatte einen Fehler und die Ansicht konnte nicht neu starten. Bitte starte die App neu.",
   "render.notDrawn.hitMarks": "Bis zu {count, plural, one {# Treffermarke} other {# Treffermarken}} nicht gezeigt: So viele zeichnet der Browser nicht auf einmal. Näher heran werden es weniger, die Desktop-App zeigt alle.",
-  "render.notDrawn.trails": "Bis zu {count, plural, one {# Stück} other {# Stücke}} der Spuren nicht gezeigt: So viele zeichnet der Browser nicht auf einmal. Kürzere Spuren helfen, die Desktop-App zeigt alle."
+  "render.notDrawn.trails": "Bis zu {count, plural, one {# Stück} other {# Stücke}} der Spuren nicht gezeigt: So viele zeichnet der Browser nicht auf einmal. Kürzere Spuren helfen, die Desktop-App zeigt alle.",
+  "render.handover.units": "{count, plural, one {# Einheit fehlt} other {# Einheiten fehlen}} noch im Bild: {mb} MB ihrer Daten kamen nicht bei der Ansicht an ({tries} Versuche). 3DHeat versucht es weiter.",
+  "render.handover.heat": "Die Heatmap ist noch nicht vollständig: {mb} MB ihrer Daten kamen nicht bei der Ansicht an ({tries} Versuche). 3DHeat versucht es weiter.",
+  "render.handover.level": "Das Level ist noch nicht vollständig: {mb} MB davon kamen nicht bei der Ansicht an ({tries} Versuche). 3DHeat versucht es weiter.",
+  "render.handover.models": "Einige Einheitenmodelle fehlen noch: {mb} MB davon kamen nicht bei der Ansicht an ({tries} Versuche). 3DHeat versucht es weiter.",
+  "render.handover.hint": "Das passiert, wenn der Arbeitsspeicher voll ist. Weniger Dateien auf einmal oder andere Programme schließen hilft."
 }

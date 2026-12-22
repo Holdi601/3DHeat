@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { inFrames, inFramesPending, originOf, runSlice, sliceBudget, sliced, sliceFrame, sliceFrameEnd, sliceLeft, soon, type SliceJob } from './slices';
+import { inFrames, inFramesPending, originOf, REFUSED_AGAIN_MS, runSlice, sliceBudget, sliced, sliceFrame, sliceFrameEnd, sliceLeft, soon, type SliceJob } from './slices';
 
 /** A job of `n` steps, each `ms` long (busy-waited), counting the steps run. */
 function job(n: number, ms: number, done: { steps: number }): SliceJob<number> {
@@ -69,6 +69,32 @@ describe('sliced work', () => {
     const done = { steps: 0 };
     runSlice(job(20, 0.5, done));
     expect(done.steps).toBe(1);
+  });
+
+  it('begins a job the page had no memory for again, and never keeps nothing as its result', () => {
+    const now = vi.spyOn(performance, 'now');
+    let clock = 5000;
+    now.mockImplementation(() => clock);
+    try {
+      const cache = new WeakMap<object, number>();
+      const jobs = new WeakMap<object, SliceJob<number>>();
+      const key = {};
+      let full = true;
+      const ask = () =>
+        sliced(cache, jobs, key, function* () {
+          yield;
+          if (full) throw new RangeError('Array buffer allocation failed');
+          return 7;
+        });
+      expect(ask).toThrow(RangeError);
+      expect(ask()).toBeUndefined();
+      expect(cache.has(key)).toBe(false);
+      full = false;
+      clock += REFUSED_AGAIN_MS;
+      expect(ask()).toBe(7);
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it("gives the slices what the frames' own work leaves", () => {
@@ -191,6 +217,23 @@ describe('work between frames', () => {
     // Panels in the order asked, then the background work in the order asked.
     expect(order).toEqual(['damage window', 'unit card', 'ground fit', 'later background']);
     expect(ground.steps).toBe(60);
+  });
+
+  it('tells the asker of a job that failed, and goes on with the ones behind it', async () => {
+    const loop = frames();
+    sliceBudget.ms = 4;
+    const bad = inFrames(
+      (function* (): SliceJob<number> {
+        yield;
+        throw new RangeError('Array buffer allocation failed');
+      })(),
+    );
+    const good = inFrames(job(2, 0, { steps: 0 }));
+    const said = expect(bad).rejects.toThrow('allocation failed');
+    for (let i = 0; i < 6 && inFramesPending(); i++) loop.frame();
+    await said;
+    expect(await good).toBe(2);
+    expect(inFramesPending()).toBe(0);
   });
 
   it('works a value out once however many ask for it, and answers at once when it is worked out', async () => {

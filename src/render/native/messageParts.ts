@@ -21,6 +21,8 @@
 
 /** Bytes of one IPC part at most. */
 export const IPC_PART_BYTES = 4 * 1024 * 1024;
+/** One IPC part at least, after refusals made the parts smaller. */
+export const LEAST_PART_BYTES = 64 * 1024;
 /** Messages from this size up go in shared memory where the app has it. */
 export const SHARED_UPLOAD_MIN = 1024 * 1024;
 /** One shared buffer of such a message at most (the app takes up to 1 GB). */
@@ -119,9 +121,19 @@ export interface PartSender {
   /** Unknown until the first upload, false once one failed before any worked: the IPC from then on. */
   sharedWorks: boolean | null;
   warn?(msg: string, e: unknown): void;
+  /**
+   * A part was refused for the `tries`-th time in a row (no memory to write it, or the app did not take it): waits, and
+   * the part goes again, smaller. Without it the message fails.
+   */
+  refused?(e: unknown, tries: number, at: { cmd: string; id: number; sent: number; bytes: number }): Promise<void>;
+  /** A message refused before is whole in the app now, or no longer wanted. */
+  over?(at: { cmd: string; id: number }): void;
 }
 
-/** Sends `bytes` as message `id` to `cmd`, while `go` holds. */
+/**
+ * Sends `bytes` as message `id` to `cmd`, while `go` holds. A part the app has is not sent again: after a refusal the
+ * message goes on where it stood, in parts a quarter the size.
+ */
 export async function sendMessageParts(
   s: PartSender,
   cmd: string,
@@ -137,16 +149,29 @@ export async function sendMessageParts(
     at = await sendShared(s, cmd, id, bytes, go, sizes.shared, slice);
     if (at < 0) return;
   }
+  let size = sizes.ipc;
+  let tries = 0;
+  let was = false;
   for (; at === 0 || at < bytes.length; ) {
-    if (at > 0 && !go()) return;
-    const n = Math.min(sizes.ipc, bytes.length - at);
-    const part = new Uint8Array(16 + n);
-    new Uint32Array(part.buffer, 0, 4).set([id, bytes.length, at, 0]);
-    await bytes.copy(part, 16, at, n);
-    await s.invoke(cmd, part);
+    if ((at > 0 || tries > 0) && !go()) break;
+    const n = Math.min(size, bytes.length - at);
+    try {
+      const part = new Uint8Array(16 + n);
+      new Uint32Array(part.buffer, 0, 4).set([id, bytes.length, at, 0]);
+      await bytes.copy(part, 16, at, n);
+      await s.invoke(cmd, part);
+    } catch (e) {
+      if (!s.refused) throw e;
+      was = true;
+      size = Math.max(Math.min(size, LEAST_PART_BYTES), size >> 2);
+      await s.refused(e, ++tries, { cmd, id, sent: at, bytes: bytes.length });
+      continue;
+    }
+    tries = 0;
     at += n;
     if (n === 0) break;
   }
+  if (was) s.over?.({ cmd, id });
 }
 
 /** The shared-memory parts; the offset reached (the IPC sends the rest), -1 when `go` stopped it. */
@@ -170,10 +195,20 @@ async function sendShared(s: PartSender, cmd: string, id: number, bytes: Pieces,
       return at;
     }
     s.sharedWorks = true;
-    new Uint32Array(buf, 0, 4).set([id, bytes.length, at, 0]);
-    await copySliced(bytes, new Uint8Array(buf, 16, n), 0, at, n, slice);
-    shared.release(buf);
-    await s.invoke('viewport_upload_done', { id: key, cmd });
+    let held = true;
+    try {
+      new Uint32Array(buf, 0, 4).set([id, bytes.length, at, 0]);
+      await copySliced(bytes, new Uint8Array(buf, 16, n), 0, at, n, slice);
+      shared.release(buf);
+      held = false;
+      await s.invoke('viewport_upload_done', { id: key, cmd });
+    } catch (e) {
+      // This part is not the app's: the IPC takes over from it, in small parts.
+      if (!s.refused) throw e;
+      if (held) shared.release(buf);
+      s.warn?.('native viewport: a part in shared memory was not taken, the IPC carries the rest', e);
+      return at;
+    }
     at += n;
   }
   return at;

@@ -30,5 +30,10 @@
   "render.backend.recovered": "Il-karta grafika kellha żball, għalhekk il-veduta reġgħet bdiet. Id-data tiegħek għadha hawn.",
   "render.backend.recoverFailed": "Il-karta grafika kellha żball u l-veduta ma setgħetx terġa’ tibda. Jekk jogħġbok erġa’ ibda l-app.",
   "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them.",
-  "render.notDrawn.trails": "Up to {count, plural, one {# piece} other {# pieces}} of the trails not shown: a browser does not draw that many at once. Shorten the trails, or use the desktop app, which shows all of them."
+  "render.notDrawn.trails": "Up to {count, plural, one {# piece} other {# pieces}} of the trails not shown: a browser does not draw that many at once. Shorten the trails, or use the desktop app, which shows all of them.",
+  "render.handover.units": "{count, plural, one {# unit is} other {# units are}} not shown yet: {mb} MB of their data did not get through to the view (tried {tries} times). 3DHeat keeps trying.",
+  "render.handover.heat": "The heat is not complete yet: {mb} MB of its data did not get through to the view (tried {tries} times). 3DHeat keeps trying.",
+  "render.handover.level": "The level is not complete yet: {mb} MB of it did not get through to the view (tried {tries} times). 3DHeat keeps trying.",
+  "render.handover.models": "Some unit models are missing yet: {mb} MB of them did not get through to the view (tried {tries} times). 3DHeat keeps trying.",
+  "render.handover.hint": "This happens when memory runs out. Fewer files at once or closing other programs helps."
 }
