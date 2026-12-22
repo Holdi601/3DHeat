@@ -3,6 +3,7 @@ import { TEAM_CHROMA, TEAM_LIGHTNESS, teamPaletteLab } from '../colors';
 import { FILTER_MASK_CAPACITY } from '../types';
 import { volumeWgsl } from '../../volumes/gpu';
 import { SEE_THROUGH_BELOW, SURFACE_FOOT } from '../figureShaders';
+import { BLEND_LAYER_VEC4, BLEND_MARK } from '../../data/atlas';
 import { surfaceLightWgsl } from '../surfaceLight';
 import { WEDGE_DISC_PX, WEDGE_FULL_PX, WEDGE_TIGHT_MAX } from '../direction';
 import { DEPTH_WGSL } from '../depth';
@@ -102,6 +103,12 @@ const CUT_WGSL = cutWgsl('u.cutLo', 'u.cutHi', 'u.cutSlab');
  * for a tile holds its own opposite edge (composeAtlas). A negative width or
  * height clamps that axis instead. It must be called in uniform control flow,
  * before anything can discard.
+ *
+ * Painted ground (`blendTable`): a tile number may name a blend set's head
+ * instead, its width at least BLEND_MARK. `sampleAtlasBlend` then reads each of
+ * the set's layers through its own UV map and tile and mixes them by the
+ * vertex's interpolated weights, per pixel, as the game does; `sampleAtlas`,
+ * which has no weights (the alpha passes), reads the first layer.
  */
 const ATLAS_WGSL = /* wgsl */ `
 // The level's atlas, or the renderer's opaque placeholder when there is none.
@@ -114,15 +121,62 @@ fn tileRect(tile : u32) -> vec4<f32> {
   return tiles[tile - 1u];
 }
 
-fn sampleAtlas(uv : vec2<f32>, tile : vec4<f32>) -> vec4<f32> {
-  let dx = dpdx(uv);
-  let dy = dpdy(uv);
+fn sampleAtlasGrad(uv : vec2<f32>, tile : vec4<f32>, dx : vec2<f32>, dy : vec2<f32>) -> vec4<f32> {
   if (tile.z == 0.0) {
     return textureSampleGrad(atlas, atlasSampler, clamp(uv, vec2<f32>(0.0), vec2<f32>(1.0)), dx, dy);
   }
   let size = abs(tile.zw);
   let local = select(clamp(uv, vec2<f32>(0.0), vec2<f32>(1.0)), fract(uv), tile.zw > vec2<f32>(0.0));
   return textureSampleGrad(atlas, atlasSampler, tile.xy + local * size, dx * size, dy * size);
+}
+
+const BLEND_MARK : f32 = ${BLEND_MARK.toFixed(1)};
+
+// Layer j of the blend set whose head is head: its tile's rectangle, and the vertex's UV (and its derivatives)
+// mapped to its own.
+fn blendLayerAt(head : vec4<f32>, j : u32) -> u32 { return u32(head.x) + j * ${BLEND_LAYER_VEC4}u; }
+fn blendUv(at : u32, uv : vec2<f32>) -> vec2<f32> {
+  let m = tiles[at + 1u];
+  let o = tiles[at + 2u];
+  return vec2<f32>(m.x * uv.x + m.y * uv.y + o.x, m.z * uv.x + m.w * uv.y + o.y);
+}
+fn blendDuv(at : u32, d : vec2<f32>) -> vec2<f32> {
+  let m = tiles[at + 1u];
+  return vec2<f32>(m.x * d.x + m.y * d.y, m.z * d.x + m.w * d.y);
+}
+fn blendLayers(head : vec4<f32>) -> u32 { return u32(clamp(head.z - BLEND_MARK, 0.0, 4.0)); }
+fn blendShare(at : u32, weights : vec4<f32>) -> f32 { return weights[min(u32(tiles[at + 2u].z), 3u)]; }
+
+fn sampleAtlas(uv : vec2<f32>, tile : vec4<f32>) -> vec4<f32> {
+  let dx = dpdx(uv);
+  let dy = dpdy(uv);
+  if (tile.z >= BLEND_MARK) {
+    let at = blendLayerAt(tile, 0u);
+    return sampleAtlasGrad(blendUv(at, uv), tiles[at], blendDuv(at, dx), blendDuv(at, dy));
+  }
+  return sampleAtlasGrad(uv, tile, dx, dy);
+}
+
+// A blend set's layers mixed by the vertex's weights; any other tile as sampleAtlas. Uniform control flow, as it.
+fn sampleAtlasBlend(uv : vec2<f32>, tile : vec4<f32>, weights : vec4<f32>) -> vec4<f32> {
+  let dx = dpdx(uv);
+  let dy = dpdy(uv);
+  if (tile.z < BLEND_MARK) { return sampleAtlasGrad(uv, tile, dx, dy); }
+  var sum = vec4<f32>(0.0);
+  var total = 0.0;
+  for (var j = 0u; j < blendLayers(tile); j = j + 1u) {
+    let at = blendLayerAt(tile, j);
+    let w = blendShare(at, weights);
+    if (w > 0.002) {
+      sum = sum + w * sampleAtlasGrad(blendUv(at, uv), tiles[at], blendDuv(at, dx), blendDuv(at, dy));
+      total = total + w;
+    }
+  }
+  if (total <= 0.0) {
+    let at = blendLayerAt(tile, 0u);
+    return sampleAtlasGrad(blendUv(at, uv), tiles[at], blendDuv(at, dx), blendDuv(at, dy));
+  }
+  return sum / total;
 }
 `;
 
@@ -136,12 +190,14 @@ const ATTRIBUTES_WGSL = /* wgsl */ `
 fn meshColour(colour : vec3<f32>) -> vec3<f32> { return select(vec3<f32>(1.0), colour, backed.x != 0u); }
 fn meshUv(uv : vec2<f32>) -> vec2<f32> { return select(vec2<f32>(-1.0), uv, backed.y != 0u); }
 fn meshTile(tile : u32) -> vec4<f32> { return tileRect(select(0u, tile, backed.z != 0u)); }
+fn meshWeights(w : vec4<f32>) -> vec4<f32> { return select(vec4<f32>(0.0), w, backed.w != 0u); }
 `;
 
 const ATTRIBUTES_NATIVE_WGSL = /* wgsl */ `
 fn meshColour(colour : vec3<f32>) -> vec3<f32> { return colour; }
 fn meshUv(uv : vec2<f32>) -> vec2<f32> { return uv; }
 fn meshTile(tile : u32) -> vec4<f32> { return tileRect(tile); }
+fn meshWeights(w : vec4<f32>) -> vec4<f32> { return w; }
 `;
 
 /**
@@ -1502,12 +1558,38 @@ const SURFACE_WGSL = /* wgsl */ `
 @group(1) @binding(4) var surfaceTex : texture_2d<f32>;
 ${surfaceLightWgsl()}
 
+// A blend set's first layer's tile, for the size of its texels; any other tile as it is.
+fn surfaceTile(tile : vec4<f32>) -> vec4<f32> {
+  if (tile.z >= BLEND_MARK) { return tiles[blendLayerAt(tile, 0u)]; }
+  return tile;
+}
+
 fn surfaceWeight(duv1 : vec2<f32>, duv2 : vec2<f32>, tile : vec4<f32>) -> f32 {
   let dims = vec2<f32>(textureDimensions(surfaceTex));
   if (dims.x < 2.0) { return 0.0; }
   let size = select(vec2<f32>(1.0), abs(tile.zw), tile.z != 0.0) * dims;
   let foot = max(length(duv1 * size), length(duv2 * size));
   return 1.0 - smoothstep(${SURFACE_FOOT[0].toFixed(1)}, ${SURFACE_FOOT[1].toFixed(1)}, foot);
+}
+
+// The surface maps of a blend set's layers mixed as sampleAtlasBlend mixes their colours.
+fn sampleSurfaceBlend(uv : vec2<f32>, tile : vec4<f32>, weights : vec4<f32>, dx : vec2<f32>, dy : vec2<f32>) -> vec4<f32> {
+  if (tile.z < BLEND_MARK) { return sampleSurface(uv, tile, dx, dy); }
+  var sum = vec4<f32>(0.0);
+  var total = 0.0;
+  for (var j = 0u; j < blendLayers(tile); j = j + 1u) {
+    let at = blendLayerAt(tile, j);
+    let w = blendShare(at, weights);
+    if (w > 0.002) {
+      sum = sum + w * sampleSurface(blendUv(at, uv), tiles[at], blendDuv(at, dx), blendDuv(at, dy));
+      total = total + w;
+    }
+  }
+  if (total <= 0.0) {
+    let at = blendLayerAt(tile, 0u);
+    return sampleSurface(blendUv(at, uv), tiles[at], blendDuv(at, dx), blendDuv(at, dy));
+  }
+  return sum / total;
 }
 
 fn sampleSurface(uv : vec2<f32>, tile : vec4<f32>, dx : vec2<f32>, dy : vec2<f32>) -> vec4<f32> {
@@ -1582,6 +1664,8 @@ struct MeshOut {
   @location(2) colour : vec3<f32>,
   @location(3) uv : vec2<f32>,
   @location(4) @interpolate(flat) tile : vec4<f32>,
+  // Painted ground's layer weights (a blend set's tile only); 0 elsewhere.
+  @location(5) weights : vec4<f32>,
 };
 
 @vertex
@@ -1595,6 +1679,8 @@ fn vsMesh(
   @location(3) uv : vec2<f32>,
   // Its tile number, 0 for an atlas UV and on a mesh where nothing tiles (meshTile).
   @location(4) tile : u32,
+  // Painted ground's layer weights, four bytes (ModelLevel.uvBlend); 0 on a mesh without (meshWeights).
+  @location(5) weights : vec4<f32>,
 ) -> MeshOut {
   var out : MeshOut;
   out.normal = normal;
@@ -1602,6 +1688,7 @@ fn vsMesh(
   out.colour = meshColour(colour);
   out.uv = meshUv(uv);
   out.tile = meshTile(tile);
+  out.weights = meshWeights(weights);
   out.pos = u.viewProj * vec4<f32>(position, 1.0);
   return out;
 }
@@ -1654,7 +1741,7 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
   // only valid in uniform control flow, and everything below can discard. A
   // vertex with no texture carries -1; the clamp keeps that a legal read and
   // its result is not used.
-  let sampled = sampleAtlas(in.uv, in.tile);
+  let sampled = sampleAtlasBlend(in.uv, in.tile, in.weights);
   var texel = sampled.rgb;
   // A tiled UV may be negative; only an untiled one marks "no texture" with -1.
   let textured = in.tile.z != 0.0 || in.uv.x >= 0.0;
@@ -1709,9 +1796,9 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
   var surf = vec4<f32>(0.5, 0.5, 1.0, 0.0);
   var sw = 0.0;
   if (u.cullCfg.w > 0.5 && textured) {
-    sw = surfaceWeight(duv1, duv2, in.tile);
+    sw = surfaceWeight(duv1, duv2, surfaceTile(in.tile));
     if (sw > 0.0) {
-      surf = sampleSurface(in.uv, in.tile, duv1, duv2);
+      surf = sampleSurfaceBlend(in.uv, in.tile, in.weights, duv1, duv2);
       n = normalize(mix(n, surfaceNormal(n, dp1, dp2, duv1, duv2, surf.xy, 1.0), sw));
     }
   }

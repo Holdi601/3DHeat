@@ -906,11 +906,11 @@ export class WebgpuRenderer implements Renderer {
   private readonly backedBuffers = new Map<number, GPUBuffer>();
 
   private backedBuffer(m: GpuMesh): GPUBuffer {
-    const key = (m.backed[0] ? 1 : 0) | (m.backed[1] ? 2 : 0) | (m.backed[2] ? 4 : 0);
+    const key = (m.backed[0] ? 1 : 0) | (m.backed[1] ? 2 : 0) | (m.backed[2] ? 4 : 0) | (m.backed[3] ? 8 : 0);
     let buf = this.backedBuffers.get(key);
     if (!buf) {
       buf = this.device.createBuffer({ label: `backed ${key}`, size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-      this.device.queue.writeBuffer(buf, 0, new Uint32Array([key & 1, (key >> 1) & 1, (key >> 2) & 1, 0]));
+      this.device.queue.writeBuffer(buf, 0, new Uint32Array([key & 1, (key >> 1) & 1, (key >> 2) & 1, (key >> 3) & 1]));
       this.backedBuffers.set(key, buf);
     }
     return buf;
@@ -1526,6 +1526,11 @@ export class WebgpuRenderer implements Renderer {
           {
             arrayStride: 4,
             attributes: [{ shaderLocation: 4, offset: 0, format: 'uint32' }],
+          },
+          {
+            // Painted ground's layer weights (`ModelLevel.uvBlend`), or the stand-in.
+            arrayStride: 4,
+            attributes: [{ shaderLocation: 5, offset: 0, format: 'unorm8x4' }],
           },
         ],
       },
@@ -2405,6 +2410,7 @@ export class WebgpuRenderer implements Renderer {
       waterIndices: level.waterIndices ?? EMPTY_INDICES,
       uvTiles: level.uvs && level.tileRects ? level.uvTiles : null,
       tileRects: level.tileRects,
+      uvBlend: level.uvs && level.tileRects && level.uvTiles ? level.uvBlend : null,
     };
     // Its buffers made over frames (`stepLevelJobs`), then the meshes are the level's: one, or a big level's slabs.
     // The level's own UVs or a placed kind's shapes (their images packed into the same atlas: `levelAtlas`).
@@ -2587,8 +2593,12 @@ export class WebgpuRenderer implements Renderer {
       tileTable = this.makeBuffer(src.tileRects!, GPUBufferUsage.STORAGE, `${label} tile table`);
       yield tileTable;
     } else tileBuffer = this.standIn();
-    const bytes = src.vertices.byteLength + (hasColours ? colourBuffer.size : 0) + (hasUvs ? uvBuffer.size : 0) + (hasTiles ? tileBuffer.size : 0) + (tileTable ? tileTable.size : 0);
-    return { vertexBuffer, colourBuffer, uvBuffer, tileBuffer, tileTable, backed: [hasColours, hasUvs, hasTiles], bytes };
+    // Painted ground's layer weights, only with the tiles that name its blend sets.
+    const hasBlend = hasTiles && !!src.uvBlend && src.uvBlend.length >= vertexCount;
+    const blendBuffer = hasBlend ? this.makeBuffer(src.uvBlend!.subarray(0, vertexCount), GPUBufferUsage.VERTEX, `${label} layer weights`, true) : this.standIn();
+    if (hasBlend) yield blendBuffer;
+    const bytes = src.vertices.byteLength + (hasColours ? colourBuffer.size : 0) + (hasUvs ? uvBuffer.size : 0) + (hasTiles ? tileBuffer.size : 0) + (tileTable ? tileTable.size : 0) + (hasBlend ? blendBuffer.size : 0);
+    return { vertexBuffer, colourBuffer, uvBuffer, tileBuffer, blendBuffer, tileTable, backed: [hasColours, hasUvs, hasTiles, hasBlend], bytes };
   }
 
   /** A mesh's index buffers on its vertex buffers (`vertexSteps`), then the mesh. */
@@ -2634,7 +2644,7 @@ export class WebgpuRenderer implements Renderer {
   }
 
   private freeMesh(mesh: GpuMesh): void {
-    for (const b of [mesh.vertexBuffer, mesh.colourBuffer, mesh.uvBuffer, mesh.tileBuffer, mesh.groundBuffer, mesh.structBuffer, mesh.wireBuffer, mesh.waterBuffer]) {
+    for (const b of [mesh.vertexBuffer, mesh.colourBuffer, mesh.uvBuffer, mesh.tileBuffer, mesh.blendBuffer, mesh.groundBuffer, mesh.structBuffer, mesh.wireBuffer, mesh.waterBuffer]) {
       if (b) this.uploading.delete(b);
     }
     for (const b of [
@@ -2642,6 +2652,7 @@ export class WebgpuRenderer implements Renderer {
       mesh.backed[0] ? mesh.colourBuffer : null,
       mesh.backed[1] ? mesh.uvBuffer : null,
       mesh.backed[2] ? mesh.tileBuffer : null,
+      mesh.backed[3] ? mesh.blendBuffer : null,
       mesh.tileTable,
       mesh.groundBuffer,
       mesh.structBuffer,
@@ -3145,12 +3156,13 @@ export class WebgpuRenderer implements Renderer {
     return out;
   }
 
-  /** Bind one mesh's four vertex buffers, in the mesh pipelines' layout. */
+  /** Bind one mesh's five vertex buffers, in the mesh pipelines' layout. */
   private setMeshBuffers(pass: GPURenderPassEncoder, m: GpuMesh): void {
     pass.setVertexBuffer(0, m.vertexBuffer);
     pass.setVertexBuffer(1, m.colourBuffer);
     pass.setVertexBuffer(2, m.uvBuffer);
     pass.setVertexBuffer(3, m.tileBuffer);
+    pass.setVertexBuffer(4, m.blendBuffer);
   }
 
   // ------------------------------------------------------------------- frame
@@ -6359,10 +6371,10 @@ const SIGN_TABLE_SIZE = FILTER_MASK_WIDTH;
 const EMPTY_INDICES = new Uint32Array(0);
 
 /** A mesh's per-vertex arrays (`vertexSteps`). */
-type MeshVertexSource = Pick<MeshSource, 'vertices' | 'colours' | 'uvs' | 'uvTiles' | 'tileRects'>;
+type MeshVertexSource = Pick<MeshSource, 'vertices' | 'colours' | 'uvs' | 'uvTiles' | 'tileRects' | 'uvBlend'>;
 
 /** A mesh's per-vertex buffers, made before its index sets (`vertexSteps`). */
-type MeshVertices = Pick<GpuMesh, 'vertexBuffer' | 'colourBuffer' | 'uvBuffer' | 'tileBuffer' | 'tileTable' | 'backed' | 'bytes'>;
+type MeshVertices = Pick<GpuMesh, 'vertexBuffer' | 'colourBuffer' | 'uvBuffer' | 'tileBuffer' | 'blendBuffer' | 'tileTable' | 'backed' | 'bytes'>;
 
 /** Work on the level spread over frames (`stepLevelJobs`): its build, a new simplification's, its edges' cut. */
 /** A slabbed level (levelSlabs.ts): its arrays, how it is cut, its water as cut, its edges until they are cut. */
@@ -6393,6 +6405,8 @@ interface MeshSource {
   waterIndices: Uint32Array;
   uvTiles?: Uint16Array | null;
   tileRects?: Float32Array | null;
+  /** Painted ground's layer weights (`ModelLevel.uvBlend`). */
+  uvBlend?: Uint32Array | null;
 }
 
 /**
@@ -6413,8 +6427,10 @@ interface GpuMesh {
   uvBuffer: GPUBuffer;
   /** Per-vertex tile numbers, or the stand-in on a mesh without a repeating texture. */
   tileBuffer: GPUBuffer;
-  /** Whether the colour, UV and tile buffers are the mesh's own; the shader reads white, -1 and 0 for one that is not. */
-  backed: [boolean, boolean, boolean];
+  /** Painted ground's layer weights (`ModelLevel.uvBlend`), or the stand-in on a mesh without. */
+  blendBuffer: GPUBuffer;
+  /** Whether the colour, UV, tile and weight buffers are the mesh's own; the shader reads white, -1, 0 and 0 for one that is not. */
+  backed: [boolean, boolean, boolean, boolean];
   tileTable: GPUBuffer | null;
   /** The level's atlas once decoded, or a tile's own image; null without one. */
   texture: GPUTexture | null;

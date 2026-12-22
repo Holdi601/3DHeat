@@ -43,6 +43,7 @@ export function onlyIndicesChanged(a: Level | null, b: Level | null): b is Model
     a.uvs === b.uvs &&
     a.uvTiles === b.uvTiles &&
     a.tileRects === b.tileRects &&
+    a.uvBlend === b.uvBlend &&
     a.atlas === b.atlas &&
     a.surface === b.surface &&
     a.waterIndices === b.waterIndices &&

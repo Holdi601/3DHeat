@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import type { LevelPlants } from '../render/plants';
 import { buildWireframe, classifyParts, setOfPart, splitByClass, type PartClass } from './classify';
-import { buildAtlas, type BuiltAtlas } from './atlas';
+import { blendImageUvs, blendTable, buildAtlas, type BuiltAtlas } from './atlas';
 import { joinPlantUvs, splitPlantUvs } from './plantAtlas';
 import { parseModel, type MeshBounds, type ModelUrl } from './modelParse';
 import { breakableRanges, type Breakables } from './breakables';
@@ -53,8 +53,10 @@ export type ModelResponse =
       uvs: Float32Array | null;
       /** Per-vertex tile number, 0 where the UV is an atlas UV; null when nothing tiles. */
       uvTiles: Uint16Array | null;
-      /** Each tile's rectangle in the atlas, four floats; null when nothing tiles. */
+      /** Each tile's rectangle in the atlas, four floats; null when nothing tiles. Painted ground's blend sets after them (`blendTable`). */
       tileRects: Float32Array | null;
+      /** Painted ground's layer weights, four bytes a vertex (`ModelLevel.uvBlend`); null when nothing blends. */
+      uvBlend: Uint32Array | null;
       /** Every texture the file carried, packed into one encoded image. */
       atlas: Blob | null;
       /** Their normal, roughness and metal maps, cell for cell at half the size (`composeSurface`); null without. */
@@ -120,7 +122,12 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
     // level's own part of the UVs (null when only plants are textured) rides on as before.
     let atlas: BuiltAtlas | null = null;
     let levelUvs: { uvs: Float32Array | null; uvTiles: Uint16Array | null } = { uvs: null, uvTiles: null };
+    /** Per blend set the tile number of its head in the tile table (`blendTable`), 0 for one left out. */
+    let blendTiles: Uint16Array | null = null;
     const joined = raw.images?.length ? joinPlantUvs(raw.uvs, raw.imageOf, raw.plants) : null;
+    // Painted ground's layers join the atlas as two corners each, so every layer gets its tile (`blendImageUvs`).
+    const blendSets = raw.blendSets?.length && raw.blendOf && raw.blendWeights ? raw.blendSets : null;
+    const blendImages = blendSets ? blendImageUvs(blendSets) : null;
     if (raw.images?.length && joined) {
       post({
         id,
@@ -128,9 +135,44 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
         label: msg('data.modelWorker.packing', { count: raw.images.length }),
         fraction: null,
       });
-      atlas = await buildAtlas(joined.uvs, joined.imageOf, raw.images);
+      if (blendImages) {
+        const n = joined.imageOf.length;
+        const uvs = new Float32Array((n + blendImages.imageOf.length) * 2);
+        uvs.set(joined.uvs.subarray(0, n * 2));
+        uvs.set(blendImages.uvs, n * 2);
+        const imageOf = new Int16Array(n + blendImages.imageOf.length);
+        imageOf.set(joined.imageOf);
+        imageOf.set(blendImages.imageOf, n);
+        atlas = await buildAtlas(uvs, imageOf, raw.images);
+        if (atlas) {
+          const tileOf = new Map<number, number>();
+          for (let i = 0; i < blendImages.imageOf.length; i++) tileOf.set(blendImages.imageOf[i], atlas.uvTiles?.[n + i] ?? 0);
+          atlas.uvs = atlas.uvs.slice(0, n * 2);
+          atlas.uvTiles = atlas.uvTiles ? atlas.uvTiles.slice(0, n) : null;
+          if (atlas.uvTiles && atlas.tileRects) {
+            const table = blendTable(blendSets!, (img) => tileOf.get(img) ?? 0, atlas.tileRects);
+            atlas.tileRects = table.rects;
+            blendTiles = table.setTile;
+          }
+        }
+      } else atlas = await buildAtlas(joined.uvs, joined.imageOf, raw.images);
     }
     levelUvs = splitPlantUvs(atlas, joined, raw.plants);
+    // A blended vertex carries its set's tile; its weights ride along with the other columns from here on.
+    let levelBlend: Uint32Array | null = null;
+    if (blendTiles && levelUvs.uvTiles && levelUvs.uvs && raw.blendOf && raw.blendWeights) {
+      const of = raw.blendOf;
+      const tiles = levelUvs.uvTiles;
+      let any = false;
+      for (let v = 0; v < of.length && v < tiles.length; v++) {
+        const t = of[v] >= 0 ? blendTiles[of[v]] : 0;
+        if (t > 0) {
+          tiles[v] = t;
+          any = true;
+        }
+      }
+      if (any) levelBlend = raw.blendWeights;
+    }
 
     post({
       id,
@@ -210,7 +252,7 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
     combined.set(glass0, atGlass);
     combined.set(waterIndices0, atWater);
     combined.set(navIndices0, atNav);
-    const packed = compactGeometry(raw.vertices, combined, raw.colours, levelUvs.uvs, levelUvs.uvTiles);
+    const packed = compactGeometry(raw.vertices, combined, raw.colours, levelUvs.uvs, levelUvs.uvTiles, levelBlend);
     const groundIndices = packed.indices.slice(0, ground.indices.length);
     const structureIndices = packed.indices.slice(ground.indices.length, atWater);
     const waterIndices = packed.indices.slice(atWater, atNav);
@@ -266,6 +308,7 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
         uvs: packed.uvs,
         uvTiles: packed.uvTiles,
         tileRects: packed.uvTiles ? (atlas?.tileRects ?? null) : null,
+        uvBlend: packed.uvTiles ? packed.blend : null,
         atlas: atlas?.atlas ?? null,
         surface: atlas?.surface ?? null,
         ...(raw.env ? { env: raw.env } : {}),
@@ -298,6 +341,7 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
         ...(packed.colours ? [packed.colours.buffer] : []),
         ...(packed.uvs ? [packed.uvs.buffer] : []),
         ...(packed.uvTiles ? [packed.uvTiles.buffer] : []),
+        ...(packed.uvTiles && packed.blend ? [packed.blend.buffer] : []),
         groundIndices.buffer,
         structureIndices.buffer,
         structureEdges.buffer,

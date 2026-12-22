@@ -12,6 +12,7 @@ import {
 } from '../types';
 import { VOLUME_GLSL } from '../../volumes/gpu';
 import { SURFACE_FOOT } from '../figureShaders';
+import { BLEND_LAYER_VEC4, BLEND_MARK } from '../../data/atlas';
 import { surfaceLightGlsl } from '../surfaceLight';
 import { SEE_THROUGH_BELOW } from '../figureShaders';
 import { WEDGE_DISC_PX, WEDGE_FULL_PX, WEDGE_TIGHT_MAX } from '../direction';
@@ -1158,6 +1159,7 @@ const TILE_VS = `
 layout(location = 4) in float aTile;
 uniform highp sampler2D uTiles;
 out vec4 vTile;
+out vec4 vBlend;
 vec4 tileRect(float tile) {
   int t = int(tile + 0.5) - 1;
   if (t < 0) return vec4(0.0);
@@ -1186,13 +1188,56 @@ vec4 tileRect(float tile) {
  * the whole quad is still running.
  */
 const ATLAS_SAMPLE = `
-vec4 sampleAtlas(sampler2D atlas, vec2 uv, vec4 tile) {
-  vec2 dx = dFdx(uv);
-  vec2 dy = dFdy(uv);
+uniform highp sampler2D uTiles;
+vec4 sampleAtlasGrad(sampler2D atlas, vec2 uv, vec4 tile, vec2 dx, vec2 dy) {
   if (tile.z == 0.0) return textureGrad(atlas, clamp(uv, 0.0, 1.0), dx, dy);
   vec2 size = abs(tile.zw);
   vec2 local = mix(clamp(uv, 0.0, 1.0), fract(uv), step(0.0, tile.zw));
   return textureGrad(atlas, tile.xy + local * size, dx * size, dy * size);
+}
+// Painted ground (blendTable, as ATLAS_WGSL): a tile whose width is at least BLEND_MARK is a blend set's head.
+const float BLEND_MARK = ${BLEND_MARK.toFixed(1)};
+vec4 tableAt(int t) { return texelFetch(uTiles, ivec2(t % ${TILE_TABLE_WIDTH}, t / ${TILE_TABLE_WIDTH}), 0); }
+int blendLayerAt(vec4 head, int j) { return int(head.x + 0.5) + j * ${BLEND_LAYER_VEC4}; }
+vec2 blendUv(int at, vec2 uv) {
+  vec4 m = tableAt(at + 1);
+  vec4 o = tableAt(at + 2);
+  return vec2(m.x * uv.x + m.y * uv.y + o.x, m.z * uv.x + m.w * uv.y + o.y);
+}
+vec2 blendDuv(int at, vec2 d) {
+  vec4 m = tableAt(at + 1);
+  return vec2(m.x * d.x + m.y * d.y, m.z * d.x + m.w * d.y);
+}
+int blendLayers(vec4 head) { return int(clamp(head.z - BLEND_MARK, 0.0, 4.0) + 0.5); }
+float blendShare(int at, vec4 w) { return w[min(int(tableAt(at + 2).z + 0.5), 3)]; }
+vec4 sampleBlendLayer(sampler2D atlas, vec2 uv, vec4 head, int j, vec2 dx, vec2 dy) {
+  int at = blendLayerAt(head, j);
+  return sampleAtlasGrad(atlas, blendUv(at, uv), tableAt(at), blendDuv(at, dx), blendDuv(at, dy));
+}
+vec4 sampleAtlas(sampler2D atlas, vec2 uv, vec4 tile) {
+  vec2 dx = dFdx(uv);
+  vec2 dy = dFdy(uv);
+  if (tile.z >= BLEND_MARK) return sampleBlendLayer(atlas, uv, tile, 0, dx, dy);
+  return sampleAtlasGrad(atlas, uv, tile, dx, dy);
+}
+// A blend set's layers mixed by the vertex's weights, per pixel; any other tile as sampleAtlas.
+vec4 sampleAtlasBlend(sampler2D atlas, vec2 uv, vec4 tile, vec4 weights) {
+  vec2 dx = dFdx(uv);
+  vec2 dy = dFdy(uv);
+  if (tile.z < BLEND_MARK) return sampleAtlasGrad(atlas, uv, tile, dx, dy);
+  vec4 sum = vec4(0.0);
+  float total = 0.0;
+  int n = blendLayers(tile);
+  for (int j = 0; j < 4; j++) {
+    if (j >= n) break;
+    float w = blendShare(blendLayerAt(tile, j), weights);
+    if (w > 0.002) {
+      sum += w * sampleBlendLayer(atlas, uv, tile, j, dx, dy);
+      total += w;
+    }
+  }
+  if (total <= 0.0) return sampleBlendLayer(atlas, uv, tile, 0, dx, dy);
+  return sum / total;
 }
 `;
 
@@ -1205,6 +1250,7 @@ const SURFACE_GLSL = `
 uniform sampler2D uSurface;
 uniform float uSurfaceOn;
 ${surfaceLightGlsl()}
+vec4 surfaceTile(vec4 tile) { return tile.z >= BLEND_MARK ? tableAt(blendLayerAt(tile, 0)) : tile; }
 float surfaceWeight(vec2 duv1, vec2 duv2, vec4 tile) {
   if (uSurfaceOn < 0.5) return 0.0;
   vec2 size = (tile.z != 0.0 ? abs(tile.zw) : vec2(1.0)) * vec2(textureSize(uSurface, 0));
@@ -1216,6 +1262,26 @@ vec4 sampleSurface(vec2 uv, vec4 tile, vec2 dx, vec2 dy) {
   vec2 size = abs(tile.zw);
   vec2 local = mix(clamp(uv, 0.0, 1.0), fract(uv), step(0.0, tile.zw));
   return textureGrad(uSurface, tile.xy + local * size, dx * size, dy * size);
+}
+vec4 sampleSurfaceBlend(vec2 uv, vec4 tile, vec4 weights, vec2 dx, vec2 dy) {
+  if (tile.z < BLEND_MARK) return sampleSurface(uv, tile, dx, dy);
+  vec4 sum = vec4(0.0);
+  float total = 0.0;
+  int n = blendLayers(tile);
+  for (int j = 0; j < 4; j++) {
+    if (j >= n) break;
+    int at = blendLayerAt(tile, j);
+    float w = blendShare(at, weights);
+    if (w > 0.002) {
+      sum += w * sampleSurface(blendUv(at, uv), tableAt(at), blendDuv(at, dx), blendDuv(at, dy));
+      total += w;
+    }
+  }
+  if (total <= 0.0) {
+    int at = blendLayerAt(tile, 0);
+    return sampleSurface(blendUv(at, uv), tableAt(at), blendDuv(at, dx), blendDuv(at, dy));
+  }
+  return sum / total;
 }
 vec3 surfaceShade(vec3 base, float lit, vec3 n, vec3 v, vec4 surf, float sw, float bright) {
   float rough = surf.z;
@@ -1238,6 +1304,8 @@ layout(location = 2) in vec3 aColour;
 // backed for the same reason the colour is. A tiled vertex's is its image's own.
 layout(location = 3) in vec2 aUv;
 ${TILE_VS}
+// Painted ground's layer weights (ModelLevel.uvBlend), normalised bytes; the constant 0 on a mesh without.
+layout(location = 5) in vec4 aBlend;
 uniform mat4 uViewProj;
 out vec3 vNormal;
 out vec3 vWorld;
@@ -1249,6 +1317,7 @@ void main() {
   vColour = aColour;
   vUv = aUv;
   vTile = tileRect(aTile);
+  vBlend = aBlend;
   gl_Position = uViewProj * vec4(aPos, 1.0);
 }
 `;
@@ -1287,6 +1356,7 @@ in vec3 vWorld;
 in vec3 vColour;
 in vec2 vUv;
 in vec4 vTile;
+in vec4 vBlend;
 uniform vec3  uCameraPos;
 uniform vec3  uTint;
 uniform float uOpacity;
@@ -1323,7 +1393,7 @@ void main() {
   // The texture read too, for the same reason: its mip level comes from the
   // UV's derivatives. A vertex with no texture carries -1, which the clamp keeps
   // a legal read; its result is simply not used.
-  vec4 sampled = sampleAtlas(uAtlas, vUv, vTile);
+  vec4 sampled = sampleAtlasBlend(uAtlas, vUv, vTile, vBlend);
   vec3 texel = sampled.rgb;
   // A tiled UV may be negative; only an untiled one marks "no texture" with -1.
   bool textured = vTile.z != 0.0 || vUv.x >= 0.0;
@@ -1379,9 +1449,9 @@ ${CULL_TEST}
   vec4 surf = vec4(0.5, 0.5, 1.0, 0.0);
   float sw = 0.0;
   if (uTexture > 0.0 && textured) {
-    sw = surfaceWeight(duv1, duv2, vTile);
+    sw = surfaceWeight(duv1, duv2, surfaceTile(vTile));
     if (sw > 0.0) {
-      surf = sampleSurface(vUv, vTile, duv1, duv2);
+      surf = sampleSurfaceBlend(vUv, vTile, vBlend, duv1, duv2);
       n = normalize(mix(n, surfaceNormal(n, dp1, dp2, duv1, duv2, surf.xy, 1.0), sw));
     }
   }
@@ -1505,6 +1575,7 @@ void main() {
   vUv = aUv;
   vWorld = aPos;
   vTile = tileRect(aTile);
+  vBlend = vec4(0.0);
   gl_Position = uViewProj * vec4(aPos, 1.0);
 }
 `;
@@ -1743,6 +1814,7 @@ out vec3 vWorld;
 out vec3 vColour;
 out vec2 vUv;
 out vec4 vTile;
+out vec4 vBlend;
 
 float terrainH(int layer, ivec2 p) {
   return aC.x + float(texelFetch(uHeights, ivec3(p, layer), 0).r) * aC.y;
@@ -1782,6 +1854,7 @@ void main() {
   vWorld = world;
   vUv = vec2(-1.0);
   vTile = vec4(0.0);
+  vBlend = vec4(0.0);
   gl_Position = uViewProj * vec4(world, 1.0);
 }
 `;
@@ -1805,6 +1878,7 @@ out vec3 vWorld;
 out vec3 vColour;
 out vec2 vUv;
 out vec4 vTile;
+out vec4 vBlend;
 void main() {
   vec3 world = vec3(dot(aR0.xyz, aCorner) + aR0.w, dot(aR1.xyz, aCorner) + aR1.w, dot(aR2.xyz, aCorner) + aR2.w);
   vNormal = normalize(vec3(dot(aR0.xyz, aNormal), dot(aR1.xyz, aNormal), dot(aR2.xyz, aNormal)) + vec3(0.0, 1e-6, 0.0));
@@ -1812,6 +1886,7 @@ void main() {
   vColour = vec3(0.75);
   vUv = vec2(-1.0);
   vTile = vec4(0.0);
+  vBlend = vec4(0.0);
   gl_Position = uViewProj * vec4(world, 1.0);
 }
 `;
@@ -1825,10 +1900,12 @@ layout(location = 7) in vec4 aR2;
 uniform mat4 uViewProj;
 out vec2 vUv;
 out vec4 vTile;
+out vec4 vBlend;
 out vec3 vWorld;
 void main() {
   vUv = vec2(-1.0);
   vTile = vec4(0.0);
+  vBlend = vec4(0.0);
   vWorld = vec3(dot(aR0.xyz, aCorner) + aR0.w, dot(aR1.xyz, aCorner) + aR1.w, dot(aR2.xyz, aCorner) + aR2.w);
   gl_Position = uViewProj * vec4(vWorld, 1.0);
 }
@@ -1862,6 +1939,7 @@ void main() {
   vColour = aColour;
   vUv = aUv;
   vTile = tileRect(aTile);
+  vBlend = vec4(0.0);
   gl_Position = uViewProj * vec4(world, 1.0);
 }
 `;
@@ -1881,6 +1959,7 @@ out vec3 vWorld;
 void main() {
   vUv = aUv;
   vTile = tileRect(aTile);
+  vBlend = vec4(0.0);
   vWorld = vec3(dot(aRow0.xyz, aPos) + aRow0.w, dot(aRow1.xyz, aPos) + aRow1.w, dot(aRow2.xyz, aPos) + aRow2.w);
   gl_Position = uViewProj * vec4(vWorld, 1.0);
 }

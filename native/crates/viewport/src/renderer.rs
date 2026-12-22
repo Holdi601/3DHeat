@@ -107,6 +107,9 @@ pub struct LevelMesh {
     pub uvs: Option<Vec<f32>>,
     pub uv_tiles: Option<Vec<u32>>,
     pub tile_rects: Option<Vec<f32>>,
+    /// Painted ground's layer weights (`ModelLevel.uvBlend`): four bytes a vertex, with the tiles that name its
+    /// blend sets (`blendTable` in the page's atlas.ts).
+    pub uv_blend: Option<Vec<u32>>,
     pub indices: Vec<u32>,
     pub structure: Vec<u32>,
     /// The structures' glass (`ModelLevel.structureGlass`), apart: drawn only see-through.

@@ -121,7 +121,7 @@ fn far_textured_cells_coarser_same_picture() {
     let tex = heat3d_viewport::occlusion::Texturing { uvs: &uvs, tiles: Some(&tiles) };
     let (mut sorted, mut cells) = heat3d_viewport::occlusion::cells_of(&vertices, &indices);
     heat3d_viewport::occlusion::add_lods(&vertices, Some(tex), &mut sorted, &mut cells);
-    r.set_level(Some(&LevelMesh {
+    r.set_level(Some(&LevelMesh { uv_blend: None,
         vertices,
         colours: None,
         indices,

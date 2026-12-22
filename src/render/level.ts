@@ -103,8 +103,17 @@ export interface ModelLevel {
    * rectangle, `tileRects[(n - 1) * 4 ...]`, per pixel. See `planTiling`.
    */
   uvTiles?: Uint16Array | null;
-  /** Each tile's x, y, width, height in the atlas; a negative size clamps that axis. */
+  /**
+   * Each tile's x, y, width, height in the atlas; a negative size clamps that axis. Painted ground's blend sets
+   * follow the tiles (`blendTable`): a vertex whose tile number points at one blends the set's layers by `uvBlend`.
+   */
   tileRects?: Float32Array | null;
+  /**
+   * Painted ground's layer weights, one word a vertex: the share of the vertex's blend set's layer with slot k in
+   * byte k (little end first), 255 the whole. Absent or null when nothing blends; read only where `uvTiles` points
+   * at a blend set.
+   */
+  uvBlend?: Uint32Array | null;
   /** Every texture the level carries, packed into one encoded image. */
   atlas?: Blob | null;
   /**
@@ -558,6 +567,7 @@ export function sameLevelUpload(a: Level | null, b: Level | null): boolean {
     a.uvs === b.uvs &&
     a.uvTiles === b.uvTiles &&
     a.tileRects === b.tileRects &&
+    a.uvBlend === b.uvBlend &&
     a.atlas === b.atlas &&
     a.surface === b.surface &&
     a.structureIndices === b.structureIndices &&

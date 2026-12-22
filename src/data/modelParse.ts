@@ -71,6 +71,14 @@ export interface RawMesh {
   imageOf?: Int16Array | null;
   /** The encoded base-colour images the file carries, in file order. */
   images?: RawImage[];
+  /**
+   * Painted ground that blends its layers per pixel (a material's `extras.layers` with the primitive's
+   * `_LAYER_WEIGHTS`): per vertex the index into `blendSets` (-1 none) and the layers' shares as four bytes, the
+   * share of a set's layer `slot` k in byte k (little end first). Null when nothing blends. See `blendTable`.
+   */
+  blendOf?: Int16Array | null;
+  blendWeights?: Uint32Array | null;
+  blendSets?: RawBlendSet[];
   indices: Uint32Array;
   triangles: number;
   bounds: MeshBounds;
@@ -109,6 +117,14 @@ export interface RawImage {
    * (`atlas.ts` `composeSurface`).
    */
   surface?: ImageSurface;
+}
+
+/**
+ * One painted material's layers: each an image of the file, the byte of the vertex's `blendWeights` that holds its
+ * share, and the map from the vertex's UV to its own, [a, b, c, d, e, f]: u' = a u + b v + e, v' = c u + d v + f.
+ */
+export interface RawBlendSet {
+  layers: Array<{ image: number; slot: number; uv: number[] }>;
 }
 
 /** A base-colour image's material's other maps (indices into the file's images) and constants. */
@@ -279,6 +295,10 @@ class MeshBuilder {
   /** Made by the first textured part; untextured vertices are (0, 0) on image -1. Null keeps an untextured file untextured. */
   private uv: GrowableF32 | null = null;
   private img: GrowableI16 | null = null;
+  /** Made by the first blended part (`RawMesh.blendOf`); null keeps a file without painted ground without them. */
+  private blendSet: GrowableI16 | null = null;
+  private blendW: GrowableU32 | null = null;
+  blendSets: RawBlendSet[] = [];
   private idx = new GrowableU32();
   /** False when no source supplied usable normals, so they must be derived. */
   private hasNormals = false;
@@ -307,6 +327,31 @@ class MeshBuilder {
     return [this.uv, this.img];
   }
 
+  /** The blend columns, made on first use with no blend for the vertices already in. */
+  private blends(): [GrowableI16, GrowableU32] {
+    if (!this.blendSet || !this.blendW) {
+      const n = this.pos.length / 3;
+      this.blendSet = new GrowableI16(Math.max(1, n));
+      this.blendSet.fill(-1, n);
+      this.blendW = new GrowableU32(Math.max(1, n));
+      this.blendW.pad(n);
+    }
+    return [this.blendSet, this.blendW];
+  }
+
+  /** A part's blend (or none) into the blend columns, once they exist. */
+  private pushBlend(count: number, blend: { set: number; weights: Uint32Array } | null): void {
+    if (blend && blend.weights.length >= count) this.blends();
+    if (!this.blendSet || !this.blendW) return;
+    if (blend && blend.weights.length >= count) {
+      this.blendSet.fill(blend.set, count);
+      this.blendW.pushAll(blend.weights, count);
+    } else {
+      this.blendSet.fill(-1, count);
+      this.blendW.pad(count);
+    }
+  }
+
   private readonly partSpans: Array<{ name: string; start: number; count: number; glass?: boolean }> = [];
 
   addTriangleSoup(
@@ -319,6 +364,7 @@ class MeshBuilder {
     uvs: Float32Array | null = null,
     image = -1,
     glass = false,
+    blend: { set: number; weights: Uint32Array } | null = null,
   ): void {
     const indexStart = this.idx.length;
     const base = this.pos.length / 3;
@@ -346,6 +392,8 @@ class MeshBuilder {
         this.img.fill(-1, count);
       }
     }
+    // Blending needs the vertex's own texture to blend from.
+    this.pushBlend(count, textured ? blend : null);
 
     // Whole parts at a time into the columns' own stores, not a value at a time: a 47M-triangle theatre spent
     // seconds in the calls alone.
@@ -437,6 +485,7 @@ class MeshBuilder {
       this.uv.pad(count * 2);
       this.img.fill(-1, count);
     }
+    this.pushBlend(count, null);
     if (this.col) for (let i = 0; i < count * 3; i++) this.col.push(0.5);
     return base;
   }
@@ -678,6 +727,9 @@ class MeshBuilder {
       uvs: this.uv ? this.uv.finish() : null,
       imageOf: this.img ? this.img.finish() : null,
       images: this.uv ? this.images : [],
+      ...(this.blendSet && this.blendW && this.uv
+        ? { blendOf: this.blendSet.finish(), blendWeights: this.blendW.finish(), blendSets: this.blendSets }
+        : {}),
       indices,
       triangles: indices.length / 3,
       bounds: { minX, minY, minZ, maxX, maxY, maxZ },
@@ -1060,6 +1112,47 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
     return { image: source, uvs: raw };
   };
 
+  /**
+   * A painted primitive's blend: its material's layers (`extras.layers`: texture, slot, uv map) as a set of
+   * `builder.blendSets`, one per material, and its `_LAYER_WEIGHTS` as four bytes a vertex. Null for any other
+   * primitive, and for one whose layers name no image the file carries (it is drawn in its own texture alone).
+   */
+  const blendSetOf = new Map<number, number>();
+  const blendOf = (prim: { attributes: Record<string, number>; material?: number }, image: number): { set: number; weights: Uint32Array } | null => {
+    if (image < 0 || prim.attributes._LAYER_WEIGHTS === undefined || prim.material === undefined) return null;
+    let set = blendSetOf.get(prim.material);
+    if (set === undefined) {
+      set = -1;
+      const raw = (gltf.materials?.[prim.material] as { extras?: { layers?: unknown } } | undefined)?.extras?.layers;
+      const layers: RawBlendSet['layers'] = [];
+      if (Array.isArray(raw)) {
+        for (const l of raw as Array<{ texture?: unknown; slot?: unknown; uv?: unknown }>) {
+          const source = typeof l?.texture === 'number' ? gltf.textures?.[l.texture]?.source : undefined;
+          const slot = typeof l?.slot === 'number' ? l.slot : -1;
+          const uv = Array.isArray(l?.uv) && l.uv.length === 6 && l.uv.every((x) => typeof x === 'number' && Number.isFinite(x)) ? (l.uv as number[]) : null;
+          if (source === undefined || !builder.images[source]?.bytes.length || !uv || slot < 0 || slot > 3) continue;
+          layers.push({ image: source, slot, uv });
+        }
+      }
+      // 255 sets at most: past that a painted material draws its own texture alone.
+      if (layers.length && builder.blendSets.length < 255) {
+        set = builder.blendSets.length;
+        builder.blendSets.push({ layers });
+      }
+      blendSetOf.set(prim.material, set);
+    }
+    if (set < 0) return null;
+    const w = readAccessor(prim.attributes._LAYER_WEIGHTS);
+    if (!(w instanceof Float32Array) || w.length % 4) return null;
+    const n = w.length / 4;
+    const weights = new Uint32Array(n);
+    for (let i = 0; i < n; i++) {
+      const b = (k: number) => Math.min(255, Math.max(0, Math.round(w[i * 4 + k] * 255)));
+      weights[i] = (b(0) | (b(1) << 8) | (b(2) << 16) | (b(3) << 24)) >>> 0;
+    }
+    return { set, weights };
+  };
+
   // The plants: per kind its shapes, and every tree as PLANT_FLOATS with its kind.
   const plantKinds: PlantKind[] = [];
   const plantTrees: Float32Array[] = [];
@@ -1284,6 +1377,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
           tex.uvs,
           tex.image,
           isGlass(gltf.materials?.[prim.material ?? -1]),
+          blendOf(prim, tex.uvs ? tex.image : -1),
         );
       }
     }

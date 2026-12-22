@@ -31,6 +31,7 @@ export const PAYLOAD_FIELDS = [
   'atlas',
   'uvTiles',
   'tileRects',
+  'uvBlend',
   'indices',
   'structureIndices',
   'structureEdges',

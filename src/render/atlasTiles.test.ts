@@ -19,12 +19,15 @@ describe('repeating textures in the level shaders', () => {
       ['MESH_FS', MESH_FS],
       ['PEEL_FS', PEEL_FS],
     ]) {
-      const fn = fs.slice(fs.indexOf('vec4 sampleAtlas('), fs.indexOf('void main()'));
-      expect(fn, name).toContain('vec2 dx = dFdx(uv);');
-      expect(fn, name).toContain('fract(uv)');
-      expect(fn, name).toContain('textureGrad(atlas, tile.xy + local * size, dx * size, dy * size)');
-      // Derivatives before the branch, which is not uniform across a level.
-      expect(fn.indexOf('dFdx(uv)'), name).toBeLessThan(fn.indexOf('if (tile.z == 0.0)'));
+      const grad = fs.slice(fs.indexOf('vec4 sampleAtlasGrad('), fs.indexOf('void main()'));
+      expect(grad, name).toContain('fract(uv)');
+      expect(grad, name).toContain('textureGrad(atlas, tile.xy + local * size, dx * size, dy * size)');
+      // Derivatives before the branch, which is not uniform across a level - in the plain read and the blended one.
+      for (const at of ['vec4 sampleAtlas(', 'vec4 sampleAtlasBlend(']) {
+        const fn = fs.slice(fs.indexOf(at), fs.indexOf('void main()'));
+        expect(fn, name).toContain('vec2 dx = dFdx(uv);');
+        expect(fn.indexOf('dFdx(uv)'), name).toBeLessThan(fn.indexOf('if (tile.z'));
+      }
       // Interpolated, not flat: flat cost a city level nearly all of its
       // frame rate under ANGLE on Direct3D (see TILE_VS).
       expect(fs, name).toContain('in vec4 vTile;');
@@ -46,11 +49,14 @@ describe('repeating textures in the level shaders', () => {
       ['MESH_WGSL', MESH_WGSL],
       ['PEEL_WGSL', PEEL_WGSL],
     ]) {
-      const fn = wgsl.slice(wgsl.indexOf('fn sampleAtlas('));
-      expect(fn, name).toContain('let dx = dpdx(uv);');
-      expect(fn, name).toContain('fract(uv)');
-      expect(fn, name).toContain('textureSampleGrad(atlas, atlasSampler, tile.xy + local * size, dx * size, dy * size)');
-      expect(fn.indexOf('dpdx(uv)'), name).toBeLessThan(fn.indexOf('if (tile.z == 0.0)'));
+      const grad = wgsl.slice(wgsl.indexOf('fn sampleAtlasGrad('));
+      expect(grad, name).toContain('fract(uv)');
+      expect(grad, name).toContain('textureSampleGrad(atlas, atlasSampler, tile.xy + local * size, dx * size, dy * size)');
+      for (const at of ['fn sampleAtlas(', 'fn sampleAtlasBlend(']) {
+        const fn = wgsl.slice(wgsl.indexOf(at));
+        expect(fn, name).toContain('let dx = dpdx(uv);');
+        expect(fn.indexOf('dpdx(uv)'), name).toBeLessThan(fn.indexOf('if (tile.z'));
+      }
       expect(wgsl, name).toContain('@interpolate(flat) tile : vec4<f32>');
       expect(wgsl, name).toContain('tile : u32');
       // The implicit-derivative read is gone: it would take its mip from the

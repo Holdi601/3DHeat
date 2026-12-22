@@ -80,6 +80,8 @@ interface StoredLevel extends StoredLevelMeta {
    */
   uvTiles?: ArrayBuffer;
   tileRects?: ArrayBuffer;
+  /** Painted ground's layer weights (`ModelLevel.uvBlend`), with the tiles; absent when nothing blends. */
+  uvBlend?: ArrayBuffer;
   /** Ground triangles. */
   indices?: ArrayBuffer;
   /** Structure triangles and their wireframe edges. */
@@ -217,6 +219,7 @@ export interface ModelLevelPayload {
   /** Per-vertex tile numbers and the tiles' rectangles, when a texture repeats. */
   uvTiles?: Uint16Array | null;
   tileRects?: Float32Array | null;
+  uvBlend?: Uint32Array | null;
   /** Ground triangles. */
   indices: Uint32Array;
   structureIndices: Uint32Array;
@@ -245,6 +248,7 @@ export async function saveModelLevel(name: string, p: ModelLevelPayload): Promis
     (p.colours?.byteLength ?? 0) +
     (p.uvs?.byteLength ?? 0) +
     (p.uvTiles?.byteLength ?? 0) +
+    (p.uvBlend?.byteLength ?? 0) +
     (p.atlas?.size ?? 0) +
     (p.atlas ? (p.surface?.size ?? 0) : 0) +
     p.indices.byteLength +
@@ -259,6 +263,7 @@ export async function saveModelLevel(name: string, p: ModelLevelPayload): Promis
   const colours = p.colours ? await copy(p.colours) : null;
   const uvs = p.uvs && p.atlas ? await copy(p.uvs) : null;
   const tiles = p.uvs && p.atlas && p.uvTiles && p.tileRects ? [await copy(p.uvTiles), await copy(p.tileRects)] : null;
+  const blend = tiles && p.uvBlend ? await copy(p.uvBlend) : null;
   const indices = await copy(p.indices);
   const structureIndices = await copy(p.structureIndices);
   const structureEdges = await copy(p.structureEdges);
@@ -282,13 +287,14 @@ export async function saveModelLevel(name: string, p: ModelLevelPayload): Promis
     ...(colours ? { colours } : {}),
     ...(uvs && p.atlas ? { uvs, atlas: p.atlas, ...(p.surface ? { surface: p.surface } : {}) } : {}),
     ...(tiles ? { uvTiles: tiles[0], tileRects: tiles[1] } : {}),
+    ...(blend ? { uvBlend: blend } : {}),
     indices,
     structureIndices,
     structureEdges,
     waterIndices,
     ...(p.breakables ? { breakables: { ids: p.breakables.ids, ranges: p.breakables.ranges } } : {}),
   } satisfies StoredLevel;
-  const transfer = [vertices, colours, uvs, ...(tiles ?? []), indices, structureIndices, structureEdges, waterIndices].filter(
+  const transfer = [vertices, colours, uvs, ...(tiles ?? []), blend, indices, structureIndices, structureEdges, waterIndices].filter(
     (b): b is ArrayBuffer => !!b && b.byteLength > 0,
   );
   await putRecord(record, transfer);
@@ -303,6 +309,7 @@ export interface LoadedStoredLevel {
   uvs?: Float32Array;
   uvTiles?: Uint16Array;
   tileRects?: Float32Array;
+  uvBlend?: Uint32Array;
   atlas?: Blob;
   surface?: Blob;
   indices?: Uint32Array;
@@ -325,6 +332,7 @@ export async function loadLevel(id: string): Promise<LoadedStoredLevel | null> {
     uvs,
     uvTiles,
     tileRects,
+    uvBlend,
     atlas,
     surface,
     indices,
@@ -342,6 +350,7 @@ export async function loadLevel(id: string): Promise<LoadedStoredLevel | null> {
     uvs: uvs ? new Float32Array(uvs) : undefined,
     uvTiles: uvTiles ? new Uint16Array(uvTiles) : undefined,
     tileRects: tileRects ? new Float32Array(tileRects) : undefined,
+    uvBlend: uvBlend ? new Uint32Array(uvBlend) : undefined,
     atlas,
     surface,
     indices: indices ? new Uint32Array(indices) : undefined,

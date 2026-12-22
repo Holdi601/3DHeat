@@ -20,6 +20,8 @@ export interface LoadedModel {
   uvTiles?: Uint16Array | null;
   /** See `ModelLevel.tileRects`. */
   tileRects?: Float32Array | null;
+  /** See `ModelLevel.uvBlend`. */
+  uvBlend?: Uint32Array | null;
   /** The level's textures, packed into one encoded image. */
   atlas: Blob | null;
   /** See `ModelLevel.surface`. */
@@ -122,6 +124,7 @@ class ModelLoader {
             uvs: msg.uvs,
             uvTiles: msg.uvTiles,
             tileRects: msg.tileRects,
+            ...(msg.uvBlend ? { uvBlend: msg.uvBlend } : {}),
             atlas: msg.atlas,
             surface: msg.surface,
             ...(msg.env ? { env: msg.env } : {}),

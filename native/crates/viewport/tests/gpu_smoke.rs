@@ -347,7 +347,7 @@ fn draws_heat_offscreen() {
     for (x, y, z) in [(0.0f32, 0.4f32, 0.5f32), (1.0, 0.4, 0.5), (1.0, 0.9, 0.5), (0.0, 0.9, 0.5)] {
         vertices.extend_from_slice(&[x, y, z, 0.0, 0.0, 1.0]);
     }
-    r.set_level(Some(&LevelMesh {
+    r.set_level(Some(&LevelMesh { uv_blend: None,
         vertices,
         colours: None,
         indices: vec![0, 1, 2, 0, 2, 3],
@@ -1229,7 +1229,7 @@ fn draws_plants() {
     for (x, z) in [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)] {
         vertices.extend_from_slice(&[x, 0.4, z, 0.0, 1.0, 0.0]);
     }
-    r.set_level(Some(&LevelMesh { vertices, colours: None, indices: vec![0, 2, 1, 0, 3, 2], structure: vec![], glass: vec![], edges: vec![], water: vec![], uvs: None, uv_tiles: None, tile_rects: None, bounds: [0.0; 6] }));
+    r.set_level(Some(&LevelMesh { uv_blend: None, vertices, colours: None, indices: vec![0, 2, 1, 0, 3, 2], structure: vec![], glass: vec![], edges: vec![], water: vec![], uvs: None, uv_tiles: None, tile_rects: None, bounds: [0.0; 6] }));
     let scene = || {
         let mut p = packet();
         p.plan.clear();
@@ -1360,7 +1360,7 @@ fn shows_a_big_level_a_slab_a_frame() {
                 indices.extend_from_slice(&[a, a + 1, a + 9, a, a + 9, a + 8]);
             }
         }
-        LevelMesh { vertices, colours: None, indices, structure: vec![], glass: vec![], edges: vec![], water: vec![], uvs: None, uv_tiles: None, tile_rects: None, bounds: [0.0; 6] }
+        LevelMesh { uv_blend: None, vertices, colours: None, indices, structure: vec![], glass: vec![], edges: vec![], water: vec![], uvs: None, uv_tiles: None, tile_rects: None, bounds: [0.0; 6] }
     };
     let make = |slabbed: bool| {
         let mut r = Renderer::new(&adapter, wgpu::TextureFormat::Rgba8Unorm).expect("renderer");
@@ -1652,7 +1652,7 @@ fn draws_world_heat_offscreen() {
     for (x, z) in [(0.0f32, 0.0f32), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)] {
         vertices.extend_from_slice(&[x, 0.4, z, 0.0, 1.0, 0.0]);
     }
-    r.set_level(Some(&LevelMesh {
+    r.set_level(Some(&LevelMesh { uv_blend: None,
         vertices,
         colours: None,
         uvs: None,
@@ -1854,7 +1854,7 @@ fn a_member_camera_leaves_the_hosts_bars_and_cloud_alone() {
     for (x, z) in [(0.0f32, 0.0f32), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)] {
         vertices.extend_from_slice(&[x, 0.4, z, 0.0, 1.0, 0.0]);
     }
-    r.set_level(Some(&LevelMesh { vertices, colours: None, uvs: None, uv_tiles: None, tile_rects: None, indices: vec![0, 1, 2, 0, 2, 3], structure: vec![], glass: vec![], edges: vec![], water: vec![], bounds: [0.0; 6] }));
+    r.set_level(Some(&LevelMesh { uv_blend: None, vertices, colours: None, uvs: None, uv_tiles: None, tile_rects: None, indices: vec![0, 1, 2, 0, 2, 3], structure: vec![], glass: vec![], edges: vec![], water: vec![], bounds: [0.0; 6] }));
     let target = |r: &Renderer, w: u32, h: u32| {
         let t = r.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("out"),

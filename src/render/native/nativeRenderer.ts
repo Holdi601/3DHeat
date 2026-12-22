@@ -2233,6 +2233,7 @@ function nativeSource(level: ModelLevel, sets: LevelIndexSets): SlabSource {
     uvs: level.uvs,
     uvTiles: level.uvs && level.tileRects ? level.uvTiles : null,
     tileRects: level.tileRects,
+    uvBlend: level.uvs && level.tileRects && level.uvTiles ? level.uvBlend : null,
     indices: sets.ground,
     structureIndices: sets.structure,
     structureEdges: sets.edges,

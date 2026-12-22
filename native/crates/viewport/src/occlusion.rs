@@ -27,11 +27,12 @@ const W_MAP: &str = include_str!("../wgsl/map.wgsl");
 
 impl LevelMesh {
     /// `LEVEL_MESH`'s body after its kind and id: a 10-word head (vertex floats, ground indices,
-    /// has colours, structure indices, edge indices, water indices, has UVs, tile numbers (0 none,
-    /// 1 u32, 2 u16 padded to a whole word), tile-table floats, the structure indices' glass at
-    /// their end (its top bit: the same level again, texture kept)), the bounds (6 floats), then
-    /// positions+normals, colours, UVs, tile numbers, the tile table and the four index sets; the
-    /// glass is taken off the structures into a set of its own. None for a short body.
+    /// has colours, structure indices, edge indices, water indices, has UVs (bit 1: and layer
+    /// weights), tile numbers (0 none, 1 u32, 2 u16 padded to a whole word), tile-table floats, the
+    /// structure indices' glass at their end (its top bit: the same level again, texture kept)), the
+    /// bounds (6 floats), then positions+normals, colours, UVs, tile numbers, the tile table, the
+    /// layer weights (a word a vertex, only with tiles) and the four index sets; the glass is taken
+    /// off the structures into a set of its own. None for a short body.
     pub fn parse(b: &[u8]) -> Option<Self> {
         const HEAD: usize = 16 * 4;
         if b.len() < HEAD {
@@ -39,6 +40,7 @@ impl LevelMesh {
         }
         let w = |k: usize| u32::from_le_bytes([b[k * 4], b[k * 4 + 1], b[k * 4 + 2], b[k * 4 + 3]]) as usize;
         let (nv, ng, has_colours, ns, ne, nw, has_uvs, has_tiles, nr, nglass) = (w(0), w(1), w(2) != 0, w(3), w(4), w(5), w(6) != 0, w(7) != 0, w(8), w(9) & 0x7fff_ffff);
+        let has_blend = has_uvs && has_tiles && w(6) & 2 != 0;
         let n = nv / 6;
         let nc = if has_colours { n * 3 } else { 0 };
         let nu = if has_uvs { n * 2 } else { 0 };
@@ -49,7 +51,8 @@ impl LevelMesh {
             (true, false) => n,
             (true, true) => n.checked_add(1)? / 2,
         };
-        let words = nv.checked_add(nc)?.checked_add(nu)?.checked_add(nt)?.checked_add(nr)?.checked_add(ng)?.checked_add(ns)?.checked_add(ne)?.checked_add(nw)?;
+        let nb = if has_blend { n } else { 0 };
+        let words = nv.checked_add(nc)?.checked_add(nu)?.checked_add(nt)?.checked_add(nr)?.checked_add(nb)?.checked_add(ng)?.checked_add(ns)?.checked_add(ne)?.checked_add(nw)?;
         if b.len() < HEAD + words.checked_mul(4)? {
             return None;
         }
@@ -74,6 +77,7 @@ impl LevelMesh {
             }
         });
         let tile_rects = has_tiles.then(|| floats(take(nr)));
+        let uv_blend = has_blend.then(|| words(take(nb)));
         let indices = words(take(ng));
         let (structure, glass) = split_glass(words(take(ns)), nglass);
         Some(Self {
@@ -82,6 +86,7 @@ impl LevelMesh {
             uvs,
             uv_tiles,
             tile_rects,
+            uv_blend,
             indices,
             structure,
             glass,
@@ -147,6 +152,7 @@ impl LevelMesh {
         let (mut water, w_spill) = cut_set(&std::mem::take(&mut self.water), 3, n, count);
         let has = |a: &Option<Vec<f32>>, per: usize| a.as_ref().is_some_and(|a| a.len() >= nv * per);
         let (has_c, has_u, has_t) = (has(&self.colours, 3), has(&self.uvs, 2), self.uv_tiles.as_ref().is_some_and(|t| t.len() >= nv));
+        let has_b = has_t && self.uv_blend.as_ref().is_some_and(|b| b.len() >= nv);
         // The spill, from the vertices before they are taken apart.
         let spill = {
             let mut ids: Vec<u32> = g_spill.iter().chain(&s_spill).chain(&gl_spill).chain(&e_spill).chain(&w_spill).copied().collect();
@@ -171,6 +177,10 @@ impl LevelMesh {
                     ids.iter().map(|&v| t.get(v as usize).copied().unwrap_or(0)).collect()
                 }),
                 tile_rects: self.tile_rects.clone(),
+                uv_blend: has_b.then(|| {
+                    let b = self.uv_blend.as_ref().unwrap();
+                    ids.iter().map(|&v| b.get(v as usize).copied().unwrap_or(0)).collect()
+                }),
                 indices: local(&g_spill),
                 structure: local(&s_spill),
                 glass: local(&gl_spill),
@@ -191,6 +201,7 @@ impl LevelMesh {
                 uvs,
                 uv_tiles: if has_t { self.uv_tiles.as_mut().map(|t| t.split_off(lo)) } else { None },
                 tile_rects: self.tile_rects.clone(),
+                uv_blend: if has_b { self.uv_blend.as_mut().map(|b| b.split_off(lo)) } else { None },
                 indices: std::mem::take(&mut ground[k]),
                 structure: std::mem::take(&mut structure[k]),
                 glass: std::mem::take(&mut glass[k]),
@@ -704,8 +715,10 @@ pub struct GpuMesh {
     pub colours: wgpu::Buffer,
     pub uvs: wgpu::Buffer,
     pub tiles: wgpu::Buffer,
-    /// Which of colours, UVs and tiles are the mesh's own (x, y, z: 1 or 0), the shader's `backed`
-    /// uniform: one it has not is a stand-in of a few bytes, read as white, -1 and 0.
+    /// Painted ground's layer weights (`LevelMesh::uv_blend`), or the stand-in.
+    pub blend: wgpu::Buffer,
+    /// Which of colours, UVs, tiles and layer weights are the mesh's own (x, y, z, w: 1 or 0), the
+    /// shader's `backed` uniform: one it has not is a stand-in of a few bytes, read as white, -1, 0 and 0.
     pub backed: wgpu::Buffer,
     /// The repeating images' rectangles in the atlas (`tileRects`), when any.
     pub tile_table: Option<wgpu::Buffer>,
@@ -795,7 +808,12 @@ impl GpuMesh {
             }
             _ => (stand_in("tiles"), None),
         };
-        let flags: [u32; 4] = [has_colours as u32, has_uvs as u32, tile_table.is_some() as u32, 0];
+        let has_blend = tile_table.is_some() && l.uv_blend.as_ref().is_some_and(|b| b.len() >= n);
+        let blend = match &l.uv_blend {
+            Some(b) if has_blend => vb("layer weights", bytemuck::cast_slice(&b[..n]), wgpu::BufferUsages::VERTEX),
+            _ => stand_in("layer weights"),
+        };
+        let flags: [u32; 4] = [has_colours as u32, has_uvs as u32, tile_table.is_some() as u32, has_blend as u32];
         let backed = crate::buffer_init(&device, &wgpu::util::BufferInitDescriptor { label: Some(&format!("{label} backed")), contents: bytemuck::cast_slice(&flags), usage: wgpu::BufferUsages::UNIFORM });
         let set = |what: &str, idx: &[u32]| (!idx.is_empty()).then(|| Indices { buf: vb(what, bytemuck::cast_slice(idx), wgpu::BufferUsages::INDEX), count: idx.len() as u32, cells: Vec::new() });
         // Big triangle sets in cells over the ground, drawn as far as the frame sees (`cells_of`),
@@ -825,6 +843,7 @@ impl GpuMesh {
             + colours.size()
             + uvs.size()
             + tiles.size()
+            + blend.size()
             + tile_table.as_ref().map_or(0, |b| b.size())
             + [&ground, &structure, &glass, &edges, &water].iter().filter_map(|s| s.as_ref()).map(|s| s.buf.size()).sum::<u64>();
         Some(Self {
@@ -832,6 +851,7 @@ impl GpuMesh {
             colours,
             uvs,
             tiles,
+            blend,
             backed,
             tile_table,
             texture: None,
@@ -1057,7 +1077,7 @@ impl GpuMesh {
     }
 
     pub fn buffers(&self) -> LevelBuffers<'_> {
-        LevelBuffers { vertices: &self.vertices, colours: &self.colours, uvs: &self.uvs, tiles: &self.tiles }
+        LevelBuffers { vertices: &self.vertices, colours: &self.colours, uvs: &self.uvs, tiles: &self.tiles, blend: &self.blend }
     }
 }
 
@@ -1150,6 +1170,7 @@ fn mesh_pipe_with(device: &wgpu::Device, m: &wgpu::ShaderModule, label: &str, de
     const COLOUR: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![2 => Float32x3];
     const UV: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![3 => Float32x2];
     const TILE: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![4 => Uint32];
+    const BLEND: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![5 => Unorm8x4];
     let vbuf = |stride: u64, attrs: &'static [wgpu::VertexAttribute]| Some(wgpu::VertexBufferLayout { array_stride: stride, step_mode: wgpu::VertexStepMode::Vertex, attributes: attrs });
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(label),
@@ -1157,7 +1178,7 @@ fn mesh_pipe_with(device: &wgpu::Device, m: &wgpu::ShaderModule, label: &str, de
         vertex: wgpu::VertexState {
             module: m,
             entry_point: Some("vsMesh"),
-            buffers: &[vbuf(24, &POS_NORMAL), vbuf(12, &COLOUR), vbuf(8, &UV), vbuf(4, &TILE)],
+            buffers: &[vbuf(24, &POS_NORMAL), vbuf(12, &COLOUR), vbuf(8, &UV), vbuf(4, &TILE), vbuf(4, &BLEND)],
             compilation_options: Default::default(),
         },
         fragment: Some(wgpu::FragmentState {
@@ -1291,6 +1312,7 @@ pub struct LevelBuffers<'a> {
     pub colours: &'a wgpu::Buffer,
     pub uvs: &'a wgpu::Buffer,
     pub tiles: &'a wgpu::Buffer,
+    pub blend: &'a wgpu::Buffer,
 }
 
 impl LevelBuffers<'_> {
@@ -1299,6 +1321,7 @@ impl LevelBuffers<'_> {
         pass.set_vertex_buffer(1, self.colours.slice(..));
         pass.set_vertex_buffer(2, self.uvs.slice(..));
         pass.set_vertex_buffer(3, self.tiles.slice(..));
+        pass.set_vertex_buffer(4, self.blend.slice(..));
     }
 }
 
@@ -1362,6 +1385,7 @@ mod tests {
             colours: Some(vertices.chunks(6).flat_map(|c| [c[0], 0.5, 0.5]).collect()),
             uv_tiles: Some((0..nv as u32).map(|v| v % 5).collect()),
             tile_rects: Some(vec![0.0; 4]),
+            uv_blend: Some((0..nv as u32).map(|v| v * 7).collect()),
             uvs: Some(vec![0.0; nv * 2]),
             vertices,
             water: vec![1, 2, 3],
@@ -1398,6 +1422,7 @@ mod tests {
             for v in 0..n {
                 assert_eq!(s.colours.as_ref().unwrap()[v * 3], s.vertices[v * 6]);
                 assert_eq!(s.uv_tiles.as_ref().unwrap()[v], s.vertices[v * 6] as u32 % 5);
+                assert_eq!(s.uv_blend.as_ref().unwrap()[v], s.vertices[v * 6] as u32 * 7, "the layer weights go with their vertices");
             }
             g.extend(prims(s, &s.indices, 3));
             e.extend(prims(s, &s.edges, 2));

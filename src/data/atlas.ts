@@ -97,6 +97,61 @@ export interface AtlasTiling {
   rects: Float32Array;
 }
 
+/**
+ * A tile-table entry whose width is at least this is a painted ground's blend set, not a tile: x is the table index
+ * (from 0) of its first layer, z this plus the number of layers. A tile's width is a fraction of the atlas, at most 1.
+ */
+export const BLEND_MARK = 16;
+
+/** Vec4s a blend set's layer takes in the tile table: its tile's rectangle, the UV map's a b c d, then e f and its slot. */
+export const BLEND_LAYER_VEC4 = 3;
+
+/**
+ * Painted ground's blend sets (`RawMesh.blendSets`) appended to the tile table: per set a head (`BLEND_MARK`) and per
+ * layer its tile's rectangle, the map from the vertex's UV to the layer's (a b c d, then e f) and the byte of the
+ * vertex's weights that is its share (`BLEND_LAYER_VEC4`). A vertex of a set carries the set's head's tile number
+ * instead of its image's; the shaders blend the layers by its weights (`sampleAtlasBlend`), and a reader without the
+ * weights - the alpha passes - draws its first layer. A layer whose image did not become a tile is left out; a set
+ * with none left gets tile 0 (its vertices keep their own image's tile).
+ */
+export function blendTable(
+  sets: ReadonlyArray<{ layers: ReadonlyArray<{ image: number; slot: number; uv: readonly number[] }> }>,
+  tileOfImage: (image: number) => number,
+  rects: Float32Array,
+): { rects: Float32Array; setTile: Uint16Array } {
+  const out: number[] = Array.from(rects);
+  const setTile = new Uint16Array(sets.length);
+  sets.forEach((set, s) => {
+    const layers = set.layers.filter((l) => tileOfImage(l.image) > 0 && l.slot >= 0 && l.slot < 4 && l.uv.length === 6);
+    const head = out.length / 4;
+    if (!layers.length || head + 1 + layers.length * BLEND_LAYER_VEC4 > 0xffff) return;
+    out.push(head + 1, 0, BLEND_MARK + layers.length, 0);
+    for (const l of layers) {
+      const t = tileOfImage(l.image) - 1;
+      out.push(rects[t * 4], rects[t * 4 + 1], rects[t * 4 + 2], rects[t * 4 + 3]);
+      out.push(l.uv[0], l.uv[1], l.uv[2], l.uv[3], l.uv[4], l.uv[5], l.slot, 0);
+    }
+    setTile[s] = head + 1;
+  });
+  return { rects: new Float32Array(out), setTile };
+}
+
+/**
+ * The images a blend set draws, each with two corner UVs, (0, 0) and (2, 2), to join the vertices the atlas is planned
+ * from: every layer then gets its cell and, repeating, its tile, also a layer that wins no triangle of its own.
+ */
+export function blendImageUvs(sets: ReadonlyArray<{ layers: ReadonlyArray<{ image: number }> }>): { uvs: Float32Array; imageOf: Int16Array } {
+  const images = [...new Set(sets.flatMap((s) => s.layers.map((l) => l.image)))];
+  const uvs = new Float32Array(images.length * 4);
+  const imageOf = new Int16Array(images.length * 2);
+  images.forEach((img, i) => {
+    uvs.set([0, 0, 2, 2], i * 4);
+    imageOf[i * 2] = img;
+    imageOf[i * 2 + 1] = img;
+  });
+  return { uvs, imageOf };
+}
+
 /** Decide which images tile, from their samplers and the UVs that address them. */
 export function planTiling(
   uvs: Float32Array,

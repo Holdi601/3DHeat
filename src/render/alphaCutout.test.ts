@@ -12,7 +12,7 @@ import { MESH_WGSL, PEEL_WGSL } from './webgpu/shaders';
  */
 describe('alpha cut-out in the level shaders', () => {
   it('discards a textured WebGL2 fragment below half alpha, after the read', () => {
-    const read = MESH_FS.indexOf('vec4 sampled = sampleAtlas(uAtlas, vUv, vTile);');
+    const read = MESH_FS.indexOf('vec4 sampled = sampleAtlasBlend(uAtlas, vUv, vTile, vBlend);');
     const test = MESH_FS.indexOf('if (sampled.a < 0.5) discard;');
     expect(read).toBeGreaterThan(0);
     expect(test).toBeGreaterThan(read);
@@ -21,7 +21,7 @@ describe('alpha cut-out in the level shaders', () => {
   });
 
   it('discards a textured WebGPU fragment below half alpha, after the read', () => {
-    const read = MESH_WGSL.indexOf('let sampled = sampleAtlas(in.uv, in.tile);');
+    const read = MESH_WGSL.indexOf('let sampled = sampleAtlasBlend(in.uv, in.tile, in.weights);');
     const test = MESH_WGSL.indexOf('if (sampled.a < 0.5) { discard; }');
     expect(read).toBeGreaterThan(0);
     expect(test).toBeGreaterThan(read);

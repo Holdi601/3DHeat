@@ -59,7 +59,7 @@ fn grid(n: usize) -> LevelMesh {
             indices.extend_from_slice(&[a, a + n + 1, a + 1, a, a + n, a + n + 1]);
         }
     }
-    LevelMesh { vertices, colours: Some(colours), indices, structure: vec![], glass: vec![], edges: vec![], water: vec![], uvs: Some(uvs), uv_tiles: None, tile_rects: None, bounds: [0.0; 6] }
+    LevelMesh { uv_blend: None, vertices, colours: Some(colours), indices, structure: vec![], glass: vec![], edges: vec![], water: vec![], uvs: Some(uvs), uv_tiles: None, tile_rects: None, bounds: [0.0; 6] }
 }
 
 /// Waits for the queue's work so far without `poll(Wait)` (as the app's frame does before it presents).

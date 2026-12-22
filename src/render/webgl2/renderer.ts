@@ -170,10 +170,10 @@ interface Prog {
 }
 
 /** A mesh's per-vertex arrays (`uploadVertices`). */
-type MeshVertexSource = Pick<MeshSource, 'vertices' | 'colours' | 'uvs' | 'uvTiles' | 'tileRects'>;
+type MeshVertexSource = Pick<MeshSource, 'vertices' | 'colours' | 'uvs' | 'uvTiles' | 'tileRects' | 'uvBlend'>;
 
 /** A mesh's per-vertex buffers, made before its index sets (`uploadVertices`). */
-type GlVertices = Pick<GlMesh, 'vbo' | 'colourVbo' | 'uvVbo' | 'tileVbo' | 'tileTex' | 'bytes'>;
+type GlVertices = Pick<GlMesh, 'vbo' | 'colourVbo' | 'uvVbo' | 'tileVbo' | 'blendVbo' | 'tileTex' | 'bytes'>;
 
 /** A slabbed level (levelSlabs.ts): its arrays, how it is cut, its water as cut, its edges until they are cut. */
 interface LevelSlabs {
@@ -214,6 +214,8 @@ interface MeshSource {
   waterIndices: Uint32Array;
   uvTiles?: Uint16Array | null;
   tileRects?: Float32Array | null;
+  /** Painted ground's layer weights (`ModelLevel.uvBlend`). */
+  uvBlend?: Uint32Array | null;
 }
 
 /**
@@ -230,6 +232,8 @@ interface GlMesh {
   /** Null without UVs: the attribute reads constant -1 (`bindAtlas`). */
   uvVbo: WebGLBuffer | null;
   tileVbo: WebGLBuffer | null;
+  /** Painted ground's layer weights; null without: the attribute reads constant 0 (`bindAtlas`). */
+  blendVbo: WebGLBuffer | null;
   tileTex: WebGLTexture | null;
   /** The level's atlas once decoded, or a tile's own image; null without one. */
   texture: WebGLTexture | null;
@@ -1020,6 +1024,7 @@ export class Webgl2Renderer implements Renderer {
       waterIndices: level.waterIndices ?? EMPTY_INDICES,
       uvTiles: level.uvs && level.tileRects ? level.uvTiles : null,
       tileRects: level.tileRects,
+      uvBlend: level.uvs && level.tileRects && level.uvTiles ? level.uvBlend : null,
     };
     // The level's own UVs or a placed kind's shapes (their images packed into the same atlas: `levelAtlas`).
     const atlas = levelAtlas(level);
@@ -1224,15 +1229,18 @@ export class Webgl2Renderer implements Renderer {
       }
       tileTex = this.makeTileTable(src.tileRects);
     }
-    const bytes = src.vertices.byteLength + (hasColours ? vertexCount * 12 : 0) + (hasUvs ? vertexCount * 8 : 0) + (tileVbo ? vertexCount * 4 : 0);
-    return { vbo, colourVbo, uvVbo, tileVbo, tileTex, bytes };
+    // Painted ground's layer weights, four normalised bytes a vertex, only with the tiles that name its blend sets.
+    const blendVbo = tileVbo && src.uvBlend && src.uvBlend.length >= vertexCount ? mustBuffer(gl) : null;
+    if (blendVbo) fill(gl.ARRAY_BUFFER, blendVbo, src.uvBlend!.subarray(0, vertexCount));
+    const bytes = src.vertices.byteLength + (hasColours ? vertexCount * 12 : 0) + (hasUvs ? vertexCount * 8 : 0) + (tileVbo ? vertexCount * 4 : 0) + (blendVbo ? vertexCount * 4 : 0);
+    return { vbo, colourVbo, uvVbo, tileVbo, blendVbo, tileTex, bytes };
   }
 
   /** A mesh's index buffers and vertex arrays on its vertex buffers (`uploadVertices`), then the mesh. */
   private uploadIndices(v: GlVertices, src: MeshSource, bounds: Bounds | null, tile: boolean, spread: boolean): GlMesh {
     const gl = this.gl;
     gl.bindVertexArray(null);
-    const { vbo, colourVbo, uvVbo, tileVbo, tileTex } = v;
+    const { vbo, colourVbo, uvVbo, tileVbo, blendVbo, tileTex } = v;
     const fill = (target: number, b: WebGLBuffer, data: ArrayBufferView) => this.fillBuffer(target, b, data, spread);
     const ibo = (data: Uint32Array): WebGLBuffer | null => {
       if (data.length === 0) return null;
@@ -1278,6 +1286,11 @@ export class Webgl2Renderer implements Renderer {
           gl.enableVertexAttribArray(4);
           gl.vertexAttribPointer(4, 1, gl.FLOAT, false, 4, 0);
         }
+        if (blendVbo) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, blendVbo);
+          gl.enableVertexAttribArray(5);
+          gl.vertexAttribPointer(5, 4, gl.UNSIGNED_BYTE, true, 4, 0);
+        }
       }
       if (indexBuffer) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
       gl.bindVertexArray(null);
@@ -1289,6 +1302,7 @@ export class Webgl2Renderer implements Renderer {
       colourVbo,
       uvVbo,
       tileVbo,
+      blendVbo,
       tileTex,
       texture: null,
       vao: makeVao(groundIbo, true),
@@ -1330,6 +1344,7 @@ export class Webgl2Renderer implements Renderer {
       mesh.colourVbo,
       mesh.uvVbo,
       mesh.tileVbo,
+      mesh.blendVbo,
       mesh.groundIbo,
       mesh.structIbo,
       mesh.wireIbo,
@@ -1860,6 +1875,7 @@ export class Webgl2Renderer implements Renderer {
     gl.bindTexture(gl.TEXTURE_2D, mesh.tileTex ?? this.blankTileTex());
     u.i1('uTiles', TILE_UNIT);
     if (!mesh.tileVbo) gl.vertexAttrib1f(4, 0);
+    if (!mesh.blendVbo) gl.vertexAttrib4f(5, 0, 0, 0, 0);
     if (!mesh.colourVbo) gl.vertexAttrib3f(2, 1, 1, 1);
     if (!mesh.uvVbo) gl.vertexAttrib2f(3, -1, -1);
     gl.activeTexture(gl.TEXTURE0 + unit);

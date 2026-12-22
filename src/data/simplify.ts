@@ -168,12 +168,14 @@ export function compactGeometry(
   colours?: Float32Array | null,
   uvs?: Float32Array | null,
   uvTiles?: Uint16Array | null,
+  blend?: Uint32Array | null,
 ): {
   vertices: Float32Array;
   indices: Uint32Array;
   colours: Float32Array | null;
   uvs: Float32Array | null;
   uvTiles: Uint16Array | null;
+  blend: Uint32Array | null;
 } {
   const vertexCount = vertices.length / 6;
   const map = new Int32Array(vertexCount).fill(-1);
@@ -226,7 +228,16 @@ export function compactGeometry(
       if (dst !== -1) movedTiles[dst] = uvTiles[v];
     }
   }
-  return { vertices: out, indices: idx, colours: movedColours, uvs: movedUvs, uvTiles: movedTiles };
+  // And painted ground's layer weights (`RawMesh.blendWeights`).
+  let movedBlend: Uint32Array | null = null;
+  if (blend && blend.length >= vertexCount) {
+    movedBlend = new Uint32Array(kept);
+    for (let v = 0; v < vertexCount; v++) {
+      const dst = map[v];
+      if (dst !== -1) movedBlend[dst] = blend[v];
+    }
+  }
+  return { vertices: out, indices: idx, colours: movedColours, uvs: movedUvs, uvTiles: movedTiles, blend: movedBlend };
 }
 
 /**

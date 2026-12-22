@@ -69,6 +69,8 @@ export interface SlabSource {
   waterIndices: Uint32Array;
   uvTiles?: Uint16Array | null;
   tileRects?: Float32Array | null;
+  /** Painted ground's layer weights (`ModelLevel.uvBlend`). */
+  uvBlend?: Uint32Array | null;
 }
 
 /** How a level is cut: `count` slabs of `slabVerts` vertices (the last one shorter). */
@@ -251,7 +253,7 @@ export function slabVertices(
   src: SlabSource,
   plan: SlabPlan,
   k: number,
-): Pick<SlabSource, "vertices" | "colours" | "uvs" | "uvTiles" | "tileRects"> {
+): Pick<SlabSource, "vertices" | "colours" | "uvs" | "uvTiles" | "tileRects" | "uvBlend"> {
   const a = k * plan.slabVerts;
   const b = Math.min(plan.vertexCount, a + plan.slabVerts);
   const n = plan.vertexCount;
@@ -270,6 +272,10 @@ export function slabVertices(
         ? src.uvTiles.subarray(a, b)
         : null,
     tileRects: src.tileRects,
+    uvBlend:
+      src.uvBlend && src.uvBlend.length >= n
+        ? src.uvBlend.subarray(a, b)
+        : null,
   };
 }
 
@@ -324,6 +330,8 @@ export function* spillMesh(
   const colours = hasColours ? new Float32Array(m * 3) : null;
   const uvs = hasUvs ? new Float32Array(m * 2) : null;
   const uvTiles = hasTiles ? new Uint16Array(m) : null;
+  const uvBlend = hasTiles && src.uvBlend && src.uvBlend.length >= n ? new Uint32Array(m) : null;
+  const sb = src.uvBlend!;
   const sv = src.vertices;
   const sc = src.colours!;
   const su = src.uvs!;
@@ -339,6 +347,7 @@ export function* spillMesh(
       uvs[l * 2 + 1] = su[v * 2 + 1];
     }
     if (uvTiles) uvTiles[l] = st[v];
+    if (uvBlend) uvBlend[l] = sb[v];
   }
   return {
     vertices,
@@ -346,6 +355,7 @@ export function* spillMesh(
     uvs,
     uvTiles,
     tileRects: src.tileRects,
+    uvBlend,
     indices: renumbered[0],
     structureIndices: renumbered[1],
     structureEdges: renumbered[2],

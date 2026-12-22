@@ -10,9 +10,7 @@ fn tileRect(tile : u32) -> vec4<f32> {
   return tiles[tile - 1u];
 }
 
-fn sampleAtlas(uv : vec2<f32>, tile : vec4<f32>) -> vec4<f32> {
-  let dx = dpdx(uv);
-  let dy = dpdy(uv);
+fn sampleAtlasGrad(uv : vec2<f32>, tile : vec4<f32>, dx : vec2<f32>, dy : vec2<f32>) -> vec4<f32> {
   if (tile.z == 0.0) {
     return textureSampleGrad(atlas, atlasSampler, clamp(uv, vec2<f32>(0.0), vec2<f32>(1.0)), dx, dy);
   }
@@ -21,12 +19,62 @@ fn sampleAtlas(uv : vec2<f32>, tile : vec4<f32>) -> vec4<f32> {
   return textureSampleGrad(atlas, atlasSampler, tile.xy + local * size, dx * size, dy * size);
 }
 
+const BLEND_MARK : f32 = 16.0;
+
+// Layer j of the blend set whose head is head: its tile's rectangle, and the vertex's UV (and its derivatives)
+// mapped to its own.
+fn blendLayerAt(head : vec4<f32>, j : u32) -> u32 { return u32(head.x) + j * 3u; }
+fn blendUv(at : u32, uv : vec2<f32>) -> vec2<f32> {
+  let m = tiles[at + 1u];
+  let o = tiles[at + 2u];
+  return vec2<f32>(m.x * uv.x + m.y * uv.y + o.x, m.z * uv.x + m.w * uv.y + o.y);
+}
+fn blendDuv(at : u32, d : vec2<f32>) -> vec2<f32> {
+  let m = tiles[at + 1u];
+  return vec2<f32>(m.x * d.x + m.y * d.y, m.z * d.x + m.w * d.y);
+}
+fn blendLayers(head : vec4<f32>) -> u32 { return u32(clamp(head.z - BLEND_MARK, 0.0, 4.0)); }
+fn blendShare(at : u32, weights : vec4<f32>) -> f32 { return weights[min(u32(tiles[at + 2u].z), 3u)]; }
+
+fn sampleAtlas(uv : vec2<f32>, tile : vec4<f32>) -> vec4<f32> {
+  let dx = dpdx(uv);
+  let dy = dpdy(uv);
+  if (tile.z >= BLEND_MARK) {
+    let at = blendLayerAt(tile, 0u);
+    return sampleAtlasGrad(blendUv(at, uv), tiles[at], blendDuv(at, dx), blendDuv(at, dy));
+  }
+  return sampleAtlasGrad(uv, tile, dx, dy);
+}
+
+// A blend set's layers mixed by the vertex's weights; any other tile as sampleAtlas. Uniform control flow, as it.
+fn sampleAtlasBlend(uv : vec2<f32>, tile : vec4<f32>, weights : vec4<f32>) -> vec4<f32> {
+  let dx = dpdx(uv);
+  let dy = dpdy(uv);
+  if (tile.z < BLEND_MARK) { return sampleAtlasGrad(uv, tile, dx, dy); }
+  var sum = vec4<f32>(0.0);
+  var total = 0.0;
+  for (var j = 0u; j < blendLayers(tile); j = j + 1u) {
+    let at = blendLayerAt(tile, j);
+    let w = blendShare(at, weights);
+    if (w > 0.002) {
+      sum = sum + w * sampleAtlasGrad(blendUv(at, uv), tiles[at], blendDuv(at, dx), blendDuv(at, dy));
+      total = total + w;
+    }
+  }
+  if (total <= 0.0) {
+    let at = blendLayerAt(tile, 0u);
+    return sampleAtlasGrad(blendUv(at, uv), tiles[at], blendDuv(at, dx), blendDuv(at, dy));
+  }
+  return sum / total;
+}
+
 
 @group(1) @binding(3) var<uniform> backed : vec4<u32>;
 
 fn meshColour(colour : vec3<f32>) -> vec3<f32> { return select(vec3<f32>(1.0), colour, backed.x != 0u); }
 fn meshUv(uv : vec2<f32>) -> vec2<f32> { return select(vec2<f32>(-1.0), uv, backed.y != 0u); }
 fn meshTile(tile : u32) -> vec4<f32> { return tileRect(select(0u, tile, backed.z != 0u)); }
+fn meshWeights(w : vec4<f32>) -> vec4<f32> { return select(vec4<f32>(0.0), w, backed.w != 0u); }
 
 struct PeelUniforms {
   viewProj : mat4x4<f32>,

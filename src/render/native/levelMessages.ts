@@ -8,7 +8,7 @@
  *
  * - `LEVEL_NONE`: no level (and no map);
  * - `LEVEL_MESH`: a mesh id (0 the level, else a world tile), a 10-word head (vertex floats,
- *   ground indices, has colours, structure indices, edge indices, water indices, has UVs, tile
+ *   ground indices, has colours, structure indices, edge indices, water indices, has UVs (3: and painted ground's layer weights after the tile table, `ModelLevel.uvBlend`), tile
  *   numbers (0 none, 1 u32, 2 u16 padded to a whole word), tile-table floats, the structure
  *   indices' glass at their end (`ModelLevel.structureGlass`) with the top bit set when it is the
  *   same level again with other index sets, its texture kept), the bounds (6 floats), then
@@ -45,6 +45,8 @@ export interface MeshSource {
   uvs?: Float32Array | null;
   uvTiles?: ArrayLike<number> | null;
   tileRects?: Float32Array | null;
+  /** Painted ground's layer weights (`ModelLevel.uvBlend`), sent only with the tiles. */
+  uvBlend?: Uint32Array | null;
   indices: Uint32Array;
   structureIndices?: Uint32Array | null;
   /** The structure indices' glass at their end (`ModelLevel.structureGlass`). */
@@ -68,11 +70,12 @@ export function meshMessage(id: number, m: MeshSource, keepTexture = false): Uin
   const uvs = m.uvs && m.uvs.length >= n * 2 ? m.uvs.subarray(0, n * 2) : null;
   const tiles = uvs && m.uvTiles && m.uvTiles.length >= n && m.tileRects ? m.uvTiles : null;
   const rects = tiles ? m.tileRects! : null;
+  const blend = tiles && m.uvBlend && m.uvBlend.length >= n ? m.uvBlend.subarray(0, n) : null;
   const sets = [m.indices, m.structureIndices ?? NONE, m.structureEdges ?? NONE, m.waterIndices ?? NONE];
   const head = new ArrayBuffer(18 * 4);
   const u = new Uint32Array(head);
   const f = new Float32Array(head);
-  u.set([LEVEL_MESH, id >>> 0, nv, sets[0].length, colours ? 1 : 0, sets[1].length, sets[2].length, sets[3].length, uvs ? 1 : 0, tiles ? 1 : 0, rects?.length ?? 0, (Math.min(sets[1].length, m.structureGlass ?? 0) | (keepTexture ? 0x8000_0000 : 0)) >>> 0]);
+  u.set([LEVEL_MESH, id >>> 0, nv, sets[0].length, colours ? 1 : 0, sets[1].length, sets[2].length, sets[3].length, uvs ? (blend ? 3 : 1) : 0, tiles ? 1 : 0, rects?.length ?? 0, (Math.min(sets[1].length, m.structureGlass ?? 0) | (keepTexture ? 0x8000_0000 : 0)) >>> 0]);
   const b = m.bounds;
   if (b) f.set([b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ], 12);
   else f.set([-Infinity, -Infinity, -Infinity, Infinity, Infinity, Infinity], 12);
@@ -91,6 +94,7 @@ export function meshMessage(id: number, m: MeshSource, keepTexture = false): Uin
     }
   }
   if (rects) out.push(bytesOf(rects));
+  if (blend) out.push(bytesOf(blend));
   for (const s of sets) if (s.length) out.push(bytesOf(s));
   return out;
 }
