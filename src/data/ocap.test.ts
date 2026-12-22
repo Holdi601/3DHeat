@@ -309,8 +309,8 @@ describe('OCAP', () => {
       angleUnit: 'radians', personId: null, teamId: null, sessionId: null, time: null, timeUnit: 'seconds',
       extra: [], extraNumeric: {}, delimiter: ',', axes: { ...DEFAULT_AXIS_MAPPING },
     };
-    for (const reforger of [false, true]) {
-      const mapping = applyHints(base, ocapHints({ reforger }) as MappingHints, t.columns, t.numeric);
+    for (const game of ['Arma 3', 'Arma Reforger']) {
+      const mapping = applyHints(base, ocapHints({ game }) as MappingHints, t.columns, t.numeric);
       expect(mapping.entitySize).toBe(OCAP_ENTITY_M);
       // An Altis-wide recording: 30 km across.
       const d = { count: 1000, entitySize: mapping.entitySize, bounds: { minX: 0, maxX: 30000, minY: 0, maxY: 300, minZ: -30000, maxZ: 0 } } as unknown as Dataset;
