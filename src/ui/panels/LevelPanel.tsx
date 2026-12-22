@@ -58,7 +58,7 @@ import { NumberBox } from '../NumberBox';
 import { useLevelHandoff } from '../../session/dataRefs';
 import { loadLayoutFiles } from '../../state/levelLayoutsStore';
 import { catalogLevel, CatalogSection, loadCatalogItem, useArmaLevelAuto } from './CatalogSection';
-import { droppedNote } from './autoLevel';
+import { droppedNote, useAutoLevel } from './autoLevel';
 import { sameLevel, settleLevelRequest, takeLevelRequest, useLevelRequest } from '../../session/levelRequest';
 import { unloadLevel } from '../../session/unload';
 
@@ -129,7 +129,7 @@ function modelPayload(level: ModelLevel) {
     labels: level.labels,
     // A streamed theatre is kept as what it streams, not as tiles.
     ...(level.stream ? { stream: level.stream, bounds: level.bounds } : {}),
-    ...(isDotaLevel(level.partNames) ? { game: DOTA_GAME } : {}),
+    ...(isDotaLevel(level.partNames, level.name, useAutoLevel.getState().wanted) ? { game: DOTA_GAME } : {}),
     // A Siege map from the R6 tool: kept under its map and version, so R6 replays find it (r6Level.ts).
     ...(r6LevelOf(level.partNames) ? { game: r6GameKey(r6LevelOf(level.partNames)!) } : {}),
     // A Battlefield map from the Battlefield maps tool: kept under its game and map (frostbiteLevel.ts).
@@ -490,7 +490,7 @@ export function LevelPanel() {
       setLevel(loaded);
       // The Dota 2 map from the 3DHeat Dota tool goes to the library at once,
       // replacing an older one, so the Dota 2 map button finds it from now on.
-      let dota = isDotaLevel(m.partNames);
+      let dota = isDotaLevel(m.partNames, file.name, useAutoLevel.getState().wanted);
       if (dota) {
         try {
           const older = (await listLevels()).filter((e) => e.game === DOTA_GAME);

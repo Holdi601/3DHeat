@@ -53,4 +53,29 @@ describe('the Dota 2 map', () => {
     expect(isDotaLevel(['ground:concrete', 'structure:metal'])).toBe(false);
     expect(isDotaLevel(undefined)).toBe(false);
   });
+
+  it('knows the textured map by its buildings on both sides, without terrain or tree parts', () => {
+    // As the drawn scene of today's textured file names its parts: each building after its model, trees instanced.
+    const today = [
+      'ground:cliff_wall001', 'ground:radiant_tower_base002', 'structure:radiant_tower002', 'structure:dire_tower002',
+      'structure:radiant_melee_barracks001', 'structure:dire_barracks_ranged001', 'structure:radiant_ancient001',
+      'structure:dire_ancient_base001', 'structure:fountain', 'water:river',
+    ];
+    expect(today.includes('ground:terrain') || today.includes('structure:tree')).toBe(false);
+    expect(isDotaLevel(today)).toBe(true);
+    // One side's ancient missing, or a lone tower: not enough.
+    expect(isDotaLevel(today.filter((p) => !p.includes('dire_ancient')))).toBe(false);
+    expect(isDotaLevel(['ground:radiant_tower', 'structure:tower_bridge'])).toBe(false);
+  });
+
+  it("knows the map by the level's own name, or by the data's map hint when the level is that map", () => {
+    expect(isDotaLevel([], 'dota.glb')).toBe(true);
+    expect(isDotaLevel([], 'C:\\levels\\dota\\Dota_7.40.glb')).toBe(true);
+    expect(isDotaLevel([], 'dotapark.glb')).toBe(false);
+    expect(isDotaLevel([], 'de_ancient.glb')).toBe(false);
+    // The replay says dota: a level named for it is the Dota map, another level stays what it is.
+    expect(isDotaLevel([], 'Dota 2 map.glb', { map: 'dota' })).toBe(true);
+    expect(isDotaLevel([], 'de_dust2.glb', { map: 'dota' })).toBe(false);
+    expect(isDotaLevel([], 'something.glb', { map: 'Mirage' })).toBe(false);
+  });
 });

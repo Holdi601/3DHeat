@@ -168,6 +168,97 @@ function bulkOf(pos: Float32Array, n: number): Array<[number, number]> | null {
 }
 
 /**
+ * The triangles that repeat one before them: the same three corners (the same positions, whichever vertices carry
+ * them) wound the same way, in any part. Faces back to back (a double-sided face, wound both ways) are not repeats.
+ * `drop` marks them (null for none); `probes` is the hash slots looked at, a few a triangle.
+ *
+ * The hash is MurmurHash3 over the nine coordinates' bits. The FNV steps it replaces carried a word's bits only
+ * upwards, so faces on round numbers (ground on a 2 m grid, heights in 1/32 m: most of a game's terrain) collided in
+ * whole runs of the table, and the search grew with the square of the triangles: the whole of a 15M-triangle island
+ * took 286 s to read in the page (350 s under Node), a 1 km piece of it 2.6 s. The full hash is kept beside each
+ * slot, so a run's other faces are passed without comparing their corners.
+ */
+export function findRepeats(indices: Uint32Array, pos: Float32Array): { drop: Uint8Array | null; repeats: number; probes: number } {
+  const nt = Math.floor(indices.length / 3);
+  if (nt < 2) return { drop: null, repeats: 0, probes: 0 };
+  let size = 1;
+  while (size < nt * 2) size *= 2;
+  const table = new Int32Array(size); // triangle + 1, 0 empty
+  const hashes = new Uint32Array(size);
+  const bits = new Uint32Array(pos.buffer, pos.byteOffset, pos.length);
+  const corner = new Uint32Array(3);
+  // The corners from the lowest (x, then y, then z), keeping the winding: the same face the same way round gives
+  // the same three, whichever corner it was written from.
+  const less = (u: number, v: number): boolean =>
+    pos[u * 3] !== pos[v * 3] ? pos[u * 3] < pos[v * 3] : pos[u * 3 + 1] !== pos[v * 3 + 1] ? pos[u * 3 + 1] < pos[v * 3 + 1] : pos[u * 3 + 2] < pos[v * 3 + 2];
+  const canon = (t: number, out: Uint32Array): void => {
+    const a = indices[t * 3], b = indices[t * 3 + 1], c = indices[t * 3 + 2];
+    if (less(a, b) ? !less(c, a) : !less(c, b)) {
+      if (less(a, b)) {
+        out[0] = a;
+        out[1] = b;
+        out[2] = c;
+      } else {
+        out[0] = b;
+        out[1] = c;
+        out[2] = a;
+      }
+    } else {
+      out[0] = c;
+      out[1] = a;
+      out[2] = b;
+    }
+  };
+  const other = new Uint32Array(3);
+  const same = (u: Uint32Array, v: Uint32Array): boolean => {
+    for (let k = 0; k < 3; k++) for (let c = 0; c < 3; c++) if (pos[u[k] * 3 + c] !== pos[v[k] * 3 + c]) return false;
+    return true;
+  };
+  let drop: Uint8Array | null = null;
+  let repeats = 0;
+  let probes = 0;
+  for (let t = 0; t < nt; t++) {
+    canon(t, corner);
+    let h = 0x9747b28c;
+    for (let k = 0; k < 3; k++)
+      for (let c = 0; c < 3; c++) {
+        let w = Math.imul(bits[corner[k] * 3 + c], 0xcc9e2d51);
+        w = Math.imul((w << 15) | (w >>> 17), 0x1b873593);
+        h ^= w;
+        h = (h << 13) | (h >>> 19);
+        h = (Math.imul(h, 5) + 0xe6546b64) | 0;
+      }
+    h ^= 36;
+    h ^= h >>> 16;
+    h = Math.imul(h, 0x85ebca6b);
+    h ^= h >>> 13;
+    h = Math.imul(h, 0xc2b2ae35);
+    h = (h ^ (h >>> 16)) >>> 0;
+    let slot = h & (size - 1);
+    for (;;) {
+      probes++;
+      const o = table[slot];
+      if (o === 0) {
+        table[slot] = t + 1;
+        hashes[slot] = h;
+        break;
+      }
+      if (hashes[slot] === h) {
+        canon(o - 1, other);
+        if (same(corner, other)) {
+          if (!drop) drop = new Uint8Array(nt);
+          drop[t] = 1;
+          repeats++;
+          break;
+        }
+      }
+      slot = (slot + 1) & (size - 1);
+    }
+  }
+  return { drop, repeats, probes };
+}
+
+/**
  * Accumulates triangles from any source into one interleaved buffer.
  *
  * Positions are transformed on the way in, because glTF geometry is only correct
@@ -445,60 +536,14 @@ class MeshBuilder {
   repeats = 0;
 
   /**
-   * The index buffer without repeated triangles: the same three corners (the same positions, whichever vertices
-   * carry them) wound the same way as a triangle before them, in any part. A level placing two models on one spot
-   * (a door's whole and broken model, two levels of detail of one floor) or one model twice draws each such face
-   * twice at exactly one depth; which of the two wins changes from frame to frame and from pixel to pixel - the
-   * ground flickers and looks shattered, and the see-through pass doubles it. The first is kept. Faces back to
-   * back (a double-sided face, wound both ways) are not repeats.
+   * The index buffer without repeated triangles (`findRepeats`): the first of each is kept. A level placing two
+   * models on one spot (a door's whole and broken model, two levels of detail of one floor) or one model twice draws
+   * each such face twice at exactly one depth; which of the two wins changes from frame to frame and from pixel to
+   * pixel - the ground flickers and looks shattered, and the see-through pass doubles it.
    */
   private dropRepeats(indices: Uint32Array, pos: Float32Array): Uint32Array {
-    const nt = Math.floor(indices.length / 3);
-    if (nt < 2) return indices;
-    let size = 1;
-    while (size < nt * 2) size *= 2;
-    const table = new Int32Array(size); // triangle + 1, 0 empty
-    const bits = new Uint32Array(pos.buffer, pos.byteOffset, pos.length);
-    const corner = new Uint32Array(3);
-    // The corners from the lowest (x, then y, then z), keeping the winding: the same face the same way round gives
-    // the same three, whichever corner it was written from.
-    const canon = (t: number, out: Uint32Array): void => {
-      const a = indices[t * 3], b = indices[t * 3 + 1], c = indices[t * 3 + 2];
-      const less = (u: number, v: number): boolean =>
-        pos[u * 3] !== pos[v * 3] ? pos[u * 3] < pos[v * 3] : pos[u * 3 + 1] !== pos[v * 3 + 1] ? pos[u * 3 + 1] < pos[v * 3 + 1] : pos[u * 3 + 2] < pos[v * 3 + 2];
-      if (less(a, b) ? !less(c, a) : !less(c, b)) {
-        if (less(a, b)) out.set([a, b, c]);
-        else out.set([b, c, a]);
-      } else out.set([c, a, b]);
-    };
-    const other = new Uint32Array(3);
-    const same = (u: Uint32Array, v: Uint32Array): boolean => {
-      for (let k = 0; k < 3; k++) for (let c = 0; c < 3; c++) if (pos[u[k] * 3 + c] !== pos[v[k] * 3 + c]) return false;
-      return true;
-    };
-    let drop: Uint8Array | null = null;
-    for (let t = 0; t < nt; t++) {
-      canon(t, corner);
-      let h = 2166136261;
-      for (let k = 0; k < 3; k++) for (let c = 0; c < 3; c++) h = Math.imul(h ^ bits[corner[k] * 3 + c], 16777619);
-      h ^= h >>> 15;
-      let slot = h & (size - 1);
-      for (;;) {
-        const o = table[slot];
-        if (o === 0) {
-          table[slot] = t + 1;
-          break;
-        }
-        canon(o - 1, other);
-        if (same(corner, other)) {
-          if (!drop) drop = new Uint8Array(nt);
-          drop[t] = 1;
-          this.repeats++;
-          break;
-        }
-        slot = (slot + 1) & (size - 1);
-      }
-    }
+    const { drop, repeats } = findRepeats(indices, pos);
+    this.repeats += repeats;
     if (!drop) return indices;
     const kept = new Uint32Array(indices.length);
     let k = 0;

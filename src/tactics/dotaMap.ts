@@ -24,6 +24,7 @@
  */
 
 import type { ImageLevel, MapAnchor } from '../render/level';
+import { levelMismatch, stem } from '../ui/panels/levelMismatch';
 
 const ASSETS = 'https://www.opendota.com/assets/images/dota2/map/';
 /** OpenDota's list of its map drawings, newest patch first. */
@@ -90,16 +91,40 @@ export async function dotaLevel(fetcher: typeof fetch = fetch): Promise<ImageLev
 }
 
 /**
- * Whether a level's parts are a 3DHeat Dota (`heat3d-dota-maps`) export: its building parts
- * (`structure:tower`, `structure:barracks`, `structure:ancient`) say so, in every version of the tool. Ancients are
- * Dota's alone, so no other game's level matches. The rest varies by version and is not asked for: the first files
- * had `ground:terrain` and `structure:tree` in the drawn scene; since 0.8.0 the terrain lies in the collision scene
- * only, and since 0.12.0 the trees are instanced kinds (`plants:<model>`), which are no parts.
+ * Whether a level is the Dota map from the 3DHeat Dota tool (`heat3d-dota-maps`). Any one of these says so:
+ * - its parts: the first files named the buildings `structure:tower`, `structure:barracks` and `structure:ancient`; the
+ *   textured ones (0.8.0 on) name each building after its model on both sides (`structure:radiant_tower002`,
+ *   `structure:dire_barracks_melee001`, `structure:radiant_ancient001`, ...), the plain names only in the collision
+ *   scene, which is not drawn. Neither has to have `ground:terrain` or `structure:tree` (instanced since 0.12.0);
+ * - its own name (`dota.glb`, the tool's file);
+ * - the data's map (`wanted`, the replay tables' hint `map: "dota"`) when the level's name is that map's.
+ * Ancients on both sides are Dota's alone, so no other game's level matches by its parts.
  */
-export function isDotaLevel(partNames: readonly string[] | undefined): boolean {
+export function isDotaLevel(
+  partNames: readonly string[] | undefined,
+  name?: string | null,
+  wanted?: { map: string | null } | null,
+): boolean {
   const names = new Set(partNames ?? []);
-  return ['structure:tower', 'structure:barracks', 'structure:ancient'].every((n) => names.has(n));
+  if (['structure:tower', 'structure:barracks', 'structure:ancient'].every((n) => names.has(n))) return true;
+  if (dotaBuildingsOnBothSides(names)) return true;
+  if (name && /^dota(?![a-z])/i.test(stem(name))) return true;
+  return !!name && !!wanted?.map && fold(wanted.map) === 'dota' && !levelMismatch(wanted.map, name, null);
 }
+
+const DOTA_BUILDING = /^(?:structure|ground):(radiant|good|dire|bad)_\w*?(tower|barracks|ancient)/;
+
+/** A tower, barracks and ancient model on each side (radiant/good and dire/bad), as the textured files name them. */
+function dotaBuildingsOnBothSides(names: ReadonlySet<string>): boolean {
+  const seen = new Set<string>();
+  for (const n of names) {
+    const m = DOTA_BUILDING.exec(n);
+    if (m) seen.add(`${m[1] === 'radiant' || m[1] === 'good' ? 'r' : 'd'}${m[2]}`);
+  }
+  return ['tower', 'barracks', 'ancient'].every((b) => seen.has(`r${b}`) && seen.has(`d${b}`));
+}
+
+const fold = (s: string) => s.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
 /** What the level library notes on a saved Dota 3D level, so the Dota button finds it again. */
 export const DOTA_GAME = 'dota2';
