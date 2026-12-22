@@ -161,7 +161,7 @@ The desktop app is bound by the machine only: its memory, its graphics card and 
 | What | Limit | Why |
 |---|---|---|
 | Work after a load (deaths, events, person index, sums) | A slice of 2^15 to 2^16 rows a step, within what the frame leaves of 13 ms | A step of a whole person or a whole sort held a frame 39 to 67 ms (165 CS2 matches, until 2026-12-12); steps over 8 ms are kept with where their job started (`window.__heat3dSlices`) and printed by `native/tools/probe-native-load.mjs` |
-| Figures' vertices a frame | 45 million before the full builds are drawn from further up | Frame time of the CPU placing |
+| Figures' vertices a frame | 45 million before the full builds are drawn from further up (kept in the app too: it guards the frame time, not memory, and past it the detail falls with distance, nothing goes missing) | Frame time of the CPU placing |
 | Motion model | Worked out ahead up to 8 million rows; above it figures move straight between samples | Its time after a load |
 | Heat-tile window | Rows loaded where the tiles run out of detail: in a browser at most 8 million; in the app as many as this machine loaded in 4 seconds by the last windows (never fewer than 8 million), and what the memory takes | A load of seconds, not minutes, while zooming |
 | Analyses | Some work on at most 400,000 kills or samples (manoeuvres 6 million, then a wider gap between samples) | An answer in about a second |
