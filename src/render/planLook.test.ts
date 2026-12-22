@@ -6,6 +6,7 @@ import { PLAN_FROM, PLAN_GLSL, planLanes, planWgsl } from './planLook';
 import { MESH_WGSL } from './webgpu/shaders';
 import { MESH_FS } from './webgl2/shaders';
 import { RIMS_ABOVE_M, RIMS_NEAR_M, RimsNear } from './rimsNear';
+import { shaderFunctions } from './shaderRun';
 
 /** A building of 40 by 20, and a few people who began far outside it. */
 const match = (scale = 1) => {
@@ -62,6 +63,19 @@ describe('the open level as a plan', () => {
     expect(insideCut(cutDrawFor(band as never, null)!.level, 0, 30, 0)).toBe(false);
     expect(insideCut(cutDrawFor({ ...band, enabled: false, side: { x: 1, z: 0, from: 0, deep: null } } as never, null)!.level, -9, 1, 0)).toBe(false);
     expect(insideCut(cutDrawFor({ ...band, enabled: false, box: { minX: 0, maxX: 5, minZ: 0, maxZ: 5 } } as never, null)!.level, 20, 1, 2)).toBe(false);
+  });
+
+  it('is black on the inside of a wall in the building only: round it a sheet seen from behind is shaded as its front (was: black leaf cards and roofs beside the plan)', () => {
+    // A cut at 10 m, one unit a metre, the building from (0, 0) to (40, 20).
+    const hi = [0, 10, 0, -(PLAN_FROM + 1)], slab = [0, 0, 40, 20];
+    for (const [lang, src, g] of [['wgsl', planWgsl('u.cutHi', 'u.cutSlab'), { 'u.cutHi': hi, 'u.cutSlab': slab }], ['glsl', PLAN_GLSL, { uCutHi: hi, uCutSlab: slab }]] as const) {
+      const shade = (p: number[], back: boolean) => shaderFunctions(src, lang, g)('planShade', p, [1, 0, 0], back)[0];
+      // In the building, a wall's inside where it is cut: black.
+      expect(shade([10, 9, 10], true)).toBeLessThan(0.06);
+      // Beside it, the same face from behind is the face from in front.
+      expect(shade([60, 9, 10], true)).toBeCloseTo(shade([60, 9, 10], false), 5);
+      expect(shade([60, 9, 10], true)).toBeGreaterThan(0.1);
+    }
   });
 
   it('outlines the holes from further off than in a room', () => {
