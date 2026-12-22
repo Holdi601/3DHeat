@@ -43,5 +43,7 @@
   "objectives.placeAll": "Alla",
   "objectives.placeAllTitle": "En figur på varje spawnpunkt i gruppen",
   "objectives.placeHint": "Layoutens spawnpunkter: placera vald figur där",
-  "objectives.placeMore": "+{count} till"
+  "objectives.placeMore": "+{count} till",
+  "objectives.layoutNone": "None",
+  "objectives.layoutSeveral": "Battles of several modes are loaded. Pick a mode to see its zones, play areas and spawns."
 }

@@ -10,7 +10,7 @@
  *
  * Which layout: the one the user picked for this level, else the one the
  * data's mode names (`noteLayoutModes`: a `mode` column's first value, the
- * match documents' modes), else the first.
+ * match documents' modes), none for data of several modes, else the first.
  */
 
 import { create } from 'zustand';
@@ -18,6 +18,10 @@ import { parquetMetadataAsync, parquetReadObjects } from 'hyparquet';
 import { asyncBufferFromFile } from '../data/parquet';
 import { isLayoutsFile, layoutsKey, norm, parseLevelLayouts, pickLayout, type LevelLayout, type LevelLayouts } from '../match/levelLayouts';
 import { COMPRESSORS } from '../data/parquetCodecs';
+import { modeFromName } from '../match/objectives';
+
+/** The user's pick of no layout at all (`choose`). */
+export const NO_LAYOUT = '-';
 
 /** Where the local server answers a level's layouts file. */
 export const LAYOUTS_ROUTE = '/__heat3d/layouts';
@@ -109,20 +113,25 @@ export function wantLayouts(game: string, level: string): void {
     });
 }
 
-/** The layout shown on a level: the user's pick, else the data's mode, else the first. */
+/** The layout shown on a level: the user's pick (`NO_LAYOUT`: none), else the data's mode, none for data of several modes, else the first. */
 export function shownLayout(game: string, level: string): LevelLayout | null {
   const found = layoutsDoc(game, level);
   if (!found) return null;
   const st = useLevelLayouts.getState();
   const id = st.chosen[found.key];
+  if (id === NO_LAYOUT) return null;
   return (id && found.doc.layouts.find((l) => l.id === id)) || pickLayout(found.doc, st.modes);
 }
 
 const MODE_COLUMN = /^(game_?)?mode(_?name)?$|^gamemode$/i;
 
-/** Notes the modes picked Parquet tables are played in, from the first row's mode column. */
+/** Notes the modes picked files are played in: as their names say (War Thunder's `_AB_Dom_2026-…`), else a Parquet table's from its first row's mode column. */
 export async function noteLayoutModes(files: File[]): Promise<void> {
-  const found: string[] = [];
+  const found = [...new Set(files.map((f) => modeFromName(f.name)).filter(Boolean))];
+  if (found.length) {
+    useLevelLayouts.getState().setModes(found);
+    return;
+  }
   for (const file of files.filter((f) => /\.parquet$/i.test(f.name)).slice(0, 50)) {
     try {
       const buf = asyncBufferFromFile(file);

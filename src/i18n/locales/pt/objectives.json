@@ -43,5 +43,7 @@
   "objectives.placeAll": "Todos",
   "objectives.placeAllTitle": "Uma figura em cada ponto de surgimento deste grupo",
   "objectives.placeHint": "Pontos de surgimento do layout: coloque lá a figura escolhida",
-  "objectives.placeMore": "+{count} mais"
+  "objectives.placeMore": "+{count} mais",
+  "objectives.layoutNone": "None",
+  "objectives.layoutSeveral": "Battles of several modes are loaded. Pick a mode to see its zones, play areas and spawns."
 }

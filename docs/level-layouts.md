@@ -10,10 +10,10 @@ A map tool can write what each game mode of a level is played over beside the le
 
 - capture zones and bomb sites, in their owner's colour;
 - each team's play area, outlined and faintly filled in the team's colour;
-- **Out of bounds**: hatched in a team's colour where that team is out of bounds (inside the other side's play area, outside its own), and any area a layout marks as out of bounds (ground a mission excludes, a spawn's kill area);
+- **Out of bounds**: hatched in a team's colour where that team is out of bounds (inside the other side's play area, outside its own), and any area a layout marks as out of bounds (ground a mission excludes, a spawn's kill area). Those are one thin, faint hatching on the ground under the roofs, only inside the play area; the kind's toggle takes it off;
 - spawns, grouped by team and by the capture point that owns them; headquarters, bases and the mode's objectives (M-COMs, telegraphs, bomb targets).
 
-Each kind has its own toggle. The layout is picked from the data's `mode` column (`ConquestLarge0`, `RushLarge0`, `competitive`...); **Layout** shows another mode, or one stage of a staged mode (Rush, Breakthrough; a War Thunder battle-rating tier, an R6 site). Positions are the level's own, so the layout lies on the level whatever axes the data has.
+Each kind has its own toggle. The layout is picked from the mode in the matches' file names, else the data's `mode` column (`ConquestLarge0`, `RushLarge0`, `competitive`...). With matches of several modes loaded none is drawn, as their areas would lie over each other: pick one under **Layout**. **Layout** also shows another mode, none, or one stage of a staged mode (Rush, Breakthrough; a War Thunder battle-rating tier, an R6 site). Positions are the level's own, so the layout lies on the level whatever axes the data has.
 
 On the **Tactics** board the layout is drawn with or without data, as the plan's reference: the **Objectives** section under the level picks the layout and its kinds, and lists its spawns; **Place** puts the chosen figure on a group's next spawn point, **All** one on each. A DCS mission read onto the board names its airbases from the theatre's layouts.
 

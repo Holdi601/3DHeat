@@ -43,5 +43,7 @@
   "objectives.placeAll": "全部",
   "objectives.placeAllTitle": "在该组的每个出生点放一个单位",
   "objectives.placeHint": "布局的出生点：把所选单位放在那里",
-  "objectives.placeMore": "另有 {count} 个"
+  "objectives.placeMore": "另有 {count} 个",
+  "objectives.layoutNone": "None",
+  "objectives.layoutSeveral": "Battles of several modes are loaded. Pick a mode to see its zones, play areas and spawns."
 }

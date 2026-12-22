@@ -7,7 +7,7 @@ import { shownLayout, useLevelLayouts } from '../../state/levelLayoutsStore';
 import { levelIdOfLevel } from '../../render/levelLayoutSource';
 import { OBJECTIVE_LAYERS, type Objective, type Vec3 } from '../../match/objectives';
 import { Check, Section } from '../controls';
-import { LevelLayoutPicker } from '../match/LevelLayoutPicker';
+import { LevelLayoutPicker, useLevelHasLayouts } from '../match/LevelLayoutPicker';
 import { SpawnControls } from '../match/SpawnControls';
 import { groundAt } from '../../tactics/timing';
 
@@ -46,10 +46,10 @@ export function LayoutReference() {
   const next = useRef(new Map<string, number>());
   const id = levelIdOfLevel(level);
   const shown = id ? shownLayout(id.game, id.level) : null;
-  if (!shown) return null;
+  if (!useLevelHasLayouts()) return null;
   const store = useObjectivesStore.getState();
-  const spawns = shown.objectives.filter((o) => o.layer === 'spawns' && o.points.length);
-  const key = (o: Objective) => `${shown.id}|${o.team}|${o.name}|${Math.round(o.position[0])}|${Math.round(o.position[2])}`;
+  const spawns = shown?.objectives.filter((o) => o.layer === 'spawns' && o.points.length) ?? [];
+  const key = (o: Objective) => `${shown?.id}|${o.team}|${o.name}|${Math.round(o.position[0])}|${Math.round(o.position[2])}`;
   const placeNext = (o: Objective) => {
     const k = key(o);
     const i = next.current.get(k) ?? 0;

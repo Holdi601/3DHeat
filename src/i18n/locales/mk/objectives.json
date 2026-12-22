@@ -43,5 +43,7 @@
   "objectives.placeAll": "Сите",
   "objectives.placeAllTitle": "Фигура на секоја точка на појавување од групата",
   "objectives.placeHint": "Точки на појавување на распоредот: поставете ја избраната фигура таму",
-  "objectives.placeMore": "+{count} уште"
+  "objectives.placeMore": "+{count} уште",
+  "objectives.layoutNone": "None",
+  "objectives.layoutSeveral": "Battles of several modes are loaded. Pick a mode to see its zones, play areas and spawns."
 }

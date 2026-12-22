@@ -43,5 +43,7 @@
   "objectives.placeAll": "All",
   "objectives.placeAllTitle": "Eng Figur op all Spawnpunkt vun dëser Grupp",
   "objectives.placeHint": "Spawns vum Layout: déi gewielte Figur do setzen",
-  "objectives.placeMore": "+{count} weider"
+  "objectives.placeMore": "+{count} weider",
+  "objectives.layoutNone": "None",
+  "objectives.layoutSeveral": "Battles of several modes are loaded. Pick a mode to see its zones, play areas and spawns."
 }

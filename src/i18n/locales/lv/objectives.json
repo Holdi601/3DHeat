@@ -43,5 +43,7 @@
   "objectives.placeAll": "Visi",
   "objectives.placeAllTitle": "Figūra katrā šīs grupas parādīšanās punktā",
   "objectives.placeHint": "Izkārtojuma parādīšanās punkti: novietojiet tur izvēlēto figūru",
-  "objectives.placeMore": "+{count} vēl"
+  "objectives.placeMore": "+{count} vēl",
+  "objectives.layoutNone": "None",
+  "objectives.layoutSeveral": "Battles of several modes are loaded. Pick a mode to see its zones, play areas and spawns."
 }

@@ -43,5 +43,7 @@
   "objectives.placeAll": "Allar",
   "objectives.placeAllTitle": "Mynd á hvern upphafsstað hópsins",
   "objectives.placeHint": "Upphafsstaðir útlitsins: settu valda mynd þar",
-  "objectives.placeMore": "+{count} í viðbót"
+  "objectives.placeMore": "+{count} í viðbót",
+  "objectives.layoutNone": "None",
+  "objectives.layoutSeveral": "Battles of several modes are loaded. Pick a mode to see its zones, play areas and spawns."
 }

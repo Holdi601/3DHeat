@@ -43,5 +43,7 @@
   "objectives.placeAll": "Visi",
   "objectives.placeAllTitle": "Figūra kiekviename šios grupės atsiradimo taške",
   "objectives.placeHint": "Išdėstymo atsiradimo taškai: padėkite ten pasirinktą figūrą",
-  "objectives.placeMore": "+{count} daugiau"
+  "objectives.placeMore": "+{count} daugiau",
+  "objectives.layoutNone": "None",
+  "objectives.layoutSeveral": "Battles of several modes are loaded. Pick a mode to see its zones, play areas and spawns."
 }

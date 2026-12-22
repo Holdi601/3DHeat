@@ -43,5 +43,7 @@
   "objectives.placeAll": "Όλα",
   "objectives.placeAllTitle": "Μια φιγούρα σε κάθε σημείο εμφάνισης της ομάδας",
   "objectives.placeHint": "Σημεία εμφάνισης της διάταξης: τοποθετήστε εκεί την επιλεγμένη φιγούρα",
-  "objectives.placeMore": "+{count} ακόμη"
+  "objectives.placeMore": "+{count} ακόμη",
+  "objectives.layoutNone": "None",
+  "objectives.layoutSeveral": "Battles of several modes are loaded. Pick a mode to see its zones, play areas and spawns."
 }

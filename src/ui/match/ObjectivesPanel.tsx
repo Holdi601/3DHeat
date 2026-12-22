@@ -14,7 +14,7 @@ import { useSort, useSorted } from '../sort/useSort';
 import { useEngine } from '../EngineContext';
 import { teamMemberColor } from '../../render/colors';
 import './objectives.css';
-import { LevelLayoutPicker, useLevelLayoutShown } from './LevelLayoutPicker';
+import { LevelLayoutPicker, useLevelHasLayouts } from './LevelLayoutPicker';
 import { SpawnControls } from './SpawnControls';
 
 const swatch = (rgb: readonly number[]) => `rgb(${Math.round(rgb[0] * 255)},${Math.round(rgb[1] * 255)},${Math.round(rgb[2] * 255)})`;
@@ -52,8 +52,8 @@ export function ObjectivesPanel() {
   const modes = useMemo(() => (set ? matchModes(set, games) : []), [set, games]);
   const lite = useObjectivesStore((s) => s.lite);
   // A many-match load's objectives come on their own (`objectivesLazy.ts`), without the match documents.
-  const layoutShown = useLevelLayoutShown();
-  const any = games.some((g) => g.objectives && g.objectives.length) || lite.some((l) => l.objectives.length > 0) || layoutShown;
+  const hasLayouts = useLevelHasLayouts();
+  const any = games.some((g) => g.objectives && g.objectives.length) || lite.some((l) => l.objectives.length > 0) || hasLayouts;
   // The modes loaded, how many matches each.
   const byMode = useMemo(() => {
     const out = new Map<string, { mode: string; name: string; indices: number[] }>();

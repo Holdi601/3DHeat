@@ -43,5 +43,7 @@
   "objectives.placeAll": "Kaikki",
   "objectives.placeAllTitle": "Hahmo ryhmän jokaiseen syntypisteeseen",
   "objectives.placeHint": "Asettelun syntypisteet: sijoita valittu hahmo sinne",
-  "objectives.placeMore": "+{count} lisää"
+  "objectives.placeMore": "+{count} lisää",
+  "objectives.layoutNone": "None",
+  "objectives.layoutSeveral": "Battles of several modes are loaded. Pick a mode to see its zones, play areas and spawns."
 }

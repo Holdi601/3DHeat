@@ -43,5 +43,7 @@
   "objectives.placeAll": "Të gjitha",
   "objectives.placeAllTitle": "Një figurë në çdo pikë shfaqjeje të grupit",
   "objectives.placeHint": "Pikat e shfaqjes së paraqitjes: vendosni aty figurën e zgjedhur",
-  "objectives.placeMore": "+{count} më shumë"
+  "objectives.placeMore": "+{count} më shumë",
+  "objectives.layoutNone": "None",
+  "objectives.layoutSeveral": "Battles of several modes are loaded. Pick a mode to see its zones, play areas and spawns."
 }

@@ -7,6 +7,7 @@ import {
   nearestPoint,
   partByBounds,
   partOfTriangle,
+  groundUnder,
   raycastSurface,
   type DrawnRows,
   type Ray,
@@ -396,6 +397,25 @@ export class Inspector {
     else if (!this.building) this.ensureIndex(level, () => {}).catch(() => undefined);
     const tile = raycastTiles(this.tiles, ray, hit ? hit.t : Infinity, null);
     return (tile ?? hit)?.point ?? null;
+  }
+
+  /**
+   * The ground under a point, whatever stands on it: the ray from above goes on through roofs and trees down to the
+   * first surface that is no structure. Where there is none (a bridge over nothing, a level of structures only), the
+   * lowest surface it met. Areas of a level's layout lie on it: laid on the surface from above, their hatching went
+   * up and down every house (Berlin, 2026-12-21: a net over the town).
+   */
+  groundHit(ray: { origin: Vec3; dir: Vec3 }): Vec3 | null {
+    const level = this.level;
+    if (level?.kind !== 'model') return this.surfaceHit(ray);
+    if (level.terrain) return terrainHit(level, ray)?.point ?? this.surfaceHit(ray);
+    if (!this.index && !this.tiles.length) return this.surfaceHit(ray);
+    return groundUnder(ray, (down) => {
+      const main = this.index ? raycastSurface(this.index.main, level.vertices, down, Infinity, null) : null;
+      const tile = raycastTiles(this.tiles, down, main ? main.t : Infinity, null);
+      if (tile) return { ...tile, structure: tile.cls === 'structure' };
+      return main ? { ...main, structure: this.index!.main.sets[main.set].name === 'structure' } : null;
+    });
   }
 
   /**

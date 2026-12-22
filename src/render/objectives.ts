@@ -380,7 +380,7 @@ function appendTris(out: Float32Array, v: number, xyz: Float32Array, rgb: readon
 }
 
 /** Lays one battle's objectives on the ground, yielding now and then. */
-function* place(sources: ObjectiveSource[], dataAxes: Dataset['axes'] | null, ground: GroundAt | null, ready: () => boolean): SliceJob<Placed[]> {
+function* place(sources: ObjectiveSource[], dataAxes: Dataset['axes'] | null, ground: GroundAt | null, ready: () => boolean, bare: GroundAt | null = ground): SliceJob<Placed[]> {
   // The level's surface is indexed a slice a frame too: until it is, nothing is laid.
   if (ground) while (!ready()) yield WAIT;
   const out: Placed[] = [];
@@ -394,7 +394,7 @@ function* place(sources: ObjectiveSource[], dataAxes: Dataset['axes'] | null, gr
       seen.add(key);
       const c = toWorld(o.position, axes);
       // A bomb site's room: its floor, not the roof over it (`objectiveGround`).
-      const og = objectiveGround(o, axes, ground);
+      const og = o.layer === 'areas' || o.layer === 'bounds' ? bare : objectiveGround(o, axes, ground);
       const g0 = og ? og(c[0], c[2]) : null;
       // An air spawn (or anything else far above the ground) is drawn where it is.
       const air = g0 !== null && c[1] - g0 > AIRBORNE * scale && o.layer === 'spawns';
@@ -605,6 +605,8 @@ export interface ObjectiveFrame {
   /** The colour of an objective's own team (a spawn's, a base's), where it is numbered otherwise than the owners; else `teamColor`. */
   staticTeamColor?: (team: number) => [number, number, number];
   ground: GroundAt | null;
+  /** The ground itself, not what stands on it: what areas and their hatching lie on; absent: `ground`. */
+  bare?: GroundAt | null;
   /** Whether the ground can be asked yet (the level's surface is indexed). */
   ready: () => boolean;
   /** Something that makes the ground ask again: the level, the axes. */
@@ -671,7 +673,7 @@ export class ObjectiveLayerDraw {
     if (key.length !== this.key.length || key.some((k, i) => k !== this.key[i])) {
       this.key = key;
       this.placed = null;
-      this.job = f.sources.length ? place(f.sources, f.axes, f.ground, f.ready) : null;
+      this.job = f.sources.length ? place(f.sources, f.axes, f.ground, f.ready, f.bare ?? f.ground) : null;
     }
     if (this.job) {
       const r = runSlice(this.job);
@@ -726,7 +728,7 @@ export class ObjectiveLayerDraw {
         continue;
       }
       const rgb = o.layer === 'areas' ? (o.type === 'battle_area' ? AREA : teamRgb) : o.layer === 'targets' ? TARGET : teamRgb;
-      const a = o.layer === 'areas' ? (o.type === 'battle_area' ? 0.7 : 0.45) : o.layer === 'bounds' ? 0.4 : 0.9;
+      const a = o.layer === 'areas' ? (o.type === 'battle_area' ? 0.7 : 0.45) : o.layer === 'bounds' ? 0.22 : 0.9;
       if (linesOf(o)) for (const ol of p.outlines) v = appendRun(out, v, ol.pts, ol.pts.length / 3, rgb, a);
       if (o.layer === 'spawns') {
         // How many began there; a spawn nobody used (an air spawn in a ground battle) says nothing.

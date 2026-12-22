@@ -161,6 +161,29 @@ export function outOfBounds(areas: Objective[]): Objective[] {
   const teams = [...new Set(areas.filter((a) => a.team !== null).map((a) => a.team as number))];
   if (teams.length < 2) return [];
   const all = areas.filter((a) => a.team !== null).map((a) => a.points);
+  return teams.flatMap((t) => {
+    const own = areas.filter((a) => a.team === t).map((a) => a.points);
+    return hatchWhere(all, t, (x, z) => all.some((p) => inside(x, z, p)) && !own.some((p) => inside(x, z, p)), 90) ?? [];
+  });
+}
+
+/**
+ * Ground a mission excludes for everyone: one hatching for all its areas together, and only where they take ground
+ * out of the play area - outside it is out of bounds anyway. War Thunder's Berlin has 17 of them over each other,
+ * most of each beyond the battle; hatched one by one they were a net over the whole town (2026-12-21).
+ */
+export function excludedGround(excluded: Objective[], areas: Objective[]): Objective | null {
+  const out = excluded.map((o) => o.points);
+  const play = areas.filter((a) => a.team === null).map((a) => a.points);
+  if (!out.length) return null;
+  return hatchWhere(play.length ? play : out, null, (x, z) => out.some((p) => inside(x, z, p)) && (!play.length || play.some((p) => inside(x, z, p))), 45, out);
+}
+
+/**
+ * Diagonal strokes over what is `hatched` within the outlines `all`, about `lines` of them across; `cut`: more outlines
+ * whose edges may end a stroke. Null when there is nothing to hatch.
+ */
+function hatchWhere(all: Vec3[][], team: number | null, hatched_: (x: number, z: number) => boolean, lines: number, cut: Vec3[][] = []): Objective | null {
   let x0 = Infinity;
   let x1 = -Infinity;
   let z0 = Infinity;
@@ -178,17 +201,16 @@ export function outOfBounds(areas: Objective[]): Objective[] {
     }
   const y = yN ? ySum / yN : 0;
   const extent = Math.max(x1 - x0, z1 - z0);
-  const step = Math.min(60, Math.max(6, extent / 90));
-  const out: Objective[] = [];
+  const step = Math.min(60, Math.max(6, extent / lines));
   const r2 = Math.SQRT1_2;
-  for (const t of teams) {
-    const own = areas.filter((a) => a.team === t).map((a) => a.points);
+  const edges = cut.length && cut !== all ? [...all, ...cut] : all;
+  {
     const pts: Vec3[] = [];
     // Strokes along u = (x + z) / sqrt 2, one every `step` of v = (x - z) / sqrt 2.
     const vs = [x0 - z1, x1 - z0].map((v) => v * r2);
     for (let v = vs[0] + step / 2; v < vs[1]; v += step) {
       const us: number[] = [];
-      for (const poly of all)
+      for (const poly of edges)
         for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
           const va = (poly[j][0] - poly[j][2]) * r2;
           const vb = (poly[i][0] - poly[i][2]) * r2;
@@ -204,7 +226,7 @@ export function outOfBounds(areas: Objective[]): Objective[] {
         const u = (us[i] + us[i + 1]) / 2;
         const x = (u + v) * r2;
         const z = (u - v) * r2;
-        const hatched = all.some((p) => inside(x, z, p)) && !own.some((p) => inside(x, z, p));
+        const hatched = hatched_(x, z);
         if (hatched && start === null) start = us[i];
         const ends = start !== null && (!hatched || i + 2 === us.length);
         if (ends) {
@@ -214,11 +236,11 @@ export function outOfBounds(areas: Objective[]): Objective[] {
         }
       }
     }
-    if (!pts.length) continue;
-    out.push({
+    if (!pts.length) return null;
+    return {
       type: 'out_of_bounds',
       layer: 'bounds',
-      team: t,
+      team,
       name: '',
       letter: '',
       shape: 'hatch',
@@ -232,9 +254,8 @@ export function outOfBounds(areas: Objective[]): Objective[] {
       ownerAtStart: 0,
       site: '',
       active: [],
-    });
+    };
   }
-  return out;
 }
 
 /**
@@ -307,10 +328,15 @@ export function parseLevelLayouts(doc: unknown): LevelLayouts | null {
         const ob = objective(o, 'objective');
         if (ob) list.push(ob);
       }
+      const excluded: Objective[] = [];
       for (const z of zones.filter(keep)) {
         const ob = objective(z, 'play_area');
-        if (ob && ob.points.length > 2) list.push(ob.type === 'out_of_bounds' ? hatchInside(ob) : ob);
+        if (!ob || ob.points.length <= 2) continue;
+        if (ob.type === 'out_of_bounds' && ob.team === null) excluded.push(ob);
+        else list.push(ob.type === 'out_of_bounds' ? hatchInside(ob) : ob);
       }
+      const closed = excludedGround(excluded, list.filter((o) => o.type === 'play_area'));
+      if (closed) list.push(closed);
       list.push(...outOfBounds(list.filter((o) => o.type === 'play_area')));
       list.push(...spawnGroups(spawns.filter(keep)));
       return {
@@ -346,16 +372,20 @@ export function layoutsKey(game: string, level: string): string {
  * The layout a set of data is played in, from the modes its rows name
  * (`ConquestLarge0`, `Conquest Large`, `conquest`): the same name, an alias,
  * the menu name, then the first layout whose name starts the same way; the
- * first layout when nothing says. Stages are never picked by themselves.
+ * first layout when nothing says. Null for data of several modes at once
+ * (43 battles of five): one mode's areas would be wrong for the others'.
+ * Stages are never picked by themselves.
  */
 export function pickLayout(doc: LevelLayouts, modes: readonly string[]): LevelLayout | null {
   const whole = doc.layouts.filter((l) => l.stage === null);
   if (!whole.length) return null;
   const wanted = modes.map(norm).filter(Boolean);
+  const hits = new Map<string, LevelLayout>();
   for (const w of wanted) {
     const hit = whole.find((l) => norm(l.mode) === w || norm(l.id) === w || norm(l.name) === w || l.aliases.some((a) => norm(a) === w));
-    if (hit) return hit;
+    if (hit && !hits.has(norm(hit.mode))) hits.set(norm(hit.mode), hit);
   }
+  if (hits.size) return hits.size > 1 ? null : [...hits.values()][0];
   for (const w of wanted) {
     const bare = w.replace(/\d+$/, '');
     const hit = whole.find((l) => norm(l.mode).replace(/\d+$/, '') === bare || norm(l.name).startsWith(bare) || bare.startsWith(norm(l.name)));

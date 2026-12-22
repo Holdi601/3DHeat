@@ -43,5 +43,7 @@
   "objectives.placeAll": "Kõik",
   "objectives.placeAllTitle": "Kuju selle rühma igasse tekkekohta",
   "objectives.placeHint": "Paigutuse tekkekohad: paiguta valitud kuju sinna",
-  "objectives.placeMore": "+{count} veel"
+  "objectives.placeMore": "+{count} veel",
+  "objectives.layoutNone": "None",
+  "objectives.layoutSeveral": "Battles of several modes are loaded. Pick a mode to see its zones, play areas and spawns."
 }

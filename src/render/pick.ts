@@ -386,6 +386,29 @@ export interface SurfaceHit {
   triangle: number;
 }
 
+/** Surfaces one over the other `groundUnder` looks through at most: a tall house's floors. */
+const MOST_FLOORS = 64;
+
+/**
+ * The first surface along `ray` that is no structure: the ground under a roof and its floors. Where there is none, the
+ * last surface met; null when the ray meets nothing. `hitAt`: the nearest surface along a ray.
+ */
+export function groundUnder(ray: Ray, hitAt: (ray: Ray) => { t: number; point: Vec3; structure: boolean } | null): Vec3 | null {
+  const { dir } = ray;
+  let origin = ray.origin;
+  let last: Vec3 | null = null;
+  for (let k = 0; k < MOST_FLOORS; k++) {
+    const hit = hitAt({ origin, dir });
+    if (!hit) return last;
+    last = hit.point;
+    if (!hit.structure) return last;
+    // On from just past it.
+    const t = hit.t + 0.01;
+    origin = { x: origin.x + dir.x * t, y: origin.y + dir.y * t, z: origin.z + dir.z * t };
+  }
+  return last;
+}
+
 /**
  * The nearest triangle the ray meets, or null.
  *

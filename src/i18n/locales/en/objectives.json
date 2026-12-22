@@ -43,5 +43,7 @@
   "objectives.placeAll": "All",
   "objectives.placeAllTitle": "A figure at every spawn point of this group",
   "objectives.placeHint": "Spawns of the layout: place the chosen figure there",
-  "objectives.placeMore": "+{count} more"
+  "objectives.placeMore": "+{count} more",
+  "objectives.layoutNone": "None",
+  "objectives.layoutSeveral": "Battles of several modes are loaded. Pick a mode to see its zones, play areas and spawns."
 }

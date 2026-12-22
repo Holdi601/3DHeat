@@ -43,5 +43,7 @@
   "objectives.placeAll": "Vse",
   "objectives.placeAllTitle": "Figura na vsako točko pojavljanja te skupine",
   "objectives.placeHint": "Točke pojavljanja postavitve: tja postavite izbrano figuro",
-  "objectives.placeMore": "+{count} več"
+  "objectives.placeMore": "+{count} več",
+  "objectives.layoutNone": "None",
+  "objectives.layoutSeveral": "Battles of several modes are loaded. Pick a mode to see its zones, play areas and spawns."
 }

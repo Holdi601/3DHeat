@@ -120,6 +120,49 @@ describe('level layouts', () => {
     for (const p of oob.points) expect(p[0] > -0.01 && p[0] < 100.01 && p[2] > -0.01 && p[2] < 100.01).toBe(true);
   });
 
+  it('hatches the ground a mission excludes once, inside its play area only', () => {
+    // As War Thunder's missions have them: several outlines over each other, most of each beyond the battle.
+    const d = parseLevelLayouts({
+      format: '3dheat-layouts',
+      game: 'warthunder',
+      level: 'avg_test',
+      layouts: [
+        {
+          id: 'test_dom',
+          objectives: [],
+          zones: [
+            { type: 'play_area', points: square(0, 0, 100, 100) },
+            { type: 'out_of_bounds', points: square(80, -500, 900, 500) },
+            { type: 'out_of_bounds', points: square(90, -700, 700, 700) },
+            { type: 'out_of_bounds', points: square(-900, 60, 85, 800) },
+          ],
+          spawns: [],
+        },
+      ],
+    })!;
+    const oob = d.layouts[0].objectives.filter((o) => o.layer === 'bounds');
+    expect(oob.map((o) => [o.team, o.shape])).toEqual([[null, 'hatch']]);
+    const p = oob[0].points;
+    expect(p.length).toBeGreaterThan(8);
+    const across = new Set<number>();
+    for (let i = 0; i < p.length; i += 2) {
+      for (const q of [p[i], p[i + 1]]) expect(q[0] > -0.01 && q[0] < 100.01 && q[2] > -0.01 && q[2] < 100.01).toBe(true);
+      const [mx, mz] = [(p[i][0] + p[i + 1][0]) / 2, (p[i][2] + p[i + 1][2]) / 2];
+      expect(mx > 79.9 || mz > 59.9).toBe(true);
+      // All one way: no stroke crosses another.
+      expect(p[i][0] - p[i][2]).toBeCloseTo(p[i + 1][0] - p[i + 1][2], 6);
+      across.add(Math.round((p[i][0] - p[i][2]) * 100));
+    }
+    // A stroke's line once each, but where the open ground parts it in two.
+    expect(p.length / 2).toBeLessThan(across.size * 2 + 1);
+  });
+
+  it('shows no layout by itself for data of several modes', () => {
+    const d = parseLevelLayouts(doc)!;
+    expect(pickLayout(d, ['RushLarge0', 'ConquestLarge0'])).toBeNull();
+    expect(pickLayout(d, ['RushLarge0', 'Rush'])!.id).toBe('RushLarge0');
+  });
+
   it("picks the layout the data's mode names", () => {
     const d = parseLevelLayouts(doc)!;
     expect(pickLayout(d, ['RushLarge0'])!.id).toBe('RushLarge0');

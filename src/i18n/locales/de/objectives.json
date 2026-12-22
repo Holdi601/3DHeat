@@ -43,5 +43,7 @@
   "objectives.placeAll": "Alle",
   "objectives.placeAllTitle": "Eine Figur an jeden Spawnpunkt dieser Gruppe",
   "objectives.placeHint": "Spawns des Layouts: die gewählte Figur dort setzen",
-  "objectives.placeMore": "+{count} weitere"
+  "objectives.placeMore": "+{count} weitere",
+  "objectives.layoutNone": "Keines",
+  "objectives.layoutSeveral": "Gefechte mehrerer Modi sind geladen. Wähle einen Modus, um seine Zonen, Spielbereiche und Spawns zu sehen."
 }

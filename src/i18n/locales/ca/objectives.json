@@ -43,5 +43,7 @@
   "objectives.placeAll": "Tots",
   "objectives.placeAllTitle": "Una figura a cada punt d'aparició d'aquest grup",
   "objectives.placeHint": "Aparicions del disseny: col·loca-hi la figura triada",
-  "objectives.placeMore": "+{count} més"
+  "objectives.placeMore": "+{count} més",
+  "objectives.layoutNone": "None",
+  "objectives.layoutSeveral": "Battles of several modes are loaded. Pick a mode to see its zones, play areas and spawns."
 }

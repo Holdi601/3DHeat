@@ -43,5 +43,7 @@
   "objectives.placeAll": "Tümü",
   "objectives.placeAllTitle": "Bu grubun her doğma noktasına bir figür",
   "objectives.placeHint": "Düzenin doğma noktaları: seçilen figürü oraya yerleştirin",
-  "objectives.placeMore": "+{count} daha"
+  "objectives.placeMore": "+{count} daha",
+  "objectives.layoutNone": "None",
+  "objectives.layoutSeveral": "Battles of several modes are loaded. Pick a mode to see its zones, play areas and spawns."
 }

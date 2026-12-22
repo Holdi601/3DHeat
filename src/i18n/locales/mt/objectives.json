@@ -43,5 +43,7 @@
   "objectives.placeAll": "Kollha",
   "objectives.placeAllTitle": "Figura f'kull punt tat-tnissil ta' dan il-grupp",
   "objectives.placeHint": "Punti tat-tnissil tat-tqassim: qiegħed hemm il-figura magħżula",
-  "objectives.placeMore": "+{count} oħra"
+  "objectives.placeMore": "+{count} oħra",
+  "objectives.layoutNone": "None",
+  "objectives.layoutSeveral": "Battles of several modes are loaded. Pick a mode to see its zones, play areas and spawns."
 }
