@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ColumnMapping, Dataset } from '../../state/types';
 import { groundRect } from './lod';
-import { alignGroups, RowWindow, windowRect, type RowWindowHost } from './rowWindow';
+import { alignGroups, noteWindowLoad, resetWindowRate, RowWindow, WINDOW_LOAD_S, WINDOW_MAX_ROWS, windowRect, windowRowCap, type RowWindowHost } from './rowWindow';
 import type { HeatTileSource, PyramidInfo } from './source';
 
 const info: PyramidInfo = {
@@ -122,5 +122,31 @@ describe('row window', () => {
     src.rowsIn = () => 10;
     w.tick(0);
     expect(w.state).toBe('tiles');
+  });
+});
+
+describe('rows a window loads', () => {
+  it('a browser: 8 million; the app: what this machine loads in a few seconds, never less', () => {
+    resetWindowRate();
+    expect(WINDOW_MAX_ROWS).toBe(8e6);
+    expect(windowRowCap(false)).toBe(8e6);
+    // The app before its first window: a browser's number.
+    expect(windowRowCap(true)).toBe(8e6);
+    // 8M rows in 1.6 s: 5M a second, 20M in the guard's seconds - more than 8M go in.
+    noteWindowLoad(8e6, 1600);
+    expect(windowRowCap(true)).toBe(5e6 * WINDOW_LOAD_S);
+    expect(windowRowCap(false)).toBe(8e6);
+    // A slow load (busy disk) brings it down, never under 8M.
+    noteWindowLoad(2e6, 4000);
+    expect(windowRowCap(true)).toBe(Math.floor(((5e6 + 0.5e6) / 2) * WINDOW_LOAD_S));
+    noteWindowLoad(1e5, 10_000);
+    noteWindowLoad(1e5, 10_000);
+    noteWindowLoad(1e5, 10_000);
+    expect(windowRowCap(true)).toBe(8e6);
+    // Loads too short to time teach nothing.
+    resetWindowRate();
+    noteWindowLoad(1e6, 10);
+    expect(windowRowCap(true)).toBe(8e6);
+    resetWindowRate();
   });
 });

@@ -55,7 +55,6 @@ import { gameName, pickIdentity, tableIdentity, type PickIdentity } from '../../
 import { loadPickedLevel, noteWantedLevel } from './autoLevel';
 import { inNativeApp } from '../../data/native/core';
 import { startPickTileHeat, stopTileHeat, tilesPossible, useTileHeat } from '../../render/heatTiles/tileHeat';
-import { WINDOW_MAX_ROWS } from '../../render/heatTiles/rowWindow';
 import { effectiveGpuBudget } from '../../render/budget';
 import { coreFitOf, wholeFitsOf } from '../../data/loadFit';
 import { chosenMatches, countBy, matchUnits, NO_FILTER, orderMatches, passesFilter, wholeMatchesThatFit, type MatchUnit } from '../../data/wholeMatches';
@@ -551,7 +550,7 @@ export function SourcePanel() {
     autoTiled.current = true;
     // Zoomed in, the rows of the ground in view stand in for the tiles when they fit what a load may take.
     const fitRows = fullFit && fullFit.verdict !== 'too-big' ? Math.floor(keptRows / Math.max(1, fullFit.suggestedStride ?? 1)) : 0;
-    const ok = await startPickTileHeat(engine, picked.map((p) => p.file), mapping, preview, true, undefined, true, Math.min(WINDOW_MAX_ROWS, fitRows || 1e6));
+    const ok = await startPickTileHeat(engine, picked.map((p) => p.file), mapping, preview, true, undefined, true, fitRows || 1e6);
     if (ok) setTiledPick(true);
   };
   useEffect(() => {

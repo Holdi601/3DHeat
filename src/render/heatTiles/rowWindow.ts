@@ -28,8 +28,38 @@ import { ROW_FADE_MS, type HeatTileSource } from './source';
 export const SWITCH_IN_CELLS = 2;
 /** Back to tiles past this (hysteresis: no flapping at the edge). */
 export const SWITCH_OUT_CELLS = 3;
-/** Rows a window may load at most, whatever the memory would take: a load of seconds, not minutes. */
+/** Rows a window may load at most in a browser, whatever the memory would take: a load of seconds, not minutes. */
 export const WINDOW_MAX_ROWS = 8e6;
+/** The app's guard instead: as many rows as this machine loaded in this long, by the last windows' loads. */
+export const WINDOW_LOAD_S = 4;
+
+const inApp = () => typeof globalThis !== 'undefined' && '__TAURI_INTERNALS__' in globalThis;
+
+/** Rows a second the last window loads took on this machine (the app's core), null before one. */
+let windowRowsPerS: number | null = null;
+
+/** A window's load: `rows` in `ms`. Loads too short to time (under 0.25 s) teach nothing. */
+export function noteWindowLoad(rows: number, ms: number): void {
+  if (!(rows > 0) || !(ms >= 250)) return;
+  const rate = (rows / ms) * 1000;
+  // Smoothed, a slow load (a busy disk) weighing as much as a fast one.
+  windowRowsPerS = windowRowsPerS === null ? rate : (windowRowsPerS + rate) / 2;
+}
+
+/**
+ * The most rows a window loads, beside what the memory takes (`RowWindowPick.maxRows`). In a browser
+ * `WINDOW_MAX_ROWS`. In the app (bound by its hardware only) the rows this machine's core loaded in `WINDOW_LOAD_S`
+ * seconds, by the last windows' loads - never fewer than a browser's - so a window stays a load of seconds.
+ */
+export function windowRowCap(app = inApp(), rate = windowRowsPerS): number {
+  if (!app || rate === null) return WINDOW_MAX_ROWS;
+  return Math.max(WINDOW_MAX_ROWS, Math.floor(rate * WINDOW_LOAD_S));
+}
+
+/** Tests: forget the rate learned. */
+export function resetWindowRate(): void {
+  windowRowsPerS = null;
+}
 
 export interface RowWindowPick {
   files: File[];
@@ -38,7 +68,7 @@ export interface RowWindowPick {
   /** The x / y columns the pyramid is over. */
   x: string;
   y: string;
-  /** Rows the memory budget takes (the window loads at most this and `WINDOW_MAX_ROWS`). */
+  /** Rows the memory budget takes (the window loads at most this and `windowRowCap`). */
   maxRows: number;
   /** The pyramid's line-up of sides (its split by them): the window's rows get the same, not one of their own. */
   sides?: SideTable | null;
@@ -173,7 +203,7 @@ export class RowWindow {
     const r = windowRect(src, view);
     if (!r) return;
     const rows = src.rowsIn(r.world);
-    if (rows === null || rows > Math.min(WINDOW_MAX_ROWS, this.pick.maxRows)) return;
+    if (rows === null || rows > Math.min(windowRowCap(), this.pick.maxRows)) return;
     void this.load(r, rows);
   }
 
@@ -204,8 +234,10 @@ export class RowWindow {
       rowFilter: [...(m.rowFilter ?? []), ...this.extra, ...window],
     };
     let ds: Dataset | null = null;
+    const t0 = performance.now();
     try {
       ds = await this.host.ingest(this.pick.files, mapping, this.pick.columns, Math.round(rows));
+      if (ds) noteWindowLoad(ds.count, performance.now() - t0);
     } catch {
       ds = null;
     }
