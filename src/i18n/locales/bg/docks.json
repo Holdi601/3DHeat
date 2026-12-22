@@ -331,7 +331,7 @@
   "docks.scale.isTitle": "So many moments within one spot are drawn at full brightness",
   "docks.scale.hi": "Drag left: brighter, full brightness from fewer moments",
   "docks.scale.lo": "Drag right: single spots are lifted so they can be seen",
-  "docks.scale.moments": "{n} moments",
+  "docks.scale.moments": "full from {n}",
   "docks.scale.within": "within {size}",
   "docks.scale.hold": "hold scale",
   "docks.scale.held": "scale held",
@@ -464,5 +464,10 @@
   "docks.ghost.heatTitle": "Heatmap of the two rounds against each other: more in round {a} or in round {b}",
   "docks.counted.rounds": "round {a} against round {b}",
   "docks.laps.others": "other drivers…",
-  "docks.laps.othersTitle": "Compare with another car's fastest lap"
+  "docks.laps.othersTitle": "Compare with another car's fastest lap",
+  "docks.counted.head": "Count",
+  "docks.counted.upToNow": "up to now",
+  "docks.counted.last": "in the last {s} s",
+  "docks.counted.instant": "at this instant",
+  "docks.counted.span": "in the span"
 }

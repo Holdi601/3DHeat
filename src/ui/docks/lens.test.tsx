@@ -12,6 +12,7 @@ import { onlyShown, setOnly } from '../replay/UnitList';
 import { count, COUNTED, countedIn, countedNow, kindsSteps, valuesOf, type Held } from './counted';
 import { chipsOf, chipWords, KEPT, offered, rememberFilter, usedHere, useUsedFilters, withFilter, without } from './filterChips';
 import { scopeWords } from './Scope';
+import { whenWords } from './Caption';
 import { Result, shortTeam, TEAM_CHARS } from './Filters';
 import { kindsHeld, ROW_KEYS, ROW_KINDS, settingsNow, stateOf, step, weaponsWith, TRAIL_LONG, TRAIL_SHORT, type RowSettings } from './mapRow';
 import { APART, endsOf, momentsWithin, moveEnd, settingsFor } from './Scale';
@@ -317,5 +318,28 @@ describe('the scale\'s two ends', () => {
   it('say how many moments make a spot bright', () => {
     // 100 a 100 m² within 10 m: 314.
     expect(momentsWithin(100, 100, 10)).toBeCloseTo(314.16, 1);
+  });
+});
+
+describe('the counts over the view say what they are', () => {
+  const tl = { mode: 'play', window: 'cumulative', windowSeconds: 5, span: null } as const;
+
+  it('say the part of the time a count is of: "0 up to now" is no riddle before the first kill', () => {
+    expect(whenWords({ ...tl, mode: 'all' })).toBe('');
+    expect(whenWords(tl)).toBe('up to now');
+    expect(whenWords({ ...tl, window: 'fixed' })).toBe('in the last 5.0 s');
+    expect(whenWords({ ...tl, window: 'lifetime' })).toBe('at this instant');
+    expect(whenWords({ ...tl, window: 'fixed', span: [10, 20] })).toBe('in the span');
+    expect(src('Caption.tsx')).toContain("useStore((s) => whenWords(s.timeline))");
+  });
+
+  it('the scale says its number is where the colour is full, not a count of what is drawn', () => {
+    expect(words['docks.scale.moments']).toBe('full from {n}');
+    expect((de as Record<string, string>)['docks.scale.moments']).toBe('voll ab {n}');
+  });
+
+  it('the six counting buttons carry a word, so they do not read as tools', () => {
+    expect(src('Caption.tsx')).toMatch(/className="counted-head"[^]*?docks\.counted\.head/);
+    expect(words['docks.counted.head']).toBe('Count');
   });
 });

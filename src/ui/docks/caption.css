@@ -49,6 +49,11 @@
   gap: 1px;
 }
 
+.counted-head {
+  align-self: center;
+  margin-right: 4px;
+}
+
 .counted button {
   display: grid;
   place-items: center;

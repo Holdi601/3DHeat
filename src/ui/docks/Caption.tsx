@@ -8,14 +8,14 @@
 import { useEffect, useMemo } from 'react';
 import { bandOf } from '../../cut/moves';
 import { countBetween } from '../../cut/heights';
-import { int, t, useLang } from '../../i18n';
+import { int, num, t, useLang } from '../../i18n';
 import { roundsOfSplit } from '../../match/roundSplit';
 import { SCOPE_ALL } from '../../match/together';
 import { rowsOf } from '../../state/lineage';
 import { useObjectivesStore } from '../../state/objectivesStore';
 import { useRaceStore } from '../../state/raceStore';
 import { useReplayStore } from '../../state/replayStore';
-import { useStore } from '../../state/store';
+import { useStore, type TimelineSettings } from '../../state/store';
 import type { Dataset } from '../../state/types';
 import { useEngine } from '../EngineContext';
 import { useObjectivesHeld } from '../match/ObjectivesPanel';
@@ -28,6 +28,7 @@ import { typing } from '../viewKeys';
 import { useSoon } from '../useSoon';
 import { count, countedIn, countedNow, kindsSteps, type Counted } from './counted';
 import { useCut } from './cut';
+import { showingOf } from './Transport';
 import { kindsHeld, matchesHeld, ROW_KEYS, settingsNow, stateOf, step, type RowKind } from './mapRow';
 import './caption.css';
 
@@ -140,6 +141,10 @@ function Counting({ d }: { d: Dataset }) {
     <>
       {choices.length > 0 && held && (
         <div className="counted" role="group" aria-label={t('docks.counted.label')} data-testid="counted">
+          {/* Six bare icons read as tools: the word says they choose what the heat counts. */}
+          <span className="counted-head" title={t('docks.counted.label')}>
+            {t('docks.counted.head')}
+          </span>
           {choices.map((c) => {
             const on = !!now?.includes(c);
             return (
@@ -172,6 +177,7 @@ function Counting({ d }: { d: Dataset }) {
 function Moments({ d, short }: { d: Dataset; short: boolean }) {
   const drawn = useCut((s) => s.drawn);
   const slice = useStore((s) => s.slice);
+  const when = useStore((s) => whenWords(s.timeline));
   const share = d.native?.pageStep ?? 1;
   const all = d.native?.rows ?? d.count;
   if (short) return <span className="caption-count">{`${t('docks.counted.matches', { count: matchesHeld(d) })} · ${t('docks.counted.moments', { count: all })}`}</span>;
@@ -183,7 +189,16 @@ function Moments({ d, short }: { d: Dataset; short: boolean }) {
   return (
     <span className="caption-count" data-testid="caption-count">
       {n * share < FEW && <em title={t('docks.counted.fewTitle')}>{t('docks.counted.few')}</em>}
-      <b>{`${about}${int(n * share)}`}</b> {t('docks.counted.of', { count: all })}
+      <b>{`${about}${int(n * share)}`}</b> {when && `${when} · `}
+      {t('docks.counted.of', { count: all })}
     </span>
   );
+}
+
+/** Of a part of the time, which part: "0 up to now" before the first kill is no riddle. Empty for the whole. */
+export function whenWords(tl: Pick<TimelineSettings, 'mode' | 'window' | 'span' | 'windowSeconds'>): string {
+  const s = showingOf(tl);
+  if (s === 'whole') return '';
+  if (s === 'last') return t('docks.counted.last', { s: num(tl.windowSeconds, tl.windowSeconds < 10 ? 1 : 0) });
+  return t(`docks.counted.${s}`);
 }

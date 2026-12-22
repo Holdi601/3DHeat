@@ -155,6 +155,13 @@ async function shooter(width) {
   await wait(600);
   check('one click counts the knock-outs made', (await state()).filters.length === 1 && (await shown('filter-chip')) === 1, await p.locator(id('caption-words')).innerText());
   await shot('counted');
+  // Later in the match the knock-outs made are there to count, and the count says of which part of the time.
+  await p.evaluate(() => { const s = window.__3dheat.useStore.getState(); s.setPlaying(false); s.seek(75); });
+  await wait(1500);
+  const later = await p.locator(`${id('caption-count')} b`).innerText().catch(() => '0');
+  check('at 1:15 the knock-outs up to then are counted', later.trim() !== '0', await p.locator(id('caption-count')).innerText().catch(() => ''));
+  check('the six choices carry their word', (await p.locator('.counted-head').count()) === 1);
+  await shot('counted-later');
   await whole('Heatmap, knock-outs made');
   await p.click(id('counted-all'));
   await wait(200);
