@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { brickKey, brickOf } from './brickFormat';
 import type { CloudJob, CloudReply } from './cloudJobs';
-import { HeatBrickSource, levelFor, type BrickInfo, type BrickTransport } from './source';
+import { bricksOver, brickRoom, HeatBrickSource, levelFor, MAX_BRICKS, type BrickInfo, type BrickTransport } from './source';
 import type { WorldGrid } from '../worldHeat';
 
 /**
@@ -76,5 +76,31 @@ describe('heat brick source', () => {
   it('reads no finer than the grid shows', () => {
     const info = { x0: 0, y0: 0, z0: 0, size: 64 * 16, leafLevel: 4 };
     expect([levelFor(info, 1, 16), levelFor(info, 1, 2), levelFor(info, 1, 1), levelFor(info, 1, 0.5)]).toEqual([0, 3, 4, 4]);
+  });
+});
+
+describe('the bricks kept', () => {
+  const GB = 1024 ** 3;
+  const host = { totalBytes: 64 * GB, freeBytes: 40 * GB, cpus: 16, platform: 'win32', vramBytes: 16 * GB, vramSource: 't' };
+  const held = { gpuRows: 0, gpuOther: 0, ram: 4 * GB };
+  const order = (n: number, bytes: number) => Array.from({ length: n }, () => ({ bytes }));
+
+  it('a browser keeps 6,000', () => {
+    expect(MAX_BRICKS).toBe(6000);
+    expect(brickRoom(0, host, held, false)).toBeNull();
+    expect(bricksOver(20_000, 20_000 * 100_000, order(19_000, 100_000), null)).toBe(14_000);
+    expect(bricksOver(6000, 1e12, order(6000, 1), null)).toBe(0);
+  });
+
+  it('the app keeps every brick its memory has room for: 20,000 of 100 kB in 2 GB all stay', () => {
+    const room = brickRoom(2e9, host, held, true)!;
+    // A quarter of free memory (the bricks counted as free), within the page's arrays' wall less the rows' columns.
+    expect(room).toBeCloseTo(Math.min((40 * GB + 2e9) / 4, 12 * GB - 4 * GB), -3);
+    expect(bricksOver(20_000, 2e9, order(19_000, 100_000), room)).toBe(0);
+    // Past the room the farthest go until the rest fit, never under a browser's count.
+    expect(bricksOver(20_000, room + 1e9, order(19_000, 100_000), room)).toBe(10_000);
+    expect(bricksOver(20_000, 1e15, order(19_000, 100_000), room)).toBe(14_000);
+    // The wall: a page whose columns fill it keeps a browser's count.
+    expect(brickRoom(2e9, host, { ...held, ram: 12 * GB }, true)).toBe(0);
   });
 });

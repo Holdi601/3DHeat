@@ -13,6 +13,8 @@ export interface BrickHead {
   max: number;
   estimate: boolean;
   ok: boolean;
+  /** Bytes the decoded brick holds (its cells and counts). */
+  bytes?: number;
 }
 
 export type CloudJob =
@@ -32,7 +34,7 @@ export class BrickStoreLocal {
         try {
           const b = decodeBrick(it.bytes);
           this.bricks.set(it.key, b);
-          heads.push({ key: it.key, rows: b.rows, max: b.max, estimate: b.estimate, ok: true });
+          heads.push({ key: it.key, rows: b.rows, max: b.max, estimate: b.estimate, ok: true, bytes: b.cells.byteLength + b.counts.byteLength });
         } catch {
           heads.push({ key: it.key, rows: 0, max: 0, estimate: false, ok: false });
         }

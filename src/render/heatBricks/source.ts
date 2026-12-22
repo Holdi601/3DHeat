@@ -9,6 +9,8 @@
  */
 
 import type { MessageInitShape } from '@bufbuild/protobuf';
+import { knownHostMemory, type HostMemory } from '../../data/hostMemory';
+import { currentHeld, MAX_TAB_ARRAY_BYTES, type Held } from '../../data/memory';
 import { call, type CoreEndpoint } from '../../data/native/core';
 import type { HeatTileQuerySchema } from '../../data/native/gen/heat3d/v1/heat3d_pb';
 import type { WorldGrid } from '../worldHeat';
@@ -87,8 +89,34 @@ export const REFINE_RING = 6;
 /** Bricks asked for in one request, and its reply's bytes at most. */
 const IDS_PER_READ = 128;
 const READ_BYTES = 4 << 20;
-/** Bricks kept at most (decoded, sparse); past it the farthest go. */
+/** Bricks kept at most in a browser (decoded, sparse); past it the farthest go. The app keeps them by `brickRoom`. */
 export const MAX_BRICKS = 6000;
+
+const inApp = () => typeof globalThis !== 'undefined' && '__TAURI_INTERNALS__' in globalThis;
+
+/**
+ * The bytes the decoded bricks may hold in the app (bound by its hardware only): a quarter of the machine's free
+ * memory with the bricks held counted as free, as the other caches have it, within what the page's arrays leave of
+ * its wall (`MAX_TAB_ARRAY_BYTES` less the rows' columns; the bricks are decoded in the page's worker). Null in a
+ * browser or before the machine is read: `MAX_BRICKS` bricks.
+ */
+export function brickRoom(mine: number, host: HostMemory | null = knownHostMemory(), held: Held = currentHeld(), app = inApp()): number | null {
+  if (!app || !host || host.freeBytes === null) return null;
+  const free = Math.min(host.totalBytes, host.freeBytes) + mine;
+  return Math.max(0, Math.min(free / 4, MAX_TAB_ARRAY_BYTES - held.ram));
+}
+
+/**
+ * How many of `order` (the bricks that may go, farthest first) go: past `MAX_BRICKS` bricks, or in the app (`room`)
+ * past the room's bytes - never fewer kept than a browser keeps.
+ */
+export function bricksOver(count: number, bytes: number, order: readonly { bytes: number }[], room: number | null): number {
+  if (count <= MAX_BRICKS) return 0;
+  if (room === null) return Math.min(order.length, count - MAX_BRICKS);
+  let n = 0;
+  for (; n < order.length && bytes > room && count - n > MAX_BRICKS; n++) bytes -= order[n].bytes;
+  return n;
+}
 /** The sums are laid again at most this often while bricks arrive, ms. */
 const SUMS_EVERY_MS = 250;
 
@@ -105,6 +133,8 @@ interface Slot {
   z: number;
   state: 'asked' | 'loaded' | 'empty' | 'pending';
   rows: number;
+  /** Bytes decoded (loaded only). */
+  bytes?: number;
 }
 
 export interface BrickFrameInput {
@@ -170,6 +200,9 @@ export class HeatBrickSource {
   private version = 0;
   /** Bricks the camera wants that are not here yet (for the status line). */
   missing = 0;
+  /** Bricks decoded and kept, and their bytes. */
+  loadedCount = 0;
+  loadedBytes = 0;
   private wantAll = new Set<string>();
   private readonly run: Runner;
 
@@ -209,6 +242,8 @@ export class HeatBrickSource {
   private reset(): void {
     const keys = [...this.slots.keys()];
     this.slots.clear();
+    this.loadedCount = 0;
+    this.loadedBytes = 0;
     this.lastSig = '';
     if (keys.length) void this.run({ kind: 'drop', seq: this.seq++, keys });
   }
@@ -359,8 +394,17 @@ export class HeatBrickSource {
         for (const h of r.heads) {
           const s = this.slots.get(h.key);
           if (s) {
+            if (s.state === 'loaded') {
+              this.loadedCount--;
+              this.loadedBytes -= s.bytes ?? 0;
+            }
             s.state = h.ok ? 'loaded' : 'empty';
             s.rows = h.rows;
+            s.bytes = h.bytes ?? 0;
+            if (h.ok) {
+              this.loadedCount++;
+              this.loadedBytes += s.bytes;
+            }
           }
         }
       }
@@ -373,10 +417,15 @@ export class HeatBrickSource {
     }
   }
 
-  /** Past `MAX_BRICKS`: the finest bricks farthest from the camera go (never level 0, never one wanted now). */
+  /**
+   * Past `MAX_BRICKS` in a browser, past the bricks' room in the app (`brickRoom`): the finest bricks farthest from the
+   * camera go (never level 0, never one wanted now).
+   */
   private evict(cam: ArrayLike<number>): void {
+    if (this.loadedCount <= MAX_BRICKS) return;
+    const room = brickRoom(this.loadedBytes);
+    if (room !== null && this.loadedBytes <= room) return;
     const loaded = [...this.slots.entries()].filter(([, s]) => s.state === 'loaded');
-    if (loaded.length <= MAX_BRICKS) return;
     const i = this.info!;
     const far = (s: Slot) => {
       const side = i.size / 2 ** s.level;
@@ -384,8 +433,13 @@ export class HeatBrickSource {
       return Math.hypot(c[0] - cam[0], c[1] - cam[1], c[2] - cam[2]) / side;
     };
     const order = loaded.filter(([k, s]) => s.level > 0 && !this.wantAll.has(k)).sort((a, b) => far(b[1]) - far(a[1]));
-    const drop = order.slice(0, loaded.length - MAX_BRICKS).map(([k]) => k);
-    for (const k of drop) this.slots.delete(k);
+    const drop = order.slice(0, bricksOver(this.loadedCount, this.loadedBytes, order.map(([, s]) => ({ bytes: s.bytes ?? 0 })), room)).map(([k]) => k);
+    for (const k of drop) {
+      const s = this.slots.get(k)!;
+      this.loadedCount--;
+      this.loadedBytes -= s.bytes ?? 0;
+      this.slots.delete(k);
+    }
     if (drop.length) {
       this.lastSig = '';
       void this.run({ kind: 'drop', seq: this.seq++, keys: drop });
