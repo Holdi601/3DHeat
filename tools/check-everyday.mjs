@@ -238,7 +238,9 @@ async function run(width) {
     return { focus: s.laps.findIndex((l) => l.id === s.focusId), against: s.laps.findIndex((l) => l === s.analysis?.alignment.reference) };
   });
   const r0 = await race();
-  await p.mouse.click(width * 0.75, height * 0.2);
+  // The view gets the keys: a click in it, clear of the car cards and the side panel.
+  const stage = await p.locator('.stage').first().boundingBox();
+  await p.mouse.click(stage.x + stage.width - 60, stage.y + 24);
   await p.keyboard.press(r0.focus < 2 ? 'Digit0' : 'Digit9');
   await wait(400);
   const r1 = await race();

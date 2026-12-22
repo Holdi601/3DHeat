@@ -398,6 +398,8 @@ try {
     const e = window.__3dheat_engine;
     e.setCameraPose({ x: -14, y: 26, z: 42 }, { x: 0.62, y: -0.52, z: -0.68 });
     window.__3dheat.useStore.getState().setMode('team');
+    // Held at second 20: Match starts playing, and who is on which floor then would change under the check.
+    window.__3dheat.useStore.getState().setPlaying(false);
     window.__3dheat.useStore.getState().seek(20);
   });
   await p.click('[data-testid="cut-storey-1"]');
