@@ -473,6 +473,11 @@
   .app.docks .race-transport .scrub {
     min-width: 60px;
   }
+
+  /* The graphs' button is its icon alone here (its name in the tip): the bar's last button stays in it in German too. */
+  .app.docks .race-transport .dock-charts > span {
+    display: none;
+  }
 }
 
 /* --------------------------------------------------------------- transport */

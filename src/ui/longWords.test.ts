@@ -20,3 +20,11 @@ describe('the analysis window head', () => {
     expect(rule(css, '.analysis-head > .way-x')).toMatch(/position: absolute;[\s\S]*right: var\(--sp-3\);/);
   });
 });
+
+describe('the race bar at 1366', () => {
+  it('shows the graphs button as its icon, so the bar ends inside its row in German too', () => {
+    const css = readFileSync('src/ui/docks/docks.css', 'utf8').replace(/\r\n/g, '\n');
+    const narrow = css.slice(css.indexOf('@media (max-width: 1499px) {\n  .app.docks .race-transport {'));
+    expect(narrow.slice(0, narrow.indexOf('\n}\n'))).toMatch(/\.app\.docks \.race-transport \.dock-charts > span \{\s*display: none;/);
+  });
+});
