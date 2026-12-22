@@ -530,5 +530,6 @@
   "docks.partHit.head": "head",
   "docks.partHit.chest": "chest",
   "docks.partHit.arms": "arms",
-  "docks.partHit.legs": "legs"
+  "docks.partHit.legs": "legs",
+  "docks.smallMap.title": "Small map"
 }

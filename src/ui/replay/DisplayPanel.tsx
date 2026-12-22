@@ -17,7 +17,8 @@ import { hasVolleys } from '../../salvo/volleys';
 import { cameraTracks } from '../../render/lookAids';
 import { unitsOf } from './units';
 import { selectAndFollow } from './ReplayOverlay';
-import { useCountValue } from '../sectionValue';
+import { HeaderValue, useCountValue } from '../sectionValue';
+import { useShell } from '../shell/shellStore';
 
 /** The aids that draw lines for some units, counted on the part's header. */
 const AID_LINES = ['vectors', 'pathAhead', 'attitudeLines', 'radar', 'locks', 'links', 'engagement', 'pilotSight', 'engagements'] as const;
@@ -67,9 +68,7 @@ function ScopeSelect({
 export function DisplayPanel() {
   const dataset = useStore((s) => s.dataset);
   const aids = useReplayStore((s) => s.aids);
-  const map = useReplayStore((s) => s.map);
-  const mapTrail = useReplayStore((s) => s.mapTrail);
-  const mapNames = useReplayStore((s) => s.mapNames);
+  const docks = useShell((s) => s.layout === 'docks');
   const chartOpen = useReplayStore((s) => s.chart.open);
   const has = useMemo(() => (dataset ? tacticalColumns(dataset) : null), [dataset]);
   const units = useUnits();
@@ -255,6 +254,27 @@ export function DisplayPanel() {
         onChange={(v) => set({ lineOfSight: v })}
         title={t('replay.aids.losTitle')}
       />
+      {/* The new layout has the small map as a part of its own (`SmallMapPanel`). */}
+      {!docks && <SmallMapControls />}
+      <button
+        onClick={() => r().setChart({ open: !chartOpen })}
+        title={t('replay.chart.openTitle')}
+      >
+        {chartOpen ? t('replay.chart.hide') : t('replay.chart.open')}
+      </button>
+      <div className="hint">{t('replay.aids.keys')}</div>
+    </Section>
+  );
+}
+
+/** The small map: off, in a corner or the whole view (key M), its trails and names. */
+function SmallMapControls() {
+  const map = useReplayStore((s) => s.map);
+  const mapTrail = useReplayStore((s) => s.mapTrail);
+  const mapNames = useReplayStore((s) => s.mapNames);
+  const r = useReplayStore.getState;
+  return (
+    <>
       <div className="field">
         <div className="label">
           <span>{t('replay.map.title')}</span>
@@ -281,20 +301,22 @@ export function DisplayPanel() {
             onChange={(v) => r().patchSaved({ mapTrail: v })}
             format={(v) => t('replay.aids.secondsValue', { v: num(v, 0) })}
           />
-          <Check
-            label={t('replay.map.names')}
-            checked={mapNames}
-            onChange={(v) => r().patchSaved({ mapNames: v })}
-          />
+          <Check label={t('replay.map.names')} checked={mapNames} onChange={(v) => r().patchSaved({ mapNames: v })} />
         </>
       )}
-      <button
-        onClick={() => r().setChart({ open: !chartOpen })}
-        title={t('replay.chart.openTitle')}
-      >
-        {chartOpen ? t('replay.chart.hide') : t('replay.chart.open')}
-      </button>
-      <div className="hint">{t('replay.aids.keys')}</div>
+    </>
+  );
+}
+
+/** The new layout's "Small map": a part of the Display page of its own, its state on the header (DELTA4.md, 2). */
+export function SmallMapPanel() {
+  const docks = useShell((s) => s.layout === 'docks');
+  const map = useReplayStore((s) => s.map);
+  const dataset = useStore((s) => s.dataset);
+  if (!docks || !dataset) return null;
+  return (
+    <Section title={t('docks.smallMap.title')} right={<HeaderValue text={t(map === 'off' ? 'replay.map.off' : map === 'pip' ? 'replay.map.pip' : 'replay.map.full')} />}>
+      <SmallMapControls />
     </Section>
   );
 }

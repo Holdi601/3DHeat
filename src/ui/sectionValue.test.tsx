@@ -21,3 +21,12 @@ describe('a folded part says its value on its header', () => {
     shell.layout = was;
   });
 });
+
+describe('the small map in the new layout', () => {
+  it('a part of its own with its state on the header; in the classic layout under Lines and aids', async () => {
+    const fs = await import('node:fs');
+    const src = fs.readFileSync(new URL('./replay/DisplayPanel.tsx', import.meta.url), 'utf8');
+    expect(src).toContain('{!docks && <SmallMapControls />}');
+    expect(src).toMatch(/<Section title=\{t\('docks.smallMap.title'\)\} right=\{<HeaderValue/);
+  });
+});

@@ -530,5 +530,6 @@
   "docks.partHit.head": "Kopf",
   "docks.partHit.chest": "Brust",
   "docks.partHit.arms": "Arme",
-  "docks.partHit.legs": "Beine"
+  "docks.partHit.legs": "Beine",
+  "docks.smallMap.title": "Kleine Karte"
 }

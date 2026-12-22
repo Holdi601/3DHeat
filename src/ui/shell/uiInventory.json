@@ -57,6 +57,7 @@
    "docks.abilities.title",
    "docks.abilities.titleSiege",
    "docks.people.title",
+   "docks.smallMap.title",
    "heat.filterPanel.title",
    "heat.heatPanel.clamps",
    "heat.heatPanel.colours",
@@ -222,6 +223,14 @@
   ],
   "docks.abilities.titleSiege": [],
   "docks.people.title": [],
+  "docks.smallMap.title": [
+   "replay.map.full",
+   "replay.map.names",
+   "replay.map.off",
+   "replay.map.pip",
+   "replay.map.title",
+   "replay.map.trail"
+  ],
   "extractors.title": [
    "content.auto",
    "content.button.extract",
