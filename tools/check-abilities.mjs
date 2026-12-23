@@ -125,6 +125,8 @@ async function stances(width) {
   await page('list');
   await shot('stance-players');
   await page('display');
+  // The columns past position and time may come in a moment after the rest (a cold page took longer than 800 ms).
+  await p.waitForSelector('[data-section="docks.people.title"]', { timeout: 15_000 }).catch(() => {});
   check('Display has "People and stances"', (await p.locator('[data-section="docks.people.title"]').count()) === 1);
   // Labels is folded at first: its header opens it.
   const labels = p.locator('[data-section="replay.labels.title"]');
