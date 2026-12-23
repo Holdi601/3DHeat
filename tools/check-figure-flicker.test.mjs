@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dips, gpuShort, poseAgreement, posesAgree } from './check-figure-flicker.mjs';
+import { alignHeld, dips, gpuShort, poseAgreement, posesAgree } from './check-figure-flicker.mjs';
 
 describe('figure flicker gate', () => {
   it('passes figures that move smoothly', () => {
@@ -122,5 +122,32 @@ describe('figure flicker gate', () => {
     const speck = new Uint8Array(W * H);
     speck[5 * W + 5] = 1;
     expect(poseAgreement(speck, speck, W, H).figures).toBe(0);
+  });
+
+  it('compares the two runs when one app window came up narrower: the middle of the wider view (2026-12-23)', () => {
+    // The update of 2026-12-23: the GPU's run 1264 px wide, the CPU's 1108, both 864 high, and the poses were left
+    // unjudged. At one height the views share their focal length: the narrower is the middle of the wider.
+    const cpu = frame(xs.map((x) => ({ x })));
+    const pad = 37;
+    const wide = new Uint8Array((W + 2 * pad) * H);
+    for (let y = 0; y < H; y++) wide.set(cpu.subarray(y * W, (y + 1) * W), y * (W + 2 * pad) + pad);
+    const both = alignHeld({ width: W + 2 * pad, height: H, mask: wide }, { width: W, height: H, mask: cpu });
+    expect(both.cropped).toBe(true);
+    expect(both.width).toBe(W);
+    const r = poseAgreement(both.a, both.b, both.width, both.height);
+    expect(r).toEqual({ figures: 6, median: 1, iou: 1, poor: 0 });
+    // The other way round, and an odd difference (a half pixel off, within the pixel the measure allows).
+    const odd = new Uint8Array((W + 2 * pad + 1) * H);
+    for (let y = 0; y < H; y++) odd.set(cpu.subarray(y * W, (y + 1) * W), y * (W + 2 * pad + 1) + pad);
+    const back = alignHeld({ width: W, height: H, mask: cpu }, { width: W + 2 * pad + 1, height: H, mask: odd });
+    expect(posesAgree(poseAgreement(back.a, back.b, back.width, back.height))).toBe(true);
+    // Same size: as it was, nothing cut.
+    expect(alignHeld({ width: W, height: H, mask: cpu }, { width: W, height: H, mask: cpu })).toEqual({ a: cpu, b: cpu, width: W, height: H, cropped: false });
+    // Another height sees the match at another size: not compared.
+    expect(alignHeld({ width: W, height: H, mask: cpu }, { width: W, height: H - 8, mask: cpu.subarray(0, W * (H - 8)) })).toBeNull();
+    // Split runners in the narrower window still fail.
+    const split = frame(xs.map((x) => ({ x, split: true })));
+    const bad = alignHeld({ width: W + 2 * pad, height: H, mask: wide }, { width: W, height: H, mask: split });
+    expect(posesAgree(poseAgreement(bad.a, bad.b, bad.width, bad.height))).toBe(false);
   });
 });

@@ -183,7 +183,7 @@ async function load(page) {
 // ---- one run: the parts, each frame's figure pixels
 
 /** In the page: sets the view up, then reads `frames` frames a part back and counts the figure pixels of each. */
-async function runParts([parts, frames, gpuTracks, shots, still]) {
+async function runParts([parts, frames, gpuTracks, shots, still, held_tries]) {
   globalThis.__heat3dGpuTracks = gpuTracks === 'on';
   const eng = globalThis.__3dheat_engine;
   const useStore = globalThis.__heat3dNative ? await globalThis.__heat3dNative.store() : globalThis.__3dheat.useStore;
@@ -295,19 +295,23 @@ async function runParts([parts, frames, gpuTracks, shots, still]) {
     st().seek(d0.timeRange[0] + 0.3 * (d0.timeRange[1] - d0.timeRange[0]));
     pose(20, -40, dist);
     for (let i = 0; i < 150; i++) await raf();
-    const bg = await background(20);
-    for (let i = 0; i < 30; i++) await raf();
-    const f = await frame();
-    if (f && bg && f.width === bg.width && f.height === bg.height) {
-      const mask = new Uint8Array(f.width * f.height);
-      for (let i = 0, p = 0; i < f.rgba.length; i += 4, p++)
-        mask[p] = Math.abs(f.rgba[i] - bg.rgba[i]) + Math.abs(f.rgba[i + 1] - bg.rgba[i + 1]) + Math.abs(f.rgba[i + 2] - bg.rgba[i + 2]) > 60 ? 1 : 0;
-      const b64 = (u8) => {
-        let x = '';
-        for (let i = 0; i < u8.length; i += 0x8000) x += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
-        return btoa(x);
-      };
-      held = { width: f.width, height: f.height, mask: b64(mask), rgba: b64(new Uint8Array(f.rgba.buffer, f.rgba.byteOffset, f.rgba.byteLength)) };
+    // Taken again where a frame was not read back or the window changed size between the two: a moment the gate
+    // could not keep is the gate's failure, not the build's (`HELD_TRIES`).
+    for (let tries = 0; tries < held_tries && !held; tries++) {
+      const bg = await background(20);
+      for (let i = 0; i < 30; i++) await raf();
+      const f = await frame();
+      if (f && bg && f.width === bg.width && f.height === bg.height) {
+        const mask = new Uint8Array(f.width * f.height);
+        for (let i = 0, p = 0; i < f.rgba.length; i += 4, p++)
+          mask[p] = Math.abs(f.rgba[i] - bg.rgba[i]) + Math.abs(f.rgba[i + 1] - bg.rgba[i + 1]) + Math.abs(f.rgba[i + 2] - bg.rgba[i + 2]) > 60 ? 1 : 0;
+        const b64 = (u8) => {
+          let x = '';
+          for (let i = 0; i < u8.length; i += 0x8000) x += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+          return btoa(x);
+        };
+        held = { width: f.width, height: f.height, mask: b64(mask), rgba: b64(new Uint8Array(f.rgba.buffer, f.rgba.byteOffset, f.rgba.byteLength)), tries: tries + 1 };
+      }
     }
   }
   return { counts: out, switches, gpuTracks: !!eng.live.gpuTracks, held, why };
@@ -433,6 +437,29 @@ export function poseAgreement(gpu, cpu, width, height, area = POSE_AREA) {
 }
 
 /** Whether `poseAgreement`'s answer passes: the figures stand as the CPU has them. */
+/** Tries at the held moment in a run before its frame counts as not read back. */
+export const HELD_TRIES = 3;
+
+/**
+ * The two runs' held masks on one size. The app's window may come up narrower in one run than the other (2026-12-23:
+ * 1264 and 1108 px wide, both 864 high, and the update was left unjudged). The view's focal length follows its height
+ * (a vertical field of view), so at the same height the narrower view is the middle of the wider one: the wider mask is
+ * cut to it, its middle kept. Different heights see the match at different sizes: null.
+ */
+export function alignHeld(a, b) {
+  if (a.height !== b.height) return null;
+  if (a.width === b.width) return { a: a.mask, b: b.mask, width: a.width, height: a.height, cropped: false };
+  const w = Math.min(a.width, b.width);
+  const cut = (m) => {
+    if (m.width === w) return m.mask;
+    const off = (m.width - w) >> 1;
+    const out = new Uint8Array(w * m.height);
+    for (let y = 0; y < m.height; y++) out.set(m.mask.subarray(y * m.width + off, y * m.width + off + w), y * w);
+    return out;
+  };
+  return { a: cut(a), b: cut(b), width: w, height: a.height, cropped: true };
+}
+
 export function posesAgree(r) {
   return r.median >= POSE_MEDIAN && r.poor <= POSE_POOR_SHARE * r.figures;
 }
@@ -500,7 +527,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       r = TARGET === 'app' ? await openApp(tracks) : await openBrowser();
       const loaded = await load(r.page);
       console.log(`${TARGET} (${loaded.backend}, ${loaded.gpu}), ${loaded.rows} rows, figures placed by the ${tracks === 'on' ? 'GPU' : 'CPU'}`);
-      const run = await r.page.evaluate(runParts, [PARTS, FRAMES, tracks, SHOTS, TRACKS.length > 1]);
+      const run = await r.page.evaluate(runParts, [PARTS, FRAMES, tracks, SHOTS, TRACKS.length > 1, HELD_TRIES]);
       if (run.held) {
         const h = run.held;
         held[tracks] = { width: h.width, height: h.height, mask: new Uint8Array(Buffer.from(h.mask, 'base64')) };
@@ -569,11 +596,17 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (TRACKS.length > 1) {
     const a = held.on;
     const b = held.off;
-    if (!a || !b || a.width !== b.width || a.height !== b.height) {
+    const both = a && b ? alignHeld(a, b) : null;
+    if (!both) {
       unjudged++;
-      console.log('  ??   poses: the held moment was not read back in both runs');
+      console.log(
+        !a || !b
+          ? `  ??   poses: the held moment was not read back in the ${!a && !b ? 'two runs' : !a ? "GPU's run" : "CPU's run"} (${HELD_TRIES} tries)`
+          : `  ??   poses: the two runs' windows differ in height (${a.width}x${a.height}, ${b.width}x${b.height}): their views do not match`,
+      );
     } else {
-      const p = poseAgreement(a.mask, b.mask, a.width, a.height);
+      if (both.cropped) console.log(`  the two runs' windows were ${a.width} and ${b.width} px wide: both compared on the middle ${both.width} px`);
+      const p = poseAgreement(both.a, both.b, both.width, both.height);
       const ok = posesAgree(p);
       if (!p.figures) unjudged++;
       else if (!ok) failed++;
