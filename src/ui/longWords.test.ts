@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const rule = (css: string, sel: string) => {
@@ -34,5 +34,19 @@ describe('the + Filter menu', () => {
     const css = readFileSync('src/ui/docks/lens.css', 'utf8').replace(/\r\n/g, '\n');
     const r = rule(css, '.dock-pop.filter-pop');
     for (const p of ['position: fixed;', 'right: auto;', 'bottom: auto;', 'top: var(--pop-top']) expect(r).toContain(p);
+  });
+});
+
+describe('pop-ups that are a .dock-pop as well', () => {
+  it('place themselves over .dock-pop, whatever sheet comes last and wherever in it the rule stands', () => {
+    const dir = 'src/ui/docks';
+    const tsx = readdirSync(dir).filter((f) => f.endsWith('.tsx')).map((f) => readFileSync(`${dir}/${f}`, 'utf8')).join('\n');
+    const kinds = new Set([...tsx.matchAll(/["`]dock-pop ([a-z-]+)/g)].map((m) => m[1]));
+    expect(kinds.size).toBeGreaterThan(1);
+    const css = readdirSync(dir).filter((f) => f.endsWith('.css')).map((f) => readFileSync(`${dir}/${f}`, 'utf8').replace(/\r\n/g, '\n')).join('\n');
+    for (const k of kinds) {
+      // Its own place: written as `.dock-pop.<kind>`, never as `.<kind>` alone, which the base rule may beat.
+      expect(css, k).not.toMatch(new RegExp(`\\n\\.${k} \\{[^}]*\\b(position|top|right|bottom|left):`));
+    }
   });
 });

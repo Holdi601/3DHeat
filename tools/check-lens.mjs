@@ -91,6 +91,33 @@ async function open(width, file) {
   };
 }
 
+/**
+ * A pop-up opened by `opener` is drawn whole and on top: its middle and four points just inside its corners are its
+ * own, not the bar's or the side page's over it. Two style sheets of one weight let the later one place a pop-up
+ * (`.dock-pop` against `.filter-pop`), and a menu hidden under the bar passed every other check.
+ */
+async function popWhole(p, opener, sel, what, shot) {
+  const button = p.locator(`[data-testid="${opener}"]:visible`).first();
+  if (!(await button.count())) return void check(`${what}: its button is there`, false, opener);
+  await button.click();
+  await p.waitForTimeout(350);
+  const r = await p.evaluate((sel) => {
+    const m = [...document.querySelectorAll(sel)].find((x) => x.getBoundingClientRect().width);
+    if (!m) return { ok: false, why: 'not open' };
+    const b = m.getBoundingClientRect();
+    const pts = [[0.5, 0.5], [0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => [b.x + 8 + x * (b.width - 16), b.y + 8 + y * (b.height - 16)]);
+    const off = pts.filter(([x, y]) => !m.contains(document.elementFromPoint(x, y)));
+    const inWindow = b.x >= 0 && b.y >= 0 && b.right <= innerWidth && b.bottom <= innerHeight;
+    return { ok: b.height > 40 && !off.length && inWindow, why: `${Math.round(b.x)},${Math.round(b.y)} ${Math.round(b.width)}x${Math.round(b.height)}, covered at ${off.length} of 5 points` };
+  }, sel);
+  if (shot) await shot(`pop-${opener}`);
+  check(`${what} is drawn whole, on top, in the window`, r.ok, r.why);
+  await p.keyboard.press('Escape');
+  await p.waitForTimeout(150);
+  if (await p.locator(sel).first().isVisible().catch(() => false)) await button.click().catch(() => {});
+  await p.waitForTimeout(150);
+}
+
 async function shooter(width) {
   at = `${width} ${lang}`;
   const { p, ctx, errors, id, wait, shot, shown, state, whole } = await open(width, 'shooter.parquet');
@@ -100,6 +127,14 @@ async function shooter(width) {
   await p.evaluate(() => window.__3dheat.useStore.getState().setPlaying(false));
   await whole('Match');
   await shot('match');
+  // The follow chip's cameras: V follows somebody, its pop-up is whole, V again lets go.
+  await p.mouse.click(width * 0.35, 300);
+  await p.keyboard.press('KeyV');
+  await wait(500);
+  if (await shown('follow-chip')) await popWhole(p, 'follow-camera', '.follow-pop', 'The follow cameras', shot);
+  else check('V follows somebody, so the follow chip is there', false);
+  await p.keyboard.press('KeyV');
+  await wait(300);
   check('the bar starts with what is shown', (await p.locator('.dock-lens > *').first().getAttribute('data-testid')) === 'dock-scope');
   const row = await p.evaluate(() => [...document.querySelectorAll('.map-row button')].map((x) => x.dataset.testid));
   check('the row offers what the match has, and nothing a fight on foot cannot have', row.includes('row-names') && row.includes('row-shots') && !row.includes('row-heights') && !row.includes('row-explosions'), row.join(', '));
@@ -190,6 +225,11 @@ async function shooter(width) {
   await p.keyboard.press('Escape');
   await wait(200);
   check('Esc closes it', (await p.locator('.filter-pop').count()) === 0);
+  // Every other pop-up of the heat: the time's More, the jump kinds, the Showing picker where the bar folds it, Open.
+  await popWhole(p, 'time-more', '.dock-transport .dock-pop[role="dialog"]', 'More about time', shot);
+  await popWhole(p, 'jump-kind', '.dock-jump-pop', 'The kinds to jump to', shot);
+  if (await shown('show-pick')) await popWhole(p, 'show-pick', '.dock-pop[role="radiogroup"]', 'The Showing picker', shot);
+  await popWhole(p, 'dock-open', '.dock-menu', 'The Open menu', shot);
   // The scale.
   const drag = async (end, by) => {
     const h = await p.locator(id(`scale-${end}`)).boundingBox();
