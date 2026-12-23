@@ -144,6 +144,9 @@ describe('columns on demand', () => {
   it('never leaves to later a column the load itself reads', () => {
     for (const name of ['event', 'type', 'vehicle', 'won', 'winner', 'round', 'cost_usd', 'Source file', 'sessionStart', 'campaign'])
       expect(onDemandEligible(name), name).toBe(false);
+    // The figures' stance and arms: read once per match from the first frame.
+    for (const name of ['crouch', 'downed', 'surrendered', 'fakeSurrender', 'arrested', 'lean', 'Stance'])
+      expect(onDemandEligible(name), name).toBe(false);
     for (const name of ['speed', 'ammo_left', 'm0', 'heading']) expect(onDemandEligible(name), name).toBe(true);
     expect(onDemandOf({ extra: ['speed'], onDemand: ['speed', 'm0', 'event', 'm0'] })).toEqual(['m0']);
   });
