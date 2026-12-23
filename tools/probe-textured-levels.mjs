@@ -97,6 +97,7 @@ const launchOptions = {
     ...(TRACE || PACED ? [] : ['--disable-gpu-vsync', '--disable-frame-rate-limit']),
     '--renderer-process-limit=2',
     '--num-raster-threads=2',
+    '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND',
   ],
 };
 const context = USER_DATA ? await chromium.launchPersistentContext(resolve(USER_DATA), { ...launchOptions, viewport: { width: 1600, height: 900 } }) : null;
