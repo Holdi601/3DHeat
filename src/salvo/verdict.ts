@@ -118,6 +118,8 @@ export interface Summary {
   shells: number;
   hits: number;
   expected: number;
+  /** Variance of the hits about `expected` (the converter's beta-binomial per volley, `LUCK_RHO`). */
+  variance: number;
   best: number;
   /** Aim grade counts over volleys with a target. */
   grades: Record<AimGrade, number>;
@@ -146,6 +148,7 @@ export function summarise(vs: readonly Volley[], bandKm = 4, grid = 15): Summary
     shells: 0,
     hits: 0,
     expected: 0,
+    variance: 0,
     best: 0,
     grades: { good: 0, fair: 0, off: 0, unknown: 0 },
     causes: { none: 0, aim: 0, turn: 0, luck: 0, unknown: 0 },
@@ -171,6 +174,11 @@ export function summarise(vs: readonly Volley[], bandKm = 4, grid = 15): Summary
     s.judged++;
     s.hits += v.hits;
     s.expected += fin(v.hitsExpected) ? v.hitsExpected : 0;
+    if (fin(v.hitsExpected) && v.shells > 0) {
+      const n = v.shells;
+      const p = Math.min(Math.max(v.hitsExpected / n, 0), 1);
+      s.variance += n * p * (1 - p) * (1 + (n - 1) * LUCK_RHO);
+    }
     s.best += fin(v.hitsBest) ? v.hitsBest : 0;
     const u = luckDraw(v);
     if (u !== null) s.luck[Math.min(9, Math.floor(u * 10))]++;
@@ -256,4 +264,20 @@ function evenDraw(v: Pick<Volley, 'row' | 'time'>): number {
   h = Math.imul(h, 0x27d4eb2f);
   h ^= h >>> 13;
   return (h >>> 0) / 4294967296;
+}
+
+/**
+ * How much a volley's hits vary beyond independent shells, as the converter has it (`aiming.LUCK_RHO` of
+ * heat3d-wows: a volley's hit chance is only roughly known). Keep the two equal.
+ */
+export const LUCK_RHO = 0.4;
+
+/**
+ * Whether the hits of many volleys stand off the expected by more than chance: fewer or more than 1.64 standard
+ * deviations (one side, 5 %), else even. 85 hits for 100.5 expected over 31 volleys is luck evening out.
+ */
+export function luckOfMany(s: Pick<Summary, 'hits' | 'expected' | 'variance'>): 'below' | 'above' | 'even' {
+  if (!(s.expected > 0) || !(s.variance > 0)) return 'even';
+  const z = (s.hits - s.expected) / Math.sqrt(s.variance);
+  return z < -1.64 ? 'below' : z > 1.64 ? 'above' : 'even';
 }

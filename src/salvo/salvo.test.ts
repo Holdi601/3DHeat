@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../state/types';
 import { hasVolleys, volleysOf, type Volley } from './volleys';
-import { luckDraw, ringRadius, summarise, turnedKey, verdictOf } from './verdict';
+import { luckDraw, luckOfMany, ringRadius, summarise, turnedKey, verdictOf } from './verdict';
 
 type Row = Record<string, string | number> & { time: number; who?: string; x?: number; z?: number };
 
@@ -196,5 +196,16 @@ describe("the converter's own luck", () => {
       expect(u).toBeGreaterThanOrEqual(0.3);
       expect(u).toBeLessThan(0.5);
     }
+  });
+});
+
+describe('luck over many volleys', () => {
+  // "Unlucky more often than not" was said for 85 hits against 100.5 expected over 31 volleys: within chance.
+  it('names luck only beyond what chance gives', () => {
+    const per = 6 * 0.5 * 0.5 * (1 + 5 * 0.4);
+    expect(luckOfMany({ hits: 85, expected: 100.5, variance: 31 * per })).toBe('even');
+    expect(luckOfMany({ hits: 60, expected: 100.5, variance: 31 * per })).toBe('below');
+    expect(luckOfMany({ hits: 140, expected: 100.5, variance: 31 * per })).toBe('above');
+    expect(luckOfMany({ hits: 0, expected: 0, variance: 0 })).toBe('even');
   });
 });

@@ -59,13 +59,21 @@ try {
     }
   }
   if (!browser) throw new Error(`the DevTools port did not open: ${log.slice(-800)}`);
-  let page = null;
-  for (let i = 0; i < 600 && !page; i++) {
-    page = browser.contexts().flatMap((c) => c.pages()).find((x) => /^http:\/\/(127\.0\.0\.1:\d+|tauri\.localhost)\/(\?.*)?$/.test(x.url())) ?? null;
-    if (!page) await sleep(100);
-  }
-  if (!page) throw new Error('no viewer page');
-  await page.waitForFunction(() => !!globalThis.__3dheat_engine && !!globalThis.__heat3dSoak?.salvos, null, { timeout: 120_000 });
+  // The viewer's page; found again when the app has replaced it (a reload after a load, its watchdog).
+  let found = null;
+  const pageNow = async () => {
+    if (found && !found.isClosed()) return found;
+    found = null;
+    for (let i = 0; i < 600 && !found; i++) {
+      found = browser.contexts().flatMap((c) => c.pages()).find((x) => !x.isClosed() && /^http:\/\/(127\.0\.0\.1:\d+|tauri\.localhost)\/(\?.*)?$/.test(x.url())) ?? null;
+      if (!found) await sleep(100);
+    }
+    if (!found) throw new Error('no viewer page');
+    found.on('close', () => console.log('  (the page closed)'));
+    await found.waitForFunction(() => !!globalThis.__3dheat_engine && !!globalThis.__heat3dSoak?.salvos, null, { timeout: 120_000 });
+    return found;
+  };
+  let page = await pageNow();
   const backend = await page.evaluate(() => globalThis.__3dheat_engine.live.backend);
   console.log(`app backend: ${backend}`);
 
@@ -84,17 +92,29 @@ try {
     document.querySelector('.stage')?.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
   });
   await page.waitForFunction(() => document.querySelector('[data-testid=load-card-go]')?.disabled === false, null, { timeout: 120_000 });
+  console.log('  dropped');
   await page.evaluate(() => document.querySelector('[data-testid=load-card-go]').click());
-  await page.waitForFunction(() => {
-    const s = globalThis.__heat3dSoak.state();
-    return s.rows > 0 && !s.loading && !document.querySelector('[data-testid=load-card-go]');
-  }, null, { timeout: 600_000 });
+  for (const until = Date.now() + 600_000; ; ) {
+    try {
+      page = await pageNow();
+      await page.waitForFunction(() => {
+        const s = globalThis.__heat3dSoak.state();
+        return s.rows > 0 && !s.loading && !document.querySelector('[data-testid=load-card-go]');
+      }, null, { timeout: 600_000 });
+      break;
+    } catch (e) {
+      if (Date.now() > until || !/closed/.test(String(e))) throw e;
+    }
+  }
+  console.log('  loaded');
+  page = await pageNow();
   await page.evaluate(() => globalThis.__heat3dSoak.setMode('team'));
   await sleep(4000);
 
   // The same stretch three times: a warm-up (the first play after a load takes half a second once), then without
   // the volleys and with every ship's.
   const play = async (scope) => {
+    page = await pageNow();
     await page.evaluate(async (s) => {
       const h = globalThis.__heat3dSoak;
       await h.salvos(s);

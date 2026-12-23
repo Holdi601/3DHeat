@@ -13,7 +13,7 @@ import { formatDistance } from '../../units/format';
 import { CloseX } from '../shell/wayBack';
 import { useDamageUi } from '../damage/DamagePanel';
 import { hasVolleys, volleyLogSteps, type Volley, type VolleyLog } from '../../salvo/volleys';
-import { ringRadius, summarise, turnedKey, verdictOf, type Summary, type Verdict } from '../../salvo/verdict';
+import { luckOfMany, ringRadius, summarise, turnedKey, verdictOf, type Summary, type Verdict } from '../../salvo/verdict';
 import './salvo.css';
 
 /**
@@ -308,7 +308,7 @@ function SummaryView({ log, mine }: { log: VolleyLog; mine: Volley[] }) {
           <div className="salvo-say">
             {t('salvo.sum.hits', { hits: s.hits, expected: one(s.expected), best: one(s.best) })}
           </div>
-          <div className="salvo-line">{t(s.expected > 0 && s.hits < s.expected * 0.85 ? 'salvo.sum.belowLuck' : s.expected > 0 && s.hits > s.expected * 1.15 ? 'salvo.sum.aboveLuck' : 'salvo.sum.evenLuck')}</div>
+          <div className="salvo-line">{t(`salvo.sum.${luckOfMany(s)}Luck`)}</div>
           <div className="salvo-line">{t('salvo.sum.aimShare', { aim: pct(s.best > 0 ? s.expected / s.best : NaN) })}</div>
           <h4>{t('salvo.sum.grades')}</h4>
           <Bars

@@ -48,7 +48,8 @@ const gpuArgs =
     : SOFTWARE
       ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
       : ['--use-angle=d3d11', '--ignore-gpu-blocklist'];
-const browser = await chromium.launch({ args: [...gpuArgs, '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND'] });
+// WebGPU on the graphics card needs the full browser's headless mode, not the headless shell (as tools/check-visual.mjs).
+const browser = await chromium.launch({ ...(BACKEND === 'webgpu' && !SOFTWARE ? { channel: 'chromium' } : {}), args: [...gpuArgs, '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND'] });
 try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   const errors = [];
@@ -123,7 +124,12 @@ try {
     const d = H.useStore.getState().dataset;
     const t = H.useStore.getState().timeline.playhead;
     const before = e.salvos.build(d, t, 'off', null, 0);
-    const sel = e.salvos.build(d, t, 'selected', null, 0);
+    // The page's unit index is worked out in steps (`unitsSoon`): until it is there, no ship is "selected".
+    let sel = null;
+    for (let i = 0; i < 150 && !sel; i++) {
+      sel = e.salvos.build(d, t, 'selected', null, 0);
+      if (!sel) await new Promise((r) => setTimeout(r, 100));
+    }
     return { off: before ? before.count : 0, selected: sel ? sel.count : 0 };
   });
   check(drawn.off === 0, 'nothing drawn with the aid off');
