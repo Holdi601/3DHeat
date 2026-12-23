@@ -1707,13 +1707,13 @@
 }
 
 /* "Find a setting" on top of a Display page (FindSetting.tsx). */
-.dock-find {
+.set-find {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-.dock-find-box {
+.set-find-box {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1725,7 +1725,7 @@
   color: var(--text-dim);
 }
 
-.dock-find-box input {
+.set-find-box input {
   flex: 1;
   min-width: 0;
   height: 100%;
@@ -1735,14 +1735,14 @@
   color: var(--text);
 }
 
-.dock-find-list {
+.set-find-list {
   display: flex;
   flex-direction: column;
   max-height: 320px;
   overflow: auto;
 }
 
-.dock-find-list button {
+.set-find-list button {
   display: grid;
   gap: 1px;
   height: auto;
@@ -1753,12 +1753,12 @@
   white-space: normal;
 }
 
-.dock-find-list button:hover,
-.dock-find-list button:focus-visible {
+.set-find-list button:hover,
+.set-find-list button:focus-visible {
   background: var(--surface-3);
 }
 
-.dock-find-list small {
+.set-find-list small {
   color: var(--text-dim);
 }
 

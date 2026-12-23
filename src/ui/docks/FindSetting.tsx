@@ -23,8 +23,8 @@ export function FindSetting({ tab, page }: { tab: Workspace; page: Page }) {
   const found = useMemo(() => (words.trim() ? pageSettings(tab, words, onPageNow(page)) : []), [tab, page, words]);
   const clear = () => setWords('');
   return (
-    <div className="dock-page-bar dock-find" style={{ order: -1 }} data-testid="find-setting">
-      <label className="dock-find-box">
+    <div className="dock-page-bar set-find" style={{ order: -1 }} data-testid="find-setting">
+      <label className="set-find-box">
         <Icon name="search" size={14} />
         <input
           type="search"
@@ -44,7 +44,7 @@ export function FindSetting({ tab, page }: { tab: Workspace; page: Page }) {
         {words && <CloseX way="find-setting" onClose={clear} />}
       </label>
       {words.trim() !== '' && (
-        <div className="dock-find-list" role="listbox" aria-label={t('docks.find.placeholder')} data-testid="find-setting-list">
+        <div className="set-find-list" role="listbox" aria-label={t('docks.find.placeholder')} data-testid="find-setting-list">
           {found.map((f) => (
             <button key={`${f.part}|${f.label}`} type="button" role="option" aria-selected={false} data-usage="page:findGo" onClick={() => void go(tab, f, clear)}>
               <span>{f.label}</span>

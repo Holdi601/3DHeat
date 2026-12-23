@@ -123,15 +123,19 @@ async function stances(width) {
   await p.evaluate(() => window.__3dheat.useStore.getState().seek(45));
   await wait(800);
   await page('list');
-  await shot('players');
+  await shot('stance-players');
   await page('display');
   check('Display has "People and stances"', (await p.locator('[data-section="docks.people.title"]').count()) === 1);
+  // Labels is folded at first: its header opens it.
+  const labels = p.locator('[data-section="replay.labels.title"]');
+  if (!(await labels.evaluate((e) => e.classList.contains('open')).catch(() => true))) await labels.locator('header').first().click();
+  await wait(300);
   check('Labels offers Stance', (await p.locator(`${id('labels-everyday')} label`).allInnerTexts()).some((x) => /stance|haltung/i.test(x)));
-  await shot('display');
+  await shot('stance-display');
   await p.click(id('filter-add'));
   await wait(300);
   check('+ Filter offers Stance', (await shown('filter-stance')) === 1);
-  await shot('filter');
+  await shot('stance-filter');
   await p.click(id('filter-stance-crouch')).catch(() => check('crouched can be picked', false));
   await wait(400);
   check('crouched is one filter, said in a chip', (await p.evaluate(() => window.__3dheat.useStore.getState().filters.length)) === 1);
