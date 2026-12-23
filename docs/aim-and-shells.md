@@ -62,8 +62,8 @@ Shown plainly in the window:
 - When the replay holds no end of any shell of a volley (far from the recording player), it missed: hits always
   reach the replay, misses only near the recording player. The window says so.
 - Luck allows for how roughly a volley's hit chance is known: "bad luck" needs fewer hits than 95 of 100 volleys with
-  that chance get ("lucky": more than 95 of 100), as the model is approximate. The summary calls a ship lucky or unlucky only when its hits stand off the expected by more than
-  chance gives. All of this was measured over 30 replays and holds on matches it was not fitted on.
+  that chance get ("lucky": more than 95 of 100), as the model is approximate. The summary calls a ship lucky or
+  unlucky only when its hits stand off the expected by more than chance gives. All of this was measured over 30 replays and holds on matches it was not fitted on.
 
 ## Per game
 
