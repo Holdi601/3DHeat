@@ -5,6 +5,7 @@ import { msg as message, say } from './msg';
 import type { Breakables } from './breakables';
 import type { MirroredGame } from './frames';
 import type { LevelPlants } from '../render/plants';
+import { unpackParts } from './partTable';
 
 export interface ModelProgress {
   label: string;
@@ -126,6 +127,7 @@ export class ModelLoader {
         if (this.worker === worker) this.worker = null;
         if (msg.kind === 'error') done.reject(new Error(say(msg.message)));
         else {
+          const parts = unpackParts(msg.parts, say);
           done.resolve({
             vertices: msg.vertices,
             colours: msg.colours,
@@ -151,9 +153,9 @@ export class ModelLoader {
             sourceStructureTriangles: msg.sourceStructureTriangles,
             ...(msg.dropped ? { dropped: msg.dropped } : {}),
             error: msg.error,
-            partNames: msg.partNames,
-            partClasses: msg.partClasses,
-            partReasons: msg.partReasons.map(say),
+            partNames: parts.names,
+            partClasses: parts.classes,
+            partReasons: parts.reasons,
             partRuns: msg.partRuns,
             partBounds: msg.partBounds,
             ...(msg.breakables ? { breakables: msg.breakables } : {}),

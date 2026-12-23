@@ -9,6 +9,7 @@ import type { MirroredGame } from './frames';
 import { errorMsg, msg, type Msg } from './msg';
 import { buildRemap, compactGeometry, simplifyIndices, STRUCTURE_BUDGET_SHARE } from './simplify';
 import { buffersIn } from './transferables';
+import { packParts, partBuffers, type PackedParts } from './partTable';
 
 /**
  * Model parsing, classification and simplification, off the main thread.
@@ -100,9 +101,8 @@ export type ModelResponse =
        * to be scaled to.
        */
       groundBand: { minY: number; maxY: number };
-      partNames: string[];
-      partClasses: PartClass[];
-      partReasons: Msg[];
+      /** The parts' names, classes and reasons, packed to be handed over (`partTable.ts`). */
+      parts: PackedParts;
       /** Which part each triangle came from, per set; see `ModelLevel.partRuns`. */
       partRuns: { ground: Uint32Array | null; structure: Uint32Array | null; water: Uint32Array | null; nav: Uint32Array | null };
       /** Each part's box, six floats (min xyz, max xyz); see `ModelLevel.partBounds`. */
@@ -309,6 +309,11 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
       structureEdges[i] = to >= 0 ? to : 0;
     }
 
+    const parts = packParts(
+      raw.parts.map((p) => p.name),
+      classes,
+      classification.why,
+    );
     post(
       {
         id,
@@ -339,9 +344,7 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
         error: Math.max(ground.error, structure.error),
         bounds: raw.bounds,
         groundBand: heightBand(packed.vertices, groundIndices),
-        partNames: raw.parts.map((p) => p.name),
-        partClasses: classes,
-        partReasons: classification.why,
+        parts,
         partRuns,
         partBounds,
         breakables,
@@ -350,6 +353,7 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
       [
         ...new Set<Transferable>([
           ...buffersIn([raw.plants, partRuns, breakables, raw.says, raw.env, raw.droppedVertices]),
+          ...partBuffers(parts),
           packed.vertices.buffer,
           ...(packed.colours ? [packed.colours.buffer] : []),
           ...(packed.uvs ? [packed.uvs.buffer] : []),
