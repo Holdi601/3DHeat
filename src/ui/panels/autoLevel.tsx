@@ -14,9 +14,10 @@
  * from where its ground units drove (`trackGround`), until a level of its map
  * is in the levels folder.
  *
- * Once per pick, after the data is loaded, and only while no level is: a
- * level the person chose is never replaced. A small chip over the view says
- * which level was picked, with a way to change it.
+ * Once per pick, after the data is loaded, while no level is or the level is
+ * one that came by itself for the data before (a second recording on another
+ * map goes onto its own map): a level the person chose is never replaced. A
+ * small chip over the view says which level was picked, with a way to change it.
  */
 
 import { levelMismatch, stem } from './levelMismatch';
@@ -66,6 +67,12 @@ interface AutoLevelState {
   error: string | null;
   /** The tables' own footers are still being read for the game or map the pick's files did not name; the pick waits. */
   reading?: boolean;
+  /**
+   * The level that came by itself for the data before this pick (its `name`), which this pick may replace with its
+   * own map's; null when the level there was chosen, or none was. Only once the pick's data is in (`from` is the data
+   * before), so a pick never loaded leaves the level as it was.
+   */
+  replaces?: { level: string; from: Dataset | null } | null;
 }
 
 export const useAutoLevel = create<AutoLevelState>(() => ({ wanted: null, status: 'idle', level: null, label: null, error: null }));
@@ -81,7 +88,8 @@ const READ_WAIT_MS = 8000;
  */
 export function noteWantedLevel(game: string | null, map: string | null, more?: Promise<{ gameId: string | null; map: string | null }>): void {
   const wanted = { game, map };
-  useAutoLevel.setState({ wanted, status: 'idle', level: null, label: null, picked: false, error: null, reading: !!more });
+  const replaces = replaceableLevel(useAutoLevel.getState(), useStore.getState().level?.name ?? null, useStore.getState().dataset);
+  useAutoLevel.setState({ wanted, status: 'idle', level: null, label: null, picked: false, error: null, reading: !!more, replaces });
   if (!more) return;
   const late = new Promise<null>((done) => setTimeout(() => done(null), READ_WAIT_MS));
   void Promise.race([more, late])
@@ -92,6 +100,21 @@ export function noteWantedLevel(game: string | null, map: string | null, more?: 
       const filled = found ? { game: game ?? found.gameId, map: map ?? found.map } : wanted;
       useAutoLevel.setState({ wanted: filled.game === game && filled.map === map ? wanted : filled, reading: false });
     });
+}
+
+/** The level a new pick may replace: the one there, when it came by itself and was not picked with the files. */
+export function replaceableLevel(s: Pick<AutoLevelState, 'status' | 'level' | 'picked'>, current: string | null, data: Dataset | null): AutoLevelState['replaces'] {
+  return s.status === 'loaded' && !s.picked && !!s.level && s.level === current ? { level: current, from: data } : null;
+}
+
+/**
+ * Whether the pick looks for a level now: its data is in, and no level is there or only the one it may replace
+ * (`replaces`), once the data is the pick's own and not the one before.
+ */
+export function pickDue(dataset: Dataset | null, levelName: string | null, s: Pick<AutoLevelState, 'status' | 'wanted' | 'reading' | 'replaces'>): boolean {
+  if (!dataset || s.status !== 'idle' || !s.wanted || s.reading) return false;
+  if (!levelName) return true;
+  return !!s.replaces && s.replaces.level === levelName && s.replaces.from !== dataset && !!s.wanted.map;
 }
 
 /**
@@ -166,11 +189,20 @@ export function catalogModel(path: string): ModelUrl {
   return { name: path.split('/').pop() ?? path, url: new URL(`${CATALOG_ROUTE}/file?path=${encodeURIComponent(path)}`, location.href).href };
 }
 
-/** Whether a level was put there since `since`: the person's choice, which stands. */
-const levelTaken = () => !!useStore.getState().level;
+/**
+ * Whether a level is there that the person chose, which stands: any level but the one that came by itself for the
+ * data before, which a pick on another map replaces (`AutoLevelState.replaces`).
+ */
+const levelTaken = () => {
+  const name = useStore.getState().level?.name ?? null;
+  return !!name && name !== useAutoLevel.getState().replaces?.level;
+};
 
 /** Loads a level of the levels folder as the level; one the person chose meanwhile stands, unless `replace` (a mission opened on its own map). */
 export async function loadCatalogLevel(item: CatalogItem, replace = false): Promise<void> {
+  // The level the data before had, which this one replaces (never one the person chose: `levelTaken`).
+  const swap = !!useStore.getState().level && !levelTaken();
+  if (swap) replace = true;
   useAutoLevel.setState({ status: 'loading', label: item.name, picked: false, error: null });
   try {
     if (item.layouts) {
@@ -311,8 +343,13 @@ async function pickLevel(d: Dataset): Promise<void> {
   if (wanted?.map) {
     const hit = levelForMap(await catalogItems(), wanted.map, game);
     if (levelTaken() || !sameData(useStore.getState().dataset, d)) return void useAutoLevel.setState({ status: 'none' });
+    // The level there already is this map's (two recordings of one map): it stays, not loaded again.
+    const there = useStore.getState().level?.name ?? null;
+    if (hit && there && there === hit.path.split('/').pop()) return void useAutoLevel.setState({ status: 'loaded', level: there, label: hit.name });
     if (hit) return loadCatalogLevel(hit);
   }
+  // No level of the new map: the one before stays (the chip says it is another map's).
+  if (useStore.getState().level) return void useAutoLevel.setState({ status: 'none' });
   // A recording on the earth: its theatre, streamed.
   if ((game && THEATRE_GAMES.test(game)) || d.geo?.theatre) {
     if (await streamTheatreUnder(d)) return;
@@ -349,13 +386,16 @@ export function AutoLevelChip() {
   const dropped = useStore((s) => (s.level?.kind === 'model' ? (s.level.droppedVertices ?? null) : null));
   const kept = useAutoLevel((s) => s.kept ?? null);
 
+  const replaces = useAutoLevel((s) => s.replaces ?? null);
+
   // A level's surface maps beside it, read at Level detail: Full (`levelSurfaces.ts`).
   useEffect(() => followLevelSurfaces({ items: catalogItems, model: catalogModel, levelOf: modelLevelFrom, atlasMax: () => modelLoader.atlasMax }), []);
 
   useEffect(() => {
-    if (!dataset || levelName || status !== 'idle' || !wanted || reading) return;
-    void pickLevel(dataset);
-  }, [dataset, levelName, status, wanted, reading]);
+    if (!pickDue(dataset, levelName, { status, wanted, reading, replaces })) return;
+    // The level before is replaceable only for this pick.
+    void pickLevel(dataset!).finally(() => useAutoLevel.setState({ replaces: null }));
+  }, [dataset, levelName, status, wanted, reading, replaces]);
 
   if (error && !levelName && status !== 'loading') {
     return (

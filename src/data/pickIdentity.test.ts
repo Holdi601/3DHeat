@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { parquetWriteBuffer } from 'hyparquet-writer';
 import { gameName, gameOfKind, pickIdentity, tableIdentity } from './pickIdentity';
-import { noteWantedLevel, useAutoLevel } from '../ui/panels/autoLevel';
+import { noteWantedLevel, pickDue, replaceableLevel, useAutoLevel } from '../ui/panels/autoLevel';
+import { useStore } from '../state/store';
+import type { Dataset } from '../state/types';
 import { estimateLoadSeconds } from './memory';
 import { tacticsGameFor } from '../tactics/games';
 import { levelForMap, type CatalogItem } from './catalogIndex';
@@ -101,6 +103,41 @@ describe('what plain tables say of themselves', () => {
     answer({ gameId: 'cs2', map: 'de_test' });
     await new Promise((r) => setTimeout(r, 0));
     expect(useAutoLevel.getState()).toMatchObject({ reading: false, wanted: { game: 'warthunder', map: 'test_map_a' } });
+  });
+});
+
+describe('a second recording on another map', () => {
+  const bounds = { minX: 0, minY: 0, minZ: 0, maxX: 1, maxY: 1, maxZ: 1 };
+  const before = { name: 'first', count: 1, bounds } as unknown as Dataset;
+  const after = { name: 'second', count: 1, bounds } as unknown as Dataset;
+  const wanted = { game: 'readyornot', map: 'RoN_Beta' };
+
+  it('replaces the level that came by itself for the recording before, once its own data is in', () => {
+    const replaces = replaceableLevel({ status: 'loaded', level: 'RoN_Alpha.glb', picked: false }, 'RoN_Alpha.glb', before);
+    expect(replaces).toEqual({ level: 'RoN_Alpha.glb', from: before });
+    // Not while the data shown is still the one before (the new pick may never be loaded).
+    expect(pickDue(before, 'RoN_Alpha.glb', { status: 'idle', wanted, reading: false, replaces })).toBe(false);
+    expect(pickDue(after, 'RoN_Alpha.glb', { status: 'idle', wanted, reading: false, replaces })).toBe(true);
+    // A pick that names no map keeps the level.
+    expect(pickDue(after, 'RoN_Alpha.glb', { status: 'idle', wanted: { game: 'readyornot', map: null }, reading: false, replaces })).toBe(false);
+  });
+
+  it('never replaces a level the person chose or picked with the files', () => {
+    // Another level than the automatic one is there: the person chose it.
+    expect(replaceableLevel({ status: 'loaded', level: 'RoN_Alpha.glb', picked: false }, 'Other.glb', before)).toBeNull();
+    expect(replaceableLevel({ status: 'loaded', level: 'RoN_Alpha.glb', picked: true }, 'RoN_Alpha.glb', before)).toBeNull();
+    expect(replaceableLevel({ status: 'none', level: null, picked: false }, 'Other.glb', before)).toBeNull();
+    expect(pickDue(after, 'Other.glb', { status: 'idle', wanted, reading: false, replaces: null })).toBe(false);
+    // With no level at all the pick runs as before.
+    expect(pickDue(after, null, { status: 'idle', wanted, reading: false, replaces: null })).toBe(true);
+  });
+
+  it('notes the automatic level as replaceable when the next files are picked', () => {
+    useStore.setState({ level: { name: 'RoN_Alpha.glb' } as never, dataset: before });
+    useAutoLevel.setState({ status: 'loaded', level: 'RoN_Alpha.glb', picked: false });
+    noteWantedLevel('readyornot', 'RoN_Beta');
+    expect(useAutoLevel.getState().replaces).toEqual({ level: 'RoN_Alpha.glb', from: before });
+    useStore.setState({ level: null, dataset: null });
   });
 });
 
