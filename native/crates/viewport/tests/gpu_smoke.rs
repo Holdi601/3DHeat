@@ -2034,3 +2034,39 @@ fn says_when_the_device_is_lost() {
     heat3d_viewport::viewport::mark_lost(&snap, "later");
     assert_eq!(snap.lock().json, format!("{{\"lost\":{why:?}}}"));
 }
+
+/// A level whose shapes are all placed kinds (`plants.rs`) has no mesh of its own: its atlas is held apart and the
+/// placed kinds drawn from it, not dropped for want of a mesh (the app drew such a level grey); let go with the level.
+#[test]
+fn keeps_the_atlas_of_a_level_without_a_mesh() {
+    let required = std::env::var("HEAT3D_GPU_SMOKE").is_ok_and(|v| v == "1");
+    let adapter = match heat3d_viewport::viewport::adapter(None) {
+        Ok((_, a, _)) => a,
+        Err(e) => {
+            assert!(!required, "HEAT3D_GPU_SMOKE=1 but no adapter: {e:#}");
+            eprintln!("skipped: no GPU adapter ({e:#})");
+            return;
+        }
+    };
+    if !required && matches!(adapter.get_info().device_type, wgpu::DeviceType::Cpu | wgpu::DeviceType::VirtualGpu | wgpu::DeviceType::Other) {
+        eprintln!("skipped: a software adapter, and HEAT3D_GPU_SMOKE is not set");
+        return;
+    }
+    let mut r = Renderer::new(&adapter, wgpu::TextureFormat::Rgba8Unorm).expect("renderer");
+    let words = |w: &[u32]| w.iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<u8>>();
+    // A 2 x 2 atlas, one mip level: mesh id 0, width, height, levels, then its RGBA.
+    let image = |kind: u32| {
+        let mut b = words(&[kind, 0, 2, 2, 1]);
+        b.extend_from_slice(&[200u8; 16]);
+        b
+    };
+    r.level_message(&words(&[LEVEL_NONE])).expect("none");
+    let before = r.level_bytes();
+    r.level_message(&image(LEVEL_IMAGE)).expect("atlas");
+    assert!(r.level_atlas_loose(), "the atlas kept with no mesh to put it on");
+    r.level_message(&image(LEVEL_SURFACE)).expect("surface atlas");
+    assert!(r.level_bytes() > before, "its bytes counted");
+    r.level_message(&words(&[LEVEL_NONE])).expect("none again");
+    assert!(!r.level_atlas_loose(), "let go with the level");
+    assert_eq!(r.level_bytes(), before);
+}

@@ -985,6 +985,23 @@ pub struct BuiltImage {
     bytes: u64,
 }
 
+impl BuiltImage {
+    /// Its view, to draw from.
+    pub fn view(&self) -> &wgpu::TextureView {
+        &self.view
+    }
+
+    /// Its bytes on the card.
+    pub fn bytes(&self) -> u64 {
+        self.bytes
+    }
+
+    /// Its texture let go at once.
+    pub fn destroy(&self) {
+        self.texture.destroy();
+    }
+}
+
 /// A level's new index sets (`LEVEL_INDICES`), apart from the mesh they go on.
 pub struct BuiltIndices {
     ground: Option<Indices>,

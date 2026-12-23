@@ -74,7 +74,7 @@ import { FigureSkins } from '../figureSkins';
 import { POST_FLOATS, packPostUniforms } from '../post/tacticalPost';
 import { NativeTerrain } from './nativeTerrain';
 import { NativePlants } from './nativePlants';
-import { ATLAS_MIP_LEVELS, LEVEL_DROP, LEVEL_IMAGE, LEVEL_MAP, LEVEL_NONE, imageLevels, imageMessage, indicesMessage, levelSurfaceMessage, meshMessage, tilesMessage } from './levelMessages';
+import { ATLAS_MIP_LEVELS, LEVEL_DROP, LEVEL_IMAGE, LEVEL_MAP, LEVEL_NONE, imageLevels, imageMessage, indicesMessage, levelSends, levelSurfaceMessage, meshMessage, tilesMessage } from './levelMessages';
 import { isRawAtlas, SURFACE_MIP_LEVELS } from '../../data/atlas';
 import { levelIndexSets, type LevelIndexSets, type LevelTextureUploader } from '../levelIndices';
 import { slabPlan, type SlabSource } from '../levelSlabs';
@@ -1073,12 +1073,13 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
         .catch((e: unknown) => console.warn('native viewport: map', e));
       return;
     }
-    if (level.indices.length === 0) return;
     // The ground, the structures (faces and edges), the water, the UVs and tiles: the viewport
     // draws them, seals the structures' depth and peels their layers for the heat's occlusion.
-    this.sendLevelMesh(level, levelIndexSets(level), false);
+    // The atlas goes without them too: a level of placed kinds only draws them from it (`levelSends`).
+    const sends = levelSends(level);
+    if (sends.mesh) this.sendLevelMesh(level, levelIndexSets(level), false);
     // The level's own UVs or a placed kind's shapes (their images packed into the same atlas: `levelAtlas`).
-    const atlas = levelAtlas(level);
+    const atlas = sends.atlas;
     if (atlas) {
       // `loadAtlas`: decoded, its mip levels by the browser's scaler, sent once whole.
       // As large as the card takes (`atlasCeiling` made it so): not the browser's 8192.

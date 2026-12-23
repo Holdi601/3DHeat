@@ -659,6 +659,9 @@ pub struct Renderer {
     pub gpu_bytes: u64,
     /// The level's meshes: one, or a big level's slabs and their spill (`LevelMesh::into_slabs`).
     level: Vec<crate::occlusion::GpuMesh>,
+    /// The level's atlas and surface atlas while it has no mesh of its own to hold them: a level whose shapes
+    /// are all placed kinds (`plants.rs` draws them from these). Put on the level's mesh if one comes.
+    loose_images: [Option<crate::occlusion::BuiltImage>; 2],
     /// How many of a slabbed level's meshes are drawn (`meshes`): each is drawn once into one pixel
     /// (`touch_slab`) the frame before it is shown, one a frame, as the web does (`touchSlab`). The
     /// whole of a big level's first draw at once held the card for a long present.
@@ -1245,6 +1248,7 @@ impl Renderer {
             dropped_rows: 0,
             gpu_bytes: 0,
             level: Vec::new(),
+            loose_images: [None, None],
             level_shown: 0,
             level_touched: std::cell::Cell::new(0),
             world: Default::default(),
@@ -1381,7 +1385,57 @@ impl Renderer {
         self.map = None;
         self.wire_wanted.clear();
         self.level = level.and_then(|l| crate::occlusion::GpuMesh::new(&self.device, l, "level", false)).into_iter().collect();
+        self.settle_loose_images(level.is_some());
         self.show_level(true);
+    }
+
+    /// The level's atlas (`LEVEL_IMAGE`, `surface` false) or surface atlas: on each of its meshes (a big level's
+    /// slabs share it), counted once; held apart while it has none (`loose_images`).
+    fn put_level_image(&mut self, img: crate::occlusion::BuiltImage, surface: bool) {
+        if self.level.is_empty() {
+            if let Some(old) = self.loose_images[surface as usize].replace(img) {
+                old.destroy();
+            }
+            return;
+        }
+        for (k, m) in self.level.iter_mut().enumerate() {
+            if surface {
+                m.put_surface_shared(&img, k == 0);
+            } else {
+                m.put_image_shared(&img, k == 0);
+            }
+        }
+        if !surface {
+            self.put_pending_tiles();
+        }
+    }
+
+    /// A new level's meshes in place (`same`: of the level whose images came before them): the images held
+    /// apart go onto them; otherwise (no level, another level) they are let go.
+    fn settle_loose_images(&mut self, same: bool) {
+        for surface in [false, true] {
+            let Some(img) = self.loose_images[surface as usize].take() else { continue };
+            if same && !self.level.is_empty() {
+                self.put_level_image(img, surface);
+            } else if !same {
+                img.destroy();
+            } else {
+                self.loose_images[surface as usize] = Some(img);
+            }
+        }
+    }
+
+    /// Whether the level's atlas is held with no mesh of the level to hold it (`loose_images`), for tests.
+    pub fn level_atlas_loose(&self) -> bool {
+        self.loose_images[0].is_some()
+    }
+
+    /// The level's atlas and surface atlas once here: on its first mesh, or held apart (`loose_images`).
+    fn level_images(&self) -> Option<(&wgpu::TextureView, Option<&wgpu::TextureView>)> {
+        match self.level.first() {
+            Some(m) => m.texture.as_ref().map(|t| (&t.1, m.surface.as_ref().map(|s| &s.1))),
+            None => self.loose_images[0].as_ref().map(|a| (a.view(), self.loose_images[1].as_ref().map(|s| s.view()))),
+        }
     }
 
     /// A new level's meshes in place: one shown at once (`all`, or a level in one piece), a
@@ -1423,22 +1477,14 @@ impl Renderer {
                     }
                 }
                 self.level = m;
+                // The images of this level that came before any mesh of it (none came: the level went first).
+                self.settle_loose_images(true);
                 // The same level again with other index sets (`keep`) is shown at once: its old
                 // slabs are gone, and the level must not empty out for a few frames.
                 self.show_level(keep);
             }
-            LevelReady::Image(img) => {
-                // On every one of the level's meshes (a big level's slabs share it), counted once.
-                for (k, m) in self.level.iter_mut().enumerate() {
-                    m.put_image_shared(&img, k == 0);
-                }
-                self.put_pending_tiles();
-            }
-            LevelReady::Surface(img) => {
-                for (k, m) in self.level.iter_mut().enumerate() {
-                    m.put_surface_shared(&img, k == 0);
-                }
-            }
+            LevelReady::Image(img) => self.put_level_image(img, false),
+            LevelReady::Surface(img) => self.put_level_image(img, true),
             LevelReady::Indices(sets) => {
                 // Ground edges built from the old sets are for another level now.
                 self.level_token += 1;
@@ -1492,31 +1538,17 @@ impl Renderer {
                 let l = LevelMesh::parse(&b[8..]).ok_or_else(|| anyhow::anyhow!("level mesh body"))?;
                 self.set_level(Some(&l));
             }
-            LEVEL_IMAGE => {
+            LEVEL_IMAGE | LEVEL_SURFACE => {
+                // Held apart while the level has no mesh (all its shapes placed kinds, drawn from it).
                 let (width, height, mips) = (w(2)?, w(3)?, w(4)?);
-                if !self.level.is_empty() {
-                    let img = crate::occlusion::build_image(&self.device, &self.queue, false, width, height, mips, &b[20..])?;
-                    for (k, m) in self.level.iter_mut().enumerate() {
-                        m.put_image_shared(&img, k == 0);
-                    }
-                    self.put_pending_tiles();
-                }
+                let img = crate::occlusion::build_image(&self.device, &self.queue, false, width, height, mips, &b[20..])?;
+                self.put_level_image(img, w(0)? == LEVEL_SURFACE);
             }
             LEVEL_TILES => {
                 let (n, surface) = (w(1)? as usize, w(2)? != 0);
                 anyhow::ensure!(b.len() >= 12 + n * 4, "level tiles short");
                 let rects: Vec<f32> = b[12..12 + n * 4].chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
                 self.pending_tiles = Some((rects, surface));
-            }
-            LEVEL_SURFACE => {
-                let (width, height, mips) = (w(2)?, w(3)?, w(4)?);
-                if !self.level.is_empty() {
-                    let img = crate::occlusion::build_image(&self.device, &self.queue, false, width, height, mips, &b[20..])?;
-                    // On every slab of the level, counted once.
-                    for (k, m) in self.level.iter_mut().enumerate() {
-                        m.put_surface_shared(&img, k == 0);
-                    }
-                }
             }
             LEVEL_INDICES => {
                 let (ng, ns, ne) = (w(1)? as usize, w(2)? as usize, w(3)? as usize);
@@ -1660,7 +1692,7 @@ impl Renderer {
     }
 
     pub fn level_bytes(&self) -> u64 {
-        self.meshes().map(|l| l.bytes).sum::<u64>() + self.terrain.bytes + self.plants.bytes() + self.map.as_ref().map_or(0, |m| m.0.width() as u64 * m.0.height() as u64 * 4)
+        self.meshes().map(|l| l.bytes).sum::<u64>() + self.loose_images.iter().flatten().map(|i| i.bytes()).sum::<u64>() + self.terrain.bytes + self.plants.bytes() + self.map.as_ref().map_or(0, |m| m.0.width() as u64 * m.0.height() as u64 * 4)
     }
 
     pub fn wanted_columns(&self) -> Vec<(usize, String)> {
@@ -2617,7 +2649,7 @@ impl Renderer {
 
     /// Whether the plants draw from the level's atlas: a shape has UVs and the atlas is here.
     fn plant_atlas_arrived(&self) -> bool {
-        self.plants.textured() && self.level.first().is_some_and(|m| m.texture.is_some())
+        self.plants.textured() && self.level_images().is_some()
     }
 
     /// Draws `range` of the frame's plant draws, `which` of their indices, with one of the plants' pipelines, a
@@ -2632,10 +2664,9 @@ impl Renderer {
         if range.is_empty() {
             return;
         }
-        let arrived = self.plant_atlas_arrived();
-        let m = self.level.first().filter(|_| arrived);
-        let view = m.and_then(|m| m.texture.as_ref()).map_or(&self.atlas_view, |t| &t.1);
-        let surface = m.and_then(|m| m.surface.as_ref()).map_or(&self.surface_view, |t| &t.1);
+        let got = self.level_images().filter(|_| self.plants.textured());
+        let view = got.map_or(&self.atlas_view, |g| g.0);
+        let surface = got.and_then(|g| g.1).unwrap_or(&self.surface_view);
         let Some(g1) = self.plants.atlas_group(&self.device, pipe, view, &self.occ.atlas_sampler, surface) else { return };
         pass.set_pipeline(pipe);
         pass.set_bind_group(0, g0, &[]);

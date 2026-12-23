@@ -24,6 +24,7 @@
  *   texture kept (`setLevelIndices`).
  */
 import { ATLAS_MIP_LEVELS, isRawAtlas, rawAtlasPieces } from '../../data/atlas';
+import { levelAtlas, type ModelLevel } from '../level';
 import { bytesOf } from './messageParts';
 
 export const LEVEL_NONE = 0;
@@ -46,6 +47,19 @@ export const LEVEL_TILES = 12;
  * scaled down, as `loadAtlas` does on a smaller device. A level's atlas is sent up to the card's own limit.
  */
 export const NATIVE_TEXTURE_LIMIT = 8192;
+
+/**
+ * What of a model level goes to the viewport (`setLevel`): its mesh when it has triangles of its own (ground,
+ * structures or water), and its atlas (`levelAtlas`) either way. A level whose shapes are all
+ * placed kinds (`plants.ts`) has no mesh, and its plants draw from the atlas: sent only with a mesh, the app drew
+ * such a level grey where the browser drew it textured.
+ */
+export function levelSends(
+  level: Pick<ModelLevel, 'indices' | 'structureIndices' | 'waterIndices' | 'atlas' | 'uvs' | 'plants'>,
+): { mesh: boolean; atlas: Blob | null } {
+  const mesh = level.indices.length > 0 || (level.structureIndices?.length ?? 0) > 0 || (level.waterIndices?.length ?? 0) > 0;
+  return { mesh, atlas: levelAtlas(level) };
+}
 
 export interface MeshSource {
   vertices: Float32Array;

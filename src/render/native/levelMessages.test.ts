@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { rawAtlasBlob } from '../../data/atlas';
-import { indicesMessage, LEVEL_INDICES, LEVEL_MESH, LEVEL_SURFACE, LEVEL_TILES, levelSurfaceMessage, meshMessage, tilesMessage } from './levelMessages';
+import type { LevelPlants } from '../plants';
+import { indicesMessage, LEVEL_INDICES, LEVEL_MESH, LEVEL_SURFACE, LEVEL_TILES, levelSends, levelSurfaceMessage, meshMessage, tilesMessage } from './levelMessages';
 
 const words = (parts: Uint8Array[]) => {
   const all = new Uint8Array(parts.reduce((n, p) => n + p.byteLength, 0));
@@ -56,5 +57,18 @@ describe('level messages to the native viewport', () => {
     expect([...new Uint32Array(m.buffer, 0, 3)]).toEqual([LEVEL_TILES, 4, 1]);
     expect([...new Float32Array(m.buffer, 12, 4)]).toEqual([0, 0, 0.5, 0.25]);
     expect([...new Uint32Array(tilesMessage(null, false).buffer)]).toEqual([LEVEL_TILES, 0, 0]);
+  });
+
+  it('sends the atlas of a level whose shapes are all placed kinds, with no mesh', () => {
+    // One placed kind of one shape with UVs: its image packed into the level's atlas.
+    const plants = { kinds: [{ lods: [{ uvs: new Float32Array([0.5, 0.5, 0.2, 0.1, 0.9, 0.3]) }] }] } as unknown as LevelPlants;
+    const atlas = new Blob([new Uint8Array(4)], { type: 'image/png' });
+    const none = new Uint32Array(0);
+    const placedOnly = levelSends({ indices: none, atlas, uvs: null, plants });
+    expect(placedOnly).toEqual({ mesh: false, atlas });
+    // Structures with no ground are a mesh all the same.
+    expect(levelSends({ indices: none, structureIndices: new Uint32Array([0, 1, 2]), atlas, uvs: null, plants }).mesh).toBe(true);
+    // Nothing draws from an atlas with no UVs and no textured placed kind.
+    expect(levelSends({ indices: new Uint32Array([0, 1, 2]), atlas, uvs: null, plants: null })).toEqual({ mesh: true, atlas: null });
   });
 });
