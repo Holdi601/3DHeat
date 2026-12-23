@@ -118,10 +118,15 @@ try {
   check(picked.withShells / picked.volleys > 0.95, `each volley's shells found (${picked.withShells} of ${picked.volleys})`);
   check(picked.withEnds > 0, `volleys with ends: ${picked.withEnds}`);
   await page.waitForTimeout(3000);
-  const drawn = await page.evaluate(async () => {
+  const drawn = await page.evaluate(async (land) => {
     const e = globalThis.__3dheat_engine;
     const H = globalThis.__3dheat;
     const d = H.useStore.getState().dataset;
+    // The load may set the playhead back once the view is up (later on a slower start): the volley's moment again.
+    if (Math.abs(H.useStore.getState().timeline.playhead - (land + 1.5)) > 0.5) {
+      H.useStore.getState().seek(land + 1.5);
+      await new Promise((r) => setTimeout(r, 500));
+    }
     const t = H.useStore.getState().timeline.playhead;
     const before = e.salvos.build(d, t, 'off', null, 0);
     // The page's unit index is worked out in steps (`unitsSoon`): until it is there, no ship is "selected".
@@ -130,8 +135,10 @@ try {
       sel = e.salvos.build(d, t, 'selected', null, 0);
       if (!sel) await new Promise((r) => setTimeout(r, 100));
     }
-    return { off: before ? before.count : 0, selected: sel ? sel.count : 0 };
-  });
+    const rs = (await H.modules['state/replayStore']()).useReplayStore.getState();
+    return { off: before ? before.count : 0, selected: sel ? sel.count : 0, why: { t, sel: rs.selected, aid: rs.aids.salvos, follow: rs.follow } };
+  }, picked.land);
+  console.log(JSON.stringify(drawn.why));
   check(drawn.off === 0, 'nothing drawn with the aid off');
   check(drawn.selected >= 2 * (48 * 2 + 2), `the volley drawn for the selected ship: ${drawn.selected / 2} lines`);
   await page.screenshot({ path: join(OUT, `salvo-view-${BACKEND}.png`) });
