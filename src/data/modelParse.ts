@@ -11,6 +11,7 @@
 import { GrowableF32, GrowableI16, GrowableU32 } from './growable';
 import { levelFrame, turnBounds, turnMesh, turnPlacements, type LevelSays, type MirroredGame } from './frames';
 import { msg, MsgError } from './msg';
+import { markTint, tintsTexture } from '../render/levelTint';
 import { buildPlants, PLANT_FLOATS, shapeExtent, STAND_IN_NAME, type LevelPlants, type PlantKind, type PlantShape } from '../render/plants';
 
 export interface MeshBounds {
@@ -1224,6 +1225,18 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
   const plantMeshes = new Set<number>();
   const shapeCache = new Map<number, PlantShape | null>();
   // Whether any plant shape is drawn from an image: then the file's images go to the worker's atlas whatever the level has.
+  /**
+   * A primitive's colours, marked as a tint where its material multiplies its drawn texture by its `COLOR_0`
+   * (`levelTint.ts`). Given only its own vertex colour: a material's factor, or the grey a shape without either
+   * gets, stays the fallback it always was.
+   */
+  const tintOf = (
+    prim: { material?: number },
+    col: Float32Array | null,
+    tex: { image: number; uvs: Float32Array | null },
+  ): Float32Array | null =>
+    col && tex.image >= 0 && tex.uvs && tintsTexture(gltf.materials?.[prim.material ?? -1]) ? markTint(col) : col;
+
   let plantImages = false;
   /**
    * A mesh as one shape: every triangle primitive of it (a model's bark and leaves, a house's walls, roof and
@@ -1242,9 +1255,10 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
       const idx = idxRaw instanceof Uint32Array ? idxRaw : idxRaw ? new Uint32Array(idxRaw) : Uint32Array.from({ length: n - (n % 3) }, (_, i) => i);
       const nrmRaw = readAccessor(prim.attributes.NORMAL);
       const colRaw = readAccessor(prim.attributes.COLOR_0);
-      const col = (colRaw instanceof Float32Array ? asRgb(colRaw, n) : null) ?? factorColours(prim, n) ?? new Float32Array(n * 3).fill(0.6);
       const tex = textureOf(prim);
       const uvs = tex.uvs && tex.uvs.length >= n * 2 ? tex.uvs : null;
+      const own = colRaw instanceof Float32Array ? asRgb(colRaw, n) : null;
+      const col = (own && uvs ? tintOf(prim, own, tex) : own) ?? factorColours(prim, n) ?? new Float32Array(n * 3).fill(0.6);
       parts.push({ pos, nrm: nrmRaw instanceof Float32Array && nrmRaw.length >= n * 3 ? nrmRaw : null, idx, col, uvs, image: uvs ? tex.image : -1, glass: isGlass(gltf.materials?.[prim.material ?? -1]) });
     }
     let out: PlantShape | null = null;
@@ -1433,8 +1447,9 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
         // Only the colour channels are wanted; alpha on a level surface would
         // mean "see through the ground", which is not what a capture is saying.
         const colRaw = readAccessor(prim.attributes.COLOR_0);
-        const col = colRaw instanceof Float32Array ? asRgb(colRaw, pos.length / 3) : factorColours(prim, pos.length / 3);
         const tex = textureOf(prim);
+        const own = colRaw instanceof Float32Array ? asRgb(colRaw, pos.length / 3) : null;
+        const col = own ? tintOf(prim, own, tex) : factorColours(prim, pos.length / 3);
         builder.addTriangleSoup(
           pos,
           nrm,
@@ -1478,7 +1493,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
           idxRaw ? new Uint32Array(idxRaw) : null,
           null,
           'mesh',
-          colRaw instanceof Float32Array ? asRgb(colRaw, pos.length / 3) : factorColours(prim, pos.length / 3),
+          (colRaw instanceof Float32Array ? tintOf(prim, asRgb(colRaw, pos.length / 3), tex) : null) ?? factorColours(prim, pos.length / 3),
           tex.uvs,
           tex.image,
           isGlass(gltf.materials?.[prim.material ?? -1]),

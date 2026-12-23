@@ -5,6 +5,7 @@ import type { TerrainStream } from '../world/terrainStream';
 import type { Breakables } from '../data/breakables';
 import type { MirroredGame } from '../data/frames';
 import { plantStructures, plantsTextured, type LevelPlants } from './plants';
+import { unmarked } from './levelTint';
 
 /**
  * Background geometry: the map under the heat.
@@ -408,13 +409,13 @@ export function structuresTextured(
   return false;
 }
 
-/** Whether the structure parts have colours of their own: some structure vertex not white (colours x, y, z per vertex). */
+/** Whether the structure parts have colours of their own: some structure vertex not white (colours x, y, z per vertex; a tint, `levelTint.ts`, by the colour it stands for). */
 export function structuresColoured(structureIndices: Uint32Array | undefined, colours: Float32Array | null | undefined): boolean {
   if (!structureIndices || !colours) return false;
   const step = Math.max(1, Math.floor(structureIndices.length / 20000));
   for (let i = 0; i < structureIndices.length; i += step) {
     const o = structureIndices[i] * 3;
-    if (colours[o] < 0.98 || colours[o + 1] < 0.98 || colours[o + 2] < 0.98) return true;
+    if (unmarked(colours[o]) < 0.98 || unmarked(colours[o + 1]) < 0.98 || unmarked(colours[o + 2]) < 0.98) return true;
   }
   return false;
 }

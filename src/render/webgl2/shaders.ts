@@ -20,6 +20,7 @@ import { SEE_THROUGH_BELOW } from '../figureShaders';
 import { WEDGE_DISC_PX, WEDGE_FULL_PX, WEDGE_TIGHT_MAX } from '../direction';
 import { DEPTH_GLSL, PEEL_EPSILON_REVERSE } from '../depth';
 import { STRUCTURE_LIGHT_EXPONENT } from '../levelLight';
+import { TINT_MARK_SRC, TINT_SPLIT_SRC } from '../levelTint';
 
 
 /**
@@ -1495,12 +1496,15 @@ ${CULL_TEST}
     lum = mix(lum, lum + 0.9, rim * uFresnel);
     alpha = mix(alpha, min(1.0, alpha + 0.75), rim * uFresnel);
   }
-  vec3 base = mix(vec3(1.0), vColour, uVertexColour);
+  // A colour raised by the tint mark multiplies the texture (extras.tintByVertexColor, levelTint.ts).
+  bool tinted = vColour.r >= ${TINT_SPLIT_SRC};
+  vec3 colour = tinted ? clamp(vColour - vec3(${TINT_MARK_SRC}), 0.0, 1.0) : vColour;
+  vec3 base = mix(vec3(1.0), colour, uVertexColour);
   if (uTexture > 0.0 && textured) {
     // The texture already carries the fine relief of its own ground, baked in
     // from the game's detail normals, so the mesh lighting is applied gently -
     // at full strength the two multiply and the ground goes muddy.
-    base = texel;
+    base = tinted ? texel * colour : texel;
     if (uTexture < 1.5) {
       // lum carries the brightness and the relief cues; take the cues out,
       // soften them, and put the brightness back. Contours survive at reduced

@@ -9,6 +9,7 @@ import { WEDGE_DISC_PX, WEDGE_FULL_PX, WEDGE_TIGHT_MAX } from '../direction';
 import { DEPTH_WGSL } from '../depth';
 import { LINE_FADE_WGSL } from '../lineFade';
 import { STRUCTURE_LIGHT_EXPONENT } from '../levelLight';
+import { TINT_MARK_SRC, TINT_SPLIT_SRC } from '../levelTint';
 import { CUT_LINE, CUT_LINE_SHARE, cutWgsl } from '../../cut/draw';
 import { CUT_FACE, planWgsl } from '../planLook';
 
@@ -1845,14 +1846,17 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
   // attention, which is why it is a switch — but a scanned racetrack is one flat
   // ribbon flowing into its surroundings, and no shading separates road from
   // verge. The relief cues stay applied underneath either way.
-  var base = mix(vec3<f32>(1.0), in.colour, u.cullCfg.z);
+  // A colour raised by the tint mark multiplies the texture (extras.tintByVertexColor, levelTint.ts).
+  let tinted = in.colour.r >= ${TINT_SPLIT_SRC};
+  let colour = select(in.colour, clamp(in.colour - vec3<f32>(${TINT_MARK_SRC}), vec3<f32>(0.0), vec3<f32>(1.0)), tinted);
+  var base = mix(vec3<f32>(1.0), colour, u.cullCfg.z);
   var shadeOut = lum;
   if (u.cullCfg.w > 0.5 && textured) {
     // The texture carries the fine relief of its own ground already, so the
     // mesh lighting is applied gently - at full strength the two multiply and
     // the ground goes muddy. Brightness is taken out, softened with the cues,
     // and put back.
-    base = texel;
+    base = texel * select(vec3<f32>(1.0), colour, tinted);
     let bright = max(u.cfg.w, 1e-3);
     if (u.cullCfg.w < 1.5) {
       shadeOut = bright * mix(1.0, (lum / bright) / 0.8, 0.45);

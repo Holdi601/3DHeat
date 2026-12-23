@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { computeNormals, fileBytes, isGlass, markSurfaces, markWrapping, parseGlb, parseObj, parsePly, parseStl, type RawImage } from './modelParse';
 import { simplifyMesh } from './simplify';
+import { TINT_SPLIT, unmarked } from '../render/levelTint';
 
 /** A unit cube as 12 triangles, used as the shared fixture across formats. */
 const CUBE_CORNERS = [
@@ -572,6 +573,23 @@ describe('glTF textures', () => {
     const white = parseGlb(glbTexturedAndPlain(false, {}, [1, 1, 1, 1]));
     const w = Array.from(white.imageOf!).findIndex((i) => i === -1);
     expect(Array.from(white.colours!.slice(w * 3, w * 3 + 3))).toEqual([0.5, 0.5, 0.5]);
+  });
+
+  it('marks the COLOR_0 of a material that tints its texture by it, and nothing else', () => {
+    const m = parseGlb(glbTexturedAndPlain(false, { extras: { tintByVertexColor: true } }, [0.72, 0.2, 0.1, 1]));
+    const imageOf = Array.from(m.imageOf!);
+    const plain = imageOf.findIndex((i) => i === -1);
+    const textured = imageOf.findIndex((i) => i === 0);
+    // The tinted part's colour raised by the mark, the colour itself recoverable; the plain part's factor as it was.
+    const got = Array.from(m.colours!.slice(textured * 3, textured * 3 + 3));
+    expect(got.map(unmarked)).toEqual([0.9, 0.2, 0.1].map((c) => Math.fround(c)).map((c) => expect.closeTo(c, 6)));
+    expect(got.every((c) => c >= TINT_SPLIT)).toBe(true);
+    expect(Array.from(m.colours!.slice(plain * 3, plain * 3 + 3))).toEqual([0.72, 0.2, 0.1].map(Math.fround));
+    // Without the flag (or with it false) the colour stays the texture's fallback, below the split.
+    for (const extras of [{}, { extras: { tintByVertexColor: false } }]) {
+      const n = parseGlb(glbTexturedAndPlain(false, extras));
+      expect(Array.from(n.colours!).every((c) => c < TINT_SPLIT)).toBe(true);
+    }
   });
 
   it('keeps the UVs, which image each vertex uses, and the image itself', () => {
