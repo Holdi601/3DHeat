@@ -22,6 +22,7 @@ FILES = {  # kit path -> repo path ({pkg} = the tool's package)
     "app": "{pkg}/app",
     "tools/build_standalone.py": "tools/build_standalone.py",
     "tests/test_standalone.py": "tests/test_standalone.py",
+    "tests/test_glb_guard.py": "tests/test_glb_guard.py",
     "workflows/standalone.yml": ".github/workflows/standalone.yml",
 }
 
