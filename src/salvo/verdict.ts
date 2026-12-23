@@ -215,3 +215,11 @@ export function erf(x: number): number {
   const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-a * a);
   return sgn * y;
 }
+
+/** What the target changed while the shells flew, as the key of its words: only what passed the converter's
+ *  mark for `targetTurned` (10° of course, 15 % of its speed). */
+export function turnedKey(v: Pick<Volley, 'turnDegrees' | 'speedChange'>): 'salvo.turnedCourse' | 'salvo.turnedSpeed' | 'salvo.turnedBoth' {
+  const course = Number.isFinite(v.turnDegrees) && v.turnDegrees > 10;
+  const sped = Number.isFinite(v.speedChange) && Math.abs(v.speedChange) > 0.15;
+  return course && sped ? 'salvo.turnedBoth' : sped ? 'salvo.turnedSpeed' : 'salvo.turnedCourse';
+}

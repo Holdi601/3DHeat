@@ -13,7 +13,7 @@ import { formatDistance } from '../../units/format';
 import { CloseX } from '../shell/wayBack';
 import { useDamageUi } from '../damage/DamagePanel';
 import { hasVolleys, volleyLogSteps, type Volley, type VolleyLog } from '../../salvo/volleys';
-import { ringRadius, summarise, verdictOf, type Summary, type Verdict } from '../../salvo/verdict';
+import { ringRadius, summarise, turnedKey, verdictOf, type Summary, type Verdict } from '../../salvo/verdict';
 import './salvo.css';
 
 /**
@@ -207,7 +207,7 @@ function VolleyDetail({ v }: { v: Volley }) {
         </div>
       )}
       {v.targetHow.includes('ambiguous') && v.alsoNear && <div className="salvo-flag">{t(v.targetHow.startsWith('hit') ? 'salvo.ambiguousHit' : 'salvo.ambiguousNear', { other: v.alsoNear })}</div>}
-      {v.turned && v.target && <div className="salvo-flag">{t('salvo.turnedFlag', { deg: vals.deg, speed: pct(v.speedChange) })}</div>}
+      {v.turned && v.target && <div className="salvo-flag">{t(turnedKey(v), { deg: vals.deg, speed: pct(v.speedChange) })}</div>}
       {v.close && <div className="salvo-flag">{t('salvo.closeFlag')}</div>}
       <TargetBoard v={v} />
       <div className="salvo-caption">{t('salvo.boardCaption')}</div>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../state/types';
 import { hasVolleys, volleysOf, type Volley } from './volleys';
-import { ringRadius, summarise, verdictOf } from './verdict';
+import { ringRadius, summarise, turnedKey, verdictOf } from './verdict';
 
 type Row = Record<string, string | number> & { time: number; who?: string; x?: number; z?: number };
 
@@ -154,5 +154,15 @@ describe('rings in the ellipse', () => {
     expect(ringRadius(2, 0.5)).toBeCloseTo(0.32, 2);
     expect(ringRadius(2, 1)).toBeCloseTo(1, 3);
     expect(ringRadius(1.5, 0.5)).toBeGreaterThan(ringRadius(2, 0.5));
+  });
+});
+
+describe('what the target changed in flight', () => {
+  // The flag once said "course by 19° or speed by 0 %": only what changed is named.
+  it('names the course, the speed or both', () => {
+    expect(turnedKey({ turnDegrees: 19, speedChange: 0 })).toBe('salvo.turnedCourse');
+    expect(turnedKey({ turnDegrees: 2, speedChange: -0.3 })).toBe('salvo.turnedSpeed');
+    expect(turnedKey({ turnDegrees: 25, speedChange: 0.2 })).toBe('salvo.turnedBoth');
+    expect(turnedKey({ turnDegrees: NaN, speedChange: NaN })).toBe('salvo.turnedCourse');
   });
 });

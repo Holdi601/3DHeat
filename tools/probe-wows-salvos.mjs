@@ -5,7 +5,7 @@
  *  - the view draws the volley (aim cross, ellipse, target, shells: lines on the trail buffer) for the selected ship;
  *  - the card's "Aim & shells" button opens the panel with a verdict and the picture from the guns;
  *  - building the lines for every ship at a busy moment costs under 1 ms (median of 200 builds), and playing with
- *    every ship's volleys shown keeps frames smooth (p99 frame time reported, under 50 ms on the software adapter).
+ *    every ship's volleys shown keeps frames as smooth as without them (p99 within a frame, max within two).
  * Exit code 1 on a failed check. Pictures (they show the replay: keep them local) in SHOTS or H:/temp/aim-shells/shots.
  *
  *   node tools/probe-wows-salvos.mjs <replay.parquet> [port=5397] [backend=webgl2]
@@ -162,31 +162,46 @@ try {
   });
   console.log(JSON.stringify(cost));
   check(cost.median < 1, `build for every ship (${cost.most} volleys, ${cost.lines} lines): ${cost.median.toFixed(3)} ms median, ${cost.p99.toFixed(3)} ms p99`);
-  const frames = await page.evaluate(async (at) => {
-    const H = globalThis.__3dheat;
-    const rs = (await H.modules['state/replayStore']()).useReplayStore;
-    rs.getState().setAids({ salvos: 'all' });
-    const st = H.useStore.getState();
-    st.seek(at - 10);
-    st.patchTimeline({ playing: true, speed: 4 });
-    const gaps = [];
-    let last = performance.now();
-    await new Promise((res) => {
-      const end = last + 6000;
-      const tick = (now) => {
-        gaps.push(now - last);
-        last = now;
-        if (now < end) requestAnimationFrame(tick);
-        else res();
-      };
-      requestAnimationFrame(tick);
-    });
-    st.patchTimeline({ playing: false });
-    gaps.sort((a, b) => a - b);
-    return { n: gaps.length, p50: gaps[gaps.length >> 1], p99: gaps[Math.floor(gaps.length * 0.99)], max: gaps[gaps.length - 1] };
-  }, cost.at);
-  console.log(JSON.stringify(frames));
-  check(frames.p99 < 50, `frames while playing with every ship's volleys: p50 ${frames.p50.toFixed(1)} ms, p99 ${frames.p99.toFixed(1)} ms, max ${frames.max.toFixed(1)} ms`);
+  // The same 6 s played twice from the same moment, the whole match in view: without the volleys, then with every
+  // ship's. Judged against each other (the software adapter's frames are slow whatever is drawn).
+  const play = (scope) =>
+    page.evaluate(
+      async ({ at, scope }) => {
+        const H = globalThis.__3dheat;
+        const rs = (await H.modules['state/replayStore']()).useReplayStore;
+        rs.getState().setAids({ salvos: scope });
+        globalThis.__3dheat_engine.frameDataset(false);
+        const st = H.useStore.getState();
+        st.seek(at - 10);
+        await new Promise((r) => setTimeout(r, 500));
+        st.patchTimeline({ playing: true, speed: 4 });
+        const gaps = [];
+        let last = performance.now();
+        await new Promise((res) => {
+          const end = last + 6000;
+          const tick = (now) => {
+            gaps.push(now - last);
+            last = now;
+            if (now < end) requestAnimationFrame(tick);
+            else res();
+          };
+          requestAnimationFrame(tick);
+        });
+        st.patchTimeline({ playing: false });
+        st.seek(at);
+        gaps.sort((a, b) => a - b);
+        return { n: gaps.length, p50: gaps[gaps.length >> 1], p99: gaps[Math.floor(gaps.length * 0.99)], max: gaps[gaps.length - 1] };
+      },
+      { at: cost.at, scope },
+    );
+  // The first play after a load warms up (half a second once, with or without the volleys): not counted.
+  await play('off');
+  const base = await play('off');
+  const frames = await play('all');
+  console.log(JSON.stringify({ off: base, all: frames }));
+  const say = (f) => `p50 ${f.p50.toFixed(1)} ms, p99 ${f.p99.toFixed(1)} ms, max ${f.max.toFixed(1)} ms`;
+  check(frames.p99 <= base.p99 + 17 && frames.max <= base.max + 34, `frames with every ship's volleys (${say(frames)}) against none (${say(base)})`);
+  await page.waitForTimeout(500);
   await page.screenshot({ path: join(OUT, `salvo-all-${BACKEND}.png`) });
   check(!errors.length, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
 } finally {
