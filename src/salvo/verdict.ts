@@ -15,8 +15,15 @@ import type { Volley } from './volleys';
 
 export const GOOD_AIM = 0.7;
 export const FAIR_AIM = 0.4;
-export const UNLUCKY = 0.15;
-export const LUCKY = 0.85;
+/**
+ * Luck is said only past the one-sided 5 % mark (1.64 standard deviations): the luck model is approximate (over 30
+ * replays its percentiles beyond 10 km are still a little off level, chi-square 42-76 on 10 bands held out).
+ */
+export const UNLUCKY = 0.05;
+export const LUCKY = 0.95;
+/** A volley's grouping is called tight or wide past these (a description, not a verdict). */
+export const TIGHT = 0.15;
+export const WIDE = 0.85;
 /** An aim within this share of the target's length of where its course led is right for the course. */
 export const LEAD_RIGHT = 0.5;
 
@@ -69,7 +76,7 @@ export function verdictOf(v: Volley): Verdict {
   }
   // Under 8 km the hits vary too much to tell luck apart (`luckJudged`): no luck said there.
   const luck: Luck = fin(v.luckP) && v.luckJudged !== false ? (v.luckP < UNLUCKY ? 'unlucky' : v.luckP > LUCKY ? 'lucky' : 'normal') : null;
-  const grouping: Grouping = fin(v.spreadP) ? (v.spreadP < UNLUCKY ? 'tight' : v.spreadP > LUCKY ? 'wide' : 'normal') : null;
+  const grouping: Grouping = fin(v.spreadP) ? (v.spreadP < TIGHT ? 'tight' : v.spreadP > WIDE ? 'wide' : 'normal') : null;
   let cause: Cause = 'unknown';
   let say: string;
   if (!v.target) {

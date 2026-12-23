@@ -120,5 +120,6 @@
   "salvo.noEnds": "Kein Granatenende dieser Salve steht im Replay: Sie fiel weit vom aufnehmenden Spieler entfernt. Treffer erreichen das Replay immer, also traf keine.",
   "salvo.say.goodNear": "Gut gezielt. {hits} von {shells} trafen; auf {km} km schwanken die Treffer zu stark, um von Glück zu sprechen.",
   "salvo.nearNote": "Unter 8 km schwanken die Treffer von Salve zu Salve viel stärker als weiter draußen, daher wird das Glück dieser Salve nicht bewertet. Die erwarteten Treffer enthalten, was die kurze Entfernung hinzufügt (dort treffen Granaten öfter, als ihre aufgezeichnete Streuung sagt; gemessen über 30 Replays).",
-  "salvo.sum.noneLuck": "Glück wird nur für Salven ab 8 km bewertet, und hier gibt es keine."
+  "salvo.sum.noneLuck": "Glück wird nur für Salven ab 8 km bewertet, und hier gibt es keine.",
+  "salvo.x.luckModel": "Das Glücksmodell ist eine Näherung: Die Trefferchance einer Salve ist nur grob bekannt, daher ist nur dann von Glück oder Pech die Rede, wenn weniger oder mehr Granaten trafen als bei 95 von 100 Salven mit dieser Chance, und nie unter 8 km. Angepasst an 30 Replays und an Gefechten geprüft, an die es nicht angepasst wurde."
 }

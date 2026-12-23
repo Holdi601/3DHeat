@@ -216,6 +216,7 @@ function VolleyDetail({ v }: { v: Volley }) {
       <div className="salvo-caption">{t('salvo.boardCaption')}</div>
       <details className="salvo-experts">
         <summary>{t('salvo.experts')}</summary>
+        <p className="salvo-note">{t('salvo.x.luckModel')}</p>
         <table>
           <tbody>
             <tr title={t('salvo.x.qualityTitle')}><th>{t('salvo.x.quality')}</th><td>{pct(w.quality)}</td></tr>

@@ -124,8 +124,10 @@ describe('the verdict', () => {
     expect(verdictOf({ ...base(), aimSide: 8, aimRange: 0, leadSide: 8, leadRange: 0, targetSideSpeed: 2, hitsExpected: 0.2, hitsBest: 2 }).say).toBe('ledMuch');
   });
   it('a good aim with few hits: bad luck; with many: luck', () => {
-    expect(verdictOf({ ...base(), hitsExpected: 1.8, hitsBest: 2, hits: 0, luckP: 0.05 }).say).toBe('goodUnlucky');
-    expect(verdictOf({ ...base(), hitsExpected: 1.8, hitsBest: 2, hits: 4, luckP: 0.95 }).say).toBe('goodLucky');
+    expect(verdictOf({ ...base(), hitsExpected: 1.8, hitsBest: 2, hits: 0, luckP: 0.04 }).say).toBe('goodUnlucky');
+    expect(verdictOf({ ...base(), hitsExpected: 1.8, hitsBest: 2, hits: 4, luckP: 0.96 }).say).toBe('goodLucky');
+    // Luck named only past 1.64 sd: a mid-p of 0.1 is within chance (the luck model is approximate).
+    expect(verdictOf({ ...base(), hitsExpected: 1.8, hitsBest: 2, hits: 0, luckP: 0.1 }).say).toBe('goodNormal');
     expect(verdictOf({ ...base(), hitsExpected: 1.8, hitsBest: 2, hits: 2, luckP: 0.5 }).say).toBe('goodNormal');
     expect(verdictOf({ ...base(), hitsExpected: 1.8, hitsBest: 2, hits: NaN, luckP: NaN }).say).toBe('goodNoOutcome');
   });

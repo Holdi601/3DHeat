@@ -120,5 +120,6 @@
   "salvo.noEnds": "None of this volley's shell ends is in the replay: it fell far from the recording player. Hits always reach the replay, so none hit.",
   "salvo.say.goodNear": "Your aim was good. {hits} of {shells} hit; at {km} km the hits vary too much to call it luck.",
   "salvo.nearNote": "Under 8 km the hits vary from volley to volley far more than further out, so this volley's luck is not judged. Its expected hits include what close range adds (shells hit more often there than their recorded spread says; measured over 30 replays).",
-  "salvo.sum.noneLuck": "Luck is judged only for volleys from 8 km out, and there are none here."
+  "salvo.sum.noneLuck": "Luck is judged only for volleys from 8 km out, and there are none here.",
+  "salvo.x.luckModel": "The luck model is approximate: a volley's hit chance is only roughly known, so luck is named only when fewer or more shells hit than in 95 of 100 volleys with that chance, and never under 8 km. Fitted on 30 replays and checked on matches it was not fitted on."
 }
