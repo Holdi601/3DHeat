@@ -55,7 +55,7 @@ import { AllTracks } from './gpuTracks/allTracks';
 import { isOverlay } from '../match/overlay';
 import { effectScopeOf, SCOPE_ALL, SCOPE_NONE, togetherSoon, type Together } from '../match/together';
 import { GPU_TRACKS_FROM, GPU_TRACKS_FROM_OVERLAY, gpuTracksForced } from './gpuTracks/forced';
-import { levelIndexSets, onlyIndicesChanged, type LevelIndexUploader } from './levelIndices';
+import { levelIndexSets, onlyIndicesChanged, onlyTexturesChanged, type LevelIndexUploader, type LevelTextureUploader } from './levelIndices';
 import { isShown, rayNearTrack, trackVisibility, withHidden } from './gpuTracks/visibility';
 import { markerSeconds } from '../overlay/lean/leanState';
 import { InstanceBatches, meshOf, type FigureBatch } from '../figures/instances';
@@ -4460,7 +4460,10 @@ export class Engine {
       if (!sameLevelUpload(this.level, drawnLevel)) {
         // A new simplification of the same level: only its triangles go up, over frames (levelIndices.ts).
         const swap = (renderer as Partial<LevelIndexUploader>).setLevelIndices;
+        // Its new textures (surface maps read at Full detail): put on the meshes drawn, which stay drawn meanwhile.
+        const retexture = (renderer as Partial<LevelTextureUploader>).setLevelTextures;
         if (swap && onlyIndicesChanged(this.level, drawnLevel)) swap.call(renderer, levelIndexSets(drawnLevel));
+        else if (retexture && onlyTexturesChanged(this.level, drawnLevel)) retexture.call(renderer, drawnLevel);
         else renderer.setLevel(drawnLevel);
       }
       this.level = drawnLevel;

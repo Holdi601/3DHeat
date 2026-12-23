@@ -51,6 +51,35 @@ export function onlyIndicesChanged(a: Level | null, b: Level | null): b is Model
   );
 }
 
+/** A renderer that can put a level's new textures on the meshes it draws (`setLevelTextures`), the old drawn meanwhile. */
+export interface LevelTextureUploader {
+  /**
+   * The same level with other textures (its atlas, surface atlas and the tiles' places in them; a level's surface
+   * maps read at Full detail, `ui/panels/levelSurfaces.ts`): made beside the ones drawn, then put on the meshes
+   * together with the tile table, the old ones let go. The level stays drawn all the while.
+   */
+  setLevelTextures(level: ModelLevel): void;
+}
+
+/** Whether `b` is `a` with only its textures changed: its atlas, surface atlas or tile places, everything else the same arrays. */
+export function onlyTexturesChanged(a: Level | null, b: Level | null): b is ModelLevel {
+  if (!a || !b || a.kind !== 'model' || b.kind !== 'model' || !a.atlas || !b.atlas) return false;
+  return (
+    a.vertices === b.vertices &&
+    a.colours === b.colours &&
+    a.uvs === b.uvs &&
+    a.uvTiles === b.uvTiles &&
+    a.uvBlend === b.uvBlend &&
+    a.indices === b.indices &&
+    a.structureIndices === b.structureIndices &&
+    a.structureEdges === b.structureEdges &&
+    a.waterIndices === b.waterIndices &&
+    a.plants === b.plants &&
+    !!a.tileRects === !!b.tileRects &&
+    (a.atlas !== b.atlas || a.surface !== b.surface || a.tileRects !== b.tileRects)
+  );
+}
+
 /**
  * Index sets written into new buffers a budget at a time: `step` writes up to
  * `budget` indices through `write` (buffer, first index, the slice) and says

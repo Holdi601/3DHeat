@@ -30,7 +30,7 @@ import { withWorldLook, worldLookOf, type WorldHeatDraw } from '../worldHeat';
 import { GpuWorldHeat, WORLD_BIN_BINDINGS, type WorldBinKind } from './worldHeat';
 import { floatToHalf, halfToFloat } from '../half';
 import { forcedHeatPrecision } from '../webgl2/glutil';
-import { LEVEL_GLASS_OPACITY, levelAtlas, solidStructureCount, structuresOcclude, type Level } from '../level';
+import { LEVEL_GLASS_OPACITY, levelAtlas, solidStructureCount, structuresOcclude, type Level, type ModelLevel } from '../level';
 import { groundEdges, groundEdgesInRange } from '../groundEdges';
 import { boxOutsideFrustum, diffWorldTiles, frustumPlanes, textureBytes, TileSwap, worldTileBufferBytes } from '../worldTiles';
 import type { WorldTile } from '../../world/tileSet';
@@ -88,7 +88,7 @@ import {
   WIRE_WGSL,
 } from './shaders';
 import { t } from '../../i18n';
-import type { LevelIndexSets } from '../levelIndices';
+import type { LevelIndexSets, LevelTextureUploader } from '../levelIndices';
 import { CULL_SLAB_BYTES, SLAB_BYTES, TOUCH_INDICES, beyondReach, glassCounts, objectReach, slabBounds, slabPlan, slabVertices, splitEdges, splitIndices, splitLevel, touchDraws, type SetSplit, type SlabPlan } from '../levelSlabs';
 import type { NativeChunk } from '../../state/types';
 import { leastUsedChunk } from '../evict';
@@ -258,7 +258,7 @@ function heatBinForced(): 'auto' | 'on' | 'off' {
  * blending into `r32float` without that feature, so this falls back to
  * `r16float` exactly as the WebGL2 backend falls back without `EXT_float_blend`.
  */
-export class WebgpuRenderer implements Renderer {
+export class WebgpuRenderer implements Renderer, LevelTextureUploader {
   readonly kind: BackendKind = 'webgpu';
 
   private readonly device: GPUDevice;
@@ -2460,6 +2460,62 @@ export class WebgpuRenderer implements Renderer {
     this.putLevel(meshes, atlas, surface);
   }
 
+  /**
+   * The level drawn with other textures (`LevelTextureUploader`): its atlas and surface atlas made beside the ones
+   * drawn, a slice a frame, then put on every mesh together with the tiles' new places, the old ones let go.
+   */
+  setLevelTextures(level: ModelLevel): void {
+    const atlas = levelAtlas(level);
+    if (!atlas || this.levelMeshes.length === 0) return this.setLevel(level);
+    this.atlasToken++;
+    const token = this.atlasToken;
+    const surface = level.surface ?? null;
+    const got: { atlas?: [GPUTexture, number]; surface?: [GPUTexture, number] } = {};
+    const swap = () => {
+      if (token !== this.atlasToken || !got.atlas || (surface && !got.surface)) return;
+      const meshes = this.levelMeshes;
+      const old = new Set<GPUTexture>();
+      let gone = 0;
+      for (const m of meshes) {
+        for (const t of [m.texture, m.surface]) {
+          if (!t || old.has(t)) continue;
+          old.add(t);
+          gone += textureBytes(t.width, t.height, t.mipLevelCount > 1);
+        }
+        if (m.tileTable && level.tileRects) {
+          const rects = level.tileRects;
+          if (m.tileTable.size === rects.byteLength) this.device.queue.writeBuffer(m.tileTable, 0, rects.buffer, rects.byteOffset, rects.byteLength);
+          else {
+            m.bytes -= m.tileTable.size;
+            m.tileTable.destroy();
+            m.tileTable = this.makeBuffer(rects, GPUBufferUsage.STORAGE, 'level tile table');
+            m.bytes += m.tileTable.size;
+          }
+        }
+        m.texture = got.atlas[0];
+        m.textureLevels = null;
+        m.surface = got.surface?.[0] ?? null;
+        m.atlasGroups.clear();
+      }
+      const now = got.atlas[1] + (got.surface?.[1] ?? 0);
+      meshes[0].bytes += now - Math.min(gone, meshes[0].bytes);
+      this.levelOwnBytes += now - Math.min(gone, this.levelOwnBytes);
+      // Let go after this frame's commands, which may still name them.
+      void this.device.queue.onSubmittedWorkDone().then(() => {
+        for (const t of old) t.destroy();
+      });
+    };
+    this.loadAtlas(atlas, (t, b) => {
+      got.atlas = [t, b];
+      swap();
+    });
+    if (surface)
+      this.loadSurface(surface, (t, b) => {
+        got.surface = [t, b];
+        swap();
+      });
+  }
+
   /** The level's meshes made: drawn once their buffers are up, the atlas and the surface atlas on their way. */
   private putLevel(meshes: GpuMesh[], atlas: Blob | null, surface: Blob | null): void {
     this.levelMeshes = meshes;
@@ -2823,11 +2879,11 @@ export class WebgpuRenderer implements Renderer {
    * the level's other colours reach the frame as they are, and decoding this
    * one to linear would draw it darker than its file.
    */
-  private loadAtlas(atlas: Blob): void {
+  private loadAtlas(atlas: Blob, made?: (texture: GPUTexture, bytes: number) => void): void {
     const token = this.atlasToken;
     const stale = () => token !== this.atlasToken || this.levelMeshes.length === 0;
-    // On every one of the level's meshes (a big level's slabs share it), counted once.
-    const put = (texture: GPUTexture, bytes: number) => {
+    // On every one of the level's meshes (a big level's slabs share it), counted once; else to `made`.
+    const put = made ?? ((texture: GPUTexture, bytes: number) => {
       for (const m of this.levelMeshes) {
         m.texture = texture;
         m.textureLevels = null;
@@ -2835,7 +2891,7 @@ export class WebgpuRenderer implements Renderer {
       }
       this.levelMeshes[0].bytes += bytes;
       this.levelOwnBytes += bytes;
-    };
+    });
     if (isRawAtlas(atlas)) {
       // Raw (`RAW_ATLAS_TYPE`): its levels made in the model worker, written a slice a frame.
       void readRawAtlas(atlas, this.device.limits.maxTextureDimension2D)
@@ -2941,7 +2997,7 @@ export class WebgpuRenderer implements Renderer {
    * The level's surface atlas (`ModelLevel.surface`, raw: its levels made in the model worker), written a slice a
    * frame as the colour atlas is; counted with the level's own memory.
    */
-  private loadSurface(surface: Blob): void {
+  private loadSurface(surface: Blob, made?: (texture: GPUTexture, bytes: number) => void): void {
     const token = this.atlasToken;
     const stale = () => token !== this.atlasToken || this.levelMeshes.length === 0;
     void readRawAtlas(surface, this.device.limits.maxTextureDimension2D)
@@ -2964,6 +3020,7 @@ export class WebgpuRenderer implements Renderer {
           row: 0,
           stale,
           done: () => {
+            if (made) return made(texture, bytes);
             // On every one of the level's meshes (a big level's slabs share it), counted once.
             for (const m of this.levelMeshes) {
               m.surface = texture;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { rawAtlasBlob } from '../../data/atlas';
-import { indicesMessage, LEVEL_INDICES, LEVEL_MESH, LEVEL_SURFACE, levelSurfaceMessage, meshMessage } from './levelMessages';
+import { indicesMessage, LEVEL_INDICES, LEVEL_MESH, LEVEL_SURFACE, LEVEL_TILES, levelSurfaceMessage, meshMessage, tilesMessage } from './levelMessages';
 
 const words = (parts: Uint8Array[]) => {
   const all = new Uint8Array(parts.reduce((n, p) => n + p.byteLength, 0));
@@ -49,5 +49,12 @@ describe('level messages to the native viewport', () => {
     expect(await levelSurfaceMessage(null, 8, () => false)).toBeNull();
     expect(await levelSurfaceMessage(new Blob([new Uint8Array(8)], { type: 'image/png' }), 8, () => false)).toBeNull();
     expect(await levelSurfaceMessage(rawAtlasBlob(2, 2, [new Uint8Array(16)]), 8, () => true)).toBeNull();
+  });
+
+  it("sends a level's new tile places with whether a surface atlas follows, before its new atlas", () => {
+    const m = tilesMessage(new Float32Array([0, 0, 0.5, 0.25]), true);
+    expect([...new Uint32Array(m.buffer, 0, 3)]).toEqual([LEVEL_TILES, 4, 1]);
+    expect([...new Float32Array(m.buffer, 12, 4)]).toEqual([0, 0, 0.5, 0.25]);
+    expect([...new Uint32Array(tilesMessage(null, false).buffer)]).toEqual([LEVEL_TILES, 0, 0]);
   });
 });

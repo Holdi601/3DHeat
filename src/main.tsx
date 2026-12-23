@@ -124,6 +124,7 @@ if (import.meta.env.DEV) {
       'ui/panels/autoLevel': () => import('./ui/panels/autoLevel'),
       'session/sharedLevel': () => import('./session/sharedLevel'),
       'render/levelDetail': () => import('./render/levelDetail'),
+      'ui/panels/levelSurfaces': () => import('./ui/panels/levelSurfaces'),
       'tactics/groundPath': () => import('./tactics/groundPath'),
       'tactics/plan': () => import('./tactics/plan'),
       'tactics/fire': () => import('./tactics/fire'),

@@ -74,9 +74,9 @@ import { FigureSkins } from '../figureSkins';
 import { POST_FLOATS, packPostUniforms } from '../post/tacticalPost';
 import { NativeTerrain } from './nativeTerrain';
 import { NativePlants } from './nativePlants';
-import { ATLAS_MIP_LEVELS, LEVEL_DROP, LEVEL_IMAGE, LEVEL_MAP, LEVEL_NONE, imageLevels, imageMessage, indicesMessage, levelSurfaceMessage, meshMessage } from './levelMessages';
-import { SURFACE_MIP_LEVELS } from '../../data/atlas';
-import { levelIndexSets, type LevelIndexSets } from '../levelIndices';
+import { ATLAS_MIP_LEVELS, LEVEL_DROP, LEVEL_IMAGE, LEVEL_MAP, LEVEL_NONE, imageLevels, imageMessage, indicesMessage, levelSurfaceMessage, meshMessage, tilesMessage } from './levelMessages';
+import { isRawAtlas, SURFACE_MIP_LEVELS } from '../../data/atlas';
+import { levelIndexSets, type LevelIndexSets, type LevelTextureUploader } from '../levelIndices';
 import { slabPlan, type SlabSource } from '../levelSlabs';
 import { handedOver, handoverKey, notTaken, untilTaken, waitAfter, type HandoverKind } from '../../data/handover';
 import { prepareShared, releaseShared, sharedAvailable, takeShared } from '../../data/native/shared';
@@ -287,7 +287,7 @@ function clampU16(v: number): number {
   return v < 0 ? 0 : v > 65535 ? 65535 : (v + 0.5) | 0;
 }
 
-export class NativeRenderer implements Renderer {
+export class NativeRenderer implements Renderer, LevelTextureUploader {
   readonly kind = 'native' as const;
   readonly reverseZ = true;
   readonly heatPrecision: 'f16' | 'f32';
@@ -1040,6 +1040,8 @@ export class NativeRenderer implements Renderer {
 
   /** Bumped per level, so an atlas or map that decodes late is not sent for the next one. */
   private levelToken = 0;
+  /** Bumped per new set of the level's textures (`setLevelTextures`), so a slower older set is not sent over it. */
+  private textureToken = 0;
   /** The level's messages, one after the other (parts of two would interleave and a late one overtake). */
   private levelChain: Promise<void> = Promise.resolve();
 
@@ -1054,7 +1056,9 @@ export class NativeRenderer implements Renderer {
 
   setLevel(level: Level | null): void {
     const token = ++this.levelToken;
-    const stale = () => token !== this.levelToken;
+    // Its atlas not sent over newer textures put on it meanwhile (`setLevelTextures`).
+    const textures = this.textureToken;
+    const stale = () => token !== this.levelToken || textures !== this.textureToken;
     this.rangeLevel = level && level.kind === 'model' && level.indices.length > 0 ? level : null;
     this.sendLevel(new Uint8Array(new Uint32Array([LEVEL_NONE]).buffer));
     // Its plants and placed models (the viewport let the old ones go with the level), sent over the next frames.
@@ -1116,6 +1120,31 @@ export class NativeRenderer implements Renderer {
   private levelSlabbed = false;
 
   /** The level's mesh with these index sets (`LEVEL_MESH`), the texture kept when it is the same level again. */
+  /**
+   * The level drawn with other textures (`LevelTextureUploader`): the tiles' new places, then the new atlas, which the
+   * viewport puts on the meshes together (`LEVEL_TILES`), then the surface atlas. The level stays drawn meanwhile.
+   */
+  setLevelTextures(level: ModelLevel): void {
+    const atlas = levelAtlas(level);
+    if (!atlas || level.indices.length === 0) return this.setLevel(level);
+    // Not after another level, nor over newer textures of this one (the level's own messages still on their way stay).
+    const level0 = this.levelToken;
+    const textures = ++this.textureToken;
+    const stale = () => level0 !== this.levelToken || textures !== this.textureToken;
+    this.rangeLevel = level;
+    void imageLevels(atlas, ATLAS_MIP_LEVELS, stale, true, this.gpuLimits.maxTextureSize)
+      .then(async (img) => {
+        if (!img || stale()) return;
+        this.sendLevel(tilesMessage(level.tileRects, !!level.surface && isRawAtlas(level.surface)));
+        this.sendLevel(imageMessage(LEVEL_IMAGE, 0, img.width, img.height, img.levels));
+        const m = await levelSurfaceMessage(level.surface, SURFACE_MIP_LEVELS, stale, this.gpuLimits.maxTextureSize);
+        if (m) this.sendLevel(m);
+      })
+      .catch(() => {
+        // An atlas that will not decode leaves the level drawn as it was.
+      });
+  }
+
   private sendLevelMesh(level: ModelLevel, sets: LevelIndexSets, keepTexture: boolean): void {
     const src = nativeSource(level, sets);
     this.levelSlabbed = slabPlan(src) !== null;

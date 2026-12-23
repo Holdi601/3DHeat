@@ -679,6 +679,9 @@ pub struct Renderer {
     map: Option<(wgpu::Texture, wgpu::TextureView)>,
     /// Bumped per level: the ground's edges built for an older one are dropped.
     level_token: u64,
+    /// The tiles' new places in the level's next atlas (`LEVEL_TILES`), and whether a surface atlas follows it: put on
+    /// the meshes with that atlas, so the drawn level never pairs the old atlas with the new places.
+    pending_tiles: Option<(Vec<f32>, bool)>,
     /// Meshes whose ground edges the frame asked for: (mesh id, level token, ground indices), for
     /// the viewport to build off this thread (`take_wire_wanted`).
     wire_wanted: Vec<(u32, u64, std::sync::Arc<Vec<u32>>)>,
@@ -1251,6 +1254,7 @@ impl Renderer {
             world_hidden: Default::default(),
             map: None,
             level_token: 0,
+            pending_tiles: None,
             wire_wanted: Vec::new(),
             view: None,
             applied: None,
@@ -1373,6 +1377,7 @@ impl Renderer {
     /// The level as a mesh (none: no level), its texture, edges and map gone with the old one.
     pub fn set_level(&mut self, level: Option<&LevelMesh>) {
         self.level_token += 1;
+        self.pending_tiles = None;
         self.map = None;
         self.wire_wanted.clear();
         self.level = level.and_then(|l| crate::occlusion::GpuMesh::new(&self.device, l, "level", false)).into_iter().collect();
@@ -1385,6 +1390,11 @@ impl Renderer {
         let n = if all || self.level.len() < 2 { self.level.len() } else { 0 };
         self.level_shown = n;
         self.level_touched.set(n);
+    }
+
+    /// The level's first mesh: whether it has its atlas and surface atlas, and its tile table's bytes; for tests.
+    pub fn level_textures(&self) -> (bool, bool, u64) {
+        self.level.first().map_or((false, false, 0), |m| (m.texture.is_some(), m.surface.is_some(), m.tile_table.as_ref().map_or(0, |t| t.size())))
     }
 
     /// How many of the level's meshes are drawn (`level_shown`), for tests.
@@ -1402,6 +1412,7 @@ impl Renderer {
         match r {
             LevelReady::Mesh(mut m, keep) => {
                 self.level_token += 1;
+                self.pending_tiles = None;
                 self.map = None;
                 self.wire_wanted.clear();
                 if keep {
@@ -1421,6 +1432,7 @@ impl Renderer {
                 for (k, m) in self.level.iter_mut().enumerate() {
                     m.put_image_shared(&img, k == 0);
                 }
+                self.put_pending_tiles();
             }
             LevelReady::Surface(img) => {
                 for (k, m) in self.level.iter_mut().enumerate() {
@@ -1439,6 +1451,19 @@ impl Renderer {
             LevelReady::Raw(b) => self.level_message(&b)?,
         }
         Ok(())
+    }
+
+    /// The tiles' places that came with the atlas just put (`LEVEL_TILES`), on every mesh; its old surface atlas let go
+    /// when none follows.
+    fn put_pending_tiles(&mut self) {
+        if let Some((rects, surface)) = self.pending_tiles.take() {
+            for m in self.level.iter_mut() {
+                m.put_tile_rects(&self.device, &rects);
+                if !surface {
+                    m.drop_surface();
+                }
+            }
+        }
     }
 
     /// One of the page's level messages (`src/render/native/levelMessages.ts`): none, the level's
@@ -1474,7 +1499,14 @@ impl Renderer {
                     for (k, m) in self.level.iter_mut().enumerate() {
                         m.put_image_shared(&img, k == 0);
                     }
+                    self.put_pending_tiles();
                 }
+            }
+            LEVEL_TILES => {
+                let (n, surface) = (w(1)? as usize, w(2)? != 0);
+                anyhow::ensure!(b.len() >= 12 + n * 4, "level tiles short");
+                let rects: Vec<f32> = b[12..12 + n * 4].chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+                self.pending_tiles = Some((rects, surface));
             }
             LEVEL_SURFACE => {
                 let (width, height, mips) = (w(2)?, w(3)?, w(4)?);

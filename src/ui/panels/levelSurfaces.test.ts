@@ -38,7 +38,19 @@ function level(name: string, tag: string, n = 9): ModelLevel {
 }
 
 const item = (over: Partial<CatalogItem> = {}): CatalogItem =>
-  ({ path: 'r6/Test.glb', game: 'r6', kind: 'level', name: 'Test', bytes: 1, mtime: 0, sha256: null, extractor: null, gameBuild: null, surfaces: 'r6/Test.surfaces.glb', ...over }) as CatalogItem;
+  ({
+    path: 'r6/Test.glb',
+    game: 'r6',
+    kind: 'level',
+    name: 'Test',
+    bytes: 1,
+    mtime: 0,
+    sha256: null,
+    extractor: null,
+    gameBuild: null,
+    surfaces: 'r6/Test.surfaces.glb',
+    ...over,
+  }) as CatalogItem;
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 

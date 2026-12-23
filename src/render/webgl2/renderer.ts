@@ -77,9 +77,9 @@ import {
   BLEND_FS,
   SCALE_FS,
 } from './shaders';
-import { LEVEL_GLASS_OPACITY, levelAtlas, solidStructureCount, structuresOcclude, type Level } from '../level';
+import { LEVEL_GLASS_OPACITY, levelAtlas, solidStructureCount, structuresOcclude, type Level, type ModelLevel } from '../level';
 import { groundEdges, groundEdgesInRange } from '../groundEdges';
-import type { LevelIndexSets } from '../levelIndices';
+import type { LevelIndexSets, LevelTextureUploader } from '../levelIndices';
 import { CULL_SLAB_BYTES, SLAB_BYTES, TOUCH_INDICES, beyondReach, glassCounts, objectReach, slabBounds, slabPlan, slabVertices, splitEdges, splitIndices, splitLevel, touchDraws, type SetSplit, type SlabPlan } from '../levelSlabs';
 import { boxOutsideFrustum, diffWorldTiles, frustumPlanes, textureBytes, TileSwap, worldTileBufferBytes } from '../worldTiles';
 import type { WorldTile } from '../../world/tileSet';
@@ -284,7 +284,7 @@ interface GlMesh {
 /** The scene pass's background; the tactical display swaps exactly this for its own. */
 const SCENE_CLEAR = [0.086, 0.09, 0.102] as const;
 
-export class Webgl2Renderer implements Renderer {
+export class Webgl2Renderer implements Renderer, LevelTextureUploader {
   readonly kind: BackendKind = 'webgl2';
 
   private readonly gl: WebGL2RenderingContext;
@@ -1450,7 +1450,11 @@ export class Webgl2Renderer implements Renderer {
     token: number;
     /** The surface atlas (`loadAtlas` with `surface`), not the colour one. */
     surface?: boolean;
+    /** Where it goes once written, instead of onto the meshes (`setLevelTextures`). */
+    made?: (tex: WebGLTexture, bytes: number) => void;
   }[] = [];
+  /** The bytes of the level's textures on the card, by texture: let go when they are replaced. */
+  private readonly levelTexBytes = new WeakMap<WebGLTexture, number>();
 
   /** Whether all of a mesh's geometry has arrived. */
   private meshReady(m: GlMesh): boolean {
@@ -1550,7 +1554,9 @@ export class Webgl2Renderer implements Renderer {
       t.level++;
       if (t.level < t.levels.length) continue;
       this.atlasUploads.shift();
-      this.putAtlas(t.tex, t.levels.reduce((a, l) => a + l.byteLength, 0), t.surface === true);
+      const bytes = t.levels.reduce((a, l) => a + l.byteLength, 0);
+      if (t.made) t.made(t.tex, bytes);
+      else this.putAtlas(t.tex, bytes, t.surface === true);
     }
   }
 
@@ -1751,7 +1757,7 @@ export class Webgl2Renderer implements Renderer {
    * written to the frame as they are, so decoding this one to linear would draw
    * it darker than the file it came from.
    */
-  private loadAtlas(atlas: Blob, surface = false): void {
+  private loadAtlas(atlas: Blob, surface = false, made?: (tex: WebGLTexture, bytes: number) => void): void {
     const token = this.atlasToken;
     if (isRawAtlas(atlas)) {
       // Raw (`RAW_ATLAS_TYPE`): its levels made in the model worker, written a slice a frame (`flushGeometry`).
@@ -1775,7 +1781,7 @@ export class Webgl2Renderer implements Renderer {
             gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, max));
           }
           gl.bindTexture(gl.TEXTURE_2D, null);
-          this.atlasUploads.push({ tex, levels: raw.levels, width: raw.width, height: raw.height, level: 0, row: 0, token, ...(surface ? { surface } : {}) });
+          this.atlasUploads.push({ tex, levels: raw.levels, width: raw.width, height: raw.height, level: 0, row: 0, token, ...(surface ? { surface } : {}), ...(made ? { made } : {}) });
         })
         .catch(() => {
           // An atlas that will not read costs the texture, not the level.
@@ -1807,7 +1813,9 @@ export class Webgl2Renderer implements Renderer {
           gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, max));
         }
         gl.bindTexture(gl.TEXTURE_2D, null);
-        this.putAtlas(tex, Math.round(bitmap.width * bitmap.height * 4 * 1.34));
+        const bytes = Math.round(bitmap.width * bitmap.height * 4 * 1.34);
+        if (made) made(tex, bytes);
+        else this.putAtlas(tex, bytes);
         bitmap.close();
       },
       () => {
@@ -1842,8 +1850,58 @@ export class Webgl2Renderer implements Renderer {
     return tex;
   }
 
+  /**
+   * The level drawn with other textures (`LevelTextureUploader`): its atlas and surface atlas written beside the
+   * ones drawn, a slice a frame, then put on every mesh together with the tiles' new places, the old ones let go.
+   */
+  setLevelTextures(level: ModelLevel): void {
+    const atlas = levelAtlas(level);
+    if (!atlas || this.levelMeshes.length === 0) return this.setLevel(level);
+    this.atlasToken++;
+    const token = this.atlasToken;
+    const surface = level.surface ?? null;
+    const got: { atlas?: [WebGLTexture, number]; surface?: [WebGLTexture, number] } = {};
+    const swap = () => {
+      if (token !== this.atlasToken || this.levelMeshes.length === 0 || !got.atlas || (surface && !got.surface)) {
+        if (token !== this.atlasToken || this.levelMeshes.length === 0) for (const t of [got.atlas?.[0], got.surface?.[0]]) if (t) this.gl.deleteTexture(t);
+        return;
+      }
+      const gl = this.gl;
+      const meshes = this.levelMeshes;
+      const old = new Set<WebGLTexture>();
+      for (const m of meshes) {
+        for (const t of [m.texture, m.surface]) if (t) old.add(t);
+        if (m.tileTex && level.tileRects) {
+          gl.deleteTexture(m.tileTex);
+          m.tileTex = this.makeTileTable(level.tileRects);
+        }
+        m.texture = got.atlas[0];
+        m.surface = got.surface?.[0] ?? null;
+      }
+      let gone = 0;
+      for (const t of old) {
+        gone += this.levelTexBytes.get(t) ?? 0;
+        gl.deleteTexture(t);
+      }
+      for (const g of [got.atlas, got.surface]) if (g) this.levelTexBytes.set(g[0], g[1]);
+      const now = got.atlas[1] + (got.surface?.[1] ?? 0);
+      meshes[0].bytes += now - Math.min(gone, meshes[0].bytes);
+      this.levelOwnBytes += now - Math.min(gone, this.levelOwnBytes);
+    };
+    this.loadAtlas(atlas, false, (t, b) => {
+      got.atlas = [t, b];
+      swap();
+    });
+    if (surface)
+      this.loadAtlas(surface, true, (t, b) => {
+        got.surface = [t, b];
+        swap();
+      });
+  }
+
   /** The level's atlas (or its surface atlas) on every one of its meshes (a big level's slabs share it), counted once. */
   private putAtlas(tex: WebGLTexture, bytes: number, surface = false): void {
+    this.levelTexBytes.set(tex, bytes);
     for (const m of this.levelMeshes) {
       if (surface) m.surface = tex;
       else m.texture = tex;

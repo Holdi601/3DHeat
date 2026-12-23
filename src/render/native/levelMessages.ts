@@ -35,6 +35,11 @@ export const LEVEL_DROP = 4;
 export const LEVEL_INDICES = 8;
 /** The level's surface atlas (`ModelLevel.surface`: normal, roughness, metal), laid out as `LEVEL_IMAGE`. */
 export const LEVEL_SURFACE = 9;
+/**
+ * The tiles' places (`tileRects`) in the level's next atlas, and whether a surface atlas follows it (`setLevelTextures`):
+ * the viewport puts them on the meshes with that atlas, so the old atlas is never drawn by the new places.
+ */
+export const LEVEL_TILES = 12;
 
 /**
  * The largest texture side the viewport is sent where the caller names no other (wgpu's default limit); larger ones are
@@ -119,6 +124,15 @@ export function bitmapPixels(b: ImageBitmap): Uint8Array {
 export function imageMessage(kind: typeof LEVEL_IMAGE | typeof LEVEL_MAP | typeof LEVEL_SURFACE, id: number, width: number, height: number, levels: (Uint8Array | Blob)[]): (Uint8Array | Blob)[] {
   const head = kind === LEVEL_MAP ? [kind, width, height] : [kind, id >>> 0, width, height, levels.length];
   return [new Uint8Array(new Uint32Array(head).buffer), ...levels];
+}
+
+/** `LEVEL_TILES`: the tiles' rectangles in the next atlas, and whether a surface atlas follows. */
+export function tilesMessage(rects: Float32Array | null | undefined, surface: boolean): Uint8Array {
+  const n = rects?.length ?? 0;
+  const out = new Uint8Array(12 + n * 4);
+  new Uint32Array(out.buffer, 0, 3).set([LEVEL_TILES, n, surface ? 1 : 0]);
+  if (rects) new Float32Array(out.buffer, 12, n).set(rects);
+  return out;
 }
 
 /**

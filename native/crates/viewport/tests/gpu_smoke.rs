@@ -383,6 +383,22 @@ fn draws_heat_offscreen() {
         surface.extend_from_slice(&[160, 100, 80, 255]);
     }
     r.level_message(&surface).expect("surface atlas");
+    assert_eq!(r.level_textures(), (true, true, 16));
+    // Other textures for the same level (`LEVEL_TILES`, a surface maps file read): the tiles' new places held until
+    // the atlas they belong to, then put with it; no surface atlas follows, so the old one goes with the old atlas.
+    let mut tiles = Vec::new();
+    for w in [LEVEL_TILES, 8, 0] {
+        tiles.extend_from_slice(&w.to_le_bytes());
+    }
+    for f in [0.0f32, 0.0, 0.25, 0.25, 0.5, 0.5, 0.25, 0.25] {
+        tiles.extend_from_slice(&f.to_le_bytes());
+    }
+    r.level_message(&tiles).expect("tile places");
+    assert_eq!(r.level_textures(), (true, true, 16), "nothing changed before the atlas");
+    r.level_message(&atlas).expect("new atlas");
+    assert_eq!(r.level_textures(), (true, false, 32), "places with the atlas, the old surface atlas gone");
+    r.level_message(&surface).expect("surface atlas again");
+    assert_eq!(r.level_textures(), (true, true, 32));
     r.figures.set_atlas(&r.device, &r.queue, &vec![255u8; (ATLAS_WIDTH * ATLAS_HEIGHT * 4) as usize]).expect("atlas");
     let out = r.device.create_texture(&wgpu::TextureDescriptor {
         label: Some("out"),

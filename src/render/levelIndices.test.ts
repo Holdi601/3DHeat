@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { IndexUpload, onlyIndicesChanged } from './levelIndices';
+import { IndexUpload, onlyIndicesChanged, onlyTexturesChanged } from './levelIndices';
 import type { Level } from './level';
 
 const model = (): Level =>
@@ -39,5 +39,22 @@ describe('level index swap', () => {
     expect(steps).toBe(3);
     expect(out.get(0)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(out.get(1)).toEqual([7, 8, 9]);
+  });
+});
+
+describe('level texture swap', () => {
+  const textured = (): Level => ({ ...model(), uvs: new Float32Array(6), tileRects: new Float32Array(4), atlas: new Blob(['a']), surface: null }) as unknown as Level;
+
+  it('puts new textures on the meshes drawn only when nothing but the textures changed', () => {
+    const a = textured();
+    const b = { ...a, atlas: new Blob(['b']), surface: new Blob(['s']), tileRects: new Float32Array(8) } as Level;
+    expect(onlyTexturesChanged(a, b)).toBe(true);
+    // Not for a setting, other coordinates, other geometry, a level without an atlas, or a tile table gained.
+    expect(onlyTexturesChanged(a, { ...a, structureOpacity: 0.5 } as Level)).toBe(false);
+    expect(onlyTexturesChanged(a, { ...b, uvs: new Float32Array(6) } as Level)).toBe(false);
+    expect(onlyTexturesChanged(a, { ...b, indices: new Uint32Array(3) } as Level)).toBe(false);
+    expect(onlyTexturesChanged({ ...a, atlas: null } as Level, b)).toBe(false);
+    expect(onlyTexturesChanged({ ...a, tileRects: null } as Level, b)).toBe(false);
+    expect(onlyTexturesChanged(a, null)).toBe(false);
   });
 });

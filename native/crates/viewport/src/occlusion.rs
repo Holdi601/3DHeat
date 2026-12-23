@@ -938,6 +938,30 @@ impl GpuMesh {
         self.bytes += img.bytes;
     }
 
+    /// The tiles' places in a new atlas (`LEVEL_TILES`), in a new tile table in place of the old (a few kilobytes). A
+    /// mesh with no tile table keeps none.
+    pub fn put_tile_rects(&mut self, device: &wgpu::Device, rects: &[f32]) {
+        let Some(old) = &self.tile_table else { return };
+        let mut padded = rects.to_vec();
+        padded.resize(padded.len().div_ceil(4).max(1) * 4, 0.0);
+        let bytes: &[u8] = bytemuck::cast_slice(&padded);
+        let old_size = old.size();
+        let new = crate::buffer_init(device, &wgpu::util::BufferInitDescriptor { label: Some("level tile table"), contents: bytes, usage: wgpu::BufferUsages::STORAGE });
+        self.bytes = self.bytes.saturating_sub(old_size) + new.size();
+        if let Some(old) = self.tile_table.replace(new) {
+            old.destroy();
+        }
+    }
+
+    /// Its surface atlas let go (the level's new textures have none).
+    pub fn drop_surface(&mut self) {
+        if let Some((old, _)) = self.surface.take() {
+            self.bytes -= self.surface_bytes.min(self.bytes);
+            self.surface_bytes = 0;
+            old.destroy();
+        }
+    }
+
     /// Index sets made by `build_indices` (off the render thread) in place of the old (`set_indices`).
     pub fn put_indices(&mut self, sets: BuiltIndices) {
         let size = |s: &Option<Indices>| s.as_ref().map_or(0, |s| s.buf.size());
