@@ -138,7 +138,8 @@
   font-size: 11px;
 }
 
-.ability-pop {
+/* Over `.dock-pop` whichever sheet comes last: its right 0 and bottom stretched it across the window. */
+.dock-pop.ability-pop {
   position: fixed;
   top: var(--pop-top, 90px);
   right: auto;

@@ -14,3 +14,13 @@ describe('"Find a setting" on a Display page', () => {
     expect(read('src/ui/docks/TopBar.tsx')).toContain('className="dock-find"');
   });
 });
+
+describe('the abilities arrow\'s four parts', () => {
+  it('stand under the arrow whatever the order of the style sheets: the pop wins over .dock-pop', () => {
+    const css = read('src/ui/docks/caption.css');
+    const at = css.indexOf('\n.dock-pop.ability-pop {');
+    expect(at).toBeGreaterThan(0);
+    const rule = css.slice(at, css.indexOf('}', at));
+    for (const p of ['position: fixed;', 'right: auto;', 'bottom: auto;']) expect(rule).toContain(p);
+  });
+});

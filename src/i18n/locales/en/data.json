@@ -12,7 +12,7 @@
   "data.builder.blankName": "(blank)",
   "data.builder.sharedNames": "{shared} of {total, plural, one {# name is} other {# names are}} used by more than one thing at a time ({more, select, yes {{examples}, …} other {{examples}}}) — they report from two places in the same match at the same instant, which one entity cannot do. Usually every AI in every match shares one name. Those names are played back as single samples: no interpolation and no trail, because a line between two of their samples is a line between two different creatures. Everything else is unaffected.",
   "data.builder.sessionsDropped": "Session column has {count, plural, one {{shown} distinct value} other {{shown} distinct values}}, and at most {max} can be listed — a picker cannot offer more, and sending that many labels to the viewer is what a browser tab runs out of memory doing. Loaded without a session picker, but the boundaries themselves are kept: nothing is interpolated or trailed across a match boundary, and each row's lifetime still stops at the end of its own match. If it identifies a match, it is one value per match that is wanted here; if you want to slice by it, add it as an extra column and filter on it.",
-  "data.builder.rows": "{count, plural, one {# row} other {# rows}}",
+  "data.builder.rows": "{count, plural, one {# moment} other {# moments}}",
   "data.builder.files": "{count, plural, one {# file} other {# files}}",
   "data.builder.rejected": "{count, plural, other {# rejected}}",
   "data.builder.recordingsAligned": "{count, plural, one {# recording} other {# recordings}} far apart in time, each played from its own start",
