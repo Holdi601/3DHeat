@@ -176,7 +176,10 @@ fn count_maps(dir: &Path, depth: usize, seen: &mut usize) -> usize {
 
 /// A level or a course as the catalogue tells them apart (`src/data/catalogIndex.ts`), roughly: counted, never served by this.
 fn is_map(name: &str) -> bool {
-    (name.ends_with(".glb") && !name.ends_with(".nav.glb") && !name.contains("collision")) || name.ends_with(".terrain.json") || name.ends_with(".h3dcars")
+    // A level's surface maps (`<level>.surfaces.glb`) are the level's own, no map of their own.
+    (name.ends_with(".glb") && !name.ends_with(".nav.glb") && !name.ends_with(".surfaces.glb") && !name.contains("collision"))
+        || name.ends_with(".terrain.json")
+        || name.ends_with(".h3dcars")
 }
 
 /// Folders that may hold the user's maps, the one in use first; each looked into, the empty ones left out
@@ -362,6 +365,13 @@ pub fn status(levels: &Levels, full: bool) -> Status {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_levels_surface_maps_are_no_map_of_their_own() {
+        assert!(is_map("r6_clubhouse.glb"));
+        assert!(!is_map("r6_clubhouse.surfaces.glb"));
+        assert!(!is_map("de_dust2.surfaces.glb"));
+    }
 
     #[test]
     fn a_folder_is_looked_into() {

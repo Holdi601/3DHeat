@@ -322,6 +322,7 @@
   "heat.levelPanel.detailFullTitle": "The finest shape of every tree, rock and building, near or far. Can be slow.",
   "heat.levelPanel.detailSimple": "Simplified",
   "heat.levelPanel.detailSimpleTitle": "The simplest shape of everything: the fastest view.",
+  "heat.levelPanel.surfacesLoading": "Lasu sīkākas virsmas: reljefu, spīdumu un asākas krāsas. Līmenis paliek tāds pats.",
   "heat.levelPanel.water": "Ūdens",
   "heat.levelPanel.waterTitle": "Ezeri, upes un jūra, zīmēti plakani: neviena no reljefa norādēm neattiecas uz virsmu, kas pēc definīcijas ir horizontāla.",
   "heat.levelPanel.waterOpacity": "Ūdens necaurredzamība",

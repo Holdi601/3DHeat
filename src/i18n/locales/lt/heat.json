@@ -322,6 +322,7 @@
   "heat.levelPanel.detailFullTitle": "The finest shape of every tree, rock and building, near or far. Can be slow.",
   "heat.levelPanel.detailSimple": "Simplified",
   "heat.levelPanel.detailSimpleTitle": "The simplest shape of everything: the fastest view.",
+  "heat.levelPanel.surfacesLoading": "Skaitomi detalesni paviršiai: reljefas, blizgesys ir ryškesnė spalva. Lygis iki tol lieka toks pat.",
   "heat.levelPanel.water": "Vanduo",
   "heat.levelPanel.waterTitle": "Ežerai, upės ir jūra, piešiami plokšti: reljefo ženklai netaikomi paviršiui, kuris pagal apibrėžimą lygus.",
   "heat.levelPanel.waterOpacity": "Vandens nepermatomumas",

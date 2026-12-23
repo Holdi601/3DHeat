@@ -322,6 +322,7 @@
   "heat.levelPanel.detailFullTitle": "The finest shape of every tree, rock and building, near or far. Can be slow.",
   "heat.levelPanel.detailSimple": "Simplified",
   "heat.levelPanel.detailSimpleTitle": "The simplest shape of everything: the fastest view.",
+  "heat.levelPanel.surfacesLoading": "Citesc suprafețele mai fine: relief, strălucire și culori mai clare. Nivelul rămâne așa până atunci.",
   "heat.levelPanel.water": "Apă",
   "heat.levelPanel.waterTitle": "Lacuri, râuri și mare, desenate plat: niciunul dintre indiciile terenului nu se aplică unei suprafețe care este plană prin definiție.",
   "heat.levelPanel.waterOpacity": "Opacitatea apei",

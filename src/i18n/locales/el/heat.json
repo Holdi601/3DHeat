@@ -322,6 +322,7 @@
   "heat.levelPanel.detailFullTitle": "The finest shape of every tree, rock and building, near or far. Can be slow.",
   "heat.levelPanel.detailSimple": "Simplified",
   "heat.levelPanel.detailSimpleTitle": "The simplest shape of everything: the fastest view.",
+  "heat.levelPanel.surfacesLoading": "Διαβάζονται οι λεπτομερείς επιφάνειες: ανάγλυφο, γυάλισμα και πιο ζωηρό χρώμα. Το επίπεδο μένει ως έχει μέχρι τότε.",
   "heat.levelPanel.water": "Νερό",
   "heat.levelPanel.waterTitle": "Λίμνες, ποτάμια και θάλασσα, σχεδιασμένα επίπεδα: καμία από τις ενδείξεις εδάφους δεν ισχύει για μια επιφάνεια που είναι εξ ορισμού οριζόντια.",
   "heat.levelPanel.waterOpacity": "Αδιαφάνεια νερού",

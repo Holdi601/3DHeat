@@ -4,6 +4,7 @@ What changed for people who use the viewer, newest first. The format follows [Ke
 
 ## 0.3.0
 
+- **Finer level surfaces at Full detail:** a level whose extractor writes its surface maps beside it (`<Level>.surfaces.glb`, Rainbow Six Siege first) gets relief, shine and sharper large surfaces when **Level detail** is **Full detail**; Automatic and Simplified stay as light as before. The level stays drawn while they are read.
 - **Rainbow Six, Forza and Arma Reforger the right way round:** these worlds were drawn in mirror image, with writing on the walls backwards and left and right exchanged. Older tables, laps and levels are turned while they load; nothing has to be made again. "Invert world axis" is now kept for each game.
 - **Converters can ask for a newer 3DHeat:** a release that needs one is not offered before 3DHeat itself is updated, and **Your games** says so.
 - **Sessions with an older 3DHeat (0.2.0) go on working.** Only data, cameras and marks of the three games above are held back between the two versions, with a note who has to update.

@@ -195,6 +195,10 @@ pub fn classify(rel: &str) -> Option<(Kind, String, String)> {
     if lower.ends_with(".h3dcars") {
         return Some((Kind::Cars, game, stem(file)));
     }
+    if lower.ends_with(".surfaces.glb") {
+        // A level's surface maps: shared with the level as a side file (`side_files`), never an item of their own.
+        return None;
+    }
     if lower.ends_with(".glb") || lower.ends_with(".gltf") {
         let kind = if parts.contains(&"courses") {
             Kind::Course
@@ -542,7 +546,8 @@ pub fn files_of_units(
 /// `<stem>_map.png`, `<stem>.terrain.bin`, ...), sorted. A file that belongs to
 /// another level of the same folder with a longer name (`dust_old.json`
 /// beside `dust.glb` and `dust_old.glb`) is that level's, not this one's;
-/// hidden files and other models are left out.
+/// hidden files and other models are left out. A level's surface maps
+/// (`<stem>.surfaces.glb`) are a side file of it, not a model of their own.
 pub fn side_files(dir: &Path, stem: &str, main: &str) -> Vec<String> {
     let Ok(rd) = std::fs::read_dir(dir) else {
         return Vec::new();
@@ -555,7 +560,7 @@ pub fn side_files(dir: &Path, stem: &str, main: &str) -> Vec<String> {
         .collect();
     let is_model = |n: &str| {
         let l = n.to_lowercase();
-        l.ends_with(".glb") || l.ends_with(".gltf")
+        (l.ends_with(".glb") || l.ends_with(".gltf")) && !l.ends_with(".surfaces.glb")
     };
     let stem_of = |n: &str| n.rsplit_once('.').map(|(s, _)| s.to_string()).unwrap_or_else(|| n.to_string());
     // The level stems of this folder: what a side file may belong to.
@@ -837,6 +842,21 @@ pub(crate) mod tests {
         assert_eq!(classify("cs2/catalog.json").unwrap().0, Kind::Catalog);
         assert!(classify("warthunder/notes.txt").is_none());
         assert!(classify("warthunder/.hidden.glb").is_none());
+    }
+
+    #[test]
+    fn a_levels_surface_maps_go_with_it_and_are_no_item_of_their_own() {
+        assert!(classify("r6/r6_Clubhouse.surfaces.glb").is_none());
+        assert_eq!(classify("r6/r6_Clubhouse.glb").unwrap().0, Kind::Level);
+        let dir = std::env::temp_dir().join(format!("heat3d-share-surfaces-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for n in ["r6_Clubhouse.glb", "r6_Clubhouse.surfaces.glb", "r6_Clubhouse.json", "r6_Bank.glb"] {
+            std::fs::write(dir.join(n), b"x").unwrap();
+        }
+        assert_eq!(side_files(&dir, "r6_Clubhouse", "r6_Clubhouse.glb"), ["r6_Clubhouse.json", "r6_Clubhouse.surfaces.glb"]);
+        assert!(side_files(&dir, "r6_Bank", "r6_Bank.glb").is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

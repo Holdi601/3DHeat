@@ -322,6 +322,7 @@
   "heat.levelPanel.detailFullTitle": "The finest shape of every tree, rock and building, near or far. Can be slow.",
   "heat.levelPanel.detailSimple": "Simplified",
   "heat.levelPanel.detailSimpleTitle": "The simplest shape of everything: the fastest view.",
+  "heat.levelPanel.surfacesLoading": "Luetaan tarkempia pintoja: maastonmuotoja, kiiltoa ja terävämpiä värejä. Kenttä pysyy ennallaan siihen asti.",
   "heat.levelPanel.water": "Vesi",
   "heat.levelPanel.waterTitle": "Järvet, joet ja meri piirrettynä tasaisina: mikään maastovihje ei päde pintaan, joka on määritelmällisesti vaakasuora.",
   "heat.levelPanel.waterOpacity": "Veden peittävyys",

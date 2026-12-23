@@ -74,8 +74,8 @@ import { FigureSkins } from '../figureSkins';
 import { POST_FLOATS, packPostUniforms } from '../post/tacticalPost';
 import { NativeTerrain } from './nativeTerrain';
 import { NativePlants } from './nativePlants';
-import { ATLAS_MIP_LEVELS, LEVEL_DROP, LEVEL_IMAGE, LEVEL_MAP, LEVEL_NONE, LEVEL_SURFACE, imageLevels, imageMessage, indicesMessage, meshMessage } from './levelMessages';
-import { isRawAtlas, SURFACE_MIP_LEVELS } from '../../data/atlas';
+import { ATLAS_MIP_LEVELS, LEVEL_DROP, LEVEL_IMAGE, LEVEL_MAP, LEVEL_NONE, imageLevels, imageMessage, indicesMessage, levelSurfaceMessage, meshMessage } from './levelMessages';
+import { SURFACE_MIP_LEVELS } from '../../data/atlas';
 import { levelIndexSets, type LevelIndexSets } from '../levelIndices';
 import { slabPlan, type SlabSource } from '../levelSlabs';
 import { handedOver, handoverKey, notTaken, untilTaken, waitAfter, type HandoverKind } from '../../data/handover';
@@ -1085,16 +1085,14 @@ export class NativeRenderer implements Renderer {
         .catch(() => {
           // An atlas that will not decode costs the texture, not the level.
         });
-      if (level.surface && isRawAtlas(level.surface)) {
-        // Its surface atlas (normal, roughness, metal), raw: its levels as they are.
-        void imageLevels(level.surface, SURFACE_MIP_LEVELS, stale, true, this.gpuLimits.maxTextureSize)
-          .then((img) => {
-            if (img && !stale()) this.sendLevel(imageMessage(LEVEL_SURFACE, 0, img.width, img.height, img.levels));
-          })
-          .catch(() => {
-            // A surface atlas that will not read leaves the level drawn without its maps.
-          });
-      }
+      // Its surface atlas (normal, roughness, metal), raw: its levels as they are.
+      void levelSurfaceMessage(level.surface, SURFACE_MIP_LEVELS, stale, this.gpuLimits.maxTextureSize)
+        .then((m) => {
+          if (m) this.sendLevel(m);
+        })
+        .catch(() => {
+          // A surface atlas that will not read leaves the level drawn without its maps.
+        });
     }
   }
 

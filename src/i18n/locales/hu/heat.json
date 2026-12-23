@@ -322,6 +322,7 @@
   "heat.levelPanel.detailFullTitle": "The finest shape of every tree, rock and building, near or far. Can be slow.",
   "heat.levelPanel.detailSimple": "Simplified",
   "heat.levelPanel.detailSimpleTitle": "The simplest shape of everything: the fastest view.",
+  "heat.levelPanel.surfacesLoading": "A finomabb felületek beolvasása: domborzat, fény és élesebb színek. A pálya addig változatlan marad.",
   "heat.levelPanel.water": "Víz",
   "heat.levelPanel.waterTitle": "Tavak, folyók és a tenger, laposan rajzolva: a terep egyik jelzése sem vonatkozik egy definíció szerint vízszintes felületre.",
   "heat.levelPanel.waterOpacity": "Víz átlátszatlansága",

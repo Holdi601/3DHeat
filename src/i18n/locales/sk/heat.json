@@ -322,6 +322,7 @@
   "heat.levelPanel.detailFullTitle": "The finest shape of every tree, rock and building, near or far. Can be slow.",
   "heat.levelPanel.detailSimple": "Simplified",
   "heat.levelPanel.detailSimpleTitle": "The simplest shape of everything: the fastest view.",
+  "heat.levelPanel.surfacesLoading": "Načítavam jemnejšie povrchy: reliéf, lesk a ostrejšie farby. Kým to neskončí, level zostane taký, aký je.",
   "heat.levelPanel.water": "Voda",
   "heat.levelPanel.waterTitle": "Jazerá, rieky a more, kreslené naplocho: na povrch, ktorý je z definície vodorovný, sa žiadne vodidlá terénu nevzťahujú.",
   "heat.levelPanel.waterOpacity": "Nepriehľadnosť vody",

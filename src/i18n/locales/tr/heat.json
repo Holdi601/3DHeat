@@ -322,6 +322,7 @@
   "heat.levelPanel.detailFullTitle": "The finest shape of every tree, rock and building, near or far. Can be slow.",
   "heat.levelPanel.detailSimple": "Simplified",
   "heat.levelPanel.detailSimpleTitle": "The simplest shape of everything: the fastest view.",
+  "heat.levelPanel.surfacesLoading": "Daha ince yüzeyler okunuyor: kabartma, parlaklık ve daha keskin renk. O zamana kadar seviye olduğu gibi kalır.",
   "heat.levelPanel.water": "Su",
   "heat.levelPanel.waterTitle": "Göller, nehirler ve deniz düz çizilir: tanımı gereği düz olan bir yüzeye arazi ipuçlarının hiçbiri uygulanmaz.",
   "heat.levelPanel.waterOpacity": "Su opaklığı",

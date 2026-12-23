@@ -32,6 +32,8 @@ export interface ModelRequest {
   only?: 'structures';
   /** The atlas's largest side (`atlasCeiling`); `ATLAS_MAX` when unset. */
   atlasMax?: number;
+  /** The level's surface maps beside it (`<level>.surfaces.glb`), at Level detail: Full only (`surfaceFileFor`). */
+  surfaces?: File | ModelUrl | null;
 }
 
 export type ModelResponse =
@@ -114,13 +116,13 @@ export type ModelResponse =
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
 
 ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
-  const { id, file, targetTriangles, overrides, only, atlasMax } = ev.data;
+  const { id, file, targetTriangles, overrides, only, atlasMax, surfaces } = ev.data;
   const post = (r: ModelResponse, transfer?: Transferable[]) =>
     transfer ? ctx.postMessage(r, transfer) : ctx.postMessage(r);
 
   try {
     post({ id, kind: 'progress', label: msg('data.modelWorker.parsing', { file: file.name }), fraction: null });
-    const raw = await parseModel(file, only ? { only } : {});
+    const raw = await parseModel(file, only ? { only } : {}, surfaces);
 
     // Textures are packed before anything is simplified or compacted, so that
     // from here on a textured level is just one more per-vertex array riding

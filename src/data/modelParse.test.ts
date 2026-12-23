@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeNormals, fileBytes, isGlass, markSurfaces, markWrapping, parseGlb, parseObj, parsePly, parseStl, type RawImage } from './modelParse';
+import { computeNormals, fileBytes, isGlass, markSurfaces, markWrapping, parseGlb, parseObj, parsePly, parseStl, readSurfaceSidecar, type RawImage } from './modelParse';
 import { simplifyMesh } from './simplify';
 import { TINT_SPLIT, unmarked } from '../render/levelTint';
 
@@ -802,5 +802,102 @@ describe('level surfaces', () => {
     expect(images[3].surface).toEqual({ normalScale: 1, rough: 0.4, metal: 0 });
     expect(images[4].surface).toBeUndefined();
     expect(images[1].surface).toBeUndefined();
+  });
+});
+
+/** A .glb of `json` and the binary parts it names, each a buffer view of its own in order. */
+function glbOf(json: Record<string, unknown>, parts: Uint8Array[]): ArrayBuffer {
+  const offsets: number[] = [];
+  let n = 0;
+  for (const p of parts) {
+    n += (4 - (n % 4)) % 4;
+    offsets.push(n);
+    n += p.byteLength;
+  }
+  n += (4 - (n % 4)) % 4;
+  const bin = new Uint8Array(n);
+  parts.forEach((p, i) => bin.set(p, offsets[i]));
+  const doc = { asset: { version: '2.0' }, ...json, bufferViews: parts.map((p, i) => ({ buffer: 0, byteOffset: offsets[i], byteLength: p.byteLength })), buffers: [{ byteLength: n }] };
+  let text = new TextEncoder().encode(JSON.stringify(doc));
+  const pad = (4 - (text.length % 4)) % 4;
+  text = Uint8Array.from([...text, ...new Array(pad).fill(0x20)]);
+  const out = new Uint8Array(12 + 8 + text.length + 8 + n);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(0, 0x46546c67, true);
+  dv.setUint32(4, 2, true);
+  dv.setUint32(8, out.length, true);
+  dv.setUint32(12, text.length, true);
+  dv.setUint32(16, 0x4e4f534a, true);
+  out.set(text, 20);
+  dv.setUint32(20 + text.length, n, true);
+  dv.setUint32(24 + text.length, 0x004e4942, true);
+  out.set(bin, 28 + text.length);
+  return out.buffer;
+}
+
+describe("a level's surface maps beside it", () => {
+  const bytes = (...b: number[]) => new Uint8Array(b);
+  // A level of one textured quad, its material "rock" (image 0: 1 2 3), and another, "sand", with no surface maps.
+  const level = () =>
+    glbOf(
+      {
+        scene: 0,
+        scenes: [{ nodes: [0] }],
+        nodes: [{ mesh: 0, name: 'structure:rock_0' }],
+        meshes: [{ primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1 }, indices: 2, material: 0 }, { attributes: { POSITION: 0, TEXCOORD_0: 1 }, indices: 2, material: 1 }] }],
+        materials: [
+          { name: 'rock', pbrMetallicRoughness: { baseColorTexture: { index: 0 } } },
+          { name: 'sand', pbrMetallicRoughness: { baseColorTexture: { index: 1 } } },
+        ],
+        textures: [{ source: 0 }, { source: 1 }],
+        images: [{ bufferView: 3, mimeType: 'image/jpeg' }, { bufferView: 4, mimeType: 'image/jpeg' }],
+        accessors: [
+          { bufferView: 0, componentType: 5126, count: 4, type: 'VEC3' },
+          { bufferView: 1, componentType: 5126, count: 4, type: 'VEC2' },
+          { bufferView: 2, componentType: 5123, count: 6, type: 'SCALAR' },
+        ],
+      },
+      [
+        new Uint8Array(new Float32Array([0, 0, 0, 2, 0, 0, 2, 3, 0, 0, 3, 0]).buffer),
+        new Uint8Array(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]).buffer),
+        new Uint8Array(new Uint16Array([0, 1, 2, 0, 2, 3]).buffer),
+        bytes(1, 2, 3),
+        bytes(4, 5, 6),
+      ],
+    );
+  // Its surface maps: rock's normal (7), metal/roughness (8) and finer colour (9, a PNG); a material the level has not.
+  const sidecar = () =>
+    glbOf(
+      {
+        materials: [
+          { name: 'rock', normalTexture: { index: 0 }, pbrMetallicRoughness: { metallicRoughnessTexture: { index: 1 }, baseColorTexture: { index: 2 }, metallicFactor: 1, roughnessFactor: 1 } },
+          { name: 'ghost', normalTexture: { index: 0 } },
+        ],
+        textures: [{ source: 0 }, { source: 1 }, { source: 2 }],
+        images: [{ bufferView: 0, mimeType: 'image/jpeg' }, { bufferView: 1, mimeType: 'image/jpeg' }, { bufferView: 2, mimeType: 'image/png' }],
+      },
+      [bytes(7, 7), bytes(8, 8), bytes(9, 9, 9)],
+    );
+
+  it('joins them to the level by material name', () => {
+    const plain = parseGlb(level());
+    expect(plain.images?.[0].surface).toBeUndefined();
+    const raw = parseGlb(level(), { surfaceBytes: sidecar() });
+    const rock = raw.images![0];
+    expect(Array.from(rock.bytes)).toEqual([9, 9, 9]);
+    expect(rock.mime).toBe('image/png');
+    expect(Array.from(raw.images![rock.surface!.normal!].bytes)).toEqual([7, 7]);
+    expect(Array.from(raw.images![rock.surface!.mr!].bytes)).toEqual([8, 8]);
+    expect(rock.surface!.metal).toBe(1);
+    // A material without maps there is as it was.
+    expect(Array.from(raw.images![1].bytes)).toEqual([4, 5, 6]);
+    expect(raw.images![1].surface).toBeUndefined();
+  });
+
+  it('leaves the level as it is when the file is none', () => {
+    expect(readSurfaceSidecar(new ArrayBuffer(8))).toBeNull();
+    const raw = parseGlb(level(), { surfaceBytes: new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]).buffer });
+    expect(Array.from(raw.images![0].bytes)).toEqual([1, 2, 3]);
+    expect(raw.images![0].surface).toBeUndefined();
   });
 });

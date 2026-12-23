@@ -322,6 +322,7 @@
   "heat.levelPanel.detailFullTitle": "The finest shape of every tree, rock and building, near or far. Can be slow.",
   "heat.levelPanel.detailSimple": "Simplified",
   "heat.levelPanel.detailSimpleTitle": "The simplest shape of everything: the fastest view.",
+  "heat.levelPanel.surfacesLoading": "Läser in de finare ytorna: relief, glans och skarpare färg. Banan ser ut som den gör tills dess.",
   "heat.levelPanel.water": "Vatten",
   "heat.levelPanel.waterTitle": "Sjöar, floder och havet, ritade platta: ingen av terrängledtrådarna gäller en yta som per definition är plan.",
   "heat.levelPanel.waterOpacity": "Vattnets opacitet",

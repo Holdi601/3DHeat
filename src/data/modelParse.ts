@@ -968,6 +968,11 @@ const TYPE_COMPONENTS: Record<string, number> = {
 /** What of a file to read: `structures` keeps only its placed objects (`structure:*` nodes), for a tiled terrain's level. */
 export interface ParseOptions {
   only?: 'structures';
+  /**
+   * A level's surface maps (`<level>.surfaces.glb`, `readSurfaceSidecar`), its bytes: merged into the level's
+   * materials by name (`mergeSurfaces`) before its surfaces are marked. Only asked for at Level detail: Full.
+   */
+  surfaceBytes?: ArrayBuffer | null;
 }
 
 /** A node the contract names a structure (`structure:*`, or `structure|*`). */
@@ -982,7 +987,14 @@ export function parseGlb(buffer: ArrayBuffer, opts: ParseOptions = {}): RawMesh 
     // A .gltf JSON file, or something else entirely.
     return parseGltfJson(new TextDecoder().decode(buffer), null, opts);
   }
+  const { json, bin } = glbChunks(buffer);
+  if (!json) throw new MsgError(msg('data.modelParse.glbNoJson'));
+  return parseGltfJson(json, bin, opts);
+}
 
+/** A .glb's JSON and binary chunks. */
+function glbChunks(buffer: ArrayBuffer): { json: string | null; bin: ArrayBuffer | null } {
+  const view = new DataView(buffer);
   const length = view.getUint32(8, true);
   let offset = 12;
   let json: string | null = null;
@@ -998,8 +1010,89 @@ export function parseGlb(buffer: ArrayBuffer, opts: ParseOptions = {}): RawMesh 
     // Chunks are 4-byte aligned.
     offset = start + chunkLength + ((4 - (chunkLength % 4)) % 4);
   }
-  if (!json) throw new MsgError(msg('data.modelParse.glbNoJson'));
-  return parseGltfJson(json, bin, opts);
+  return { json, bin };
+}
+
+/** A level's surface maps (`<level>.surfaces.glb`, any game): its materials by name, the textures and images they name. */
+export interface SurfaceSidecar {
+  materials: Map<string, SurfaceMaterial>;
+  textures: Array<{ source?: number }>;
+  images: RawImage[];
+}
+
+/** A surface file read; null for one that is none (no glb, no materials). */
+export function readSurfaceSidecar(buffer: ArrayBuffer): SurfaceSidecar | null {
+  if (buffer.byteLength < 12 || new DataView(buffer).getUint32(0, true) !== GLB_MAGIC) return null;
+  const { json, bin } = glbChunks(buffer);
+  if (!json) return null;
+  try {
+    const g = JSON.parse(json) as {
+      materials?: Array<SurfaceMaterial & { name?: string }>;
+      textures?: Array<{ source?: number }>;
+      images?: Array<{ bufferView?: number; mimeType?: string; uri?: string }>;
+      bufferViews?: Array<{ buffer: number; byteOffset?: number; byteLength: number }>;
+    };
+    const materials = new Map<string, SurfaceMaterial>();
+    for (const m of g.materials ?? []) if (typeof m.name === 'string' && m.name) materials.set(m.name, m);
+    if (!materials.size) return null;
+    return { materials, textures: g.textures ?? [], images: readImages(g.images ?? [], g.bufferViews ?? [], [bin]) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The level's materials with their surface maps (`readSurfaceSidecar`) joined by name: each one's normal and
+ * metal/roughness maps (and factors) as the sidecar gives them, its images added to `images`, and where the sidecar
+ * has a finer colour map, the level's image of it replaced by that (its cut-out and wrapping kept). New arrays; the
+ * level's own are left as they are, but for `images`, which takes the sidecar's.
+ */
+export function mergeSurfaces<M extends SurfaceMaterial & { name?: string }>(
+  materials: M[],
+  textures: Array<{ source?: number; sampler?: number }>,
+  images: RawImage[],
+  side: SurfaceSidecar,
+): { materials: M[]; textures: Array<{ source?: number; sampler?: number }> } {
+  const base = images.length;
+  for (const im of side.images) images.push(im);
+  const texs = textures.slice();
+  const added = new Map<number, number>();
+  const texture = (t: { index: number; texCoord?: number } | undefined): { index: number; texCoord?: number } | undefined => {
+    const source = t ? side.textures[t.index]?.source : undefined;
+    if (!t || source === undefined || !side.images[source]?.bytes.length) return undefined;
+    let i = added.get(t.index);
+    if (i === undefined) {
+      i = texs.length;
+      texs.push({ source: base + source });
+      added.set(t.index, i);
+    }
+    return { index: i, ...(t.texCoord !== undefined ? { texCoord: t.texCoord } : {}) };
+  };
+  const out = materials.map((m) => {
+    const s = m.name ? side.materials.get(m.name) : undefined;
+    if (!s) return m;
+    const pbr = m.pbrMetallicRoughness ?? {};
+    const sp = s.pbrMetallicRoughness ?? {};
+    const finer = texture(sp.baseColorTexture);
+    const own = pbr.baseColorTexture ? textures[pbr.baseColorTexture.index]?.source : undefined;
+    if (finer && own !== undefined && images[own]) {
+      const fine = images[texs[finer.index].source!];
+      images[own] = { ...images[own], mime: fine.mime, bytes: fine.bytes };
+    }
+    const normal = texture(s.normalTexture);
+    const mr = texture(sp.metallicRoughnessTexture);
+    return {
+      ...m,
+      ...(normal ? { normalTexture: { ...normal, ...(s.normalTexture?.scale !== undefined ? { scale: s.normalTexture.scale } : {}) } } : {}),
+      pbrMetallicRoughness: {
+        ...pbr,
+        ...(mr ? { metallicRoughnessTexture: mr } : {}),
+        ...(sp.metallicFactor !== undefined ? { metallicFactor: sp.metallicFactor } : {}),
+        ...(sp.roughnessFactor !== undefined ? { roughnessFactor: sp.roughnessFactor } : {}),
+      },
+    };
+  });
+  return { materials: out, textures: texs };
 }
 
 function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOptions = {}): RawMesh {
@@ -1137,7 +1230,10 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
   builder.images = readImages(gltf.images ?? [], gltf.bufferViews ?? [], buffers);
   markCutouts(gltf.materials ?? [], gltf.textures ?? [], builder.images);
   markWrapping(gltf.materials ?? [], gltf.textures ?? [], gltf.samplers ?? [], builder.images);
-  markSurfaces(gltf.materials ?? [], gltf.textures ?? [], builder.images);
+  // The level's surface maps beside it, at Level detail: Full (`ParseOptions.surfaceBytes`).
+  const side = opts.surfaceBytes ? readSurfaceSidecar(opts.surfaceBytes) : null;
+  const surfaced = side ? mergeSurfaces(gltf.materials ?? [], gltf.textures ?? [], builder.images, side) : null;
+  markSurfaces(surfaced?.materials ?? gltf.materials ?? [], surfaced?.textures ?? gltf.textures ?? [], builder.images);
 
   /**
    * A primitive with no COLOR_0 takes its material's baseColorFactor as its
@@ -2032,8 +2128,23 @@ export async function fileBytes(file: Blob, slice = 64 * 1024 * 1024): Promise<A
   return out.buffer;
 }
 
-/** Parse by extension. */
-export async function parseModel(file: File | ModelUrl, opts: ParseOptions = {}): Promise<RawMesh> {
+/**
+ * Parse by extension. `surfaces`: the level's surface maps beside it (`ParseOptions.surfaceBytes`); one that cannot
+ * be read leaves the level as it is, without them.
+ */
+export async function parseModel(file: File | ModelUrl, opts: ParseOptions = {}, surfaces?: File | ModelUrl | null): Promise<RawMesh> {
+  if (surfaces && !opts.surfaceBytes) {
+    let bytes: ArrayBuffer | null = null;
+    try {
+      if ('url' in surfaces) {
+        const r = await fetch(surfaces.url);
+        bytes = r.ok ? await bodyBytes(r) : null;
+      } else bytes = await fileBytes(surfaces);
+    } catch {
+      bytes = null;
+    }
+    if (bytes) opts = { ...opts, surfaceBytes: bytes };
+  }
   const format = detectModelFormat(file.name);
   if (!format) throw new MsgError(msg('data.modelParse.unsupported', { file: file.name }));
   let buffer: ArrayBuffer;

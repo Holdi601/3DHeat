@@ -322,6 +322,7 @@
   "heat.levelPanel.detailFullTitle": "The finest shape of every tree, rock and building, near or far. Can be slow.",
   "heat.levelPanel.detailSimple": "Simplified",
   "heat.levelPanel.detailSimpleTitle": "The simplest shape of everything: the fastest view.",
+  "heat.levelPanel.surfacesLoading": "Llegint les superfícies més fines: relleu, brillantor i colors més nítids. El nivell es queda igual fins aleshores.",
   "heat.levelPanel.water": "Aigua",
   "heat.levelPanel.waterTitle": "Llacs, rius i el mar, dibuixats plans: cap dels indicis del terreny s'aplica a una superfície que és plana per definició.",
   "heat.levelPanel.waterOpacity": "Opacitat de l'aigua",

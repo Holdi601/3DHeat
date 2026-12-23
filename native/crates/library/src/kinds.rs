@@ -138,6 +138,10 @@ pub fn classify(path: &Path) -> Option<Class> {
     if name.ends_with(".rofl") {
         return c(Kind::Replay, "rofl", Some("lol"));
     }
+    if name.ends_with(".surfaces.glb") {
+        // A level's surface maps, beside it (any game): the level's own, never an item of their own.
+        return None;
+    }
     if name.ends_with(".glb") {
         return c(Kind::Level, "glb", None);
     }
@@ -237,6 +241,8 @@ mod tests {
         assert_eq!(k("a/m1.match.json"), None);
         assert_eq!(k("a/3dheat-index.jsonl.gz"), None);
         assert_eq!(k("a/de_dust2.glb"), Some((Kind::Level, "glb", None)));
+        assert_eq!(k("a/de_dust2.surfaces.glb"), None);
+        assert_eq!(k("a/r6_Clubhouse.Surfaces.glb"), None);
         assert_eq!(k("a/figure-packs/p/figures.json"), Some((Kind::Models, "figures", None)));
         assert_eq!(k("a/notes.json"), None);
         assert_eq!(k("a/x.dem"), Some((Kind::Replay, "dem", None)));

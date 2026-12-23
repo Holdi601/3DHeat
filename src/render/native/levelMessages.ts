@@ -122,6 +122,23 @@ export function imageMessage(kind: typeof LEVEL_IMAGE | typeof LEVEL_MAP | typeo
 }
 
 /**
+ * `LEVEL_SURFACE` for a level's surface atlas (normal, roughness, metal; `ModelLevel.surface`), raw as the model
+ * worker makes it (`composeSurface`): its levels as they lie, up to `limit`; null for none, an encoded one (the
+ * library's copy, drawn without its maps) or when `stale` turns true on the way. A level's surface maps file
+ * (`<Level>.surfaces.glb`) reaches the app's viewport by this, as it reaches the web renderers by `level.surface`.
+ */
+export async function levelSurfaceMessage(
+  surface: Blob | null | undefined,
+  mipCap: number,
+  stale: () => boolean,
+  limit = NATIVE_TEXTURE_LIMIT,
+): Promise<(Uint8Array | Blob)[] | null> {
+  if (!surface || !isRawAtlas(surface)) return null;
+  const img = await imageLevels(surface, mipCap, stale, true, limit);
+  return img && !stale() ? imageMessage(LEVEL_SURFACE, 0, img.width, img.height, img.levels) : null;
+}
+
+/**
  * `loadAtlas`'s levels: the atlas decoded, shrunk to `limit`, and each mip level from the one
  * above by the browser's scaler, `ATLAS_MIP_LEVELS` at most (`mipCap`), as RGBA. Null if `stale`
  * turns true on the way.

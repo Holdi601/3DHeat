@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { indicesMessage, LEVEL_INDICES, LEVEL_MESH, meshMessage } from './levelMessages';
+import { rawAtlasBlob } from '../../data/atlas';
+import { indicesMessage, LEVEL_INDICES, LEVEL_MESH, LEVEL_SURFACE, levelSurfaceMessage, meshMessage } from './levelMessages';
 
 const words = (parts: Uint8Array[]) => {
   const all = new Uint8Array(parts.reduce((n, p) => n + p.byteLength, 0));
@@ -29,5 +30,24 @@ describe('level messages to the native viewport', () => {
     expect(Array.from(w.subarray(0, 4))).toEqual([LEVEL_INDICES, 3, 6, 2]);
     expect(w.length).toBe(4 + 3 + 6 + 2 + 1);
     expect(w[w.length - 1]).toBe(3);
+  });
+
+  it("sends a level's raw surface atlas (its surface maps file's normal and metal maps) as LEVEL_SURFACE, its levels as they are", async () => {
+    const top = new Uint8Array(4 * 4 * 4).fill(200);
+    const next = new Uint8Array(2 * 2 * 4).fill(100);
+    const m = await levelSurfaceMessage(rawAtlasBlob(4, 4, [top, next]), 8, () => false);
+    expect(m).not.toBeNull();
+    expect([...new Uint32Array((m![0] as Uint8Array).slice().buffer)]).toEqual([LEVEL_SURFACE, 0, 4, 4, 2]);
+    expect(m!.slice(1).map((p) => (p as Blob).size)).toEqual([64, 16]);
+    expect(new Uint8Array(await (m![1] as Blob).arrayBuffer())[0]).toBe(200);
+    // Past the card's limit, from the level that fits.
+    const fit = await levelSurfaceMessage(rawAtlasBlob(4, 4, [top, next]), 8, () => false, 2);
+    expect([...new Uint32Array((fit![0] as Uint8Array).slice().buffer)]).toEqual([LEVEL_SURFACE, 0, 2, 2, 1]);
+  });
+
+  it('sends no surface atlas for none, an encoded one, or a level replaced on the way', async () => {
+    expect(await levelSurfaceMessage(null, 8, () => false)).toBeNull();
+    expect(await levelSurfaceMessage(new Blob([new Uint8Array(8)], { type: 'image/png' }), 8, () => false)).toBeNull();
+    expect(await levelSurfaceMessage(rawAtlasBlob(2, 2, [new Uint8Array(16)]), 8, () => true)).toBeNull();
   });
 });

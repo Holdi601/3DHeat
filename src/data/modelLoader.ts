@@ -86,7 +86,7 @@ export interface LoadedModel {
  * The worker speaks in messages, having no language of its own; they are said
  * here, in the viewer's, before anything reaches the UI.
  */
-class ModelLoader {
+export class ModelLoader {
   /** The atlas ceiling of the renderer the levels are drawn with (`atlasCeiling`); set when it starts. */
   atlasMax: number | undefined;
   private worker: Worker | null = null;
@@ -104,6 +104,7 @@ class ModelLoader {
     onProgress?: (p: ModelProgress) => void,
     overrides?: Record<string, PartClass>,
     only?: 'structures',
+    surfaces?: File | ModelUrl | null,
   ): Promise<LoadedModel> {
     this.cancel();
     const worker = new Worker(new URL('./modelWorker.ts', import.meta.url), { type: 'module' });
@@ -169,7 +170,7 @@ class ModelLoader {
         if (this.worker === worker) this.worker = null;
         done?.reject(new Error(ev.message || say(message('data.modelLoader.crashed'))));
       };
-      worker.postMessage({ id, file, targetTriangles, overrides, ...(only ? { only } : {}), ...(this.atlasMax ? { atlasMax: this.atlasMax } : {}) } satisfies ModelRequest);
+      worker.postMessage({ id, file, targetTriangles, overrides, ...(only ? { only } : {}), ...(this.atlasMax ? { atlasMax: this.atlasMax } : {}), ...(surfaces ? { surfaces } : {}) } satisfies ModelRequest);
     });
   }
 

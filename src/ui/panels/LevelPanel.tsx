@@ -44,6 +44,7 @@ import { frostbiteGameKey, frostbiteLevelOf, frostbiteLevelsFor, parseFrostbiteG
 import { folderGameName } from '../../data/mapNames';
 import { Check, Section, Segmented, Slider } from '../controls';
 import { LEVEL_DETAILS, useLevelDetail, type LevelDetail } from '../../render/levelDetail';
+import { useLevelSurfaces } from './levelSurfaces';
 import { int, num, t } from '../../i18n';
 import { SortControl } from '../sort/SortControl';
 import { useRecent, useSort, useSorted } from '../sort/useSort';
@@ -822,6 +823,7 @@ export function LevelPanel() {
   const onMap = useHomes((s) => s.shown && s.part === 'map');
 
   const mdl = level?.kind === 'model' ? level : null;
+  const surfacesOffered = useLevelSurfaces((s) => s.offered);
   // Every structure field is optional on the level, so resolve the defaults once
   // rather than sprinkling fallbacks through the JSX.
   const sd = mdl ? structureDraw(mdl) : null;
@@ -1061,7 +1063,7 @@ export function LevelPanel() {
                   title={t('heat.levelPanel.plantsTitle')}
                 />
               )}
-              {(mdl.plants?.count ?? 0) > 0 && <LevelDetailSetting />}
+              {((mdl.plants?.count ?? 0) > 0 || surfacesOffered) && <LevelDetailSetting />}
               </Home>
               <Home id="map.look" at={42}>
               {(mdl.waterTriangles ?? 0) > 0 && (
@@ -1510,6 +1512,7 @@ function AnchorEditor({
 function LevelDetailSetting() {
   const detail = useLevelDetail((s) => s.detail);
   const set = useLevelDetail((s) => s.set);
+  const surfacing = useLevelSurfaces((s) => s.loading);
   const key = (d: LevelDetail) => (d === 'auto' ? 'detailAuto' : d === 'full' ? 'detailFull' : 'detailSimple');
   return (
     <div className="field" data-testid="level-detail">
@@ -1521,6 +1524,11 @@ function LevelDetailSetting() {
         options={LEVEL_DETAILS.map((d) => ({ value: d, label: t(`heat.levelPanel.${key(d)}`), title: t(`heat.levelPanel.${key(d)}Title`) }))}
         onChange={set}
       />
+      {surfacing && (
+        <div className="hint" role="status" data-testid="level-surfaces-loading">
+          {t('heat.levelPanel.surfacesLoading')}
+        </div>
+      )}
     </div>
   );
 }

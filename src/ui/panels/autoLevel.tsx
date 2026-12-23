@@ -47,6 +47,7 @@ import { reveal } from '../shell/commands';
 import { CATALOG_ROUTE, terrainLevelOf, terrainObjectsOf } from './CatalogSection';
 import { notePickedLevel } from '../../state/catalogSelection';
 import { modelLevelFrom, worldLevelFrom } from './LevelPanel';
+import { followLevelSurfaces } from './levelSurfaces';
 import { dcsLabels, streamedLevel, type DcsLevelMeta } from './WorldBackdrop';
 
 interface AutoLevelState {
@@ -347,6 +348,9 @@ export function AutoLevelChip() {
   const reading = useAutoLevel((s) => !!s.reading);
   const dropped = useStore((s) => (s.level?.kind === 'model' ? (s.level.droppedVertices ?? null) : null));
   const kept = useAutoLevel((s) => s.kept ?? null);
+
+  // A level's surface maps beside it, read at Level detail: Full (`levelSurfaces.ts`).
+  useEffect(() => followLevelSurfaces({ items: catalogItems, model: catalogModel, levelOf: modelLevelFrom, atlasMax: () => modelLoader.atlasMax }), []);
 
   useEffect(() => {
     if (!dataset || levelName || status !== 'idle' || !wanted || reading) return;

@@ -322,6 +322,7 @@
   "heat.levelPanel.detailFullTitle": "The finest shape of every tree, rock and building, near or far. Can be slow.",
   "heat.levelPanel.detailSimple": "Simplified",
   "heat.levelPanel.detailSimpleTitle": "The simplest shape of everything: the fastest view.",
+  "heat.levelPanel.surfacesLoading": "Les nákvæmari yfirborð: landslag, gljáa og skarpari litir. Borðið helst óbreytt þar til það er búið.",
   "heat.levelPanel.water": "Vatn",
   "heat.levelPanel.waterTitle": "Vötn, ár og sjór, teiknað flatt: engar landslagsvísbendingar eiga við yfirborð sem er lárétt samkvæmt skilgreiningu.",
   "heat.levelPanel.waterOpacity": "Ógegnsæi vatns",

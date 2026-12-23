@@ -322,6 +322,7 @@
   "heat.levelPanel.detailFullTitle": "The finest shape of every tree, rock and building, near or far. Can be slow.",
   "heat.levelPanel.detailSimple": "Simplified",
   "heat.levelPanel.detailSimpleTitle": "The simplest shape of everything: the fastest view.",
+  "heat.levelPanel.surfacesLoading": "Загружаю детали поверхности: рельеф, блеск и цвета. Уровень пока не меняется.",
   "heat.levelPanel.water": "Вода",
   "heat.levelPanel.waterTitle": "Озёра, реки и море, нарисованные плоско: ни одна подсказка рельефа не применима к поверхности, ровной по определению.",
   "heat.levelPanel.waterOpacity": "Непрозрачность воды",

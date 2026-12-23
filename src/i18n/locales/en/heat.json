@@ -329,6 +329,7 @@
   "heat.levelPanel.detailFullTitle": "Every tree, rock and building as the game draws it, never less, however busy. Can be slow.",
   "heat.levelPanel.detailSimple": "Simplified",
   "heat.levelPanel.detailSimpleTitle": "The simplest shape of everything: the fastest view.",
+  "heat.levelPanel.surfacesLoading": "Reading the finer surfaces: relief, shine and sharper colour. The level stays as it is till then.",
   "heat.levelPanel.water": "Water",
   "heat.levelPanel.waterTitle": "Lakes, rivers and the sea, drawn flat: none of the terrain cues apply to a surface that is level by definition.",
   "heat.levelPanel.waterOpacity": "Water opacity",

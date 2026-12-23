@@ -322,6 +322,7 @@
   "heat.levelPanel.detailFullTitle": "The finest shape of every tree, rock and building, near or far. Can be slow.",
   "heat.levelPanel.detailSimple": "Simplified",
   "heat.levelPanel.detailSimpleTitle": "The simplest shape of everything: the fastest view.",
+  "heat.levelPanel.surfacesLoading": "正在读取更精细的表面：地形、光泽和更鲜艳的颜色。在此之前，关卡保持不变。",
   "heat.levelPanel.water": "水面",
   "heat.levelPanel.waterTitle": "湖泊、河流和海洋，平涂绘制：对于按定义就是水平的表面，地形线索都不适用。",
   "heat.levelPanel.waterOpacity": "水面不透明度",

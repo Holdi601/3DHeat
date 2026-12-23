@@ -322,6 +322,7 @@
   "heat.levelPanel.detailFullTitle": "The finest shape of every tree, rock and building, near or far. Can be slow.",
   "heat.levelPanel.detailSimple": "Simplified",
   "heat.levelPanel.detailSimpleTitle": "The simplest shape of everything: the fastest view.",
+  "heat.levelPanel.surfacesLoading": "Loen täpsemaid pindu: reljeef, sära ja teravamad värvid. Tase jääb vahepeal samaks.",
   "heat.levelPanel.water": "Vesi",
   "heat.levelPanel.waterTitle": "Järved, jõed ja meri, joonistatud lamedana: ükski maastikuvihje ei kehti pinnale, mis on definitsiooni järgi tasane.",
   "heat.levelPanel.waterOpacity": "Vee läbipaistmatus",

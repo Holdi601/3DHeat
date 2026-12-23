@@ -322,6 +322,7 @@
   "heat.levelPanel.detailFullTitle": "The finest shape of every tree, rock and building, near or far. Can be slow.",
   "heat.levelPanel.detailSimple": "Simplified",
   "heat.levelPanel.detailSimpleTitle": "The simplest shape of everything: the fastest view.",
+  "heat.levelPanel.surfacesLoading": "Berem podrobnejše površine: relief, sij in ostrejše barve. Ravan ostane taka, kot je.",
   "heat.levelPanel.water": "Voda",
   "heat.levelPanel.waterTitle": "Jezera, reke in morje, narisani ploščato: noben namig terena ne velja za površino, ki je po definiciji vodoravna.",
   "heat.levelPanel.waterOpacity": "Neprosojnost vode",

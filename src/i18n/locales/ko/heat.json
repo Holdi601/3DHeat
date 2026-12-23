@@ -322,6 +322,7 @@
   "heat.levelPanel.detailFullTitle": "The finest shape of every tree, rock and building, near or far. Can be slow.",
   "heat.levelPanel.detailSimple": "Simplified",
   "heat.levelPanel.detailSimpleTitle": "The simplest shape of everything: the fastest view.",
+  "heat.levelPanel.surfacesLoading": "더 세밀한 표면(지형, 빛 반사, 선명한 색)을 읽는 중입니다. 그 전까지는 레벨은 그대로 있습니다.",
   "heat.levelPanel.water": "물",
   "heat.levelPanel.waterTitle": "호수, 강, 바다를 평평하게 그립니다: 정의상 수평인 표면에는 지형 단서가 하나도 적용되지 않습니다.",
   "heat.levelPanel.waterOpacity": "물 불투명도",

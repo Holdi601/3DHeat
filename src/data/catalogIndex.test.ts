@@ -76,6 +76,15 @@ describe('catalogue folder index', () => {
     expect(items.find((i) => i.name === 'de_mirage')?.movemap).toBeUndefined();
   });
 
+  it("joins a level to its surface maps beside it, for any game, and never lists them as a level", () => {
+    expect(classify('r6/r6_Clubhouse.surfaces.glb')).toEqual({ game: 'r6', kind: 'surfaces', name: 'r6_Clubhouse' });
+    expect(classify('cs2/de_dust2.surfaces.glb')).toEqual({ game: 'cs2', kind: 'surfaces', name: 'de_dust2' });
+    const items = linkLayouts(['r6/r6_Clubhouse.glb', 'r6/r6_Clubhouse.surfaces.glb', 'r6/r6_Bank.glb', 'cs2/de_dust2.surfaces.glb'].map(item));
+    expect(items.filter((i) => i.kind === 'level').map((i) => i.name).sort()).toEqual(['r6_Bank', 'r6_Clubhouse']);
+    expect(items.find((i) => i.name === 'r6_Clubhouse' && i.kind === 'level')?.surfaces).toBe('r6/r6_Clubhouse.surfaces.glb');
+    expect(items.find((i) => i.name === 'r6_Bank')?.surfaces).toBeUndefined();
+  });
+
   it('fingerprints by content, extractor and build', () => {
     expect(fingerprint({ sha256: null, extractor: 'x', gameBuild: null })).toBeNull();
     expect(fingerprint({ sha256: 'ab', extractor: 'heat3d-cs2 1.0.4', gameBuild: '14100' })).toBe('sha256:ab|heat3d-cs2 1.0.4|14100');

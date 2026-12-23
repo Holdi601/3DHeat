@@ -322,6 +322,7 @@
   "heat.levelPanel.detailFullTitle": "The finest shape of every tree, rock and building, near or far. Can be slow.",
   "heat.levelPanel.detailSimple": "Simplified",
   "heat.levelPanel.detailSimpleTitle": "The simplest shape of everything: the fastest view.",
+  "heat.levelPanel.surfacesLoading": "Leser de finere overflatene: terreng, glans og skarpere farger. Banen ser ut som før til det er ferdig.",
   "heat.levelPanel.water": "Vann",
   "heat.levelPanel.waterTitle": "Innsjøer, elver og havet, tegnet flatt: ingen av terrengsignalene gjelder en flate som per definisjon er vannrett.",
   "heat.levelPanel.waterOpacity": "Opasitet for vann",

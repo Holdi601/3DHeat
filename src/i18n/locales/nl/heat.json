@@ -322,6 +322,7 @@
   "heat.levelPanel.detailFullTitle": "The finest shape of every tree, rock and building, near or far. Can be slow.",
   "heat.levelPanel.detailSimple": "Simplified",
   "heat.levelPanel.detailSimpleTitle": "The simplest shape of everything: the fastest view.",
+  "heat.levelPanel.surfacesLoading": "Fijne oppervlakken laden: reliëf, glans en scherpere kleur. Het level blijft zo tot het klaar is.",
   "heat.levelPanel.water": "Water",
   "heat.levelPanel.waterTitle": "Meren, rivieren en de zee, plat getekend: geen van de terreinaanwijzingen geldt voor een oppervlak dat per definitie vlak is.",
   "heat.levelPanel.waterOpacity": "Dekking water",

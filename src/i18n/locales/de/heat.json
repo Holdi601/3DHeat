@@ -323,6 +323,7 @@
   "heat.levelPanel.detailFullTitle": "Die feinste Form jedes Baums, Felsens und Gebäudes, nah und fern. Kann langsam sein.",
   "heat.levelPanel.detailSimple": "Vereinfacht",
   "heat.levelPanel.detailSimpleTitle": "Die einfachste Form von allem: die schnellste Ansicht.",
+  "heat.levelPanel.surfacesLoading": "Lade feinere Oberflächen: Relief, Glanz und schärfere Farben. Das Level bleibt bis dahin so, wie es ist.",
   "heat.levelPanel.water": "Wasser",
   "heat.levelPanel.waterTitle": "Seen, Flüsse und das Meer, flach gezeichnet: Keiner der Geländehinweise gilt für eine Fläche, die per Definition eben ist.",
   "heat.levelPanel.waterOpacity": "Wasserdeckkraft",

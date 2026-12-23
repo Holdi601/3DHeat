@@ -329,6 +329,7 @@
   "heat.levelPanel.detailFullTitle": "The finest shape of every tree, rock and building, near or far. Can be slow.",
   "heat.levelPanel.detailSimple": "Simplified",
   "heat.levelPanel.detailSimpleTitle": "The simplest shape of everything: the fastest view.",
+  "heat.levelPanel.surfacesLoading": "Leyendo las superficies más finas: relieve, brillo y color más nítido. El nivel se queda igual hasta entonces.",
   "heat.levelPanel.water": "Agua",
   "heat.levelPanel.waterTitle": "Lagos, ríos y el mar, dibujados planos: ninguna de las pistas del terreno sirve para una superficie que es horizontal por definición.",
   "heat.levelPanel.waterOpacity": "Opacidad del agua",
