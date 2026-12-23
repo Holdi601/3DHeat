@@ -394,9 +394,14 @@ export function recallChoice(key: string, columns: readonly string[]): LoadChoic
     if (!raw) return null;
     const v = JSON.parse(raw) as Partial<LoadChoice>;
     const have = new Set(columns);
+    const extra = (Array.isArray(v.extra) ? v.extra : []).filter((c) => typeof c === 'string' && have.has(c));
+    const later = Array.isArray(v.onDemand) ? v.onDemand.filter((c) => typeof c === 'string' && have.has(c)) : null;
+    // A column that may no longer wait in the files (a stance flag, since the figures read them once) is kept now:
+    // left in the remembered list it would be read neither at load nor later.
+    if (later) for (const c of later) if (!onDemandEligible(c) && !extra.includes(c)) extra.push(c);
     return {
-      extra: (Array.isArray(v.extra) ? v.extra : []).filter((c) => typeof c === 'string' && have.has(c)),
-      ...(Array.isArray(v.onDemand) ? { onDemand: v.onDemand.filter((c) => typeof c === 'string' && have.has(c)) } : {}),
+      extra,
+      ...(later ? { onDemand: later.filter((c) => onDemandEligible(c)) } : {}),
       extraNumeric: v.extraNumeric && typeof v.extraNumeric === 'object' ? v.extraNumeric : {},
       rowFilter: (Array.isArray(v.rowFilter) ? v.rowFilter : []).filter((c) => c && typeof c.column === 'string' && have.has(c.column)),
     };

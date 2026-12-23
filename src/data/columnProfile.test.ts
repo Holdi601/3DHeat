@@ -111,6 +111,15 @@ describe('remembered load choices', () => {
     expect(sourceKey(['a', 'b'])).not.toBe(sourceKey(['a', 'c']));
   });
 
+  it('keep now a remembered column that may no longer wait in the files', () => {
+    const key = sourceKey(['x', 'surrendered', 'speed']);
+    rememberChoice(key, { extra: [], onDemand: ['surrendered', 'speed'], extraNumeric: {}, rowFilter: [] });
+    const back = recallChoice(key, ['x', 'surrendered', 'speed']);
+    expect(back?.extra).toEqual(['surrendered']);
+    expect(back?.onDemand).toEqual(['speed']);
+    forgetChoice(key);
+  });
+
   it('come back for the same kind of source, keeping only columns it has', () => {
     const key = sourceKey(['x', 'event']);
     rememberChoice(key, {
