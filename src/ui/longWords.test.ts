@@ -28,3 +28,11 @@ describe('the race bar at 1366', () => {
     expect(narrow.slice(0, narrow.indexOf('\n}\n'))).toMatch(/\.app\.docks \.race-transport \.dock-charts > span \{\s*display: none;/);
   });
 });
+
+describe('the + Filter menu', () => {
+  it('stands under its button whatever the order of the style sheets: it wins over .dock-pop', () => {
+    const css = readFileSync('src/ui/docks/lens.css', 'utf8').replace(/\r\n/g, '\n');
+    const r = rule(css, '.dock-pop.filter-pop');
+    for (const p of ['position: fixed;', 'right: auto;', 'bottom: auto;', 'top: var(--pop-top']) expect(r).toContain(p);
+  });
+});

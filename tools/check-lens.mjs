@@ -172,6 +172,13 @@ async function shooter(width) {
   await shot('add-filter');
   const inView = await p.locator('.filter-pop').boundingBox();
   check('the menu lies in the window', !!inView && inView.x >= 0 && inView.x + inView.width <= width);
+  // And over everything: its middle is the menu's own, not the bar's or the side page's over it.
+  const onTop = await p.evaluate(() => {
+    const m = document.querySelector('.filter-pop');
+    const r = m?.getBoundingClientRect();
+    return !!r && r.height > 150 && m.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  });
+  check('the menu is drawn whole, over the side page', onTop, JSON.stringify(inView));
   // Won and lost, one click each, at its top.
   await p.locator(id('filter-won')).first().click();
   await wait(400);

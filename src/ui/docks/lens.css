@@ -146,7 +146,8 @@
 }
 
 /* Out of the bar, which cuts off what stands over its edge. */
-.filter-pop {
+/* Over `.dock-pop` (docks.css) whichever sheet comes last: its absolute place over the button hid the menu under the bar. */
+.dock-pop.filter-pop {
   position: fixed;
   top: var(--pop-top, 90px);
   right: auto;
