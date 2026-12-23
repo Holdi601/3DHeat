@@ -203,9 +203,21 @@ describe('luck over many volleys', () => {
   // "Unlucky more often than not" was said for 85 hits against 100.5 expected over 31 volleys: within chance.
   it('names luck only beyond what chance gives', () => {
     const per = 6 * 0.5 * 0.5 * (1 + 5 * 0.4);
-    expect(luckOfMany({ hits: 85, expected: 100.5, variance: 31 * per })).toBe('even');
-    expect(luckOfMany({ hits: 60, expected: 100.5, variance: 31 * per })).toBe('below');
-    expect(luckOfMany({ hits: 140, expected: 100.5, variance: 31 * per })).toBe('above');
-    expect(luckOfMany({ hits: 0, expected: 0, variance: 0 })).toBe('even');
+    expect(luckOfMany({ luckHits: 85, luckExpected: 100.5, variance: 31 * per })).toBe('even');
+    expect(luckOfMany({ luckHits: 60, luckExpected: 100.5, variance: 31 * per })).toBe('below');
+    expect(luckOfMany({ luckHits: 140, luckExpected: 100.5, variance: 31 * per })).toBe('above');
+    expect(luckOfMany({ luckHits: 0, luckExpected: 0, variance: 0 })).toBe('none');
+  });
+});
+
+describe('no luck said under 8 km', () => {
+  // Under 8 km the hits vary too much to tell luck apart (30 replays, split by match): "bad luck" must not fire there.
+  it('keeps the aim verdict and drops the luck', () => {
+    const unlucky = { ...base(), aimSide: 0, aimRange: 0, leadSide: 0, leadRange: 0, hits: 0, hitsExpected: 3, hitsBest: 3, luckP: 0.01 };
+    expect(verdictOf(unlucky).cause).toBe('luck');
+    const w = verdictOf({ ...unlucky, luckJudged: false });
+    expect(w.luck).toBeNull();
+    expect(w.cause).not.toBe('luck');
+    expect(w.say).toBe('goodNear');
   });
 });

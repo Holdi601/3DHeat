@@ -67,7 +67,8 @@ export function verdictOf(v: Volley): Verdict {
     const crossing = Math.abs(v.targetSideSpeed) * (fin(v.seconds) ? v.seconds : 0) > ON * L;
     if (crossing) lead = Math.sign(v.leadSide) === Math.sign(v.targetSideSpeed) ? 'much' : 'little';
   }
-  const luck: Luck = fin(v.luckP) ? (v.luckP < UNLUCKY ? 'unlucky' : v.luckP > LUCKY ? 'lucky' : 'normal') : null;
+  // Under 8 km the hits vary too much to tell luck apart (`luckJudged`): no luck said there.
+  const luck: Luck = fin(v.luckP) && v.luckJudged !== false ? (v.luckP < UNLUCKY ? 'unlucky' : v.luckP > LUCKY ? 'lucky' : 'normal') : null;
   const grouping: Grouping = fin(v.spreadP) ? (v.spreadP < UNLUCKY ? 'tight' : v.spreadP > LUCKY ? 'wide' : 'normal') : null;
   let cause: Cause = 'unknown';
   let say: string;
@@ -91,6 +92,9 @@ export function verdictOf(v: Volley): Verdict {
   } else if (luck === 'normal') {
     cause = 'none';
     say = 'goodNormal';
+  } else if (v.luckJudged === false && fin(v.hits)) {
+    cause = 'none';
+    say = 'goodNear';
   } else {
     cause = 'none';
     say = 'goodNoOutcome';
@@ -118,7 +122,10 @@ export interface Summary {
   shells: number;
   hits: number;
   expected: number;
-  /** Variance of the hits about `expected` (the converter's beta-binomial per volley, `LUCK_RHO`). */
+  /** Of the volleys whose luck is judged (from 8 km): hits, expected hits, and the hits' variance about them (the
+   *  converter's beta-binomial per volley, `luckRho`). */
+  luckHits: number;
+  luckExpected: number;
   variance: number;
   best: number;
   /** Aim grade counts over volleys with a target. */
@@ -148,6 +155,8 @@ export function summarise(vs: readonly Volley[], bandKm = 4, grid = 15): Summary
     shells: 0,
     hits: 0,
     expected: 0,
+    luckHits: 0,
+    luckExpected: 0,
     variance: 0,
     best: 0,
     grades: { good: 0, fair: 0, off: 0, unknown: 0 },
@@ -174,13 +183,15 @@ export function summarise(vs: readonly Volley[], bandKm = 4, grid = 15): Summary
     s.judged++;
     s.hits += v.hits;
     s.expected += fin(v.hitsExpected) ? v.hitsExpected : 0;
-    if (fin(v.hitsExpected) && v.shells > 0) {
+    if (fin(v.hitsExpected) && v.shells > 0 && v.luckJudged !== false) {
       const n = v.shells;
       const p = Math.min(Math.max(v.hitsExpected / n, 0), 1);
-      s.variance += n * p * (1 - p) * (1 + (n - 1) * LUCK_RHO);
+      s.variance += n * p * (1 - p) * (1 + (n - 1) * (fin(v.luckRho) ? v.luckRho : LUCK_RHO));
+      s.luckHits += v.hits;
+      s.luckExpected += v.hitsExpected;
     }
     s.best += fin(v.hitsBest) ? v.hitsBest : 0;
-    const u = luckDraw(v);
+    const u = v.luckJudged === false ? null : luckDraw(v);
     if (u !== null) s.luck[Math.min(9, Math.floor(u * 10))]++;
     const b = Math.floor(v.distance / 1000 / bandKm);
     if (!fin(b)) continue;
@@ -276,8 +287,8 @@ export const LUCK_RHO = 0.4;
  * Whether the hits of many volleys stand off the expected by more than chance: fewer or more than 1.64 standard
  * deviations (one side, 5 %), else even. 85 hits for 100.5 expected over 31 volleys is luck evening out.
  */
-export function luckOfMany(s: Pick<Summary, 'hits' | 'expected' | 'variance'>): 'below' | 'above' | 'even' {
-  if (!(s.expected > 0) || !(s.variance > 0)) return 'even';
-  const z = (s.hits - s.expected) / Math.sqrt(s.variance);
+export function luckOfMany(s: Pick<Summary, 'luckHits' | 'luckExpected' | 'variance'>): 'below' | 'above' | 'even' | 'none' {
+  if (!(s.luckExpected > 0) || !(s.variance > 0)) return 'none';
+  const z = (s.luckHits - s.luckExpected) / Math.sqrt(s.variance);
   return z < -1.64 ? 'below' : z > 1.64 ? 'above' : 'even';
 }

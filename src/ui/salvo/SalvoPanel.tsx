@@ -180,6 +180,7 @@ function sayValues(v: Volley, w: Verdict): Record<string, string | number> {
     shells: v.shells,
     expected: one(v.hitsExpected),
     deg: Number.isFinite(v.turnDegrees) ? Math.round(v.turnDegrees) : 0,
+    km: num(v.distance / 1000, 1),
   };
 }
 
@@ -209,6 +210,7 @@ function VolleyDetail({ v }: { v: Volley }) {
       {v.targetHow.includes('ambiguous') && v.alsoNear && <div className="salvo-flag">{t(v.targetHow.startsWith('hit') ? 'salvo.ambiguousHit' : 'salvo.ambiguousNear', { other: v.alsoNear })}</div>}
       {v.turned && v.target && <div className="salvo-flag">{t(turnedKey(v), { deg: vals.deg, speed: pct(v.speedChange) })}</div>}
       {v.close && <div className="salvo-flag">{t('salvo.closeFlag')}</div>}
+      {v.target && !v.luckJudged && <div className="salvo-note">{t('salvo.nearNote')}</div>}
       {v.target && v.endsSeen === 0 && Number.isFinite(v.hits) && <div className="salvo-note">{t('salvo.noEnds')}</div>}
       <TargetBoard v={v} />
       <div className="salvo-caption">{t('salvo.boardCaption')}</div>

@@ -54,13 +54,16 @@ Shown plainly in the window:
   not in the replay, so one ship's spread may differ.
 - The target is the enemy nearest the aim, never the ship that happened to be hit: hits on another ship are counted
   apart. Picking it by the hits would judge only volleys that hit, and every volley would look lucky.
-- Under 3 km the game spreads shells more than the formula says. Those volleys are flagged.
+- Under 8 km a volley's hits vary far more than further out, so its luck is not judged: the window says the aim
+  was good or not, and that luck can't be told apart at that range. Its expected hits include what close range adds
+  (shells there hit more often than their recorded spread says). Under 3 km the numbers are rough, and flagged.
 - When another enemy was nearly as close to the aim, it is named, with the reason the target was picked.
 - A target that turned or changed speed while the shells flew is flagged.
 - When the replay holds no end of any shell of a volley (far from the recording player), it missed: hits always
   reach the replay, misses only near the recording player. The window says so.
-- Luck allows for how roughly a volley's hit chance is known: "bad luck" needs fewer hits than nine in ten volleys
-  with that chance get, as measured over 30 replays.
+- Luck allows for how roughly a volley's hit chance is known: "bad luck" needs fewer hits than most volleys with that
+  chance get. The summary calls a ship lucky or unlucky only when its hits stand off the expected by more than
+  chance gives. All of this was measured over 30 replays and holds on matches it was not fitted on.
 
 ## Per game
 

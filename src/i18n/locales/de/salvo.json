@@ -42,7 +42,7 @@
   "salvo.turnedCourse": "Das Ziel änderte seinen Kurs um {deg}°, während die Granaten flogen.",
   "salvo.turnedSpeed": "Das Ziel änderte sein Tempo um {speed}, während die Granaten flogen.",
   "salvo.turnedBoth": "Das Ziel änderte seinen Kurs um {deg}° und sein Tempo um {speed}, während die Granaten flogen.",
-  "salvo.closeFlag": "Kurze Entfernung (unter 3 km): Das Spiel streut hier stärker, als die Formel sagt; die Zahlen mit Vorsicht lesen.",
+  "salvo.closeFlag": "Kurze Entfernung (unter 3 km): Die aufgezeichnete Streuung zeigt hier nicht, wohin die Granaten wirklich fliegen; die Zahlen sind grob.",
   "salvo.boardLabel": "Die Salve von den Geschützen aus gesehen",
   "salvo.boardCaption": "Von deinen Geschützen aus gesehen. Die gelbe Ellipse ist der Bereich, in dem das Spiel die Granaten um deinen Zielpunkt (+) streut. Die Hälfte aller Granaten landet im inneren Ring, neun von zehn im gestrichelten. Punkte: wohin jede Granate geschickt wurde. Rot: das Ziel, als die Granaten ankamen.",
   "salvo.experts": "Für Experten",
@@ -102,7 +102,7 @@
   "salvo.sum.grades": "Wie gut gezielt wurde (Salven)",
   "salvo.sum.causes": "Woher die Fehlschüsse jeder Salve kamen (Salven)",
   "salvo.sum.luck": "Glück jeder Salve (Salven)",
-  "salvo.sum.luckTitle": "Ist das Glück fair, sind die Balken etwa gleich hoch. Viele links: öfter Pech als der Zufall. Nur Salven mit bekannten Treffern.",
+  "salvo.sum.luckTitle": "Ist das Glück fair, sind die Balken etwa gleich hoch. Viele links: öfter Pech als der Zufall. Nur Salven ab 8 km, wo Glück bewertet wird.",
   "salvo.sum.unlucky": "Pech",
   "salvo.sum.lucky": "Glück",
   "salvo.sum.group": "Wie eng jede Salve fiel (Salven)",
@@ -117,5 +117,8 @@
   "salvo.sum.heatTitle": "Jede Granate in der Ellipse ihrer eigenen Salve, alle übereinander: heller sind mehr Granaten",
   "salvo.keyOn": "Zielen und Granaten sichtbar",
   "salvo.keyOff": "Zielen und Granaten ausgeblendet",
-  "salvo.noEnds": "Kein Granatenende dieser Salve steht im Replay: Sie fiel weit vom aufnehmenden Spieler entfernt. Treffer erreichen das Replay immer, also traf keine."
+  "salvo.noEnds": "Kein Granatenende dieser Salve steht im Replay: Sie fiel weit vom aufnehmenden Spieler entfernt. Treffer erreichen das Replay immer, also traf keine.",
+  "salvo.say.goodNear": "Gut gezielt. {hits} von {shells} trafen; auf {km} km schwanken die Treffer zu stark, um von Glück zu sprechen.",
+  "salvo.nearNote": "Unter 8 km schwanken die Treffer von Salve zu Salve viel stärker als weiter draußen, daher wird das Glück dieser Salve nicht bewertet. Die erwarteten Treffer enthalten, was die kurze Entfernung hinzufügt (dort treffen Granaten öfter, als ihre aufgezeichnete Streuung sagt; gemessen über 30 Replays).",
+  "salvo.sum.noneLuck": "Glück wird nur für Salven ab 8 km bewertet, und hier gibt es keine."
 }

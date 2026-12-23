@@ -87,6 +87,10 @@ export interface Volley {
   /** Where the hits sit among chance (the converter's beta-binomial): P(fewer), P(as many). NaN in older files. */
   luckBelow: number;
   luckAt: number;
+  /** The beta-binomial's correlation used for this volley (by range); NaN in older files. */
+  luckRho: number;
+  /** False under 8 km: the hits there vary too much to tell luck apart (the converter's `luckJudged`). */
+  luckJudged: boolean;
   spreadP: number;
   endsSeen: number;
   hitsOther: number;
@@ -148,7 +152,7 @@ export const VOLLEY_COLUMNS: readonly string[] = [
   'volley', 'aimH', 'aimV', 'shells', 'aimDistance', 'dispH', 'dispV', 'sigma', 'fall', 'unitMetres', 'ellipseSide',
   'ellipseAlong', 'aimSideError', 'closeRange', 'targetYaw', 'targetLength', 'aimSide', 'aimRange', 'leadX', 'leadZ',
   'leadSide', 'leadRange', 'turnSide', 'turnRange', 'targetTurned', 'turnDegrees', 'speedChange', 'hits',
-  'hitsExpected', 'hitsBest', 'luckP', 'luckBelow', 'luckAt', 'spreadP', 'endsSeen', 'hitsOther', 'seconds', 'toX', 'toY', 'toZ', 'dirX',
+  'hitsExpected', 'hitsBest', 'luckP', 'luckBelow', 'luckAt', 'luckRho', 'luckJudged', 'spreadP', 'endsSeen', 'hitsOther', 'seconds', 'toX', 'toY', 'toZ', 'dirX',
   'dirZ', 'calibre', 'targetSideSpeed', 'targetHeight', 'targetBeam', 'own', 'salvoHit',
 ];
 
@@ -305,6 +309,9 @@ export function* volleySteps(d: Dataset): SliceJob<VolleyLog> {
         luckP: fin(c.luckP(r)),
         luckBelow: fin(c.luckBelow(r)),
         luckAt: fin(c.luckAt(r)),
+        luckRho: fin(c.luckRho(r)),
+        // Older files have no such column: judged as before.
+        luckJudged: c.luckJudged(r) !== 0,
         spreadP: fin(c.spreadP(r)),
         endsSeen: fin(c.endsSeen(r), 0),
         hitsOther: fin(c.hitsOther(r), 0),
