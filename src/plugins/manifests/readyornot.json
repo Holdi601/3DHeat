@@ -45,8 +45,8 @@
       "folders": ["{localappdata}/ReadyOrNot/Saved/Demos"],
       "converter": {
         "names": ["heat3d-ron"],
-        "output": "parquet",
-        "currentFrom": "0.1.0"
+        "output": "3dheat",
+        "currentFrom": "0.2.1"
       }
     }
   ],
