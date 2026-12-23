@@ -97,10 +97,10 @@ export function MatchPicker() {
     }
   };
   return (
-    <Section title={t(rounds ? 'match.picker.titleRounds' : 'match.picker.title')} defaultOpen right={<span className="count">{set.entries.length > 1 ? int(set.entries.length) : ''}</span>}>
+    <Section title={!rounds ? t('match.picker.title') : t('match.picker.titleRounds')} id="match.picker.title" defaultOpen right={<span className="count">{set.entries.length > 1 ? int(set.entries.length) : ''}</span>}>
       {set.entries.length > 1 && !replay && (
         <div className={`match-row${picked === null ? ' on' : ''}`} onClick={() => pick(null)}>
-          <div className="match-name">{t(rounds ? 'match.picker.allRounds' : 'match.picker.all', { count: set.entries.length })}</div>
+          <div className="match-name">{rounds ? t('match.picker.allRounds', { count: set.entries.length }) : t('match.picker.all', { count: set.entries.length })}</div>
           <div className="match-sub">{t('match.picker.allSub')}</div>
         </div>
       )}
