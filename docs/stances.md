@@ -22,7 +22,7 @@ One set for every game. 3DHeat's own converters write these names, and your own 
 | `prone` | how far from a crouch to lying: 0 to 1, or a flag | `proning`, `is_prone`, `crawling` |
 | `lean` | -1 (the player's own left) to 1 (right), or `left`, `right`, `none` | `leaning`, `peek` |
 | `airborne` | 1 with no ground under the feet | `in_air`, `is_airborne`, `jumping`; or the opposite, `on_ground`, `grounded`, `is_on_ground` |
-| `downed` | 1 while alive but knocked out: on the back | `is_downed`, `unconscious` |
+| `downed` | 1 while alive but knocked out: on the back (face down where `stance` says prone, e.g. cuffed where they fell) | `is_downed`, `unconscious` |
 | `aiming` | 1 while aiming down the sights; for filters and colours, the figure does not change by it | |
 | `surrender` | 1 while the hands are up, giving up (a fake surrender looks the same) | `surrendered`, `surrendering`, `hands_up`, `fakesurrender`, `surrendercomplete` (any case) |
 | `cuffed` | 1 while the hands are bound behind the back | `arrested`, `handcuffed`, `zipcuffed`, `restrained`, `detained` |
@@ -41,7 +41,7 @@ One set for every game. 3DHeat's own converters write these names, and your own 
 | Rainbow Six Siege | standing, crouched, prone and the way between; lean; aiming | `stance`, `crouch`, `prone`, `lean`, `aiming` | Siege reader 0.17.0 |
 | Squad (server demos) | standing, crouched, prone, wounded; falling; aiming (players, not bots) | `stance`, `airborne`, `aiming` | Squad reader 0.8.0 |
 | Deadlock | ducked or sliding; in the air; on a zip line | `crouch`, `airborne`, `zipline` | Deadlock reader 0.2.0 |
-| Ready or Not | crouched, down (knocked out or playing dead), lean; hands up, arrested (kneeling) | `stance`, `crouch`, `lean`, `downed`, `surrendered`, `fakeSurrender`, `surrenderComplete`, `arrested` | Ready or Not reader 0.2.0 |
+| Ready or Not | crouched, down (knocked out or playing dead), lean; hands up, arrested (kneeling, or face down when knocked out) | `stance`, `crouch`, `lean`, `downed`, `surrendered`, `fakeSurrender`, `surrenderComplete`, `arrested` | Ready or Not reader 0.2.0 |
 | Arma 3 (OCAP) | knocked out; no stance | `Downed`, only where someone was | the viewer, straight from the file |
 | Arma Reforger | no stance | | |
 | Dota 2 | heroes have none | | |

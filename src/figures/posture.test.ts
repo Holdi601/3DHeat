@@ -7,7 +7,7 @@ import { extent, LOCAL } from './kit';
 import { expand, InstanceBatches, meshOf } from './instances';
 import { LEAN_MAX, leanFrom, posed, stanceFrom } from './posture';
 import { POSTURE_COLUMNS, STEP_S } from './personMotion';
-import { poseParts, stanceParts } from './personRig';
+import { ACTION, poseParts, stanceParts } from './personRig';
 import { FigureReplay, teamRingMesh } from './replay';
 import { CUBE_STRIDE } from '../data/tracks';
 
@@ -121,5 +121,33 @@ describe('posture', () => {
     expect(draw(1, 1 + STEP_S)).toEqual(half);
     // One person, noted once for their shape behind walls (`render/peopleThrough.ts`).
     expect(fr.peopleCount).toBe(1);
+  });
+
+  it('raises the hands of a person who gives up and binds them once arrested, from number or yes/no columns', () => {
+    for (const asWords of [false, true]) {
+      const col = (name: string, v: number[]) =>
+        asWords
+          ? { name, kind: 'category', data: Uint32Array.from(v), min: 0, max: 1, categories: ['0', '1'] }
+          : { name, kind: 'number', data: Float32Array.from(v), min: 0, max: 1 };
+      const d = {
+        count: 3,
+        time: new Float64Array([0, 1, 2]),
+        px: new Float32Array(3),
+        py: new Float32Array(3),
+        pz: new Float32Array(3),
+        personId: new Uint32Array([0, 0, 0]),
+        personLabels: ['a'],
+        attrs: [col('surrendered', [0, 1, 0]), col('arrested', [0, 0, 1])],
+      } as unknown as Dataset;
+      const fr = new FigureReplay();
+      const cubes = new Float32Array(CUBE_STRIDE);
+      const action = (row: number) => {
+        fr.build(d, cubes, 1, Int32Array.of(row), { scale: 1, unknown: 'soldier', time: row });
+        const rings = new Set([teamRingMesh(1).id, teamRingMesh(2).id]);
+        const own = fr.batches.list.filter((b) => b.count > 0 && !rings.has(b.mesh.id));
+        return poseParts(own[0].data[15]).action;
+      };
+      expect([action(0), action(1), action(2)]).toEqual([ACTION.none, ACTION.surrender, ACTION.cuffed]);
+    }
   });
 });

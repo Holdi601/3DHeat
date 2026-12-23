@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../state/types';
-import { Keyed, personMotions, personNow, postureColumns, STEP_S, trackSteps, type PersonTrack } from './personMotion';
+import { Keyed, personMotions, personNow, postureColumns, stanceCode, STEP_S, trackSteps, type PersonTrack } from './personMotion';
 import { articulate, meshOf, MESH_STRIDE } from './instances';
 import { CATALOG } from './catalog';
 import { gaitWord, LIMB, POSE_MARK, speedQ, stanceWord } from './personRig';
@@ -245,5 +245,17 @@ describe('a value over time', () => {
     expect(k.t.length).toBeLessThan(6);
     expect(k.at(100)).toBe(0);
     expect(k.at(900)).toBe(1);
+  });
+
+  it('lays a downed person face up, face down where the word says prone (cuffed where they fell)', () => {
+    const d = {
+      count: 3,
+      attrs: [
+        { name: 'stance', kind: 'category', data: new Uint32Array([0, 1, 2]), min: 0, max: 2, categories: ['down', 'prone', 'stand'] },
+        { name: 'downed', kind: 'number', data: new Float32Array([1, 1, 0]), min: 0, max: 1 },
+      ],
+    } as unknown as Dataset;
+    const c = postureColumns(d);
+    expect([stanceCode(c, 0), stanceCode(c, 1), stanceCode(c, 2)]).toEqual([3, 2, 0]);
   });
 });

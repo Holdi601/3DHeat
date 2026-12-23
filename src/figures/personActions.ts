@@ -142,6 +142,19 @@ export function actionAt(a: PersonActions | null, p: number, t: number): [number
  * The arms a row's flags hold (`CUFFED_COLUMNS`, `SURRENDER_COLUMNS`): bound behind the back before hands up (who is
  * cuffed gave up first); none: [0, 0]. The flags are whole: the arms are there at once.
  */
+/**
+ * A yes/no column as numbers, 1 where it says yes: as it is when numeric; a category column ("1"/"0", "true"/"false",
+ * "yes"/"no": a file's 0/1 flags may load as categories) read through its words. Null where there is none.
+ */
+export function flagColumn(a: { kind: string; data: ArrayLike<number>; categories?: readonly string[] | null } | undefined): ArrayLike<number> | null {
+  if (!a) return null;
+  if (a.kind !== 'category') return a.data;
+  const yes = (a.categories ?? []).map((c) => (/^(1|true|yes|y|on)$/i.test(String(c).trim()) || Number(c) > 0 ? 1 : 0));
+  const out = new Float32Array(a.data.length);
+  for (let i = 0; i < out.length; i++) out[i] = yes[a.data[i]] ?? 0;
+  return out;
+}
+
 export function heldArms(cuffed: ArrayLike<number> | null, surrender: ArrayLike<number> | null, row: number): [number, number] {
   if (row < 0) return [0, 0];
   if (cuffed && cuffed[row] > 0) return [ACTION.cuffed, 1];

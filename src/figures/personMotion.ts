@@ -138,9 +138,17 @@ export function postureColumns(d: Dataset): PostureColumns | null {
 export function stanceCode(c: PostureColumns | null, row: number): number | null {
   if (!c || row < 0) return null;
   const down = c.downed ? c.downed[row] : NaN;
-  if (down > 0) return CODE.supine;
+  const said = wordCode(c, row);
+  // Down lies face up, unless the word says face down (one cuffed where they fell: hands bound on the back).
+  if (down > 0) return said === CODE.prone ? CODE.prone : CODE.supine;
   // Not down any more, and nothing else said: up.
   if (!c.stance) return down === 0 && !c.crouch && !c.prone ? CODE.stand : null;
+  return said;
+}
+
+/** The stance word's code in a row; null where there is no word or it says none. */
+function wordCode(c: PostureColumns, row: number): number | null {
+  if (!c.stance) return null;
   if (c.codes) return c.codes[(c.stance.data as Uint32Array)[row]] ?? null;
   const s = stanceFrom((c.stance.data as Float32Array)[row]);
   return s ? CODE[s] : null;
