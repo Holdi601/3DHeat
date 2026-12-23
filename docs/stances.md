@@ -24,7 +24,7 @@ One set for every game. 3DHeat's own converters write these names, and your own 
 | `airborne` | 1 with no ground under the feet | `in_air`, `is_airborne`, `jumping`; or the opposite, `on_ground`, `grounded`, `is_on_ground` |
 | `downed` | 1 while alive but knocked out: on the back | `is_downed`, `unconscious` |
 | `aiming` | 1 while aiming down the sights; for filters and colours, the figure does not change by it | |
-| `surrender` | 1 while the hands are up, giving up (a fake surrender looks the same) | `surrendered`, `surrendering`, `hands_up`, `fakeSurrender`, `surrenderComplete` |
+| `surrender` | 1 while the hands are up, giving up (a fake surrender looks the same) | `surrendered`, `surrendering`, `hands_up`, `fakesurrender`, `surrendercomplete` (any case) |
 | `cuffed` | 1 while the hands are bound behind the back | `arrested`, `handcuffed`, `zipcuffed`, `restrained`, `detained` |
 
 - A number says more than a word. With `crouch` and `prone` a figure is exactly as low as the player was at that moment; with `stance` alone it takes 0.3 seconds for a step. Where both are there, the numbers say how low, the word which way up.
