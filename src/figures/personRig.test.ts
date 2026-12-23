@@ -273,6 +273,36 @@ describe('people: the pose', () => {
     expect(mid[0]).toBeLessThan(0);
   });
 
+  it('raises the hands to give up, standing or kneeling, and binds them behind the back, kneeling or lying', () => {
+    const { m, count } = rigged();
+    const head = nearest(m, count, LIMB.upperFree, [0, 1.7, 0]);
+    for (const [limb, z] of [[LIMB.armL, -0.8], [LIMB.armR, 0.8]] as const) {
+      // The hand: the arm's lowest point once its T pose is lowered (`rigMesh`).
+      const wrist = nearest(m, count, limb, [0, 0.6, z * 0.3]);
+      const out = Math.sign(z);
+      for (const level of [0, 1]) {
+        const C = stanceWord(level, false, 0, 0);
+        const top = posed(m, head, gaitWord(0, 0), poseWord(1, 0, 0, ACTION.surrender, 1), C);
+        const up = posed(m, wrist, gaitWord(0, 0), poseWord(1, 0, 0, ACTION.surrender, 1), C);
+        // Above the head, out to its own side.
+        expect(up[1]).toBeGreaterThan(top[1]);
+        expect(up[2] * out).toBeGreaterThan(0.22);
+        const bound = posed(m, wrist, gaitWord(0, 0), poseWord(1, 0, 0, ACTION.cuffed, 1), C);
+        // Behind the back, in towards the other hand, below the shoulders.
+        expect(bound[0]).toBeLessThan(-0.05);
+        expect(bound[2] * out).toBeLessThan(0.22);
+        expect(bound[1]).toBeLessThan(top[1] - 0.4);
+        // Half way: between hanging and raised, no jump.
+        const half = posed(m, wrist, gaitWord(0, 0), poseWord(1, 0, 0, ACTION.surrender, 0.5), C);
+        const hang = posed(m, wrist, gaitWord(0, 0), poseWord(1, 0, 0, 0, 0), C);
+        expect(half[1]).toBeGreaterThan(hang[1]);
+        expect(half[1]).toBeLessThan(up[1]);
+      }
+      // Lying cuffed: the hands stay on the back, low.
+      expect(posed(m, wrist, gaitWord(0, 0), poseWord(1, 0, 0, ACTION.cuffed, 1), stanceWord(2, false, 0, 0))[1]).toBeLessThan(0.6);
+    }
+  });
+
   it('goes from one stance to the next without a jump, no part through the ground', () => {
     const { m, count } = rigged();
     for (const supine of [false, true]) {

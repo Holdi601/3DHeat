@@ -283,7 +283,8 @@ export const AIM_STEP = Math.PI / 126;
 /** The upper body's lean at a full lean, radians (as `posture.ts` `LEAN_MAX`). */
 export const PERSON_LEAN_MAX = (25 * Math.PI) / 180;
 
-export const ACTION = { none: 0, fire: 1, reload: 2, use: 3, dead: 5 } as const;
+/** What a person does, in the pose word: `surrender` the hands up, `cuffed` the hands bound behind the back. */
+export const ACTION = { none: 0, fire: 1, reload: 2, use: 3, surrender: 4, dead: 5, cuffed: 6 } as const;
 export type ActionCode = (typeof ACTION)[keyof typeof ACTION];
 
 /** Team colour on a person: 0 off (its own colours), 1 subtle, 2 strong, 3 as the mesh has it. */
@@ -807,6 +808,14 @@ function rotY(o: number[], cx: number, cz: number, a: number, w: number, point: 
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
+/**
+ * The arms for `ACTION.surrender` and `ACTION.cuffed`: the elbow's and the shoulder's turn (radians, forward and up
+ * positive) and the turn about the forward axis at the shoulder that takes a raised hand out to its side, and a hanging
+ * one in towards the other.
+ */
+export const ARMS_UP = [0.75, 2.5, 0.35] as const;
+export const ARMS_BOUND = [0.15, -0.45, 0.22] as const;
+
 /** How far a crouch lowers the hips, leg lengths; a tenth less on the move, so no knee goes through the ground. */
 export const CROUCH_DROP = 0.4;
 
@@ -912,8 +921,15 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
     rotY(out, P0, P2, st.legs * up * alive, wP, point);
   } else if (limb === LIMB.armL || limb === LIMB.armR) {
     const xo = limb === LIMB.armL ? fr[0] : fl[0];
-    rotZ(out, Q0, Q1, 0.12 + 0.9 * run * up + 0.5 * lie, wQ, point);
-    rotZ(out, P0, P1, 0.9 * Math.atan2(xo, L) * (1 - 0.5 * crouch) + 0.6 * air + (st.supine ? 0.3 : 2.4) * lie, wP, point);
+    let elbow = 0.12 + 0.9 * run * up + 0.5 * lie;
+    let shoulder = 0.9 * Math.atan2(xo, L) * (1 - 0.5 * crouch) + 0.6 * air + (st.supine ? 0.3 : 2.4) * lie;
+    // Hands up (standing or kneeling; lying they are out before the head already), or bound behind the back.
+    const [k, aE, aS, spread] = act === ACTION.surrender ? [pr * up * alive, ARMS_UP[0], ARMS_UP[1], ARMS_UP[2]] : act === ACTION.cuffed ? [pr * alive, ARMS_BOUND[0], ARMS_BOUND[1], ARMS_BOUND[2]] : [0, 0, 0, 0];
+    elbow = mix(elbow, aE, k);
+    shoulder = mix(shoulder, aS, k);
+    rotZ(out, Q0, Q1, elbow, wQ, point);
+    rotZ(out, P0, P1, shoulder, wP, point);
+    if (k > 0) rotX(out, P1, P2, (limb === LIMB.armL ? -1 : 1) * spread * k, wP, point);
     rotZ(out, 0, 1.25 * L, tau, 1, point);
     rotX(out, 1.25 * L, 0, roll, 1, point);
   } else if (limb === LIMB.hold) {

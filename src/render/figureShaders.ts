@@ -20,7 +20,7 @@ import { AMBIENT, GROUND_COLOR, KNEE, SHEEN_BASE, SHEEN_COLOR, SHEEN_UP, SKY_COL
 import { SKIN_UV_STEPS } from '../figures/skinLayout';
 import { PAINT_WASH, SKIN_DARK, SKIN_HUE, SKIN_SAT, SKIN_SPARE, TINT_CUT, WASH_GAIN, WASH_RANGE } from '../figures/tint';
 import { POSE_ROW } from '../figures/clipFigure';
-import { AIM_STEP, ANKLE, CROUCH_DROP, FOOT_DOWN, FOOT_UP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, STANCE_MARK, TEAM_WASH } from '../figures/personRig';
+import { ACTION, AIM_STEP, ANKLE, ARMS_BOUND, ARMS_UP, CROUCH_DROP, FOOT_DOWN, FOOT_UP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, STANCE_MARK, TEAM_WASH } from '../figures/personRig';
 import { surfaceLightGlsl, surfaceLightWgsl } from './surfaceLight';
 
 /**
@@ -477,8 +477,14 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
     o = personRotY(o, P.xz, legs * up * alive, wP, point);
   } else if (limb > 3.5 && limb < 5.5) {
     float xo = limb < 4.5 ? fr.x : fl.x;
-    o = personRotZ(o, Q.xy, 0.12 + 0.9 * run * up + 0.5 * lie, wQ, point);
-    o = personRotZ(o, P.xy, 0.9 * atan(xo, L) * (1.0 - 0.5 * crouch) + 0.6 * air + (side < 0.0 ? 0.3 : 2.4) * lie, wP, point);
+    float elbow = 0.12 + 0.9 * run * up + 0.5 * lie;
+    float shoulder = 0.9 * atan(xo, L) * (1.0 - 0.5 * crouch) + 0.6 * air + (side < 0.0 ? 0.3 : 2.4) * lie;
+    // Hands up, or bound behind the back (personRig.ts ARMS_UP, ARMS_BOUND).
+    vec3 arms = act == ${ACTION.surrender} ? vec3(${ARMS_UP.map(f).join(', ')}) : vec3(${ARMS_BOUND.map(f).join(', ')});
+    float k = act == ${ACTION.surrender} ? pr * up * alive : act == ${ACTION.cuffed} ? pr * alive : 0.0;
+    o = personRotZ(o, Q.xy, mix(elbow, arms.x, k), wQ, point);
+    o = personRotZ(o, P.xy, mix(shoulder, arms.y, k), wP, point);
+    if (k > 0.0) o = personRotX(o, P.yz, (limb < 4.5 ? -1.0 : 1.0) * arms.z * k, wP, point);
     o = personRotZ(o, vec2(0.0, 1.25 * L), tau, 1.0, point);
     o = personRotX(o, vec2(1.25 * L, 0.0), roll, 1.0, point);
   } else if (limb > 0.5) {
@@ -657,8 +663,14 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     o = personRotY(o, P.xz, legs * up * alive, wP, point);
   } else if (limb > 3.5 && limb < 5.5) {
     let xo = select(fl.x, fr.x, limb < 4.5);
-    o = personRotZ(o, Q.xy, 0.12 + 0.9 * run * up + 0.5 * lie, wQ, point);
-    o = personRotZ(o, P.xy, 0.9 * atan2(xo, L) * (1.0 - 0.5 * crouch) + 0.6 * air + select(2.4, 0.3, side < 0.0) * lie, wP, point);
+    let elbow = 0.12 + 0.9 * run * up + 0.5 * lie;
+    let shoulder = 0.9 * atan2(xo, L) * (1.0 - 0.5 * crouch) + 0.6 * air + select(2.4, 0.3, side < 0.0) * lie;
+    // Hands up, or bound behind the back (personRig.ts ARMS_UP, ARMS_BOUND).
+    let arms = select(vec3<f32>(${ARMS_BOUND.map(f).join(', ')}), vec3<f32>(${ARMS_UP.map(f).join(', ')}), act == ${ACTION.surrender});
+    let k = select(select(0.0, pr * alive, act == ${ACTION.cuffed}), pr * up * alive, act == ${ACTION.surrender});
+    o = personRotZ(o, Q.xy, mix(elbow, arms.x, k), wQ, point);
+    o = personRotZ(o, P.xy, mix(shoulder, arms.y, k), wP, point);
+    if (k > 0.0) { o = personRotX(o, P.yz, select(1.0, -1.0, limb < 4.5) * arms.z * k, wP, point); }
     o = personRotZ(o, vec2<f32>(0.0, 1.25 * L), tau, 1.0, point);
     o = personRotX(o, vec2<f32>(1.25 * L, 0.0), roll, 1.0, point);
   } else if (limb > 0.5) {

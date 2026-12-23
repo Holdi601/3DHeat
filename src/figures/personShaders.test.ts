@@ -19,7 +19,7 @@ function* words(n: number): Generator<[number, number, number]> {
   const some = (p: number, v: number) => (r() < p ? v : 0);
   for (let i = 0; i < n; i++) {
     if (i % 97 === 96) yield [0.3, -100, 0];
-    else yield [gaitWord(Math.floor(some(0.7, r() * 200)), r()), poseWord((i & 3) as 0 | 1 | 2 | 3, some(0.4, r() * 2 - 1), some(0.6, r() * 2 - 1), some(0.3, Math.floor(r() * 6)), r()), i % 7 ? stanceWord(some(0.7, r() * 2), r() < 0.3, some(0.5, r() * 3 - 1.5), some(0.2, r())) : 0];
+    else yield [gaitWord(Math.floor(some(0.7, r() * 200)), r()), poseWord((i & 3) as 0 | 1 | 2 | 3, some(0.4, r() * 2 - 1), some(0.6, r() * 2 - 1), some(0.3, Math.floor(r() * 7)), r()), i % 7 ? stanceWord(some(0.7, r() * 2), r() < 0.3, some(0.5, r() * 3 - 1.5), some(0.2, r())) : 0];
   }
 }
 

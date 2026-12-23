@@ -49,6 +49,8 @@ import { SWING_MACH } from './specs/swing';
 import { classify, Domain, isEffectDomain, noseOnFlight, packWord, WORD_BASE, WORD_DEAD, WORD_MOVING } from './symbolClass';
 import { deadAt, deadSince, deathsSoon, type Deaths } from '../data/deaths';
 import { ACTION, gaitWord, movingFigure, poseWord, speedQ, stanceWord, type TeamTint } from './personRig';
+import { CUFFED_COLUMNS, SURRENDER_COLUMNS } from '../data/postureColumns';
+import { heldArms } from './personActions';
 import { personMotions, personNow, stanceCode, postureColumns, type PersonMotions, type PostureColumns } from './personMotion';
 import type { Stance } from './infantry';
 import { actionAt, actionsSoon, type PersonActions } from './personActions';
@@ -251,6 +253,9 @@ export class FigureReplay {
   /** How people stand and lean, where the data says (`posture.ts`). */
   private stanceCol: AttributeColumn | null = null;
   private leanCol: AttributeColumn | null = null;
+  /** Hands up and hands bound, flags per row (`SURRENDER_COLUMNS`, `CUFFED_COLUMNS`): the arms' action while set. */
+  private surrenderCol: Float32Array | null = null;
+  private cuffedCol: Float32Array | null = null;
   /** Per person: the pose drawn, the one it is blending from and since when (data seconds), and its lean now. */
   private readonly poses = new Map<number, { kind: string; prev: string | null; since: number; lean: number; t: number }>();
   /** The data's speed: a Mach, or metres a second (`airspeed` true, `indicated` to be corrected for height). */
@@ -426,6 +431,9 @@ export class FigureReplay {
     this.stanceCol = d.attrs.find((a) => STANCE_COLUMN.test(a.name.trim())) ?? null;
     this.stanceOf = this.stanceCol && this.stanceCol.kind === 'category' ? (this.stanceCol.categories ?? []).map((c) => stanceFrom(c)) : null;
     this.leanCol = d.attrs.find((a) => LEAN_COLUMN.test(a.name.trim())) ?? null;
+    const flag = (names: readonly string[]) => (d.attrs.find((a) => a.kind !== 'category' && names.includes(a.name.trim().toLowerCase()))?.data as Float32Array | undefined) ?? null;
+    this.surrenderCol = flag(SURRENDER_COLUMNS);
+    this.cuffedCol = flag(CUFFED_COLUMNS);
     this.poses.clear();
     this.posture = undefined;
     this.names = cats.filter((a) => NAME_COLUMN.test(a.name.trim()));
@@ -825,6 +833,8 @@ export class FigureReplay {
       prog = Math.min(1, Math.max(0, (time - since) / FALL_S));
       prog = prog * prog * (3 - 2 * prog);
     } else [act, prog] = actionAt(this.frameActions, id, time);
+    // Hands bound or up while the row says so, where nothing is being done.
+    if (!dead && !act) [act, prog] = heldArms(this.cuffedCol, this.surrenderCol, row);
     // Figures larger than life take longer strides.
     const units = unitsPerMetreOf(d);
     const big = size / Math.max(1e-9, units);

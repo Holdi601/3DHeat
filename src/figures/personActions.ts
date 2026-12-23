@@ -137,3 +137,14 @@ export function actionAt(a: PersonActions | null, p: number, t: number): [number
   const k = c === ACTION.use ? Math.min(1, dt / Math.min(0.5, span / 2), (span - dt) / Math.min(0.5, span / 2)) : dt / span;
   return [c, Math.max(0, Math.min(1, k))];
 }
+
+/**
+ * The arms a row's flags hold (`CUFFED_COLUMNS`, `SURRENDER_COLUMNS`): bound behind the back before hands up (who is
+ * cuffed gave up first); none: [0, 0]. The flags are whole: the arms are there at once.
+ */
+export function heldArms(cuffed: ArrayLike<number> | null, surrender: ArrayLike<number> | null, row: number): [number, number] {
+  if (row < 0) return [0, 0];
+  if (cuffed && cuffed[row] > 0) return [ACTION.cuffed, 1];
+  if (surrender && surrender[row] > 0) return [ACTION.surrender, 1];
+  return [0, 0];
+}

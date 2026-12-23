@@ -12,9 +12,13 @@ export const AIR_COLUMNS = ['airborne', 'is_airborne', 'in_air', 'inair', 'jumpi
 /** Down but not dead - knocked out, waiting for a medic -, a flag: on the back until up again. */
 export const DOWN_COLUMNS = ['downed', 'is_downed', 'unconscious'];
 export const GROUND_COLUMNS = ['on_ground', 'onground', 'grounded', 'is_on_ground'];
+/** Hands up, giving up (a fake surrender too: the hands are up all the same), a flag. */
+export const SURRENDER_COLUMNS = ['surrender', 'surrendered', 'surrendering', 'is_surrendering', 'hands_up', 'handsup', 'fakesurrender', 'fake_surrender', 'surrendercomplete', 'surrender_complete'];
+/** Hands bound behind the back - cuffed, arrested, restrained -, a flag. */
+export const CUFFED_COLUMNS = ['cuffed', 'handcuffed', 'zipcuffed', 'arrested', 'is_arrested', 'restrained', 'detained'];
 
 /** Every one of them: what a reader asks of the columns left in the files (`data/columnWant.ts`), and what a load keeps. */
-export const POSTURE_COLUMNS: readonly string[] = ['stance', 'posture', 'pose', 'lean', 'leaning', 'peek', ...CROUCH_COLUMNS, ...PRONE_COLUMNS, ...DOWN_COLUMNS, ...AIR_COLUMNS, ...GROUND_COLUMNS];
+export const POSTURE_COLUMNS: readonly string[] = ['stance', 'posture', 'pose', 'lean', 'leaning', 'peek', ...CROUCH_COLUMNS, ...PRONE_COLUMNS, ...DOWN_COLUMNS, ...AIR_COLUMNS, ...GROUND_COLUMNS, ...SURRENDER_COLUMNS, ...CUFFED_COLUMNS];
 
 const NAMES = new Set(POSTURE_COLUMNS);
 
