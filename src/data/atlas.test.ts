@@ -217,41 +217,55 @@ describe('planTiling', () => {
 
   it('makes a tile of each image whose repeating UVs leave 0..1, numbered from 1', () => {
     const tiling = planTiling(uvs, imageOf, [{}, {}, {}, {}], plan);
-    expect(Array.from(tiling.tileOf)).toEqual([1, 0, 2, 0]);
+    // The repeating ones first; then, as something tiles, the sign too, clamped both ways.
+    expect(Array.from(tiling.tileOf)).toEqual([1, 3, 2, 0]);
     expect(Array.from(tiling.axes)).toEqual([3, 0, 1, 0]);
     // The cell as fractions of the atlas; the trim's v clamps, so its height is negative.
-    expect(Array.from(tiling.rects)).toEqual([0.1, 0.1, 0.4, 0.4, 0.6, 0.6, 0.1, -0.2].map(Math.fround));
+    expect(Array.from(tiling.rects)).toEqual([0.1, 0.1, 0.4, 0.4, 0.6, 0.6, 0.1, -0.2, 0.6, 0.1, -0.2, -0.4].map(Math.fround));
   });
 
   it('leaves an image clamped along an axis its sampler clamps', () => {
     const tiling = planTiling(uvs, imageOf, [{ repeatU: false }, {}, { repeatU: false, repeatV: true }, {}], plan);
     // The wall still repeats up its height; the trim, clamped along its only
     // repeating axis, is no tile at all.
-    expect(Array.from(tiling.tileOf)).toEqual([1, 0, 0, 0]);
+    expect(Array.from(tiling.tileOf)).toEqual([1, 2, 3, 0]);
     expect(Array.from(tiling.axes)).toEqual([2, 0, 0, 0]);
+    expect(tiling.rects[4 * 2 + 2]).toBeCloseTo(-0.1);
     expect(tiling.rects[2]).toBeCloseTo(-0.4);
     expect(tiling.rects[3]).toBeCloseTo(0.4);
   });
 
   it('numbers each vertex by its image tile, and gives none when nothing tiles', () => {
     const tiling = planTiling(uvs, imageOf, [{}, {}, {}, {}], plan);
-    expect(Array.from(tileVertices(new Int16Array([0, 1, 2, -1, 3]), tiling)!)).toEqual([1, 0, 2, 0, 0]);
+    expect(Array.from(tileVertices(new Int16Array([0, 1, 2, -1, 3]), tiling)!)).toEqual([1, 3, 2, 0, 0]);
     const none = planTiling(new Float32Array([0.5, 0.5]), new Int16Array([0]), [{}], plan);
     expect(none.rects).toHaveLength(0);
     expect(tileVertices(new Int16Array([0]), none)).toBeNull();
   });
 
-  it('keeps a tiled vertex UV its own and maps the rest into their cells', () => {
+  it('keeps a tiled or clamped-tile vertex UV its own', () => {
     const tiling = planTiling(uvs, imageOf, [{}, {}, {}, {}], plan);
     const out = remapUvs(uvs, imageOf, plan, tiling);
     // The wall and the trim: as they were, unclamped.
     expect(Array.from(out.slice(0, 4))).toEqual([0, 0, 6, 2]);
     expect(Array.from(out.slice(8, 12))).toEqual([-1, 0.2, 3, 0.8].map(Math.fround));
-    // The sign: clamped into its cell, as before tiles existed.
-    expect(out[4]).toBeCloseTo(0.6);
-    expect(out[5]).toBeCloseTo(0.5);
+    // The sign: its own too, clamped by its rectangle in the shaders.
+    expect(Array.from(out.slice(4, 8))).toEqual([0, 1 + TILE_SLACK / 2, 1, -TILE_SLACK / 2].map(Math.fround));
     // No cell: no texture.
     expect(Array.from(out.slice(12))).toEqual([-1, -1]);
+    // Nothing tiles: the sign is mapped into its cell, and no vertex needs a tile number.
+    const alone = planTiling(new Float32Array([0.5, 0.5]), new Int16Array([1]), [{}, {}, {}, {}], plan);
+    expect(alone.rects).toHaveLength(0);
+    expect(remapUvs(new Float32Array([0.5, 0.5]), new Int16Array([1]), plan, alone)[0]).toBeCloseTo(0.7);
+  });
+
+  it('gives the same UVs and tile numbers when the cells move (a finer image read again), only other rectangles', () => {
+    const bigger = { ...plan, width: 200, cells: [{ x: 10, y: 5, width: 80, height: 40 }, { x: 100, y: 5, width: 20, height: 20 }, { x: 130, y: 5, width: 10, height: 10 }, null] };
+    const a = planTiling(uvs, imageOf, [{}, {}, {}, {}], plan);
+    const b = planTiling(uvs, imageOf, [{}, {}, {}, {}], bigger);
+    expect(Array.from(remapUvs(uvs, imageOf, bigger, b))).toEqual(Array.from(remapUvs(uvs, imageOf, plan, a)));
+    expect(Array.from(tileVertices(imageOf, b)!)).toEqual(Array.from(tileVertices(imageOf, a)!));
+    expect(Array.from(b.rects)).not.toEqual(Array.from(a.rects));
   });
 });
 

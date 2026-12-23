@@ -209,6 +209,18 @@ export function planTiling(
       ((a & 2 ? 1 : -1) * cell.height) / plan.height,
     );
   }
+  // Where anything tiles (so the vertices carry tile numbers anyway), every other image gets a rectangle too,
+  // clamped both ways: its vertices keep the image's own UVs, which do not change with where the plan puts its cell.
+  // A level read again with finer images (its surface maps file) then has the same UVs, and only its atlas and the
+  // rectangles are swapped (`levelSurfaces.ts` `surfacedLevel`).
+  if (rects.length > 0) {
+    for (let i = 0; i < n; i++) {
+      const cell = plan.cells[i];
+      if (!cell || tileOf[i] > 0 || rects.length / 4 >= 0xffff) continue;
+      tileOf[i] = rects.length / 4 + 1;
+      rects.push(cell.x / plan.width, cell.y / plan.height, -cell.width / plan.width, -cell.height / plan.height);
+    }
+  }
   return { tileOf, axes, rects: new Float32Array(rects) };
 }
 
