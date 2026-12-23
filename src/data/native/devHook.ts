@@ -23,6 +23,8 @@
  *   heatTileStats()         the pyramid, bytes and tiles received, time to the first tile
  *   hits()                  the vehicle-hit analysis's module: load hits, read its state, change its view
  *   teamSides()             the sides' line-up module (`lineUpSides`, `withTeamSides`), for `tools/check-figure-flicker.mjs`
+ *   levels()                the levels folder's levels and the level's detail (`catalogItems`, `loadCatalogLevel`,
+ *                           `useLevelDetail`, `useLevelSurfaces`), for a probe to load one and read its surface maps
  */
 
 import { call, coreEndpoint } from './core';
@@ -287,6 +289,21 @@ export function installNativeHook(): void {
     /** The sides' line-up (`TeamPanel`'s "line up sides"), for `tools/check-figure-flicker.mjs` to switch it as a person would. */
     teamSides() {
       return import('../teamSides');
+    },
+
+    /** A levels-folder level loaded and its detail set as a person would (`ui/panels/autoLevel.tsx`, `render/levelDetail.ts`). */
+    async levels() {
+      const [auto, detail, surfaces] = await Promise.all([
+        import('../../ui/panels/autoLevel'),
+        import('../../render/levelDetail'),
+        import('../../ui/panels/levelSurfaces'),
+      ]);
+      return {
+        catalogItems: auto.catalogItems,
+        loadCatalogLevel: auto.loadCatalogLevel,
+        useLevelDetail: detail.useLevelDetail,
+        useLevelSurfaces: surfaces.useLevelSurfaces,
+      };
     },
   };
   (globalThis as unknown as { __heat3dNative: typeof hook }).__heat3dNative = hook;
