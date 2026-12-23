@@ -87,6 +87,16 @@ async function heroes(width) {
   await shot('row');
   await p.click(id('row-abilities-parts'));
   await wait(300);
+  // Drawn whole and on top: its middle and the points inside its corners are its own (the + Filter menu once lay under the bar).
+  const whole = await p.evaluate(() => {
+    const m = document.querySelector('[data-testid="ability-pop"]');
+    const b = m?.getBoundingClientRect();
+    if (!b) return 'not open';
+    const pts = [[0.5, 0.5], [0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => [b.x + 8 + x * (b.width - 16), b.y + 8 + y * (b.height - 16)]);
+    const off = pts.filter(([x, y]) => !m.contains(document.elementFromPoint(x, y))).length;
+    return off || b.width > 420 || b.right > innerWidth ? `${Math.round(b.x)},${Math.round(b.y)} ${Math.round(b.width)}x${Math.round(b.height)}, covered at ${off}` : '';
+  });
+  check('its four parts stand in a small card on top, under the arrow', !whole, whole);
   check('the arrow opens four ticks', (await p.locator(`${id('ability-pop')} input[type="checkbox"]`).count()) === 4);
   await shot('ticks');
   await p.click(`${id('ability-names')} input`);
