@@ -59,11 +59,20 @@ impl PeopleInput<'_> {
     /// `stanceCode`: None where the row says none.
     fn code(&self, r: usize) -> Option<i32> {
         let down = self.downed.map_or(f64::NAN, |d| d[r] as f64);
+        // Down lies face up, unless the word says face down (one cuffed where they fell: hands bound on the back).
         if down > 0.0 {
-            return Some(3);
+            return Some(if self.word(r) == Some(2) { 2 } else { 3 });
         }
         match self.stance {
             None => (down == 0.0 && self.crouch.is_none() && self.prone.is_none()).then_some(0),
+            Some(_) => self.word(r),
+        }
+    }
+
+    /// The stance word's code in a row (`wordCode`); None where there is no word or it says none.
+    fn word(&self, r: usize) -> Option<i32> {
+        match self.stance {
+            None => None,
             Some(Said::Words(ids, of)) => of.get(ids.at(r) as usize).filter(|v| v.is_finite()).map(|&v| v as i32),
             Some(Said::Numbers(v)) => v[r].is_finite().then(|| js_round(v[r] as f64).clamp(0.0, 3.0) as i32),
         }
