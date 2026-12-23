@@ -106,6 +106,10 @@ describe('debrief', () => {
     expect(eventWords('marker mil_dot')).toBe('marker: dot');
     expect(eventWords('marker gone: Ammo')).toBe('marker gone: Ammo');
     expect(eventWords('marker gone')).toBe('marker gone');
+    // A hero game's engine names are not shown as they are: the viewer's words, the effect's name as words.
+    expect(eventWords('modifier_end')).toBe('Effect ends');
+    expect(eventWords('modifier: modifier_gear_gust_stun')).toBe('Effect: gear gust stun');
+    expect(eventWords('ability')).toBe('Ability');
   });
 
   it('picks a pair with two shift-clicks and follows with one click', () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import en from '../../i18n/locales/en/match.json';
 import de from '../../i18n/locales/de/match.json';
-import { areRounds } from './MatchPicker';
+import { areRounds, withoutCount } from './MatchPicker';
 import enData from '../../i18n/locales/en/data.json';
 import deData from '../../i18n/locales/de/data.json';
 
@@ -21,5 +21,12 @@ describe('the list of matches in the replay', () => {
     // The data's name says how much it holds (data/msg.ts): in moments too, so a match is not "3,850 rows" in the list.
     expect((enData as Record<string, string>)['data.builder.rows']).toContain('moments');
     expect((deData as Record<string, string>)['data.builder.rows']).toContain('Momente');
+  });
+});
+
+describe('a match named by its data', () => {
+  it('says its count once: the name leaves out what the line under it says', () => {
+    expect(withoutCount('heroes.parquet · 3,850 moments', 3850)).toBe('heroes.parquet');
+    expect(withoutCount('Round 01', 1053)).toBe('Round 01');
   });
 });

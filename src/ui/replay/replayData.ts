@@ -147,10 +147,16 @@ export function eventWords(label: string): string {
   const mark = /^marker (\S+?)(?:: ([\s\S]*))?$/.exec(label);
   if (mark) return `marker${mark[1] === 'gone' ? ' gone' : ''}: ${mark[2] || markerWords(`marker ${mark[1]} #M0`)}`.replace(/: gone$/, '');
   const { kind, text } = splitEvent(label);
-  const key = ACMI_KINDS[kind.toLowerCase()];
+  const key = ACMI_KINDS[kind.toLowerCase()] ?? GAME_KINDS[kind.toLowerCase()];
   const name = key ? t(`replay.events.kind.${key}`) : kind.replace(/[_-]+/g, ' ');
-  return text ? `${name}: ${eventText(text)}` : name;
+  return text ? `${name}: ${eventText(gameWord(text))}` : name;
 }
+
+/** A hero game's own event names, which are the engine's (`modifier_end`): said in the viewer's words. */
+const GAME_KINDS: Record<string, string> = { ability: 'ability', ability_used: 'ability', modifier: 'effect', modifier_start: 'effect', modifier_added: 'effect', modifier_end: 'effectEnd', modifier_removed: 'effectEnd' };
+
+/** An engine's name for an effect (`modifier_gear_gust_stun`) as words: "gear gust stun". */
+export const gameWord = (text: string): string => (/^modifier_[a-z0-9_]+$/i.test(text.trim()) ? text.trim().slice(9).replace(/_+/g, ' ') : text);
 
 export function eventRows(d: Dataset): EventRows | null {
   const g = eventRowsSteps(d);

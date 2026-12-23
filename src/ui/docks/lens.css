@@ -189,9 +189,14 @@
 
 .filter-pop .result > span {
   flex: 1;
+  /* A long German word (Rundenergebnis) breaks at a syllable instead of running into the buttons. */
+  min-width: 0;
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 
 .filter-pop .result button {
+  flex: none;
   min-width: 76px;
   border-radius: 6px;
 }

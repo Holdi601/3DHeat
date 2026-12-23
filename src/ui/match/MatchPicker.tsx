@@ -36,6 +36,15 @@ function describe(e: MatchEntry, games: GameMatch[], docs: MatchDoc[]): { name: 
 
 const NO_ENTRIES: MatchEntry[] = [];
 
+/** A name without the count the data's name carries (`data/msg.ts`): the line under it says how many moments, once. */
+export function withoutCount(name: string, rows: number): string {
+  for (const k of ['data.builder.rows', 'match.picker.rows']) {
+    const said = ` · ${t(k, { count: rows })}`;
+    if (name.endsWith(said)) return name.slice(0, -said.length);
+  }
+  return name;
+}
+
 /** Entries that are the rounds of one match ("Round 01", CS2's "<match> #03") are called rounds, not matches. */
 export function areRounds(names: readonly string[]): boolean {
   return names.length > 1 && names.every((n) => /^(round|runde)\s*\d+$/i.test(n.trim()) || /\s#\d+$/.test(n));
@@ -133,7 +142,7 @@ export function MatchPicker() {
               )}
               <div>
                 <div className="match-name">
-                  {d.name} <NoteBadge anchor={`match:${e.id}`} />
+                  {withoutCount(d.name, e.rows)} <NoteBadge anchor={`match:${e.id}`} />
                 </div>
                 <div className="match-sub mono">
                   {[d.sub, duration(e.end - e.start), t('match.picker.rows', { count: e.rows })].filter(Boolean).join(' · ')}

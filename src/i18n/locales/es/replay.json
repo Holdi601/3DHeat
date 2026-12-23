@@ -574,5 +574,8 @@
   "replay.overlay.slim": "With every column it would take about {gb} GB, so it takes along only the columns the figures, shots and explosions are drawn from.",
   "replay.overlay.thinned": "Even so it would not fit, so it keeps only every {step}th position of each unit; every shot, hit and explosion stays.",
   "replay.field.stance": "Stance",
-  "replay.short.stance": "Stance"
+  "replay.short.stance": "Stance",
+  "replay.events.kind.ability": "Ability",
+  "replay.events.kind.effect": "Effect",
+  "replay.events.kind.effectEnd": "Effect ends"
 }

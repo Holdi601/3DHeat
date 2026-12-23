@@ -9,6 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { create } from 'zustand';
 import { int, t, useLang } from '../../i18n';
 import { isNeutralTeam, rgbToCss, teamBaseColor } from '../../render/colors';
+import { isCanonical } from '../../data/canonical';
 import { useColumnStore } from '../../data/columnStore';
 import { inFrames } from '../../data/slices';
 import { wonLostFilter, wonLostKept, wonLostOffered } from '../../data/wonLost';
@@ -428,7 +429,7 @@ export function ColumnName({ name }: { name: string }) {
   return (
     <span className="col-name" title={name}>
       {label}
-      {label !== name && <small className="raw">{name}</small>}
+      {label !== name && !isCanonical(name) && <small className="raw">{name}</small>}
     </span>
   );
 }

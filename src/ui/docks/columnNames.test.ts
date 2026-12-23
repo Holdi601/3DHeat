@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import en from '../../i18n/locales/en/heat.json';
 import de from '../../i18n/locales/de/heat.json';
@@ -41,5 +42,20 @@ describe('the event column of the file beside "Event type"', () => {
   it('stays, as "Event as recorded", where it holds more (an ability the types call other)', () => {
     expect(sameAsEventType(ds(['kill', 'ult_used']), 'event')).toBe(false);
     expect(offered(ds(['kill', 'ult_used']))).toContain('event');
+  });
+});
+
+describe('the menu\'s rows', () => {
+  const read = (f: string) => readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
+  it('give a long German word room: it breaks, the buttons keep their size', () => {
+    const css = read('src/ui/docks/lens.css');
+    const at = css.indexOf('\n.filter-pop .result > span {');
+    const rule = css.slice(at, css.indexOf('}', at));
+    expect(rule).toContain('min-width: 0;');
+    expect(rule).toContain('hyphens: auto;');
+  });
+
+  it('show no second name under a column the viewer itself adds (Event type)', () => {
+    expect(read('src/ui/docks/Filters.tsx')).toContain('label !== name && !isCanonical(name)');
   });
 });
