@@ -40,22 +40,38 @@ export function surfacesWanted(detail: LevelDetail, mapsOn: boolean, item: Pick<
   return detail === 'full' && mapsOn && item?.surfaces ? item.surfaces : null;
 }
 
-/** Whether two arrays hold the same values (a level's arrays read again: new arrays, maybe the same values). */
-function sameValues(a: ArrayLike<number> | null | undefined, b: ArrayLike<number> | null | undefined): boolean {
+/** Values compared between two pauses: a few milliseconds of the page's thread. */
+const COMPARE_CHUNK = 1 << 20;
+
+const pause = () => new Promise<void>((r) => setTimeout(r, 0));
+
+/**
+ * Whether two arrays hold the same values (a level's arrays read again: new arrays, maybe the same values). A
+ * level's run to tens of millions: compared a chunk at a time with a pause between, so no frame waits on it.
+ */
+async function sameValues(a: ArrayLike<number> | null | undefined, b: ArrayLike<number> | null | undefined): Promise<boolean> {
   if (!a || !b) return !a && !b;
   if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i] && !(a[i] !== a[i] && b[i] !== b[i])) return false;
+  for (let start = 0; start < a.length; start += COMPARE_CHUNK) {
+    if (start > 0) await pause();
+    const end = Math.min(a.length, start + COMPARE_CHUNK);
+    for (let i = start; i < end; i++) if (a[i] !== b[i] && !(a[i] !== a[i] && b[i] !== b[i])) return false;
+  }
   return true;
 }
 
 type TexturePatch = Pick<ModelLevel, 'tileRects' | 'atlas' | 'surface' | 'showTexture'>;
 
+/** What of a level read again `surfacedLevel` looks at: its shape's sizes, its texture coordinates and textures. */
+export type LevelReadAgain = Pick<ModelLevel, 'vertices' | 'indices' | 'structureIndices' | 'uvs' | 'uvTiles' | 'uvBlend' | 'tileRects' | 'atlas' | 'surface'>;
+
 /**
  * What a level read again changes on the one drawn: only its textures (atlas, surface atlas, the tiles' places)
- * where its shape and texture coordinates are the same values (they are: the surface maps file only adds maps), so
- * the renderers put them on the meshes drawn (`render/levelIndices.ts` `onlyTexturesChanged`); else all of it.
+ * where its shape and texture coordinates are the same values (they are: the surface maps file only adds maps, and
+ * a vertex's UV does not move with its image's cell, `data/atlas.ts` `planTiling`), so the renderers put them on
+ * the meshes drawn (`render/levelIndices.ts` `onlyTexturesChanged`); null where the whole level must be swapped.
  */
-export function surfacedLevel(drawn: ModelLevel, again: ModelLevel): { patch: TexturePatch } | { whole: ModelLevel } {
+export async function surfacedLevel(drawn: ModelLevel, again: LevelReadAgain): Promise<TexturePatch | null> {
   const same =
     drawn.vertices.length === again.vertices.length &&
     drawn.indices.length === again.indices.length &&
@@ -63,18 +79,16 @@ export function surfacedLevel(drawn: ModelLevel, again: ModelLevel): { patch: Te
     !!drawn.atlas &&
     !!again.atlas &&
     !!drawn.tileRects === !!again.tileRects &&
-    sameValues(drawn.uvs, again.uvs) &&
-    sameValues(drawn.uvTiles, again.uvTiles) &&
-    sameValues(drawn.uvBlend, again.uvBlend);
-  if (!same) return { whole: { ...again, showTexture: drawn.showTexture && again.showTexture, showColours: drawn.showColours } };
+    (await sameValues(drawn.uvTiles, again.uvTiles)) &&
+    (await sameValues(drawn.uvBlend, again.uvBlend)) &&
+    (await sameValues(drawn.uvs, again.uvs));
+  if (!same) return null;
   return {
-    patch: {
-      tileRects: again.tileRects,
-      atlas: again.atlas,
-      surface: again.surface ?? null,
-      // A level drawn untextured stays so: the person's choice.
-      showTexture: drawn.showTexture,
-    },
+    tileRects: again.tileRects,
+    atlas: again.atlas,
+    surface: again.surface ?? null,
+    // A level drawn untextured stays so: the person's choice.
+    showTexture: drawn.showTexture,
   };
 }
 
@@ -116,10 +130,24 @@ async function follow(): Promise<void> {
     const now = useStore.getState().level;
     // Another level picked meanwhile: this one is not put over it.
     if (now !== level) return;
-    const again = hooks.levelOf(level.name, m);
-    const change = surfacedLevel(level, again);
-    if ('whole' in change) useStore.getState().setLevel(change.whole);
-    else useStore.getState().patchLevel(change.patch);
+    const patch = await surfacedLevel(level, {
+      vertices: m.vertices,
+      indices: m.indices,
+      structureIndices: m.structureIndices,
+      uvs: m.uvs,
+      uvTiles: m.uvTiles ?? null,
+      uvBlend: m.uvBlend ?? null,
+      tileRects: m.tileRects ?? null,
+      atlas: m.atlas,
+      surface: m.surface ?? null,
+    });
+    if (useStore.getState().level !== level) return;
+    if (patch) useStore.getState().patchLevel(patch);
+    else {
+      // Another shape: the whole level, as the person had it drawn.
+      const again = hooks.levelOf(level.name, m);
+      useStore.getState().setLevel({ ...again, showTexture: level.showTexture && again.showTexture, showColours: level.showColours });
+    }
     useLevelSurfaces.setState({ drawn: want });
   } catch (e) {
     // Cancelled by a later change, or the file unreadable: the level stays as it is drawn.

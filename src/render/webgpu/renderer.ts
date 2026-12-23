@@ -3008,7 +3008,8 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
           size: [raw.width, raw.height],
           format: 'rgba8unorm',
           mipLevelCount: raw.levels.length,
-          usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+          // Drawable for the same reason as the colour atlas: cleared on the card, not by a level of zeros copied over.
+          usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
         });
         const bytes = raw.levels.reduce((a, l) => a + l.byteLength, 0);
         this.textureUploads.push({

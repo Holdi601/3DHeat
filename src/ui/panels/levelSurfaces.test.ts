@@ -70,16 +70,29 @@ describe("a level's surface maps beside it", () => {
     expect(surfacesWanted('full', true, null)).toBeNull();
   });
 
-  it('change only the textures of a level of the same shape, the whole level otherwise', () => {
+  it('change only the textures of a level of the same shape, the whole level otherwise', async () => {
     const drawn = level('Test.glb', 'old');
     const again = level('Test.glb', 'new');
-    const same = surfacedLevel(drawn, again);
-    expect('patch' in same && same.patch.atlas).toBe(again.atlas);
-    expect('patch' in same && Object.keys(same.patch)).not.toContain('vertices');
-    const other = surfacedLevel({ ...drawn, showTexture: false }, level('Test.glb', 'new', 12));
-    expect('whole' in other && other.whole.vertices.length).toBe(12);
+    const same = await surfacedLevel({ ...drawn, showTexture: false }, again);
+    expect(same?.atlas).toBe(again.atlas);
+    expect(Object.keys(same!)).not.toContain('vertices');
     // The person's choice to draw it untextured stands.
-    expect('whole' in other && other.whole.showTexture).toBe(false);
+    expect(same?.showTexture).toBe(false);
+    expect(await surfacedLevel(drawn, level('Test.glb', 'new', 12))).toBeNull();
+    const moved = level('Test.glb', 'new');
+    moved.uvs![4] = 0.5;
+    expect(await surfacedLevel(drawn, moved)).toBeNull();
+  });
+
+  it("compare a big level a chunk at a time, the page's thread free between", async () => {
+    const n = (1 << 21) + 5;
+    const drawn = { ...level('Test.glb', 'old'), uvs: new Float32Array(n) };
+    const again = { ...level('Test.glb', 'new'), uvs: new Float32Array(n) };
+    let between = false;
+    setTimeout(() => (between = true), 0);
+    const patch = await surfacedLevel(drawn, again);
+    expect(patch).not.toBeNull();
+    expect(between).toBe(true);
   });
 
   it('are read at Full with the level drawn all the while, then swapped in, and left again at Automatic', async () => {
@@ -105,7 +118,7 @@ describe("a level's surface maps beside it", () => {
       expect(useStore.getState().level).toBe(drawn);
 
       const finer = new Blob(['finer']);
-      loads[0].resolve({ atlas: finer } as unknown as LoadedModel);
+      loads[0].resolve({ ...level('Test.glb', 'x'), atlas: finer } as unknown as LoadedModel);
       await tick();
       const now = useStore.getState().level as ModelLevel;
       expect(now.atlas).toBe(finer);
@@ -116,7 +129,7 @@ describe("a level's surface maps beside it", () => {
       await tick();
       expect(loads).toHaveLength(2);
       expect(loads[1].surfaces).toBeNull();
-      loads[1].resolve({ atlas: new Blob(['plain']) } as unknown as LoadedModel);
+      loads[1].resolve({ ...level('Test.glb', 'x'), atlas: new Blob(['plain']) } as unknown as LoadedModel);
       await tick();
       expect(useLevelSurfaces.getState().drawn).toBeNull();
     } finally {

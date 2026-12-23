@@ -8,6 +8,7 @@ import { breakableRanges, type Breakables } from './breakables';
 import type { MirroredGame } from './frames';
 import { errorMsg, msg, type Msg } from './msg';
 import { buildRemap, compactGeometry, simplifyIndices, STRUCTURE_BUDGET_SHARE } from './simplify';
+import { buffersIn } from './transferables';
 
 /**
  * Model parsing, classification and simplification, off the main thread.
@@ -347,17 +348,19 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
         plants: raw.plants ?? null,
       },
       [
-        ...(raw.plants ? [raw.plants.instances.buffer] : []),
-        packed.vertices.buffer,
-        ...(packed.colours ? [packed.colours.buffer] : []),
-        ...(packed.uvs ? [packed.uvs.buffer] : []),
-        ...(packed.uvTiles ? [packed.uvTiles.buffer] : []),
-        ...(packed.uvTiles && packed.blend ? [packed.blend.buffer] : []),
-        groundIndices.buffer,
-        structureIndices.buffer,
-        structureEdges.buffer,
-        waterIndices.buffer,
-        navIndices.buffer,
+        ...new Set<Transferable>([
+          ...buffersIn([raw.plants, partRuns, breakables, raw.says, raw.env, raw.droppedVertices]),
+          packed.vertices.buffer,
+          ...(packed.colours ? [packed.colours.buffer] : []),
+          ...(packed.uvs ? [packed.uvs.buffer] : []),
+          ...(packed.uvTiles ? [packed.uvTiles.buffer] : []),
+          ...(packed.uvTiles && packed.blend ? [packed.blend.buffer] : []),
+          groundIndices.buffer,
+          structureIndices.buffer,
+          structureEdges.buffer,
+          waterIndices.buffer,
+          navIndices.buffer,
+        ]),
       ],
     );
   } catch (err) {
