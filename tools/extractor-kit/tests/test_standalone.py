@@ -798,3 +798,20 @@ def test_plugin_manifest_names_this_tool():
         exts = {e.lstrip(".") for e in real.replays.extensions}
         pats = {p.split("*.")[-1] for r in m.get("replays", []) for p in r["patterns"]}
         assert exts <= pats, f"plugin.json lists the replay files {sorted(pats)}, the tool reads {sorted(exts)}"
+
+
+def test_matches_go_where_the_library_lists_them(tmp_path, monkeypatch):
+    """A replay reader's "where the matches go" is the library's own folder for the game (paths.converted_dir)."""
+    assert app_paths.converted_dir("g") == tmp_path / "converted" / "g"  # beside HEAT3D_LEVELS (the fixture's)
+    monkeypatch.delenv("HEAT3D_LEVELS")
+    monkeypatch.setenv("HEAT3D_DATA_DIR", str(tmp_path / "data"))
+    assert app_paths.converted_dir("g") == tmp_path / "data" / "converted" / "g"
+    monkeypatch.setenv("HEAT3D_LEVELS", str(tmp_path / "levels"))
+    spec = importlib.import_module(CFG["spec"]).SPEC
+    if spec.replays is None:
+        return
+    for task in spec.tasks:
+        for i in task.inputs:
+            if i.key == "out" and i.kind == "folder":
+                got = i.default(app_paths.levels_dir()) if callable(i.default) else i.default
+                assert Path(got) == app_paths.converted_dir(spec.replays.game), (task.id, got)
