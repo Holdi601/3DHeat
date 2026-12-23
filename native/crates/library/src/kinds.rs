@@ -207,6 +207,7 @@ pub fn game_id(raw: &str) -> Option<&'static str> {
         "iracing" => "iracing",
         "beamng" | "beamng-drive" => "beamng",
         "arma-reforger" | "reforger" => "reforger",
+        "readyornot" | "ready-or-not" => "readyornot",
         "hell-let-loose-vietnam" | "hll-vietnam" => "hllv",
         "lol" | "league-of-legends" => "lol",
         "valorant" => "valorant",
@@ -274,5 +275,7 @@ mod tests {
         }
         assert_eq!(game_id("Battlefield: Bad Company 2"), Some("bc2"));
         assert_eq!(game_id("Battlefield V"), Some("bfv"));
+        assert_eq!(game_id("Ready or Not"), Some("readyornot"));
+        assert_eq!(game_from_path(&PathBuf::from("E:/d/levels/readyornot/RoN_Alpha.glb")), Some("readyornot"));
     }
 }

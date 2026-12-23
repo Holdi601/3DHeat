@@ -1,0 +1,64 @@
+{
+  "format": "3dheat-plugin",
+  "version": 1,
+  "id": "readyornot",
+  "name": "Ready or Not",
+  "kind": "game",
+  "what": "Mission recordings as heatmaps and replays, mission maps as 3D levels, people as figures",
+  "games": [
+    {
+      "id": "readyornot",
+      "name": "Ready or Not"
+    }
+  ],
+  "platforms": [
+    "windows-x64"
+  ],
+  "icon": "icon-64.png",
+  "programs": [
+    {
+      "id": "heat3d-ron",
+      "repo": "Holdi601/3DHeat-Ext-ReadyOrNot",
+      "verbs": {
+        "check": ["--check", "--json"],
+        "convert": ["convert", "{input}", "-o", "{out}"],
+        "info": ["info", "{input}", "--json"],
+        "status": ["status", "--json"],
+        "extract": ["extract", "{maps}", "--progress-json"],
+        "models": ["models", "--progress-json"]
+      }
+    }
+  ],
+  "capabilities": {
+    "maps": {
+      "program": "heat3d-ron"
+    },
+    "replays": {
+      "program": "heat3d-ron"
+    }
+  },
+  "replays": [
+    {
+      "game": "readyornot",
+      "format": "ue-replay",
+      "patterns": ["*.replay"],
+      "folders": ["{localappdata}/ReadyOrNot/Saved/Demos"],
+      "converter": {
+        "names": ["heat3d-ron"],
+        "output": "parquet",
+        "currentFrom": "0.1.0"
+      }
+    }
+  ],
+  "requirements": [
+    {
+      "id": "game",
+      "label": "The game installed on this computer",
+      "auto": false
+    }
+  ],
+  "detect": {
+    "steam": ["Ready Or Not"],
+    "processes": ["ReadyOrNotSteam-Win64-Shipping.exe"]
+  }
+}

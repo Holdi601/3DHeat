@@ -83,6 +83,16 @@
       "sums": "SHA256SUMS"
     },
     {
+      "id": "heat3d-ron",
+      "name": "Ready or Not",
+      "games": ["Ready or Not"],
+      "what": "Mission recordings into tables, mission maps into 3D levels and the game's people, weapons and doors as models, from your own install",
+      "repo": "Holdi601/3DHeat-Ext-ReadyOrNot",
+      "assets": {"windows-x64": "{id}-{version}-windows-x64.zip"},
+      "exe": {"windows-x64": "{id}/{id}.exe"},
+      "sums": "SHA256SUMS"
+    },
+    {
       "id": "heat3d-arma3",
       "name": "Arma 3",
       "games": ["Arma 3"],

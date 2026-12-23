@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { GAME_IDS, gameOfKind } from './gameIds';
 import { byGame, catalogIndexFrom, classify, fingerprint, glbExtras, levelFor, levelForMap, linkLayouts, onlyLevelOf, type CatalogItem } from './catalogIndex';
 
 const item = (path: string): CatalogItem => ({ path, ...classify(path)!, bytes: 1, mtime: 1, sha256: null, extractor: null, gameBuild: null });
@@ -52,6 +53,15 @@ describe('catalogue folder index', () => {
     expect(levelForMap(wows, 'spaces/44_Path_warrior', 'wows')?.path).toBe('wows/44_Path_warrior/44_Path_warrior.glb');
     expect(levelFor(wows, 'spaces/45_Zigzag')).toBeNull();
     expect(byGame(items).map((g) => g.game)).toEqual(['battlefield-1', 'battlefield-4', 'cs2']);
+  });
+
+  it('finds a Ready or Not level by game and map, though another game has a map of that name', () => {
+    const items = [item('readyornot/RoN_Alpha.glb'), item('other-game/RoN_Alpha.glb')];
+    // The converter's hints: kind `readyornot-replay`, game `Ready or Not`.
+    expect(gameOfKind('readyornot-replay')).toBe('readyornot');
+    expect(GAME_IDS['ready or not']).toBe('readyornot');
+    expect(levelForMap(items, 'RoN_Alpha', null)).toBeNull();
+    expect(levelForMap(items, 'RoN_Alpha', gameOfKind('readyornot-replay'))?.path).toBe('readyornot/RoN_Alpha.glb');
   });
 
   it('finds a level its extractor named with the game first, under the id the matches give (Siege)', () => {

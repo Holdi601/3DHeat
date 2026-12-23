@@ -37,6 +37,7 @@ const GAME_NAMES: Record<string, string> = {
   acrally: 'Assetto Corsa Rally',
   'assetto-corsa': 'Assetto Corsa',
   beamng: 'BeamNG.drive',
+  readyornot: 'Ready or Not',
 };
 
 /** Game ids by their names in lower case ("war thunder" -> warthunder), the first id of a name. */

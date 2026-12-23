@@ -25,9 +25,9 @@ const item = (over: Partial<Item>): Item => ({
 
 describe('the extractors manager, as the panel sees it', () => {
   it('ships the public extractors only, from their repositories', () => {
-    expect(INDEX).toHaveLength(27);
+    expect(INDEX).toHaveLength(28);
     const ids = new Set(INDEX.map((e) => e.id));
-    expect(ids.size).toBe(27);
+    expect(ids.size).toBe(28);
     for (const e of INDEX) {
       expect(e.id).toMatch(/^heat3d-[a-z0-9-]+$/);
       // Never a tool that stays on this machine; model packs are public tools since heat3d-wt-models 0.5.0.
