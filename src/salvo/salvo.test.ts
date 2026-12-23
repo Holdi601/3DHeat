@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../state/types';
 import { hasVolleys, volleysOf, type Volley } from './volleys';
-import { ringRadius, summarise, turnedKey, verdictOf } from './verdict';
+import { luckDraw, ringRadius, summarise, turnedKey, verdictOf } from './verdict';
 
 type Row = Record<string, string | number> & { time: number; who?: string; x?: number; z?: number };
 
@@ -144,7 +144,7 @@ describe('the summary over volleys', () => {
     expect(s.expected).toBeCloseTo(1.4);
     expect(s.bands.map((b) => b.from)).toEqual([0, 12]);
     expect(s.heat.reduce((a, b) => a + b, 0)).toBe(12);
-    expect(s.luck[4] + s.luck[2]).toBe(2);
+    expect(s.luck.reduce((a, b) => a + b, 0)).toBe(2);
   });
 });
 
@@ -164,5 +164,37 @@ describe('what the target changed in flight', () => {
     expect(turnedKey({ turnDegrees: 2, speedChange: -0.3 })).toBe('salvo.turnedSpeed');
     expect(turnedKey({ turnDegrees: 25, speedChange: 0.2 })).toBe('salvo.turnedBoth');
     expect(turnedKey({ turnDegrees: NaN, speedChange: NaN })).toBe('salvo.turnedCourse');
+  });
+});
+
+describe('luck drawn evenly for the histogram', () => {
+  // The mid-p piled up in the middle bars where few hits were expected (a miss of 0.3 expected: 0.37 every time).
+  it('is level over volleys drawn from the model itself', () => {
+    let seed = 7;
+    const rand = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+    const bars = new Array(10).fill(0);
+    for (let row = 0; row < 20000; row++) {
+      const shells = 6 + (row % 7);
+      const p = [0.02, 0.05, 0.15, 0.4][row % 4];
+      let hits = 0;
+      for (let i = 0; i < shells; i++) if (rand() < p) hits++;
+      const u = luckDraw({ row, time: row * 1.7, shells, hits, hitsExpected: shells * p });
+      bars[Math.min(9, Math.floor((u as number) * 10))]++;
+    }
+    for (const b of bars) expect(Math.abs(b - 2000)).toBeLessThan(200);
+  });
+
+  it('says nothing where the hits are unknown', () => {
+    expect(luckDraw({ row: 1, time: 1, shells: 6, hits: NaN, hitsExpected: 1 })).toBeNull();
+  });
+});
+
+describe("the converter's own luck", () => {
+  it('draws within its share of the outcome', () => {
+    for (let row = 0; row < 50; row++) {
+      const u = luckDraw({ row, time: row, shells: 6, hits: 1, hitsExpected: 2, luckBelow: 0.3, luckAt: 0.2 }) as number;
+      expect(u).toBeGreaterThanOrEqual(0.3);
+      expect(u).toBeLessThan(0.5);
+    }
   });
 });

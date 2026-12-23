@@ -8,7 +8,7 @@
  *    every ship's volleys shown keeps frames as smooth as without them (p99 within a frame, max within two).
  * Exit code 1 on a failed check. Pictures (they show the replay: keep them local) in SHOTS or H:/temp/aim-shells/shots.
  *
- *   node tools/probe-wows-salvos.mjs <replay.parquet> [port=5397] [backend=webgl2]
+ *   node tools/probe-wows-salvos.mjs <replay.parquet> [port=5397] [backend=webgl2]   (SOFTWARE=1: the software adapter)
  */
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
@@ -40,7 +40,14 @@ const check = (ok, what) => {
   if (!ok) failures.push(what);
 };
 
-const gpuArgs = BACKEND === 'webgpu' ? ['--enable-unsafe-webgpu', '--enable-features=Vulkan'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+// On the graphics card unless SOFTWARE=1 (the software adapter: slow frames whatever is drawn).
+const SOFTWARE = process.env.SOFTWARE === '1';
+const gpuArgs =
+  BACKEND === 'webgpu'
+    ? ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', ...(SOFTWARE ? ['--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan', '--disable-vulkan-surface'] : ['--enable-gpu', '--use-angle=d3d11'])]
+    : SOFTWARE
+      ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+      : ['--use-angle=d3d11', '--ignore-gpu-blocklist'];
 const browser = await chromium.launch({ args: [...gpuArgs, '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND'] });
 try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
@@ -48,6 +55,12 @@ try {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(`http://127.0.0.1:${PORT}/?backend=${BACKEND}`);
   await page.waitForFunction(() => Boolean(globalThis.__3dheat_engine?.live?.backend && globalThis.__3dheat_engine.live.backend !== 'none'), null, { timeout: 180_000 });
+  const adapter = await page.evaluate(() => {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
+    return { backend: globalThis.__3dheat_engine.live.backend, gl: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '?' };
+  });
+  console.log(`adapter: ${JSON.stringify(adapter)}`);
   await page.evaluate(() => {
     const i = document.createElement('input');
     i.type = 'file';

@@ -6,6 +6,7 @@
  */
 import { useStore } from '../state/store';
 import type { ViewMode } from '../state/types';
+import type { Scope } from '../state/replayStore';
 
 interface Health {
   frames: number;
@@ -106,6 +107,15 @@ export function installSoakHook(): void {
     play(on: boolean) {
       useStore.getState().setPlaying(on);
     },
+    /** Who the replay's aim and shells are drawn for (`render/salvoLines.ts`): frame times with all of them. */
+    async salvos(scope: Scope): Promise<void> {
+      const { useReplayStore } = await import('../state/replayStore');
+      useReplayStore.getState().setAids({ salvos: scope });
+    },
+    /** The whole data in view, as the view's own "frame all". */
+    frameAll() {
+      engine()?.frameDataset(false);
+    },
     loseDevice(kind: 'device' | 'panic' = 'device'): boolean {
       return engine()?.simulateDeviceLoss(kind) ?? false;
     },
@@ -116,4 +126,5 @@ interface SoakEngine {
   frameWork: { n: number };
   live: { backend: string };
   simulateDeviceLoss(kind?: 'device' | 'panic'): boolean;
+  frameDataset(keepOrientation?: boolean): void;
 }

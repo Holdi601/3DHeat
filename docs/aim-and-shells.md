@@ -41,17 +41,26 @@ thing at the same moment.
   and against its course, the target's own move, the luck and grouping percentiles, the ellipse's size and sigma,
   the fall angle and flight time, how many shell ends the replay holds, and how the target was found.
 - **Summary**: all volleys added up, for this ship, for the recording player over all loaded matches, or for
-  everyone. It shows hits against the expected, how good the aim was, why shells missed, histograms of luck and
-  grouping (level bars mean fair luck), aim error and quality by range, and where the shells fell inside the
-  ellipse, all volleys stacked.
+  everyone. Every count there is a count of volleys. It shows hits against the expected, how good the aim was,
+  what each volley's misses came from, histograms of luck and grouping (level bars mean fair luck; the luck of a
+  volley that could only miss or hit once is spread evenly over its share, so few expected hits do not pile up in
+  the middle), aim error and quality by range, and where the shells fell inside the ellipse, all volleys stacked.
+- In the view, volleys carry no "salvo" word over the ships: the aim layer draws them. The event list leaves them
+  out unless you tick them; the window lists them.
 
 Shown plainly in the window:
 
-- The spread comes from the ship's stock values. Upgrades and captain skills are not in the replay.
+- The spread is the gun's own, 7 % tighter as with the upgrade most players fit. Upgrades and captain skills are
+  not in the replay, so one ship's spread may differ.
+- The target is the enemy nearest the aim, never the ship that happened to be hit: hits on another ship are counted
+  apart. Picking it by the hits would judge only volleys that hit, and every volley would look lucky.
 - Under 3 km the game spreads shells more than the formula says. Those volleys are flagged.
 - When another enemy was nearly as close to the aim, it is named, with the reason the target was picked.
 - A target that turned or changed speed while the shells flew is flagged.
-- When the replay holds no end of any shell of a volley (far from the recording player), there is no hit count.
+- When the replay holds no end of any shell of a volley (far from the recording player), it missed: hits always
+  reach the replay, misses only near the recording player. The window says so.
+- Luck allows for how roughly a volley's hit chance is known: "bad luck" needs fewer hits than nine in ten volleys
+  with that chance get, as measured over 30 replays.
 
 ## Per game
 

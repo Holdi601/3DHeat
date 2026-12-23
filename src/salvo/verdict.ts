@@ -172,7 +172,8 @@ export function summarise(vs: readonly Volley[], bandKm = 4, grid = 15): Summary
     s.hits += v.hits;
     s.expected += fin(v.hitsExpected) ? v.hitsExpected : 0;
     s.best += fin(v.hitsBest) ? v.hitsBest : 0;
-    if (fin(v.luckP)) s.luck[Math.min(9, Math.floor(v.luckP * 10))]++;
+    const u = luckDraw(v);
+    if (u !== null) s.luck[Math.min(9, Math.floor(u * 10))]++;
     const b = Math.floor(v.distance / 1000 / bandKm);
     if (!fin(b)) continue;
     let e = bands.get(b);
@@ -222,4 +223,37 @@ export function turnedKey(v: Pick<Volley, 'turnDegrees' | 'speedChange'>): 'salv
   const course = Number.isFinite(v.turnDegrees) && v.turnDegrees > 10;
   const sped = Number.isFinite(v.speedChange) && Math.abs(v.speedChange) > 0.15;
   return course && sped ? 'salvo.turnedBoth' : sped ? 'salvo.turnedSpeed' : 'salvo.turnedCourse';
+}
+
+/**
+ * Where a volley's hits sit among the outcomes chance gives, drawn evenly within the outcome's own share:
+ * P(X < hits) + w * P(X = hits), X ~ Binomial(shells, hitsExpected / shells), w fixed per volley. Over many volleys
+ * these are level when the model is right; the mid-p (`luckP`, w = 1/2) piles up in the middle where few hits were
+ * to be expected (a miss of 0.3 expected is 0.37 every time). For the histogram only; null where hits are unknown.
+ */
+export function luckDraw(v: Pick<Volley, 'hits' | 'hitsExpected' | 'shells' | 'time' | 'row'> & Partial<Pick<Volley, 'luckBelow' | 'luckAt'>>): number | null {
+  if (!fin(v.hits) || !fin(v.hitsExpected) || !(v.shells > 0)) return null;
+  const w = evenDraw(v);
+  // The converter's own (a beta-binomial: a volley's hit chance is only roughly known); a binomial for older files.
+  if (fin(v.luckBelow) && fin(v.luckAt)) return Math.min((v.luckBelow as number) + w * (v.luckAt as number), 1);
+  const n = Math.round(v.shells);
+  const k = Math.round(v.hits);
+  const p = Math.min(Math.max(v.hitsExpected / n, 0), 1);
+  let below = 0;
+  let pmf = Math.pow(1 - p, n);
+  for (let i = 0; i < k && i <= n; i++) {
+    below += pmf;
+    pmf = p >= 1 ? (i + 1 === n ? 1 : 0) : (pmf * (n - i) * p) / ((i + 1) * (1 - p));
+  }
+  if (k > n) return 1;
+  return Math.min(below + w * pmf, 1);
+}
+
+/** A fixed draw in [0, 1) per volley: the same picture each time it is drawn. */
+function evenDraw(v: Pick<Volley, 'row' | 'time'>): number {
+  let h = Math.imul((v.row | 0) ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(Math.round(v.time * 1000) | 0, 0xc2b2ae35);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x27d4eb2f);
+  h ^= h >>> 13;
+  return (h >>> 0) / 4294967296;
 }

@@ -250,18 +250,20 @@ export function dropLinesOn(d: Dataset, setting: boolean | null): boolean {
 
 /**
  * Event kinds too frequent to list or mark by default: each shell burst, gun
- * shot and flak puff is a row, thousands a match. Still a chip away.
+ * shot and flak puff is a row, thousands a match; a volley of a warship hundreds (its window lists them). Still a
+ * chip away.
  */
 // An ACMI recording's Removed (every shell, flare and chaff leaving), Unplaced and Debug (Tacview shows those only when asked) too.
-const NOISY_EVENTS = /^(explosions?|flak|gun_?shots?|shots? ?fired|fire_?stop|reload(ed)?|bullet_?rearm|tracer|impact|smoke_?puff|removed|unplaced|debug|reward|after_?hit|unit_?(start|end))$/i;
+const NOISY_EVENTS = /^(explosions?|flak|gun_?shots?|shots? ?fired|fire_?stop|reload(ed)?|bullet_?rearm|tracer|impact|smoke_?puff|removed|unplaced|debug|reward|after_?hit|unit_?(start|end)|salvo)$/i;
 
 /**
  * Kinds left out of the floating labels in the view whatever the list shows:
  * the weapons layer draws shots, launches, hits and blasts as tracers,
  * flashes and fireballs, and a word over each would bury the units. A squadron's or
- * torpedo's `unit_start` / `unit_end` is seen by it appearing and going.
+ * torpedo's `unit_start` / `unit_end` is seen by it appearing and going. A `salvo` (World of Warships, one a volley)
+ * is drawn by the aim layer (render/salvoLines.ts): its aim, ellipse and landings.
  */
-const DRAWN_EVENTS = /^(shots?|gun_?shots?|gun_?fire|explosions?|flak|launch(es)?|hit(_\w+)?|fire_?(start|stop)|reload(ed)?|repair(ed)?|rearm(ed)?|bullet_?rearm|impact|unit_?(start|end))$/i;
+const DRAWN_EVENTS = /^(salvo|shots?|gun_?shots?|gun_?fire|explosions?|flak|launch(es)?|hit(_\w+)?|fire_?(start|stop)|reload(ed)?|repair(ed)?|rearm(ed)?|bullet_?rearm|impact|unit_?(start|end))$/i;
 
 /** Whether an event kind gets a floating label in the view. */
 export function markedInView(kind: string): boolean {

@@ -90,6 +90,11 @@ describe('debrief', () => {
     expect(defaultEventKinds(labels)).toEqual(['death']);
   });
 
+  it('writes no "salvo" over the ships: the aim layer draws each volley (World of Warships)', () => {
+    expect(markedInView('salvo')).toBe(false);
+    expect(defaultEventKinds(['salvo', 'death'])).toEqual(['death']);
+  });
+
   it("names an Arma map's markers by their text, or their type in words", () => {
     expect(markerWords('marker mil_dot #M7')).toBe('dot');
     expect(markerWords('marker hd_objective #M12')).toBe('objective');

@@ -84,6 +84,9 @@ export interface Volley {
   hitsExpected: number;
   hitsBest: number;
   luckP: number;
+  /** Where the hits sit among chance (the converter's beta-binomial): P(fewer), P(as many). NaN in older files. */
+  luckBelow: number;
+  luckAt: number;
   spreadP: number;
   endsSeen: number;
   hitsOther: number;
@@ -145,7 +148,7 @@ export const VOLLEY_COLUMNS: readonly string[] = [
   'volley', 'aimH', 'aimV', 'shells', 'aimDistance', 'dispH', 'dispV', 'sigma', 'fall', 'unitMetres', 'ellipseSide',
   'ellipseAlong', 'aimSideError', 'closeRange', 'targetYaw', 'targetLength', 'aimSide', 'aimRange', 'leadX', 'leadZ',
   'leadSide', 'leadRange', 'turnSide', 'turnRange', 'targetTurned', 'turnDegrees', 'speedChange', 'hits',
-  'hitsExpected', 'hitsBest', 'luckP', 'spreadP', 'endsSeen', 'hitsOther', 'seconds', 'toX', 'toY', 'toZ', 'dirX',
+  'hitsExpected', 'hitsBest', 'luckP', 'luckBelow', 'luckAt', 'spreadP', 'endsSeen', 'hitsOther', 'seconds', 'toX', 'toY', 'toZ', 'dirX',
   'dirZ', 'calibre', 'targetSideSpeed', 'targetHeight', 'targetBeam', 'own', 'salvoHit',
 ];
 
@@ -300,6 +303,8 @@ export function* volleySteps(d: Dataset): SliceJob<VolleyLog> {
         hitsExpected: fin(c.hitsExpected(r)),
         hitsBest: fin(c.hitsBest(r)),
         luckP: fin(c.luckP(r)),
+        luckBelow: fin(c.luckBelow(r)),
+        luckAt: fin(c.luckAt(r)),
         spreadP: fin(c.spreadP(r)),
         endsSeen: fin(c.endsSeen(r), 0),
         hitsOther: fin(c.hitsOther(r), 0),
