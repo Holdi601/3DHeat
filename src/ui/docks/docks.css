@@ -927,6 +927,9 @@
   bottom: auto;
   gap: 2px;
   width: 320px;
+  /* With its settings under the cameras it is taller than a small window has room for over the time bar: it scrolls. */
+  max-height: calc(100vh - 300px);
+  overflow-y: auto;
 }
 
 .follow-pop button {

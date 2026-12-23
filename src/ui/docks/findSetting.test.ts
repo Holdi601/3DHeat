@@ -24,3 +24,13 @@ describe('the abilities arrow\'s four parts', () => {
     for (const p of ['position: fixed;', 'right: auto;', 'bottom: auto;']) expect(rule).toContain(p);
   });
 });
+
+describe('the follow cameras', () => {
+  it('scroll in a small window instead of running under the time bar', () => {
+    const css = read('src/ui/docks/docks.css');
+    const at = css.indexOf('\n.dock-pop.follow-pop {');
+    const rule = css.slice(at, css.indexOf('}', at));
+    expect(rule).toMatch(/max-height: calc\(100vh - \d+px\);/);
+    expect(rule).toContain('overflow-y: auto;');
+  });
+});
