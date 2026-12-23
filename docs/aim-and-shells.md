@@ -76,7 +76,7 @@ What each game's converted recording holds for this window (it appears for every
 | Arma Reforger (own mod) | weapon and look angles, aiming down sights | every round: origin, direction, muzzle speed, id, path | end and damage, linked by projectile | not recorded | aim and hits; spread from the game files |
 | World of Tanks | turret yaw, gun step | shot, tracer (origin, direction, speed), shell id | explosion point; hits on the victim without the id | not in the replay | aim and hits; spread from the game files |
 | DCS (Tacview) | airframe attitude | every shell its own object with its path | inferred hits (within 15 m) | can be measured from the paths | possible |
-| War Thunder | turret, gun and camera; aim point (recording player) | only rounds that hit | part, outcome, shell path for penetrations | not in the replay | hits only: misses are not recorded |
+| War Thunder | every tank player's view (server replays); turret and gun set to each main-gun shot's line; the recording player's aim point and range | every gun shot (`gun_shot`), the shell's speed by its ammunition | hits only, with the projectile's point and direction (`shot`): a miss has no landing point | not in the replay (tank guns barely spread) | **next**: each shot's line against the target, lead and drop, hit or miss |
 | Squad | view yaw and pitch | each projectile's origin and direction | vehicle hits only | could be measured (shot line against view) | aim and shots |
 | Ready or Not | view angles 30 a second | fire calls, raw | raw | — | needs the calls decoded first |
 | Arma 3 (OCAP) | heading only | shots with their end point | hits and kills by shooter | — | partial |
