@@ -5,7 +5,7 @@
  */
 
 import { create } from 'zustand';
-import { CANON } from '../../data/canonical';
+import { CANON, EVENT_COLUMN, eventKindOf } from '../../data/canonical';
 import { wonLostKept } from '../../data/wonLost';
 import { stanceKept } from '../../figures/stanceFilter';
 import { partHitKept } from '../../person/partHitFilter';
@@ -83,8 +83,19 @@ export function offered(d: Dataset): string[] {
     const i = FIRST.findIndex((x) => x.toLowerCase() === name.trim().toLowerCase().replace(/[\s_]/g, '') || x === name);
     return i < 0 ? FIRST.length : i;
   };
-  const all = listed(d.attrs).filter((a) => a.kind === 'number' || (a.categories?.length ?? 0) > 1);
+  const all = listed(d.attrs).filter((a) => (a.kind === 'number' || (a.categories?.length ?? 0) > 1) && !sameAsEventType(d, a.name));
   return [...all].sort((a, b) => rank(a.name) - rank(b.name)).slice(0, OFFERED).map((a) => a.name);
+}
+
+/**
+ * The recording's own event column says nothing "Event type" does not, when each of its words is one of the types:
+ * then only "Event type" is offered. Where it holds more (CS2's plant, which the types call other), both are, the
+ * file's as "Event as recorded".
+ */
+export function sameAsEventType(d: Pick<Dataset, 'attrs'>, name: string): boolean {
+  if (name === CANON.event || !EVENT_COLUMN.test(name.trim()) || !d.attrs.some((a) => a.name === CANON.event)) return false;
+  const a = d.attrs.find((x) => x.name === name);
+  return !!a?.categories?.length && a.categories.every((c) => eventKindOf(c) !== 'other');
 }
 
 /* ----------------------------------------------------------- used before */

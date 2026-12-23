@@ -190,10 +190,10 @@ describe('the chips', () => {
   });
 
   it('say what they are in short words', () => {
-    expect(chipWords(d, weapon)).toBe('weapon: rifle');
-    expect(chipWords(d, speed)).toBe('speed: from 5');
-    expect(chipWords(d, { ...speed, min: 0, max: 20 } as FilterSpec)).toBe('speed: up to 20');
-    expect(chipWords(d, { kind: 'categories', column: 'weapon', allowed: [0, 1, 3] })).toBe('weapon: without knife');
+    expect(chipWords(d, weapon)).toBe('Weapon: rifle');
+    expect(chipWords(d, speed)).toBe('Speed: from 5');
+    expect(chipWords(d, { ...speed, min: 0, max: 20 } as FilterSpec)).toBe('Speed: up to 20');
+    expect(chipWords(d, { kind: 'categories', column: 'weapon', allowed: [0, 1, 3] })).toBe('Weapon: without knife');
     expect(chipWords(d, { kind: 'persons', allowed: [0] })).toBe('Only Ada');
     expect(chipWords(d, { kind: 'persons', allowed: [0, 1, 2] }, { shown: ['a', 'b', 'c'], hidden: ['x', 'y'] })).toBe('2 hidden');
     expect(chipWords(d, { kind: 'categories', column: CANON.event, allowed: [at('kill')] })).toMatch(/^Kind: /);

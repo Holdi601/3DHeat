@@ -509,8 +509,25 @@ export function columnLabel(name: string): string {
   if (o === 'match') return t('heat.filterPanel.col.matchWon');
   if (o === 'reason') return t('heat.filterPanel.col.endReason');
   if (ROUND_NUMBER.test(name.trim())) return t('heat.filterPanel.col.round');
-  return name;
+  const known = KNOWN_COLUMNS[name.trim().toLowerCase().replace(/[\s_-]/g, '')];
+  return known ? t(`heat.filterPanel.col.${known}`) : name;
 }
+
+/**
+ * Columns many games' recordings share, by their name without spaces, `_` or `-`: said in the viewer's language. A
+ * game's own column keeps its name as the file has it.
+ */
+export const KNOWN_COLUMNS: Readonly<Record<string, string>> = {
+  weapon: 'weapon', weaponname: 'weapon', weapontype: 'weaponType', weaponclass: 'weaponType',
+  side: 'side', team: 'team', teamname: 'team',
+  other: 'other', othername: 'other', victim: 'other', victimname: 'other', targetname: 'other',
+  player: 'player', playername: 'player',
+  speed: 'speed', distance: 'distance', range: 'distance', health: 'health', hp: 'health', armor: 'armour', armour: 'armour',
+  helmet: 'helmet', inventory: 'inventory', map: 'map', mapname: 'map', vehicle: 'vehicle', vehiclename: 'vehicle',
+  hero: 'hero', agent: 'hero', altitude: 'altitude', alt: 'altitude', money: 'money', cash: 'money', balance: 'money',
+  earncredits: 'earned', costspentcredits: 'spent', duckamount: 'crouch',
+  event: 'eventRaw', events: 'eventRaw', eventname: 'eventRaw',
+};
 
 /** A value as the panel says it: an added column's or an end reason in the viewer's language, else as the data has it. */
 export function valueLabel(column: string, value: string): string {

@@ -226,6 +226,17 @@
   color: var(--text-dim);
 }
 
+/* The file's own name under a column's word (Filters.tsx, ColumnName). */
+.filter-pop .col-name {
+  display: flex;
+  flex-direction: column;
+}
+
+.filter-pop .col-name .raw {
+  font-size: 10.5px;
+  font-family: var(--mono, monospace);
+}
+
 .filter-pop .other {
   color: var(--text-dim);
 }

@@ -164,7 +164,7 @@ export function vehicleClassOf(names: string[], types: string[]): VehicleClass {
 
 const NAME_COLUMN = /^(name|hero|vehicle|vehicle.?name|unit|unit.?name|unit.?type|model|aircraft|plane|tank|ship|craft|loadout|kit|figure)$/i;
 const TYPE_COLUMN = /^(type|class|kind|category|icon|role|domain|vehicle.?type|vehicle.?class)$/i;
-const EVENT_COLUMN = /^(events?|event.?type|event.?name)$/i;
+export const EVENT_COLUMN = /^(events?|event.?type|event.?name)$/i;
 
 /** Whether the columns this module adds are worked out from this one (a name, a type or an event column). */
 export function feedsCanonical(name: string): boolean {

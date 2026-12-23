@@ -400,7 +400,7 @@ function Menu({ d, game, column, filters, onColumn, onClose }: { d: Dataset; gam
         )}
         {columns.map((name, i) => (
           <button key={name} ref={i || used.length ? undefined : first} type="button" role="menuitem" data-usage="filter:column" onClick={() => onColumn(name)}>
-            <span>{columnLabel(name)}</span>
+            <ColumnName name={name} />
             <small>{t(d.attrs.find((a) => a.name === name)?.kind === 'number' ? 'docks.filter.range' : 'docks.filter.several')}</small>
             <Icon name="right" size={11} />
           </button>
@@ -419,5 +419,16 @@ function Menu({ d, game, column, filters, onColumn, onClose }: { d: Dataset; gam
         {t('docks.filter.other')}
       </button>
     </div>
+  );
+}
+
+/** A column in the viewer's words; where those are not the file's, the file's name small under them, as the Filter page lists it. */
+export function ColumnName({ name }: { name: string }) {
+  const label = columnLabel(name);
+  return (
+    <span className="col-name" title={name}>
+      {label}
+      {label !== name && <small className="raw">{name}</small>}
+    </span>
   );
 }
