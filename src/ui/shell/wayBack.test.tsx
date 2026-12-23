@@ -28,6 +28,7 @@ const WINDOWS: Record<string, string> = {
   'ui/breakdown/BreakdownPanel.tsx': 'breakdown',
   'ui/compare/ComparePanel.tsx': 'compare',
   'ui/damage/DamagePanel.tsx': 'damage',
+  'ui/salvo/SalvoPanel.tsx': 'salvo',
   'ui/dashboards/DashboardWindow.tsx': 'dashboards',
   'ui/docks/RaceTransport.tsx': 'race-more',
   'ui/docks/TimeParts.tsx': 'jump',

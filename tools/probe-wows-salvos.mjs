@@ -1,0 +1,196 @@
+/**
+ * Aim and shells of a World of Warships replay in a real browser: loads a converted replay (heat3d-wows with `salvo`
+ * rows), picks the recording player's ship, goes to one of its volleys and checks
+ *  - the volleys are read (`salvo/volleys.ts`) with their shells and ends;
+ *  - the view draws the volley (aim cross, ellipse, target, shells: lines on the trail buffer) for the selected ship;
+ *  - the card's "Aim & shells" button opens the panel with a verdict and the picture from the guns;
+ *  - building the lines for every ship at a busy moment costs under 1 ms (median of 200 builds), and playing with
+ *    every ship's volleys shown keeps frames smooth (p99 frame time reported, under 50 ms on the software adapter).
+ * Exit code 1 on a failed check. Pictures (they show the replay: keep them local) in SHOTS or H:/temp/aim-shells/shots.
+ *
+ *   node tools/probe-wows-salvos.mjs <replay.parquet> [port=5397] [backend=webgl2]
+ */
+import { chromium } from 'playwright';
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+const file = process.argv[2];
+const PORT = Number(process.argv[3] ?? 5397);
+const BACKEND = process.argv[4] ?? 'webgl2';
+if (!file) throw new Error('a converted replay (.parquet) is needed');
+const OUT = process.env.SHOTS ?? 'H:/temp/aim-shells/shots';
+mkdirSync(OUT, { recursive: true });
+
+const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], { stdio: ['ignore', 'pipe', 'pipe'] });
+await new Promise((res, rej) => {
+  const t = setTimeout(() => rej(new Error('dev server did not start')), 120_000);
+  server.stdout.on('data', (b) => {
+    if (/Local/.test(String(b).replace(/\x1b\[[0-9;]*m/g, ''))) {
+      clearTimeout(t);
+      res();
+    }
+  });
+  server.on('exit', (c) => rej(new Error(`dev server exited ${c}`)));
+});
+
+const failures = [];
+const check = (ok, what) => {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
+  if (!ok) failures.push(what);
+};
+
+const gpuArgs = BACKEND === 'webgpu' ? ['--enable-unsafe-webgpu', '--enable-features=Vulkan'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+const browser = await chromium.launch({ args: [...gpuArgs, '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND'] });
+try {
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(`http://127.0.0.1:${PORT}/?backend=${BACKEND}`);
+  await page.waitForFunction(() => Boolean(globalThis.__3dheat_engine?.live?.backend && globalThis.__3dheat_engine.live.backend !== 'none'), null, { timeout: 180_000 });
+  await page.evaluate(() => {
+    const i = document.createElement('input');
+    i.type = 'file';
+    i.id = 'probe-files';
+    i.style.display = 'none';
+    document.body.appendChild(i);
+  });
+  await page.setInputFiles('#probe-files', [file]);
+  const picked = await page.evaluate(async () => {
+    const { loader } = await import('/src/data/loader.ts');
+    const { autoMap } = await import('/src/data/automap.ts');
+    const H = globalThis.__3dheat;
+    const files = [...document.getElementById('probe-files').files];
+    const preview = await loader.preview(files[0]);
+    const mapping = autoMap({ columns: preview.columns, rows: preview.rows, numeric: preview.numeric, logicalTypes: preview.logicalTypes, hints: preview.hints, constant: preview.constant, fileCount: 1 });
+    const size = await loader.measure(files);
+    const ds = await loader.ingest(files, mapping, preview.columns, 'probe', 1, size.rows, () => {}, { threads: 2, ram: H.useStore.getState().budgets.ram });
+    const { prepareUnits, unitsOf } = await import('/src/ui/replay/units.ts');
+    await prepareUnits(ds);
+    H.useStore.getState().setDataset(ds);
+    const st = H.useStore.getState();
+    st.setMode('team');
+    st.patchTeam({ figures: true });
+    const { volleysOf } = await import('/src/salvo/volleys.ts');
+    const log = volleysOf(ds);
+    // The recording player's volley with the most shells that has a target and a known result.
+    const own = log.volleys.filter((v) => v.own && v.target && Number.isFinite(v.hits));
+    const v = own.sort((a, b) => b.shells - a.shells)[0] ?? log.volleys.find((x) => x.target);
+    const index = unitsOf(ds);
+    const unit = index.units[index.personUnit[v.person]];
+    const rs = (await H.modules['state/replayStore']()).useReplayStore;
+    rs.getState().setAids({ salvos: 'selected' });
+    rs.setState({ selected: unit.key });
+    const land = v.time + (Number.isFinite(v.seconds) ? v.seconds : 8);
+    st.seek(land + 1.5);
+    st.patchTimeline({ mode: 'play', window: 'cumulative', playing: false });
+    const e = globalThis.__3dheat_engine;
+    const span = Math.max(v.ellipseAlong, v.ellipseSide) * 2.5;
+    e.frameAround(v.aim[0], v.aim[1], v.aim[2], span);
+    return {
+      volleys: log.volleys.length,
+      withShells: log.volleys.filter((x) => x.shellH.length === x.shells).length,
+      withEnds: log.volleys.filter((x) => x.ends.length).length,
+      unit: unit.key,
+      shells: v.shells,
+      time: v.time,
+      land,
+      aim: v.aim,
+      span,
+    };
+  });
+  console.log(JSON.stringify({ ...picked, unit: undefined }));
+  check(picked.volleys > 0, `volleys read: ${picked.volleys}`);
+  check(picked.withShells / picked.volleys > 0.95, `each volley's shells found (${picked.withShells} of ${picked.volleys})`);
+  check(picked.withEnds > 0, `volleys with ends: ${picked.withEnds}`);
+  await page.waitForTimeout(3000);
+  const drawn = await page.evaluate(async () => {
+    const e = globalThis.__3dheat_engine;
+    const H = globalThis.__3dheat;
+    const d = H.useStore.getState().dataset;
+    const t = H.useStore.getState().timeline.playhead;
+    const before = e.salvos.build(d, t, 'off', null, 0);
+    const sel = e.salvos.build(d, t, 'selected', null, 0);
+    return { off: before ? before.count : 0, selected: sel ? sel.count : 0 };
+  });
+  check(drawn.off === 0, 'nothing drawn with the aid off');
+  check(drawn.selected >= 2 * (48 * 2 + 2), `the volley drawn for the selected ship: ${drawn.selected / 2} lines`);
+  await page.screenshot({ path: join(OUT, `salvo-view-${BACKEND}.png`) });
+
+  // The card's button opens the panel.
+  const button = page.getByRole('button', { name: /Aim & shells/ }).first();
+  const hasButton = (await button.count()) > 0;
+  check(hasButton, 'the unit card has an "Aim & shells" button');
+  if (hasButton) await button.click();
+  else await page.evaluate(async (k) => (await import('/src/ui/salvo/SalvoPanel.tsx')).useSalvoUi.getState().open(k), picked.unit);
+  await page.waitForTimeout(1500);
+  const panel = await page.evaluate(() => {
+    const w = document.querySelector('.salvo-window');
+    return w ? { say: w.querySelector('.salvo-say')?.textContent ?? '', board: !!w.querySelector('.salvo-board ellipse'), shells: w.querySelectorAll('.salvo-board .shell').length, rows: w.querySelectorAll('.salvo-row').length } : null;
+  });
+  check(!!panel && panel.say.length > 10, `the panel says a verdict: "${panel?.say ?? ''}"`);
+  check(!!panel && panel.board && panel.shells > 0, `the picture from the guns: ellipse and ${panel?.shells ?? 0} shells`);
+  await page.screenshot({ path: join(OUT, `salvo-panel-${BACKEND}.png`) });
+  await page.getByRole('button', { name: 'Summary' }).first().click().catch(() => {});
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: join(OUT, `salvo-summary-${BACKEND}.png`) });
+
+  // Cost: every ship's volleys at the busiest moment, and frames while playing with all shown.
+  const cost = await page.evaluate(async () => {
+    const e = globalThis.__3dheat_engine;
+    const H = globalThis.__3dheat;
+    const d = H.useStore.getState().dataset;
+    const { volleysOf } = await import('/src/salvo/volleys.ts');
+    const { volleysAt } = await import('/src/render/salvoLines.ts');
+    const vs = volleysOf(d).volleys;
+    let best = vs[0].time;
+    let most = 0;
+    for (let i = 0; i < vs.length; i += 5) {
+      const n = volleysAt(vs, vs[i].time + 5).length;
+      if (n > most) [most, best] = [n, vs[i].time + 5];
+    }
+    const times = [];
+    let lines = 0;
+    for (let i = 0; i < 200; i++) {
+      const a = performance.now();
+      const r = e.salvos.build(d, best, 'all', null, 0);
+      times.push(performance.now() - a);
+      lines = r ? r.count / 2 : 0;
+    }
+    times.sort((a, b) => a - b);
+    return { most, lines, median: times[100], p99: times[197], at: best };
+  });
+  console.log(JSON.stringify(cost));
+  check(cost.median < 1, `build for every ship (${cost.most} volleys, ${cost.lines} lines): ${cost.median.toFixed(3)} ms median, ${cost.p99.toFixed(3)} ms p99`);
+  const frames = await page.evaluate(async (at) => {
+    const H = globalThis.__3dheat;
+    const rs = (await H.modules['state/replayStore']()).useReplayStore;
+    rs.getState().setAids({ salvos: 'all' });
+    const st = H.useStore.getState();
+    st.seek(at - 10);
+    st.patchTimeline({ playing: true, speed: 4 });
+    const gaps = [];
+    let last = performance.now();
+    await new Promise((res) => {
+      const end = last + 6000;
+      const tick = (now) => {
+        gaps.push(now - last);
+        last = now;
+        if (now < end) requestAnimationFrame(tick);
+        else res();
+      };
+      requestAnimationFrame(tick);
+    });
+    st.patchTimeline({ playing: false });
+    gaps.sort((a, b) => a - b);
+    return { n: gaps.length, p50: gaps[gaps.length >> 1], p99: gaps[Math.floor(gaps.length * 0.99)], max: gaps[gaps.length - 1] };
+  }, cost.at);
+  console.log(JSON.stringify(frames));
+  check(frames.p99 < 50, `frames while playing with every ship's volleys: p50 ${frames.p50.toFixed(1)} ms, p99 ${frames.p99.toFixed(1)} ms, max ${frames.max.toFixed(1)} ms`);
+  await page.screenshot({ path: join(OUT, `salvo-all-${BACKEND}.png`) });
+  check(!errors.length, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
+} finally {
+  await browser.close();
+  server.kill();
+}
+process.exit(failures.length ? 1 : 0);

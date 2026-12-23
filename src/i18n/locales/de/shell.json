@@ -360,5 +360,6 @@
   "shell.key.rowTrails": "Spuren: kurz, lang, aus",
   "shell.key.rowShots": "Schüsse ein und aus",
   "shell.key.rowSight": "Sichtlinien oder Reichweiten ein und aus",
-  "shell.key.rowObjectives": "Ziele ein und aus"
+  "shell.key.rowObjectives": "Ziele ein und aus",
+  "shell.key.aimShells": "Zielen und Granaten ein und aus"
 }

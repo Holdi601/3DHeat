@@ -13,6 +13,7 @@ import { num, t } from '../../i18n';
 import { useUnits } from '../../state/unitsStore';
 import { formatLong } from '../../units/format';
 import { hasAimColumns } from '../../figures/aim';
+import { hasVolleys } from '../../salvo/volleys';
 import { cameraTracks } from '../../render/lookAids';
 import { unitsOf } from './units';
 import { selectAndFollow } from './ReplayOverlay';
@@ -71,6 +72,7 @@ export function DisplayPanel() {
   const lookOn = useStore((s) => s.team.showLookDirection);
   // The columns, not the aim itself: worked out here, the aim held the page for most of a second on opening a battle.
   const hasAim = useMemo(() => (dataset ? hasAimColumns(dataset) : false), [dataset]);
+  const hasSalvos = useMemo(() => hasVolleys(dataset), [dataset]);
   // The recorded cameras, each by its unit and its first track.
   const cameras = useMemo(() => {
     if (!dataset) return [];
@@ -215,6 +217,13 @@ export function DisplayPanel() {
         value={aids.aim}
         onChange={(v) => set({ aim: v })}
         missing={!hasAim}
+      />
+      <ScopeSelect
+        label={t('salvo.aid')}
+        title={t('salvo.aidTitle')}
+        value={aids.salvos}
+        onChange={(v) => set({ salvos: v })}
+        missing={!hasSalvos}
       />
       {cameras.length > 0 && (
         <>

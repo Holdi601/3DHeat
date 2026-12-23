@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
 import { useSettled } from '../../state/settle';
-import { FOLLOW_MODES, useReplayStore } from '../../state/replayStore';
+import { FOLLOW_MODES, useReplayStore, type Scope } from '../../state/replayStore';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { t } from '../../i18n';
 import { TacticalMap } from './TacticalMap';
@@ -28,7 +28,7 @@ import { readPlayhead, replayRound, stepPlayedRound } from '../../match/roundPla
  * The replay's things over the view besides the labels: the 2D map, the
  * chart window, the cockpit's head-up display and the statistics table; and
  * its keys - Shift+M a bookmark, M the map, V the next view (Shift: back), H the
- * head-up display, 9 / 0 (or Shift+Page Up / Page Down) the previous and next
+ * head-up display, Shift+H aim and shells, 9 / 0 (or Shift+Page Up / Page Down) the previous and next
  * round, Shift+Home this round once more.
  */
 export function ReplayExtras() {
@@ -38,6 +38,7 @@ export function ReplayExtras() {
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef(0);
   const lastHead = useRef<number | null>(null);
+  const lastAim = useRef<Scope>('selected');
   const eventTimes = useRef<{
     d: unknown;
     kinds: unknown;
@@ -86,6 +87,15 @@ export function ReplayExtras() {
       hud: () => {
         const r = useReplayStore.getState();
         r.patchSaved({ hud: !r.hud });
+      },
+      aimShells: () => {
+        const r = useReplayStore.getState();
+        const was = r.aids.salvos;
+        // Back to what it showed before it went off; the selected unit the first time.
+        const next = was === 'off' ? lastAim.current : 'off';
+        if (was !== 'off') lastAim.current = was;
+        r.setAids({ salvos: next });
+        say(t(next === 'off' ? 'salvo.keyOff' : 'salvo.keyOn'));
       },
       nextRound: () => {
         if (!stepPlayedRound(1)) say(t('match.rounds.noMore'));

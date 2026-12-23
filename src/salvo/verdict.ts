@@ -1,0 +1,217 @@
+/**
+ * A volley's verdict in plain words: was the aim off, was it the target turning, or was the spread bad luck?
+ * And the same over many volleys. Pure: numbers in (`volleys.ts`), a verdict out; the panel words it.
+ *
+ * - Aim quality: the hits a volley would get on average with its aim, against those with a perfect aim (the
+ *   target's middle on the water) and the same spread (`hitsExpected / hitsBest`). Good from `GOOD_AIM` on.
+ * - Lead against manoeuvre: the aim against where the target's course and speed at the shot would have taken it
+ *   (what the shooter could know), and the target's own change of course against that. An aim right for the
+ *   course of a target that turned or changed speed is the target's doing, not the aim's.
+ * - Luck: where the hits sit among the outcomes the spread gives with that aim (`luckP`, a mid-p percentile):
+ *   under `UNLUCKY` unlucky, over `LUCKY` lucky. Grouping: how tight the shells lay against chance (`spreadP`).
+ */
+
+import type { Volley } from './volleys';
+
+export const GOOD_AIM = 0.7;
+export const FAIR_AIM = 0.4;
+export const UNLUCKY = 0.15;
+export const LUCKY = 0.85;
+/** An aim within this share of the target's length of where its course led is right for the course. */
+export const LEAD_RIGHT = 0.5;
+
+export type AimGrade = 'good' | 'fair' | 'off' | 'unknown';
+export type Cause = 'none' | 'aim' | 'turn' | 'luck' | 'unknown';
+export type Luck = 'unlucky' | 'normal' | 'lucky' | null;
+export type Grouping = 'tight' | 'normal' | 'wide' | null;
+
+export interface Verdict {
+  grade: AimGrade;
+  /** Hits with this aim against a perfect aim, 0..1; NaN unknown. */
+  quality: number;
+  /** The biggest part of the aim's error, for words: short, long, left, right; null where it was on. */
+  range: 'short' | 'long' | null;
+  side: 'left' | 'right' | null;
+  /** The aim's error, game metres and target lengths. */
+  offMetres: number;
+  offLengths: number;
+  /** Led too little / too much where the error was across a crossing target; null otherwise. */
+  lead: 'little' | 'much' | null;
+  /** The target turned or changed speed while the shells flew, and the aim was right for its course. */
+  turned: boolean;
+  cause: Cause;
+  luck: Luck;
+  grouping: Grouping;
+  /** The words' key (`salvo.say.<key>`) for the one-line verdict. */
+  say: string;
+}
+
+const fin = Number.isFinite;
+
+/** A share of a ship's length that counts as on target, for the words "short" or "left". */
+const ON = 0.25;
+
+export function verdictOf(v: Volley): Verdict {
+  const L = v.targetLength > 0 ? v.targetLength : NaN;
+  const quality = fin(v.hitsExpected) && v.hitsBest > 0 ? Math.min(1, v.hitsExpected / v.hitsBest) : NaN;
+  const grade: AimGrade = !v.target || !fin(quality) ? 'unknown' : quality >= GOOD_AIM ? 'good' : quality >= FAIR_AIM ? 'fair' : 'off';
+  const off = fin(v.aimSide) && fin(v.aimRange) ? Math.hypot(v.aimSide, v.aimRange) : NaN;
+  const offLengths = fin(off) && fin(L) ? off / L : NaN;
+  const range = fin(v.aimRange) && fin(L) && Math.abs(v.aimRange) > ON * L ? (v.aimRange < 0 ? 'short' : 'long') : null;
+  const side = fin(v.aimSide) && fin(L) && Math.abs(v.aimSide) > ON * L ? (v.aimSide < 0 ? 'left' : 'right') : null;
+  const leadOff = fin(v.leadSide) && fin(v.leadRange) && fin(L) ? Math.hypot(v.leadSide, v.leadRange) / L : NaN;
+  const turned = grade !== 'good' && grade !== 'unknown' && v.turned && fin(leadOff) && leadOff <= LEAD_RIGHT;
+  // Across a crossing target: an error the same way it moved is too much lead, the other way too little.
+  let lead: Verdict['lead'] = null;
+  if (!turned && grade !== 'good' && fin(v.targetSideSpeed) && fin(v.leadSide) && fin(L) && Math.abs(v.leadSide) > ON * L) {
+    const crossing = Math.abs(v.targetSideSpeed) * (fin(v.seconds) ? v.seconds : 0) > ON * L;
+    if (crossing) lead = Math.sign(v.leadSide) === Math.sign(v.targetSideSpeed) ? 'much' : 'little';
+  }
+  const luck: Luck = fin(v.luckP) ? (v.luckP < UNLUCKY ? 'unlucky' : v.luckP > LUCKY ? 'lucky' : 'normal') : null;
+  const grouping: Grouping = fin(v.spreadP) ? (v.spreadP < UNLUCKY ? 'tight' : v.spreadP > LUCKY ? 'wide' : 'normal') : null;
+  let cause: Cause = 'unknown';
+  let say: string;
+  if (!v.target) {
+    cause = 'unknown';
+    say = 'noTarget';
+  } else if (grade === 'unknown') {
+    say = 'unknown';
+  } else if (turned) {
+    cause = 'turn';
+    say = v.speedChange > 0.15 && v.turnDegrees <= 10 ? 'speedChanged' : 'turned';
+  } else if (grade === 'off' || grade === 'fair') {
+    cause = 'aim';
+    say = lead ? (lead === 'little' ? 'ledLittle' : 'ledMuch') : range && side ? 'offBoth' : range ? 'offRange' : side ? 'offSide' : 'offNear';
+  } else if (luck === 'unlucky') {
+    cause = 'luck';
+    say = 'goodUnlucky';
+  } else if (luck === 'lucky') {
+    cause = 'none';
+    say = 'goodLucky';
+  } else if (luck === 'normal') {
+    cause = 'none';
+    say = 'goodNormal';
+  } else {
+    cause = 'none';
+    say = 'goodNoOutcome';
+  }
+  return {
+    grade,
+    quality,
+    range,
+    side,
+    offMetres: fin(off) ? off * v.unitMetres : NaN,
+    offLengths,
+    lead,
+    turned,
+    cause,
+    luck,
+    grouping,
+    say,
+  };
+}
+
+export interface Summary {
+  volleys: number;
+  /** Volleys with a target and an outcome known. */
+  judged: number;
+  shells: number;
+  hits: number;
+  expected: number;
+  best: number;
+  /** Aim grade counts over volleys with a target. */
+  grades: Record<AimGrade, number>;
+  causes: Record<Cause, number>;
+  /** Luck percentiles in ten bins (0-0.1, ..). */
+  luck: number[];
+  grouping: number[];
+  /** By range band (km from `bandKm`): volleys, median aim error (m), median quality, hits, expected. */
+  bands: { from: number; to: number; volleys: number; offMetres: number; quality: number; hits: number; expected: number }[];
+  /** Shell offsets in the ellipse, a `grid` x `grid` count over -1..1 (across, up). */
+  heat: number[];
+  grid: number;
+}
+
+const median = (a: number[]): number => {
+  if (!a.length) return NaN;
+  const s = [...a].sort((x, y) => x - y);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+export function summarise(vs: readonly Volley[], bandKm = 4, grid = 15): Summary {
+  const s: Summary = {
+    volleys: vs.length,
+    judged: 0,
+    shells: 0,
+    hits: 0,
+    expected: 0,
+    best: 0,
+    grades: { good: 0, fair: 0, off: 0, unknown: 0 },
+    causes: { none: 0, aim: 0, turn: 0, luck: 0, unknown: 0 },
+    luck: new Array(10).fill(0),
+    grouping: new Array(10).fill(0),
+    bands: [],
+    heat: new Array(grid * grid).fill(0),
+    grid,
+  };
+  const bands = new Map<number, { off: number[]; q: number[]; hits: number; expected: number; n: number }>();
+  for (const v of vs) {
+    const w = verdictOf(v);
+    s.shells += v.shells;
+    s.grades[w.grade]++;
+    s.causes[w.cause]++;
+    for (let i = 0; i < v.shellH.length; i++) {
+      const gx = Math.floor(((v.shellH[i] + 1) / 2) * grid);
+      const gy = Math.floor(((v.shellV[i] + 1) / 2) * grid);
+      if (gx >= 0 && gx < grid && gy >= 0 && gy < grid) s.heat[gy * grid + gx]++;
+    }
+    if (fin(v.spreadP)) s.grouping[Math.min(9, Math.floor(v.spreadP * 10))]++;
+    if (!v.target || !fin(v.hits)) continue;
+    s.judged++;
+    s.hits += v.hits;
+    s.expected += fin(v.hitsExpected) ? v.hitsExpected : 0;
+    s.best += fin(v.hitsBest) ? v.hitsBest : 0;
+    if (fin(v.luckP)) s.luck[Math.min(9, Math.floor(v.luckP * 10))]++;
+    const b = Math.floor(v.distance / 1000 / bandKm);
+    if (!fin(b)) continue;
+    let e = bands.get(b);
+    if (!e) bands.set(b, (e = { off: [], q: [], hits: 0, expected: 0, n: 0 }));
+    e.n++;
+    if (fin(w.offMetres)) e.off.push(w.offMetres);
+    if (fin(w.quality)) e.q.push(w.quality);
+    e.hits += v.hits;
+    e.expected += fin(v.hitsExpected) ? v.hitsExpected : 0;
+  }
+  s.bands = [...bands.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([b, e]) => ({ from: b * bandKm, to: (b + 1) * bandKm, volleys: e.n, offMetres: median(e.off), quality: median(e.q), hits: e.hits, expected: e.expected }));
+  return s;
+}
+
+/**
+ * The radius (in ellipse units) within which a share `q` of shells land, for the game's spread: distance a
+ * half-normal of sigma `1/sigmaCount` cut at the edge. For the rings drawn in the ellipse.
+ */
+export function ringRadius(sigmaCount: number, q: number): number {
+  const s = 1 / Math.max(sigmaCount, 0.1);
+  const cdf = (r: number) => erf(r / (s * Math.SQRT2));
+  const top = cdf(1);
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 40; i++) {
+    const m = (lo + hi) / 2;
+    if (cdf(m) / top < q) lo = m;
+    else hi = m;
+  }
+  return (lo + hi) / 2;
+}
+
+/** Abramowitz-Stegun 7.1.26: error function, |error| < 1.5e-7. */
+export function erf(x: number): number {
+  const sgn = x < 0 ? -1 : 1;
+  const a = Math.abs(x);
+  const t = 1 / (1 + 0.3275911 * a);
+  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-a * a);
+  return sgn * y;
+}

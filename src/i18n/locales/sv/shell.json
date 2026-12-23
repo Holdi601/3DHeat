@@ -360,5 +360,6 @@
   "shell.key.rowTrails": "Trails: short, long, off",
   "shell.key.rowShots": "Shots on and off",
   "shell.key.rowSight": "Sight lines or ranges on and off",
-  "shell.key.rowObjectives": "Objectives on and off"
+  "shell.key.rowObjectives": "Objectives on and off",
+  "shell.key.aimShells": "Aim and shells on and off"
 }

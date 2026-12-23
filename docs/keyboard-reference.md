@@ -196,6 +196,7 @@ In the Figure overlay mode, which the Match tab uses ([Match replay](match-repla
 | `M` | 2D map: corner, whole view, off |
 | `V` / `Shift+V` | Next / previous camera view of the followed unit |
 | `H` | Head-up display in the cockpit and padlock views |
+| `Shift+H` | [Aim and shells](aim-and-shells.md) in the view on and off |
 | `Page Down` / `Page Up` | Next / previous event of the kinds the event list shows |
 | `0` / `9`, or `Shift+Page Down` / `Shift+Page Up` | Next / previous round of a match with rounds ([Rounds](match-replay.md#rounds)) |
 | `Shift+Home` | Play this round once more from its start |

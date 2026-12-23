@@ -1,0 +1,405 @@
+import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { create } from 'zustand';
+import { useStore } from '../../state/store';
+import { useReplayStore } from '../../state/replayStore';
+import { num, t, useLang } from '../../i18n';
+import { useSoon } from '../useSoon';
+import { usePlayhead } from '../replay/hooks';
+import { unitsSteps, type Unit } from '../replay/units';
+import { rowsOf } from '../../state/lineage';
+import { useUnits } from '../../state/unitsStore';
+import { formatDistance } from '../../units/format';
+import { CloseX } from '../shell/wayBack';
+import { useDamageUi } from '../damage/DamagePanel';
+import { hasVolleys, volleyLogSteps, type Volley, type VolleyLog } from '../../salvo/volleys';
+import { ringRadius, summarise, verdictOf, type Summary, type Verdict } from '../../salvo/verdict';
+import './salvo.css';
+
+/**
+ * Aim and shells of a unit picked in Match replay: each volley it fired, where it aimed, how the shells spread and
+ * whether a miss was the aim, the target turning or the spread, in a sentence a first-time player understands;
+ * a picture of the volley as seen from the guns; and the same summed over the match, the recording player's
+ * matches, or everyone. Numbers for experts fold out. What the recording cannot know is said plainly.
+ */
+
+type Scope = 'unit' | 'own' | 'all';
+
+interface SalvoUi {
+  unit: string | null;
+  tab: 'volleys' | 'summary';
+  scope: Scope;
+  /** The volley picked (its row); null: the newest fired by the playhead. */
+  picked: number | null;
+  open: (unit: string) => void;
+  close: () => void;
+  set: (p: Partial<Pick<SalvoUi, 'tab' | 'scope' | 'picked'>>) => void;
+}
+
+export const useSalvoUi = create<SalvoUi>((set) => ({
+  unit: null,
+  tab: 'volleys',
+  scope: 'unit',
+  picked: null,
+  open: (unit) => {
+    useDamageUi.getState().close();
+    set((s) => ({ unit: s.unit === unit ? null : unit, picked: null }));
+  },
+  close: () => set({ unit: null, picked: null }),
+  set: (p) => set(p),
+}));
+
+/** The volley log of the dataset on show, worked out between frames; undefined until then (or without volleys). */
+export function useVolleyLog(): VolleyLog | undefined {
+  const dataset = useStore((s) => s.dataset);
+  const has = useMemo(() => hasVolleys(dataset), [dataset]);
+  return useSoon(volleyLogSteps, has && dataset ? rowsOf(dataset) : null);
+}
+
+/** How many volleys a unit fired, for the card's button (null while read or none). */
+export function volleyCountOf(log: VolleyLog | undefined, unit: Unit | null): number | null {
+  if (!log || !unit) return null;
+  let n = 0;
+  for (const p of unit.persons) n += log.byPerson.get(p)?.length ?? 0;
+  return n;
+}
+
+export function SalvoWindow() {
+  const unitKey = useSalvoUi((s) => s.unit);
+  const mode = useStore((s) => s.mode);
+  const [stage, setStage] = useState<Element | null>(null);
+  useEffect(() => setStage(document.querySelector('.stage')), [unitKey]);
+  if (!unitKey || mode !== 'team' || !stage) return null;
+  return createPortal(<SalvoBody unitKey={unitKey} />, stage);
+}
+
+const clock = (s: number) => {
+  const m = Math.floor(Math.max(0, s) / 60);
+  const sec = Math.floor(Math.max(0, s) % 60);
+  return `${m}:${String(sec).padStart(2, '0')}`;
+};
+const pct = (x: number) => (Number.isFinite(x) ? `${Math.round(x * 100)} %` : '—');
+const one = (x: number) => (Number.isFinite(x) ? num(x, 1) : '—');
+
+function SalvoBody({ unitKey }: { unitKey: string }) {
+  useLang();
+  const dataset = useStore((s) => s.dataset);
+  const ui = useSalvoUi();
+  const index = useSoon(unitsSteps, dataset ? rowsOf(dataset) : null) ?? null;
+  const log = useVolleyLog();
+  const unit = index?.byKey.get(unitKey) ?? null;
+  const now = usePlayhead(250);
+  const mine = useMemo(() => {
+    if (!log || !unit) return [];
+    const out: Volley[] = [];
+    for (const p of unit.persons) out.push(...(log.byPerson.get(p) ?? []));
+    return out.sort((a, b) => a.time - b.time);
+  }, [log, unit]);
+  if (!dataset || !unit) return null;
+  const seek = (time: number) => useStore.getState().seek(time);
+  const aidsOff = useReplayStore.getState().aids.salvos === 'off';
+  return (
+    <div className="salvo-window" role="dialog" aria-label={t('salvo.title')}>
+      <div className="salvo-head">
+        <b>{t('salvo.title')}</b>
+        <span className="salvo-unit">{unit.name}</span>
+        <CloseX way="salvo" beside title={t('salvo.close')} onClose={ui.close} />
+      </div>
+      <div className="salvo-tools">
+        <div className="seg">
+          <button className={ui.tab === 'volleys' ? 'on' : ''} onClick={() => ui.set({ tab: 'volleys' })} title={t('salvo.tab.volleysTitle')}>
+            {t('salvo.tab.volleys')}
+          </button>
+          <button className={ui.tab === 'summary' ? 'on' : ''} onClick={() => ui.set({ tab: 'summary' })} title={t('salvo.tab.summaryTitle')}>
+            {t('salvo.tab.summary')}
+          </button>
+        </div>
+        {aidsOff && (
+          <button className="small" onClick={() => useReplayStore.getState().setAids({ salvos: 'selected' })} title={t('salvo.showInViewTitle')}>
+            {t('salvo.showInView')}
+          </button>
+        )}
+      </div>
+      <div className="salvo-note">{t('salvo.stockNote')}</div>
+      {!log ? (
+        <div className="salvo-empty">{t('salvo.loading')}</div>
+      ) : ui.tab === 'volleys' ? (
+        <VolleysView volleys={mine} now={now} seek={seek} />
+      ) : (
+        <SummaryView log={log} mine={mine} />
+      )}
+    </div>
+  );
+}
+
+function VolleysView({ volleys, now, seek }: { volleys: Volley[]; now: number; seek: (t: number) => void }) {
+  const ui = useSalvoUi();
+  if (!volleys.length) return <div className="salvo-empty">{t('salvo.none')}</div>;
+  let shown = volleys.find((v) => v.row === ui.picked) ?? null;
+  if (!shown) {
+    for (const v of volleys) if (v.time <= now + 0.05) shown = v;
+    shown ??= volleys[0];
+  }
+  return (
+    <div className="salvo-body">
+      <VolleyDetail v={shown} />
+      <div className="salvo-list" role="list">
+        {volleys.map((v) => {
+          const w = verdictOf(v);
+          return (
+            <button
+              key={v.row}
+              role="listitem"
+              className={`salvo-row${v === shown ? ' on' : ''} grade-${w.grade}`}
+              onClick={() => {
+                ui.set({ picked: v.row });
+                seek(v.time);
+              }}
+              title={t(`salvo.say.${w.say}`, sayValues(v, w))}
+            >
+              <span className="salvo-time">{clock(v.time)}</span>
+              <span className={`salvo-dot grade-${w.grade}`} />
+              <span className="salvo-target">{v.target || t('salvo.noTargetShort')}</span>
+              <span className="salvo-hits">{Number.isFinite(v.hits) ? `${v.hits}/${v.shells}` : `?/${v.shells}`}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** The values a verdict's words take. */
+function sayValues(v: Volley, w: Verdict): Record<string, string | number> {
+  const dir = [w.range ? t(`salvo.dir.${w.range}`) : '', w.side ? t(`salvo.dir.${w.side}`) : ''].filter(Boolean).join(', ');
+  return {
+    m: Number.isFinite(w.offMetres) ? Math.round(w.offMetres) : '—',
+    lengths: Number.isFinite(w.offLengths) ? num(w.offLengths, 1) : '—',
+    dir,
+    hits: Number.isFinite(v.hits) ? v.hits : '?',
+    shells: v.shells,
+    expected: one(v.hitsExpected),
+    deg: Number.isFinite(v.turnDegrees) ? Math.round(v.turnDegrees) : 0,
+  };
+}
+
+function VolleyDetail({ v }: { v: Volley }) {
+  const u = useUnits();
+  const w = verdictOf(v);
+  const vals = sayValues(v, w);
+  const metres = (units: number) => formatDistance(Math.abs(units) * v.unitMetres, u, 0);
+  const sideWord = (x: number) => (x < 0 ? t('salvo.dir.left') : t('salvo.dir.right'));
+  const rangeWord = (x: number) => (x < 0 ? t('salvo.dir.short') : t('salvo.dir.long'));
+  const err = (s: number, r: number) =>
+    Number.isFinite(s) && Number.isFinite(r) ? t('salvo.errPair', { side: metres(s), sideDir: sideWord(s), range: metres(r), rangeDir: rangeWord(r) }) : '—';
+  return (
+    <div className="salvo-detail">
+      <div className="salvo-when">
+        {t('salvo.volleyAt', { time: clock(v.time), n: v.shells, km: num(v.distance / 1000, 1) })}
+        {v.target ? <> → <b>{v.target}</b></> : null}
+      </div>
+      <div className={`salvo-say grade-${w.grade}`}>{t(`salvo.say.${w.say}`, vals)}</div>
+      {v.target && (
+        <div className="salvo-line">
+          {Number.isFinite(v.hits)
+            ? t('salvo.hitsLine', { hits: v.hits, shells: v.shells, expected: one(v.hitsExpected), best: one(v.hitsBest) })
+            : t('salvo.hitsUnknown', { expected: one(v.hitsExpected), best: one(v.hitsBest) })}
+        </div>
+      )}
+      {v.targetHow.includes('ambiguous') && v.alsoNear && <div className="salvo-flag">{t(v.targetHow.startsWith('hit') ? 'salvo.ambiguousHit' : 'salvo.ambiguousNear', { other: v.alsoNear })}</div>}
+      {v.turned && v.target && <div className="salvo-flag">{t('salvo.turnedFlag', { deg: vals.deg, speed: pct(v.speedChange) })}</div>}
+      {v.close && <div className="salvo-flag">{t('salvo.closeFlag')}</div>}
+      <TargetBoard v={v} />
+      <div className="salvo-caption">{t('salvo.boardCaption')}</div>
+      <details className="salvo-experts">
+        <summary>{t('salvo.experts')}</summary>
+        <table>
+          <tbody>
+            <tr title={t('salvo.x.qualityTitle')}><th>{t('salvo.x.quality')}</th><td>{pct(w.quality)}</td></tr>
+            <tr title={t('salvo.x.aimTitle')}><th>{t('salvo.x.aim')}</th><td>{err(v.aimSide, v.aimRange)}</td></tr>
+            <tr title={t('salvo.x.leadTitle')}><th>{t('salvo.x.lead')}</th><td>{err(v.leadSide, v.leadRange)}</td></tr>
+            <tr title={t('salvo.x.turnTitle')}><th>{t('salvo.x.turn')}</th><td>{err(v.turnSide, v.turnRange)}</td></tr>
+            <tr title={t('salvo.x.sideErrTitle')}><th>{t('salvo.x.sideErr')}</th><td>± {formatDistance(v.aimSideError, u, 0)}</td></tr>
+            <tr title={t('salvo.x.luckTitle')}><th>{t('salvo.x.luck')}</th><td>{Number.isFinite(v.luckP) ? `p = ${num(v.luckP, 2)} (${t(`salvo.luck.${w.luck}`)})` : '—'}</td></tr>
+            <tr title={t('salvo.x.groupTitle')}><th>{t('salvo.x.group')}</th><td>{Number.isFinite(v.spreadP) ? `p = ${num(v.spreadP, 2)} (${t(`salvo.group.${w.grouping}`)})` : '—'}</td></tr>
+            <tr title={t('salvo.x.ellipseTitle')}><th>{t('salvo.x.ellipse')}</th><td>{formatDistance(v.dispH, u, 0)} × {formatDistance(v.dispV, u, 0)}, σ {num(v.sigma, 2)}</td></tr>
+            <tr title={t('salvo.x.fallTitle')}><th>{t('salvo.x.fall')}</th><td>{Number.isFinite(v.fall) ? `${num((v.fall * 180) / Math.PI, 1)}°` : '—'}{Number.isFinite(v.seconds) ? `, ${num(v.seconds, 1)} s` : ''}</td></tr>
+            <tr title={t('salvo.x.endsTitle')}><th>{t('salvo.x.ends')}</th><td>{v.endsSeen} / {v.shells}{v.hitsOther ? ` · ${t('salvo.x.hitsOther', { n: v.hitsOther })}` : ''}</td></tr>
+            <tr title={t('salvo.x.targetTitle')}><th>{t('salvo.x.target')}</th><td>{t(`salvo.how.${v.targetHow.split('+')[0]}`)}</td></tr>
+          </tbody>
+        </table>
+        <p className="salvo-explain">{t('salvo.x.explain')}</p>
+      </details>
+    </div>
+  );
+}
+
+/**
+ * The volley as seen from the guns, in the upright plane at the aim point: the dispersion ellipse with the rings
+ * half and nine in ten of all shells fall within, each shell where the game sent it (dots), and the target where
+ * it was when they arrived (the band a shell must pass through to strike it: its silhouette across the line of
+ * fire, moved up or down by the range error over the fall angle).
+ */
+export function TargetBoard({ v }: { v: Volley }) {
+  const W = 300;
+  const H = 150;
+  const m = v.unitMetres;
+  const hx = v.dispH;
+  const hy = v.dispV;
+  if (!(hx > 0 && hy > 0)) return null;
+  // Fit the ellipse and the target in view.
+  const tanF = Math.tan(Number.isFinite(v.fall) ? v.fall : 0.2);
+  let spanX = hx * 1.25;
+  let spanY = hy * 1.25;
+  let box: { x0: number; x1: number; y0: number; y1: number } | null = null;
+  if (v.target && Number.isFinite(v.aimSide) && Number.isFinite(v.aimRange) && v.targetLength > 0) {
+    // Across the line of fire the target shows its length times the sine of its angle to it, plus its beam.
+    const a = v.targetFwd ? Math.abs(v.targetFwd[0] * v.right[0] + v.targetFwd[1] * v.right[1]) : 1;
+    const beam = Number.isFinite(v.targetBeam) ? v.targetBeam : v.targetLength / 8;
+    const half = ((v.targetLength * a + beam * Math.sqrt(Math.max(0, 1 - a * a))) / 2) * m;
+    const cx = -v.aimSide * m;
+    const low = -v.aimRange * tanF * m;
+    const tall = (Number.isFinite(v.targetHeight) ? v.targetHeight : v.targetLength / 15) * m;
+    box = { x0: cx - half, x1: cx + half, y0: low, y1: low + tall };
+    spanX = Math.max(spanX, Math.abs(box.x0) * 1.1, Math.abs(box.x1) * 1.1);
+    spanY = Math.max(spanY, Math.abs(box.y0) * 1.1, Math.abs(box.y1) * 1.1);
+  }
+  const k = Math.min(W / 2 / spanX, H / 2 / spanY);
+  const X = (x: number) => W / 2 + x * k;
+  const Y = (y: number) => H / 2 - y * k;
+  const half = ringRadius(v.sigma, 0.5);
+  const nine = ringRadius(v.sigma, 0.9);
+  const water = Y(0);
+  return (
+    <svg className="salvo-board" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t('salvo.boardLabel')}>
+      {water > 0 && water < H && <line x1={0} x2={W} y1={water} y2={water} className="water" />}
+      {box && <rect x={X(box.x0)} y={Y(box.y1)} width={Math.max(1, (box.x1 - box.x0) * k)} height={Math.max(1, (box.y1 - box.y0) * k)} className="target" />}
+      <ellipse cx={X(0)} cy={Y(0)} rx={hx * k} ry={hy * k} className="ring" />
+      <ellipse cx={X(0)} cy={Y(0)} rx={hx * k * nine} ry={hy * k * nine} className="ring soft" />
+      <ellipse cx={X(0)} cy={Y(0)} rx={hx * k * half} ry={hy * k * half} className="ring half" />
+      <line x1={X(0) - 6} x2={X(0) + 6} y1={Y(0)} y2={Y(0)} className="aim" />
+      <line x1={X(0)} x2={X(0)} y1={Y(0) - 6} y2={Y(0) + 6} className="aim" />
+      {v.shellH.map((h, i) => (
+        <circle key={i} cx={X(h * hx)} cy={Y(v.shellV[i] * hy)} r={2.6} className="shell" />
+      ))}
+    </svg>
+  );
+}
+
+function SummaryView({ log, mine }: { log: VolleyLog; mine: Volley[] }) {
+  const ui = useSalvoUi();
+  const u = useUnits();
+  const vs = useMemo(() => (ui.scope === 'unit' ? mine : ui.scope === 'own' ? log.volleys.filter((v) => v.own) : log.volleys), [ui.scope, mine, log]);
+  const s: Summary = useMemo(() => summarise(vs), [vs]);
+  const hasOwn = useMemo(() => log.volleys.some((v) => v.own), [log]);
+  return (
+    <div className="salvo-body">
+      <select value={ui.scope} onChange={(e) => ui.set({ scope: e.target.value as Scope })} title={t('salvo.scopeTitle')}>
+        <option value="unit">{t('salvo.scope.unit')}</option>
+        {hasOwn && <option value="own">{t('salvo.scope.own')}</option>}
+        <option value="all">{t('salvo.scope.all')}</option>
+      </select>
+      {!s.volleys ? (
+        <div className="salvo-empty">{t('salvo.none')}</div>
+      ) : (
+        <>
+          <div className="salvo-line">{t('salvo.sum.counts', { volleys: s.volleys, shells: s.shells, judged: s.judged })}</div>
+          <div className="salvo-say">
+            {t('salvo.sum.hits', { hits: s.hits, expected: one(s.expected), best: one(s.best) })}
+          </div>
+          <div className="salvo-line">{t(s.expected > 0 && s.hits < s.expected * 0.85 ? 'salvo.sum.belowLuck' : s.expected > 0 && s.hits > s.expected * 1.15 ? 'salvo.sum.aboveLuck' : 'salvo.sum.evenLuck')}</div>
+          <div className="salvo-line">{t('salvo.sum.aimShare', { aim: pct(s.best > 0 ? s.expected / s.best : NaN) })}</div>
+          <h4>{t('salvo.sum.grades')}</h4>
+          <Bars
+            rows={(['good', 'fair', 'off'] as const).map((g) => ({ label: t(`salvo.grade.${g}`), n: s.grades[g], cls: `grade-${g}` }))}
+          />
+          <h4>{t('salvo.sum.causes')}</h4>
+          <Bars rows={(['aim', 'turn', 'luck', 'none'] as const).map((c) => ({ label: t(`salvo.cause.${c}`), n: s.causes[c], cls: `cause-${c}` }))} />
+          <h4 title={t('salvo.sum.luckTitle')}>{t('salvo.sum.luck')}</h4>
+          <Histogram bins={s.luck} left={t('salvo.sum.unlucky')} right={t('salvo.sum.lucky')} />
+          <h4 title={t('salvo.sum.groupTitle')}>{t('salvo.sum.group')}</h4>
+          <Histogram bins={s.grouping} left={t('salvo.group.tight')} right={t('salvo.group.wide')} />
+          <h4>{t('salvo.sum.byRange')}</h4>
+          <table className="salvo-bands">
+            <thead>
+              <tr>
+                <th>{t('salvo.sum.range')}</th>
+                <th>{t('salvo.sum.volleys')}</th>
+                <th>{t('salvo.sum.aimOff')}</th>
+                <th>{t('salvo.sum.aimQuality')}</th>
+                <th>{t('salvo.sum.hitsExp')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {s.bands.map((b) => (
+                <tr key={b.from}>
+                  <td>{`${b.from}–${b.to} km`}</td>
+                  <td>{b.volleys}</td>
+                  <td>{formatDistance(b.offMetres, u, 0)}</td>
+                  <td>{pct(b.quality)}</td>
+                  <td>{`${b.hits} / ${one(b.expected)}`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <h4 title={t('salvo.sum.heatTitle')}>{t('salvo.sum.heat')}</h4>
+          <SpreadHeat s={s} sigma={vs[0]?.sigma ?? 2} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function Bars({ rows }: { rows: { label: string; n: number; cls: string }[] }) {
+  const max = Math.max(1, ...rows.map((r) => r.n));
+  return (
+    <div className="salvo-bars">
+      {rows.map((r) => (
+        <div key={r.label} className="salvo-bar">
+          <span className="salvo-bar-label">{r.label}</span>
+          <span className="salvo-bar-track">
+            <i className={r.cls} style={{ width: `${(100 * r.n) / max}%` }} />
+          </span>
+          <span className="salvo-bar-n">{r.n}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Histogram({ bins, left, right }: { bins: number[]; left: string; right: string }) {
+  const max = Math.max(1, ...bins);
+  return (
+    <div className="salvo-hist">
+      <div className="salvo-hist-bars">
+        {bins.map((n, i) => (
+          <i key={i} style={{ height: `${(100 * n) / max}%` }} title={String(n)} />
+        ))}
+      </div>
+      <div className="salvo-hist-ends">
+        <span>{left}</span>
+        <span>{right}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Where the shells fell inside the ellipse, all volleys stacked (each in its own ellipse's units). */
+function SpreadHeat({ s, sigma }: { s: Summary; sigma: number }) {
+  const W = 300;
+  const H = 150;
+  const g = s.grid;
+  const max = Math.max(1, ...s.heat);
+  const cw = W / g;
+  const ch = H / g;
+  const half = ringRadius(sigma, 0.5);
+  return (
+    <svg className="salvo-board" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t('salvo.sum.heat')}>
+      {s.heat.map((n, i) =>
+        n ? <rect key={i} x={(i % g) * cw} y={H - (Math.floor(i / g) + 1) * ch} width={cw} height={ch} className="heat" style={{ opacity: 0.15 + (0.85 * n) / max }} /> : null,
+      )}
+      <ellipse cx={W / 2} cy={H / 2} rx={W / 2} ry={H / 2} className="ring" />
+      <ellipse cx={W / 2} cy={H / 2} rx={(W / 2) * half} ry={(H / 2) * half} className="ring half" />
+    </svg>
+  );
+}

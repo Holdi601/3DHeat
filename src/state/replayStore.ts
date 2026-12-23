@@ -111,6 +111,8 @@ export interface DisplayAids {
   lookFull: boolean;
   /** A line along each turret's gun, where the data has turret angles. */
   aim: Scope;
+  /** Aim and shells (`render/salvoLines.ts`): each volley's aim point, dispersion ellipse, target and where the shells fell, where the data has volleys. */
+  salvos: Scope;
   /** The recording player's own camera, as a camera with its view, where the data has it. */
   camera: boolean;
 }
@@ -136,6 +138,7 @@ export const DEFAULT_AIDS: DisplayAids = {
   lookFov: 90,
   lookFull: false,
   aim: 'all',
+  salvos: 'selected',
   camera: true,
 };
 
@@ -340,6 +343,7 @@ export function readAids(v: unknown): DisplayAids {
     lookFov: typeof a.lookFov === 'number' && a.lookFov >= 0 ? Math.min(150, a.lookFov) : d.lookFov,
     lookFull: a.lookFull === true,
     aim: scopeOf(a.aim, d.aim),
+    salvos: scopeOf(a.salvos, d.salvos),
     camera: a.camera !== false,
   };
 }

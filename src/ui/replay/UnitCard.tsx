@@ -25,6 +25,7 @@ import { noteAbout } from '../notes/actions';
 import { unitAnchorOf } from '../../notes/capture';
 import { domainOf, wrongForDomain, type Domain } from './kindFields';
 import { damageCountOf, useDamageLog, useDamageUi } from '../damage/DamagePanel';
+import { useSalvoUi, useVolleyLog, volleyCountOf } from '../salvo/SalvoPanel';
 import { burningOn, firesSoon, type BurningOn } from '../../data/fires';
 import { burningText } from './burning';
 
@@ -98,6 +99,8 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
   const [raw, setRaw] = useState(false);
   const damageLog = useDamageLog();
   const damageOpen = useDamageUi((s) => s.unit === unitKey);
+  const volleyLog = useVolleyLog();
+  const salvoOpen = useSalvoUi((s) => s.unit === unitKey);
   const body = useRef<HTMLDivElement>(null);
   const rawBody = useRef<HTMLDivElement>(null);
   const status = useRef<HTMLDivElement>(null);
@@ -214,6 +217,12 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
             <button className={`small uc-dmg${damageOpen ? ' on' : ''}`} onClick={() => useDamageUi.getState().open(unit.key)} title={t('damage.openTitle')}>
               {t('damage.open')}
               {((n) => (n ? <em>{n}</em> : null))(damageCountOf(damageLog, unit))}
+            </button>
+          )}
+          {!second && !!volleyCountOf(volleyLog, unit) && (
+            <button className={`small uc-dmg${salvoOpen ? ' on' : ''}`} onClick={() => useSalvoUi.getState().open(unit.key)} title={t('salvo.openTitle')}>
+              {t('salvo.open')}
+              <em>{volleyCountOf(volleyLog, unit)}</em>
             </button>
           )}
           <NoteBadge anchor={`unit:${unit.key}`} />

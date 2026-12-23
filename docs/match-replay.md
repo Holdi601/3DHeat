@@ -116,7 +116,7 @@ Click a unit or its label to **follow** it; the **Replay** section offers **Chas
 
 ![The air demo with the tactical display look (T): wire-frame terrain, kill and event panels](assets/img/en/replay-air-tactical.webp)
 
-The **Tactical display** section draws, for no unit, the selected ones, all, or one kind (aircraft, ground, ships, weapons): velocity vectors and the path ahead, nose and lift lines, radar cones, locks, data links, engagement zones and lines, lines of sight, where players look (view cones), turret aim, and the recorded camera.
+The **Tactical display** section draws, for no unit, the selected ones, all, or one kind (aircraft, ground, ships, weapons): velocity vectors and the path ahead, nose and lift lines, radar cones, locks, data links, engagement zones and lines, lines of sight, where players look (view cones), turret aim, the recorded camera, and [aim and shells](aim-and-shells.md) (each volley's aim point, spread, target and where the shells fell; for the selected unit by default).
 
 No line crosses a figure: the people and vehicles are drawn over every line (trails, view cones, look lines, hole outlines), also over one that runs in front of them, so no edge goes through a face. Where players look, turret aim and the recorded camera fade out near the camera: at full strength from 6 m away, gone within 2 m, so a person facing the camera close by does not send their cone across the picture.
 

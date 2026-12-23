@@ -43,6 +43,7 @@ import { notePlayback } from '../figures/residency';
 import { EffectLayer } from '../figures/effects';
 import { emptySample, MotionModel, MotionRefiner } from '../figures/motion';
 import { WeaponLayer, type LiveBoxes, type WeaponView } from './weapons';
+import { SalvoLayer } from './salvoLines';
 import { FireLayer, type FirePose, type FireView } from '../figures/fires';
 import { FireBody, firesSoon } from '../data/fires';
 import { HitMarkLayer, MAX_MARKS, hitMarksStep, stepStats, type HitMarks, type MarkPose, type MarkView } from '../figures/hitmarks';
@@ -1110,6 +1111,8 @@ export class Engine {
   private rigNear = 0;
   /** Velocity vectors, radar cones, locks and engagement domes (`tactical.ts`). */
   private readonly tactical = new TacticalLayer();
+  /** Aim and shells (render/salvoLines.ts). */
+  private readonly salvos = new SalvoLayer();
   /** The engagement ranges (`ranges/`) and this frame's, drawn by the renderer. */
   private readonly rangeLayer = new RangeLayer();
   private rangeDraw: import('./types').RangeDraw | null = null;
@@ -5790,6 +5793,12 @@ export class Engine {
           trailVerts = aids.data;
           trailVertCount = aids.count;
         }
+      }
+      // Aim and shells: each volley's aim point, dispersion ellipse, target and where the shells fell.
+      const salvoScope = useReplayStore.getState().aids.salvos;
+      if (salvoScope !== 'off' && this.dataset && !drawEverySample) {
+        const lines = this.salvos.build(this.dataset, cursorAt, salvoScope, trailVerts, trailVertCount);
+        if (lines) [trailVerts, trailVertCount] = [lines.data, lines.count];
       }
       // The engagement ranges: shells round the units in question, cut where they cannot see.
       this.rangeDraw = null;

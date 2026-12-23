@@ -215,6 +215,8 @@ export const SHORTCUTS: Shortcut[] = [
   k('nextPlayer', 'replay', [['Shift', ']']], { when: 'shell.when.following', over: ['radiusUp'] }),
   k('prevPlayer', 'replay', [['Shift', '[']], { when: 'shell.when.following', over: ['radiusDown'] }),
   k('hud', 'replay', [['H']], { when: 'shell.when.figures' }),
+  // Aim and shells (ui/salvo): each volley's aim, spread and landings in the view, off and on again.
+  k('aimShells', 'replay', [['Shift', 'H']], { when: 'shell.when.figures' }),
   // Following a unit, the wheel brings the camera closer to it or further away instead of zooming at the pointer.
   k('followZoom', 'replay', [['Wheel']], { when: 'shell.when.following', over: ['wheel', 'isoZoom'] }),
   // A match of rounds (CS2, Siege): the buttons beside play (ui/match/Rounds.tsx). 1-8 are the heat's.

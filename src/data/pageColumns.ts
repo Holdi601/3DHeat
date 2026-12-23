@@ -16,7 +16,7 @@ import { coreColumnsPerRow, MAX_TAB_ARRAY_BYTES } from './memory';
 export const UNREAD_COLUMNS: readonly string[] = [
   // War Thunder
   'extrapolated', 'moved', 'xRaw', 'yRaw', 'zRaw', 'headingRaw', 'pitchRaw', 'rollRaw', 'hitFlags', 'fireKind',
-  'engineCondition', 'vario', 'manifoldPressure', 'oilTemperature', 'headTemperature', 'gunPitchRaw', 'aimDistance',
+  'engineCondition', 'vario', 'manifoldPressure', 'oilTemperature', 'headTemperature', 'gunPitchRaw',
   'cameraMode', 'sensorModes', 'sensorContacts', 'opticX', 'opticY', 'opticZ', 'lockX', 'lockY', 'lockZ', 'sightX',
   'sightY', 'sightZ', 'rewardType', 'shellValue', 'shellPointX', 'shellPointY', 'shellPointZ', 'shellDirX', 'shellDirY',
   'shellDirZ', 'shellLocalX', 'shellLocalY', 'shellLocalZ', 'shellLocalDirX', 'shellLocalDirY', 'shellLocalDirZ',
