@@ -16,6 +16,9 @@
  *
  *   node tools/check-near-misses.mjs [--shot=<dir>] [--many=2000] [--data=<files>] [--url=http://127.0.0.1:5296/] [--port=5296] [--strict]
  *
+ * With `--ui=<dir>`: the near-miss parts of the side bar shot at 1366 and 1600 px wide (synthetic data): the
+ * Heatmap's Filter page, the Vehicles tab's Display, Filter and Analyse pages, the replay with Display > Near misses.
+ *
  * `--strict` fails (exit 1) when a check fails or a frame p99 is over 25 ms / a max over 100 ms. Starts its own dev
  * server unless `--url` is given; hold the GPU lock (agent rules) - it uses the graphics card, headless. The
  * browser is closed when its processes pass 10 GB. Synthetic data only.
@@ -30,6 +33,8 @@ const opt = (name, def = null) => argv.find((a) => a.startsWith(`--${name}=`))?.
 const PORT = Number(opt('port', 5296));
 const MANY = Number(opt('many', 2000));
 const SHOT = opt('shot');
+const UI = opt('ui');
+if (UI) mkdirSync(UI, { recursive: true });
 const STRICT = argv.includes('--strict');
 /** Real recordings: `--data`, else one path a line in `<shot>/data.txt` (for a run queued before the files came). */
 const listed = () => {
@@ -276,6 +281,44 @@ try {
   const text = await page.evaluate(() => document.body.innerText);
   report('how far shots pass by', /Usually [\d.]+ m too low/.test(text) || /% of the misses/.test(text), (text.match(/(Usually [^\n]*|\d+ % of the misses[^\n]*)/) ?? ['not found'])[0]);
   await page.evaluate(async () => (await globalThis.__3dheat.modules['state/raceStore']()).useRaceStore.getState().setTab('heat'));
+
+  // ---- the side bar's near-miss parts, for the designer.
+  if (UI) {
+    const tab = (t) => page.evaluate(async (t) => (await globalThis.__3dheat.modules['state/raceStore']()).useRaceStore.getState().setTab(t), t);
+    const open = (t, p) => page.evaluate(async ({ t, p }) => (await globalThis.__3dheat.modules['ui/shell/shellStore']()).useShell.getState().setPage(t, p), { t, p });
+    for (const width of [1366, 1600]) {
+      await page.setViewportSize({ width, height: 768 });
+      await nmSet({ on: true, place: 'target', show: 'misses', unitShow: 'hits', matchMarks: false });
+      await tab('heat');
+      await open('heat', 'filter');
+      await settle(2500);
+      await page.screenshot({ path: path.join(UI, `nearmiss-map-filter-${width}.png`) });
+      await tab('vehicle');
+      await page.evaluate(async () => (await globalThis.__3dheat.modules['state/vehicleStore']()).useVehicleStore.getState().patch({ vehicle: 'tank-red', turntable: false }));
+      await nmSet({ unitShow: 'both' });
+      for (const p of ['display', 'filter', 'analyse']) {
+        await open('vehicle', p);
+        await settle(2500);
+        await page.screenshot({ path: path.join(UI, `nearmiss-unit-${p}-${width}.png`) });
+      }
+      await tab('heat');
+      await nmSet({ on: false, unitShow: 'hits', matchMarks: true });
+      await page.evaluate(() => {
+        const s = globalThis.__3dheat.useStore.getState();
+        s.setMode('team');
+        s.patchTimeline({ mode: 'play', window: 'cumulative', playing: false });
+        s.seek(13);
+      });
+      await open('match', 'display');
+      await look({ x: -200, y: 120, z: 160 }, { x: 10, y: 0, z: 0 });
+      await settle(2500);
+      await page.screenshot({ path: path.join(UI, `nearmiss-match-display-${width}.png`) });
+      await page.evaluate(() => globalThis.__3dheat.useStore.getState().setMode('heat'));
+      await nmSet({ matchMarks: false });
+    }
+    await page.setViewportSize({ width: 1280, height: 760 });
+    report('side bar shots', null, `in ${UI}`);
+  }
 
   // ---- 3. frame times: one match, then many.
   await nmSet({ unitShow: 'hits', place: 'shooter', show: 'misses' });
