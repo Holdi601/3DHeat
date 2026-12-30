@@ -11,11 +11,12 @@
  * Headless Edge on this machine's graphics card: hold the GPU lock (agent-rules) while it runs. Its dev server sees no
  * level or model of this machine.
  */
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { freemem } from 'node:os';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
+import { GUARD_ARGS, guardedEnv, watchBrowser } from './browser-guard.mjs';
 import { townLevel } from './make-town-level.mjs';
 
 const REPO = resolve(import.meta.dirname, '..');
@@ -28,14 +29,12 @@ const SCRATCH = join(REPO, 'tools', '.smoke', 'placed');
 const OUT = resolve(opt('out', join(SCRATCH, 'shots')));
 const NEED_FREE_GB = Number(process.env.SMOKE_NEED_FREE_GB ?? 15);
 const BROWSER_LIMIT_GB = Number(process.env.SMOKE_BROWSER_LIMIT_GB ?? 6);
-const MARK = `--smoke-placed-${process.pid}`;
 
 if (freemem() < NEED_FREE_GB * 2 ** 30) {
   console.log(`skipped: ${(freemem() / 2 ** 30).toFixed(1)} GB free, ${NEED_FREE_GB} GB needed (SMOKE_NEED_FREE_GB)`);
   process.exit(2);
 }
 rmSync(SCRATCH, { recursive: true, force: true });
-mkdirSync(join(SCRATCH, 'levels'), { recursive: true });
 mkdirSync(OUT, { recursive: true });
 
 /** Of the see-through and the solid looks, and what draws. */
@@ -59,20 +58,9 @@ const LEVELS = ['textured', 'plain'].flatMap((look) =>
   }),
 );
 
-/** Bytes the probe's browser holds now (its processes carry MARK on their command line); 0 where it cannot tell. */
-function browserBytes() {
-  if (process.platform !== 'win32') return 0;
-  try {
-    const ps = `(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${MARK}*' } | Measure-Object -Property PrivatePageCount -Sum).Sum`;
-    return Number(execFileSync('powershell.exe', ['-NoProfile', '-Command', ps], { encoding: 'utf8', windowsHide: true }).trim()) || 0;
-  } catch {
-    return 0;
-  }
-}
-
 const vite = spawn(process.execPath, [join(REPO, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], {
   cwd: REPO,
-  env: { ...process.env, BROWSER: 'none', HEAT3D_LEVELS: join(SCRATCH, 'levels'), HEAT3D_FIGURE_PACK: join(SCRATCH, 'none'), HEAT3D_MODEL_PACK: join(SCRATCH, 'none') },
+  env: guardedEnv(SCRATCH),
   stdio: ['ignore', 'pipe', 'pipe'],
   windowsHide: true,
 });
@@ -87,7 +75,7 @@ const say = (ok, what) => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
 };
 let browser = null;
-let watchdog = null;
+let unwatch = null;
 
 /** Percent of the pixels whose colour differs by more than 24 of 255 in a channel. */
 const difference = (page, a, b) =>
@@ -120,16 +108,9 @@ try {
   browser = await chromium.launch({
     headless: true,
     channel: 'msedge',
-    args: ['--enable-unsafe-webgpu', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND', MARK],
+    args: ['--enable-unsafe-webgpu', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', ...GUARD_ARGS],
   });
-  watchdog = setInterval(() => {
-    const b = browserBytes();
-    if (b > BROWSER_LIMIT_GB * 2 ** 30) {
-      say(false, `the browser held ${(b / 2 ** 30).toFixed(1)} GB (limit ${BROWSER_LIMIT_GB} GB, SMOKE_BROWSER_LIMIT_GB): ended`);
-      clearInterval(watchdog);
-      browser.close().catch(() => {});
-    }
-  }, 5000);
+  unwatch = watchBrowser(browser, BROWSER_LIMIT_GB, (why) => say(false, why));
 
   for (const backend of BACKENDS) {
     const shots = new Map();
@@ -220,7 +201,7 @@ try {
 } catch (e) {
   say(false, e instanceof Error ? e.message : String(e));
 } finally {
-  clearInterval(watchdog);
+  unwatch?.();
   await browser?.close().catch(() => {});
   vite.kill();
 }

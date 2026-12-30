@@ -18,6 +18,7 @@ import { spawn } from 'node:child_process';
 import { createReadStream, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { basename, join, resolve } from 'node:path';
+import { GUARD_ARGS, guardedEnv, watchBrowser } from './browser-guard.mjs';
 import { plantsLevel } from './make-plants-level.mjs';
 
 const argv = process.argv.slice(2);
@@ -60,7 +61,7 @@ const BASE = URL_GIVEN ? URL_GIVEN.replace(/\/?$/, '/') : `http://127.0.0.1:${PO
 const server = URL_GIVEN
   ? null
   : spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], {
-      env: { ...process.env, BROWSER: 'none' },
+      env: guardedEnv(OUT),
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });
@@ -78,10 +79,14 @@ if (server) await new Promise((res, rej) => {
 const browser = await chromium.launch({
   headless: true,
   channel: 'msedge',
-  args: ['--enable-unsafe-webgpu', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--renderer-process-limit=2', '--num-raster-threads=2'],
+  args: ['--enable-unsafe-webgpu', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit', ...GUARD_ARGS],
 });
 
 let failed = false;
+const unwatch = watchBrowser(browser, Number(opt('browser-limit-gb', 10)), (why) => {
+  failed = true;
+  console.log(`FAIL ${why}`);
+});
 const results = [];
 try {
   for (const file of FILES) {
@@ -185,6 +190,7 @@ try {
   }
 } finally {
   writeFileSync(join(OUT, `results-${BACKEND}.json`), JSON.stringify(results, null, 1));
+  unwatch();
   await browser.close();
   files.close();
   server?.kill();
