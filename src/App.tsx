@@ -873,8 +873,6 @@ export function App() {
         <LevelsFolderHost />
         <UsageHost />
         <CrashHost />
-        <ReportsHost />
-        <ReportsHost />
         <div className="timeline-bar">{vehicleTab || globeTab ? null : planTab ? <>{docks && <TravelCharts />}<BoardBar charts={docks} /></> : raceTab ? <RaceBar /> : <>{docks && <ChartsBar />}<Timeline rows={docks ? <Transport /> : undefined} /></>}</div>
       </div>
     </EngineContext.Provider>
