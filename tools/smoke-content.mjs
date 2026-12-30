@@ -19,7 +19,8 @@
  *   node tools/smoke-content.mjs [port]   (default 5297; starts and stops its own servers;
  *                                          CARGO_TARGET_DIR is where cargo builds)
  */
-import { spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { freemem } from 'node:os';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
@@ -48,6 +49,28 @@ const expect = (cond, what) => {
   if (!cond) throw new Error(what);
 };
 
+// Memory (2026-12-30: this probe's browser grew to 25 GB and nearly took the PC down): it starts
+// only with enough free memory, its dev server sees only the scratch levels (never this machine's
+// levels folder with hundreds of levels and thousands of models), and a watchdog ends its browser
+// above a limit.
+const NEED_FREE_GB = Number(process.env.SMOKE_NEED_FREE_GB ?? 25);
+const BROWSER_LIMIT_GB = Number(process.env.SMOKE_BROWSER_LIMIT_GB ?? 4);
+if (freemem() < NEED_FREE_GB * 2 ** 30) {
+  console.log(`skipped: ${(freemem() / 2 ** 30).toFixed(1)} GB free, ${NEED_FREE_GB} GB needed (SMOKE_NEED_FREE_GB)`);
+  process.exit(2);
+}
+const MARK = `--smoke-content-${process.pid}`;
+/** Bytes the probe's browser holds now (its processes carry MARK on their command line); 0 where it cannot tell. */
+function browserBytes() {
+  if (process.platform !== 'win32') return 0;
+  try {
+    const ps = `(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${MARK}*' } | Measure-Object -Property PrivatePageCount -Sum).Sum`;
+    return Number(execFileSync('powershell.exe', ['-NoProfile', '-Command', ps], { encoding: 'utf8', windowsHide: true }).trim()) || 0;
+  } catch {
+    return 0;
+  }
+}
+
 rmSync(SCRATCH, { recursive: true, force: true });
 mkdirSync(LEVELS, { recursive: true });
 mkdirSync(GAME, { recursive: true });
@@ -75,6 +98,8 @@ fake.once('exit', (code, signal) => stopping || console.log(`FAIL the manager st
 
 const vite = spawn(process.execPath, [join(REPO, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], {
   cwd: REPO,
+  // Only the scratch levels, no figure or model pack: nothing of this machine is listed or loaded.
+  env: { ...process.env, HEAT3D_LEVELS: LEVELS, HEAT3D_FIGURE_PACK: join(SCRATCH, 'none'), HEAT3D_MODEL_PACK: join(SCRATCH, 'none') },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let log = '';
@@ -91,7 +116,17 @@ for (const until = Date.now() + 300_000; ; ) {
 }
 
 // No error reports from a probe (the relay blocked).
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND'] });
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND', MARK] });
+let tooBig = false;
+const watchdog = setInterval(() => {
+  const b = browserBytes();
+  if (b > BROWSER_LIMIT_GB * 2 ** 30 && !tooBig) {
+    tooBig = true;
+    failed++;
+    console.log(`FAIL the browser held ${(b / 2 ** 30).toFixed(1)} GB (limit ${BROWSER_LIMIT_GB} GB, SMOKE_BROWSER_LIMIT_GB): ended`);
+    browser.close().catch(() => {});
+  }
+}, 5000);
 const WAIT = 180_000;
 let game = null;
 
@@ -270,9 +305,10 @@ try {
 
   await step('no page errors', async () => expect(!errors.length, errors.join('\n')));
 } finally {
+  clearInterval(watchdog);
   stopping = true;
   game?.kill();
-  await browser.close();
+  await browser.close().catch(() => {});
   vite.kill();
   fake.kill();
 }
