@@ -92,9 +92,9 @@
   border-radius: 50%;
 }
 
+/* Off is dim, as every chip; struck through reads as "not in this data". */
 .dock-filters .team.off {
   color: var(--text-dim);
-  text-decoration: line-through;
 }
 
 .dock-filters .team.off > i {
@@ -402,8 +402,7 @@
 
 /* Out of the picture, still here to be brought back. */
 .app.docks .unit-row.hidden .who {
-  opacity: 0.6;
-  text-decoration: line-through;
+  opacity: 0.5;
 }
 
 /* -------------------------------------------------------------- the widths */

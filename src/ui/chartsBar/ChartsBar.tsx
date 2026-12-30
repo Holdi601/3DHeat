@@ -81,6 +81,18 @@ export function ChartsBar() {
   return open && ds ? <Bar /> : null;
 }
 
+// Outside the components: a listener made in one keeps the dataset it was first drawn with, after that was unloaded.
+function followCounts(redraw: (f: (n: number) => number) => void): () => void {
+  return signClient.subscribe(() => redraw((n) => n + 1));
+}
+function followWidth(el: HTMLElement, set: (w: number) => void): () => void {
+  const read = () => set(Math.floor(el.clientWidth));
+  read();
+  const ro = new ResizeObserver(read);
+  ro.observe(el);
+  return () => ro.disconnect();
+}
+
 function Bar() {
   const ds = useStore((s) => s.dataset);
   const match = useStore((s) => s.mode === 'team');
@@ -91,7 +103,7 @@ function Bar() {
   const picked = usePicked();
   const person = useGraphed();
   const [, redraw] = useState(0);
-  useEffect(() => signClient.subscribe(() => redraw((n) => n + 1)), []);
+  useEffect(() => followCounts(redraw), []);
   const cards = useMemo(() => barSigns(ds, signs, volumes, off), [ds, signs, volumes, off]);
   const chosen = picked.ds === ds && picked.row >= 0 && ds?.personId ? ds.personLabels[ds.personId[picked.row]] : '';
   const gone = off.length > 0;
@@ -132,11 +144,7 @@ export function Card({ title, note, tools, children, id, first = false }: { titl
     if (!el) return;
     const row = first ? el.closest('.cb-row') : null;
     if (row) row.scrollLeft = 0;
-    const read = () => setW(Math.floor(el.clientWidth));
-    read();
-    const ro = new ResizeObserver(read);
-    ro.observe(el);
-    return () => ro.disconnect();
+    return followWidth(el, setW);
   }, [first]);
   return (
     <figure className="cb-card" data-testid="charts-card" data-chart={id}>

@@ -205,7 +205,6 @@
   opacity: 0.45;
 }
 .unit-row.hidden .who {
-  text-decoration: line-through;
   opacity: 0.6;
 }
 .unit-row.selected {

@@ -15,7 +15,7 @@ import { allFields, fieldName, fieldShort, fieldText, isNumeric, type FieldConte
 import { personAt, unitsOf, unitsSoon, type Unit } from './units';
 import { soon } from '../../data/slices';
 import { groundProbe, teamName } from './replayView';
-import { labelCategory, labelRank, ruleFields } from './labelRules';
+import { labelCategory, labelRank, labelSpot, ruleFields, spotDx, spotDy } from './labelRules';
 import type { LabelRule } from '../../state/replayStore';
 import { unitCategory } from './objectType';
 import { isOverlay } from '../../match/overlay';
@@ -221,14 +221,6 @@ export class LabelCandidates {
 
 /** Candidates the packed sort takes (2^17): rank (below 8), distance (32 bits) and index fit a double's 53 bits. */
 const PACK_INDEX = 131072;
-
-/** Where a label goes beside its unit, in the order tried: above, right, left, below, above right, above left. */
-function spotDx(spot: number, w: number, m: number): number {
-  return spot === 0 || spot === 3 ? -w / 2 : spot === 1 ? m + 2 : spot === 2 ? -w - m - 2 : spot === 4 ? m : -w - m;
-}
-function spotDy(spot: number, h: number, m: number): number {
-  return spot === 0 ? -h - m : spot === 1 || spot === 2 ? -h / 2 : spot === 3 ? m : -h - m * 0.7;
-}
 
 /** Select a unit and follow it with the camera. */
 export function selectAndFollow(unit: Unit, person: number): void {
@@ -600,22 +592,14 @@ export function ReplayOverlay() {
       // Clear of the figure: as far out as about six metres of it reach on screen, within reason.
       const up = engine.projectTo(tr.x, tr.y + 8 * k, tr.z, pu, view);
       const m = Math.max(rank === 0 ? 22 : 10, Math.min(110, up ? Math.hypot(pu.x - px, pu.y - py) : 10));
-      let atX = NaN;
-      let atY = NaN;
-      for (let spot = 0; spot < 6; spot++) {
-        const x0 = px + spotDx(spot, w, m);
-        const y0 = py + spotDy(spot, h, m);
-        if (!r.declutter || rank <= 1 || !grid.covers(x0, y0, x0 + w, y0 + h)) {
-          atX = x0;
-          atY = y0;
-          const b = { x0, y0, x1: x0 + w, y1: y0 + h, person: tr.person };
-          out.push(b);
-          grid.add(b);
-          nameBoxes.push({ key: tr.person, x: x0 + w / 2, y: y0 + h / 2, w, h, far: 0, at: [tr.x, tr.y, tr.z] });
-          break;
-        }
-      }
-      if (Number.isNaN(atX)) continue;
+      const spot = labelSpot(rank, r.declutter, grid, px, py, w, h, m);
+      if (spot < 0) continue;
+      const atX = px + spotDx(spot, w, m);
+      const atY = py + spotDy(spot, h, m);
+      const b = { x0: atX, y0: atY, x1: atX + w, y1: atY + h, person: tr.person };
+      out.push(b);
+      grid.add(b);
+      nameBoxes.push({ key: tr.person, x: atX + w / 2, y: atY + h / 2, w, h, far: 0, at: [tr.x, tr.y, tr.z] });
       if (fno - words.made > period) words = makeWords(tr, unit, base);
       words.shown = fno;
       seen.add(tr.person);

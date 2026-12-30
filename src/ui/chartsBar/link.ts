@@ -38,6 +38,14 @@ export function pointAt(from: string, e: ChartEntity | null, engine: Engine | nu
 /** The row picked in the view, of the dataset it is in. */
 export const usePicked = create<{ row: number; ds: Dataset | null }>(() => ({ row: -1, ds: null }));
 
+/** Nothing picked and nothing lit any more: the data went, or the view that says it. */
+export function letGo(): void {
+  if (timer) clearTimeout(timer);
+  timer = null;
+  useLit.setState({ lit: null });
+  usePicked.setState({ row: -1, ds: null });
+}
+
 /** Whether a row is in what a mark stands for; null where the mark says nothing of one row (a match, a slice of time). */
 export function rowIn(ds: Dataset, row: number, f: MarkFilter): boolean | null {
   if (f.kind === 'team') return ds.teamId ? ds.teamId[row] === f.index : null;

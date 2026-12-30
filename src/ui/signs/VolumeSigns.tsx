@@ -165,6 +165,14 @@ function followResults(dirty: Set<string>, flags: Map<string, string>, setTick: 
   });
 }
 
+/** Another unit or moment picked: every sign painted again. Outside the component for the same reason. */
+function followPicked(placed: ReadonlyMap<string, unknown>, dirty: Set<string>, engine: Engine | null): () => void {
+  return usePicked.subscribe(() => {
+    for (const id of placed.keys()) dirty.add(id);
+    engine?.invalidate(1);
+  });
+}
+
 export function VolumeSigns() {
   const engine = useEngine();
   const lang = useLang();
@@ -216,14 +224,7 @@ export function VolumeSigns() {
   }, [live, volumes, dataset]);
   const edited = editor ? (editor.volumeId === ALL ? (dataset ? { ...placeVolume({}, dataset.bounds), name: t('chartsBar.everything') } : null) : (volumes.find((v) => v.id === editor.volumeId) ?? null)) : null;
   // Another unit or moment picked in the view: its marks stay bright.
-  useEffect(
-    () =>
-      usePicked.subscribe(() => {
-        for (const id of placed.current.keys()) dirty.current.add(id);
-        engine?.invalidate(1);
-      }),
-    [engine],
-  );
+  useEffect(() => followPicked(placed.current, dirty.current, engine), [engine]);
 
   useAnimationFrame(() => {
     const f0 = performance.now();

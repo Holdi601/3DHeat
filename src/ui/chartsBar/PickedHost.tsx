@@ -4,13 +4,12 @@ import { useEffect } from 'react';
 import { useInspectStore } from '../../state/inspectStore';
 import { useReplayStore } from '../../state/replayStore';
 import { useStore } from '../../state/store';
-import { useLit } from '../../state/litStore';
 import { rowsOf } from '../../state/lineage';
 import { useEngine } from '../EngineContext';
 import { rowAtTime } from '../replay/kindFields';
 import { personAt, unitsSteps } from '../replay/units';
 import { useSoon } from '../useSoon';
-import { usePicked } from './link';
+import { letGo, usePicked } from './link';
 
 export function PickedHost() {
   const engine = useEngine();
@@ -29,7 +28,7 @@ export function PickedHost() {
     } else if (ds && pick?.kind === 'data' && pick.dataset === ds) row = pick.row ?? -1;
     usePicked.setState({ row, ds });
   }, [engine, ds, match, follow, unit, pick]);
-  // What was lit was of the data that went.
-  useEffect(() => () => useLit.setState({ lit: null }), [ds]);
+  // What was lit was of the data that went; on a tab without this nothing would say that the row's data went too.
+  useEffect(() => letGo, [ds]);
   return null;
 }

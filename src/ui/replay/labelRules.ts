@@ -30,3 +30,25 @@ export function ruleFields(d: Dataset, rule: LabelRule, chosen: string[] | null,
 export function labelRank(special: 0 | 1 | 2 | null, priority: number): number {
   return special !== null ? special : 3 + (5 - Math.max(1, Math.min(5, priority)));
 }
+
+/** Where a label goes beside its unit, in the order tried: above, right, left, below, above right, above left. */
+export function spotDx(spot: number, w: number, m: number): number {
+  return spot === 0 || spot === 3 ? -w / 2 : spot === 1 ? m + 2 : spot === 2 ? -w - m - 2 : spot === 4 ? m : -w - m;
+}
+export function spotDy(spot: number, h: number, m: number): number {
+  return spot === 0 ? -h - m : spot === 1 || spot === 2 ? -h / 2 : spot === 3 ? m : -h - m * 0.7;
+}
+
+/**
+ * The first of those spots no label placed before covers; -1 where there is none, and the label is left out. The
+ * followed unit's is always above it. The selected one's is always shown: above its unit where no spot is free.
+ */
+export function labelSpot(rank: number, declutter: boolean, placed: { covers(x0: number, y0: number, x1: number, y1: number): boolean }, px: number, py: number, w: number, h: number, m: number): number {
+  if (!declutter || rank === 0) return 0;
+  for (let spot = 0; spot < 6; spot++) {
+    const x = px + spotDx(spot, w, m);
+    const y = py + spotDy(spot, h, m);
+    if (!placed.covers(x, y, x + w, y + h)) return spot;
+  }
+  return rank === 1 ? 0 : -1;
+}

@@ -12,6 +12,7 @@ import { sessionIndexSteps } from './sessionIndex';
 import { TrackCursor } from './tracks';
 import { releaseVehicleView, vehicleView } from '../vehicle/view';
 import { useVehicleStore } from '../state/vehicleStore';
+import { letGo, usePicked } from '../ui/chartsBar/link';
 
 /**
  * The page's own memory for a load's rows, over what the core's columns take (those are the core's one copy, mapped
@@ -162,6 +163,29 @@ describe("the page's memory beside the core's rows", () => {
     expect(chip).toContain('useEffect(() => followLevelSurfaces(surfaceHooks()), []);');
     expect(chip).toMatch(/^function surfaceHooks\(\)/m);
     expect(chip.match(/followLevelSurfaces\(/g)).toHaveLength(1);
+  });
+
+  it('is let go by the signs and the Charts bar', async () => {
+    let d: Dataset | null = match(30_000);
+    const seen = new WeakRef(d);
+    usePicked.setState({ row: 3, ds: d });
+    letGo();
+    d = null;
+    expect(usePicked.getState()).toEqual({ row: -1, ds: null });
+    setFlagsFromString('--expose-gc');
+    const gc = runInNewContext('gc') as () => void;
+    for (let k = 0; k < 5 && seen.deref(); k++) {
+      await new Promise((r) => setTimeout(r, 5));
+      gc();
+    }
+    expect(seen.deref()).toBeUndefined();
+    // A listener made in a component that names the dataset kept the first match it was drawn with (54d67961a).
+    for (const file of ['signs/VolumeSigns.tsx', 'chartsBar/ChartsBar.tsx']) {
+      const src = readFileSync(new URL(`../ui/${file}`, import.meta.url), 'utf8');
+      const inside = src.split(/^(?=(?:export )?function )/m).filter((f) => /^(?:export )?function [A-Z]/.test(f));
+      expect(inside.length, file).toBeGreaterThan(1);
+      for (const f of inside) expect(f, file).not.toMatch(/\.subscribe\(|new (?:Resize|Mutation)Observer/);
+    }
   });
 
   it('is let go by the Vehicles tab', async () => {

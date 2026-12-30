@@ -3,7 +3,7 @@ import type { Dataset } from '../../state/types';
 import { computeStats, csvField, eventRole, flightPhases, statsCsv, telemetryCsv } from './stats';
 import { autoBookmarks, autoKind, bookmarkKey, parseBookmarks } from './bookmarks';
 import { categoryOfShape, shapeOf, unitCategory } from './objectType';
-import { labelCategory, labelRank, ruleFields } from './labelRules';
+import { labelCategory, labelRank, labelSpot, ruleFields } from './labelRules';
 import { linePath, niceLength, niceTicks, robustSpanOf, spanOf, xyPath, zoomSpan } from './charts';
 import { fromMap, frameBox, headingOnMap, toMap, zoomAt } from './tacmap';
 import { chartUnits } from './ChartDock';
@@ -261,6 +261,21 @@ describe('object kinds and label rules', () => {
     expect(shapeOf(['spaa'], [])).toBe('ground');
     expect(categoryOfShape('heli')).toBe('air');
     expect(categoryOfShape('person')).toBe('ground');
+  });
+
+  it('keeps labels off each other, and always names the followed and the selected unit', () => {
+    const none = { covers: () => false };
+    const all = { covers: () => true };
+    // Something above the unit, as the followed one's label over the selected one's place.
+    const above = { covers: (_x0: number, y0: number) => y0 < 80 };
+    const at = (rank: number, placed: typeof none | typeof above, declutter = true) => labelSpot(rank, declutter, placed, 100, 100, 60, 18, 10);
+    expect(at(0, above)).toBe(0);
+    expect(at(1, above)).toBe(1);
+    expect(at(1, all)).toBe(0);
+    expect(at(3, none)).toBe(0);
+    expect(at(3, above)).toBe(1);
+    expect(at(3, all)).toBe(-1);
+    expect(at(3, all, false)).toBe(0);
   });
 
   it('labels each unit by its own rule, the ones in question first', () => {
