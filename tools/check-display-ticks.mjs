@@ -117,7 +117,8 @@ async function air(width) {
   await wait(200);
   check('and opens', await p.locator('[data-section="replay.aids.title"] .part-more-body').isVisible());
   await shot('aids');
-  const look = await part('replay.look.title');
+  // In the new layout the part is "Style and figures" (docks.style.title).
+  const look = await part('docks.style.title');
   await look.locator('.seg button').nth(1).click();
   await wait(300);
   check('Display style: Tactical shows six ticks', (await p.locator(`${id('look-everyday')} input`).count()) === 6);
@@ -258,7 +259,18 @@ async function startTabs(width) {
   await p.goto(`${url}?layout=docks`, { waitUntil: 'load' });
   await p.waitForFunction(() => !!window.__3dheat, null, { timeout: 120_000 });
   await p.waitForTimeout(1500);
-  const dim = await p.evaluate(() => [...document.querySelectorAll('.dock-top .tabs button')].map((b) => `${b.dataset.usage}:${b.classList.contains('empty') ? 'dim' : 'lit'}`));
+  // A first start may reload once (the dev server's dependencies, the language): read again after it.
+  const settled = async (f) => {
+    try {
+      return await p.evaluate(f);
+    } catch {
+      await p.waitForLoadState('load');
+      await p.waitForFunction(() => !!window.__3dheat, null, { timeout: 120_000 });
+      await p.waitForTimeout(1500);
+      return p.evaluate(f);
+    }
+  };
+  const dim = await settled(() => [...document.querySelectorAll('.dock-top .tabs button')].map((b) => `${b.dataset.usage}:${b.classList.contains('empty') ? 'dim' : 'lit'}`));
   check('Heatmap, Race and Match are dim with nothing loaded', ['ws:heat', 'ws:race', 'ws:match'].every((w) => dim.includes(`${w}:dim`)), dim.join(' '));
   check('Tactics is not', dim.includes('ws:plan:lit'), dim.join(' '));
   const title = await p.locator('.dock-top [data-usage="ws:race"]').getAttribute('title');
