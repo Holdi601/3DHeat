@@ -1188,6 +1188,9 @@ pub fn plain_wgsl(src: &str) -> String {
         ("    if (sampled.a < 0.5) { discard; }\n", ""),
         ("  let fade = cutFade(in.world);\n", "  let fade = 1.0;\n"),
         ("  if (fade <= 0.0 || (u.cfg.z >= 0.999 && fade < 1.0)) { discard; }\n", ""),
+        // The follow cut (followCut.ts): nobody followed.
+        ("  if (followAway(in.world)) { discard; }\n", ""),
+        ("  shadeOut = shadeOut * (1.0 - 0.45 * followEdge(in.world, max(length(dp1), length(dp2))));\n", ""),
         ("  let edge = 0.65 * cutLine(in.world, abs(dp1) + abs(dp2));\n", "  let edge = 0.0;\n"),
         // The inside of what a cut goes through: nothing is cut.
         ("  if (behind && u.cfg.z >= 0.999 && !(u.cullCfg.w > 0.5 && textured) && cutAway(u.camera.xyz) && !cutAway(in.world)) { return vec4<f32>(vec3<f32>(0.048, 0.049, 0.05), 1.0); }\n", ""),

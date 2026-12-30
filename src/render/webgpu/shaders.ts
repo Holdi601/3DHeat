@@ -11,6 +11,7 @@ import { LINE_FADE_WGSL } from '../lineFade';
 import { STRUCTURE_LIGHT_EXPONENT } from '../levelLight';
 import { TINT_MARK_SRC, TINT_SPLIT_SRC } from '../levelTint';
 import { CUT_LINE, CUT_LINE_SHARE, cutWgsl } from '../../cut/draw';
+import { FOLLOW_CUT_RIM_SHADE, followCutWgsl } from '../followCut';
 import { CUT_FACE, planWgsl } from '../planLook';
 
 /**
@@ -83,6 +84,8 @@ export const HEAT_UNIFORM_BYTES = 464;
 
 /** The cut's test on the lanes every uniform block here calls the same. */
 const CUT_WGSL = cutWgsl('u.cutLo', 'u.cutHi', 'u.cutSlab');
+/** The follow cut's test (followCut.ts) on the level's uniforms: its lanes in `follow`, the camera in `camera`. */
+const FOLLOW_CUT_WGSL = followCutWgsl('u.follow', 'u.camera');
 
 /**
  * The level's atlas, its tiles, and how a fragment reads them: the bindings
@@ -1652,9 +1655,11 @@ struct MeshUniforms {
   cullCfg  : vec4<f32>,
   cutHi    : vec4<f32>,
   cutSlab  : vec4<f32>,
+  // The follow cut (followCut.ts): its far end xyz, its radius there; 0: nobody followed.
+  follow   : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : MeshUniforms;
-${CUT_WGSL}
+${CUT_WGSL}${FOLLOW_CUT_WGSL}
 // The level's texture atlas and its tiles. Their own group, so the scene
 // uniforms' bind group - shared with every other pipeline - does not have to
 // know textures exist. A 1x1 placeholder is bound when the level has none.
@@ -1766,6 +1771,8 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
   // out, and a pattern of dots shimmers as soon as the camera moves.
   let fade = cutFade(in.world);
   if (fade <= 0.0 || (u.cfg.z >= 0.999 && fade < 1.0)) { discard; }
+  // Between the follow camera and the unit it follows nothing of the level is drawn (followCut.ts).
+  if (followAway(in.world)) { discard; }
 
   var n = normalize(in.normal);
   if (u.elev.w > 0.0) {
@@ -1870,6 +1877,8 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
     base = surfaceShade(base, shadeOut, n, normalize(u.camera.xyz - in.world), surf, sw, u.cfg.w);
     shadeOut = 1.0;
   }
+  // A thin shade round the follow cut where it goes through a surface, so the hole reads as cut, not as missing.
+  shadeOut = shadeOut * (1.0 - ${FOLLOW_CUT_RIM_SHADE} * followEdge(in.world, max(length(dp1), length(dp2))));
   // Seen from behind, by the flat face: a corner's smooth normal turns away before its faces do.
   let behind = dot(faceRaw, in.normal) * dot(faceRaw, u.camera.xyz - in.world) < 0.0;
   // The open roofs from above: a plan, not a haze of see-through walls (planLook.ts).
@@ -1900,9 +1909,11 @@ struct MeshUniforms {
   cullCfg  : vec4<f32>,
   cutHi    : vec4<f32>,
   cutSlab  : vec4<f32>,
+  // The follow cut (followCut.ts): its far end xyz, its radius there; 0: nobody followed.
+  follow   : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : MeshUniforms;
-${CUT_WGSL}
+${CUT_WGSL}${FOLLOW_CUT_WGSL}
 
 struct WireOut {
   @builtin(position) pos : vec4<f32>,
@@ -1949,6 +1960,7 @@ fn fsWire(in : WireOut) -> @location(0) vec4<f32> {
     if (u.cutLo.w <= 0.0) { discard; }
     fade = fade * u.cutLo.w;
   }
+  if (followAway(in.world)) { discard; }
   return vec4<f32>(u.tint.rgb, u.cfg.z * fade);
 }
 `;

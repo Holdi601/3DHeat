@@ -656,6 +656,11 @@ export interface FrameParams {
   /** What is cut away of the level and of the data, each on its own (`cut/draw.ts`). Null draws everything. */
   cut: CutDraw | null;
   /**
+   * The follow cut (`followCut.ts`): while the camera follows a unit, the cone of the level between them that is not
+   * drawn - its far end x, y, z and its radius there. Null or absent: nobody is followed, nothing is cut.
+   */
+  followCut?: Float32Array | null;
+  /**
    * The user's volumes as a filter on the heat (volumes/gpu.ts): only the rows
    * inside them, or only those outside. Null or absent filters nothing.
    */

@@ -50,6 +50,7 @@ import {
   type ClipControl,
   type FloatTargetSupport,
   putCut,
+  setFollowCut,
 } from './glutil';
 import { solidCut } from '../../cut/draw';
 import {
@@ -2331,6 +2332,8 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
   // ------------------------------------------------------------------ frame
 
   render(params: FrameParams): FrameResult {
+    // Every level program takes the frame's follow cut with the cut (`putCut`).
+    setFollowCut(params.followCut);
     const gl = this.gl;
     this.flushTiles();
     this.stepLevelJobs();

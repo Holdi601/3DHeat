@@ -1,4 +1,5 @@
 import { CUT_GLSL, CUT_LINE, CUT_LINE_SHARE } from '../../cut/draw';
+import { FOLLOW_CUT_GLSL, FOLLOW_CUT_RIM_SHADE } from '../followCut';
 import { LINE_FADE_GLSL } from '../lineFade';
 import { CUT_FACE_GLSL, PLAN_GLSL } from '../planLook';
 import { CURVE_U0, CURVE_U1 } from '../../state/curve';
@@ -1381,7 +1382,7 @@ uniform float uElevRange;
 uniform vec2  uElevBand;       // (lowY, highY)
 
 // The cut (cut/draw.ts): fade or discard whatever is outside it.
-${CUT_GLSL}${PLAN_GLSL}${CULL_UNIFORMS}
+${CUT_GLSL}${PLAN_GLSL}${CULL_UNIFORMS}${FOLLOW_CUT_GLSL}
 layout(location = 0) out vec4 outColor;
 ${ATLAS_SAMPLE}
 ${SURFACE_GLSL}
@@ -1418,6 +1419,8 @@ ${CULL_TEST}
     if (uCutLo.w <= 0.0 || uOpacity >= 0.999) discard;
     cutFade = uCutLo.w;
   }
+  // Between the follow camera and the unit it follows nothing of the level is drawn (followCut.ts).
+  if (followAway(vWorld)) discard;
 
   vec3 n = normalize(vNormal);
   if (uFlatNormals > 0.0) {
@@ -1522,6 +1525,8 @@ ${CULL_TEST}
   }
   if (sw > 0.0) outColor = vec4(uTint * surfaceShade(base, lum, n, normalize(uCameraPos - vWorld), surf, sw, uBrightness), alpha * cutFade);
   else outColor = vec4(uTint * base * lum, alpha * cutFade);
+  // A thin shade round the follow cut where it goes through a surface, so the hole reads as cut, not as missing.
+  outColor.rgb *= 1.0 - ${FOLLOW_CUT_RIM_SHADE} * followEdge(vWorld, max(length(dp1), length(dp2)));
   // Seen from behind, by the flat face: a corner's smooth normal turns away before its faces do.
   bool behind = dot(faceRaw, vNormal) * dot(faceRaw, uCameraPos - vWorld) < 0.0;
   // The open roofs from above: a plan, not a haze of see-through walls (planLook.ts).
@@ -1660,7 +1665,8 @@ in vec3  vWorld;
 in float vFade;
 uniform vec3  uTint;
 uniform float uOpacity;
-${CUT_GLSL}${CULL_UNIFORMS}
+uniform vec3  uCameraPos;
+${CUT_GLSL}${CULL_UNIFORMS}${FOLLOW_CUT_GLSL}
 layout(location = 0) out vec4 outColor;
 void main() {
   float fade = vFade;
@@ -1670,6 +1676,7 @@ ${CULL_TEST}
     if (uCutLo.w <= 0.0) discard;
     fade *= uCutLo.w;
   }
+  if (followAway(vWorld)) discard;
   outColor = vec4(uTint, uOpacity * fade);
 }
 `;

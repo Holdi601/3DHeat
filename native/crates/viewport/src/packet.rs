@@ -363,6 +363,12 @@ impl Packet {
     }
 
     /// The level's side of the cut (cut/draw.ts), and the data's.
+    /// The follow cut (`FrameParams.followCut`, followCut.ts): its far end and its radius there; a radius of 0, or a
+    /// frame from before it, cuts nothing.
+    pub fn follow_cut(&self) -> [f32; 4] {
+        self.frame.as_ref().and_then(|f| f.get(F_FOLLOW_CUT..F_FOLLOW_CUT + 4)).and_then(|s| s.try_into().ok()).unwrap_or([0.0; 4])
+    }
+
     pub fn cut_level(&self) -> [f32; CUT_LANES as usize] {
         self.cut(F_CUT_LEVEL_ON, F_CUT_LEVEL)
     }

@@ -13,6 +13,7 @@
  * filters, the volumes - rides along only on the frames it changed.
  */
 
+import { NO_FOLLOW_CUT } from '../followCut';
 import { NO_CUT } from '../../cut/draw';
 import { SAMPLE_BLOCK, type ActiveFilter, type FrameParams, type MemberFigures, type MemberTris, type SymbolParams } from '../types';
 import { INSTANCE_STRIDE, type FigureBatch } from '../../figures/instances';
@@ -312,6 +313,8 @@ export const FRAME_FIELDS: ReadonlyArray<readonly [string, number]> = [
    */
   ['clockProj', 16],
   ['frameTime', 1],
+  /** The follow cut (`FrameParams.followCut`, followCut.ts): its far end x, y, z and its radius there; 0: none. */
+  ['followCut', 4],
 ];
 
 /** Where the frame's clock wraps (ms): float32 keeps 1/16 ms below it. */
@@ -660,6 +663,7 @@ export function writeFrame(w: PacketWriter, p: FrameParams, palette: number, vie
   set('lookLength', p.lookLength);
   if (p.clockProj) f.set(p.clockProj.subarray(0, 16), FRAME_AT.clockProj);
   set('frameTime', frameTime % FRAME_TIME_WRAP);
+  f.set(p.followCut ?? NO_FOLLOW_CUT, FRAME_AT.followCut);
   w.floats(f);
 }
 

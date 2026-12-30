@@ -12,6 +12,8 @@ struct MeshUniforms {
   cullCfg  : vec4<f32>,
   cutHi    : vec4<f32>,
   cutSlab  : vec4<f32>,
+  // The follow cut (followCut.ts): its far end xyz, its radius there; 0: nobody followed.
+  follow   : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : MeshUniforms;
 
@@ -20,6 +22,20 @@ fn cutAway(p : vec3<f32>) -> bool {
   if (u.cutHi.w < 0.5) { return false; }
   let s = dot(p.xz, u.cutSlab.xy);
   return s < u.cutSlab.z || s > u.cutSlab.w;
+}
+
+fn followGap(p : vec3<f32>) -> f32 {
+  if (u.follow.w <= 0.0) { return 1e20; }
+  let d = u.follow.xyz - u.camera.xyz;
+  let q = p - u.camera.xyz;
+  let t = dot(q, d) / max(dot(d, d), 1e-20);
+  if (t <= 0.0 || t >= 1.0) { return 1e20; }
+  return length(q - d * t) - u.follow.w * t;
+}
+fn followAway(p : vec3<f32>) -> bool { return followGap(p) < 0.0; }
+fn followEdge(p : vec3<f32>, span : f32) -> f32 {
+  let g = followGap(p);
+  return select(1.0 - smoothstep(0.0, 1.5, g / max(span, 1e-9)), 0.0, g < 0.0);
 }
 
 
@@ -68,5 +84,6 @@ fn fsWire(in : WireOut) -> @location(0) vec4<f32> {
     if (u.cutLo.w <= 0.0) { discard; }
     fade = fade * u.cutLo.w;
   }
+  if (followAway(in.world)) { discard; }
   return vec4<f32>(u.tint.rgb, u.cfg.z * fade);
 }

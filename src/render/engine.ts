@@ -84,6 +84,7 @@ import { dropLinesOn, unitsPerMetre } from '../ui/replay/replayData';
 import { gameUnitsPerMetreOf } from '../data/worldUnits';
 import { FollowRig, type RigMode } from './followRig';
 import { nearForFollow } from './followNear';
+import { FOLLOW_CUT_LANES, frameFollowCut } from './followCut';
 import { REVERSE_Z_REMAP, viewNearFor } from './depth';
 import { FAR_MODE_ID, governDart, symbolThreshold } from './symbols/lod';
 import { Domain, isEffectDomain, isWeaponDomain } from '../figures/symbolClass';
@@ -1164,6 +1165,10 @@ export class Engine {
   private boardCursor: { x: number; y: number; z: number } | null = null;
   /** Where the chase camera was, so it glides rather than jitters. */
   private chase: { x: number; y: number; z: number; yaw: number } | null = null;
+  /** Where the unit the camera follows stands this frame, in the level's space, and its size (`followCut.ts`); size 0: nobody. */
+  private readonly followAim = new Float64Array(3);
+  private followAimSize = 0;
+  private readonly followCutLanes = new Float32Array(FOLLOW_CUT_LANES);
   private lastProbe = 0;
 
   /** Set when the preferred backend was unavailable, for display. */
@@ -4651,6 +4656,8 @@ export class Engine {
       const back = this.worldCameras.get(world);
       if (back) this.restoreCamera(back);
     }
+    // Nobody followed until a follow says so this frame (`followCut.ts`).
+    this.followAimSize = 0;
     let raceBuilt: ReturnType<RaceScene['build']> | null = null;
     let raceChanged = false;
     if (vehicleTab) {
@@ -6376,6 +6383,7 @@ export class Engine {
       near: this.camera.camera.near,
       far: this.camera.camera.far,
       cut: this.cutNow,
+      followCut: this.followCutNow(),
       volumes: volumeDraw,
       // Where the volumes cut the level: in every mode, the race tab aside.
       volumeContours: raceTab ? null : volumeContourDraw(useVolumeStore.getState().volumes),
@@ -6583,6 +6591,7 @@ export class Engine {
     this.camera.yaw = this.chase.yaw;
     this.camera.pitch = -Math.atan2(up, back) * 0.8;
     this.camera.moved = true;
+    this.aimAt(car.x, car.y, car.z, Math.max(race.view.carScale, 1));
   }
 
   /**
@@ -6700,6 +6709,7 @@ export class Engine {
         reset: r.viewReset,
       });
       if (rigMode === 'cockpit' || rigMode === 'padlock') this.rigNear = cockpitClip(this.dataset, follow) * size;
+      else this.aimAt(t.x, t.y, t.z, size);
       if (zoom !== 1) r.setFollowDistance(r.followDistance * zoom);
       return;
     }
@@ -6776,6 +6786,20 @@ export class Engine {
     c.pitch = pitch;
     c.moved = true;
     this.followCam = { person: follow, fx, fy, fz, head, rel, yaw, pitch, px, py, pz };
+    this.aimAt(t.x, t.y, t.z, this.figureScaleAt(follow) * units);
+  }
+
+  /** The unit the camera follows this frame, where it stands in the level's (unmirrored) space and how big, in data units a metre (`followCut.ts`). */
+  private aimAt(x: number, y: number, z: number, size: number): void {
+    this.followAim[0] = x;
+    this.followAim[1] = y;
+    this.followAim[2] = z;
+    this.followAimSize = size;
+  }
+
+  /** The follow cut this frame (`FrameParams.followCut`): from the camera to the unit followed; null while nobody is, and in a parallel view. */
+  private followCutNow(): Float32Array | null {
+    return frameFollowCut(this.followAimSize, this.camera.projection === 'orthographic', this.camPos, this.followAim, this.mirror[1], this.followCutLanes);
   }
 
   /** The scene's scale for the tactical display: the level's bounds where it has a model, else the data's. */

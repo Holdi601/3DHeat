@@ -25,6 +25,8 @@ struct MeshUniforms {
   cullCfg  : vec4<f32>,
   cutHi    : vec4<f32>,
   cutSlab  : vec4<f32>,
+  // The follow cut (followCut.ts): its far end xyz, its radius there; 0: nobody followed.
+  follow   : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : MeshUniforms;
 
@@ -33,6 +35,20 @@ fn cutAway(p : vec3<f32>) -> bool {
   if (u.cutHi.w < 0.5) { return false; }
   let s = dot(p.xz, u.cutSlab.xy);
   return s < u.cutSlab.z || s > u.cutSlab.w;
+}
+
+fn followGap(p : vec3<f32>) -> f32 {
+  if (u.follow.w <= 0.0) { return 1e20; }
+  let d = u.follow.xyz - u.camera.xyz;
+  let q = p - u.camera.xyz;
+  let t = dot(q, d) / max(dot(d, d), 1e-20);
+  if (t <= 0.0 || t >= 1.0) { return 1e20; }
+  return length(q - d * t) - u.follow.w * t;
+}
+fn followAway(p : vec3<f32>) -> bool { return followGap(p) < 0.0; }
+fn followEdge(p : vec3<f32>, span : f32) -> f32 {
+  let g = followGap(p);
+  return select(1.0 - smoothstep(0.0, 1.5, g / max(span, 1e-9)), 0.0, g < 0.0);
 }
 
 // The level's texture atlas and its tiles. Their own group, so the scene
@@ -347,6 +363,8 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
   // out, and a pattern of dots shimmers as soon as the camera moves.
   let fade = cutFade(in.world);
   if (fade <= 0.0 || (u.cfg.z >= 0.999 && fade < 1.0)) { discard; }
+  // Between the follow camera and the unit it follows nothing of the level is drawn (followCut.ts).
+  if (followAway(in.world)) { discard; }
 
   var n = normalize(in.normal);
   if (u.elev.w > 0.0) {
@@ -451,6 +469,8 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
     base = surfaceShade(base, shadeOut, n, normalize(u.camera.xyz - in.world), surf, sw, u.cfg.w);
     shadeOut = 1.0;
   }
+  // A thin shade round the follow cut where it goes through a surface, so the hole reads as cut, not as missing.
+  shadeOut = shadeOut * (1.0 - 0.45 * followEdge(in.world, max(length(dp1), length(dp2))));
   // Seen from behind, by the flat face: a corner's smooth normal turns away before its faces do.
   let behind = dot(faceRaw, in.normal) * dot(faceRaw, u.camera.xyz - in.world) < 0.0;
   // The open roofs from above: a plan, not a haze of see-through walls (planLook.ts).

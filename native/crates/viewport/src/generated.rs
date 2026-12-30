@@ -320,4 +320,5 @@ pub const F_SHOW_LOOK: usize = 197;
 pub const F_LOOK_LENGTH: usize = 198;
 pub const F_CLOCK_PROJ: usize = 199;
 pub const F_FRAME_TIME: usize = 215;
-pub const FRAME_WORDS: usize = 216;
+pub const F_FOLLOW_CUT: usize = 216;
+pub const FRAME_WORDS: usize = 220;
