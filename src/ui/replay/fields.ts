@@ -8,6 +8,7 @@
  * written with "~".
  */
 
+import { personStateColumns, stateAt, statesOffered } from '../../person/personStates';
 import { domainOfWord, isVehicleField, rowAtTime, VEHICLE_FIELDS, vehicleFieldText } from './kindFields';
 import { flightSeries, flightSeriesSoon, PARAM_BY_ID, paramKindIn, PARAMS, valueAt, type FlightSeries, type ParamKind } from '../../data/flight';
 import { num, t } from '../../i18n';
@@ -25,7 +26,7 @@ import { operatorLabel } from '../../figures/tactical';
 import { postureColumns, postureHeld, postureSign, type PostureColumns } from '../../figures/personMotion';
 
 /** Fields that are not flight parameters. */
-export const INFO_FIELDS = ['name', 'vehicle', 'stance', 'team', 'kind', 'range', 'bearing', 'relBearing', 'aspect', 'closure', 'losRate', 'altDiff', 'bullseye', 'position', 'mgrs', 'magHeading'] as const;
+export const INFO_FIELDS = ['name', 'vehicle', 'stance', 'weapon', 'state', 'side', 'team', 'kind', 'range', 'bearing', 'relBearing', 'aspect', 'closure', 'losRate', 'altDiff', 'bullseye', 'position', 'mgrs', 'magHeading'] as const;
 
 /** Fields only a recording placed on the earth has. */
 const GEO_FIELDS = new Set(['position', 'mgrs', 'magHeading']);
@@ -212,6 +213,15 @@ export function fieldText(c: FieldContext, id: string, teamLabel: (team: number)
       const sign = postureSign(posturesOf(c.d), rowAtTime(c.d, c.person, c.time));
       return sign ? t(`docks.stance.${sign}`) : '';
     }
+    case 'weapon':
+    case 'state':
+    case 'side': {
+      // How the weapon is held, what became of them, whose side (person/personStates.ts): any game whose recording says.
+      const now = stateAt(personStateColumns(c.d), rowAtTime(c.d, c.person, c.time));
+      if (id === 'weapon') return now.hold ? t(`docks.people.hold.${now.hold}`) : '';
+      if (id === 'state') return now.states.map((x) => t(`docks.people.state.${x}`)).join(' · ');
+      return now.side ? t(`docks.people.side.${now.side}`) : '';
+    }
     case 'team':
       return c.unit.team >= 0 ? teamLabel(c.unit.team) : '';
     case 'kind':
@@ -297,7 +307,9 @@ export function datasetFields(d: Dataset): string[] {
   const placed = !!geoFrame(d);
   // Stance only where the recording says how its people hold themselves.
   const stance = postureHeld(posturesOf(d)).held.some((w) => w === 'crouch' || w === 'prone' || w === 'air');
-  const info = INFO_FIELDS.filter((f) => (f !== 'bullseye' || bullseyes(d).size > 0) && (placed || !GEO_FIELDS.has(f)) && (f !== 'stance' || stance));
+  const says = statesOffered(personStateColumns(d));
+  const has: Partial<Record<string, boolean>> = { stance, weapon: says.holds.length > 0, state: says.states.length > 0, side: says.sides.length > 0 };
+  const info = INFO_FIELDS.filter((f) => (f !== 'bullseye' || bullseyes(d).size > 0) && (placed || !GEO_FIELDS.has(f)) && has[f] !== false);
   // A tank's and a ship's own: where the data has units that drive or sail.
   const vehicle = drivesOrSails(d) ? [...VEHICLE_FIELDS] : [];
   return [...info, ...vehicle, ...params];

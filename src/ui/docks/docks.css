@@ -1813,6 +1813,12 @@
   margin: 2px 0 6px;
 }
 
+/* The name of a row of ticks, on its own line above them. */
+.app.docks .ticks .ticks-name {
+  flex-basis: 100%;
+  color: var(--text-dim);
+}
+
 .app.docks .ticks .tick {
   display: inline-flex;
   align-items: center;

@@ -588,5 +588,11 @@
   "replay.short.stance": "Stance",
   "replay.events.kind.ability": "Ability",
   "replay.events.kind.effect": "Effect",
-  "replay.events.kind.effectEnd": "Effect ends"
+  "replay.events.kind.effectEnd": "Effect ends",
+  "replay.field.weapon": "Weapon held",
+  "replay.field.state": "State",
+  "replay.field.side": "Side",
+  "replay.short.weapon": "Wpn",
+  "replay.short.state": "State",
+  "replay.short.side": "Side"
 }

@@ -553,5 +553,20 @@
   "docks.partHit.tracks": "tracks",
   "docks.partHit.engine": "engine",
   "docks.smallMap.title": "Small map",
-  "docks.style.title": "Style and figures"
+  "docks.style.title": "Style and figures",
+  "docks.people.hold.ads": "aiming down sights",
+  "docks.people.hold.high": "high ready",
+  "docks.people.hold.low": "low ready",
+  "docks.people.hold.hip": "at the hip",
+  "docks.people.hold.holstered": "holstered",
+  "docks.people.state.surrendered": "surrendered",
+  "docks.people.state.cuffed": "cuffed",
+  "docks.people.state.reported": "reported",
+  "docks.people.state.cowering": "cowering",
+  "docks.people.state.dead": "dead",
+  "docks.people.side.player": "player",
+  "docks.people.side.aiTeam": "AI team mate",
+  "docks.people.side.suspect": "suspect",
+  "docks.people.side.civilian": "civilian",
+  "docks.people.statesHint": "Untick to leave those people out while they are so; the filter bar shows it, and the heat leaves the same moments out."
 }

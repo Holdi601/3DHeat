@@ -162,7 +162,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
         if (!c.ref && isRelative(f)) continue;
         const v = fieldText(c, f, (i) => teamName(dataset, i));
         // Who it is says nothing when empty; a flight value says it has none now.
-        if (!v && (f === 'vehicle' || f === 'team' || f === 'kind' || f === 'stance')) continue;
+        if (!v && (f === 'vehicle' || f === 'team' || f === 'kind' || f === 'stance' || f === 'weapon' || f === 'state' || f === 'side')) continue;
         html += `<span>${esc(fieldName(f))}</span><b>${v ? esc(v) : '—'}</b>`;
       }
     }

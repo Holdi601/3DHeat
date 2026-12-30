@@ -9,6 +9,7 @@ import { CANON, EVENT_COLUMN, eventKindOf } from '../../data/canonical';
 import { wonLostKept } from '../../data/wonLost';
 import { stanceKept } from '../../figures/stanceFilter';
 import { partHitKept } from '../../person/partHitFilter';
+import { personStateColumns, stateFilterOf } from '../../person/personStates';
 import { toFilterSpec } from '../../insights/apply';
 import { int, num, t } from '../../i18n';
 import { filterIsActive } from '../../render/filterTables';
@@ -32,6 +33,11 @@ export interface UnitsLeft {
 export function chipWords(d: Dataset, f: FilterSpec, units?: UnitsLeft): string {
   const stance = stanceKept(f, d);
   if (stance) return `${t('replay.field.stance')}: ${t(`docks.stance.${stance}`)}`;
+  const people = stateFilterOf(f, personStateColumns(d));
+  if (people) {
+    const [name, key] = people.kind === 'holds' ? ['replay.field.weapon', 'hold'] : people.kind === 'states' ? ['replay.field.state', 'state'] : ['replay.field.side', 'side'];
+    return t('docks.filter.without', { name: t(name), values: few(people.values.map((v) => t(`docks.people.${key}.${v}`))) });
+  }
   const part = partHitKept(f, d);
   if (part) return `${t('docks.partHit.title')}: ${t(`docks.partHit.${part}`)}`;
   if (f.kind === 'range') {

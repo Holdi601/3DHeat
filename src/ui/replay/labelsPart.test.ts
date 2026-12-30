@@ -42,3 +42,33 @@ describe('Stance as a label value', () => {
     expect(fieldText(c(1.5), 'stance', () => '')).toBe('crouched');
   });
 });
+
+describe('Weapon held, state and side as label values', () => {
+  const people = (): Dataset =>
+    ({
+      id: `ps${Math.random()}`, name: 'ps', count: 3, px: new Float32Array(3), py: new Float32Array(3), pz: new Float32Array(3),
+      time: Float32Array.from([0, 1, 2]), personId: new Uint32Array(3), personLabels: ['A'], teamLabels: [], timeSorted: true,
+      attrs: [
+        { name: 'weaponState', kind: 'category', categories: ['low_ready', 'ads'], data: Uint32Array.from([0, 1, 1]), min: 0, max: 1 },
+        { name: 'arrested', kind: 'number', data: Float32Array.from([0, 0, 1]), min: 0, max: 1 },
+        { name: 'kind', kind: 'category', categories: ['suspect'], data: Uint32Array.from([0, 0, 0]), min: 0, max: 0 },
+      ],
+    }) as unknown as Dataset;
+
+  it('are offered where the recording has them, and as everyday ticks', () => {
+    const fields = datasetFields(people());
+    for (const f of ['weapon', 'state', 'side']) expect(fields).toContain(f);
+    expect(everydayValues(fields)).toEqual(expect.arrayContaining(['weapon', 'state']));
+    expect(datasetFields({ ...people(), attrs: [] } as unknown as Dataset)).not.toContain('weapon');
+  });
+
+  it('say how the weapon is held, what became of them and whose side', () => {
+    const d = people();
+    const c = (time: number) => ({ d, unit: { name: 'A', team: -1 }, person: 0, time, session: -1, units: 'metric', pos: { x: 0, y: 0, z: 0 }, k: 1, ref: null }) as unknown as FieldContext;
+    expect(fieldText(c(0.5), 'weapon', () => '')).toBe('low ready');
+    expect(fieldText(c(1.5), 'weapon', () => '')).toBe('aiming down sights');
+    expect(fieldText(c(0.5), 'state', () => '')).toBe('');
+    expect(fieldText(c(2.5), 'state', () => '')).toBe('cuffed');
+    expect(fieldText(c(0.5), 'side', () => '')).toBe('suspect');
+  });
+});

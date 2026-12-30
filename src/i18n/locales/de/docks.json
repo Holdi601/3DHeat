@@ -553,5 +553,20 @@
   "docks.partHit.tracks": "Ketten",
   "docks.partHit.engine": "Motor",
   "docks.smallMap.title": "Kleine Karte",
-  "docks.style.title": "Stil und Figuren"
+  "docks.style.title": "Stil und Figuren",
+  "docks.people.hold.ads": "zielt über Visier",
+  "docks.people.hold.high": "hoch im Anschlag",
+  "docks.people.hold.low": "tief im Anschlag",
+  "docks.people.hold.hip": "an der Hüfte",
+  "docks.people.hold.holstered": "geholstert",
+  "docks.people.state.surrendered": "ergeben",
+  "docks.people.state.cuffed": "gefesselt",
+  "docks.people.state.reported": "gemeldet",
+  "docks.people.state.cowering": "kauert",
+  "docks.people.state.dead": "tot",
+  "docks.people.side.player": "Spieler",
+  "docks.people.side.aiTeam": "KI-Teamkamerad",
+  "docks.people.side.suspect": "Verdächtiger",
+  "docks.people.side.civilian": "Zivilist",
+  "docks.people.statesHint": "Abhaken, um diese Personen auszublenden, solange sie so sind; die Filterleiste zeigt es, und die Heatmap lässt dieselben Momente weg."
 }

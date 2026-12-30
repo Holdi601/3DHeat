@@ -54,6 +54,18 @@ One set for every game. 3DHeat's own converters write these names, and your own 
 
 People whose files say no stance still walk and run by their speed, turn, fall when killed and act by their events.
 
+## Weapon held, state and side
+
+Where a recording says more of its people, the match replay shows it for every game alike:
+
+| What | Columns | Words |
+|---|---|---|
+| Weapon held | `weaponState` (also `weapon_state`, `weaponPose`) | `ads`, `high_ready`, `low_ready`, `ready` (at the hip), `holstered` |
+| Surrendered, cuffed, reported, cowering, dead | flags `surrendered`, `arrested` / `cuffed`, `reported`, `cowering`, `dead` (1 yes, 0 no, -1 not known) | or the words of `behaviour` (`cowering`, `cuffed`) and `healthStatus` (`HS_Dead`) |
+| Side | `kind` (also `side`, `faction`, `role`) | `officer` / `swat` / `player`, `suspect` / `enemy`, `civilian` / `hostage`; with an `ai` flag a player and an AI team mate are told apart |
+
+They are label values and card values (**Weapon held**, **State**, **Side**), and on the Display page under **People and stances** ticks that leave out people while they hold the weapon so, are in that state or on that side. Unticked is an ordinary filter: the filter bar shows it as a chip ("Side: without civilian") and the heat leaves the same moments out. A player cannot be told from an AI team mate where the file has no `ai` flag.
+
 ## Which figures move
 
 - **Built figures** (soldiers, operators, most heroes) and **game models** alike, on every graphics backend.

@@ -35,6 +35,8 @@ import { FigureControls } from '../panels/FigureControls';
 import { ObjectivesPanel } from '../match/ObjectivesPanel';
 import { BuildingsAndRoofs } from './BuildingsAndRoofs';
 import { figuresPart } from './figuresPart';
+import { PeopleStates } from './PeopleStates';
+import { personStateColumns } from '../../person/personStates';
 
 /**
  * The match replay's sidebar: the camera on a unit, the units, the events,
@@ -304,7 +306,7 @@ function LabelValues({ dataset, fields }: { dataset: Dataset; fields: string[] }
 }
 
 /** The values most labels want, as ticks beside each other: those the data has. */
-const EVERYDAY: readonly string[] = ['name', 'stance', 'vehicle', 'health', 'gs', 'tas'];
+const EVERYDAY: readonly string[] = ['name', 'stance', 'weapon', 'state', 'vehicle', 'health', 'gs', 'tas'];
 
 /** The everyday values the data has; one speed: over the ground where the data has it, else through the air. */
 // People: their stance in the place of a vehicle (DELTA4.md, 6).
@@ -331,14 +333,19 @@ function PeoplePanel() {
   const dataset = useRowsDataset();
   const docks = useShell((st) => st.layout === 'docks');
   const held = useMemo(() => (dataset ? postureHeld(postureColumns(dataset)) : null), [dataset]);
-  if (!docks || !held?.held.length) return null;
+  // Also where the recording says only how weapons are held, what became of people or whose side (person/personStates.ts).
+  const states = !!dataset && !!personStateColumns(dataset);
+  if (!docks || !dataset || (!held?.held.length && !states)) return null;
   const words = (list: readonly string[]) => list.map((w) => t(`docks.stance.${w}`)).join(' · ');
   return (
-    <Section title={t('docks.people.title')} right={<HeaderValue text={words(held.held)} />}>
-      <div className="hint" data-testid="people-held">
-        {t('docks.people.held', { held: words(held.held) })}
-        {held.missing.length > 0 && ` ${t('docks.people.missing', { missing: words(held.missing) })}`}
-      </div>
+    <Section title={t('docks.people.title')} right={held?.held.length ? <HeaderValue text={words(held.held)} /> : undefined}>
+      {!!held?.held.length && (
+        <div className="hint" data-testid="people-held">
+          {t('docks.people.held', { held: words(held.held) })}
+          {held.missing.length > 0 && ` ${t('docks.people.missing', { missing: words(held.missing) })}`}
+        </div>
+      )}
+      <PeopleStates d={dataset} />
     </Section>
   );
 }

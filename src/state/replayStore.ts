@@ -30,7 +30,7 @@ export const GROUND_CARD_FIELDS = ['vehicle', 'team', 'vehicleInfo', 'range', 'b
 /** A ship's: the same, its course beside its heading. */
 export const SEA_CARD_FIELDS = ['vehicle', 'team', 'vehicleInfo', 'range', 'bearing', 'gs', 'heading', 'course', 'turretHeading', 'gunElevation', 'ammo', 'shots', 'hitsTaken', 'hitsDealt', 'lastPlate', 'health'];
 /** The card of who walks: never airspeed, attitude or a turret. */
-export const PERSON_CARD_FIELDS = ['stance', 'vehicle', 'team', 'range', 'bearing', 'gs', 'heading', 'health', 'hitsTaken', 'hitsDealt'];
+export const PERSON_CARD_FIELDS = ['stance', 'weapon', 'state', 'side', 'vehicle', 'team', 'range', 'bearing', 'gs', 'heading', 'health', 'hitsTaken', 'hitsDealt'];
 export const DEFAULT_GRAPH = ['alt', 'tas'];
 
 /** The units values are written in: the viewer's one choice for everything (`state/unitsStore.ts`). */

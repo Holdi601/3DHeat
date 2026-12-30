@@ -577,5 +577,11 @@
   "replay.short.stance": "Haltung",
   "replay.events.kind.ability": "Fähigkeit",
   "replay.events.kind.effect": "Effekt",
-  "replay.events.kind.effectEnd": "Effekt endet"
+  "replay.events.kind.effectEnd": "Effekt endet",
+  "replay.field.weapon": "Waffenhaltung",
+  "replay.field.state": "Zustand",
+  "replay.field.side": "Seite",
+  "replay.short.weapon": "Waffe",
+  "replay.short.state": "Zust.",
+  "replay.short.side": "Seite"
 }
