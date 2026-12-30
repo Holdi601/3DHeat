@@ -278,3 +278,35 @@ describe('opening a session file whose data is not loaded', () => {
     await vi.waitFor(() => expect(useSessionOpen.getState().missing).toHaveLength(0), { timeout: 10_000 });
   });
 });
+
+// 2026-12-20, a real session: a member's line dropped twice within ten seconds of joining, because the hash of the
+// board it read from the server differed from the host's for the same board.
+describe('the shared layers compared with the host', () => {
+  const COLLS = ['layers', 'figures', 'codes'];
+  const empty = () => ({ title: '', layers: [{ id: 'base', name: 'Base' }], figures: [] as object[] });
+
+  it('the same document hashes the same on the host, which built it from edits, and on a member who read a snapshot', () => {
+    const make = () => {
+      let state: object = empty();
+      const reg = new DocRegistry();
+      reg.register({ key: 'tactics', colls: COLLS, get: () => state, set: (s) => void (state = s), empty });
+      return new SharedSync(() => {}, () => {}, reg);
+    };
+    const host = make();
+    host.snapshot({}, true);
+    host.remote('tactics', 'a', [
+      { op: 'meta', fields: { title: 'Push', speed: 1 } },
+      { op: 'add', coll: 'figures', id: 'f1', value: { id: 'f1', x: 0.1 + 0.2, y: -0 }, index: 0 },
+    ]);
+    // Taken out and set again: now last among the host's fields.
+    host.remote('tactics', 'b', [{ op: 'meta', fields: {}, unset: ['title'] }]);
+    host.remote('tactics', 'c', [{ op: 'meta', fields: { title: 'Push B' } }]);
+    const member = make();
+    // The server's fields in its own order, and a decimal read back one digit off.
+    member.snapshot({ tactics: { meta: { speed: 1, title: 'Push B' }, colls: { codes: [], figures: [{ y: 0, x: 0.3, id: 'f1' }], layers: [{ name: 'Base', id: 'base' }] } } }, false);
+    expect(member.confirmedHashes()).toEqual(host.confirmedHashes());
+    // A real difference still shows.
+    member.remote('tactics', 'd', [{ op: 'set', coll: 'figures', id: 'f1', fields: { x: 0.31 } }]);
+    expect(member.confirmedHashes()).not.toEqual(host.confirmedHashes());
+  });
+});

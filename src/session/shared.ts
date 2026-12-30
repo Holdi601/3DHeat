@@ -115,6 +115,31 @@ export function fromDocState(ds: DocState, d: SharedDoc): object {
   return out;
 }
 
+/**
+ * A document as text, the same for everyone who holds the same document. The host builds its copy from the edits,
+ * a member reads it from the server's snapshot, and `JSON.stringify` of the two differed while nothing did: a field
+ * taken out and set again stood last here and first there, a field the document never set was missing here and the
+ * empty document's there, and the server read some decimals back one digit off. The member then asked twice for a
+ * fresh copy, its line dropping each time (2026-12-20, a real session). So: keys sorted, a field never
+ * set as the empty document has it, empty lists left out, numbers to twelve digits.
+ */
+export function docText(doc: object, empty: object): string {
+  const canon = (v: unknown): unknown => {
+    if (typeof v === 'number') return Number.isFinite(v) ? Number(v.toPrecision(12)) + 0 : null;
+    if (Array.isArray(v)) return v.map(canon);
+    if (!v || typeof v !== 'object') return v;
+    const o = v as Fields;
+    return Object.fromEntries(
+      Object.keys(o)
+        .filter((k) => o[k] !== undefined)
+        .sort()
+        .map((k) => [k, canon(o[k])]),
+    );
+  };
+  const all = canon({ ...empty, ...doc }) as Fields;
+  return JSON.stringify(Object.fromEntries(Object.entries(all).filter(([, v]) => !(Array.isArray(v) && !v.length))));
+}
+
 /** Whether a document is under fog of war now (`fog: {on, reveal}` in its own fields): the server sends it to each member as their side sees it. */
 export function underFog(doc: unknown): boolean {
   const f = doc && typeof doc === 'object' ? (doc as { fog?: { on?: unknown; reveal?: unknown } }).fog : undefined;
@@ -400,7 +425,7 @@ export class SharedSync {
   confirmedHashes(): Record<string, string> {
     const out: Record<string, string> = {};
     // A document under fog of war differs by design: each member has it as their side sees it (`fog.rs`).
-    for (const [k, s] of this.byKey) if (s.doc && !underFog(s.confirmed)) out[k] = hashText(JSON.stringify(s.confirmed));
+    for (const [k, s] of this.byKey) if (s.doc && !underFog(s.confirmed)) out[k] = hashText(docText(s.confirmed, s.doc.empty()));
     return out;
   }
 

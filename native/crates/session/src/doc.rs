@@ -405,6 +405,20 @@ mod tests {
         assert_eq!(e.owner.as_deref(), Some("alice"));
     }
 
+    /// A decimal comes out of a snapshot as it went in: read back one digit off (serde_json's quick way), the
+    /// members' hash of the board differed from the host's for ever (2026-12-20).
+    #[test]
+    fn decimals_are_read_back_exactly() {
+        let mut x = 0.123_456_789_f64;
+        for i in 0..2000 {
+            x = (x * 9301.0 + 49_297.13).rem_euclid(233_280.0) / 7.3;
+            let mut d = Doc::default();
+            apply(&mut d, &[op(OpKind::Add, "figures", "f1", &format!("{{\"x\":{x}}}"))], "h");
+            let v: Value = serde_json::from_str(&d.to_json()).unwrap();
+            assert_eq!(v["colls"]["figures"][0]["x"].as_f64().unwrap().to_bits(), x.to_bits(), "{i}: {x}");
+        }
+    }
+
     #[test]
     fn set_after_delete_does_nothing_and_add_keeps_order() {
         let mut d = Doc::default();

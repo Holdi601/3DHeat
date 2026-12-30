@@ -17,8 +17,8 @@ heat3d-proto = { path = "../proto" }
 heat3d-sandbox = { path = "../sandbox" }
 prost = "0.14"
 serde = { version = "1", features = ["derive"] }
-# Key order kept (members hash the shared layers' JSON as the browsers order it).
-serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
+# Key order kept, and every decimal read back exactly (members hash the shared layers: `docText` in `src/session/shared.ts`).
+serde_json = { version = "1", features = ["preserve_order", "raw_value", "float_roundtrip"] }
 argon2 = "0.6"
 rand = "0.10"
 sha2 = "0.11"
