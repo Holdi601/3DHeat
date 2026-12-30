@@ -61,6 +61,8 @@ if (import.meta.env.DEV) {
       'ui/panels/OpenData': () => import('./ui/panels/OpenData'),
       'insights/store': () => import('./insights/store'),
       'insights/search': () => import('./insights/search'),
+      'assistant/store': () => import('./assistant/store'),
+      'insights/ai/settings': () => import('./insights/ai/settings'),
       'ui/insights/show': () => import('./ui/insights/show'),
       'insights/highlight': () => import('./insights/highlight'),
       'volumes/store': () => import('./volumes/store'),

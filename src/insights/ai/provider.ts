@@ -9,6 +9,8 @@
  * here (`settings.ts` keeps it, in memory unless the user opts in).
  */
 
+import { appLine } from './appLine';
+
 export type ProviderKind = 'anthropic' | 'openai';
 
 export interface AiConfig {
@@ -28,10 +30,10 @@ export interface Preset {
   key: boolean;
 }
 
-export const ANTHROPIC_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5'];
+export const ANTHROPIC_MODELS = ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-opus-5-5', 'claude-sonnet-5-5'];
 
 export const PRESETS: Preset[] = [
-  { id: 'anthropic', kind: 'anthropic', baseUrl: 'https://api.anthropic.com', model: 'claude-opus-5-5', key: true },
+  { id: 'anthropic', kind: 'anthropic', baseUrl: 'https://api.anthropic.com', model: 'claude-opus-5-6', key: true },
   { id: 'openai', kind: 'openai', baseUrl: 'https://api.openai.com/v1', model: '', key: true },
   { id: 'openrouter', kind: 'openai', baseUrl: 'https://openrouter.ai/api/v1', model: '', key: true },
   { id: 'ollama', kind: 'openai', baseUrl: 'http://localhost:11434/v1', model: '', key: false },
@@ -40,7 +42,7 @@ export const PRESETS: Preset[] = [
   { id: 'custom', kind: 'openai', baseUrl: '', model: '', key: false },
 ];
 
-export type AiErrorCode = 'config' | 'network' | 'cors' | 'mixed' | 'auth' | 'notFound' | 'rate' | 'http' | 'refusal' | 'empty' | 'stream';
+export type AiErrorCode = 'config' | 'network' | 'noAnswer' | 'plain' | 'cors' | 'mixed' | 'auth' | 'notFound' | 'rate' | 'http' | 'refusal' | 'empty' | 'stream';
 
 /** A failure said by its code (`insights.ai.err.<code>`) with the values its message needs. */
 export class AiError extends Error {
@@ -53,9 +55,9 @@ export class AiError extends Error {
   }
 }
 
-const trimSlash = (u: string) => u.trim().replace(/\/+$/, '');
+export const trimSlash = (u: string) => u.trim().replace(/\/+$/, '');
 /** Anthropic's paths start at /v1; a base URL given with it is taken as it is. */
-const anthropicBase = (u: string) => trimSlash(u).replace(/\/v1$/, '');
+export const anthropicBase = (u: string) => trimSlash(u).replace(/\/v1$/, '');
 
 /** A host on this computer or the local network: where a "no answer" is most often CORS or a server not started. */
 export function isLocalUrl(url: string): boolean {
@@ -83,15 +85,18 @@ function headers(cfg: AiConfig): Record<string, string> {
 }
 
 /** fetch, with the failures a browser gives turned into ones a user can act on. */
-async function call(cfg: AiConfig, url: string, init: RequestInit): Promise<Response> {
+export async function call(cfg: AiConfig, url: string, init: RequestInit): Promise<Response> {
   if (typeof location !== 'undefined' && location.protocol === 'https:' && url.startsWith('http:') && !isLocalUrl(url)) {
     throw new AiError('mixed', { url });
   }
   let res: Response;
+  const line = appLine();
   try {
-    res = await fetch(url, { ...init, headers: headers(cfg) });
+    res = line ? await line.send(cfg, headers({ ...cfg, key: '' })['anthropic-beta'], url, init) : await fetch(url, { ...init, headers: headers(cfg) });
   } catch (e) {
     if ((e as Error).name === 'AbortError') throw e;
+    // The app asks the server itself: no page rules in between, so no answer is just that.
+    if (line) throw new AiError((e as Error).message === 'plain' ? 'plain' : 'noAnswer', { url: trimSlash(url.replace(/[?#].*$/, '')) });
     const origin = typeof location !== 'undefined' ? location.origin : '';
     throw new AiError(isLocalUrl(url) ? 'cors' : 'network', { url: trimSlash(url.replace(/[?#].*$/, '')), origin });
   }

@@ -102,5 +102,12 @@
   "insights.outcome.spot": "{team} itt: {place} {wpa} {n} párbaj alatt",
   "insights.cast.kind.turning": "Fordulópont",
   "insights.cast.say.turning": "{actor} leteríti {victim} játékost: a(z) {team} esélye a kör megnyerésére {fromPct}-ról {toPct}-ra változik",
-  "insights.cast.result": "{result, select, won {- és megnyerik a kört} lost {- de elvesztik a kört} other {}}"
+  "insights.cast.result": "{result, select, won {- és megnyerik a kört} lost {- de elvesztik a kört} other {}}",
+  "insights.ai.preset.computer": "The model server set up on this computer",
+  "insights.ai.keyOwn": "Its address and token come from this computer's settings; the token is never shown.",
+  "insights.ai.keyKept": "Your key is in this computer's key store.",
+  "insights.ai.keyForget": "Remove the key",
+  "insights.ai.keyHintApp": "Kept in this computer's key store as soon as you leave the field, and sent only to the base URL above. Never logged, never in saved views, exports or .3dheat files.",
+  "insights.ai.err.noAnswer": "No answer from {url}. Is the server running, and is the address right?",
+  "insights.ai.err.plain": "{url} is not encrypted and not in your home network: your key and data would travel in the open. Use an https address."
 }

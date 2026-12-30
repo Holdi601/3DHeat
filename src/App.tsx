@@ -110,6 +110,7 @@ import { useCameraShown } from './ui/cameraShown';
 import { PickCard } from './ui/PickCard';
 import { HeatLabels } from './ui/heatInspect/HeatLabels';
 import { CasterCinema } from './ui/insights/CasterCinema';
+import { AskWindow } from './ui/assistant/AskPanel';
 import { FindingOverlay } from './ui/insights/FindingOverlay';
 import { ViewsPanel } from './ui/panels/ViewsPanel';
 import { NotesPanel } from './ui/notes/NotesPanel';
@@ -827,6 +828,7 @@ export function App() {
                 </>
               )}
               <DashboardWindow />
+              <AskWindow />
               <HelpPanel />
               {!globeTab && <WorldOverlay />}
               {!globeTab && <WorldCredits />}

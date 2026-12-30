@@ -150,7 +150,14 @@
   gap: 6px;
 }
 
-.ins-ai-dialog input,
+.ins-ai-dialog.inline .units-popover-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+}
+
+.ins-ai-dialog input:not([type='checkbox']),
 .ins-ai-dialog select {
   width: 100%;
   box-sizing: border-box;

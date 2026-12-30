@@ -102,5 +102,12 @@
   "insights.outcome.spot": "{team} bei {place} {wpa} über {n} Duelle",
   "insights.cast.kind.turning": "Wendepunkt",
   "insights.cast.say.turning": "{actor} schaltet {victim} aus: Die Chance von {team}, die Runde zu gewinnen, steigt von {fromPct} auf {toPct}",
-  "insights.cast.result": "{result, select, won {- und sie gewinnen die Runde} lost {- aber sie verlieren die Runde} other {}}"
+  "insights.cast.result": "{result, select, won {- und sie gewinnen die Runde} lost {- aber sie verlieren die Runde} other {}}",
+  "insights.ai.preset.computer": "Der Modell-Server, der auf diesem Computer eingerichtet ist",
+  "insights.ai.keyOwn": "Adresse und Token kommen aus den Einstellungen dieses Computers; das Token wird nie angezeigt.",
+  "insights.ai.keyKept": "Dein Schlüssel liegt im Schlüsselspeicher dieses Computers.",
+  "insights.ai.keyForget": "Schlüssel entfernen",
+  "insights.ai.keyHintApp": "Liegt im Schlüsselspeicher dieses Computers, sobald du das Feld verlässt, und geht nur an die Basis-URL oben. Nie protokolliert, nie in gespeicherten Ansichten, Exporten oder .3dheat-Dateien.",
+  "insights.ai.err.noAnswer": "Keine Antwort von {url}. Läuft der Server, und stimmt die Adresse?",
+  "insights.ai.err.plain": "{url} ist unverschlüsselt und nicht in deinem Heimnetz: Schlüssel und Daten wären offen lesbar. Nimm eine https-Adresse."
 }

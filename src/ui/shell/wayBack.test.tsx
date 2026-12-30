@@ -27,6 +27,7 @@ const WINDOWS: Record<string, string> = {
   'library/LibraryView.tsx': 'library-add',
   'library/LibrarySetup.tsx': 'library-setup',
   'ui/UnitsPicker.tsx': 'units',
+  'ui/assistant/AskPanel.tsx': 'ask',
   'ui/breakdown/BreakdownPanel.tsx': 'breakdown',
   'ui/compare/ComparePanel.tsx': 'compare',
   'ui/damage/DamagePanel.tsx': 'damage',

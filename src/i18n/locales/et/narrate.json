@@ -102,5 +102,12 @@
   "insights.outcome.spot": "{team} kohas {place} {wpa} {n} duellis",
   "insights.cast.kind.turning": "Pöördepunkt",
   "insights.cast.say.turning": "{actor} lööb maha mängija {victim}: poole {team} võimalus vooru võita muutub {fromPct} pealt {toPct} peale",
-  "insights.cast.result": "{result, select, won {- ja nad võidavad vooru} lost {- aga nad kaotavad vooru} other {}}"
+  "insights.cast.result": "{result, select, won {- ja nad võidavad vooru} lost {- aga nad kaotavad vooru} other {}}",
+  "insights.ai.preset.computer": "The model server set up on this computer",
+  "insights.ai.keyOwn": "Its address and token come from this computer's settings; the token is never shown.",
+  "insights.ai.keyKept": "Your key is in this computer's key store.",
+  "insights.ai.keyForget": "Remove the key",
+  "insights.ai.keyHintApp": "Kept in this computer's key store as soon as you leave the field, and sent only to the base URL above. Never logged, never in saved views, exports or .3dheat files.",
+  "insights.ai.err.noAnswer": "No answer from {url}. Is the server running, and is the address right?",
+  "insights.ai.err.plain": "{url} is not encrypted and not in your home network: your key and data would travel in the open. Use an https address."
 }

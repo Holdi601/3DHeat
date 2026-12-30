@@ -102,5 +102,12 @@
   "insights.outcome.spot": "{team} 在 {place}：{n} 次對槍中 {wpa}",
   "insights.cast.kind.turning": "轉折點",
   "insights.cast.say.turning": "{actor} 擊倒 {victim}：{team} 贏下該回合的機會從 {fromPct} 變為 {toPct}",
-  "insights.cast.result": "{result, select, won {- 並贏下該回合} lost {- 但輸掉該回合} other {}}"
+  "insights.cast.result": "{result, select, won {- 並贏下該回合} lost {- 但輸掉該回合} other {}}",
+  "insights.ai.preset.computer": "The model server set up on this computer",
+  "insights.ai.keyOwn": "Its address and token come from this computer's settings; the token is never shown.",
+  "insights.ai.keyKept": "Your key is in this computer's key store.",
+  "insights.ai.keyForget": "Remove the key",
+  "insights.ai.keyHintApp": "Kept in this computer's key store as soon as you leave the field, and sent only to the base URL above. Never logged, never in saved views, exports or .3dheat files.",
+  "insights.ai.err.noAnswer": "No answer from {url}. Is the server running, and is the address right?",
+  "insights.ai.err.plain": "{url} is not encrypted and not in your home network: your key and data would travel in the open. Use an https address."
 }

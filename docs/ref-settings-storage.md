@@ -22,7 +22,8 @@ What the viewer keeps in your browser (`localStorage`) between visits. Nothing o
 | `3dheat.versus.pins` |  | `src/ui/versus/VersusPanel.tsx` |
 | `3dheat.volumes.…` | volumes, per dataset | `src/volumes/store.ts` |
 | `heat3d.ai` | external AI: provider, address, model, options (not the key) | `src/insights/ai/settings.ts` |
-| `heat3d.ai.key` | the external AI key, only when *Remember the key* is ticked | `src/insights/ai/settings.ts` |
+| `heat3d.ai.key` | the external AI key, only when *Remember the key* is ticked; in the app never, the system's key store has it | `src/insights/ai/settings.ts` |
+| `heat3d.ai.agreed` | the services you agreed to send questions to ([Ask](assistant.md)) | `src/assistant/store.ts` |
 | `heat3d.barSizes` |  | `src/render/barSize.ts` |
 | `heat3d.blockBuild` |  | `src/data/loader.ts` |
 | `heat3d.bookmarks.…` | bookmarks, per recording | `src/ui/replay/bookmarks.ts` |

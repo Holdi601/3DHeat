@@ -176,14 +176,14 @@ The built-in narrator works offline, in your language.
 
 ### External AI
 
-**AI settings** lets an AI model of your choice write the debrief instead:
+**AI settings** lets an AI model of your choice write the debrief instead. The same settings are for [Ask](assistant.md), which answers a question by using 3DHeat:
 
 | Setting | Meaning |
 |---|---|
 | **Provider** | Anthropic (Claude), OpenAI (ChatGPT), OpenRouter, Ollama (local), LM Studio (local), llama.cpp server (local), or any OpenAI-compatible endpoint |
 | **Base URL**, **Model** | Filled in by the provider; **List models** asks the server |
 | **API key** | Sent only to the base URL. Never logged, never saved in views, exports or `.3dheat` files. Most local servers need none. |
-| **Remember the key in this browser** | Off by default: the key is forgotten when the page closes |
+| **Remember the key in this browser** | Off by default: the key is forgotten when the page closes. In the app there is no such choice: the key goes into the system's key store (Windows Credential Manager, the desktop keyring on Linux) and the page cannot read it back; **Remove the key** deletes it there |
 | **Use an external AI** | Off by default |
 | **Send player names** | Off by default: players are sent as P1, P2 ... |
 

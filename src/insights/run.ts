@@ -263,8 +263,11 @@ function* shownRows(p: Prep): Generator<void, Uint8Array | null, void> {
   return out;
 }
 
+/** From this many matches on, the tested findings stand above the match story. */
+const TESTED_FIRST = 6;
+
 /**
- * The match story (`story.ts`) on top, the detectors' findings below it, and
+ * The match story (`story.ts`) on top (one or a few matches), the detectors' findings below it, and
  * every one of them counted again from the rows (`validate.ts`): a finding
  * whose numbers do not hold is not shown. A player found on one of their
  * lives alone (a War Thunder track) is the story's to tell, by player.
@@ -306,7 +309,9 @@ function* finishStory(rep: InsightReport, p: Prep, pick: StoryPick, withStory: b
   for (const r of rejected) console.warn(`insights: left out ${r.id}, its numbers do not hold (${r.why})`);
   const st = kept.filter((i) => i.detector === 'story').sort((a, b) => b.strength - a.strength);
   const rest = kept.filter((i) => i.detector !== 'story').slice(0, GRID_KEPT);
-  out.insights = [...st, ...rest];
+  // One match is told as a story. Over many, what was tested against chance and the rest of the data comes first.
+  const tested = rep.dataset.matches >= TESTED_FIRST ? rest.filter((i) => i.detector === 'contrast') : [];
+  out.insights = [...tested, ...st, ...rest.filter((i) => !tested.includes(i))];
   out.rejected = rejected;
   return out;
 }

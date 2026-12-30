@@ -29,6 +29,7 @@
 #[macro_use]
 mod say;
 
+mod ai;
 mod close_guard;
 mod crash;
 mod files;
@@ -251,6 +252,11 @@ fn main() {
         .manage(viewport::Viewports::default())
         .invoke_handler(ipc_stats::counted(tauri::generate_handler![
             core_endpoint,
+            ai::ai_here,
+            ai::ai_key_keep,
+            ai::ai_key_forget,
+            ai::ai_send,
+            ai::ai_stop,
             close_guard::close_seen,
             close_guard::close_quit,
             memory::host_memory,

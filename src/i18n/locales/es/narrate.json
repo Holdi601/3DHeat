@@ -102,5 +102,12 @@
   "insights.outcome.spot": "{team} en {place} {wpa} en {n} duelos",
   "insights.cast.kind.turning": "Punto de inflexión",
   "insights.cast.say.turning": "{actor} abate a {victim}: la probabilidad de {team} de ganar la ronda pasa de {fromPct} a {toPct}",
-  "insights.cast.result": "{result, select, won {- y se llevan la ronda} lost {- pero pierden la ronda} other {}}"
+  "insights.cast.result": "{result, select, won {- y se llevan la ronda} lost {- pero pierden la ronda} other {}}",
+  "insights.ai.preset.computer": "The model server set up on this computer",
+  "insights.ai.keyOwn": "Its address and token come from this computer's settings; the token is never shown.",
+  "insights.ai.keyKept": "Your key is in this computer's key store.",
+  "insights.ai.keyForget": "Remove the key",
+  "insights.ai.keyHintApp": "Kept in this computer's key store as soon as you leave the field, and sent only to the base URL above. Never logged, never in saved views, exports or .3dheat files.",
+  "insights.ai.err.noAnswer": "No answer from {url}. Is the server running, and is the address right?",
+  "insights.ai.err.plain": "{url} is not encrypted and not in your home network: your key and data would travel in the open. Use an https address."
 }

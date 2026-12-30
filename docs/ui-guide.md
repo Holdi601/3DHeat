@@ -122,7 +122,9 @@ The viewer remembers, in this browser: which sections are open, the group picked
 - a camera view (*Camera: Top*, *Camera: Iso NE*, *Perspective*, *Parallel*);
 - a panel (*Volumes*, *Camera path & render*);
 - a setting in any panel, also in a closed one or on another workspace (*Sprite radius*, *Saturation point*, *Follow the view*);
-- a saved view, by its name or its note.
+- a saved view, by its name or its note;
+- something in the loaded data: a value to filter by (*bow*), a match, a finding, a map on this computer. It runs as a [command](commands.md), and the line that says what it did has an **Undo**;
+- with the AI switched on, whatever you typed as a question (*Ask: ...*, see [Ask](assistant.md)).
 
 `↑` `↓` move, `Enter` runs, `Esc` closes. Each line shows the group and the key, when there is one. A setting is *revealed*: the viewer goes to its workspace (and to the view mode that shows it), shows the side panel and the group, opens the sections around it, scrolls to it, highlights it and puts the keyboard focus on it - so the next arrow key or typed number changes it. With nothing typed, the last commands run come first.
 

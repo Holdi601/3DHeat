@@ -102,5 +102,12 @@
   "insights.outcome.spot": "{team}、{place}：{n}回のデュエルで{wpa}",
   "insights.cast.kind.turning": "転換点",
   "insights.cast.say.turning": "{actor}が{victim}を倒す：{team}のラウンド勝利確率が{fromPct}から{toPct}に変わる",
-  "insights.cast.result": "{result, select, won {- そしてラウンドを取る} lost {- しかしラウンドを落とす} other {}}"
+  "insights.cast.result": "{result, select, won {- そしてラウンドを取る} lost {- しかしラウンドを落とす} other {}}",
+  "insights.ai.preset.computer": "The model server set up on this computer",
+  "insights.ai.keyOwn": "Its address and token come from this computer's settings; the token is never shown.",
+  "insights.ai.keyKept": "Your key is in this computer's key store.",
+  "insights.ai.keyForget": "Remove the key",
+  "insights.ai.keyHintApp": "Kept in this computer's key store as soon as you leave the field, and sent only to the base URL above. Never logged, never in saved views, exports or .3dheat files.",
+  "insights.ai.err.noAnswer": "No answer from {url}. Is the server running, and is the address right?",
+  "insights.ai.err.plain": "{url} is not encrypted and not in your home network: your key and data would travel in the open. Use an https address."
 }

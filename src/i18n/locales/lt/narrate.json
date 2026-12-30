@@ -102,5 +102,12 @@
   "insights.outcome.spot": "{team} vietoje {place} {wpa} per {n} dvikovų",
   "insights.cast.kind.turning": "Lūžio taškas",
   "insights.cast.say.turning": "{actor} nukauna {victim}: {team} šansas laimėti raundą keičiasi iš {fromPct} į {toPct}",
-  "insights.cast.result": "{result, select, won {- ir jie laimi raundą} lost {- bet jie pralaimi raundą} other {}}"
+  "insights.cast.result": "{result, select, won {- ir jie laimi raundą} lost {- bet jie pralaimi raundą} other {}}",
+  "insights.ai.preset.computer": "The model server set up on this computer",
+  "insights.ai.keyOwn": "Its address and token come from this computer's settings; the token is never shown.",
+  "insights.ai.keyKept": "Your key is in this computer's key store.",
+  "insights.ai.keyForget": "Remove the key",
+  "insights.ai.keyHintApp": "Kept in this computer's key store as soon as you leave the field, and sent only to the base URL above. Never logged, never in saved views, exports or .3dheat files.",
+  "insights.ai.err.noAnswer": "No answer from {url}. Is the server running, and is the address right?",
+  "insights.ai.err.plain": "{url} is not encrypted and not in your home network: your key and data would travel in the open. Use an https address."
 }

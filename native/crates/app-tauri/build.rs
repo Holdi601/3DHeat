@@ -34,6 +34,11 @@ fn main() {
         tauri_build::Attributes::new()
             .app_manifest(tauri_build::AppManifest::new().commands(&[
                 "core_endpoint",
+                "ai_here",
+                "ai_key_keep",
+                "ai_key_forget",
+                "ai_send",
+                "ai_stop",
                 "close_seen",
                 "close_quit",
                 "shared_echo",

@@ -53,6 +53,8 @@ import { rankOf, useSessionStore } from '../../session/store';
 import { hitsLoaded, startNew, unloadData, unloadLevel } from '../../session/unload';
 import { useMass } from '../../mass/client';
 import { runOutcome } from '../../mass/outcomeClient';
+import { openAsk } from '../assistant/AskPanel';
+import { runCommand } from '../assistant/paletteCommands';
 import { dashboardCommands } from '../dashboards/DashboardWindow';
 
 export { score } from './match';
@@ -427,6 +429,13 @@ export function buildCommands(engine: Engine | null): Command[] {
       t('outcome.cmd.words'),
     );
   }
+  // The command layer (src/commands): what stands out, and the assistant's page.
+  if (useStore.getState().dataset)
+    action('standouts', t('insights.run'), async () => {
+      await reveal({ path: ['insights.title'] });
+      await runCommand(engine, 'find_standouts', {});
+    });
+  action('ask', t('assistant.cmd.open'), () => openAsk(), undefined, t('assistant.cmd.words'));
   // Dashboards: new, from a template, open one, the page shown out as PNG / PDF.
   for (const c of dashboardCommands()) action(c.id, c.label, c.run, undefined, c.words);
   action('noteHere', t('shell.cmd.noteHere'), () => noteHere(engine), keysOf('noteHere'), t('shell.cmd.noteWords'));

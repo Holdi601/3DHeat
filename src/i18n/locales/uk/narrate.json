@@ -102,5 +102,12 @@
   "insights.outcome.spot": "{team} на {place} {wpa} за {n} дуелей",
   "insights.cast.kind.turning": "Переломний момент",
   "insights.cast.say.turning": "{actor} вбиває {victim}: шанс {team} виграти раунд змінюється з {fromPct} до {toPct}",
-  "insights.cast.result": "{result, select, won {- і вони виграють раунд} lost {- але вони програють раунд} other {}}"
+  "insights.cast.result": "{result, select, won {- і вони виграють раунд} lost {- але вони програють раунд} other {}}",
+  "insights.ai.preset.computer": "The model server set up on this computer",
+  "insights.ai.keyOwn": "Its address and token come from this computer's settings; the token is never shown.",
+  "insights.ai.keyKept": "Your key is in this computer's key store.",
+  "insights.ai.keyForget": "Remove the key",
+  "insights.ai.keyHintApp": "Kept in this computer's key store as soon as you leave the field, and sent only to the base URL above. Never logged, never in saved views, exports or .3dheat files.",
+  "insights.ai.err.noAnswer": "No answer from {url}. Is the server running, and is the address right?",
+  "insights.ai.err.plain": "{url} is not encrypted and not in your home network: your key and data would travel in the open. Use an https address."
 }

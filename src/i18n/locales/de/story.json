@@ -73,7 +73,7 @@
   "analysis.ins.v2.zones.hot.target.compare": "Kaum jemand bleibt hier ({presShare} der ganzen Zeit): Die {kind} landen hier und werden von woanders abgefeuert.",
   "analysis.ins.v2.zones.hot.why": "Etwas an diesem Ort sorgt für viel mehr {kind}, als hier los ist: eine weite Sicht, ein enger Durchgang oder eine Stelle, auf die alle schießen.",
   "analysis.ins.v2.zones.hot.do": "Jedes gelbe Kreuz auf der Karte ist eines davon: Klick dort auf die Heatmap, um zu sehen, wer es war und von wo.",
-  "analysis.ins.v2.power.kd.what": "{kills} Abschüsse und nur {deaths} Tode an dieser Stelle, etwa {size} groß.",
+  "analysis.ins.v2.power.kd.what": "{kills} Abschüsse und {deaths, plural, =0 {kein Tod} one {nur ein Tod} other {nur {deaths} Tode}} an dieser Stelle, etwa {size} groß.",
   "analysis.ins.v2.power.kd.compare": "Wer von hier kämpfte, gewann {hereShare} seiner Kämpfe; im Rest der Karte waren es {mapShare}.",
   "analysis.ins.v2.power.kd.why": "Eine starke Stelle: Wer sie hält, gewinnt Kämpfe.",
   "analysis.ins.v2.power.kd.do": "Nimm sie früh ein. Dagegen: Nebel sie ein, oder komm von einer Seite, die sie nicht sieht.",

@@ -10,6 +10,8 @@ import { useEngine } from '../EngineContext';
 import { buildCommands, score, type Command, type CommandGroup } from './commands';
 import { Icon, type IconName } from './Icon';
 import { useShell } from './shellStore';
+import { levelsOf } from '../../commands/maps';
+import { askCommand, isQuestion, runCommand, typedCommands } from '../assistant/paletteCommands';
 import { featureOfCommand } from '../../usage/features';
 import { noteOpen, noteUse, notePaletteDone, where, withSource } from '../../usage/hooks';
 import { CloseX } from './wayBack';
@@ -61,6 +63,13 @@ function Palette() {
   const input = useRef<HTMLInputElement>(null);
   // Gathered once per opening: the page as it is now.
   const all = useMemo(() => buildCommands(engine), [engine]);
+  // The maps on this computer, once they are read.
+  const [maps, setMaps] = useState<string[]>([]);
+  useEffect(() => {
+    let here = true;
+    void levelsOf().then((m) => here && setMaps(m));
+    return () => void (here = false);
+  }, []);
   const shown = useMemo(() => {
     const q = query.trim();
     if (!q) {
@@ -69,13 +78,15 @@ function Palette() {
       const rest = all.filter((c) => c.group !== 'setting' && c.group !== 'section' && !first.includes(c));
       return [...first, ...rest].slice(0, LIMIT);
     }
-    return all
+    const asked = askCommand(q);
+    const found = [...all, ...typedCommands(q, maps, (name, args) => void runCommand(engine, name, args))]
       .map((c) => [c, score(c, q)] as const)
       .filter(([, s]) => s > 0)
       .sort((a, b) => b[1] - a[1])
       .slice(0, LIMIT)
       .map(([c]) => c);
-  }, [all, query]);
+    return !asked ? found : isQuestion(q) || !found.length ? [asked, ...found] : [...found.slice(0, LIMIT - 1), asked];
+  }, [all, query, maps, engine]);
 
   useEffect(() => setActive(0), [query]);
   useEffect(() => {
@@ -91,7 +102,8 @@ function Palette() {
 
   const run = (c: Command | undefined) => {
     if (!c) return;
-    remember(c.id);
+    // What was found in the data by typing is not kept: a name of the data would stay in this browser.
+    if (!c.id.startsWith('cmd.')) remember(c.id);
     const feature = featureOfCommand(c.id, where.ws);
     last.current.ran = feature ?? 'panel:palette';
     // What it switches is reported by the stores (workspace, group, mode, overlays); the rest is a use, or a reveal.

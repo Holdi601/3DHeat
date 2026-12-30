@@ -73,7 +73,7 @@
   "analysis.ins.v2.zones.hot.target.compare": "Hardly anyone stays here ({presShare} of all time): the {kind} land here, fired from somewhere else.",
   "analysis.ins.v2.zones.hot.why": "Something about this place causes far more {kind} than its traffic: a long view, a narrow way through, or a spot everyone shoots at.",
   "analysis.ins.v2.zones.hot.do": "Each yellow cross on the map is one of them: click the heat there to see who did it and from where.",
-  "analysis.ins.v2.power.kd.what": "{kills} kills and only {deaths} deaths in this spot about {size} across.",
+  "analysis.ins.v2.power.kd.what": "{kills} kills and {deaths, plural, =0 {no deaths} one {only one death} other {only {deaths} deaths}} in this spot about {size} across.",
   "analysis.ins.v2.power.kd.compare": "Whoever fought from here won {hereShare} of their fights; on the rest of the map it was {mapShare}.",
   "analysis.ins.v2.power.kd.why": "A strong spot: holding it wins fights.",
   "analysis.ins.v2.power.kd.do": "Take it early. Against it: smoke it, or come at it from a side it cannot see.",

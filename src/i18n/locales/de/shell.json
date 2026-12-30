@@ -364,5 +364,7 @@
   "shell.key.aimShells": "Zielen und Granaten ein und aus",
   "shell.library.label": "Bibliothek und neue Replays",
   "shell.library.hint": "Wo die Bibliothek ihre Ordner anlegt und was mit neuen Replays passiert, die der Watcher findet: sofort umwandeln, Originale behalten oder löschen, pro Spiel.",
-  "shell.library.open": "Öffnen…"
+  "shell.library.open": "Öffnen…",
+  "shell.key.askUndo": "Den letzten Schritt des Assistenten zurücknehmen",
+  "shell.when.askSteps": "(solange „Fragen“ den Fokus und Schritte zum Zurücknehmen hat)"
 }

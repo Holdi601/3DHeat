@@ -36,6 +36,11 @@ describe('what is planted is found', () => {
   it("not one player's evening at one window", () => {
     expect(found(r).filter((i) => near(i, AT.camp))).toEqual([]);
   });
+  it('puts what was tested above the match story once there are many matches', () => {
+    const order = r.insights.map((i) => i.detector);
+    expect(order.lastIndexOf('contrast')).toBeLessThan(order.indexOf('story') < 0 ? Infinity : order.indexOf('story'));
+    expect(order[0]).toBe('contrast');
+  });
   it('says count, effect, certainty and the way there, each number counted again', () => {
     for (const i of r.insights.filter((x) => x.detector === 'contrast')) {
       expect(i.confidence.q).toBeLessThan(0.05);

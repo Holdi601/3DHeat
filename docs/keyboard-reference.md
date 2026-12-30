@@ -42,6 +42,7 @@ From [`keys.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/ui/shell/keys.
 |---|---|
 | `F1`, `?` | Keyboard overview (`?` not while typing in a box; `F1` with the focus anywhere) |
 | `Shift+F1` | Help mode: what the colours mean, and what the label, figure or control under the pointer is ([Settings, units and keys](settings.md#help-mode)) |
+| `Ctrl+Z` | While [Ask](assistant.md) has the focus: take the assistant's last step back |
 | `Ctrl+K`, `F2` | Command palette: search every action, workspace, mode, camera view, panel and setting by name ([Interface guide](ui-guide.md#command-palette)). Works with the focus in a box too. |
 | `Ctrl+B` | Hide or show the side panel (the new layout: the page beside the view; its strip of buttons stays) |
 | `F4` | Only the view: every bar goes away. `F4` again or `Esc` brings them back |

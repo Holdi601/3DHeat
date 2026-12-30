@@ -72,7 +72,7 @@ These settings are kept in your browser between visits (nothing is sent anywhere
 - the replay's figure, symbol, label, camera and tactical display settings;
 - the playback speed and mirroring;
 - bookmarks per recording, volumes per dataset, objective layers;
-- the external AI settings (the key only if you tick *Remember*);
+- the external AI settings (the key only if you tick *Remember*; in the app the key is in the system's key store instead), and the services you agreed to send questions to;
 - the usage statistics, only if you switched them on ([what they hold](usage-statistics.md));
 - the open workspace (tab, mode, camera, settings, tactics, which files were loaded), put back after a crash or reload ([how](crash-reports.md#your-workspace-after-a-crash-or-reload)), and whether a start puts it back (**When 3DHeat starts, put my last level, data and session back**, on by default).
 

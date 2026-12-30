@@ -364,5 +364,7 @@
   "shell.key.aimShells": "Aim and shells on and off",
   "shell.library.label": "Library and new replays",
   "shell.library.hint": "Where the Library builds its folders, and what happens to new replays the Watcher finds: convert at once, keep or delete the originals, per game.",
-  "shell.library.open": "Open…"
+  "shell.library.open": "Open…",
+  "shell.key.askUndo": "Take the assistant's last step back",
+  "shell.when.askSteps": "(while Ask has the focus and steps to take back)"
 }

@@ -108,7 +108,7 @@ The server binds to `127.0.0.1` only, so neither route is reachable from the net
 
 **See**: [Heat modes](heat-modes.md) ([heat](heat.md), [sprite shape](sprite-shape.md), [colour and exposure](colour-and-exposure.md), [depth and culling](depth-and-culling.md), [difference](difference.md), [team heat](team-heat.md), [line heat](line-heat.md), [box replay](box-replay.md), [directional heat](directional-heat.md), [value weighting](value-weighting.md)) · [Timeline](timeline.md) · [Levels](levels.md) ([map images](map-images.md), [3D levels](model-levels.md), [appearance](level-appearance.md), [library](level-library.md), [world backdrop](world-backdrop.md), [its sources](world-backdrop-sources.md)) · [Camera](camera.md) ([gamepad](gamepad.md), [keys](keyboard-reference.md)) · [Camera path and video](camera-path-and-video.md)
 
-**Analyse**: [Filters and tools](filters-and-tools.md) ([filters](filters.md), [teams](teams-list.md), [entities](entities.md), [slice](slice.md), [measure](measure.md), [volumes](volumes.md), [breakdown](breakdown.md)) · [Insights](insights.md) ([knowledge lens](knowledge.md)) · [Mass analysis](mass-analysis.md)
+**Analyse**: [Filters and tools](filters-and-tools.md) ([filters](filters.md), [teams](teams-list.md), [entities](entities.md), [slice](slice.md), [measure](measure.md), [volumes](volumes.md), [breakdown](breakdown.md)) · [Insights](insights.md) ([knowledge lens](knowledge.md), [Ask](assistant.md), [commands](commands.md)) · [Mass analysis](mass-analysis.md)
 
 **Replay**: [Match replay](match-replay.md) · [Many matches at once](many-matches.md) · [Figures](figures.md) ([in the figure overlay](figure-replay.md), [credits](figure-credits.md)) · [Tacview parity](tacview-parity.md) · [Hit analysis](hit-analysis.md)
 

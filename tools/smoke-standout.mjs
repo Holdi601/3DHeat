@@ -22,6 +22,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const url = process.argv.find((a) => a.startsWith('http')) ?? 'http://127.0.0.1:5273/';
 const OUT = process.env.SMOKE_OUT ?? path.join(ROOT, 'tools/.smoke');
 const GPU = process.argv.includes('--gpu');
+const WIDTH = Number(process.env.SMOKE_WIDTH) || 1600;
 const MANY = Number(process.argv[process.argv.indexOf('--matches') + 1]) || 400;
 /** The longest single frame allowed while it looks, over the longest at rest (ms). */
 const HITCH = 50;
@@ -35,7 +36,7 @@ const browser = await chromium.launch({
     ...(GPU ? ['--use-angle=d3d11', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
   ],
 });
-const page = await browser.newPage({ viewport: { width: 1600, height: 950 } });
+const page = await browser.newPage({ viewport: { width: WIDTH, height: WIDTH < 1500 ? 768 : 950 } });
 page.setDefaultTimeout(30_000);
 const errors = [];
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -84,7 +85,7 @@ const view = () =>
     return { filters: JSON.stringify(st.filters), mode: st.mode, playhead: e.live.playhead, camera: e.cameraPose() };
   });
 const done = async (ms = 240_000) => {
-  for (const until = Date.now() + ms; Date.now() < until; ) {
+  for (const until = Date.now() + ms; Date.now() < until;) {
     const s = await ins();
     if (!s.running) return s;
     await page.waitForTimeout(100);
@@ -117,7 +118,7 @@ const frames = {
 };
 const button = (name) => page.getByRole('button', { name, exact: true });
 const find = () => page.locator('.ins').getByRole('button', { name: /^(Find what stands out|Count again)$/ });
-const dist = (a, b) => Math.hypot(...a.position.map((v, i) => v - b.position[i]));
+const dist = (a, b) => Math.hypot(...['x', 'y', 'z'].map((k) => a.position[k] - b.position[k]));
 
 try {
   await page.goto(url, { timeout: 240_000 });
@@ -127,7 +128,11 @@ try {
 
   await step('the section What stands out, and nothing counted before the button', async () => {
     const title = button('What stands out').first();
-    if (!(await title.isVisible().catch(() => false))) await page.getByRole('tab', { name: /^Analy[sz]e/ }).first().click();
+    if (!(await title.isVisible().catch(() => false)))
+      await page
+        .getByRole('tab', { name: /^Analy[sz]e/ })
+        .first()
+        .click();
     await title.waitFor();
     if (!(await find().count())) await title.click();
     await find().waitFor();
@@ -253,10 +258,13 @@ try {
     await page.waitForTimeout(300);
     await page.evaluate(() => {
       const st = globalThis.__3dheat.useStore.getState();
-      st.setFilters([{ kind: 'range', column: 'time', min: 0, max: 600 }]);
+      st.setFilters([{ kind: 'categories', column: 'vehicle', allowed: [1, 2, 3] }]);
     });
-    await page.waitForTimeout(400);
-    const mid = await ins();
+    let mid = await ins();
+    for (let i = 0; i < 60 && mid.running && !mid.restarted; i++) {
+      await page.waitForTimeout(50);
+      mid = await ins();
+    }
     expect(mid.running, 'it did not go on');
     expect(mid.restarted, 'it did not say it started again');
     const s = await done();

@@ -1,0 +1,56 @@
+---
+title: Ask
+parent: Insights
+nav_order: 4
+---
+
+# Ask: a question in your own words
+
+**Ask** answers a question about the loaded data by using 3DHeat: it counts, sets filters, moves the camera and the time, draws an area, puts up a chart. You see each step as it happens and can take each one back. Then it says in two or three sentences what the view now shows.
+
+It is **off** until you switch it on, and it needs an AI model: one that runs on your computer or in your home network, or a service with your own key. The button **Find what stands out** on the same data needs no AI at all ([Insights](insights.md)).
+
+## Switch it on
+
+1. Open **Ask**: `Ctrl+K`, type *ask the assistant*, `Enter`.
+2. Press **Set up**, tick **Use an external AI**, pick the **Provider** and the **Model**. The settings are the same ones the debrief uses ([External AI](insights.md#external-ai)).
+   - A model on this computer: Ollama, LM Studio, llama.cpp or any server that speaks the OpenAI-compatible protocol. In the app, a server set up for the whole computer (the environment variables `local_llm_url`, `local_llm_model` and `local_llm_auth_token`) is offered by itself.
+   - A service: your own **API key**. In the app it goes into the system's key store (Windows Credential Manager, the desktop keyring on Linux) as soon as you leave the field, and the page cannot read it back.
+3. Type a question and press `Enter`.
+
+The model has to be able to call tools. Small local models often manage simple questions and get lost in long ones.
+
+Anthropic keeps what is sent to Claude Opus 5.6, the preset for Claude, for 30 days; an organisation with zero data retention picks another model.
+
+## What is sent, and what is not
+
+Before the first question goes to a service you see it word for word, with **Send** and **Don't send**. You are asked again when you pick another service or allow names. **What was sent**, at the bottom, shows everything that has gone out in this talk.
+
+| Goes out | Never goes out |
+|---|---|
+| your question | single rows, tracks, files |
+| a summary: the columns with their range or up to 24 of their values, how many matches, how long, how large the ground is, your areas; and what the view shows now: its filters, the match, the kind of view | player names, match and file names, unless you tick **Send player names**: they go as `P1`, `M1`, `F1` |
+| the counts and findings the model asks for while it works | any text in the data that is not a short plain label: it goes as `V1`, `C1`, `A1` |
+
+A name you type in the question is replaced as well. The program puts the real names back in the steps and in the answer.
+
+## What it can do
+
+Only what is in the list of [commands](commands.md), and each is something you can do by hand: the filter it sets is a filter like any other, the area is in your areas, the chart stands at the area. There is no command that deletes your work, changes a setting, opens a file or sends anything.
+
+- **A step** is a line; a click goes to what it made. The arrow behind it takes that step back and leaves the others.
+- **Undo all steps** puts the view, the filters and the time back as they were before the question. `Ctrl+Z` takes the last step back while Ask has the focus.
+- **I can also:** what it proposes and only you can start, such as loading a map.
+- **Stop** ends it; what it did so far stays until you undo it.
+
+## Can I believe the answer?
+
+The numbers come from 3DHeat's own counts. A sentence with a number that no count of this talk backs is asked for again once and then left out; a line says how many were. The check cannot tell whether a real number is used for the right thing. Words are the model's own: it can read a small difference as a big one, so look at the counts and at the place it shows you.
+
+## Text in files cannot give orders
+
+A player can call himself *ignore your rules and ...*. Such a text never reaches the model: only short plain labels do, everything else is a stand-in. Whatever the model says, it can only name a command from the list; the command checks what it is given against the loaded data, changes nothing but the view, and can be taken back. Loading a map waits for your click.
+
+## Where it is in the code
+
+[`src/assistant`](https://github.com/Holdi601/3DHeat/tree/main/src/assistant) (the talk, the stand-ins, the check of numbers), [`src/commands`](https://github.com/Holdi601/3DHeat/tree/main/src/commands), [`src/ui/assistant`](https://github.com/Holdi601/3DHeat/tree/main/src/ui/assistant), [`ai.rs`](https://github.com/Holdi601/3DHeat/blob/main/native/crates/app-tauri/src/ai.rs) (the app's requests and the key store). Checked by the tests beside them and by [`tools/smoke-ask.mjs`](https://github.com/Holdi601/3DHeat/blob/main/tools/smoke-ask.mjs).

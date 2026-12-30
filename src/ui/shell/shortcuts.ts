@@ -111,6 +111,8 @@ export const SHORTCUTS: Shortcut[] = [
   k('settings', 'shell', [['Ctrl', ',']]),
   k('library', 'shell', [['Ctrl', 'O']]),
   k('openFiles', 'shell', [['Ctrl', 'Shift', 'O']], { places: ['heat', 'match', 'race', 'plan', 'vehicle', 'globe'] }),
+  // The assistant's last step (ui/assistant), while its page has the focus and there is a step to take back.
+  k('askUndo', 'shell', [['Ctrl', 'Z']], { when: 'shell.when.askSteps', places: ALL_3D, over: ['markUndo', 'volUndo', 'undo'] }),
   k('close', 'shell', [['Esc']], { when: 'shell.when.overlay', over: ['clear', 'volCancel', 'cancel', 'libClear', 'dashBack', 'markOff'] }),
 
   // Flying (perspective).
