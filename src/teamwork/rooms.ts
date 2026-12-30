@@ -17,6 +17,8 @@ import { holdsOf, middle, NEVER, pieces, watchesDoor } from './watch';
 export const UNWATCHED = 4;
 /** Floor nobody looked at, in one piece, from this size, m2. */
 const UNSEEN = 1.5;
+/** Less than this share of a room is only told, where nobody stood there. */
+const LITTLE = 0.03;
 /** A room counts as looked at from this share on. */
 const CLEAR = 0.9;
 /** Further than this from everybody and in another room is on one's own, m; told after this long, s. */
@@ -129,7 +131,7 @@ export function roomsOf(x: RoomsIn): RoomLog[] {
       // In a match nobody clears a room for its own sake: told where somebody was missed there.
       if (versus && hid === undefined) return;
       const area = dark.flat().length * CELL * CELL;
-      const f = add('unseen', 'look', round.id, log.t1, side, [people[0] ?? all[mine[0]].person, ...(hid === undefined ? [] : [all[hid].person])], spot, {
+      const f = add('unseen', hid === undefined && 1 - log.seen < LITTLE ? 'fact' : 'look', round.id, log.t1, side, [people[0] ?? all[mine[0]].person, ...(hid === undefined ? [] : [all[hid].person])], spot, {
         t0: log.t1,
         facts: { room: r, area, share: 1 - log.seen, stay: log.t1 - t, inside: hid === undefined ? 0 : 1 },
         numbers: [['looked', log.seen * 100, 'n'], ['area', q.area, 'm2']],

@@ -54,7 +54,7 @@ export function painterNow(): ReturnType<typeof painterOf> | null {
 }
 
 let joined: { parts: (Paint | null)[]; out: Paint | null } = { parts: [], out: null };
-/** What lies on the ground already with the debrief's paint after it; the same arrays give the same one. */
+/** What lies on the ground already with the debrief's paint after it (`t` NaN: no one moment is shown); the same arrays give the same one. */
 export function withTeamFloor(base: Paint | null, t: number, session: number): Paint | null {
   const { on, of, marks } = useTeamFloor.getState();
   if (!of) return base;

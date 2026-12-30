@@ -14,6 +14,7 @@ import { Section } from '../controls';
 import { useEngine } from '../EngineContext';
 import { clock, useRowsDataset } from '../replay/hooks';
 import { clearMarks, goTo, type TeamView } from './go';
+import { FloorSwitch, RoomList } from './RoomList';
 import { numbersOf, sayFinding } from './say';
 import './teamwork.css';
 
@@ -127,6 +128,8 @@ function Report({ done, stale }: { done: TeamDone; stale: boolean }) {
           </button>
         )}
       </div>
+      <FloorSwitch done={done} round={all ? -1 : round} />
+      <RoomList done={done} round={all && done.rounds.length > 1 ? -1 : round} who={who} picked={picked} go={(f) => go(f, 'above')} />
       {GROUPS.map((tone) => (
         <Group key={tone} tone={tone} list={shown.filter((f) => f.tone === tone)} done={done} picked={picked} go={go} rounds={all && done.rounds.length > 1} />
       ))}
@@ -245,6 +248,8 @@ function About({ done }: { done: TeamDone }) {
       <p>{t('teamwork.about.how')}</p>
       <ul>
         <li>{b.level ? t('teamwork.about.level') : t('teamwork.about.noLevel')}</li>
+        {b.level && <li>{t('teamwork.about.rooms')}</li>}
+        {b.level && <li>{t('teamwork.about.body')}</li>}
         <li>{t('teamwork.about.doors', { level: b.levelDoors, shape: b.shapeDoors })}</li>
         {b.doorsUnrecorded > 0 && <li>{t('teamwork.about.unrecorded', { count: b.doorsUnrecorded })}</li>}
         <li>{t('teamwork.about.rate', { rate: num(b.rate, 0), ms: num(1000 / Math.max(1, b.rate), 0) })}</li>

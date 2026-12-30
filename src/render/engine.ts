@@ -91,6 +91,7 @@ import { withPlaceLines } from '../mass/placeLines';
 import { withManeuverLines } from '../insights/maneuver/lines';
 import { withInsightLines } from '../insights/highlight';
 import { withSuspicionLines } from '../suspicion/lines';
+import { withTeamFloor } from '../teamwork/floorNow';
 import { withTeamLines } from '../teamwork/lines';
 import { engagedTracks } from '../ui/replay/engagements';
 import { castTracks } from '../ui/insights/cinemaStore';
@@ -6391,7 +6392,7 @@ export class Engine {
     if (!compositeOnly) this.memberTris = !raceBuilt && s.mode === 'team' ? this.buildMemberEffects(renderer) : null;
     // Above the engine's own time as well: the names over the view (`ui/replay/AbilityOverlay.tsx`) are of the playhead.
     if (!compositeOnly) this.abilityDraw = !raceBuilt && !raceTab && teamDrawn ? this.frameAbilities(s, this.playhead) : null;
-    const objGround = !raceBuilt && s.mode === 'team' && objectiveSrc.length ? this.objectiveDraw.ground : null;
+    const objGround = !raceBuilt && s.mode === 'team' ? withTeamFloor(objectiveSrc.length ? this.objectiveDraw.ground : null, showAll ? NaN : this.playhead, s.team.session) : null;
     // In the replay every objective mark goes under the units, none over the picture (`FrameParams.objectivesUnder`).
     const objectivesUnder =
       !raceBuilt && s.mode === 'team' && objectiveSrc.length ? { lines: this.objectiveTop?.data ?? null, lineCount: this.objectiveTop?.count ?? 0 } : null;

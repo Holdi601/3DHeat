@@ -2,10 +2,11 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { setLanguage } from '../../i18n';
 import type { Door, Finding, FindingKind, TeamReport } from '../../teamwork/types';
 import { framing } from './go';
+import { sayRoom } from './RoomList';
 import { numbersOf, sayFinding } from './say';
 
 const door = { name: 'BP_Door_7', source: 'level' } as Door;
-const done = { people: ['Ann', 'Ben', 'Cid'].map((name) => ({ name, side: 0, role: 'team' as const })), report: { doors: [door] } as TeamReport };
+const done = { people: ['Ann', 'Ben', 'Cid'].map((name) => ({ name, side: 0, role: 'team' as const })), report: { doors: [door], rooms: [{ round: 0, t: 4, room: 3 }] } as TeamReport };
 const f = (kind: FindingKind, facts: Finding['facts'] = {}, people = [0, 1, 2]): Finding => ({ id: 'x', kind, tone: 'look', round: 0, t: 0, t0: 0, t1: 0, side: 0, people, facts: { door: 'BP_Door_7', source: 'level', ...facts }, numbers: [], marks: [], at: [0, 0, 0], weight: 1 });
 const ALL: [FindingKind, Finding['facts']][] = [
   ['entry', { ways: 'left,right,straight', span: 2 }],
@@ -24,7 +25,22 @@ const ALL: [FindingKind, Finding['facts']][] = [
   ['roeCivilian', { what: 'shot' }],
   ['trade', { secs: 2 }],
   ['untraded', { near: 4 }],
+  ['openDoor', { room: 3, count: 2, secs: 8, came: 1, foe: 1 }],
+  ['openDoor', { room: 3, count: 1, secs: 8, foe: 1 }],
+  ['openDoor', { room: 9, count: 1, secs: 8, shut: 1 }],
+  ['unseen', { room: 3, area: 12, inside: 1 }],
+  ['held', { secs: 9 }],
+  ['held', { secs: 9, came: 1 }],
+  ['heldLeft', { secs: 9 }],
+  ['apart', { secs: 20, near: 14 }],
+  ['cuffed', { secs: 7, sure: 1 }],
+  ['cuffed', { secs: 7, sure: 0 }],
+  ['notCuffed', {}],
+  ['unguarded', { gone: 5 }],
+  ['roeLowered', { what: 'down', away: 1 }],
 ];
+/** Those that name no Ann: told of the room, the door or the one who gave up. */
+const NOT_HER = new Set<FindingKind>(['allCovered', 'openAngle', 'openDoor', 'unseen', 'notCuffed', 'unguarded']);
 
 describe('what the debrief says', () => {
   beforeAll(() => setLanguage('en'));
@@ -34,7 +50,7 @@ describe('what the debrief says', () => {
       for (const [kind, facts] of ALL) {
         const s = sayFinding(done, f(kind, facts));
         expect(s, kind).toMatch(/\.$/);
-        expect(s, kind).toContain('Ann'.slice(0, kind === 'allCovered' || kind === 'openAngle' ? 0 : 3));
+        expect(s, kind).toContain(NOT_HER.has(kind) ? '' : 'Ann');
         expect(s, kind).not.toMatch(/BP_|teamwork\.|\{|NaN|undefined/);
       }
     }
@@ -56,5 +72,23 @@ describe('what the debrief says', () => {
     expect(v.heading[1]).toBeCloseTo(-1);
     expect(v.cut).toBeCloseTo(2.2);
     expect(v.dist).toBe(8);
+  });
+});
+
+describe('the rooms', () => {
+  const l = { round: 0, side: 0, room: 3, nth: 1, t: 4, t1: 9, door: 0, people: [0, 1, 2], came: [4, 4.8, 6], clear: 3.2, seen: 1, findings: [] };
+  it('says who came after whom and when all of it had been looked at', async () => {
+    await setLanguage('en');
+    expect(sayRoom(done, l)).toEqual({ who: 'Ann went in first, then Ben (0.8 s later), Cid (2.0 s later).', looked: 'Looked over after 3.2 s.' });
+    expect(sayRoom(done, { ...l, people: [1], came: [4], clear: -1, seen: 0.4 })).toEqual({ who: 'Ben went in alone.', looked: 'Only 40 % of the floor was ever looked at.' });
+  });
+  it('a room is called by its number, one nobody went into is not', () => {
+    expect(sayFinding(done, f('unseen', { room: 3, area: 12 }))).toBe('12 m² of room 1 were never looked at by anybody.');
+    expect(sayFinding(done, f('openDoor', { room: 9, count: 1, secs: 8 }))).toMatch(/^Somebody was in a room and nobody watched door 1 for 8/);
+  });
+  it('squares of floor are in the picture too', () => {
+    const v = framing({ ...f('unseen'), marks: [{ kind: 'floor', nodes: [1], box: [[2, 0, 2], [12, 0, 4]], tone: 'look' }] });
+    expect(v.at[0]).toBe(7);
+    expect(v.dist).toBeGreaterThan(10);
   });
 });

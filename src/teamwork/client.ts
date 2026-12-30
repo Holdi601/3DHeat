@@ -11,6 +11,7 @@ import { rowsOf } from '../state/lineage';
 import { useStore } from '../state/store';
 import type { Dataset } from '../state/types';
 import { cropLevel } from './crop';
+import { floorFor } from './floorNow';
 import { useTeamLines } from './lines';
 import { useTeamMoments } from './moments';
 import { readRows, rowsBuffers, teamColumns } from './read';
@@ -90,6 +91,7 @@ export function clearTeamwork(): void {
   stop();
   useTeamwork.setState({ state: 'idle', progress: 0, done: null, picked: null });
   useTeamMoments.setState({ moments: null });
+  floorFor(null);
   useTeamLines.getState().set(null);
 }
 
@@ -140,6 +142,7 @@ export async function runTeamwork(): Promise<void> {
     const done: TeamDone = { ...answer, of: rowsOf(d), level: s.level, upm, sessions: sessionOf, rows: at };
     const stops = momentsOf(answer.report.findings, answer.versus);
     useTeamwork.setState({ state: 'done', progress: 1, done, picked: null });
+    floorFor(done);
     useTeamMoments.setState({
       moments: { of: done.of, times: Float64Array.from(stops, (i) => answer.report.findings[i].t), rows: Int32Array.from(stops, (i) => at[i]), sessions: Int32Array.from(stops, (i) => sessionOf[answer.report.findings[i].round] ?? -1) },
     });

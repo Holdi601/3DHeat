@@ -2,7 +2,10 @@
 
 import { list, num, t } from '../../i18n';
 import type { TeamDone } from '../../teamwork/client';
+import type { Label } from '../../teamwork/lines';
+import { roomNumbers } from '../../teamwork/paint';
 import type { Finding } from '../../teamwork/types';
+import { sayRoomFinding } from './sayRooms';
 
 const secs = (x: number): string => num(x, x < 10 ? 1 : 0);
 
@@ -55,7 +58,23 @@ export function sayFinding(done: Pick<TeamDone, 'people' | 'report'>, f: Finding
       return t('teamwork.say.trade', { name: name(a), mate: name(b), foe: name(c), secs: secs(n('secs')) });
     case 'untraded':
       return t('teamwork.say.untraded', { mate: name(a), near: name(b), foe: name(c), dist: num(n('near'), 0) });
+    default: {
+      const room = (id: number) => { const r = roomNumbers(done.report).get(id); return r === undefined ? t('teamwork.roomOther') : t('teamwork.roomIn', { n: r }); };
+      return sayRoomFinding(f, name, door, room) ?? '';
+    }
   }
+}
+
+/** The names of a finding's door and room, where they stand in the level: the sentence says the same ones. */
+export function labelsOf(done: Pick<TeamDone, 'report'>, f: Finding): Label[] {
+  const { doors, plan } = done.report;
+  const out: Label[] = [];
+  const at = doors.findIndex((d) => d.name === f.facts.door);
+  if (at >= 0) out.push({ at: [doors[at].at[0], doors[at].at[1] + 2.2, doors[at].at[2]], text: t(doors[at].source === 'shape' ? 'teamwork.opening' : 'teamwork.door', { n: at + 1 }) });
+  const room = f.facts.room === undefined ? undefined : plan?.rooms[Number(f.facts.room)];
+  const n = room && roomNumbers(done.report).get(room.id);
+  if (room && n) out.push({ at: [room.at[0], room.at[1] + 0.1, room.at[2]], text: t('teamwork.room', { n }) });
+  return out;
 }
 
 /** A finding's further numbers, each with its words. */

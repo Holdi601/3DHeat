@@ -138,3 +138,47 @@
   margin: 4px 0 0;
   padding-left: 16px;
 }
+
+.tw-floor {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tw-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-dim);
+}
+
+.tw-legend li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tw-legend i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.tw-legend i.tw-open {
+  border-radius: 2px;
+  background: rgb(255 158 13);
+}
+
+.tw-legend i.tw-bar {
+  height: 4px;
+  border-radius: 0;
+  background: rgb(255 158 13);
+}
+
+.tw-hint {
+  color: var(--warn);
+}

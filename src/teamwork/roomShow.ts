@@ -21,7 +21,7 @@ export function roomFinding(rep: TeamReport, l: RoomLog): Finding {
     t1: l.t1,
     side: l.side,
     people: l.people,
-    facts: {},
+    facts: { room: l.room, ...(door ? { door: door.name, source: door.source } : {}) },
     numbers: [],
     // No squares of its own: what nobody looked at is painted as it is at each moment.
     marks: [...(entry?.marks ?? []), { kind: 'floor', nodes: [], box: boxOf(p, nodes), tone: 'fact' }],

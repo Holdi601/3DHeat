@@ -3,7 +3,7 @@
  * shows it. Above it the switch of the paint on the floor (`teamwork/paint.ts`) with what its colours mean.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { list, num, t } from '../../i18n';
 import type { TeamDone } from '../../teamwork/client';
 import { useTeamFloor } from '../../teamwork/floorNow';
@@ -11,6 +11,7 @@ import { beganIn, coloursOf, roomNumbers } from '../../teamwork/paint';
 import { roomFinding, roomId } from '../../teamwork/roomShow';
 import type { Finding, RoomLog } from '../../teamwork/types';
 import { Check } from '../controls';
+import { useEngine } from '../EngineContext';
 import { clock } from '../replay/hooks';
 
 /** Of a long match the first ones, the rest behind a button. */
@@ -33,6 +34,11 @@ export function FloorSwitch({ done, round }: { done: TeamDone; round: number }) 
   const on = useTeamFloor((s) => s.on);
   const side = useTeamFloor((s) => s.side);
   const colours = useMemo(() => coloursOf(done.report), [done]);
+  const engine = useEngine();
+  useEffect(() => {
+    engine?.invalidate(2);
+    return () => engine?.invalidate(2);
+  }, [engine, on, side, done]);
   const watch = done.report.watch.find((w) => w.round === round) ?? done.report.watch[0];
   if (!done.report.plan || !watch) return null;
   return (

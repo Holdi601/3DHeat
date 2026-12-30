@@ -26,8 +26,14 @@ export const useTeamLines = create<{ lines: Lines; tags: ManeuverTag[]; set: (l:
   set: (l) => set(l ?? { lines: null, tags: [] }),
 }));
 
-/** `upm` world units a metre. */
-export function teamLines(f: Finding, upm: number): { lines: Lines; tags: ManeuverTag[] } {
+/** Words that stand somewhere in the picture: a door's or a room's name. */
+export interface Label {
+  at: V3;
+  text: string;
+}
+
+/** `upm` world units a metre; `colours` the people's own, the same as their views on the floor (`paint.ts`). */
+export function teamLines(f: Finding, upm: number, colours?: ReadonlyMap<number, Rgb>, labels: readonly Label[] = []): { lines: Lines; tags: ManeuverTag[] } {
   const out: number[] = [];
   const tags: ManeuverTag[] = [];
   const one = (a: V3, b: V3, c: Rgb, alpha: number) => out.push(a[0] * upm, a[1] * upm, a[2] * upm, ...c, alpha, b[0] * upm, b[1] * upm, b[2] * upm, ...c, alpha);
@@ -39,7 +45,7 @@ export function teamLines(f: Finding, upm: number): { lines: Lines; tags: Maneuv
   };
   const order = new Map<number, number>();
   for (const m of f.marks) if (m.kind === 'number') order.set(m.person, m.n);
-  const wayOf = (person: number) => WAYS[((order.get(person) ?? 1) - 1) % WAYS.length];
+  const wayOf = (person: number) => colours?.get(person) ?? WAYS[((order.get(person) ?? 1) - 1) % WAYS.length];
   for (const m of f.marks) {
     if (m.kind === 'door') {
       const up = (p: V3): V3 => [p[0], p[1] + 2.05, p[2]];
@@ -79,6 +85,7 @@ export function teamLines(f: Finding, upm: number): { lines: Lines; tags: Maneuv
       }
     } else if (m.kind === 'number') tags.push({ x: m.at[0] * upm, y: m.at[1] * upm, z: m.at[2] * upm, text: String(m.n), rgb: wayOf(m.person) });
   }
+  for (const l of labels) tags.push({ x: l.at[0] * upm, y: l.at[1] * upm, z: l.at[2] * upm, text: l.text, rgb: DOOR });
   return { lines: out.length ? { data: Float32Array.from(out), count: out.length / 7 } : null, tags };
 }
 

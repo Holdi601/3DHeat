@@ -241,11 +241,12 @@ try {
     check(`${what}: the eyes at 1.4 to 1.8 m over the floor, no wall of the room clipped away`, v.up !== null && v.up > 1.4 && v.up < 1.8 && v.near < 0.35, `${v.up?.toFixed(2)} m up, near ${v.near.toFixed(3)} m`);
   };
   if (own) {
-    for (const k of ['openAngle', 'entryGap', 'firstShot', 'trade']) {
+    for (const k of ['room', 'openDoor', 'unseen', 'held', 'openAngle', 'entryGap', 'firstShot', 'trade']) {
       const b = p.locator(`[data-testid="teamwork-${k}"]`).first();
       if (!(await b.count()) || !(await b.isVisible())) continue;
       await b.click();
       await shot(k);
+      if (!(await p.locator('[data-testid="teamwork-eyes"]').count())) continue;
       await p.click('[data-testid="teamwork-eyes"]');
       await eyesRight(k);
       await shot(`${k}-eyes`);
@@ -261,7 +262,8 @@ try {
     await wait(1200);
     let s = await picked();
     check('a click lands two seconds before the moment', Math.abs(s.head - 8) < 0.3, `${s.head}`);
-    check('its marks are drawn, the numbers as words', s.lines > 50 && s.tags.join() === '1,2', `${s.lines} lines, ${s.tags}`);
+    check('its marks are drawn, the numbers as words', s.lines > 50 && ['1', '2'].every((x) => s.tags.includes(x)), `${s.lines} lines, ${s.tags}`);
+    if (lang === 'en') check('the door and the room are named in the picture', s.words.some((x) => /^(door|opening) 1$/.test(x)) && s.words.some((x) => /^Room \d$/.test(x)), s.words.join());
     check('the numbers stand over the picture', s.words.includes('1') && s.words.includes('2'), s.words.join());
     check('the roof is cut off', s.cut > 1.5 && s.cut < 2.8, `${s.cut}`);
     await shot('angle');
@@ -279,6 +281,49 @@ try {
     await p.click('[data-usage="teamwork:clear"]');
     s = await picked();
     check('the marks go away', s.lines === 0 && s.tags.length === 0);
+
+    // Room by room, and who looks where on the floor.
+    const painted = () =>
+      p.evaluate(async () => {
+        const m = await window.__3dheat.modules['teamwork/floorNow']();
+        const s = window.__3dheat.useStore.getState();
+        const g = m.withTeamFloor(null, s.timeline.playhead, s.team.session);
+        let amber = 0;
+        for (let i = 0; g && i < g.count; i++) if (g.data[i * 7 + 3] === 1 && Math.abs(g.data[i * 7 + 4] - 0.62) < 1e-3) amber++;
+        return { count: g?.count ?? 0, amber };
+      });
+    const rooms = p.locator('[data-testid="teamwork-room"]');
+    check('the room they went into is in the list, the hall they began in is not', (await rooms.count()) === 1, `${await rooms.count()}`);
+    if (lang === 'en') check('it says who followed whom', /Ann went in first, then Ben \(1\.0 s later\)\. (Only \d+ % of the floor|Looked over after)/.test(await rooms.first().innerText()), await rooms.first().innerText());
+    await rooms.first().click();
+    await wait(1200);
+    s = await picked();
+    check('a click on the room goes there', Math.abs(s.head - 8) < 0.4 && s.cut > 1.5 && s.lines > 0, `${s.head}`);
+    await p.evaluate(() => window.__3dheat.useStore.getState().seek(12.5));
+    await wait(800);
+    const on = await painted();
+    check('the floor shows both views and what nobody looked at', on.count > 200 && on.amber > 6, JSON.stringify(on));
+    await shot('room');
+    await p.locator('[data-testid="teamwork-floor"] input').uncheck();
+    check('the switch takes the paint off', (await painted()).count === 0);
+    await shot('room-plain');
+    await p.locator('[data-testid="teamwork-floor"] input').check();
+    if (has('--gpu')) {
+      const ms = await p.evaluate(async () => {
+        window.__3dheat.useStore.getState().seek(9);
+        window.__3dheat.useStore.getState().setPlaying(true);
+        const l = [];
+        await new Promise((done) => {
+          let last = performance.now();
+          const end = last + 6000;
+          const step = (n) => (l.push(n - last), (last = n), n < end ? requestAnimationFrame(step) : done());
+          requestAnimationFrame(step);
+        });
+        window.__3dheat.useStore.getState().setPlaying(false);
+        return l.slice(5).sort((a, b) => a - b);
+      });
+      check('playing with the paint on drops no frame', ms[Math.floor(ms.length * 0.99)] < 25, `median ${ms[ms.length >> 1].toFixed(1)}, p99 ${ms[Math.floor(ms.length * 0.99)].toFixed(1)}, longest ${ms[ms.length - 1].toFixed(1)} ms`);
+    }
   }
   check('no error on the page', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) {
