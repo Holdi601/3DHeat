@@ -416,6 +416,21 @@ export function settleAlpha(pixels: Uint8ClampedArray, cutoff: number | undefine
 }
 
 /**
+ * A step of the atlas build as a user-timing measure (seen in a browser trace, `blink.user_timing`, on the worker's
+ * thread), so a load's atlas time splits into drawing, readback, occlusion and mips. Returns now.
+ */
+function atlasTime(name: string, since: number): number {
+  const now = performance.now();
+  try {
+    performance.measure(name, { start: since, end: now });
+    performance.clearMeasures(name); // the trace has it; kept, they would pile up over a session's loads
+  } catch {
+    // No user timing here (an old runtime): nothing to note.
+  }
+  return now;
+}
+
+/**
  * Draw the images into one, and encode it.
  *
  * Encoded (JPEG, or WebP with cut-outs), or with `raw` the pixels and their mip
@@ -433,6 +448,7 @@ export async function composeAtlas(
   raw = false,
 ): Promise<Blob | null> {
   if (plan.width === 0 || typeof OffscreenCanvas === 'undefined') return null;
+  const started = performance.now();
   const canvas = new OffscreenCanvas(plan.width, plan.height);
   // Drawn in this worker's memory, not on the GPU: a GPU canvas held the browser's GPU process while it loaded its
   // shaders (60-70 ms), read the atlas back (130 ms for 8k) and went away (40 ms), and every page frame waited.
@@ -480,14 +496,20 @@ export async function composeAtlas(
   }
   if (raw) {
     // The pixels and their mip levels as they are (`RAW_ATLAS_TYPE`): one readback, no encoding.
+    atlasTime('atlas draw', started);
+    let at = performance.now();
     const px = ctx.getImageData(0, 0, plan.width, plan.height).data;
     for (const { outer, cutoff } of settle) {
       const [x, y, w, h] = outer;
       for (let r = y; r < y + h; r++) settleAlpha(px.subarray((r * plan.width + x) * 4, (r * plan.width + x + w) * 4), cutoff);
     }
+    at = atlasTime('atlas readback', at);
     await bakeOcclusion(px, images, plan);
+    at = atlasTime('atlas occlusion', at);
     const top = new Uint8Array(px.buffer, px.byteOffset, px.byteLength);
-    return rawAtlasBlob(plan.width, plan.height, mipChain(top, plan.width, plan.height, ATLAS_MIP_LEVELS));
+    const levels = mipChain(top, plan.width, plan.height, ATLAS_MIP_LEVELS);
+    atlasTime('atlas mips', at);
+    return rawAtlasBlob(plan.width, plan.height, levels);
   }
   return canvas.convertToBlob({ type, quality: 0.92 });
 }
