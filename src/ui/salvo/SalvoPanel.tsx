@@ -362,17 +362,17 @@ function SummaryView({ log, mine }: { log: VolleyLog; mine: Volley[] }) {
         <div className="salvo-empty">{t('salvo.none')}</div>
       ) : (
         <>
-          <div className="salvo-line">{t('salvo.sum.counts', { volleys: s.volleys, shells: s.shells, judged: s.judged })}</div>
+          <div className="salvo-line">{t(shellsOnly ? 'salvo.sum.countsShots' : 'salvo.sum.counts', { volleys: s.volleys, shells: s.shells, judged: s.judged })}</div>
           <div className="salvo-say">
             {t('salvo.sum.hits', { hits: s.hits, expected: one(s.expected), best: one(s.best) })}
           </div>
           {!shellsOnly && <div className="salvo-line">{t(`salvo.sum.${luckOfMany(s)}Luck`)}</div>}
           <div className="salvo-line">{t('salvo.sum.aimShare', { aim: pct(s.best > 0 ? s.expected / s.best : NaN) })}</div>
-          <h4>{t('salvo.sum.grades')}</h4>
+          <h4>{t(shellsOnly ? 'salvo.sum.gradesShots' : 'salvo.sum.grades')}</h4>
           <Bars
             rows={(['good', 'fair', 'off'] as const).map((g) => ({ label: t(`salvo.grade.${g}`), n: s.grades[g], cls: `grade-${g}` }))}
           />
-          <h4>{t('salvo.sum.causes')}</h4>
+          <h4>{t(shellsOnly ? 'salvo.sum.causesShots' : 'salvo.sum.causes')}</h4>
           <Bars
             rows={(shellsOnly ? (['aim', 'turn', 'cover', 'none'] as const) : (['aim', 'turn', 'luck', 'none'] as const)).map((c) => ({
               label: t(`salvo.cause.${c}`),

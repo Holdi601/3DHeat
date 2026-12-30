@@ -278,3 +278,13 @@ describe('the aim columns load with any converter', () => {
     expect(salvoColumns(['x', 'aimUp', 'hits'])).toEqual([]);
   });
 });
+
+describe('a shot with no target', () => {
+  it('is still a single shell where it has no ellipse (War Thunder), a volley where it has one', async () => {
+    const { isUpright } = await import('./verdict');
+    expect(isUpright({ aimUp: NaN, aimRange: NaN, ellipseSide: 0 })).toBe(true);
+    expect(isUpright({ aimUp: NaN, aimRange: NaN, ellipseSide: 5 })).toBe(false);
+    expect(isUpright({ aimUp: 1, aimRange: NaN, ellipseSide: 0 })).toBe(true);
+    expect(isUpright({ aimUp: NaN, aimRange: -3, ellipseSide: 5 })).toBe(false);
+  });
+});

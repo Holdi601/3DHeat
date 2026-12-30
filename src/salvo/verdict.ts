@@ -158,9 +158,13 @@ export function upLiftOf(v: Pick<Volley, 'upLift' | 'unitMetres'>): number {
   return Number.isFinite(v.upLift) ? v.upLift : UP_LIFT / (v.unitMetres || 1);
 }
 
-/** A single shell judged in the upright plane at its target (War Thunder), not a volley on the water. */
-export function isUpright(v: Pick<Volley, 'aimUp' | 'aimRange'>): boolean {
-  return Number.isFinite(v.aimUp) && !Number.isFinite(v.aimRange);
+/**
+ * A single shell judged in the upright plane at its target (War Thunder, CS2), not a volley on the water: it has
+ * `aimUp`, or (no target to judge it against) no ellipse on the water either.
+ */
+export function isUpright(v: Pick<Volley, 'aimUp' | 'aimRange' | 'ellipseSide'>): boolean {
+  if (Number.isFinite(v.aimRange)) return false;
+  return Number.isFinite(v.aimUp) || !(v.ellipseSide > 0);
 }
 
 export interface Summary {

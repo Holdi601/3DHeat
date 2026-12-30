@@ -139,5 +139,8 @@
   "salvo.cause.cover": "Boden im Weg",
   "salvo.say.spreadUnlucky": "Du hast auf das Ziel gezielt. Die Streuung der Waffe hat die Kugel daneben gelenkt: Pech.",
   "salvo.say.spreadLucky": "Dein Zielpunkt lag etwas daneben, aber die Streuung der Waffe hat die Kugel ins Ziel gelenkt: Glück.",
-  "salvo.say.bulletBlocked": "Die Kugel war auf dem Ziel, hat aber nicht getroffen: Eine Wand, ein anderer Spieler oder die Verzögerungskorrektur des Servers war dazwischen."
+  "salvo.say.bulletBlocked": "Die Kugel war auf dem Ziel, hat aber nicht getroffen: Eine Wand, ein anderer Spieler oder die Verzögerungskorrektur des Servers war dazwischen.",
+  "salvo.sum.countsShots": "{volleys} Schüsse. {judged} davon hatten einen Gegner nahe am Zielpunkt; die Zahlen unten zählen diese Schüsse.",
+  "salvo.sum.gradesShots": "Wie gut gezielt wurde (Schüsse)",
+  "salvo.sum.causesShots": "Woran jeder Fehlschuss lag (Schüsse)"
 }

@@ -139,5 +139,8 @@
   "salvo.cause.cover": "Ground in the way",
   "salvo.say.spreadUnlucky": "Your aim was on the target. The weapon's spread pushed the bullet off: bad luck.",
   "salvo.say.spreadLucky": "Your aim was a little off, but the weapon's spread carried the bullet onto the target: lucky.",
-  "salvo.say.bulletBlocked": "The bullet was on target but did not hit: a wall, another player, or the server's lag correction was in between."
+  "salvo.say.bulletBlocked": "The bullet was on target but did not hit: a wall, another player, or the server's lag correction was in between.",
+  "salvo.sum.countsShots": "{volleys} shots. {judged} of them had an enemy near the aim; the counts below are of those shots.",
+  "salvo.sum.gradesShots": "How good the aim was (shots)",
+  "salvo.sum.causesShots": "What each shot's miss came from (shots)"
 }
