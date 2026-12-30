@@ -194,6 +194,17 @@ async function shooter(width) {
     return h && b ? [Math.round(h.getBoundingClientRect().height), Math.round(b.getBoundingClientRect().height)] : null;
   });
   if (heads) check('the cut bar head is one row', heads[0] <= heads[1] + 2, heads.join(' vs '));
+  // No setting label or part title is cut off on the Display and Analyse pages (DESIGN.md R3-4).
+  for (const pg of ['display', 'analyse']) {
+    await page(pg);
+    const cut = await p.evaluate(() =>
+      [...document.querySelectorAll('.section > header > span:first-child, .field .label span, .ticks .tick')]
+        .filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1)
+        .map((e) => e.textContent.trim().slice(0, 30)),
+    );
+    check(`no title or label cut off on ${pg}`, cut.length === 0, cut.join(' | '));
+  }
+  await page('display');
   // From 1600 px the cut ruler's steps carry their names (DESIGN.md R3-6).
   if (width >= 1600 && (await p.locator('.cut-storey').count())) check('the cut ruler names its steps', await p.locator('.cut-storey .long').first().isVisible());
   if (rest) check('the cut bar at rest is on no panel', rest.rest && /rgba\(0, 0, 0, 0\)|transparent/.test(rest.bg), JSON.stringify(rest));
