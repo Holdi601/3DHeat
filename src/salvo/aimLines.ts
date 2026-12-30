@@ -10,7 +10,9 @@
  *   target, `other` on another ship or unit, `short` before the target, `over` beyond it, `beside` to its side.
  * - The correction runs from the aim point to the lead point: where the target's course and speed at the shot would
  *   have taken it (what the shooter could know); where the converter gives no lead, to the target's middle as the
- *   shells arrived. Parts under a quarter of the target's length (up and down: the verdict's mark) are left out.
+ *   shells arrived. Along the range it aims half the target's height up its side (on the water, that far beyond
+ *   its middle over the fall's slope), and an aim anywhere up the side counts as on. Parts under a quarter of the
+ *   target's length (up and down: the verdict's mark) are left out.
  */
 
 import type { ShellEnd, Vec3, Volley } from './volleys';
@@ -113,9 +115,14 @@ export function aimFix(v: Volley, scale = 1): AimFix | null {
   const upOff = upright && fin(v.aimUp) ? v.aimUp - upLiftOf(v) : NaN;
   const mark = fin(L) ? ON * L : 0;
   const upMark = fin(v.upOff) ? v.upOff : UP_OFF / m;
+  // Along the range a shell still meets the target's side when aimed beyond its middle by up to its height over the
+  // fall's slope (at close range, flat shells: hundreds of metres): the aim is on anywhere in that band, and best
+  // at its middle (half the height up the side).
+  const tanF = Math.tan(fin(v.fall) && v.fall > 0 ? v.fall : 0.2);
+  const deep = v.targetHeight > 0 ? v.targetHeight / Math.max(tanF, 0.02) : 0;
   // Data units to move: the error turned round, left out within the mark.
   const side = Math.abs(sideOff) > mark ? -sideOff : 0;
-  const range = fin(rangeOff) && Math.abs(rangeOff) > mark ? -rangeOff : 0;
+  const range = fin(rangeOff) && (rangeOff < -mark || rangeOff > deep + mark) ? deep / 2 - rangeOff : 0;
   const up = fin(upOff) && Math.abs(upOff) > upMark ? -upOff : 0;
   if (!side && !range && !up) return null;
   const to: Vec3 = [

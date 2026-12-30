@@ -73,15 +73,22 @@ describe('each shell end', () => {
 });
 
 describe('the correction', () => {
-  it('runs from the aim to the lead, in metres: left of a right aim, further for a short one', () => {
+  // The target 1 unit tall at a fall of 0.3: aimed up to 1 / tan(0.3) = 3.23 beyond its middle still meets its side.
+  const deep = 1 / Math.tan(0.3);
+  it('runs from the aim to the lead, in metres: left of a right aim, further for a short one, half up its side', () => {
     const f = aimFix(volley());
     expect(f).not.toBeNull();
     expect(f!.side).toBeCloseTo(-150);
-    expect(f!.range).toBeCloseTo(180);
+    expect(f!.range).toBeCloseTo((6 + deep / 2) * 30);
     expect(f!.up).toBe(0);
     expect(f!.lead).toBe(true);
     expect(f!.to[0]).toBeCloseTo(0);
-    expect(f!.to[2]).toBeCloseTo(400);
+    expect(f!.to[2]).toBeCloseTo(400 + deep / 2);
+  });
+  it('an aim beyond the middle but up the side is on; past it, back to half up the side', () => {
+    expect(aimFix(volley({ leadRange: deep + 3.9 }))!.range).toBe(0);
+    const f = aimFix(volley({ leadRange: deep + 10 }));
+    expect(f!.range).toBeCloseTo((deep / 2 - deep - 10) * 30);
   });
   it('leaves out what is within a quarter of the target, and gives nothing when the aim was on', () => {
     expect(aimFix(volley({ leadSide: 2, leadRange: -6 }))!.side).toBe(0);
@@ -104,7 +111,7 @@ describe('the correction', () => {
   it('scales the place by the load', () => {
     const f = aimFix(volley(), 2);
     expect(f!.to[0]).toBeCloseTo(-5);
-    expect(f!.to[2]).toBeCloseTo(406);
+    expect(f!.to[2]).toBeCloseTo(394 + (6 + deep / 2) * 2);
   });
 });
 

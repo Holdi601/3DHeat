@@ -27,8 +27,10 @@ land. To show every ship's volleys, or none, use **Display → Aim & shells** (*
 - **Pale arcs**: each shell's flight from its gun to its end while it flies, faint afterwards for the newest volley.
 - **Thick dashed blue arrow** with words such as *Aim 180 m further left, 90 m further*: from the aim point to where
   the aim should have been, the place the target's course and speed at the moment of firing led to (what the
-  shooter could know). Parts smaller than a quarter of the target's length are left out; no arrow when the aim was
-  on. Files without a lead point use the target's real place.
+  shooter could know). Along the range it points half the ship's height up its side: a shell aimed beyond the
+  ship's middle still hits its side when it comes in flat (at close range by hundreds of metres), so an aim
+  anywhere up the side counts as on. Parts smaller than a quarter of the target's length are left out; no arrow
+  when the aim was on. Files without a lead point use the target's real place.
 - **Solid is recorded, dashed is worked out**: the shell ends come from the replay; the ellipse, the lead diamond and
   the arrow are the model's. The window shows the colours and this rule above the volley list.
 - **Volleys kept in the view** (in the window, 1 to 10, default 1): how many of each ship's last volleys stay drawn.
