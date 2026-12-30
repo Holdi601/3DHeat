@@ -1923,6 +1923,22 @@
   min-width: max-content;
 }
 
+/* "You" at the top of the Match list (DESIGN.md R3-2). */
+.app.docks .you-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.app.docks .you-head > b {
+  flex: 1 1 60px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Map check's three lines (DESIGN.md R3-14). */
 .map-check {
   list-style: none;

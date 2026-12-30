@@ -587,5 +587,9 @@
   "replay.me.you": "You",
   "replay.me.isMe": "This is me",
   "replay.me.isMeTitle": "Mark this player as you in this game. Kept on this computer only, never sent to others in a session.",
-  "replay.me.notMeTitle": "Not me: forget this player as you in this game"
+  "replay.me.notMeTitle": "Not me: forget this player as you in this game",
+  "replay.me.head": "You in this match",
+  "replay.me.follow": "Follow you",
+  "replay.me.only": "Only you",
+  "replay.me.standsOut": "What stands out"
 }

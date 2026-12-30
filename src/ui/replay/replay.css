@@ -221,6 +221,7 @@
 }
 /* "You" beside your own name (DESIGN.md R3-2). */
 .unit-row .unit-me,
+.you-head .unit-me,
 .unit-card .uc-me {
   flex: none;
   padding: 0 5px;

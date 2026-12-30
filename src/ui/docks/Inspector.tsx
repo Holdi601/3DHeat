@@ -6,6 +6,7 @@
  * panel comes or goes, never per frame.
  */
 
+import { YouHead } from './YouHead';
 import { useEffect, useRef, useState } from 'react';
 import { int, t, useLang } from '../../i18n';
 import { useRaceStore } from '../../state/raceStore';
@@ -97,6 +98,7 @@ export function PageHead() {
       {page === 'display' && all > 0 && <FindSetting tab={tab as Workspace} page={page} />}
       {page === 'display' && MAP_TABS.includes(tab) && <MapBrightness />}
       {page === 'analyse' && (tab === 'heat' || tab === 'match') && <AnalyseHead />}
+      {page === 'list' && tab === 'match' && <YouHead />}
       {all === 0 && <p className="dock-page-none">{t('docks.page.none')}</p>}
       {/* All of them all the time, or a bar without its place would be drawn in its panel. */}
       {PAGE_BARS.map(([id, of]) => (
