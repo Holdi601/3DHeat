@@ -132,7 +132,14 @@ async fn new_content_is_found_extracted_and_offered() {
     // New items in the install: the catalogue is made again only by the user's own click (it replaces a file).
     std::fs::write(levels.join(".fake-items.txt"), "car:c1\ncar:c2\ncar:c3\ncar:c4\n").unwrap();
     content_watch::set_auto_extract(&m, true).unwrap();
-    let s = check(&m, Some("heat3d-new")).await;
+    let mut s = check(&m, Some("heat3d-new")).await;
+    // The look after the extract may still have been under way, from before the new items: asked again.
+    for _ in 0..20 {
+        if notices(&s, "heat3d-new").iter().any(|n| n["kind"] == "items") {
+            break;
+        }
+        s = check(&m, Some("heat3d-new")).await;
+    }
     let n = notices(&s, "heat3d-new").into_iter().find(|n| n["kind"] == "items").cloned().expect("an items notice");
     assert_eq!((n["count"].as_u64(), n["replaces"].as_bool()), (Some(2), Some(true)), "{n}");
     assert_eq!(n["itemKinds"], serde_json::json!(["car"]));

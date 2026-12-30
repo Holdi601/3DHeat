@@ -304,6 +304,12 @@ impl Manager {
         self.inner.lock().unwrap().extracts.get(id).is_some_and(|x| x.running) || self.watch.checking(id)
     }
 
+    /// Whether any extractor extracts or is about to.
+    pub(crate) fn any_extract(&self) -> bool {
+        let inner = self.inner.lock().unwrap();
+        inner.extracts.values().any(|x| x.running) || inner.queued.values().any(|q| !q.is_empty()) || inner.plugin_jobs.values().any(|j| matches!(j.phase, "installing" | "extracting"))
+    }
+
     /// Takes fetched maps out of the levels folder again (`level_files.rs`), not while the extractor writes there.
     pub(crate) async fn remove_levels(&self, id: &str, paths: Vec<String>) -> Result<crate::level_files::Removed, String> {
         if self.busy(id) || self.extracting(id) || self.running(id) {

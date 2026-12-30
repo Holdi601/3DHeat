@@ -30,6 +30,7 @@ pub mod procs;
 pub mod route;
 pub mod settings;
 pub mod unpack;
+pub mod update_watch;
 pub mod verify;
 pub mod version;
 

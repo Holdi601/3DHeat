@@ -106,7 +106,7 @@ pub fn automatic(env: impl Fn(&str) -> Option<std::ffi::OsString>) -> bool {
     !set("HEAT3D_HIDDEN_WINDOW") && !set("HEAT3D_NO_CONTENT_WATCH")
 }
 
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
@@ -324,11 +324,16 @@ fn recently_written(install: &Path, now: SystemTime, within: u64) -> bool {
     list.flatten().take(5000).any(|e| e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t > limit))
 }
 
+/// Whether a program (other than this one) runs from the folder `install`.
+pub(crate) fn runs_from(install: &Path, procs: &Procs) -> bool {
+    let me = std::env::current_exe().ok();
+    procs.exes.iter().any(|e| under(e, install) && me.as_deref().is_none_or(|m| norm(m) != norm(e)))
+}
+
 /// Why a game is left alone now: `running` (a program runs from its folder, or one of the
 /// plugin's process names), `updating` (Steam says so, or its files were just written), else none.
 pub fn game_busy(install: &Path, procs: &Procs, names: &[String], at: SystemTime) -> Option<&'static str> {
-    let me = std::env::current_exe().ok();
-    if procs.exes.iter().any(|e| under(e, install) && me.as_deref().is_none_or(|m| norm(m) != norm(e))) || procs.names.iter().any(|n| names.contains(n)) {
+    if runs_from(install, procs) || procs.names.iter().any(|n| names.contains(n)) {
         return Some("running");
     }
     if steam_updating(install) || recently_written(install, at, RECENT_WRITE) {
@@ -1289,7 +1294,7 @@ async fn ask_tool(m: &Arc<Manager>, t: &Tool, auto: bool, yields: bool) -> ToolR
 }
 
 /// Holds the lock files while it lives: one look at a time, for this data folder and for the levels folder.
-struct RoundLock(#[allow(dead_code)] Vec<std::fs::File>);
+pub(crate) struct RoundLock(#[allow(dead_code)] Vec<std::fs::File>);
 
 fn round_lock(m: &Manager) -> Option<RoundLock> {
     let mut held = try_lock(&m.watch.lock)?;
@@ -1297,7 +1302,7 @@ fn round_lock(m: &Manager) -> Option<RoundLock> {
     Some(held)
 }
 
-fn try_lock(path: &Path) -> Option<RoundLock> {
+pub(crate) fn try_lock(path: &Path) -> Option<RoundLock> {
     let _ = std::fs::create_dir_all(path.parent()?);
     let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(path).ok()?;
     f.try_lock().ok()?;
@@ -1308,6 +1313,21 @@ fn try_lock(path: &Path) -> Option<RoundLock> {
 fn claim(m: &Manager) -> bool {
     let mut inner = m.watch.inner.lock().unwrap();
     !std::mem::replace(&mut inner.round, true)
+}
+
+/// Keeps the look for new content from starting while it lives (`update_watch` installs meanwhile).
+pub(crate) struct Hold(Arc<Manager>);
+
+/// Takes the round without looking; none while a look runs.
+pub(crate) fn hold(m: &Arc<Manager>) -> Option<Hold> {
+    claim(m).then(|| Hold(m.clone()))
+}
+
+impl Drop for Hold {
+    fn drop(&mut self) {
+        self.0.watch.inner.lock().unwrap().round = false;
+        self.0.watch.wake();
+    }
 }
 
 /// One round over `only` (or every due tool), once `claim`ed. `auto`: as the setting says (`None`) or as given.

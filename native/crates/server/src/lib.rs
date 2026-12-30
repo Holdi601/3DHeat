@@ -185,6 +185,8 @@ pub async fn spawn_local_levels(
     // With it, the regular look for new maps and content (docs/extractors.md, "New content").
     if let Some(m) = &manager {
         heat3d_extractors::content_watch::start(m);
+        // And, with "Update automatically" on, for newer extractors.
+        heat3d_extractors::update_watch::start(m);
     }
     let extractors = heat3d_extractors::router(manager, heat3d_extractors::Auth::Key(Arc::from(owner_key.as_str())));
     let mut app = Router::new().nest_service("/v1", data_router(core.clone(), Some(owner_key.clone()), true)).nest_service("/__heat3d/extractors", extractors);

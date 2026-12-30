@@ -13,7 +13,7 @@ use heat3d_extractors::index::Index;
 use heat3d_extractors::{Config, Manager};
 
 fn manager(api: String, dir: &Path) -> Arc<Manager> {
-    let ids = ["heat3d-a", "heat3d-b", "heat3d-c", "heat3d-d", "heat3d-e"];
+    let ids = ["heat3d-a", "heat3d-b", "heat3d-c", "heat3d-d", "heat3d-e", "heat3d-watcher"];
     Arc::new(
         Manager::new(Config {
             data: dir.join("data"),
@@ -158,7 +158,8 @@ async fn install_check_run_update_remove() {
     assert_eq!(m.refresh(false).await, ["heat3d-a"]);
     until("the update", || m.state()["extractors"][0]["job"].is_null()).await;
     assert_eq!(m.installed("heat3d-a").as_deref(), Some("1.1.0"));
-    assert!(!root.join("1.0.0").exists(), "the old version is gone");
+    // A file of it still in use for a moment (Windows): cleaned with a later state.
+    until("the old version to go", || !m.state().is_null() && !root.join("1.0.0").exists()).await;
     assert!(m.state()["extractors"][0]["check"]["checks"].is_array(), "checked after installing");
     assert!(m.refresh(false).await.is_empty(), "nothing newer");
     m.set_auto_update(false).unwrap();
@@ -298,10 +299,10 @@ async fn a_plugin_installed_and_extracted_in_one_click() {
     until("the catalogue extracted", || {
         let s = m.plugins_state();
         let x = &s["plugins"][0]["catalogue"]["extract"];
-        x["finished"] == true && x["running"] == false
+        // The setup's own extract may be the one that ended: the catalogue's waited for it.
+        x["finished"] == true && x["running"] == false && dir.join("levels").join("fakegame").join("catalog.json").is_file()
     })
     .await;
-    assert!(dir.join("levels").join("fakegame").join("catalog.json").is_file());
 
     m.set_welcomed(true).unwrap();
     assert_eq!(m.plugins_state()["settings"]["welcomed"], true);
@@ -390,4 +391,100 @@ async fn a_game_folder_is_used_once_its_extractor_finds_the_game_there() {
     assert_eq!(chosen(), Some(serde_json::Value::Null));
     assert!(m.plugins_state()["plugins"][0]["detected"].is_null());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// "Update automatically" without a panel open (2026-12-30: the user's extractors stayed on their
+/// versions of ten days before, as only opening the Extractors panel looked for updates).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_regular_look_updates_without_a_panel() {
+    use heat3d_extractors::content_watch::{keep_still, Procs, Quiet};
+    use heat3d_extractors::update_watch::{look, Look};
+    let program = fake::fake_exe();
+    let dir = std::env::temp_dir().join(format!("heat3d-extractors-regular-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let releases: fake::Shared = Arc::new(Mutex::new(Default::default()));
+    let publish = |id: &str, r: fake::Release| {
+        releases.lock().unwrap().by_repo.insert(format!("Holdi601/Fake-{id}"), r);
+    };
+    for id in ["heat3d-a", "heat3d-b", "heat3d-c", "heat3d-watcher"] {
+        publish(id, fake::release(id, "1.0.0", &program));
+    }
+    let addr = fake::serve(releases.clone()).await;
+    let start = || {
+        let m = manager(format!("http://{addr}"), &dir);
+        let game = |p: &str, name: &str| {
+            let mut g = fake::plugin(p, name, &format!("heat3d-{p}"), &format!("{{data}}/game-{p}"));
+            g.detect.processes = vec![format!("Game{p}.exe")];
+            g
+        };
+        m.set_manifests(vec![game("a", "Game A"), game("b", "Game B")]);
+        m
+    };
+    let m = start();
+    for id in ["heat3d-a", "heat3d-b", "heat3d-c", "heat3d-watcher"] {
+        m.install_now(id).await.unwrap();
+    }
+    let idle: fn() -> Procs = Procs::default;
+    let calls = || releases.lock().unwrap().api_calls;
+    // a: a pre-release that says which 3DHeat it needs, as the extractors' real ones; b: for a newer 3DHeat only.
+    publish("heat3d-a", fake::Release { needs_app: Some("1.0.0".into()), prerelease: true, ..fake::release("heat3d-a", "1.1.0", &program) });
+    publish("heat3d-b", fake::Release { needs_app: Some("1.0.1".into()), prerelease: true, ..fake::release("heat3d-b", "2.0.0", &program) });
+    publish("heat3d-c", fake::release("heat3d-c", "1.1.0", &program));
+    publish("heat3d-watcher", fake::release("heat3d-watcher", "1.1.0", &program));
+    let m = start(); // the next day's app: no lookup kept
+
+    // Off (the default): GitHub is not even asked.
+    let before = calls();
+    assert_eq!(look(&m, idle).await, Look::Off);
+    assert_eq!(calls(), before);
+    m.set_auto_update(true).unwrap();
+    m.skip("heat3d-c", "1.1.0").unwrap();
+
+    // Not while a match plays, a game runs (by its name, or from its folder) or an extractor is open.
+    keep_still(&m, Some(Quiet::Playing));
+    assert_eq!(look(&m, idle).await, Look::Waits("playing", vec![]));
+    keep_still(&m, None);
+    let named: fn() -> Procs = || Procs { exes: vec![], names: vec!["gamea.exe".into()] };
+    assert_eq!(look(&m, named).await, Look::Waits("game", vec![]));
+    std::fs::create_dir_all(dir.join("data").join("game-b")).unwrap();
+    let from_folder: fn() -> Procs = || {
+        let d = std::env::temp_dir().join(format!("heat3d-extractors-regular-{}", std::process::id()));
+        Procs { exes: vec![d.join("data").join("game-b").join("bin").join("x.exe")], names: vec!["x.exe".into()] }
+    };
+    assert_eq!(look(&m, from_folder).await, Look::Waits("game", vec![]));
+    let open: fn() -> Procs = || {
+        let d = std::env::temp_dir().join(format!("heat3d-extractors-regular-{}", std::process::id()));
+        Procs { exes: vec![d.join("data").join("extractors").join("heat3d-z").join("1.0.0").join("z.exe")], names: vec!["z.exe".into()] }
+    };
+    assert_eq!(look(&m, open).await, Look::Waits("extract", vec![]));
+    assert_eq!(calls(), before, "nothing asked while something is in the way");
+
+    // Then: a is updated; b waits for a newer 3DHeat, c was skipped, the recorder is open.
+    let recording: fn() -> Procs = || {
+        let d = std::env::temp_dir().join(format!("heat3d-extractors-regular-{}", std::process::id()));
+        Procs { exes: vec![d.join("data").join("extractors").join("heat3d-watcher").join("1.0.0").join("w.exe")], names: vec!["w.exe".into()] }
+    };
+    assert_eq!(look(&m, recording).await, Look::Done(vec!["heat3d-a".into()]));
+    assert_eq!(m.installed("heat3d-a").as_deref(), Some("1.1.0"));
+    assert_eq!(m.installed("heat3d-b").as_deref(), Some("1.0.0"));
+    assert_eq!(m.installed("heat3d-c").as_deref(), Some("1.0.0"));
+    assert!(m.state()["extractors"][0]["job"].is_null());
+    assert!(dir.join("data").join("extractors").join("update-check.json").is_file(), "when it looked is kept");
+    assert_eq!(look(&m, idle).await, Look::Done(vec!["heat3d-watcher".into()]), "closed: its turn");
+    assert_eq!(look(&m, idle).await, Look::Done(vec![]), "nothing newer");
+    assert!(heat3d_extractors::content_watch::look_as_scheduled(&m, "heat3d-none").await, "the look for new content is free again");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // GitHub out of reach: tried again sooner than the next day.
+    let off = dir.with_extension("off");
+    let m = manager("http://127.0.0.1:9".into(), &off);
+    m.set_auto_update(true).unwrap();
+    assert_eq!(look(&m, idle).await, Look::Done(vec![]), "nothing installed, nothing to ask");
+    let exe = exe_at(&off, "heat3d-a", "1.0.0");
+    std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+    std::fs::write(&exe, b"x").unwrap();
+    std::fs::write(off.join("data").join("extractors").join("heat3d-a").join("current"), "1.0.0").unwrap();
+    assert_eq!(look(&m, idle).await, Look::Failed);
+    assert_eq!(m.installed("heat3d-a").as_deref(), Some("1.0.0"));
+    let _ = std::fs::remove_dir_all(&off);
 }

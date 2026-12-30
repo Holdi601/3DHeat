@@ -724,6 +724,8 @@ async fn run(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathBuf>, m
     let manager = heat3d_extractors::Manager::shared();
     if let Some(m) = &manager {
         heat3d_extractors::content_watch::start(m);
+        // And, with "Update automatically" on, for newer extractors.
+        heat3d_extractors::update_watch::start(m);
     }
     cfg.host_mount.push(("/__heat3d/extractors".into(), heat3d_extractors::router(manager, heat3d_extractors::Auth::Host)));
     // The video fallback's signalling (Stage 8, docs/multiplayer.md): joined members only, the

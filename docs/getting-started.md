@@ -54,7 +54,7 @@ On **Your games** each game has one card. The badges at the top say where it sta
 
 In the [new layout](ui-guide.md#two-layouts) each game is a line instead of a card, with its one next step as the button; the rest is behind the line's arrow.
 
-Nothing is updated without asking you, unless you tick **Update automatically**. **Look for updates** asks right now.
+Nothing is updated without asking you, unless you tick **Update automatically** (then 3DHeat looks shortly after it starts and once a day, and waits while a game runs). **Look for updates** asks right now.
 
 ## 3. Open a replay
 

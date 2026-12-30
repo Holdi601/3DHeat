@@ -234,6 +234,8 @@ pub struct Manager {
     pub(crate) inner: Mutex<Inner>,
     /// The regular check for new content (`content_watch`).
     pub(crate) watch: crate::content_watch::Watch,
+    /// The regular look for newer extractors (`update_watch`).
+    pub(crate) updating: crate::update_watch::UpdateWatch,
     /// The levels folder the user picked in the app (`set_levels`), in place of `cfg.levels`.
     levels: std::sync::RwLock<Option<PathBuf>>,
     /// The extractors' own settings folder where it is not the user's (`set_tool_settings`).
@@ -292,7 +294,8 @@ impl Manager {
             .map_err(|e| format!("no HTTPS client: {e}"))?;
         let settings = Settings::load(&cfg.data.join("extractors").join("manager.json"));
         let watch = crate::content_watch::Watch::load(&cfg.data.join("extractors"));
-        Ok(Manager { cfg, http, inner: Mutex::new(Inner { settings, ..Default::default() }), watch, levels: Default::default(), tool_settings: Default::default() })
+        let updating = crate::update_watch::UpdateWatch::load(&cfg.data.join("extractors"));
+        Ok(Manager { cfg, http, inner: Mutex::new(Inner { settings, ..Default::default() }), watch, updating, levels: Default::default(), tool_settings: Default::default() })
     }
 
     /// This process's manager, made on first use; `None` where it cannot work (no data folder, no build for this platform).
@@ -523,6 +526,20 @@ impl Manager {
     /// Starts installing (or updating to) the latest release in the background; with `want`, only
     /// when the latest is still that version (the one the user was shown and confirmed).
     pub fn install(self: &Arc<Self>, id: &str, want: Option<String>) -> Result<(), String> {
+        self.claim_install(id)?;
+        let (m, id) = (self.clone(), id.to_string());
+        tokio::spawn(async move { m.install_version(&id, want.as_deref(), false).await });
+        Ok(())
+    }
+
+    /// The same for the regular look (`update_watch`): waits until it is through, its check below normal priority.
+    pub(crate) async fn install_quietly(&self, id: &str, want: &str) -> Result<(), String> {
+        self.claim_install(id)?;
+        self.install_version(id, Some(want), true).await
+    }
+
+    /// Takes the extractor for an install, unless it is open, extracting or being installed.
+    fn claim_install(&self, id: &str) -> Result<(), String> {
         self.entry(id)?;
         if self.running(id) {
             return Err("close the extractor first".into());
@@ -537,19 +554,17 @@ impl Manager {
             }
             inner.jobs.insert(id.into(), Job { version: String::new(), phase: "lookup", done: 0, total: 0, error: None });
         }
-        let (m, id) = (self.clone(), id.to_string());
-        tokio::spawn(async move { m.install_version(&id, want.as_deref()).await });
         Ok(())
     }
 
     /// Installs the latest release now: download, verify, unpack beside the old one, switch, clean up, check.
     /// A failure stays in the state (`job.phase` `failed`) until the next install or remove.
     pub async fn install_now(&self, id: &str) -> Result<(), String> {
-        self.install_version(id, None).await
+        self.install_version(id, None, false).await
     }
 
-    async fn install_version(&self, id: &str, want: Option<&str>) -> Result<(), String> {
-        let r = self.install_steps(id, want).await;
+    async fn install_version(&self, id: &str, want: Option<&str>, low: bool) -> Result<(), String> {
+        let r = self.install_steps(id, want, low).await;
         let mut inner = self.inner.lock().unwrap();
         match &r {
             Ok(()) => {
@@ -564,7 +579,7 @@ impl Manager {
         r
     }
 
-    async fn install_steps(&self, id: &str, want: Option<&str>) -> Result<(), String> {
+    async fn install_steps(&self, id: &str, want: Option<&str>, low: bool) -> Result<(), String> {
         let e = self.entry(id)?.clone();
         let rel = self.latest(id, false).await?;
         if want.is_some_and(|w| w != rel.version) {
@@ -624,7 +639,7 @@ impl Manager {
         self.clean(id);
         self.inner.lock().unwrap().status.remove(id);
         self.set_job(id, &v, "check", 0, 0);
-        let c = self.check(id).await;
+        let c = self.check_as(id, low).await;
         self.inner.lock().unwrap().checks.insert(id.into(), c);
         // A new extractor (or version): the look for new content takes it in.
         self.watch.wake();
