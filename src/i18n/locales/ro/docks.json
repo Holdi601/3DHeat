@@ -581,5 +581,8 @@
   "docks.objectivesNow.howDrawn": "How they are drawn",
   "docks.tabNeeds.heat": "Open matches or a table first",
   "docks.tabNeeds.match": "Open a match first",
-  "docks.tabNeeds.race": "Open a race lap first"
+  "docks.tabNeeds.race": "Open a race lap first",
+  "docks.analyse.head": "Start here",
+  "docks.analyse.groups": "Two groups",
+  "docks.analyse.standsOut": "What stands out"
 }

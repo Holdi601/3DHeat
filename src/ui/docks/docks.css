@@ -1849,9 +1849,28 @@
   border-color: var(--line);
 }
 
-/* A part's value on its header (HeaderValue). */
-.app.docks .section > header .sec-value {
+/* A part's value on its header (HeaderValue). It gives way before the title does: under 60 px of room it wraps to
+   a second row the header does not show (DESIGN.md R3-4). */
+.app.docks .section > header:has(> .sec-value) {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  max-height: calc(1lh + 20px);
+  overflow: hidden;
+}
+
+.app.docks .section > header:has(> .sec-value) > span:first-child {
+  flex: 0 1 auto;
   min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app.docks .section > header .sec-value {
+  flex: 1 1 0;
+  min-width: 60px;
+  text-align: right;
   margin-left: auto;
   padding-left: 10px;
   overflow: hidden;
@@ -1890,4 +1909,16 @@
 
 .app.docks .part-more:not(.open) > .part-more-body {
   display: none;
+}
+
+/* Analyse's head row (DESIGN.md R3-14): the parts people come here for, one click each. */
+.app.docks .analyse-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.app.docks .analyse-head button {
+  flex: 1 1 0;
+  min-width: max-content;
 }

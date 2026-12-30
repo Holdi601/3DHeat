@@ -18,6 +18,8 @@ import { keyText } from '../shell/shortcuts';
 import { useShell } from '../shell/shellStore';
 import type { Workspace } from '../shell/keys';
 import { FindSetting } from './FindSetting';
+import { openSection } from '../shell/sections';
+import { useVersus } from '../versus/VersusPanel';
 import { MORE, moreKey, openPage, pageLabelKey, pageOf, PAGE_BARS, PAGES, pressPage, usePageCount, type Page } from './pages';
 
 const PAGE_ICON: Record<Page, IconName> = { display: 'eye', filter: 'filter', list: 'list', analyse: 'analyse', views: 'camera' };
@@ -40,6 +42,28 @@ function MapBrightness() {
   return (
     <div className="dock-page-bar" style={{ order: -1 }} data-testid="map-brightness">
       <Slider label={t('docks.page.mapBrightness')} value={bright} min={0} max={2} ceiling={64} step={0.01} onChange={(brightness) => useStore.getState().patchLevel({ brightness })} />
+    </div>
+  );
+}
+
+/**
+ * Analyse's head row (DESIGN.md R3-14): the analyst's and the player's parts one click away, above the folds of equal
+ * weight. Each opens its part; the work itself stays a button inside it. "The map" joins once Map check exists.
+ */
+export function AnalyseHead() {
+  const ds = useStore((s) => !!s.dataset);
+  const toPart = (id: string) => {
+    openSection(id);
+    requestAnimationFrame(() => document.querySelector(`[data-section="${id}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  };
+  return (
+    <div className="dock-page-bar analyse-head" style={{ order: -1 }} role="group" aria-label={t('docks.analyse.head')} data-testid="analyse-head">
+      <button type="button" disabled={!ds} title={t('versus.openTitle')} data-usage="analyse:groups" onClick={() => useVersus.getState().set({ open: true })}>
+        {t('docks.analyse.groups')}
+      </button>
+      <button type="button" data-usage="analyse:standsOut" onClick={() => toPart('insights.title')}>
+        {t('docks.analyse.standsOut')}
+      </button>
     </div>
   );
 }
@@ -69,6 +93,7 @@ export function PageHead() {
       </div>
       {page === 'display' && all > 0 && <FindSetting tab={tab as Workspace} page={page} />}
       {page === 'display' && MAP_TABS.includes(tab) && <MapBrightness />}
+      {page === 'analyse' && (tab === 'heat' || tab === 'match') && <AnalyseHead />}
       {all === 0 && <p className="dock-page-none">{t('docks.page.none')}</p>}
       {/* All of them all the time, or a bar without its place would be drawn in its panel. */}
       {PAGE_BARS.map(([id, of]) => (

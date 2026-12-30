@@ -581,5 +581,8 @@
   "docks.objectivesNow.howDrawn": "Wie sie gezeichnet werden",
   "docks.tabNeeds.heat": "Zuerst Matches oder eine Tabelle öffnen",
   "docks.tabNeeds.match": "Zuerst ein Match öffnen",
-  "docks.tabNeeds.race": "Zuerst eine Rennrunde öffnen"
+  "docks.tabNeeds.race": "Zuerst eine Rennrunde öffnen",
+  "docks.analyse.head": "Hier anfangen",
+  "docks.analyse.groups": "Zwei Gruppen",
+  "docks.analyse.standsOut": "Was auffällt"
 }

@@ -223,6 +223,13 @@ async function tanks(width) {
     check('Objectives sit on the Display page, their kinds as ticks', !on || (await p.locator(`${id('objectives-everyday')} input`).count()) >= 2);
     await shot('objectives');
   }
+  // Analyse starts with its head row (DESIGN.md R3-14); "What stands out" opens its part.
+  await page('analyse');
+  check('Analyse has its head row', (await p.locator(`${id('analyse-head')} button`).count()) === 2);
+  await p.locator('[data-usage="analyse:standsOut"]').click();
+  await wait(500);
+  check('"What stands out" opens its part', await p.locator('[data-section="insights.title"]').first().evaluate((e) => e.classList.contains('open')).catch(() => false));
+  await shot('analyse');
   check('no error on the page', !errors.length, errors.join(' | '));
   await ctx.close();
 }

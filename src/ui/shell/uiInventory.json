@@ -3967,6 +3967,8 @@
   "docks.abilities.showSiege",
   "docks.abilities.showTitle",
   "docks.abilities.showTitleSiege",
+  "docks.analyse.groups",
+  "docks.analyse.standsOut",
   "docks.card.choose",
   "docks.counted.also",
   "docks.cut.all",
