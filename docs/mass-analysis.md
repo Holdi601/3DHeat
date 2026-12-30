@@ -190,7 +190,7 @@ a large area busy as a whole with no hot cell in it, an odd kill-death
 ratio on few events, a corridor, a height band, a cluster that is there only
 in one part of the match - and groups (a vehicle on one map on one side, a
 sector at one height) doing markedly better or worse than the rest. One
-**Find places** / **Find niches** / **Find insights** runs all detectors;
+**Find places** / **Find niches** / **Find what stands out** runs all detectors;
 the three tabs share the report.
 
 #### Places (`src/mass/scan.ts`)

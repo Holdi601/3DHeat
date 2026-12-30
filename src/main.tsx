@@ -60,6 +60,8 @@ if (import.meta.env.DEV) {
       'ui/docks/pages': () => import('./ui/docks/pages'),
       'ui/panels/OpenData': () => import('./ui/panels/OpenData'),
       'insights/store': () => import('./insights/store'),
+      'insights/search': () => import('./insights/search'),
+      'ui/insights/show': () => import('./ui/insights/show'),
       'insights/highlight': () => import('./insights/highlight'),
       'volumes/store': () => import('./volumes/store'),
       'state/matchSubset': () => import('./state/matchSubset'),

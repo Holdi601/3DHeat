@@ -11,8 +11,8 @@
  * as they come.
  */
 
-import { APPROACH, COARSE, EARLY, MID, speedEdge, SPEED_BINS, type InsightJob } from './pass';
-import { bhAdjust, confidenceLevel, quantileSorted, rateTest, shareTest, strengthOf, type RateTest, type ShareTest } from './stats';
+import { APPROACH, COARSE, EARLY, MID, speedEdge, PASS_BLOCKS, SPEED_BINS, type InsightJob } from './pass';
+import { betaInc, bhAdjust, confidenceLevel, quantileSorted, rateTest, shareTest, strengthOf, type RateTest, type ShareTest } from './stats';
 import type { DetectorId, Insight, InsightFilter, InsightPlace, InsightSubject } from './types';
 import { currencyUnit, parseValueColumn } from '../data/costs/columns';
 import { midCellsOf } from './consistency';
@@ -880,6 +880,45 @@ export function throughRoute(sec: readonly number[], total: number): boolean {
   return false;
 }
 
+/**
+ * Whether a cell's traffic above its surroundings' is many people's, or one
+ * player going to and fro: a one-sided t over the blocks the crossings are
+ * kept in (`pass.ts` `mPassBlocks`), each block's crossings here less its mean
+ * of the 5 x 5 ring.
+ */
+function blockP(job: InsightJob, mi: number): number {
+  const g = job.meta.grid;
+  const M = g.mx * g.mz;
+  const ix = mi % g.mx;
+  const iz = Math.floor(mi / g.mx);
+  let n = 0;
+  let sum = 0;
+  let sq = 0;
+  for (let b = 0; b < PASS_BLOCKS; b++) {
+    const here = job.mPassBlocks[b * M + mi];
+    let ring = 0;
+    let nb = 0;
+    for (let dz = -2; dz <= 2; dz++)
+      for (let dx = -2; dx <= 2; dx++) {
+        const x = ix + dx;
+        const z = iz + dz;
+        if ((!dx && !dz) || x < 0 || z < 0 || x >= g.mx || z >= g.mz) continue;
+        ring += job.mPassBlocks[b * M + z * g.mx + x];
+        nb++;
+      }
+    if (!here && !ring) continue;
+    const d = here - ring / nb;
+    n++;
+    sum += d;
+    sq += d * d;
+  }
+  if (n < 4 || sum <= 0) return 1;
+  const v = (sq - (sum * sum) / n) / (n - 1);
+  if (!(v > 0)) return 0;
+  const t2 = (sum * sum) / (n * v);
+  return 0.5 * betaInc((n - 1) / 2, 0.5, (n - 1) / (n - 1 + t2));
+}
+
 const flow: Detector = {
   id: 'flow',
   skip: (ctx) => {
@@ -928,7 +967,7 @@ const flow: Detector = {
         }
       if (nb < 8 || !throughRoute(sec, b)) continue;
       const r = rateTest(a, 1, b, nb);
-      tests.push({ mi, kind: 'choke', test: r, p: r.pUpper, around: b / nb });
+      tests.push({ mi, kind: 'choke', test: r, p: Math.max(r.pUpper, blockP(job, mi)), around: b / nb });
     }
     const usedFive = used.filter((v) => v >= 5);
     const quiet = quantileSorted(usedFive, 0.5);

@@ -110,6 +110,7 @@ import { useCameraShown } from './ui/cameraShown';
 import { PickCard } from './ui/PickCard';
 import { HeatLabels } from './ui/heatInspect/HeatLabels';
 import { CasterCinema } from './ui/insights/CasterCinema';
+import { FindingOverlay } from './ui/insights/FindingOverlay';
 import { ViewsPanel } from './ui/panels/ViewsPanel';
 import { NotesPanel } from './ui/notes/NotesPanel';
 import { NotesLayer } from './ui/notes/NotesLayer';
@@ -806,6 +807,7 @@ export function App() {
               <HandoverNote />
               <NotDrawnNote />
               <CasterCinema />
+              <FindingOverlay />
               <ReplayExtras />
               <HitMarkTip />
               <VolumeSigns />

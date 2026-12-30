@@ -12,21 +12,27 @@ Everything is counted in your browser. Nothing leaves your computer unless you s
 
 ![Insights on the tank demo: 14 findings, strongest first](assets/img/en/insights.webp)
 
-The **Insights** section is in the sidebar of the Heatmap and Match tabs. It has three tabs: **Findings**, **Debrief** and **Caster**.
+The section **What stands out** is in the sidebar of the Heatmap and Match tabs. It has three tabs: **Findings**, **Debrief** and **Caster**.
 
 ## Findings
 
-1. Load data and open **Insights**. Press **Find insights** ("Counting… n%" shows the progress).
-2. Read the list. The ten most useful findings are shown; **Show more** lists the rest. Each finding has a usefulness bar, what happened in plain words (with the size of the place and the events it rests on), how good the evidence is (*Strong evidence*, *Good evidence* or *Some evidence*), which detector found it, and the vehicle class where that matters. Totals of the [value columns](value-weighting.md) are folded under **Totals** above the list.
+1. Load data - one match or thousands of them, of any game - open **What stands out** and press **Find what stands out**. Nothing is counted before you press it.
+   - The bar and the four parts under it (*Reading the matches*; *Places, spawns, weapons and times*; *What decided the rounds*; *Players and turning points*) show how far it is. You can go on working meanwhile: the counting runs beside the view, a bit at a time.
+   - What is found so far is listed while it is still looking.
+   - **Cancel** stops it and puts the list from before back.
+   - Changing the filters while it looks starts it again for the new filters.
+2. Read the list. Every finding has a number, a bar for how much it is worth, what is different in one plain sentence with its count and size, and dots for how good the evidence is (*Strong*, *Good* or *Some evidence*; one dot is a lead to check, not a fact). The first ten are shown; **Show more** lists the rest, **Show fewer** folds them again. The chips over the list pick one kind: places, spawns, players, weapons and vehicles, times, wins. Totals of the [value columns](value-weighting.md) are folded under **Totals**. **Numbers on the map** puts each finding's number at its place in the view; click one to open it.
 3. **Click a finding**: the viewer applies its filters, jumps to the time and fits the place to the finding's own events (below). The place is outlined in the view - a ring at its floor and at its ceiling, joined at four corners, with a mast - a pulse runs out from its centre three times, each event it is about gets a small cross, and the camera frames it. The details open:
    - the comparison: how unusual it is and against what (*Players spent 0.2% of their time here, so about 0.7 would be expected...*), and which side makes most of it where one does (*Red makes 81% of the kills here.*);
    - **Why it matters** and **What to do**;
    - the events it rests on and the evidence; over several matches (or the rounds of one), in how many it holds and how much the biggest one makes (*Seen in 14 of 20 rounds; the biggest single round makes 12% of it.*);
-   - **The numbers** (folded): the effect with its 95% interval, the p and q values and the counted evidence;
+   - **For experts** (folded): the effect with its 95% interval, how often chance alone would do this, the same made stricter for everything looked at, and the counted evidence;
    - **Volume here**, which draws a [volume](volumes.md) fitted to the finding.
 
    Click the open finding's title again to close it and remove the outline.
-4. **Restore filters** puts your filters back. **Copy JSON** copies the whole report.
+4. While a finding is shown, a bar at the top of the view says which (*Finding 2 of 6*) and steps to the one before or after. **Back to my view** there, or Esc, brings back the filters, the camera, the time and the match from before the first finding was shown. **Copy JSON** copies the whole report.
+
+When every difference in the data can be chance, the answer is *Nothing stands out*, and that is meant: see [How it keeps quiet](#how-it-keeps-quiet).
 
 ### The match story
 
@@ -36,7 +42,7 @@ Where the data has kills and deaths, the list starts with the **match story**, c
 - **Where the match turned**: the stretch where the gap opened most (*The match turned between 4:27 and 5:29: side 2 lost 10 vehicles there, side 1 only 1.*);
 - **Standout players** and why: the best of each side, with what set them apart - the spot most of their kills came from, a longer range than the match's usual, the vehicle (*3 of them were shot from one spot about 240 m across.*). A player is all of their lives together, not one vehicle;
 - **Spots that paid off** (many kills from there, few losses there) and **traps** (many losses there, little hit back from there), each drawn as the outline of the points it counts;
-- over several matches: how often each side won (*Side 2 won 10 of 17 matches. That is close to even...*), and **vehicles** far above or below the rest in kills a life, driven by several players.
+- over several matches: which side won clearly more often than the other, and **vehicles** far above or below the rest in kills a life, driven by several players. A balance that is close to even is not a finding and is not listed.
 
 Every story finding has a **Watch it** list: each kill or loss it rests on with its time and who destroyed whom. Click one and the replay plays from five seconds before it, with the camera over the shooter and the target.
 
@@ -61,12 +67,23 @@ The lines at the top of the list (for example the money totals) summarise the wh
 | **Open ground and cover** | Deaths in the open against near level geometry, and slow against fast movement | deaths; a 3D level for the geometry part |
 | **Spawns** | Strong spawns, spawn traps, safe spawns, time to first contact | time and persons |
 | **Class by place** | A vehicle class, or players against AI, doing much better or worse in an area | kills plus a vehicle class or player/AI column |
+| **Side by side** | One thing set against all the others: a weapon that makes far more of the kills from one place than from the rest of the map, a side or a vehicle that wins its fights at a place, a vehicle that wins them everywhere, a side that makes most of the kills in one stretch of the match, a place fought over at one time only, a stretch of the match with far more deaths than the rest | kills and deaths, and a weapon, team, vehicle or time column |
 | **Players** | Players killing or dying far more or less than others in the same class (AI units only when they kill far more) | persons and kills |
 | **Chokes and flanks** | Choke points (far more crossings than the ground around) and flank routes (rarely used, but lead to kills) | persons |
 | **Value** | *Costly ground* and *Earning ground*, in the game's own currencies (not a converter's real-world price estimate), at most two and ranked below the tactical findings | [value columns](value-weighting.md) |
 | **What decided the rounds** | What separated won from lost rounds, and the players who added or cost the most win probability (see [Who won](#who-won-what-decided-the-rounds)) | rounds, kills and deaths, and the [outcome columns](data-formats.md#outcome-columns) (`won`) |
 
 Detectors that cannot run on the data are listed at the bottom with the reason.
+
+### How it keeps quiet
+
+Look at enough places, weapons and minutes and some will look special by luck alone. Three things keep those out:
+
+- **All questions count.** The tests of all detectors are corrected together (Benjamini-Hochberg, 5%), however many thousand there are. The more places and weapons there are to compare, the more a single one has to stand out.
+- **A match counts as one, not its kills.** Kills in one match belong together: the same players, the same spots. From eight matches on, a difference is measured from match to match; with fewer matches, from player to player. So one player's good evening at one window is not a finding about the window.
+- **What each match is like is taken out first.** A side that is strong all over does not make every place *its* place; a comparison is against the same match's other fights.
+
+This is checked with made-up matches ([`standout.test.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/insights/standout.test.ts)): with five effects planted in them - a weapon at a place, a side at a place, a vehicle, a side's strong minutes, a place fought over early - each is found where it was put and one player camping is not reported; in matches made by pure chance (one match, five, sixty) nothing is listed.
 
 ### How findings are ranked
 
@@ -195,7 +212,7 @@ With **Caster camera** on, the caster moves the camera itself:
 - **See through walls and roofs** (on by default, with a 3D level loaded): while the caster films, the level above the chest of the lowest unit it films is cut away - roofs, ceilings, upper floors and the top of every wall - so the players stay in sight indoors. The cut follows the units smoothly, the figures and the data are never cut, and the whole level is back when the caster stops. A [slice](slice.md) you set yourself takes its place.
 - **Caption.** Next to the shooter a short caption says what happens (*First kill of the match*, *Kill 2 of 3*, *Shoots first* / *Hits back 3 s later*, *Hits from 2,400 m away*), with a countdown (*in 3 s*) before the kill.
 - **Subtitles** (on by default): a bar at the bottom of the view with the moment's kind, its time (and round, and distance where it has one) and the caster's line.
-- **You take over** by moving the camera or following a unit: the caster lets go at once and the bar and the panel offer **Resume caster camera**, which flies back to the moment. **×** on the bar stops the caster's camera and subtitles; **Stop** in the panel does too.
+- **You take over** by moving the camera or following a unit: the caster lets go at once and the bar and the panel offer **Resume caster camera**, which flies back to the moment. **×** on the bar stops the caster.
 
 The settings are remembered in this browser ([`cinema.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/insights/cast/cinema.ts), [`CasterCinema.tsx`](https://github.com/Holdi601/3DHeat/blob/main/src/ui/insights/CasterCinema.tsx)).
 - With an external AI on, **Commentary by AI** writes a commentary from the moment list (kinds, times, names or pseudonyms, teams, classes, distances).

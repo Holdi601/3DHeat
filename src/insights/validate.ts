@@ -17,8 +17,8 @@
  */
 
 import { CANON } from '../data/canonical';
-import { ghostRows } from '../data/deaths';
-import { matchesOf, type MatchEntry } from '../match/matches';
+import { ghostRowsSteps } from '../data/deaths';
+import { matchesOf, matchesSteps, type MatchEntry } from '../match/matches';
 import type { Dataset } from '../state/types';
 import { MID } from './pass';
 import type { Insight, InsightClaim, InsightReport } from './types';
@@ -33,6 +33,9 @@ const VICTIM_WINDOW = 1.5;
 /** A death on the edge of a circle may sit this far (share of the radius) either side of it. */
 const EDGE = 0.03;
 
+/** Rows gone through between yields. */
+const STEP_ROWS = 1 << 15;
+
 interface Rows {
   kills: Int32Array;
   deaths: Int32Array;
@@ -42,14 +45,15 @@ interface Rows {
   matchOf: (r: number) => number;
 }
 
-function eventRows(ds: Dataset, matches: MatchEntry[], shown: Uint8Array | null): Rows | null {
+function* eventRows(ds: Dataset, matches: MatchEntry[], shown: Uint8Array | null): Generator<void, Rows | null, void> {
   const ev = ds.attrs.find((a) => a.name === CANON.event && a.categories);
   if (!ev) return null;
   const labels = ev.categories!;
   const data = ev.data as Uint32Array;
-  const ghost = ghostRows(ds);
+  const ghost = yield* ghostRowsSteps(ds);
   const byKind = new Map<string, number[]>();
   for (let r = 0; r < ds.count; r++) {
+    if (r && r % STEP_ROWS === 0) yield;
     const l = labels[data[r]];
     if (l === 'position' || l === undefined) continue;
     if (ghost && ghost[r]) continue;
@@ -68,7 +72,8 @@ function eventRows(ds: Dataset, matches: MatchEntry[], shown: Uint8Array | null)
     const s = ds.sessionId;
     matchOf = (r) => at.get(s[r]) ?? -1;
   }
-  const of = (k: string) => Int32Array.from(byKind.get(k) ?? []);
+  const made = new Map<string, Int32Array>();
+  const of = (k: string) => made.get(k) ?? made.set(k, Int32Array.from(byKind.get(k) ?? [])).get(k)!;
   return { kills: of('kill'), deaths: of('death'), byKind: (k: string) => of(k), matchOf };
 }
 
@@ -226,15 +231,66 @@ export interface ValidateInput {
 }
 
 /** The findings whose numbers hold; the rest in `rejected`, with what was off. */
-export function validateInsights(inp: ValidateInput, insights: Insight[]): { kept: Insight[]; rejected: { id: string; kind: string; why: string }[] } {
+export function validateInsights(inp: ValidateInput, insights: Insight[]): Validated {
+  const g = validateSteps(inp, insights);
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}
+
+export interface Validated {
+  kept: Insight[];
+  rejected: { id: string; kind: string; why: string }[];
+}
+
+type RowsClaim = Extract<InsightClaim, { what: 'rows' }>;
+
+/** The rows a `rows` claim counts, one by one, from the columns themselves. */
+function* countRows(ds: Dataset, rows: Rows, report: InsightReport, c: RowsClaim, startOf: (r: number) => number): Generator<void, number, void> {
+  const col = c.column !== undefined ? ds.attrs.find((a) => a.name === c.column && a.categories) : null;
+  if (c.column !== undefined && !col) return -1;
+  const cells = c.cells ? new Set(c.cells) : null;
+  let n = 0;
+  let seen = 0;
+  for (const kind of c.event)
+    for (const r of rows.byKind(kind)) {
+      if (++seen % STEP_ROWS === 0) yield;
+      if (c.team !== undefined && ds.teamId?.[r] !== c.team) continue;
+      if (col && col.categories![col.data[r]] !== c.label) continue;
+      if (cells) {
+        const x = ds.px[r], y = ds.py[r], z = ds.pz[r];
+        if (!(x === x && z === z) || (x === 0 && y === 0 && z === 0) || !cells.has(midCell(report, x, z))) continue;
+      }
+      if (c.clock) {
+        const s = Math.fround((ds.time ? ds.time[r] : NaN) - startOf(r));
+        if (!(s >= c.clock[0] && s < c.clock[1])) continue;
+      }
+      n++;
+    }
+  return n;
+}
+
+/** The seconds each row's match started at, over every match of the data. */
+function* startsOf(ds: Dataset): Generator<void, (r: number) => number, void> {
+  const set = yield* matchesSteps(ds);
+  const ids = set.via === 'column' ? (ds.attrs.find((a) => a.name === set.column)!.data as Uint32Array) : set.via === 'session' ? ds.sessionId : null;
+  if (!ids) return () => set.entries[0]?.start ?? NaN;
+  const start = new Map(set.entries.map((e) => [e.index, e.start]));
+  return (r) => start.get(ids[r]) ?? NaN;
+}
+
+/** `validateInsights` in steps, for work spread over the frames. */
+export function* validateSteps(inp: ValidateInput, insights: Insight[]): Generator<void, Validated, void> {
   const { ds, report, matches } = inp;
-  const rows = eventRows(ds, matches, inp.shown);
+  const rows = yield* eventRows(ds, matches, inp.shown);
   const rejected: { id: string; kind: string; why: string }[] = [];
   if (!rows) return { kept: insights, rejected };
   // Story claims count over the whole of each match, as the story does; the grid's over the analysis's rows.
-  const all = inp.shown ? eventRows(ds, matches, null)! : rows;
+  const all = inp.shown ? (yield* eventRows(ds, matches, null))! : rows;
   const deathTimes = (r: Rows) => Float64Array.from(r.deaths, (d) => (ds.time ? ds.time[d] : 0));
   const dtAll = deathTimes(all);
+  const startOf = yield* startsOf(ds);
   const kept: Insight[] = [];
   let cellMap: Map<number, number> | null = null;
   const cellsOfRows = (): Map<number, number> => {
@@ -245,8 +301,12 @@ export function validateInsights(inp: ValidateInput, insights: Insight[]): { kep
   };
   for (const ins of insights) {
     let why = '';
+    yield;
     for (const c of ins.claims ?? []) {
-      if (c.what === 'wins') {
+      if (c.what === 'rows') {
+        const n = yield* countRows(ds, rows, report, c, startOf);
+        if (n !== c.value) why = `${c.event.join('+')} rows: said ${c.value}, rows say ${n}`;
+      } else if (c.what === 'wins') {
         const w = winsOf(ds, all, matches.length, c.team);
         if (w !== null && w !== c.value) why = `wins: said ${c.value}, rows say ${w}`;
       } else {

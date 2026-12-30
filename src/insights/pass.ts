@@ -31,6 +31,9 @@ export const EARLY = 60;
 export const APPROACH = 30;
 /** Cells the flank credit looks back over. */
 const RING = 6;
+/** Independent parts the crossings are kept in: whole matches from `BLOCK_SESSIONS` up, else whole persons, dealt round. */
+export const PASS_BLOCKS = 48;
+const BLOCK_SESSIONS = 8;
 /** Speed bins: log2 steps of world units a second from 1/8. */
 export const SPEED_BINS = 20;
 const SPEED_MIN = 1 / 8;
@@ -315,6 +318,8 @@ export interface InsightJob {
   /** Events by kind, kind-major: [kind * cells + cell]. */
   mEvents: Float64Array;
   mPasses: Float64Array;
+  /** The same crossings by block, [block * mid cells + cell]: what makes a busy cell many people's (or many matches') way rather than a few's. */
+  mPassBlocks: Float32Array;
   /** Kills made within `APPROACH` seconds of having crossed the cell. */
   mApproach: Float64Array;
   /** Level vertices in the cell: the geometry density, the cover proxy. */
@@ -381,6 +386,7 @@ export function createInsightJob(meta: InsightMeta, scope: CompareScope): Insigh
     mPres: new Float64Array(M),
     mEvents: new Float64Array(meta.eventKinds * M),
     mPasses: new Float64Array(M),
+    mPassBlocks: new Float32Array(M * PASS_BLOCKS),
     mApproach: new Float64Array(M),
     mLevel: new Float64Array(M),
     levelVerts: 0,
@@ -597,6 +603,7 @@ export function stepInsight(job: InsightJob, ch: InsightChunk): void {
     const ring = a * RING;
     if (moving && mi !== tr.cell[a]) {
       job.mPasses[mi]++;
+      job.mPassBlocks[((S >= BLOCK_SESSIONS && s >= 0 ? s : p >= 0 ? p : 0) % PASS_BLOCKS) * M + mi]++;
       if (st && s >= 0 && s < st.S) countSession(st, meta.eventKinds, s, M, mi);
       tr.cell[a] = mi;
       const h = tr.ringHead[a];

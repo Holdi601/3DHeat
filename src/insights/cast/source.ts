@@ -11,12 +11,12 @@
  */
 
 import { CANON } from '../../data/canonical';
-import { deadAt, deathsOf, SETTLE, type Deaths } from '../../data/deaths';
+import { deadAt, deathsOf, deathsSteps, SETTLE, type Deaths } from '../../data/deaths';
 import { otherColumn } from '../../render/direction';
 import type { Dataset, FilterSpec } from '../../state/types';
 import { matchesOf, pickedMatches, type MatchEntry } from '../../match/matches';
 import { unitsPerMetre } from '../../ui/replay/replayData';
-import { unitsOf, type UnitIndex } from '../../ui/replay/units';
+import { unitsSteps, type UnitIndex } from '../../ui/replay/units';
 import type { CastCapture, CastInput, CastKill, CastRound } from './moments';
 
 export interface CastSource {
@@ -63,6 +63,39 @@ function inMatch(d: Dataset, m: MatchEntry): (row: number) => boolean {
   return () => true;
 }
 
+/** Every match's rows, in order, in one pass: `start[i]..start[i + 1]` of `rows` are the i-th entry's. Null where the data is one match. */
+export function* matchRows(d: Dataset, entries: readonly MatchEntry[]): Generator<void, { start: Uint32Array; rows: Uint32Array } | null, void> {
+  const set = matchesOf(d);
+  const ids = set.via === 'column' ? (d.attrs.find((a) => a.name === set.column)!.data as Uint32Array) : set.via === 'session' ? d.sessionId : null;
+  if (!ids) return null;
+  let top = 0;
+  for (const e of entries) top = Math.max(top, e.index);
+  const at = new Int32Array(top + 1).fill(-1);
+  entries.forEach((e, i) => (at[e.index] = i));
+  const start = new Uint32Array(entries.length + 1);
+  const STEP = 1 << 18;
+  for (let lo = 0; lo < d.count; lo += STEP) {
+    const hi = Math.min(d.count, lo + STEP);
+    for (let r = lo; r < hi; r++) {
+      const i = ids[r] <= top ? at[ids[r]] : -1;
+      if (i >= 0) start[i + 1]++;
+    }
+    yield;
+  }
+  for (let i = 0; i < entries.length; i++) start[i + 1] += start[i];
+  const next = start.slice();
+  const rows = new Uint32Array(start[entries.length]);
+  for (let lo = 0; lo < d.count; lo += STEP) {
+    const hi = Math.min(d.count, lo + STEP);
+    for (let r = lo; r < hi; r++) {
+      const i = ids[r] <= top ? at[ids[r]] : -1;
+      if (i >= 0) rows[next[i]++] = r;
+    }
+    yield;
+  }
+  return { start, rows };
+}
+
 const KILL = new Set(['kill']);
 /** Seconds within which one killer's kills are the same shot. */
 const SAME_SHOT = 0.25;
@@ -70,10 +103,27 @@ const DEATH = new Set(['death', 'destroyed']);
 const CAPTURE = new Set(['capture']);
 
 export function castSource(d: Dataset, m: MatchEntry): CastSource | null {
+  const g = castSteps(d, m, null);
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** Rows gone through between yields. */
+const STEP_ROWS = 1 << 15;
+
+/**
+ * `castSource` in steps, for work spread over the frames. `own`: the match's
+ * rows in order, where the caller has them (`matchRows`): asked for each of a
+ * thousand matches, going through every row of all of them each time never ends.
+ */
+export function* castSteps(d: Dataset, m: MatchEntry, own: Uint32Array | null): Generator<void, CastSource | null, void> {
   const ev = d.attrs.find((a) => a.name === CANON.event && a.categories);
   const pid = d.personId;
   if (!ev || !pid || !d.time) return null;
-  const units = unitsOf(d);
+  const units = yield* unitsSteps(d);
+  yield* deathsSteps(d);
   const kinds = ev.categories!.map((c) => (KILL.has(c) ? 1 : DEATH.has(c) ? 2 : CAPTURE.has(c) ? 3 : 0));
   const evData = ev.data as Uint32Array;
   const cls = d.attrs.find((a) => a.name === CANON.vehicleClass && a.categories);
@@ -142,8 +192,11 @@ export function castSource(d: Dataset, m: MatchEntry): CastSource | null {
   const kills: number[] = [];
   const deaths: number[] = [];
   const caps: number[] = [];
-  for (let r = 0; r < d.count; r++) {
-    if (!has(r)) continue;
+  const total = own ? own.length : d.count;
+  for (let i = 0; i < total; i++) {
+    if (i && i % STEP_ROWS === 0) yield;
+    const r = own ? own[i] : i;
+    if (!own && !has(r)) continue;
     const t = d.time[r];
     const p = pid[r];
     const sp = span.get(p);

@@ -12,7 +12,7 @@
 
 import type { LensMetrics } from './lensMetrics';
 
-export const DETECTORS = ['power', 'zones', 'cover', 'spawn', 'classPlace', 'players', 'flow', 'value', 'outcome', 'story'] as const;
+export const DETECTORS = ['power', 'zones', 'cover', 'spawn', 'classPlace', 'players', 'flow', 'value', 'contrast', 'outcome', 'story'] as const;
 export type DetectorId = (typeof DETECTORS)[number];
 
 /** What the effect measures. All are ratios: 1 is "like the rest of the map". */
@@ -93,7 +93,18 @@ export type InsightClaim =
       /** Only kills whose victim is seen dying. */
       victimNamed?: boolean;
     }
-  | { what: 'wins'; value: number; team: number; matches: number[] };
+  | { what: 'wins'; value: number; team: number; matches: number[] }
+  /** Event rows of these kinds the analysis covers: of a side, with a column's value, in mid cells of the grid, in a stretch of the match (from, to; the end left out). */
+  | {
+      what: 'rows';
+      event: string[];
+      value: number;
+      team?: number;
+      column?: string;
+      label?: string;
+      cells?: number[];
+      clock?: [number, number];
+    };
 
 /** A kill or death a finding rests on: where and when, to watch it in the replay. */
 export interface InsightMoment {

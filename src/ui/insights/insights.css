@@ -438,3 +438,203 @@
   color: rgb(255, 217, 77);
   font-weight: 700;
 }
+
+/* Before the first search: one question, one button. */
+.ins-intro {
+  margin: 0 0 8px;
+  color: var(--text-dim);
+  line-height: 1.45;
+}
+
+.ins-search {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.ins-search-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ins-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.ins-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+}
+
+.ins-parts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  color: var(--text-faint);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.ins-parts .done {
+  color: var(--text-dim);
+}
+
+.ins-parts .now {
+  color: var(--text);
+}
+
+.ins-parts span {
+  display: inline-block;
+  width: 1.1em;
+}
+
+.ins-parts em {
+  margin-left: 6px;
+  font-style: normal;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.ins-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 8px 0 0;
+}
+
+.ins-groups button {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.ins-groups button.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.ins-line {
+  display: flex;
+  gap: 7px;
+  align-items: baseline;
+}
+
+.ins-no {
+  flex: none;
+  min-width: 1.6em;
+  height: 1.6em;
+  border-radius: 999px;
+  background: var(--line);
+  text-align: center;
+  font-size: 11px;
+  line-height: 1.6em;
+  font-variant-numeric: tabular-nums;
+}
+
+.ins-item.open .ins-no {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.ins-dots {
+  display: inline-flex;
+  gap: 2px;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+
+.ins-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+}
+
+.ins-dots i.on {
+  background: currentColor;
+}
+
+.ins-marks-on {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.ins-details dl.ins-expert {
+  display: block;
+}
+
+.ins-expert dt {
+  color: var(--text);
+}
+
+.ins-expert dd {
+  margin: 0 0 5px;
+  text-align: left;
+}
+
+/* Over the view. Only the buttons take the pointer. */
+.ins-viewmarks {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ins-viewmarks > button {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: auto;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--accent);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ins-viewmarks > button.on {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.ins-viewbar {
+  position: absolute;
+  top: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 24px);
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel, var(--bg));
+  color: var(--text);
+  font-size: 12px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.ins-viewbar button {
+  pointer-events: auto;
+}

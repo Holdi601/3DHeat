@@ -118,6 +118,7 @@
     "insights.cast.kind.comeback",
     "insights.cast.kind.trade",
     "insights.det.spawn",
+    "insights.group.spawns",
     "lean.stat.matches",
     "lens.metric.cqbClutch",
     "library.col.title",

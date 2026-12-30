@@ -103,18 +103,18 @@ function battle(): Dataset {
   const rows: Row[] = [];
   rows.push(...life('Ash #1', 0, 300, Infinity, 500, 500), ...life('Birch #1', 0, 300, Infinity, 510, 490), ...life('Cork #1', 0, 300, Infinity, 490, 505));
   const victims = ['Cedar', 'Dune', 'Elm'];
-  const shooters = ['Ash #1', 'Ash #1', 'Birch #1', 'Ash #1', 'Cork #1', 'Ash #1'];
+  const shooters = ['Ash #1', 'Ash #1', 'Birch #1', 'Ash #1', 'Cork #1', 'Ash #1'].flatMap((s) => [s, s]);
   let t = 20;
-  for (let k = 0; k < 6; k++) {
+  for (let k = 0; k < 12; k++) {
     const v = `${victims[k % 3]} #${Math.floor(k / 3) + 1}`;
     const x = 100 + k * 5;
     rows.push(...life(v, t - 15, t + 20, t, x, 100));
     rows.push(...destroy(t, shooters[k], v, [x, 100], [500 + k, 500]));
-    t += 40;
+    t += 20;
   }
-  // One loss for side 1: Birch's second life, far away.
-  rows.push(...life('Birch #2', 260, 290, 280, -900, -900), ...life('Elm #3', 250, 300, Infinity, -880, -880));
-  rows.push(...destroy(280, 'Elm #3', 'Birch #2', [-900, -900], [-880, -880]));
+  // Six losses for side 1, far away: elsewhere it does not win every duel.
+  rows.push(...life('Elm #9', 250, 300, Infinity, -880, -880));
+  for (let k = 0; k < 6; k++) rows.push(...life(`Birch #${k + 2}`, 252 + k * 8, 258 + k * 8, 256 + k * 8, -900, -900), ...destroy(256 + k * 8, 'Elm #9', `Birch #${k + 2}`, [-900, -900], [-880, -880]));
   return dataset(rows);
 }
 
@@ -145,7 +145,7 @@ describe('the match story', () => {
     const d = battle();
     const s = storyOf({ ds: d, filters: [], session: -1, upm: 1 });
     const result = s.insights.find((i) => i.kind === 'story.result')!;
-    expect(result.sentence.params).toMatchObject({ team: '1', losses: 1, otherLosses: 6 });
+    expect(result.sentence.params).toMatchObject({ team: '1', losses: 6, otherLosses: 12 });
     const { kept, rejected } = validateInsights({ ds: d, report: report(), matches: s.matches, shown: null }, s.insights);
     expect(rejected).toEqual([]);
     expect(kept.length).toBe(s.insights.length);
@@ -155,8 +155,8 @@ describe('the match story', () => {
     const d = battle();
     const s = storyOf({ ds: d, filters: [], session: -1, upm: 1 });
     const ash = s.insights.find((i) => i.kind === 'story.player' && i.sentence.params.player === 'Ash')!;
-    expect(ash.sentence.params).toMatchObject({ team: '1', kills: 4, deaths: 0, spotKills: 4 });
-    expect(ash.moments).toHaveLength(4);
+    expect(ash.sentence.params).toMatchObject({ team: '1', kills: 8, deaths: 0, spotKills: 8 });
+    expect(ash.moments).toHaveLength(8);
     // Each moment is a kill to watch: when, by whom, of whom.
     expect(ash.moments![0]).toMatchObject({ killer: 'Ash', clock: 20 });
   });
@@ -165,10 +165,10 @@ describe('the match story', () => {
     const d = battle();
     const s = storyOf({ ds: d, filters: [], session: -1, upm: 1 });
     const spot = s.insights.find((i) => i.kind === 'story.spot')!;
-    expect(spot.sentence.params).toMatchObject({ team: '1', kills: 6, losses: 0 });
+    expect(spot.sentence.params).toMatchObject({ team: '1', kills: 12, losses: 0 });
     expect(spot.place!.radius).toBeLessThan(60);
-    const trap = s.insights.find((i) => i.kind === 'story.trap')!;
-    expect(trap.sentence.params).toMatchObject({ team: '2', losses: 6, kills: 0 });
+    const trap = s.insights.find((i) => i.kind === 'story.trap' && i.sentence.params.team === '2')!;
+    expect(trap.sentence.params).toMatchObject({ team: '2', losses: 12, kills: 0 });
     expect(inPlace(trap.place!, 110, 100)).toBe(true);
     expect(inPlace(trap.place!, 500, 500)).toBe(false);
   });
@@ -183,7 +183,7 @@ describe('the check', () => {
     (wrong.claims![1] as { value: number }).value = 30;
     const { kept, rejected } = validateInsights({ ds: d, report: report(), matches: s.matches, shown: null }, [wrong]);
     expect(kept).toEqual([]);
-    expect(rejected[0].why).toMatch(/deaths: said 30, rows say 6/);
+    expect(rejected[0].why).toMatch(/deaths: said 30, rows say 12/);
   });
 
   it("drops a player said to die ten times who died once (the wreck's rows)", () => {

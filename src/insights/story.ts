@@ -15,7 +15,9 @@
 
 import { matchesOf, pickedMatches, type MatchEntry } from '../match/matches';
 import type { Dataset, FilterSpec } from '../state/types';
-import { castSource, type CastSource } from './cast/source';
+import { castSteps, matchRows, type CastSource } from './cast/source';
+import { fisher, rng } from './cqb/model';
+import { binomUpper } from './stats';
 import { personRows } from '../data/flight';
 import type { CastKill } from './cast/moments';
 import { poissonLower, poissonUpper } from './storyStats';
@@ -99,9 +101,11 @@ export function tightPlace(points: [number, number, number][], upm: number, shar
   const near = SPOT_METRES * upm;
   let best = 0;
   let bestN = -1;
-  for (let i = 0; i < n; i++) {
+  // Of very many points, every so-manieth stands for its neighbours.
+  const step = Math.max(1, Math.ceil(n / 1000));
+  for (let i = 0; i < n; i += step) {
     let c = 0;
-    for (let j = 0; j < n; j++) if (Math.hypot(points[i][0] - points[j][0], points[i][2] - points[j][2]) <= near) c++;
+    for (let j = 0; j < n; j += step) if (Math.hypot(points[i][0] - points[j][0], points[i][2] - points[j][2]) <= near) c++;
     if (c > bestN) [best, bestN] = [i, c];
   }
   const cx = points[best][0];
@@ -139,8 +143,86 @@ export function inPlace(pl: InsightPlace, x: number, z: number): boolean {
   return inside;
 }
 
+/** The stretch of at most `W` seconds in which `whose` (+1, -1, in time order) adds up to the most. */
+export function widestGap(times: readonly number[], whose: ArrayLike<number>, W: number): { i: number; j: number; net: number } | null {
+  let best: { i: number; j: number; net: number } | null = null;
+  let j = -1;
+  let net = 0;
+  for (let i = 0; i < times.length; i++) {
+    while (j + 1 < times.length && times[j + 1] <= times[i] + W) net += whose[++j];
+    if (!best || net > best.net) best = { i, j, net };
+    net -= whose[i];
+  }
+  return best;
+}
+
+/** How often sides drawn at random over the same moments open a gap at least this wide. */
+function turnChance(times: number[], whose: number[], W: number, net: number, draws = 999): number {
+  const r = rng(7);
+  const w = [...whose];
+  let hit = 0;
+  for (let d = 0; d < draws; d++) {
+    for (let i = w.length - 1; i > 0; i--) {
+      const k = Math.floor(r() * (i + 1));
+      [w[i], w[k]] = [w[k], w[i]];
+    }
+    if (widestGap(times, w, W)!.net >= net) hit++;
+  }
+  return (hit + 1) / (draws + 1);
+}
+
+/** The story looks for spots among at most this many kills. */
+const SPOT_KILLS = 5000;
+/** From this many points on, clusters are found on squares of an eighth of `near` rather than point against point. */
+const MANY_POINTS = 1500;
+
+/** `clusters` for many points: the best square's surroundings, by counts per square. */
+function clustersBySquares<T>(items: T[], at: (t: T) => [number, number], near: number, min: number): T[][] {
+  const s = near / 8;
+  const sq = new Map<string, { x: number; z: number; list: number[] }>();
+  items.forEach((it, i) => {
+    const [x, z] = at(it);
+    const ix = Math.floor(x / s);
+    const iz = Math.floor(z / s);
+    const k = `${ix},${iz}`;
+    const c = sq.get(k);
+    if (c) c.list.push(i);
+    else sq.set(k, { x: ix, z: iz, list: [i] });
+  });
+  const around: [number, number][] = [];
+  for (let dx = -8; dx <= 8; dx++) for (let dz = -8; dz <= 8; dz++) if (dx * dx + dz * dz <= 64) around.push([dx, dz]);
+  const out: T[][] = [];
+  // The callers take the first few.
+  while (out.length < 6) {
+    let best: string[] = [];
+    let bestN = 0;
+    for (const c of sq.values()) {
+      let n = 0;
+      const keys: string[] = [];
+      for (const [dx, dz] of around) {
+        const k = `${c.x + dx},${c.z + dz}`;
+        const o = sq.get(k);
+        if (o) {
+          n += o.list.length;
+          keys.push(k);
+        }
+      }
+      if (n > bestN) [bestN, best] = [n, keys];
+    }
+    if (bestN < min) break;
+    const list: number[] = [];
+    for (const k of best) {
+      for (const i of sq.get(k)!.list) list.push(i);
+      sq.delete(k);
+    }
+    out.push(list.map((i) => items[i]));
+  }
+  return out;
+}
+
 /** Greedy clusters of points within `near` of a centre, biggest first, each at least `min` points. */
 function clusters<T>(items: T[], at: (t: T) => [number, number], near: number, min: number): T[][] {
+  if (items.length > MANY_POINTS) return clustersBySquares(items, at, near, min);
   const left = new Set(items.map((_, i) => i));
   const out: T[][] = [];
   for (;;) {
@@ -180,15 +262,30 @@ function shortVehicles(ds: Dataset): (person: number) => string {
   };
 }
 
+/** Chance, over all the things looked at, that a finding of one kind (a turn, a player, a spot) shows up in noise. */
+const STORY_CHANCE = 0.02;
+
 export function storyOf(inp: StoryInput): StoryResult {
+  const g = storySteps(inp);
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** `storyOf` in steps, for work spread over the frames; `onMatch` hears how many of the matches are read. */
+export function* storySteps(inp: StoryInput, onMatch?: (done: number, of: number) => void): Generator<void, StoryResult, void> {
   const { ds, upm } = inp;
   const short = shortVehicles(ds);
   const set = matchesOf(ds);
   const picked = pickedMatches(set, inp.filters, inp.session);
   const entries = picked ? set.entries.filter((e) => picked.includes(e.index)) : set.entries;
   const stories: MatchStory[] = [];
-  for (const entry of entries) {
-    const src = castSource(ds, entry);
+  const own = entries.length > 1 ? yield* matchRows(ds, entries) : null;
+  for (const [i, entry] of entries.entries()) {
+    const src = yield* castSteps(ds, entry, own ? own.rows.subarray(own.start[i], own.start[i + 1]) : null);
+    onMatch?.(i + 1, entries.length);
+    yield;
     if (!src || !src.input.kills.length) continue;
     const rounds = src.input.rounds;
     // The match's winner: its one round's, or the side that won most rounds.
@@ -219,6 +316,7 @@ export function storyOf(inp: StoryInput): StoryResult {
     return t;
   };
   for (const s of stories) {
+    yield;
     for (const k of s.kills) if (k.killer >= 0 && (k.victim < 0 || k.victimTeam !== k.killerTeam)) tally(s, k.killer)?.kills.push(k);
     for (const k of s.losses) {
       const v = tally(s, k.victim);
@@ -228,7 +326,11 @@ export function storyOf(inp: StoryInput): StoryResult {
   // A player whose unit names no side: the side of the rows they killed from.
   for (const p of players.values()) if (p.team < 0) p.team = p.kills.find((k) => k.killerTeam >= 0)?.killerTeam ?? -1;
   const killOf = new Map<CastKill, MatchStory>();
-  for (const s of stories) for (const k of [...s.kills, ...s.losses]) killOf.set(k, s);
+  for (const s of stories) {
+    for (const k of s.kills) killOf.set(k, s);
+    for (const k of s.losses) killOf.set(k, s);
+    yield;
+  }
   const nameOf = (s: MatchStory, pl: number) => (pl >= 0 ? s.src.players[pl].name : '');
   const momentOf = (k: CastKill, s: MatchStory, at: 'victim' | 'killer' = 'victim'): InsightMoment => {
     const f = at === 'killer' && k.from ? k.from : [k.x, k.y, k.z];
@@ -281,15 +383,13 @@ export function storyOf(inp: StoryInput): StoryResult {
       const span = Math.max(1, s.entry.end - s.entry.start);
       const W = Math.min(180, Math.max(60, span / 8));
       const deaths = s.losses.filter((k) => k.victimTeam === a || k.victimTeam === b).sort((x, y) => x.time - y.time);
-      let best: { from: number; to: number; net: number; ks: CastKill[] } | null = null;
-      for (let i = 0; i < deaths.length; i++) {
-        const from = deaths[i].time;
-        const ks = deaths.filter((k) => k.time >= from && k.time <= from + W);
-        const net = ks.filter((k) => k.victimTeam === other).length - ks.filter((k) => k.victimTeam === first).length;
-        if (!best || net > best.net) best = { from, to: ks[ks.length - 1].time, net, ks };
-      }
+      const times = deaths.map((k) => k.time);
+      const whose = deaths.map((k) => (k.victimTeam === other ? 1 : -1));
+      const at = widestGap(times, whose, W);
+      const best = at ? { from: times[at.i], to: times[at.j], net: at.net, ks: deaths.slice(at.i, at.j + 1) } : null;
       const total = deaths.length;
-      if (best && best.net >= 4 && best.ks.length >= 5 && best.ks.length < total * 0.8) {
+      // The same losses in the same moments, their sides drawn again: a match always has a widest gap somewhere.
+      if (best && best.net >= 4 && best.ks.length >= 5 && best.ks.length < total * 0.8 && turnChance(times, whose, W, best.net) < STORY_CHANCE) {
         const theirs = best.ks.filter((k) => k.victimTeam === other).length;
         const ours = best.ks.filter((k) => k.victimTeam === first).length;
         const restOther = lost(other) - theirs;
@@ -323,11 +423,15 @@ export function storyOf(inp: StoryInput): StoryResult {
     const sorted = [...pool].sort((x, y) => perMatch(y) - perMatch(x) || x.deaths - y.deaths);
     for (const p of sorted.slice(0, multi ? 2 : 1)) {
       if (p.kills.length < (multi ? 6 : 3) || perMatch(p) < 2 * mean) continue;
+      // Someone is always the best: this many kills must be rare for the best of the pool at the others' rate.
+      const rest = pool.reduce((a, q) => a + (q === p ? 0 : perMatch(q)), 0) / (pool.length - 1);
+      if (poissonUpper(p.kills.length, Math.max(rest, 0.25) * Math.max(1, p.matches.size)) * people.length > STORY_CHANCE) continue;
       if (multi && p.matches.size < 2) continue;
       standouts.push(p);
     }
   }
   for (const p of standouts) {
+    yield;
     const ks = p.kills;
     const why: string[] = [];
     const params: Record<string, number | string> = { player: p.name, team: teamName(p.team), kills: ks.length, deaths: p.deaths, matches: p.matches.size };
@@ -403,15 +507,27 @@ export function storyOf(inp: StoryInput): StoryResult {
     return !multi || (m.size >= 2 && Math.max(...m.values()) <= 0.6 * ks.length);
   };
   const where = (pl: InsightPlace) => (pl.hull ? { hull: pl.hull } : { circle: [pl.x, pl.z, pl.radius] as [number, number, number] });
-  for (const side of [...new Set(allKills.map((k) => k.killerTeam).filter((t) => t >= 0))]) {
+  // Of very many kills the detectors read the places better, match by match and off the frames (`contrast.ts`).
+  const told = allKills.length > SPOT_KILLS ? [] : [...new Set(allKills.map((k) => k.killerTeam).filter((t) => t >= 0))];
+  for (const side of told) {
     const sideName = teamName(side);
     const fromSide = allKills.filter((k) => k.from && k.killerTeam === side && k.victimTeam !== side && k.victim >= 0);
-    for (const c of clusters(fromSide, (k) => [k.from![0], k.from![2]], near, minKills).slice(0, 4)) {
+    yield;
+    // How often the side wins its duels elsewhere: a spot must do better than that, over every spot looked at.
+    const sideLost = allLosses.filter((k) => k.victimTeam === side).length;
+    const spots = clusters(fromSide, (k) => [k.from![0], k.from![2]], near, minKills).slice(0, 4);
+    // The busiest spots are picked for their hits, so every place as big as this one, of both kinds and sides, was looked at.
+    const looked = (events: number) => (4 * (fromSide.length + sideLost)) / events;
+    const rare = (hits: number, misses: number, allHits: number, allMisses: number) =>
+      hits / (hits + misses) > allHits / (allHits + allMisses) && fisher(hits, misses, Math.max(0, allHits - hits), Math.max(0, allMisses - misses)) * looked(hits + misses) < STORY_CHANCE;
+    for (const c of spots) {
+      yield;
       const pl = tightPlace(c.map((k) => k.from!), upm, 1);
       if (!pl || overlaps(pl)) continue;
       const kills = fromSide.filter((k) => inPlace(pl, k.from![0], k.from![2]));
       const losses = allLosses.filter((k) => k.victimTeam === side && inPlace(pl, k.x, k.z));
       if (kills.length < minKills || !spread(kills) || kills.length < 2 * losses.length + 2) continue;
+      if (!rare(kills.length, losses.length, fromSide.length, sideLost)) continue;
       seen.push(pl);
       const shooters = new Set(kills.map((k) => `${killOf.get(k)!.m}:${k.killer}`)).size;
       const ins = base(multi ? 'spotMany' : 'spot', `spot:${side}:${Math.round(pl.x)}:${Math.round(pl.z)}`, {
@@ -430,12 +546,15 @@ export function storyOf(inp: StoryInput): StoryResult {
     }
     // Where this side lost most and hit back least.
     const lostSide = allLosses.filter((k) => k.victimTeam === side);
-    for (const c of clusters(lostSide, (k) => [k.x, k.z], near, minKills).slice(0, 3)) {
+    const holes = clusters(lostSide, (k) => [k.x, k.z], near, minKills).slice(0, 3);
+    for (const c of holes) {
+      yield;
       const pl = tightPlace(c.map((k) => [k.x, k.y, k.z]), upm, 1);
       if (!pl || overlaps(pl)) continue;
       const losses = lostSide.filter((k) => inPlace(pl, k.x, k.z));
       const hits = fromSide.filter((k) => inPlace(pl, k.from![0], k.from![2]));
       if (losses.length < minKills || !spread(losses) || losses.length < 2 * hits.length + 2) continue;
+      if (!rare(losses.length, hits.length, sideLost, fromSide.length)) continue;
       seen.push(pl);
       const ins = base(multi ? 'trapMany' : 'trap', `trap:${side}:${Math.round(pl.x)}:${Math.round(pl.z)}`, {
         team: sideName, losses: losses.length, kills: hits.length, sizeMetres: Math.round(metres(pl.radius * 2, upm)), matches: byMatchOf(losses).size, allMatches: stories.length,
@@ -452,7 +571,8 @@ export function storyOf(inp: StoryInput): StoryResult {
       spotOut.push(ins);
     }
   }
-  spotOut.sort((a, b) => b.strength - a.strength);
+  const size = (i: Insight) => Number(i.evidence.kills) + Number(i.evidence.losses);
+  spotOut.sort((a, b) => b.strength - a.strength || size(b) - size(a));
   insights.push(...spotOut.slice(0, multi ? 4 : 3));
 
   // ---- Balance, over several matches: a side that wins too often, a vehicle far above or below the rest.
@@ -467,16 +587,13 @@ export function storyOf(inp: StoryInput): StoryResult {
       wins.set(k, w);
     }
     const top = [...wins].sort((a, b) => b[1].n - a[1].n)[0];
-    if (top && decided.length >= 5) {
+    // A side that wins about as often as the other is what everyone expects: no finding.
+    if (top && decided.length >= 5 && 2 * binomUpper(top[1].n, decided.length, 0.5) < STORY_CHANCE) {
       const n = decided.length;
       const k = top[1].n;
-      // One-sided exact binomial test against a fair 50%.
-      let p = 0;
-      const lc = (a: number) => { let s = 0; for (let i = 2; i <= a; i++) s += Math.log(i); return s; };
-      for (let i = k; i <= n; i++) p += Math.exp(lc(n) - lc(i) - lc(n - i) - n * Math.LN2);
-      const ins = base('sides', 'sides', { team: top[0], wins: k, matches: n, winPct: k / n }, p < 0.05 ? 0.95 : k / n >= 0.65 ? 0.7 : 0.6);
-      // Clearly one-sided; maybe (could be luck); even (as fair as it gets with this many).
-      ins.variant = p < 0.05 ? 'clear' : k / n >= 0.65 ? 'maybe' : 'even';
+      const p = binomUpper(k, n, 0.5);
+      const ins = base('sides', 'sides', { team: top[0], wins: k, matches: n, winPct: k / n }, 0.95);
+      ins.variant = 'clear';
       ins.evidence = { wins: k, matches: n, p: Math.round(p * 1000) / 1000 };
       ins.claims = [{ what: 'wins', value: k, team: top[1].team, matches: decided.map((s) => s.m) }];
       ins.subject = { team: top[0] };
@@ -485,6 +602,7 @@ export function storyOf(inp: StoryInput): StoryResult {
     // Vehicles: kills a life, players' lives only.
     const lives = new Map<string, { lives: number; kills: number; tracks: number[]; players: Set<string> }>();
     for (const s of stories) {
+      yield;
       const own = new Map<number, number>();
       for (const k of s.kills) if (k.killerTrack !== undefined && k.killerTrack >= 0 && k.victim >= 0 && k.victimTeam !== k.killerTeam) own.set(k.killerTrack, (own.get(k.killerTrack) ?? 0) + 1);
       for (const pl of s.src.players) {
@@ -506,6 +624,7 @@ export function storyOf(inp: StoryInput): StoryResult {
     const totLives = [...lives.values()].reduce((a, e) => a + e.lives, 0);
     const totKills = [...lives.values()].reduce((a, e) => a + e.kills, 0);
     const found: Insight[] = [];
+    const asked = [...lives].filter(([, e]) => e.lives >= 10 && e.players.size >= 3).length;
     for (const [v, e] of lives) {
       if (e.lives < 10 || e.players.size < 3) continue;
       const restLives = totLives - e.lives;
@@ -514,8 +633,8 @@ export function storyOf(inp: StoryInput): StoryResult {
       const rate = e.kills / e.lives;
       const rest = restKills / restLives;
       const expected = rest * e.lives;
-      const strong = rate >= 1.6 * rest && poissonUpper(e.kills, expected) < 0.01;
-      const weak = rate <= 0.5 * rest && e.lives >= 15 && poissonLower(e.kills, expected) < 0.01;
+      const strong = rate >= 1.6 * rest && poissonUpper(e.kills, expected) * asked < 0.01;
+      const weak = rate <= 0.5 * rest && e.lives >= 15 && poissonLower(e.kills, expected) * asked < 0.01;
       if (!strong && !weak) continue;
       const ins = base(strong ? 'vehicleStrong' : 'vehicleWeak', `vehicle:${v}`, { vehicle: v, kills: e.kills, lives: e.lives, perLife: Math.round(rate * 100) / 100, restPerLife: Math.round(rest * 100) / 100, players: e.players.size }, strong ? 0.85 : 0.75);
       ins.evidence = { kills: e.kills, lives: e.lives, players: e.players.size };

@@ -34,7 +34,7 @@
 
 import type { Insight, InsightSpread } from './types';
 
-export type DropReason = 'wholeMap' | 'exposure' | 'fewEvents' | 'spawn' | 'trivialKind' | 'covered' | 'oneMatch' | 'fewMatches' | 'samePlace' | 'similar' | 'consequence' | 'confounded' | 'mostOfIt';
+export type DropReason = 'wholeMap' | 'exposure' | 'fewEvents' | 'spawn' | 'trivialKind' | 'covered' | 'oneMatch' | 'fewMatches' | 'samePlace' | 'similar' | 'consequence' | 'confounded' | 'mostOfIt' | 'chance' | 'onePlayer';
 
 export interface Dropped {
   id: string;
@@ -98,6 +98,10 @@ const KIND_WEIGHT: Array<[RegExp, number]> = [
   [/^cover\./, 0.6],
   [/^classPlace\./, 0.85],
   [/^players\./, 0.8],
+  [/^contrast\.(weaponPlace|sidePlace|vehiclePlace)/, 0.85],
+  [/^contrast\.vehicle$/, 0.9],
+  [/^contrast\.(sideTime|placeTime)/, 0.8],
+  [/^contrast\.pace/, 0.5],
   // Money is context for a coach, not the fight: below the tactical findings.
   [/^value\./, 0.35],
   [/^zones\.hot$/, 0.7],
@@ -114,6 +118,8 @@ const KIND_CAP: Array<[RegExp, number]> = [
   [/^value/, 2],
   [/^spawn\./, 3],
   [/^players\./, 5],
+  [/^contrast\.pace/, 1],
+  [/^contrast\./, 3],
   [/^outcome\./, 6],
 ];
 const DEFAULT_CAP = 5;
@@ -136,6 +142,7 @@ export function sampleSize(ins: Insight): number {
   if (ins.kind.startsWith('spawn.')) return n('spawns') || Number(ins.sentence.params.spawns) || 0;
   if (ins.kind.startsWith('players.')) return n('kills') + n('deaths');
   if (ins.kind.startsWith('cover.')) return n('deathsOpen') + n('deathsMid') + n('deathsDense') + n('deathsSlow') + n('deathsFast');
+  if (ins.kind.startsWith('contrast.')) return n('events');
   if (ins.kind.startsWith('outcome.')) return n('roundsWith') + n('roundsWithout') || n('rounds');
   return 0;
 }
@@ -257,7 +264,7 @@ function dropReason(ins: Insight, c: CurateInput, spawns: Insight[]): DropReason
     if ((2 * ins.place.radius) / c.mapExtent > limit) return 'wholeMap';
   }
   // Too few events to say anything; a player's low count over long play, and a choke's crossings, are judged below.
-  const counted = !/^(outcome|spawn|cover)\./.test(ins.kind) && ins.kind !== 'players.under' && ins.kind !== 'players.durable' && ins.kind !== 'flow.choke';
+  const counted = !/^(outcome|spawn|cover|contrast)\./.test(ins.kind) && ins.kind !== 'players.under' && ins.kind !== 'players.durable' && ins.kind !== 'flow.choke';
   if (counted && eventsOf(ins) < MIN_EVENTS) return 'fewEvents';
   if (ins.kind === 'flow.choke' && sampleSize(ins) < 3 * MIN_EVENTS) return 'fewEvents';
   const e = ins.evidence;

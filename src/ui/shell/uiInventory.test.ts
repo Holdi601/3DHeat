@@ -21,7 +21,11 @@ const ROUND_BAR = 'The rounds are over the time bar and beside play now (ui/matc
 const EFFECTS = 'Shots and explosions have their own switch now: this match, all, off (ui/replay/EffectScope.tsx).';
 const GLOBE_DATA = 'The heat of the World map is one way to show its data now: opened, shown and taken off in "Data on the map" (ui/globe/GlobeData.tsx) and by the bar on the view.';
 const SHARE = 'One line says whether the map and models are shared, with "Share…" and "Stop sharing" (ui/session/ShareState.tsx).';
+const BACK = '"Back to my view" (insights.bar.back) brings the filters back, and the camera and the time with them.';
 const LEFT: Record<string, string> = {
+  'control|insights.title|insights.reset': BACK,
+  'control||insights.reset': BACK,
+  'control||insights.resetTitle': BACK,
   'control||session.agree.tick': 'The question has two answers of the same look; "I may share them: share" is the statement (ui/session/ShareAgreement.tsx).',
   'control||session.agree.withdraw': SHARE,
   'control||session.share.level': SHARE,

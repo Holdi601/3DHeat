@@ -5,8 +5,11 @@
 
 import { DETECTOR_LIST, type DetectContext, type InsightNames } from './detectors';
 import { COARSE, MID, type InsightJob } from './pass';
-import { curateInsights, rankInsights, type SpawnSpot } from './curate';
+import { curateInsights, rankInsights, type Dropped, type SpawnSpot } from './curate';
 import { attachSpread } from './consistency';
+import { runContrasts } from './contrast';
+import { DEATH, KILL, type FightTable } from './fights';
+import { bhAdjust, confidenceLevel, strengthOf } from './stats';
 import type { DetectorRun, Insight, InsightReport, InsightValue } from './types';
 
 /** False discovery rate every detector holds its findings to. */
@@ -42,7 +45,52 @@ function heights(job: InsightJob, step: number, w: number, h: number): Float64Ar
   return sum;
 }
 
-export function finishInsights(job: InsightJob, names: InsightNames, info: ReportInfo, now: () => number = () => performance.now()): InsightReport {
+/** A place's kills are the place's only when this many people made them, none of them more than this share. */
+const PLACE_PEOPLE = 3;
+const TOP_PERSON = 0.6;
+
+/**
+ * Every finding held to one false discovery rate over everything the
+ * detectors looked at together, not each detector to its own: ten detectors
+ * at 5% each say something about pure noise two times in five.
+ */
+export function holdTogether(all: Insight[], tests: number, fdr: number): { kept: Insight[]; chance: Insight[] } {
+  const m = Math.max(tests, all.length);
+  const q = bhAdjust(all.map((i) => i.confidence.p), m);
+  const kept: Insight[] = [];
+  const chance: Insight[] = [];
+  all.forEach((i, k) => {
+    const v = Math.max(i.confidence.p, i.confidence.q, q[k]);
+    if (!(v < fdr)) return void chance.push(i);
+    // A detector may weigh its own findings less (quiet ground): that weight stays.
+    const own = strengthOf(i.effect.value, i.confidence.q);
+    i.strength = Math.round((own > 0 ? i.strength / own : 1) * strengthOf(i.effect.value, v) * 1e4) / 1e4;
+    i.confidence = { ...i.confidence, q: v, level: confidenceLevel(v), tests: m };
+    kept.push(i);
+  });
+  return { kept, chance };
+}
+
+/** Whether a power position is one or two people's kills rather than the place's. */
+function oneMansPlace(ins: Insight, f: FightTable, job: InsightJob): boolean {
+  if (ins.kind !== 'power.kd' || !ins.cells?.length) return false;
+  const g = job.meta.grid;
+  const cells = new Set(ins.cells);
+  const per = new Map<number, number>();
+  let n = 0;
+  for (let i = 0; i < f.n; i++) {
+    if (f.kind[i] !== KILL) continue;
+    const fx = Math.floor((f.x[i] - g.x0) / g.f);
+    const fz = Math.floor((f.z[i] - g.z0) / g.f);
+    if (!(fx >= 0 && fz >= 0) || !cells.has(Math.floor(fz / MID) * g.mx + Math.floor(fx / MID))) continue;
+    per.set(f.person[i], (per.get(f.person[i]) ?? 0) + 1);
+    n++;
+  }
+  return n > 0 && (per.size < PLACE_PEOPLE || Math.max(...per.values()) > TOP_PERSON * n);
+}
+
+/** `fights` (the kills and deaths, `fights.ts`) adds the side-by-side comparisons (`contrast.ts`). */
+export function finishInsights(job: InsightJob, names: InsightNames, info: ReportInfo, now: () => number = () => performance.now(), fights: FightTable | null = null): InsightReport {
   const t0 = now();
   const g = job.meta.grid;
   const ctx: DetectContext = {
@@ -53,7 +101,7 @@ export function finishInsights(job: InsightJob, names: InsightNames, info: Repor
     coarseY: heights(job, COARSE, g.cx, g.cz),
   };
   const runs: DetectorRun[] = [];
-  const all: Insight[] = [];
+  let all: Insight[] = [];
   for (const d of DETECTOR_LIST) {
     const s = now();
     const why = d.skip(ctx);
@@ -65,18 +113,40 @@ export function finishInsights(job: InsightJob, names: InsightNames, info: Repor
     all.push(...r.insights);
     runs.push({ id: d.id, ran: true, tests: r.tests, found: r.insights.length, ms: Math.round(now() - s) });
   }
+  const spots = spawnSpots(job);
+  {
+    const s = now();
+    if (!fights) runs.push({ id: 'contrast', ran: false, skipped: 'insights.skip.noEvents', tests: 0, found: 0, ms: 0 });
+    else if (count(fights, KILL) + count(fights, DEATH) < 20) runs.push({ id: 'contrast', ran: false, skipped: 'insights.skip.fewKills', tests: 0, found: 0, ms: 0 });
+    else {
+      const r = runContrasts({ fights, grid: g, names, fdr: FDR, spawns: spots });
+      for (const i of r.insights) if (i.place) i.place.y = heightAt(ctx.coarseY, g, i.place);
+      all.push(...r.insights);
+      runs.push({ id: 'contrast', ran: true, tests: r.tests, found: r.insights.length, ms: Math.round(now() - s) });
+    }
+  }
+  const early: Dropped[] = [];
+  {
+    const { kept, chance } = holdTogether(all, runs.reduce((a, r) => a + r.tests, 0), FDR);
+    for (const i of chance) early.push({ id: i.id, kind: i.kind, reason: 'chance' });
+    all = kept.filter((i) => {
+      if (!fights || !oneMansPlace(i, fights, job)) return true;
+      early.push({ id: i.id, kind: i.kind, reason: 'onePlayer' });
+      return false;
+    });
+  }
   // How each finding spreads over the matches (or rounds), where there are several.
   const m0 = job.meta;
   const evIndex = (name: string) => names.events.indexOf(name);
   for (const i of all) attachSpread(job, i, m0.kill, m0.death, evIndex);
   // Left out: findings that say nothing (whole-map places, the rear, the spawns, one match's doing); the rest by usefulness.
-  const spots = spawnSpots(job);
   const { kept, dropped } = curateInsights(all, {
     mapExtent: Math.max(g.nx, g.nz) * g.f,
     presence: job.presence,
     spawns: spots,
     powerRan: runs.some((r) => r.id === 'power' && r.ran),
   });
+  dropped.push(...early);
   const ranked = rankInsights(kept, dropped);
   let crossings = 0;
   for (let i = 0; i < job.mPasses.length; i++) crossings += job.mPasses[i];
@@ -113,6 +183,19 @@ export function finishInsights(job: InsightJob, names: InsightNames, info: Repor
     fdr: FDR,
     elapsedMs: Math.round(now() - t0),
   };
+}
+
+const count = (f: FightTable, kind: number): number => {
+  let n = 0;
+  for (let i = 0; i < f.n; i++) if (f.kind[i] === kind) n++;
+  return n;
+};
+
+/** The ground's height at a place, from the coarse cell's rows. */
+function heightAt(y: Float64Array, g: InsightJob['meta']['grid'], p: { x: number; z: number }): number {
+  const s = g.f * COARSE;
+  const v = y[Math.min(g.cz - 1, Math.max(0, Math.floor((p.z - g.z0) / s))) * g.cx + Math.min(g.cx - 1, Math.max(0, Math.floor((p.x - g.x0) / s)))];
+  return Number.isFinite(v) ? v : 0;
 }
 
 /** Where lives start: the mid cells that hold at least `SPAWN_SHARE` of all life starts. */

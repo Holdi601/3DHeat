@@ -12,6 +12,8 @@ import { MAX_INSIGHTS } from './engine';
 import type { CqbOutcome, OutcomeFactor } from './cqb/outcome';
 import type { DetectorRun, Insight, InsightReport } from './types';
 
+/** The rounds' share of the report's false discovery rate: they are judged apart from the other detectors, so their mistakes add to those. */
+const OUTCOME_FDR = 0.2;
 /** How much more an outcome finding weighs in the ranking than another of the same effect and evidence. */
 export const OUTCOME_WEIGHT = 1.35;
 /** Rounds of the prior a factor's odds ratio is shrunk with (half each way). */
@@ -85,7 +87,7 @@ export function mergeOutcome(r: InsightReport): void {
   r.insights = r.insights.filter((i) => i.detector !== 'outcome');
   r.detectors = r.detectors.filter((d) => d.id !== 'outcome');
   if (!o) return;
-  const { insights, run } = outcomeInsights(o, r.fdr);
+  const { insights, run } = outcomeInsights(o, r.fdr * OUTCOME_FDR);
   r.detectors.push(run);
   // Ranked as the engine ranks (`curate.ts`): by usefulness, a few of each kind; a plant goes with a
   // won round because a won round needs one more often than the other way round - a consequence, not a cause.

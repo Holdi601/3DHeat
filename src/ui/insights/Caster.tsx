@@ -154,6 +154,7 @@ export function Caster() {
   const filters = useStore((s) => s.filters);
   const session = useStore((s) => s.team.session);
   const cast = useCast();
+  const cinemaOn = useCinema((c) => c.on);
   const ai = useAi();
   const stream = useAiStream('cast');
   const match = useMemo(() => (dataset ? castMatch(dataset, filters, session) : null), [dataset, filters, session]);
@@ -285,12 +286,14 @@ export function Caster() {
   };
   const cur = cast.moments[cast.current];
   const kills = src.input.kills.filter((k) => k.killer >= 0).length;
+  const filming = cinemaOn && cast.playing;
 
   return (
     <div className="ins-cast">
       <div className="hint">{t('insights.cast.summary', { n: int(cast.moments.length), kills: int(kills), match: match.id })}</div>
       <div className="row wrap" style={{ gap: 6 }}>
-        {cast.playing ? (
+        {/* Filmed, it is stopped at the bar over the view, the one place for it; without the caster's camera there is no bar. */}
+        {cast.playing ? filming ? null : (
           <button
             onClick={() => {
               cast.set({ playing: false });

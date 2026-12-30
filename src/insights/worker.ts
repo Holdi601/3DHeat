@@ -1,6 +1,7 @@
 /** The insight pass (`pass.ts`) and detectors (`engine.ts`), fed chunk by chunk by `run.ts`. */
 
 import type { CompareScope } from '../volumes/compare';
+import type { FightTable } from './fights';
 import type { InsightNames } from './detectors';
 import { finishInsights, type ReportInfo } from './engine';
 import { createInsightJob, stepInsight, stepLevel, type InsightChunk, type InsightJob, type InsightMeta } from './pass';
@@ -11,7 +12,7 @@ type Msg =
   | { type: 'start'; meta: InsightMeta; scope: CompareScope; lens: LensOptions }
   | { type: 'level'; v: Float32Array; stride: number }
   | { type: 'chunk'; chunk: InsightChunk }
-  | { type: 'finish'; names: InsightNames; info: ReportInfo };
+  | { type: 'finish'; names: InsightNames; info: ReportInfo; fights: FightTable | null };
 
 let job: InsightJob | null = null;
 let lens: LensJob | null = null;
@@ -37,7 +38,7 @@ self.onmessage = (e: MessageEvent<Msg>) => {
     }
     self.postMessage({ type: 'ack' });
   } else if (job) {
-    const report = finishInsights(job, m.names, m.info);
+    const report = finishInsights(job, m.names, m.info, undefined, m.fights);
     if (lens) report.lens = safeFinishLens(lens, job, m.names.teams);
     if (behaviour && report.lens) report.lens.behaviour = finishBehaviour(behaviour);
     job = null;

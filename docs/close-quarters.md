@@ -13,7 +13,7 @@ The measures come from room-clearing and urban doctrine (the fatal funnel, point
 ## Try it
 
 1. Load one or more matches with rounds (a CS2 conversion has everything it needs).
-2. Open **Insights** and press **Find insights**.
+2. Open **What stands out** and press **Find what stands out**.
 3. Under **Lens metrics**, read the lines from *Round win probability* to *Player impact*; each has its numbers, its 95% interval, its q value and the sources it follows.
 4. Pick the **Esports** or **Urban** lens to read them through that literature; **Write with AI** sends them with the report.
 

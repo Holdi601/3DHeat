@@ -11,7 +11,7 @@ When [Insights](insights.md) finds something, this part explains it with ideas f
 
 ## Try it
 
-1. Load data and open **Insights**, then press **Find insights**.
+1. Load data and open **What stands out**, then press **Find what stands out**.
 2. Click a finding to open it.
 3. Read **Doctrine and literature** and **Historical parallel**; the full references are folded underneath.
 4. Change **Lens** (for example to *Military doctrine*) to read the same finding through another body of literature.
