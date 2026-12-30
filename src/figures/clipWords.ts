@@ -28,6 +28,8 @@ export interface ClipState {
   person: number;
   /** How far down in a crouch (0 to 1), and how much of them hangs on a zip line (0 to 1); absent: neither. */
   low?: number;
+  /** How far from there down flat (0 to 1); absent: not. */
+  flat?: number;
   zip?: number;
 }
 
@@ -45,6 +47,10 @@ const IN_S = 0.12;
 const OUT_S = 0.2;
 /** A run whose clip does not say what speed it was made for, m/s. */
 const RUN_SPEED = 3;
+/** A crawl whose clip does not say it, m/s. */
+const CRAWL_SPEED = 0.8;
+/** Over this share of their speeds' ratio one gait goes over into the next: narrow, as their steps are not in time. */
+const GAIT_BAND = 0.14;
 /** Under this share of a clip's own speed the legs are mixed with standing. */
 const SLOW = 0.35;
 /** Crouched and this fast (m/s) nobody walks any more: they slide; whole from the second. */
@@ -68,7 +74,16 @@ export function clipPoses(set: PoseSet, s: ClipState): ClipPoses | null {
   const run = has(set, 'run');
   const walk = has(set, 'walk');
   const pace = (c: BakedClip) => c.speed ?? RUN_SPEED;
-  const legs = walk && run ? (s.speed < (pace(walk) + pace(run)) / 2 ? walk : run) : (run ?? walk);
+  const gaits = [walk, run, has(set, 'sprint')].filter((c) => c !== null).sort((p, q) => pace(p) - pace(q));
+  // The one made for about this speed, and on the border the next one coming in.
+  let legs: BakedClip | null = gaits[0] ?? null;
+  let next: BakedClip | null = null;
+  let into = 0;
+  for (let i = 1; i < gaits.length; i++) {
+    const w = ease(0.5 + Math.log(Math.max(1e-6, s.speed) / Math.sqrt(pace(gaits[i - 1]) * pace(gaits[i]))) / GAIT_BAND);
+    if (w >= 1) legs = gaits[i];
+    else if (w > 0) [next, into] = [gaits[i], w];
+  }
   const still = idle ?? legs;
   if (!still) return null;
   const about = s.time + 0.37 * s.person;
@@ -77,6 +92,11 @@ export function clipPoses(set: PoseSet, s: ClipState): ClipPoses | null {
     // By the metres gone, so the feet stay where they step; `speed` metres a second is what the clip was made for.
     out.b = keyAt(legs, s.gone / pace(legs), true);
     out.wb = ease(s.speed / (SLOW * pace(legs)));
+    if (next && out.wb === 1) {
+      out.a = out.b;
+      out.b = keyAt(next, s.gone / pace(next), true);
+      out.wb = into;
+    }
   }
   // Another way of moving over that: the nearer of the two poses above and the one it goes to, on the way; there, its own two.
   const over = (key: number, w: number): void => {
@@ -100,6 +120,17 @@ export function clipPoses(set: PoseSet, s: ClipState): ClipPoses | null {
       out.b = slides > 0 ? glide : go;
       out.wb = slides > 0 ? slides : moves;
     }
+  }
+  const lies = has(set, 'prone');
+  const flat = lies ? ease(s.flat ?? 0) : 0;
+  if (lies && flat > 0) {
+    const crawl = has(set, 'proneRun');
+    const pace = crawl?.speed ?? CRAWL_SPEED;
+    const moves = crawl ? ease(s.speed / (SLOW * pace)) : 0;
+    const rest = keyAt(lies, about, true);
+    const go = crawl ? keyAt(crawl, s.gone / pace, true) : rest;
+    if (flat < 1) over(moves > 0.5 ? go : rest, flat);
+    else [out.a, out.b, out.wb] = [rest, go, moves];
   }
   const line = has(set, 'zipline');
   if (line && (s.zip ?? 0) > 0) over(keyAt(line, s.time, true), ease(s.zip!));

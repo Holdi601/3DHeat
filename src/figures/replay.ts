@@ -970,6 +970,7 @@ export class FigureReplay {
       speed: track && !this.frameStill ? track.at(at, fr.o[0] / units, fr.o[2] / units, this.now).speed / big : 0,
       gone: track ? track.goneAt(at) / big : 0,
       low: track && !this.frameStill ? Math.min(1, this.now.level) : 0,
+      flat: track && !this.frameStill ? Math.max(0, this.now.level - 1) : 0,
       zip: zip ? (zip.now ? zip.share : zip.before ? 1 - zip.share : 0) : 0,
       dead: since,
       actions: actionsAbout(this.frameClips?.get(id), time),

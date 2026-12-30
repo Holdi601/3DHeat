@@ -108,6 +108,27 @@ describe('a figure moved by its own clips', () => {
     expect(clipPoses(set, state({ low: 1, speed: 3 }))).toEqual(clipPoses(set, state({ speed: 3 })));
   });
 
+  it('goes from walk to run to sprint by its speed without a jump, and lies and crawls', () => {
+    const c = (first: number, speed?: number) => ({ first, keys: 11, seconds: 1, ...(speed ? { speed } : {}) }) as unknown as PoseSet['clips'][string];
+    const s: PoseSet = { ...set, clips: { idle: c(0), walk: c(20, 1.5), run: c(40, 2.3), sprint: c(60, 3.5), crouch: c(80), crouchRun: c(100, 1.5), prone: c(120), proneRun: c(140) } };
+    /** How much of each clip shows, by its place. */
+    const shown = (more: Partial<ClipState>) => {
+      const p = clipPoses(s, state(more))!;
+      const m = Array<number>(8).fill(0);
+      m[Math.floor(p.a / 20)] += 1 - p.wb;
+      m[Math.floor(p.b / 20)] += p.wb;
+      return m;
+    };
+    for (const [speed, clip] of [[0, 0], [1.4, 1], [2.3, 2], [5, 3]]) expect(shown({ speed })[clip]).toBeCloseTo(1, 5);
+    for (let v = 0; v < 5; v += 0.002) {
+      const [p, q] = [shown({ speed: v }), shown({ speed: v + 0.002 })];
+      expect(Math.max(...p.map((x, i) => Math.abs(x - q[i])))).toBeLessThan(0.05);
+    }
+    expect(shown({ low: 1, flat: 1 })[6]).toBe(1);
+    expect(shown({ low: 1, flat: 1, speed: 0.8 })[7]).toBe(1);
+    expect(shown({ low: 1, flat: 0.5 })).toEqual([0, 0, 0, 0, 0.5, 0, 0.5, 0]);
+  });
+
   it('falls back: an ability with no clip of its own changes nothing, a model with no joints is none', () => {
     expect(clipPoses(set, state({ time: 5, actions: [{ kind: 'cast', time: 5, ability: 'lamp_oil' }] }))!.wc).toBe(0);
     expect(bakePoses(readSkeleton(model)!, [], facts)).toBeNull();
