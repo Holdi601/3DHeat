@@ -604,5 +604,7 @@
   "docks.mapCheck.scaleSmall": "Die Daten sind {times}-mal kleiner als das Level ({data} gegen {level}): Meter als Zentimeter gelesen oder nur eine Ecke davon?",
   "docks.mapCheck.scaleNone": "Keine Größe zum Vergleichen.",
   "docks.mapCheck.note": "Hier aus dem Kasten des Levels und den Positionen ermittelt. Eine Aufnahme, die nur einen Teil eines großen Levels abdeckt, kann trotzdem stimmen.",
-  "docks.analyse.map": "Die Karte"
+  "docks.analyse.map": "Die Karte",
+  "docks.page.ask": "Fragen",
+  "docks.page.askBack": "Zurück zur Seite"
 }

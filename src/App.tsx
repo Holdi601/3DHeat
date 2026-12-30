@@ -154,7 +154,8 @@ import { installShellKeys, setShellEngine } from './ui/shell/keys';
 import { watchFullPages } from './ui/shell/fullPage';
 import { SettingsPage } from './ui/docks/SettingsPage';
 import { DataWindow } from './ui/docks/DataWindow';
-import { CloseCue, DockStrip, PageHead, PageMore } from './ui/docks/Inspector';
+import { AskPage, CloseCue, DockStrip, PageHead, PageMore } from './ui/docks/Inspector';
+import { useAskShown } from './ui/docks/askPlace';
 import { CutBar } from './ui/docks/CutBar';
 import { GhostRound } from './ui/docks/GhostRound';
 import { AreaTag } from './ui/docks/AreaTag';
@@ -261,6 +262,7 @@ export function App() {
   const docks = useShell((s) => s.layout === 'docks');
   const page = useShell((s) => pageOf(s.page, tab));
   const pageHidden = useShell((s) => s.pageHidden);
+  const asking = useAskShown((s) => s.shown);
   const moreOpen = useShell((s) => s.more[moreKey(tab, page)] ?? false);
   const clean = useShell((s) => s.clean);
   const sidebarTask = useShell((s) => taskOf(s.task, tab));
@@ -481,9 +483,9 @@ export function App() {
             <Caption />
           </div>
         )}
-        <aside className="sidebar" data-task={docks ? 'all' : sidebarTask} data-page={docks ? page : undefined} data-fold={docks && !moreOpen ? 'more' : undefined}>
+        <aside className="sidebar" data-task={docks ? 'all' : sidebarTask} data-page={docks ? (asking ? 'ask' : page) : undefined} data-fold={docks && !moreOpen ? 'more' : undefined}>
           {docks ? (
-            <PageHead />
+            asking ? <AskPage /> : <PageHead />
           ) : (
             <>
               <Brand />
@@ -492,7 +494,7 @@ export function App() {
               <WorkspaceBar />
             </>
           )}
-          {docks && <PageMore />}
+          {docks && !asking && <PageMore />}
           {/* The host's data loads on the tabs without a data panel too. */}
           {!docks && (raceTab || planTab || globeTab) && <SourceInWaiting />}
 

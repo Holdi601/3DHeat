@@ -23,9 +23,12 @@ import { CloseX } from '../shell/wayBack';
 import { isTextEntry } from '../viewKeys';
 import { askErrorText, offerText, refusalText, STEP_ICON, stepText } from './stepText';
 import './assistant.css';
+import { showAsk } from '../docks/askPlace';
+import { useShell } from '../shell/shellStore';
 
 export const useAskWindow = create<{ open: boolean }>(() => ({ open: false }));
-export const openAsk = (): void => useAskWindow.setState({ open: true });
+/** Ask: in the docks the rail's entry, in the page's place (`docks/askPlace.ts`); in the classic layout its window. */
+export const openAsk = (): void => (useShell.getState().layout === 'docks' ? showAsk(true) : useAskWindow.setState({ open: true }));
 
 const hostOf = (url: string) => {
   try {
@@ -38,7 +41,8 @@ const hostOf = (url: string) => {
 export function AskWindow() {
   useLang();
   const open = useAskWindow((s) => s.open);
-  if (!open) return null;
+  const docks = useShell((s) => s.layout === 'docks');
+  if (!open || docks) return null;
   const close = () => useAskWindow.setState({ open: false });
   return (
     <section className="ask-window" role="dialog" aria-label={t('assistant.title')}>

@@ -12,7 +12,7 @@ It is **off** until you switch it on, and it needs an AI model: one that runs on
 
 ## Switch it on
 
-1. Open **Ask**: `Ctrl+K`, type *ask the assistant*, `Enter`.
+1. Open **Ask**: **Ask** on the rail at the right, below **Views** (it takes the page's place; a page's button brings the page back), or `Ctrl+K`, type *ask the assistant*, `Enter`. In the classic layout Ask opens in a window of its own.
 2. Press **Set up**, tick **Use an external AI**, pick the **Provider** and the **Model**. The settings are the same ones the debrief uses ([External AI](insights.md#external-ai)).
    - A model on this computer: Ollama, LM Studio, llama.cpp or any server that speaks the OpenAI-compatible protocol. In the app, a server set up for the whole computer (the environment variables `local_llm_url`, `local_llm_model` and `local_llm_auth_token`) is offered by itself.
    - A service: your own **API key**. In the app it goes into the system's key store (Windows Credential Manager, the desktop keyring on Linux) as soon as you leave the field, and the page cannot read it back.

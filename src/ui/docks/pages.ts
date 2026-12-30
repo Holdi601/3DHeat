@@ -11,6 +11,7 @@
  * panel is never out of reach, only not yet in its best place.
  */
 
+import { useAskShown } from './askPlace';
 import { createContext, useContext, useLayoutEffect, useSyncExternalStore } from 'react';
 import { useRaceStore } from '../../state/raceStore';
 import { registerHost, type MOVABLES } from '../shell/placement';
@@ -231,6 +232,7 @@ export const moreKey = (tab: string, page: Page) => `docks.${tab}.${page}`;
 
 /** Shows a page of the open tab. */
 export function openPage(page: Page): void {
+  useAskShown.setState({ shown: false });
   const s = useShell.getState();
   s.setPage(tabNow(), page);
   if (s.pageHidden) s.setPageHidden(false);
@@ -239,7 +241,7 @@ export function openPage(page: Page): void {
 /** A page's button or key: shows it, or closes it when it is the one open. */
 export function pressPage(page: Page): void {
   const s = useShell.getState();
-  if (!s.pageHidden && pageOf(s.page, tabNow()) === page) s.setPageHidden(true);
+  if (!s.pageHidden && !useAskShown.getState().shown && pageOf(s.page, tabNow()) === page) s.setPageHidden(true);
   else openPage(page);
 }
 

@@ -119,7 +119,8 @@ const view = () =>
     return { filters: JSON.stringify(st.filters), camera: globalThis.__3dheat_engine.cameraPose(), areas: useVolumeStore.getState().volumes.map((v) => v.name) };
   });
 const far = (a, b) => Math.hypot(...['x', 'y', 'z'].map((k) => a.position[k] - b.position[k]));
-const win = page.locator('.ask-window');
+// The classic layout's window, or the docks' rail entry in the page's place.
+const win = page.locator('.ask-window, .ask-page');
 const button = (name) => win.getByRole('button', { name, exact: true });
 const palette = async (words) => {
   await page.mouse.move(700, 500);

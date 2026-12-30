@@ -6,6 +6,8 @@
  * panel comes or goes, never per frame.
  */
 
+import { AskBody } from '../assistant/AskPanel';
+import { showAsk, useAskShown } from './askPlace';
 import { YouHead } from './YouHead';
 import { useEffect, useRef, useState } from 'react';
 import { int, t, useLang } from '../../i18n';
@@ -124,15 +126,43 @@ export function PageMore() {
   );
 }
 
+/** Ask, below Views (DESIGN.md): the assistant in the page's place; its button again brings the page back. */
+function AskEntry() {
+  const hidden = useShell((s) => s.pageHidden);
+  const on = useAskShown((s) => s.shown) && !hidden;
+  return (
+    <button type="button" className={on ? 'on' : ''} aria-pressed={on} title={t('assistant.title')} data-usage="page:ask" data-testid="page-ask" onClick={() => showAsk(!on)}>
+      <Icon name="note" size={18} />
+      <span>{t('docks.page.ask')}</span>
+    </button>
+  );
+}
+
+/** Ask in the page's place: the assistant's own body (ui/assistant/AskPanel.tsx). */
+export function AskPage() {
+  return (
+    <div className="ask-page" data-testid="ask-page">
+      <div className="dock-page-head">
+        <h2>{t('assistant.title')}</h2>
+        <button type="button" className="ghost icon-btn" aria-label={t('docks.page.askBack')} title={t('docks.page.askBack')} data-usage="page:askBack" onClick={() => showAsk(false)}>
+          <Icon name="close" size={14} />
+        </button>
+      </div>
+      <AskBody />
+    </div>
+  );
+}
+
 /** The five pages, always in the same places; the open one's button closes it. */
 export function DockStrip() {
   const { tab, page: open } = usePage();
   const hidden = useShell((s) => s.pageHidden);
+  const asking = useAskShown((s) => s.shown);
   return (
     <nav className="dock-strip" aria-label={t('docks.strip')} data-testid="dock-strip">
       {PAGES.map((p, i) => {
         const name = t(pageLabelKey(p, tab));
-        const on = p === open && !hidden;
+        const on = p === open && !hidden && !asking;
         return (
           <button
             key={p}
@@ -150,6 +180,7 @@ export function DockStrip() {
           </button>
         );
       })}
+      <AskEntry />
       <span className="dock-space" />
       <button type="button" className="dock-fold" aria-pressed={!hidden} aria-label={hidden ? t('docks.page.showAll') : t('docks.page.hideAll')} title={`${hidden ? t('docks.page.showAll') : t('docks.page.hideAll')} (${keyText('sidebar')})`} data-usage="cmd:sidebar" onClick={() => useShell.getState().setPageHidden(!hidden)}>
         <Icon name="panelRight" size={18} />

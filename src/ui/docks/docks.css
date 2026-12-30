@@ -178,6 +178,18 @@
 }
 
 /* One page at a time; the others keep running, out of sight. */
+/* Ask in the page's place (docks/askPlace.ts): nothing else of the pages meanwhile; they stay mounted, as they are. */
+.app.docks .sidebar[data-page='ask'] > :not(.ask-page) {
+  display: none;
+}
+
+.app.docks .sidebar .ask-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
 .app.docks .sidebar[data-page='display'] :is(.section[data-page]:not([data-page='display']), .task-group:not([data-page='display']) > :not(.section, .task-group, .more)),
 .app.docks .sidebar[data-page='filter'] :is(.section[data-page]:not([data-page='filter']), .task-group:not([data-page='filter']) > :not(.section, .task-group, .more)),
 .app.docks .sidebar[data-page='list'] :is(.section[data-page]:not([data-page='list']), .task-group:not([data-page='list']) > :not(.section, .task-group, .more)),

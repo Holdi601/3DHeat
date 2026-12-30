@@ -604,5 +604,7 @@
   "docks.mapCheck.scaleSmall": "The data is {times} times smaller than the level ({data} against {level}): metres read as centimetres, or only a corner of it?",
   "docks.mapCheck.scaleNone": "No size to compare.",
   "docks.mapCheck.note": "Worked out here from the level's box and the positions. A recording that covers only part of a big level can still be right.",
-  "docks.analyse.map": "The map"
+  "docks.analyse.map": "The map",
+  "docks.page.ask": "Ask",
+  "docks.page.askBack": "Back to the page"
 }
