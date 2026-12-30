@@ -125,7 +125,9 @@ describe('placed models drawn as structures (a synthetic town)', () => {
     const st = structureDraw(level);
     expect(st.showFaces).toBe(true);
     expect(st.textured).toBe(true);
-    expect(st.showWire).toBe(false);
+    // Its edges are built when shown (`plantEdges.ts`).
+    expect(st.showWire).toBe(true);
+    expect(structureDraw({ ...level, showStructureWire: false }).showWire).toBe(false);
     expect(plantsDraw(level, st)).toEqual({ show: true, colour: true, texture: true });
     // Without any placed kind drawn as a structure and nothing else: no structures to show.
     const bare = { kind: 'model', atlas: null, uvs: null, plants: null } as unknown as ModelLevel;

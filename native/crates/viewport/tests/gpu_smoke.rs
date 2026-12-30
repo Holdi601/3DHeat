@@ -2074,6 +2074,11 @@ fn keeps_the_atlas_of_a_level_without_a_mesh() {
     plants.extend(words(&[0, 1, 2]));
     r.level_message(&plants).expect("placed kinds");
     assert_eq!(r.placed_textures(), (true, 16));
+    // Their edge lines, then a struck part's lines and triangles written over (`LEVEL_PLANT_INDICES`).
+    r.level_message(&words(&[LEVEL_PLANT_EDGES, 1, 4, 0, 4, 0, 1, 1, 2])).expect("edges");
+    r.level_message(&words(&[LEVEL_PLANT_INDICES, 1, 1, 2, 2, 0, 0])).expect("a line hidden");
+    r.level_message(&words(&[LEVEL_PLANT_INDICES, 0, 1, 0, 3, 0, 0, 0])).expect("a triangle hidden");
+    assert!(r.level_message(&words(&[LEVEL_PLANT_INDICES, 0, 1, 3, 1, 0])).is_err(), "past the buffer");
     let mut tiles = words(&[LEVEL_TILES, 0, 0]);
     tiles.extend([0.0f32, 0.0, 0.25, 0.25, 0.5, 0.5, 0.25, 0.25].iter().flat_map(|f| f.to_le_bytes()));
     r.level_message(&tiles).expect("tile places");

@@ -10,13 +10,23 @@
 
 import { buildEdgeList } from './level';
 import { trianglesInRange } from './levelSlabs';
+import { weldedEdges } from './plantEdges';
 
 /** Indices past which the edges are built in the worker (100k triangles: a few milliseconds here). */
 const AT_ONCE_INDICES = 300_000;
 
 let worker: Worker | null | undefined;
 let nextId = 1;
-const waiting = new Map<number, { done: (e: Uint32Array) => void; fail: () => void }>();
+type Edges = Uint32Array | Uint32Array[];
+const waiting = new Map<number, { done: (e: Edges) => void; fail: () => void }>();
+
+/** A placed shape's corners (6 floats each), its solid triangles, and its first corner in the shared vertex buffer. */
+export interface ShapeJob {
+  vertices: Float32Array;
+  indices: Uint32Array;
+  base: number;
+  partOf?: Uint32Array | null;
+}
 
 function edgeWorker(): Worker | null {
   if (worker !== undefined) return worker;
@@ -26,7 +36,7 @@ function edgeWorker(): Worker | null {
     worker = null;
   }
   if (worker) {
-    worker.onmessage = (e: MessageEvent<{ id: number; edges: Uint32Array }>) => {
+    worker.onmessage = (e: MessageEvent<{ id: number; edges: Edges }>) => {
       const w = waiting.get(e.data.id);
       waiting.delete(e.data.id);
       w?.done(e.data.edges);
@@ -47,7 +57,7 @@ export function groundEdges(indices: Uint32Array): Uint32Array | Promise<Uint32A
   if (!w) return buildEdgeList(indices);
   const id = nextId++;
   return new Promise((done, fail) => {
-    waiting.set(id, { done, fail: () => fail(new Error('edge worker failed')) });
+    waiting.set(id, { done: done as (e: Edges) => void, fail: () => fail(new Error('edge worker failed')) });
     // A copy: the renderer keeps drawing from the indices meanwhile.
     w.postMessage({ id, indices });
   });
@@ -68,7 +78,19 @@ export function groundEdgesInRange(indices: Uint32Array, lo: number, hi: number)
   if (send) keptGround = { indices, key: id };
   const key = keptGround!.key;
   return new Promise((done, fail) => {
-    waiting.set(id, { done, fail: () => fail(new Error('edge worker failed')) });
+    waiting.set(id, { done: done as (e: Edges) => void, fail: () => fail(new Error('edge worker failed')) });
     w.postMessage(send ? { id, indices, key, lo, hi } : { id, key, lo, hi });
+  });
+}
+
+/** Placed shapes' edges (`plantEdges.ts`), one list a shape, built in the worker. */
+export function shapeEdges(shapes: ShapeJob[]): Promise<Uint32Array[]> {
+  const w = edgeWorker();
+  if (!w) return Promise.resolve(shapes.map((s) => weldedEdges(s.vertices, s.indices, s.base, s.partOf)));
+  const id = nextId++;
+  return new Promise((done, fail) => {
+    waiting.set(id, { done: done as (e: Edges) => void, fail: () => fail(new Error('edge worker failed')) });
+    // The indices copied out first: a view of a shape's is posted with its whole buffer.
+    w.postMessage({ id, shapes: shapes.map((s) => ({ ...s, indices: s.indices.slice() })) });
   });
 }

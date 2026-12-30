@@ -82,8 +82,9 @@ import { LEVEL_GLASS_OPACITY } from '../level';
 import { ATLAS_MIP_LEVELS } from '../../data/atlas';
 import { LEVEL_DROP, LEVEL_IMAGE, LEVEL_INDICES, LEVEL_MAP, LEVEL_MESH, LEVEL_NONE, LEVEL_SURFACE, LEVEL_TILES } from './levelMessages';
 import { LEVEL_BOXES, LEVEL_TERRAIN, LEVEL_TERRAIN_TILE, TERRAIN_LAYERS } from './nativeTerrain';
-import { LEVEL_PLANTS, LEVEL_PLANT_TREES, PLANTS_HEAD } from './nativePlants';
-import { PEEL_PLANT_WGSL_VS, PLANT_FLOATS, PLANT_SPAN, PLANT_WGSL_VS } from '../plants';
+import { LEVEL_PLANTS, LEVEL_PLANT_EDGES, LEVEL_PLANT_INDICES, LEVEL_PLANT_TREES, PLANTS_HEAD } from './nativePlants';
+import { EDGE_SPAN } from '../plantEdges';
+import { PEEL_PLANT_WGSL_VS, PLANT_FLOATS, PLANT_SPAN, PLANT_WGSL_VS, WIRE_PLANT_WGSL_VS } from '../plants';
 import { BOX_FLOATS } from '../../world/terrainObjects';
 import { INSTANCE_FLOATS as TERRAIN_INSTANCE_FLOATS } from '../../world/terrainStream';
 import { LUT_HEIGHT, LUT_WIDTH } from '../colors';
@@ -175,6 +176,7 @@ export function nativeShaders(): Record<string, string> {
     'box.wgsl': BOX_WGSL,
     'peel_box.wgsl': PEEL_BOX_WGSL,
     'wire.wgsl': WIRE_WGSL,
+    'wire_plant.wgsl': WIRE_WGSL + WIRE_PLANT_WGSL_VS,
     'peel.wgsl': PEEL_WGSL,
     'line.wgsl': LINE_WGSL,
     'figure.wgsl': figureWgsl(),
@@ -271,7 +273,7 @@ export function nativeConstants(): string {
   int('CUT_LANES', CUT_LANES);
   int('MAP_UNIFORM_BYTES', MAP_UNIFORM_BYTES);
   for (const [k, v] of Object.entries({ LABEL_GROUP_WORDS, LABEL_ITEM_WORDS, LABEL_GPU_WORDS, LABEL_NONE, LABEL_SNAP, LABEL_ATLAS_RESET, LABEL_KEEP_ITEMS, LABEL_USES, LABEL_USE_WORDS, LABEL_RUN_ITEMS, LABEL_RUN_SPRITES, LABEL_SPRITE_WORDS, LABEL_RUN_GLYPHS, LABEL_GLYPH_WORDS, LABEL_BOX, LABEL_SPRITE, LABEL_LINE, LABEL_TRI })) int(k, v);
-  for (const [k, v] of Object.entries({ LEVEL_NONE, LEVEL_MESH, LEVEL_IMAGE, LEVEL_MAP, LEVEL_DROP, LEVEL_INDICES, LEVEL_SURFACE, LEVEL_TILES, LEVEL_TERRAIN, LEVEL_TERRAIN_TILE, LEVEL_BOXES, TERRAIN_LAYERS, BOX_FLOATS, LEVEL_PLANTS, LEVEL_PLANT_TREES, PLANT_FLOATS, PLANT_SPAN, PLANTS_HEAD })) int(k, v);
+  for (const [k, v] of Object.entries({ LEVEL_NONE, LEVEL_MESH, LEVEL_IMAGE, LEVEL_MAP, LEVEL_DROP, LEVEL_INDICES, LEVEL_SURFACE, LEVEL_TILES, LEVEL_TERRAIN, LEVEL_TERRAIN_TILE, LEVEL_BOXES, TERRAIN_LAYERS, BOX_FLOATS, LEVEL_PLANTS, LEVEL_PLANT_TREES, LEVEL_PLANT_INDICES, LEVEL_PLANT_EDGES, PLANT_FLOATS, PLANT_SPAN, EDGE_SPAN, PLANTS_HEAD })) int(k, v);
   int('TERRAIN_INSTANCE_FLOATS', TERRAIN_INSTANCE_FLOATS);
   for (const [k, v] of Object.entries(GLOBE_MSG)) int(`GLOBE_MSG_${SCREAM(k)}`, v);
   for (const [k, v] of Object.entries(GLOBE_KIND)) flt(`GLOBE_KIND_${SCREAM(k)}`, v);

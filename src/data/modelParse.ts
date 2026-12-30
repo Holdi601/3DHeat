@@ -12,6 +12,7 @@ import { GrowableF32, GrowableI16, GrowableU32 } from './growable';
 import { levelFrame, turnBounds, turnMesh, turnPlacements, type LevelSays, type MirroredGame } from './frames';
 import { msg, MsgError } from './msg';
 import { markTint, tintsTexture } from '../render/levelTint';
+import { breakableId } from './breakables';
 import { buildPlants, PLANT_FLOATS, shapeExtent, STAND_IN_NAME, withPlaced, type LevelPlants, type PlantKind, type PlantShape } from '../render/plants';
 
 export interface MeshBounds {
@@ -1132,7 +1133,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
       scale?: number[];
       /** A plants node (`render/plants.ts`): its trees' places, turns and sizes. */
       extensions?: { EXT_mesh_gpu_instancing?: { attributes?: Record<string, number> } };
-      extras?: { kind?: unknown; lods?: unknown; lodDistances?: unknown; levels?: unknown; drawAs?: unknown; lodSource?: unknown; fallbackGround?: unknown; r6?: { plate?: unknown } };
+      extras?: { kind?: unknown; lods?: unknown; lodDistances?: unknown; levels?: unknown; drawAs?: unknown; lodSource?: unknown; breakables?: unknown; fallbackGround?: unknown; r6?: { plate?: unknown } };
     }>;
     scenes?: Array<{ nodes?: number[]; extras?: { env?: unknown } }>;
     scene?: number;
@@ -1330,6 +1331,11 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
   const plantKinds: PlantKind[] = [];
   const plantTrees: Float32Array[] = [];
   const plantKindOf: Uint16Array[] = [];
+  // The breakable objects of placed structures (`LevelPlants.breakables`): their ids over all nodes, each tree's, and
+  // the shapes whose vertices name theirs by their node's list.
+  const breakableIds: string[] = [];
+  const plantPartOf: Uint32Array[] = [];
+  const ownParts = new Set<PlantShape>();
   const plantMeshes = new Set<number>();
   const shapeCache = new Map<number, PlantShape | null>();
   // Whether any plant shape is drawn from an image: then the file's images go to the worker's atlas whatever the level has.
@@ -1353,7 +1359,8 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
    */
   const plantShape = (meshIndex: number): PlantShape | null => {
     if (shapeCache.has(meshIndex)) return shapeCache.get(meshIndex)!;
-    const parts: { pos: Float32Array; nrm: Float32Array | null; idx: Uint32Array; col: Float32Array; bare: boolean; uvs: Float32Array | null; image: number; glass: boolean }[] = [];
+    let named = false;
+    const parts: { part: Float32Array | Uint32Array | null; pos: Float32Array; nrm: Float32Array | null; idx: Uint32Array; col: Float32Array; bare: boolean; uvs: Float32Array | null; image: number; glass: boolean }[] = [];
     for (const prim of gltf.meshes?.[meshIndex]?.primitives ?? []) {
       if (prim.mode !== undefined && prim.mode !== 4) continue;
       const pos = readAccessor(prim.attributes.POSITION);
@@ -1368,7 +1375,9 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
       const own = colRaw instanceof Float32Array ? asRgb(colRaw, n) : null;
       const said = (own && uvs ? tintOf(prim, own, tex) : own) ?? factorColours(prim, n);
       const col = said ?? new Float32Array(n * 3).fill(0.6);
-      parts.push({ pos, nrm: nrmRaw instanceof Float32Array && nrmRaw.length >= n * 3 ? nrmRaw : null, idx, col, bare: !said, uvs, image: uvs ? tex.image : -1, glass: isGlass(gltf.materials?.[prim.material ?? -1]) });
+      const part = readAccessor(prim.attributes._BREAKABLE);
+      named ||= !!part && part.length >= n;
+      parts.push({ part: part && part.length >= n ? part : null, pos, nrm: nrmRaw instanceof Float32Array && nrmRaw.length >= n * 3 ? nrmRaw : null, idx, col, bare: !said, uvs, image: uvs ? tex.image : -1, glass: isGlass(gltf.materials?.[prim.material ?? -1]) });
     }
     let out: PlantShape | null = null;
     if (parts.length) {
@@ -1380,6 +1389,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
       const indices = new Uint32Array(ni);
       const uvs = textured ? new Float32Array(nv * 2).fill(-1) : null;
       const imageOf = textured ? new Int16Array(nv).fill(-1) : null;
+      const partOf = named ? new Uint32Array(nv) : null;
       let v = 0;
       let i = 0;
       let glass = 0;
@@ -1402,6 +1412,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
           if (!q.nrm) computeNormals(at, q.idx);
           vertices.set(at, v * 6);
           colours.set(q.col.subarray(0, n * 3), v * 3);
+          if (partOf && q.part) partOf.set(q.part.subarray(0, n), v);
           if (uvs && imageOf && q.uvs) {
             uvs.set(q.uvs.subarray(0, n * 2), v * 2);
             imageOf.fill(q.image, v, v + n);
@@ -1412,7 +1423,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
           v += n;
         }
       }
-      out = { vertices, colours, indices, ...(uvs ? { uvs, imageOf } : {}), ...(glass ? { glass } : {}), ...(parts.every((q) => q.bare) ? { bare: true } : {}) };
+      out = { vertices, colours, indices, ...(uvs ? { uvs, imageOf } : {}), ...(glass ? { glass } : {}), ...(parts.every((q) => q.bare) ? { bare: true } : {}), ...(partOf ? { partOf } : {}) };
       if (uvs) plantImages = true;
     }
     shapeCache.set(meshIndex, out);
@@ -1517,6 +1528,27 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
         trees[o + k * 4 + 3] = r0 * x + r1 * y + r2 * z + m[12 + k];
       }
     }
+    // What of it the game can break: `extras.breakables` ids, counted from 1 by the placements' or the vertices'
+    // `_BREAKABLE`; or the one placement of a node named as a baked breakable part is.
+    const ids = Array.isArray(node.extras?.breakables) ? (node.extras!.breakables as unknown[]).map(String) : [];
+    const base = breakableIds.length;
+    const treeParts = new Uint32Array(count);
+    const said = readAccessor(at._BREAKABLE);
+    if (said && said.length >= count) for (let i = 0; i < count; i++) treeParts[i] = said[i] >= 1 && said[i] <= ids.length ? base + said[i] : 0;
+    const single = count === 1 && !ids.length ? breakableId(node.name ?? '') : null;
+    if (single !== null) {
+      ids.push(single);
+      treeParts[0] = base + 1;
+    }
+    for (const s of new Set(shapes)) {
+      if (!s.partOf) continue;
+      // Of a shape two nodes share, or placed several times, a vertex names no one object.
+      if (ownParts.has(s) || count !== 1) s.partOf = null;
+      else for (let v = 0; v < s.partOf.length; v++) s.partOf[v] = s.partOf[v] >= 1 && s.partOf[v] <= ids.length ? base + s.partOf[v] : 0;
+      ownParts.add(s);
+    }
+    breakableIds.push(...ids);
+    plantPartOf.push(treeParts);
     plantTrees.push(trees);
     plantKindOf.push(new Uint16Array(count).fill(kind));
   };
@@ -1617,10 +1649,12 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
     const count = plantKindOf.reduce((a, k) => a + k.length, 0);
     const trees = new Float32Array(count * PLANT_FLOATS);
     const kindOf = new Uint16Array(count);
+    const partOf = new Uint32Array(count);
     let at = 0;
     plantTrees.forEach((tr, i) => {
       trees.set(tr, at * PLANT_FLOATS);
       kindOf.set(plantKindOf[i], at);
+      partOf.set(plantPartOf[i], at);
       at += plantKindOf[i].length;
     });
     // In the file's own units until here: the level's are metres where the file says so.
@@ -1633,7 +1667,8 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
       for (const shape of shapeCache.values()) if (shape) turnMesh(shape.vertices, shape.indices);
       turnPlacements(trees, PLANT_FLOATS);
     }
-    mesh.plants = buildPlants(plantKinds, trees, kindOf);
+    mesh.plants = buildPlants(plantKinds, trees, kindOf, partOf);
+    if (breakableIds.length) mesh.plants.breakables = breakableIds;
     // The placed buildings are the level's extent as baked ones are.
     mesh.bounds = withPlaced(mesh.bounds, mesh.plants);
     // Their images go to the worker's atlas too, packed with the level's (`modelWorker.ts`).

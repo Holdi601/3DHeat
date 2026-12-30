@@ -1685,6 +1685,26 @@ void main() {
 }
 `;
 
+/** `WIRE_VS` for the placed kinds drawn as structures: the corner placed by its tree's rows (`plantEdges.ts`). */
+export const WIRE_PLANT_VS = `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 aPos;
+layout(location = 5) in vec4 aRow0;
+layout(location = 6) in vec4 aRow1;
+layout(location = 7) in vec4 aRow2;
+uniform mat4  uViewProj;
+uniform vec3  uCameraPos;
+uniform float uFadeStart;
+uniform float uFadeEnd;
+out vec3  vWorld;
+out float vFade;
+void main() {
+  vWorld = vec3(dot(aRow0.xyz, aPos) + aRow0.w, dot(aRow1.xyz, aPos) + aRow1.w, dot(aRow2.xyz, aPos) + aRow2.w);
+  vFade = 1.0 - smoothstep(uFadeStart, uFadeEnd, distance(vWorld, uCameraPos));
+  gl_Position = uViewProj * vec4(vWorld, 1.0);
+}
+`;
+
 export const WIRE_FS = `#version 300 es
 precision highp float;
 in vec3  vWorld;

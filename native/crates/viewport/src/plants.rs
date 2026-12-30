@@ -16,6 +16,7 @@ use crate::renderer::{module, DEPTH_FORMAT, SCENE_FORMAT};
 
 const W_PLANTS: &str = include_str!("../wgsl/plants.wgsl");
 const W_PEEL_PLANT: &str = include_str!("../wgsl/peel_plant.wgsl");
+const W_WIRE_PLANT: &str = include_str!("../wgsl/wire_plant.wgsl");
 
 /// This frame's draws (`SECTION_PLANTS`): their own colours or the level's grey, from their texture or not, how
 /// many draws are of kinds drawn as plants (the rest are structures'), then (kind, shape, first tree, trees) a draw.
@@ -51,6 +52,53 @@ impl PlantsFrame {
     pub fn structures(&self) -> bool {
         self.split < self.draws.len()
     }
+}
+
+/// The structures' edge lines (`LEVEL_PLANT_EDGES`, `src/render/plantEdges.ts`): line ends in the shared vertices,
+/// `EDGE_SPAN` words a (kind, shape).
+pub struct BuiltEdges {
+    indices: wgpu::Buffer,
+    spans: Vec<u32>,
+}
+
+/// The two parts of a `LEVEL_PLANT_EDGES` message, bytes: its spans, its indices. None when it holds no line.
+fn edge_parts(b: &[u8]) -> anyhow::Result<Option<(&[u8], &[u8])>> {
+    anyhow::ensure!(b.len() >= 12, "plant edges short");
+    let w = |k: usize| u32::from_le_bytes([b[k * 4], b[k * 4 + 1], b[k * 4 + 2], b[k * 4 + 3]]) as usize;
+    let (spans, n) = (w(1) * EDGE_SPAN as usize * 4, w(2) * 4);
+    anyhow::ensure!(b.len() - 12 >= spans.saturating_add(n), "plant edges short");
+    Ok((n > 0).then(|| (&b[12..12 + spans], &b[12 + spans..12 + spans + n])))
+}
+
+/// `LEVEL_PLANT_INDICES`: whether the edges' indices (else the shapes'), and per run its first index and its bytes.
+type IndexRuns<'b> = (bool, Vec<(u64, &'b [u8])>);
+
+fn index_runs(b: &[u8]) -> anyhow::Result<IndexRuns<'_>> {
+    anyhow::ensure!(b.len() >= 12, "plant indices short");
+    let w = |k: usize| u32::from_le_bytes([b[k * 4], b[k * 4 + 1], b[k * 4 + 2], b[k * 4 + 3]]);
+    let n = w(2) as usize;
+    let mut at = 12 + n * 8;
+    anyhow::ensure!(b.len() >= at, "plant indices short");
+    let mut runs = Vec::with_capacity(n);
+    for k in 0..n {
+        let len = w(4 + k * 2) as usize * 4;
+        anyhow::ensure!(b.len() - at >= len, "plant indices short");
+        runs.push((w(3 + k * 2) as u64, &b[at..at + len]));
+        at += len;
+    }
+    Ok((w(1) == 1, runs))
+}
+
+/// Reads a `LEVEL_PLANT_EDGES` message and makes its buffer; None for one without lines, or past the buffer size.
+pub fn build_edges(device: &wgpu::Device, b: &[u8]) -> anyhow::Result<Option<BuiltEdges>> {
+    let Some((spans, indices)) = edge_parts(b)? else { return Ok(None) };
+    if !crate::occlusion::buffer_fits(device, indices.len() as u64) {
+        crate::note("viewport: placed structures' edges past the device's buffer size, not drawn");
+        return Ok(None);
+    }
+    let buf = crate::buffer_init(device, &wgpu::util::BufferInitDescriptor { label: Some("plant edges"), contents: indices, usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST });
+    let spans = spans.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+    Ok(Some(BuiltEdges { indices: buf, spans }))
 }
 
 /// Which of a draw's indices: a plant's all, a structure's solid ones (faces, seal, peel), or its glass.
@@ -145,7 +193,7 @@ pub fn build(device: &wgpu::Device, b: &[u8]) -> anyhow::Result<Option<BuiltPlan
     let tiles = init("plant tiles", if has_tile { tile } else { &[0u8; 16] }, wgpu::BufferUsages::VERTEX);
     let tile_table = init("plant tile table", if has_tile { rect } else { &[0u8; 16] }, wgpu::BufferUsages::STORAGE);
     let backed = init("plant attributes", bytemuck::cast_slice(&[1u32, has_uv as u32, has_tile as u32, 0]), wgpu::BufferUsages::UNIFORM);
-    let indices = init("plant indices", i, wgpu::BufferUsages::INDEX);
+    let indices = init("plant indices", i, wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST);
     let trees = device.create_buffer(&wgpu::BufferDescriptor { label: Some("plants"), size: tree_bytes.max(16).div_ceil(4) * 4, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let bytes = [&shapes, &colours, &uvs, &tiles, &indices, &trees, &tile_table].iter().map(|b| b.size()).sum();
     Ok(Some(BuiltPlants { shapes, colours, uvs, tiles, indices, trees, tile_table, backed, spans, kind_at, tree_count: (l.nt / PLANT_FLOATS as usize) as u32, textured: has_uv, tiled: has_tile, bytes }))
@@ -171,6 +219,9 @@ pub struct Plants {
     pub depth_plain: wgpu::RenderPipeline,
     /// The peeled layers (`peel_plant.wgsl`).
     pub peel: wgpu::RenderPipeline,
+    /// The structures' edge lines (`wire_plant.wgsl`): the wire's uniforms in group 0.
+    pub wire: wgpu::RenderPipeline,
+    edges: Option<BuiltEdges>,
     held: Option<BuiltPlants>,
     /// Tree bytes written so far; drawn once all are.
     written: u64,
@@ -223,7 +274,21 @@ impl Plants {
                 cache: None,
             })
         };
+        let m_wire = module(device, "plants wire", W_WIRE_PLANT);
+        let wire = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("plants wire"),
+            layout: None,
+            vertex: wgpu::VertexState { module: &m_wire, entry_point: Some("vsWirePlant"), buffers: &[vb(24, wgpu::VertexStepMode::Vertex, &POSITION), vb(PLANT_FLOATS as u64 * 4, wgpu::VertexStepMode::Instance, &TREE)], compilation_options: Default::default() },
+            fragment: Some(wgpu::FragmentState { module: &m_wire, entry_point: Some("fsWire"), targets: &[Some(wgpu::ColorTargetState { format: SCENE_FORMAT, blend: Some(blend()), write_mask: wgpu::ColorWrites::ALL })], compilation_options: Default::default() }),
+            primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::LineList, ..Default::default() },
+            depth_stencil: Some(wgpu::DepthStencilState { format: DEPTH_FORMAT, depth_write_enabled: Some(false), depth_compare: Some(wgpu::CompareFunction::GreaterEqual), stencil: Default::default(), bias: Default::default() }),
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        });
         Self {
+            wire,
+            edges: None,
             pipeline: made("plants", &m, "fsMesh", Some(true), true),
             plain: made("plants (plain)", &m_plain, "fsMesh", Some(true), true),
             shell: made("plants shell", &m, "fsMesh", Some(true), false),
@@ -241,6 +306,29 @@ impl Plants {
     pub fn set(&mut self, built: Option<BuiltPlants>) {
         self.held = built;
         self.written = 0;
+        self.edges = None;
+    }
+
+    /// The edge lines of the plants held (`LEVEL_PLANT_EDGES`, after them).
+    pub fn set_edges(&mut self, built: Option<BuiltEdges>) {
+        self.edges = built.filter(|_| self.held.is_some());
+    }
+
+    /// Whether the edge lines are here.
+    pub fn has_edges(&self) -> bool {
+        self.edges.is_some()
+    }
+
+    /// `LEVEL_PLANT_INDICES`: runs of the shapes' indices or the edges' written over (a struck part hidden or put back).
+    pub fn put_indices(&mut self, queue: &wgpu::Queue, b: &[u8]) -> anyhow::Result<()> {
+        let (edges, runs) = index_runs(b)?;
+        let buf = if edges { self.edges.as_ref().map(|e| &e.indices) } else { self.held.as_ref().map(|h| &h.indices) };
+        let Some(buf) = buf else { return Ok(()) };
+        for (first, data) in runs {
+            anyhow::ensure!(first * 4 + data.len() as u64 <= buf.size(), "plant indices past their buffer");
+            queue.write_buffer(buf, first * 4, data);
+        }
+        Ok(())
     }
 
     /// `LEVEL_PLANT_TREES`: a byte offset, then that slice of the trees.
@@ -285,7 +373,7 @@ impl Plants {
     }
 
     pub fn bytes(&self) -> u64 {
-        self.held.as_ref().map_or(0, |h| h.bytes)
+        self.held.as_ref().map_or(0, |h| h.bytes) + self.edges.as_ref().map_or(0, |e| e.indices.size())
     }
 
     /// Group 1 of one of the plants' pipelines: the level's atlas (or the placeholder) and surface atlas, the
@@ -310,6 +398,21 @@ impl Plants {
         f.draws[f.split..].iter().any(|&[kind, shape, ..]| h.kind_at.get(kind as usize).and_then(|&k| h.spans.get((k + shape) as usize * PLANT_SPAN as usize + 2)).is_some_and(|&g| g > 0))
     }
 
+    /// The edges of the frame's structure draws, each of the shape drawn; `wire` and its group 0 already set.
+    pub fn draw_edges(&self, pass: &mut wgpu::RenderPass<'_>, f: &PlantsFrame) {
+        let (Some(h), Some(e)) = (self.held.as_ref().filter(|_| self.ready()), self.edges.as_ref()) else { return };
+        pass.set_vertex_buffer(0, h.shapes.slice(..));
+        pass.set_vertex_buffer(1, h.trees.slice(..));
+        pass.set_index_buffer(e.indices.slice(..), wgpu::IndexFormat::Uint32);
+        for &[kind, shape, first, n] in &f.draws[f.split..] {
+            let Some((from, count)) = edge_span(&h.kind_at, &e.spans, kind, shape) else { continue };
+            if n == 0 || first.saturating_add(n) > h.tree_count || count == 0 {
+                continue;
+            }
+            pass.draw_indexed(from..from + count, 0, first..first + n);
+        }
+    }
+
     /// The frame's draws `range` (`PlantsFrame::split` parts plants from structures), `which` of their indices,
     /// with the pipeline and both groups already set by the caller.
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, f: &PlantsFrame, range: std::ops::Range<usize>, which: Which) {
@@ -332,6 +435,12 @@ impl Plants {
             pass.draw_indexed(from..from + count, 0, first..first + n);
         }
     }
+}
+
+/// The first index and the index count of (kind, shape)'s edges (`EDGE_SPAN` words a pair).
+fn edge_span(kind_at: &[u32], spans: &[u32], kind: u32, shape: u32) -> Option<(u32, u32)> {
+    let pair = (kind_at.get(kind as usize)? + shape) as usize * EDGE_SPAN as usize;
+    Some((*spans.get(pair)?, *spans.get(pair + 1)?))
 }
 
 /// The first index and the index count of (kind, shape)'s `which` (`PLANT_SPAN` words a pair: first, solid, glass).
@@ -383,6 +492,30 @@ mod tests {
         // The empty message: no plants.
         let none: Vec<u8> = [LEVEL_PLANTS, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].iter().flat_map(|w| w.to_le_bytes()).collect();
         assert!(layout(&none).unwrap().is_none());
+    }
+
+    #[test]
+    fn reads_the_edges_message() {
+        let msg = |w: &[u32]| w.iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<u8>>();
+        // Two pairs, four line ends.
+        let b = msg(&[LEVEL_PLANT_EDGES, 2, 4, 0, 0, 0, 4, 7, 8, 8, 9]);
+        let (spans, indices) = edge_parts(&b).unwrap().unwrap();
+        assert_eq!((spans, indices), (&msg(&[0, 0, 0, 4])[..], &msg(&[7, 8, 8, 9])[..]));
+        assert!(edge_parts(&b[..b.len() - 4]).is_err());
+        assert!(edge_parts(&msg(&[LEVEL_PLANT_EDGES, 1, 0, 0, 0])).unwrap().is_none());
+        assert_eq!(edge_span(&[0, 1], &[0, 0, 0, 4], 1, 0), Some((0, 4)));
+        assert_eq!(edge_span(&[0, 1], &[0, 0, 0, 4], 1, 1), None);
+    }
+
+    #[test]
+    fn reads_the_index_runs() {
+        let msg = |w: &[u32]| w.iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<u8>>();
+        let b = msg(&[LEVEL_PLANT_INDICES, 1, 2, 6, 3, 30, 1, 7, 8, 9, 5]);
+        let (edges, runs) = index_runs(&b).unwrap();
+        assert!(edges);
+        assert_eq!(runs, vec![(6, &msg(&[7, 8, 9])[..]), (30, &msg(&[5])[..])]);
+        assert!(index_runs(&b[..b.len() - 4]).is_err());
+        assert!(index_runs(&b[..20]).is_err());
     }
 
     #[test]

@@ -482,6 +482,8 @@ pub enum LevelReady {
     Indices(Option<crate::occlusion::BuiltIndices>),
     /// The level's plants and placed models (`LEVEL_PLANTS`, `plants.rs`): their shapes, the trees to come.
     Plants(Option<crate::plants::BuiltPlants>),
+    /// The placed structures' edge lines (`LEVEL_PLANT_EDGES`), after their plants.
+    PlantEdges(Option<crate::plants::BuiltEdges>),
     /// Anything else, applied on the render thread as it came (`level_message`): none, world
     /// tiles (queued and made a few ms a frame), terrain, the map image, drops.
     Raw(Vec<u8>),
@@ -510,6 +512,7 @@ pub fn build_level(device: &wgpu::Device, queue: &wgpu::Queue, b: Vec<u8>) -> an
             LevelReady::Surface(crate::occlusion::build_image_with(device, queue, Some(&mut crate::stage::Stager::new(device, queue)), false, width, height, mips, &b[20..])?)
         }
         (LEVEL_PLANTS, _) => LevelReady::Plants(crate::plants::build(device, &b)?),
+        (LEVEL_PLANT_EDGES, _) => LevelReady::PlantEdges(crate::plants::build_edges(device, &b)?),
         (LEVEL_INDICES, _) => {
             let (ng, ns, ne) = (w(1)? as usize, w(2)? as usize, w(3)? as usize);
             anyhow::ensure!(b.len() >= (4 + ng + ns + ne) * 4, "level indices short");
@@ -1526,6 +1529,7 @@ impl Renderer {
                 }
             }
             LevelReady::Plants(p) => self.plants.set(p),
+            LevelReady::PlantEdges(e) => self.plants.set_edges(e),
             LevelReady::Raw(b) => self.level_message(&b)?,
         }
         Ok(())
@@ -1565,6 +1569,8 @@ impl Renderer {
             }
             LEVEL_PLANTS => self.plants.set(crate::plants::build(&self.device, b)?),
             LEVEL_PLANT_TREES => self.plants.trees(&self.queue, b)?,
+            LEVEL_PLANT_INDICES => self.plants.put_indices(&self.queue, b)?,
+            LEVEL_PLANT_EDGES => self.plants.set_edges(crate::plants::build_edges(&self.device, b)?),
             LEVEL_MESH if w(1)? != 0 => {
                 if let Some(bounds) = crate::tile_swap::message_bounds(b) {
                     self.world_waiting.insert(w(1)?, bounds);
@@ -2774,9 +2780,15 @@ impl Renderer {
         }
     }
 
-    /// This frame's draws when some are of placed kinds drawn as structures (`PlantsFrame::split`), their trees all here.
+    /// This frame's draws when some are of placed kinds drawn as structures (`PlantsFrame::split`) and their faces are
+    /// shown (they are planned for their edges alone too), their trees all here.
     fn plant_structures<'p>(&self, p: &'p Packet) -> Option<&'p crate::plants::PlantsFrame> {
-        p.plants.as_ref().filter(|pf| pf.structures() && self.plants.ready())
+        p.plants.as_ref().filter(|pf| p.flag(F_STRUCT_FACES) && pf.structures() && self.plants.ready())
+    }
+
+    /// This frame's draws when some placed structures' edges are shown and here.
+    fn plant_wires<'p>(&self, p: &'p Packet) -> Option<&'p crate::plants::PlantsFrame> {
+        p.plants.as_ref().filter(|pf| p.flag(F_STRUCT_WIRE) && pf.structures() && self.plants.ready() && self.plants.has_edges())
     }
 
     /// Whether the plants draw from the level's atlas: a shape has UVs and the atlas is here.
@@ -2867,6 +2879,12 @@ impl Renderer {
                 pass.set_index_buffer(e.buf.slice(..), wgpu::IndexFormat::Uint32);
                 pass.draw_indexed(0..e.count, 0, 0..1);
             }
+        }
+        // The placed structures' edges, with the same look (`plantEdges.ts`).
+        if let Some(pf) = self.plant_wires(p) {
+            pass.set_pipeline(&self.plants.wire);
+            pass.set_bind_group(0, &self.group0(&self.plants.wire, lv.wire), &[]);
+            self.plants.draw_edges(pass, pf);
         }
     }
 

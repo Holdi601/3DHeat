@@ -145,7 +145,7 @@ export async function copyPlants(p: LevelPlants, textured: boolean, buffers: Arr
   };
   const made = new Map<PlantShape, PlantShape>();
   const shapeOf = async (s: PlantShape): Promise<PlantShape> => {
-    const { uvs, tiles, imageOf: _, ...rest } = s;
+    const { uvs, tiles, partOf, imageOf: _, ...rest } = s;
     const c: PlantShape = {
       ...rest,
       vertices: await copy(s.vertices),
@@ -153,6 +153,7 @@ export async function copyPlants(p: LevelPlants, textured: boolean, buffers: Arr
       indices: await copy(s.indices),
       ...(textured && uvs ? { uvs: await copy(uvs) } : {}),
       ...(textured && tiles ? { tiles: await copy(tiles) } : {}),
+      ...(partOf ? { partOf: await copy(partOf) } : {}),
     };
     made.set(s, c);
     return c;
@@ -163,7 +164,7 @@ export async function copyPlants(p: LevelPlants, textured: boolean, buffers: Arr
     for (const s of k.lods) lods.push(made.get(s) ?? (await shapeOf(s)));
     kinds.push({ ...k, lods });
   }
-  const { tileRects, ...rest } = p;
+  const { tileRects, treePart, hidden: _, ...rest } = p;
   return {
     ...rest,
     kinds,
@@ -173,6 +174,7 @@ export async function copyPlants(p: LevelPlants, textured: boolean, buffers: Arr
     entryCount: await copy(p.entryCount),
     entryBox: await copy(p.entryBox),
     entryTall: await copy(p.entryTall),
+    ...(treePart ? { treePart: await copy(treePart) } : {}),
     ...(textured && tileRects ? { tileRects: await copy(tileRects) } : {}),
   };
 }

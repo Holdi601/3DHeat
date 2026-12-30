@@ -59,7 +59,7 @@ import { AllTracks } from './gpuTracks/allTracks';
 import { isOverlay } from '../match/overlay';
 import { effectScopeOf, SCOPE_ALL, SCOPE_NONE, togetherSoon, type Together } from '../match/together';
 import { GPU_TRACKS_FROM, GPU_TRACKS_FROM_OVERLAY, gpuTracksForced } from './gpuTracks/forced';
-import { levelIndexSets, onlyIndicesChanged, onlyTexturesChanged, type LevelIndexUploader, type LevelTextureUploader } from './levelIndices';
+import { levelIndexSets, onlyIndicesChanged, onlyTexturesChanged, type LevelIndexUploader, type LevelTextureUploader, sameIndexSets, type LevelPlantUploader } from './levelIndices';
 import { isShown, rayNearTrack, trackVisibility, withHidden } from './gpuTracks/visibility';
 import { markerSeconds } from '../overlay/lean/leanState';
 import { InstanceBatches, meshOf, type FigureBatch } from '../figures/instances';
@@ -4554,7 +4554,11 @@ export class Engine {
         const swap = (renderer as Partial<LevelIndexUploader>).setLevelIndices;
         // Its new textures (surface maps read at Full detail): put on the meshes drawn, which stay drawn meanwhile.
         const retexture = (renderer as Partial<LevelTextureUploader>).setLevelTextures;
-        if (swap && onlyIndicesChanged(this.level, drawnLevel)) swap.call(renderer, levelIndexSets(drawnLevel));
+        if (swap && onlyIndicesChanged(this.level, drawnLevel)) {
+          if (!sameIndexSets(this.level, drawnLevel)) swap.call(renderer, levelIndexSets(drawnLevel));
+          // The placed structures a replay struck, hidden or back (`plantHides.ts`).
+          (renderer as Partial<LevelPlantUploader>).setLevelPlants?.(drawnLevel.plants);
+        }
         else if (retexture && onlyTexturesChanged(this.level, drawnLevel)) retexture.call(renderer, drawnLevel);
         else renderer.setLevel(drawnLevel);
       }

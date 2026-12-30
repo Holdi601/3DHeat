@@ -20,6 +20,9 @@ import type { WorldTile } from '../world/tileSet';
 import { fitMesh } from './fitMesh';
 import { structureDraw, type Level, type ModelLevel } from './level';
 import { cutMesh, type CutMesh } from './meshCut';
+import { weldedEdges } from './plantEdges';
+import { hidePlants, placedParts } from './plantHides';
+import { samePlantGeometry, type LevelPlants } from './plants';
 
 /** Milliseconds a frame spends taking parts out and cutting holes. */
 const STEP_MS = 3;
@@ -60,13 +63,35 @@ interface Tile {
 /** A level with its struck parts taken out. */
 interface Lift {
   /** What it was taken from, and for which match. */
+  vertices: Float32Array;
+  plants: LevelPlants | null;
   indices: Uint32Array;
   structureIndices: Uint32Array | undefined;
   changes: LevelChanges;
   sets: Pick<ModelLevel, 'indices' | 'structureIndices' | 'structureEdges' | 'structureGlass'>;
+  /** The placed structures struck (`plantHides.ts`), 1-based places in their list; none: null. */
+  hides: ReadonlySet<number> | null;
   tiles: Tile[];
   /** The changed level by the level it stands for (its look changes with every control). */
   level: { of: ModelLevel; drawn: ModelLevel } | null;
+  /** The placed structures without the struck ones, by those they stand for. */
+  placed: { of: LevelPlants; drawn: LevelPlants } | null;
+}
+
+/** Triangles' edges (6 floats a corner), three floats an end, each once. */
+function edgesOfTris(tris: Float32Array): Float32Array {
+  const e = weldedEdges(tris, countOf(tris.length / 6));
+  const out = new Float32Array(e.length * 3);
+  for (let i = 0; i < e.length; i++) out.set(tris.subarray(e[i] * 6, e[i] * 6 + 3), i * 3);
+  return out;
+}
+
+function joined(a: Float32Array, b: Float32Array): Float32Array {
+  if (!a.length || !b.length) return a.length ? a : b;
+  const out = new Float32Array(a.length + b.length);
+  out.set(a);
+  out.set(b, a.length);
+  return out;
 }
 
 /** Sorts numbers written end to end into one array a part. */
@@ -86,13 +111,13 @@ class Sorter {
 }
 
 /**
- * The level's index sets without the parts struck in the match, and those
- * parts' triangles and edges on their own. A step at a time (it walks every
+ * The level's index sets without the parts struck in the match, which of its placed
+ * structures are struck (`plants.ts`), and those parts' triangles and edges on their own. A step at a time (it walks every
  * triangle). Returns null when the level has none of them.
  */
-export function* liftParts(level: ModelLevel, struck: ReadonlySet<string>): Generator<void, { sets: Lift['sets']; parts: Part[] } | null, void> {
-  const b = level.breakables;
-  if (!b) return null;
+export function* liftParts(level: ModelLevel, struck: ReadonlySet<string>): Generator<void, { sets: Lift['sets']; hides: Lift['hides']; parts: Part[] } | null, void> {
+  const b = level.breakables ?? { ids: [], ranges: NONE };
+  const p = level.plants;
   const slot = new Map<number, number>();
   const ids: string[] = [];
   b.ids.forEach((id, i) => {
@@ -100,6 +125,14 @@ export function* liftParts(level: ModelLevel, struck: ReadonlySet<string>): Gene
       slot.set(i, ids.length);
       ids.push(id);
     }
+  });
+  // The placed ones: an object may be baked and placed in one level, or in several placements.
+  const placedSlot = new Map<number, number>();
+  p?.breakables?.forEach((id, i) => {
+    if (!struck.has(id)) return;
+    let at = ids.indexOf(id);
+    if (at < 0) at = ids.push(id) - 1;
+    placedSlot.set(i + 1, at);
   });
   if (!ids.length || ids.length > 0xfffe) return null;
   // Each vertex's struck part, one more than its place in `ids`; 0 for the rest.
@@ -150,9 +183,14 @@ export function* liftParts(level: ModelLevel, struck: ReadonlySet<string>): Gene
   const src = level.structureIndices ?? NONE;
   const s = yield* sift(src, 3, structure, 6, src.length - (level.structureGlass ?? 0));
   const e = yield* sift(level.structureEdges ?? NONE, 2, edges, 3, Infinity);
+  const placed = placedSlot.size ? yield* placedParts(p!, placedSlot, ids.length) : null;
   const parts: Part[] = [];
   for (let i = 0; i < ids.length; i++) {
     const p: Part = { id: ids[i], ground: ground.take(i), structure: { tris: structure.take(i), edges: edges.take(i) }, panel: false, lid: false, shown: false, cut: null };
+    if (placed?.[i].length) {
+      const tris = Float32Array.from(placed[i]);
+      p.structure = { tris: joined(p.structure.tris, tris), edges: joined(p.structure.edges, edgesOfTris(tris)) };
+    }
     if (p.ground.length || p.structure.tris.length) {
       const box = boundsOf([p]);
       p.panel = isPanel(box);
@@ -162,7 +200,9 @@ export function* liftParts(level: ModelLevel, struck: ReadonlySet<string>): Gene
     if (i % 32 === 31) yield;
   }
   return {
-    sets: { indices: g.kept, structureIndices: s.kept, structureEdges: e.kept, structureGlass: s.kept.length - s.solid },
+    // A level with none of a set keeps having none: nothing of it goes up again.
+    sets: { indices: g.kept, structureIndices: level.structureIndices && s.kept, structureEdges: level.structureEdges && e.kept, structureGlass: s.kept.length - s.solid },
+    hides: placedSlot.size ? new Set(placedSlot.keys()) : null,
     parts,
   };
 }
@@ -334,7 +374,7 @@ function makeTile(parts: Part[], bounds: Bounds, round: LevelRound | null, count
 }
 
 /** `liftParts`, and the parts as tiles, whole, a tile a step; null when the level has none of them. */
-function* liftTiles(level: ModelLevel, struck: ReadonlySet<string>, wire: boolean): Generator<void, { sets: Lift['sets']; tiles: Tile[] } | null, void> {
+function* liftTiles(level: ModelLevel, struck: ReadonlySet<string>, wire: boolean): Generator<void, Pick<Lift, 'sets' | 'hides' | 'tiles'> | null, void> {
   const lifted = yield* liftParts(level, struck);
   if (!lifted || !lifted.parts.length) return null;
   const tiles: Tile[] = [];
@@ -343,7 +383,7 @@ function* liftTiles(level: ModelLevel, struck: ReadonlySet<string>, wire: boolea
     const bounds = boundsOf(parts);
     tiles.push({ parts, key: '', tile: makeTile(parts, bounds, null, parts.map(() => 0), wire) });
   }
-  return { sets: lifted.sets, tiles };
+  return { sets: lifted.sets, hides: lifted.hides, tiles };
 }
 
 export class LevelDamage {
@@ -352,7 +392,7 @@ export class LevelDamage {
   private lift: Lift | null = null;
   private job: { level: ModelLevel; changes: LevelChanges; steps: ReturnType<typeof liftTiles> } | null = null;
   /** A level and match found to have nothing in common, not looked at again. */
-  private none: { indices: Uint32Array; changes: LevelChanges } | null = null;
+  private none: Pick<Lift, 'vertices' | 'plants' | 'indices' | 'changes'> | null = null;
   /** Tiles replaced while the renderer was still sending others: each one's last drawn, until the new ones are there. */
   private old = new Map<Tile, WorldTile>();
   private list: WorldTile[] = [];
@@ -383,10 +423,20 @@ export class LevelDamage {
   /** The level to draw for `level`: with the struck parts taken out once that is done, until then itself. */
   drawn(level: Level | null): Level | null {
     const l = this.lift;
-    if (!l || !this.arrived || !level || level.kind !== 'model' || level.indices !== l.indices || level.structureIndices !== l.structureIndices) return level;
+    if (!l || !this.arrived || !level || level.kind !== 'model' || level.indices !== l.indices || level.structureIndices !== l.structureIndices || level.vertices !== l.vertices || !samePlantGeometry(level.plants, l.plants)) return level;
     // Its runs would name the wrong parts: a click is named by the parts' boxes.
-    if (l.level?.of !== level) l.level = { of: level, drawn: { ...level, ...l.sets, partRuns: undefined } };
+    if (l.level?.of !== level) l.level = { of: level, drawn: { ...level, ...l.sets, ...(l.hides && level.plants ? { plants: this.withoutStruck(l, level.plants) } : {}), partRuns: undefined } };
     return l.level.drawn;
+  }
+
+  /** The same answer for the same plants: a look changed writes nothing again. */
+  private withoutStruck(l: Lift, plants: LevelPlants): LevelPlants {
+    if (l.placed?.of !== plants) {
+      // The same shapes and trees with other tile places: what is hidden of them stays the same object.
+      const drawn = l.placed ? { ...plants, hidden: l.placed.drawn.hidden } : hidePlants(plants, l.hides!);
+      l.placed = { of: plants, drawn };
+    }
+    return l.placed.drawn;
   }
 
   /**
@@ -395,7 +445,7 @@ export class LevelDamage {
    * frames to appear. Returns whether there is more to do.
    */
   update(level: Level | null, changes: LevelChanges | null, t: number | null, busy: boolean, now: () => number = () => performance.now()): boolean {
-    const model = level?.kind === 'model' && level.breakables ? level : null;
+    const model = level?.kind === 'model' && (level.breakables || level.plants?.breakables?.length) ? level : null;
     const until = now() + STEP_MS;
     const wire = !!model && structureDraw(model).showWire;
     if (wire !== this.wire) {
@@ -411,7 +461,8 @@ export class LevelDamage {
       this.old.clear();
       this.publish();
     }
-    const same = (l: { indices: Uint32Array; changes: LevelChanges } | null) => !!l && !!model && l.indices === model.indices && l.changes === changes;
+    const same = (l: Pick<Lift, 'vertices' | 'plants' | 'indices' | 'changes'> | null) =>
+      !!l && !!model && l.indices === model.indices && l.vertices === model.vertices && samePlantGeometry(l.plants, model.plants) && l.changes === changes;
     if (!model || !changes) {
       this.drop();
       return false;
@@ -421,9 +472,9 @@ export class LevelDamage {
         this.drop();
         return false;
       }
-      if (!this.job || this.job.changes !== changes || this.job.level.indices !== model.indices || this.job.level.structureIndices !== model.structureIndices) {
+      if (!this.job || this.job.changes !== changes || this.job.level.indices !== model.indices || this.job.level.vertices !== model.vertices || !samePlantGeometry(this.job.level.plants, model.plants) || this.job.level.structureIndices !== model.structureIndices) {
         // Another level: its triangles must not be drawn without the parts of the last.
-        if (this.lift && this.lift.indices !== model.indices) this.drop();
+        if (this.lift && (this.lift.indices !== model.indices || this.lift.vertices !== model.vertices || !samePlantGeometry(this.lift.plants, model.plants))) this.drop();
         const struck = new Set<string>();
         for (const r of changes.rounds) for (const id of r.parts.keys()) struck.add(id);
         this.job = { level: model, changes, steps: liftTiles(model, struck, this.wire) };
@@ -434,16 +485,20 @@ export class LevelDamage {
           this.job = null;
           this.drop();
           if (!r.value) {
-            this.none = { indices: model.indices, changes };
+            this.none = { vertices: model.vertices, plants: model.plants ?? null, indices: model.indices, changes };
             return false;
           }
           this.lift = {
+            vertices: model.vertices,
+            plants: model.plants ?? null,
             indices: model.indices,
             structureIndices: model.structureIndices,
             changes,
             sets: r.value.sets,
+            hides: r.value.hides,
             tiles: r.value.tiles,
             level: null,
+            placed: null,
           };
           this.publish();
           break;

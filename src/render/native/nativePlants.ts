@@ -11,16 +11,24 @@
  *   indices), the kinds' first pair, the vertices, colours, UVs, tiles, tile rectangles and indices. Pairs 0: no
  *   plants (the viewport lets them go).
  * - `LEVEL_PLANT_TREES`: a byte offset into the trees, then that slice of them (`PLANT_UPLOAD_BYTES` a frame).
+ * - `LEVEL_PLANT_EDGES`: the structures' edge lines (`plantEdges.ts`), sent once they are first shown: the pairs, the
+ *   index count, two words a pair (`EDGE_SPAN`: first index, count), then the line ends in the shared vertices.
+ * - `LEVEL_PLANT_INDICES`: index runs written over (`plantHides.ts`: a struck part's triangles or lines, hidden or put
+ *   back): 0 the shapes' indices or 1 the edges', the runs, two words a run (first index, count), then their indices.
  *
  * The viewport drops its plants with the level (`LEVEL_NONE`), so `setLevel` (after it) makes them go again.
  */
 import { frustumPlanes } from '../worldTiles';
 import { PLANT_FLOATS, PLANT_SPAN, PLANT_UPLOAD_BYTES, PlantPlan, plantPixels, plantShapes, plantStructures, samePlantGeometry, type LevelPlants } from '../plants';
+import { EDGE_SPAN, PlantEdgeFeed, type PlantEdges } from '../plantEdges';
+import { PlantHides } from '../plantHides';
 import type { FrameParams } from '../types';
 import type { PacketWriter } from './framePacket';
 
 export const LEVEL_PLANTS = 10;
 export const LEVEL_PLANT_TREES = 11;
+export const LEVEL_PLANT_INDICES = 13;
+export const LEVEL_PLANT_EDGES = 14;
 
 /** `LEVEL_PLANTS` for `p` (none: the empty message that lets them go). */
 /** Words before a `LEVEL_PLANTS` message's arrays. */
@@ -56,12 +64,44 @@ export function plantsMessage(p: LevelPlants | null): Uint8Array {
   return new Uint8Array(buf);
 }
 
+/** `LEVEL_PLANT_EDGES` for the edges of the plants last sent. */
+export function plantEdgesMessage(e: PlantEdges): Uint8Array {
+  const out = new Uint32Array(3 + e.spans.length + e.indices.length);
+  out.set([LEVEL_PLANT_EDGES, e.spans.length / EDGE_SPAN, e.indices.length]);
+  out.set(e.spans, 3);
+  out.set(e.indices, 3 + e.spans.length);
+  return new Uint8Array(out.buffer);
+}
+
+type PlantRun = [first: number, indices: Uint32Array];
+
+/** `LEVEL_PLANT_INDICES`: `runs` (first index, its indices) of the shapes' indices (0) or the edges' (1). */
+export function plantIndicesMessage(which: 0 | 1, runs: readonly PlantRun[]): Uint8Array {
+  let n = 0;
+  for (const [, d] of runs) n += d.length;
+  const out = new Uint32Array(3 + runs.length * 2 + n);
+  out.set([LEVEL_PLANT_INDICES, which, runs.length]);
+  let head = 3;
+  let at = 3 + runs.length * 2;
+  for (const [first, d] of runs) {
+    out.set([first, d.length], head);
+    out.set(d, at);
+    head += 2;
+    at += d.length;
+  }
+  return new Uint8Array(out.buffer);
+}
+
 export class NativePlants {
   /** The level's plants (`setLevel`), and those the viewport has been sent. */
   private want: LevelPlants | null = null;
   private sent: LevelPlants | null = null;
   /** Tree bytes sent so far; drawn once all are. */
   private written = 0;
+  /** The structures' edge lines: built when first shown, sent once for the plants sent. */
+  private readonly feed = new PlantEdgeFeed();
+  private edgesSent: PlantEdges | null = null;
+  private readonly hides = new PlantHides();
   private readonly planner = new PlantPlan();
   private readonly planes = new Float32Array(24);
 
@@ -72,6 +112,8 @@ export class NativePlants {
     this.want = plants && plants.count ? plants : null;
     this.sent = null;
     this.written = 0;
+    this.edgesSent = null;
+    this.hides.reset();
   }
 
   /**
@@ -91,10 +133,13 @@ export class NativePlants {
       const had = this.sent !== null;
       this.sent = plants && plants.count ? plants : null;
       this.written = 0;
+      this.edgesSent = null;
+      this.hides.reset();
       if (this.sent || had) this.send(plantsMessage(this.sent));
     }
     const s = this.sent;
-    if (!s || this.written >= s.instances.byteLength) return;
+    if (!s) return;
+    if (this.written >= s.instances.byteLength) return this.hide(s);
     const n = Math.min(PLANT_UPLOAD_BYTES, s.instances.byteLength - this.written);
     const out = new Uint8Array(8 + n);
     new Uint32Array(out.buffer, 0, 2).set([LEVEL_PLANT_TREES, this.written]);
@@ -103,14 +148,47 @@ export class NativePlants {
     this.written += n;
   }
 
+  /** What a replay struck of the plants sent, hidden or put back in the viewport's buffers (`plantHides.ts`). */
+  private hide(p: LevelPlants): void {
+    // In the order they are to be written: a part put back, then another over it hidden.
+    const runs: PlantRun[][] = [[], []];
+    this.hides.apply(p, this.edgesSent?.indices.length ? this.edgesSent : null, {
+      tree: (i, rows) => {
+        const out = new Uint8Array(8 + rows.byteLength);
+        new Uint32Array(out.buffer, 0, 2).set([LEVEL_PLANT_TREES, i * PLANT_FLOATS * 4]);
+        new Float32Array(out.buffer, 8).set(rows);
+        this.send(out);
+      },
+      indices: (first, data) => void runs[0].push([first, data]),
+      edges: (first, data) => void runs[1].push([first, data]),
+    });
+    runs.forEach((r, which) => {
+      if (r.length) this.send(plantIndicesMessage(which as 0 | 1, r));
+    });
+  }
+
   /** Whether trees are still on their way (another frame is wanted). */
   get pending(): boolean {
     return !!this.sent && this.written < this.sent.instances.byteLength;
   }
 
+  /** Whether edge lines asked for are still being built (another frame is wanted). */
+  get edgesPending(): boolean {
+    return this.feed.building;
+  }
+
+  /** The edge lines are shown: sent once they are built, after the plants they belong to. */
+  private wantEdges(plants: LevelPlants): void {
+    if (this.edgesSent) return;
+    const e = this.feed.want(plants);
+    if (!e) return;
+    this.edgesSent = e;
+    if (e.indices.length) this.send(plantEdgesMessage(e));
+  }
+
   /**
    * The draws in view, once every tree has gone: the kinds drawn as plants with the plants switch, those drawn as
-   * structures with the "Shell faces" one. The section: their own colours or the level's grey, from their texture
+   * structures while their faces or edges are shown (the viewport draws the faces by `F_STRUCT_FACES`). The section: their own colours or the level's grey, from their texture
    * or not, the draws of plant kinds (`PlantPlan.split`, those after are structures'), the draw count, then four
    * words a draw.
    */
@@ -119,7 +197,9 @@ export class NativePlants {
     const look = level?.plants;
     const plants = this.sent;
     if (!plants || !look || this.pending) return;
-    const want = { plants: look.show, structures: !!level?.structure.showFaces && plantStructures(plants) };
+    const s = level?.structure;
+    const want = { plants: look.show, structures: (!!s?.showFaces || !!s?.showWire) && plantStructures(plants) };
+    if (s?.showWire && want.structures) this.wantEdges(plants);
     if (!want.plants && !want.structures) return;
     frustumPlanes(p.viewProj, this.planes);
     this.planner.plan(plants, this.planes, { camera: p.cameraPos, ...plantPixels(p.proj, p.height, p.perspective), bias: look.bias ?? 1, ...want });

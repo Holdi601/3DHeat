@@ -20,7 +20,7 @@ const LINES_GROUND = 0.06;
 // Placed kinds drawn as structures count: a level whose buildings are all placed kinds (cells of a baked level's
 // structures with detail steps) has buildings all the same.
 export const hasBuildings = (l: ModelLevel): boolean => (l.structureIndices?.length ?? 0) > 0 || plantStructures(l.plants);
-const hasLines = (l: ModelLevel): boolean => !hasBuildings(l) || (l.structureEdges?.length ?? 0) > 0;
+const hasLines = (l: ModelLevel): boolean => !hasBuildings(l) || (l.structureEdges?.length ?? 0) > 0 || plantStructures(l.plants);
 
 export function wallsOf(l: ModelLevel): Walls {
   if (!hasBuildings(l)) return l.opacity >= GLASS_BELOW ? 'solid' : l.opacity > LINES_GROUND + 0.001 || !(l.groundWireOpacity ?? 0) ? 'glass' : 'lines';

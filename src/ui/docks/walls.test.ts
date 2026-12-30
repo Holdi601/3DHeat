@@ -33,9 +33,10 @@ describe('how solid the map is', () => {
   it('has buildings when they are all placed kinds drawn as structures (cells with detail steps)', () => {
     const cells = level({ structureIndices: undefined, structureEdges: undefined, structureOpacity: 1, plants: { kinds: [{}], firstStructure: 0 } as unknown as ModelLevel['plants'] });
     expect(hasBuildings(cells)).toBe(true);
-    // No edges on placed kinds: solid and glass only.
-    expect(wallsOf(press(cells))).toBe('glass');
-    expect(wallsOf(press(press(cells)))).toBe('solid');
+    // Their edges are built when first shown (`plantEdges.ts`): lines as any other building.
+    const steps = [press(cells), press(press(cells)), press(press(press(cells)))];
+    expect(steps.map(wallsOf)).toEqual(['glass', 'lines', 'solid']);
+    expect(steps[1]).toMatchObject({ showStructureFaces: false, showStructureWire: true });
   });
 
   it('is the ground on a map without buildings', () => {

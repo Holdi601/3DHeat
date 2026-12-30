@@ -1412,7 +1412,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
 
   /** Whether world tiles, a level's new indices or figure meshes are still on their way; the engine redraws the scene when they land. */
   get uploadsPending(): boolean {
-    return this.tileQueue.length > 0 || this.levelIndices !== null || this.levelJobs.length > 0 || this.geometryPending.size > 0 || this.atlasUploads.length > 0 || (this.figures?.uploading ?? false) || (this.plants?.pending ?? false);
+    return this.tileQueue.length > 0 || this.levelIndices !== null || this.levelJobs.length > 0 || this.geometryPending.size > 0 || this.atlasUploads.length > 0 || (this.figures?.uploading ?? false) || (this.plants?.pending ?? false) || (this.plants?.edgesPending ?? false);
   }
 
   /**
@@ -1546,6 +1546,11 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
       if (t.made) t.made(t.tex, bytes);
       else this.putAtlas(t.tex, bytes, t.surface === true);
     }
+  }
+
+  /** The level's placed structures with others of them hidden (`plantHides.ts`): written into the buffers held. */
+  setLevelPlants(plants: ModelLevel['plants']): void {
+    this.plants?.retile(plants);
   }
 
   /**
@@ -2471,9 +2476,11 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
       this.boxes?.clear();
     }
     // The plants' draws, once a frame for every pass: the kinds drawn as plants with the plants switch, those drawn
-    // as structures with the "Shell faces" one (`PlantPlan.split`).
+    // as structures while their faces or their edges are shown (`PlantPlan.split`).
     const model = params.level?.kind === 'model' ? params.level : null;
-    const plantsWanted = { plants: !!model?.plants?.show, structures: !!model?.structure.showFaces && !!this.plants?.structures };
+    const plantWires = !!model?.structure.showWire && !!this.plants?.structures;
+    const plantsWanted = { plants: !!model?.plants?.show, structures: (!!model?.structure.showFaces || plantWires) && !!this.plants?.structures };
+    if (plantWires) this.plants!.wantEdges();
     this.framePlants = model?.plants && this.plants && (plantsWanted.plants || plantsWanted.structures) ? this.plants.plan(params, model.plants.bias ?? 1, plantsWanted) : null;
     // Level geometry first, with depth writes on, so heat sprites behind a wall
     // are correctly hidden by it. Its see-through shells come after the figures
@@ -2898,7 +2905,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
   private drawPlantStructures(params: FrameParams, level: NonNullable<FrameParams['level']>, opacity: number, which: GlPlantIndices): void {
     const plan = this.framePlants;
     const plants = this.plants;
-    if (!plan || !plants || plan.split >= plan.draws || level.kind !== 'model') return;
+    if (!plan || !plants || plan.split >= plan.draws || level.kind !== 'model' || !level.structure.showFaces) return;
     const s = level.structure;
     const gl = this.gl;
     const u = plants.u;
@@ -3395,24 +3402,31 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
 
     if (shells && s.showWire) this.cutLevelEdges();
     const wires = shells ? meshes.filter((m) => m.wireCount > 0 && (m.tile ? look.wire : s.showWire) && this.ensureStructureWire(m)) : [];
-    if (wires.length > 0) {
+    const plantWire = shells && s.showWire && this.plants && this.framePlants && this.framePlants.split < this.framePlants.draws ? this.plants : null;
+    if (wires.length > 0 || plantWire) {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
-      const wire = this.wireProg;
-      gl.useProgram(wire.prog);
-      wire.u.mat4('uViewProj', params.viewProj);
-      wire.u.f3('uTint', s.tint[0], s.tint[1], s.tint[2]);
-      wire.u.f1('uOpacity', s.wireOpacity);
-      wire.u.f3('uCameraPos', params.cameraPos[0], params.cameraPos[1], params.cameraPos[2]);
-      // No fade on structure edges: they outline objects, not a grid.
-      wire.u.f1('uFadeStart', 1e9);
-      wire.u.f1('uFadeEnd', 1e9 + 1);
-      putCut(gl, wire.u, params.cut?.level);
-      this.setCull(wire.u, params);
+      const use = (wire: Prog) => {
+        gl.useProgram(wire.prog);
+        wire.u.mat4('uViewProj', params.viewProj);
+        wire.u.f3('uTint', s.tint[0], s.tint[1], s.tint[2]);
+        wire.u.f1('uOpacity', s.wireOpacity);
+        wire.u.f3('uCameraPos', params.cameraPos[0], params.cameraPos[1], params.cameraPos[2]);
+        // No fade on structure edges: they outline objects, not a grid.
+        wire.u.f1('uFadeStart', 1e9);
+        wire.u.f1('uFadeEnd', 1e9 + 1);
+        putCut(gl, wire.u, params.cut?.level);
+        this.setCull(wire.u, params);
+      };
+      if (wires.length > 0) use(this.wireProg);
       for (const m of wires) {
         gl.bindVertexArray(m.wireVao);
         gl.drawElements(gl.LINES, m.wireCount, gl.UNSIGNED_INT, 0);
+      }
+      if (plantWire) {
+        use(plantWire.wire);
+        plantWire.drawEdges(this.framePlants!);
       }
       gl.depthMask(true);
       gl.disable(gl.BLEND);

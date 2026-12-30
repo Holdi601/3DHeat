@@ -35,7 +35,20 @@ export function levelIndexSets(level: ModelLevel): LevelIndexSets {
   return { ground: level.indices, structure, glass: Math.min(structure.length, level.structureGlass ?? 0), edges: level.structureEdges ?? NONE };
 }
 
-/** Whether `b` is `a` with other ground, structure or edge indices and everything else the GPU holds the same. */
+/** Whether the index sets of two levels are the same arrays: only what is hidden of the placed kinds changed. */
+export function sameIndexSets(a: Level | null, b: ModelLevel): boolean {
+  return a?.kind === 'model' && a.indices === b.indices && a.structureIndices === b.structureIndices && a.structureEdges === b.structureEdges;
+}
+
+/** A renderer that can hide some of a loaded level's placed structures in the buffers it holds (`plantHides.ts`). */
+export interface LevelPlantUploader {
+  setLevelPlants(plants: ModelLevel['plants']): void;
+}
+
+/**
+ * Whether `b` is `a` with other ground, structure or edge indices, or others of its placed structures hidden, and
+ * everything else the GPU holds the same.
+ */
 export function onlyIndicesChanged(a: Level | null, b: Level | null): b is ModelLevel {
   if (!a || !b || a.kind !== 'model' || b.kind !== 'model') return false;
   return (
@@ -48,8 +61,9 @@ export function onlyIndicesChanged(a: Level | null, b: Level | null): b is Model
     a.atlas === b.atlas &&
     a.surface === b.surface &&
     a.waterIndices === b.waterIndices &&
-    a.plants === b.plants &&
-    (a.indices !== b.indices || a.structureIndices !== b.structureIndices || a.structureEdges !== b.structureEdges)
+    samePlantGeometry(a.plants, b.plants) &&
+    a.plants?.tileRects === b.plants?.tileRects &&
+    (a.plants !== b.plants || a.indices !== b.indices || a.structureIndices !== b.structureIndices || a.structureEdges !== b.structureEdges)
   );
 }
 

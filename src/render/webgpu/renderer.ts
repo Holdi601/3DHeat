@@ -602,6 +602,8 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
   private boxes: GpuBoxes | null = null;
   /** The level's plants (`plants.ts`), made when a level has any, and this frame's draws of them. */
   private plants: GpuPlants | null = null;
+  /** Whether the structures' faces are shown this frame: the plan holds the placed ones for their edges alone too. */
+  private plantFaces = false;
   private framePlants: PlantPlan | null = null;
   private frameBoxes: BoxCell[] = [];
   /** The terrain's (empty) texture group: it draws nothing textured. */
@@ -1029,6 +1031,11 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     edges?: Uint32Array;
   } | null = null;
 
+  /** The level's placed structures with others of them hidden (`plantHides.ts`): written into the buffers held. */
+  setLevelPlants(plants: ModelLevel['plants']): void {
+    this.plants?.retile(plants);
+  }
+
   /**
    * The loaded level's ground, structure and edge indices replaced over frames
    * (src/render/levelIndices.ts): written a slice a frame like any spread
@@ -1153,7 +1160,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
 
   /** Whether geometry is still on its way; the engine redraws the scene when it lands. */
   get uploadsPending(): boolean {
-    return this.levelIndices !== null || this.levelJobs.length > 0 || this.uploading.size > 0 || this.textureUploads.length > 0 || this.tileQueue.length > 0 || (this.tracks?.uploading ?? false) || (this.figures?.uploading ?? false) || (this.plants?.pending ?? false);
+    return this.levelIndices !== null || this.levelJobs.length > 0 || this.uploading.size > 0 || this.textureUploads.length > 0 || this.tileQueue.length > 0 || (this.tracks?.uploading ?? false) || (this.figures?.uploading ?? false) || (this.plants?.pending ?? false) || (this.plants?.edgesPending ?? false);
   }
 
   /** Whether all of a mesh's geometry has arrived. */
@@ -3380,8 +3387,11 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     } else {
       this.boxes?.clear();
     }
-    // The kinds drawn as plants with the plants switch, those drawn as structures with the "Shell faces" one.
-    const plantsWanted = { plants: !!model?.plants?.show, structures: !!model?.structure.showFaces && !!this.plants?.structures };
+    // The kinds drawn as plants with the plants switch, those drawn as structures while their faces or edges are shown.
+    const wires = !!model?.structure.showWire && !!this.plants?.structures;
+    const plantsWanted = { plants: !!model?.plants?.show, structures: (!!model?.structure.showFaces || wires) && !!this.plants?.structures };
+    if (wires) this.plants!.wantEdges();
+    this.plantFaces = !!model?.structure.showFaces;
     this.framePlants = model?.plants && this.plants && (plantsWanted.plants || plantsWanted.structures) ? this.plants.plan(params, model.plants.bias ?? 1, plantsWanted) : null;
     const slots = model ? this.pushMeshUniforms(params, model) : null;
     const mapOffset = params.level?.kind === 'image' ? this.pushMapUniform(params, params.level) : 0;
@@ -3839,6 +3849,13 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
         pass.setIndexBuffer(m.wireBuffer!, 'uint32');
         pass.drawIndexed(m.wireCount);
       }
+      const fp = this.framePlants;
+      const plantWire = this.plants?.wire;
+      if (s.showWire && fp && plantWire && fp.split < fp.draws) {
+        pass.setPipeline(plantWire);
+        pass.setBindGroup(0, this.sceneBindGroup(plantWire, 'plants:wire', slots.wire));
+        this.plants!.drawEdges(pass, fp);
+      }
       return;
     }
 
@@ -3937,7 +3954,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
   private drawPlantStructures(pass: GPURenderPassEncoder, pipe: GPURenderPipeline | null, key: string, offset: number, which: PlantIndices): void {
     const plan = this.framePlants;
     const plants = this.plants;
-    if (!plan || !plants || !pipe || plan.split >= plan.draws) return;
+    if (!plan || !plants || !pipe || !this.plantFaces || plan.split >= plan.draws) return;
     pass.setPipeline(pipe);
     pass.setBindGroup(0, this.sceneBindGroup(pipe, key, offset));
     pass.setBindGroup(1, plants.atlasGroup(pipe, this.plantAtlas()));

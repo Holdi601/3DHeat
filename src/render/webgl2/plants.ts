@@ -2,7 +2,9 @@ import { frustumPlanes } from '../worldTiles';
 import { PLANT_FLOATS, PLANT_SPAN, PLANT_UPLOAD_BYTES, PlantPlan, plantPixels, plantShapes, samePlantGeometry, type LevelPlants } from '../plants';
 import type { FrameParams } from '../types';
 import { compileProgram, UniformCache } from './glutil';
-import { MESH_FS, PEEL_FS, PEEL_PLANT_VS, PLANT_VS } from './shaders';
+import { PlantHides } from '../plantHides';
+import { EDGE_SPAN, PlantEdgeFeed, type PlantEdges } from '../plantEdges';
+import { MESH_FS, PEEL_FS, PEEL_PLANT_VS, PLANT_VS, WIRE_FS, WIRE_PLANT_VS } from './shaders';
 
 /** Which of a draw's indices: a plant's all, a structure's solid ones (faces, seal, peel), or its glass. */
 export type GlPlantIndices = 'all' | 'solid' | 'glass';
@@ -19,6 +21,14 @@ export class GlPlants {
   readonly prog: WebGLProgram;
   readonly u: UniformCache;
   readonly peel: { prog: WebGLProgram; u: UniformCache };
+  /** The structures' edge lines (`plantEdges.ts`), with the wire's uniforms (`WIRE_FS`). */
+  readonly wire: { prog: WebGLProgram; u: UniformCache };
+  private readonly feed = new PlantEdgeFeed();
+  private edges: PlantEdges | null = null;
+  private edgesWritten = 0;
+  private readonly hides = new PlantHides();
+  private readonly edgeBuf: WebGLBuffer;
+  private readonly edgeVao: WebGLVertexArrayObject;
   private readonly vao: WebGLVertexArrayObject;
   private readonly shapeBuf: WebGLBuffer;
   private readonly colourBuf: WebGLBuffer;
@@ -47,6 +57,10 @@ export class GlPlants {
     this.u = new UniformCache(gl, this.prog);
     const peel = compileProgram(gl, PEEL_PLANT_VS, PEEL_FS, 'plants peel');
     this.peel = { prog: peel, u: new UniformCache(gl, peel) };
+    const wire = compileProgram(gl, WIRE_PLANT_VS, WIRE_FS, 'plants wire');
+    this.wire = { prog: wire, u: new UniformCache(gl, wire) };
+    this.edgeBuf = gl.createBuffer()!;
+    this.edgeVao = gl.createVertexArray()!;
     this.vao = gl.createVertexArray()!;
     this.shapeBuf = gl.createBuffer()!;
     this.colourBuf = gl.createBuffer()!;
@@ -73,6 +87,15 @@ export class GlPlants {
       gl.vertexAttribDivisor(l, 1);
     }
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuf);
+    gl.bindVertexArray(this.edgeVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.shapeBuf);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+    for (const l of [5, 6, 7]) {
+      gl.enableVertexAttribArray(l);
+      gl.vertexAttribDivisor(l, 1);
+    }
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.edgeBuf);
     gl.bindVertexArray(null);
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
   }
@@ -84,6 +107,16 @@ export class GlPlants {
     this.plants = plants;
     this.written = 0;
     this.bytes = 0;
+    this.feed.reset();
+    this.hides.reset();
+    if (this.edges) {
+      gl.bindVertexArray(null);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.edgeBuf);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, 4, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+    }
+    this.edges = null;
+    this.edgesWritten = 0;
     if (this.tileTex) gl.deleteTexture(this.tileTex);
     this.tileTex = null;
     if (!plants || !plants.count) {
@@ -129,12 +162,13 @@ export class GlPlants {
 
   /**
    * The same shapes and trees drawn from another atlas (`setLevelTextures`): only the tiles' places are made anew, at
-   * the moment its texture takes the old one's place.
+   * the moment its texture takes the old one's place. Or with others of them hidden (`setLevelPlants`): `pump` writes that.
    */
   retile(plants: LevelPlants | null | undefined): void {
     if (!this.plants || !plants || plants === this.plants || !samePlantGeometry(this.plants, plants)) return;
+    const had = this.plants.tileRects;
     this.plants = plants;
-    if (!this.hasTiles || !plants.tileRects) return;
+    if (!this.hasTiles || !plants.tileRects || plants.tileRects === had) return;
     if (this.tileTex) this.gl.deleteTexture(this.tileTex);
     this.tileTex = this.makeTileTable(plants.tileRects);
   }
@@ -142,6 +176,56 @@ export class GlPlants {
   /** Whether a shape has UVs (the level's atlas then means something to them). */
   get textured(): boolean {
     return !!this.plants && this.hasUvs;
+  }
+
+  /** The edge lines are shown this frame: built the first time, then written a slice a frame (as WebGPU's `wantEdges`). */
+  wantEdges(): void {
+    if (!this.plants || !this.structures) return;
+    const gl = this.gl;
+    // No VAO current, or the upload would replace that VAO's element buffer.
+    if (!this.edges) {
+      const e = this.feed.want(this.plants);
+      if (!e || !e.indices.length) return;
+      this.edges = e;
+      this.bytes += e.indices.byteLength;
+      gl.bindVertexArray(null);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.edgeBuf);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, e.indices.byteLength, gl.STATIC_DRAW);
+    }
+    const all = this.edges.indices;
+    if (this.edgesWritten < all.byteLength) {
+      const n = Math.min(PLANT_UPLOAD_BYTES, all.byteLength - this.edgesWritten);
+      gl.bindVertexArray(null);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.edgeBuf);
+      gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, this.edgesWritten, all, this.edgesWritten / 4, n / 4);
+      this.edgesWritten += n;
+    }
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+  }
+
+  /** Whether edge lines asked for are still being built or written (another frame is wanted). */
+  get edgesPending(): boolean {
+    return this.feed.building || (!!this.edges && this.edgesWritten < this.edges.indices.byteLength);
+  }
+
+  /** The edges of `plan`'s structure draws, each of the shape drawn, with `wire` in use and its uniforms set. */
+  drawEdges(plan: PlantPlan): void {
+    if (!this.edges || this.edgesPending) return;
+    const gl = this.gl;
+    const stride = PLANT_FLOATS * 4;
+    gl.bindVertexArray(this.edgeVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.treeBuf);
+    const l = plan.list;
+    for (let i = plan.split; i < plan.draws; i++) {
+      const o = (this.kindAt[l[i * 4]] + l[i * 4 + 1]) * EDGE_SPAN;
+      const count = this.edges.spans[o + 1];
+      if (!count) continue;
+      const at = l[i * 4 + 2] * stride;
+      for (let r = 0; r < 3; r++) gl.vertexAttribPointer(5 + r, 4, gl.FLOAT, false, stride, at + r * 16);
+      gl.drawElementsInstanced(gl.LINES, count, gl.UNSIGNED_INT, this.edges.spans[o] * 4, l[i * 4 + 3]);
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    gl.bindVertexArray(null);
   }
 
   /** Whether some kind is drawn as a structure. */
@@ -154,11 +238,26 @@ export class GlPlants {
     return !!this.plants && this.written < this.plants.instances.byteLength;
   }
 
-  /** Writes the next slice of the trees, `PLANT_UPLOAD_BYTES` at most. */
+  /** Writes the next slice of the trees, `PLANT_UPLOAD_BYTES` at most; once all are there, what of them is hidden. */
   pump(): void {
     const p = this.plants;
-    if (!p || this.written >= p.instances.byteLength) return;
+    if (!p) return;
     const gl = this.gl;
+    if (this.written >= p.instances.byteLength) {
+      const put = (target: number, buf: WebGLBuffer, at: number, data: ArrayBufferView) => {
+        // No VAO current, or the write would go to (and stay with) that VAO's element buffer.
+        gl.bindVertexArray(null);
+        gl.bindBuffer(target, buf);
+        gl.bufferSubData(target, at, data);
+        gl.bindBuffer(target, null);
+      };
+      this.hides.apply(p, this.edgesPending ? null : this.edges, {
+        tree: (i, rows) => put(gl.ARRAY_BUFFER, this.treeBuf, i * PLANT_FLOATS * 4, rows),
+        indices: (first, data) => put(gl.ELEMENT_ARRAY_BUFFER, this.indexBuf, first * 4, data),
+        edges: (first, data) => put(gl.ELEMENT_ARRAY_BUFFER, this.edgeBuf, first * 4, data),
+      });
+      return;
+    }
     const n = Math.min(PLANT_UPLOAD_BYTES, p.instances.byteLength - this.written);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.treeBuf);
     gl.bufferSubData(gl.ARRAY_BUFFER, this.written, p.instances, this.written / 4, n / 4);
@@ -213,7 +312,9 @@ export class GlPlants {
 
   dispose(): void {
     const gl = this.gl;
-    for (const b of [this.shapeBuf, this.colourBuf, this.uvBuf, this.tileBuf, this.indexBuf, this.treeBuf]) gl.deleteBuffer(b);
+    for (const b of [this.shapeBuf, this.colourBuf, this.uvBuf, this.tileBuf, this.indexBuf, this.treeBuf, this.edgeBuf]) gl.deleteBuffer(b);
+    gl.deleteVertexArray(this.edgeVao);
+    gl.deleteProgram(this.wire.prog);
     if (this.tileTex) gl.deleteTexture(this.tileTex);
     gl.deleteVertexArray(this.vao);
     gl.deleteProgram(this.prog);

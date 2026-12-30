@@ -100,6 +100,8 @@ export interface PlantShape {
   glass?: number;
   /** The file says no colour for any of it (no `COLOR_0`, no colour factor): its `colours` are only a stand-in grey. */
   bare?: boolean;
+  /** Per vertex the breakable object it is of (one more than its place in `LevelPlants.breakables`), 0 none; of a kind placed once. */
+  partOf?: Uint32Array | null;
 }
 
 export interface PlantKind {
@@ -166,6 +168,15 @@ export interface LevelPlants {
    */
   entryBox: Float32Array;
   entryTall: Float32Array;
+  /** The breakable objects' ids (`data/breakables.ts`) `treePart` and `PlantShape.partOf` count from 1. */
+  breakables?: string[] | null;
+  /** Per tree the breakable object it is, 0 none, in the order of `instances`. */
+  treePart?: Uint32Array | null;
+  /**
+   * What a replay struck, taken out of the drawing (`plantHides.ts`): the parts (1-based), their trees and (first,
+   * count) runs of the shared index buffer. Only on the level as drawn (`LevelDamage.drawn`).
+   */
+  hidden?: { parts: ReadonlySet<number>; trees: Uint32Array; runs: Uint32Array } | null;
 }
 
 /** Interleaves the low bits of x and z: the Z-order of a cell of the grid. */
@@ -205,10 +216,10 @@ export function shapeExtent(s: PlantShape): { top: number; low: number; reach: n
 
 /**
  * The plants as the renderers take them: `trees` is `PLANT_FLOATS` per tree in any order, `kindOf` each tree's
- * kind. A counting sort by (kind, patch), then the entries and their boxes: linear in the trees, done once in the
+ * kind, `partOfTree` its breakable object (`LevelPlants.treePart`). A counting sort by (kind, patch), then the entries and their boxes: linear in the trees, done once in the
  * model worker.
  */
-export function buildPlants(given: PlantKind[], trees: Float32Array, givenKindOf: Uint16Array): LevelPlants {
+export function buildPlants(given: PlantKind[], trees: Float32Array, givenKindOf: Uint16Array, partOfTree?: Uint32Array | null): LevelPlants {
   // The plants' kinds first, then the structures', each in file order: a frame's draws come out in that order.
   const order = given.map((_, i) => i).sort((a, b) => Number(!!given[a].structure) - Number(!!given[b].structure) || a - b);
   const kinds = order.map((i) => given[i]);
@@ -273,7 +284,9 @@ export function buildPlants(given: PlantKind[], trees: Float32Array, givenKindOf
     return { top: Math.max(k.height, x.top), low: Math.min(k.low ?? 0, x.low, 0), reach: Math.max(k.reach ?? 0, x.reach) };
   });
   const instances = new Float32Array(count * PLANT_FLOATS);
+  const treePart = partOfTree?.some((q) => q > 0) ? new Uint32Array(count) : null;
   for (let i = 0; i < count; i++) {
+    if (treePart) treePart[at[key[i]]] = partOfTree![i];
     const d = at[key[i]]++ * PLANT_FLOATS;
     const o = i * PLANT_FLOATS;
     for (let f = 0; f < PLANT_FLOATS; f++) instances[d + f] = trees[o + f];
@@ -296,7 +309,7 @@ export function buildPlants(given: PlantKind[], trees: Float32Array, givenKindOf
     const tall = Math.max((x.top - x.low) * Math.hypot(trees[o + 1], trees[o + 5], trees[o + 9]), across);
     if (tall > entryTall[e]) entryTall[e] = tall;
   }
-  return { kinds, firstStructure: firstStructure < 0 ? kinds.length : firstStructure, instances, count, grid, minX, minZ, cell, entries, entryKind, entryFirst, entryCount, entryBox, entryTall };
+  return { kinds, firstStructure: firstStructure < 0 ? kinds.length : firstStructure, instances, count, grid, minX, minZ, cell, entries, entryKind, entryFirst, entryCount, entryBox, entryTall, ...(treePart ? { treePart } : {}) };
 }
 
 /** Every tree's kind, in the order of `instances`: what `buildPlants` was given, read back from the entries. */
@@ -326,11 +339,11 @@ export function changedPlants(p: LevelPlants, rows: (trees: Float32Array) => voi
     };
     kinds = p.kinds.map((k) => ({ ...k, lods: k.lods.map(of) }));
   }
-  const out = buildPlants(kinds, trees, plantKindOf(p));
-  return p.tileRects ? { ...out, tileRects: p.tileRects } : out;
+  const out = buildPlants(kinds, trees, plantKindOf(p), p.treePart);
+  return { ...out, ...(p.tileRects ? { tileRects: p.tileRects } : {}), ...(p.breakables ? { breakables: p.breakables } : {}) };
 }
 
-/** Whether `b` is `a` in all the GPU holds of its shapes and trees: at most its tiles' places in the atlas differ. */
+/** Whether `b` is `a` in all the GPU holds of its shapes and trees: at most its tiles' places in the atlas and what is hidden differ. */
 export function samePlantGeometry(a: LevelPlants | null | undefined, b: LevelPlants | null | undefined): boolean {
   return a === b || (!a && !b) || (!!a && !!b && a.kinds === b.kinds && a.instances === b.instances);
 }
@@ -415,7 +428,7 @@ export interface PlantView {
   bias?: number;
   /** Plan the kinds drawn as plants (the plants switch); unset: yes. */
   plants?: boolean;
-  /** Plan the kinds drawn as structures (the "Shell faces" switch); unset: yes. */
+  /** Plan the kinds drawn as structures (their faces or their edges shown); unset: yes. */
   structures?: boolean;
 }
 
@@ -677,6 +690,22 @@ fn vsPlant(
   out.tile = meshTile(tile);
   out.pos = u.viewProj * vec4<f32>(world, 1.0);
   return out;
+}
+`;
+
+/**
+ * The edge lines' vertex stage for the kinds drawn as structures (`plantEdges.ts`), after `WIRE_WGSL`: `vsWire` with
+ * the corner placed by its tree's rows. Two vertex buffers: shape (0), tree (5, 6, 7).
+ */
+export const WIRE_PLANT_WGSL_VS = /* wgsl */ `
+@vertex
+fn vsWirePlant(
+  @location(0) position : vec3<f32>,
+  @location(5) row0 : vec4<f32>,
+  @location(6) row1 : vec4<f32>,
+  @location(7) row2 : vec4<f32>,
+) -> WireOut {
+  return vsWire(vec3<f32>(dot(row0.xyz, position) + row0.w, dot(row1.xyz, position) + row1.w, dot(row2.xyz, position) + row2.w));
 }
 `;
 

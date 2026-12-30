@@ -600,7 +600,7 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
   get uploadsPending(): boolean {
     const pending = (this.snap.filtersPending ?? false) || (this.snap.tilesPending ?? false) || this.dataPending;
     if (pending) this.pollSnapshot();
-    return pending || this.uploading || this.heatOwed || this.plants.pending;
+    return pending || this.uploading || this.heatOwed || this.plants.pending || this.plants.edgesPending;
   }
 
   /** Per-row data sends still running (`sendRowData`), and the messages sent in all. */
@@ -1120,6 +1120,11 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
       return;
     }
     this.sendLevel(indicesMessage(sets));
+  }
+
+  /** The level's placed structures with others of them hidden (`plantHides.ts`): written into the buffers held. */
+  setLevelPlants(plants: ModelLevel['plants']): void {
+    this.plants.retile(plants);
   }
 
   /** Whether the viewport holds the level in slabs (levelSlabs.ts), as it was last sent. */

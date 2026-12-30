@@ -4,6 +4,7 @@ import type { DcsGroundData } from '../world/dcsGround';
 import type { TerrainStream } from '../world/terrainStream';
 import type { Breakables } from '../data/breakables';
 import type { MirroredGame } from '../data/frames';
+import { partOfCorners, placedCorner, placedOnce } from './plantHides';
 import { PLANT_FLOATS, plantStructures, plantsTextured, type LevelPlants } from './plants';
 import { unmarked } from './levelTint';
 
@@ -513,29 +514,26 @@ export function* placedSurfaceSteps(level: ModelLevel): Generator<void, ModelLev
   let i = own.length;
   let work = 0;
   const m = p.instances;
+  const hidden = p.hidden?.parts ?? null;
+  const once = hidden ? placedOnce(p) : null;
   for (let e = 0; e < p.entries; e++) {
     const k = p.entryKind[e];
     if (k < p.firstStructure) continue;
-    const { vertices: sv, indices: si } = p.kinds[k].lods[0];
+    const shape = p.kinds[k].lods[0];
+    const { vertices: sv, indices: si } = shape;
     const n = sv.length / 6;
     for (let tree = p.entryFirst[e], end = tree + p.entryCount[e]; tree < end; tree++) {
       const o = tree * PLANT_FLOATS;
       for (let c = 0; c < n; c++) {
-        const a = c * 6;
-        const d = (v + c) * 6;
-        const [x, y, z, nx, ny, nz] = [sv[a], sv[a + 1], sv[a + 2], sv[a + 3], sv[a + 4], sv[a + 5]];
-        vertices[d] = m[o] * x + m[o + 1] * y + m[o + 2] * z + m[o + 3];
-        vertices[d + 1] = m[o + 4] * x + m[o + 5] * y + m[o + 6] * z + m[o + 7];
-        vertices[d + 2] = m[o + 8] * x + m[o + 9] * y + m[o + 10] * z + m[o + 11];
-        const wx = m[o] * nx + m[o + 1] * ny + m[o + 2] * nz;
-        const wy = m[o + 4] * nx + m[o + 5] * ny + m[o + 6] * nz;
-        const wz = m[o + 8] * nx + m[o + 9] * ny + m[o + 10] * nz;
-        const len = Math.hypot(wx, wy, wz) || 1;
-        vertices[d + 3] = wx / len;
-        vertices[d + 4] = wy / len;
-        vertices[d + 5] = wz / len;
+        placedCorner(m, o, sv, c * 6, vertices, (v + c) * 6);
       }
-      for (let j = 0; j < si.length; j++) structureIndices[i + j] = si[j] + v;
+      // What a replay struck stands on its own now (`levelDamage.ts`): no triangle of it here (all at one corner).
+      const own = hidden && once![k] ? shape.partOf : null;
+      const gone = hidden && p.treePart ? hidden.has(p.treePart[tree]) : false;
+      for (let j = 0; j < si.length; j += 3) {
+        const out = gone || (own ? hidden!.has(partOfCorners(own[si[j]], own[si[j + 1]], own[si[j + 2]])) : false);
+        for (let c = 0; c < 3; c++) structureIndices[i + j + c] = out ? v : si[j + c] + v;
+      }
       v += n;
       i += si.length;
       work += n + si.length;
@@ -567,8 +565,9 @@ export function structureDraw(level: ModelLevel): {
     wireOpacity: level.structureWireOpacity ?? 0.5,
     tint: level.structureTint ?? [0.35, 0.85, 1],
     showFaces: hasStructures && (level.showStructureFaces ?? true),
+    // A placed kind's edges are built when first shown (`plantEdges.ts`).
     showWire:
-      (level.structureEdges?.length ?? 0) > 0 && (level.showStructureWire ?? true),
+      ((level.structureEdges?.length ?? 0) > 0 || plantStructures(level.plants)) && (level.showStructureWire ?? true),
     // On by default. Every exported level is welded, and an imported OBJ or PLY
     // that shipped its own split normals is unaffected — its faces already have
     // one normal each, so taking that normal from the derivatives instead

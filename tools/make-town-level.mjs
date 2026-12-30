@@ -113,10 +113,12 @@ function cards(n, w, y0, h) {
 /**
  * The town as a glb. `houses`, `trees`, `fences` placements of each kind on a `size` square; `seed` for the
  * layout; `plain` leaves every image and colour out of it (an untextured level); `ownLevel: false` leaves the ground and
- * the hall out (a level of placed things only); `simplifiedHouses` marks the houses' coarser shapes as the extractor's (`extras.lodSource: "simplified"`). The
+ * the hall out (a level of placed things only); `breakables` names what a replay can break (`_BREAKABLE`): each fence (ids 2000 on),
+ * two walls in one cell placed once (3000 behind z 0, 3001 before it, its coarser shape too) and a door placed alone
+ * (900, by its node's name); `simplifiedHouses` marks the houses' coarser shapes as the extractor's (`extras.lodSource: "simplified"`). The
  * town lies round the origin. Returns the file's bytes.
  */
-export function townLevel({ houses = 400, trees = 600, fences = 200, size = 800, seed = 4242, simplifiedHouses = false, plain = false, ownLevel = true } = {}) {
+export function townLevel({ houses = 400, trees = 600, fences = 200, size = 800, seed = 4242, simplifiedHouses = false, plain = false, ownLevel = true, breakables = false } = {}) {
   const chunks = [];
   let length = 0;
   const views = [];
@@ -144,6 +146,7 @@ export function townLevel({ houses = 400, trees = 600, fences = 200, size = 800,
     });
     return add(f, { componentType: 5126, count: f.length / 3, type: 'VEC3', min, max });
   };
+  const scalars = (v) => add(new Uint32Array(v), { componentType: 5125, count: v.length, type: 'SCALAR' });
   /** A primitive of `p` with material `m`: UVs only where the material has an image. */
   const prim = (p, m, uv = false) => ({
     attributes: {
@@ -257,7 +260,23 @@ export function townLevel({ houses = 400, trees = 600, fences = 200, size = 800,
     }
     const attributes = { TRANSLATION: vec3(t) };
     rows.forEach((r, k) => (attributes[`_ROW${k}`] = add(r, { componentType: 5126, count: fences, type: 'VEC4' })));
-    nodes.push({ name: 'props:town-test fence', mesh: fence, extensions: { EXT_mesh_gpu_instancing: { attributes } }, extras: { kind: 'fence', drawAs: 'structure' } });
+    const ids = breakables ? Array.from({ length: fences }, (_, i) => String(2000 + i)) : null;
+    if (ids) attributes._BREAKABLE = scalars(ids.map((_, i) => i + 1));
+    nodes.push({ name: 'props:town-test fence', mesh: fence, extensions: { EXT_mesh_gpu_instancing: { attributes } }, extras: { kind: 'fence', drawAs: 'structure', ...(ids ? { breakables: ids } : {}) } });
+  }
+
+  if (breakables) {
+    // Two walls 3 wide and 3 high, a metre apart: a baked level's cell. Its coarser shape has their two faces only.
+    const cell = (caps) => {
+      const p = new Prim().box(0, 0, -1.1, 3, 3, -1, caps).box(0, 0, 0, 3, 3, 0.1, caps);
+      const m = prim(p, BRICK, true);
+      const n = p.pos.length / 3;
+      m.attributes._BREAKABLE = scalars(Array.from({ length: n }, (_, v) => (v < n / 2 ? 1 : 2)));
+      return m;
+    };
+    const one = (x, z) => ({ EXT_mesh_gpu_instancing: { attributes: { TRANSLATION: vec3([x, 0, z]) } } });
+    nodes.push({ name: 'props:town-test cell 0', mesh: mesh('cell', [cell(true)]), extensions: one(20, 0), extras: { kind: 'cell 0', drawAs: 'structure', lods: [mesh('cell far', [cell(false)])], lodDistances: [40], lodSource: 'simplified', breakables: ['3000', '3001'] } });
+    nodes.push({ name: 'structure:town-test door breakable 900', mesh: mesh('door', [prim(new Prim().box(0, 0, 0, 1, 2, 0.1), FLOOR)]), extensions: one(30, 0), extras: { kind: 'door', drawAs: 'structure' } });
   }
 
   length += (4 - (length % 4)) % 4;
