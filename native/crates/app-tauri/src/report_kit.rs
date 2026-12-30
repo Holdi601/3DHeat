@@ -28,7 +28,7 @@ const PIECE: usize = 16 << 20;
 pub struct Part {
     /// In the ZIP.
     pub path: String,
-    /// What the page's list calls it: `versions`, `logs`, `settings`, `system`.
+    /// What the page's list calls it: `versions`, `logs`, `settings`, `system`, `windows`.
     pub group: &'static str,
     pub text: String,
 }
@@ -189,6 +189,7 @@ pub async fn report_parts(app: tauri::AppHandle) -> Result<Value, String> {
         let names = own_names();
         let mut parts = parts_in(&heat3d_library::data_dir(), config.as_deref(), &names, SystemTime::now());
         parts.extend(system_part());
+        parts.extend(crate::wincrash::recent().map(|t| part("windows-errors.json", "windows", t)));
         json!({ "parts": parts, "names": names })
     })
     .await

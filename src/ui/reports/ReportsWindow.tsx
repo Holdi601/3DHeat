@@ -17,7 +17,7 @@ import { confirmDialog, Dialog } from '../shell/kit';
 import './reports.css';
 
 const TOPICS: Topic[] = ['bug', 'crash', 'wish'];
-const NOTE: Partial<Record<ContentId, string>> = { picture: 'reports.item.pictureNote', dump: 'reports.item.dumpNote', matchFile: 'reports.item.matchFileNote' };
+const NOTE: Partial<Record<ContentId, string>> = { picture: 'reports.item.pictureNote', windows: 'reports.item.windowsNote', dump: 'reports.item.dumpNote', matchFile: 'reports.item.matchFileNote' };
 
 export function ReportsHost() {
   const open = useReportsWindow((s) => s.open);

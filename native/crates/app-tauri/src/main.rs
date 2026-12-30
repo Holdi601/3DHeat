@@ -43,6 +43,7 @@ mod levels;
 mod memory;
 mod protocol;
 mod report_kit;
+mod wincrash;
 mod requirements;
 mod shared;
 mod ui_watch;

@@ -34,6 +34,7 @@ With **Send technical details along** ticked, a ZIP file goes with your words. T
 | The level | its name and sizes, never its shape |
 | The reports 3DHeat wrote by itself | the last 20 |
 | A picture of the view | not ticked. Look at it first: names in the view are in it |
+| What Windows noted about a blue screen or a failed driver | not ticked, only in the app on Windows and only after one in the last 14 days: the time, the error code and, where Windows names it, the driver. Nothing else of the computer |
 | What the crash left in memory | not ticked, only in the app and only after a crash of the page. Names cannot be taken out of it |
 | The match file itself | not ticked. It holds the names of other players |
 

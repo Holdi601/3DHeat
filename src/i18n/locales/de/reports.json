@@ -28,6 +28,8 @@
   "reports.item.auto": "Die Berichte, die 3DHeat selbst geschrieben hat",
   "reports.item.picture": "Ein Bild der Ansicht",
   "reports.item.pictureNote": "Sieh es dir vorher an: Namen in der Ansicht sind auch im Bild.",
+  "reports.item.windows": "Was Windows zu einem Bluescreen oder Treiberfehler notiert hat",
+  "reports.item.windowsNote": "Nur die Zeit, der Fehlercode und, falls Windows ihn nennt, der Treiber.",
   "reports.item.dump": "Was der Absturz im Speicher zurückließ",
   "reports.item.dumpNote": "Hilft bei Abstürzen. Namen und Texte lassen sich daraus nicht entfernen.",
   "reports.item.matchFile": "Die Match-Datei selbst",

@@ -28,6 +28,8 @@
   "reports.item.auto": "The reports 3DHeat wrote by itself",
   "reports.item.picture": "A picture of the view",
   "reports.item.pictureNote": "Look at it first: names in the view are in the picture.",
+  "reports.item.windows": "What Windows noted about a blue screen or a failed driver",
+  "reports.item.windowsNote": "Only the time, the error code and, if Windows names it, the driver.",
   "reports.item.dump": "What the crash left in memory",
   "reports.item.dumpNote": "Helps with crashes. Names and texts cannot be taken out of it.",
   "reports.item.matchFile": "The match file itself",

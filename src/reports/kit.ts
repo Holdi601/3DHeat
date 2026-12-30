@@ -19,7 +19,7 @@ import { plainState, redactor } from './redact';
 import { tauri } from './vault';
 import type { Item } from './zip';
 
-export type ContentId = 'versions' | 'system' | 'logs' | 'steps' | 'settings' | 'workspace' | 'frames' | 'match' | 'level' | 'auto' | 'picture' | 'dump' | 'matchFile';
+export type ContentId = 'versions' | 'system' | 'logs' | 'steps' | 'settings' | 'workspace' | 'frames' | 'match' | 'level' | 'auto' | 'picture' | 'windows' | 'dump' | 'matchFile';
 export interface Content {
   id: ContentId;
   on: boolean;
@@ -166,6 +166,8 @@ export async function gather(engine: Engine | null): Promise<Content[]> {
     level && content('level', true, level.items, { name: level.name }),
     auto.length ? content('auto', true, [json('automatic-reports.json', auto)]) : null,
     picture ? content('picture', false, [{ path: 'view.jpg', data: await bytesOf(picture) }], { preview: picture }) : null,
+    // About the whole computer, not about 3DHeat: not ticked.
+    content('windows', false, of('windows')),
     // Read only when it goes: `withDumps`.
     dumps.length ? { id: 'dump' as const, on: false, items: [], size: dumps.reduce((a, b) => a + b, 0) } : null,
     content('matchFile', false, files.map((f, i) => ({ path: `match/file-${i + 1}.bin`, data: f }))),
