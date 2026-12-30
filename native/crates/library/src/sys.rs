@@ -35,6 +35,11 @@ pub fn free_bytes(p: &Path) -> Option<u64> {
     fs4::available_space(there(p)).ok()
 }
 
+/// The size of the disk where `p` is, or would be made.
+pub fn total_bytes(p: &Path) -> Option<u64> {
+    fs4::total_space(there(p)).ok()
+}
+
 /// A test's folder that stands for a full disk, or for a network share.
 fn in_test(var: &str, p: &Path) -> bool {
     std::env::var_os(var).is_some_and(|d| p.starts_with(&d) || crate::normal_path(p).starts_with(crate::normal_path(Path::new(&d))))

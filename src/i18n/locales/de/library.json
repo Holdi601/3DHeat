@@ -321,6 +321,8 @@
   "library.setup.is.Originals": "Original-Replays, wenn du sie hierher verschieben lässt",
   "library.setup.free": "Dort sind {size} frei.",
   "library.setup.little": "Dort sind nur {size} frei. Karten und Matches können groß werden: Ein größeres Laufwerk ist besser.",
+  "library.setup.mostRoom": "3DHeat schlägt Laufwerk {drive} vor, weil dort am meisten Platz ist: {size} frei. (Das Laufwerk mit deinem System zählt nicht mit.)",
+  "library.setup.full": "Dieses Laufwerk ist fast voll: Nur noch {size} frei.",
   "library.setup.system": "Auf diesem Laufwerk liegt dein System. Wenn es voll wird, wird der ganze Computer langsam.",
   "library.setup.network": "Das ist ein Netzwerkordner. Das geht, aber Matches öffnen sich langsamer, und er muss erreichbar sein.",
   "library.setup.removable": "Dieses Laufwerk kann man abziehen. Deine Bibliothek ist nur da, solange es angesteckt ist.",

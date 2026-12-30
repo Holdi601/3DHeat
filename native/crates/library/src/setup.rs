@@ -60,8 +60,18 @@ fn in_use(lib: &Library, s: &Settings) -> Vec<(&'static str, PathBuf)> {
     v
 }
 
-/// A folder worth proposing: beside what is there already, else on the disk with the most room that is not the system's.
-fn propose(lib: &Library, s: &Settings) -> PathBuf {
+/// Too little left to put a library on: little room, or a disk almost full.
+fn nearly_full(free: u64, total: u64) -> bool {
+    free < LITTLE || (free < 4 * LITTLE && free < total / 10)
+}
+
+fn on_a_full_disk(p: &Path) -> bool {
+    sys::free_bytes(p).is_some_and(|f| nearly_full(f, sys::total_bytes(p).unwrap_or(0)))
+}
+
+/// A folder worth proposing, and whether it is there for its room: on the disk with the most room that is not the
+/// system's, else in the user's documents.
+fn propose(lib: &Library) -> (PathBuf, bool) {
     const NAME: &str = "3DHeat Library";
     #[cfg(windows)]
     {
@@ -72,11 +82,11 @@ fn propose(lib: &Library, s: &Settings) -> PathBuf {
             .filter(|(f, _)| *f >= LITTLE)
             .max_by_key(|(f, _)| *f);
         if let Some((_, d)) = best {
-            return d.join(NAME);
+            return (d.join(NAME), true);
         }
     }
-    let _ = s;
-    heat3d_plugins::Env::current(Some(&lib.data_dir)).documents.or_else(|| lib.data_dir.parent().map(Path::to_path_buf)).unwrap_or_else(|| lib.data_dir.clone()).join(NAME)
+    let docs = heat3d_plugins::Env::current(Some(&lib.data_dir)).documents.or_else(|| lib.data_dir.parent().map(Path::to_path_buf)).unwrap_or_else(|| lib.data_dir.clone());
+    (docs.join(NAME), false)
 }
 
 /// Whether the question is open, what is there, and what to propose.
@@ -88,11 +98,17 @@ pub fn status(lib: &Library) -> Result<Value> {
         if v["files"] != 0 {
             v["what"] = json!(k);
             v["path"] = json!(p);
+            v["free"] = json!(sys::free_bytes(&p));
+            v["full"] = json!(on_a_full_disk(&p));
             here.push(v);
         }
     }
+    let (folder, most_room) = propose(lib);
+    // The folders in use fill their disk, and another one has room: the new folder is the better answer.
+    let better = most_room && s.root.is_none() && !on_a_full_disk(&folder) && here.iter().any(|h| h["full"] == true);
     Ok(json!({
-        "done": s.setup_done, "root": s.root, "here": here, "propose": s.root.clone().unwrap_or_else(|| propose(lib, &s)),
+        "mostRoom": most_room && s.root.is_none(), "better": better,
+        "done": s.setup_done, "root": s.root, "here": here, "propose": s.root.clone().unwrap_or(folder),
         "convert": s.replays.default.convert,
         // Set for the whole system: the tools run by themselves write there, whatever is chosen here.
         "envLevels": std::env::var_os("HEAT3D_LEVELS").filter(|v| !v.is_empty()).map(PathBuf::from),
@@ -357,4 +373,17 @@ fn move_one(lib: &Library, x: &Step) -> Result<()> {
         params![from, to.to_string_lossy(), to.file_name().unwrap_or_default().to_string_lossy(), crate::db::stamp()],
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_nearly_full_disk() {
+        const GB: u64 = 1 << 30;
+        assert!(nearly_full(56 * GB, 894 * GB), "6 % left of a mid-sized disk");
+        assert!(nearly_full(30 * GB, 100 * GB), "too little for a library at all");
+        assert!(!nearly_full(736 * GB, 3700 * GB) && !nearly_full(300 * GB, 8000 * GB) && !nearly_full(100 * GB, 500 * GB));
+    }
 }

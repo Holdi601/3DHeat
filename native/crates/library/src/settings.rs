@@ -408,7 +408,10 @@ mod tests {
                 let base = &base;
                 s.spawn(move || {
                     for _ in 0..5 {
-                        change(dir, base, &json!({ "replays": { "games": { format!("game{k}"): { "convert": true } } } })).unwrap();
+                        // On a busy disk eight writers can outwait the lock: that is said, never a lost change.
+                        while let Err(e) = change(dir, base, &json!({ "replays": { "games": { format!("game{k}"): { "convert": true } } } })) {
+                            assert!(e.to_string().contains("in use"), "{e:#}");
+                        }
                     }
                 });
             }

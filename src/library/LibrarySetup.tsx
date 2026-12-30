@@ -17,11 +17,12 @@ import { refreshAll, useLibrary } from './store';
 let asked = false;
 
 /** What to know about a chosen folder before going on; `bad`: it cannot be used. */
-export function checkWords(c: SetupCheck | null): Array<{ text: string; bad?: boolean; warn?: boolean }> {
+export function checkWords(c: SetupCheck | null, suggested = false): Array<{ text: string; bad?: boolean; warn?: boolean }> {
   if (!c) return [];
   if (c.error) return [{ text: t(`library.setup.error.${c.error}`), bad: true }];
   const out: Array<{ text: string; bad?: boolean; warn?: boolean }> = [];
-  if (c.free !== null) out.push({ text: t(c.little ? 'library.setup.little' : 'library.setup.free', { size: size(c.free) }), warn: c.little });
+  if (c.free !== null && suggested && !c.little) out.push({ text: t('library.setup.mostRoom', { drive: c.path.slice(0, 2), size: size(c.free) }) });
+  else if (c.free !== null) out.push({ text: t(c.little ? 'library.setup.little' : 'library.setup.free', { size: size(c.free) }), warn: c.little });
   if (c.system) out.push({ text: t('library.setup.system'), warn: true });
   if (c.network) out.push({ text: t('library.setup.network') });
   if (c.removable) out.push({ text: t('library.setup.removable'), warn: true });
@@ -29,6 +30,9 @@ export function checkWords(c: SetupCheck | null): Array<{ text: string; bad?: bo
   else if (c.exists && !c.empty) out.push({ text: t('library.setup.notEmpty') });
   return out;
 }
+
+/** What is ticked at first: one's own folders, unless their drive is nearly full and another has room. */
+export const firstChoice = (r: SetupAnswer): 'existing' | 'root' => (r.root || !r.here.length || r.better ? 'root' : 'existing');
 
 function Tree({ root }: { root: string }) {
   const sep = root.includes('\\') ? '\\' : '/';
@@ -156,7 +160,7 @@ export function LibrarySetup() {
       .then((r) => {
         setS(r);
         setPath(r.propose);
-        setMode(r.root || !r.here.length ? 'root' : 'existing');
+        setMode(firstChoice(r));
         setConvert(r.done ? r.convert : true);
       })
       .catch((e: Error) => {
@@ -190,7 +194,7 @@ export function LibrarySetup() {
       setBusy(false);
     }
   };
-  const words = checkWords(check);
+  const words = checkWords(check, s.mostRoom && check?.path === s.propose);
   return (
     <div className="lib-modal">
       <div className="lib-modal-box lib-setup" role="dialog" aria-modal="true" aria-label={t('library.setup.title')}>
@@ -211,6 +215,7 @@ export function LibrarySetup() {
                     <span key={h.what} className="lib-setup-here">
                       <code>{h.path}</code>
                       <span className="lib-hint">{t(h.more ? 'library.setup.countMore' : 'library.setup.moveCountShort', { count: h.files, size: size(h.bytes) })}</span>
+                      {h.full && h.free !== null && <small className="warn">{t('library.setup.full', { size: size(h.free) })}</small>}
                     </span>
                   ))}
                 </span>

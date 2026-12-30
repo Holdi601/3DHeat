@@ -27,7 +27,7 @@ The installer adds a Start menu entry, **3DHeat Library**, on Windows. The Debia
 
 The first time, the Library asks **Where should your library be?** (the Watcher's window asks the same, and whoever is answered first counts for both):
 
-- **One folder for everything:** choose a folder, on this computer or on a NAS. 3DHeat says how much room is free there and warns when it is little, or when it is the drive your system is on. In it, everything has a place that makes sense in your file browser too:
+- **One folder for everything:** choose a folder, on this computer or on a NAS. 3DHeat says how much room is free there and warns when it is little, or when it is the drive your system is on. On Windows it suggests the drive with the most room and says so (the drive your system is on is left out). In it, everything has a place that makes sense in your file browser too:
 
   ```
   3DHeat Library
@@ -36,7 +36,7 @@ The first time, the Library asks **Where should your library be?** (the Watcher'
     Originals  Counter-Strike 2\...   original replays, if you want them moved here
   ```
 
-- **Use the folders I already have:** everything stays where it is. This is what is ticked when you used the Library before.
+- **Use the folders I already have:** everything stays where it is. This is what is ticked when you used the Library before, unless the drive of these folders is nearly full and another one has room: then 3DHeat says so and ticks the new folder.
 - **Not now:** nothing changes; it asks again next time.
 
 When you had folders before and choose one folder for everything, nothing is moved by itself. The next page shows how many files lie in the old folders, how large they are and whether they fit, and moves them only when you press **Move them**. Files whose name is taken stay where they are, and what you leave stays in the Library from its old place.

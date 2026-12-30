@@ -157,6 +157,24 @@ try {
   await page.getByText('Use the folders I already have').waitFor();
   check('their own folders are the first choice', await page.getByRole('radio').first().isChecked());
   await shot('setup-07-existing');
+  // The same with their drive full: said, and the drive with room is ticked, with the reason.
+  const again = async (full) => {
+    api.kill();
+    await wait(500);
+    if (full) env.HEAT3D_TEST_FULL = old;
+    else delete env.HEAT3D_TEST_FULL;
+    api = start();
+    for (let i = 0; i < 100 && !(await ask('status').then(() => true, () => false)); i++) await wait(100);
+    await page.goto(`${APP}?library`, { waitUntil: 'domcontentloaded' });
+    await page.getByText('Use the folders I already have').waitFor();
+  };
+  await again(true);
+  const answer = await ask('setup');
+  check('a full drive is said', (await page.getByText('This drive is nearly full').count()) === answer.here.length);
+  check('the drive with room is ticked', (await page.getByRole('radio').nth(1).isChecked()) === answer.better);
+  if (answer.better) await page.getByText(`suggests drive ${answer.propose.slice(0, 2)} because it has the most room`).waitFor();
+  await shot('setup-07b-full-drive');
+  await again(false);
   const root2 = join(dir, 'Second library');
   await page.getByRole('radio').nth(1).check();
   await page.getByRole('textbox', { name: 'One folder for everything' }).fill(root2);

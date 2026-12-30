@@ -4,8 +4,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../i18n';
 import { lib, type SetupCheck } from './api';
+import { size } from './games';
 import { reasonWords, ReplayNotes, ruleWords } from './LibraryReplays';
-import { checkWords } from './LibrarySetup';
+import { checkWords, firstChoice } from './LibrarySetup';
 
 const fine: SetupCheck = { path: 'D:\\3DHeat Library', error: null, exists: false, empty: true, library: false, free: 500e9, little: false, system: false, network: false, removable: false };
 
@@ -62,6 +63,19 @@ describe('where the library should be', () => {
     expect(checkWords({ ...fine, free: 9e9, little: true, system: true }).filter((w) => w.warn)).toHaveLength(2);
     expect(checkWords({ ...fine, network: true }).map((w) => w.text)).toContain(t('library.setup.network'));
     expect(checkWords({ ...fine, error: 'wholeDisk' })).toEqual([{ text: t('library.setup.error.wholeDisk'), bad: true }]);
+  });
+
+  it('says why a drive is suggested, and only for the suggestion', () => {
+    expect(checkWords({ ...fine, path: 'H:\\3DHeat Library' }, true).map((w) => w.text)).toEqual([t('library.setup.mostRoom', { drive: 'H:', size: size(500e9) })]);
+    expect(checkWords(fine).map((w) => w.text)).toEqual([t('library.setup.free', { size: size(500e9) })]);
+  });
+
+  it('ticks the new folder first when the drive of the old ones is nearly full', () => {
+    const h = { what: 'levelsDir', path: 'E:\\levels', files: 3, bytes: 9, more: false, free: 56e9, full: true };
+    const a = { done: false, root: null, here: [h], propose: 'H:\\3DHeat Library', mostRoom: true, better: true, convert: false, envLevels: null };
+    expect(firstChoice(a)).toBe('root');
+    expect(firstChoice({ ...a, better: false })).toBe('existing');
+    expect(firstChoice({ ...a, better: false, here: [] })).toBe('root');
   });
 
   it('has a sentence for every error of the core', () => {

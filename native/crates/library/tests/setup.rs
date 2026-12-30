@@ -168,3 +168,23 @@ fn the_catalogue_is_never_taken_for_the_users_files() {
     assert!(own.join("library.sqlite").is_file() && own.join("settings.json").is_file() && own.join("run").is_dir() && !own.join("cs2").exists());
     assert!(lib.settings().other.get("previous").is_none(), "nothing is left to offer");
 }
+
+/// The folders in use lie on a disk that is full: it is said, and the disk with room is the better answer.
+#[test]
+fn a_full_disk_is_said_and_another_one_proposed() {
+    let t = tempfile::tempdir().unwrap();
+    let lib = old(t.path());
+    std::env::set_var("HEAT3D_TEST_FULL", t.path().join("old"));
+    let s = call(&lib, "GET", "setup", "", json!({})).unwrap();
+    std::env::remove_var("HEAT3D_TEST_FULL");
+    assert!(s["here"].as_array().unwrap().iter().all(|h| h["full"] == true && h["free"] == 0));
+    // Which disks this computer has decides whether there is a better one; never without one that has room.
+    let c = call(&lib, "GET", "setup/check", &format!("path={}", s["propose"].as_str().unwrap().replace(' ', "%20")), json!({})).unwrap();
+    if s["better"] == true {
+        assert!(s["mostRoom"] == true && c["little"] == false && c["system"] == false, "{s} {c}");
+    }
+    // Once a folder is chosen it is the user's, not a proposal.
+    call(&lib, "POST", "setup", "", json!({ "root": t.path().join("Mine") })).unwrap();
+    let s = call(&lib, "GET", "setup", "", json!({})).unwrap();
+    assert_eq!((s["mostRoom"].as_bool(), s["better"].as_bool()), (Some(false), Some(false)));
+}

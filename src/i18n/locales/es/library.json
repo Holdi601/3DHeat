@@ -297,6 +297,8 @@
   "library.setup.is.Originals": "original replays, if you want them moved here",
   "library.setup.free": "{size} free there.",
   "library.setup.little": "Only {size} free there. Maps and matches can get large: a bigger drive is better.",
+  "library.setup.mostRoom": "3DHeat suggests drive {drive} because it has the most room: {size} free. (The drive your system is on is left out.)",
+  "library.setup.full": "This drive is nearly full: only {size} free.",
   "library.setup.system": "This is the drive your system is on. If it gets full, the whole computer slows down.",
   "library.setup.network": "This is a network folder. It works, but opening matches is slower, and it must be reachable.",
   "library.setup.removable": "This drive can be unplugged. Your library is only there while it is plugged in.",

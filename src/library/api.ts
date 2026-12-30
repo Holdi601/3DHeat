@@ -348,8 +348,13 @@ export interface NoteRow {
 export interface SetupAnswer {
   done: boolean;
   root: string | null;
-  here: Array<{ what: string; path: string; files: number; bytes: number; more: boolean }>;
+  /** `full`: the folder's drive is nearly full. */
+  here: Array<{ what: string; path: string; files: number; bytes: number; more: boolean; free: number | null; full: boolean }>;
   propose: string;
+  /** `propose` is on the drive with the most room (the system's left out). */
+  mostRoom: boolean;
+  /** The drive of the folders in use is nearly full, `propose` has room. */
+  better: boolean;
   convert: boolean;
   envLevels: string | null;
 }
