@@ -32,6 +32,7 @@
   "volumes.row.exclude": "hariç tut",
   "volumes.row.duplicate": "Çoğalt",
   "volumes.row.delete": "Sil",
+  "volumes.row.droppedManyTitle": "Not applied to the heat filter: at most 256 volumes and 4,096 outline points in all fit the graphics card in one pass. Statistics and export still count it.",
   "volumes.row.droppedTitle": "Isı filtresine uygulanmadı: toplamda en fazla 8 hacim ve 64 kontur noktası GPU'ya ulaşır. İstatistik ve dışa aktarma yine de sayar.",
   "volumes.edit.floor": "Zemin",
   "volumes.edit.ceil": "Tavan",

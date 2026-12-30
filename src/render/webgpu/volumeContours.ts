@@ -4,7 +4,7 @@
  * over the picture. Two small uniform buffers, written each frame it draws.
  */
 
-import { VOLUME_BLOCK_BYTES } from '../../volumes/gpu';
+import { GPU_VOLUMES } from '../../volumes/gpu';
 import { GPU_DEPTH_CLEAR } from '../depth';
 import type { FrameParams } from '../types';
 import { CONTOUR_UNIFORM_BYTES as CONTOUR_BYTES, invert4, volumeContourWgsl, type VolumeContourDraw } from '../volumeContours';
@@ -13,6 +13,7 @@ export class GpuVolumeContours {
   private readonly pipeline: GPURenderPipeline;
   private readonly volumes: GPUBuffer;
   private readonly uniforms: GPUBuffer;
+  private block: Float32Array | null = null;
   private group: GPUBindGroup | null = null;
   private groupDepth: GPUTextureView | null = null;
   private readonly staging = new Float32Array(CONTOUR_BYTES / 4);
@@ -42,21 +43,26 @@ export class GpuVolumeContours {
       },
       primitive: { topology: 'triangle-list' },
     });
-    this.volumes = device.createBuffer({ label: 'volume contours: volumes', size: VOLUME_BLOCK_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.volumes = device.createBuffer({ label: 'volume contours: volumes', size: GPU_VOLUMES.floats * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.uniforms = device.createBuffer({ label: 'volume contours', size: CONTOUR_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   }
 
   /** Writes what the draw needs; call before the pass. */
   prepare(params: FrameParams, c: VolumeContourDraw, depth: GPUTextureView, width: number, height: number): void {
-    this.device.queue.writeBuffer(this.volumes, 0, c.block.buffer, c.block.byteOffset, VOLUME_BLOCK_BYTES);
+    // The same object while nothing changes (`volumeContourDraw`): the block goes up once.
+    if (this.block !== c.block) {
+      this.device.queue.writeBuffer(this.volumes, 0, c.block as unknown as BufferSource);
+      this.block = c.block;
+    }
     const u = this.staging;
+    const at = GPU_VOLUMES.volumes * 4;
     u.set(c.colors, 0);
-    u.set(invert4(params.viewProj, this.inv), 32);
-    u[48] = width;
-    u[49] = height;
-    u[50] = GPU_DEPTH_CLEAR;
-    u[51] = 0;
-    // The canvas is the whole target here: no origin (u[52..55] stay 0).
+    u.set(invert4(params.viewProj, this.inv), at);
+    u[at + 16] = width;
+    u[at + 17] = height;
+    u[at + 18] = GPU_DEPTH_CLEAR;
+    u[at + 19] = 0;
+    // The canvas is the whole target here: no origin (the last four stay 0).
     this.device.queue.writeBuffer(this.uniforms, 0, u);
     if (this.groupDepth !== depth || !this.group) {
       this.group = this.device.createBindGroup({

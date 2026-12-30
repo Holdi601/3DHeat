@@ -80,6 +80,8 @@ export interface RangeContext {
   t: number;
   /** The floor the data stands on, for a bomb's fall. */
   floorY: number;
+  /** Units whose view the backend can hold (`MAX_VIEWS`; in WebGL2 `GL_VIEWS`). */
+  views?: number;
 }
 
 /** Sensors that look where the unit's player looks: a drone's camera, a camera. */
@@ -102,6 +104,8 @@ export class RangeLayer {
   private readonly last = new Map<number, { x: number; y: number; z: number; t: number; speed: number }>();
   private readonly out = { data: new Float32Array(0), count: 0, coneStart: 0 };
   private infoKey = '';
+  /** Units shown last frame whose ranges are not cut by what they see: the backend had no room for their view. */
+  uncut = 0;
   /** The game the table is from (`catalog.ts`), worked out again once all its weapon names are read. */
   private game: GameCatalogue | null = null;
   private readonly fov = new ViewFov();
@@ -189,7 +193,10 @@ export class RangeLayer {
     chosen.length = Math.min(chosen.length, s.maxUnits);
 
     // Views: slots kept by who holds them; the rest given out in order.
-    const viewed = chosen.filter((u) => s.view || u.sensors.length || u.weapons.some((w) => w.los)).slice(0, MAX_VIEWS);
+    const most = c.views ?? MAX_VIEWS;
+    const viewed = chosen.filter((u) => s.view || u.sensors.length || u.weapons.some((w) => w.los));
+    this.uncut = s.los || s.ground ? Math.max(0, viewed.length - most) : 0;
+    viewed.length = Math.min(viewed.length, most);
     const keep = new Set(viewed.map((u) => u.tr.person));
     for (const [p] of this.slots) if (!keep.has(p)) this.slots.delete(p);
     const used = new Set(this.slots.values());
@@ -201,7 +208,7 @@ export class RangeLayer {
       used.add(slot);
     }
 
-    const views: (RangeView | null)[] = Array.from({ length: MAX_VIEWS }, () => null);
+    const views: (RangeView | null)[] = Array.from({ length: most }, () => null);
     const units: RangeUnit[] = [];
     const fovs = new Map<number, number>();
     for (const u of chosen) {
@@ -295,6 +302,7 @@ export class RangeLayer {
    * aircraft when asked), a consumable's only while it works. Not cut by the line of sight: the game's are not.
    */
   private buildRecorded(set: DataRangeSet, tracks: readonly RangeTrack[], c: RangeContext): RangeDraw | null {
+    this.uncut = 0;
     const s = c.settings;
     const g = s.groups;
     let ownTeam = -1;
@@ -351,7 +359,7 @@ export class RangeLayer {
       lines: s.style !== 'glass',
       los: false,
       ground: false,
-      views: Array.from({ length: MAX_VIEWS }, () => null),
+      views: [],
       facesPerFrame: rangeTuning.facesPerFrame,
       bias: 0.5 * c.k,
     };
@@ -359,6 +367,7 @@ export class RangeLayer {
 
   /** Forget the panel's list (the ranges turned off). */
   clearInfo(): void {
+    this.uncut = 0;
     if (this.infoKey) {
       this.infoKey = '';
       useRangeInfo.setState({ units: [], reading: false, game: null, data: null });

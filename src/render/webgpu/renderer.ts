@@ -9,7 +9,7 @@ import { GPU_DEPTH_CLEAR, GPU_DEPTH_FORMAT, GPU_DEPTH_TEST, PEEL_EPSILON_REVERSE
 import { GpuRanges } from './ranges';
 import { GpuPost } from './post';
 import { GpuDirField } from './dirField';
-import { VOLUME_BLOCK_BYTES, VOLUME_BLOCK_FLOATS } from '../../volumes/gpu';
+import { GPU_VOLUMES } from '../../volumes/gpu';
 import { GpuFigures } from './figures';
 import { GpuPeople } from './people';
 import { GpuTracks } from './tracks';
@@ -780,7 +780,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     });
     this.volumeBuffer = device.createBuffer({
       label: 'volumes',
-      size: VOLUME_BLOCK_BYTES,
+      size: GPU_VOLUMES.floats * 4,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     this.emptyStorage = device.createBuffer({
@@ -4310,7 +4310,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     const volKey = vol ? vol.key : '';
     if (volKey !== this.volumeKey) {
       this.volumeKey = volKey;
-      const block = vol ? vol.block : new Float32Array(VOLUME_BLOCK_FLOATS);
+      const block = vol ? vol.block : new Float32Array(GPU_VOLUMES.floats);
       this.device.queue.writeBuffer(this.volumeBuffer, 0, block as unknown as BufferSource);
     }
 
@@ -5329,7 +5329,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
 
   private writeFilterTable(filters: ActiveFilter[]): void {
     // Rewritten only when a filter changed: the person filter's bitset alone is
-    // 65,536 bits, and this runs every frame. Keys compared one by one, so a
+    // a bit a person, and this runs every frame. Keys compared one by one, so a
     // long person key is never joined into a new string each frame.
     const keys = this.filterMaskKeys;
     if (keys.length === filters.length && filters.every((f, k) => f.key === keys[k])) return;

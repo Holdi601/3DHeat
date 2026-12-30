@@ -4,7 +4,7 @@ import { GlPlants, type GlPlantIndices } from './plants';
 import type { PlantPlan } from '../plants';
 import { GlVolumeContours } from './volumeContours';
 import { GlRanges } from './ranges';
-import { VOL_CFG, VOL_INFO, VOL_M, VOL_POLY, VOLUME_BLOCK_FLOATS, type VolumeDraw } from '../../volumes/gpu';
+import { VOL_CFG, VOL_M, type VolumeDraw } from '../../volumes/gpu';
 import { GlFigures } from './figures';
 import { GlSymbols } from './symbols';
 import { GlPost } from './post';
@@ -22,8 +22,6 @@ import { halfToFloat } from '../half';
 import {
   BLOCK_TEX_WIDTH,
   CHUNK_ROWS,
-  FILTER_MASK_CAPACITY,
-  FILTER_MASK_ROWS,
   FILTER_MASK_WIDTH,
   GpuInitError,
   HEAT_DEPTH_LAYERS,
@@ -415,6 +413,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
   };
   /** One filter's category mask while the pass bytes are built; see `ensurePassMasks`. */
   private filterMaskTex: WebGLTexture | null = null;
+  private filterMaskRows = 0;
   /**
    * Per chunk, every active filter folded into one byte a row (R8, one texel a
    * row like the row textures), and the filter keys it was built for.
@@ -3513,11 +3512,11 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     const b = vol.block;
     gl.uniform4fv(cfg, b.subarray(VOL_CFG, VOL_CFG + 4));
     const m = u.loc('uVolM[0]') ?? u.loc('uVolM');
-    if (m) gl.uniform4fv(m, b.subarray(VOL_M, VOL_INFO));
+    if (m) gl.uniform4fv(m, b.subarray(VOL_M, vol.layout.info));
     const info = u.loc('uVolInfo[0]') ?? u.loc('uVolInfo');
-    if (info) gl.uniform4fv(info, b.subarray(VOL_INFO, VOL_POLY));
+    if (info) gl.uniform4fv(info, b.subarray(vol.layout.info, vol.layout.poly));
     const poly = u.loc('uVolPoly[0]') ?? u.loc('uVolPoly');
-    if (poly) gl.uniform4fv(poly, b.subarray(VOL_POLY, VOLUME_BLOCK_FLOATS));
+    if (poly) gl.uniform4fv(poly, b.subarray(vol.layout.poly, vol.layout.floats));
   }
 
   /**
@@ -4512,7 +4511,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     for (const f of filters) {
       prog.u.i1('uMode', f.kind === 'range' ? 1 : 2);
       prog.u.f2('uRange', f.min, f.max);
-      prog.u.i1('uMaskLen', f.mask ? Math.min(f.mask.length, FILTER_MASK_CAPACITY) : 0);
+      prog.u.i1('uMaskLen', f.mask?.length ?? 0);
       const maskTex = f.mask ? this.uploadFilterMask(f.mask) : this.ensureDummy();
       for (const c of ready) {
         // Kept while its pass draws; the column is not needed again until a
@@ -4592,25 +4591,26 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
   }
 
   /**
-   * One filter's category mask, `FILTER_MASK_ROWS` rows of `FILTER_MASK_WIDTH`:
-   * id c is the texel (c mod width, c / width), so it holds
-   * `FILTER_MASK_CAPACITY` ids - enough for the person filter.
+   * One filter's category mask, rows of `FILTER_MASK_WIDTH`: id c is the texel
+   * (c mod width, c / width). Made taller for a filter of more ids, up to the
+   * 4096 rows every WebGL2 context has at least (`limits.test.ts`): 16.7 million.
    */
   private uploadFilterMask(mask: Uint8Array): WebGLTexture {
     const gl = this.gl;
-    if (!this.filterMaskTex) {
+    const rows = Math.min(FILTER_MASK_WIDTH, Math.max(1, Math.ceil(mask.length / FILTER_MASK_WIDTH)));
+    if (!this.filterMaskTex || rows > this.filterMaskRows) {
+      if (this.filterMaskTex) gl.deleteTexture(this.filterMaskTex);
+      this.filterMaskRows = Math.max(16, rows);
       this.filterMaskTex = createTexture(gl, {
         width: FILTER_MASK_WIDTH,
-        height: FILTER_MASK_ROWS,
+        height: this.filterMaskRows,
         internalFormat: gl.R8,
         format: gl.RED,
         type: gl.UNSIGNED_BYTE,
       });
     }
-    const n = Math.min(mask.length, FILTER_MASK_CAPACITY);
-    const rows = Math.max(1, Math.ceil(n / FILTER_MASK_WIDTH));
     const block = new Uint8Array(rows * FILTER_MASK_WIDTH);
-    block.set(mask.subarray(0, n));
+    block.set(mask.subarray(0, block.length));
     gl.bindTexture(gl.TEXTURE_2D, this.filterMaskTex);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, FILTER_MASK_WIDTH, rows, gl.RED, gl.UNSIGNED_BYTE, block);

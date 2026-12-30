@@ -4,7 +4,7 @@ import { useEngine } from '../EngineContext';
 import { num, t, useLang } from '../../i18n';
 import { useStore } from '../../state/store';
 import { selectedVolume, useVolumeStore, type DrawKind } from '../../volumes/store';
-import { gpuVolumeFit } from '../../volumes/gpu';
+import { GL_VOLUMES, GPU_VOLUMES, gpuVolumeFit, type VolumeLayout } from '../../volumes/gpu';
 import { computeStatsAsync, SELECTION_ID, type CategoryValue, type ColumnStats, type StatsResult, type VolumeStats } from '../../volumes/stats';
 import { currentScope, scopeKey } from '../../volumes/scope';
 import { CompareButton, CompareWindow } from '../compare/ComparePanel';
@@ -85,7 +85,8 @@ export function VolumePanel() {
   const vs = useVolumeStore();
   const { volumes, selected, filter, drawing, ngonSides, statsLayout, focusNonce } = vs;
   const sel = selectedVolume(vs);
-  const dropped = useMemo(() => new Set(gpuVolumeFit(volumes).dropped), [volumes]);
+  const layout = engine?.live.backend === 'webgl2' ? GL_VOLUMES : GPU_VOLUMES;
+  const dropped = useMemo(() => new Set(gpuVolumeFit(volumes, layout).dropped), [volumes, layout]);
   const fileRef = useRef<HTMLInputElement>(null);
 
   // ---- live statistics: recomputed when the volumes, the filters or the window change
@@ -219,7 +220,7 @@ export function VolumePanel() {
 
       {volumes.length > 1 && <SortControl sort={sort} />}
       {sortedVolumes.map((v) => (
-        <VolumeRow key={v.id} v={v} selected={v.id === selected} dropped={dropped.has(v.id)} />
+        <VolumeRow key={v.id} v={v} selected={v.id === selected} dropped={dropped.has(v.id) ? layout : null} />
       ))}
       {sel && <VolumeEditor v={sel} />}
       {dataset && sel && <AreaGroup v={sel} />}
@@ -319,7 +320,7 @@ export function VolumePanel() {
   );
 }
 
-function VolumeRow({ v, selected, dropped }: { v: Volume; selected: boolean; dropped: boolean }) {
+function VolumeRow({ v, selected, dropped }: { v: Volume; selected: boolean; dropped: VolumeLayout | null }) {
   const vs = useVolumeStore.getState();
   return (
     <div
@@ -341,7 +342,7 @@ function VolumeRow({ v, selected, dropped }: { v: Volume; selected: boolean; dro
         ✕
       </button>
       {dropped && (
-        <span className="hint" style={{ color: 'var(--warm)' }} title={t('volumes.row.droppedTitle')}>
+        <span className="hint" style={{ color: 'var(--warm)' }} title={t(dropped === GL_VOLUMES ? 'volumes.row.droppedTitle' : 'volumes.row.droppedManyTitle')}>
           !
         </span>
       )}

@@ -138,7 +138,8 @@ fn ranges(vp: &[f32; 16]) -> Ranges {
         shell_uniform,
         instances: [instance.clone(), instance].concat(),
         ground: Some(ground),
-        captures: vec![(0, vec![0.5, 0.6, 0.5, 2.0, 1.0, 0.0, 0.0, 0.001, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0])],
+        // The first view's face and the last's: the views grow to their most.
+        captures: [0, VIEW_LAYERS - 1].map(|l| (l, vec![0.5, 0.6, 0.5, 2.0, 1.0, 0.0, 0.0, 0.001, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0])).to_vec(),
     }
 }
 
@@ -149,8 +150,7 @@ fn overlays() -> Overlays {
         // xyz, middle, part (fill), angle, zone 0, radius.
         verts.extend_from_slice(&[x, 0.5, z, 0.5, 0.5, 0.5, 3.0, 0.25, 0.0, 0.3]);
     }
-    let mut state = vec![0f32; (MAX_ZONES * ZONE_STATE_FLOATS) as usize];
-    state[..8].copy_from_slice(&[1.0, 0.2, 0.2, 1.0, 0.2, 0.2, 1.0, 0.5]);
+    let state = vec![1.0, 0.2, 0.2, 1.0, 0.2, 0.2, 1.0, 0.5];
     let mut block = vec![0f32; VOLUME_BLOCK_FLOATS as usize];
     block[..4].copy_from_slice(&[1.0, 1.0, 0.0, 1.5]);
     let identity = vec![1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];

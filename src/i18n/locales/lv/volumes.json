@@ -32,6 +32,7 @@
   "volumes.row.exclude": "izslēgt",
   "volumes.row.duplicate": "Dublēt",
   "volumes.row.delete": "Dzēst",
+  "volumes.row.droppedManyTitle": "Not applied to the heat filter: at most 256 volumes and 4,096 outline points in all fit the graphics card in one pass. Statistics and export still count it.",
   "volumes.row.droppedTitle": "Nav pielietots siltuma filtram: līdz GPU nonāk ne vairāk kā 8 tilpumi un 64 kontūras punkti kopā. Statistika un eksports to tomēr ieskaita.",
   "volumes.edit.floor": "Grīda",
   "volumes.edit.ceil": "Griesti",

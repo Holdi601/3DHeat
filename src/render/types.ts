@@ -59,21 +59,8 @@ export const BLOCK_TEX_WIDTH = 4096;
  */
 export const TILE_TABLE_WIDTH = 1024;
 
-/** Width of the category allow-mask texture; `FILTER_MASK_ROWS` rows per filter. */
+/** Width of WebGL2's category allow-mask texture (as many rows as the filter's ids take), and of the sign tables. */
 export const FILTER_MASK_WIDTH = 4096;
-
-/**
- * Mask rows per filter, so one filter's mask holds `FILTER_MASK_CAPACITY` ids.
- *
- * Sixteen because of the person filter: it is filtered like any column,
- * and its ids are people, of which a real export carries tens of thousands —
- * every AI actor is one. A row is `FILTER_MASK_WIDTH` ids, so 16 rows hold 65,536,
- * which is also the most a 16-bit group or position channel can tell apart. An id
- * past the capacity is never in the mask: with the filter active, such a row is
- * rejected even when it was selected.
- */
-export const FILTER_MASK_ROWS = 16;
-export const FILTER_MASK_CAPACITY = FILTER_MASK_WIDTH * FILTER_MASK_ROWS;
 
 /**
  * Most distinct values a column can have and still be grouped by.
@@ -109,16 +96,16 @@ export interface ActiveFilter {
   min: number;
   max: number;
   /**
-   * For `categories`: one byte per category id, non-zero meaning allowed, at most
-   * `FILTER_MASK_CAPACITY` long. Uploaded into the slot's `FILTER_MASK_ROWS` rows
-   * of the shared mask.
+   * For `categories`: one byte per id, non-zero meaning allowed, as many as
+   * there are ids: a load of thousands of matches has hundreds of thousands of
+   * people.
    */
   mask: Uint8Array | null;
   /**
    * What the filter selects, as a string: equal keys, equal filters.
    *
    * For change detection — the accumulation signature, the mask upload — without
-   * hashing a mask that can be 65,536 bytes long every frame.
+   * hashing a mask that can be hundreds of thousands of bytes long every frame.
    */
   key: string;
 }

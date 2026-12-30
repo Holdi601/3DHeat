@@ -32,6 +32,7 @@
   "volumes.row.exclude": "除外",
   "volumes.row.duplicate": "複製",
   "volumes.row.delete": "削除",
+  "volumes.row.droppedManyTitle": "Not applied to the heat filter: at most 256 volumes and 4,096 outline points in all fit the graphics card in one pass. Statistics and export still count it.",
   "volumes.row.droppedTitle": "ヒートフィルターには未適用：GPUに届くのは合計で最大8ボリュームと64個の輪郭点です。統計とエクスポートでは引き続き集計されます。",
   "volumes.edit.floor": "床",
   "volumes.edit.ceil": "天井",

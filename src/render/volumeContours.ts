@@ -13,15 +13,18 @@
  */
 
 import { create } from 'zustand';
-import { MAX_GPU_POLY_POINTS, MAX_GPU_VOLUMES, VOLUME_BLOCK_FLOATS, VOLUME_GLSL, VOL_CFG, VOL_INFO, VOL_M, VOL_POLY, gpuVolumeFit, volumeWgsl } from '../volumes/gpu';
+import { GL_VOLUMES, GPU_VOLUMES, VOLUME_GLSL, VOL_CFG, VOL_M, gpuVolumeFit, volumeWgsl, type VolumeLayout } from '../volumes/gpu';
 import { compiled, type Volume } from '../volumes/volume';
 
 export interface VolumeContourDraw {
+  layout: VolumeLayout;
   /** The volumes in the heat filter's layout; cfg = (1, count, 0, line width px). */
   block: Float32Array;
   /** Per volume: linear RGB and alpha. */
   colors: Float32Array;
   count: number;
+  /** Outline points in use. */
+  points: number;
 }
 
 interface ContourPrefs {
@@ -63,28 +66,28 @@ function hexColor(hex: string): [number, number, number] {
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }
 
-let last: { volumes: readonly Volume[]; width: number; out: VolumeContourDraw | null } | null = null;
+let last: { volumes: readonly Volume[]; layout: VolumeLayout; width: number; out: VolumeContourDraw | null } | null = null;
 
 /** The visible volumes packed for the pass; null for none or switched off. The same object while nothing changes. */
-export function volumeContourDraw(volumes: readonly Volume[]): VolumeContourDraw | null {
+export function volumeContourDraw(volumes: readonly Volume[], layout: VolumeLayout): VolumeContourDraw | null {
   const prefs = useContourPrefs.getState();
   if (!prefs.on) return null;
-  if (last && last.volumes === volumes && last.width === prefs.width) return last.out;
-  const { fit } = gpuVolumeFit(volumes);
+  if (last && last.volumes === volumes && last.layout === layout && last.width === prefs.width) return last.out;
+  const { fit } = gpuVolumeFit(volumes, layout);
   let out: VolumeContourDraw | null = null;
+  let polyAt = 0;
   if (fit.length) {
-    const block = new Float32Array(VOLUME_BLOCK_FLOATS);
-    const colors = new Float32Array(MAX_GPU_VOLUMES * 4);
-    let polyAt = 0;
+    const block = new Float32Array(layout.floats);
+    const colors = new Float32Array(layout.volumes * 4);
     fit.forEach((v, i) => {
       const c = compiled(v);
       for (let k = 0; k < 12; k++) block[VOL_M + i * 12 + k] = c.m[k];
       const n = c.poly ? c.poly.length / 2 : 0;
-      block[VOL_INFO + i * 4] = c.code;
-      block[VOL_INFO + i * 4 + 1] = v.op === 'exclude' ? -1 : 1;
-      block[VOL_INFO + i * 4 + 2] = polyAt;
-      block[VOL_INFO + i * 4 + 3] = n;
-      if (c.poly) for (let k = 0; k < c.poly.length; k++) block[VOL_POLY + polyAt * 2 + k] = c.poly[k];
+      block[layout.info + i * 4] = c.code;
+      block[layout.info + i * 4 + 1] = v.op === 'exclude' ? -1 : 1;
+      block[layout.info + i * 4 + 2] = polyAt;
+      block[layout.info + i * 4 + 3] = n;
+      if (c.poly) for (let k = 0; k < c.poly.length; k++) block[layout.poly + polyAt * 2 + k] = c.poly[k];
       polyAt += n;
       const [r, g, b] = hexColor(v.color);
       colors.set([r, g, b, v.op === 'exclude' ? 0.7 : 0.95], i * 4);
@@ -92,9 +95,9 @@ export function volumeContourDraw(volumes: readonly Volume[]): VolumeContourDraw
     block[VOL_CFG] = 1;
     block[VOL_CFG + 1] = fit.length;
     block[VOL_CFG + 3] = prefs.width * (globalThis.devicePixelRatio || 1);
-    out = { block, colors, count: fit.length };
+    out = { layout, block, colors, count: fit.length, points: polyAt };
   }
-  last = { volumes, width: prefs.width, out };
+  last = { volumes, layout, width: prefs.width, out };
   return out;
 }
 
@@ -166,7 +169,7 @@ precision highp int;
 ${VOLUME_GLSL}
 uniform sampler2D uDepth;
 uniform mat4 uInvViewProj;
-uniform vec4 uVolColor[${MAX_GPU_VOLUMES}];
+uniform vec4 uVolColor[${GL_VOLUMES.volumes}];
 // x: 1 when the depth buffer is OpenGL's [-1, 1] layout, y: the depth it clears to.
 uniform vec2 uDepthMode;
 in vec2 vUv;
@@ -187,7 +190,7 @@ float volEdge(int i, vec3 p) {
     float d = 1e30;
     bool inside = false;
     vec2 b = volPoint(start + n - 1);
-    for (int k = 0; k < ${MAX_GPU_POLY_POINTS}; k++) {
+    for (int k = 0; k < ${GL_VOLUMES.points}; k++) {
       if (k >= n) break;
       vec2 a = volPoint(start + k);
       vec2 e = b - a;
@@ -213,9 +216,9 @@ void main() {
   vec4 col = vec4(0.0);
   // The functions first, then their derivatives in a loop of fixed length with no
   // early exit: derivatives inside a loop that can break are undefined on some drivers.
-  float fs[${MAX_GPU_VOLUMES}];
-  for (int i = 0; i < ${MAX_GPU_VOLUMES}; i++) fs[i] = i < count ? volEdge(i, p) : 1e3;
-  for (int i = 0; i < ${MAX_GPU_VOLUMES}; i++) {
+  float fs[${GL_VOLUMES.volumes}];
+  for (int i = 0; i < ${GL_VOLUMES.volumes}; i++) fs[i] = i < count ? volEdge(i, p) : 1e3;
+  for (int i = 0; i < ${GL_VOLUMES.volumes}; i++) {
     float f = fs[i];
     float fx = dFdx(f);
     float fy = dFdy(f);
@@ -234,14 +237,14 @@ void main() {
 `;
 
 /** WGSL: the pass, the volumes at binding 0, its own uniforms at 1, the depth at 2. */
-/** The contour uniforms' bytes: color[8] vec4, inv mat4, view vec4, origin vec4. */
-export const CONTOUR_UNIFORM_BYTES = (MAX_GPU_VOLUMES * 4 + 16 + 4 + 4) * 4;
+/** The contour uniforms' bytes: a vec4 a volume, inv mat4, view vec4, origin vec4. */
+export const CONTOUR_UNIFORM_BYTES = (GPU_VOLUMES.volumes * 4 + 16 + 4 + 4) * 4;
 
 export function volumeContourWgsl(): string {
   return /* wgsl */ `
 ${volumeWgsl(0)}
 struct ContourUniforms {
-  color : array<vec4<f32>, ${MAX_GPU_VOLUMES}>,
+  color : array<vec4<f32>, ${GPU_VOLUMES.volumes}>,
   inv : mat4x4<f32>,
   // width, height, clear depth, 0
   view : vec4<f32>,
@@ -278,8 +281,7 @@ fn volEdge(i : i32, p : vec3<f32>) -> f32 {
     var d = 1e30;
     var inside = false;
     var b = volPoint(start + n - 1);
-    for (var k = 0; k < ${MAX_GPU_POLY_POINTS}; k++) {
-      if (k >= n) { break; }
+    for (var k = 0; k < n; k++) {
       let a = volPoint(start + k);
       let e = b - a;
       let q = p.xz - a;
@@ -302,19 +304,21 @@ fn fsContour(in : VsOut) -> @location(0) vec4<f32> {
   let ndc = vec2<f32>(fp.x / cu.view.x * 2.0 - 1.0, 1.0 - fp.y / cu.view.y * 2.0);
   let w = cu.inv * vec4<f32>(ndc, depth, 1.0);
   let p = w.xyz / w.w;
+  // The place a pixel on, across and down: each volume's function is taken there too, instead of its derivative,
+  // which no loop of a length of its own may take. So the loop ends at the volumes there are.
+  let across = p + dpdx(p);
+  let down = p + dpdy(p);
   let count = i32(vol.cfg.y + 0.5);
   let width = max(0.5, vol.cfg.w);
   var col = vec4<f32>(0.0);
-  var fs : array<f32, ${MAX_GPU_VOLUMES}>;
-  for (var i = 0; i < ${MAX_GPU_VOLUMES}; i++) { fs[i] = select(1e3, volEdge(i, p), i < count); }
-  for (var i = 0; i < ${MAX_GPU_VOLUMES}; i++) {
-    let f = fs[i];
-    let fx = dpdx(f);
-    let fy = dpdy(f);
-    let fw = abs(fx) + abs(fy);
+  for (var i = 0; i < count; i++) {
+    let f = volEdge(i, p);
+    // Farther off than any line of this width reaches (a pixel changes f by at most 0.25 where a line is drawn).
+    if (abs(f) > 0.25 * (0.5 * width + 1.0)) { continue; }
+    let fw = abs(volEdge(i, across) - f) + abs(volEdge(i, down) - f);
     let a = select(1.0 - smoothstep(0.5 * width, 0.5 * width + 1.0, abs(f) / max(fw, 1e-12)), 0.0, fw > 0.25);
     let c = cu.color[i];
-    let alpha = select(0.0, a * c.a, i < count);
+    let alpha = a * c.a;
     if (alpha > col.a) { col = vec4<f32>(c.rgb, alpha); }
   }
   if (depth == cu.view.z) { col.a = 0.0; }

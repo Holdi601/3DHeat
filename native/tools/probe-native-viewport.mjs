@@ -817,7 +817,7 @@ async function run(rows, backend) {
                 for (const [a, rr] of quad) verts.push(...pt(a, rr), mx, y, mz, part, a / (2 * Math.PI), zi, r);
               }
           });
-          const state = new Float32Array(32 * 8);
+          const state = new Float32Array(3 * 8);
           state.set([0.2, 0.45, 1, 1, 1, 0.3, 0.2, 0], 0);
           state.set([1, 0.3, 0.2, 1, 0.2, 0.45, 1, 0.6], 8);
           state.set([0.6, 0.6, 0.6, 0, 1, 0.3, 0.2, 0.25], 16);

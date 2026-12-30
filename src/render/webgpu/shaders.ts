@@ -1,6 +1,5 @@
 import { CURVE_U0, CURVE_U1 } from '../../state/curve';
 import { TEAM_CHROMA, TEAM_LIGHTNESS, teamPaletteLab } from '../colors';
-import { FILTER_MASK_CAPACITY } from '../types';
 import { volumeWgsl } from '../../volumes/gpu';
 import { SEE_THROUGH_BELOW, SURFACE_FOOT } from '../figureShaders';
 import { BLEND_LAYER_VEC4, BLEND_MARK, BLEND_MASK_SOFT } from '../../data/atlas';
@@ -1112,10 +1111,6 @@ struct Params { k : u32, first : u32, a : u32, b : u32 };
 @group(0) @binding(2) var<storage, read> table : array<u32>;
 @group(0) @binding(3) var<storage, read_write> bits : array<u32>;
 
-// Ids one filter's mask holds. Enough for the person filter, whose ids are
-// people and can run to tens of thousands.
-const FILTER_MASK_CAPACITY : u32 = ${FILTER_MASK_CAPACITY}u;
-
 fn passes(v : f32) -> bool {
   let at = 4u + p.k * 4u;
   let mode = table[at];
@@ -1123,7 +1118,7 @@ fn passes(v : f32) -> bool {
   // An id past the mask was never allowed.
   if (!(v >= 0.0)) { return false; }
   let c = u32(v);
-  if (c >= min(table[at + 2u], FILTER_MASK_CAPACITY)) { return false; }
+  if (c >= table[at + 2u]) { return false; }
   return ((table[table[at + 3u] + (c >> 5u)] >> (c & 31u)) & 1u) == 1u;
 }
 

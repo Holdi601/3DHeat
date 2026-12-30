@@ -88,7 +88,7 @@ import { BOX_FLOATS } from '../../world/terrainObjects';
 import { INSTANCE_FLOATS as TERRAIN_INSTANCE_FLOATS } from '../../world/terrainStream';
 import { LUT_HEIGHT, LUT_WIDTH } from '../colors';
 import { CURVE_LUT_SIZE } from '../../state/curve';
-import { VOLUME_BLOCK_FLOATS } from '../../volumes/gpu';
+import { GPU_VOLUMES } from '../../volumes/gpu';
 import { figureWgsl, SEE_THROUGH_BELOW } from '../figureShaders';
 import { INSTANCE_STRIDE, MESH_STRIDE } from '../../figures/instances';
 import { ATLAS_HEIGHT, ATLAS_WIDTH } from '../symbols/atlas';
@@ -109,10 +109,9 @@ import {
   WORLD_SPRITES,
   WORLD_RATE as WORLD_FLAG_RATE,
 } from './framePacket';
-import { MAX_ZONES, ZONE_MIN_PX, ZONE_STATE_FLOATS, ZONE_UNIFORM_BYTES, ZONE_VERTEX_FLOATS, ZONE_WGSL } from '../zoneShaders';
+import { ZONE_MIN_PX, ZONE_STATE_FLOATS, ZONE_UNIFORM_BYTES, ZONE_VERTEX_FLOATS, ZONE_WGSL } from '../zoneShaders';
 import { SPAWN_INSTANCE_FLOATS, SPAWN_UNIFORM_FLOATS, spawnWgsl } from '../spawnMarks';
 import { CONTOUR_UNIFORM_BYTES, volumeContourWgsl } from '../volumeContours';
-import { MAX_GPU_VOLUMES } from '../../volumes/gpu';
 import { SHELL_UNIFORM_BYTES, SHELL_WGSL } from '../../ranges/shellShaders';
 import { SHELL_FLOATS } from '../../ranges/shells';
 import { FINISH_WGSL, MARKS_WGSL, PLACE_WGSL, TRAIL_WGSL } from '../gpuTracks/shader';
@@ -233,7 +232,7 @@ export function nativeConstants(): string {
   int('FILTER_MASK_WIDTH', FILTER_MASK_WIDTH);
   int('HEAT_UNIFORM_BYTES', HEAT_UNIFORM_BYTES);
   int('COMPOSITE_UNIFORM_BYTES', COMPOSITE_UNIFORM_BYTES);
-  int('VOLUME_BLOCK_FLOATS', VOLUME_BLOCK_FLOATS);
+  int('VOLUME_BLOCK_FLOATS', GPU_VOLUMES.floats);
   int('POST_FLOATS', POST_FLOATS);
   int('POST_BLOCK_BYTES', POST_BLOCK_BYTES);
   int('LUT_WIDTH', LUT_WIDTH);
@@ -245,7 +244,6 @@ export function nativeConstants(): string {
   int('ATLAS_WIDTH', ATLAS_WIDTH);
   int('ATLAS_HEIGHT', ATLAS_HEIGHT);
   int('SYMBOL_UNIFORM_FLOATS', SYMBOL_UNIFORM_FLOATS);
-  int('MAX_ZONES', MAX_ZONES);
   int('ZONE_VERTEX_FLOATS', ZONE_VERTEX_FLOATS);
   int('ZONE_STATE_FLOATS', ZONE_STATE_FLOATS);
   int('ZONE_UNIFORM_BYTES', ZONE_UNIFORM_BYTES);
@@ -253,7 +251,7 @@ export function nativeConstants(): string {
   int('SPAWN_INSTANCE_FLOATS', SPAWN_INSTANCE_FLOATS);
   int('SPAWN_UNIFORM_FLOATS', SPAWN_UNIFORM_FLOATS);
   int('CONTOUR_UNIFORM_BYTES', CONTOUR_UNIFORM_BYTES);
-  int('MAX_GPU_VOLUMES', MAX_GPU_VOLUMES);
+  int('MAX_GPU_VOLUMES', GPU_VOLUMES.volumes);
   int('SHELL_FLOATS', SHELL_FLOATS);
   int('SHELL_UNIFORM_BYTES', SHELL_UNIFORM_BYTES);
   int('GROUND_UNIFORM_BYTES', GROUND_UNIFORM_BYTES);

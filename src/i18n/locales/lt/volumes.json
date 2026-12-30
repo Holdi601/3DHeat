@@ -32,6 +32,7 @@
   "volumes.row.exclude": "išskirti",
   "volumes.row.duplicate": "Dubliuoti",
   "volumes.row.delete": "Ištrinti",
+  "volumes.row.droppedManyTitle": "Not applied to the heat filter: at most 256 volumes and 4,096 outline points in all fit the graphics card in one pass. Statistics and export still count it.",
   "volumes.row.droppedTitle": "Netaikoma šilumos filtrui: į GPU patenka ne daugiau kaip 8 tūriai ir 64 kontūro taškai iš viso. Statistika ir eksportas jį vis tiek skaičiuoja.",
   "volumes.edit.floor": "Grindys",
   "volumes.edit.ceil": "Lubos",

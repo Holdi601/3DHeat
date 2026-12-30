@@ -2,9 +2,9 @@
 
 struct VolumeUniforms {
   cfg  : vec4<f32>,
-  m    : array<vec4<f32>, 24>,
-  info : array<vec4<f32>, 8>,
-  poly : array<vec4<f32>, 32>,
+  m    : array<vec4<f32>, 768>,
+  info : array<vec4<f32>, 256>,
+  poly : array<vec4<f32>, 2048>,
 };
 @group(0) @binding(0) var<uniform> vol : VolumeUniforms;
 
@@ -40,7 +40,7 @@ fn volHolds(i : i32, p : vec3<f32>) -> bool {
 }
 
 fn volSelected(p : vec3<f32>) -> bool {
-  let count = min(i32(vol.cfg.y + 0.5), 8);
+  let count = min(i32(vol.cfg.y + 0.5), 256);
   var inInclude = false;
   for (var i = 0; i < count; i = i + 1) {
     if (vol.info[i].y > 0.0) {
@@ -60,7 +60,7 @@ fn volKeep(p : vec3<f32>) -> bool {
 }
 
 struct ContourUniforms {
-  color : array<vec4<f32>, 8>,
+  color : array<vec4<f32>, 256>,
   inv : mat4x4<f32>,
   // width, height, clear depth, 0
   view : vec4<f32>,
@@ -97,8 +97,7 @@ fn volEdge(i : i32, p : vec3<f32>) -> f32 {
     var d = 1e30;
     var inside = false;
     var b = volPoint(start + n - 1);
-    for (var k = 0; k < 64; k++) {
-      if (k >= n) { break; }
+    for (var k = 0; k < n; k++) {
       let a = volPoint(start + k);
       let e = b - a;
       let q = p.xz - a;
@@ -121,19 +120,21 @@ fn fsContour(in : VsOut) -> @location(0) vec4<f32> {
   let ndc = vec2<f32>(fp.x / cu.view.x * 2.0 - 1.0, 1.0 - fp.y / cu.view.y * 2.0);
   let w = cu.inv * vec4<f32>(ndc, depth, 1.0);
   let p = w.xyz / w.w;
+  // The place a pixel on, across and down: each volume's function is taken there too, instead of its derivative,
+  // which no loop of a length of its own may take. So the loop ends at the volumes there are.
+  let across = p + dpdx(p);
+  let down = p + dpdy(p);
   let count = i32(vol.cfg.y + 0.5);
   let width = max(0.5, vol.cfg.w);
   var col = vec4<f32>(0.0);
-  var fs : array<f32, 8>;
-  for (var i = 0; i < 8; i++) { fs[i] = select(1e3, volEdge(i, p), i < count); }
-  for (var i = 0; i < 8; i++) {
-    let f = fs[i];
-    let fx = dpdx(f);
-    let fy = dpdy(f);
-    let fw = abs(fx) + abs(fy);
+  for (var i = 0; i < count; i++) {
+    let f = volEdge(i, p);
+    // Farther off than any line of this width reaches (a pixel changes f by at most 0.25 where a line is drawn).
+    if (abs(f) > 0.25 * (0.5 * width + 1.0)) { continue; }
+    let fw = abs(volEdge(i, across) - f) + abs(volEdge(i, down) - f);
     let a = select(1.0 - smoothstep(0.5 * width, 0.5 * width + 1.0, abs(f) / max(fw, 1e-12)), 0.0, fw > 0.25);
     let c = cu.color[i];
-    let alpha = select(0.0, a * c.a, i < count);
+    let alpha = a * c.a;
     if (alpha > col.a) { col = vec4<f32>(c.rgb, alpha); }
   }
   if (depth == cu.view.z) { col.a = 0.0; }

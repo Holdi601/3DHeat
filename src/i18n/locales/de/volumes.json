@@ -32,6 +32,7 @@
   "volumes.row.exclude": "ausschließen",
   "volumes.row.duplicate": "Duplizieren",
   "volumes.row.delete": "Löschen",
+  "volumes.row.droppedManyTitle": "Nicht im Heatfilter: höchstens 256 Volumen und zusammen 4.096 Umrisspunkte passen in einem Durchgang auf die Grafikkarte. Statistik und Export zählen es mit.",
   "volumes.row.droppedTitle": "Nicht auf den Heat-Filter angewendet: höchstens 8 Volumen und 64 Umrisspunkte insgesamt erreichen die GPU. Statistik und Export zählen es weiterhin.",
   "volumes.edit.floor": "Boden",
   "volumes.edit.ceil": "Decke",

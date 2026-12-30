@@ -32,6 +32,7 @@
   "volumes.row.exclude": "제외",
   "volumes.row.duplicate": "복제",
   "volumes.row.delete": "삭제",
+  "volumes.row.droppedManyTitle": "Not applied to the heat filter: at most 256 volumes and 4,096 outline points in all fit the graphics card in one pass. Statistics and export still count it.",
   "volumes.row.droppedTitle": "히트 필터에 적용되지 않음: GPU에는 합계 최대 8개 볼륨과 64개 윤곽점만 전달됩니다. 통계와 내보내기에는 계속 포함됩니다.",
   "volumes.edit.floor": "바닥",
   "volumes.edit.ceil": "천장",

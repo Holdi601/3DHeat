@@ -10,7 +10,7 @@ import type { FrameParams, RangeDraw } from '../types';
 import { CLIP_NEGATIVE_ONE_TO_ONE, CLIP_LOWER_LEFT, CLIP_ZERO_TO_ONE, compileProgram, UniformCache, type ClipControl } from './glutil';
 import { SHELL_FLOATS, shellMesh } from '../../ranges/shells';
 import { SHELL_GLSL_FS, SHELL_GLSL_VS } from '../../ranges/shellShaders';
-import { CAPTURE_GLSL_FS, CAPTURE_GLSL_VS, FACES, GROUND_GLSL_FS, GROUND_GLSL_VS, MAX_VIEWS, VIEW_FACE, VIEW_LAYERS } from '../../ranges/viewshedShaders';
+import { CAPTURE_GLSL_FS, CAPTURE_GLSL_VS, FACES, GROUND_GLSL_FS, GROUND_GLSL_VS, GL_VIEWS, VIEW_FACE } from '../../ranges/viewshedShaders';
 import { ViewshedPlan, type RangeView } from '../../ranges/viewshed';
 
 /** What a level mesh needs to be drawn into a view: its positions (24-byte stride) and index sets. */
@@ -48,11 +48,11 @@ export class GlRanges {
   private readonly depth: WebGLTexture;
   private readonly fbos: WebGLFramebuffer[] = [];
   private readonly posVaos = new WeakMap<WebGLBuffer, WebGLVertexArrayObject>();
-  readonly plan = new ViewshedPlan();
-  private readonly views = new Float32Array(MAX_VIEWS * 6 * 4);
-  private readonly groundBand = new Float32Array(MAX_VIEWS * 4);
-  private readonly groundCol = new Float32Array(MAX_VIEWS * 4);
-  private readonly groundDir = new Float32Array(MAX_VIEWS * 4);
+  readonly plan = new ViewshedPlan(GL_VIEWS);
+  private readonly views = new Float32Array(GL_VIEWS * 6 * 4);
+  private readonly groundBand = new Float32Array(GL_VIEWS * 4);
+  private readonly groundCol = new Float32Array(GL_VIEWS * 4);
+  private readonly groundDir = new Float32Array(GL_VIEWS * 4);
 
   /**
    * `clip`: the clip control a reverse-Z context draws with (render/depth.ts). The
@@ -92,7 +92,7 @@ export class GlRanges {
 
     this.depth = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.depth);
-    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.DEPTH_COMPONENT32F, VIEW_FACE, VIEW_FACE, VIEW_LAYERS);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.DEPTH_COMPONENT32F, VIEW_FACE, VIEW_FACE, GL_VIEWS * 6);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -220,7 +220,7 @@ export class GlRanges {
     u.f3('uOrigin', params.origin[0], params.origin[1], params.origin[2]);
     this.bindViews(u, params, r);
     let n = 0;
-    for (let i = 0; i < MAX_VIEWS; i++) {
+    for (let i = 0; i < GL_VIEWS; i++) {
       const v: RangeView | null = live[i] ?? null;
       this.groundBand.set(v ? [v.band[0], v.band[1], v.band[2], r.opacity] : [0, 0, 0, 0], i * 4);
       this.groundCol.set(v ? [v.colour[0], v.colour[1], v.colour[2], 1] : [0, 0, 0, 0], i * 4);

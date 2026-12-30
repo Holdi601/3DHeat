@@ -14,8 +14,11 @@
  * of their alpha: a zone behind a hill still shows.
  */
 
-/** The most zones drawn at once; the rest are left out. */
-export const MAX_ZONES = 32;
+/**
+ * Zones a WebGL2 draw covers: their state is uniforms there, so more go in several draws (`webgl2/zones.ts`). The
+ * WGSL reads it from a buffer of any length: there is no most.
+ */
+export const ZONES_A_DRAW = 32;
 /** Floats a vertex: xyz, middle xyz, part, angle (0..1 from north), zone, radius. */
 export const ZONE_VERTEX_FLOATS = 10;
 /** Floats a zone's state: owner rgb and whether owned, capturer rgb and the capture (0..1). */
@@ -34,7 +37,8 @@ layout(location = 2) in vec4 aPart;
 uniform mat4 uViewProj;
 // Pixels a world unit at one unit's depth (proj[1][1] * height / 2), the smallest radius in pixels.
 uniform vec2 uScale;
-uniform vec4 uZones[${MAX_ZONES * 2}];
+uniform vec4 uZones[${ZONES_A_DRAW * 2}];
+uniform int uZoneFirst;
 flat out float vPart;
 flat out vec4 vOwner;
 flat out vec4 vBy;
@@ -44,7 +48,7 @@ void main() {
   float px = aPart.w * uScale.x / max(mid.w, 1e-4);
   float k = max(1.0, uScale.y / max(px, 1e-6));
   vec3 p = vec3(aMid.x + (aPos.x - aMid.x) * k, aPos.y, aMid.z + (aPos.z - aMid.z) * k);
-  int z = int(aPart.z + 0.5);
+  int z = int(aPart.z + 0.5) - uZoneFirst;
   vOwner = uZones[z * 2];
   vBy = uZones[z * 2 + 1];
   vPart = aPart.x;
@@ -83,9 +87,10 @@ struct U {
   viewProj: mat4x4f,
   // x: pixels a world unit at one unit's depth, y: the smallest radius in pixels, z: xray.
   scale: vec4f,
-  zones: array<vec4f, ${MAX_ZONES * 2}>,
 };
 @group(0) @binding(0) var<uniform> u: U;
+// Two a zone, as many zones as there are.
+@group(0) @binding(1) var<storage, read> zones: array<vec4f>;
 
 struct V {
   @builtin(position) pos: vec4f,
@@ -105,8 +110,8 @@ fn vsZone(@location(0) pos: vec3f, @location(1) mid: vec3f, @location(2) part: v
   var o: V;
   o.pos = u.viewProj * vec4f(p, 1.0);
   o.part = part.x;
-  o.owner = u.zones[z * 2u];
-  o.by = u.zones[z * 2u + 1u];
+  o.owner = zones[z * 2u];
+  o.by = zones[z * 2u + 1u];
   o.angle = part.y;
   return o;
 }
@@ -139,5 +144,20 @@ fn fsZone(v: V) -> @location(0) vec4f {
 }
 `;
 
-/** The uniforms of the WGSL: the matrix, the scale, the zones. */
-export const ZONE_UNIFORM_BYTES = 64 + 16 + MAX_ZONES * 2 * 16;
+/** The uniforms of the WGSL: the matrix, the scale. The zones' state is a buffer of its own. */
+export const ZONE_UNIFORM_BYTES = 64 + 16;
+
+/**
+ * A WebGL2 frame's draws over `verts` (`ZONE_VERTEX_FLOATS` each, zone after zone): the first zone of each, its first
+ * vertex and how many, `ZONES_A_DRAW` zones at a time.
+ */
+export function zoneDraws(verts: Float32Array, count: number): { zone: number; first: number; count: number }[] {
+  const out: { zone: number; first: number; count: number }[] = [];
+  for (let v = 0; v < count; v++) {
+    const zone = Math.floor(verts[v * ZONE_VERTEX_FLOATS + 8] / ZONES_A_DRAW) * ZONES_A_DRAW;
+    const last = out[out.length - 1];
+    if (last && last.zone === zone) last.count++;
+    else out.push({ zone, first: v, count: 1 });
+  }
+  return out;
+}

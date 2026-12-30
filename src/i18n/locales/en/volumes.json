@@ -32,6 +32,7 @@
   "volumes.row.exclude": "exclude",
   "volumes.row.duplicate": "Duplicate",
   "volumes.row.delete": "Delete",
+  "volumes.row.droppedManyTitle": "Not applied to the heat filter: at most 256 volumes and 4,096 outline points in all fit the graphics card in one pass. Statistics and export still count it.",
   "volumes.row.droppedTitle": "Not applied to the heat filter: at most 8 volumes and 64 outline points in all reach the GPU. Statistics and export still count it.",
   "volumes.edit.floor": "Floor",
   "volumes.edit.ceil": "Ceiling",

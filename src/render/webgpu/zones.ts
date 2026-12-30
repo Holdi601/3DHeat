@@ -1,7 +1,7 @@
 /**
  * The capture zones' discs in WebGPU (`zoneShaders.ts`): the vertices
  * uploaded when they are a new array, the zones' state written into a small
- * uniform buffer a frame. On the ground in the scene pass (depth tested, not
+ * buffer a frame, which grows with the zones. On the ground in the scene pass (depth tested, not
  * written), or without depth (`xray`): over the finished picture, or in the
  * scene under the units (`FrameParams.objectivesUnder`).
  */
@@ -11,19 +11,21 @@ export type ZoneSlot = 'ground' | 'under' | 'top';
 
 import { GPU_DEPTH_TEST } from '../depth';
 import type { FrameParams } from '../types';
-import { MAX_ZONES, ZONE_MIN_PX, ZONE_UNIFORM_BYTES, ZONE_VERTEX_FLOATS, ZONE_WGSL } from '../zoneShaders';
+import { ZONE_MIN_PX, ZONE_UNIFORM_BYTES, ZONE_VERTEX_FLOATS, ZONE_WGSL } from '../zoneShaders';
 
 type ZoneDraw = NonNullable<FrameParams['objectiveZones']>;
 
 interface Slot {
   pipeline: GPURenderPipeline;
   uniforms: GPUBuffer;
-  group: GPUBindGroup;
+  /** Made again with a larger `state` buffer. */
+  group: GPUBindGroup | null;
 }
 
 export class GpuZones {
   private buffer: GPUBuffer | null = null;
   private data: Float32Array | null = null;
+  private state: GPUBuffer | null = null;
   private readonly slots: Record<ZoneSlot, Slot>;
   private readonly staging = new Float32Array(ZONE_UNIFORM_BYTES / 4);
 
@@ -98,8 +100,7 @@ export class GpuZones {
     const make = (slot: ZoneSlot): Slot => {
       const pipeline = made ? made[slot] : device.createRenderPipeline(d![slot]);
       const uniforms = device.createBuffer({ label: `${pipeline.label} uniforms`, size: ZONE_UNIFORM_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-      const group = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: uniforms } }] });
-      return { pipeline, uniforms, group };
+      return { pipeline, uniforms, group: null };
     };
     this.slots = { ground: make('ground'), under: make('under'), top: make('top') };
   }
@@ -122,13 +123,27 @@ export class GpuZones {
     u[17] = ZONE_MIN_PX * (globalThis.devicePixelRatio || 1);
     u[18] = slot === 'ground' ? 0 : z.xray;
     u[19] = 0;
-    u.set(z.state.subarray(0, MAX_ZONES * 8), 20);
-    this.device.queue.writeBuffer(this.slots[slot].uniforms, 0, u);
+    const s = this.slots[slot];
+    this.device.queue.writeBuffer(s.uniforms, 0, u);
+    if (!this.state || this.state.size < z.state.byteLength) {
+      this.state?.destroy();
+      this.state = this.device.createBuffer({ label: "zones' state", size: Math.max(1024, z.state.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      for (const x of Object.values(this.slots)) x.group = null;
+    }
+    this.device.queue.writeBuffer(this.state, 0, z.state.buffer, z.state.byteOffset, z.state.byteLength);
+    s.group ??= this.device.createBindGroup({
+      layout: s.pipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: s.uniforms } },
+        { binding: 1, resource: { buffer: this.state } },
+      ],
+    });
   }
 
   draw(pass: GPURenderPassEncoder, z: ZoneDraw, slot: ZoneSlot): void {
     if (!z.count || !this.buffer) return;
     const s = this.slots[slot];
+    if (!s.group) return;
     pass.setPipeline(s.pipeline);
     pass.setBindGroup(0, s.group);
     pass.setVertexBuffer(0, this.buffer);
@@ -137,6 +152,7 @@ export class GpuZones {
 
   dispose(): void {
     this.buffer?.destroy();
+    this.state?.destroy();
     for (const s of Object.values(this.slots)) s.uniforms.destroy();
   }
 }

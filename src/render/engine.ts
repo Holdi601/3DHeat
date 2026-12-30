@@ -47,7 +47,7 @@ import { WeaponLayer, type LiveBoxes, type WeaponView } from './weapons';
 import { SalvoLayer } from './salvoLines';
 import { NearMissLayer } from './nearMissLines';
 import { useNearMiss } from '../state/nearMissStore';
-import { FireLayer, type FirePose, type FireView } from '../figures/fires';
+import { FireLayer, MAX_FIRES, type FirePose, type FireView } from '../figures/fires';
 import { FireBody, firesSoon } from '../data/fires';
 import { HitMarkLayer, MAX_MARKS, hitMarksStep, stepStats, type HitMarks, type MarkPose, type MarkView } from '../figures/hitmarks';
 import { forgetGpuTrackStore, gpuTrackStoreSliced, keyTime, kindIsStandIn, prioritiseLateKinds, registeredGpuTrackStore, takeModelAnswers, rowOfKey, trackFloats, TRACK_U32, type GpuTrackStore } from './gpuTracks/store';
@@ -172,7 +172,8 @@ import { worldTiles } from '../world/tileSet';
 import { boxOutsideFrustum, frustumPlanes } from './worldTiles';
 import { VolumeGestures, rayToVertical } from '../volumes/gestures';
 import { appendVolumeOverlay } from '../volumes/overlay';
-import { packVolumes, type VolumeDraw } from '../volumes/gpu';
+import { GL_VIEWS, MAX_VIEWS } from '../ranges/viewshedShaders';
+import { GL_VOLUMES, GPU_VOLUMES, packVolumes, type VolumeDraw } from '../volumes/gpu';
 import { volumeContourDraw } from './volumeContours';
 import { selectedVolume, useVolumeStore } from '../volumes/store';
 import { volumeFilter } from '../volumes/volume';
@@ -862,7 +863,7 @@ export class Engine {
   private readonly weaponBalls = new InstanceBatches();
   private readonly weaponTris = new VertexBuffer();
   /** Fires burning on units, from the data's fire_on to fire_off (figures/fires.ts); the GPU tracks' own triangles. */
-  private readonly fireLayer = new FireLayer();
+  private readonly fireLayer = new FireLayer(inApp ? Infinity : MAX_FIRES);
   private readonly fireTris = new VertexBuffer();
   /** Per person: the live track it is this frame (CPU path), valid where its stamp is this frame's. */
   private fireSlot = new Int32Array(0);
@@ -911,7 +912,7 @@ export class Engine {
   /** Marks where shots struck the units (figures/hitmarks.ts), onto the same triangles as the fires. */
   private readonly hitMarkLayer = new HitMarkLayer(inApp ? Infinity : MAX_MARKS);
   /** The fires and hit marks as each video member's camera sees them (`memberEffects.ts`): layers of their own, the host's picks kept. */
-  private readonly memberFireLayer = new FireLayer();
+  private readonly memberFireLayer = new FireLayer(inApp ? Infinity : MAX_FIRES);
   private readonly memberMarkLayer = new HitMarkLayer(inApp ? Infinity : MAX_MARKS);
   private readonly memberWeapons = new WeaponLayer();
   /** Where units out of sight were last seen (fog of war "Last known", `figures/lastKnown.ts`), onto the frame's triangles. */
@@ -1502,15 +1503,20 @@ export class Engine {
     };
   }
 
+  /** The volumes' block as the running renderer reads it. */
+  private volumeLayout() {
+    return this.live.backend === 'webgl2' ? GL_VOLUMES : GPU_VOLUMES;
+  }
+
   /**
    * The volumes filter for this frame, packed for the heat shaders: rebuilt
    * only when the volumes or the filter change.
    */
   private frameVolumes(): VolumeDraw | null {
     const v = useVolumeStore.getState();
-    if (this.volumeDrawFrom !== v.volumes || this.volumeDraw?.mode !== (v.filter === 'inside' ? 1 : v.filter === 'outside' ? 2 : undefined)) {
+    if (this.volumeDrawFrom !== v.volumes || (this.volumeDraw && this.volumeDraw.layout !== this.volumeLayout()) || this.volumeDraw?.mode !== (v.filter === 'inside' ? 1 : v.filter === 'outside' ? 2 : undefined)) {
       this.volumeDrawFrom = v.volumes;
-      this.volumeDraw = packVolumes(v.volumes, v.filter);
+      this.volumeDraw = packVolumes(v.volumes, v.filter, this.volumeLayout());
     }
     return this.volumesLive() ? this.volumeDraw : null;
   }
@@ -3276,7 +3282,7 @@ export class Engine {
       const ortho = persp ? 0 : this.camera.orthoHeight / hgt;
       const eye = this.camPos;
       this.drawFires(this.dataset, store, t, eye, ortho ? () => ortho : (x, y, z) => Math.hypot(x - eye[0], y - eye[1], z - eye[2]) / focal);
-    }
+    } else this.fireLayer.left = 0;
     if (s.team.hitMarks && this.dataset) {
       const ortho = persp ? 0 : this.camera.orthoHeight / hgt;
       const eye = this.camPos;
@@ -3291,6 +3297,7 @@ export class Engine {
    */
   private drawFires(d: Dataset, store: GpuTrackStore | null, t: number, eye: ArrayLike<number>, pixelSize: (x: number, y: number, z: number) => number): void {
     const fires = firesSoon(d);
+    this.fireLayer.left = 0;
     if (!fires.count) return;
     this.posesFor(d, store, t, eye, pixelSize);
     const v = this.fireView;
@@ -5614,6 +5621,7 @@ export class Engine {
     let trailVertCount = 0;
     let keptTrails: KeptTrails | null = null;
     let trailsLeft = 0;
+    let rawSamples = false;
     // Still being built (a slice a frame): neither path draws the units yet, and frames keep coming until it is done.
     const gpuPending = gpuAsked === undefined;
     if (gpuPending || slicePending()) this.invalidate(2);
@@ -5666,6 +5674,7 @@ export class Engine {
             ? tl.windowSeconds
             : Number.POSITIVE_INFINITY;
         const raw = this.cursor.buildRawSamples(cursorAt, span, visible);
+        rawSamples = true;
         cubes = raw.data;
         cubeCount = raw.count;
         if (cubes) cubeCount = this.filterCubes(cubes, cubeCount, CUBE_STRIDE, this.cursor.cubeRows, null, null);
@@ -5950,6 +5959,7 @@ export class Engine {
           k: gameUnitsPerMetreOf(d),
           t: cursorAt,
           floorY: d.bounds.minY,
+          views: this.live.backend === 'webgl2' ? GL_VIEWS : MAX_VIEWS,
         });
       } else this.rangeLayer.clearInfo();
       // The tactical display's range rings and altitude ladders.
@@ -6004,6 +6014,9 @@ export class Engine {
       }
     }
     noteLeftOut('trails', !raceBuilt && s.mode === 'team' ? trailsLeft : 0);
+    noteLeftOut('samples', !raceBuilt && s.mode === 'team' && rawSamples ? (this.cursor?.rawLeft ?? 0) : 0);
+    noteLeftOut('views', this.rangeDraw ? this.rangeLayer.uncut : 0);
+    noteLeftOut('fires', !raceBuilt && s.mode === 'team' ? this.fireLayer.left : 0);
     noteLeftOut('hitMarks', !raceBuilt && s.mode === 'team' && this.hitMarkLayer.drawn.count ? this.hitMarkLayer.left : 0);
     // The fires and hit marks as each video member's camera sees them: built with the host's camera they grew in a
     // member's picture as the host flew away (user test 2026-12-20, `memberEffects.ts`).
@@ -6475,7 +6488,7 @@ export class Engine {
       followCut: this.followCutNow(),
       volumes: volumeDraw,
       // Where the volumes cut the level: in every mode, the race tab aside.
-      volumeContours: raceTab ? null : volumeContourDraw(useVolumeStore.getState().volumes),
+      volumeContours: raceTab ? null : volumeContourDraw(useVolumeStore.getState().volumes, this.volumeLayout()),
       ranges: !raceBuilt && !raceTab && s.mode === 'team' && !gpuStore ? this.rangeDraw : null,
     };
 

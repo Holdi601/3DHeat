@@ -269,7 +269,7 @@ pub struct Zones {
     /// The smallest radius drawn, device pixels.
     pub min_px: f32,
     pub count: u32,
-    /// `MAX_ZONES * ZONE_STATE_FLOATS`.
+    /// `ZONE_STATE_FLOATS` a zone, as many zones as there are.
     pub state: Vec<f32>,
     pub verts: Option<Vec<f32>>,
 }
@@ -650,7 +650,8 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
                     let ground = s.take()? == 1;
                     let head = f(s.slice(2)?);
                     let count = s.take()?;
-                    let state = f(s.slice((MAX_ZONES * ZONE_STATE_FLOATS) as usize)?);
+                    let zones = s.take()? as usize;
+                    let state = f(s.slice(zones * ZONE_STATE_FLOATS as usize)?);
                     let verts = if s.take()? == 1 { Some(f(s.slice(count as usize * ZONE_VERTEX_FLOATS as usize)?)) } else { None };
                     o.zones = Some(Zones { ground, xray: head[0], min_px: head[1], count, state, verts });
                 }
@@ -662,8 +663,18 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
                     o.spawns = Some(Spawns { count, lines, dpr, data });
                 }
                 if s.take()? == 1 {
-                    let block = f(s.slice(VOLUME_BLOCK_FLOATS as usize)?);
-                    let colors = f(s.slice(MAX_GPU_VOLUMES as usize * 4)?);
+                    let (n, points) = (s.take()? as usize, s.take()? as usize);
+                    let most = MAX_GPU_VOLUMES as usize;
+                    let (info, poly) = (4 + most * 12, 4 + most * 16);
+                    let mut block = vec![0f32; VOLUME_BLOCK_FLOATS as usize];
+                    if n > most || poly + points * 2 > block.len() {
+                        bail!("{n} volumes with {points} outline points");
+                    }
+                    block[..4 + n * 12].copy_from_slice(&f(s.slice(4 + n * 12)?));
+                    block[info..info + n * 4].copy_from_slice(&f(s.slice(n * 4)?));
+                    block[poly..poly + points * 2].copy_from_slice(&f(s.slice(points * 2)?));
+                    let mut colors = f(s.slice(n * 4)?);
+                    colors.resize(most * 4, 0.0);
                     let inv = f(s.slice(16)?);
                     o.contours = Some(Contours { block, colors, inv });
                 }

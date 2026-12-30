@@ -32,6 +32,7 @@
   "volumes.row.exclude": "исклучи",
   "volumes.row.duplicate": "Дуплирај",
   "volumes.row.delete": "Избриши",
+  "volumes.row.droppedManyTitle": "Not applied to the heat filter: at most 256 volumes and 4,096 outline points in all fit the graphics card in one pass. Statistics and export still count it.",
   "volumes.row.droppedTitle": "Не е применет на топлинскиот филтер: до GPU стигнуваат најмногу 8 волумени и 64 точки од контура вкупно. Статистиката и извозот сепак го сметаат.",
   "volumes.edit.floor": "Под",
   "volumes.edit.ceil": "Таван",

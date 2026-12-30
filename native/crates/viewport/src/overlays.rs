@@ -46,6 +46,8 @@ pub struct Overlays {
     zone_under: wgpu::RenderPipeline,
     zone_top: wgpu::RenderPipeline,
     zone_buf: Option<wgpu::Buffer>,
+    /// The zones' owners and captures, `ZONE_STATE_FLOATS` each: written with every packet, made larger with more zones.
+    zone_state: Option<wgpu::Buffer>,
     spawn_layout: wgpu::BindGroupLayout,
     spawn_marks: wgpu::RenderPipeline,
     spawn_lines: wgpu::RenderPipeline,
@@ -98,7 +100,18 @@ impl Overlays {
             })
         };
 
-        let zone_layout = layout("zones", &[uniform_entry(0)]);
+        let zone_layout = layout(
+            "zones",
+            &[
+                uniform_entry(0),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::VERTEX,
+                    ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None },
+                    count: None,
+                },
+            ],
+        );
         let zl = pipeline_layout(&zone_layout);
         let zm = module("zones", W_ZONE);
         const ZONE_ATTRS: [wgpu::VertexAttribute; 3] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x4];
@@ -133,11 +146,23 @@ impl Overlays {
         let cm = module("volume contours", W_CONTOUR);
         let contour = make("volume contours", &cl, &cm, "vsContour", "fsContour", &[], out_format, false, None);
 
-        Self { zone_layout, zone_ground, zone_under, zone_top, zone_buf: None, spawn_layout, spawn_marks, spawn_lines, spawn_buf: None, contour_layout, contour }
+        Self { zone_layout, zone_ground, zone_under, zone_top, zone_buf: None, zone_state: None, spawn_layout, spawn_marks, spawn_lines, spawn_buf: None, contour_layout, contour }
     }
 
-    /// A packet's kept arrays, when new.
-    pub fn take(&mut self, device: &wgpu::Device, o: &packet::Overlays) {
+    /// A packet's kept arrays, when new, and the zones' state.
+    pub fn take(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, o: &packet::Overlays) {
+        if let Some(z) = o.zones.as_ref().filter(|z| !z.state.is_empty()) {
+            let bytes = z.state.len() as u64 * 4;
+            if self.zone_state.as_ref().is_none_or(|b| b.size() < bytes) {
+                self.zone_state = Some(device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("zones' state"),
+                    size: bytes.next_power_of_two().max(1024),
+                    usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                }));
+            }
+            queue.write_buffer(self.zone_state.as_ref().unwrap(), 0, bytemuck::cast_slice(&z.state));
+        }
         let mk = |label: &str, v: &[f32]| crate::buffer_init(&device, &wgpu::util::BufferInitDescriptor { label: Some(label), contents: bytemuck::cast_slice(v), usage: wgpu::BufferUsages::VERTEX });
         if let Some(v) = o.zones.as_ref().and_then(|z| z.verts.as_ref()).filter(|v| !v.is_empty()) {
             self.zone_buf = Some(mk("zones", v));
@@ -148,7 +173,7 @@ impl Overlays {
     }
 
     /// The zones' uniforms (`GpuZones.prepare`): the view, pixels a unit at one unit's depth, the
-    /// smallest radius, the xray (0 on the ground), the zones' state.
+    /// smallest radius, the xray (0 on the ground). Their state is a storage binding beside it.
     pub fn zone_uniform(p: &Packet, z: &Zones, slot: ZoneSlot) -> Vec<f32> {
         let f = p.frame.as_ref().unwrap();
         let mut u = vec![0f32; ZONE_UNIFORM_BYTES as usize / 4];
@@ -156,8 +181,6 @@ impl Overlays {
         u[16] = p.f(F_PROJ5) * p.f(F_HEIGHT) / 2.0;
         u[17] = z.min_px;
         u[18] = if slot == ZoneSlot::Ground { 0.0 } else { z.xray };
-        let n = z.state.len().min(u.len() - 20);
-        u[20..20 + n].copy_from_slice(&z.state[..n]);
         u
     }
 
@@ -196,8 +219,9 @@ impl Overlays {
         wgpu::BindGroupEntry { binding, resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: buf, offset, size: wgpu::BufferSize::new(size) }) }
     }
 
-    pub fn zone_group(&self, device: &wgpu::Device, buf: &wgpu::Buffer, offset: u64) -> wgpu::BindGroup {
-        Self::group(device, &self.zone_layout, &[Self::uniform(0, buf, offset, ZONE_UNIFORM_BYTES as u64)])
+    pub fn zone_group(&self, device: &wgpu::Device, buf: &wgpu::Buffer, offset: u64) -> Option<wgpu::BindGroup> {
+        let state = wgpu::BindGroupEntry { binding: 1, resource: self.zone_state.as_ref()?.as_entire_binding() };
+        Some(Self::group(device, &self.zone_layout, &[Self::uniform(0, buf, offset, ZONE_UNIFORM_BYTES as u64), state]))
     }
 
     pub fn spawn_group(&self, device: &wgpu::Device, buf: &wgpu::Buffer, offset: u64) -> wgpu::BindGroup {

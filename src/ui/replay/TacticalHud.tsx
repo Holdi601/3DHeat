@@ -206,14 +206,18 @@ export function TacticalHud() {
     if (!dataset) return [];
     const [t0, t1] = dataset.timeRange;
     const span = Math.max(1e-6, t1 - t0);
-    return events
-      .filter((e) => e.kind !== 'other')
-      .slice(0, 600)
-      .map((e) => ({
-        at: ((e.time - t0) / span) * 100,
-        kind: e.kind,
-        time: e.time,
-      }));
+    // One tick a kind and thousandth of the line: every event of the match has its place on it, however many there are.
+    const seen = new Set<string>();
+    const out: { at: number; kind: (typeof events)[number]['kind']; time: number }[] = [];
+    for (const e of events) {
+      if (e.kind === 'other') continue;
+      const at = ((e.time - t0) / span) * 100;
+      const key = `${e.kind}|${Math.round(at * 10)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ at, kind: e.kind, time: e.time });
+    }
+    return out;
   }, [dataset, events]);
 
   const subject = shot?.person ?? follow;

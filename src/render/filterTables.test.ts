@@ -14,7 +14,7 @@ import {
   splitMeterKey,
   splitSideCounts,
 } from './filterTables';
-import { FILTER_MASK_CAPACITY, type ActiveFilter } from './types';
+import { type ActiveFilter } from './types';
 import { FILTER_PASS_FS, HEAT_VS, LINE_HEAT_VS } from './webgl2/shaders';
 import { FILTER_PASS_WGSL, HEAT_WGSL, LINE_HEAT_WGSL } from './webgpu/shaders';
 
@@ -215,12 +215,16 @@ describe('the person filter', () => {
     expect(FILTER_PASS_WGSL).toContain('bits[w] = bits[w] & acc;');
   });
 
-  it('holds tens of thousands of people, and nobody past the capacity', () => {
-    const ds = dataset(FILTER_MASK_CAPACITY + 10);
-    const [f] = buildActiveFilters(ds, [{ kind: 'persons', allowed: [40_000, FILTER_MASK_CAPACITY + 5] }]);
-    expect(f.mask!.length).toBe(FILTER_MASK_CAPACITY);
-    expect(f.mask![40_000]).toBe(255);
-    expect(FILTER_MASK_CAPACITY).toBeGreaterThanOrEqual(65_536);
+  it('holds every person of thousands of matches: no end at 65,536 ids', () => {
+    const people = 300_000;
+    const [f] = buildActiveFilters(dataset(people), [{ kind: 'persons', allowed: [40_000, 65_541, 299_999] }]);
+    expect(f.mask!.length).toBe(people);
+    // As the shader reads the packed table (`FILTER_PASS_WGSL` passes()).
+    const table = packFilterTable([f]);
+    const passes = (c: number) => c < table[4 + 2] && ((table[table[4 + 3] + (c >> 5)] >>> (c & 31)) & 1) === 1;
+    const drawn: number[] = [];
+    for (let c = 0; c < people + 100; c++) if (passes(c)) drawn.push(c);
+    expect(drawn).toEqual([40_000, 65_541, 299_999]);
   });
 
   it('changes its key, and so the accumulation, with the selection', () => {
@@ -247,9 +251,10 @@ describe('the heat shaders', () => {
     }
   });
 
-  it('size the filter masks for the person filter', () => {
-    expect(FILTER_PASS_FS).toContain(`c < ${FILTER_MASK_CAPACITY}`);
-    expect(FILTER_PASS_WGSL).toContain(`FILTER_MASK_CAPACITY : u32 = ${FILTER_MASK_CAPACITY}u`);
+  it('end a filter mask only where its ids do', () => {
+    expect(FILTER_PASS_FS).toContain('c < uMaskLen &&');
+    expect(FILTER_PASS_WGSL).toContain('if (c >= table[at + 2u]) { return false; }');
+    for (const src of [FILTER_PASS_FS, FILTER_PASS_WGSL]) expect(src).not.toMatch(/65_?536/);
   });
 });
 

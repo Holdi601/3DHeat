@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../state/types';
 import { burningAt, burningCount, burningOn, FireBody, firesOf, zoneOf } from './fires';
-import { DEFAULT_PLACE, FireLayer, MAX_NEAR, zoneAlong, type FirePose } from '../figures/fires';
+import { DEFAULT_PLACE, FireLayer, MAX_FIRES, MAX_NEAR, zoneAlong, type FirePose } from '../figures/fires';
 import { burningText } from '../ui/replay/burning';
 import { VertexBuffer } from '../race/geometry';
 
@@ -166,6 +166,29 @@ describe('fire layer', () => {
     const foot = [(out.data[0] + out.data[7]) / 2, out.data[1], (out.data[2] + out.data[9]) / 2];
     expect(foot[1]).toBeCloseTo(b, 3);
     expect(foot[2]).toBeCloseTo(a, 3);
+  });
+
+  it('draws every fire in the app and says what a browser leaves out; the largest on screen in detail', () => {
+    const n = MAX_FIRES + 1000;
+    const rows: Row[] = [...track(0, 30)];
+    for (let i = 0; i < n; i++) rows.push({ p: 0, t: 5, event: 'fire_on', id: `f${i}` });
+    const f = firesOf(dataset(rows, 1));
+    // Each fire at a place of its own: the later ones farther off, so smaller.
+    for (let k = 0; k < f.count; k++) f.local.set([k, 0, 0], k * 3);
+    const view = { t: 10, eye: [0, 0, 0] as const, pixelSize: (x: number, y: number, z: number) => Math.hypot(x, y, z) / 10_000 + 1e-4, units: 1, poseOf: pose(0) };
+    const app = new FireLayer(Infinity);
+    const out = new VertexBuffer();
+    expect(app.build(f, view, out)).toBe(n);
+    expect(app.left).toBe(0);
+    // From the next frame on the largest are the ones in detail, whatever order the fires come in.
+    out.reset();
+    app.build(f, view, out);
+    expect(app.near).toBe(MAX_NEAR);
+    expect(app.near + app.far).toBe(n);
+    const web = new FireLayer();
+    out.reset();
+    expect(web.build(f, view, out)).toBe(MAX_FIRES);
+    expect(web.left).toBe(1000);
   });
 
   it('keeps flooding apart from fire: its own spans, paired by floodId, drawn as water at the waterline', () => {

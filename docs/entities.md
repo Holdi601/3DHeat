@@ -41,4 +41,4 @@ The selection is cleared on every new dataset. The Match tab sets the same selec
 
 ## For developers
 
-The selection is stored as a *persons* filter ([Filters](filters.md#for-developers)). The shader's mask holds 65,536 person ids; a person past that is not drawn in the heat while a selection is active.
+The selection is stored as a *persons* filter ([Filters](filters.md#for-developers)). The shader's mask grows with the number of people, so any selection applies to all of them; WebGL2 holds 16.7 million (a texture 4,096 texels a side).

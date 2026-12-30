@@ -3,7 +3,7 @@
  * fullscreen pass over the scene's depth, blended over the composited picture.
  */
 
-import { VOL_CFG, VOL_INFO, VOL_M, VOL_POLY, VOLUME_BLOCK_FLOATS } from '../../volumes/gpu';
+import { VOL_CFG, VOL_M } from '../../volumes/gpu';
 import type { FrameParams } from '../types';
 import { invert4, VOLUME_CONTOUR_FS, type VolumeContourDraw } from '../volumeContours';
 import { compileProgram, UniformCache } from './glutil';
@@ -27,11 +27,11 @@ export class GlVolumeContours {
     const b = c.block;
     gl.uniform4f(u.loc('uVolCfg'), b[VOL_CFG], b[VOL_CFG + 1], b[VOL_CFG + 2], b[VOL_CFG + 3]);
     const m = u.loc('uVolM[0]') ?? u.loc('uVolM');
-    if (m) gl.uniform4fv(m, b.subarray(VOL_M, VOL_INFO));
+    if (m) gl.uniform4fv(m, b.subarray(VOL_M, c.layout.info));
     const info = u.loc('uVolInfo[0]') ?? u.loc('uVolInfo');
-    if (info) gl.uniform4fv(info, b.subarray(VOL_INFO, VOL_POLY));
+    if (info) gl.uniform4fv(info, b.subarray(c.layout.info, c.layout.poly));
     const poly = u.loc('uVolPoly[0]') ?? u.loc('uVolPoly');
-    if (poly) gl.uniform4fv(poly, b.subarray(VOL_POLY, VOLUME_BLOCK_FLOATS));
+    if (poly) gl.uniform4fv(poly, b.subarray(c.layout.poly, c.layout.floats));
     const col = u.loc('uVolColor[0]') ?? u.loc('uVolColor');
     if (col) gl.uniform4fv(col, c.colors);
     u.mat4('uInvViewProj', invert4(params.viewProj, this.inv));

@@ -1811,7 +1811,7 @@ impl Renderer {
             self.figures.take_top(&self.device, top);
         }
         if let Some(o) = &p.overlays {
-            self.overlays.take(&self.device, o);
+            self.overlays.take(&self.device, &self.queue, o);
         }
         if let Some(r) = &p.ranges {
             self.ranges.take(&self.device, &self.queue, r);
@@ -4819,6 +4819,7 @@ impl Renderer {
     fn range_groups(&mut self, encoder: &mut wgpu::CommandEncoder, p: &Packet) -> crate::ranges::RangeGroups {
         let mut g = crate::ranges::RangeGroups::default();
         let Some(r) = p.ranges.as_ref() else { return g };
+        self.ranges.fit(&self.device, encoder, r);
         let off = self.ring.push(bytemuck::cast_slice(&r.shell_uniform), 256);
         g.shell = Some(self.ranges.view_group(&self.device, &self.ring.buf, off, SHELL_UNIFORM_BYTES as u64));
         if self.level.is_empty() {
@@ -4858,12 +4859,12 @@ impl Renderer {
         if let Some(z) = &o.zones {
             if scene && z.ground {
                 let off = self.ring.push(bytemuck::cast_slice(&Overlays::zone_uniform(p, z, ZoneSlot::Ground)), 256);
-                g.zone_ground = Some(self.overlays.zone_group(&self.device, &self.ring.buf, off));
+                g.zone_ground = self.overlays.zone_group(&self.device, &self.ring.buf, off);
             }
             // Under the units in the scene, else over the picture: at the frame's xray either way.
             if scene == under {
                 let off = self.ring.push(bytemuck::cast_slice(&Overlays::zone_uniform(p, z, ZoneSlot::Top)), 256);
-                g.zone_over = Some(self.overlays.zone_group(&self.device, &self.ring.buf, off));
+                g.zone_over = self.overlays.zone_group(&self.device, &self.ring.buf, off);
             }
         }
         if scene {

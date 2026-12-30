@@ -52,8 +52,8 @@ import { filterColumnData, packFilterTable, packSignTables } from '../filterTabl
 import { UNDER_COLUMN } from '../../cut/under';
 import { isPairColumn, PAIR_CORE } from '../../versus/pair';
 import { CURVE_LUT_SIZE } from '../../state/curve';
-import { MAX_GPU_VOLUMES, VOLUME_BLOCK_FLOATS } from '../../volumes/gpu';
-import { MAX_ZONES, ZONE_MIN_PX, ZONE_STATE_FLOATS, ZONE_VERTEX_FLOATS } from '../zoneShaders';
+import { GPU_VOLUMES, VOL_M } from '../../volumes/gpu';
+import { ZONE_MIN_PX, ZONE_STATE_FLOATS, ZONE_VERTEX_FLOATS } from '../zoneShaders';
 import { SPAWN_INSTANCE_FLOATS } from '../spawnMarks';
 import { invert4 } from '../volumeContours';
 import { ViewshedPlan } from '../../ranges/viewshed';
@@ -1408,7 +1408,7 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
     if (volKey !== this.volumeKey || all) {
       this.volumeKey = volKey;
       w.open(SECTION.volumes);
-      w.floats(vol ? vol.block : new Float32Array(VOLUME_BLOCK_FLOATS));
+      w.floats(vol ? vol.block : new Float32Array(GPU_VOLUMES.floats));
       w.close();
     }
     // The tactical display's screen pass: its block for the render size, when it changes.
@@ -1836,9 +1836,8 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
       w.word(z.ground ? 1 : 0);
       w.floats([z.xray, ZONE_MIN_PX * dpr]);
       w.word(z.count);
-      const state = new Float32Array(MAX_ZONES * ZONE_STATE_FLOATS);
-      state.set(z.state.subarray(0, state.length));
-      w.floats(state);
+      w.word(z.state.length / ZONE_STATE_FLOATS);
+      w.floats(z.state);
       const fresh = s.zones !== z.verts;
       w.word(fresh ? 1 : 0);
       if (fresh) {
@@ -1859,10 +1858,15 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
     }
     w.word(c ? 1 : 0);
     if (c) {
-      w.floats(c.block.subarray(0, VOLUME_BLOCK_FLOATS));
-      const colors = new Float32Array(MAX_GPU_VOLUMES * 4);
-      colors.set(c.colors.subarray(0, colors.length));
-      w.floats(colors);
+      // Only what the volumes there are take of the block, which holds many.
+      const b = c.block;
+      const l = c.layout;
+      w.word(c.count);
+      w.word(c.points);
+      w.floats(b.subarray(0, VOL_M + c.count * 12));
+      w.floats(b.subarray(l.info, l.info + c.count * 4));
+      w.floats(b.subarray(l.poly, l.poly + c.points * 2));
+      w.floats(c.colors.subarray(0, c.count * 4));
       w.floats(invert4(p.viewProj, this.invView));
     }
     w.close();

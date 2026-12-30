@@ -32,6 +32,7 @@
   "volumes.row.exclude": "udeluk",
   "volumes.row.duplicate": "Duplikér",
   "volumes.row.delete": "Slet",
+  "volumes.row.droppedManyTitle": "Not applied to the heat filter: at most 256 volumes and 4,096 outline points in all fit the graphics card in one pass. Statistics and export still count it.",
   "volumes.row.droppedTitle": "Ikke anvendt i varmefilteret: højst 8 volumener og 64 konturpunkter i alt når GPU'en. Statistik og eksport tæller den stadig med.",
   "volumes.edit.floor": "Gulv",
   "volumes.edit.ceil": "Loft",

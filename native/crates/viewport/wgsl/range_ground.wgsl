@@ -2,11 +2,11 @@
 struct U {
   viewProj: mat4x4f,
   origin: vec4f,
-  views: array<vec4f, 24>,
+  views: array<vec4f, 192>,
   faces: vec4f,
-  ground: array<vec4f, 4>,
-  colour: array<vec4f, 4>,
-  dir: array<vec4f, 4>,
+  ground: array<vec4f, 32>,
+  colour: array<vec4f, 32>,
+  dir: array<vec4f, 32>,
 };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var viewDepth: texture_depth_2d_array;
@@ -64,18 +64,15 @@ fn ringAA(x: f32, fw: f32) -> f32 {
 fn fsGround(v: V) -> @location(0) vec4f {
   var acc = vec4f(0.0);
   let count = i32(u.origin.w);
-  // Derivatives first, for every view, before anything branches.
-  var rs: array<f32, 4>;
-  var fws: array<f32, 4>;
-  for (var i = 0; i < 4; i++) {
-    rs[i] = length(v.rel - u.views[i * 6].xyz);
-    fws[i] = fwidth(rs[i]);
-  }
-  for (var i = 0; i < 4; i++) {
+  // The neighbouring pixels' points once, before anything branches: each view's ring width from them.
+  let across = v.rel + dpdx(v.rel);
+  let down = v.rel + dpdy(v.rel);
+  for (var i = 0; i < count; i++) {
     let g = u.ground[i];
-    let r = rs[i];
-    let fw = fws[i];
-    if (i >= count || g.w <= 0.0 || r > g.z || r < g.x) { continue; }
+    let eye = u.views[i * 6].xyz;
+    let r = length(v.rel - eye);
+    let fw = abs(length(across - eye) - r) + abs(length(down - eye) - r);
+    if (g.w <= 0.0 || r > g.z || r < g.x) { continue; }
     let dr = u.dir[i];
     if (dr.w > 0.0) {
       let q = v.rel - u.views[i * 6].xyz;

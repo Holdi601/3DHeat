@@ -26,6 +26,18 @@ export interface RangeView {
   cone?: { fwd: [number, number, number]; tanH: number } | null;
 }
 
+/** How many views a backend's depth array has room for, to hold these: doubled from four, so it seldom grows. */
+export function viewRoom(views: readonly (RangeView | null)[], have = 0): number {
+  let need = 0;
+  views.forEach((v, i) => {
+    if (v) need = i + 1;
+  });
+  if (need <= have) return have;
+  let n = Math.max(4, have);
+  while (n < need) n *= 2;
+  return Math.min(n, MAX_VIEWS);
+}
+
 interface Face {
   id: number;
   eye: [number, number, number];
@@ -35,10 +47,15 @@ interface Face {
 }
 
 export class ViewshedPlan {
-  readonly faces: Face[] = Array.from({ length: MAX_VIEWS * 6 }, () => ({ id: -1, eye: [0, 0, 0], far: 0, taken: false }));
+  readonly faces: Face[];
   private level: unknown = null;
   /** Whether faces are still waiting to be taken (the engine keeps drawing frames until they are). */
   pending = false;
+
+  /** `most`: the views the backend holds. */
+  constructor(private readonly most = MAX_VIEWS) {
+    this.faces = Array.from({ length: most * 6 }, () => ({ id: -1, eye: [0, 0, 0], far: 0, taken: false }));
+  }
 
   /** Forget every face (a new level). */
   invalidate(): void {
@@ -55,7 +72,7 @@ export class ViewshedPlan {
       this.invalidate();
     }
     const want: [number, number][] = [];
-    for (let s = 0; s < MAX_VIEWS; s++) {
+    for (let s = 0; s < this.most; s++) {
       const v = views[s];
       for (let f = 0; f < 6; f++) {
         const face = this.faces[s * 6 + f];
@@ -92,7 +109,7 @@ export class ViewshedPlan {
    * The shaders' `views`: per face its eye relative to `origin` and its reach
    * (0 for a face not taken, whose directions all count as seen).
    */
-  uniforms(views: readonly (RangeView | null)[], origin: ArrayLike<number>, out = new Float32Array(MAX_VIEWS * 6 * 4)): Float32Array {
+  uniforms(views: readonly (RangeView | null)[], origin: ArrayLike<number>, out = new Float32Array(this.most * 6 * 4)): Float32Array {
     for (let i = 0; i < this.faces.length; i++) {
       const f = this.faces[i];
       const v = views[Math.floor(i / 6)];

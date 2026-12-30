@@ -6,8 +6,6 @@ import { CURVE_U0, CURVE_U1 } from '../../state/curve';
 import { TEAM_CHROMA, TEAM_LIGHTNESS, teamPaletteLab } from '../colors';
 import {
   BLOCK_TEX_WIDTH,
-  FILTER_MASK_CAPACITY,
-  FILTER_MASK_ROWS,
   FILTER_MASK_WIDTH,
   HEAT_DEPTH_LAYERS,
   PEEL_EPSILON,
@@ -680,7 +678,7 @@ export const FILTER_PASS_FS = `#version 300 es
 precision highp float;
 precision highp int;
 uniform sampler2D uCol;   // the filter's per-row values
-uniform sampler2D uMask;  // category allow-mask, ${FILTER_MASK_ROWS} rows of ${FILTER_MASK_WIDTH}
+uniform sampler2D uMask;  // category allow-mask, rows of ${FILTER_MASK_WIDTH}, as many as its ids take
 uniform int  uMode;       // 1 range, 2 categories
 uniform vec2 uRange;
 uniform int  uMaskLen;    // ids the mask holds
@@ -691,10 +689,9 @@ void main() {
   if (uMode == 1) {
     ok = v >= uRange.x && v <= uRange.y;
   } else {
-    // An id past the mask was never allowed; the mask holds up to
-    // ${FILTER_MASK_CAPACITY}, enough for the person filter's tens of thousands.
+    // An id past the mask was never allowed; it has a texel for every id.
     int c = int(v);
-    ok = v >= 0.0 && c < uMaskLen && c < ${FILTER_MASK_CAPACITY} &&
+    ok = v >= 0.0 && c < uMaskLen &&
       texelFetch(uMask, ivec2(c & ${FILTER_MASK_WIDTH - 1}, c >> ${Math.log2(FILTER_MASK_WIDTH)}), 0).r > 0.5;
   }
   outPass = vec4(ok ? 1.0 : 0.0);

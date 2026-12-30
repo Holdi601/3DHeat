@@ -3,9 +3,10 @@ struct U {
   viewProj: mat4x4f,
   // x: pixels a world unit at one unit's depth, y: the smallest radius in pixels, z: xray.
   scale: vec4f,
-  zones: array<vec4f, 64>,
 };
 @group(0) @binding(0) var<uniform> u: U;
+// Two a zone, as many zones as there are.
+@group(0) @binding(1) var<storage, read> zones: array<vec4f>;
 
 struct V {
   @builtin(position) pos: vec4f,
@@ -25,8 +26,8 @@ fn vsZone(@location(0) pos: vec3f, @location(1) mid: vec3f, @location(2) part: v
   var o: V;
   o.pos = u.viewProj * vec4f(p, 1.0);
   o.part = part.x;
-  o.owner = u.zones[z * 2u];
-  o.by = u.zones[z * 2u + 1u];
+  o.owner = zones[z * 2u];
+  o.by = zones[z * 2u + 1u];
   o.angle = part.y;
   return o;
 }

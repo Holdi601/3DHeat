@@ -4,7 +4,7 @@ import { GAMES, RANGES, defaultArmament, detectRangeGame, readCatalogue, unitWea
 import { Loadouts } from './loadout';
 import { DEFAULT_RANGES, readRanges } from './settings';
 import { BAND, CONE_RINGS, CONE_SEGMENTS, SHELL_FLOATS, SPHERE_RINGS, SPHERE_SEGMENTS, buildShells, dropReach, shellMesh, weaponColour, type RangeUnit } from './shells';
-import { ViewshedPlan, type RangeView } from './viewshed';
+import { ViewshedPlan, viewRoom, type RangeView } from './viewshed';
 import { ViewFov, acrossOf, gameFov, magnified, upOf } from './view';
 import { RecordedRadars, gameSensors, sectorShape, sensorBands, sensorsFor, turned } from './sensors';
 import { FACES, MAX_VIEWS, faceOf, faceUv } from './viewshedShaders';
@@ -289,6 +289,23 @@ describe('line of sight', () => {
     expect([u[0], u[3]]).toEqual([20, 1000]);
     // A slot not in use: nothing taken, reach 0.
     expect(u[6 * 4 + 3]).toBe(0);
+  });
+
+  it('holds a view for every unit the settings can show', () => {
+    expect(MAX_VIEWS).toBeGreaterThanOrEqual(readRanges({ maxUnits: 1e9 }).maxUnits);
+    const views = Array.from({ length: MAX_VIEWS }, (_, i): RangeView => ({ id: i, eye: [i, 0, 0], far: 1000, tolerance: 5, band: [0, 500, 1000], colour: [1, 1, 1] }));
+    const plan = new ViewshedPlan();
+    const taken = new Set<number>();
+    for (let frame = 0; frame < MAX_VIEWS * 2; frame++) for (const f of plan.plan(views, 'level', 3)) taken.add(f);
+    expect(taken.size).toBe(MAX_VIEWS * 6);
+    expect(plan.pending).toBe(false);
+    expect(plan.uniforms(views, [0, 0, 0])[(MAX_VIEWS * 6 - 1) * 4 + 3]).toBe(1000);
+    // The views' depth grows with the units shown, and never shrinks under them.
+    expect(viewRoom([])).toBe(0);
+    expect(viewRoom(views.slice(0, 1))).toBe(4);
+    expect(viewRoom(views.slice(0, 6), 4)).toBe(8);
+    expect(viewRoom(views, 8)).toBe(MAX_VIEWS);
+    expect(viewRoom(views.slice(0, 2), 16)).toBe(16);
   });
 });
 

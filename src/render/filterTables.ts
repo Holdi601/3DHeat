@@ -1,7 +1,7 @@
 import type { Dataset, FilterSpec, SplitRule, ViewMode } from '../state/types';
 import { UNDER_COLUMN, underOf } from '../cut/under';
 import { isPairColumn, PAIR_CODES, pairOf } from '../versus/pair';
-import { FILTER_MASK_CAPACITY, type ActiveFilter, type SplitMode } from './types';
+import { type ActiveFilter, type SplitMode } from './types';
 
 /**
  * What the heat pass is told about filters, groups and the difference split.
@@ -83,8 +83,8 @@ export function activeFilterFlags(ds: Dataset | null, filters: FilterSpec[]): bo
  * The store's filters as the renderers apply them: every active one.
  *
  * `cache` keeps each spec's description across frames, keyed by the spec object,
- * which the store replaces on every change: the person filter's mask is up to
- * 65,536 bytes and is built once per selection rather than once per frame. The
+ * which the store replaces on every change: the person filter's mask is a
+ * byte a person and is built once per selection rather than once per frame. The
  * caller clears it when the dataset changes.
  */
 export function buildActiveFilters(
@@ -138,7 +138,7 @@ export function packFilterTable(filters: readonly ActiveFilter[]): Uint32Array {
   const starts: number[] = [];
   for (const f of filters) {
     starts.push(words);
-    if (f.kind === 'categories') words += Math.ceil(Math.min(f.mask?.length ?? 0, FILTER_MASK_CAPACITY) / 32);
+    if (f.kind === 'categories') words += Math.ceil((f.mask?.length ?? 0) / 32);
   }
   const table = new Uint32Array(Math.max(4, words));
   const asFloat = new Float32Array(table.buffer);
@@ -152,7 +152,7 @@ export function packFilterTable(filters: readonly ActiveFilter[]): Uint32Array {
       return;
     }
     const mask = f.mask;
-    const n = Math.min(mask?.length ?? 0, FILTER_MASK_CAPACITY);
+    const n = mask?.length ?? 0;
     table[at] = 2;
     table[at + 2] = n;
     table[at + 3] = starts[k];
@@ -197,13 +197,12 @@ function describeFilter(ds: Dataset, f: FilterSpec): ActiveFilter {
 }
 
 /**
- * One byte per id, 255 where allowed, cut at the mask's capacity.
- *
- * An id past `FILTER_MASK_CAPACITY` has no byte, and the shader rejects an id
- * past the mask — so such a row is not drawn while the filter is active.
+ * One byte per id, 255 where allowed, for every id there is: until 2026-12-30
+ * the mask ended at 65,536 ids, and the rows of a selected person past it were
+ * not drawn (a thousand matches of sixty units come close).
  */
 function allowMask(allowed: number[], ids: number): Uint8Array {
-  const mask = new Uint8Array(Math.min(FILTER_MASK_CAPACITY, Math.max(0, ids)));
+  const mask = new Uint8Array(Math.max(0, ids));
   for (const i of allowed) if (i >= 0 && i < mask.length) mask[i] = 255;
   return mask;
 }

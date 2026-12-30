@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Volume } from '../volumes/volume';
+import { GL_VOLUMES, GPU_VOLUMES } from '../volumes/gpu';
 import { boundaryValue, invert4, useContourPrefs, volumeContourDraw, VOLUME_CONTOUR_FS, volumeContourWgsl } from './volumeContours';
 
 const vol = (shape: Volume['shape'], color = '#3987e5'): Volume => ({ id: Math.random().toString(36), name: 'v', color, visible: true, op: 'include', shape });
@@ -35,22 +36,30 @@ describe('volume contours', () => {
   it('packs the visible volumes with their colours, and nothing when switched off', () => {
     const list = [vol({ kind: 'sphere', center: [0, 0, 0], radius: 1 }, '#ff0000'), { ...vol({ kind: 'sphere', center: [0, 0, 0], radius: 1 }), visible: false }];
     useContourPrefs.getState().set({ on: true, width: 2 });
-    const d = volumeContourDraw(list)!;
+    const d = volumeContourDraw(list, GPU_VOLUMES)!;
     expect(d.count).toBe(1);
     expect(Array.from(d.colors.slice(0, 3))).toEqual([1, 0, 0]);
-    expect(volumeContourDraw(list)).toBe(d);
+    expect(volumeContourDraw(list, GPU_VOLUMES)).toBe(d);
     useContourPrefs.getState().set({ on: false });
-    expect(volumeContourDraw(list)).toBeNull();
+    expect(volumeContourDraw(list, GPU_VOLUMES)).toBeNull();
     useContourPrefs.getState().set({ on: true, width: 1.5 });
+  });
+
+  it('draws the lines of every volume the filter tests, not of the first eight', () => {
+    const list = Array.from({ length: 100 }, () => vol({ kind: 'sphere', center: [0, 0, 0], radius: 1 }));
+    expect(volumeContourDraw(list, GPU_VOLUMES)!.count).toBe(100);
+    expect(volumeContourDraw(list, GL_VOLUMES)!.count).toBe(8);
   });
 
   it('takes its derivatives outside any loop that can break', () => {
     // Derivatives inside a loop with an early exit drew nothing on ANGLE (D3D).
     for (const src of [VOLUME_CONTOUR_FS, volumeContourWgsl()]) {
       const deriv = src.search(/dFdx|dpdx/);
+      const main = src.lastIndexOf(src.includes('dpdx') ? 'fn fsContour' : 'void main', deriv);
       const loop = src.lastIndexOf('for (', deriv);
-      const body = src.slice(loop, deriv);
-      expect(body).not.toMatch(/break/);
+      // The WGSL takes them before its loop, whose length is the volumes'.
+      if (loop > main) expect(src.slice(loop, deriv)).not.toMatch(/break/);
+      else expect(src.slice(deriv)).not.toMatch(/for \([^]*dpd[xy]\(/);
     }
   });
 });

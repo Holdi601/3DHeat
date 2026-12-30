@@ -10,8 +10,8 @@ import type { Bounds } from '../../state/types';
 import type { FrameParams, RangeDraw } from '../types';
 import { SHELL_FLOATS, shellMesh } from '../../ranges/shells';
 import { SHELL_UNIFORM_BYTES, SHELL_WGSL } from '../../ranges/shellShaders';
-import { CAPTURE_UNIFORM_STRIDE, CAPTURE_WGSL, FACES, GROUND_UNIFORM_BYTES, GROUND_WGSL, MAX_VIEWS, VIEW_FACE, VIEW_LAYERS } from '../../ranges/viewshedShaders';
-import { ViewshedPlan } from '../../ranges/viewshed';
+import { CAPTURE_UNIFORM_STRIDE, CAPTURE_WGSL, FACES, GROUND_UNIFORM_BYTES, GROUND_WGSL, MAX_VIEWS, VIEW_FACE } from '../../ranges/viewshedShaders';
+import { ViewshedPlan, viewRoom } from '../../ranges/viewshed';
 import { boxNear } from '../webgl2/ranges';
 
 /** What a level mesh needs to be drawn into a view: positions (24-byte stride) and index sets (uint32). */
@@ -34,14 +34,16 @@ export class GpuRanges {
   private instBuf: GPUBuffer | null = null;
   private readonly sphere: number;
   private readonly cone: number;
-  private readonly depth: GPUTexture;
-  private readonly layerViews: GPUTextureView[];
+  /** The views' faces, six layers a view: made and grown when units' views are asked for (`fit`). */
+  private depth!: GPUTexture;
+  private room = 0;
+  private layerViews: GPUTextureView[] = [];
   private readonly shellU: GPUBuffer;
   private readonly groundU: GPUBuffer;
-  private readonly captureU: GPUBuffer;
+  private captureU!: GPUBuffer;
   private shellGroup: GPUBindGroup | null = null;
-  private readonly groundGroup: GPUBindGroup;
-  private readonly captureGroups: GPUBindGroup[];
+  private groundGroup!: GPUBindGroup;
+  private captureGroups: GPUBindGroup[] = [];
   readonly plan = new ViewshedPlan();
   private readonly shellStage = new Float32Array(SHELL_UNIFORM_BYTES / 4);
   private readonly groundStage = new Float32Array(GROUND_UNIFORM_BYTES / 4);
@@ -120,17 +122,36 @@ export class GpuRanges {
     this.meshBuf = device.createBuffer({ label: 'range shell mesh', size: mesh.data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(this.meshBuf, 0, mesh.data);
 
-    this.depth = device.createTexture({
-      label: 'range views',
-      size: [VIEW_FACE, VIEW_FACE, VIEW_LAYERS],
-      format: VIEW_FORMAT,
-      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
-    });
-    this.layerViews = Array.from({ length: VIEW_LAYERS }, (_, i) => this.depth.createView({ dimension: '2d', baseArrayLayer: i, arrayLayerCount: 1 }));
-    const arrayView = this.depth.createView({ dimension: '2d-array' });
     this.shellU = device.createBuffer({ label: 'range shells uniforms', size: SHELL_UNIFORM_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.groundU = device.createBuffer({ label: 'range ground uniforms', size: GROUND_UNIFORM_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    this.captureU = device.createBuffer({ label: 'range views uniforms', size: VIEW_LAYERS * CAPTURE_UNIFORM_STRIDE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.fit(null, 1);
+  }
+
+  /** Room for `room` views' faces; those already taken are copied over on the card. */
+  private fit(encoder: GPUCommandEncoder | null, room: number): void {
+    if (room <= this.room) return;
+    const device = this.device;
+    const old = this.depth as GPUTexture | undefined;
+    const layers = room * 6;
+    this.depth = device.createTexture({
+      label: 'range views',
+      size: [VIEW_FACE, VIEW_FACE, layers],
+      format: VIEW_FORMAT,
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
+    });
+    if (old && encoder) {
+      encoder.copyTextureToTexture({ texture: old }, { texture: this.depth }, [VIEW_FACE, VIEW_FACE, this.room * 6]);
+      // Let go once this frame is handed over (it is encoded in one go; destroying then is allowed).
+      const uniforms = this.captureU;
+      queueMicrotask(() => {
+        old.destroy();
+        uniforms.destroy();
+      });
+    }
+    this.room = room;
+    this.layerViews = Array.from({ length: layers }, (_, i) => this.depth.createView({ dimension: '2d', baseArrayLayer: i, arrayLayerCount: 1 }));
+    const arrayView = this.depth.createView({ dimension: '2d-array' });
+    this.captureU = device.createBuffer({ label: 'range views uniforms', size: layers * CAPTURE_UNIFORM_STRIDE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.shellGroup = device.createBindGroup({
       layout: this.shellPipe.getBindGroupLayout(0),
       entries: [
@@ -145,7 +166,7 @@ export class GpuRanges {
         { binding: 1, resource: arrayView },
       ],
     });
-    this.captureGroups = Array.from({ length: VIEW_LAYERS }, (_, i) =>
+    this.captureGroups = Array.from({ length: layers }, (_, i) =>
       device.createBindGroup({ layout: this.capturePipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.captureU, offset: i * CAPTURE_UNIFORM_STRIDE, size: 64 } }] }),
     );
   }
@@ -168,6 +189,7 @@ export class GpuRanges {
 
   /** Take this frame's faces from the level `meshes` (every mesh), each in a pass of its own before the scene's. */
   takeViews(encoder: GPUCommandEncoder, r: RangeDraw, meshes: readonly GpuRangeMesh[], level: unknown): void {
+    if (r.los || r.ground) this.fit(encoder, viewRoom(r.views, this.room));
     const todo = r.los || r.ground ? this.plan.plan(r.views, level, r.facesPerFrame) : [];
     for (const layer of todo) {
       const v = r.views[Math.floor(layer / 6)]!;

@@ -24,7 +24,7 @@ import { SOURCE_COLUMN } from '../data/builder';
 import { OBJECTIVE_LAYERS as OBJECTIVE_LAYER_LIST, siteActive, toWorld, zoneAt, type Objective, type ObjectiveLayer, type ObjectiveTimeline, type Vec3 } from '../match/objectives';
 import { ShapeUtils, Vector2 } from 'three';
 import { runSlice, soon, WAIT, type SliceJob } from '../data/slices';
-import { MAX_ZONES, ZONE_PART, ZONE_STATE_FLOATS, ZONE_VERTEX_FLOATS } from './zoneShaders';
+import { ZONE_PART, ZONE_STATE_FLOATS, ZONE_VERTEX_FLOATS } from './zoneShaders';
 
 /** One battle's objectives and where its replay seconds are on the dataset's clock. */
 export interface ObjectiveSource {
@@ -901,18 +901,16 @@ export class ObjectiveLayerDraw {
     const played = placed.some((p) => this.sitePlayed(p.o, f, one));
     let which = '';
     const zones = f.layers.zones
-      ? placed
-          .filter((p, i) => {
-            const shown = p.o.layer === 'zones' && p.discs.length > 0 && !(played && this.otherSite(p.o, f, one));
-            if (shown) which += `${i},`;
-            return shown;
-          })
-          .slice(0, MAX_ZONES)
+      ? placed.filter((p, i) => {
+          const shown = p.o.layer === 'zones' && p.discs.length > 0 && !(played && this.otherSite(p.o, f, one));
+          if (shown) which += `${i},`;
+          return shown;
+        })
       : [];
     if (this.zoneFor !== placed || this.zoneKey !== which) {
       this.zoneFor = placed;
       this.zoneKey = which;
-      this.zones = zones.length ? { verts: zoneVerts(zones), count: 0, state: new Float32Array(MAX_ZONES * ZONE_STATE_FLOATS) } : null;
+      this.zones = zones.length ? { verts: zoneVerts(zones), count: 0, state: new Float32Array(zones.length * ZONE_STATE_FLOATS) } : null;
       if (this.zones) this.zones.count = this.zones.verts.length / ZONE_VERTEX_FLOATS;
     }
     if (!this.zones) return;

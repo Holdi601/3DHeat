@@ -102,9 +102,9 @@ var<private> TEAM_PAL_LEN : array<u32, 3> = array<u32, 3>(0u, 9u, 7u);
 
 struct VolumeUniforms {
   cfg  : vec4<f32>,
-  m    : array<vec4<f32>, 24>,
-  info : array<vec4<f32>, 8>,
-  poly : array<vec4<f32>, 32>,
+  m    : array<vec4<f32>, 768>,
+  info : array<vec4<f32>, 256>,
+  poly : array<vec4<f32>, 2048>,
 };
 @group(0) @binding(15) var<uniform> vol : VolumeUniforms;
 
@@ -140,7 +140,7 @@ fn volHolds(i : i32, p : vec3<f32>) -> bool {
 }
 
 fn volSelected(p : vec3<f32>) -> bool {
-  let count = min(i32(vol.cfg.y + 0.5), 8);
+  let count = min(i32(vol.cfg.y + 0.5), 256);
   var inInclude = false;
   for (var i = 0; i < count; i = i + 1) {
     if (vol.info[i].y > 0.0) {

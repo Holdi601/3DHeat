@@ -452,7 +452,13 @@ export class TrackCursor {
     return { data: out, count: n };
   }
 
-  /** Raw samples in the window as cubes, for when interpolation hides detail. */
+  /** Raw samples in the window `buildRawSamples` last left out: more than it draws at once. */
+  rawLeft = 0;
+
+  /**
+   * Raw samples in the window as cubes, for when interpolation hides detail. Past `maxCubes` every k-th, spread over
+   * the whole window and the same ones while it moves (by the row, not by the window's start); `rawLeft` counts the rest.
+   */
   buildRawSamples(
     t: number,
     seconds: number,
@@ -460,6 +466,7 @@ export class TrackCursor {
     maxCubes = 1 << 16,
   ): { data: Float32Array; count: number } {
     const { time, personId, px, py, pz, yaw, pitch, count } = this.dataset;
+    this.rawLeft = 0;
     if (!time || !personId) return { data: this.cubeBuf, count: 0 };
     const list = this.sessionList;
     const lo = this.walkIndex(seconds > 0 ? lowerBound(time, t - seconds, 0, count) : 0);
@@ -467,14 +474,16 @@ export class TrackCursor {
     const rows = Math.max(0, hi - lo);
     if (rows === 0) return { data: this.cubeBuf, count: 0 };
 
-    const take = Math.min(maxCubes, rows);
-    const step = Math.max(1, Math.floor(rows / take));
+    const step = Math.ceil(rows / maxCubes);
+    const first = Math.ceil(lo / step) * step;
+    const take = Math.max(0, Math.ceil((hi - first) / step));
+    this.rawLeft = rows - take;
     const needed = take * CUBE_STRIDE;
     if (this.cubeBuf.length < needed) this.cubeBuf = new Float32Array(needed);
     if (this.cubeRows.length < take) this.cubeRows = new Int32Array(take);
     const out = this.cubeBuf;
     let n = 0;
-    for (let k = lo; k < hi && n < take; k += step) {
+    for (let k = first; k < hi; k += step) {
       const i = list ? list[k] : k;
       const p = personId[i];
       if (!visible(p)) continue;

@@ -4,33 +4,45 @@
  *
  * Uniforms rather than a texture or a storage buffer because the heat vertex
  * stage is already at the sampler and storage-buffer floors the APIs guarantee,
- * and a few dozen vectors cost nothing to update: moving a volume rewrites the
+ * and the block costs nothing to update: moving a volume rewrites the
  * block, nothing per row. Each row then pays a handful of dot products - per
  * volume, after the cheap rejections - so 100M rows stay on the GPU.
  */
 
 import { compiled, type Volume, type VolumeFilter } from './volume';
 
-/** Most volumes the shader tests; past it, the panel says which are not applied. */
-export const MAX_GPU_VOLUMES = 8;
-/** Most outline points of all prisms together. */
-export const MAX_GPU_POLY_POINTS = 64;
-
-/** Floats in the packed block: cfg vec4, then matrices, info, outline points. */
-export const VOLUME_BLOCK_FLOATS = 4 + MAX_GPU_VOLUMES * 12 + MAX_GPU_VOLUMES * 4 + MAX_GPU_POLY_POINTS * 2;
-export const VOLUME_BLOCK_BYTES = VOLUME_BLOCK_FLOATS * 4;
+/** How the packed block is laid out: cfg vec4, then matrices, info, outline points; offsets and length in floats. */
+export interface VolumeLayout {
+  /** Most volumes the shader tests; past it, the panel says which are not applied. */
+  volumes: number;
+  /** Most outline points of all prisms together. */
+  points: number;
+  info: number;
+  poly: number;
+  floats: number;
+}
 
 /** Offsets into the block, in floats. */
 export const VOL_CFG = 0;
 export const VOL_M = 4;
-export const VOL_INFO = VOL_M + MAX_GPU_VOLUMES * 12;
-export const VOL_POLY = VOL_INFO + MAX_GPU_VOLUMES * 4;
+
+function layoutOf(volumes: number, points: number): VolumeLayout {
+  const info = VOL_M + volumes * 12;
+  const poly = info + volumes * 4;
+  return { volumes, points, info, poly, floats: poly + points * 2 };
+}
+
+/** WebGL2: a vertex stage is only sure of 256 vectors, all its uniforms together. */
+export const GL_VOLUMES = layoutOf(8, 64);
+/** WebGPU and the app: what one uniform block holds (64 KiB, the size every device has). The shader's loops end at the volumes there are. */
+export const GPU_VOLUMES = layoutOf(256, 4096);
 
 export interface VolumeDraw {
   /** 1 draws only the selection, 2 only what is outside it. */
   mode: 1 | 2;
   count: number;
-  /** Laid out as above. cfg = (mode, count, hasInclude, 0). */
+  layout: VolumeLayout;
+  /** Laid out as `layout`. cfg = (mode, count, hasInclude, 0). */
   block: Float32Array;
   /** Equal keys, equal tests: for invalidating the accumulated heat. */
   key: string;
@@ -44,14 +56,14 @@ export interface VolumeDraw {
  * comes back so the panel can say so - a filter silently missing one volume
  * would be read as the data having none there.
  */
-export function gpuVolumeFit(volumes: readonly Volume[]): { fit: Volume[]; dropped: string[] } {
+export function gpuVolumeFit(volumes: readonly Volume[], layout: VolumeLayout): { fit: Volume[]; dropped: string[] } {
   const fit: Volume[] = [];
   const dropped: string[] = [];
   let points = 0;
   for (const v of volumes) {
     if (!v.visible) continue;
     const n = v.shape.kind === 'prism' ? v.shape.points.length : 0;
-    if (fit.length >= MAX_GPU_VOLUMES || points + n > MAX_GPU_POLY_POINTS) {
+    if (fit.length >= layout.volumes || points + n > layout.points) {
       dropped.push(v.id);
       continue;
     }
@@ -62,11 +74,11 @@ export function gpuVolumeFit(volumes: readonly Volume[]): { fit: Volume[]; dropp
 }
 
 /** The filter as a uniform block, or null when it restricts nothing. */
-export function packVolumes(volumes: readonly Volume[], filter: VolumeFilter, out?: Float32Array): VolumeDraw | null {
+export function packVolumes(volumes: readonly Volume[], filter: VolumeFilter, layout: VolumeLayout, out?: Float32Array): VolumeDraw | null {
   if (filter === 'off') return null;
-  const { fit, dropped } = gpuVolumeFit(volumes);
+  const { fit, dropped } = gpuVolumeFit(volumes, layout);
   if (fit.length === 0) return null;
-  const block = out && out.length >= VOLUME_BLOCK_FLOATS ? out.fill(0) : new Float32Array(VOLUME_BLOCK_FLOATS);
+  const block = out && out.length >= layout.floats ? out.fill(0) : new Float32Array(layout.floats);
   const mode = filter === 'inside' ? 1 : 2;
   let polyAt = 0;
   let hasInclude = 0;
@@ -75,11 +87,11 @@ export function packVolumes(volumes: readonly Volume[], filter: VolumeFilter, ou
     const c = compiled(v);
     for (let k = 0; k < 12; k++) block[VOL_M + i * 12 + k] = c.m[k];
     const n = c.poly ? c.poly.length / 2 : 0;
-    block[VOL_INFO + i * 4] = c.code;
-    block[VOL_INFO + i * 4 + 1] = v.op === 'exclude' ? -1 : 1;
-    block[VOL_INFO + i * 4 + 2] = polyAt;
-    block[VOL_INFO + i * 4 + 3] = n;
-    if (c.poly) for (let k = 0; k < c.poly.length; k++) block[VOL_POLY + polyAt * 2 + k] = c.poly[k];
+    block[layout.info + i * 4] = c.code;
+    block[layout.info + i * 4 + 1] = v.op === 'exclude' ? -1 : 1;
+    block[layout.info + i * 4 + 2] = polyAt;
+    block[layout.info + i * 4 + 3] = n;
+    if (c.poly) for (let k = 0; k < c.poly.length; k++) block[layout.poly + polyAt * 2 + k] = c.poly[k];
     polyAt += n;
     if (v.op !== 'exclude') hasInclude = 1;
     keys.push(`${v.op}:${JSON.stringify(v.shape)}`);
@@ -87,7 +99,7 @@ export function packVolumes(volumes: readonly Volume[], filter: VolumeFilter, ou
   block[VOL_CFG] = mode;
   block[VOL_CFG + 1] = fit.length;
   block[VOL_CFG + 2] = hasInclude;
-  return { mode, count: fit.length, block, key: keys.join('|'), dropped };
+  return { mode, count: fit.length, layout, block, key: keys.join('|'), dropped };
 }
 
 /**
@@ -96,9 +108,9 @@ export function packVolumes(volumes: readonly Volume[], filter: VolumeFilter, ou
  */
 export const VOLUME_GLSL = `
 uniform vec4 uVolCfg;                        // mode (0 off, 1 inside, 2 outside), count, hasInclude
-uniform vec4 uVolM[${MAX_GPU_VOLUMES * 3}];   // world -> unit space, 3 rows a volume
-uniform vec4 uVolInfo[${MAX_GPU_VOLUMES}];    // shape code, +1 include / -1 exclude, outline start, outline count
-uniform vec4 uVolPoly[${MAX_GPU_POLY_POINTS / 2}]; // outline points, two a vector
+uniform vec4 uVolM[${GL_VOLUMES.volumes * 3}];   // world -> unit space, 3 rows a volume
+uniform vec4 uVolInfo[${GL_VOLUMES.volumes}];    // shape code, +1 include / -1 exclude, outline start, outline count
+uniform vec4 uVolPoly[${GL_VOLUMES.points / 2}]; // outline points, two a vector
 
 vec2 volPoint(int k) {
   vec4 v = uVolPoly[k >> 1];
@@ -116,7 +128,7 @@ bool volHolds(int i, vec3 p) {
     int n = int(info.w + 0.5);
     bool inside = false;
     vec2 b = volPoint(start + n - 1);
-    for (int k = 0; k < ${MAX_GPU_POLY_POINTS}; k++) {
+    for (int k = 0; k < ${GL_VOLUMES.points}; k++) {
       if (k >= n) break;
       vec2 a = volPoint(start + k);
       if ((a.y > p.z) != (b.y > p.z) && p.x < (b.x - a.x) * (p.z - a.y) / (b.y - a.y) + a.x) inside = !inside;
@@ -135,7 +147,7 @@ bool volHolds(int i, vec3 p) {
 bool volSelected(vec3 p) {
   int count = int(uVolCfg.y + 0.5);
   bool inInclude = false;
-  for (int i = 0; i < ${MAX_GPU_VOLUMES}; i++) {
+  for (int i = 0; i < ${GL_VOLUMES.volumes}; i++) {
     if (i >= count) break;
     if (uVolInfo[i].y > 0.0) {
       if (!inInclude && volHolds(i, p)) inInclude = true;
@@ -158,9 +170,9 @@ export function volumeWgsl(binding: number): string {
   return /* wgsl */ `
 struct VolumeUniforms {
   cfg  : vec4<f32>,
-  m    : array<vec4<f32>, ${MAX_GPU_VOLUMES * 3}>,
-  info : array<vec4<f32>, ${MAX_GPU_VOLUMES}>,
-  poly : array<vec4<f32>, ${MAX_GPU_POLY_POINTS / 2}>,
+  m    : array<vec4<f32>, ${GPU_VOLUMES.volumes * 3}>,
+  info : array<vec4<f32>, ${GPU_VOLUMES.volumes}>,
+  poly : array<vec4<f32>, ${GPU_VOLUMES.points / 2}>,
 };
 @group(0) @binding(${binding}) var<uniform> vol : VolumeUniforms;
 
@@ -196,7 +208,7 @@ fn volHolds(i : i32, p : vec3<f32>) -> bool {
 }
 
 fn volSelected(p : vec3<f32>) -> bool {
-  let count = min(i32(vol.cfg.y + 0.5), ${MAX_GPU_VOLUMES});
+  let count = min(i32(vol.cfg.y + 0.5), ${GPU_VOLUMES.volumes});
   var inInclude = false;
   for (var i = 0; i < count; i = i + 1) {
     if (vol.info[i].y > 0.0) {

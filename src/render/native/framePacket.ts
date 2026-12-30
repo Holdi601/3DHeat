@@ -78,7 +78,7 @@ export const SECTION = {
    * (`MAX_ZONES * ZONE_STATE_FLOATS`), then 1 and the vertices when new to the viewport, else 0.
    * Spawn marks (`spawnMarks`): the count; when any, the lines (0/1), the pixel ratio, then 1 and
    * the instances when new, else 0. Volume contours (`volumeContours`, with a level): 0, or 1, the
-   * volumes' block (`VOLUME_BLOCK_FLOATS`), their colours (`MAX_GPU_VOLUMES` x 4), the inverse view.
+   * volumes and outline points there are, the parts of the block they take, their colours, the inverse view.
    */
   overlays: 14,
   /**

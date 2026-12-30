@@ -23,6 +23,8 @@ pub struct Ranges {
     /// The shell mesh (`shellMesh`): the sphere's vertices, then the cone's.
     mesh: Option<(wgpu::Buffer, u32, u32)>,
     instances: Option<wgpu::Buffer>,
+    /// The units' views, six faces each: grown when more are asked for (`fit`).
+    depth: wgpu::Texture,
     layers: Vec<wgpu::TextureView>,
     array: wgpu::TextureView,
 }
@@ -136,23 +138,46 @@ impl Ranges {
             multiview_mask: None,
             cache: None,
         });
+        let (depth, layers, array) = Self::faces(device, 6);
+        Self { view_layout, capture_layout, shell, ground, capture, mesh: None, instances: None, depth, layers, array }
+    }
+
+    /// A depth array of so many faces, each face's view and the whole array's.
+    fn faces(device: &wgpu::Device, count: u32) -> (wgpu::Texture, Vec<wgpu::TextureView>, wgpu::TextureView) {
         let depth = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("range views"),
-            size: wgpu::Extent3d { width: VIEW_FACE, height: VIEW_FACE, depth_or_array_layers: VIEW_LAYERS },
+            size: wgpu::Extent3d { width: VIEW_FACE, height: VIEW_FACE, depth_or_array_layers: count },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: VIEW_FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        let layers = (0..VIEW_LAYERS)
+        let layers = (0..count)
             .map(|i| {
                 depth.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2), base_array_layer: i, array_layer_count: Some(1), ..Default::default() })
             })
             .collect();
         let array = depth.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
-        Self { view_layout, capture_layout, shell, ground, capture, mesh: None, instances: None, layers, array }
+        (depth, layers, array)
+    }
+
+    /// Room for every face the packet takes (doubled from four views, `VIEW_LAYERS` at most); the
+    /// faces already taken are copied over on the card. Before the packet's bind groups are made.
+    pub fn fit(&mut self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, r: &RangeDraw) {
+        let have = self.layers.len() as u32;
+        let need = r.captures.iter().map(|(layer, _)| layer + 1).max().unwrap_or(0).min(VIEW_LAYERS);
+        if need <= have {
+            return;
+        }
+        let mut count = have.max(24);
+        while count < need {
+            count *= 2;
+        }
+        let (depth, layers, array) = Self::faces(device, count.min(VIEW_LAYERS));
+        encoder.copy_texture_to_texture(self.depth.as_image_copy(), depth.as_image_copy(), wgpu::Extent3d { width: VIEW_FACE, height: VIEW_FACE, depth_or_array_layers: have });
+        (self.depth, self.layers, self.array) = (depth, layers, array);
     }
 
     /// A packet's mesh (when new) and this frame's shells. With several packets in one draw the last

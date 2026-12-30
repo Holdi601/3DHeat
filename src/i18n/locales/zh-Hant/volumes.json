@@ -32,6 +32,7 @@
   "volumes.row.exclude": "排除",
   "volumes.row.duplicate": "複製",
   "volumes.row.delete": "刪除",
+  "volumes.row.droppedManyTitle": "Not applied to the heat filter: at most 256 volumes and 4,096 outline points in all fit the graphics card in one pass. Statistics and export still count it.",
   "volumes.row.droppedTitle": "未套用到熱度篩選：最多共 8 個體積和 64 個輪廓點會送到 GPU。統計和匯出仍會計入它。",
   "volumes.edit.floor": "底面",
   "volumes.edit.ceil": "頂面",

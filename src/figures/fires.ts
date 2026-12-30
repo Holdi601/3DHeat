@@ -17,15 +17,16 @@
  * fire, nor either as a shell's impact.
  *
  * Built on the CPU into the scene's triangles (both backends draw them), for
- * the fires burning at the playhead only, at most `MAX_FIRES` a frame and
- * `MAX_NEAR` of them in detail; nothing is allocated per frame but the
- * triangle buffer's own growth.
+ * the fires burning at the playhead only: all of them in the app, at most
+ * `MAX_FIRES` in a browser (`left` says how many it leaves out). The
+ * `MAX_NEAR` largest on screen in detail, the rest as glows; nothing is
+ * allocated per frame but the triangle buffer's own growth.
  */
 
 import type { VertexBuffer } from '../race/geometry';
 import { burningAt, FireBody, type Fires } from '../data/fires';
 
-/** Fires drawn a frame at most, and how many of those in detail (the rest as glows). */
+/** Fires a browser draws a frame at most; and how many are drawn in detail, anywhere (the smaller ones on screen as glows). */
 export const MAX_FIRES = 4096;
 export const MAX_NEAR = 512;
 /** Below this many pixels tall a fire is a glow. */
@@ -101,6 +102,16 @@ export function zoneAlong(zone: number, zones: number, length = NaN): number {
 const RING = Array.from({ length: 7 }, (_, i) => [Math.cos((i * Math.PI) / 3), Math.sin((i * Math.PI) / 3)]);
 
 export class FireLayer {
+  /** `most`: how many fires a frame draws at most (`MAX_FIRES` in a browser, all of them in the app). */
+  constructor(private readonly most = MAX_FIRES) {}
+
+  /** Burning but not drawn last frame: past `most`. */
+  left = 0;
+  /** The last frame's fires that could be drawn in detail, by their height on screen, px. */
+  private tall = new Float32Array(256);
+  private talls = 0;
+  /** At least this tall on screen, px, to be drawn in detail: the `MAX_NEAR` largest of the last frame. */
+  private nearPx = GLOW_PX;
   private readonly pose: FirePose = { x: 0, y: 0, z: 0, f: [1, 0, 0], u: [0, 1, 0], scale: 1, length: NaN };
   /** Drawn last frame: in detail, as glows. */
   near = 0;
@@ -120,9 +131,30 @@ export class FireLayer {
   build(f: Fires, v: FireView, out: VertexBuffer): number {
     this.near = 0;
     this.far = 0;
+    this.left = 0;
+    this.talls = 0;
     if (!f.count) return 0;
     this.out = out;
-    return burningAt(f, v.t, MAX_FIRES, (k) => this.one(f, k, v));
+    let n = 0;
+    burningAt(f, v.t, Infinity, (k) => {
+      if (n >= this.most) {
+        if (!v.shown || v.shown(f.person[k])) this.left++;
+      } else if (this.one(f, k, v)) n++;
+    });
+    this.nearPx = this.talls > MAX_NEAR ? Math.max(GLOW_PX, this.tall.subarray(0, this.talls).sort()[this.talls - MAX_NEAR]) : GLOW_PX;
+    return n;
+  }
+
+  /** Whether a fire `px` tall on screen is drawn in detail: among the largest, by the frame before. */
+  private inDetail(px: number): boolean {
+    if (px < GLOW_PX) return false;
+    if (this.talls === this.tall.length) {
+      const more = new Float32Array(this.tall.length * 2);
+      more.set(this.tall);
+      this.tall = more;
+    }
+    this.tall[this.talls++] = px;
+    return px >= this.nearPx && this.near < MAX_NEAR;
   }
 
   private one(f: Fires, k: number, v: FireView): boolean {
@@ -183,7 +215,7 @@ export class FireLayer {
     const ps = v.pixelSize(this.px, this.py, this.pz);
     const seed = (k * 0.6180339887) % 1;
     // Small on screen at true size: a glow on the figure as drawn.
-    if (this.near >= MAX_NEAR || (ps > 0 && trueH / ps < GLOW_PX)) {
+    if (!this.inDetail(ps > 0 ? trueH / ps : Infinity)) {
       const s = Math.max(trueH * 0.35, GLOW_MIN_PX * ps * 0.8);
       // The smaller the fire is on screen, the fainter: 130 of them over a far town were 130 yellow squares (2026-12-21).
       const faint = ps > 0 ? Math.max(GLOW_LEAST, Math.min(1, trueH / ps / GLOW_PX)) : 1;

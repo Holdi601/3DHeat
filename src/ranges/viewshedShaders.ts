@@ -14,8 +14,10 @@
  * so faces taken a few frames apart while a unit moves stay true to theirs.
  */
 
-/** The most units with a line of sight at once. */
-export const MAX_VIEWS = 4;
+/** The most units with a line of sight at once: as many as the ranges show units (`settings.ts`, `maxUnits`). */
+export const MAX_VIEWS = 32;
+/** The same in WebGL2, whose shaders hold only so many uniforms on every device. */
+export const GL_VIEWS = 8;
 /** Texels along a face's side. */
 export const VIEW_FACE = 256;
 /** Layers of the depth array: six faces a view. */
@@ -55,7 +57,7 @@ const wgslVec = (v: number[]) => `vec3f(${v.map((x) => x.toFixed(1)).join(', ')}
  * uViews: per face its eye (relative) and reach; uFaces: x texels a side, y bias (data units).
  */
 export const VIEW_GLSL = `
-uniform vec4 uViews[${MAX_VIEWS * 6}];
+uniform vec4 uViews[${GL_VIEWS * 6}];
 uniform vec4 uFaces;
 uniform sampler2DArray uViewDepth;
 const vec3 FACE_A[6] = vec3[6](${FACES.map((f) => glslVec(f[0])).join(', ')});
@@ -221,27 +223,24 @@ export const GROUND_GLSL_FS = `#version 300 es
 precision highp float;
 precision highp sampler2DArray;
 in vec3 vRel;
-uniform vec4 uGround[${MAX_VIEWS}];
-uniform vec4 uGroundCol[${MAX_VIEWS}];
+uniform vec4 uGround[${GL_VIEWS}];
+uniform vec4 uGroundCol[${GL_VIEWS}];
 // A view cone's axis and the tangent of half its width (0: all round); its height is 9/16 of that.
-uniform vec4 uGroundDir[${MAX_VIEWS}];
+uniform vec4 uGroundDir[${GL_VIEWS}];
 uniform int uViewCount;
 ${VIEW_GLSL}
 layout(location = 0) out vec4 outColor;
 void main() {
   vec4 acc = vec4(0.0);
-  // Derivatives first, for every view, before anything branches.
-  float rs[${MAX_VIEWS}];
-  float fws[${MAX_VIEWS}];
-  for (int i = 0; i < ${MAX_VIEWS}; i++) {
-    rs[i] = length(vRel - uViews[i * 6].xyz);
-    fws[i] = max(fwidth(rs[i]), 1e-6);
-  }
-  for (int i = 0; i < ${MAX_VIEWS}; i++) {
+  // The neighbouring pixels' points once, before anything branches: each view's ring width from them.
+  vec3 across = vRel + dFdx(vRel);
+  vec3 down = vRel + dFdy(vRel);
+  for (int i = 0; i < ${GL_VIEWS}; i++) {
     if (i >= uViewCount) break;
     vec4 g = uGround[i];
-    float r = rs[i];
-    float fw = fws[i];
+    vec3 eye = uViews[i * 6].xyz;
+    float r = length(vRel - eye);
+    float fw = max(abs(length(across - eye) - r) + abs(length(down - eye) - r), 1e-6);
     if (g.w <= 0.0 || r > g.z || r < g.x) continue;
     vec4 dr = uGroundDir[i];
     if (dr.w > 0.0) {
@@ -292,18 +291,15 @@ fn ringAA(x: f32, fw: f32) -> f32 {
 fn fsGround(v: V) -> @location(0) vec4f {
   var acc = vec4f(0.0);
   let count = i32(u.origin.w);
-  // Derivatives first, for every view, before anything branches.
-  var rs: array<f32, ${MAX_VIEWS}>;
-  var fws: array<f32, ${MAX_VIEWS}>;
-  for (var i = 0; i < ${MAX_VIEWS}; i++) {
-    rs[i] = length(v.rel - u.views[i * 6].xyz);
-    fws[i] = fwidth(rs[i]);
-  }
-  for (var i = 0; i < ${MAX_VIEWS}; i++) {
+  // The neighbouring pixels' points once, before anything branches: each view's ring width from them.
+  let across = v.rel + dpdx(v.rel);
+  let down = v.rel + dpdy(v.rel);
+  for (var i = 0; i < count; i++) {
     let g = u.ground[i];
-    let r = rs[i];
-    let fw = fws[i];
-    if (i >= count || g.w <= 0.0 || r > g.z || r < g.x) { continue; }
+    let eye = u.views[i * 6].xyz;
+    let r = length(v.rel - eye);
+    let fw = abs(length(across - eye) - r) + abs(length(down - eye) - r);
+    if (g.w <= 0.0 || r > g.z || r < g.x) { continue; }
     let dr = u.dir[i];
     if (dr.w > 0.0) {
       let q = v.rel - u.views[i * 6].xyz;

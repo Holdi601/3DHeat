@@ -3,7 +3,7 @@ struct U {
   viewProj: mat4x4f,
   cam: vec4f,
   style: vec4f,
-  views: array<vec4f, 24>,
+  views: array<vec4f, 192>,
   faces: vec4f,
 };
 @group(0) @binding(0) var<uniform> u: U;

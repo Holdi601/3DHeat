@@ -32,6 +32,7 @@
   "volumes.row.exclude": "exclude",
   "volumes.row.duplicate": "Duplică",
   "volumes.row.delete": "Șterge",
+  "volumes.row.droppedManyTitle": "Not applied to the heat filter: at most 256 volumes and 4,096 outline points in all fit the graphics card in one pass. Statistics and export still count it.",
   "volumes.row.droppedTitle": "Neaplicat la filtrul de căldură: cel mult 8 volume și 64 de puncte de contur în total ajung la GPU. Statisticile și exportul îl numără în continuare.",
   "volumes.edit.floor": "Podea",
   "volumes.edit.ceil": "Tavan",

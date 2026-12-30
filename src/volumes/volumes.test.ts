@@ -19,7 +19,7 @@ import {
   type Volume,
   type VolumeShape,
 } from './volume';
-import { MAX_GPU_VOLUMES, packVolumes, VOL_CFG, VOL_INFO } from './gpu';
+import { GL_VOLUMES, GPU_VOLUMES, gpuVolumeFit, packVolumes, VOL_CFG, volumeWgsl } from './gpu';
 import { computeStats, FULL_SCOPE, SELECTION_ID } from './stats';
 import { BlobSink, exportTest, selectRows, statsCsv, writeRows } from './export';
 import { fitHeights } from './fit';
@@ -193,17 +193,35 @@ describe('containment', () => {
 
 describe('gpu packing', () => {
   it('packs the filter and drops what does not fit', () => {
-    expect(packVolumes([vol(box(0, 0, 0, 1, 1, 1))], 'off')).toBeNull();
-    const many = Array.from({ length: MAX_GPU_VOLUMES + 2 }, () => vol(box(0, 0, 0, 1, 1, 1)));
-    const p = packVolumes(many, 'inside')!;
-    expect(p.count).toBe(MAX_GPU_VOLUMES);
+    expect(packVolumes([vol(box(0, 0, 0, 1, 1, 1))], 'off', GL_VOLUMES)).toBeNull();
+    const many = Array.from({ length: GL_VOLUMES.volumes + 2 }, () => vol(box(0, 0, 0, 1, 1, 1)));
+    const p = packVolumes(many, 'inside', GL_VOLUMES)!;
+    expect(p.count).toBe(GL_VOLUMES.volumes);
     expect(p.dropped.length).toBe(2);
     expect(p.block[VOL_CFG]).toBe(1);
-    expect(p.block[VOL_INFO]).toBe(1);
-    const q = packVolumes([vol(box(0, 0, 0, 1, 1, 1), 'exclude')], 'outside')!;
+    expect(p.block[GL_VOLUMES.info]).toBe(1);
+    const q = packVolumes([vol(box(0, 0, 0, 1, 1, 1), 'exclude')], 'outside', GL_VOLUMES)!;
     expect(q.block[VOL_CFG]).toBe(2);
     expect(q.block[VOL_CFG + 2]).toBe(0);
-    expect(q.block[VOL_INFO + 1]).toBe(-1);
+    expect(q.block[GL_VOLUMES.info + 1]).toBe(-1);
+  });
+
+  it('WebGPU and the app test hundreds of volumes where WebGL2 tests eight', () => {
+    const many = Array.from({ length: 200 }, (_, i) =>
+      vol({ kind: 'prism', points: Array.from({ length: 20 }, (_, k) => [i + Math.cos(k), Math.sin(k)] as [number, number]), floor: 0, ceil: 4 }),
+    );
+    expect(gpuVolumeFit(many, GL_VOLUMES).fit.length).toBeLessThanOrEqual(8);
+    const p = packVolumes(many, 'inside', GPU_VOLUMES)!;
+    expect(p.count).toBe(200);
+    expect(p.dropped).toEqual([]);
+    // The last one's outline is where its info says.
+    const start = p.block[GPU_VOLUMES.info + 199 * 4 + 2];
+    expect(p.block[GPU_VOLUMES.info + 199 * 4 + 3]).toBe(20);
+    expect(p.block[GPU_VOLUMES.poly + start * 2]).toBeCloseTo(200, 4);
+    // One uniform block: 64 KiB is what every device has.
+    expect(GPU_VOLUMES.floats * 4).toBeLessThanOrEqual(65_536);
+    // The cost is by the volumes there are.
+    expect(volumeWgsl(0)).toContain('i < count');
   });
 });
 
