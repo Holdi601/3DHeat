@@ -111,9 +111,11 @@ await page.addInitScript(() => {
     // Defaults then.
   }
 });
-await page.goto(`${base}?backend=webgl2`, { waitUntil: 'domcontentloaded', timeout: 180_000 });
+await page.goto(`${base}?backend=webgl2${UI ? '&layout=docks' : ''}`, { waitUntil: 'domcontentloaded', timeout: 180_000 });
 await page.waitForFunction(() => Boolean(globalThis.__3dheat_engine && globalThis.__3dheat), null, { timeout: 180_000 });
 await page.waitForTimeout(1500);
+// The first-start notice over the bottom of the view: put away.
+await page.getByRole('button', { name: 'OK', exact: true }).click({ timeout: 2000 }).catch(() => {});
 
 /** `matches` battles overlaid, each the red tank, the blue one, 20 hits and 120 near misses; returns the row count. */
 async function load(matches) {
