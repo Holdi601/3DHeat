@@ -149,6 +149,8 @@ def check(path: str | Path) -> dict[str, Any]:
 
 
 def main(argv: list[str]) -> int:
+    if hasattr(sys.stdout, "reconfigure"):  # a file name the console has no letters for must not end the run
+        sys.stdout.reconfigure(errors="backslashreplace")
     bad = 0
     for a in (Path(a) for a in argv if a != "--json"):
         for f in sorted(x for x in a.rglob("*") if x.name.endswith(END)) if a.is_dir() else [a]:

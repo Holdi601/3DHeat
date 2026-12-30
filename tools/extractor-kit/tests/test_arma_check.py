@@ -2,6 +2,8 @@
 
 import gzip
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -72,3 +74,13 @@ def test_another_file_is_no_mission(tmp_path):
     f.write_text("{}", encoding="utf-8")
     with pytest.raises(ValueError):
         arma.check(f)
+
+
+@pytest.mark.parametrize("script", ["arma", "heat3d_check"])
+def test_a_name_the_console_cannot_write_does_not_end_the_run(tmp_path, script):
+    f = tmp_path / ("\u041c\u0438\u0441\u0441\u0438\u044f" + (".json" if script == "arma" else ".parquet"))
+    f.write_text("{}", encoding="utf-8")
+    r = subprocess.run([sys.executable, Path(arma.__file__).with_name(script + ".py"), f], capture_output=True, text=True,
+                       env={**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"}, check=False)
+    assert "Traceback" not in r.stderr
+    assert r.stdout.startswith("incomplete")

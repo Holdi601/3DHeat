@@ -35,7 +35,7 @@ from typing import Any, Iterable
 
 KEY = "heat3d_check"
 VERSION = 1
-KIT = "1.1"
+KIT = "1.2"
 
 #: Without an answer to these a match never counts as good.
 REQUIRED = ("people", "positions", "moving")
@@ -897,6 +897,8 @@ def check_file(path: str | Path, game: str = "") -> dict[str, Any]:
 
 
 def main(argv: list[str]) -> int:
+    if hasattr(sys.stdout, "reconfigure"):  # a file name the console has no letters for must not end the run
+        sys.stdout.reconfigure(errors="backslashreplace")
     as_json = "--json" in argv
     bad = 0
     for f in files(a for a in argv if a != "--json"):
