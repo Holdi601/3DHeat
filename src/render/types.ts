@@ -635,6 +635,11 @@ export interface FrameParams {
    */
   followCut?: Float32Array | null;
   /**
+   * The figures' side of it (`followCut.ts` `figureCutFor`): people and vehicles between the camera and the unit it
+   * follows are cut too, for the view only; the cone ends short of the unit by its own size. Absolute, like the level's.
+   */
+  figureCut?: Float32Array | null;
+  /**
    * The user's volumes as a filter on the heat (volumes/gpu.ts): only the rows
    * inside them, or only those outside. Null or absent filters nothing.
    */

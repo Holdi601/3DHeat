@@ -1,4 +1,5 @@
 import { GlZones } from './zones';
+import { relativeCut } from '../followCut';
 import { GlSpawnMarks } from './spawnMarks';
 import { GlPlants, type GlPlantIndices } from './plants';
 import type { PlantPlan } from '../plants';
@@ -2541,6 +2542,11 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     // drawn after stands over every line, so none crosses a person's body or face (`figureLines.test.ts`).
     if (params.trailVerts && params.trailVertCount > 0) {
       this.drawDynamicLines(params, params.trailVerts, params.trailVertCount, this.trailVao, this.trailBuf, 'trail');
+    }
+    if ((params.figureBatches && params.figureBatches.length) || params.gpuTracks) {
+      this.figures ??= new GlFigures(this.gl, true);
+      // Who stands between the follow camera and the unit followed (`followCut.ts` figureCutFor), relative as they are.
+      relativeCut(params.figureCut, o, this.figures.followCut);
     }
     if (params.figureBatches && params.figureBatches.length) {
       this.figures ??= new GlFigures(this.gl, true);

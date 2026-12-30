@@ -22,6 +22,7 @@ import { PAINT_WASH, SKIN_DARK, SKIN_HUE, SKIN_SAT, SKIN_SPARE, TINT_CUT, WASH_G
 import { POSE_ROW } from '../figures/clipFigure';
 import { ACTION, AIM_STEP, ANKLE, BEHIND, HEEL, SWEEP, ARMS_BOUND, ARMS_UP, CROUCH_DROP, ELBOW_WAY, FOOT_DOWN, FOOT_UP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, STANCE_MARK, TEAM_WASH, EMPTY_HANDS, WEAPON, SWING, WEAPON_ADS_LIFT, WEAPON_ARMS, WEAPON_HOLD, REACH_STEP, LEVEL_STEPS, WEAPON_WAY, WEAPON_WAYS } from '../figures/personRig';
 import { surfaceLightGlsl, surfaceLightWgsl } from './surfaceLight';
+import { FOLLOW_CUT_GLSL, followCutWgsl } from './followCut';
 
 /** `values[i]` for an integer shader variable `v` as a chain of choices (no arrays indexed at run time). GLSL. */
 function glslPick(v: string, values: readonly string[], none: string): string {
@@ -279,7 +280,8 @@ uniform float uFadeEnd;
 // 0 every part, 1 the solid parts only, 2 the see-through ones only (SEE_THROUGH_BELOW).
 uniform float uAlphaPass;
 layout(location = 0) out vec4 outColor;
-${glslEdgeShade()}${skin ? `${glslShade()}${glslLook()}` : ''}${surf ? glslShadeSurface() : ''}
+// Who stands between the follow camera and the unit it follows is cut like the level (\`followCut.ts\` figureCutFor).
+${FOLLOW_CUT_GLSL}${glslEdgeShade()}${skin ? `${glslShade()}${glslLook()}` : ''}${surf ? glslShadeSurface() : ''}
 void main() {
 ${
   skin
@@ -294,6 +296,7 @@ ${
         : ''
     }
   if (uAlphaPass > 0.5 && (uAlphaPass < 1.5) != (vSolid > 0.5)) discard;
+  if (followAway(vWorld)) discard;
   bool inAtlas = vSkin.x > 0.5;
   if (inAtlas && tex.a < vSkin.y) discard;
   vec3 own = inAtlas ? tex.rgb : vColor.rgb;
@@ -317,6 +320,7 @@ ${
     }
   float a = vColor.a * (inAtlas && vSolid < 0.5 ? tex.a : 1.0);`
     : `  if (uAlphaPass > 0.5 && (uAlphaPass < 1.5) != (vSolid > 0.5)) discard;
+  if (followAway(vWorld)) discard;
   float k = edgeShade(vEdge);
   vec3 lit = vColor.rgb;
   float a = vColor.a;`
@@ -1188,8 +1192,13 @@ struct SceneUniforms {
   viewProj : mat4x4<f32>,
   camera   : vec4<f32>,
   cfg      : vec4<f32>,
+  // The level's lanes of the shared scene uniform (MeshUniforms), not read here.
+  level    : array<vec4<f32>, 8>,
+  // The figures' follow cut (followCut.ts figureCutFor): its far end xyz, its radius there; 0: none.
+  follow   : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : SceneUniforms;
+${followCutWgsl('u.follow', 'u.camera')}
 // The poses of figures moved by their own clips (figures/clipFigure.ts).
 @group(0) @binding(1) var poses : texture_2d<f32>;
 ${skin ? '@group(1) @binding(0) var skinTex : texture_2d<f32>;\n@group(1) @binding(1) var skinSampler : sampler;\n' : ''}${surf ? '// The surface atlas: normal x, y, roughness, metal (`figures/skinLayout.ts`).\n@group(1) @binding(2) var surfaceTex : texture_2d<f32>;\n' : ''}${guns ? `struct TracksUniforms {
@@ -1327,6 +1336,7 @@ ${
         : ''
     }
   if (alphaPass > 0.5 && (alphaPass < 1.5) != (in.solid > 0.5)) { discard; }
+  if (followAway(in.world)) { discard; }
   let inAtlas = in.skin.x > 0.5;
   if (inAtlas && tex.a < in.skin.y) { discard; }
   let own = select(in.colour.rgb, tex.rgb, inAtlas);
@@ -1352,6 +1362,7 @@ ${
     }
   let a = in.colour.a * select(1.0, tex.a, inAtlas && in.solid < 0.5);`
     : `  if (alphaPass > 0.5 && (alphaPass < 1.5) != (in.solid > 0.5)) { discard; }
+  if (followAway(in.world)) { discard; }
   let k = edgeShade(in.edge);
   let lit = in.colour.rgb;
   let a = in.colour.a;`

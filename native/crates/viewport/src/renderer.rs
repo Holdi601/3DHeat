@@ -2519,8 +2519,18 @@ impl Renderer {
                 for k in 0..3 {
                     put(16 + k, f[F_CAMERA_POS + k] - f[F_ORIGIN + k]);
                 }
+                // The figures' follow cut moved as the camera is (`relativeCut`); a 0 radius stays none.
+                let fc = p.figure_cut();
+                if fc[3] > 0.0 {
+                    for k in 0..3 {
+                        put(56 + k, fc[k] - f[F_ORIGIN + k]);
+                    }
+                    put(59, fc[3]);
+                }
             }
-            let plain = self.scene_uniform(p, far, 0.0, 1.0, false, false);
+            let mut plain = self.scene_uniform(p, far, 0.0, 1.0, false, false);
+            // The GPU-placed people read the figures' follow cut where they are (absolute), as the page's `plainOffset`.
+            plain[56 * 4..60 * 4].copy_from_slice(bytemuck::cast_slice(&p.figure_cut()));
             // The trails, the shots and the marks: cut a pixel at a time, as the page's `dataOffset`.
             let mut data = plain.clone();
             Self::put_cut(&mut data, &p.cut_data());

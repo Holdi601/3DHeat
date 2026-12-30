@@ -309,6 +309,9 @@ export class GlFigures {
     }
   }
 
+  /** The figures' follow cut in the frame's relative space (`followCut.ts` relativeCut); a 0 radius cuts nothing. */
+  readonly followCut = new Float32Array(4);
+
   /**
    * Draws `batches`. With `origin`, their positions are absolute and are moved
    * relative to it here, for a `viewProj` relative to the same point (see
@@ -369,6 +372,7 @@ export class GlFigures {
       u.f1('uFadeStart', 1e9);
       u.f1('uFadeEnd', 1e9 + 1);
       u.f1('uAlphaPass', pass);
+      u.f4('uFollowCut', this.followCut[0], this.followCut[1], this.followCut[2], this.followCut[3]);
       u.f1('uSpinTime', spinSeconds());
       if (this.own.logDepth) u.f1('uLogC', this.logC);
       gl.uniform1i(u.loc('uPoses'), POSE_UNIT);

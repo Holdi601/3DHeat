@@ -88,8 +88,8 @@ import { dropLinesOn, unitsPerMetre } from '../ui/replay/replayData';
 import { gameUnitsPerMetreOf } from '../data/worldUnits';
 import { FollowRig, type RigMode } from './followRig';
 import { nearForFollow } from './followNear';
-import { FOLLOW_CUT_LANES, frameFollowCut } from './followCut';
-import { FollowPull, PULL_LIFT_M, clearDistance } from './followPull';
+import { FIGURE_CUT_CLEAR_M, FOLLOW_CUT_LANES, figureCutFor, frameFollowCut } from './followCut';
+import { FollowPull, clearDistance, followEye, followPivotM } from './followPull';
 import { REVERSE_Z_REMAP, viewNearFor } from './depth';
 import { FAR_MODE_ID, governDart, symbolThreshold } from './symbols/lod';
 import { Domain, isEffectDomain, isWeaponDomain } from '../figures/symbolClass';
@@ -181,7 +181,7 @@ import { shownVolumes, useVolumeStore, volumeGlides } from '../volumes/store';
 import { volumeFilter } from '../volumes/volume';
 import { postDrawFor, tacticalLevel, tacticalLines, LOOK_TINT, type LookTrack, type TacticalLook } from './tacticalLook';
 import type { PostDraw } from './types';
-import { unitCategory } from '../ui/replay/objectType';
+import { unitCategory, unitShape } from '../ui/replay/objectType';
 import { unitsOf, unitsSoon } from '../ui/replay/units';
 import { setViewElement, viewKey } from '../ui/viewKeys';
 import { actionBounds, actionBoundsJob, cachedActionBounds } from './actionFrame';
@@ -1182,6 +1182,13 @@ export class Engine {
   private readonly followAim = new Float64Array(3);
   private followAimSize = 0;
   private readonly followCutLanes = new Float32Array(FOLLOW_CUT_LANES);
+  /** The figures' cut this frame (`figureCutFor`), and how far short of the unit it ends (data units). */
+  private readonly figureCutLanes = new Float32Array(FOLLOW_CUT_LANES);
+  /** The follow camera's way out from its pivot and where it is (`followEye`), kept for the frame. */
+  private readonly followWay = new Float64Array(3);
+  private readonly followEyeAt = new Float64Array(3);
+  private readonly followFeet = new Float64Array(3);
+  private followClear = 0;
   /** The follow camera's distance, pulled in front of walls (`followPull.ts`). */
   private readonly followPull = new FollowPull();
   private lastProbe = 0;
@@ -6518,6 +6525,7 @@ export class Engine {
       far: this.camera.camera.far,
       cut: this.cutNow,
       followCut: this.followCutNow(),
+      figureCut: this.figureCutNow(),
       volumes: volumeDraw,
       // Where the volumes cut the level: in every mode, the race tab aside.
       volumeContours: raceTab ? null : volumeContourDraw(useVolumeStore.getState().volumes, this.volumeLayout()),
@@ -6725,7 +6733,7 @@ export class Engine {
     this.camera.yaw = this.chase.yaw;
     this.camera.pitch = -Math.atan2(up, back) * 0.8;
     this.camera.moved = true;
-    this.aimAt(car.x, car.y, car.z, Math.max(race.view.carScale, 1));
+    this.aimAt(car.x, car.y, car.z, Math.max(race.view.carScale, 1), FIGURE_CUT_CLEAR_M.ground / 2);
   }
 
   /**
@@ -6844,7 +6852,7 @@ export class Engine {
         reset: r.viewReset,
       });
       if (rigMode === 'cockpit' || rigMode === 'padlock') this.rigNear = cockpitClip(this.dataset, follow) * size;
-      else this.aimAt(t.x, t.y, t.z, size);
+      else this.aimAt(t.x, t.y, t.z, size, this.followClearOf(follow));
       if (zoom !== 1) r.setFollowDistance(r.followDistance * zoom);
       return;
     }
@@ -6916,26 +6924,78 @@ export class Engine {
     const ux = Math.sin(yaw) * cp, uy = -Math.sin(pitch), uz = Math.cos(yaw) * cp;
     // In front of a wall between the unit and the camera, gliding (`followPull.ts`); a parallel view is not pulled.
     const scale = this.figureScaleAt(follow) * units;
-    const lift = PULL_LIFT_M * scale;
-    const hit = parallel ? null : this.inspector.firstSolid(fx * mx, (fy + lift) * my, fz * mz, (fx + ux * want) * mx, (fy + uy * want) * my, (fz + uz * want) * mz);
+    // The camera turns about the unit's chest, not its feet (`followPivotM`): pulled in close by a wall it stays
+    // behind the shoulder instead of sinking to the knees. Up is the view's up (a view mirrored upside down: -y).
+    const pivotUp = parallel ? 0 : followPivotM(this.followShape(follow)) * scale;
+    const way = this.followWay;
+    way[0] = ux;
+    way[1] = uy;
+    way[2] = uz;
+    const eye = this.followEyeAt;
+    const feet = this.followFeet;
+    feet[0] = fx;
+    feet[1] = fy;
+    feet[2] = fz;
+    followEye(feet, pivotUp, my, way, want, eye);
+    const pivotY = fy + (my < 0 ? -1 : 1) * pivotUp;
+    const hit = parallel ? null : this.inspector.firstSolid(fx * mx, pivotY * my, fz * mz, eye[0] * mx, eye[1] * my, eye[2] * mz);
     const back = this.followPull.step(want, clearDistance(hit, want, scale), dt, jump || !this.followCam);
-    const px = fx + ux * back;
-    const py = fy + uy * back;
-    const pz = fz + uz * back;
+    followEye(feet, pivotUp, my, way, back, eye);
+    const px = eye[0];
+    const py = eye[1];
+    const pz = eye[2];
     c.position.set(px, py, pz);
     c.yaw = yaw;
     c.pitch = pitch;
     c.moved = true;
     this.followCam = { person: follow, fx, fy, fz, head, rel, yaw, pitch, px, py, pz };
-    this.aimAt(t.x, t.y, t.z, this.figureScaleAt(follow) * units);
+    this.aimAt(t.x, t.y, t.z, this.figureScaleAt(follow) * units, this.followClearOf(follow));
   }
 
   /** The unit the camera follows this frame, where it stands in the level's (unmirrored) space and how big, in data units a metre (`followCut.ts`). */
-  private aimAt(x: number, y: number, z: number, size: number): void {
+  private aimAt(x: number, y: number, z: number, size: number, clearM: number): void {
     this.followAim[0] = x;
     this.followAim[1] = y;
     this.followAim[2] = z;
     this.followAimSize = size;
+    this.followClear = clearM * size;
+  }
+
+  private clearOf = { person: -1, dataset: null as Dataset | null, metres: 0 };
+  /** How far the figures' cut stays clear of the unit followed, metres at true size: its own size by its shape. */
+  private followClearOf(person: number): number {
+    const d = this.dataset;
+    const c = this.clearOf;
+    if (c.person === person && c.dataset === d) return c.metres;
+    c.person = person;
+    c.dataset = d;
+    c.metres = this.followShapeClear(person);
+    return c.metres;
+  }
+
+  private followShapeClear(person: number): number {
+    const shape = this.followShape(person);
+    return FIGURE_CUT_CLEAR_M[shape] ?? FIGURE_CUT_CLEAR_M.ground;
+  }
+
+  private shapeOf = { person: -1, dataset: null as Dataset | null, shape: 'ground' as string };
+  /** The unit's shape (person, ground, jet...) for the follow camera, kept while it stays the same unit. */
+  private followShape(person: number): string {
+    const d = this.dataset;
+    const c = this.shapeOf;
+    if (c.person === person && c.dataset === d) return c.shape;
+    const index = d ? unitsSoon(d) : null;
+    const u = index?.units[index.personUnit[person]];
+    c.person = person;
+    c.dataset = d;
+    c.shape = d && u ? unitShape(d, u) : 'ground';
+    return c.shape;
+  }
+
+  /** The figures' cut this frame (`FrameParams.figureCut`): none while nobody is followed or in a parallel view. */
+  private figureCutNow(): Float32Array | null {
+    if (!(this.followAimSize > 0) || this.camera.projection === 'orthographic') return null;
+    return figureCutFor(this.camPos, this.followAim, this.followAimSize, this.followClear, this.figureCutLanes, this.mirror[1]);
   }
 
   /** The follow cut this frame (`FrameParams.followCut`): from the camera to the unit followed; null while nobody is, and in a parallel view. */

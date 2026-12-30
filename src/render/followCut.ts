@@ -66,6 +66,51 @@ export function frameFollowCut(size: number, parallel: boolean, eye: ArrayLike<n
   return followCutFor(eye, unit, size, 1, out, up);
 }
 
+/**
+ * Other figures in the way: the people (and vehicles) standing between the follow camera and who it follows are cut
+ * like the level, for the view only (counts, labels and picking stay as they are). Their own cone ends short of the
+ * unit followed by the unit's own size, so the unit's figure is never touched: half a metre for a person, a vehicle's
+ * half length for the others (metres at true size, times the size its figure is drawn).
+ */
+export const FIGURE_CUT_CLEAR_M: Record<string, number> = { person: 0.5, weapon: 1, ground: 5, heli: 10, jet: 12, sea: 80 };
+/** Past the unit's own size, a little more: a rifle held out, a turret turned. */
+export const FIGURE_CUT_MARGIN_M = 0.3;
+
+/**
+ * The figures' cut for a camera at `eye` following a unit at `unit` (feet, the level's space): the same cone as the
+ * level's (`followCutFor`), ending `clear` data units short of the unit's chest (its size: `FIGURE_CUT_CLEAR_M` times
+ * units a metre times its drawn size), into `out`. Null where that leaves nothing (the camera inside that reach).
+ */
+export function figureCutFor(eye: ArrayLike<number>, unit: ArrayLike<number>, size: number, clear: number, out: Float32Array, up = 1): Float32Array | null {
+  const s = Number.isFinite(size) && size > 0 ? size : 1;
+  const ax = unit[0] - eye[0];
+  const ay = unit[1] + (up < 0 ? -1 : 1) * FOLLOW_CUT_AIM_UP_M * s - eye[1];
+  const az = unit[2] - eye[2];
+  const d = Math.hypot(ax, ay, az);
+  const reach = Math.max(0, clear) + FIGURE_CUT_MARGIN_M * s;
+  if (!Number.isFinite(d) || d <= reach + 0.1 * s) return null;
+  const end = 1 - reach / d;
+  const r = Math.max(FOLLOW_CUT_SHARE * d, FOLLOW_CUT_MIN_M * s) * end;
+  out[0] = eye[0] + ax * end;
+  out[1] = eye[1] + ay * end;
+  out[2] = eye[2] + az * end;
+  out[3] = r;
+  return out;
+}
+
+/** The figures' cut moved to a view relative to `origin` (`FrameParams.viewProjRel`), into `out`; none stays none. */
+export function relativeCut(cut: ArrayLike<number> | null | undefined, origin: ArrayLike<number>, out: Float32Array): Float32Array {
+  if (!cut || !(cut[3] > 0)) {
+    out.fill(0);
+    return out;
+  }
+  out[0] = cut[0] - origin[0];
+  out[1] = cut[1] - origin[1];
+  out[2] = cut[2] - origin[2];
+  out[3] = cut[3];
+  return out;
+}
+
 /** What the gap is past either end of the cone, or with nothing cut: far out of any rim. */
 const NONE_GAP = '1e20';
 

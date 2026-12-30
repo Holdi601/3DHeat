@@ -378,6 +378,12 @@ impl Packet {
         self.frame.as_ref().and_then(|f| f.get(F_FOLLOW_CUT..F_FOLLOW_CUT + 4)).and_then(|s| s.try_into().ok()).unwrap_or([0.0; 4])
     }
 
+    /// The figures' follow cut (`FrameParams.figureCut`): who stands between the camera and the unit followed is
+    /// left out of the figures; absolute, as the level's. A frame from before it cuts nothing.
+    pub fn figure_cut(&self) -> [f32; 4] {
+        self.frame.as_ref().and_then(|f| f.get(F_FIGURE_CUT..F_FIGURE_CUT + 4)).and_then(|s| s.try_into().ok()).unwrap_or([0.0; 4])
+    }
+
     pub fn cut_level(&self) -> [f32; CUT_LANES as usize] {
         self.cut(F_CUT_LEVEL_ON, F_CUT_LEVEL)
     }

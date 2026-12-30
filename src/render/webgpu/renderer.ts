@@ -1,4 +1,4 @@
-import { NO_FOLLOW_CUT } from '../followCut';
+import { NO_FOLLOW_CUT, relativeCut } from '../followCut';
 import { spinSeconds } from '../spinClock';
 import { CUT_LANES, NO_CUT, solidCut } from '../../cut/draw';
 import { CaptureTarget } from './captureTarget';
@@ -608,6 +608,8 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
   private plantFaces = false;
   private framePlants: PlantPlan | null = null;
   private frameBoxes: BoxCell[] = [];
+  /** The figures' follow cut moved to the camera-relative view (`followCut.ts` relativeCut). */
+  private readonly relFigureCut = new Float32Array(4);
   /** The terrain's (empty) texture group: it draws nothing textured. */
   private readonly boxPlanes = new Float32Array(20);
   private readonly plainAtlas = new Map<GPURenderPipeline, GPUBindGroup>();
@@ -3372,7 +3374,9 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     );
     // The units come without the ones cut away (`Engine.filterCubes`); the trails, the shots and the marks are cut a pixel at a time.
     const cubeOffset = this.pushSceneUniform(params, 1e9, 1e9 + 1, params.cubeSize, 1, undefined, 0, null, false, false, false, null);
-    const plainOffset = this.pushSceneUniform(params, 1e9, 1e9 + 1, 0, 1, undefined, 0, null, false, false, false, null);
+    // The figures' own follow cut in the lanes the level's takes (`followCut.ts` figureCutFor): nothing of the level
+    // reads this slot, the figures and the GPU-placed people do.
+    const plainOffset = this.pushSceneUniform({ ...params, followCut: params.figureCut ?? null }, 1e9, 1e9 + 1, 0, 1, undefined, 0, null, false, false, false, null);
     const dataOffset = params.cut?.data ? this.pushSceneUniform(params, 1e9, 1e9 + 1, 0, 1, undefined, 0, null, false, false, false, params.cut.data) : plainOffset;
     const lookOffset = this.pushSceneUniform(params, 1e9, 1e9 + 1, params.lookLength, 1, undefined, 0, null, false, false, false, null);
     this.frameMeshes = this.meshesInView(params);
@@ -3483,7 +3487,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
         // Relative to the camera: see FrameParams.viewProjRel.
         const o = params.origin;
         const relCamera = Float32Array.of(params.cameraPos[0] - o[0], params.cameraPos[1] - o[1], params.cameraPos[2] - o[2]);
-        const relOffset = this.pushSceneUniform({ ...params, viewProj: params.viewProjRel, cameraPos: relCamera }, 1e9, 1e9 + 1, 0, 1, undefined, 0, null, false, false, false, null);
+        const relOffset = this.pushSceneUniform({ ...params, viewProj: params.viewProjRel, cameraPos: relCamera, followCut: relativeCut(params.figureCut, o, this.relFigureCut) }, 1e9, 1e9 + 1, 0, 1, undefined, 0, null, false, false, false, null);
         this.figures.draw(pass, params.figureBatches, this.figureBindGroup(this.figures, relOffset));
       }
       if (params.gpuTracks && this.tracks) {

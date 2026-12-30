@@ -3,8 +3,27 @@ struct SceneUniforms {
   viewProj : mat4x4<f32>,
   camera   : vec4<f32>,
   cfg      : vec4<f32>,
+  // The level's lanes of the shared scene uniform (MeshUniforms), not read here.
+  level    : array<vec4<f32>, 8>,
+  // The figures' follow cut (followCut.ts figureCutFor): its far end xyz, its radius there; 0: none.
+  follow   : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : SceneUniforms;
+
+fn followGap(p : vec3<f32>) -> f32 {
+  if (u.follow.w <= 0.0) { return 1e20; }
+  let d = u.follow.xyz - u.camera.xyz;
+  let q = p - u.camera.xyz;
+  let t = dot(q, d) / max(dot(d, d), 1e-20);
+  if (t <= 0.0 || t >= 1.0) { return 1e20; }
+  return length(q - d * t) - u.follow.w * t;
+}
+fn followAway(p : vec3<f32>) -> bool { return followGap(p) < 0.0; }
+fn followEdge(p : vec3<f32>, span : f32) -> f32 {
+  let g = followGap(p);
+  return select(1.0 - smoothstep(0.0, 1.5, g / max(span, 1e-9)), 0.0, g < 0.0);
+}
+
 // The poses of figures moved by their own clips (figures/clipFigure.ts).
 @group(0) @binding(1) var poses : texture_2d<f32>;
 @group(1) @binding(0) var skinTex : texture_2d<f32>;
@@ -593,6 +612,7 @@ fn fsFigure(in : FigureOut) -> @location(0) vec4<f32> {
   let dp1 = dpdx(in.local);
   let dp2 = dpdy(in.local);
   if (alphaPass > 0.5 && (alphaPass < 1.5) != (in.solid > 0.5)) { discard; }
+  if (followAway(in.world)) { discard; }
   let inAtlas = in.skin.x > 0.5;
   if (inAtlas && tex.a < in.skin.y) { discard; }
   let own = select(in.colour.rgb, tex.rgb, inAtlas);

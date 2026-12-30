@@ -16,6 +16,27 @@ export const PULL_MARGIN_M = 0.25;
 export const PULL_MIN_M = 0.6;
 /** The line starts this many metres (times the size) above where the unit stands: its chest, not the floor under it. */
 export const PULL_LIFT_M = 0.9;
+/**
+ * The point the follow camera turns about, metres (times the size) above where the unit stands: a person's upper
+ * chest, so a camera pulled in close by a wall stays behind the shoulder rather than sinking to the knees; the middle
+ * of anything else.
+ */
+export const FOLLOW_PIVOT_M: Record<string, number> = { person: 1.2 };
+
+/**
+ * Where the follow camera is: `back` from the pivot (`pivotUp` above the unit's feet along the view's up, `up` its
+ * sign) along the way out `dir` (unit length), into `out` as x, y, z.
+ */
+export function followEye(feet: ArrayLike<number>, pivotUp: number, up: number, dir: ArrayLike<number>, back: number, out: number[] | Float64Array): void {
+  out[0] = feet[0] + dir[0] * back;
+  out[1] = feet[1] + (up < 0 ? -1 : 1) * pivotUp + dir[1] * back;
+  out[2] = feet[2] + dir[2] * back;
+}
+
+/** The follow camera's pivot height for a unit of this shape (`objectType.ts` ObjectShape), metres at true size. */
+export function followPivotM(shape: string): number {
+  return FOLLOW_PIVOT_M[shape] ?? PULL_LIFT_M;
+}
 /** The spring's rate, 1/s: coming in (a wall appeared, so quick) and going back out (gentle). */
 export const PULL_IN_RATE = 14;
 export const PULL_OUT_RATE = 3;

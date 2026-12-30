@@ -321,6 +321,8 @@ export const FRAME_FIELDS: ReadonlyArray<readonly [string, number]> = [
   ['frameTime', 1],
   /** The follow cut (`FrameParams.followCut`, followCut.ts): its far end x, y, z and its radius there; 0: none. */
   ['followCut', 4],
+  /** The figures' side of it (`FrameParams.figureCut`, followCut.ts figureCutFor): absolute, like the level's. */
+  ['figureCut', 4],
 ];
 
 /** Where the frame's clock wraps (ms): float32 keeps 1/16 ms below it. */
@@ -670,6 +672,7 @@ export function writeFrame(w: PacketWriter, p: FrameParams, palette: number, vie
   if (p.clockProj) f.set(p.clockProj.subarray(0, 16), FRAME_AT.clockProj);
   set('frameTime', frameTime % FRAME_TIME_WRAP);
   f.set(p.followCut ?? NO_FOLLOW_CUT, FRAME_AT.followCut);
+  f.set(p.figureCut ?? NO_FOLLOW_CUT, FRAME_AT.figureCut);
   w.floats(f);
 }
 
