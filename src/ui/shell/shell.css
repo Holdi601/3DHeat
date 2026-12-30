@@ -160,7 +160,8 @@ button.icon-btn.on {
  */
 .sidebar > .brand > .games-btn {
   order: 10;
-  flex: 1 0 100%;
+  /* Reports stands beside it: the row above is full. */
+  flex: 1 0 calc(100% - 48px);
   display: flex;
   align-items: center;
   gap: 7px;
@@ -181,6 +182,11 @@ button.icon-btn.on {
 .sidebar > .brand > .games-btn.on {
   border-color: var(--accent-dim);
   background: var(--panel-2);
+}
+
+.sidebar > .brand > .reports-btn {
+  order: 11;
+  flex: none;
 }
 
 /* The overflow menu: session and help, when the row has no room for them. */

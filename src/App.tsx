@@ -867,10 +867,13 @@ export function App() {
         <WelcomeHost />
         <LibraryView />
         {docks && <SettingsPage />}
+        <ReportsHost />
+        {/* After the windows that ask: a later one lies over an earlier one. */}
         <ConfirmHost />
         <LevelsFolderHost />
         <UsageHost />
         <CrashHost />
+        <ReportsHost />
         <ReportsHost />
         <div className="timeline-bar">{vehicleTab || globeTab ? null : planTab ? <>{docks && <TravelCharts />}<BoardBar charts={docks} /></> : raceTab ? <RaceBar /> : <>{docks && <ChartsBar />}<Timeline rows={docks ? <Transport /> : undefined} /></>}</div>
       </div>

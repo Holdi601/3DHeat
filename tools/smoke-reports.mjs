@@ -2,7 +2,7 @@
  * "Reports" end to end in a browser: the button in the top bar, a report with its list of contents, the ZIP read back
  * (what is in it, no names, no match file), the answer and its number, a reply, no connection and a relay from before
  * reports by hand, pause and going on after a reload, deletion. The relay is `src/reports/fakeRelay.ts`: every request
- * is answered here, nothing leaves the PC. Screenshots at 1366 px in English and German with SMOKE_SHOTS=<folder>.
+ * is answered here, nothing leaves the PC. Screenshots at 1366 and 1600 px in English and German with SMOKE_SHOTS=<folder>.
  *
  *   node tools/smoke-reports.mjs [port]   (default 5311; starts and stops its own dev server)
  */
@@ -88,11 +88,11 @@ const watchdog = setInterval(() => {
 }, 5000);
 
 const relay = new FakeRelay();
-relay.part = 20_000;
+relay.part = 1500;
 const allow = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, x-heat3d-report, x-heat3d-reporter, x-heat3d-upload', 'access-control-expose-headers': 'retry-after' };
 let slow = 0;
 
-async function open(lang) {
+async function open(lang, layout = 'docks') {
   const context = await browser.newContext({ viewport: { width: 1366, height: 768 }, locale: lang, acceptDownloads: true });
   const page = await context.newPage();
   page.setDefaultTimeout(60_000);
@@ -106,11 +106,18 @@ async function open(lang) {
     const a = relay.handle(r.method(), path, r.headers(), r.postDataBuffer() ?? Buffer.alloc(0));
     return (a ? route.fulfill({ status: a.status, headers: { ...allow, ...a.headers }, contentType: 'application/json', body: JSON.stringify(a.body) }) : route.abort()).catch(() => {});
   });
-  await page.goto(URL_);
+  await page.goto(`${URL_}/?layout=${layout}`);
   await page.waitForFunction(() => !!window.__3dheat_engine, null, { timeout: 120_000 });
   return page;
 }
-const shot = (page, name) => (SHOTS ? page.screenshot({ path: join(SHOTS, `${name}.png`) }) : null);
+async function shot(page, name) {
+  if (!SHOTS) return;
+  for (const width of [1600, 1366]) {
+    await page.setViewportSize({ width, height: width === 1366 ? 768 : 900 });
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: join(SHOTS, `reports-${name}-${width}.png`) });
+  }
+}
 const id = (page, name) => page.getByTestId(name);
 /** The welcome of a first start may lie over the button. */
 const press = (page) => page.evaluate(() => document.querySelector('[data-testid="reports-open"]').click());
@@ -125,6 +132,7 @@ try {
       return { fits: bar.scrollWidth <= bar.clientWidth, h: bar.clientHeight, w: b.width, right: b.right, count: document.querySelectorAll('.reports-count').length };
     });
     expect(row.fits && row.h < 60 && row.w > 20 && row.right <= 1366 && row.count === 0, JSON.stringify(row));
+    await shot(page, 'button-en');
   });
   await step('the form lists what goes along; the match file is not ticked', async () => {
     await page.evaluate(async () => {
@@ -135,6 +143,8 @@ try {
     });
     await press(page);
     await id(page, 'reports-list').waitFor();
+    const send = await id(page, 'reports-send').boundingBox();
+    expect(send && send.y + send.height <= 768, 'Send is below the edge');
     const ticks = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-testid^="reports-item-"]')].map((e) => [e.dataset.testid.slice(13), e.checked])));
     expect(ticks.logs && ticks.versions && ticks.match && ticks.matchFile === false && ticks.picture === false, JSON.stringify(ticks));
     await shot(page, 'new-en');
@@ -171,7 +181,7 @@ try {
     await page.waitForFunction(() => !document.querySelector('.reports-btn .reports-count'));
     await id(page, 'reports-reply').fill('The harbour');
     await id(page, 'reports-reply-send').click();
-    await page.waitForFunction(() => !/Waiting/.test(document.querySelector('[data-testid="reports-thread"]').textContent));
+    for (let i = 0; i < 100 && issue().thread.at(-1).text !== 'The harbour'; i++) await page.waitForTimeout(100);
     expect(issue().thread.at(-1).text === 'The harbour', 'the reply did not arrive');
     await shot(page, 'thread-en');
   });
@@ -209,15 +219,22 @@ try {
   });
   await step('Delete my report and files: gone there and here', async () => {
     await id(page, 'reports-delete').click();
+    await page.locator('.dialog.confirm').waitFor();
     await shot(page, 'delete-en');
-    await page.locator('.dialog button.primary').last().click();
+    await page.locator('.dialog.confirm button.primary').click();
     for (let i = 0; i < 100 && relay.issues.size > 1; i++) await page.waitForTimeout(200);
     expect(relay.issues.size === 1, 'still there');
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="reports-mine"] li').length === 1);
   });
   await step('a failure said to the user leads to the form', async () => {
-    await page.keyboard.press('Escape');
-    await page.evaluate(async () => (await import('/src/ui/shell/kit.tsx')).toast('This file could not be read', 'bad'));
+    await page.locator('.reports-window .dialog-head button').click();
+    const say = () => page.evaluate(async () => (await import('/src/ui/shell/kit.tsx')).toast('This file could not be read', 'bad'));
+    if (SHOTS) {
+      await say();
+      await shot(page, 'toast-en');
+      await page.locator('.toast.bad').waitFor({ state: 'detached' });
+    }
+    await say();
     await page.locator('.toast.bad button').click();
     await page.getByText('3DHeat said: This file could not be read').waitFor();
   });
@@ -235,6 +252,17 @@ try {
     await id(de, 'reports-list').waitFor();
     expect(/Berichte/.test(await de.locator('.reports-window').textContent()), 'not German');
     await shot(de, 'new-de');
+  });
+  await de.context().close();
+  const classic = await open('en-US', 'classic');
+  await step('the classic header: the gear stays in the first row, Reports beside the games', async () => {
+    const at = await classic.evaluate(() => {
+      const top = (q) => document.querySelector(`.sidebar > .brand ${q}`).getBoundingClientRect().top;
+      const rows = [...new Set([...document.querySelectorAll('.sidebar > .brand > *')].filter((e) => e.offsetParent).map((e) => Math.round((e.getBoundingClientRect().top + e.getBoundingClientRect().bottom) / 20)))];
+      return { rows, reports: top('.reports-btn'), games: top('.games-btn') };
+    });
+    expect(at.rows.length <= 2 && Math.abs(at.reports - at.games) < 6, JSON.stringify(at));
+    await shot(classic, 'classic-en');
   });
 } catch (e) {
   failed++;

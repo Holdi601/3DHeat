@@ -46,6 +46,15 @@
 .reports-mine p {
   margin: 0;
 }
+.reports-new > .dialog-actions {
+  /* "Send" is in sight without scrolling, however long the list. */
+  position: sticky;
+  bottom: -16px;
+  margin: 0 -18px -16px;
+  padding: 10px 18px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
 .reports-topics {
   display: flex;
   flex-wrap: wrap;
@@ -165,6 +174,7 @@
   flex-direction: column;
   gap: 10px;
   max-height: 58vh;
+  padding: 3px;
   overflow: auto;
 }
 .reports-thread form {
