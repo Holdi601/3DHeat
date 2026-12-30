@@ -8,6 +8,7 @@ import type { AxisMapping, Dataset, GeoReference } from '../state/types';
 import { geoFrame } from '../world/geoFrame';
 import { cameraFrame, project, type GlobeCamera } from './camera';
 import { EarthPlace } from './earthPlace';
+import { GroundShift } from './earthShots';
 import { EarthUnits, type UnitsView } from './earthUnits';
 import { ecefToGeodetic, enuBasis, geodeticToEcef, WGS84, type Vec3d } from './geodesy';
 import { onGround, PIECE_BEGINS, TRAIL_STRIDE, Trails } from './trails';
@@ -293,6 +294,75 @@ describe('the figures shader on the globe', () => {
       expect(s.match(/gl_FragDepth = log2/g)).toHaveLength(1);
       expect(s.match(/uniform float uLogC;/g)).toHaveLength(1);
       expect(s.trimEnd().endsWith('}')).toBe(true);
+    }
+  });
+});
+
+describe('shots on the globe', () => {
+  /** The scene with the tank firing east, a shell landing 900 m on, and a missile that hits the aircraft. */
+  const fight = (geo: GeoReference): Dataset => {
+    const rows = [...Array(61).keys()].flatMap((t): Row[] => [
+      { time: t, who: 'Falcon', x: t * 141.4, y: 3000, z: t * 141.4, Name: 'F-16C', Type: 'Air+FixedWing', event: '' },
+      { time: t, who: 'Tank', x: 500, y: 408, z: 200, Name: 'M1A2', Type: 'Ground+Tank', event: '' },
+    ]);
+    rows.push({ time: 30, who: 'Tank', x: 500, y: 408, z: 200, Name: 'M1A2', Type: 'Ground+Tank', event: 'shot', dir_x: 1, dir_y: 0, dir_z: 0 } as Row);
+    rows.push({ time: 30.2, who: 'Shell', x: 1400, y: 405, z: 200, Name: '', Type: '', event: 'explosion' });
+    for (let t = 25; t <= 32; t += 0.5) rows.push({ time: t, who: 'AIM', x: 3000 + (t - 25) * 700, y: 3000, z: 4000, Name: 'AIM-120C', Type: 'Weapon+Missile', event: '' });
+    return placed(rows.sort((a, b) => a.time - b.time), geo);
+  };
+  const height = (v: UnitsView, x: number, y: number, z: number): number => {
+    // From the drawing's frame back to the earth.
+    const g = ecefToGeodetic(WGS84, ...v.camera.target);
+    const { east: E, north: N, up: U } = enuBasis(g[0], g[1]);
+    const e = v.camera.eye;
+    const p = [0, 1, 2].map((k) => e[k] + E[k] * x + U[k] * y - N[k] * z) as Vec3d;
+    return ecefToGeodetic(WGS84, ...p)[2];
+  };
+
+  it('fly and burst where they happened on the earth, near the ground on the ground drawn', () => {
+    for (const geo of [PLANE, SOUTH]) {
+      const d = fight(geo);
+      for (const ground of [408, 391, null] as const) {
+        const { u, v } = look(d, { time: 30.3, shots: true, heightAt: ground === null ? null : () => ground });
+        expect(u.shots.count).toBeGreaterThan(0);
+        // The fireballs of the shell's burst: around the ground as drawn there, not as the game had it.
+        const drawn = ground ?? 0;
+        const near: number[] = [];
+        for (const b of u.shots.balls.list) for (let i = 0; i < b.count; i++) near.push(height(v, ...(Array.from(b.data.subarray(i * INSTANCE_STRIDE, i * INSTANCE_STRIDE + 3)) as Vec3d)));
+        const burst = near.filter((h) => Math.abs(h - drawn) < 30);
+        expect(burst.length).toBeGreaterThan(0);
+        // The missile's smoke stays up where it flew.
+        const { data, count } = u.shots.tris;
+        let high = 0;
+        for (let i = 0; i < count; i++) if (Math.abs(height(v, data[i * 7], data[i * 7 + 1], data[i * 7 + 2]) - 3000) < 40) high++;
+        expect(high).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('are left out when switched off, and those of units the charts leave out', () => {
+    const d = fight(PLANE);
+    expect(look(d, { time: 30.3 }).u.shots.count).toBe(0);
+    const all = look(d, { time: 30.3, shots: true }).u.shots.count;
+    const only = new Uint8Array(d.personLabels.length);
+    only[d.personLabels.indexOf('Falcon')] = 1;
+    expect(look(d, { time: 30.3, shots: true, shown: only }).u.shots.count).toBeLessThan(all);
+  });
+
+  it('move with what stands there, less and less the higher they are', () => {
+    const s = new GroundShift(1);
+    expect(s.at(0, 0, 100)).toBe(0);
+    s.add(100, 100, 500, -500);
+    s.add(300, 100, 510, -510);
+    expect(s.at(50, 50, 505)).toBeCloseTo(-505, 5);
+    // Far from anybody: as the nearest ones.
+    expect(s.at(90_000, -20_000, 505)).toBeCloseTo(-505, 5);
+    expect(s.at(50, 50, 560)).toBeCloseTo(0, 5);
+    let last = s.at(50, 50, 500);
+    for (let h = 500; h < 560; h++) {
+      const now = s.at(50, 50, h);
+      expect(now).toBeGreaterThanOrEqual(last);
+      last = now;
     }
   });
 });

@@ -107,6 +107,30 @@ void main() {
   gl_FragDepth = logDepth(vW);
 }`;
 
+const SHOT_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 aAt;
+layout(location=1) in vec4 aColour;
+uniform mat4 uViewProj;
+out vec4 vColour;
+out float vW;
+void main() {
+  gl_Position = uViewProj * vec4(aAt, 1.0);
+  vW = gl_Position.w;
+  vColour = aColour;
+}`;
+
+const SHOT_FS = `#version 300 es
+precision highp float;
+in vec4 vColour;
+in float vW;
+${DEPTH_GLSL}
+out vec4 outColour;
+void main() {
+  outColour = vColour;
+  gl_FragDepth = logDepth(vW);
+}`;
+
 interface Points {
   buffer: WebGLBuffer;
   /** Bytes it holds. */
@@ -122,11 +146,16 @@ export class UnitsGl {
   private readonly way: Points;
   private readonly tips: Points;
   private readonly dots: Points;
+  private readonly shot: Program;
+  private readonly shotVao: WebGLVertexArrayObject;
+  private readonly shots: Points;
   private wayCount = 0;
 
   constructor(private readonly gl: Gl) {
     this.trail = program(gl, VS, FS);
     this.dot = program(gl, DOT_VS, DOT_FS);
+    this.shot = program(gl, SHOT_VS, SHOT_FS);
+    this.shotVao = gl.createVertexArray()!;
     this.corners = gl.createBuffer()!;
     this.vao = gl.createVertexArray()!;
     this.dotVao = gl.createVertexArray()!;
@@ -134,6 +163,10 @@ export class UnitsGl {
     this.way = make();
     this.tips = make();
     this.dots = make();
+    this.shots = make();
+    gl.bindVertexArray(this.shotVao);
+    gl.enableVertexAttribArray(0);
+    gl.enableVertexAttribArray(1);
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.corners);
     gl.bufferData(gl.ARRAY_BUFFER, Float32Array.of(0, 0, 1, 0, 0, 1, 1, 1), gl.STATIC_DRAW);
@@ -223,6 +256,24 @@ export class UnitsGl {
     this.done();
   }
 
+  /** Tracers, smoke behind missiles and the like: triangles from the eye, seven floats a vertex. */
+  drawShots(f: CameraFrame, viewProj: Float32Array, tris: { data: Float32Array; count: number }): void {
+    if (!tris.count) return;
+    const gl = this.gl;
+    const u = this.shot.u;
+    this.write(this.shots, tris.data, tris.count * 7);
+    gl.useProgram(this.shot.p);
+    gl.uniformMatrix4fv(u.uViewProj, false, viewProj);
+    gl.uniform1f(u.uLogC, 1 / Math.log2(f.far + 1));
+    this.state();
+    gl.bindVertexArray(this.shotVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.shots.buffer);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0);
+    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
+    gl.drawArrays(gl.TRIANGLES, 0, tris.count);
+    this.done();
+  }
+
   private state(): void {
     const gl = this.gl;
     gl.disable(gl.CULL_FACE);
@@ -242,10 +293,12 @@ export class UnitsGl {
 
   dispose(): void {
     const gl = this.gl;
-    for (const b of [this.corners, this.way.buffer, this.tips.buffer, this.dots.buffer]) gl.deleteBuffer(b);
+    for (const b of [this.corners, this.way.buffer, this.tips.buffer, this.dots.buffer, this.shots.buffer]) gl.deleteBuffer(b);
     gl.deleteVertexArray(this.vao);
     gl.deleteVertexArray(this.dotVao);
+    gl.deleteVertexArray(this.shotVao);
     gl.deleteProgram(this.trail.p);
     gl.deleteProgram(this.dot.p);
+    gl.deleteProgram(this.shot.p);
   }
 }

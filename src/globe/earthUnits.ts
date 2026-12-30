@@ -23,6 +23,7 @@ import type { Dataset } from '../state/types';
 import type { GeoFrame } from '../world/geoFrame';
 import type { CameraFrame } from './camera';
 import { EarthPlace } from './earthPlace';
+import { EarthShots, GroundShift } from './earthShots';
 import { ecefToGeodetic, enuBasis, WGS84, type Vec3d } from './geodesy';
 import { onGround, type TrailLook } from './trails';
 
@@ -52,10 +53,14 @@ export interface UnitsView {
   stale: number;
   /** Which units are shown (1), by person; null or left out: all. */
   shown?: Uint8Array | null;
+  /** Shots, bursts and explosions too. */
+  shots?: boolean;
 }
 
 export class EarthUnits {
   readonly figures = new FigureReplay();
+  readonly shots = new EarthShots();
+  private readonly shift: GroundShift;
   readonly place: EarthPlace;
   /** Recording units in a metre. */
   readonly units: number;
@@ -88,6 +93,7 @@ export class EarthUnits {
   ) {
     this.units = unitsPerMetreOf(d);
     this.place = new EarthPlace(frame, this.units);
+    this.shift = new GroundShift(this.units);
     this.cursor = new TrackCursor(d);
     this.soldiers = !this.figures.knowsTypes(d);
     this.ground = new Float64Array(Math.max(1, d.personLabels.length) * 4).fill(NaN);
@@ -147,13 +153,16 @@ export class EarthUnits {
       this.lifts = new Float32Array(m);
     }
     this.count = n;
+    this.shift.reset();
     for (let i = 0; i < n; i++) {
       const row = rows[i];
       const p = row >= 0 && d.personId ? d.personId[row] : -1;
       this.persons[i] = p;
       this.rows[i] = row;
       const y = this.settle(p, row, exact[i * 3], exact[i * 3 + 1], exact[i * 3 + 2], v);
-      this.lifts[i] = place.height(y) - place.height(exact[i * 3 + 1]);
+      const was = place.height(exact[i * 3 + 1]);
+      this.lifts[i] = place.height(y) - was;
+      if (v.shots && row >= 0 && stands(this.domain(row))) this.shift.add(exact[i * 3], exact[i * 3 + 2], was, this.lifts[i]);
       exact[i * 3 + 1] = y;
       cubes[i * CUBE_STRIDE + 1] = y;
       place.ecef(exact[i * 3], y, exact[i * 3 + 2], this.at, i * 3);
@@ -193,8 +202,50 @@ export class EarthUnits {
       session: v.session,
       clips: false,
     });
-    this.carry(this.figures.batches.list, origin, f);
+    this.shots.clear();
+    if (v.shots) {
+      const live = { cubes, stride: CUBE_STRIDE, count: n, rows, kinds: this.figures.kindsDrawn };
+      this.shots.build(d, this.figures, live, { time: v.time, session: v.session, eye: this.eyeIn(f, origin), origin, pixelSize, motion: model, colour: (p) => this.cursor.personColor(p), shown });
+      this.shiftBalls(origin);
+    }
+    this.carry(this.batches(), origin, f);
+    this.carryTris(f.eye);
     this.collectDots(f);
+  }
+
+  /** Everything drawn as instances: the figures, and the fireballs and smoke. */
+  batches(): FigureBatch[] {
+    return this.shots.balls.total ? [...this.figures.batches.list, ...this.shots.balls.list] : this.figures.batches.list;
+  }
+
+  /** The eye in the recording's coordinates; from where its projection knows nothing, straight above. */
+  private eyeIn(f: CameraFrame, origin: Vec3d): Vec3d {
+    const g = ecefToGeodetic(WGS84, f.eye[0], f.eye[1], f.eye[2]);
+    const w = this.place.frame.world(g[0], g[1], g[2]);
+    return Number.isFinite(w.x + w.y + w.z) ? [w.x, w.y, w.z] : [origin[0], this.place.up(g[2]), origin[2]];
+  }
+
+  /** The fireballs near the ground go with the units that stand there. */
+  private shiftBalls(origin: Vec3d): void {
+    const up = this.place.up(1) - this.place.up(0);
+    for (const b of this.shots.balls.list)
+      for (let i = 0; i < b.count; i++) {
+        const o = i * INSTANCE_STRIDE;
+        b.data[o + 1] += this.shift.at(origin[0] + b.data[o], origin[2] + b.data[o + 2], this.place.height(origin[1] + b.data[o + 1])) * up;
+      }
+  }
+
+  /** The tracers' and trails' triangles from the recording's coordinates to the drawing's frame, from the eye. */
+  private carryTris(eye: Vec3d): void {
+    const { data, count } = this.shots.tris;
+    const up = this.place.up(1) - this.place.up(0);
+    const q = [0, 0, 0];
+    for (let i = 0, o = 0; i < count; i++, o += 7) {
+      const x = data[o];
+      const z = data[o + 2];
+      this.place.ecef(x, data[o + 1] + this.shift.at(x, z, this.place.height(data[o + 1])) * up, z, q);
+      this.toView(q, eye, data, o);
+    }
   }
 
   /** A unit's up coordinate as drawn: the ground's units on the globe's ground, nothing in the air under it. */

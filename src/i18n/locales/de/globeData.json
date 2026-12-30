@@ -304,6 +304,7 @@
   "globe.units.hide": "Ausblenden",
   "globe.units.match": "Welches Match",
   "globe.units.names": "Namen der Einheiten",
+  "globe.units.shots": "Schüsse und Explosionen",
   "globe.units.ground": "Fahrzeuge und Menschen stehen auf dem Boden des Globus. Er kann ein paar Meter anders liegen als im Spiel.",
   "globe.charts.buttonTitle": "Diagramme zu allem auf der Karte: zeigen, um nur das zu sehen, klicken, um es zu behalten",
   "globe.charts.hint": "Zeig auf einen Balken, und die Karte zeigt nur das. Ein Klick behält es, Ziehen über ein Diagramm behält einen Bereich. Klick auf die Karte, um zu wählen, worum es in den Diagrammen geht.",

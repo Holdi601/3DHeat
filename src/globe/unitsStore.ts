@@ -39,6 +39,8 @@ interface Kept {
   on: boolean;
   trail: number;
   names: boolean;
+  /** Shots, bursts and explosions. */
+  shots: boolean;
 }
 
 interface UnitsState extends Kept {
@@ -58,10 +60,10 @@ interface UnitsState extends Kept {
 const KEY = 'heat3d.globe.units';
 
 function load(): Kept {
-  const usual: Kept = { on: true, trail: 60, names: true };
+  const usual: Kept = { on: true, trail: 60, names: true, shots: true };
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Kept>;
-    return { on: v.on !== false, trail: UNIT_TRAILS.includes(v.trail as number) ? v.trail! : usual.trail, names: v.names !== false };
+    return { on: v.on !== false, trail: UNIT_TRAILS.includes(v.trail as number) ? v.trail! : usual.trail, names: v.names !== false, shots: v.shots !== false };
   } catch {
     return usual;
   }
@@ -81,9 +83,9 @@ export const useGlobeUnits = create<UnitsState>((set) => ({
 }));
 
 useGlobeUnits.subscribe((s, p) => {
-  if (s.on === p.on && s.trail === p.trail && s.names === p.names) return;
+  if (s.on === p.on && s.trail === p.trail && s.names === p.names && s.shots === p.shots) return;
   try {
-    localStorage.setItem(KEY, JSON.stringify({ on: s.on, trail: s.trail, names: s.names }));
+    localStorage.setItem(KEY, JSON.stringify({ on: s.on, trail: s.trail, names: s.names, shots: s.shots }));
   } catch {
     // Private mode: the choice lasts this visit.
   }

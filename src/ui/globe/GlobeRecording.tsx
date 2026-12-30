@@ -107,7 +107,7 @@ export function UnitHoverBox() {
 export function RecordingControls() {
   useLang();
   const r = useGlobeUnits((s) => s.recording);
-  const { on, names, session } = useGlobeUnits();
+  const { on, names, shots, session } = useGlobeUnits();
   if (!r) return <p className="hint">{t('globe.units.none')}</p>;
   return (
     <>
@@ -135,6 +135,7 @@ export function RecordingControls() {
         </div>
       )}
       <Check label={t('globe.units.names')} checked={names} onChange={(v) => set({ names: v })} />
+      <Check label={t('globe.units.shots')} checked={shots} onChange={(v) => set({ shots: v })} />
       <p className="hint">{t('globe.units.ground')}</p>
     </>
   );

@@ -11,6 +11,7 @@
  *   - figures and trails can be seen (pixels that change with the switch);
  *   - what drives stands on the ground of the globe, aircraft at their height;
  *   - playing moves the units, at the speed chosen; the frames stay smooth;
+ *   - shots fly and burst, and can be switched off;
  *   - following a unit keeps it in the middle of the view, still to a pixel,
  *     also from 40 m (no shaking close to the ground);
  *   - dragging the map lets go, and the view looks at the ground again;
@@ -53,6 +54,18 @@ function recording() {
       const pose = u.type.startsWith('Air') ? `|${roll.toFixed(1)}|0|${yaw.toFixed(2)}` : `|0|0|${yaw.toFixed(2)}`;
       lines.push(`${u.id},T=${lon.toFixed(7)}|${lat.toFixed(7)}|${u.h}${pose}${k ? '' : `,Type=${u.type},Name=${u.name},Pilot=${u.pilot},Coalition=${u.side ? 'Enemies' : 'Allies'},Color=${u.side ? 'Red' : 'Blue'}`}`);
     }
+    // From the fourth second on: tank 1 fires east every four seconds, and a missile flies a wide circle.
+    const at = (id, x, y, h, more) => lines.push(`${id},T=${(x / kx).toFixed(7)}|${(y / 111_320).toFixed(7)}|${h}${more}`);
+    const n = Math.floor(t / 4);
+    const s = t - n * 4;
+    const gun = [400 * Math.cos(0.02 * n * 4), 400 * Math.sin(0.02 * n * 4)];
+    if (n > 0 && s < 1.5) at(`e${(n + 16).toString(16)}`, gun[0] + 5 + s * 900, gun[1], 1202, s ? '' : ',Type=Weapon+Projectile+Shell,Name=120mm,Coalition=Allies,Color=Blue');
+    if (n > 0 && s === 1.5) {
+      lines.push(`-e${(n + 16).toString(16)}`);
+      at(`f${(n + 16).toString(16)}`, gun[0] + 5 + s * 900, gun[1], 1200, ',Type=Misc+Explosion,Name=Explosion');
+    }
+    if (n > 0 && s === 3) lines.push(`-f${(n + 16).toString(16)}`);
+    if (t >= 4 && t <= 110) at('b77', 2500 * Math.cos(t * 0.25), 2500 * Math.sin(t * 0.25), 3500, t === 4 ? ',Type=Weapon+Missile,Name=AIM-120C,Coalition=Enemies,Color=Red' : '');
   }
   return lines.join('\n');
 }
@@ -81,6 +94,25 @@ await probe('globe-units', { dist, out }, async ({ page, check, shot, settle, ca
   const s1 = await page.evaluate(() => globalThis.__globeCamera.units());
   check(s1.clock - s0.clock > 4 && s1.clock - s0.clock < 8, `it plays at the speed chosen (${(s1.clock - s0.clock).toFixed(1)} s in 6 s)`);
   check(s1.trailPoints > 500 && s1.tips > 100, `the trails are there (${s1.trailPoints} points, ${s1.tips} up to their units)`);
+
+  // Tank 1 has just fired: the shell in the air, seen from near by.
+  const slide = (s) =>
+    page.evaluate((v) => {
+      const e = document.querySelector('.globe-play input[type=range]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, v);
+      e.dispatchEvent(new Event('input', { bubbles: true }));
+    }, String(s));
+  await page.click('[data-usage="globe:unitsPlay"]');
+  const tank = await page.evaluate(() => globalThis.__globeCamera.unitAt(globalThis.__globeCamera.unitNamed('Tank 1')));
+  await page.evaluate(([la, lo]) => globalThis.__globeCamera.set({ lat: la, lon: lo + 0.004, range: 1500, tilt: 1, heading: 0 }), tank);
+  for (const [name, at] of [['shell', 20.7], ['burst', 21.8]]) {
+    await slide(at);
+    await settle(30_000);
+    const n = (await page.evaluate(() => globalThis.__globeCamera.units())).shots;
+    check(n >= 2, `the ${name} and the missile's smoke are drawn (${n})`);
+    await shot(`2-${name}`);
+  }
+  await page.click('[data-usage="globe:unitsPlay"]');
 
   // Frames while playing and turning.
   const play = await page.evaluate(async () => {

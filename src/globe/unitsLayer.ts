@@ -182,7 +182,7 @@ export class UnitsLayer {
     this.figures.logC = 1 / Math.log2(f.far + 1);
     this.figures.pump();
     const main = useStore.getState();
-    this.units!.build({ time: this.clock, session: s.session, camera: f, dpr, heightAt, now, minPixels: main.team.figurePixels, stale: main.timeline.defaultLifetime, shown: this.only.shown });
+    this.units!.build({ time: this.clock, session: s.session, camera: f, dpr, heightAt, now, minPixels: main.team.figurePixels, stale: main.timeline.defaultLifetime, shown: this.only.shown, shots: s.shots });
     const more = this.trail(d, s, now, heightAt);
     return s.playing || more || slicePending() || this.figures.uploading;
   }
@@ -286,12 +286,13 @@ export class UnitsLayer {
     const u = this.units;
     if (!unitsShown(s) || !u) return;
     const gl = this.gl;
-    const batches = u.figures.batches.list;
+    const batches = u.batches();
     gl.disable(gl.CULL_FACE);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     this.figures.draw(batches, u.viewProj, [0, 0, 0], null, 1);
     if (s.trail >= 0) this.glUnits.drawTrails(f, this.span(s), this.tips, 2.4 * dpr);
+    this.glUnits.drawShots(f, u.viewProj, u.shots.tris);
     this.figures.draw(batches, u.viewProj, [0, 0, 0], null, 2);
     this.glUnits.drawDots(f, u.viewProj, u.dots, dpr);
   }
@@ -404,7 +405,7 @@ export class UnitsLayer {
   /** What the last frame drew, for the probes. */
   get stats(): Record<string, number> {
     const u = this.units;
-    return { units: u?.count ?? 0, figures: u?.figures.placed.length ?? 0, dots: u?.dots.count ?? 0, trailPoints: this.glUnits.trailPoints, tips: this.tips.count, clock: this.clock, trailBytes: this.trails?.bytes ?? 0 };
+    return { units: u?.count ?? 0, figures: u?.figures.placed.length ?? 0, dots: u?.dots.count ?? 0, shots: u?.shots.count ?? 0, trailPoints: this.glUnits.trailPoints, tips: this.tips.count, clock: this.clock, trailBytes: this.trails?.bytes ?? 0 };
   }
 
   /** A unit as drawn, for the probes: its place, and where it is on the screen as shares of it. */

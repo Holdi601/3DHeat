@@ -81,6 +81,8 @@ export interface WeaponView {
   /** False: no shots, tracers and muzzle flashes; no explosions, bursts and clouds. Absent: drawn. */
   shots?: boolean;
   explosions?: boolean;
+  /** Whether what a row says is drawn (the World map's charts leave some units out); absent: all of it. */
+  rowShown?: (row: number) => boolean;
   /** Kinds switched off in the legend (`data/unitGroups.ts`): their drops are not drawn. */
   unitsHidden?: readonly string[];
 }
@@ -645,7 +647,7 @@ export class WeaponLayer {
     // Of the match played alone, and of the one whose effects are shown where several play together.
     const scope = view.scope ?? SCOPE_ALL;
     const matches = e.matches;
-    const inSession = (row: number) => (view.session < 0 || !d.sessionId || d.sessionId[row] === view.session) && (scope === SCOPE_ALL || (matches ? matches[row] === scope : scope !== SCOPE_NONE));
+    const inSession = (row: number) => (view.session < 0 || !d.sessionId || d.sessionId[row] === view.session) && (scope === SCOPE_ALL || (matches ? matches[row] === scope : scope !== SCOPE_NONE)) && (!view.rowShown || view.rowShown(row));
 
     // Weapons in flight: smoke behind them; bullets and shells as streaks; explosions as fireballs.
     const m = view.motion;
