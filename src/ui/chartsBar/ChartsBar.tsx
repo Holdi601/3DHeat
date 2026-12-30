@@ -164,7 +164,7 @@ function SignCard({ sign }: { sign: Sign }) {
   const d = signClient.results.get(sign.id);
   const [menu, setMenu] = useState(false);
   const close = useCallback(() => setMenu(false), []);
-  const box = usePopover(null, menu, close);
+  const box = usePopover('charts-more', menu, close);
   const title = starterTitle(sign);
   // What was lit from here goes with the card.
   useEffect(() => () => pointAt(sign.id, null, engine), [sign.id, engine]);

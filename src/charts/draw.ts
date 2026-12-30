@@ -320,7 +320,8 @@ function drawBars(ctx: CanvasRenderingContext2D, d: ChartData, th: ChartTheme, w
           ctx.fillStyle = low ? th.faint : th.text;
           ctx.textAlign = 'left';
           ctx.font = font(th, FS, 550);
-          ctx.fillText(fmtValue(v, d.format, true), Math.min(end + 4, x1 + tipW - ctx.measureText(fmtValue(v, d.format, true)).width - 1), y + thick / 2);
+          const text = fmtValue(v, d.format, true) + (low ? ' *' : '');
+          ctx.fillText(text, Math.min(end + 4, x1 + tipW - ctx.measureText(text).width - 1), y + thick / 2);
         }
         ctx.globalAlpha = 1;
       }

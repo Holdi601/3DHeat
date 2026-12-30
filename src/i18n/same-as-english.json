@@ -271,6 +271,7 @@
     "vehicle.look.heat",
     "vehicle.part.rotor",
     "vehicle.region.rotor",
+    "versus.addFilter",
     "versus.chart.radar",
     "versus.col.team",
     "versus.dim.match",

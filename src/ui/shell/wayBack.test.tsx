@@ -52,7 +52,7 @@ const WINDOWS: Record<string, string> = {
 
 /** Without `role="dialog"`, but closed by hand all the same. */
 const CARDS: Record<string, string> = {
-  'ui/docks/Graphs.tsx': 'graphs',
+  'ui/chartsBar/ChartsBar.tsx': 'charts-bar',
   'ui/PickCard.tsx': 'pick',
   'ui/ProjectionBadge.tsx': 'cut',
   'ui/help/HelpPanel.tsx': 'help',
@@ -71,6 +71,7 @@ const PAGES: Record<string, string> = {
 /** Menus: `Esc` closes them, as does a click beside them or a pick; no X on a list that goes with the first click. */
 const MENUS: Record<string, string> = {
   'library/LibraryView.tsx': 'library-open',
+  'ui/chartsBar/ChartsBar.tsx': 'charts-more',
   'ui/dashboards/Canvas.tsx': 'dash-menu',
   'ui/dashboards/DashboardWindow.tsx': 'dash-more',
   'ui/docks/Filters.tsx': 'filters',

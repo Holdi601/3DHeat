@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { markFew } from '../../charts/format';
 import type { ChartData } from '../../charts/types';
 import { drawnFilters, useLit } from '../../state/litStore';
 import type { Dataset } from '../../state/types';
@@ -135,6 +136,15 @@ describe('what is picked in the view', () => {
     expect(focusOf(chart([weapons[0]], [{ key: 'a', label: '' }]), ds, 2)).toBeNull();
     expect(focusOf(chart([{ key: 'a', label: '' }], [{ key: 'b', label: '' }]), ds, 2)).toBeNull();
     expect(focusOf(chart(weapons, teams), ds, -1)).toBeNull();
+  });
+});
+
+describe('values that rest on few moments', () => {
+  const d = (): ChartData => ({ kind: 'bar', groups: [{ key: 'a', label: '' }, { key: 'b', label: '' }, { key: 'c', label: '' }], series: [{ key: 's', label: '' }], values: [[1, 2, NaN]], counts: [[29, 30, 0]], format: 'dec', valueLabel: '', rows: 59 });
+  it('are marked, a mean and a rate, never a count', () => {
+    expect(markFew(d(), 'mean').low).toEqual([[true, false, false]]);
+    expect(markFew(d(), 'kd').minN).toBe(30);
+    expect(markFew(d(), 'count').low).toBeUndefined();
   });
 });
 

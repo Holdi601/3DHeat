@@ -30,7 +30,7 @@ import { MAX_TAB_ARRAY_BYTES } from '../../data/memory';
 import { residentBytes } from '../../data/resident';
 import { aggScopes, metaOf, specColumns } from '../../charts/data';
 import { colorChart, type ChartTheme } from '../../charts/palette';
-import { localizeChart } from '../../charts/format';
+import { localizeChart, markFew } from '../../charts/format';
 import type { ChartData } from '../../charts/types';
 import { PERSON_FILTER_COLUMN } from '../../render/filterTables';
 import type { Engine } from '../../render/engine';
@@ -265,6 +265,8 @@ class SignClient {
 
   private dress(id: string, d: ChartData): ChartData {
     const out = localizeChart(structuredClone(d));
+    const spec = this.signs().find((s) => s.id === id)?.spec;
+    if (spec) markFew(out, spec.measure.kind);
     let mem = this.memories.get(id);
     if (!mem) this.memories.set(id, (mem = new Map()));
     if (this.theme) colorChart(out, this.theme, mem);

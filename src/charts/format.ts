@@ -6,7 +6,7 @@
  */
 
 import { num, t } from '../i18n';
-import type { ChartData, ValueFormat } from './types';
+import type { ChartData, MeasureKind, ValueFormat } from './types';
 
 /** A value as its format says it; `short` compacts big counts (12.9K). */
 export function fmtValue(v: number, f: ValueFormat, short = false): string {
@@ -69,6 +69,21 @@ export function sayLabel(label: string): string {
   if (key.startsWith('measure.')) return t(`charts.${key}`, { column: column ?? '', p: p ?? '' });
   if (key === 'tile.median') return t('charts.tile.median', { column: column ?? '' });
   return t(`charts.label.${key}`);
+}
+
+/** Rows a mean, a median, a won share or a kill rate should rest on. */
+export const FEW = 30;
+
+/**
+ * Marks the values that rest on fewer than `FEW` rows, in place: drawn faint, with a star. A count is what it is,
+ * however small. No interval is drawn for them: a match's rows are not independent of each other, and one worked out
+ * from their number would say far too much is sure.
+ */
+export function markFew(d: ChartData, measure: MeasureKind): ChartData {
+  if (!d.counts || d.low || measure === 'count' || measure === 'share' || measure === 'perMin' || d.kind === 'tiles') return d;
+  d.low = d.counts.map((row, s) => row.map((n, g) => n < FEW && Number.isFinite(d.values[s]?.[g])));
+  d.minN = FEW;
+  return d;
 }
 
 /** A chart's labels said in the viewer's language, in place. */
