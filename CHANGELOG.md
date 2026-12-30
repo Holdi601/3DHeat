@@ -5,6 +5,7 @@ What changed for people who use the viewer, newest first. The format follows [Ke
 ## Unreleased
 
 - **Race analysis, a simulated best lap:** load a lap simulation's result with your lap and the best lap drives beside yours as a ghost. The new section **Best possible lap (simulated)** says corner by corner how much time is in it, what of that is driving and what is the line, gives one next step you can really drive ("brake 8 m later"), and says in plain words how sure it is and whose laps it was checked against ([A simulated best lap](docs/race-best-lap.md)). With a lap tool for your game on this computer, **Find my best lap** does it at the press of a button: in the background, with progress and Cancel, and the result loads by itself. It also says what the recording leaves open (setup, fuel, tyres) and how far that can move the result.
+- **Copies of replays a game deletes by itself:** World of Warships keeps only its newest 30 replays, Rainbow Six Siege 12 matches. With the new switch in the Library's settings (off at first) the Watcher copies each finished one into your library.
 - **Where should your library be?** The question now says why it suggests a drive (it has the most room) and tells you when the drive of your folders is nearly full; the new folder is ticked then.
 
 ## 0.3.0

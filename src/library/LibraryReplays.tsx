@@ -82,6 +82,22 @@ function FolderLine({ label, ok, onAdd }: { label: string; ok?: string; onAdd: (
   );
 }
 
+/** Of a game that deletes its own replays: a copy of each in the library, and the room they take. */
+export function CopySwitch({ c, rule, set }: { c: NonNullable<GameRow['copies']>; rule: GameRow['rule']; set: (p: Record<string, unknown>) => Promise<void> }) {
+  const bin = rule.after === 'delete';
+  return (
+    <>
+      <label className="lib-check">
+        <input type="checkbox" checked={rule.copy} disabled={!rule.watch || bin} onChange={(e) => void set({ copy: e.target.checked })} data-usage="ctl:lib.newCopy" />
+        <span className="lib-check-label">{t('library.new.copy')}</span>
+      </label>
+      <div className="lib-hint">
+        {bin ? t('library.new.copyBin') : `${c.keeps ? t('library.new.copyKeeps', { count: c.keeps }) : t('library.new.copyDeletes')} ${c.copies ? t('library.new.copyHas', { count: c.copies, size: size(c.copiesBytes) }) : t('library.new.copyNone', { count: c.files, size: size(c.bytes) })}`}
+      </div>
+    </>
+  );
+}
+
 function GameRule({ g, change }: { g: GameRow; change: (id: string, patch: Record<string, unknown>) => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const r = g.rule;
@@ -118,6 +134,7 @@ function GameRule({ g, change }: { g: GameRow; change: (id: string, patch: Recor
           </label>
           <AfterChoice value={r.after} games onChange={(a) => void after(a)} />
           {r.after === 'delete' && <div className="lib-hint warn">{t('library.new.deleteNote')}</div>}
+          {g.copies && <CopySwitch c={g.copies} rule={r} set={set} />}
           {g.converter && !g.converter.installed && <div className="lib-hint warn">{t('library.new.noConverter', { name: g.converter.name })}</div>}
           <div className="lib-new-folders">
             <span>{t('library.new.folders')}</span>
@@ -150,7 +167,7 @@ function GameRule({ g, change }: { g: GameRow; change: (id: string, patch: Recor
             <FolderLine label={t('library.new.outputOther')} ok={t('library.new.use')} onAdd={(p) => void set({ output: p })} />
           </div>
           {r.own && (
-            <button type="button" className="lib-new-back" onClick={() => void set({ watch: null, convert: null, after: null, output: null })} data-usage="cmd:lib.newDefault">
+            <button type="button" className="lib-new-back" onClick={() => void set({ watch: null, convert: null, after: null, output: null, copy: null })} data-usage="cmd:lib.newDefault">
               {t('library.new.back')}
             </button>
           )}
@@ -232,6 +249,10 @@ export function ReplayRules() {
         <label className="lib-check">
           <input type="checkbox" checked={d.convert} disabled={!d.watch} onChange={(e) => void patch({ default: { convert: e.target.checked } })} data-usage="ctl:lib.newConvert" />
           <span className="lib-check-label">{t('library.new.convert')}</span>
+        </label>
+        <label className="lib-check">
+          <input type="checkbox" checked={d.copy} disabled={!d.watch} onChange={(e) => void patch({ default: { copy: e.target.checked } })} data-usage="ctl:lib.newCopyAll" />
+          <span className="lib-check-label">{t('library.new.copyAll')}</span>
         </label>
         <AfterChoice value={d.after} games={false} onChange={(v) => void patch({ default: { after: v } })} />
         <div className="lib-hint">{t('library.new.defaultNote')}</div>

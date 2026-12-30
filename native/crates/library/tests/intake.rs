@@ -423,6 +423,25 @@ fn append(w: &World, v: Value) {
     writeln!(std::fs::OpenOptions::new().append(true).create(true).open(w.data.join("library/originals.jsonl")).unwrap(), "{v}").unwrap();
 }
 
+/// The Watcher kept a safety copy where the original is moved to: one file is left, not two. Another file of that
+/// name stays.
+#[test]
+fn a_move_takes_the_place_of_the_same_copy() {
+    let w = world("copied", json!({ "convert": true, "after": "move", "copy": true }));
+    jobs::start(&w.lib);
+    let to = w.dir.join("lib/Originals/War Thunder");
+    let (a, b) = (w.write("whole-c1.wrpl"), w.write("whole-c2.wrpl"));
+    std::fs::create_dir_all(&to).unwrap();
+    std::fs::copy(&a, to.join("whole-c1.wrpl")).unwrap();
+    std::fs::write(to.join("whole-c2.wrpl"), "another battle").unwrap();
+    run(&w.lib);
+    assert!(!a.exists() && !b.exists());
+    let mut names: Vec<String> = std::fs::read_dir(&to).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    assert_eq!(names, ["whole-c1.wrpl", "whole-c2 (1).wrpl", "whole-c2.wrpl"]);
+    assert_eq!(std::fs::read_to_string(to.join("whole-c2.wrpl")).unwrap(), "another battle");
+}
+
 /// Rainbow Six keeps a match as a folder with a file a round: one replay, one match, deleted whole.
 #[test]
 fn a_match_kept_as_a_folder() {

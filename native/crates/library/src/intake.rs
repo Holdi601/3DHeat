@@ -682,11 +682,42 @@ fn gone(lib: &Library, f: &Path) -> Result<()> {
 /// Into the Originals folder, the catalogue with it. Gives where it went.
 fn move_original(lib: &Library, r: &Replay, dir: &Path, line: &dyn Fn(&str, Value) -> Value) -> Result<PathBuf> {
     std::fs::create_dir_all(dir)?;
+    drop_copy(lib, r, &normal_path(dir).join(r.path.file_name().unwrap_or_default()))?;
     let to = free_name(&normal_path(dir).join(r.path.file_name().unwrap_or_default()));
     write_log(lib, line("moving", json!({ "to": to })))?;
     move_files(lib, r, &to)?;
     write_log(lib, line("moved", json!({ "to": to })))?;
     Ok(to)
+}
+
+/// The Watcher's safety copy of a replay about to be moved to the same place: the original takes it, so there is one
+/// file, not two. Only where every byte is the same, and nothing was written on the copy in the catalogue.
+fn drop_copy(lib: &Library, r: &Replay, to: &Path) -> Result<()> {
+    let pairs: Vec<(&PathBuf, PathBuf)> = r.files.iter().map(|f| (f, if r.path.is_dir() { to.join(f.file_name().unwrap_or_default()) } else { to.to_path_buf() })).collect();
+    let same = |a: &Path, b: &Path| -> Result<bool> { Ok(b.is_file() && a.metadata()?.len() == b.metadata()?.len() && crate::meta::full_hash(a)? == crate::meta::full_hash(b)?) };
+    for (f, copy) in &pairs {
+        if !same(f, copy)? {
+            return Ok(());
+        }
+    }
+    if to.is_dir() && std::fs::read_dir(to)?.count() != pairs.len() {
+        return Ok(());
+    }
+    for (_, copy) in &pairs {
+        gone(lib, copy)?;
+        let kept: i64 = lib.reader()?.query_row("SELECT count(*) FROM items WHERE path = ?1", params![copy.to_string_lossy()], |r| r.get(0))?;
+        if kept > 0 {
+            lib.writer()?.execute("UPDATE items SET missing = 0 WHERE path = ?1", params![copy.to_string_lossy()])?;
+            return Ok(());
+        }
+    }
+    for (_, copy) in &pairs {
+        std::fs::remove_file(copy)?;
+    }
+    if to.is_dir() {
+        let _ = std::fs::remove_dir(to);
+    }
+    Ok(())
 }
 
 /// `to`: the file's new name, or the folder for a match of several files.
@@ -907,6 +938,8 @@ pub fn overview(lib: &Library) -> Result<Value> {
         let (Some(id), Some(name)) = (g["id"].as_str(), g["name"].as_str()) else { continue };
         if let Some(row) = out.iter_mut().find(|r| r["id"] == id) {
             row["live"] = json!(true);
+            // A game that deletes its own replays: what the Watcher's safety copies would hold, and hold.
+            row["copies"] = g["copies"].clone();
             continue;
         }
         out.push(json!({ "id": id, "name": name, "found": g["found"].as_bool().unwrap_or(false), "files": false, "live": true, "rule": s.replays.rule(id), "folders": [], "waiting": 0, "doubtful": 0, "failed": 0, "done": 0 }));

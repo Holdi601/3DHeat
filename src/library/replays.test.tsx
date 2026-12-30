@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../i18n';
 import { lib, type SetupCheck } from './api';
 import { size } from './games';
-import { reasonWords, ReplayNotes, ruleWords } from './LibraryReplays';
+import { CopySwitch, reasonWords, ReplayNotes, ruleWords } from './LibraryReplays';
 import { checkWords, firstChoice } from './LibrarySetup';
 
 const fine: SetupCheck = { path: 'D:\\3DHeat Library', error: null, exists: false, empty: true, library: false, free: 500e9, little: false, system: false, network: false, removable: false };
@@ -40,6 +40,17 @@ describe('new replays', () => {
     expect(html).toContain('a.wrpl');
     expect(html).toContain('x/originals.jsonl');
     expect(html).toContain(t('library.new.state.doubtful'));
+  });
+
+  it('offers copies for a game that deletes its replays, and says what they take', () => {
+    const c = { keeps: 30, files: 31, bytes: 55e6, copies: 0, copiesBytes: 0, folder: 'x' };
+    const rule = { watch: true, convert: false, after: 'keep' as const, copy: false, folders: [], output: null, own: false };
+    const draw = (p = {}, r = {}) => renderToStaticMarkup(<CopySwitch c={{ ...c, ...p }} rule={{ ...rule, ...r }} set={async () => {}} />);
+    expect(draw()).toContain(t('library.new.copyKeeps', { count: 30 }));
+    expect(draw()).toContain(t('library.new.copyNone', { count: 31, size: size(55e6) }));
+    expect(draw({ keeps: null, copies: 61, copiesBytes: 107e6 })).toContain(t('library.new.copyHas', { count: 61, size: size(107e6) }));
+    expect(draw()).not.toContain('checked');
+    expect(draw({}, { after: 'delete' })).toContain('disabled');
   });
 
   it('sends only what changed', async () => {

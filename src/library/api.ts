@@ -304,6 +304,8 @@ export interface ReplayRule {
   watch: boolean;
   convert: boolean;
   after: After;
+  /** A copy of each replay is kept (a game that deletes its own; the Watcher makes them). */
+  copy: boolean;
   folders: string[];
   output: string | null;
   /** The game says something itself. */
@@ -322,6 +324,8 @@ export interface GameRow {
   /** The folders the game writes to. */
   folders?: string[];
   output?: string;
+  /** Of a game that deletes its own replays, as the Watcher counts them: what the game has and what is kept. */
+  copies?: { keeps: number | null; files: number; bytes: number; copies: number; copiesBytes: number; folder: string } | null;
   waiting: number;
   doubtful: number;
   failed: number;
@@ -330,7 +334,7 @@ export interface GameRow {
 
 export interface ReplaysAnswer {
   games: GameRow[];
-  default: { watch: boolean; convert: boolean; after: After };
+  default: { watch: boolean; convert: boolean; after: After; copy: boolean };
   /** The file every move and deletion is written into. */
   log: string;
 }

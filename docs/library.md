@@ -52,6 +52,7 @@ You can change the folder later in the Library's **Settings**. The viewer's own 
 | Watch this game | off: nothing new of this game is converted or recorded. A conversion that runs is finished; nothing is deleted or changed |
 | Convert new replays right away | on: a new replay becomes a match as soon as the game has finished writing it. While a game runs, one at a time and at low priority |
 | Original afterwards | leave it where it is (as delivered), move it into the library's `Originals`, or put it in the recycle bin |
+| Keep a copy of every replay | off at first. For games that delete their own replays (World of Warships keeps 30, Rainbow Six Siege 12 matches; War Thunder and World of Tanks replace older ones): the Watcher copies each finished replay into the library's `Originals`, never twice, and never touches the game's own file. The row says how many are kept and how much room they take ([more](https://github.com/Holdi601/3DHeat-Watcher/blob/main/docs/watcher.md#copies-of-replays-a-game-deletes)) |
 | Folders | where the game writes replays is known; add more, or give the game its own folder for matches |
 
 Only replays written after you switched converting on are taken. For older ones, select them and press **Convert**.

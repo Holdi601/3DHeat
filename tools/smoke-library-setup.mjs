@@ -44,10 +44,13 @@ const until = async (what, fn, ms = 60_000) => {
 const data = join(dir, 'data');
 const replays = join(dir, 'Replays of War Thunder');
 const old = join(dir, 'old');
-for (const d of [SHOTS, join(data, 'extractors'), join(data, 'library'), replays, join(old, 'converted', 'cs2', 'de_alpha')]) mkdirSync(d, { recursive: true });
+const empty = join(dir, 'empty');
+for (const d of [SHOTS, empty, join(data, 'extractors'), join(data, 'library'), replays, join(old, 'converted', 'cs2', 'de_alpha')]) mkdirSync(d, { recursive: true });
 writeFileSync(join(data, 'extractors', 'installed.json'), JSON.stringify({ extractors: [{ id: 'heat3d-warthunder', version: '0.1.0', command: [join(BIN_DIR, `fake-converter${EXE}`)], produces: ['fake-converter'] }] }));
 // The games the Watcher records while they are played, as it lists them.
-writeFileSync(join(data, 'library', 'watcher-games.json'), JSON.stringify({ games: [{ id: 'iracing', name: 'iRacing', found: true }, { id: 'warthunder', name: 'War Thunder', found: true }] }));
+writeFileSync(join(data, 'library', 'watcher-games.json'), JSON.stringify({ games: [{ id: 'iracing', name: 'iRacing', found: true }, { id: 'warthunder', name: 'War Thunder', found: true },
+  // One that deletes its own replays, with what the Watcher counted.
+  { id: 'wows', name: 'World of Warships', found: true, copies: { keeps: 30, files: 31, bytes: 55e6, copies: 61, copiesBytes: 112e6, folder: 'x' } }] }));
 const env = {
   ...process.env, HEAT3D_DATA_DIR: data, HEAT3D_EXTRACTORS: join(data, 'extractors', 'installed.json'), HEAT3D_NO_CONTENT_WATCH: '1', HEAT3D_GAME_RUNS: '0', HEAT3D_TEST_TRASH: join(dir, 'bin'),
 };
@@ -58,7 +61,8 @@ const start = () => {
 };
 let api = start();
 const vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(APP_PORT), '--strictPort', '--host', '127.0.0.1'], {
-  env: { ...env, HEAT3D_LIBRARY_URL: `http://127.0.0.1:${API_PORT}` },
+  // Its own empty folders: never this computer's hundreds of levels and models.
+  env: { ...env, HEAT3D_LIBRARY_URL: `http://127.0.0.1:${API_PORT}`, HEAT3D_LEVELS: empty, HEAT3D_FIGURE_PACK: empty, HEAT3D_MODEL_PACK: empty },
   stdio: ['ignore', 'ignore', 'inherit'],
   windowsHide: true,
 });
@@ -137,6 +141,20 @@ try {
   await wt.getByRole('button', { name: 'Back to the default' }).click();
   await until('back to the default', async () => (await ask('settings')).settings.replays.games.warthunder.after === undefined);
   check('its folder stays', (await ask('settings')).settings.replays.games.warthunder.folders.length === 1);
+  // Copies for a game that deletes its own replays: off at first, one switch for all, and a game may say no.
+  const ws = page.locator('[data-game="wows"]');
+  if (!(await ws.count())) await page.getByRole('button', { name: /more games? not found/ }).click();
+  await ws.getByRole('button', { expanded: false }).click();
+  const copy = ws.getByLabel('Keep a copy of every replay in the library');
+  check('copies are off at first', !(await copy.isChecked()));
+  await page.getByLabel(/Keep a copy of the replays of games that delete them/).check();
+  await until('one switch turns them on', () => copy.isChecked());
+  check('what they take is said', (await ws.innerText()).includes('61 files are kept'));
+  await ws.scrollIntoViewIfNeeded();
+  await shot('setup-05b-copies');
+  await copy.uncheck();
+  await until('a game may say no', async () => (await ask('settings')).settings.replays.games.wows?.copy === false);
+  check('War Thunder is not asked here', (await wt.getByLabel('Keep a copy of every replay in the library').count()) === 0);
   await page.evaluate(() => document.querySelector('.lib-new')?.scrollIntoView());
   await shot('setup-05-games');
   await page.getByRole('tab', { name: 'Library', exact: true }).click();

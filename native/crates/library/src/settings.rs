@@ -48,6 +48,9 @@ pub struct GameRule {
     pub convert: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub after: Option<After>,
+    /// A copy of each finished replay is kept in the library, for a game that deletes its own (the Watcher makes them).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub copy: Option<bool>,
     /// Folders looked at besides the ones the game writes to.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub folders: Vec<PathBuf>,
@@ -71,13 +74,14 @@ pub struct DefaultRule {
     pub watch: bool,
     pub convert: bool,
     pub after: After,
+    pub copy: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub since: Option<i64>,
 }
 
 impl Default for DefaultRule {
     fn default() -> Self {
-        DefaultRule { watch: true, convert: false, after: After::Keep, since: None }
+        DefaultRule { watch: true, convert: false, after: After::Keep, copy: false, since: None }
     }
 }
 
@@ -95,6 +99,7 @@ pub struct Rule {
     pub watch: bool,
     pub convert: bool,
     pub after: After,
+    pub copy: bool,
     pub folders: Vec<PathBuf>,
     pub output: Option<PathBuf>,
     pub since: i64,
@@ -117,16 +122,19 @@ impl Replays {
         let d = &self.default;
         // The default never deletes, whatever the file says.
         let base = if d.after == After::Delete { After::Keep } else { d.after };
+        let after = g.after.unwrap_or(base);
         Rule {
             watch: g.watch.unwrap_or(d.watch),
             convert: g.convert.unwrap_or(d.convert),
-            after: g.after.unwrap_or(base),
+            after,
+            // None where the user wants the originals gone.
+            copy: g.copy.unwrap_or(d.copy) && after != After::Delete,
             folders: g.folders.clone(),
             output: g.output.clone(),
             // Never on before: nothing is new yet.
             since: g.since.or(d.since).unwrap_or(i64::MAX),
             delete_since: g.delete_since,
-            own: g.watch.is_some() || g.convert.is_some() || g.after.is_some() || g.output.is_some(),
+            own: g.watch.is_some() || g.convert.is_some() || g.after.is_some() || g.copy.is_some() || g.output.is_some(),
         }
     }
 
