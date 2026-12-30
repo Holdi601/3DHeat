@@ -168,6 +168,9 @@ export function holdsOf(sight: Sight, w: Watch, doors: readonly Door[]): Hold[] 
       }
       if (open && k - open.last < HOLD_GAP) continue;
       close();
+      // Somewhere else by the time it would count as a hold: no lines needed.
+      const later = (Math.min(w.ticks - 1, k + Math.round(HOLD_FOR / w.tick)) * P + q) * 3;
+      if (!(Math.hypot(w.eye[later] - eye[0], w.eye[later + 2] - eye[2]) <= HOLD_STILL)) continue;
       let best = -1;
       let off: number = HOLD_HALF;
       doors.forEach((d, i) => {

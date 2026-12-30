@@ -118,6 +118,8 @@ export function roomsOf(x: RoomsIn): RoomLog[] {
       const spot = middle(plan, dark[0]);
       const there = new Set(dark.flat());
       const hid = foes.find((f) => {
+        // Found after all, only not on those squares.
+        for (let k = first[r]; k <= Math.min(w.ticks - 1, last[r] + 8); k += 2) if (where[f][k] >= 0 && mine.some((m) => couldSee(sight, all[m], all[f], at(k), round.id, feet))) return false;
         for (let k = first[r]; k <= last[r]; k++) {
           const p = where[f][k] === r ? posAt(all[f], at(k)) : null;
           if (p && [...there].some((n) => { const c = centre(plan, n); return Math.hypot(c[0] - p[0], c[2] - p[2]) < CELL && Math.abs(c[1] - p[1] + feet) < 1; })) return true;
@@ -278,8 +280,9 @@ export function roomsOf(x: RoomsIn): RoomLog[] {
         return !!q && !isDown(p, t) && flat(q, d.at) < 1.5 + d.width / 2 && Math.abs(q[1] - feet - d.at[1]) < 1.5;
       };
       let came: { foe: number; t: number } | null = null;
-      for (let t = h.t0; t <= h.t1 + 2 && !came; t += w.tick)
-        for (const f of all) if (inp.people[f.person].side !== side && seenAt(f, t) && !(t > h.t0 && seenAt(f, t - w.tick) && t - w.tick < h.t0)) came ??= { foe: f.person, t };
+      // Came while it was held: one who stood there when it began was no surprise.
+      for (let t = h.t0 + 1; t <= h.t1 + 2 && !came; t += w.tick)
+        for (const f of all) if (inp.people[f.person].side !== side && seenAt(f, t) && !seenAt(f, t - w.tick)) came ??= { foe: f.person, t };
       const v = came && viewAt(me, came.t);
       const p = came && posAt(me, came.t);
       if (came && (!p || isDown(me, came.t))) continue;
