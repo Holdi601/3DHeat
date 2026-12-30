@@ -8,6 +8,7 @@ import { FALLBACK_CALIBRE_MM, HitMarkLayer, holeRadius, markRadius, indexByUnit,
 import { fitScale, HitPart, snapToFigure, SNAP_STRIDE } from './snap';
 import { CATALOG } from './catalog';
 import { turretOf } from './turret';
+import { withGroup } from './hitShow';
 
 /** Marks on units standing at x = 10 * person, facing +x, on their roofs: [time, person, outcome, killing, session]. */
 function marks(list: [number, number, Outcome, boolean, number][]): HitMarks {
@@ -213,6 +214,19 @@ describe('hit marks', () => {
     expect(layer.drawn.hit[0]).toBe(101);
     out.reset();
     expect(layer.build(m, view(5, 10), out)).toBe(2);
+  });
+
+  it('leaves out the outcomes the viewer took out ("Show hits that"), an unknown one always drawn', () => {
+    const m = marks([
+      [1, 0, 'kill', true, -1],
+      [2, 1, 'nodamage', false, -1],
+      [3, 2, 'hit', false, -1],
+    ]);
+    const layer = new HitMarkLayer();
+    const out = new VertexBuffer();
+    expect(layer.build(m, view(5, 10), out)).toBe(3);
+    out.reset();
+    expect(layer.build(m, { ...view(5, 10), hide: withGroup(withGroup(0, 'nothing', false), 'killed', false) }, out)).toBe(1);
   });
 
   /** Frames until every mark has come in. */

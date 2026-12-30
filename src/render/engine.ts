@@ -3411,6 +3411,7 @@ export class Engine {
     v.seconds = team.hitMarkSeconds > 0 ? team.hitMarkSeconds : Infinity;
     v.float = team.hitMarkFloat;
     v.session = team.session;
+    v.hide = team.hitMarkHide | 0;
     v.eye = eye;
     v.pixelSize = pixelSize;
     v.inSight = this.inSight;
@@ -5219,6 +5220,8 @@ export class Engine {
       teamCfg.cubeSize,
       teamCfg.interpolate ? 1 : 0,
       teamCfg.showLookDirection ? 1 : 0,
+      // Which hits keep their marks ("Show hits that"): a change draws a frame while paused.
+      teamCfg.hitMarkHide,
       teamCfg.lookLength,
       teamCfg.trailSeconds,
       // Redraws the scene without touching the heat field: the session decides

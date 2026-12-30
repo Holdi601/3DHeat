@@ -16,6 +16,7 @@ import { EventList } from './EventList';
 import { BookmarkPanel } from './BookmarkPanel';
 import { DisplayPanel, SmallMapPanel } from './DisplayPanel';
 import { RangesPanel } from './RangesPanel';
+import { ShotsPanel } from './ShotsPanel';
 import { TacticalLookPanel } from './TacticalLookPanel';
 import { StatsPanel } from './StatsPanel';
 import { ToolsPanels } from './ToolsPanel';
@@ -50,6 +51,7 @@ export function ReplayPanel() {
       <EventList />
       <BookmarkPanel />
       <TacticalLookPanel />
+      <ShotsPanel />
       <DisplayPanel />
       <SmallMapPanel />
       <RangesPanel />

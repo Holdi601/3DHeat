@@ -659,6 +659,8 @@ export interface MarkView {
   float: boolean;
   /** The round shown, -1 all. */
   session: number;
+  /** The outcomes not drawn, one bit per `OUTCOMES` index (figures/hitShow.ts); 0: every hit. */
+  hide?: number;
   eye: ArrayLike<number>;
   pixelSize: (x: number, y: number, z: number) => number;
   /** Whether a unit there, `r` wide to every side, may be in the picture; not given: all are looked at. */
@@ -895,6 +897,8 @@ export class HitMarkLayer {
           continue;
         }
         if (v.session >= 0 && m.session[k] >= 0 && m.session[k] !== v.session) continue;
+        // An outcome the viewer took out ("Show hits that", figures/hitShow.ts): one bit test, before any work on it.
+        if (v.hide && (v.hide >> m.outcome[k]) & 1) continue;
         // A mark is drawn once it is on the figure the unit is drawn as; until then not at all.
         const veh = m.vehicles[m.vehicle[k]];
         resolveFigure(m, m.vehicle[k], v);

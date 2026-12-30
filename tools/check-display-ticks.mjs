@@ -4,7 +4,7 @@
  * on a real page, by real clicks: Lines and aids has its everyday ticks (with aircraft also the aircraft lines) and
  * "For"; a tick turns its line on for the chosen units; Display style is Natural or Tactical, with Tactical six ticks;
  * Ranges has three ticks; the card's "Right now" is folded with two values on its header and opens; the jump pop's
- * tick is a small box. Made-up data only.
+ * tick is a small box; with vehicles "Shots and hits" has four "Show hits that" ticks. Made-up data only.
  *
  *   node tools/demo-data.mjs                                  once: the demo tables in tools/.shots/demo
  *   npx vite --port 5273 --strictPort --host 127.0.0.1
@@ -167,10 +167,29 @@ async function shooter(width) {
   await ctx.close();
 }
 
+async function tanks(width) {
+  at = `${width} ${lang} tanks`;
+  const { p, ctx, errors, id, wait, shot, page, part } = await open(width, 'tanks.parquet');
+  await page('display');
+  const shots = await part('docks.shots.title');
+  check('Display has "Shots and hits" with vehicles', (await shots.count()) === 1);
+  const ticks = await p.locator(`${id('shots-show')} input`).count();
+  check('"Show hits that" has four ticks', ticks === 4, `${ticks}`);
+  await p.locator(`${id('shots-show')} input`).nth(3).click();
+  await wait(200);
+  const hide = await p.evaluate(() => window.__3dheat.useStore.getState().team.hitMarkHide);
+  check('a tick takes those hits out', hide > 0, `${hide}`);
+  await shot('shots');
+  await p.locator(`${id('shots-show')} input`).nth(3).click();
+  check('no error on the page', !errors.length, errors.join(' | '));
+  await ctx.close();
+}
+
 try {
   for (const w of sizes) {
     await air(w);
     await shooter(w);
+    await tanks(w);
   }
 } finally {
   await b.close();

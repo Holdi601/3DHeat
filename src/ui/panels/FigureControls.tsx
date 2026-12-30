@@ -7,6 +7,7 @@ import { Check, Segmented, Select, Slider } from '../controls';
 import { OUTCOME_COLOURS } from '../../vehicle/scene';
 import { OUTCOMES } from '../../vehicle/hits';
 import { MARK_SCALE_MAX, MARK_SCALE_MIN } from '../../figures/hitmarks';
+import { useShotsPart } from '../replay/ShotsPanel';
 import { FIRE_LEGEND, FLOOD_LEGEND } from '../../figures/fires';
 import { burningCount, firesSoon } from '../../data/fires';
 import { usePlayhead } from '../replay/hooks';
@@ -45,6 +46,7 @@ export function FigureControls({ toggle = true }: { toggle?: boolean }) {
   const aimLines = useStore((s) => s.team.aimLines);
   const teams = useStore((s) => s.dataset?.teamLabels ?? null);
   const patchTeam = useStore((s) => s.patchTeam);
+  const shotsPart = useShotsPart();
   return (
     <>
       {toggle && (
@@ -146,13 +148,14 @@ export function FigureControls({ toggle = true }: { toggle?: boolean }) {
           )}
           <Check label={t('far.weaponMarks')} checked={weaponMarks} onChange={(v) => patchTeam({ weaponMarks: v })} title={t('far.weaponMarksTitle')} />
           <UnitLegend />
-          <Check label={t('far.fires')} checked={fires} onChange={(v) => patchTeam({ fires: v })} title={t('far.firesTitle')} />
+          {/* In Match of the new layout these switches are in "Shots and hits" (ui/replay/ShotsPanel.tsx); the legends stay here. */}
+          {!shotsPart && <Check label={t('far.fires')} checked={fires} onChange={(v) => patchTeam({ fires: v })} title={t('far.firesTitle')} />}
           {fires && <FireLegend />}
           <LevelDamageControl />
-          <Check label={t('far.hitMarks')} checked={hitMarks} onChange={(v) => patchTeam({ hitMarks: v })} title={t('far.hitMarksTitle')} />
+          {!shotsPart && <Check label={t('far.hitMarks')} checked={hitMarks} onChange={(v) => patchTeam({ hitMarks: v })} title={t('far.hitMarksTitle')} />}
           {hitMarks && (
             <>
-              <Slider
+              {!shotsPart && <Slider
                 label={t('far.hitMarkSeconds')}
                 value={hitMarkSeconds > 0 ? hitMarkSeconds : 300}
                 min={1}
@@ -160,9 +163,9 @@ export function FigureControls({ toggle = true }: { toggle?: boolean }) {
                 logarithmic
                 onChange={(v) => patchTeam({ hitMarkSeconds: v >= 299 ? 0 : Math.round(v) })}
                 format={(v) => (v >= 299 ? t('far.hitMarkWhole') : `${num(v, 0)} s`)}
-              />
-              <Check label={t('far.hitMarkFloat')} checked={hitMarkFloat} onChange={(v) => patchTeam({ hitMarkFloat: v })} title={t('far.hitMarkFloatTitle')} />
-              <Slider
+              />}
+              {!shotsPart && <Check label={t('far.hitMarkFloat')} checked={hitMarkFloat} onChange={(v) => patchTeam({ hitMarkFloat: v })} title={t('far.hitMarkFloatTitle')} />}
+              {!shotsPart && <Slider
                 label={t('far.hitMarkScale')}
                 hint={t('far.hitMarkScaleTitle')}
                 value={hitMarkScale}
@@ -171,7 +174,7 @@ export function FigureControls({ toggle = true }: { toggle?: boolean }) {
                 logarithmic
                 onChange={(v) => patchTeam({ hitMarkScale: Math.abs(v - 1) < 0.04 ? 1 : v })}
                 format={(v) => `${num(v, v < 10 ? 2 : 1)}×`}
-              />
+              />}
               <div className="hit-mark-legend looks">
                 <span className="hit-mark-legend-head">{t('far.hitMarkScaleLegend', { scale: num(hitMarkScale, hitMarkScale < 10 ? 2 : 1) })}</span>
                 {(['Hole', 'Splash', 'Gouge', 'Bullet', 'Scorch'] as const).map((l) => (
@@ -194,7 +197,7 @@ export function FigureControls({ toggle = true }: { toggle?: boolean }) {
               </div>
             </>
           )}
-          <Check label={t('far.aimLines')} checked={aimLines} onChange={(v) => patchTeam({ aimLines: v })} title={t('far.aimLinesTitle')} />
+          {!shotsPart && <Check label={t('far.aimLines')} checked={aimLines} onChange={(v) => patchTeam({ aimLines: v })} title={t('far.aimLinesTitle')} />}
           {aimLines && <div className="hint">{t('far.aimLinesLegend')}</div>}
         </>
       )}
