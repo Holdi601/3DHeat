@@ -1,6 +1,8 @@
 {
   "games.title": "Sinu mängud",
   "games.open": "Sinu mängud",
+  "games.openTitle": "Your games: the games on this computer, their maps and their own windows (Ready or Not, …)",
+  "games.back": "Back to the view",
   "games.cmd": "Sinu mängud: lisa või uuenda mängu",
   "games.cmdWords": "mängud pistikprogrammid väljavõtjad paigalda lisa uuenda eemalda kaardid games plugins extractors install add update remove maps",
   "games.panelHint": "Lisa mäng, et saada selle kaardid ja avada selle kordusi.",

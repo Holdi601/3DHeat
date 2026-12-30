@@ -1,6 +1,8 @@
 {
   "games.title": "你的游戏",
   "games.open": "你的游戏",
+  "games.openTitle": "Your games: the games on this computer, their maps and their own windows (Ready or Not, …)",
+  "games.back": "Back to the view",
   "games.cmd": "你的游戏：添加或更新游戏",
   "games.cmdWords": "游戏 插件 提取器 安装 添加 更新 移除 地图 games plugins extractors install add update remove maps",
   "games.panelHint": "添加游戏即可获取它的地图并打开它的回放。",

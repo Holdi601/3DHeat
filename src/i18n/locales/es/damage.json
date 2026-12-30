@@ -19,6 +19,7 @@
   "damage.lives": "{n, plural, one {# life} other {# lives}}",
   "damage.byKind": "By type",
   "damage.byPart": "By part hit",
+  "damage.bodyHits": "{count, plural, one {# hit} other {# hits}}",
   "damage.byEnemy": "By enemy",
   "damage.byTarget": "By target",
   "damage.unknownPart": "part not known",

@@ -1,6 +1,8 @@
 {
   "games.title": "Vaše hry",
   "games.open": "Vaše hry",
+  "games.openTitle": "Your games: the games on this computer, their maps and their own windows (Ready or Not, …)",
+  "games.back": "Back to the view",
   "games.cmd": "Vaše hry: přidat nebo aktualizovat hru",
   "games.cmdWords": "hry pluginy extraktory instalovat přidat aktualizovat odebrat mapy games plugins extractors install add update remove maps",
   "games.panelHint": "Přidejte hru, abyste dostali její mapy a mohli otevírat její záznamy.",

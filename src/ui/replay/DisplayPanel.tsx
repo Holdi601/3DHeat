@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Check, Section, Segmented, Slider } from '../controls';
 import { useStore } from '../../state/store';
 import {
@@ -19,6 +19,9 @@ import { unitsOf } from './units';
 import { selectAndFollow } from './ReplayOverlay';
 import { HeaderValue, useCountValue } from '../sectionValue';
 import { useShell } from '../shell/shellStore';
+import { PartFold } from '../docks/PartMore';
+import { domainsOf } from '../docks/mapRow';
+import { aidTicks, aidsFor, AID_FOR, forPatch, type AidTick } from './aidTicks';
 
 /** The aids that draw lines for some units, counted on the part's header. */
 const AID_LINES = ['vectors', 'pathAhead', 'attitudeLines', 'radar', 'locks', 'links', 'engagement', 'pilotSight', 'engagements'] as const;
@@ -69,6 +72,7 @@ export function DisplayPanel() {
   const dataset = useStore((s) => s.dataset);
   const aids = useReplayStore((s) => s.aids);
   const docks = useShell((s) => s.layout === 'docks');
+  const [chosen, setChosen] = useState<Scope>('selected');
   const chartOpen = useReplayStore((s) => s.chart.open);
   const has = useMemo(() => (dataset ? tacticalColumns(dataset) : null), [dataset]);
   const units = useUnits();
@@ -89,181 +93,231 @@ export function DisplayPanel() {
   if (!dataset || !has) return null;
   const r = useReplayStore.getState;
   const set = (p: Partial<DisplayAids>) => r().setAids(p);
+  const air = domainsOf(dataset).has('air');
+  // The new layout: the everyday lines as ticks beside each other and one "For"; every other line folded (DELTA4.md, 2).
+  const ticks = docks ? aidTicks(air, has) : [];
+  const ticked = new Set<string>(ticks.map((x) => x.key));
+  const shown = (k: AidTick['key']) => !ticked.has(k);
   return (
     <Section title={t('replay.aids.title')} right={value}>
-      <ScopeSelect
-        label={t('replay.aids.vectors')}
-        title={t('replay.aids.vectorsTitle')}
-        value={aids.vectors}
-        onChange={(v) => set({ vectors: v })}
-      />
-      <ScopeSelect
-        label={t('replay.aids.pathAhead')}
-        title={t('replay.aids.pathAheadTitle')}
-        value={aids.pathAhead}
-        onChange={(v) => set({ pathAhead: v })}
-      />
-      <Slider
-        label={t('replay.aids.seconds')}
-        value={aids.vectorSeconds}
-        min={1}
-        max={120}
-        logarithmic
-        onChange={(v) => set({ vectorSeconds: v })}
-        format={(v) => t('replay.aids.secondsValue', { v: num(v, v < 10 ? 1 : 0) })}
-      />
-      <ScopeSelect
-        label={t('replay.aids.attitude')}
-        title={t('replay.aids.attitudeTitle')}
-        value={aids.attitudeLines}
-        onChange={(v) => set({ attitudeLines: v })}
-      />
-      <ScopeSelect
-        label={t('replay.aids.radar')}
-        title={t('replay.aids.radarTitle')}
-        value={aids.radar}
-        onChange={(v) => set({ radar: v })}
-        missing={has.missing.radar}
-      />
-      <ScopeSelect
-        label={t('replay.aids.locks')}
-        title={t('replay.aids.locksTitle')}
-        value={aids.locks}
-        onChange={(v) => set({ locks: v })}
-        missing={has.missing.locks}
-      />
-      <ScopeSelect
-        label={t('replay.aids.links')}
-        title={t('replay.aids.linksTitle')}
-        value={aids.links}
-        onChange={(v) => set({ links: v })}
-        missing={has.missing.links}
-      />
-      <ScopeSelect
-        label={t('replay.aids.engagement')}
-        title={t('replay.aids.engagementTitle')}
-        value={aids.engagement}
-        onChange={(v) => set({ engagement: v })}
-        missing={has.missing.engagement}
-      />
-      <ScopeSelect
-        label={t('replay.aids.sight')}
-        title={t('replay.aids.sightTitle')}
-        value={aids.pilotSight}
-        onChange={(v) => set({ pilotSight: v })}
-        missing={has.missing.sight}
-      />
-      <Check
-        label={t('replay.aids.lockLabels')}
-        checked={aids.lockLabels}
-        onChange={(v) => set({ lockLabels: v })}
-        title={t('replay.aids.lockLabelsTitle')}
-      />
-      <ScopeSelect
-        label={t('replay.aids.engagements')}
-        title={t('replay.aids.engagementsTitle')}
-        value={aids.engagements}
-        onChange={(v) => set({ engagements: v })}
-      />
-      {aids.engagements !== 'off' && (
-        <Segmented
-          value={aids.engageBy}
-          onChange={(v) => set({ engageBy: v })}
-          options={[
-            { value: 'exchange', label: t('analysis.engage.byExchange') },
-            { value: 'range', label: t('analysis.engage.byRange') },
-          ]}
-        />
-      )}
-      {aids.engagements !== 'off' && aids.engageBy === 'exchange' && (
-        <>
-          <div className="hint">{t('analysis.engage.hint')}</div>
-          <Slider
-            label={t('analysis.engage.before')}
-            value={aids.engageBefore}
-            min={0}
-            max={60}
-            step={0.5}
-            onChange={(v) => set({ engageBefore: v })}
-            format={(v) => t('analysis.engage.seconds', { s: num(v, v < 10 ? 1 : 0) })}
-          />
-          <Slider
-            label={t('analysis.engage.after')}
-            value={aids.engageAfter}
-            min={0}
-            max={120}
-            step={0.5}
-            onChange={(v) => set({ engageAfter: v })}
-            format={(v) => t('analysis.engage.seconds', { s: num(v, v < 10 ? 1 : 0) })}
-          />
-        </>
-      )}
-      {aids.engagements !== 'off' && aids.engageBy === 'range' && (
+      {docks && <AidTicksRow aids={aids} ticks={ticks} air={air} chosen={chosen} setChosen={setChosen} />}
+      <PartFold on={docks} id="aids">
+        {shown('vectors') && <ScopeSelect
+          label={t('replay.aids.vectors')}
+          title={t('replay.aids.vectorsTitle')}
+          value={aids.vectors}
+          onChange={(v) => set({ vectors: v })}
+        />}
+        {shown('pathAhead') && <ScopeSelect
+          label={t('replay.aids.pathAhead')}
+          title={t('replay.aids.pathAheadTitle')}
+          value={aids.pathAhead}
+          onChange={(v) => set({ pathAhead: v })}
+        />}
         <Slider
-          label={t('replay.aids.engagementRange')}
-          value={aids.engagementRange / 1000}
+          label={t('replay.aids.seconds')}
+          value={aids.vectorSeconds}
           min={1}
-          max={200}
+          max={120}
           logarithmic
-          onChange={(v) => set({ engagementRange: v * 1000 })}
-          format={(v) => formatLong(v * 1000, units, v < 10 ? 1 : 0)}
+          onChange={(v) => set({ vectorSeconds: v })}
+          format={(v) => t('replay.aids.secondsValue', { v: num(v, v < 10 ? 1 : 0) })}
         />
-      )}
-      <ScopeSelect
-        label={t('units.look.cones')}
-        title={t('units.look.conesTitle')}
-        value={aids.look}
-        onChange={(v) => set({ look: v })}
-      />
-      {aids.look !== 'off' && !lookOn && <div className="hint">{t('units.look.needsTeam')}</div>}
-      <ScopeSelect
-        label={t('units.look.aim')}
-        title={t('units.look.aimTitle')}
-        value={aids.aim}
-        onChange={(v) => set({ aim: v })}
-        missing={!hasAim}
-      />
-      <ScopeSelect
-        label={t('salvo.aid')}
-        title={t('salvo.aidTitle')}
-        value={aids.salvos}
-        onChange={(v) => set({ salvos: v })}
-        missing={!hasSalvos}
-      />
-      {cameras.length > 0 && (
-        <>
-          <Check label={t('units.look.camera')} checked={aids.camera} onChange={(v) => set({ camera: v })} title={t('units.look.cameraTitle')} />
-          {cameras.map((c) => (
-            <button
-              key={c.unit.key}
-              className="small"
-              title={t('units.look.throughTitle')}
-              onClick={() => {
-                r().patchSaved({ followMode: 'cockpit' });
-                selectAndFollow(c.unit, c.person);
-              }}
-            >
-              {cameras.length > 1 ? t('units.look.throughNamed', { name: c.unit.name }) : t('units.look.through')}
-            </button>
-          ))}
-        </>
-      )}
-      <Check
-        label={t('replay.aids.los')}
-        checked={aids.lineOfSight}
-        onChange={(v) => set({ lineOfSight: v })}
-        title={t('replay.aids.losTitle')}
-      />
-      {/* The new layout has the small map as a part of its own (`SmallMapPanel`). */}
-      {!docks && <SmallMapControls />}
-      <button
-        onClick={() => r().setChart({ open: !chartOpen })}
-        title={t('replay.chart.openTitle')}
-      >
-        {chartOpen ? t('replay.chart.hide') : t('replay.chart.open')}
-      </button>
-      <div className="hint">{t('replay.aids.keys')}</div>
+        {shown('attitudeLines') && <ScopeSelect
+          label={t('replay.aids.attitude')}
+          title={t('replay.aids.attitudeTitle')}
+          value={aids.attitudeLines}
+          onChange={(v) => set({ attitudeLines: v })}
+        />}
+        {shown('radar') && <ScopeSelect
+          label={t('replay.aids.radar')}
+          title={t('replay.aids.radarTitle')}
+          value={aids.radar}
+          onChange={(v) => set({ radar: v })}
+          missing={has.missing.radar}
+        />}
+        {shown('locks') && <ScopeSelect
+          label={t('replay.aids.locks')}
+          title={t('replay.aids.locksTitle')}
+          value={aids.locks}
+          onChange={(v) => set({ locks: v })}
+          missing={has.missing.locks}
+        />}
+        {shown('links') && <ScopeSelect
+          label={t('replay.aids.links')}
+          title={t('replay.aids.linksTitle')}
+          value={aids.links}
+          onChange={(v) => set({ links: v })}
+          missing={has.missing.links}
+        />}
+        <ScopeSelect
+          label={t('replay.aids.engagement')}
+          title={t('replay.aids.engagementTitle')}
+          value={aids.engagement}
+          onChange={(v) => set({ engagement: v })}
+          missing={has.missing.engagement}
+        />
+        <ScopeSelect
+          label={t('replay.aids.sight')}
+          title={t('replay.aids.sightTitle')}
+          value={aids.pilotSight}
+          onChange={(v) => set({ pilotSight: v })}
+          missing={has.missing.sight}
+        />
+        <Check
+          label={t('replay.aids.lockLabels')}
+          checked={aids.lockLabels}
+          onChange={(v) => set({ lockLabels: v })}
+          title={t('replay.aids.lockLabelsTitle')}
+        />
+        {shown('engagements') && <ScopeSelect
+          label={t('replay.aids.engagements')}
+          title={t('replay.aids.engagementsTitle')}
+          value={aids.engagements}
+          onChange={(v) => set({ engagements: v })}
+        />}
+        {aids.engagements !== 'off' && (
+          <Segmented
+            value={aids.engageBy}
+            onChange={(v) => set({ engageBy: v })}
+            options={[
+              { value: 'exchange', label: t('analysis.engage.byExchange') },
+              { value: 'range', label: t('analysis.engage.byRange') },
+            ]}
+          />
+        )}
+        {aids.engagements !== 'off' && aids.engageBy === 'exchange' && (
+          <>
+            <div className="hint">{t('analysis.engage.hint')}</div>
+            <Slider
+              label={t('analysis.engage.before')}
+              value={aids.engageBefore}
+              min={0}
+              max={60}
+              step={0.5}
+              onChange={(v) => set({ engageBefore: v })}
+              format={(v) => t('analysis.engage.seconds', { s: num(v, v < 10 ? 1 : 0) })}
+            />
+            <Slider
+              label={t('analysis.engage.after')}
+              value={aids.engageAfter}
+              min={0}
+              max={120}
+              step={0.5}
+              onChange={(v) => set({ engageAfter: v })}
+              format={(v) => t('analysis.engage.seconds', { s: num(v, v < 10 ? 1 : 0) })}
+            />
+          </>
+        )}
+        {aids.engagements !== 'off' && aids.engageBy === 'range' && (
+          <Slider
+            label={t('replay.aids.engagementRange')}
+            value={aids.engagementRange / 1000}
+            min={1}
+            max={200}
+            logarithmic
+            onChange={(v) => set({ engagementRange: v * 1000 })}
+            format={(v) => formatLong(v * 1000, units, v < 10 ? 1 : 0)}
+          />
+        )}
+        <ScopeSelect
+          label={t('units.look.cones')}
+          title={t('units.look.conesTitle')}
+          value={aids.look}
+          onChange={(v) => set({ look: v })}
+        />
+        {aids.look !== 'off' && !lookOn && <div className="hint">{t('units.look.needsTeam')}</div>}
+        <ScopeSelect
+          label={t('units.look.aim')}
+          title={t('units.look.aimTitle')}
+          value={aids.aim}
+          onChange={(v) => set({ aim: v })}
+          missing={!hasAim}
+        />
+        <ScopeSelect
+          label={t('salvo.aid')}
+          title={t('salvo.aidTitle')}
+          value={aids.salvos}
+          onChange={(v) => set({ salvos: v })}
+          missing={!hasSalvos}
+        />
+        {cameras.length > 0 && (
+          <>
+            <Check label={t('units.look.camera')} checked={aids.camera} onChange={(v) => set({ camera: v })} title={t('units.look.cameraTitle')} />
+            {cameras.map((c) => (
+              <button
+                key={c.unit.key}
+                className="small"
+                title={t('units.look.throughTitle')}
+                onClick={() => {
+                  r().patchSaved({ followMode: 'cockpit' });
+                  selectAndFollow(c.unit, c.person);
+                }}
+              >
+                {cameras.length > 1 ? t('units.look.throughNamed', { name: c.unit.name }) : t('units.look.through')}
+              </button>
+            ))}
+          </>
+        )}
+        {shown('lineOfSight') && (
+          <Check
+            label={t('replay.aids.los')}
+            checked={aids.lineOfSight}
+            onChange={(v) => set({ lineOfSight: v })}
+            title={t('replay.aids.losTitle')}
+          />
+        )}
+        {/* The new layout has the small map as a part of its own (`SmallMapPanel`). */}
+        {!docks && <SmallMapControls />}
+        <button
+          onClick={() => r().setChart({ open: !chartOpen })}
+          title={t('replay.chart.openTitle')}
+        >
+          {chartOpen ? t('replay.chart.hide') : t('replay.chart.open')}
+        </button>
+        <div className="hint">{t('replay.aids.keys')}</div>
+      </PartFold>
     </Section>
+  );
+}
+
+/** The new layout's everyday lines as ticks and the one "For" over them (aidTicks.ts). */
+function AidTicksRow({ aids, ticks, air, chosen, setChosen }: { aids: DisplayAids; ticks: AidTick[]; air: boolean; chosen: Scope; setChosen: (s: Scope) => void }) {
+  const set = (p: Partial<DisplayAids>) => useReplayStore.getState().setAids(p);
+  const scope = aidsFor(aids, ticks, chosen);
+  return (
+    <>
+      <div className="ticks" role="group" aria-label={t('replay.aids.title')} data-testid="aids-everyday">
+        {ticks.map((x) => {
+          const on = x.key === 'lineOfSight' ? aids.lineOfSight : aids[x.key] !== 'off';
+          const tip = x.missing ? `${t(x.title)}\n\n${t('replay.aids.notInData')}` : t(x.title);
+          return (
+            <label key={x.key} className={`tick${x.missing ? ' dim' : ''}`} title={tip}>
+              <input
+                type="checkbox"
+                checked={on && !x.missing}
+                disabled={x.missing}
+                onChange={(e) => set(x.key === 'lineOfSight' ? { lineOfSight: e.target.checked } : { [x.key]: e.target.checked ? scope : 'off' })}
+              />
+              {t(x.label)}
+            </label>
+          );
+        })}
+      </div>
+      <div className="field">
+        <div className="label">
+          <span>{t('docks.aids.for')}</span>
+        </div>
+        <Segmented<Scope>
+          value={scope}
+          options={AID_FOR.filter((f) => f !== 'air' || air).map((f) => ({ value: f, label: t(`replay.scope.${f}`) }))}
+          onChange={(v) => {
+            setChosen(v);
+            set(forPatch(aids, ticks, v));
+          }}
+        />
+      </div>
+    </>
   );
 }
 

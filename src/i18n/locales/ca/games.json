@@ -1,6 +1,8 @@
 {
   "games.title": "Els teus jocs",
   "games.open": "Els teus jocs",
+  "games.openTitle": "Your games: the games on this computer, their maps and their own windows (Ready or Not, …)",
+  "games.back": "Back to the view",
   "games.cmd": "Els teus jocs: afegeix o actualitza un joc",
   "games.cmdWords": "jocs connectors extractors instal·la afegeix actualitza elimina mapes games plugins install add update remove maps",
   "games.panelHint": "Afegeix un joc per tenir els seus mapes i obrir les seves repeticions.",

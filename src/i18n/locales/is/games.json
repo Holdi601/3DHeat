@@ -1,6 +1,8 @@
 {
   "games.title": "Leikirnir þínir",
   "games.open": "Leikirnir þínir",
+  "games.openTitle": "Your games: the games on this computer, their maps and their own windows (Ready or Not, …)",
+  "games.back": "Back to the view",
   "games.cmd": "Leikirnir þínir: bæta við eða uppfæra leik",
   "games.cmdWords": "leikir viðbætur útdráttartól setja upp bæta við uppfæra fjarlægja kort games plugins extractors install add update remove maps",
   "games.panelHint": "Bættu við leik til að fá kortin hans og opna endurspilanir hans.",

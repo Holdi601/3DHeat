@@ -1,6 +1,8 @@
 {
   "games.title": "Вашы гульні",
   "games.open": "Вашы гульні",
+  "games.openTitle": "Your games: the games on this computer, their maps and their own windows (Ready or Not, …)",
+  "games.back": "Back to the view",
   "games.cmd": "Вашы гульні: дадаць або абнавіць гульню",
   "games.cmdWords": "гульні плагіны экстрактары ўсталяваць дадаць абнавіць выдаліць карты games plugins extractors install add update remove maps",
   "games.panelHint": "Дадайце гульню, каб атрымаць яе карты і адкрываць яе паўторы.",

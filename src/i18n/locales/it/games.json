@@ -1,6 +1,8 @@
 {
   "games.title": "I tuoi giochi",
   "games.open": "I tuoi giochi",
+  "games.openTitle": "Your games: the games on this computer, their maps and their own windows (Ready or Not, …)",
+  "games.back": "Back to the view",
   "games.cmd": "I tuoi giochi: aggiungi o aggiorna un gioco",
   "games.cmdWords": "giochi plugin estrattori installa aggiungi aggiorna rimuovi mappe games plugins extractors install add update remove maps",
   "games.panelHint": "Aggiungi un gioco per avere le sue mappe e aprire i suoi replay.",

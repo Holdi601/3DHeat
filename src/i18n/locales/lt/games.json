@@ -1,6 +1,8 @@
 {
   "games.title": "Jūsų žaidimai",
   "games.open": "Jūsų žaidimai",
+  "games.openTitle": "Your games: the games on this computer, their maps and their own windows (Ready or Not, …)",
+  "games.back": "Back to the view",
   "games.cmd": "Jūsų žaidimai: pridėti arba atnaujinti žaidimą",
   "games.cmdWords": "žaidimai papildiniai ištraukikliai įdiegti pridėti atnaujinti pašalinti žemėlapiai games plugins extractors install add update remove maps",
   "games.panelHint": "Pridėkite žaidimą, kad gautumėte jo žemėlapius ir galėtumėte atverti jo pakartojimus.",

@@ -264,6 +264,10 @@ export async function reveal(target: { tab?: Workspace; mode?: string; path: str
   const header = section.querySelector<HTMLElement>(':scope > header');
   if (target.label) {
     const text = say(target.label);
+    // A line folded under a part's "More settings" (ui/docks/PartMore.tsx): its fold opens first.
+    for (const fold of section.querySelectorAll<HTMLElement>('.part-more:not(.open)')) {
+      if (fold.querySelector('.part-more-body')?.textContent?.includes(text)) fold.querySelector<HTMLElement>(':scope > .part-more-toggle')?.click();
+    }
     const hit = await waitFor(() => findControl(section!, text), 400);
     if (hit) {
       hit.mark.scrollIntoView({ block: 'center' });

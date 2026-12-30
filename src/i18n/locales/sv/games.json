@@ -1,6 +1,8 @@
 {
   "games.title": "Dina spel",
   "games.open": "Dina spel",
+  "games.openTitle": "Your games: the games on this computer, their maps and their own windows (Ready or Not, …)",
+  "games.back": "Back to the view",
   "games.cmd": "Dina spel: lägg till eller uppdatera ett spel",
   "games.cmdWords": "spel plugin tillägg extraktorer installera lägg till uppdatera ta bort kartor games plugins extractors install add update remove maps",
   "games.panelHint": "Lägg till ett spel för att få dess kartor och öppna dess repriser.",

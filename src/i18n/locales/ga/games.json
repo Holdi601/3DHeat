@@ -1,6 +1,8 @@
 {
   "games.title": "Do chluichí",
   "games.open": "Do chluichí",
+  "games.openTitle": "Your games: the games on this computer, their maps and their own windows (Ready or Not, …)",
+  "games.back": "Back to the view",
   "games.cmd": "Do chluichí: cuir cluiche leis nó nuashonraigh é",
   "games.cmdWords": "cluichí breiseáin eastóscóirí suiteáil cuir nuashonraigh bain léarscáileanna games plugins extractors install add update remove maps",
   "games.panelHint": "Cuir cluiche leis chun a léarscáileanna a fháil agus a athsheinmeanna a oscailt.",

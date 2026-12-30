@@ -1,6 +1,8 @@
 {
   "games.title": "Lojërat tuaja",
   "games.open": "Lojërat tuaja",
+  "games.openTitle": "Your games: the games on this computer, their maps and their own windows (Ready or Not, …)",
+  "games.back": "Back to the view",
   "games.cmd": "Lojërat tuaja: shtoni ose përditësoni një lojë",
   "games.cmdWords": "lojëra shtojca nxjerrës instalo shto përditëso hiq harta games plugins extractors install add update remove maps",
   "games.panelHint": "Shtoni një lojë për të marrë hartat e saj dhe për të hapur riluajtjet e saj.",

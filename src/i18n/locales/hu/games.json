@@ -1,6 +1,8 @@
 {
   "games.title": "Játékaid",
   "games.open": "Játékaid",
+  "games.openTitle": "Your games: the games on this computer, their maps and their own windows (Ready or Not, …)",
+  "games.back": "Back to the view",
   "games.cmd": "Játékaid: játék hozzáadása vagy frissítése",
   "games.cmdWords": "játékok bővítmények kinyerők telepítés hozzáadás frissítés eltávolítás térképek games plugins extractors install add update remove maps",
   "games.panelHint": "Adj hozzá egy játékot, hogy megkapd a térképeit, és megnyithasd a visszajátszásait.",

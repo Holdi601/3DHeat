@@ -1,6 +1,8 @@
 {
   "games.title": "Oyunlarınız",
   "games.open": "Oyunlarınız",
+  "games.openTitle": "Your games: the games on this computer, their maps and their own windows (Ready or Not, …)",
+  "games.back": "Back to the view",
   "games.cmd": "Oyunlarınız: oyun ekleyin veya güncelleyin",
   "games.cmdWords": "oyunlar eklentiler çıkarıcılar kur ekle güncelle kaldır haritalar games plugins extractors install add update remove maps",
   "games.panelHint": "Haritalarını almak ve tekrarlarını açmak için bir oyun ekleyin.",

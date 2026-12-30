@@ -1,6 +1,8 @@
 {
   "games.title": "Τα παιχνίδια σας",
   "games.open": "Τα παιχνίδια σας",
+  "games.openTitle": "Your games: the games on this computer, their maps and their own windows (Ready or Not, …)",
+  "games.back": "Back to the view",
   "games.cmd": "Τα παιχνίδια σας: προσθήκη ή ενημέρωση παιχνιδιού",
   "games.cmdWords": "παιχνίδια πρόσθετα εξαγωγείς εγκατάσταση προσθήκη ενημέρωση αφαίρεση χάρτες games plugins extractors install add update remove maps",
   "games.panelHint": "Προσθέστε ένα παιχνίδι για να πάρετε τους χάρτες του και να ανοίγετε τις αναπαραγωγές του.",

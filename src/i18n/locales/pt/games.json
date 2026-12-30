@@ -1,6 +1,8 @@
 {
   "games.title": "Os seus jogos",
   "games.open": "Os seus jogos",
+  "games.openTitle": "Your games: the games on this computer, their maps and their own windows (Ready or Not, …)",
+  "games.back": "Back to the view",
   "games.cmd": "Os seus jogos: adicionar ou atualizar um jogo",
   "games.cmdWords": "jogos plugins extratores instalar adicionar atualizar remover mapas games extractors install add update remove maps",
   "games.panelHint": "Adicione um jogo para obter os mapas dele e abrir as repetições dele.",

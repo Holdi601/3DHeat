@@ -1,6 +1,8 @@
 {
   "games.title": "Je games",
   "games.open": "Je games",
+  "games.openTitle": "Your games: the games on this computer, their maps and their own windows (Ready or Not, …)",
+  "games.back": "Back to the view",
   "games.cmd": "Je games: een game toevoegen of bijwerken",
   "games.cmdWords": "games spellen plugins extractors installeren toevoegen bijwerken verwijderen kaarten install add update remove maps",
   "games.panelHint": "Voeg een game toe om de kaarten te krijgen en de replays te openen.",

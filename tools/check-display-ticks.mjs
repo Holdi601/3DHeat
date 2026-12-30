@@ -1,0 +1,179 @@
+#!/usr/bin/env node
+/**
+ * The new layout's Display parts as ticks (DELTA4.md section 2) and "Right now" on the clicked unit's card (section 4),
+ * on a real page, by real clicks: Lines and aids has its everyday ticks (with aircraft also the aircraft lines) and
+ * "For"; a tick turns its line on for the chosen units; Display style is Natural or Tactical, with Tactical six ticks;
+ * Ranges has three ticks; the card's "Right now" is folded with two values on its header and opens; the jump pop's
+ * tick is a small box. Made-up data only.
+ *
+ *   node tools/demo-data.mjs                                  once: the demo tables in tools/.shots/demo
+ *   npx vite --port 5273 --strictPort --host 127.0.0.1
+ *   node tools/check-display-ticks.mjs http://127.0.0.1:5273/ [--gpu] [--sizes 1366,1600] [--lang de]
+ *
+ * Pictures go to the folder in HEAT3D_SHOTS. Exit code 1 when a check fails.
+ */
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { chromium } from 'playwright';
+
+const url = process.argv[2];
+if (!url || url.startsWith('--')) {
+  console.log('usage: node tools/check-display-ticks.mjs <dev server address> [--gpu] [--sizes 1366,1600] [--lang de]');
+  process.exit(2);
+}
+const arg = (f, or) => (process.argv.includes(f) ? process.argv[process.argv.indexOf(f) + 1] : or);
+const DEMO = resolve(import.meta.dirname, '.shots', 'demo');
+const sizes = arg('--sizes', '1366').split(',').map(Number);
+const dir = process.env.HEAT3D_SHOTS;
+if (dir) mkdirSync(dir, { recursive: true });
+const lang = arg('--lang', 'en');
+let failed = 0;
+let at = '';
+const check = (name, good, detail = '') => {
+  if (!good) failed++;
+  console.log(`${good ? 'ok  ' : 'FAIL'} ${at}: ${name}${detail !== '' ? ` - ${detail}` : ''}`);
+};
+
+const b = await chromium.launch({
+  headless: true,
+  args: ['--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND', ...(process.argv.includes('--gpu') ? ['--use-angle=d3d11', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'])],
+});
+
+/** A page with one demo table open, in Match, paused. */
+async function open(width, file) {
+  const height = { 1366: 768, 2560: 1440 }[width] ?? 900;
+  const ctx = await b.newContext({ viewport: { width, height } });
+  await ctx.addInitScript((l) => localStorage.setItem('heat3d.language', l), lang);
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  await p.goto(`${url}?layout=docks`, { waitUntil: 'load' });
+  await p.waitForFunction(() => !!window.__3dheat_engine && !!window.__3dheat, null, { timeout: 120_000 });
+  const [chooser] = await Promise.all([p.waitForEvent('filechooser', { timeout: 10_000 }), p.evaluate(() => {
+    delete window.showOpenFilePicker;
+    delete window.showDirectoryPicker;
+    return window.__3dheat.modules['ui/shell/openCommands']().then((m) => void m.runOpen(null, 'files'));
+  })]);
+  await chooser.setFiles([`${DEMO}/${file}`]);
+  // Some files ask what to load first; others open at once.
+  await p.waitForFunction(() => !!window.__3dheat.useStore.getState().dataset || !!document.querySelector('[data-testid="load-card-go"]:not([disabled])'), null, { timeout: 120_000 });
+  await p.locator('[data-testid="load-card-go"]:not([disabled])').click({ timeout: 2000 }).catch(() => {});
+  await p.waitForFunction(() => !!window.__3dheat.useStore.getState().dataset, null, { timeout: 120_000 });
+  await p.waitForTimeout(1500);
+  await p.click('.dock-top [data-usage="ws:match"]');
+  await p.waitForTimeout(2500);
+  await p.evaluate(() => window.__3dheat.useStore.getState().setPlaying(false));
+  const id = (t) => `[data-testid="${t}"]`;
+  return {
+    p, ctx, errors, id,
+    wait: (ms) => p.waitForTimeout(ms),
+    shot: (name) => (dir ? p.screenshot({ path: `${dir}/ticks-${name}-${width}-${lang}.png` }) : undefined),
+    shown: (t) => p.locator(`${id(t)}:visible`).count(),
+    replay: (key) => p.evaluate((k) => window.__3dheat.modules['state/replayStore']().then((m) => m.useReplayStore.getState()[k]), key),
+    page: async (name) => {
+      await p.evaluate((n) => window.__3dheat.modules['ui/docks/pages']().then((m) => m.openPage(n)), name);
+      await p.waitForTimeout(600);
+    },
+    part: async (section) => {
+      const part = p.locator(`[data-section="${section}"]`).first();
+      await part.waitFor({ timeout: 15_000 }).catch(() => {});
+      if (!(await part.evaluate((e) => e.classList.contains('open')).catch(() => true))) await part.locator('header').first().click();
+      await p.waitForTimeout(300);
+      await part.scrollIntoViewIfNeeded().catch(() => {});
+      return part;
+    },
+    /** Clicks the first unit of the kind into the card. */
+    card: async () => {
+      await p.evaluate(() =>
+        Promise.all([window.__3dheat.modules['ui/replay/units'](), window.__3dheat.modules['state/replayStore']()]).then(([u, r]) => {
+          const d = window.__3dheat.useStore.getState().dataset;
+          const all = u.unitsOf(d).units.filter((x) => x.kind !== 'weapon');
+          // One that is drawn now, so its values say something.
+          const live = new Set(window.__3dheat_engine.liveTracks.map((x) => x.person));
+          const unit = all.find((x) => x.persons.some((q) => live.has(q))) ?? all[0];
+          r.useReplayStore.setState({ selected: unit.key });
+        }),
+      );
+      await p.waitForTimeout(800);
+    },
+  };
+}
+
+async function air(width) {
+  at = `${width} ${lang} aircraft`;
+  const { p, ctx, errors, id, wait, shot, shown, replay, page, part, card } = await open(width, 'air.parquet');
+  await p.evaluate(() => window.__3dheat.useStore.getState().seek(30));
+  await page('display');
+  await part('replay.aids.title');
+  const ticks = await p.locator(`${id('aids-everyday')} label`).allInnerTexts();
+  check('Lines and aids: everyday ticks with the aircraft lines', ticks.length === 8, ticks.join(', '));
+  const before = (await replay('aids')).vectors;
+  await p.locator(`${id('aids-everyday')} label`).first().locator('input').click();
+  await wait(200);
+  const after = (await replay('aids')).vectors;
+  check('a tick turns its line on for the chosen units, or off', before === 'off' ? after === 'selected' : after === 'off', `${before} -> ${after}`);
+  check('the rest is folded under "More settings (n)"', (await shown('part-more-aids')) === 1 && !(await p.locator('[data-section="replay.aids.title"] .part-more-body').isVisible()));
+  await p.click(id('part-more-aids'));
+  await wait(200);
+  check('and opens', await p.locator('[data-section="replay.aids.title"] .part-more-body').isVisible());
+  await shot('aids');
+  const look = await part('replay.look.title');
+  await look.locator('.seg button').nth(1).click();
+  await wait(300);
+  check('Display style: Tactical shows six ticks', (await p.locator(`${id('look-everyday')} input`).count()) === 6);
+  await shot('look');
+  await look.locator('.seg button').first().click();
+  await card();
+  check('the card has "Right now", folded', (await shown('card-right-now')) === 1 && (await p.locator(`${id('card-right-now')}[aria-expanded="false"]`).count()) === 1 && (await p.locator('.unit-card .uc-grid').count()) === 0);
+  const head = await p.locator('.uc-now-values').first().innerText();
+  check('its header says two values', head.split(' · ').length === 2, head);
+  await shot('card-folded');
+  await p.click(id('card-right-now'));
+  await wait(400);
+  const rows = await p.locator('.unit-card .uc-grid b').count();
+  check('it opens to the values', rows >= 4, `${rows}`);
+  await shot('card-open');
+  await p.click(id('card-right-now'));
+  // The jump pop's tick is a small box beside its words (it was as wide as the pop).
+  await p.click(id('jump-kind'));
+  await wait(300);
+  const box = await p.locator(id('jump-camera')).boundingBox();
+  check('the jump pop\'s tick is small', !!box && box.width <= 20 && box.height <= 20, box ? `${Math.round(box.width)}x${Math.round(box.height)}` : 'none');
+  await shot('jump');
+  await p.keyboard.press('Escape');
+  check('no error on the page', !errors.length, errors.join(' | '));
+  await ctx.close();
+}
+
+async function shooter(width) {
+  at = `${width} ${lang} people`;
+  const { p, ctx, errors, id, wait, shot, shown, page, part, card } = await open(width, 'shooter.parquet');
+  await p.evaluate(() => window.__3dheat.useStore.getState().seek(45));
+  await page('display');
+  await part('replay.aids.title');
+  const ticks = await p.locator(`${id('aids-everyday')} label`).count();
+  check('Lines and aids: four ticks without aircraft', ticks === 4, `${ticks}`);
+  const ranges = await part('ranges.title');
+  await ranges.locator('input[type="checkbox"]').first().check().catch(() => {});
+  await wait(400);
+  check('Ranges: three ticks', (await p.locator(`${id('ranges-everyday')} input`).count()) === 3);
+  await shot('ranges');
+  await card();
+  check('a person\'s card has "Right now"', (await shown('card-right-now')) === 1);
+  const head = await p.locator('.uc-now-values').first().innerText();
+  check('its header says values', head.trim().length > 0, head);
+  await shot('person-card');
+  check('no error on the page', !errors.length, errors.join(' | '));
+  await ctx.close();
+}
+
+try {
+  for (const w of sizes) {
+    await air(w);
+    await shooter(w);
+  }
+} finally {
+  await b.close();
+}
+console.log(failed ? `${failed} failed` : 'all ok');
+process.exit(failed ? 1 : 0);

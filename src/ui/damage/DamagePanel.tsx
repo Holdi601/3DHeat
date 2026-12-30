@@ -29,6 +29,8 @@ import { figureOfVehicle } from '../../vehicle/scene';
 import { packGameOf } from '../../figures/figurepack';
 import './damage.css';
 import { CloseX } from '../shell/wayBack';
+import { bodyShares } from './bodyShares';
+import { BodyFigure } from './BodyFigure';
 
 /**
  * The damage overview of a unit picked in Match replay: how much it took and
@@ -274,7 +276,16 @@ function DamageView({
 
       {log.has.part && (
         <Section title={t('damage.byPart')}>
-          <Bars rows={sum.byPart.slice(0, 8).map((p) => ({ key: p.key, label: p.key ? partWords(p.key) : t('damage.unknownPart'), kinds: p.kinds, value: measure(p), count: p.count, amount: p.amount }))} />
+          {((body) =>
+            body.length ? (
+              // A person's: the small figure beside the list, each part in the colour of the damage it took.
+              <div className="dmg-body-row">
+                <BodyFigure shares={body} />
+                <Bars rows={sum.byPart.slice(0, 8).map((p) => ({ key: p.key, label: p.key ? partWords(p.key) : t('damage.unknownPart'), kinds: p.kinds, value: measure(p), count: p.count, amount: p.amount }))} />
+              </div>
+            ) : (
+              <Bars rows={sum.byPart.slice(0, 8).map((p) => ({ key: p.key, label: p.key ? partWords(p.key) : t('damage.unknownPart'), kinds: p.kinds, value: measure(p), count: p.count, amount: p.amount }))} />
+            ))(bodyShares(sum.byPart.map((p) => ({ key: p.key, value: measure(p), count: p.count, amount: p.amount }))))}
         </Section>
       )}
 

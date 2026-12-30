@@ -1031,3 +1031,35 @@
   font-size: 11px;
   text-align: center;
 }
+/* "Right now" in the new layout: the card's values folded, the two main ones on the header (DELTA4.md, 4). */
+.unit-card .uc-now {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin: 2px 0;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 11px;
+  text-align: left;
+}
+.unit-card .uc-now:hover:not(:disabled) {
+  color: var(--text);
+  background: transparent;
+}
+.unit-card .uc-now-arrow {
+  width: 10px;
+}
+.unit-card .uc-now-values {
+  margin-left: auto;
+  color: var(--text);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.unit-card .uc-choose {
+  margin-top: 3px;
+}

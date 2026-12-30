@@ -812,6 +812,29 @@
   color: var(--text);
 }
 
+/* "Camera goes there" in the jump pop: a small tick with its words, as every tick (it was a field-wide box). */
+.dock-check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 8px;
+  cursor: pointer;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.dock-check:hover {
+  color: var(--text);
+}
+
+.dock-check input {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 .dock-kinds .n {
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
@@ -1191,6 +1214,15 @@
   background: var(--panel-2);
 }
 
+/* Your games: a word, not just a picture, so it is found (user 2026-12-30); lit while its page is open. */
+.dock-games > .icon-svg {
+  color: var(--accent);
+}
+
+.dock-games.on {
+  border-color: var(--accent-dim);
+}
+
 .dock-count {
   min-width: 18px;
   padding: 0 5px;
@@ -1229,6 +1261,13 @@
 @media (max-width: 1240px) {
   .dock-top > .tabs button .icon-svg,
   .dock-find kbd {
+    display: none;
+  }
+}
+
+/* Smaller still: Your games keeps its picture, its name is in the tip. */
+@media (max-width: 1100px) {
+  .dock-games .games-btn-word {
     display: none;
   }
 }
@@ -1809,4 +1848,34 @@
   font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* "More settings (n)" inside a part (PartMore.tsx): folded until asked, then open until closed. */
+.app.docks .part-more-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 2px;
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+}
+
+.app.docks .part-more-toggle:hover:not(:disabled) {
+  background: transparent;
+  color: var(--text);
+}
+
+.app.docks .part-more-toggle .icon-svg {
+  transform: rotate(-90deg);
+}
+
+.app.docks .part-more.open > .part-more-toggle .icon-svg {
+  transform: none;
+}
+
+.app.docks .part-more:not(.open) > .part-more-body {
+  display: none;
 }

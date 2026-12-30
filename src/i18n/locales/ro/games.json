@@ -1,6 +1,8 @@
 {
   "games.title": "Jocurile dvs.",
   "games.open": "Jocurile dvs.",
+  "games.openTitle": "Your games: the games on this computer, their maps and their own windows (Ready or Not, …)",
+  "games.back": "Back to the view",
   "games.cmd": "Jocurile dvs.: adăugați sau actualizați un joc",
   "games.cmdWords": "jocuri pluginuri extractoare instalare adăugare actualizare eliminare hărți games plugins extractors install add update remove maps",
   "games.panelHint": "Adăugați un joc ca să primiți hărțile lui și să-i deschideți reluările.",

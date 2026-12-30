@@ -39,6 +39,7 @@
  *   --full-res          hold the heat at full resolution (the adaptive budget otherwise lowers it)
  *   --heat=<json>       heat settings over the frame-time check's, e.g. '{"wedgeOpening":30,"dirSource":"view"}'
  *   --save-baseline     keep this run's frame work times as the baseline later runs are compared with
+ *   --layout=<name>     the page in that layout (docks: the new one, classic), for frame times of both side by side
  *   --verbose           the readings behind each line; --shot=<dir> and --dump=<dir> save frames
  *
  * Software rendering is slow: the whole run takes the better part of an hour.
@@ -129,7 +130,8 @@ async function open(backend, query = '', gpu = false) {
       // A private context may refuse; the defaults are what it has anyway.
     }
   });
-  await page.goto(`${base}?backend=${backend}${query}`, { waitUntil: 'domcontentloaded' });
+  const layout = opt('layout');
+  await page.goto(`${base}?backend=${backend}${query}${layout ? `&layout=${layout}` : ''}`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => Boolean(globalThis.__3dheat_engine && globalThis.__3dheat), null, { timeout: 60_000 });
   await page.waitForTimeout(1500);
   const got = await page.evaluate(() => ({ backend: globalThis.__3dheat_engine.live.backend, precision: globalThis.__3dheat_engine.renderer?.heatPrecision }));

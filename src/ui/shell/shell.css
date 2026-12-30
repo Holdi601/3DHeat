@@ -153,6 +153,36 @@ button.icon-btn.on {
   border-radius: var(--r-md);
 }
 
+/*
+ * Your games (plugins/GamesButton.tsx): its own line under the name and the
+ * buttons, with its word, so it is found (user 2026-12-30: a small link on the
+ * start screen was not); lit while its page is open.
+ */
+.sidebar > .brand > .games-btn {
+  order: 10;
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+
+.sidebar > .brand > .games-btn > .icon-svg {
+  color: var(--accent);
+}
+
+.sidebar > .brand > .games-btn:hover:not(:disabled),
+.sidebar > .brand > .games-btn.on {
+  border-color: var(--accent-dim);
+  background: var(--panel-2);
+}
+
 /* The overflow menu: session and help, when the row has no room for them. */
 .shell-overflow {
   display: none;

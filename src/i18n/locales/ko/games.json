@@ -1,6 +1,8 @@
 {
   "games.title": "내 게임",
   "games.open": "내 게임",
+  "games.openTitle": "Your games: the games on this computer, their maps and their own windows (Ready or Not, …)",
+  "games.back": "Back to the view",
   "games.cmd": "내 게임: 게임 추가 또는 업데이트",
   "games.cmdWords": "게임 플러그인 추출기 설치 추가 업데이트 제거 지도 games plugins extractors install add update remove maps",
   "games.panelHint": "게임을 추가하면 그 지도를 받고 리플레이를 열 수 있습니다.",

@@ -1,6 +1,8 @@
 {
   "games.title": "Il-logħob tiegħek",
   "games.open": "Il-logħob tiegħek",
+  "games.openTitle": "Your games: the games on this computer, their maps and their own windows (Ready or Not, …)",
+  "games.back": "Back to the view",
   "games.cmd": "Il-logħob tiegħek: żid jew aġġorna logħba",
   "games.cmdWords": "logħob plugins estratturi installa żid aġġorna neħħi mapep games extractors install add update remove maps",
   "games.panelHint": "Żid logħba biex tieħu l-mapep tagħha u tiftaħ ir-replays tagħha.",

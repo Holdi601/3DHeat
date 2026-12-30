@@ -29,6 +29,8 @@ import { damageCountOf, useDamageLog, useDamageUi } from '../damage/DamagePanel'
 import { useSalvoUi, useVolleyLog, volleyCountOf } from '../salvo/SalvoPanel';
 import { burningOn, firesSoon, type BurningOn } from '../../data/fires';
 import { burningText } from './burning';
+import { useShell } from '../shell/shellStore';
+import { headValues } from './rightNow';
 
 /**
  * The selected unit's live data, top left of the view: the fields the viewer
@@ -103,6 +105,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
   const volleyLog = useVolleyLog();
   const salvoOpen = useSalvoUi((s) => s.unit === unitKey);
   const body = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLSpanElement>(null);
   const rawBody = useRef<HTMLDivElement>(null);
   const status = useRef<HTMLDivElement>(null);
   const burning = useRef<HTMLDivElement>(null);
@@ -120,15 +123,20 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
   // Air, ground, sea or on foot, by the life on show: a player who swaps a tank for an aircraft gets the aircraft's card.
   const domain: Domain = dataset && unit ? domainOf(dataset, personAt(unit, now)) : 'air';
   const cardFields = useReplayStore((s) => s[CARD_KEY[domain]]);
+  // The new layout: the values are the folded part "Right now", its header saying the two main ones (DELTA4.md, 4).
+  const docks = useShell((s) => s.layout === 'docks');
+  const nowOpen = useShell((s) => s.more.rightNow ?? false);
+  const folded = docks && !second && !nowOpen;
 
   useAnimationFrame(() => {
-    if (!engine || !dataset || !unit || !body.current) return;
+    if (!engine || !dataset || !unit || (!body.current && !head.current)) return;
     const r = useReplayStore.getState();
     const now = engine.live.playhead;
     const tr = liveTrackOf(engine, unit, now);
     const k = unitsPerMetre(dataset);
     const refTr = !second && r.follow !== null && r.followUnit !== unit.key ? engine.trackOf(r.follow) : undefined;
     let html = '';
+    let headText = '';
     if (tr) {
       const dom = domainOf(dataset, tr.person);
       const prefs = unitPrefs();
@@ -145,18 +153,21 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
         ref: refTr ? { person: refTr.person, pos: refTr } : null,
         groundAt: groundProbe(engine, dataset),
       };
-      for (const f of inFieldOrder(r[CARD_KEY[dom]])) {
+      if (head.current) headText = headValues(dom, fields, (f) => fieldText(c, f, (i) => teamName(dataset, i))).join(' · ');
+      // Folded, the values are not worked out at all: only the header's two.
+      if (body.current) for (const f of inFieldOrder(r[CARD_KEY[dom]])) {
         // Only what this data can have: no row of dashes for a recording without fuel, no Mach number for a tank.
         if (f === 'name' || !fields.includes(f) || wrongForDomain(f, dom)) continue;
         // Range, bearing and aspect are from the followed unit: nothing to say without one.
         if (!c.ref && isRelative(f)) continue;
         const v = fieldText(c, f, (i) => teamName(dataset, i));
         // Who it is says nothing when empty; a flight value says it has none now.
-        if (!v && (f === 'vehicle' || f === 'team' || f === 'kind')) continue;
+        if (!v && (f === 'vehicle' || f === 'team' || f === 'kind' || f === 'stance')) continue;
         html += `<span>${esc(fieldName(f))}</span><b>${v ? esc(v) : '—'}</b>`;
       }
     }
-    if (body.current.innerHTML !== html) body.current.innerHTML = html;
+    if (body.current && body.current.innerHTML !== html) body.current.innerHTML = html;
+    if (head.current && head.current.textContent !== headText) head.current.textContent = headText;
     // Every column the recording has at this row, as Tacview's raw telemetry: what no field reads too.
     if (rawBody.current) {
       // A lean overlay keeps no rows: the unit's own, read from its file when first asked for.
@@ -235,7 +246,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
           <button className={`small${raw ? ' on' : ''}`} onClick={() => setRaw(!raw)} title={t('replay.card.rawTitle')}>
             {t('replay.card.raw')}
           </button>
-          {!second && (
+          {!second && !docks && (
             <button className={`small${config ? ' on' : ''}`} onClick={() => setConfig(!config)} title={t('replay.card.fieldsTitle')}>
               ⚙
             </button>
@@ -275,9 +286,21 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
       )}
       <div className="uc-status" ref={status} />
       <div className="uc-burning" ref={burning} />
-      <div className="uc-grid" ref={body} />
+      {docks && !second && (
+        <button type="button" className="uc-now" aria-expanded={nowOpen} data-usage="card:rightNow" data-testid="card-right-now" onClick={() => useShell.getState().setMore('rightNow', !nowOpen)}>
+          <span className="uc-now-arrow" aria-hidden="true">{nowOpen ? '▾' : '▸'}</span>
+          <span>{t('docks.card.rightNow')}</span>
+          <span className="uc-now-values" ref={head} />
+        </button>
+      )}
+      {!folded && <div className="uc-grid" ref={body} />}
+      {docks && !second && nowOpen && (
+        <button type="button" className={`small link uc-choose${config ? ' on' : ''}`} data-usage="card:values" onClick={() => setConfig(!config)}>
+          {t('docks.card.choose')}
+        </button>
+      )}
       {raw && <div className="uc-grid uc-raw" ref={rawBody} />}
-      {config && (
+      {config && !folded && (
         <FieldPicker
           available={fields.filter((f) => f !== 'name' && !wrongForDomain(f, domain))}
           chosen={cardFields}

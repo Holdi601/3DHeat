@@ -16,6 +16,7 @@ import { useRaceStore } from '../../state/raceStore';
 import { HelpButton } from '../help/HelpPanel';
 import { SessionButton } from '../session/SessionButton';
 import { LibraryButton } from '../../library/LibraryView';
+import { GamesButton } from '../../plugins/GamesButton';
 import { Icon, type IconName } from './Icon';
 import { SectionScope } from './placement';
 import { GroupTask, TASK_PAGE } from '../docks/pages';
@@ -85,6 +86,7 @@ export function Brand() {
         <kbd>Ctrl K</kbd>
       </button>
       <LibraryButton />
+      <GamesButton className="games-btn" />
       <SessionButton />
       <HelpButton />
       <HeaderOverflow />

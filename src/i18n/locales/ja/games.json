@@ -1,6 +1,8 @@
 {
   "games.title": "マイゲーム",
   "games.open": "マイゲーム",
+  "games.openTitle": "Your games: the games on this computer, their maps and their own windows (Ready or Not, …)",
+  "games.back": "Back to the view",
   "games.cmd": "マイゲーム：ゲームを追加・更新",
   "games.cmdWords": "ゲーム プラグイン 抽出 インストール 追加 更新 削除 マップ games plugins extractors install add update remove maps",
   "games.panelHint": "ゲームを追加すると、そのマップを入手してリプレイを開けます。",

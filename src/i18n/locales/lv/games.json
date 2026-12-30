@@ -1,6 +1,8 @@
 {
   "games.title": "Tavas spēles",
   "games.open": "Tavas spēles",
+  "games.openTitle": "Your games: the games on this computer, their maps and their own windows (Ready or Not, …)",
+  "games.back": "Back to the view",
   "games.cmd": "Tavas spēles: pievieno vai atjaunini spēli",
   "games.cmdWords": "spēles spraudņi izvilcēji instalēt pievienot atjaunināt noņemt kartes games plugins extractors install add update remove maps",
   "games.panelHint": "Pievieno spēli, lai iegūtu tās kartes un atvērtu tās atkārtojumus.",

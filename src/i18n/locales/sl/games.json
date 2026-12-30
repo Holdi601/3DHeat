@@ -1,6 +1,8 @@
 {
   "games.title": "Vaše igre",
   "games.open": "Vaše igre",
+  "games.openTitle": "Your games: the games on this computer, their maps and their own windows (Ready or Not, …)",
+  "games.back": "Back to the view",
   "games.cmd": "Vaše igre: dodajte ali posodobite igro",
   "games.cmdWords": "igre vtičniki izvlekovalniki namesti dodaj posodobi odstrani zemljevidi games plugins extractors install add update remove maps",
   "games.panelHint": "Dodajte igro, da dobite njene zemljevide in odpirate njene posnetke.",

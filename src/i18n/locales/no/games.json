@@ -1,6 +1,8 @@
 {
   "games.title": "Spillene dine",
   "games.open": "Spillene dine",
+  "games.openTitle": "Your games: the games on this computer, their maps and their own windows (Ready or Not, …)",
+  "games.back": "Back to the view",
   "games.cmd": "Spillene dine: legg til eller oppdater et spill",
   "games.cmdWords": "spill programtillegg uttrekkere installer legg til oppdater fjern kart games plugins extractors install add update remove maps",
   "games.panelHint": "Legg til et spill for å få kartene og åpne reprisene.",

@@ -1,6 +1,6 @@
 /**
  * The top bar of the docks: "Open" with everything one does once a session,
- * the workspaces, Find anything, Watch together and the key overview. It
+ * the workspaces, Your games, Find anything, Watch together and the key overview. It
  * draws again when a tab, the session or the language changes, never per
  * frame. The settings have no button of their own here: they are in the Open
  * menu, in Find anything and on Ctrl+comma, on a page of their own.
@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { t, useLang } from '../../i18n';
 import { connLabel } from '../../session/connText';
+import { GamesButton } from '../../plugins/GamesButton';
 import { useSessionStore } from '../../session/store';
 import { useEngine } from '../EngineContext';
 import { Icon } from '../shell/Icon';
@@ -48,6 +49,7 @@ export function TopBar() {
       </div>
       <WorkspaceBar short />
       <span className="dock-space" />
+      <GamesButton className="dock-together dock-games" />
       <button type="button" className="dock-find" data-usage="panel:palette" data-testid="dock-find" title={`${t('shell.palette.title')} (${keyText('palette')})`} onClick={() => useShell.getState().setPalette(true)}>
         <Icon name="search" size={15} />
         <span className="dock-long">{t('docks.find')}</span>

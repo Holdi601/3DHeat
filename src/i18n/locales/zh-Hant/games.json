@@ -1,6 +1,8 @@
 {
   "games.title": "你的遊戲",
   "games.open": "你的遊戲",
+  "games.openTitle": "Your games: the games on this computer, their maps and their own windows (Ready or Not, …)",
+  "games.back": "Back to the view",
   "games.cmd": "你的遊戲：新增或更新遊戲",
   "games.cmdWords": "遊戲 外掛 擷取器 安裝 新增 更新 移除 地圖 games plugins extractors install add update remove maps",
   "games.panelHint": "新增遊戲即可取得它的地圖並開啟它的重播。",

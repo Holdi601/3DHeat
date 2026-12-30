@@ -1,6 +1,8 @@
 {
   "games.title": "Deine Spiele",
   "games.open": "Deine Spiele",
+  "games.openTitle": "Deine Spiele: die Spiele auf diesem Computer, ihre Karten und ihre eigenen Fenster (Ready or Not, …)",
+  "games.back": "Zurück zur Ansicht",
   "games.cmd": "Deine Spiele: Spiel hinzufügen oder aktualisieren",
   "games.cmdWords": "spiele plugins extraktoren installieren hinzufügen aktualisieren entfernen karten games extractors install add update remove maps",
   "games.panelHint": "Füge ein Spiel hinzu, um seine Karten zu bekommen und seine Replays zu öffnen.",

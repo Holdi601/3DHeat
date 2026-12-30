@@ -300,3 +300,16 @@
   opacity: 0.8;
   margin-left: 3px;
 }
+/* A person's parts struck: the small figure beside the list (BodyFigure.tsx). */
+.dmg-body-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.dmg-body-row > .dmg-rows {
+  flex: 1;
+  min-width: 0;
+}
+.dmg-body {
+  flex: none;
+}
