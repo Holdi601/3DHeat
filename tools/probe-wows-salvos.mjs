@@ -89,11 +89,14 @@ try {
     st.patchTeam({ figures: true });
     const { volleysOf } = await import('/src/salvo/volleys.ts');
     const { isUpright } = await import('/src/salvo/verdict.ts');
-    const log = volleysOf(ds);
+    // The store's own copy: a match of rounds is put on the rounds' clock there (CS2), and the page draws from it.
+    const sd = H.useStore.getState().dataset;
+    const log = volleysOf(sd);
     // The recording player's volley with the most shells that has a target and a known result.
     const own = log.volleys.filter((v) => v.own && v.target && Number.isFinite(v.hits));
     const v = own.sort((a, b) => b.shells - a.shells)[0] ?? log.volleys.find((x) => x.target);
-    const index = unitsOf(ds);
+    await prepareUnits(sd);
+    const index = unitsOf(sd);
     const unit = index.units[index.personUnit[v.person]];
     const rs = (await H.modules['state/replayStore']()).useReplayStore;
     rs.getState().setAids({ salvos: 'selected' });
@@ -109,6 +112,8 @@ try {
       volleys: log.volleys.length,
       withShells: log.volleys.filter((x) => x.shellH.length === x.shells).length,
       withEnds: log.volleys.filter((x) => x.ends.length).length,
+      targeted: log.volleys.filter((x) => x.target).length,
+      targetedEnds: log.volleys.filter((x) => x.target && x.ends.length).length,
       unit: unit.key,
       shells: v.shells,
       time: v.time,
@@ -120,14 +125,29 @@ try {
   });
   console.log(JSON.stringify({ ...picked, unit: undefined }));
   check(picked.volleys > 0, `volleys read: ${picked.volleys}`);
-  if (picked.upright) check(picked.withEnds / picked.volleys > 0.95, `each shot's end found (${picked.withEnds} of ${picked.volleys})`);
+  if (picked.upright) check(picked.targetedEnds / picked.targeted > 0.95, `each shot at a target has its end (${picked.targetedEnds} of ${picked.targeted})`);
   else check(picked.withShells / picked.volleys > 0.95, `each volley's shells found (${picked.withShells} of ${picked.volleys})`);
   check(picked.withEnds > 0, `volleys with ends: ${picked.withEnds}`);
   await page.waitForTimeout(3000);
-  const drawn = await page.evaluate(async (land) => {
+  const drawn = await page.evaluate(async ({ land, unit, time }) => {
     const e = globalThis.__3dheat_engine;
     const H = globalThis.__3dheat;
+    const store = (await H.modules['state/replayStore']()).useReplayStore;
     const d = H.useStore.getState().dataset;
+    // A match of rounds (CS2) is put on the rounds' clock once the view is up, a new dataset with its own times and
+    // persons: a volley picked again there by the same rule.
+    const { volleysOf } = await import('/src/salvo/volleys.ts');
+    const { prepareUnits, unitsOf } = await import('/src/ui/replay/units.ts');
+    const all = volleysOf(d).volleys;
+    if (!all.some((v) => v.time === time && v.target)) {
+      const own = all.filter((v) => v.own && v.target && Number.isFinite(v.hits));
+      const v = own.sort((a, b) => b.shells - a.shells)[0] ?? all.find((x) => x.target);
+      await prepareUnits(d);
+      const ix = unitsOf(d);
+      unit = ix.units[ix.personUnit[v.person]].key;
+      land = v.time + (Number.isFinite(v.seconds) ? v.seconds : 8);
+    }
+    if (store.getState().selected !== unit) store.setState({ selected: unit });
     // The load may set the playhead back once the view is up (later on a slower start): the volley's moment again.
     if (Math.abs(H.useStore.getState().timeline.playhead - (land + 1.5)) > 0.5) {
       H.useStore.getState().seek(land + 1.5);
@@ -143,7 +163,7 @@ try {
     }
     const rs = (await H.modules['state/replayStore']()).useReplayStore.getState();
     return { off: before ? before.count : 0, selected: sel ? sel.count : 0, why: { t, sel: rs.selected, aid: rs.aids.salvos, follow: rs.follow } };
-  }, picked.land);
+  }, { land: picked.land, unit: picked.unit, time: picked.time });
   console.log(JSON.stringify(drawn.why));
   check(drawn.off === 0, 'nothing drawn with the aid off');
   check(drawn.selected >= 2 * (picked.upright ? 7 : 48 * 2 + 2), `the volley drawn for the selected unit: ${drawn.selected / 2} lines`);
