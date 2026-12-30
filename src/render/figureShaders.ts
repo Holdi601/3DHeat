@@ -20,13 +20,16 @@ import { AMBIENT, GROUND_COLOR, KNEE, SHEEN_BASE, SHEEN_COLOR, SHEEN_UP, SKY_COL
 import { SKIN_UV_STEPS } from '../figures/skinLayout';
 import { PAINT_WASH, SKIN_DARK, SKIN_HUE, SKIN_SAT, SKIN_SPARE, TINT_CUT, WASH_GAIN, WASH_RANGE } from '../figures/tint';
 import { POSE_ROW } from '../figures/clipFigure';
-import { ACTION, AIM_STEP, ANKLE, ARMS_BOUND, ARMS_UP, CROUCH_DROP, FOOT_DOWN, FOOT_UP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, STANCE_MARK, TEAM_WASH, EMPTY_HANDS, WEAPON, WEAPON_ADS_LIFT, WEAPON_ARMS, WEAPON_HOLD, WEAPON_WAY, WEAPON_WAYS } from '../figures/personRig';
+import { ACTION, AIM_STEP, ANKLE, ARMS_BOUND, ARMS_UP, CROUCH_DROP, FOOT_DOWN, FOOT_UP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, STANCE_MARK, TEAM_WASH, EMPTY_HANDS, WEAPON, WEAPON_ADS_LIFT, WEAPON_ARMS, WEAPON_HOLD, WEAPON_REACH, WEAPON_WAY, WEAPON_WAYS } from '../figures/personRig';
 import { surfaceLightGlsl, surfaceLightWgsl } from './surfaceLight';
 
 /** `values[i]` for an integer shader variable `v` as a chain of choices (no arrays indexed at run time). GLSL. */
 function glslPick(v: string, values: readonly string[], none: string): string {
   return values.reduceRight((rest, val, i) => (val === none ? rest : `(${v} == ${i} ? ${val} : ${rest})`), none);
 }
+
+/** `WEAPON_REACH` in one list: eight places a reach, one a weapon state. */
+const REACH_PICK = WEAPON_REACH.flatMap((r) => Array.from({ length: 8 }, (_, i) => r[i] ?? [0, 0, 0]));
 
 /** `glslPick` in WGSL. */
 function wgslPick(v: string, values: readonly string[], none: string): string {
@@ -408,6 +411,7 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
     act = int((b >> 14u) & 7u);
     pr = float((b >> 17u) & 63u) / 63.0;
   }
+  int reach = 0;
   float stance = 0.0;
   float side = 1.0;
   float legs = 0.0;
@@ -417,7 +421,8 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
     stance = float(c & 1023u) / 511.0;
     if (((c >> 10u) & 1u) == 1u) side = -1.0;
     legs = (float((c >> 11u) & 127u) - 63.0) / 63.0 * ${f(Math.PI / 2)};
-    air = float((c >> 18u) & 31u) / 31.0;
+    air = float((c >> 18u) & 7u) / 7.0;
+    reach = int((c >> 21u) & 3u);
   }
   float lie = clamp(stance - 1.0, 0.0, 1.0);
   float up = 1.0 - lie;
@@ -509,6 +514,7 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
     shoulder = mix(shoulder, arms.y, k);
     // Holding the weapon (personRig.ts WEAPON_ARMS): the arms before the chest, the hands in together.
     vec3 wa = mix(${glslPick('wcode', WEAPON_ARMS.map((a) => `vec3(${a.map(f).join(', ')})`), 'vec3(0.0)')}, ${glslPick('wto', WEAPON_ARMS.map((a) => `vec3(${a.map(f).join(', ')})`), 'vec3(0.0)')}, wm);
+    if (reach > 0 && limb < 4.5) wa += mix(${glslPick('reach * 8 - 8 + wcode', REACH_PICK.map((a) => `vec3(${a.map(f).join(', ')})`), 'vec3(0.0)')}, ${glslPick('reach * 8 - 8 + wto', REACH_PICK.map((a) => `vec3(${a.map(f).join(', ')})`), 'vec3(0.0)')}, wm);
     if (act == ${ACTION.reload} && limb < 4.5) wa.y -= 0.45 * sp;
     float kw = wa.x != 0.0 ? up * alive : 0.0;
     elbow = mix(elbow, wa.x, kw);
@@ -619,6 +625,7 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     act = i32((b >> 14u) & 7u);
     pr = f32((b >> 17u) & 63u) / 63.0;
   }
+  var reach : i32 = 0i;
   var stance : f32 = 0.0;
   var side : f32 = 1.0;
   var legs : f32 = 0.0;
@@ -628,7 +635,8 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     stance = f32(c & 1023u) / 511.0;
     if (((c >> 10u) & 1u) == 1u) { side = -1.0; }
     legs = (f32((c >> 11u) & 127u) - 63.0) / 63.0 * ${f(Math.PI / 2)};
-    air = f32((c >> 18u) & 31u) / 31.0;
+    air = f32((c >> 18u) & 7u) / 7.0;
+    reach = i32((c >> 21u) & 3u);
   }
   let lie = clamp(stance - 1.0, 0.0, 1.0);
   let up = 1.0 - lie;
@@ -720,6 +728,7 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     shoulder = mix(shoulder, arms.y, k);
     // Holding the weapon (personRig.ts WEAPON_ARMS): the arms before the chest, the hands in together.
     var wa = mix(${wgslPick('wcode', WEAPON_ARMS.map((a) => `vec3<f32>(${a.map(f).join(', ')})`), 'vec3<f32>(0.0)')}, ${wgslPick('wto', WEAPON_ARMS.map((a) => `vec3<f32>(${a.map(f).join(', ')})`), 'vec3<f32>(0.0)')}, wm);
+    if (reach > 0i && limb < 4.5) { wa += mix(${wgslPick('reach * 8i - 8i + wcode', REACH_PICK.map((a) => `vec3<f32>(${a.map(f).join(', ')})`), 'vec3<f32>(0.0)')}, ${wgslPick('reach * 8i - 8i + wto', REACH_PICK.map((a) => `vec3<f32>(${a.map(f).join(', ')})`), 'vec3<f32>(0.0)')}, wm); }
     if (act == ${ACTION.reload} && limb < 4.5) { wa.y -= 0.45 * sp; }
     let kw = select(0.0, up * alive, wa.x != 0.0);
     elbow = mix(elbow, wa.x, kw);

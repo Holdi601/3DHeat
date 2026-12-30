@@ -336,19 +336,21 @@ export function poseWord(team: TeamTint, lean: number, aim: number, action: numb
   return POSE_MARK + (team & 3) + 4 * l + 128 * a + 16384 * (action & 7) + 131072 * p;
 }
 
+/** One step of the left hand's reach in the stance word. */
+export const REACH_UNIT = 2097152;
 /** The turn of the legs in the stance word: steps a quarter turn. */
 const LEG_STEPS = 63;
 
 /**
  * The stance word (the up axis's x; a person's up is up): the level (0 standing, 1 crouched, 2 lying, between them on
  * the way), lying on the back, the legs' way from the body's (radians, right positive, a quarter turn at most), in the
- * air 0..1.
+ * air 0..1, and how far before the grip the left hand takes the item (`WEAPON_REACH` index, 0: with the right one).
  */
-export function stanceWord(level: number, supine: boolean, legs: number, air: number): number {
+export function stanceWord(level: number, supine: boolean, legs: number, air: number, reach = 0): number {
   const q = Math.max(0, Math.min(1022, Math.round(level * 511)));
   const g = Math.max(0, Math.min(2 * LEG_STEPS, Math.round((legs / (PI / 2)) * LEG_STEPS) + LEG_STEPS));
-  const a = Math.max(0, Math.min(31, Math.round(air * 31)));
-  return STANCE_MARK + q + (supine ? 1024 : 0) + 2048 * g + 262144 * a;
+  const a = Math.max(0, Math.min(7, Math.round(air * 7)));
+  return STANCE_MARK + q + (supine ? 1024 : 0) + 2048 * g + 262144 * a + REACH_UNIT * (reach & 3);
 }
 
 export interface PoseParts {
@@ -377,13 +379,14 @@ export interface StanceParts {
   supine: boolean;
   legs: number;
   air: number;
+  reach: number;
 }
 
 /** A stance word's parts; none (an up axis): standing. */
 export function stanceParts(C: number): StanceParts {
-  if (!(C >= STANCE_MARK - 0.5)) return { level: 0, supine: false, legs: 0, air: 0 };
+  if (!(C >= STANCE_MARK - 0.5)) return { level: 0, supine: false, legs: 0, air: 0, reach: 0 };
   const c = Math.floor(C + 0.5) - STANCE_MARK;
-  return { level: (c & 1023) / 511, supine: ((c >> 10) & 1) === 1, legs: ((((c >> 11) & 127) - LEG_STEPS) / LEG_STEPS) * (PI / 2), air: ((c >> 18) & 31) / 31 };
+  return { level: (c & 1023) / 511, supine: ((c >> 10) & 1) === 1, legs: ((((c >> 11) & 127) - LEG_STEPS) / LEG_STEPS) * (PI / 2), air: ((c >> 18) & 7) / 7, reach: (c >> 21) & 3 };
 }
 
 /** A leg length as a person vertex stores it (whole millimetres). */
@@ -885,6 +888,25 @@ export const WEAPON_ARMS: readonly (readonly [number, number, number])[] = [
   [0, 0, 0],
   [1.55, 1.68, 1],
 ];
+/** How far before the grip the left hand takes a long gun, metres, by the stance word's `reach`. */
+export const REACH_M = [0, 0.16, 0.27, 0.38] as const;
+/**
+ * What the left arm's `WEAPON_ARMS` change by for each reach (from 1 on) and `WEAPON` state, so the hand comes to the
+ * handguard: fitted on the packs' rigs (`leftHand.test.ts` holds the distance left).
+ */
+export const WEAPON_REACH: readonly (readonly (readonly [number, number, number])[])[] = [
+  [[0, 0, 0], [-0.49, 0.19, -0.02], [0.04, -0.2, 0.13], [-1.06, 0.72, 0.15], [-0.48, 0.12, -0.01]],
+  [[0, 0, 0], [-1.1, 0.59, -0.1], [-0.6, 0.2, 0.05], [-1.65, 1.13, 0.06], [-1.1, 0.49, -0.09]],
+  [[0, 0, 0], [-1.51, 0.86, -0.15], [-0.94, 0.41, -0.01], [-2.17, 1.48, 0], [-1.51, 0.74, -0.15]],
+];
+
+/** The reach for an item whose support is `ahead` metres before its grip. */
+export function reachOf(ahead: number): number {
+  let best = 0;
+  for (let i = 1; i < REACH_M.length; i++) if (Math.abs(REACH_M[i] - ahead) < Math.abs(REACH_M[best] - ahead)) best = i;
+  return best;
+}
+
 /** The turn of a figure's own weapon (and the arms holding it) from its aim for each `WEAPON` state, radians. */
 export const WEAPON_HOLD = [0, 0, -0.6, 0.8, 0, -1.3, -1.3] as const;
 /**
@@ -1095,6 +1117,10 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
     shoulder = mix(shoulder, aS, k);
     // Holding the weapon (standing or kneeling): the arms before the chest, the hands in together.
     const wa = [0, 1, 2].map((i) => mix(WEAPON_ARMS[wcode][i], WEAPON_ARMS[wto][i], wm));
+    if (limb === LIMB.armL && st.reach) {
+      const d = WEAPON_REACH[st.reach - 1];
+      for (let i = 0; i < 3; i++) wa[i] += mix(d[wcode]?.[i] ?? 0, d[wto]?.[i] ?? 0, wm);
+    }
     // Reloading the left hand goes down for the magazine and back.
     if (act === ACTION.reload && limb === LIMB.armL) wa[1] -= 0.45 * Math.sin(PI * pr);
     const kw = wa[0] !== 0 ? up * alive : 0;

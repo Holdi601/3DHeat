@@ -13,6 +13,7 @@
  */
 
 import { KEY_FLOATS, type Clip } from './clips';
+import { planted } from './footPlant';
 import { POSE_WORDS } from './clipFigure';
 import { halfBits } from './modelSkin';
 
@@ -67,6 +68,9 @@ export function styleSet(word: string): string {
 
 export type Hold = 'ready' | 'ads' | 'low_ready' | 'high_ready' | 'point' | 'none';
 
+const HOLD_CLIP: Record<Hold, string> = { ready: 'hold:ready', ads: 'hold:ads', low_ready: 'hold:low_ready', high_ready: 'hold:high_ready', point: 'hold:point', none: 'hold:none' };
+const CROUCH_CLIP: Record<Hold, string> = { ready: 'crouchHold:ready', ads: 'crouchHold:ads', low_ready: 'crouchHold:low_ready', high_ready: 'crouchHold:high_ready', point: 'crouchHold:point', none: 'crouchHold:none' };
+
 export interface PersonState {
   time: number;
   /** The clip set (`styleSet`), the one before it, and how much of the present one is there already. */
@@ -115,10 +119,16 @@ const smooth = (x: number) => {
 
 /** Under this share of the slowest clip's speed the legs are mixed with standing. */
 const SLOW = 0.5;
+/** The share of the way (by the ratio) between two cycles' speeds over which one goes over into the other. */
+const CHANGE = 0.14;
 /** The least share of a stride a creeping person takes. */
 const LEAST = 0.3;
 /** From this speed on they take it, m/s. */
 const CREEP = 0.15;
+
+/** The cycles by speed; a slow walk's steps are shorter, not only fewer. */
+const GOES = [['walk', 0.4], ['walk', 1], ['run', 1], ['sprint', 1]] as const;
+const CREEPS = [['crouchWalk', 0.4], ['crouchWalk', 1], ['crouchRun', 1]] as const;
 
 interface Part {
   clip: Clip;
@@ -128,7 +138,8 @@ interface Part {
 /** A pack's clips, looked up by set, move and way. */
 export class PeopleClips {
   private readonly by = new Map<string, Clip>();
-  private readonly memo = new Map<string, Clip | null>();
+  /** By set, by move: a clip a way (0: none asked, 1 to 8 the ways; nine more for shorter steps). */
+  private readonly memo = new Map<string, Map<string, (Clip | null | undefined)[]>>();
   readonly joints: readonly string[];
   /** How high the clips' own figure has its hips, metres. */
   readonly hip: number;
@@ -143,18 +154,35 @@ export class PeopleClips {
     return this.by.get(name) ?? null;
   }
 
+  /** A cycle, its feet put on the ground (`footPlant.ts`) the first time it is asked for. */
+  private cycle(name: string, way: number, step = 1): Clip | null {
+    const key = step === 1 ? name : `${name}*${step}`;
+    let c = this.feet.get(key);
+    if (c === undefined) {
+      const own = this.get(name);
+      this.feet.set(key, (c = own && planted(own, (way * Math.PI) / 4, step)));
+    }
+    return c;
+  }
+  private readonly feet = new Map<string, Clip | null>();
+
   /** The clip of a set's move the way it goes: the set's own, a stand-in's, else the nearest way there is. */
-  find(set: string, move: string, way = -1): Clip | null {
-    const key = `${set}/${move}/${way}`;
-    let hit = this.memo.get(key);
+  find(set: string, move: string, way = -1, step = 1): Clip | null {
+    // Looked up for every person in every frame: no names put together.
+    let of = this.memo.get(set);
+    if (!of) this.memo.set(set, (of = new Map()));
+    let l = of.get(move);
+    if (!l) of.set(move, (l = []));
+    const at = way + 1 + (step === 1 ? 0 : 9);
+    let hit = l[at];
     if (hit !== undefined) return hit;
     hit = null;
     for (const s of [set, ...(STAND_INS[set] ?? [])]) {
       if (way < 0) hit = this.get(`${s}/${move}`);
-      else for (const o of [0, 1, -1]) hit ??= this.get(`${s}/${move}:${WAYS[(way + o + 8) % 8]}`);
+      else for (const o of [0, 1, -1]) hit ??= this.cycle(`${s}/${move}:${WAYS[(way + o + 8) % 8]}`, (way + o + 8) % 8, step);
       if (hit) break;
     }
-    this.memo.set(key, hit);
+    l[at] = hit;
     return hit;
   }
 
@@ -167,12 +195,12 @@ export class PeopleClips {
     out.length = 0;
     const e = ((way / (Math.PI / 4)) % 8 + 8) % 8;
     const lo = Math.floor(e);
-    const mid = smooth((e - lo - 0.3) / 0.4);
+    const mid = smooth((e - lo - 0.44) / 0.12);
     // The step the mixture takes, along and across.
     let along = 0;
     let across = 0;
     let slow = 0;
-    const moves = crouched ? ['crouchWalk', 'crouchRun'] : ['walk', 'run', 'sprint'];
+    const moves = crouched ? CREEPS : GOES;
     for (const [w8, share] of [
       [lo, 1 - mid],
       [(lo + 1) % 8, mid],
@@ -180,10 +208,10 @@ export class PeopleClips {
       if (share <= 0) continue;
       let under: Clip | null = null;
       let over: Clip | null = null;
-      for (const m of moves) {
+      for (const [m, step] of moves) {
         // Nobody sprints sideways: past the run's speed the run goes faster.
         if (m === 'sprint' && w8 !== 0 && w8 !== 1 && w8 !== 7) continue;
-        const c = this.find(set, m, w8);
+        const c = this.find(set, m, w8, step);
         const v = c?.facts?.speed;
         if (!c || !v) continue;
         if (v <= speed || !under) {
@@ -192,7 +220,9 @@ export class PeopleClips {
       }
       if (!under) continue;
       const vu = under.facts!.speed!;
-      const f = over && speed > vu ? smooth((speed - vu) / (over.facts!.speed! - vu)) : 0;
+      // One cycle, faster or slower, up to the middle between two (by their ratio), then the next one: mixed, the feet
+      // of a walk and a run are down at different times and slide.
+      const f = over && speed > vu ? smooth((Math.log(speed / vu) / Math.log(over.facts!.speed! / vu) - 0.5) / CHANGE + 0.5) : 0;
       if (f < 1) out.push({ clip: under, w: share * (1 - f) });
       if (over && f > 0) out.push({ clip: over, w: share * f });
       for (const [c, k] of [
@@ -243,11 +273,14 @@ const FALL_IN_S = 0.15;
 const BEND = (60 * Math.PI) / 180;
 const LEAN = (22 * Math.PI) / 180;
 
+const HALF = new Float64Array(9);
+
 /** Poses one figure (its own bone lengths) with a pack's clips. */
 export class PersonPoser {
   private readonly n: number;
   /** Per joint its number in the clips' files. */
   private readonly spine: number[];
+  private readonly isSpine: Uint8Array;
   private readonly arm: Uint8Array;
   private readonly upper: Uint8Array;
   private readonly head: number;
@@ -261,6 +294,8 @@ export class PersonPoser {
   private readonly p2: Float64Array;
   private readonly wq: Float64Array;
   private readonly wp: Float64Array;
+  private readonly beforeQ: Float64Array;
+  private readonly beforeP: Float64Array;
   private readonly parts: Part[] = [];
   private readonly order: number[];
 
@@ -272,6 +307,7 @@ export class PersonPoser {
     this.n = names.length;
     const low = names.map((x) => x.toLowerCase());
     this.spine = low.flatMap((x, i) => (/^spine/.test(x) ? [i] : []));
+    this.isSpine = Uint8Array.from(low, (x) => (/^spine/.test(x) ? 1 : 0));
     this.head = low.findIndex((x) => /^neck/.test(x));
     this.item = low.indexOf(ITEM_JOINT);
     const under = (i: number, rx: RegExp): boolean => rx.test(low[i]) || (parent[i] >= 0 && under(parent[i], rx));
@@ -287,6 +323,8 @@ export class PersonPoser {
     this.p2 = new Float64Array(this.n * 3);
     this.wq = new Float64Array(this.n * 4);
     this.wp = new Float64Array(this.n * 3);
+    this.beforeQ = new Float64Array(this.n * 4);
+    this.beforeP = new Float64Array(this.n * 3);
   }
 
   get joints(): number {
@@ -308,31 +346,46 @@ export class PersonPoser {
     const a = i * row;
     const b = Math.min(c.keys - 1, i + 1) * row;
     const D = c.data;
-    for (let j = 0; j < this.n; j++) {
+    const { n, item } = this;
+    const g = 1 - f;
+    for (let j = 0; j < n; j++) {
       const at = rank[j];
       if (at < 0) continue;
       const A = a + at * KEY_FLOATS;
       const B = b + at * KEY_FLOATS;
       const o = j * 4;
-      const near = D[A] * D[B] + D[A + 1] * D[B + 1] + D[A + 2] * D[B + 2] + D[A + 3] * D[B + 3] < 0 ? -f : f;
-      const x = D[A] * (1 - f) + D[B] * near;
-      const y = D[A + 1] * (1 - f) + D[B + 1] * near;
-      const z = D[A + 2] * (1 - f) + D[B + 2] * near;
-      const s = D[A + 3] * (1 - f) + D[B + 3] * near;
-      const v = q[o] * x + q[o + 1] * y + q[o + 2] * z + q[o + 3] * s < 0 ? -w : w;
-      q[o] += x * v;
-      q[o + 1] += y * v;
-      q[o + 2] += z * v;
-      q[o + 3] += s * v;
-      if (j === 0 || j === this.item) for (let m = 0; m < 3; m++) p[j * 3 + m] += (D[A + 4 + m] * (1 - f) + D[B + 4 + m] * f) * w;
+      const ax = D[A], ay = D[A + 1], az = D[A + 2], aw = D[A + 3];
+      const bx = D[B], by = D[B + 1], bz = D[B + 2], bw = D[B + 3];
+      const near = ax * bx + ay * by + az * bz + aw * bw < 0 ? -f : f;
+      const x = ax * g + bx * near;
+      const y = ay * g + by * near;
+      const z = az * g + bz * near;
+      const s = aw * g + bw * near;
+      const qx = q[o], qy = q[o + 1], qz = q[o + 2], qw = q[o + 3];
+      const v = qx * x + qy * y + qz * z + qw * s < 0 ? -w : w;
+      q[o] = qx + x * v;
+      q[o + 1] = qy + y * v;
+      q[o + 2] = qz + z * v;
+      q[o + 3] = qw + s * v;
+      if (j === 0 || j === item) {
+        const t = j * 3;
+        p[t] += (D[A + 4] * g + D[B + 4] * f) * w;
+        p[t + 1] += (D[A + 5] * g + D[B + 5] * f) * w;
+        p[t + 2] += (D[A + 6] * g + D[B + 6] * f) * w;
+      }
     }
   }
 
   private static unit(q: Float64Array): void {
     for (let o = 0; o < q.length; o += 4) {
-      const l = Math.hypot(q[o], q[o + 1], q[o + 2], q[o + 3]);
-      if (l > 1e-9) for (let m = 0; m < 4; m++) q[o + m] /= l;
-      else {
+      const x = q[o], y = q[o + 1], z = q[o + 2], w = q[o + 3];
+      const l = Math.sqrt(x * x + y * y + z * z + w * w);
+      if (l > 1e-9) {
+        q[o] = x / l;
+        q[o + 1] = y / l;
+        q[o + 2] = z / l;
+        q[o + 3] = w / l;
+      } else {
         q[o] = q[o + 1] = q[o + 2] = 0;
         q[o + 3] = 1;
       }
@@ -347,13 +400,16 @@ export class PersonPoser {
       if (mask && !mask[j]) continue;
       const o = j * 4;
       const s = q[o] * q2[o] + q[o + 1] * q2[o + 1] + q[o + 2] * q2[o + 2] + q[o + 3] * q2[o + 3] < 0 ? -w : w;
-      let l = 0;
-      for (let m = 0; m < 4; m++) {
-        q[o + m] = q[o + m] * (1 - w) + q2[o + m] * s;
-        l += q[o + m] * q[o + m];
-      }
-      l = Math.sqrt(l) || 1;
-      for (let m = 0; m < 4; m++) q[o + m] /= l;
+      const g = 1 - w;
+      const x = q[o] * g + q2[o] * s;
+      const y = q[o + 1] * g + q2[o + 1] * s;
+      const z = q[o + 2] * g + q2[o + 2] * s;
+      const r = q[o + 3] * g + q2[o + 3] * s;
+      const l = Math.sqrt(x * x + y * y + z * z + r * r) || 1;
+      q[o] = x / l;
+      q[o + 1] = y / l;
+      q[o + 2] = z / l;
+      q[o + 3] = r / l;
       if (j === 0 || j === this.item) for (let m = 0; m < 3; m++) p[j * 3 + m] = p[j * 3 + m] * (1 - w) + p2[j * 3 + m] * w;
     }
   }
@@ -463,8 +519,8 @@ export class PersonPoser {
     }
     // The legs' clips hold it at the ready themselves.
     if (h === 'ready') return;
-    const a = this.clips.get(`swat/hold:${h}`);
-    const b = crouch > 0 ? this.clips.get(`swat/crouchHold:${h}`) : null;
+    const a = this.clips.find('swat', HOLD_CLIP[h]);
+    const b = crouch > 0 ? this.clips.find('swat', CROUCH_CLIP[h]) : null;
     if (!a) return;
     this.add(a, 0, b ? 1 - crouch : 1, q2, p2);
     if (b) this.add(b, 0, crouch, q2, p2);
@@ -490,7 +546,9 @@ export class PersonPoser {
     if (!lies) {
       const old = m < 1 && s.before && s.before !== s.set && this.whole(s.before, s, this.keepA);
       if (old) {
-        const [oq, op] = [this.keepA.q.slice(), this.keepA.p.slice()];
+        const [oq, op] = [this.beforeQ, this.beforeP];
+        oq.set(this.keepA.q);
+        op.set(this.keepA.p);
         turned = this.off;
         if (!this.whole(s.set, s, this.keepA)) return false;
         q2.set(oq);
@@ -530,10 +588,22 @@ export class PersonPoser {
     const arms = s.hold === 'low_ready' || s.hold === 'high_ready' || s.hold === 'none' || !ARMED.test(s.set) ? 0.3 : 1;
     const lean = s.lean * LEAN * alive;
     const feet = (s.feet + turned) * alive;
+    // Written out in plain numbers, no arrays: this runs for every person in every frame.
+    const { isSpine, order, item, head } = this;
     const each = this.spine.length || 1;
-    for (const j of this.order) {
+    const turnS = arms * (1 / each) * bend / 2;
+    const [spS, spC] = [Math.sin(turnS), Math.cos(turnS)];
+    const turnH = ((1 - arms) * 0.7 * bend) / 2;
+    const [hdS, hdC] = [Math.sin(turnH), Math.cos(turnH)];
+    const l2 = (lean * (1 / each)) / 2;
+    const [lnS, lnC] = [Math.sin(l2), Math.cos(l2)];
+    const f2 = (feet * (1 / each)) / 2;
+    const [ftS, ftC] = [Math.sin(f2), Math.cos(f2)];
+    for (let i = 0; i < n; i++) {
+      const j = order[i];
       const up = parent[j];
       const o = j * 4;
+      const b3 = j * 3;
       let x = q[o], y = q[o + 1], z = q[o + 2], w = q[o + 3];
       let X: number, Y: number, Z: number;
       if (up < 0) {
@@ -542,57 +612,93 @@ export class PersonPoser {
         Z = p[2] * this.scale;
         if (feet) {
           // About the up axis, right positive.
-          const a = -feet / 2;
-          const sa = Math.sin(a), ca = Math.cos(a);
-          [x, y, z, w] = [ca * x + sa * z, ca * y + sa * w, ca * z - sa * x, ca * w - sa * y];
+          const sa = Math.sin(-feet / 2), ca = Math.cos(-feet / 2);
+          const x0 = x, y0 = y, z0 = z, w0 = w;
+          x = ca * x0 + sa * z0;
+          y = ca * y0 + sa * w0;
+          z = ca * z0 - sa * x0;
+          w = ca * w0 - sa * y0;
           const c = Math.cos(feet), k = Math.sin(feet);
-          [X, Z] = [X * c - Z * k, X * k + Z * c];
+          const X0 = X;
+          X = X0 * c - Z * k;
+          Z = X0 * k + Z * c;
         }
       } else {
         const u = up * 4;
         const px = wq[u], py = wq[u + 1], pz = wq[u + 2], pw = wq[u + 3];
-        [x, y, z, w] = [pw * x + px * w + py * z - pz * y, pw * y - px * z + py * w + pz * x, pw * z + px * y - py * x + pz * w, pw * w - px * x - py * y - pz * z];
-        const tx = j === this.item ? p[j * 3] : rest[j * 3];
-        const ty = j === this.item ? p[j * 3 + 1] : rest[j * 3 + 1];
-        const tz = j === this.item ? p[j * 3 + 2] : rest[j * 3 + 2];
+        const x0 = x, y0 = y, z0 = z, w0 = w;
+        x = pw * x0 + px * w0 + py * z0 - pz * y0;
+        y = pw * y0 - px * z0 + py * w0 + pz * x0;
+        z = pw * z0 + px * y0 - py * x0 + pz * w0;
+        w = pw * w0 - px * x0 - py * y0 - pz * z0;
+        const from = j === item ? p : rest;
+        const tx = from[b3], ty = from[b3 + 1], tz = from[b3 + 2];
         const cx = 2 * (py * tz - pz * ty), cy = 2 * (pz * tx - px * tz), cz = 2 * (px * ty - py * tx);
         X = wp[up * 3] + tx + pw * cx + (py * cz - pz * cy);
         Y = wp[up * 3 + 1] + ty + pw * cy + (pz * cx - px * cz);
         Z = wp[up * 3 + 2] + tz + pw * cz + (px * cy - py * cx);
-        const isSpine = this.spine.includes(j);
-        if (isSpine || j === this.head) {
+        const spine = isSpine[j] === 1;
+        if (spine || j === head) {
           // In the figure's frame: up about the right axis, right about the forward one, back round from the feet.
-          const share = isSpine ? 1 / each : 0;
-          const a = (isSpine ? arms * share * bend : (1 - arms) * 0.7 * bend) / 2;
-          const l = (lean * share) / 2;
-          const f = (feet * share) / 2;
-          if (a) [x, y, z, w] = [x * Math.cos(a) - y * Math.sin(a), y * Math.cos(a) + x * Math.sin(a), z * Math.cos(a) + w * Math.sin(a), w * Math.cos(a) - z * Math.sin(a)];
-          if (l) [x, y, z, w] = [x * Math.cos(l) + w * Math.sin(l), y * Math.cos(l) - z * Math.sin(l), z * Math.cos(l) + y * Math.sin(l), w * Math.cos(l) - x * Math.sin(l)];
-          if (f) [x, y, z, w] = [x * Math.cos(f) + z * Math.sin(f), y * Math.cos(f) + w * Math.sin(f), z * Math.cos(f) - x * Math.sin(f), w * Math.cos(f) - y * Math.sin(f)];
+          const aS = spine ? spS : hdS, aC = spine ? spC : hdC;
+          if (aS !== 0) {
+            const x1 = x, y1 = y, z1 = z, w1 = w;
+            x = x1 * aC - y1 * aS;
+            y = y1 * aC + x1 * aS;
+            z = z1 * aC + w1 * aS;
+            w = w1 * aC - z1 * aS;
+          }
+          if (spine && lnS !== 0) {
+            const x1 = x, y1 = y, z1 = z, w1 = w;
+            x = x1 * lnC + w1 * lnS;
+            y = y1 * lnC - z1 * lnS;
+            z = z1 * lnC + y1 * lnS;
+            w = w1 * lnC - x1 * lnS;
+          }
+          if (spine && ftS !== 0) {
+            const x1 = x, y1 = y, z1 = z, w1 = w;
+            x = x1 * ftC + z1 * ftS;
+            y = y1 * ftC + w1 * ftS;
+            z = z1 * ftC - x1 * ftS;
+            w = w1 * ftC - y1 * ftS;
+          }
         }
       }
       wq[o] = x;
       wq[o + 1] = y;
       wq[o + 2] = z;
       wq[o + 3] = w;
-      wp[j * 3] = X;
-      wp[j * 3 + 1] = Y;
-      wp[j * 3 + 2] = Z;
+      wp[b3] = X;
+      wp[b3 + 1] = Y;
+      wp[b3 + 2] = Z;
     }
+    const F = HALF;
     for (let j = 0; j < n; j++) {
       const to = at + j * POSE_WORDS;
-      if (j === this.item && away) {
+      if (j === item && away) {
         // Drawn as nothing.
         out.fill(0, to, to + POSE_WORDS);
         continue;
       }
       const o = j * 4;
       const x = wq[o], y = wq[o + 1], z = wq[o + 2], w = wq[o + 3];
-      const r = [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)];
+      F[0] = 1 - 2 * (y * y + z * z);
+      F[1] = 2 * (x * y - z * w);
+      F[2] = 2 * (x * z + y * w);
+      F[3] = 2 * (x * y + z * w);
+      F[4] = 1 - 2 * (x * x + z * z);
+      F[5] = 2 * (y * z - x * w);
+      F[6] = 2 * (x * z - y * w);
+      F[7] = 2 * (y * z + x * w);
+      F[8] = 1 - 2 * (x * x + y * y);
       const b = j * 12;
       for (let k = 0; k < 3; k++) {
-        const a0 = r[k * 3], a1 = r[k * 3 + 1], a2 = r[k * 3 + 2];
-        for (let c = 0; c < 4; c++) out[to + k * 4 + c] = halfBits(a0 * inverseBind[b + c] + a1 * inverseBind[b + 4 + c] + a2 * inverseBind[b + 8 + c] + (c === 3 ? wp[j * 3 + k] : 0));
+        const a0 = F[k * 3], a1 = F[k * 3 + 1], a2 = F[k * 3 + 2];
+        const t = to + k * 4;
+        out[t] = halfBits(a0 * inverseBind[b] + a1 * inverseBind[b + 4] + a2 * inverseBind[b + 8]);
+        out[t + 1] = halfBits(a0 * inverseBind[b + 1] + a1 * inverseBind[b + 5] + a2 * inverseBind[b + 9]);
+        out[t + 2] = halfBits(a0 * inverseBind[b + 2] + a1 * inverseBind[b + 6] + a2 * inverseBind[b + 10]);
+        out[t + 3] = halfBits(a0 * inverseBind[b + 3] + a1 * inverseBind[b + 7] + a2 * inverseBind[b + 11] + wp[j * 3 + k]);
       }
     }
     return true;

@@ -205,6 +205,7 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     act = i32((b >> 14u) & 7u);
     pr = f32((b >> 17u) & 63u) / 63.0;
   }
+  var reach : i32 = 0i;
   var stance : f32 = 0.0;
   var side : f32 = 1.0;
   var legs : f32 = 0.0;
@@ -214,7 +215,8 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     stance = f32(c & 1023u) / 511.0;
     if (((c >> 10u) & 1u) == 1u) { side = -1.0; }
     legs = (f32((c >> 11u) & 127u) - 63.0) / 63.0 * 1.57079633;
-    air = f32((c >> 18u) & 31u) / 31.0;
+    air = f32((c >> 18u) & 7u) / 7.0;
+    reach = i32((c >> 21u) & 3u);
   }
   let lie = clamp(stance - 1.0, 0.0, 1.0);
   let up = 1.0 - lie;
@@ -306,6 +308,7 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     shoulder = mix(shoulder, arms.y, k);
     // Holding the weapon (personRig.ts WEAPON_ARMS): the arms before the chest, the hands in together.
     var wa = mix(select(select(select(select(select(select(select(vec3<f32>(0.0), vec3<f32>(1.55, 1.68, 1.0), wcode == 6), vec3<f32>(0.0, 0.0, 0.0), wcode == 5), vec3<f32>(1.4, 0.72, 0.55), wcode == 4), vec3<f32>(2.1, 0.55, 0.5), wcode == 3), vec3<f32>(0.8, 0.35, 0.45), wcode == 2), vec3<f32>(1.4, 0.45, 0.55), wcode == 1), vec3<f32>(0.0, 0.0, 0.0), wcode == 0), select(select(select(select(select(select(select(vec3<f32>(0.0), vec3<f32>(1.55, 1.68, 1.0), wto == 6), vec3<f32>(0.0, 0.0, 0.0), wto == 5), vec3<f32>(1.4, 0.72, 0.55), wto == 4), vec3<f32>(2.1, 0.55, 0.5), wto == 3), vec3<f32>(0.8, 0.35, 0.45), wto == 2), vec3<f32>(1.4, 0.45, 0.55), wto == 1), vec3<f32>(0.0, 0.0, 0.0), wto == 0), wm);
+    if (reach > 0i && limb < 4.5) { wa += mix(select(select(select(select(select(select(select(select(select(select(select(select(select(select(select(select(select(select(select(select(select(select(select(select(vec3<f32>(0.0), vec3<f32>(0.0, 0.0, 0.0), reach * 8i - 8i + wcode == 23), vec3<f32>(0.0, 0.0, 0.0), reach * 8i - 8i + wcode == 22), vec3<f32>(0.0, 0.0, 0.0), reach * 8i - 8i + wcode == 21), vec3<f32>(-1.51, 0.74, -0.15), reach * 8i - 8i + wcode == 20), vec3<f32>(-2.17, 1.48, 0.0), reach * 8i - 8i + wcode == 19), vec3<f32>(-0.94, 0.41, -0.01), reach * 8i - 8i + wcode == 18), vec3<f32>(-1.51, 0.86, -0.15), reach * 8i - 8i + wcode == 17), vec3<f32>(0.0, 0.0, 0.0), reach * 8i - 8i + wcode == 16), vec3<f32>(0.0, 0.0, 0.0), reach * 8i - 8i + wcode == 15), vec3<f32>(0.0, 0.0, 0.0), reach * 8i - 8i + wcode == 14), vec3<f32>(0.0, 0.0, 0.0), reach * 8i - 8i + wcode == 13), vec3<f32>(-1.1, 0.49, -0.09), reach * 8i - 8i + wcode == 12), vec3<f32>(-1.65, 1.13, 0.06), reach * 8i - 8i + wcode == 11), vec3<f32>(-0.6, 0.2, 0.05), reach * 8i - 8i + wcode == 10), vec3<f32>(-1.1, 0.59, -0.1), reach * 8i - 8i + wcode == 9), vec3<f32>(0.0, 0.0, 0.0), reach * 8i - 8i + wcode == 8), vec3<f32>(0.0, 0.0, 0.0), reach * 8i - 8i + wcode == 7), vec3<f32>(0.0, 0.0, 0.0), reach * 8i - 8i + wcode == 6), vec3<f32>(0.0, 0.0, 0.0), reach * 8i - 8i + wcode == 5), vec3<f32>(-0.48, 0.12, -0.01), reach * 8i - 8i + wcode == 4), vec3<f32>(-1.06, 0.72, 0.15), reach * 8i - 8i + wcode == 3), vec3<f32>(0.04, -0.2, 0.13), reach * 8i - 8i + wcode == 2), vec3<f32>(-0.49, 0.19, -0.02), reach * 8i - 8i + wcode == 1), vec3<f32>(0.0, 0.0, 0.0), reach * 8i - 8i + wcode == 0), select(select(select(select(select(select(select(select(select(select(select(select(select(select(select(select(select(select(select(select(select(select(select(select(vec3<f32>(0.0), vec3<f32>(0.0, 0.0, 0.0), reach * 8i - 8i + wto == 23), vec3<f32>(0.0, 0.0, 0.0), reach * 8i - 8i + wto == 22), vec3<f32>(0.0, 0.0, 0.0), reach * 8i - 8i + wto == 21), vec3<f32>(-1.51, 0.74, -0.15), reach * 8i - 8i + wto == 20), vec3<f32>(-2.17, 1.48, 0.0), reach * 8i - 8i + wto == 19), vec3<f32>(-0.94, 0.41, -0.01), reach * 8i - 8i + wto == 18), vec3<f32>(-1.51, 0.86, -0.15), reach * 8i - 8i + wto == 17), vec3<f32>(0.0, 0.0, 0.0), reach * 8i - 8i + wto == 16), vec3<f32>(0.0, 0.0, 0.0), reach * 8i - 8i + wto == 15), vec3<f32>(0.0, 0.0, 0.0), reach * 8i - 8i + wto == 14), vec3<f32>(0.0, 0.0, 0.0), reach * 8i - 8i + wto == 13), vec3<f32>(-1.1, 0.49, -0.09), reach * 8i - 8i + wto == 12), vec3<f32>(-1.65, 1.13, 0.06), reach * 8i - 8i + wto == 11), vec3<f32>(-0.6, 0.2, 0.05), reach * 8i - 8i + wto == 10), vec3<f32>(-1.1, 0.59, -0.1), reach * 8i - 8i + wto == 9), vec3<f32>(0.0, 0.0, 0.0), reach * 8i - 8i + wto == 8), vec3<f32>(0.0, 0.0, 0.0), reach * 8i - 8i + wto == 7), vec3<f32>(0.0, 0.0, 0.0), reach * 8i - 8i + wto == 6), vec3<f32>(0.0, 0.0, 0.0), reach * 8i - 8i + wto == 5), vec3<f32>(-0.48, 0.12, -0.01), reach * 8i - 8i + wto == 4), vec3<f32>(-1.06, 0.72, 0.15), reach * 8i - 8i + wto == 3), vec3<f32>(0.04, -0.2, 0.13), reach * 8i - 8i + wto == 2), vec3<f32>(-0.49, 0.19, -0.02), reach * 8i - 8i + wto == 1), vec3<f32>(0.0, 0.0, 0.0), reach * 8i - 8i + wto == 0), wm); }
     if (act == 2 && limb < 4.5) { wa.y -= 0.45 * sp; }
     let kw = select(0.0, up * alive, wa.x != 0.0);
     elbow = mix(elbow, wa.x, kw);

@@ -6,7 +6,7 @@
  */
 
 import type { Template } from './kit';
-import { readyGrip } from './personRig';
+import { reachOf, readyGrip } from './personRig';
 
 type Three = [number, number, number];
 
@@ -33,6 +33,17 @@ export function supportOf(t: Pick<Template, 'min' | 'max'>, pivot?: readonly num
   const g = gripOf(t);
   if (t.max[0] - t.min[0] < SHORT) return { at: g, estimated: true };
   return { at: [g[0] + 0.55 * (t.max[0] - g[0]), t.min[1] + 0.4 * (t.max[1] - t.min[1]), g[2]], estimated: true };
+}
+
+const reaches = new WeakMap<Template, number>();
+/** How far before the right hand the left one takes the item that `figure` is or holds (`Template.support`), for people with `person`'s joints: the stance word's `reach`; 0 where it has none. */
+export function reachFor(person: Pick<Template, 'rig' | 'min'>, figure: Template): number {
+  let n = reaches.get(figure);
+  if (n === undefined) {
+    const at = figure.support && person.rig ? readyGrip(person.rig, person.min[1]) : null;
+    reaches.set(figure, (n = at ? reachOf(figure.support![0] - at[0]) : 0));
+  }
+  return n;
 }
 
 /** A size of person: legs, shoulders and arms to three centimetres. */

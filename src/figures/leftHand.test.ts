@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import { MESH_STRIDE } from './instances';
+import { ACTION, gaitWord, LIMB, personArticulate, poseWord, REACH_M, reachOf, readyGrip, stanceParts, stanceWord, WEAPON, type PersonRig } from './personRig';
+
+/** The joints of a person 1.8 m tall as game models have them, the arms hanging. */
+const points = {
+  pelvis: [0, 0.97, 0], spine: [0, 1.1, 0], neck: [-0.03, 1.54, 0], head: [0, 1.65, 0],
+  hip_l: [0, 0.94, -0.1], knee_l: [0, 0.5, -0.1], ankle_l: [0, 0.08, -0.1],
+  hip_r: [0, 0.94, 0.1], knee_r: [0, 0.5, 0.1], ankle_r: [0, 0.08, 0.1],
+  shoulder_l: [-0.04, 1.46, -0.19], elbow_l: [-0.01, 1.19, -0.23], wrist_l: [0.06, 0.95, -0.25],
+  shoulder_r: [-0.04, 1.46, 0.19], elbow_r: [-0.01, 1.19, 0.23], wrist_r: [0.06, 0.95, 0.25],
+};
+const rig = { pose: 'stand', armed: false, points } as unknown as PersonRig;
+const grip = readyGrip(rig, 0)!;
+const legs = -(940 + 0.53);
+const row = (p: number[], q: number[], limb: number) => {
+  const m = new Float32Array(MESH_STRIDE);
+  m.set([...p, ...q, limb + 0.99, 1, legs], 13);
+  return m;
+};
+const arm = row(points.shoulder_l, points.elbow_l, LIMB.armL);
+const item = row(points.spine, [-0.04, 1.46, 0], LIMB.item);
+/** Between the palm of the left hand and the place `ahead` of the grip, metres. */
+function apart(state: number, reach: number, ahead: number, aim = 0): number {
+  const [a, b] = [[0, 0, 0], [0, 0, 0]];
+  const [A, B, C] = [gaitWord(0, 0), poseWord(1, 0, aim, ACTION.weapon, state / 63), stanceWord(0, false, 0, 0, reach)];
+  personArticulate(arm, 0, 0.09, 0.84, -0.25, A, B, C, true, 0, a);
+  personArticulate(item, 0, grip[0] + ahead, grip[1], grip[2], A, B, C, true, 0, b);
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+}
+
+describe('the left hand on a long gun', () => {
+  it('is at the handguard, however far ahead it is, in every way the weapon is held', () => {
+    for (const reach of [1, 2, 3])
+      for (const state of [WEAPON.ready, WEAPON.low, WEAPON.high, WEAPON.ads]) {
+        const now = apart(state, reach, REACH_M[reach]);
+        expect(now, `state ${state}, reach ${reach}`).toBeLessThan(0.17);
+        if (reach > 1) expect(now).toBeLessThan(apart(state, 0, REACH_M[reach]));
+      }
+    expect(apart(WEAPON.ready, 2, REACH_M[2], 0.4)).toBeLessThan(0.17);
+  });
+  it('the reach nearest to where the item is taken; the stance word keeps it beside all else', () => {
+    expect([0, 0.05, 0.12, 0.25, 0.5].map(reachOf)).toEqual([0, 0, 1, 2, 3]);
+    for (const reach of [0, 1, 2, 3]) {
+      const s = stanceParts(stanceWord(1.5, true, -0.7, 1, reach));
+      expect(s.reach).toBe(reach);
+      expect(s.supine).toBe(true);
+      expect(s.air).toBe(1);
+      expect(s.level).toBeCloseTo(1.5, 2);
+      expect(s.legs).toBeCloseTo(-0.7, 1);
+      expect(Math.fround(stanceWord(2, true, 2, 1, reach))).toBe(stanceWord(2, true, 2, 1, reach));
+    }
+  });
+});

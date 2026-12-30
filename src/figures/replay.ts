@@ -48,7 +48,7 @@ import { figureFor, heroColumnName, HERO_COLUMN } from './match';
 import { SWING_MACH } from './specs/swing';
 import { classify, Domain, isEffectDomain, noseOnFlight, packWord, WORD_BASE, WORD_DEAD, WORD_MOVING } from './symbolClass';
 import { deadAt, deadSince, deathsSoon, type Deaths } from '../data/deaths';
-import { ACTION, gaitWord, itemAway, movingFigure, packRigOf, poseWord, speedQ, stanceWord, WEAPON, type TeamTint } from './personRig';
+import { ACTION, gaitWord, itemAway, movingFigure, packRigOf, poseWord, REACH_UNIT, speedQ, stanceWord, WEAPON, type TeamTint } from './personRig';
 import { heldItemsFor, type HeldItems } from './heldItems';
 import { ZIPLINE_COLUMNS, CUFFED_COLUMNS, SURRENDER_COLUMNS } from '../data/postureColumns';
 import { flagColumn, heldArms, weaponArms, armCodes, armsBetween, armsWithNew, changeAt, shotFrom, ARMS_S, HANDS_UP_S } from './personActions';
@@ -67,7 +67,7 @@ import { catalogItem } from './unitcatalog';
 import { factsOf } from '../match/abilityShown';
 import { ringLevel, teamTintLevel } from '../ui/teamTint';
 import { peopleMove } from '../ui/peopleMove';
-import { itemFigure } from './itemFigure';
+import { itemFigure, reachFor } from './itemFigure';
 import { personRows } from '../data/flight';
 import { FRESH, markSlicePending, runSlice, sliceLeft, type SliceJob } from '../data/slices';
 import { wreckColour } from './wreck';
@@ -1486,14 +1486,15 @@ export class FigureReplay {
         const target = !words && this.leanCol && row >= 0 ? leanFrom(this.valueAt(this.leanCol, row)) : 0;
         const pose = !words && d.personId && row >= 0 && o.time !== undefined ? this.poseNow(d.personId[row], kind!, target, o.time) : { lean: target, prev: null, blend: 1 };
         const roll = -pose.lean * LEAN_MAX;
+        // What they hold, by the same words; tiny on screen nobody sees it. The left hand goes to where it is held.
+        const it = item && words && level < 2 ? packItemFigure(item) : null;
+        const inHand = it && itemFigure(t, buildAt(it, level, fine ? Infinity : 0));
+        if (words) words[2] += REACH_UNIT * (inHand ? reachFor(t, inHand) : item ? 0 : reachFor(drawn, drawn));
         const level0 = relativeFrame(fr, o.origin);
         // The stance word goes in the up axis's x: a person's up is up.
         const rf = words ? { ...level0, u: [words[2], 1, 0] as Vec3 } : level0;
         const skin = m.person ? this.lookOf(m.skin, row) : undefined;
         this.batches.add(m, rf, scale, team, alpha * pose.blend, words ? words[0] : 0, words ? words[1] : roll, skin);
-        // What they hold, by the same words; tiny on screen nobody sees it.
-        const it = item && words && level < 2 ? packItemFigure(item) : null;
-        const inHand = it && itemFigure(t, buildAt(it, level, fine ? Infinity : 0));
         if (inHand) this.batches.add(meshOf(inHand), rf, scale, team, alpha * pose.blend, words![0], words![1]);
         if (m.person && !dead) this.batches.add(teamRingMesh(ringLevel(this.frameTint)), level0, scale, team, whole, 0, NO_PITCH);
         if (swap) {

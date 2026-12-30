@@ -199,7 +199,7 @@ fn personInstance(wa : u32, wb : u32, A0 : vec4<f32>, A1 : vec4<f32>, sP : f32, 
   let supine = (select(wb, wa, la >= lb) >> 17u) & 1u;
   let turn = u32(clamp(floor(legs / ${f(Math.PI / 2)} * 63.0 + 63.5), 0.0, 126.0));
   let air = select(0.0, mix(f32((wa >> 19u) & 1u), f32((wb >> 19u) & 1u), sP), alive);
-  let C = ${STANCE_MARK}u + level + 1024u * supine + 2048u * turn + 262144u * u32(air * 31.0 + 0.5);
+  let C = ${STANCE_MARK}u + level + 1024u * supine + 2048u * turn + 262144u * u32(air * 7.0 + 0.5);
   return vec3<f32>(A, f32(B), f32(C));
 }
 `;
