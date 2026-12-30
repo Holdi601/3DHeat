@@ -260,6 +260,14 @@ async function startTabs(width) {
   const title = await p.locator('.dock-top [data-usage="ws:race"]').getAttribute('title');
   check('the hover says what to open', /lap|runde/i.test(title ?? ''), title ?? '');
   if (dir) await p.screenshot({ path: `${dir}/ticks-start-${width}-${lang}.png` });
+  // The World map's list page is not empty: it names the places in the data, or says how to get them (R3-5).
+  await p.locator('.dock-top [data-usage="ws:globe"]').click().catch(() => undefined);
+  await p.waitForTimeout(1500);
+  await p.locator('[data-testid="page-list"]').click().catch(() => undefined);
+  await p.waitForTimeout(500);
+  const places = await p.evaluate(() => [...document.querySelectorAll('.section > header')].filter((h) => h.offsetParent).map((h) => h.textContent.trim()).join(' | '));
+  check('the World map list page has its Places part', /places|orte/i.test(places), places.slice(0, 120));
+  if (dir) await p.screenshot({ path: `${dir}/ticks-places-${width}-${lang}.png` });
   await ctx.close();
 }
 
