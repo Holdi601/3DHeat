@@ -119,6 +119,9 @@ const IDLE_TIMEOUT_MS = 250;
 /** The level index's steps between idle checks: under a millisecond (200k, the default, ran 5-9 ms past the idle time). */
 const IDLE_SLICE_ROWS = 20_000;
 
+/** The ground router's probe, and the first solid surface on a segment as a share of it (`Inspector.firstSolid`). */
+type LineProbe = GroundProbe & { first(ax: number, ay: number, az: number, bx: number, by: number, bz: number): number | null };
+
 /** A surface indexed under a few places only (`Inspector.localSteps`). */
 export interface LocalSurface {
   level: ModelLevel;
@@ -559,7 +562,19 @@ export class Inspector {
    * surface to drive on (a flat map image) or none at all. A model level's
    * index is started when the probe is made; `ready` says when it is there.
    */
-  groundProbe(): GroundProbe | null {
+  /**
+   * How far along the segment from a to b (0..1) the first solid surface of the level lies - no plant, no water -
+   * or null: nothing on it, or no surface to ask yet (the index is built in idle time after the level loads). What
+   * the follow camera is pulled in front of (`followPull.ts`).
+   */
+  firstSolid(ax: number, ay: number, az: number, bx: number, by: number, bz: number): number | null {
+    if (this.lineProbe?.level !== this.level) this.lineProbe = { level: this.level, probe: this.groundProbe() };
+    const p = this.lineProbe.probe;
+    return p && p.ready() ? p.first(ax, ay, az, bx, by, bz) : null;
+  }
+  private lineProbe: { level: Level | null; probe: LineProbe | null } | null = null;
+
+  groundProbe(): LineProbe | null {
     const level = this.level;
     if (level?.kind !== 'model') return null;
     if (!level.terrain && !this.index && !this.building) this.ensureIndex(level, () => {}).catch(() => undefined);
@@ -616,6 +631,7 @@ export class Inspector {
         return { y: h.y, water: false, nav: !!n };
       },
       hits: (ax, ay, az, bx, by, bz) => !!along({ x: ax, y: ay, z: az }, { x: bx - ax, y: by - ay, z: bz - az }, 1, false),
+      first: (ax, ay, az, bx, by, bz) => along({ x: ax, y: ay, z: az }, { x: bx - ax, y: by - ay, z: bz - az }, 1, false)?.t ?? null,
       hasWater: () => {
         const ix = index();
         return (!!ix && ix.main.sets.some((st) => st.name === 'water' && st.indices.length > 0)) || tiles().length > 0;

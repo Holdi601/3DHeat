@@ -87,6 +87,7 @@ import { gameUnitsPerMetreOf } from '../data/worldUnits';
 import { FollowRig, type RigMode } from './followRig';
 import { nearForFollow } from './followNear';
 import { FOLLOW_CUT_LANES, frameFollowCut } from './followCut';
+import { FollowPull, PULL_LIFT_M, clearDistance } from './followPull';
 import { REVERSE_Z_REMAP, viewNearFor } from './depth';
 import { FAR_MODE_ID, governDart, symbolThreshold } from './symbols/lod';
 import { Domain, isEffectDomain, isWeaponDomain } from '../figures/symbolClass';
@@ -1176,6 +1177,8 @@ export class Engine {
   private readonly followAim = new Float64Array(3);
   private followAimSize = 0;
   private readonly followCutLanes = new Float32Array(FOLLOW_CUT_LANES);
+  /** The follow camera's distance, pulled in front of walls (`followPull.ts`). */
+  private readonly followPull = new FollowPull();
   private lastProbe = 0;
 
   /** Set when the preferred backend was unavailable, for display. */
@@ -6709,6 +6712,7 @@ export class Engine {
     }
     if (follow === null || s.mode !== 'team') {
       this.followCam = null;
+      this.followPull.reset();
       this.followRig.release();
       return;
     }
@@ -6805,11 +6809,17 @@ export class Engine {
     const chase = r.followMode === 'chase';
     const yaw = chase ? head + rel : c.yaw;
     if (!chase) rel = wrap(yaw - head);
-    const back = Math.max(1, r.followDistance) * units;
+    const want = Math.max(1, r.followDistance) * units;
     const cp = Math.cos(pitch);
-    const px = fx + Math.sin(yaw) * cp * back;
-    const py = fy - Math.sin(pitch) * back;
-    const pz = fz + Math.cos(yaw) * cp * back;
+    const ux = Math.sin(yaw) * cp, uy = -Math.sin(pitch), uz = Math.cos(yaw) * cp;
+    // In front of a wall between the unit and the camera, gliding (`followPull.ts`); a parallel view is not pulled.
+    const scale = this.figureScaleAt(follow) * units;
+    const lift = PULL_LIFT_M * scale;
+    const hit = parallel ? null : this.inspector.firstSolid(fx * mx, (fy + lift) * my, fz * mz, (fx + ux * want) * mx, (fy + uy * want) * my, (fz + uz * want) * mz);
+    const back = this.followPull.step(want, clearDistance(hit, want, scale), dt, jump || !this.followCam);
+    const px = fx + ux * back;
+    const py = fy + uy * back;
+    const pz = fz + uz * back;
     c.position.set(px, py, pz);
     c.yaw = yaw;
     c.pitch = pitch;
