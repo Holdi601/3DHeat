@@ -168,10 +168,10 @@ function bakeNodes(nodes, meshes, read, prim) {
  * the hall out (a level of placed things only); `breakables` names what a replay can break (`_BREAKABLE`): each fence (ids 2000 on),
  * two walls in one cell placed once (3000 behind z 0, 3001 before it, its coarser shape too) and a door placed alone
  * (900, by its node's name); `baked` writes every placed structure in its finest shape as an ordinary node, as a level
- * without placed kinds has it (the same picture, `tools/smoke-placed.mjs`); `simplifiedHouses` marks the houses' coarser shapes as the extractor's (`extras.lodSource: "simplified"`). The
+ * without placed kinds has it (the same picture, `tools/smoke-placed.mjs`); `steps: false` leaves the structures' coarser shapes out; `simplifiedHouses` marks the houses' coarser shapes as the extractor's (`extras.lodSource: "simplified"`). The
  * town lies round the origin. Returns the file's bytes.
  */
-export function townLevel({ houses = 400, trees = 600, fences = 200, size = 800, seed = 4242, simplifiedHouses = false, plain = false, ownLevel = true, breakables = false, baked = false } = {}) {
+export function townLevel({ houses = 400, trees = 600, fences = 200, size = 800, seed = 4242, simplifiedHouses = false, plain = false, ownLevel = true, breakables = false, baked = false, steps = true } = {}) {
   const chunks = [];
   let length = 0;
   const views = [];
@@ -332,6 +332,12 @@ export function townLevel({ houses = 400, trees = 600, fences = 200, size = 800,
     nodes.push({ name: 'structure:town-test door breakable 900', mesh: mesh('door', [prim(new Prim().box(0, 0, 0, 1, 2, 0.1), FLOOR)]), extensions: one(30, 0), extras: { kind: 'door', drawAs: 'structure' } });
   }
 
+  if (!steps)
+    for (const n of nodes)
+      if (n.extras?.drawAs === 'structure') {
+        delete n.extras.lods;
+        delete n.extras.lodDistances;
+      }
   if (baked) bakeNodes(nodes, meshes, (i) => {
     const a = accessors[i];
     const v = views[a.bufferView];
