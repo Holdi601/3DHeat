@@ -48,6 +48,15 @@ describe('near-miss rows', () => {
     expect(kindOf(' SHORT ')).toBe('short');
   });
 
+  it('tell rows converted without the level (missLevel 0) from checked and unwritten ones', () => {
+    const d = datasetOf([
+      { time: 1, event: 'nearmiss', who: 'A', other: 'B', missDistance: 1, missLevel: 0 },
+      { time: 2, event: 'nearmiss', who: 'A', other: 'B', missDistance: 1, missLevel: 1 },
+      { time: 3, event: 'nearmiss', who: 'A', other: 'B', missDistance: 1 },
+    ]);
+    expect(readNearMisses(d).misses.map((m) => m.wallsUnchecked)).toEqual([true, false, false]);
+  });
+
   it('a dataset without them has none', () => {
     const d = datasetOf([{ time: 0, event: 'position', who: 'A' }]);
     expect(hasNearMisses(d)).toBe(false);

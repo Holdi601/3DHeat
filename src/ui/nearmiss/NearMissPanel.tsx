@@ -73,8 +73,15 @@ export function NearMissPanel() {
       )}
       <PassBy s={s} upTo={closer} />
       {nm.on && nm.place !== 'target' && <Unplaced set={set} place={nm.place} />}
+      <WallsUnchecked set={set} />
     </Section>
   );
+}
+
+/** Misses converted without the level: walls were not looked at, so none of them says "stopped by cover". */
+function WallsUnchecked({ set }: { set: NearMissSet }) {
+  const n = set.misses.filter((m) => m.wallsUnchecked).length;
+  return n ? <div className="hint">{t('nearmiss.wallsUnchecked', { n })}</div> : null;
 }
 
 function Unplaced({ set, place }: { set: NearMissSet; place: 'shooter' | 'impact' }) {

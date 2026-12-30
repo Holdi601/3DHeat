@@ -63,15 +63,16 @@ Each converter writes misses up to its far limit and states the smallest distanc
 
 | Game | "Near" (default) | Far limit | Accuracy | How |
 |---|---|---|---|---|
-| CS2 | 0.5 m from the body | 2 m | about 0.1 m (8-tick samples, 0.06 s lag rewind) | every bullet's recorded line against the head and body capsules |
-| War Thunder (ground) | 2 m from the hull box | 10 m | 0.4-0.6 m reading spread | shell lines from hull and turret angles (calculated) |
-| World of Warships | 30 m from the hull (or within the dispersion ellipse's minor radius) | 150 m | recorded shell ends | each shell's recorded end; HE within its splash radius counts as "could have splashed" |
+| CS2 | 0.5 m from the body | 2 m | about 0.1 m (8-tick samples, 0.06 s lag rewind) | every bullet's recorded line against the head and body capsules; walls from the map's level (`cover`) |
+| War Thunder (ground) | 2 m from the hull box; short: 5 m on the ground | 10 m; short: 25 m | about 1.6 m (the gun line's fitted spread) | shell lines from hull and turret angles with the shell's drop (calculated); short and over from the install's ground |
+| World of Warships | 30 m from the hull (or within the dispersion ellipse's minor radius) | 150 m | about 14 m (recorded hits off the fitted hull box, p50 4 m) | each shell's recorded end; HE within its splash radius counts as "could have splashed" |
 | World of Tanks | 2 m from the hull | 10 m past it, 25 m for a shell that landed | 0.5 m (404 recorded hits: 19 of 20 within 0.4 m of the tank's box) | every shell's recorded start, velocity and end against the tanks' recorded places (one middling size for all tanks) |
 | DCS (Tacview, converted) | shells 10 m from the airframe or vehicle, missiles, bombs and rockets 50 m | shells 50 m, the others 200 m | 5 m (a sample every quarter to half second) | every shell, missile and bomb is an object of the recording: its own path against every enemy's at the same moment (calculated between the samples) |
 | Arma 3 (OCAP) | bullets and gun rounds 3 m, rockets, shells and grenades 10 m | 15 m, 50 m | 2 m (one place a second) | the recorded end of each shot; the line from the shooter to it is calculated |
 | Squad | 1 m from the body | 10 m | 0.3 m (shots meet the persons they struck within 0.11 m to the side) | players: every shot's recorded muzzle and end; bots: the demo has their muzzle and direction only, so the end is worked out |
 | DCS and IL-2 (3DHeat's own recorders) | shells 10 m from the airframe or vehicle, missiles, bombs and rockets 50 m | shells 50 m, the others 200 m | 5 m | as for DCS: the recorded path of every shell, bomb, rocket and missile |
 | Arma Reforger (own recorder, not released yet) | bullets 1 m, rockets, grenades and shells 10 m | 10 m, 50 m | 0.5 m | every projectile's recorded place in every frame; what it flew in its last frame is worked out |
+| Ready or Not | 0.5 m from the body | 2 m | about 0.2 m (120 Hz rows, network positions) | each round's path (closest pellet for shotguns) against body capsules; walls from the level where installed (`missLevel` 1), else not checked (`missLevel` 0) |
 | Others | per converter docs | per converter docs | | |
 
 In a **DCS** recording a shell "came down" where its last sample stands; one that vanished at a unit struck it. The
@@ -104,6 +105,7 @@ One row per shot and per person or vehicle it narrowly missed, `event = "nearmis
 | `impactX`, `impactY`, `impactZ` | where the shot ended, where known |
 | `closeX`, `closeY`, `closeZ` | the point of the path closest to the victim (world, the data's axes), where known: the replay's mark stands there |
 | `missCalc` | 1 the converter's model of the path, 0 recorded by the game |
+| `missLevel` | where written: 1 the path was checked against the level's walls, 0 not (no level installed: no `cover` rows then) |
 | `burst` | one shooter's shots at one victim close together; without it the viewer groups by shooter, victim and a gap (CS2 1 s, War Thunder 4 s, World of Warships 8 s) |
 | `missNear` | the game's own "near" as a share of its threshold (0..1); for games not in the table the viewer takes its "near" from it |
 

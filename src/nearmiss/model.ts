@@ -67,6 +67,8 @@ export interface NearMiss {
   /** Metres from the shooter to the victim, where the shooter's place is known. */
   range: number | null;
   calc: boolean;
+  /** The path was not checked against the level's walls (`missLevel` 0: no level installed when converted). */
+  wallsUnchecked: boolean;
   /** The game's own nearness, 0..1 of its threshold; null when not written. */
   near: number | null;
   /** The situation: one key per shooter, victim and burst (`situationsOf`). */
@@ -185,7 +187,7 @@ function num(d: Dataset, name: string): Num {
 
 /** The columns a near miss is read from: a load may leave them in the files until asked for (`columnWant.ts`). */
 export const NEARMISS_COLUMNS: readonly string[] = [
-  'missKind', 'missRole', 'missDistance', 'missRight', 'missUp', 'missFwd', 'missPassUp', 'missCalc', 'missNear', 'burst',
+  'missKind', 'missRole', 'missDistance', 'missRight', 'missUp', 'missFwd', 'missPassUp', 'missCalc', 'missNear', 'burst', 'missLevel',
   'fromX', 'fromY', 'fromZ', 'impactX', 'impactY', 'impactZ', 'closeX', 'closeY', 'closeZ', 'other', 'weapon', 'ammoType', 'calibre',
 ];
 
@@ -314,6 +316,7 @@ export function readNearMisses(d: Dataset): NearMissSet {
       close,
       range: from ? Math.hypot(from[0] - at[0], from[1] - at[1], from[2] - at[2]) / (worldPerMetre || 1) : null,
       calc: c.missCalc(r) === 1,
+      wallsUnchecked: c.missLevel(r) === 0,
       near: fin(c.missNear(r)),
       situation: 0,
     });

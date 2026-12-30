@@ -27,6 +27,7 @@
   "nearmiss.bystanders": "Also people the shot passed by chance",
   "nearmiss.bystandersTitle": "Count misses near people who were not the shot’s target",
   "nearmiss.counts": "{misses, plural, one {# near miss} other {# near misses}} shown{hits, plural, =0 {} one {, # hit} other {, # hits}}",
+  "nearmiss.wallsUnchecked": "{n, plural, one {# near miss was} other {# near misses were}} converted without the map, so walls were not checked: none of them can say \"stopped by a wall\".",
   "nearmiss.unplaced": "{n, plural, one {# near miss has} other {# near misses have}} no place of this kind and {n, plural, one {is} other {are}} left out.",
   "nearmiss.noHitsHere": "The hits in this data are written on the shooter’s row, so they cannot be shown at the target.",
   "nearmiss.unit.m": "{n} m",

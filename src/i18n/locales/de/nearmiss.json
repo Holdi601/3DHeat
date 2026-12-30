@@ -27,6 +27,7 @@
   "nearmiss.bystanders": "Auch Leute, an denen der Schuss zufällig vorbeiging",
   "nearmiss.bystandersTitle": "Fehlschüsse bei Leuten mitzählen, die nicht das Ziel waren",
   "nearmiss.counts": "{misses, plural, one {# knapper Fehlschuss} other {# knappe Fehlschüsse}} gezeigt{hits, plural, =0 {} one {, # Treffer} other {, # Treffer}}",
+  "nearmiss.wallsUnchecked": "{n, plural, one {# knapper Fehlschuss wurde} other {# knappe Fehlschüsse wurden}} ohne die Karte umgewandelt, also wurden Wände nicht geprüft: keiner davon kann „von einer Wand gestoppt“ sagen.",
   "nearmiss.unplaced": "{n, plural, one {# knapper Fehlschuss hat} other {# knappe Fehlschüsse haben}} keinen solchen Ort und {n, plural, one {fehlt} other {fehlen}}.",
   "nearmiss.noHitsHere": "Die Treffer stehen in diesen Daten in der Zeile des Schützen und können nicht beim Ziel gezeigt werden.",
   "nearmiss.unit.m": "{n} m",
