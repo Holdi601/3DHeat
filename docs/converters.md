@@ -168,6 +168,49 @@ property groups, line kinds. They are counted where the converter meets them,
 not from a list of what it expects, so a type nobody knew about shows up
 with its count instead of disappearing.
 
+## The verdict
+
+The self-check counts what was read. The verdict looks at the finished table
+and says whether the match is whole. Every converter runs it after every
+conversion, on what it is about to write:
+
+| Check (`id`) | `ok` is false when |
+|---|---|
+| `people` | somebody on the replay's own roster has no position in the table (in a replay that is one player's own view, opponents nobody ever saw do not count) |
+| `undecoded` | a piece of the replay was neither read nor kept (`lost` above 0) |
+| `positions` | more than 1 % of the positions are empty, at 0/0 or outside any map of the game |
+| `moving` | nobody moves, or fewer than 70 % of the players |
+| `speed` | 0.5 % or more of the movements are faster than anything in the game |
+| `duration` | the positions cover less than 85 % of the play the replay holds, or the replay breaks off |
+| `kills` | deaths on the replay's own scoreboard are missing, or kills lack the killer or the victim |
+| `winner` | the winner is known but not in the rows (`matchWon`), or missing although the replay shows the end |
+
+`ok` is `null` where the replay cannot say (a recording that stops before the
+end names no winner); the check is then listed under `unknown`. One false
+check, or no answer about the people, their positions or whether they move,
+makes the match `incomplete`, with the reason in plain words:
+
+```json
+{"v": 1, "verdict": "incomplete",
+ "reasons": ["2 of 24 players have no position in the table (Alpha, Bravo)."],
+ "unknown": ["winner"],
+ "checks": [{"id": "people", "ok": false, "text": "2 of 24 players ...", "value": 22, "expected": 24}],
+ "game": "wows", "kit": "1.0"}
+```
+
+It is kept in the table's Parquet footer under the key `heat3d_check` (so also
+inside a `.3dheat`), in the match document as `selfCheck.check`, and printed as
+one line per finished file, `HEAT3D_CHECK {"file": ..., ...}`. An incomplete
+match is still a converted match: the exit code stays 0. Before a program
+deletes an original it reads the footer of the written file and goes on only
+at `good`, with `undecoded` answered by true; a file without a verdict (written
+by an older converter) is treated as incomplete.
+
+The check is one file, `tools/extractor-kit/check/heat3d_check.py`, copied into
+each converter by `sync_check.py` beside it; the Tacview converter's is
+`tools/recording-check.mjs`. It also checks files written earlier, changing
+nothing: `python heat3d_check.py <file or folder>`.
+
 ## The README's Completeness section
 
 Each converter's README has a section headed **Completeness**, with three
@@ -187,7 +230,7 @@ It links back here.
 
 | Converter | Sidecars | Its Completeness section |
 |---|---|---|
-| War Thunder replays | `messages`, `flight` | [3DHeat-Ext-WarThunder README](https://github.com/Holdi601/3DHeat-Ext-WarThunder#the-sidecars) (its self-check counts are under `counts`; the `completeness` block is to follow) |
+| War Thunder replays | `messages`, `flight` | [3DHeat-Ext-WarThunder README](https://github.com/Holdi601/3DHeat-Ext-WarThunder#the-sidecars) |
 | World of Tanks replays | `messages` | [3DHeat-Ext-WoT README](https://github.com/Holdi601/3DHeat-Ext-WoT#completeness) |
 | World of Warships replays | `messages` | [3DHeat-Ext-WoWs README](https://github.com/Holdi601/3DHeat-Ext-WoWs#completeness) |
 | Deadlock demos | `packets`, `entities`, `strings`, `units` | [3DHeat-Ext-Deadlock: Completeness](https://github.com/Holdi601/3DHeat-Ext-Deadlock#completeness) |
@@ -240,7 +283,8 @@ was read.
    something independent before it goes into the table; a field that cannot
    be checked yet stays raw.
 3. Keep the rest whole in a sidecar named as above, with the columns above.
-4. Write the `completeness` block and a test that it has `lost` 0.
+4. Write the `completeness` block and a test that it has `lost` 0, and the
+   [verdict](#the-verdict) into the table's footer.
 5. Write the README's Completeness section and link here.
 6. If the sidecar's `<what>` is new, add it to the table above and to
    `SIDECAR_PARQUET` in `src/data/filePick.ts`.

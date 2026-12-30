@@ -92,7 +92,7 @@ The same analysis reads a DCS World recording converted by the Tacview converter
 | Impact speed | derived: the weapon's speed over its last samples | ballistic estimate where a distance is known, else unknown |
 | Distance | derived: from where the weapon was first seen (its launch) to the hit | derived where both places were written within half a second of the hit, else unknown |
 | Damage | not in the recording | recorded: the share of the unit's strength each hit took (`DMG`) |
-| Lethal, killing shot | derived: the unit's death the converter worked out, by the hit's shooter | recorded kills (`AType 4`), tied to the shooter's last hit |
+| Lethal, killing shot | derived: the unit's death the converter worked out, by the hit's shooter | recorded kills (`AType:3`), tied to the shooter's last hit |
 | Result | `kill` on the killing shot (derived from the death); every other hit unknown. Neither game records whether a hit went through, so the penetration rate leaves these kills out and stays empty | the same |
 | Crew | a bail-out: an ejection from the unit after a hit (derived) | the pilot or a gunner hit, a crew member killed (hits and kills on the aircraft's bots), a bail-out; a tank's (Tank Crew) driver, commander, gunner, loader and radio operator / machine gunner the same way (`BotTank<tank>_Driver`...) |
 | Fire, modules, the part struck | not in the recording; the plate under the estimated point stands for the part | not in the report |

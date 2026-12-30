@@ -6,10 +6,12 @@
  * What the hit analysis takes:
  *
  *   AType 0   mission start: its file, date, and each country's coalition
- *   AType 2   a hit: AMMO (the round, recorded), AID shooter, TID target
- *   AType 3   damage: DMG (share of the target's strength, recorded),
+ *   AType 1   a hit: AMMO (the round, recorded), AID shooter, TID target
+ *   AType 2   damage: DMG (share of the target's strength, recorded),
  *             AID, TID, POS (the target's place)
- *   AType 4   a kill: AID, TID, POS
+ *   AType 3   a kill: AID, TID, POS
+ *   AType 4   a player's sortie over: the aircraft and pilot (PLID, PID),
+ *             the ammunition left, POS - no kill
  *   AType 10  a player's aircraft: its id, its pilot's, the player's name
  *   AType 12  an object: ID, TYPE (the aircraft, vehicle, bot or turret),
  *             COUNTRY, PID (the object it is part of: a bot's aircraft)
@@ -193,11 +195,11 @@ export function il2ReportHits(text: string, match: HitMatch): Omit<HitBlock, 'ro
       if (!o.type) o.type = f.get('TYPE') ?? '';
       objs.set(id, o);
       place(id, posOf(f.get('POS')), t);
-    } else if (a === 2) {
+    } else if (a === 1) {
       const aid = f.get('AID') ?? '-1', tid = f.get('TID') ?? '-1';
       if (tid === '-1' || !objs.has(tid)) continue;
       hits.push({ t, aid, tid, victim: root(tid), ammo: f.get('AMMO') ?? '', crew: crewOf(tid), dmg: 0 });
-    } else if (a === 3) {
+    } else if (a === 2) {
       const aid = f.get('AID') ?? '-1', tid = f.get('TID') ?? '-1';
       place(tid, posOf(f.get('POS')), t);
       // The damage of the hit of this tick by this shooter on this object.
@@ -207,10 +209,11 @@ export function il2ReportHits(text: string, match: HitMatch): Omit<HitBlock, 'ro
           if (Number.isFinite(dmg)) hits[k].dmg += dmg;
           break;
         }
-    } else if (a === 4) {
+    } else if (a === 3) {
       kills.push({ t, aid: f.get('AID') ?? '-1', tid: f.get('TID') ?? '-1' });
       place(f.get('TID') ?? '', posOf(f.get('POS')), t);
-    } else if (a === 17) place(f.get('ID') ?? '', posOf(f.get('POS')), t);
+    } else if (a === 4) place(f.get('PLID') ?? '', posOf(f.get('POS')), t);
+    else if (a === 17) place(f.get('ID') ?? '', posOf(f.get('POS')), t);
     else if (a === 16) place(f.get('BOTID') ?? '', posOf(f.get('POS')), t);
     else if (a === 18) bails.push({ t, parent: root(f.get('PARENTID') ?? f.get('BOTID') ?? '') });
   }

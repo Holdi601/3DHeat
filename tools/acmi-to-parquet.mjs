@@ -89,6 +89,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+import { CHECK_KEY, checkRecording, reportLine } from './recording-check.mjs';
 import { describe, verifyContainer, writeContainer } from './container.mjs';
 import { readText } from './acmi-read.mjs';
 import { recordingKey, recordingName, text } from './match-name.mjs';
@@ -774,7 +775,14 @@ async function convert(job, theatres) {
     { key: 'heat3d', value: JSON.stringify(hints) },
     { key: 'acmi', value: JSON.stringify(meta) },
   ];
-  const wrote = main.finish(kv, fillSorties);
+  // The table's own footer also says whether the recording is complete (docs/converters.md#the-verdict).
+  const kvMain = [...kv];
+  let check = null;
+  const wrote = main.finish(kvMain, (bufs, n) => {
+    fillSorties(bufs, n);
+    check = checkRecording((name) => bufs[at[name]], n, meta.completeness, String(theatre?.game ?? 'dcs').toLowerCase());
+    kvMain.push({ key: CHECK_KEY, value: JSON.stringify(check) });
+  });
   const effectsWrote = effects.finish(kv);
   const sideRows = side.finish(kv);
   if (!sideRows) fs.rmSync(`${sideFile}.part`, { force: true });
@@ -800,7 +808,8 @@ async function convert(job, theatres) {
   const mine = fs.readdirSync(from).filter((f) => f.startsWith(stem) && /^\.(?:[a-z]+\.)?(?:parquet|3dheat)$/.test(f.slice(stem.length)));
   mine.sort((a, b) => Number(a === `${stem}.parquet` || a.endsWith('.3dheat')) - Number(b === `${stem}.parquet` || b.endsWith('.3dheat')));
   for (const f of mine) fs.renameSync(path.join(from, f), path.join(dir, to.name + (job.tag ? `-${job.tag}` : '') + f.slice(stem.length)));
-  return { rows: wrote, sideRows: sideRows + effectsWrote, theatre: theatre?.id ?? null, ms: performance.now() - t0, columns: columns.length };
+  const written = path.join(dir, to.name + (job.tag ? `-${job.tag}` : '') + (mine[mine.length - 1] ?? '').slice(stem.length));
+  return { check, file: written, rows: wrote, sideRows: sideRows + effectsWrote, theatre: theatre?.id ?? null, ms: performance.now() - t0, columns: columns.length };
 }
 
 if (!isMainThread) {
@@ -931,6 +940,7 @@ async function cli() {
           byTheatre[m.result.theatre ?? '(none)'] = (byTheatre[m.result.theatre ?? '(none)'] ?? 0) + 1;
           const s = (performance.now() - t0) / 1000;
           console.log(`[${done}/${jobs.length}] ${path.relative(path.resolve(inDir), m.job.input)}: ${m.result.rows} rows (+${m.result.sideRows}), ${m.result.theatre ?? 'no theatre'}, ${(m.result.ms / 1000).toFixed(1)} s; ${(bytes / 1e6 / s).toFixed(1)} MB/s overall`);
+          if (m.result.check) console.log(reportLine(m.result.file, m.result.check));
         } else {
           failed.push(m.job.input);
           console.error(`[${done}/${jobs.length}] FAILED ${m.job.input}: ${m.error}`);
