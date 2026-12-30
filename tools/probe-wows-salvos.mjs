@@ -15,7 +15,8 @@
  * checked the same way, with each shot's end instead of its shells and the target's box instead of the ellipse.
  * Exit code 1 on a failed check. Pictures (they show the replay: keep them local) in SHOTS or H:/temp/aim-shells/shots.
  *
- *   node tools/probe-wows-salvos.mjs <replay.parquet> [port=5397] [backend=webgl2]   (SOFTWARE=1: the software adapter)
+ *   node tools/probe-wows-salvos.mjs <replay.parquet> [port=5397] [backend=webgl2]   (SOFTWARE=1: the software adapter;
+ *   AT=<seconds>: the recording player's volley fired nearest that time instead of its biggest)
  */
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
@@ -96,7 +97,8 @@ try {
     document.body.appendChild(i);
   });
   await page.setInputFiles('#probe-files', [file]);
-  const picked = await page.evaluate(async () => {
+  const AT = Number(process.env.AT ?? NaN);
+  const picked = await page.evaluate(async (AT) => {
     const { loader } = await import('/src/data/loader.ts');
     const { autoMap } = await import('/src/data/automap.ts');
     const H = globalThis.__3dheat;
@@ -118,7 +120,7 @@ try {
     const log = volleysOf(sd);
     // The recording player's volley with the most shells that has a target and a known result.
     const own = log.volleys.filter((v) => v.own && v.target && Number.isFinite(v.hits));
-    const v = own.sort((a, b) => b.shells - a.shells)[0] ?? log.volleys.find((x) => x.target);
+    const v = (Number.isFinite(AT) ? own.sort((a, b) => Math.abs(a.time - AT) - Math.abs(b.time - AT)) : own.sort((a, b) => b.shells - a.shells))[0] ?? log.volleys.find((x) => x.target);
     await prepareUnits(sd);
     const index = unitsOf(sd);
     const unit = index.units[index.personUnit[v.person]];
@@ -146,7 +148,7 @@ try {
       span,
       upright,
     };
-  });
+  }, AT);
   console.log(JSON.stringify({ ...picked, unit: undefined }));
   check(picked.volleys > 0, `volleys read: ${picked.volleys}`);
   if (picked.upright) check(picked.targetedEnds / picked.targeted > 0.95, `each shot at a target has its end (${picked.targetedEnds} of ${picked.targeted})`);
