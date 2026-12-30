@@ -51,20 +51,21 @@ import { deadAt, deadSince, deathsSoon, type Deaths } from '../data/deaths';
 import { ACTION, gaitWord, itemAway, movingFigure, packRigOf, poseWord, speedQ, stanceWord, type TeamTint } from './personRig';
 import { heldItemsFor, type HeldItems } from './heldItems';
 import { CUFFED_COLUMNS, SURRENDER_COLUMNS } from '../data/postureColumns';
-import { flagColumn, heldArms, weaponArms, armCodes } from './personActions';
-import { personMotions, personNow, stanceCode, postureColumns, type PersonMotions, type PostureColumns } from './personMotion';
+import { flagColumn, heldArms, weaponArms, armCodes, armsBetween, changeAt, shotFrom, ARMS_S, HANDS_UP_S } from './personActions';
+import { personMotions, personNow, stanceCode, postureColumns, type PersonMotions, type PersonTrack, type PostureColumns } from './personMotion';
 import type { Stance } from './infantry';
 import { actionAt, actionsSoon, type PersonActions } from './personActions';
 import { actionsAbout, clipActionsSoon, type ClipActions } from '../match/clipActions';
 import { anyClips, clipsFor, personClipsFor } from './clipSets';
 import { personState, type PersonPoser } from './peoplePose';
-import { peopleTrackSteps, styleColumns, type PeopleTrack, type StyleColumns } from './peopleTrack';
+import { feetAt, feetSteps, peopleTrackSteps, styleColumns, type PeopleTrack, type Step, type StyleColumns } from './peopleTrack';
 import { POSE_WORDS } from './clipFigure';
 import { poseStore } from './poseStore';
 import { clipPoses, clipWords } from './clipWords';
 import { catalogItem } from './unitcatalog';
 import { factsOf } from '../match/abilityShown';
 import { ringLevel, teamTintLevel } from '../ui/teamTint';
+import { peopleMove } from '../ui/peopleMove';
 import { personRows } from '../data/flight';
 import { FRESH, markSlicePending, runSlice, sliceLeft, type SliceJob } from '../data/slices';
 import { wreckColour } from './wreck';
@@ -98,6 +99,9 @@ const NATION_COLUMN = /^(country|nation|nationality)$/i;
 const LEAN_COLUMN = /^(lean|leaning|peek)$/i;
 /** Seconds a person takes to fall over. */
 const FALL_S = 0.7;
+/** How fast the legs of one who turns on the spot step, m/s. */
+const STEP_ROUND = 0.3;
+const FEET = { feet: 0, turning: 0 };
 /** The leg a person's path is worked out for where only the metres gone are read (`ownClips`). */
 const USUAL_LEG_M = 0.9;
 /** One finished pose: nothing mixed in. */
@@ -452,6 +456,7 @@ export class FigureReplay {
     this.held = null;
     this.heldKinds.clear();
     this.peopleTracks.clear();
+    this.feet.clear();
     this.peopleJobs.clear();
     this.styles = null;
     this.poses.clear();
@@ -850,6 +855,8 @@ export class FigureReplay {
     return stanceFrom(this.valueAt(this.stanceCol, row));
   }
   private framePeople: PersonMotions | null = null;
+  /** Everybody stands and glides (`ui/peopleMove.ts` off). */
+  private frameStill = false;
   private readonly now = personNow();
   /** A row's posture alone, while its person is still being worked out (`personMotion.ts`). */
   private posture: PostureColumns | null | undefined;
@@ -884,16 +891,34 @@ export class FigureReplay {
       prog = Math.min(1, Math.max(0, (time - since) / FALL_S));
       prog = prog * prog * (3 - 2 * prog);
     } else [act, prog] = actionAt(this.frameActions, id, time);
-    // Hands bound or up while the row says so, where nothing is being done.
-    if (!dead && !act) [act, prog] = heldArms(this.cuffedCol, this.surrenderCol, row);
+    if (this.frameStill && !dead) return [gaitWord(0, 0), poseWord(tint, 0, pitch, 0, 0), stanceWord(0, false, 0, 0)];
+    const own = this.framePeople?.everyRowOf(id) ?? null;
+    const arms = this.heldItems(d)?.codes ?? this.weaponCol;
+    // Hands bound or up while the row says so, where nothing is being done; up they go in half a second.
+    if (!dead && !act) {
+      [act, prog] = heldArms(this.cuffedCol, this.surrenderCol, row);
+      if (act === ACTION.surrender && own) prog = changeAt(d.time!, own, time, HANDS_UP_S, (r) => (this.surrenderCol![r] > 0 ? 1 : 0)).share;
+    }
     // How the hands hold the weapon (holstered, low or high ready, at the eye, at the hip) while the row says so.
-    if (!dead && !act) [act, prog] = weaponArms(this.heldItems(d)?.codes ?? this.weaponCol, row);
+    if (!dead && !act) [act, prog] = arms && own ? armsBetween(changeAt(d.time!, own, time, ARMS_S, (r) => arms[r])) : weaponArms(arms, row);
+    // A shot from the way it is held.
+    if (act === ACTION.fire) prog = shotFrom(arms ? arms[row] : 0, prog);
     // Figures larger than life take longer strides.
     const units = unitsPerMetreOf(d);
     const big = size / Math.max(1e-9, units);
     const track = this.framePeople?.track(id, L * big) ?? null;
     if (!track) return [gaitWord(0, 0), poseWord(tint, 0, pitch, act, prog), this.stillStance(d, row)];
     const n = track.at(dead ? Math.min(time, since) : time, fr.o[0] / units, fr.o[2] / units, this.now);
+    // Standing they look round over their feet, then step after (`peopleTrack.ts` `feetSteps`).
+    const steps = dead ? null : this.feetOf(d, id, track);
+    if (steps) {
+      feetAt(steps, time, Math.atan2(fr.f[0], -fr.f[2]), FEET);
+      n.legs = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, n.legs + FEET.feet * (1 - Math.min(1, n.level > 1 ? n.level - 1 : 0))));
+      if (FEET.turning > 0 && n.speed < STEP_ROUND) {
+        n.speed = Math.max(n.speed, STEP_ROUND * Math.sin(Math.PI * FEET.turning) * big);
+        n.phase += FEET.turning;
+      }
+    }
     // Falling the legs do not walk.
     return [gaitWord(dead ? 0 : speedQ(n.speed / big), n.phase), poseWord(tint, n.lean, pitch, act, prog), stanceWord(n.level, n.supine, n.legs, dead ? 0 : n.air)];
   }
@@ -915,13 +940,32 @@ export class FigureReplay {
     const at = Number.isFinite(since) ? Math.min(time, since) : time;
     const poses = clipPoses(clips.set, {
       time,
-      speed: track ? track.at(at, fr.o[0] / units, fr.o[2] / units, this.now).speed / big : 0,
+      speed: track && !this.frameStill ? track.at(at, fr.o[0] / units, fr.o[2] / units, this.now).speed / big : 0,
       gone: track ? track.goneAt(at) / big : 0,
       dead: since,
       actions: actionsAbout(this.frameClips?.get(id), time),
       person: id,
     });
     return poses && { mesh: clips.mesh, words: clipWords(clips.base, poses, this.frameTint) };
+  }
+
+  /** Where standing people's feet stay while they look round, by person. */
+  private readonly feet = new Map<number, { path: PersonTrack; steps: Step[] | null; job: SliceJob<Step[]> | null }>();
+  private feetOf(d: Dataset, id: number, path: PersonTrack): Step[] | null {
+    let f = this.feet.get(id);
+    if (f?.path !== path) {
+      const rows = this.framePeople!.rowsOf(id);
+      if (!rows) return null;
+      this.feet.set(id, (f = { path, steps: null, job: feetSteps(d, path, rows) }));
+    }
+    if (f.job) {
+      const done = sliceLeft() > 0 ? runSlice(f.job) : null;
+      if (done) {
+        f.steps = done.value;
+        f.job = null;
+      } else markSlicePending();
+    }
+    return f.steps;
   }
 
   /** People moved by their pack's clips: their timelines, for the arm codes they were worked out with. */
@@ -952,9 +996,10 @@ export class FigureReplay {
     let track = this.peopleTracks.get(id);
     if (track?.path !== path) {
       const rows = this.framePeople!.rowsOf(id);
-      if (!rows) return null;
+      const every = this.framePeople!.everyRowOf(id);
+      if (!rows || !every) return null;
       let job = this.peopleJobs.get(id);
-      if (!job || track) this.peopleJobs.set(id, (job = peopleTrackSteps(d, path, rows, this.styles.columns, own.poser.clips)));
+      if (!job || track) this.peopleJobs.set(id, (job = peopleTrackSteps(d, path, rows, this.styles.columns, own.poser.clips, every)));
       this.peopleTracks.delete(id);
       const done = sliceLeft() > 0 ? runSlice(job) : null;
       if (!done) {
@@ -973,10 +1018,15 @@ export class FigureReplay {
     const z = far ? NaN : fr.o[2] / units;
     const yaw = Math.atan2(fr.f[0], -fr.f[2]);
     const dead = this.frameDeaths?.any ? deadSince(this.frameDeaths, id, time) : NaN;
-    const key = `${this.poserOf(own.poser)}|${t}|${far ? '' : `${x}|${z}|${yaw}|${row}`}|${dead}|${big}`;
+    const key = `${this.poserOf(own.poser)}|${t}|${far ? '' : `${x}|${z}|${yaw}|${row}`}|${dead}|${big}|${this.frameStill}`;
     if (slot.key !== key) {
       const s = this.person;
       track!.at(t, x, z, yaw, dead, big, s);
+      if (this.frameStill) {
+        s.speed = s.level = s.lean = s.feet = s.turning = 0;
+        s.hold = s.held = 'ready';
+        if (!Number.isFinite(dead)) s.down = NaN;
+      }
       s.person = id;
       s.pitch = 0;
       if (aim) {
@@ -985,7 +1035,7 @@ export class FigureReplay {
       }
       const [act, prog] = Number.isFinite(dead) ? [0, 0] : actionAt(this.frameActions, id, t);
       s.kick = act === ACTION.fire ? 1 - prog : 0;
-      s.over = act === ACTION.reload ? 'swat/reload' : '';
+      s.over = act === ACTION.reload && !this.frameStill ? 'swat/reload' : '';
       s.overAt = prog;
       const away = itemAway(ACTION.weapon, arms ? arms[row] : 0) || (this.cuffedCol?.[row] ?? 0) > 0 || (this.surrenderCol?.[row] ?? 0) > 0;
       if (!own.poser.pose(s, away, poseStore.live.set.data, slot.at * POSE_WORDS)) return null;
@@ -1233,6 +1283,7 @@ export class FigureReplay {
     // Worked out only where a figure has clips to show it with.
     this.frameClips = o.time !== undefined && d.personId && anyClips() ? clipActionsSoon(d, abilityFacts) : null;
     this.frameTint = teamTintLevel();
+    this.frameStill = !peopleMove();
     for (let i = 0; i < count; i++) {
       const c = i * CUBE_STRIDE;
       const row = rows[i];

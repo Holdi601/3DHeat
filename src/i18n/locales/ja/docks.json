@@ -497,6 +497,8 @@
   "docks.stance.crouch": "crouched",
   "docks.stance.prone": "lying",
   "docks.stance.air": "in the air",
+  "docks.people.move": "People move through their stances",
+  "docks.people.moveTitle": "They walk, run, crouch, lie, lean and hold their weapon as recorded. Off: everybody stands and glides along.",
   "docks.people.title": "People and stances",
   "docks.people.held": "In this recording: {held}.",
   "docks.people.missing": "Not in it: {missing}. People then stand; nothing is guessed.",

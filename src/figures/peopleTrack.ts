@@ -106,12 +106,84 @@ const smooth = (x: number) => {
   return c * c * (3 - 2 * c);
 };
 
+/** The feet of one who stands and turns, at a moment (`feetAt`). */
+export interface Feet {
+  /** Where they still point from where the body faces, radians, right positive; how far into a step round (0: none). */
+  feet: number;
+  turning: number;
+}
+
 /** The feet of one who stands: from `t`, for `s` seconds, from heading `a` to `b` (NaN: to where the body looks). */
-interface Step {
+export interface Step {
   t: number;
   s: number;
   a: number;
   b: number;
+}
+
+/** The feet at `s` of a body that faces `yaw`, from its steps (`feetSteps`). */
+export function feetAt(st: readonly Step[], s: number, yaw: number, out: Feet): void {
+  out.feet = 0;
+  out.turning = 0;
+  if (!st.length || !(s >= st[0].t)) return;
+  let lo = 0;
+  let hi = st.length;
+  while (hi - lo > 1) {
+    const m = (lo + hi) >> 1;
+    if (st[m].t <= s) lo = m;
+    else hi = m;
+  }
+  const e = st[lo];
+  const f = e.s > 0 ? Math.min(1, (s - e.t) / e.s) : 1;
+  if (Number.isNaN(e.b)) out.feet = wrap(e.a - yaw) * (1 - smooth(f));
+  else {
+    out.feet = wrap(e.a + wrap(e.b - e.a) * smooth(f) - yaw);
+    out.turning = f < 1 && e.a !== e.b ? f : 0;
+  }
+  // Never further round than a body twists (a row's heading jumps, its step only begins).
+  out.feet = Math.max(-1.6 * TWIST, Math.min(1.6 * TWIST, out.feet));
+}
+
+/** Where the feet of one who stands and looks round stay, and when they step after. */
+export function* feetSteps(d: Dataset, path: PersonTrack, r: PathRows): SliceJob<Step[]> {
+  const steps: Step[] = [];
+  const { n, t } = path;
+  const yaw = d.yaw;
+  if (!yaw || !n) return steps;
+  const row = (i: number) => r.rows[r.from + i];
+  let going = false;
+  let feet = yaw[row(0)];
+  let busy = -Infinity;
+  steps.push({ t: t[0], s: 0, a: feet, b: feet });
+  for (let i = 0; i < n; i++) {
+    if (i % WORK === WORK - 1) yield;
+    const y = yaw[row(i)];
+    if (!Number.isFinite(y)) continue;
+    const fast = path.speedAt(t[i]) > GOES;
+    if (fast) {
+      if (!going) steps.push({ t: Math.max(t[i], busy), s: OFF_S, a: feet, b: NaN });
+      going = true;
+      feet = y;
+      continue;
+    }
+    if (going) {
+      going = false;
+      feet = y;
+      busy = Math.max(t[i], steps[steps.length - 1].t + OFF_S);
+      steps.push({ t: busy, s: 0, a: feet, b: feet });
+      continue;
+    }
+    if (!Number.isFinite(feet)) feet = y;
+    if (t[i] < busy || Math.abs(wrap(y - feet)) < TWIST) continue;
+    // To where they look at the end of the step.
+    let e = i;
+    while (e + 1 < n && t[e + 1] <= t[i] + TURN_S) e++;
+    const b = Number.isFinite(yaw[row(e)]) ? yaw[row(e)] : y;
+    steps.push({ t: t[i], s: TURN_S, a: feet, b });
+    feet = b;
+    busy = t[i] + TURN_S;
+  }
+  return steps;
 }
 
 export class PeopleTrack {
@@ -121,7 +193,7 @@ export class PeopleTrack {
   readonly hold = new Changes(HOLD_S);
   /** Down from ... to ..., seconds. */
   readonly downs: [number, number][] = [];
-  readonly steps: Step[] = [];
+  steps: Step[] = [];
 
   constructor(
     readonly path: PersonTrack,
@@ -167,35 +239,15 @@ export class PeopleTrack {
       out.down = Math.min(t, to) - from;
       out.up = t > to ? (t - to) / RISE_S : 0;
     }
-    out.feet = 0;
-    out.turning = 0;
-    const st = this.steps;
-    if (st.length && s >= st[0].t) {
-      let lo = 0;
-      let hi = st.length;
-      while (hi - lo > 1) {
-        const m = (lo + hi) >> 1;
-        if (st[m].t <= s) lo = m;
-        else hi = m;
-      }
-      const e = st[lo];
-      const f = e.s > 0 ? Math.min(1, (s - e.t) / e.s) : 1;
-      if (Number.isNaN(e.b)) out.feet = wrap(e.a - yaw) * (1 - smooth(f));
-      else {
-        out.feet = wrap(e.a + wrap(e.b - e.a) * smooth(f) - yaw);
-        out.turning = f < 1 && e.a !== e.b ? f : 0;
-      }
-      // Never further round than a body twists (a row's heading jumps, its step only begins).
-      out.feet = Math.max(-1.6 * TWIST, Math.min(1.6 * TWIST, out.feet));
-    }
+    feetAt(this.steps, s, yaw, out);
   }
 }
 const NOW = { now: 0, before: 0, mix: 1 };
 
 const WORK = 1 << 11;
 
-/** Works one person out, a few thousand rows at a time. */
-export function* peopleTrackSteps(d: Dataset, path: PersonTrack, r: PathRows, c: StyleColumns, clips: PeopleClips): SliceJob<PeopleTrack> {
+/** Works one person out (`every`: all their rows, also those their path leaves out), a few thousand rows at a time. */
+export function* peopleTrackSteps(d: Dataset, path: PersonTrack, r: PathRows, c: StyleColumns, clips: PeopleClips, every: PathRows = r): SliceJob<PeopleTrack> {
   const out = new PeopleTrack(path, c.sets);
   const n = path.n;
   const { t, gone } = path;
@@ -203,21 +255,22 @@ export function* peopleTrackSteps(d: Dataset, path: PersonTrack, r: PathRows, c:
   const row = (i: number) => r.rows[r.from + i];
   const setAt = { now: 0, before: 0, mix: 1 };
   let down = -1;
-  for (let i = 0; i < n; i++) {
+  for (let i = every.from; i < every.to; i++) {
     if (i % WORK === WORK - 1) yield;
-    const k = row(i);
+    const k = every.rows[i];
+    const at = every === r ? t[i - every.from] : d.time![k];
     const arm = c.arms ? c.arms[k] : 0;
     const said = c.style ? c.style.code[c.style.data[k]] : -1;
     // No style said: one with a weapon in hand moves as the armed do.
-    if (said >= 0) out.style.add(t[i], said);
-    else if (!out.style.t.length || !c.style) out.style.add(t[i], arm & 7 && (arm & 7) !== WEAPON.holstered && arm < EMPTY_HANDS ? 0 : 1);
+    if (said >= 0) out.style.add(at, said);
+    else if (!out.style.t.length || !c.style) out.style.add(at, arm & 7 && (arm & 7) !== WEAPON.holstered && arm < EMPTY_HANDS ? 0 : 1);
     const h = arm >= EMPTY_HANDS ? 'none' : HOLDS[arm & 7];
-    if (h) out.hold.add(t[i], HOLD_LIST.indexOf(h));
+    if (h) out.hold.add(at, HOLD_LIST.indexOf(h));
     if (c.downed) {
       const v = c.downed[k];
-      if (v > 0 && down < 0) down = t[i];
+      if (v > 0 && down < 0) down = at;
       else if (v === 0 && down >= 0) {
-        out.downs.push([down, t[i]]);
+        out.downs.push([down, at]);
         down = -1;
       }
     }
@@ -240,40 +293,7 @@ export function* peopleTrackSteps(d: Dataset, path: PersonTrack, r: PathRows, c:
     out.strides[i] = out.strides[i - 1] + add;
   }
   yield;
-  // The feet of one who stands and looks round.
-  if (yaw && n) {
-    let going = false;
-    let feet = yaw[row(0)];
-    let busy = -Infinity;
-    out.steps.push({ t: t[0], s: 0, a: feet, b: feet });
-    for (let i = 0; i < n; i++) {
-      if (i % WORK === WORK - 1) yield;
-      const y = yaw[row(i)];
-      if (!Number.isFinite(y)) continue;
-      const fast = path.speedAt(t[i]) > GOES;
-      if (fast) {
-        if (!going) out.steps.push({ t: Math.max(t[i], busy), s: OFF_S, a: feet, b: NaN });
-        going = true;
-        feet = y;
-        continue;
-      }
-      if (going) {
-        going = false;
-        feet = y;
-        busy = Math.max(t[i], out.steps[out.steps.length - 1].t + OFF_S);
-        out.steps.push({ t: busy, s: 0, a: feet, b: feet });
-        continue;
-      }
-      if (t[i] < busy || Math.abs(wrap(y - feet)) < TWIST) continue;
-      // To where they look at the end of the step.
-      let e = i;
-      while (e + 1 < n && t[e + 1] <= t[i] + TURN_S) e++;
-      const b = Number.isFinite(yaw[row(e)]) ? yaw[row(e)] : y;
-      out.steps.push({ t: t[i], s: TURN_S, a: feet, b });
-      feet = b;
-      busy = t[i] + TURN_S;
-    }
-  }
+  out.steps = yield* feetSteps(d, path, r);
   return out;
 }
 

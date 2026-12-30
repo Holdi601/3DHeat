@@ -858,6 +858,33 @@ export const WEAPON_ARMS: readonly (readonly [number, number, number])[] = [
 ];
 /** The turn of a figure's own weapon (and the arms holding it) from its aim for each `WEAPON` state, radians. */
 export const WEAPON_HOLD = [0, 0, -0.6, 0.8, 0, -1.3, -1.3] as const;
+/**
+ * On the way between two states: codes from `WEAPON_WAY` on, sixteen steps from the ready to each of `WEAPON_WAYS`
+ * (every other way goes by the ready). Below them, with `EMPTY_HANDS` over it, a state alone. A shot carries the state
+ * it is fired from: three bits of it over three of the shot's time (`firePart`).
+ */
+export const WEAPON_WAY = 16;
+export const WEAPON_WAYS = [WEAPON.ads, WEAPON.low, WEAPON.high] as const;
+
+/** The pose word's six bits for `share` of the way from the ready to `to`. */
+export function weaponWay(to: number, share: number): number {
+  const k = WEAPON_WAYS.indexOf(to as (typeof WEAPON_WAYS)[number]);
+  if (k < 0 || share >= 1) return to;
+  return share <= 0 ? WEAPON.ready : WEAPON_WAY + 16 * k + Math.min(15, Math.floor(share * 16));
+}
+
+/** A code's state, the one it is on its way to and the share of it. */
+export function weaponParts(raw: number): [number, number, number] {
+  if (raw < WEAPON_WAY) return [Math.min(raw & 7, WEAPON_ARMS.length - 1), 0, 0];
+  const k = raw - WEAPON_WAY;
+  return [WEAPON.ready, WEAPON_WAYS[k >> 4], ((k & 15) + 0.5) / 16];
+}
+
+/** A shot's six bits: how the weapon is held (a `WEAPON` state, 0 not known) and how far into the shot. */
+export function firePart(state: number, progress: number): number {
+  return ((state & 7) << 3) | Math.max(0, Math.min(7, Math.floor(progress * 8)));
+}
+
 /** How much of the aim pitch the arms follow at the eye. */
 export const WEAPON_ADS_AIM = 0.7;
 
@@ -874,6 +901,7 @@ export const EMPTY_HANDS = 8;
 export function itemAway(act: number, wraw: number): boolean {
   if (act === ACTION.surrender || act === ACTION.cuffed) return true;
   if (act !== ACTION.weapon) return false;
+  if (wraw >= WEAPON_WAY) return false;
   const st = Math.min(wraw & 7, WEAPON_ARMS.length - 1);
   return wraw >= EMPTY_HANDS || st === WEAPON.holstered || st === WEAPON.cower;
 }
@@ -956,16 +984,18 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
   const pose = poseParts(B);
   const st = stanceParts(C);
   const act = pose.action;
-  const pr = pose.progress;
+  const raw = Math.round(pose.progress * 63);
+  const pr = pose.action === ACTION.fire ? (raw & 7) / 7 : pose.progress;
   const lie = clamp(st.level - 1, 0, 1);
   const up = 1 - lie;
   const side = st.supine ? -1 : 1;
   let crouch = st.level <= 1 ? st.level : up;
   if (act === ACTION.use) crouch = Math.max(crouch, pr * up);
   // How the hands hold the weapon: the state in whole 63rds of the progress, 8 more where they hold no item (`itemAway`).
-  const wraw = act === ACTION.weapon ? Math.round(pr * 63) : 0;
+  // A shot from the state it carries; a reload with the weapon before the chest.
+  const wraw = act === ACTION.weapon ? raw : act === ACTION.fire ? raw >> 3 : act === ACTION.reload ? WEAPON.ready : 0;
   // Cowering: down in a crouch whatever the stance says (`WEAPON.cower`).
-  if (act === ACTION.weapon && (wraw & 7) === WEAPON.cower) crouch = Math.max(crouch, up);
+  if (act === ACTION.weapon && wraw < WEAPON_WAY && (wraw & 7) === WEAPON.cower) crouch = Math.max(crouch, up);
   // Killed: over backwards from standing or kneeling; who lies stays lying.
   const fall = act === ACTION.dead ? pr * up : 0;
   const alive = act === ACTION.dead ? 1 - pr : 1;
@@ -1009,8 +1039,8 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
     nod = -0.4 * pr;
   }
   // How the hands hold the weapon: its state is the progress (whole steps of a 63rd).
-  const wcode = act === ACTION.weapon ? clamp(wraw & 7, 0, WEAPON_ARMS.length - 1) : 0;
-  if (act === ACTION.weapon) hold = WEAPON_HOLD[wcode] * up;
+  const [wcode, wto, wm] = weaponParts(wraw);
+  if (act === ACTION.weapon || act === ACTION.fire) hold += mix(WEAPON_HOLD[wcode], WEAPON_HOLD[wto], wm) * up;
   // What the eyes and the weapon turn by to stay on the aim, whatever the body under them does.
   const level = (aim - tau) * alive + side * lie * 0.5 * PI;
   if (limb === LIMB.legL || limb === LIMB.legR) {
@@ -1046,10 +1076,12 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
     elbow = mix(elbow, aE, k);
     shoulder = mix(shoulder, aS, k);
     // Holding the weapon (standing or kneeling): the arms before the chest, the hands in together.
-    const wa = WEAPON_ARMS[wcode];
+    const wa = [0, 1, 2].map((i) => mix(WEAPON_ARMS[wcode][i], WEAPON_ARMS[wto][i], wm));
+    // Reloading the left hand goes down for the magazine and back.
+    if (act === ACTION.reload && limb === LIMB.armL) wa[1] -= 0.45 * Math.sin(PI * pr);
     const kw = wa[0] !== 0 ? up * alive : 0;
     elbow = mix(elbow, wa[0], kw);
-    shoulder = mix(shoulder, wa[1] + (wcode === WEAPON.ads ? WEAPON_ADS_AIM * clamp(level, -0.8, 1.1) : 0), kw);
+    shoulder = mix(shoulder, wa[1] + (wcode === WEAPON.ads ? 1 : wto === WEAPON.ads ? wm : 0) * WEAPON_ADS_AIM * clamp(level, -0.8, 1.1), kw);
     rotZ(out, Q0, Q1, elbow, wQ, point);
     rotZ(out, P0, P1, shoulder, wP, point);
     if (k > 0) rotX(out, P1, P2, (limb === LIMB.armL ? -1 : 1) * spread * k, wP, point);

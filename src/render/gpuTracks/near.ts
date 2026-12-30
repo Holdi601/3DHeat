@@ -27,6 +27,7 @@ import { isGreyed, isShown, visWords } from './visibility';
 import type { SliceJob } from '../../data/slices';
 import { personInstance } from './people';
 import { ringLevel, teamTintLevel } from '../../ui/teamTint';
+import { peopleMove } from '../../ui/peopleMove';
 
 interface Boxes {
   /** Per track: box centre x, y, z, half-diagonal. */
@@ -282,7 +283,7 @@ export function nearFigures(s: GpuTrackStore, f: NearFrame, limit = 20000): Figu
     if (flags & FLAG_PERSON && s.keysAim) {
       const dA = flags >>> 16;
       const since = out[12] < 0 && dA ? f.t - t0 - ((dA - 1) / 65534) * (b.span[i * 2 + 1] - t0) : NaN;
-      personInstance(s, i, f.t, pose, teamTintLevel(), since, personOut, f.scale / s.units);
+      personInstance(s, i, f.t, pose, teamTintLevel(), since, personOut, f.scale / s.units, !peopleMove());
       out[11] = personOut[0];
       out[15] = personOut[1];
       out[8] = personOut[2];

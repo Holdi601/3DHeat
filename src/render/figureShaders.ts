@@ -20,7 +20,7 @@ import { AMBIENT, GROUND_COLOR, KNEE, SHEEN_BASE, SHEEN_COLOR, SHEEN_UP, SKY_COL
 import { SKIN_UV_STEPS } from '../figures/skinLayout';
 import { PAINT_WASH, SKIN_DARK, SKIN_HUE, SKIN_SAT, SKIN_SPARE, TINT_CUT, WASH_GAIN, WASH_RANGE } from '../figures/tint';
 import { POSE_ROW } from '../figures/clipFigure';
-import { ACTION, AIM_STEP, ANKLE, ARMS_BOUND, ARMS_UP, CROUCH_DROP, FOOT_DOWN, FOOT_UP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, STANCE_MARK, TEAM_WASH, EMPTY_HANDS, WEAPON, WEAPON_ADS_AIM, WEAPON_ARMS, WEAPON_HOLD } from '../figures/personRig';
+import { ACTION, AIM_STEP, ANKLE, ARMS_BOUND, ARMS_UP, CROUCH_DROP, FOOT_DOWN, FOOT_UP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, STANCE_MARK, TEAM_WASH, EMPTY_HANDS, WEAPON, WEAPON_ADS_AIM, WEAPON_ARMS, WEAPON_HOLD, WEAPON_WAY, WEAPON_WAYS } from '../figures/personRig';
 import { surfaceLightGlsl, surfaceLightWgsl } from './surfaceLight';
 
 /** `values[i]` for an integer shader variable `v` as a chain of choices (no arrays indexed at run time). GLSL. */
@@ -424,8 +424,11 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
   float crouch = stance <= 1.0 ? stance : up;
   if (act == 3) crouch = max(crouch, pr * up);
   // The weapon state in whole 63rds, EMPTY_HANDS over it where the hands hold no item (personRig.ts itemAway).
-  int wraw = act == ${ACTION.weapon} ? int(floor(pr * 63.0 + 0.5)) : 0;
-  if (act == ${ACTION.weapon} && (wraw & 7) == ${WEAPON.cower}) crouch = max(crouch, up);
+  // A shot carries the state it is fired from, a reload has the weapon before the chest (firePart).
+  int raw = int(floor(pr * 63.0 + 0.5));
+  int wraw = act == ${ACTION.weapon} ? raw : act == ${ACTION.fire} ? raw >> 3 : act == ${ACTION.reload} ? ${WEAPON.ready} : 0;
+  if (act == ${ACTION.fire}) pr = float(raw & 7) / 7.0;
+  if (act == ${ACTION.weapon} && wraw < ${WEAPON_WAY} && (wraw & 7) == ${WEAPON.cower}) crouch = max(crouch, up);
   // Killed: over backwards from standing or kneeling; who lies stays lying.
   float fall = act == 5 ? pr * up : 0.0;
   float alive = act == 5 ? 1.0 - pr : 1.0;
@@ -464,8 +467,12 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
     nod = -0.4 * pr;
   }
   // How the hands hold the weapon: its state is the progress (personRig.ts WEAPON, WEAPON_HOLD).
-  int wcode = min(wraw & 7, ${WEAPON_ARMS.length - 1});
-  if (act == ${ACTION.weapon}) hold = ${glslPick('wcode', WEAPON_HOLD.map((v) => f(v)), f(0))} * up;
+  // On the way from the ready to another (WEAPON_WAY): that one and the share.
+  int way = wraw - ${WEAPON_WAY};
+  int wcode = way >= 0 ? ${WEAPON.ready} : min(wraw & 7, ${WEAPON_ARMS.length - 1});
+  int wto = way < 0 ? 0 : way < 16 ? ${WEAPON_WAYS[0]} : way < 32 ? ${WEAPON_WAYS[1]} : ${WEAPON_WAYS[2]};
+  float wm = way < 0 ? 0.0 : (float(way & 15) + 0.5) / 16.0;
+  if (act == ${ACTION.weapon} || act == ${ACTION.fire}) hold += mix(${glslPick('wcode', WEAPON_HOLD.map((v) => f(v)), f(0))}, ${glslPick('wto', WEAPON_HOLD.map((v) => f(v)), f(0))}, wm) * up;
   // What the eyes and the weapon turn by to stay on the aim, whatever the body under them does.
   float level = (aim - tau) * alive + side * lie * ${f(Math.PI / 2)};
   vec3 o = p0;
@@ -501,10 +508,11 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
     elbow = mix(elbow, arms.x, k);
     shoulder = mix(shoulder, arms.y, k);
     // Holding the weapon (personRig.ts WEAPON_ARMS): the arms before the chest, the hands in together.
-    vec3 wa = ${glslPick('wcode', WEAPON_ARMS.map((a) => `vec3(${a.map(f).join(', ')})`), 'vec3(0.0)')};
+    vec3 wa = mix(${glslPick('wcode', WEAPON_ARMS.map((a) => `vec3(${a.map(f).join(', ')})`), 'vec3(0.0)')}, ${glslPick('wto', WEAPON_ARMS.map((a) => `vec3(${a.map(f).join(', ')})`), 'vec3(0.0)')}, wm);
+    if (act == ${ACTION.reload} && limb < 4.5) wa.y -= 0.45 * sp;
     float kw = wa.x != 0.0 ? up * alive : 0.0;
     elbow = mix(elbow, wa.x, kw);
-    shoulder = mix(shoulder, wa.y + (wcode == ${WEAPON.ads} ? ${f(WEAPON_ADS_AIM)} * clamp(level, -0.8, 1.1) : 0.0), kw);
+    shoulder = mix(shoulder, wa.y + (wcode == ${WEAPON.ads} ? 1.0 : wto == ${WEAPON.ads} ? wm : 0.0) * ${f(WEAPON_ADS_AIM)} * clamp(level, -0.8, 1.1), kw);
     o = personRotZ(o, Q.xy, elbow, wQ, point);
     o = personRotZ(o, P.xy, shoulder, wP, point);
     if (k > 0.0) o = personRotX(o, P.yz, (limb < 4.5 ? -1.0 : 1.0) * arms.z * k, wP, point);
@@ -513,7 +521,7 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
     o = personRotX(o, vec2(1.25 * L, 0.0), roll, 1.0, point);
   } else if (limb > 0.5) {
     // A held item the hands do not hold now: all of it at one point, drawn as nothing.
-    if (limb > 7.5 && point && (act == ${ACTION.surrender} || act == ${ACTION.cuffed} || (act == ${ACTION.weapon} && (wraw >= ${EMPTY_HANDS} || wcode == ${WEAPON.holstered} || wcode == ${WEAPON.cower})))) o = Q;
+    if (limb > 7.5 && point && (act == ${ACTION.surrender} || act == ${ACTION.cuffed} || (act == ${ACTION.weapon} && wraw < ${WEAPON_WAY} && (wraw >= ${EMPTY_HANDS} || wcode == ${WEAPON.holstered} || wcode == ${WEAPON.cower})))) o = Q;
     o = personRotZ(o, Q.xy, limb > 6.5 ? level + hold : clamp(level, -0.8, 1.1) + nod, wQ, point);
     o = personRotZ(o, P.xy, tau, wP, point);
     o = personRotX(o, P.yz, roll, wP, point);
@@ -626,8 +634,11 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
   var crouch : f32 = select(up, stance, stance <= 1.0);
   if (act == 3) { crouch = max(crouch, pr * up); }
   // The weapon state in whole 63rds, EMPTY_HANDS over it where the hands hold no item (personRig.ts itemAway).
-  let wraw = select(0i, i32(floor(pr * 63.0 + 0.5)), act == ${ACTION.weapon});
-  if (act == ${ACTION.weapon} && (wraw & 7i) == ${WEAPON.cower}i) { crouch = max(crouch, up); }
+  // A shot carries the state it is fired from, a reload has the weapon before the chest (firePart).
+  let raw = i32(floor(pr * 63.0 + 0.5));
+  let wraw = select(select(select(0i, ${WEAPON.ready}i, act == ${ACTION.reload}), raw >> 3u, act == ${ACTION.fire}), raw, act == ${ACTION.weapon});
+  if (act == ${ACTION.fire}) { pr = f32(raw & 7i) / 7.0; }
+  if (act == ${ACTION.weapon} && wraw < ${WEAPON_WAY}i && (wraw & 7i) == ${WEAPON.cower}i) { crouch = max(crouch, up); }
   // Killed: over backwards from standing or kneeling; who lies stays lying.
   let fall = select(0.0, pr * up, act == 5);
   let alive = select(1.0, 1.0 - pr, act == 5);
@@ -666,8 +677,12 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     nod = -0.4 * pr;
   }
   // How the hands hold the weapon: its state is the progress (personRig.ts WEAPON, WEAPON_HOLD).
-  let wcode = min(wraw & 7i, ${WEAPON_ARMS.length - 1}i);
-  if (act == ${ACTION.weapon}) { hold = ${wgslPick('wcode', WEAPON_HOLD.map((v) => f(v)), f(0))} * up; }
+  // On the way from the ready to another (WEAPON_WAY): that one and the share.
+  let way = wraw - ${WEAPON_WAY}i;
+  let wcode = select(min(wraw & 7i, ${WEAPON_ARMS.length - 1}i), ${WEAPON.ready}i, way >= 0i);
+  let wto = select(select(select(${WEAPON_WAYS[2]}i, ${WEAPON_WAYS[1]}i, way < 32i), ${WEAPON_WAYS[0]}i, way < 16i), 0i, way < 0i);
+  let wm = select((f32(way & 15i) + 0.5) / 16.0, 0.0, way < 0i);
+  if (act == ${ACTION.weapon} || act == ${ACTION.fire}) { hold += mix(${wgslPick('wcode', WEAPON_HOLD.map((v) => f(v)), f(0))}, ${wgslPick('wto', WEAPON_HOLD.map((v) => f(v)), f(0))}, wm) * up; }
   // What the eyes and the weapon turn by to stay on the aim, whatever the body under them does.
   let level = (aim - tau) * alive + side * lie * ${f(Math.PI / 2)};
   var o : vec3<f32> = p0;
@@ -703,10 +718,11 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     elbow = mix(elbow, arms.x, k);
     shoulder = mix(shoulder, arms.y, k);
     // Holding the weapon (personRig.ts WEAPON_ARMS): the arms before the chest, the hands in together.
-    let wa = ${wgslPick('wcode', WEAPON_ARMS.map((a) => `vec3<f32>(${a.map(f).join(', ')})`), 'vec3<f32>(0.0)')};
+    var wa = mix(${wgslPick('wcode', WEAPON_ARMS.map((a) => `vec3<f32>(${a.map(f).join(', ')})`), 'vec3<f32>(0.0)')}, ${wgslPick('wto', WEAPON_ARMS.map((a) => `vec3<f32>(${a.map(f).join(', ')})`), 'vec3<f32>(0.0)')}, wm);
+    if (act == ${ACTION.reload} && limb < 4.5) { wa.y -= 0.45 * sp; }
     let kw = select(0.0, up * alive, wa.x != 0.0);
     elbow = mix(elbow, wa.x, kw);
-    shoulder = mix(shoulder, wa.y + select(0.0, ${f(WEAPON_ADS_AIM)} * clamp(level, -0.8, 1.1), wcode == ${WEAPON.ads}), kw);
+    shoulder = mix(shoulder, wa.y + select(select(0.0, wm, wto == ${WEAPON.ads}), 1.0, wcode == ${WEAPON.ads}) * ${f(WEAPON_ADS_AIM)} * clamp(level, -0.8, 1.1), kw);
     o = personRotZ(o, Q.xy, elbow, wQ, point);
     o = personRotZ(o, P.xy, shoulder, wP, point);
     if (k > 0.0) { o = personRotX(o, P.yz, select(1.0, -1.0, limb < 4.5) * arms.z * k, wP, point); }
@@ -715,7 +731,7 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     o = personRotX(o, vec2<f32>(1.25 * L, 0.0), roll, 1.0, point);
   } else if (limb > 0.5) {
     // A held item the hands do not hold now: all of it at one point, drawn as nothing.
-    if (limb > 7.5 && point && (act == ${ACTION.surrender} || act == ${ACTION.cuffed} || (act == ${ACTION.weapon} && (wraw >= ${EMPTY_HANDS}i || wcode == ${WEAPON.holstered}i || wcode == ${WEAPON.cower}i)))) { o = Q; }
+    if (limb > 7.5 && point && (act == ${ACTION.surrender} || act == ${ACTION.cuffed} || (act == ${ACTION.weapon} && wraw < ${WEAPON_WAY}i && (wraw >= ${EMPTY_HANDS}i || wcode == ${WEAPON.holstered}i || wcode == ${WEAPON.cower}i)))) { o = Q; }
     o = personRotZ(o, Q.xy, select(clamp(level, -0.8, 1.1) + nod, level + hold, limb > 6.5), wQ, point);
     o = personRotZ(o, P.xy, tau, wP, point);
     o = personRotX(o, P.yz, roll, wP, point);

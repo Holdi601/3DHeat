@@ -26,6 +26,7 @@ import { useShell } from '../shell/shellStore';
 import { AbilitiesPanel } from '../docks/AbilityParts';
 import { HeaderValue } from '../sectionValue';
 import type { Dataset } from '../../state/types';
+import { usePeopleMove } from '../peopleMove';
 import { postureColumns, postureHeld } from '../../figures/personMotion';
 import { usePlayhead, useRowsDataset } from './hooks';
 import './replay.css';
@@ -337,10 +338,13 @@ function PeoplePanel() {
   const held = useMemo(() => (dataset ? postureHeld(postureColumns(dataset)) : null), [dataset]);
   // Also where the recording says only how weapons are held, what became of people or whose side (person/personStates.ts).
   const states = !!dataset && !!personStateColumns(dataset);
-  if (!docks || !dataset || (!held?.held.length && !states)) return null;
+  const moves = usePeopleMove((st) => st.on);
+  const figures = useStore((st) => st.team.figures);
+  if (!docks || !dataset || (!held?.held.length && !states && !(figures && dataset.personId))) return null;
   const words = (list: readonly string[]) => list.map((w) => t(`docks.stance.${w}`)).join(' · ');
   return (
     <Section title={t('docks.people.title')} right={held?.held.length ? <HeaderValue text={words(held.held)} /> : undefined}>
+      <Check label={t('docks.people.move')} title={t('docks.people.moveTitle')} checked={moves} onChange={(v) => usePeopleMove.getState().set(v)} />
       {!!held?.held.length && (
         <div className="hint" data-testid="people-held">
           {t('docks.people.held', { held: words(held.held) })}

@@ -78,9 +78,9 @@ const K1 = [0, 0, 0, 0];
  * The instance words of the person on track `i` at the place `pose` has for the playhead; `dead`: seconds since they
  * were killed (negative or NaN: alive). `out`: gait, pose, stance word. `big`: the figures' size over true size
  * (`figureScale`): a figure three times larger than life walks a third as fast for its legs, as the CPU draws it
- * (`FigureReplay.personWords`). Taken at its true speed, every runner at 3x stood in a split (2026-12-22).
+ * (`FigureReplay.personWords`). `still`: the living stand and glide. Taken at its true speed, every runner at 3x stood in a split (2026-12-22).
  */
-export function personInstance(s: GpuTrackStore, i: number, t: number, pose: TrackPose, tint: TeamTint, dead: number, out: number[], big = 1): void {
+export function personInstance(s: GpuTrackStore, i: number, t: number, pose: TrackPose, tint: TeamTint, dead: number, out: number[], big = 1, still = false): void {
   const b = i * TRACK_U32;
   const k = pose.key;
   const last = s.trackData[b] + s.trackData[b + 1] - 1;
@@ -122,6 +122,13 @@ export function personInstance(s: GpuTrackStore, i: number, t: number, pose: Tra
     if ((wb >>> 18) & 1) legs -= Math.sign(legs) * Math.PI;
     legs = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, legs)) * Math.min(1, (speed - TURN_FROM) / (TURN_WHOLE - TURN_FROM));
   }
+  if (still && alive) {
+    // Everybody stands and glides (`ui/peopleMove.ts`).
+    out[0] = gaitWord(0, 0);
+    out[1] = poseWord(tint, 0, mix((wa >>> 25) - 63, (wb >>> 25) - 63) * AIM_STEP, 0, 0);
+    out[2] = stanceWord(0, false, 0, 0);
+    return;
+  }
   const fall = alive ? 0 : Math.min(1, dead / FALL_S);
   out[0] = gaitWord(speedQ(speed / Math.max(MIN_BIG, big)), phase);
   // The arms as the key before says (hands up, cuffed, how the weapon is held); a dead person falls.
@@ -135,7 +142,7 @@ const f = (x: number) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 /**
  * `personInstance` for the place pass: `wa`, `wb` the keys' words, `A0`, `A1` the keys (position, time), `sP` how far
  * between them, `P`, `V`, `fw` where the unit is drawn, its velocity and forward, `longest` its figure's longest side,
- * `units` data units a metre, `tint` the team colour setting, `dead` seconds since its death (below 0: alive), `big`
+ * `units` data units a metre, `tint` the team colour setting (bit 3: the living stand and glide), `dead` seconds since its death (below 0: alive), `big`
  * the figures' size over true size, `walk` its metres a second about now (`pathSpeed`, 0 where it is held).
  */
 export const PEOPLE_WGSL = /* wgsl */ `
@@ -167,11 +174,14 @@ fn personInstance(wa : u32, wb : u32, A0 : vec4<f32>, A1 : vec4<f32>, sP : f32, 
     if (back) { legs = legs - sign(legs) * ${f(Math.PI)}; }
     legs = clamp(legs, ${f(-Math.PI / 2)}, ${f(Math.PI / 2)}) * min(1.0, (speed - ${f(TURN_FROM)}) / ${f(TURN_WHOLE - TURN_FROM)});
   }
+  let aim = u32(clamp(floor(mix(f32(wa >> 25u), f32(wb >> 25u), sP) + 0.5), 0.0, 126.0));
+  if ((tint & 8u) != 0u && alive) {
+    return vec3<f32>(${f(GAIT_MARK)}, f32(${POSE_MARK}u + (tint & 3u) + 4u * 15u + 128u * aim), f32(${STANCE_MARK}u + 2048u * 63u));
+  }
   let fall = select(clamp(dead / ${f(FALL_S)}, 0.0, 1.0), 0.0, alive);
   let pr = fall * fall * (3.0 - 2.0 * fall);
   let A = ${f(GAIT_MARK)} + clamp(floor(speed / max(big, ${f(MIN_BIG)}) * ${f(SPEED_STEPS)} + 0.5), 0.0, 255.0) + min(fract(phase), 0.9995);
   let lean = u32(clamp(floor(mix(f32((wa >> 20u) & 31u), f32((wb >> 20u) & 31u), sP) + 0.5), 0.0, 30.0));
-  let aim = u32(clamp(floor(mix(f32(wa >> 25u), f32(wb >> 25u), sP) + 0.5), 0.0, 126.0));
   let code = wa & 15u;
   var act = ${ACTION.dead}u;
   var q = u32(pr * 63.0 + 0.5);

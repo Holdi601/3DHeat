@@ -499,6 +499,8 @@
   "docks.stance.air": "in der Luft",
   "docks.stance.lean": "gelehnt",
   "docks.stance.down": "kampfunfähig",
+  "docks.people.move": "Menschen bewegen sich durch ihre Haltungen",
+  "docks.people.moveTitle": "Gehen, laufen, ducken, liegen, lehnen und halten die Waffe, wie aufgezeichnet. Aus: alle stehen und gleiten.",
   "docks.people.title": "Personen und Haltungen",
   "docks.people.held": "In dieser Aufnahme: {held}.",
   "docks.people.missing": "Nicht darin: {missing}. Personen stehen dann; nichts wird geraten.",

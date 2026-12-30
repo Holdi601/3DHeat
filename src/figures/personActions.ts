@@ -12,8 +12,8 @@ import type { Dataset } from '../state/types';
 import { personRowsSteps } from '../data/flight';
 import { rowsOf } from '../state/lineage';
 import { sliced, type SliceJob } from '../data/slices';
-import { ACTION, WEAPON } from './personRig';
-import { BEHAVIOUR_COLUMNS, WEAPON_STATE_COLUMNS } from '../data/postureColumns';
+import { ACTION, EMPTY_HANDS, firePart, WEAPON, WEAPON_WAYS, weaponWay } from './personRig';
+import { AIMING_COLUMNS, BEHAVIOUR_COLUMNS, WEAPON_STATE_COLUMNS } from '../data/postureColumns';
 import { siegeUsesSteps } from '../match/siegeUses';
 
 const FIRE = /^(fire|fired|shot|shots|shoot|weapon_?fire|attack|gunshot)$/i;
@@ -204,7 +204,73 @@ export function weaponCodes(a: WordColumn | undefined, behaviour?: WordColumn | 
 /** A dataset's arm codes a row: its weapon-state and behaviour columns (`weaponCodes`). */
 export function armCodes(attrs: readonly ({ name: string } & WordColumn)[]): Uint8Array | null {
   const find = (names: readonly string[]) => attrs.find((x) => names.includes(x.name.trim().toLowerCase()));
-  return weaponCodes(find(WEAPON_STATE_COLUMNS), find(BEHAVIOUR_COLUMNS));
+  const said = weaponCodes(find(WEAPON_STATE_COLUMNS), find(BEHAVIOUR_COLUMNS));
+  if (said) return said;
+  // Only whether they aim: at the eye, else carried at the ready; a row that does not say it: not known.
+  const a = find(AIMING_COLUMNS);
+  const aims = flagColumn(a);
+  if (!a || !aims) return null;
+  const known = a.kind === 'category' ? (a.categories ?? []).map((c) => String(c).trim() !== '') : null;
+  let any = false;
+  const out = Uint8Array.from(aims, (v, i) => {
+    if (known ? !known[a.data[i]] : !(v >= 0)) return 0;
+    any ||= v > 0;
+    return v > 0 ? WEAPON.ads : WEAPON.ready;
+  });
+  return any ? out : null;
+}
+
+/** Seconds the arms take from one way of holding the weapon to another, and to put the hands up. */
+export const ARMS_S = 0.25;
+export const HANDS_UP_S = 0.5;
+
+/** What one person's rows said last and before that, about a moment (`changeAt`). */
+export interface Change {
+  now: number;
+  before: number;
+  /** The share of the change done, 1: long ago. */
+  share: number;
+}
+
+/**
+ * What `of` says in the last of a person's rows (`rows[from..to]`, in time order) at or before `t`, and whether that
+ * changed within the last `span` seconds: the way between two states depends on the rows alone.
+ */
+export function changeAt(time: ArrayLike<number>, r: { rows: ArrayLike<number>; from: number; to: number }, t: number, span: number, of: (row: number) => number): Change {
+  let lo = r.from;
+  let hi = r.to;
+  while (hi - lo > 1) {
+    const m = (lo + hi) >> 1;
+    if (time[r.rows[m]] <= t) lo = m;
+    else hi = m;
+  }
+  if (r.to <= r.from) return { now: 0, before: 0, share: 1 };
+  const now = of(r.rows[lo]);
+  for (let k = lo; k > r.from && time[r.rows[k]] > t - span; k--) {
+    const before = of(r.rows[k - 1]);
+    if (before !== now) return { now, before, share: Math.max(0, Math.min(1, (t - time[r.rows[k]]) / span)) };
+  }
+  return { now, before: now, share: 1 };
+}
+
+const eased = (x: number) => x * x * (3 - 2 * x);
+
+/**
+ * The arms on their way from one `WEAPON` state to the next, as the pose word's action and progress: between the ready,
+ * the eye, low and high straight or by the ready; any other change (put away, another item in the hands) is there at once.
+ */
+export function armsBetween(c: Change): [number, number] {
+  const goes = (x: number) => x === WEAPON.ready || (WEAPON_WAYS as readonly number[]).includes(x);
+  if (!c.now) return [0, 0];
+  if (c.share >= 1 || !goes(c.now) || !goes(c.before)) return [ACTION.weapon, c.now / 63];
+  const s = eased(c.share);
+  const raw = c.now === WEAPON.ready ? weaponWay(c.before, 1 - s) : c.before === WEAPON.ready ? weaponWay(c.now, s) : s < 0.5 ? weaponWay(c.before, 1 - 2 * s) : weaponWay(c.now, 2 * s - 1);
+  return [ACTION.weapon, raw / 63];
+}
+
+/** A shot's progress with the way the weapon is held in it (`firePart`). */
+export function shotFrom(code: number, progress: number): number {
+  return firePart(code >= EMPTY_HANDS ? 0 : code, progress) / 63;
 }
 
 /** How a row's hands hold the weapon, as the pose word's action and progress (the state in 63rds); none: [0, 0]. */

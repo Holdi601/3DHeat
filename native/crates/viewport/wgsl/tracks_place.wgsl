@@ -89,11 +89,14 @@ fn personInstance(wa : u32, wb : u32, A0 : vec4<f32>, A1 : vec4<f32>, sP : f32, 
     if (back) { legs = legs - sign(legs) * 3.141592653589793; }
     legs = clamp(legs, -1.5707963267948966, 1.5707963267948966) * min(1.0, (speed - 0.1) / 0.4);
   }
+  let aim = u32(clamp(floor(mix(f32(wa >> 25u), f32(wb >> 25u), sP) + 0.5), 0.0, 126.0));
+  if ((tint & 8u) != 0u && alive) {
+    return vec3<f32>(4096.0, f32(8388608u + (tint & 3u) + 4u * 15u + 128u * aim), f32(8388608u + 2048u * 63u));
+  }
   let fall = select(clamp(dead / 0.7, 0.0, 1.0), 0.0, alive);
   let pr = fall * fall * (3.0 - 2.0 * fall);
   let A = 4096.0 + clamp(floor(speed / max(big, 0.01) * 16.0 + 0.5), 0.0, 255.0) + min(fract(phase), 0.9995);
   let lean = u32(clamp(floor(mix(f32((wa >> 20u) & 31u), f32((wb >> 20u) & 31u), sP) + 0.5), 0.0, 30.0));
-  let aim = u32(clamp(floor(mix(f32(wa >> 25u), f32(wb >> 25u), sP) + 0.5), 0.0, 126.0));
   let code = wa & 15u;
   var act = 5u;
   var q = u32(pr * 63.0 + 0.5);

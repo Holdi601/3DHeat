@@ -676,11 +676,13 @@ export class PersonMotions {
     return (this.tracks.get(p) ?? this.track(p, USUAL_LEG))?.moving(t) ?? false;
   }
 
-  /** The rows person `p`'s path goes by; null while they are worked out. */
-  rowsOf(p: number): PathRows | null {
-    const m = (this.model ??= MotionModel.of(this.d));
-    if (m) return { rows: m.knots, times: m.times, broken: m.end, from: m.start[p], to: m.start[p + 1] };
-    if (!MotionModel.ready(this.d)) return null;
+  /** Every row of person `p`, also those its path leaves out: what their columns say. Null while the index is worked out. */
+  everyRowOf(p: number): PathRows | null {
+    const by = this.indexed();
+    return by ? { rows: by.rows, from: by.start[p], to: by.start[p + 1] } : null;
+  }
+
+  private indexed(): { start: Uint32Array; rows: Uint32Array } | null {
     if (this.byPerson === undefined) {
       const g = (this.index ??= personRowsSteps(this.d));
       if (sliceLeft() <= 0) {
@@ -694,11 +696,20 @@ export class PersonMotions {
       }
       this.byPerson = r.value;
     }
-    if (!this.byPerson) return null;
+    return this.byPerson;
+  }
+
+  /** The rows person `p`'s path goes by; null while they are worked out. */
+  rowsOf(p: number): PathRows | null {
+    const m = (this.model ??= MotionModel.of(this.d));
+    if (m) return { rows: m.knots, times: m.times, broken: m.end, from: m.start[p], to: m.start[p + 1] };
+    if (!MotionModel.ready(this.d)) return null;
+    const by = this.indexed();
+    if (!by) return null;
     const { own, ids } = positionRows(this.d);
     const rows: number[] = [];
-    for (let k = this.byPerson.start[p]; k < this.byPerson.start[p + 1]; k++) {
-      const r = this.byPerson.rows[k];
+    for (let k = by.start[p]; k < by.start[p + 1]; k++) {
+      const r = by.rows[k];
       if ((!own || own[ids![r]]) && Number.isFinite(this.d.px[r]) && (!rows.length || this.d.time![r] - this.d.time![rows[rows.length - 1]] > 1e-3)) rows.push(r);
     }
     return { rows, from: 0, to: rows.length };

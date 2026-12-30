@@ -23,6 +23,8 @@ export const CUFFED_COLUMNS = ['cuffed', 'handcuffed', 'zipcuffed', 'arrested', 
 
 /** How the hands hold the weapon - `holstered`, `low_ready`, `high_ready`, `ads`, `ready` -, a word (`figures/personActions.ts` `weaponCode`). */
 export const WEAPON_STATE_COLUMNS = ['weaponstate', 'weapon_state', 'weaponpose', 'weapon_pose'];
+/** Aiming down the sights, a flag: at the eye while it says so, carried at the ready else; where no weapon state word is held. */
+export const AIMING_COLUMNS = ['aiming', 'is_aiming', 'isaiming', 'ads', 'is_ads'];
 
 /**
  * The item in a person's hands, in the game's own words (Ready or Not's `item`: `G3A4`, `Tablet`, `None`): drawn in their
@@ -33,7 +35,7 @@ export const WEAPON_STATE_COLUMNS = ['weaponstate', 'weapon_state', 'weaponpose'
 export const HELD_ITEM_COLUMNS = ['item', 'helditem', 'held_item', 'activeitem', 'active_item', 'equippeditem', 'equipped_item', 'activeweapon', 'active_weapon', 'currentweapon', 'current_weapon', 'weapon'];
 
 /** Every one of them: what a reader asks of the columns left in the files (`data/columnWant.ts`), and what a load keeps. */
-export const POSTURE_COLUMNS: readonly string[] = ['stance', 'posture', 'pose', 'lean', 'leaning', 'peek', ...CROUCH_COLUMNS, ...PRONE_COLUMNS, ...DOWN_COLUMNS, ...AIR_COLUMNS, ...GROUND_COLUMNS, ...SURRENDER_COLUMNS, ...CUFFED_COLUMNS, ...WEAPON_STATE_COLUMNS, ...BEHAVIOUR_COLUMNS, ...MOVE_STYLE_COLUMNS, ...HELD_ITEM_COLUMNS.filter((c) => c !== 'weapon')];
+export const POSTURE_COLUMNS: readonly string[] = ['stance', 'posture', 'pose', 'lean', 'leaning', 'peek', ...CROUCH_COLUMNS, ...PRONE_COLUMNS, ...DOWN_COLUMNS, ...AIR_COLUMNS, ...GROUND_COLUMNS, ...SURRENDER_COLUMNS, ...CUFFED_COLUMNS, ...WEAPON_STATE_COLUMNS, ...AIMING_COLUMNS, ...BEHAVIOUR_COLUMNS, ...MOVE_STYLE_COLUMNS, ...HELD_ITEM_COLUMNS.filter((c) => c !== 'weapon')];
 
 const NAMES = new Set(POSTURE_COLUMNS);
 

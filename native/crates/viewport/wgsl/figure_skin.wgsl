@@ -174,8 +174,11 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
   var crouch : f32 = select(up, stance, stance <= 1.0);
   if (act == 3) { crouch = max(crouch, pr * up); }
   // The weapon state in whole 63rds, EMPTY_HANDS over it where the hands hold no item (personRig.ts itemAway).
-  let wraw = select(0i, i32(floor(pr * 63.0 + 0.5)), act == 7);
-  if (act == 7 && (wraw & 7i) == 6i) { crouch = max(crouch, up); }
+  // A shot carries the state it is fired from, a reload has the weapon before the chest (firePart).
+  let raw = i32(floor(pr * 63.0 + 0.5));
+  let wraw = select(select(select(0i, 1i, act == 2), raw >> 3u, act == 1), raw, act == 7);
+  if (act == 1) { pr = f32(raw & 7i) / 7.0; }
+  if (act == 7 && wraw < 16i && (wraw & 7i) == 6i) { crouch = max(crouch, up); }
   // Killed: over backwards from standing or kneeling; who lies stays lying.
   let fall = select(0.0, pr * up, act == 5);
   let alive = select(1.0, 1.0 - pr, act == 5);
@@ -214,8 +217,12 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     nod = -0.4 * pr;
   }
   // How the hands hold the weapon: its state is the progress (personRig.ts WEAPON, WEAPON_HOLD).
-  let wcode = min(wraw & 7i, 6i);
-  if (act == 7) { hold = select(select(select(select(0.0, -1.3, wcode == 6), -1.3, wcode == 5), 0.8, wcode == 3), -0.6, wcode == 2) * up; }
+  // On the way from the ready to another (WEAPON_WAY): that one and the share.
+  let way = wraw - 16i;
+  let wcode = select(min(wraw & 7i, 6i), 1i, way >= 0i);
+  let wto = select(select(select(3i, 2i, way < 32i), 4i, way < 16i), 0i, way < 0i);
+  let wm = select((f32(way & 15i) + 0.5) / 16.0, 0.0, way < 0i);
+  if (act == 7 || act == 1) { hold += mix(select(select(select(select(0.0, -1.3, wcode == 6), -1.3, wcode == 5), 0.8, wcode == 3), -0.6, wcode == 2), select(select(select(select(0.0, -1.3, wto == 6), -1.3, wto == 5), 0.8, wto == 3), -0.6, wto == 2), wm) * up; }
   // What the eyes and the weapon turn by to stay on the aim, whatever the body under them does.
   let level = (aim - tau) * alive + side * lie * 1.57079633;
   var o : vec3<f32> = p0;
@@ -251,10 +258,11 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     elbow = mix(elbow, arms.x, k);
     shoulder = mix(shoulder, arms.y, k);
     // Holding the weapon (personRig.ts WEAPON_ARMS): the arms before the chest, the hands in together.
-    let wa = select(select(select(select(select(select(select(vec3<f32>(0.0), vec3<f32>(2.5, 2.2, 0.75), wcode == 6), vec3<f32>(0.0, 0.0, 0.0), wcode == 5), vec3<f32>(0.9, 1.3, 0.7), wcode == 4), vec3<f32>(2.1, 0.55, 0.5), wcode == 3), vec3<f32>(0.8, 0.35, 0.45), wcode == 2), vec3<f32>(1.4, 0.45, 0.55), wcode == 1), vec3<f32>(0.0, 0.0, 0.0), wcode == 0);
+    var wa = mix(select(select(select(select(select(select(select(vec3<f32>(0.0), vec3<f32>(2.5, 2.2, 0.75), wcode == 6), vec3<f32>(0.0, 0.0, 0.0), wcode == 5), vec3<f32>(0.9, 1.3, 0.7), wcode == 4), vec3<f32>(2.1, 0.55, 0.5), wcode == 3), vec3<f32>(0.8, 0.35, 0.45), wcode == 2), vec3<f32>(1.4, 0.45, 0.55), wcode == 1), vec3<f32>(0.0, 0.0, 0.0), wcode == 0), select(select(select(select(select(select(select(vec3<f32>(0.0), vec3<f32>(2.5, 2.2, 0.75), wto == 6), vec3<f32>(0.0, 0.0, 0.0), wto == 5), vec3<f32>(0.9, 1.3, 0.7), wto == 4), vec3<f32>(2.1, 0.55, 0.5), wto == 3), vec3<f32>(0.8, 0.35, 0.45), wto == 2), vec3<f32>(1.4, 0.45, 0.55), wto == 1), vec3<f32>(0.0, 0.0, 0.0), wto == 0), wm);
+    if (act == 2 && limb < 4.5) { wa.y -= 0.45 * sp; }
     let kw = select(0.0, up * alive, wa.x != 0.0);
     elbow = mix(elbow, wa.x, kw);
-    shoulder = mix(shoulder, wa.y + select(0.0, 0.7 * clamp(level, -0.8, 1.1), wcode == 4), kw);
+    shoulder = mix(shoulder, wa.y + select(select(0.0, wm, wto == 4), 1.0, wcode == 4) * 0.7 * clamp(level, -0.8, 1.1), kw);
     o = personRotZ(o, Q.xy, elbow, wQ, point);
     o = personRotZ(o, P.xy, shoulder, wP, point);
     if (k > 0.0) { o = personRotX(o, P.yz, select(1.0, -1.0, limb < 4.5) * arms.z * k, wP, point); }
@@ -263,7 +271,7 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     o = personRotX(o, vec2<f32>(1.25 * L, 0.0), roll, 1.0, point);
   } else if (limb > 0.5) {
     // A held item the hands do not hold now: all of it at one point, drawn as nothing.
-    if (limb > 7.5 && point && (act == 4 || act == 6 || (act == 7 && (wraw >= 8i || wcode == 5i || wcode == 6i)))) { o = Q; }
+    if (limb > 7.5 && point && (act == 4 || act == 6 || (act == 7 && wraw < 16i && (wraw >= 8i || wcode == 5i || wcode == 6i)))) { o = Q; }
     o = personRotZ(o, Q.xy, select(clamp(level, -0.8, 1.1) + nod, level + hold, limb > 6.5), wQ, point);
     o = personRotZ(o, P.xy, tau, wP, point);
     o = personRotX(o, P.yz, roll, wP, point);
