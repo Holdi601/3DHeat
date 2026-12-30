@@ -33,6 +33,7 @@ import { Staged } from '../Staged';
 import { UnitsSettings } from '../UnitsPicker';
 import { FigureControls } from '../panels/FigureControls';
 import { ObjectivesPanel } from '../match/ObjectivesPanel';
+import { ObjectivesNow } from '../match/ObjectivesNow';
 import { BuildingsAndRoofs } from './BuildingsAndRoofs';
 import { figuresPart } from './figuresPart';
 import { PeopleStates } from './PeopleStates';
@@ -50,6 +51,7 @@ export function ReplayPanel() {
       <ObjectivesPanel />
       <CameraPanel />
       <UnitList />
+      <ObjectivesNow />
       <EventList />
       <BookmarkPanel />
       <TacticalLookPanel />

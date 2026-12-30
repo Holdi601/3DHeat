@@ -208,6 +208,9 @@ function afterFrame(): Promise<void> {
   });
 }
 
+/** The kinds of rows that are things in the world, not anybody (`kind`). */
+const THING_KIND = /^(object|mission|world|environment)$/i;
+
 export function* unitsSteps(d: Dataset): Generator<void, UnitIndex, void> {
   const hit = cache.get(rowsOf(d));
   if (hit) return hit;
@@ -280,6 +283,9 @@ export function* unitsSteps(d: Dataset): Generator<void, UnitIndex, void> {
     // Weapons are their own: one entry per flight, named by launcher and weapon.
     // A recorded camera is a unit of its own, not another life of the player it belongs to.
     const camera = cams.persons[p] === 1;
+    // Rows of things - doors, the score, evidence (kind object or mission) - or of nobody at all are no unit:
+    // they made an unnamed entry in the list (Ready or Not, and other converters' world rows).
+    if (!weapon && !camera && !sent && (THING_KIND.test(kind.trim()) || (!who && !vehicle && !type.trim() && !(d.personLabels[p] ?? '').trim()))) continue;
     const key = !weapon && !camera && !sent && who && !overlay ? who : `#${p}`;
     const t0 = d.time && first >= 0 ? d.time[first] : 0;
     const t1 = d.time && last >= 0 ? d.time[last] : 0;

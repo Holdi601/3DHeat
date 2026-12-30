@@ -175,6 +175,19 @@ async function shooter(width) {
   const head = await p.locator('.uc-now-values').first().innerText();
   check('its header says values', head.trim().length > 0, head);
   await shot('person-card');
+  // One part for the figures: "Style and figures" has them, the Team viewer no longer repeats them in Match.
+  const style = await part('docks.style.title');
+  const header = await style.locator('header .sec-value').first().innerText().catch(() => '');
+  check('the style part says Natural or Tactical on its header', /Natural|Tactical/.test(header), header);
+  check('the figures settings are in "Style and figures"', (await style.locator('text=Unit models').count()) >= 1);
+  check('and not in the Team viewer', (await p.locator('[data-section="heat.teamPanel.title"] >> text=Unit models').count()) === 0);
+  check('no Figures part of its own', (await p.locator('[data-section="units.figures.title"]').count()) === 0);
+  // The cut bar with nothing cut lets the view show through (where the level has floors to cut to).
+  const rest = await p.evaluate(() => {
+    const el = document.querySelector('.cut-bar');
+    return el ? { rest: el.classList.contains('rest'), bg: getComputedStyle(el).backgroundColor } : null;
+  });
+  if (rest) check('the cut bar at rest is on no panel', rest.rest && /rgba\(0, 0, 0, 0\)|transparent/.test(rest.bg), JSON.stringify(rest));
   check('no error on the page', !errors.length, errors.join(' | '));
   await ctx.close();
 }

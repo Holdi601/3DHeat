@@ -56,6 +56,7 @@
    "direction.section",
    "docks.abilities.title",
    "docks.abilities.titleSiege",
+   "docks.objectivesNow.title",
    "docks.people.title",
    "docks.shots.title",
    "docks.smallMap.title",
@@ -225,6 +226,17 @@
    "docks.abilities.targets"
   ],
   "docks.abilities.titleSiege": [],
+  "docks.objectivesNow.title": [
+   "docks.objectivesNow.flyTitle",
+   "docks.objectivesNow.held",
+   "docks.objectivesNow.howDrawn",
+   "docks.objectivesNow.neutral",
+   "docks.objectivesNow.none",
+   "docks.objectivesNow.off",
+   "docks.objectivesNow.played",
+   "docks.objectivesNow.title",
+   "docks.objectivesNow.waiting"
+  ],
   "docks.people.title": [
    "docks.people.hold.ads",
    "docks.people.hold.high",
@@ -4032,6 +4044,8 @@
   "docks.list.onlyTitle",
   "docks.look.natural",
   "docks.look.tactical",
+  "docks.objectivesNow.flyTitle",
+  "docks.objectivesNow.howDrawn",
   "docks.open.title",
   "docks.page.close",
   "docks.page.hideAll",

@@ -14,15 +14,4 @@ export interface CutUse {
   box: boolean;
 }
 
-export const cutAtRest = (u: CutUse): boolean =>
-  !(
-    u.on ||
-    u.outside ||
-    u.follow ||
-    u.dragging ||
-    u.held ||
-    u.exact ||
-    u.boxing ||
-    u.side ||
-    u.box
-  );
+export const cutAtRest = (u: CutUse): boolean => !(u.on || u.outside || u.follow || u.dragging || u.held || u.exact || u.boxing || u.side || u.box);

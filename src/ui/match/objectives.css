@@ -96,3 +96,39 @@
 .objective-legend-zone.capturing {
   background: conic-gradient(#e8e8e0 0.4turn, rgba(12, 14, 18, 0.85) 0);
 }
+
+/* Players › Objectives: each zone and site with its state now, a click flies there. */
+.obj-now {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.obj-now button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+}
+
+.obj-now i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.obj-now b {
+  min-width: 2ch;
+}
+
+.obj-now span {
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

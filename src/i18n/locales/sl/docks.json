@@ -568,5 +568,15 @@
   "docks.people.side.aiTeam": "AI team mate",
   "docks.people.side.suspect": "suspect",
   "docks.people.side.civilian": "civilian",
-  "docks.people.statesHint": "Untick to leave those people out while they are so; the filter bar shows it, and the heat leaves the same moments out."
+  "docks.people.statesHint": "Untick to leave those people out while they are so; the filter bar shows it, and the heat leaves the same moments out.",
+  "docks.objectivesNow.title": "Objectives",
+  "docks.objectivesNow.off": "Objectives are switched off: Display › Objectives.",
+  "docks.objectivesNow.none": "No zone or site is drawn at this moment.",
+  "docks.objectivesNow.flyTitle": "Fly there",
+  "docks.objectivesNow.held": "held",
+  "docks.objectivesNow.neutral": "neutral",
+  "docks.objectivesNow.capturing": "being captured, {share} %",
+  "docks.objectivesNow.played": "played now",
+  "docks.objectivesNow.waiting": "not played now",
+  "docks.objectivesNow.howDrawn": "How they are drawn"
 }

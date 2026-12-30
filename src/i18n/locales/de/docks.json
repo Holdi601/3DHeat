@@ -568,5 +568,15 @@
   "docks.people.side.aiTeam": "KI-Teamkamerad",
   "docks.people.side.suspect": "Verdächtiger",
   "docks.people.side.civilian": "Zivilist",
-  "docks.people.statesHint": "Abhaken, um diese Personen auszublenden, solange sie so sind; die Filterleiste zeigt es, und die Heatmap lässt dieselben Momente weg."
+  "docks.people.statesHint": "Abhaken, um diese Personen auszublenden, solange sie so sind; die Filterleiste zeigt es, und die Heatmap lässt dieselben Momente weg.",
+  "docks.objectivesNow.title": "Ziele",
+  "docks.objectivesNow.off": "Ziele sind ausgeschaltet: Anzeige › Ziele.",
+  "docks.objectivesNow.none": "In diesem Moment ist keine Zone und kein Ort gezeichnet.",
+  "docks.objectivesNow.flyTitle": "Dorthin fliegen",
+  "docks.objectivesNow.held": "gehalten",
+  "docks.objectivesNow.neutral": "neutral",
+  "docks.objectivesNow.capturing": "wird eingenommen, {share} %",
+  "docks.objectivesNow.played": "wird gerade gespielt",
+  "docks.objectivesNow.waiting": "gerade nicht gespielt",
+  "docks.objectivesNow.howDrawn": "Wie sie gezeichnet werden"
 }

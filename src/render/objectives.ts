@@ -53,6 +53,8 @@ export interface ObjectiveLabel {
   /** A zone's capture under way, 0..1, and the capturing side's colour. */
   progress?: number;
   by?: [number, number, number];
+  /** A zone's owner now (0 nobody, else the replay's team number), a site's 255 while its round is played. */
+  owner?: number;
 }
 
 /** The shapes of one objective, laid on the ground. */
@@ -106,7 +108,7 @@ const TARGET: [number, number, number] = [1, 0.58, 0.16];
 /** A bomb site while its round is shown (`siteActive`): amber, apart from both teams' colours. */
 const SITE: [number, number, number] = [1, 0.74, 0.18];
 /** The owner a bomb site has while it is the one played: drawn in `SITE`, not a team's colour. */
-const SITE_OWNER = 255;
+export const SITE_OWNER = 255;
 /** A bomb site's rooms are a few metres high: its outline and fill lie this close over the floor (data units). */
 const SITE_LIFT = 0.05;
 const SITE_TRI_LIFT = 0.08;
@@ -779,7 +781,7 @@ export class ObjectiveLayerDraw {
         const rgb = ownerRgb(st.owner, f);
         if (o.type === 'bomb_site') {
           // A site's room by its name, in amber while its round is shown.
-          labels.push({ x: p.anchor[0], y: p.anchor[1], z: p.anchor[2], kind: 'site', text: o.name, rgb, priority: st.owner ? 5 : 4 });
+          labels.push({ x: p.anchor[0], y: p.anchor[1], z: p.anchor[2], kind: 'site', text: o.name, rgb, priority: st.owner ? 5 : 4, owner: st.owner });
           continue;
         }
         // A capture under way: how far it has come and by whom, for the letter's ring.
@@ -795,6 +797,7 @@ export class ObjectiveLayerDraw {
           text: o.letter,
           rgb,
           priority: 4,
+          owner: st.owner,
         });
         continue;
       }
