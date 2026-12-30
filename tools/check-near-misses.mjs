@@ -10,14 +10,18 @@
  *   3. frame times (p50, p99, max of the page's frame intervals) while the camera circles the map heat with near
  *      misses at the shooter: one match, and `--many` (default 2000) matches overlaid.
  *
- *   node tools/check-near-misses.mjs [--shot=<dir>] [--many=2000] [--url=http://127.0.0.1:5296/] [--port=5296] [--strict]
+ *   4. with `--data=<file>[,<file>...]` (or the paths in `<shot>/data.txt`) (converted recordings with `nearmiss` rows, kept local): each loaded through
+ *      the app, the near misses read, the map heat at the target and at the shooter and the most-missed unit's
+ *      misses shot, the sentence said, and the frame times while the camera circles.
+ *
+ *   node tools/check-near-misses.mjs [--shot=<dir>] [--many=2000] [--data=<files>] [--url=http://127.0.0.1:5296/] [--port=5296] [--strict]
  *
  * `--strict` fails (exit 1) when a check fails or a frame p99 is over 25 ms / a max over 100 ms. Starts its own dev
  * server unless `--url` is given; hold the GPU lock (agent rules) - it uses the graphics card, headless. The
  * browser is closed when its processes pass 10 GB. Synthetic data only.
  */
 import { spawn, execSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 
@@ -27,6 +31,15 @@ const PORT = Number(opt('port', 5296));
 const MANY = Number(opt('many', 2000));
 const SHOT = opt('shot');
 const STRICT = argv.includes('--strict');
+/** Real recordings: `--data`, else one path a line in `<shot>/data.txt` (for a run queued before the files came). */
+const listed = () => {
+  try {
+    return SHOT ? readFileSync(path.join(SHOT, 'data.txt'), 'utf8').split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+};
+const DATA = opt('data') ? opt('data').split(',').filter(Boolean) : listed();
 if (SHOT) mkdirSync(SHOT, { recursive: true });
 
 let server = null;
@@ -275,6 +288,73 @@ try {
   await shot('map-many-shooter');
   const many = await circle({ x: -280, y: 0, z: 0 }, 1200, 8);
   report(`frames, ${MANY} matches (${manyRows} rows)`, !STRICT || (many.p99 <= 25 && many.max <= 100), ms(many));
+
+  // ---- 4. real recordings.
+  for (let i = 0; i < DATA.length; i++) {
+    const file = DATA[i];
+    const ext = path.extname(file) || '.parquet';
+    const body = readFileSync(file);
+    await page.route(`**/__nmprobe/${i}${ext}`, (r) => r.fulfill({ body, contentType: 'application/octet-stream' }));
+    await nmSet({ on: false, unitShow: 'hits', place: 'target', show: 'misses', closer: null });
+    const info = await page.evaluate(async (url) => {
+      const h = globalThis.__3dheat;
+      const st = h.useStore;
+      st.getState().setDataset?.(null);
+      await h.loadUrls([url]);
+      const t0 = performance.now();
+      while (performance.now() - t0 < 240_000) {
+        const s = st.getState();
+        if (s.dataset && !s.load?.active) break;
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      const d = st.getState().dataset;
+      if (!d) return null;
+      st.getState().setMode('heat');
+      st.getState().patchTimeline({ mode: 'all' });
+      const M = await h.modules['nearmiss/model']();
+      let set = M.nearMissesOf(d);
+      for (let k = 0; k < 60 && !set.misses.length && M.hasNearMisses(d); k++) {
+        await new Promise((r) => setTimeout(r, 500));
+        set = M.nearMissesOf(d);
+      }
+      const byVehicle = new Map();
+      for (const m of set.misses) byVehicle.set(m.vehicle, (byVehicle.get(m.vehicle) ?? 0) + 1);
+      const top = [...byVehicle].sort((a, b) => b[1] - a[1])[0];
+      const kinds = {};
+      for (const m of set.misses) kinds[m.kind] = (kinds[m.kind] ?? 0) + 1;
+      let cx = 0, cz = 0;
+      for (const m of set.misses) (cx += m.at[0]), (cz += m.at[2]);
+      return { rows: d.count, game: set.game, misses: set.misses.length, situations: set.situations, limits: set.limits, kinds, hasFrom: set.hasFrom, hasImpact: set.hasImpact, hasLocal: set.hasLocal, top: top ?? null, centre: set.misses.length ? { x: cx / set.misses.length, z: cz / set.misses.length } : null };
+    }, `/__nmprobe/${i}${ext}`);
+    if (!info) {
+      report(`real ${i + 1}`, false, 'did not load');
+      continue;
+    }
+    report(`real ${i + 1} read`, info.misses > 0, `${info.rows} rows, game ${info.game}, ${info.misses} near misses in ${info.situations} situations, kinds ${JSON.stringify(info.kinds)}, near ${info.limits.near} m / far ${info.limits.far} m, shooter places ${info.hasFrom}, impacts ${info.hasImpact}, offsets ${info.hasLocal}`);
+    if (!info.misses) continue;
+    await nmSet({ on: true, place: 'target' });
+    await page.evaluate(() => globalThis.__3dheat_engine.frameAction?.());
+    await settle(4000);
+    await shot(`real-${i + 1}-target`);
+    if (info.hasFrom) {
+      await nmSet({ place: 'shooter' });
+      await settle(4000);
+      await shot(`real-${i + 1}-shooter`);
+    }
+    const f = info.centre ? await circle({ x: info.centre.x, y: 0, z: info.centre.z }, 400, 6) : null;
+    if (f) report(`real ${i + 1} frames`, !STRICT || (f.p99 <= 25 && f.max <= 100), ms(f));
+    await nmSet({ place: 'target' });
+    const text = await page.evaluate(() => document.body.innerText);
+    report(`real ${i + 1} sentence`, null, (text.match(/(Usually [^\n]*|\d+ % of the [^\n]*)/) ?? ['not shown'])[0]);
+    if (info.hasLocal && info.top) {
+      await page.evaluate(async () => (await globalThis.__3dheat.modules['state/raceStore']()).useRaceStore.getState().setTab('vehicle'));
+      await page.evaluate(async (v) => (await globalThis.__3dheat.modules['state/vehicleStore']()).useVehicleStore.getState().patch({ vehicle: v, turntable: false }), info.top[0]);
+      await nmSet({ unitShow: 'both' });
+      await settle(5000);
+      await shot(`real-${i + 1}-unit`);
+      await page.evaluate(async () => (await globalThis.__3dheat.modules['state/raceStore']()).useRaceStore.getState().setTab('heat'));
+    }
+  }
 } catch (e) {
   report('run', false, String(e?.stack ?? e));
 } finally {

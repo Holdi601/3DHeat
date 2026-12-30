@@ -113,6 +113,7 @@ if (import.meta.env.DEV) {
       'state/matchStore': () => import('./state/matchStore'),
       'state/vehicleStore': () => import('./state/vehicleStore'),
       'state/nearMissStore': () => import('./state/nearMissStore'),
+      'nearmiss/model': () => import('./nearmiss/model'),
       'ui/replay/bookmarks': () => import('./ui/replay/bookmarks'),
       'mass/client': () => import('./mass/client'),
       'mass/outcomeClient': () => import('./mass/outcomeClient'),
