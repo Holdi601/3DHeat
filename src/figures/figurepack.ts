@@ -1004,8 +1004,8 @@ export async function fetchFigurePackIndex(): Promise<FigurePackIndex | null> {
 // ---------------------------------------------------------------------------------------------------------------
 // Items a person holds (`holdItem.ts`, `heldItems.ts`)
 
-/** Which items of a pack are held in the hands: weapons and gadgets (not doors, armour or props). */
-const HELD_KINDS = /\b(weapon|gadget)\b/i;
+/** Which items of a pack are held in the hands: weapons and gadgets, by those words or by their class as Counter-Strike's pack has it (not doors, armour, equipment worn or props). */
+const HELD_KINDS = /\b(weapon|gadget|pistol|rifle|sniper|smg|shotgun|lmg|knife|grenade|taser|c4)\b/i;
 
 /** A weapon or gadget of a pack: its unit id, its names, and its model's name (`item@model:<game>:<unit>`). */
 export interface PackItem {

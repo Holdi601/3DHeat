@@ -457,6 +457,7 @@ export class FigureReplay {
     this.tactical = tacticalColumns(d);
     this.loadout = this.tactical ? null : loadoutColumns(d);
     this.lastGun.clear();
+    this.lastKind.clear();
     this.stanceCol = d.attrs.find((a) => STANCE_COLUMN.test(a.name.trim())) ?? null;
     this.stanceOf = this.stanceCol && this.stanceCol.kind === 'category' ? (this.stanceCol.categories ?? []).map((c) => stanceFrom(c)) : null;
     this.leanCol = d.attrs.find((a) => LEAN_COLUMN.test(a.name.trim())) ?? null;
@@ -665,6 +666,31 @@ export class FigureReplay {
     const item = row >= 0 ? this.heldItems(d)?.at(row) : '';
     const k = item ? this.holding(kind, item) : kind;
     return k === most || personClipsHere(k) ? k : most;
+  }
+
+  /** Whether a kind is drawn as itself at once: made, and its pack model here. */
+  private ready(kind: string): boolean {
+    return this.madeKinds.has(kind) && !packFigurePending(kind);
+  }
+
+  /** The figure each person was last drawn as. */
+  private readonly lastKind = new Map<number, string>();
+
+  /**
+   * What a pack's person is drawn as while `kind` (them with another item, or with none) is still on its way: the same
+   * body as last drawn, with the item held most, or alone, whichever is here; `kind` where none is. A change of item
+   * never makes a person a box or a simple figure for a moment. Asks for `kind`.
+   */
+  private readyKind(d: Dataset, row: number, own: string, kind: string): string {
+    const p = d.personId![row];
+    if (!this.ready(kind)) {
+      this.templateSoon(kind);
+      const last = this.lastKind.get(p);
+      if (last && last !== kind && (splitHeld(last)?.person ?? last) === own && this.ready(last)) return last;
+      for (const k of [this.heldKind(d, row, own), own]) if (k !== kind && this.ready(k)) return k;
+    }
+    this.lastKind.set(p, kind);
+    return kind;
   }
 
   /**
@@ -1124,8 +1150,8 @@ export class FigureReplay {
     for (let p = 0; p < persons; p++) {
       if (idx.start[p + 1] <= idx.start[p]) continue;
       const kind = this.kindOf(d, idx.rows[idx.start[p]]);
-      // One moved by their game's own clips: the figure with each item they hold asked for too (`heldKindAt`).
-      if (kind && clipSource(kind)?.skin) this.askHolding(d, kind, idx.rows.subarray(idx.start[p], idx.start[p + 1]));
+      // One moved by their game's own clips: as they are drawn most of the time first, everybody.
+      if (kind && clipSource(kind)?.skin) personClipsHere(this.heldKind(d, idx.rows[idx.start[p]], kind));
       if (!kind || seen.has(kind)) continue;
       seen.add(kind);
       // Asked of the worker that builds figures where there is one (`builtFigure`); else built here.
@@ -1133,7 +1159,15 @@ export class FigureReplay {
         this.template(kind)?.coarse?.();
         this.madeKinds.set(kind, packFigureSource(kind));
       }
-      yield p / persons;
+      yield (0.8 * p) / persons;
+    }
+    // Then with each other item they hold (`heldKindAt`): asked for first, they kept others waiting as simple figures.
+    for (let p = 0; p < persons; p++) {
+      if (idx.start[p + 1] <= idx.start[p]) continue;
+      const kind = this.kindOf(d, idx.rows[idx.start[p]]);
+      if (!kind || !clipSource(kind)?.skin) continue;
+      this.askHolding(d, kind, idx.rows.subarray(idx.start[p], idx.start[p + 1]));
+      yield 0.8 + (0.2 * p) / persons;
     }
   }
 
@@ -1392,7 +1426,7 @@ export class FigureReplay {
       // A pack's person with the item they hold in their hands (`heldItems.ts`).
       // People moved by their game's own clips hold it in one figure (bound to the hand's joint); the others hold the
       // row's own item as a figure beside them (`itemBeside`), whatever it is at the moment.
-      if (kind && row >= 0 && clipSource(kind)?.skin) kind = this.heldKindAt(d, row, kind);
+      if (kind && row >= 0 && clipSource(kind)?.skin) kind = this.readyKind(d, row, kind, this.heldKindAt(d, row, kind));
       // A wreck's colour, and the dead bit that crosses out its symbol; an instance carries the colour negated.
       const wreck = dead ? wreckColour([cubes[c + 3], cubes[c + 4], cubes[c + 5]]) : null;
       const shown: [number, number, number] = wreck ? wreck : [cubes[c + 3], cubes[c + 4], cubes[c + 5]];

@@ -7,7 +7,8 @@
  *
  *   node tools/check-walk.mjs --data=<recording> --out=<folder> [--level=<game>/<name>] [--url=...] [--webgl] [--only=walk,run]
  *
- * Fails (exit 1) when a person who moves is drawn in one unchanging pose.
+ * Fails (exit 1) when a person who moves is drawn in one unchanging pose, when a movement the recording has is not
+ * drawn, and when the person shown is a box or a simple figure standing in for their model.
  */
 
 import { chromium } from 'playwright';
@@ -74,6 +75,12 @@ try {
       const wcol = weaponCodes(d.attrs.find((a) => /^weapon_?(state|pose)$/i.test(a.name)));
       const now = personNow();
       const best = {};
+      const ev = d.attrs.find((a) => /^events?$/i.test(a.name.trim()) && a.categories);
+      const died = new Map();
+      if (ev) {
+        const dead = new Set(ev.categories.flatMap((c, i) => (/^(death|died|dead)$/i.test(c.trim()) ? [i] : [])));
+        for (let r = 0; r < d.count; r++) if (dead.has(ev.data[r])) died.set(d.personId[r], Math.min(d.time[r], died.get(d.personId[r]) ?? Infinity));
+      }
       const offer = (kind, score, p, t) => {
         if (only && !only.includes(kind)) return;
         // The best moment of each of a few people: one may be out of sight then.
@@ -85,6 +92,9 @@ try {
         l.sort((a, b) => b.score - a.score);
         l.length = Math.min(l.length, 5);
       };
+      const { deadAt, deathsSoon } = await import('/src/data/deaths.ts');
+      let deaths = null;
+      for (let i = 0; i < 600 && !(deaths = deathsSoon(d)); i++) await raf();
       const people = [];
       for (let p = 0; p + 1 < idx.start.length && people.length < 200; p++) {
         const [a, b] = [idx.start[p], idx.start[p + 1]];
@@ -98,7 +108,8 @@ try {
         }
         // Nor who never looks anywhere: doors and things on the ground.
         if (rows.length < 20 || (d.yaw && !rows.some((r) => Number.isFinite(d.yaw[r])))) continue;
-        // Grenades, gadgets and shells have tracks too.
+        // Grenades, gadgets, drones and shells have tracks too.
+        if (!t && fr.closeQuarters(d)) continue;
         if (t && !t.person && !t.rig && t.domain !== 'person') continue;
         people.push({ p, kind, person: !!t?.person || /person/.test(JSON.stringify(t?.domain ?? '')) });
         const tr = end(trackSteps(d, cols, { rows, from: 0, to: rows.length }, 0.9, p));
@@ -115,6 +126,8 @@ try {
           return [d.yaw?.[rows[lo]] ?? NaN, rows[lo]];
         };
         for (let s = t0 + 0.6; s < t1 - 0.6; s += 0.25) {
+          // The dead move no more.
+          if (deaths?.any && (deadAt(deaths, p, s) || deadAt(deaths, p, s + 0.6))) continue;
           const v = [-0.4, 0, 0.4].map((o) => ({ ...tr.at(s + o, NaN, NaN, now) }));
           const lo = Math.min(...v.map((x) => x.speed));
           const hi = Math.max(...v.map((x) => x.speed));
@@ -143,15 +156,7 @@ try {
         }
         for (let k = acts.start[p]; k < acts.start[p + 1]; k++) offer(['', 'fire', 'reload', 'use'][acts.code[k]] ?? 'act', tr.speedAt(acts.time[k]) + 0.1, p, acts.time[k] + 0.4);
       }
-      const ev = d.attrs.find((a) => /^events?$/i.test(a.name.trim()) && a.categories);
-      if (ev) {
-        const dead = new Set(ev.categories.flatMap((c, i) => (/^(death|died|dead)$/i.test(c.trim()) ? [i] : [])));
-        for (let r = 0; r < d.count; r++)
-          if (dead.has(ev.data[r])) {
-            offer('death', 1, d.personId[r], d.time[r] + 0.35);
-            break;
-          }
-      }
+      for (const [p, t] of [...died].slice(0, 5)) offer('death', 1, p, t + 0.35);
       globalThis.__walk = { units: unitsPerMetreOf(d) };
       return { people: people.slice(0, 40), best, posture: cols && Object.keys(cols).filter((k) => cols[k]), attrs: d.attrs.map((a) => a.name), units: unitsPerMetreOf(d) };
     },
@@ -190,9 +195,14 @@ try {
         };
         place();
         // The models come from their files first.
-        for (let i = 0; i < (globalThis.__walk.seen ? 90 : 1200); i++) await raf();
+        const { packModelsStatus } = await import('/src/figures/packModels.ts');
+        for (let i = 0; i < 90; i++) await raf();
+        const until = performance.now() + (globalThis.__walk.seen ? 10_000 : 60_000);
+        while (packModelsStatus().loading && performance.now() < until) await raf();
         globalThis.__walk.seen = true;
         const words = [];
+        const drawn = new Set();
+        const data = st.getState().dataset;
         for (let i = 0; i < 6; i++) {
           st.getState().seek(t - 0.35 + i * 0.14);
           for (let k = 0; k < 8; k++) await raf();
@@ -207,10 +217,12 @@ try {
           // The figure's middle, coarse: what of it changes from picture to picture.
           const g = cx.getImageData(i * 260 + 60, 40, 140, 330).data;
           words.push(g);
+          const as = e.figureReplay.placed.find((x) => x.row >= 0 && data.personId[x.row] === p);
+          drawn.add(!as ? 'a box' : `${as.kind}${as.kind.includes('@model:') && !as.shown ? ' as a simple figure' : ''}`);
         }
         let changed = 0;
-        for (let i = 1; i < 6; i++) for (let k = 0; k < words[0].length; k += 4) if (Math.abs(words[i][k] - words[i - 1][k]) > 24) changed++;
-        return { url: cv.toDataURL('image/jpeg', 0.9), changed: changed / (5 * 140 * 330) };
+        for (let i = 1; i < 6; i++) for (let k = 0; k < words[0].length; k += 4) if ([0, 1, 2].some((c) => Math.abs(words[i][k + c] - words[i - 1][k + c]) > 24)) changed++;
+        return { url: cv.toDataURL('image/jpeg', 0.9), changed: changed / (5 * 140 * 330), drawn: [...drawn], loading: packModelsStatus().loading };
       },
       [m.p, m.t, !/stand|turn|death/.test(kind)],
     );
@@ -223,8 +235,9 @@ try {
     }
     writeFileSync(`${OUT}/${kind}.jpg`, Buffer.from(r.url.split(',')[1], 'base64'));
     const still = /walk|run|sprint|side|back|crawl/.test(kind) && r.changed < 0.004;
-    if (still) failed++;
-    console.log(`  ${kind}: person ${m.p} (${found.people.find((x) => x.p === m.p)?.kind}) at ${m.t.toFixed(2)} s, ${(100 * r.changed).toFixed(1)} % of the picture changes${still ? ' - NOT MOVING' : ''}`);
+    const stand = r.drawn.some((x) => / simple |^a box/.test(x));
+    if (still || stand) failed++;
+    console.log(`  ${kind}: person ${m.p} (${r.drawn.join(' / ')}${r.loading ? `; ${r.loading} figures still loading` : ''}${stand ? ' - NOT THEIR MODEL' : ''}) at ${m.t.toFixed(2)} s, ${(100 * r.changed).toFixed(1)} % of the picture changes${still ? ' - NOT MOVING' : ''}`);
   }
   // Everybody in view, playing the same seconds, people moving and not in turn: what the movement costs a frame.
   const frames = await page.evaluate(async () => {
@@ -271,6 +284,10 @@ try {
     const told = (x) => ({ half: at(x.dt, 0.5), most: at(x.dt, 0.99), worst: at(x.dt, 1), late: x.dt.filter((v) => v > 20).length, cpu: at(x.cpu, 0.5), cpuMost: at(x.cpu, 0.99), n: x.dt.length });
     return { people, on: told(sum.on), off: told(sum.off) };
   });
+  console.log(`  figures' memory: ${JSON.stringify(await page.evaluate(async () => {
+    const { modelLru } = await import('/src/figures/meshBudget.ts');
+    return { MB: Math.round(modelLru.bytes / 1e6), room: Math.round(modelLru.budget() / 1e6), kept: modelLru.size, letGo: modelLru.evicted };
+  }))}`);
   for (const way of ['on', 'off']) {
     const x = frames[way];
     console.log(`  playing, ${frames.people} people, movement ${way}: half under ${x.half.toFixed(1)} ms, 99 % under ${x.most.toFixed(1)}, longest ${x.worst.toFixed(1)}, ${x.late} of ${x.n} over 20 ms; figures ${x.cpu.toFixed(2)} ms a frame, 99 % under ${x.cpuMost.toFixed(2)}`);

@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Dataset } from '../state/types';
 import { ALIASES, CATALOG, FIGURES } from './catalog';
-import { installModelPackIndex, removeFigurePack } from './figurepack';
+import { installModelPackIndex, packItems, removeFigurePack } from './figurepack';
 import type { ModelPackIndex } from './modelpack';
 import { modelUse } from './modelUse';
 import { FigureReplay, dataPackGame } from './replay';
@@ -29,6 +29,11 @@ const index: ModelPackIndex = {
       units: {
         ctm_sas: { tag: 'a', domain: 'person', kind: 'agent', name: 'ctm_sas' },
         tm_phoenix: { tag: 'b', domain: 'person', kind: 'agent', name: 'tm_phoenix' },
+        weapon_ak47: { tag: 'c', domain: 'item', kind: 'rifle', type: 'rifle', name: 'AK-47' },
+        weapon_m4a1: { tag: 'd', domain: 'item', kind: 'rifle', type: 'rifle', name: 'M4A4' },
+        weapon_awp: { tag: 'e', domain: 'item', kind: 'sniper', type: 'sniper', name: 'AWP' },
+        weapon_glock: { tag: 'f', domain: 'item', kind: 'pistol', type: 'pistol', name: 'Glock-18' },
+        item_kevlar: { tag: 'g', domain: 'item', kind: 'equipment', type: 'equipment', name: 'Kevlar Vest' },
       },
     },
   ],
@@ -58,6 +63,9 @@ describe("Counter-Strike 2's agent column", () => {
     expect(fr.soldierKind(d, 2)).not.toBe('soldier');
     // The Unit models panel counts the players, two of them drawn as the game's own models.
     expect(modelUse(d, 'cs2')).toEqual({ units: 2, models: 2, borrowed: 0 });
+    // Its weapons are classed by what they are (rifle, pistol), not as "weapon": held all the same, worn things not.
+    expect([0, 1, 2, 3].map((r) => fr.heldItems(d)?.at(r))).toEqual(['ak47', 'm4a1', 'awp', 'glock'].map((w) => `item@model:cs2:weapon_${w}`));
+    expect(packItems('cs2').some((i) => i.id === 'item_kevlar')).toBe(false);
   });
 
   it('without a pack, every player is the soldier with their gun', () => {

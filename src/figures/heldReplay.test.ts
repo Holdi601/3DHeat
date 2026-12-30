@@ -128,6 +128,31 @@ describe('people drawn with the item they hold', () => {
     expect(packItemFigure('item@model:heldtest:nothing')).toBeNull();
   });
 
+  it('keeps the body already drawn while the figure with another item is on its way, never a box', () => {
+    const d = dataset();
+    const fr = new FigureReplay();
+    const officer = fr.kindOf(d, 0)!;
+    const rifle = fr.heldKind(d, 0, officer);
+    const pistol = rifle.replace('primary_ht416', 'secondary_htpistol');
+    const here = new Set<string>();
+    const inside = fr as unknown as { ready(k: string): boolean; templateSoon(k: string): null; readyKind(d: Dataset, r: number, own: string, k: string): string };
+    const asked: string[] = [];
+    inside.ready = (k) => here.has(k);
+    inside.templateSoon = (k) => (asked.push(k), null);
+    // Nothing here yet: the figure asked for (its stand-in).
+    expect(inside.readyKind(d, 0, officer, rifle)).toBe(rifle);
+    here.add(officer);
+    expect(inside.readyKind(d, 4, officer, pistol)).toBe(officer);
+    expect(asked).toContain(pistol);
+    here.add(rifle);
+    expect(inside.readyKind(d, 0, officer, rifle)).toBe(rifle);
+    expect(inside.readyKind(d, 4, officer, pistol)).toBe(rifle);
+    here.add(pistol);
+    expect(inside.readyKind(d, 4, officer, pistol)).toBe(pistol);
+    // Another body (an operator of the next round) is never lent.
+    expect(inside.readyKind(d, 4, 'other', 'other2')).toBe('other2');
+  });
+
   it("draws a person moved by their game's own clips with each row's own item once its clips are here, the one held most meanwhile", () => {
     const d = dataset();
     const fr = new FigureReplay();
