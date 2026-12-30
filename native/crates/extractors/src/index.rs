@@ -137,7 +137,7 @@ mod tests {
     #[test]
     fn the_shipped_index_reads() {
         let i = Index::shipped();
-        assert_eq!(i.entries.len(), 27);
+        assert_eq!(i.entries.len(), 28);
         for e in &i.entries {
             assert!(e.repo.starts_with("Holdi601/"), "{}", e.id);
             assert!(e.supports("windows-x64"), "{}", e.id);
@@ -151,7 +151,7 @@ mod tests {
         assert_eq!(wt.exe_path("linux-x64").unwrap(), "heat3d-warthunder/heat3d-warthunder");
         assert_eq!(wt.asset("macos-arm64", "0.4.0").unwrap(), "heat3d-warthunder-0.4.0-macos-arm64.tar.gz");
         assert_eq!(wt.exe_path("macos-arm64").unwrap(), "heat3d-warthunder/heat3d-warthunder");
-        for id in ["heat3d-battlefield", "heat3d-r6", "heat3d-r6-maps"] {
+        for id in ["heat3d-battlefield", "heat3d-r6", "heat3d-r6-maps", "heat3d-ron"] {
             assert!(!i.get(id).unwrap().supports("linux-x64") && !i.get(id).unwrap().supports("macos-arm64"), "{id}");
         }
         assert_eq!(i.entries.iter().filter(|e| e.supports("linux-x64")).count(), 24);
