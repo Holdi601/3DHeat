@@ -56,7 +56,7 @@ import { personMotions, personNow, stanceCode, postureColumns, type PersonMotion
 import type { Stance } from './infantry';
 import { actionAt, actionsSoon, type PersonActions } from './personActions';
 import { actionsAbout, clipActionsSoon, type ClipActions } from '../match/clipActions';
-import { anyClips, clipSource, clipsFor, personClipsFor } from './clipSets';
+import { anyClips, clipSource, clipsFor, personClipsFor, personClipsHere } from './clipSets';
 import { splitHeld } from './heldName';
 import { personState, type PersonPoser } from './peoplePose';
 import { feetAt, feetSteps, peopleTrackSteps, styleColumns, type PeopleTrack, type Step, type StyleColumns } from './peopleTrack';
@@ -638,7 +638,11 @@ export class FigureReplay {
   heldKind(d: Dataset, row: number, kind: string): string {
     if (row < 0 || !d.personId) return kind;
     const item = this.heldItems(d)?.model[d.personId[row]];
-    if (!item) return kind;
+    return item ? this.holding(kind, item) : kind;
+  }
+
+  /** `kind` holding `item` (`heldFigure`), where it is a pack's person with free arms; `kind` itself else. */
+  private holding(kind: string, item: string): string {
     let byItem = this.heldKinds.get(kind);
     if (!byItem) this.heldKinds.set(kind, (byItem = new Map()));
     let k = byItem.get(item);
@@ -648,6 +652,19 @@ export class FigureReplay {
       byItem.set(item, k);
     }
     return k;
+  }
+
+  /**
+   * The figure a row's person moved by their game's own clips is drawn as: holding the row's own item (one figure a
+   * person and item, `heldFigure`), themselves where the row holds none the pack has (`None`, an item without a model). Until that figure's clips and
+   * builds are here (asked for now) the figure with the item they hold most stands in, so a switch never drops them
+   * to the built movement for a moment.
+   */
+  heldKindAt(d: Dataset, row: number, kind: string): string {
+    const most = this.heldKind(d, row, kind);
+    const item = row >= 0 ? this.heldItems(d)?.at(row) : '';
+    const k = item ? this.holding(kind, item) : kind;
+    return k === most || personClipsHere(k) ? k : most;
   }
 
   /**
@@ -1017,7 +1034,8 @@ export class FigureReplay {
     const big = size / Math.max(1e-9, units);
     const path = this.framePeople?.track(id, USUAL_LEG_M * big);
     if (!path) return null;
-    const arms = this.heldItems(d)?.codes ?? this.weaponCol;
+    // Drawn with each row's own item (`heldKindAt`): the hands empty only where the row holds none.
+    const arms = this.heldItems(d)?.rowCodes ?? this.weaponCol;
     if (!this.styles || this.styles.arms !== arms) {
       this.styles = { arms, columns: styleColumns(d, arms, this.framePeople!.columns?.downed ?? null, this.cuffedCol, this.surrenderCol) };
       this.peopleTracks.clear();
@@ -1106,6 +1124,8 @@ export class FigureReplay {
     for (let p = 0; p < persons; p++) {
       if (idx.start[p + 1] <= idx.start[p]) continue;
       const kind = this.kindOf(d, idx.rows[idx.start[p]]);
+      // One moved by their game's own clips: the figure with each item they hold asked for too (`heldKindAt`).
+      if (kind && clipSource(kind)?.skin) this.askHolding(d, kind, idx.rows.subarray(idx.start[p], idx.start[p + 1]));
       if (!kind || seen.has(kind)) continue;
       seen.add(kind);
       // Asked of the worker that builds figures where there is one (`builtFigure`); else built here.
@@ -1114,6 +1134,19 @@ export class FigureReplay {
         this.madeKinds.set(kind, packFigureSource(kind));
       }
       yield p / persons;
+    }
+  }
+
+  /** Asks for the clips and builds of `kind` holding each item its `rows` name, and of `kind` alone where one holds none. */
+  private askHolding(d: Dataset, kind: string, rows: ArrayLike<number>): void {
+    const held = this.heldItems(d);
+    if (!held) return;
+    const asked = new Set<string>();
+    for (let i = 0; i < rows.length; i++) {
+      const item = held.at(rows[i]);
+      if (asked.has(item)) continue;
+      asked.add(item);
+      personClipsHere(item ? this.holding(kind, item) : kind);
     }
   }
 
@@ -1359,7 +1392,7 @@ export class FigureReplay {
       // A pack's person with the item they hold in their hands (`heldItems.ts`).
       // People moved by their game's own clips hold it in one figure (bound to the hand's joint); the others hold the
       // row's own item as a figure beside them (`itemBeside`), whatever it is at the moment.
-      if (kind && row >= 0 && clipSource(kind)?.skin) kind = this.heldKind(d, row, kind);
+      if (kind && row >= 0 && clipSource(kind)?.skin) kind = this.heldKindAt(d, row, kind);
       // A wreck's colour, and the dead bit that crosses out its symbol; an instance carries the colour negated.
       const wreck = dead ? wreckColour([cubes[c + 3], cubes[c + 4], cubes[c + 5]]) : null;
       const shown: [number, number, number] = wreck ? wreck : [cubes[c + 3], cubes[c + 4], cubes[c + 5]];

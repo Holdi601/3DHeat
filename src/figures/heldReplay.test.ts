@@ -1,4 +1,8 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+
+// Whether a figure's own clips are here (`personClipsHere`): none are in a test, unless one says so.
+const clips = vi.hoisted(() => ({ here: false }));
+vi.mock('./clipSets', async (load) => ({ ...(await load<typeof import('./clipSets')>()), personClipsHere: () => clips.here }));
 import { ALIASES, CATALOG } from './catalog';
 import { installModelPackIndex, packItemFigure, removeFigurePack } from './figurepack';
 import { splitHeld } from './heldName';
@@ -35,6 +39,7 @@ const index = {
         HeldTest_Officer: { tag: 'p', domain: 'person', kind: 'swat', type: 'swat officer', rig: { format: 1, armed: false, pose: 'apose', points } },
         HeldTest_Suspect: { tag: 's', domain: 'person', kind: 'suspect', type: 'suspect', rig: { format: 1, armed: false, pose: 'apose', points } },
         Primary_HT416: { tag: 'w', domain: 'item', kind: 'weapon', type: 'weapon', name: 'HT416' },
+        Secondary_HTPistol: { tag: 'q', domain: 'item', kind: 'weapon', type: 'weapon', name: 'HTPistol' },
       },
     },
   ],
@@ -47,6 +52,7 @@ function dataset(): Dataset {
     { p: 0, fig: 'HeldTest_Officer', item: 'HT416', st: 'holstered' },
     { p: 0, fig: 'HeldTest_Officer', item: 'None', st: '' },
     { p: 1, fig: 'HeldTest_Suspect', item: 'M32A1_Gas', st: 'ready' },
+    { p: 0, fig: 'HeldTest_Officer', item: 'HTPistol', st: 'ready' },
   ];
   const cat = (name: string, values: string[]): AttributeColumn => {
     const labels = [...new Set(values)];
@@ -93,7 +99,10 @@ describe('people drawn with the item they hold', () => {
     expect(fr.heldKind(d, 3, suspect)).toBe(suspect);
     expect(fr.heldItems(d)!.missing.get('M32A1_Gas')).toBe(1);
     // The rows' arm codes: in the hands at the ready, put away holstered, empty hands where the row holds nothing.
-    expect(Array.from(fr.heldItems(d)!.codes)).toEqual([WEAPON.ready, WEAPON.holstered, EMPTY_HANDS, WEAPON.ready]);
+    // The pistol is not the one they hold most: empty hands there for a figure with one item.
+    expect(Array.from(fr.heldItems(d)!.codes)).toEqual([WEAPON.ready, WEAPON.holstered, EMPTY_HANDS, WEAPON.ready, WEAPON.ready + EMPTY_HANDS]);
+    // Drawn with each row's own item: the hands empty only where the row holds none the pack has.
+    expect(Array.from(fr.heldItems(d)!.rowCodes)).toEqual([WEAPON.ready, WEAPON.holstered, EMPTY_HANDS, WEAPON.ready, WEAPON.ready]);
   });
 
   it('draws a free-armed pack person with the item of each row beside them, not one item a match', () => {
@@ -117,6 +126,28 @@ describe('people drawn with the item they hold', () => {
     expect(packItemFigure('item@model:heldtest:primary_ht416')).toBeNull();
     expect(packItemFigure(fr0Officer())).toBeNull();
     expect(packItemFigure('item@model:heldtest:nothing')).toBeNull();
+  });
+
+  it("draws a person moved by their game's own clips with each row's own item once its clips are here, the one held most meanwhile", () => {
+    const d = dataset();
+    const fr = new FigureReplay();
+    const officer = fr.kindOf(d, 0)!;
+    const most = fr.heldKind(d, 0, officer);
+    clips.here = false;
+    // Not here yet: the figure with the rifle stands in at the pistol row and at the empty one.
+    for (const row of [0, 2, 4]) expect(fr.heldKindAt(d, row, officer)).toBe(most);
+    clips.here = true;
+    try {
+      expect(fr.heldKindAt(d, 0, officer)).toBe(most);
+      expect(fr.heldKindAt(d, 1, officer)).toBe(most);
+      expect(splitHeld(fr.heldKindAt(d, 4, officer))).toEqual({ person: officer, item: 'item@model:heldtest:secondary_htpistol' });
+      // Nothing in the hands: the person alone.
+      expect(fr.heldKindAt(d, 2, officer)).toBe(officer);
+      // One whose item the pack has no model of: themselves, never another weapon.
+      expect(fr.heldKindAt(d, 3, fr.kindOf(d, 3)!)).toBe(fr.kindOf(d, 3));
+    } finally {
+      clips.here = false;
+    }
   });
 });
 

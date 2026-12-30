@@ -91,6 +91,11 @@ export function personClipsFor(name: string, drawn: Template, like: Template): {
   return mesh ? { mesh, poser: b!.person! } : null;
 }
 
+/** Whether a person's own clips and builds are here to draw them by (`personClipsFor`); asks for them where not. */
+export function personClipsHere(name: string): boolean {
+  return !!clipSource(name)?.skin && !!builds(name)?.person;
+}
+
 /** What to draw a build of a figure as, and where its poses are; null: not (yet) with its own clips. Asks for what is missing. */
 export function clipsFor(name: string, drawn: Template): { mesh: FigureMesh; set: PoseSet; base: number } | null {
   if (sources.size === 0 || clipSource(name)?.skin) return null;
