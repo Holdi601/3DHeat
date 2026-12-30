@@ -3,7 +3,7 @@
  * whole in the viewport stays drawn while the next one goes over, so the units never go for those
  * frames (`tools/check-figure-flicker.mjs` caught 20 frames without figures in the app).
  */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Dataset } from '../../state/types';
 import { gpuTrackStore, type GpuTrackStore } from '../gpuTracks/store';
 import type { FrameParams, GpuTracksParams } from '../types';
@@ -75,6 +75,16 @@ function params(store: GpuTrackStore): FrameParams {
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
 describe('native GPU tracks across a new dataset', () => {
+  // A frame sends slices for SLICE_MS of the page's clock: on a loaded CI runner the store went over in two frames
+  // instead of one, and the tests that count frames failed now and then (c711c56df). They are about frames, not time:
+  // the clock stands still in them; the one test of slow frames below lets it run.
+  beforeEach(() => {
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('keeps the whole store drawn until the next one is whole, then lets it go', async () => {
     const sent: number[][] = [];
     const tracks = new NativeTracks(async (b) => {
@@ -137,6 +147,35 @@ describe('native GPU tracks across a new dataset', () => {
     const [idB] = drawn(b);
     expect(idB).toBeTruthy();
     expect(idB).not.toBe(idA);
+  });
+
+  it('keeps the store drawn in every frame while models that came late go over in frames slower than a slice', async () => {
+    // Each read of the clock 5 ms on: a frame sends one slice only, the stores take several frames each.
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 5));
+    const tracks = new NativeTracks(async () => {});
+    const a = gpuTrackStore(dataset(), { maxKeys: 1 << 20 })!;
+    const drawn = (s: GpuTrackStore) => {
+      const r = recorder();
+      tracks.write(r.w, params(s), () => true, false);
+      return r.sections.map((x) => x[0]);
+    };
+    let idA: number | undefined;
+    for (let i = 0; i < 50 && idA === undefined; i++) {
+      idA = drawn(a)[0];
+      await settle();
+    }
+    expect(idA).toBeTruthy();
+    const b = { ...a, trackData: a.trackData.slice(), meshes: [...a.meshes, a.meshes[0]], meshTracks: Uint32Array.from([...a.meshTracks, 1]) };
+    let idB = idA;
+    for (let i = 0; i < 50 && idB === idA; i++) {
+      const ids = drawn(b);
+      expect(ids).toHaveLength(1);
+      idB = ids[0];
+      await settle();
+    }
+    expect(idB).not.toBe(idA);
+    expect(tracks.frames.undrawn).toBe(0);
   });
 
   it('draws units in every frame while models come late, one store after another before the last is over', async () => {
