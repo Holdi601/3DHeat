@@ -2,8 +2,8 @@
 //!
 //! A window app has no console, so what it wrote to its standard error went nowhere. Here standard error (and output) is
 //! `<data>/logs/app-<yyyymmdd>[-N].log`, for "Reports" (`report_kit.rs`): written straight to the file, so the last line
-//! before a crash is there too. On this machine only. Windows: only when nobody reads the app's standard error (started
-//! from a console or by a program that does, it stays theirs). Linux: when it is the desktop's journal or nothing.
+//! before a crash is there too. On this machine only. Windows: only when nobody reads the app's standard error (none, or
+//! NUL; started from a console or by a program that does, it stays theirs). Linux: when it is the desktop's journal or nothing.
 //!
 //! At most `MAX_BYTES` a file, `PER_DAY` files a day (then nothing more that day), kept `KEEP_DAYS` days.
 
@@ -103,13 +103,18 @@ mod imp {
     extern "system" {
         fn GetStdHandle(which: u32) -> isize;
         fn SetStdHandle(which: u32, handle: isize) -> i32;
+        fn GetFileType(handle: isize) -> u32;
+        fn GetConsoleMode(handle: isize, mode: *mut u32) -> i32;
     }
     const OUT: u32 = -11i32 as u32;
     const ERR: u32 = -12i32 as u32;
+    const CHARS: u32 = 2;
 
     pub fn unread() -> bool {
-        // SAFETY: no arguments that could be wrong.
-        matches!(unsafe { GetStdHandle(ERR) }, 0 | -1)
+        // SAFETY: a standard handle of this process and a number to write to.
+        let h = unsafe { GetStdHandle(ERR) };
+        // None, or NUL (a program that starts another without a window gives it that): a device, and no console.
+        matches!(h, 0 | -1) || unsafe { GetFileType(h) == CHARS && GetConsoleMode(h, &mut 0) == 0 }
     }
 
     /// The handle stays open for good: another thread may be writing to the one before.
@@ -159,6 +164,36 @@ mod imp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Run by the test below as a program of its own.
+    #[test]
+    fn child_says_something() {
+        if std::env::var_os("HEAT3D_APPLOG_CHILD").is_some() {
+            start();
+            eprintln!("the child was here");
+        }
+    }
+
+    /// Started by a program that gives it NUL (a shortcut's helper, a script): once this wrote no log at all.
+    #[test]
+    fn what_an_app_nobody_listens_to_says_is_in_the_log() {
+        use std::process::{Command, Stdio};
+        let d = std::env::temp_dir().join(format!("heat3d-applog-child-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let child = |err: Stdio| {
+            let args = ["--exact", "applog::tests::child_says_something", "--nocapture"];
+            let mut c = Command::new(std::env::current_exe().unwrap());
+            c.args(args).env("HEAT3D_APPLOG_CHILD", "1").env("HEAT3D_DATA_DIR", &d).stdin(Stdio::null()).stdout(Stdio::null()).stderr(err).spawn().unwrap()
+        };
+        let read = child(Stdio::piped()).wait_with_output().unwrap();
+        assert!(String::from_utf8_lossy(&read.stderr).contains("the child was here"), "somebody reads it: it stays theirs");
+        assert!(!d.join("logs").exists());
+        assert!(child(Stdio::null()).wait().unwrap().success());
+        let log = std::fs::read_dir(d.join("logs")).unwrap().next().unwrap().unwrap().path();
+        let text = std::fs::read_to_string(log).unwrap();
+        assert!(text.starts_with("-- 3DHeat ") && text.contains("the child was here"), "{text}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn logs_roll_over_stop_and_go() {
