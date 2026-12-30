@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { eventKindOf } from '../data/canonical';
 import { cs2Rows, datasetOf, tankRows } from './fixture';
+import { setColumnAsk } from '../data/columnWant';
+import { nearMissesOf } from './model';
 import { dirOf, hasNearMisses, isNearMissLabel, kindOf, limitsOf, nearMissRows, readNearMisses, situationsOf, situationWeight, type NearMiss } from './model';
 import { bandIndex, filterMisses, groupMisses, sentenceOf, summarize, HIST_BINS } from './stats';
 import { heatView, missWeights, placedPositions, WEIGHT_COLUMN } from './place';
@@ -246,5 +248,15 @@ describe('replay and jumps', () => {
     const s = summarisePlace(d, rows, new Float32Array(rows.length).fill(1));
     expect(s.miss!.n).toBe(10);
     expect(s.miss!.median).toBeGreaterThan(0);
+  });
+});
+
+describe('columns still in the files', () => {
+  it('give nothing yet and are read once they are here', () => {
+    const d = datasetOf(tankRows(6));
+    setColumnAsk(() => true);
+    expect(nearMissesOf(d).misses.length).toBe(0);
+    setColumnAsk(null);
+    expect(nearMissesOf(d).misses.length).toBe(6);
   });
 });

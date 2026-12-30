@@ -375,6 +375,8 @@ export function nearMissesSoon(d: Dataset | null): NearMissSet | null {
 export function nearMissesOf(d: Dataset): NearMissSet {
   const had = cache.get(d);
   if (had) return had;
+  // Its columns still on their way from the files: nothing yet, and nothing kept (asked again once they are here).
+  if (columnsPending(NEARMISS_COLUMNS)) return EMPTY_SET;
   const set = readNearMisses(d);
   cache.set(d, set);
   return set;

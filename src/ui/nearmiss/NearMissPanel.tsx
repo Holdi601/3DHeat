@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useStore } from '../../state/store';
 import { useNearMiss } from '../../state/nearMissStore';
+import { useColumnStore } from '../../data/columnStore';
 import { hasNearMisses, nearMissesOf, type NearMissSet } from '../../nearmiss/model';
 import { closerOf } from '../../nearmiss/engineHeat';
 import { countedOf, filterMisses, sentenceOf, summarize, type MissSummary } from '../../nearmiss/stats';
@@ -17,7 +18,9 @@ const metres = (v: number) => t('nearmiss.unit.m', { n: num(v, v < 10 ? 1 : 0) }
 export function NearMissPanel() {
   const dataset = useStore((s) => s.dataset);
   const nm = useNearMiss();
-  const set = useMemo(() => (dataset && hasNearMisses(dataset) ? nearMissesOf(dataset) : null), [dataset]);
+  // Read again once columns left in the files arrive.
+  const columns = useColumnStore((c) => c.version);
+  const set = useMemo(() => (dataset && hasNearMisses(dataset) ? nearMissesOf(dataset) : null), [dataset, columns]);
   if (!set || !set.misses.length) return null;
   const closer = closerOf(nm, set);
   const shown = filterMisses(set.misses, { hi: closer, bystanders: nm.bystanders });

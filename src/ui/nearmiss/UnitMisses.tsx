@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { Dataset } from '../../state/types';
 import { useNearMiss } from '../../state/nearMissStore';
+import { useColumnStore } from '../../data/columnStore';
 import { hasNearMisses, nearMissesOf, type NearMiss, type NearMissSet } from '../../nearmiss/model';
 import { groupMisses, summarize } from '../../nearmiss/stats';
 import { Section, Segmented } from '../controls';
@@ -11,12 +12,14 @@ import { SPAN_BINS, type FieldSpan } from '../../vehicle/mass/analyze';
 
 /** The near misses of one unit (every person's for a person's figure). */
 function useUnitMisses(dataset: Dataset | null, vehicle: string | null, figure: string | null): { set: NearMissSet; own: NearMiss[] } | null {
+  // Read again once columns left in the files arrive.
+  const columns = useColumnStore((c) => c.version);
   return useMemo(() => {
     if (!dataset || !vehicle || !hasNearMisses(dataset)) return null;
     const set = nearMissesOf(dataset);
     const own = set.misses.filter((m) => figure === 'soldier' || m.vehicle === vehicle);
     return own.length ? { set, own } : null;
-  }, [dataset, vehicle, figure]);
+  }, [dataset, vehicle, figure, columns]);
 }
 
 /** Hits, narrowly missed or both: on the Vehicles Display page, at the head of the look section. */
