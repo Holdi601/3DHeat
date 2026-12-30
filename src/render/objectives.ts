@@ -19,7 +19,7 @@
 
 import type { Dataset, FilterSpec } from '../state/types';
 import type { GameMatch } from '../match/wtMatch';
-import { matchesOf, matchesSteps, pickedMatches, type MatchSet } from '../match/matches';
+import { fileStem, isOfMatch, matchesOf, matchesSteps, pickedMatches, type MatchSet } from '../match/matches';
 import { SOURCE_COLUMN } from '../data/builder';
 import { OBJECTIVE_LAYERS as OBJECTIVE_LAYER_LIST, siteActive, toWorld, zoneAt, type Objective, type ObjectiveLayer, type ObjectiveTimeline, type Vec3 } from '../match/objectives';
 import { ShapeUtils, Vector2 } from 'three';
@@ -37,7 +37,12 @@ export interface ObjectiveSource {
   ownerLabels?: Record<number, string>;
   /** Positions in the level's frame, not the data's (a level's layout): drawn without the data's axes. */
   world?: boolean;
+  /** The match's name in the data, where the file it came from is named otherwise. */
+  id?: string;
 }
+
+/** A battle with objectives: a match document's, or its objectives alone (`useObjectivesStore.lite`). */
+export type ObjectiveGame = Pick<GameMatch, 'match' | 'objectives' | 'file'> & { ownerLabels?: Record<number, string> };
 
 /** A label to place over the view. */
 export interface ObjectiveLabel {
@@ -173,14 +178,14 @@ const LOW = 0.2;
  */
 export function objectiveSources(
   d: Dataset | null,
-  games: (Pick<GameMatch, 'match' | 'objectives'> & { ownerLabels?: Record<number, string> })[],
+  games: ObjectiveGame[],
   timelines: Record<string, ObjectiveTimeline>,
   filters: FilterSpec[],
   session: number,
 ): ObjectiveSource[];
 export function objectiveSources(
   d: Dataset | null,
-  games: (Pick<GameMatch, 'match' | 'objectives'> & { ownerLabels?: Record<number, string> })[],
+  games: ObjectiveGame[],
   timelines: Record<string, ObjectiveTimeline>,
   filters: FilterSpec[],
   session: number,
@@ -188,7 +193,7 @@ export function objectiveSources(
 ): ObjectiveSource[] | null;
 export function objectiveSources(
   d: Dataset | null,
-  games: (Pick<GameMatch, 'match' | 'objectives'> & { ownerLabels?: Record<number, string> })[],
+  games: ObjectiveGame[],
   timelines: Record<string, ObjectiveTimeline>,
   filters: FilterSpec[],
   session: number,
@@ -198,6 +203,7 @@ export function objectiveSources(
   if (!withObjectives.length) return [];
   const offset = d && d.epochMs === null ? (d.timeOrigin ?? 0) : 0;
   let shown = withObjectives;
+  const idOf = new Map<unknown, string>();
   if (d) {
     let set: MatchSet;
     if (wait) {
@@ -207,8 +213,12 @@ export function objectiveSources(
     } else set = matchesOf(d);
     if (set.via !== 'whole') {
       const picked = pickedMatches(set, filters, session);
-      const ids = set.entries.filter((e) => picked === null || picked.includes(e.index)).map((e) => e.id);
-      shown = withObjectives.filter((g) => ids.some((id) => id === g.match || id.startsWith(g.match)));
+      const entries = set.entries.filter((e) => picked === null || picked.includes(e.index));
+      shown = withObjectives.filter((g) => {
+        const e = entries.find((x) => isOfMatch(x, g.match, g.file));
+        if (e) idOf.set(g, e.id);
+        return !!e;
+      });
     } else {
       const id = set.entries[0]?.id ?? '';
       const one = withObjectives.filter((g) => id === g.match || id.startsWith(g.match));
@@ -220,14 +230,16 @@ export function objectiveSources(
   if (d && byFile && byFile.kind === 'categories') {
     const labels = d.attrs.find((a) => a.name === SOURCE_COLUMN)?.categories ?? [];
     const allowed = byFile.allowed.map((i) => labels[i] ?? '');
-    shown = shown.filter((g) => allowed.some((l) => l.startsWith(g.match)));
+    shown = shown.filter((g) => allowed.some((l) => l.startsWith(g.match) || (!!g.file && fileStem(l) === g.file)));
   }
   return shown.map((g) => ({
     match: g.match,
     objectives: g.objectives!,
-    timeline: timelines[g.match] ?? null,
+    // Kept under the file's name where that is not the match's own (`<map>_<mode>_<type>_<date>-<id>`).
+    timeline: timelines[g.match] ?? (g.file ? timelines[g.file] : undefined) ?? null,
     offset,
     ...(g.ownerLabels ? { ownerLabels: g.ownerLabels } : {}),
+    ...(idOf.has(g) ? { id: idOf.get(g) } : {}),
   }));
 }
 
@@ -976,6 +988,8 @@ export interface CaptureMark {
   t: number;
   zone: string;
   team: number;
+  /** The team's own word in the data, where the match says one (`ownerLabels`). */
+  side?: string;
   kind: 'captured' | 'neutralised';
   match: string;
   x: number;
@@ -995,6 +1009,7 @@ export function captureMarks(d: Dataset, sources: ObjectiveSource[]): CaptureMar
         t: e.time - s.offset,
         zone: e.zone,
         team: e.team,
+        ...(s.ownerLabels?.[e.team] ? { side: s.ownerLabels[e.team] } : {}),
         kind: e.kind,
         match: s.match,
         x: w[0],

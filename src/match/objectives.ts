@@ -136,6 +136,15 @@ export function parseObjectives(list: unknown): Objective[] {
   return out.sort((a, b) => (a.layer === 'zones' && b.layer === 'zones' ? a.letter.localeCompare(b.letter) : 0));
 }
 
+/** The team label each owner number stands for, where the document says (`ownerLabels`: World of Warships' ally and enemy). */
+export function ownerLabelsOf(doc: unknown): Record<number, string> | undefined {
+  const v = doc && typeof doc === 'object' ? (doc as { ownerLabels?: unknown }).ownerLabels : null;
+  if (!v || typeof v !== 'object') return undefined;
+  const out: Record<number, string> = {};
+  for (const [k, label] of Object.entries(v)) if (/^\d+$/.test(k) && typeof label === 'string') out[Number(k)] = label;
+  return Object.keys(out).length ? out : undefined;
+}
+
 /** A row of the sidecar, as read. */
 export interface ObjectiveRow {
   time: number;
@@ -259,8 +268,13 @@ export function objectivesOfOneMode<T extends { match: string }>(sources: T[], a
 }
 const NONE: never[] = [];
 
-/** A battle's mode from its file or match name: `<map>_<difficulty>_<Mode>_<date>...` ("Conq1", "Dom"); '' when it does not say. */
+/**
+ * A battle's mode from its file or match name: `<map>_<difficulty>_<Mode>_<date>...` ("Conq1", "Dom"), or since
+ * 2026-12-21 `<Map>_<Mode>_<Type>_<date>-<id>`; '' when it does not say.
+ */
 export function modeFromName(name: string): string {
+  const now = /^[^_]+_([^_]+)_[^_]+_\d{4}-\d{2}-\d{2}-[^_]+$/.exec(name.replace(/\.3dheat$/i, ''));
+  if (now) return now[1];
   const m = /_(?:AB|RB|SB|EC|arcade|realistic|simulator)_([A-Za-z]+\d*)_\d{4}-\d{2}-\d{2}/i.exec(name);
   return m ? m[1] : '';
 }

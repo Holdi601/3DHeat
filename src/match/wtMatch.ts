@@ -35,6 +35,8 @@ export interface GameKill {
 export interface GameMatch {
   game: 'warthunder' | 'ghpc';
   match: string;
+  /** The file it was read from (`fileStem`), whose name its sidecars share. */
+  file?: string;
   map: string;
   mission: string;
   battleClass: string;

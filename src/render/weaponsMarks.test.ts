@@ -116,3 +116,23 @@ describe('a death', () => {
     expect(drawnAs(death(), 6, vehicle)).toBeGreaterThan(0);
   });
 });
+
+describe('a smoke screen', () => {
+  // World of Warships' `smoke` rows: a puff each, with its radius (`value`), how long it stood and its screen.
+  const screen = (withId: boolean): Dataset => {
+    const d = marks(() => 'x');
+    const label = d.attrs[0].categories!.push('smoke') - 1;
+    (d.attrs[0].data as Uint32Array)[1] = label;
+    const col = (name: string, v: number): AttributeColumn => ({ name, kind: 'numeric', data: new Float32Array(d.count).fill(NaN).fill(v, 1, 2), min: 0, max: v }) as unknown as AttributeColumn;
+    d.attrs.push(col('value', 15), col('seconds', 80), ...(withId ? [col('smokeId', 7)] : []));
+    return d;
+  };
+  it('stands for as long as its row says', () => {
+    expect(drawn(screen(true), 40)).toBeGreaterThan(0);
+    expect(drawn(screen(true), 2.9)).toBe(0);
+    expect(drawn(screen(true), 83.5)).toBe(0);
+  });
+  it('is no lasting cloud where the game says none', () => {
+    expect(drawn(screen(false), 40)).toBe(0);
+  });
+});

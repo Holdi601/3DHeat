@@ -10,7 +10,8 @@ import { isWtMatch, parseWtMatch, type GameMatch } from '../match/wtMatch';
 import { isGhpcMatch, parseGhpcMatch } from '../match/ghpcMatch';
 import { isContainer, openContainer } from '../data/container';
 import { isObjectivesFile, loadObjectiveFiles, useObjectivesStore } from './objectivesStore';
-import { parseObjectives } from '../match/objectives';
+import { ownerLabelsOf, parseObjectives } from '../match/objectives';
+import { fileStem } from '../match/matches';
 import type { MatchRead } from '../match/readMatch';
 import type { SummaryHead } from '../mass/types';
 import { registerLazyMatches } from './objectivesLazy';
@@ -90,15 +91,18 @@ export const useMatchStore = create<MatchState>((set, get) => ({
         }
         const recorder = recorderOf(json);
         if (recorder) useMe.getState().setRecorded(recorder);
-        if (isR6Match(json)) {
-          // A Rainbow Six Siege match: its bomb sites are the objectives the replay draws (no scoreboard here).
+        if (isR6Match(json) || isWowsMatch(json)) {
+          // A Rainbow Six Siege match's bomb sites, a World of Warships battle's capture zones: the objectives the
+          // replay draws (no scoreboard here).
           const j = json as Record<string, unknown>;
           const objectives = parseObjectives(j.objectives);
-          if (objectives.length) useObjectivesStore.getState().addLite([{ match: String(j.match ?? ''), objectives }]);
+          if (objectives.length)
+            useObjectivesStore.getState().addLite([{ match: String(j.match ?? ''), file: fileStem(file.name), objectives, ownerLabels: ownerLabelsOf(j) }]);
           continue;
         }
         if (isWtMatch(json) || isGhpcMatch(json)) {
           const g = isWtMatch(json) ? parseWtMatch(json as Record<string, unknown>) : parseGhpcMatch(json as Record<string, unknown>);
+          g.file = fileStem(file.name);
           const at = games.findIndex((x) => x.match === g.match);
           if (at >= 0) games[at] = g;
           else games.push(g);
@@ -179,9 +183,9 @@ const stemOf = (name: string) => name.replace(/\.(3dheat|parquet|pq)$/i, '').rep
 /**
  * A match of a many-match load is shown in the match tab: what its file says,
  * read once. `id` is the match's name in the data (`matches.ts`), which starts
- * with its file's stem.
+ * with its file's stem or, where files are named otherwise, came from `source` (`MatchEntry.file`).
  */
-export function wantMatch(id: string): void {
+export function wantMatch(id: string, source?: string): void {
   // The data as one match (a campaign round of several recordings): every file of it, a few at most.
   if (id === ALL_FILES) {
     if (besideFiles.size > MAX_ALL) return;
@@ -190,7 +194,7 @@ export function wantMatch(id: string): void {
     return;
   }
   for (const [stem, f] of besideFiles) {
-    if (id !== stem && !id.startsWith(stem)) continue;
+    if (id !== stem && !id.startsWith(stem) && source !== stem) continue;
     besideFiles.delete(stem);
     void readBeside(f, id);
     return;
@@ -200,6 +204,11 @@ export function wantMatch(id: string): void {
 /** Whether parsed JSON is a Rainbow Six Siege match document (`heat3d-r6-replay`'s). */
 export function isR6Match(j: unknown): boolean {
   return !!j && typeof j === 'object' && (j as { format?: unknown }).format === 'heat3d-r6-replay-match';
+}
+
+/** Whether parsed JSON is a World of Warships match document (`heat3d-wows-replay`'s). */
+export function isWowsMatch(j: unknown): boolean {
+  return !!j && typeof j === 'object' && (j as { format?: unknown }).format === 'heat3d-wows-match';
 }
 
 /**

@@ -74,10 +74,11 @@ describe('filterDataFiles', () => {
       pick('sessions/dota/heat.parquet'),
       pick('sessions/dota/heat.raw.parquet'),
       pick('dota/123.combatlog.parquet'),
+      pick('deadlock/123.effects.parquet'),
       pick('dota/123.units.parquet'),
     ]);
     expect(accepted.map((f) => f.file.name)).toEqual(['a.parquet', 'b.parquet', 'heat.parquet']);
-    expect(skipped).toHaveLength(7);
+    expect(skipped).toHaveLength(8);
     expect(skipped[0].reason).toMatch(/sidecar/);
   });
 

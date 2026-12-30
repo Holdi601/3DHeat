@@ -74,6 +74,7 @@ so the viewer leaves it out when a whole folder is loaded.
 | `props` | every entity property the parser reads, each time it changed | CS2 |
 | `units` | per-unit state outside the position table | Dota 2, Deadlock |
 | `combatlog` | a combat log, every entry with every field | Dota 2 |
+| `effects` | every effect the game puts on a unit: when it began and ended, by whom, its ability, stacks and stated length | Deadlock |
 | `strings` | every entry of every string table | CS2, Dota 2, Deadlock |
 | `objectives` | capture zones and objectives, each change with its time | War Thunder |
 | `view` | every tick of every living player: position, view, mouse input, recoil, and which enemies were in clear line of sight (what the suspicious-play detector reads) | CS2 |
@@ -210,6 +211,26 @@ The check is one file, `tools/extractor-kit/check/heat3d_check.py`, copied into
 each converter by `sync_check.py` beside it; the Tacview converter's is
 `tools/recording-check.mjs`. It also checks files written earlier, changing
 nothing: `python heat3d_check.py <file or folder>`.
+
+### Laps and Arma missions
+
+A recorded lap (`heat3d-lap`, or each lap of a `heat3d-session`) carries the
+same verdict in its own `selfCheck.check`, from one car's samples (`check_lap`
+and `stamp_lap` in the same file):
+
+| Check (`id`) | `ok` is false when |
+|---|---|
+| `positions` | more than 1 % of the samples have no place |
+| `moving` | the car drove less than 50 m |
+| `speed` | the car jumps, or the way driven is more than 10 % off the speedometer |
+| `duration` | a stretch is missing in the middle, or a whole lap's samples do not cover the game's lap time |
+| `lap` | never; `null` when only a part of a lap was driven or recorded |
+
+Arma recordings (OCAP's, and those of 3DHeat's own Arma 3 and Reforger
+recorders) are read by the viewer as they are, so there is no converted file to
+stamp. `python tools/extractor-kit/check/arma.py <file or folder>` gives the
+verdict on them: every player there and moving, no jumps, the mission covered to
+its last frame, kills with killer and victim. It changes nothing.
 
 ### Who recorded it
 

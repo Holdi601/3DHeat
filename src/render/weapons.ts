@@ -107,6 +107,10 @@ const MS = 1;
 
 /** Smoke white, tracer gold, the paler gold of inferred rounds, fire, dark smoke. */
 const SMOKE: Rgb = [0.9, 0.9, 0.88];
+/** A smoke screen's puff (`screen`): its colour, how many sides, and its height by its radius (15 across, 5 high in the game). */
+const SCREEN: Rgb = [0.82, 0.84, 0.85];
+const SCREEN_SIDES = 20;
+const SCREEN_HEIGHT = 1 / 3;
 const TRACER: Rgb = [1.0, 0.82, 0.32];
 const TRACER_INFERRED: Rgb = [1.0, 0.86, 0.45];
 export const FIRE: Rgb = [1.0, 0.55, 0.15];
@@ -183,6 +187,18 @@ export interface Burst {
   seconds: number;
 }
 
+/** A puff of a smoke screen, standing from `t` on for `seconds` (a World of Warships `smoke` row with its `smokeId`). */
+export interface Cloud {
+  t: number;
+  row: number;
+  x: number;
+  y: number;
+  z: number;
+  /** Radius, world units. */
+  r: number;
+  seconds: number;
+}
+
 interface Struck {
   t: number;
   row: number;
@@ -219,6 +235,8 @@ export interface WeaponEnd {
 interface Events {
   shots: Shot[];
   bursts: Burst[];
+  /** Smoke screens' puffs: apart from the bursts, which last seconds and are looked up by it. */
+  clouds: Cloud[];
   struck: Struck[];
   launches: Launch[];
   ends: WeaponEnd[];
@@ -293,7 +311,7 @@ function* namesOf(d: Dataset): Generator<void, Map<string, number[]>, void> {
 /** Rows between the steps of the events' work (`eventsSteps`): about a millisecond. */
 const ROWS_MASK = (1 << 15) - 1;
 const jobs = new WeakMap<Dataset, SliceJob<Events>>();
-const noEvents = (): Events => ({ shots: [], bursts: [], struck: [], launches: [], ends: [], longestShot: 0, longestBurst: 0, matches: null });
+const noEvents = (): Events => ({ shots: [], bursts: [], clouds: [], struck: [], launches: [], ends: [], longestShot: 0, longestBurst: 0, matches: null });
 
 /**
  * A dataset's shots, bursts and hits, worked out once within the frames' share
@@ -487,12 +505,20 @@ export function* eventsSteps(d: Dataset, units: number, motion: MotionModel | nu
     for (let i = falls.length ? lowerBound(falls, time[r] - 1) : 0; i < falls.length && falls[i].t <= time[r] + 1; i++) if (Math.hypot(falls[i].x - d.px[r], falls[i].z - d.pz[r]) < 60 * units) return true;
     return false;
   };
+  // A smoke screen puff by puff, each for as long as it stood. Not for a thousand matches at once (`sink`).
+  const isScreen = !sink && numeric(d, /^smoke.?id$/i) ? labels.map((l) => /^smoke$/i.test(l)) : null;
+  const lasting = isScreen?.some(Boolean) ? numeric(d, /^seconds$/i) : null;
   // Torpedoes that are units of their own (`data/unitTracks.ts`) run as their figures: their launch rows draw no streak.
   const torpedoUnits = !!unitGroups?.includes(1 + UNIT_GROUPS.indexOf('torpedo'));
   for (let r = 0; r < d.count; r++) {
     if ((r & ROWS_MASK) === ROWS_MASK) yield;
     const id = ev.ids[r];
     const t = time[r];
+    if (lasting && isScreen![id]) {
+      const radius = valueCol ? valueCol[r] : NaN;
+      if (radius > 0 && lasting[r] > 0) e.clouds.push({ t, row: r, x: d.px[r], y: d.py[r], z: d.pz[r], r: radius, seconds: lasting[r] });
+      continue;
+    }
     if (isShot[id]) {
       if (torpedoUnits && TORPEDO_SHOT.test(labels[id])) continue;
       if (flashesOnly && isGunfire[id] && Number.isFinite(gunNo![r])) continue;
@@ -713,6 +739,14 @@ export class WeaponLayer {
       this.explosion(out, [b.x, b.y, b.z], t - b.t, b.r, b.seconds, view, units, b.look);
       n++;
     }
+
+    if (showBursts)
+      for (const c of e.clouds) {
+        const age = t - c.t;
+        if (age < 0 || age > c.seconds || !inSession(c.row)) continue;
+        this.screen(out, c, 0.3 * Math.min(1, (age + 0.5) / 2, (c.seconds - age + 0.5) / 2));
+        n++;
+      }
 
     // Hits and kills, with inferred rounds from the attacker where the data has no shots of its own.
     const struck = e.struck;
@@ -992,6 +1026,21 @@ export class WeaponLayer {
     if (k <= 0) return;
     ball(out, at, r * (0.4 + 0.6 * grow), FIRE, 0.45 * k);
     ball(out, at, r * (0.25 + 0.35 * grow), FIRE_CORE, 0.85 * k);
+  }
+
+  /** A smoke screen's puff: a low dome of its radius, seen through, so that the ships in it stay in sight. */
+  private screen(out: VertexBuffer, c: Cloud, alpha: number): void {
+    const [r, g, b] = SCREEN;
+    const rim = (k: number, i: number, y: number): Vec3 => {
+      const a = (i / SCREEN_SIDES) * 2 * Math.PI;
+      return [c.x + Math.cos(a) * c.r * k, c.y + y * c.r, c.z + Math.sin(a) * c.r * k];
+    };
+    const v = (p: Vec3) => out.vertex(p[0], p[1], p[2], r, g, b, alpha * MS);
+    const top: Vec3 = [c.x, c.y + SCREEN_HEIGHT * c.r, c.z];
+    for (let i = 0; i < SCREEN_SIDES; i++) {
+      const [a0, a1, b0, b1] = [rim(1, i, 0), rim(1, i + 1, 0), rim(0.7, i, 0.7 * SCREEN_HEIGHT), rim(0.7, i + 1, 0.7 * SCREEN_HEIGHT)];
+      for (const p of [a0, a1, b0, a1, b1, b0, b0, b1, top]) v(p);
+    }
   }
 
   /** The smoke a weapon leaves: its curve over the last `seconds`, widening and fading with age. */

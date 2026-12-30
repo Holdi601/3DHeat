@@ -15,6 +15,14 @@ import { isObjectivesFile, readObjectivesFile } from '../match/objectivesFile';
 
 export { isObjectivesFile, readObjectivesFile };
 
+/** A battle's objectives without its match document. `file`: the file they came from (`fileStem`). */
+export interface LiteObjectives {
+  match: string;
+  file?: string;
+  objectives: Objective[];
+  ownerLabels?: Record<number, string>;
+}
+
 export interface ObjectivesState {
   /** Everything at once: off hides every layer and label. */
   on: boolean;
@@ -29,7 +37,7 @@ export interface ObjectivesState {
    * many-match load's (`objectivesLazy.ts`), one read for every battle of a map
    * and mode, under each of its battles' names.
    */
-  lite: { match: string; objectives: Objective[]; ownerLabels?: Record<number, string> }[];
+  lite: LiteObjectives[];
   /** Bumped on every change the drawing depends on. */
   rev: number;
   error: string | null;
@@ -38,7 +46,7 @@ export interface ObjectivesState {
   setLabels: (on: boolean) => void;
   setAllModes: (on: boolean) => void;
   addTimelines: (list: ObjectiveTimeline[]) => void;
-  addLite: (list: { match: string; objectives: Objective[]; ownerLabels?: Record<number, string> }[]) => void;
+  addLite: (list: LiteObjectives[]) => void;
 }
 
 const KEY = '3dheat.objectives';

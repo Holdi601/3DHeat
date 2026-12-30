@@ -127,11 +127,12 @@ export function EventList() {
   const kinds = useReplayStore((s) => s.eventKinds);
   const unitKey = useReplayStore((s) => s.eventUnit);
   const games = useMatchStore((s) => s.games);
+  const lite = useObjectivesStore((s) => s.lite);
   const timelines = useObjectivesStore((s) => s.timelines);
   // Worked out between frames (`useSoon`): the list shows once they are.
   const events = useSoon(eventRowsSteps, dataset) ?? null;
   // The battles' captures: zone, side, moment, of the matches played.
-  const captures = useMemo(() => (dataset ? captureMarks(dataset, objectiveSources(dataset, games, timelines, filters, session)) : []), [dataset, games, timelines, filters, session]);
+  const captures = useMemo(() => (dataset ? captureMarks(dataset, objectiveSources(dataset, lite.length ? [...games, ...lite] : games, timelines, filters, session)) : []), [dataset, games, lite, timelines, filters, session]);
   // The unit index between frames (`useSoon`, one job for every asker), not in this render (32 ms on 17 matches).
   const index = useSoon(unitsSteps, dataset ? rowsOf(dataset) : null) ?? null;
   const dkey = useMemo(() => (dataset ? dataKey(dataset) : ''), [dataset]);
@@ -301,7 +302,7 @@ export function EventList() {
               >
                 <span>{clock(c.t - start)}</span>
                 <span>
-                  <b>{t(c.kind === 'captured' ? 'objectives.events.captured' : 'objectives.events.neutralised', { zone: c.zone, team: t('replay.team', { n: c.team }) })}</b>
+                  <b>{t(c.kind === 'captured' ? 'objectives.events.captured' : 'objectives.events.neutralised', { zone: c.zone, team: c.side ?? t('replay.team', { n: c.team }) })}</b>
                 </span>
               </button>
             );

@@ -19,6 +19,8 @@ export interface MatchEntry {
   start: number;
   end: number;
   rows: number;
+  /** The file its rows came from (`fileStem`), where the load says so: a match file's name is not always the match's. */
+  file?: string;
   /** Where its rows are, world units: what the camera frames when it is picked. */
   bounds: Bounds;
 }
@@ -31,6 +33,17 @@ export interface MatchSet {
 }
 
 const cache = new WeakMap<Dataset, MatchSet>();
+
+/** A match file's name without its endings: what its container, table, match document and sidecars have in common. */
+export function fileStem(name: string): string {
+  return name.replace(/^.*[\\/]/, '').replace(/(\.match\.json|\.objectives\.(parquet|pq)|\.3dheat|\.parquet|\.pq|\.json)$/i, '');
+}
+
+/** Whether a match file (its document's own name for the match, or its file's) is of the match `e`. */
+export function isOfMatch(e: { id: string; file?: string }, match: string, file?: string): boolean {
+  if (!match) return false;
+  return e.id === match || e.id.startsWith(match) || (!!e.file && (e.file === match || e.file === file));
+}
 
 /** The column that says which match a row is of, if the data has one. */
 export function matchColumn(d: Dataset): string | null {
@@ -96,6 +109,7 @@ function* groups(d: Dataset, ids: Uint32Array, labels: string[]): Generator<void
   const start = new Float64Array(n).fill(Infinity);
   const end = new Float64Array(n).fill(-Infinity);
   const rows = new Uint32Array(n);
+  const first = new Uint32Array(n);
   const b = new Float64Array(n * 6);
   for (let c = 0; c < n; c++) b.set([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], c * 6);
   for (let from = 0; from < d.count; from += STEP_ROWS) {
@@ -103,7 +117,7 @@ function* groups(d: Dataset, ids: Uint32Array, labels: string[]): Generator<void
     const to = Math.min(d.count, from + STEP_ROWS);
     for (let i = from; i < to; i++) {
       const c = ids[i];
-      rows[c]++;
+      if (!rows[c]++) first[c] = i;
       const t = d.time ? d.time[i] : 0;
       if (t < start[c]) start[c] = t;
       if (t > end[c]) end[c] = t;
@@ -119,10 +133,12 @@ function* groups(d: Dataset, ids: Uint32Array, labels: string[]): Generator<void
       if (z > b[o + 5]) b[o + 5] = z;
     }
   }
+  const source = d.attrs.find((a) => a.name === SOURCE_COLUMN && a.kind === 'category' && a.categories);
   return labels
     .map((id, index) => {
       const o = index * 6;
-      return { index, id, start: start[index], end: end[index], rows: rows[index], bounds: { minX: b[o], minY: b[o + 1], minZ: b[o + 2], maxX: b[o + 3], maxY: b[o + 4], maxZ: b[o + 5] } };
+      const file = source && rows[index] ? fileStem(source.categories![(source.data as Uint32Array)[first[index]]] ?? '') : '';
+      return { index, id, ...(file ? { file } : {}), start: start[index], end: end[index], rows: rows[index], bounds: { minX: b[o], minY: b[o + 1], minZ: b[o + 2], maxX: b[o + 3], maxY: b[o + 4], maxZ: b[o + 5] } };
     })
     .filter((e) => e.rows > 0);
 }

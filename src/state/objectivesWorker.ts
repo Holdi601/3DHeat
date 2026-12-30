@@ -6,7 +6,7 @@
  */
 
 import { isContainer, openContainer } from '../data/container';
-import { parseObjectives } from '../match/objectives';
+import { ownerLabelsOf, parseObjectives } from '../match/objectives';
 import { readObjectivesFile } from '../match/objectivesFile';
 import { parseLevelChanges } from '../world/levelChanges';
 
@@ -18,7 +18,7 @@ self.onmessage = async (e: MessageEvent<ObjectivesRequest>) => {
     if (kind === 'objectives') {
       const j = isContainer(file.name) ? await (await openContainer(file)).json('match') : JSON.parse(await file.text());
       const list = j && typeof j === 'object' ? (j as { objectives?: unknown }).objectives : null;
-      postMessage({ id, objectives: parseObjectives(list) });
+      postMessage({ id, objectives: parseObjectives(list), ownerLabels: ownerLabelsOf(j) });
     } else if (kind === 'level') {
       const c = await openContainer(file);
       const j = await c.json('level');

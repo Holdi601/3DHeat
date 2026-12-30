@@ -137,8 +137,8 @@ function MatchesSection() {
     return ids.length <= MAX_READ ? ids.join('\n') : '';
   }, [set, filters, session]);
   useEffect(() => {
-    for (const id of shownIds.split('\n')) if (id) wantMatch(id);
-  }, [shownIds]);
+    for (const id of shownIds.split('\n')) if (id) wantMatch(id, set?.entries.find((e) => e.id === id)?.file);
+  }, [shownIds, set]);
   // The summaries of the matches shown, where they have no scoreboard of their own (a load of one match: its own,
   // whatever the data calls the match).
   const single = !!set && set.entries.length <= 1;

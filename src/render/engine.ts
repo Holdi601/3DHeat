@@ -67,14 +67,14 @@ import { setSceneLevel } from '../figures/looks';
 import { VertexBuffer } from '../race/geometry';
 import { useReplayStore } from '../state/replayStore';
 import { useMatchStore } from '../state/matchStore';
-import { useObjectivesStore } from '../state/objectivesStore';
+import { useObjectivesStore, type LiteObjectives } from '../state/objectivesStore';
 import { useLevelDamage, wantLevelChanges } from '../state/levelDamageStore';
 import type { LevelChanges } from '../world/levelChanges';
 import { drawFits, geometryBusy, LevelDamage } from './levelDamage';
 import { wantObjectives, wantTimeline } from '../state/objectivesLazy';
 import { objectivesOfOneMode, toWorld, type Objective } from '../match/objectives';
 import { replayTeamIndex, sessionOfMatch, teamPointsOf, teamsBySpawns } from '../data/teamSpawns';
-import { ObjectiveLayerDraw, objectiveSources, stateKey, type GroundAt, type ObjectiveSource } from './objectives';
+import { ObjectiveLayerDraw, objectiveSources, stateKey, type GroundAt, type ObjectiveGame, type ObjectiveSource } from './objectives';
 import { withPlaceLines } from '../mass/placeLines';
 import { withManeuverLines } from '../insights/maneuver/lines';
 import { withInsightLines } from '../insights/highlight';
@@ -1159,7 +1159,7 @@ export class Engine {
   private xrayVerts = new Float32Array(0);
   /** The objectives' filled shapes' edges over the picture (`ObjectiveLayerDraw.top`), between frames that build them. */
   private objectiveTopTris: { data: Float32Array; count: number } | null = null;
-  private gamesMerged: { games: unknown[]; lite: unknown[]; list: { match: string; objectives?: Objective[] }[] } | null = null;
+  private gamesMerged: { games: unknown[]; lite: unknown[]; list: ObjectiveGame[] } | null = null;
   /** The follow camera as it last set the view (display space): the eased unit, its heading, the orbit, the pose. */
   private followCam: { person: number; fx: number; fy: number; fz: number; head: number; rel: number; yaw: number; pitch: number; px: number; py: number; pz: number } | null = null;
   /** Trails and drop lines together, reused frame to frame. */
@@ -3778,7 +3778,7 @@ export class Engine {
 
   /** The objectives' lines for this frame, after `base`: coloured by the replay's teams, laid on the level. */
   /** The match documents' battles and a many-match load's objectives (`objectivesLazy.ts`), as one list while neither changes. */
-  private objectiveGames(lite: { match: string; objectives: Objective[]; ownerLabels?: Record<number, string> }[]): { match: string; objectives?: Objective[]; ownerLabels?: Record<number, string> }[] {
+  private objectiveGames(lite: LiteObjectives[]): ObjectiveGame[] {
     const games = useMatchStore.getState().games;
     if (!lite.length) return games;
     if (!games.length) return lite;
@@ -3976,7 +3976,7 @@ export class Engine {
               const w = first.world ? o.position : toWorld(o.position, d.axes);
               return { team: o.team, x: w[0], z: w[2] };
             }),
-            first.world ? played : (sessionOfMatch(d, first.match) ?? played),
+            first.world ? played : (sessionOfMatch(d, first.id ?? first.match) ?? played),
           )
         : null;
     return this.objectiveDraw.build(
@@ -3989,7 +3989,7 @@ export class Engine {
         // The replay's numbers as the side line-up moved them in the battle shown (`data/teamSpawns.ts`).
         teamColor: (team) => {
           const one = sources.length === 1 ? sources[0] : null;
-          const i = d ? replayTeamIndex(d, team, one ? (one.world ? played : sessionOfMatch(d, one.match)) : null, one?.ownerLabels?.[team]) : -1;
+          const i = d ? replayTeamIndex(d, team, one ? (one.world ? played : sessionOfMatch(d, one.id ?? one.match)) : null, one?.ownerLabels?.[team]) : -1;
           // A level's layout on data without its team numbers: the first two team colours.
           if (i < 0 && one?.world && team > 0) return teamMemberColor(team - 1, 0, 1);
           return i >= 0 ? teamMemberColor(i, 0, 1) : [0.86, 0.86, 0.82];

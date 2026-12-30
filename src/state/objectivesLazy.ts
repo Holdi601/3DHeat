@@ -40,6 +40,7 @@ let worker: Worker | null = null;
 let nextId = 1;
 interface Answer {
   objectives?: Objective[];
+  ownerLabels?: Record<number, string>;
   timeline?: ObjectiveTimeline | null;
   level?: LevelChanges | null;
   error?: string;
@@ -100,8 +101,8 @@ export function wantObjectives(): void {
         const r = await askObjectives({ kind: 'objectives', file: m.file, match: m.match });
         if (groups !== mine) return;
         if (!r.objectives || !r.objectives.length) continue;
-        const objectives = r.objectives;
-        useObjectivesStore.getState().addLite(g.matches.map((x) => ({ match: x.match, objectives })));
+        const { objectives, ownerLabels } = r;
+        useObjectivesStore.getState().addLite(g.matches.map((x) => ({ match: x.match, objectives, ownerLabels })));
         break;
       }
       g.state = 2;

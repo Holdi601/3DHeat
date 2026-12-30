@@ -5,7 +5,7 @@ import { useMatchStore } from '../../state/matchStore';
 import { loadObjectiveFiles, useObjectivesStore } from '../../state/objectivesStore';
 import { OBJECTIVE_LAYERS, modeFromName } from '../../match/objectives';
 import { SOURCE_COLUMN } from '../../data/builder';
-import { matchesSteps, pickedMatches, pickMatches, type MatchSet } from '../../match/matches';
+import { isOfMatch, matchesSteps, pickedMatches, pickMatches, type MatchSet } from '../../match/matches';
 import { useSoon } from '../useSoon';
 import type { GameMatch } from '../../match/wtMatch';
 import { Check, Section } from '../controls';
@@ -24,8 +24,8 @@ const swatch = (rgb: readonly number[]) => `rgb(${Math.round(rgb[0] * 255)},${Ma
 /** Each loaded match's mode (`Conq1`, `Dom`) and its name, from its summary or else its file name. */
 export function matchModes(set: MatchSet, games: GameMatch[]): { index: number; mode: string; name: string }[] {
   return set.entries.map((e) => {
-    const g = games.find((x) => e.id === x.match || e.id.startsWith(x.match));
-    const mode = g?.mode || modeFromName(e.id);
+    const g = games.find((x) => isOfMatch(e, x.match, x.file));
+    const mode = g?.mode || modeFromName(e.id) || modeFromName(e.file ?? '');
     return { index: e.index, mode, name: g?.modeName || mode };
   });
 }
@@ -126,7 +126,7 @@ export function ObjectivesPanel() {
       engine.frameAround((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, (b.minZ + b.maxZ) / 2, Math.max(r, 1));
     }
   };
-  const withTimeline = games.filter((g) => g.objectives?.length && timelines[g.match]).length;
+  const withTimeline = [...games, ...lite].filter((g) => g.objectives?.length && (timelines[g.match] || (g.file && timelines[g.file]))).length;
   return (
     <Section title={t('objectives.title')} defaultOpen right={<span className="count">{any ? '' : '—'}</span>}>
       {any ? (

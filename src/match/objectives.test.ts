@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { battleMode, buildTimeline, modeFromName, parseObjectives, toWorld, zoneAt } from './objectives';
-import { ObjectiveLayerDraw } from '../render/objectives';
+import { battleMode, buildTimeline, modeFromName, ownerLabelsOf, parseObjectives, toWorld, zoneAt } from './objectives';
+import { captureMarks, ObjectiveLayerDraw, objectiveSources } from '../render/objectives';
+import { fileStem, isOfMatch } from './matches';
+import type { Dataset } from '../state/types';
 
 const zone = {
   type: 'capture_zone',
@@ -145,5 +147,59 @@ describe('objectives', () => {
     expect(draw.labels.map((l) => [l.kind, l.text, l.progress])).toEqual([['zone', 'A', 0.5]]);
     expect(frame(5).count).toBe(before.count);
     expect(draw.zones!.state[7]).toBe(0);
+  });
+});
+
+describe('a match file named otherwise than its match', () => {
+  // `<Map>_<Mode>_<Type>_<date>-<id>` since 2026-12-21, while the rows and the match document keep the game's own id.
+  const FILE = 'Testmap_Domination_Random-T9_2026-01-02-77001';
+  const rows = [
+    { time: 0, event: 'progress', zone: 'A', owner: 0, progress: 0 },
+    { time: 20, event: 'captured', zone: 'A', owner: 2, progress: 0 },
+  ];
+  const dataset = (sources: string[]) =>
+    ({
+      count: 2,
+      px: new Float32Array(2),
+      py: new Float32Array(2),
+      pz: new Float32Array(2),
+      time: Float32Array.of(0, 30),
+      timeRange: [0, 30],
+      epochMs: null,
+      timeOrigin: 0,
+      sessionId: Uint32Array.of(0, sources.length - 1),
+      sessionLabels: sources.length > 1 ? ['77001', '77002'] : ['77001'],
+      roleColumns: { session: 'match' },
+      axes: null,
+      bounds: { minX: 0, minY: 0, minZ: 0, maxX: 1, maxY: 1, maxZ: 1 },
+      attrs: sources.length > 1 ? [{ name: 'Source file', kind: 'category', data: Uint32Array.of(0, 1), categories: sources }] : [],
+    }) as unknown as Dataset;
+  const objectives = parseObjectives([zone]);
+
+  it('finds its capture zones over time by the file, and names the side', () => {
+    const src = objectiveSources(dataset(['x']), [{ match: '77001', file: FILE, objectives, ownerLabels: { 1: 'ally', 2: 'enemy' } }], { [FILE]: buildTimeline(FILE, rows) }, [], -1);
+    expect(src).toHaveLength(1);
+    expect(src[0].id).toBe('77001');
+    expect(src[0].timeline?.zones.get('A')?.owner[1]).toBe(2);
+    expect(captureMarks(dataset(['x']), src).map((c) => [c.t, c.zone, c.side])).toEqual([[20, 'A', 'enemy']]);
+  });
+
+  it('of many files, each match is found by the file its rows came from', () => {
+    const d = dataset([`${FILE}.3dheat`, 'Other_Domination_Random-T9_2026-01-02-77002.3dheat']);
+    // Read on its own (`objectivesLazy.ts`), a battle is known by its file alone.
+    const lite = [{ match: FILE, objectives }];
+    expect(objectiveSources(d, lite, {}, [], 0).map((x) => [x.match, x.id])).toEqual([[FILE, '77001']]);
+    expect(objectiveSources(d, lite, {}, [], 1)).toEqual([]);
+  });
+
+  it('knows the names apart', () => {
+    expect(fileStem(`C:\\x\\${FILE}.match.json`)).toBe(FILE);
+    expect(fileStem(`${FILE}.objectives.parquet`)).toBe(FILE);
+    expect(isOfMatch({ id: '77001', file: FILE }, 'abc', FILE)).toBe(true);
+    expect(isOfMatch({ id: '77001' }, 'abc', FILE)).toBe(false);
+    expect(modeFromName(FILE)).toBe('Domination');
+    expect(modeFromName(`${FILE}.3dheat`)).toBe('Domination');
+    expect(ownerLabelsOf({ ownerLabels: { 1: 'ally', 2: 'enemy', x: 'no' } })).toEqual({ 1: 'ally', 2: 'enemy' });
+    expect(ownerLabelsOf({})).toBeUndefined();
   });
 });
