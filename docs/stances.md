@@ -28,12 +28,14 @@ One set for every game. 3DHeat's own converters write these names, and your own 
 | `aiming` | 1 while aiming down the sights; for filters and colours, the figure does not change by it | |
 | `surrender` | 1 while the hands are up, giving up (a fake surrender looks the same) | `surrendered`, `surrendering`, `hands_up`, `fakesurrender`, `surrendercomplete` (any case) |
 | `cuffed` | 1 while the hands are bound behind the back | `arrested`, `handcuffed`, `zipcuffed`, `restrained`, `detained` |
+| `weaponstate` | how the hands hold the weapon (Ready or Not tables call it weaponState): `ready` (at the hip), `low_ready` (pointed down), `high_ready` (pointed up), `ads` (at the eye, following the aim), `holstered` (put away: the arms swing) | `weapon_state`, `weaponpose`; words such as aiming, high, low, holster |
 
 - A number says more than a word. With `crouch` and `prone` a figure is exactly as low as the player was at that moment; with `stance` alone it takes 0.3 seconds for a step. Where both are there, the numbers say how low, the word which way up.
 - An empty cell means *not known*, not *standing*: the figure stays as it was.
 - These columns are always loaded, however many other columns the file has.
 - Without an `airborne` column, people who rise or fall as in a jump are shown in the air; stairs and lifts are not taken for jumps.
 - Hands up and bound hands go with any stance: standing or kneeling with the hands up, kneeling or lying with them bound. Kneeling comes from the stance (`crouch`). Bound hands win over hands up. A shot, a reload or a plant shows instead while it lasts.
+- The weapon state shows standing or kneeling, when the hands are neither up nor bound: a figure with free arms holds them before the chest as if holding a long gun (at the hip, pointed down, pointed up, or at the eye); a figure with its own weapon turns it down or up. Lying, it changes nothing. An empty cell or another word: the arms swing as they walk.
 
 ## What each game's files hold
 
@@ -43,7 +45,7 @@ One set for every game. 3DHeat's own converters write these names, and your own 
 | Rainbow Six Siege | standing, crouched, prone and the way between; lean; aiming | `stance`, `crouch`, `prone`, `lean`, `aiming` | Siege reader 0.17.0 |
 | Squad (server demos) | standing, crouched, prone, wounded; falling; aiming (players, not bots) | `stance`, `airborne`, `aiming` | Squad reader 0.8.0 |
 | Deadlock | ducked or sliding; in the air; on a zip line | `crouch`, `airborne`, `zipline` | Deadlock reader 0.2.0 |
-| Ready or Not | crouched, down (knocked out or playing dead), lean; hands up, arrested (kneeling, or face down when knocked out) | `stance`, `crouch`, `lean`, `downed`, `surrendered`, `fakeSurrender`, `surrenderComplete`, `arrested` | Ready or Not reader 0.2.0 |
+| Ready or Not | crouched, down (knocked out or playing dead), lean; hands up, arrested (kneeling, or face down when knocked out); weapon held at the hip, low or high ready, aimed down the sights, or holstered (over-the-rifle aim and prone are not in the game's recordings) | `stance`, `crouch`, `lean`, `downed`, `surrendered`, `fakeSurrender`, `surrenderComplete`, `arrested`, `weaponState` | Ready or Not reader 0.3.0 (0.2.x files had no people: convert them again) |
 | Arma 3 (OCAP) | knocked out; no stance | `Downed`, only where someone was | the viewer, straight from the file |
 | Arma Reforger | no stance | | |
 | Dota 2 | heroes have none | | |

@@ -148,7 +148,8 @@ export function eventWords(label: string): string {
   if (mark) return `marker${mark[1] === 'gone' ? ' gone' : ''}: ${mark[2] || markerWords(`marker ${mark[1]} #M0`)}`.replace(/: gone$/, '');
   const { kind, text } = splitEvent(label);
   const key = ACMI_KINDS[kind.toLowerCase()] ?? GAME_KINDS[kind.toLowerCase()];
-  const name = key ? t(`replay.events.kind.${key}`) : kind.replace(/[_-]+/g, ' ');
+  // Other names as words: `doorOpen`, `door_open` -> "door open".
+  const name = key ? t(`replay.events.kind.${key}`) : kind.replace(/([a-z])([A-Z])/g, (_m, a: string, b: string) => `${a} ${b.toLowerCase()}`).replace(/[_-]+/g, ' ');
   return text ? `${name}: ${eventText(gameWord(text))}` : name;
 }
 

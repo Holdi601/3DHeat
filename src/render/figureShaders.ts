@@ -20,8 +20,18 @@ import { AMBIENT, GROUND_COLOR, KNEE, SHEEN_BASE, SHEEN_COLOR, SHEEN_UP, SKY_COL
 import { SKIN_UV_STEPS } from '../figures/skinLayout';
 import { PAINT_WASH, SKIN_DARK, SKIN_HUE, SKIN_SAT, SKIN_SPARE, TINT_CUT, WASH_GAIN, WASH_RANGE } from '../figures/tint';
 import { POSE_ROW } from '../figures/clipFigure';
-import { ACTION, AIM_STEP, ANKLE, ARMS_BOUND, ARMS_UP, CROUCH_DROP, FOOT_DOWN, FOOT_UP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, STANCE_MARK, TEAM_WASH } from '../figures/personRig';
+import { ACTION, AIM_STEP, ANKLE, ARMS_BOUND, ARMS_UP, CROUCH_DROP, FOOT_DOWN, FOOT_UP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, STANCE_MARK, TEAM_WASH, WEAPON, WEAPON_ADS_AIM, WEAPON_ARMS, WEAPON_HOLD } from '../figures/personRig';
 import { surfaceLightGlsl, surfaceLightWgsl } from './surfaceLight';
+
+/** `values[i]` for an integer shader variable `v` as a chain of choices (no arrays indexed at run time). GLSL. */
+function glslPick(v: string, values: readonly string[], none: string): string {
+  return values.reduceRight((rest, val, i) => (val === none ? rest : `(${v} == ${i} ? ${val} : ${rest})`), none);
+}
+
+/** `glslPick` in WGSL. */
+function wgslPick(v: string, values: readonly string[], none: string): string {
+  return values.reduceRight((rest, val, i) => (val === none ? rest : `select(${rest}, ${val}, ${v} == ${i})`), none);
+}
 
 /**
  * Surface maps (the `surface` shader variants) are drawn in full where one pixel spans at most the first number of
@@ -450,6 +460,9 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
     hold = -0.5 * pr;
     nod = -0.4 * pr;
   }
+  // How the hands hold the weapon: its state is the progress (personRig.ts WEAPON, WEAPON_HOLD).
+  int wcode = act == ${ACTION.weapon} ? int(clamp(floor(pr * 63.0 + 0.5), 0.0, 5.0)) : 0;
+  if (act == ${ACTION.weapon}) hold = ${glslPick('wcode', WEAPON_HOLD.map((v) => f(v)), f(0))} * up;
   // What the eyes and the weapon turn by to stay on the aim, whatever the body under them does.
   float level = (aim - tau) * alive + side * lie * ${f(Math.PI / 2)};
   vec3 o = p0;
@@ -482,9 +495,17 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
     // Hands up, or bound behind the back (personRig.ts ARMS_UP, ARMS_BOUND).
     vec3 arms = act == ${ACTION.surrender} ? vec3(${ARMS_UP.map(f).join(', ')}) : vec3(${ARMS_BOUND.map(f).join(', ')});
     float k = act == ${ACTION.surrender} ? pr * up * alive : act == ${ACTION.cuffed} ? pr * alive : 0.0;
-    o = personRotZ(o, Q.xy, mix(elbow, arms.x, k), wQ, point);
-    o = personRotZ(o, P.xy, mix(shoulder, arms.y, k), wP, point);
+    elbow = mix(elbow, arms.x, k);
+    shoulder = mix(shoulder, arms.y, k);
+    // Holding the weapon (personRig.ts WEAPON_ARMS): the arms before the chest, the hands in together.
+    vec3 wa = ${glslPick('wcode', WEAPON_ARMS.map((a) => `vec3(${a.map(f).join(', ')})`), 'vec3(0.0)')};
+    float kw = wa.x != 0.0 ? up * alive : 0.0;
+    elbow = mix(elbow, wa.x, kw);
+    shoulder = mix(shoulder, wa.y + (wcode == ${WEAPON.ads} ? ${f(WEAPON_ADS_AIM)} * clamp(level, -0.8, 1.1) : 0.0), kw);
+    o = personRotZ(o, Q.xy, elbow, wQ, point);
+    o = personRotZ(o, P.xy, shoulder, wP, point);
     if (k > 0.0) o = personRotX(o, P.yz, (limb < 4.5 ? -1.0 : 1.0) * arms.z * k, wP, point);
+    if (kw > 0.0) o = personRotY(o, P.xz, (limb < 4.5 ? 1.0 : -1.0) * wa.z * kw, wP, point);
     o = personRotZ(o, vec2(0.0, 1.25 * L), tau, 1.0, point);
     o = personRotX(o, vec2(1.25 * L, 0.0), roll, 1.0, point);
   } else if (limb > 0.5) {
@@ -636,6 +657,9 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     hold = -0.5 * pr;
     nod = -0.4 * pr;
   }
+  // How the hands hold the weapon: its state is the progress (personRig.ts WEAPON, WEAPON_HOLD).
+  let wcode = select(0, i32(clamp(floor(pr * 63.0 + 0.5), 0.0, 5.0)), act == ${ACTION.weapon});
+  if (act == ${ACTION.weapon}) { hold = ${wgslPick('wcode', WEAPON_HOLD.map((v) => f(v)), f(0))} * up; }
   // What the eyes and the weapon turn by to stay on the aim, whatever the body under them does.
   let level = (aim - tau) * alive + side * lie * ${f(Math.PI / 2)};
   var o : vec3<f32> = p0;
@@ -663,14 +687,22 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     o = personRotY(o, P.xz, legs * up * alive, wP, point);
   } else if (limb > 3.5 && limb < 5.5) {
     let xo = select(fl.x, fr.x, limb < 4.5);
-    let elbow = 0.12 + 0.9 * run * up + 0.5 * lie;
-    let shoulder = 0.9 * atan2(xo, L) * (1.0 - 0.5 * crouch) + 0.6 * air + select(2.4, 0.3, side < 0.0) * lie;
+    var elbow : f32 = 0.12 + 0.9 * run * up + 0.5 * lie;
+    var shoulder : f32 = 0.9 * atan2(xo, L) * (1.0 - 0.5 * crouch) + 0.6 * air + select(2.4, 0.3, side < 0.0) * lie;
     // Hands up, or bound behind the back (personRig.ts ARMS_UP, ARMS_BOUND).
     let arms = select(vec3<f32>(${ARMS_BOUND.map(f).join(', ')}), vec3<f32>(${ARMS_UP.map(f).join(', ')}), act == ${ACTION.surrender});
     let k = select(select(0.0, pr * alive, act == ${ACTION.cuffed}), pr * up * alive, act == ${ACTION.surrender});
-    o = personRotZ(o, Q.xy, mix(elbow, arms.x, k), wQ, point);
-    o = personRotZ(o, P.xy, mix(shoulder, arms.y, k), wP, point);
+    elbow = mix(elbow, arms.x, k);
+    shoulder = mix(shoulder, arms.y, k);
+    // Holding the weapon (personRig.ts WEAPON_ARMS): the arms before the chest, the hands in together.
+    let wa = ${wgslPick('wcode', WEAPON_ARMS.map((a) => `vec3<f32>(${a.map(f).join(', ')})`), 'vec3<f32>(0.0)')};
+    let kw = select(0.0, up * alive, wa.x != 0.0);
+    elbow = mix(elbow, wa.x, kw);
+    shoulder = mix(shoulder, wa.y + select(0.0, ${f(WEAPON_ADS_AIM)} * clamp(level, -0.8, 1.1), wcode == ${WEAPON.ads}), kw);
+    o = personRotZ(o, Q.xy, elbow, wQ, point);
+    o = personRotZ(o, P.xy, shoulder, wP, point);
     if (k > 0.0) { o = personRotX(o, P.yz, select(1.0, -1.0, limb < 4.5) * arms.z * k, wP, point); }
+    if (kw > 0.0) { o = personRotY(o, P.xz, select(-1.0, 1.0, limb < 4.5) * wa.z * kw, wP, point); }
     o = personRotZ(o, vec2<f32>(0.0, 1.25 * L), tau, 1.0, point);
     o = personRotX(o, vec2<f32>(1.25 * L, 0.0), roll, 1.0, point);
   } else if (limb > 0.5) {

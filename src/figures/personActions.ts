@@ -12,7 +12,7 @@ import type { Dataset } from '../state/types';
 import { personRowsSteps } from '../data/flight';
 import { rowsOf } from '../state/lineage';
 import { sliced, type SliceJob } from '../data/slices';
-import { ACTION } from './personRig';
+import { ACTION, WEAPON } from './personRig';
 import { siegeUsesSteps } from '../match/siegeUses';
 
 const FIRE = /^(fire|fired|shot|shots|shoot|weapon_?fire|attack|gunshot)$/i;
@@ -160,4 +160,37 @@ export function heldArms(cuffed: ArrayLike<number> | null, surrender: ArrayLike<
   if (cuffed && cuffed[row] > 0) return [ACTION.cuffed, 1];
   if (surrender && surrender[row] > 0) return [ACTION.surrender, 1];
   return [0, 0];
+}
+
+/**
+ * The `WEAPON` state a weapon-state word names (`weaponState` of Ready or Not tables and others like it): `ads`,
+ * `high_ready`, `low_ready`, `holstered`, `ready` (carried at the hip), in any case and spelling; 0 for any other word
+ * (nothing known: the arms swing as they walk).
+ */
+export function weaponCode(word: string): number {
+  const w = String(word ?? '').toLowerCase().replace(/[^a-z]/g, '');
+  if (!w) return 0;
+  if (w === 'ads' || w.startsWith('aim')) return WEAPON.ads;
+  if (w.startsWith('high')) return WEAPON.high;
+  if (w.startsWith('low')) return WEAPON.low;
+  if (w.startsWith('holster') || w === 'stowed' || w === 'away') return WEAPON.holstered;
+  if (w === 'ready' || w === 'hip' || w === 'drawn' || w === 'carry' || w === 'carried') return WEAPON.ready;
+  return 0;
+}
+
+/** A weapon-state word column as `WEAPON` codes a row (category columns only); null where there is none. */
+export function weaponCodes(a: { kind: string; data: ArrayLike<number>; categories?: readonly string[] | null } | undefined): Uint8Array | null {
+  if (!a || a.kind !== 'category') return null;
+  const codes = (a.categories ?? []).map((c) => weaponCode(String(c)));
+  if (!codes.some((c) => c > 0)) return null;
+  const out = new Uint8Array(a.data.length);
+  for (let i = 0; i < out.length; i++) out[i] = codes[a.data[i]] ?? 0;
+  return out;
+}
+
+/** How a row's hands hold the weapon, as the pose word's action and progress (the state in 63rds); none: [0, 0]. */
+export function weaponArms(codes: ArrayLike<number> | null, row: number): [number, number] {
+  if (!codes || row < 0) return [0, 0];
+  const c = codes[row];
+  return c > 0 ? [ACTION.weapon, c / 63] : [0, 0];
 }

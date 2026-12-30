@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { articulate, expand, meshOf, MESH_STRIDE, NO_PITCH, type FigureBatch } from './instances';
 import { CATALOG } from './catalog';
-import { ACTION, AIM_STEP, gaitWord, GAIT_MARK, KIND_AT, LIMB, parseRig, PERSON_KIND, poseParts, poseWord, POSE_MARK, rigMesh, shapeRig, speedQ, stanceParts, stanceWord, syntheticRig, type PersonRig } from './personRig';
+import { ACTION, AIM_STEP, gaitWord, GAIT_MARK, KIND_AT, LIMB, parseRig, PERSON_KIND, poseParts, poseWord, POSE_MARK, rigMesh, shapeRig, speedQ, stanceParts, stanceWord, syntheticRig, WEAPON, type PersonRig } from './personRig';
 import { finish, newKit, type Template } from './kit';
 import { block } from './parts';
 import { figureGlslVs, figureWgsl } from '../render/figureShaders';
@@ -301,6 +301,46 @@ describe('people: the pose', () => {
       // Lying cuffed: the hands stay on the back, low.
       expect(posed(m, wrist, gaitWord(0, 0), poseWord(1, 0, 0, ACTION.cuffed, 1), stanceWord(2, false, 0, 0))[1]).toBeLessThan(0.6);
     }
+  });
+
+  it('holds the weapon at the hip, pointed down, pointed up, at the eye, or not at all (holstered)', () => {
+    const { m, count } = rigged();
+    const head = nearest(m, count, LIMB.upperFree, [0, 1.7, 0]);
+    const top = posed(m, head, gaitWord(0, 0), poseWord(1, 0, 0, 0, 0))[1];
+    const hand = (limb: number, code: number, aim = 0) => {
+      const wrist = nearest(m, count, limb, [0, 0.6, (limb === LIMB.armL ? -0.8 : 0.8) * 0.3]);
+      return posed(m, wrist, gaitWord(0, 0), code ? poseWord(1, 0, aim, ACTION.weapon, code / 63) : poseWord(1, 0, aim, 0, 0));
+    };
+    for (const limb of [LIMB.armL, LIMB.armR]) {
+      const out = limb === LIMB.armL ? -1 : 1;
+      const hang = hand(limb, 0);
+      const ready = hand(limb, WEAPON.ready);
+      const low = hand(limb, WEAPON.low);
+      const high = hand(limb, WEAPON.high);
+      const ads = hand(limb, WEAPON.ads);
+      // Held before the chest: the hands forward and in together, higher than hanging.
+      for (const h of [ready, low, high, ads]) {
+        expect(h[0]).toBeGreaterThan(hang[0] + 0.15);
+        expect(h[2] * out).toBeLessThan(hang[2] * out);
+        expect(h[1]).toBeGreaterThan(hang[1]);
+      }
+      // Pointed down below the hip carry, pointed up above it, at the eye near the head.
+      expect(low[1]).toBeLessThan(ready[1]);
+      expect(high[1]).toBeGreaterThan(ready[1] + 0.1);
+      expect(ads[1]).toBeGreaterThan(ready[1]);
+      expect(ads[1]).toBeGreaterThan(top - 0.45);
+      // At the eye the arms follow the aim.
+      expect(hand(limb, WEAPON.ads, 0.5)[1]).toBeGreaterThan(ads[1]);
+      // Holstered: as hanging.
+      const away = hand(limb, WEAPON.holstered);
+      expect(Math.hypot(away[0] - hang[0], away[1] - hang[1], away[2] - hang[2])).toBeLessThan(1e-6);
+    }
+    // Lying, the weapon state changes nothing.
+    const C = stanceWord(2, false, 0, 0);
+    const wrist = nearest(m, count, LIMB.armR, [0, 0.6, 0.24]);
+    const lying = posed(m, wrist, gaitWord(0, 0), poseWord(1, 0, 0, 0, 0), C);
+    const lyingReady = posed(m, wrist, gaitWord(0, 0), poseWord(1, 0, 0, ACTION.weapon, WEAPON.ready / 63), C);
+    expect(Math.hypot(lying[0] - lyingReady[0], lying[1] - lyingReady[1], lying[2] - lyingReady[2])).toBeLessThan(1e-6);
   });
 
   it('goes from one stance to the next without a jump, no part through the ground', () => {

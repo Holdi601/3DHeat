@@ -245,6 +245,9 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     hold = -0.5 * pr;
     nod = -0.4 * pr;
   }
+  // How the hands hold the weapon: its state is the progress (personRig.ts WEAPON, WEAPON_HOLD).
+  let wcode = select(0, i32(clamp(floor(pr * 63.0 + 0.5), 0.0, 5.0)), act == 7);
+  if (act == 7) { hold = select(select(select(0.0, -1.3, wcode == 5), 0.8, wcode == 3), -0.6, wcode == 2) * up; }
   // What the eyes and the weapon turn by to stay on the aim, whatever the body under them does.
   let level = (aim - tau) * alive + side * lie * 1.57079633;
   var o : vec3<f32> = p0;
@@ -272,14 +275,22 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     o = personRotY(o, P.xz, legs * up * alive, wP, point);
   } else if (limb > 3.5 && limb < 5.5) {
     let xo = select(fl.x, fr.x, limb < 4.5);
-    let elbow = 0.12 + 0.9 * run * up + 0.5 * lie;
-    let shoulder = 0.9 * atan2(xo, L) * (1.0 - 0.5 * crouch) + 0.6 * air + select(2.4, 0.3, side < 0.0) * lie;
+    var elbow : f32 = 0.12 + 0.9 * run * up + 0.5 * lie;
+    var shoulder : f32 = 0.9 * atan2(xo, L) * (1.0 - 0.5 * crouch) + 0.6 * air + select(2.4, 0.3, side < 0.0) * lie;
     // Hands up, or bound behind the back (personRig.ts ARMS_UP, ARMS_BOUND).
     let arms = select(vec3<f32>(0.15, -0.45, 0.22), vec3<f32>(0.75, 2.5, 0.35), act == 4);
     let k = select(select(0.0, pr * alive, act == 6), pr * up * alive, act == 4);
-    o = personRotZ(o, Q.xy, mix(elbow, arms.x, k), wQ, point);
-    o = personRotZ(o, P.xy, mix(shoulder, arms.y, k), wP, point);
+    elbow = mix(elbow, arms.x, k);
+    shoulder = mix(shoulder, arms.y, k);
+    // Holding the weapon (personRig.ts WEAPON_ARMS): the arms before the chest, the hands in together.
+    let wa = select(select(select(select(select(select(vec3<f32>(0.0), vec3<f32>(0.0, 0.0, 0.0), wcode == 5), vec3<f32>(0.9, 1.3, 0.7), wcode == 4), vec3<f32>(2.1, 0.55, 0.5), wcode == 3), vec3<f32>(0.8, 0.35, 0.45), wcode == 2), vec3<f32>(1.4, 0.45, 0.55), wcode == 1), vec3<f32>(0.0, 0.0, 0.0), wcode == 0);
+    let kw = select(0.0, up * alive, wa.x != 0.0);
+    elbow = mix(elbow, wa.x, kw);
+    shoulder = mix(shoulder, wa.y + select(0.0, 0.7 * clamp(level, -0.8, 1.1), wcode == 4), kw);
+    o = personRotZ(o, Q.xy, elbow, wQ, point);
+    o = personRotZ(o, P.xy, shoulder, wP, point);
     if (k > 0.0) { o = personRotX(o, P.yz, select(1.0, -1.0, limb < 4.5) * arms.z * k, wP, point); }
+    if (kw > 0.0) { o = personRotY(o, P.xz, select(-1.0, 1.0, limb < 4.5) * wa.z * kw, wP, point); }
     o = personRotZ(o, vec2<f32>(0.0, 1.25 * L), tau, 1.0, point);
     o = personRotX(o, vec2<f32>(1.25 * L, 0.0), roll, 1.0, point);
   } else if (limb > 0.5) {

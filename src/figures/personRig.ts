@@ -283,8 +283,11 @@ export const AIM_STEP = Math.PI / 126;
 /** The upper body's lean at a full lean, radians (as `posture.ts` `LEAN_MAX`). */
 export const PERSON_LEAN_MAX = (25 * Math.PI) / 180;
 
-/** What a person does, in the pose word: `surrender` the hands up, `cuffed` the hands bound behind the back. */
-export const ACTION = { none: 0, fire: 1, reload: 2, use: 3, surrender: 4, dead: 5, cuffed: 6 } as const;
+/**
+ * What a person does, in the pose word: `surrender` the hands up, `cuffed` the hands bound behind the back, `weapon`
+ * how the hands hold the weapon (its progress is the `WEAPON` state, not a share of time).
+ */
+export const ACTION = { none: 0, fire: 1, reload: 2, use: 3, surrender: 4, dead: 5, cuffed: 6, weapon: 7 } as const;
 export type ActionCode = (typeof ACTION)[keyof typeof ACTION];
 
 /** Team colour on a person: 0 off (its own colours), 1 subtle, 2 strong, 3 as the mesh has it. */
@@ -816,6 +819,29 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 export const ARMS_UP = [0.75, 2.5, 0.35] as const;
 export const ARMS_BOUND = [0.15, -0.45, 0.22] as const;
 
+/**
+ * How the hands hold the weapon (`ACTION.weapon`; the pose word's progress times 63 is the state): carried at the
+ * hip, pointed down (low ready), pointed up (high ready), at the eye (aiming down the sights), put away (holstered).
+ */
+export const WEAPON = { ready: 1, low: 2, high: 3, ads: 4, holstered: 5 } as const;
+/**
+ * The arms of a figure with free arms for each `WEAPON` state (index), as if holding a long gun before the chest: the
+ * elbow's and the shoulder's turn (radians, forward and up positive) and the turn about the up axis at the shoulder
+ * that brings the hands in together. Holstered (and none): the arms swing as they walk.
+ */
+export const WEAPON_ARMS: readonly (readonly [number, number, number])[] = [
+  [0, 0, 0],
+  [1.4, 0.45, 0.55],
+  [0.8, 0.35, 0.45],
+  [2.1, 0.55, 0.5],
+  [0.9, 1.3, 0.7],
+  [0, 0, 0],
+];
+/** The turn of a figure's own weapon (and the arms holding it) from its aim for each `WEAPON` state, radians. */
+export const WEAPON_HOLD = [0, 0, -0.6, 0.8, 0, -1.3] as const;
+/** How much of the aim pitch the arms follow at the eye. */
+export const WEAPON_ADS_AIM = 0.7;
+
 /** How far a crouch lowers the hips, leg lengths; a tenth less on the move, so no knee goes through the ground. */
 export const CROUCH_DROP = 0.4;
 
@@ -893,6 +919,9 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
     hold = -0.5 * pr;
     nod = -0.4 * pr;
   }
+  // How the hands hold the weapon: its state is the progress (whole steps of a 63rd).
+  const wcode = act === ACTION.weapon ? clamp(Math.round(pr * 63), 0, 5) : 0;
+  if (act === ACTION.weapon) hold = WEAPON_HOLD[wcode] * up;
   // What the eyes and the weapon turn by to stay on the aim, whatever the body under them does.
   const level = (aim - tau) * alive + side * lie * 0.5 * PI;
   if (limb === LIMB.legL || limb === LIMB.legR) {
@@ -927,9 +956,15 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
     const [k, aE, aS, spread] = act === ACTION.surrender ? [pr * up * alive, ARMS_UP[0], ARMS_UP[1], ARMS_UP[2]] : act === ACTION.cuffed ? [pr * alive, ARMS_BOUND[0], ARMS_BOUND[1], ARMS_BOUND[2]] : [0, 0, 0, 0];
     elbow = mix(elbow, aE, k);
     shoulder = mix(shoulder, aS, k);
+    // Holding the weapon (standing or kneeling): the arms before the chest, the hands in together.
+    const wa = WEAPON_ARMS[wcode];
+    const kw = wa[0] !== 0 ? up * alive : 0;
+    elbow = mix(elbow, wa[0], kw);
+    shoulder = mix(shoulder, wa[1] + (wcode === WEAPON.ads ? WEAPON_ADS_AIM * clamp(level, -0.8, 1.1) : 0), kw);
     rotZ(out, Q0, Q1, elbow, wQ, point);
     rotZ(out, P0, P1, shoulder, wP, point);
     if (k > 0) rotX(out, P1, P2, (limb === LIMB.armL ? -1 : 1) * spread * k, wP, point);
+    if (kw > 0) rotY(out, P0, P2, (limb === LIMB.armL ? 1 : -1) * wa[2] * kw, wP, point);
     rotZ(out, 0, 1.25 * L, tau, 1, point);
     rotX(out, 1.25 * L, 0, roll, 1, point);
   } else if (limb === LIMB.hold) {
