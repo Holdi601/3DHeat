@@ -135,6 +135,11 @@ What each game's converted recording holds for this window (it appears for every
 | IL-2 | own aircraft only | rounds fired per poll | hits on the own aircraft | — | not possible |
 | Battlefield, Valorant, Deadlock, Dota 2 | — | — | — | — | nothing in the recordings |
 
+For the narrow misses (which side, how far, short, over or beside) see the table on [Near misses](near-misses.md#per-game).
+Of the games above, **DCS** and **Arma 3** have them, but no line from the aimed place to where the shell landed: a
+DCS recording holds the aircraft's attitude and not its gunsight, an Arma 3 recording only which way a body faces. Where a
+gunner aimed would be a guess there, so nothing is drawn.
+
 ## For converter authors
 
 A converter shows its volleys here by writing, per volley, one `salvo` row at the aim point:

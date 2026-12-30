@@ -88,6 +88,8 @@ export const GAME_LIMITS: Record<string, MissLimits> = {
   warthunder: { near: 2, far: 10, burstGap: 4, bands: [200, 500, 800] },
   wows: { near: 30, far: 150, burstGap: 8, bands: [8000, 12000, 16000] },
 };
+/** Range bands of games whose "near" comes from their rows (a DCS recording's differs by weapon). */
+const GAME_BANDS: Record<string, number[]> = { dcs: [1000, 3000, 8000], arma: [100, 300, 600], wot: [100, 250, 400] };
 const GENERIC: MissLimits = { near: 2, far: 10, burstGap: 2, bands: [100, 300, 800] };
 
 /** The game key of a dataset as `GAME_LIMITS` knows it, or null. */
@@ -96,9 +98,15 @@ export function gameOf(d: Pick<Dataset, 'axes' | 'attrs'>): string | null {
   if (g === 'cs2' || g === 'counterstrike2' || g === 'csgo') return 'cs2';
   if (g === 'warthunder' || g === 'wt') return 'warthunder';
   if (g === 'wows' || g === 'worldofwarships') return 'wows';
+  if (/^(dcs|dcsworld|tacview)$/.test(g) || isTacview(d)) return 'dcs';
+  if (/^arma/.test(g) || d.attrs.some((a) => a.name === 'Riding')) return 'arma';
+  if (g === 'wot' || g === 'worldoftanks') return 'wot';
   if (d.attrs.some((a) => a.name === 'battleTime')) return 'wows';
   return null;
 }
+
+/** A converted Tacview recording: its units are named in `Name`, no `Vehicle` column. */
+const isTacview = (d: Pick<Dataset, 'attrs'>): boolean => d.attrs.some((a) => a.name === 'WeaponType') && d.attrs.some((a) => a.name === 'Name');
 
 /**
  * The limits for a set of misses: the game's, else worked out from the rows - "near" from `missNear` (a row's distance
@@ -115,7 +123,7 @@ export function limitsOf(game: string | null, misses: readonly Pick<NearMiss, 'd
   }
   if (!misses.length) return GENERIC;
   const near = ratios.length ? median(ratios) : GENERIC.near;
-  return { ...GENERIC, near: round2(near), far: Math.max(round2(far), round2(near)) };
+  return { ...GENERIC, bands: (game && GAME_BANDS[game]) || GENERIC.bands, near: round2(near), far: Math.max(round2(far), round2(near)) };
 }
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
@@ -253,7 +261,7 @@ export function readNearMisses(d: Dataset): NearMissSet {
   const shooter = text(d, 'other', 'attacker', 'shooter');
   const weapon = text(d, 'weapon');
   const ammo = text(d, 'ammoType', 'ammo');
-  const vehicle = text(d, 'vehicle', 'unit', 'vehicleName');
+  const vehicle = text(d, 'vehicle', 'unit', 'vehicleName', ...(isTacview(d) ? ['Name'] : []));
   const burst = text(d, 'burst');
   const c = Object.fromEntries(NEARMISS_COLUMNS.map((n) => [n, num(d, n)])) as Record<string, Num>;
   const hasBurst = !!find(d, 'burst');

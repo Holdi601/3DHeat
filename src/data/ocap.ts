@@ -78,6 +78,10 @@
  * shot without a height says no pitch). Not an aircraft's (helicopters'
  * door guns fire out of either side).
  *
+ * A shot that narrowly missed an enemy is a row of its own at that enemy
+ * (`nearmiss`, `ocapNearMiss.ts`, the columns of docs/near-misses.md), where
+ * the recording has shots (Arma 3).
+ *
  * Arma Reforger: OCAP2's recorder for Reforger (github.com/OCAP2/addon-reforger,
  * its receiver's `builder.go`, 2026-02) writes the same layout, with
  * `extensionBuild` "reforger", the world as its world file
@@ -92,6 +96,7 @@
 import { FRAME_MARK } from './frames';
 import { GrowableF64 } from './growable';
 import { armaWorldOf, isReforgerWorldName } from './armaWorlds';
+import { isDangerous, ocapNearMisses, weaponOfMarker, type OcapMiss, type OcapPose, type OcapShot } from './ocapNearMiss';
 import { arma3RealVehicle, arma3SoldierUnit, reforgerFactionOfSide, reforgerUnitId, sideOfFaction, winnerOfText } from './armaUnits';
 
 export interface OcapTable {
@@ -322,7 +327,12 @@ interface EventCols {
   color?: string;
   shape?: string;
   side?: string;
+  miss?: OcapMiss;
 }
+
+/** A near miss's own columns (docs/near-misses.md): text, then numbers. */
+const MISS_TEXT = ['other', 'missKind', 'missRole'] as const;
+const MISS_NUM = ['missDistance', 'missRight', 'missUp', 'missFwd', 'missPassUp', 'missCalc', 'missNear', 'burst', 'fromX', 'fromY', 'fromZ', 'impactX', 'impactY', 'impactZ', 'closeX', 'closeY', 'closeZ'] as const;
 
 /**
  * 3DHeat's own Reforger recorder (exporters/watcher/mods/reforger) as an OCAP
@@ -549,6 +559,8 @@ export function parseOcap(text: string, name = 'recording'): OcapTable {
   const WON = new GrowableF64();
   const TYAW = new GrowableF64();
   const GPITCH = new GrowableF64();
+  // The rows that are near misses, few among many: their columns are made when asked for (`few` below).
+  const missRows = new Map<number, OcapMiss>();
   const S = { Object: [] as string[], Side: [] as string[], Vehicle: [] as string[], Type: [] as string[], Riding: [] as string[], Group: [] as string[], Role: [] as string[], Event: [] as string[], Killer: [] as string[], Victim: [] as string[], Weapon: [] as string[], Text: [] as string[], Color: [] as string[], Shape: [] as string[], GameDate: [] as string[], UTC: [] as string[], Faction: [] as string[], Unit: [] as string[], Figure: [] as string[], Detail: [] as string[] };
   // What each vehicle is, worked out once.
   const unitOf = new Map<number, string>();
@@ -641,6 +653,7 @@ export function parseOcap(text: string, name = 'recording'): OcapTable {
     }
 
   const push = (t: Track, f: number, s: State, ev?: EventCols) => {
+    if (ev?.miss) missRows.set(TIME.length, ev.miss);
     if (ev?.side !== undefined) s = { ...s, side: ev.side };
     const e = t.e;
     const v = t.unit ? vehicleOf(e.id!, f, s) : null;
@@ -740,6 +753,15 @@ export function parseOcap(text: string, name = 'recording'): OcapTable {
       push(t, f, s, { event: `fired (${Math.round(d)} m)`, target: [tx, ty, tz], distance: d });
     }
   }
+
+  // Every shot that narrowly missed an enemy, at that enemy.
+  if (!reforger)
+    for (const m of nearMissesOf(doc, tracks, delay, stateAt, vehicleOf)) {
+      const t = tracks.get(m.victim)!;
+      const s = stateAt(m.victim, m.frame);
+      const by = tracks.get(m.shooter)!;
+      if (s) push(t, m.time / delay, { ...s, x: m.at[0], y: m.at[1], z: Number.isFinite(m.at[2]) ? m.at[2] : s.z }, { event: 'nearmiss', killer: stateAt(m.shooter, m.frame)?.name || str(by.e.name), victim: s.name, weapon: m.weapon, distance: Math.hypot(m.at[0] - m.from[0], m.at[1] - m.from[1]), miss: m });
+    }
 
   // The map's markers: each its own object, a row wherever it was put. One put far off the map (more than 5 km
   // beyond everything that moved: a line's stray point, a marker parked off the edge) is left out, as it would
@@ -860,7 +882,7 @@ export function parseOcap(text: string, name = 'recording'): OcapTable {
   // The recording's own fields, but for what the table already holds row by row.
   const own: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(doc as Record<string, unknown>)) if (!['entities', 'events', 'Markers', 'times'].includes(k)) own[k] = v;
-  const columns = ['Time', 'Frame', 'X', 'Y', 'Z', 'Object', 'Side', 'Heading', 'Vehicle', 'Type', 'Alive', 'InVehicle', 'Riding', 'Crew', 'Group', 'Role', 'Player', 'Shots', 'Event', 'Killer', 'Victim', 'Weapon', 'Distance', 'Mission', 'World', 'Recording', 'TargetX', 'TargetY', 'TargetZ', 'Text', 'Color', 'Shape', 'GameDate', 'UTC', 'TimeMultiplier', 'Info', 'Game', 'Map', 'Faction', 'Unit', 'Figure', 'Won', 'Winner', 'EndReason', 'Date', 'Duration', 'Detail', 'TurretYaw', 'GunPitch', ...(downed ? ['Downed'] : [])];
+  const columns = ['Time', 'Frame', 'X', 'Y', 'Z', 'Object', 'Side', 'Heading', 'Vehicle', 'Type', 'Alive', 'InVehicle', 'Riding', 'Crew', 'Group', 'Role', 'Player', 'Shots', 'Event', 'Killer', 'Victim', 'Weapon', 'Distance', 'Mission', 'World', 'Recording', 'TargetX', 'TargetY', 'TargetZ', 'Text', 'Color', 'Shape', 'GameDate', 'UTC', 'TimeMultiplier', 'Info', 'Game', 'Map', 'Faction', 'Unit', 'Figure', 'Won', 'Winner', 'EndReason', 'Date', 'Duration', 'Detail', 'TurretYaw', 'GunPitch', ...(downed ? ['Downed'] : []), ...(missRows.size ? [...MISS_TEXT, ...MISS_NUM] : [])];
   const data: (Float64Array | string[])[] = [
     TIME.finish(), FRAME.finish(), X.finish(), Y.finish(), Z.finish(), S.Object, S.Side, HEAD.finish(), S.Vehicle, S.Type,
     alive, INVEH.finish(), S.Riding, CREW.finish(), S.Group, S.Role, PLAYER.finish(), SHOTS.finish(),
@@ -870,7 +892,74 @@ export function parseOcap(text: string, name = 'recording'): OcapTable {
     TYAW.finish(), GPITCH.finish(),
     ...(downed ? [downed] : []),
   ];
-  return { columns, data, numeric: data.map((d) => d instanceof Float64Array), rows: n, title: mission, world, captureDelay: delay, reforger, game, map };
+  const numeric = data.map((d) => d instanceof Float64Array);
+  if (missRows.size) {
+    // Seventeen columns of a million empty rows would hold over a hundred megabytes at once: each is made when read.
+    const NOWHERE = [NaN, NaN, NaN];
+    const text = (m: OcapMiss) => [label(tracks.get(m.shooter)!.e), m.miss.kind, m.role];
+    const nums = (m: OcapMiss) => [m.miss.distance, m.miss.right, m.miss.up, m.miss.fwd, m.miss.passUp, m.calc ? 1 : 0, m.near, m.burst, ...m.from, ...(m.impact ?? NOWHERE), ...(m.close ?? NOWHERE)];
+    const few = <T>(empty: T, make: (n: number) => { [i: number]: T; fill(v: T): unknown }, of: (m: OcapMiss) => T) => ({
+      enumerable: true,
+      configurable: true,
+      get: () => {
+        const c = make(n);
+        c.fill(empty);
+        for (const [r, m] of missRows) c[r] = of(m);
+        return c;
+      },
+    });
+    MISS_TEXT.forEach((_, k) => Object.defineProperty(data, data.length, few<string>('', (l) => new Array<string>(l), (m) => text(m)[k])));
+    MISS_NUM.forEach((_, k) => Object.defineProperty(data, data.length, few<number>(NaN, (l) => new Float64Array(l), (m) => nums(m)[k])));
+    numeric.push(...MISS_TEXT.map(() => false), ...MISS_NUM.map(() => true));
+  }
+  return { columns, data, numeric, rows: n, title: mission, world, captureDelay: delay, reforger, game, map };
+}
+
+/** The recording's shots, people and vehicles as `ocapNearMisses` takes them, and what it finds. */
+function nearMissesOf(doc: RawRecording, tracks: ReadonlyMap<number, Track>, delay: number, stateAt: (id: number, f: number) => State | null, vehicleOf: (id: number, f: number, s: State) => RawEntity | null): OcapMiss[] {
+  const shots: OcapShot[] = [];
+  for (const t of tracks.values()) {
+    if (!t.unit || !Array.isArray(t.e.framesFired)) continue;
+    for (const ff of t.e.framesFired) {
+      if (!Array.isArray(ff) || typeof ff[0] !== 'number' || !Array.isArray(ff[1])) continue;
+      const p = ff[1] as unknown[];
+      const end: [number, number, number] = [numOr(p[0], NaN), numOr(p[1], NaN), numOr(p[2], NaN)];
+      if (Number.isFinite(end[0]) && Number.isFinite(end[1])) shots.push({ shooter: t.e.id!, frame: ff[0], end, weapon: '' });
+    }
+  }
+  // Rockets, shells and grenades: a marker with the magazine's picture, its shooter as its owner.
+  for (const m of Array.isArray(doc.Markers) ? doc.Markers : []) {
+    if (!Array.isArray(m) || !/\.paa$|^magIcons\//i.test(str(m[0])) || typeof m[4] !== 'number' || !Array.isArray(m[7])) continue;
+    const text = str(m[1]);
+    if (!tracks.get(m[4])?.unit || !isDangerous(`${text} ${str(m[0])}`)) continue;
+    const track: [number, [number, number, number]][] = [];
+    for (const pos of m[7] as unknown[]) {
+      if (!Array.isArray(pos) || typeof pos[0] !== 'number' || !Array.isArray(pos[1])) continue;
+      const p = pos[1] as unknown[];
+      const at: [number, number, number] = [numOr(p[0], NaN), numOr(p[1], NaN), numOr(p[2], NaN)];
+      if (at.every(Number.isFinite) && (!track.length || pos[0] > track[track.length - 1][0])) track.push([pos[0], at]);
+    }
+    // A flight of minutes is no projectile (a strobe someone carries).
+    if (track.length && track.length * delay < 180) shots.push({ shooter: m[4], frame: track[0][0], track, weapon: weaponOfMarker(text) });
+  }
+  if (!shots.length) return [];
+  const targets = [...tracks.values()].filter((t) => t.entries.length && (t.unit || t.e.type === 'vehicle')).map((t) => ({ id: t.e.id!, unit: t.unit, cls: str(t.e.class), from: t.from[0], to: t.to[t.to.length - 1] }));
+  const pose = (id: number, f: number): OcapPose | null => {
+    const t = tracks.get(id);
+    const s = stateAt(id, f);
+    if (!t || !s) return null;
+    // A vehicle is its crew's.
+    const side = t.unit ? s.side : (s.crew.map((c) => stateAt(c, f)?.side).find(Boolean) ?? '');
+    const v = t.unit ? vehicleOf(id, f, s) : null;
+    const up = v ? stateAt(v.id!, f) : null;
+    return { x: s.x, y: s.y, z: s.flat ? (up && !up.flat ? up.z : NaN) : s.z, dir: s.dir, alive: s.alive, side, rides: !!v || (t.unit && s.inVehicle > 0), crew: s.crew.length };
+  };
+  const hits = (Array.isArray(doc.events) ? doc.events : []).flatMap((ev) => {
+    if (!Array.isArray(ev) || (ev[1] !== 'hit' && ev[1] !== 'killed') || typeof ev[0] !== 'number' || typeof ev[2] !== 'number' || !Array.isArray(ev[3])) return [];
+    const by = (ev[3] as unknown[])[0];
+    return typeof by === 'number' ? [{ frame: ev[0], shooter: by, victim: ev[2] }] : [];
+  });
+  return ocapNearMisses({ delay, targets, pose, shots, hits });
 }
 
 /** A recorded unit's size, metres: a soldier's width, as the other people-sized recordings have it. */
@@ -909,7 +998,7 @@ export function ocapHints(t?: Partial<Pick<OcapTable, 'game'>>): {
       angleUnit: 'degrees',
       // Unit before Vehicle: the figures take the first name they know. Date, Duration and EndReason, the same on
       // every row of a recording, stay in the table for the mapping step and the mass analysis.
-      extra: ['Unit', 'Figure', 'Vehicle', 'Type', 'Game', 'Map', 'Faction', 'Won', 'Winner', 'Event', 'Alive', 'InVehicle', 'Riding', 'Group', 'Role', 'Player', 'Shots', 'Killer', 'Victim', 'Weapon', 'Distance', 'Crew', 'Mission', 'World', 'Frame', 'TargetX', 'TargetY', 'TargetZ', 'Text', 'Color', 'Shape', 'GameDate', 'TimeMultiplier', 'TurretYaw', 'GunPitch', 'Downed'],
+      extra: ['Unit', 'Figure', 'Vehicle', 'Type', 'Game', 'Map', 'Faction', 'Won', 'Winner', 'Event', 'Alive', 'InVehicle', 'Riding', 'Group', 'Role', 'Player', 'Shots', 'Killer', 'Victim', 'Weapon', 'Distance', 'Crew', 'Mission', 'World', 'Frame', 'TargetX', 'TargetY', 'TargetZ', 'Text', 'Color', 'Shape', 'GameDate', 'TimeMultiplier', 'TurretYaw', 'GunPitch', 'Downed', ...MISS_TEXT, ...MISS_NUM],
     },
   };
 }

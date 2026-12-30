@@ -58,6 +58,8 @@ const SETTLE_S: f64 = 3.0;
 const REARM_S: f64 = 120.0;
 const STALE_S: f64 = 3.0;
 const STRETCH_S: f64 = 1.0;
+const ENDED_S: f64 = 0.02;
+const CUT_SHORT: f64 = 0.75;
 const LAUNCH_REACH_M: f64 = 1500.0;
 const EJECT_REACH_M: f64 = 500.0;
 const PAD_REACH_M: f64 = 5000.0;
@@ -229,6 +231,8 @@ struct Obj {
     vy: f64,
     vz: f64,
     n: u32,
+    /// A shell's last step was much shorter than the one before: it ended within it.
+    cut: bool,
     cell: i64,
     /// Its place in its cell (the order it entered), while in one.
     seq: Option<u64>,
@@ -382,6 +386,7 @@ impl<'a> Finder<'a> {
                 vy: 0.0,
                 vz: 0.0,
                 n: 1,
+                cut: false,
                 cell: cell_of(x, y),
                 seq: None,
                 gone: f64::NAN,
@@ -426,6 +431,10 @@ impl<'a> Finder<'a> {
             o.moved = t;
         }
         if !held {
+            if o.kind == Kind::Shell {
+                o.cut = o.n > 1
+                    && hypot3((x - o.x) / dt, (y - o.y) / dt, (z - o.z) / dt) < CUT_SHORT * hypot3(o.vx, o.vy, o.vz);
+            }
             o.vx = (x - o.x) / dt;
             o.vy = (y - o.y) / dt;
             o.vz = (z - o.z) / dt;
@@ -689,6 +698,10 @@ impl<'a> Finder<'a> {
     fn weapon_end(&mut self, i: u32, r: u32, t: f64) {
         let w = &self.objs[i as usize];
         let shell = w.kind == Kind::Shell;
+        // Its end is written: it came down there. One that strikes a unit is gone without a last sample.
+        if shell && w.cut && t - w.t <= ENDED_S {
+            return;
+        }
         let reach = if shell { SHELL_REACH_M } else { HIT_REACH_M };
         let s_max = js_min(STRETCH_S, js_max(0.0, t - w.t) + 0.1);
         let ex = w.x + w.vx * s_max;

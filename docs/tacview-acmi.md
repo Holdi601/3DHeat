@@ -50,6 +50,12 @@ A DCS server's recording names no hit: the converter (`node tools/acmi-to-parque
 
 The weapon's calibre and type are not written: the viewer reads them from its name, so a better reading needs no new conversion (`src/vehicle/mass/ammo.ts`).
 
+A shell that came down is no hit, however near a unit it lies: its last sample stands at the moment it was removed, with its last step cut short, while one that struck a unit or object goes a moment after its last sample. A weapon whose launcher the recording does not name is given to the nearest unit of the weapon's own side.
+
+### Near misses
+
+The converter also writes a `nearmiss` row for every shell, bomb, rocket and missile that passed or came down near an enemy without striking it, at the one missed: which side, how far, short, over or beside, and from where ([Near misses](near-misses.md)). Shells up to 50 m, the others up to 200 m from the airframe or vehicle (its size by its kind: aircraft, helicopter, vehicle, ship). Both paths are joined between their samples, so a distance is good to about 5 m, and nothing nearer is claimed. The recording holds no trees and no buildings in the way.
+
 ## DCS servers: who won, and how each sortie ended
 
 A DCS multiplayer server records its missions with Tacview around the clock, and a persistent PvP server runs a campaign over many of them: a side wins by taking every airfield, FARP and zone of the other, which takes days and many mission restarts. The recordings hold the flights, not the campaign: no message says who took what, the airfields are written once at the start, and none says who won. The Tacview converter (`node tools/acmi-to-parquet.mjs`, [`data/dcsOutcome.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/data/dcsOutcome.ts)) adds what can be known to every row, and leaves empty what cannot - it never guesses.

@@ -10,7 +10,9 @@
  *              `BURST_GAP_S`), at the gun when the first round left, rounds counted
  *   hit        a weapon whose last stretch (its last sample moved on at its
  *              speed to the frame it was removed in) passes within
- *              `HIT_REACH_M` of a unit not its launcher (a shell `SHELL_REACH_M`)
+ *              `HIT_REACH_M` of a unit not its launcher (a shell `SHELL_REACH_M`).
+ *              A shell whose last sample is its end - written in the frame it was
+ *              removed in, the step to it cut short - came down there: no hit
  *   miss       a missile, rocket, bomb or torpedo ending near no unit: where
  *              it struck or burst, on the ground or in the air
  *   damage     each hit, on the unit hit; a hit and its damage carry the hit's
@@ -62,6 +64,9 @@ const BURST_GAP_S = 1;
 /** Seconds past which a unit's last sample is where it stands, not moved on at its speed. */
 const STALE_S = 3;
 const STRETCH_S = 1;
+/** A shell removed this soon after its last sample ended there, if that step was slower than this share of the one before (cut short). */
+const ENDED_S = 0.02;
+const CUT_SHORT = 0.75;
 const LAUNCH_REACH_M = 1500;
 const EJECT_REACH_M = 500;
 const PAD_REACH_M = 5000;
@@ -192,6 +197,8 @@ interface Obj<K, R, I> {
   x0: number;
   y0: number;
   z0: number;
+  /** A shell's last step was much shorter than the one before: it ended within it. */
+  cut: boolean;
   /** Its attitude at its last sample, where the caller gives one. */
   att: AcmiAttitude | null;
   cell: number;
@@ -252,8 +259,12 @@ export class AcmiEventFinder<K, R, I> {
 
   private readonly emit: (e: AcmiEvent<K, R, I>) => void;
 
-  constructor(emit: (e: AcmiEvent<K, R, I>) => void) {
+  /** The caller names every launcher it knows: a weapon it names none for has none (else the nearest unit). */
+  private readonly named: boolean;
+
+  constructor(emit: (e: AcmiEvent<K, R, I>) => void, o: { named?: boolean } = {}) {
     this.emit = emit;
+    this.named = o.named ?? false;
   }
 
   /**
@@ -301,6 +312,7 @@ export class AcmiEventFinder<K, R, I> {
     const held = same && t - o.moved < 2 && o.n > 1;
     if (!same) o.moved = t;
     if (!held) {
+      if (o.kind === 'shell') o.cut = o.n > 1 && Math.hypot((x - o.x) / dt, (y - o.y) / dt, (z - o.z) / dt) < CUT_SHORT * Math.hypot(o.vx, o.vy, o.vz);
       o.vx = (x - o.x) / dt;
       o.vy = (y - o.y) / dt;
       o.vz = (z - o.z) / dt;
@@ -369,7 +381,7 @@ export class AcmiEventFinder<K, R, I> {
 
   private make(key: K, kind: Kind, ref: R | null, t: number, x: number, y: number, z: number, info: I): Obj<K, R, I> {
     return {
-      key, info, kind, shooter: null, bomb: false, x, y, z, t, vx: 0, vy: 0, vz: 0, n: 1, t0: t, x0: x, y0: y, z0: z, att: null, cell: cellOf(x, y), gone: NaN, ref, hits: [],
+      key, info, kind, shooter: null, bomb: false, x, y, z, t, vx: 0, vy: 0, vz: 0, n: 1, t0: t, x0: x, y0: y, z0: z, cut: false, att: null, cell: cellOf(x, y), gone: NaN, ref, hits: [],
       state: 0, gref: NaN, gx: NaN, gy: NaN, ring: [], hitInAir: false, stop: null, landed: NaN, longStop: null, touch: null, climbed: false, slow: NaN, moved: t, agl: NaN,
     };
   }
@@ -394,7 +406,7 @@ export class AcmiEventFinder<K, R, I> {
   private first(o: Obj<K, R, I>, type: string, shooter: K | null): void {
     if (o.kind === 'weapon' || o.kind === 'shell') {
       const named = shooter !== null ? this.objs.get(shooter) : undefined;
-      const s = named && named.kind !== 'pad' ? named : this.nearest(o, LAUNCH_REACH_M, (u) => u.kind !== 'pad');
+      const s = named && named.kind !== 'pad' ? named : this.named ? null : this.nearest(o, LAUNCH_REACH_M, (u) => u.kind !== 'pad');
       o.shooter = s;
       o.bomb = /Bomb/i.test(type);
       if (o.kind === 'weapon') {
@@ -537,6 +549,8 @@ export class AcmiEventFinder<K, R, I> {
 
   private weaponEnd(w: Obj<K, R, I>, ref: R | null, t: number): void {
     const shell = w.kind === 'shell';
+    // Its end is written: it came down there. One that strikes a unit is gone without a last sample.
+    if (shell && w.cut && t - w.t <= ENDED_S) return;
     const reach = shell ? SHELL_REACH_M : HIT_REACH_M;
     const S = Math.min(STRETCH_S, Math.max(0, t - w.t) + 0.1);
     const ex = w.x + w.vx * S;

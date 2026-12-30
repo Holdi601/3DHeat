@@ -217,6 +217,10 @@ function write(name, rows, schema) {
   const w5 = (t) => seg(t, 100, 110, [1700, -200, 295], [500, 800, 12]);
   const c1 = (t) => [25000 + 2 * (t - 175), 5000, 3000 - 30 * (t - 175)];
   const shell = (k) => (t) => [1100 + 200 * (160 - 80) + 60 + 1000 * (t - 160 - k * 0.2), 100 + k, 1560 + 20 * 0];
+  // Two shells at the hangar: one comes down 5 m before it (its last sample its end, in the frame it is removed in,
+  // the step cut short), one strikes it (gone a frame after its last sample).
+  const short = (t) => [t <= 200.5 ? 195 + 400 * (t - 200) : 495, 800, 12];
+  const struck = (t) => [195 + 400 * (t - 210), 800, 12];
   const objects = [
     ['pad1', 'Ground+Static+Aerodrome', 'Airbase A', '', '', 'Neutral', 30, 0, T, () => [0, 0, 10], false],
     ['cv', 'Sea+Watercraft+AircraftCarrier', 'CVN-74', 'Blue Stennis', '', 'Allies', 5, 0, T, (t) => [40000 + 10 * t, 0, 0], false],
@@ -232,7 +236,11 @@ function write(name, rows, schema) {
     ['h1', 'Air+Rotorcraft', 'UH-1H', 'Goose', 'Huey 1', 'Allies', 1, 0, 499, h1, true],
     ['c1', 'Ground+Light+Human+Air+Parachutist', 'Parachutist', '', '', 'Enemies', 1, 175, 260, c1, true],
     ...[0, 1, 2, 3, 4].map((k) => [`s${k}`, 'Projectile+Shell', 'M61_20_HE', '', '', 'Allies', 0.5, 160 + k * 0.2, 161.5 + k * 0.2, shell(k), true]),
+    ['aa', 'Ground+AntiAircraft', 'ZU-23', 'AAA-1-1', 'AAA-1', 'Enemies', 1, 180, 240, () => [190, 810, 12], false],
+    ['e1', 'Projectile+Shell', 'M61_20_HE', '', '', 'Enemies', 0.5, 200, 201, short, true],
+    ['e2', 'Projectile+Shell', 'M61_20_HE', '', '', 'Enemies', 0.5, 210, 210.5, struck, true],
   ];
+  const late = { e1: 0, e2: 0.5 };
   function recording(name, dt, dy, extra) {
     const rows = [];
     const at = (o, t, event) => {
@@ -242,7 +250,7 @@ function write(name, rows, schema) {
     for (const o of [...objects, ...extra]) {
       const [, , , , , , every, from, to, , removed] = o;
       for (let t = from; t <= to + 1e-9; t += every) at(o, Math.round(t * 10) / 10, '');
-      if (removed) at(o, Math.round((to + 1) * 10) / 10, 'Removed');
+      if (removed) at(o, Math.round((to + (late[o[0]] ?? 1)) * 10) / 10, 'Removed');
     }
     return rows;
   }
@@ -258,7 +266,7 @@ function write(name, rows, schema) {
     }
     // Written events: a launch on each weapon's first sample, a hit and a kill.
     const out = rows.filter((r) => r.Event !== 'Removed');
-    for (const w of ['w1', 'w2', 'w3', 's0', 's3']) {
+    for (const w of ['w1', 'w2', 'w3', 's0', 's3', 'e1', 'e2']) {
       const first = out.filter((r) => r.Object === w).sort((a, b) => a.Time - b.Time)[0];
       out.push({ ...first, Event: 'launch' });
     }

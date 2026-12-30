@@ -26,6 +26,7 @@ Everything the recording holds:
 - **Units** - players and AI - with their side, group, role, name, and whether a player played them; their position and facing at every captured frame; alive, unconscious or dead; the vehicle they sit in.
 - **Vehicles** with their class (car, truck, APC, tank, helicopter, plane, boat, static weapon) and name, their crew, and their side (their crew's, or their last crew's when empty).
 - **Events** where they happened: kills and hits with the weapon and the distance, on the victim and on the shooter; every shot with where it went; getting in and out of vehicles; players connecting and leaving; flags and zones taken; the mission's end; messages, tickets and counters.
+- **Near misses**, worked out from the shots: which enemy each shot narrowly missed, by how far and on which side ([Near misses](near-misses.md)).
 - **Markers**, each as an object of its own, wherever it was put.
 - **The mission**: its name, the world, the author, the date, the in-game clock, how long it ran, and the recorder's own fields.
 
@@ -37,7 +38,7 @@ The table has OCAP's own columns (`Time`, `Frame`, `X` east, `Y` north, `Z` heig
 
 | Column | What it says |
 |---|---|
-| `Event` | the kind of event, a word a filter can list: `killed` and `hit` on the victim, `kill` and `hits` on the shooter, `fired`, `getin`, `getout`, `connected`, `disconnected`, `captured`, `marker`, `endMission` and the rest as OCAP names them |
+| `Event` | the kind of event, a word a filter can list: `killed` and `hit` on the victim, `kill` and `hits` on the shooter, `fired`, `getin`, `getout`, `connected`, `disconnected`, `captured`, `marker`, `endMission` and the rest as OCAP names them; `nearmiss` on the one a shot narrowly missed (with the [near-miss columns](near-misses.md#for-converter-authors); not OCAP's own) |
 | `Detail` | the event in full: `killed ← Smith (MX 6.5 mm, 212 m)` (not loaded by default: a long mission has more different ones than a filter can hold) |
 | `Game` | Arma 3 or Arma Reforger |
 | `Map` | the world as players know it: Everon for Reforger's `Eden`, Livonia for Arma 3's `Enoch` |

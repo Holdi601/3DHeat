@@ -3,7 +3,7 @@ import { eventKindOf } from '../data/canonical';
 import { cs2Rows, datasetOf, tankRows } from './fixture';
 import { setColumnAsk } from '../data/columnWant';
 import { nearMissesOf } from './model';
-import { dirOf, hasNearMisses, isNearMissLabel, kindOf, limitsOf, nearMissRows, readNearMisses, situationsOf, situationWeight, type NearMiss } from './model';
+import { dirOf, gameOf, hasNearMisses, isNearMissLabel, kindOf, limitsOf, nearMissRows, readNearMisses, situationsOf, situationWeight, type NearMiss } from './model';
 import { bandIndex, filterMisses, groupMisses, sentenceOf, summarize, HIST_BINS } from './stats';
 import { heatView, missWeights, placedPositions, WEIGHT_COLUMN } from './place';
 import { missesAt, NearMissLayer } from '../render/nearMissLines';
@@ -278,5 +278,19 @@ describe('the closest point', () => {
     // Lines of the short miss before it: 3 (path, two arms of the cross), 2 vertices of 7 floats each.
     const at = 3 * 2 * 7;
     expect([out.data[at + 7], out.data[at + 8], out.data[at + 9]]).toEqual([1, 2.5, 3]);
+  });
+});
+
+describe('a converted Tacview recording', () => {
+  it('names the one missed by its Name, and has range bands of an air battle', () => {
+    const rows = tankRows(3).map((r) => {
+      const { vehicle: _, ...rest } = r as typeof r & { vehicle?: string };
+      return { ...rest, Name: 'F-16C_50', WeaponType: 'Weapon+Missile' };
+    });
+    const d = datasetOf(rows);
+    expect(readNearMisses(d).misses[0].vehicle).toBe('F-16C_50');
+    expect(gameOf(d)).toBe('dcs');
+    expect(limitsOf('dcs', [{ distance: 40, near: 0.8 }])).toMatchObject({ near: 50, bands: [1000, 3000, 8000] });
+    expect(readNearMisses(datasetOf(tankRows(3))).misses[0].vehicle).not.toBe('F-16C_50');
   });
 });
