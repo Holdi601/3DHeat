@@ -1951,6 +1951,23 @@
   white-space: nowrap;
 }
 
+.app.docks .you-head .you-questions {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.app.docks .you-head .you-answer {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--text-dim);
+}
+
+.app.docks .you-head .you-answer.bad {
+  color: var(--bad);
+}
+
 /* Map check's three lines (DESIGN.md R3-14). */
 .map-check {
   list-style: none;

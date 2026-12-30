@@ -602,5 +602,21 @@
   "replay.me.head": "You in this match",
   "replay.me.follow": "Follow you",
   "replay.me.only": "Only you",
-  "replay.me.standsOut": "What stands out"
+  "replay.me.standsOut": "What stands out",
+  "replay.me.questions": "Questions about your play",
+  "replay.me.q.dieMost": "Where do I die most?",
+  "replay.me.q.killsWhere": "Where do I get my kills?",
+  "replay.me.q.timeWhere": "Where do I spend my time?",
+  "replay.me.q.missedNear": "Where am I narrowly missed?",
+  "replay.me.q.standsOut": "What stands out for me?",
+  "replay.me.a.dieMost": "You died most here: {n} of your {of} deaths.",
+  "replay.me.a.dieMostFew": "Only {n} of your deaths are in the data: too few to say where most are.",
+  "replay.me.a.killsWhere": "Most of your kills are here: {n} of {of}.",
+  "replay.me.a.killsWhereFew": "Only {n} of your kills are in the data: too few to say where most are.",
+  "replay.me.a.timeWhere": "You are here most: {n} of your {of} moments.",
+  "replay.me.a.timeWhereFew": "Only {n} of your moments are in the data: too few to say.",
+  "replay.me.a.missedNear": "Shots pass you narrowly most here: {n} of {of}.",
+  "replay.me.a.missedNearFew": "Only {n} near misses on you are in the data: too few to say where most are.",
+  "replay.me.a.standsOut": "{n} things stand out for you; the first is on the map. The rest are under What stands out.",
+  "replay.me.a.standsOutNone": "Nothing stands out for you in this data."
 }

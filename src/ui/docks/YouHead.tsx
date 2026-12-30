@@ -1,4 +1,6 @@
-import { t } from '../../i18n';
+import { useState } from 'react';
+import { int, t } from '../../i18n';
+import { askQuestion, questionsFor, type Answer, type QuestionId } from './youQuestions';
 import { rowsOf } from '../../state/lineage';
 import { meGame, meIn, useMe } from '../../state/meStore';
 import { useReplayStore } from '../../state/replayStore';
@@ -8,7 +10,6 @@ import { useRowsDataset } from '../replay/hooks';
 import { selectAndFollow } from '../replay/ReplayOverlay';
 import { onlyShown, setOnly } from '../replay/UnitList';
 import { personAt, unitsSteps } from '../replay/units';
-import { openSection } from '../shell/sections';
 import { useSoon } from '../useSoon';
 
 /**
@@ -24,7 +25,19 @@ export function YouHead() {
   const filters = useStore((s) => s.filters);
   const followed = useReplayStore((s) => s.followUnit);
   const u = me ? index?.units.find((x) => x.kind === 'player' && x.name === me) : undefined;
-  if (!u) return null;
+  const [busy, setBusy] = useState<QuestionId | null>(null);
+  const [answer, setAnswer] = useState<Answer | { error: string } | null>(null);
+  if (!u || !dataset) return null;
+  const ask = (id: QuestionId) => {
+    setBusy(id);
+    setAnswer(null);
+    askQuestion(id, u.name)
+      .then(
+        (a) => setAnswer(a),
+        (e: unknown) => setAnswer({ error: e instanceof Error ? e.message : String(e) }),
+      )
+      .finally(() => setBusy(null));
+  };
   const only = onlyShown(filters, u.persons);
   return (
     <div className="dock-page-bar you-head" style={{ order: -1 }} role="group" aria-label={t('replay.me.head')} data-testid="you-head">
@@ -42,16 +55,18 @@ export function YouHead() {
       <button type="button" className={only ? 'on' : ''} aria-pressed={only} data-usage="you:only" onClick={() => setOnly(u.persons)}>
         {t('replay.me.only')}
       </button>
-      <button
-        type="button"
-        data-usage="you:standsOut"
-        onClick={() => {
-          openSection('insights.title');
-          requestAnimationFrame(() => document.querySelector('[data-section="insights.title"]')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
-        }}
-      >
-        {t('replay.me.standsOut')}
-      </button>
+      <div className="you-questions" role="group" aria-label={t('replay.me.questions')}>
+        {questionsFor(dataset).map((q) => (
+          <button key={q} type="button" className={`small${busy === q ? ' busy' : ''}`} disabled={!!busy} data-usage={`you:q.${q}`} data-testid={`you-q-${q}`} onClick={() => ask(q)}>
+            {t(`replay.me.q.${q}`)}
+          </button>
+        ))}
+      </div>
+      {answer && (
+        <p className={`you-answer${'error' in answer ? ' bad' : ''}`} role="status" data-testid="you-answer">
+          {'error' in answer ? answer.error : t(`replay.me.a.${answer.key}`, Object.fromEntries(Object.entries(answer.values ?? {}).map(([k, v]) => [k, typeof v === 'number' ? int(v) : v])))}
+        </p>
+      )}
     </div>
   );
 }

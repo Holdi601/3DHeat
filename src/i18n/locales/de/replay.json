@@ -591,5 +591,21 @@
   "replay.me.head": "Du in diesem Match",
   "replay.me.follow": "Dir folgen",
   "replay.me.only": "Nur du",
-  "replay.me.standsOut": "Was auffällt"
+  "replay.me.standsOut": "Was auffällt",
+  "replay.me.questions": "Fragen zu deinem Spiel",
+  "replay.me.q.dieMost": "Wo sterbe ich am meisten?",
+  "replay.me.q.killsWhere": "Wo mache ich meine Abschüsse?",
+  "replay.me.q.timeWhere": "Wo verbringe ich meine Zeit?",
+  "replay.me.q.missedNear": "Wo werde ich knapp verfehlt?",
+  "replay.me.q.standsOut": "Was fällt bei mir auf?",
+  "replay.me.a.dieMost": "Hier bist du am häufigsten gestorben: {n} deiner {of} Tode.",
+  "replay.me.a.dieMostFew": "Nur {n} deiner Tode sind in den Daten: zu wenige, um zu sagen, wo die meisten sind.",
+  "replay.me.a.killsWhere": "Die meisten deiner Abschüsse sind hier: {n} von {of}.",
+  "replay.me.a.killsWhereFew": "Nur {n} deiner Abschüsse sind in den Daten: zu wenige, um zu sagen, wo die meisten sind.",
+  "replay.me.a.timeWhere": "Hier bist du am meisten: {n} deiner {of} Momente.",
+  "replay.me.a.timeWhereFew": "Nur {n} deiner Momente sind in den Daten: zu wenige, um etwas zu sagen.",
+  "replay.me.a.missedNear": "Hier verfehlen dich Schüsse am häufigsten knapp: {n} von {of}.",
+  "replay.me.a.missedNearFew": "Nur {n} knappe Fehlschüsse auf dich sind in den Daten: zu wenige, um zu sagen, wo die meisten sind.",
+  "replay.me.a.standsOut": "Bei dir fallen {n} Dinge auf; das erste ist auf der Karte. Der Rest steht unter Was auffällt.",
+  "replay.me.a.standsOutNone": "In diesen Daten fällt bei dir nichts auf."
 }
