@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { actionAt, actionsOf, ARMS_S, armCodes, armsBetween, changeAt, letGo, shotFrom, SLASHES, swingArms, THROW_S, THROWS } from './personActions';
-import { ACTION, EMPTY_HANDS, itemAway, SWING, swingTurn, WEAPON, WEAPON_ARMS, WEAPON_HOLD, WEAPON_WAY, weaponParts, weaponWay } from './personRig';
+import { actionAt, actionsOf, climbColumn, ARMS_S, armCodes, armsBetween, changeAt, letGo, shotFrom, SLASHES, swingArms, THROW_S, THROWS } from './personActions';
+import { ACTION, climbArms, climbPhase, CLIMB_TURN, EMPTY_HANDS, itemAway, SWING, swingTurn, WEAPON, WEAPON_ARMS, WEAPON_HOLD, WEAPON_WAY, weaponParts, weaponWay } from './personRig';
 import { feetAt, feetSteps, TURN_S, TWIST } from './peopleTrack';
 import { trackSteps } from './personMotion';
 import type { Dataset } from '../state/types';
@@ -70,6 +70,28 @@ describe('arms between two ways of holding the weapon', () => {
     expect(armCodes(aiming([0, 0, 0]))).toBeNull();
     const both = [...aiming([1, 1]), { name: 'weaponState', kind: 'category', data: Uint32Array.from([0, 0]), categories: ['low_ready'] }];
     expect([...armCodes(both)!]).toEqual([WEAPON.low, WEAPON.low]);
+  });
+});
+
+describe('ladders', () => {
+  const num = (name: string, data: number[]) => ({ name, kind: 'number', data: Float32Array.from(data) });
+  it('are read from a flag or a movement type; a row that does not say keeps what its person did', () => {
+    expect(Array.from(climbColumn([num('moveType', [2, 9, NaN, 9, 2, NaN])], new Uint32Array([0, 0, 0, 1, 0, 1]), 2)!)).toEqual([0, 1, 1, 1, 0, 1]);
+    expect(climbColumn([num('moveType', [2, 2, NaN])])).toBeNull();
+    expect(Array.from(climbColumn([num('climbing', [0, 1])])!)).toEqual([0, 1]);
+    expect(Array.from(climbColumn([{ name: 'moveType', kind: 'category', data: Uint32Array.from([0, 1, 2]), categories: ['walk', 'MOVETYPE_LADDER', ''] }])!)).toEqual([0, 1, 0]);
+  });
+  it('are climbed by the height alone, never read as bound hands, the item put away', () => {
+    expect(climbArms(0)).toEqual([0, 0]);
+    for (const s of [0.01, 0.5, 1]) {
+      const [act, p] = climbArms(s);
+      expect(act).toBe(ACTION.cuffed);
+      expect(Math.round(p * 63)).toBeGreaterThan(0);
+      expect(Math.round(p * 63)).toBeLessThan(63);
+      expect(itemAway(act, Math.round(p * 63))).toBe(true);
+    }
+    expect(climbPhase(-0.25 * CLIMB_TURN)).toBeCloseTo(0.75, 9);
+    expect(climbPhase(3)).toBe(climbPhase(3));
   });
 });
 

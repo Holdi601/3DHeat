@@ -48,10 +48,10 @@ import { figureFor, heroColumnName, HERO_COLUMN } from './match';
 import { SWING_MACH } from './specs/swing';
 import { classify, Domain, isEffectDomain, noseOnFlight, packWord, WORD_BASE, WORD_DEAD, WORD_MOVING } from './symbolClass';
 import { deadAt, deadSince, deathsSoon, type Deaths } from '../data/deaths';
-import { ACTION, gaitWord, itemAway, movingFigure, packRigOf, poseWord, REACH_UNIT, speedQ, stanceWord, WEAPON, type TeamTint } from './personRig';
+import { ACTION, climbArms, climbPhase, gaitWord, itemAway, movingFigure, packRigOf, poseWord, REACH_UNIT, speedQ, stanceWord, WEAPON, type TeamTint } from './personRig';
 import { heldItemsFor, type HeldItems } from './heldItems';
 import { ZIPLINE_COLUMNS, CUFFED_COLUMNS, SURRENDER_COLUMNS } from '../data/postureColumns';
-import { flagColumn, heldArms, weaponArms, armCodes, armsBetween, armsWithNew, changeAt, shotFrom, ARMS_S, HANDS_UP_S } from './personActions';
+import { climbColumn, CLIMB_S, flagColumn, heldArms, weaponArms, armCodes, armsBetween, armsWithNew, changeAt, shotFrom, ARMS_S, HANDS_UP_S } from './personActions';
 import { personMotions, personNow, stanceCode, postureColumns, type PersonMotions, type PersonTrack, type PostureColumns } from './personMotion';
 import type { Stance } from './infantry';
 import { actionAt, actionsSoon, letGo, SLASHES, swingArms, THROWS, type PersonActions } from './personActions';
@@ -282,6 +282,8 @@ export class FigureReplay {
   /** Hands up and hands bound, flags per row (`SURRENDER_COLUMNS`, `CUFFED_COLUMNS`): the arms' action while set. */
   private surrenderCol: ArrayLike<number> | null = null;
   private cuffedCol: ArrayLike<number> | null = null;
+  /** On a ladder, per row (`CLIMB_COLUMNS`). */
+  private climbCol: Uint8Array | null = null;
   private zipCol: ArrayLike<number> | null = null;
   private weaponCol: ArrayLike<number> | null = null;
   /** What each person holds (`heldItems.ts`), with the packs' stamp it was worked out against. */
@@ -469,6 +471,7 @@ export class FigureReplay {
     this.surrenderCol = flag(SURRENDER_COLUMNS);
     this.cuffedCol = flag(CUFFED_COLUMNS);
     this.zipCol = flag(ZIPLINE_COLUMNS);
+    this.climbCol = climbColumn(d.attrs, d.personId, d.personLabels?.length ?? 1);
     this.weaponCol = armCodes(d.attrs);
     this.heldStamp = -1;
     this.held = null;
@@ -982,6 +985,13 @@ export class FigureReplay {
       [act, prog] = heldArms(this.cuffedCol, this.surrenderCol, row);
       if (act === ACTION.surrender && own) prog = changeAt(d.time!, own, time, HANDS_UP_S, (r) => (this.surrenderCol![r] > 0 ? 1 : 0)).share;
     }
+    // On a ladder both hands are on it, the item put away.
+    let climb = 0;
+    if (!dead && !act && this.climbCol) {
+      const c = own ? changeAt(d.time!, own, time, CLIMB_S, (r) => this.climbCol![this.said?.[r] ?? r]) : { now: this.climbCol[row], share: 1 };
+      climb = c.now ? c.share : c.share < 1 ? 1 - c.share : 0;
+      if (climb > 0) [act, prog] = climbArms(climb);
+    }
     // How the hands hold the weapon (holstered, low or high ready, at the eye, at the hip) while the row says so.
     if (!dead && !act) [act, prog] = arms && own ? armsBetween(changeAt(d.time!, own, time, ARMS_S, (r) => arms[this.said?.[r] ?? r])) : weaponArms(arms, row);
     // An item in the hands and no word of how: carried at the ready, up from below where it is another than before.
@@ -1006,6 +1016,8 @@ export class FigureReplay {
         n.phase += FEET.turning;
       }
     }
+    // On it hands and feet go by the height.
+    if (climb > 0) return [gaitWord(0, climbPhase(fr.o[1] / (units * big))), poseWord(tint, n.lean, pitch, act, prog), stanceWord(n.level, n.supine, n.legs * (1 - climb), n.air * (1 - climb))];
     // Falling the legs do not walk.
     return [gaitWord(dead ? 0 : speedQ(n.speed / big), n.phase), poseWord(tint, n.lean, pitch, act, prog), stanceWord(n.level, n.supine, n.legs, dead ? 0 : n.air)];
   }

@@ -940,6 +940,22 @@ export function firePart(state: number, progress: number): number {
   return (st << 3) | Math.max(0, Math.min(7, Math.floor(progress * 8)));
 }
 
+/**
+ * On a ladder: the bound hands' action at any progress but whole, which is the share of the way onto it; the climb's own
+ * turn is the gait word's phase (`climbPhase`), a hand and the other foot up in turn.
+ */
+export function climbArms(share: number): [number, number] {
+  return share > 0 ? [ACTION.cuffed, Math.max(1, Math.min(CLIMB_STEPS, Math.round(share * CLIMB_STEPS))) / 63] : [0, 0];
+}
+const CLIMB_STEPS = 62;
+/** Metres a person climbs in one turn of both hands. */
+export const CLIMB_TURN = 1.1;
+/** The climb's turn at a height (metres): of the height alone, so it stands still where they do and goes back going down. */
+export function climbPhase(y: number): number {
+  const t = y / CLIMB_TURN;
+  return t - Math.floor(t);
+}
+
 /** A shot's six bits from here on: a throw or a slash with what one hand holds (`WEAPON.single`), its steps the way through. */
 export const SWING = 40;
 const SWING_STEPS = 64 - SWING;
@@ -1048,6 +1064,9 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
   // A throw or a slash (`SWING`): no recoil, the arm's own turn.
   const swings = pose.action === ACTION.fire && raw >= SWING;
   const pr = swings ? 1 : pose.action === ACTION.fire ? (raw & 7) / 7 : pose.progress;
+  // On a ladder (`climbArms`), by how much.
+  const climb = act === ACTION.cuffed && raw < 63 ? Math.min(1, raw / CLIMB_STEPS) * (1 - clamp(st.level - 1, 0, 1)) : 0;
+  const turn = Math.sin(2 * PI * phase);
   const lie = clamp(st.level - 1, 0, 1);
   const up = 1 - lie;
   const side = st.supine ? -1 : 1;
@@ -1079,6 +1098,10 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
   fr[0] = mix(fr[0], -0.18 * L, air) - set;
   fr[1] = mix(fr[1], 0.16 * L, air);
   fr[2] = mix(fr[2], L, air);
+  if (climb > 0) {
+    [0.24 * L, (0.2 + 0.2 * turn) * L, L].forEach((q, i) => (fl[i] = mix(fl[i], q, climb)));
+    [0.24 * L, (0.2 - 0.2 * turn) * L, L].forEach((q, i) => (fr[i] = mix(fr[i], q, climb)));
+  }
   const hipY = Math.min(R + ANKLE * L, fl[2], fr[2]) - crouch * (CROUCH_DROP - 0.1 * Math.min(1, vn / 0.5)) * L;
   // The upper body: its pitch (aim, crouch, actions, a breath) and lean, about the waist.
   const aim = pose.aim * alive;
@@ -1136,9 +1159,15 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
     let elbow = 0.12 + 0.9 * run * up + 0.5 * lie;
     let shoulder = 0.9 * Math.atan2(xo, L) * (1 - 0.5 * crouch) + 0.6 * air + (st.supine ? 0.3 : 2.4) * lie;
     // Hands up (standing or kneeling; lying they are out before the head already), or bound behind the back.
-    const [k, aE, aS, spread] = act === ACTION.surrender ? [pr * up * alive, ARMS_UP[0], ARMS_UP[1], ARMS_UP[2]] : act === ACTION.cuffed ? [pr * alive, ARMS_BOUND[0], ARMS_BOUND[1], ARMS_BOUND[2]] : [0, 0, 0, 0];
+    const [k, aE, aS, spread] = act === ACTION.surrender ? [pr * up * alive, ARMS_UP[0], ARMS_UP[1], ARMS_UP[2]] : act === ACTION.cuffed && raw > CLIMB_STEPS ? [pr * alive, ARMS_BOUND[0], ARMS_BOUND[1], ARMS_BOUND[2]] : [0, 0, 0, 0];
     elbow = mix(elbow, aE, k);
     shoulder = mix(shoulder, aS, k);
+    if (climb > 0) {
+      // The hand opposite the foot that is up.
+      const high = 0.5 + (limb === LIMB.armL ? -0.5 : 0.5) * turn;
+      elbow = mix(elbow, 1.2 - 0.8 * high, climb);
+      shoulder = mix(shoulder, 0.9 + 1.6 * high, climb);
+    }
     // Holding the weapon (standing or kneeling): the arms before the chest, the hands in together.
     const wa = [0, 1, 2].map((i) => mix(WEAPON_ARMS[wcode][i], WEAPON_ARMS[wto][i], wm));
     if (limb === LIMB.armL && st.reach) {

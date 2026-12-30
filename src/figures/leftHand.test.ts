@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { oneHanded } from './heldItems';
 import { MESH_STRIDE } from './instances';
-import { ACTION, gaitWord, LIMB, personArticulate, poseWord, REACH_M, reachOf, readyGrip, SWING, stanceParts, stanceWord, WEAPON, type PersonRig } from './personRig';
+import { ACTION, climbArms, gaitWord, LIMB, personArticulate, poseWord, REACH_M, reachOf, readyGrip, SWING, stanceParts, stanceWord, WEAPON, type PersonRig } from './personRig';
 
 /** The joints of a person 1.8 m tall as game models have them, the arms hanging. */
 const points = {
@@ -72,6 +72,30 @@ describe('an item held in one hand', () => {
   it('is a knife or a grenade by its name, no gun, no launcher', () => {
     for (const n of ['Knife', 'weapon_knife_karambit', 'weapon_bayonet', 'High Explosive Grenade', 'Molotov', 'Flashbang', 'Grenade_CSGas_V2', 'Melee_Knife']) expect(oneHanded(n), n).toBe(true);
     for (const n of ['AK-47', 'Glock-18', 'C4 Explosive', 'Launcher_M320_Bang', 'M32A1_Gas', 'Grenade launcher', 'BallisticShield', '']) expect(oneHanded(n), n).toBe(false);
+  });
+});
+
+describe('on a ladder', () => {
+  const leg = (side: number) => row([0, 0.94, 0.1 * side], [0, 0.5, 0.1 * side], side < 0 ? LIMB.legL : LIMB.legR);
+  const armOf = { [-1]: arm, 1: row(points.shoulder_r, points.elbow_r, LIMB.armR) } as Record<number, Float32Array>;
+  const [act, p] = climbArms(1);
+  const at = (m: Float32Array, q: number[], phase: number) => {
+    const o = [0, 0, 0];
+    personArticulate(m, 0, q[0], q[1], q[2], gaitWord(0, phase), poseWord(1, 0, 0, act, p), stanceWord(0, false, 0, 0), true, 0, o);
+    return o;
+  };
+  it('a hand is up before the head with the other foot, in turn, the hands before the body', () => {
+    for (const side of [-1, 1]) {
+      const up = side < 0 ? 0.75 : 0.25;
+      const down = 1 - up;
+      const hand = (ph: number) => at(armOf[side], [0.09, 0.84, 0.25 * side], ph);
+      expect(hand(up)[1]).toBeGreaterThan(1.75);
+      expect(hand(down)[1]).toBeLessThan(hand(up)[1] - 0.3);
+      expect(hand(up)[0]).toBeGreaterThan(0.05);
+      const foot = (ph: number) => at(leg(-side), [0, 0.08, -0.1 * side], ph);
+      expect(foot(up)[1]).toBeGreaterThan(foot(down)[1] + 0.25);
+      expect(foot(up)[0]).toBeGreaterThan(0.05);
+    }
   });
 });
 

@@ -14,7 +14,7 @@ import { personRowsSteps } from '../data/flight';
 import { rowsOf } from '../state/lineage';
 import { sliced, type SliceJob } from '../data/slices';
 import { ACTION, EMPTY_HANDS, firePart, SWING_LETS_GO, swingPart, WEAPON, WEAPON_WAYS, weaponWay } from './personRig';
-import { AIMING_COLUMNS, BEHAVIOUR_COLUMNS, WEAPON_STATE_COLUMNS } from '../data/postureColumns';
+import { AIMING_COLUMNS, BEHAVIOUR_COLUMNS, CLIMB_COLUMNS, WEAPON_STATE_COLUMNS } from '../data/postureColumns';
 import { siegeUsesSteps } from '../match/siegeUses';
 import { cell, rowReader } from '../data/packed';
 
@@ -192,6 +192,39 @@ export function flagColumn(a: { kind: string; data: ArrayLike<number>; categorie
   for (let i = 0; i < out.length; i++) out[i] = yes[cell(a, i)] ?? 0;
   return out;
 }
+
+/** Source 2's number for moving on a ladder (`MOVETYPE_LADDER`). */
+const MOVE_LADDER = 9;
+/**
+ * Per row 1 on a ladder (`CLIMB_COLUMNS`): a flag, or a movement type by its word or Source 2's number; a row that does
+ * not say (a shot's, a throw's) as its person's row before. Null where none ever is.
+ */
+export function climbColumn(attrs: readonly ({ name: string } & WordColumn)[], person: ArrayLike<number> | null = null, persons = 1): Uint8Array | null {
+  for (const name of CLIMB_COLUMNS) {
+    const a = attrs.find((x) => x.name.trim().toLowerCase() === name);
+    if (!a) continue;
+    const type = name.startsWith('move');
+    const says = (v: string | number) => (type ? Number(v) === MOVE_LADDER || /ladder|climb/i.test(String(v)) : /^(true|yes|y|on)$/i.test(String(v).trim()) || Number(v) > 0);
+    const words = a.kind === 'category' ? (a.categories ?? []).map((c) => (/^(|none|nan|null)$/i.test(String(c).trim()) ? -1 : says(c) ? 1 : 0)) : null;
+    if (words && !words.includes(1)) continue;
+    const last = new Uint8Array(Math.max(1, persons));
+    const out = new Uint8Array(a.data.length);
+    let any = false;
+    for (let i = 0; i < out.length; i++) {
+      const x = a.data[i];
+      const v = words ? (words[x] ?? -1) : Number.isNaN(x) ? -1 : says(x) ? 1 : 0;
+      const p = person ? person[i] : 0;
+      out[i] = v < 0 ? (person && p < last.length ? last[p] : 0) : v;
+      if (p < last.length) last[p] = out[i];
+      any ||= v > 0;
+    }
+    if (any) return out;
+  }
+  return null;
+}
+
+/** Seconds onto a ladder and off it. */
+export const CLIMB_S = 0.25;
 
 export function heldArms(cuffed: ArrayLike<number> | null, surrender: ArrayLike<number> | null, row: number): [number, number] {
   if (row < 0) return [0, 0];

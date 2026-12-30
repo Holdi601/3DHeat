@@ -463,6 +463,11 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
   float apart = 0.2 * L * crouch * (1.0 - min(1.0, vn / 0.5)) * (1.0 - air);
   fl = mix(fl, vec3(0.12, 0.3, 1.0) * L, air) + vec3(apart, 0.0, 0.0);
   fr = mix(fr, vec3(-0.18, 0.16, 1.0) * L, air) - vec3(apart, 0.0, 0.0);
+  // On a ladder (personRig.ts climbArms): a hand and the other foot up in turn.
+  float climb = act == ${ACTION.cuffed} && raw < 63 ? min(1.0, float(raw) / 62.0) * up : 0.0;
+  float turn = sin(${f(2 * Math.PI)} * phase);
+  fl = mix(fl, vec3(0.24, 0.2 + 0.2 * turn, 1.0) * L, climb);
+  fr = mix(fr, vec3(0.24, 0.2 - 0.2 * turn, 1.0) * L, climb);
   float hipY = min(${f(0.995)} * L, min(fl.z, fr.z)) - crouch * (${f(CROUCH_DROP)} - 0.1 * min(1.0, vn / 0.5)) * L;
   aim *= alive;
   bool holds = abs(limb - 1.0) < 0.5 || limb > 6.5;
@@ -522,9 +527,12 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
     float shoulder = 0.9 * atan(xo, L) * (1.0 - 0.5 * crouch) + 0.6 * air + (side < 0.0 ? 0.3 : 2.4) * lie;
     // Hands up, or bound behind the back (personRig.ts ARMS_UP, ARMS_BOUND).
     vec3 arms = act == ${ACTION.surrender} ? vec3(${ARMS_UP.map(f).join(', ')}) : vec3(${ARMS_BOUND.map(f).join(', ')});
-    float k = act == ${ACTION.surrender} ? pr * up * alive : act == ${ACTION.cuffed} ? pr * alive : 0.0;
+    float k = act == ${ACTION.surrender} ? pr * up * alive : act == ${ACTION.cuffed} && raw > 62 ? pr * alive : 0.0;
     elbow = mix(elbow, arms.x, k);
     shoulder = mix(shoulder, arms.y, k);
+    float high = 0.5 + (limb < 4.5 ? -0.5 : 0.5) * turn;
+    elbow = mix(elbow, 1.2 - 0.8 * high, climb);
+    shoulder = mix(shoulder, 0.9 + 1.6 * high, climb);
     // Holding the weapon (personRig.ts WEAPON_ARMS): the arms before the chest, the hands in together.
     vec3 wa = mix(${glslPick('wcode', WEAPON_ARMS.map((a) => `vec3(${a.map(f).join(', ')})`), 'vec3(0.0)')}, ${glslPick('wto', WEAPON_ARMS.map((a) => `vec3(${a.map(f).join(', ')})`), 'vec3(0.0)')}, wm);
     if (reach > 0 && limb < 4.5) wa += mix(${glslPick('reach * 8 - 8 + wcode', REACH_PICK.map((a) => `vec3(${a.map(f).join(', ')})`), 'vec3(0.0)')}, ${glslPick('reach * 8 - 8 + wto', REACH_PICK.map((a) => `vec3(${a.map(f).join(', ')})`), 'vec3(0.0)')}, wm);
@@ -683,6 +691,11 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
   let apart = 0.2 * L * crouch * (1.0 - min(1.0, vn / 0.5)) * (1.0 - air);
   fl = mix(fl, vec3<f32>(0.12, 0.3, 1.0) * L, air) + vec3<f32>(apart, 0.0, 0.0);
   fr = mix(fr, vec3<f32>(-0.18, 0.16, 1.0) * L, air) - vec3<f32>(apart, 0.0, 0.0);
+  // On a ladder (personRig.ts climbArms): a hand and the other foot up in turn.
+  let climb = select(0.0, min(1.0, f32(raw) / 62.0) * up, act == ${ACTION.cuffed} && raw < 63i);
+  let turn = sin(${f(2 * Math.PI)} * phase);
+  fl = mix(fl, vec3<f32>(0.24, 0.2 + 0.2 * turn, 1.0) * L, climb);
+  fr = mix(fr, vec3<f32>(0.24, 0.2 - 0.2 * turn, 1.0) * L, climb);
   let hipY = min(${f(0.995)} * L, min(fl.z, fr.z)) - crouch * (${f(CROUCH_DROP)} - 0.1 * min(1.0, vn / 0.5)) * L;
   aim *= alive;
   let holds = abs(limb - 1.0) < 0.5 || limb > 6.5;
@@ -742,9 +755,12 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     var shoulder : f32 = 0.9 * atan2(xo, L) * (1.0 - 0.5 * crouch) + 0.6 * air + select(2.4, 0.3, side < 0.0) * lie;
     // Hands up, or bound behind the back (personRig.ts ARMS_UP, ARMS_BOUND).
     let arms = select(vec3<f32>(${ARMS_BOUND.map(f).join(', ')}), vec3<f32>(${ARMS_UP.map(f).join(', ')}), act == ${ACTION.surrender});
-    let k = select(select(0.0, pr * alive, act == ${ACTION.cuffed}), pr * up * alive, act == ${ACTION.surrender});
+    let k = select(select(0.0, pr * alive, act == ${ACTION.cuffed} && raw > 62i), pr * up * alive, act == ${ACTION.surrender});
     elbow = mix(elbow, arms.x, k);
     shoulder = mix(shoulder, arms.y, k);
+    let high = 0.5 + select(0.5, -0.5, limb < 4.5) * turn;
+    elbow = mix(elbow, 1.2 - 0.8 * high, climb);
+    shoulder = mix(shoulder, 0.9 + 1.6 * high, climb);
     // Holding the weapon (personRig.ts WEAPON_ARMS): the arms before the chest, the hands in together.
     var wa = mix(${wgslPick('wcode', WEAPON_ARMS.map((a) => `vec3<f32>(${a.map(f).join(', ')})`), 'vec3<f32>(0.0)')}, ${wgslPick('wto', WEAPON_ARMS.map((a) => `vec3<f32>(${a.map(f).join(', ')})`), 'vec3<f32>(0.0)')}, wm);
     if (reach > 0i && limb < 4.5) { wa += mix(${wgslPick('reach * 8i - 8i + wcode', REACH_PICK.map((a) => `vec3<f32>(${a.map(f).join(', ')})`), 'vec3<f32>(0.0)')}, ${wgslPick('reach * 8i - 8i + wto', REACH_PICK.map((a) => `vec3<f32>(${a.map(f).join(', ')})`), 'vec3<f32>(0.0)')}, wm); }

@@ -1,7 +1,7 @@
 /**
  * How people move in the review of one match, on a real recording (kept local): finds moments of each way of moving
  * in the recording itself (standing, walking, running, sprinting, sideways, backwards, crouch-walking, crawling,
- * turning on the spot, in the air, reloading, firing, throwing, slashing, dying, and each state of the weapon), and saves a strip of
+ * turning on the spot, in the air, climbing, reloading, firing, throwing, slashing, dying, and each state of the weapon), and saves a strip of
  * six pictures of each, the camera still and beside the person. Beside the pictures it measures on the figures as
  * drawn: how many of them change their pose while they move.
  *
@@ -188,7 +188,8 @@ try {
           if (m.level > 0.9 && m.level < 1.1 && hi < 0.05) offer('crouch', 1, p, s);
           if (m.level > 1.9 && lo > 0.2) offer('crawl', even, p, s);
           if (hi < 0.1 && turn > 0.7 && turn < 2.5) offer('turn', turn, p, s);
-          if (m.air > 0.9 && hi < 12) offer('air', hi, p, s);
+          if (m.air > 0.9 && hi < 12 && !fr.climbCol?.[row]) offer('air', hi, p, s);
+          if ([-0.3, 0, 0.3].every((o) => fr.climbCol?.[yawAt(s + o)[1]])) offer('climb', Math.abs(d.py[yawAt(s + 0.3)[1]] - d.py[yawAt(s - 0.3)[1]]), p, s);
           if (wcol && wcol[row] && up) offer(`weapon-${wcol[row]}`, lo > 0.5 ? 1 + even : 0, p, s);
           void y;
         }
@@ -279,7 +280,7 @@ try {
       continue;
     }
     writeFileSync(`${OUT}/${kind}.jpg`, Buffer.from(r.url.split(',')[1], 'base64'));
-    const still = /walk|run|sprint|side|back|crawl/.test(kind) && r.changed < 0.004;
+    const still = /walk|run|sprint|side|back|crawl|climb/.test(kind) && r.changed < 0.004;
     const stand = r.drawn.some((x) => / simple |^a box/.test(x));
     if (still || stand) failed++;
     console.log(`  ${kind}: person ${m.p} (${r.drawn.join(' / ')}${r.loading ? `; ${r.loading} figures still loading` : ''}${stand ? ' - NOT THEIR MODEL' : ''}) at ${m.t.toFixed(2)} s, ${(100 * r.changed).toFixed(1)} % of the picture changes${still ? ' - NOT MOVING' : ''}`);
@@ -341,7 +342,7 @@ try {
     const x = frames[way];
     console.log(`  playing, ${frames.people} people, ${way === 'empty' ? 'movement on, no items beside them' : `movement ${way}`}: half under ${x.half.toFixed(1)} ms, 99 % under ${x.most.toFixed(1)}, longest ${x.worst.toFixed(1)}, ${x.late} of ${x.n} over 20 ms; figures ${x.cpu.toFixed(2)} ms a frame, 99 % under ${x.cpuMost.toFixed(2)}`);
   }
-  console.log(`  not in the recording: ${['stand', 'walk', 'run', 'sprint', 'sideways', 'backwards', 'crouch-walk', 'crawl', 'turn', 'air', 'fire', 'reload', 'throw', 'slash', 'death'].filter((k) => !found.best[k]).join(', ') || 'nothing'}`);
+  console.log(`  not in the recording: ${['stand', 'walk', 'run', 'sprint', 'sideways', 'backwards', 'crouch-walk', 'crawl', 'turn', 'air', 'climb', 'fire', 'reload', 'throw', 'slash', 'death'].filter((k) => !found.best[k]).join(', ') || 'nothing'}`);
 } finally {
   clearInterval(watchdog);
   console.log(`  the browser's memory: ${mostGb.toFixed(1)} GB at most`);

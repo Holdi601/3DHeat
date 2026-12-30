@@ -29,6 +29,7 @@ One set for every game. 3DHeat's own converters write these names, and your own 
 | `downed` | 1 while alive but knocked out: on the back (face down where `stance` says prone, e.g. cuffed where they fell) | `is_downed`, `unconscious` |
 | `aiming` | 1 while aiming down the sights: the weapon at the eye, at 0 carried at the ready. Read where there is no `weaponState` | `is_aiming`, `ads`, `is_ads` |
 | `zipline` | 1 while hanging on a zip line: a hero with a clip for it hangs on it | `on_zipline`, `ziplining` |
+| `climbing` | 1 while on a ladder: hands and feet go up in turn with the height, whatever they hold is put away | `is_climbing`, `ladder`, `on_ladder`; or a movement type that names it (`movetype` 9 of Counter-Strike tables) |
 | `movestyle` | the game's own name of the way a person moves (Ready or Not: `male01_suspect_rifle_strafe`): picks the set of the game's own clips (below) | `move_style`, `movementstyle` |
 | `surrender` | 1 while the hands are up, giving up (a fake surrender looks the same) | `surrendered`, `surrendering`, `hands_up`, `fakesurrender`, `surrendercomplete` (any case) |
 | `cuffed` | 1 while the hands are bound behind the back | `arrested`, `handcuffed`, `zipcuffed`, `restrained`, `detained` |
@@ -47,7 +48,7 @@ One set for every game. 3DHeat's own converters write these names, and your own 
 
 | Game | In the recording | Columns | From |
 |---|---|---|---|
-| Counter-Strike 2 | crouch as a share, in the air, walking key | `duck`, `airborne`, `walking` | CS2 reader; tables that lack the columns need converting again |
+| Counter-Strike 2 | crouch as a share, in the air, walking key, on a ladder | `duck`, `airborne`, `walking`, `movetype` | CS2 reader; tables that lack the columns need converting again |
 | Rainbow Six Siege | standing, crouched, prone and the way between; lean; aiming | `stance`, `crouch`, `prone`, `lean`, `aiming` | Siege reader 0.17.0 |
 | Squad (server demos) | standing, crouched, prone, wounded; falling; aiming (players, not bots) | `stance`, `airborne`, `aiming` | Squad reader 0.8.0 |
 | Deadlock | ducked or sliding; in the air; on a zip line | `crouch`, `airborne`, `zipline` | Deadlock reader 0.2.0 |
