@@ -123,11 +123,20 @@ fn icon_kinds(doc: &Value) -> Map<String, Value> {
     all.into_iter().flatten().filter(|(k, v)| ok(k.as_str()) && v.as_str().is_some_and(|v| ["item", "toggle", "map"].contains(&v))).map(|(k, v)| (k.clone(), v.clone())).collect()
 }
 
-/// A unit's movements (`clips`, `src/figures/clips.ts` `clipIndex`): the file beside its model, and each clip's length.
+/// A unit's movements (`clips`, `src/figures/clips.ts` `clipIndex`): the file beside its model, and each clip's length;
+/// in format 2 the file is every person's of the pack and says itself what is in it, `skin` the unit's own joints.
 fn clips(e: &Value) -> Option<Value> {
     let c = e.get("clips")?.as_object()?;
-    let file = c.get("file")?.as_str()?;
-    if c.get("format")?.as_u64()? != 1 || file.contains(['/', '\\']) || file.contains("..") || !file.to_lowercase().ends_with(".clips.glb") {
+    let named = |k: &str, end: &str| {
+        let f = c.get(k)?.as_str()?;
+        (!f.contains(['/', '\\']) && !f.contains("..") && f.to_lowercase().ends_with(end)).then_some(f)
+    };
+    let file = named("file", ".clips.glb")?;
+    let format = c.get("format")?.as_u64()?;
+    if format == 2 {
+        return Some(json!({ "file": file, "skin": named("skin", ".skin.glb")?, "names": {} }));
+    }
+    if format != 1 {
         return None;
     }
     let mut names = Map::new();
@@ -144,6 +153,9 @@ fn clips(e: &Value) -> Option<Value> {
         }
         if v.get("speed").and_then(Value::as_f64).is_some_and(|s| s > 0.0) {
             o.insert("speed".into(), v["speed"].clone());
+        }
+        if v.get("end").and_then(Value::as_str).is_some_and(|x| ["lies", "stands", "sinks", "falls"].contains(&x)) {
+            o.insert("end".into(), v["end"].clone());
         }
         names.insert(name.clone(), Value::Object(o));
     }
@@ -290,6 +302,7 @@ pub fn model_pack_router(levels: Arc<Levels>, addr: SocketAddr) -> Router {
         .route("/u/{game}/{unit}", get(unit))
         .route("/dm/{game}/{unit}", get(dm))
         .route("/clips/{game}/{unit}", get(unit_clips))
+        .route("/skin/{game}/{unit}", get(unit_skin))
         .route("/icon/{game}/{ability}", get(icon))
         .route("/hit-parts/{game}", get(hit_parts))
         .with_state(shared(levels, addr))
@@ -547,7 +560,16 @@ async fn icon(State(s): State<Shared>, UrlPath((game, ability)): UrlPath<(String
 }
 
 /// A unit's movements (`clips.ts` reads them): the file its index entry names, beside its model. 204: it has none.
-async fn unit_clips(State(s): State<Shared>, UrlPath((game, unit)): UrlPath<(String, String)>, headers: HeaderMap) -> Response {
+async fn unit_clips(State(s): State<Shared>, UrlPath(at): UrlPath<(String, String)>, headers: HeaderMap) -> Response {
+    clip_answer(s, at, headers, "file").await
+}
+
+/// A person's joints and weights for the pack's shared movements (`clips` format 2, `skin`). 204: it has none.
+async fn unit_skin(State(s): State<Shared>, UrlPath(at): UrlPath<(String, String)>, headers: HeaderMap) -> Response {
+    clip_answer(s, at, headers, "skin").await
+}
+
+async fn clip_answer(s: Shared, (game, unit): (String, String), headers: HeaderMap, which: &'static str) -> Response {
     if !s.own(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
@@ -555,15 +577,15 @@ async fn unit_clips(State(s): State<Shared>, UrlPath((game, unit)): UrlPath<(Str
     let Some((pack, _)) = tokio::task::spawn_blocking(move || find(&s, &game, &unit)).await.ok().flatten() else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    match clip_file(&pack, &key) {
+    match clip_file(&pack, &key, which) {
         Some(path) => glb_answer(&path, pack.scale, None).await,
         None => StatusCode::NO_CONTENT.into_response(),
     }
 }
 
-/// Where a unit's clips are: `clips` in the index has checked that the name leaves no folder.
-fn clip_file(pack: &Pack, unit: &str) -> Option<PathBuf> {
-    Some(pack.dir.join(pack.units.get(unit)?.get("clips")?.get("file")?.as_str()?))
+/// Where a unit's clips (`file`) or joints (`skin`) are: `clips` in the index has checked that the name leaves no folder.
+fn clip_file(pack: &Pack, unit: &str, which: &str) -> Option<PathBuf> {
+    Some(pack.dir.join(pack.units.get(unit)?.get("clips")?.get(which)?.as_str()?))
 }
 
 async fn hit_parts(State(s): State<Shared>, UrlPath(game): UrlPath<String>, headers: HeaderMap) -> Response {
@@ -761,6 +783,13 @@ mod tests {
         assert_eq!(clips(&ok), Some(json!({ "file": "tilda.clips.glb", "names": { "run": { "seconds": 1, "loop": true, "speed": 3 }, "cast": { "seconds": 1, "loop": false, "layer": true } } })));
         assert_eq!(clips(&json!({ "clips": { "format": 1, "file": "../x.clips.glb", "names": { "run": { "seconds": 1 } } } })), None);
         assert_eq!(clips(&json!({ "file": "tilda.glb" })), None);
+        let ends = json!({ "clips": { "format": 1, "file": "a.clips.glb", "names": { "death": { "seconds": 2, "end": "falls" }, "x": { "seconds": 1, "end": "odd" } } } });
+        assert_eq!(clips(&ends).unwrap()["names"], json!({ "death": { "seconds": 2, "loop": false, "end": "falls" }, "x": { "seconds": 1, "loop": false } }));
+        // Format 2: a file for every person of the pack, and the unit's own joints.
+        let all = json!({ "clips": { "format": 2, "file": "people.clips.glb", "skin": "hanna.skin.glb", "of": "x" } });
+        assert_eq!(clips(&all), Some(json!({ "file": "people.clips.glb", "skin": "hanna.skin.glb", "names": {} })));
+        assert_eq!(clips(&json!({ "clips": { "format": 2, "file": "people.clips.glb", "skin": "../hanna.skin.glb" } })), None);
+        assert_eq!(clips(&json!({ "clips": { "format": 2, "file": "people.clips.glb" } })), None);
         // Listed for a unit that is no person as well, and found beside its model.
         let dir = std::env::temp_dir().join(format!("heat3d-clips-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -768,8 +797,9 @@ mod tests {
             "Tilda": { "file": "tilda.glb", "domain": "beast", "clips": ok["clips"] }, "otto": { "file": "otto.glb" } } });
         std::fs::write(dir.join("model-pack.json"), doc.to_string()).unwrap();
         let p = read_pack(&dir.join("model-pack.json")).unwrap();
-        assert_eq!(clip_file(&p, "tilda"), Some(dir.join("tilda.clips.glb")));
-        assert_eq!(clip_file(&p, "otto"), None);
+        assert_eq!(clip_file(&p, "tilda", "file"), Some(dir.join("tilda.clips.glb")));
+        assert_eq!(clip_file(&p, "tilda", "skin"), None);
+        assert_eq!(clip_file(&p, "otto", "file"), None);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

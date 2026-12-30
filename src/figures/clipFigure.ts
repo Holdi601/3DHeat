@@ -248,6 +248,14 @@ function toBind(m: ModelSkeleton, v: number, x: number, y: number, z: number): [
   return i && [i[0] * x + i[1] * y + i[2] * z + i[3], i[4] * x + i[5] * y + i[6] * z + i[7], i[8] * x + i[9] * y + i[10] * z + i[11]];
 }
 
+/** The vertices of an item in a person's hands (`holdItem.ts`): all on one joint, their own origin (`grip`) on it. */
+export interface HeldPart {
+  from: number;
+  to: number;
+  joint: number;
+  grip: readonly [number, number, number];
+}
+
 /** Vertices of a mesh that may stand where the model has none (a disc or ring drawn beside it), of all. */
 const STRAY = 0.02;
 
@@ -255,7 +263,7 @@ const STRAY = 0.02;
  * A build's mesh (`meshOf`) again, its vertices bound to joints: each takes those of the model's vertex at its
  * place, whichever build it is of. Null where too many have none there: the figure keeps its built movement.
  */
-export function clipMesh(data: Float32Array, count: number, m: ModelSkeleton): Float32Array | null {
+export function clipMesh(data: Float32Array, count: number, m: ModelSkeleton, held?: HeldPart): Float32Array | null {
   const { p, j, w, n } = m.points;
   let size = 1e-3;
   for (let i = 0; i < p.length; i++) size = Math.max(size, Math.abs(p[i]));
@@ -272,8 +280,18 @@ export function clipMesh(data: Float32Array, count: number, m: ModelSkeleton): F
   const back = new Map<number, M4 | null>();
   const out = data.slice(0, count * STRIDE);
   let stray = 0;
+  const hold = held ? inverse(m.skeleton.inverseBind[held.joint]) : null;
   for (let o = 0; o < count * STRIDE; o += STRIDE) {
     const at = [data[o], data[o + 1], data[o + 2]];
+    if (held && hold && o >= held.from * STRIDE && o < held.to * STRIDE) {
+      const v = [at[0] - held.grip[0], at[1] - held.grip[1], at[2] - held.grip[2]];
+      for (let r = 0; r < 3; r++) {
+        out[o + r] = hold[r * 4] * v[0] + hold[r * 4 + 1] * v[1] + hold[r * 4 + 2] * v[2] + hold[r * 4 + 3];
+        out[o + 7 + r] = hold[r * 4] * data[o + 7] + hold[r * 4 + 1] * data[o + 8] + hold[r * 4 + 2] * data[o + 9];
+      }
+      out.set([CLIP_KIND, held.joint, 0, m.skeleton.names.length, 1, 0, 0, 0, 0, 0], o + 12);
+      continue;
+    }
     const c = at.map((x) => Math.round(x / cell));
     let best = -1;
     let near = cell * cell;

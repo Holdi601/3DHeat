@@ -16,11 +16,13 @@ export interface Clip {
   joints: string[];
   /** keys x joints x `KEY_FLOATS`, evenly spaced over `seconds`. */
   data: Float32Array;
+  /** What the file itself says of it (`extras`): a file shared by many figures, whose entries name no clips. */
+  facts?: ClipFacts;
 }
 
 interface Gltf {
   nodes?: { name?: string; rotation?: number[]; translation?: number[] }[];
-  animations?: { name?: string; channels: { sampler: number; target: { node?: number; path: string } }[]; samplers: { input: number; output: number; interpolation?: string }[] }[];
+  animations?: { name?: string; extras?: { loop?: unknown; speed?: unknown; layer?: unknown }; channels: { sampler: number; target: { node?: number; path: string } }[]; samplers: { input: number; output: number; interpolation?: string }[] }[];
   accessors?: { bufferView?: number; byteOffset?: number; componentType: number; count: number; type: string; normalized?: boolean }[];
   bufferViews?: { byteOffset?: number; byteLength: number; byteStride?: number }[];
 }
@@ -34,6 +36,11 @@ const MOST_KEYS = 256;
 
 /** The clips of a `.clips.glb`, each at `fps` keys a second. Throws on a file that is no glb. */
 export function readClips(file: ArrayBuffer, fps = CLIP_FPS): Clip[] {
+  return readClipFile(file, fps).clips;
+}
+
+/** A `.clips.glb` with its own joints: their names and how high the first of them (the pelvis) stands at rest, metres. */
+export function readClipFile(file: ArrayBuffer, fps = CLIP_FPS): { clips: Clip[]; joints: string[]; hip: number } {
   const v = new DataView(file);
   if (file.byteLength < 20 || v.getUint32(0, true) !== GLB) throw new Error('not a glb');
   let gltf: Gltf | null = null;
@@ -46,7 +53,7 @@ export function readClips(file: ArrayBuffer, fps = CLIP_FPS): Clip[] {
     else if (kind === BIN_CHUNK) bin = at + 8;
     at += 8 + length;
   }
-  if (!gltf || bin < 0) return [];
+  if (!gltf || bin < 0) return { clips: [], joints: [], hip: 0 };
   const g = gltf;
   const floats = (i: number, width: number): Float32Array | null => {
     const a = g.accessors?.[i];
@@ -88,9 +95,11 @@ export function readClips(file: ArrayBuffer, fps = CLIP_FPS): Clip[] {
         for (const t of mine) sample(t, keys > 1 ? (seconds * k) / (keys - 1) : 0, data, at + (t.width === 4 ? 0 : 4));
       }
     }
-    out.push({ name: a.name, seconds, keys, joints: nodes.map((n) => g.nodes![n].name!), data });
+    const x = a.extras;
+    const facts: ClipFacts | undefined = x && { seconds, loop: x.loop === true, ...(typeof x.speed === 'number' && x.speed > 0 ? { speed: x.speed } : {}), ...(x.layer === true ? { layer: true } : {}) };
+    out.push({ name: a.name, seconds, keys, joints: nodes.map((n) => g.nodes![n].name!), data, ...(facts ? { facts } : {}) });
   }
-  return out;
+  return { clips: out, joints: (g.nodes ?? []).map((n) => n.name ?? ''), hip: g.nodes?.[0]?.translation?.[1] ?? 0 };
 }
 
 /** Between two keys the short way round, straight and made a unit again: at 15 keys a second no eye sees the arc. */
@@ -157,9 +166,11 @@ export function clipFor(clips: readonly Clip[], doing: Doing, ability = ''): Cli
   return null;
 }
 
-/** What a unit's entry in `model-pack.json` says of its clips (format 1); undefined where it says none we read. */
+/** What a unit's entry in `model-pack.json` says of its clips (format 1, or 2: a `skin`); undefined where it says none we read. */
 export interface ClipIndex {
   file: string;
+  /** Format 2: the file of this figure's joints and weights; the clips' file is every person's of the pack and says itself what is in it. */
+  skin?: string;
   names: Record<string, ClipFacts>;
 }
 
@@ -180,7 +191,9 @@ const ENDS: readonly unknown[] = ['lies', 'stands', 'sinks', 'falls'];
 
 export function clipIndex(x: unknown): ClipIndex | undefined {
   if (!x || typeof x !== 'object') return undefined;
-  const c = x as { format?: unknown; file?: unknown; names?: unknown };
+  const c = x as { format?: unknown; file?: unknown; names?: unknown; skin?: unknown };
+  const named = (f: unknown, end: RegExp): f is string => typeof f === 'string' && !/[\\/]|\.\./.test(f) && end.test(f);
+  if (c.format === 2) return named(c.file, /\.clips\.glb$/i) && named(c.skin, /\.skin\.glb$/i) ? { file: c.file, skin: c.skin, names: {} } : undefined;
   if (c.format !== 1 || typeof c.file !== 'string' || /[\\/]|\.\./.test(c.file) || !/\.clips\.glb$/i.test(c.file) || !c.names || typeof c.names !== 'object') return undefined;
   const names: ClipIndex['names'] = {};
   for (const [name, v] of Object.entries(c.names as Record<string, { seconds?: unknown; loop?: unknown; eventAt?: unknown; layer?: unknown; speed?: unknown; end?: unknown } | null>)) {

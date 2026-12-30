@@ -16,6 +16,8 @@ export const GROUND_COLUMNS = ['on_ground', 'onground', 'grounded', 'is_on_groun
 export const SURRENDER_COLUMNS = ['surrender', 'surrendered', 'surrendering', 'is_surrendering', 'hands_up', 'handsup', 'fakesurrender', 'fake_surrender', 'surrendercomplete', 'surrender_complete'];
 /** What a person is doing in the game's own words (an AI's behaviour state); `cowering` crouches with hands over the head. */
 export const BEHAVIOUR_COLUMNS = ['behaviour', 'behavior', 'ai_behaviour', 'ai_behavior', 'aibehaviour', 'aibehavior'];
+/** The game's own name of the way a person moves (Ready or Not's `moveStyle`: `male01_suspect_rifle_strafe`): picks their clips (`figures/peopleTrack.ts`). */
+export const MOVE_STYLE_COLUMNS = ['movestyle', 'move_style', 'movementstyle', 'movement_style'];
 /** Hands bound behind the back - cuffed, arrested, restrained -, a flag. */
 export const CUFFED_COLUMNS = ['cuffed', 'handcuffed', 'zipcuffed', 'arrested', 'is_arrested', 'restrained', 'detained'];
 
@@ -31,7 +33,7 @@ export const WEAPON_STATE_COLUMNS = ['weaponstate', 'weapon_state', 'weaponpose'
 export const HELD_ITEM_COLUMNS = ['item', 'helditem', 'held_item', 'activeitem', 'active_item', 'equippeditem', 'equipped_item', 'activeweapon', 'active_weapon', 'currentweapon', 'current_weapon', 'weapon'];
 
 /** Every one of them: what a reader asks of the columns left in the files (`data/columnWant.ts`), and what a load keeps. */
-export const POSTURE_COLUMNS: readonly string[] = ['stance', 'posture', 'pose', 'lean', 'leaning', 'peek', ...CROUCH_COLUMNS, ...PRONE_COLUMNS, ...DOWN_COLUMNS, ...AIR_COLUMNS, ...GROUND_COLUMNS, ...SURRENDER_COLUMNS, ...CUFFED_COLUMNS, ...WEAPON_STATE_COLUMNS, ...BEHAVIOUR_COLUMNS, ...HELD_ITEM_COLUMNS.filter((c) => c !== 'weapon')];
+export const POSTURE_COLUMNS: readonly string[] = ['stance', 'posture', 'pose', 'lean', 'leaning', 'peek', ...CROUCH_COLUMNS, ...PRONE_COLUMNS, ...DOWN_COLUMNS, ...AIR_COLUMNS, ...GROUND_COLUMNS, ...SURRENDER_COLUMNS, ...CUFFED_COLUMNS, ...WEAPON_STATE_COLUMNS, ...BEHAVIOUR_COLUMNS, ...MOVE_STYLE_COLUMNS, ...HELD_ITEM_COLUMNS.filter((c) => c !== 'weapon')];
 
 const NAMES = new Set(POSTURE_COLUMNS);
 

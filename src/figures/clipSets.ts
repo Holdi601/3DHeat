@@ -6,8 +6,10 @@
 
 import type { ClipFacts } from './clips';
 import type { PoseSet } from './clipFigure';
+import { splitHeld } from './heldName';
 import type { FigureMesh } from './instances';
 import type { Template } from './kit';
+import type { PersonPoser } from './peoplePose';
 import { poseStore } from './poseStore';
 
 /** Where a figure's clips are read from: its model's file (its joints), the clips' file, what the index says of each. */
@@ -16,10 +18,15 @@ export interface ClipSource {
   tag: string;
   clips: string;
   names: Record<string, ClipFacts>;
+  /** A person's: the file of its joints; `clips` is then every person's of its pack, one and the same (`shared`). */
+  skin?: string;
+  shared?: string;
 }
 
 export interface ClipBuilds {
-  set: PoseSet;
+  /** Its poses as made; none for a person, posed as the rows say (`person`). */
+  set?: PoseSet;
+  person?: PersonPoser;
   /** Its builds bound to joints, by the template each stands in for. */
   meshes: Map<Template, FigureMesh>;
 }
@@ -36,7 +43,12 @@ export function setClipSources(next: Map<string, ClipSource>): void {
 }
 
 export function clipSource(name: string): ClipSource | undefined {
-  return sources.get(name);
+  // A person holding an item moves as the person does.
+  const own = sources.get(name);
+  if (own) return own;
+  const h = splitHeld(name);
+  const s = h ? sources.get(h.person) : undefined;
+  return s?.skin ? s : undefined;
 }
 
 /** Whether any installed pack has clips at all. */
@@ -56,22 +68,34 @@ export function adoptClips(name: string, b: ClipBuilds): void {
 /** The figure was let go: its poses and meshes go with it, and are asked for again when it is drawn next. */
 export function dropClips(name: string): void {
   const b = here.get(name);
-  if (b) poseStore.drop(b.set);
+  if (b?.set) poseStore.drop(b.set);
   here.delete(name);
   asked.delete(name);
 }
 
+function builds(name: string): ClipBuilds | null {
+  if (!clipSource(name)) return null;
+  const b = here.get(name);
+  if (!b && ask && !asked.has(name)) {
+    asked.add(name);
+    ask(name);
+  }
+  return b ?? null;
+}
+
+/** A person moved by their pack's clips: the mesh of the build drawn (else of `like`) and what poses it; null: not (yet). Asks for what is missing. */
+export function personClipsFor(name: string, drawn: Template, like: Template): { mesh: FigureMesh; poser: PersonPoser } | null {
+  if (!clipSource(name)?.skin) return null;
+  const b = builds(name);
+  const mesh = b?.person && (b.meshes.get(drawn) ?? b.meshes.get(like));
+  return mesh ? { mesh, poser: b!.person! } : null;
+}
+
 /** What to draw a build of a figure as, and where its poses are; null: not (yet) with its own clips. Asks for what is missing. */
 export function clipsFor(name: string, drawn: Template): { mesh: FigureMesh; set: PoseSet; base: number } | null {
-  if (!sources.has(name)) return null;
-  const b = here.get(name);
-  if (!b) {
-    if (ask && !asked.has(name)) {
-      asked.add(name);
-      ask(name);
-    }
-    return null;
-  }
+  if (sources.size === 0 || clipSource(name)?.skin) return null;
+  const b = builds(name);
+  if (!b?.set) return null;
   const mesh = b.meshes.get(drawn);
   if (!mesh) return null;
   const base = poseStore.baseOf(b.set);

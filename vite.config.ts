@@ -398,12 +398,13 @@ function modelPack(): Plugin {
         res.end(readFileSync(file));
         return;
       }
-      // A unit's movements (`figures/clips.ts`), beside its model: 204 where it has none.
-      const clipsAt = /^\/clips\/([^/]+)\/(.+)$/.exec(url.pathname);
+      // A unit's movements (`figures/clips.ts`), beside its model, and a person's joints for the pack's shared ones (`skin`): 204 where it has none.
+      const clipsAt = /^\/(clips|skin)\/([^/]+)\/(.+)$/.exec(url.pathname);
       if (clipsAt) {
-        const u = decodeURIComponent(clipsAt[2]).toLowerCase();
-        const k = all.find((q) => q.game === decodeURIComponent(clipsAt[1]).toLowerCase() && u in q.files);
-        const file = k?.units[u].clips ? `${k.dir}/${k.units[u].clips!.file}` : '';
+        const u = decodeURIComponent(clipsAt[3]).toLowerCase();
+        const k = all.find((q) => q.game === decodeURIComponent(clipsAt[2]).toLowerCase() && u in q.files);
+        const own = clipsAt[1] === 'skin' ? k?.units[u].clips?.skin : k?.units[u].clips?.file;
+        const file = own ? `${k!.dir}/${own}` : '';
         if (!k || !file || !existsSync(file)) {
           res.statusCode = k && !file ? 204 : 404;
           res.end();

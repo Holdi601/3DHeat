@@ -302,6 +302,8 @@ export function personNow(): PersonNow {
   return { phase: 0, speed: 0, level: 0, supine: false, lean: 0, air: 0, legs: 0 };
 }
 
+const FROM: [number, number] = [0, 0];
+const TO: [number, number] = [0, 0];
 const WIDE = Math.PI / 2;
 /** A grown person's leg, metres. */
 const USUAL_LEG = 0.9;
@@ -363,19 +365,41 @@ export class PersonTrack {
     return this.goneAt(t + 0.15) - this.goneAt(t - 1) > MOVED_M;
   }
 
-  /** The strides gone at `t`, drawn at (`x`, `z`) metres (NaN: straight between the rows). */
-  phaseAt(t: number, x: number, z: number): number {
+  /** The way they go at `t` as a heading (0 along -z, right positive), over the time the speed is taken; the last one where they stand. */
+  headingAt(t: number): number {
     const n = this.n;
-    if (n < 2 || t <= this.t[0]) return this.strides[0] ?? 0;
-    if (t >= this.t[n - 1]) return this.strides[n - 1];
+    if (n < 2) return 0;
+    const T = this.t;
+    const place = (s: number, out: [number, number]): void => {
+      if (s <= T[0] || s >= T[n - 1]) {
+        const k = s <= T[0] ? 0 : n - 1;
+        out[0] = this.x[k];
+        out[1] = this.z[k];
+        return;
+      }
+      const k = this.seg(s);
+      const f = (s - T[k]) / (T[k + 1] - T[k]);
+      out[0] = this.x[k] + (this.x[k + 1] - this.x[k]) * f;
+      out[1] = this.z[k] + (this.z[k + 1] - this.z[k]) * f;
+    };
+    place(t - SPEED_HALF_S, FROM);
+    place(t + SPEED_HALF_S, TO);
+    return Math.atan2(TO[0] - FROM[0], -(TO[1] - FROM[1]));
+  }
+
+  /** The strides gone at `t`, drawn at (`x`, `z`) metres (NaN: straight between the rows); `strides`: another count of the same rows. */
+  phaseAt(t: number, x: number, z: number, strides: Float64Array = this.strides): number {
+    const n = this.n;
+    if (n < 2 || t <= this.t[0]) return strides[0] ?? 0;
+    if (t >= this.t[n - 1]) return strides[n - 1];
     const k = this.seg(t);
-    const d = this.strides[k + 1] - this.strides[k];
-    if (d === 0) return this.strides[k];
+    const d = strides[k + 1] - strides[k];
+    if (d === 0) return strides[k];
     const cx = this.x[k + 1] - this.x[k];
     const cz = this.z[k + 1] - this.z[k];
     const l2 = cx * cx + cz * cz;
     const s = Number.isFinite(x) && l2 > 1e-8 ? ((x - this.x[k]) * cx + (z - this.z[k]) * cz) / l2 : (t - this.t[k]) / (this.t[k + 1] - this.t[k]);
-    return this.strides[k] + d * Math.max(0, Math.min(1, s));
+    return strides[k] + d * Math.max(0, Math.min(1, s));
   }
 
   /** The person at `t`, drawn at (`x`, `z`) metres. */
@@ -652,7 +676,8 @@ export class PersonMotions {
     return (this.tracks.get(p) ?? this.track(p, USUAL_LEG))?.moving(t) ?? false;
   }
 
-  private rowsOf(p: number): PathRows | null {
+  /** The rows person `p`'s path goes by; null while they are worked out. */
+  rowsOf(p: number): PathRows | null {
     const m = (this.model ??= MotionModel.of(this.d));
     if (m) return { rows: m.knots, times: m.times, broken: m.end, from: m.start[p], to: m.start[p + 1] };
     if (!MotionModel.ready(this.d)) return null;

@@ -15,10 +15,11 @@ import { sharedFigureBytes } from "./sharedFigure";
 import { meshOf } from "./instances";
 import { muzzlesOf, turretParts } from "./mounts";
 import { turretOf } from "./turret";
-import { attachRig } from "./personRig";
-import { readClips } from "./clips";
-import { bakePoses, clipMesh, readSkeleton, type PoseSet } from "./clipFigure";
-import { clipSource } from "./clipSets";
+import { attachRig, packRigOf, readyGrip } from "./personRig";
+import { readClipFile, readClips, type Clip } from "./clips";
+import { bakePoses, clipMesh, readSkeleton, type HeldPart, type ModelSkeleton, type PoseSet } from "./clipFigure";
+import { ITEM_JOINT, type PersonSkeleton } from "./peoplePose";
+import { clipSource, type ClipSource } from "./clipSets";
 import { TemplateCache } from "./kit";
 import { tinyFromPx } from "./detail";
 import { tinyBuild, tinyReady } from "./tiny";
@@ -95,6 +96,8 @@ export interface PackAnswer {
   /** This answer is to `PackAsk.clips`: `meshes` in the order full, coarse, far (each once, as `coarse` and `far` say); no set: it has none that can be played. */
   clips?: boolean;
   poses?: PoseSet;
+  /** A person's joints, for the clips all people of a pack share (`shared` names them); the clips themselves with the first. */
+  person?: { skeleton: PersonSkeleton; shared: string; library?: { clips: Clip[]; joints: string[]; hip: number } };
   error?: string;
 }
 
@@ -286,6 +289,64 @@ async function fileOf(url: string): Promise<{ bytes: Uint8Array; scale: number }
   return r.status === 200 ? { bytes: new Uint8Array(await r.arrayBuffer()), scale: scale > 0 ? scale : 1 } : null;
 }
 
+/** The shared clips handed to the page already. */
+const libraries = new Set<string>();
+/** Keys a second they are read at: a run's step takes a quarter of a second. */
+const PEOPLE_FPS = 30;
+
+/** A person's joints and builds, for the clips every person of the pack shares (`peoplePose.ts`). */
+async function answerPerson(name: string, from: ClipSource, t: Template): Promise<[PackAnswer, Transferable[]]> {
+  const v = encodeURIComponent(from.tag);
+  const first = !libraries.has(from.shared!);
+  if (first) libraries.add(from.shared!);
+  try {
+    const [skin, clips] = await Promise.all([fileOf(`${from.skin}?v=${v}`), first ? fileOf(`${from.clips}?v=${v}`) : null]);
+    if (!skin || (first && !clips)) throw new Error("its files are not there");
+    const m = readSkeleton(skin.bytes, skin.scale);
+    if (!m) throw new Error("no joints");
+    const library = clips ? readClipFile(clips.bytes.buffer as ArrayBuffer, PEOPLE_FPS) : undefined;
+    const [meshes, at] = clipBuilds(t, m, name);
+    const k = m.skeleton;
+    const skeleton: PersonSkeleton = {
+      names: k.names,
+      parent: k.parent,
+      rest: Float32Array.from(k.rest.flatMap((r) => r.t.map((x) => x * m.scale))),
+      inverseBind: Float32Array.from(k.inverseBind.flatMap((a) => Array.from(a, (x, i) => (i % 4 === 3 ? x * m.scale : x)))),
+    };
+    return [
+      { name, clips: true, person: { skeleton, shared: from.shared!, ...(library ? { library } : {}) }, meshes, coarse: at[1], far: at[2] },
+      [...meshes.map((x) => x.data.buffer as ArrayBuffer), ...(library?.clips.map((c) => c.data.buffer as ArrayBuffer) ?? [])],
+    ];
+  } catch (e) {
+    if (first) libraries.delete(from.shared!);
+    throw e;
+  }
+}
+
+/** A figure's builds bound to its joints, each once, and which of them the full, coarse and far ones are. */
+function clipBuilds(t: Template, m: ModelSkeleton, name: string): [PackMesh[], number[]] {
+  const builds = [t, t.coarse?.() ?? null, t.far?.() ?? null];
+  const lods: Template[] = [];
+  const at = builds.map((b) => (b ? (lods.includes(b) ? lods.indexOf(b) : lods.push(b) - 1) : -1));
+  const joint = m.skeleton.names.indexOf(ITEM_JOINT);
+  const meshes: PackMesh[] = [];
+  for (const b of lods) {
+    // Without its rig: that cuts triangles across the knees and elbows, where the model has no vertices.
+    const mesh = meshOf(joint < 0 ? b : { ...b, rig: undefined });
+    let held: HeldPart | undefined;
+    if (b.held && joint >= 0) {
+      const rig = packRigOf(name);
+      const grip = rig && readyGrip(rig, b.min[1]);
+      const n = b.fixed.length / 7;
+      if (grip) held = { from: n - b.held, to: n, joint, grip };
+    }
+    const data = clipMesh(mesh.data, mesh.count, m, held);
+    if (!data) throw new Error("a build does not fit its joints");
+    meshes.push({ data, count: mesh.count });
+  }
+  return [meshes, at];
+}
+
 /** The figure's poses and its builds bound to joints: built again here, as their triangles stayed behind (`packed`). */
 async function answerClips(name: string): Promise<void> {
   const post = (a: PackAnswer, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(a, transfer);
@@ -294,23 +355,20 @@ async function answerClips(name: string): Promise<void> {
   try {
     if (!from) throw new Error("no clips");
     await loadPackFigures([name]);
+    ensureHeld(name);
     const t = packFigureLoaded(name) ? CATALOG[name]?.build() : null;
+    if (from.skin) {
+      if (!t) throw new Error("its model is not there");
+      post(...(await answerPerson(name, from, t)));
+      return;
+    }
     const v = encodeURIComponent(from.tag);
     const [model, clips] = await Promise.all([fileOf(`${from.model}?v=${v}&raw=1`), fileOf(`${from.clips}?v=${v}`)]);
     if (!t || !model || !clips) throw new Error("its files are not there");
     const skeleton = readSkeleton(model.bytes, model.scale);
     const poses = skeleton && bakePoses(skeleton, readClips(clips.bytes.buffer as ArrayBuffer), from.names);
     if (!skeleton || !poses) throw new Error("no joints, or no clip that moves");
-    const builds = [t, t.coarse?.() ?? null, t.far?.() ?? null];
-    const lods: Template[] = [];
-    const at = builds.map((b) => (b ? (lods.includes(b) ? lods.indexOf(b) : lods.push(b) - 1) : -1));
-    const meshes: PackMesh[] = [];
-    for (const b of lods) {
-      const m = meshOf(b);
-      const data = clipMesh(m.data, m.count, skeleton);
-      if (!data) throw new Error("a build does not fit its joints");
-      meshes.push({ data, count: m.count });
-    }
+    const [meshes, at] = clipBuilds(t, skeleton, name);
     post({ name, clips: true, poses, meshes, coarse: at[1], far: at[2] }, [poses.data.buffer as ArrayBuffer, ...meshes.map((m) => m.data.buffer as ArrayBuffer)]);
   } catch (err) {
     post({ name, clips: true, error: String(err) });

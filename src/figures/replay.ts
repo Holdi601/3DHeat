@@ -48,7 +48,7 @@ import { figureFor, heroColumnName, HERO_COLUMN } from './match';
 import { SWING_MACH } from './specs/swing';
 import { classify, Domain, isEffectDomain, noseOnFlight, packWord, WORD_BASE, WORD_DEAD, WORD_MOVING } from './symbolClass';
 import { deadAt, deadSince, deathsSoon, type Deaths } from '../data/deaths';
-import { ACTION, gaitWord, movingFigure, packRigOf, poseWord, speedQ, stanceWord, type TeamTint } from './personRig';
+import { ACTION, gaitWord, itemAway, movingFigure, packRigOf, poseWord, speedQ, stanceWord, type TeamTint } from './personRig';
 import { heldItemsFor, type HeldItems } from './heldItems';
 import { CUFFED_COLUMNS, SURRENDER_COLUMNS } from '../data/postureColumns';
 import { flagColumn, heldArms, weaponArms, armCodes } from './personActions';
@@ -56,7 +56,11 @@ import { personMotions, personNow, stanceCode, postureColumns, type PersonMotion
 import type { Stance } from './infantry';
 import { actionAt, actionsSoon, type PersonActions } from './personActions';
 import { actionsAbout, clipActionsSoon, type ClipActions } from '../match/clipActions';
-import { anyClips, clipsFor } from './clipSets';
+import { anyClips, clipsFor, personClipsFor } from './clipSets';
+import { personState, type PersonPoser } from './peoplePose';
+import { peopleTrackSteps, styleColumns, type PeopleTrack, type StyleColumns } from './peopleTrack';
+import { POSE_WORDS } from './clipFigure';
+import { poseStore } from './poseStore';
 import { clipPoses, clipWords } from './clipWords';
 import { catalogItem } from './unitcatalog';
 import { factsOf } from '../match/abilityShown';
@@ -96,6 +100,8 @@ const LEAN_COLUMN = /^(lean|leaning|peek)$/i;
 const FALL_S = 0.7;
 /** The leg a person's path is worked out for where only the metres gone are read (`ownClips`). */
 const USUAL_LEG_M = 0.9;
+/** One finished pose: nothing mixed in. */
+const STILL_POSES = { a: 0, b: 0, c: 0, wb: 0, wc: 0 };
 const abilityFacts = (id: string) => factsOf(catalogItem(id));
 /** Seconds of data time a change of stance takes to blend over, and the lean's time constant (figures without a rig). */
 const POSE_BLEND = 0.2;
@@ -445,6 +451,9 @@ export class FigureReplay {
     this.heldStamp = -1;
     this.held = null;
     this.heldKinds.clear();
+    this.peopleTracks.clear();
+    this.peopleJobs.clear();
+    this.styles = null;
     this.poses.clear();
     this.posture = undefined;
     this.names = cats.filter((a) => NAME_COLUMN.test(a.name.trim()));
@@ -915,6 +924,86 @@ export class FigureReplay {
     return poses && { mesh: clips.mesh, words: clipWords(clips.base, poses, this.frameTint) };
   }
 
+  /** People moved by their pack's clips: their timelines, for the arm codes they were worked out with. */
+  private readonly peopleTracks = new Map<number, PeopleTrack>();
+  private readonly peopleJobs = new Map<number, SliceJob<PeopleTrack>>();
+  private styles: { arms: ArrayLike<number> | null; columns: StyleColumns } | null = null;
+  private readonly person = personState();
+
+  /**
+   * A person moved by the clips all people of their pack share (`peoplePose.ts`), posed whole for this moment in the
+   * pose texture; null: the built movement (no such clips, not here yet, or no room for one more).
+   */
+  private ownPerson(d: Dataset, row: number, kind: string, drawn: Template, like: Template, far: boolean, fr: Frame3, size: number, time: number | undefined, aim: Aim | null): { mesh: FigureMesh; words: ReturnType<typeof clipWords> } | null {
+    if (row < 0 || !d.personId || time === undefined) return null;
+    const own = personClipsFor(kind, drawn, like);
+    if (!own) return null;
+    const id = d.personId[row];
+    const units = unitsPerMetreOf(d);
+    const big = size / Math.max(1e-9, units);
+    const path = this.framePeople?.track(id, USUAL_LEG_M * big);
+    if (!path) return null;
+    const arms = this.heldItems(d)?.codes ?? this.weaponCol;
+    if (!this.styles || this.styles.arms !== arms) {
+      this.styles = { arms, columns: styleColumns(d, arms, this.framePeople!.columns?.downed ?? null) };
+      this.peopleTracks.clear();
+      this.peopleJobs.clear();
+    }
+    let track = this.peopleTracks.get(id);
+    if (track?.path !== path) {
+      const rows = this.framePeople!.rowsOf(id);
+      if (!rows) return null;
+      let job = this.peopleJobs.get(id);
+      if (!job || track) this.peopleJobs.set(id, (job = peopleTrackSteps(d, path, rows, this.styles.columns, own.poser.clips)));
+      this.peopleTracks.delete(id);
+      const done = sliceLeft() > 0 ? runSlice(job) : null;
+      if (!done) {
+        markSlicePending();
+        return null;
+      }
+      this.peopleJobs.delete(id);
+      this.peopleTracks.set(id, (track = done.value));
+    }
+    const base = poseStore.liveBase();
+    const slot = base < 0 ? null : poseStore.live.slot(this.slots, id, own.poser.joints);
+    if (!slot) return null;
+    // Tiny on screen fifteen poses a second are enough: the moment's own all the same.
+    const t = far ? Math.round(time * 15) / 15 : time;
+    const x = far ? NaN : fr.o[0] / units;
+    const z = far ? NaN : fr.o[2] / units;
+    const yaw = Math.atan2(fr.f[0], -fr.f[2]);
+    const dead = this.frameDeaths?.any ? deadSince(this.frameDeaths, id, time) : NaN;
+    const key = `${this.poserOf(own.poser)}|${t}|${far ? '' : `${x}|${z}|${yaw}|${row}`}|${dead}|${big}`;
+    if (slot.key !== key) {
+      const s = this.person;
+      track!.at(t, x, z, yaw, dead, big, s);
+      s.person = id;
+      s.pitch = 0;
+      if (aim) {
+        aim.at(row, time, aimNow);
+        if (Number.isFinite(aimNow.pitch)) s.pitch = aimNow.pitch;
+      }
+      const [act, prog] = Number.isFinite(dead) ? [0, 0] : actionAt(this.frameActions, id, t);
+      s.kick = act === ACTION.fire ? 1 - prog : 0;
+      s.over = act === ACTION.reload ? 'swat/reload' : '';
+      s.overAt = prog;
+      const away = itemAway(ACTION.weapon, arms ? arms[row] : 0) || (this.cuffedCol?.[row] ?? 0) > 0 || (this.surrenderCol?.[row] ?? 0) > 0;
+      if (!own.poser.pose(s, away, poseStore.live.set.data, slot.at * POSE_WORDS)) return null;
+      slot.key = key;
+      poseStore.live.wrote(slot);
+    }
+    return { mesh: own.mesh, words: clipWords(base + slot.at, STILL_POSES, this.frameTint) };
+  }
+  /** Whose the places in the live poses are (`forCamera`'s builds share them: one moment, one pose). */
+  private readonly slots = {};
+  private readonly posers = new WeakMap<PersonPoser, number>();
+  private posersMade = 0;
+  private poserOf(p: PersonPoser): number {
+    let n = this.posers.get(p);
+    if (n === undefined) this.posers.set(p, (n = ++this.posersMade));
+    return n;
+  }
+
   /** The stance word of what the row itself says. */
   private stillStance(d: Dataset, row: number): number {
     if (this.posture === undefined) this.posture = postureColumns(d);
@@ -1295,7 +1384,7 @@ export class FigureReplay {
       const swap = this.cpuPlace ? null : this.swapNow(kind!);
       const alpha = swap ? whole * swap.model : whole;
       let standInDrawn = !swap;
-      const own = this.cpuPlace ? null : this.ownClips(d, row, kind!, drawn, fr, o.scale, o.time);
+      const own = this.cpuPlace ? null : (this.ownPerson(d, row, kind!, drawn, level >= 2 ? (t.far?.() ?? t) : t, level >= 2, fr, o.scale, o.time, aim) ?? this.ownClips(d, row, kind!, drawn, fr, o.scale, o.time));
       if (this.cpuPlace) placeFrame(this.tris, drawn, fr, scale, shown);
       else if (own) {
         const level0 = relativeFrame(fr, o.origin);

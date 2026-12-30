@@ -14,6 +14,7 @@
 import { packFigureArrived, setPackTemplateSource } from "./figurepack";
 import { adoptMesh, newMesh, type FigureMesh } from "./instances";
 import { adoptClips, dropClips, setClipBuilder } from "./clipSets";
+import { PeopleClips, PersonPoser } from "./peoplePose";
 import type { Template } from "./kit";
 import type { PackAnswer } from "./packWorker";
 import { afterPlaybackStart, makeResident, meshHere } from "./residency";
@@ -353,16 +354,22 @@ function adopt(a: PackAnswer): void {
   });
 }
 
+/** The clips every person of a pack shares, by the pack's file. */
+const libraries = new Map<string, PeopleClips>();
+
 /** A figure's own movements: drawn with from when its meshes are on the GPU (its poses follow, `poseStore.ts`). */
 function adoptOwnClips(a: PackAnswer): void {
   const full = adopted.get(a.name);
-  if (!full || !a.poses || !a.meshes) {
+  if (a.person?.library) libraries.set(a.person.shared, new PeopleClips(a.person.library.clips, a.person.library));
+  const people = a.person && libraries.get(a.person.shared);
+  if (!full || !(a.poses || people) || !a.meshes) {
     // Said once: it keeps its built movement.
     if (a.error) console.info(`pack figure ${a.name}: moves as built (${a.error})`);
     if (!full) dropClips(a.name);
     return;
   }
   const set = a.poses;
+  const person = people && new PersonPoser(a.person!.skeleton, people);
   const made = a.meshes.map((m) => newMesh(m.data, m.count, full.skin));
   const meshes = new Map<Template, FigureMesh>([[full, made[0]]]);
   const coarse = full.coarse?.();
@@ -371,7 +378,7 @@ function adoptOwnClips(a: PackAnswer): void {
   if (far && a.far !== undefined && a.far >= 0) meshes.set(far, far.skin ? made[a.far] : newMesh(a.meshes[a.far].data, made[a.far].count));
   makeResident([...new Set(meshes.values())], () => {
     if (adopted.get(a.name) !== full) return;
-    adoptClips(a.name, { set, meshes });
+    adoptClips(a.name, person ? { person, meshes } : { set, meshes });
     packFigureArrived();
   });
 }

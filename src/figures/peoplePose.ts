@@ -1,0 +1,599 @@
+/**
+ * A person moved by their game's own clips (`people.clips.glb`, one file for every person of a pack; each figure's
+ * joints in its `<unit>.skin.glb`): the legs walk the way the person goes at the speed they go, the upper body holds
+ * the weapon the way the row says, over them what is done - reloading, falling -, all blended joint by joint.
+ *
+ * `PersonPoser.pose` is a function of the state it is given and of nothing else (no last frame, no clock), so a moment
+ * looks the same played to, sought or run backwards. Its result is one finished pose - a matrix a joint, half floats -
+ * for the pose texture (`poseStore.ts` `LivePoses`), read by the shaders as any clip's pose is.
+ *
+ * A clip's name is `<set>/<move>[:<direction>]`. Cycles (`walk`, `run`, `sprint`, `crouchWalk`, `crouchRun`) are one
+ * stride each, the left foot furthest ahead at their start and the right one at their half, so any of them mix at one
+ * phase; `speed` is the speed they were made for, and speed times length the metres of a stride (`stride`).
+ */
+
+import { KEY_FLOATS, type Clip } from './clips';
+import { POSE_WORDS } from './clipFigure';
+import { halfBits } from './modelSkin';
+
+/** The eight ways to go, an eighth turn apart, clockwise from ahead. */
+export const WAYS = ['f', 'fr', 'r', 'br', 'b', 'bl', 'l', 'fl'] as const;
+/** What the hands hold. */
+export const ITEM_JOINT = 'weapon_right';
+
+/** A figure's joints as its skin file has them, in the figure's frame (x forward, y up, z right; metres). */
+export interface PersonSkeleton {
+  names: string[];
+  parent: number[];
+  /** Per joint its place in the one above it (3). */
+  rest: Float32Array;
+  /** Per joint the 3x4 matrix from the model to the joint, by rows (12). */
+  inverseBind: Float32Array;
+}
+
+/** What a movement style plays: whose clips, one after the other until one has it. */
+const STAND_INS: Record<string, readonly string[]> = {
+  scared: ['unarmed'],
+  hesitation: ['unarmed'],
+  injured: ['unarmed'],
+  cowering: ['unarmed'],
+  rifle_suspicious: ['rifle', 'swat'],
+  rifle_injured: ['rifle', 'swat'],
+  pistol_suspicious: ['pistol', 'swat'],
+  rifle: ['swat'],
+  pistol: ['rifle', 'swat'],
+};
+/** Sets whose people hold a weapon in their clips. */
+const ARMED = /^(swat|rifle|pistol)/;
+/** Sets that kneel by themselves: a crouch said beside them is that kneeling. */
+const KNEELS = new Set(['cuffed', 'comply']);
+
+/** The clip set a recorded movement style names (`male01_suspect_rifle_strafe`: `rifle`); '' for none. */
+export function styleSet(word: string): string {
+  const w = word.toLowerCase();
+  if (!w) return '';
+  if (w.includes('cuff')) return 'cuffed';
+  if (w.includes('comply') || w.includes('surrender')) return 'comply';
+  if (w.includes('cower')) return 'cowering';
+  if (w.includes('scared')) return 'scared';
+  if (w.includes('hesitat')) return 'hesitation';
+  const how = w.includes('suspicious') ? '_suspicious' : w.includes('injured') || w.includes('limp') ? '_injured' : '';
+  if (w.includes('swat')) return 'swat';
+  if (w.includes('pistol')) return how === '_suspicious' ? 'pistol_suspicious' : 'pistol';
+  if (w.includes('rifle')) return `rifle${how}`;
+  if (how === '_injured') return 'injured';
+  return w.includes('unarmed') ? 'unarmed' : '';
+}
+
+export type Hold = 'ready' | 'ads' | 'low_ready' | 'high_ready' | 'point' | 'none';
+
+export interface PersonState {
+  time: number;
+  /** The clip set (`styleSet`), the one before it, and how much of the present one is there already. */
+  set: string;
+  before: string;
+  mix: number;
+  /** Metres a second, and the way they go from where the body faces, radians, right positive. */
+  speed: number;
+  way: number;
+  /** Strides gone (`peopleTrack.ts`). */
+  phase: number;
+  /** 0 standing, 1 crouched. */
+  level: number;
+  /** How the hands hold the weapon, before, and how much of the present one. */
+  hold: Hold;
+  held: Hold;
+  holdMix: number;
+  /** Aim up, radians; the lean, -1 left to 1 right. */
+  pitch: number;
+  lean: number;
+  /** Where the feet still point from where the body faces, radians, right positive; how far into a turning step (0: none). */
+  feet: number;
+  turning: number;
+  /** A clip over the upper body, and how far into it 0 to 1. */
+  over: string;
+  overAt: number;
+  /** A shot just fired: 1 at the shot, 0 when the recoil is over. */
+  kick: number;
+  /** Seconds since they went down; NaN: they stand. `up`: how far they are up again (0 lying). */
+  down: number;
+  up: number;
+  person: number;
+}
+
+export function personState(): PersonState {
+  return { time: 0, set: '', before: '', mix: 1, speed: 0, way: 0, phase: 0, level: 0, hold: 'ready', held: 'ready', holdMix: 1, pitch: 0, lean: 0, feet: 0, turning: 0, over: '', overAt: 0, kick: 0, down: NaN, up: 0, person: 0 };
+}
+
+const smooth = (x: number) => {
+  const c = Math.max(0, Math.min(1, x));
+  return c * c * (3 - 2 * c);
+};
+
+/** Under this share of the slowest clip's speed the legs are mixed with standing. */
+const SLOW = 0.5;
+/** The least share of a stride a creeping person takes. */
+const LEAST = 0.3;
+/** From this speed on they take it, m/s. */
+const CREEP = 0.15;
+
+interface Part {
+  clip: Clip;
+  w: number;
+}
+
+/** A pack's clips, looked up by set, move and way. */
+export class PeopleClips {
+  private readonly by = new Map<string, Clip>();
+  private readonly memo = new Map<string, Clip | null>();
+  readonly joints: readonly string[];
+  /** How high the clips' own figure has its hips, metres. */
+  readonly hip: number;
+
+  constructor(clips: readonly Clip[], rest: { joints: readonly string[]; hip: number }) {
+    for (const c of clips) this.by.set(c.name, c);
+    this.joints = rest.joints;
+    this.hip = rest.hip;
+  }
+
+  get(name: string): Clip | null {
+    return this.by.get(name) ?? null;
+  }
+
+  /** The clip of a set's move the way it goes: the set's own, a stand-in's, else the nearest way there is. */
+  find(set: string, move: string, way = -1): Clip | null {
+    const key = `${set}/${move}/${way}`;
+    let hit = this.memo.get(key);
+    if (hit !== undefined) return hit;
+    hit = null;
+    for (const s of [set, ...(STAND_INS[set] ?? [])]) {
+      if (way < 0) hit = this.get(`${s}/${move}`);
+      else for (const o of [0, 1, -1]) hit ??= this.get(`${s}/${move}:${WAYS[(way + o + 8) % 8]}`);
+      if (hit) break;
+    }
+    this.memo.set(key, hit);
+    return hit;
+  }
+
+  /**
+   * The cycles a person's legs are mixed from, and the metres of a stride. `still`: the share of standing. The two
+   * ways next to theirs mix only in the middle between them: a mixture's feet slide a little, one clip's do not.
+   * `off`: how far right of the way the clips go the person does, radians; the hips turn by it.
+   */
+  legs(set: string, crouched: boolean, speed: number, way: number, out: Part[]): { stride: number; still: number; off: number } {
+    out.length = 0;
+    const e = ((way / (Math.PI / 4)) % 8 + 8) % 8;
+    const lo = Math.floor(e);
+    const mid = smooth((e - lo - 0.3) / 0.4);
+    // The step the mixture takes, along and across.
+    let along = 0;
+    let across = 0;
+    let slow = 0;
+    const moves = crouched ? ['crouchWalk', 'crouchRun'] : ['walk', 'run', 'sprint'];
+    for (const [w8, share] of [
+      [lo, 1 - mid],
+      [(lo + 1) % 8, mid],
+    ] as const) {
+      if (share <= 0) continue;
+      let under: Clip | null = null;
+      let over: Clip | null = null;
+      for (const m of moves) {
+        // Nobody sprints sideways: past the run's speed the run goes faster.
+        if (m === 'sprint' && w8 !== 0 && w8 !== 1 && w8 !== 7) continue;
+        const c = this.find(set, m, w8);
+        const v = c?.facts?.speed;
+        if (!c || !v) continue;
+        if (v <= speed || !under) {
+          if (!under || v > under.facts!.speed!) under = c;
+        } else if (!over || v < over.facts!.speed!) over = c;
+      }
+      if (!under) continue;
+      const vu = under.facts!.speed!;
+      const f = over && speed > vu ? smooth((speed - vu) / (over.facts!.speed! - vu)) : 0;
+      if (f < 1) out.push({ clip: under, w: share * (1 - f) });
+      if (over && f > 0) out.push({ clip: over, w: share * f });
+      for (const [c, k] of [
+        [under, 1 - f],
+        [over, f],
+      ] as const) {
+        if (!c || k <= 0) continue;
+        const m = share * k * c.facts!.speed! * c.seconds;
+        const a = (Math.max(0, WAYS.indexOf(c.name.slice(c.name.lastIndexOf(':') + 1) as (typeof WAYS)[number])) * Math.PI) / 4;
+        along += m * Math.cos(a);
+        across += m * Math.sin(a);
+      }
+      slow += share * vu;
+    }
+    if (!out.length) return { stride: 0, still: 1, off: 0 };
+    // Creeping they still lift their feet, for small steps.
+    const go = speed > 0 ? Math.max(smooth(speed / (SLOW * slow)), LEAST * smooth(speed / CREEP)) : 0;
+    const off = way - Math.atan2(across, along);
+    return { stride: Math.hypot(along, across) * Math.max(0.5 * LEAST, go), still: 1 - go, off: off - 2 * Math.PI * Math.round(off / (2 * Math.PI)) };
+  }
+
+  /** The metres of a stride at a speed and a way, crouched `level`; 0: no clip walks. */
+  stride(set: string, level: number, speed: number, way: number): number {
+    const c = smooth(level);
+    const a = c < 1 ? this.legs(set, false, speed, way, SCRATCH).stride : 0;
+    const b = c > 0 ? this.legs(KNEELS.has(set) ? set : this.crouchSet(set), !KNEELS.has(set), speed, way, SCRATCH).stride : 0;
+    return a && b ? a * (1 - c) + b * c : a || b;
+  }
+
+  crouchSet(set: string): string {
+    return this.find(set, 'crouchWalk', 0) ? set : 'swat';
+  }
+
+  /** The clip people of this pack go down with: one of its few, by the person. */
+  death(person: number): Clip | null {
+    for (let k = 4; k > 0; k--) {
+      const c = this.get(`all/death:${k}`);
+      if (c) return this.get(`all/death:${1 + (person % k)}`) ?? c;
+    }
+    return null;
+  }
+}
+const SCRATCH: Part[] = [];
+
+/** Seconds a fall comes in over. */
+const FALL_IN_S = 0.15;
+/** How far a body bends to aim up or down, radians; past it the view alone goes on. */
+const BEND = (60 * Math.PI) / 180;
+const LEAN = (22 * Math.PI) / 180;
+
+/** Poses one figure (its own bone lengths) with a pack's clips. */
+export class PersonPoser {
+  private readonly n: number;
+  /** Per joint its number in the clips' files. */
+  private readonly spine: number[];
+  private readonly arm: Uint8Array;
+  private readonly upper: Uint8Array;
+  private readonly head: number;
+  private readonly item: number;
+  private readonly scale: number;
+  private readonly rank = new Map<Clip, Int16Array>();
+  // The local pose, the one mixed over it, and the joints' places.
+  private readonly q: Float64Array;
+  private readonly p: Float64Array;
+  private readonly q2: Float64Array;
+  private readonly p2: Float64Array;
+  private readonly wq: Float64Array;
+  private readonly wp: Float64Array;
+  private readonly parts: Part[] = [];
+  private readonly order: number[];
+
+  constructor(
+    readonly skeleton: PersonSkeleton,
+    readonly clips: PeopleClips,
+  ) {
+    const { names, parent, rest } = skeleton;
+    this.n = names.length;
+    const low = names.map((x) => x.toLowerCase());
+    this.spine = low.flatMap((x, i) => (/^spine/.test(x) ? [i] : []));
+    this.head = low.findIndex((x) => /^neck/.test(x));
+    this.item = low.indexOf(ITEM_JOINT);
+    const under = (i: number, rx: RegExp): boolean => rx.test(low[i]) || (parent[i] >= 0 && under(parent[i], rx));
+    this.arm = Uint8Array.from(low, (_, i) => (under(i, /^clavicle|^(l|r|left|right)_?shoulder|^neck/) ? 1 : 0));
+    this.upper = Uint8Array.from(low, (_, i) => (under(i, /^spine/) ? 1 : 0));
+    this.scale = clips.hip > 0 ? rest[1] / clips.hip : 1;
+    // Parents before what hangs on them.
+    const depth = (i: number): number => (parent[i] < 0 ? 0 : 1 + depth(parent[i]));
+    this.order = low.map((_, i) => i).sort((a, b) => depth(a) - depth(b));
+    this.q = new Float64Array(this.n * 4);
+    this.p = new Float64Array(this.n * 3);
+    this.q2 = new Float64Array(this.n * 4);
+    this.p2 = new Float64Array(this.n * 3);
+    this.wq = new Float64Array(this.n * 4);
+    this.wp = new Float64Array(this.n * 3);
+  }
+
+  get joints(): number {
+    return this.n;
+  }
+
+  private ranks(c: Clip): Int16Array {
+    let r = this.rank.get(c);
+    if (!r) this.rank.set(c, (r = Int16Array.from(this.skeleton.names, (x) => c.joints.indexOf(x))));
+    return r;
+  }
+
+  /** Adds a clip at key `k` (with a fraction) to `q`, `p`, its share `w`; joints it leaves alone keep what they have. */
+  private add(c: Clip, k: number, w: number, q: Float64Array, p: Float64Array): void {
+    const rank = this.ranks(c);
+    const row = c.joints.length * KEY_FLOATS;
+    const i = Math.max(0, Math.min(c.keys - 1, Math.floor(k)));
+    const f = Math.min(1, Math.max(0, k - i));
+    const a = i * row;
+    const b = Math.min(c.keys - 1, i + 1) * row;
+    const D = c.data;
+    for (let j = 0; j < this.n; j++) {
+      const at = rank[j];
+      if (at < 0) continue;
+      const A = a + at * KEY_FLOATS;
+      const B = b + at * KEY_FLOATS;
+      const o = j * 4;
+      const near = D[A] * D[B] + D[A + 1] * D[B + 1] + D[A + 2] * D[B + 2] + D[A + 3] * D[B + 3] < 0 ? -f : f;
+      const x = D[A] * (1 - f) + D[B] * near;
+      const y = D[A + 1] * (1 - f) + D[B + 1] * near;
+      const z = D[A + 2] * (1 - f) + D[B + 2] * near;
+      const s = D[A + 3] * (1 - f) + D[B + 3] * near;
+      const v = q[o] * x + q[o + 1] * y + q[o + 2] * z + q[o + 3] * s < 0 ? -w : w;
+      q[o] += x * v;
+      q[o + 1] += y * v;
+      q[o + 2] += z * v;
+      q[o + 3] += s * v;
+      if (j === 0 || j === this.item) for (let m = 0; m < 3; m++) p[j * 3 + m] += (D[A + 4 + m] * (1 - f) + D[B + 4 + m] * f) * w;
+    }
+  }
+
+  private static unit(q: Float64Array): void {
+    for (let o = 0; o < q.length; o += 4) {
+      const l = Math.hypot(q[o], q[o + 1], q[o + 2], q[o + 3]);
+      if (l > 1e-9) for (let m = 0; m < 4; m++) q[o + m] /= l;
+      else {
+        q[o] = q[o + 1] = q[o + 2] = 0;
+        q[o + 3] = 1;
+      }
+    }
+  }
+
+  /** The joints of `mask` (all without) of `q2`, `p2` mixed into `q`, `p` by `w`. */
+  private over(w: number, mask: Uint8Array | null): void {
+    if (w <= 0) return;
+    const { q, p, q2, p2 } = this;
+    for (let j = 0; j < this.n; j++) {
+      if (mask && !mask[j]) continue;
+      const o = j * 4;
+      const s = q[o] * q2[o] + q[o + 1] * q2[o + 1] + q[o + 2] * q2[o + 2] + q[o + 3] * q2[o + 3] < 0 ? -w : w;
+      let l = 0;
+      for (let m = 0; m < 4; m++) {
+        q[o + m] = q[o + m] * (1 - w) + q2[o + m] * s;
+        l += q[o + m] * q[o + m];
+      }
+      l = Math.sqrt(l) || 1;
+      for (let m = 0; m < 4; m++) q[o + m] /= l;
+      if (j === 0 || j === this.item) for (let m = 0; m < 3; m++) p[j * 3 + m] = p[j * 3 + m] * (1 - w) + p2[j * 3 + m] * w;
+    }
+  }
+
+  /** Standing or going the way they go, in one set, into `q`, `p`. */
+  private go(set: string, s: PersonState, crouched: boolean, q: Float64Array, p: Float64Array): boolean {
+    q.fill(0);
+    p.fill(0);
+    const kneels = KNEELS.has(set);
+    const from = crouched && !kneels ? this.clips.crouchSet(set) : set;
+    const { still, off } = this.clips.legs(from, crouched && !kneels, s.speed, s.way, this.parts);
+    const idle = kneels ? this.clips.find(set, 'down') : crouched ? this.clips.find(from, 'crouch') : this.clips.find(set, 'idle');
+    let any = false;
+    const share = idle || !this.parts.length ? still : 0;
+    this.off = off * (1 - share);
+    // Standing they step round to where they look.
+    const step = s.turning > 0 ? this.clips.find('swat', s.feet < 0 ? 'turn:r' : 'turn:l') : null;
+    const turn = step && !crouched && !kneels ? smooth(4 * s.turning) * smooth(4 * (1 - s.turning)) : 0;
+    if (idle && share > 0) {
+      const t = s.time + 3.7 * s.person;
+      const c = idle.seconds > 0 ? (((t % idle.seconds) + idle.seconds) % idle.seconds) / idle.seconds : 0;
+      this.add(idle, c * (idle.keys - 1), share, q, p);
+      any = true;
+    }
+    const at = s.phase - Math.floor(s.phase);
+    for (const x of this.parts) {
+      const w = x.w * (1 - share);
+      if (w > 0) this.add(x.clip, at * (x.clip.keys - 1), w, q, p);
+      any = true;
+    }
+    if (!any) return false;
+    PersonPoser.unit(q);
+    if (turn > 0 && step && share > 0) {
+      // The legs of the game's own turn over those that stand.
+      const [a, b] = [this.legQ, this.legP];
+      a.fill(0);
+      b.fill(0);
+      this.add(step, s.turning * (step.keys - 1), 1, a, b);
+      PersonPoser.unit(a);
+      const w = turn * share;
+      for (let j = 1; j < this.n; j++) {
+        if (this.upper[j]) continue;
+        const o = j * 4;
+        const k = q[o] * a[o] + q[o + 1] * a[o + 1] + q[o + 2] * a[o + 2] + q[o + 3] * a[o + 3] < 0 ? -w : w;
+        for (let m = 0; m < 4; m++) q[o + m] = q[o + m] * (1 - w) + a[o + m] * k;
+      }
+      PersonPoser.unit(q);
+    }
+    return true;
+  }
+  private get legQ(): Float64Array {
+    return (this.legs4 ??= new Float64Array(this.n * 4));
+  }
+  private get legP(): Float64Array {
+    return (this.legs3 ??= new Float64Array(this.n * 3));
+  }
+  private legs4: Float64Array | null = null;
+  private legs3: Float64Array | null = null;
+  /** How far the hips turn for a way the clips do not go, radians, right positive. */
+  private off = 0;
+
+  /** One set with its crouch, its hands as they hold the weapon, into `q2`, `p2`. */
+  private whole(set: string, s: PersonState, keep: { q: Float64Array; p: Float64Array }): boolean {
+    const c = KNEELS.has(set) || set === 'cowering' ? 0 : smooth(s.level);
+    const { q, p, q2, p2 } = this;
+    if (c >= 1 || c <= 0) {
+      if (!this.go(set, s, c >= 1, q, p) && !(c >= 1 && this.go(set, s, false, q, p))) return false;
+    } else {
+      if (!this.go(set, s, false, q, p)) return false;
+      const stood = this.off;
+      if (this.go(set, s, true, q2, p2)) {
+        this.over(c, null);
+        this.off = stood * (1 - c) + this.off * c;
+      } else this.off = stood;
+    }
+    const armed = ARMED.test(set);
+    if (armed) {
+      // The hold before on its way out, the one now on its way in; both over the clips' own, the ready.
+      const now = s.hold === s.held ? 1 : smooth(s.holdMix);
+      if (now < 1) this.hands(set, s, s.held, c, 1 - now);
+      if (now > 0) this.hands(set, s, s.hold, c, now);
+    } else if (c > 0) this.hands(set, s, 'none', c, c);
+    keep.q.set(q);
+    keep.p.set(p);
+    return true;
+  }
+
+  /** The arms as they hold the weapon: laid over what the legs' clip does with them. */
+  private hands(set: string, s: PersonState, h: Hold, crouch: number, w: number): void {
+    const { q2, p2 } = this;
+    q2.fill(0);
+    p2.fill(0);
+    if (h === 'none') {
+      const idle = this.clips.find(ARMED.test(set) ? 'unarmed' : set, 'idle');
+      const { still } = this.clips.legs('unarmed', false, s.speed, s.way, this.parts);
+      if (!idle) return;
+      const t = s.time + 3.7 * s.person;
+      this.add(idle, ((((t % idle.seconds) + idle.seconds) % idle.seconds) / idle.seconds) * (idle.keys - 1), this.parts.length ? still : 1, q2, p2);
+      for (const x of this.parts) if (still < 1) this.add(x.clip, (s.phase - Math.floor(s.phase)) * (x.clip.keys - 1), x.w * (1 - still), q2, p2);
+      PersonPoser.unit(q2);
+      this.over(w, this.arm);
+      return;
+    }
+    // The legs' clips hold it at the ready themselves.
+    if (h === 'ready') return;
+    const a = this.clips.get(`swat/hold:${h}`);
+    const b = crouch > 0 ? this.clips.get(`swat/crouchHold:${h}`) : null;
+    if (!a) return;
+    this.add(a, 0, b ? 1 - crouch : 1, q2, p2);
+    if (b) this.add(b, 0, crouch, q2, p2);
+    PersonPoser.unit(q2);
+    this.over(w, this.arm);
+  }
+
+  private readonly keepA = { q: new Float64Array(0), p: new Float64Array(0) };
+
+  /**
+   * The finished pose into `out` from `at` on (`joints` x `POSE_WORDS` half floats), `away`: the item is put away.
+   * False: this pack has no clip for it, the built movement is drawn.
+   */
+  pose(s: PersonState, away: boolean, out: Uint16Array, at: number): boolean {
+    const { n, q, p, q2, p2, wq, wp } = this;
+    const m = smooth(s.mix);
+    if (this.keepA.q.length !== n * 4) {
+      this.keepA.q = new Float64Array(n * 4);
+      this.keepA.p = new Float64Array(n * 3);
+    }
+    let turned = 0;
+    const lies = Number.isFinite(s.down) && s.up <= 0 && s.down >= FALL_IN_S;
+    if (!lies) {
+      const old = m < 1 && s.before && s.before !== s.set && this.whole(s.before, s, this.keepA);
+      if (old) {
+        const [oq, op] = [this.keepA.q.slice(), this.keepA.p.slice()];
+        turned = this.off;
+        if (!this.whole(s.set, s, this.keepA)) return false;
+        q2.set(oq);
+        p2.set(op);
+        this.over(1 - m, null);
+        turned = turned * (1 - m) + this.off * m;
+      } else if (!this.whole(s.set, s, this.keepA)) return false;
+      else turned = this.off;
+      if (s.over) {
+        const c = this.clips.get(s.over);
+        const w = c ? smooth(6 * s.overAt) * smooth(6 * (1 - s.overAt)) : 0;
+        if (c && w > 0) {
+          q2.fill(0);
+          p2.fill(0);
+          this.add(c, s.overAt * (c.keys - 1), 1, q2, p2);
+          PersonPoser.unit(q2);
+          this.over(w, this.arm);
+        }
+      }
+    }
+    let alive = 1;
+    if (Number.isFinite(s.down)) {
+      const c = this.clips.death(s.person);
+      if (!c) return false;
+      alive = lies ? 0 : Math.max(1 - smooth(s.down / FALL_IN_S), smooth(s.up));
+      const [tq, tp] = lies ? [q, p] : [q2, p2];
+      tq.fill(0);
+      tp.fill(0);
+      this.add(c, Math.min(1, s.down / c.seconds) * (c.keys - 1), 1, tq, tp);
+      PersonPoser.unit(tq);
+      if (!lies) this.over(1 - alive, null);
+    }
+    // From the joints' turns to their places, the figure's own bones; the aim, the lean and the feet laid over.
+    const { parent, rest, inverseBind } = this.skeleton;
+    const bend = Math.max(-BEND, Math.min(BEND, s.pitch + 0.05 * s.kick)) * alive;
+    // A weapon held low or high points where the hands say: the body bends less, the head looks the rest.
+    const arms = s.hold === 'low_ready' || s.hold === 'high_ready' || s.hold === 'none' || !ARMED.test(s.set) ? 0.3 : 1;
+    const lean = s.lean * LEAN * alive;
+    const feet = (s.feet + turned) * alive;
+    const each = this.spine.length || 1;
+    for (const j of this.order) {
+      const up = parent[j];
+      const o = j * 4;
+      let x = q[o], y = q[o + 1], z = q[o + 2], w = q[o + 3];
+      let X: number, Y: number, Z: number;
+      if (up < 0) {
+        X = p[0] * this.scale;
+        Y = p[1] * this.scale;
+        Z = p[2] * this.scale;
+        if (feet) {
+          // About the up axis, right positive.
+          const a = -feet / 2;
+          const sa = Math.sin(a), ca = Math.cos(a);
+          [x, y, z, w] = [ca * x + sa * z, ca * y + sa * w, ca * z - sa * x, ca * w - sa * y];
+          const c = Math.cos(feet), k = Math.sin(feet);
+          [X, Z] = [X * c - Z * k, X * k + Z * c];
+        }
+      } else {
+        const u = up * 4;
+        const px = wq[u], py = wq[u + 1], pz = wq[u + 2], pw = wq[u + 3];
+        [x, y, z, w] = [pw * x + px * w + py * z - pz * y, pw * y - px * z + py * w + pz * x, pw * z + px * y - py * x + pz * w, pw * w - px * x - py * y - pz * z];
+        const tx = j === this.item ? p[j * 3] : rest[j * 3];
+        const ty = j === this.item ? p[j * 3 + 1] : rest[j * 3 + 1];
+        const tz = j === this.item ? p[j * 3 + 2] : rest[j * 3 + 2];
+        const cx = 2 * (py * tz - pz * ty), cy = 2 * (pz * tx - px * tz), cz = 2 * (px * ty - py * tx);
+        X = wp[up * 3] + tx + pw * cx + (py * cz - pz * cy);
+        Y = wp[up * 3 + 1] + ty + pw * cy + (pz * cx - px * cz);
+        Z = wp[up * 3 + 2] + tz + pw * cz + (px * cy - py * cx);
+        const isSpine = this.spine.includes(j);
+        if (isSpine || j === this.head) {
+          // In the figure's frame: up about the right axis, right about the forward one, back round from the feet.
+          const share = isSpine ? 1 / each : 0;
+          const a = (isSpine ? arms * share * bend : (1 - arms) * 0.7 * bend) / 2;
+          const l = (lean * share) / 2;
+          const f = (feet * share) / 2;
+          if (a) [x, y, z, w] = [x * Math.cos(a) - y * Math.sin(a), y * Math.cos(a) + x * Math.sin(a), z * Math.cos(a) + w * Math.sin(a), w * Math.cos(a) - z * Math.sin(a)];
+          if (l) [x, y, z, w] = [x * Math.cos(l) + w * Math.sin(l), y * Math.cos(l) - z * Math.sin(l), z * Math.cos(l) + y * Math.sin(l), w * Math.cos(l) - x * Math.sin(l)];
+          if (f) [x, y, z, w] = [x * Math.cos(f) + z * Math.sin(f), y * Math.cos(f) + w * Math.sin(f), z * Math.cos(f) - x * Math.sin(f), w * Math.cos(f) - y * Math.sin(f)];
+        }
+      }
+      wq[o] = x;
+      wq[o + 1] = y;
+      wq[o + 2] = z;
+      wq[o + 3] = w;
+      wp[j * 3] = X;
+      wp[j * 3 + 1] = Y;
+      wp[j * 3 + 2] = Z;
+    }
+    for (let j = 0; j < n; j++) {
+      const to = at + j * POSE_WORDS;
+      if (j === this.item && away) {
+        // Drawn as nothing.
+        out.fill(0, to, to + POSE_WORDS);
+        continue;
+      }
+      const o = j * 4;
+      const x = wq[o], y = wq[o + 1], z = wq[o + 2], w = wq[o + 3];
+      const r = [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)];
+      const b = j * 12;
+      for (let k = 0; k < 3; k++) {
+        const a0 = r[k * 3], a1 = r[k * 3 + 1], a2 = r[k * 3 + 2];
+        for (let c = 0; c < 4; c++) out[to + k * 4 + c] = halfBits(a0 * inverseBind[b + c] + a1 * inverseBind[b + 4 + c] + a2 * inverseBind[b + 8 + c] + (c === 3 ? wp[j * 3 + k] : 0));
+      }
+    }
+    return true;
+  }
+
+  /** Where a joint was at the last `pose`, metres in the figure's frame (tests). */
+  place(name: string): [number, number, number] {
+    const j = this.skeleton.names.indexOf(name);
+    return [this.wp[j * 3], this.wp[j * 3 + 1], this.wp[j * 3 + 2]];
+  }
+}

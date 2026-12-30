@@ -391,7 +391,7 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
       const rig = info.domain === 'person' ? parseRig(info.rig) : null;
       if (rig) newRigs.set(name, rig);
       // Its own movements, played in place of the built one (`clipSets.ts`); not a shared pack's: its host sends models alone.
-      if (info.clips && !info.at) newClips.set(name, { model: ix.at, tag: ix.tag, clips: `${MODEL_PACK_ROUTE}/clips/${encodeURIComponent(pack.game)}/${encodeURIComponent(id)}`, names: info.clips.names });
+      if (info.clips && !info.at) newClips.set(name, { model: ix.at, tag: ix.tag, clips: `${MODEL_PACK_ROUTE}/clips/${encodeURIComponent(pack.game)}/${encodeURIComponent(id)}`, names: info.clips.names, ...(info.clips.skin ? { skin: `${MODEL_PACK_ROUTE}/skin/${encodeURIComponent(pack.game)}/${encodeURIComponent(id)}`, shared: `${pack.game}/${info.clips.file}` } : {}) });
       if (info.domain === 'person') {
         variantOf.set(`${pack.game}:${id}`, name);
         if (typeof info.movingAs === 'string') moves.set(name, `${pack.game}:${info.movingAs.trim().toLowerCase()}`);

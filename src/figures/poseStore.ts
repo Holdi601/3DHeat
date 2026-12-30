@@ -48,7 +48,105 @@ export interface PoseSlice {
   data: Uint16Array;
 }
 
+/** Rows of the texture for people posed as the rows say (`peoplePose.ts`), about two hundred: written each frame they move. */
+export const LIVE_ROWS = 16;
+
+interface Slot {
+  /** Its first joint in the live rows. */
+  at: number;
+  used: number;
+  /** What its pose was worked out for (`fresh`). */
+  key: string;
+}
+
+/**
+ * Finished poses of people, one each, made anew as the playhead moves: a place in the pose texture a person, kept while
+ * they are drawn.
+ */
+export class LivePoses {
+  readonly set: PoseSet = { joints: 0, clips: {}, rows: LIVE_ROWS, data: new Uint16Array(LIVE_ROWS * ROW_WORDS) };
+  private stride = 0;
+  private free: number[] = [];
+  private slots = new Map<object, Map<number, Slot>>();
+  private dirty = new Uint8Array(LIVE_ROWS);
+  frame = 0;
+
+  /** Everything is written again (another renderer, another place). */
+  renew(): void {
+    this.dirty.fill(1);
+  }
+
+  /** A person's place for `joints` joints; null: all are taken by others drawn now. */
+  slot(owner: object, person: number, joints: number): Slot | null {
+    if (joints > this.stride) {
+      this.stride = Math.ceil(joints / 8) * 8;
+      this.slots.clear();
+      // The shaders read the pose after a pose too: the last place stays empty.
+      const n = Math.floor((LIVE_ROWS * POSE_ROW) / this.stride) - 1;
+      this.free = Array.from({ length: n }, (_, i) => (n - 1 - i) * this.stride);
+    }
+    let of = this.slots.get(owner);
+    if (!of) this.slots.set(owner, (of = new Map()));
+    let s = of.get(person);
+    if (!s) {
+      if (!this.free.length) this.sweep();
+      const at = this.free.pop();
+      if (at === undefined) return null;
+      of.set(person, (s = { at, used: 0, key: '' }));
+    }
+    s.used = this.frame;
+    return s;
+  }
+
+  /** Places of people not drawn for a while. */
+  private sweep(): void {
+    for (const [o, of] of this.slots) {
+      for (const [p, s] of of)
+        if (this.frame - s.used > 30) {
+          this.free.push(s.at);
+          of.delete(p);
+        }
+      if (!of.size) this.slots.delete(o);
+    }
+  }
+
+  /** A place's pose was written. */
+  wrote(s: Slot): void {
+    const to = Math.floor((s.at + this.stride - 1) / POSE_ROW);
+    for (let y = Math.floor(s.at / POSE_ROW); y <= to; y++) this.dirty[y] = 1;
+  }
+
+  /** The rows changed since the last frame, neighbours together. */
+  *changed(row: number): Generator<PoseSlice, void, void> {
+    this.frame++;
+    for (let y = 0; y < LIVE_ROWS; y++) {
+      if (!this.dirty[y]) continue;
+      let to = y;
+      while (to < LIVE_ROWS && this.dirty[to]) this.dirty[to++] = 0;
+      yield { y: row + y, rows: to - y, data: this.set.data.subarray(y * ROW_WORDS, to * ROW_WORDS) };
+      y = to;
+    }
+  }
+}
+
 export class PoseStore {
+  /** The people posed as the rows say; their rows are taken when the first is drawn. */
+  readonly live = new LivePoses();
+
+  /** Where the live rows' first joint is in the texture; -1: no renderer writes poses, or no room. */
+  liveBase(): number {
+    if (!this.on) return -1;
+    let h = this.held.get(this.live.set);
+    if (!h) {
+      const row = this.room(LIVE_ROWS);
+      if (row < 0) return -1;
+      // Never idle: it holds whoever is drawn now. Written by `next` each frame, all of it at first.
+      this.held.set(this.live.set, (h = { set: this.live.set, row, sent: LIVE_ROWS, used: Infinity }));
+      this.live.renew();
+    }
+    return h.row * POSE_ROW;
+  }
+
   private readonly held = new Map<PoseSet, Held>();
   private frame = 0;
   private on = false;
@@ -77,7 +175,8 @@ export class PoseStore {
       this.held.clear();
       this.rows = Math.min(POSE_ROWS, this.limit);
     }
-    for (const h of this.held.values()) h.sent = 0;
+    for (const h of this.held.values()) h.sent = h.set === this.live.set ? LIVE_ROWS : 0;
+    this.live.renew();
   }
 
   /** Rows of the texture now. */
@@ -116,6 +215,11 @@ export class PoseStore {
   /** A frame's slices, `bytes` at most in all (one row at least). */
   *next(bytes = POSE_BYTES_PER_FRAME): Generator<PoseSlice, void, void> {
     this.frame++;
+    const live = this.held.get(this.live.set);
+    if (live) {
+      this.made = true;
+      yield* this.live.changed(live.row);
+    }
     let left = Math.max(1, Math.floor(bytes / (ROW_WORDS * 2)));
     for (const h of this.held.values()) {
       if (!left) return;
