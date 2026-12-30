@@ -1,7 +1,8 @@
 /**
  * Near misses in the replay (docs/near-misses.md), with Display -> Near misses on: for a few seconds after each,
- * a line from the shooter to the one narrowly missed and a ring there, as big as the gap the shot passed by and
- * at the height it passed; a shot that landed short a line to its impact and a cross on the ground there.
+ * a line from the shooter to the point of the path closest to the victim and a cross there, where the converter
+ * writes that point (`closeX..`); else a line to the one narrowly missed and a ring there, as big as the gap the
+ * shot passed by and at the height it passed; a shot that landed short a line to its impact and a cross on the ground there.
  *
  * Lines on the line buffer the trails use (7 floats a vertex: x y z r g b a), like the aim layer
  * (`salvoLines.ts`), so every viewport draws them. Worked out from the playhead alone: only the misses of the last
@@ -79,12 +80,23 @@ export class NearMissLayer {
     return { data: this.buf, count: this.n };
   }
 
+  /** One near miss's lines (exported for the tests through `build`). */
   private miss(m: NearMiss, wpm: number, alpha: number): void {
     if ((m.kind === 'short' || m.kind === 'cover') && m.impact) {
       const p = m.impact;
       if (m.from) this.line(m.from, p, ORANGE, 0.7 * alpha);
       const r = Math.max(0.3, m.distance * 0.25) * wpm;
       this.line([p[0] - r, p[1], p[2]], [p[0] + r, p[1], p[2]], YELLOW, alpha);
+      this.line([p[0], p[1], p[2] - r], [p[0], p[1], p[2] + r], YELLOW, alpha);
+      return;
+    }
+    if (m.close) {
+      // The converter's own closest point: the line ends there, a cross marks it.
+      const p = m.close;
+      if (m.from) this.line(m.from, p, ORANGE, 0.7 * alpha);
+      const r = Math.max(0.15, m.distance * 0.5) * wpm;
+      this.line([p[0] - r, p[1], p[2]], [p[0] + r, p[1], p[2]], YELLOW, alpha);
+      this.line([p[0], p[1] - r, p[2]], [p[0], p[1] + r, p[2]], YELLOW, alpha);
       this.line([p[0], p[1], p[2] - r], [p[0], p[1], p[2] + r], YELLOW, alpha);
       return;
     }

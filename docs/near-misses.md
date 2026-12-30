@@ -50,8 +50,9 @@ distance band (for example *Usually 1.1 m too low, at over 800 m*), weapon, shoo
 ## In the replay
 
 **Display → Near misses** (off by default) draws, for three seconds after each near miss, a line from the shooter to
-the one missed and a ring there as big as the gap the shot passed by, at the height it passed; a shot that landed
-short gets a line to its impact and a cross. The jump arrows have a kind **Near misses** of their own. Near misses are
+the point where the shot came closest and a cross there, where the converter writes that point (`closeX..`); otherwise
+a line to the one missed and a ring there as big as the gap the shot passed by, at the height it passed. A shot that
+landed short gets a line to its impact and a cross. The jump arrows have a kind **Near misses** of their own. Near misses are
 left out of the event list and of "All" unless you tick them there.
 
 ## Per game
@@ -81,6 +82,7 @@ One row per shot and per person or vehicle it narrowly missed, `event = "nearmis
 | `missRight`, `missUp`, `missFwd` | metres from the target's centre in its own frame where the path came closest (for `short` the impact) |
 | `missPassUp` | `short` only: how far over (+) or under the centre the path would have passed |
 | `impactX`, `impactY`, `impactZ` | where the shot ended, where known |
+| `closeX`, `closeY`, `closeZ` | the point of the path closest to the victim (world, the data's axes), where known: the replay's mark stands there |
 | `missCalc` | 1 the converter's model of the path, 0 recorded by the game |
 | `burst` | one shooter's shots at one victim close together; without it the viewer groups by shooter, victim and a gap (CS2 1 s, War Thunder 4 s, World of Warships 8 s) |
 | `missNear` | the game's own "near" as a share of its threshold (0..1); for games not in the table the viewer takes its "near" from it |

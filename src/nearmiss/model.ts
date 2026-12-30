@@ -6,6 +6,7 @@
  *   other                   the shooter
  *   fromX, fromY, fromZ     where the shot came from
  *   impactX, impactY, impactZ  where it ended (ground, water, wall), where known
+ *   closeX, closeY, closeZ  the point of the path closest to the victim, where the converter writes it
  *   missKind                beside, over, under, short (ground before the target), cover (the map stopped it)
  *   missRole                target or bystander
  *   missDistance            metres: the gap between the path and the body or hull (short: from its edge to the impact)
@@ -60,6 +61,8 @@ export interface NearMiss {
   at: Vec3;
   from: Vec3 | null;
   impact: Vec3 | null;
+  /** The path's point closest to the victim (world), where written (`closeX..`); null otherwise. */
+  close: Vec3 | null;
   /** Metres from the shooter to the victim, where the shooter's place is known. */
   range: number | null;
   calc: boolean;
@@ -171,7 +174,7 @@ function num(d: Dataset, name: string): Num {
 /** The columns a near miss is read from: a load may leave them in the files until asked for (`columnWant.ts`). */
 export const NEARMISS_COLUMNS: readonly string[] = [
   'missKind', 'missRole', 'missDistance', 'missRight', 'missUp', 'missFwd', 'missPassUp', 'missCalc', 'missNear', 'burst',
-  'fromX', 'fromY', 'fromZ', 'impactX', 'impactY', 'impactZ', 'other', 'weapon', 'ammoType', 'calibre',
+  'fromX', 'fromY', 'fromZ', 'impactX', 'impactY', 'impactZ', 'closeX', 'closeY', 'closeZ', 'other', 'weapon', 'ammoType', 'calibre',
 ];
 
 /** Whether the dataset holds near misses, asked without reading them. */
@@ -272,6 +275,7 @@ export function readNearMisses(d: Dataset): NearMissSet {
     const at: Vec3 = [d.px[r], d.py[r], d.pz[r]];
     const from = world(c.fromX(r), c.fromY(r), c.fromZ(r));
     const impact = world(c.impactX(r), c.impactY(r), c.impactZ(r));
+    const close = world(c.closeX(r), c.closeY(r), c.closeZ(r));
     const f = c.missFwd(r), u = c.missUp(r), rt = c.missRight(r);
     const local: Vec3 | null = Number.isFinite(f) && Number.isFinite(u) && Number.isFinite(rt) ? [f, u, rt] : null;
     if (from) hasFrom = true;
@@ -297,6 +301,7 @@ export function readNearMisses(d: Dataset): NearMissSet {
       at,
       from,
       impact,
+      close,
       range: from ? Math.hypot(from[0] - at[0], from[1] - at[1], from[2] - at[2]) / (worldPerMetre || 1) : null,
       calc: c.missCalc(r) === 1,
       near: fin(c.missNear(r)),

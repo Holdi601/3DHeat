@@ -6,7 +6,7 @@ import { nearMissesOf } from './model';
 import { dirOf, hasNearMisses, isNearMissLabel, kindOf, limitsOf, nearMissRows, readNearMisses, situationsOf, situationWeight, type NearMiss } from './model';
 import { bandIndex, filterMisses, groupMisses, sentenceOf, summarize, HIST_BINS } from './stats';
 import { heatView, missWeights, placedPositions, WEIGHT_COLUMN } from './place';
-import { missesAt } from '../render/nearMissLines';
+import { missesAt, NearMissLayer } from '../render/nearMissLines';
 import { kindsOfEvent } from '../ui/docks/jump';
 import { summarisePlace } from '../ui/heatInspect/placeSummary';
 import { unitMisses } from './unit';
@@ -258,5 +258,25 @@ describe('columns still in the files', () => {
     expect(nearMissesOf(d).misses.length).toBe(0);
     setColumnAsk(null);
     expect(nearMissesOf(d).misses.length).toBe(6);
+  });
+});
+
+describe('the closest point', () => {
+  it('is read where written, and the replay line ends there', () => {
+    const rows = tankRows(3).map((r) => (r.event === 'nearmiss' ? { ...r, closeX: 1, closeY: 2.5, closeZ: 3 } : r));
+    const d = datasetOf(rows);
+    const set = readNearMisses(d);
+    expect(set.misses[0].close).toEqual([1, 2.5, 3]);
+    expect(readNearMisses(datasetOf(tankRows(3))).misses[0].close).toBeNull();
+    const layer = new NearMissLayer();
+    // A passing miss (the first is short: it goes to its impact), alone in its moment.
+    const t = set.misses[1].time;
+    const out = layer.build(d, t, -1, null, 0)!;
+    // The last miss drawn is this one; its first line: shooter to the closest point.
+    const shown = missesAt([...set.misses].sort((a, b) => a.time - b.time), t);
+    expect(shown[shown.length - 1]).toBe(set.misses[1]);
+    // Lines of the short miss before it: 3 (path, two arms of the cross), 2 vertices of 7 floats each.
+    const at = 3 * 2 * 7;
+    expect([out.data[at + 7], out.data[at + 8], out.data[at + 9]]).toEqual([1, 2.5, 3]);
   });
 });
