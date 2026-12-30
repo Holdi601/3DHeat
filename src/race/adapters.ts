@@ -116,6 +116,7 @@ function fromHeat3dLap(doc: Record<string, unknown>, source: string): LapTrace {
     track: typeof doc.track === 'string' ? (layout ? `${doc.track} ${layout}` : doc.track) : undefined,
     car: info,
     seconds,
+    ...(typeof lap.number === 'number' ? { number: lap.number } : {}),
     complete: lap.complete !== false,
     channels,
     count: channels.time.length,
@@ -138,7 +139,7 @@ function fromHeat3dSession(doc: Record<string, unknown>, source: string): LapTra
     if (!raw || typeof raw !== 'object') return;
     const merged: Record<string, unknown> = { ...shared, ...(raw as Record<string, unknown>) };
     for (const key of ['game', 'track', 'layout', 'car']) merged[key] ??= shared[key];
-    laps.push(fromHeat3dLap(merged, list.length > 1 ? `${source} #${i + 1}` : source));
+    laps.push(Object.assign(fromHeat3dLap(merged, list.length > 1 ? `${source} #${i + 1}` : source), { place: i + 1 }));
   });
   const line = startLine(laps);
   for (const raw of Array.isArray(doc.others) ? doc.others : []) {

@@ -236,6 +236,8 @@ pub struct Manager {
     pub(crate) watch: crate::content_watch::Watch,
     /// The regular look for newer extractors (`update_watch`).
     pub(crate) updating: crate::update_watch::UpdateWatch,
+    /// The lap tool at work (`lap_tool`).
+    pub(crate) lap: crate::lap_tool::Slot,
     /// The levels folder the user picked in the app (`set_levels`), in place of `cfg.levels`.
     levels: std::sync::RwLock<Option<PathBuf>>,
     /// The extractors' own settings folder where it is not the user's (`set_tool_settings`).
@@ -295,7 +297,7 @@ impl Manager {
         let settings = Settings::load(&cfg.data.join("extractors").join("manager.json"));
         let watch = crate::content_watch::Watch::load(&cfg.data.join("extractors"));
         let updating = crate::update_watch::UpdateWatch::load(&cfg.data.join("extractors"));
-        Ok(Manager { cfg, http, inner: Mutex::new(Inner { settings, ..Default::default() }), watch, updating, levels: Default::default(), tool_settings: Default::default() })
+        Ok(Manager { cfg, http, inner: Mutex::new(Inner { settings, ..Default::default() }), watch, updating, lap: Default::default(), levels: Default::default(), tool_settings: Default::default() })
     }
 
     /// This process's manager, made on first use; `None` where it cannot work (no data folder, no build for this platform).

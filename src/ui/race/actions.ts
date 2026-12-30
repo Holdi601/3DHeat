@@ -10,6 +10,7 @@ import { readCarPack, saveCarPack, storedCarPacks } from '../../race/carPack';
 import { readIbt, UnreadableIbt } from '../../race/ibt';
 import type { ControlEvent } from '../../race/control';
 import type { LapTrace } from '../../race/lap';
+import { keepFile } from '../../race/lapTool';
 import { lapsIn, mistakeTable } from '../../race/stats';
 import { autoMap, type MappingHints } from '../../data/automap';
 import { loader } from '../../data/loader';
@@ -146,7 +147,11 @@ export async function loadLapFiles(files: Iterable<LapFile>, after?: () => void)
       if (/\.ibt$/i.test(file.name)) laps.push(...readIbt(await file.arrayBuffer(), file.name));
       else if (/\.tele\.gz$/i.test(file.name))
         laps.push(named(readForzaTelemetry(JSON.parse(await gunzip(file)), file.name), f));
-      else laps.push(...readLaps(await file.text(), file.name).map((lap) => named(lap, f)));
+      else {
+        const read = readLaps(await file.text(), file.name).map((lap) => named(lap, f));
+        for (const lap of read) keepFile(lap, file);
+        laps.push(...read);
+      }
     } catch (e) {
       // A folder's JSON that is no lap - the course's own file - is not an error.
       if (inFolder(f) && e instanceof UnreadableLap && /\.json$/i.test(file.name)) continue;

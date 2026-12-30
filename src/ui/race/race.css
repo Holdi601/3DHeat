@@ -359,6 +359,20 @@ button.finding.on {
   border-left: 2px solid var(--line);
 }
 
+.find-lap {
+  margin-top: 8px;
+}
+
+.find-lap select {
+  flex: 1;
+  min-width: 0;
+}
+
+.find-lap progress {
+  min-width: 0;
+  accent-color: var(--accent);
+}
+
 .race-mirror {
   margin-top: 6px;
   padding: 6px 8px;

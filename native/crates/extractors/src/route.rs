@@ -30,6 +30,9 @@
 //!   puts a notice away until its set changes; `POST /content/settings?autoExtractNew=0|1` (also
 //!   taken by `POST /settings`).
 //!
+//! - Lap tools (`lap_tool.rs`): `GET /lap-tool` the tools here and the one at work; `POST /lap-tool/start/{id}[?lap=n]`
+//!   with the recording as the body (202); `POST /lap-tool/cancel`; `GET /lap-tool/result` the lap file it made.
+//!
 //! By game (the Games page, plugins.rs):
 //! - `GET /plugins` every plugin: found on this computer, installed, updates, maps, replay folders.
 //! - `POST /plugins/refresh[?fresh=1]` looks up the releases (as `/refresh`), then the plugins.
@@ -382,6 +385,34 @@ async fn plugin_icon(State(m): State<M>, Path(pid): Path<String>) -> Response {
     }
 }
 
+async fn lap_tools(State(m): State<M>) -> Response {
+    Json(m.lap_tools()).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct LapQuery {
+    lap: Option<i64>,
+}
+
+async fn lap_start(State(m): State<M>, Path(id): Path<String>, Query(q): Query<LapQuery>, body: axum::body::Body) -> Response {
+    match m.lap_start(&id, q.lap, body).await {
+        Ok(()) => (StatusCode::ACCEPTED, Json(m.lap_tools())).into_response(),
+        Err(e) => refused(StatusCode::CONFLICT, e),
+    }
+}
+
+async fn lap_cancel(State(m): State<M>) -> Response {
+    m.lap_cancel();
+    Json(m.lap_tools()).into_response()
+}
+
+async fn lap_result(State(m): State<M>) -> Response {
+    match m.lap_result() {
+        Some(b) => ([(header::CONTENT_TYPE, "application/json")], b).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 async fn unavailable(_: HeaderMap) -> Response {
     refused(StatusCode::SERVICE_UNAVAILABLE, "the extractors manager does not work on this system".into())
 }
@@ -413,6 +444,10 @@ pub fn router(manager: Option<Arc<Manager>>, auth: Auth) -> Router {
             .route("/plugins/folder/forget/{pid}", post(game_folder_forget))
             .route("/plugins/welcome", post(plugin_welcome))
             .route("/plugins/icon/{pid}", get(plugin_icon))
+            .route("/lap-tool", get(lap_tools))
+            .route("/lap-tool/start/{id}", post(lap_start))
+            .route("/lap-tool/cancel", post(lap_cancel))
+            .route("/lap-tool/result", get(lap_result))
             .route("/content", get(content))
             .route("/content/check", post(content_check))
             .route("/content/quiet", post(content_quiet))

@@ -141,6 +141,10 @@ export interface LapTrace {
   car: CarInfo;
   /** Lap time in seconds. */
   seconds: number;
+  /** The lap's number in its recording, where the file gives one. */
+  number?: number;
+  /** Its place among the laps of its file, from 1: how the lists count them. */
+  place?: number;
   /** A full lap from line to line, rather than a partial run. */
   complete: boolean;
   channels: Record<string, Float32Array>;

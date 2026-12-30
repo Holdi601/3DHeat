@@ -28,6 +28,32 @@ use tokio::io::AsyncReadExt;
 /// How often a running program is looked at (to hold it still, or let it go on).
 const LOOK: Duration = Duration::from_millis(500);
 
+/// A program at work on a leash, at low priority; it ends when this is dropped.
+pub(crate) struct Leashed {
+    pub out: Option<tokio::process::ChildStdout>,
+    child: tokio::process::Child,
+    _leash: Leash,
+}
+
+impl Leashed {
+    pub async fn wait(&mut self) -> std::io::Result<ExitStatus> {
+        self.child.wait().await
+    }
+}
+
+/// Starts `c` on a leash, to be read while it works.
+pub(crate) fn leashed(c: std::process::Command) -> Result<Leashed, String> {
+    #[allow(unused_mut)]
+    let mut c = c;
+    #[cfg(unix)]
+    unix::end_with_parent(&mut c);
+    let mut c = tokio::process::Command::from(c);
+    crate::lap_tool::piped(&mut c);
+    let mut child = c.spawn().map_err(|e| format!("could not start it: {e}"))?;
+    let leash = Leash::on(&child, true).map_err(|e| format!("could not take charge of it: {e}"))?;
+    Ok(Leashed { out: child.stdout.take(), child, _leash: leash })
+}
+
 /// What a leashed program said and how it ended.
 pub struct Said {
     pub status: ExitStatus,

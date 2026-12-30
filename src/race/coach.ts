@@ -42,6 +42,8 @@ export interface CoachCorner {
   certainty: CoachCertainty;
   /** The recorded lap that comes closest to the best lap here, and how far off it is (s). */
   closest?: { name: string; seconds: number };
+  /** How far what is not known about the lap can move this corner (s). */
+  unsure: number;
   /** The next step: one change, no further than a driver of this lap can go, and what it gains (s). */
   next?: { change: CoachChange; gain: number; shownIn?: number };
 }
@@ -52,6 +54,10 @@ export interface CoachSetupChange {
   to: number;
   unit: string;
 }
+
+/** What a recording leaves open. */
+export type CoachMissing = (typeof MISSING)[number];
+const MISSING = ['setup', 'setupGuessed', 'fuel', 'tyres', 'trackGrip', 'air', 'driver'] as const;
 
 export interface Coach {
   /** Whose lap was judged, and its time (s). */
@@ -66,7 +72,9 @@ export interface Coach {
   corners: CoachCorner[];
   /** Corner numbers, the biggest next step first. */
   order: number[];
-  setup?: { known: boolean; gain: number; changes: CoachSetupChange[] };
+  /** What is not known, and how far each can move the best lap (s). */
+  missing: { kind: CoachMissing; seconds: number }[];
+  setup?: { known: boolean; guessed: boolean; gain: number; changes: CoachSetupChange[] };
 }
 
 const MOST = 200;
@@ -105,6 +113,7 @@ function readCorner(v: unknown): CoachCorner | undefined {
     driver,
     line,
     unproven: fin(c.unproven) ?? 0,
+    unsure: Math.max(0, fin(c.unsure) ?? 0),
     certainty: c.certainty === 'high' || c.certainty === 'medium' ? c.certainty : 'low',
     ...(near?.name && near.seconds !== undefined ? { closest: { name: near.name, seconds: near.seconds } } : {}),
     ...(change && gain !== undefined ? { next: { change, gain, shownIn: fin(next.shownIn) } } : {}),
@@ -141,7 +150,13 @@ export function readCoach(v: unknown): Coach | undefined {
     }),
     corners,
     order: [...new Set(list(c.order).filter((k): k is number => has.has(k as number)))],
-    ...(c.setup ? { setup: { known: s.known === true, gain: fin(s.gain) ?? 0, changes } } : {}),
+    missing: list(c.missing ?? obj(c.unsure).missing).flatMap((x) => {
+      const o = obj(x);
+      const kind = MISSING.find((k) => k === o.kind);
+      const sec = fin(o.seconds);
+      return kind && sec !== undefined && sec > 0 ? [{ kind, seconds: sec }] : [];
+    }),
+    ...(c.setup ? { setup: { known: s.known === true, guessed: s.guessed === true || s.from === 'guessed', gain: fin(s.gain) ?? 0, changes } } : {}),
   };
 }
 
@@ -165,10 +180,16 @@ export function turnCoach(c: Coach): void {
   for (const k of c.corners) for (const p of [k.start, k.middle, k.end]) p[2] = 0 - p[2];
 }
 
+/** A lap by its name, as the sentences take it after "in": a driver's, or its place in the recording (`#4`, `LapTrace.place`). */
+export function lapName(name: string): string {
+  const n = /^#(\d+)$/.exec(name);
+  return n ? t('race.ui.coach.lapNo', { n: n[1] }) : t('race.ui.coach.lapOf', { name });
+}
+
 /** One sentence: what to do in the corner and what it gives. Whose lap it speaks of is always named. */
 export function stepSentence(c: Coach, k: CoachCorner): string {
   const n = k.next;
-  const name = c.driver;
+  const name = lapName(c.driver);
   if (!n) return t('race.ui.coach.step.none', { corner: k.corner, name });
   const gain = num(n.gain, 2);
   const at = { corner: k.corner, name, gain };
@@ -197,8 +218,10 @@ export function stepSentence(c: Coach, k: CoachCorner): string {
 export function certaintySentence(k: CoachCorner): string {
   const c = k.closest;
   if (!c) return t('race.ui.coach.sure.alone');
-  if (c.seconds <= 0.005) return t('race.ui.coach.sure.driven', { name: c.name });
-  const by = { name: c.name, seconds: num(c.seconds, 2) };
+  // Close to a recorded lap, but too little is known of the lap itself.
+  if (k.certainty === 'low' && c.seconds / k.best < 0.03) return t('race.ui.coach.sure.doubt');
+  if (c.seconds <= 0.005) return t('race.ui.coach.sure.driven', { name: lapName(c.name) });
+  const by = { name: lapName(c.name), seconds: num(c.seconds, 2) };
   if (k.certainty === 'high') return t('race.ui.coach.sure.high', by);
   return k.certainty === 'medium' ? t('race.ui.coach.sure.medium', by) : t('race.ui.coach.sure.low', by);
 }
@@ -219,7 +242,7 @@ export function gridIndex(a: Alignment, p: Point): number {
 
 /** The recorded lap a simulated best lap among them was made for: the one with its time. */
 export function lapMeant(laps: LapTrace[]): LapTrace | null {
-  const coach = laps.find((l) => l.coach)?.coach;
+  const coach = laps.filter((l) => l.coach).at(-1)?.coach;
   if (!coach) return null;
   const off = (l: LapTrace) => Math.abs(l.seconds - coach.seconds);
   const near = laps.filter((l) => !l.coach && off(l) < 0.05).sort((a, b) => off(a) - off(b));

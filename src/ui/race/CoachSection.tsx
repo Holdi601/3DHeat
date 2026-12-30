@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { certaintySentence, gridIndex, stepSentence, type Coach, type CoachCorner, type CoachSetupChange } from '../../race/coach';
+import { certaintySentence, gridIndex, lapName, stepSentence, type Coach, type CoachCorner, type CoachMissing, type CoachSetupChange } from '../../race/coach';
 import { formatLapTime } from '../../race/lap';
 import { rgbCss } from '../../race/geometry';
 import { useRaceStore } from '../../state/raceStore';
@@ -7,6 +7,7 @@ import { Section } from '../controls';
 import { useEngine } from '../EngineContext';
 import { num, t } from '../../i18n';
 import { lineUpAt } from './actions';
+import { FindBestLap, useCanFind } from './FindBestLap';
 import { rich, secs } from './RacePanel';
 
 const DRIVER = rgbCss([0.95, 0.55, 0.25]);
@@ -27,6 +28,28 @@ function setupName(c: CoachSetupChange): string {
   }
 }
 
+function missingText(kind: CoachMissing): string {
+  switch (kind) {
+    case 'setup':
+      return t('race.ui.coach.missing.setup');
+    case 'setupGuessed':
+      return t('race.ui.coach.missing.setupGuessed');
+    case 'fuel':
+      return t('race.ui.coach.missing.fuel');
+    case 'tyres':
+      return t('race.ui.coach.missing.tyres');
+    case 'trackGrip':
+      return t('race.ui.coach.missing.trackGrip');
+    case 'air':
+      return t('race.ui.coach.missing.air');
+    case 'driver':
+      return '';
+  }
+}
+
+/** In a list: the driver, or the lap's number. */
+const plainName = (name: string) => (/^#\d+$/.test(name) ? lapName(name) : name);
+
 /** A setup value, without digits nobody can set. */
 const value = (x: number, unit: string) => `${num(x, Math.abs(x) >= 100 ? 0 : 2)}${unit ? ` ${unit}` : ''}`;
 
@@ -40,11 +63,12 @@ export function CornerRow({ coach, k, rank, top, open, onOpen }: { coach: Coach;
         {open && (
           <>
             <ul className="finding-details">
-              <li>{t('race.ui.coach.split', { best: num(k.best, 2), name: coach.driver, seconds: num(k.seconds, 2) })}</li>
-              {Math.abs(k.driver) >= 0.005 && <li>{k.driver > 0 ? t('race.ui.coach.driverPart', { seconds: num(k.driver, 2) }) : t('race.ui.coach.driverFaster', { name: coach.driver, seconds: num(-k.driver, 2) })}</li>}
+              <li>{t('race.ui.coach.split', { best: num(k.best, 2), name: lapName(coach.driver), seconds: num(k.seconds, 2) })}</li>
+              {Math.abs(k.driver) >= 0.005 && <li>{k.driver > 0 ? t('race.ui.coach.driverPart', { seconds: num(k.driver, 2) }) : t('race.ui.coach.driverFaster', { name: lapName(coach.driver), seconds: num(-k.driver, 2) })}</li>}
               {Math.abs(k.line) >= 0.005 && <li>{k.line > 0 ? t('race.ui.coach.linePart', { seconds: num(k.line, 2) }) : t('race.ui.coach.lineCosts', { seconds: num(-k.line, 2) })}</li>}
             </ul>
             <span className="finding-line">{certaintySentence(k)}</span>
+            {k.unsure >= 0.02 && <span className="finding-line">{t('race.ui.coach.unsure', { seconds: num(k.unsure, 2) })}</span>}
             {k.unproven >= 0.02 && <span className="finding-line">{t('race.ui.coach.unproven', { seconds: num(k.unproven, 2) })}</span>}
           </>
         )}
@@ -62,17 +86,25 @@ export function CornerRow({ coach, k, rank, top, open, onOpen }: { coach: Coach;
 
 /** What a lap simulation says of the lap it was made for, corner by corner. Only shown with such a file loaded. */
 export function CoachSection() {
-  const lap = useRaceStore((s) => s.laps.find((l) => l.coach && !s.hidden[l.id]) ?? s.laps.find((l) => l.coach));
+  const lap = useRaceStore((s) => s.laps.filter((l) => l.coach && !s.hidden[l.id]).at(-1) ?? s.laps.filter((l) => l.coach).at(-1));
   const analysis = useRaceStore((s) => s.analysis);
   const engine = useEngine();
   const [open, setOpen] = useState<number | null>(null);
+  const canFind = useCanFind();
   const coach = lap?.coach;
-  if (!coach || !analysis) return null;
+  if (!coach || !analysis)
+    return canFind ? (
+      <Section title={t('race.ui.coach.title')} defaultOpen>
+        <FindBestLap />
+      </Section>
+    ) : null;
   const top = Math.max(1e-3, ...coach.corners.map((k) => k.seconds - k.best));
   const ranked = [...coach.order.map((n) => coach.corners.find((k) => k.corner === n)!), ...coach.corners.filter((k) => !coach.order.includes(k.corner))];
   const driver = coach.corners.reduce((s, k) => s + k.driver, 0);
   const line = coach.corners.reduce((s, k) => s + k.line, 0);
   const next = coach.corners.reduce((s, k) => s + (k.next?.gain ?? 0), 0);
+  const missing = coach.missing.filter((m) => m.kind !== 'driver');
+  const others = coach.missing.find((m) => m.kind === 'driver');
   const show = (k: CoachCorner) => {
     setOpen(open === k.corner ? null : k.corner);
     if (open === k.corner) return;
@@ -89,7 +121,7 @@ export function CoachSection() {
     <Section title={t('race.ui.coach.title')} defaultOpen>
       <div className="insight-head">
         <div>
-          <div className="stat-label">{t('race.ui.coach.head', { best: formatLapTime(coach.best), name: coach.driver, seconds: formatLapTime(coach.seconds) })}</div>
+          <div className="stat-label">{t('race.ui.coach.head', { best: formatLapTime(coach.best), name: lapName(coach.driver), seconds: formatLapTime(coach.seconds) })}</div>
           <div className="stat-value mono">{secs(coach.seconds - coach.best)}</div>
         </div>
         <div className="stat-side">
@@ -112,18 +144,25 @@ export function CoachSection() {
           {t('race.ui.coach.setup.try', { seconds: num(coach.setup.gain, 2) })}{' '}
           {coach.setup.changes.map((c) => t('race.ui.coach.setup.change', { item: setupName(c), from: value(c.from, c.unit), to: value(c.to, c.unit) })).join('; ')}
           {'. '}
-          {coach.setup.known ? t('race.ui.coach.setup.simulated') : t('race.ui.coach.setup.unknown')}
+          {coach.setup.known ? t('race.ui.coach.setup.simulated') : coach.setup.guessed ? t('race.ui.coach.setup.guessed') : t('race.ui.coach.setup.unknown')}
         </div>
       )}
+      {missing.length > 0 && (
+        <div className="hint">
+          {t('race.ui.coach.missing', { items: missing.map((m) => missingText(m.kind)).join(', '), seconds: num(Math.hypot(...missing.map((m) => m.seconds)), 2) })}
+        </div>
+      )}
+      {others && <div className="hint">{t('race.ui.coach.missing.driver', { seconds: num(others.seconds, 2) })}</div>}
       <div className="hint">
         {coach.best - coach.paper >= 0.05 && <>{t('race.ui.coach.paper', { seconds: num(coach.best - coach.paper, 2) })} </>}
         {t('race.ui.coach.checked')}
       </div>
       <ul className="finding-details">
         {coach.laps.map((l, i) => (
-          <li key={i}>{l.level ? t('race.ui.coach.lapLevel', { name: l.name, time: formatLapTime(l.seconds), level: l.level }) : t('race.ui.coach.lap', { name: l.name, time: formatLapTime(l.seconds) })}</li>
+          <li key={i}>{l.level ? t('race.ui.coach.lapLevel', { name: plainName(l.name), time: formatLapTime(l.seconds), level: l.level }) : t('race.ui.coach.lap', { name: plainName(l.name), time: formatLapTime(l.seconds) })}</li>
         ))}
       </ul>
+      {canFind && <FindBestLap />}
     </Section>
   );
 }

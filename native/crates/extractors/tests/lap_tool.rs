@@ -1,0 +1,97 @@
+//! Lap tools (`lap_tool.rs`): found in their folder, started on a recording, ended by Cancel, with their
+//! progress, their result and their reasons. The tool is `testbins/fake-extractor.rs` (`lap`).
+
+mod fake;
+
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::body::Body;
+use heat3d_extractors::index::Index;
+use heat3d_extractors::{Config, Manager};
+use serde_json::json;
+
+fn manager(dir: &Path) -> Arc<Manager> {
+    Arc::new(
+        Manager::new(Config {
+            data: dir.join("data"),
+            levels: dir.join("levels"),
+            index: Index::parse(&fake::index(&["heat3d-a"])).unwrap(),
+            api: "http://127.0.0.1:9".into(),
+            platform: fake::PLATFORM.into(),
+            cache_for: Duration::from_secs(3600),
+            check_timeout: Duration::from_secs(60),
+            status_timeout: Duration::from_secs(60),
+            app: "1.0.0".into(),
+        })
+        .unwrap(),
+    )
+}
+
+fn put(dir: &Path, id: &str, change: impl Fn(&mut serde_json::Value)) {
+    let d = dir.join("data").join("lap-tools").join(id);
+    std::fs::create_dir_all(&d).unwrap();
+    let program = format!("tool{}", std::env::consts::EXE_SUFFIX);
+    std::fs::copy(fake::fake_exe(), d.join(&program)).unwrap();
+    let mut v = json!({ "format": "3dheat-lap-tool", "version": 1, "name": "A tool", "games": ["some-game"], "program": program, "args": ["lap", "{in}", "{out}", "{threads}"], "lapArgs": ["{lap}"] });
+    change(&mut v);
+    std::fs::write(d.join("lap-tool.json"), v.to_string()).unwrap();
+}
+
+async fn ended(m: &Manager) -> serde_json::Value {
+    for _ in 0..600 {
+        let j = m.lap_tools()["job"].clone();
+        if j["state"] != "running" {
+            return j;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("the tool did not end");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lap_goes_in_and_its_answer_comes_out() {
+    let dir = std::env::temp_dir().join(format!("heat3d-lap-tool-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let m = manager(&dir);
+    assert_eq!(m.lap_tools(), json!({ "tools": [], "job": null }), "none here: nothing to offer");
+
+    put(&dir, "good", |_| {});
+    // Not one of ours, or a program outside its folder: not offered.
+    put(&dir, "other", |v| v["format"] = json!("something-else"));
+    put(&dir, "outside", |v| v["program"] = json!("../good/tool"));
+    assert_eq!(m.lap_tools()["tools"], json!([{ "id": "good", "name": "A tool", "games": ["some-game"] }]));
+
+    assert!(m.lap_start("outside", None, Body::from("{}")).await.is_err());
+    m.lap_start("good", Some(7), Body::from("a recording")).await.unwrap();
+    let j = ended(&m).await;
+    assert_eq!((j["state"].as_str(), j["progress"].as_f64(), j["step"].as_str()), (Some("done"), Some(0.5), Some("half")), "{j}");
+    let r = String::from_utf8(m.lap_result().unwrap()).unwrap();
+    assert!(r.starts_with("a recording, lap 7, threads "), "{r}");
+    let threads: usize = r.rsplit(' ').next().unwrap().parse().unwrap();
+    assert!((1..=8).contains(&threads));
+
+    // Its own reason, and no old result in its place.
+    m.lap_start("good", None, Body::from("fail")).await.unwrap();
+    let j = ended(&m).await;
+    assert_eq!((j["state"].as_str(), j["error"]["code"].as_str()), (Some("failed"), Some("noCar")), "{j}");
+    assert!(m.lap_result().is_none());
+
+    // Cancelled while it works; one at a time meanwhile.
+    m.lap_start("good", None, Body::from("wait")).await.unwrap();
+    assert!(m.lap_start("good", None, Body::from("x")).await.is_err());
+    let at = std::time::Instant::now();
+    m.lap_cancel();
+    assert_eq!(ended(&m).await["state"], "cancelled");
+    assert!(at.elapsed() < Duration::from_secs(20));
+    assert!(m.lap_result().is_none());
+    // The program is gone: its file can be removed.
+    for k in 0.. {
+        match std::fs::remove_dir_all(&dir) {
+            Ok(()) => break,
+            Err(e) => assert!(k < 100, "still running: {e}"),
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}

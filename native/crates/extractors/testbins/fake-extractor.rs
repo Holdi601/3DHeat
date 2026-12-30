@@ -222,6 +222,20 @@ fn main() {
             }
         }
         ["sleep", secs] => std::thread::sleep(std::time::Duration::from_secs(secs.parse().unwrap_or(5))),
+        // A lap tool (lap_tool.rs): says how far it is, and answers with what it was given.
+        ["lap", input, out, threads, rest @ ..] => {
+            let text = std::fs::read_to_string(input).unwrap();
+            println!("noise");
+            println!("{}", json!({ "progress": 0.5, "step": "half" }));
+            match text.as_str() {
+                "fail" => {
+                    println!("{}", json!({ "error": "noCar", "text": "no such car" }));
+                    std::process::exit(1);
+                }
+                "wait" => std::thread::sleep(std::time::Duration::from_secs(60)),
+                _ => std::fs::write(out, format!("{text}, lap {}, threads {threads}", rest.first().unwrap_or(&"none"))).unwrap(),
+            }
+        }
         ["tick", file] => tick(Path::new(file), 600),
         ["tick", file, "background"] => {
             background();

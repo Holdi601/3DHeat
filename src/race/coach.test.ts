@@ -42,10 +42,25 @@ describe('a simulated best lap', () => {
   it('says one thing to do per corner, whose lap it means, and what it gives', () => {
     const c = read(coachedLap())!;
     const [brake, line, none] = c.corners.map((k) => stepSentence(c, k));
-    expect(brake).toMatch(/Corner 1: brake .*8.* later than in Ann's lap, worth 0\.15 s\. Ann already managed this in corner 2\./);
+    expect(brake).toMatch(/Corner 1: brake .*8.* later than in Ann's lap, worth 0\.15 s\. In Ann's lap this already worked in corner 2\./);
     // only the place where the line is furthest off
-    expect(line).toMatch(/Corner 2: drive .*1\.4.* further in than Ann's lap in the middle of the corner, worth 0\.20 s\./);
+    expect(line).toMatch(/Corner 2: drive .*1\.4.* further in than in Ann's lap in the middle of the corner, worth 0\.20 s\./);
     expect(none).toContain('nothing worth changing');
+  });
+
+  it('calls a lap of the same drive by its number', () => {
+    const c = read(coachedLap({}, { lap: { driver: '#4', seconds: 21 } }))!;
+    expect(stepSentence(c, c.corners[0])).toMatch(/later than in lap 4, worth 0\.15 s\. In lap 4 this already worked/);
+    expect(certaintySentence({ ...c.corners[0], closest: { name: '#7', seconds: 0.12 } })).toContain('in lap 7');
+  });
+
+  it('keeps what the recording does not say, and nothing it does not know', () => {
+    const c = read(coachedLap({}, { unsure: { seconds: 0.5, missing: [{ kind: 'fuel', seconds: 0.3 }, { kind: 'moon', seconds: 1 }, { kind: 'air' }] }, setup: { known: false, from: 'guessed', gain: 0.1, changes: [] } }))!;
+    expect(c.missing).toEqual([{ kind: 'fuel', seconds: 0.3 }]);
+    expect(c.setup!.guessed).toBe(true);
+    expect(read(coachedLap())!.missing).toEqual([]);
+    // near a recorded lap and still unsure: then it is what is not known
+    expect(certaintySentence({ ...c.corners[0], certainty: 'low', closest: { name: 'Bo', seconds: 0.01 } })).toBe(en['race.ui.coach.sure.doubt']);
   });
 
   it('says how sure it is by the recorded lap that comes closest', () => {

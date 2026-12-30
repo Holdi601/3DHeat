@@ -2316,6 +2316,7 @@ dependencies = [
  "axum",
  "flate2",
  "fs4",
+ "futures-util",
  "heat3d-plugins",
  "libc",
  "reqwest",

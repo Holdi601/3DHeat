@@ -21,6 +21,7 @@ mod cut_off;
 pub mod folders;
 mod front;
 pub mod leash;
+pub mod lap_tool;
 mod level_files;
 pub mod index;
 pub mod manager;
