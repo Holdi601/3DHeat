@@ -236,7 +236,11 @@ async function tanks(width) {
   }
   // Analyse starts with its head row (DESIGN.md R3-14); "What stands out" opens its part.
   await page('analyse');
-  check('Analyse has its head row', (await p.locator(`${id('analyse-head')} button`).count()) === 2);
+  check('Analyse has its head row', (await p.locator(`${id('analyse-head')} button`).count()) === 3);
+  // The map opens Map check, which says at least whether a level lies under the data (R3-14).
+  await p.locator('[data-usage="analyse:map"]').click().catch(() => undefined);
+  await p.waitForTimeout(600);
+  check('The map opens Map check', await p.locator(id('map-check-level')).isVisible().catch(() => false));
   await p.locator('[data-usage="analyse:standsOut"]').click();
   await wait(500);
   check('"What stands out" opens its part', await p.locator('[data-section="insights.title"]').first().evaluate((e) => e.classList.contains('open')).catch(() => false));
