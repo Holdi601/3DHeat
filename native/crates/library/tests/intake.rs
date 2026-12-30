@@ -299,6 +299,16 @@ fn a_full_disk_waits_and_goes_on() {
 }
 
 #[test]
+fn a_converter_that_writes_its_own_code_page_is_read_to_its_end() {
+    let w = world("latin", json!({ "convert": true }));
+    jobs::start(&w.lib);
+    let p = w.write("whole-latin.wrpl");
+    run(&w.lib);
+    assert_eq!(w.state(&p), ("kept".into(), None));
+    assert!(w.converted("whole-latin").is_file());
+}
+
+#[test]
 fn without_a_converter_it_waits() {
     let w = world("noconv", json!({ "convert": true }));
     let list = w.data.join("extractors/installed.json");
@@ -440,6 +450,141 @@ fn a_move_takes_the_place_of_the_same_copy() {
     names.sort();
     assert_eq!(names, ["whole-c1.wrpl", "whole-c2 (1).wrpl", "whole-c2.wrpl"]);
     assert_eq!(std::fs::read_to_string(to.join("whole-c2.wrpl")).unwrap(), "another battle");
+    assert!(in_bin("whole-c1.wrpl"), "a file that goes, goes into the recycle bin");
+}
+
+/// The names in a folder, sorted, each with what is in it.
+fn all_in(dir: &Path) -> Vec<(String, String)> {
+    let mut v: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap()).map(|e| (e.file_name().to_string_lossy().into_owned(), std::fs::read_to_string(e.path()).unwrap())).collect();
+    v.sort();
+    v
+}
+
+/// The converted matches of a world, by their item.
+fn matches(w: &World) -> Vec<i64> {
+    let c = w.lib.reader().unwrap();
+    let mut st = c.prepare("SELECT id FROM items WHERE kind = 'match' AND source IS NOT NULL").unwrap();
+    let v = st.query_map([], |r| r.get(0)).unwrap().collect::<Result<_, _>>().unwrap();
+    v
+}
+
+/// Originals that lie in the library already, picked many at once and with that folder's path written in every way
+/// there is: each of them is still there, with its name and its bytes.
+#[test]
+fn originals_in_the_library_outlive_every_spelling_of_its_path() {
+    let w = world("spelled", json!({ "convert": true, "after": "move" }));
+    jobs::start(&w.lib);
+    for k in 0..12 {
+        w.write(&format!("whole-s{k}.wrpl"));
+    }
+    run(&w.lib);
+    let there = w.dir.join("lib/Originals/War Thunder");
+    let before = all_in(&there);
+    let ids = matches(&w);
+    assert_eq!((before.len(), ids.len()), (12, 12));
+    let base = heat3d_library::normal_path(&w.dir.join("lib/Originals"));
+    let link = w.dir.join("linked");
+    #[cfg(windows)]
+    let (linked, mut ways) = {
+        let linked = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&link).arg(&base).output().unwrap().status.success();
+        let s = base.to_string_lossy().into_owned();
+        // The same folder through the machine's own share, where this account may use it.
+        let share = PathBuf::from(format!(r"\\localhost\{}${}", &s[..1], &s[2..]));
+        (linked, [PathBuf::from(s.to_uppercase()), PathBuf::from(s.to_lowercase()), share].into_iter().filter(|p| p.is_dir()).collect::<Vec<_>>())
+    };
+    #[cfg(not(windows))]
+    let (linked, mut ways) = (std::os::unix::fs::symlink(&base, &link).is_ok(), Vec::new());
+    assert!(linked);
+    ways.extend([link.clone(), w.dir.join("lib/../lib/Originals"), base.clone()]);
+    for way in ways {
+        w.lib.change_settings(&json!({ "originalsDir": way })).unwrap();
+        let r = intake::originals(&w.lib, &ids, Pick::Move).unwrap();
+        assert_eq!(r["done"], 12, "{}: {r}", way.display());
+        assert_eq!(all_in(&there), before, "{}", way.display());
+    }
+    #[cfg(windows)]
+    std::fs::remove_dir(&link).unwrap();
+}
+
+/// The copy may be the same file: a second name of it (a hard link), or a link to it. The bytes stay in every case.
+#[test]
+fn a_copy_that_is_the_original_itself_is_not_lost() {
+    let w = world("onefile", json!({ "convert": true, "after": "move", "copy": true }));
+    jobs::start(&w.lib);
+    let to = w.dir.join("lib/Originals/War Thunder");
+    std::fs::create_dir_all(&to).unwrap();
+    std::fs::hard_link(w.write("whole-h.wrpl"), to.join("whole-h.wrpl")).unwrap();
+    // The game's folder holds a link, the file itself is in the library.
+    #[cfg(unix)]
+    {
+        std::fs::write(to.join("whole-l.wrpl"), "made-up replay whole-l.wrpl").unwrap();
+        std::os::unix::fs::symlink(to.join("whole-l.wrpl"), w.replays.join("whole-l.wrpl")).unwrap();
+    }
+    run(&w.lib);
+    let all = all_in(&to);
+    assert!(all.contains(&("whole-h.wrpl".into(), "made-up replay whole-h.wrpl".into())), "{all:?}");
+    #[cfg(unix)]
+    assert!(all.contains(&("whole-l.wrpl".into(), "made-up replay whole-l.wrpl".into())), "{all:?}");
+    assert!(!w.replays.join("whole-h.wrpl").exists());
+}
+
+/// Where the disk of the library has no recycle bin, the copy stays beside the original.
+#[test]
+fn a_copy_that_cannot_go_into_the_bin_stays() {
+    let w = world("nobin", json!({ "convert": true, "after": "move", "copy": true }));
+    let base = machine().join("nas/originals");
+    w.lib.change_settings(&json!({ "originalsDir": base })).unwrap();
+    jobs::start(&w.lib);
+    let to = base.join("War Thunder");
+    std::fs::create_dir_all(&to).unwrap();
+    std::fs::copy(w.write("whole-b.wrpl"), to.join("whole-b.wrpl")).unwrap();
+    run(&w.lib);
+    let same = "made-up replay whole-b.wrpl".to_owned();
+    assert_eq!(all_in(&to), [("whole-b (1).wrpl".into(), same.clone()), ("whole-b.wrpl".into(), same)]);
+}
+
+/// A match kept as a folder takes the place of its copy as a whole, and only of a whole copy.
+#[test]
+fn a_folder_of_rounds_takes_the_place_of_the_same_copy() {
+    let w = world("copiedrounds", json!({}));
+    w.lib.change_settings(&json!({ "replays": { "games": { "r6": { "convert": true, "after": "move", "copy": true } } } })).unwrap();
+    jobs::start(&w.lib);
+    let to = w.dir.join("lib/Originals/Rainbow Six Siege");
+    for (m, copied) in [("Match-whole-7", 3), ("Match-whole-8", 2)] {
+        std::fs::create_dir_all(w.dir.join("r6").join(m)).unwrap();
+        std::fs::create_dir_all(to.join(m)).unwrap();
+        for k in 1..4 {
+            let f = w.dir.join("r6").join(m).join(format!("{m}-R0{k}.rec"));
+            std::fs::write(&f, format!("{m} round {k}")).unwrap();
+            if k <= copied {
+                std::fs::copy(&f, to.join(m).join(f.file_name().unwrap())).unwrap();
+            }
+        }
+    }
+    run(&w.lib);
+    let count = |n: &str| all_in(&to.join(n)).len();
+    assert_eq!((count("Match-whole-7"), count("Match-whole-8"), count("Match-whole-8 (1)")), (3, 2, 3));
+    assert_eq!(std::fs::read_dir(&to).unwrap().count(), 3);
+    assert!(in_bin("Match-whole-7-R02.rec") && !in_bin("Match-whole-8-R01.rec"));
+}
+
+/// "Move into the library" on a match whose original is there already: nothing happens to it.
+#[test]
+fn an_original_already_in_the_library_stays_where_it_is() {
+    let w = world("inplace", json!({ "convert": true, "after": "move" }));
+    jobs::start(&w.lib);
+    let p = w.write("whole-i.wrpl");
+    let bytes = std::fs::read(&p).unwrap();
+    run(&w.lib);
+    let there = w.dir.join("lib/Originals/War Thunder/whole-i.wrpl");
+    assert!(!p.exists() && there.is_file());
+    let id: i64 = w.lib.reader().unwrap().query_row("SELECT id FROM items WHERE kind = 'match' AND source IS NOT NULL", [], |r| r.get(0)).unwrap();
+    for _ in 0..2 {
+        let r = intake::originals(&w.lib, &[id], Pick::Move).unwrap();
+        assert_eq!(r["done"], 1, "{r}");
+        assert_eq!(std::fs::read(&there).unwrap(), bytes, "the original is still there");
+        assert_eq!(std::fs::read_dir(there.parent().unwrap()).unwrap().count(), 1);
+    }
 }
 
 /// Rainbow Six keeps a match as a folder with a file a round: one replay, one match, deleted whole.
@@ -496,4 +641,121 @@ fn the_companion_ends_with_its_input() {
     }
     t.join().unwrap().unwrap();
     assert!(row(&w.lib, &p).is_some());
+}
+
+/// Games reuse names (`replay_last_battle`, a server's `match.dem`): the match of another replay is never written over.
+#[test]
+fn two_replays_of_one_name_keep_both_matches() {
+    let w = world("samename", json!({ "convert": true, "after": "delete" }));
+    jobs::start(&w.lib);
+    let p = w.write("whole-same.wrpl");
+    run(&w.lib);
+    assert_eq!(w.state(&p).0, "deleted");
+    let first = std::fs::read(w.converted("whole-same")).unwrap();
+    std::fs::remove_file(machine().join("bin/whole-same.wrpl")).unwrap();
+    std::thread::sleep(Duration::from_millis(20));
+    std::fs::write(&p, "another battle under the same name").unwrap();
+    run(&w.lib);
+    assert_eq!(w.state(&p).0, "deleted");
+    assert_eq!(all_matches(&w), 2);
+    assert_eq!(std::fs::read(w.converted("whole-same")).unwrap(), first, "the first battle's match is as it was");
+    // The same replay converted again still takes its own match's place.
+    std::fs::write(w.replays.join("whole-again.wrpl"), "one battle").unwrap();
+    w.lib.change_settings(&json!({ "replays": { "games": { "warthunder": { "after": "keep" } } } })).unwrap();
+    run(&w.lib);
+    let id: i64 = w.lib.reader().unwrap().query_row("SELECT id FROM items WHERE name = 'whole-again.wrpl'", [], |r| r.get(0)).unwrap();
+    jobs::queue_convert(&w.lib, &[id], true).unwrap();
+    wait_jobs(&w.lib);
+    assert_eq!(all_matches(&w), 3);
+}
+
+fn wait_jobs(lib: &Library) {
+    let t = Instant::now();
+    while lib.reader().unwrap().query_row("SELECT count(*) FROM jobs WHERE state IN ('queued', 'running')", [], |r| r.get::<_, i64>(0)).unwrap() > 0 {
+        assert!(t.elapsed() < Duration::from_secs(30));
+        std::thread::sleep(Duration::from_millis(30));
+    }
+}
+
+fn rounds(w: &World, name: &str) -> PathBuf {
+    let m = w.dir.join("r6").join(name);
+    std::fs::create_dir_all(&m).unwrap();
+    for k in 1..4 {
+        std::fs::write(m.join(format!("whole-{name}-R0{k}.rec")), format!("round {k}")).unwrap();
+    }
+    m
+}
+
+/// A match of three round files, its original picked by hand: the whole folder goes, not its first round.
+#[test]
+fn the_original_of_a_match_of_rounds_is_its_folder() {
+    let w = world("handrounds", json!({}));
+    w.lib.change_settings(&json!({ "replays": { "games": { "r6": { "convert": true, "after": "keep" } } } })).unwrap();
+    jobs::start(&w.lib);
+    std::thread::sleep(Duration::from_millis(20));
+    let m = rounds(&w, "Match-whole-hand");
+    run(&w.lib);
+    let id: i64 = w.lib.reader().unwrap().query_row("SELECT id FROM items WHERE kind = 'match'", [], |r| r.get(0)).unwrap();
+    let r = intake::originals(&w.lib, &[id], Pick::Move).unwrap();
+    assert_eq!(r["done"], json!(1), "{r}");
+    let to = w.dir.join("lib/Originals/Rainbow Six Siege/Match-whole-hand");
+    assert!(!m.exists() && std::fs::read_dir(&to).unwrap().count() == 3, "{r}");
+    let before = std::fs::read(w.dir.join("lib/Matches/Rainbow Six Siege/fake_map/Match-whole-hand.3dheat")).unwrap();
+    run(&w.lib);
+    assert_eq!(std::fs::read(w.dir.join("lib/Matches/Rainbow Six Siege/fake_map/Match-whole-hand.3dheat")).unwrap(), before, "not converted again from what is left");
+}
+
+/// A replay written again under its name after it was converted: the match is not of it, so it is not deleted.
+#[test]
+fn an_original_that_is_not_the_matchs_own_stays() {
+    let w = world("rewritten", json!({ "convert": true }));
+    jobs::start(&w.lib);
+    let p = w.write("whole-last.wrpl");
+    run(&w.lib);
+    let id: i64 = w.lib.reader().unwrap().query_row("SELECT id FROM items WHERE kind = 'match'", [], |r| r.get(0)).unwrap();
+    std::fs::write(&p, "the next battle, not converted yet").unwrap();
+    for what in [Pick::Delete, Pick::Move] {
+        let r = intake::originals(&w.lib, &[id], what).unwrap();
+        assert_eq!((r["done"].as_i64(), r["kept"][0]["reason"].as_str()), (Some(0), Some("notConverted")), "{r}");
+        assert!(p.exists());
+    }
+}
+
+/// The second of three rounds cannot be moved: what is left is not converted again over the whole match.
+#[cfg(windows)]
+#[test]
+fn half_moved_rounds_do_not_replace_the_match() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let w = world("halfmoved", json!({}));
+    w.lib.change_settings(&json!({ "replays": { "games": { "r6": { "convert": true, "after": "move" } } } })).unwrap();
+    std::thread::sleep(Duration::from_millis(20));
+    let m = rounds(&w, "Match-whole-half");
+    // Readable by all, but not to be taken away.
+    let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(m.join("whole-Match-whole-half-R02.rec")).unwrap();
+    jobs::start(&w.lib);
+    run(&w.lib);
+    assert!(!m.join("whole-Match-whole-half-R01.rec").exists() && m.join("whole-Match-whole-half-R02.rec").exists());
+    drop(held);
+    for _ in 0..3 {
+        run(&w.lib);
+    }
+    let n: i64 = w.lib.reader().unwrap().query_row("SELECT count(*) FROM jobs", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 1, "never converted from the half that is left");
+}
+
+/// One round of a match picked by hand is converted with its whole match: alone it would take the match's place.
+#[test]
+fn a_round_picked_by_hand_converts_its_match() {
+    let w = world("oneround", json!({}));
+    jobs::start(&w.lib);
+    let m = rounds(&w, "Match-whole-one");
+    let files: Vec<PathBuf> = (1..4).map(|k| m.join(format!("whole-Match-whole-one-R0{k}.rec"))).collect();
+    let ids = heat3d_library::scan::add_files(&w.lib, &files).unwrap();
+    let q = jobs::queue_convert(&w.lib, &[ids[2], ids[1]], false).unwrap();
+    assert_eq!((q["queued"].as_i64(), q["skipped"][0]["reason"].as_str()), (Some(1), Some("in the queue")), "{q}");
+    wait_jobs(&w.lib);
+    assert_eq!(all_matches(&w), 1);
+    let b = std::fs::read(w.dir.join("lib/Matches/Rainbow Six Siege/fake_map/Match-whole-one.3dheat")).unwrap();
+    let man = heat3d_core::container::Container::open(&b).unwrap().manifest;
+    assert_eq!(man["extensions"]["3dheat/made-from"]["replay"].as_array().map(Vec::len), Some(3));
 }

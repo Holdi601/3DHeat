@@ -291,7 +291,10 @@ fn run_process(lib: &Library, job: &Job, x: &Extractor, args: &[String], cwd: Op
         let (send, recv) = tx;
         readers.push((
             std::thread::spawn(move || {
-                for line in BufReader::new(stream).lines().map_while(Result::ok) {
+                // As bytes: a program may write its own code page (`M\xfcller`), and the pipe has to be read to its end
+                // whatever it says, or the converter's next word breaks it.
+                for line in BufReader::new(stream).split(b'\n').map_while(Result::ok) {
+                    let line = String::from_utf8_lossy(line.strip_suffix(b"\r").unwrap_or(&line)).into_owned();
                     if let Some(p) = parse_progress(&line) {
                         *progress.lock().unwrap() = Some(p);
                     }
@@ -376,7 +379,7 @@ fn convert(lib: &Library, job: &Job, x: &Extractor) -> Result<usize> {
     std::fs::create_dir_all(&staging).with_context(|| format!("creating {}", staging.display()))?;
     let args = extractors::fill(&x.convert, Some(&input), Some(&staging.to_string_lossy()), &[], Some(&lib.levels_dir().to_string_lossy()));
     let r = run_process(lib, job, x, &args, Some(&staging));
-    let moved = r.and_then(|_| finish(lib, job, x, &game, Path::new(&input), &staging)).and_then(|_| move_outputs(&staging, &out_root));
+    let moved = r.and_then(|_| finish(lib, job, x, &game, Path::new(&input), &staging)).and_then(|_| move_outputs(lib, item, Path::new(&input), &staging, &out_root));
     let _ = std::fs::remove_dir_all(&staging);
     let _ = std::fs::remove_dir(out_root.join(".staging"));
     let moved = moved?;
@@ -407,18 +410,47 @@ fn finish(lib: &Library, job: &Job, x: &Extractor, game: &str, input: &Path, sta
     Ok(())
 }
 
-/// Moves a job's outputs from staging to their place, replacing older ones; returns where they went.
-fn move_outputs(staging: &Path, out_root: &Path) -> Result<Vec<PathBuf>> {
+/// Moves a job's outputs from staging to their place, replacing older ones; returns where they went. A match of
+/// another replay is never replaced: games and servers use names again, and that match's original may be long gone.
+/// Then the new one, with all its files, gets the next free name.
+fn move_outputs(lib: &Library, item: i64, input: &Path, staging: &Path, out_root: &Path) -> Result<Vec<PathBuf>> {
+    let time = |p: &Path| std::fs::metadata(p).map(|m| crate::scan::mtime_ms(&m)).unwrap_or(i64::MAX);
+    // The catalogue names this replay as the one `q` was made from, and the replay was not written to since.
+    let linked = |q: &Path| {
+        let of = lib.reader().ok().and_then(|c| c.query_row("SELECT source FROM items WHERE path = ?1", params![crate::normal_path(q).to_string_lossy()], |r| r.get::<_, Option<i64>>(0)).ok()).flatten();
+        of == Some(item) && time(input) <= time(q)
+    };
+    let all: Vec<PathBuf> = walkdir::WalkDir::new(staging).into_iter().filter_map(|e| e.ok()).filter(|e| e.file_type().is_file()).map(|e| e.into_path()).collect();
+    // The matches whose name is taken by another replay's: folder and stem -> the stem they get.
+    let mut names: Vec<(PathBuf, String, String)> = Vec::new();
+    for p in all.iter().filter(|p| crate::kinds::classify(p).is_some_and(|c| c.kind == crate::kinds::Kind::Match)) {
+        let (dir, name) = (p.parent().unwrap_or(staging), p.file_name().unwrap_or_default().to_string_lossy().into_owned());
+        let stem = crate::meta::display_stem(p);
+        let at = out_root.join(dir.strip_prefix(staging)?);
+        let taken = |s: &str| {
+            let q = at.join(format!("{s}{}", &name[stem.len()..]));
+            q.exists() && crate::provenance::of_another(p, &q, || linked(&q))
+        };
+        if taken(&stem) {
+            // The first that is free, or this replay's own from an earlier time.
+            let new = (1..).map(|k| format!("{stem} ({k})")).find(|s| !taken(s)).unwrap();
+            names.push((dir.to_path_buf(), stem, new));
+        }
+    }
     let mut out = Vec::new();
-    for e in walkdir::WalkDir::new(staging).into_iter().filter_map(|e| e.ok()).filter(|e| e.file_type().is_file()) {
-        let rel = e.path().strip_prefix(staging)?;
-        let dest = out_root.join(rel);
+    for from in &all {
+        let rel = from.strip_prefix(staging)?;
+        let mut dest = out_root.join(rel);
+        let name = from.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        if let Some((_, stem, new)) = names.iter().find(|(d, s, _)| from.parent() == Some(d) && name.starts_with(&format!("{s}."))) {
+            dest = dest.with_file_name(format!("{new}{}", &name[stem.len()..]));
+        }
         if let Some(d) = dest.parent() {
             std::fs::create_dir_all(d)?;
         }
-        if std::fs::rename(e.path(), &dest).is_err() {
+        if std::fs::rename(from, &dest).is_err() {
             // Another disk: under another name until it is whole, so a full disk leaves the older match as it was.
-            crate::sys::copy_checked(e.path(), &dest)?;
+            crate::sys::copy_checked(from, &dest)?;
         }
         // One match, one file: only what the library keeps is added (side files stay beside it).
         if crate::kinds::classify(&dest).is_some() {
@@ -478,6 +510,13 @@ pub fn queue_convert(lib: &Library, ids: &[i64], force: bool) -> Result<Value> {
             skipped.push(json!({ "id": id, "name": name, "reason": "converted already" }));
             continue;
         }
+        // One round of a match kept as a folder: the whole match, or the round alone would take its place.
+        let file: String = c.query_row("SELECT path FROM items WHERE id = ?1", params![target], |r| r.get(0))?;
+        let (input, target) = match crate::intake::rounds_folder(Path::new(&file), &format) {
+            Some(d) => (Some(d.to_string_lossy().into_owned()), crate::intake::first_round(&c, &d, target)?),
+            None => (None, target),
+        };
+        let name = input.as_deref().and_then(|d| Path::new(d).file_name()).map_or(name, |n| n.to_string_lossy().into_owned());
         let busy: i64 = c.query_row("SELECT count(*) FROM jobs WHERE item = ?1 AND state IN ('queued', 'running')", params![target], |r| r.get(0))?;
         if busy > 0 {
             skipped.push(json!({ "id": id, "name": name, "reason": "in the queue" }));
@@ -489,9 +528,9 @@ pub fn queue_convert(lib: &Library, ids: &[i64], force: bool) -> Result<Value> {
         };
         // Asked and written in one step: another program may queue the same replay at this moment.
         queued += c.execute(
-            "INSERT INTO jobs(kind, item, extractor, extractor_version, game, label, state, created) SELECT 'convert', ?1, ?2, ?3, ?4, ?5, 'queued', ?6
+            "INSERT INTO jobs(kind, item, extractor, extractor_version, game, label, state, created, args) SELECT 'convert', ?1, ?2, ?3, ?4, ?5, 'queued', ?6, ?7
              WHERE NOT EXISTS (SELECT 1 FROM jobs WHERE item = ?1 AND state IN ('queued', 'running'))",
-            params![target, x.id, x.version, game, name, now_ms()],
+            params![target, x.id, x.version, game, name, now_ms(), input.map(|d| json!({ "input": d }).to_string())],
         )?;
     }
     drop(c);

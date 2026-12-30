@@ -97,6 +97,44 @@ pub fn stamp(path: &Path, made: &Value) -> Result<()> {
     settings::write_whole(&side, &serde_json::to_vec_pretty(&m)?)
 }
 
+/// The replay files a converted match says it was made from (their SHA-256), as `stamp` wrote them; none where it does not say.
+pub fn replays_of(path: &Path) -> Vec<String> {
+    let of = |v: &Value| -> Vec<String> {
+        let one = |r: &Value| r["sha256"].as_str().map(str::to_owned);
+        match &v["replay"] {
+            Value::Array(a) => a.iter().filter_map(one).collect(),
+            r => one(r).into_iter().collect(),
+        }
+    };
+    let inside = || Some(of(Container::open(&heat3d_core::source::map(path).ok()?).ok()?.manifest.get("extensions")?.get(KEY)?));
+    let v = if path.extension().is_some_and(|x| x.eq_ignore_ascii_case("3dheat")) { inside().unwrap_or_default() } else { Vec::new() };
+    if !v.is_empty() {
+        return v;
+    }
+    let side = std::fs::read(path.with_file_name(format!("{}.meta.json", meta::display_stem(path)))).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+    side.map(|m| of(&m["madeFrom"])).unwrap_or_default()
+}
+
+/// Whether two converted matches are of different replays, as far as they say what they were made from: the one must not
+/// take the other's place. Matches from before that was written: `linked` (the catalogue has this very replay as the
+/// source, and it is older than the match) says they are of one; else when they were played decides.
+pub fn of_another(a: &Path, b: &Path, linked: impl Fn() -> bool) -> bool {
+    let (x, y) = (replays_of(a), replays_of(b));
+    if !x.is_empty() && !y.is_empty() {
+        return !x.iter().any(|s| y.contains(s));
+    }
+    if linked() {
+        return false;
+    }
+    let started = |p: &Path| -> Option<i64> {
+        if !p.extension().is_some_and(|x| x.eq_ignore_ascii_case("3dheat")) {
+            return None;
+        }
+        Container::open(&heat3d_core::source::map(p).ok()?).ok()?.manifest.get("started")?.as_str().and_then(meta::parse_iso)
+    };
+    matches!((started(a), started(b)), (Some(p), Some(q)) if (p - q).abs() > 60_000)
+}
+
 fn u16_at(b: &[u8], o: usize) -> usize {
     u16::from_le_bytes([b[o], b[o + 1]]) as usize
 }

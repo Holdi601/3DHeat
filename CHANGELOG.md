@@ -13,6 +13,7 @@ What changed for people who use the viewer, newest first. The format follows [Ke
 - **Copies of replays a game deletes by itself:** World of Warships keeps only its newest 30 replays, Rainbow Six Siege 12 matches. With the new switch in the Library's settings (off at first) the Watcher copies each finished one into your library.
 - **Renamed model packs and Watcher sessions keep your rating, tags and notes** in the Library, as renamed files already did.
 - **Linked folders in the Library:** a folder inside a library folder that leads to another drive (a junction or a link) is looked through too. What it holds is listed once, however many ways lead to it.
+- **Library, originals are safer:** a replay the game writes under a name it used before no longer takes the place of the first match, and it is not moved or deleted with it; a Rainbow Six match always goes as a whole; files beside a match keep to their own match when you move it; and a file is only ever taken away while a second one with the same content is there. Old folders are found and moved also when the new library lies in, around or beside them.
 - **Where should your library be?** The question now says why it suggests a drive (it has the most room) and tells you when the drive of your folders is nearly full; the new folder is ticked then.
 
 ## 0.3.0

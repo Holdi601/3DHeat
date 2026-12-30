@@ -322,6 +322,13 @@ fn bin(p: &Path) -> Result<()> {
     Err(anyhow!("the trash is full of files of this name"))
 }
 
+/// Whether `b` is a second file with the bytes of `a`: only then may one of them go. Two spellings of one path, or a link
+/// and what it points at, are one file. (Hard links are two names; the bytes stay until the last one goes.)
+pub fn second_file(a: &Path, b: &Path) -> Result<bool> {
+    let (x, y) = (std::fs::canonicalize(a)?, std::fs::canonicalize(b)?);
+    Ok(x != y && x.is_file() && y.is_file() && x.metadata()?.len() == y.metadata()?.len() && crate::meta::full_hash(&x)? == crate::meta::full_hash(&y)?)
+}
+
 /// Moves a file to `dest` (never over another file): renamed on the same disk, else copied, compared byte for
 /// byte by hash and only then taken away.
 pub fn move_file(src: &Path, dest: &Path) -> Result<()> {

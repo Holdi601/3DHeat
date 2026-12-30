@@ -452,7 +452,7 @@ impl Library {
                 let place = |from: &Path| -> Result<()> {
                     let mut c = self.writer()?;
                     let tx = c.transaction()?;
-                    let root: Option<i64> = tx.query_row("SELECT id FROM roots WHERE ?1 LIKE path || '%' ORDER BY length(path) DESC LIMIT 1", params![dest.to_string_lossy()], |r| r.get(0)).ok();
+                    let root = db::root_of(&tx, &dest)?;
                     // Written now (`scanned`): a scan at work in the folder it goes to, which walked before it came, does not take it for gone.
                     tx.execute("UPDATE items SET path = ?1, name = ?2, root = ?3, scanned = ?5 WHERE id = ?4", params![dest.to_string_lossy(), dest.file_name().map(|n| n.to_string_lossy().into_owned()), root, id, db::stamp()])?;
                     std::fs::rename(from, &dest)?;
@@ -467,18 +467,21 @@ impl Library {
                 if place(&src).is_err() {
                     // Another drive: copied first, under a name no scan takes up.
                     let part = dir.join(format!("{name}.part"));
-                    let done = std::fs::copy(&src, &part).map_err(Into::into).and_then(|_| place(&part));
+                    let done = sys::copy_checked(&src, &part).and_then(|_| place(&part));
                     if done.is_err() {
                         let _ = std::fs::remove_file(&part);
                     }
                     done?;
                 }
-                // A match's side files go with it (`<stem>.events.parquet`, `<stem>.match.json`).
+                // A match's side files go with it (`<stem>.events.parquet`, `<stem>.match.json`), under the name it got and
+                // never over a file; a replay or a match of the same name is a file of its own.
+                let to = meta::display_stem(&dest);
                 if let Some(parent) = src.parent() {
                     for e in std::fs::read_dir(parent)?.flatten() {
                         let n = e.file_name().to_string_lossy().into_owned();
-                        if n.starts_with(&format!("{stem}.")) && e.path() != src {
-                            let _ = std::fs::rename(e.path(), dir.join(&n));
+                        let p = e.path();
+                        if kind != "replay" && n.starts_with(&format!("{stem}.")) && p.is_file() && p != src && kinds::classify(&p).is_none() {
+                            let _ = sys::move_file(&p, &dir.join(format!("{to}{}", &n[stem.len()..])));
                         }
                     }
                 }

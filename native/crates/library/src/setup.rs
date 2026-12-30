@@ -13,7 +13,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Context, Result};
-use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -24,18 +23,40 @@ use crate::{intake, normal_path, Library};
 /// Less room than this and the user is told: levels and matches of a few games fill it.
 const LITTLE: u64 = 50 << 30;
 
+/// Folders inside `dir` that are not part of it: the library's own once it is chosen, and the other folders in use,
+/// each of which is counted and moved by itself.
+fn apart(lib: &Library, s: &Settings, dir: &Path) -> Vec<PathBuf> {
+    let at = normal_path(dir);
+    let mut v: Vec<PathBuf> = s.root.iter().flat_map(|r| [MATCHES, LEVELS, ORIGINALS].map(|d| r.join(d))).collect();
+    v.extend([s.output_dir.clone(), lib.levels_dir(), s.library_dir.clone()]);
+    v.extend(s.originals_dir.clone());
+    v.extend(s.other.get("previous").and_then(|p| p["folders"].as_object()).into_iter().flatten().filter_map(|(_, p)| p.as_str().map(PathBuf::from)));
+    v.iter().filter_map(|p| normal_path(p).strip_prefix(&at).ok().filter(|r| r.components().next().is_some()).map(|r| dir.join(r))).collect()
+}
+
 /// The user's files in one of the folders. The folder files were moved into (`<data>/library`, unless set) is also
 /// the catalogue's own: there only the games' folders are the user's, never the database, the settings, the pictures.
 fn files_in(lib: &Library, dir: &Path) -> impl Iterator<Item = walkdir::DirEntry> {
+    let apart = apart(lib, &lib.settings(), dir);
     let games = (normal_path(dir) == normal_path(&lib.data_dir.join("library"))).then(|| intake::game_folders(&lib.data_dir));
     walkdir::WalkDir::new(dir)
         .into_iter()
         .filter_entry(move |e| {
             let ours = |g: &std::collections::BTreeMap<String, String>| e.file_type().is_dir() && g.contains_key(&*e.file_name().to_string_lossy());
-            e.file_name() != ".staging" && (e.depth() != 1 || games.as_ref().is_none_or(ours))
+            e.file_name() != ".staging" && !(e.file_type().is_dir() && apart.iter().any(|a| a == e.path())) && (e.depth() != 1 || games.as_ref().is_none_or(ours))
         })
         .flatten()
         .filter(|e| e.file_type().is_file())
+}
+
+/// Whether an old folder is the very one the library with this root uses for the same: nothing is to be moved.
+fn new_place(root: &Path, key: &str, old: &Path) -> bool {
+    let sub = match key {
+        "outputDir" => MATCHES,
+        "levelsDir" => LEVELS,
+        _ => ORIGINALS,
+    };
+    normal_path(old) == normal_path(&root.join(sub))
 }
 
 /// Files and bytes in a folder, counted for at most `at_most`: a large one is "more than".
@@ -171,7 +192,7 @@ pub fn choose(lib: &Library, c: &Choice) -> Result<Settings> {
         crate::settings::merge(&mut patch, &Settings::root_patch(&root, &intake::game_folders(&lib.data_dir)));
         if s.root.as_ref() != Some(&root) {
             // Where things were: `plan` counts what they hold.
-            let old: serde_json::Map<String, Value> = in_use(lib, &s).into_iter().filter(|(_, p)| !normal_path(p).starts_with(&root)).map(|(k, p)| (k.to_owned(), json!(p))).collect();
+            let old: serde_json::Map<String, Value> = in_use(lib, &s).into_iter().filter(|(k, p)| !new_place(&root, k, p)).map(|(k, p)| (k.to_owned(), json!(p))).collect();
             if !old.is_empty() {
                 patch["previous"] = json!({ "folders": old, "byId": s.root.is_none() });
             }
@@ -203,7 +224,7 @@ pub fn follow_root(lib: &Library) -> Result<()> {
     for (k, d) in [("outputDir", "converted"), ("levelsDir", "levels"), ("libraryDir", "library")] {
         let p = lib.data_dir.join(d);
         let any = files_in(lib, &p).next().is_some();
-        if any && old["folders"].get(k).is_none() && !normal_path(&p).starts_with(normal_path(&root)) {
+        if any && old["folders"].get(k).is_none() && !new_place(&root, k, &p) {
             old["folders"][k] = json!(p);
         }
     }
@@ -367,12 +388,7 @@ fn move_one(lib: &Library, x: &Step) -> Result<()> {
     // As the catalogue spells it, asked while the file is still there.
     let from = normal_path(&x.from);
     sys::move_file(&x.from, &x.to)?;
-    let (from, to) = (from.to_string_lossy(), normal_path(&x.to));
-    lib.writer()?.execute(
-        "UPDATE items SET path = ?2, name = ?3, scanned = ?4, root = (SELECT id FROM roots WHERE ?2 LIKE path || '%' ORDER BY length(path) DESC LIMIT 1) WHERE path = ?1",
-        params![from, to.to_string_lossy(), to.file_name().unwrap_or_default().to_string_lossy(), crate::db::stamp()],
-    )?;
-    Ok(())
+    crate::db::follow(&*lib.writer()?, &from, &normal_path(&x.to))
 }
 
 #[cfg(test)]

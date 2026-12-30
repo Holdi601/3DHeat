@@ -145,7 +145,7 @@ pub fn table_points(path: &Path) -> Result<Vec<[f32; 3]>> {
 pub fn display_stem(path: &Path) -> String {
     let n = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let lower = n.to_ascii_lowercase();
-    for ext in [".zip.acmi", ".txt.acmi", ".acmi", ".3dheat", ".parquet", ".wrpl", ".dem", ".rec", ".wowsreplay", ".wotreplay", ".replay", ".glb", ".csv", ".tsv", ".h3dcars", ".ibt", ".json.tele.gz"] {
+    for ext in [".zip.acmi", ".txt.acmi", ".acmi", ".3dheat", ".parquet", ".wrpl", ".dem", ".rec", ".wowsreplay", ".wotreplay", ".replay", ".rofl", ".vrf", ".acreplay", ".glb", ".pq", ".csv", ".tsv", ".h3dcars", ".ibt", ".json.tele.gz"] {
         if lower.ends_with(ext) {
             return n[..n.len() - ext.len()].to_owned();
         }

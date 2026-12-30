@@ -7,7 +7,7 @@
 //!
 //! An input whose name holds `whole` becomes a whole match (table, match document, checksums, verdict), with
 //! `nobody`, `incomplete`, `silent`, `lost` or `damaged` one with that flaw, with `wait` only after 3 s.
-//! An input whose name holds `bad` fails; `oodle` fails asking for Oodle; `slow` takes 30 s.
+//! An input whose name holds `latin` prints a line that is no UTF-8 first; `bad` fails; `oodle` fails asking for Oodle; `slow` takes 30 s.
 
 use std::io::Write;
 
@@ -26,6 +26,13 @@ fn main() {
             let out = std::path::PathBuf::from(out_of(&args));
             let name = input.file_name().unwrap().to_string_lossy().to_lowercase();
             println!("reading {}", input.display());
+            if name.contains("latin") {
+                // As a program that writes the system's own code page, and much after it.
+                std::io::stdout().write_all(b"wrote C:\\Users\\M\xfcller\n").unwrap();
+                for k in 0..20_000 {
+                    println!("row {k}");
+                }
+            }
             if name.contains("wait") {
                 std::thread::sleep(std::time::Duration::from_secs(3));
             }

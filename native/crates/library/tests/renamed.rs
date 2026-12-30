@@ -308,3 +308,42 @@ fn a_linked_folder_inside_a_library_folder_is_scanned() {
     l.lib.scan_now(l.root).unwrap();
     assert!(l.at(&pack).unwrap().1 && pack.join("index.json").is_file());
 }
+
+/// Two loose matches of one name moved into the library folder: each keeps its own side files, and what only shares
+/// the name (a replay beside it) stays an item where it was.
+#[test]
+fn side_files_go_along_and_replace_nothing() {
+    let l = library(&[]);
+    for d in ["one", "two"] {
+        let p = at(&l.files, d);
+        std::fs::create_dir_all(&p).unwrap();
+        std::fs::write(p.join("m.parquet"), testkit::table(&["Ann"], if d == "one" { 60 } else { 90 }, None)).unwrap();
+        std::fs::write(p.join("m.match.json"), format!("{{\"of\":\"{d}\"}}")).unwrap();
+    }
+    std::fs::write(at(&l.files, "one/m.wrpl"), b"a replay").unwrap();
+    let into = l.dir.join("lib");
+    l.lib.change_settings(&json!({ "libraryDir": into })).unwrap();
+    l.lib.scan_now(l.root).unwrap();
+    let ids = [l.id("one/m.parquet"), l.id("two/m.parquet")];
+    let game: Option<String> = l.lib.reader().unwrap().query_row("SELECT game FROM items WHERE id = ?1", [ids[0]], |r| r.get(0)).unwrap();
+    assert_eq!(l.lib.move_into_library(&ids).unwrap()["moved"], 2);
+    let dir = into.join(game.as_deref().unwrap_or("other"));
+    let of = |n: &str| std::fs::read_to_string(dir.join(n)).unwrap_or_else(|e| format!("{n}: {e}"));
+    assert_eq!((of("m.match.json").as_str(), of("m (1).match.json").as_str()), ("{\"of\":\"one\"}", "{\"of\":\"two\"}"));
+    assert!(at(&l.files, "one/m.wrpl").is_file());
+}
+
+/// A watched folder whose name begins like another's holds nothing of it.
+#[test]
+fn folders_of_a_like_name_are_kept_apart() {
+    let l = library(&["a.3dheat"]);
+    let (short, long) = (l.dir.join("Rep"), l.dir.join("Replays"));
+    std::fs::create_dir_all(&short).unwrap();
+    let other = l.lib.add_root(&short, false).unwrap();
+    l.lib.change_settings(&json!({ "libraryDir": long })).unwrap();
+    let id = l.id("a.3dheat");
+    l.lib.move_into_library(&[id]).unwrap();
+    l.lib.scan_now(other).unwrap();
+    let missing: bool = l.lib.reader().unwrap().query_row("SELECT missing FROM items WHERE id = ?1", [id], |r| r.get(0)).unwrap();
+    assert!(!missing, "the file is there, in a folder of its own");
+}

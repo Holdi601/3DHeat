@@ -188,3 +188,37 @@ fn a_full_disk_is_said_and_another_one_proposed() {
     let s = call(&lib, "GET", "setup", "", json!({})).unwrap();
     assert_eq!((s["mostRoom"].as_bool(), s["better"].as_bool()), (Some(false), Some(false)));
 }
+
+/// The library chosen inside a folder that was in use until then: its own files are not "old" ones to be moved.
+#[test]
+fn a_root_inside_an_old_folder_is_not_moved_into_itself() {
+    let t = tempfile::tempdir().unwrap();
+    let lib = old(t.path());
+    let root = t.path().join("old/levels/3DHeat Library");
+    call(&lib, "POST", "setup", "", json!({ "root": root })).unwrap();
+    write(&root.join("Matches/War Thunder/fake_map/new.3dheat"), b"new");
+    let plan = call(&lib, "GET", "setup/plan", "", json!({})).unwrap();
+    let levels = plan["parts"].as_array().unwrap().iter().find(|p| p["what"] == "levelsDir").unwrap();
+    assert_eq!(levels["files"], json!(1), "{plan}");
+    call(&lib, "POST", "setup/move", "", json!({ "what": ["outputDir", "levelsDir"] })).unwrap();
+    let end = Instant::now() + Duration::from_secs(20);
+    while call(&lib, "GET", "setup/move", "", json!({})).unwrap()["running"] == json!(true) && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(root.join("Matches/War Thunder/fake_map/new.3dheat").is_file());
+    assert!(root.join("Levels/warthunder/fake_map/fake_map.glb").is_file());
+}
+
+/// The library chosen around the folders in use (`<folder>/converted`, `<folder>/levels`): what they hold is offered too.
+#[test]
+fn a_root_around_the_old_folders_offers_them() {
+    let t = tempfile::tempdir().unwrap();
+    let lib = old(t.path());
+    std::fs::rename(t.path().join("old/levels"), t.path().join("old/my levels")).unwrap();
+    call(&lib, "PUT", "settings", "", json!({ "levelsDir": t.path().join("old/my levels") })).unwrap();
+    let root = t.path().join("old");
+    call(&lib, "POST", "setup", "", json!({ "root": root })).unwrap();
+    let plan = call(&lib, "GET", "setup/plan", "", json!({})).unwrap();
+    let n = |k: &str| plan["parts"].as_array().unwrap().iter().find(|p| p["what"] == k).map(|p| p["files"].clone());
+    assert_eq!((n("outputDir"), n("levelsDir")), (Some(json!(2)), Some(json!(1))), "{plan}");
+}

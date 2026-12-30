@@ -62,7 +62,10 @@ Only replays written after you switched converting on are taken. For older ones,
 - the match opens, its checksums are right, it has a map, players or units, and a length that makes sense;
 - the converter counted what it could not read, says that nothing that matters is missing, and the match says which converter and which version of the game it is from;
 - the replay is from after you switched deleting on;
-- it does not lie on a network drive (there is no recycle bin there).
+- it does not lie on a network drive (there is no recycle bin there);
+- the match was made from exactly this file. A new replay the game wrote under the same name is another match: it stays, is converted for itself, and its match gets a number behind its name (`<match> (1).3dheat`).
+
+A Rainbow Six match is a folder with a file a round: it is converted, moved and deleted as a whole, also when you pick one of its rounds by hand. An original that lies in your library's `Originals` already stays there. Where a safety copy of it holds its place, that copy goes to the recycle bin and the original takes its name.
 
 Anything else keeps the original, and the Library says why under **Replays that did not simply come through**. What became of every original is written down in `<data>\library\originals.jsonl`.
 

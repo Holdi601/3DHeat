@@ -1021,6 +1021,22 @@ pub fn bookmarks(c: &Connection, items: &[i64]) -> Result<Vec<f64>> {
     Ok(all)
 }
 
+/// The watched folder a path lies in, the innermost one. By whole folder names: `D:\Rep` does not hold `D:\Replays\a.dem`.
+pub fn root_of(c: &Connection, p: &Path) -> Result<Option<i64>> {
+    let mut st = c.prepare_cached("SELECT id, path FROM roots")?;
+    let v = st.query_map([], |r| Ok((r.get(0)?, r.get::<_, String>(1)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(v.into_iter().filter(|(_, r)| p.starts_with(r)).max_by_key(|(_, r)| r.len()).map(|(id, _)| id))
+}
+
+/// A file went from one place to another: its item goes with it.
+pub fn follow(c: &Connection, from: &Path, to: &Path) -> Result<()> {
+    c.execute(
+        "UPDATE items SET path = ?2, name = ?3, scanned = ?4, root = ?5 WHERE path = ?1",
+        params![from.to_string_lossy(), to.to_string_lossy(), to.file_name().unwrap_or_default().to_string_lossy(), stamp(), root_of(c, to)?],
+    )?;
+    Ok(())
+}
+
 /// Links converted items to the replays they were made from (same game and
 /// match name, or the replay's name in the match's) and sets each replay's state.
 pub fn relink(c: &Connection, installed: &dyn Fn(&str, Option<&str>) -> Option<bool>) -> Result<()> {

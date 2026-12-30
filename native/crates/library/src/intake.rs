@@ -114,6 +114,19 @@ impl Replay {
     }
 }
 
+/// The folder of the match a round file belongs to, where its game keeps a match as a folder with a file a round
+/// (`Match-2026-01-02_20-15-00-12/Match-2026-01-02_20-15-00-12-R01.rec`); none for a file by itself.
+pub fn rounds_folder(path: &Path, format: &str) -> Option<PathBuf> {
+    let dir = path.parent().filter(|_| format == "rec" && !path.is_dir())?;
+    dir.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase().starts_with("match-")).then(|| dir.to_path_buf())
+}
+
+/// The catalogue's item of a match's first round, which stands for the match; `or` where it has none.
+pub fn first_round(c: &rusqlite::Connection, dir: &Path, or: i64) -> Result<i64> {
+    let Some(r) = replay_at(dir, "", "rec") else { return Ok(or) };
+    Ok(c.query_row("SELECT id FROM items WHERE path = ?1 AND missing = 0", params![r.files[0].to_string_lossy()], |q| q.get(0)).optional()?.unwrap_or(or))
+}
+
 /// The replays of a place as they are now; none when it is gone.
 fn replay_at(path: &Path, game: &str, format: &str) -> Option<Replay> {
     let files: Vec<PathBuf> = if path.is_dir() {
@@ -610,7 +623,10 @@ fn settle(lib: &Library, r: &Row) -> Result<bool> {
                 set(lib, &r.path, "moved", None)?;
                 Ok(true)
             }
-            Err(e) => done("kept", Some(&format!("{e:#}")), json!({})),
+            Err(e) => {
+                half_gone(lib, &r.path, &now)?;
+                done("kept", Some(&format!("{e:#}")), json!({}))
+            }
         };
     }
     if !doubts.is_empty() {
@@ -626,10 +642,31 @@ fn settle(lib: &Library, r: &Row) -> Result<bool> {
             Ok(true)
         }
         Err(e) => {
+            half_gone(lib, &r.path, &now)?;
             let e = format!("{e:#}");
             done("kept", Some(e.strip_prefix("not deleted: ").unwrap_or(&e)), json!({}))
         }
     }
+}
+
+/// Some of a match's rounds went, the others could not: what is left is known as it is now, or the next look
+/// would take it for a changed replay and convert the half match over the whole one.
+fn half_gone(lib: &Library, path: &str, was: &Replay) -> Result<()> {
+    if let Some(now) = replay_at(&was.path, &was.game, &was.format).filter(|n| n.files.len() < was.files.len()) {
+        lib.writer()?.execute("UPDATE intake SET size = ?2, mtime = ?3, oldest = ?4 WHERE path = ?1", params![path, now.size, now.mtime, now.oldest])?;
+    }
+    Ok(())
+}
+
+/// Whether the matches were made from these very files. A game may write its next replay under the same name, and a
+/// match names its replay by that name only: what is not converted yet must not go with it. A match that does not say
+/// what it was made from is believed only where it is newer than the files.
+fn made_of(matches: &[PathBuf], files: &[PathBuf], hashes: &[String]) -> bool {
+    let time = |p: &Path| std::fs::metadata(p).map(|m| crate::scan::mtime_ms(&m)).unwrap_or(0);
+    matches.iter().all(|m| {
+        let of = crate::provenance::replays_of(m);
+        if of.is_empty() { files.iter().all(|f| time(f) <= time(m)) } else { hashes.iter().all(|h| of.contains(h)) }
+    })
 }
 
 /// The log's last line on a replay.
@@ -652,6 +689,9 @@ fn delete_original(lib: &Library, r: &Replay, matches: &[PathBuf], line: &dyn Fn
     let mut hashes = Vec::new();
     for f in &r.files {
         hashes.push(crate::meta::full_hash(f)?);
+    }
+    if !made_of(matches, &r.files, &hashes) {
+        return Err(anyhow!("notConverted"));
     }
     write_log(lib, line("deleting", json!({ "sha256": hashes })))?;
     for f in &r.files {
@@ -682,42 +722,74 @@ fn gone(lib: &Library, f: &Path) -> Result<()> {
 /// Into the Originals folder, the catalogue with it. Gives where it went.
 fn move_original(lib: &Library, r: &Replay, dir: &Path, line: &dyn Fn(&str, Value) -> Value) -> Result<PathBuf> {
     std::fs::create_dir_all(dir)?;
-    drop_copy(lib, r, &normal_path(dir).join(r.path.file_name().unwrap_or_default()))?;
-    let to = free_name(&normal_path(dir).join(r.path.file_name().unwrap_or_default()));
+    // There already (moved before, or a copy of it picked): the same file, not a second one of the same name.
+    if r.path.parent().is_some_and(|p| normal_path(p) == normal_path(dir)) {
+        return Ok(r.path.clone());
+    }
+    let own = normal_path(dir).join(r.path.file_name().unwrap_or_default());
+    let mut to = free_name(&own);
     write_log(lib, line("moving", json!({ "to": to })))?;
     move_files(lib, r, &to)?;
+    if to != own {
+        match take_name(lib, &to, &own) {
+            Ok(true) => to = own,
+            Ok(false) => {}
+            // Both files stay.
+            Err(e) => eprintln!("3DHeat Library: {} keeps its name: {e:#}", to.display()),
+        }
+    }
     write_log(lib, line("moved", json!({ "to": to })))?;
     Ok(to)
 }
 
-/// The Watcher's safety copy of a replay about to be moved to the same place: the original takes it, so there is one
-/// file, not two. Only where every byte is the same, and nothing was written on the copy in the catalogue.
-fn drop_copy(lib: &Library, r: &Replay, to: &Path) -> Result<()> {
-    let pairs: Vec<(&PathBuf, PathBuf)> = r.files.iter().map(|f| (f, if r.path.is_dir() { to.join(f.file_name().unwrap_or_default()) } else { to.to_path_buf() })).collect();
-    let same = |a: &Path, b: &Path| -> Result<bool> { Ok(b.is_file() && a.metadata()?.len() == b.metadata()?.len() && crate::meta::full_hash(a)? == crate::meta::full_hash(b)?) };
-    for (f, copy) in &pairs {
-        if !same(f, copy)? {
-            return Ok(());
+/// Gives an original that was just moved to `now` its own name `own`, where the Watcher's safety copy of it has it: the
+/// copy goes into the recycle bin, so there is one file, not two. Only once the original is there under a name of its
+/// own, so that it cannot be the very file that goes, however its path was written; only where every byte is the same
+/// and nothing was written on the copy in the catalogue. False where the copy stays.
+fn take_name(lib: &Library, now: &Path, own: &Path) -> Result<bool> {
+    let files = |p: &Path| -> Result<Vec<PathBuf>> { if p.is_dir() { std::fs::read_dir(p)?.map(|e| Ok(e?.path())).collect() } else { Ok(vec![p.to_path_buf()]) } };
+    let mine = files(now)?;
+    // Not there any more: it was the file that was moved, under another spelling of its path.
+    if std::fs::symlink_metadata(own).is_ok() {
+        let copies = files(own)?;
+        if copies.len() != mine.len() || own.is_dir() != now.is_dir() {
+            return Ok(false);
+        }
+        for f in &mine {
+            let copy = if own.is_dir() { own.join(f.file_name().unwrap_or_default()) } else { own.to_path_buf() };
+            if sys::no_bin(&copy).is_some() || noted(lib, &copy)? || !sys::second_file(f, &copy)? {
+                return Ok(false);
+            }
+        }
+        for copy in &copies {
+            sys::trash(copy)?;
+            gone(lib, copy)?;
+        }
+        if own.is_dir() {
+            std::fs::remove_dir(own)?;
         }
     }
-    if to.is_dir() && std::fs::read_dir(to)?.count() != pairs.len() {
-        return Ok(());
+    // Asked again, as the name must be free: a rename puts one file over another without a word.
+    if std::fs::symlink_metadata(own).is_ok() {
+        return Ok(false);
     }
-    for (_, copy) in &pairs {
-        gone(lib, copy)?;
-        let kept: i64 = lib.reader()?.query_row("SELECT count(*) FROM items WHERE path = ?1", params![copy.to_string_lossy()], |r| r.get(0))?;
-        if kept > 0 {
-            lib.writer()?.execute("UPDATE items SET missing = 0 WHERE path = ?1", params![copy.to_string_lossy()])?;
-            return Ok(());
-        }
+    std::fs::rename(now, own)?;
+    for f in &mine {
+        let to = if own.is_dir() { own.join(f.file_name().unwrap_or_default()) } else { own.to_path_buf() };
+        crate::db::follow(&*lib.writer()?, f, &to)?;
     }
-    for (_, copy) in &pairs {
-        std::fs::remove_file(copy)?;
-    }
-    if to.is_dir() {
-        let _ = std::fs::remove_dir(to);
-    }
-    Ok(())
+    Ok(true)
+}
+
+/// Whether the user wrote something on this file in the catalogue.
+fn noted(lib: &Library, f: &Path) -> Result<bool> {
+    Ok(lib
+        .reader()?
+        .prepare(
+            "SELECT 1 FROM items WHERE path = ?1 AND (rating <> 0 OR flag <> 0 OR label IS NOT NULL OR coalesce(note, '') <> ''
+               OR EXISTS (SELECT 1 FROM collection_items x WHERE x.item = items.id))",
+        )?
+        .exists(params![f.to_string_lossy()])?)
 }
 
 /// `to`: the file's new name, or the folder for a match of several files.
@@ -726,10 +798,7 @@ fn move_files(lib: &Library, r: &Replay, to: &Path) -> Result<()> {
     for f in &r.files {
         let dest = if folder { to.join(f.file_name().unwrap_or_default()) } else { to.to_path_buf() };
         sys::move_file(f, &dest)?;
-        lib.writer()?.execute(
-            "UPDATE items SET path = ?2, name = ?3, scanned = ?4, root = (SELECT id FROM roots WHERE ?2 LIKE path || '%' ORDER BY length(path) DESC LIMIT 1) WHERE path = ?1",
-            params![f.to_string_lossy(), dest.to_string_lossy(), dest.file_name().unwrap_or_default().to_string_lossy(), crate::db::stamp()],
-        )?;
+        crate::db::follow(&*lib.writer()?, f, &dest)?;
     }
     if folder {
         let _ = std::fs::remove_dir(&r.path);
@@ -769,6 +838,7 @@ pub fn originals(lib: &Library, ids: &[i64], what: Pick) -> Result<Value> {
         }
     }
     let (mut done, mut kept) = (0, Vec::new());
+    let mut places: BTreeSet<PathBuf> = BTreeSet::new();
     for id in targets {
         let (path, game, format, kind, missing): (String, Option<String>, String, String, bool) =
             lib.reader()?.query_row("SELECT path, game, format, kind, missing FROM items WHERE id = ?1", params![id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?;
@@ -776,13 +846,23 @@ pub fn originals(lib: &Library, ids: &[i64], what: Pick) -> Result<Value> {
             continue;
         }
         let game = game.unwrap_or_else(|| "other".into());
+        // A match of round files goes whole, and once however many of its rounds were picked.
+        let place = rounds_folder(Path::new(&path), &format).unwrap_or_else(|| PathBuf::from(&path));
+        if !places.insert(place.clone()) {
+            continue;
+        }
+        let path = place.to_string_lossy().into_owned();
         let r = (|| -> Result<()> {
-            let r = replay_at(Path::new(&path), &game, &format).ok_or_else(|| anyhow!("the file is not there"))?;
+            let r = replay_at(&place, &game, &format).ok_or_else(|| anyhow!("the file is not there"))?;
+            // The newest match made of any of its files.
             let files: Vec<PathBuf> = {
                 let c = lib.reader()?;
-                let mut st = c.prepare("SELECT path FROM items WHERE source = ?1 AND missing = 0 AND kind = 'match' ORDER BY mtime DESC LIMIT 1")?;
-                let v = st.query_map(params![id], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
-                v.into_iter().map(PathBuf::from).collect()
+                let mut st = c.prepare("SELECT m.path, m.mtime FROM items m JOIN items r ON r.id = m.source WHERE r.path = ?1 AND m.missing = 0 AND m.kind = 'match'")?;
+                let mut v: Vec<(i64, String)> = Vec::new();
+                for f in &r.files {
+                    v.extend(st.query_map(params![f.to_string_lossy()], |q| Ok((q.get(1)?, q.get(0)?)))?.collect::<rusqlite::Result<Vec<_>>>()?);
+                }
+                v.into_iter().max().map(|(_, p)| PathBuf::from(p)).into_iter().collect()
             };
             if files.is_empty() {
                 return Err(anyhow!("notConverted"));
@@ -792,15 +872,22 @@ pub fn originals(lib: &Library, ids: &[i64], what: Pick) -> Result<Value> {
             if !bad.is_empty() {
                 return Err(anyhow!("{}{said}", bad.iter().map(|d| d.code()).collect::<Vec<_>>().join(",")));
             }
+            if !made_of(&files, &r.files, &r.files.iter().map(|f| crate::meta::full_hash(f)).collect::<Result<Vec<_>>>()?) {
+                return Err(anyhow!("notConverted"));
+            }
             let line = |w: &str, more: Value| {
                 let mut l = json!({ "what": w, "game": game, "replay": path, "size": r.size, "matches": files, "picked": true });
                 crate::settings::merge(&mut l, &more);
                 l
             };
-            match what {
+            let gone = match what {
                 Pick::Move => move_original(lib, &r, &lib.settings().originals_of(&game), &line).map(drop),
                 Pick::Delete => delete_original(lib, &r, &files, &line),
+            };
+            if gone.is_err() {
+                half_gone(lib, &path, &r)?;
             }
+            gone
         })();
         match r {
             Ok(()) => done += 1,
