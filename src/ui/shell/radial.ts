@@ -122,6 +122,7 @@ export const WHEEL_CANDIDATES: Record<Place, WheelItem[]> = {
     item('noteHere', '✎'),
     item('markDraw', '✐'),
     item('markPin', '⚲'),
+    item('goTo', '➜'),
   ],
   race: [item('racePlay', '⏯'), item('raceStart', '⏮'), item('frame', '⛶'), item('topView', '⊤'), item('resetView', '⟲'), item('isoView', '◇'), item('tactical', '⌖')],
   plan: [
@@ -227,12 +228,26 @@ export function wheelItems(place: Place, used: Record<string, number> = useCount
     const s = shortcut(c.shortcut);
     return !!s && placesOf(s).includes(place) && can(c.shortcut);
   });
-  return list
+  const ranked = list
     .map((c, i) => ({ c, i, n: used[c.id] ?? 0 }))
     .sort((a, b) => b.n - a.n || a.i - b.i)
-    .slice(0, WHEEL_SLOTS)
     .map((x) => x.c);
+  const fixed = FIXED_RING[place];
+  // A full ring keeps its fixed places (back and forward opposite each other); a slot whose action cannot run now
+  // takes the most used of the rest. Fewer than eight actions: no ring to keep, the most used in order.
+  if (!fixed || ranked.length < WHEEL_SLOTS) return ranked.slice(0, WHEEL_SLOTS);
+  const ring: (WheelItem | null)[] = fixed.map((id) => ranked.find((c) => c.id === id) ?? null);
+  const rest = ranked.filter((c) => !ring.includes(c));
+  return ring.map((c) => c ?? rest.shift()!);
 }
+
+/**
+ * The places of a ring that are always the same (DESIGN.md R3-12), clockwise from north, as keys 1 to 8: Reset view,
+ * Next camera, Next event (east), Go to a point, Note here (south), Small map, Previous event (west), To the start.
+ */
+export const FIXED_RING: Partial<Record<Place, string[]>> = {
+  match: ['resetView', 'followView', 'nextEvent', 'goTo', 'noteHere', 'map', 'prevEvent', 'toStart'],
+};
 
 /** Runs an item; false when nothing is bound for it now. */
 export function runItem(place: Place, it: WheelItem): boolean {

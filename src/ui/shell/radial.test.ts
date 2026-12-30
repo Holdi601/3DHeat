@@ -34,6 +34,18 @@ describe('the quick wheel', () => {
     expect(wheelItems('library', {}, all)).toEqual([]);
   });
 
+  it('keeps the match ring in fixed places: back west, forward east, keys 1-8 clockwise from north (R3-12)', () => {
+    const all = () => true;
+    const ids = wheelItems('match', { play: 99, bookmark: 50 }, all).map((i) => i.id);
+    expect(ids).toEqual(['resetView', 'followView', 'nextEvent', 'goTo', 'noteHere', 'map', 'prevEvent', 'toStart']);
+    expect(ids.indexOf('nextEvent') - ids.indexOf('prevEvent')).toBe(-4);
+    // A slot whose action cannot run now takes the most used of the rest; the others stay where they are.
+    const some = wheelItems('match', { play: 99 }, (id) => id !== 'map').map((i) => i.id);
+    expect(some[5]).toBe('play');
+    expect(some[2]).toBe('nextEvent');
+    expect(some[6]).toBe('prevEvent');
+  });
+
   it('counts uses on this machine, by the wheel and by the keys', () => {
     noteUse('plan', 'tools:4');
     noteUse('plan', 'tools:4');
