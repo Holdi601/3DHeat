@@ -6,10 +6,11 @@
 
 import { couldSee } from './contact';
 import type { Crossing } from './entries';
-import { CELL, centre, roomAt, type FloorPlan } from './floor';
+import { boxOf, CELL, centre, roomAt, type FloorPlan } from './floor';
 import { eyeAt, flat, isDown, lift, posAt, wrap, yawTo, viewAt } from './kit';
 import type { Sight } from './sight';
 import { S_CUFFED, S_SURRENDERED, type Door, type Finding, type FindingKind, type Mark, type RoomLog, type Round, type TeamEvent, type TeamInput, type Tone, type Track, type V3, type Watch } from './types';
+import { beganIn } from './paint';
 import { holdsOf, middle, NEVER, pieces, watchesDoor } from './watch';
 
 /** A way in unwatched for longer than this is told, s: turning round takes a moment. */
@@ -84,7 +85,14 @@ export function roomsOf(x: RoomsIn): RoomLog[] {
       const r = q.id;
       const t = at(first[r]);
       const into = crossings.filter((c) => mine.some((m) => all[m].person === c.person) && plan.sides[c.door * 2 + (c.dir > 0 ? 1 : 0)] === r);
-      const people = [...new Set([...into.map((c) => c.person), ...mine.filter((m) => where[m].includes(r)).map((m) => all[m].person)])];
+      // Through a door, or there without one that is known (from the start, or by a window).
+      const came = new Map<number, number>();
+      for (const m of mine) {
+        const k = where[m].indexOf(r);
+        if (k >= 0) came.set(all[m].person, at(k));
+      }
+      for (const c of [...into].reverse()) if (came.has(c.person)) came.set(c.person, Math.min(c.t, came.get(c.person)!));
+      const people = [...came.keys()].sort((a, b) => came.get(a)! - came.get(b)!);
       const seen = w.seen[si];
       const when = nodes[r].map((n) => seen[n]).sort((a, b) => a - b);
       const need = when[Math.min(when.length - 1, Math.ceil(when.length * CLEAR) - 1)] ?? NEVER;
@@ -97,13 +105,14 @@ export function roomsOf(x: RoomsIn): RoomLog[] {
         t1: at(last[r]),
         door: into[0]?.door ?? -1,
         people,
+        came: people.map((p) => came.get(p)!),
         clear: need === NEVER ? -1 : Math.max(0, w.t0 + need / 10 - t),
         seen: when.length ? when.filter((v) => v !== NEVER).length / when.length : 1,
         findings: [],
       };
       logs.push(log);
       // Somebody who only passed through a hall did not say it was clear, and where the team began is no room it cleared.
-      if (stay[r] < 2 || first[r] * w.tick < 1) return;
+      if (stay[r] < 2 || beganIn(log, w)) return;
       const dark = pieces(plan, nodes[r].filter((n) => seen[n] === NEVER)).filter((g) => g.length * CELL * CELL >= UNSEEN);
       if (!dark.length) return;
       const spot = middle(plan, dark[0]);
@@ -122,7 +131,7 @@ export function roomsOf(x: RoomsIn): RoomLog[] {
         t0: log.t1,
         facts: { room: r, area, share: 1 - log.seen, stay: log.t1 - t, inside: hid === undefined ? 0 : 1 },
         numbers: [['looked', log.seen * 100, 'n'], ['area', q.area, 'm2']],
-        marks: [{ kind: 'floor', nodes: dark.flat(), tone: 'look' }],
+        marks: [{ kind: 'floor', nodes: dark.flat(), box: boxOf(plan, dark.flat()), tone: 'look' }],
         weight: Math.min(4, area / 3) + (hid === undefined ? 0 : 5),
       });
       log.findings.push(f.id);

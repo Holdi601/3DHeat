@@ -84,6 +84,7 @@ export function watchOf(sight: Sight, plan: FloorPlan, doors: readonly Door[], r
     tick: TICK,
     ticks,
     people: mine.map((tr) => tr.person),
+    side: mine.map((tr) => sideOf(tr.person)),
     eye: new Float32Array(ticks * P * 3).fill(NaN),
     yaw: new Float32Array(ticks * P),
     free: new Uint8Array(ticks * P * RAYS),

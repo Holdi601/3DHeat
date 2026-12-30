@@ -90,6 +90,14 @@ export function roomAt(p: FloorPlan, x: number, y: number, z: number): number {
 
 export const centre = (p: FloorPlan, n: number): V3 => [((p.col[n] % p.w) + p.x0 + 0.5) * CELL, p.y[n], (Math.floor(p.col[n] / p.w) + p.z0 + 0.5) * CELL];
 
+/** The corners of the box round some squares. */
+export function boxOf(p: FloorPlan, nodes: readonly number[]): [V3, V3] {
+  const lo: V3 = [Infinity, Infinity, Infinity];
+  const hi: V3 = [-Infinity, -Infinity, -Infinity];
+  for (const n of nodes) centre(p, n).forEach((v, k) => { lo[k] = Math.min(lo[k], v); hi[k] = Math.max(hi[k], v); });
+  return [lo, hi];
+}
+
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
 
 /** The floor and its rooms; the doors of `doors` part them, and openings found besides are added to the list. */

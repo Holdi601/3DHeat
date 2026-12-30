@@ -138,8 +138,8 @@ export type Mark =
   | { kind: 'line'; a: V3; b: V3; tone: Tone }
   | { kind: 'door'; a: V3; b: V3 }
   | { kind: 'path'; points: V3[]; person: number }
-  /** Squares of floor (`floor.ts`), by node of the report's plan. */
-  | { kind: 'floor'; nodes: number[]; tone: Tone };
+  /** Squares of floor (`floor.ts`), by node of the report's plan, and the corners of the box they lie in. */
+  | { kind: 'floor'; nodes: number[]; box: [V3, V3]; tone: Tone };
 
 export interface Finding {
   id: string;
@@ -188,8 +188,9 @@ export interface RoomLog {
   /** Until the last of them left, or the round's end. */
   t1: number;
   door: number;
-  /** In the order they came in through any door. */
+  /** In the order they came in through any door, and when each did. */
   people: number[];
+  came: number[];
   /** Seconds until nine tenths of its floor had been looked at, -1 never; and how much was in the end, 0..1. */
   clear: number;
   seen: number;
@@ -205,6 +206,8 @@ export interface Watch {
   tick: number;
   ticks: number;
   people: number[];
+  /** Per person their side in this round. */
+  side: number[];
   /** Per tick and person: eyes (NaN: down, or nowhere near a room), view, and the free distance along each ray of the fan, 0.1 m. */
   eye: Float32Array;
   yaw: Float32Array;
