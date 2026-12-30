@@ -412,7 +412,8 @@ impl Library {
                     let mut c = self.writer()?;
                     let tx = c.transaction()?;
                     let root: Option<i64> = tx.query_row("SELECT id FROM roots WHERE ?1 LIKE path || '%' ORDER BY length(path) DESC LIMIT 1", params![dest.to_string_lossy()], |r| r.get(0)).ok();
-                    tx.execute("UPDATE items SET path = ?1, name = ?2, root = ?3 WHERE id = ?4", params![dest.to_string_lossy(), dest.file_name().map(|n| n.to_string_lossy().into_owned()), root, id])?;
+                    // Written now (`scanned`): a scan at work in the folder it goes to, which walked before it came, does not take it for gone.
+                    tx.execute("UPDATE items SET path = ?1, name = ?2, root = ?3, scanned = ?5 WHERE id = ?4", params![dest.to_string_lossy(), dest.file_name().map(|n| n.to_string_lossy().into_owned()), root, id, db::stamp()])?;
                     std::fs::rename(from, &dest)?;
                     if from != src {
                         if let Err(e) = std::fs::remove_file(&src) {

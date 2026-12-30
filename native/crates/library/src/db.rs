@@ -119,7 +119,29 @@ CREATE VIRTUAL TABLE IF NOT EXISTS items_fts USING fts5(text, tokenize = 'unicod
 "#;
 
 pub fn now_ms() -> i64 {
+    #[cfg(test)]
+    if let Some(t) = tests::FROZEN.with(|f| f.get()) {
+        return t;
+    }
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+}
+
+/// When an item was last written by a scan, an added file or a move (`scanned`), and when a scan began: the clock in
+/// milliseconds, each stamp later than the one before. A scan marks missing only what nobody wrote since it began; with
+/// two stamps in the same millisecond a file put back (or moved in) while a scan was at work looked unwritten and was
+/// marked missing although it was there (CI 2026-12-30, Windows).
+pub fn stamp() -> i64 {
+    use std::sync::atomic::{AtomicI64, Ordering};
+    static LAST: AtomicI64 = AtomicI64::new(0);
+    let now = now_ms();
+    let mut last = LAST.load(Ordering::SeqCst);
+    loop {
+        let next = now.max(last + 1);
+        match LAST.compare_exchange_weak(last, next, Ordering::SeqCst, Ordering::SeqCst) {
+            Ok(_) => return next,
+            Err(seen) => last = seen,
+        }
+    }
 }
 
 /// Opens (and creates or migrates) the catalogue.
@@ -182,7 +204,7 @@ pub struct Scanned {
 /// Writes (inserts or updates) scanned items, keeping what the user set (rating, tags, notes).
 pub fn upsert(c: &mut Connection, batch: &[Scanned]) -> Result<Vec<i64>> {
     let tx = c.transaction()?;
-    let now = now_ms();
+    let now = stamp();
     let mut ids = Vec::with_capacity(batch.len());
     {
         let mut up = tx.prepare_cached(
@@ -1038,8 +1060,21 @@ pub fn relink(c: &Connection, installed: &dyn Fn(&str, Option<&str>) -> Option<b
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    thread_local! {
+        /// The clock stood still on this thread (`now_ms`): every reading the same millisecond.
+        pub static FROZEN: std::cell::Cell<Option<i64>> = const { std::cell::Cell::new(None) };
+    }
+
+    #[test]
+    fn stamps_follow_each_other_in_one_millisecond() {
+        FROZEN.with(|f| f.set(Some(1_800_000_000_000)));
+        let (a, b, c) = (stamp(), stamp(), stamp());
+        FROZEN.with(|f| f.set(None));
+        assert!(a < b && b < c, "{a} {b} {c}");
+    }
 
     fn scanned(path: &str, game: &str, map: &str, started: i64) -> Scanned {
         Scanned {

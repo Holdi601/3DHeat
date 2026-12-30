@@ -261,7 +261,7 @@ fn root_paths(lib: &Library) -> Result<HashMap<i64, PathBuf>> {
 /// Scans one root: new and changed files read, gone ones marked missing.
 pub fn scan_root(lib: &Library, root_id: i64, root: &Path) -> Result<Stats> {
     let t0 = Instant::now();
-    let began = now_ms();
+    let began = db::stamp();
     let mut stats = Stats { root: root.to_string_lossy().into_owned(), ..Default::default() };
     lib.set_progress(|p| {
         p.running = true;
@@ -277,6 +277,8 @@ pub fn scan_root(lib: &Library, root_id: i64, root: &Path) -> Result<Stats> {
         return Ok(stats);
     }
     let found = walk(root, &|n| lib.set_progress(|p| p.found = n));
+    #[cfg(test)]
+    tests::after_walk();
     stats.files = found.len() as u64;
     stats.walk_ms = t0.elapsed().as_millis() as u64;
     // What the catalogue has under this root: path -> (id, size, mtime, missing).
@@ -501,6 +503,72 @@ mod tests {
         if let Some(f) = MEANWHILE.with(|m| m.borrow_mut().take()) {
             f();
         }
+    }
+
+    thread_local! {
+        /// Run once by the next scan on this thread, after it walked the folder and before it looks up what it knows there.
+        static WALKED: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
+    }
+    pub fn after_walk() {
+        if let Some(f) = WALKED.with(|m| m.borrow_mut().take()) {
+            f();
+        }
+    }
+
+    fn missing_of(lib: &Library, id: i64) -> (String, bool) {
+        lib.reader().unwrap().query_row("SELECT name, missing FROM items WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? != 0))).unwrap()
+    }
+
+    /// CI 2026-12-30 (Windows): a file written back while a scan was at work, in the millisecond the scan began. The scan
+    /// had not seen it and took its item for unwritten since: marked missing, though the file was there.
+    #[test]
+    fn a_file_put_back_in_the_millisecond_a_scan_began_is_not_missing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let files = normal_path(tmp.path()).join("files");
+        std::fs::create_dir_all(&files).unwrap();
+        let (one, aside) = (files.join("one.3dheat"), normal_path(tmp.path()).join("aside.3dheat"));
+        std::fs::write(&one, testkit::container("cs2", "de_test", "one", "fake-converter", "0.1.0")).unwrap();
+        let lib = std::sync::Arc::new(Library::open(&tmp.path().join("data")).unwrap());
+        let root = lib.add_root(&files, false).unwrap();
+        lib.scan_now(root).unwrap();
+        let id = items(&lib)[0].0;
+        // Away while the scan walks; a new file beside it gives the scan something to read.
+        std::fs::rename(&one, &aside).unwrap();
+        std::fs::write(files.join("two.3dheat"), testkit::container("cs2", "de_test", "two", "fake-converter", "0.1.0")).unwrap();
+        let (l, back) = (lib.clone(), one.clone());
+        MEANWHILE.with(|m| {
+            *m.borrow_mut() = Some(Box::new(move || {
+                std::fs::rename(&aside, &back).unwrap();
+                assert_eq!(add_files(&l, &[back]).unwrap(), [id]);
+            }))
+        });
+        db::tests::FROZEN.with(|f| f.set(Some(1_800_000_000_000)));
+        let r = lib.scan_now(root);
+        db::tests::FROZEN.with(|f| f.set(None));
+        r.unwrap();
+        assert_eq!(missing_of(&lib, id), ("one.3dheat".into(), false));
+    }
+
+    /// A file moved into the library folder while a scan of that folder was at work, after it walked: the scan found its
+    /// item there but not the file, and marked it missing until the next scan.
+    #[test]
+    fn a_file_moved_into_the_library_while_its_folder_is_scanned_is_not_missing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = normal_path(tmp.path());
+        let (files, library) = (base.join("files"), base.join("library"));
+        std::fs::create_dir_all(&files).unwrap();
+        std::fs::create_dir_all(&library).unwrap();
+        std::fs::write(files.join("one.3dheat"), testkit::container("cs2", "de_test", "one", "fake-converter", "0.1.0")).unwrap();
+        let lib = std::sync::Arc::new(Library::open(&tmp.path().join("data")).unwrap());
+        let root = lib.add_root(&files, false).unwrap();
+        lib.scan_now(root).unwrap();
+        let id = items(&lib)[0].0;
+        lib.set_settings(crate::Settings { library_dir: library.clone(), ..Default::default() }).unwrap();
+        let into = lib.add_root(&library, false).unwrap();
+        let l = lib.clone();
+        WALKED.with(|m| *m.borrow_mut() = Some(Box::new(move || assert_eq!(l.move_into_library(&[id]).unwrap()["moved"], 1))));
+        lib.scan_now(into).unwrap();
+        assert_eq!(missing_of(&lib, id), ("one.3dheat".into(), false));
     }
 
     fn items(lib: &Library) -> Vec<(i64, String, i64, bool)> {
