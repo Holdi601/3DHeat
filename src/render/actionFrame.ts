@@ -43,6 +43,27 @@ const CLUSTER_SHARE = 0.25;
 const NO_GAIN = 0.8;
 
 const cache = new WeakMap<Dataset, Bounds>();
+/**
+ * The boxes by position column: a dataset made anew over the same rows (its teams lined up anew, a team map switched,
+ * the figure overlay's copy sharing them) has the box of the one before, without a read of its own on its first frame.
+ */
+const byColumns = new WeakMap<object, { py: unknown; pz: unknown; count: number; codes: unknown; box: Bounds }>();
+
+/** The event codes the box went by (null: all rows), the identity a box by columns is checked against. */
+function eventCodes(d: Dataset): { codes: ArrayLike<number>; fights: Set<number> } | null {
+  const col = d.attrs.find((a) => a.name === EVENT_COLUMN && a.kind === 'category');
+  const fights = col?.categories && col.data.length >= d.count ? fightCodes(col.categories) : null;
+  return fights ? { codes: col!.data, fights } : null;
+}
+
+function known(d: Dataset): Bounds | null {
+  const hit = cache.get(d);
+  if (hit) return hit;
+  const k = byColumns.get(d.px);
+  if (!k || k.py !== d.py || k.pz !== d.pz || k.count !== d.count || k.codes !== (eventCodes(d)?.codes ?? null)) return null;
+  cache.set(d, k.box);
+  return k.box;
+}
 
 /**
  * Of the dense cells, the clusters that matter: cells two apart or closer
@@ -100,7 +121,7 @@ export function actionBounds(d: Dataset): Bounds {
 
 /** The action box worked out already, or null. */
 export function cachedActionBounds(d: Dataset): Bounds | null {
-  return cache.get(d) ?? null;
+  return known(d);
 }
 
 /**
@@ -108,12 +129,12 @@ export function cachedActionBounds(d: Dataset): Bounds | null {
  * when done: the frames after a load share it, rather than the first of them holding it all (`engine.ts`).
  */
 export function* actionBoundsJob(d: Dataset): Generator<void, Bounds, void> {
-  const hit = cache.get(d);
+  const hit = known(d);
   if (hit) return hit;
-  const col = d.attrs.find((a) => a.name === EVENT_COLUMN && a.kind === 'category');
-  const fights = col?.categories && col.data.length >= d.count ? fightCodes(col.categories) : null;
-  const box = yield* actionBoundsSteps(d.px, d.py, d.pz, d.count, d.bounds, fights ? { codes: col!.data, fights } : null);
+  const events = eventCodes(d);
+  const box = yield* actionBoundsSteps(d.px, d.py, d.pz, d.count, d.bounds, events);
   cache.set(d, box);
+  if (d.px && typeof d.px === 'object') byColumns.set(d.px, { py: d.py, pz: d.pz, count: d.count, codes: events?.codes ?? null, box });
   return box;
 }
 
