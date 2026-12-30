@@ -82,6 +82,8 @@ export interface HeldItems {
    * item and the row's hands do not hold it (another item, none, one the pack has no model of).
    */
   codes: Uint8Array;
+  /** The model of the item a row's hands hold, '' none (or none the pack has). */
+  at: (row: number) => string;
   /** The item names no pack unit matches, and at how many rows (drawn as empty hands). */
   missing: Map<string, number>;
   /** The item names matched, and the unit each is. */
@@ -161,7 +163,7 @@ export function heldItems(d: ItemTable, items: readonly PackItem[]): HeldItems |
     const mine = p < persons ? own[p] : -1;
     codes[r] = mine >= 0 && (unitOf[data[r]] ?? -1) !== mine ? (a & 7) + EMPTY_HANDS : a;
   }
-  return { model, codes, missing, matched };
+  return { model, codes, at: (r) => units[unitOf[data[r]] ?? -1]?.model ?? '', missing, matched };
 }
 
 const cache = new WeakMap<object, { key: string; value: HeldItems | null }>();

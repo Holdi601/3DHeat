@@ -48,10 +48,10 @@ import { figureFor, heroColumnName, HERO_COLUMN } from './match';
 import { SWING_MACH } from './specs/swing';
 import { classify, Domain, isEffectDomain, noseOnFlight, packWord, WORD_BASE, WORD_DEAD, WORD_MOVING } from './symbolClass';
 import { deadAt, deadSince, deathsSoon, type Deaths } from '../data/deaths';
-import { ACTION, gaitWord, itemAway, movingFigure, packRigOf, poseWord, speedQ, stanceWord, type TeamTint } from './personRig';
+import { ACTION, gaitWord, itemAway, movingFigure, packRigOf, poseWord, speedQ, stanceWord, WEAPON, type TeamTint } from './personRig';
 import { heldItemsFor, type HeldItems } from './heldItems';
 import { ZIPLINE_COLUMNS, CUFFED_COLUMNS, SURRENDER_COLUMNS } from '../data/postureColumns';
-import { flagColumn, heldArms, weaponArms, armCodes, armsBetween, changeAt, shotFrom, ARMS_S, HANDS_UP_S } from './personActions';
+import { flagColumn, heldArms, weaponArms, armCodes, armsBetween, armsWithNew, changeAt, shotFrom, ARMS_S, HANDS_UP_S } from './personActions';
 import { personMotions, personNow, stanceCode, postureColumns, type PersonMotions, type PersonTrack, type PostureColumns } from './personMotion';
 import type { Stance } from './infantry';
 import { actionAt, actionsSoon, type PersonActions } from './personActions';
@@ -66,6 +66,7 @@ import { catalogItem } from './unitcatalog';
 import { factsOf } from '../match/abilityShown';
 import { ringLevel, teamTintLevel } from '../ui/teamTint';
 import { peopleMove } from '../ui/peopleMove';
+import { itemFigure } from './itemFigure';
 import { personRows } from '../data/flight';
 import { FRESH, markSlicePending, runSlice, sliceLeft, type SliceJob } from '../data/slices';
 import { wreckColour } from './wreck';
@@ -101,6 +102,15 @@ const LEAN_COLUMN = /^(lean|leaning|peek)$/i;
 const FALL_S = 0.7;
 /** How fast the legs of one who turns on the spot step, m/s. */
 const STEP_ROUND = 0.3;
+/** Seconds another item takes to come up. */
+const SWAP_S = 0.4;
+/** Item models by number. */
+const ITEM_NUMBERS = new Map<string, number>();
+function itemNumber(model: string): number {
+  let n = ITEM_NUMBERS.get(model);
+  if (n === undefined) ITEM_NUMBERS.set(model, (n = ITEM_NUMBERS.size));
+  return n;
+}
 const FEET = { feet: 0, turning: 0 };
 /** The leg a person's path is worked out for where only the metres gone are read (`ownClips`). */
 const USUAL_LEG_M = 0.9;
@@ -639,6 +649,15 @@ export class FigureReplay {
     return k;
   }
 
+  /**
+   * The item a row's person holds, drawn beside them (`itemFigure.ts`): a pack's people whose joints are found in their
+   * shape (Counter-Strike), who are no figures with an item (`heldKind`). '' none.
+   */
+  private itemBeside(d: Dataset, row: number, kind: string, t: Template): string {
+    if (row < 0 || !t.rig?.found || packRigOf(kind)) return '';
+    return this.heldItems(d)?.at(row) ?? '';
+  }
+
   /** The figure for a row, by its name and type labels; null for none. */
   kindOf(d: Dataset, row: number): string | null {
     if (d !== this.dataset) this.attach(d);
@@ -870,7 +889,7 @@ export class FigureReplay {
    * or defusing, reloading, firing - from the deaths and the event rows. The same at a moment however it was come to.
    * `size`: world units a figure's metre takes at true size.
    */
-  private personWords(d: Dataset, row: number, m: FigureMesh, fr: Frame3, size: number, time: number | undefined, aim: Aim | null): [number, number, number] {
+  private personWords(d: Dataset, row: number, m: FigureMesh, fr: Frame3, size: number, time: number | undefined, aim: Aim | null, beside = false): [number, number, number] {
     const tint = this.frameTint;
     if (row < 0 || !d.personId || time === undefined) {
       const lean = this.leanCol && row >= 0 ? leanFrom(this.valueAt(this.leanCol, row)) : 0;
@@ -895,7 +914,8 @@ export class FigureReplay {
     } else [act, prog] = actionAt(this.frameActions, id, time);
     if (this.frameStill && !dead) return [gaitWord(0, 0), poseWord(tint, 0, pitch, 0, 0), stanceWord(0, false, 0, 0)];
     const own = this.framePeople?.everyRowOf(id) ?? null;
-    const arms = this.heldItems(d)?.codes ?? this.weaponCol;
+    const items = beside ? this.heldItems(d) : null;
+    const arms = items ? null : (this.heldItems(d)?.codes ?? this.weaponCol);
     // Hands bound or up while the row says so, where nothing is being done; up they go in half a second.
     if (!dead && !act) {
       [act, prog] = heldArms(this.cuffedCol, this.surrenderCol, row);
@@ -903,8 +923,10 @@ export class FigureReplay {
     }
     // How the hands hold the weapon (holstered, low or high ready, at the eye, at the hip) while the row says so.
     if (!dead && !act) [act, prog] = arms && own ? armsBetween(changeAt(d.time!, own, time, ARMS_S, (r) => arms[r])) : weaponArms(arms, row);
+    // An item in the hands and no word of how: carried at the ready, up from below where it is another than before.
+    if (items && !dead && !act && items.at(row)) [act, prog] = own ? armsWithNew(this.weaponCol?.[row] || WEAPON.ready, changeAt(d.time!, own, time, SWAP_S, (r) => itemNumber(items.at(r)))) : [ACTION.weapon, WEAPON.ready / 63];
     // A shot from the way it is held.
-    if (act === ACTION.fire) prog = shotFrom(arms ? arms[row] : 0, prog);
+    if (act === ACTION.fire) prog = shotFrom(items ? this.weaponCol?.[row] || WEAPON.ready : arms ? arms[row] : 0, prog);
     // Figures larger than life take longer strides.
     const units = unitsPerMetreOf(d);
     const big = size / Math.max(1e-9, units);
@@ -1452,7 +1474,8 @@ export class FigureReplay {
         // One with a rig walks, runs, crouches, lies down, aims and acts by its pose words (`personRig.ts`); one without
         // leans its upper body (a roll about the forward axis: elevation +a leans left) and blends into a new stance.
         const m = meshOf(drawn);
-        const words = m.person ? this.personWords(d, row, m, fr, o.scale, o.time, aim) : null;
+        const item = m.person ? this.itemBeside(d, row, kind!, t) : '';
+        const words = m.person ? this.personWords(d, row, m, fr, o.scale, o.time, aim, !!item) : null;
         const target = !words && this.leanCol && row >= 0 ? leanFrom(this.valueAt(this.leanCol, row)) : 0;
         const pose = !words && d.personId && row >= 0 && o.time !== undefined ? this.poseNow(d.personId[row], kind!, target, o.time) : { lean: target, prev: null, blend: 1 };
         const roll = -pose.lean * LEAN_MAX;
@@ -1461,6 +1484,10 @@ export class FigureReplay {
         const rf = words ? { ...level0, u: [words[2], 1, 0] as Vec3 } : level0;
         const skin = m.person ? this.lookOf(m.skin, row) : undefined;
         this.batches.add(m, rf, scale, team, alpha * pose.blend, words ? words[0] : 0, words ? words[1] : roll, skin);
+        // What they hold, by the same words; tiny on screen nobody sees it.
+        const it = item && words && level < 2 ? this.templateSoon(item) : null;
+        const inHand = it && itemFigure(t, buildAt(it, level, fine ? Infinity : 0));
+        if (inHand) this.batches.add(meshOf(inHand), rf, scale, team, alpha * pose.blend, words![0], words![1]);
         if (m.person && !dead) this.batches.add(teamRingMesh(ringLevel(this.frameTint)), level0, scale, team, whole, 0, NO_PITCH);
         if (swap) {
           standInDrawn = true;

@@ -69,6 +69,8 @@ export interface PersonRig {
   armed: boolean;
   /** The pose the mesh is in: 'tpose' and 'apose' have their arms lowered by `rigMesh`. */
   pose?: string;
+  /** The joints are found in the mesh (`shapeRig`), not the model's own: too rough to say how an elbow is bent. */
+  found?: boolean;
 }
 
 const NAMES: RigPointName[] = ['pelvis', 'spine', 'neck', 'head', 'hip_l', 'knee_l', 'ankle_l', 'hip_r', 'knee_r', 'ankle_r', 'shoulder_l', 'elbow_l', 'wrist_l', 'shoulder_r', 'elbow_r', 'wrist_r'];
@@ -278,7 +280,7 @@ export function shapeRig(t: Template): PersonRig | null {
   points.spine = body(0.62);
   points.neck = body(0.855);
   points.head = [points.neck[0], y0 + 0.93 * P, 0];
-  return { armed: false, pose: 'apose', points };
+  return { armed: false, pose: 'apose', found: true, points };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -449,6 +451,44 @@ function hangDir(side: number): Vec3 {
   return mul(d, 1 / len(d));
 }
 
+/** The forearms' under them: a little further forward. */
+function foreDir(side: number): Vec3 {
+  const d: Vec3 = [0.25, -1, 0.04 * side];
+  return mul(d, 1 / len(d));
+}
+
+/** The turns that lower a T or A pose's arm: about the shoulder, then its forearm about the elbow into line (an arm may stand bent). */
+interface Lowered {
+  s: Vec3;
+  k: Vec3;
+  a: number;
+  side: number;
+  e: Vec3;
+  ek: Vec3;
+  ea: number;
+}
+
+/** From one direction to another: the axis and the angle; null where they are one. */
+function turnTo(f: Vec3, to: Vec3): [Vec3, number] | null {
+  const l = len(f);
+  if (l < 1e-6) return null;
+  const u = mul(f, 1 / l);
+  const x: Vec3 = [u[1] * to[2] - u[2] * to[1], u[2] * to[0] - u[0] * to[2], u[0] * to[1] - u[1] * to[0]];
+  const xl = len(x);
+  return xl > 1e-6 ? [mul(x, 1 / xl), Math.atan2(xl, dot(u, to))] : null;
+}
+
+function lowerArm(sh: Vec3, el: Vec3, wr: Vec3, side: number, straight: boolean): Lowered {
+  const [k, a] = turnTo(sub(el, sh), hangDir(side)) ?? [[1, 0, 0] as Vec3, 0];
+  const [ek, ea] = (straight && turnTo(rotate(sub(wr, el), k, a), foreDir(side))) || [[1, 0, 0] as Vec3, 0];
+  return { s: sh, k, a, side, e: add(sh, rotate(sub(el, sh), k, a)), ek, ea };
+}
+
+/** A point of an arm lowered: `w` of the shoulder's turn, `bend` of the elbow's. */
+function lowerPoint(tr: Lowered, p: Vec3, w: number, bend: number): Vec3 {
+  return add(tr.e, rotate(sub(add(tr.s, rotate(sub(p, tr.s), tr.k, tr.a * w)), tr.e), tr.ek, tr.ea * bend));
+}
+
 /** Where the body's middle is at a height, fore and aft. */
 function bodyAt(y: number, pelvis: Vec3, neck: Vec3): number {
   return pelvis[0] + (neck[0] - pelvis[0]) * Math.max(0, Math.min(1, (y - pelvis[1]) / Math.max(1e-6, neck[1] - pelvis[1])));
@@ -611,7 +651,7 @@ export function rigMesh(data: Float32Array, count: number, rig: PersonRig): bool
   segs.push({ a: neck, b: head[1] > neck[1] ? add(head, mul(sub(head, neck), 0.6)) : add(neck, [0, 0.25, 0]), limb: rig.armed ? LIMB.upper : LIMB.upperFree, part: 'head', P: spine, Q: neck });
   // The arms, where the rig has them; a T or A pose lowered first.
   const lowered = !rig.armed && /^(t|a)-?pose$/i.test(rig.pose ?? '');
-  const turns: { s: Vec3; k: Vec3; a: number; side: number }[] = [];
+  const turns: Lowered[] = [];
   for (const [side, limb, sgn] of [['l', LIMB.armL, -1], ['r', LIMB.armR, 1]] as const) {
     const sh = pts[`shoulder_${side}`];
     const el = pts[`elbow_${side}`];
@@ -623,18 +663,7 @@ export function rigMesh(data: Float32Array, count: number, rig: PersonRig): bool
     const Q = rig.armed ? mids : el;
     segs.push({ a: sh, b: el, limb: lim, part: 'upperarm', P, Q });
     segs.push({ a: el, b: hand, limb: lim, part: 'forearm', P, Q });
-    if (lowered) {
-      const u = sub(el, sh);
-      const ul = len(u);
-      const want = hangDir(sgn);
-      if (ul > 1e-6) {
-        const un = mul(u, 1 / ul);
-        const ax: Vec3 = [un[1] * want[2] - un[2] * want[1], un[2] * want[0] - un[0] * want[2], un[0] * want[1] - un[1] * want[0]];
-        const al = len(ax);
-        const ang = Math.atan2(al, dot(un, want));
-        if (al > 1e-6) turns.push({ s: sh, k: mul(ax, 1 / al), a: ang, side: sgn });
-      }
-    }
+    if (lowered) turns.push(lowerArm(sh, el, wr, sgn, !rig.found));
   }
   // The weapon: its own piece of the mesh in the hands. Where none is, what is far before the body.
   const pieces = piecesOf(data, count, tall);
@@ -731,11 +760,11 @@ export function rigMesh(data: Float32Array, count: number, rig: PersonRig): bool
       const tr = turns.find((x) => x.side === (s.limb === LIMB.armL ? -1 : 1));
       if (tr) {
         const w = s.part === 'forearm' ? 1 : wP;
-        const q = add(tr.s, rotate(sub(p, tr.s), tr.k, tr.a * w));
+        const q = lowerPoint(tr, p, w, wQ);
         data[o] = q[0];
         data[o + 1] = q[1];
         data[o + 2] = q[2];
-        const n = rotate([data[o + 7], data[o + 8], data[o + 9]], tr.k, tr.a * w);
+        const n = rotate(rotate([data[o + 7], data[o + 8], data[o + 9]], tr.k, tr.a * w), tr.ek, tr.ea * wQ);
         data[o + 7] = n[0];
         data[o + 8] = n[1];
         data[o + 9] = n[2];
@@ -852,7 +881,7 @@ export const WEAPON_ARMS: readonly (readonly [number, number, number])[] = [
   [1.4, 0.45, 0.55],
   [0.8, 0.35, 0.45],
   [2.1, 0.55, 0.5],
-  [0.9, 1.3, 0.7],
+  [1.4, 0.72, 0.55],
   [0, 0, 0],
   [2.5, 2.2, 0.75],
 ];
@@ -885,8 +914,8 @@ export function firePart(state: number, progress: number): number {
   return ((state & 7) << 3) | Math.max(0, Math.min(7, Math.floor(progress * 8)));
 }
 
-/** How much of the aim pitch the arms follow at the eye. */
-export const WEAPON_ADS_AIM = 0.7;
+/** How far a held item (`LIMB.item`) comes up at the eye, metres; the arms for it are those of the ready with the hands as much higher. */
+export const WEAPON_ADS_LIFT = 0.12;
 
 /** How far a crouch lowers the hips, leg lengths; a tenth less on the move, so no knee goes through the ground. */
 export const CROUCH_DROP = 0.4;
@@ -925,20 +954,9 @@ export function readyGrip(rig: PersonRig, minY: number): Vec3 | null {
   let Q: Vec3 = [el[0], el[1], el[2]];
   // A T or A pose has its arms lowered first, as `rigMesh` does.
   if (!rig.armed && /^(t|a)-?pose$/i.test(rig.pose ?? '')) {
-    const u = sub(el, sh);
-    const ul = len(u);
-    const want = hangDir(1);
-    if (ul > 1e-6) {
-      const un = mul(u, 1 / ul);
-      const ax: Vec3 = [un[1] * want[2] - un[2] * want[1], un[2] * want[0] - un[0] * want[2], un[0] * want[1] - un[1] * want[0]];
-      const al = len(ax);
-      if (al > 1e-6) {
-        const k = mul(ax, 1 / al);
-        const a = Math.atan2(al, dot(un, want));
-        hand = add(sh, rotate(sub(hand, sh), k, a));
-        Q = add(sh, rotate(sub(el, sh), k, a));
-      }
-    }
+    const tr = lowerArm(sh, el, wr, 1, !rig.found);
+    hand = lowerPoint(tr, hand, 1, 1);
+    Q = tr.e;
   }
   const legWord = -(Math.round(L * 1000) + Math.min(0.999, kr));
   const m = new Float32Array(MESH_STRIDE * 2);
@@ -1081,7 +1099,7 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
     if (act === ACTION.reload && limb === LIMB.armL) wa[1] -= 0.45 * Math.sin(PI * pr);
     const kw = wa[0] !== 0 ? up * alive : 0;
     elbow = mix(elbow, wa[0], kw);
-    shoulder = mix(shoulder, wa[1] + (wcode === WEAPON.ads ? 1 : wto === WEAPON.ads ? wm : 0) * WEAPON_ADS_AIM * clamp(level, -0.8, 1.1), kw);
+    shoulder = mix(shoulder, wa[1] + (wcode === WEAPON.cower ? 0 : clamp(level, -0.8, 1.1)), kw);
     rotZ(out, Q0, Q1, elbow, wQ, point);
     rotZ(out, P0, P1, shoulder, wP, point);
     if (k > 0) rotX(out, P1, P2, (limb === LIMB.armL ? -1 : 1) * spread * k, wP, point);
@@ -1095,6 +1113,7 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
       out[1] = Q1;
       out[2] = Q2;
     }
+    if (limb === LIMB.item && point) out[1] += WEAPON_ADS_LIFT * (wcode === WEAPON.ads ? 1 : wto === WEAPON.ads ? wm : 0);
     rotZ(out, Q0, Q1, level + hold, wQ, point);
     rotZ(out, P0, P1, tau, wP, point);
     rotX(out, P1, P2, roll, wP, point);

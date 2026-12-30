@@ -20,7 +20,7 @@ import { AMBIENT, GROUND_COLOR, KNEE, SHEEN_BASE, SHEEN_COLOR, SHEEN_UP, SKY_COL
 import { SKIN_UV_STEPS } from '../figures/skinLayout';
 import { PAINT_WASH, SKIN_DARK, SKIN_HUE, SKIN_SAT, SKIN_SPARE, TINT_CUT, WASH_GAIN, WASH_RANGE } from '../figures/tint';
 import { POSE_ROW } from '../figures/clipFigure';
-import { ACTION, AIM_STEP, ANKLE, ARMS_BOUND, ARMS_UP, CROUCH_DROP, FOOT_DOWN, FOOT_UP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, STANCE_MARK, TEAM_WASH, EMPTY_HANDS, WEAPON, WEAPON_ADS_AIM, WEAPON_ARMS, WEAPON_HOLD, WEAPON_WAY, WEAPON_WAYS } from '../figures/personRig';
+import { ACTION, AIM_STEP, ANKLE, ARMS_BOUND, ARMS_UP, CROUCH_DROP, FOOT_DOWN, FOOT_UP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, STANCE_MARK, TEAM_WASH, EMPTY_HANDS, WEAPON, WEAPON_ADS_LIFT, WEAPON_ARMS, WEAPON_HOLD, WEAPON_WAY, WEAPON_WAYS } from '../figures/personRig';
 import { surfaceLightGlsl, surfaceLightWgsl } from './surfaceLight';
 
 /** `values[i]` for an integer shader variable `v` as a chain of choices (no arrays indexed at run time). GLSL. */
@@ -512,7 +512,7 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
     if (act == ${ACTION.reload} && limb < 4.5) wa.y -= 0.45 * sp;
     float kw = wa.x != 0.0 ? up * alive : 0.0;
     elbow = mix(elbow, wa.x, kw);
-    shoulder = mix(shoulder, wa.y + (wcode == ${WEAPON.ads} ? 1.0 : wto == ${WEAPON.ads} ? wm : 0.0) * ${f(WEAPON_ADS_AIM)} * clamp(level, -0.8, 1.1), kw);
+    shoulder = mix(shoulder, wa.y + (wcode == ${WEAPON.cower} ? 0.0 : clamp(level, -0.8, 1.1)), kw);
     o = personRotZ(o, Q.xy, elbow, wQ, point);
     o = personRotZ(o, P.xy, shoulder, wP, point);
     if (k > 0.0) o = personRotX(o, P.yz, (limb < 4.5 ? -1.0 : 1.0) * arms.z * k, wP, point);
@@ -522,6 +522,7 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
   } else if (limb > 0.5) {
     // A held item the hands do not hold now: all of it at one point, drawn as nothing.
     if (limb > 7.5 && point && (act == ${ACTION.surrender} || act == ${ACTION.cuffed} || (act == ${ACTION.weapon} && wraw < ${WEAPON_WAY} && (wraw >= ${EMPTY_HANDS} || wcode == ${WEAPON.holstered} || wcode == ${WEAPON.cower})))) o = Q;
+    if (limb > 7.5 && point) o.y += ${f(WEAPON_ADS_LIFT)} * (wcode == ${WEAPON.ads} ? 1.0 : wto == ${WEAPON.ads} ? wm : 0.0);
     o = personRotZ(o, Q.xy, limb > 6.5 ? level + hold : clamp(level, -0.8, 1.1) + nod, wQ, point);
     o = personRotZ(o, P.xy, tau, wP, point);
     o = personRotX(o, P.yz, roll, wP, point);
@@ -722,7 +723,7 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     if (act == ${ACTION.reload} && limb < 4.5) { wa.y -= 0.45 * sp; }
     let kw = select(0.0, up * alive, wa.x != 0.0);
     elbow = mix(elbow, wa.x, kw);
-    shoulder = mix(shoulder, wa.y + select(select(0.0, wm, wto == ${WEAPON.ads}), 1.0, wcode == ${WEAPON.ads}) * ${f(WEAPON_ADS_AIM)} * clamp(level, -0.8, 1.1), kw);
+    shoulder = mix(shoulder, wa.y + select(clamp(level, -0.8, 1.1), 0.0, wcode == ${WEAPON.cower}), kw);
     o = personRotZ(o, Q.xy, elbow, wQ, point);
     o = personRotZ(o, P.xy, shoulder, wP, point);
     if (k > 0.0) { o = personRotX(o, P.yz, select(1.0, -1.0, limb < 4.5) * arms.z * k, wP, point); }
@@ -732,6 +733,7 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
   } else if (limb > 0.5) {
     // A held item the hands do not hold now: all of it at one point, drawn as nothing.
     if (limb > 7.5 && point && (act == ${ACTION.surrender} || act == ${ACTION.cuffed} || (act == ${ACTION.weapon} && wraw < ${WEAPON_WAY}i && (wraw >= ${EMPTY_HANDS}i || wcode == ${WEAPON.holstered}i || wcode == ${WEAPON.cower}i)))) { o = Q; }
+    if (limb > 7.5 && point) { o.y += ${f(WEAPON_ADS_LIFT)} * select(select(0.0, wm, wto == ${WEAPON.ads}), 1.0, wcode == ${WEAPON.ads}); }
     o = personRotZ(o, Q.xy, select(clamp(level, -0.8, 1.1) + nod, level + hold, limb > 6.5), wQ, point);
     o = personRotZ(o, P.xy, tau, wP, point);
     o = personRotX(o, P.yz, roll, wP, point);

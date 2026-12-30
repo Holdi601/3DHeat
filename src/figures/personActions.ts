@@ -268,6 +268,11 @@ export function armsBetween(c: Change): [number, number] {
   return [ACTION.weapon, raw / 63];
 }
 
+/** Another item in the hands: it comes up from below (`c`: what the hands held, by any number). */
+export function armsWithNew(code: number, c: Change): [number, number] {
+  return c.share < 1 && code === WEAPON.ready ? [ACTION.weapon, weaponWay(WEAPON.low, 1 - eased(c.share)) / 63] : [ACTION.weapon, code / 63];
+}
+
 /** A shot's progress with the way the weapon is held in it (`firePart`). */
 export function shotFrom(code: number, progress: number): number {
   return firePart(code >= EMPTY_HANDS ? 0 : code, progress) / 63;
