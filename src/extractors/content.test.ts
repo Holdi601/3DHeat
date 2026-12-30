@@ -70,6 +70,9 @@ describe('new content notices', () => {
     const newer = n({ kind: 'newer', count: 14, action: null });
     expect(noticeText(newer)).toBe('Fake Racer: 14 maps or lists were made by a newer extractor than yours. They stay as they are.');
     expect(noticeButton(newer)).toBeNull();
+    const unknown = n({ kind: 'unknown', count: 52, action: null });
+    expect(noticeText(unknown)).toBe('Fake Racer: 52 maps or lists are already there, made by an unknown version of the extractor. They stay as they are.');
+    expect(noticeButton(unknown)).toBeNull();
     const again = n({ kind: 'again', count: 14, action: null, replaces: false });
     expect(noticeText(again)).toBe('Fake Racer was extracted again. 14 things could not be read by this version of the extractor.');
     expect(noticeButton(again)).toBeNull();

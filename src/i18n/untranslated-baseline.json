@@ -493,6 +493,7 @@
     "content.queued": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "content.button.cancel": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "content.working.extractingCount": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
+    "content.notice.unknown": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "crash.settings.toggle": "be bg bs ca cs da el et fi ga hr hu is ja ko lb lt lv mk mt no pl ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "crash.settings.hint": "be bg bs ca cs da el et fi ga hr hu is ja ko lb lt lv mk mt no pl ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "crash.settings.show": "be bg bs ca cs da el et fi ga hr hu is ja ko lb lt lv mk mt no pl ro ru sk sl sq sr sv tr uk zh zh-Hant",

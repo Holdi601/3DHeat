@@ -35,5 +35,6 @@
   "content.progress": "Extracting {done} of {total}…",
   "content.queued": "{count, plural, one {# more waits.} other {# more wait.}}",
   "content.button.cancel": "Cancel",
-  "content.working.extractingCount": "Adding new things in the background: {name} ({done} of {total})"
+  "content.working.extractingCount": "Adding new things in the background: {name} ({done} of {total})",
+  "content.notice.unknown": "{game}: {count, plural, one {# map or list is} other {# maps or lists are}} already there, made by an unknown version of the extractor. They stay as they are."
 }

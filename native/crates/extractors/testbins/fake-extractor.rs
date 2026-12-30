@@ -49,15 +49,15 @@ fn maps(levels: &Path, version: &str) -> Vec<(String, &'static str, Option<Strin
     let mut out: Vec<_> = have
         .iter()
         .map(|id| match entries.get(id).and_then(|e| e["extractor_version"].as_str()) {
-            // As the kit sees it: files without a record are an old extract.
-            None if levels.join("fakegame").join(format!("{id}.glb")).is_file() => (id.clone(), "current", None),
+            // As the kit sees it: files without a record are an old extract (a naive tool, `.fake-naive.txt`: new).
+            None if levels.join("fakegame").join(format!("{id}.glb")).is_file() && !levels.join(".fake-naive.txt").exists() => (id.clone(), "current", None),
             None => (id.clone(), "new", None),
             Some(v) if v == version => (id.clone(), "current", Some(v.to_string())),
             Some(v) => (id.clone(), "outdated", Some(v.to_string())),
         })
         .collect();
     for (id, e) in &entries {
-        if !have.contains(id) {
+        if !have.contains(id) && !id.starts_with("content:") {
             out.push((id.clone(), "missing", e["extractor_version"].as_str().map(String::from)));
         }
     }
@@ -111,6 +111,14 @@ fn write_catalog(levels: &Path) {
     std::fs::write(catalog_path(levels), json!({ "items": list }).to_string()).unwrap();
 }
 
+/// The catalogue made, and recorded as the kit records content (`content:catalog`).
+fn make_catalog(levels: &Path, version: &str) {
+    write_catalog(levels);
+    let mut man = manifest(levels);
+    man["entries"]["content:catalog"] = json!({ "extractor_version": version, "outputs": ["fakegame/catalog.json"] });
+    std::fs::write(manifest_path(levels), man.to_string()).unwrap();
+}
+
 fn extract_map(levels: &Path, version: &str, m: &str) -> bool {
     if m == "broken" {
         return false;
@@ -139,7 +147,7 @@ fn check_new(id: &str, version: &str, levels: &Path, auto: bool) -> Value {
             }
         }
         if catalog_state(levels) == Some("new") {
-            write_catalog(levels);
+            make_catalog(levels, version);
             done.push("content:catalog".to_string());
         }
     }
@@ -290,7 +298,7 @@ fn main() {
                 println!("{}", json!({ "event": "map", "index": i + 1, "id": m, "state": "ok", "detail": "" }));
             }
             for (i, c) in content.iter().enumerate() {
-                write_catalog(levels);
+                make_catalog(levels, &version);
                 ok += 1;
                 println!("{}", json!({ "event": "map", "index": chosen.len() + i + 1, "id": c, "state": "ok", "detail": "" }));
             }

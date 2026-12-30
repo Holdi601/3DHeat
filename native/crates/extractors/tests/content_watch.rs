@@ -270,7 +270,32 @@ async fn updates_never_downgrade_put_away_the_same_wait_for_the_game_and_show_pr
     let s = check(&m, None).await;
     assert!(notice(&s, "heat3d-new", "items").is_some_and(|n| !n["action"].is_null()), "a new build: try again");
 
-    // 4. The game runs: what the last look offered waits, no button.
+    // 4. Files whose version nothing tells (2026-12-30, the user's levels): a map there without a record,
+    // which a naive tool calls new, and one whose file is years newer than its record. Neither is made
+    // again, by the look itself or by a button.
+    std::fs::write(levels.join(".fake-naive.txt"), "1").unwrap();
+    std::fs::write(game.join("old1.glb"), b"made long ago").unwrap();
+    std::fs::write(game.join("m5.glb"), b"made later by hand").unwrap();
+    let mut rec: Value = serde_json::from_slice(&std::fs::read(game.join(content_watch::EXTRACT_RECORD)).unwrap()).unwrap();
+    rec["entries"]["m5"] = serde_json::json!({ "extractor_version": "1.0.0", "extracted_at": "2020-01-01T00:00:00Z", "outputs": ["fakegame/m5.glb"] });
+    std::fs::write(game.join(content_watch::EXTRACT_RECORD), rec.to_string()).unwrap();
+    let install = std::fs::read_to_string(levels.join(".fake-install.txt")).unwrap();
+    std::fs::write(levels.join(".fake-install.txt"), format!("{install}old1\nm5\n")).unwrap();
+    content_watch::set_auto_extract(&m, true).unwrap();
+    let s = check(&m, None).await;
+    assert_eq!(std::fs::read(game.join("old1.glb")).unwrap(), b"made long ago", "the look did not make it again");
+    assert_eq!(std::fs::read(game.join("m5.glb")).unwrap(), b"made later by hand");
+    let unknown = notice(&s, "heat3d-new", "unknown").expect("told").clone();
+    let ids: Vec<&str> = unknown["ids"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    assert!(ids.contains(&"old1") && ids.contains(&"m5") && unknown["action"].is_null(), "{unknown}");
+    for n in notices(&s, "heat3d-new") {
+        let list = serde_json::to_string(&n["action"]).unwrap();
+        assert!(!list.contains("old1") && !list.contains("\"m5\""), "offered: {n}");
+    }
+    std::fs::remove_file(levels.join(".fake-naive.txt")).unwrap();
+    content_watch::set_auto_extract(&m, false).unwrap();
+
+    // 5. The game runs: what the last look offered waits, no button.
     let game_exe = dir.join("fake-game").join(format!("game{}", std::env::consts::EXE_SUFFIX));
     std::fs::copy(&program, &game_exe).unwrap();
     let mut running = std::process::Command::new(&game_exe).args(["sleep", "30"]).spawn().unwrap();

@@ -35,5 +35,6 @@
   "content.progress": "Extrahiere {done} von {total}…",
   "content.queued": "{count, plural, one {# weitere wartet.} other {# weitere warten.}}",
   "content.button.cancel": "Abbrechen",
-  "content.working.extractingCount": "Fügt im Hintergrund Neues hinzu: {name} ({done} von {total})"
+  "content.working.extractingCount": "Fügt im Hintergrund Neues hinzu: {name} ({done} von {total})",
+  "content.notice.unknown": "{game}: {count, plural, one {# Karte oder Liste ist} other {# Karten oder Listen sind}} schon da, von einer unbekannten Version des Extraktors erstellt. Sie bleiben, wie sie sind."
 }

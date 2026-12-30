@@ -370,10 +370,14 @@ pub struct GameContent {
     /// What the check extracted by itself (new only), and what failed.
     pub auto_extracted: Vec<String>,
     pub failed: Vec<Failed>,
-    /// Taken out of the replace lists here (`hold_back_newer`): made by a newer extractor than the one
+    /// Taken out of the replace lists here (`hold_back`): made by a newer extractor than the one
     /// installed, so never offered to be made again by the older one (map ids, `content:<id>`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub made_newer: Vec<String>,
+    /// Taken out of the lists here (`hold_back`): its files are there, made by a version nothing tells
+    /// (no record, or files newer than it), so neither extracted by itself nor offered.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub made_unknown: Vec<String>,
     /// Which version made an entry of the replace lists, where an older tool's `status --json` says so
     /// (map ids, `content:<id>`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -502,13 +506,40 @@ pub fn from_map_status(tool: &str, s: &Status) -> ToolContent {
 pub const EXTRACT_RECORD: &str = ".heat3d-extract.json";
 const MAX_RECORD: u64 = 64 << 20;
 
-/// One record: its folder's name, its tool, and per entry (map id or `content:<id>`, lower case) the
-/// version that made it and the game's build then.
+/// One entry of a record: the version that made it, the game's build then, when (seconds since 1970)
+/// and the files it wrote (relative to the levels folder).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Entry {
+    pub version: String,
+    pub build: Option<String>,
+    pub at: Option<u64>,
+    pub outputs: Vec<String>,
+}
+
+/// One record: its folder's name, its tool, and its entries (map id or `content:<id>`, lower case).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Record {
     pub folder: String,
     pub extractor: Option<String>,
-    pub entries: HashMap<String, (String, Option<String>)>,
+    pub entries: HashMap<String, Entry>,
+}
+
+/// `2026-12-23T00:06:24Z` as seconds since 1970.
+fn iso_secs(s: &str) -> Option<u64> {
+    let b = s.as_bytes();
+    if b.len() < 19 || b[4] != b'-' || b[7] != b'-' || b[10] != b'T' {
+        return None;
+    }
+    let n = |r: std::ops::Range<usize>| s.get(r)?.parse::<i64>().ok();
+    let (y, m, d, hh, mm, ss) = (n(0..4)?, n(5..7)?, n(8..10)?, n(11..13)?, n(14..16)?, n(17..19)?);
+    // Days from the civil date (H. Hinnant's algorithm).
+    let y2 = if m <= 2 { y - 1 } else { y };
+    let era = y2.div_euclid(400);
+    let yoe = y2 - era * 400;
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    u64::try_from(days * 86_400 + hh * 3600 + mm * 60 + ss).ok()
 }
 
 /// Reads a record (`folder`: the name of the folder it lies in, "" for the levels folder itself).
@@ -522,9 +553,11 @@ pub fn parse_record(folder: &str, bytes: &[u8]) -> Option<Record> {
             .iter()
             .take(100_000)
             .filter_map(|(k, e)| {
-                let ver = e.get("extractor_version").and_then(Value::as_str)?;
+                let version = clip(e.get("extractor_version").and_then(Value::as_str)?, 64);
                 let build = e.get("game_build").and_then(|b| b.as_str().map(|x| clip(x, 100)).or_else(|| b.as_u64().map(|n| n.to_string())));
-                Some((k.to_lowercase(), (clip(ver, 64), build)))
+                let at = e.get("extracted_at").and_then(Value::as_str).and_then(iso_secs);
+                let outputs = e.get("outputs").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).take(64).map(|o| clip(o, 400)).collect()).unwrap_or_default();
+                Some((k.to_lowercase(), Entry { version, build, at, outputs }))
             })
             .collect(),
     })
@@ -535,26 +568,47 @@ fn plain(s: &str) -> String {
     s.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_lowercase()).collect()
 }
 
-/// Which version of `tool` made `id` (a map id or `content:<id>`) of `game`, whose build now is `build`,
-/// by the records. Where several of the tool's records hold the id (one tool, several games), the one
-/// in the game's own folder decides, else the one made on the game's current build, else the newest
-/// (so an older tool is never offered to replace what a newer one may have made).
-pub fn made_with(records: &[Record], tool: &str, game: &str, build: Option<&str>, id: &str) -> Option<String> {
+/// The record entry of `tool` for `id` (a map id or `content:<id>`) of `game`, whose build now is `build`.
+/// Where several of the tool's records hold the id (one tool, several games), the one in the game's own
+/// folder decides, else the one made on the game's current build, else the newest (so an older tool is
+/// never offered to replace what a newer one may have made).
+pub fn pick<'a>(records: &'a [Record], tool: &str, game: &str, build: Option<&str>, id: &str) -> Option<&'a Entry> {
     let id = id.to_lowercase();
-    let held: Vec<(&Record, &(String, Option<String>))> =
-        records.iter().filter(|r| r.extractor.as_deref().is_none_or(|x| x == tool)).filter_map(|r| r.entries.get(&id).map(|e| (r, e))).collect();
+    let held: Vec<(&Record, &Entry)> = records.iter().filter(|r| r.extractor.as_deref().is_none_or(|x| x == tool)).filter_map(|r| r.entries.get(&id).map(|e| (r, e))).collect();
     if held.len() <= 1 {
-        return held.first().map(|(_, e)| e.0.clone());
+        return held.first().map(|(_, e)| *e);
     }
     let g = plain(game);
     if let Some((_, e)) = held.iter().find(|(r, _)| !g.is_empty() && plain(&r.folder) == g) {
-        return Some(e.0.clone());
+        return Some(e);
     }
-    let same_build: Vec<_> = held.iter().filter(|(_, e)| build.is_some() && e.1.as_deref() == build).collect();
+    let same_build: Vec<_> = held.iter().filter(|(_, e)| build.is_some() && e.build.as_deref() == build).collect();
     if same_build.len() == 1 {
-        return Some(same_build[0].1 .0.clone());
+        return Some(same_build[0].1);
     }
-    held.iter().map(|(_, e)| e.0.clone()).max_by(|a, b| heat3d_plugins::compare_versions(a, b))
+    held.iter().map(|(_, e)| *e).max_by(|a, b| heat3d_plugins::compare_versions(&a.version, &b.version))
+}
+
+/// Which version of `tool` made `id` of `game`, by the records (`pick`).
+pub fn made_with(records: &[Record], tool: &str, game: &str, build: Option<&str>, id: &str) -> Option<String> {
+    pick(records, tool, game, build, id).map(|e| e.version.clone())
+}
+
+/// A file of the entry written well after the record says it was made (an hour and more): something
+/// else made it later, so the record's version says nothing about it.
+pub fn rewritten(levels: &Path, e: &Entry) -> bool {
+    let Some(at) = e.at else { return false };
+    e.outputs.iter().filter(|o| !o.contains("..") && !Path::new(o).is_absolute()).any(|o| {
+        std::fs::metadata(levels.join(o)).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).is_some_and(|t| t.as_secs() > at + HOUR)
+    })
+}
+
+/// What made an entry, as far as can be told.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Made {
+    Version(String),
+    /// Its files are there, but nothing says which version made them (no record, or files newer than it).
+    Unknown,
 }
 
 /// Whether `made` is a newer version than `installed` (both have to read as versions).
@@ -564,27 +618,79 @@ pub fn newer_than(made: &str, installed: &str) -> bool {
         && heat3d_plugins::compare_versions(made, installed) == std::cmp::Ordering::Greater
 }
 
-/// Takes out of the replace lists what a newer extractor than the one installed (`installed`) made:
-/// the older one would make it again worse (2026-12-23: an app's older tools replaced maps newer
-/// ones had made). `made(game, id)` says which version made an entry (map id or `content:<id>`), where
-/// the tool's own answer (`made_by`) does not. Made by another but older version stays offered.
-pub fn hold_back_newer(c: &mut ToolContent, installed: &str, made: impl Fn(&GameContent, &str) -> Option<String>) {
+/// Takes out of the lists what the installed tool (`installed`) must not make again (2026-12-23: an
+/// app's older tools replaced maps newer ones had made):
+/// - to replace: what a newer version made (`made_newer`), and what an unknown version made (`made_unknown`:
+///   files newer than their record, or no record and no version from the tool at all);
+/// - "new": what is there already without a record (`exists`), also `made_unknown`: never extracted by
+///   itself, never offered as new.
+///
+/// `made(game, id)` says what made an entry (map id or `content:<id>`); else the tool's own answer
+/// (`made_by`). Made by another but older version stays offered.
+pub fn hold_back(c: &mut ToolContent, installed: &str, made: impl Fn(&GameContent, &str) -> Option<Made>, exists: impl Fn(&GameContent, &str) -> bool) {
     for g in &mut c.games {
-        let mut held = vec![];
-        let mut keep = |id: String, g: &GameContent| {
-            let v = g.made_by.get(&id).cloned().or_else(|| made(g, &id));
-            if v.is_some_and(|v| newer_than(&v, installed)) {
-                held.push(id);
+        let (mut newer, mut unknown) = (vec![], vec![]);
+        let view = g.clone();
+        let mut keep = |id: String| match made(&view, &id).or_else(|| view.made_by.get(&id).cloned().map(Made::Version)) {
+            Some(Made::Unknown) => {
+                unknown.push(id);
                 false
-            } else {
-                true
+            }
+            Some(Made::Version(v)) if newer_than(&v, installed) => {
+                newer.push(id);
+                false
+            }
+            Some(Made::Version(_)) => true,
+            // Nothing names it (no record, no version from the tool): what made its files is unknown.
+            None => {
+                unknown.push(id);
+                false
             }
         };
-        let view = g.clone();
-        g.replace_maps.retain(|id| keep(id.clone(), &view));
-        g.replace_content.retain(|id| keep(format!("content:{id}"), &view));
-        g.made_newer.extend(held);
+        g.replace_maps.retain(|id| keep(id.clone()));
+        g.replace_content.retain(|id| keep(format!("content:{id}")));
+        g.new_maps.retain(|id| {
+            let there = exists(&view, id);
+            if there {
+                unknown.push(id.clone());
+            }
+            !there
+        });
+        g.made_newer.extend(newer);
+        g.made_unknown.extend(unknown);
     }
+}
+
+/// The names of what lies in the levels folder (lower case): every `.glb` file's name without its
+/// extension and every folder's name, three folders deep below each game's folder (not the packs).
+pub fn level_names(levels: &Path) -> BTreeSet<String> {
+    fn walk(d: &Path, depth: u32, out: &mut BTreeSet<String>, budget: &mut usize) {
+        let Ok(list) = std::fs::read_dir(d) else { return };
+        for e in list.flatten() {
+            if *budget == 0 {
+                return;
+            }
+            *budget -= 1;
+            let p = e.path();
+            let name = e.file_name().to_string_lossy().to_lowercase();
+            if p.is_dir() {
+                if depth == 0 && (name.starts_with('.') || name == "model-packs" || name == "figure-packs" || name == "node_modules") {
+                    continue;
+                }
+                if depth > 0 {
+                    out.insert(name);
+                }
+                if depth < 4 {
+                    walk(&p, depth + 1, out, budget);
+                }
+            } else if let Some(stem) = name.strip_suffix(".glb") {
+                out.insert(stem.to_string());
+            }
+        }
+    }
+    let mut out = BTreeSet::new();
+    walk(levels, 0, &mut out, &mut 200_000);
+    out
 }
 
 /// The records in the levels folder and the folders right below it.
@@ -703,6 +809,7 @@ pub fn notices(c: &ToolContent, seen: &BTreeMap<String, String>) -> Vec<Notice> 
         push("replace", replace.len(), &replace, vec![], true, Some(json!({ "game": g.game, "maps": g.replace_maps, "content": content })), "");
         push("added", g.auto_extracted.len(), &g.auto_extracted, vec![], false, None, c.at.as_deref().unwrap_or(""));
         push("newer", g.made_newer.len(), &g.made_newer, vec![], false, None, "");
+        push("unknown", g.made_unknown.len(), &g.made_unknown, vec![], false, None, "");
     }
     out
 }
@@ -1066,13 +1173,41 @@ async fn add_new(m: &Arc<Manager>, t: &Tool, games: &[Option<String>], levels: &
             return Err("extracting again what was cut off ended with an error".into());
         }
     }
-    let new = cut_off::new_ids(&found);
+    let mut new = cut_off::new_ids(&found);
+    // What is there already without a record is not new (made by an unknown version): left alone.
+    let names = if new.is_empty() { BTreeSet::new() } else { level_names(levels) };
+    let there = skip_existing(&mut new, &names);
     if !new.is_empty() {
         cut_off::begin(levels, &t.id, &new).map_err(|e| format!("the levels folder: {e}"))?;
-        check_new(m, t, games, true, yields).await?;
+        if there {
+            // Only the truly new ones, by name; then the plain look again, so the status file follows.
+            for (game, ids) in &new {
+                let (_, mut c) = m.command_as(&t.id, true).map_err(|e| e.to_string())?;
+                c.arg("extract").args(ids).args(["--game", game]);
+                let (ok, _) = output(m, c, EXTRACT_TIMEOUT, 16 << 20, yields).await.map_err(|e| format!("extracting what is new: {e}"))?;
+                if !ok {
+                    return Err("extracting what is new ended with an error".into());
+                }
+            }
+            check_new(m, t, games, false, yields).await?;
+        } else {
+            check_new(m, t, games, true, yields).await?;
+        }
     }
     cut_off::done(levels, &t.id);
     Ok(())
+}
+
+/// Takes out of `new` the map ids whose files are there already (`names`, `level_names`): true when it took any.
+pub fn skip_existing(new: &mut cut_off::Ids, names: &BTreeSet<String>) -> bool {
+    let mut took = false;
+    for ids in new.values_mut() {
+        let before = ids.len();
+        ids.retain(|id| id.starts_with("content:") || !names.contains(&id.to_lowercase()));
+        took |= ids.len() != before;
+    }
+    new.retain(|_, ids| !ids.is_empty());
+    took
 }
 
 /// Asks one tool. `auto`: with `--auto-extract` (the setting, for a check-new tool); `yields`: the regular look.
@@ -1337,7 +1472,7 @@ impl Drop for Pending {
 }
 
 /// The tool's result as the user sees it, and its notices before what the user put away, an Update
-/// tried and a running game change them: what a newer extractor made held back (`hold_back_newer`).
+/// tried and a running game change them: what a newer or unknown version made held back (`hold_back`).
 fn offered(m: &Manager, t: &Tool, run: Option<&ToolRun>, seen: &BTreeMap<String, String>) -> (Option<ToolContent>, Option<String>, Vec<Notice>) {
     let content = match run.and_then(|r| r.verb) {
         Some(Verb::Status) => run.and_then(|r| r.fallback.clone()).map(Ok),
@@ -1349,20 +1484,33 @@ fn offered(m: &Manager, t: &Tool, run: Option<&ToolRun>, seen: &BTreeMap<String,
         None => (None, run.and_then(|r| r.error.clone())),
     };
     let Some(c) = content.as_mut() else { return (None, error, vec![]) };
-    if c.games.iter().any(|g| !g.replace_maps.is_empty() || !g.replace_content.is_empty()) {
+    if c.games.iter().any(|g| !g.replace_maps.is_empty() || !g.replace_content.is_empty() || !g.new_maps.is_empty()) {
         let kept = m.inner.lock().unwrap().status.get(&t.id).cloned();
+        let levels = m.levels();
         let records = {
             let mut inner = m.watch.inner.lock().unwrap();
-            read_records(&m.levels(), &mut inner.records)
+            read_records(&levels, &mut inner.records)
         };
-        hold_back_newer(c, &t.version, |g, id| {
-            // The tool's own `status --json`, as the panel keeps it, knows its games apart; else the records.
-            let line = kept.as_ref().and_then(|s| s.games.iter().find(|x| x.game == g.game)).and_then(|x| match id.strip_prefix("content:") {
-                Some(cid) => x.content.iter().find(|l| l.id == cid),
-                None => x.maps.iter().find(|l| l.id == id),
-            });
-            line.and_then(|l| l.extracted_version.clone()).or_else(|| made_with(&records, &t.id, &g.game, g.build.as_deref(), id))
-        });
+        // Read now (only while something is called new): a button must never offer a file that is there.
+        let names = c.games.iter().any(|g| !g.new_maps.is_empty()).then(|| level_names(&levels));
+        hold_back(
+            c,
+            &t.version,
+            |g, id| {
+                let entry = pick(&records, &t.id, &g.game, g.build.as_deref(), id);
+                // Files newer than their record: the record's version says nothing about them.
+                if entry.is_some_and(|e| rewritten(&levels, e)) {
+                    return Some(Made::Unknown);
+                }
+                // The tool's own `status --json`, as the panel keeps it, knows its games apart; else the records.
+                let line = kept.as_ref().and_then(|s| s.games.iter().find(|x| x.game == g.game)).and_then(|x| match id.strip_prefix("content:") {
+                    Some(cid) => x.content.iter().find(|l| l.id == cid),
+                    None => x.maps.iter().find(|l| l.id == id),
+                });
+                line.and_then(|l| l.extracted_version.clone()).or_else(|| entry.map(|e| e.version.clone())).map(Made::Version)
+            },
+            |_, id| names.as_ref().is_some_and(|n| n.contains(&id.to_lowercase())),
+        );
     }
     let list = notices(c, seen);
     (content, error, list)
@@ -1750,8 +1898,8 @@ mod tests {
             games: vec![GameContent { game: "il2".into(), label: "IL-2".into(), found: true, replace_maps: vec!["Kuban".into(), "Moscow".into()], ..Default::default() }],
             ..Default::default()
         };
-        let made = |_: &GameContent, id: &str| made_with(&records, "heat3d-bf", "il2", None, id).or_else(|| (id == "Moscow").then(|| "0.8.0".into()));
-        hold_back_newer(&mut c, "0.9.0", made);
+        let made = |_: &GameContent, id: &str| made_with(&records, "heat3d-bf", "il2", None, id).or_else(|| (id == "Moscow").then(|| "0.8.0".into())).map(Made::Version);
+        hold_back(&mut c, "0.9.0", made, |_, _| false);
         assert_eq!((c.games[0].replace_maps.clone(), c.games[0].made_newer.clone()), (vec!["Moscow".to_string()], vec!["Kuban".to_string()]), "made by an older one: offered");
         let n = notices(&c, &BTreeMap::new());
         assert_eq!(n.iter().map(|n| (n.kind, n.count, n.action.is_some())).collect::<Vec<_>>(), [("replace", 1, true), ("newer", 1, false)]);
@@ -1759,8 +1907,89 @@ mod tests {
         let s = crate::maps::parse_status(br#"{"version":"1.6.0","games":[{"game":"forza","label":"Forza","found":true,
             "maps":[{"id":"a","state":"outdated","extracted_version":"1.7.0"},{"id":"b","state":"outdated","extracted_version":"1.5.0"}]}]}"#);
         let mut c = from_map_status("heat3d-forza", &s);
-        hold_back_newer(&mut c, "1.6.0", |_, _| None);
+        hold_back(&mut c, "1.6.0", |_, _| None, |_, _| false);
         assert_eq!((c.games[0].replace_maps.clone(), c.games[0].made_newer.clone()), (vec!["b".to_string()], vec!["a".to_string()]));
+    }
+
+    /// The coordinator's check of the user's levels (2026-12-30): folders without any record (52 R6 maps,
+    /// 39 Ready or Not maps, six Battlefield games), and maps whose files are hours newer than their record
+    /// (CS2, DCS). Neither may be made again by a tool that cannot tell what made them.
+    #[test]
+    fn what_an_unknown_version_made_is_left_alone() {
+        assert_eq!(iso_secs("1970-01-02T00:00:01Z"), Some(86_401));
+        assert_eq!(iso_secs("2026-12-23T00:06:24Z"), Some(1_797_984_384));
+        assert_eq!(iso_secs("yesterday"), None);
+        let dir = std::env::temp_dir().join(format!("heat3d-cw-unknown-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("cs2").join("de_nuke")).unwrap();
+        std::fs::write(dir.join("cs2").join("de_nuke").join("de_nuke.glb"), b"glTF").unwrap();
+        std::fs::create_dir_all(dir.join("r6").join("Bank")).unwrap();
+        std::fs::write(dir.join("r6").join("Bank").join("bank_level.glb"), b"glTF").unwrap();
+        std::fs::create_dir_all(dir.join("model-packs").join("pack")).unwrap();
+        std::fs::write(dir.join("model-packs").join("pack").join("tank.glb"), b"glTF").unwrap();
+        let rec = |at: &str| {
+            parse_record("cs2", json!({ "extractor": "heat3d-cs2", "entries": { "de_nuke": { "extractor_version": "1.9.0", "extracted_at": at, "outputs": ["cs2/de_nuke/de_nuke.glb"] } } }).to_string().as_bytes()).unwrap()
+        };
+        // The file was written now: years after a record of 2020, not after one of a minute ago.
+        let old = vec![rec("2020-01-01T00:00:00Z")];
+        let e = pick(&old, "heat3d-cs2", "cs2", None, "de_nuke").unwrap();
+        assert!(rewritten(&dir, e));
+        let fresh = vec![rec(&{
+            let t = now();
+            let (d, s) = (t / 86_400, t % 86_400);
+            // Civil date of `d` (the inverse of iso_secs), good enough for the test.
+            let z = d as i64 + 719_468;
+            let era = z.div_euclid(146_097);
+            let doe = z - era * 146_097;
+            let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+            let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+            let mp = (5 * doy + 2) / 153;
+            let day = doy - (153 * mp + 2) / 5 + 1;
+            let month = if mp < 10 { mp + 3 } else { mp - 9 };
+            let year = yoe + era * 400 + i64::from(month <= 2);
+            format!("{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z", s / 3600, s / 60 % 60, s % 60)
+        })];
+        assert!(!rewritten(&dir, pick(&fresh, "heat3d-cs2", "cs2", None, "de_nuke").unwrap()));
+        // The names in the levels folder: files and folders of the games, not the packs.
+        let names = level_names(&dir);
+        assert!(names.contains("de_nuke") && names.contains("bank") && names.contains("bank_level"));
+        assert!(!names.contains("tank") && !names.contains("pack"));
+        // De_nuke "to replace" but rewritten, de_dust2 "to replace" but named by no record, Bank "new" but
+        // there: all left alone and told.
+        let mut c = ToolContent {
+            tool: "heat3d-cs2".into(),
+            games: vec![GameContent {
+                game: "cs2".into(),
+                label: "CS2".into(),
+                found: true,
+                replace_maps: vec!["de_nuke".into(), "de_dust2".into()],
+                new_maps: vec!["Bank".into(), "Oregon".into()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        hold_back(
+            &mut c,
+            "1.11.0",
+            |g, id| {
+                let e = pick(&old, "heat3d-cs2", &g.game, None, id)?;
+                Some(if rewritten(&dir, e) { Made::Unknown } else { Made::Version(e.version.clone()) })
+            },
+            |_, id| names.contains(&id.to_lowercase()),
+        );
+        let g = &c.games[0];
+        assert_eq!((g.replace_maps.clone(), g.new_maps.clone()), (vec![], vec!["Oregon".to_string()]));
+        assert_eq!(g.made_unknown, ["de_nuke", "de_dust2", "Bank"]);
+        let n = notices(&c, &BTreeMap::new());
+        assert_eq!(n.iter().map(|n| (n.kind, n.count, n.action.is_some())).collect::<Vec<_>>(), [("maps", 1, true), ("unknown", 3, false)]);
+        // The look's own extract leaves out what is there.
+        let mut new: cut_off::Ids = BTreeMap::new();
+        new.insert("r6".into(), ["Bank".to_string(), "Oregon".to_string(), "content:catalog".to_string()].into_iter().collect());
+        new.insert("cs2".into(), ["de_nuke".to_string()].into_iter().collect());
+        assert!(skip_existing(&mut new, &names));
+        assert_eq!(new.len(), 1);
+        assert_eq!(new["r6"].iter().cloned().collect::<Vec<_>>(), ["Oregon", "content:catalog"]);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     fn notice_of(kind: &'static str, sig: &str) -> Notice {

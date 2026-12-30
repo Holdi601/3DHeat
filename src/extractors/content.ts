@@ -8,7 +8,8 @@
  * (`POST /extract/<tool>` with the notice's `action`; while the tool is busy it
  * waits its turn), "Cancel" stops it and the ones waiting (`POST /cancel/<tool>`),
  * "Not now" puts a notice away until something else is new. Some notices only
- * tell: `newer` (made by a newer extractor, left as they are), `again` (updated,
+ * tell: `newer` (made by a newer extractor, left as they are), `unknown` (there
+ * already, made by a version nothing tells: left as they are), `again` (updated,
  * and this version still cannot read them), `waiting` (the game runs or updates).
  */
 
@@ -22,7 +23,7 @@ export interface Notice {
   tool: string;
   game: string;
   label: string;
-  kind: 'maps' | 'content' | 'items' | 'replace' | 'added' | 'newer' | 'again' | 'waiting';
+  kind: 'maps' | 'content' | 'items' | 'replace' | 'added' | 'newer' | 'unknown' | 'again' | 'waiting';
   count: number;
   ids: string[];
   itemKinds: string[];
@@ -98,6 +99,8 @@ export function noticeText(n: Notice): string {
       return t('content.notice.replace', v);
     case 'newer':
       return t('content.notice.newer', v);
+    case 'unknown':
+      return t('content.notice.unknown', v);
     case 'again':
       return t('content.notice.again', v);
     case 'waiting':
