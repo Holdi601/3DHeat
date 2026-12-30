@@ -34,6 +34,7 @@
   "teamwork.rooms.open": "{count, plural, one {# Stelle zum Anschauen} other {# Stellen zum Anschauen}}",
   "teamwork.floor.show": "Auf den Boden malen, wer wohin schaut",
   "teamwork.floor.side": "Wessen Blick",
+  "teamwork.floor.wait": "Klicke unten auf eine Zeile oder drücke auf Abspielen, um es zu sehen.",
   "teamwork.floor.open": "hier hat noch niemand hingeschaut",
   "teamwork.floor.bar": "ein Zugang, den niemand bewacht (weiß: bewacht)",
   "teamwork.group.look": "Einen Blick wert ({count})",

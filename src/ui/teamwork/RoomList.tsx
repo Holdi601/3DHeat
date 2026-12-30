@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { list, num, t } from '../../i18n';
 import type { TeamDone } from '../../teamwork/client';
+import { useStore } from '../../state/store';
 import { useTeamFloor } from '../../teamwork/floorNow';
 import { beganIn, coloursOf, roomNumbers } from '../../teamwork/paint';
 import { roomFinding, roomId } from '../../teamwork/roomShow';
@@ -35,6 +36,7 @@ export function FloorSwitch({ done, round }: { done: TeamDone; round: number }) 
   const on = useTeamFloor((s) => s.on);
   const side = useTeamFloor((s) => s.side);
   const colours = useMemo(() => coloursOf(done.report), [done]);
+  const whole = useStore((s) => s.timeline.mode === 'all');
   const engine = useEngine();
   useEffect(() => {
     engine?.invalidate(2);
@@ -45,6 +47,7 @@ export function FloorSwitch({ done, round }: { done: TeamDone; round: number }) 
   return (
     <div className="tw-floor" data-testid="teamwork-floor" data-usage="teamwork:floor">
       <Check label={t('teamwork.floor.show')} checked={on} onChange={(v) => useTeamFloor.setState({ on: v })} />
+      {on && whole && <p className="tw-dim">{t('teamwork.floor.wait')}</p>}
       {on && (
         <>
           {watch.sides.length > 1 && (

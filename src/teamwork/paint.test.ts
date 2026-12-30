@@ -85,8 +85,9 @@ it('people keep their colour, rooms their number', () => {
   const c = coloursOf(r);
   expect(c.get(0)).not.toEqual(c.get(1));
   const n = roomNumbers(r);
-  expect(n.get(roomAt(r.plan!, 0, 0, 3))).toBe(1);
-  expect(n.get(roomAt(r.plan!, 0, 0, -3))).toBe(2);
+  // The first they went into, not the hall they set out from.
+  expect(n.get(roomAt(r.plan!, 0, 0, -3))).toBe(1);
+  expect(n.get(roomAt(r.plan!, 0, 0, 3))).toBe(2);
 });
 
 it('squares a finding names are painted as they are', () => {

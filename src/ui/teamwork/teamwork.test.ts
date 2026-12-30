@@ -6,7 +6,7 @@ import { sayRoom } from './RoomList';
 import { numbersOf, sayFinding, sideName } from './say';
 
 const door = { name: 'BP_Door_7', source: 'level' } as Door;
-const done = { people: ['Ann', 'Ben', 'Cid'].map((name) => ({ name, side: 0, role: 'team' as const })), report: { doors: [door], rooms: [{ round: 0, t: 4, room: 3 }] } as TeamReport };
+const done = { people: ['Ann', 'Ben', 'Cid'].map((name) => ({ name, side: 0, role: 'team' as const })), report: { doors: [door], rooms: [{ round: 0, t: 4, room: 3 }], watch: [] as unknown } as TeamReport };
 const f = (kind: FindingKind, facts: Finding['facts'] = {}, people = [0, 1, 2]): Finding => ({ id: 'x', kind, tone: 'look', round: 0, t: 0, t0: 0, t1: 0, side: 0, people, facts: { door: 'BP_Door_7', source: 'level', ...facts }, numbers: [], marks: [], at: [0, 0, 0], weight: 1 });
 const ALL: [FindingKind, Finding['facts']][] = [
   ['entry', { ways: 'left,right,straight', span: 2 }],

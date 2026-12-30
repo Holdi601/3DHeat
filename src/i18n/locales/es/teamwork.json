@@ -34,6 +34,7 @@
   "teamwork.rooms.open": "{count, plural, one {# thing worth a look} other {# things worth a look}}",
   "teamwork.floor.show": "Paint on the floor who looks where",
   "teamwork.floor.side": "Whose view",
+  "teamwork.floor.wait": "Click a line below or press play to see it.",
   "teamwork.floor.open": "nobody has looked here yet",
   "teamwork.floor.bar": "a way in nobody is watching (white: watched)",
   "teamwork.group.look": "Worth a look ({count})",

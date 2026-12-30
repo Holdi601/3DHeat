@@ -62,10 +62,12 @@ export function coloursOf(rep: TeamReport): Map<number, Rgb> {
   return out;
 }
 
-/** The rooms' numbers: the first one gone into is 1, and keeps it in later rounds. */
-export function roomNumbers(rep: Pick<TeamReport, 'rooms'>): Map<number, number> {
+/** The rooms' numbers: the first one gone into is 1, and keeps it in later rounds; where a team only set out from comes last. */
+export function roomNumbers(rep: Pick<TeamReport, 'rooms' | 'watch'>): Map<number, number> {
   const out = new Map<number, number>();
-  for (const l of [...rep.rooms].sort((a, b) => a.round - b.round || a.t - b.t)) if (!out.has(l.room)) out.set(l.room, out.size + 1);
+  const began = (l: RoomLog) => rep.watch.some((w) => w.round === l.round && beganIn(l, w));
+  const rooms = [...rep.rooms].sort((a, b) => a.round - b.round || a.t - b.t);
+  for (const l of [...rooms.filter((l) => !began(l)), ...rooms.filter(began)]) if (!out.has(l.room)) out.set(l.room, out.size + 1);
   return out;
 }
 
