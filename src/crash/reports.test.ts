@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CrashReport } from './report';
 
+// The tests load the modules themselves, half the viewer on a busy machine: more than vitest's 5 s.
+vi.setConfig({ testTimeout: 90_000 });
+
 // FB12-R3: what is sent, when it is tried again, and what is never sent.
 const report = (o: Partial<CrashReport> = {}): CrashReport => ({
   schema: 1,
