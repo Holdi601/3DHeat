@@ -5,6 +5,9 @@
  * six pictures of each, the camera still and beside the person. Beside the pictures it measures on the figures as
  * drawn: how many of them change their pose while they move.
  *
+ * It starts only with 25 GB of memory free and ends its browser above 10 GB (WALK_NEED_FREE_GB, WALK_BROWSER_LIMIT_GB).
+ * `--commit`: fails unless the page is the checkout this script lies in (the server must be this checkout's own).
+ *
  *   node tools/check-walk.mjs --data=<recording> --out=<folder> [--level=<game>/<name>] [--url=...] [--webgl] [--only=walk,run]
  *
  * Fails (exit 1) when a person who moves is drawn in one unchanging pose, when a movement the recording has is not
@@ -12,7 +15,10 @@
  */
 
 import { chromium } from 'playwright';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { freemem } from 'node:os';
+import { join, resolve } from 'node:path';
 
 const argv = process.argv.slice(2);
 const opt = (name) => argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? null;
@@ -23,15 +29,47 @@ if (!DATA || !OUT) {
   process.exit(2);
 }
 mkdirSync(OUT, { recursive: true });
+const NEED_FREE_GB = Number(process.env.WALK_NEED_FREE_GB ?? 25);
+const LIMIT_GB = Number(process.env.WALK_BROWSER_LIMIT_GB ?? 10);
+if (freemem() < NEED_FREE_GB * 2 ** 30) {
+  console.log(`not run: ${(freemem() / 2 ** 30).toFixed(1)} GB of memory free, ${NEED_FREE_GB} GB needed (WALK_NEED_FREE_GB)`);
+  process.exit(2);
+}
+const MARK = `--check-walk-${process.pid}`;
 const base = opt('url') ?? 'http://127.0.0.1:5273/';
 const body = readFileSync(DATA);
 const name = DATA.split(/[\\/]/).pop().replace(/[^\w.-]/g, '_');
+if (argv.includes('--commit')) {
+  // A file only this checkout has, asked of the server: another agent's build answers without it.
+  const file = join(resolve(import.meta.dirname), `${MARK.slice(2)}.txt`);
+  writeFileSync(file, MARK);
+  const got = await fetch(`${base}tools/${MARK.slice(2)}.txt`).then((r) => r.text(), () => '');
+  rmSync(file, { force: true });
+  if (got !== MARK) {
+    console.log(`FAIL: ${base} does not serve this checkout`);
+    process.exit(1);
+  }
+}
 const browser = await chromium.launch({
   channel: 'msedge',
   headless: true,
-  args: ['--enable-unsafe-webgpu', '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND'],
+  args: ['--enable-unsafe-webgpu', '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND', MARK],
 });
 let failed = 0;
+let mostGb = 0;
+const watchdog = setInterval(() => {
+  if (process.platform !== 'win32') return;
+  // The browser and its children (page, graphics), which do not carry its command line's mark.
+  const ps = `$p = Get-CimInstance Win32_Process; $r = @($p | Where-Object { $_.CommandLine -like '*${MARK}*' -and $_.Name -notlike 'powershell*' } | ForEach-Object ProcessId); ($p | Where-Object { $r -contains $_.ProcessId -or $r -contains $_.ParentProcessId } | Measure-Object -Property PrivatePageCount -Sum).Sum`;
+  execFile('powershell.exe', ['-NoProfile', '-Command', ps], { windowsHide: true }, (_e, out) => {
+    const gb = (Number(String(out).trim()) || 0) / 2 ** 30;
+    mostGb = Math.max(mostGb, gb);
+    if (gb <= LIMIT_GB) return;
+    console.log(`FAIL: the browser holds ${gb.toFixed(1)} GB (limit ${LIMIT_GB} GB): ended`);
+    process.exitCode = 1;
+    void browser.close().finally(() => process.exit(1));
+  });
+}, 5000);
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
   page.on('pageerror', (e) => console.log('  pageerror:', e.message));
@@ -301,6 +339,8 @@ try {
   }
   console.log(`  not in the recording: ${['stand', 'walk', 'run', 'sprint', 'sideways', 'backwards', 'crouch-walk', 'crawl', 'turn', 'air', 'fire', 'reload', 'death'].filter((k) => !found.best[k]).join(', ') || 'nothing'}`);
 } finally {
+  clearInterval(watchdog);
+  console.log(`  the browser's memory: ${mostGb.toFixed(1)} GB at most`);
   await browser.close();
 }
 console.log(failed ? `FAIL: ${failed}` : 'PASS');
