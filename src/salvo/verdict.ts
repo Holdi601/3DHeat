@@ -9,6 +9,10 @@
  *   course of a target that turned or changed speed is the target's doing, not the aim's.
  * - Luck: where the hits sit among the outcomes the spread gives with that aim (`luckP`, a mid-p percentile):
  *   under `UNLUCKY` unlucky, over `LUCKY` lucky. Grouping: how tight the shells lay against chance (`spreadP`).
+ * - A single shell judged in the upright plane at the target (War Thunder, `aimUp`): high or low instead of short
+ *   or long, only past `UP_OFF` (the replay's gun pitch is rough); a path into the ground (`missReason` "ground")
+ *   is the ground's doing; a miss with the aim on is said plainly to be unexplained (a building, the target's
+ *   shape, luck: the replay cannot tell).
  */
 
 import type { Volley } from './volleys';
@@ -26,9 +30,14 @@ export const TIGHT = 0.15;
 export const WIDE = 0.85;
 /** An aim within this share of the target's length of where its course led is right for the course. */
 export const LEAD_RIGHT = 0.5;
+/** Metres a single shell must pass over or under the target's middle before it is called high or low (War
+ *  Thunder's converter: up and down the reading is only good to about 4 m). */
+export const UP_OFF = 4;
+/** Where the hits sit over the target box's middle (the converter's `HIT_LIFT`, metres). */
+export const UP_LIFT = 0.4;
 
 export type AimGrade = 'good' | 'fair' | 'off' | 'unknown';
-export type Cause = 'none' | 'aim' | 'turn' | 'luck' | 'unknown';
+export type Cause = 'none' | 'aim' | 'turn' | 'luck' | 'cover' | 'unknown';
 export type Luck = 'unlucky' | 'normal' | 'lucky' | null;
 export type Grouping = 'tight' | 'normal' | 'wide' | null;
 
@@ -37,7 +46,7 @@ export interface Verdict {
   /** Hits with this aim against a perfect aim, 0..1; NaN unknown. */
   quality: number;
   /** The biggest part of the aim's error, for words: short, long, left, right; null where it was on. */
-  range: 'short' | 'long' | null;
+  range: 'short' | 'long' | 'high' | 'low' | null;
   side: 'left' | 'right' | null;
   /** The aim's error, game metres and target lengths. */
   offMetres: number;
@@ -62,9 +71,15 @@ export function verdictOf(v: Volley): Verdict {
   const L = v.targetLength > 0 ? v.targetLength : NaN;
   const quality = fin(v.hitsExpected) && v.hitsBest > 0 ? Math.min(1, v.hitsExpected / v.hitsBest) : NaN;
   const grade: AimGrade = !v.target || !fin(quality) ? 'unknown' : quality >= GOOD_AIM ? 'good' : quality >= FAIR_AIM ? 'fair' : 'off';
-  const off = fin(v.aimSide) && fin(v.aimRange) ? Math.hypot(v.aimSide, v.aimRange) : NaN;
+  const upright = isUpright(v);
+  const lift = upLiftOf(v);
+  const upMark = fin(v.upOff) ? v.upOff : UP_OFF / (v.unitMetres || 1);
+  const upOff = upright ? v.aimUp - lift : NaN;
+  const off = fin(v.aimSide) && fin(v.aimRange) ? Math.hypot(v.aimSide, v.aimRange) : fin(v.aimSide) && upright ? Math.hypot(v.aimSide, upOff) : NaN;
   const offLengths = fin(off) && fin(L) ? off / L : NaN;
-  const range = fin(v.aimRange) && fin(L) && Math.abs(v.aimRange) > ON * L ? (v.aimRange < 0 ? 'short' : 'long') : null;
+  const range: Verdict['range'] = upright
+    ? Math.abs(upOff) > upMark ? (upOff < 0 ? 'low' : 'high') : null
+    : fin(v.aimRange) && fin(L) && Math.abs(v.aimRange) > ON * L ? (v.aimRange < 0 ? 'short' : 'long') : null;
   const side = fin(v.aimSide) && fin(L) && Math.abs(v.aimSide) > ON * L ? (v.aimSide < 0 ? 'left' : 'right') : null;
   const leadOff = fin(v.leadSide) && fin(v.leadRange) && fin(L) ? Math.hypot(v.leadSide, v.leadRange) / L : NaN;
   const turned = grade !== 'good' && grade !== 'unknown' && v.turned && fin(leadOff) && leadOff <= LEAD_RIGHT;
@@ -82,6 +97,19 @@ export function verdictOf(v: Volley): Verdict {
   if (!v.target) {
     cause = 'unknown';
     say = 'noTarget';
+  } else if (v.missReason === 'ground' && v.hits === 0) {
+    cause = 'cover';
+    say = 'ground';
+  } else if (v.missReason === 'luck' && v.hits === 0) {
+    // The bullet's own spread is known (CS2: the shot's seed): the aim was on, the spread took it off.
+    cause = 'luck';
+    say = 'spreadUnlucky';
+  } else if (v.missReason === 'lucky' && v.hits > 0) {
+    cause = 'none';
+    say = 'spreadLucky';
+  } else if (v.missReason === 'blocked' && v.hits === 0) {
+    cause = 'none';
+    say = 'bulletBlocked';
   } else if (grade === 'unknown') {
     say = 'unknown';
   } else if (turned) {
@@ -99,6 +127,9 @@ export function verdictOf(v: Volley): Verdict {
   } else if (luck === 'normal') {
     cause = 'none';
     say = 'goodNormal';
+  } else if (upright && fin(v.hits)) {
+    cause = 'none';
+    say = v.hits > 0 ? 'goodHitShell' : 'goodMissShell';
   } else if (v.luckJudged === false && fin(v.hits)) {
     cause = 'none';
     say = 'goodNear';
@@ -120,6 +151,16 @@ export function verdictOf(v: Volley): Verdict {
     grouping,
     say,
   };
+}
+
+/** Data units over the target's middle where hits sit: the converter's, else War Thunder's metres. */
+export function upLiftOf(v: Pick<Volley, 'upLift' | 'unitMetres'>): number {
+  return Number.isFinite(v.upLift) ? v.upLift : UP_LIFT / (v.unitMetres || 1);
+}
+
+/** A single shell judged in the upright plane at its target (War Thunder), not a volley on the water. */
+export function isUpright(v: Pick<Volley, 'aimUp' | 'aimRange'>): boolean {
+  return Number.isFinite(v.aimUp) && !Number.isFinite(v.aimRange);
 }
 
 export interface Summary {
@@ -167,7 +208,7 @@ export function summarise(vs: readonly Volley[], bandKm = 4, grid = 15): Summary
     variance: 0,
     best: 0,
     grades: { good: 0, fair: 0, off: 0, unknown: 0 },
-    causes: { none: 0, aim: 0, turn: 0, luck: 0, unknown: 0 },
+    causes: { none: 0, aim: 0, turn: 0, luck: 0, cover: 0, unknown: 0 },
     luck: new Array(10).fill(0),
     grouping: new Array(10).fill(0),
     bands: [],

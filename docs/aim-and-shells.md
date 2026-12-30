@@ -65,6 +65,37 @@ Shown plainly in the window:
   that chance get ("lucky": more than 95 of 100), as the model is approximate. The summary calls a ship lucky or
   unlucky only when its hits stand off the expected by more than chance gives. All of this was measured over 30 replays and holds on matches it was not fitted on.
 
+## War Thunder: one shell a shot
+
+A tank gun fires one shell and barely spreads, so each shot is judged on its own, in the upright plane at its
+target (the window works the same; it says *shot* where World of Warships says *volley*):
+
+- In the view: a **pale line** from the muzzle along the shell's path, a **yellow upright cross** where the shell
+  passed the target, the target's **red box** on the ground, and after the shot a **green mark** where it hit or a
+  **white mark** where it ended (on the ground where its path went into it).
+- The verdict: the aim was off (too far left or right; too high or too low only when off by more than 4 m, as the
+  replay's gun angles are rough up and down), the shell went into the ground before the target, or the aim was on
+  and it hit, or the aim was on and it still missed. A miss with the aim on is said plainly to be unexplained: a
+  building or tree in between, a gap in the target's shape, or the replay's rough angles; the replay cannot tell
+  which. Buildings and trees are not checked, because shells go through what can be destroyed and the replay does
+  not say what already was.
+- **Seen from your gun**: the target's box as the shell saw it, where the shell passed (+), and a dashed ring for
+  how exact the replay's gun angles are at that range.
+- The **Summary** counts misses from the aim, from the target turning, and from ground in the way. There is no luck
+  histogram: one shell either hits or not.
+
+The chance of a hit was fitted on 104 battles and checked on halves it was not fitted on (the converter's
+[Aim and shells](https://holdi601.github.io/3DHeat-Ext-WarThunder/aim.html) page has the numbers).
+
+## CS2: every bullet's own line
+
+A CS2 demo holds each shot's aim and the seed the game moved the bullet off it with, so the spread is not guessed:
+the window shows where you aimed (+), where the bullet really went (dot) and the weapon's spread round the aim
+(dashed ring), against the target's body. The verdict tells the aim from the spread: *your aim was on the
+target; the weapon's spread pushed the bullet off* is bad luck, *the spread carried it onto the target* good luck.
+A bullet on target with no hit met a wall, another player or the server's lag correction: walls are not checked.
+The converter's [Aim and spread](https://holdi601.github.io/3DHeat-CS2/aim.html) page has the measured numbers.
+
 ## Per game
 
 What each game's converted recording holds for this window (it appears for every recording with `salvo` rows):
@@ -72,11 +103,11 @@ What each game's converted recording holds for this window (it appears for every
 | Game | Aim | Shots | Where they ended | Spread | Status |
 |---|---|---|---|---|---|
 | World of Warships | every ship: the aim's range exact, its side the volley's centre; coarse `aim` rows | every shell, with its own target point | water, land, ship and hit type, linked by shot | from the game files, checked against 75,000 shells | **shown** (Ext-WoWs with `salvo` rows) |
-| CS2 | view angles 8 a second, aim punch, recoil index | one row per shot; the shot's inaccuracy, spread, recoil index and seed in `detail` | `hurt` with body part and point (by tick, no shot id) | **in the demo** (inaccuracy, spread) | possible: next |
+| CS2 | every shot's aim angles and eye (`fire_bullets`) | one row per shot; the shot's inaccuracy, spread and seed: each bullet's own line | `hurt` with body part and point, matched by tick and shooter | **in the demo**: the game's own draw from the seed | **shown** (CS2 converter with `salvo` rows): aim and bullet against the body, spread luck, hit chance |
 | Arma Reforger (own mod) | weapon and look angles, aiming down sights | every round: origin, direction, muzzle speed, id, path | end and damage, linked by projectile | not recorded | aim and hits; spread from the game files |
 | World of Tanks | turret yaw, gun step | shot, tracer (origin, direction, speed), shell id | explosion point; hits on the victim without the id | not in the replay | aim and hits; spread from the game files |
 | DCS (Tacview) | airframe attitude | every shell its own object with its path | inferred hits (within 15 m) | can be measured from the paths | possible |
-| War Thunder | every tank player's view (server replays); turret and gun set to each main-gun shot's line; the recording player's aim point and range | every gun shot (`gun_shot`), the shell's speed by its ammunition | hits only, with the projectile's point and direction (`shot`): a miss has no landing point | not in the replay (tank guns barely spread) | **next**: each shot's line against the target, lead and drop, hit or miss |
+| War Thunder | every tank's gun line at each main-gun shot (hull, turret, gun); every tank player's view (server replays) | every gun shot (`gun_shot`), the shell's drop and drag by its ammunition | hits with their point; a miss where its path met the ground, else where it passed the target | not in the replay (tank guns barely spread); the reading's own error measured instead | **shown** (Ext-WarThunder with `salvo` rows): line against target, lead, ground in the way, hit chance |
 | Squad | view yaw and pitch | each projectile's origin and direction | vehicle hits only | could be measured (shot line against view) | aim and shots |
 | Ready or Not | view angles 30 a second | fire calls, raw | raw | — | needs the calls decoded first |
 | Arma 3 (OCAP) | heading only | shots with their end point | hits and kills by shooter | — | partial |
@@ -96,6 +127,11 @@ A converter shows its volleys here by writing, per volley, one `salvo` row at th
 - `aimSide`, `aimRange`, `leadX`, `leadZ`, `leadSide`, `leadRange`, `turnSide`, `turnRange`, `targetTurned`,
   `turnDegrees`, `speedChange`, `targetSideSpeed`, `aimSideError`, `closeRange`;
 - `hits`, `hitsExpected`, `hitsBest`, `luckP`, `spreadP`, `endsSeen`, `hitsOther`, `seconds`.
+
+A single shell judged in the upright plane at its target (War Thunder) writes `aimUp` (metres over the target's
+middle) instead of `aimRange`, `shells` 1, `ellipseSide` and `ellipseAlong` 0, `dispH` and `dispV` as the reading's
+spread (one standard deviation, metres), `fromX/Y/Z` (the muzzle), `cover` and `coverAt` (the path went into the
+ground, metres out) and `reason` (`aim`, `ground`, `near`); its `impact` row's `reason` is `hit` or `ground` or empty.
 
 On the same shooter's `shot` rows: `volley`, `aimH`, `aimV` (the shell's offset in units of the half-axes). On its
 `impact` rows: `volley`, and `salvoHit` 1 for a strike on the target. The World of Warships converter's

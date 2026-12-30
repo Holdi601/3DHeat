@@ -15,6 +15,7 @@ import {
 import { DCS_PROJECTIONS } from '../world/dcsProjection';
 import { costColumns } from './costs/columns';
 import { postureColumnsOf } from './postureColumns';
+import { VOLLEY_COLUMNS } from '../salvo/volleys';
 
 /**
  * Guess a column mapping from column names and sampled values.
@@ -182,6 +183,16 @@ export function factorColumns(columns: readonly string[], constant: readonly str
   );
 }
 
+/**
+ * The aim and shells columns (`salvo/volleys.ts`), loaded always where a converter writes volleys (its file has
+ * `hitsExpected` and `ellipseSide`): a converter's list may predate them.
+ */
+export function salvoColumns(columns: readonly string[]): string[] {
+  if (!columns.includes('hitsExpected') || !columns.includes('ellipseSide')) return [];
+  const want = new Set([...VOLLEY_COLUMNS, 'reason', 'targetHow', 'alsoNear', 'other', 'ammoType', 'weapon']);
+  return columns.filter((c) => want.has(c));
+}
+
 /** A converter's map side of each row (`data/teamSides.ts` lines teams up by it): loaded always, one value throughout or not. */
 export function mapSideColumns(columns: readonly string[]): string[] {
   return columns.filter((c) => c === 'mapSide' || c === 'mapSideFrom');
@@ -226,6 +237,7 @@ export function applyHints(
     // And the breakdown's factor and result columns (factorColumns).
     for (const c of factorColumns(columns, constant)) if (!roles.has(c) && !out.extra.includes(c)) out.extra.push(c);
     for (const c of mapSideColumns(columns)) if (!roles.has(c) && !out.extra.includes(c)) out.extra.push(c);
+    for (const c of salvoColumns(columns)) if (!roles.has(c) && !out.extra.includes(c)) out.extra.push(c);
     // What the figures' stance is read from (a converter's list may predate them).
     for (const c of postureColumnsOf(columns)) if (!roles.has(c) && !out.extra.includes(c)) out.extra.push(c);
     for (const c of sideColumns(columns)) if (!roles.has(c) && !out.extra.includes(c) && !numeric[columns.indexOf(c)]) out.extra.push(c);

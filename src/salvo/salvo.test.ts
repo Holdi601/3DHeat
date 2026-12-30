@@ -223,3 +223,58 @@ describe('no luck said under 8 km', () => {
     expect(w.say).toBe('goodNear');
   });
 });
+
+// A War Thunder tank shot: one shell judged in the upright plane at its target (synthetic).
+const tankShot = (extra: Partial<Row> = {}): Row => ({
+  time: 20, event: 'salvo', who: 'T', x: 0, z: 300, volley: 1, dirX: 0, dirZ: 1, shells: 1, aimDistance: 300,
+  unitMetres: 1, ellipseSide: 0, ellipseAlong: 0, other: 'E', targetHow: 'nearest', toX: 0, toY: 1.2, toZ: 300,
+  targetYaw: 1.57, targetLength: 6.5, targetBeam: 3.3, targetHeight: 2.4, aimSide: 0.3, aimUp: 0.5, leadX: 0, leadZ: 300,
+  leadSide: 0.3, leadUp: 0.5, turnSide: 0, targetTurned: 0, hits: 0, hitsExpected: 0.7, hitsBest: 0.78, luckJudged: 0,
+  endsSeen: 1, seconds: 0.4, dispH: 1.6, dispV: 4.2, cover: 0, reason: 'near', fromX: 0, fromY: 1.9, fromZ: 0,
+  ...extra,
+} as Row);
+
+describe('single shells in the upright plane (War Thunder)', () => {
+  const shot = (extra: Partial<Row> = {}, end: Partial<Row> = {}) =>
+    volleysOf(dataset([{ time: 0, event: 'position', who: 'T' }, tankShot(extra), { time: 20.4, event: 'impact', who: 'T', volley: 1, reason: '', x: 0, z: 300, ...end } as Row])).volleys[0];
+  it('reads the upright columns', () => {
+    const v = shot();
+    expect(v.aimUp).toBeCloseTo(0.5);
+    expect(v.from).not.toBeNull();
+    expect(v.missReason).toBe('near');
+    expect(v.ends[0].hit).toBe(false);
+  });
+  it('a miss with the aim on is said plainly', () => {
+    expect(verdictOf(shot()).say).toBe('goodMissShell');
+    expect(verdictOf(shot({ hits: 1, reason: '' }, { reason: 'hit', other: 'E' })).say).toBe('goodHitShell');
+  });
+  it('a path into the ground is the ground, and is not a hit', () => {
+    const v = shot({ cover: 1, coverAt: 120, reason: 'ground', hitsExpected: 0.6 }, { reason: 'ground' });
+    expect(v.ends[0].hit).toBe(false);
+    const w = verdictOf(v);
+    expect(w.cause).toBe('cover');
+    expect(w.say).toBe('ground');
+  });
+  it('high or low only past metres, side to side by the target', () => {
+    const low = verdictOf(shot({ aimUp: -9, hitsExpected: 0.05, reason: 'aim' }));
+    expect(low.range).toBe('low');
+    expect(low.say).toBe('offRange');
+    const right = verdictOf(shot({ aimSide: 9, hitsExpected: 0.05, reason: 'aim' }));
+    expect(right.range).toBeNull();
+    expect(right.side).toBe('right');
+    expect(verdictOf(shot({ aimUp: 3 })).range).toBeNull();
+  });
+  it('sums causes with the ground', () => {
+    const s = summarise([shot({ cover: 1, reason: 'ground' }), shot()], 0.5);
+    expect(s.causes.cover).toBe(1);
+    expect(s.causes.none).toBe(1);
+  });
+});
+
+describe('the aim columns load with any converter', () => {
+  it('only where the file writes volleys', async () => {
+    const { salvoColumns } = await import('../data/automap');
+    expect(salvoColumns(['x', 'hitsExpected', 'ellipseSide', 'aimUp', 'cover', 'foo'])).toEqual(['hitsExpected', 'ellipseSide', 'aimUp', 'cover']);
+    expect(salvoColumns(['x', 'aimUp', 'hits'])).toEqual([]);
+  });
+});

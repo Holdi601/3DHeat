@@ -9,6 +9,10 @@
  * - after the shells land, each shell's place in the ellipse on the water (small crosses), and the shells that
  *   struck a ship where they did (bright, the target's in the hit colour).
  *
+ * A single shell judged in the upright plane at its target (War Thunder, `isUpright`): its path from the muzzle to
+ * where it ended, the place it passed the target (an upright cross), the target's box on the ground, and its end:
+ * green on the target, white elsewhere.
+ *
  * Lines on the line buffer the trails use (7 floats a vertex: x y z r g b a), so every viewport draws them as it
  * draws the trails: WebGPU, WebGL2 and the app. Worked out from the playhead alone, so every member of a session
  * draws the same at the same moment. A few hundred lines a volley at most, and only volleys in flight or just
@@ -20,7 +24,7 @@ import { useReplayStore, type Scope } from '../state/replayStore';
 import { unitsSoon } from '../ui/replay/units';
 import { unitCategory } from '../ui/replay/objectType';
 import { volleysSoon, type Vec3, type Volley } from '../salvo/volleys';
-import { ringRadius } from '../salvo/verdict';
+import { isUpright, ringRadius } from '../salvo/verdict';
 
 const STRIDE = 7;
 /** Seconds a volley stays drawn after its shells land, the last `FADE` of them fading. */
@@ -142,6 +146,54 @@ export class SalvoLayer {
     return { data: this.buf, count: this.n };
   }
 
+  /** A single shell on land (see the file's note). */
+  private shell(v: Volley, t: number, land: number, fade: number, scale: number): void {
+    const f = v.fwd;
+    const rt = v.right;
+    // Marks sized by the target (a tank, a person), in data units through the load's scale.
+    const tl = (v.targetLength > 0 ? v.targetLength : 6.5) * scale;
+    const size = 0.1 * tl;
+    const p = v.aim;
+    // Where it passed the target: an upright cross across the line of fire.
+    this.line([p[0] - rt[0] * size, p[1], p[2] - rt[1] * size], [p[0] + rt[0] * size, p[1], p[2] + rt[1] * size], AMBER, fade);
+    this.line([p[0], p[1] - size, p[2]], [p[0], p[1] + size, p[2]], AMBER, fade);
+    if (v.targetAt) {
+      const g: Vec3 = [v.targetAt[0], v.targetAt[1] + LIFT, v.targetAt[2]];
+      const tf = v.targetFwd ?? f;
+      const tr: [number, number] = [-tf[1], tf[0]];
+      const hl = ((v.targetLength > 0 ? v.targetLength : 6.5) * scale) / 2;
+      const hb = ((v.targetBeam > 0 ? v.targetBeam : 3.3) * scale) / 2;
+      const k = (a: number, b: number): Vec3 => [g[0] + tf[0] * a + tr[0] * b, g[1], g[2] + tf[1] * a + tr[1] * b];
+      const box = [k(hl, -hb), k(hl, hb), k(-hl, hb), k(-hl, -hb)];
+      for (let i = 0; i < 4; i++) this.line(box[i], box[(i + 1) % 4], RED, 0.85 * fade);
+      if (v.lead) {
+        const q: Vec3 = [v.lead[0], v.lead[1] + LIFT, v.lead[2]];
+        const s = Math.max(hb * 0.5, 0.3);
+        const dia: Vec3[] = [
+          [q[0] + s, q[1], q[2]],
+          [q[0], q[1], q[2] + s],
+          [q[0] - s, q[1], q[2]],
+          [q[0], q[1], q[2] - s],
+        ];
+        for (let i = 0; i < 4; i++) this.line(dia[i], dia[(i + 1) % 4], CYAN, 0.8 * fade);
+      }
+    }
+    const end = v.ends[0];
+    const to = end ? end.at : p;
+    // The path: from the muzzle, as far as the shell has flown.
+    if (v.from) {
+      const u = land > v.time ? Math.min(1, Math.max(0, (t - v.time) / (land - v.time))) : 1;
+      const head: Vec3 = [v.from[0] + (to[0] - v.from[0]) * u, v.from[1] + (to[1] - v.from[1]) * u, v.from[2] + (to[2] - v.from[2]) * u];
+      this.line(v.from, head, PALE, 0.7 * fade);
+    }
+    if (t < land || !end) return;
+    const m = 0.08 * tl;
+    const col = end.onTarget ? GREEN : WHITE;
+    this.line([to[0] - m, to[1], to[2] - m], [to[0] + m, to[1], to[2] + m], col, fade);
+    this.line([to[0] - m, to[1], to[2] + m], [to[0] + m, to[1], to[2] - m], col, fade);
+    this.line(to, [to[0], to[1] + m * 3, to[2]], col, fade);
+  }
+
   private volley(v: Volley, t: number, scale: number): void {
     const flight = Number.isFinite(v.seconds) ? v.seconds : 10;
     const land = v.time + flight;
@@ -149,6 +201,10 @@ export class SalvoLayer {
     if (fade <= 0) return;
     const f = v.fwd;
     const rt = v.right;
+    if (isUpright(v)) {
+      this.shell(v, t, land, fade, scale);
+      return;
+    }
     const c: Vec3 = [v.aim[0], v.aim[1] + LIFT, v.aim[2]];
     const es = v.ellipseSide;
     const ea = v.ellipseAlong;

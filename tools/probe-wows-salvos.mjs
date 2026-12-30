@@ -6,6 +6,8 @@
  *  - the card's "Aim & shells" button opens the panel with a verdict and the picture from the guns;
  *  - building the lines for every ship at a busy moment costs under 1 ms (median of 200 builds), and playing with
  *    every ship's volleys shown keeps frames as smooth as without them (p99 within a frame, max within two).
+ * A War Thunder replay (heat3d-wt-replay with `salvo` rows: one shell a shot, judged in the upright plane) is
+ * checked the same way, with each shot's end instead of its shells and the target's box instead of the ellipse.
  * Exit code 1 on a failed check. Pictures (they show the replay: keep them local) in SHOTS or H:/temp/aim-shells/shots.
  *
  *   node tools/probe-wows-salvos.mjs <replay.parquet> [port=5397] [backend=webgl2]   (SOFTWARE=1: the software adapter)
@@ -86,6 +88,7 @@ try {
     st.setMode('team');
     st.patchTeam({ figures: true });
     const { volleysOf } = await import('/src/salvo/volleys.ts');
+    const { isUpright } = await import('/src/salvo/verdict.ts');
     const log = volleysOf(ds);
     // The recording player's volley with the most shells that has a target and a known result.
     const own = log.volleys.filter((v) => v.own && v.target && Number.isFinite(v.hits));
@@ -99,7 +102,8 @@ try {
     st.seek(land + 1.5);
     st.patchTimeline({ mode: 'play', window: 'cumulative', playing: false });
     const e = globalThis.__3dheat_engine;
-    const span = Math.max(v.ellipseAlong, v.ellipseSide) * 2.5;
+    const upright = isUpright(v);
+    const span = upright ? Math.max(v.distance * 0.7, 60) : Math.max(v.ellipseAlong, v.ellipseSide) * 2.5;
     e.frameAround(v.aim[0], v.aim[1], v.aim[2], span);
     return {
       volleys: log.volleys.length,
@@ -111,11 +115,13 @@ try {
       land,
       aim: v.aim,
       span,
+      upright,
     };
   });
   console.log(JSON.stringify({ ...picked, unit: undefined }));
   check(picked.volleys > 0, `volleys read: ${picked.volleys}`);
-  check(picked.withShells / picked.volleys > 0.95, `each volley's shells found (${picked.withShells} of ${picked.volleys})`);
+  if (picked.upright) check(picked.withEnds / picked.volleys > 0.95, `each shot's end found (${picked.withEnds} of ${picked.volleys})`);
+  else check(picked.withShells / picked.volleys > 0.95, `each volley's shells found (${picked.withShells} of ${picked.volleys})`);
   check(picked.withEnds > 0, `volleys with ends: ${picked.withEnds}`);
   await page.waitForTimeout(3000);
   const drawn = await page.evaluate(async (land) => {
@@ -140,7 +146,7 @@ try {
   }, picked.land);
   console.log(JSON.stringify(drawn.why));
   check(drawn.off === 0, 'nothing drawn with the aid off');
-  check(drawn.selected >= 2 * (48 * 2 + 2), `the volley drawn for the selected ship: ${drawn.selected / 2} lines`);
+  check(drawn.selected >= 2 * (picked.upright ? 7 : 48 * 2 + 2), `the volley drawn for the selected unit: ${drawn.selected / 2} lines`);
   await page.screenshot({ path: join(OUT, `salvo-view-${BACKEND}.png`) });
 
   // The card's button opens the panel.
@@ -152,10 +158,13 @@ try {
   await page.waitForTimeout(1500);
   const panel = await page.evaluate(() => {
     const w = document.querySelector('.salvo-window');
-    return w ? { say: w.querySelector('.salvo-say')?.textContent ?? '', board: !!w.querySelector('.salvo-board ellipse'), shells: w.querySelectorAll('.salvo-board .shell').length, rows: w.querySelectorAll('.salvo-row').length } : null;
+    return w
+      ? { say: w.querySelector('.salvo-say')?.textContent ?? '', board: !!w.querySelector('.salvo-board ellipse'), target: !!w.querySelector('.salvo-board rect.target'), shells: w.querySelectorAll('.salvo-board .shell').length, rows: w.querySelectorAll('.salvo-row').length }
+      : null;
   });
   check(!!panel && panel.say.length > 10, `the panel says a verdict: "${panel?.say ?? ''}"`);
-  check(!!panel && panel.board && panel.shells > 0, `the picture from the guns: ellipse and ${panel?.shells ?? 0} shells`);
+  if (picked.upright) check(!!panel && panel.target, 'the picture from the gun: the target and where the shell passed');
+  else check(!!panel && panel.board && panel.shells > 0, `the picture from the guns: ellipse and ${panel?.shells ?? 0} shells`);
   await page.screenshot({ path: join(OUT, `salvo-panel-${BACKEND}.png`) });
   await page.getByRole('button', { name: 'Summary' }).first().click().catch(() => {});
   await page.waitForTimeout(800);

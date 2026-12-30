@@ -13,7 +13,7 @@ import { formatDistance } from '../../units/format';
 import { CloseX } from '../shell/wayBack';
 import { useDamageUi } from '../damage/DamagePanel';
 import { hasVolleys, volleyLogSteps, type Volley, type VolleyLog } from '../../salvo/volleys';
-import { luckOfMany, ringRadius, summarise, turnedKey, verdictOf, type Summary, type Verdict } from '../../salvo/verdict';
+import { isUpright, luckOfMany, ringRadius, summarise, turnedKey, upLiftOf, verdictOf, type Summary, type Verdict } from '../../salvo/verdict';
 import './salvo.css';
 
 /**
@@ -120,7 +120,8 @@ function SalvoBody({ unitKey }: { unitKey: string }) {
           </button>
         )}
       </div>
-      <div className="salvo-note">{t('salvo.stockNote')}</div>
+      {mine.some((v) => !isUpright(v)) && <div className="salvo-note">{t('salvo.stockNote')}</div>}
+      {mine.some(isUpright) && <div className="salvo-note">{t('salvo.shellNote')}</div>}
       {!log ? (
         <div className="salvo-empty">{t('salvo.loading')}</div>
       ) : ui.tab === 'volleys' ? (
@@ -159,7 +160,7 @@ function VolleysView({ volleys, now, seek }: { volleys: Volley[]; now: number; s
             >
               <span className="salvo-time">{clock(v.time)}</span>
               <span className={`salvo-dot grade-${w.grade}`} />
-              <span className="salvo-target">{v.target || t('salvo.noTargetShort')}</span>
+              <span className="salvo-target">{v.target || t(isUpright(v) ? 'salvo.noEnemyShort' : 'salvo.noTargetShort')}</span>
               <span className="salvo-hits">{Number.isFinite(v.hits) ? `${v.hits}/${v.shells}` : `?/${v.shells}`}</span>
             </button>
           );
@@ -190,13 +191,19 @@ function VolleyDetail({ v }: { v: Volley }) {
   const vals = sayValues(v, w);
   const metres = (units: number) => formatDistance(Math.abs(units) * v.unitMetres, u, 0);
   const sideWord = (x: number) => (x < 0 ? t('salvo.dir.left') : t('salvo.dir.right'));
-  const rangeWord = (x: number) => (x < 0 ? t('salvo.dir.short') : t('salvo.dir.long'));
+  const upright = isUpright(v);
+  const rangeWord = (x: number) => (upright ? (x < 0 ? t('salvo.dir.low') : t('salvo.dir.high')) : x < 0 ? t('salvo.dir.short') : t('salvo.dir.long'));
   const err = (s: number, r: number) =>
     Number.isFinite(s) && Number.isFinite(r) ? t('salvo.errPair', { side: metres(s), sideDir: sideWord(s), range: metres(r), rangeDir: rangeWord(r) }) : '—';
+  const side1 = (x: number) => (Number.isFinite(x) ? `${metres(x)} ${sideWord(x)}` : '—');
+  // A single shell: its error up and down against the hits' middle, its lead and turn side to side only.
+  const vert = upright ? v.aimUp - upLiftOf(v) : v.aimRange;
   return (
     <div className="salvo-detail">
       <div className="salvo-when">
-        {t('salvo.volleyAt', { time: clock(v.time), n: v.shells, km: num(v.distance / 1000, 1) })}
+        {upright
+          ? t('salvo.shotAt', { time: clock(v.time), m: formatDistance(v.distance * v.unitMetres, u, 0) })
+          : t('salvo.volleyAt', { time: clock(v.time), n: v.shells, km: num(v.distance / 1000, 1) })}
         {v.target ? <> → <b>{v.target}</b></> : null}
       </div>
       <div className={`salvo-say grade-${w.grade}`}>{t(`salvo.say.${w.say}`, vals)}</div>
@@ -210,29 +217,36 @@ function VolleyDetail({ v }: { v: Volley }) {
       {v.targetHow.includes('ambiguous') && v.alsoNear && <div className="salvo-flag">{t(v.targetHow.startsWith('hit') ? 'salvo.ambiguousHit' : 'salvo.ambiguousNear', { other: v.alsoNear })}</div>}
       {v.turned && v.target && <div className="salvo-flag">{t(turnedKey(v), { deg: vals.deg, speed: pct(v.speedChange) })}</div>}
       {v.close && <div className="salvo-flag">{t('salvo.closeFlag')}</div>}
-      {v.target && !v.luckJudged && <div className="salvo-note">{t('salvo.nearNote')}</div>}
+      {v.target && !v.luckJudged && !upright && <div className="salvo-note">{t('salvo.nearNote')}</div>}
+      {v.cover && <div className="salvo-flag">{t('salvo.coverFlag', { m: formatDistance(v.coverAt * v.unitMetres, u, 0) })}</div>}
       {v.target && v.endsSeen === 0 && Number.isFinite(v.hits) && <div className="salvo-note">{t('salvo.noEnds')}</div>}
-      <TargetBoard v={v} />
-      <div className="salvo-caption">{t('salvo.boardCaption')}</div>
+      {upright ? <ShellBoard v={v} /> : <TargetBoard v={v} />}
+      <div className="salvo-caption">{t(upright ? 'salvo.shellCaption' : 'salvo.boardCaption')}</div>
       <details className="salvo-experts">
         <summary>{t('salvo.experts')}</summary>
         <p className="salvo-note">{t('salvo.x.luckModel')}</p>
         <table>
           <tbody>
             <tr title={t('salvo.x.qualityTitle')}><th>{t('salvo.x.quality')}</th><td>{pct(w.quality)}</td></tr>
-            <tr title={t('salvo.x.aimTitle')}><th>{t('salvo.x.aim')}</th><td>{err(v.aimSide, v.aimRange)}</td></tr>
-            <tr title={t('salvo.x.leadTitle')}><th>{t('salvo.x.lead')}</th><td>{err(v.leadSide, v.leadRange)}</td></tr>
-            <tr title={t('salvo.x.turnTitle')}><th>{t('salvo.x.turn')}</th><td>{err(v.turnSide, v.turnRange)}</td></tr>
-            <tr title={t('salvo.x.sideErrTitle')}><th>{t('salvo.x.sideErr')}</th><td>± {formatDistance(v.aimSideError, u, 0)}</td></tr>
-            <tr title={t('salvo.x.luckTitle')}><th>{t('salvo.x.luck')}</th><td>{Number.isFinite(v.luckP) ? `p = ${num(v.luckP, 2)} (${t(`salvo.luck.${w.luck}`)})` : '—'}</td></tr>
-            <tr title={t('salvo.x.groupTitle')}><th>{t('salvo.x.group')}</th><td>{Number.isFinite(v.spreadP) ? `p = ${num(v.spreadP, 2)} (${t(`salvo.group.${w.grouping}`)})` : '—'}</td></tr>
-            <tr title={t('salvo.x.ellipseTitle')}><th>{t('salvo.x.ellipse')}</th><td>{formatDistance(v.dispH, u, 0)} × {formatDistance(v.dispV, u, 0)}, σ {num(v.sigma, 2)}</td></tr>
+            <tr title={t('salvo.x.aimTitle')}><th>{t('salvo.x.aim')}</th><td>{err(v.aimSide, vert)}</td></tr>
+            <tr title={t('salvo.x.leadTitle')}><th>{t('salvo.x.lead')}</th><td>{upright ? side1(v.leadSide) : err(v.leadSide, v.leadRange)}</td></tr>
+            <tr title={t('salvo.x.turnTitle')}><th>{t('salvo.x.turn')}</th><td>{upright ? side1(v.turnSide) : err(v.turnSide, v.turnRange)}</td></tr>
+            {upright ? (
+              <tr title={t('salvo.x.readingTitle')}><th>{t('salvo.x.reading')}</th><td>{Number.isFinite(v.dispH) ? `± ${formatDistance(v.dispH, u, 1)} · ± ${formatDistance(v.dispV, u, 1)}` : '—'}</td></tr>
+            ) : (
+              <>
+                <tr title={t('salvo.x.sideErrTitle')}><th>{t('salvo.x.sideErr')}</th><td>± {formatDistance(v.aimSideError, u, 0)}</td></tr>
+                <tr title={t('salvo.x.luckTitle')}><th>{t('salvo.x.luck')}</th><td>{Number.isFinite(v.luckP) ? `p = ${num(v.luckP, 2)} (${t(`salvo.luck.${w.luck}`)})` : '—'}</td></tr>
+                <tr title={t('salvo.x.groupTitle')}><th>{t('salvo.x.group')}</th><td>{Number.isFinite(v.spreadP) ? `p = ${num(v.spreadP, 2)} (${t(`salvo.group.${w.grouping}`)})` : '—'}</td></tr>
+                <tr title={t('salvo.x.ellipseTitle')}><th>{t('salvo.x.ellipse')}</th><td>{formatDistance(v.dispH, u, 0)} × {formatDistance(v.dispV, u, 0)}, σ {num(v.sigma, 2)}</td></tr>
+              </>
+            )}
             <tr title={t('salvo.x.fallTitle')}><th>{t('salvo.x.fall')}</th><td>{Number.isFinite(v.fall) ? `${num((v.fall * 180) / Math.PI, 1)}°` : '—'}{Number.isFinite(v.seconds) ? `, ${num(v.seconds, 1)} s` : ''}</td></tr>
             <tr title={t('salvo.x.endsTitle')}><th>{t('salvo.x.ends')}</th><td>{v.endsSeen} / {v.shells}{v.hitsOther ? ` · ${t('salvo.x.hitsOther', { n: v.hitsOther })}` : ''}</td></tr>
             <tr title={t('salvo.x.targetTitle')}><th>{t('salvo.x.target')}</th><td>{t(`salvo.how.${v.targetHow.split('+')[0]}`)}</td></tr>
           </tbody>
         </table>
-        <p className="salvo-explain">{t('salvo.x.explain')}</p>
+        <p className="salvo-explain">{t(upright ? 'salvo.x.explainShell' : 'salvo.x.explain')}</p>
       </details>
     </div>
   );
@@ -290,11 +304,52 @@ export function TargetBoard({ v }: { v: Volley }) {
   );
 }
 
+/**
+ * A single shell as seen from the gun, in the upright plane at its target (War Thunder): the target's box as the
+ * shell saw it (its width across the line of fire, its height), where the shell passed (+), and round it the
+ * reading's own spread (one standard deviation each way: the replay's gun angles are only so exact).
+ */
+export function ShellBoard({ v }: { v: Volley }) {
+  const W = 300;
+  const H = 150;
+  if (!Number.isFinite(v.aimSide) || !Number.isFinite(v.aimUp)) return null;
+  const a = v.targetFwd ? Math.abs(v.targetFwd[0] * v.right[0] + v.targetFwd[1] * v.right[1]) : 1;
+  // Data units throughout; the spread (dispH, dispV) is in metres.
+  const m = v.unitMetres || 1;
+  const L = v.targetLength > 0 ? v.targetLength : 6.5 / m;
+  const B = v.targetBeam > 0 ? v.targetBeam : 3.3 / m;
+  const T = v.targetHeight > 0 ? v.targetHeight : 2.4 / m;
+  const half = (L * a + B * Math.sqrt(Math.max(0, 1 - a * a))) / 2;
+  const sx = Number.isFinite(v.dispH) ? v.dispH / m : 0;
+  const sy = Number.isFinite(v.dispV) ? v.dispV / m : 0;
+  // Where the shell or bullet really went, where the converter says (CS2: the shot's own spread): the aim moved by it.
+  const bx = v.shellH.length ? v.aimSide + v.shellH[0] * sx : NaN;
+  const by = v.shellV.length ? v.aimUp + v.shellV[0] * sy : NaN;
+  // The target's box from its ground (-T/2) to its top, the shell where it passed.
+  const pad = Math.max(half, T / 2) * 0.25;
+  const spanX = Math.max(half * 1.6, Math.abs(v.aimSide) + sx + pad, Number.isFinite(bx) ? Math.abs(bx) + pad : 0);
+  const spanY = Math.max(T, Math.abs(v.aimUp) + sy + pad, Number.isFinite(by) ? Math.abs(by) + pad : 0);
+  const k = Math.min(W / 2 / spanX, H / 2 / spanY);
+  const X = (x: number) => W / 2 + x * k;
+  const Y = (y: number) => H / 2 - y * k;
+  return (
+    <svg className="salvo-board" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t('salvo.shellLabel')}>
+      {Y(-T / 2) < H && <line x1={0} x2={W} y1={Y(-T / 2)} y2={Y(-T / 2)} className="water" />}
+      <rect x={X(-half)} y={Y(T / 2)} width={Math.max(1, 2 * half * k)} height={Math.max(1, T * k)} className="target" />
+      {sx > 0 && sy > 0 && <ellipse cx={X(v.aimSide)} cy={Y(v.aimUp)} rx={sx * k} ry={sy * k} className="ring soft" />}
+      <line x1={X(v.aimSide) - 6} x2={X(v.aimSide) + 6} y1={Y(v.aimUp)} y2={Y(v.aimUp)} className="aim" />
+      <line x1={X(v.aimSide)} x2={X(v.aimSide)} y1={Y(v.aimUp) - 6} y2={Y(v.aimUp) + 6} className="aim" />
+      {Number.isFinite(bx) ? <circle cx={X(bx)} cy={Y(by)} r={3} className="shell" /> : v.hits > 0 && <circle cx={X(v.aimSide)} cy={Y(v.aimUp)} r={3} className="shell" />}
+    </svg>
+  );
+}
+
 function SummaryView({ log, mine }: { log: VolleyLog; mine: Volley[] }) {
   const ui = useSalvoUi();
   const u = useUnits();
   const vs = useMemo(() => (ui.scope === 'unit' ? mine : ui.scope === 'own' ? log.volleys.filter((v) => v.own) : log.volleys), [ui.scope, mine, log]);
-  const s: Summary = useMemo(() => summarise(vs), [vs]);
+  const shellsOnly = useMemo(() => vs.length > 0 && vs.every(isUpright), [vs]);
+  const s: Summary = useMemo(() => summarise(vs, shellsOnly ? 0.5 : 4), [vs, shellsOnly]);
   const hasOwn = useMemo(() => log.volleys.some((v) => v.own), [log]);
   return (
     <div className="salvo-body">
@@ -311,18 +366,28 @@ function SummaryView({ log, mine }: { log: VolleyLog; mine: Volley[] }) {
           <div className="salvo-say">
             {t('salvo.sum.hits', { hits: s.hits, expected: one(s.expected), best: one(s.best) })}
           </div>
-          <div className="salvo-line">{t(`salvo.sum.${luckOfMany(s)}Luck`)}</div>
+          {!shellsOnly && <div className="salvo-line">{t(`salvo.sum.${luckOfMany(s)}Luck`)}</div>}
           <div className="salvo-line">{t('salvo.sum.aimShare', { aim: pct(s.best > 0 ? s.expected / s.best : NaN) })}</div>
           <h4>{t('salvo.sum.grades')}</h4>
           <Bars
             rows={(['good', 'fair', 'off'] as const).map((g) => ({ label: t(`salvo.grade.${g}`), n: s.grades[g], cls: `grade-${g}` }))}
           />
           <h4>{t('salvo.sum.causes')}</h4>
-          <Bars rows={(['aim', 'turn', 'luck', 'none'] as const).map((c) => ({ label: t(`salvo.cause.${c}`), n: s.causes[c], cls: `cause-${c}` }))} />
-          <h4 title={t('salvo.sum.luckTitle')}>{t('salvo.sum.luck')}</h4>
-          <Histogram bins={s.luck} left={t('salvo.sum.unlucky')} right={t('salvo.sum.lucky')} />
-          <h4 title={t('salvo.sum.groupTitle')}>{t('salvo.sum.group')}</h4>
-          <Histogram bins={s.grouping} left={t('salvo.group.tight')} right={t('salvo.group.wide')} />
+          <Bars
+            rows={(shellsOnly ? (['aim', 'turn', 'cover', 'none'] as const) : (['aim', 'turn', 'luck', 'none'] as const)).map((c) => ({
+              label: t(`salvo.cause.${c}`),
+              n: s.causes[c],
+              cls: `cause-${c}`,
+            }))}
+          />
+          {!shellsOnly && (
+            <>
+              <h4 title={t('salvo.sum.luckTitle')}>{t('salvo.sum.luck')}</h4>
+              <Histogram bins={s.luck} left={t('salvo.sum.unlucky')} right={t('salvo.sum.lucky')} />
+              <h4 title={t('salvo.sum.groupTitle')}>{t('salvo.sum.group')}</h4>
+              <Histogram bins={s.grouping} left={t('salvo.group.tight')} right={t('salvo.group.wide')} />
+            </>
+          )}
           <h4>{t('salvo.sum.byRange')}</h4>
           <table className="salvo-bands">
             <thead>
@@ -346,8 +411,12 @@ function SummaryView({ log, mine }: { log: VolleyLog; mine: Volley[] }) {
               ))}
             </tbody>
           </table>
-          <h4 title={t('salvo.sum.heatTitle')}>{t('salvo.sum.heat')}</h4>
-          <SpreadHeat s={s} sigma={vs[0]?.sigma ?? 2} />
+          {!shellsOnly && (
+            <>
+              <h4 title={t('salvo.sum.heatTitle')}>{t('salvo.sum.heat')}</h4>
+              <SpreadHeat s={s} sigma={vs[0]?.sigma ?? 2} />
+            </>
+          )}
         </>
       )}
     </div>

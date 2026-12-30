@@ -67,6 +67,22 @@ export interface Volley {
   own: boolean;
   /** Data units, + to the right / long: aim against where the target was; against where its course would have taken it; where it went against that course. */
   aimSide: number;
+  /**
+   * A single shell judged in the upright plane at the target (War Thunder): metres over the target's middle where
+   * the shell passed it; NaN for volleys judged on the water (World of Warships: `aimRange`).
+   */
+  aimUp: number;
+  /** Its path as read went into the ground before the target (War Thunder's cover check), and how far out (data units). */
+  cover: boolean;
+  coverAt: number;
+  /** The converter's reason for a miss: aim, ground, near (the aim was on); '' for a hit or where not said. */
+  missReason: string;
+  /** Data units: where hits sit over the target's middle, and how far over or under it a shell must pass to be
+   *  called high or low; NaN where the converter does not say (War Thunder's metres are used then). */
+  upLift: number;
+  upOff: number;
+  /** Where the shell left the gun, world; null where the converter did not say. */
+  from: Vec3 | null;
   aimRange: number;
   leadSide: number;
   leadRange: number;
@@ -153,11 +169,12 @@ export const VOLLEY_COLUMNS: readonly string[] = [
   'ellipseAlong', 'aimSideError', 'closeRange', 'targetYaw', 'targetLength', 'aimSide', 'aimRange', 'leadX', 'leadZ',
   'leadSide', 'leadRange', 'turnSide', 'turnRange', 'targetTurned', 'turnDegrees', 'speedChange', 'hits',
   'hitsExpected', 'hitsBest', 'luckP', 'luckBelow', 'luckAt', 'luckRho', 'luckJudged', 'spreadP', 'endsSeen', 'hitsOther', 'seconds', 'toX', 'toY', 'toZ', 'dirX',
-  'dirZ', 'calibre', 'targetSideSpeed', 'targetHeight', 'targetBeam', 'own', 'salvoHit',
+  'dirZ', 'calibre', 'targetSideSpeed', 'targetHeight', 'targetBeam', 'own', 'salvoHit', 'aimUp', 'cover', 'coverAt',
+  'fromX', 'fromY', 'fromZ', 'dirY', 'leadY', 'upLift', 'upOff',
 ];
 
 /** Hit types of an `impact` that ended off any ship (the converters' `reason`): water, land, a torpedo's end of run. */
-const OFF_SHIP = new Set(['0', '8', '32', '34', '64', '72', '']);
+const OFF_SHIP = new Set(['0', '8', '32', '34', '64', '72', '', 'ground']);
 
 const STEP_ROWS = 8192;
 const cache = new WeakMap<Dataset, VolleyLog>();
@@ -210,6 +227,10 @@ export function* volleySteps(d: Dataset): SliceJob<VolleyLog> {
     return [w.x, w.y, w.z];
   };
   const scale = d.axes?.scale || 1;
+  // The data's level plane: x and z with y up (World of Warships, War Thunder), x and y with z up (CS2). A level
+  // vector (a, b) in it, and a place at (a, b) on it at height h, in the world.
+  const zUp = d.axes?.up === 'z';
+  const flat = (a: number, b: number, h = 0): Vec3 => (zUp ? world(a, b, h) : world(a, h, b));
   const byLabel = new Map<string, number>();
   d.personLabels.forEach((l, i) => byLabel.set(l, i));
 
@@ -240,24 +261,32 @@ export function* volleySteps(d: Dataset): SliceJob<VolleyLog> {
       }
       // The line of fire in the world: its direction through the axis mapping (any scale or flip).
       const o = world(0, 0, 0);
-      const f = world(fin(c.dirX(r), 0), 0, fin(c.dirZ(r), 1));
+      const dx = fin(c.dirX(r), 0);
+      const dz = fin(zUp ? c.dirY(r) : c.dirZ(r), 1);
+      const f = flat(dx, dz);
       let fx = f[0] - o[0];
       let fz = f[2] - o[2];
       const fl = Math.hypot(fx, fz) || 1;
       fx /= fl;
       fz /= fl;
       // Right hand in the world: data's right turned through the mapping (a flipped axis mirrors it).
-      const rr = world(fin(c.dirZ(r), 1), 0, -fin(c.dirX(r), 0));
+      const rr = flat(dz, -dx);
       let rx = rr[0] - o[0];
       let rz = rr[2] - o[2];
       const rl = Math.hypot(rx, rz) || 1;
       rx /= rl;
       rz /= rl;
       const tx = c.toX(r);
+      // Judged in the upright plane (a single shell on land): the target and its course at its own height.
+      const up = c.aimUp(r);
+      const upright = Number.isFinite(up);
+      const toH = zUp ? c.toZ(r) : c.toY(r);
+      const groundY = upright && Number.isFinite(toH) ? toH - fin(c.targetHeight(r), 0) / 2 : 0;
+      const fx0 = c.fromX(r);
       const ty = c.targetYaw(r);
       let targetFwd: [number, number] | null = null;
       if (Number.isFinite(ty)) {
-        const b = world(Math.sin(ty), 0, Math.cos(ty));
+        const b = flat(Math.sin(ty), Math.cos(ty));
         const bl = Math.hypot(b[0] - o[0], b[2] - o[2]) || 1;
         targetFwd = [(b[0] - o[0]) / bl, (b[2] - o[2]) / bl];
       }
@@ -286,19 +315,26 @@ export function* volleySteps(d: Dataset): SliceJob<VolleyLog> {
         targetPerson: target ? (byLabel.get(target) ?? -1) : -1,
         targetHow: how(r) || 'none',
         alsoNear: also(r),
-        targetAt: Number.isFinite(tx) ? world(tx, 0, c.toZ(r)) : null,
+        targetAt: Number.isFinite(tx) ? flat(tx, zUp ? c.toY(r) : c.toZ(r), groundY) : null,
         targetFwd,
         targetLength: fin(c.targetLength(r)),
         targetHeight: fin(c.targetHeight(r)),
         targetBeam: fin(c.targetBeam(r)),
         own: c.own(r) === 1,
         aimSide: fin(c.aimSide(r)),
+        aimUp: fin(up),
+        cover: c.cover(r) === 1,
+        coverAt: fin(c.coverAt(r)),
+        missReason: reason(r),
+        upLift: fin(c.upLift(r)),
+        upOff: fin(c.upOff(r)),
+        from: Number.isFinite(fx0) ? world(fx0, c.fromY(r), c.fromZ(r)) : null,
         aimRange: fin(c.aimRange(r)),
         leadSide: fin(c.leadSide(r)),
         leadRange: fin(c.leadRange(r)),
         turnSide: fin(c.turnSide(r)),
         turnRange: fin(c.turnRange(r)),
-        lead: Number.isFinite(lx) ? world(lx, 0, c.leadZ(r)) : null,
+        lead: Number.isFinite(lx) ? flat(lx, zUp ? c.leadY(r) : c.leadZ(r), groundY) : null,
         targetSideSpeed: fin(c.targetSideSpeed(r)),
         turned: c.targetTurned(r) === 1,
         turnDegrees: fin(c.turnDegrees(r)),
