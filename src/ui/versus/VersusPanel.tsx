@@ -17,6 +17,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { CANON } from '../../data/canonical';
+import { useColumnStore } from '../../data/columnStore';
 import { currencyUnit } from '../../data/cost';
 import { int, num, t, useLang } from '../../i18n';
 import { PERSON_FILTER_COLUMN } from '../../render/filterTables';
@@ -27,11 +28,11 @@ import { pairRecipe, pairSplit } from '../../versus/pair';
 import type { Volume } from '../../volumes/volume';
 import { GroupsEditor } from './GroupEditor';
 import { showPair } from './PairBar';
-import type { Dataset, FilterSpec } from '../../state/types';
+import type { AttributeColumn, Dataset, FilterSpec } from '../../state/types';
 import { K, type Result } from '../../versus/engine';
 import { bindMetric, ExprError, simpleForm, type Schema, type Simple } from '../../versus/expr';
 import { builtinMetrics, exportMetricsJson, loadUserMetrics, mergeMetrics, sanitize, saveUserMetrics, type MetricDef } from '../../versus/metrics';
-import { attrKey, buildSchema, prepare, runVersus, type DimSetup, type GroupSetup, type Prepared, type Setup } from '../../versus/run';
+import { attrKey, buildSchema, prepare, runVersus, stillWaiting, type DimSetup, type GroupSetup, type Prepared, type Setup } from '../../versus/run';
 import { currentScope, scopeKey } from '../../volumes/scope';
 import { downloadBlob } from '../../volumes/export';
 import { useVolumeStore } from '../../volumes/store';
@@ -284,8 +285,20 @@ function VersusBody() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [dataset, timeline.mode, timeline.window, timeline.windowSeconds, timeline.span, timeline.defaultLifetime, filters, teamVisibility, mode, session, playhead],
   );
-  const schema = useMemo(() => (dataset ? buildSchema(dataset) : null), [dataset]);
-  const builtins = useMemo(() => (dataset && schema ? builtinMetrics(dataset).filter((m) => binds(schema, m.expr)) : []), [dataset, schema]);
+  // Columns come from the files and go back to them while the dataset stays the same.
+  const columns = useColumnStore((c) => c.version);
+  const later = useMemo(
+    () => Object.values(useColumnStore.getState().entries).filter((e) => e.kind === 'number' && e.state !== 'resident' && e.state !== 'error').map((e) => e.name),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [columns],
+  );
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const schema = useMemo(() => (dataset ? buildSchema(dataset, later) : null), [dataset, columns, later]);
+  const builtins = useMemo(() => {
+    if (!dataset || !schema) return [];
+    const attrs = [...dataset.attrs, ...later.map((name) => ({ name, kind: 'number' }) as AttributeColumn)];
+    return builtinMetrics({ ...dataset, attrs }).filter((m) => binds(schema, m.expr));
+  }, [dataset, schema, later]);
   const allMetrics = useMemo(() => [...builtins, ...ui.user], [builtins, ui.user]);
   // First open on a dataset: the teams as groups, the usual statistics.
   useEffect(() => {
@@ -318,8 +331,13 @@ function VersusBody() {
       ref: ui.ref,
     };
   }, [dataset, ui.region, ui.volMode, picked, volumes, ui.groups, ui.split, ui.dim, defs, ui.ref, ui.chart, ui.cat, ui.ser]);
+  // The columns named here that are not in memory: the numbers are worked out again when one comes or goes.
+  const waits = useColumnStore((c) => {
+    const said = setup ? [...setup.groups.map((g) => g.filter), ...setup.metrics.map((m) => m.expr)].join(' ').toLowerCase() : '';
+    return Object.values(c.entries).filter((e) => e.state !== 'resident' && said.includes(e.name.toLowerCase())).map((e) => `${e.name}:${e.state === 'error'}`).join('|');
+  });
   const key = setup
-    ? JSON.stringify({ r: setup.region.mode, v: setup.region.volumes.map((v) => [v.id, v.shape]), g: setup.groups.map((g) => [g.filter, g.source, g.areas ?? [], !!g.outside]), a: volumes.filter((v) => ui.groups.some((g) => g.areas?.includes(v.id))).map((v) => [v.id, v.shape]), s: setup.split, d: setup.dim, m: setup.metrics.map((m) => m.expr), ref: setup.ref }) + scopeKey(scope)
+    ? JSON.stringify({ r: setup.region.mode, v: setup.region.volumes.map((v) => [v.id, v.shape]), g: setup.groups.map((g) => [g.filter, g.source, g.areas ?? [], !!g.outside]), a: volumes.filter((v) => ui.groups.some((g) => g.areas?.includes(v.id))).map((v) => [v.id, v.shape]), s: setup.split, d: setup.dim, m: setup.metrics.map((m) => m.expr), ref: setup.ref, w: waits }) + scopeKey(scope)
     : '';
   const [view, setView] = useState<View | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
@@ -329,6 +347,8 @@ function VersusBody() {
     const ctl = new AbortController();
     const timer = setTimeout(() => {
       const prep = prepare(dataset, setup, scope, schema);
+      // Read from the files now: the pass runs once they are here (`waits` in the key).
+      if (stillWaiting([...prep.groupErrors, ...prep.metricErrors.values()]).length) return setProgress(0);
       setErrors({ groups: prep.groupErrors, metrics: prep.metricErrors });
       if (!prep.metrics.length) {
         setView(null);

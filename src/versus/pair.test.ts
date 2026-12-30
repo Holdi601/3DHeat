@@ -9,7 +9,7 @@ import type { Volume } from '../volumes/volume';
 import { effectWord, falseFinds, isFew, studentP } from './evidence';
 import { BOTH, FIRST, isPairColumn, keepPair, NEITHER, pairName, pairOf, pairRecipe, pairSideOf, pairSplit, readPairRecipe, SECOND } from './pair';
 import { pairSync, preparePair } from './pairRun';
-import { prepare, versusSync, type GroupSetup, type Setup } from './run';
+import { buildSchema, prepare, versusSync, type GroupSetup, type Setup } from './run';
 
 function rng(seed: number): () => number {
   let a = seed;
@@ -187,4 +187,17 @@ describe('how sure a difference is', () => {
     expect(r.q).toBeGreaterThanOrEqual(r.p);
     expect(r.effect).toBeGreaterThan(0.8);
   });
+});
+
+// A column given back to the files when memory was short: the group had no rows then, and nothing said why.
+it('a column no longer in memory is a mistake said, never a group without rows', () => {
+  const ds = data(1, 4);
+  ds.attrs.push({ name: 'damage', kind: 'number', data: Float32Array.from([80, 20, 60, 70]), min: 20, max: 80 } as Dataset['attrs'][number]);
+  const schema = buildSchema(ds);
+  const setup: Setup = { region: { mode: 'all', volumes: [] }, groups: [{ label: 'hard', filter: 'damage > 50' }], split: null, dim: null, metrics: [{ id: 'm', name: 'm', expr: 'sum(damage)', unit: '' }], ref: 0 };
+  expect(prepare(ds, setup, FULL_SCOPE, schema).groupErrors).toEqual([null]);
+  ds.attrs.pop();
+  const p = prepare(ds, setup, FULL_SCOPE, schema);
+  expect(p.groupErrors[0]?.key).toBe('unknownColumn');
+  expect(p.metricErrors.get('m')?.key).toBe('unknownColumn');
 });

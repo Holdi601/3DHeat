@@ -12,6 +12,7 @@
 
 import { ACTORS, CANON, EVENT_KINDS, VEHICLE_CLASSES, eventKindOf } from '../data/canonical';
 import { SOURCE_COLUMN } from '../data/builder';
+import { columnsPending } from '../data/columnWant';
 import { outcomeColumns, roundNumberColumn } from '../data/outcome';
 import { WEAPON_CLASSES, weaponClassOf } from '../breakdown/breakdownRun';
 import { filterColumnData } from '../render/filterTables';
@@ -34,7 +35,8 @@ export function attrKey(name: string): string {
   return `a:${name}`;
 }
 
-export function buildSchema(ds: Dataset): Schema {
+/** `later`: the numbers that wait in the files, to be offered and named like the others; read when a setup names one (`stillWaiting`). */
+export function buildSchema(ds: Dataset, later: readonly string[] = []): Schema {
   const cols: Column[] = [
     { name: 'x', key: K.x, type: 'num' },
     { name: 'y', key: K.y, type: 'num', aliases: ['alt', 'altitude', 'height'] },
@@ -72,6 +74,7 @@ export function buildSchema(ds: Dataset): Schema {
     else if (a.categories && /^event/i.test(a.name)) c.canon = { map: Int8Array.from(a.categories, (l) => EVENT_KINDS.indexOf(eventKindOf(l))), kinds: EVENT_KINDS };
     cols.push(c);
   }
+  for (const name of later) if (!ds.attrs.some((a) => a.name === name)) cols.push({ name, key: attrKey(name), type: 'num' });
   const oc = outcomeColumns(ds);
   const round = oc.round ? roundNumberColumn(ds) : null;
   const ev = ds.attrs.find((a) => a.name === CANON.event && a.categories);
@@ -85,6 +88,13 @@ export function buildSchema(ds: Dataset): Schema {
     presence: !!ds.lifetime,
     weaponClass: { classes: WEAPON_CLASSES, of: weaponClassOf },
   };
+}
+
+/** The columns these mistakes miss that only wait in the files: read now (`columnsPending`), and none of them a mistake yet. */
+export function stillWaiting(errors: Iterable<ExprError | null>): string[] {
+  const names: string[] = [];
+  for (const e of errors) if (e?.key === 'unknownColumn' && typeof e.values.name === 'string' && columnsPending([e.values.name])) names.push(e.values.name);
+  return names;
 }
 
 // ---------------------------------------------------------------------------
@@ -153,7 +163,9 @@ function shift(n: VNode, map: number[]): VNode {
   }
 }
 
-export function prepare(ds: Dataset, setup: Setup, scope: CompareScope, schema = buildSchema(ds)): Prepared {
+export function prepare(ds: Dataset, setup: Setup, scope: CompareScope, known = buildSchema(ds)): Prepared {
+  // A column given back to the files since `known` was made is a mistake to say, not a column without values.
+  const schema = known.cols.every((c) => sourceOf(ds, c.key) || !c.key.startsWith('a:')) ? known : buildSchema(ds);
   const groupErrors: (ExprError | null)[] = [];
   const groups: GroupReq[] = [];
   const groupVols: Volume[] = [];

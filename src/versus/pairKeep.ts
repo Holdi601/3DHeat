@@ -6,6 +6,7 @@
  */
 
 import { create } from 'zustand';
+import { useColumnStore } from '../data/columnStore';
 import { useStore } from '../state/store';
 import type { Dataset, SplitRule } from '../state/types';
 import type { ExprError } from './expr';
@@ -43,11 +44,13 @@ function look(): void {
   usePair.setState({ progress: 0, error: null });
   void (async () => {
     try {
-      const { preparePair, runPair } = await import('./pairRun');
+      const [{ preparePair, runPair }, { stillWaiting }] = await Promise.all([import('./pairRun'), import('./run')]);
       if (job.ctl.signal.aborted) return;
       const p = preparePair(ds, split.pair!.groups, split.pair!.areas);
       if (p.error) {
         running = null;
+        // A column that waits in the files is on its way now: looked at again when it is here.
+        if (stillWaiting(p.p.groupErrors).length) return;
         return usePair.setState({ progress: null, error: { kind: 'expr', at: p.error } });
       }
       const codes = await runPair(ds, p, { signal: job.ctl.signal, onProgress: (progress) => running === job && usePair.setState({ progress }) });
@@ -71,5 +74,8 @@ function look(): void {
 
 useStore.subscribe((s, prev) => {
   if (s.split !== prev.split || s.mode !== prev.mode || s.dataset !== prev.dataset) look();
+});
+useColumnStore.subscribe((s, prev) => {
+  if (s.version !== prev.version) look();
 });
 look();
