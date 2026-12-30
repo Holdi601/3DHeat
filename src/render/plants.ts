@@ -123,6 +123,12 @@ export interface PlantKind {
    * game's last distance only under `PLANT_NEAR_PX` pixels, its last real shape till then (`pickShape`).
    */
   standIn?: boolean;
+  /**
+   * Its coarser shapes are the extractor's simplifications of the finest, not the game's own levels
+   * (`extras.lodSource = "simplified"`: a baked level's structures cut into cells, each with simplified shapes):
+   * Full draws the finest shape everywhere, so Full stays the level as baked, triangle for triangle.
+   */
+  madeLods?: boolean;
 }
 
 /** The name (`extras.levels`) of a last shape that is the extractor's stand-in, not one of the game's. */
@@ -460,10 +466,10 @@ export class PlantPlan {
         if (px >= PLANT_SKIP_PX) {
           const kind = p.kinds[k];
           // Full (Infinity): the game's own distances where the kind has them, as the game draws it; its finest
-          // shape where it has none.
+          // shape where it has none, or where its coarser shapes are the extractor's simplifications.
           s =
             bias === Infinity
-              ? kind.lodDistances?.length
+              ? kind.lodDistances?.length && !kind.madeLods
                 ? pickShape(kind, seen, px, this.shape[e])
                 : 0
               : bias <= 0

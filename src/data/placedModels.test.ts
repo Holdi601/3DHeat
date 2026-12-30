@@ -28,6 +28,14 @@ describe('placed models drawn as structures (a synthetic town)', () => {
     expect(plantCounts(p)).toEqual({ plants: 20, plantKinds: 1, structures: 24, structureKinds: 2 });
   });
 
+  it('lodSource "simplified": the coarser shapes are the extractor\'s, so Full keeps the finest (madeLods)', () => {
+    expect(town().plants!.kinds[1].madeLods).toBeUndefined();
+    const p = town({ simplifiedHouses: true }).plants!;
+    expect(p.kinds[1].madeLods).toBe(true);
+    expect(p.kinds[1].lodDistances).toEqual([90, 260]);
+    expect(p.kinds[0].madeLods).toBeUndefined();
+  });
+
   it('every primitive of a shape, not just the first; its glass last', () => {
     const p = town().plants!;
     const [near, mid, far] = p.kinds[1].lods;

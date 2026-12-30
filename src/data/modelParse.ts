@@ -1126,7 +1126,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
       scale?: number[];
       /** A plants node (`render/plants.ts`): its trees' places, turns and sizes. */
       extensions?: { EXT_mesh_gpu_instancing?: { attributes?: Record<string, number> } };
-      extras?: { kind?: unknown; lods?: unknown; lodDistances?: unknown; levels?: unknown; drawAs?: unknown; fallbackGround?: unknown; r6?: { plate?: unknown } };
+      extras?: { kind?: unknown; lods?: unknown; lodDistances?: unknown; levels?: unknown; drawAs?: unknown; lodSource?: unknown; fallbackGround?: unknown; r6?: { plate?: unknown } };
     }>;
     scenes?: Array<{ nodes?: number[]; extras?: { env?: unknown } }>;
     scene?: number;
@@ -1429,7 +1429,9 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
     // only small on screen (`plants.ts`, `PlantKind.standIn`).
     const names = node.extras?.levels;
     const standIn = lods.length > 0 && shapes.length === lods.length + 1 && Array.isArray(names) && names.length === shapes.length && STAND_IN_NAME.test(String(names[names.length - 1]));
-    plantKinds.push({ name, height: Math.max(ext.top, 1e-3), low: ext.low, reach: ext.reach, lods: shapes, lodDistances: dists && dists.length ? dists : null, ...(structure ? { structure } : {}), ...(standIn ? { standIn } : {}) });
+    // Its coarser shapes simplified by the extractor, not the game's (`PlantKind.madeLods`): Full keeps the finest.
+    const madeLods = node.extras?.lodSource === 'simplified';
+    plantKinds.push({ name, height: Math.max(ext.top, 1e-3), low: ext.low, reach: ext.reach, lods: shapes, lodDistances: dists && dists.length ? dists : null, ...(structure ? { structure } : {}), ...(standIn ? { standIn } : {}), ...(madeLods ? { madeLods } : {}) });
     const count = t.length / 3;
     const r = readAccessor(at.ROTATION);
     const sc = readAccessor(at.SCALE);

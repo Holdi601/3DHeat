@@ -112,9 +112,10 @@ function cards(n, w, y0, h) {
 
 /**
  * The town as a glb. `houses`, `trees`, `fences` placements of each kind on a `size` square; `seed` for the
- * layout. The town lies round the origin. Returns the file's bytes.
+ * layout; `simplifiedHouses` marks the houses' coarser shapes as the extractor's (`extras.lodSource: "simplified"`). The
+ * town lies round the origin. Returns the file's bytes.
  */
-export function townLevel({ houses = 400, trees = 600, fences = 200, size = 800, seed = 4242 } = {}) {
+export function townLevel({ houses = 400, trees = 600, fences = 200, size = 800, seed = 4242, simplifiedHouses = false } = {}) {
   const chunks = [];
   let length = 0;
   const views = [];
@@ -231,7 +232,7 @@ export function townLevel({ houses = 400, trees = 600, fences = 200, size = 800,
       name: 'props:town-test house',
       mesh: near,
       extensions: { EXT_mesh_gpu_instancing: { attributes: placements(houses, (i) => [o + size * 0.1 + (i % side) * lot + lot / 2, o + size * 0.1 + Math.floor(i / side) * lot + lot / 2, Math.floor(rnd() * 4) * (Math.PI / 2) + 0.1, 0.9 + rnd() * 0.2]) } },
-      extras: { kind: 'house', drawAs: 'structure', lods: [mid, far], lodDistances: [90, 260] },
+      extras: { kind: 'house', drawAs: 'structure', lods: [mid, far], lodDistances: [90, 260], ...(simplifiedHouses ? { lodSource: 'simplified' } : {}) },
     });
   if (trees > 0)
     nodes.push({

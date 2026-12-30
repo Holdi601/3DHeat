@@ -6,7 +6,7 @@
  */
 
 import type { Dataset } from '../state/types';
-import type { Level } from './level';
+import { placedStructureTriangles, type Level } from './level';
 import type { LevelDraw } from './types';
 import { planLanes } from './planLook';
 
@@ -59,7 +59,8 @@ export function heightsOf(d: Pick<Dataset, 'px' | 'py' | 'pz' | 'count'>): Heigh
 export function roofsCanOpen(level: Level | null, d: Dataset | null, unitsPerMetre: number): boolean {
   // A piece of the real earth or a streamed landscape is no building.
   if (!d || !d.count || level?.kind !== 'model' || level.placement || level.stream) return false;
-  if ((level.structureTriangles ?? (level.structureIndices?.length ?? 0) / 3) <= ROOMS_FROM_TRIANGLES) return false;
+  // Placed structures count with the baked ones: a level whose structures are cells with detail steps has rooms too.
+  if ((level.structureTriangles ?? (level.structureIndices?.length ?? 0) / 3) + placedStructureTriangles(level.plants) <= ROOMS_FROM_TRIANGLES) return false;
   // Solid buildings in their own colours are looked at from outside, as a town.
   if (level.structureTexture === true && (level.structureOpacity ?? 0) >= 0.999) return false;
   const h = heightsOf(d);

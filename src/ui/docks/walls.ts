@@ -7,6 +7,7 @@
  */
 
 import type { Level, ModelLevel } from '../../render/level';
+import { plantStructures } from '../../render/plants';
 
 export type Walls = 'solid' | 'glass' | 'lines';
 
@@ -16,7 +17,9 @@ const GLASS = 0.22;
 /** A ground of lines keeps a breath of its faces, or the lines behind a hill run through those before it. */
 const LINES_GROUND = 0.06;
 
-export const hasBuildings = (l: ModelLevel): boolean => (l.structureIndices?.length ?? 0) > 0;
+// Placed kinds drawn as structures count: a level whose buildings are all placed kinds (cells of a baked level's
+// structures with detail steps) has buildings all the same.
+export const hasBuildings = (l: ModelLevel): boolean => (l.structureIndices?.length ?? 0) > 0 || plantStructures(l.plants);
 const hasLines = (l: ModelLevel): boolean => !hasBuildings(l) || (l.structureEdges?.length ?? 0) > 0;
 
 export function wallsOf(l: ModelLevel): Walls {

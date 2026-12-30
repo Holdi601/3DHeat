@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ModelLevel } from '../../render/level';
-import { nextWalls, wallsOf, wallsPatch } from './walls';
+import { hasBuildings, nextWalls, wallsOf, wallsPatch } from './walls';
 
 const level = (p: Partial<ModelLevel>) => ({ kind: 'model', opacity: 1, structureIndices: new Uint32Array(3), structureEdges: new Uint32Array(2), ...p }) as unknown as ModelLevel;
 const press = (l: ModelLevel): ModelLevel => ({ ...l, ...wallsPatch(l, nextWalls(l)) });
@@ -28,6 +28,14 @@ describe('how solid the map is', () => {
     const l = press(level({ structureOpacity: 1, structureEdges: undefined }));
     expect(wallsOf(l)).toBe('glass');
     expect(wallsOf(press(l))).toBe('solid');
+  });
+
+  it('has buildings when they are all placed kinds drawn as structures (cells with detail steps)', () => {
+    const cells = level({ structureIndices: undefined, structureEdges: undefined, structureOpacity: 1, plants: { kinds: [{}], firstStructure: 0 } as unknown as ModelLevel['plants'] });
+    expect(hasBuildings(cells)).toBe(true);
+    // No edges on placed kinds: solid and glass only.
+    expect(wallsOf(press(cells))).toBe('glass');
+    expect(wallsOf(press(press(cells)))).toBe('solid');
   });
 
   it('is the ground on a map without buildings', () => {

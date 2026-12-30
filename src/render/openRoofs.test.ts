@@ -32,6 +32,10 @@ describe('open roofs', () => {
     expect(roofsCanOpen(level({ bounds: { maxY: 5 } }), people(), 1)).toBe(false);
     expect(roofsCanOpen(level({ placement: {} }), people(), 1)).toBe(false);
     expect(roofsCanOpen(null, people(), 1)).toBe(false);
+    // Structures that are placed kinds (a baked level's cells with detail steps) count as rooms too.
+    const cells = { kinds: [{ lods: [{ indices: new Uint32Array(3 * 200_000) }] }], firstStructure: 0, entries: 2, entryKind: new Uint32Array(2), entryCount: new Uint32Array([1, 1]) };
+    expect(roofsCanOpen(level({ structureTriangles: 1000, plants: cells }), people(), 1)).toBe(true);
+    expect(roofsCanOpen(level({ structureTriangles: 1000, plants: { ...cells, firstStructure: 1 } }), people(), 1)).toBe(false);
   });
 
   it('is no help from inside a room: there the level is whole and its walls are solid', () => {

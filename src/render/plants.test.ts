@@ -392,6 +392,27 @@ describe('plants: shapes by distance (placed models with the game\'s own levels 
     expect(shapesAt(Infinity)).toEqual([0]);
   });
 
+  it('Full: a kind whose coarser shapes the extractor simplified (lodSource "simplified") is its finest everywhere', () => {
+    // A baked level's structures cut into cells (3DHeat-GameFiles lod-steps): the distances are for Auto, Full is the
+    // level as baked, triangle for triangle.
+    const k: PlantKind = { ...kind('cell', 10), lodDistances: [50, 400], madeLods: true };
+    const trees = new Float32Array(PLANT_FLOATS);
+    plantPlacement(trees, 0, 0, 0, 1500, 1, 0);
+    const p = buildPlants([k], trees, new Uint16Array(1));
+    const v = view([0, 25, 0], [0, 0, 2000]);
+    const plan = new PlantPlan();
+    const px = plantPixels(v.proj, 1080, true);
+    const shapesAt = (bias: number) => {
+      plan.plan(p, v.planes, { camera: v.eye, ...px, bias });
+      const s: number[] = [];
+      for (let i = 0; i < plan.draws; i++) for (let j = 0; j < plan.list[i * 4 + 3]; j++) s.push(plan.list[i * 4 + 1]);
+      return s;
+    };
+    expect(shapesAt(1)).toEqual([k.lods.length - 1]);
+    expect(shapesAt(Infinity)).toEqual([0]);
+    expect(shapesAt(0)).toEqual([k.lods.length - 1]);
+  });
+
   it('a stand-in last shape (War Thunder\'s tree "glyph"): past the game\'s distance only once small on screen', () => {
     // A 30-unit birch: its own shape to 76 (the game's), then the game draws a picture of it; the file's stand-in
     // is an 18-triangle diamond. Seen at 60-130 m in a 1600x900 page it was drawn as that diamond near the camera.

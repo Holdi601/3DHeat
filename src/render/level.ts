@@ -448,6 +448,17 @@ export function plantCounts(p: LevelPlants | null | undefined): { plants: number
   return out;
 }
 
+/** Triangles of the placed kinds drawn as structures, each placement in its finest shape: buildings as the level has them. */
+export function placedStructureTriangles(p: LevelPlants | null | undefined): number {
+  if (!p) return 0;
+  let n = 0;
+  for (let e = 0; e < p.entries; e++) {
+    const k = p.entryKind[e];
+    if (k >= p.firstStructure) n += p.entryCount[e] * Math.floor(p.kinds[k].lods[0].indices.length / 3);
+  }
+  return n;
+}
+
 export function structureDraw(level: ModelLevel): {
   faceOpacity: number;
   wireOpacity: number;
