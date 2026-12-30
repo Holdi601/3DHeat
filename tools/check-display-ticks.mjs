@@ -178,8 +178,8 @@ async function shooter(width) {
   // One part for the figures: "Style and figures" has them, the Team viewer no longer repeats them in Match.
   const style = await part('docks.style.title');
   const header = await style.locator('header .sec-value').first().innerText().catch(() => '');
-  check('the style part says Natural or Tactical on its header', /Natural|Tactical/.test(header), header);
-  check('the figures settings are in "Style and figures"', (await style.locator('text=Unit models').count()) >= 1);
+  check('the style part says Natural or Tactical on its header', lang !== 'en' || /Natural|Tactical/.test(header), header);
+  check('the figures settings are in "Style and figures"', lang !== 'en' || (await style.locator('text=Unit models').count()) >= 1);
   check('and not in the Team viewer', (await p.locator('[data-section="heat.teamPanel.title"] >> text=Unit models').count()) === 0);
   check('no Figures part of its own', (await p.locator('[data-section="units.figures.title"]').count()) === 0);
   // The cut bar with nothing cut lets the view show through (where the level has floors to cut to).
@@ -187,6 +187,15 @@ async function shooter(width) {
     const el = document.querySelector('.cut-bar');
     return el ? { rest: el.classList.contains('rest'), bg: getComputedStyle(el).backgroundColor } : null;
   });
+  // The cut bar's head is one row in every language (DESIGN.md R3-16).
+  const heads = await p.evaluate(() => {
+    const h = document.querySelector('.cut-head');
+    const b = h?.querySelector('button');
+    return h && b ? [Math.round(h.getBoundingClientRect().height), Math.round(b.getBoundingClientRect().height)] : null;
+  });
+  if (heads) check('the cut bar head is one row', heads[0] <= heads[1] + 2, heads.join(' vs '));
+  // From 1600 px the cut ruler's steps carry their names (DESIGN.md R3-6).
+  if (width >= 1600 && (await p.locator('.cut-storey').count())) check('the cut ruler names its steps', await p.locator('.cut-storey .long').first().isVisible());
   if (rest) check('the cut bar at rest is on no panel', rest.rest && /rgba\(0, 0, 0, 0\)|transparent/.test(rest.bg), JSON.stringify(rest));
   check('no error on the page', !errors.length, errors.join(' | '));
   await ctx.close();
@@ -218,8 +227,27 @@ async function tanks(width) {
   await ctx.close();
 }
 
+/** Before anything is loaded: Heatmap and Match are dim and say what to open; Tactics is not (DESIGN.md R3-3). */
+async function startTabs(width) {
+  at = `${width} ${lang} start`;
+  const ctx = await b.newContext({ viewport: { width, height: 900 } });
+  await ctx.addInitScript((l) => localStorage.setItem('heat3d.language', l), lang);
+  const p = await ctx.newPage();
+  await p.goto(`${url}?layout=docks`, { waitUntil: 'load' });
+  await p.waitForFunction(() => !!window.__3dheat, null, { timeout: 120_000 });
+  await p.waitForTimeout(1500);
+  const dim = await p.evaluate(() => [...document.querySelectorAll('.dock-top .tabs button')].map((b) => `${b.dataset.usage}:${b.classList.contains('empty') ? 'dim' : 'lit'}`));
+  check('Heatmap, Race and Match are dim with nothing loaded', ['ws:heat', 'ws:race', 'ws:match'].every((w) => dim.includes(`${w}:dim`)), dim.join(' '));
+  check('Tactics is not', dim.includes('ws:plan:lit'), dim.join(' '));
+  const title = await p.locator('.dock-top [data-usage="ws:race"]').getAttribute('title');
+  check('the hover says what to open', /lap|runde/i.test(title ?? ''), title ?? '');
+  if (dir) await p.screenshot({ path: `${dir}/ticks-start-${width}-${lang}.png` });
+  await ctx.close();
+}
+
 try {
   for (const w of sizes) {
+    await startTabs(w);
     await air(w);
     if (!process.argv.includes("--air")) await shooter(w);
     if (!process.argv.includes("--air")) await tanks(w);

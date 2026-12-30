@@ -1151,6 +1151,11 @@
   color: var(--text);
 }
 
+/* A workspace with nothing to show yet: dim; its hover says what to open first (DESIGN.md R3-3). */
+.dock-top > .tabs button.empty:not(.on) {
+  opacity: 0.5;
+}
+
 .dock-top > .tabs button.on,
 .dock-top > .tabs button.on:hover:not(:disabled) {
   background: var(--panel-2);

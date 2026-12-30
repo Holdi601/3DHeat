@@ -335,6 +335,10 @@ button.icon-btn.on {
   border-color: transparent;
 }
 
+.sidebar > .tabs button.empty:not(.on) {
+  opacity: 0.5;
+}
+
 .sidebar > .tabs button.on,
 .sidebar > .tabs button.on:hover:not(:disabled) {
   background: var(--accent-fill);

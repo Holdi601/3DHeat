@@ -288,7 +288,8 @@ function Bar({ place }: { place: CutPlace }) {
                 onDoubleClick={(e) => e.stopPropagation()}
                 onClick={() => cutToStoreys(k)}
               >
-                {s.short}
+                <span className="short">{s.short}</span>
+                <span className="long">{name}</span>
               </button>
             );
           })}

@@ -578,5 +578,8 @@
   "docks.objectivesNow.capturing": "being captured, {share} %",
   "docks.objectivesNow.played": "played now",
   "docks.objectivesNow.waiting": "not played now",
-  "docks.objectivesNow.howDrawn": "How they are drawn"
+  "docks.objectivesNow.howDrawn": "How they are drawn",
+  "docks.tabNeeds.heat": "Open matches or a table first",
+  "docks.tabNeeds.match": "Open a match first",
+  "docks.tabNeeds.race": "Open a race lap first"
 }

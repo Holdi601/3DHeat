@@ -31,6 +31,8 @@ The first time 3DHeat opens, a **Welcome to 3DHeat** window asks **"Which games 
 - Click **Add 2 games** (the button counts the games you ticked). 3DHeat downloads what it needs for each game, checks every download against the checksums of its release, and then reads the maps out of your own copy of the game. Each game shows how far it is; this keeps going if you close the window, and you can already look around.
 - When it is done, **Open a replay** opens one, and **See your games** goes to the page below. **Not now** closes the welcome without adding anything; it does not come back by itself.
 
+Before anything is open, Heatmap, Match and Race are drawn dim in the top bar; pointing at one says what to open first (a match, a table or a race lap). They can still be clicked.
+
 You can come back any time with the **Your games** button in the top bar (in the new layout right of the workspaces, in the classic layout under the name at the top of the side panel), in every workspace. A second click on it leads back to the view. It is also on the start screen, in the Extractors panel (Heatmap > Load), and found by typing "games" in the command search (Ctrl+K).
 
 ![Your games: one card per game, with what it can do and what to click](assets/img/en/games-page.webp)

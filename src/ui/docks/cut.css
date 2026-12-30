@@ -4,6 +4,8 @@
 .cut-bar {
   --cut-w: 92px;
   --cut-h: 200px;
+  /* The width of a storey's step; the rail, band, dots and data bars stand right of it. */
+  --st-w: 25px;
   --cut-amber: #ffd35a;
   --cut-ink: #f2efe8;
   --cut-dim: #c9c6bf;
@@ -15,7 +17,7 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-  width: var(--cut-w);
+  width: calc(var(--cut-w) + var(--st-w) - 25px);
   padding: 6px;
   border-radius: 9px;
   background: rgba(8, 9, 11, 0.82);
@@ -88,6 +90,30 @@
   }
 }
 
+/* From 1600 px the steps carry their names, the bar grows to fit (DESIGN.md R3-6); below, the letter, and the name
+   in its tip. */
+.cut-storey .long {
+  display: none;
+}
+
+@media (min-width: 1600px) {
+  .cut-bar:has(.cut-storey) {
+    --st-w: 62px;
+  }
+
+  .cut-storey .short {
+    display: none;
+  }
+
+  .cut-storey .long {
+    display: block;
+    overflow: hidden;
+    padding: 0 3px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
 @media (min-width: 2200px) {
   .cut-bar {
     --cut-w: 104px;
@@ -146,7 +172,7 @@
 .cut-bar .cut-storey {
   position: absolute;
   left: 0;
-  width: 25px;
+  width: var(--st-w);
   height: auto;
   min-height: 0;
   padding: 0;
@@ -170,7 +196,7 @@
 
 .cut-rail {
   position: absolute;
-  left: 28px;
+  left: calc(var(--st-w) + 3px);
   top: 0;
   bottom: 0;
   width: 18px;
@@ -180,7 +206,7 @@
 
 .cut-band {
   position: absolute;
-  left: 28px;
+  left: calc(var(--st-w) + 3px);
   width: 18px;
   min-height: 4px;
   border-radius: 3px;
@@ -238,7 +264,7 @@
 
 .cut-data {
   position: absolute;
-  left: 49px;
+  left: calc(var(--st-w) + 24px);
   right: 0;
   top: 0;
   bottom: 0;
@@ -263,7 +289,7 @@
 
 .cut-bar .cut-dot {
   position: absolute;
-  left: 46px;
+  left: calc(var(--st-w) + 21px);
   width: 11px;
   height: 11px;
   padding: 0;
@@ -621,8 +647,19 @@
   align-items: flex-start;
 }
 
+/* The steps carry their names from 1600 px: the bar is 37 px wider where there are floors. */
+@media (min-width: 1600px) {
+  .app.docks .stage:has(.cut-storey):has(.tac-map.pip, .dmg-window) .inspect-hud {
+    left: 163px;
+  }
+}
+
 @media (min-width: 2200px) {
   .app.docks .stage:has(.cut-bar):has(.tac-map.pip, .dmg-window) .inspect-hud {
     left: 138px;
+  }
+
+  .app.docks .stage:has(.cut-storey):has(.tac-map.pip, .dmg-window) .inspect-hud {
+    left: 175px;
   }
 }

@@ -7,12 +7,14 @@
  * the command palette can reach all of them.
  */
 
+import { tabNeeds } from './tabNeeds';
 import { connLabel } from '../../session/connText';
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { t, useLang } from '../../i18n';
 import { useSessionStore } from '../../session/store';
 import { useHelpStore } from '../../state/helpStore';
 import { useRaceStore } from '../../state/raceStore';
+import { useStore } from '../../state/store';
 import { HelpButton } from '../help/HelpPanel';
 import { SessionButton } from '../session/SessionButton';
 import { LibraryButton } from '../../library/LibraryView';
@@ -173,6 +175,7 @@ function HeaderOverflow() {
 export function WorkspaceBar({ short = false }: { short?: boolean }) {
   useLang();
   const tab = useRaceStore((s) => s.tab);
+  const has = { data: useStore((s) => !!s.dataset), laps: useRaceStore((s) => s.laps.length > 0) };
   // A tab leads back from a full page: the lit one to what waits there, as it was.
   const setTab = (w: Workspace) => {
     leaveFullPage();
@@ -196,6 +199,8 @@ export function WorkspaceBar({ short = false }: { short?: boolean }) {
     <div className="tabs" role="tablist" ref={bar} onKeyDown={onKeyDown}>
       {WORKSPACES.map((w, i) => {
         const title = WORKSPACE_TITLE[w];
+        // Nothing to show yet: dim, and the hover says what to open first (DESIGN.md R3-3).
+        const needs = tabNeeds(w, has);
         return (
           <button
             key={w}
@@ -203,9 +208,9 @@ export function WorkspaceBar({ short = false }: { short?: boolean }) {
             aria-selected={tab === w}
             tabIndex={tab === w ? 0 : -1}
             data-usage={`ws:${w}`}
-            className={tab === w ? 'on' : ''}
+            className={`${tab === w ? 'on' : ''}${needs ? ' empty' : ''}`}
             onClick={() => setTab(w)}
-            title={`${title ? t(title) : t(WORKSPACE_LABEL[w])} (Ctrl+Shift+${i + 1})`}
+            title={`${title ? t(title) : t(WORKSPACE_LABEL[w])} (Ctrl+Shift+${i + 1})${needs ? `\n${t(needs)}` : ''}`}
           >
             <Icon name={WORKSPACE_ICON[w]} size={15} />
             {short && w === 'race' ? t('docks.tab.race') : t(WORKSPACE_LABEL[w])}

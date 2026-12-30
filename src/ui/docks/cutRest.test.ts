@@ -30,3 +30,14 @@ describe('cut bar at rest', () => {
     expect(css).toMatch(/\.cut-bar\.rest\.flat:not\(:hover, :focus-within\) > \.cut-head \{\s*visibility: visible;/);
   });
 });
+
+describe('the cut ruler in words (DESIGN.md R3-6)', () => {
+  it('names its steps from 1600 px, letters below, and everything right of the steps moves with their width', () => {
+    const css = readFileSync(new URL('./cut.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/@media \(min-width: 1600px\) \{\s*\.cut-bar:has\(\.cut-storey\) \{\s*--st-w: \d+px;/);
+    expect(css).not.toMatch(/left: (28|46|49)px;/);
+    const bar = readFileSync(new URL('./CutBar.tsx', import.meta.url), 'utf8');
+    expect(bar).toContain('<span className="short">{s.short}</span>');
+    expect(bar).toContain('<span className="long">{name}</span>');
+  });
+});
