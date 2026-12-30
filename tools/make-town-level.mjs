@@ -110,15 +110,68 @@ function cards(n, w, y0, h) {
   return p;
 }
 
+/** The placed structures' nodes, each placement one node of its own in its finest shape (`baked`); trees stay placed. */
+function bakeNodes(nodes, meshes, read, prim) {
+  for (const n of nodes.splice(0)) {
+    const at = n.extensions?.EXT_mesh_gpu_instancing?.attributes;
+    if (!at || n.extras?.drawAs !== 'structure') {
+      nodes.push(n);
+      continue;
+    }
+    const t = read(at.TRANSLATION);
+    const r = at.ROTATION === undefined ? null : read(at.ROTATION);
+    const s = at.SCALE === undefined ? null : read(at.SCALE);
+    const rows = at._ROW0 === undefined ? null : [0, 1, 2].map((k) => read(at[`_ROW${k}`]));
+    const part = at._BREAKABLE === undefined ? null : read(at._BREAKABLE);
+    const ids = n.extras.breakables ?? [];
+    const own = meshes[n.mesh].primitives[0].attributes._BREAKABLE;
+    // A cell of several objects: a node an object.
+    if (own !== undefined) {
+      const { POSITION, NORMAL, TEXCOORD_0 } = meshes[n.mesh].primitives[0].attributes;
+      const [pos, nrm, uv, idx, of] = [read(POSITION), read(NORMAL), read(TEXCOORD_0), read(meshes[n.mesh].primitives[0].indices), read(own)];
+      ids.forEach((id, k) => {
+        const p = new Prim();
+        p.pos = [...pos];
+        p.nrm = [...nrm];
+        p.uv = [...uv];
+        for (let i = 0; i < idx.length; i += 3) if (of[idx[i]] === k + 1) p.idx.push(idx[i], idx[i + 1], idx[i + 2]);
+        const v = new Map();
+        const q = new Prim();
+        for (const i of p.idx) {
+          if (!v.has(i)) {
+            v.set(i, v.size);
+            q.pos.push(...p.pos.slice(i * 3, i * 3 + 3));
+            q.nrm.push(...p.nrm.slice(i * 3, i * 3 + 3));
+            q.uv.push(...p.uv.slice(i * 2, i * 2 + 2));
+          }
+          q.idx.push(v.get(i));
+        }
+        meshes.push({ name: `cell ${id}`, primitives: [prim(q, meshes[n.mesh].primitives[0].material, true)] });
+        nodes.push({ name: `structure:town-test cell breakable ${id}`, mesh: meshes.length - 1, translation: [...t] });
+      });
+      continue;
+    }
+    for (let i = 0; i < t.length / 3; i++) {
+      const id = part?.[i] ? ids[part[i] - 1] : null;
+      const name = /breakable \d+$/.test(n.name) ? n.name : `structure:town-test ${n.extras.kind} ${i}${id ? ` breakable ${id}` : ''}`;
+      const place = rows
+        ? { matrix: [0, 1, 2, 3].flatMap((c) => [...rows.map((q) => q[i * 4 + c]), c === 3 ? 1 : 0]) }
+        : { translation: [...t.subarray(i * 3, i * 3 + 3)], ...(r ? { rotation: [...r.subarray(i * 4, i * 4 + 4)] } : {}), ...(s ? { scale: [...s.subarray(i * 3, i * 3 + 3)] } : {}) };
+      nodes.push({ name, mesh: n.mesh, ...place });
+    }
+  }
+}
+
 /**
  * The town as a glb. `houses`, `trees`, `fences` placements of each kind on a `size` square; `seed` for the
  * layout; `plain` leaves every image and colour out of it (an untextured level); `ownLevel: false` leaves the ground and
  * the hall out (a level of placed things only); `breakables` names what a replay can break (`_BREAKABLE`): each fence (ids 2000 on),
  * two walls in one cell placed once (3000 behind z 0, 3001 before it, its coarser shape too) and a door placed alone
- * (900, by its node's name); `simplifiedHouses` marks the houses' coarser shapes as the extractor's (`extras.lodSource: "simplified"`). The
+ * (900, by its node's name); `baked` writes every placed structure in its finest shape as an ordinary node, as a level
+ * without placed kinds has it (the same picture, `tools/smoke-placed.mjs`); `simplifiedHouses` marks the houses' coarser shapes as the extractor's (`extras.lodSource: "simplified"`). The
  * town lies round the origin. Returns the file's bytes.
  */
-export function townLevel({ houses = 400, trees = 600, fences = 200, size = 800, seed = 4242, simplifiedHouses = false, plain = false, ownLevel = true, breakables = false } = {}) {
+export function townLevel({ houses = 400, trees = 600, fences = 200, size = 800, seed = 4242, simplifiedHouses = false, plain = false, ownLevel = true, breakables = false, baked = false } = {}) {
   const chunks = [];
   let length = 0;
   const views = [];
@@ -278,6 +331,19 @@ export function townLevel({ houses = 400, trees = 600, fences = 200, size = 800,
     nodes.push({ name: 'props:town-test cell 0', mesh: mesh('cell', [cell(true)]), extensions: one(20, 0), extras: { kind: 'cell 0', drawAs: 'structure', lods: [mesh('cell far', [cell(false)])], lodDistances: [40], lodSource: 'simplified', breakables: ['3000', '3001'] } });
     nodes.push({ name: 'structure:town-test door breakable 900', mesh: mesh('door', [prim(new Prim().box(0, 0, 0, 1, 2, 0.1), FLOOR)]), extensions: one(30, 0), extras: { kind: 'door', drawAs: 'structure' } });
   }
+
+  if (baked) bakeNodes(nodes, meshes, (i) => {
+    const a = accessors[i];
+    const v = views[a.bufferView];
+    const all = new Uint8Array(length);
+    let at = 0;
+    for (const c of chunks) {
+      all.set(c, at);
+      at += c.byteLength;
+    }
+    const n = a.count * { SCALAR: 1, VEC3: 3, VEC4: 4 }[a.type];
+    return a.componentType === 5126 ? new Float32Array(all.buffer, v.byteOffset, n) : new Uint32Array(all.buffer, v.byteOffset, n);
+  }, prim);
 
   length += (4 - (length % 4)) % 4;
   const bin = new Uint8Array(length);

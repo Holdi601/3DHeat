@@ -1548,9 +1548,12 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
       ownParts.add(s);
     }
     breakableIds.push(...ids);
-    plantPartOf.push(treeParts);
-    plantTrees.push(trees);
-    plantKindOf.push(new Uint16Array(count).fill(kind));
+    // A structure placed twice on one spot is there once, as a baked level's repeated faces are: a shell drawn twice is
+    // twice as dense.
+    const kept = structure ? distinctPlacements(trees, PLANT_FLOATS) : null;
+    plantPartOf.push(kept ? kept.map((i) => treeParts[i]) : treeParts);
+    plantTrees.push(kept ? pickRows(trees, PLANT_FLOATS, kept) : trees);
+    plantKindOf.push(new Uint16Array(kept?.length ?? count).fill(kind));
   };
 
   const fallback: Parameters<MeshBuilder['addFallbackGround']>[0] = [];
@@ -1686,6 +1689,37 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
  * file says is glass, `extras.kind`). Drawn in the level's see-through pass (`LEVEL_GLASS_OPACITY`), not opaque. A
  * BLEND image with alpha that is not glass (a decal, a sign) is cut out at its alpha instead (`markCutouts`).
  */
+/** The rows of `floats` numbers without those equal to one before them: their places; null when none repeats. */
+export function distinctPlacements(rows: Float32Array, floats: number): Uint32Array | null {
+  const n = rows.length / floats;
+  const bits = new Uint32Array(rows.buffer, rows.byteOffset, rows.length);
+  let size = 16;
+  while (size < n * 2) size *= 2;
+  const slots = new Int32Array(size).fill(-1);
+  const out = new Uint32Array(n);
+  let m = 0;
+  for (let i = 0; i < n; i++) {
+    let h = 0;
+    for (let k = 0; k < floats; k++) h = Math.imul(h ^ bits[i * floats + k], 0x9e3779b1) ^ (h >>> 13);
+    let s = (h ^ (h >>> 16)) & (size - 1);
+    const same = (j: number) => {
+      for (let k = 0; k < floats; k++) if (bits[i * floats + k] !== bits[j * floats + k]) return false;
+      return true;
+    };
+    while (slots[s] >= 0 && !same(slots[s])) s = (s + 1) & (size - 1);
+    if (slots[s] >= 0) continue;
+    slots[s] = i;
+    out[m++] = i;
+  }
+  return m === n ? null : out.slice(0, m);
+}
+
+function pickRows(rows: Float32Array, floats: number, at: Uint32Array): Float32Array {
+  const out = new Float32Array(at.length * floats);
+  at.forEach((i, k) => out.set(rows.subarray(i * floats, (i + 1) * floats), k * floats));
+  return out;
+}
+
 /** How finely a fallback ground sheet is cut to fill only the free spots (`MeshBuilder.addFallbackGround`), metres. */
 export const FALLBACK_CELL = 2;
 

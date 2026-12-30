@@ -20,6 +20,11 @@ const town = () => {
   const b = townLevel({ houses: 4, trees: 4, fences: 6, size: 200, ownLevel: false, breakables: true });
   return parseGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer).plants!;
 };
+/** The same town with every placed structure an ordinary part of the level. */
+const bakedTown = () => {
+  const b = townLevel({ houses: 4, trees: 4, fences: 6, size: 200, ownLevel: false, breakables: true, baked: true });
+  return parseGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer);
+};
 const NONE = new Uint32Array(0);
 const asLevel = (plants: LevelPlants): ModelLevel =>
   ({ kind: 'model', name: 'town', vertices: new Float32Array(0), indices: NONE, structureIndices: NONE, structureEdges: NONE, plants, triangles: 0, sourceTriangles: 0, bounds: { minX: 0, minY: 0, minZ: 0, maxX: 1, maxY: 1, maxZ: 1 }, opacity: 1, desaturate: 0, brightness: 1, wireframe: false }) as ModelLevel;
@@ -52,7 +57,8 @@ describe('the file says what of the placed structures breaks', () => {
     expect(p.breakables).toEqual(['2000', '2001', '2002', '2003', '2004', '2005', '3000', '3001', '900']);
     const fence = p.kinds.findIndex((k) => k.name === 'fence');
     const trees = [...p.treePart!].map((q, i) => ({ q, i })).filter((t) => t.q > 0);
-    expect(trees.length).toBe(7);
+    // Six fences and the door, but two fences stand where two others do: each is there once, as in a baked level.
+    expect(trees.length).toBe(5);
     for (let e = 0; e < p.entries; e++) for (let i = p.entryFirst[e]; i < p.entryFirst[e] + p.entryCount[e]; i++) expect(p.treePart![i] > 0).toBe([fence, p.kinds.findIndex((k) => k.name === 'door')].includes(p.entryKind[e]));
     const cell = p.kinds.find((k) => k.name === 'cell 0')!;
     for (const s of cell.lods) expect([...new Set(s.partOf)]).toEqual([at(p, '3000'), at(p, '3001')]);
@@ -214,4 +220,13 @@ describe('what the card holds', () => {
     n.prepare();
     expect(kinds.length).toBe(sent);
   });
+});
+
+it('the made-up town baked is the town placed, triangle for triangle', () => {
+  const b = bakedTown();
+  expect(b.plants!.firstStructure).toBe(b.plants!.kinds.length);
+  const s = { ...asLevel(town()), plants: null, vertices: b.vertices, structureIndices: b.indices } as unknown as ModelLevel;
+  const near = (l: string[]) => l.map((t) => t.split(', ').map((c) => c.split(' ').map((v) => Math.round(Number(v) * 10) / 10 || 0).join(' ')).sort().join(', ')).sort();
+  expect(near(triangles(s))).toEqual(near(triangles(asLevel(town()))));
+  expect(b.parts.map((p) => p.name).filter((n) => /breakable/.test(n)).length).toBe(9);
 });
