@@ -178,8 +178,12 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
   // The weapon state in whole 63rds, EMPTY_HANDS over it where the hands hold no item (personRig.ts itemAway).
   // A shot carries the state it is fired from, a reload has the weapon before the chest (firePart).
   let raw = i32(floor(pr * 63.0 + 0.5));
-  let wraw = select(select(select(0i, 1i, act == 2), raw >> 3u, act == 1), raw, act == 7);
-  if (act == 1) { pr = f32(raw & 7i) / 7.0; }
+  // A throw or a slash (personRig.ts SWING, swingTurn).
+  let swings = act == 1 && raw >= 40i;
+  let sw = (f32(raw - 40i) + 0.5) / 24.0;
+  let swing = select(0.0, (1.3 * smoothstep(0.0, 0.4, sw) - 1.9 * smoothstep(0.4, 0.58, sw) + 0.6 * smoothstep(0.62, 1.0, sw)) * up, swings);
+  let wraw = select(select(select(0i, 1i, act == 2), select(raw >> 3u, 7i, swings), act == 1), raw, act == 7);
+  if (act == 1) { pr = select(f32(raw & 7i) / 7.0, 1.0, swings); }
   if (act == 7 && wraw < 16i && (wraw & 7i) == 6i) { crouch = max(crouch, up); }
   // Killed: over backwards from standing or kneeling; who lies stays lying.
   let fall = select(0.0, pr * up, act == 5);
@@ -224,7 +228,7 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
   let wcode = select(min(wraw & 7i, 7i), 1i, way >= 0i);
   let wto = select(select(select(3i, 2i, way < 32i), 4i, way < 16i), 0i, way < 0i);
   let wm = select((f32(way & 15i) + 0.5) / 16.0, 0.0, way < 0i);
-  if (act == 7 || act == 1) { hold += mix(select(select(select(select(0.0, -1.3, wcode == 6), -1.3, wcode == 5), 0.8, wcode == 3), -0.6, wcode == 2), select(select(select(select(0.0, -1.3, wto == 6), -1.3, wto == 5), 0.8, wto == 3), -0.6, wto == 2), wm) * up; }
+  if (act == 7 || act == 1) { hold += mix(select(select(select(select(0.0, -1.3, wcode == 6), -1.3, wcode == 5), 0.8, wcode == 3), -0.6, wcode == 2), select(select(select(select(0.0, -1.3, wto == 6), -1.3, wto == 5), 0.8, wto == 3), -0.6, wto == 2), wm) * up + swing; }
   // What the eyes and the weapon turn by to stay on the aim, whatever the body under them does.
   let level = (aim - tau) * alive + side * lie * 1.57079633;
   var o : vec3<f32> = p0;
@@ -271,6 +275,7 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     o = personRotZ(o, P.xy, shoulder, wP, point);
     if (k > 0.0) { o = personRotX(o, P.yz, select(1.0, -1.0, limb < 4.5) * arms.z * k, wP, point); }
     if (kw > 0.0) { o = personRotY(o, P.xz, select(-1.0, 1.0, limb < 4.5) * wa.z * kw, wP, point); }
+    if (swings && limb > 4.5) { o = personRotZ(o, P.xy, swing, wP, point); }
     o = personRotZ(o, vec2<f32>(0.0, 1.25 * L), tau, 1.0, point);
     o = personRotX(o, vec2<f32>(1.25 * L, 0.0), roll, 1.0, point);
   } else if (limb > 0.5) {

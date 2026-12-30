@@ -4,7 +4,8 @@
  *
  * Event names (any table's `event` column): a shot (`fire`, `shot`, `weapon_fire`, `shoot`), a reload (`reload`,
  * `weapon_reload`), a plant or defuse begun (`plant`, `plant_begin`, `bomb_beginplant`, `defuse`, `defuse_begin`,
- * `bomb_begindefuse`, Siege's `defuser_plant` ...), and in Siege a panel or a gadget put up (`match/siegeUses.ts`):
+ * `bomb_begindefuse`, Siege's `defuser_plant` ...), a throw (`throw`, else `grenade_thrown`: the moment it leaves the
+ * hand) or a slash (`slash`, `stab`), and in Siege a panel or a gadget put up (`match/siegeUses.ts`):
  * a panel from when its row says the work began - not shown where it does not say. Worked out once a dataset, a slice a frame (`data/slices.ts`).
  */
 
@@ -12,7 +13,7 @@ import type { Dataset } from '../state/types';
 import { personRowsSteps } from '../data/flight';
 import { rowsOf } from '../state/lineage';
 import { sliced, type SliceJob } from '../data/slices';
-import { ACTION, EMPTY_HANDS, firePart, WEAPON, WEAPON_WAYS, weaponWay } from './personRig';
+import { ACTION, EMPTY_HANDS, firePart, SWING_LETS_GO, swingPart, WEAPON, WEAPON_WAYS, weaponWay } from './personRig';
 import { AIMING_COLUMNS, BEHAVIOUR_COLUMNS, WEAPON_STATE_COLUMNS } from '../data/postureColumns';
 import { siegeUsesSteps } from '../match/siegeUses';
 import { cell, rowReader } from '../data/packed';
@@ -20,6 +21,20 @@ import { cell, rowReader } from '../data/packed';
 const FIRE = /^(fire|fired|shot|shots|shoot|weapon_?fire|attack|gunshot)$/i;
 const RELOAD = /^(weapon_?)?reload(ed|ing)?$/i;
 const USE = /^(bomb_?)?(begin_?)?(plant|defuse)(_?(begin|start(ed)?))?$|^defuser_?(plant|pickup|disable)|^(plant|defuse)_?attempt/i;
+
+const THROW = /^(throw|throws|threw)$/i;
+const THROWN = /^(grenade_?thrown|thrown?_?grenade)$/i;
+const SLASH = /^(slash|stab|knife_?(slash|stab|attack))$/i;
+
+/** Actions of the one hand that holds a knife or a grenade, beside the pose word's own (`ACTION`): drawn as a swing (`personRig.ts` `swingPart`). */
+export const THROWS = 8;
+export const SLASHES = 9;
+/** Seconds a throw takes, and how long before its row it begins: the row is when it leaves the hand. */
+export const THROW_S = 0.7;
+const THROW_LEAD = THROW_S * SWING_LETS_GO;
+/** Seconds a slash takes: the row is its beginning, the arm half way up. */
+export const SLASH_S = 0.45;
+const SLASH_FROM = 0.2;
 
 /** Seconds a shot's recoil, a reload and a plant or defuse are shown. */
 export const FIRE_S = 0.25;
@@ -62,7 +77,9 @@ function* actionsSteps(d: Dataset): Generator<void, PersonActions, void> {
   const persons = Math.max(1, d.personLabels.length);
   const none: PersonActions = { start: new Int32Array(persons + 1), time: new Float64Array(0), code: new Uint8Array(0), span: new Float32Array(0), any: false };
   const ev = d.attrs.find((a) => a.kind === 'category' && a.categories && /^events?$/i.test(a.name.trim())) ?? null;
-  const codes = ev ? ev.categories!.map((c) => (FIRE.test(c.trim()) ? ACTION.fire : RELOAD.test(c.trim()) ? ACTION.reload : USE.test(c.trim()) ? ACTION.use : 0)) : null;
+  // A table that names the throw and what the game said of it has one throw twice.
+  const thrown = ev?.categories!.some((c) => THROW.test(c.trim())) ? THROW : THROWN;
+  const codes = ev ? ev.categories!.map((c) => (FIRE.test(c.trim()) ? ACTION.fire : RELOAD.test(c.trim()) ? ACTION.reload : USE.test(c.trim()) ? ACTION.use : thrown.test(c.trim()) ? THROWS : SLASH.test(c.trim()) ? SLASHES : 0)) : null;
   const siege = yield* siegeUsesSteps(d);
   if (!ev || !codes || (!codes.some(Boolean) && !siege.length) || !d.personId || !d.time) {
     cache.set(rowsOf(d), none);
@@ -97,9 +114,12 @@ function* actionsSteps(d: Dataset): Generator<void, PersonActions, void> {
       const r = idx.rows[k];
       const c = codes[ids(r)] ?? 0;
       if (!c) continue;
-      T.push(time[r]);
-      C.push(c);
-      S.push(NaN);
+      // A throw begins before its row: put in where it belongs.
+      const at = c === THROWS ? time[r] - THROW_LEAD : time[r];
+      let i = T.length;
+      while (i > start[p] && T[i - 1] > at) i--;
+      if (i === T.length) T.push(at), C.push(c), S.push(NaN);
+      else T.splice(i, 0, at), C.splice(i, 0, c), S.splice(i, 0, NaN);
     }
     const own = puts.get(p);
     if (own) {
@@ -118,22 +138,38 @@ function* actionsSteps(d: Dataset): Generator<void, PersonActions, void> {
   return out;
 }
 
-/** Person `p`'s action at `t` and how far into it (0..1); none: [0, 0]. */
-export function actionAt(a: PersonActions | null, p: number, t: number): [number, number] {
-  if (!a || !a.any || p < 0 || p + 1 >= a.start.length) return [0, 0];
+/** Person `p`'s last event at or before `t`, -1 none. */
+function lastAt(a: PersonActions | null, p: number, t: number): number {
+  if (!a || !a.any || p < 0 || p + 1 >= a.start.length) return -1;
   let lo = a.start[p];
   let hi = a.start[p + 1] - 1;
-  if (hi < lo || a.time[lo] > t) return [0, 0];
-  // The last event at or before t.
+  if (hi < lo || a.time[lo] > t) return -1;
   while (lo < hi) {
     const m = (lo + hi + 1) >> 1;
     if (a.time[m] <= t) lo = m;
     else hi = m - 1;
   }
+  return lo;
+}
+
+/** Seconds after a throw in which rows may still name what was thrown. */
+const GONE_S = 1;
+/** Whether what person `p` threw has left the hand at `t`, and no later row is due to say so yet. */
+export function letGo(a: PersonActions | null, p: number, t: number): boolean {
+  const k = lastAt(a, p, t);
+  if (k < 0 || a!.code[k] !== THROWS) return false;
+  const dt = t - a!.time[k] - THROW_LEAD;
+  return dt >= 0 && dt < GONE_S;
+}
+
+/** Person `p`'s action at `t` (`ACTION`, `THROWS`, `SLASHES`) and how far into it (0..1); none: [0, 0]. */
+export function actionAt(a: PersonActions | null, p: number, t: number): [number, number] {
+  const lo = lastAt(a, p, t);
+  if (lo < 0 || !a) return [0, 0];
   const c = a.code[lo];
   const dt = t - a.time[lo];
   const own = a.span[lo];
-  const span = own > 0 ? own : c === ACTION.fire ? FIRE_S : c === ACTION.reload ? RELOAD_S : USE_S;
+  const span = own > 0 ? own : c === ACTION.fire ? FIRE_S : c === ACTION.reload ? RELOAD_S : c === THROWS ? THROW_S : c === SLASHES ? SLASH_S : USE_S;
   if (dt > span) return [0, 0];
   // A plant or defuse: kneeling down over its first half second, up again over its last.
   const k = c === ACTION.use ? Math.min(1, dt / Math.min(0.5, span / 2), (span - dt) / Math.min(0.5, span / 2)) : dt / span;
@@ -272,6 +308,11 @@ export function armsBetween(c: Change): [number, number] {
 /** Another item in the hands: it comes up from below (`c`: what the hands held, by any number). */
 export function armsWithNew(code: number, c: Change): [number, number] {
   return c.share < 1 && code === WEAPON.ready ? [ACTION.weapon, weaponWay(WEAPON.low, 1 - eased(c.share)) / 63] : [ACTION.weapon, code / 63];
+}
+
+/** A throw's or a slash's action and progress (`actionAt`) as the pose word's. */
+export function swingArms(act: number, progress: number): [number, number] {
+  return [ACTION.fire, swingPart(act === SLASHES ? SLASH_FROM + (1 - SLASH_FROM) * progress : progress) / 63];
 }
 
 /** A shot's progress with the way the weapon is held in it (`firePart`). */

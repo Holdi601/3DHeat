@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ARMS_S, armCodes, armsBetween, changeAt, shotFrom } from './personActions';
-import { ACTION, EMPTY_HANDS, itemAway, WEAPON, WEAPON_ARMS, WEAPON_HOLD, WEAPON_WAY, weaponParts, weaponWay } from './personRig';
+import { actionAt, actionsOf, ARMS_S, armCodes, armsBetween, changeAt, letGo, shotFrom, SLASHES, swingArms, THROW_S, THROWS } from './personActions';
+import { ACTION, EMPTY_HANDS, itemAway, SWING, swingTurn, WEAPON, WEAPON_ARMS, WEAPON_HOLD, WEAPON_WAY, weaponParts, weaponWay } from './personRig';
 import { feetAt, feetSteps, TURN_S, TWIST } from './peopleTrack';
 import { trackSteps } from './personMotion';
 import type { Dataset } from '../state/types';
@@ -70,6 +70,50 @@ describe('arms between two ways of holding the weapon', () => {
     expect(armCodes(aiming([0, 0, 0]))).toBeNull();
     const both = [...aiming([1, 1]), { name: 'weaponState', kind: 'category', data: Uint32Array.from([0, 0]), categories: ['low_ready'] }];
     expect([...armCodes(both)!]).toEqual([WEAPON.low, WEAPON.low]);
+  });
+});
+
+describe('throws and slashes', () => {
+  const rows = [['position', 0], ['shot', 4.8], ['throw', 5], ['grenade_thrown', 5.1], ['slash', 9], ['position', 10]] as const;
+  const labels = rows.map((r) => r[0]);
+  const table = (names: readonly string[]) =>
+    ({
+      count: rows.length,
+      time: Float64Array.from(rows, (r) => r[1]),
+      personId: new Uint32Array(rows.length),
+      personLabels: ['made up'],
+      attrs: [{ name: 'event', kind: 'category', data: Uint32Array.from(rows, (_, i) => i), categories: names }],
+    }) as unknown as Dataset;
+  const a = actionsOf(table(labels));
+  it('a throw lets go at its row, once where the table has it twice, the events in time order', () => {
+    expect(Array.from(a.code)).toEqual([THROWS, ACTION.fire, SLASHES]);
+    for (let i = 1; i < a.time.length; i++) expect(a.time[i]).toBeGreaterThanOrEqual(a.time[i - 1]);
+    const b = actionsOf(table(labels.map((n) => (n === 'throw' ? 'position' : n))));
+    expect(Array.from(b.code)).toEqual([THROWS, ACTION.fire, SLASHES]);
+    expect(b.time[0]).toBeCloseTo(5.1 - THROW_S / 2, 6);
+    const c = actionsOf(table(labels.map((n) => (n === 'shot' ? 'hurt' : n))));
+    expect(actionAt(c, 0, 5 - THROW_S / 2 - 0.01)[0]).toBe(0);
+    expect(actionAt(c, 0, 5)[0]).toBe(THROWS);
+    expect(actionAt(c, 0, 5)[1]).toBeCloseTo(0.5, 2);
+    expect([4.9, 5.05, 5.9, 6.2].map((t) => letGo(c, 0, t))).toEqual([false, true, true, false]);
+    expect(letGo(c, 0, 9.1)).toBe(false);
+  });
+  it('the arm goes over in steps no longer than a frame, from the ready and back to it; a shot never reads as one', () => {
+    let most = 0;
+    let last = swingTurn(0);
+    for (let s = 0; s <= 1; s += 1 / (THROW_S * 60)) {
+      const [act, p] = swingArms(THROWS, s);
+      expect(act).toBe(ACTION.fire);
+      expect(Math.round(p * 63)).toBeGreaterThanOrEqual(SWING);
+      expect(Math.round(p * 63)).toBeLessThan(64);
+      most = Math.max(most, Math.abs(swingTurn(s) - last));
+      last = swingTurn(s);
+    }
+    expect(most).toBeLessThan(0.5);
+    expect(swingTurn(0)).toBe(0);
+    expect(swingTurn(1)).toBeCloseTo(0, 9);
+    expect(swingTurn(0.4)).toBeGreaterThan(1.2);
+    for (let st = 0; st < 16; st++) for (const p of [0, 0.5, 1]) expect(Math.round(shotFrom(st, p) * 63)).toBeLessThan(SWING);
   });
 });
 

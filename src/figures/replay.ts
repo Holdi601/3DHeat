@@ -54,7 +54,7 @@ import { ZIPLINE_COLUMNS, CUFFED_COLUMNS, SURRENDER_COLUMNS } from '../data/post
 import { flagColumn, heldArms, weaponArms, armCodes, armsBetween, armsWithNew, changeAt, shotFrom, ARMS_S, HANDS_UP_S } from './personActions';
 import { personMotions, personNow, stanceCode, postureColumns, type PersonMotions, type PersonTrack, type PostureColumns } from './personMotion';
 import type { Stance } from './infantry';
-import { actionAt, actionsSoon, type PersonActions } from './personActions';
+import { actionAt, actionsSoon, letGo, SLASHES, swingArms, THROWS, type PersonActions } from './personActions';
 import { actionsAbout, clipActionsSoon, type ClipActions } from '../match/clipActions';
 import { anyClips, clipSource, clipsFor, personClipsFor, personClipsHere } from './clipSets';
 import { splitHeld } from './heldName';
@@ -933,6 +933,9 @@ export class FigureReplay {
   /** A row's posture alone, while its person is still being worked out (`personMotion.ts`). */
   private posture: PostureColumns | null | undefined;
 
+  /** Whether the person of the last `personWords` has just thrown what their row still names. */
+  private thrown = false;
+
   /**
    * A person's gait, pose and stance words now (`personRig.ts`): the stride, the way the legs go, the stance on its way
    * from one to the next, the lean and being in the air as `personMotion.ts` has them at the playhead, the aim from
@@ -942,6 +945,7 @@ export class FigureReplay {
    */
   private personWords(d: Dataset, row: number, m: FigureMesh, fr: Frame3, size: number, time: number | undefined, aim: Aim | null, beside = false): [number, number, number] {
     const tint = this.frameTint;
+    this.thrown = false;
     if (row < 0 || !d.personId || time === undefined) {
       const lean = this.leanCol && row >= 0 ? leanFrom(this.valueAt(this.leanCol, row)) : 0;
       return [0, poseWord(tint, lean, 0, 0, 0), this.stillStance(d, row)];
@@ -967,6 +971,12 @@ export class FigureReplay {
     const own = this.framePeople?.everyRowOf(id) ?? null;
     const items = beside ? this.heldItems(d) : null;
     const arms = items ? null : (this.heldItems(d)?.codes ?? this.weaponCol);
+    // A knife or a grenade in one hand: thrown or slashed with; without one there is nothing to swing.
+    const single = !!items && (this.weaponCol?.[row] || WEAPON.ready) === WEAPON.ready && items.single(row);
+    const swings = act === THROWS || act === SLASHES;
+    if (single && !dead) this.thrown = letGo(this.frameActions, id, time);
+    if (swings) [act, prog] = single ? swingArms(act, prog) : [0, 0];
+    else if (single && act === ACTION.fire) act = 0;
     // Hands bound or up while the row says so, where nothing is being done; up they go in half a second.
     if (!dead && !act) {
       [act, prog] = heldArms(this.cuffedCol, this.surrenderCol, row);
@@ -977,10 +987,9 @@ export class FigureReplay {
     // An item in the hands and no word of how: carried at the ready, up from below where it is another than before.
     if (items && !dead && !act && items.at(row)) [act, prog] = own ? armsWithNew(this.weaponCol?.[row] || WEAPON.ready, changeAt(d.time!, own, time, SWAP_S, (r) => itemNumber(items.at(r)))) : [ACTION.weapon, WEAPON.ready / 63];
     // A knife or a grenade in one hand, there at once (the way up from below has both hands on it).
-    const single = !!items && (this.weaponCol?.[row] || WEAPON.ready) === WEAPON.ready && items.single(row);
     if (single && act === ACTION.weapon) prog = WEAPON.single / 63;
     // A shot from the way it is held.
-    if (act === ACTION.fire) prog = shotFrom(single ? WEAPON.single : items ? this.weaponCol?.[row] || WEAPON.ready : arms ? arms[row] : 0, prog);
+    if (act === ACTION.fire && !(swings && single)) prog = shotFrom(items ? this.weaponCol?.[row] || WEAPON.ready : arms ? arms[row] : 0, prog);
     // Figures larger than life take longer strides.
     const units = unitsPerMetreOf(d);
     const big = size / Math.max(1e-9, units);
@@ -1570,7 +1579,7 @@ export class FigureReplay {
         const pose = !words && d.personId && row >= 0 && o.time !== undefined ? this.poseNow(d.personId[row], kind!, target, o.time) : { lean: target, prev: null, blend: 1 };
         const roll = -pose.lean * LEAN_MAX;
         // What they hold, by the same words; tiny on screen nobody sees it. The left hand goes to where it is held.
-        const it = item && words && level < 2 ? packItemFigure(item) : null;
+        const it = item && words && level < 2 && !this.thrown ? packItemFigure(item) : null;
         // Its build by its own length on screen, held as the person's is.
         let itemLevel = level;
         if (it) {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { oneHanded } from './heldItems';
 import { MESH_STRIDE } from './instances';
-import { ACTION, gaitWord, LIMB, personArticulate, poseWord, REACH_M, reachOf, readyGrip, stanceParts, stanceWord, WEAPON, type PersonRig } from './personRig';
+import { ACTION, gaitWord, LIMB, personArticulate, poseWord, REACH_M, reachOf, readyGrip, SWING, stanceParts, stanceWord, WEAPON, type PersonRig } from './personRig';
 
 /** The joints of a person 1.8 m tall as game models have them, the arms hanging. */
 const points = {
@@ -48,6 +48,26 @@ describe('an item held in one hand', () => {
         for (let i = 0; i < 3; i++) expect(held[i]).toBeCloseTo(ready[i], 5);
       }
     expect(Math.hypot(...hand(arm, -1, ACTION.weapon, WEAPON.ready).map((v, i) => v - hand(arm, -1, 0, 0)[i]))).toBeGreaterThan(0.2);
+  });
+  it('goes with the hand through a throw', () => {
+    const at = (code: number) => {
+      const o = [0, 0, 0];
+      personArticulate(item, 0, grip[0], grip[1], grip[2], gaitWord(0, 0), poseWord(1, 0, 0, ACTION.fire, code / 63), stanceWord(0, false, 0, 0), true, 0, o);
+      return o;
+    };
+    const palm = (code: number) => {
+      const o = [0, 0, 0];
+      personArticulate(armR, 0, 0.0825, 0.89, 0.255, gaitWord(0, 0), poseWord(1, 0, 0, ACTION.fire, code / 63), stanceWord(0, false, 0, 0), true, 0, o);
+      return o;
+    };
+    let high = 0;
+    for (let c = SWING; c < 64; c++) {
+      const [h, i] = [palm(c), at(c)];
+      expect(Math.hypot(h[0] - i[0], h[1] - i[1], h[2] - i[2]), `step ${c}`).toBeLessThan(0.05);
+      high = Math.max(high, h[1]);
+    }
+    // Over the shoulder.
+    expect(high).toBeGreaterThan(1.6);
   });
   it('is a knife or a grenade by its name, no gun, no launcher', () => {
     for (const n of ['Knife', 'weapon_knife_karambit', 'weapon_bayonet', 'High Explosive Grenade', 'Molotov', 'Flashbang', 'Grenade_CSGas_V2', 'Melee_Knife']) expect(oneHanded(n), n).toBe(true);

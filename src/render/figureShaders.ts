@@ -20,7 +20,7 @@ import { AMBIENT, GROUND_COLOR, KNEE, SHEEN_BASE, SHEEN_COLOR, SHEEN_UP, SKY_COL
 import { SKIN_UV_STEPS } from '../figures/skinLayout';
 import { PAINT_WASH, SKIN_DARK, SKIN_HUE, SKIN_SAT, SKIN_SPARE, TINT_CUT, WASH_GAIN, WASH_RANGE } from '../figures/tint';
 import { POSE_ROW } from '../figures/clipFigure';
-import { ACTION, AIM_STEP, ANKLE, ARMS_BOUND, ARMS_UP, CROUCH_DROP, FOOT_DOWN, FOOT_UP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, STANCE_MARK, TEAM_WASH, EMPTY_HANDS, WEAPON, WEAPON_ADS_LIFT, WEAPON_ARMS, WEAPON_HOLD, WEAPON_REACH, WEAPON_WAY, WEAPON_WAYS } from '../figures/personRig';
+import { ACTION, AIM_STEP, ANKLE, ARMS_BOUND, ARMS_UP, CROUCH_DROP, FOOT_DOWN, FOOT_UP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, STANCE_MARK, TEAM_WASH, EMPTY_HANDS, WEAPON, SWING, WEAPON_ADS_LIFT, WEAPON_ARMS, WEAPON_HOLD, WEAPON_REACH, WEAPON_WAY, WEAPON_WAYS } from '../figures/personRig';
 import { surfaceLightGlsl, surfaceLightWgsl } from './surfaceLight';
 
 /** `values[i]` for an integer shader variable `v` as a chain of choices (no arrays indexed at run time). GLSL. */
@@ -440,8 +440,12 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
   // The weapon state in whole 63rds, EMPTY_HANDS over it where the hands hold no item (personRig.ts itemAway).
   // A shot carries the state it is fired from, a reload has the weapon before the chest (firePart).
   int raw = int(floor(pr * 63.0 + 0.5));
-  int wraw = act == ${ACTION.weapon} ? raw : act == ${ACTION.fire} ? raw >> 3 : act == ${ACTION.reload} ? ${WEAPON.ready} : 0;
-  if (act == ${ACTION.fire}) pr = float(raw & 7) / 7.0;
+  // A throw or a slash (personRig.ts SWING, swingTurn).
+  bool swings = act == ${ACTION.fire} && raw >= ${SWING};
+  float sw = (float(raw - ${SWING}) + 0.5) / ${f(64 - SWING)};
+  float swing = swings ? (1.3 * smoothstep(0.0, 0.4, sw) - 1.9 * smoothstep(0.4, 0.58, sw) + 0.6 * smoothstep(0.62, 1.0, sw)) * up : 0.0;
+  int wraw = act == ${ACTION.weapon} ? raw : swings ? ${WEAPON.single} : act == ${ACTION.fire} ? raw >> 3 : act == ${ACTION.reload} ? ${WEAPON.ready} : 0;
+  if (act == ${ACTION.fire}) pr = swings ? 1.0 : float(raw & 7) / 7.0;
   if (act == ${ACTION.weapon} && wraw < ${WEAPON_WAY} && (wraw & 7) == ${WEAPON.cower}) crouch = max(crouch, up);
   // Killed: over backwards from standing or kneeling; who lies stays lying.
   float fall = act == 5 ? pr * up : 0.0;
@@ -486,7 +490,7 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
   int wcode = way >= 0 ? ${WEAPON.ready} : min(wraw & 7, ${WEAPON_ARMS.length - 1});
   int wto = way < 0 ? 0 : way < 16 ? ${WEAPON_WAYS[0]} : way < 32 ? ${WEAPON_WAYS[1]} : ${WEAPON_WAYS[2]};
   float wm = way < 0 ? 0.0 : (float(way & 15) + 0.5) / 16.0;
-  if (act == ${ACTION.weapon} || act == ${ACTION.fire}) hold += mix(${glslPick('wcode', WEAPON_HOLD.map((v) => f(v)), f(0))}, ${glslPick('wto', WEAPON_HOLD.map((v) => f(v)), f(0))}, wm) * up;
+  if (act == ${ACTION.weapon} || act == ${ACTION.fire}) hold += mix(${glslPick('wcode', WEAPON_HOLD.map((v) => f(v)), f(0))}, ${glslPick('wto', WEAPON_HOLD.map((v) => f(v)), f(0))}, wm) * up + swing;
   // What the eyes and the weapon turn by to stay on the aim, whatever the body under them does.
   float level = (aim - tau) * alive + side * lie * ${f(Math.PI / 2)};
   vec3 o = p0;
@@ -533,6 +537,7 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
     o = personRotZ(o, P.xy, shoulder, wP, point);
     if (k > 0.0) o = personRotX(o, P.yz, (limb < 4.5 ? -1.0 : 1.0) * arms.z * k, wP, point);
     if (kw > 0.0) o = personRotY(o, P.xz, (limb < 4.5 ? 1.0 : -1.0) * wa.z * kw, wP, point);
+    if (swings && limb > 4.5) o = personRotZ(o, P.xy, swing, wP, point);
     o = personRotZ(o, vec2(0.0, 1.25 * L), tau, 1.0, point);
     o = personRotX(o, vec2(1.25 * L, 0.0), roll, 1.0, point);
   } else if (limb > 0.5) {
@@ -655,8 +660,12 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
   // The weapon state in whole 63rds, EMPTY_HANDS over it where the hands hold no item (personRig.ts itemAway).
   // A shot carries the state it is fired from, a reload has the weapon before the chest (firePart).
   let raw = i32(floor(pr * 63.0 + 0.5));
-  let wraw = select(select(select(0i, ${WEAPON.ready}i, act == ${ACTION.reload}), raw >> 3u, act == ${ACTION.fire}), raw, act == ${ACTION.weapon});
-  if (act == ${ACTION.fire}) { pr = f32(raw & 7i) / 7.0; }
+  // A throw or a slash (personRig.ts SWING, swingTurn).
+  let swings = act == ${ACTION.fire} && raw >= ${SWING}i;
+  let sw = (f32(raw - ${SWING}i) + 0.5) / ${f(64 - SWING)};
+  let swing = select(0.0, (1.3 * smoothstep(0.0, 0.4, sw) - 1.9 * smoothstep(0.4, 0.58, sw) + 0.6 * smoothstep(0.62, 1.0, sw)) * up, swings);
+  let wraw = select(select(select(0i, ${WEAPON.ready}i, act == ${ACTION.reload}), select(raw >> 3u, ${WEAPON.single}i, swings), act == ${ACTION.fire}), raw, act == ${ACTION.weapon});
+  if (act == ${ACTION.fire}) { pr = select(f32(raw & 7i) / 7.0, 1.0, swings); }
   if (act == ${ACTION.weapon} && wraw < ${WEAPON_WAY}i && (wraw & 7i) == ${WEAPON.cower}i) { crouch = max(crouch, up); }
   // Killed: over backwards from standing or kneeling; who lies stays lying.
   let fall = select(0.0, pr * up, act == 5);
@@ -701,7 +710,7 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
   let wcode = select(min(wraw & 7i, ${WEAPON_ARMS.length - 1}i), ${WEAPON.ready}i, way >= 0i);
   let wto = select(select(select(${WEAPON_WAYS[2]}i, ${WEAPON_WAYS[1]}i, way < 32i), ${WEAPON_WAYS[0]}i, way < 16i), 0i, way < 0i);
   let wm = select((f32(way & 15i) + 0.5) / 16.0, 0.0, way < 0i);
-  if (act == ${ACTION.weapon} || act == ${ACTION.fire}) { hold += mix(${wgslPick('wcode', WEAPON_HOLD.map((v) => f(v)), f(0))}, ${wgslPick('wto', WEAPON_HOLD.map((v) => f(v)), f(0))}, wm) * up; }
+  if (act == ${ACTION.weapon} || act == ${ACTION.fire}) { hold += mix(${wgslPick('wcode', WEAPON_HOLD.map((v) => f(v)), f(0))}, ${wgslPick('wto', WEAPON_HOLD.map((v) => f(v)), f(0))}, wm) * up + swing; }
   // What the eyes and the weapon turn by to stay on the aim, whatever the body under them does.
   let level = (aim - tau) * alive + side * lie * ${f(Math.PI / 2)};
   var o : vec3<f32> = p0;
@@ -748,6 +757,7 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     o = personRotZ(o, P.xy, shoulder, wP, point);
     if (k > 0.0) { o = personRotX(o, P.yz, select(1.0, -1.0, limb < 4.5) * arms.z * k, wP, point); }
     if (kw > 0.0) { o = personRotY(o, P.xz, select(-1.0, 1.0, limb < 4.5) * wa.z * kw, wP, point); }
+    if (swings && limb > 4.5) { o = personRotZ(o, P.xy, swing, wP, point); }
     o = personRotZ(o, vec2<f32>(0.0, 1.25 * L), tau, 1.0, point);
     o = personRotX(o, vec2<f32>(1.25 * L, 0.0), roll, 1.0, point);
   } else if (limb > 0.5) {

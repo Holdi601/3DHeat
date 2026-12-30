@@ -935,7 +935,25 @@ export function weaponParts(raw: number): [number, number, number] {
 
 /** A shot's six bits: how the weapon is held (a `WEAPON` state, 0 not known) and how far into the shot. */
 export function firePart(state: number, progress: number): number {
-  return ((state & 7) << 3) | Math.max(0, Math.min(7, Math.floor(progress * 8)));
+  // Nobody fires what is put away: from `SWING` on the bits are an arm's swing.
+  const st = (state & 7) * 8 >= SWING ? WEAPON.ready : state & 7;
+  return (st << 3) | Math.max(0, Math.min(7, Math.floor(progress * 8)));
+}
+
+/** A shot's six bits from here on: a throw or a slash with what one hand holds (`WEAPON.single`), its steps the way through. */
+export const SWING = 40;
+const SWING_STEPS = 64 - SWING;
+/** The share of a swing at which a thrown item leaves the hand. */
+export const SWING_LETS_GO = 0.5;
+
+/** The pose word's six bits for `share` of a swing. */
+export function swingPart(share: number): number {
+  return SWING + Math.max(0, Math.min(SWING_STEPS - 1, Math.floor(share * SWING_STEPS)));
+}
+
+/** How far the arm is up at `share` of a swing, radians: back over the shoulder, over and down before the body, and to the ready. */
+export function swingTurn(share: number): number {
+  return 1.3 * smoothstep(0, 0.4, share) - 1.9 * smoothstep(0.4, 0.58, share) + 0.6 * smoothstep(0.62, 1, share);
 }
 
 /** How far a held item (`LIMB.item`) comes up at the eye, metres; the arms for it are those of the ready with the hands as much higher. */
@@ -1027,7 +1045,9 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
   const st = stanceParts(C);
   const act = pose.action;
   const raw = Math.round(pose.progress * 63);
-  const pr = pose.action === ACTION.fire ? (raw & 7) / 7 : pose.progress;
+  // A throw or a slash (`SWING`): no recoil, the arm's own turn.
+  const swings = pose.action === ACTION.fire && raw >= SWING;
+  const pr = swings ? 1 : pose.action === ACTION.fire ? (raw & 7) / 7 : pose.progress;
   const lie = clamp(st.level - 1, 0, 1);
   const up = 1 - lie;
   const side = st.supine ? -1 : 1;
@@ -1035,7 +1055,7 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
   if (act === ACTION.use) crouch = Math.max(crouch, pr * up);
   // How the hands hold the weapon: the state in whole 63rds of the progress, 8 more where they hold no item (`itemAway`).
   // A shot from the state it carries; a reload with the weapon before the chest.
-  const wraw = act === ACTION.weapon ? raw : act === ACTION.fire ? raw >> 3 : act === ACTION.reload ? WEAPON.ready : 0;
+  const wraw = act === ACTION.weapon ? raw : swings ? WEAPON.single : act === ACTION.fire ? raw >> 3 : act === ACTION.reload ? WEAPON.ready : 0;
   // Cowering: down in a crouch whatever the stance says (`WEAPON.cower`).
   if (act === ACTION.weapon && wraw < WEAPON_WAY && (wraw & 7) === WEAPON.cower) crouch = Math.max(crouch, up);
   // Killed: over backwards from standing or kneeling; who lies stays lying.
@@ -1083,6 +1103,8 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
   // How the hands hold the weapon: its state is the progress (whole steps of a 63rd).
   const [wcode, wto, wm] = weaponParts(wraw);
   if (act === ACTION.weapon || act === ACTION.fire) hold += mix(WEAPON_HOLD[wcode], WEAPON_HOLD[wto], wm) * up;
+  const swing = swings ? swingTurn((raw - SWING + 0.5) / SWING_STEPS) * up : 0;
+  hold += swing;
   // What the eyes and the weapon turn by to stay on the aim, whatever the body under them does.
   const level = (aim - tau) * alive + side * lie * 0.5 * PI;
   if (limb === LIMB.legL || limb === LIMB.legR) {
@@ -1134,6 +1156,8 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
     rotZ(out, P0, P1, shoulder, wP, point);
     if (k > 0) rotX(out, P1, P2, (limb === LIMB.armL ? -1 : 1) * spread * k, wP, point);
     if (kw > 0) rotY(out, P0, P2, (limb === LIMB.armL ? 1 : -1) * wa[2] * kw, wP, point);
+    // A throw or a slash: last, as the item in the hand goes.
+    if (limb === LIMB.armR) rotZ(out, P0, P1, swing, wP, point);
     rotZ(out, 0, 1.25 * L, tau, 1, point);
     rotX(out, 1.25 * L, 0, roll, 1, point);
   } else if (limb === LIMB.hold || limb === LIMB.item) {
