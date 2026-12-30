@@ -5,6 +5,7 @@ import { Section } from '../controls';
 import { metresText } from '../insights/say';
 import { reveal } from '../shell/commands';
 import { levelBox, mapCheck } from './mapCheck';
+import { useFileCheck } from '../../state/fileCheckStore';
 
 /**
  * Map check, first version (DESIGN.md R3-14): whether a level lies under the data, whether the positions are on it,
@@ -57,7 +58,42 @@ export function MapCheckPanel() {
           {t('docks.mapCheck.openLevel')}
         </button>
       )}
+      <FileVerdict />
       <p className="hint">{t('docks.mapCheck.note')}</p>
     </Section>
+  );
+}
+
+/** The converter's own verdict (`selfCheck.check`): of the game, not of this level, and said so. */
+export function FileVerdict() {
+  const check = useFileCheck((s) => s.check);
+  if (!check) return null;
+  const pos = check.checks.find((c) => c.id === 'positions');
+  const share = typeof pos?.value === 'number' && pos.value <= 1 ? `${num(pos.value * 100, 1)} %` : null;
+  return (
+    <div className="map-check-file" data-testid="map-check-file">
+      <div className="label">
+        <span>{t('docks.mapCheck.file.title')}</span>
+      </div>
+      <ul className="map-check">
+        <li className={check.verdict === 'good' ? 'map-check-ok' : 'map-check-bad'}>
+          <b aria-hidden="true">{check.verdict === 'good' ? '✓' : '✗'}</b>
+          <span>{t(check.verdict === 'good' ? 'docks.mapCheck.file.good' : 'docks.mapCheck.file.incomplete')}</span>
+        </li>
+        {pos && (
+          <li className={pos.ok === true ? 'map-check-ok' : pos.ok === false ? 'map-check-bad' : 'map-check-none'}>
+            <b aria-hidden="true">{pos.ok === true ? '✓' : pos.ok === false ? '✗' : '–'}</b>
+            <span>{share ? t('docks.mapCheck.file.positions', { share }) : pos.text}</span>
+          </li>
+        )}
+        {check.reasons.slice(0, 3).map((r) => (
+          <li key={r} className="map-check-bad">
+            <b aria-hidden="true">·</b>
+            <span>{r}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="hint">{t('docks.mapCheck.file.note')}</p>
+    </div>
   );
 }

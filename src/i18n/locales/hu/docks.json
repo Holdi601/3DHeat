@@ -616,5 +616,10 @@
   "docks.area.pull": "Pull it up: drag the yellow handles, or type the heights.",
   "docks.area.whole": "Whole height",
   "docks.area.wholeTitle": "Everything above and below counts too",
-  "docks.area.done": "Done"
+  "docks.area.done": "Done",
+  "docks.mapCheck.file.title": "The converter's own check",
+  "docks.mapCheck.file.good": "The match is whole, as the converter judged it.",
+  "docks.mapCheck.file.incomplete": "The converter judged the match incomplete:",
+  "docks.mapCheck.file.positions": "{share} of the positions lie inside the game's largest map.",
+  "docks.mapCheck.file.note": "Written by the converter, which knows the game but not the level shown here."
 }

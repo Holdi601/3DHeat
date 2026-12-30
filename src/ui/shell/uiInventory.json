@@ -235,6 +235,7 @@
   ],
   "docks.abilities.titleSiege": [],
   "docks.mapCheck.title": [
+   "docks.mapCheck.file.title",
    "docks.mapCheck.insideNone",
    "docks.mapCheck.noLevel",
    "docks.mapCheck.openLevel",

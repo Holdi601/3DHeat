@@ -616,5 +616,10 @@
   "docks.area.pull": "Zieh sie hoch: Ziehe an den gelben Griffen oder tippe die Höhen ein.",
   "docks.area.whole": "Ganze Höhe",
   "docks.area.wholeTitle": "Alles darüber und darunter zählt mit",
-  "docks.area.done": "Fertig"
+  "docks.area.done": "Fertig",
+  "docks.mapCheck.file.title": "Die Prüfung des Umwandlers",
+  "docks.mapCheck.file.good": "Das Match ist vollständig, so wie der Umwandler es beurteilt hat.",
+  "docks.mapCheck.file.incomplete": "Der Umwandler hält das Match für unvollständig:",
+  "docks.mapCheck.file.positions": "{share} der Positionen liegen innerhalb der größten Karte des Spiels.",
+  "docks.mapCheck.file.note": "Vom Umwandler geschrieben, der das Spiel kennt, aber nicht das hier gezeigte Level."
 }

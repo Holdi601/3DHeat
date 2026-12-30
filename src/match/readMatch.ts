@@ -17,6 +17,7 @@ import { SUMMARY_FORMAT, type MatchSummary, type SummaryHead } from '../mass/typ
 import { parseMatchDoc, type MatchDoc } from './matchDoc';
 import { isWtMatch, parseWtMatch, type GameMatch } from './wtMatch';
 import { recorderOf } from './recorder';
+import { fileCheckOf, type FileCheck } from './fileCheck';
 import { isGhpcMatch, parseGhpcMatch } from './ghpcMatch';
 
 export type MatchRead = (
@@ -27,6 +28,8 @@ export type MatchRead = (
 ) & {
   /** The recording player the match document names (`recorder.ts`), where it does. */
   recorder?: string | null;
+  /** The converter's verdict the match document carries (`fileCheck.ts`). */
+  check?: FileCheck | null;
 };
 
 /** Whether parsed JSON is a match summary (`3dheat-summarize`'s, or the viewer's own). */
@@ -56,17 +59,23 @@ function fromDoc(j: unknown, text: () => string, name: string): MatchRead | null
  * summary unread (`none`).
  */
 export async function readMatchFile(file: File, compute = true): Promise<MatchRead> {
-  const said: { recorder: string | null } = { recorder: null };
+  const said: Said = { recorder: null, check: null };
   const r = await readMatchInner(file, compute, said);
-  return said.recorder ? { ...r, recorder: said.recorder } : r;
+  return said.recorder || said.check ? { ...r, ...(said.recorder ? { recorder: said.recorder } : {}), ...(said.check ? { check: said.check } : {}) } : r;
 }
 
-async function readMatchInner(file: File, compute: boolean, said: { recorder: string | null }): Promise<MatchRead> {
+interface Said {
+  recorder: string | null;
+  check: FileCheck | null;
+}
+
+async function readMatchInner(file: File, compute: boolean, said: Said): Promise<MatchRead> {
   const stem = file.name.replace(/\.(3dheat|parquet|pq)$/i, '').replace(/\.match\.json$/i, '');
   if (/\.json$/i.test(file.name)) {
     const text = await file.text();
     const j = JSON.parse(text) as unknown;
     said.recorder = recorderOf(j);
+    said.check = fileCheckOf(j);
     if (isSummary(j)) return { kind: 'summary', summary: summaryHead(j) };
     return fromDoc(j, () => text, file.name) ?? { kind: 'none' };
   }
@@ -83,6 +92,7 @@ async function readMatchInner(file: File, compute: boolean, said: { recorder: st
       doc = null;
     }
     said.recorder = recorderOf(doc);
+    said.check = fileCheckOf(doc);
     const scored = fromDoc(doc, () => JSON.stringify(doc), file.name);
     if (scored) return scored;
     let own: unknown = null;

@@ -19,6 +19,8 @@ import { registerLevelChanges } from './levelDamageStore';
 import type { MatchReadResponse } from './matchReadWorker';
 import { recorderOf } from '../match/recorder';
 import { useMe } from './meStore';
+import { clearFileCheck, noteFileCheck } from './fileCheckStore';
+import { fileCheckOf } from '../match/fileCheck';
 
 /** `ALL` as the open match: every loaded match together. */
 export const ALL = '';
@@ -61,6 +63,7 @@ export const useMatchStore = create<MatchState>((set, get) => ({
   notice: null,
   addRead: (read) => {
     if (read.recorder) useMe.getState().setRecorded(read.recorder);
+    if (read.kind !== 'none' || read.check) noteFileCheck(read.check ?? null);
     if (read.kind === 'game') {
       const games = [...get().games.filter((g) => g.match !== read.game.match), read.game];
       set({ games: games.sort((a, b) => a.started.localeCompare(b.started) || a.match.localeCompare(b.match)) });
@@ -72,6 +75,7 @@ export const useMatchStore = create<MatchState>((set, get) => ({
     }
   },
   load: async (files, quiet = false) => {
+    if (!quiet) clearFileCheck();
     const docs = [...get().docs];
     const games = [...get().games];
     const errors: string[] = [];
@@ -91,6 +95,7 @@ export const useMatchStore = create<MatchState>((set, get) => ({
         }
         const recorder = recorderOf(json);
         if (recorder) useMe.getState().setRecorded(recorder);
+        if (json) noteFileCheck(fileCheckOf(json));
         if (isR6Match(json) || isWowsMatch(json)) {
           // A Rainbow Six Siege match's bomb sites, a World of Warships battle's capture zones: the objectives the
           // replay draws (no scoreboard here).
@@ -227,6 +232,7 @@ export async function loadMatchesBeside(files: File[]): Promise<void> {
   besideFiles = new Map();
   // Who recorded the last load is not who recorded this one.
   useMe.getState().setRecorded(null);
+  clearFileCheck();
   useMatchStore.setState({ summaries: [] });
   registerLevelChanges(files);
   if (docs.length > 1) {
