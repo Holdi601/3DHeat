@@ -1,6 +1,6 @@
 import { useInspectStore, type PickedSurface } from '../state/inspectStore';
 import type { Dataset } from '../state/types';
-import { mapQuadFromAnchors, type Level, type ModelLevel } from './level';
+import { mapQuadFromAnchors, placedSurfaceSteps, type Level, type ModelLevel } from './level';
 import {
   buildSurfaceIndex,
   nearestDrawnRow,
@@ -135,14 +135,29 @@ const LOCAL_COARSE = 32;
 /** Triangles looked at between yields, a multiple of three. */
 const LOCAL_STEP = 3 * 20_000;
 
-/** The level's indexes: what is drawn, and the navigation mesh, which is not. */
+/**
+ * The level's indexes: what is drawn, and the navigation mesh, which is not; over `level`, the level with its placed
+ * structures in it (`placedSurfaceSteps`), whose vertices their triangles index.
+ */
 interface LevelIndex {
   main: SurfaceIndex;
   nav: SurfaceIndex | null;
+  level: ModelLevel;
 }
 
 /** Both indexes, built one after the other, progress over the pair. */
-function* buildLevelIndex(level: ModelLevel): Generator<{ fraction: number }, LevelIndex, void> {
+function* buildLevelIndex(drawn: ModelLevel): Generator<{ fraction: number }, LevelIndex, void> {
+  // The placed buildings in it first, as a click and the objectives meet them (`placedSurfaceSteps`).
+  const placed = placedSurfaceSteps(drawn);
+  let level: ModelLevel;
+  for (;;) {
+    const r = placed.next();
+    if (r.done) {
+      level = r.value;
+      break;
+    }
+    yield { fraction: 0 };
+  }
   const sets = [
     { name: 'ground' as const, indices: level.indices },
     { name: 'structure' as const, indices: level.structureIndices ?? new Uint32Array(0) },
@@ -155,11 +170,11 @@ function* buildLevelIndex(level: ModelLevel): Generator<{ fraction: number }, Le
   for (;;) {
     const r = main.next();
     if (r.done) {
-      if (nav.length === 0) return { main: r.value, nav: null };
+      if (nav.length === 0) return { main: r.value, nav: null, level };
       const navGen = buildSurfaceIndex(level.vertices, [{ name: 'nav', indices: nav }], IDLE_SLICE_ROWS);
       for (;;) {
         const n = navGen.next();
-        if (n.done) return { main: r.value, nav: n.value };
+        if (n.done) return { main: r.value, nav: n.value, level };
         yield { fraction: k + (1 - k) * n.value.fraction };
       }
     }
@@ -315,7 +330,7 @@ export class Inspector {
         }
       });
       if (stale() || !index || level !== this.level) return;
-      const hit = raycastSurface(index.main, level.vertices, ctx.ray, Infinity, ctx.accept);
+      const hit = raycastSurface(index.main, index.level.vertices, ctx.ray, Infinity, ctx.accept);
       // The world tiles round a streamed theatre are drawn with the level, so a
       // click meets whichever of the two is nearer.
       const tile = raycastTiles(this.tiles, ctx.ray, hit ? hit.t : Infinity, ctx.accept);
@@ -370,6 +385,7 @@ export class Inspector {
     if (!nav) return null;
     const runs = level.partRuns?.nav ?? null;
     const names = level.partNames ?? [];
+    // The nav mesh indexes the level's own vertices, which come first in the index's level too.
     const near = raycastSurface(nav, level.vertices, ctx.ray, t + Math.max(0.3, t * 0.01));
     const walkable = !!near && Math.abs(near.t - t) <= Math.max(0.3, t * 0.01);
     const part = near ? partOfTriangle(runs, near.triangle) : partOfTriangle(runs, 0);
@@ -407,7 +423,7 @@ export class Inspector {
     if (level?.kind !== 'model') return null;
     let hit: { t: number; point: Vec3 } | null = null;
     if (level.terrain) hit = terrainHit(level, ray);
-    else if (this.index) hit = raycastSurface(this.index.main, level.vertices, ray, Infinity, null);
+    else if (this.index) hit = raycastSurface(this.index.main, this.index.level.vertices, ray, Infinity, null);
     // Started once; the frames that ask meanwhile get the world tiles, which
     // need no index over the whole set, or the ground plane.
     else if (!this.building) this.ensureIndex(level, () => {}).catch(() => undefined);
@@ -427,7 +443,7 @@ export class Inspector {
     if (level.terrain) return terrainHit(level, ray)?.point ?? this.surfaceHit(ray);
     if (!this.index && !this.tiles.length) return this.surfaceHit(ray);
     return groundUnder(ray, (down) => {
-      const main = this.index ? raycastSurface(this.index.main, level.vertices, down, Infinity, null) : null;
+      const main = this.index ? raycastSurface(this.index.main, this.index.level.vertices, down, Infinity, null) : null;
       const tile = raycastTiles(this.tiles, down, main ? main.t : Infinity, null);
       if (tile) return { ...tile, structure: tile.cls === 'structure' };
       return main ? { ...main, structure: this.index!.main.sets[main.set].name === 'structure' } : null;
@@ -444,8 +460,10 @@ export class Inspector {
    * model level, a terrain (asked without an index), or places that cover much of the level.
    */
   *localSteps(rects: Float32Array): Generator<void, LocalSurface | null, void> {
-    const level = this.level;
-    if (level?.kind !== 'model' || level.terrain || rects.length < LOCAL_STRIDE) return null;
+    const drawn = this.level;
+    if (drawn?.kind !== 'model' || drawn.terrain || rects.length < LOCAL_STRIDE) return null;
+    // With the placed buildings in it (`placedSurfaceSteps`): the objectives lie on their floors and roofs as on baked ones.
+    const level = yield* placedSurfaceSteps(drawn);
     const b = level.bounds;
     const n = LOCAL_GRID;
     const sx = n / Math.max(1e-6, b.maxX - b.minX);
@@ -570,7 +588,7 @@ export class Inspector {
           let from = 0;
           // Past plants, and water surfaces when only solid things count: a few at most lie on one short segment.
           for (let k = 0; k < 12; k++) {
-            const r = raycastSurface(ix.main, level.vertices, { origin: { x: o.x + d.x * from, y: o.y + d.y * from, z: o.z + d.z * from }, dir: d }, maxT - from, null);
+            const r = raycastSurface(ix.main, ix.level.vertices, { origin: { x: o.x + d.x * from, y: o.y + d.y * from, z: o.z + d.z * from }, dir: d }, maxT - from, null);
             if (!r) break;
             const w = isWater(ix, r.set);
             if (!isPlant(ix, r.set, r.triangle) && (!w || water)) {

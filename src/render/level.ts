@@ -4,7 +4,7 @@ import type { DcsGroundData } from '../world/dcsGround';
 import type { TerrainStream } from '../world/terrainStream';
 import type { Breakables } from '../data/breakables';
 import type { MirroredGame } from '../data/frames';
-import { plantStructures, plantsTextured, type LevelPlants } from './plants';
+import { PLANT_FLOATS, plantStructures, plantsTextured, type LevelPlants } from './plants';
 import { unmarked } from './levelTint';
 
 /**
@@ -457,6 +457,77 @@ export function placedStructureTriangles(p: LevelPlants | null | undefined): num
     if (k >= p.firstStructure) n += p.entryCount[e] * Math.floor(p.kinds[k].lods[0].indices.length / 3);
   }
   return n;
+}
+
+const placedSurfaces = new WeakMap<ModelLevel, ModelLevel>();
+/** Placed corners and indices written between yields. */
+const PLACED_STEP = 200_000;
+
+/**
+ * The level's surface with its placed structures in it (the kinds drawn as structures: a baked level's cells, an
+ * extractor's buildings), each at every place in its finest shape: what a click, a layout's objectives and the labels
+ * on them meet, as they met the same buildings baked into the level. The level's own vertices first, so its indices
+ * stay valid, the placed shapes' after them, their triangles added to the structures'. Made a slice at a time and
+ * kept per level; the level itself when it has none.
+ */
+export function* placedSurfaceSteps(level: ModelLevel): Generator<void, ModelLevel, void> {
+  const p = level.plants;
+  if (!p || !plantStructures(p)) return level;
+  const kept = placedSurfaces.get(level);
+  if (kept) return kept;
+  let nv = 0;
+  let ni = 0;
+  for (let e = 0; e < p.entries; e++) {
+    const k = p.entryKind[e];
+    if (k < p.firstStructure) continue;
+    const shape = p.kinds[k].lods[0];
+    nv += p.entryCount[e] * (shape.vertices.length / 6);
+    ni += p.entryCount[e] * shape.indices.length;
+  }
+  const own = level.structureIndices ?? new Uint32Array(0);
+  const vertices = new Float32Array(level.vertices.length + nv * 6);
+  vertices.set(level.vertices);
+  const structureIndices = new Uint32Array(own.length + ni);
+  structureIndices.set(own);
+  let v = level.vertices.length / 6;
+  let i = own.length;
+  let work = 0;
+  const m = p.instances;
+  for (let e = 0; e < p.entries; e++) {
+    const k = p.entryKind[e];
+    if (k < p.firstStructure) continue;
+    const { vertices: sv, indices: si } = p.kinds[k].lods[0];
+    const n = sv.length / 6;
+    for (let tree = p.entryFirst[e], end = tree + p.entryCount[e]; tree < end; tree++) {
+      const o = tree * PLANT_FLOATS;
+      for (let c = 0; c < n; c++) {
+        const a = c * 6;
+        const d = (v + c) * 6;
+        const [x, y, z, nx, ny, nz] = [sv[a], sv[a + 1], sv[a + 2], sv[a + 3], sv[a + 4], sv[a + 5]];
+        vertices[d] = m[o] * x + m[o + 1] * y + m[o + 2] * z + m[o + 3];
+        vertices[d + 1] = m[o + 4] * x + m[o + 5] * y + m[o + 6] * z + m[o + 7];
+        vertices[d + 2] = m[o + 8] * x + m[o + 9] * y + m[o + 10] * z + m[o + 11];
+        const wx = m[o] * nx + m[o + 1] * ny + m[o + 2] * nz;
+        const wy = m[o + 4] * nx + m[o + 5] * ny + m[o + 6] * nz;
+        const wz = m[o + 8] * nx + m[o + 9] * ny + m[o + 10] * nz;
+        const len = Math.hypot(wx, wy, wz) || 1;
+        vertices[d + 3] = wx / len;
+        vertices[d + 4] = wy / len;
+        vertices[d + 5] = wz / len;
+      }
+      for (let j = 0; j < si.length; j++) structureIndices[i + j] = si[j] + v;
+      v += n;
+      i += si.length;
+      work += n + si.length;
+      if (work >= PLACED_STEP) {
+        work = 0;
+        yield;
+      }
+    }
+  }
+  const out: ModelLevel = { ...level, vertices, structureIndices };
+  placedSurfaces.set(level, out);
+  return out;
 }
 
 export function structureDraw(level: ModelLevel): {
