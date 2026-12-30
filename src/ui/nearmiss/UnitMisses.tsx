@@ -85,7 +85,7 @@ export function PassBySection({ dataset, vehicle, figure }: { dataset: Dataset |
   const groups = groupMisses(u.set, own, nm.groupBy);
   return (
     <Section title={t('nearmiss.passBy.title')} defaultOpen>
-      <PassBy set={u.set} s={all} />
+      <PassBy s={all} upTo={r?.[1]} />
       <div className="label">{t('nearmiss.passBy.by')}</div>
       <Segmented
         value={nm.groupBy}
@@ -100,7 +100,7 @@ export function PassBySection({ dataset, vehicle, figure }: { dataset: Dataset |
       {groups.slice(0, 12).map((g) => (
         <div key={g.key} style={{ marginTop: 6 }}>
           <div className="hint">{g.label}</div>
-          <PassBy set={u.set} s={g.summary} band={nm.groupBy === 'band' ? g.label : ''} />
+          <PassBy s={g.summary} upTo={r?.[1]} band={nm.groupBy === 'band' ? g.label : ''} />
         </div>
       ))}
     </Section>

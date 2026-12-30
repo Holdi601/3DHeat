@@ -9,6 +9,7 @@ import type { Dataset } from '../state/types';
 import type { ActiveFilter } from '../render/types';
 import { useNearMiss, type NearMissState } from '../state/nearMissStore';
 import { nearMissesSoon, type NearMissSet } from './model';
+import { hitSpotsSoon } from './hitSpots';
 import { heatView, type HeatView } from './place';
 
 export interface NearMissHeat {
@@ -34,15 +35,17 @@ export function nearMissHeat(d: Dataset | null, s: NearMissState = useNearMiss.g
   if (d.px.length !== d.count) return null;
   const set = nearMissesSoon(d);
   if (!set || !set.misses.length) return null;
-  const o = { show: s.show, count: s.count, place: s.place, bystanders: s.bystanders };
+  // The hits beside them are worked out over the next frames: the misses alone until then.
+  const spots = s.show !== 'misses' && s.place !== 'impact' ? hitSpotsSoon(d) : null;
+  const o = { show: spots ? s.show : ('misses' as const), count: s.count, place: s.place, bystanders: s.bystanders };
   const key = `${o.show}|${o.count}|${o.place}|${o.bystanders}`;
-  if (!last || last.d !== d || last.key !== key || last.set !== set) last = { d, key, hv: heatView(d, set, o, last && last.d === d ? last.hv : null), set };
+  if (!last || last.d !== d || last.key !== key || last.set !== set) last = { d, key, hv: heatView(d, set, o, last && last.d === d ? last.hv : null, spots), set };
   const hv = last.hv;
   const closer = closerOf(s, set);
   return {
     view: hv.view,
     // A counted row weighs 1 (a situation's share less): the saturation that suited the rows suits this too.
-    weight: { column: hv.weightColumn, scale: 1, signed: s.show === 'share' },
+    weight: { column: hv.weightColumn, scale: 1, signed: o.show === 'share' },
     filter: { column: hv.distanceColumn, kind: 'range', min: 0, max: closer, mask: null, key: `nm:${closer}` },
     set,
     shown: hv,

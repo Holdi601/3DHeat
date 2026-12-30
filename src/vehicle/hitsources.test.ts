@@ -264,6 +264,21 @@ describe('the area filter of the hit analysis', () => {
     expect(p.victims).toBe(2);
   });
 
+  // A ship's shell is written on the ship that fired it, at the place it struck: it said the ship had stood there, 0 km away.
+  it("a shell's end is not where its shooter was", () => {
+    const at = (time: number, who: string, x: number, event = 'position', more: Partial<Row> = {}) => ({ time, who, player: who, x, z: 0, event, ...more }) as Row;
+    const onB = { other: 'B', otherVehicle: 'ship_b', hitLocalX: 1, hitLocalY: 1, hitLocalZ: 1 };
+    const onA = { other: 'A', otherVehicle: 'ship_a', hitLocalX: 1, hitLocalY: 1, hitLocalZ: 1 };
+    const d = dataset([at(0, 'A', 0), at(0, 'B', 9000), at(5, 'A', 9010, 'impact', onB), at(5.1, 'B', -20, 'impact', onA), at(5.2, 'A', 9020, 'impact', onB), at(6, 'A', 0), at(6, 'B', 9000)]);
+    const set = hitsFromDataset(d);
+    const p = findPlaces(d, set.hits);
+    expect(set.hits.map((h) => [h.shooter, placeOf(p, h, 'shooter')![0], placeOf(p, h, 'victim')![0], h.distance])).toEqual([
+      ['A', 0, 9000, 9000],
+      ['B', 9000, 0, 9000],
+      ['A', 0, 9000, 9000],
+    ]);
+  });
+
   it('keeps the hits whose victim, or shooter, was inside', () => {
     const d = dataset(rows);
     const set = hitsFromDataset(d);

@@ -9,10 +9,8 @@
  */
 
 import type { AttributeColumn, Dataset } from '../state/types';
-import { CANON } from '../data/canonical';
-import { dataToWorld } from '../render/pose';
-import { situationWeight, type NearMissSet } from './model';
-import { rowReader } from '../data/packed';
+import type { HitSpots } from './hitSpots';
+import { closestMisses, type NearMissSet } from './model';
 
 export type MissPlace = 'target' | 'shooter' | 'impact';
 export type MissShow = 'misses' | 'underFire' | 'share';
@@ -46,24 +44,6 @@ export function placedPositions(d: Dataset, set: NearMissSet, place: MissPlace):
   return { px, py, pz, moved };
 }
 
-/** Event types (the canonical column's kinds) that are a hit on the row's own person. */
-const HIT_KINDS = new Set(['hit', 'damage']);
-
-/** Whether a row's place can be moved to its shooter: the hits' shooter columns. */
-function shooterPlaceOf(d: Dataset): ((r: number) => [number, number, number] | null) | null {
-  const col = (n: string) => d.attrs.find((a) => a.name.toLowerCase() === n.toLowerCase() && a.kind === 'number')?.data as Float32Array | undefined;
-  for (const [a, b, c] of [['fromX', 'fromY', 'fromZ'], ['attackerX', 'attackerY', 'attackerZ']]) {
-    const x = col(a), y = col(b), z = col(c);
-    if (x && y && z)
-      return (r) => {
-        if (!Number.isFinite(x[r]) || !Number.isFinite(y[r]) || !Number.isFinite(z[r])) return null;
-        const w = dataToWorld({ x: x[r], y: y[r], z: z[r] }, d.axes);
-        return [w.x, w.y, w.z];
-      };
-  }
-  return null;
-}
-
 export interface MissWeights {
   /** Per row: what it adds to the heat (0: nothing; hits negative in the share). */
   weight: Float32Array;
@@ -71,42 +51,32 @@ export interface MissWeights {
   distance: Float32Array;
   misses: number;
   hits: number;
-  /** Rows of the hits (where the hits shown are), to move them with the misses (`heatView`). */
-  hitRows: Uint32Array;
 }
 
 /**
- * Each row's weight and miss distance for the near-miss heat. Hits count once each (a hit is no burst);
- * a near miss once, or a share of its situation.
+ * Each row's weight and miss distance for the near-miss heat. Hits count once each (a hit is no burst); a near miss
+ * once, or its situation's closest shot for all of them: so the distance slider stays a filter of the rows.
  */
-export function missWeights(d: Dataset, set: NearMissSet, o: { show: MissShow; count: MissCount; place: MissPlace; bystanders: boolean }): MissWeights {
+export function missWeights(d: Dataset, set: NearMissSet, o: { show: MissShow; count: MissCount; place: MissPlace; bystanders: boolean }, spots: HitSpots | null = null): MissWeights {
   const weight = new Float32Array(d.count);
   const distance = new Float32Array(d.count).fill(NaN);
-  let misses = 0;
-  for (const m of set.misses) {
-    if (!o.bystanders && m.role === 'bystander') continue;
-    if (o.place === 'shooter' && !m.from) continue;
-    if (o.place === 'impact' && !m.impact) continue;
-    weight[m.row] = o.count === 'situations' ? situationWeight(set, m) : 1;
+  const eligible = set.misses.filter((m) => (o.bystanders || m.role !== 'bystander') && !(o.place === 'shooter' && !m.from) && !(o.place === 'impact' && !m.impact));
+  const counted = o.count === 'situations' ? closestMisses(eligible) : null;
+  for (const m of eligible) {
+    weight[m.row] = !counted || counted.has(m) ? 1 : 0;
     distance[m.row] = m.distance;
-    misses++;
   }
-  const hitRows: number[] = [];
-  if (o.show !== 'misses' && o.place !== 'impact') {
-    const ev = d.attrs.find((a) => a.name === CANON.event && a.kind === 'category');
-    if (ev?.categories) {
-      const isHit = ev.categories.map((c) => HIT_KINDS.has(c));
-      const ids = rowReader(ev);
-      const sign = o.show === 'share' ? -1 : 1;
-      for (let r = 0; r < d.count; r++) {
-        if (!isHit[ids(r)]) continue;
-        weight[r] = sign;
-        distance[r] = 0;
-        hitRows.push(r);
-      }
-    }
+  let hits = 0;
+  if (spots && o.show !== 'misses' && o.place !== 'impact') {
+    const sign = o.show === 'share' ? -1 : 1;
+    spots.rows.forEach((r, i) => {
+      if (!Number.isFinite(spots.xyz[i * 6 + (o.place === 'shooter' ? 3 : 0)])) return;
+      weight[r] += sign;
+      distance[r] = 0;
+      hits++;
+    });
   }
-  return { weight, distance, misses, hits: hitRows.length, hitRows: Uint32Array.from(hitRows) };
+  return { weight, distance, misses: eligible.length, hits };
 }
 
 /** The columns the renderer's copy carries (never in the dataset the rest of the app sees). */
@@ -128,34 +98,35 @@ export interface HeatView {
 let serial = 0;
 
 /**
- * The renderer's copy of `d` for the near-miss heat: the near misses (and the hits shown with them, where their
- * shooter is written) placed as asked, with the weight and distance columns. `placedFrom` reuses the places of an
+ * The renderer's copy of `d` for the near-miss heat: the near misses (and the hits shown with them, `spots`) placed as
+ * asked, with the weight and distance columns. `placedFrom` reuses the places of an
  * earlier copy when only the weights changed, so the rows are not sent to the GPU again.
  */
-export function heatView(d: Dataset, set: NearMissSet, o: { show: MissShow; count: MissCount; place: MissPlace; bystanders: boolean }, placedFrom: HeatView | null): HeatView {
-  const w = missWeights(d, set, o);
+export function heatView(d: Dataset, set: NearMissSet, o: { show: MissShow; count: MissCount; place: MissPlace; bystanders: boolean }, placedFrom: HeatView | null, spots: HitSpots | null = null): HeatView {
+  const w = missWeights(d, set, o, spots);
   let unplaced = 0;
   for (const m of set.misses) if ((o.place === 'shooter' && !m.from) || (o.place === 'impact' && !m.impact)) unplaced++;
-  const key = placeKey(d, o.place, o.place === 'shooter' && w.hits > 0);
+  const key = placeKey(d, o.place, w.hits > 0);
   const samePlaces = placedFrom && (placedFrom.view as Dataset & { [PLACE]?: string })[PLACE] === key;
   let view: Dataset;
   if (samePlaces) view = placedFrom!.view;
   else {
-    const p = placedPositions(d, set, o.place);
-    if (p && o.place === 'shooter' && w.hits) {
-      // The hits shown with the misses stand at their shooter too, where the data says who stood where.
-      const at = shooterPlaceOf(d);
-      for (const r of w.hitRows) {
-        const s = at?.(r) ?? null;
-        if (s) [p.px[r], p.py[r], p.pz[r]] = s;
-        else p.px[r] = p.py[r] = p.pz[r] = NaN;
+    let p = placedPositions(d, set, o.place);
+    if (w.hits) {
+      // The hits' rows may stand at the other party (a shooter's row in the heat of the targets).
+      const side = o.place === 'shooter' ? 3 : 0;
+      for (let i = 0; i < spots!.rows.length; i++) {
+        const r = spots!.rows[i];
+        const [x, y, z] = [0, 1, 2].map((k) => spots!.xyz[i * 6 + side + k]);
+        if (!Number.isFinite(x) || (x === d.px[r] && y === d.py[r] && z === d.pz[r])) continue;
+        p ??= { px: d.px.slice(), py: d.py.slice(), pz: d.pz.slice(), moved: 0 };
+        [p.px[r], p.py[r], p.pz[r]] = [x, y, z];
+        p.moved++;
       }
     }
     view = { ...d, attrs: [...d.attrs], ...(p ? { px: p.px, py: p.py, pz: p.pz } : {}) } as Dataset;
     (view as Dataset & { [PLACE]?: string })[PLACE] = key;
   }
-  // Rows whose place is NaN weigh nothing (they would draw nowhere).
-  if (o.place !== 'target') for (let r = 0; r < d.count; r++) if (w.weight[r] !== 0 && !Number.isFinite(view.px[r])) w.weight[r] = 0;
   const id = ++serial;
   const weightColumn = `${WEIGHT_COLUMN}.${id}`;
   const keep = view.attrs.filter((a) => !a.name.startsWith(WEIGHT_COLUMN) && a.name !== DISTANCE_COLUMN);

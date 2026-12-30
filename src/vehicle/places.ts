@@ -14,11 +14,15 @@ import type { Dataset } from '../state/types';
 import type { Vec3 } from '../race/geometry';
 import { drain, type HitSet, type VehicleHit } from './hits';
 import { personRowsSteps } from '../data/flight';
+import { rowReader } from '../data/packed';
 import { unitsOf } from '../ui/replay/units';
-import { trackName, unitsPerMetre } from '../ui/replay/replayData';
+import { eventColumn, trackName, unitsPerMetre } from '../ui/replay/replayData';
 
 /** Seconds a track's sample may lie from a hit and still say where its unit was. */
 export const PLACE_WINDOW = 5;
+
+/** Events that stand where a shell or a thing thrown was, on the row of whoever fired it: not that unit's place. */
+const AWAY = /^(impact|explosion|flak|splash|grenade|projectile|nade|thrown|flight|unit(_start|_end)?)$/i;
 
 /**
  * A world point in the frame of the unit at a row (m: x forward, y up, z
@@ -87,6 +91,10 @@ export function* findPlacesSteps(d: Dataset, hits: VehicleHit[]): Generator<void
   const at2 = new Int32Array(n * 2).fill(-1);
   const rows = yield* personRowsSteps(d);
   const time = d.time;
+  const ev = eventColumn(d);
+  const awayOf = ev?.categories?.map((c) => AWAY.test(c.trim()));
+  const kind = awayOf ? rowReader(ev!) : null;
+  const away = (r: number) => kind !== null && awayOf![kind(r)];
   // Tracks by every name they go by: the player, the unit's name, the label, the label without its id.
   let names: Map<string, number[]> | null = null;
   const byName = (name: string): number[] => {
@@ -124,14 +132,16 @@ export function* findPlacesSteps(d: Dataset, hits: VehicleHit[]): Generator<void
     }
     let best = -1;
     let bd = PLACE_WINDOW;
-    for (const i of [lo - 1, lo, lo + 1]) {
-      if (i < a || i >= b) continue;
-      const r = rows.rows[i];
-      if (session >= 0 && d.sessionId && d.sessionId[r] !== session) continue;
-      const dt = Math.abs(time[r] - t);
-      if (dt <= bd && Number.isFinite(d.px[r])) {
+    // To each side, the first row that says where the unit was.
+    for (const [from, step] of [[lo, 1], [lo - 1, -1]] as const) {
+      for (let i = from; i >= a && i < b; i += step) {
+        const r = rows.rows[i];
+        const dt = Math.abs(time[r] - t);
+        if (dt > bd) break;
+        if ((session >= 0 && d.sessionId && d.sessionId[r] !== session) || !Number.isFinite(d.px[r]) || away(r)) continue;
         bd = dt;
         best = r;
+        break;
       }
     }
     return best;
@@ -153,7 +163,7 @@ export function* findPlacesSteps(d: Dataset, hits: VehicleHit[]): Generator<void
     const own = h.row >= 0 && h.row < d.count && Number.isFinite(d.px[h.row]) ? h.row : -1;
     for (const who of ['victim', 'shooter'] as const) {
       const at = o + (who === 'victim' ? 0 : 3);
-      if (h.side === who && own >= 0) {
+      if (h.side === who && own >= 0 && !(who === 'shooter' && away(own))) {
         put(at, own);
         continue;
       }

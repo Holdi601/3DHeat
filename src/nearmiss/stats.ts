@@ -6,7 +6,7 @@
  */
 
 import { t, num } from '../i18n';
-import { dirOf, MISS_DIRS, quantile, type MissDir, type MissLimits, type NearMiss, type NearMissSet } from './model';
+import { dirOf, MISS_DIRS, quantile, type MissDir, type NearMiss, type NearMissSet } from './model';
 
 export interface MissSummary {
   /** Misses (rows) and situations among them. */
@@ -31,19 +31,20 @@ export interface MissSummary {
 
 export const HIST_BINS = 10;
 
-/** The summary of some misses. `bySituation`: each situation counts once (its rows share one), as the heat counts them. */
-export function summarize(set: Pick<NearMissSet, 'rowsPerSituation' | 'limits'>, misses: readonly NearMiss[], bySituation = true): MissSummary {
+/** The summary of some misses. `bySituation`: in the shares each situation counts once (its rows among these share one). */
+export function summarize(set: Pick<NearMissSet, 'limits'>, misses: readonly NearMiss[], bySituation = true): MissSummary {
   const far = set.limits.far;
   const shares = Object.fromEntries(MISS_DIRS.map((d) => [d, 0])) as Record<MissDir, number>;
   const byDir = new Map<MissDir, number[]>();
   const dist: number[] = [];
   const ranges: number[] = [];
   const hist = new Array<number>(HIST_BINS).fill(0);
-  const seen = new Set<number>();
+  // Rows of each situation among these.
+  const seen = new Map<number, number>();
+  for (const m of misses) seen.set(m.situation, (seen.get(m.situation) ?? 0) + 1);
   let total = 0;
   for (const m of misses) {
-    const w = bySituation ? 1 / Math.max(1, set.rowsPerSituation[m.situation] ?? 1) : 1;
-    seen.add(m.situation);
+    const w = bySituation ? 1 / seen.get(m.situation)! : 1;
     const d = dirOf(m);
     shares[d] += w;
     total += w;
@@ -153,9 +154,9 @@ export function sentenceOf(s: MissSummary, band = ''): string {
   return band ? t('nearmiss.say.atBand', { s: out, band }) : out;
 }
 
-/** What the counting covers, said plainly: "Counted up to 10 m from the hull: 120 shots in 45 situations." */
-export function countedOf(s: MissSummary, limits: MissLimits): string {
-  return t('nearmiss.say.counted', { far: metres(limits.far), shots: s.shots, situations: s.situations });
+/** What the counting covers, said plainly: "Counted up to 10 m: 120 shots in 45 situations." `far`: the range asked for, m. */
+export function countedOf(s: MissSummary, far: number): string {
+  return t('nearmiss.say.counted', { far: metres(far), shots: s.shots, situations: s.situations });
 }
 
 /** The misses that pass a distance range (metres), kind and role filter. */

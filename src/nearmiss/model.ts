@@ -242,15 +242,13 @@ export interface NearMissSet {
   limits: MissLimits;
   /** Situations (`NearMiss.situation` runs 0..situations-1). */
   situations: number;
-  /** Rows per situation, for counting situations rather than shots (each row 1 / its situation's rows). */
-  rowsPerSituation: Uint32Array;
   /** Whether the shooter's place, the impact and the offsets were written at all. */
   hasFrom: boolean;
   hasImpact: boolean;
   hasLocal: boolean;
 }
 
-export const EMPTY_SET: NearMissSet = { misses: [], game: null, limits: GENERIC, situations: 0, rowsPerSituation: new Uint32Array(0), hasFrom: false, hasImpact: false, hasLocal: false };
+export const EMPTY_SET: NearMissSet = { misses: [], game: null, limits: GENERIC, situations: 0, hasFrom: false, hasImpact: false, hasLocal: false };
 
 const fin = (v: number): number | null => (Number.isFinite(v) ? v : null);
 
@@ -321,18 +319,18 @@ export function readNearMisses(d: Dataset): NearMissSet {
   }
   const game = gameOf(d);
   const limits = limitsOf(game, misses);
-  const { situations, rowsPerSituation } = situationsOf(misses, hasBurst ? bursts : null, limits.burstGap);
-  return { misses, game, limits, situations, rowsPerSituation, hasFrom, hasImpact, hasLocal };
+  const situations = situationsOf(misses, hasBurst ? bursts : null, limits.burstGap);
+  return { misses, game, limits, situations, hasFrom, hasImpact, hasLocal };
 }
 
 /**
- * Gives each miss its situation (in place) and counts the rows of each: by the converter's `burst` where written
+ * Gives each miss its situation (in place); how many there are: by the converter's `burst` where written
  * (`burst`, parallel to `misses`: one shooter, one victim, one burst, one match), else one shooter's misses on one victim no further apart than
  * `gap` seconds.
  */
-export function situationsOf(misses: NearMiss[], burst: readonly string[] | null, gap: number): { situations: number; rowsPerSituation: Uint32Array } {
+export function situationsOf(misses: NearMiss[], burst: readonly string[] | null, gap: number): number {
   const ids = new Map<string, number>();
-  const counts: number[] = [];
+  let count = 0;
   if (burst) {
     for (let i = 0; i < misses.length; i++) {
       const m = misses[i];
@@ -340,8 +338,7 @@ export function situationsOf(misses: NearMiss[], burst: readonly string[] | null
       // An empty burst is a situation of its own.
       const key = b ? `${m.session}\u0000${m.shooter}\u0000${m.victim}\u0000${b}` : `\u0001${m.row}`;
       let id = ids.get(key);
-      if (id === undefined) ids.set(key, (id = counts.push(0) - 1));
-      counts[id]++;
+      if (id === undefined) ids.set(key, (id = count++));
       m.situation = id;
     }
   } else {
@@ -353,19 +350,25 @@ export function situationsOf(misses: NearMiss[], burst: readonly string[] | null
       const was = last.get(key);
       let id: number;
       if (was && m.time - was.t <= gap) id = was.id;
-      else id = counts.push(0) - 1;
+      else id = count++;
       last.set(key, { id, t: m.time });
-      counts[id]++;
       m.situation = id;
     }
   }
-  return { situations: counts.length, rowsPerSituation: Uint32Array.from(counts) };
+  return count;
 }
 
-/** A miss's weight when situations are counted: one over its situation's rows, so a burst of five counts once. */
-export function situationWeight(set: NearMissSet, m: NearMiss): number {
-  const n = set.rowsPerSituation[m.situation] ?? 1;
-  return n > 0 ? 1 / n : 1;
+/**
+ * Each situation's closest miss: the row that stands for it when situations are counted. Whatever distance is asked
+ * for, a burst counts once as soon as one of its shots passed that close, where that shot passed.
+ */
+export function closestMisses(misses: readonly NearMiss[]): Set<NearMiss> {
+  const best = new Map<number, NearMiss>();
+  for (const m of misses) {
+    const b = best.get(m.situation);
+    if (!b || m.distance < b.distance) best.set(m.situation, m);
+  }
+  return new Set(best.values());
 }
 
 const cache = new WeakMap<Dataset, NearMissSet>();

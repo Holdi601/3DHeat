@@ -31,10 +31,12 @@ On the Heatmap tab, open the **Filter** page. The section **Narrowly missed** ap
 The **Event type** filter has its own kind, **Narrowly missed**. Click a hot spot: the pick card's **Miss distance
 here** gives the median and mean miss distance of the near misses at that place, so you can see where shots go wide.
 
-Only the heat's copy of the rows moves when you pick **Shooter** or **Impact**: the replay, the tracks and every
-analysis keep the victim's place. Under fire, a hit stands at its shooter only where the data writes the shooter's
-place on the hit (CS2 `attackerX..`, or `fromX..`); War Thunder writes its hits on the shooter's row, so its hits
-are not shown at the target. A load the desktop app's core holds (too big for the page) shows no near-miss heat yet.
+A burst counts once as soon as one of its shots passed closer than the distance you set, at its closest shot. A hit
+counts once too, however many rows the game writes for it. It stands where the target was, or where the shooter was:
+the place written on the hit (`attackerX..`, `fromX..`), else the shooter's nearest sample within 5 seconds. A hit
+whose place is not known is left out.
+
+Only the heat's copy of the rows moves when you pick a place: the replay, the tracks and every analysis keep theirs. A load the desktop app's core holds (too big for the page) shows no near-miss heat yet.
 
 ## On the unit heat map
 

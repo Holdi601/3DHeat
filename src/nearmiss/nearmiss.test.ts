@@ -3,8 +3,9 @@ import { eventKindOf } from '../data/canonical';
 import { cs2Rows, datasetOf, tankRows } from './fixture';
 import { setColumnAsk } from '../data/columnWant';
 import { nearMissesOf } from './model';
-import { dirOf, gameOf, hasNearMisses, isNearMissLabel, kindOf, limitsOf, nearMissRows, readNearMisses, situationsOf, situationWeight, type NearMiss } from './model';
-import { bandIndex, filterMisses, groupMisses, sentenceOf, summarize, HIST_BINS } from './stats';
+import { closestMisses, dirOf, gameOf, hasNearMisses, isNearMissLabel, kindOf, limitsOf, nearMissRows, readNearMisses, situationsOf, type NearMiss } from './model';
+import { hitSpotsSoon } from './hitSpots';
+import { bandIndex, countedOf, filterMisses, groupMisses, sentenceOf, summarize, HIST_BINS } from './stats';
 import { heatView, missWeights, placedPositions, WEIGHT_COLUMN } from './place';
 import { missesAt, NearMissLayer } from '../render/nearMissLines';
 import { kindsOfEvent } from '../ui/docks/jump';
@@ -73,8 +74,7 @@ describe('situations', () => {
     const set = readNearMisses(datasetOf(cs2Rows(5, 4), { up: 'z' }));
     expect(set.misses.length).toBe(20);
     expect(set.situations).toBe(5);
-    const w = set.misses.reduce((s, m) => s + situationWeight(set, m), 0);
-    expect(w).toBeCloseTo(5);
+    expect(closestMisses(set.misses).size).toBe(5);
   });
 
   it('without a burst column, by the shooter, the victim and the gap', () => {
@@ -82,7 +82,7 @@ describe('situations', () => {
     const at = (time: number, shooter: string): NearMiss => ({ ...base, time, shooter, victim: 'V', session: 0, row: time * 10 });
     const misses = [at(0, 'A'), at(0.5, 'A'), at(1.2, 'A'), at(5, 'A'), at(0.2, 'B')];
     const s = situationsOf(misses, null, 1);
-    expect(s.situations).toBe(3);
+    expect(s).toBe(3);
     expect(misses[0].situation).toBe(misses[2].situation);
     expect(misses[3].situation).not.toBe(misses[0].situation);
     expect(misses[4].situation).not.toBe(misses[0].situation);
@@ -91,7 +91,7 @@ describe('situations', () => {
   it('an empty burst is a situation of its own', () => {
     const base = { situation: 0, shooter: 'A', victim: 'V', session: 0 } as unknown as NearMiss;
     const misses = [{ ...base, row: 1 }, { ...base, row: 2 }];
-    expect(situationsOf(misses, ['', ''], 1).situations).toBe(2);
+    expect(situationsOf(misses, ['', ''], 1)).toBe(2);
   });
 });
 
@@ -184,7 +184,7 @@ describe('misses round a unit', () => {
 describe('the near-miss heat', () => {
   // A hit on the target beside the misses: canonical event column as the load adds it.
   const withHits = () => {
-    const rows = [...tankRows(9), { time: 100, event: 'hit', who: 'Target', x: 0, y: 0, z: 0, other: 'Gunner', fromX: 50, fromY: 2, fromZ: 600 }];
+    const rows = [...tankRows(9), { time: 100, event: 'hit', who: 'Target', x: 0, y: 0, z: 0, other: 'Gunner', hitLocalX: 1, hitLocalY: 1, hitLocalZ: 0, fromX: 50, fromY: 2, fromZ: 600 }];
     const d = datasetOf(rows);
     const raw = d.attrs.find((a) => a.name === 'event')!;
     d.attrs.push({ ...raw, name: 'Event type', categories: raw.categories!.map((c) => (c === 'nearmiss' ? 'nearmiss' : c === 'hit' ? 'hit' : 'position')) });
@@ -204,8 +204,8 @@ describe('the near-miss heat', () => {
   it('adds the hits under fire and takes them off in the share', () => {
     const d = withHits();
     const set = readNearMisses(d);
-    const under = missWeights(d, set, { show: 'underFire', count: 'shots', place: 'target', bystanders: true });
-    const share = missWeights(d, set, { show: 'share', count: 'shots', place: 'target', bystanders: true });
+    const under = missWeights(d, set, { show: 'underFire', count: 'shots', place: 'target', bystanders: true }, hitSpotsSoon(d));
+    const share = missWeights(d, set, { show: 'share', count: 'shots', place: 'target', bystanders: true }, hitSpotsSoon(d));
     const hitRow = d.count - 1;
     expect(under.hits).toBe(1);
     expect(under.weight[hitRow]).toBe(1);
@@ -216,16 +216,16 @@ describe('the near-miss heat', () => {
     const d = withHits();
     const set = readNearMisses(d);
     const before = d.px.slice();
-    const a = heatView(d, set, { show: 'underFire', count: 'shots', place: 'shooter', bystanders: true }, null);
+    const a = heatView(d, set, { show: 'underFire', count: 'shots', place: 'shooter', bystanders: true }, null, hitSpotsSoon(d));
     expect([...d.px]).toEqual([...before]);
     expect(d.attrs.some((c) => c.name.startsWith(WEIGHT_COLUMN))).toBe(false);
     // The hit stands at its shooter too.
     expect(a.view.pz[d.count - 1]).toBe(600);
-    const b = heatView(d, set, { show: 'underFire', count: 'situations', place: 'shooter', bystanders: true }, a);
+    const b = heatView(d, set, { show: 'underFire', count: 'situations', place: 'shooter', bystanders: true }, a, hitSpotsSoon(d));
     expect(b.view).toBe(a.view);
     expect(b.weightColumn).not.toBe(a.weightColumn);
     expect(b.view.attrs.filter((c) => c.name.startsWith(WEIGHT_COLUMN)).length).toBe(1);
-    const c = heatView(d, set, { show: 'underFire', count: 'situations', place: 'target', bystanders: true }, b);
+    const c = heatView(d, set, { show: 'underFire', count: 'situations', place: 'target', bystanders: true }, b, hitSpotsSoon(d));
     expect(c.view).not.toBe(b.view);
     expect(c.view.px).toBe(d.px);
   });
@@ -294,5 +294,64 @@ describe('a converted Tacview recording', () => {
     // Past the threshold a share stays 1: those rows do not move it.
     expect(limitsOf('dcs', [{ distance: 40, near: 0.8 }, { distance: 180, near: 1 }, { distance: 190, near: 1 }])).toMatchObject({ near: 50, bands: [1000, 3000, 8000] });
     expect(readNearMisses(datasetOf(tankRows(3))).misses[0].vehicle).not.toBe('F-16C_50');
+  });
+});
+
+describe('what is counted', () => {
+  const count = (d: ReturnType<typeof datasetOf>, o: Partial<Parameters<typeof heatView>[2]>, closer = Infinity) => {
+    const hv = heatView(d, readNearMisses(d), { show: 'misses', count: 'situations', place: 'target', bystanders: true, ...o }, null, hitSpotsSoon(d));
+    const w = hv.view.attrs.find((a) => a.name === hv.weightColumn)!.data;
+    const at = hv.view.attrs.find((a) => a.name === hv.distanceColumn)!.data;
+    // As the renderer: the rows within the distance filter, each at its place.
+    const out = new Map<number, number>();
+    for (let r = 0; r < d.count; r++) if (at[r] <= closer && w[r]) out.set(hv.view.px[r], (out.get(hv.view.px[r]) ?? 0) + w[r]);
+    return Object.fromEntries(out);
+  };
+  // A burst of five of which one passed close, the four others far out.
+  const burst = (n: number, role = 'target') => [0.3, 1, 1.4, 1.6, 1.8].map((missDistance, i) => ({ time: n + i / 10, event: 'nearmiss', who: 'V', x: 10, other: 'S', burst: n, missKind: missDistance > 1.5 ? 'over' : 'beside', missRole: i ? role : 'target', missDistance, fromX: 900, fromY: 0, fromZ: 0 }));
+
+  it('a burst counts once however few of its shots passed that close, and with the bystanders left out', () => {
+    expect(count(datasetOf(burst(1)), {}, 0.5)).toEqual({ 10: 1 });
+    expect(count(datasetOf(burst(1)), {})).toEqual({ 10: 1 });
+    expect(count(datasetOf(burst(1, 'bystander')), { bystanders: false })).toEqual({ 10: 1 });
+    expect(count(datasetOf(burst(1)), {}, 0.2)).toEqual({});
+  });
+
+  it('the shares and the sentence say the same of the misses shown', () => {
+    const set = readNearMisses(datasetOf([...burst(1), { ...burst(2)[4], missDistance: 0.4 }]));
+    const s = summarize(set, filterMisses(set.misses, { hi: 0.5 }));
+    // One of the first burst's five, and one alone: half and half.
+    expect([s.shares.right + s.shares.left, s.shares.high]).toEqual([0.5, 0.5]);
+    expect(countedOf(s, 0.5)).toMatch(/up to 0\.5 m.*2 shots in 2 situations/);
+  });
+
+  // World of Warships writes one hit three times: the shell's end on the shooter's row, the damage taken and the damage done.
+  const event = (raw: string) => ({ impact: 'hit', hurt: 'damage', damage: 'damage', fire_on: 'damage', blind: 'damage', nearmiss: 'nearmiss' })[raw] ?? 'position';
+  const typed = (rows: Parameters<typeof datasetOf>[0]) => {
+    const d = datasetOf(rows);
+    const raw = d.attrs.find((a) => a.name === 'event')!;
+    d.attrs.push({ ...raw, name: 'Event type', categories: raw.categories!.map(event) });
+    return d;
+  };
+  it('a hit counts once, where its target or its shooter was', () => {
+    const on = { vehicle: 'ship_a', other: 'V', otherVehicle: 'ship_v', hitLocalX: 1, hitLocalY: 1, hitLocalZ: 1 };
+    const d = typed([
+      { time: 0, event: 'position', who: 'V', x: 10 },
+      { time: 0, event: 'position', who: 'S', x: 900 },
+      ...burst(1),
+      { time: 2, event: 'impact', who: 'S', x: 14, ...on },
+      { time: 2, event: 'hurt', who: 'V', x: 10, other: 'S', value: 500 },
+      { time: 2, event: 'damage', who: 'S', x: 900, other: 'V', value: 500 },
+      { time: 2.1, event: 'fire_on', who: 'V', x: 10, other: 'S' },
+      // In the water: no hit.
+      { time: 2.2, event: 'impact', who: 'S', x: 400 },
+    ]);
+    expect(count(d, { show: 'underFire' })).toEqual({ 10: 2 });
+    expect(count(d, { show: 'underFire', place: 'shooter' })).toEqual({ 900: 2 });
+    expect(count(d, { show: 'share' })).toEqual({ 10: 0 });
+  });
+  it('a flash that blinds is no hit', () => {
+    const d = typed([...burst(1), { time: 2, event: 'blind', who: 'V', x: 10, other: 'S' }]);
+    expect(count(d, { show: 'underFire' })).toEqual({ 10: 1 });
   });
 });

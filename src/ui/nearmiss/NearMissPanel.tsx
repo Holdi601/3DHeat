@@ -71,7 +71,7 @@ export function NearMissPanel() {
       {set.misses.some((m) => m.role === 'bystander') && (
         <Check label={t('nearmiss.bystanders')} title={t('nearmiss.bystandersTitle')} checked={nm.bystanders} onChange={(bystanders) => nm.set({ bystanders })} />
       )}
-      <PassBy set={set} s={s} />
+      <PassBy s={s} upTo={closer} />
       {nm.on && nm.place !== 'target' && <Unplaced set={set} place={nm.place} />}
     </Section>
   );
@@ -83,7 +83,7 @@ function Unplaced({ set, place }: { set: NearMissSet; place: 'shooter' | 'impact
 }
 
 /** One sentence, the counted line and a small histogram of the miss distance. */
-export function PassBy({ set, s, band = '' }: { set: NearMissSet; s: MissSummary; band?: string }) {
+export function PassBy({ s, upTo = s.far, band = '' }: { s: MissSummary; upTo?: number; band?: string }) {
   if (!s.shots) return <div className="hint">{t('nearmiss.passBy.none')}</div>;
   return (
     <div className="nearmiss-passby">
@@ -91,7 +91,7 @@ export function PassBy({ set, s, band = '' }: { set: NearMissSet; s: MissSummary
         <b>{sentenceOf(s, band)}</b>
       </div>
       <div className="hint">
-        {t('nearmiss.passBy.median', { d: metres(s.median), a: metres(s.p25), b: metres(s.p75) })}. {countedOf(s, set.limits)}
+        {t('nearmiss.passBy.median', { d: metres(s.median), a: metres(s.p25), b: metres(s.p75) })}. {countedOf(s, Math.min(upTo, s.far))}
       </div>
       <Histogram s={s} />
     </div>
