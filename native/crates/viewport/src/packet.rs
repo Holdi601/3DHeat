@@ -98,6 +98,15 @@ pub struct Packet {
     pub member_tris: std::sync::Arc<Vec<(u64, Vec<f32>)>>,
     /// The people walls and floors hide (`SECTION_PEOPLE`, the page's `peopleThrough.ts`), `PERSON_STRIDE` floats each.
     pub people: Vec<f32>,
+    /// The World map's earth (`SECTION_GLOBE`, `globe.rs`): shown in place of the level's scene.
+    pub globe: Option<crate::globe::GlobeFrame>,
+}
+
+impl Packet {
+    /// It carries a picture: a frame of the level's scene, or one of the globe.
+    pub fn pictures(&self) -> bool {
+        self.frame.is_some() || self.globe.is_some()
+    }
 }
 
 /// One batch of figures: mesh id, instance count, the atlas it draws with (0: the mesh's own), and the part of the
@@ -751,6 +760,7 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
                 let n = s.take()? as usize;
                 p.people = s.slice(n.saturating_mul(PERSON_STRIDE as usize))?.iter().map(|w| f32::from_bits(*w)).collect();
             }
+            SECTION_GLOBE => p.globe = Some(crate::globe::GlobeFrame::read(body)?),
             SECTION_PLANTS => p.plants = crate::plants::PlantsFrame::read(body),
             SECTION_POST => {
                 let f = |w: u32| f32::from_bits(w);

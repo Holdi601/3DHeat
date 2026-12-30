@@ -48,6 +48,7 @@
     "allow-viewport-mesh",
     "allow-viewport-glyphs",
     "allow-viewport-tracks",
+    "allow-viewport-globe",
     "allow-viewport-core-tracks",
     "allow-viewport-core-rows",
     "allow-viewport-heat-tiles",

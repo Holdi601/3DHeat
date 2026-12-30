@@ -18,6 +18,7 @@ pub mod failures;
 pub mod pace;
 pub mod figures;
 pub mod generated;
+pub mod globe;
 pub mod gputime;
 pub mod heatmodes;
 pub mod heattiles;

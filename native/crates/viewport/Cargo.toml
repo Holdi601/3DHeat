@@ -24,4 +24,6 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Thre
 [dev-dependencies]
 naga = { version = "30", features = ["wgsl-in"] }
 serde_json.workspace = true
+# A device that checks everything and draws nothing: `tests/globe.rs` without a card.
+wgpu = { version = "30", default-features = false, features = ["noop"] }
 

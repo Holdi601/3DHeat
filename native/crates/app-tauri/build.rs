@@ -86,6 +86,7 @@ fn main() {
                 "viewport_mesh",
                 "viewport_glyphs",
                 "viewport_tracks",
+                "viewport_globe",
                 "viewport_core_tracks",
                 "viewport_core_rows",
                 "viewport_heat_tiles",

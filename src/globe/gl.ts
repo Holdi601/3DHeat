@@ -14,7 +14,8 @@
  */
 
 import { relativeModelView, type CameraFrame } from './camera';
-import { geodeticToEcef, norm, type Ellipsoid, type Vec3d } from './geodesy';
+import type { Ellipsoid, Vec3d } from './geodesy';
+import { HAZE, baseMesh, hazeRange, lightOf } from './groundLook';
 import { MIN_PX } from './heat';
 import { compile } from './glCommon';
 import { SkyGl } from './skyGl';
@@ -250,34 +251,8 @@ export class GlobeGl {
 
   /** The body itself, under every tile: a coarse ellipsoid a little below sea level, sea blue with ice caps. */
   makeBase(el: Ellipsoid): void {
-    const rows = 64;
-    const cols = 128;
-    const verts = new Float32Array((rows + 1) * (cols + 1) * 6);
-    const colours = new Float32Array((rows + 1) * (cols + 1) * 3);
-    const p: Vec3d = [0, 0, 0];
-    let k = 0;
-    for (let j = 0; j <= rows; j++) {
-      const lat = 90 - (180 * j) / rows;
-      for (let i = 0; i <= cols; i++) {
-        const lon = -180 + (360 * i) / cols;
-        // Below the deepest sag of a 3-degree chord, so tiles always cover it.
-        geodeticToEcef(el, lat, lon, -el.a * 0.0012, p);
-        const n = norm(p);
-        verts.set([p[0], p[1], p[2], n[0], n[1], n[2]], k * 6);
-        const ice = Math.abs(lat) > 84;
-        colours.set(ice ? [0.86, 0.89, 0.92] : [0.11, 0.2, 0.33], k * 3);
-        k++;
-      }
-    }
-    const idx: number[] = [];
-    for (let j = 0; j < rows; j++) {
-      for (let i = 0; i < cols; i++) {
-        const a = j * (cols + 1) + i;
-        const b = a + cols + 1;
-        idx.push(a, b, a + 1, a + 1, b, b + 1);
-      }
-    }
-    this.base = this.upload(verts, colours, null, new Uint32Array(idx), new Uint32Array(0), new Uint32Array(0), null, [0, 0, 0]);
+    const m = baseMesh(el);
+    this.base = this.upload(m.vertices, m.colours, null, m.indices, new Uint32Array(0), new Uint32Array(0), null, [0, 0, 0]);
   }
 
   private upload(
@@ -511,13 +486,10 @@ export class GlobeGl {
     const u = (n: string) => this.u[`t.${n}`];
     gl.uniformMatrix4fv(u('uProj'), false, f.proj);
     gl.uniform1f(u('uLogC'), 1 / Math.log2(f.far + 1));
-    // The light from over the viewer's shoulder, always: no night side, relief always readable.
-    const light = norm([f.up[0] * 0.6 - f.forward[0] * 0.5 + f.right[0] * 0.35, f.up[1] * 0.6 - f.forward[1] * 0.5 + f.right[1] * 0.35, f.up[2] * 0.6 - f.forward[2] * 0.5 + f.right[2] * 0.35]);
+    const light = lightOf(f);
     gl.uniform3f(u('uLight'), light[0], light[1], light[2]);
-    gl.uniform3f(u('uHaze'), 0.62, 0.72, 0.84);
-    const eyeR = Math.hypot(f.eye[0], f.eye[1], f.eye[2]);
-    // Haze over the far ground in a tilted low view; none from space.
-    gl.uniform1f(u('uHazeRange'), Math.max(20_000, (eyeR - 6_356_000) * 25));
+    gl.uniform3f(u('uHaze'), HAZE[0], HAZE[1], HAZE[2]);
+    gl.uniform1f(u('uHazeRange'), hazeRange(f.eye));
     gl.uniform1i(u('uTex'), 0);
     gl.uniform1f(u('uQuiet'), extra?.quiet ? 1 : 0);
     gl.uniform1f(u('uDark'), extra?.dark ?? 0);

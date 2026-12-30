@@ -161,6 +161,11 @@ export const SECTION = {
   plants: 30,
   /** The people walls and floors hide (`FrameParams.people`, `peopleThrough.ts`): the count, then `PERSON_STRIDE` floats each. */
   people: 31,
+  /**
+   * The World map's earth (`globe/native/globePacket.ts`, `globe.rs`): the camera in double, the look, the tiles to
+   * draw and the tiles let go. A packet with it shows the globe, one with a frame the level's scene again.
+   */
+  globe: 32,
 } as const;
 
 /** The frame's numbers, in packet order, with how many floats each takes. */

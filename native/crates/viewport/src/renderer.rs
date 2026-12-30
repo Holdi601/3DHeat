@@ -585,6 +585,8 @@ pub struct Renderer {
     /// Set (with why) when the device is lost: the viewport stops drawing and the page's web engine takes over (`viewport.rs` `mark_lost`).
     pub lost: Arc<parking_lot::Mutex<Option<String>>>,
     pub out_format: wgpu::TextureFormat,
+    /// The World map's earth, made when the page first sends something of it (`globe.rs`).
+    pub globe: Option<crate::globe::Globe>,
     heat_f32: bool,
     ring: Ring,
     sampler: wgpu::Sampler,
@@ -1293,6 +1295,7 @@ impl Renderer {
             // thread for their compile, packets queued, and the page dropped the one the view settled on.
             post: Some(post),
             post_frame: None,
+            globe: None,
             pending_heat: Vec::new(),
             pending_probe: None,
             stats,
@@ -1969,6 +1972,87 @@ impl Renderer {
         if let Some(l) = &p.labels {
             self.labels.take(&self.device, &self.queue, l);
         }
+        if let (Some(f), Some(g)) = (&p.globe, self.globe.as_mut()) {
+            g.absorb(f);
+        }
+    }
+
+    /// A message of the World map (`globe.rs`); `wake` is called when it is ready to be drawn.
+    pub fn globe_message(&mut self, bytes: Vec<u8>, wake: impl Fn() + Send + 'static) {
+        let g = self.globe.get_or_insert_with(|| crate::globe::Globe::new(&self.device, &self.queue, self.out_format));
+        g.message(&self.device, &self.queue, bytes, wake);
+    }
+
+    /// What the globe's thread made ready taken in; true when the window shows the globe and it changed.
+    pub fn globe_ready(&mut self) -> bool {
+        self.globe.as_mut().is_some_and(|g| g.take_ready() && g.showing)
+    }
+
+    /// The window shows the World map, not the level's scene.
+    pub fn globe_showing(&self) -> bool {
+        self.globe.as_ref().is_some_and(|g| g.showing)
+    }
+
+    /// The globe's frame drawn, if that is what the window shows now: the last picture asked for is
+    /// one of it, or nothing new was asked and it was the last. False: the level's scene is wanted.
+    fn draw_globe(&mut self, packets: &[Packet], out: &wgpu::TextureView, out_size: (u32, u32)) -> bool {
+        let t0 = Instant::now();
+        let newest = packets.iter().rposition(Packet::pictures);
+        let ask = newest.and_then(|i| packets[i].globe.as_ref().map(|f| (packets[i].seq, f)));
+        if let Some((_, f)) = ask {
+            let g = self.globe.get_or_insert_with(|| crate::globe::Globe::new(&self.device, &self.queue, self.out_format));
+            g.showing = true;
+            g.last = Some(f.clone());
+        } else if let (Some(_), Some(g)) = (newest, self.globe.as_mut()) {
+            g.showing = false;
+        }
+        if !self.globe_showing() {
+            return false;
+        }
+        for p in packets {
+            self.absorb(p);
+            if p.pictures() {
+                self.stats.packets += 1;
+                self.stats.last_seq = p.seq;
+            }
+        }
+        let mut g = self.globe.take().expect("the globe shown");
+        g.take_ready();
+        let Some(f) = g.last.clone().filter(|_| g.showing) else {
+            self.globe = Some(g);
+            return false;
+        };
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("globe frame") });
+        g.draw(&self.device, &self.queue, &mut encoder, out, out_size, &f);
+        // Pictures asked for: the same view alone, at its own size. A heat or a probe asked for is the level's.
+        for ask in self.captures.due(self.stats.last_seq) {
+            let (w, h) = (f.rect[2] as u32, f.rect[3] as u32);
+            let Some(slot) = self.captures.take(&self.device, (w, h), self.out_format) else {
+                self.captures.asks.push(ask);
+                continue;
+            };
+            let alone = crate::globe::GlobeFrame { rect: [0.0, 0.0, f.rect[2], f.rect[3]], ..f.clone() };
+            g.draw(&self.device, &self.queue, &mut encoder, &slot.view, (w, h), &alone);
+            encoder.copy_texture_to_buffer(
+                slot.tex.as_image_copy(),
+                wgpu::TexelCopyBufferInfo { buffer: &slot.buffer, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(slot.stride), rows_per_image: None } },
+                wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            );
+            let bgra = matches!(self.out_format, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb);
+            self.readbacks.push(Readback { buffer: slot.buffer, ready: Arc::new(0.into()), kind: ReadKind::Capture { width: w, height: h, stride: slot.stride, bgra, free: slot.free, reply: ask.reply } });
+        }
+        self.globe = Some(g);
+        self.last_submit = Some(self.queue.submit(Some(encoder.finish())));
+        for (.., reply) in std::mem::take(&mut self.pending_heat) {
+            reply(None);
+        }
+        if let Some((.., reply)) = self.pending_probe.take() {
+            reply(None);
+        }
+        self.map_readbacks();
+        self.stats.cpu.push(t0.elapsed().as_secs_f32() * 1e3);
+        self.stats.frames += 1;
+        true
     }
 
     /// A picture, the heat or a probe asked for and not yet drawn for (`request_capture_after`,
@@ -1978,6 +2062,9 @@ impl Renderer {
     }
 
     pub fn draw(&mut self, packets: &[Packet], out: &wgpu::TextureView, out_size: (u32, u32), capture: bool) {
+        if !self.member_drawing && self.draw_globe(packets, out, out_size) {
+            return;
+        }
         let t0 = Instant::now();
         // The slab touched last frame is shown from this one on (`touch_slab`).
         self.level_shown = self.level_touched.get().min(self.level.len());

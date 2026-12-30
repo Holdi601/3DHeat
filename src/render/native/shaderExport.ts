@@ -93,6 +93,8 @@ import { figureWgsl, SEE_THROUGH_BELOW } from '../figureShaders';
 import { INSTANCE_STRIDE, MESH_STRIDE } from '../../figures/instances';
 import { ATLAS_HEIGHT, ATLAS_WIDTH } from '../symbols/atlas';
 import { SYMBOL_UNIFORM_FLOATS, symbolWgsl } from '../symbols/shaders';
+import { GLOBE_DRAW_BYTES, GLOBE_FRAME_BYTES, GLOBE_HEAT_WGSL, GLOBE_KIND, GLOBE_SHOW_WGSL, GLOBE_SKY_WGSL, GLOBE_TILE_WGSL } from '../../globe/native/globeWgsl';
+import { GLOBE_FRAME_F32, GLOBE_FRAME_F64, GLOBE_HEAT, GLOBE_HEAT_SLICE, GLOBE_MSG, GLOBE_QUIET, GLOBE_SKY, GLOBE_TILE_HEAD, GLOBE_TILE_IMAGE, GLOBE_TILE_UVS } from '../../globe/native/globePacket';
 import {
   FRAME_FIELDS,
   FRAME_WORDS,
@@ -209,6 +211,10 @@ export function nativeShaders(): Record<string, string> {
     'world_bars.wgsl': barsDrawWgsl(),
     'world_bars_halo.wgsl': BARS_HALO_WGSL,
     'labels.wgsl': LABELS_WGSL,
+    'globe_tile.wgsl': GLOBE_TILE_WGSL,
+    'globe_heat.wgsl': GLOBE_HEAT_WGSL,
+    'globe_show.wgsl': GLOBE_SHOW_WGSL,
+    'globe_sky.wgsl': GLOBE_SKY_WGSL,
   };
 }
 
@@ -267,6 +273,9 @@ export function nativeConstants(): string {
   for (const [k, v] of Object.entries({ LABEL_GROUP_WORDS, LABEL_ITEM_WORDS, LABEL_GPU_WORDS, LABEL_NONE, LABEL_SNAP, LABEL_ATLAS_RESET, LABEL_KEEP_ITEMS, LABEL_USES, LABEL_USE_WORDS, LABEL_RUN_ITEMS, LABEL_RUN_SPRITES, LABEL_SPRITE_WORDS, LABEL_RUN_GLYPHS, LABEL_GLYPH_WORDS, LABEL_BOX, LABEL_SPRITE, LABEL_LINE, LABEL_TRI })) int(k, v);
   for (const [k, v] of Object.entries({ LEVEL_NONE, LEVEL_MESH, LEVEL_IMAGE, LEVEL_MAP, LEVEL_DROP, LEVEL_INDICES, LEVEL_SURFACE, LEVEL_TILES, LEVEL_TERRAIN, LEVEL_TERRAIN_TILE, LEVEL_BOXES, TERRAIN_LAYERS, BOX_FLOATS, LEVEL_PLANTS, LEVEL_PLANT_TREES, PLANT_FLOATS, PLANT_SPAN, PLANTS_HEAD })) int(k, v);
   int('TERRAIN_INSTANCE_FLOATS', TERRAIN_INSTANCE_FLOATS);
+  for (const [k, v] of Object.entries(GLOBE_MSG)) int(`GLOBE_MSG_${SCREAM(k)}`, v);
+  for (const [k, v] of Object.entries(GLOBE_KIND)) flt(`GLOBE_KIND_${SCREAM(k)}`, v);
+  for (const [k, v] of Object.entries({ GLOBE_TILE_HEAD, GLOBE_TILE_UVS, GLOBE_TILE_IMAGE, GLOBE_HEAT_SLICE, GLOBE_SKY, GLOBE_QUIET, GLOBE_HEAT, GLOBE_FRAME_F64, GLOBE_FRAME_F32, GLOBE_FRAME_BYTES, GLOBE_DRAW_BYTES })) int(k, v);
   int('ATLAS_MIP_LEVELS', ATLAS_MIP_LEVELS);
   flt('PEEL_EPSILON_REVERSE', PEEL_EPSILON_REVERSE);
   flt('LEVEL_GLASS_OPACITY', LEVEL_GLASS_OPACITY);

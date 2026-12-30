@@ -6,7 +6,7 @@
 
 import type { CameraFrame } from './camera';
 import { program, type Gl, type Program } from './glCommon';
-import { WGS84 } from './geodesy';
+import { SKY_PRESS, skyEye, skyStrength } from './groundLook';
 
 const VS = `#version 300 es
 uniform mat3 uBack;
@@ -52,12 +52,10 @@ export class SkyGl {
     gl.uniformMatrix3fv(u.uBack, false, new Float32Array([r[0], r[1], r[2], up[0], up[1], up[2], -w[0], -w[1], -w[2]]));
     const t = Math.tan(f.fovY / 2);
     gl.uniform2f(u.uTan, t * f.aspect, t);
-    const e = [f.eye[0] / WGS84.a, f.eye[1] / WGS84.a, f.eye[2] / WGS84.b];
+    const e = skyEye(f.eye);
     gl.uniform3f(u.uEye, e[0], e[1], e[2]);
-    gl.uniform3f(u.uPress, 1, 1, WGS84.a / WGS84.b);
-    // Near the ground the glow fills half the view: softer there.
-    const high = Math.max(0, Math.hypot(e[0], e[1], e[2]) - 1);
-    gl.uniform1f(u.uHigh, 0.45 + 0.55 * Math.min(1, high / 0.05));
+    gl.uniform3f(u.uPress, SKY_PRESS[0], SKY_PRESS[1], SKY_PRESS[2]);
+    gl.uniform1f(u.uHigh, skyStrength(e));
     gl.disable(gl.DEPTH_TEST);
     gl.depthMask(false);
     gl.enable(gl.BLEND);

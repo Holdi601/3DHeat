@@ -55,9 +55,9 @@ jobs:
         env:
           HEAT3D_GPU_SMOKE: '1'
           WGPU_BACKEND: vulkan
-        run: cargo test -p heat3d-viewport --test gpu_smoke -- --nocapture
+        run: cargo test -p heat3d-viewport --test gpu_smoke --test globe -- --nocapture
       - name: Viewer tests of the shared vectors and the native viewport's shader copies
-        run: npx vitest run src/data/containerVectors.test.ts src/render/native/shaderExport.test.ts
+        run: npx vitest run src/data/containerVectors.test.ts src/render/native/shaderExport.test.ts src/globe/native/globePacket.test.ts
       - name: Icons
         working-directory: native
         run: |

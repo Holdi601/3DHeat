@@ -76,6 +76,10 @@ pub enum Msg {
     Mesh(Vec<u8>),
     /// The glyph atlas (`Figures::set_atlas`).
     Glyphs(Vec<u8>),
+    /// The World map's tiles and heat (`globe.rs`, `src/globe/native/globePacket.ts`).
+    Globe(Vec<u8>),
+    /// Internal: the globe's thread made a message ready.
+    GlobeReady,
     /// The GPU tracks' store, a message at a time (`Tracks::message`).
     Tracks(Vec<u8>),
     /// The GPU tracks' keys the core built (`Tracks::core_keys`), for the store of that id.
@@ -817,6 +821,13 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                         crate::report_error("viewport: the label glyphs did not read", &format!("{e:#}"));
                     }
                 }
+                Msg::Globe(bytes) => {
+                    let tx = tx.clone();
+                    r.globe_message(bytes, move || {
+                        let _ = tx.send(Msg::GlobeReady);
+                    });
+                }
+                Msg::GlobeReady => dirty |= r.globe_ready(),
                 Msg::Tracks(bytes) => {
                     let hold = r.hold_room(r.gpu_bytes + r.modes.bytes);
                     if let Err(e) = r.tracks.message(&r.device, &r.queue, &bytes, hold) {
@@ -954,13 +965,13 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
         if hidden {
             // Packets before the last one with a frame are not drawn: their tables now, in order.
             held.append(&mut packets);
-            if let Some(last) = held.iter().rposition(|p| p.frame.is_some()) {
+            if let Some(last) = held.iter().rposition(Packet::pictures) {
                 for p in held.drain(..last) {
                     r.absorb(&p);
                 }
             }
             // Drawn for when one is asked, when a frame came for one waiting, or one waited too long.
-            let fresh = held.iter().any(|p| p.frame.is_some());
+            let fresh = held.iter().any(Packet::pictures);
             if !want_capture && !(fresh && r.readbacks_asked()) && !r.heat_overdue() && !r.capture_overdue() {
                 // The counters go on (rows taken, filters, tracks): the page may wait on them.
                 if got_any {
@@ -1006,14 +1017,14 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
         // No frame from the page by the refresh it was due for, the camera moving: the last scene with
         // the camera carried on to now (`clock.rs`). Not while the page holds pictures (`sync`).
         let mut carried = false;
-        if !hidden && sync.is_none() && !want_capture && !packets.iter().any(|p| p.frame.is_some()) {
+        if !hidden && sync.is_none() && !want_capture && !r.globe_showing() && !packets.iter().any(Packet::pictures) {
             if let Some(p) = clock.picture(std::time::Instant::now(), r.last_present(), r.gpu_ms()) {
                 packets.push(p);
                 carried = true;
             }
         }
         // The last heat again where the list had too little room for it (`take_heat_redo`).
-        if !hidden && sync.is_none() && !packets.iter().any(|p| p.frame.is_some()) {
+        if !hidden && sync.is_none() && !r.globe_showing() && !packets.iter().any(Packet::pictures) {
             if let Some(p) = r.take_heat_redo() {
                 packets.push(p);
             }
@@ -1103,7 +1114,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                 (None, offscreen.as_ref().unwrap().1.clone())
             }
         };
-        let n_packets = packets.iter().filter(|p| p.frame.is_some()).count();
+        let n_packets = packets.iter().filter(|p| p.pictures()).count();
         let acquire_ms = t_acquire.elapsed().as_secs_f32() * 1e3;
         let t_draw = std::time::Instant::now();
         if carried {
@@ -1187,8 +1198,8 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
 fn snapshot_json(r: &Renderer, page_gen: u32, hidden: bool, members: &str) -> String {
     let s = &r.stats;
     format!(
-        "{{\"members\":{},\"residentRows\":{},\"droppedRows\":{},\"gpuBytes\":{},\"heatBytes\":{},\"levelBytes\":{},\"frames\":{},\"binned\":{},\"filtersPending\":{},\"tilesPending\":{},\"lastSeq\":{},\"dataGen\":{},\"rowsTaken\":{},\"gpuMs\":{},\"gpuHeatMs\":{},\"gpuHeatLastMs\":{},\"tracksBytes\":{},\"tracksReady\":{},\"world\":{},\"backend\":{:?},\"adapter\":{:?},\"heatFormat\":{:?},\"heatList\":{{\"rows\":{},\"max\":{},\"rounds\":{}}},\"hidden\":{},\"heatRedo\":{},\"presum\":{},\"linePresum\":{}}}",
-        members, r.resident_rows, r.dropped_rows, r.gpu_bytes, r.heat_bytes(), r.level_bytes(), s.frames, s.binned, s.filters_pending, r.tiles.pending, s.last_seq, page_gen, r.modes.taken, r.timer.ms().map_or("null".to_owned(), |m| format!("{m:.3}")), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.0)), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.1)), r.tracks.bytes(), r.tracks.ready_id(), r.world_heat_json(), s.backend, s.adapter, s.heat_format, s.list_rows, s.list_max_rows, s.list_rounds, hidden, r.heat_redo(), r.presum.json(), r.line_presum.json()
+        "{{\"members\":{},\"residentRows\":{},\"droppedRows\":{},\"gpuBytes\":{},\"heatBytes\":{},\"levelBytes\":{},\"frames\":{},\"binned\":{},\"filtersPending\":{},\"tilesPending\":{},\"lastSeq\":{},\"globe\":{},\"dataGen\":{},\"rowsTaken\":{},\"gpuMs\":{},\"gpuHeatMs\":{},\"gpuHeatLastMs\":{},\"tracksBytes\":{},\"tracksReady\":{},\"world\":{},\"backend\":{:?},\"adapter\":{:?},\"heatFormat\":{:?},\"heatList\":{{\"rows\":{},\"max\":{},\"rounds\":{}}},\"hidden\":{},\"heatRedo\":{},\"presum\":{},\"linePresum\":{}}}",
+        members, r.resident_rows, r.dropped_rows, r.gpu_bytes, r.heat_bytes(), r.level_bytes(), s.frames, s.binned, s.filters_pending, r.tiles.pending, s.last_seq, r.globe.as_ref().map_or("null".to_owned(), |g| g.json()), page_gen, r.modes.taken, r.timer.ms().map_or("null".to_owned(), |m| format!("{m:.3}")), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.0)), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.1)), r.tracks.bytes(), r.tracks.ready_id(), r.world_heat_json(), s.backend, s.adapter, s.heat_format, s.list_rows, s.list_max_rows, s.list_rounds, hidden, r.heat_redo(), r.presum.json(), r.line_presum.json()
     )
 }
 

@@ -259,6 +259,13 @@ pub fn viewport_tracks(window: WebviewWindow, request: Request<'_>) {
     with(&window, |v| v.send(Msg::Tracks(bytes)));
 }
 
+/// The World map's tiles and heat, a message at a time (raw: `src/globe/native/globePacket.ts`, `globe.rs`).
+#[tauri::command]
+pub fn viewport_globe(window: WebviewWindow, request: Request<'_>) {
+    let bytes = raw(&request).to_vec();
+    with(&window, |v| v.send(Msg::Globe(bytes)));
+}
+
 /// The GPU tracks' keys for a core-built dataset, built by the core over every row it holds
 /// (`heat3d_core::tracks`) and handed to the viewport for the page's store `id` (no IPC for the
 /// keys). Answers what the page's track table needs: the keys' count, the chunk spans' words,
@@ -452,6 +459,7 @@ fn upload_message(cmd: &str) -> Option<fn(Vec<u8>) -> Msg> {
         "viewport_column" => Msg::PageColumn,
         "viewport_mesh" => Msg::Mesh,
         "viewport_tracks" => Msg::Tracks,
+        "viewport_globe" => Msg::Globe,
         _ => return None,
     })
 }
@@ -637,6 +645,7 @@ mod tests {
     fn meshes_and_tracks_may_come_in_shared_memory() {
         assert!(matches!(upload_message("viewport_mesh").map(|f| f(vec![1])), Some(Msg::Mesh(b)) if b == [1]));
         assert!(matches!(upload_message("viewport_tracks").map(|f| f(vec![2])), Some(Msg::Tracks(b)) if b == [2]));
+        assert!(matches!(upload_message("viewport_globe").map(|f| f(vec![4])), Some(Msg::Globe(b)) if b == [4]));
         assert!(matches!(upload_message("viewport_level").map(|f| f(vec![3])), Some(Msg::Level(_))));
         assert!(upload_message("viewport_frame").is_none());
     }
