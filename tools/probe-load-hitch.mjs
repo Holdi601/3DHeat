@@ -4,7 +4,7 @@
  * what filled them (a Chrome trace read by `trace-frames.mjs`). Fails when a frame's engine work passes `--limit`
  * (default 33.3 ms, the frame-time check's one-frame limit).
  *
- *   node tools/probe-load-hitch.mjs [--trace] [--motion] [--rows=10000000] [--limit=33.3] [--runs=3] [--port=5291] [--url=http://...]
+ *   node tools/probe-load-hitch.mjs [--trace] [--motion] [--rows=10000000] [--limit=33.3] [--runs=3] [--port=5317] [--url=http://...]
  *
  * `--motion`: after the loads, the last dataset kept and the camera orbiting for six seconds: engine CPU and GPU time
  * per frame, and the GPU's by pass (`GlFrameTimer.passFrames`: scene, heat, composite, post, rest), reported, not judged.
@@ -19,7 +19,7 @@ import { describe, longFrames } from './trace-frames.mjs';
 
 const opt = (n, d) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d;
 const has = (n) => process.argv.includes(`--${n}`);
-const PORT = Number(opt('port', '5291'));
+const PORT = Number(opt('port', '5317'));
 const ROWS = Number(opt('rows', '10000000'));
 const LIMIT = Number(opt('limit', '33.3'));
 const RUNS = Number(opt('runs', '3'));
@@ -30,6 +30,9 @@ let server = null;
 let base = opt('url');
 if (!base) {
   base = `http://127.0.0.1:${PORT}/`;
+  // Another agent's server on the port would be measured in place of this checkout's code: refused.
+  const taken = await fetch(base).then(() => true, () => false);
+  if (taken) throw new Error(`port ${PORT} already serves a page (someone else's dev server?): pass --port=<free port>`);
   server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], { stdio: 'ignore' });
   const until = Date.now() + 60_000;
   for (;;) {
