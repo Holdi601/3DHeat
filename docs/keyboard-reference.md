@@ -345,7 +345,9 @@ The World map (the whole earth in 3D, [docs](globe.md)) uses the same keys as th
 | `O` | Look straight down, north up (2D) |
 | `I` | Tilt into the 3D view |
 | `R` | North up, tilted as the look wants (3D with buildings or terrain, straight down on the flat map) |
-| `F` / `Shift+F` | Fly to the heat / show the whole earth |
+| `F` / `Shift+F` | Fly to the recording or the heat / show the whole earth |
+| `K` | Play or stop the recording shown on the map |
+| `Esc` | Stop following; let go of the picked unit |
 
 ## Keys the viewer keeps from the browser
 

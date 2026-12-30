@@ -24,6 +24,7 @@ import { ShapesGl, type FillDraw } from './shapesGl';
 import { MoveGl } from './moveGl';
 import { LEVEL_STEP, LEVELS } from './tracks';
 import { TracksGl } from './tracksGl';
+import { UnitsLayer } from './unitsLayer';
 
 /** Bytes these layers may move to the GPU a frame. */
 const UPLOAD_BYTES = 5 * 1024 * 1024;
@@ -42,6 +43,8 @@ export class GlobeLayers {
   readonly paths: TracksGl;
   readonly grid: GridGl;
   private readonly movers: MoveGl;
+  /** The loaded recording's figures and trails. */
+  readonly units: UnitsLayer;
   private readonly askedSpans = new Set<number>();
   private mask: Uint8Array | null = null;
   /** The replay's clock, seconds; the store hears of it a few times a second. */
@@ -78,6 +81,7 @@ export class GlobeLayers {
     this.paths = new TracksGl(gl, this.uploads);
     this.density = new DensityGl(gl);
     this.movers = new MoveGl(gl, this.uploads);
+    this.units = new UnitsLayer(gl, dirty);
     this.grid = new GridGl(gl, (z, x, y) => globeData.ask('gridTile', { z, x, y }), dirty);
     const s = useGlobeLayers.getState();
     this.filterKey = JSON.stringify(areaFilter(s));
@@ -299,6 +303,7 @@ export class GlobeLayers {
       }
     }
     more = this.tick(now) || more;
+    more = this.units.step(f, this.dpr, now, heightAt) || more;
     if (this.pathsShown) this.pathLevel = this.levelFor(f, cam);
     if (this.gridShown) more = this.grid.step(f, cam, this.dpr, s.grid!.maxZoom, now, heightAt) || more;
     return more;
@@ -328,6 +333,13 @@ export class GlobeLayers {
     const area = this.areaShown(s);
     const v = id !== null && s.values ? this.valueDraws(id, s) : null;
     const over = s.data && s.mode === 'columns' ? () => this.columns.draw(f, s.look, now, this.runs) : this.pathsShown ? () => this.drawPaths(f) : this.gridShown ? () => this.drawGrid(f, now) : undefined;
+    const scene =
+      v && s.values!.raised > 0
+        ? () => {
+            this.shapes.blocks(f, id!, v);
+            over?.();
+          }
+        : over;
     return {
       dark: s.base === 'dark' ? 1 : 0,
       quiet: s.base === 'quiet',
@@ -345,13 +357,12 @@ export class GlobeLayers {
                 this.shapes.lines(f, id!, { regions: [region], colour: [1, 1, 1, 0.95], width: (s.countries.lineWidth + 1.2) * this.dpr }, low, high, g.model);
               }
             },
-      onScene:
-        v && s.values!.raised > 0
-          ? () => {
-              this.shapes.blocks(f, id!, v);
-              over?.();
-            }
-          : over,
+      onScene: this.units.shown
+        ? () => {
+            scene?.();
+            this.units.draw(f, this.dpr);
+          }
+        : scene,
     };
   }
 
@@ -497,6 +508,11 @@ export class GlobeLayers {
   hover(eye: Vec3d, dir: Vec3d, ground: { lat: number; lon: number } | null, x: number, y: number): void {
     const s = useGlobeLayers.getState();
     const run = ++this.hoverRun;
+    if (this.frame && this.units.hover(this.frame, x, y, this.frame.width / this.cssWidth)) {
+      this.mark(-1);
+      if (s.hover) s.set({ hover: null });
+      return;
+    }
     if (this.pathsShown && s.replay && this.frame) {
       const { base } = s.tracks!.info;
       const f = this.frame;
@@ -556,6 +572,7 @@ export class GlobeLayers {
   leave(): void {
     this.hoverRun++;
     this.mark(-1);
+    this.units.leave();
     if (useGlobeLayers.getState().hover) useGlobeLayers.getState().set({ hover: null });
   }
 
@@ -579,7 +596,7 @@ export class GlobeLayers {
 
   get idle(): boolean {
     const s = useGlobeLayers.getState();
-    return !this.uploads.busy && !this.wanted.size && (!s.data || s.mode !== 'columns' || this.columns.settled) && (!this.pathsShown || (this.pathLevel >= 0 && [...this.asked].every((l) => this.paths.ready(l)))) && (!this.gridShown || this.grid.idle);
+    return this.units.idle && !this.uploads.busy && !this.wanted.size && (!s.data || s.mode !== 'columns' || this.columns.settled) && (!this.pathsShown || (this.pathLevel >= 0 && [...this.asked].every((l) => this.paths.ready(l)))) && (!this.gridShown || this.grid.idle);
   }
 
   dispose(): void {
@@ -589,6 +606,7 @@ export class GlobeLayers {
     this.shapes.dispose();
     this.paths.dispose();
     this.movers.dispose();
+    this.units.dispose();
     this.grid.dispose();
     this.density.dispose();
   }

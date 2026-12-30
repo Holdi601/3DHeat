@@ -28,6 +28,7 @@ import { RaceBar } from './ui/race/RaceBar';
 import { GlobePanel } from './ui/globe/GlobePanel';
 import { GlobeView } from './ui/globe/GlobeView';
 import { loadHeatFile } from './globe/heatActions';
+import { isGlobeFile, returnWhenLoaded } from './globe/recordingDrop';
 import './ui/globe/globe.css';
 import { HelpPanel } from './ui/help/HelpPanel';
 import { DashboardWindow } from './ui/dashboards/DashboardWindow';
@@ -740,10 +741,11 @@ export function App() {
           onDrop={(e) => {
             if (planTab) return;
             if (globeTab) {
-              // A file of coordinates dropped on the globe is its heat.
+              // A file of coordinates dropped on the globe is its heat; a recording is loaded as everywhere, and shown on it.
               e.preventDefault();
               const f = e.dataTransfer.files[0];
-              if (f) void loadHeatFile(f);
+              if (f && isGlobeFile(f.name)) void loadHeatFile(f);
+              else if (f) void dropData(e.dataTransfer).then(() => returnWhenLoaded());
               return;
             }
             if (!raceTab && !matchTab && !vehicleTab) {

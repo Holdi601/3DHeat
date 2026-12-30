@@ -10,6 +10,7 @@ import { rampCss } from '../../globe/ramps';
 import { legendNumber } from '../HeatLegend';
 import { GlobeBasePicker, PickedTags, useRegions } from './GlobeCountries';
 import { GlobePlay } from './GlobePlay';
+import { RecordingButton, RecordingPlay, UnitHoverBox } from './GlobeRecording';
 import { StoryBar } from './GlobeStory';
 import { GlobeValueLegend, useValueText } from './GlobeValues';
 import { areaText } from './storyWords';
@@ -33,8 +34,12 @@ export function GlobeOverlay() {
         <GlobeValueLegend />
         <GlobeLegend />
       </div>
-      <GlobePlay />
+      <div className="globe-plays">
+        <RecordingPlay />
+        <GlobePlay />
+      </div>
       <GlobeHoverBox />
+      <UnitHoverBox />
     </>
   );
 }
@@ -46,6 +51,7 @@ export function GlobeBar() {
   const { patchCountries } = useGlobeLayers.getState();
   return (
     <div className="globe-bar" role="toolbar" aria-label={t('globe.data.title')}>
+      <RecordingButton />
       {data && <GlobeModePicker />}
       <button type="button" className={show ? 'on' : ''} aria-pressed={show} title={t('globe.countries.buttonTitle')} data-usage="globe:countries" onClick={() => patchCountries({ show: !show })}>
         {t('globe.countries.button')}

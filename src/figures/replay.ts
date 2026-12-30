@@ -196,6 +196,8 @@ export interface FigureReplayOptions {
   origin?: ArrayLike<number>;
   /** The session on show (-1 for all): a tactical table's placed gadgets are drawn for it (`gadgetLayer.ts`). */
   session?: number;
+  /** False: people walk and aim by their rig alone, without their game's own clips (a view whose renderer has no poses: the globe). */
+  clips?: boolean;
   /** What else is drawn as instances with the figures: a replay's reinforced walls and barricades (`render/levelDamage.ts`). */
   extra?: (batches: InstanceBatches) => void;
 }
@@ -1548,7 +1550,7 @@ export class FigureReplay {
       const swap = this.cpuPlace ? null : this.swapNow(kind!);
       const alpha = swap ? whole * swap.model : whole;
       let standInDrawn = !swap;
-      const own = this.cpuPlace ? null : (this.ownPerson(d, row, kind!, drawn, level >= 2 ? (t.far?.() ?? t) : t, level >= 2, fr, o.scale, o.time, aim) ?? this.ownClips(d, row, kind!, drawn, fr, o.scale, o.time));
+      const own = this.cpuPlace || o.clips === false ? null : (this.ownPerson(d, row, kind!, drawn, level >= 2 ? (t.far?.() ?? t) : t, level >= 2, fr, o.scale, o.time, aim) ?? this.ownClips(d, row, kind!, drawn, fr, o.scale, o.time));
       if (this.cpuPlace) placeFrame(this.tris, drawn, fr, scale, shown);
       else if (own) {
         const level0 = relativeFrame(fr, o.origin);

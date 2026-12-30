@@ -7,6 +7,7 @@ import { Check, Section, Segmented } from '../controls';
 import { GlobeAreaControls, GlobeCompareControls } from './GlobeArea';
 import { GlobeBaseControls, GlobeCountryControls } from './GlobeCountries';
 import { GlobeDays, GlobeGridLook, GlobePathFilter, GlobePathLook } from './GlobeTraffic';
+import { RecordingControls } from './GlobeRecording';
 import { GlobeStoryControls } from './GlobeStory';
 import { GlobeValueControls } from './GlobeValues';
 import { GlobeColumnControls, GlobeDataSource, GlobeSpotControls } from './GlobeData';
@@ -24,6 +25,9 @@ export function GlobePanel() {
   return (
     <>
       <GoTo />
+      <Section title={t('globe.units.title')} defaultOpen>
+        <RecordingControls />
+      </Section>
       <Section title={t('globe.data.title')} defaultOpen>
         <DataControls />
       </Section>

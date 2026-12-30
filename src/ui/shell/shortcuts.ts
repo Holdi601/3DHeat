@@ -317,6 +317,7 @@ export const SHORTCUTS: Shortcut[] = [
   k('globeOblique', 'globe', [['I']], { label: 'shell.key.globeOblique' }),
   k('globeReset', 'globe', [['R']], { label: 'shell.key.globeReset' }),
   k('globeFrame', 'globe', [['F']], { label: 'shell.key.globeFrame' }),
+  k('globePlay', 'globe', [['K']], { label: 'shell.key.play' }),
   k('globeEarth', 'globe', [['Shift', 'F']], { label: 'shell.key.globeEarth' }),
 ];
 

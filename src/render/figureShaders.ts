@@ -332,6 +332,15 @@ ${
 `;
 }
 
+/**
+ * A figures' fragment shader (`figureGlslFs`) with the globe's logarithmic depth (`globe/glCommon.ts` DEPTH_GLSL): there
+ * one picture reaches from a street to the horizon of the whole earth, and the ground's depth is written the same way.
+ */
+export function withLogDepth(fs: string): string {
+  const end = '  outColor = vec4(lit * k, a * fade);\n}';
+  return fs.replace('void main() {', 'uniform float uLogC;\nvoid main() {').replace(end, `${end.slice(0, -1)}  gl_FragDepth = log2(1.0 + 1.0 / gl_FragCoord.w) * uLogC;\n}`);
+}
+
 /** A person's limb (`personRig.ts` `personArticulate`): the gait word A (yaw slot), the pose word B (elevation slot), the stance word C (the up axis's x). GLSL ES 3.0. */
 function glslPerson(): string {
   return `

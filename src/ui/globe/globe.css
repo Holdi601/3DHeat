@@ -396,17 +396,26 @@
   font-variant-numeric: tabular-nums;
 }
 
-.globe-play {
+.globe-plays {
   position: absolute;
   left: 50%;
   bottom: 34px;
   transform: translateX(-50%);
   z-index: var(--z-hud);
   display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+}
+
+.globe-play {
+  display: flex;
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
-  max-width: calc(100% - 24px);
+  max-width: 100%;
   border-radius: 8px;
   background: var(--glass);
   color: var(--text);

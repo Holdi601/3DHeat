@@ -15,7 +15,7 @@ import { askAgain, hasVertices } from '../../figures/meshVertices';
 /** Figure mesh bytes written in one frame at most (a megabyte is about a millisecond); less while playback starts. */
 const MESH_BYTES_PER_FRAME = 1024 * 1024;
 const MESH_BYTES_STARTING = 256 * 1024;
-import { figureGlslFs, figureGlslVs, seeThrough } from '../figureShaders';
+import { figureGlslFs, figureGlslVs, seeThrough, withLogDepth } from '../figureShaders';
 import { compileProgram, programStillCompiling, UniformCache } from './glutil';
 import { FigureSkins, surfaceMapsDrawn } from '../figureSkins';
 import { POSE_ROWS, POSE_TEXELS, poseStore } from '../../figures/poseStore';
@@ -71,13 +71,15 @@ export class GlFigures {
 
   /**
    * `uploader`: the renderer's own, which takes the meshes asked for ahead of their draw (`figures/residency.ts`);
-   * not one made only to start its program linking.
+   * not one made only to start its program linking. `own`: a view with its own canvas (the globe): `skins` gives it
+   * atlases of its own, `logDepth` writes the depth as its ground does (`logC`, set before each draw).
    */
   constructor(
     private readonly gl: WebGL2RenderingContext,
     private readonly uploader = false,
+    private readonly own: { skins?: boolean; logDepth?: boolean } = {},
   ) {
-    this.prog = compileProgram(gl, figureGlslVs(), figureGlslFs(), 'figures');
+    this.prog = compileProgram(gl, figureGlslVs(), this.fs(), 'figures');
     this.u = new UniformCache(gl, this.prog);
     const b = gl.createBuffer();
     if (!b) throw new Error('createBuffer failed (figure instances)');
@@ -86,8 +88,9 @@ export class GlFigures {
       setMeshUploader(true);
       poseStore.uploader(true);
     }
-    const bptc = uploader && !!gl.getExtension('EXT_texture_compression_bptc');
-    this.skins = uploader
+    const skinned = uploader || !!own.skins;
+    const bptc = skinned && !!gl.getExtension('EXT_texture_compression_bptc');
+    this.skins = skinned
       ? new FigureSkins<SkinGl>(
           {
             packs: () => bptc,
@@ -124,6 +127,14 @@ export class GlFigures {
           SKIN_BYTES_PER_FRAME,
         )
       : null;
+  }
+
+  /** One over the highest depth, for `own.logDepth`: 1 / log2(far + 1). */
+  logC = 0;
+
+  private fs(skin = false, surface = false): string {
+    const s = figureGlslFs(skin, surface);
+    return this.own.logDepth ? withLogDepth(s) : s;
   }
 
   /** The poses' texture, made when a figure has any: a draw before that reads none (`clipPose` is not reached). */
@@ -175,8 +186,8 @@ export class GlFigures {
    */
   private skinProgram(): { prog: WebGLProgram; u: UniformCache } | null {
     if (!this.skinProg) {
-      if (programStillCompiling(this.gl, figureGlslVs(true), figureGlslFs(true), 'figures with atlas')) return null;
-      this.skinProg = compileProgram(this.gl, figureGlslVs(true), figureGlslFs(true), 'figures with atlas');
+      if (programStillCompiling(this.gl, figureGlslVs(true), this.fs(true), 'figures with atlas')) return null;
+      this.skinProg = compileProgram(this.gl, figureGlslVs(true), this.fs(true), 'figures with atlas');
       this.su = new UniformCache(this.gl, this.skinProg);
     }
     return { prog: this.skinProg, u: this.su! };
@@ -185,8 +196,8 @@ export class GlFigures {
   /** The surface-maps program, as `skinProgram`; null while it compiles (figures draw with the atlas alone till then). */
   private surfaceProgram(): { prog: WebGLProgram; u: UniformCache } | null {
     if (!this.surfaceProg) {
-      if (programStillCompiling(this.gl, figureGlslVs(true, true), figureGlslFs(true, true), 'figures with surface maps')) return null;
-      this.surfaceProg = compileProgram(this.gl, figureGlslVs(true, true), figureGlslFs(true, true), 'figures with surface maps');
+      if (programStillCompiling(this.gl, figureGlslVs(true, true), this.fs(true, true), 'figures with surface maps')) return null;
+      this.surfaceProg = compileProgram(this.gl, figureGlslVs(true, true), this.fs(true, true), 'figures with surface maps');
       this.fu = new UniformCache(this.gl, this.surfaceProg);
     }
     return { prog: this.surfaceProg, u: this.fu! };
@@ -359,6 +370,7 @@ export class GlFigures {
       u.f1('uFadeEnd', 1e9 + 1);
       u.f1('uAlphaPass', pass);
       u.f1('uSpinTime', spinSeconds());
+      if (this.own.logDepth) u.f1('uLogC', this.logC);
       gl.uniform1i(u.loc('uPoses'), POSE_UNIT);
       if (prog === this.skinProg || prog === this.surfaceProg) gl.uniform1i(u.loc('uSkin'), SKIN_UNIT);
       if (prog === this.surfaceProg) gl.uniform1i(u.loc('uSurface'), SURFACE_UNIT);

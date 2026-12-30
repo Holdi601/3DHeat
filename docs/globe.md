@@ -69,6 +69,19 @@ The panel says how many rows were read; rows whose place cannot be read are coun
 
 Above the view, one click changes how the rows are shown: **Spots**, **Columns** or **Hidden**.
 
+### Your recording on the earth
+
+A recording that knows its place on the earth (a Tacview recording, or a DCS, Microsoft Flight Simulator, X-Plane or IL-2 table from the [Watcher](https://github.com/Holdi601/3DHeat-Watcher)) can be watched on the globe itself:
+
+1. Drop it on the globe, or load it on **Heatmap** as usual and open **World map**.
+2. Press **Recording** above the view. The map flies to where it happened; every aircraft, ship, vehicle and person stands there as the same figure as on the Match tab, at its real size, with its way behind it. From far away each one is a dot in its side's colour.
+3. The time bar at the bottom plays it (`K` plays and stops). Choose how fast, and how much of its way stays behind each unit: nothing, the last seconds or minutes, or the whole way.
+4. Point at a unit to read its name, type, height and speed. Click it to pick it; **Follow** then takes the view along. Turn and zoom as you like while following; drag the map to stop.
+
+`F` flies back to the recording. The moment you are at is the same as on Heatmap and Match, and stays when you change tabs. A recording with several matches has a choice of match in the side panel under **Your recording on the earth**, where the names can be switched off too.
+
+Places are exact: the recording's own flat map is bent onto the round earth piece by piece, to within a centimetre. The ground is the globe's, though, and it can lie some metres higher or lower than the ground in the game. So vehicles and people stand on the globe's ground, and an aircraft near the ground is never drawn below it.
+
 ### Columns
 
 Each column stands on one cell of the earth and shows that cell's rows. All cells of one size cover the **same area** wherever they lie (a HEALPix grid on the WGS 84 ellipsoid), so a column at the equator and one in Norway can be compared - squares of latitude and longitude would shrink towards the poles.
@@ -209,7 +222,8 @@ A real day of flights (97 million received positions, 3.6 GB) opens in about 42 
 
 - The ground stops at 85° north and south (where Web Mercator tiles stop); the poles are plain ice-coloured caps.
 - The globe is always lit from over the viewer's shoulder: there is no night side and no sun position yet.
-- Spots, paths and traffic grids are not hidden behind hills or buildings (the earth itself hides them), and the figures and the heat engine of the other tabs are not on the globe yet.
+- Spots, paths and traffic grids are not hidden behind hills or buildings (the earth itself hides them). The figures and trails of a recording are.
+- A recording on the globe shows units and their ways. Shots, explosions and the Match tab's camera modes are not on the globe yet, and in a shared session everyone sees only their own globe. A parked aircraft may stand a little above the ground where the globe's ground is lower than the game's.
 - Only the Earth for now. The Moon and Mars come next (below).
 - The globe draws with WebGL2 in the page, also in the desktop app (its web view); the desktop app's native viewport does not draw it yet.
 
@@ -221,7 +235,8 @@ The globe is planned in stages:
 |---|---|---|
 | 1 | Earth globe in the web viewer: streamed terrain and map features (buildings by zoom), level of detail from space to street, three looks and satellite pictures, coordinates in every common form, heat from latitude/longitude files and placed data, credits, static tests and a frame probe | done |
 | 2 | Bodies beyond the Earth through the same engine: the Moon (NASA Moon Trek LRO WAC mosaic, LOLA heights) and Mars (Mars Trek Viking/MOLA, MOLA heights), each with its radius, tiling (their services use geographic, not Web Mercator, tiles), height source and credit line | open |
-| 3 | The other tabs' data on the globe: the heat engine in earth-centred coordinates, figures at true positions, and the flat world backdrop and the globe sharing tiles | open |
+| 3 | The other tabs' data on the globe: heat, and recordings played with figures, trails, names and a follow camera | done |
+| 3b | Shots and explosions of a recording on the globe; the flat world backdrop and the globe sharing tiles | open |
 | 4 | Real-life statistics: 3D columns on an equal-area grid, countries and provinces, totals by country, GeoTIFF and ASCII grids | done |
 | 4b | Traffic density from paths and grids, a day of flights replayed; countries coloured by value; totals by latitude, longitude or a drawn area; true sizes; stories with saved places and video | done |
 | 4c | Many days of flights at once from a small summary of each day | done |
@@ -244,8 +259,9 @@ The desktop app's native viewport (wgpu, `native/`) gets the globe as a second s
 
 - [`src/globe`](https://github.com/Holdi601/3DHeat/tree/main/src/globe): `geodesy.ts` (ellipsoids, ECEF, horizon test, double splitting), `coords.ts` (typed places, MGRS/UTM back to degrees), `lod.ts` (tile selection by screen-space error, horizon and frustum culling), `camera.ts` (the globe camera, relative model-view matrices, panning, zooming, flights), `tiles.ts` (requests, stand-ins, eviction, ground heights), `gl.ts` (WebGL2 renderer), `heat.ts` (points, kernel, colour scale), `features.ts` (borders and country names), `store.ts`, `heatActions.ts`.
 - Data, columns and countries: `cells.ts` (the equal-area grid), `places.ts`, `raster.ts` and `rasterPlaces.ts` (reading files), `regions.ts` (which country a place is in), `data.ts` (rows sorted along the grid once; levels, totals and shares from that), all in one worker (`dataHost.ts`, `dataWorker.ts`, `dataClient.ts`); `columnsMesh.ts`, `columnsGl.ts`, `columnsView.ts` (columns), `shapeMesh.ts`, `shapesGl.ts` (countries laid on the ground through the stencil buffer), `skyGl.ts`; `traces.ts`, `tar.ts`, `tracesRead.ts` (aircraft traces, read in several workers), `tracks.ts` (paths: filter, thinning per distance, cells, replay pieces), `tracksGl.ts`, `moveGl.ts`, `grid.ts`, `days.ts` (a day as a small summary), `gridGl.ts` and `densityGl.ts` (traffic added up in a float picture and coloured through one scale); `choropleth.ts`, `compare.ts`, `story.ts`, `storyPicture.ts`, `storyVideo.ts`; `layers.ts` (all of it, frame by frame), `layerStore.ts`, `layerActions.ts`.
+- Recordings: `earthPlace.ts` (a recording's flat map to the round earth in cells of 4 km, and which way is up there), `trails.ts` (each unit's way in pieces, thinned, laid on the ground where it drove), `earthUnits.ts` (figures from the Match tab's `FigureReplay` put on the earth, picking, labels), `unitsGl.ts` (trails and far dots), `unitsLayer.ts` (clock and frame), `unitsStore.ts`, `recordingDrop.ts`.
 - The shipped shapes and the example are made by `tools/build-globe-shapes.mjs` and `tools/build-globe-population.mjs` from the originals.
 - [`src/ui/globe`](https://github.com/Holdi601/3DHeat/tree/main/src/ui/globe): the view and the side panel.
 - Tiles come from [`src/world/tileBuild.ts`](https://github.com/Holdi601/3DHeat/tree/main/src/world/tileBuild.ts) with `globe: { flat, buildings }`: positions earth-centred relative to the tile's centre instead of on a data plane, the open sea as its own surface at sea level (crisp coasts from space), borders and continent/country/state names added, the height grid returned for the camera's ground clearance.
 - Each body brings its ellipsoid (`Ellipsoid` in `geodesy.ts`); the engine takes it as a parameter everywhere. Stage 2 adds the Moon's and Mars's tile builders and tiling schemes.
-- Tests: `src/globe/globe.test.ts` (round trips to below a millimetre, every coordinate form including MGRS at all precisions round the world, LOD bounds and coverage, street-level precision against plain floats, zoom-invariant heat, file reading, stand-ins and request order, globe tiles from a synthetic vector tile). The data side has its own: `cells`, `regions`, `data`, `shapeMesh`, `raster`, `columnsView`, `tracks`, `grid`, `choropleth`, `compare` and `story` `.test.ts`. Browser probes with pass/fail thresholds: `node tools/probe-globe.mjs [url] [outDir]` and `node tools/probe-globe-columns.mjs [url] [outDir]`.
+- Tests: `src/globe/globe.test.ts` (round trips to below a millimetre, every coordinate form including MGRS at all precisions round the world, LOD bounds and coverage, street-level precision against plain floats, zoom-invariant heat, file reading, stand-ins and request order, globe tiles from a synthetic vector tile). The data side has its own: `cells`, `regions`, `data`, `shapeMesh`, `raster`, `columnsView`, `tracks`, `grid`, `choropleth`, `compare` and `story` `.test.ts`. Browser probes with pass/fail thresholds: `node tools/probe-globe.mjs [url] [outDir]` and `node tools/probe-globe-columns.mjs [url] [outDir]`. Recordings: `src/globe/units.test.ts`, and in the browser `node tools/probe-globe-units.mjs [dist] [outDir]` (a made-up flight of 120 units: figures where they belong, playing, following, picking, frame times).

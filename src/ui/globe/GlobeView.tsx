@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { t, useLang } from '../../i18n';
-import { cameraFrame, effectiveTilt, flight, FOV_Y, maxTilt, orbitBy, panBy, pixelRay, project, viewOf, withTilt, zoomBy, type CameraFrame, type GlobeCamera } from '../../globe/camera';
+import { cameraFrame, effectiveTilt, flight, FOV_Y, maxTilt, MIN_RANGE, orbitBy, panBy, pixelRay, project, viewOf, withTilt, zoomBy, type CameraFrame, type GlobeCamera } from '../../globe/camera';
 import { flyToPoints } from '../../globe/heatActions';
 import { storyAt, storySeconds, type StoryMoment } from '../../globe/story';
 import { drawStory } from '../../globe/storyPicture';
@@ -9,11 +9,14 @@ import { storyWords } from './storyWords';
 import { endDrawing, flyToBox, loadGlobeFiles, setBand } from '../../globe/layerActions';
 import { GlobeLayers } from '../../globe/layers';
 import { useGlobeLayers, type LayerState } from '../../globe/layerStore';
-import { heldStep, HELD_CODES, keyAction, tiltForLook, viewKey } from '../../globe/input';
+import { heldStep, HELD_CODES, keyAction, LIFT_KEYS, tiltForLook, viewKey } from '../../globe/input';
 import { behindHorizon, ecefToGeodetic, geodeticToEcef, rayEllipsoid, WGS84, type Vec3d } from '../../globe/geodesy';
 import type { RaisedTops } from '../../globe/raisedTops';
 import { GlobeGl, type HeatSettings } from '../../globe/gl';
 import { packPoints } from '../../globe/heat';
+import { isGlobeFile } from '../../globe/recordingDrop';
+import { playUnits, unitsShown, useGlobeUnits } from '../../globe/unitsStore';
+import type { UnitLabel } from '../../globe/unitsLayer';
 import { selectTiles } from '../../globe/lod';
 import { DETAIL_ERROR, useGlobeStore } from '../../globe/store';
 import { GlobeTiles, workerSource, type Entry } from '../../globe/tiles';
@@ -110,6 +113,28 @@ function drawLabels(ctx: CanvasRenderingContext2D, f: CameraFrame, tiles: Entry[
   }
 }
 
+const labelFont = (strong: boolean) => `${strong ? 700 : 600} ${strong ? 13 : 11}px system-ui, sans-serif`;
+
+/** The units' names, over the places' names (which kept clear of them). */
+function drawUnitLabels(ctx: CanvasRenderingContext2D, labels: UnitLabel[]): void {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.lineJoin = 'round';
+  for (const l of labels) {
+    ctx.font = labelFont(l.strong);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(6,9,15,0.9)';
+    ctx.strokeText(l.text, l.x, l.y);
+    ctx.fillStyle = l.colour;
+    ctx.fillText(l.text, l.x, l.y);
+  }
+}
+
+/** How long the view takes to come to a unit it goes along with, ms. */
+const FOLLOW_MS = 1100;
+/** From how far a unit is watched first, metres. */
+const FOLLOW_RANGE = 220;
+
 /** Every source of what is on the map, in words, for a picture that leaves the app. */
 function creditTexts(of: LevelCredit[], s: LayerState): string[] {
   const out = of.map((c) => t(CREDIT[c].key));
@@ -197,15 +222,44 @@ export function GlobeView() {
         // The way the view is tilted stays: a place gone to is seen as the view was, straight down only if it was.
         const to = { ...viewOf(s.fly.lat, s.fly.lon, s.fly.range, cam.tilt), height: cam.height };
         const d = Math.hypot(to.lat - cam.lat, to.lon - cam.lon);
+        letGo();
+        to.height = cam.height;
         fly = { from: { ...cam }, to, start: performance.now(), ms: Math.min(3500, 1200 + d * 25) };
         dirty = true;
       }
+    });
+    // A recording is loaded, and nobody has looked at the earth yet: the view opens over it.
+    const recording = useGlobeUnits.getState().recording;
+    if (recording && unitsShown(useGlobeUnits.getState()) && lastCamera === START_CAMERA && !useGlobeStore.getState().fly) flyToBox(recording.box);
+    const unsubUnits = useGlobeUnits.subscribe((s, p) => {
+      // Other data was loaded while the globe is open.
+      if (s.recording && s.on && s.recording.name !== p.recording?.name) flyToBox(s.recording.box);
     });
     // A pending fly from before the view was there.
     const pendingFly = useGlobeStore.getState().fly;
     if (pendingFly && pendingFly.seq > 0 && lastCamera.range === 18_000_000 && lastCamera.lat === 30) {
       cam = { ...viewOf(pendingFly.lat, pendingFly.lon, pendingFly.range, cam.tilt) };
     }
+
+    /** The view as it was when it began to go along with a unit, and since when; null: it does not. */
+    let along: { from: GlobeCamera; start: number } | null = null;
+    /** The ground at the view's middle, metres. */
+    const groundHere = () => (useGlobeStore.getState().look === 'terrain' ? (tiles.heightAt(cam.lat, cam.lon) ?? 0) : 0);
+    /** Stops going along with a unit: the view stays as it is, and looks at the ground behind the unit again. */
+    const letGo = () => {
+      if (!along) return;
+      along = null;
+      if (useGlobeUnits.getState().follow) useGlobeUnits.getState().set({ follow: false });
+      const f = cameraFrame(WGS84, cam, 100, 100, FOV_Y);
+      const ground = groundHere();
+      const d = rayEllipsoid(WGS84, f.eye, f.forward, ground);
+      if (d === null || d > cam.range + 60_000) {
+        cam = { ...cam, height: ground, range: cam.range + Math.max(0, cam.height - ground) };
+        return;
+      }
+      const g = ecefToGeodetic(WGS84, f.eye[0] + f.forward[0] * d, f.eye[1] + f.forward[1] * d, f.eye[2] + f.forward[2] * d);
+      cam = { ...cam, lat: g[0], lon: g[1], height: ground, range: Math.max(MIN_RANGE, d) };
+    };
 
     let heldAt = 0;
     /** The story's moment shown, and the picture's size while it is written to a video. */
@@ -269,6 +323,8 @@ export function GlobeView() {
       if (held.size) {
         const dt = heldAt ? Math.min(0.1, (now - heldAt) / 1000) : 1 / 60;
         heldAt = now;
+        // Moving the map away leaves the unit; turning, tilting and zooming stay with it.
+        if (along && !shiftHeld && [...held].some((k) => !LIFT_KEYS.has(k))) letGo();
         const before = cam;
         cam = heldStep(WGS84, cam, held, shiftHeld, dt, canvas.clientHeight || 600, pixelScale());
         if (cam !== before) {
@@ -285,7 +341,24 @@ export function GlobeView() {
       // The target sits on the ground: the height there from the tiles, eased so it never jumps.
       const look = useGlobeStore.getState().look;
       const ground = look === 'terrain' ? (tiles.heightAt(cam.lat, cam.lon) ?? cam.height) : 0;
-      if (Math.abs(ground - cam.height) > 0.25) {
+      const unit = shown ? null : layers.units.followed(now);
+      if (unit) {
+        if (!along) {
+          along = { from: { ...cam }, start: now };
+          fly = null;
+        }
+        const k = Math.min(1, (now - along.start) / FOLLOW_MS);
+        const at = { lat: unit[0], lon: unit[1], height: unit[2] };
+        const near = Math.min(along.from.range, FOLLOW_RANGE);
+        const next = k < 1 ? { ...flight(WGS84, along.from, { ...along.from, ...at, range: near, tilt: Math.max(along.from.tilt, 1) }, k) } : { ...cam, ...at };
+        if (next.lat !== cam.lat || next.lon !== cam.lon || next.height !== cam.height || next.range !== cam.range) {
+          cam = next;
+          dirty = true;
+        }
+      } else if (along) {
+        letGo();
+        dirty = true;
+      } else if (Math.abs(ground - cam.height) > 0.25) {
         cam = { ...cam, height: cam.height + (ground - cam.height) * 0.25 };
         dirty = true;
       }
@@ -343,7 +416,20 @@ export function GlobeView() {
       const heat: HeatSettings | null = hs && hs.visible && hs.scale > 0 ? { radius: hs.radius, scale: hs.scale, gain: hs.gain, opacity: hs.opacity } : null;
       const st = gl.draw(f, draw, heat, uploads, layers.extras(cam, now));
       lastStats = { ...st, selected: sel.tiles.length };
-      if (ctx) drawLabels(ctx, f, useGlobeLayers.getState().names ? draw : [], eyeGeo[2], dpr, filming ? [] : boxes, layers.tops());
+      if (ctx) {
+        const over = filming ? [] : boxes;
+        const units = layers.units.labels(
+          f,
+          dpr,
+          (text, strong) => {
+            ctx.font = labelFont(strong);
+            return ctx.measureText(text).width;
+          },
+          over,
+        );
+        drawLabels(ctx, f, useGlobeLayers.getState().names ? draw : [], eyeGeo[2], dpr, units.length ? [...over, ...units.map((l) => l.box)] : over, layers.tops());
+        drawUnitLabels(ctx, units);
+      }
       if (ctx && shown) {
         const s = useGlobeLayers.getState();
         drawStory(ctx, f, cw, ch, useStory.getState().story, shown, storyWords(s, useStory.getState().story.source, filming ? creditTexts(tiles.credits, s) : []));
@@ -443,7 +529,7 @@ export function GlobeView() {
       const r = canvas.getBoundingClientRect();
       const dpr = f.width / Math.max(1, r.width);
       const dir = pixelRay(f, (clientX - r.left) * dpr, (clientY - r.top) * dpr);
-      const d = rayEllipsoid(WGS84, f.eye, dir, cam.height);
+      const d = rayEllipsoid(WGS84, f.eye, dir, along ? groundHere() : cam.height);
       if (d === null) return null;
       const g = ecefToGeodetic(WGS84, f.eye[0] + dir[0] * d, f.eye[1] + dir[1] * d, f.eye[2] + dir[2] * d);
       return { lat: g[0], lon: g[1] };
@@ -504,10 +590,13 @@ export function GlobeView() {
       if (pointers.size === 2) {
         const [a, b] = [...pointers.values()];
         const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (along) along.start = -Infinity;
         if (pinch > 0 && d > 0) cam = zoomBy(WGS84, cam, pinch / d);
         pinch = d;
-      } else if (mode === 'pan') cam = panBy(WGS84, cam, dx, dy, pixelScale());
-      else if (mode === 'orbit') cam = orbitBy(cam, dx * 0.006, -dy * 0.006);
+      } else if (mode === 'pan') {
+        letGo();
+        cam = panBy(WGS84, cam, dx, dy, pixelScale());
+      } else if (mode === 'orbit') cam = orbitBy(cam, dx * 0.006, -dy * 0.006);
       else if (mode === 'shape' || mode === 'edge') {
         const g = groundAt(e.clientX, e.clientY);
         if (g && mode === 'shape') layers.drag(g);
@@ -527,8 +616,11 @@ export function GlobeView() {
       if (pointers.size < 2) pinch = 0;
       if (!pointers.size) mode = null;
       if (press && e.type === 'pointerup') {
+        const r = canvas.getBoundingClientRect();
         const g = groundAt(e.clientX, e.clientY);
-        if (g) void layers.click(g);
+        const drawing = useGlobeLayers.getState().drawing !== null;
+        if (!drawing && lastFrame && layers.units.click(lastFrame, e.clientX - r.left, e.clientY - r.top, lastFrame.width / Math.max(1, r.width))) dirty = true;
+        else if (g) void layers.click(g);
       }
       press = null;
     };
@@ -541,13 +633,15 @@ export function GlobeView() {
       fly = null;
       const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
       const factor = Math.exp(Math.max(-1, Math.min(1, dy * 0.0015)));
-      cam = zoomBy(WGS84, cam, factor, groundAt(e.clientX, e.clientY));
+      if (along) along.start = -Infinity;
+      cam = zoomBy(WGS84, cam, factor, along ? null : groundAt(e.clientX, e.clientY));
       dirty = true;
     };
     const onDbl = (e: MouseEvent) => {
       if (useGlobeLayers.getState().drawing) return endDrawing(true);
       const g = groundAt(e.clientX, e.clientY);
       if (!g) return;
+      letGo();
       fly = { from: { ...cam }, to: { ...cam, lat: g.lat, lon: g.lon, range: Math.max(200, cam.range * 0.3) }, start: performance.now(), ms: 900 };
       dirty = true;
     };
@@ -572,12 +666,17 @@ export function GlobeView() {
       const a = keyAction(e);
       if (!a) return;
       const look = useGlobeStore.getState().look;
-      if (a === 'zoomIn') cam = zoomBy(WGS84, cam, 0.7);
+      if (a === 'play') {
+        if (!unitsShown(useGlobeUnits.getState())) return;
+        playUnits();
+      } else if (a === 'zoomIn') cam = zoomBy(WGS84, cam, 0.7);
       else if (a === 'zoomOut') cam = zoomBy(WGS84, cam, 1 / 0.7);
       else if (a === 'frameHeat') {
         const pts = useGlobeStore.getState().heat?.points;
         const box = useGlobeLayers.getState().data?.box;
-        if (box) flyToBox(box);
+        const recording = unitsShown(useGlobeUnits.getState()) ? useGlobeUnits.getState().recording : null;
+        if (recording) flyToBox(recording.box);
+        else if (box) flyToBox(box);
         else if (pts?.count) flyToPoints(pts);
       } else if (a === 'earth') useGlobeStore.getState().flyTo(30, 10, 18_000_000);
       else {
@@ -621,8 +720,23 @@ export function GlobeView() {
       /** The tilt the view shows (the asked tilt as far as the height allows), degrees. */
       shownTilt: () => (effectiveTilt(cam) * 180) / Math.PI,
       set: (c: Partial<GlobeCamera>) => {
+        letGo();
         cam = { ...cam, ...c };
         fly = null;
+        dirty = true;
+      },
+      units: () => layers.units.stats,
+      unitAt: (person: number) => layers.units.whereIs(person),
+      unitNamed: (label: string) => layers.units.named(label),
+      unitOnScreen: (person: number) => (lastFrame ? layers.units.onScreen(lastFrame, person) : null),
+      unitOverGround: (person: number) => {
+        const p = layers.units.whereIs(person);
+        return p && p[2] - (useGlobeStore.getState().look === 'terrain' ? (tiles.heightAt(p[0], p[1]) ?? 0) : 0);
+      },
+      followUnit: (person: number) => useGlobeUnits.getState().set({ picked: person, follow: true }),
+      following: () => along !== null,
+      zoomTo: (range: number) => {
+        cam = { ...cam, range };
         dirty = true;
       },
       idle: () => tiles.pending === 0 && tiles.arrived.length === 0 && layers.idle,
@@ -634,6 +748,7 @@ export function GlobeView() {
       lastCamera = { ...cam };
       cancelAnimationFrame(raf);
       unsub();
+      unsubUnits();
       ro.disconnect();
       canvas.removeEventListener('pointerdown', onDown);
       canvas.removeEventListener('pointermove', onMove);
@@ -661,7 +776,7 @@ export function GlobeView() {
       onDrop={(e) => {
         // A day of flights comes in several parts: all of them are taken, not only the first.
         const files = [...e.dataTransfer.files];
-        if (files.length < 2) return;
+        if (files.length < 2 || !files.every((f) => isGlobeFile(f.name))) return;
         e.preventDefault();
         e.stopPropagation();
         void loadGlobeFiles(files);

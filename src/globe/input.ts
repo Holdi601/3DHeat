@@ -3,7 +3,8 @@
  * (src/ui/shell/shortcuts.ts, scope `globe`): W A S D and the arrows move the
  * map, Space or E go up and Q down, Shift with the moving keys turns and tilts
  * instead (as Shift with a drag does), O looks straight down, I tilts into the
- * 3D view, R resets, F flies to the heat, Shift+F shows the whole earth.
+ * 3D view, R resets, F flies to the heat, Shift+F shows the whole earth, K
+ * plays and pauses the recording.
  *
  * Pure: the view (src/ui/globe/GlobeView.tsx) keeps the held keys and calls
  * `heldStep` each frame, so a held key moves the camera smoothly at the same
@@ -22,6 +23,9 @@ const DOWN = ['KeyQ'];
 
 /** The key codes the globe flies with while held. */
 export const HELD_CODES = new Set([...FORWARD, ...BACK, ...LEFT, ...RIGHT, ...UP, ...DOWN]);
+
+/** Those of them that only go up and down. */
+export const LIFT_KEYS = new Set([...UP, ...DOWN]);
 
 /** A view height's worth of map a second, held. */
 const PAN_SCREENS_PER_S = 0.9;
@@ -57,13 +61,14 @@ export function heldStep(el: Ellipsoid, cam: GlobeCamera, held: ReadonlySet<stri
 }
 
 /** What a single key press does on the globe, or null when it is not one of the globe's. */
-export type GlobeKeyAction = 'top' | 'oblique' | 'reset' | 'frameHeat' | 'earth' | 'zoomIn' | 'zoomOut';
+export type GlobeKeyAction = 'top' | 'oblique' | 'reset' | 'frameHeat' | 'earth' | 'zoomIn' | 'zoomOut' | 'play';
 
 export function keyAction(e: Pick<KeyboardEvent, 'code' | 'key' | 'shiftKey'>): GlobeKeyAction | null {
   if (e.code === 'KeyO' && !e.shiftKey) return 'top';
   if (e.code === 'KeyI' && !e.shiftKey) return 'oblique';
   if (e.code === 'KeyR' && !e.shiftKey) return 'reset';
   if (e.code === 'KeyF') return e.shiftKey ? 'earth' : 'frameHeat';
+  if (e.code === 'KeyK' && !e.shiftKey) return 'play';
   if (e.key === '+' || e.code === 'Equal' || e.code === 'NumpadAdd') return 'zoomIn';
   if (e.key === '-' || e.code === 'Minus' || e.code === 'NumpadSubtract') return 'zoomOut';
   return null;
