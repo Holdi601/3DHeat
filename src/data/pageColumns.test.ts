@@ -45,5 +45,6 @@ describe('columns a very large load leaves in the files', () => {
     const named = UNREAD_COLUMNS.filter((c) => new RegExp(`['"\`]${c.toLowerCase()}['"\`]`).test(src));
     expect(named).toEqual([]);
     expect(UNREAD_COLUMNS.filter((c) => !onDemandEligible(c))).toEqual([]);
-  });
+    // Reads every source file: slow on a busy disk.
+  }, 30_000);
 });
