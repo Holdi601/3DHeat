@@ -226,26 +226,55 @@ try {
     if (still) failed++;
     console.log(`  ${kind}: person ${m.p} (${found.people.find((x) => x.p === m.p)?.kind}) at ${m.t.toFixed(2)} s, ${(100 * r.changed).toFixed(1)} % of the picture changes${still ? ' - NOT MOVING' : ''}`);
   }
-  // Everybody in view, playing: what a frame costs.
+  // Everybody in view, playing the same seconds, people moving and not in turn: what the movement costs a frame.
   const frames = await page.evaluate(async () => {
     const st = globalThis.__3dheat.useStore;
     const e = globalThis.__3dheat_engine;
+    const { usePeopleMove } = await import('/src/ui/peopleMove.ts');
     const raf = () => new Promise((r) => requestAnimationFrame(r));
-    st.getState().patchTimeline({ playing: true, speed: 1 });
-    for (let i = 0; i < 120; i++) await raf();
-    const dt = [];
-    let last = performance.now();
-    for (let i = 0; i < 480; i++) {
-      await raf();
-      const now = performance.now();
-      dt.push(now - last);
-      last = now;
+    const f = e.figureReplay;
+    const build = f.build.bind(f);
+    let spent = 0;
+    f.build = (...a) => {
+      const t = performance.now();
+      const r = build(...a);
+      spent += performance.now() - t;
+      return r;
+    };
+    const from = st.getState().timeline.playhead ?? 0;
+    const sum = { on: { dt: [], cpu: [] }, off: { dt: [], cpu: [] } };
+    const was = usePeopleMove.getState().on;
+    let people = 0;
+    for (const way of ['warm', 'on', 'off', 'off', 'on', 'on', 'off']) {
+      usePeopleMove.setState({ on: way !== 'off' });
+      st.getState().seek(from);
+      st.getState().patchTimeline({ playing: true, speed: 1 });
+      for (let i = 0; i < 90; i++) await raf();
+      let last = performance.now();
+      spent = 0;
+      for (let i = 0; i < 300; i++) {
+        await raf();
+        const now = performance.now();
+        if (way !== 'warm') {
+          sum[way].dt.push(now - last);
+          sum[way].cpu.push(spent);
+        }
+        last = now;
+        spent = 0;
+      }
+      people = Math.max(people, e.liveTracks.length);
+      st.getState().patchTimeline({ playing: false });
     }
-    st.getState().patchTimeline({ playing: false });
-    dt.sort((a, b) => a - b);
-    return { people: e.liveTracks.length, half: dt[240], most: dt[475], worst: dt[479] };
+    usePeopleMove.setState({ on: was });
+    delete f.build;
+    const at = (l, q) => [...l].sort((a, b) => a - b)[Math.min(l.length - 1, Math.floor(l.length * q))];
+    const told = (x) => ({ half: at(x.dt, 0.5), most: at(x.dt, 0.99), worst: at(x.dt, 1), late: x.dt.filter((v) => v > 20).length, cpu: at(x.cpu, 0.5), cpuMost: at(x.cpu, 0.99), n: x.dt.length });
+    return { people, on: told(sum.on), off: told(sum.off) };
   });
-  console.log(`  playing, ${frames.people} people: half the frames under ${frames.half.toFixed(1)} ms, 99 % under ${frames.most.toFixed(1)}, the longest ${frames.worst.toFixed(1)}`);
+  for (const way of ['on', 'off']) {
+    const x = frames[way];
+    console.log(`  playing, ${frames.people} people, movement ${way}: half under ${x.half.toFixed(1)} ms, 99 % under ${x.most.toFixed(1)}, longest ${x.worst.toFixed(1)}, ${x.late} of ${x.n} over 20 ms; figures ${x.cpu.toFixed(2)} ms a frame, 99 % under ${x.cpuMost.toFixed(2)}`);
+  }
   console.log(`  not in the recording: ${['stand', 'walk', 'run', 'sprint', 'sideways', 'backwards', 'crouch-walk', 'crawl', 'turn', 'air', 'fire', 'reload', 'death'].filter((k) => !found.best[k]).join(', ') || 'nothing'}`);
 } finally {
   await browser.close();
