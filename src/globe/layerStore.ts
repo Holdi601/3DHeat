@@ -6,9 +6,11 @@
  */
 
 import { create } from 'zustand';
+import type { Dataset } from '../state/types';
+import type { AnyChart } from './charts';
 import type { RowsByRegion, ValueLook } from './choropleth';
 import type { ColumnLook } from './columnsGl';
-import { NO_FILTER, type AreaFilter, type Measure, type SetId, type Tally } from './data';
+import { NO_FILTER, type AreaFilter, type Measure, type SetId, type Tally, type ValueFilter } from './data';
 import { GAP_LIMIT, type DaysMeta, type GridMeta, type PlacesMeta, type RegionInfo, type ShapesMeta, type TableMeta, type TracksMeta } from './dataHost';
 import type { RampId } from './ramps';
 import { EVERY_TRACK, type TrackFilter } from './tracks';
@@ -81,6 +83,21 @@ export interface Compare {
   at: Record<string, [number, number]>;
 }
 
+/** What the pointer rests on in a chart: the map shows only that until it goes on. */
+export type Peek = { id: 'region'; region: string } | { id: 'lat'; lat: [number, number] } | ValueFilter;
+
+/** The charts beside the map (ui/globe/GlobeCharts.tsx). */
+export interface ChartsState {
+  /** The charts chosen by hand; null: those that suit the data. */
+  list: AnyChart[] | null;
+  /** What was picked in them. */
+  filters: ValueFilter[];
+  peek: Peek | null;
+  /** The column picked on the map: the charts show only its rows. */
+  cell: { order: number; key: number } | null;
+}
+export const NO_CHARTS: ChartsState = { list: null, filters: [], peek: null, cell: null };
+
 interface Kept {
   /** How the rows are shown. */
   mode: DataMode;
@@ -130,6 +147,9 @@ export interface Totals {
 
 export interface LayerState extends Kept {
   data: PlacesMeta | null;
+  /** The loaded data the rows were taken from, when they were. */
+  from: Dataset | null;
+  charts: ChartsState;
   /** Paths, and how busy the cells they pass are. */
   tracks: TracksMeta | null;
   trackFilter: TrackFilter;
@@ -175,6 +195,7 @@ export interface LayerState extends Kept {
   patchTraffic: (p: Partial<TrafficLook>) => void;
   patchTrackFilter: (p: Partial<TrackFilter>) => void;
   patchCountries: (p: Partial<CountryLook>) => void;
+  patchCharts: (p: Partial<ChartsState>) => void;
   /** Adds a country to the picked ones, or takes it off. */
   togglePick: (id: string) => void;
 }
@@ -182,6 +203,8 @@ export interface LayerState extends Kept {
 export const useGlobeLayers = create<LayerState>((set, get) => ({
   ...load(),
   data: null,
+  from: null,
+  charts: NO_CHARTS,
   tracks: null,
   days: null,
   bands: null,
@@ -214,6 +237,7 @@ export const useGlobeLayers = create<LayerState>((set, get) => ({
   patchLook: (p) => set({ look: { ...get().look, ...p } }),
   patchTraffic: (p) => set({ traffic: { ...get().traffic, ...p } }),
   patchTrackFilter: (p) => set({ trackFilter: { ...get().trackFilter, ...p } }),
+  patchCharts: (p) => set({ charts: { ...get().charts, ...p } }),
   patchCountries: (p) => {
     const before = get().countries;
     const countries = { ...before, ...p };
@@ -236,9 +260,15 @@ useGlobeLayers.subscribe((s, p) => {
   }
 });
 
-/** The area counted, from the picked countries, the band and the drawn area. */
-export function areaFilter(s: Pick<LayerState, 'onlyPicked' | 'picked' | 'countries' | 'lat' | 'lon' | 'ring'>): AreaFilter {
-  return { ...NO_FILTER, set: s.countries.set, regions: s.onlyPicked ? s.picked : [], lat: s.lat, lon: s.lon, ring: s.ring };
+/** What is counted: the picked countries, the band, the drawn area and what was picked in the charts; pointing at a mark there stands in for its chart's own pick. */
+export function areaFilter(s: Pick<LayerState, 'onlyPicked' | 'picked' | 'countries' | 'lat' | 'lon' | 'ring' | 'charts'>): AreaFilter {
+  const { filters, peek } = s.charts;
+  const f: AreaFilter = { ...NO_FILTER, set: s.countries.set, regions: s.onlyPicked ? s.picked : [], lat: s.lat, lon: s.lon, ring: s.ring };
+  const values = peek && peek.id !== 'region' && peek.id !== 'lat' ? [...filters.filter((x) => x.id !== peek.id), peek as ValueFilter] : filters;
+  if (values.length) f.values = values;
+  if (peek?.id === 'region') f.regions = [(peek as { region: string }).region];
+  if (peek?.id === 'lat') f.lat = (peek as { lat: [number, number] }).lat;
+  return f;
 }
 
 /** Colours of picked countries, told apart in order. */

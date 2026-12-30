@@ -25,6 +25,7 @@ import { enterReplay } from './match/enterReplay';
 import { useRaceStore } from './state/raceStore';
 import { loadLapFiles } from './ui/race/actions';
 import { RaceBar } from './ui/race/RaceBar';
+import { GlobeCharts } from './ui/globe/GlobeCharts';
 import { GlobePanel } from './ui/globe/GlobePanel';
 import { GlobeView } from './ui/globe/GlobeView';
 import { loadHeatFile } from './globe/heatActions';
@@ -875,7 +876,7 @@ export function App() {
         <LevelsFolderHost />
         <UsageHost />
         <CrashHost />
-        <div className="timeline-bar">{vehicleTab || globeTab ? null : planTab ? <>{docks && <TravelCharts />}<BoardBar charts={docks} /></> : raceTab ? <RaceBar /> : <>{docks && <ChartsBar />}<Timeline rows={docks ? <Transport /> : undefined} /></>}</div>
+        <div className="timeline-bar">{vehicleTab ? null : globeTab ? <GlobeCharts /> : planTab ? <>{docks && <TravelCharts />}<BoardBar charts={docks} /></> : raceTab ? <RaceBar /> : <>{docks && <ChartsBar />}<Timeline rows={docks ? <Transport /> : undefined} /></>}</div>
       </div>
     </EngineContext.Provider>
   );

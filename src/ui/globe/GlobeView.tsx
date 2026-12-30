@@ -24,6 +24,7 @@ import type { WorldLabel } from '../../world/backdrop';
 import type { LevelCredit } from '../../render/level';
 import { CREDIT } from '../WorldCredits';
 import { formatLatLon, toMgrs } from '../../world/mgrs';
+import { useBar } from '../../volumes/signs/bar';
 import { GlobeOverlay } from './GlobeOverlay';
 import { GlobeTiltControl } from './GlobeTiltControl';
 
@@ -192,12 +193,18 @@ export function GlobeView() {
 
     // ---- heat: the points packed and handed to the GPU when they change
     let heatPoints: unknown = null;
+    let heatKept: Float32Array | null = null;
     const syncHeat = () => {
       const h = useGlobeStore.getState().heat;
       const pts = h?.points ?? null;
       if (pts !== heatPoints) {
         heatPoints = pts;
         gl.setHeat(pts ? packPoints(WGS84, pts) : null);
+        heatKept = null;
+      }
+      if ((h?.kept ?? null) !== heatKept) {
+        heatKept = h?.kept ?? null;
+        gl.setHeatWeights(heatKept);
       }
       dirty = true;
     };
@@ -412,6 +419,7 @@ export function GlobeView() {
       frame++;
       const draw = tiles.update(sel.tiles, frame);
       for (const e of tiles.evictable(KEEP_BYTES, frame)) gl.free(e);
+      if (gl.pumpHeat()) dirty = true;
       const hs = useGlobeStore.getState().heat;
       const heat: HeatSettings | null = hs && hs.visible && hs.scale > 0 ? { radius: hs.radius, scale: hs.scale, gain: hs.gain, opacity: hs.opacity } : null;
       const st = gl.draw(f, draw, heat, uploads, layers.extras(cam, now));
@@ -620,7 +628,7 @@ export function GlobeView() {
         const g = groundAt(e.clientX, e.clientY);
         const drawing = useGlobeLayers.getState().drawing !== null;
         if (!drawing && lastFrame && layers.units.click(lastFrame, e.clientX - r.left, e.clientY - r.top, lastFrame.width / Math.max(1, r.width))) dirty = true;
-        else if (g) void layers.click(g);
+        else if (g) void layers.click(g, lastFrame && useBar.getState().open ? { eye: lastFrame.eye, dir: pixelRay(lastFrame, ((e.clientX - r.left) * lastFrame.width) / Math.max(1, r.width), ((e.clientY - r.top) * lastFrame.width) / Math.max(1, r.width)) } : null);
       }
       press = null;
     };
@@ -653,6 +661,13 @@ export function GlobeView() {
         e.preventDefault();
         e.stopPropagation();
         return endDrawing(e.key === 'Enter');
+      }
+      if (e.key === 'Escape' && useGlobeUnits.getState().picked !== null) {
+        // One step back: first the camera stops going along, then the unit is let go.
+        e.preventDefault();
+        e.stopPropagation();
+        const u = useGlobeUnits.getState();
+        return u.set(u.follow ? { follow: false } : { picked: null });
       }
       if (HELD_CODES.has(e.code)) {
         shiftHeld = e.shiftKey;

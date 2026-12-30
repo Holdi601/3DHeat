@@ -227,9 +227,10 @@ export class Trails {
   }
 
   /** The runs of points between two moments, first and past the last, two numbers a unit: with one point before and one after. */
-  runs(from: number, to: number): Int32Array {
+  runs(from: number, to: number, shown: Uint8Array | null = null): Int32Array {
     const out: number[] = [];
     for (let p = 0; p + 1 < this.starts.length; p++) {
+      if (shown && !shown[p]) continue;
       const a = this.starts[p];
       const b = this.starts[p + 1];
       if (a === b || this.time(a) > to || this.time(b - 1) < from) continue;

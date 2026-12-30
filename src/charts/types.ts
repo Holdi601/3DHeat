@@ -110,6 +110,10 @@ export interface ChartAxis {
   /** A column's name, or a message key. */
   label: string;
   time?: boolean;
+  /** With `time`: seconds since 1970, said as dates and times of day (UTC). */
+  date?: boolean;
+  /** The first (last) step also holds everything below (above) it. */
+  open?: [boolean, boolean];
 }
 
 export interface ChartData {

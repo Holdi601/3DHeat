@@ -12,9 +12,9 @@
  */
 
 import { t } from '../i18n';
-import { clock, compact, fmtValue, niceTicks } from './format';
+import { clock, compact, dateText, dateTicks, fmtValue, niceTicks } from './format';
 import { inkOn, mix, type ChartTheme } from './palette';
-import type { ChartData, ValueFormat } from './types';
+import type { ChartAxis, ChartData, ValueFormat } from './types';
 
 /** A mark's hit target: a rectangle, or an arc of a donut. `s` -1 is every series at a group (a crosshair column). */
 export interface Hit {
@@ -331,15 +331,15 @@ function drawBars(ctx: CanvasRenderingContext2D, d: ChartData, th: ChartTheme, w
 }
 
 /** The x position of bin centres along a continuous axis. */
-function axisTicks(ctx: CanvasRenderingContext2D, th: ChartTheme, lo: number, hi: number, x0: number, x1: number, y: number, time: boolean, f: ValueFormat): void {
+function axisTicks(ctx: CanvasRenderingContext2D, th: ChartTheme, lo: number, hi: number, x0: number, x1: number, y: number, time: boolean, f: ValueFormat, date = false): void {
   ctx.font = font(th);
   ctx.fillStyle = th.faint;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  const ticks = niceTicks(lo, hi, Math.max(2, Math.floor((x1 - x0) / 70)));
+  const ticks = (date ? dateTicks : niceTicks)(lo, hi, Math.max(2, Math.floor((x1 - x0) / (date ? 95 : 70))));
   for (const tv of ticks) {
     if (tv < lo || tv > hi) continue;
-    const text = tickText(tv, f, time, Math.max(Math.abs(lo), Math.abs(hi)));
+    const text = date ? dateText(tv, hi - lo) : tickText(tv, f, time, Math.max(Math.abs(lo), Math.abs(hi)));
     // Whole at both ends: not over the value axis' own 0, not cut off at the edge.
     const half = ctx.measureText(text).width / 2;
     const x = Math.max(x0 + half, Math.min(x1 + 1 - half, x0 + ((tv - lo) / (hi - lo)) * (x1 - x0)));
@@ -409,7 +409,7 @@ function drawLines(ctx: CanvasRenderingContext2D, d: ChartData, th: ChartTheme, 
   const ax = d.axis ?? { lo: 0, hi: G, label: '' };
   const bx = (g: number) => x0 + ((g + 0.5) / G) * (x1 - x0);
   const colW = (x1 - x0) / Math.max(1, G);
-  if (d.axis) axisTicks(ctx, th, ax.lo, ax.hi, x0, x1, y1 + 3, !!ax.time, d.format);
+  if (d.axis) axisTicks(ctx, th, ax.lo, ax.hi, x0, x1, y1 + 3, !!ax.time, d.format, !!ax.date);
   else labelTicks(ctx, th, d, x0, x1, y1 + 3);
   if (o.now !== null && o.now !== undefined && o.now >= ax.lo && o.now <= ax.hi) {
     const x = Math.round(x0 + ((o.now - ax.lo) / (ax.hi - ax.lo)) * (x1 - x0)) + 0.5;
@@ -546,7 +546,7 @@ function drawColumns(ctx: CanvasRenderingContext2D, d: ChartData, th: ChartTheme
   const y1 = h - 15;
   const sy = valueAxis(ctx, th, max, x0, x1, y0, y1, d.format);
   const ax = d.axis ?? { lo: 0, hi: G, label: '' };
-  if (d.axis) axisTicks(ctx, th, ax.lo, ax.hi, x0, x1, y1 + 3, !!ax.time, 'dec');
+  if (d.axis) axisTicks(ctx, th, ax.lo, ax.hi, x0, x1, y1 + 3, !!ax.time, 'dec', !!ax.date);
   else labelTicks(ctx, th, d, x0, x1, y1 + 3);
   const band = (x1 - x0) / G;
   const cw = Math.max(1, Math.min(BAR_MAX, (band - GAP * S) / S));
@@ -815,6 +815,23 @@ export function hitAt(hits: readonly Hit[], x: number, y: number): Hit | null {
   return best;
 }
 
+/** A place along a chart's axis, in words. */
+const axisSays = (a: ChartAxis, v: number) => (a.date ? dateText(v, a.hi - a.lo) : a.time ? clock(v) : fmtValue(v, 'dec'));
+
+/** The step of a chart along x under `x`, wherever above or beside the marks it is; -1 when there are none. */
+export function stepAt(hits: readonly Hit[], x: number): number {
+  let best = -1;
+  let far = Infinity;
+  for (const h of hits) {
+    const d = x < h.x ? h.x - x : x > h.x + h.w ? x - h.x - h.w : 0;
+    if (d < far) {
+      far = d;
+      best = h.g;
+    }
+  }
+  return best;
+}
+
 /** A tooltip's content for a hit: a title and one row per series (value first, then the name). */
 export function tooltipOf(d: ChartData, hit: Hit): { title: string; rows: { color: string; label: string; value: string }[] } {
   const g = d.groups[hit.g];
@@ -824,8 +841,9 @@ export function tooltipOf(d: ChartData, hit: Hit): { title: string; rows: { colo
     const G = d.groups.length;
     const a = d.axis.lo + ((d.axis.hi - d.axis.lo) * hit.g) / G;
     const b = d.axis.lo + ((d.axis.hi - d.axis.lo) * (hit.g + 1)) / G;
-    const say = (v: number) => (d.axis!.time ? clock(v) : fmtValue(v, 'dec'));
-    title = `${d.axis.label}: ${say(a)} – ${say(b)}`;
+    const say = (v: number) => axisSays(d.axis!, v);
+    const [under, over] = [d.axis.open?.[0] && hit.g === 0, d.axis.open?.[1] && hit.g === G - 1];
+    title = `${d.axis.label}: ${under && over ? `${say(a)} – ${say(b)}` : under ? `< ${say(b)}` : over ? `≥ ${say(a)}` : `${say(a)} – ${say(b)}`}`;
   }
   if (d.kind === 'scatter' && d.yAxis) {
     const GY = d.series.length;
@@ -855,7 +873,7 @@ export function tableOf(d: ChartData): { head: string[]; rows: string[][] } {
     if (!name && d.axis) {
       const G = d.groups.length;
       const a = d.axis.lo + ((d.axis.hi - d.axis.lo) * j) / G;
-      name = d.axis.time ? clock(a) : fmtValue(a, 'dec');
+      name = axisSays(d.axis, a);
     }
     return [
       name,

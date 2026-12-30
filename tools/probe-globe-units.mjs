@@ -19,30 +19,14 @@
  *
  * Needs the graphics card, with nothing else on it.
  */
-import { execFileSync } from 'node:child_process';
-import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
-import { freemem } from 'node:os';
-import { extname, join, normalize } from 'node:path';
-import { chromium } from 'playwright';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pct, probe } from './globe-probe-lib.mjs';
 
 const dist = process.argv[2] ?? 'H:/temp/globe-next/dist';
 const out = process.argv[3] ?? 'H:/temp/globe-next/shots';
-const NEED_FREE_GB = Number(process.env.SMOKE_NEED_FREE_GB ?? 12);
-const BROWSER_LIMIT_GB = Number(process.env.SMOKE_BROWSER_LIMIT_GB ?? 8);
 const LIMITS = { workP99: 14, workMax: 45, gapP99: 40 };
 mkdirSync(out, { recursive: true });
-if (!existsSync(join(dist, 'index.html'))) throw new Error(`no built viewer in ${dist}`);
-if (freemem() < NEED_FREE_GB * 2 ** 30) {
-  console.log(`skipped: ${(freemem() / 2 ** 30).toFixed(1)} GB free, ${NEED_FREE_GB} GB needed`);
-  process.exit(2);
-}
-
-const failures = [];
-const check = (ok, what) => {
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
-  if (!ok) failures.push(what);
-};
 
 /** Two minutes at two samples a second, over the Alps south of Interlaken. */
 function recording() {
@@ -75,93 +59,16 @@ function recording() {
 const file = join(out, 'made-up-alps.acmi');
 writeFileSync(file, recording());
 
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png' };
-const server = createServer((q, r) => {
-  const p = join(dist, normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname)).replace(/^[\\/]+/, ''));
-  const f = existsSync(p) && statSync(p).isDirectory() ? join(p, 'index.html') : p;
-  if (!f.startsWith(normalize(dist)) || !existsSync(f)) {
-    r.writeHead(404).end();
-    return;
-  }
-  // Cross-origin isolated as the real hosts are; the tiles come with open cross-origin headers.
-  r.writeHead(200, { 'content-type': MIME[extname(f)] ?? 'application/octet-stream', 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'credentialless' });
-  createReadStream(f).pipe(r);
-});
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const url = `http://127.0.0.1:${server.address().port}/`;
-
-const MARK = `--probe-globe-units-${process.pid}`;
-const browserBytes = () => {
-  if (process.platform !== 'win32') return 0;
-  try {
-    return Number(execFileSync('powershell.exe', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${MARK}*' } | Measure-Object -Property PrivatePageCount -Sum).Sum`], { encoding: 'utf8', windowsHide: true }).trim()) || 0;
-  } catch {
-    return 0;
-  }
-};
-const browser = await chromium.launch({
-  headless: true,
-  args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND', MARK],
-});
-let peak = 0;
-const watchdog = setInterval(() => {
-  const b = browserBytes();
-  peak = Math.max(peak, b);
-  if (b > BROWSER_LIMIT_GB * 2 ** 30) {
-    check(false, `the browser held ${(b / 2 ** 30).toFixed(1)} GB (limit ${BROWSER_LIMIT_GB})`);
-    void browser.close();
-  }
-}, 5000);
-
-const pct = (a, p) => {
-  const s = [...a].sort((x, y) => x - y);
-  return s.length ? s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))] : NaN;
-};
-try {
-  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => m.type() === 'error' && !/Failed to load resource|ERR_/.test(m.text()) && errors.push(m.text()));
-  const shot = (name) => page.screenshot({ path: join(out, `${name}.png`) });
-  await page.goto(url, { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('[data-usage="ws:globe"]', { timeout: 60_000 });
-  for (let i = 0; i < 12; i++) {
-    if (await page.locator('.dialog-scrim').count()) await page.evaluate(() => document.querySelector('.dialog-scrim .dialog-head button')?.click());
-    await page.waitForTimeout(250);
-  }
-  await page.click('[data-usage="ws:globe"]');
-  await page.waitForFunction(() => !!globalThis.__globeCamera, null, { timeout: 30_000 });
-
+await probe('globe-units', { dist, out }, async ({ page, check, shot, settle, cam, drop }) => {
   // Dropped on the globe, loaded, and back by itself.
-  await page.evaluate(() => {
-    const i = document.createElement('input');
-    Object.assign(i, { type: 'file', id: 'probe-files' });
-    i.style.display = 'none';
-    document.body.append(i);
-  });
-  await page.setInputFiles('#probe-files', file);
-  await page.evaluate(() => {
-    const dt = new DataTransfer();
-    for (const f of document.querySelector('#probe-files').files) dt.items.add(f);
-    for (const type of ['dragover', 'drop']) document.querySelector('.stage').dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
-  });
+  await drop(file);
   const go = page.getByTestId('load-card-go');
   await go.waitFor({ timeout: 60_000 }).catch(() => undefined);
   if (await go.count()) await go.click();
   const back = await page.waitForFunction(() => (globalThis.__globeCamera?.units().units ?? 0) > 0, null, { timeout: 90_000 }).then(() => true, () => false);
   await shot('1-back');
   check(back, 'the World map comes back by itself with the recording');
-  const settle = async (ms) => {
-    const t0 = Date.now();
-    await page.waitForTimeout(600);
-    while (Date.now() - t0 < ms) {
-      if (await page.evaluate(() => globalThis.__globeCamera.idle())) return true;
-      await page.waitForTimeout(300);
-    }
-    return false;
-  };
   await settle(45_000);
-  const cam = () => page.evaluate(() => globalThis.__globeCamera.get());
   const c0 = await cam();
   check(Math.abs(c0.lat - 46.6) < 0.2 && Math.abs(c0.lon - 7.9) < 0.3 && c0.range < 200_000, `the view is over it (${c0.lat.toFixed(2)}, ${c0.lon.toFixed(2)}, ${Math.round(c0.range)} m)`);
   const s0 = await page.evaluate(() => globalThis.__globeCamera.units());
@@ -284,14 +191,4 @@ try {
   const main = await page.evaluate(() => (globalThis.__3dheat ? globalThis.__3dheat.useStore.getState().timeline.playhead : null));
   if (main !== null) check(Math.abs(main - clock) < 0.5, `Match goes on where the globe was (${main.toFixed(1)} s, ${clock.toFixed(1)} s)`);
   await shot('6-match');
-  check(!errors.length, `no errors on the page${errors.length ? `: ${[...new Set(errors)].slice(0, 5).join(' | ').slice(0, 900)}` : ''}`);
-} catch (e) {
-  check(false, `the probe ran to its end: ${e instanceof Error ? e.message.slice(0, 600) : e}`);
-} finally {
-  clearInterval(watchdog);
-  await browser.close().catch(() => undefined);
-  server.close();
-}
-console.log(`browser memory at most ${(peak / 2 ** 30).toFixed(1)} GB; pictures in ${out}`);
-console.log(failures.length ? `${failures.length} failed` : 'all passed');
-process.exit(failures.length ? 1 : 0);
+});

@@ -92,6 +92,8 @@ export interface GlobeHeat {
   visible: boolean;
   /** One over the highest density at this radius; 0 while it is worked out. */
   scale: number;
+  /** What each point weighs while only some rows are kept; the scale stays that of all, so a colour keeps its meaning. */
+  kept?: Float32Array | null;
 }
 
 interface GlobeState extends Kept {

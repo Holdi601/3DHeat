@@ -133,6 +133,11 @@ export class ColumnsView {
   get order(): number | null {
     return this.shown?.order ?? null;
   }
+  /** Where a cell is among the columns drawn; -1 when they are of another size, or it has none. */
+  indexOf(order: number, key: number): number {
+    const l = this.shown;
+    return l && l.order === order ? findKey(l.layout.keys, key) : -1;
+  }
   get level(): GpuLevel | null {
     return this.shown;
   }

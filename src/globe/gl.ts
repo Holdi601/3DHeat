@@ -379,9 +379,57 @@ export class GlobeGl {
     e.gpu = null;
   }
 
+  /** Weights of their own for the heat's points, when only some rows are kept: the buffer drawn, and the one being filled. */
+  private keptBuf: WebGLBuffer | null = null;
+  private nextKept: { buffer: WebGLBuffer; from: Float32Array; at: number } | null = null;
+
+  /**
+   * What each of the heat's points weighs now (as many as there are points);
+   * null: what they came with. Handed over in slices a frame, and shown once
+   * all of it is there.
+   */
+  setHeatWeights(w: Float32Array | null): void {
+    const gl = this.gl;
+    if (this.nextKept) gl.deleteBuffer(this.nextKept.buffer);
+    this.nextKept = null;
+    if (!w) return this.weighBy(null);
+    if (!this.heatBuf || w.length !== this.heatCount) return;
+    const buffer = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, w.byteLength, gl.DYNAMIC_DRAW);
+    this.nextKept = { buffer, from: w, at: 0 };
+  }
+
+  /** The next slice of the weights; true while there is more. */
+  pumpHeat(numbers = 1024 * 1024): boolean {
+    const n = this.nextKept;
+    if (!n) return false;
+    const gl = this.gl;
+    const end = Math.min(n.from.length, n.at + numbers);
+    gl.bindBuffer(gl.ARRAY_BUFFER, n.buffer);
+    gl.bufferSubData(gl.ARRAY_BUFFER, n.at * 4, n.from, n.at, end - n.at);
+    n.at = end;
+    if (end < n.from.length) return true;
+    this.nextKept = null;
+    this.weighBy(n.buffer);
+    return false;
+  }
+
+  private weighBy(own: WebGLBuffer | null): void {
+    const gl = this.gl;
+    if (this.keptBuf) gl.deleteBuffer(this.keptBuf);
+    this.keptBuf = own;
+    if (!this.heatBuf) return;
+    gl.bindVertexArray(this.heatVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, own ?? this.heatBuf);
+    gl.vertexAttribPointer(3, 1, gl.FLOAT, false, own ? 4 : 28, own ? 0 : 24);
+    gl.bindVertexArray(null);
+  }
+
   /** The heat's points (`packPoints`), replacing any before. */
   setHeat(packed: Float32Array | null): void {
     const gl = this.gl;
+    this.setHeatWeights(null);
     if (this.heatBuf) {
       gl.deleteBuffer(this.heatBuf);
       this.gpuBytes = Math.max(0, this.gpuBytes - this.heatCount * 28);

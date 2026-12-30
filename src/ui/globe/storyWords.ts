@@ -3,11 +3,12 @@ import { measured } from '../../globe/data';
 import type { LayerState } from '../../globe/layerStore';
 import type { StoryWords } from '../../globe/storyPicture';
 import { legendNumber } from '../HeatLegend';
+import { filterText } from './chartWords';
 import { measureText } from './GlobeData';
 import { valueText } from './valueText';
 
-/** Where is counted, in words: in the picked countries, between two latitudes, in the drawn area; nothing: everywhere. */
-export function areaText(s: Pick<LayerState, 'totals' | 'regions'>): string {
+/** Where is counted, in words: in the picked countries, between two latitudes, in the drawn area, what was picked in the charts; nothing: everywhere. */
+export function areaText(s: Pick<LayerState, 'totals' | 'regions' | 'data'>): string {
   const f = s.totals?.filter;
   if (!f) return '';
   const parts: string[] = [];
@@ -19,6 +20,7 @@ export function areaText(s: Pick<LayerState, 'totals' | 'regions'>): string {
   if (f.lat) parts.push(t('globe.area.between', { a: deg(f.lat[0]), b: deg(f.lat[1]) }));
   if (f.lon) parts.push(t('globe.total.in', { area: t('globe.total.band') }));
   if (f.ring) parts.push(t('globe.total.in', { area: t('globe.total.drawn') }));
+  for (const v of f.values ?? []) parts.push(filterText(v, s.data));
   return parts.join(', ');
 }
 

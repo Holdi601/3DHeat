@@ -108,6 +108,32 @@ The colours mean the same at every zoom: the hottest place on the earth is the t
 
 Spots keep their height: data from aircraft floats at the aircraft's altitude. They are drawn over the ground, not hidden by hills or buildings in front of them. Above six million rows only columns are offered.
 
+## Charts beside the map
+
+Press **Charts** above the view. A row of charts opens under the map, and both belong together:
+
+- **From a chart to the map.** Point at a bar: after a moment the map shows only what the bar stands for - spots, columns, paths and the units of a recording alike. Go away and all is back. A **click keeps it**, another bar is added, a click on the same bar lets it go. In a chart with an axis (time, height, speed...) **drag across it** to keep a range.
+- **From the map to the charts.** Click a country (with **Countries** on), draw an area or a band, click a column, or click a unit of the recording: the charts then show only that.
+- What is picked stands as small tags in the bar's head; a click on one lets it go, **Show everything** lets go of all. The large number on the map always counts the same rows as the charts.
+
+Every chart shows what all the *other* picks leave, never its own. So with one airline picked, the airline chart still shows the others to choose from, while all other charts are of that airline.
+
+Which charts there are depends on the data:
+
+| Data | Charts |
+|---|---|
+| Any rows | by country (or state, or your own areas), from south to north, each column of numbers, by height |
+| Rows with words (a kind, a type, a side, a name) | one for each such column |
+| Rows with a date or time | over time, with a line where the recording's or the paths' clock is |
+| Flights | airline, aircraft type, hour of the day, flying height |
+| A table by country | the highest values, and the values over the years (of the countries you picked, else of the highest five) |
+
+The bars show the same measure as the columns: choose **Height shows** in the side panel, and *sum of people* or *number of rows* is what both say. **+ Chart** adds one that is not there; the **...** of a chart shows it as a table or takes it out. When a few values lie far above all others, the last bar holds them all and says so ("≥ 95") instead of squeezing the rest flat.
+
+With only a recording on the map, opening Charts counts its samples: pick a side, a type or a unit, and only those fly on the globe; drag over the time, and only that part of their ways is drawn.
+
+A traffic picture (a raster shown as **Density**) always shows everything; the bar says so and points to **Columns**. Days of flights from their small summaries have charts by country and from south to north only.
+
 ## Traffic: paths and density
 
 **Paths** draws what moved - aircraft, ships, vehicles, players - as fine lines, and the more paths run through a place, the brighter it is, so the routes appear by themselves.
@@ -259,9 +285,10 @@ The desktop app's native viewport (wgpu, `native/`) gets the globe as a second s
 
 - [`src/globe`](https://github.com/Holdi601/3DHeat/tree/main/src/globe): `geodesy.ts` (ellipsoids, ECEF, horizon test, double splitting), `coords.ts` (typed places, MGRS/UTM back to degrees), `lod.ts` (tile selection by screen-space error, horizon and frustum culling), `camera.ts` (the globe camera, relative model-view matrices, panning, zooming, flights), `tiles.ts` (requests, stand-ins, eviction, ground heights), `gl.ts` (WebGL2 renderer), `heat.ts` (points, kernel, colour scale), `features.ts` (borders and country names), `store.ts`, `heatActions.ts`.
 - Data, columns and countries: `cells.ts` (the equal-area grid), `places.ts`, `raster.ts` and `rasterPlaces.ts` (reading files), `regions.ts` (which country a place is in), `data.ts` (rows sorted along the grid once; levels, totals and shares from that), all in one worker (`dataHost.ts`, `dataWorker.ts`, `dataClient.ts`); `columnsMesh.ts`, `columnsGl.ts`, `columnsView.ts` (columns), `shapeMesh.ts`, `shapesGl.ts` (countries laid on the ground through the stencil buffer), `skyGl.ts`; `traces.ts`, `tar.ts`, `tracesRead.ts` (aircraft traces, read in several workers), `tracks.ts` (paths: filter, thinning per distance, cells, replay pieces), `tracksGl.ts`, `moveGl.ts`, `grid.ts`, `days.ts` (a day as a small summary), `gridGl.ts` and `densityGl.ts` (traffic added up in a float picture and coloured through one scale); `choropleth.ts`, `compare.ts`, `story.ts`, `storyPicture.ts`, `storyVideo.ts`; `layers.ts` (all of it, frame by frame), `layerStore.ts`, `layerActions.ts`.
+- Charts: `charts.ts` (counting in the worker; every row has a bit for each part of the filter it fails, `data.ts`, so a chart leaves its own part out and pointing at a bar works out one part only), `chartList.ts` (which charts there are, what a click means, numbers to a chart), [`GlobeCharts.tsx`](https://github.com/Holdi601/3DHeat/tree/main/src/ui/globe) (the bar). The drawing is the viewer's own `src/charts`.
 - Recordings: `earthPlace.ts` (a recording's flat map to the round earth in cells of 4 km, and which way is up there), `trails.ts` (each unit's way in pieces, thinned, laid on the ground where it drove), `earthUnits.ts` (figures from the Match tab's `FigureReplay` put on the earth, picking, labels), `unitsGl.ts` (trails and far dots), `unitsLayer.ts` (clock and frame), `unitsStore.ts`, `recordingDrop.ts`.
 - The shipped shapes and the example are made by `tools/build-globe-shapes.mjs` and `tools/build-globe-population.mjs` from the originals.
 - [`src/ui/globe`](https://github.com/Holdi601/3DHeat/tree/main/src/ui/globe): the view and the side panel.
 - Tiles come from [`src/world/tileBuild.ts`](https://github.com/Holdi601/3DHeat/tree/main/src/world/tileBuild.ts) with `globe: { flat, buildings }`: positions earth-centred relative to the tile's centre instead of on a data plane, the open sea as its own surface at sea level (crisp coasts from space), borders and continent/country/state names added, the height grid returned for the camera's ground clearance.
 - Each body brings its ellipsoid (`Ellipsoid` in `geodesy.ts`); the engine takes it as a parameter everywhere. Stage 2 adds the Moon's and Mars's tile builders and tiling schemes.
-- Tests: `src/globe/globe.test.ts` (round trips to below a millimetre, every coordinate form including MGRS at all precisions round the world, LOD bounds and coverage, street-level precision against plain floats, zoom-invariant heat, file reading, stand-ins and request order, globe tiles from a synthetic vector tile). The data side has its own: `cells`, `regions`, `data`, `shapeMesh`, `raster`, `columnsView`, `tracks`, `grid`, `choropleth`, `compare` and `story` `.test.ts`. Browser probes with pass/fail thresholds: `node tools/probe-globe.mjs [url] [outDir]` and `node tools/probe-globe-columns.mjs [url] [outDir]`. Recordings: `src/globe/units.test.ts`, and in the browser `node tools/probe-globe-units.mjs [dist] [outDir]` (a made-up flight of 120 units: figures where they belong, playing, following, picking, frame times).
+- Tests: `src/globe/globe.test.ts` (round trips to below a millimetre, every coordinate form including MGRS at all precisions round the world, LOD bounds and coverage, street-level precision against plain floats, zoom-invariant heat, file reading, stand-ins and request order, globe tiles from a synthetic vector tile). The charts have `charts.test.ts` (every chart against a plain count over the rows, picks and ranges, spots and paths). The data side has its own: `cells`, `regions`, `data`, `shapeMesh`, `raster`, `columnsView`, `tracks`, `grid`, `choropleth`, `compare` and `story` `.test.ts`. Browser probes with pass/fail thresholds: `node tools/probe-globe.mjs [url] [outDir]` and `node tools/probe-globe-columns.mjs [url] [outDir]`. Recordings: `src/globe/units.test.ts`, and in the browser `node tools/probe-globe-units.mjs [dist] [outDir]` (a made-up flight of 120 units: figures where they belong, playing, following, picking, frame times). Charts: `node tools/probe-globe-charts.mjs [dist] [outDir]` (30,000 made-up ships: pointing, clicking, dragging, picking on the map, frame times).

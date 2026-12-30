@@ -61,13 +61,35 @@
   color: var(--bad, #e77);
 }
 
-/* The viewer's own canvas stays under the globe, untouched; the globe tab has no timeline. */
+/* The viewer's own canvas stays under the globe, untouched; where the others have their timeline the globe has its charts, when they are open. */
 .app.globe {
-  grid-template-rows: 1fr 0;
+  grid-template-rows: 1fr auto;
 }
 
 .app.globe .timeline-bar {
+  padding: 0 12px;
+}
+
+.app.globe .timeline-bar:empty {
   display: none;
+}
+
+.globe-chips {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.globe-chips button {
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.globe-chart-add {
+  width: auto;
+  max-width: 160px;
 }
 
 /* The tilt control on the view (GlobeTiltControl): 2D/3D, how far, north up. */

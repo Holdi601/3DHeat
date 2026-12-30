@@ -142,24 +142,26 @@ export class PointSink {
   rows = 0;
   skipped = 0;
 
-  add(lat: number, lon: number, alt: number, weight: number): void {
+  /** One point; which spot it is part of, -1 when it cannot be one. */
+  add(lat: number, lon: number, alt: number, weight: number): number {
     this.rows++;
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180 || !(weight > 0) || !Number.isFinite(weight)) {
       this.skipped++;
-      return;
+      return -1;
     }
     const a = Number.isFinite(alt) ? alt : 0;
     const key = (Math.round(lat / MERGE) + 9_000_000) * 36_000_001 + (Math.round(lon / MERGE) + 18_000_000);
     const at = this.cells.get(key);
     if (at !== undefined) {
       this.w[at] += weight;
-      return;
+      return at;
     }
     this.cells.set(key, this.lat.length);
     this.lat.push(lat);
     this.lon.push(lon);
     this.alt.push(a);
     this.w.push(weight);
+    return this.lat.length - 1;
   }
 
   /** Counts a row that was not a place at all. */

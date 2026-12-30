@@ -11,6 +11,7 @@ import { legendNumber } from '../HeatLegend';
 import { GlobeBasePicker, PickedTags, useRegions } from './GlobeCountries';
 import { GlobePlay } from './GlobePlay';
 import { RecordingButton, RecordingPlay, UnitHoverBox } from './GlobeRecording';
+import { GlobeChartsButton } from './GlobeCharts';
 import { StoryBar } from './GlobeStory';
 import { GlobeValueLegend, useValueText } from './GlobeValues';
 import { areaText } from './storyWords';
@@ -56,6 +57,7 @@ export function GlobeBar() {
       <button type="button" className={show ? 'on' : ''} aria-pressed={show} title={t('globe.countries.buttonTitle')} data-usage="globe:countries" onClick={() => patchCountries({ show: !show })}>
         {t('globe.countries.button')}
       </button>
+      <GlobeChartsButton />
       <GlobeBasePicker />
     </div>
   );
@@ -65,8 +67,9 @@ export function GlobeBar() {
 function useAreaText(): string {
   const totals = useGlobeLayers((s) => s.totals);
   const regions = useGlobeLayers((s) => s.regions);
+  const data = useGlobeLayers((s) => s.data);
   useRegions(totals?.filter.set ?? 'countries', !!totals?.filter.regions.length);
-  return areaText({ totals, regions });
+  return areaText({ totals, regions, data });
 }
 
 /** The large number: the total of the area, exactly, from the rows. */

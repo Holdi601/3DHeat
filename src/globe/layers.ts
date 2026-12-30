@@ -11,7 +11,7 @@ import { blockHeight, shareOf, valueColour, valuesNow } from './choropleth';
 import { RaisedTops, type TopGrid } from './raisedTops';
 import { areaLines, turnBack, turnTo } from './compare';
 import { ColumnsView, finestFor, type Hit } from './columnsView';
-import { isFiltered, type SetId } from './data';
+import { isFiltered, type SetId, type ValueId } from './data';
 import { globeData } from './dataClient';
 import type { Vec3d } from './geodesy';
 import type { GlobeExtras } from './gl';
@@ -21,6 +21,8 @@ import { DensityGl, type DensityScale } from './densityGl';
 import { addCorner, needRegions, recountPaths, syncFilter, syncRowsBy } from './layerActions';
 import { GridGl } from './gridGl';
 import { ShapesGl, type FillDraw } from './shapesGl';
+import { useGlobeStore } from './store';
+import type { TrackFilter } from './tracks';
 import { MoveGl } from './moveGl';
 import { LEVEL_STEP, LEVELS } from './tracks';
 import { TracksGl } from './tracksGl';
@@ -91,6 +93,7 @@ export class GlobeLayers {
 
   private changed(s: LayerState, p: LayerState): void {
     if (s.data !== p.data) this.columns.reset();
+    if (s.from !== p.from) this.keepUnits();
     if (s.shapes !== p.shapes) this.forgetShapes('file');
     if (s.values?.source === 'rows' && (s.values.source !== p.values?.source || s.data !== p.data || s.height !== p.height || s.countries.set !== p.countries.set)) void syncRowsBy();
     if (s.grid !== p.grid) this.grid.clear();
@@ -106,9 +109,12 @@ export class GlobeLayers {
       // New rows without a filter come with the right values; anything else is asked for again.
       const plain = s.data !== p.data && !isFiltered(areaFilter(s));
       void syncFilter(() => {
-        if (!this.gone && !plain) this.columns.revalue();
+        if (this.gone) return;
+        if (!plain) this.columns.revalue();
+        this.keepRows();
       });
     }
+    if (s.mode !== p.mode && s.mode === 'spots') this.keepSpots();
     this.filterKey = key;
     if (s.hover !== p.hover || s.scale !== p.scale || s.totals !== p.totals || s.regions !== p.regions || s.busy !== p.busy) {
       // Read-outs changed, nothing in the scene, except when more than that did.
@@ -116,6 +122,70 @@ export class GlobeLayers {
       if ((Object.keys(now) as Array<keyof typeof now>).every((k) => now[k] === p[k])) return;
     }
     this.dirty();
+  }
+
+  /** The filter the spots, the paths and the figures follow, as words. */
+  private spotsKey = '';
+  private waysKey = '';
+
+  /** Spots, paths of the rows' own and the recording's units: only what the filter keeps. */
+  private keepRows(): void {
+    const s = useGlobeLayers.getState();
+    this.keepSpots();
+    const f = areaFilter(s);
+    // The time cuts the ways themselves, everything else says whose are shown.
+    const key = isFiltered({ ...f, values: f.values?.filter((v) => v.id !== 'time') }) ? this.filterKey : '';
+    const own = s.tracks && !s.tracks.places;
+    if (key !== this.waysKey) {
+      this.waysKey = key;
+      if (own) this.maskPaths();
+    }
+    this.keepUnits();
+  }
+
+  private keepSpots(): void {
+    const s = useGlobeLayers.getState();
+    if (s.mode !== 'spots' || !s.spots) return;
+    const key = isFiltered(areaFilter(s)) ? this.filterKey : '';
+    const heat = useGlobeStore.getState().heat;
+    if (!heat || (key === this.spotsKey && !!key === !!heat.kept)) return;
+    this.spotsKey = key;
+    if (!key) {
+      if (heat.kept) useGlobeStore.getState().patchHeat({ kept: null });
+      return;
+    }
+    void globeData
+      .latest('spots', 'spots', {})
+      .then((kept) => {
+        const now = useGlobeStore.getState().heat;
+        if (!this.gone && kept && now?.points === heat.points && this.spotsKey === key) useGlobeStore.getState().patchHeat({ kept });
+      })
+      .catch(() => undefined);
+  }
+
+  private keepUnits(): void {
+    const s = useGlobeLayers.getState();
+    const time = this.picked('time');
+    const who = s.from ? s.data!.categories.findIndex((c) => c.is === 'who') : -1;
+    if (who < 0) return this.units.keep(null, null);
+    void globeData
+      .latest('who', 'whoKept', { category: who })
+      .then((kept) => {
+        if (!this.gone && useGlobeLayers.getState().from === s.from) this.units.keep(kept, time);
+      })
+      .catch(() => undefined);
+  }
+
+  /** The range picked in a chart of numbers. */
+  private picked(id: ValueId): [number, number] | null {
+    const v = areaFilter(useGlobeLayers.getState()).values?.find((x) => x.id === id);
+    return v && 'lo' in v ? [v.lo, v.hi] : null;
+  }
+
+  /** The paths' filter: the rows' own paths also keep to the heights picked in the chart. */
+  private pathFilter(s: LayerState): TrackFilter {
+    const alt = s.tracks?.places ? null : this.picked('alt');
+    return alt ? { ...s.trackFilter, alt: [Math.max(-1e6, alt[0]), Math.min(1e6, alt[1])] } : s.trackFilter;
   }
 
   /** Asks for a set's shapes; drawn once they are on the GPU. */
@@ -152,6 +222,7 @@ export class GlobeLayers {
     this.askedSpans.clear();
     this.mask = null;
     this.asked.clear();
+    this.waysKey = '';
     this.pathLevel = -1;
     if (!useGlobeLayers.getState().tracks) return;
     this.maskPaths();
@@ -232,10 +303,13 @@ export class GlobeLayers {
     this.density.begin();
     const { base } = s.tracks!.info;
     const now = this.clock - base;
-    const span: [number, number] | null = s.replay && s.replay.trail > 0 ? [now - s.replay.trail, now] : null;
-    this.paths.draw(this.pathLevel, f, { width: this.pathWidth, height: s.traffic.height, gap: s.gap }, s.trackFilter, base, span);
+    let span: [number, number] | null = s.replay && s.replay.trail > 0 ? [now - s.replay.trail, now] : null;
+    const time = s.tracks!.places ? null : this.picked('time');
+    if (time) span = [Math.max(-1e9, time[0] - base), Math.min(1e9, time[1] - base)];
+    const filter = this.pathFilter(s);
+    this.paths.draw(this.pathLevel, f, { width: this.pathWidth, height: s.traffic.height, gap: s.gap }, filter, base, span);
     this.density.end(this.scaleOf(s.tracks!.ranks, false), s.traffic.ramp, s.traffic.opacity);
-    if (s.replay) this.movers.draw(f, now, { height: s.traffic.height, gap: s.gap, size: this.moverSize }, s.trackFilter, this.paths.maskTexture);
+    if (s.replay) this.movers.draw(f, now, { height: s.traffic.height, gap: s.gap, size: this.moverSize }, filter, this.paths.maskTexture);
   }
 
   /** Pixels from a mover's middle to its tip. */
@@ -292,6 +366,7 @@ export class GlobeLayers {
     if (s.data && s.mode === 'columns') {
       more = this.columns.step(f, cam, { height: s.height, colour: s.colour ?? s.height, order: s.order, finest: finestFor(s.data.order), look: s.look }, now) || more;
       this.runs = this.columns.runs(f, s.look);
+      this.mark(this.marked);
       more = this.columns.settleGround(f, cam, this.runs, heightAt, () => performance.now()) || more;
       const l = this.columns.level;
       if (l?.ready) {
@@ -328,7 +403,8 @@ export class GlobeLayers {
     const f = this.frame!;
     const c = s.countries;
     this.shapes.drawn = { segments: 0, fills: 0 };
-    const id = c.show || s.picked.length > 0 || s.values ? this.setFor(cam, c.set) : null;
+    const pointed = s.charts.peek?.id === 'region';
+    const id = c.show || s.picked.length > 0 || s.values || pointed ? this.setFor(cam, c.set) : null;
     const ghosts = id !== null && s.compare ? this.ghosts(s, cam) : [];
     const area = this.areaShown(s);
     const v = id !== null && s.values ? this.valueDraws(id, s) : null;
@@ -495,6 +571,7 @@ export class GlobeLayers {
   private lay(f: CameraFrame, id: string, s: LayerState, low: number, high: number, values: FillDraw[] | null): void {
     const at = this.meshes.get(id)!.at;
     const c = s.countries;
+    const peek = s.charts.peek?.id === 'region' ? at.get((s.charts.peek as { region: string }).region) : undefined;
     const picked = s.picked.map((x, i) => ({ region: at.get(x), k: pickColour(i) })).filter((x): x is { region: number; k: [number, number, number] } => x.region !== undefined);
     const fills: FillDraw[] = picked.map(({ region, k }) => ({ region, colour: [...k, c.fill] }));
     if (values && !(s.values!.raised > 0)) this.shapes.fills(f, id, values);
@@ -502,6 +579,7 @@ export class GlobeLayers {
     if (!values) this.shapes.fills(f, id, fills);
     if (c.show) this.shapes.lines(f, id, { regions: null, colour: s.base === 'normal' ? [0.97, 0.94, 0.84, 0.75] : [0.62, 0.67, 0.76, 0.55], width: c.lineWidth * this.dpr }, low, high);
     for (const { region, k } of picked) this.shapes.lines(f, id, { regions: [region], colour: [k[0] * 0.4 + 0.6, k[1] * 0.4 + 0.57, k[2] * 0.4 + 0.57, 0.95], width: (c.lineWidth + 0.8) * this.dpr }, low, high);
+    if (peek !== undefined) this.shapes.lines(f, id, { regions: [peek], colour: [1, 1, 1, 0.95], width: (c.lineWidth + 1.2) * this.dpr }, low, high);
   }
 
   /** The pointer's ray: the column or the country under it, for the read-out. */
@@ -516,7 +594,7 @@ export class GlobeLayers {
     if (this.pathsShown && s.replay && this.frame) {
       const { base } = s.tracks!.info;
       const f = this.frame;
-      const leg = this.movers.hit(f, this.clock - base, (x * f.width) / this.cssWidth, (y * f.width) / this.cssWidth, 12 * this.dpr, { height: s.traffic.height, gap: s.gap }, s.trackFilter, this.mask);
+      const leg = this.movers.hit(f, this.clock - base, (x * f.width) / this.cssWidth, (y * f.width) / this.cssWidth, 12 * this.dpr, { height: s.traffic.height, gap: s.gap }, this.pathFilter(s), this.mask);
       if (leg >= 0) {
         const same = s.hover?.mover?.leg === leg;
         s.set({ hover: { x, y, mover: same ? s.hover!.mover : { leg, label: '', name: '', type: '' } } });
@@ -563,9 +641,16 @@ export class GlobeLayers {
       .catch(() => undefined);
   }
 
+  /** The column under the pointer. */
+  private marked = -1;
+
+  /** Brightens the column under the pointer, else the one picked for the charts. */
   private mark(index: number): void {
-    if (this.columns.mark === index) return;
-    this.columns.mark = index;
+    this.marked = index;
+    const cell = useGlobeLayers.getState().charts.cell;
+    const at = index < 0 && cell ? this.columns.indexOf(cell.order, cell.key) : index;
+    if (this.columns.mark === at) return;
+    this.columns.mark = at;
     this.dirty();
   }
 
@@ -576,11 +661,18 @@ export class GlobeLayers {
     if (useGlobeLayers.getState().hover) useGlobeLayers.getState().set({ hover: null });
   }
 
-  /** A click on the ground: takes the country there, or lets it go. */
-  async click(ground: { lat: number; lon: number }): Promise<void> {
+  /** A click on the ground: takes the country there, or lets it go. With the charts open (`ray`: the pointer's), a column for them first. */
+  async click(ground: { lat: number; lon: number }, ray: { eye: Vec3d; dir: Vec3d } | null = null): Promise<void> {
     const s = useGlobeLayers.getState();
     if (s.drawing) {
       addCorner(ground.lat, ground.lon);
+      return;
+    }
+    const hit = ray && s.data && s.mode === 'columns' ? this.columns.hit(ray.eye, ray.dir, s.look) : null;
+    if (hit) {
+      const { cell } = s.charts;
+      const same = cell && cell.order === hit.level.order && cell.key === hit.key;
+      s.patchCharts({ cell: same ? null : { order: hit.level.order, key: hit.key } });
       return;
     }
     if (!s.countries.show && !s.values) return;

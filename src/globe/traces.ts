@@ -28,6 +28,8 @@ export interface Craft {
   registration?: string;
   type?: string;
   desc?: string;
+  /** Whose rows they were, as `TrackRows.who` says. */
+  who?: number;
 }
 
 /** Legs of points, ready to hand over: columns, a leg being a run of points. */

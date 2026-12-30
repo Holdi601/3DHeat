@@ -50,6 +50,8 @@ export interface UnitsView {
   minPixels: number;
   /** Seconds one without further samples stays. */
   stale: number;
+  /** Which units are shown (1), by person; null or left out: all. */
+  shown?: Uint8Array | null;
 }
 
 export class EarthUnits {
@@ -125,7 +127,8 @@ export class EarthUnits {
     const f = v.camera;
     this.cursor.setSession(v.session);
     this.cursor.update(v.time);
-    const live = this.cursor.buildCubes(v.time, true, v.stale, () => true, endsSoon(d));
+    const { shown } = v;
+    const live = this.cursor.buildCubes(v.time, true, v.stale, shown ? (p) => shown[p] !== 0 : () => true, endsSoon(d));
     const cubes = live.data;
     const rows = this.cursor.cubeRows;
     const model = this.motion.refine(d, cubes, CUBE_STRIDE, live.count, rows, v.time, v.session, (row) => this.figures.noseOn(d, row));

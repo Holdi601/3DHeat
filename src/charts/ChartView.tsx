@@ -7,7 +7,7 @@
  */
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { drawChart, hitAt, tableOf, tooltipOf, type Hit } from './draw';
+import { drawChart, hitAt, stepAt, tableOf, tooltipOf, type Hit } from './draw';
 import { colorChart, readTheme, type ChartTheme } from './palette';
 import type { ChartData, ChartEntity } from './types';
 import './charts.css';
@@ -101,6 +101,13 @@ export function ChartTable({ data }: { data: ChartData }) {
   );
 }
 
+/** The steps being dragged over. */
+function ChartRange({ hits, from, to }: { hits: readonly Hit[]; from: number; to: number }) {
+  const a = hits.find((h) => h.g === from);
+  const b = hits.find((h) => h.g === to);
+  return a && b ? <div className="chart-range" style={{ left: a.x, width: b.x + b.w - a.x, top: a.y, height: a.h }} /> : null;
+}
+
 export function ChartView({
   data,
   width,
@@ -112,6 +119,7 @@ export function ChartView({
   focus = null,
   onMenu,
   onHover,
+  onRange,
 }: {
   data: ChartData;
   width: number;
@@ -130,6 +138,8 @@ export function ChartView({
   focus?: ((s: number, g: number) => boolean) | null;
   /** The mark under the pointer: its group or series; null when it leaves. */
   onHover?: (e: ChartEntity | null) => void;
+  /** Dragged across a chart along x: the first and the last step (`groups`) of the range. A click stays a click. */
+  onRange?: (from: number, to: number) => void;
   /** A mark's context menu (right click). */
   onMenu?: (e: ChartEntity | null, hit: Hit | null, ev: React.MouseEvent) => void;
 }) {
@@ -139,6 +149,10 @@ export function ChartView({
   /** The data as drawn (coloured here when `colorMemory` is given), for the tooltip and clicks. */
   const shown = useRef(data);
   const [hover, setHover] = useState<Hit | null>(null);
+  const drag = useRef<{ x: number; from: number } | null>(null);
+  const [range, setRange] = useState<[number, number] | null>(null);
+  /** The click that ends a drag is none. */
+  const dragged = useRef(false);
   const [themeTick, setThemeTick] = useState(0);
   // A theme switch redraws: the tokens change on the root.
   useEffect(() => {
@@ -166,8 +180,36 @@ export function ChartView({
         style={{ width, height }}
         role="img"
         aria-label={data.valueLabel}
+        onPointerDown={(e) => {
+          dragged.current = false;
+          if (!onRange || e.button !== 0) return;
+          const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
+          drag.current = { x, from: stepAt(hits.current, x) };
+        }}
+        onPointerUp={() => {
+          drag.current = null;
+          if (range) onRange?.(Math.min(...range), Math.max(...range));
+          setRange(null);
+        }}
+        onPointerCancel={() => {
+          drag.current = null;
+          setRange(null);
+        }}
         onPointerMove={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
+          const d = drag.current;
+          if (d && d.from >= 0 && (range || Math.abs(e.clientX - r.left - d.x) > 5)) {
+            if (!range) {
+              // Kept while the pointer leaves the chart on the way.
+              e.currentTarget.setPointerCapture(e.pointerId);
+              dragged.current = true;
+              setHover(null);
+              onHover?.(null);
+              if (tip.current) tip.current.style.display = 'none';
+            }
+            setRange([d.from, stepAt(hits.current, e.clientX - r.left)]);
+            return;
+          }
           const h = hitAt(hits.current, e.clientX - r.left, e.clientY - r.top);
           if (h?.s !== hover?.s || h?.g !== hover?.g) {
             setHover(h);
@@ -190,6 +232,7 @@ export function ChartView({
           if (tip.current) tip.current.style.display = 'none';
         }}
         onClick={(e) => {
+          if (dragged.current) return;
           const r = e.currentTarget.getBoundingClientRect();
           const h = hitAt(hits.current, e.clientX - r.left, e.clientY - r.top);
           const ent = h ? entityOf(shown.current, h) : null;
@@ -203,6 +246,7 @@ export function ChartView({
           onMenu(h ? entityOf(shown.current, h) : null, h, e);
         }}
       />
+      {range && <ChartRange hits={hits.current} from={Math.min(...range)} to={Math.max(...range)} />}
       <div className="chart-tip" ref={tip} style={{ display: 'none' }} />
     </div>
   );

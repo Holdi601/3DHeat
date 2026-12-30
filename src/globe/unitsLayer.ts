@@ -74,6 +74,8 @@ export class UnitsLayer {
   /** The runs of the trails on the GPU, and the stretch of time they cover. */
   private runs: Int32Array = new Int32Array(0);
   private covered: [number, number] = [NaN, NaN];
+  /** Which units the charts' picks leave (by person), and the stretch of time picked there. */
+  private only: { shown: Uint8Array | null; time: [number, number] | null } = { shown: null, time: null };
   private packAgain = false;
   private packedAt = 0;
   private settleUntil = 0;
@@ -129,6 +131,15 @@ export class UnitsLayer {
     return unitsShown(useGlobeUnits.getState());
   }
 
+  /** Shows only some of the units, and of their ways only a stretch of time; null: all. */
+  keep(shown: Uint8Array | null, time: [number, number] | null): void {
+    const o = this.only;
+    if (o.shown === shown && o.time?.[0] === time?.[0] && o.time?.[1] === time?.[1]) return;
+    this.only = { shown, time };
+    this.covered = [NaN, NaN];
+    this.dirty();
+  }
+
   /** The units and trails of the data and match shown. */
   private take(d: Dataset, session: number): void {
     if (this.d === d && this.session === session && this.units) return;
@@ -171,7 +182,7 @@ export class UnitsLayer {
     this.figures.logC = 1 / Math.log2(f.far + 1);
     this.figures.pump();
     const main = useStore.getState();
-    this.units!.build({ time: this.clock, session: s.session, camera: f, dpr, heightAt, now, minPixels: main.team.figurePixels, stale: main.timeline.defaultLifetime });
+    this.units!.build({ time: this.clock, session: s.session, camera: f, dpr, heightAt, now, minPixels: main.team.figurePixels, stale: main.timeline.defaultLifetime, shown: this.only.shown });
     const more = this.trail(d, s, now, heightAt);
     return s.playing || more || slicePending() || this.figures.uploading;
   }
@@ -210,7 +221,7 @@ export class UnitsLayer {
       // A stretch longer than what shows: played on, nothing goes to the GPU for a while.
       const ahead = s.trail === 0 ? 0 : Math.max(5 * s.speed, (b - a) * 0.25);
       this.covered = [a, s.trail === 0 || b + ahead >= end ? Infinity : b + ahead];
-      this.runs = t.runs(this.covered[0], this.covered[1]);
+      this.runs = t.runs(this.covered[0], this.covered[1], this.only.shown);
       this.packAgain = true;
       this.packedAt = -Infinity;
       this.settleUntil = now + 4000;
@@ -235,6 +246,8 @@ export class UnitsLayer {
   }
 
   private span(s: ReturnType<typeof useGlobeUnits.getState>): [number, number] {
+    // A stretch picked in a chart: that part of every way, wherever the clock is.
+    if (this.only.time) return [Math.max(s.recording!.from, this.only.time[0]), Math.min(s.recording!.to, this.only.time[1])];
     return [s.trail === 0 ? s.recording!.from : this.clock - s.trail, this.clock];
   }
 
@@ -242,6 +255,7 @@ export class UnitsLayer {
   private point(t: Trails, from: number): void {
     const u = this.units!;
     const S = TRAIL_STRIDE;
+    if (this.only.time && !(this.clock >= this.only.time[0] && this.clock <= this.only.time[1])) return;
     if (this.tips.data.length < u.count * 2 * S) this.tips.data = new Float32Array(u.count * 3 * S);
     const out = this.tips.data;
     const words = new Uint32Array(out.buffer);

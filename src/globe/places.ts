@@ -16,6 +16,16 @@ export interface PlaceColumn {
   data: Float64Array;
 }
 
+/** Words a row has one of: a side, a type, whose it is. */
+export interface PlaceCategory {
+  name: string;
+  labels: string[];
+  /** Index into `labels`, -1 none. */
+  of: Int32Array;
+  /** The sides (they wear their own colours), or whose row it is. */
+  is?: 'team' | 'who';
+}
+
 /** Rows on the earth. Degrees are whole ten-millionths (about a centimetre): eight bytes a place, exact enough for a street. */
 export interface Places {
   name: string;
@@ -28,6 +38,11 @@ export interface Places {
   /** Metres; null when the rows have no height. */
   alt: Float32Array | null;
   columns: PlaceColumn[];
+  categories?: PlaceCategory[];
+  /** When each row was, seconds; NaN unknown. */
+  time?: Float64Array;
+  /** Whose row each is, as the paths are told apart (`path.names`); -1 nobody's. */
+  who?: Int32Array;
   /** The country a row says it is in (index into `ids`, -1 none), for rows that are sums over an area; else worked out from the place. */
   country?: { ids: string[]; of: Int16Array };
   /** For rows that are cells of a grid: the finest column size (order) that still shows no pattern of the grid itself. */
@@ -86,6 +101,8 @@ export function momentOf(s: string | undefined): number {
 
 /** Most number columns kept: a wide table keeps its first ones. */
 const MAX_COLUMNS = 80;
+/** And most columns of words. */
+const MAX_WORD_COLUMNS = 24;
 
 /** Splits one line of a delimited table, with double quotes. */
 export function splitLine(line: string, sep: string): string[] {
@@ -125,6 +142,50 @@ class Grow {
     return this.a.slice(0, this.n);
   }
 }
+
+/** More different words than this in a column are names of single rows, not kinds of rows. */
+const MAX_WORDS = 20_000;
+
+/** A growing column of words, each different one kept once. */
+class Words {
+  private readonly at = new Map<string, number>();
+  private readonly of = new Grow();
+  /** Too many different ones: given up. */
+  private over = false;
+
+  constructor(readonly name: string) {}
+
+  push(word: string): void {
+    if (this.over) return;
+    const w = word.trim();
+    if (!w) return this.of.push(-1);
+    let i = this.at.get(w);
+    if (i === undefined) {
+      if (this.at.size >= MAX_WORDS) {
+        this.over = true;
+        this.at.clear();
+        this.of.a = new Float64Array(0);
+        return;
+      }
+      this.at.set(w, (i = this.at.size));
+    }
+    this.of.push(i);
+  }
+
+  /** The column; null when nearly every row has its own word, or all the same. */
+  done(): PlaceCategory | null {
+    const n = this.at.size;
+    if (this.over || n < 2 || (n > 50 && n > this.of.n / 2)) return null;
+    return { name: this.name, labels: [...this.at.keys()], of: Int32Array.from(this.of.a.subarray(0, this.of.n)), is: TEAM.test(this.name) ? 'team' : undefined };
+  }
+}
+const TEAM = /^(team|side|coalition|faction|seite|partei)$/i;
+
+/** The columns of words that are worth a chart. */
+const wordsDone = (w: Words[]): PlaceCategory[] | undefined => {
+  const c = w.map((x) => x.done()).filter((x): x is PlaceCategory => !!x);
+  return c.length ? c : undefined;
+};
 
 /** Collects rows into `Places`; every row is kept as it is, none merged. */
 export class PlaceSink {
@@ -257,6 +318,8 @@ async function readDelimited(pieces: Text, name: string): Promise<TableResult> {
   let time = -1;
   let who = -1;
   let when = -1;
+  let words: Words[] = [];
+  let wordCols: number[] = [];
   const names = new Map<string, number>();
   const whose = new Grow();
   const moments = new Grow();
@@ -289,6 +352,8 @@ async function readDelimited(pieces: Text, name: string): Promise<TableResult> {
     if (la >= 0 || pl >= 0) {
       valueCols = numeric([la, lo, pl, al]);
       sink = new PlaceSink(valueCols.map((i) => head![i]));
+      wordCols = head!.map((_, i) => i).filter((i) => ![la, lo, pl, al, when, ...valueCols].includes(i) && head![i] !== '' && pending.some((r) => r[i]?.trim())).slice(0, MAX_WORD_COLUMNS);
+      words = wordCols.map((i) => new Words(head![i]));
     } else {
       valueCols = numeric([code, named, time]);
       table = { name, columns: valueCols.map((i) => head![i]), times: [], rows: [] };
@@ -307,8 +372,9 @@ async function readDelimited(pieces: Text, name: string): Promise<TableResult> {
         if (c) taken = sink.add(c.lat, c.lon, alt, value);
         else sink.miss();
       }
-      if (taken && who >= 0) {
-        const key = (f[who] ?? '').trim();
+      if (taken) wordCols.forEach((c, k) => words[k].push(f[c] ?? ''));
+      if (taken && when >= 0) {
+        const key = who >= 0 ? (f[who] ?? '').trim() : '';
         const at = momentOf(f[when]);
         let i = -1;
         if (key && at === at) {
@@ -376,6 +442,10 @@ async function readDelimited(pieces: Text, name: string): Promise<TableResult> {
     const places = s.done(name);
     // Several rows for each name: paths. One row each is a list of places.
     if (who >= 0 && names.size > 0 && whose.n >= names.size * 3) places.path = { who: Int32Array.from(whose.done()), names: [...names.keys()], time: moments.done() };
+    places.categories = wordsDone(words);
+    const own = who >= 0 && places.categories?.find((c) => c.name === head![who]);
+    if (own) own.is = 'who';
+    if (when >= 0) places.time = timeOf(moments);
     return { kind: 'places', places, weight: places.columns.findIndex((c) => WEIGHT.test(c.name)) };
   }
   const t = table as RegionTable | null;
@@ -386,6 +456,23 @@ async function readDelimited(pieces: Text, name: string): Promise<TableResult> {
   for (const r of t.rows) r.time = to.get(r.time)!;
   t.times = time >= 0 ? order : [];
   return { kind: 'regions', table: t };
+}
+
+/** Rows' moments, when most of them could be read and they differ. */
+function timeOf(g: Grow): Float64Array | undefined {
+  const t = g.done();
+  let good = 0;
+  let same = true;
+  let first = NaN;
+  // Years are numbers of their own, and have a chart as those.
+  let years = true;
+  for (const v of t) {
+    if (v !== v) continue;
+    if (!(v >= 1000 && v <= 3000 && v === Math.floor(v))) years = false;
+    if (!good++) first = v;
+    else if (v !== first) same = false;
+  }
+  return good * 2 > t.length && !same && !years ? t : undefined;
 }
 
 type Json = Record<string, unknown>;
@@ -485,26 +572,38 @@ function readJson(text: string, name: string): TableResult {
   }
   const place = (k: string) => LAT.test(k) || LON.test(k) || PLACE.test(k) || ALT.test(k);
   const cols = numbers(records.length ? records : points.map((f) => f.props), records.length ? place : () => false);
+  const rows = records.length ? records : points.map((f) => f.props);
+  const keys = [...new Set(rows.slice(0, 200).flatMap((r) => Object.keys(r).filter((k) => typeof r[k] === 'string')))];
+  const words = keys.filter((k) => !cols.includes(k) && !WHEN.test(k) && !(records.length && place(k))).slice(0, MAX_WORD_COLUMNS).map((k) => new Words(k));
+  const when = keys.concat(cols).find((k) => WHEN.test(k));
+  const moments = new Grow();
+  const say = (r: Json) => {
+    for (const w of words) w.push(typeof r[w.name] === 'string' ? (r[w.name] as string) : '');
+    if (when) moments.push(momentOf(r[when] === undefined || r[when] === null ? '' : String(r[when])));
+  };
   const sink = new PlaceSink(cols);
   for (let i = 0; i < odd + features.length - points.length; i++) sink.miss();
   for (const { g, props } of points) {
-    for (const c of (g.type === 'Point' ? [g.coordinates] : g.coordinates) as number[][]) sink.add(c[1], c[0], c[2] ?? 0, (k) => val(props[cols[k]]));
+    for (const c of (g.type === 'Point' ? [g.coordinates] : g.coordinates) as number[][]) if (sink.add(c[1], c[0], c[2] ?? 0, (k) => val(props[cols[k]]))) say(props);
   }
   for (const r of records) {
     const key = (re: RegExp) => Object.keys(r).find((k) => re.test(k));
     const la = key(LAT);
     const lo = key(LON);
     const value = (k: number) => val(r[cols[k]]);
-    if (la && lo) sink.add(val(r[la]), val(r[lo]), val(r[key(ALT) ?? ''] ?? 0), value);
-    else {
+    if (la && lo) {
+      if (sink.add(val(r[la]), val(r[lo]), val(r[key(ALT) ?? ''] ?? 0), value)) say(r);
+    } else {
       const pk = key(PLACE);
       const c = pk ? parseCoordinate(String(r[pk])) : null;
-      if (c) sink.add(c.lat, c.lon, 0, value);
-      else sink.miss();
+      if (!c) sink.miss();
+      else if (sink.add(c.lat, c.lon, 0, value)) say(r);
     }
   }
   if (!sink.count) return { kind: 'error', error: sink.rows ? 'noRows' : 'notGeoJson' };
   const places = sink.done(name);
+  places.categories = wordsDone(words);
+  if (when) places.time = timeOf(moments);
   return { kind: 'places', places, weight: places.columns.findIndex((c) => WEIGHT.test(c.name)) };
 }
 

@@ -4,6 +4,7 @@
  * shapes, and answers with columns, totals, shapes and names.
  */
 
+import { ChartCounter, type ChartCount, type ChartsAsk } from './charts';
 import { cellArea, cellCentre, MAX_ORDER, orderFor } from './cells';
 import { layoutCells, packValues, type CellLayout, type CellValues } from './columnsMesh';
 import { BANDS, CellPicture, Days, writeDay } from './days';
@@ -11,7 +12,7 @@ import { GlobeData, type AreaFilter, type Measure, type SetId, type Tally } from
 import { PointSink, type HeatPoints } from './heat';
 import { TarError } from './tar';
 import { DensityGrid, packTile, type GridInfo } from './grid';
-import { E7, readTable, textOf, type Places, type RegionTable } from './places';
+import { E7, readTable, textOf, type PlaceCategory, type Places, type RegionTable } from './places';
 import { isRaster, openRaster, RasterError } from './raster';
 import { rasterPlaces } from './rasterPlaces';
 import { COAST_REACH, decodeRegions, inflateRaw, packHeader, regionArea, RegionIndex, RegionNames, type Region, type RegionSet } from './regions';
@@ -20,7 +21,7 @@ import { decodePopulation } from './sample';
 import { buildShapeMesh, type ShapeMesh } from './shapeMesh';
 import { readTraces, type TraceCrew } from './tracesRead';
 import { LegSink, NO_HEIGHT, type Craft, type TraceRow } from './traces';
-import { EVERY_TRACK, TrackSet, type TrackCount, type TrackFilter, type TrackLevel, type TracksInfo } from './tracks';
+import { EVERY_TRACK, TrackSet, type TrackCount, type TrackCounts, type TrackFilter, type TrackLevel, type TracksInfo } from './tracks';
 
 export type Asset = 'countries-50m' | 'countries-10m' | 'provinces-10m' | 'places' | 'population';
 
@@ -41,6 +42,11 @@ export interface PlacesMeta {
   box: [number, number, number, number];
   /** The rows for the spots, near ones merged; null when there are too many for them. */
   heat: HeatPoints | null;
+  /** Columns of words, for charts. */
+  categories: Array<Pick<PlaceCategory, 'name' | 'labels' | 'is'>>;
+  /** First and last moment, seconds, and lowest and highest place, metres, when the rows say it and they differ. */
+  time: [number, number] | null;
+  alt: [number, number] | null;
   /** The rows also make paths. */
   tracks?: TracksMeta;
   /** The rows are days of traffic added up from their summaries. */
@@ -132,7 +138,7 @@ export interface RegionInfo extends Region {
 
 export interface Ask {
   file: { args: { file: File; lang: string }; answer: LoadResult };
-  rows: { args: { name: string; lat: Int32Array; lon: Int32Array; alt: Float32Array | null; columns: Array<{ name: string; data: Float64Array }>; rows: number; skipped: number }; answer: LoadResult };
+  rows: { args: { name: string; lat: Int32Array; lon: Int32Array; alt: Float32Array | null; columns: Array<{ name: string; data: Float64Array }>; categories?: PlaceCategory[]; time?: Float64Array; who?: Int32Array; rows: number; skipped: number }; answer: LoadResult };
   /** Aircraft traces: archives in parts, or trace files. `words` names the rows' columns. */
   traces: { args: { files: File[]; words: TrackWords }; answer: LoadResult };
   /** Rows of things that move, each with whose it is and when. */
@@ -158,6 +164,13 @@ export interface Ask {
   mesh: { args: { set: SetId; fine: boolean }; answer: { ids: string[]; mesh: ShapeMesh } };
   level: { args: { order: number; height: Measure; colour: Measure; layout: boolean }; answer: { layout: CellLayout | null; values: CellValues; wanted: number } | null };
   filter: { args: { filter: AreaFilter; column: number }; answer: { kept: Tally; all: Tally } };
+  charts: { args: ChartsAsk; answer: ChartCount[] };
+  /** The paths counted for their charts, in the area counted now. */
+  trackCounts: { args: { filter: TrackFilter; gap: number }; answer: TrackCounts | null };
+  /** What the kept rows weigh in each spot (`PlacesMeta.heat`); null: all of them, as they came. */
+  spots: { args: Record<string, never>; answer: Float32Array | null };
+  /** Whose rows are kept, whenever they were: each word of a column of words (1 kept); null: everybody's. */
+  whoKept: { args: { category: number }; answer: Uint8Array | null };
   byRegion: { args: { set: SetId; column: number; all: boolean }; answer: { ids: string[]; tallies: Tally[]; none: Tally } | null };
   tops: { args: { set: SetId }; answer: { ids: string[]; grid: TopGrid } | null };
   pick: { args: { set: SetId; lat: number; lon: number; reach: number }; answer: string | null };
@@ -194,6 +207,11 @@ const MAX_TRACK_CELLS = 3_200_000;
 
 export class DataHost {
   readonly data = new GlobeData();
+  private readonly charts = new ChartCounter(this.data);
+  /** Per row the spot it is part of (-1 none) and what it weighs there. */
+  private spotOf: Int32Array | null = null;
+  private spotWeight: ArrayLike<number> | null = null;
+  private spotCount = 0;
   private readonly loading = new Map<string, Promise<unknown>>();
   tracks: TrackSet | null = null;
   private grid: DensityGrid | null = null;
@@ -261,6 +279,8 @@ export class DataHost {
     this.grid = null;
     this.picture = null;
     this.data.setPlaces(p);
+    this.charts.clear();
+    this.spotOf = this.spotWeight = null;
     const q = this.data.places!;
     let s = 90;
     let n = -90;
@@ -278,8 +298,12 @@ export class DataHost {
     if (spots && q.count <= MAX_SPOT_ROWS) {
       const sink = new PointSink();
       const d = weight >= 0 ? q.columns[weight].data : q.columns.length === 1 && (q.order !== undefined || q.sourceCells) ? q.columns[0].data : null;
-      for (let i = 0; i < q.count; i++) sink.add(q.lat[i] / E7, q.lon[i] / E7, q.alt ? q.alt[i] : 0, d ? (d[i] === d[i] ? d[i] : 1) : 1);
+      const of = new Int32Array(q.count);
+      for (let i = 0; i < q.count; i++) of[i] = sink.add(q.lat[i] / E7, q.lon[i] / E7, q.alt ? q.alt[i] : 0, d ? (d[i] === d[i] ? d[i] : 1) : 1);
       heat = sink.done(q.name);
+      this.spotOf = of;
+      this.spotWeight = d;
+      this.spotCount = heat.count;
       heat.rows = q.rows;
       heat.skipped += q.skipped;
       if (!heat.count) heat = null;
@@ -298,7 +322,21 @@ export class DataHost {
       credit: q.credit ?? null,
       box: [s, w, n, e],
       heat,
+      categories: (q.categories ?? []).map(({ name, labels, is }) => ({ name, labels, is })),
+      time: q.time ? spanOf(q.time) : null,
+      alt: q.alt ? spanOf(q.alt) : null,
     };
+  }
+
+  /** The legs whose rows the filter keeps, whenever they were (the time cuts the paths themselves). */
+  private legsKept(): Uint8Array | null {
+    const t = this.tracks;
+    const who = this.data.places?.who;
+    if (!t || !who || !this.data.filteredBut('time')) return null;
+    let most = 0;
+    for (const c of t.crafts) most = Math.max(most, (c.who ?? -1) + 1);
+    const kept = this.data.whoKept(who, most, 'time');
+    return Uint8Array.from(t.craft, (c) => (t.crafts[c].who === undefined ? 1 : kept[t.crafts[c].who!]));
   }
 
   /** Rows of path in cells for the paths kept, as columns and totals use them. */
@@ -358,7 +396,7 @@ export class DataHost {
     for (let w = 0; w < a.names.length; w++) {
       const rows = order.subarray(n[w], n[w + 1]).sort((x, y) => a.time[x] - a.time[y]);
       sink.add(
-        { id: a.names[w] },
+        { id: a.names[w], who: w },
         Array.from(rows, (i): TraceRow => ({ time: a.time[i], lat: a.lat[i] / E7, lon: a.lon[i] / E7, alt: a.alt ? a.alt[i] : NO_HEIGHT, speed: NaN, track: NaN, stale: false, leg: false, callsign: a.names[w], source: 'other' })),
       );
     }
@@ -422,6 +460,7 @@ export class DataHost {
         if (t.kind === 'places') {
           const { path, lat, lon, alt } = t.places;
           delete t.places.path;
+          t.places.who = path?.who;
           const rows = path && { name: file.name, lat, lon, alt, ...path };
           const meta = this.take(t.places, t.weight);
           if (rows) meta.tracks = (await this.pathsOf(rows)) ?? undefined;
@@ -442,7 +481,7 @@ export class DataHost {
         this.progress(null, '');
       }
     },
-    rows: (a) => this.take({ name: a.name, count: a.lat.length, rows: a.rows, skipped: a.skipped, lat: a.lat, lon: a.lon, alt: a.alt, columns: a.columns }, -1),
+    rows: (a) => this.take({ name: a.name, count: a.lat.length, rows: a.rows, skipped: a.skipped, lat: a.lat, lon: a.lon, alt: a.alt, columns: a.columns, categories: a.categories, time: a.time, who: a.who }, -1),
     traces: async ({ files, words }) => {
       try {
         const got = await readTraces(files, (s) => this.progress(Math.min(0.97, s), files[0].name), this.crew?.());
@@ -461,7 +500,12 @@ export class DataHost {
     },
     tracks: (a) => this.pathsOf(a),
     trackLevel: ({ level }) => this.tracks?.level(level) ?? null,
-    trackMask: ({ filter }) => this.tracks?.mask(filter) ?? null,
+    trackMask: ({ filter }) => {
+      const m = this.tracks?.mask(filter) ?? null;
+      const kept = m && this.legsKept();
+      if (kept) for (let i = 0; i < m.length; i++) m[i] &= kept[i];
+      return m;
+    },
     trackFilter: async ({ filter, gap }) => {
       const t = this.tracks;
       if (!t) return null;
@@ -515,6 +559,8 @@ export class DataHost {
       this.picture = null;
       this.days = null;
       this.data.clear();
+      this.charts.clear();
+      this.spotOf = this.spotWeight = null;
       return null;
     },
     regions: async ({ set, lang }) => {
@@ -554,6 +600,29 @@ export class DataHost {
       if (filter.regions.length) await this.need(filter.set);
       this.data.setFilter(filter);
       return { kept: this.data.total(column), all: this.data.total(column, true) };
+    },
+    charts: async (a) => {
+      if (a.want.some((w) => w.id === 'region')) await this.need(a.set);
+      return this.charts.count(a);
+    },
+    trackCounts: async ({ filter, gap }) => {
+      if (!this.tracks) return null;
+      if (this.data.filter.regions.length) await this.need(this.data.filter.set);
+      return this.tracks.counts(filter, gap, this.data.inArea());
+    },
+    spots: () => {
+      const of = this.spotOf;
+      if (!of || !this.data.filteredBut(null)) return null;
+      const w = this.spotWeight;
+      const out = new Float32Array(this.spotCount);
+      this.data.each(null, [0, this.data.count], (i) => {
+        if (of[i] >= 0) out[of[i]] += w && w[i] === w[i] ? w[i] : 1;
+      });
+      return out;
+    },
+    whoKept: ({ category }) => {
+      const c = this.data.places?.categories?.[category];
+      return c && this.data.filteredBut('time') ? this.data.whoKept(c.of, c.labels.length, 'time') : null;
     },
     byRegion: async ({ set, column, all }) => {
       const s = await this.need(set);
@@ -603,6 +672,17 @@ export class DataHost {
     const km = Math.sqrt(best) * 111.2;
     return km <= 250 ? { name, km } : null;
   }
+}
+
+/** Lowest and highest of the numbers; null when there are none or all are the same. */
+function spanOf(d: ArrayLike<number>): [number, number] | null {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = 0; i < d.length; i++) {
+    if (d[i] < lo) lo = d[i];
+    if (d[i] > hi) hi = d[i];
+  }
+  return hi > lo ? [lo, hi] : null;
 }
 
 function latsOf(polys: Float64Array[][]): [number, number] {
@@ -658,8 +738,8 @@ export function transfers(kind: AskKind, answer: unknown): Transferable[] {
   } else if (kind === 'tops' && answer) {
     const { grid } = answer as NonNullable<Ask['tops']['answer']>;
     add(grid.region, grid.cap);
-  } else if (kind === 'gridTile') {
-    add(answer as Uint16Array | null);
+  } else if (kind === 'gridTile' || kind === 'spots') {
+    add(answer as Uint16Array | Float32Array | null);
   } else if (kind === 'trackLevel' && answer) {
     out.push((answer as TrackLevel).points);
   } else if (kind === 'moving' && answer) {

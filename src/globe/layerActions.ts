@@ -14,8 +14,8 @@ import { downloadBlob } from '../volumes/export';
 import { BANDS, isDay } from './days';
 import { GAP_LIMIT, type LoadResult, type PlacesMeta } from './dataHost';
 import { showHeat } from './heatActions';
-import { areaFilter, REPLAY_SPEEDS, useGlobeLayers, type Compare, type DataMode } from './layerStore';
-import { E7 } from './places';
+import { areaFilter, NO_CHARTS, REPLAY_SPEEDS, useGlobeLayers, type Compare, type DataMode } from './layerStore';
+import { E7, type PlaceCategory } from './places';
 import { useGlobeStore } from './store';
 import { areTraces } from './tracesRead';
 import { EVERY_TRACK } from './tracks';
@@ -38,7 +38,7 @@ globeData.onRestart = () => {
   // The worker ran out of memory: its rows are gone, and the view says so instead of showing old columns.
   run++;
   useGlobeStore.getState().setHeat(null);
-  get().set({ data: null, tracks: null, days: null, bands: null, grid: null, replay: null, table: null, shapes: null, busy: null, totals: null, scale: null, hover: null, error: t('globe.heat.error.tooLarge') });
+  get().set({ data: null, from: null, charts: NO_CHARTS, tracks: null, days: null, bands: null, grid: null, replay: null, table: null, shapes: null, busy: null, totals: null, scale: null, hover: null, error: t('globe.heat.error.tooLarge') });
 };
 
 /** The names, codes and areas of a set, in the current language. */
@@ -72,7 +72,7 @@ function firstHeight(m: PlacesMeta) {
   return { kind: 'count' as const, column: 0 };
 }
 
-function take(r: LoadResult, fly: boolean): void {
+function take(r: LoadResult, fly: boolean, hidden: boolean): void {
   if (r.kind === 'error') return get().set({ busy: null, error: t(`globe.heat.error.${r.error}`, { detail: r.detail ?? '' }) });
   if (r.kind === 'regions') {
     if (!r.rows.length) return get().set({ busy: null, error: t('globe.values.noneKnown', { names: r.unknown.slice(0, 5).join(', ') }) });
@@ -89,7 +89,7 @@ function take(r: LoadResult, fly: boolean): void {
   }
   if (r.kind === 'tracks') {
     const p = r.places!;
-    get().set({ busy: null, error: r.cut.length ? t('globe.paths.cut', { names: r.cut.join(', ') }) : null, data: p, tracks: r, days: null, bands: null, grid: null, trackFilter: EVERY_TRACK, replay: null, gap: GAP_LIMIT, height: { kind: 'sum', column: 0 }, colour: null, order: null, scale: null, hover: null, totals: null, mode: 'paths', spots: false });
+    get().set({ busy: null, error: r.cut.length ? t('globe.paths.cut', { names: r.cut.join(', ') }) : null, data: p, from: null, charts: NO_CHARTS, tracks: r, days: null, bands: null, grid: null, trackFilter: EVERY_TRACK, replay: null, gap: GAP_LIMIT, height: { kind: 'sum', column: 0 }, colour: null, order: null, scale: null, hover: null, totals: null, mode: 'paths', spots: false });
     useGlobeStore.getState().setHeat(null);
     if (fly) flyToBox(p.box);
     return;
@@ -100,21 +100,21 @@ function take(r: LoadResult, fly: boolean): void {
   const data: PlacesMeta = { ...rest, heat: null };
   const gridded = r.order !== null || r.sourceCells !== null;
   const kept = get().mode;
-  const mode: DataMode = grid?.unitless || days ? 'paths' : !heat || gridded ? 'columns' : kept === 'paths' && !tracks ? 'spots' : kept;
-  get().set({ busy: null, error: null, data, tracks, days, bands: null, grid, trackFilter: EVERY_TRACK, replay: null, gap: GAP_LIMIT, height: firstHeight(r), colour: null, order: null, scale: null, hover: null, totals: null, mode, spots: !!heat });
+  const mode: DataMode = hidden ? 'none' : grid?.unitless || days ? 'paths' : !heat || gridded ? 'columns' : kept === 'paths' && !tracks ? 'spots' : kept;
+  get().set({ busy: null, error: null, data, from: null, charts: NO_CHARTS, tracks, days, bands: null, grid, trackFilter: EVERY_TRACK, replay: null, gap: GAP_LIMIT, height: firstHeight(r), colour: null, order: null, scale: null, hover: null, totals: null, mode, spots: !!heat });
   if (heat) showHeat(heat, mode === 'spots');
   else useGlobeStore.getState().setHeat(null);
   if (fly) flyToBox(r.box);
 }
 
 /** Runs one load at a time; a newer one wins. */
-async function load(name: string, ask: () => Promise<LoadResult | null>, fly = true): Promise<void> {
+async function load(name: string, ask: () => Promise<LoadResult | null>, fly = true, hidden = false): Promise<void> {
   const mine = ++run;
   get().set({ busy: { share: null, name }, error: null });
   try {
     const r = await ask();
     if (mine !== run) return;
-    if (r) take(r, fly);
+    if (r) take(r, fly, hidden);
     else get().set({ busy: null });
   } catch (err) {
     if (mine === run) get().set({ busy: null, error: err instanceof Error ? err.message : String(err) });
@@ -137,9 +137,9 @@ export function loadGlobeFiles(files: File[]): Promise<void> {
 /** The shipped example: the people of the world. */
 export const loadPeople = (): Promise<void> => load(t('globe.data.people'), () => globeData.ask('sample', {}));
 
-/** The loaded data's rows, each at its place through the geographic reference, with its number columns. */
-export function dataFromDataset(d: Dataset): Promise<void> {
-  return load(d.name, async () => {
+/** The loaded data's rows, each at its place through the geographic reference, with its columns; `hidden`: only for the charts, not on the map. */
+export async function dataFromDataset(d: Dataset, { fly = true, hidden = false } = {}): Promise<void> {
+  await load(d.name, async () => {
     const frame = geoFrame(d);
     if (!frame) return { kind: 'error', error: 'place' };
     if (d.count > MAX_ROWS) return { kind: 'error', error: 'tooLarge' };
@@ -166,15 +166,37 @@ export function dataFromDataset(d: Dataset): Promise<void> {
     }
     if (!n) return { kind: 'error', error: 'noRows' };
     const cut = n < d.count;
+    const cats = wordsOf(d);
     const args = {
       name: d.name,
       lat: cut ? lat.slice(0, n) : lat,
       lon: cut ? lon.slice(0, n) : lon,
       alt: cut ? alt.slice(0, n) : alt,
       columns: cut ? columns.map((c) => ({ name: c.name, data: c.data.slice(0, n) })) : columns,
+      categories: cats.map((c) => ({ ...c, of: new Int32Array(n) })),
+      time: d.time ? new Float64Array(n) : undefined,
+      who: undefined as Int32Array | undefined,
       rows: d.count,
       skipped: d.count - n,
     };
+    // The same rows again, for their words and times: apart from the places, whose arrays are cut first.
+    let o = 0;
+    for (let r = 0; r < d.count; r++) {
+      if (r && r % ROWS_PER_SLICE === 0) {
+        await pause();
+        if (mine !== run) return null;
+      }
+      if (cut) {
+        const [la, lo] = frame.latLon(d.px[r], d.py[r], d.pz[r]);
+        if (!(la >= -90 && la <= 90) || !Number.isFinite(lo)) continue;
+      }
+      for (let k = 0; k < cats.length; k++) {
+        const v = cats[k].of[r];
+        args.categories[k].of[o] = v < cats[k].labels.length ? v : -1;
+      }
+      if (args.time) args.time[o] = d.time![r];
+      o++;
+    }
     // Whose rows they are and when: paths beside the spots and columns.
     let path: { who: Int32Array; names: string[]; time: Float64Array } | null = null;
     if (d.time && d.personId && d.personLabels.length) {
@@ -197,12 +219,28 @@ export function dataFromDataset(d: Dataset): Promise<void> {
         who[o] = i;
         time[o++] = d.time[r];
       }
-      if (n >= names.length * 3) path = { who, names, time };
+      if (n >= names.length * 3) {
+        path = { who, names, time };
+        args.who = who;
+      }
     }
     const rows = await globeData.ask('rows', args, path ? [] : [args.lat.buffer, args.lon.buffer, args.alt.buffer, ...args.columns.map((c) => c.data.buffer)]);
     if (path && rows.kind === 'places') rows.tracks = (await globeData.ask('tracks', { name: d.name, lat: args.lat, lon: args.lon, alt: args.alt, ...path }).catch(() => null)) ?? undefined;
     return rows;
-  });
+  }, fly, hidden);
+  if (get().data?.name === d.name && !get().busy && !get().error) get().set({ from: d });
+}
+
+/** Most labels a column of words may have to be worth taking over; those of units always are. */
+const MAX_LABELS = 20_000;
+
+/** The loaded data's columns of words: its sides, whose rows they are, and its own. */
+function wordsOf(d: Dataset): Array<Omit<PlaceCategory, 'of'> & { of: ArrayLike<number> }> {
+  const out: Array<Omit<PlaceCategory, 'of'> & { of: ArrayLike<number> }> = [];
+  if (d.teamId && d.teamLabels.length > 1) out.push({ name: t('globe.charts.team'), labels: d.teamLabels, of: d.teamId, is: 'team' });
+  if (d.personId && d.personLabels.length) out.push({ name: t('globe.charts.who'), labels: d.personLabels, of: d.personId, is: 'who' });
+  for (const a of d.attrs) if (a.kind === 'category' && a.categories && a.categories.length > 1 && a.categories.length <= MAX_LABELS) out.push({ name: a.name, labels: a.categories, of: a.data });
+  return out.slice(0, 12);
 }
 
 /** Takes the rows off the map again; countries and the look stay. */
@@ -210,7 +248,7 @@ export function clearGlobeData(): void {
   run++;
   void globeData.ask('clear', {}).catch(() => undefined);
   useGlobeStore.getState().setHeat(null);
-  get().set({ data: null, tracks: null, days: null, bands: null, grid: null, replay: null, table: null, values: get().values?.source === 'shapes' ? get().values : null, rowsBy: null, totals: null, scale: null, hover: null, busy: null, error: null });
+  get().set({ data: null, from: null, charts: NO_CHARTS, tracks: null, days: null, bands: null, grid: null, replay: null, table: null, values: get().values?.source === 'shapes' ? get().values : null, rowsBy: null, totals: null, scale: null, hover: null, busy: null, error: null });
 }
 
 /** Spots, columns or neither. */
@@ -221,7 +259,7 @@ export function setMode(mode: DataMode): void {
 
 /** Counting everything again. */
 export function clearArea(): void {
-  get().set({ picked: [], lat: null, lon: null, ring: null, drawing: null });
+  get().set({ picked: [], lat: null, lon: null, ring: null, drawing: null, charts: { ...get().charts, filters: [], peek: null, cell: null } });
 }
 
 /** Colours the countries by something, or by nothing. */

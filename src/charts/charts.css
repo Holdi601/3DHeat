@@ -33,6 +33,12 @@
   position: relative;
 }
 
+.chart-range {
+  position: absolute;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  pointer-events: none;
+}
+
 .chart-tip {
   position: absolute;
   left: 0;

@@ -35,6 +35,17 @@ export interface TrackCount {
   legs: number;
 }
 
+/** What the charts say of the paths (`TrackSet.counts`). */
+export interface TrackCounts {
+  /** Flights kept by everything set. */
+  legs: number;
+  types: TrackCount[];
+  airlines: TrackCount[];
+  /** Kilometres by hour of the day (UTC), and by height in steps of a kilometre; the last step is everything above. */
+  byHour: number[];
+  byHeight: number[];
+}
+
 export interface TracksInfo {
   legs: number;
   crafts: number;
@@ -279,6 +290,106 @@ export class TrackSet {
       if (a <= b ? h < a || h >= b : h < a && h >= b) return false;
     }
     return true;
+  }
+
+  /**
+   * The paths counted for the charts: flights of each type and airline, and
+   * kilometres in each hour of the day and each kilometre of height. Each
+   * count leaves its own part of the filter out, so what is picked in it can
+   * be changed. `inside` keeps to an area: every piece is looked at along
+   * itself, in steps of `step` metres at most and coarser when there is a lot
+   * of path.
+   */
+  counts(f: TrackFilter, gapLimit: number, inside: ((lat: number, lon: number) => boolean) | null, step = 2000): TrackCounts {
+    const all: TrackFilter = { ...f, types: [], airlines: [], hours: null, alt: null };
+    const mask = this.mask(all);
+    const types = new Set(f.types);
+    const lines = new Set(f.airlines);
+    const T = Float64Array.from(this.types, (x) => (types.size && !types.has(x) ? 1 : 0));
+    const A = Float64Array.from(this.airlines, (x) => (lines.size && !lines.has(x) ? 2 : 0));
+    const byType = new Float64Array(this.types.length);
+    const byLine = new Float64Array(this.airlines.length);
+    const byHour = new Array<number>(24).fill(0);
+    const byHeight = new Array<number>(16).fill(0);
+    const day0 = this.base % 86_400;
+    let by = step;
+    if (inside) {
+      let whole = 0;
+      this.pieces(mask, (_i, _l, m) => void (whole += m));
+      by = Math.max(step, whole / 8e6);
+    }
+    let leg = -1;
+    let typed = false;
+    let lined = false;
+    let legs = 0;
+    let kept = false;
+    this.pieces(mask, (i, l, m) => {
+      if (l !== leg) {
+        leg = l;
+        typed = lined = kept = false;
+      }
+      if (!this.kept(i, all, gapLimit)) return;
+      const h = this.heightOf(i);
+      const hour = (((day0 + (this.time[i] + this.time[i + 1]) / 20) % 86_400) / 3600);
+      const [a, b] = f.hours ?? [0, 24];
+      const off = T[this.type[l]] | A[this.airline[l]] | (f.hours && (a <= b ? hour < a || hour >= b : hour < a && hour >= b) ? 4 : 0) | (f.alt && (h === NO_HEIGHT || h < f.alt[0] || h > f.alt[1]) ? 8 : 0);
+      // More than one part leaves it out: it is in none of the counts.
+      if (off & (off - 1)) return;
+      const share = inside ? this.shareInside(i, m, by, inside) : 1;
+      if (!share) return;
+      if (!(off & ~1) && !typed) {
+        typed = true;
+        byType[this.type[l]]++;
+      }
+      if (!(off & ~2) && !lined) {
+        lined = true;
+        byLine[this.airline[l]]++;
+      }
+      if (!off && !kept) {
+        kept = true;
+        legs++;
+      }
+      if (!(off & ~4)) byHour[Math.floor(hour)] += (m * share) / 1000;
+      if (!(off & ~8) && h > NO_HEIGHT) byHeight[Math.max(0, Math.min(15, Math.floor(h / 1000)))] += (m * share) / 1000;
+    });
+    const list = (n: Float64Array, names: string[]) =>
+      names
+        .map((key, i) => ({ key, legs: n[i] }))
+        .filter((x) => x.key && x.legs)
+        .sort((x, y) => y.legs - x.legs || (x.key < y.key ? -1 : 1));
+    return { legs, types: list(byType, this.types), airlines: list(byLine, this.airlines), byHour, byHeight };
+  }
+
+  /** How much of a piece lies in an area, 0 to 1. */
+  private shareInside(i: number, metres: number, step: number, inside: (lat: number, lon: number) => boolean): number {
+    const k = Math.max(1, Math.min(2000, Math.ceil(metres / step)));
+    const la = this.lat[i] / E7;
+    const lo = this.lon[i] / E7;
+    const dla = this.lat[i + 1] / E7 - la;
+    let dlo = this.lon[i + 1] / E7 - lo;
+    if (dlo > 180) dlo -= 360;
+    else if (dlo < -180) dlo += 360;
+    const far = metres > 60_000 || Math.abs(la) > 85;
+    const a: [number, number, number] = [0, 0, 0];
+    const b: [number, number, number] = [0, 0, 0];
+    if (far) {
+      unit(la, lo, a);
+      unit(la + dla, lo + dlo, b);
+    }
+    let n = 0;
+    for (let j = 0; j < k; j++) {
+      const t = (j + 0.5) / k;
+      let y = la + dla * t;
+      let x = lo + dlo * t;
+      if (far) {
+        const p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+        y = Math.atan2(p[2], Math.hypot(p[0], p[1])) / DEG;
+        x = Math.atan2(p[1], p[0]) / DEG;
+      } else if (x > 180) x -= 360;
+      else if (x < -180) x += 360;
+      if (inside(y, x)) n++;
+    }
+    return n / k;
   }
 
   /** Which of the summary's bands of height a piece is in (`days.ts`); unknown heights in the lowest. */

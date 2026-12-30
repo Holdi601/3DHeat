@@ -51,6 +51,38 @@ export function niceTicks(lo: number, hi: number, n = 4): number[] {
   return out;
 }
 
+const DATE_STEPS = [1, 5, 15, 30, 60, 300, 900, 1800, 3600, 10_800, 21_600, 43_200, 86_400, 172_800, 604_800, 1_209_600];
+
+/** Clean moments from lo to hi (seconds since 1970), about `n` of them: whole minutes, hours, days, months or years, in UTC. */
+export function dateTicks(lo: number, hi: number, n = 4): number[] {
+  const raw = (hi - lo) / Math.max(1, n);
+  const step = DATE_STEPS.find((s) => s >= raw);
+  const out: number[] = [];
+  if (step) {
+    for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(v);
+    return out;
+  }
+  const months = [1, 2, 3, 6, 12, 24, 60, 120, 240].find((m) => m * 2_629_746 >= raw) ?? 600;
+  const d = new Date(lo * 1000);
+  for (let m = Math.ceil((d.getUTCFullYear() * 12 + d.getUTCMonth()) / months) * months; ; m += months) {
+    const v = Date.UTC(Math.floor(m / 12), m % 12) / 1000;
+    if (v > hi) return out;
+    if (v >= lo) out.push(v);
+  }
+}
+
+/** A moment (seconds since 1970, UTC) as finely as a stretch of `span` seconds needs it. */
+export function dateText(s: number, span: number): string {
+  const d = new Date(s * 1000);
+  if (Number.isNaN(d.getTime())) return '';
+  const iso = d.toISOString();
+  if (span < 600) return iso.slice(11, 19);
+  if (span < 86_400) return iso.slice(11, 16);
+  if (span < 5 * 86_400) return `${iso.slice(5, 10)} ${iso.slice(11, 16)}`;
+  if (span < 1000 * 86_400) return iso.slice(0, 10);
+  return iso.slice(0, 7);
+}
+
 /** Seconds as m:ss or h:mm:ss, for time axes. */
 export function clock(s: number): string {
   const neg = s < 0;
