@@ -239,6 +239,20 @@ async fn updates_never_downgrade_put_away_the_same_wait_for_the_game_and_show_pr
     assert_eq!(rec["entries"]["m2"]["extractor_version"], "1.0.0", "the Update that waited was cancelled too");
     assert_eq!(rec["entries"]["m1"]["extractor_version"], "3.0.0", "never made again by the older one");
 
+    // An Update pressed while the regular look asks the tool waits for the look, then runs.
+    std::fs::write(levels.join(".fake-slow.txt"), "20").unwrap();
+    assert!(content_watch::check_now(&m, Some(vec!["heat3d-new".into()])));
+    until("the look to ask the tool", || tool(&content_watch::state(&m), "heat3d-new")["checking"] == true).await;
+    click(&m, &replace).await;
+    assert_eq!(tool(&content_watch::state(&m), "heat3d-new")["queued"], 1);
+    until("the Update that waited", || {
+        let rec: Value = serde_json::from_slice(&std::fs::read(game.join(content_watch::EXTRACT_RECORD)).unwrap()).unwrap();
+        rec["entries"]["m2"]["extractor_version"] == "2.0.0"
+    })
+    .await;
+    std::fs::remove_file(levels.join(".fake-slow.txt")).unwrap();
+    let s = settled(&m, "heat3d-new").await;
+
     // 3. The catalogue made, the items this version cannot read stay new: Update, and the same comes back.
     click(&m, notice(&s, "heat3d-new", "content").unwrap()).await;
     let s = settled(&m, "heat3d-new").await;

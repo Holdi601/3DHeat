@@ -9,7 +9,9 @@
  * Install an extractor -> the look runs by itself and adds the new maps and
  * list (a card says so) -> "Extract new content automatically" off, a new map
  * -> "New maps for Fake game: 1. Extract now?" -> Extract now -> new cars ->
- * "Update the list" (it replaces a file, so it says so and waits) -> the
+ * "Update the list" (it replaces a file, so it says so and waits) -> cars this
+ * version cannot read: after the update it says so once -> an extract's
+ * progress and Cancel -> the
  * Library's status line says "1 new thing for your games" and its list
  * extracts it (a synthetic, empty library answers for the Library's own API)
  * -> Not now stays put away after a reload -> the game running: not looked at.
@@ -88,7 +90,8 @@ for (const until = Date.now() + 300_000; ; ) {
   await new Promise((r) => setTimeout(r, 500));
 }
 
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--renderer-process-limit=2', '--num-raster-threads=2'] });
+// No error reports from a probe (the relay blocked).
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND'] });
 const WAIT = 180_000;
 let game = null;
 
@@ -189,6 +192,35 @@ try {
     for (let i = 0; i < 600 && !readFileSync(join(LEVELS, 'fakegame', 'catalog.json'), 'utf8').includes('c4'); i++) await page.waitForTimeout(100);
     expect(readFileSync(join(LEVELS, 'fakegame', 'catalog.json'), 'utf8').includes('c4'), 'the list was not updated');
     await card.locator('.cw-notice').filter({ hasText: 'New cars' }).waitFor({ state: 'detached', timeout: 60_000 });
+  });
+
+  await step('cars this version cannot read: after "Update the list" the card says so once, without a button', async () => {
+    writeFileSync(join(LEVELS, '.fake-items.txt'), 'car:c1\ncar:c2\ncar:c3\ncar:c4\ncar:unreadable1\n');
+    await lookNow();
+    await notice('New cars for Fake game: 1').getByRole('button', { name: 'Update the list' }).click();
+    const again = notice('Fake game was extracted again. 1 thing could not be read by this version of the extractor.');
+    await again.waitFor({ timeout: 60_000 });
+    expect((await again.getByRole('button', { name: 'Update the list' }).count()) === 0, 'it still offers the same update');
+    await shot('content-3a-again');
+    await again.getByRole('button', { name: 'OK' }).click();
+    await again.waitFor({ state: 'detached' });
+  });
+
+  await step('an extract shows how far it is, and Cancel stops it', async () => {
+    await section.getByLabel('Extract new content automatically').uncheck();
+    // The setting reached the manager before the look (else the look adds the maps by itself).
+    for (let i = 0; i < 100 && (await (await fetch(`${MANAGER}/__heat3d/extractors/content`)).json()).autoExtractNew; i++) await page.waitForTimeout(100);
+    const many = Array.from({ length: 60 }, (_, i) => `n${i + 1}`).join('\n');
+    writeFileSync(join(LEVELS, '.fake-install.txt'), `m1\nm2\nm3\n${many}\n`);
+    await lookNow();
+    // 60 maps, 0.3 s each: long enough to see it and press Cancel on a slow machine.
+    const n = notice('New maps for Fake game: 60');
+    await n.getByRole('button', { name: 'Extract now' }).click();
+    await n.locator('[data-progress]').filter({ hasText: /Extracting \d+ of 60/ }).waitFor({ timeout: 60_000 });
+    await shot('content-3c-progress');
+    await n.getByRole('button', { name: 'Cancel' }).click();
+    await n.locator('[data-progress]').waitFor({ state: 'detached', timeout: 60_000 });
+    expect(!existsSync(join(LEVELS, 'fakegame', 'n60.glb')), 'Cancel did not stop the extract');
   });
 
   await step('the Library says "1 new thing for your games" and its list extracts it', async () => {
