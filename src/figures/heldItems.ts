@@ -76,6 +76,14 @@ export function matchItem(name: string, items: readonly PackItem[]): PackItem | 
   return best;
 }
 
+/** Knives and things thrown, by the game's own name; what fires them is none (`oneHanded`). */
+const ONE_HAND = /knife|bayonet|karambit|dagger|machete|tomahawk|hatchet|grenade|molotov|flash_?bang|cs_?gas|decoy/i;
+const FIRES = /launcher|gl\b|m203|m320|m32/i;
+/** Whether an item is held in one hand, the other arm free: a knife, a grenade. By its name; one not known so is held in both. */
+export function oneHanded(name: string): boolean {
+  return ONE_HAND.test(name) && !FIRES.test(name);
+}
+
 export interface HeldItems {
   /** Per person (`Dataset.personId`): the model of the item their figure holds (`PackItem.model`), '' none. */
   model: string[];
@@ -91,6 +99,8 @@ export interface HeldItems {
   rowCodes: Uint8Array;
   /** The model of the item a row's hands hold, '' none (or none the pack has). */
   at: (row: number) => string;
+  /** Whether a row's item is held in one hand (`oneHanded`). */
+  single: (row: number) => boolean;
   /** The item names no pack unit matches, and at how many rows (drawn as empty hands). */
   missing: Map<string, number>;
   /** The item names matched, and the unit each is. */
@@ -181,7 +191,8 @@ export function heldItems(d: ItemTable, items: readonly PackItem[]): HeldItems |
     codes[r] = mine >= 0 && unit[r] !== mine ? (a & 7) + EMPTY_HANDS : a;
     rowCodes[r] = mine >= 0 && unit[r] < 0 ? (a & 7) + EMPTY_HANDS : a;
   }
-  return { model, codes, rowCodes, at: (r) => units[unit[r]]?.model ?? '', missing, matched };
+  const one = units.map((u) => [u.id, ...u.names].some(oneHanded));
+  return { model, codes, rowCodes, at: (r) => units[unit[r]]?.model ?? '', single: (r) => one[unit[r]] ?? false, missing, matched };
 }
 
 const cache = new WeakMap<object, { key: string; value: HeldItems | null }>();

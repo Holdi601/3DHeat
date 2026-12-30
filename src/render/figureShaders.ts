@@ -524,6 +524,7 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
     // Holding the weapon (personRig.ts WEAPON_ARMS): the arms before the chest, the hands in together.
     vec3 wa = mix(${glslPick('wcode', WEAPON_ARMS.map((a) => `vec3(${a.map(f).join(', ')})`), 'vec3(0.0)')}, ${glslPick('wto', WEAPON_ARMS.map((a) => `vec3(${a.map(f).join(', ')})`), 'vec3(0.0)')}, wm);
     if (reach > 0 && limb < 4.5) wa += mix(${glslPick('reach * 8 - 8 + wcode', REACH_PICK.map((a) => `vec3(${a.map(f).join(', ')})`), 'vec3(0.0)')}, ${glslPick('reach * 8 - 8 + wto', REACH_PICK.map((a) => `vec3(${a.map(f).join(', ')})`), 'vec3(0.0)')}, wm);
+    if (wcode == ${WEAPON.single} && limb < 4.5) wa = vec3(0.0);
     if (act == ${ACTION.reload} && limb < 4.5) wa.y -= 0.45 * sp;
     float kw = wa.x != 0.0 ? up * alive : 0.0;
     elbow = mix(elbow, wa.x, kw);
@@ -738,6 +739,7 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     // Holding the weapon (personRig.ts WEAPON_ARMS): the arms before the chest, the hands in together.
     var wa = mix(${wgslPick('wcode', WEAPON_ARMS.map((a) => `vec3<f32>(${a.map(f).join(', ')})`), 'vec3<f32>(0.0)')}, ${wgslPick('wto', WEAPON_ARMS.map((a) => `vec3<f32>(${a.map(f).join(', ')})`), 'vec3<f32>(0.0)')}, wm);
     if (reach > 0i && limb < 4.5) { wa += mix(${wgslPick('reach * 8i - 8i + wcode', REACH_PICK.map((a) => `vec3<f32>(${a.map(f).join(', ')})`), 'vec3<f32>(0.0)')}, ${wgslPick('reach * 8i - 8i + wto', REACH_PICK.map((a) => `vec3<f32>(${a.map(f).join(', ')})`), 'vec3<f32>(0.0)')}, wm); }
+    if (wcode == ${WEAPON.single}i && limb < 4.5) { wa = vec3<f32>(0.0); }
     if (act == ${ACTION.reload} && limb < 4.5) { wa.y -= 0.45 * sp; }
     let kw = select(0.0, up * alive, wa.x != 0.0);
     elbow = mix(elbow, wa.x, kw);

@@ -976,8 +976,11 @@ export class FigureReplay {
     if (!dead && !act) [act, prog] = arms && own ? armsBetween(changeAt(d.time!, own, time, ARMS_S, (r) => arms[this.said?.[r] ?? r])) : weaponArms(arms, row);
     // An item in the hands and no word of how: carried at the ready, up from below where it is another than before.
     if (items && !dead && !act && items.at(row)) [act, prog] = own ? armsWithNew(this.weaponCol?.[row] || WEAPON.ready, changeAt(d.time!, own, time, SWAP_S, (r) => itemNumber(items.at(r)))) : [ACTION.weapon, WEAPON.ready / 63];
+    // A knife or a grenade in one hand, there at once (the way up from below has both hands on it).
+    const single = !!items && (this.weaponCol?.[row] || WEAPON.ready) === WEAPON.ready && items.single(row);
+    if (single && act === ACTION.weapon) prog = WEAPON.single / 63;
     // A shot from the way it is held.
-    if (act === ACTION.fire) prog = shotFrom(items ? this.weaponCol?.[row] || WEAPON.ready : arms ? arms[row] : 0, prog);
+    if (act === ACTION.fire) prog = shotFrom(single ? WEAPON.single : items ? this.weaponCol?.[row] || WEAPON.ready : arms ? arms[row] : 0, prog);
     // Figures larger than life take longer strides.
     const units = unitsPerMetreOf(d);
     const big = size / Math.max(1e-9, units);

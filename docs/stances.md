@@ -83,7 +83,7 @@ They are label values and card values (**Weapon held**, **State**, **Side**), an
 - The foot on the ground stays where it stands while the body passes over it; the stride grows with the speed. Moving backwards they step backwards, going aside the legs turn that way and the upper body keeps looking where the player looked.
 - Everything follows from the time on the playhead alone. Slow motion, playing backwards and jumping to a moment show the same pose at the same time.
 - In crowds of thousands of people - many matches played over each other -, drawn whole on the graphics card, everyone walks, crouches, lies and jumps too. There a killed person falls, but the actions (reload, plant) and the hands up or bound are not played.
-- Counter-Strike people hold the weapon, knife or grenade their row names, from the model pack, at the ready; another one comes up from below. Without that column in the load the hands are empty. On a long gun the left hand goes forward to the handguard (where the model names no place for it, an estimate from its length).
+- Counter-Strike people hold the weapon, knife or grenade their row names, from the model pack, at the ready; another one comes up from below. Without that column in the load the hands are empty. A knife or a grenade is held in the right hand alone, the left arm swings. On a long gun the left hand goes forward to the handguard (where the model names no place for it, an estimate from its length).
 - One who stands and looks round turns the body over the feet first; past fifty degrees the feet step round after it.
 - The arms take a quarter of a second from one way of holding the weapon to another. A shot is fired from the way it is held.
 

@@ -871,9 +871,10 @@ export const ARMS_BOUND = [0.15, -0.45, 0.22] as const;
 /**
  * How the hands hold the weapon (`ACTION.weapon`; the pose word's progress times 63 is the state): carried at the
  * hip, pointed down (low ready), pointed up (high ready), at the eye (aiming down the sights), put away (holstered),
- * cowering (crouched, the hands over the head: the game's own word for a person's state, not one guessed here).
+ * cowering (crouched, the hands over the head: the game's own word for a person's state, not one guessed here), at the
+ * ready in one hand (a knife, a grenade: `heldItems.ts` `oneHanded`), the left arm free.
  */
-export const WEAPON = { ready: 1, low: 2, high: 3, ads: 4, holstered: 5, cower: 6 } as const;
+export const WEAPON = { ready: 1, low: 2, high: 3, ads: 4, holstered: 5, cower: 6, single: 7 } as const;
 /**
  * The arms of a figure with free arms for each `WEAPON` state (index), as if holding a long gun before the chest: the
  * elbow's and the shoulder's turn (radians, forward and up positive) and the turn about the up axis at the shoulder
@@ -887,6 +888,7 @@ export const WEAPON_ARMS: readonly (readonly [number, number, number])[] = [
   [1.4, 0.72, 0.55],
   [0, 0, 0],
   [1.55, 1.68, 1],
+  [1.4, 0.45, 0.55],
 ];
 /** How far before the grip the left hand takes a long gun, metres, by the stance word's `reach`. */
 export const REACH_M = [0, 0.16, 0.27, 0.38] as const;
@@ -908,7 +910,7 @@ export function reachOf(ahead: number): number {
 }
 
 /** The turn of a figure's own weapon (and the arms holding it) from its aim for each `WEAPON` state, radians. */
-export const WEAPON_HOLD = [0, 0, -0.6, 0.8, 0, -1.3, -1.3] as const;
+export const WEAPON_HOLD = [0, 0, -0.6, 0.8, 0, -1.3, -1.3, 0] as const;
 /**
  * On the way between two states: codes from `WEAPON_WAY` on, sixteen steps from the ready to each of `WEAPON_WAYS`
  * (every other way goes by the ready). Below them, with `EMPTY_HANDS` over it, a state alone. A shot carries the state
@@ -1121,6 +1123,8 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
       const d = WEAPON_REACH[st.reach - 1];
       for (let i = 0; i < 3; i++) wa[i] += mix(d[wcode]?.[i] ?? 0, d[wto]?.[i] ?? 0, wm);
     }
+    // An item in one hand: the left arm hangs and swings.
+    if (limb === LIMB.armL && wcode === WEAPON.single) wa.fill(0);
     // Reloading the left hand goes down for the magazine and back.
     if (act === ACTION.reload && limb === LIMB.armL) wa[1] -= 0.45 * Math.sin(PI * pr);
     const kw = wa[0] !== 0 ? up * alive : 0;

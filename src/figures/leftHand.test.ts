@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { oneHanded } from './heldItems';
 import { MESH_STRIDE } from './instances';
 import { ACTION, gaitWord, LIMB, personArticulate, poseWord, REACH_M, reachOf, readyGrip, stanceParts, stanceWord, WEAPON, type PersonRig } from './personRig';
 
@@ -28,6 +29,31 @@ function apart(state: number, reach: number, ahead: number, aim = 0): number {
   personArticulate(item, 0, grip[0] + ahead, grip[1], grip[2], A, B, C, true, 0, b);
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 }
+
+describe('an item held in one hand', () => {
+  const armR = row(points.shoulder_r, points.elbow_r, LIMB.armR);
+  const hand = (m: Float32Array, side: number, act: number, code: number, reach = 0, speed = 0) => {
+    const o = [0, 0, 0];
+    personArticulate(m, 0, 0.09, 0.84, 0.25 * side, gaitWord(speed, 0.3), poseWord(1, 0, 0, act, code / 63), stanceWord(0, false, 0, 0, reach), true, 0, o);
+    return o;
+  };
+  it('leaves the left arm as an empty one, standing and running, and the right hand where the item is', () => {
+    for (const speed of [0, 60])
+      for (const reach of [0, 2]) {
+        const free = hand(arm, -1, 0, 0, 0, speed);
+        const single = hand(arm, -1, ACTION.weapon, WEAPON.single, reach, speed);
+        for (let i = 0; i < 3; i++) expect(single[i]).toBeCloseTo(free[i], 5);
+        const ready = hand(armR, 1, ACTION.weapon, WEAPON.ready, 0, speed);
+        const held = hand(armR, 1, ACTION.weapon, WEAPON.single, reach, speed);
+        for (let i = 0; i < 3; i++) expect(held[i]).toBeCloseTo(ready[i], 5);
+      }
+    expect(Math.hypot(...hand(arm, -1, ACTION.weapon, WEAPON.ready).map((v, i) => v - hand(arm, -1, 0, 0)[i]))).toBeGreaterThan(0.2);
+  });
+  it('is a knife or a grenade by its name, no gun, no launcher', () => {
+    for (const n of ['Knife', 'weapon_knife_karambit', 'weapon_bayonet', 'High Explosive Grenade', 'Molotov', 'Flashbang', 'Grenade_CSGas_V2', 'Melee_Knife']) expect(oneHanded(n), n).toBe(true);
+    for (const n of ['AK-47', 'Glock-18', 'C4 Explosive', 'Launcher_M320_Bang', 'M32A1_Gas', 'Grenade launcher', 'BallisticShield', '']) expect(oneHanded(n), n).toBe(false);
+  });
+});
 
 describe('the left hand on a long gun', () => {
   it('is at the handguard, however far ahead it is, in every way the weapon is held', () => {

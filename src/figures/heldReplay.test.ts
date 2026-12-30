@@ -118,6 +118,8 @@ describe('people drawn with the item they hold', () => {
     expect(beside(1)).toBe('item@model:heldtest:primary_ht416');
     expect(beside(2)).toBe('');
     expect(beside(3, fr.kindOf(d, 3)!)).toBe('');
+    // No knife or grenade among them: both hands.
+    expect([0, 2, 4].map((r) => fr.heldItems(d)!.single(r))).toEqual([false, false, false]);
     // A figure that holds its item already draws none beside it.
     expect(beside(0, fr.heldKind(d, 0, officer))).toBe('');
   });
