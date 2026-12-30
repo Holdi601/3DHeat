@@ -12,6 +12,7 @@
 import { create } from 'zustand';
 import type { CatalogItem } from '../../data/catalogIndex';
 import { ModelLoader, type LoadedModel } from '../../data/modelLoader';
+import { shapeOf } from '../../data/shapeHash';
 import type { ModelUrl } from '../../data/modelParse';
 import { IMPORT_DEFAULT_LOD, LOD_TARGETS } from '../../data/simplify';
 import { surfaceMapsOn } from '../../render/figureSkins';
@@ -126,10 +127,19 @@ async function follow(): Promise<void> {
   try {
     loader.atlasMax = hooks.atlasMax();
     const src = hooks.model(item.path);
-    const m = await loader.load(src, LOD_TARGETS[IMPORT_DEFAULT_LOD], undefined, undefined, undefined, want ? hooks.model(want) : null);
+    // The drawn level's shape: where the level read again has the same, the worker sends its textures alone, so no
+    // frame receives, compares or frees the geometry drawn already (`data/shapeHash.ts`).
+    const shape = level.atlas ? shapeOf(level.vertices) : undefined;
+    const m = await loader.load(src, LOD_TARGETS[IMPORT_DEFAULT_LOD], undefined, undefined, undefined, want ? hooks.model(want) : null, shape);
     const now = useStore.getState().level;
     // Another level picked meanwhile: this one is not put over it.
     if (now !== level) return;
+    if (m.sameShape) {
+      // Its textures only; without an atlas (it could not be packed) the level stays as it is drawn.
+      if (m.atlas) useStore.getState().patchLevel({ tileRects: m.tileRects ?? null, atlas: m.atlas, surface: m.surface ?? null, showTexture: level.showTexture });
+      useLevelSurfaces.setState({ drawn: want });
+      return;
+    }
     const patch = await surfacedLevel(level, {
       vertices: m.vertices,
       indices: m.indices,

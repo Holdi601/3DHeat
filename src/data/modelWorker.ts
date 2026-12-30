@@ -9,6 +9,7 @@ import type { MirroredGame } from './frames';
 import { errorMsg, msg, type Msg } from './msg';
 import { buildRemap, compactGeometry, simplifyIndices, STRUCTURE_BUDGET_SHARE } from './simplify';
 import { buffersIn } from './transferables';
+import { shapeHash } from './shapeHash';
 import { packParts, partBuffers, type PackedParts } from './partTable';
 
 /**
@@ -36,6 +37,11 @@ export interface ModelRequest {
   atlasMax?: number;
   /** The level's surface maps beside it (`<level>.surfaces.glb`), at Level detail: Full only (`surfaceFileFor`). */
   surfaces?: File | ModelUrl | null;
+  /**
+   * The drawn level's shape (`shapeHash`): the same file read again for its textures. Where the new level's shape is
+   * the same, its geometry is not sent back (`sameShape`), only its textures.
+   */
+  sameShapeAs?: string;
 }
 
 export type ModelResponse =
@@ -43,6 +49,13 @@ export type ModelResponse =
   | {
       id: number;
       kind: 'done';
+      /** The level's shape (`shapeHash`), for a later read of the same file for its textures (`sameShapeAs`). */
+      shape: string;
+      /**
+       * The shape is the one asked about (`ModelRequest.sameShapeAs`): the geometry arrays are sent empty, the
+       * textures (atlas, surface, tile places) as made.
+       */
+      sameShape?: boolean;
       vertices: Float32Array;
       /**
        * Per-vertex colour, or null when the source file carried none.
@@ -117,7 +130,7 @@ export type ModelResponse =
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
 
 ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
-  const { id, file, targetTriangles, overrides, only, atlasMax, surfaces } = ev.data;
+  const { id, file, targetTriangles, overrides, only, atlasMax, surfaces, sameShapeAs } = ev.data;
   const post = (r: ModelResponse, transfer?: Transferable[]) =>
     transfer ? ctx.postMessage(r, transfer) : ctx.postMessage(r);
 
@@ -314,16 +327,61 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
       classes,
       classification.why,
     );
+    const tileRects = packed.uvTiles ? (atlas?.tileRects ?? null) : null;
+    const uvBlend = packed.uvTiles ? packed.blend : null;
+    const shape = shapeHash([packed.vertices, packed.colours, packed.uvs, packed.uvTiles, uvBlend, groundIndices, structureIndices, structureEdges, waterIndices, navIndices]);
+    if (sameShapeAs && shape === sameShapeAs) {
+      // The level drawn already: only its textures go back.
+      const none = new Uint32Array(0);
+      post(
+        {
+          id,
+          kind: 'done',
+          shape,
+          sameShape: true,
+          vertices: new Float32Array(0),
+          colours: null,
+          uvs: null,
+          uvTiles: null,
+          tileRects,
+          uvBlend: null,
+          atlas: atlas?.atlas ?? null,
+          surface: atlas?.surface ?? null,
+          groundIndices: none,
+          structureIndices: none,
+          structureGlass: glass0.length,
+          structureEdges: none,
+          waterIndices: none,
+          navIndices: none,
+          groundTriangles: groundIndices.length / 3,
+          structureTriangles: structureIndices.length / 3,
+          waterTriangles: waterIndices.length / 3,
+          sourceGroundTriangles: sourceGround,
+          sourceStructureTriangles: sourceStructure,
+          error: Math.max(ground.error, structure.error),
+          bounds: raw.bounds,
+          groundBand: { minY: 0, maxY: 1 },
+          parts: packParts([], [], []),
+          partRuns: { ground: null, structure: null, water: null, nav: null },
+          partBounds: new Float32Array(0),
+          breakables: null,
+          plants: null,
+        },
+        tileRects ? [tileRects.buffer] : [],
+      );
+      return;
+    }
     post(
       {
         id,
         kind: 'done',
+        shape,
         vertices: packed.vertices,
         colours: packed.colours,
         uvs: packed.uvs,
         uvTiles: packed.uvTiles,
-        tileRects: packed.uvTiles ? (atlas?.tileRects ?? null) : null,
-        uvBlend: packed.uvTiles ? packed.blend : null,
+        tileRects,
+        uvBlend,
         atlas: atlas?.atlas ?? null,
         surface: atlas?.surface ?? null,
         ...(raw.env ? { env: raw.env } : {}),

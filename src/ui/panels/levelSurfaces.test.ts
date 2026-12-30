@@ -3,12 +3,12 @@ import type { CatalogItem } from '../../data/catalogIndex';
 import type { LoadedModel } from '../../data/modelLoader';
 import type { ModelLevel } from '../../render/level';
 
-const loads: Array<{ surfaces: unknown; resolve: (m: LoadedModel) => void }> = [];
+const loads: Array<{ surfaces: unknown; sameShapeAs: unknown; resolve: (m: LoadedModel) => void }> = [];
 vi.mock('../../data/modelLoader', () => ({
   ModelLoader: class {
     atlasMax: number | undefined;
-    load(_f: unknown, _t: number, _p: unknown, _o: unknown, _only: unknown, surfaces: unknown) {
-      return new Promise<LoadedModel>((resolve) => loads.push({ surfaces, resolve }));
+    load(_f: unknown, _t: number, _p: unknown, _o: unknown, _only: unknown, surfaces: unknown, sameShapeAs: unknown) {
+      return new Promise<LoadedModel>((resolve) => loads.push({ surfaces, sameShapeAs, resolve }));
     }
     cancel() {}
   },
@@ -17,6 +17,7 @@ vi.mock('../../data/modelLoader', () => ({
 const { followLevelSurfaces, surfacedLevel, surfacesWanted, useLevelSurfaces } = await import('./levelSurfaces');
 const { useStore } = await import('../../state/store');
 const { useLevelDetail } = await import('../../render/levelDetail');
+const { rememberShape } = await import('../../data/shapeHash');
 
 function level(name: string, tag: string, n = 9): ModelLevel {
   return {
@@ -132,6 +133,39 @@ describe("a level's surface maps beside it", () => {
       loads[1].resolve({ ...level('Test.glb', 'x'), atlas: new Blob(['plain']) } as unknown as LoadedModel);
       await tick();
       expect(useLevelSurfaces.getState().drawn).toBeNull();
+    } finally {
+      stop();
+    }
+  });
+
+  it("ask for the textures alone where the drawn level's shape is known, and put them on without its geometry", async () => {
+    const stop = followLevelSurfaces({
+      items: () => Promise.resolve([item()]),
+      model: (path) => ({ name: path, url: `http://x/${path}` }),
+      levelOf: () => {
+        throw new Error('the whole level is never swapped for textures alone');
+      },
+      atlasMax: () => 8192,
+    });
+    try {
+      const drawn = level('Test.glb', 'old');
+      rememberShape(drawn.vertices, 'shape-1');
+      useStore.getState().setLevel(drawn);
+      useLevelDetail.getState().set('full');
+      await tick();
+      expect(loads).toHaveLength(1);
+      expect(loads[0].sameShapeAs).toBe('shape-1');
+      const finer = new Blob(['finer']);
+      const rects = new Float32Array(4);
+      // The worker found the same shape: empty geometry, the textures as made.
+      loads[0].resolve({ sameShape: true, shape: 'shape-1', vertices: new Float32Array(0), indices: new Uint32Array(0), atlas: finer, surface: null, tileRects: rects } as unknown as LoadedModel);
+      await tick();
+      const now = useStore.getState().level as ModelLevel;
+      expect(now.atlas).toBe(finer);
+      expect(now.tileRects).toBe(rects);
+      expect(now.vertices).toBe(drawn.vertices);
+      expect(now.indices).toBe(drawn.indices);
+      expect(useLevelSurfaces.getState()).toMatchObject({ loading: false, drawn: 'r6/Test.surfaces.glb' });
     } finally {
       stop();
     }

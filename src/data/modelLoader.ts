@@ -6,6 +6,7 @@ import type { Breakables } from './breakables';
 import type { MirroredGame } from './frames';
 import type { LevelPlants } from '../render/plants';
 import { unpackParts } from './partTable';
+import { rememberShape } from './shapeHash';
 
 export interface ModelProgress {
   label: string;
@@ -13,6 +14,13 @@ export interface ModelProgress {
 }
 
 export interface LoadedModel {
+  /** The level's shape (`data/shapeHash.ts`); also kept by its vertex array (`shapeOf`). */
+  shape?: string;
+  /**
+   * Read again for its textures with `sameShapeAs` and the shape was the same: the geometry arrays are empty, only
+   * the textures (atlas, surface, tile places) count.
+   */
+  sameShape?: boolean;
   vertices: Float32Array;
   /** Per-vertex colour, or null when the source carried none. */
   colours: Float32Array | null;
@@ -106,6 +114,7 @@ export class ModelLoader {
     overrides?: Record<string, PartClass>,
     only?: 'structures',
     surfaces?: File | ModelUrl | null,
+    sameShapeAs?: string,
   ): Promise<LoadedModel> {
     this.cancel();
     const worker = new Worker(new URL('./modelWorker.ts', import.meta.url), { type: 'module' });
@@ -128,7 +137,10 @@ export class ModelLoader {
         if (msg.kind === 'error') done.reject(new Error(say(msg.message)));
         else {
           const parts = unpackParts(msg.parts, say);
+          if (!msg.sameShape) rememberShape(msg.vertices, msg.shape);
           done.resolve({
+            shape: msg.shape,
+            ...(msg.sameShape ? { sameShape: true } : {}),
             vertices: msg.vertices,
             colours: msg.colours,
             uvs: msg.uvs,
@@ -172,7 +184,7 @@ export class ModelLoader {
         if (this.worker === worker) this.worker = null;
         done?.reject(new Error(ev.message || say(message('data.modelLoader.crashed'))));
       };
-      worker.postMessage({ id, file, targetTriangles, overrides, ...(only ? { only } : {}), ...(this.atlasMax ? { atlasMax: this.atlasMax } : {}), ...(surfaces ? { surfaces } : {}) } satisfies ModelRequest);
+      worker.postMessage({ id, file, targetTriangles, overrides, ...(only ? { only } : {}), ...(this.atlasMax ? { atlasMax: this.atlasMax } : {}), ...(surfaces ? { surfaces } : {}), ...(sameShapeAs ? { sameShapeAs } : {}) } satisfies ModelRequest);
     });
   }
 
