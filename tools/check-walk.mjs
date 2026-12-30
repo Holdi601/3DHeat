@@ -76,7 +76,14 @@ try {
       const best = {};
       const offer = (kind, score, p, t) => {
         if (only && !only.includes(kind)) return;
-        if (!best[kind] || score > best[kind].score) best[kind] = { score, p, t };
+        // The best moment of each of a few people: one may be out of sight then.
+        const l = (best[kind] ??= []);
+        const own = l.find((x) => x.p === p);
+        if (own) {
+          if (score > own.score) Object.assign(own, { score, t });
+        } else l.push({ score, p, t });
+        l.sort((a, b) => b.score - a.score);
+        l.length = Math.min(l.length, 5);
       };
       const people = [];
       for (let p = 0; p + 1 < idx.start.length && people.length < 200; p++) {
@@ -89,7 +96,10 @@ try {
           const r = idx.rows[k];
           if (Number.isFinite(d.px[r]) && (!rows.length || d.time[r] - d.time[rows[rows.length - 1]] > 1e-3)) rows.push(r);
         }
-        if (rows.length < 20) continue;
+        // Nor who never looks anywhere: doors and things on the ground.
+        if (rows.length < 20 || (d.yaw && !rows.some((r) => Number.isFinite(d.yaw[r])))) continue;
+        // Grenades, gadgets and shells have tracks too.
+        if (t && !t.person && !t.rig && t.domain !== 'person') continue;
         people.push({ p, kind, person: !!t?.person || /person/.test(JSON.stringify(t?.domain ?? '')) });
         const tr = end(trackSteps(d, cols, { rows, from: 0, to: rows.length }, 0.9, p));
         const t0 = d.time[rows[0]];
@@ -112,6 +122,8 @@ try {
           const back = tr.phaseAt(s + 0.1, NaN, NaN) < tr.phaseAt(s - 0.1, NaN, NaN);
           const even = 1 - (hi - lo) / Math.max(0.5, hi);
           const [y, row] = yawAt(s);
+          // Between two rounds, or where they are out of sight, there is nothing to see.
+          if ([-0.5, -0.25, 0, 0.25, 0.5].some((o) => s + o - d.time[yawAt(s + o)[1]] > 0.3)) continue;
           const turn = Math.abs(((yawAt(s + 0.4)[0] - yawAt(s - 0.4)[0] + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
           const up = m.level < 0.2;
           const fwd = Math.abs(m.legs) < 0.4 && !back;
@@ -147,8 +159,11 @@ try {
   );
   console.log(`${name}: ${found.people.length} people, ${found.units} units a metre, posture ${found.posture ?? 'none'}`);
   console.log(`  figures: ${[...new Set(found.people.map((x) => x.kind))].slice(0, 12).join(', ')}`);
-  for (const [kind, m] of Object.entries(found.best)) {
-    const r = await page.evaluate(
+  for (const [kind, all] of Object.entries(found.best)) {
+    let r = null;
+    let m = all[0];
+    for (m of all) {
+    r = await page.evaluate(
       async ([p, t, moving]) => {
         const h = globalThis.__3dheat;
         const e = globalThis.__3dheat_engine;
@@ -174,7 +189,9 @@ try {
           cam.moved = true;
         };
         place();
-        for (let i = 0; i < 90; i++) await raf();
+        // The models come from their files first.
+        for (let i = 0; i < (globalThis.__walk.seen ? 90 : 1200); i++) await raf();
+        globalThis.__walk.seen = true;
         const words = [];
         for (let i = 0; i < 6; i++) {
           st.getState().seek(t - 0.35 + i * 0.14);
@@ -197,8 +214,11 @@ try {
       },
       [m.p, m.t, !/stand|turn|death/.test(kind)],
     );
+    if (r) break;
+    }
     if (!r) {
-      console.log(`  ${kind}: person ${m.p} at ${m.t.toFixed(2)} s is not drawn`);
+      failed++;
+      console.log(`  ${kind}: none of ${all.map((x) => `${x.p} at ${x.t.toFixed(2)} s`).join(', ')} is drawn`);
       continue;
     }
     writeFileSync(`${OUT}/${kind}.jpg`, Buffer.from(r.url.split(',')[1], 'base64'));

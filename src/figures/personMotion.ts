@@ -645,6 +645,42 @@ function* posture(d: Dataset, c: PostureColumns | null, out: PersonTrack, every:
   }
 }
 
+/** From the last row on their feet to the first one up again, and the heading they had before. */
+export interface Fall {
+  from: number;
+  to: number;
+  yaw: number;
+}
+
+/** When a person is down with no heading told but 0 (`PersonMotions.fallHeading`). */
+export function falls(d: Dataset, downed: ArrayLike<number>, r: PathRows): Fall[] {
+  const out: Fall[] = [];
+  let up = NaN;
+  let at = 0;
+  let now: Fall | null = null;
+  for (let i = r.from; i < r.to; i++) {
+    const k = r.rows[i];
+    const y = d.yaw![k];
+    // Rows of events say neither.
+    if (!Number.isFinite(y) || !(downed[k] >= 0)) continue;
+    if (downed[k] > 0) {
+      if (y !== 0) {
+        // The recording tells it after all.
+        if (now) now.to = d.time![k];
+        now = null;
+        up = y;
+        at = d.time![k];
+      } else if (!now && Number.isFinite(up) && up !== 0) out.push((now = { from: at, to: Infinity, yaw: up }));
+      continue;
+    }
+    if (now) now.to = d.time![k];
+    now = null;
+    up = y;
+    at = d.time![k];
+  }
+  return out;
+}
+
 /** The people of a dataset, each worked out when first drawn. */
 export class PersonMotions {
   private readonly tracks = new Map<number, PersonTrack>();
@@ -708,6 +744,23 @@ export class PersonMotions {
   everyRowOf(p: number): PathRows | null {
     const by = this.indexed();
     return by ? { rows: by.rows, from: by.start[p], to: by.start[p + 1] } : null;
+  }
+
+  private readonly fallen = new Map<number, Fall[]>();
+  /**
+   * The heading person `p` went down with, radians, while they are down and their rows only say 0 (a game stops telling
+   * the heading of a limp body: Ready or Not); NaN elsewhere: the rows' own holds.
+   */
+  fallHeading(p: number, t: number): number {
+    if (!this.columns?.downed || !this.d.yaw) return NaN;
+    let l = this.fallen.get(p);
+    if (!l) {
+      const every = this.everyRowOf(p);
+      if (!every) return NaN;
+      this.fallen.set(p, (l = falls(this.d, this.columns.downed, every)));
+    }
+    for (const f of l) if (t > f.from && t < f.to) return f.yaw;
+    return NaN;
   }
 
   private indexed(): { start: Uint32Array; rows: Uint32Array } | null {

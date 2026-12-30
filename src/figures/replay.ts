@@ -1413,6 +1413,10 @@ export class FigureReplay {
         this.drawnScale.set(d.personId[row], scale / Math.max(1e-9, o.scale));
         this.drawnLength.set(d.personId[row], longest(t));
       }
+      if (dom === Domain.Person && row >= 0 && d.personId && o.time !== undefined) {
+        const fell = this.framePeople?.fallHeading(d.personId[row], o.time) ?? NaN;
+        if (Number.isFinite(fell)) yaw = fell;
+      }
       const team: [number, number, number] = wreck ? [-wreck[0], -wreck[1], -wreck[2]] : shown;
       // Ground figures keep level; aircraft and missiles take the pitch, and the roll where the data has one.
       const air = t.anchor === 'centre';

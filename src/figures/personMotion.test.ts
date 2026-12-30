@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../state/types';
-import { Keyed, personMotions, personNow, postureColumns, stanceCode, STEP_S, trackSteps, type PersonTrack } from './personMotion';
+import { falls, Keyed, personMotions, personNow, postureColumns, stanceCode, STEP_S, trackSteps, type PersonTrack } from './personMotion';
 import { articulate, meshOf, MESH_STRIDE } from './instances';
 import { CATALOG } from './catalog';
 import { gaitWord, LIMB, POSE_MARK, speedQ, stanceWord } from './personRig';
@@ -47,6 +47,19 @@ function track(rows: Row[], leg = LEG): PersonTrack {
     if (r.done) return r.value;
   }
 }
+
+describe('one who goes down', () => {
+  it('keeps the way they faced where the rows only say 0 from then on', () => {
+    const rows: Row[] = Array.from({ length: 41 }, (_, i) => ({ t: i / 10, x: 0, z: 0, yaw: i >= 20 && i < 30 ? 0 : 1.4, downed: i >= 20 && i < 30 ? 1 : 0 }));
+    const d = table(rows);
+    const all = { rows: rows.map((_, i) => i), from: 0, to: rows.length };
+    const down = postureColumns(d)!.downed!;
+    expect(falls(d, down, all)).toEqual([{ from: 1.9, to: 3, yaw: d.yaw![0] }]);
+    // A heading told while down is believed.
+    const told = table(rows.map((r) => ({ ...r, yaw: r.downed ? 0.6 : 1.4 })));
+    expect(falls(told, down, all)).toEqual([]);
+  });
+});
 
 describe('a stance said while standing still', () => {
   it('is taken where the path leaves that row out', () => {
