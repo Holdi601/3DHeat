@@ -185,6 +185,15 @@ export function redactable(names: readonly string[]): string[] {
   return [...seen].sort((a, b) => b.length - a.length).slice(0, 5000);
 }
 
+/** A short name counts as a word of its own only: a player called "ram" made "f<name>e" of every "frame". */
+const SHORT_NAME = 5;
+
+/** Whether `text` between `at` and `end` stands by itself: no letter goes on at either side (camelCase counts as a new word). */
+function ownWord(text: string, at: number, end: number): boolean {
+  const joined = (a: string, b: string) => /\p{L}/u.test(a) && /\p{L}/u.test(b) && !(/\p{Ll}/u.test(a) && /\p{Lu}/u.test(b));
+  return !(at > 0 && joined(text[at - 1], text[at])) && !(end < text.length && joined(text[end - 1], text[end]));
+}
+
 function replaceAllCase(text: string, name: string, to: string): string {
   const low = text.toLowerCase();
   const n = name.toLowerCase();
@@ -193,9 +202,12 @@ function replaceAllCase(text: string, name: string, to: string): string {
   let out = '';
   let from = 0;
   while (at >= 0) {
-    out += text.slice(from, at) + to;
-    from = at + n.length;
-    at = low.indexOf(n, from);
+    const end = at + n.length;
+    if (n.length > SHORT_NAME || ownWord(text, at, end)) {
+      out += text.slice(from, at) + to;
+      from = end;
+    }
+    at = low.indexOf(n, end);
   }
   return out + text.slice(from);
 }
@@ -237,8 +249,12 @@ export function describeError(e: unknown): CrashReport['exception'] {
   }
   if (e && typeof e === 'object' && 'message' in e) {
     // A problem described as `{ name, message }` (a freeze, a failed load): its name is its type.
-    const name = (e as { name?: unknown }).name;
-    return { type: typeof name === 'string' && name ? name.slice(0, 200) : 'object', message: String((e as { message: unknown }).message).slice(0, 2000) };
+    const { name, frames } = e as { name?: unknown; frames?: unknown };
+    return {
+      type: typeof name === 'string' && name ? name.slice(0, 200) : 'object',
+      message: String((e as { message: unknown }).message).slice(0, 2000),
+      ...(Array.isArray(frames) && frames.length ? { frames: frames.slice(0, 40).map((f) => String(f).slice(0, 400)) } : {}),
+    };
   }
   return { type: typeof e, message: String(e).slice(0, 2000) };
 }

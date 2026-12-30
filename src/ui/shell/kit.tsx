@@ -16,7 +16,8 @@ import { CloseX } from './wayBack';
 interface Toast {
   id: number;
   text: string;
-  kind: 'info' | 'good' | 'bad';
+  /** `bad`: something failed (it goes into the problem reports). `warn`: it did not happen, and the words say what to do or why not. */
+  kind: 'info' | 'good' | 'bad' | 'warn';
   /** A value said again and again (a key held): the newer replaces the older in place. */
   tag?: string;
   /** A button on it: what may be done with what it says. */

@@ -60,7 +60,7 @@ import { appSlices, SLICE_WORDS } from './viewSlices';
 import { onRoundCarried, passRoundEnd } from '../match/roundPlay';
 import { loadedDataset } from '../ui/replay/FigureOverlay';
 import { isOverlay } from '../match/overlay';
-import { LinkWatch, ResyncGuard, RetryTimer } from './linkHealth';
+import { dropText, LinkWatch, ResyncGuard, RetryPace, RetryTimer } from './linkHealth';
 
 type ViewKindName = 'change' | 'state' | 'ask' | 'want' | 'clock' | 'release';
 const VIEW_NUM: Record<ViewKindName, ViewKind> = {
@@ -268,7 +268,11 @@ class SessionClient {
   private lastPose: Pose | null = null;
   private lastPoseSent = 0;
   private pointer: { x: number; y: number } | null = null;
-  private retries = 0;
+  private pace = new RetryPace();
+  /** When this connection joined. */
+  private joinedAt: number | null = null;
+  /** Why this viewer closes its connection itself (for a fresh copy of what is shared); '': on purpose, nothing to say. */
+  private closing: string | null = null;
   private leaving = false;
   /** The one pending reconnect (`linkHealth.ts`): Leave and Join cancel it. */
   private retry = new RetryTimer();
@@ -340,6 +344,7 @@ class SessionClient {
       if (++this.docsBehind < 2) return;
       this.docsBehind = 0;
       this.view.logResync(`behind shared layers ${st.seq} < ${seq}`);
+      this.closing = 'shared layers behind the host';
       this.ws.close();
       return;
     }
@@ -360,6 +365,7 @@ class SessionClient {
       return;
     }
     this.view.logResync(`differs shared ${differ.join(',')}`);
+    this.closing = `shared layers differ from the host's: ${differ.join(', ')}`;
     this.freshDocs = true;
     this.ws.close();
   }
@@ -372,6 +378,7 @@ class SessionClient {
     this.wantState = true;
     if (!this.ws) return;
     this.freshDocs = true;
+    this.closing = '';
     this.ws.close();
   }
 
@@ -440,7 +447,9 @@ class SessionClient {
     this.leaving = false;
     this.opts = opts;
     this.resume = opts.resume ?? '';
-    this.retries = 0;
+    this.pace.reset();
+    this.joinedAt = null;
+    this.closing = null;
     this.resyncDocs.same();
     const st = useSessionStore.getState();
     st.patch({
@@ -538,16 +547,20 @@ class SessionClient {
       count(this.traffic.down, m.body.case === 'view' ? viewLabel(m.body.value.kind, m.body.value.json) : (m.body.case ?? '?'), e.data.byteLength);
       this.receive(m);
     };
-    ws.onclose = () => {
+    ws.onclose = (e) => {
       if (this.ws !== ws) return;
       this.ws = null;
+      const now = performance.now();
+      const why = dropText({ code: e.code, reason: e.reason, heldMs: this.joinedAt === null ? null : now - this.joinedAt, silentMs: this.link.silentFor(now) });
+      const drop = this.closing === null ? { own: false, why } : { own: true, why: this.closing };
+      this.closing = null;
+      this.joinedAt = null;
       const st = useSessionStore.getState();
       if (this.leaving || st.state === 'closed') return;
       // Dropped: back with the same place, a little later each time.
-      if (st.state === 'joined' || st.state === 'reconnecting' || (st.state === 'connecting' && this.retries < 3)) {
-        this.retries++;
-        const ms = Math.min(10_000, 500 * 2 ** Math.min(5, this.retries - 1));
-        st.patch({ state: st.state === 'connecting' ? 'connecting' : 'reconnecting', retryMs: ms, tries: this.retries });
+      if (st.state === 'joined' || st.state === 'reconnecting' || (st.state === 'connecting' && this.pace.tries < 3)) {
+        const ms = this.pace.dropped(now);
+        st.patch({ state: st.state === 'connecting' ? 'connecting' : 'reconnecting', retryMs: ms, tries: this.pace.tries, drop });
         this.retry.set(() => !this.leaving && this.open(), ms);
       } else if (st.state === 'waiting') {
         st.patch({ state: 'closed', error: 'dropped' });
@@ -737,7 +750,8 @@ class SessionClient {
       case 'welcome': {
         const w = b.value;
         this.resume = w.resume;
-        this.retries = 0;
+        this.joinedAt = performance.now();
+        this.pace.joined(this.joinedAt);
         const role = ROLE_NAME[w.role] ?? 'viewer';
         // A member's place, for this tab after a reload (the host comes back by its token).
         keepPlace(role === 'host' ? null : { url: this.opts?.url ?? '', name: this.opts?.name ?? '', resume: w.resume, ...(this.opts?.invite ? { invite: this.opts.invite } : {}), ...(this.opts?.remote ? { remote: this.opts.remote } : {}) });
@@ -951,7 +965,7 @@ class SessionClient {
         const p = this.acks.get(a.rid);
         this.acks.delete(a.rid);
         if (!p) {
-          if (a.code !== Err.OK && a.rid === 0) st.patch({ notice: errKey(a.code) });
+          if (a.code !== Err.OK && a.rid === 0) st.patch({ notice: errKey(a.code), noticeFor: 'something sent without asking for an answer' });
           break;
         }
         if (p.kind === 'batch') {
@@ -961,11 +975,11 @@ class SessionClient {
           } else if (a.code !== Err.OK) {
             // Refused whole: it falls away. (Refused in part, the part let through has come back numbered already.)
             this.sync?.refused(p.batch.id);
-            st.patch({ notice: errKey(a.code) });
+            st.patch({ notice: errKey(a.code), noticeFor: `an edit of ${p.batch.doc}` });
           } else this.sync?.acked(p.batch.id);
           st.patch({ pending: this.sync?.pendingCount() ?? 0 });
         } else if (a.code !== Err.OK) {
-          st.patch({ notice: errKey(a.code), retryMs: a.retryMs });
+          st.patch({ notice: errKey(a.code), noticeFor: p.what, retryMs: a.retryMs });
           // A seat refused (the sides are locked, no mission maker view for this member): not asked for again.
           if (p.what === 'seat') st.patch({ wantSeat: null });
         }

@@ -135,6 +135,18 @@ export function resetCapture(): void {
   made = 0;
 }
 
+/** A session's drop as a problem: a connection lost, or one this viewer closed itself because what it held was not the host's. */
+export function dropProblem(drop: { own: boolean; why: string } | null): [string, { name: string; message: string }] {
+  return drop?.own
+    ? ['what is shared was not the same as the host has; read afresh', { name: 'SessionResync', message: drop.why }]
+    : ['the session connection dropped (reconnecting)', { name: 'SessionDropped', message: drop?.why ?? 'no reason known' }];
+}
+
+/** A failure's words without the names of the user's files (a file that did not load is not among the loaded names): only their kind stays. */
+export function withoutFiles(text: string): string {
+  return text.replace(/[^\s"'<>:()/\\]+\.(json|geojson|csv|tsv|parquet|3dheat|zip|gz|zst|dem|vdem|rofl|rep|rec|replay|wrpl|acmi|trk|wowsreplay|wotreplay|bf\w+|glb|gltf|ocap|miz|xml|txt|log|bin|db|sqlite)\b/gi, '<file>.$1');
+}
+
 let installed = false;
 
 /** Installs every handler once (App); sends what earlier runs left. */
@@ -186,16 +198,17 @@ export function installCrashCapture(): void {
     if (s.mode !== p.mode) noteAction('mode', String(s.mode));
     if (s.dataset !== p.dataset) noteAction('data', s.dataset ? `${s.dataset.count} rows` : 'none');
     // A load the user was told failed.
-    if (s.load.error && s.load.error !== p.load.error) void reportProblem('load', 'warning', 'a load failed (the Source panel said so)', { name: 'LoadError', message: s.load.error });
+    if (s.load.error && s.load.error !== p.load.error) void reportProblem('load', 'warning', 'a load failed (the Source panel said so)', { name: 'LoadError', message: withoutFiles(s.load.error) });
   });
   useMatchStore.subscribe((s, p) => {
-    if (s.error && s.error !== p.error) void reportProblem('load', 'warning', 'match documents did not read', { name: 'MatchError', message: s.error });
+    if (s.error && s.error !== p.error) void reportProblem('load', 'warning', 'match documents did not read', { name: 'MatchError', message: withoutFiles(s.error) });
   });
   useSessionStore.subscribe((s, p) => {
     if (s.state !== p.state) noteAction('session', s.state);
-    if (s.state === 'reconnecting' && p.state === 'joined') void reportProblem('session', 'warning', 'the session connection dropped (reconnecting)', { name: 'SessionDropped', message: 'reconnecting' });
+    // A drop on purpose (what is shared is read afresh) is none.
+    if (s.state === 'reconnecting' && p.state === 'joined' && !(s.drop?.own && !s.drop.why)) void reportProblem('session', 'warning', ...dropProblem(s.drop));
     if (s.state === 'closed' && s.error && s.error !== p.error && /^(protocol|refused|replaced)$/.test(s.error)) void reportProblem('session', 'error', 'the session closed with an error', { name: 'SessionClosed', message: s.error });
-    if (s.notice && s.notice !== p.notice && !INFO_NOTICES.has(s.notice)) void reportProblem('session', 'warning', 'the session server refused a message', { name: 'SessionRefused', message: s.notice });
+    if (s.notice && s.notice !== p.notice && !INFO_NOTICES.has(s.notice)) void reportProblem('session', 'warning', 'the session server refused a message', { name: 'SessionRefused', message: s.noticeFor ? `${s.notice}: ${s.noticeFor}` : s.notice });
   });
 
   // Names a report must never carry: the data's own labels and the files loaded.
@@ -238,7 +251,7 @@ function safeJson(v: unknown): string {
 
 /** A failure the user was shown (a toast): reported as a load problem (`ui/shell/kit.tsx`). */
 export function reportShown(text: string): void {
-  void reportProblem('load', 'warning', 'the user was told something failed', { name: 'ShownError', message: text });
+  void reportProblem('load', 'warning', 'the user was told something failed', { name: 'ShownError', message: withoutFiles(text) });
 }
 
 /** Files and folders the user picked: their names never go into a report. */

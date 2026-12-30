@@ -99,3 +99,16 @@ describe('crash reports: problems described as { name, message }', () => {
     expect(describeError({ message: 'x' }).type).toBe('object');
   });
 });
+
+// 2026-12-21: a short name loaded with the data cut words apart ("f<name>e" for "frame", "worksp<name>" for
+// "workspace"), so reports could not be read and the same problem counted as several.
+describe('crash reports: short names', () => {
+  it('are taken out as words of their own, never from inside one', () => {
+    const names = ['ram', 'ace', 'fire'];
+    expect(scrub('CommandEncoder "frame": workspace race on Firefox', names)).toBe('CommandEncoder "frame": workspace race on Firefox');
+    expect(scrub('ram killed by Ace, ram_2 and [FIRE]ram7', names)).toBe('<name> killed by <name>, <name>_2 and [<name>]<name>7');
+    expect(scrub('teamRam', names)).toBe('team<name>');
+    // A longer one goes wherever it stands.
+    expect(scrub('xxsecretmapxx', ['secretmap'])).toBe('xx<name>xx');
+  });
+});

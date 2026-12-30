@@ -612,8 +612,8 @@ function Notices() {
   const notice = useSessionStore((s) => s.notice);
   useEffect(() => {
     if (!notice) return;
-    toast(t(`session.notice.${notice}`), INFO_NOTICES.has(notice) ? 'info' : 'bad', 3500);
-    useSessionStore.getState().patch({ notice: null });
+    toast(t(`session.notice.${notice}`), INFO_NOTICES.has(notice) ? 'info' : 'warn', 3500);
+    useSessionStore.getState().patch({ notice: null, noticeFor: null });
   }, [notice]);
   return null;
 }

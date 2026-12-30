@@ -105,7 +105,7 @@ export async function refreshChart(docId: string, blockId: string, playhead: num
     return;
   }
   if (!ds || !doc || !b || b.type !== 'chart') {
-    if (!ds) toast(t('notes.chart.noData'), 'bad');
+    if (!ds) toast(t('notes.chart.noData'), 'warn');
     return;
   }
   try {

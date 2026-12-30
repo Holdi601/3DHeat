@@ -4536,16 +4536,22 @@ export class Engine {
     }
     if (this.linesJob && this.linesJob.key === this.linesKey) {
       const until = performance.now() + LINES_STEP_MS;
-      let r = this.linesJob.steps.next();
-      while (!r.done && performance.now() < until) r = this.linesJob.steps.next();
+      const job = this.linesJob;
+      // Let go of while it runs: a build the memory refuses throws once, and the next frame draws without routes
+      // instead of taking up what a failed build left.
+      this.linesJob = null;
+      let r = job.steps.next();
+      while (!r.done && performance.now() < until) r = job.steps.next();
       if (r.done) {
-        this.linesJob = null;
         this.lines = r.value;
         renderer.setLines(this.lines, s.lines);
         this.live.gpuBytes = renderer.gpuBytesUsed;
         this.live.lines = { routes: this.lines.routes, ended: this.lines.ended, segments: this.lines.segments, jumps: this.lines.jumps };
         this.geometrySig = '';
-      } else this.invalidate(2);
+      } else {
+        this.linesJob = job;
+        this.invalidate(2);
+      }
     }
     // Each row's bearing, for wedges and the direction field: worked out a
     // slice at a time when something wants it, then handed to the renderer.

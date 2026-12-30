@@ -11,6 +11,8 @@ When something goes wrong (a crash, an error, a freeze, a lost graphics device, 
 
 The gear (Settings) › **Send crash and error reports automatically**. Off, reports are still written, but they stay on your computer. **Show reports** lists them, each shown exactly as it would be sent, with **Send now** and (in the app) **Open the folder**.
 
+Test runs keep their reports and never send them: a browser driven by automation (`navigator.webdriver`) or without a window, the development server's page, and an app started with `HEAT3D_NO_REPORTS=1`, hidden, driven from outside or out of cargo's build folder. A test of the sending itself sets `__HEAT3D_SEND_REPORTS__` on the page or `HEAT3D_SEND_REPORTS=1` for the app.
+
 In a session every member's own app reports its own problems; nothing goes through the host.
 
 ## What a report holds
@@ -26,18 +28,18 @@ Technical details only:
 | Last steps | the last clicks, named by the control's own id (`ctl:replay/play`), never by what is on the screen |
 | Log | the last lines 3DHeat wrote for itself (errors and warnings); a long log goes along as a text file |
 
-Before anything leaves your computer, and again on the way, these are taken out: the names of your data, files, levels, maps, units, players and teams, file paths, web addresses and their queries, session links, IP addresses, e-mail addresses, keys and tokens. Data rows are never in a report.
+Before anything leaves your computer, and again on the way, these are taken out: the names of your data, files (also of one that did not load), levels, maps, units, players and teams, file paths, web addresses and their queries, session links, IP addresses, e-mail addresses, keys and tokens. Data rows are never in a report.
 
 ## What is reported
 
 - errors in the viewer's code, and errors it shows you (a file it cannot read, a failed load or conversion);
 - the graphics device lost, or a shader or pipeline that fails;
-- the view freezing: the app checks its window every 3 s; a window stuck for 15 s is reported, and one stuck for 45 s is loaded again. In a browser a small background worker listens for the page's heartbeat (every second, only while the page is visible): a page that does not answer for 15 s is reported once it answers again, with a **Reload** button (your workspace comes back); a page that was closed or reloaded while stuck is reported by the next one, which says so;
-- the app's page crashing or running out of memory (the app loads it again, with your workspace), the app closing unexpectedly, and its native code failing (a panic);
+- the view freezing (with the functions that held it, where the browser tells: Chrome and Edge): the app checks its window every 3 s; a window stuck for 15 s is reported, and one stuck for 45 s is loaded again. In a browser a small background worker listens for the page's heartbeat (every second, only while the page is visible): a page that does not answer for 15 s is reported once it answers again, with a **Reload** button (your workspace comes back); a page that was closed or reloaded while stuck is reported by the next one, which says so;
+- the app's page crashing or running out of memory (the app loads it again, with your workspace), the app closing unexpectedly (the next start reports it, with that run's version, how long it ran, when it was last alive, the memory the machine had left and its last log lines; shutting Windows down is no crash), and its native code failing (a panic);
 - errors in the app's native code that are not panics: a part of the data, a level or a figure that did not build or upload, a GPU error, memory the graphics card refused, the session server or the app's own core not starting. The app writes these itself, already scrubbed, the same problem once a run and at most 25 a run, and sends them within a few minutes;
 - a helper thread of the native view (filter columns, per-row data, the level, the ground's edges) failing: only that piece of work ends, what waited on it is told it failed (nothing stays "loading" for good), and the panic is reported once;
 - the app's core not answering a request in time (the team colours of a load: after 15 s the data's own teams are drawn and it is reported);
-- a session dropping or reconnecting, a member refused, and the session's own warnings.
+- a session dropping (how the connection closed, how long it had held), what a member shares not matching the host's, a member refused (and what was asked), and the session's own warnings.
 
 The same problem is sent once a day at most, and a page load (or an app run, for what the app writes itself) makes at most 25. Without a connection reports wait and are tried again later.
 

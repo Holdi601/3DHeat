@@ -76,8 +76,49 @@ export function deadRecords(all: FreezeRecord[], now: number, page: string): Fre
 export const useFreezeNotice = create<{ shown: null | { seconds: number; ended: boolean } }>(() => ({ shown: null }));
 
 export interface FreezeReporter {
-  (kind: 'freeze', severity: 'error' | 'warning', context: string, error: { name: string; message: string }): unknown;
+  (kind: 'freeze', severity: 'error' | 'warning', context: string, error: { name: string; message: string; frames?: string[] }): unknown;
 }
+
+// ------------------------------------------------------------------ what held it
+
+/** A long frame as the browser tells it (the Long Animation Frames API: Chromium). */
+export interface LongFrame {
+  startTime: number;
+  duration: number;
+  scripts?: Array<{ duration: number; invoker?: string; sourceURL?: string; sourceFunctionName?: string }>;
+}
+
+let longest: LongFrame | null = null;
+
+/** Keeps the longest frame of the last minutes; the one a freeze was. */
+export function noteLongFrame(f: LongFrame): void {
+  if (f.duration >= 1000 && (!longest || f.duration > longest.duration || f.startTime - longest.startTime > 120_000)) longest = f;
+}
+
+/** The functions that held the page the longest, longest first, and for how long; then forgotten. */
+export function takeHolders(): Array<{ frame: string; said: string }> {
+  const f = longest;
+  longest = null;
+  return [...(f?.scripts ?? [])]
+    .filter((s) => s.duration >= 200)
+    .sort((a, b) => b.duration - a.duration)
+    .slice(0, 5)
+    .map((s) => ({ frame: `${s.sourceFunctionName || '(no name)'} (${s.sourceURL || '?'})`, said: `${(s.duration / 1000).toFixed(1)} s in ${s.sourceFunctionName || '(no name)'} by ${s.invoker || '?'}` }));
+}
+
+function watchLongFrames(): void {
+  try {
+    if (!PerformanceObserver.supportedEntryTypes?.includes('long-animation-frame')) return;
+    new PerformanceObserver((l) => {
+      for (const e of l.getEntries()) noteLongFrame(e as unknown as LongFrame);
+    }).observe({ type: 'long-animation-frame' });
+  } catch {
+    // Not told: the report says only how long.
+  }
+}
+
+/** The browser tells of a long frame a moment after it ended. */
+export const HOLDERS_AFTER_MS = 1_500;
 
 /** What the last pages left: reported once each, and removed; true when there was one (the notice says so). */
 export async function reportDeadPages(store: FreezeStore, report: FreezeReporter, page: string, now = Date.now()): Promise<boolean> {
@@ -98,7 +139,10 @@ export async function reportDeadPages(store: FreezeStore, report: FreezeReporter
 export function reportRecovered(report: FreezeReporter, ms: number): void {
   if (ms < STALL_MS) return;
   const s = Math.round(ms / 1000);
-  void report('freeze', 'warning', 'the page did not answer for a while (browser watchdog)', { name: 'PageStalled', message: `no answer for ${s} s` });
+  globalThis.setTimeout(() => {
+    const held = takeHolders();
+    void report('freeze', 'warning', 'the page did not answer for a while (browser watchdog)', { name: 'PageStalled', message: [`no answer for ${s} s`, ...held.map((h) => h.said)].join('; '), ...(held.length ? { frames: held.map((h) => h.frame) } : {}) });
+  }, HOLDERS_AFTER_MS);
   useFreezeNotice.setState({ shown: { seconds: s, ended: false } });
 }
 
@@ -111,6 +155,7 @@ let started = false;
 export function startFreezeWatch(report: FreezeReporter, store: FreezeStore = idbFreezeStore()): () => void {
   if (started || typeof window === 'undefined' || typeof Worker === 'undefined' || '__TAURI_INTERNALS__' in globalThis) return () => {};
   started = true;
+  watchLongFrames();
   const page = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   void reportDeadPages(store, report, page);
   // A page closed stuck a moment ago still looks alive (its record is fresh): looked at again once it cannot.

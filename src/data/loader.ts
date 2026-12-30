@@ -510,4 +510,7 @@ function sharedOrServer(): boolean {
 export const loader: DataSource = inNativeApp() ? new NativeDataSource() : new Loader();
 
 // What the app's smoke run drives (`data/native/devHook.ts`): the app only.
-if (inNativeApp()) void import('./native/devHook').then((m) => m.installNativeHook());
+if (inNativeApp()) {
+  // Only the smoke's: a page loaded again while its network process restarts goes on without it (reports of 2026-12-12).
+  void import('./native/devHook').then((m) => m.installNativeHook()).catch((e) => console.warn('native hook:', e));
+}

@@ -1119,7 +1119,8 @@ button.icon-btn.on {
   border-color: var(--good);
 }
 
-.toast.bad {
+.toast.bad,
+.toast.warn {
   border-color: var(--bad);
 }
 

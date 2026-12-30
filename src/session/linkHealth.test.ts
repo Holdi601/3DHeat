@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LinkWatch, ResyncGuard, RetryTimer } from './linkHealth';
+import { LinkWatch, ResyncGuard, RetryTimer, dropText, RetryPace } from './linkHealth';
 
 describe('session link health (FB12-R1)', () => {
   afterEach(() => vi.useRealTimers());
@@ -58,5 +58,34 @@ describe('session link health (FB12-R1)', () => {
     vi.advanceTimersByTime(5000);
     expect(fn).toHaveBeenCalledTimes(1);
     expect(t.pending).toBe(false);
+  });
+});
+
+describe('RetryPace', () => {
+  it('waits longer each time a connection joins and drops at once (2026-12-21: three rounds a second for ever)', () => {
+    const p = new RetryPace(10_000);
+    const waits: number[] = [];
+    let now = 0;
+    for (let i = 0; i < 7; i++) {
+      p.joined(now);
+      waits.push(p.dropped((now += 100)));
+    }
+    expect(waits).toEqual([500, 1000, 2000, 4000, 8000, 10_000, 10_000]);
+  });
+
+  it('starts from the shortest wait once a connection held', () => {
+    const p = new RetryPace(10_000);
+    p.dropped(0);
+    p.dropped(1000);
+    p.joined(3000);
+    expect(p.dropped(20_000)).toBe(500);
+    expect(p.tries).toBe(1);
+  });
+});
+
+describe('dropText', () => {
+  it('says how the connection closed, how long it held and how long nothing came', () => {
+    expect(dropText({ code: 1006, heldMs: 8200, silentMs: 400 })).toBe('cut without a word (1006), joined for 8 s, last heard 0 s before');
+    expect(dropText({ code: 1001, reason: 'bye', heldMs: null, silentMs: null })).toBe('the server went away (1001), bye');
   });
 });

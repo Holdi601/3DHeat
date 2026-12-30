@@ -123,7 +123,7 @@ export function newDashboard(templateId: string | null = null): string | null {
     const tpl = templatesFor(tab).find((x) => x.id === templateId);
     const cat = tpl ? dashClient.catalog({ id: 'probe', name: '', theme: 'auto', link: { followView: true, driveView: false, volume: false }, at: 0 }) : null;
     if (!tpl || !cat) {
-      toast(t('dash.tpl.noData'), 'bad');
+      toast(t('dash.tpl.noData'), 'warn');
       return null;
     }
     const b = tpl.build(cat);

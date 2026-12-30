@@ -106,6 +106,8 @@ export interface SessionState {
   retryMs: number;
   /** Tries at getting back in since the connection dropped (`reconnecting`): said in the panel. */
   tries: number;
+  /** The last drop in words, for the problem report; `own`: this viewer closed the connection itself to read what is shared afresh. */
+  drop: { own: boolean; why: string } | null;
   /** The server's address (ws:// or wss://). */
   url: string | null;
   me: number | null;
@@ -156,6 +158,8 @@ export interface SessionState {
   panel: boolean;
   /** A notice to show (a message key under `session.notice.`; `INFO_NOTICES` are news, the rest refusals). */
   notice: string | null;
+  /** What a refusal answered (the request's name), for the problem report. */
+  noticeFor: string | null;
   patch: (p: Partial<SessionState>) => void;
   setPanel: (on: boolean) => void;
 }
@@ -165,6 +169,7 @@ export const useSessionStore = create<SessionState>((set) => ({
   error: null,
   retryMs: 0,
   tries: 0,
+  drop: null,
   url: null,
   me: null,
   role: null,
@@ -193,6 +198,7 @@ export const useSessionStore = create<SessionState>((set) => ({
   pending: 0,
   panel: false,
   notice: null,
+  noticeFor: null,
   patch: (p) => set(p),
   setPanel: (panel) => set({ panel }),
 }));

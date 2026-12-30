@@ -313,7 +313,7 @@ export function ShareAssets() {
   const lapsShared = !!lapNeed && room.offers.some((o) => o.need === lapNeed.id);
   const go = async (items: CatalogEntry[], data: { name: string; size: number } | null = null, laps: { name: string; size: number } | null = null) => {
     if (showsAddress && !consent) {
-      toast(t('session.share.needConsent'), 'bad');
+      toast(t('session.share.needConsent'), 'warn');
       return;
     }
     setBusy(true);
@@ -490,7 +490,9 @@ export function SharedByHost() {
       // Stopped while it came: let go of again.
       void checkMemberRoom();
       toast(t(where === 'level' ? 'session.share.loadedLevel' : where === 'pack' ? 'session.share.loadedPack' : 'session.share.kept', { name: it.name }), 'good');
-    } catch {
+    } catch (e) {
+      // Why it did not come: into the log a problem report carries (the words said name only the file).
+      console.warn(`session: shared ${it.kind} did not load: ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`);
       toast(t('session.share.loadFailed', { name: it.name }), 'bad');
     } finally {
       setBusy(null);

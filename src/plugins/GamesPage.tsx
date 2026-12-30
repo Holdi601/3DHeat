@@ -33,6 +33,9 @@ import './games.css';
 
 const APP_RELEASES = 'https://github.com/Holdi601/3DHeat/releases/latest';
 
+/** The extractor is open or at work already (`manager.rs`, `run`): said, but nothing failed. */
+export const refusedOnly = (e: unknown) => /already open|extracting maps/.test(String((e as Error)?.message ?? e));
+
 export function GamesPage() {
   useLang();
   const open = useGames((s) => s.page);
@@ -392,7 +395,7 @@ export function Card({ p, state, inside = false }: { p: Plugin; state: PluginsSt
           <button
             type="button"
             className="link"
-            onClick={() => void act('POST', `/run/${encodeURIComponent(p.main)}`).catch((e) => toast(String((e as Error).message ?? e), 'bad', 6000))}
+            onClick={() => void act('POST', `/run/${encodeURIComponent(p.main)}`).catch((e) => toast(String((e as Error).message ?? e), refusedOnly(e) ? 'warn' : 'bad', 6000))}
           >
             {t('games.openWindow')}
           </button>

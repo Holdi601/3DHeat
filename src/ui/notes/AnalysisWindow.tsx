@@ -207,7 +207,7 @@ function Window({ doc }: { doc: AnalysisDoc }) {
       if (!engine) return;
       const b = await heatBlock(engine);
       if (b) put(b);
-      else toast(t('notes.block.noPick'), 'bad');
+      else toast(t('notes.block.noPick'), 'warn');
     } else if (v === 'chart') {
       flush();
       setChart({ block: null });
@@ -216,7 +216,7 @@ function Window({ doc }: { doc: AnalysisDoc }) {
       const page = ds.open ? pageShown(ds, ds.open) : null;
       const dash = ds.dashboards.find((d) => d.id === ds.open);
       if (!dash || !page) {
-        toast(t('notes.block.dashNone'), 'bad');
+        toast(t('notes.block.dashNone'), 'warn');
         return;
       }
       const thumb = pageThumb(dash.id, page.id);

@@ -5,7 +5,7 @@
  * app also writes its own: panics, the page's renderer ending, a stuck page, an end without closing); in a browser in
  * its storage (the last `BROWSER_KEEP`). Each is `{ id, savedAt, seen, issue, attempts, report }`.
  *
- * Sent: automatically while "Send crash and error reports" is on (Settings, on by default), to the report relay
+ * Sent (never from a test run, `testRun.ts`): automatically while "Send crash and error reports" is on (Settings, on by default), to the report relay
  * (`RELAY_URL`, a Cloudflare Worker that turns them into issues of a private repository). Scrubbed again right
  * before (the names loaded now are known then too); a log too long for the report goes ahead as a report file. A
  * report the relay cannot take now (not set up, too many, offline) stays and is tried again later; one it refuses
@@ -15,6 +15,7 @@
 
 import { create } from 'zustand';
 import { fingerprintSource, fitReport, scrubReport, validate, type CrashReport } from './report';
+import { testRun } from './testRun';
 import { namesToRedact } from './trail';
 
 /** The report relay (the private reports repository's Worker, `SETUP.md` there). */
@@ -236,7 +237,8 @@ const RETRY_MS = 10 * 60 * 1000;
 export function sendPending(): Promise<void> {
   if (sending) return sending;
   sending = (async () => {
-    if (!useCrashReports.getState().send) return;
+    // Our own tests, probes and CI: kept here, never sent (`testRun.ts`).
+    if (!useCrashReports.getState().send || testRun()) return;
     let wait: number | null = null;
     const list = (await listReports()).filter((r) => r.issue === null && r.attempts < MAX_ATTEMPTS).reverse();
     const recent = sentRecently();
