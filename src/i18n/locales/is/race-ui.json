@@ -293,5 +293,5 @@
   "race.ui.shapes.body.pickup": "pallbíll",
   "race.ui.shapes.body.van": "sendibíll",
   "race.ui.shapes.body.micro": "smábíll",
-  "race.ui.labels.cornerGo": "{corner}: click to line the cars up here and play it"
+  "race.ui.labels.cornerGo": "{corner}: click to line the cars up here and play it; click again for the whole track"
 }

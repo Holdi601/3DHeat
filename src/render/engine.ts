@@ -114,7 +114,7 @@ import { MarkMerge, NotePinLayer } from '../notes/pins';
 import { useNotes } from '../notes/store';
 import { useSpawnDisplay } from '../state/spawnDisplayStore';
 import { shownLayout, wantLayouts } from '../state/levelLayoutsStore';
-import type { Projection } from './camera';
+import type { FrameInset, Projection } from './camera';
 import { autoExposure, BARS_DEAD_BAND, BARS_EXPOSURE, type ExposureResult } from './exposure';
 import { spriteMass } from './heatScale';
 import { barLayout, barOneRow, barsMaxFor, BARS_MAX, BARS_MAX_GL, worldRadiusFor } from './worldBars';
@@ -2774,8 +2774,9 @@ export class Engine {
    */
   frameDataset(keepOrientation = true, everything = false): void {
     const race = useRaceStore.getState();
+    const inset = this.leftInset();
     if (race.tab === 'race' && race.laps.length) {
-      this.camera.frame(this.toDisplay(raceBounds(race)), snapshot().camera.fov, keepOrientation);
+      this.camera.frame(this.toDisplay(raceBounds(race)), snapshot().camera.fov, keepOrientation, inset);
       return;
     }
     if (race.tab === 'vehicle') {
@@ -2796,13 +2797,30 @@ export class Engine {
             ? { minX: quad.minX, maxX: quad.maxX, minY: quad.y, maxY: quad.y + 1, minZ: quad.minZ, maxZ: quad.maxZ }
             : (this.dataset?.bounds ?? null);
       const box = b ?? fallback;
-      if (box) this.camera.frame(this.toDisplay(box), snapshot().camera.fov, keepOrientation);
+      if (box) this.camera.frame(this.toDisplay(box), snapshot().camera.fov, keepOrientation, inset);
       return;
     }
     if (this.dataset) {
       const box = everything ? this.dataset.bounds : actionBounds(this.dataset);
-      this.camera.frame(this.toDisplay(box), snapshot().camera.fov, keepOrientation);
+      this.camera.frame(this.toDisplay(box), snapshot().camera.fov, keepOrientation, inset);
     }
+  }
+
+  /**
+   * What covers the view's left edge while framing: the open Cut bar and its tag (DESIGN.md R3-10: the track is framed
+   * to the right of them). Read once per framing, a click, never in the frame.
+   */
+  private leftInset(): FrameInset | undefined {
+    if (typeof document === 'undefined') return undefined;
+    const view = this.canvas.getBoundingClientRect();
+    if (!(view.width > 0 && view.height > 0)) return undefined;
+    let right = view.left;
+    for (const el of document.querySelectorAll<HTMLElement>('.cut-bar:not(.rest), .cut-bar:not(.rest) .cut-tag')) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) right = Math.max(right, r.right);
+    }
+    const left = (right - view.left) / view.width;
+    return left > 0.01 ? { left: Math.min(0.5, left + 8 / view.width), aspect: view.width / view.height } : undefined;
   }
 
   /**
@@ -6914,7 +6932,7 @@ export class Engine {
   /** Bring a spot of the track into view: a ball of `radius` around it, keeping the view direction. */
   frameAround(x: number, y: number, z: number, radius: number): void {
     const b = { minX: x - radius, minY: y - radius, minZ: z - radius, maxX: x + radius, maxY: y + radius, maxZ: z + radius };
-    this.camera.frame(this.toDisplay(b), snapshot().camera.fov, true);
+    this.camera.frame(this.toDisplay(b), snapshot().camera.fov, true, this.leftInset());
   }
 
   /**

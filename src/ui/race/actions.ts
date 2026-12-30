@@ -326,11 +326,23 @@ export function showFinding(index: number, engine?: Engine | null): void {
  * A corner's badge on the track (DESIGN.md R3-10): the cars lined up just before its entry, the corner brought into
  * view (unless the camera chases a car), and played through - the corner people point at, picked where they point.
  */
+/** The corner a badge last showed, and of which analysis: a second click on it shows the whole track. */
+let cornerShown: number | null = null;
+let cornerOf: unknown = null;
+
 export function showCorner(number: number, engine?: Engine | null): void {
   const store = useRaceStore.getState();
   const a = store.analysis;
   const c = a?.corners.find((x) => x.number === number);
   if (!a || !c) return;
+  // The same badge again: the whole track (DESIGN.md R3-10).
+  if (cornerShown === number && cornerOf === a) {
+    cornerShown = null;
+    engine?.frameDataset();
+    return;
+  }
+  cornerShown = number;
+  cornerOf = a;
   const step = a.alignment.grid[1] - a.alignment.grid[0];
   lineUpAt(Math.max(0, c.entry * step - 40));
   if (engine && !store.follow) {

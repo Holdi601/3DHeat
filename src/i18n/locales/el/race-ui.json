@@ -293,5 +293,5 @@
   "race.ui.shapes.body.pickup": "πικάπ",
   "race.ui.shapes.body.van": "βαν",
   "race.ui.shapes.body.micro": "μικροαυτοκίνητο",
-  "race.ui.labels.cornerGo": "{corner}: click to line the cars up here and play it"
+  "race.ui.labels.cornerGo": "{corner}: click to line the cars up here and play it; click again for the whole track"
 }

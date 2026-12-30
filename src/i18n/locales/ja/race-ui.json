@@ -293,5 +293,5 @@
   "race.ui.shapes.body.pickup": "ピックアップ",
   "race.ui.shapes.body.van": "バン",
   "race.ui.shapes.body.micro": "マイクロカー",
-  "race.ui.labels.cornerGo": "{corner}: click to line the cars up here and play it"
+  "race.ui.labels.cornerGo": "{corner}: click to line the cars up here and play it; click again for the whole track"
 }

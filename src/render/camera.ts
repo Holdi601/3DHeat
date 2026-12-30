@@ -11,6 +11,12 @@ import { t } from '../i18n';
 import { typing, viewHasKeys } from '../ui/viewKeys';
 import { codesOf } from '../ui/shell/shortcuts';
 
+
+/** What covers the view's left edge when framing: its share of the view's width, and the view's width over its height. */
+export interface FrameInset {
+  left: number;
+  aspect: number;
+}
 export type Projection = 'perspective' | 'orthographic';
 
 /**
@@ -1237,19 +1243,31 @@ export class FlyCamera {
    * what makes "pick a preset, then frame" work: choosing Top and framing puts
    * the camera directly overhead rather than back at a three-quarter view.
    */
-  frame(bounds: Bounds, fovDeg: number, keepOrientation = false): void {
+  frame(bounds: Bounds, fovDeg: number, keepOrientation = false, inset?: FrameInset): void {
     const [cx, cy, cz] = boundsCenter(bounds);
     const r = boundsRadius(bounds);
     if (!keepOrientation) {
       this.pitch = -0.62;
       this.yaw = 0;
     }
-    const dist = r / Math.tan((fovDeg * Math.PI) / 360);
+    const tan = Math.tan((fovDeg * Math.PI) / 360);
+    // A bar over the view's left edge (the open Cut bar and its tag, DESIGN.md R3-10): the bounds fit the part right of
+    // it, their middle in the middle of that part.
+    const left = inset ? Math.max(0, Math.min(0.5, inset.left)) : 0;
+    const aspect = inset ? Math.max(0.1, inset.aspect) : 1;
+    const free = 1 - left;
+    const dist = Math.max(r / tan, left > 0 ? r / (tan * aspect * free) : 0);
     const dir = this.forward(this.tmp);
     this.position.set(cx - dir.x * dist, cy - dir.y * dist, cz - dir.z * dist);
     this.speed = Math.max(1, r * 0.5);
     // Orthographic has no field of view, so its extent is set from the data.
-    this.orthoHeight = r * 2.1;
+    this.orthoHeight = r * 2.1 * (left > 0 ? Math.max(1, 1 / (aspect * free)) : 1);
+    if (left > 0) {
+      // The middle of the part right of the bar lies `left` of the half width off the view's middle: the camera steps
+      // that far to the left (the half width at that distance, or the orthographic one).
+      const half = this.projection === 'orthographic' ? (this.orthoHeight / 2) * aspect : dist * tan * aspect;
+      this.position.addScaledVector(this.right(this.tmp2), -left * half);
+    }
     // Framing is the one moment the camera genuinely knows what it is looking at,
     // so it is where the focus distance comes from.
     this.focusDistance = Math.max(1e-3, dist);

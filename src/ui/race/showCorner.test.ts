@@ -24,6 +24,16 @@ describe("a corner's badge on the track (DESIGN.md R3-10)", () => {
     expect(framed).toHaveLength(1);
   });
 
+  it('shows the whole track when the same badge is clicked again', () => {
+    const a = useRaceStore.getState().analysis!;
+    const calls: string[] = [];
+    const engine = { frameAround: () => calls.push('corner'), frameDataset: () => calls.push('all') };
+    showCorner(a.corners[0].number, engine as never);
+    showCorner(a.corners[0].number, engine as never);
+    showCorner(a.corners[1].number, engine as never);
+    expect(calls).toEqual(['corner', 'all', 'corner']);
+  });
+
   it('does nothing for a corner the course does not have', () => {
     showCorner(999, null);
     expect(raceClock.time).toBe(0);
