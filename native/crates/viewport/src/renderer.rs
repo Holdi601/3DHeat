@@ -927,10 +927,24 @@ impl Renderer {
         }))?;
         // A buffer or texture the card refused outside a scope of its own (`VRAM_CREATE_PCT`): said as
         // memory, not as a bug; the pass that needed it is skipped, the device stays.
-        device.on_uncaptured_error(Arc::new(|e| match e {
-            wgpu::Error::OutOfMemory { .. } => crate::report_memory("viewport: the graphics card's memory is full", &format!("{e}")),
-            _ => crate::report_gpu("viewport: a GPU error (validation, a shader or pipeline)", &format!("{e:?}")),
-        }));
+        let lost = Arc::new(parking_lot::Mutex::new(None::<String>));
+        {
+            let (lost, refused) = (lost.clone(), std::sync::atomic::AtomicBool::new(false));
+            device.on_uncaptured_error(Arc::new(move |e| match e {
+                wgpu::Error::OutOfMemory { .. } => {
+                    refused.store(true, std::sync::atomic::Ordering::Relaxed);
+                    crate::report_memory("viewport: the graphics card's memory is full", &format!("{e}"));
+                }
+                _ => {
+                    let text = format!("{e:?}");
+                    if crate::failures::only_follows(lost.lock().is_some(), refused.load(std::sync::atomic::Ordering::Relaxed), &text) {
+                        crate::failures::note_seldom("viewport: a GPU error that follows from the one before", &text);
+                    } else {
+                        crate::report_gpu("viewport: a GPU error (validation, a shader or pipeline)", &text);
+                    }
+                }
+            }));
+        }
         {
             // What the heat list is sized from (`list_max_rows`): said once, as the card has it.
             let l = device.limits();
@@ -943,7 +957,6 @@ impl Renderer {
                 list_max_rows(&l)
             ));
         }
-        let lost = Arc::new(parking_lot::Mutex::new(None::<String>));
         {
             let lost = lost.clone();
             device.set_device_lost_callback(move |reason, message| {

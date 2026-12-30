@@ -23,6 +23,10 @@
 
 #![deny(unsafe_code)]
 
+#[path = "../../say.rs"]
+#[macro_use]
+mod say;
+
 pub mod encode;
 pub mod fec;
 pub mod host;

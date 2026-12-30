@@ -25,6 +25,9 @@ use crate::settings::Settings;
 use crate::unpack::{self, Kind};
 use crate::{verify, version};
 
+/// Its window is open but not to be found (a program that starts another): said, and no failure (`GamesPage.tsx`).
+const ALREADY_OPEN: &str = "its window is already open";
+
 const API: &str = "https://api.github.com";
 /// Where release downloads are served from (and redirected to).
 const HOSTS: &[&str] = &["api.github.com", "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"];
@@ -764,10 +767,12 @@ impl Manager {
         Ok((exe, c))
     }
 
-    /// Opens the extractor's own window, as a program of its own.
+    /// Opens the extractor's own window, as a program of its own; one open already comes to the front.
     pub fn run(&self, id: &str) -> Result<(), String> {
         if self.running(id) {
-            return Err("already open".into());
+            // Pressed again (it may lie behind this window): shown, not refused.
+            let pid = self.inner.lock().unwrap().running.get(id).map(std::process::Child::id);
+            return if pid.is_some_and(crate::front::bring) { Ok(()) } else { Err(ALREADY_OPEN.into()) };
         }
         if self.extracting(id) {
             return Err("it is extracting maps".into());

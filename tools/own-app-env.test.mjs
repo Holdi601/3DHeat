@@ -20,6 +20,7 @@ describe('an app started by a script', () => {
     for (const k of ['HEAT3D_DATA_DIR', 'WEBVIEW2_USER_DATA_FOLDER', 'APPDATA', 'LOCALAPPDATA', 'XDG_DATA_HOME']) expect(e[k], k).toContain(own);
     expect(e.HEAT3D_NO_CONTENT_WATCH).toBe('1');
     expect(e.HEAT3D_NO_UPDATE).toBe('1');
+    expect(e.HEAT3D_NO_REPORTS).toBe('1');
     expect(e.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS).toContain('workers.dev');
   });
 

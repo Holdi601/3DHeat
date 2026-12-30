@@ -14,6 +14,10 @@
 //! paths and player names never go into shared session files or usage
 //! statistics.
 
+#[path = "../../say.rs"]
+#[macro_use]
+mod say;
+
 pub mod api;
 pub mod db;
 pub mod extractors;

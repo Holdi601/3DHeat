@@ -35,6 +35,8 @@ export function ownAppEnv(dir) {
     XDG_DATA_HOME: join(dir, 'localappdata'),
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: RELAY_OFF,
     HEAT3D_NO_UPDATE: '1',
+    // Its problem reports are kept in that folder and never sent (`crash.rs`, `test_run`).
+    HEAT3D_NO_REPORTS: '1',
     HEAT3D_NO_CONTENT_WATCH: '1',
   };
 }

@@ -24,6 +24,10 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[path = "../../say.rs"]
+#[macro_use]
+mod say;
+
 mod close_guard;
 mod crash;
 mod files;
@@ -355,7 +359,7 @@ fn main() {
                 Some(_) => tauri::WebviewUrl::External("about:blank".parse().expect("a URL")),
                 None => url,
             };
-            let window = window_layer::options(tauri::WebviewWindowBuilder::new(app, "main", first))
+            let build_window = || window_layer::options(tauri::WebviewWindowBuilder::new(app, "main", first.clone()))
                 .title(if library_window { "3DHeat Library" } else { "3DHeat" })
                 .inner_size(1600.0, 1000.0)
                 .min_inner_size(900.0, 600.0)
@@ -364,7 +368,9 @@ fn main() {
                 // Automated checks while a game runs: no window shown, no focus taken (HEAT3D_HIDDEN_WINDOW=1).
                 .visible(std::env::var_os("HEAT3D_HIDDEN_WINDOW").is_none())
                 .focused(std::env::var_os("HEAT3D_HIDDEN_WINDOW").is_none())
-                .build()?;
+                .build();
+            // Started again after a crash, the last run's web engine may still be going: up to 15 s.
+            let window = crash::while_busy(build_window, 30, std::time::Duration::from_millis(500))?;
             #[cfg(windows)]
             if let Some(u) = reopen {
                 web_cache::clear_then_open(&window, u, marker, build);

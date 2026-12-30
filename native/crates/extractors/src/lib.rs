@@ -12,12 +12,14 @@
 //! `route` serves it to the viewer's Extractors panel, to the owner of the
 //! machine only.
 
-// Unsafe code only where the system is asked which programs run (`procs`, Windows).
+// Unsafe code only where the system is asked for it, on Windows: which programs run (`procs`), the job that ends them
+// with the app (`leash`), a window to the front (`front`).
 #![deny(unsafe_code)]
 
 pub mod content_watch;
 mod cut_off;
 pub mod folders;
+mod front;
 pub mod leash;
 mod level_files;
 pub mod index;

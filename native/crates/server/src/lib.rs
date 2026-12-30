@@ -16,6 +16,10 @@
 //! uses only files the host shared. Without a key, a request from this machine
 //! is the owner's; with one, only a request carrying it.
 
+#[path = "../../say.rs"]
+#[macro_use]
+mod say;
+
 pub mod acme;
 pub mod catalog;
 pub mod cli;

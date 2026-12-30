@@ -15,6 +15,10 @@
 //! - `tracks`: the GPU tracks' keys over every row (the page's `gpuTracks/store.ts`, ported);
 //! - `service`: the protocol (`heat3d-proto`) over any transport.
 
+#[path = "../../say.rs"]
+#[macro_use]
+mod say;
+
 pub mod acmi;
 pub mod bricks;
 pub mod blocks;

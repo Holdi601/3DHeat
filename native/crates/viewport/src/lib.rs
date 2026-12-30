@@ -7,6 +7,10 @@
 //! (`wgsl/`, exported by `src/render/native/shaderExport.ts`), taking the rows
 //! straight from the core's built dataset. See docs/native-app.md.
 
+#[path = "../../say.rs"]
+#[macro_use]
+mod say;
+
 pub mod capture;
 pub mod clock;
 pub mod dred;

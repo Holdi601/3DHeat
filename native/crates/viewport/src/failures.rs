@@ -102,6 +102,19 @@ pub fn report_gpu(context: &str, message: &str) {
     say("gpu", context, message);
 }
 
+/// Whether a validation error only follows from one said before: the device is lost (everything of it is destroyed),
+/// or the card refused memory and what should have been made there is now missing. One full card made seven reports.
+pub fn only_follows(lost: bool, refused: bool, text: &str) -> bool {
+    lost || (refused && (text.contains("InvalidResource") || text.contains("is invalid")))
+}
+
+/// Said in the log (not every time it comes), no report made.
+pub fn note_seldom(context: &str, message: &str) {
+    if due(context, message, std::time::Instant::now()).is_some() {
+        crate::note(&format!("{context}: {message}"));
+    }
+}
+
 /// Memory the card or the system refused (a buffer that could not be made).
 pub fn report_memory(context: &str, message: &str) {
     say("memory", context, message);
@@ -155,6 +168,17 @@ mod tests {
     }
 
     // A helper thread's flag (the column fetch's `fetching`) is cleared however the thread ends.
+    #[test]
+    fn errors_that_only_follow_are_told_from_new_ones() {
+        let invalid = "Validation { source: ContextError { source: InvalidResource(ResourceErrorIdent { label: \"grid\" }) } }";
+        let own = "Validation { source: ContextError { fn_ident: \"Device::create_shader_module\" } }";
+        assert!(super::only_follows(true, false, own));
+        assert!(super::only_follows(false, true, invalid));
+        // A missing resource with no refusal before it, or another mistake after one, is a bug of its own.
+        assert!(!super::only_follows(false, false, invalid));
+        assert!(!super::only_follows(false, true, own));
+    }
+
     #[test]
     fn finally_runs_when_a_thread_panics() {
         let flag = Arc::new(AtomicBool::new(true));

@@ -10,6 +10,10 @@
 
 #![forbid(unsafe_code)]
 
+#[path = "../../say.rs"]
+#[macro_use]
+mod say;
+
 /// The session messages, generated with the rest of the protocol in `heat3d-proto`.
 pub mod proto {
     pub use heat3d_proto::session::v1::*;

@@ -1,5 +1,7 @@
 //! Crash, error and freeze reports (FB12-R3), kept on this machine and sent by the page.
 //!
+//! A test run (`test_run`) keeps its reports as not to be sent, and its end says nothing later.
+//!
 //! Every report is a file in `<data dir>/crash-reports` (`%LOCALAPPDATA%\3DHeat\crash-reports`):
 //! `{ id, savedAt, seen, issue, attempts, report }`, where `report` is the relay's schema
 //! (`src/crash/report.ts`, technical only: version, OS, GPU, the error, the last actions and
@@ -34,6 +36,24 @@ use serde_json::{json, Value};
 /// The folder of the reports.
 pub fn dir() -> PathBuf {
     heat3d_library::data_dir().join("crash-reports")
+}
+
+/// Whether this run is a test's or a developer's, not a user's: its reports are kept, never sent (until 2026-12-30
+/// our own probes sent about as many as everybody else together). Said by what only such a run has: the variable
+/// `HEAT3D_NO_REPORTS=1` (`tools/own-app-env.mjs`), a hidden window, a page driven from outside, or a program started
+/// out of cargo's build folder. `HEAT3D_SEND_REPORTS=1` sends all the same (a test of the sending).
+pub fn test_run() -> bool {
+    static TEST: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *TEST.get_or_init(|| test_run_of(|k| std::env::var(k).ok(), std::env::current_exe().ok().as_deref().and_then(Path::parent)))
+}
+
+pub fn test_run_of(var: impl Fn(&str) -> Option<String>, exe_dir: Option<&Path>) -> bool {
+    let on = |k: &str| var(k).is_some_and(|v| !v.is_empty() && v != "0");
+    if on("HEAT3D_SEND_REPORTS") {
+        return false;
+    }
+    let driven = var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_some_and(|a| a.contains("--remote-debugging-") || a.contains("*.workers.dev"));
+    on("HEAT3D_NO_REPORTS") || on("HEAT3D_HIDDEN_WINDOW") || driven || exe_dir.is_some_and(|d| d.join(".fingerprint").is_dir() && d.join("deps").is_dir())
 }
 
 /// Kept at most; the oldest sent ones go first.
@@ -233,6 +253,7 @@ fn error_kind(kind: &str) -> (&'static str, &'static str) {
 }
 
 /// `save_error` with its own limit and folder (tests).
+#[cfg(test)]
 pub fn save_error_in(dir: &Path, limit: &mut RunLimit, kind: &str, context: &str, message: &str) -> Option<String> {
     let (kind, ex_type) = error_kind(kind);
     if !limit.admit(&source_of(kind, context, message)) {
@@ -258,14 +279,21 @@ static SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Keeps a report; its id. Never fails loudly: a report that cannot be written is only said.
 pub fn save(report: Value) -> Option<String> {
-    save_in(&dir(), report)
+    keep_in(&dir(), report, test_run())
 }
 
+
+#[cfg(test)]
 pub fn save_in(dir: &Path, report: Value) -> Option<String> {
+    keep_in(dir, report, false)
+}
+
+/// `unsent`: kept as one that is not to be sent (issue 0, as the page marks a refused one).
+fn keep_in(dir: &Path, report: Value, unsent: bool) -> Option<String> {
     std::fs::create_dir_all(dir).ok()?;
     let kind: String = report.get("kind").and_then(Value::as_str).unwrap_or("error").chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(20).collect();
     let id = format!("{}-{}-{}-{kind}", now_ms(), std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed));
-    let entry = json!({ "id": id, "savedAt": now_ms(), "seen": false, "issue": null, "attempts": 0, "report": report });
+    let entry = json!({ "id": id, "savedAt": now_ms(), "seen": false, "issue": if unsent { json!(0) } else { Value::Null }, "attempts": 0, "report": report });
     let path = dir.join(format!("{id}.json"));
     match std::fs::write(&path, serde_json::to_vec_pretty(&entry).unwrap_or_default()) {
         Ok(()) => {
@@ -436,19 +464,80 @@ pub fn start_run() {
     if std::fs::create_dir_all(&d).is_err() {
         return;
     }
-    for _ended in stale_markers(&d) {
-        save(report(
-            "crash",
-            "3DHeat ended without closing (it was stopped, or Windows ended it after a crash)",
-            "unexpected-exit",
-            "the last run did not close normally",
-            vec![],
-        ));
+    for ended in stale_markers(&d) {
+        // A test run's end (probes end the app by force) is nobody's crash.
+        if let Some(r) = ended_report(&ended) {
+            save(r);
+        }
     }
     let path = marker_path(&d, std::process::id());
     if let Ok(f) = open_exclusive(&path) {
         *MARKER.lock().unwrap() = Some((f, path));
     }
+    let started = now_ms();
+    write_marker(started);
+    let _ = std::thread::Builder::new().name("3dheat-alive".into()).spawn(move || loop {
+        std::thread::sleep(ALIVE_EVERY);
+        if !write_marker(started) {
+            return;
+        }
+    });
+}
+
+/// How often a run writes that it is still there: what is known of one that ended without a word is that old at most.
+const ALIVE_EVERY: Duration = Duration::from_secs(10);
+
+/// This run's marker: its version, since when, when last alive, what the machine could still give, its last lines. False once closed.
+fn write_marker(started: u64) -> bool {
+    use std::io::{Seek, Write};
+    let notes = heat3d_viewport::recent_notes();
+    let lines: Vec<String> = notes.iter().rev().take(40).rev().map(|l| scrub(l)).collect();
+    let text = json!({ "version": app_version(), "test": test_run(), "started": started, "alive": now_ms(), "freeMB": free_commit_mb(), "log": lines }).to_string();
+    let Ok(mut m) = MARKER.lock() else { return false };
+    let Some((f, _)) = m.as_mut() else { return false };
+    let _ = f.set_len(0).and_then(|()| f.rewind()).and_then(|()| f.write_all(text.as_bytes()));
+    true
+}
+
+/// Memory the system can still promise to programs (Windows' commit), in MB.
+#[cfg(windows)]
+fn free_commit_mb() -> Option<u64> {
+    use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let mut m = MEMORYSTATUSEX { dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+    // SAFETY: a plain structure of the size it says, filled by the call.
+    unsafe { GlobalMemoryStatusEx(&mut m) }.ok().map(|()| m.ullAvailPageFile / 1_048_576)
+}
+
+#[cfg(not(windows))]
+fn free_commit_mb() -> Option<u64> {
+    None
+}
+
+/// The report of a run that ended without closing, from what its marker said last; none for a test run.
+pub fn ended_report(marker: &Value) -> Option<Value> {
+    if marker["test"] == json!(true) {
+        return None;
+    }
+    let (started, alive) = (marker["started"].as_u64(), marker["alive"].as_u64());
+    let said = match (started, alive) {
+        (Some(s), Some(a)) => {
+            let memory = marker["freeMB"].as_u64().map(|m| format!(", {m} MB of memory left on the machine then")).unwrap_or_default();
+            format!("the last run did not close normally: ran {} s, last alive {}{memory}", a.saturating_sub(s) / 1000, iso(a / 1000))
+        }
+        _ => "the last run did not close normally".to_owned(),
+    };
+    let mut r = report("crash", "3DHeat ended without closing (it was stopped, or Windows ended it after a crash)", "unexpected-exit", &said, vec![]);
+    // The run that ended, not the one that found it: its version and its last lines.
+    if let Some(v) = marker["version"].as_str() {
+        r["appVersion"] = json!(cut(v, 40));
+    }
+    if let Some(l) = marker["log"].as_array() {
+        r["log"] = json!(tail(&l.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n"), 12_000));
+    }
+    if let (Some(s), Some(a)) = (started, alive) {
+        r["uptimeS"] = json!(a.saturating_sub(s) / 1000);
+    }
+    Some(r)
 }
 
 /// Closed normally: the marker goes.
@@ -460,8 +549,8 @@ pub fn end_run() {
     }
 }
 
-/// Markers of runs that are gone (removed here); those already reported are only removed.
-pub fn stale_markers(dir: &Path) -> Vec<PathBuf> {
+/// What the markers of runs that are gone say (removed here); those already reported are only removed.
+pub fn stale_markers(dir: &Path) -> Vec<Value> {
     let mut out = Vec::new();
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let p = e.path();
@@ -474,8 +563,10 @@ pub fn stale_markers(dir: &Path) -> Vec<PathBuf> {
             continue;
         }
         let reported = p.with_extension("reported").exists();
+        // An earlier version's marker is empty: only that its run is gone.
+        let said = std::fs::read(&p).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
         if std::fs::remove_file(&p).is_ok() && !reported {
-            out.push(p.clone());
+            out.push(said);
         }
         let _ = std::fs::remove_file(p.with_extension("reported"));
     }
@@ -543,6 +634,59 @@ pub fn reason_text(reason: i32) -> &'static str {
     }
 }
 
+/// A process' exit code with the word for it, where Windows or Chromium has one.
+pub fn exit_text(code: i32) -> String {
+    let word = match code as u32 {
+        0xE000_0008 | 0xC000_0017 | 0xC000_012D => "out of memory",
+        0xC000_0005 => "access violation",
+        0xC000_0409 => "stopped itself, a check failed",
+        0x8000_0003 => "stopped itself, a breakpoint",
+        0xC000_013A => "ended from outside",
+        _ => return format!("exit code {code}"),
+    };
+    format!("exit code {code}, {word}")
+}
+
+/// Why a WebView process ended: its exit code knows of memory where WebView2 says only "unexpected".
+fn why_ended(reason: i32, code: i32) -> &'static str {
+    if exit_text(code).ends_with("out of memory") { "out of memory" } else { reason_text(reason) }
+}
+
+/// Makes the window's page, tried again while the last run's web engine still holds its folder (an app that starts
+/// itself again after a crash comes up within a second; "The requested resource is in use" ended it, 2026-12-12).
+pub fn while_busy<T, E: std::fmt::Display>(mut make: impl FnMut() -> Result<T, E>, tries: u32, wait: Duration) -> Result<T, E> {
+    let mut left = tries;
+    loop {
+        match make() {
+            Err(e) if left > 1 && e.to_string().to_ascii_uppercase().contains("0X800700AA") => {
+                left -= 1;
+                heat3d_viewport::note(&format!("webview: its folder is still in use by the last run; tried again ({left} left)"));
+                std::thread::sleep(wait);
+            }
+            other => return other,
+        }
+    }
+}
+
+/// Windows shutting down or signing out ends the app without its own closing: that is no crash.
+#[cfg(windows)]
+fn watch_shutdown(window: &tauri::WebviewWindow) {
+    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+    use windows::Win32::UI::WindowsAndMessaging::WM_ENDSESSION;
+    unsafe extern "system" fn step(h: HWND, msg: u32, w: WPARAM, l: LPARAM, _id: usize, _data: usize) -> LRESULT {
+        if msg == WM_ENDSESSION && w.0 != 0 {
+            end_run();
+        }
+        // SAFETY: the message handed on as it came.
+        unsafe { DefSubclassProc(h, msg, w, l) }
+    }
+    if let Ok(h) = window.hwnd() {
+        // SAFETY: the window's own thread (setup and commands run there), a static procedure.
+        let _ = unsafe { SetWindowSubclass(HWND(h.0), Some(step), 0x3D_4EA7, 0) };
+    }
+}
+
 /// Whether the page may be loaded again by itself after one more renderer end (not in a loop).
 pub struct Reloads(Mutex<Vec<std::time::Instant>>);
 
@@ -598,6 +742,7 @@ pub fn attach(window: &tauri::WebviewWindow) {
         // SAFETY: WebView2 COM calls on the thread that owns the controller.
         unsafe { install(wv.controller(), app) }.unwrap_or_else(|e| native_error("error", "app: the page's crash watch is not available", &e.to_string()));
     });
+    watch_shutdown(window);
     watchdog(window.clone());
 }
 
@@ -623,15 +768,16 @@ unsafe fn install(controller: webview2_com::Microsoft::Web::WebView2::Win32::ICo
                 let _ = a2.Reason(&mut reason);
                 let _ = a2.ExitCode(&mut code);
             }
-            let why = reason_text(reason.0);
-            heat3d_viewport::note(&format!("webview: process failed (kind {}, {why}, exit code {code})", kind.0));
+            let why = why_ended(reason.0, code);
+            let exit = exit_text(code);
+            heat3d_viewport::note(&format!("webview: process failed (kind {}, {why}, {exit})", kind.0));
             match failed_kind(kind.0) {
                 Failed::Renderer => {
                     // Unresponsive is the watchdog's to judge (it waits longer); an end is reported and the page loaded again.
                     if reason.0 == 1 {
                         return Ok(());
                     }
-                    save(report("crash", &format!("the page's renderer process ended ({why})"), "renderer-exited", &format!("{why}, exit code {code}"), vec![]));
+                    save(report("crash", &format!("the page's renderer process ended ({why})"), "renderer-exited", &format!("{why}, {exit}"), vec![]));
                     if reloads.allow(std::time::Instant::now()) {
                         let _ = sender.Reload();
                     } else {
@@ -639,12 +785,12 @@ unsafe fn install(controller: webview2_com::Microsoft::Web::WebView2::Win32::ICo
                     }
                 }
                 Failed::Browser => {
-                    save(report("crash", &format!("the WebView's process ended ({why})"), "browser-exited", &format!("{why}, exit code {code}"), vec![]));
+                    save(report("crash", &format!("the WebView's process ended ({why})"), "browser-exited", &format!("{why}, {exit}"), vec![]));
                     end_run();
                     app.restart();
                 }
                 Failed::Gpu => {
-                    save(report("gpu", &format!("the WebView's GPU process ended ({why})"), "gpu-process-exited", &format!("{why}, exit code {code}"), vec![]));
+                    save(report("gpu", &format!("the WebView's GPU process ended ({why})"), "gpu-process-exited", &format!("{why}, {exit}"), vec![]));
                 }
                 Failed::Other => {}
             }
@@ -783,11 +929,77 @@ mod tests {
         std::fs::write(marker_path(&d, 999_999_002).with_extension("reported"), b"").unwrap();
         let _mine = open_exclusive(&marker_path(&d, std::process::id())).unwrap();
         let gone = stale_markers(&d);
-        assert_eq!(gone, vec![marker_path(&d, 999_999_001)]);
+        assert_eq!(gone, vec![Value::Null]);
         assert!(stale_markers(&d).is_empty());
         assert!(marker_path(&d, std::process::id()).exists());
         drop(_mine);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // 2026-12-30: 38 "ended without closing" reports, none with a word about the run that ended, most of them probes'.
+    #[test]
+    fn a_run_that_ended_is_reported_with_what_it_last_said_and_a_test_run_is_not() {
+        let last = json!({ "version": "0.3.0+abcdef12", "test": false, "started": 1_796_860_800_000u64, "alive": 1_796_860_934_000u64, "freeMB": 900, "log": ["1 viewport: pipelines made", "2 webview: gone"] });
+        let r = ended_report(&last).unwrap();
+        assert_eq!(r["appVersion"], json!("0.3.0+abcdef12"));
+        assert_eq!(r["uptimeS"], json!(134));
+        assert_eq!(r["log"], json!("1 viewport: pipelines made\n2 webview: gone"));
+        let said = r["exception"]["message"].as_str().unwrap();
+        assert!(said.contains("ran 134 s, last alive 2026-12-10T00:02:14Z") && said.contains("900 MB"), "{said}");
+        // An earlier version's empty marker still counts; a test run's does not.
+        assert_eq!(ended_report(&Value::Null).unwrap()["exception"]["message"], json!("the last run did not close normally"));
+        assert!(ended_report(&json!({ "test": true, "started": 1, "alive": 2 })).is_none());
+    }
+
+    #[test]
+    fn test_runs_are_told_by_what_only_they_have() {
+        let env = |k: &'static str, v: &'static str| move |q: &str| (q == k).then(|| v.to_owned());
+        let user = std::env::temp_dir().join(format!("heat3d-user-app-{}", std::process::id()));
+        let built = std::env::temp_dir().join(format!("heat3d-built-app-{}", std::process::id()));
+        std::fs::create_dir_all(&user).unwrap();
+        for d in ["deps", ".fingerprint"] {
+            std::fs::create_dir_all(built.join(d)).unwrap();
+        }
+        // A user's: nothing set, or something of their own.
+        assert!(!test_run_of(|_| None, Some(&user)));
+        assert!(!test_run_of(env("HEAT3D_LEVELS", "D:/maps"), Some(&user)));
+        assert!(!test_run_of(env("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--disable-gpu"), Some(&user)));
+        assert!(!test_run_of(env("HEAT3D_NO_REPORTS", "0"), Some(&user)));
+        // Ours.
+        assert!(test_run_of(env("HEAT3D_NO_REPORTS", "1"), Some(&user)));
+        assert!(test_run_of(env("HEAT3D_HIDDEN_WINDOW", "1"), Some(&user)));
+        assert!(test_run_of(env("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--remote-debugging-port=9333"), Some(&user)));
+        assert!(test_run_of(|_| None, Some(&built)));
+        assert!(!test_run_of(env("HEAT3D_SEND_REPORTS", "1"), Some(&built)));
+        // Kept, but as not to be sent.
+        let id = keep_in(&user, json!({ "kind": "error" }), true).unwrap();
+        assert_eq!(list_in(&user)[0]["issue"], json!(0), "{id}");
+        for d in [user, built] {
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
+
+    #[test]
+    fn exit_codes_have_words_and_memory_is_named() {
+        assert_eq!(exit_text(-536_870_904), "exit code -536870904, out of memory");
+        assert_eq!(exit_text(-1_073_741_819), "exit code -1073741819, access violation");
+        assert_eq!(exit_text(7), "exit code 7");
+        // WebView2 said only "unexpected" (reason 0) of a browser process that had run out of memory.
+        assert_eq!(why_ended(0, -536_870_904), "out of memory");
+        assert_eq!(why_ended(3, -1_073_741_819), "crashed");
+    }
+
+    #[test]
+    fn a_folder_still_in_use_is_waited_for_and_other_errors_are_not() {
+        let mut n = 0;
+        let r: Result<u32, String> = while_busy(|| { n += 1; if n < 4 { Err("WebView2 error: WindowsError(Error { code: HRESULT(0x800700AA) })".into()) } else { Ok(n) } }, 10, Duration::ZERO);
+        assert_eq!(r, Ok(4));
+        let mut n = 0;
+        assert!(while_busy(|| -> Result<(), &str> { n += 1; Err("HRESULT(0x800700AA)") }, 3, Duration::ZERO).is_err());
+        assert_eq!(n, 3);
+        let mut n = 0;
+        assert!(while_busy(|| -> Result<(), &str> { n += 1; Err("no WebView2 on this machine") }, 3, Duration::ZERO).is_err());
+        assert_eq!(n, 1);
     }
 
     // FB12-R stability: native errors that are not panics are reports, scrubbed, once a run.
