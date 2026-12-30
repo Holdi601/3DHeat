@@ -583,5 +583,9 @@
   "replay.field.side": "Seite",
   "replay.short.weapon": "Waffe",
   "replay.short.state": "Zust.",
-  "replay.short.side": "Seite"
+  "replay.short.side": "Seite",
+  "replay.me.you": "Du",
+  "replay.me.isMe": "Das bin ich",
+  "replay.me.isMeTitle": "Diesen Spieler als dich in diesem Spiel markieren. Bleibt nur auf diesem Rechner und geht in einer Sitzung an niemanden.",
+  "replay.me.notMeTitle": "Nicht ich: diesen Spieler als dich in diesem Spiel vergessen"
 }

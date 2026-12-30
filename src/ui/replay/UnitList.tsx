@@ -22,6 +22,7 @@ import { NoteBadge } from '../notes/NoteBadge';
 import { postureColumns, postureSign, type PostureSign } from '../../figures/personMotion';
 import { rowAtTime } from './kindFields';
 import { UnitModelsNote } from '../panels/UnitModels';
+import { meGame, meIn, useMe } from '../../state/meStore';
 
 /** So many teams are listed apart; more (a free-for-all) are one list. */
 const TEAMS_APART = 6;
@@ -72,6 +73,7 @@ export function UnitList() {
   const session = useStore((s) => s.team.session);
   const follow = useReplayStore((s) => s.followUnit);
   const selected = useReplayStore((s) => s.selected);
+  const me = useMe((s) => meIn(s, meGame(dataset)));
   const target = useReplayStore((s) => s.target);
   const now = usePlayhead();
   const docks = useShell((s) => s.layout === 'docks');
@@ -135,6 +137,7 @@ export function UnitList() {
       >
         <span className="swatch" style={{ background: color }} />
         <span className="who">{u.name}</span>
+        {me === u.name && <span className="unit-me">{t('replay.me.you')}</span>}
         <NoteBadge anchor={`unit:${u.key}`} />
         {docks && postures && live(u) && <StanceSign sign={postureSign(postures, rowAtTime(dataset, personAt(u, now), now))} />}
         {(() => {

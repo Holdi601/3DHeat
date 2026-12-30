@@ -219,6 +219,18 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* "You" beside your own name (DESIGN.md R3-2). */
+.unit-row .unit-me,
+.unit-card .uc-me {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 8px;
+  font-size: 10px;
+  line-height: 15px;
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+
 .unit-row .veh {
   opacity: 0.6;
   font-size: 11px;

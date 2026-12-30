@@ -569,5 +569,9 @@
   "replay.field.side": "Side",
   "replay.short.weapon": "Wpn",
   "replay.short.state": "State",
-  "replay.short.side": "Side"
+  "replay.short.side": "Side",
+  "replay.me.you": "You",
+  "replay.me.isMe": "This is me",
+  "replay.me.isMeTitle": "Mark this player as you in this game. Kept on this computer only, never sent to others in a session.",
+  "replay.me.notMeTitle": "Not me: forget this player as you in this game"
 }

@@ -31,6 +31,7 @@ import { burningOn, firesSoon, type BurningOn } from '../../data/fires';
 import { burningText } from './burning';
 import { useShell } from '../shell/shellStore';
 import { headValues } from './rightNow';
+import { meGame, meIn, useMe } from '../../state/meStore';
 
 /**
  * The selected unit's live data, top left of the view: the fields the viewer
@@ -227,6 +228,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
               {following ? t('replay.card.following') : t('replay.card.follow')}
             </button>
           )}
+          {!second && unit.kind === 'player' && <MeButton name={unit.name} game={meGame(dataset)} />}
           {!second && (
             <button className={`small uc-dmg${damageOpen ? ' on' : ''}`} onClick={() => useDamageUi.getState().open(unit.key)} title={t('damage.openTitle')}>
               {t('damage.open')}
@@ -392,4 +394,25 @@ export function rawRows(d: Dataset, row: number): [string, string][] {
 
 function esc(s: string): string {
   return s.replace(/[&<>"]/g, (c) => (c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&quot;'));
+}
+
+/** "This is me": who "you" are in this game, kept in this browser only (DESIGN.md R3-2); not offered where the file names its recording player. */
+export function MeButton({ name, game }: { name: string; game: string }) {
+  const me = useMe((s) => meIn(s, game));
+  const recorded = useMe((s) => !!s.recorded);
+  if (recorded) return me === name ? <span className="uc-me">{t('replay.me.you')}</span> : null;
+  const on = me === name;
+  return (
+    <button
+      type="button"
+      className={`small${on ? ' on' : ''}`}
+      aria-pressed={on}
+      title={t(on ? 'replay.me.notMeTitle' : 'replay.me.isMeTitle')}
+      data-usage="card:me"
+      data-testid="card-me"
+      onClick={() => useMe.getState().setMine(game, on ? null : name)}
+    >
+      {on ? t('replay.me.you') : t('replay.me.isMe')}
+    </button>
+  );
 }

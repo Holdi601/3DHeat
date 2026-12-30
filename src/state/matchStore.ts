@@ -16,6 +16,8 @@ import type { SummaryHead } from '../mass/types';
 import { registerLazyMatches } from './objectivesLazy';
 import { registerLevelChanges } from './levelDamageStore';
 import type { MatchReadResponse } from './matchReadWorker';
+import { recorderOf } from '../match/recorder';
+import { useMe } from './meStore';
 
 /** `ALL` as the open match: every loaded match together. */
 export const ALL = '';
@@ -57,6 +59,7 @@ export const useMatchStore = create<MatchState>((set, get) => ({
   error: null,
   notice: null,
   addRead: (read) => {
+    if (read.recorder) useMe.getState().setRecorded(read.recorder);
     if (read.kind === 'game') {
       const games = [...get().games.filter((g) => g.match !== read.game.match), read.game];
       set({ games: games.sort((a, b) => a.started.localeCompare(b.started) || a.match.localeCompare(b.match)) });
@@ -85,6 +88,8 @@ export const useMatchStore = create<MatchState>((set, get) => ({
         } catch {
           // parseMatchDoc says what is wrong with it.
         }
+        const recorder = recorderOf(json);
+        if (recorder) useMe.getState().setRecorded(recorder);
         if (isR6Match(json)) {
           // A Rainbow Six Siege match: its bomb sites are the objectives the replay draws (no scoreboard here).
           const j = json as Record<string, unknown>;
@@ -211,6 +216,8 @@ export async function loadMatchesBeside(files: File[]): Promise<void> {
   // A new load: the last one's summaries and unread files are not of it.
   loadGen++;
   besideFiles = new Map();
+  // Who recorded the last load is not who recorded this one.
+  useMe.getState().setRecorded(null);
   useMatchStore.setState({ summaries: [] });
   registerLevelChanges(files);
   if (docs.length > 1) {

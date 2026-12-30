@@ -16,13 +16,18 @@ import { summarizeTable } from '../mass/summarize';
 import { SUMMARY_FORMAT, type MatchSummary, type SummaryHead } from '../mass/types';
 import { parseMatchDoc, type MatchDoc } from './matchDoc';
 import { isWtMatch, parseWtMatch, type GameMatch } from './wtMatch';
+import { recorderOf } from './recorder';
 import { isGhpcMatch, parseGhpcMatch } from './ghpcMatch';
 
-export type MatchRead =
+export type MatchRead = (
   | { kind: 'doc'; doc: MatchDoc }
   | { kind: 'game'; game: GameMatch }
   | { kind: 'summary'; summary: SummaryHead }
-  | { kind: 'none' };
+  | { kind: 'none' }
+) & {
+  /** The recording player the match document names (`recorder.ts`), where it does. */
+  recorder?: string | null;
+};
 
 /** Whether parsed JSON is a match summary (`3dheat-summarize`'s, or the viewer's own). */
 export function isSummary(j: unknown): j is MatchSummary {
@@ -51,10 +56,17 @@ function fromDoc(j: unknown, text: () => string, name: string): MatchRead | null
  * summary unread (`none`).
  */
 export async function readMatchFile(file: File, compute = true): Promise<MatchRead> {
+  const said: { recorder: string | null } = { recorder: null };
+  const r = await readMatchInner(file, compute, said);
+  return said.recorder ? { ...r, recorder: said.recorder } : r;
+}
+
+async function readMatchInner(file: File, compute: boolean, said: { recorder: string | null }): Promise<MatchRead> {
   const stem = file.name.replace(/\.(3dheat|parquet|pq)$/i, '').replace(/\.match\.json$/i, '');
   if (/\.json$/i.test(file.name)) {
     const text = await file.text();
     const j = JSON.parse(text) as unknown;
+    said.recorder = recorderOf(j);
     if (isSummary(j)) return { kind: 'summary', summary: summaryHead(j) };
     return fromDoc(j, () => text, file.name) ?? { kind: 'none' };
   }
@@ -70,6 +82,7 @@ export async function readMatchFile(file: File, compute = true): Promise<MatchRe
     } catch {
       doc = null;
     }
+    said.recorder = recorderOf(doc);
     const scored = fromDoc(doc, () => JSON.stringify(doc), file.name);
     if (scored) return scored;
     let own: unknown = null;
