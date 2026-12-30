@@ -663,3 +663,8 @@
     left: 175px;
   }
 }
+
+/* R3-1: the "More" row that holds Side, Box and the walls until opened. */
+.cut-bar .cut-more {
+  opacity: 0.75;
+}

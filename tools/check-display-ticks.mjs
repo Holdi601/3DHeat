@@ -36,7 +36,7 @@ const check = (name, good, detail = '') => {
 
 const b = await chromium.launch({
   headless: true,
-  args: ['--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND', ...(process.argv.includes('--gpu') ? ['--use-angle=d3d11', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'])],
+  args: ['--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND', ...(process.env.HEAT3D_BROWSER_MARK ? [process.env.HEAT3D_BROWSER_MARK] : []), ...(process.argv.includes('--gpu') ? ['--use-angle=d3d11', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'])],
 });
 
 /** A page with one demo table open, in Match, paused. */

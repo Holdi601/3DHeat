@@ -111,6 +111,8 @@
   "docks.cut.sideDrag": "Drag: push the side cut",
   "docks.cut.box": "Box",
   "docks.cut.boxTitle": "Drag around a room on the map: only that stays",
+  "docks.cut.more": "More",
+  "docks.cut.moreTitle": "Side cut, box and how solid the map is",
   "docks.cut.boxHint": "Drag around a room, or click it. Esc: no box",
   "docks.cut.boxDrag": "Drag: move the box",
   "docks.cut.boxSize": "{a} × {b} m",

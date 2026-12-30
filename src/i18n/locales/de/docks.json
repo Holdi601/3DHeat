@@ -111,6 +111,8 @@
   "docks.cut.sideDrag": "Ziehen: Seitenschnitt verschieben",
   "docks.cut.box": "Box",
   "docks.cut.boxTitle": "Auf der Karte einen Raum umziehen: nur der bleibt",
+  "docks.cut.more": "Mehr",
+  "docks.cut.moreTitle": "Seitenschnitt, Box und wie fest die Karte ist",
   "docks.cut.boxHint": "Um einen Raum ziehen oder ihn anklicken. Esc: keine Box",
   "docks.cut.boxDrag": "Ziehen: Box verschieben",
   "docks.cut.boxSize": "{a} × {b} m",

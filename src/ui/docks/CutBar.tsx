@@ -29,7 +29,7 @@ import { browserLayoutMap, layoutFromLanguage, printed } from '../shell/keyboard
 import { clearCut, cutToHeight, cutToSpot, cutToStoreys, cutUnder, cutWords, drag, eyeLevel, following, followLook, putBand, setCutEngine, setTakes, slabDeep, spots, storeyName, toggleBox, toggleCut, toggleFollowFloor, toggleSide, useCut, type Spot } from './cut';
 import { cutWheel, installCutKeys } from './cutKeys';
 import { CutAside } from './CutAside';
-import { cutAtRest } from './cutRest';
+import { cutAtRest, cutMoreShown } from './cutRest';
 import { useEyeLevel } from './eyeLevel';
 import { hasBuildings, isModel, nextWalls, wallsOf, wallsPatch } from './walls';
 import './cut.css';
@@ -137,6 +137,14 @@ function Bar({ place }: { place: CutPlace }) {
   useCounts();
 
   const [brief, setBrief] = useState(false);
+  // R3-1: Side, Box and the walls stand behind one "More" row until opened (for this bar's life) or in use.
+  const [moreOpen, setMoreOpen] = useState(false);
+  const wallsOff = useStore((s) => isModel(s.level) && wallsOf(s.level) !== 'solid');
+  const more = cutMoreShown({ open: moreOpen, side: !!slice.side, box: !!slice.box || !!cut.boxing, walls: wallsOff });
+  // Once shown (one of them was in use), the row stays: switching Side off must not take the row from under the pointer.
+  useEffect(() => {
+    if (more && !moreOpen) setMoreOpen(true);
+  }, [more, moreOpen]);
   useEffect(() => {
     setBrief(false);
     const id = window.setTimeout(() => setBrief(true), BRIEF_MS);
@@ -350,7 +358,12 @@ function Bar({ place }: { place: CutPlace }) {
             {t('docks.cut.data')}
           </button>
         </div>
-        {!eye && (
+        {!eye && !more && (
+          <button type="button" className="cut-more" aria-expanded={false} title={t('docks.cut.moreTitle')} data-usage="cut:more" data-testid="cut-more" onClick={() => setMoreOpen(true)}>
+            {t('docks.cut.more')}
+          </button>
+        )}
+        {!eye && more && (
           <div className="cut-row">
             <button type="button" className={slice.side ? 'on' : ''} aria-pressed={!!slice.side} title={`${t('docks.cut.sideTitle')} (\\)`} data-usage="cut:side" data-testid="cut-side" onClick={toggleSide}>
               {t('docks.cut.side')}
@@ -366,7 +379,7 @@ function Bar({ place }: { place: CutPlace }) {
             <span>{t('docks.cut.follow')}</span>
           </button>
         )}
-        <WallsButton />
+        {(eye || more) && <WallsButton />}
         {cut.exact && <Exact place={place} band={band} />}
       </div>
       {!eye && <CutAside place={place} />}
