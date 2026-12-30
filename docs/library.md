@@ -88,7 +88,9 @@ The converted folders are listed without adding them: the Library's own (Setting
 
 A **watched** folder is looked at again every few minutes (Settings), so new replays appear by themselves. Press ⟳ next to a folder to look at it now.
 
-**Drives that are not there.** An unplugged drive or a NAS that is asleep shows its folder as *offline*. Nothing under it changes: its items keep their ratings, tags and notes, and come back when the drive does. **Renamed and moved files.** Rename a file or move it to another folder of the Library: its item goes with it, with rating, label, note, tags and collections. The Library knows it by its content, not by its name. A copy is an item of its own. A file that was deleted, or moved out of the Library's folders, shows as *missing*, with everything you set on it kept. The **Only missing files** filter lists them.
+**Drives that are not there.** An unplugged drive or a NAS that is asleep shows its folder as *offline*. Nothing under it changes: its items keep their ratings, tags and notes, and come back when the drive does. **Renamed and moved files.** Rename a file or move it to another folder of the Library: its item goes with it, with rating, label, note, tags and collections. The Library knows it by its content, not by its name. The same goes for the folders it lists as one item, model packs and Watcher sessions. A copy is an item of its own. A file that was deleted, or moved out of the Library's folders, shows as *missing*, with everything you set on it kept. The **Only missing files** filter lists them.
+
+**Linked folders.** A folder that leads to another drive (a junction or a symbolic link) is looked through like any other. Its files are listed with the path where they really are, each once, however many links lead there.
 
 ## What the Library reads
 

@@ -535,7 +535,7 @@ pub fn normal_path(p: &Path) -> PathBuf {
 }
 
 /// `\\?\C:\x` -> `C:\x` (what `canonicalize` gives on Windows).
-fn strip_verbatim(p: PathBuf) -> PathBuf {
+pub(crate) fn strip_verbatim(p: PathBuf) -> PathBuf {
     let s = p.to_string_lossy();
     if let Some(r) = s.strip_prefix(r"\\?\UNC\") {
         return PathBuf::from(format!(r"\\{r}"));

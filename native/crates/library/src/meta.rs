@@ -1144,6 +1144,31 @@ fn read_full(f: &mut File, buf: &mut [u8]) -> std::io::Result<usize> {
     Ok(n)
 }
 
+/// The fingerprint of a folder that is one item (a model pack, a Watcher session): its files' names and sizes, and its
+/// first description (`index.json`, `meta.json`). `d:` in front: never taken for a file's.
+pub fn folder_hash(dir: &Path) -> Result<String> {
+    let mut files: Vec<(String, u64)> = Vec::new();
+    for e in std::fs::read_dir(dir)? {
+        let e = e?;
+        let m = e.metadata()?;
+        if m.is_file() {
+            files.push((e.file_name().to_string_lossy().into_owned(), m.len()));
+        }
+    }
+    files.sort();
+    anyhow::ensure!(!files.is_empty(), "nothing in it");
+    let mut h = Sha256::new();
+    for (n, len) in &files {
+        h.update(n.as_bytes());
+        h.update([0]);
+        h.update(len.to_le_bytes());
+    }
+    if let Some((n, len)) = files.iter().find(|(n, _)| n.to_ascii_lowercase().ends_with(".json")) {
+        h.update(quick_hash(&dir.join(n), *len)?.as_bytes());
+    }
+    Ok(format!("d:{}", hex(&h.finalize()[..16])))
+}
+
 /// The full SHA-256 of a file.
 pub fn full_hash(path: &Path) -> Result<String> {
     let mut f = File::open(path)?;

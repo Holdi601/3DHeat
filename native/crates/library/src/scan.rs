@@ -64,6 +64,8 @@ pub struct Stats {
 /// A candidate: a file (or a Watcher session folder) the library keeps.
 struct Found {
     path: PathBuf,
+    /// The path as it is seen from the scanned folder; another one behind a link.
+    shown: PathBuf,
     class: Class,
     size: u64,
     mtime: i64,
@@ -79,24 +81,86 @@ pub fn is_network(p: &Path) -> bool {
     s.starts_with("\\\\") || s.starts_with("//")
 }
 
-/// Walks a folder for what the library keeps.
-fn walk(root: &Path, progress: &dyn Fn(u64)) -> Vec<Found> {
-    let mut out = Vec::new();
-    let mut it = walkdir::WalkDir::new(root).follow_links(false).into_iter();
+/// Where a link to a folder leads (a junction, a symlink), spelled as the catalogue spells it.
+enum Link {
+    To(PathBuf),
+    /// Its drive or its network share is not there now.
+    Away(PathBuf),
+    /// A link to a file, or to something deleted.
+    No,
+}
+
+fn link_of(p: &Path) -> Link {
+    if p.is_dir() {
+        return Link::To(crate::normal_path(p));
+    }
+    match std::fs::read_link(p) {
+        Ok(t) if t.is_absolute() && !t.ancestors().last().is_some_and(Path::exists) => Link::Away(crate::strip_verbatim(t)),
+        _ => Link::No,
+    }
+}
+
+/// Walks a folder for what the library keeps, also in the folders it links to: what is found there has its real path, so
+/// it is one item however it is reached. A folder is walked once, a link into a folder walked anyway (a circle) or into
+/// one of `others` (the library's other folders, which are scanned by themselves) not at all.
+/// Gives also the links' targets that cannot be reached now.
+fn walk(root: &Path, others: &[PathBuf], progress: &dyn Fn(u64)) -> (Vec<Found>, Vec<PathBuf>) {
+    let (mut out, mut away) = (Vec::new(), Vec::new());
+    let mut walked: Vec<PathBuf> = vec![crate::normal_path(root)];
+    let mut next: Vec<(PathBuf, PathBuf)> = vec![(root.to_path_buf(), root.to_path_buf())];
+    while let Some((real, shown)) = next.pop() {
+        for (at, link) in walk_one(&real, &shown, others, &mut out, progress) {
+            match link {
+                Link::Away(t) => away.push(t),
+                // Nor a folder that holds the scanned one: that leads round in a circle.
+                Link::To(t) if !walked.iter().chain(others).any(|w| t.starts_with(w)) && !root.starts_with(&t) => {
+                    walked.push(t.clone());
+                    next.push((t, at));
+                }
+                _ => {}
+            }
+        }
+    }
+    // A link to a folder and one to a folder inside it: what both lead to counts once.
+    let mut once = std::collections::HashSet::new();
+    out.retain(|f| once.insert(f.path.clone()));
+    (out, away)
+}
+
+/// One folder without what it links to; gives its links, by the path they are seen at.
+fn walk_one(real: &Path, shown: &Path, others: &[PathBuf], out: &mut Vec<Found>, progress: &dyn Fn(u64)) -> Vec<(PathBuf, Link)> {
+    let mut links = Vec::new();
+    // Behind a link the walk starts at the linked folder: it may be a pack itself.
+    let linked = real != shown;
+    let mut it = walkdir::WalkDir::new(real).follow_links(false).into_iter();
     loop {
         let e = match it.next() {
             None => break,
             Some(Err(_)) => continue,
             Some(Ok(e)) => e,
         };
+        let at = e.path().strip_prefix(real).ok().filter(|r| !r.as_os_str().is_empty()).map_or_else(|| shown.to_path_buf(), |r| shown.join(r));
+        if e.path_is_symlink() && e.depth() > 0 {
+            if !skip_dir(&e.file_name().to_string_lossy()) {
+                links.push((at.clone(), link_of(e.path())));
+            }
+            if !e.path().is_file() {
+                continue;
+            }
+        }
         if e.file_type().is_dir() {
+            if linked && others.iter().any(|o| o == e.path()) {
+                it.skip_current_dir();
+                continue;
+            }
+            let inside = e.depth() > 0 || linked;
             if e.depth() > 0 && skip_dir(&e.file_name().to_string_lossy()) {
                 it.skip_current_dir();
                 continue;
             }
             // A model or figure pack: the folder is one item.
-            let parent = e.path().parent().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_ascii_lowercase());
-            if e.depth() > 0 && matches!(parent.as_deref(), Some("model-packs") | Some("figure-packs")) {
+            let parent = at.parent().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_ascii_lowercase());
+            if inside && matches!(parent.as_deref(), Some("model-packs") | Some("figure-packs")) {
                 let (mut size, mut mtime) = (0u64, 0i64);
                 for f in std::fs::read_dir(e.path()).into_iter().flatten().flatten() {
                     if let Ok(m) = f.metadata() {
@@ -105,26 +169,27 @@ fn walk(root: &Path, progress: &dyn Fn(u64)) -> Vec<Found> {
                     }
                 }
                 let format = if parent.as_deref() == Some("model-packs") { "model-pack" } else { "figure-pack" };
-                out.push(Found { path: e.path().to_path_buf(), class: Class { kind: Kind::Models, format, game: None }, size, mtime });
+                out.push(Found { path: e.path().to_path_buf(), shown: at, class: Class { kind: Kind::Models, format, game: None }, size, mtime });
                 it.skip_current_dir();
                 continue;
             }
             if is_watcher_session(e.path()) {
                 let size = ["heat.parquet", "events.jsonl", "meta.json"].iter().filter_map(|f| std::fs::metadata(e.path().join(f)).ok()).map(|m| m.len()).sum();
                 let mtime = std::fs::metadata(e.path().join("meta.json")).map(|m| mtime_ms(&m)).unwrap_or(0);
-                out.push(Found { path: e.path().to_path_buf(), class: Class { kind: Kind::Session, format: "watcher", game: None }, size, mtime });
+                out.push(Found { path: e.path().to_path_buf(), shown: at, class: Class { kind: Kind::Session, format: "watcher", game: None }, size, mtime });
                 it.skip_current_dir();
             }
             continue;
         }
         let Some(class) = classify(e.path()) else { continue };
-        let Ok(md) = e.metadata() else { continue };
-        out.push(Found { path: e.path().to_path_buf(), class, size: md.len(), mtime: mtime_ms(&md) });
+        // Of the file, not of a link to it.
+        let Ok(md) = std::fs::metadata(e.path()) else { continue };
+        out.push(Found { path: e.path().to_path_buf(), shown: at, class, size: md.len(), mtime: mtime_ms(&md) });
         if out.len() % 2048 == 0 {
             progress(out.len() as u64);
         }
     }
-    out
+    links
 }
 
 /// The levels index (`.3dheat-index.json`) of a levels folder: relative path to (bytes, sha256, extractor, game build).
@@ -199,7 +264,7 @@ fn read_one(f: &Found, root_id: Option<i64>, levels: &HashMap<String, (u64, Stri
     };
     let mut sha = None;
     if f.class.kind == Kind::Level || f.class.kind == Kind::Models {
-        if let Ok(rel) = f.path.strip_prefix(levels_root) {
+        if let Ok(rel) = f.shown.strip_prefix(levels_root).or_else(|_| f.path.strip_prefix(levels_root)) {
             if let Some((bytes, s, ex, build)) = levels.get(&rel.to_string_lossy().replace('\\', "/")) {
                 if *bytes == f.size {
                     sha = Some(s.clone());
@@ -211,7 +276,7 @@ fn read_one(f: &Found, root_id: Option<i64>, levels: &HashMap<String, (u64, Stri
             }
         }
     }
-    let qhash = if f.path.is_dir() { None } else { meta::quick_hash(&f.path, f.size).ok() };
+    let qhash = if f.path.is_dir() { meta::folder_hash(&f.path).ok() } else { meta::quick_hash(&f.path, f.size).ok() };
     let thumb = thumbnail(&meta, pictures);
     // The points are in the thumbnail now; the catalogue does not keep them.
     meta.points = Vec::new();
@@ -235,7 +300,9 @@ fn read_one(f: &Found, root_id: Option<i64>, levels: &HashMap<String, (u64, Stri
 /// asleep) says nothing about its files.
 fn is_gone(roots: &HashMap<i64, PathBuf>, root: Option<i64>, path: &str) -> bool {
     let p = Path::new(path);
-    let reachable = match root.and_then(|r| roots.get(&r)) {
+    // Behind a link the file lies on another drive than its folder.
+    let drive = p.ancestors().last().is_some_and(|d| d.as_os_str().is_empty() || d.exists());
+    let reachable = drive && match root.and_then(|r| roots.get(&r)) {
         Some(r) => r.is_dir(),
         None => p.ancestors().last().is_some_and(Path::exists),
     };
@@ -276,16 +343,17 @@ pub fn scan_root(lib: &Library, root_id: i64, root: &Path) -> Result<Stats> {
         stats.offline = true;
         return Ok(stats);
     }
-    let found = walk(root, &|n| lib.set_progress(|p| p.found = n));
+    let others: Vec<PathBuf> = root_paths(lib)?.into_iter().filter(|(id, _)| *id != root_id).map(|(_, p)| p).collect();
+    let (found, away) = walk(root, &others, &|n| lib.set_progress(|p| p.found = n));
     #[cfg(test)]
     tests::after_walk();
     stats.files = found.len() as u64;
     stats.walk_ms = t0.elapsed().as_millis() as u64;
-    // What the catalogue has under this root: path -> (id, size, mtime, missing).
-    let known: HashMap<String, (i64, i64, i64, bool)> = {
+    // What the catalogue has under this root: path -> (id, size, mtime, missing, has a fingerprint).
+    let known: HashMap<String, (i64, i64, i64, bool, bool)> = {
         let c = lib.reader()?;
-        let mut st = c.prepare("SELECT path, id, size, mtime, missing FROM items WHERE root = ?1")?;
-        let rows = st.query_map(params![root_id], |r| Ok((r.get::<_, String>(0)?, (r.get(1)?, r.get(2)?, r.get(3)?, r.get::<_, i64>(4)? != 0))))?;
+        let mut st = c.prepare("SELECT path, id, size, mtime, missing, qhash IS NOT NULL FROM items WHERE root = ?1")?;
+        let rows = st.query_map(params![root_id], |r| Ok((r.get::<_, String>(0)?, (r.get(1)?, r.get(2)?, r.get(3)?, r.get::<_, i64>(4)? != 0, r.get(5)?))))?;
         rows.collect::<rusqlite::Result<_>>()?
     };
     let mut seen = std::collections::HashSet::with_capacity(found.len());
@@ -293,7 +361,8 @@ pub fn scan_root(lib: &Library, root_id: i64, root: &Path) -> Result<Stats> {
     for f in &found {
         let key = f.path.to_string_lossy().into_owned();
         match known.get(&key) {
-            Some((_, size, mtime, missing)) if *size == f.size as i64 && *mtime == f.mtime && !missing => {}
+            // A folder kept as one item had no fingerprint before: read once more, or it loses its rating when renamed.
+            Some((_, size, mtime, missing, print)) if *size == f.size as i64 && *mtime == f.mtime && !missing && (*print || !matches!(f.class.kind, Kind::Models | Kind::Session)) => {}
             _ => changed.push(f),
         }
         seen.insert(key);
@@ -353,7 +422,7 @@ pub fn scan_root(lib: &Library, root_id: i64, root: &Path) -> Result<Stats> {
     stats.read_ms = t1.elapsed().as_millis() as u64;
     stats.errors = errors.load(Ordering::Relaxed);
     // Gone: missing now (kept, with everything the user set).
-    let gone: Vec<(i64, &String)> = known.iter().filter(|(p, v)| !v.3 && !seen.contains(*p) && !moved.contains(&v.0)).map(|(p, v)| (v.0, p)).collect();
+    let gone: Vec<(i64, &String)> = known.iter().filter(|(p, v)| !v.3 && !seen.contains(*p) && !moved.contains(&v.0) && !away.iter().any(|a| Path::new(p).starts_with(a))).map(|(p, v)| (v.0, p)).collect();
     stats.moved = moved.len() as u64;
     {
         let mut c = lib.writer()?;
@@ -417,7 +486,7 @@ pub fn add_files(lib: &Library, paths: &[PathBuf]) -> Result<Vec<i64>> {
         let Some(class) = classify(p) else { continue };
         let Ok(md) = std::fs::metadata(p) else { continue };
         let root = roots.iter().filter(|(_, r)| p.starts_with(r)).max_by_key(|(_, r)| r.len()).map(|(id, _)| *id);
-        batch.push(read_one(&Found { path: p.clone(), class, size: md.len(), mtime: mtime_ms(&md) }, root, &levels, &levels_root, &pictures));
+        batch.push(read_one(&Found { path: p.clone(), shown: p.clone(), class, size: md.len(), mtime: mtime_ms(&md) }, root, &levels, &levels_root, &pictures));
     }
     let known = root_paths(lib)?;
     let mut c = lib.writer()?;

@@ -177,7 +177,11 @@ fn a_folder_that_is_away_gives_nothing_up() {
 /// Another way to the same folder: a junction (Windows, as model packs are kept elsewhere), a symlink.
 fn link(target: &Path, at: &Path) {
     #[cfg(windows)]
-    assert!(std::process::Command::new("cmd").arg("/C").arg("mklink").arg("/J").arg(at).arg(target).output().unwrap().status.success());
+    {
+        // mklink takes a / in a path for a switch.
+        let (at, target): (PathBuf, PathBuf) = (at.components().collect(), target.components().collect());
+        assert!(std::process::Command::new("cmd").arg("/C").arg("mklink").arg("/J").arg(at).arg(target).output().unwrap().status.success());
+    }
     #[cfg(unix)]
     std::os::unix::fs::symlink(target, at).unwrap();
 }
@@ -218,4 +222,89 @@ fn a_file_moved_into_a_library_folder_behind_a_link_stays_one_item() {
     l.lib.scan_now(l.root).unwrap();
     assert_eq!((l.at(&real.join("cs2").join("one.3dheat")), l.count()), (Some((id, false)), 1));
     assert_eq!(l.detail(id)["rating"], 2);
+}
+
+/// A folder that is one item (a model pack, a Watcher session) has a fingerprint too.
+#[test]
+fn a_renamed_pack_or_session_keeps_what_the_user_set() {
+    let l = library(&[]);
+    let pack = |name: &str, size: usize| {
+        let d = at(&l.files, "model-packs").join(name);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("index.json"), json!({ "units": [size] }).to_string()).unwrap();
+        std::fs::write(d.join("tank.glb"), vec![7u8; size]).unwrap();
+        d
+    };
+    let session = |name: &str, game: &str| {
+        let d = at(&l.files, "sessions").join(name);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("meta.json"), json!({ "game": game, "started": 1 }).to_string()).unwrap();
+        std::fs::write(d.join("events.jsonl"), "{}\n").unwrap();
+        d
+    };
+    let (a, b) = (pack("one", 100), pack("two", 200));
+    let (c, d) = (session("2026-01-01 a", "iracing"), session("2026-01-02 b", "dcs"));
+    l.lib.scan_now(l.root).unwrap();
+    let ids: Vec<i64> = [&a, &b, &c, &d].iter().map(|p| l.at(p).unwrap().0).collect();
+    // As a catalogue from before the fingerprints has them: the next scan adds them.
+    l.lib.writer().unwrap().execute("UPDATE items SET qhash = NULL", []).unwrap();
+    l.lib.scan_now(l.root).unwrap();
+    for (k, id) in ids.iter().enumerate() {
+        l.rate(*id, k as i64 + 1);
+    }
+    let to: Vec<PathBuf> = [&a, &b, &c, &d].iter().map(|p| p.with_file_name(format!("{} new", p.file_name().unwrap().to_string_lossy()))).collect();
+    for (from, to) in [&a, &b, &c, &d].iter().zip(&to) {
+        rename(from, to);
+    }
+    l.lib.scan_now(l.root).unwrap();
+    for (k, p) in to.iter().enumerate() {
+        assert_eq!(l.at(p), Some((ids[k], false)), "{}", p.display());
+        assert_eq!(l.detail(ids[k])["rating"], k as i64 + 1);
+    }
+    assert_eq!(l.count(), 4);
+    // A copy of a pack is an item of its own, and no "duplicate file" to clean up.
+    let copy = to[0].with_file_name("copy");
+    std::fs::create_dir_all(&copy).unwrap();
+    for f in ["index.json", "tank.glb"] {
+        std::fs::copy(to[0].join(f), copy.join(f)).unwrap();
+    }
+    l.lib.scan_now(l.root).unwrap();
+    assert_eq!(l.count(), 5);
+    assert_eq!(db::duplicates(&l.lib.reader().unwrap(), 10).unwrap()["groups"], json!([]));
+}
+
+#[test]
+fn a_linked_folder_inside_a_library_folder_is_scanned() {
+    let l = library(&["here.3dheat"]);
+    let far = l.dir.join("on another drive");
+    write(&at(&far, "deep/one.3dheat"), "one");
+    link(&far, &l.files.join("linked"));
+    link(&far.join("deep"), &l.files.join("again")); // the same files once more
+    link(&l.files, &far.join("round")); // and back: a circle
+    let pack = at(&l.dir, "models/tanks");
+    std::fs::create_dir_all(&pack).unwrap();
+    std::fs::write(pack.join("index.json"), "{}").unwrap();
+    std::fs::create_dir_all(l.files.join("model-packs")).unwrap();
+    link(&pack, &at(&l.files, "model-packs/tanks"));
+    l.lib.scan_now(l.root).unwrap();
+    // By their real paths, each once.
+    let (id, gone) = l.at(&at(&far, "deep/one.3dheat")).unwrap();
+    assert!(!gone && l.count() == 3, "{}", l.count());
+    assert_eq!(l.detail(l.at(&pack).unwrap().0)["kind"], "models");
+    l.rate(id, 4);
+    // Scanned again nothing changes, nothing is read again.
+    assert_eq!(l.lib.scan_now(l.root).unwrap().changed, 0);
+    rename(&at(&far, "deep/one.3dheat"), &at(&far, "deep/uno.3dheat"));
+    l.lib.scan_now(l.root).unwrap();
+    assert_eq!((l.at(&at(&far, "deep/uno.3dheat")), l.detail(id)["rating"].as_i64()), (Some((id, false)), Some(4)));
+    // A folder of the library that is linked from another one stays with its own.
+    let own = l.lib.add_root(&far, false).unwrap();
+    l.lib.scan_now(own).unwrap();
+    l.lib.scan_now(l.root).unwrap();
+    l.lib.scan_now(own).unwrap();
+    assert_eq!((l.at(&at(&far, "deep/uno.3dheat")), l.count()), (Some((id, false)), 3));
+    // The link is taken away: what it led to is gone from this folder.
+    std::fs::remove_dir(at(&l.files, "model-packs/tanks")).or_else(|_| std::fs::remove_file(at(&l.files, "model-packs/tanks"))).unwrap();
+    l.lib.scan_now(l.root).unwrap();
+    assert!(l.at(&pack).unwrap().1 && pack.join("index.json").is_file());
 }

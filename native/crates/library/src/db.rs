@@ -526,7 +526,7 @@ impl Filter {
             None => {}
         }
         if self.dupes == Some(true) {
-            w.push("i.qhash IN (SELECT qhash FROM items WHERE qhash IS NOT NULL AND missing = 0 GROUP BY qhash HAVING count(*) > 1)".into());
+            w.push("i.qhash IN (SELECT qhash FROM items WHERE qhash IS NOT NULL AND qhash NOT LIKE 'd:%' AND missing = 0 GROUP BY qhash HAVING count(*) > 1)".into());
         }
         if let Some(cid) = self.collection {
             let smart: Option<(i64, Option<String>)> = c.query_row("SELECT smart, query FROM collections WHERE id = ?1", params![cid], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
@@ -965,7 +965,7 @@ pub fn collection_remove(c: &Connection, id: i64, items: &[i64]) -> Result<()> {
 /// Groups of copies: the same quick fingerprint (and the same full hash where both are known).
 pub fn duplicates(c: &Connection, limit: i64) -> Result<Value> {
     let mut st = c.prepare(
-        "SELECT qhash, count(*) n, max(size) FROM items WHERE qhash IS NOT NULL AND missing = 0 GROUP BY qhash HAVING n > 1 ORDER BY max(size) * (n - 1) DESC LIMIT ?1",
+        "SELECT qhash, count(*) n, max(size) FROM items WHERE qhash IS NOT NULL AND qhash NOT LIKE 'd:%' AND missing = 0 GROUP BY qhash HAVING n > 1 ORDER BY max(size) * (n - 1) DESC LIMIT ?1",
     )?;
     let groups: Vec<(String, i64, i64)> = st.query_map(params![limit], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?;
     let mut out = Vec::new();
