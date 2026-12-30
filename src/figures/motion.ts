@@ -81,6 +81,22 @@ export function positionRows(d: Dataset): { own: Uint8Array | null; ids: Uint32A
   return { own: Uint8Array.from(ok, (v) => (v ? 1 : 0)), ids: ev.data as Uint32Array };
 }
 
+/** Seconds a place is repeated before that says the thing stands still (`heldRows`). */
+const HELD_S = 0.3;
+
+/**
+ * Rows that only repeat the last known place because no update came in that frame, as the converter says (`sample`:
+ * `held`; Ready or Not's tables, a row a frame and an update every few): taken for places, the thing would stand and
+ * jump ten times a second. Null where the data says no such thing.
+ */
+export function heldRows(d: Dataset): ((row: number) => boolean) | null {
+  const a = d.attrs.find((x) => x.kind === 'category' && x.categories && /^sample$/i.test(x.name.trim()));
+  const code = a ? a.categories!.findIndex((c) => /^held$/i.test(c.trim())) : -1;
+  if (code < 0) return null;
+  const ids = a!.data as Uint32Array;
+  return (r) => ids[r] === code;
+}
+
 export function emptySample(): MotionSample {
   return { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, q: [0, 0, 0, 1], hasAttitude: false };
 }
@@ -205,6 +221,7 @@ export class MotionModel {
     // A converter that knows which samples were the client's guesses says so.
     const guessCol = d.attrs.find((a) => a.kind !== 'category' && /^extrapolated$/i.test(a.name.trim()));
     const guessed = guessCol ? (guessCol.data as Float32Array) : null;
+    const held = heldRows(d);
     let since = 0;
     for (let p = 0; p < persons; p++) {
       const a = counts[p];
@@ -215,11 +232,25 @@ export class MotionModel {
         yield;
       }
       let last = -1;
+      /** The held row (`heldRows`) before this one, not kept so far. */
+      let still = -1;
       for (let k = a; k < b; k++) {
         // Within a track too: one of a long recording's tracks has tens of thousands of samples.
         if (((k - a) & 0x3fff) === 0x3fff) yield;
         const r = raw[k];
         if (last >= 0 && t[r] - t[last] < 1e-3 && (!session || session[r] === session[last])) continue;
+        if (held?.(r) && last >= 0 && k + 1 < b && (!session || session[r] === session[last])) {
+          // Heard nothing for a while: it does stand there. The rows of a single update's wait do not say so.
+          if (t[r] - t[last] < HELD_S) {
+            still = k;
+            continue;
+          }
+          still = -1;
+        } else if (still >= 0 && t[r] - t[raw[still]] < HELD_S && t[raw[still]] - t[last] > HELD_S / 2) {
+          // It moves on from there now, not from the last row kept while it stood.
+          keep[still] = 1;
+          still = -1;
+        } else still = -1;
         keep[k] = guessed && guessed[r] > 0.5 ? 2 : 1;
         if (keep[k] === 2) reckoned++;
         last = r;
@@ -229,7 +260,8 @@ export class MotionModel {
       let prev2 = -1;
       let prev1 = -1;
       let inRun = false;
-      for (let k = guessed ? b : a; k < b; k++) {
+      // (Not where the data itself says which rows are updates.)
+      for (let k = guessed || held ? b : a; k < b; k++) {
         if (((k - a) & 0x1fff) === 0x1fff) yield;
         if (!keep[k]) continue;
         const r = raw[k];

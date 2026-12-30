@@ -209,3 +209,62 @@ describe('smooth motion between samples', () => {
     expect(Math.abs(seen[0] - d.px[d.count - 1])).toBeLessThan(40);
   });
 });
+
+/**
+ * A table with a row a frame and an update only every few of them says which rows repeat the last place (`sample`:
+ * `held`, Ready or Not's). Drawn as places, everybody stood and jumped ten times a second, so nobody's legs walked.
+ */
+describe('rows that repeat the last place because no update came', () => {
+  const HZ = 120;
+  /** Walks along x at 1.5 m/s, stands from 6 to 9 s, walks on; an update every 80 to 110 ms, none while it stands. */
+  const place = (t: number) => 1.5 * Math.min(t, 6) + 1.5 * Math.max(0, t - 9);
+  function held(named: boolean): Dataset {
+    const rows: (Row & { s: string })[] = [];
+    let x = 0, due = 0;
+    for (let i = 0; i <= 15 * HZ; i++) {
+      const t = i / HZ;
+      const news = t >= due && !(t > 6.1 && t < 9);
+      if (news) {
+        x = place(t);
+        due = t + 0.08 + 0.03 * ((i * 7) % 3) / 2;
+      }
+      rows.push({ p: 0, t, x, z: 0, yaw: 0, ev: 'position', s: news ? 'position' : 'held' });
+    }
+    const d = dataset(rows, 1);
+    d.metresPerUnit = 1;
+    const labels = ['position', 'held'];
+    if (named) d.attrs.push({ name: 'sample', kind: 'category', data: Uint32Array.from(rows, (r) => labels.indexOf(r.s)), min: 0, max: 1, categories: labels } as AttributeColumn);
+    return d;
+  }
+  /** The slowest and the fastest frame between two times, m/s. */
+  function speeds(d: Dataset, from: number, to: number): [number, number] {
+    const at = cpuPath(d, 0);
+    let lo = Infinity, hi = 0, last = at(from)![0];
+    for (let t = from + 1 / FPS; t <= to; t += 1 / FPS) {
+      const x = at(t)![0], v = (x - last) * FPS;
+      last = x;
+      lo = Math.min(lo, v);
+      hi = Math.max(hi, v);
+    }
+    return [lo, hi];
+  }
+
+  it('walks evenly between the updates', () => {
+    const [lo, hi] = speeds(held(true), 1, 5);
+    expect(lo).toBeGreaterThan(1.2);
+    expect(hi).toBeLessThan(1.8);
+  });
+
+  it('the same rows without the word do stand and jump (what the test must notice)', () => {
+    expect(speeds(held(false), 1, 5)[0]).toBeLessThan(0.3);
+  });
+
+  it('stands while it stands, and moves on from there', () => {
+    const d = held(true);
+    const [lo, hi] = speeds(d, 6.6, 8.6);
+    expect(Math.max(Math.abs(lo), Math.abs(hi))).toBeLessThan(0.05);
+    const at = cpuPath(d, 0);
+    expect(at(8.8)![0]).toBeCloseTo(9, 1);
+    expect(at(12)![0]).toBeCloseTo(place(12), 0);
+  });
+});
