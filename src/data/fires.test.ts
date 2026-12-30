@@ -168,6 +168,30 @@ describe('fire layer', () => {
     expect(foot[2]).toBeCloseTo(a, 3);
   });
 
+  it('burns on a person, not where a vehicle has its engine: far off and enlarged the glow stays on the body', () => {
+    const f = firesOf(dataset([...track(0, 30), { p: 0, t: 5, event: 'fire_on', id: 'a' }], 1));
+    const layer = new FireLayer();
+    const out = new VertexBuffer();
+    // `length` and how many times its true size the figure is drawn.
+    const foot = (length: number, scale: number, px = 0.001) => {
+      out.reset();
+      const at = pose(0);
+      const poseOf = (p: number, b: number, o: FirePose) => ((o.length = length), at(p, b, o), (o.scale = scale), true);
+      layer.build(f, { t: 10, eye: px < 1 ? [0, 5, -50] : [0, 5000, -5000], pixelSize: () => px, units: 1, poseOf }, out);
+      return px < 1 ? [(out.data[0] + out.data[7]) / 2, out.data[1], (out.data[2] + out.data[9]) / 2] : Array.from(out.data.subarray(0, 3));
+    };
+    const [x, y, z] = foot(1.8, 1);
+    expect([x, z].every((v) => Math.abs(v) < 1e-3)).toBe(true);
+    expect(y).toBeCloseTo(0.9, 3);
+    // Drawn 40 times its size (72 m), a pixel 10 m, from above: the glow is over the body, not 88 m behind it.
+    const g = foot(1.8, 40, 10);
+    expect(Math.hypot(g[0], g[2])).toBeLessThan(36);
+    expect(g[1]).toBeGreaterThan(36);
+    expect(g[1]).toBeLessThan(73);
+    // A tank, and a figure whose length is not known, as before.
+    for (const l of [7, NaN]) expect(foot(l, 1)[2]).toBeCloseTo(DEFAULT_PLACE[FireBody.Ground][0], 3);
+  });
+
   it('draws every fire in the app and says what a browser leaves out; the largest on screen in detail', () => {
     const n = MAX_FIRES + 1000;
     const rows: Row[] = [...track(0, 30)];

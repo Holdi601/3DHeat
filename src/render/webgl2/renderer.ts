@@ -2144,10 +2144,13 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     const height = Math.ceil(Math.min(BAND_ROWS, j.rows - b * BAND_ROWS) / ROW_TEX_WIDTH);
     if (this.zeroRow.length === 0) this.zeroRow = new Uint16Array(ROW_TEX_WIDTH * 4);
     const pos = createTexture(gl, { width: ROW_TEX_WIDTH, height, internalFormat: gl.RGBA16UI, format: gl.RGBA_INTEGER, type: gl.UNSIGNED_SHORT });
+    // `createTexture` leaves none bound: the first write went nowhere, and the zeroing came with the rows after all.
+    gl.bindTexture(gl.TEXTURE_2D, pos);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ROW_TEX_WIDTH, 1, gl.RGBA_INTEGER, gl.UNSIGNED_SHORT, this.zeroRow, 0);
     j.posTex.push(pos);
     if (j.timeTex) {
       const time = createTexture(gl, { width: ROW_TEX_WIDTH, height, internalFormat: gl.RG16UI, format: gl.RG_INTEGER, type: gl.UNSIGNED_SHORT });
+      gl.bindTexture(gl.TEXTURE_2D, time);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ROW_TEX_WIDTH, 1, gl.RG_INTEGER, gl.UNSIGNED_SHORT, this.zeroRow, 0);
       j.timeTex.push(time);
     }

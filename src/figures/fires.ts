@@ -44,6 +44,8 @@ export const DEFAULT_PLACE: Record<FireBody, [number, number, number]> = {
   [FireBody.Air]: [-1.5, 0, 0],
   [FireBody.Ship]: [0, 5, 0],
 };
+/** Shorter than this (m) a figure on the ground is a person: its fire burns on the body, half way up, no taller than it. */
+export const PERSON_M = 2.4;
 /** Where flooding with no place of its own is: amidships at the waterline. */
 export const FLOOD_PLACE: [number, number, number] = [0, 0.5, 0];
 export const FLAME_M: Record<FireBody, number> = { [FireBody.Ground]: 3, [FireBody.Air]: 3, [FireBody.Ship]: 7 };
@@ -165,11 +167,12 @@ export class FireLayer {
     p.length = NaN;
     if (!v.poseOf(f.person[k], body, p)) return false;
     const flood = f.flood && f.flood[k] === 1;
+    const person = !flood && body === FireBody.Ground && p.length < PERSON_M;
     let a = f.local[k * 3];
     let b = f.local[k * 3 + 1];
     let c = f.local[k * 3 + 2];
     if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(c)) {
-      [a, b, c] = flood ? FLOOD_PLACE : DEFAULT_PLACE[body];
+      [a, b, c] = flood ? FLOOD_PLACE : person ? [0, p.length / 2, 0] : DEFAULT_PLACE[body];
       // A numbered zone (World of Warships' fire and flood zones): its own stretch of the hull, so two fires at once
       // burn apart. Zone 1 forward, the last aft, the rest evenly between (the game numbers them, it does not name them).
       const zone = f.zone ? f.zone[k] : 0;
@@ -210,8 +213,9 @@ export class FireLayer {
       this.uy = -this.uy;
       this.uz = -this.uz;
     }
-    const H = FLAME_M[body] * m;
-    const trueH = FLAME_M[body] * v.units;
+    const flame = person ? p.length : FLAME_M[body];
+    const H = flame * m;
+    const trueH = flame * v.units;
     const ps = v.pixelSize(this.px, this.py, this.pz);
     const seed = (k * 0.6180339887) % 1;
     // Small on screen at true size: a glow on the figure as drawn.

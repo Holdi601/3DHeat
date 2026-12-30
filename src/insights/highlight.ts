@@ -11,6 +11,7 @@
 import { create } from 'zustand';
 import type { Dataset } from '../state/types';
 import type { FittedPlace } from './fit';
+import { noteLeftOut } from '../data/notDrawn';
 
 type Lines = { data: Float32Array; count: number } | null;
 
@@ -26,6 +27,8 @@ export interface SharedPlace {
   ceil: number;
   hull?: [number, number][];
   points: [number, number, number][];
+  /** Events of the place past those points. */
+  more?: number;
   noOutline?: boolean;
 }
 
@@ -43,8 +46,19 @@ export const useInsightHighlight = create<HighlightState>((set) => ({ lines: nul
 const RING: [number, number, number] = [0.3, 0.95, 1];
 const EVENT: [number, number, number] = [1, 0.85, 0.3];
 const SEGS = 64;
-/** Events marked at most. */
-const MAX_MARKS = 1500;
+/** Events marked at most: the crosses are built again for each step of the pulse. Past it, evenly out of all (`marksLeftOut`, said over the view). */
+export const MAX_MARKS = 1500;
+
+/** At most `MAX_MARKS` of `n` things: which, evenly out of all. */
+function* evenly(n: number): Generator<number> {
+  const most = Math.min(n, MAX_MARKS);
+  for (let k = 0; k < most; k++) yield Math.floor((k * n) / most);
+}
+
+/** How many of a place's events have no cross of their own. */
+export function marksLeftOut(f: FittedPlace): number {
+  return (f.more ?? 0) + Math.max(0, (f.points ? f.points.length : Math.max(f.count, f.rows.length)) - Math.min(MAX_MARKS, f.points ? f.points.length : f.rows.length));
+}
 
 /** The highlight's lines: `pulse` 0..1 is how far the running ring has got, null for none. */
 export function highlightLines(f: FittedPlace, ds: Dataset | null, pulse: number | null): { data: Float32Array; count: number } {
@@ -89,15 +103,12 @@ export function highlightLines(f: FittedPlace, ds: Dataset | null, pulse: number
     seg([x, y, z - s], [x, y, z + s], EVENT, 0.85);
     seg([x, y - s, z], [x, y + s, z], EVENT, 0.85);
   };
-  if (f.points) for (const p of f.points.slice(0, MAX_MARKS)) cross(p[0], p[1], p[2]);
-  if (ds && !f.points) {
-    const n = Math.min(f.rows.length, MAX_MARKS);
-    const step = f.rows.length / Math.max(1, n);
-    for (let k = 0; k < n; k++) {
-      const i = f.rows[Math.floor(k * step)];
+  if (f.points) for (const k of evenly(f.points.length)) cross(...f.points[k]);
+  else if (ds)
+    for (const k of evenly(f.rows.length)) {
+      const i = f.rows[k];
       cross(ds.px[i], ds.py[i], ds.pz[i]);
     }
-  }
   return { data: Float32Array.from(out), count: out.length / 7 };
 }
 
@@ -107,15 +118,13 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 /** The place as it is shared: the events it marks as points (as many as are drawn), rounded to the metre. */
 export function sharedPlace(f: FittedPlace, ds: Dataset | null): SharedPlace {
   const points: [number, number, number][] = [];
-  if (f.points) for (const p of f.points.slice(0, MAX_MARKS)) points.push([r1(p[0]), r1(p[1]), r1(p[2])]);
-  else if (ds) {
-    const n = Math.min(f.rows.length, MAX_MARKS);
-    const step = f.rows.length / Math.max(1, n);
-    for (let k = 0; k < n; k++) {
-      const i = f.rows[Math.floor(k * step)];
+  if (f.points) for (const k of evenly(f.points.length)) points.push([r1(f.points[k][0]), r1(f.points[k][1]), r1(f.points[k][2])]);
+  else if (ds)
+    for (const k of evenly(f.rows.length)) {
+      const i = f.rows[k];
       points.push([r1(ds.px[i]), r1(ds.py[i]), r1(ds.pz[i])]);
     }
-  }
+  const more = f.points || ds ? marksLeftOut(f) : 0;
   return {
     x: r2(f.x),
     z: r2(f.z),
@@ -124,13 +133,14 @@ export function sharedPlace(f: FittedPlace, ds: Dataset | null): SharedPlace {
     ceil: r2(f.ceil),
     ...(f.hull ? { hull: f.hull.slice(0, 256).map(([x, z]) => [r2(x), r2(z)] as [number, number]) } : {}),
     points,
+    ...(more ? { more } : {}),
     ...(f.noOutline ? { noOutline: true } : {}),
   };
 }
 
 /** A shared place back as one to draw: its points marked, no rows. */
 export function placeOf(p: SharedPlace): FittedPlace {
-  return { x: p.x, z: p.z, radius: p.radius, floor: p.floor, ceil: p.ceil, rows: new Int32Array(0), count: p.points.length, fitted: true, hull: p.hull, points: p.points, noOutline: p.noOutline };
+  return { x: p.x, z: p.z, radius: p.radius, floor: p.floor, ceil: p.ceil, rows: new Int32Array(0), count: p.points.length, fitted: true, hull: p.hull, points: p.points, more: Number.isFinite(p.more) ? Math.max(0, p.more!) : 0, noOutline: p.noOutline };
 }
 
 let timer = 0;
@@ -144,6 +154,7 @@ export function showHighlight(id: string, f: FittedPlace, ds: Dataset | null, re
   const t0 = performance.now();
   const st = useInsightHighlight.getState();
   st.set({ id, lines: highlightLines(f, ds, 0), place: sharedPlace(f, ds) });
+  noteLeftOut('insightMarks', ds || f.points ? marksLeftOut(f) : 0);
   redraw();
   timer = window.setInterval(() => {
     const u = (performance.now() - t0) / 1000 / seconds;
@@ -162,6 +173,7 @@ export function showHighlight(id: string, f: FittedPlace, ds: Dataset | null, re
 export function clearHighlight(redraw?: () => void): void {
   window.clearInterval(timer);
   useInsightHighlight.getState().set({ id: null, lines: null, place: null });
+  noteLeftOut('insightMarks', 0);
   redraw?.();
 }
 

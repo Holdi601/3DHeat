@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { appSlices } from './viewSlices';
 import { useRaceStore } from '../state/raceStore';
 import { useInsightHighlight, sharedPlace, placeOf } from '../insights/highlight';
+import { useNotDrawn } from '../data/notDrawn';
 import type { Dataset } from '../state/types';
 
 const slices = appSlices(() => null);
@@ -41,5 +42,11 @@ describe('the insight slice', () => {
     expect(useInsightHighlight.getState().id).toBeNull();
     sl('insight').apply({ id: 'x', place: { x: 'a', points: 3 } });
     expect(useInsightHighlight.getState().id).toBeNull();
+    // The sender marked only some of the events: said here too, and gone with the finding.
+    sl('insight').apply({ id: 'y', place: { ...shared, more: 700 } });
+    expect(useNotDrawn.getState().insightMarks).toBe(700);
+    sl('insight').apply({ id: 'y', place: { ...shared, more: 'many' } });
+    expect(useNotDrawn.getState().insightMarks ?? 0).toBe(0);
+    sl('insight').apply(null);
   });
 });

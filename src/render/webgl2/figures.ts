@@ -27,7 +27,7 @@ const SKIN_UNIT = 20;
 /** The unit of their surface atlases (normal and metal/roughness maps), beside it. */
 const SURFACE_UNIT = 21;
 /** The unit of the poses of figures moved by their own clips (`figures/poseStore.ts`). */
-const POSE_UNIT = 23;
+export const POSE_UNIT = 23;
 
 /** `COMPRESSED_RGBA_BPTC_UNORM_EXT`: BC7. */
 const BPTC = 0x8e8c;

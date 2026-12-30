@@ -25,7 +25,7 @@ import { dartMesh } from '../symbols/darts';
 
 /** Every domain's dart in one mesh: each feedback row keeps its own shape (`symbols/darts.ts`). */
 const DART_ALL = dartMesh();
-import type { GlFigures } from './figures';
+import { POSE_UNIT, type GlFigures } from './figures';
 import { compileProgram, putCut, UniformCache } from './glutil';
 import { visWords } from '../gpuTracks/visibility';
 import { LINE_FS } from './shaders';
@@ -303,6 +303,9 @@ export class GlTracks {
     this.dartU.f3('uCameraPos', camera[0], camera[1], camera[2]);
     this.dartU.f1('uFadeStart', 1e9);
     this.dartU.f1('uFadeEnd', 1e9 + 1);
+    // The figures' shader reads poses. Left on unit 0 its sampler met the tracks' integer texture there, and WebGL refuses
+    // such a draw whole: no dart was drawn.
+    this.dartU.i1('uPoses', POSE_UNIT);
     // Whole units: the ones cut away are not placed at all.
     putCut(gl, this.dartU, null);
     gl.enable(gl.BLEND);

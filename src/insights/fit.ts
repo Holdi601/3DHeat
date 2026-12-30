@@ -37,6 +37,8 @@ export interface FittedPlace {
   hull?: [number, number][];
   /** Points to mark instead of rows (a story finding's kills). */
   points?: [number, number, number][];
+  /** Events past those points (a place taken from a session, whose sender marked only some). */
+  more?: number;
   /** Only the marks: the events are spread too wide for a place. */
   noOutline?: boolean;
 }

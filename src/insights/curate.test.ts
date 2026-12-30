@@ -3,7 +3,7 @@ import type { Dataset } from '../state/types';
 import { curateInsights, neverSaid, rankInsights, sampleSize, spreadFails } from './curate';
 import { peaks, throughRoute } from './detectors';
 import { fitPlace } from './fit';
-import { highlightLines } from './highlight';
+import { highlightLines, marksLeftOut, MAX_MARKS, placeOf, sharedPlace } from './highlight';
 import type { Insight } from './types';
 import { plainInsight } from '../ui/insights/plain';
 import { pctText, ratioText } from '../ui/insights/say';
@@ -126,6 +126,22 @@ describe('fitPlace', () => {
     expect(Math.hypot(f.x - 505, f.z - 505)).toBeLessThan(3);
     const lines = highlightLines(f, ds, 0.5);
     expect(lines.count).toBeGreaterThan(128);
+  });
+
+  it('marks events evenly out of all past its number, and says how many have no cross', () => {
+    const n = MAX_MARKS * 3;
+    const f = { x: 0, z: 0, radius: 10, floor: 0, ceil: 5, rows: new Int32Array(0), count: n, fitted: true, noOutline: true, points: Array.from({ length: n }, (_, i) => [i, 0, 0] as [number, number, number]) };
+    expect(marksLeftOut(f)).toBe(n - MAX_MARKS);
+    const s = sharedPlace(f, null);
+    expect(s.points).toHaveLength(MAX_MARKS);
+    expect(s.points[MAX_MARKS - 1][0]).toBe(n - 3);
+    // The same crosses here as for the others in the session, and the same number said there.
+    expect(highlightLines(f, null, null).count).toBe(highlightLines(placeOf(s), null, null).count);
+    expect(marksLeftOut(placeOf(s))).toBe(n - MAX_MARKS);
+    // Rows kept only in part count whole; few enough, nothing is said.
+    expect(marksLeftOut({ ...f, points: undefined, rows: new Int32Array(4000), count: 9000 })).toBe(9000 - MAX_MARKS);
+    expect(marksLeftOut({ ...f, points: undefined, rows: new Int32Array(200), count: 200 })).toBe(0);
+    expect(sharedPlace({ ...f, points: f.points.slice(0, 5) }, null)).not.toHaveProperty('more');
   });
 });
 

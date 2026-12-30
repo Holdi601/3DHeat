@@ -79,7 +79,7 @@ The app's window is a web page in WebView2, so the page's own walls apply to eve
 | Units whose ranges are cut by what they see; both | 32, as many as the ranges show at once (WebGPU, app; the depth pictures grow with the units: 6 MB at 4, 50 MB at 32); WebGL2 8, the rest named over the view | code | `src/ranges/viewshedShaders.ts` `MAX_VIEWS`, `GL_VIEWS` | `ranges.test.ts` | WebGL2: ranges pass through walls | - | raised from 4 (2026-12-30); at most 3 faces are taken again a frame, so with many moving units a view may be up to a second old |
 | Raw samples as boxes; both | 65,536 a frame, built on the page; past it every *k*th over the whole window (was: the oldest ones only), named over the view | code (frame time) | `src/data/tracks.ts` `buildRawSamples` | `tracks.test.ts` | "... samples not shown as boxes" | draw them from the rows on the card | open |
 | Marks on the map at once; both | app: every one on the screen; browser the nearest 300, the rest named over the view; 40 with their text in both | code (browser), legibility (texts) | `src/ui/marks/MarksOverlay.tsx` `MAX_PINS`, `MAX_LABELS` | the code | browser: far marks missing until nearer | - | fixed in the app (2026-12-30) |
-| Events marked in an insight's place; both | 1,500, evenly out of all | code | `src/insights/highlight.ts` `MAX_MARKS` | the code | fewer crosses | - | open |
+| Events marked in an insight's place; both | 1,500, evenly out of all | code | `src/insights/highlight.ts` `MAX_MARKS` | the code | fewer crosses; the view says how many events have none | - | kept, named (the crosses are built again on each step of the pulse) |
 
 ## Frame time: rows at 60 and 30 fps (desktop app)
 

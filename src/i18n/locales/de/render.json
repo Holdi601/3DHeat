@@ -32,6 +32,7 @@
   "render.backend.recoverFailed": "Die Grafikkarte hatte einen Fehler und die Ansicht konnte nicht neu starten. Bitte starte die App neu.",
   "render.notDrawn.fires": "Bis zu {count, plural, one {# Feuer} other {# Feuer}} nicht gezeigt: so viele auf einmal zeichnet ein Browser nicht. Die Desktop-App zeigt alle.",
   "render.notDrawn.hitMarks": "Bis zu {count, plural, one {# Treffermarke} other {# Treffermarken}} nicht gezeigt: So viele zeichnet der Browser nicht auf einmal. Näher heran werden es weniger, die Desktop-App zeigt alle.",
+  "render.notDrawn.insightMarks": "{count, plural, one {# weiteres Ereignis} other {# weitere Ereignisse}} dieses Fundes ohne Kreuz: Die Kreuze sind gleichmäßig über alle verteilt.",
   "render.notDrawn.marks": "{count, plural, one {# weiter entfernte Markierung} other {# weiter entfernte Markierungen}} nicht gezeigt: So viele zeichnet der Browser nicht auf einmal. Die Desktop-App zeigt alle.",
   "render.notDrawn.samples": "Bis zu {count, plural, one {# Messpunkt} other {# Messpunkte}} nicht als Kästchen gezeigt: zu viele auf einmal. Ein kürzeres Zeitfenster zeigt jeden.",
   "render.notDrawn.trails": "Bis zu {count, plural, one {# Stück} other {# Stücke}} der Spuren nicht gezeigt: So viele zeichnet der Browser nicht auf einmal. Kürzere Spuren helfen, die Desktop-App zeigt alle.",
