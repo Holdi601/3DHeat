@@ -87,9 +87,10 @@ export const GAME_LIMITS: Record<string, MissLimits> = {
   cs2: { near: 0.5, far: 2, burstGap: 1, bands: [10, 25, 50] },
   warthunder: { near: 2, far: 10, burstGap: 4, bands: [200, 500, 800] },
   wows: { near: 30, far: 150, burstGap: 8, bands: [8000, 12000, 16000] },
+  wot: { near: 2, far: 25, burstGap: 20, bands: [100, 250, 400] },
 };
 /** Range bands of games whose "near" comes from their rows (a DCS recording's differs by weapon). */
-const GAME_BANDS: Record<string, number[]> = { dcs: [1000, 3000, 8000], arma: [100, 300, 600], wot: [100, 250, 400] };
+const GAME_BANDS: Record<string, number[]> = { dcs: [1000, 3000, 8000], arma: [100, 300, 600] };
 const GENERIC: MissLimits = { near: 2, far: 10, burstGap: 2, bands: [100, 300, 800] };
 
 /** The game key of a dataset as `GAME_LIMITS` knows it, or null. */
@@ -119,7 +120,8 @@ export function limitsOf(game: string | null, misses: readonly Pick<NearMiss, 'd
   let far = 0;
   for (const m of misses) {
     if (m.distance > far) far = m.distance;
-    if (m.near !== null && m.near > 0.05) ratios.push(m.distance / m.near);
+    // A share of 1 is "at or past it": it says nothing of where the threshold lies.
+    if (m.near !== null && m.near > 0.05 && m.near < 1) ratios.push(m.distance / m.near);
   }
   if (!misses.length) return GENERIC;
   const near = ratios.length ? median(ratios) : GENERIC.near;

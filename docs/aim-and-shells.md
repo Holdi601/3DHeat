@@ -116,6 +116,15 @@ target; the weapon's spread pushed the bullet off* is bad luck, *the spread carr
 A bullet on target with no hit met a wall, another player or the server's lag correction: walls are not checked.
 The converter's [Aim and spread](https://holdi601.github.io/3DHeat-CS2/aim.html) page has the measured numbers.
 
+## World of Tanks: your own circle
+
+A World of Tanks replay holds the recording player's aiming circle ten times a second, and every shell's muzzle,
+velocity and end. The window shows for your own shots where the middle of the circle was on the target (+), where the shell
+really went (dot) and how big the circle was when you fired (dashed ring). The verdict tells the aim from the spread: *your aim
+was on the target; the weapon's spread pushed the bullet off* is bad luck, a shell that struck something before the target
+says so. How the shells spread inside the circle is measured on few shots, so the chance of a hit is approximate. Other
+players' circles are not in the replay: their shells and near misses are shown, their aim is not.
+
 ## Per game
 
 What each game's converted recording holds for this window (it appears for every recording with `salvo` rows):
@@ -125,7 +134,7 @@ What each game's converted recording holds for this window (it appears for every
 | World of Warships | every ship: the aim's range exact, its side the volley's centre; coarse `aim` rows | every shell, with its own target point | water, land, ship and hit type, linked by shot | from the game files, checked against 75,000 shells | **shown** (Ext-WoWs with `salvo` rows) |
 | CS2 | every shot's aim angles and eye (`fire_bullets`) | one row per shot; the shot's inaccuracy, spread and seed: each bullet's own line | `hurt` with body part and point, matched by tick and shooter | **in the demo**: the game's own draw from the seed | **shown** (CS2 converter with `salvo` rows): aim and bullet against the body, spread luck, hit chance |
 | Arma Reforger (own mod) | weapon and look angles, aiming down sights | every round: origin, direction, muzzle speed, id, path | end and damage, linked by projectile | not recorded | aim and hits; spread from the game files |
-| World of Tanks | turret yaw, gun step | shot, tracer (origin, direction, speed), shell id | explosion point; hits on the victim without the id | not in the replay | aim and hits; spread from the game files |
+| World of Tanks | the recording player's own reticle ten times a second: the point aimed at and the circle; others: turret yaw, gun step | every shell seen: muzzle, velocity, its own fall | explosion, or where it struck the ground or a wall; hits by shooter and moment | the circle's size at each own shot | **shown** (Ext-WoT with `salvo` rows) for the recording player: circle and shell against the target, spread luck, hit chance |
 | DCS (Tacview) | airframe attitude | every shell its own object with its path | inferred hits (within 15 m) | can be measured from the paths | possible |
 | War Thunder | every tank's gun line at each main-gun shot (hull, turret, gun); every tank player's view (server replays) | every gun shot (`gun_shot`), the shell's drop and drag by its ammunition | hits with their point; a miss where its path met the ground, else where it passed the target | not in the replay (tank guns barely spread); the reading's own error measured instead | **shown** (Ext-WarThunder with `salvo` rows): line against target, lead, ground in the way, hit chance |
 | Squad | view yaw and pitch | each projectile's origin and direction | vehicle hits only | could be measured (shot line against view) | aim and shots |
@@ -136,7 +145,7 @@ What each game's converted recording holds for this window (it appears for every
 | Battlefield, Valorant, Deadlock, Dota 2 | — | — | — | — | nothing in the recordings |
 
 For the narrow misses (which side, how far, short, over or beside) see the table on [Near misses](near-misses.md#per-game).
-Of the games above, **DCS** and **Arma 3** have them, but no line from the aimed place to where the shell landed: a
+World of Tanks has both. **DCS** and **Arma 3** have them, but no line from the aimed place to where the shell landed: a
 DCS recording holds the aircraft's attitude and not its gunsight, an Arma 3 recording only which way a body faces. Where a
 gunner aimed would be a guess there, so nothing is drawn.
 

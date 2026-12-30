@@ -103,7 +103,8 @@ describe('limits', () => {
   });
   it('else from missNear and the farthest row', () => {
     const l = limitsOf(null, [{ distance: 1, near: 0.5 }, { distance: 3, near: 1 }, { distance: 6, near: 1 }]);
-    expect(l.near).toBeGreaterThan(2);
+    // A share of 1 is at the threshold or anywhere past it: only the first row says where it lies.
+    expect(l.near).toBe(2);
     expect(l.far).toBe(6);
   });
 });
@@ -290,7 +291,8 @@ describe('a converted Tacview recording', () => {
     const d = datasetOf(rows);
     expect(readNearMisses(d).misses[0].vehicle).toBe('F-16C_50');
     expect(gameOf(d)).toBe('dcs');
-    expect(limitsOf('dcs', [{ distance: 40, near: 0.8 }])).toMatchObject({ near: 50, bands: [1000, 3000, 8000] });
+    // Past the threshold a share stays 1: those rows do not move it.
+    expect(limitsOf('dcs', [{ distance: 40, near: 0.8 }, { distance: 180, near: 1 }, { distance: 190, near: 1 }])).toMatchObject({ near: 50, bands: [1000, 3000, 8000] });
     expect(readNearMisses(datasetOf(tankRows(3))).misses[0].vehicle).not.toBe('F-16C_50');
   });
 });

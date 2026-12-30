@@ -64,6 +64,7 @@ Each converter writes misses up to its far limit and states the smallest distanc
 | CS2 | 0.5 m from the body | 2 m | about 0.1 m (8-tick samples, 0.06 s lag rewind) | every bullet's recorded line against the head and body capsules |
 | War Thunder (ground) | 2 m from the hull box | 10 m | 0.4-0.6 m reading spread | shell lines from hull and turret angles (calculated) |
 | World of Warships | 30 m from the hull (or within the dispersion ellipse's minor radius) | 150 m | recorded shell ends | each shell's recorded end; HE within its splash radius counts as "could have splashed" |
+| World of Tanks | 2 m from the hull | 10 m past it, 25 m for a shell that landed | 0.5 m (404 recorded hits: 19 of 20 within 0.4 m of the tank's box) | every shell's recorded start, velocity and end against the tanks' recorded places (one middling size for all tanks) |
 | DCS (Tacview, converted) | shells 10 m from the airframe or vehicle, missiles, bombs and rockets 50 m | shells 50 m, the others 200 m | 5 m (a sample every quarter to half second) | every shell, missile and bomb is an object of the recording: its own path against every enemy's at the same moment (calculated between the samples) |
 | Arma 3 (OCAP) | bullets and gun rounds 3 m, rockets, shells and grenades 10 m | 15 m, 50 m | 2 m (one place a second) | the recorded end of each shot; the line from the shooter to it is calculated |
 | Others | per converter docs | per converter docs | | |
