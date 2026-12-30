@@ -19,7 +19,7 @@ export type TeamView = 'above' | 'eyes';
 
 /** Where to look at a finding from above: the middle of what is drawn, how far off, and the height the level is cut at, m. */
 export function framing(f: Finding): { at: V3; dist: number; cut: number; heading: [number, number] } {
-  const pts: V3[] = f.marks.flatMap((m): V3[] => (m.kind === 'line' || m.kind === 'door' ? [m.a, m.b] : m.kind === 'path' ? m.points : m.kind === 'angle' ? [m.from, ...m.rim] : [m.at]));
+  const pts: V3[] = f.marks.flatMap((m): V3[] => (m.kind === 'line' || m.kind === 'door' ? [m.a, m.b] : m.kind === 'path' ? m.points : m.kind === 'angle' ? [m.from, ...m.rim] : m.kind === 'number' ? [m.at] : []));
   if (!pts.length) pts.push(f.at);
   const lo = [0, 1, 2].map((k) => Math.min(...pts.map((p) => p[k])));
   const hi = [0, 1, 2].map((k) => Math.max(...pts.map((p) => p[k])));

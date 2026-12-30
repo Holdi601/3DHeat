@@ -177,6 +177,7 @@ it('sides that swap at half-time make two teams of the same people, a round each
     kind: new Uint8Array(n),
     other: new Int32Array(n).fill(-1),
     door: new Int32Array(n).fill(-1),
+    turn: new Float32Array(n).fill(NaN),
     state: new Uint8Array(n),
     hold: new Uint8Array(n),
     ai: new Uint8Array(n),

@@ -25,16 +25,49 @@ export function room(o: { extra?: [number, number, number, number, number, numbe
   box(t, 0.5, 0, -0.1, 4, 2.8, 0.1);
   box(t, -0.5, 2.1, -0.1, 0.5, 2.8, 0.1);
   for (const b of o.extra ?? []) box(t, ...b);
-  const n = t.length / 3;
-  const vertices = new Float32Array(n * 6);
-  for (let i = 0; i < n; i++) vertices.set(t.slice(i * 3, i * 3 + 3), i * 6);
   const leaves: Shape['leaves'] = [];
   if (o.leaf) {
     const l: number[] = [];
     box(l, -0.5, 0, -0.03, 0.5, 2.1, 0.03);
     leaves.push({ name: o.leaf, tris: Float32Array.from(l) });
   }
+  return shapeOf(t, leaves);
+}
+
+function shapeOf(t: number[], leaves: Shape['leaves']): Shape {
+  const n = t.length / 3;
+  const vertices = new Float32Array(n * 6);
+  for (let i = 0; i < n; i++) vertices.set(t.slice(i * 3, i * 3 + 3), i * 6);
   return { vertices, indices: Uint32Array.from({ length: n }, (_, i) => i), leaves };
+}
+
+/**
+ * The room of `room()` with a second one to its right (x 4.2..10, z -6..0): a doorway 1 m wide at x = 4.1, z = -3,
+ * with the door `side` in it (hinge at z = -3.5) when named. The hall is open to the sky with `yard`.
+ */
+export function house(o: { extra?: [number, number, number, number, number, number][]; side?: string; yard?: boolean } = {}): Shape {
+  const t: number[] = [];
+  box(t, -4.2, -0.2, -6.2, 10.2, 0, 6.2);
+  box(t, -4.2, 2.8, -6.2, 10.2, 3, o.yard ? 0.1 : 6.2);
+  box(t, -4.2, 0, -6.2, -4, 2.8, 6.2);
+  box(t, 4, 0, 0, 4.2, 2.8, 6.2);
+  box(t, 10, 0, -6.2, 10.2, 2.8, 0.1);
+  box(t, -4, 0, -6.2, 10, 2.8, -6);
+  box(t, -4, 0, 6, 4, 2.8, 6.2);
+  box(t, -4, 0, -0.1, -0.5, 2.8, 0.1);
+  box(t, 0.5, 0, -0.1, 10, 2.8, 0.1);
+  box(t, -0.5, 2.1, -0.1, 0.5, 2.8, 0.1);
+  box(t, 4, 0, -6, 4.2, 2.8, -3.5);
+  box(t, 4, 0, -2.5, 4.2, 2.8, 0);
+  box(t, 4, 2.1, -3.5, 4.2, 2.8, -2.5);
+  for (const b of o.extra ?? []) box(t, ...b);
+  const leaves: Shape['leaves'] = [];
+  if (o.side) {
+    const l: number[] = [];
+    box(l, 4.07, 0, -3.5, 4.13, 2.1, -2.5);
+    leaves.push({ name: o.side, tris: Float32Array.from(l) });
+  }
+  return shapeOf(t, leaves);
 }
 
 export interface Key {

@@ -5,12 +5,12 @@
 
 import type { SliceJob } from '../data/slices';
 import { gameUnitsPerMetreOf } from '../data/worldUnits';
-import { CUFFED_COLUMNS, DOWN_COLUMNS, SURRENDER_COLUMNS } from '../data/postureColumns';
+import { CROUCH_COLUMNS, CUFFED_COLUMNS, DOWN_COLUMNS, PRONE_COLUMNS, SURRENDER_COLUMNS } from '../data/postureColumns';
 import { mayHaveRounds, roundPlanSteps } from '../match/roundInfo';
 import { rowReader } from '../data/packed';
 import { personStateColumns, sideOfWord } from '../person/personStates';
 import type { AttributeColumn, Dataset } from '../state/types';
-import { HOLD, S_CUFFED, S_DOWN, S_SURRENDERED, type EventKind, type Round } from './types';
+import { HOLD, S_CROUCH, S_CUFFED, S_DOWN, S_PRONE, S_SURRENDERED, type EventKind, type Round } from './types';
 
 /** The columns with the other person of an event, asked row by row: one table may fill `target` for hits and `other` for near misses. */
 const OTHER = ['target', 'victim', 'killer', 'attacker', 'other'];
@@ -31,6 +31,7 @@ export function kindOfEvent(name: string): EventKind | 'position' | 'death' | 'h
   if (n === 'kill') return 'kill';
   if (/^(death|player_?death|died)$/.test(n)) return 'death';
   if (/^(incapacitate|knock_?down|down_?enemy)$/.test(n)) return 'down';
+  if (/^(arrest|arrest_?start|cuff|handcuff|zip_?tie|restrain)$/.test(n)) return 'cuff';
   if (/^door_?open(ed)?$/.test(n)) return 'doorOpen';
   if (/^door_?close(d)?$/.test(n)) return 'doorClose';
   if (/^door_?state$/.test(n)) return 'doorState';
@@ -57,6 +58,8 @@ export interface Rows {
   other: Int32Array;
   /** Index into `doorNames`, -1 none. */
   door: Int32Array;
+  /** How far a door's leaf is turned, radians; NaN where the row does not say. Its position is the hinge. */
+  turn: Float32Array;
   state: Uint8Array;
   hold: Uint8Array;
   /** 1 where the row says the game steers this person. */
@@ -73,7 +76,7 @@ export interface Rows {
   /** World units a metre, to draw by. */
   upm: number;
 }
-export const KINDS = ['position', 'shot', 'hit', 'kill', 'down', 'doorOpen', 'doorClose', 'surrender', 'death', 'hurt', 'doorState'] as const;
+export const KINDS = ['position', 'shot', 'hit', 'kill', 'down', 'doorOpen', 'doorClose', 'surrender', 'death', 'hurt', 'doorState', 'cuff'] as const;
 /** A door's leaf turned further than this stands open, degrees (either way). */
 const AJAR = 1;
 
@@ -89,7 +92,7 @@ const DOORS = new Set<string>(['doorOpen', 'doorClose', 'doorState']);
 const eventColumn = (d: Dataset) => category(d, ['event']);
 
 /** Columns that may still be in the files: read before `readRows`. */
-export const teamColumns = (): string[] => ['event', 'target', 'other', 'object', 'health', 'kind', 'ai', 'round', 'doorAngle', 'missKind'];
+export const teamColumns = (): string[] => ['event', 'target', 'other', 'object', 'health', 'kind', 'ai', 'round', 'doorAngle', 'missKind', 'stance', 'crouch', 'prone'];
 
 /** A shooter on foot: people with views and fights, in rounds or with recorded weapon holds or states. */
 export function teamDataThere(d: Dataset | null): boolean {
@@ -155,6 +158,10 @@ export function* readRows(d: Dataset, session: number): SliceJob<Rows | null> {
   const surrendered = numbers(d, SURRENDER_COLUMNS.filter((c) => !c.includes('fake')));
   const cuffed = numbers(d, CUFFED_COLUMNS);
   const down = numbers(d, DOWN_COLUMNS);
+  const crouch = numbers(d, CROUCH_COLUMNS);
+  const prone = numbers(d, PRONE_COLUMNS);
+  const stance = category(d, ['stance', 'posture']);
+  const stances = stance?.categories!.map((c) => (/crouch|duck|kneel/i.test(c) ? S_CROUCH : /prone|crawl|lying/i.test(c) ? S_PRONE : 0));
   const aiCol = numbers(d, ['ai', 'is_ai', 'isai', 'bot', 'is_bot'])[0] ?? null;
   const angle = numbers(d, ['doorangle', 'door_angle'])[0] ?? null;
   const health = numbers(d, ['health', 'hp'])[0] ?? null;
@@ -177,7 +184,10 @@ export function* readRows(d: Dataset, session: number): SliceJob<Rows | null> {
   const angleAt = angle ? rowReader(angle) : null;
   const aiAt = aiCol ? rowReader(aiCol) : null;
   const healthAt = health ? rowReader(health) : null;
-  const flagsAt = [...surrendered.map((a) => ({ at: rowReader(a), bit: S_SURRENDERED })), ...cuffed.map((a) => ({ at: rowReader(a), bit: S_CUFFED })), ...down.map((a) => ({ at: rowReader(a), bit: S_DOWN }))];
+  const flagsAt = [...surrendered.map((a) => ({ at: rowReader(a), bit: S_SURRENDERED })), ...cuffed.map((a) => ({ at: rowReader(a), bit: S_CUFFED })), ...down.map((a) => ({ at: rowReader(a), bit: S_DOWN })), ...prone.map((a) => ({ at: rowReader(a), bit: S_PRONE }))];
+  // Some games write how far somebody is down, 0 to 1.
+  const crouchAt = crouch.map((a) => rowReader(a));
+  const stanceAt = stance ? rowReader(stance) : null;
   const wordsAt = (sc?.words ?? []).map((w) => ({ at: rowReader(w.col), states: w.states }));
   const holdAt = sc?.weapon ? rowReader(sc.weapon.col) : null;
   const things = sideWord ? new Set(sideWord.categories!.flatMap((c, i) => (/^(object|mission|world|vehicle|drone)$/i.test(c) ? [i] : []))) : null;
@@ -216,6 +226,7 @@ export function* readRows(d: Dataset, session: number): SliceJob<Rows | null> {
     kind: new Uint8Array(n),
     other: new Int32Array(n).fill(-1),
     door: new Int32Array(n).fill(-1),
+    turn: new Float32Array(n).fill(NaN),
     state: new Uint8Array(n),
     hold: new Uint8Array(n),
     ai: new Uint8Array(n),
@@ -244,6 +255,7 @@ export function* readRows(d: Dataset, session: number): SliceJob<Rows | null> {
     out.person[k] = ids[i];
     out.side[k] = sideAt ? sideAt(i) : teamId ? teamId[i] : 0;
     let kind = kindOf ? kindOf[evAt!(i)] : 0;
+    if (KINDS[kind] === 'doorState' && angleAt) out.turn[k] = (angleAt(i) * Math.PI) / 180;
     if (KINDS[kind] === 'doorState') kind = KINDS.indexOf(angleAt && Math.abs(angleAt(i)) > AJAR ? 'doorOpen' : 'doorClose');
     out.kind[k] = kind;
     if (kind) {
@@ -271,6 +283,8 @@ export function* readRows(d: Dataset, session: number): SliceJob<Rows | null> {
     if (aiAt && aiAt(i) > 0) out.ai[k] = 1;
     let s = 0;
     for (const f of flagsAt) if (f.at(i) > 0) s |= f.bit;
+    for (const at of crouchAt) if (at(i) > 0.5) s |= S_CROUCH;
+    if (stances) s |= stances[stanceAt!(i)] ?? 0;
     if (health && healthAt!(i) <= 0 && health.max > 0) s |= S_DOWN;
     for (const w of wordsAt) if (w.states[w.at(i)] === 'dead') s |= S_DOWN;
     out.state[k] = s;
@@ -283,4 +297,4 @@ export function* readRows(d: Dataset, session: number): SliceJob<Rows | null> {
   return out;
 }
 
-export const rowsBuffers = (r: Rows): ArrayBuffer[] => [r.t, r.p, r.yaw, r.pitch, r.person, r.side, r.round, r.kind, r.other, r.door, r.state, r.hold, r.ai].map((a) => a.buffer as ArrayBuffer);
+export const rowsBuffers = (r: Rows): ArrayBuffer[] => [r.t, r.p, r.yaw, r.pitch, r.person, r.side, r.round, r.kind, r.other, r.door, r.turn, r.state, r.hold, r.ai].map((a) => a.buffer as ArrayBuffer);

@@ -2,11 +2,14 @@
 
 import { contactsOf, couldSee, pastBody, sightSince, type Contact } from './contact';
 import { coverOf, roofed } from './cover';
-import { levelDoors, shapeDoors } from './doors';
+import { levelDoors } from './doors';
 import { entriesOf, TOGETHER, type Crossing, type Entry } from './entries';
-import { CHEST, dirOf, EYE, feetBelow, flat, gaveUp, holdAt, isDown, lift, median, posAt, stateAt, viewAt, wrap, yawTo } from './kit';
-import { Sight, shutFrom, type Shape } from './sight';
-import { HOLD, S_CUFFED, S_SURRENDERED, type Finding, type FindingKind, type Mark, type TeamInput, type TeamReport, type Tone, type Track, type V3 } from './types';
+import { floorOf, roomAt } from './floor';
+import { CHEST, dirOf, EYE, eyeAt, feetBelow, flat, gaveUp, holdAt, isDown, lift, median, posAt, stateAt, viewAt, wrap, yawTo } from './kit';
+import { doorMark, roomsOf } from './rooms';
+import { leavesFrom, Sight, type DoorNote, type Leaves, type Shape } from './sight';
+import { HOLD, S_CUFFED, S_SURRENDERED, type Door, type Finding, type FindingKind, type Mark, type RoomLog, type TeamInput, type TeamReport, type Tone, type Track, type V3, type Watch } from './types';
+import { watchOf } from './watch';
 
 /** A team mate dies: answered within this, s. */
 export const TRADE = 5;
@@ -22,8 +25,11 @@ export function analyseTeam(inp: TeamInput, shape: Shape | null, progress: (f: n
   const all = inp.tracks.flat();
   const feet = feetBelow(all, sight);
   const judged = new Set(inp.judged);
-  const walkers = all.filter((t) => judged.has(inp.people[t.person].side));
-  const doors = [...level, ...shapeDoors(walkers, sight, feet, level)];
+  const doors: Door[] = [...level];
+  // Adds the openings without a door to the list.
+  const plan = floorOf(sight, all, doors, feet);
+  const logs: RoomLog[] = [];
+  const watches: Watch[] = [];
   // Between two teams somebody alone in a doorway is everyday; of a squad clearing rooms together it is worth a look.
   const versus = inp.judged.length > 1;
   const findings: Finding[] = [];
@@ -35,15 +41,15 @@ export function analyseTeam(inp: TeamInput, shape: Shape | null, progress: (f: n
   progress(0.1);
 
   // Which doors stood open when: recorded, else from the first person through.
-  const opened = new Map<string, { t: number; open: boolean }[]>();
+  const opened = new Map<string, DoorNote[]>();
   const perRound: { entries: Entry[]; crossings: Crossing[] }[] = [];
-  const note = (round: number, leaf: string, t: number, open: boolean) => {
+  const note = (round: number, leaf: string, t: number, open: boolean, how: Partial<DoorNote> = {}) => {
     const k = `${round}|${leaf}`;
     const l = opened.get(k) ?? [];
-    l.push({ t, open });
+    l.push({ t, open, ...how });
     opened.set(k, l);
   };
-  for (const e of inp.events) if (e.door && (e.kind === 'doorOpen' || e.kind === 'doorClose')) note(e.round, e.door, e.t, e.kind === 'doorOpen');
+  for (const e of inp.events) if (e.door && (e.kind === 'doorOpen' || e.kind === 'doorClose')) note(e.round, e.door, e.t, e.kind === 'doorOpen', e.turn !== undefined && e.hinge ? { turn: e.turn, hinge: e.hinge } : {});
   inp.rounds.forEach((round, r) => {
     const x = entriesOf(round.id, inp.tracks[r], doors, (p) => (inp.people[p].role === 'team' ? inp.people[p].side : -1 - p), feet);
     perRound.push(x);
@@ -62,14 +68,21 @@ export function analyseTeam(inp: TeamInput, shape: Shape | null, progress: (f: n
       }
     }
   });
-  for (const l of opened.values()) l.sort((a, b) => a.t - b.t);
-  const shut = shutFrom(doors, opened);
-  const openMaybe: typeof shut = (leaf, t, r) => !guessed.has(`${r}|${leaf}`) && shut(leaf, t, r);
-  sight.shut = shut;
+  for (const [k, l] of opened) {
+    // Told how far it is turned, the bare word that it opened says less.
+    if (l.some((e) => e.turn !== undefined)) opened.set(k, l.filter((e) => e.turn !== undefined || guessed.has(k)));
+    opened.get(k)!.sort((a, b) => a.t - b.t);
+  }
+  const leaves = leavesFrom(doors, opened);
+  const openMaybe: Leaves = (leaf, t, r) => (guessed.has(`${r}|${leaf}`) ? null : leaves(leaf, t, r));
+  sight.leaf = leaves;
 
   let n = 0;
-  const add = (kind: FindingKind, tone: Tone, round: number, t: number, side: number, people: number[], at: V3, x: Partial<Finding> = {}) =>
-    findings.push({ id: `${kind}-${n++}`, kind, tone, round, t, t0: t, t1: t, side, people, facts: {}, numbers: [], marks: [], at, weight: 1, ...x });
+  const add = (kind: FindingKind, tone: Tone, round: number, t: number, side: number, people: number[], at: V3, x: Partial<Finding> = {}): Finding => {
+    const f: Finding = { id: `${kind}-${n++}`, kind, tone, round, t, t0: t, t1: t, side, people, facts: {}, numbers: [], marks: [], at, weight: 1, ...x };
+    findings.push(f);
+    return f;
+  };
 
   inp.rounds.forEach((round, r) => {
     const tracks = inp.tracks[r];
@@ -80,11 +93,17 @@ export function analyseTeam(inp: TeamInput, shape: Shape | null, progress: (f: n
     const evs = inp.events.filter((e) => e.round === round.id);
 
     // ------------------------------------------------------------ rooms
+    if (plan) {
+      const w = watchOf(sight, plan, doors, round.id, round.t0, round.t1, tracks.filter((q) => inp.people[q.person].role === 'team'), (p) => inp.people[p].side, inp.judged, feet);
+      watches.push(w);
+      logs.push(...roomsOf({ inp, round, tracks, events: evs, sight, plan, doors, crossings: perRound[r].crossings, watch: w, feet, versus, add }));
+    }
     for (const e of perRound[r].entries) {
       if (!judged.has(e.side)) continue;
       const d = doors[e.door];
       const t0 = e.people[0].t;
-      if (sight.index && !roofed(sight, d, e.dir)) continue;
+      const into = plan ? plan.sides[e.door * 2 + (e.dir > 0 ? 1 : 0)] : -1;
+      if (plan && into >= 0 ? plan.rooms[into].outside || into === plan.sides[e.door * 2 + (e.dir > 0 ? 0 : 1)] : sight.index && !roofed(sight, d, e.dir)) continue;
       const fx = d.through[0] * e.dir;
       const fz = d.through[1] * e.dir;
       // Somebody of the team in the room already: joining them is no entry.
@@ -94,8 +113,17 @@ export function analyseTeam(inp: TeamInput, shape: Shape | null, progress: (f: n
         return ahead > 0.6 && flat(p, d.at) < 7 && Math.abs(p[1] - feet - d.at[1]) < 1.3 && sight.clear([d.at[0] + fx * 0.5, d.at[1] + 1.5, d.at[2] + fz * 0.5], lift(p, CHEST - feet), t0, round.id);
       });
       if (inside) continue;
+      const mine = tracks.filter((m) => inp.people[m.person].role === 'team' && inp.people[m.person].side === e.side);
       // Nor is a room the team was in before: somebody came out of it, or stood in it, earlier.
       const known = (m: Track): boolean => {
+        if (plan && into >= 0) {
+          // Half a second's grace: the first of them is through before the clock says so.
+          for (let t = m.t[0]; t < t0 - 0.5; t += 0.25) {
+            const p = posAt(m, t);
+            if (p && roomAt(plan, p[0], p[1] - feet, p[2]) === into) return true;
+          }
+          return false;
+        }
         for (let t = m.t[0]; t < t0 - 1; t += 0.25) {
           const p = posAt(m, t);
           if (!p) continue;
@@ -107,7 +135,7 @@ export function analyseTeam(inp: TeamInput, shape: Shape | null, progress: (f: n
         }
         return false;
       };
-      if (tracks.some((m) => inp.people[m.person].role === 'team' && inp.people[m.person].side === e.side && known(m))) continue;
+      if (mine.some(known)) continue;
       for (const [i, q] of e.people.entries()) {
         const s = stat.get(q.person) ?? { entries: 0, first: 0 };
         s.entries++;
@@ -115,7 +143,7 @@ export function analyseTeam(inp: TeamInput, shape: Shape | null, progress: (f: n
         stat.set(q.person, s);
       }
       const h = d.width / 2;
-      const marks: Mark[] = [{ kind: 'door', a: [d.at[0] - d.along[0] * h, d.at[1], d.at[2] - d.along[1] * h], b: [d.at[0] + d.along[0] * h, d.at[1], d.at[2] + d.along[1] * h] }];
+      const marks: Mark[] = [doorMark(d)];
       for (const [i, q] of e.people.entries()) {
         const tr = of.get(q.person)!;
         const pts: V3[] = [];
@@ -130,11 +158,16 @@ export function analyseTeam(inp: TeamInput, shape: Shape | null, progress: (f: n
       const t1 = e.people[e.people.length - 1].t;
       const gap = e.people.length > 1 ? e.people[1].t - t0 : Infinity;
       const lone = e.people.length === 1 && mates(people[0], t0).length > 0;
-      const base = { door: d.name, source: d.source, count: people.length, span: t1 - t0 };
-      const numbers: Finding['numbers'] = e.people.slice(1).map((q, i) => [`gap:${i + 2}:${q.went}`, q.t - e.people[i].t, 's']);
+      // A cupboard or a toilet takes one person.
+      const small = plan !== null && into >= 0 && plan.rooms[into].area < 6;
+      const base = { door: d.name, source: d.source, room: into, count: people.length, span: t1 - t0 };
+      const numbers: Finding['numbers'] = e.people.slice(1).flatMap((q, i): Finding['numbers'] => {
+        const [a, b] = [posAt(of.get(e.people[i].person)!, q.t), posAt(of.get(q.person)!, q.t)];
+        return [[`gap:${i + 2}:${q.went}`, q.t - e.people[i].t, 's'], ...(a && b ? ([[`ahead:${i + 2}`, flat(a, b), 'm']] as Finding['numbers']) : [])];
+      });
       add('entry', 'fact', round.id, t0, e.side, people, d.at, { t1: t1 + 2, facts: { ...base, first: e.people[0].went, ways: e.people.map((q) => q.went).join(',') }, numbers, marks, weight: people.length });
       if (gap > GAP && (lone || Number.isFinite(gap)))
-        add(lone ? 'alone' : 'entryGap', versus ? 'fact' : 'look', round.id, t0, e.side, people, d.at, { t1: lone ? t0 + TOGETHER : e.people[1].t, facts: { ...base, gap: lone ? TOGETHER : gap }, marks, weight: lone ? 1.5 : 2 });
+        add(lone ? 'alone' : 'entryGap', versus || small ? 'fact' : 'look', round.id, t0, e.side, people, d.at, { t1: lone ? t0 + TOGETHER : e.people[1].t, facts: { ...base, gap: lone ? TOGETHER : gap }, marks, weight: lone ? 1.5 : 2 });
       const two = e.people.length > 1 && gap <= GAP;
       // Where the recording lacks the views of those going in, nothing is known of what they looked at.
       if (sight.index && e.people.every((q) => viewAt(of.get(q.person)!, q.t))) {
@@ -183,15 +216,15 @@ export function analyseTeam(inp: TeamInput, shape: Shape | null, progress: (f: n
         if (!judged.has(side) || Number.isNaN(c.seen)) continue;
         const a = posAt(of.get(c.shooter)!, c.shot)!;
         const b = posAt(of.get(c.target)!, c.shot)!;
-        const line: Mark = { kind: 'line', a: lift(a, EYE - feet), b: lift(b, CHEST - feet), tone: 'good' };
+        const line: Mark = { kind: 'line', a: eyeAt(sight, of.get(c.shooter)!, c.shot, feet) ?? lift(a, EYE - feet), b: lift(b, CHEST - feet), tone: 'good' };
         // The opponent's first shot since it could be seen.
         const theirs = evs.find((e) => (e.kind === 'shot' || (e.kind === 'hit' && e.to === c.shooter)) && e.by === c.target && e.t >= Math.max(Math.min(c.seen, c.shot - 1), c.shot - 8) && e.t < c.shot);
         // A door between them that opened nobody knows when: the time is not known either.
         let unsure = false;
         if (guessed.size) {
-          sight.shut = openMaybe;
+          sight.leaf = openMaybe;
           const seen = sightSince(sight, of.get(c.shooter)!, of.get(c.target)!, c.shot, round.id, feet);
-          sight.shut = shut;
+          sight.leaf = leaves;
           unsure = Math.abs((Number.isFinite(seen) ? seen : -1e6) - (Number.isFinite(c.seen) ? c.seen : -1e6)) > 0.1;
         }
         const long = !Number.isFinite(c.seen);
@@ -303,7 +336,10 @@ export function analyseTeam(inp: TeamInput, shape: Shape | null, progress: (f: n
       if (!him || (inp.people[to].side === inp.people[e.by].side && inp.people[to].role === 'team')) continue;
       // The state just before: a hit changes it itself.
       const was = stateAt(him, e.t - 0.15);
-      const kind: FindingKind | null = was & S_CUFFED ? 'roeCuffed' : was & S_SURRENDERED ? 'roeSurrendered' : inp.people[to].role === 'civilian' ? 'roeCivilian' : null;
+      const low = holdAt(him, e.t - 0.3);
+      // Weapon down or put away, the first time he was hit, and he had not fired in the last seconds.
+      const lowered = e.kind !== 'shot' && (low === HOLD.down || low === HOLD.none) && !evs.some((x) => (x.kind === 'hit' && x.to === to && x.t < e.t - 0.05) || (x.kind === 'shot' && x.by === to && x.t > e.t - 5 && x.t < e.t));
+      const kind: FindingKind | null = was & S_CUFFED ? 'roeCuffed' : was & S_SURRENDERED ? 'roeSurrendered' : inp.people[to].role === 'civilian' ? 'roeCivilian' : lowered && inp.hasStates && !versus ? 'roeLowered' : null;
       if (!kind) continue;
       const key = `${e.by}|${to}|${kind}`;
       const had = done.get(key);
@@ -321,8 +357,8 @@ export function analyseTeam(inp: TeamInput, shape: Shape | null, progress: (f: n
       if (!a || !b) continue;
       // How long the state had stood.
       let since = e.t - 0.15;
-      while (since > him.t[0] && kind !== 'roeCivilian' && gaveUp(him, since - 0.1)) since -= 0.1;
-      add(kind, 'look', round.id, e.t, inp.people[e.by].side, [e.by, to], a, { facts: { what, since: kind === 'roeCivilian' ? -1 : e.t - since }, numbers: [['dist', flat(a, b), 'm']], marks: [{ kind: 'line', a: lift(a, EYE - feet), b: lift(b, CHEST - feet), tone: 'look' }], weight: 6 + rank[what] * 2 });
+      while (since > him.t[0] && kind !== 'roeCivilian' && kind !== 'roeLowered' && gaveUp(him, since - 0.1)) since -= 0.1;
+      add(kind, kind === 'roeLowered' ? 'fact' : 'look', round.id, e.t, inp.people[e.by].side, [e.by, to], a, { facts: { what, since: kind === 'roeCivilian' || kind === 'roeLowered' ? -1 : e.t - since, away: low === HOLD.none ? 1 : 0 }, numbers: [['dist', flat(a, b), 'm']], marks: [{ kind: 'line', a: lift(a, EYE - feet), b: lift(b, CHEST - feet), tone: 'look' }], weight: 6 + rank[what] * 2 });
       done.set(key, findings[findings.length - 1]);
     }
 
@@ -384,6 +420,9 @@ export function analyseTeam(inp: TeamInput, shape: Shape | null, progress: (f: n
   }
   findings.sort((a, b) => a.t - b.t);
   return {
+    plan,
+    rooms: logs,
+    watch: watches,
     findings,
     people,
     doors,

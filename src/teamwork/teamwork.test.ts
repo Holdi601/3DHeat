@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { analyseTeam } from './analyse';
-import { levelDoors, shapeDoors } from './doors';
+import { levelDoors } from './doors';
+import { floorOf } from './floor';
 import { feetBelow } from './kit';
 import { Sight } from './sight';
 import { input, room, track, type Key } from './synth';
-import { HOLD, S_CUFFED, S_DOWN, S_SURRENDERED, type FindingKind, type TeamReport } from './types';
+import { HOLD, S_CUFFED, S_DOWN, S_SURRENDERED, type Door, type FindingKind, type TeamReport } from './types';
 
 /** Through the doorway at `t`, then to `to`, looking `look` from the threshold on. */
 const walkIn = (t: number, to: [number, number], look: number, x0 = 0): Key[] => [
@@ -31,13 +32,13 @@ describe('doorways', () => {
     expect(two[0].width).toBeCloseTo(2.02, 2);
   });
 
-  it('finds a doorway from the walls people walked through, and none in the open room', () => {
+  it('finds a doorway from the shape of the walls, and only that one', () => {
     const s = new Sight(room());
-    const found = shapeDoors([track(0, walkIn(3, [-3, -3], 0))], s, 0, []);
+    const found: Door[] = [];
+    floorOf(s, [track(0, walkIn(3, [-3, -3], 0))], found, 0);
     expect(found).toHaveLength(1);
     expect(Math.hypot(found[0].at[0], found[0].at[2])).toBeLessThan(0.35);
     expect(found[0].width).toBeCloseTo(1, 1);
-    expect(shapeDoors([track(0, [{ t: 0, at: [-3, -5], look: 0 }, { t: 5, at: [3, -2], look: 0 }])], s, 0, [])).toHaveLength(0);
   });
 
   it('knows how far below a recorded position the floor is', () => {

@@ -1,11 +1,14 @@
 /** Small shared measures of the team debrief: a track at a time, eyes, view directions, bodies. */
 
 import type { Sight } from './sight';
-import { S_CUFFED, S_DOWN, S_SURRENDERED, type Track, type V3 } from './types';
+import { S_CROUCH, S_CUFFED, S_DOWN, S_PRONE, S_SURRENDERED, type Track, type V3 } from './types';
 
 /** Eyes and chest above the floor, standing, m. */
 export const EYE = 1.62;
 export const CHEST = 1.25;
+/** Eyes above the floor crouched and lying, m. */
+const EYE_LOW = 1.15;
+const EYE_FLAT = 0.35;
 /** Longest gap between two samples a position is worked out across, s. */
 const GAP = 1.5;
 
@@ -85,6 +88,31 @@ export function feetBelow(tracks: readonly Track[], sight: Sight): number {
   seen.sort((a, b) => a - b);
   const m = seen[seen.length >> 1];
   return m > 0.35 && m < 1.6 ? m : 0;
+}
+
+/** The floor under somebody low: a body's middle sinks with the body, so a ray says how high it is. */
+function under(sight: Sight, p: V3, feet: number): number {
+  const d = feet ? sight.reach(p, [0, -1, 0], 2, -Infinity, -1) : 0;
+  return d < 2 ? p[1] - d : p[1] - feet;
+}
+
+/** Where somebody's eyes were: over the floor by their stance, where the recording says it. */
+export function eyeAt(sight: Sight, tr: Track, t: number, feet: number): V3 | null {
+  const p = posAt(tr, t);
+  if (!p) return null;
+  const s = stateAt(tr, t);
+  if (!(s & (S_CROUCH | S_PRONE))) return [p[0], p[1] + EYE - feet, p[2]];
+  return [p[0], under(sight, p, feet) + (s & S_PRONE ? EYE_FLAT : EYE_LOW), p[2]];
+}
+
+/** Chest, head and hips of somebody: what there is to be seen of them. */
+export function bodyAt(sight: Sight, tr: Track, t: number, feet: number): V3[] {
+  const p = posAt(tr, t);
+  if (!p) return [];
+  const s = stateAt(tr, t);
+  const low = s & (S_CROUCH | S_PRONE);
+  const y = low ? under(sight, p, feet) : p[1] - feet;
+  return (s & S_PRONE ? [0.3, 0.15] : low ? [0.8, 1.1, 0.5] : [1.25, 1.6, 0.8]).map((h) => [p[0], y + h, p[2]]);
 }
 
 export const lift = (p: V3, h: number): V3 => [p[0], p[1] + h, p[2]];

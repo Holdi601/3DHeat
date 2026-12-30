@@ -1,6 +1,6 @@
 /**
  * The level near the people, copied for the worker in metres: ground and structures within reach of anybody's way,
- * glass left out (one sees through it) and plants (what their leaves hide is not known), door leaves apart by their
+ * glass apart (one sees through it), plants left out (what their leaves hide is not known), door leaves apart by their
  * door, placed structures (walls and floors a level repeats) each at its places. A slice a frame; the level is only read.
  * It comes in pieces of one size, which the worker joins (`joinShape`): one array grown and cut to length copied
  * hundreds of megabytes in single frames. A full piece can go to the worker at once (`send`), so the page never
@@ -35,6 +35,9 @@ export interface ShapePieces {
   vertexCount: number;
   indices: Uint32Array[];
   indexCount: number;
+  /** Panes, and how many corners they have. */
+  glass: Uint32Array[];
+  glassCount: number;
   leaves: Shape['leaves'];
 }
 
@@ -48,9 +51,12 @@ export function joinShape(p: ShapePieces): Shape {
     vertices[i * 6 + 1] = a[at + 1];
     vertices[i * 6 + 2] = a[at + 2];
   }
-  const indices = new Uint32Array(p.indexCount);
-  p.indices.forEach((a, i) => indices.set(i * PIECE + a.length > indices.length ? a.subarray(0, indices.length - i * PIECE) : a, i * PIECE));
-  return { vertices, indices, leaves: p.leaves };
+  const joined = (pieces: Uint32Array[], count: number): Uint32Array => {
+    const out = new Uint32Array(count);
+    pieces.forEach((a, i) => out.set(i * PIECE + a.length > count ? a.subarray(0, count - i * PIECE) : a, i * PIECE));
+    return out;
+  };
+  return { vertices, indices: joined(p.indices, p.indexCount), glass: joined(p.glass, p.glassCount), leaves: p.leaves };
 }
 
 /** `send` takes each piece as it is full, in order; those are not in the result then, its counts say how many there were. */
@@ -135,6 +141,13 @@ export function* cropLevel(level: ModelLevel, rows: Rows, send?: (piece: Float32
     }
     idx[idx.length - 1][at] = m;
   };
+  const panes: Uint32Array[] = [];
+  let np = 0;
+  const pane = (m: number) => {
+    const at = np++ % PIECE;
+    if (!at) panes.push(new Uint32Array(PIECE));
+    panes[panes.length - 1][at] = m;
+  };
   const doorParts = doors.flatMap((d, i) => (d ? [i] : []));
   const pb = level.partBounds;
   const inBox = (part: number, a: number) => {
@@ -205,6 +218,18 @@ export function* cropLevel(level: ModelLevel, rows: Rows, send?: (piece: Float32
       corner(vertex(c));
     }
   }
+  for (let i = structures.length - (level.structureGlass ?? 0); i + 2 < structures.length; i += 3) {
+    if (i % (LOOK * 3) === 0 || looks > LOOKS) {
+      looks = 0;
+      if (due()) {
+        yield;
+        since = performance.now();
+      }
+    }
+    const [a, b, c] = [structures[i], structures[i + 1], structures[i + 2]];
+    if (!keep(v[a * 6] * k, v[a * 6 + 1] * k, v[a * 6 + 2] * k, v[b * 6] * k, v[b * 6 + 1] * k, v[b * 6 + 2] * k, v[c * 6] * k, v[c * 6 + 1] * k, v[c * 6 + 2] * k)) continue;
+    for (const q of [a, b, c]) pane(vertex(q));
+  }
   // The placed structures, each in its finest shape at every place near the people.
   const p = level.plants;
   if (p) {
@@ -223,7 +248,7 @@ export function* cropLevel(level: ModelLevel, rows: Rows, send?: (piece: Float32
         const o = tree * PLANT_FLOATS;
         for (let c = 0; c < n; c++) for (let r = 0; r < 3; r++) w[c * 3 + r] = (m[o + r * 4] * sv[c * 6] + m[o + r * 4 + 1] * sv[c * 6 + 1] + m[o + r * 4 + 2] * sv[c * 6 + 2] + m[o + r * 4 + 3]) * k;
         to.fill(-1);
-        for (let i = 0; i + 2 < solid; i += 3) {
+        for (let i = 0; i + 2 < si.length; i += 3) {
           if (i % (LOOK * 3) === 0 && due()) {
             yield;
             since = performance.now();
@@ -234,10 +259,11 @@ export function* cropLevel(level: ModelLevel, rows: Rows, send?: (piece: Float32
           if (!keep(w[a * 3], w[a * 3 + 1], w[a * 3 + 2], w[b * 3], w[b * 3 + 1], w[b * 3 + 2], w[c * 3], w[c * 3 + 1], w[c * 3 + 2])) continue;
           for (const q of [a, b, c]) {
             if (to[q] < 0) to[q] = fresh(w[q * 3], w[q * 3 + 1], w[q * 3 + 2]);
-            corner(to[q]);
+            if (i < solid) corner(to[q]);
+            else pane(to[q]);
           }
         }
-        work += n + solid;
+        work += n + si.length;
         if (work >= LOOK) {
           work = 0;
           if (due()) {
@@ -248,5 +274,5 @@ export function* cropLevel(level: ModelLevel, rows: Rows, send?: (piece: Float32
       }
     }
   }
-  return { vertices: used, vertexCount: nv, indices: idx, indexCount: ni, leaves: [...leafTris].map(([name, t]) => ({ name, tris: Float32Array.from(t) })) };
+  return { vertices: used, vertexCount: nv, indices: idx, indexCount: ni, glass: panes, glassCount: np, leaves: [...leafTris].map(([name, t]) => ({ name, tris: Float32Array.from(t) })) };
 }

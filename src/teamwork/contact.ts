@@ -1,6 +1,6 @@
 /** Who could see whom: when a straight line was first free and in view, and how long the first shot took from there. */
 
-import { EYE, gaveUp, indexAt, isDown, lift, posAt, viewAt, wrap, yawTo } from './kit';
+import { bodyAt, eyeAt, gaveUp, indexAt, isDown, posAt, viewAt, wrap, yawTo } from './kit';
 import type { Sight } from './sight';
 import type { TeamEvent, TeamInput, Track, V3 } from './types';
 
@@ -16,13 +16,12 @@ export const ENGAGE = 3;
 
 /** Whether `a` could see `b`: a free line from the eyes to the chest, the head or the hips, and it in the picture. */
 export function couldSee(sight: Sight, a: Track, b: Track, t: number, round: number, feet: number, half = VIEW_HALF): boolean {
-  const p = posAt(a, t);
   const q = posAt(b, t);
-  if (!p || !q) return false;
-  const eye = lift(p, EYE - feet);
+  const eye = q && eyeAt(sight, a, t, feet);
+  if (!q || !eye) return false;
   const v = viewAt(a, t);
   if (v && Math.abs(wrap(yawTo(eye, q) - v[0])) > (half * Math.PI) / 180) return false;
-  for (const h of [1.25, 1.6, 0.8]) if (sight.clear(eye, lift(q, h - feet), t, round)) return true;
+  for (const c of bodyAt(sight, b, t, feet)) if (sight.clear(eye, c, t, round)) return true;
   return false;
 }
 

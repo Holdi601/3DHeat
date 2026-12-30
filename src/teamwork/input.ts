@@ -77,7 +77,7 @@ export function inputOf(r: Rows): TeamRows {
 
   const events: TeamEvent[] = [];
   const add = (i: number, kind: EventKind, by: number, to: number, door?: string) =>
-    events.push({ t: r.t[i], round: r.round[i], kind, by: at(r.round[i], by), to: at(r.round[i], to), ...(door ? { door } : {}) });
+    events.push({ t: r.t[i], round: r.round[i], kind, by: at(r.round[i], by), to: at(r.round[i], to), ...(door ? { door } : {}), ...(Number.isNaN(r.turn[i]) ? {} : { turn: r.turn[i], hinge: [r.p[i * 3], r.p[i * 3 + 2]] }) });
   for (let i = 0; i < r.n; i++) {
     const k = r.kind[i];
     if (k === K.position) continue;
@@ -85,7 +85,7 @@ export function inputOf(r: Rows): TeamRows {
     if (k === K.shot) add(i, 'shot', p, -1);
     else if (k === K.hit) victims ? add(i, 'hit', o, p) : add(i, 'hit', p, o);
     else if (k === K.hurt) add(i, 'hit', o, p);
-    else if (k === K.kill || k === K.down) add(i, KINDS[k] as EventKind, p, o);
+    else if (k === K.kill || k === K.down || k === K.cuff) add(i, KINDS[k] as EventKind, p, o);
     else if (k === K.death) add(i, 'kill', o, p);
     else if (k === K.doorOpen || k === K.doorClose) add(i, KINDS[k] as EventKind, p, -1, r.doorNames[r.door[i]]);
   }

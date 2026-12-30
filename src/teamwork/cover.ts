@@ -3,12 +3,11 @@
  * walls let it be, and which of them somebody of the team looked along in the first two seconds.
  */
 
-import { dirOf, EYE, indexAt, isDown, lift, posAt, viewAt, wrap, yawTo } from './kit';
+import { dirOf, eyeAt, indexAt, isDown, lift, posAt, viewAt, wrap, yawTo } from './kit';
 import type { Sight } from './sight';
 import type { Door, Track, V3 } from './types';
+import { fanOf, inFan, RAYS } from './watch';
 
-/** Half the width of what counts as looked at, deg: what a player reacts to at once, narrower than the screen. */
-export const LOOK_HALF = 30;
 /** How long after the first through the door the angles are watched, s, and how long a look must last. */
 export const WATCH = 2;
 const LOOK_FOR = 0.2;
@@ -59,7 +58,7 @@ export function coverOf(sight: Sight, d: Door, dir: 1 | -1, t0: number, round: n
   const bins: { a: number; yaw: number; depth: number; pts: V3[] }[] = [];
   for (let a = -FAN; a <= FAN; a += STEP) {
     const yaw = ahead + (a * Math.PI) / 180;
-    const depth = sight.reach(from, dirOf(yaw, 0), DEEP, t0, round);
+    const depth = sight.level(from, Math.sin(yaw), -Math.cos(yaw), DEEP, t0, round);
     const pts: V3[] = [];
     const u = dirOf(yaw, 0);
     for (let r = RING; r < depth - 0.25; r += RING) pts.push([from[0] + u[0] * r, from[1] - 0.2, from[2] + u[2] * r]);
@@ -68,20 +67,18 @@ export function coverOf(sight: Sight, d: Door, dir: 1 | -1, t0: number, round: n
   // Seconds each point was looked at in time, and when first.
   const seen = bins.map((b) => new Float32Array(b.pts.length));
   const first = bins.map((b) => new Float32Array(b.pts.length).fill(Infinity));
-  const half = (LOOK_HALF * Math.PI) / 180;
+  const free = new Uint8Array(RAYS);
   const look = (t: number, note: boolean) => {
     for (const tr of team) {
       if (isDown(tr, t) || indexAt(tr, t) < 0) continue;
-      const p = posAt(tr, t);
+      const eye = eyeAt(sight, tr, t, feet);
       const v = viewAt(tr, t);
-      if (!p || !v) continue;
-      const eye = lift(p, EYE - feet);
-      if (Math.hypot(eye[0] - from[0], eye[2] - from[2]) > 20) continue;
+      if (!eye || !v || Math.hypot(eye[0] - from[0], eye[2] - from[2]) > 20) continue;
+      fanOf(sight, eye, v[0], t, round, free, 0, 25);
       bins.forEach((b, i) =>
         b.pts.forEach((q, k) => {
           if (Number.isFinite(first[i][k]) && (!note || seen[i][k] >= LOOK_FOR)) return;
-          if (Math.abs(wrap(yawTo(eye, q) - v[0])) > half) return;
-          if (!sight.clear(eye, q, t, round)) return;
+          if (!inFan(free, 0, v[0], q[0] - eye[0], q[2] - eye[2])) return;
           if (t < first[i][k]) first[i][k] = t;
           if (note) seen[i][k] += TICK;
         }),

@@ -77,7 +77,7 @@ export function teamLines(f: Finding, upm: number): { lines: Lines; tags: Maneuv
           one(m.from, [m.from[0] + (x / len) * r, m.from[1], m.from[2] + (z / len) * r], c, 0.38);
         }
       }
-    } else tags.push({ x: m.at[0] * upm, y: m.at[1] * upm, z: m.at[2] * upm, text: String(m.n), rgb: wayOf(m.person) });
+    } else if (m.kind === 'number') tags.push({ x: m.at[0] * upm, y: m.at[1] * upm, z: m.at[2] * upm, text: String(m.n), rgb: wayOf(m.person) });
   }
   return { lines: out.length ? { data: Float32Array.from(out), count: out.length / 7 } : null, tags };
 }
