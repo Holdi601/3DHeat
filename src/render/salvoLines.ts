@@ -13,7 +13,8 @@
  * - each shell's flight from its gun to its end while it flies (faint afterwards for the newest volley).
  *
  * What the model works out (the ellipse, the lead, the arrow) is dashed; what the replay recorded (the shells' ends)
- * is solid. Of each shooter the last `aids.salvoKeep` volleys stay drawn (`keptVolleys`), older ones dimmer.
+ * is solid. Of each shooter the last `aids.salvoKeep` volleys stay drawn (`keptVolleys`), older ones dimmer and
+ * without their ellipse and lead.
  *
  * A single shell judged in the upright plane at its target (War Thunder, `isUpright`): its path from the muzzle to
  * where it ended, the place it passed the target (an upright cross), the target's box on the ground, and its end:
@@ -307,8 +308,9 @@ export class SalvoLayer {
     const c: Vec3 = [v.aim[0], v.aim[1] + LIFT, v.aim[2]];
     const es = v.ellipseSide;
     const ea = v.ellipseAlong;
-    // The model's: the ellipse and its half ring, dashed.
-    if (es > 0 && ea > 0) {
+    // The model's: the ellipse and its half ring, dashed; for the shooter's newest volley only (older kept ones show
+    // where they were aimed and where their shells ended, so a row of them stays readable).
+    if (newest && es > 0 && ea > 0) {
       this.ellipse(c, f, rt, es, ea, AMBER, 0.9 * fade);
       const half = ringRadius(v.sigma, 0.5);
       this.ellipse(c, f, rt, es * half, ea * half, PALE, 0.45 * fade);
@@ -335,7 +337,7 @@ export class SalvoLayer {
       this.line(ps, sp, col, a);
       this.line(ss, sb, col, a);
       this.line(sp, sb, col, a);
-      if (v.lead) {
+      if (v.lead && newest) {
         const q: Vec3 = [v.lead[0], v.lead[1] + LIFT, v.lead[2]];
         const s = Math.max(L * 0.12, 0.3);
         const dia: Vec3[] = [

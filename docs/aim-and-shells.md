@@ -32,8 +32,8 @@ land. To show every ship's volleys, or none, use **Display → Aim & shells** (*
 - **Solid is recorded, dashed is worked out**: the shell ends come from the replay; the ellipse, the lead diamond and
   the arrow are the model's. The window shows the colours and this rule above the volley list.
 - **Volleys kept in the view** (in the window, 1 to 10, default 1): how many of each ship's last volleys stay drawn.
-  A volley stays until that many newer ones were fired, at most a minute after its shells land; older ones are
-  drawn dimmer, and only the newest gets the arrow.
+  A volley stays until that many newer ones were fired, at most a minute after its shells land. Older ones are
+  drawn dimmer with their aim point, target and shell ends only; the newest keeps its ellipse and the arrow.
 
 The view works out what it draws from the playhead alone. In a watch-together session every member sees the same
 thing at the same moment.
