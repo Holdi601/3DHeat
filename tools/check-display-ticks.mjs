@@ -8,7 +8,7 @@
  *
  *   node tools/demo-data.mjs                                  once: the demo tables in tools/.shots/demo
  *   npx vite --port 5273 --strictPort --host 127.0.0.1
- *   node tools/check-display-ticks.mjs http://127.0.0.1:5273/ [--gpu] [--sizes 1366,1600] [--lang de]
+ *   node tools/check-display-ticks.mjs http://127.0.0.1:5273/ [--gpu] [--sizes 1366,1600] [--lang de] [--air: the aircraft part alone]
  *
  * Pictures go to the folder in HEAT3D_SHOTS. Exit code 1 when a check fails.
  */
@@ -138,7 +138,19 @@ async function air(width) {
   await p.click(id('jump-kind'));
   await wait(300);
   const box = await p.locator(id('jump-camera')).boundingBox();
-  check('the jump pop\'s tick is small', !!box && box.width <= 20 && box.height <= 20, box ? `${Math.round(box.width)}x${Math.round(box.height)}` : 'none');
+  const why = await p.locator(id('jump-camera')).evaluate((el) => {
+    const c = getComputedStyle(el);
+    const rules = [];
+    for (const s of document.styleSheets) {
+      try {
+        for (const r of s.cssRules) if (r.selectorText && el.matches(r.selectorText) && /width|padding|margin/.test(r.style.cssText)) rules.push(r.selectorText);
+      } catch {
+        // another origin's sheet
+      }
+    }
+    return `width ${c.width}, min ${c.minWidth}, padding ${c.padding}, margin ${c.margin}; ${rules.join(' | ')}`;
+  }).catch(() => '');
+  check('the jump pop\'s tick is small', !!box && box.width <= 20 && box.height <= 20, box ? `${Math.round(box.width)}x${Math.round(box.height)} (${why})` : 'none');
   await shot('jump');
   await p.keyboard.press('Escape');
   check('no error on the page', !errors.length, errors.join(' | '));
@@ -196,8 +208,8 @@ async function tanks(width) {
 try {
   for (const w of sizes) {
     await air(w);
-    await shooter(w);
-    await tanks(w);
+    if (!process.argv.includes("--air")) await shooter(w);
+    if (!process.argv.includes("--air")) await tanks(w);
   }
 } finally {
   await b.close();

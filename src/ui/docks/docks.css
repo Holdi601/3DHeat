@@ -745,8 +745,9 @@
   color: var(--good);
 }
 
+/* The step's own fields, not the tick in the jump pop that opens inside it (it was stretched to 52px). */
 .dock-step select,
-.dock-step input {
+.dock-step input:not([type='checkbox']) {
   width: auto;
   min-width: 52px;
   height: 26px;
@@ -757,7 +758,7 @@
   padding-block: 0 1px;
 }
 
-.dock-step input {
+.dock-step input:not([type='checkbox']) {
   width: 60px;
 }
 
