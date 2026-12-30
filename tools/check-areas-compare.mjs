@@ -1,0 +1,144 @@
+#!/usr/bin/env node
+/**
+ * Areas and groups on a real page, by real clicks: the rail's Area tool closes a polygon in two steps (corners on the
+ * ground, then heights); its card makes it a group; the Compare window has two groups with areas and what they count,
+ * says how many moments they rest on, folds p, q and size away; "Show on the map" brings the bar with the two groups,
+ * and "Back to the heat" the picture before. Made-up data only.
+ *
+ *   node tools/demo-data.mjs                                  once: the demo tables in tools/.shots/demo
+ *   npx vite --port 5291 --strictPort --host 127.0.0.1
+ *   node tools/check-areas-compare.mjs http://127.0.0.1:5291/ [--gpu] [--sizes 1366,1600] [--lang de]
+ *
+ * Pictures go to the folder in HEAT3D_SHOTS. Exit code 1 when a check fails.
+ */
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { chromium } from 'playwright';
+
+const url = process.argv[2];
+if (!url || url.startsWith('--')) {
+  console.log('usage: node tools/check-areas-compare.mjs <dev server address> [--gpu] [--sizes 1366,1600] [--lang de]');
+  process.exit(2);
+}
+const arg = (f, or) => (process.argv.includes(f) ? process.argv[process.argv.indexOf(f) + 1] : or);
+const DEMO = resolve(import.meta.dirname, '.shots', 'demo');
+const dir = process.env.HEAT3D_SHOTS;
+if (dir) mkdirSync(dir, { recursive: true });
+const lang = arg('--lang', 'en');
+const id = (t) => `[data-testid="${t}"]`;
+let failed = 0;
+let at = '';
+const check = (name, good, detail = '') => {
+  if (!good) failed++;
+  console.log(`${good ? 'ok  ' : 'FAIL'} ${at}: ${name}${detail !== '' ? ` - ${detail}` : ''}`);
+};
+
+const b = await chromium.launch({
+  headless: true,
+  args: ['--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND', ...(process.argv.includes('--gpu') ? ['--use-angle=d3d11', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'])],
+});
+
+/** A square of ground round a share of the data's middle, clicked corner by corner with the Area tool. */
+async function drawArea(p, cx, cz, half, shot) {
+  await p.click(id('rail-area'));
+  await p.locator(id('area-steps')).waitFor({ timeout: 5000 });
+  const spots = await p.evaluate(([x, z, h]) => {
+    const d = window.__3dheat.useStore.getState().dataset.bounds;
+    const e = window.__3dheat_engine;
+    const r = e.canvas?.getBoundingClientRect?.() ?? document.querySelector('canvas').getBoundingClientRect();
+    const lerp = (k, s) => d.min[k] + (d.max[k] - d.min[k]) * s;
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, c]) => {
+      const q = e.project(lerp(0, x + a * h), d.min[1], lerp(2, z + c * h));
+      return q && [q.x + r.left, q.y + r.top];
+    });
+  }, [cx, cz, half]);
+  for (const s of spots) {
+    if (!s) throw new Error('a corner is behind the camera');
+    await p.mouse.move(s[0], s[1]);
+    await p.mouse.click(s[0], s[1]);
+    await p.waitForTimeout(250);
+  }
+  if (shot) await shot('corners');
+  await p.click(id('area-close'));
+  await p.waitForTimeout(400);
+}
+
+for (const width of arg('--sizes', '1366,1600').split(',').map(Number)) {
+  at = `${width} ${lang}`;
+  const height = { 1366: 768, 2560: 1440 }[width] ?? 900;
+  const ctx = await b.newContext({ viewport: { width, height } });
+  await ctx.addInitScript((l) => localStorage.setItem('heat3d.language', l), lang);
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  const shot = (n) => (dir ? p.screenshot({ path: `${dir}/areas-${n}-${width}-${lang}.png` }) : undefined);
+  try {
+    await p.goto(`${url}?layout=docks`, { waitUntil: 'load' });
+    await p.waitForFunction(() => !!window.__3dheat_engine && !!window.__3dheat, null, { timeout: 120_000 });
+    const [chooser] = await Promise.all([p.waitForEvent('filechooser', { timeout: 10_000 }), p.evaluate(() => {
+      delete window.showOpenFilePicker;
+      delete window.showDirectoryPicker;
+      return window.__3dheat.modules['ui/shell/openCommands']().then((m) => void m.runOpen(null, 'files'));
+    })]);
+    await chooser.setFiles([`${DEMO}/tanks.parquet`]);
+    await p.waitForFunction(() => !!window.__3dheat.useStore.getState().dataset || !!document.querySelector('[data-testid="load-card-go"]:not([disabled])'), null, { timeout: 120_000 });
+    await p.locator('[data-testid="load-card-go"]:not([disabled])').click({ timeout: 2000 }).catch(() => {});
+    await p.waitForFunction(() => !!window.__3dheat.useStore.getState().dataset, null, { timeout: 120_000 });
+    await p.waitForTimeout(1500);
+    await p.click('.dock-top [data-usage="ws:heat"]');
+    await p.waitForTimeout(3000);
+
+    await drawArea(p, 0.4, 0.45, 0.07, shot);
+    const heights = await p.locator(id('area-floor')).count();
+    check('a closed polygon asks for its heights', heights === 1);
+    await shot('heights');
+    await p.click(id('area-whole'));
+    const made = await p.evaluate(() => window.__3dheat.modules['volumes/store']().then((m) => m.useVolumeStore.getState().volumes.map((v) => [v.shape.kind, v.shape.points?.length])));
+    check('one area with the four corners clicked', made.length === 1 && made[0][1] === 4, JSON.stringify(made));
+    await p.click(id('area-done'));
+    await p.waitForTimeout(700);
+    check('Done opens its card with "Use it as a group"', (await p.locator(`${id('area-group')}:visible`).count()) === 1);
+    await shot('card');
+    await p.locator(`${id('area-group')} input`).nth(1).click();
+    await p.click(id('area-use'));
+    await p.locator(id('vs-group')).first().waitFor({ timeout: 8000 });
+    // A second group: knocked out in the same area.
+    await p.click(id('vs-add-group'));
+    await p.locator(id('vs-group')).nth(1).waitFor({ timeout: 5000 });
+    const second = p.locator(id('vs-group')).nth(1);
+    await second.locator(id('vs-what')).selectOption('lost');
+    await second.locator(id('vs-area')).first().click();
+    await p.waitForTimeout(2500);
+    check('two groups, each with its area', (await p.locator(`${id('vs-area')}.on`).count()) === 2);
+    const samples = await p.locator('.vs-sample').allInnerTexts();
+    check('each column says how many moments it rests on', samples.length >= 2 && samples.every((s) => /\d/.test(s)), samples.join(' | '));
+    check('p, q and size are folded away', (await p.locator(`${id('vs-experts')}[open]`).count()) === 0 && (await p.locator(id('vs-experts')).count()) === 1);
+    await shot('compare');
+    await p.locator(`${id('vs-experts')} summary`).click();
+    await p.waitForTimeout(500);
+    await p.locator(id('vs-experts')).scrollIntoViewIfNeeded();
+    await shot('experts');
+    const on = p.locator(id('vs-on-map')).first();
+    await on.scrollIntoViewIfNeeded();
+    await on.click();
+    await p.locator(id('pair-bar')).waitFor({ timeout: 8000 });
+    await p.waitForFunction(() => document.querySelectorAll('.pair-count').length === 2, null, { timeout: 30_000 }).catch(() => {});
+    const counts = await p.locator('.pair-count').allInnerTexts();
+    check('the bar on the map names both groups with their counts', counts.length === 2 && counts.every((c) => /[1-9]/.test(c)), counts.join(' | '));
+    await p.waitForTimeout(2500);
+    await shot('difference');
+    const cut = await p.locator(id('pair-bar')).evaluate((e) => e.scrollWidth > e.clientWidth + 1);
+    check('nothing in the bar is cut off', !cut);
+    await p.click(id('pair-back'));
+    await p.waitForTimeout(500);
+    check('back to the heat as it was', (await p.locator(id('pair-bar')).count()) === 0 && (await p.evaluate(() => window.__3dheat.useStore.getState().mode)) !== 'heat-difference');
+  } catch (e) {
+    check('ran through', false, e.message.split('\n')[0]);
+    await shot('failed');
+  }
+  check('no error on the page', errors.length === 0, errors.join('; '));
+  await ctx.close();
+}
+await b.close();
+console.log(failed ? `${failed} failed` : 'all fine');
+process.exit(failed ? 1 : 0);
