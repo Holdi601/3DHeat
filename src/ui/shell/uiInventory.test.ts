@@ -25,6 +25,7 @@ const BACK = '"Back to my view" (insights.bar.back) brings the filters back, and
 const PAIR = 'Two groups on the map are "Show on the map" (versus.onMap, ui/versus/VersusPanel.tsx) and the bar under the view (ui/versus/PairBar.tsx), for any two groups.';
 const GRAPHS = 'The followed vehicle\'s curves are the first card of the Charts bar on Match (ui/chartsBar/ChartsBar.tsx); one button "Charts" opens it on every tab.';
 const LEFT: Record<string, string> = {
+  'control||replay.me.standsOut': 'The "You" row asks "What stands out for me?" (replay.me.q.standsOut, ui/docks/youQuestions.ts): filtered to you, the first finding on the map; the whole list stays one click away in Analyse\'s head row (docks.analyse.standsOut).',
   'control|insights.title|insights.reset': BACK,
   'control||insights.reset': BACK,
   'control||insights.resetTitle': BACK,
