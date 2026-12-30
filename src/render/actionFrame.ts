@@ -15,9 +15,10 @@
  *
  * "Frame everything" (Shift+F) still frames the full extent.
  *
- * At most `SAMPLE` rows are read, strided, so it costs a few milliseconds on
- * any dataset (about 10 ms for 250,000 sampled rows); the answer is kept per
- * dataset.
+ * At most `SAMPLE` rows are read, strided (and `FIGHT_SAMPLE` looked at for
+ * fights), so it costs a few milliseconds on any dataset; the answer is kept
+ * per dataset. It runs on the frame that frames a load: 250,000 rows read three
+ * times over, strided, were 30-50 ms of that frame on ten million rows.
  */
 
 import type { Bounds, Dataset } from '../state/types';
@@ -26,8 +27,10 @@ import type { Bounds, Dataset } from '../state/types';
 export const ACTION_SHARE = 0.9;
 /** Cells along each side of the ground grid. */
 const GRID = 64;
-/** Rows read at most. */
-const SAMPLE = 250_000;
+/** Rows read at most, for the box round all rows. */
+const SAMPLE = 65_536;
+/** Rows looked at at most for the fights: they are fewer, and their box decides where there are enough of them. */
+const FIGHT_SAMPLE = 250_000;
 /** The canonical event column's name (`CANON.event`, data/canonical.ts). */
 export const EVENT_COLUMN = 'Event type';
 /** The event kinds that are fighting. */
@@ -89,9 +92,27 @@ function mainClusters(dense: Uint8Array, counts: Uint32Array): Uint8Array {
 export function actionBounds(d: Dataset): Bounds {
   const hit = cache.get(d);
   if (hit) return hit;
+  const job = actionBoundsJob(d);
+  let r = job.next();
+  while (!r.done) r = job.next();
+  return r.value;
+}
+
+/** The action box worked out already, or null. */
+export function cachedActionBounds(d: Dataset): Bounds | null {
+  return cache.get(d) ?? null;
+}
+
+/**
+ * The action box a few milliseconds at a time (a pause between the parts, `actionBoundsSteps`), kept for the dataset
+ * when done: the frames after a load share it, rather than the first of them holding it all (`engine.ts`).
+ */
+export function* actionBoundsJob(d: Dataset): Generator<void, Bounds, void> {
+  const hit = cache.get(d);
+  if (hit) return hit;
   const col = d.attrs.find((a) => a.name === EVENT_COLUMN && a.kind === 'category');
   const fights = col?.categories && col.data.length >= d.count ? fightCodes(col.categories) : null;
-  const box = computeActionBounds(d.px, d.py, d.pz, d.count, d.bounds, fights ? { codes: col!.data, fights } : null);
+  const box = yield* actionBoundsSteps(d.px, d.py, d.pz, d.count, d.bounds, fights ? { codes: col!.data, fights } : null);
   cache.set(d, box);
   return box;
 }
@@ -117,46 +138,87 @@ export function computeActionBounds(
   bounds: Bounds,
   events: { codes: ArrayLike<number>; fights: Set<number> } | null = null,
 ): Bounds {
+  const steps = actionBoundsSteps(px, py, pz, count, bounds, events);
+  let r = steps.next();
+  while (!r.done) r = steps.next();
+  return r.value;
+}
+
+/** Rows read between two pauses of `actionBoundsSteps`. */
+const STEP_ROWS = 8192;
+
+/** `computeActionBounds` with a pause every `STEP_ROWS` rows read and between its passes. */
+export function* actionBoundsSteps(
+  px: ArrayLike<number>,
+  py: ArrayLike<number>,
+  pz: ArrayLike<number>,
+  count: number,
+  bounds: Bounds,
+  events: { codes: ArrayLike<number>; fights: Set<number> } | null = null,
+): Generator<void, Bounds, void> {
   const n = Math.min(count, px.length, py.length, pz.length);
   const spanX = bounds.maxX - bounds.minX;
   const spanZ = bounds.maxZ - bounds.minZ;
   if (n < 2 || !(spanX > 0 || spanZ > 0) || !Number.isFinite(spanX + spanZ)) return bounds;
   const stride = Math.max(1, Math.ceil(n / SAMPLE));
 
-  // The rows that decide: the fights where there are enough of them, else all.
-  let rows: Uint32Array;
-  {
-    const all = new Uint32Array(Math.ceil(n / stride));
-    let m = 0;
-    let f = 0;
-    const fights = events ? new Uint32Array(all.length) : null;
-    for (let i = 0; i < n; i += stride) {
+  // The rows that decide: the fights where there are enough of them, else all. Read once, strided, into compact arrays
+  // that the passes below go through: each pass reading the ten-million-row columns again at the stride missed the
+  // cache on every row, 20-30 ms of the frame that frames a load.
+  const fightStride = Math.max(1, Math.ceil(n / FIGHT_SAMPLE));
+  const cap = Math.max(Math.ceil(n / stride), events ? Math.ceil(n / fightStride) : 0);
+  const sx = new Float32Array(cap);
+  const sy = new Float32Array(cap);
+  const sz = new Float32Array(cap);
+  let rowCount = 0;
+  if (events) {
+    for (let i = 0, k = 0; i < n; i += fightStride) {
+      if (++k % STEP_ROWS === 0) yield;
+      if (!events.fights.has(events.codes[i])) continue;
       const x = px[i];
+      const y = py[i];
       const z = pz[i];
-      if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(py[i])) continue;
-      all[m++] = i;
-      if (fights && events!.fights.has(events!.codes[i])) fights[f++] = i;
+      if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(y)) continue;
+      sx[rowCount] = x;
+      sy[rowCount] = y;
+      sz[rowCount] = z;
+      rowCount++;
     }
-    rows = fights && f >= MIN_FIGHTS ? fights.subarray(0, f) : all.subarray(0, m);
+    if (rowCount < MIN_FIGHTS) rowCount = 0;
   }
-  if (rows.length < 2) return bounds;
+  if (!rowCount) {
+    for (let i = 0, k = 0; i < n; i += stride) {
+      if (++k % STEP_ROWS === 0) yield;
+      const x = px[i];
+      const y = py[i];
+      const z = pz[i];
+      if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(y)) continue;
+      sx[rowCount] = x;
+      sy[rowCount] = y;
+      sz[rowCount] = z;
+      rowCount++;
+    }
+  }
+  if (rowCount < 2) return bounds;
+  yield;
 
   // The ground grid: rows per cell.
   const cw = Math.max(spanX, 1e-9) / GRID;
   const ch = Math.max(spanZ, 1e-9) / GRID;
-  const cellOf = (i: number) => {
-    const cx = Math.min(GRID - 1, Math.max(0, Math.floor((px[i] - bounds.minX) / cw)));
-    const cz = Math.min(GRID - 1, Math.max(0, Math.floor((pz[i] - bounds.minZ) / ch)));
+  const cellOf = (x: number, z: number) => {
+    const cx = Math.min(GRID - 1, Math.max(0, Math.floor((x - bounds.minX) / cw)));
+    const cz = Math.min(GRID - 1, Math.max(0, Math.floor((z - bounds.minZ) / ch)));
     return cz * GRID + cx;
   };
+  const cells = new Uint16Array(rowCount);
   const counts = new Uint32Array(GRID * GRID);
-  for (const i of rows) counts[cellOf(i)]++;
+  for (let r = 0; r < rowCount; r++) counts[(cells[r] = cellOf(sx[r], sz[r]))]++;
 
   // The busiest cells, until they hold the share.
   const order = Array.from(counts.keys()).filter((c) => counts[c] > 0);
   order.sort((a, b) => counts[b] - counts[a]);
   const dense = new Uint8Array(GRID * GRID);
-  const want = rows.length * ACTION_SHARE;
+  const want = rowCount * ACTION_SHARE;
   let held = 0;
   for (const c of order) {
     dense[c] = 1;
@@ -164,31 +226,35 @@ export function computeActionBounds(
     if (held >= want) break;
   }
   const keep = mainClusters(dense, counts);
+  yield;
 
   // The box round the rows in them; its height their 2nd to 98th percentile.
   let minX = Infinity;
   let maxX = -Infinity;
   let minZ = Infinity;
   let maxZ = -Infinity;
-  // A typed array: its sort is numeric and several times quicker than an
-  // array's with a comparator, which matters on the frame that frames a load.
-  const all = new Float32Array(rows.length);
+  // The heights, of which two order statistics are wanted: picked, not sorted (`kthSmallest`), into the sample's own
+  // array (it is not read again).
+  const all = sy;
   let m = 0;
-  for (const i of rows) {
-    if (!keep[cellOf(i)]) continue;
-    const x = px[i];
-    const z = pz[i];
+  for (let r = 0; r < rowCount; r++) {
+    if (!keep[cells[r]]) continue;
+    const x = sx[r];
+    const z = sz[r];
     if (x < minX) minX = x;
     if (x > maxX) maxX = x;
     if (z < minZ) minZ = z;
     if (z > maxZ) maxZ = z;
-    all[m++] = py[i];
+    all[m++] = sy[r];
   }
   if (!m) return bounds;
-  const ys = all.subarray(0, m).sort();
-  const q = (p: number) => ys[Math.min(m - 1, Math.max(0, Math.floor(p * (m - 1))))];
-  let minY = q(0.02);
-  let maxY = q(0.98);
+  yield;
+  const ys = all.subarray(0, m);
+  const at = (p: number) => Math.min(m - 1, Math.max(0, Math.floor(p * (m - 1))));
+  const lo = at(0.02);
+  let minY = kthSmallest(ys, lo, 0);
+  // Everything from `lo` on is at least the low one: the high one is among them.
+  let maxY = kthSmallest(ys, at(0.98), lo);
 
   // A margin, and never thinner than a cell.
   const padX = Math.max((maxX - minX) * 0.05, cw * 0.5);
@@ -209,4 +275,43 @@ export function computeActionBounds(
   const full = Math.max(spanX, 1e-9) * Math.max(spanZ, 1e-9);
   if (area >= full * NO_GAIN) return { ...bounds, minY: Math.max(bounds.minY, minY), maxY: Math.min(bounds.maxY, maxY) };
   return { minX, minY, minZ, maxX, maxY, maxZ };
+}
+
+/**
+ * The `k`-th smallest of `a` (0-based), as `a` sorted would have it at `k`, looking only at `a[from..]` (which must hold
+ * it). Reorders `a` in place: after it, nothing before `k` is larger and nothing after it smaller. Linear on average
+ * (Hoare's selection with a median-of-three pivot), where a sort is n log n.
+ */
+export function kthSmallest(a: Float32Array, k: number, from = 0): number {
+  let lo = from;
+  let hi = a.length - 1;
+  while (hi > lo) {
+    const mid = (lo + hi) >> 1;
+    // The median of three to the middle: sorted or reversed runs stay linear.
+    if (a[mid] < a[lo]) swap(a, mid, lo);
+    if (a[hi] < a[lo]) swap(a, hi, lo);
+    if (a[hi] < a[mid]) swap(a, hi, mid);
+    const pivot = a[mid];
+    let i = lo;
+    let j = hi;
+    while (i <= j) {
+      while (a[i] < pivot) i++;
+      while (a[j] > pivot) j--;
+      if (i <= j) {
+        swap(a, i, j);
+        i++;
+        j--;
+      }
+    }
+    if (k <= j) hi = j;
+    else if (k >= i) lo = i;
+    else return a[k];
+  }
+  return a[k];
+}
+
+function swap(a: Float32Array, i: number, j: number): void {
+  const t = a[i];
+  a[i] = a[j];
+  a[j] = t;
 }

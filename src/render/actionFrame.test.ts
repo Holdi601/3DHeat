@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { computeActionBounds, EVENT_COLUMN } from './actionFrame';
+import { readFileSync } from 'node:fs';
+import { actionBoundsSteps, computeActionBounds, EVENT_COLUMN, kthSmallest } from './actionFrame';
 import { CANON } from '../data/canonical';
 
 /** A fight of `n` rows round (cx, cz) in a square of `r`, plus `far` rows at an airfield 20 km away. */
@@ -70,5 +71,76 @@ describe('the action box', () => {
 
   it('reads the canonical event column', () => {
     expect(EVENT_COLUMN).toBe(CANON.event);
+  });
+});
+
+describe('the action box on the frame that frames a load', () => {
+  it('picks a height as a sort would put it', () => {
+    let seed = 11;
+    const rnd = () => ((seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31) / 2 ** 31);
+    for (const n of [1, 2, 3, 10, 1000, 25_001]) {
+      for (const kind of ['random', 'few', 'sorted', 'reversed']) {
+        const v = Float32Array.from({ length: n }, (_, i) => (kind === 'random' ? rnd() * 100 - 50 : kind === 'few' ? Math.floor(rnd() * 4) : kind === 'sorted' ? i : n - i));
+        const sorted = v.slice().sort();
+        for (const p of [0, 0.02, 0.5, 0.98, 1]) {
+          const k = Math.floor(p * (n - 1));
+          expect(kthSmallest(v.slice(), k), `${n} ${kind} ${p}`).toBe(sorted[k]);
+        }
+        // The second pick among what the first left from its place on, as the box takes its two heights.
+        const a = v.slice();
+        const lo = Math.floor(0.02 * (n - 1));
+        const hi = Math.floor(0.98 * (n - 1));
+        expect([kthSmallest(a, lo), kthSmallest(a, hi, lo)]).toEqual([sorted[lo], sorted[hi]]);
+      }
+    }
+  });
+
+  it('reads each position column once, at a stride, a few ten thousand rows of ten million', () => {
+    // 250,000 rows read three times over at the stride (each a cache miss) were 30-50 ms of that frame.
+    const n = 10_000_000;
+    let reads = 0;
+    const column = (f: (i: number) => number) =>
+      new Proxy({ length: n } as ArrayLike<number>, { get: (t, k) => (k === 'length' ? n : typeof k === 'string' && /^\d+$/.test(k) ? (reads++, f(Number(k))) : Reflect.get(t, k)) });
+    const px = column((i) => (i % 997) - 500);
+    const py = column((i) => i % 13);
+    const pz = column((i) => (i % 991) - 500);
+    const box = computeActionBounds(px, py, pz, n, { minX: -500, minY: 0, minZ: -500, maxX: 500, maxY: 13, maxZ: 500 });
+    expect(box.maxX).toBeGreaterThan(box.minX);
+    expect(reads).toBeLessThanOrEqual(3 * 65_536 + 3);
+  });
+});
+
+describe('the action box a few milliseconds a frame', () => {
+  it('pauses after each slice of rows and comes to the box it gives in one go', () => {
+    const n = 3_000_000;
+    let reads = 0;
+    const column = (f: (i: number) => number) =>
+      new Proxy({ length: n } as ArrayLike<number>, { get: (t, k) => (k === 'length' ? n : typeof k === 'string' && /^\d+$/.test(k) ? (reads++, f(Number(k))) : Reflect.get(t, k)) });
+    const px = column((i) => (i % 997) - 500);
+    const py = column((i) => i % 13);
+    const pz = column((i) => (i % 991) - 500);
+    const b = { minX: -500, minY: 0, minZ: -500, maxX: 500, maxY: 13, maxZ: 500 };
+    const steps = actionBoundsSteps(px, py, pz, n, b);
+    let most = 0;
+    let pauses = 0;
+    let r;
+    for (;;) {
+      const before = reads;
+      r = steps.next();
+      most = Math.max(most, reads - before);
+      if (r.done) break;
+      pauses++;
+    }
+    expect(pauses).toBeGreaterThan(3);
+    // A slice reads its rows' three columns once.
+    expect(most).toBeLessThanOrEqual(3 * 8192);
+    expect(r.value).toEqual(computeActionBounds(px, py, pz, n, b));
+  });
+
+  it('is framed by the engine a slice a frame, not read in one go on the frame a dataset arrives', () => {
+    const engine = readFileSync(new URL('./engine.ts', import.meta.url), 'utf8');
+    expect(engine).toContain('this.framing = s.dataset && !tileRows && !sameData(prevDataset, s.dataset) ? { dataset: s.dataset, steps: actionBoundsJob(s.dataset) } : null;');
+    expect(engine).toContain('    this.stepFraming(s);');
+    expect(engine).not.toContain('actionBounds(s.dataset)');
   });
 });

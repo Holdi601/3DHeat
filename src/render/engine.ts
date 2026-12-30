@@ -180,7 +180,7 @@ import type { PostDraw } from './types';
 import { unitCategory } from '../ui/replay/objectType';
 import { unitsOf, unitsSoon } from '../ui/replay/units';
 import { setViewElement, viewKey } from '../ui/viewKeys';
-import { actionBounds } from './actionFrame';
+import { actionBounds, actionBoundsJob, cachedActionBounds } from './actionFrame';
 import { frameEnd } from './frameEnd';
 import { nativeLabels } from './native/labels/layer';
 import { heightsOnly, sameData } from '../state/lineage';
@@ -2044,7 +2044,7 @@ export class Engine {
 
   /** The floor of the action, for what points at nothing: the lowest the data was where it was fought; zero without data. */
   floorY(): number {
-    return this.dataset && this.cameraWorld === 'data' ? actionBounds(this.dataset).minY : 0;
+    return this.dataset && this.cameraWorld === 'data' ? this.actionBox(this.dataset).minY : 0;
   }
 
   /** How far along a ray the nearest unit's figure is (Infinity for none). */
@@ -2836,7 +2836,7 @@ export class Engine {
     if (!ray) return null;
     let p = this.inspector.surfaceHit(ray);
     if (!p && this.dataset && this.cameraWorld === 'data') {
-      const floor = actionBounds(this.dataset).minY;
+      const floor = this.actionBox(this.dataset).minY;
       const t = Math.abs(ray.dir.y) > 1e-9 ? (floor - ray.origin.y) / ray.dir.y : -1;
       if (t > 0) p = { x: ray.origin.x + ray.dir.x * t, y: floor, z: ray.origin.z + ray.dir.z * t };
     }
@@ -2980,7 +2980,7 @@ export class Engine {
   private sceneBoxes(s: ReturnType<typeof snapshot>): Bounds[] | null {
     const boxes: Bounds[] = [];
     if (s.level?.kind === 'model' && s.level.bounds) boxes.push(s.level.bounds);
-    if (s.dataset && s.dataset.count > 0) boxes.push(actionBounds(s.dataset));
+    if (s.dataset && s.dataset.count > 0) boxes.push(this.actionBox(s.dataset));
     return boxes.length ? boxes.map((b) => this.toDisplay(b)) : null;
   }
 
@@ -4295,6 +4295,45 @@ export class Engine {
 
   // ------------------------------------------------------------------- frame
 
+  /** A new dataset's action box on its way (`actionBoundsJob`), framed by `stepFraming` once it is there. */
+  private framing: { dataset: Dataset; steps: Generator<void, Bounds, void> } | null = null;
+
+  /**
+   * A fresh dataset resets to the default three-quarter view over its action (render/actionFrame.ts) rather than
+   * keeping whatever the previous one happened to be pointing at; the box is read for up to `FRAMING_MS` a frame.
+   */
+  private stepFraming(s: ReturnType<typeof snapshot>): void {
+    const job = this.framing;
+    if (!job) return;
+    if (job.dataset !== this.dataset) {
+      this.framing = null;
+      return;
+    }
+    const until = performance.now() + FRAMING_MS;
+    let r = job.steps.next();
+    while (!r.done && performance.now() < until) r = job.steps.next();
+    if (!r.done) return;
+    this.framing = null;
+    const box = r.value;
+    this.camera.frame(this.toDisplay(box), s.camera.fov, false);
+    // The fly speed of the load's calibration (data/calibrate.ts: twelve
+    // seconds to cross), but across the action rather than the whole
+    // extent: airfields twenty kilometres out made it kilometres a second.
+    // Taken here, so the store's value from the whole extent is not pushed
+    // down over it below; the sync-back hands this one to the store.
+    const across = Math.max(box.maxX - box.minX, box.maxZ - box.minZ);
+    if (across > 0 && Number.isFinite(across)) {
+      this.camera.speed = Math.max(MIN_FLY_SPEED, across / 12);
+      this.lastStoreFlySpeed = s.camera.flySpeed;
+    }
+    this.invalidate(2);
+  }
+
+  /** The action box where it is known; while it is still being worked out for the new dataset, its whole extent. */
+  private actionBox(d: Dataset): Bounds {
+    return cachedActionBounds(d) ?? (this.framing?.dataset === d ? d.bounds : actionBounds(d));
+  }
+
   private frame(now: number): void {
     const renderer = this.renderer;
     if (!renderer) return;
@@ -4472,21 +4511,11 @@ export class Engine {
       // previous one happened to be pointing at. Not one made from the same
       // data: the figure overlay standing in for it, its teams lined up anew -
       // a mode switch keeps the camera where the viewer put it.
-      if (s.dataset && !tileRows && !sameData(prevDataset, s.dataset)) {
-        const box = actionBounds(s.dataset);
-        this.camera.frame(this.toDisplay(box), s.camera.fov, false);
-        // The fly speed of the load's calibration (data/calibrate.ts: twelve
-        // seconds to cross), but across the action rather than the whole
-        // extent: airfields twenty kilometres out made it kilometres a second.
-        // Taken here, so the store's value from the whole extent is not pushed
-        // down over it below; the sync-back hands this one to the store.
-        const across = Math.max(box.maxX - box.minX, box.maxZ - box.minZ);
-        if (across > 0 && Number.isFinite(across)) {
-          this.camera.speed = Math.max(MIN_FLY_SPEED, across / 12);
-          this.lastStoreFlySpeed = s.camera.flySpeed;
-        }
-      }
+      // Its action box is worked out a few milliseconds a frame and framed when done (`stepFraming`): read in one go it
+      // was 30-50 ms of this frame on ten million rows. The rows are still on their way to the GPU meanwhile.
+      this.framing = s.dataset && !tileRows && !sameData(prevDataset, s.dataset) ? { dataset: s.dataset, steps: actionBoundsJob(s.dataset) } : null;
     }
+    this.stepFraming(s);
 
     // Near misses on the map heat (nearmiss/engineHeat.ts): the renderer draws its own copy of the rows, the near
     // misses placed at the target, the shooter or the impact with their weights; everything else keeps the dataset.
@@ -6194,7 +6223,7 @@ export class Engine {
         const lay = barLayout(wf.draw.grid, wf.draw.radius, barsMaxNow, h.barStyle === 'hexagons');
         this.barsOneRow = barOneRow(this.rowMass(h, wf.draw.radius), lay);
         barsWidth = lay.width;
-        const box = actionBounds(this.dataset);
+        const box = this.actionBox(this.dataset);
         const span = Math.max(box.maxX - box.minX, box.maxZ - box.minZ);
         worldHeat.bars = { ...worldHeat.bars, oneRow: this.barsOneRow, span: Number.isFinite(span) && span > 0 ? span : 0, max: barsMaxNow };
       }
@@ -7312,3 +7341,6 @@ function gpuRange(ds: Dataset, r: [number, number], renderer: unknown): [number,
   const hi = r[1] >= ds.count ? info.rows : Math.min(info.rows, r[1] * k);
   return [lo, hi];
 }
+
+/** Milliseconds a frame spends on a new dataset's action box (`stepFraming`). */
+const FRAMING_MS = 2;
