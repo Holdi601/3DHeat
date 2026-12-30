@@ -206,6 +206,26 @@ try {
     if (still) failed++;
     console.log(`  ${kind}: person ${m.p} (${found.people.find((x) => x.p === m.p)?.kind}) at ${m.t.toFixed(2)} s, ${(100 * r.changed).toFixed(1)} % of the picture changes${still ? ' - NOT MOVING' : ''}`);
   }
+  // Everybody in view, playing: what a frame costs.
+  const frames = await page.evaluate(async () => {
+    const st = globalThis.__3dheat.useStore;
+    const e = globalThis.__3dheat_engine;
+    const raf = () => new Promise((r) => requestAnimationFrame(r));
+    st.getState().patchTimeline({ playing: true, speed: 1 });
+    for (let i = 0; i < 120; i++) await raf();
+    const dt = [];
+    let last = performance.now();
+    for (let i = 0; i < 480; i++) {
+      await raf();
+      const now = performance.now();
+      dt.push(now - last);
+      last = now;
+    }
+    st.getState().patchTimeline({ playing: false });
+    dt.sort((a, b) => a - b);
+    return { people: e.liveTracks.length, half: dt[240], most: dt[475], worst: dt[479] };
+  });
+  console.log(`  playing, ${frames.people} people: half the frames under ${frames.half.toFixed(1)} ms, 99 % under ${frames.most.toFixed(1)}, the longest ${frames.worst.toFixed(1)}`);
   console.log(`  not in the recording: ${['stand', 'walk', 'run', 'sprint', 'sideways', 'backwards', 'crouch-walk', 'crawl', 'turn', 'air', 'fire', 'reload', 'death'].filter((k) => !found.best[k]).join(', ') || 'nothing'}`);
 } finally {
   await browser.close();

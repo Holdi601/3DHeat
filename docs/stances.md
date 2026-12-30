@@ -13,6 +13,8 @@ Moving needs nothing but positions over time: a figure walks or runs by its own 
 
 **In the list of players** (new layout, Match › Players) a small sign beside a name says that the player is crouched, lying or in the air at the playhead. Standing shows none, nor does a knocked-out player. The sign reads the same columns as the figures. **Display › People and stances** says what the recording holds (crouched, lying, in the air, leaning, knocked out) and what it does not: people then stand, nothing is guessed.
 
+**People move through their stances**, the switch at the top of that part, is on by default. Off, everybody stands and glides along; the dead still lie.
+
 ## The columns
 
 One set for every game. 3DHeat's own converters write these names, and your own data can use them too. Upper and lower case make no difference.
@@ -25,7 +27,9 @@ One set for every game. 3DHeat's own converters write these names, and your own 
 | `lean` | -1 (the player's own left) to 1 (right), or `left`, `right`, `none` | `leaning`, `peek` |
 | `airborne` | 1 with no ground under the feet | `in_air`, `is_airborne`, `jumping`; or the opposite, `on_ground`, `grounded`, `is_on_ground` |
 | `downed` | 1 while alive but knocked out: on the back (face down where `stance` says prone, e.g. cuffed where they fell) | `is_downed`, `unconscious` |
-| `aiming` | 1 while aiming down the sights; for filters and colours, the figure does not change by it | |
+| `aiming` | 1 while aiming down the sights: the weapon at the eye, at 0 carried at the ready. Read where there is no `weaponState` | `is_aiming`, `ads`, `is_ads` |
+| `zipline` | 1 while hanging on a zip line: a hero with a clip for it hangs on it | `on_zipline`, `ziplining` |
+| `movestyle` | the game's own name of the way a person moves (Ready or Not: `male01_suspect_rifle_strafe`): picks the set of the game's own clips (below) | `move_style`, `movementstyle` |
 | `surrender` | 1 while the hands are up, giving up (a fake surrender looks the same) | `surrendered`, `surrendering`, `hands_up`, `fakesurrender`, `surrendercomplete` (any case) |
 | `cuffed` | 1 while the hands are bound behind the back | `arrested`, `handcuffed`, `zipcuffed`, `restrained`, `detained` |
 | `weaponstate` | how the hands hold the weapon (Ready or Not tables call it weaponState): `ready` (at the hip), `low_ready` (pointed down), `high_ready` (pointed up), `ads` (at the eye, following the aim), `holstered` (put away: the arms swing) | `weapon_state`, `weaponpose`; words such as aiming, high, low, holster |
@@ -37,7 +41,7 @@ One set for every game. 3DHeat's own converters write these names, and your own 
 - These columns are always loaded, however many other columns the file has.
 - Without an `airborne` column, people who rise or fall as in a jump are shown in the air; stairs and lifts are not taken for jumps.
 - Hands up and bound hands go with any stance: standing or kneeling with the hands up, kneeling or lying with them bound. Kneeling comes from the stance (`crouch`). Bound hands win over hands up. A shot, a reload or a plant shows instead while it lasts.
-- The weapon state shows standing or kneeling, when the hands are neither up nor bound: a figure with free arms holds them before the chest as if holding a long gun (at the hip, pointed down, pointed up, or at the eye); a figure with its own weapon turns it down or up. Lying, it changes nothing. An empty cell or another word: the arms swing as they walk. Large loads whose people the graphics card places show the same arms (weapon state, hands up, cuffed), switching at each recorded position instead of blending; the desktop app's own track builder does not read these columns yet.
+- The weapon state shows standing or kneeling, when the hands are neither up nor bound: a figure with free arms holds them before the chest as if holding a long gun (at the hip, pointed down, pointed up, or at the eye); a figure with its own weapon turns it down or up. Lying, it changes nothing. An empty cell or another word: the arms swing as they walk. Large loads whose people the graphics card places show the same arms (weapon state, hands up, cuffed), switching at each recorded position where near people blend; the desktop app's own track builder does not read these columns yet.
 
 ## What each game's files hold
 
@@ -79,6 +83,15 @@ They are label values and card values (**Weapon held**, **State**, **Side**), an
 - The foot on the ground stays where it stands while the body passes over it; the stride grows with the speed. Moving backwards they step backwards, going aside the legs turn that way and the upper body keeps looking where the player looked.
 - Everything follows from the time on the playhead alone. Slow motion, playing backwards and jumping to a moment show the same pose at the same time.
 - In crowds of thousands of people - many matches played over each other -, drawn whole on the graphics card, everyone walks, crouches, lies and jumps too. There a killed person falls, but the actions (reload, plant) and the hands up or bound are not played.
+- One who stands and looks round turns the body over the feet first; past fifty degrees the feet step round after it.
+- The arms take a quarter of a second from one way of holding the weapon to another. A shot is fired from the way it is held.
+
+### The game's own clips
+
+Where the model pack holds the game's own animations for its people, they move by those instead: walking, running, sprinting and crouching in eight directions, for each way of moving the recording names (officer, rifle, pistol, unarmed, scared, cuffed, giving up ...), the arms as the weapon state says, reloading, turning, falling. The steps are as long as the clip's own and go by the metres walked, so a foot on the ground stays there. Ready or Not's reader writes them with `heat3d-ron models`, or `heat3d-ron clips` for a pack made before (`people.clips.glb` and a `.skin.glb` a figure). For now some two hundred people at a time; more, and very large loads, move as built figures do.
+
+Heroes of Dota 2 and Deadlock have clips of their own each: they run by the metres gone, and in Deadlock crouch, creep, slide (crouched at five metres a second and more) and hang on zip lines where the recording says so. Their abilities, attacks and stuns play over that.
+
 - The same in the desktop app, also for loads so large that the app prepares them itself.
 
 See [Figures](figures.md) for the models, lean and actions.

@@ -90,6 +90,24 @@ describe('a figure moved by its own clips', () => {
     expect(clipPoses({ ...set, clips: rest }, state({ time: 3, dead: 1 }))).toBeNull();
   });
 
+  it('ducks, creeps, slides and hangs on a line with the clips for that, on the way between them over the way', () => {
+    const c = (first: number, speed?: number) => ({ first, keys: 11, seconds: 1, ...(speed ? { speed } : {}) }) as unknown as PoseSet['clips'][string];
+    const s: PoseSet = { ...set, clips: { idle: c(0), run: c(20, 6), crouch: c(40), crouchRun: c(60, 6), slide: c(80), zipline: c(100) } };
+    const what = (more: Partial<ClipState>) => {
+      const p = clipPoses(s, state(more))!;
+      return [Math.floor(p.a / 20), Math.floor(p.b / 20), p.wb];
+    };
+    expect(what({ low: 1 })).toEqual([2, 3, 0]);
+    expect(what({ low: 1, speed: 4 })).toEqual([2, 3, 1]);
+    expect(what({ low: 1, speed: 8 })).toEqual([3, 4, 1]);
+    // Half way down out of a run, into the creeping.
+    expect(what({ low: 0.5, speed: 4 })).toEqual([1, 3, 0.5]);
+    expect(what({ zip: 0.5, speed: 4 })).toEqual([1, 5, 0.5]);
+    expect(what({ zip: 1, low: 1, speed: 9 })).toEqual([4, 5, 1]);
+    // A set without them runs on.
+    expect(clipPoses(set, state({ low: 1, speed: 3 }))).toEqual(clipPoses(set, state({ speed: 3 })));
+  });
+
   it('falls back: an ability with no clip of its own changes nothing, a model with no joints is none', () => {
     expect(clipPoses(set, state({ time: 5, actions: [{ kind: 'cast', time: 5, ability: 'lamp_oil' }] }))!.wc).toBe(0);
     expect(bakePoses(readSkeleton(model)!, [], facts)).toBeNull();

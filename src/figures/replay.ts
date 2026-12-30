@@ -50,7 +50,7 @@ import { classify, Domain, isEffectDomain, noseOnFlight, packWord, WORD_BASE, WO
 import { deadAt, deadSince, deathsSoon, type Deaths } from '../data/deaths';
 import { ACTION, gaitWord, itemAway, movingFigure, packRigOf, poseWord, speedQ, stanceWord, type TeamTint } from './personRig';
 import { heldItemsFor, type HeldItems } from './heldItems';
-import { CUFFED_COLUMNS, SURRENDER_COLUMNS } from '../data/postureColumns';
+import { ZIPLINE_COLUMNS, CUFFED_COLUMNS, SURRENDER_COLUMNS } from '../data/postureColumns';
 import { flagColumn, heldArms, weaponArms, armCodes, armsBetween, changeAt, shotFrom, ARMS_S, HANDS_UP_S } from './personActions';
 import { personMotions, personNow, stanceCode, postureColumns, type PersonMotions, type PersonTrack, type PostureColumns } from './personMotion';
 import type { Stance } from './infantry';
@@ -267,6 +267,7 @@ export class FigureReplay {
   /** Hands up and hands bound, flags per row (`SURRENDER_COLUMNS`, `CUFFED_COLUMNS`): the arms' action while set. */
   private surrenderCol: ArrayLike<number> | null = null;
   private cuffedCol: ArrayLike<number> | null = null;
+  private zipCol: ArrayLike<number> | null = null;
   private weaponCol: ArrayLike<number> | null = null;
   /** What each person holds (`heldItems.ts`), with the packs' stamp it was worked out against. */
   private held: HeldItems | null = null;
@@ -451,6 +452,7 @@ export class FigureReplay {
     const flag = (names: readonly string[]) => flagColumn(d.attrs.find((a) => names.includes(a.name.trim().toLowerCase())));
     this.surrenderCol = flag(SURRENDER_COLUMNS);
     this.cuffedCol = flag(CUFFED_COLUMNS);
+    this.zipCol = flag(ZIPLINE_COLUMNS);
     this.weaponCol = armCodes(d.attrs);
     this.heldStamp = -1;
     this.held = null;
@@ -938,10 +940,14 @@ export class FigureReplay {
     const since = this.frameDeaths?.any ? deadSince(this.frameDeaths, id, time) : NaN;
     const track = this.framePeople?.track(id, USUAL_LEG_M * big) ?? null;
     const at = Number.isFinite(since) ? Math.min(time, since) : time;
+    const every = this.zipCol ? (this.framePeople?.everyRowOf(id) ?? null) : null;
+    const zip = every && !this.frameStill ? changeAt(d.time!, every, at, ARMS_S, (r) => (this.zipCol![r] > 0 ? 1 : 0)) : null;
     const poses = clipPoses(clips.set, {
       time,
       speed: track && !this.frameStill ? track.at(at, fr.o[0] / units, fr.o[2] / units, this.now).speed / big : 0,
       gone: track ? track.goneAt(at) / big : 0,
+      low: track && !this.frameStill ? Math.min(1, this.now.level) : 0,
+      zip: zip ? (zip.now ? zip.share : zip.before ? 1 - zip.share : 0) : 0,
       dead: since,
       actions: actionsAbout(this.frameClips?.get(id), time),
       person: id,

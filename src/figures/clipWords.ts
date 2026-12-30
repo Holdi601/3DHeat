@@ -26,6 +26,9 @@ export interface ClipState {
   actions: readonly ClipAction[];
   /** Keeps figures of one kind from breathing in step. */
   person: number;
+  /** How far down in a crouch (0 to 1), and how much of them hangs on a zip line (0 to 1); absent: neither. */
+  low?: number;
+  zip?: number;
 }
 
 /** Three poses (keys of the set, with a fraction) and how much of the second and the third is mixed in. */
@@ -44,6 +47,8 @@ const OUT_S = 0.2;
 const RUN_SPEED = 3;
 /** Under this share of a clip's own speed the legs are mixed with standing. */
 const SLOW = 0.35;
+/** Crouched and this fast (m/s) nobody walks any more: they slide; whole from the second. */
+const SLIDE = [5, 6] as const;
 
 const ease = (x: number) => {
   const c = Math.max(0, Math.min(1, x));
@@ -66,12 +71,38 @@ export function clipPoses(set: PoseSet, s: ClipState): ClipPoses | null {
   const legs = walk && run ? (s.speed < (pace(walk) + pace(run)) / 2 ? walk : run) : (run ?? walk);
   const still = idle ?? legs;
   if (!still) return null;
-  const out: ClipPoses = { a: keyAt(still, idle ? s.time + 0.37 * s.person : 0, true), b: 0, c: 0, wb: 0, wc: 0 };
+  const about = s.time + 0.37 * s.person;
+  const out: ClipPoses = { a: keyAt(still, idle ? about : 0, true), b: 0, c: 0, wb: 0, wc: 0 };
   if (legs && s.speed > 0) {
     // By the metres gone, so the feet stay where they step; `speed` metres a second is what the clip was made for.
     out.b = keyAt(legs, s.gone / pace(legs), true);
     out.wb = ease(s.speed / (SLOW * pace(legs)));
   }
+  // Another way of moving over that: the nearer of the two poses above and the one it goes to, on the way; there, its own two.
+  const over = (key: number, w: number): void => {
+    if (out.wb > 0.5) out.a = out.b;
+    out.b = key;
+    out.wb = w;
+  };
+  const down = has(set, 'crouch');
+  const low = down ? ease(s.low ?? 0) : 0;
+  if (down && low > 0) {
+    const creep = has(set, 'crouchRun');
+    const slide = has(set, 'slide');
+    const moves = creep ? ease(s.speed / (SLOW * pace(creep))) : 0;
+    const slides = slide ? ease((s.speed - SLIDE[0]) / (SLIDE[1] - SLIDE[0])) : 0;
+    const rest = keyAt(down, about, true);
+    const go = creep ? keyAt(creep, s.gone / pace(creep), true) : rest;
+    const glide = slide ? keyAt(slide, s.time, true) : rest;
+    if (low < 1) over(slides > 0.5 ? glide : moves > 0.5 ? go : rest, low);
+    else {
+      out.a = slides > 0 ? go : rest;
+      out.b = slides > 0 ? glide : go;
+      out.wb = slides > 0 ? slides : moves;
+    }
+  }
+  const line = has(set, 'zipline');
+  if (line && (s.zip ?? 0) > 0) over(keyAt(line, s.time, true), ease(s.zip!));
   if (Number.isFinite(s.dead)) {
     const death = has(set, 'death');
     const t = s.time - s.dead;
