@@ -86,6 +86,16 @@ async function openApp(tag) {
   // the app ended (2026-12-22: EPERM on the shared folder left the CPU's run unjudged).
   const data = join(DIR, `app-data-${tag}`);
   rmSync(data, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
+  // The last run's app may still answer on the DevTools port a moment after it was told to end; connecting then found
+  // its pages gone (2026-12-30: the CPU's run "Cannot read properties of undefined (reading 'waitForFunction')").
+  for (const until = Date.now() + 30_000; Date.now() < until; ) {
+    const busy = await fetch(`http://127.0.0.1:${PORT}/json/version`).then(
+      () => true,
+      () => false,
+    );
+    if (!busy) break;
+    await sleep(500);
+  }
   const app = spawn(EXE, [], {
     env: {
       ...ownAppEnv(data),
@@ -114,6 +124,11 @@ async function openApp(tag) {
       .flatMap((c) => c.pages())
       .find((p) => /tauri\.localhost|127\.0\.0\.1/.test(p.url()));
     if (!page) await sleep(100);
+  }
+  if (!page) {
+    await browser.close().catch(() => {});
+    app.kill();
+    throw Object.assign(new Error(`the app's page did not come up: ${log.slice(-1000)}`), { launch: true });
   }
   await page.waitForFunction(() => !!globalThis.__heat3dNative && !!globalThis.__3dheat_engine, null, { timeout: 90_000 });
   if (!HIDDEN) show(app.pid);
@@ -524,7 +539,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   for (const tracks of TRACKS) {
     let r = null;
     try {
-      r = TARGET === 'app' ? await openApp(tracks) : await openBrowser();
+      // A start that never showed its page is started once more: that judges nothing, the parts below still do.
+      r = TARGET === 'app' ? await openApp(tracks).catch((e) => (e?.launch ? (sleep(3000).then(() => openApp(`${tracks}-again`))) : Promise.reject(e))) : await openBrowser();
       const loaded = await load(r.page);
       console.log(`${TARGET} (${loaded.backend}, ${loaded.gpu}), ${loaded.rows} rows, figures placed by the ${tracks === 'on' ? 'GPU' : 'CPU'}`);
       const run = await r.page.evaluate(runParts, [PARTS, FRAMES, tracks, SHOTS, TRACKS.length > 1, HELD_TRIES]);

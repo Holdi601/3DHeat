@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { alignHeld, dips, gpuShort, poseAgreement, posesAgree } from './check-figure-flicker.mjs';
 
@@ -149,5 +150,15 @@ describe('figure flicker gate', () => {
     const split = frame(xs.map((x) => ({ x, split: true })));
     const bad = alignHeld({ width: W + 2 * pad, height: H, mask: wide }, { width: W, height: H, mask: split });
     expect(posesAgree(poseAgreement(bad.a, bad.b, bad.width, bad.height))).toBe(false);
+  });
+
+  it("waits for the last app's DevTools port to close, and says so when the app's page never came up (2026-12-30 unjudged CPU run)", () => {
+    const src = readFileSync(new URL('./check-figure-flicker.mjs', import.meta.url), 'utf8');
+    const open = src.slice(src.indexOf('async function openApp'), src.indexOf('function show('));
+    expect(open.indexOf('/json/version')).toBeGreaterThan(-1);
+    expect(open.indexOf('/json/version')).toBeLessThan(open.indexOf('spawn(EXE'));
+    expect(open).toMatch(/if \(!page\) \{[\s\S]*launch: true/);
+    // A launch is tried again; what the parts judge is not touched.
+    expect(src).toMatch(/e\?\.launch \?/);
   });
 });
