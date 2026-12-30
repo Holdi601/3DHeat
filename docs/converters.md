@@ -211,6 +211,13 @@ each converter by `sync_check.py` beside it; the Tacview converter's is
 `tools/recording-check.mjs`. It also checks files written earlier, changing
 nothing: `python heat3d_check.py <file or folder>`.
 
+### Who recorded it
+
+A replay that is one player's own recording names that player in the match
+document as `recorder`, by the name in the rows' player column (World of
+Warships, World of Tanks, War Thunder, Rainbow Six Siege). A server's
+recording, a spectator's or a tournament demo has no `recorder`.
+
 ## The README's Completeness section
 
 Each converter's README has a section headed **Completeness**, with three

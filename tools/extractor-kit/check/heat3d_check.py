@@ -486,6 +486,12 @@ def _look(cols: _Cols, rules: Rules, facts: Facts, add: Any) -> None:
     dist = np.sqrt(np.diff(ox) ** 2 + np.diff(oy) ** 2 + np.diff(oz) ** 2)
     path = np.bincount(oc[1:][same], weights=dist[same], minlength=len(names)) if same.any() else np.zeros(len(names))
     present = [i for i in here if names[i]] or list(here)
+    if noun == "players" and len(oc):
+        # Somebody seen for a moment only (an enemy in a player's own replay) had no time to move.
+        first, last = np.full(len(names), np.inf), np.full(len(names), -np.inf)
+        np.minimum.at(first, oc, ot)
+        np.maximum.at(last, oc, ot)
+        present = [i for i in present if last[i] - first[i] >= 30] or present
     still = [names[i] for i in present if path[i] < rules.step]
     n = len(present)
     moving = n - len(still)
@@ -646,6 +652,15 @@ def with_outcome(table: Any, winner: str | None, reason: str = "other", draw: bo
 
 # --- into the file, and out of it -------------------------------------------------------------------------------------
 
+def recorder_of(doc: dict[str, Any]) -> str:
+    """The player whose own recording this is, by the name in the rows; empty for a server's or a spectator's."""
+    for p in doc.get("players") or []:
+        if isinstance(p, dict) and p.get("name") and (
+                p.get("own") or (doc.get("authorUserId") and str(p.get("userId")) == str(doc["authorUserId"]))):
+            return str(p["name"])
+    return ""
+
+
 def session_rules(up: str = "y") -> Rules:
     """The rules for a session recorded while a game ran, whose vertical axis is `up` (x, y and z are the others)."""
     ground = tuple(c for c in "xyz" if c != up)
@@ -660,6 +675,9 @@ def stamp(table: Any, doc: dict[str, Any] | None, game: str, facts: Facts | None
     verdict = check(table, doc, game, facts, rules)
     if doc is not None:
         doc.setdefault("selfCheck", {})["check"] = verdict
+        name = recorder_of(doc)
+        if name:
+            doc.setdefault("recorder", name)
     meta = dict(table.schema.metadata or {})
     meta[KEY.encode()] = json.dumps(verdict, ensure_ascii=False).encode("utf-8")
     return table.replace_schema_metadata(meta)
