@@ -23,7 +23,8 @@ describe('layout reads in the engine', () => {
   it('only in the size observer, its first-frame stand-in, and input handlers', () => {
     // readCssSize: the observer's callback. cssSize/resizeCanvas: before the observer's first answer only.
     // The rest answer a click, a drag or a framing a person asked for, never the frame.
-    const allowed = new Set(['readCssSize', 'cssSize', 'resizeCanvas', 'attachVolumeInput', 'attachMeasureInput', 'frameDataset', 'pickAt']);
+    // leftInset: what covers the view's left edge, read by frameDataset and frameAround (a framing asked for).
+    const allowed = new Set(['readCssSize', 'cssSize', 'resizeCanvas', 'attachVolumeInput', 'attachMeasureInput', 'frameDataset', 'leftInset', 'pickAt']);
     expect(where.filter((m) => !allowed.has(m))).toEqual([]);
   });
 
