@@ -75,6 +75,9 @@ import { gunWords } from './guns';
 import { packPerson } from './people';
 import { legWord } from '../../figures/meshVertices';
 import { personNow, POSTURE_COLUMNS, postureColumns, trackSteps } from '../../figures/personMotion';
+import { keyAct } from './personWord';
+import { flagColumn, weaponCodes } from '../../figures/personActions';
+import { CUFFED_COLUMNS, SURRENDER_COLUMNS, WEAPON_STATE_COLUMNS } from '../../data/postureColumns';
 
 export { CHUNK_KEYS, CHUNK_SHIFT, CHUNK_U32, encodeChunk } from './chunks';
 
@@ -1551,6 +1554,12 @@ function* aimKeys(d: Dataset, keyRow: Int32Array, trackData: Uint32Array, tracks
   if (people.length) {
     const cols = postureColumns(d);
     const n = personNow();
+    // The arms: hands up, cuffed, how the weapon is held (`personActions.ts` keyAct), as the CPU figures read them.
+    const flag = (names: readonly string[]) => flagColumn(d.attrs.find((a) => names.includes(a.name.trim().toLowerCase())));
+    const cuffed = flag(CUFFED_COLUMNS);
+    const surrender = flag(SURRENDER_COLUMNS);
+    const weapon = weaponCodes(d.attrs.find((a) => WEAPON_STATE_COLUMNS.includes(a.name.trim().toLowerCase())));
+    const acts = cuffed || surrender || weapon;
     const time = d.time;
     let since = 0;
     for (const i of people) {
@@ -1567,7 +1576,7 @@ function* aimKeys(d: Dataset, keyRow: Int32Array, trackData: Uint32Array, tracks
         const r = keyRow[first + k];
         tr.at(time[r], NaN, NaN, n);
         const pitch = aim ? (aim.at(r, time[r], now), now.pitch) : NaN;
-        out[first + k] = packPerson(n, k > 0 && tr.strides[k] < tr.strides[k - 1], pitch);
+        out[first + k] = packPerson(n, k > 0 && tr.strides[k] < tr.strides[k - 1], pitch, acts ? keyAct(cuffed, surrender, weapon, r) : 0);
       }
       trackData[o + 5] = ((trackData[o + 5] | FLAG_PERSON) & ~FLAG_AIM) >>> 0;
     }

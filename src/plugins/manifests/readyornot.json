@@ -46,7 +46,7 @@
       "converter": {
         "names": ["heat3d-ron"],
         "output": "3dheat",
-        "currentFrom": "0.3.0"
+        "currentFrom": "0.3.1"
       }
     }
   ],

@@ -64,7 +64,7 @@ fn gapFade(since : f32, before : f32) -> f32 {
 fn personInstance(wa : u32, wb : u32, A0 : vec4<f32>, A1 : vec4<f32>, sP : f32, P : vec3<f32>, V : vec3<f32>, fw : vec3<f32>, longest : f32, units : f32, tint : u32, dead : f32, big : f32, walk : f32) -> vec3<f32> {
   let leg = min(2.0, longest) * 0.52;
   let back = ((wb >> 18u) & 1u) == 1u;
-  var phase = f32(wa & 1023u) / 1024.0;
+  var phase = f32((wa >> 3u) & 127u) / 128.0;
   let c = A1.xz - A0.xz;
   let l2 = dot(c, c);
   var leap = false;
@@ -94,7 +94,14 @@ fn personInstance(wa : u32, wb : u32, A0 : vec4<f32>, A1 : vec4<f32>, sP : f32, 
   let A = 4096.0 + clamp(floor(speed / max(big, 0.01) * 16.0 + 0.5), 0.0, 255.0) + min(fract(phase), 0.9995);
   let lean = u32(clamp(floor(mix(f32((wa >> 20u) & 31u), f32((wb >> 20u) & 31u), sP) + 0.5), 0.0, 30.0));
   let aim = u32(clamp(floor(mix(f32(wa >> 25u), f32(wb >> 25u), sP) + 0.5), 0.0, 126.0));
-  let B = 8388608u + (tint & 3u) + 4u * lean + 128u * aim + 16384u * select(5u, 0u, alive) + 131072u * u32(pr * 63.0 + 0.5);
+  let code = wa & 7u;
+  var act = 5u;
+  var q = u32(pr * 63.0 + 0.5);
+  if (alive) {
+    act = select(select(select(0u, 7u, code > 0u), 4u, code == 6u), 6u, code == 7u);
+    q = select(select(0u, code, code > 0u), 63u, code >= 6u);
+  }
+  let B = 8388608u + (tint & 3u) + 4u * lean + 128u * aim + 16384u * act + 131072u * q;
   let level = u32(clamp(floor(mix(la, lb, sP) * 511.0 + 0.5), 0.0, 1022.0));
   let supine = (select(wb, wa, la >= lb) >> 17u) & 1u;
   let turn = u32(clamp(floor(legs / 1.5707963267948966 * 63.0 + 63.5), 0.0, 126.0));

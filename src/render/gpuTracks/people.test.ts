@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../../state/types';
 import { personNow, PersonTrack, postureColumns, trackSteps } from '../../figures/personMotion';
-import { AIM_STEP, GAIT_MARK, poseParts, SPEED_STEPS, stanceParts } from '../../figures/personRig';
+import { ACTION, AIM_STEP, GAIT_MARK, poseParts, SPEED_STEPS, stanceParts, WEAPON } from '../../figures/personRig';
+import { KEY_ACT } from './personWord';
 import { emptyPose, evaluateTrack } from './evaluate';
 import { packPerson, PEOPLE_WGSL, personInstance } from './people';
 import { FLAG_AIM, FLAG_PERSON, gpuTrackStore, RING_MESH, TRACK_U32, trackFloats } from './store';
@@ -132,6 +133,47 @@ describe('GPU tracks: people', () => {
     }
     expect(compared).toBeGreaterThan(2500);
     expect(flying).toBeGreaterThan(10);
+  });
+
+  it('holds the arms as the rows say: the weapon state, hands up, cuffed (as the CPU figures)', () => {
+    const d = dataset();
+    const words = ['', 'ads', 'low_ready', 'holstered'];
+    const code = (p: number, t: number) => (p === 1 ? (t < 5 ? 1 : t < 10 ? 2 : 3) : 0);
+    const n = d.count;
+    const weapon = new Uint32Array(n);
+    const hands = new Float32Array(n);
+    const cuffs = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      weapon[i] = code(d.personId![i], d.time![i]);
+      hands[i] = d.personId![i] === 3 && d.time![i] > 8 ? 1 : 0;
+      cuffs[i] = d.personId![i] === 5 && d.time![i] > 8 ? 1 : 0;
+    }
+    d.attrs.push({ name: 'weaponState', kind: 'category', categories: words, data: weapon, min: 0, max: 3 } as AttributeColumn);
+    d.attrs.push({ name: 'surrendered', kind: 'number', data: hands, min: 0, max: 1 } as AttributeColumn);
+    d.attrs.push({ name: 'arrested', kind: 'number', data: cuffs, min: 0, max: 1 } as AttributeColumn);
+    const s = gpuTrackStore(d, { maxKeys: 1 << 20 })!;
+    const pose = emptyPose();
+    const out = [0, 0, 0];
+    const at = (p: number, t: number) => {
+      const i = Array.from(s.personOf).indexOf(p);
+      expect(evaluateTrack(s, i, t, Infinity, pose)).toBe(true);
+      personInstance(s, i, t, pose, 1, NaN, out);
+      return poseParts(out[1]);
+    };
+    expect(at(1, 2)).toMatchObject({ action: ACTION.weapon });
+    expect(Math.round(at(1, 2).progress * 63)).toBe(WEAPON.ads);
+    expect(Math.round(at(1, 7).progress * 63)).toBe(WEAPON.low);
+    expect(Math.round(at(1, 15).progress * 63)).toBe(WEAPON.holstered);
+    expect(at(3, 12)).toMatchObject({ action: ACTION.surrender, progress: 1 });
+    expect(at(5, 12)).toMatchObject({ action: ACTION.cuffed, progress: 1 });
+    expect(at(0, 12).action).toBe(0);
+    // A dead person falls whatever the arms did.
+    at(1, 2);
+    personInstance(s, Array.from(s.personOf).indexOf(1), 2, pose, 1, 5, out);
+    expect(poseParts(out[1]).action).toBe(ACTION.dead);
+    // The key word keeps the arms in its three low bits and the stride above them.
+    const w = packPerson({ ...personNow(), phase: 0.5 }, false, NaN, KEY_ACT.cuffed);
+    expect([w & 7, (w >>> 3) & 127]).toEqual([7, 64]);
   });
 
   it('lets a killed person fall over and lie', () => {

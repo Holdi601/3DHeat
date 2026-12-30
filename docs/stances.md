@@ -35,7 +35,7 @@ One set for every game. 3DHeat's own converters write these names, and your own 
 - These columns are always loaded, however many other columns the file has.
 - Without an `airborne` column, people who rise or fall as in a jump are shown in the air; stairs and lifts are not taken for jumps.
 - Hands up and bound hands go with any stance: standing or kneeling with the hands up, kneeling or lying with them bound. Kneeling comes from the stance (`crouch`). Bound hands win over hands up. A shot, a reload or a plant shows instead while it lasts.
-- The weapon state shows standing or kneeling, when the hands are neither up nor bound: a figure with free arms holds them before the chest as if holding a long gun (at the hip, pointed down, pointed up, or at the eye); a figure with its own weapon turns it down or up. Lying, it changes nothing. An empty cell or another word: the arms swing as they walk.
+- The weapon state shows standing or kneeling, when the hands are neither up nor bound: a figure with free arms holds them before the chest as if holding a long gun (at the hip, pointed down, pointed up, or at the eye); a figure with its own weapon turns it down or up. Lying, it changes nothing. An empty cell or another word: the arms swing as they walk. Large loads whose people the graphics card places show the same arms (weapon state, hands up, cuffed), switching at each recorded position instead of blending; the desktop app's own track builder does not read these columns yet.
 
 ## What each game's files hold
 
