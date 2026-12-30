@@ -584,5 +584,11 @@
   "docks.tabNeeds.race": "Open a race lap first",
   "docks.analyse.head": "Start here",
   "docks.analyse.groups": "Two groups",
-  "docks.analyse.standsOut": "What stands out"
+  "docks.analyse.standsOut": "What stands out",
+  "docks.counted.word.all": "All",
+  "docks.counted.word.went": "Moved",
+  "docks.counted.word.fired": "Fired",
+  "docks.counted.word.hit": "Hit",
+  "docks.counted.word.out": "Knocked out",
+  "docks.counted.word.made": "Knock-outs"
 }

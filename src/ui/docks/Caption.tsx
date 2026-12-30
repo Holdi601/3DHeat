@@ -5,7 +5,7 @@
  * word (mapRow.ts), and in the Heatmap tab the count of the players' matches.
  */
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { bandOf } from '../../cut/moves';
 import { countBetween } from '../../cut/heights';
 import { int, num, t, useLang } from '../../i18n';
@@ -138,6 +138,8 @@ function Counting({ d }: { d: Dataset }) {
   const split = useStore((s) => s.split);
   const session = useStore((s) => s.team.session);
   const held = useSoon(kindsSteps, rowsOf(d) as Dataset);
+  // The choice under the pointer says its sentence in the place of the one beside the strip (DESIGN.md R3-13).
+  const [over, setOver] = useState<Counted | null>(null);
   const choices = held ? countedIn(held) : [];
   const now = held ? countedNow(filters, held) : (['all'] as Counted[]);
   const what = now ? now.map((c, i) => t(i ? `docks.counted.${c}Also` : `docks.counted.${c}`)).join(', ') : t('docks.counted.some');
@@ -169,16 +171,26 @@ function Counting({ d }: { d: Dataset }) {
                 data-usage={`counted:${c}`}
                 data-testid={`counted-${c}`}
                 onClick={(e) => useStore.getState().setFilters(count(useStore.getState().filters, held, c, e.ctrlKey || e.metaKey))}
+                onPointerEnter={() => setOver(c)}
+                onPointerLeave={() => setOver(null)}
               >
                 <Icon name={ICONS[c]} size={14} />
+                {/* From 1600 px each says its word beside its icon (DESIGN.md R3-13). */}
+                <span className="counted-word">{t(`docks.counted.word.${c}`)}</span>
               </button>
             );
           })}
         </div>
       )}
       <span className="caption-words" title={`${what} · ${words}`} data-testid="caption-words">
-        <b>{what}</b>
-        {` · ${words}`}
+        {over ? (
+          <b>{t(`docks.counted.${over}`)}</b>
+        ) : (
+          <>
+            <b>{what}</b>
+            {` · ${words}`}
+          </>
+        )}
       </span>
     </>
   );

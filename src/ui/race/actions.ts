@@ -322,6 +322,25 @@ export function showFinding(index: number, engine?: Engine | null): void {
   store.patchReplay({ playing: true });
 }
 
+/**
+ * A corner's badge on the track (DESIGN.md R3-10): the cars lined up just before its entry, the corner brought into
+ * view (unless the camera chases a car), and played through - the corner people point at, picked where they point.
+ */
+export function showCorner(number: number, engine?: Engine | null): void {
+  const store = useRaceStore.getState();
+  const a = store.analysis;
+  const c = a?.corners.find((x) => x.number === number);
+  if (!a || !c) return;
+  const step = a.alignment.grid[1] - a.alignment.grid[0];
+  lineUpAt(Math.max(0, c.entry * step - 40));
+  if (engine && !store.follow) {
+    const ref = a.alignment.laps.find((l) => l.lap === a.alignment.reference)!;
+    const at = Math.max(ref.first, Math.min(ref.last, c.apex));
+    engine.frameAround(ref.channels.x[at], ref.channels.y[at], ref.channels.z[at], Math.max(50, (Math.abs(c.apex - c.entry) * step) + 30));
+  }
+  store.patchReplay({ playing: true });
+}
+
 /** Line the cars up before a car-control event - a slide, a lock, a hit - and replay it. */
 export function showEvent(e: ControlEvent, engine?: Engine | null): void {
   const store = useRaceStore.getState();

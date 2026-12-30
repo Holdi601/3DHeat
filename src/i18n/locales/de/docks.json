@@ -584,5 +584,11 @@
   "docks.tabNeeds.race": "Zuerst eine Rennrunde öffnen",
   "docks.analyse.head": "Hier anfangen",
   "docks.analyse.groups": "Zwei Gruppen",
-  "docks.analyse.standsOut": "Was auffällt"
+  "docks.analyse.standsOut": "Was auffällt",
+  "docks.counted.word.all": "Alle",
+  "docks.counted.word.went": "Bewegt",
+  "docks.counted.word.fired": "Geschossen",
+  "docks.counted.word.hit": "Getroffen",
+  "docks.counted.word.out": "Ausgeschaltet",
+  "docks.counted.word.made": "Abschüsse"
 }

@@ -292,5 +292,6 @@
   "race.ui.shapes.body.suv": "maastur",
   "race.ui.shapes.body.pickup": "pikap",
   "race.ui.shapes.body.van": "kaubik",
-  "race.ui.shapes.body.micro": "mikroauto"
+  "race.ui.shapes.body.micro": "mikroauto",
+  "race.ui.labels.cornerGo": "{corner}: click to line the cars up here and play it"
 }

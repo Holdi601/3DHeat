@@ -292,5 +292,6 @@
   "race.ui.shapes.body.suv": "Geländewagen",
   "race.ui.shapes.body.pickup": "Pickup",
   "race.ui.shapes.body.van": "Transporter",
-  "race.ui.shapes.body.micro": "Kleinstwagen"
+  "race.ui.shapes.body.micro": "Kleinstwagen",
+  "race.ui.labels.cornerGo": "{corner}: klicken, um die Autos hier aufzureihen und abzuspielen"
 }

@@ -292,5 +292,6 @@
   "race.ui.shapes.body.suv": "todo-o-terreno",
   "race.ui.shapes.body.pickup": "pick-up",
   "race.ui.shapes.body.van": "furgão",
-  "race.ui.shapes.body.micro": "microcarro"
+  "race.ui.shapes.body.micro": "microcarro",
+  "race.ui.labels.cornerGo": "{corner}: click to line the cars up here and play it"
 }

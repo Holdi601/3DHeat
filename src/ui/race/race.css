@@ -649,6 +649,9 @@ button.finding.on {
 }
 
 .race-label.corner {
+  /* A click lines the cars up at the corner (DESIGN.md R3-10). */
+  pointer-events: auto;
+  cursor: pointer;
   color: var(--text);
   background: var(--glass);
   border: 1px solid var(--line);

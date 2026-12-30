@@ -331,7 +331,7 @@ Pinned to the track and placed every frame from the camera's projection
 
 | Label | Where | Click |
 |---|---|---|
-| corner names (`T1`, `T2` …) | over each corner's apex on the reference | - |
+| corner names (`T1`, `T2` …) | over each corner's apex on the reference | line the cars up just before the corner, bring it into view and play through it |
 | numbered badges 1-5 | the focused lap's five biggest driver losses, at the middle of each cause's range, bordered in the cause colour; hover for title and cost | line up and replay that finding |
 | hit / crash labels | over each burst of the **focused** lap: "Crash −45 km/h" / "Hit −12 km/h"; hover for the full description and tip | line up and replay the impact |
 | mistake-map corner labels (instead of corner names and badges, when the map is the mistake map) | each corner's apex: "T3 · 5/40 early braking" (the most common mistake, laps that made it / laps that drove the corner), "T3 · 5/40" when one kind is picked, "T3 · clean" when none; hover for the corner's losses and its five most common mistakes | open or close that corner in the course statistics |

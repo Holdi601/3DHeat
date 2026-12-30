@@ -292,5 +292,6 @@
   "race.ui.shapes.body.suv": "пазадарожнік",
   "race.ui.shapes.body.pickup": "пікап",
   "race.ui.shapes.body.van": "фургон",
-  "race.ui.shapes.body.micro": "мікрааўтамабіль"
+  "race.ui.shapes.body.micro": "мікрааўтамабіль",
+  "race.ui.labels.cornerGo": "{corner}: click to line the cars up here and play it"
 }

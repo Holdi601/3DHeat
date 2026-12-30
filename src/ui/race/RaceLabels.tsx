@@ -7,7 +7,7 @@ import { useAnimationFrame, useEngine } from '../EngineContext';
 import { labelsFrom, labelsWanted } from '../../session/videoLabels';
 import { describeEvent, type ControlEvent } from '../../race/control';
 import { int, num, t } from '../../i18n';
-import { showEvent, showFinding } from './actions';
+import { showCorner, showEvent, showFinding } from './actions';
 import { unitPrefs } from '../../state/unitsStore';
 import { formatIn } from '../../units/format';
 import { nativeLabels } from '../../render/native/labels/layer';
@@ -26,6 +26,8 @@ interface Label {
   /** A corner of the course statistics, and whether it is the one opened. */
   segment?: number;
   on?: boolean;
+  /** A corner's number: its badge lines the cars up there (DESIGN.md R3-10). */
+  corner?: number;
   title?: string;
 }
 
@@ -92,6 +94,8 @@ export function RaceLabels() {
         y: y[c.apex] + 4,
         z: z[c.apex],
         kind: 'corner',
+        corner: c.number,
+        title: t('race.ui.labels.cornerGo', { corner: t('race.corner.one', { n: c.number }) }),
       });
     }
     analysis.findings
@@ -171,6 +175,8 @@ export function RaceLabels() {
               ? () => showFinding(l.index!, engine)
               : l.event
                 ? () => showEvent(l.event!, engine)
+                : l.corner !== undefined
+                  ? () => showCorner(l.corner!, engine)
                 : l.segment !== undefined
                   ? () =>
                       useRaceStore

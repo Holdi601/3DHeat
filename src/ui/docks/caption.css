@@ -76,6 +76,25 @@
   color: var(--text);
 }
 
+.counted-word {
+  display: none;
+}
+
+/* From 1600 px every choice of what is counted shows its word beside its icon (DESIGN.md R3-13). */
+@media (min-width: 1600px) {
+  .counted button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    width: auto;
+    padding: 0 7px;
+  }
+
+  .counted-word {
+    display: inline;
+  }
+}
+
 .map-row {
   display: flex;
   align-items: center;
@@ -182,6 +201,6 @@
   }
 
   .counted button {
-    width: 32px;
+    min-width: 32px;
   }
 }
