@@ -118,8 +118,33 @@ export interface AtlasTiling {
  */
 export const BLEND_MARK = 16;
 
-/** Vec4s a blend set's layer takes in the tile table: its tile's rectangle, the UV map's a b c d, then e f and its slot. */
+/** Vec4s a blend set's layer takes in the tile table: its tile's rectangle, the UV map's a b c d, then e f, its slot and its kind. */
 export const BLEND_LAYER_VEC4 = 3;
+
+/**
+ * A blend layer's kind (the w of its third vec4) when it is the chip mask of the layer at its slot (`RawBlendSet`):
+ * the shaders then show that layer only where the mask (red) is above `chipEdge` of the layer's share, the others
+ * where it is below, a soft step of `BLEND_MASK_SOFT` wide. 0 is a colour layer.
+ */
+export const BLEND_MASK = 1;
+/** The width of the step between a masked layer and the rest, in the mask's 0-1. */
+export const BLEND_MASK_SOFT = 0.06;
+
+/**
+ * Where the mask's step lies for a masked layer with this share of the vertex (0-1): above 1 at no share (nothing of
+ * the layer), one half at all of it (the chips as the layer's own picture has them baked in), and in between the
+ * chips widen from the mask's darkest places. Every renderer uses this line (`blendMaskCoverage` in the shaders).
+ */
+export function chipEdge(share: number): number {
+  return 1 + BLEND_MASK_SOFT - (0.5 + BLEND_MASK_SOFT) * Math.min(1, Math.max(0, share));
+}
+
+/** The share of a pixel the masked layer covers: its mask value against `chipEdge`, the shaders' smoothstep. */
+export function chipCover(mask: number, share: number): number {
+  const e = chipEdge(share);
+  const t = Math.min(1, Math.max(0, (mask - (e - BLEND_MASK_SOFT / 2)) / BLEND_MASK_SOFT));
+  return t * t * (3 - 2 * t);
+}
 
 /**
  * Painted ground's blend sets (`RawMesh.blendSets`) appended to the tile table: per set a head (`BLEND_MARK`) and per
@@ -130,7 +155,7 @@ export const BLEND_LAYER_VEC4 = 3;
  * with none left gets tile 0 (its vertices keep their own image's tile).
  */
 export function blendTable(
-  sets: ReadonlyArray<{ layers: ReadonlyArray<{ image: number; slot: number; uv: readonly number[] }> }>,
+  sets: ReadonlyArray<{ layers: ReadonlyArray<{ image: number; slot: number; uv: readonly number[]; mask?: boolean }> }>,
   tileOfImage: (image: number) => number,
   rects: Float32Array,
 ): { rects: Float32Array; setTile: Uint16Array } {
@@ -144,7 +169,7 @@ export function blendTable(
     for (const l of layers) {
       const t = tileOfImage(l.image) - 1;
       out.push(rects[t * 4], rects[t * 4 + 1], rects[t * 4 + 2], rects[t * 4 + 3]);
-      out.push(l.uv[0], l.uv[1], l.uv[2], l.uv[3], l.uv[4], l.uv[5], l.slot, 0);
+      out.push(l.uv[0], l.uv[1], l.uv[2], l.uv[3], l.uv[4], l.uv[5], l.slot, l.mask ? BLEND_MASK : 0);
     }
     setTile[s] = head + 1;
   });

@@ -3,7 +3,7 @@ import { TEAM_CHROMA, TEAM_LIGHTNESS, teamPaletteLab } from '../colors';
 import { FILTER_MASK_CAPACITY } from '../types';
 import { volumeWgsl } from '../../volumes/gpu';
 import { SEE_THROUGH_BELOW, SURFACE_FOOT } from '../figureShaders';
-import { BLEND_LAYER_VEC4, BLEND_MARK } from '../../data/atlas';
+import { BLEND_LAYER_VEC4, BLEND_MARK, BLEND_MASK_SOFT } from '../../data/atlas';
 import { surfaceLightWgsl } from '../surfaceLight';
 import { WEDGE_DISC_PX, WEDGE_FULL_PX, WEDGE_TIGHT_MAX } from '../direction';
 import { DEPTH_WGSL } from '../depth';
@@ -152,6 +152,13 @@ fn blendDuv(at : u32, d : vec2<f32>) -> vec2<f32> {
 }
 fn blendLayers(head : vec4<f32>) -> u32 { return u32(clamp(head.z - BLEND_MARK, 0.0, 4.0)); }
 fn blendShare(at : u32, weights : vec4<f32>) -> f32 { return weights[min(u32(tiles[at + 2u].z), 3u)]; }
+// A blend set's chip mask (BLEND_MASK in its kind) and how much of a pixel its layer covers at that layer's share
+// (data/atlas.ts chipEdge/chipCover): none at no share, the baked chips at all of it, the chips widening between.
+fn blendIsMask(at : u32) -> bool { return tiles[at + 2u].w > 0.5; }
+fn blendMaskCoverage(mask : f32, share : f32) -> f32 {
+  let edge = 1.0 + ${BLEND_MASK_SOFT.toFixed(3)} - (0.5 + ${BLEND_MASK_SOFT.toFixed(3)}) * clamp(share, 0.0, 1.0);
+  return smoothstep(edge - 0.5 * ${BLEND_MASK_SOFT.toFixed(3)}, edge + 0.5 * ${BLEND_MASK_SOFT.toFixed(3)}, mask);
+}
 
 fn sampleAtlas(uv : vec2<f32>, tile : vec4<f32>) -> vec4<f32> {
   let dx = dpdx(uv);
@@ -168,15 +175,37 @@ fn sampleAtlasBlend(uv : vec2<f32>, tile : vec4<f32>, weights : vec4<f32>) -> ve
   let dx = dpdx(uv);
   let dy = dpdy(uv);
   if (tile.z < BLEND_MARK) { return sampleAtlasGrad(uv, tile, dx, dy); }
-  var sum = vec4<f32>(0.0);
-  var total = 0.0;
+  // A chip mask (blendIsMask) shapes the edge between its layer and the rest instead of a crossfade.
+  var maskSlot = 4u;
+  var mask = 1.0;
   for (var j = 0u; j < blendLayers(tile); j = j + 1u) {
     let at = blendLayerAt(tile, j);
-    let w = blendShare(at, weights);
-    if (w > 0.002) {
-      sum = sum + w * sampleAtlasGrad(blendUv(at, uv), tiles[at], blendDuv(at, dx), blendDuv(at, dy));
-      total = total + w;
+    if (blendIsMask(at)) {
+      mask = sampleAtlasGrad(blendUv(at, uv), tiles[at], blendDuv(at, dx), blendDuv(at, dy)).r;
+      maskSlot = min(u32(tiles[at + 2u].z), 3u);
     }
+  }
+  var sum = vec4<f32>(0.0);
+  var total = 0.0;
+  var masked = vec4<f32>(0.0);
+  var maskedW = 0.0;
+  for (var j = 0u; j < blendLayers(tile); j = j + 1u) {
+    let at = blendLayerAt(tile, j);
+    let w = select(blendShare(at, weights), 0.0, blendIsMask(at));
+    if (w > 0.002) {
+      let s = sampleAtlasGrad(blendUv(at, uv), tiles[at], blendDuv(at, dx), blendDuv(at, dy));
+      if (min(u32(tiles[at + 2u].z), 3u) == maskSlot) {
+        masked = s;
+        maskedW = w;
+      } else {
+        sum = sum + w * s;
+        total = total + w;
+      }
+    }
+  }
+  if (maskedW > 0.0) {
+    if (total <= 0.0) { return masked; }
+    return mix(sum / total, masked, blendMaskCoverage(mask, maskedW / (maskedW + total)));
   }
   if (total <= 0.0) {
     let at = blendLayerAt(tile, 0u);
@@ -1587,7 +1616,7 @@ fn sampleSurfaceBlend(uv : vec2<f32>, tile : vec4<f32>, weights : vec4<f32>, dx 
   var total = 0.0;
   for (var j = 0u; j < blendLayers(tile); j = j + 1u) {
     let at = blendLayerAt(tile, j);
-    let w = blendShare(at, weights);
+    let w = select(blendShare(at, weights), 0.0, blendIsMask(at));
     if (w > 0.002) {
       sum = sum + w * sampleSurface(blendUv(at, uv), tiles[at], blendDuv(at, dx), blendDuv(at, dy));
       total = total + w;

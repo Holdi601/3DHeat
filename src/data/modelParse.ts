@@ -130,7 +130,12 @@ export interface RawImage {
  * share, and the map from the vertex's UV to its own, [a, b, c, d, e, f]: u' = a u + b v + e, v' = c u + d v + f.
  */
 export interface RawBlendSet {
-  layers: Array<{ image: number; slot: number; uv: number[] }>;
+  /**
+   * `mask`: not a colour layer but the chip mask of the layer at `slot` (an `extras.layers` entry with role "mask"
+   * and `shapes`): that layer gives way to the others where the mask is darker than its share asks, chips widening
+   * as the game draws plaster over brick, instead of a crossfade (`blendTable`).
+   */
+  layers: Array<{ image: number; slot: number; uv: number[]; mask?: boolean }>;
 }
 
 /** A base-colour image's material's other maps (indices into the file's images) and constants. */
@@ -1287,12 +1292,18 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
       const raw = (gltf.materials?.[prim.material] as { extras?: { layers?: unknown } } | undefined)?.extras?.layers;
       const layers: RawBlendSet['layers'] = [];
       if (Array.isArray(raw)) {
-        for (const l of raw as Array<{ texture?: unknown; slot?: unknown; uv?: unknown }>) {
+        for (const l of raw as Array<{ texture?: unknown; slot?: unknown; uv?: unknown; role?: unknown; shapes?: unknown }>) {
           const source = typeof l?.texture === 'number' ? gltf.textures?.[l.texture]?.source : undefined;
-          const slot = typeof l?.slot === 'number' ? l.slot : -1;
+          const mask = l?.role === 'mask';
+          const slot = mask ? (typeof l?.shapes === 'number' ? l.shapes : -1) : typeof l?.slot === 'number' ? l.slot : -1;
           const uv = Array.isArray(l?.uv) && l.uv.length === 6 && l.uv.every((x) => typeof x === 'number' && Number.isFinite(x)) ? (l.uv as number[]) : null;
           if (source === undefined || !builder.images[source]?.bytes.length || !uv || slot < 0 || slot > 3) continue;
-          layers.push({ image: source, slot, uv });
+          layers.push(mask ? { image: source, slot, uv, mask } : { image: source, slot, uv });
+        }
+        // A mask alone, or one whose layer is not there, shapes nothing.
+        for (let i = layers.length - 1; i >= 0; i--) {
+          const m = layers[i];
+          if (m.mask && !layers.some((l) => !l.mask && l.slot === m.slot)) layers.splice(i, 1);
         }
       }
       // 255 sets at most: past that a painted material draws its own texture alone.

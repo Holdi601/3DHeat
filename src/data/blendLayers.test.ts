@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { BLEND_LAYER_VEC4, BLEND_MARK, blendImageUvs, blendTable, planAtlas, planTiling } from './atlas';
+import { BLEND_LAYER_VEC4, BLEND_MARK, BLEND_MASK, blendImageUvs, blendTable, chipCover, chipEdge, planAtlas, planTiling } from './atlas';
 import { parseGlb } from './modelParse';
 import { compactGeometry } from './simplify';
 import { slabPlan, slabVertices, spillMesh } from '../render/levelSlabs';
@@ -115,6 +115,82 @@ describe('painted ground: reading the layers', () => {
     const none = parseGlb(glbPainted([{ slot: 0, color: [0.5, 0.5, 0.5], uv: [1, 0, 0, 1, 0, 0] }]));
     expect(none.blendOf ?? null).toBeNull();
     expect(none.blendWeights ?? null).toBeNull();
+  });
+});
+
+describe('painted ground: a chip mask (plaster over brick)', () => {
+  const two = (mask: Record<string, unknown>) => [
+    { slot: 0, texture: 0, uv: [1, 0, 0, 1, 0, 0] },
+    { slot: 1, texture: 1, uv: [1, 0, 0, 1, 0, 0] },
+    mask,
+  ];
+
+  it('reads the mask entry as the mask of the layer it shapes; an older reader skipped it by its slot -1', () => {
+    const mesh = parseGlb(glbPainted(two({ slot: -1, role: 'mask', shapes: 1, texture: 2, uv: [1, 0, 0, 1, 0, 0] })));
+    expect(mesh.blendSets![0].layers).toEqual([
+      { image: 0, slot: 0, uv: [1, 0, 0, 1, 0, 0] },
+      { image: 1, slot: 1, uv: [1, 0, 0, 1, 0, 0] },
+      { image: 2, slot: 1, uv: [1, 0, 0, 1, 0, 0], mask: true },
+    ]);
+    // A mask for a layer that is not there shapes nothing; an entry with slot -1 and no role is no layer.
+    const orphan = parseGlb(glbPainted(two({ slot: -1, role: 'mask', shapes: 3, texture: 2, uv: [1, 0, 0, 1, 0, 0] })));
+    expect(orphan.blendSets![0].layers.map((l) => l.image)).toEqual([0, 1]);
+    const plain = parseGlb(glbPainted(two({ slot: -1, texture: 2, uv: [1, 0, 0, 1, 0, 0] })));
+    expect(plain.blendSets![0].layers.map((l) => l.image)).toEqual([0, 1]);
+  });
+
+  it('marks the mask in the tile table (the kind after its slot)', () => {
+    const rects = new Float32Array([0, 0, 0.5, 0.5, 0.5, 0, 0.5, 0.5, 0, 0.5, 0.5, 0.5]);
+    const set = { layers: [{ image: 0, slot: 0, uv: [1, 0, 0, 1, 0, 0] }, { image: 1, slot: 1, uv: [1, 0, 0, 1, 0, 0] }, { image: 2, slot: 1, uv: [1, 0, 0, 1, 0, 0], mask: true }] };
+    const { rects: out } = blendTable([set], (i) => i + 1, rects);
+    const kind = (j: number) => out[(4 + j * BLEND_LAYER_VEC4 + 2) * 4 + 3];
+    expect([kind(0), kind(1), kind(2)]).toEqual([0, 0, BLEND_MASK]);
+    expect(out[(4 + 2 * BLEND_LAYER_VEC4 + 2) * 4 + 2]).toBe(1);
+  });
+
+  it('lets the brick through where the mask is darkest first, not as a ghost over the whole wall', () => {
+    // No plaster share: brick everywhere. All plaster: the chips (mask under one half) brick, the rest plaster.
+    for (const m of [0, 0.3, 0.7, 1]) expect(chipCover(m, 0)).toBe(0);
+    expect(chipCover(0.2, 1)).toBe(0);
+    expect(chipCover(0.8, 1)).toBe(1);
+    expect(chipCover(1, 1)).toBe(1);
+    // Part plaster: plain plaster (white mask) already covers, a chip still shows brick - each pixel one or the
+    // other, not both mixed as the old crossfade drew it.
+    expect(chipCover(1, 0.4)).toBe(1);
+    expect(chipCover(0.3, 0.4)).toBe(0);
+    // The more plaster, the more of the mask it covers.
+    for (let k = 0; k < 10; k++) expect(chipEdge(k / 10)).toBeGreaterThan(chipEdge((k + 1) / 10));
+  });
+
+  it('every renderer computes the same cover as chipCover, and its surface maps skip the mask', () => {
+    const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
+    const smoothstep = (a: number, b: number, x: number) => {
+      const t = clamp((x - a) / (b - a), 0, 1);
+      return t * t * (3 - 2 * t);
+    };
+    const run = (src: string, head: RegExp) => {
+      const at = src.search(head);
+      expect(at).toBeGreaterThan(-1);
+      const body = src.slice(src.indexOf('{', at) + 1, src.indexOf('\n}', at));
+      const js = body.replace(/\b(let|float)\b/g, 'const');
+      return new Function('mask', 'share', 'clamp', 'smoothstep', js) as (m: number, s: number, c: typeof clamp, ss: typeof smoothstep) => number;
+    };
+    const fns = [
+      run(MESH_WGSL, /fn blendMaskCoverage\(/),
+      run(MESH_NATIVE_WGSL, /fn blendMaskCoverage\(/),
+      run(MESH_FS, /float blendMaskCoverage\(/),
+    ];
+    for (const f of fns) {
+      for (const share of [0, 0.1, 0.25, 0.5, 0.75, 1]) {
+        for (const m of [0, 0.2, 0.45, 0.5, 0.55, 0.8, 0.95, 1]) expect(f(m, share, clamp, smoothstep)).toBeCloseTo(chipCover(m, share), 5);
+      }
+    }
+    for (const s of [MESH_WGSL, MESH_NATIVE_WGSL, MESH_FS]) {
+      const colour = s.slice(s.indexOf('sampleAtlasBlend('));
+      expect(colour.slice(0, colour.indexOf('\n}'))).toContain('blendMaskCoverage(mask, maskedW / (maskedW + total))');
+      const surface = s.slice(s.indexOf('sampleSurfaceBlend('));
+      expect(surface.slice(0, surface.indexOf('\n}'))).toMatch(/blendIsMask\(at\)/);
+    }
   });
 });
 

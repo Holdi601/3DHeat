@@ -15,7 +15,7 @@ import {
 } from '../types';
 import { VOLUME_GLSL } from '../../volumes/gpu';
 import { SURFACE_FOOT } from '../figureShaders';
-import { BLEND_LAYER_VEC4, BLEND_MARK } from '../../data/atlas';
+import { BLEND_LAYER_VEC4, BLEND_MARK, BLEND_MASK_SOFT } from '../../data/atlas';
 import { surfaceLightGlsl } from '../surfaceLight';
 import { SEE_THROUGH_BELOW } from '../figureShaders';
 import { WEDGE_DISC_PX, WEDGE_FULL_PX, WEDGE_TIGHT_MAX } from '../direction';
@@ -1214,6 +1214,12 @@ vec2 blendDuv(int at, vec2 d) {
 }
 int blendLayers(vec4 head) { return int(clamp(head.z - BLEND_MARK, 0.0, 4.0) + 0.5); }
 float blendShare(int at, vec4 w) { return w[min(int(tableAt(at + 2).z + 0.5), 3)]; }
+// A blend set's chip mask and its layer's cover (data/atlas.ts chipEdge/chipCover), as ATLAS_WGSL.
+bool blendIsMask(int at) { return tableAt(at + 2).w > 0.5; }
+float blendMaskCoverage(float mask, float share) {
+  float edge = 1.0 + ${BLEND_MASK_SOFT.toFixed(3)} - (0.5 + ${BLEND_MASK_SOFT.toFixed(3)}) * clamp(share, 0.0, 1.0);
+  return smoothstep(edge - 0.5 * ${BLEND_MASK_SOFT.toFixed(3)}, edge + 0.5 * ${BLEND_MASK_SOFT.toFixed(3)}, mask);
+}
 vec4 sampleBlendLayer(sampler2D atlas, vec2 uv, vec4 head, int j, vec2 dx, vec2 dy) {
   int at = blendLayerAt(head, j);
   return sampleAtlasGrad(atlas, blendUv(at, uv), tableAt(at), blendDuv(at, dx), blendDuv(at, dy));
@@ -1229,16 +1235,40 @@ vec4 sampleAtlasBlend(sampler2D atlas, vec2 uv, vec4 tile, vec4 weights) {
   vec2 dx = dFdx(uv);
   vec2 dy = dFdy(uv);
   if (tile.z < BLEND_MARK) return sampleAtlasGrad(atlas, uv, tile, dx, dy);
-  vec4 sum = vec4(0.0);
-  float total = 0.0;
   int n = blendLayers(tile);
+  // A chip mask (blendIsMask) shapes the edge between its layer and the rest instead of a crossfade.
+  int maskSlot = 4;
+  float mask = 1.0;
   for (int j = 0; j < 4; j++) {
     if (j >= n) break;
-    float w = blendShare(blendLayerAt(tile, j), weights);
-    if (w > 0.002) {
-      sum += w * sampleBlendLayer(atlas, uv, tile, j, dx, dy);
-      total += w;
+    int at = blendLayerAt(tile, j);
+    if (blendIsMask(at)) {
+      mask = sampleBlendLayer(atlas, uv, tile, j, dx, dy).r;
+      maskSlot = min(int(tableAt(at + 2).z + 0.5), 3);
     }
+  }
+  vec4 sum = vec4(0.0);
+  float total = 0.0;
+  vec4 masked = vec4(0.0);
+  float maskedW = 0.0;
+  for (int j = 0; j < 4; j++) {
+    if (j >= n) break;
+    int at = blendLayerAt(tile, j);
+    float w = blendIsMask(at) ? 0.0 : blendShare(at, weights);
+    if (w > 0.002) {
+      vec4 s = sampleBlendLayer(atlas, uv, tile, j, dx, dy);
+      if (min(int(tableAt(at + 2).z + 0.5), 3) == maskSlot) {
+        masked = s;
+        maskedW = w;
+      } else {
+        sum += w * s;
+        total += w;
+      }
+    }
+  }
+  if (maskedW > 0.0) {
+    if (total <= 0.0) return masked;
+    return mix(sum / total, masked, blendMaskCoverage(mask, maskedW / (maskedW + total)));
   }
   if (total <= 0.0) return sampleBlendLayer(atlas, uv, tile, 0, dx, dy);
   return sum / total;
@@ -1275,7 +1305,7 @@ vec4 sampleSurfaceBlend(vec2 uv, vec4 tile, vec4 weights, vec2 dx, vec2 dy) {
   for (int j = 0; j < 4; j++) {
     if (j >= n) break;
     int at = blendLayerAt(tile, j);
-    float w = blendShare(at, weights);
+    float w = blendIsMask(at) ? 0.0 : blendShare(at, weights);
     if (w > 0.002) {
       sum += w * sampleSurface(blendUv(at, uv), tableAt(at), blendDuv(at, dx), blendDuv(at, dy));
       total += w;
