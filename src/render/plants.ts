@@ -16,7 +16,9 @@
  * draws it - its own distances, the finest shape where a kind has none -, Simplified the coarsest, Automatic the
  * game's distances, shrunk while frames run late). A shape changes only once the distance is `LOD_HYSTERESIS` past its edge, so a camera
  * hovering at an edge does not make it flicker. Entries of one kind next to each other with the same answer become
- * one draw. The instance buffer is written once, when the level arrives, a slice a frame (`PLANT_UPLOAD_BYTES`);
+ * one draw. A patch of many triangles that reaches from near to far or out of view is gone through tree by tree: on a
+ * 400 km map a patch is kilometres wide (`REFINE_TRIANGLES`).
+ * The instance buffer is written once, when the level arrives, a slice a frame (`PLANT_UPLOAD_BYTES`);
  * nothing is written per frame.
  *
  * The shapes are lit by the level's own mesh shader (WebGL2 `MESH_FS`, WebGPU `fsMesh`, the native viewport's
@@ -214,6 +216,30 @@ export function shapeExtent(s: PlantShape): { top: number; low: number; reach: n
   return top >= low ? { top, low, reach } : { top: 0, low: 0, reach: 0 };
 }
 
+/** Cells per side the trees are put in order by (`placeOrder`): 1,024, on a 400 km map under half a kilometre. */
+const ORDER_BITS = 10;
+
+/**
+ * The trees in Z-order of the map, so those of one patch lie in its buffer run beside those next to them on the
+ * ground: where a patch is drawn tree by tree (`PlantPlan`), neighbours with one shape are one draw. A counting sort.
+ */
+function placeOrder(trees: Float32Array, count: number, minX: number, minZ: number, side: number): Uint32Array {
+  const n = 1 << ORDER_BITS;
+  const at = new Uint32Array(n * n + 1);
+  const key = new Uint32Array(count);
+  const f = n / side;
+  for (let i = 0; i < count; i++) {
+    const ix = Math.min(n - 1, Math.max(0, Math.floor((trees[i * PLANT_FLOATS + PLANT_X] - minX) * f)));
+    const iz = Math.min(n - 1, Math.max(0, Math.floor((trees[i * PLANT_FLOATS + PLANT_Z] - minZ) * f)));
+    key[i] = morton(ix, iz);
+    at[key[i] + 1]++;
+  }
+  for (let k = 0; k < n * n; k++) at[k + 1] += at[k];
+  const out = new Uint32Array(count);
+  for (let i = 0; i < count; i++) out[at[key[i]]++] = i;
+  return out;
+}
+
 /**
  * The plants as the renderers take them: `trees` is `PLANT_FLOATS` per tree in any order, `kindOf` each tree's
  * kind, `partOfTree` its breakable object (`LevelPlants.treePart`). A counting sort by (kind, patch), then the entries and their boxes: linear in the trees, done once in the
@@ -284,8 +310,10 @@ export function buildPlants(given: PlantKind[], trees: Float32Array, givenKindOf
     return { top: Math.max(k.height, x.top), low: Math.min(k.low ?? 0, x.low, 0), reach: Math.max(k.reach ?? 0, x.reach) };
   });
   const instances = new Float32Array(count * PLANT_FLOATS);
+  const beside = placeOrder(trees, count, minX, minZ, cell * grid);
   const treePart = partOfTree?.some((q) => q > 0) ? new Uint32Array(count) : null;
-  for (let i = 0; i < count; i++) {
+  for (let n = 0; n < count; n++) {
+    const i = beside[n];
     if (treePart) treePart[at[key[i]]] = partOfTree![i];
     const d = at[key[i]]++ * PLANT_FLOATS;
     const o = i * PLANT_FLOATS;
@@ -463,6 +491,63 @@ export function pickShape(k: PlantKind, seen: number, px: number, was: number): 
   return now < was ? Math.max(again, now) : Math.min(again, now);
 }
 
+/** Entries of one kind next to each other looked at as one first: out of view or too small together, one test. */
+const BLOCK = 32;
+/**
+ * Triangles an entry must be about to draw before its trees are looked at one by one: a patch of a big map is
+ * kilometres wide, and the shape its nearest tree asks for drawn for all of it was 30M triangles at once on a 400 km
+ * forest (an IL-2 map's blocks of 100 m have 40k triangles up to 350 m).
+ */
+const REFINE_TRIANGLES = 50_000;
+
+/** What a level's plan needs that does not change with the camera, made once. */
+interface PlanData {
+  tris: number[][];
+  /** Per kind its finest shape's top, low and reach, as `buildPlants` boxes a tree. */
+  ext: { mid: number; half: number; reach: number }[];
+  /** Blocks of `BLOCK` entries at most, of one kind: first entry, the union of their boxes, their biggest tree. */
+  blockFirst: Uint32Array;
+  blockBox: Float32Array;
+  blockTall: Float32Array;
+}
+
+const planData = new WeakMap<Float32Array, PlanData>();
+
+function dataOf(p: LevelPlants): PlanData {
+  const had = planData.get(p.entryBox);
+  if (had) return had;
+  const firsts: number[] = [];
+  for (let e = 0; e < p.entries; e++) if (!firsts.length || e - firsts[firsts.length - 1] >= BLOCK || p.entryKind[e] !== p.entryKind[e - 1]) firsts.push(e);
+  const n = firsts.length;
+  const blockBox = new Float32Array(n * 6);
+  const blockTall = new Float32Array(n);
+  for (let b = 0; b < n; b++) {
+    const o = b * 6;
+    blockBox.set([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], o);
+    for (let e = firsts[b], end = firsts[b + 1] ?? p.entries; e < end; e++) {
+      for (let a = 0; a < 3; a++) {
+        blockBox[o + a] = Math.min(blockBox[o + a], p.entryBox[e * 6 + a]);
+        blockBox[o + 3 + a] = Math.max(blockBox[o + 3 + a], p.entryBox[e * 6 + 3 + a]);
+      }
+      blockTall[b] = Math.max(blockTall[b], p.entryTall[e]);
+    }
+  }
+  const out: PlanData = {
+    tris: p.kinds.map(shapeTriangles),
+    ext: p.kinds.map((k) => {
+      const x = shapeExtent(k.lods[0]);
+      const top = Math.max(k.height, x.top);
+      const low = Math.min(k.low ?? 0, x.low, 0);
+      return { mid: (top + low) / 2, half: (top - low) / 2, reach: Math.max(k.reach ?? 0, x.reach) };
+    }),
+    blockFirst: Uint32Array.from([...firsts, p.entries]),
+    blockBox,
+    blockTall,
+  };
+  planData.set(p.entryBox, out);
+  return out;
+}
+
 /**
  * This frame's draws, rebuilt in place: `list` holds (kind, shape (0 the finest), first tree, trees) four ints a
  * draw, `draws` of them; `trees` how many trees they draw, `triangles` how many triangles. The draws before `split`
@@ -474,9 +559,24 @@ export class PlantPlan {
   split = 0;
   trees = 0;
   triangles = 0;
-  /** Each entry's shape last frame (-1 not drawn), for the hysteresis. */
+  /** Each entry's shape last frame (-1 not drawn), for the hysteresis; and each tree's, once an entry is drawn tree by tree. */
   private shape = new Int8Array(0);
-  private plants: LevelPlants | null = null;
+  private treeShape: Int8Array | null = null;
+  /** Blocks whose entries were all left out last frame (their `shape` is -1 already). */
+  private blockOff = new Uint8Array(0);
+  private box: Float32Array | null = null;
+  // This frame's view.
+  private cx = 0;
+  private cy = 0;
+  private cz = 0;
+  private view: PlantView = { camera: [0, 0, 0], focalPx: 0, orthoPx: 0 };
+  // The open run: its kind, its shape (-1 none), its first tree, the end of its trees, its shape's triangles.
+  private rk = -1;
+  private rs = -1;
+  private rFirst = 0;
+  private rEnd = 0;
+  private rTris = 0;
+  private first = 0;
 
   private push(kind: number, shape: number, first: number, n: number, tris: number): void {
     if (n <= 0) return;
@@ -495,84 +595,161 @@ export class PlantPlan {
     this.triangles += n * tris;
   }
 
+  /** `n` trees from `first` of a kind with shape `s`: on to the open run, or a new one. */
+  private take(k: number, s: number, first: number, n: number, tris: number): void {
+    if (k === this.rk && s === this.rs && first === this.rEnd) {
+      this.rEnd += n;
+      return;
+    }
+    this.close();
+    // Entries come kind by kind, the plants' kinds first: the draws before the first structure's are the plants'.
+    if (k < this.first) this.split = this.draws + 1;
+    this.rk = k;
+    this.rs = s;
+    this.rFirst = first;
+    this.rEnd = first + n;
+    this.rTris = tris;
+  }
+
+  private close(): void {
+    if (this.rs >= 0) this.push(this.rk, this.rs, this.rFirst, this.rEnd - this.rFirst, this.rTris);
+    this.rs = -1;
+  }
+
+  /** The distance from the camera to a box, or with `far` to its farthest corner. */
+  private distance(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, far = false): number {
+    const { cx, cy, cz } = this;
+    const dx = far ? Math.max(Math.abs(cx - x0), Math.abs(cx - x1)) : Math.max(x0 - cx, 0, cx - x1);
+    const dy = far ? Math.max(Math.abs(cy - y0), Math.abs(cy - y1)) : Math.max(y0 - cy, 0, cy - y1);
+    const dz = far ? Math.max(Math.abs(cz - z0), Math.abs(cz - z1)) : Math.max(z0 - cz, 0, cz - z1);
+    return Math.sqrt(dx * dx + dy * dy + dz * dz);
+  }
+
+  /** The shape at distance `d` of something `tall`, -1 for too small to draw; `was` the one it had. */
+  private at(kind: PlantKind, d: number, tall: number, was: number): number {
+    const v = this.view;
+    let px: number;
+    let seen: number;
+    if (v.focalPx > 0) {
+      px = d < 1e-6 ? Infinity : (tall * v.focalPx) / d;
+      seen = (d * LOD_REF_FOCAL_PX) / v.focalPx;
+    } else {
+      px = v.orthoPx > 0 ? tall / v.orthoPx : Infinity;
+      seen = v.orthoPx * LOD_REF_FOCAL_PX;
+    }
+    if (px < PLANT_SKIP_PX) return -1;
+    const bias = v.bias ?? 1;
+    // Full (Infinity): the game's own distances where the kind has them, as the game draws it; its finest
+    // shape where it has none, or where its coarser shapes are the extractor's simplifications.
+    if (bias === Infinity) return kind.lodDistances?.length && !kind.madeLods ? pickShape(kind, seen, px, was) : 0;
+    return bias <= 0 ? kind.lods.length - 1 : pickShape(kind, seen / bias, px * bias, was);
+  }
+
   /**
    * Entry by entry: out of view (`planes`, six of `frustumPlanes`), or its tallest tree under `PLANT_SKIP_PX`, left
-   * out; else the shape its distance asks for (`pickShape`). Then entries of one kind in a row with one answer, one
-   * draw.
+   * out; else the shape its distance asks for (`pickShape`). An entry of many triangles whose near and far ends ask
+   * for different shapes, or that is only partly in view, is gone through tree by tree instead (`refine`). Then trees
+   * of one kind in a row with one answer, one draw.
    */
   plan(p: LevelPlants, planes: Float32Array | null, view: PlantView): void {
     this.draws = 0;
     this.split = 0;
     this.trees = 0;
     this.triangles = 0;
+    this.rk = this.rs = -1;
     const wantPlants = view.plants !== false;
     const wantStructures = view.structures !== false;
-    const first = p.firstStructure ?? p.kinds.length;
-    if (this.plants !== p || this.shape.length !== p.entries) {
-      this.plants = p;
+    const first = (this.first = p.firstStructure ?? p.kinds.length);
+    const { tris, blockFirst, blockBox, blockTall } = dataOf(p);
+    const blocks = blockTall.length;
+    if (this.box !== p.entryBox) {
+      this.box = p.entryBox;
       this.shape = new Int8Array(p.entries).fill(-1);
+      this.blockOff = new Uint8Array(blocks).fill(1);
+      this.treeShape = null;
     }
-    const cx = view.camera[0];
-    const cy = view.camera[1];
-    const cz = view.camera[2];
-    const bias = view.bias ?? 1;
+    this.view = view;
+    this.cx = view.camera[0];
+    this.cy = view.camera[1];
+    this.cz = view.camera[2];
     const box = p.entryBox;
-    const tris = p.kinds.map(shapeTriangles);
-    // The open run: its kind, its shape, its first tree, the end of its trees; shape -1 none.
-    let rk = -1;
-    let rs = -1;
-    let rFirst = 0;
-    let rEnd = 0;
-    for (let e = 0; e < p.entries; e++) {
-      const k = p.entryKind[e];
-      const b = e * 6;
-      let s = -1;
-      const wanted = k < first ? wantPlants : wantStructures;
-      if (wanted && !(planes && outside(planes, box[b], box[b + 1], box[b + 2], box[b + 3], box[b + 4], box[b + 5]))) {
-        const tall = p.entryTall[e];
-        let px: number;
-        let seen: number;
-        if (view.focalPx > 0) {
-          const dx = Math.max(box[b] - cx, 0, cx - box[b + 3]);
-          const dy = Math.max(box[b + 1] - cy, 0, cy - box[b + 4]);
-          const dz = Math.max(box[b + 2] - cz, 0, cz - box[b + 5]);
-          const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-          px = d < 1e-6 ? Infinity : (tall * view.focalPx) / d;
-          seen = (d * LOD_REF_FOCAL_PX) / view.focalPx;
-        } else {
-          px = view.orthoPx > 0 ? tall / view.orthoPx : Infinity;
-          seen = view.orthoPx * LOD_REF_FOCAL_PX;
-        }
-        if (px >= PLANT_SKIP_PX) {
-          const kind = p.kinds[k];
-          // Full (Infinity): the game's own distances where the kind has them, as the game draws it; its finest
-          // shape where it has none, or where its coarser shapes are the extractor's simplifications.
-          s =
-            bias === Infinity
-              ? kind.lodDistances?.length && !kind.madeLods
-                ? pickShape(kind, seen, px, this.shape[e])
-                : 0
-              : bias <= 0
-                ? kind.lods.length - 1
-                : pickShape(kind, seen / bias, px * bias, this.shape[e]);
-        }
-      }
-      this.shape[e] = s;
-      const at = p.entryFirst[e];
-      if (s >= 0 && k === rk && s === rs && at === rEnd) {
-        rEnd += p.entryCount[e];
+    for (let q = 0; q < blocks; q++) {
+      const from = blockFirst[q];
+      const end = blockFirst[q + 1];
+      const k = p.entryKind[from];
+      const u = q * 6;
+      const kind = p.kinds[k];
+      const off =
+        !(k < first ? wantPlants : wantStructures) ||
+        (!!planes && outside(planes, blockBox[u], blockBox[u + 1], blockBox[u + 2], blockBox[u + 3], blockBox[u + 4], blockBox[u + 5])) ||
+        this.at(kind, this.distance(blockBox[u], blockBox[u + 1], blockBox[u + 2], blockBox[u + 3], blockBox[u + 4], blockBox[u + 5]), blockTall[q], -1) < 0;
+      if (off) {
+        if (!this.blockOff[q]) this.shape.fill(-1, from, end);
+        this.blockOff[q] = 1;
         continue;
       }
-      if (rs >= 0) this.push(rk, rs, rFirst, rEnd - rFirst, tris[rk][rs]);
-      // Entries come kind by kind, the plants' kinds first: the draws before the first structure's are the plants'.
-      if (s >= 0 && k < first) this.split = this.draws + 1;
-      rk = k;
-      rs = s;
-      rFirst = at;
-      rEnd = at + p.entryCount[e];
+      this.blockOff[q] = 0;
+      for (let e = from; e < end; e++) {
+        const b = e * 6;
+        if (planes && outside(planes, box[b], box[b + 1], box[b + 2], box[b + 3], box[b + 4], box[b + 5])) {
+          this.shape[e] = -1;
+          continue;
+        }
+        const tall = p.entryTall[e];
+        const s = this.at(kind, this.distance(box[b], box[b + 1], box[b + 2], box[b + 3], box[b + 4], box[b + 5]), tall, this.shape[e]);
+        this.shape[e] = s;
+        if (s < 0) continue;
+        const n = p.entryCount[e];
+        if (n > 1 && n * tris[k][s] > REFINE_TRIANGLES) {
+          const there = this.at(kind, this.distance(box[b], box[b + 1], box[b + 2], box[b + 3], box[b + 4], box[b + 5], true), tall, s);
+          if (there !== s || (planes && !inside(planes, box[b], box[b + 1], box[b + 2], box[b + 3], box[b + 4], box[b + 5]))) {
+            this.refine(p, planes, e);
+            continue;
+          }
+        }
+        this.take(k, s, p.entryFirst[e], n, tris[k][s]);
+      }
     }
-    if (rs >= 0) this.push(rk, rs, rFirst, rEnd - rFirst, tris[rk][rs]);
+    this.close();
   }
+
+  /** Entry `e` tree by tree: each in view and big enough with the shape of its own distance. */
+  private refine(p: LevelPlants, planes: Float32Array | null, e: number): void {
+    const { tris, ext } = dataOf(p);
+    const k = p.entryKind[e];
+    const kind = p.kinds[k];
+    const x = ext[k];
+    const m = p.instances;
+    const had = (this.treeShape ??= new Int8Array(p.count).fill(-1));
+    for (let i = p.entryFirst[e], end = i + p.entryCount[e]; i < end; i++) {
+      const o = i * PLANT_FLOATS;
+      // Its box as `buildPlants` makes it.
+      const x0 = m[o + 1] * x.mid + m[o + 3];
+      const y0 = m[o + 5] * x.mid + m[o + 7];
+      const z0 = m[o + 9] * x.mid + m[o + 11];
+      const hx = (Math.abs(m[o]) + Math.abs(m[o + 2])) * x.reach + Math.abs(m[o + 1]) * x.half;
+      const hy = (Math.abs(m[o + 4]) + Math.abs(m[o + 6])) * x.reach + Math.abs(m[o + 5]) * x.half;
+      const hz = (Math.abs(m[o + 8]) + Math.abs(m[o + 10])) * x.reach + Math.abs(m[o + 9]) * x.half;
+      if (planes && outside(planes, x0 - hx, y0 - hy, z0 - hz, x0 + hx, y0 + hy, z0 + hz)) {
+        had[i] = -1;
+        continue;
+      }
+      const s = this.at(kind, this.distance(x0 - hx, y0 - hy, z0 - hz, x0 + hx, y0 + hy, z0 + hz), 2 * Math.max(hx, hy, hz), had[i]);
+      had[i] = s;
+      if (s >= 0) this.take(k, s, i, 1, tris[k][s]);
+    }
+  }
+}
+
+/** Whether a box is wholly on the inner side of every plane. */
+function inside(planes: Float32Array, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
+  for (let i = 0; i + 3 < planes.length; i += 4) {
+    const a = planes[i];
+    const b = planes[i + 1];
+    const c = planes[i + 2];
+    if (a * (a >= 0 ? x0 : x1) + b * (b >= 0 ? y0 : y1) + c * (c >= 0 ? z0 : z1) + planes[i + 3] < 0) return false;
+  }
+  return true;
 }
 
 function outside(planes: Float32Array, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
@@ -705,7 +882,11 @@ fn vsWirePlant(
   @location(6) row1 : vec4<f32>,
   @location(7) row2 : vec4<f32>,
 ) -> WireOut {
-  return vsWire(vec3<f32>(dot(row0.xyz, position) + row0.w, dot(row1.xyz, position) + row1.w, dot(row2.xyz, position) + row2.w));
+  var out : WireOut;
+  out.world = vec3<f32>(dot(row0.xyz, position) + row0.w, dot(row1.xyz, position) + row1.w, dot(row2.xyz, position) + row2.w);
+  out.distanceFade = 1.0 - smoothstep(u.cfg.x, u.cfg.y, distance(out.world, u.camera.xyz));
+  out.pos = u.viewProj * vec4<f32>(out.world, 1.0);
+  return out;
 }
 `;
 
