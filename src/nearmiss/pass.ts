@@ -152,14 +152,15 @@ export function landed(body: Body, frame: Frame, e: Vec, v: Vec, line: readonly 
 
 /**
  * A shot stopped before it came by, not by the ground: what its way carried on would have passed by (0: it would
- * have hit), or null where the way led away from the target.
+ * have hit), or null where the way led away from the target or it was further than `reach` on.
  */
 export function covered(body: Body, frame: Frame, e: Vec, v: Vec, reach: number): Miss | null {
   const h = Math.hypot(v[0], v[1], v[2]);
   if (!(h > 1e-9)) return null;
   const k = reach / h;
   const n = nearest(body, inFrame(frame, e[0], e[1], e[2]), inFrame(frame, e[0] + v[0] * k, e[1] + v[1] * k, e[2] + v[2] * k));
-  if (n.s <= 0) return null;
+  // Led away, or not yet there after `reach` metres: too far off to be its cover.
+  if (n.s <= 0 || n.s >= 1) return null;
   const mid = (body.bottom + body.top) / 2;
   return { kind: 'cover', distance: n.gap, right: n.at[2], up: n.at[1] - mid, fwd: n.at[0], passUp: NaN };
 }

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { boxGap, covered, frameOf, inFrame, landed, nearest, passed, type Body } from './pass';
+import cases from './pass.fixture.json';
+import { boxGap, covered, frameOf, inFrame, landed, nearest, passed, type Body, type Frame, type Vec } from './pass';
+
+interface Case { body: Body; pose: [Vec, Vec]; frame: Frame; near: number[]; passed: (number | string | null)[]; e: Vec; v: Vec; landed: (number | string | null)[]; covered: (number | string | null)[] | null }
 
 // A tank: 7 m long, 3 m wide, 2 m high, its point on the ground.
 const TANK: Body = { hl: 3.5, hw: 1.5, bottom: 0, top: 2 };
@@ -58,5 +61,24 @@ describe('how a shot passed a target', () => {
     expect(c.distance).toBeCloseTo(2.5);
     // Leading away: no cover.
     expect(covered(TANK, frameOf(0), [4, 10, 1], [0, 300, 0], 60)).toBeNull();
+  });
+});
+
+describe('the converters’ own reckoning (tools/extractor-kit/check/heat3d_pass.py)', () => {
+  it('gives the same numbers', () => {
+    const num = (v: number | string | null) => (v === null ? NaN : v);
+    const flat = (m: ReturnType<typeof passed>) => [m.kind, m.distance, m.right, m.up, m.fwd, m.passUp];
+    const same = (got: (number | string)[], want: (number | string | null)[]) =>
+      want.forEach((w, i) => (typeof w === 'string' ? expect(got[i]).toBe(w) : w === null ? expect(got[i]).toBeNaN() : expect(got[i]).toBeCloseTo(num(w) as number, 4)));
+    expect(cases.length).toBe(80);
+    for (const c of cases as unknown as Case[]) {
+      const n = nearest(c.body, inFrame(c.frame, ...c.pose[0]), inFrame(c.frame, ...c.pose[1]));
+      same([n.s, n.gap, ...n.at], c.near);
+      same(flat(passed(c.body, n)), c.passed);
+      same(flat(landed(c.body, c.frame, c.e, c.v, [0, 1])), c.landed);
+      const w = covered(c.body, c.frame, c.e, c.v, 40);
+      if (c.covered) same(flat(w!), c.covered);
+      else expect(w).toBeNull();
+    }
   });
 });
