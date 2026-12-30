@@ -29,6 +29,7 @@ import { browserLayoutMap, layoutFromLanguage, printed } from '../shell/keyboard
 import { clearCut, cutToHeight, cutToSpot, cutToStoreys, cutUnder, cutWords, drag, eyeLevel, following, followLook, putBand, setCutEngine, setTakes, slabDeep, spots, storeyName, toggleBox, toggleCut, toggleFollowFloor, toggleSide, useCut, type Spot } from './cut';
 import { cutWheel, installCutKeys } from './cutKeys';
 import { CutAside } from './CutAside';
+import { cutAtRest } from './cutRest';
 import { useEyeLevel } from './eyeLevel';
 import { hasBuildings, isModel, nextWalls, wallsOf, wallsPatch } from './walls';
 import './cut.css';
@@ -255,10 +256,12 @@ function Bar({ place }: { place: CutPlace }) {
   // Told by height alone, a storey followed is a guess, and says so.
   const guess = follow && !!at && place.storeys[at[0]].guessed;
   const m = place.unitsPerMetre;
+  // Not in use, the bar is only its ruler, so units and their names at the view's left edge stay in sight; the pointer or the keyboard opens it.
+  const rest = cutAtRest({ on, outside: !!out, follow: !!follow, dragging, held: !!cut.held, exact: !!cut.exact, boxing: !!cut.boxing, side: !!slice.side, box: !!slice.box });
   return (
     <>
       {/* A click leaves the keyboard where it was, with the view: a focused storey button would keep a frame round a storey that is no longer the one cut to. */}
-      <div onMouseDown={(e) => !(e.target as Element).closest('input, label') && e.preventDefault()} ref={root} className={`cut-bar${eye ? ' eye' : ''}${on ? ' on' : ''}${dragging ? ' dragging' : ''}${cut.held ? ' held' : ''}`} role="group" aria-label={t('docks.cut.title')} data-testid="cut-bar">
+      <div onMouseDown={(e) => !(e.target as Element).closest('input, label') && e.preventDefault()} ref={root} className={`cut-bar${eye ? ' eye' : ''}${on ? ' on' : ''}${dragging ? ' dragging' : ''}${cut.held ? ' held' : ''}${rest ? ' rest' : ''}`} role="group" aria-label={t('docks.cut.title')} data-testid="cut-bar">
         <div className="cut-head">
           <span title={t('docks.cut.keys', { key: cap })}>{t('docks.cut.title')}</span>
           <button type="button" className={on ? '' : 'on'} aria-pressed={!on} title={`${t(on ? 'docks.cut.allTitle' : 'docks.cut.backTitle')} (${cap})`} data-usage="cut:all" data-testid="cut-all" onClick={toggleCut}>

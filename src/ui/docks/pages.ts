@@ -49,7 +49,7 @@ export const PAGE_MAP: Record<string, Pages> = {
     first: 'list',
     pages: {
       display: {
-        main: ['replay.labels.title', 'replay.look.title', 'units.figures.title', 'docks.shots.title', 'docks.people.title', 'docks.abilities.title', 'docks.abilities.titleSiege', 'ranges.title', 'replay.aids.title', 'objectives.title', 'docks.smallMap.title', ...HEAT_DISPLAY],
+        main: ['replay.labels.title', 'docks.style.title', 'replay.look.title', 'units.figures.title', 'docks.shots.title', 'docks.people.title', 'docks.abilities.title', 'docks.abilities.titleSiege', 'ranges.title', 'replay.aids.title', 'objectives.title', 'docks.smallMap.title', ...HEAT_DISPLAY],
         more: ['replay.time.title', 'heat.teamPanel.title', 'heat.heatPanel.culling', 'heat.heatPanel.clamps'],
       },
       filter: { main: FILTERS },

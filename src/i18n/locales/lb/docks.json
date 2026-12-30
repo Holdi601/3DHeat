@@ -552,5 +552,6 @@
   "docks.partHit.hull": "hull",
   "docks.partHit.tracks": "tracks",
   "docks.partHit.engine": "engine",
-  "docks.smallMap.title": "Small map"
+  "docks.smallMap.title": "Small map",
+  "docks.style.title": "Style and figures"
 }

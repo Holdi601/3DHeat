@@ -15,7 +15,10 @@ describe('a folded part says its value on its header', () => {
     const shell = useShell.getInitialState();
     const was = shell.layout;
     shell.layout = 'docks';
-    expect(renderToStaticMarkup(<TacticalLookPanel />)).toMatch(/class="sec-value"[^>]*>Off</);
+    // The look chosen, not "Off", which read wrong beside Natural.
+    const docks = renderToStaticMarkup(<TacticalLookPanel />);
+    expect(docks).toMatch(/class="sec-value"[^>]*>Natural</);
+    expect(docks).toContain('Style and figures');
     shell.layout = 'classic';
     expect(renderToStaticMarkup(<TacticalLookPanel />)).not.toContain('sec-value');
     shell.layout = was;

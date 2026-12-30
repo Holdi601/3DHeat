@@ -1,0 +1,35 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { cutAtRest, type CutUse } from "./cutRest";
+
+const idle: CutUse = {
+  on: false,
+  outside: false,
+  follow: false,
+  dragging: false,
+  held: false,
+  exact: false,
+  boxing: false,
+  side: false,
+  box: false,
+};
+
+describe("cut bar at rest", () => {
+  it("rests only when nothing about the cut is in use", () => {
+    expect(cutAtRest(idle)).toBe(true);
+    for (const k of Object.keys(idle) as (keyof CutUse)[])
+      expect(cutAtRest({ ...idle, [k]: true })).toBe(false);
+  });
+
+  it("at rest lets the view show through and keeps its layout, so nothing moves when it opens", () => {
+    const css = readFileSync(new URL("./cut.css", import.meta.url), "utf8");
+    const rest = css.slice(
+      css.indexOf(".cut-bar.rest:not(:hover, :focus-within) {"),
+    );
+    expect(rest).toMatch(
+      /background: transparent;[\s\S]*pointer-events: none;/,
+    );
+    expect(rest).toMatch(/visibility: hidden;/);
+    expect(css).not.toMatch(/\.cut-bar\.rest[^{]*\{[^}]*display: none/);
+  });
+});

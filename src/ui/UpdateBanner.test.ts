@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { setLanguage } from '../i18n';
-import { doneMessage, outcome, type ApplyAnswer } from './UpdateBanner';
+import { doneMessage, drivenByTest, outcome, type ApplyAnswer } from './UpdateBanner';
 
 /** What the notice says to an answer that is not a failure. */
 function said(body: ApplyAnswer): string {
@@ -29,5 +29,13 @@ describe('the update notice', () => {
     expect(said({ ok: true, updated: false })).not.toMatch(/reloads/);
     expect(outcome({ ok: false, reason: 'diverged' }, 200)).toEqual({ kind: 'failed', reason: 'diverged' });
     expect(outcome({ ok: false }, 403)).toEqual({ kind: 'failed', reason: '403' });
+  });
+});
+
+describe('a page driven by a test', () => {
+  it('shows no update notice, so it never covers a check picture', () => {
+    expect(drivenByTest({ webdriver: true })).toBe(true);
+    expect(drivenByTest({ webdriver: false })).toBe(false);
+    expect(drivenByTest(undefined)).toBe(false);
   });
 });

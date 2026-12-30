@@ -2,9 +2,13 @@ import { Check, Section, Segmented } from '../controls';
 import { useReplayStore } from '../../state/replayStore';
 import { LOOK_COLOURS, LOOK_QUALITIES, type TacticalLook } from '../../render/tacticalLook';
 import { t } from '../../i18n';
-import { useOnOffValue } from '../sectionValue';
+import { HeaderValue, useOnOffValue } from '../sectionValue';
 import { useShell } from '../shell/shellStore';
 import { PartFold } from '../docks/PartMore';
+import { useStore } from '../../state/store';
+import { FigureControls } from '../panels/FigureControls';
+import { BuildingsAndRoofs } from './BuildingsAndRoofs';
+import { figuresPart } from './figuresPart';
 
 const SWITCHES: Array<keyof TacticalLook> = ['bloom', 'edges', 'contours', 'grid', 'scan', 'rings', 'ladders', 'panels', 'feedAll', 'director'];
 /** The new layout's ticks with the tactical look on (DELTA4.md, 2); the other parts are folded. */
@@ -18,11 +22,17 @@ export const LOOK_TICKS: Array<keyof TacticalLook> = ['bloom', 'contours', 'grid
 export function TacticalLookPanel() {
   const look = useReplayStore((s) => s.look);
   const set = (p: Partial<TacticalLook>) => useReplayStore.getState().setLook(p);
-  const value = useOnOffValue(look.on);
-  const docks = useShell((s) => s.layout === 'docks');
+  const onOff = useOnOffValue(look.on);
+  const layout = useShell((s) => s.layout);
+  const docks = layout === 'docks';
+  const classic = !docks;
+  const hasData = useStore((s) => !!s.dataset);
+  // The header says the look chosen: "Off" read wrong beside Natural.
+  const value = docks ? <HeaderValue text={t(look.on ? 'docks.look.tactical' : 'docks.look.natural')} /> : onOff;
   // The new layout: Natural or Tactical (key T), with Tactical its colour and six ticks; quality and the rest folded (DELTA4.md, 2).
   return (
-    <Section title={t('replay.look.title')} defaultOpen={docks || look.on} right={value}>
+    // One part in the new layout, "Style and figures": the figures' settings are here and nowhere else on the page (DELTA4.md).
+    <Section title={classic ? t('replay.look.title') : t('docks.style.title')} defaultOpen={docks || look.on} right={value}>
       {docks ? <NaturalOrTactical /> : <Check label={t('replay.look.on')} checked={look.on} onChange={(on) => set({ on })} title={t('replay.look.onTitle')} />}
       {look.on && (
         <>
@@ -47,6 +57,12 @@ export function TacticalLookPanel() {
               <Check key={k} label={t(`replay.look.part.${k}`)} checked={look[k] as boolean} onChange={(v) => set({ [k]: v })} title={t(`replay.look.part.${k}Title`)} />
             ))}
           </PartFold>
+        </>
+      )}
+      {figuresPart(layout, 'match') === 'style' && hasData && (
+        <>
+          <FigureControls />
+          <BuildingsAndRoofs />
         </>
       )}
     </Section>

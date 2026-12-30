@@ -1,4 +1,5 @@
 import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useShell } from '../shell/shellStore';
 import { int, t } from '../../i18n';
 import { useStore } from '../../state/store';
 import { currentCatalogSelection, useCatalogSelection, usePacksReady } from '../../state/catalogSelection';
@@ -197,10 +198,11 @@ export function UnitModelsFailed() {
 /** One line where the match replay lists its units: how they are drawn, and where to change it. */
 export function UnitModelsNote() {
   const status = useUnitModelsStatus();
+  const docks = useShell((s) => s.layout === 'docks');
   if (!status) return null;
   return (
     <div className="hint" data-unit-models-note={status.tone}>
-      {t('catalog.models.note', { status: status.text, where: `${t('units.figures.title')} › ${t('catalog.models.label')}` })}
+      {t('catalog.models.note', { status: status.text, where: `${t(docks ? 'docks.style.title' : 'units.figures.title')} › ${t('catalog.models.label')}` })}
     </div>
   );
 }

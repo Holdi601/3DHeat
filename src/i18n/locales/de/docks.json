@@ -552,5 +552,6 @@
   "docks.partHit.hull": "Wanne",
   "docks.partHit.tracks": "Ketten",
   "docks.partHit.engine": "Motor",
-  "docks.smallMap.title": "Kleine Karte"
+  "docks.smallMap.title": "Kleine Karte",
+  "docks.style.title": "Stil und Figuren"
 }

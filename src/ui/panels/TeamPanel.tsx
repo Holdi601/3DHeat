@@ -15,6 +15,9 @@ import { int, num, t } from '../../i18n';
 import { lengthText, useUnits } from '../../state/unitsStore';
 import { useReplayStore } from '../../state/replayStore';
 import { FigureControls } from './FigureControls';
+import { useShell } from '../shell/shellStore';
+import { figuresPart } from '../replay/figuresPart';
+import { useRaceStore } from '../../state/raceStore';
 import { EffectScopeControl } from '../replay/EffectScope';
 import { AbilityShowControl } from '../replay/AbilityHeat';
 import { SortControl } from '../sort/SortControl';
@@ -27,6 +30,9 @@ export function TeamPanel() {
   const lookFull = useReplayStore((s) => s.aids.lookFull);
   const team = useStore((s) => s.team);
   const patchTeam = useStore((s) => s.patchTeam);
+  // In the match replay the figures' settings have their own part; shown here too, they were on the page twice.
+  const layout = useShell((s) => s.layout);
+  const tab = useRaceStore((s) => s.tab);
   const hasSessions = useStore((s) => Boolean(s.dataset?.sessionId));
   // Boundaries are kept however many sessions there are; only the *list* has a
   // size limit. So the hint must not send someone to a picker that a load of
@@ -54,7 +60,7 @@ export function TeamPanel() {
         onChange={(cubeSize) => patchTeam({ cubeSize })}
         format={(v) => lengthText(v, (s) => (s < 10 ? 2 : 1))}
       />
-      <FigureControls />
+      {figuresPart(layout, tab) === 'team' && <FigureControls />}
       <EffectScopeControl />
       <AbilityShowControl />
       <Check

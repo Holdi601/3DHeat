@@ -3,8 +3,7 @@ import { Check, Section, Segmented, Slider } from '../controls';
 import { TrackGraph } from './TrackGraph';
 import { useStore } from '../../state/store';
 import { FOLLOW_MODES, LABEL_CATEGORIES, labelFieldsFor, useReplayStore, type FollowMode, type LabelCategory } from '../../state/replayStore';
-import { dropLinesOn, unitsPerMetre } from './replayData';
-import { roofsCanOpen } from '../../render/openRoofs';
+import { dropLinesOn } from './replayData';
 import { datasetFields, inFieldOrder } from './fields';
 import { FieldPicker } from './FieldPicker';
 import { personAt, vehicleOf, unitsSteps } from './units';
@@ -34,7 +33,8 @@ import { Staged } from '../Staged';
 import { UnitsSettings } from '../UnitsPicker';
 import { FigureControls } from '../panels/FigureControls';
 import { ObjectivesPanel } from '../match/ObjectivesPanel';
-import { applyBuildings } from './buildings';
+import { BuildingsAndRoofs } from './BuildingsAndRoofs';
+import { figuresPart } from './figuresPart';
 
 /**
  * The match replay's sidebar: the camera on a unit, the units, the events,
@@ -68,50 +68,16 @@ export function ReplayPanel() {
  * The figures as the replay draws them, right where it is played: figures
  * or boxes, their size, the smallest they get on screen (the team panel's
  * settings, shared), and the level's painted buildings solid or see-through.
+ * In the new layout they are part of "Style and figures" (`TacticalLookPanel`) instead.
  */
 function FigurePanel() {
   const dataset = useStore((s) => s.dataset);
-  const buildings = useReplayStore((s) => s.buildings);
-  const painted = useStore((s) => s.level?.kind === 'model' && s.level.structureColours === true);
-  const roofs = useReplayStore((s) => s.roofs);
-  const rooms = useStore((s) => !!s.dataset && roofsCanOpen(s.level, s.dataset, unitsPerMetre(s.dataset)));
-  if (!dataset) return null;
+  const layout = useShell((s) => s.layout);
+  if (!dataset || figuresPart(layout, 'match') !== 'figures') return null;
   return (
     <Section title={t('units.figures.title')} defaultOpen>
       <FigureControls />
-      {painted && (
-        <div className="field">
-          <div className="label">
-            <span>{t('units.buildings.title')}</span>
-          </div>
-          <Segmented<'solid' | 'seeThrough'>
-            value={buildings}
-            options={[
-              { value: 'solid', label: t('units.buildings.solid'), title: t('units.buildings.solidTitle') },
-              { value: 'seeThrough', label: t('units.buildings.seeThrough'), title: t('units.buildings.seeThroughTitle') },
-            ]}
-            onChange={(v) => {
-              useReplayStore.getState().patchSaved({ buildings: v });
-              applyBuildings(v === 'solid');
-            }}
-          />
-        </div>
-      )}
-      {rooms && (
-        <div className="field">
-          <div className="label">
-            <span>{t('units.roofs.title')}</span>
-          </div>
-          <Segmented<'open' | 'closed'>
-            value={roofs}
-            options={[
-              { value: 'open', label: t('units.roofs.open'), title: t('units.roofs.openTitle') },
-              { value: 'closed', label: t('units.roofs.closed'), title: t('units.roofs.closedTitle') },
-            ]}
-            onChange={(v) => useReplayStore.getState().patchSaved({ roofs: v })}
-          />
-        </div>
-      )}
+      <BuildingsAndRoofs />
     </Section>
   );
 }

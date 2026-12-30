@@ -35,6 +35,27 @@
   box-shadow: inset 0 0 0 1.5px var(--cut-amber);
 }
 
+/* Not in use: the storeys and the rail alone, on no panel, so units and their names at the left edge show through
+   everywhere else. Nothing moves when the pointer or the keyboard opens the whole bar: the rest only turns visible. */
+.cut-bar.rest:not(:hover, :focus-within) {
+  background: transparent;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.cut-bar.rest:not(:hover, :focus-within) > :not(.cut-ruler),
+.cut-bar.rest:not(:hover, :focus-within) .cut-data {
+  visibility: hidden;
+}
+
+.cut-bar.rest:not(:hover, :focus-within) :is(.cut-storey, .cut-rail, .cut-band, .cut-dot) {
+  pointer-events: auto;
+}
+
+.cut-bar.rest:not(:hover, :focus-within) .cut-rail {
+  background: rgba(8, 9, 11, 0.55);
+}
+
 @media (max-width: 1499px) {
   .cut-bar {
     --cut-w: 90px;

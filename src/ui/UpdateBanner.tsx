@@ -61,12 +61,16 @@ export function doneMessage(phase: Exclude<Phase, { kind: 'idle' | 'applying' | 
  * nothing newer - an update notice that appears on every start is one people
  * learn to ignore.
  */
+/** A page driven by a test (Playwright and the like set `navigator.webdriver`): no update notice over its pictures. */
+export const drivenByTest = (nav: { webdriver?: boolean } | undefined = typeof navigator === 'undefined' ? undefined : navigator): boolean => nav?.webdriver === true;
+
 export function UpdateBanner() {
   const [status, setStatus] = useState<Status | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const [hidden, setHidden] = useState(false);
 
   useEffect(() => {
+    if (drivenByTest()) return;
     let alive = true;
     const ask = () =>
       fetch(ROUTE, { cache: 'no-store' })
