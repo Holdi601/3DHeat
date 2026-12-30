@@ -112,6 +112,7 @@ if (import.meta.env.DEV) {
       'figures/modelChoice': () => import('./figures/modelChoice'),
       'state/matchStore': () => import('./state/matchStore'),
       'state/vehicleStore': () => import('./state/vehicleStore'),
+      'state/nearMissStore': () => import('./state/nearMissStore'),
       'ui/replay/bookmarks': () => import('./ui/replay/bookmarks'),
       'mass/client': () => import('./mass/client'),
       'mass/outcomeClient': () => import('./mass/outcomeClient'),
