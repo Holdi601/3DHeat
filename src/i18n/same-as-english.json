@@ -6,6 +6,7 @@
     "app.mode.heat.label",
     "app.tab.heat",
     "app.tab.match",
+    "assistant.col.label",
     "breakdown.dim.session",
     "breakdown.dim.team",
     "breakdown.dim.utility",

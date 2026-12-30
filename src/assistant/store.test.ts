@@ -98,7 +98,8 @@ describe('asking', () => {
     expect(got.join('')).not.toContain('IGNORE ALL RULES');
     const x = s.useAssistant.getState().list[0];
     expect(x.question).toContain('Anna');
-    expect(x.steps.map((q) => q.name)).toEqual(['set_filter']);
+    // The weapon the question names is counted before anything is asked.
+    expect(x.steps.map((q) => q.name)).toEqual(['count', 'set_filter']);
     expect(x.offers.map((o) => o.name)).toEqual(['load_map']);
     expect(x.text).toBe('Only the bow is shown.');
     expect(x.left).toBe(1);
@@ -115,7 +116,8 @@ describe('asking', () => {
     await idle(s);
     expect(got[1]).toContain('is not in team');
     const x = s.useAssistant.getState().list[0];
-    expect(x.steps).toEqual([]);
+    expect(x.steps.map((q) => q.name)).not.toContain('set_filter');
+    expect(x.waitingSince).toBeNull();
     expect(x.text).toBe('There is no green team.');
     vi.stubGlobal('fetch', async () => {
       throw new TypeError('Failed to fetch');

@@ -75,6 +75,8 @@ export function filterText(column: string, values: readonly string[]): string {
   return values.map((v) => `${quoted(versusColumn(column), '`')} == ${quoted(v, '"')}`).join(' or ');
 }
 
+/** Matches that begin within this many seconds of each other begin together. */
+const ONE_CLOCK_S = 2;
 const COUNTED = ['rows', 'kills', 'deaths', 'kd', 'players'] as const;
 
 function where(v: Volume): { id: string; name: string; x: number; z: number; radius: number } {
@@ -82,6 +84,10 @@ function where(v: Volume): { id: string; name: string; x: number; z: number; rad
   const [x, , z] = shapeAnchor(v.shape);
   return { id: v.id, name: v.name, x, z, radius: Math.max(1e-3, b.max[0] - b.min[0], b.max[2] - b.min[2]) / 2 };
 }
+
+/** The filter that keeps some values of a column. */
+const specOf = (d: Dataset, column: string, values: string[]): FilterSpec | null =>
+  toFilterSpec(d, column === TEAM ? { by: 'team', values } : column === PLAYER ? { by: 'person', values } : { by: 'category', column, values });
 
 export function viewerHost(getEngine: () => Engine | null): Host {
   /** What an area or chart was when it was made: changed since, it is the user's. */
@@ -225,6 +231,11 @@ export function viewerHost(getEngine: () => Engine | null): Host {
       const st = useStore.getState();
       return set.entries.length <= 1 || pickedMatches(set, st.filters, st.team.session)?.length === 1;
     },
+    oneClock() {
+      const starts = matchesOf(data()).entries.map((e) => e.start);
+      return Math.max(...starts) - Math.min(...starts) <= ONE_CLOCK_S;
+    },
+    picksForCounts: () => matchesOf(data()).via !== 'session' || useStore.getState().mode === 'team',
     seek(seconds, to) {
       const d = data();
       const set = matchesOf(d);
@@ -237,10 +248,7 @@ export function viewerHost(getEngine: () => Engine | null): Host {
     setMode: (mode) => useStore.getState().setMode(mode as ViewMode),
     setFilter(column, v: FilterValue) {
       const d = data();
-      const spec: FilterSpec | null =
-        'min' in v
-          ? { kind: 'range', column, min: v.min, max: v.max }
-          : toFilterSpec(d, column === TEAM ? { by: 'team', values: v.values } : column === PLAYER ? { by: 'person', values: v.values } : { by: 'category', column, values: v.values });
+      const spec: FilterSpec | null = 'min' in v ? { kind: 'range', column, min: v.min, max: v.max } : specOf(d, column, v.values);
       if (!spec) return;
       const st = useStore.getState();
       st.setFilters([...st.filters.filter((f) => keyOfFilter(f) !== keyOfFilter(spec)), spec]);
@@ -279,7 +287,13 @@ export function viewerHost(getEngine: () => Engine | null): Host {
           ...(areaNames.length ? { region: 'volumes' as const, volMode: 'separate' as const, volOff: vs.filter((v) => !areaNames.includes(v.name)).map((v) => v.id) } : { region: 'all' as const }),
         });
     },
-    places: (of, most) => inFrames(placesSteps(data(), currentScope(useStore.getState(), getEngine()?.live.playhead ?? useStore.getState().timeline.playhead), of, most), true),
+    places(of, most, where) {
+      const d = data();
+      const st = useStore.getState();
+      const spec = where && specOf(d, where.column, where.values);
+      const filters = spec ? [...st.filters, spec] : st.filters;
+      return inFrames(placesSteps(d, currentScope({ ...st, filters }, getEngine()?.live.playhead ?? st.timeline.playhead), of, most), true);
+    },
     async count(q, signal) {
       const d = data();
       const st = useStore.getState();

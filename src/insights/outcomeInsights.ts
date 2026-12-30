@@ -82,7 +82,7 @@ export function outcomeInsights(o: CqbOutcome, fdr: number): { insights: Insight
 }
 
 /** The outcome's insights into a report: ranked among the rest, its run listed. */
-export function mergeOutcome(r: InsightReport): void {
+export function mergeOutcome(r: InsightReport, enough: (person: number) => boolean = () => true): void {
   const o = r.lens?.cqb?.outcome;
   r.insights = r.insights.filter((i) => i.detector !== 'outcome');
   r.detectors = r.detectors.filter((d) => d.id !== 'outcome');
@@ -96,6 +96,10 @@ export function mergeOutcome(r: InsightReport): void {
   const kept: Insight[] = [];
   for (const i of insights) {
     if (CONSEQUENCE.test(i.kind)) dropped.push({ id: i.id, kind: i.kind, reason: 'consequence' });
+    // One match of theirs is that match, not the player.
+    else if (i.subject.personIndex !== undefined && !enough(i.subject.personIndex)) dropped.push({ id: i.id, kind: i.kind, reason: 'fewMatches' });
+    // The other way round it would be news.
+    else if (KNOWN.test(i.kind) && i.effect.value > 1) dropped.push({ id: i.id, kind: i.kind, reason: 'known' });
     else {
       i.usefulness = Math.round(usefulnessOf(i, extent) * 1e4) / 1e4;
       kept.push(i);
@@ -112,3 +116,5 @@ export function mergeOutcome(r: InsightReport): void {
  * place early (`outcome.early`) is the side's choice, and stays.
  */
 const CONSEQUENCE = /^outcome\.(plant|held)$/;
+/** What goes with winning a round on every map, as every player knows. */
+const KNOWN = /^outcome\.(opening|buy|traded|utility)$/;

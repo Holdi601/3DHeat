@@ -53,11 +53,14 @@ export class Chat {
   private readonly cfg: AiConfig;
   private readonly system: string;
   private readonly tools: readonly ChatTool[];
+  /** A model server of one's own is asked to think little before it speaks: there the thinking is a good part of the wait. */
+  private brief: boolean;
 
   constructor(cfg: AiConfig, system: string, tools: readonly ChatTool[]) {
     this.cfg = cfg;
     this.system = system;
     this.tools = tools;
+    this.brief = cfg.kind === 'openai' && !/(openai\.com|openrouter\.ai)(\/|$)/.test(cfg.baseUrl);
     if (cfg.kind === 'openai') this.messages.push({ role: 'system', content: system });
   }
 
@@ -87,20 +90,26 @@ export class Chat {
         tools: this.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })),
         messages: this.messages,
       };
-    return { model: cfg.model, stream: true, max_tokens: MAX_TOKENS, tools: this.tools.map((t) => ({ type: 'function', function: t })), messages: this.messages };
+    return { model: cfg.model, stream: true, max_tokens: MAX_TOKENS, ...(this.brief ? { reasoning_effort: 'low' } : {}), tools: this.tools.map((t) => ({ type: 'function', function: t })), messages: this.messages };
   }
 
-  /** The model's next turn: what it says and the tools it asks for. */
-  async turn(onText: (piece: string) => void, signal?: AbortSignal): Promise<Turn> {
+  /** The model's next turn: what it says and the tools it asks for. `onHeard`: something of it came, so it no longer waits for its place. */
+  async turn(onText: (piece: string) => void, signal?: AbortSignal, onHeard: () => void = () => {}): Promise<Turn> {
     const { cfg } = this;
     if (!cfg.baseUrl.trim() || !cfg.model.trim()) throw new AiError('config');
     const url = cfg.kind === 'anthropic' ? `${anthropicBase(cfg.baseUrl)}/v1/messages` : `${trimSlash(cfg.baseUrl)}/chat/completions`;
-    const res = await call(cfg, url, { method: 'POST', body: JSON.stringify(this.body()), signal });
+    const send = () => call(cfg, url, { method: 'POST', body: JSON.stringify(this.body()), signal });
+    const res = await send().catch((e: unknown) => {
+      // A server that does not know the wish to think little: asked again without it.
+      if (!this.brief || !(e instanceof AiError) || (e.values.status !== '400' && e.values.status !== '422')) throw e;
+      this.brief = false;
+      return send();
+    });
     if (!res.body) throw new AiError('empty');
-    return cfg.kind === 'anthropic' ? this.readAnthropic(res.body, onText) : this.readOpenAi(res.body, onText);
+    return cfg.kind === 'anthropic' ? this.readAnthropic(res.body, onText, onHeard) : this.readOpenAi(res.body, onText, onHeard);
   }
 
-  private async readAnthropic(body: ReadableStream<Uint8Array>, onText: (piece: string) => void): Promise<Turn> {
+  private async readAnthropic(body: ReadableStream<Uint8Array>, onText: (piece: string) => void, onHeard: () => void): Promise<Turn> {
     const blocks: Block[] = [];
     const inputs = new Map<number, string>();
     let stop = '';
@@ -109,6 +118,7 @@ export class Chat {
       const j = parsed(data) as Record<string, unknown> | undefined;
       if (!j) continue;
       const i = j.index as number;
+      if (typeof i === 'number') onHeard();
       switch ((j.type as string) ?? event) {
         case 'content_block_start':
           blocks[i] = { ...(j.content_block as Block) };
@@ -158,7 +168,7 @@ export class Chat {
     };
   }
 
-  private async readOpenAi(body: ReadableStream<Uint8Array>, onText: (piece: string) => void): Promise<Turn> {
+  private async readOpenAi(body: ReadableStream<Uint8Array>, onText: (piece: string) => void, onHeard: () => void): Promise<Turn> {
     let text = '';
     let stop = '';
     const tools: { id: string; name: string; args: string }[] = [];
@@ -173,6 +183,7 @@ export class Chat {
       if (!j) continue;
       if (j.error) throw new AiError('stream', { detail: typeof j.error === 'string' ? j.error : String(j.error.message ?? '') });
       const c = j.choices?.[0];
+      if (c?.delta && Object.entries(c.delta).some(([k, v]) => k !== 'role' && !!v)) onHeard();
       if (c?.delta?.content) {
         text += c.delta.content;
         onText(c.delta.content);

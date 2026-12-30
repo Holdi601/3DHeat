@@ -8,9 +8,12 @@
  */
 
 import { SOURCE_COLUMN } from '../data/builder';
+import { matchColumn, sessionsAreMatches } from '../data/matchColumn';
 import { useStore } from '../state/store';
 import { rowsOf } from '../state/lineage';
 import type { Bounds, Dataset, FilterSpec } from '../state/types';
+
+export { matchColumn };
 
 export interface MatchEntry {
   /** The column's category index, or the session index; 0 for the whole. */
@@ -43,22 +46,6 @@ export function fileStem(name: string): string {
 export function isOfMatch(e: { id: string; file?: string }, match: string, file?: string): boolean {
   if (!match) return false;
   return e.id === match || e.id.startsWith(match) || (!!e.file && (e.file === match || e.file === file));
-}
-
-/** The column that says which match a row is of, if the data has one. */
-export function matchColumn(d: Dataset): string | null {
-  // The session column is the match (War Thunder's tables): the sessions are the matches.
-  if (sessionsAreMatches(d)) return null;
-  for (const name of ['match', 'Match', 'matchId', 'match_id', SOURCE_COLUMN]) {
-    const a = d.attrs.find((x) => x.name === name && x.kind === 'category');
-    if (a?.categories && a.categories.length > 0) return a.name;
-  }
-  return null;
-}
-
-/** Whether the data's sessions are named by a match column. */
-function sessionsAreMatches(d: Dataset): boolean {
-  return !!d.sessionId && d.sessionLabels.length > 0 && /^match(_?id)?$/i.test(d.roleColumns?.session?.trim() ?? '') && !d.attrs.some((a) => /^match(_?id)?$/i.test(a.name) && a.kind === 'category');
 }
 
 /**

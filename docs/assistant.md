@@ -20,6 +20,8 @@ It is **off** until you switch it on, and it needs an AI model: one that runs on
 
 The model has to be able to call tools. Small local models often manage simple questions and get lost in long ones.
 
+**How long it takes.** What your question names (a column such as *weapon*, or one of its values) is counted at once, before the model is asked. Most questions then take the model one to three turns. On a model at home with about 30 words a second a turn is roughly 7 to 10 seconds. A server that answers one request at a time makes you wait while it works for others; Ask then says how long it has been waiting.
+
 Anthropic keeps what is sent to Claude Opus 5.6, the preset for Claude, for 30 days; an organisation with zero data retention picks another model.
 
 ## What is sent, and what is not
@@ -29,7 +31,7 @@ Before the first question goes to a service you see it word for word, with **Sen
 | Goes out | Never goes out |
 |---|---|
 | your question | single rows, tracks, files |
-| a summary: the columns with their range or up to 24 of their values, how many matches, how long, how large the ground is, your areas; and what the view shows now: its filters, the match, the kind of view | player names, match and file names, unless you tick **Send player names**: they go as `P1`, `M1`, `F1` |
+| a summary: the columns with their range or up to 16 of their values, how many matches, how long, how large the ground is, your areas; and what the view shows now: its filters, the match, the kind of view | player names, match and file names, unless you tick **Send player names**: they go as `P1`, `M1`, `F1` |
 | the counts and findings the model asks for while it works | any text in the data that is not a short plain label: it goes as `V1`, `C1`, `A1` |
 
 A name you type in the question is replaced as well. The program puts the real names back in the steps and in the answer.
@@ -38,14 +40,18 @@ A name you type in the question is replaced as well. The program puts the real n
 
 Only what is in the list of [commands](commands.md), and each is something you can do by hand: the filter it sets is a filter like any other, the area is in your areas, the chart stands at the area. There is no command that deletes your work, changes a setting, opens a file or sends anything.
 
-- **A step** is a line; a click goes to what it made. The arrow behind it takes that step back and leaves the others.
+- **A step** is a line; a click goes to what it made, or opens what it counted. The arrow behind it takes that step back and leaves the others.
 - **Undo all steps** puts the view, the filters and the time back as they were before the question. `Ctrl+Z` takes the last step back while Ask has the focus.
 - **I can also:** what it proposes and only you can start, such as loading a map.
 - **Stop** ends it; what it did so far stays until you undo it.
 
 ## Can I believe the answer?
 
-The numbers come from 3DHeat's own counts. A sentence with a number that no count of this talk backs is asked for again once and then left out; a line says how many were. The check cannot tell whether a real number is used for the right thing. Words are the model's own: it can read a small difference as a big one, so look at the counts and at the place it shows you.
+The numbers come from 3DHeat's own counts. A sentence with a number that no count of this talk backs is asked for again once and then left out; a line says how many were.
+
+Each number in the answer is underlined: hover it to read what was counted (*bow: Kills 300*), click it to open the step it comes from, with the line marked. A share or a difference opens the two counts it was worked out from. If the sentence names one thing and the number was counted for another, the line below says so: *Careful: 245 was counted for dagger.* A step that counted something opens its whole list with a click.
+
+Words are the model's own: it can read a small difference as a big one, so look at the counts and at the place it shows you.
 
 ## Text in files cannot give orders
 

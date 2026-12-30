@@ -59,6 +59,8 @@ export function fakeHost(data: DataInfo | null = DATA) {
     loadMap: (n) => (s.calls++, (s.map = n), Promise.resolve(true)),
     pickMatch: (i) => void (s.calls++, (s.match = i ?? -1)),
     oneMatch: () => s.match >= 0,
+    oneClock: () => false,
+    picksForCounts: () => true,
     seek: (t) => void (s.calls++, (s.time = t)),
     setMode: (m) => void (s.calls++, (s.mode = m)),
     setFilter: (c, v) => void (s.calls++, s.filters.set(c, v)),

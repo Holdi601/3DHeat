@@ -42,7 +42,7 @@ Where the data has kills and deaths, the list starts with the **match story**, c
 - **Where the match turned**: the stretch where the gap opened most (*The match turned between 4:27 and 5:29: side 2 lost 10 vehicles there, side 1 only 1.*);
 - **Standout players** and why: the best of each side, with what set them apart - the spot most of their kills came from, a longer range than the match's usual, the vehicle (*3 of them were shot from one spot about 240 m across.*). A player is all of their lives together, not one vehicle;
 - **Spots that paid off** (many kills from there, few losses there) and **traps** (many losses there, little hit back from there), each drawn as the outline of the points it counts;
-- over several matches: which side won clearly more often than the other, and **vehicles** far above or below the rest in kills a life, driven by several players. A balance that is close to even is not a finding and is not listed.
+- over several matches: which side won clearly more often than the other, and **vehicles** far above or below others of their kind (aircraft against aircraft, tanks against tanks) in kills a life, driven by several players. What a ship sent out - its planes, its torpedoes - is no life of the ship. A balance that is close to even is not a finding and is not listed.
 
 Every story finding has a **Watch it** list: each kill or loss it rests on with its time and who destroyed whom. Click one and the replay plays from five seconds before it, with the camera over the shooter and the target.
 
@@ -69,7 +69,7 @@ The lines at the top of the list (for example the money totals) summarise the wh
 | **Class by place** | A vehicle class, or players against AI, doing much better or worse in an area | kills plus a vehicle class or player/AI column |
 | **Side by side** | One thing set against all the others: a weapon that makes far more of the kills from one place than from the rest of the map, a side or a vehicle that wins its fights at a place, a vehicle that wins them everywhere, a side that makes most of the kills in one stretch of the match, a place fought over at one time only, a stretch of the match with far more deaths than the rest | kills and deaths, and a weapon, team, vehicle or time column |
 | **Players** | Players killing or dying far more or less than others in the same class (AI units only when they kill far more) | persons and kills |
-| **Chokes and flanks** | Choke points (far more crossings than the ground around) and flank routes (rarely used, but lead to kills) | persons |
+| **Chokes** | Narrow ways that kill: far more crossings than the ground around, and at least twice the map's deaths a crossing (8 deaths or more). Where the data has no deaths, the busiest narrow ways | persons |
 | **Value** | *Costly ground* and *Earning ground*, in the game's own currencies (not a converter's real-world price estimate), at most two and ranked below the tactical findings | [value columns](value-weighting.md) |
 | **What decided the rounds** | What separated won from lost rounds, and the players who added or cost the most win probability (see [Who won](#who-won-what-decided-the-rounds)) | rounds, kills and deaths, and the [outcome columns](data-formats.md#outcome-columns) (`won`) |
 
@@ -80,6 +80,7 @@ Detectors that cannot run on the data are listed at the bottom with the reason.
 Look at enough places, weapons and minutes and some will look special by luck alone. Three things keep those out:
 
 - **All questions count.** The tests of all detectors are corrected together (Benjamini-Hochberg, 5%), however many thousand there are. The more places and weapons there are to compare, the more a single one has to stand out.
+- **Rounds and sides are read from the data.** Where the rows count rounds, each round is one, whatever the load calls a session. Where the teams are names that change from match to match and a column says attacking or defending, the sides are those. The story of one match uses the teams' own names.
 - **A match counts as one, not its kills.** Kills in one match belong together: the same players, the same spots. From eight matches on, a difference is measured from match to match; with fewer matches, from player to player. So one player's good evening at one window is not a finding about the window.
 - **What each match is like is taken out first.** A side that is strong all over does not make every place *its* place; a comparison is against the same match's other fights.
 
@@ -97,6 +98,9 @@ A finding that passes its test can still say nothing. These are left out, and a 
 |---|---|
 | covered most of the map | the place is wider than 35% of the map (60% for a flank route); spawn areas are exempt |
 | held most of all such events | a hot zone with more than half of all events of its kind: the whole fight ("99% of it happens here"), not a place in it |
+| everybody knows | where the shots and hits were, where most people die (unless one side does most of the dying there), a narrow way that costs no more than any other, and that the opening kill, the better buy, the trade and more utility go with winning a round |
+| mixed several maps | every place, when no map holds nine tenths of the rows |
+| judged a player by an evening | over several matches, a player with fewer than four of their own (or fewer than all, where fewer are loaded) |
 | only reflected where everyone spends their time | every quiet zone and every stretch of safe ground: on real data a place where people spend time and little happens was always a rear, a rotation, a spawn or a parked unit |
 | rested on a handful of events | fewer than 10 events (below); and a "player" with no kill and no death at all (an observer, a camera, a parked unit) |
 | were explained by a spawn nearby | a quiet zone or safe ground overlapping a spawn finding |

@@ -58,10 +58,9 @@ describe('what is planted is found', () => {
 
 describe('noise stays silent', () => {
   // Bunched noise (favourite spots, favourite weapons), a run each: at a 5% false discovery rate about one in twenty may speak.
-  // Traffic between the busy places is there, match after match: those ways are no noise, so they are judged on flat ground.
   const quiet = (matches: number, seeds: number, flat = false) => {
     const said: string[] = [];
-    for (let s = 1; s <= seeds; s++) for (const i of found(insightsSync(synthMatches({ matches, seed: 100 + s, flat }), FULL_SCOPE, null, { filters: [], session: -1 }))) if (flat || i.kind !== 'flow.choke') said.push(`${matches}/${s} ${i.id} q=${i.confidence.q}`);
+    for (let s = 1; s <= seeds; s++) for (const i of found(insightsSync(synthMatches({ matches, seed: 100 + s, flat }), FULL_SCOPE, null, { filters: [], session: -1 }))) said.push(`${matches}/${s} ${i.id} q=${i.confidence.q}`);
     return said;
   };
   it('in single matches', () => {

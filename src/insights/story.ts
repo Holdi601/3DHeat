@@ -14,17 +14,22 @@
  */
 
 import { matchesOf, pickedMatches, type MatchEntry } from '../match/matches';
+import { UNIT_KIND_COLUMN } from '../data/unitTracks';
+import { domainOf } from '../ui/replay/kindFields';
+import { prettyVehicle } from '../ui/replay/units';
+import { PLAYER_MATCHES } from './curate';
 import type { Dataset, FilterSpec } from '../state/types';
 import { castSteps, matchRows, type CastSource } from './cast/source';
 import { fisher, rng } from './cqb/model';
 import { binomUpper } from './stats';
-import { personRows } from '../data/flight';
 import type { CastKill } from './cast/moments';
 import { poissonLower, poissonUpper } from './storyStats';
 import type { Insight, InsightClaim, InsightMoment, InsightPlace } from './types';
 
 /** Kill-from points closer than this (metres) are one spot. */
 const SPOT_METRES = 150;
+/** On ground where the fighting is this wide or wider; on a smaller one (a town's few streets) a spot is as much smaller. */
+const SPOT_GROUND = 1500;
 /** Smallest spot drawn, metres across. */
 const MIN_SPOT_METRES = 40;
 
@@ -32,11 +37,20 @@ interface PlayerTally {
   name: string;
   team: number;
   ai: boolean;
+  /** Its tracks, each with the match it is of: `track * SPAN + match`. */
   tracks: Set<number>;
   kills: CastKill[];
   deaths: number;
   matches: Set<number>;
 }
+
+/** More matches than a load has. */
+const SPAN = 1 << 20;
+/** A claim's tracks, each in its own match. */
+const tracksOf = (keys: Iterable<number>) => {
+  const k = [...keys];
+  return { tracks: k.map((x) => Math.floor(x / SPAN)), inMatch: k.map((x) => x % SPAN) };
+};
 
 interface MatchStory {
   entry: MatchEntry;
@@ -48,6 +62,8 @@ interface MatchStory {
   losses: CastKill[];
   winner: number;
   teams: number[];
+  /** What each of its tracks drives. */
+  drives: Map<number, string>;
 }
 
 export interface StoryInput {
@@ -247,19 +263,55 @@ function clock(t: number, start: number): number {
   return Math.max(0, t - start);
 }
 
-/** A track's vehicle by its short name where the data has one (War Thunder's "XM1 (Chrysler)"), else ''. */
-function shortVehicles(ds: Dataset): (person: number) => string {
-  const a = ds.attrs.find((x) => /^vehicle_?short_?name$/i.test(x.name.trim()) && x.categories);
-  const idx = a ? personRows(ds) : null;
-  if (!a || !idx) return () => '';
-  const data = a.data as Uint32Array;
-  return (p) => {
-    for (let q = idx.start[p]; q < idx.start[p + 1] && q < idx.start[p] + 50; q++) {
-      const v = a.categories![data[idx.rows[q]]] ?? '';
-      if (v.trim()) return v.trim();
-    }
-    return '';
-  };
+/** A ship's class and name out of World of Warships' id ("PGSC598-Black-Mainz"). */
+const SHIP_ID = /^P[A-Z]S[A-Z]\d{3}-/;
+
+/**
+ * What each track of a match drives there: by the short name where the data
+ * has one (War Thunder's "XM1 (Chrysler)"), else the display name, else the
+ * vehicle's id made readable. Read match by match: a track's name can come up
+ * again in another match, there as somebody else in something else.
+ */
+function* vehiclesIn(ds: Dataset, rows: Uint32Array | null): Generator<void, Map<number, string>, void> {
+  const out = new Map<number, string>();
+  const pick = (re: RegExp) => ds.attrs.find((x) => re.test(x.name.trim()) && x.categories);
+  const a = pick(/^vehicle_?short_?name$/i) ?? pick(/^vehicle_?(display)?_?name$/i) ?? pick(/^vehicle$/i);
+  if (!a || !ds.personId) return out;
+  const label = a.categories!.map((l) => (SHIP_ID.test(l) ? l.replace(SHIP_ID, '').replace(/-/g, ' ') : prettyVehicle(l.trim())).trim());
+  const ids = a.data as Uint32Array;
+  const n = rows ? rows.length : ds.count;
+  for (let i = 0; i < n; i++) {
+    if (i && i % STEP_ROWS === 0) yield;
+    const r = rows ? rows[i] : i;
+    const l = label[ids[r]];
+    if (l && !out.has(ds.personId[r])) out.set(ds.personId[r], l);
+  }
+  return out;
+}
+const STEP_ROWS = 1 << 16;
+
+/** How wide the kills lie along one axis, the outermost twentieth on each side left out. */
+function wide(stories: readonly MatchStory[], at: (k: CastKill) => number): number {
+  const v = stories.flatMap((s) => s.kills.map(at)).filter(Number.isFinite).sort((a, b) => a - b);
+  return v.length ? v[Math.floor(0.95 * (v.length - 1))] - v[Math.floor(0.05 * (v.length - 1))] : 0;
+}
+
+/** Rows that speak of people (an agent, a headshot) and of no vehicle: what is lost is a life, not a vehicle. */
+export function ofPeople(ds: Dataset): boolean {
+  const has = (re: RegExp) => ds.attrs.some((a) => re.test(a.name.trim()) && (!a.categories || a.categories.filter((c) => c.trim()).length >= 2));
+  return has(/^(agent|operator|headshot|hitgroup|armor)$/i) && !has(/^(vehicle.?(short.?)?name|vehicle|ship|aircraft|tank)$/i);
+}
+
+/** Tracks that are something a unit sent out (`data/unitTracks.ts`), marked 1; null where the data knows none. */
+function sentOut(ds: Dataset): Uint8Array | null {
+  const a = ds.attrs.find((x) => x.name === UNIT_KIND_COLUMN && x.categories);
+  if (!a || !ds.personId) return null;
+  const said = Uint8Array.from(a.categories!, (c) => (c.trim() ? 1 : 0));
+  if (!said.includes(1)) return null;
+  const out = new Uint8Array(ds.personLabels.length);
+  const ids = a.data as Uint32Array;
+  for (let r = 0; r < ds.count; r++) if (said[ids[r]]) out[ds.personId[r]] = 1;
+  return out;
 }
 
 /** Chance, over all the things looked at, that a finding of one kind (a turn, a player, a spot) shows up in noise. */
@@ -276,7 +328,7 @@ export function storyOf(inp: StoryInput): StoryResult {
 /** `storyOf` in steps, for work spread over the frames; `onMatch` hears how many of the matches are read. */
 export function* storySteps(inp: StoryInput, onMatch?: (done: number, of: number) => void): Generator<void, StoryResult, void> {
   const { ds, upm } = inp;
-  const short = shortVehicles(ds);
+  const onFoot = ofPeople(ds);
   const set = matchesOf(ds);
   const picked = pickedMatches(set, inp.filters, inp.session);
   const entries = picked ? set.entries.filter((e) => picked.includes(e.index)) : set.entries;
@@ -294,7 +346,7 @@ export function* storySteps(inp: StoryInput, onMatch?: (done: number, of: number
     const ranked = [...won].sort((a, b) => b[1] - a[1]);
     const winner = ranked.length && (ranked.length === 1 || ranked[0][1] > ranked[1][1]) ? ranked[0][0] : -1;
     const teams = [...new Set(src.input.kills.flatMap((k) => [k.killerTeam, k.victimTeam]).filter((t) => t >= 0))].sort((a, b) => a - b);
-    stories.push({ entry, m: stories.length, src, kills: src.input.kills, losses: src.losses ?? src.input.kills, winner, teams });
+    stories.push({ entry, m: stories.length, src, kills: src.input.kills, losses: src.losses ?? src.input.kills, winner, teams, drives: yield* vehiclesIn(ds, own ? own.rows.subarray(own.start[i], own.start[i + 1]) : null) });
   }
   const insights: Insight[] = [];
   const matches = stories.map((s) => s.entry);
@@ -311,7 +363,7 @@ export function* storySteps(inp: StoryInput, onMatch?: (done: number, of: number
     const key = `${p.name}\u0000${multi ? '' : p.team}`;
     let t = players.get(key);
     if (!t) players.set(key, (t = { name: p.name, team: p.team, ai: !units.some((u) => u.kind === 'player'), tracks: new Set(), kills: [], deaths: 0, matches: new Set() }));
-    for (const u of units) for (const q of u.persons) t.tracks.add(q);
+    for (const u of units) for (const q of u.persons) t.tracks.add(q * SPAN + s.m);
     t.matches.add(s.m);
     return t;
   };
@@ -360,6 +412,7 @@ export function* storySteps(inp: StoryInput, onMatch?: (done: number, of: number
     time: null,
     filters: [],
     subject: {},
+    ...(onFoot ? { people: true } : {}),
   });
 
   // ---- One match: the result and where it turned.
@@ -409,6 +462,11 @@ export function* storySteps(inp: StoryInput, onMatch?: (done: number, of: number
     }
   }
 
+  // How big a spot is: a stretch of the ground they fight on.
+  const ground = Math.max(wide(stories, (k) => k.x), wide(stories, (k) => k.z));
+  const spotUpm = Math.min(upm, ground > 0 ? ground / SPOT_GROUND : upm);
+  const near = SPOT_METRES * spotUpm;
+
   // ---- Standout players and why: most kills on their side, far above the side's usual.
   const people = [...players.values()].filter((p) => !p.ai);
   const allDist = stories.flatMap((s) => s.kills.map((k) => k.distance).filter((d): d is number => d !== null && d > 0));
@@ -416,7 +474,8 @@ export function* storySteps(inp: StoryInput, onMatch?: (done: number, of: number
   const standouts: PlayerTally[] = [];
   const sides = [...new Set(people.map((p) => p.team))];
   for (const side of multi ? [-2] : sides) {
-    const pool = people.filter((p) => multi || p.team === side);
+    // One match of theirs is that match, not the player.
+    const pool = people.filter((p) => (multi ? p.matches.size >= Math.min(PLAYER_MATCHES, stories.length) : p.team === side));
     if (pool.length < 3) continue;
     const perMatch = (p: PlayerTally) => p.kills.length / Math.max(1, p.matches.size);
     const mean = pool.reduce((a, p) => a + perMatch(p), 0) / pool.length;
@@ -426,7 +485,6 @@ export function* storySteps(inp: StoryInput, onMatch?: (done: number, of: number
       // Someone is always the best: this many kills must be rare for the best of the pool at the others' rate.
       const rest = pool.reduce((a, q) => a + (q === p ? 0 : perMatch(q)), 0) / (pool.length - 1);
       if (poissonUpper(p.kills.length, Math.max(rest, 0.25) * Math.max(1, p.matches.size)) * people.length > STORY_CHANCE) continue;
-      if (multi && p.matches.size < 2) continue;
       standouts.push(p);
     }
   }
@@ -438,8 +496,8 @@ export function* storySteps(inp: StoryInput, onMatch?: (done: number, of: number
     let place: InsightPlace | null = null;
     // From one spot?
     const from = ks.filter((k) => k.from);
-    const spot = clusters(from, (k) => [k.from![0], k.from![2]], SPOT_METRES * upm, 3)[0];
-    const spotPlace = spot ? tightPlace(spot.map((k) => k.from!), upm, 1) : null;
+    const spot = clusters(from, (k) => [k.from![0], k.from![2]], near, 3)[0];
+    const spotPlace = spot ? tightPlace(spot.map((k) => k.from!), spotUpm, 1) : null;
     const inSpot = spotPlace ? from.filter((k) => inPlace(spotPlace, k.from![0], k.from![2])) : [];
     if (spotPlace && inSpot.length >= Math.max(3, ks.length * 0.5)) {
       place = spotPlace;
@@ -459,9 +517,7 @@ export function* storySteps(inp: StoryInput, onMatch?: (done: number, of: number
     const byVehicle = new Map<string, number>();
     for (const k of ks) {
       const s = killOf.get(k)!;
-      const u = k.killerTrack !== undefined && k.killerTrack >= 0 ? s.src.units.units[s.src.units.personUnit[k.killerTrack]] : null;
-      const i = u ? u.persons.indexOf(k.killerTrack!) : -1;
-      const v = u && i >= 0 ? short(k.killerTrack!) || u.vehicles[i] || u.vehicle : '';
+      const v = s.drives.get(k.killerTrack ?? -1);
       if (v) byVehicle.set(v, (byVehicle.get(v) ?? 0) + 1);
     }
     const topV = [...byVehicle].sort((a, b) => b[1] - a[1])[0];
@@ -475,10 +531,10 @@ export function* storySteps(inp: StoryInput, onMatch?: (done: number, of: number
     ins.variant = why.join('+') || undefined;
     ins.evidence = { kills: ks.length, deaths: p.deaths, ...(params.spotKills !== undefined ? { spotKills: params.spotKills } : {}) };
     ins.claims = [
-      { what: 'kills', value: ks.length, tracks: [...p.tracks], ...(multi ? {} : { match: 0 }) },
-      { what: 'deaths', value: p.deaths, tracks: [...p.tracks], ...(multi ? {} : { match: 0 }) },
+      { what: 'kills', value: ks.length, ...tracksOf(p.tracks), ...(multi ? {} : { match: 0 }) },
+      { what: 'deaths', value: p.deaths, ...tracksOf(p.tracks), ...(multi ? {} : { match: 0 }) },
       ...(place
-        ? [{ what: 'kills' as const, value: Number(params.spotKills), tracks: [...p.tracks], ...(place.hull ? { hull: place.hull } : { circle: [place.x, place.z, place.radius] as [number, number, number] }), ...(multi ? {} : { match: 0 }) }]
+        ? [{ what: 'kills' as const, value: Number(params.spotKills), ...tracksOf(p.tracks), ...(place.hull ? { hull: place.hull } : { circle: [place.x, place.z, place.radius] as [number, number, number] }), ...(multi ? {} : { match: 0 }) }]
         : []),
     ];
     ins.moments = ks.map((k) => momentOf(k, killOf.get(k)!, 'killer'));
@@ -493,7 +549,6 @@ export function* storySteps(inp: StoryInput, onMatch?: (done: number, of: number
   const allKills = stories.flatMap((s) => s.kills);
   const allLosses = stories.flatMap((s) => s.losses);
   const minKills = multi ? Math.max(8, Math.round(allKills.length * 0.01)) : 4;
-  const near = SPOT_METRES * upm;
   const spotOut: Insight[] = [];
   const seen: InsightPlace[] = [];
   const overlaps = (pl: InsightPlace) => seen.some((q) => Math.hypot(q.x - pl.x, q.z - pl.z) < (q.radius + pl.radius) * 0.6);
@@ -522,7 +577,7 @@ export function* storySteps(inp: StoryInput, onMatch?: (done: number, of: number
       hits / (hits + misses) > allHits / (allHits + allMisses) && fisher(hits, misses, Math.max(0, allHits - hits), Math.max(0, allMisses - misses)) * looked(hits + misses) < STORY_CHANCE;
     for (const c of spots) {
       yield;
-      const pl = tightPlace(c.map((k) => k.from!), upm, 1);
+      const pl = tightPlace(c.map((k) => k.from!), spotUpm, 1);
       if (!pl || overlaps(pl)) continue;
       const kills = fromSide.filter((k) => inPlace(pl, k.from![0], k.from![2]));
       const losses = allLosses.filter((k) => k.victimTeam === side && inPlace(pl, k.x, k.z));
@@ -549,7 +604,7 @@ export function* storySteps(inp: StoryInput, onMatch?: (done: number, of: number
     const holes = clusters(lostSide, (k) => [k.x, k.z], near, minKills).slice(0, 3);
     for (const c of holes) {
       yield;
-      const pl = tightPlace(c.map((k) => [k.x, k.y, k.z]), upm, 1);
+      const pl = tightPlace(c.map((k) => [k.x, k.y, k.z]), spotUpm, 1);
       if (!pl || overlaps(pl)) continue;
       const losses = lostSide.filter((k) => inPlace(pl, k.x, k.z));
       const hits = fromSide.filter((k) => inPlace(pl, k.from![0], k.from![2]));
@@ -600,7 +655,9 @@ export function* storySteps(inp: StoryInput, onMatch?: (done: number, of: number
       insights.push(ins);
     }
     // Vehicles: kills a life, players' lives only.
-    const lives = new Map<string, { lives: number; kills: number; tracks: number[]; players: Set<string> }>();
+    const lives = new Map<string, { lives: number; kills: number; tracks: number[]; players: Set<string>; domain: string }>();
+    // A carrier's planes and a ship's torpedoes are no lives of the ship.
+    const sent = sentOut(ds);
     for (const s of stories) {
       yield;
       const own = new Map<number, number>();
@@ -608,27 +665,34 @@ export function* storySteps(inp: StoryInput, onMatch?: (done: number, of: number
       for (const pl of s.src.players) {
         for (const u of pl.units.map((x) => s.src.units.units[x])) {
           if (u.kind !== 'player') continue;
-          u.persons.forEach((q, i) => {
-            const v = short(q) || u.vehicles[i] || u.vehicle;
+          u.persons.forEach((q) => {
+            if (sent?.[q]) return;
+            const v = s.drives.get(q);
             if (!v) return;
-            const e = lives.get(v) ?? { lives: 0, kills: 0, tracks: [], players: new Set() };
+            const e = lives.get(v) ?? { lives: 0, kills: 0, tracks: [], players: new Set(), domain: domainOf(ds, q) };
             e.lives++;
             e.kills += own.get(q) ?? 0;
-            e.tracks.push(q);
+            e.tracks.push(q * SPAN + s.m);
             e.players.add(pl.name);
             lives.set(v, e);
           });
         }
       }
     }
-    const totLives = [...lives.values()].reduce((a, e) => a + e.lives, 0);
-    const totKills = [...lives.values()].reduce((a, e) => a + e.kills, 0);
+    // Against its like: that aircraft destroy fewer tanks than tanks do is no news.
+    const all = new Map<string, { lives: number; kills: number }>();
+    for (const e of lives.values()) {
+      const t = all.get(e.domain) ?? { lives: 0, kills: 0 };
+      t.lives += e.lives;
+      t.kills += e.kills;
+      all.set(e.domain, t);
+    }
     const found: Insight[] = [];
     const asked = [...lives].filter(([, e]) => e.lives >= 10 && e.players.size >= 3).length;
     for (const [v, e] of lives) {
       if (e.lives < 10 || e.players.size < 3) continue;
-      const restLives = totLives - e.lives;
-      const restKills = totKills - e.kills;
+      const restLives = all.get(e.domain)!.lives - e.lives;
+      const restKills = all.get(e.domain)!.kills - e.kills;
       if (restLives <= 0 || restKills <= 0) continue;
       const rate = e.kills / e.lives;
       const rest = restKills / restLives;
@@ -638,7 +702,7 @@ export function* storySteps(inp: StoryInput, onMatch?: (done: number, of: number
       if (!strong && !weak) continue;
       const ins = base(strong ? 'vehicleStrong' : 'vehicleWeak', `vehicle:${v}`, { vehicle: v, kills: e.kills, lives: e.lives, perLife: Math.round(rate * 100) / 100, restPerLife: Math.round(rest * 100) / 100, players: e.players.size }, strong ? 0.85 : 0.75);
       ins.evidence = { kills: e.kills, lives: e.lives, players: e.players.size };
-      ins.claims = [{ what: 'kills', value: e.kills, tracks: e.tracks, againstOther: true, victimNamed: true }];
+      ins.claims = [{ what: 'kills', value: e.kills, ...tracksOf(e.tracks), againstOther: true, victimNamed: true }];
       found.push(ins);
     }
     found.sort((a, b) => Number(b.evidence.lives) - Number(a.evidence.lives));

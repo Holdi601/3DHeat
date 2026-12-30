@@ -78,6 +78,8 @@ export type InsightClaim =
       value: number;
       /** Person (track) indices; all when absent. */
       tracks?: number[];
+      /** Beside `tracks`: the match (index into the story's) each is meant in. */
+      inMatch?: number[];
       /** Team index of the row (the killer's for kills, the one who died for deaths). */
       team?: number;
       /** Index into the story's matches; all when absent. */
@@ -142,6 +144,8 @@ export interface InsightSubject {
 }
 
 export interface Insight {
+  /** What dies are people, not vehicles: said so (the story's words). */
+  people?: boolean;
   /** Stable for the same data and scope: detector, kind and the place or group. */
   id: string;
   detector: DetectorId;
@@ -157,7 +161,7 @@ export interface Insight {
   evidence: Record<string, number | string>;
   place: InsightPlace | null;
   /** Seconds into the match it is about, where it is about a time. */
-  time: { from: number; to: number } | null;
+  time: { from: number; to: number; /** Of each round, not of the match. */ round?: boolean } | null;
   filters: InsightFilter[];
   subject: InsightSubject;
   /**

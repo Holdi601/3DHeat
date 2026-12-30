@@ -294,5 +294,12 @@
   "analysis.ins.contrast.pace.what": "{sharePct} of all deaths ({hits} of {total}) fall between {fromClock} and {toClock}.",
   "analysis.ins.contrast.pace.compare": "That stretch is {timePct} of the match.",
   "analysis.ins.contrast.pace.why": "This is when the match is fought.",
-  "analysis.ins.contrast.pace.do": "Be in place and ready before it starts."
+  "analysis.ins.contrast.pace.do": "Be in place and ready before it starts.",
+  "analysis.ins.dropped.layout": "{n} only showed where the fighting or the traffic is",
+  "analysis.ins.dropped.known": "{n} go with winning a round everywhere (the opening kill, the better buy)",
+  "analysis.ins.dropped.manyMaps": "{n} were places, but the data holds several maps: load one map to see them",
+  "analysis.ins.contrast.sideTime.round.what": "From {fromClock} to {toClock} of a round {team} makes {herePct} of the kills ({hits} of {total}).",
+  "analysis.ins.contrast.sideTime.round.compare": "In the rest of the round it makes {elsePct}.",
+  "analysis.ins.contrast.sideTime.round.why": "This is {team}'s part of the round: positions are taken, or run out, then.",
+  "analysis.ins.contrast.placeTime.round.what": "{herePct} of the deaths in this area ({hits} of {total}) fall between {fromClock} and {toClock} of a round."
 }

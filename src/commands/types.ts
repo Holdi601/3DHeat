@@ -100,6 +100,10 @@ export interface Host {
   pickMatch(index: number | null): void;
   /** Whether one match is shown: the loaded data is one, or one is picked. */
   oneMatch(): boolean;
+  /** Whether the matches all begin at the same time of the data, so a span of time is the same part of each. */
+  oneClock(): boolean;
+  /** Whether a picked match is alone in what the view counts too; without a match column only the replay plays it alone. */
+  picksForCounts(): boolean;
   /** Seconds into the match shown; with `to` the span between the two. */
   seek(seconds: number, to?: number): void;
   setMode(mode: string): void;
@@ -113,7 +117,7 @@ export interface Host {
   addChart(areaId: string, by: string): string;
   compare(sides: CompareSide[], areaNames: string[]): void;
   /** The places with most rows, kills or deaths of what the view shows, fullest first. */
-  places(of: 'rows' | 'kills' | 'deaths', most: number): Promise<{ total: number; places: { x: number; z: number; radius: number; count: number }[] }>;
+  places(of: 'rows' | 'kills' | 'deaths', most: number, where?: CountQuery['where']): Promise<{ total: number; places: { x: number; z: number; radius: number; count: number }[] }>;
   count(q: CountQuery, signal?: AbortSignal): Promise<CountRow[]>;
   findStandouts(signal?: AbortSignal): Promise<FindingInfo[] | null>;
   findings(): FindingInfo[];

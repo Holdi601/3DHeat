@@ -16,14 +16,16 @@ import type { CompareScope } from '../volumes/compare';
 import { chunkAt, COMPARE_CHUNK, prepareCompare } from '../volumes/compareRun';
 import { rowShown } from '../volumes/compare';
 import type { FilterSpec } from '../state/types';
+import { matchesOf } from '../match/matches';
 import { storySteps, type StoryResult } from './story';
 import { validateSteps } from './validate';
 import { fightSteps, type FightTable } from './fights';
 import type { InsightNames } from './detectors';
-import { finishInsights, type ReportInfo } from './engine';
+import { finishInsights, judgedOn, type ReportInfo } from './engine';
 import { createInsightJob, gridFor, stepInsight, stepLevel, type InsightChunk, type InsightMeta } from './pass';
 import { createLensJob, safeFinishLens, stepLens, stepLensLevel, type LensOptions } from './lensMetrics';
 import type { Insight, InsightReport } from './types';
+import { insightView, teamsView, type InsightView } from './view';
 import { cqbSync, runCqb } from './cqb/run';
 import { mergeOutcome } from './outcomeInsights';
 import { behaviourColumns, createBehaviourJob, finishBehaviour, stepBehaviour, type BehaviourColumns } from './behaviour/feed';
@@ -57,6 +59,9 @@ export function analysisScope(sc: CompareScope): CompareScope {
 }
 
 interface Prep {
+  /** The data as loaded, and as counted (`view.ts`). */
+  from: Dataset;
+  view: InsightView;
   ds: Dataset;
   meta: InsightMeta;
   scope: CompareScope;
@@ -68,8 +73,6 @@ interface Prep {
   shooterCol: Uint32Array | null;
   /** Round and loadout columns for the behaviour analysis, where the data has them. */
   bcols: BehaviourColumns | null;
-  /** The match column standing in for sessions where none is mapped (`matchColumn`). */
-  match: Uint32Array | null;
   /** Rows left out of every count: a death said again, a wreck's positions (`ghostRows`). */
   ghost: Uint8Array | null;
   /** The rows covered (null for all) and their kills and deaths, once read (`readFights`). */
@@ -77,31 +80,20 @@ interface Prep {
   fights: FightTable | null;
 }
 
-/** Columns that name a row's match, in order of preference. */
-const MATCH_COLUMNS = /^(match|matchid|match_id|game|mission|recording)$/i;
-
-/**
- * Where the load mapped no session but the rows name their match (several
- * War Thunder battles loaded together, say): that column, so the findings are
- * counted, and checked, per match rather than as one long match.
- */
-export function matchColumn(ds: Dataset): { name: string; data: Uint32Array; count: number } | null {
-  if (ds.sessionId) return null;
-  const a = ds.attrs.find((x) => x.categories && x.categories.length > 1 && MATCH_COLUMNS.test(x.name));
-  return a && a.categories ? { name: a.name, data: a.data as Uint32Array, count: a.categories.length } : null;
-}
-
-function prepare(ds: Dataset, sc: CompareScope, level: Level | null): Prep {
+function* prepare(from: Dataset, sc: CompareScope, level: Level | null): Generator<void, Prep, void> {
   const scope = analysisScope(sc);
+  const shownAll = !scope.groupShown || scope.groupShown.every((v) => v !== 0);
+  const view = yield* insightView(from, scope.session < 0 && shownAll);
+  const ds = view.ds;
+  // The table of shown groups counts by team: with every one shown it says nothing, and the sides may be other ones now.
+  if (shownAll) scope.groupShown = null;
   const cmp = prepareCompare(ds, [], scope, null);
   // No directions: the insights do not read them, and the view yaw would be packed here, row by row.
   cmp.meta.hasDir = false;
   const b = ds.bounds;
   const ev = (k: string) => EVENT_KINDS.indexOf(k as (typeof EVENT_KINDS)[number]);
-  const match = matchColumn(ds);
   const meta: InsightMeta = {
     ...cmp.meta,
-    ...(match ? { sessions: match.count, sessionStart: null } : {}),
     grid: gridFor(b.minX, b.minZ, b.maxX, b.maxZ, unitsPerMetre(ds)),
     targetMap: taxonomyMap(ds, CANON.targetClass, VEHICLE_CLASSES),
     spawn: ev('spawn'),
@@ -110,6 +102,8 @@ function prepare(ds: Dataset, sc: CompareScope, level: Level | null): Prep {
   const shooter = shooterOf(ds);
   const model = level && level.kind === 'model' && !level.stream && level.vertices.length > 0 ? level : null;
   return {
+    from,
+    view,
     ds,
     meta,
     scope,
@@ -129,13 +123,13 @@ function prepare(ds: Dataset, sc: CompareScope, level: Level | null): Prep {
       rows: ds.count,
       hasLevel: !!model,
       upm: unitsPerMetre(ds),
-      sessionUnit: /round/i.test(match?.name ?? ds.roleColumns?.session ?? '') ? 'round' : 'match',
+      sessionUnit: view.unit,
+      manyMaps: view.manyMaps,
     },
     // Units in a metre, as the replay reckons it (`replayData.unitsPerMetre`): from the file's entity size.
     lens: { upm: unitsPerMetreOf(ds), events: { launch: ev('launch'), fire: ev('fire'), takeoff: ev('takeoff'), landing: ev('landing') }, shooterMap: shooter?.map },
     shooterCol: shooter?.col ?? null,
     bcols: behaviourColumns(ds),
-    match: match?.data ?? null,
     ghost: null,
     shown: null,
     fights: null,
@@ -146,11 +140,6 @@ function chunk(p: Prep, lo: number, n: number): { chunk: InsightChunk; transfer:
   const { chunk: c, transfer } = chunkAt(p.cmp, lo, n);
   // A death said again and a wreck's positions are no rows: without a place they are not counted.
   if (p.ghost) for (let j = 0; j < n; j++) if (p.ghost[lo + j]) c.px[j] = NaN;
-  if (p.match) {
-    const s = p.match.slice(lo, lo + n);
-    transfer.push(s.buffer as ArrayBuffer);
-    (c as { session: Uint32Array | null }).session = s;
-  }
   let target: Uint32Array | null = null;
   if (p.meta.targetMap) {
     const col = p.ds.attrs.find((a) => a.name === CANON.targetClass)?.data as Uint32Array | undefined;
@@ -200,9 +189,12 @@ function shooterOf(ds: Dataset): { col: Uint32Array; map: Int32Array } | null {
 }
 
 /** The people the report names by index, named; the matches counted where no column names them. */
-function resolve(r: InsightReport, ds: Dataset): InsightReport {
+function resolve(r: InsightReport, view: InsightView): InsightReport {
+  const ds = view.ds;
   if (r.dataset.matches <= 1 && (ds.recordingsAligned ?? 0) > 1) r.dataset.matches = ds.recordingsAligned!;
   for (const ins of r.insights) {
+    // Sides read from a column of their own are picked by that column.
+    if (view.sideColumn) ins.filters = ins.filters.map((f) => (f.by === 'team' ? { by: 'category', column: view.sideColumn!, values: f.values } : f));
     const i = ins.subject.personIndex;
     if (i === undefined) continue;
     const name = ds.personLabels[i] ?? `#${i}`;
@@ -275,13 +267,17 @@ const TESTED_FIRST = 6;
 function* finishStory(rep: InsightReport, p: Prep, pick: StoryPick, withStory: boolean, onMatch?: (done: number, of: number) => void): Generator<void, InsightReport, void> {
   const t0 = performance.now();
   let story: StoryResult = { insights: [], matches: [] };
+  // One match is told by its teams, whichever side they are on; several share only the sides.
+  const told = withStory && rep.dataset.matches > 0 && matchesOf(p.from).entries.length <= 1 ? yield* teamsView(p.from) : p.ds;
   if (withStory) {
     try {
-      story = yield* storySteps({ ds: p.ds, filters: pick.filters, session: p.scope.session, upm: p.info.upm ?? 1 }, onMatch);
+      story = yield* storySteps({ ds: told, filters: pick.filters, session: p.scope.session, upm: p.info.upm ?? 1 }, onMatch);
     } catch (e) {
       if ((e as Error).name === 'AbortError') throw e;
       console.warn('insights: the match story failed', e);
     }
+    // A place is of one map, and so is a side's better start.
+    if (p.view.manyMaps) story.insights = story.insights.filter((i) => !i.place && i.kind !== 'story.sides');
     const ids = story.matches.map((m) => m.id);
     for (const ins of story.insights) ins.matchIds = ids;
   }
@@ -298,7 +294,11 @@ function* finishStory(rep: InsightReport, p: Prep, pick: StoryPick, withStory: b
   let kept: Insight[] = [];
   let rejected: { id: string; kind: string; why: string }[] = [];
   try {
-    ({ kept, rejected } = yield* validateSteps({ ds: p.ds, report: rep, matches: story.matches, shown: p.shown }, [...story.insights, ...grid]));
+    const check = (ds: Dataset, list: Insight[]) => validateSteps({ ds, report: rep, matches: story.matches, shown: p.shown }, list);
+    const a = yield* check(told, story.insights);
+    const b = yield* check(p.ds, grid);
+    kept = [...a.kept, ...b.kept];
+    rejected = [...a.rejected, ...b.rejected];
   } catch (e) {
     if ((e as Error).name === 'AbortError') throw e;
     // Nothing unchecked is shown.
@@ -333,7 +333,7 @@ function drain<T>(g: Generator<void, T, void>): T {
 /** The whole thing on this thread: for the tests and small data. */
 /** `pick` adds the match story and the check (`finishStory`), as the panel shows it; without, the detectors' report. */
 export function insightsSync(ds: Dataset, scope: CompareScope, level: Level | null = null, pick: StoryPick | null = null): InsightReport {
-  const p = prepare(ds, scope, level);
+  const p = drain(prepare(ds, scope, level));
   drain(readFights(p));
   const job = createInsightJob(p.meta, p.scope);
   const lens = createLensJob(p.meta, p.scope, p.lens);
@@ -352,9 +352,9 @@ export function insightsSync(ds: Dataset, scope: CompareScope, level: Level | nu
   report.lens = safeFinishLens(lens, job, p.names.teams);
   if (report.lens) report.lens.behaviour = finishBehaviour(beh);
   // Close quarters and esports measures (`cqb/`), where the data carries them.
-  if (report.lens) report.lens.cqb = cqbSync(ds, scope);
-  mergeOutcome(report);
-  const named = resolve(report, ds);
+  if (report.lens) report.lens.cqb = cqbSync(p.ds, p.scope);
+  mergeOutcome(report, judgedOn(p.fights));
+  const named = resolve(report, p.view);
   return pick ? drain(finishStory(named, p, pick, true)) : named;
 }
 
@@ -421,14 +421,14 @@ export async function runInsights(ds: Dataset, scope: CompareScope, level: Level
     );
   check();
   tell('read', 0);
-  const p = prepare(ds, scope, level);
+  const p = await slices(prepare(ds, scope, level));
   await slices(readFights(p));
   check();
   tell('places', 0);
   // Close quarters and esports measures in their own worker, alongside (`cqb/run.ts`).
-  const cqb = runCqb(ds, scope, signal).catch(() => undefined);
+  const cqb = runCqb(p.ds, p.scope, signal).catch(() => undefined);
   const pick = opts.pick ?? { filters: [], session: p.scope.session };
-  const rep = resolve(await inWorker(p, signal, (f) => tell('places', f)), ds);
+  const rep = resolve(await inWorker(p, signal, (f) => tell('places', f)), p.view);
   check();
   if (onPartial) onPartial(await slices(finishStory(rep, p, pick, false)));
   tell('rounds', 0);
@@ -437,8 +437,8 @@ export async function runInsights(ds: Dataset, scope: CompareScope, level: Level
   if (c && rep.lens) {
     rep.lens.cqb = c;
     // What decided the rounds ranks among the findings.
-    mergeOutcome(rep);
-    resolve(rep, ds);
+    mergeOutcome(rep, judgedOn(p.fights));
+    resolve(rep, p.view);
     if (onPartial && rep.insights.some((i) => i.detector === 'outcome')) onPartial(await slices(finishStory(rep, p, pick, false)));
   }
   tell('players', 0);

@@ -21,6 +21,7 @@ import { ghostRowsSteps } from '../data/deaths';
 import { matchesOf, matchesSteps, type MatchEntry } from '../match/matches';
 import type { Dataset } from '../state/types';
 import { MID } from './pass';
+import { ROUND_TIME } from './view';
 import type { Insight, InsightClaim, InsightReport } from './types';
 
 /** Why a finding is left out whose numbers there is no way to count again. */
@@ -79,8 +80,11 @@ function* eventRows(ds: Dataset, matches: MatchEntry[], shown: Uint8Array | null
 
 type Claim = Extract<InsightClaim, { what: 'kills' | 'deaths' }>;
 
+/** More matches than a load has: a track and its match as one number. */
+const SPAN = 1 << 20;
+
 function rowFits(ds: Dataset, rows: Rows, c: Claim, r: number, tracks: Set<number> | null, grow: number): boolean {
-  if (tracks && !(ds.personId && tracks.has(ds.personId[r]))) return false;
+  if (tracks && !(ds.personId && tracks.has(c.inMatch ? ds.personId[r] * SPAN + rows.matchOf(r) : ds.personId[r]))) return false;
   if (c.team !== undefined && !(ds.teamId && ds.teamId[r] === c.team)) return false;
   if (c.match !== undefined && rows.matchOf(r) !== c.match) return false;
   const t = ds.time ? ds.time[r] : NaN;
@@ -134,7 +138,7 @@ function victimNear(ds: Dataset, rows: Rows, deathTimes: Float64Array, r: number
 
 /** The range a claim's count may take: [lo, hi]. */
 export function countClaim(ds: Dataset, rows: Rows, c: Claim, deathTimes: Float64Array): [number, number] {
-  const tracks = c.tracks ? new Set(c.tracks) : null;
+  const tracks = c.tracks ? new Set(c.inMatch ? c.tracks.map((t, i) => t * SPAN + c.inMatch![i]) : c.tracks) : null;
   if (c.what === 'deaths') {
     let lo = 0;
     let hi = 0;
@@ -273,6 +277,8 @@ function* countRows(ds: Dataset, rows: Rows, report: InsightReport, c: RowsClaim
 
 /** The seconds each row's match started at, over every match of the data. */
 function* startsOf(ds: Dataset): Generator<void, (r: number) => number, void> {
+  const round = ds.attrs.find((a) => !a.categories && ROUND_TIME.test(a.name.trim()));
+  if (round && ds.time) return (r) => ds.time![r] - round.data[r];
   const set = yield* matchesSteps(ds);
   const ids = set.via === 'column' ? (ds.attrs.find((a) => a.name === set.column)!.data as Uint32Array) : set.via === 'session' ? ds.sessionId : null;
   if (!ids) return () => set.entries[0]?.start ?? NaN;

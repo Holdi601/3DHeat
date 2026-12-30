@@ -4,13 +4,21 @@
  * it), or a share, ratio, sum or difference of two that belong together.
  */
 
-export function numbersIn(s: string): { value: number; digits: number; text: string }[] {
-  const out: { value: number; digits: number; text: string }[] = [];
+/** A number as a text says it, and where in the text. */
+export interface Said {
+  value: number;
+  digits: number;
+  text: string;
+  at: number;
+}
+
+export function numbersIn(s: string): Said[] {
+  const out: Said[] = [];
   // Times (4:27) are read as their seconds; stand-ins (P3) are not numbers.
   for (const m of s.matchAll(/(?<![\p{L}\p{N}_.,:])(\d+):(\d{2})(?::(\d{2}))?(?![\p{N}:])|(?<![\p{L}\p{N}_:])\d[\d.,\u00a0\u202f]*(?:\d)?/gu)) {
     const text = m[0].replace(/[.,\u00a0\u202f]+$/, '');
     if (m[1] !== undefined) {
-      out.push({ value: m[3] === undefined ? Number(m[1]) * 60 + Number(m[2]) : Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]), digits: 0, text });
+      out.push({ value: m[3] === undefined ? Number(m[1]) * 60 + Number(m[2]) : Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]), digits: 0, text, at: m.index });
       continue;
     }
     const plain = text.replace(/[\u00a0\u202f]/g, '');
@@ -18,9 +26,29 @@ export function numbersIn(s: string): { value: number; digits: number; text: str
     const grouped = /^\d{1,3}([.,]\d{3})+$/.test(plain);
     const reads = grouped ? [plain.replace(/[.,]/g, ''), ...(plain.match(/[.,]/g)!.length === 1 ? [plain.replace(',', '.')] : [])] : [plain.replace(/[.,](?=\d{3}(?:[.,]|$))/g, '').replace(',', '.')];
     const v = Number(reads[0]);
-    if (Number.isFinite(v)) out.push({ value: v, digits: grouped ? 0 : (reads[0].split('.')[1]?.length ?? 0), text });
+    if (Number.isFinite(v)) out.push({ value: v, digits: grouped ? 0 : (reads[0].split('.')[1]?.length ?? 0), text, at: m.index });
   }
   return out;
+}
+
+/** A number a step counted, and whose it is. */
+export interface Source {
+  n: number;
+  /** The step's id (`Runner`). */
+  step: number;
+  /** Its line in the step's result, from 0. */
+  row: number;
+  /** What the line is about, as the model read it; null for a place or a total. */
+  label: string | null;
+  /** What was counted: `kills`, `rows`, `count` ... */
+  key: string;
+}
+
+/** Where a number of the answer comes from: one count, or two it was worked out from. None: from the question or the data summary. */
+export interface Cite {
+  from: Source[];
+  /** The count is another line's than the sentence speaks of: whose. */
+  whose?: string;
 }
 
 /**
@@ -31,8 +59,11 @@ export function numbersIn(s: string): { value: number; digits: number; text: str
  */
 export class Counted {
   readonly all = new Set<number>();
-  readonly groups: number[][] = [];
-  private readonly totals = new Map<string, number[]>();
+  readonly groups: Source[][] = [];
+  readonly sources: Source[] = [];
+  /** The labels of each step's lines. */
+  readonly labels = new Map<number, string[]>();
+  private readonly totals = new Map<string, Source[]>();
 
   /** Every number in it, by itself. */
   add(v: unknown): void {
@@ -44,57 +75,122 @@ export class Counted {
     } else if (v && typeof v === 'object') for (const x of Object.values(v)) this.add(x);
   }
 
-  /** A command's result: its numbers, and which of them belong together. */
-  result(v: unknown): void {
+  /** A command's result: its numbers, which of them belong together, and the step they are from. */
+  result(v: unknown, step = 0): void {
     this.add(v);
-    const by = new Map<string, number[]>();
+    const by = new Map<string, Source[]>();
+    const lines = linesOf(v);
+    const names: string[] = [];
+    lines.forEach((line, row) => {
+      const label = typeof line.label === 'string' && line.label !== 'total' ? line.label : null;
+      if (label) names.push(label);
+      for (const [key, n] of Object.entries(line)) {
+        if (typeof n === 'string' && key === 'text') for (const x of numbersIn(n)) this.sources.push({ n: x.value, step, row, label: null, key });
+        if (typeof n !== 'number') continue;
+        const s: Source = { n: Math.abs(n), step, row, label, key };
+        this.sources.push(s);
+        if (!PLACE.has(key)) by.set(key, [...(by.get(key) ?? []), s]);
+        if (line.label === 'total') this.totals.set(key, [...(this.totals.get(key) ?? []), s].slice(-8));
+      }
+    });
+    if (step) this.labels.set(step, names);
     const total = (v as { total?: unknown } | null)?.total;
-    const walk = (x: unknown) => {
-      if (Array.isArray(x)) x.forEach(walk);
-      else if (x && typeof x === 'object')
-        for (const [k, n] of Object.entries(x)) {
-          if (typeof n !== 'number') walk(n);
-          else if (!PLACE.has(k)) by.set(k, [...(by.get(k) ?? []), Math.abs(n)]);
-          if (typeof n === 'number' && (x as { label?: unknown }).label === 'total') this.totals.set(k, [...(this.totals.get(k) ?? []), n].slice(-8));
-        }
-    };
-    walk(v);
-    by.delete('total');
-    for (const g of by.values()) this.groups.push(typeof total === 'number' ? [...g, total] : g);
+    const all: Source[] = typeof total === 'number' ? [{ n: Math.abs(total), step, row: -1, label: null, key: 'total' }] : [];
+    this.sources.push(...all);
+    for (const g of by.values()) this.groups.push([...g, ...all]);
   }
 
-  pairs(): number[][] {
+  pairs(): Source[][] {
     return [...this.groups, ...this.totals.values()];
   }
+}
+
+/** The lines of a result: a list, or the places of `busiest_places`. */
+export function linesOf(v: unknown): Record<string, unknown>[] {
+  const list = Array.isArray(v) ? v : v && typeof v === 'object' ? (Object.values(v).find(Array.isArray) as unknown[] | undefined) : undefined;
+  return (list ?? []).filter((x): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x));
 }
 
 /** Measures of a place, not of how much: a ratio of two of them says nothing. */
 const PLACE = new Set(['x', 'z', 'radius', 'number', 'kd']);
 
+const near = (a: number, want: number, digits: number) => Math.abs(a - want) <= 0.5 * 10 ** -digits + 1e-9 || (digits === 0 && want >= 1000 && Math.abs(a - want) / want < 0.005);
+/** Counting words ("the 2 sides", "3 steps") say nothing about the data. */
+const word = (v: number, digits: number) => digits === 0 && v <= 3;
+
+const says = (sentence: string, label: string) => {
+  const i = sentence.toLowerCase().indexOf(label.toLowerCase());
+  return i >= 0 && !/[\p{L}\p{N}]/u.test(sentence[i - 1] ?? '') && !/[\p{L}\p{N}]/u.test(sentence[i + label.length] ?? '');
+};
+
+/** What backs a number said in `sentence`; null when nothing does. */
+export function cite(value: number, digits: number, sentence: string, known: Counted): Cite | null {
+  // The line the sentence is about first, then the later step.
+  const rank = (s: Source) => (s.label && says(sentence, s.label) ? 2 : s.label ? 0 : 1);
+  const best = (list: Source[][]) => list.map((from) => ({ from, r: Math.min(...from.map(rank)) * 1e6 + Math.max(...from.map((x) => x.step)) })).sort((a, b) => b.r - a.r)[0]?.from;
+  const said = known.sources.filter((s) => near(s.n, value, digits));
+  const direct = best(said.map((s) => [s]));
+  const given = !said.length && [...known.all].some((k) => near(k, value, digits) || near(k * 100, value, digits));
+  if (direct && rank(direct[0]) > 0) return { from: direct };
+  const shares = known.sources.filter((s) => near(s.n * 100, value, digits)).map((s) => [s]);
+  if (word(value, digits)) return { from: [] };
+  const two: Source[][] = [];
+  for (const g of known.pairs())
+    for (const a of g)
+      for (const b of g) {
+        const [x, y] = [a.n, b.n];
+        if (
+          near(x - y, value, digits) ||
+          near(x + y, value, digits) ||
+          (y && (near(x / y, value, digits) || near((100 * x) / y, value, digits) || near(100 * (x / y - 1), value, digits) || near((100 * x) / (x + y), value, digits)))
+        )
+          two.push(a === b ? [a] : [a, b]);
+      }
+  if (!direct) return given ? { from: [] } : shares.length ? { from: best(shares)! } : two.length ? { from: best(two)! } : null;
+  // The number is there, but the sentence names others of that list and not the one it was counted for.
+  const others = (known.labels.get(direct[0].step) ?? []).some((l) => says(sentence, l));
+  const other = best(two);
+  if (others && other && other.every((s) => rank(s) > 0)) return { from: other };
+  return others ? { from: direct, whose: direct[0].label! } : { from: direct };
+}
+
 /** The numbers of `answer` that nothing in `known` backs, as written. */
 export function unbacked(answer: string, known: Counted): string[] {
-  const list = [...known.all];
-  const near = (a: number, want: number, digits: number) => Math.abs(a - want) <= 0.5 * 10 ** -digits + 1e-9 || (digits === 0 && want >= 1000 && Math.abs(a - want) / want < 0.005);
-  const groups = known.pairs();
   return numbersIn(answer)
-    .filter(({ value, digits }) => {
-      // Counting words ("the 2 sides", "3 steps") say nothing about the data.
-      if (digits === 0 && value <= 3) return false;
-      if (list.some((k) => near(k, value, digits) || near(k * 100, value, digits))) return false;
-      for (const g of groups)
-        for (const a of g)
-          for (const b of g) {
-            if (near(a - b, value, digits) || near(a + b, value, digits)) return false;
-            if (b && (near(a / b, value, digits) || near((100 * a) / b, value, digits) || near(100 * (a / b - 1), value, digits) || near((100 * a) / (a + b), value, digits))) return false;
-          }
-      return true;
-    })
+    .filter(({ value, digits }) => !word(value, digits) && !cite(value, digits, answer, known))
     .map((n) => n.text);
 }
 
+const sentences = (answer: string) => answer.match(/[^\n.!?]*(?:[.,!?:](?=\S)[^\n.!?]*)*(?:[.!?]+|\n+|$)\s*/g)?.filter((x) => x) ?? [answer];
+
 /** The answer without the sentences those numbers stand in. */
 export function withoutUnbacked(answer: string, known: Counted): { text: string; left: number } {
-  const parts = answer.match(/[^\n.!?]*(?:[.,!?:](?=\S)[^\n.!?]*)*(?:[.!?]+|\n+|$)\s*/g)?.filter((x) => x) ?? [answer];
+  const parts = sentences(answer);
   const keep = parts.filter((p) => !unbacked(p, known).length);
   return { text: keep.join('').trim(), left: parts.length - keep.length };
+}
+
+/** The answer in pieces: its numbers each with where they come from, the words between them. */
+export interface Part {
+  text: string;
+  cite?: Cite;
+}
+
+export function parts(answer: string, known: Counted): Part[] {
+  const out: Part[] = [];
+  let words = '';
+  for (const sentence of sentences(answer)) {
+    let at = 0;
+    for (const n of numbersIn(sentence)) {
+      const c = cite(n.value, n.digits, sentence, known);
+      if (!c?.from.length) continue;
+      if (n.at > at || words) out.push({ text: words + sentence.slice(at, n.at) });
+      words = '';
+      out.push({ text: n.text, cite: c });
+      at = n.at + n.text.length;
+    }
+    words += sentence.slice(at);
+  }
+  if (words) out.push({ text: words });
+  return out.filter((p) => p.text);
 }

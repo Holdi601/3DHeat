@@ -47,7 +47,8 @@ export function showInsight(ins: Insight, engine: Framer | null, base: FilterSpe
   st.setFilters([...base.filter((f) => !specs.some((s) => sameSlot(f, s))), ...specs]);
   const p = ins.place;
   if (p && engine && frame) engine.frameAround(p.x, p.y, p.z, Math.max(p.radius * 1.6, p.cell * 2));
-  if (ins.time && ds.time && ins.detector !== 'story') {
+  // Seconds of every round are no one moment to go to.
+  if (ins.time && !ins.time.round && ds.time && ins.detector !== 'story') {
     const ss = ds.sessionStart;
     const s = st.team.session;
     const at = (ss && s >= 0 && s < ss.length ? ss[s] : ds.timeRange[0]) + ins.time.to;

@@ -42,6 +42,16 @@ describe('the command layer', () => {
     expect(r.steps.every((s) => s.undone)).toBe(true);
   });
 
+  it('moves the camera to the busiest place, and back', async () => {
+    const { host, state } = fakeHost();
+    const was = state();
+    const r = new Runner(host);
+    await r.run('busiest_places', { of: 'kills' });
+    expect(state()).not.toBe(was);
+    await r.undoAll();
+    expect(state()).toBe(was);
+  });
+
   it('takes one step back in any order, without the later ones losing theirs', async () => {
     const { host, s, state } = fakeHost();
     const was = state();

@@ -72,9 +72,63 @@
 
 .ask-step {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   list-style: none;
+}
+
+/* A number of the answer: the step it was counted in is a click away. */
+.ask-number {
+  display: inline;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px dotted var(--text-dim);
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.ask-number:hover,
+.ask-number:focus-visible {
+  border-bottom: 1px solid var(--accent);
+}
+
+.ask-number.other {
+  border-bottom-color: var(--warm);
+}
+
+.ask-counted {
+  flex: 1 0 100%;
+  max-height: 200px;
+  overflow: auto;
+  margin: 2px 0 6px;
+}
+
+.ask-counted table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.ask-counted th,
+.ask-counted td {
+  padding: 2px 6px;
+  border-bottom: 1px solid var(--line-soft);
+  text-align: right;
+}
+
+.ask-counted th:first-child,
+.ask-counted td:first-child {
+  text-align: left;
+}
+
+.ask-counted tr.on td {
+  background: var(--line);
+  font-weight: 600;
 }
 
 .ask-step-go {

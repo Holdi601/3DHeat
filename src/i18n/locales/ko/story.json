@@ -83,5 +83,17 @@
   "analysis.ins.story.spot.none.what": "폭 약 {sizeMetres}의 이 자리에서 {team}은(는) 적 차량 {kills}{kills, plural, other {대}}를 격파했고, 여기서는 한 대도 잃지 않았습니다.",
   "analysis.ins.story.spotMany.none.what": "{allMatches}경기 중 {matches}경기에서 {team}은(는) 폭 약 {sizeMetres}의 이 자리에서 쐈습니다: 적 차량 {kills}{kills, plural, other {대}} 격파, 여기서는 한 대도 잃지 않았습니다.",
   "analysis.ins.story.trap.none.what": "{team}은(는) 폭 약 {sizeMetres}의 이 자리에서 차량 {losses}{losses, plural, other {대}}를 잃었고, 여기서는 하나도 격파하지 못했습니다.",
-  "analysis.ins.story.trapMany.none.what": "{allMatches}경기 중 {matches}경기에서 {team}은(는) 폭 약 {sizeMetres}의 이 자리에서 차량을 잃었습니다: {losses}대를 잃고, 여기서는 하나도 격파하지 못했습니다."
+  "analysis.ins.story.trapMany.none.what": "{allMatches}경기 중 {matches}경기에서 {team}은(는) 폭 약 {sizeMetres}의 이 자리에서 차량을 잃었습니다: {losses}대를 잃고, 여기서는 하나도 격파하지 못했습니다.",
+  "analysis.ins.story.people.result.what": "Won by {team}: they died {losses} {losses, plural, one {time} other {times}}, {other} {otherLosses}.",
+  "analysis.ins.story.people.result.why": "The side that keeps more players alive has more of them in the next fight.",
+  "analysis.ins.story.people.score.what": "{team} died {losses} {losses, plural, one {time} other {times}}, {other} {otherLosses}.",
+  "analysis.ins.story.people.turn.what": "The match turned between {fromClock} and {toClock}: {other} died {otherLosses} {otherLosses, plural, one {time} other {times}} there, {team} {losses}.",
+  "analysis.ins.story.people.player.what": "{player} ({team}) made {kills} kills and died {deaths} {deaths, plural, one {time} other {times}}: the best on their side.",
+  "analysis.ins.story.people.playerMany.what": "{player} made {kills} kills in {matches} matches and died {deaths} {deaths, plural, one {time} other {times}}: more kills a match than anyone else.",
+  "analysis.ins.story.people.spot.what": "From this spot about {sizeMetres} across, {team} made {kills} kills and died there {losses} {losses, plural, one {time} other {times}}.",
+  "analysis.ins.story.people.spotMany.what": "In {matches} of {allMatches} matches {team} made kills from this spot about {sizeMetres} across: {kills} kills, {losses} {losses, plural, one {death} other {deaths}} there.",
+  "analysis.ins.story.people.trap.what": "{team} died {losses} {losses, plural, one {time} other {times}} in this spot about {sizeMetres} across and made {kills} {kills, plural, one {kill} other {kills}} from it.",
+  "analysis.ins.story.people.trapMany.what": "In {matches} of {allMatches} matches {team} died in this spot about {sizeMetres} across: {losses} deaths, {kills} {kills, plural, one {kill} other {kills}} from it.",
+  "insights.moment.killed": "{clock} {killer} killed {victim}",
+  "insights.moment.died": "{clock} {victim} died"
 }

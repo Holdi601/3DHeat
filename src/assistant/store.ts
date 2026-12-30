@@ -18,7 +18,7 @@ import { aiConfig, keepKey, useAi, type AiSettings } from '../insights/ai/settin
 import type { Engine } from '../render/engine';
 import { useStore } from '../state/store';
 import { useVersus } from '../ui/versus/VersusPanel';
-import { Talk, type Offer } from './ask';
+import { Talk, type Answer, type Offer } from './ask';
 
 export interface OfferShown extends Offer {
   id: number;
@@ -36,6 +36,11 @@ export interface Exchange {
   /** What the model writes now, not checked yet. */
   writing: string;
   text: string;
+  /** The text in pieces, its numbers with the step they were counted in. */
+  parts: Answer['parts'];
+  whose: Answer['whose'];
+  /** Since when (ms) nothing of the model's turn has come; null while it speaks or nothing is asked. */
+  waitingSince: number | null;
   left: number;
   cut: boolean;
   stopped: boolean;
@@ -50,9 +55,18 @@ interface AskState {
   waiting: { question: string; text: string } | null;
   /** Counts up when a step was undone: the steps are the runner's own objects. */
   rev: number;
+  /** The step whose counts are open, and the lines of them that a number was clicked for. */
+  opened: { step: number; rows: number[] } | null;
 }
 
-export const useAssistant = create<AskState>(() => ({ list: [], busy: null, waiting: null, rev: 0 }));
+export const useAssistant = create<AskState>(() => ({ list: [], busy: null, waiting: null, rev: 0, opened: null }));
+
+/** Opens what a step counted, at the lines given; the same again closes it. */
+export function openStep(step: number, rows: number[] = []): void {
+  const o = useAssistant.getState().opened;
+  const same = o?.step === step && String(o.rows) === String(rows);
+  useAssistant.setState({ opened: same ? null : { step, rows } });
+}
 
 let engine: Engine | null = null;
 /** The view the commands work on. */
@@ -141,7 +155,7 @@ async function send(question: string): Promise<void> {
   const id = next++;
   const c = new AbortController();
   stopper = c;
-  const x: Exchange = { id, question, steps: [], offers: [], writing: '', text: '', left: 0, cut: false, stopped: false, error: null };
+  const x: Exchange = { id, question, steps: [], offers: [], writing: '', text: '', parts: [], whose: [], waitingSince: null, left: 0, cut: false, stopped: false, error: null };
   useAssistant.setState((s) => ({ list: [...s.list, x], busy: id }));
   let frame: ReturnType<typeof setTimeout> | null = null;
   let writing = '';
@@ -160,6 +174,7 @@ async function send(question: string): Promise<void> {
           patch(id, (e) => ({ steps: [...e.steps, step], writing: '' }));
         },
         offer: (o) => patch(id, (e) => ({ offers: [...e.offers, { ...o, id: next++ }] })),
+        waiting: (yes) => patch(id, () => ({ waitingSince: yes ? Date.now() : null })),
         // Pieces come faster than frames: shown ten times a second.
         writing: (text) => {
           writing = text;
@@ -168,14 +183,14 @@ async function send(question: string): Promise<void> {
       },
       c.signal,
     );
-    patch(id, () => ({ text: a.text, left: a.left, cut: a.cut }));
+    patch(id, () => ({ text: a.text, parts: a.parts, whose: a.whose, left: a.left, cut: a.cut }));
   } catch (e) {
     // The talk ended in the middle of a turn: the next question starts a new one.
     talk = null;
     patch(id, () => (c.signal.aborted ? { stopped: true } : { error: e }));
   } finally {
     if (frame) clearTimeout(frame);
-    patch(id, () => ({ writing: '' }));
+    patch(id, () => ({ writing: '', waitingSince: null }));
     if (useAssistant.getState().busy === id) useAssistant.setState({ busy: null });
   }
 }
@@ -249,5 +264,5 @@ export function undoLast(): boolean {
 export function newTalk(): void {
   stop();
   talk = null;
-  useAssistant.setState({ list: [], waiting: null });
+  useAssistant.setState({ list: [], waiting: null, opened: null });
 }

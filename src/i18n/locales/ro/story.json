@@ -83,5 +83,17 @@
   "analysis.ins.story.spot.none.what": "Din acest loc lat de vreo {sizeMetres}, {team} a distrus {kills} {kills, plural, one {vehicul inamic} few {vehicule inamice} other {de vehicule inamice}} și n-a pierdut acolo niciunul.",
   "analysis.ins.story.spotMany.none.what": "În {matches} din {allMatches} meciuri {team} a tras din acest loc lat de vreo {sizeMetres}: {kills} {kills, plural, one {vehicul inamic distrus} few {vehicule inamice distruse} other {de vehicule inamice distruse}}, niciunul pierdut acolo.",
   "analysis.ins.story.trap.none.what": "{team} a pierdut {losses} {losses, plural, one {vehicul} few {vehicule} other {de vehicule}} în acest loc lat de vreo {sizeMetres} și n-a distrus nimic de acolo.",
-  "analysis.ins.story.trapMany.none.what": "În {matches} din {allMatches} meciuri {team} a pierdut vehicule în acest loc lat de vreo {sizeMetres}: {losses} pierdute, nimic distrus de acolo."
+  "analysis.ins.story.trapMany.none.what": "În {matches} din {allMatches} meciuri {team} a pierdut vehicule în acest loc lat de vreo {sizeMetres}: {losses} pierdute, nimic distrus de acolo.",
+  "analysis.ins.story.people.result.what": "Won by {team}: they died {losses} {losses, plural, one {time} other {times}}, {other} {otherLosses}.",
+  "analysis.ins.story.people.result.why": "The side that keeps more players alive has more of them in the next fight.",
+  "analysis.ins.story.people.score.what": "{team} died {losses} {losses, plural, one {time} other {times}}, {other} {otherLosses}.",
+  "analysis.ins.story.people.turn.what": "The match turned between {fromClock} and {toClock}: {other} died {otherLosses} {otherLosses, plural, one {time} other {times}} there, {team} {losses}.",
+  "analysis.ins.story.people.player.what": "{player} ({team}) made {kills} kills and died {deaths} {deaths, plural, one {time} other {times}}: the best on their side.",
+  "analysis.ins.story.people.playerMany.what": "{player} made {kills} kills in {matches} matches and died {deaths} {deaths, plural, one {time} other {times}}: more kills a match than anyone else.",
+  "analysis.ins.story.people.spot.what": "From this spot about {sizeMetres} across, {team} made {kills} kills and died there {losses} {losses, plural, one {time} other {times}}.",
+  "analysis.ins.story.people.spotMany.what": "In {matches} of {allMatches} matches {team} made kills from this spot about {sizeMetres} across: {kills} kills, {losses} {losses, plural, one {death} other {deaths}} there.",
+  "analysis.ins.story.people.trap.what": "{team} died {losses} {losses, plural, one {time} other {times}} in this spot about {sizeMetres} across and made {kills} {kills, plural, one {kill} other {kills}} from it.",
+  "analysis.ins.story.people.trapMany.what": "In {matches} of {allMatches} matches {team} died in this spot about {sizeMetres} across: {losses} deaths, {kills} {kills, plural, one {kill} other {kills}} from it.",
+  "insights.moment.killed": "{clock} {killer} killed {victim}",
+  "insights.moment.died": "{clock} {victim} died"
 }

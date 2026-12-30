@@ -189,13 +189,26 @@ try {
     await idle();
     const x = await last();
     expect(!x.error, x.error);
-    expect(x.steps.length === 4, `${x.steps}`);
+    // The weapon the question names is counted first, then the four steps asked for.
+    expect(x.steps.length === 5, `${x.steps}`);
     expect(x.left === 1 && !x.text.includes('912345'), x.text);
     const now = await view();
     expect(now.filters !== was.filters && now.areas.includes('Ridge') && far(now.camera, was.camera) > 1, JSON.stringify(now));
     for (const p of players) expect(!got.join('').includes(p), `"${p}" went out`);
     await shot('4-answer');
     return x.text;
+  });
+
+  await step('a number of the answer opens the step it was counted in, at its line', async () => {
+    const n = win.locator('.ask-number').first();
+    expect(/Rows/.test(await n.getAttribute('title')), 'it does not say what was counted');
+    await n.click();
+    await win.locator('.ask-counted tr.on').waitFor();
+    const digits = (t) => t.replace(/\D/g, '');
+    expect(digits(await win.locator('.ask-counted tr.on').innerText()).includes(digits(await n.innerText())), 'another line is marked');
+    await shot('4-number');
+    await n.click();
+    expect(!(await win.locator('.ask-counted').count()), 'it does not close');
   });
 
   await step('one step taken back, the others stay; then all of them', async () => {

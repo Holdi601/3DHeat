@@ -30,10 +30,12 @@ const ONE = [205, 605];
  * a quarter of red's kills are made from one spot (the power position), the
  * first red player makes 40% of red's kills, and half of blue's lives end
  * within half a minute of the spawn (the spawn trap). Without it, kills and
- * deaths fall anywhere on the way, by anyone.
+ * deaths fall anywhere on the way, by anyone. With `ambush` a third of the
+ * lives that end, end in the gap.
  */
-function synth(planted: boolean, matches = 30, seed = 7, oneMatch = false): Dataset {
+function synth(planted: boolean, matches = 30, seed = 7, oneMatch = false, ambush = false): Dataset {
   const r = rng(seed);
+  const r2 = rng(seed + 1);
   type Row = { x: number; z: number; t: number; p: number; s: number; e: number; team: number; life: number };
   const rows: Row[] = [];
   const P = 12;
@@ -54,14 +56,15 @@ function synth(planted: boolean, matches = 30, seed = 7, oneMatch = false): Data
         const len = early ? 10 + r() * 20 : 60 + r() * 200;
         const end = Math.min(300, t + len);
         const dies = end < 300;
-        for (let k = 0; t + k <= end; k++) {
+        const last = ambush && dies && r2() < 0.33 ? Math.floor(end - t) >> 1 : Math.floor(end - t);
+        for (let k = 0; k <= last; k++) {
           const f = k / Math.max(1, end - t);
           const [x, z] =
             f < 0.5
               ? [sx + (CHOKE[0] - sx) * f * 2, sz + (CHOKE[1] - sz) * f * 2]
               : [CHOKE[0] + (ex - CHOKE[0]) * (f - 0.5) * 2, CHOKE[1] + (ez - CHOKE[1]) * (f - 0.5) * 2];
-          rows.push({ x: x + (r() - 0.5) * 4, z: z + (r() - 0.5) * 4, t: t0 + t + k, p, s, e: 0, team, life: t + k + 1 <= end ? 1 : 0 });
-          if (dies && t + k + 1 > end) deaths.push({ t: t0 + t + k + 0.5, x, z, victim: p });
+          rows.push({ x: x + (r() - 0.5) * 4, z: z + (r() - 0.5) * 4, t: t0 + t + k, p, s, e: 0, team, life: k < last ? 1 : 0 });
+          if (dies && k === last) deaths.push({ t: t0 + t + k + 0.5, x, z, victim: p });
         }
         t = end + 5;
       }
@@ -171,8 +174,9 @@ describe('insights', () => {
     expect(o[0].filters).toEqual([{ by: 'person', values: ['p0'] }]);
   });
 
-  it('finds the choke point', () => {
-    const c = of('flow.choke');
+  it('finds the narrow way people die in, and leaves a narrow way that costs nobody more than elsewhere unsaid', () => {
+    expect(of('flow.choke')).toEqual([]);
+    const c = insightsSync(synth(false, 30, 7, false, true), FULL_SCOPE, null).insights.filter((i) => i.kind === 'flow.choke');
     expect(c.length).toBeGreaterThan(0);
     expect(Math.min(...c.map((i) => Math.hypot(i.place!.x - CHOKE[0], i.place!.z - CHOKE[1])))).toBeLessThan(30);
   });

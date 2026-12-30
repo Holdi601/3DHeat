@@ -110,7 +110,7 @@ function values(ins: Insight, report: InsightReport | null, samples: boolean): R
   out.conf = t(`insights.conf.${ins.confidence.level}`);
   out.tests = int(ins.confidence.tests);
   out.q = ins.confidence.q < 1e-4 ? ins.confidence.q.toExponential(0) : num(ins.confidence.q, 3);
-  out.matches = int(report?.dataset.matches ?? 1);
+  out.matches = int(Number(ins.sentence.params.matches ?? report?.dataset.matches ?? 1));
   out.detector = t(`insights.det.${ins.detector}`);
   return out;
 }
@@ -168,7 +168,8 @@ function plainStory(ins: Insight, v: Record<string, string>): PlainInsight {
   const zeroOf: Record<string, string> = { player: 'deaths', playerMany: 'deaths', spot: 'losses', spotMany: 'losses', trap: 'kills', trapMany: 'kills', turn: 'losses' };
   const zero = zeroOf[ins.kind.slice('story.'.length)];
   const none = !!zero && Number(ins.sentence.params[zero] ?? e[zero]) === 0 && has(`${k}.none.what`);
-  const what = none ? say(`${k}.none.what`) : ins.variant && has(`${k}.${ins.variant}.what`) ? say(`${k}.${ins.variant}.what`) : say(`${k}.what`);
+  const onFoot = `analysis.ins.story.people.${ins.kind.slice('story.'.length)}`;
+  const what = ins.people && has(`${onFoot}.what`) ? say(`${onFoot}.what`) : none ? say(`${k}.none.what`) : ins.variant && has(`${k}.${ins.variant}.what`) ? say(`${k}.${ins.variant}.what`) : say(`${k}.what`);
   // The reasons a player stood out, one sentence each, in the order found.
   const parts = (ins.variant ?? '').split('+').filter(Boolean);
   const compare = [ins.variant && has(`${k}.${ins.variant}.compare`) ? say(`${k}.${ins.variant}.compare`) : say(`${k}.compare`), ...parts.map((p) => say(`analysis.ins.story.why.${p}`))]
@@ -181,7 +182,7 @@ function plainStory(ins: Insight, v: Record<string, string>): PlainInsight {
   return {
     what: cap(what),
     compare: cap(compare),
-    why: cap(say(`${k}.why`)),
+    why: cap(ins.people && has(`${onFoot}.why`) ? say(`${onFoot}.why`) : say(`${k}.why`)),
     todo: cap(say(`${k}.do`)),
     evidence: t('analysis.ins.story.evidence'),
   };

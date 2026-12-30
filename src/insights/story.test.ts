@@ -222,3 +222,59 @@ describe('places fitted to their events', () => {
     expect(h).toHaveLength(4);
   });
 });
+
+describe('vehicles over several matches', () => {
+  /** Eight matches: a duel every 20 s, Ash's side the winner of all but the last. `drives` says what a track is in a match, `sent` what a ship sent out. */
+  function matches(drives: (track: string, m: number) => string, sent: string[] = []): Dataset {
+    const rows: (Row & { m: number })[] = [];
+    for (let m = 0; m < 8; m++) {
+      const t0 = m * 1000;
+      const add = (list: Row[]) => rows.push(...list.map((r) => ({ ...r, m })));
+      const [us, them] = [['Ash #1', 'Birch #1', 'Cork #1'], ['Cedar', 'Dune', 'Elm']];
+      for (const u of us) add(life(u, t0, t0 + 200, Infinity, 500, 500));
+      for (const u of sent) add(life(u, t0, t0 + 200, Infinity, 600, 600));
+      for (let k = 0; k < 9; k++) {
+        const v = `${them[k % 3]} #${m}${Math.floor(k / 3)}`;
+        const t = t0 + 20 * k + 10;
+        add([...life(v, t - 9, t + 3, t, 100, 100), ...destroy(t, us[k % 3], v, [100, 100], [500, 500], 0)]);
+      }
+      add([...life(`Elm #${m}9`, t0 + 185, t0 + 200, Infinity, 100, 100), ...destroy(t0 + 198, `Elm #${m}9`, 'Cork #1', [500, 500], [100, 100], 0)]);
+    }
+    rows.sort((a, b) => a.t - b.t);
+    const d = dataset(rows);
+    const col = (name: string, f: (r: Row & { m: number }) => string): AttributeColumn => {
+      const of = rows.map(f);
+      const categories = [...new Set(of)];
+      return { name, kind: 'category', data: Uint32Array.from(of, (x) => categories.indexOf(x)), min: 0, max: categories.length - 1, categories };
+    };
+    return {
+      ...d,
+      sessionId: Uint32Array.from(rows, (r) => r.m),
+      sessionLabels: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
+      attrs: [...d.attrs, col('Vehicle', (r) => drives(r.track, r.m)), col('kind', (r) => (/plane/.test(drives(r.track, r.m)) ? 'aircraft' : 'tank')), col('unitKind', (r) => (sent.includes(r.track) ? 'aircraft' : ''))],
+    } as Dataset;
+  }
+  const found = (d: Dataset) => {
+    const { insights, matches: list } = storyOf({ ds: d, filters: [], session: -1, upm: 1 });
+    const v = insights.filter((i) => i.kind.startsWith('story.vehicle'));
+    expect(validateInsights({ ds: d, report: {} as InsightReport, matches: list, shown: null }, v).rejected).toEqual([]);
+    return v.map((i) => [i.kind, i.sentence.params.vehicle, i.evidence.kills, i.evidence.lives]);
+  };
+
+  it('counts what a track drives in each match, not in its first', () => {
+    // Ash, Birch and Cork change over to the badger after four matches: their tracks keep their names.
+    const d = matches((t, m) => (/^(Ash|Birch|Cork)/.test(t) ? (m < 4 ? 'otter' : 'badger') : 'mole'));
+    expect(found(d)).toContainEqual(['story.vehicleStrong', 'badger', 36, 12]);
+    expect(found(d)).toContainEqual(['story.vehicleStrong', 'otter', 36, 12]);
+  });
+
+  it('does not count what a ship sent out as lives of the ship', () => {
+    const d = matches((t) => (/^(Ash|Birch|Cork)/.test(t) ? 'otter' : 'mole'), ['Ash #sent1', 'Ash #sent2', 'Birch #sent1']);
+    expect(found(d).find((x) => x[1] === 'otter')?.[3]).toBe(24);
+  });
+
+  it('measures a vehicle against its like, not aircraft against tanks', () => {
+    const d = matches((t) => (/^(Ash|Birch|Cork)/.test(t) ? 'plane' : 'mole'));
+    expect(found(d)).toEqual([]);
+  });
+});

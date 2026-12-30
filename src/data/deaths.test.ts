@@ -12,6 +12,7 @@ interface Row {
   alive?: number;
   health?: number;
   round?: string;
+  match?: string;
 }
 
 function dataset(rows: Row[], persons: number): Dataset {
@@ -26,6 +27,10 @@ function dataset(rows: Row[], persons: number): Dataset {
   if (rows.some((r) => r.round !== undefined)) {
     const rounds = [...new Set(rows.map((r) => r.round ?? ''))];
     attrs.push({ name: 'round', kind: 'category', data: Uint32Array.from(rows, (r) => rounds.indexOf(r.round ?? '')), min: 0, max: rounds.length - 1, categories: rounds });
+  }
+  if (rows.some((r) => r.match !== undefined)) {
+    const of = [...new Set(rows.map((r) => r.match ?? ''))];
+    attrs.push({ name: 'match', kind: 'category', data: Uint32Array.from(rows, (r) => of.indexOf(r.match ?? '')), min: 0, max: of.length - 1, categories: of });
   }
   return {
     id: 'deaths',
@@ -62,6 +67,21 @@ describe('deaths', () => {
     const ghost = ghostRows(d)!;
     const event = d.attrs[0];
     expect([...event.data].map((v, r) => [event.categories![v], ghost[r]]).filter(([c]) => c === 'death')).toEqual([['death', 0], ['death', 0]]);
+  });
+
+  it('counts every death of a player who is in several matches at once: they run on one clock', () => {
+    const rows: Row[] = [];
+    for (let t = 0; t <= 30; t++) for (const m of ['a', 'b']) rows.push({ p: 0, t, match: m, alive: m === 'a' && t >= 5 && t < 20 ? 0 : m === 'b' && t >= 6 && t < 25 ? 0 : 1 });
+    rows.push({ p: 0, t: 5, event: 'death', match: 'a' }, { p: 0, t: 6, event: 'death', match: 'b' }, { p: 0, t: 8, event: 'dead', match: 'b' });
+    const d = dataset(rows, 1);
+    const ghost = ghostRows(d)!;
+    const [event, match] = [d.attrs[0], d.attrs.find((a) => a.name === 'match')!];
+    const of = (name: string) => [...event.data].flatMap((v, r) => (event.categories![v] === name ? [ghost[r]] : []));
+    expect(of('death')).toEqual([0, 0]);
+    expect(of('dead')).toEqual([1]);
+    // The wreck of the one match hides nobody of the other.
+    const at22 = [...d.time!].flatMap((t, r) => (t === 22 ? [[match.categories![match.data[r]], ghost[r]]] : []));
+    expect(at22).toEqual([['a', 0], ['b', 1]]);
   });
 
   it('reads a wreck from the alive column until its rows end', () => {

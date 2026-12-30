@@ -444,7 +444,7 @@ function matchLabel(ins: Insight, m: InsightMoment): string {
 
 function momentText(ins: Insight, m: InsightMoment): string {
   const v = { clock: clockText(m.clock), killer: m.killer, victim: m.victim, dist: m.metres ? metresText(m.metres) : '' };
-  const line = !m.killer ? t('insights.moment.lost', v) : !m.victim ? t('insights.moment.noVictim', v) : t(m.metres && m.metres >= 100 ? 'insights.moment.killFar' : 'insights.moment.kill', v);
+  const line = ins.people && m.victim ? t(m.killer ? 'insights.moment.killed' : 'insights.moment.died', v) : !m.killer ? t('insights.moment.lost', v) : !m.victim ? t('insights.moment.noVictim', v) : t(m.metres && m.metres >= 100 ? 'insights.moment.killFar' : 'insights.moment.kill', v);
   const match = matchLabel(ins, m);
   return match ? `${match} · ${line}` : line;
 }

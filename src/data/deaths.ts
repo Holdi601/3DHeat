@@ -22,6 +22,7 @@
 import type { AttributeColumn, Dataset } from '../state/types';
 import { personRowsSteps } from './flight';
 import { positionRows } from '../figures/motion';
+import { matchColumn } from './matchColumn';
 import { rowsOf } from '../state/lineage';
 import { sliced, type SliceJob } from './slices';
 
@@ -100,7 +101,24 @@ function drain<T>(g: Generator<void, T, void>): T {
 export function* deathsSteps(d: Dataset): Generator<void, Deaths, void> {
   const hit = cache.get(rowsOf(d));
   if (hit) return hit;
-  const persons = Math.max(1, d.personLabels.length);
+  const idx = d.personId && d.time ? yield* personRowsSteps(d) : null;
+  const out = yield* spansSteps(d, idx);
+  // Another asker may have worked it out meanwhile.
+  const had = cache.get(rowsOf(d));
+  if (had) return had;
+  cache.set(rowsOf(d), out);
+  return out;
+}
+
+/** Each person's rows, one list a person. */
+interface Lists {
+  start: Uint32Array;
+  rows: Uint32Array;
+}
+
+/** The dead spans of each list of rows (a person's, or one's in one match), in time order. */
+function* spansSteps(d: Dataset, idx: Lists | null): Generator<void, Deaths, void> {
+  const persons = idx ? idx.start.length - 1 : Math.max(1, d.personLabels.length);
   const none: Deaths = { start: new Int32Array(persons + 1), from: new Float64Array(0), to: new Float64Array(0), any: false };
   const alive = d.attrs.find((a) => ALIVE_COLUMN.test(a.name.trim())) ?? null;
   const health = d.attrs.find((a) => a.kind === 'number' && HEALTH_COLUMN.test(a.name.trim())) ?? null;
@@ -109,15 +127,7 @@ export function* deathsSteps(d: Dataset): Generator<void, Deaths, void> {
   const death = ev ? ev.categories!.map((c) => DEATH_EVENT.test(c.trim())) : null;
   const revive = ev ? ev.categories!.map((c) => REVIVE_EVENT.test(c.trim())) : null;
   const time = d.time;
-  if (!d.personId || !time || (!alive && !health && !(death && death.some(Boolean)))) {
-    cache.set(rowsOf(d), none);
-    return none;
-  }
-  const idx = yield* personRowsSteps(d);
-  if (!idx) {
-    cache.set(rowsOf(d), none);
-    return none;
-  }
+  if (!idx || !time || (!alive && !health && !(death && death.some(Boolean)))) return none;
   const { own, ids } = positionRows(d);
   const evIds = ev ? (ev.data as Uint32Array) : null;
   const aliveAt = alive ? reader(alive) : null;
@@ -161,17 +171,59 @@ export function* deathsSteps(d: Dataset): Generator<void, Deaths, void> {
       T.push(Infinity);
     }
   }
-  if (!P.length) {
-    cache.set(rowsOf(d), none);
-    return none;
-  }
+  if (!P.length) return none;
   // The spans are in person order already.
   const start = new Int32Array(persons + 1);
   for (const p of P) start[p + 1]++;
   for (let p = 0; p < persons; p++) start[p + 1] += start[p];
-  const out: Deaths = { start, from: Float64Array.from(F), to: Float64Array.from(T), any: true };
-  cache.set(rowsOf(d), out);
-  return out;
+  return { start, from: Float64Array.from(F), to: Float64Array.from(T), any: true };
+}
+
+/**
+ * The people's rows taken apart by match, where several are loaded: they all
+ * run on one clock, so a player of two of them died in the one and "again" a
+ * moment later in the other - of 22 CS2 matches 3% of the deaths were lost.
+ * The lists themselves where there is one match.
+ */
+function* byMatchSteps(d: Dataset, idx: Lists): Generator<void, Lists, void> {
+  const column = matchColumn(d);
+  const a = column ? d.attrs.find((x) => x.name === column) : null;
+  const ids = a ? (a.data as Uint32Array) : d.sessionId && (d.sessionLabels?.length ?? 0) > 1 ? d.sessionId : null;
+  const n = a ? a.categories!.length : (d.sessionLabels?.length ?? 0);
+  if (!ids || n < 2) return idx;
+  const start = [0];
+  const rows = new Uint32Array(idx.rows.length);
+  const count = new Uint32Array(n);
+  let done = 0;
+  for (let p = 0; p + 1 < idx.start.length; p++) {
+    const [from, to] = [idx.start[p], idx.start[p + 1]];
+    const met: number[] = [];
+    for (let k = from; k < to; k++) {
+      if (++done > STEP_ROWS) {
+        done = 0;
+        yield;
+      }
+      const m = ids[idx.rows[k]];
+      if (!count[m]++) met.push(m);
+    }
+    // Where each match's rows start, then the rows into their places: their order in time stays.
+    let at = from;
+    for (const m of met) {
+      const c = count[m];
+      count[m] = at;
+      at += c;
+      start.push(at);
+    }
+    for (let k = from; k < to; k++) {
+      if (++done > STEP_ROWS) {
+        done = 0;
+        yield;
+      }
+      rows[count[ids[idx.rows[k]]]++] = idx.rows[k];
+    }
+    for (const m of met) count[m] = 0;
+  }
+  return { start: Uint32Array.from(start), rows };
 }
 
 /** When person `p` died, if dead at `t` (the start of the dead span `t` is in); NaN alive. */
@@ -242,8 +294,9 @@ export function ghostRows(d: Dataset): Uint8Array | null {
 /** `ghostRows` in steps of a fraction of a millisecond, for work spread over frames (`data/slices.ts`). */
 export function* ghostRowsSteps(d: Dataset): Generator<void, Uint8Array | null, void> {
   if (ghostCache.has(rowsOf(d))) return ghostCache.get(rowsOf(d))!;
-  const spans = yield* deathsSteps(d);
-  const idx = spans.any ? yield* personRowsSteps(d) : null;
+  const people = (yield* deathsSteps(d)).any ? yield* personRowsSteps(d) : null;
+  const idx = people && (yield* byMatchSteps(d, people));
+  const spans = !idx || idx === people ? yield* deathsSteps(d) : yield* spansSteps(d, idx);
   const time = d.time;
   if (!spans.any || !idx || !time) {
     ghostCache.set(rowsOf(d), null);

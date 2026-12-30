@@ -294,5 +294,12 @@
   "analysis.ins.contrast.pace.what": "{sharePct} aller Tode ({hits} von {total}) fallen zwischen {fromClock} und {toClock}.",
   "analysis.ins.contrast.pace.compare": "Dieser Abschnitt ist {timePct} des Matches.",
   "analysis.ins.contrast.pace.why": "Dann wird das Match ausgetragen.",
-  "analysis.ins.contrast.pace.do": "Sei auf deinem Platz und bereit, bevor es losgeht."
+  "analysis.ins.contrast.pace.do": "Sei auf deinem Platz und bereit, bevor es losgeht.",
+  "analysis.ins.dropped.layout": "{n} zeigten nur, wo gekämpft oder gelaufen wird",
+  "analysis.ins.dropped.known": "{n} gehören überall zu einer gewonnenen Runde (der erste Kill, der bessere Kauf)",
+  "analysis.ins.dropped.manyMaps": "{n} waren Orte, aber die Daten umfassen mehrere Karten: Lade eine Karte, um sie zu sehen",
+  "analysis.ins.contrast.sideTime.round.what": "Von {fromClock} bis {toClock} einer Runde macht {team} {herePct} der Kills ({hits} von {total}).",
+  "analysis.ins.contrast.sideTime.round.compare": "Im Rest der Runde sind es {elsePct}.",
+  "analysis.ins.contrast.sideTime.round.why": "Das ist der Teil der Runde, der {team} gehört: Dann sind Stellungen bezogen oder gehen verloren.",
+  "analysis.ins.contrast.placeTime.round.what": "{herePct} der Tode in diesem Gebiet ({hits} von {total}) fallen zwischen {fromClock} und {toClock} einer Runde."
 }

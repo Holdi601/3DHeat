@@ -81,5 +81,14 @@
   "assistant.cmd.open": "Den Assistenten fragen",
   "assistant.cmd.words": "ki frage hilfe finden erklären",
   "assistant.cmd.askTyped": "Fragen: {q}",
-  "commands.did.places": "Nach den Stellen gesucht, wo am meisten los ist"
+  "commands.did.places": "Nach den Stellen gesucht, wo am meisten los ist",
+  "assistant.waiting": "Warte auf {host}: {s} s. Vielleicht beantwortet er gerade andere Anfragen.",
+  "assistant.from": "{label}: {what} {n}",
+  "assistant.whose": "Vorsicht: {number} wurde für {label} gezählt.",
+  "assistant.counted": "Zeigen, was gezählt wurde",
+  "assistant.col.confidence": "Sicherheit",
+  "assistant.col.text": "Befund",
+  "assistant.col.number": "Nr.",
+  "assistant.col.kind": "Art",
+  "assistant.col.label": "Name"
 }

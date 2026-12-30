@@ -9,6 +9,7 @@ import { CANON } from '../data/canonical';
 import type { AttributeColumn, Dataset } from '../state/types';
 import { matchesSteps } from '../match/matches';
 import { unitsSteps } from '../ui/replay/units';
+import { ROUND_TIME } from './view';
 
 export const WEAPON_COLUMN = /^(weapon.?name|weapon|gun|ammo.?name|inflictor)$/i;
 /** What a player fights as: a vehicle, or where the game has them a hero, an agent, an operator. */
@@ -42,6 +43,10 @@ export interface FightTable {
   /** The person, all of their lives as one; -1 none. */
   person: Int32Array;
   persons: number;
+  /** The person as the data numbers them. */
+  track: Int32Array;
+  /** The clock is of the round, the matches count several. */
+  rounds: boolean;
   /** Team index; -1 none. */
   team: Int32Array;
   teams: string[];
@@ -76,6 +81,8 @@ export function* fightSteps(ds: Dataset, shown: Uint8Array | null, ghost: Uint8A
   const at = new Map(set.entries.map((e, i) => [e.index, i]));
   const ids = set.via === 'column' ? (ds.attrs.find((a) => a.name === set.column)!.data as Uint32Array) : set.via === 'session' ? ds.sessionId : null;
   const n = rows.length;
+  // Where the rows count the seconds of their round, that is the clock: minute 23 of a match is another round in each.
+  const roundTime = ds.attrs.find((a) => !a.categories && ROUND_TIME.test(a.name.trim())) ?? null;
   const pick = (a: AttributeColumn | null): NamedColumn | null =>
     a ? { column: a.name, labels: a.categories!.slice(), id: new Int32Array(n) } : null;
   const wCol = columnFor(ds, WEAPON_COLUMN);
@@ -96,6 +103,8 @@ export function* fightSteps(ds: Dataset, shown: Uint8Array | null, ghost: Uint8A
     z: new Float32Array(n),
     person: new Int32Array(n),
     persons: units.units.length,
+    track: new Int32Array(n),
+    rounds: !!roundTime,
     team: new Int32Array(n),
     teams: ds.teamLabels.slice(),
     weapon,
@@ -107,11 +116,12 @@ export function* fightSteps(ds: Dataset, shown: Uint8Array | null, ghost: Uint8A
     f.kind[i] = kindOf[data[r]];
     const m = ids ? (at.get(ids[r]) ?? -1) : 0;
     f.match[i] = m;
-    f.clock[i] = ds.time && m >= 0 ? ds.time[r] - set.entries[m].start : NaN;
+    f.clock[i] = roundTime ? roundTime.data[r] : ds.time && m >= 0 ? ds.time[r] - set.entries[m].start : NaN;
     // The origin is a converter's mark for an event it could not place.
     const placed = !(ds.px[r] === 0 && ds.py[r] === 0 && ds.pz[r] === 0);
     f.x[i] = placed ? ds.px[r] : NaN;
     f.z[i] = placed ? ds.pz[r] : NaN;
+    f.track[i] = ds.personId[r];
     f.person[i] = units.personUnit[ds.personId[r]] ?? -1;
     f.team[i] = ds.teamId ? ds.teamId[r] : -1;
     if (weapon) {
@@ -122,6 +132,11 @@ export function* fightSteps(ds: Dataset, shown: Uint8Array | null, ghost: Uint8A
       const c = (vCol!.data as Uint32Array)[r];
       vehicle.id[i] = vNo![c] ? -1 : c;
     }
+  }
+  if (roundTime) {
+    // A round is as long as nine tenths of its kills say.
+    const t = Array.from(f.clock).filter((v) => v >= 0).sort((a, b) => a - b);
+    f.length.fill(t.length ? t[Math.floor((t.length - 1) * 0.9)] : 0);
   }
   return f;
 }

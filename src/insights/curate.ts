@@ -19,6 +19,10 @@
  *   over several matches it must recur;
  * - quiet zones (time spent, few events): the rear, a rotation, a spawn;
  * - a "player" with no kill and no death: an observer, a camera, a parked unit;
+ * - where the shots, hits and explosions were, and where most people die, when the kills say more: every
+ *   player knows where the fighting is (`layout`); where one side does the dying is worth saying;
+ * - what goes with winning a round in every such game: the opening kill, the better buy (`known`);
+ * - a place, when the rows are of several maps;
  * - deaths by speed: people slow down (or run) to fight, so cause and effect mix;
  * - the same place again for another event kind, or one more of a kind the
  *   list already has enough of.
@@ -34,7 +38,7 @@
 
 import type { Insight, InsightSpread } from './types';
 
-export type DropReason = 'wholeMap' | 'exposure' | 'fewEvents' | 'spawn' | 'trivialKind' | 'covered' | 'oneMatch' | 'fewMatches' | 'samePlace' | 'similar' | 'consequence' | 'confounded' | 'mostOfIt' | 'chance' | 'onePlayer';
+export type DropReason = 'wholeMap' | 'exposure' | 'fewEvents' | 'spawn' | 'trivialKind' | 'covered' | 'oneMatch' | 'fewMatches' | 'samePlace' | 'similar' | 'consequence' | 'confounded' | 'mostOfIt' | 'chance' | 'onePlayer' | 'layout' | 'known' | 'manyMaps';
 
 export interface Dropped {
   id: string;
@@ -250,6 +254,34 @@ export function rankInsights(kept: Insight[], dropped?: Dropped[]): Insight[] {
     out.push(ins);
   }
   return out.sort((a, b) => (b.usefulness ?? b.strength) - (a.usefulness ?? a.strength));
+}
+
+/** Over several matches a player is judged on at least this many of their own, or on all there are. */
+export const PLAYER_MATCHES = 4;
+
+/**
+ * Why a finding would never be said, whatever its numbers; null when it might.
+ * Known before the tests are judged, so these are not among the questions the
+ * others share their false discovery rate with (`engine.ts`).
+ */
+export function neverSaid(ins: Insight, c: { powerRan: boolean; manyMaps: boolean }): DropReason | null {
+  if (c.manyMaps && ins.place) return 'manyMaps';
+  const kind = ins.subject.eventKind ?? '';
+  if (ins.kind.startsWith('zones.')) {
+    if (TRIVIAL_KINDS.test(kind)) return 'trivialKind';
+    if (ins.kind === 'zones.cold') return 'exposure';
+    if (c.powerRan) {
+      if (kind === 'kill') return 'covered';
+      if (kind !== 'death' || !ins.side) return 'layout';
+    }
+  }
+  if (ins.kind === 'power.safe') return 'exposure';
+  // Money is lost where people die and earned where they kill, and a route's later kills cannot be counted again
+  // from the rows (`validate.ts`): neither ever reached the list.
+  if (ins.kind.startsWith('value.')) return 'covered';
+  if (ins.kind === 'flow.flank') return 'layout';
+  if (ins.kind === 'cover.slow' || ins.kind === 'cover.fast') return 'confounded';
+  return null;
 }
 
 function dropReason(ins: Insight, c: CurateInput, spawns: Insight[]): DropReason | null {

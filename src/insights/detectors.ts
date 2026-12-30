@@ -12,6 +12,7 @@
  */
 
 import { APPROACH, COARSE, EARLY, MID, speedEdge, PASS_BLOCKS, SPEED_BINS, type InsightJob } from './pass';
+import { MIN_EVENTS } from './curate';
 import { betaInc, bhAdjust, confidenceLevel, quantileSorted, rateTest, shareTest, strengthOf, type RateTest, type ShareTest } from './stats';
 import type { DetectorId, Insight, InsightFilter, InsightPlace, InsightSubject } from './types';
 import { currencyUnit, parseValueColumn } from '../data/costs/columns';
@@ -41,6 +42,8 @@ export interface DetectContext {
 export interface DetectorResult {
   insights: Insight[];
   tests: number;
+  /** Of the tests, those whose finding can be said (`curate.ts` `neverSaid`); all when absent. */
+  asked?: number;
 }
 
 export interface Detector {
@@ -373,7 +376,7 @@ const power: Detector = {
         group: t.kind,
       });
     });
-    return { insights: suppress(found, g.mx, 1, 12), tests: tests.length };
+    return { insights: suppress(found, g.mx, 1, 12), tests: tests.length, asked: tests.filter((t) => t.kind === 'kd' && eventsAt(ctx, m.kill, t.mi) + eventsAt(ctx, m.death, t.mi) >= MIN_EVENTS).length };
   },
 };
 
@@ -461,7 +464,9 @@ const zones: Detector = {
       zs.sort((a, b) => b.strength - a.strength);
       out.push(...zs.slice(0, 4));
     }
-    return { insights: out, tests: tests.length };
+    const fights = job.meta.kill >= 0 && job.meta.death >= 0;
+    const said = (k: number) => !fights || names.events[k] === 'death';
+    return { insights: out, tests: tests.length, asked: tests.filter((t) => said(t.kind)).length };
   },
 };
 
@@ -919,6 +924,10 @@ function blockP(job: InsightJob, mi: number): number {
   return 0.5 * betaInc((n - 1) / 2, 0.5, (n - 1) / (n - 1 + t2));
 }
 
+/** Deaths at a choke, and how many times the map's deaths a crossing, before it is said. */
+const DEADLY_DEATHS = 8;
+const DEADLY = 2;
+
 const flow: Detector = {
   id: 'flow',
   skip: (ctx) => {
@@ -945,7 +954,8 @@ const flow: Detector = {
     }
     used.sort((a, b) => a - b);
     const busy = quantileSorted(used, 0.75);
-    const tests: { mi: number; kind: 'choke' | 'flank'; test: RateTest; p: number; around?: number }[] = [];
+    const died = m.death >= 0 ? job.events[m.death] : 0;
+    const tests: { mi: number; kind: 'choke' | 'flank'; test: RateTest; p: number; around?: number; deadly?: ShareTest }[] = [];
     for (let mi = 0; mi < M; mi++) {
       const a = P[mi];
       if (a < 10 || a < busy) continue;
@@ -967,7 +977,11 @@ const flow: Detector = {
         }
       if (nb < 8 || !throughRoute(sec, b)) continue;
       const r = rateTest(a, 1, b, nb);
-      tests.push({ mi, kind: 'choke', test: r, p: Math.max(r.pUpper, blockP(job, mi)), around: b / nb });
+      // Everyone knows where the map narrows. Where people die in the narrows, far more often than elsewhere, is worth saying.
+      const d = died > 0 ? eventsAt(ctx, m.death, mi) : 0;
+      const deadly = died > 0 && d < a ? shareTest(d, a, Math.max(0, died - d), Math.max(1, total - a)) : undefined;
+      if (died > 0 && !deadly) continue;
+      tests.push({ mi, kind: 'choke', test: r, p: Math.max(r.pUpper, blockP(job, mi), deadly?.pUpper ?? 0), around: b / nb, deadly });
     }
     const usedFive = used.filter((v) => v >= 5);
     const quiet = quantileSorted(usedFive, 0.5);
@@ -989,6 +1003,7 @@ const flow: Detector = {
       if (t.kind === 'choke') {
         if (t.test.shrunk < 2) return;
         const d = eventsAt(ctx, m.death, t.mi);
+        if (t.deadly && (d < DEADLY_DEATHS || t.deadly.shrunk < DEADLY)) return;
         const place = cellPlace(ctx, 'mid', t.mi);
         chokes.push({
           ...build({
@@ -1045,7 +1060,7 @@ const flow: Detector = {
     });
     routes.sort((a, b) => b.strength - a.strength);
     out.push(...routes.slice(0, 6));
-    return { insights: out, tests: tests.length };
+    return { insights: out, tests: tests.length, asked: tests.filter((t) => t.kind === 'choke').length };
   },
 };
 
@@ -1147,7 +1162,7 @@ const value: Detector = {
       found.sort((a, b) => b.strength - a.strength);
       out.push(...found.slice(0, 4));
     }
-    return { insights: out, tests: tests.length };
+    return { insights: out, tests: tests.length, asked: 0 };
   },
 };
 

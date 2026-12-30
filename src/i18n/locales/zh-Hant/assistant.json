@@ -81,5 +81,14 @@
   "assistant.cmd.open": "Ask the assistant",
   "assistant.cmd.words": "ai question help find explain",
   "assistant.cmd.askTyped": "Ask: {q}",
-  "commands.did.places": "Looked for the busiest places"
+  "commands.did.places": "Looked for the busiest places",
+  "assistant.waiting": "Waiting for {host}: {s} s. It may be busy with other requests.",
+  "assistant.from": "{label}: {what} {n}",
+  "assistant.whose": "Careful: {number} was counted for {label}.",
+  "assistant.counted": "Show what was counted",
+  "assistant.col.confidence": "Certainty",
+  "assistant.col.text": "Finding",
+  "assistant.col.number": "No.",
+  "assistant.col.kind": "Kind",
+  "assistant.col.label": "Name"
 }

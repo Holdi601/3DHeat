@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Dataset } from '../state/types';
-import { curateInsights, rankInsights, sampleSize, spreadFails } from './curate';
+import { curateInsights, neverSaid, rankInsights, sampleSize, spreadFails } from './curate';
 import { peaks, throughRoute } from './detectors';
 import { fitPlace } from './fit';
 import { highlightLines } from './highlight';
@@ -43,6 +43,20 @@ describe('curateInsights', () => {
     expect(dropped.map((d) => d.reason).sort()).toEqual(['exposure', 'fewEvents', 'spawn', 'trivialKind', 'wholeMap']);
     expect(kept.map((k) => k.kind).sort()).toEqual(['power.kd', 'spawn.trap']);
     expect(kept.every((k) => typeof k.usefulness === 'number')).toBe(true);
+  });
+
+  it('knows beforehand what it would never say: the layout, a place of several maps', () => {
+    const c = { powerRan: true, manyMaps: false };
+    const dead = ins({ kind: 'zones.hot', place: place(1, 1, 5), subject: { eventKind: 'death' } });
+    expect(neverSaid(dead, c)).toBe('layout');
+    // Which side does the dying there is news.
+    const side = { ...dead, side: { team: 'red', share: 0.8 } } as unknown as Insight;
+    expect(neverSaid(side, c)).toBeNull();
+    expect(neverSaid(side, { ...c, manyMaps: true })).toBe('manyMaps');
+    expect(neverSaid(ins({ kind: 'contrast.vehicle' }), { ...c, manyMaps: true })).toBeNull();
+    // Without kills and deaths a hot zone is all there is.
+    expect(neverSaid(ins({ kind: 'zones.hot', place: place(1, 1, 5), subject: { eventKind: 'shot' } }), { powerRan: false, manyMaps: false })).toBeNull();
+    expect(neverSaid(ins({ kind: 'power.kd', place: place(1, 1, 5) }), c)).toBeNull();
   });
 
   it('marks a hot zone hardly anyone stands in as a target area', () => {

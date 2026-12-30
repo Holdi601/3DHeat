@@ -9,9 +9,27 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
-import { agreeAndSend, ask, dontSend, goToStep, newTalk, runner, sentSoFar, setAskEngine, stepsOf, stop, take, undoExchange, undoLast, useAssistant, type Exchange } from '../../assistant/store';
+import {
+  agreeAndSend,
+  ask,
+  dontSend,
+  goToStep,
+  newTalk,
+  openStep,
+  runner,
+  sentSoFar,
+  setAskEngine,
+  stepsOf,
+  stop,
+  take,
+  undoExchange,
+  undoLast,
+  useAssistant,
+  type Exchange,
+} from '../../assistant/store';
+import { linesOf, type Cite } from '../../assistant/numbers';
 import type { Step } from '../../commands/runner';
-import { int, t, useLang } from '../../i18n';
+import { int, num, t, useLang } from '../../i18n';
 import { PRESETS } from '../../insights/ai/provider';
 import { useAi } from '../../insights/ai/settings';
 import { useStore } from '../../state/store';
@@ -21,7 +39,7 @@ import { Icon } from '../shell/Icon';
 import { hit } from '../shell/shortcuts';
 import { CloseX } from '../shell/wayBack';
 import { isTextEntry } from '../viewKeys';
-import { askErrorText, offerText, refusalText, STEP_ICON, stepText } from './stepText';
+import { askErrorText, countedText, measureText, offerText, refusalText, STEP_ICON, stepText } from './stepText';
 import './assistant.css';
 import { showAsk } from '../docks/askPlace';
 import { useShell } from '../shell/shellStore';
@@ -212,10 +230,16 @@ function One({ x, busy }: { x: Exchange; busy: boolean }) {
       )}
       {busy && (
         <p className="ask-text" aria-busy="true">
-          {x.writing || <span className="hint">{t(x.steps.length ? 'assistant.working' : 'assistant.thinking')}</span>}
+          {x.writing || <Waiting since={x.waitingSince} working={x.steps.length > 0} />}
         </p>
       )}
-      {!busy && x.text && <p className="ask-text">{x.text}</p>}
+      {!busy && x.text && <p className="ask-text">{x.parts.map((p, i) => (p.cite ? <FromStep key={i} text={p.text} cite={p.cite} /> : p.text))}</p>}
+      {!busy &&
+        x.whose.map((w, i) => (
+          <p key={i} className="ask-err">
+            {t('assistant.whose', { number: w.text, label: w.label })}
+          </p>
+        ))}
       {x.left > 0 && <p className="hint">{t('assistant.left', { n: int(x.left) })}</p>}
       {x.cut && <p className="hint">{t('assistant.cut')}</p>}
       {x.stopped && <p className="hint">{t('assistant.stopped')}</p>}
@@ -250,13 +274,78 @@ function One({ x, busy }: { x: Exchange; busy: boolean }) {
   );
 }
 
+/** What the model is doing, and how long nothing has come: a server at home may answer others first. */
+function Waiting({ since, working }: { since: number | null; working: boolean }) {
+  const [, tick] = useState(0);
+  const baseUrl = useAi((s) => s.baseUrl);
+  useEffect(() => {
+    if (since === null) return;
+    const id = window.setInterval(() => tick((n) => n + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [since]);
+  const s = since === null ? 0 : Math.floor((Date.now() - since) / 1000);
+  return <span className="hint">{s >= 5 ? t('assistant.waiting', { host: hostOf(baseUrl), s: int(s) }) : t(working ? 'assistant.working' : 'assistant.thinking')}</span>;
+}
+
+/** A number of the answer: says what was counted, and opens the step it was counted in at its line. */
+function FromStep({ text, cite }: { text: string; cite: Cite }) {
+  const step = cite.from[0].step;
+  const go = () => {
+    const rows = cite.from.filter((s) => s.step === step).map((s) => s.row);
+    openStep(step, rows);
+    requestAnimationFrame(() => document.querySelector(`[data-ask-step="${step}"]`)?.scrollIntoView({ block: 'nearest' }));
+  };
+  return (
+    <button type="button" className={`ask-number${cite.whose ? ' other' : ''}`} title={cite.from.map(countedText).join('\n')} onClick={go}>
+      {text}
+    </button>
+  );
+}
+
+/** What a step counted, line by line; the lines a number of the answer is from are marked. */
+function CountedLines({ s, rows }: { s: Step; rows: number[] }) {
+  const lines = linesOf(s.done.result);
+  const keys = [...new Set(lines.flatMap((l) => Object.keys(l)))];
+  return (
+    <div className="ask-counted">
+      <table>
+        <thead>
+          <tr>
+            {keys.map((k) => (
+              <th key={k}>{measureText(k)}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((l, i) => (
+            <tr key={i} className={rows.includes(i) ? 'on' : undefined}>
+              {keys.map((k) => (
+                <td key={k}>{l[k] === 'total' && k === 'label' ? t('versus.total') : typeof l[k] === 'number' ? num(l[k], Number.isInteger(l[k]) ? 0 : 2) : String(l[k] ?? '')}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function StepLine({ s }: { s: Step }) {
   const text = stepText(s);
+  const opened = useAssistant((x) => (x.opened?.step === s.id ? x.opened : null));
+  const counted = linesOf(s.done.result).length > 0;
   // A count changes nothing: there is nothing to take back.
   const reads = !Object.keys(s.before).length && !s.made.length;
   return (
-    <li className={`ask-step${s.undone ? ' undone' : ''}`}>
-      <button type="button" className="ask-step-go" disabled={s.undone || reads} title={reads || s.undone ? undefined : t('assistant.goTo')} onClick={() => void goToStep(s)}>
+    <li className={`ask-step${s.undone ? ' undone' : ''}`} data-ask-step={s.id}>
+      <button
+        type="button"
+        className="ask-step-go"
+        disabled={s.undone || (reads && !counted)}
+        aria-expanded={counted ? !!opened : undefined}
+        title={s.undone ? undefined : counted ? t('assistant.counted') : reads ? undefined : t('assistant.goTo')}
+        onClick={() => (counted ? openStep(s.id) : void goToStep(s))}
+      >
         <Icon name={STEP_ICON[s.name] ?? 'enter'} size={14} />
         <span>{text}</span>
       </button>
@@ -269,6 +358,7 @@ function StepLine({ s }: { s: Step }) {
           </button>
         )
       )}
+      {opened && counted && <CountedLines s={s} rows={opened.rows} />}
     </li>
   );
 }

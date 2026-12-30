@@ -20,7 +20,7 @@ nav_order: 5
 | `add_chart` | puts a chart at an area | `area`, `by` |
 | `compare` | opens [Compare groups](compare-groups.md) with two to six groups | `sides`, `areas` |
 | `count` | counts rows, kills, deaths and players in what is shown | `by`, `where`, `area`, `most` |
-| `busiest_places` | the places with most rows, kills or deaths of what is shown | `of`, `most` |
+| `busiest_places` | finds the places with most rows, kills or deaths of what is shown, and moves the camera to the first | `of`, `where`, `most` |
 | `find_standouts` | runs [Find what stands out](insights.md#findings) | |
 | `show_finding` | shows one finding with its filters, place and time | `number` |
 | `load_map` | loads a map kept on this computer; the assistant can only propose it | `map` |

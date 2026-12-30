@@ -5,7 +5,7 @@
 
 import { DETECTOR_LIST, type DetectContext, type InsightNames } from './detectors';
 import { COARSE, MID, type InsightJob } from './pass';
-import { curateInsights, rankInsights, type Dropped, type SpawnSpot } from './curate';
+import { curateInsights, neverSaid, PLAYER_MATCHES, rankInsights, type Dropped, type SpawnSpot } from './curate';
 import { attachSpread } from './consistency';
 import { runContrasts } from './contrast';
 import { DEATH, KILL, type FightTable } from './fights';
@@ -26,6 +26,8 @@ export interface ReportInfo {
   /** World units in a metre. */
   upm?: number;
   sessionUnit?: 'match' | 'round';
+  /** The rows are of several maps: no place is said. */
+  manyMaps?: boolean;
 }
 
 /** Mean row height per cell of a coarser grid, from the fine cells. */
@@ -89,6 +91,14 @@ function oneMansPlace(ins: Insight, f: FightTable, job: InsightJob): boolean {
   return n > 0 && (per.size < PLACE_PEOPLE || Math.max(...per.values()) > TOP_PERSON * n);
 }
 
+/** Whether a person fought in matches enough to be judged; in a single match everyone did. */
+export function judgedOn(f: FightTable | null): (person: number) => boolean {
+  if (!f || f.matches < 2) return () => true;
+  const of = new Map<number, Set<number>>();
+  for (let i = 0; i < f.n; i++) (of.get(f.track[i]) ?? of.set(f.track[i], new Set()).get(f.track[i])!).add(f.match[i]);
+  return (p) => (of.get(p)?.size ?? 0) >= PLAYER_MATCHES;
+}
+
 /** `fights` (the kills and deaths, `fights.ts`) adds the side-by-side comparisons (`contrast.ts`). */
 export function finishInsights(job: InsightJob, names: InsightNames, info: ReportInfo, now: () => number = () => performance.now(), fights: FightTable | null = null): InsightReport {
   const t0 = now();
@@ -101,6 +111,8 @@ export function finishInsights(job: InsightJob, names: InsightNames, info: Repor
     coarseY: heights(job, COARSE, g.cx, g.cz),
   };
   const runs: DetectorRun[] = [];
+  /** Of each detector's tests, those whose finding could be said. */
+  const asked = new Map<string, number>();
   let all: Insight[] = [];
   for (const d of DETECTOR_LIST) {
     const s = now();
@@ -111,6 +123,7 @@ export function finishInsights(job: InsightJob, names: InsightNames, info: Repor
     }
     const r = d.run(ctx);
     all.push(...r.insights);
+    if (r.asked !== undefined) asked.set(d.id, r.asked);
     runs.push({ id: d.id, ran: true, tests: r.tests, found: r.insights.length, ms: Math.round(now() - s) });
   }
   const spots = spawnSpots(job);
@@ -126,8 +139,21 @@ export function finishInsights(job: InsightJob, names: InsightNames, info: Repor
     }
   }
   const early: Dropped[] = [];
+  const judged = judgedOn(fights);
+  if (fights && fights.matches > 1) {
+    // Their kills and their deaths: two questions a player with matches enough.
+    const people = [...new Set(fights.track)].filter(judged).length;
+    asked.set('players', Math.min(runs.find((r) => r.id === 'players')?.tests ?? 0, 2 * people));
+  }
+  // What is never said is not asked either: a question whose answer nobody hears still makes every other one harder to pass.
+  const powerRan = runs.some((r) => r.id === 'power' && r.ran);
+  all = all.filter((i) => {
+    const reason = neverSaid(i, { powerRan, manyMaps: !!info.manyMaps }) ?? (i.kind.startsWith('players.') && !judged(i.subject.personIndex ?? -1) ? 'fewMatches' : null);
+    if (reason) early.push({ id: i.id, kind: i.kind, reason });
+    return !reason;
+  });
   {
-    const { kept, chance } = holdTogether(all, runs.reduce((a, r) => a + r.tests, 0), FDR);
+    const { kept, chance } = holdTogether(all, runs.reduce((a, r) => a + (asked.get(r.id) ?? r.tests), 0), FDR);
     for (const i of chance) early.push({ id: i.id, kind: i.kind, reason: 'chance' });
     all = kept.filter((i) => {
       if (!fights || !oneMansPlace(i, fights, job)) return true;
@@ -144,7 +170,7 @@ export function finishInsights(job: InsightJob, names: InsightNames, info: Repor
     mapExtent: Math.max(g.nx, g.nz) * g.f,
     presence: job.presence,
     spawns: spots,
-    powerRan: runs.some((r) => r.id === 'power' && r.ran),
+    powerRan,
   });
   dropped.push(...early);
   const ranked = rankInsights(kept, dropped);

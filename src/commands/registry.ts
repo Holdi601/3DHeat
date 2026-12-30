@@ -10,6 +10,7 @@ import { CommandError, type Args, type ColumnInfo, type CommandSpec, type Compar
 const HINTS = 12;
 /** Findings said back to whoever asked. */
 const FINDINGS_SAID = 12;
+const ONLY_REPLAY = 'Only the replay (set_view teams) shows this match alone. The heat map and count still cover all matches, unless go_to_time with until shows a span of this one.';
 
 export const MODES = { heat: 'heat-simple', difference: 'heat-difference', teams: 'heat-teams', lines: 'heat-lines', replay: 'team' } as const;
 export const CAMERA_VIEWS = { top: 'Top', north_east: 'Iso NE', north_west: 'Iso NW', south_east: 'Iso SE', south_west: 'Iso SW', front: 'Front', back: 'Back', left: 'Left', right: 'Right' } as const;
@@ -94,6 +95,14 @@ const text = (description: string, maxLength = 200) => ({ type: 'string' as cons
 const number = (description: string, minimum?: number, maximum?: number) => ({ type: 'number' as const, description, minimum, maximum });
 const names = (description: string, maxItems = 20) => ({ type: 'array' as const, description, items: { type: 'string' as const, maxLength: 200 }, maxItems, minItems: 1 });
 
+const WHERE = { type: 'object' as const, description: 'Only rows with these values', properties: { column: text('Column'), values: names('Values') }, required: ['column', 'values'] };
+function whereOf(d: DataInfo, w: Json | undefined): { column: string; values: string[] } | undefined {
+  if (!w) return undefined;
+  const { column: name, values } = w as Args;
+  const c = category(d, name as string);
+  return { column: c.name, values: valuesOf(c, values as string[]) };
+}
+
 export const COMMANDS: readonly CommandSpec[] = [
   {
     name: 'load_map',
@@ -127,12 +136,12 @@ export const COMMANDS: readonly CommandSpec[] = [
       if (name === null && n >= 1 && n <= d.matches.length) name = d.matches[n - 1];
       if (name === null) throw new CommandError('match', { name: want, have: listed(d.matches) }, `there is no match "${want}"; there are: ${listed(d.matches)}`);
       host.pickMatch(d.matches.indexOf(name));
-      return { key: 'pickMatch', values: { name } };
+      return { key: 'pickMatch', values: { name }, ...(host.picksForCounts() ? {} : { result: ONLY_REPLAY }) };
     },
   },
   {
     name: 'go_to_time',
-    about: 'Moves the time line to a moment of the match shown, in seconds from the start of the match; with "until" it shows the span between the two. With several matches loaded, pick one first.',
+    about: 'Moves the time line to a moment of the match shown, in seconds from the start of the match; with "until" it shows the span between the two. With several matches shown it is the same span of each; where they do not begin together it says to pick one first.',
     params: {
       type: 'object',
       properties: { seconds: number('Seconds from the start of the match', 0), until: number('End of the span, seconds from the start of the match', 0) },
@@ -142,7 +151,7 @@ export const COMMANDS: readonly CommandSpec[] = [
     run(a, host): Done {
       const d = need(host);
       if (d.seconds === null) throw new CommandError('noTime', {}, 'the data has no time column');
-      if (!host.oneMatch()) throw new CommandError('pickFirst', {}, 'several matches are shown: pick one first (pick_match)');
+      if (!host.oneMatch() && !host.oneClock()) throw new CommandError('pickFirst', {}, 'several matches are shown: pick one first (pick_match)');
       const s = a.seconds as number;
       const to = a.until as number | undefined;
       if (s > d.seconds) throw new CommandError('late', { at: clock(d.seconds) }, `the longest match ends after ${Math.round(d.seconds)} seconds`);
@@ -314,7 +323,7 @@ export const COMMANDS: readonly CommandSpec[] = [
       type: 'object',
       properties: {
         by: text('Column to split by'),
-        where: { type: 'object', description: 'Only rows with these values', properties: { column: text('Column'), values: names('Values') }, required: ['column', 'values'] },
+        where: WHERE,
         area: text('Name of an area to count in'),
         most: { type: 'integer', description: 'Most lines to return', minimum: 1, maximum: 40 },
       },
@@ -323,12 +332,10 @@ export const COMMANDS: readonly CommandSpec[] = [
     async run(a, host, signal) {
       const d = need(host);
       const by = a.by === undefined ? undefined : category(d, a.by as string).name;
-      const w = a.where as Args | undefined;
-      const wc = w && category(d, w.column as string);
       const rows = await host.count(
         {
           by,
-          where: wc && { column: wc.name, values: valuesOf(wc, w.values as string[]) },
+          where: whereOf(d, a.where),
           area: a.area === undefined ? undefined : area(host, a.area as string).name,
           most: (a.most as number | undefined) ?? 12,
         },
@@ -340,17 +347,18 @@ export const COMMANDS: readonly CommandSpec[] = [
   {
     name: 'busiest_places',
     about:
-      'Where most rows, kills or deaths of what the view shows are (its filters, match and time apply): the fullest places with their centre, radius and count. The way to answer "where": call it, then move_camera there, or draw_area with a name that says what it is.',
+      'Where most rows, kills or deaths of what the view shows are (its filters, match and time apply), optionally only for some values: the fullest places with their centre, radius and count. The way to answer "where": it also moves the camera to the first of them.',
     params: {
       type: 'object',
-      properties: { of: { type: 'string', enum: ['rows', 'kills', 'deaths'] }, most: { type: 'integer', description: 'Most places to return', minimum: 1, maximum: 10 } },
+      properties: { of: { type: 'string', enum: ['rows', 'kills', 'deaths'] }, where: WHERE, most: { type: 'integer', description: 'Most places to return', minimum: 1, maximum: 10 } },
       required: ['of'],
     },
-    touches: [],
+    touches: ['camera'],
     async run(a, host): Promise<Done> {
-      need(host);
-      const r = await host.places(a.of as 'rows' | 'kills' | 'deaths', (a.most as number | undefined) ?? 5);
+      const r = await host.places(a.of as 'rows' | 'kills' | 'deaths', (a.most as number | undefined) ?? 5, whereOf(need(host), a.where));
       const round = (v: number) => Math.round(v * 10) / 10;
+      const [p] = r.places;
+      if (p) host.cameraTo(p.x, p.z, p.radius * 4);
       return { key: 'places', result: { total: r.total, places: r.places.map((p) => ({ x: round(p.x), z: round(p.z), radius: round(p.radius), count: p.count })) } };
     },
   },

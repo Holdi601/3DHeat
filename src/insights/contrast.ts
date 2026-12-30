@@ -332,7 +332,9 @@ export function runContrasts(inp: ContrastInput): ContrastResult {
   if (f.vehicle) {
     const w = f.vehicle;
     const known = ok.filter((e) => w.id[e] >= 0);
-    const top = topOf(known, w);
+    // As few kinds as there are sides are the sides again (a player model each), not something to pick.
+    const common = topOf(known, w);
+    const top = common.length > Math.max(2, sides.length) || sides.length > 8 ? common : [];
     const duel = (c: Contrast) => ({ kills: c.k, deaths: c.n - c.k, killsElsewhere: c.k0, deathsElsewhere: c.n0 - c.k0 });
     const byV = groupBy(known, (e) => w.id[e]);
     each(ask(known, (e) => f.kind[e] === KILL), new Map(top.map((v) => [v, byV.get(v)!])), 'both', (v, c) => ({
@@ -367,7 +369,8 @@ export function runContrasts(inp: ContrastInput): ContrastResult {
   if (active.size >= MIN_UNITS && typical > 0) {
     const W = binFor(typical);
     const bin = (e: number) => (f.clock[e] >= 0 ? Math.floor(f.clock[e] / W) : -1);
-    const time = (b: number) => ({ from: b * W, to: (b + 1) * W });
+    const time = (b: number) => ({ from: b * W, to: (b + 1) * W, ...(f.rounds ? { round: true } : {}) });
+    const variant = f.rounds ? 'round' : undefined;
     const clocks = (b: number) => ({ fromClock: b * W, toClock: (b + 1) * W });
     if (sides.length === 2) {
       const [a, b] = sides;
@@ -380,7 +383,7 @@ export function runContrasts(inp: ContrastInput): ContrastResult {
         const k = up ? c.k : c.n - c.k;
         const k0 = up ? c.k0 : c.n0 - c.k0;
         return {
-          kind: 'sideTime', key: `${f.teams[t]}@${p}`,
+          kind: 'sideTime', variant, key: `${f.teams[t]}@${p}`,
           params: { team: f.teams[t], hits: k, total: c.n, herePct: r3(k / c.n), elsePct: r3(k0 / c.n0), ...clocks(p) },
           evidence: { kills: k, killsThen: c.n, killsElsewhere: k0, allElsewhere: c.n0 },
           place: null, time: time(p), team: f.teams[t], flip: !up,
@@ -395,7 +398,7 @@ export function runContrasts(inp: ContrastInput): ContrastResult {
     for (const [p, list] of byBin) {
       if (list.length < 2 * MIN_GROUP) continue;
       each(ask(timed, (e) => bin(e) === p), byCell, 'more', (ci, c) => ({
-        kind: 'placeTime', key: `${p}@${ci}`, cell: ci,
+        kind: 'placeTime', variant, key: `${p}@${ci}`, cell: ci,
         params: { hits: c.k, total: c.n, ...shares(c), ...clocks(p) },
         evidence: { deaths: c.k, deathsHere: c.n, deathsThen: c.k + c.k0, mapDeaths: c.n + c.n0 },
         place: place(byCell.get(ci)!.filter((e) => bin(e) === p)), cells: mids(ci), time: time(p),
@@ -403,7 +406,8 @@ export function runContrasts(inp: ContrastInput): ContrastResult {
         claims: [{ what: 'rows', event: ['death'], value: c.k, cells: mids(ci), clock: [p * W, (p + 1) * W] }],
       }), 'placeTime');
     }
-    const pace = paces(f, deaths.filter((e) => bin(e) >= 0), bin, W, [...active]);
+    // A round ends when its deaths have been died: how they crowd in time says nothing.
+    const pace = f.rounds ? { found: [], tests: 0 } : paces(f, deaths.filter((e) => bin(e) >= 0), bin, W, [...active]);
     tests += pace.tests;
     for (const { p, c } of pace.found)
       drafts.push({
