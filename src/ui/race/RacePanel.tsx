@@ -1234,8 +1234,8 @@ export function RacePanel({ part }: { part: 'load' | 'analyse' | 'present' }) {
   if (part === 'present') return <RaceViewSection />;
   return (
     <>
-      <StatsSection />
       <CoachSection />
+      <StatsSection />
       <InsightsSection />
       <CornersSection />
       <ControlSection />
