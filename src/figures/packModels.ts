@@ -402,12 +402,21 @@ function evictPack(name: string, t: Template): void {
 const wholes = new Map<string, Template | null>();
 const wholeAsks = new Map<string, { done: Promise<void>; end: () => void }>();
 const WHOLES_KEPT = 4;
+const isItem = (name: string) => name.startsWith("item@model:");
 
 function adoptWhole(a: PackAnswer): void {
   const t = a.lods?.[0] ?? null;
   if (a.error) console.warn(`pack figure ${a.name} (its triangles): ${a.error}`);
   wholes.set(a.name, t ? { ...t } : null);
-  for (const k of wholes.keys()) if (wholes.size > WHOLES_KEPT) wholes.delete(k);
+  // Items held in the hands (`packItemFigure`) are all kept: a match has a few dozen, each small, drawn every frame.
+  let over = -WHOLES_KEPT;
+  for (const k of wholes.keys()) if (!isItem(k)) over++;
+  for (const k of wholes.keys()) {
+    if (over <= 0) break;
+    if (isItem(k)) continue;
+    wholes.delete(k);
+    over--;
+  }
   const w = wholeAsks.get(a.name);
   wholeAsks.delete(a.name);
   packFigureArrived();
@@ -421,6 +430,7 @@ function wholeFigure(name: string): Template | null | undefined {
     void loadWhole(name);
     return undefined;
   }
+  if (isItem(name)) return t;
   // The last used are the last to go.
   wholes.delete(name);
   wholes.set(name, t);

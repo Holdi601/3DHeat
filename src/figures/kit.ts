@@ -290,6 +290,13 @@ export interface Template {
   rig?: import('./personRig').PersonRig;
   /** How many of the fixed part's last vertices are an item the person holds (`holdItem.ts`): rigged as `LIMB.item`. */
   held?: number;
+  /**
+   * Where the other hand takes the item it holds (`holdItem.ts`, `itemFigure.ts`), in the figure's frame at rest, metres:
+   * the item's `supportOf`, placed where the item is. Absent: it holds none.
+   */
+  support?: [number, number, number];
+  /** `support` is an estimate (the item's model names no place for the hand). */
+  supportEstimated?: boolean;
 }
 
 export function newKit(): Kit {

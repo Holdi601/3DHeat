@@ -20,6 +20,21 @@ export function gripOf(t: Pick<Template, 'min' | 'max'>): Three {
   return [t.min[0] + 0.3 * (t.max[0] - t.min[0]), t.min[1] + 0.45 * (t.max[1] - t.min[1]), (t.min[2] + t.max[2]) / 2];
 }
 
+/** An item shorter than this (metres, along its barrel) is held one-handed or two-handed at its grip: a pistol, a gadget. */
+const SHORT = 0.3;
+
+/**
+ * Where the other hand takes an item, in its own frame, metres (`grip` the item's `gripOf`): its model's own place for
+ * it where it names one (`pivot`), else an estimate, said so: a long gun under its handguard, a little more than half
+ * way from the grip to the muzzle; a short one at its grip (the hand closes round the other's).
+ */
+export function supportOf(t: Pick<Template, 'min' | 'max'>, pivot?: readonly number[] | null): { at: Three; estimated: boolean } {
+  if (pivot && pivot.length >= 3 && pivot.every(Number.isFinite)) return { at: [pivot[0], pivot[1], pivot[2]], estimated: false };
+  const g = gripOf(t);
+  if (t.max[0] - t.min[0] < SHORT) return { at: g, estimated: true };
+  return { at: [g[0] + 0.55 * (t.max[0] - g[0]), t.min[1] + 0.4 * (t.max[1] - t.min[1]), g[2]], estimated: true };
+}
+
 /** A size of person: legs, shoulders and arms to three centimetres. */
 function sizeOf(person: Template): string {
   const p = person.rig!.points;
@@ -50,7 +65,8 @@ export function itemFigure(person: Template, item: Template): Template | null {
   fixed.set(item.team, 21);
   fixed.set(item.fixed, 21 + item.team.length);
   for (let v = 3; v < n + 3; v++) for (let i = 0; i < 3; i++) fixed[v * 7 + i] += at[i] - grip[i];
-  const out: Template = { ...item, domain: 'person', anchor: person.anchor, team: new Float32Array(0), teamN: undefined, teamJ: undefined, fixed, joints: undefined, fixedJ: undefined, coarse: undefined, far: undefined, tiny: undefined, fine: undefined, drawnAs: undefined, rig, held: n, triangles: item.triangles + 1 } as Template;
+  const sp = supportOf(item);
+  const out: Template = { ...item, domain: 'person', anchor: person.anchor, team: new Float32Array(0), teamN: undefined, teamJ: undefined, fixed, joints: undefined, fixedJ: undefined, coarse: undefined, far: undefined, tiny: undefined, fine: undefined, drawnAs: undefined, rig, held: n, triangles: item.triangles + 1, support: [sp.at[0] + at[0] - grip[0], sp.at[1] + at[1] - grip[1], sp.at[2] + at[2] - grip[2]], supportEstimated: sp.estimated } as Template;
   if (item.fixedN || item.teamN) {
     out.fixedN = new Float32Array((n + 3) * 4);
     if (item.teamN) out.fixedN.set(item.teamN, 12);

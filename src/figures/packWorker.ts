@@ -8,7 +8,7 @@
  */
 
 import { CATALOG, figurePackReady, installSessionPacks } from "./catalog";
-import { dropPackData, ensureHeld, heldFine, loadPackFigures, packFigureData, packFigureFailure, packFigureLoaded, packFigureReason, packStandIn, setPackDataRoom, setSharedFigureSource, WORKER_DATA_ROOM } from "./figurepack";
+import { dropPackData, ensureHeld, heldFine, loadPackFigures, packFigureData, packFigureFailure, packFigureLoaded, packFigureReason, packItemFigure, packItemSkin, packStandIn, setItemLook, setPackDataRoom, setSharedFigureSource, WORKER_DATA_ROOM } from "./figurepack";
 import { buildMeshFine, finestDeferred } from "./meshfig";
 import { setSkinApp } from "./skinLayout";
 import { sharedFigureBytes } from "./sharedFigure";
@@ -24,6 +24,8 @@ import { TemplateCache } from "./kit";
 import { tinyFromPx } from "./detail";
 import { tinyBuild, tinyReady } from "./tiny";
 import type { Template } from "./kit";
+import { itemLook } from "./itemLook";
+import { splitHeld } from "./heldName";
 
 export interface PackAsk {
   name: string;
@@ -176,6 +178,7 @@ async function answer(name: string, fineAsk: boolean): Promise<void> {
     (self as unknown as Worker).postMessage(a, transfer);
   await figurePackReady;
   await loadPackFigures([name]);
+  await lookOfItem(name);
   // The tiny builds' simplifier (a module of its own, loaded once).
   if (!fineAsk) await tinyReady;
   const entry = CATALOG[name];
@@ -235,6 +238,16 @@ function pumpAhead(): void {
   }, 0);
 }
 
+/**
+ * A held figure's item given its own look (`itemLook.ts`) before the figure is built: its atlas made here once, read
+ * into the item's vertex colours (`holdItem.ts`). Any other figure, or an item without an atlas: nothing to wait for.
+ */
+async function lookOfItem(name: string): Promise<void> {
+  const h = splitHeld(name);
+  const skin = h && packItemSkin(h.item);
+  if (skin) setItemLook(h.item, await itemLook(skin));
+}
+
 /** A figure as the page's catalogue builds it, a pack figure as its stand-in (kept: `builtHere`); null for none. */
 function buildFor(name: string): Template | null {
   ensureHeld(name);
@@ -269,7 +282,8 @@ async function answerWhole(name: string): Promise<void> {
   await figurePackReady;
   await loadPackFigures([name]);
   try {
-    const t = packFigureLoaded(name) ? CATALOG[name]?.build() : null;
+    // An item (`packItemFigure`) is no catalogue figure: built from its data alone.
+    const t = packFigureLoaded(name) ? (CATALOG[name]?.build() ?? packItemFigure(name)) : null;
     if (!t) {
       post({ name, whole: true, error: `could not be read: ${packFigureReason(name)}` });
       return;
@@ -356,6 +370,7 @@ async function answerClips(name: string): Promise<void> {
     if (!from) throw new Error("no clips");
     await loadPackFigures([name]);
     ensureHeld(name);
+    await lookOfItem(name);
     const t = packFigureLoaded(name) ? CATALOG[name]?.build() : null;
     if (from.skin) {
       if (!t) throw new Error("its model is not there");

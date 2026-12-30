@@ -204,7 +204,8 @@ export function surfaceCell(px: Uint8Array, w: number, x: number, y: number, cw:
     }
 }
 
-async function build(skin: SkinRef): Promise<SkinAnswer & { levels: Uint8Array[] }> {
+/** A skin's atlas, its levels as RGBA8 (the pack worker reads an item's to colour a held item by: `itemLook.ts`). */
+export async function makeAtlas(skin: SkinRef): Promise<SkinAnswer & { levels: Uint8Array[] }> {
   if (typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined') throw new Error('no OffscreenCanvas in this browser');
   // A race car file's images are read from the file itself at their offsets, never copied whole.
   const file = skin.blob && skin.images ? { blob: skin.blob, images: skin.images } : null;
@@ -358,7 +359,7 @@ async function kept(skin: SkinRef): Promise<(SkinAnswer & { levels: Uint8Array[]
 
 /** The atlas built and compressed: about a second for the largest, on this worker's own thread. */
 async function pack(skin: SkinRef): Promise<SkinAnswer & { levels: Uint8Array[] }> {
-  const a = await build(skin);
+  const a = await makeAtlas(skin);
   const s = surfaceSize(skin.w, skin.h);
   const of = (levels: Uint8Array[], w: number, h: number) => levels.map((x, l) => encodeBc7(x, Math.max(1, w >> l), Math.max(1, h >> l)));
   const levels = of(a.levels, skin.w, skin.h);
@@ -392,7 +393,7 @@ if (typeof self !== 'undefined' && typeof (self as unknown as { document?: unkno
     const { id, skin, packed } = e.data;
     const post = (a: SkinAnswer, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(a, transfer);
     try {
-      const a = (packed && (await kept(skin))) || (packed === 'make' ? await pack(skin) : await build(skin));
+      const a = (packed && (await kept(skin))) || (packed === 'make' ? await pack(skin) : await makeAtlas(skin));
       post({ ...a, id }, [...a.levels, ...(a.surface ?? [])].map((l) => l.buffer as ArrayBuffer));
     } catch (err) {
       post({ id, error: String(err) });

@@ -40,7 +40,8 @@ import { setPackLevelClimates } from './looks';
 import { arma3SoldierKeys } from '../data/armaUnits';
 import type { Template } from './kit';
 import { heldName, splitHeld } from './heldName';
-import { holdItem } from './holdItem';
+import { holdItem, type ItemLook } from './holdItem';
+import type { SkinRef } from './skinLayout';
 
 export interface FigurePack {
   version: 1;
@@ -1036,6 +1037,21 @@ function forgetHeld(catalog: Record<string, Entry>): void {
   }
   heldNames.clear();
   itemTemplates.clear();
+  itemLooks.clear();
+}
+
+/** Each item's own look (`itemLook.ts`), where the pack worker has made it: its held figures are coloured by it. */
+const itemLooks = new Map<string, ItemLook>();
+
+/** Gives an item its look (`holdItem.ts` `ItemLook`), for the held figures built from here on. */
+export function setItemLook(item: string, look: ItemLook | null): void {
+  if (look) itemLooks.set(item, look);
+  else itemLooks.delete(item);
+}
+
+/** The skin of an item's full build (its atlas: `Template.skin`), once its data is here; null for none. */
+export function packItemSkin(item: string): SkinRef | null {
+  return (!templateSource && itemTemplate(item)?.skin) || null;
 }
 
 /** An item's template from its data, once it is here (`loadPackFigures`); null before or where it cannot be had. */
@@ -1046,6 +1062,21 @@ function itemTemplate(item: string): Template | null {
   if (!m) return null;
   t = buildMeshFigure(m);
   itemTemplates.set(item, t);
+  return t;
+}
+
+/**
+ * A pack's item (an `item@model:` name: a weapon or gadget a person holds, drawn beside them by `itemFigure.ts`) with
+ * its triangles: null while it is on its way (asked for now; `packFiguresVersion` moves on once it is here) or where it
+ * cannot be had. Items are no catalogue figures: they are drawn only in hands. With a template source the worker builds
+ * it (`wholePackFigure`, which keeps every item: they are few and small).
+ */
+export function packItemFigure(item: string): Template | null {
+  if (!item.startsWith('item@model:') || !indexed.has(item)) return null;
+  if (templateSource) return templateSource.whole(item) ?? null;
+  const t = itemTemplate(item);
+  // Asked for once: a fetch that failed is not asked again each frame.
+  if (!t && !failedAt.has(source(item)!)) void loadPackFigures([item]);
   return t;
 }
 
@@ -1073,7 +1104,7 @@ export function ensureHeld(name: string): boolean {
       return pe.build();
     }
     const p = pe.build();
-    return dataOf(h.person) ? holdItem(p, itemTemplate(h.item)) : p;
+    return dataOf(h.person) ? holdItem(p, itemTemplate(h.item), itemLooks.get(h.item)) : p;
   };
   cat[name] = { ...pe, build: withPersonRig(name, build) };
   heldNames.add(name);
@@ -1092,5 +1123,5 @@ export function heldFine(name: string, personFine: Template | null): Template | 
   const h = splitHeld(name);
   if (!personFine || !h || !heldNames.has(name)) return personFine;
   const it = itemTemplate(h.item);
-  return holdItem(personFine, it?.fine?.() ?? it);
+  return holdItem(personFine, it?.fine?.() ?? it, itemLooks.get(h.item));
 }

@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { ALIASES, CATALOG } from './catalog';
-import { installModelPackIndex, removeFigurePack } from './figurepack';
+import { installModelPackIndex, packItemFigure, removeFigurePack } from './figurepack';
 import { splitHeld } from './heldName';
 import { FigureReplay } from './replay';
 import { EMPTY_HANDS, WEAPON } from './personRig';
@@ -95,4 +95,31 @@ describe('people drawn with the item they hold', () => {
     // The rows' arm codes: in the hands at the ready, put away holstered, empty hands where the row holds nothing.
     expect(Array.from(fr.heldItems(d)!.codes)).toEqual([WEAPON.ready, WEAPON.holstered, EMPTY_HANDS, WEAPON.ready]);
   });
+
+  it('draws a free-armed pack person with the item of each row beside them, not one item a match', () => {
+    const d = dataset();
+    const fr = new FigureReplay();
+    const officer = fr.kindOf(d, 0)!;
+    // Its model's figure, once here: joints of its own and free arms (the stand-in meanwhile is the catalogue's).
+    const t = { rig: { armed: false } };
+    const beside = (row: number, kind = officer) => (fr as unknown as { itemBeside(d: Dataset, r: number, k: string, t: unknown): string }).itemBeside(d, row, kind, t);
+    // The row's own item (holstered too: the pose puts it away), none where the row holds nothing or no model is there.
+    expect(beside(0)).toBe('item@model:heldtest:primary_ht416');
+    expect(beside(1)).toBe('item@model:heldtest:primary_ht416');
+    expect(beside(2)).toBe('');
+    expect(beside(3, fr.kindOf(d, 3)!)).toBe('');
+    // A figure that holds its item already draws none beside it.
+    expect(beside(0, fr.heldKind(d, 0, officer))).toBe('');
+  });
+
+  it('builds an item from its own data, no catalogue figure: none before it is here, none for other names', () => {
+    expect(CATALOG['item@model:heldtest:primary_ht416']).toBeUndefined();
+    expect(packItemFigure('item@model:heldtest:primary_ht416')).toBeNull();
+    expect(packItemFigure(fr0Officer())).toBeNull();
+    expect(packItemFigure('item@model:heldtest:nothing')).toBeNull();
+  });
 });
+
+function fr0Officer(): string {
+  return new FigureReplay().kindOf(dataset(), 0)!;
+}

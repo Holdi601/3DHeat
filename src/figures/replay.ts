@@ -29,7 +29,7 @@ import { finish, newKit, placeFrame, poseFrame, TemplateCache, type Template } f
 import { ring } from './parts';
 import { wingmanOffset } from './formation';
 import { planesAt } from '../data/squadrons';
-import { heldFigure, loadPackFigures, modelPackIndexStamp, ownGameModel, ownGameModelNamed, packFigureIndexed, packFigurePending, packFigureSource, packGameOf } from './figurepack';
+import { heldFigure, loadPackFigures, modelPackIndexStamp, ownGameModel, ownGameModelNamed, packFigureIndexed, packFigurePending, packFigureSource, packGameOf, packItemFigure } from './figurepack';
 import { builtFigure } from './packModels';
 import { registerTemplateHolder } from './meshBudget';
 import { buildAt, detailLevelHeld, FINE_FROM_PX, fineFromFor, fineHeld, FULL_FROM_PX } from './detail';
@@ -56,7 +56,8 @@ import { personMotions, personNow, stanceCode, postureColumns, type PersonMotion
 import type { Stance } from './infantry';
 import { actionAt, actionsSoon, type PersonActions } from './personActions';
 import { actionsAbout, clipActionsSoon, type ClipActions } from '../match/clipActions';
-import { anyClips, clipsFor, personClipsFor } from './clipSets';
+import { anyClips, clipSource, clipsFor, personClipsFor } from './clipSets';
+import { splitHeld } from './heldName';
 import { personState, type PersonPoser } from './peoplePose';
 import { feetAt, feetSteps, peopleTrackSteps, styleColumns, type PeopleTrack, type Step, type StyleColumns } from './peopleTrack';
 import { POSE_WORDS } from './clipFigure';
@@ -650,11 +651,11 @@ export class FigureReplay {
   }
 
   /**
-   * The item a row's person holds, drawn beside them (`itemFigure.ts`): a pack's people whose joints are found in their
-   * shape (Counter-Strike), who are no figures with an item (`heldKind`). '' none.
+   * The item a row's person holds at that row, drawn beside them (`itemFigure.ts`): people with free arms (a pack's,
+   * Counter-Strike's agents with joints found in their shape) who are no figures with an item (`heldKind`). '' none.
    */
   private itemBeside(d: Dataset, row: number, kind: string, t: Template): string {
-    if (row < 0 || !t.rig?.found || packRigOf(kind)) return '';
+    if (row < 0 || !t.rig || t.rig.armed || splitHeld(kind)) return '';
     return this.heldItems(d)?.at(row) ?? '';
   }
 
@@ -1355,7 +1356,9 @@ export class FigureReplay {
       const walker = kind && row >= 0 && d.personId && o.time !== undefined ? movingFigure(kind) : undefined;
       if (walker && CATALOG[walker] && (dead || this.framePeople?.moving(d.personId![row], o.time!)) && this.templateSoon(walker)) kind = walker;
       // A pack's person with the item they hold in their hands (`heldItems.ts`).
-      if (kind && row >= 0) kind = this.heldKind(d, row, kind);
+      // People moved by their game's own clips hold it in one figure (bound to the hand's joint); the others hold the
+      // row's own item as a figure beside them (`itemBeside`), whatever it is at the moment.
+      if (kind && row >= 0 && clipSource(kind)?.skin) kind = this.heldKind(d, row, kind);
       // A wreck's colour, and the dead bit that crosses out its symbol; an instance carries the colour negated.
       const wreck = dead ? wreckColour([cubes[c + 3], cubes[c + 4], cubes[c + 5]]) : null;
       const shown: [number, number, number] = wreck ? wreck : [cubes[c + 3], cubes[c + 4], cubes[c + 5]];
@@ -1485,7 +1488,7 @@ export class FigureReplay {
         const skin = m.person ? this.lookOf(m.skin, row) : undefined;
         this.batches.add(m, rf, scale, team, alpha * pose.blend, words ? words[0] : 0, words ? words[1] : roll, skin);
         // What they hold, by the same words; tiny on screen nobody sees it.
-        const it = item && words && level < 2 ? this.templateSoon(item) : null;
+        const it = item && words && level < 2 ? packItemFigure(item) : null;
         const inHand = it && itemFigure(t, buildAt(it, level, fine ? Infinity : 0));
         if (inHand) this.batches.add(meshOf(inHand), rf, scale, team, alpha * pose.blend, words![0], words![1]);
         if (m.person && !dead) this.batches.add(teamRingMesh(ringLevel(this.frameTint)), level0, scale, team, whole, 0, NO_PITCH);

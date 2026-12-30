@@ -4,7 +4,10 @@ import { CATALOG } from './catalog';
 import { ACTION, EMPTY_HANDS, gaitWord, itemAway, LIMB, parseRig, poseParts, poseWord, readyGrip, stanceWord, WEAPON, type PersonRig } from './personRig';
 import { finish, newKit, type Template } from './kit';
 import { block } from './parts';
-import { holdItem, ITEM_TONE } from './holdItem';
+import { holdItem, ITEM_TONE, type ItemLook } from './holdItem';
+import { lookFromAtlas } from './itemLook';
+import { gripOf, itemFigure, supportOf } from './itemFigure';
+import { packSkinUv } from './skinLayout';
 import { emptyItem, heldItems, matchItem, normItem } from './heldItems';
 import { heldName, splitHeld } from './heldName';
 import { ensureHeld, heldFigure, installModelPackIndex, packFigureIndexed, packItems, removeFigurePack, type PackItem } from './figurepack';
@@ -437,3 +440,77 @@ describe('a held item in a T or A pose', () => {
     expect(n).toBeGreaterThanOrEqual(t.held!);
   });
 });
+
+describe("a held item's own look and the other hand's place", () => {
+  it('reads an atlas level: the texel at a packed place, the mean of its cells by alpha', () => {
+    // A 4 x 2 atlas: a red cell (left half), a blue cell (right half) whose right column is clear.
+    const px = new Uint8Array(4 * 2 * 4);
+    for (let y = 0; y < 2; y++)
+      for (let x = 0; x < 4; x++) {
+        const o = (y * 4 + x) * 4;
+        px.set(x < 2 ? [255, 0, 0, 255] : [0, 0, 255, x === 3 ? 0 : 255], o);
+      }
+    const cells = [
+      { x: 0, y: 0, w: 2, h: 2 },
+      { x: 2, y: 0, w: 2, h: 2 },
+    ];
+    const look = lookFromAtlas(px, 4, 2, 0, cells);
+    expect(look.at(packSkinUv(cells[0], 0.5, 0.5, 4, 2))).toEqual([1, 0, 0]);
+    expect(look.at(packSkinUv(cells[1], 0.1, 0.5, 4, 2))).toEqual([0, 0, 1]);
+    expect(look.at(0)).toBeNull();
+    // Four red texels, two blue ones (the clear ones lend nothing).
+    expect(look.mean[0]).toBeCloseTo(4 / 6, 5);
+    expect(look.mean[2]).toBeCloseTo(2 / 6, 5);
+    // A level down: the same places, a quarter of the texels.
+    const half = lookFromAtlas(new Uint8Array([255, 0, 0, 255, 0, 0, 255, 255]), 4, 2, 1, cells);
+    expect(half.at(packSkinUv(cells[1], 0.5, 0.5, 4, 2))).toEqual([0, 0, 1]);
+  });
+
+  it("colours the item by its own atlas where its vertices have a place, its white parts by the atlas's mean", () => {
+    const item = rifle();
+    const n = item.fixed.length / 7;
+    // The stock (white, the second block) placed in the atlas, the barrel (its own colour) not.
+    item.fixedX = new Float32Array(n * 2);
+    const uv = packSkinUv({ x: 0, y: 0, w: 4, h: 4 }, 0.5, 0.5, 4, 4);
+    for (let v = n / 2; v < n; v++) item.fixedX[v * 2 + 1] = uv;
+    const look: ItemLook = { at: (p) => (p === uv ? [0.4, 0.3, 0.2] : null), mean: [0.5, 0.5, 0.5] };
+    const p = person();
+    const held = holdItem(p, item, look);
+    const pv = p.fixed.length / 7;
+    const colour = (v: number) => Array.from(held.fixed.subarray((pv + v) * 7 + 3, (pv + v) * 7 + 6)).map((c) => +c.toFixed(3));
+    expect(colour(0)).toEqual([0.1, 0.12, 0.1]);
+    expect(colour(n - 1)).toEqual([0.4, 0.3, 0.2]);
+    // White without a place: the atlas's mean, not the gunmetal of an item without a look.
+    item.fixedX.fill(0);
+    const plain = holdItem(p, item, look);
+    expect(Array.from(plain.fixed.subarray((pv + n - 1) * 7 + 3, (pv + n - 1) * 7 + 6)).map((c) => +c.toFixed(3))).toEqual([0.5, 0.5, 0.5]);
+    const none = holdItem(p, item);
+    expect(Array.from(none.fixed.subarray((pv + n - 1) * 7 + 3, (pv + n - 1) * 7 + 6)).map((c) => +c.toFixed(3))).toEqual(ITEM_TONE.map((c) => +c.toFixed(3)));
+  });
+
+  it("gives the other hand's place: under a long gun's handguard, at a short one's grip, the model's own where it names one", () => {
+    const long = supportOf({ min: [-0.4, -0.05, -0.03], max: [0.6, 0.1, 0.03] });
+    expect(long.estimated).toBe(true);
+    expect(long.at[0]).toBeGreaterThan(0.2);
+    expect(long.at[0]).toBeLessThan(0.6);
+    expect(long.at[1]).toBeLessThan(0.1);
+    const pistol = { min: [-0.05, -0.1, -0.02], max: [0.15, 0.03, 0.02] } as Pick<Template, 'min' | 'max'>;
+    expect(supportOf(pistol).at).toEqual(gripOf(pistol));
+    expect(supportOf(pistol, [0.1, 0, 0])).toEqual({ at: [0.1, 0, 0], estimated: false });
+  });
+
+  it('puts the place on the figure that holds the item, where the item is, and on the item drawn beside', () => {
+    const item = rifle();
+    const p = person();
+    const sp = supportOf(item).at;
+    const g = gripOf(item);
+    const hand = readyGrip(p.rig!, p.min[1])!;
+    const want = [0, 1, 2].map((i) => sp[i] - g[i] + hand[i]);
+    const held = holdItem(p, item);
+    expect(held.supportEstimated).toBe(true);
+    held.support!.forEach((x, i) => expect(x).toBeCloseTo(want[i], 5));
+    itemFigure(p, item)!.support!.forEach((x, i) => expect(x).toBeCloseTo(want[i], 5));
+    expect(p.support).toBeUndefined();
+  });
+});
+

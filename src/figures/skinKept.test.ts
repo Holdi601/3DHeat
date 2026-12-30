@@ -22,9 +22,9 @@ const MADE_BY = ['./skinWorker.ts', './bc7.ts', './skinLayout.ts'];
 
 describe('kept atlases', () => {
   it('have a cache name that changes with how they are made', () => {
-    // The KEPT line itself is not part of the fingerprint.
+    // The KEPT line itself is not part of the fingerprint. (a9125f6f: `build` renamed `makeAtlas` and exported, atlases as before: KEPT stays.)
     const all = MADE_BY.map((f) => code(f).replace(/exportconstKEPT='[^']*';/, '')).join('\n');
     const print = createHash('sha256').update(all).digest('hex').slice(0, 16);
-    expect({ KEPT, print }, 'atlas code changed: bump KEPT in skinWorker.ts, then write the new print here').toEqual({ KEPT: '3dheat-atlas-bc7-2', print: '032512f24b4625a2' });
+    expect({ KEPT, print }, 'atlas code changed: bump KEPT in skinWorker.ts, then write the new print here').toEqual({ KEPT: '3dheat-atlas-bc7-2', print: 'a9125f6fb4d8d654' });
   });
 });
