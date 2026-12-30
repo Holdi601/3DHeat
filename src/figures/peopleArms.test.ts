@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { actionAt, actionsOf, climbColumn, ARMS_S, armCodes, armsBetween, changeAt, letGo, shotFrom, SLASHES, swingArms, THROW_S, THROWS } from './personActions';
-import { ACTION, climbArms, climbPhase, CLIMB_TURN, EMPTY_HANDS, itemAway, SWING, swingTurn, WEAPON, WEAPON_ARMS, WEAPON_HOLD, WEAPON_WAY, weaponParts, weaponWay } from './personRig';
+import { ACTION, climbArms, climbPhase, CLIMB_TURN, EMPTY_HANDS, itemAway, SWING, swingTurn, WEAPON, WEAPON_HOLD, WEAPON_WAY, weaponParts, weaponWay } from './personRig';
 import { feetAt, feetSteps, TURN_S, TWIST } from './peopleTrack';
 import { trackSteps } from './personMotion';
 import type { Dataset } from '../state/types';
@@ -18,23 +18,24 @@ function all<T>(g: SliceJob<T>): T {
 describe('arms between two ways of holding the weapon', () => {
   const time = Float64Array.from({ length: 200 }, (_, i) => i / 100);
   const rows = { rows: Uint32Array.from(time, (_, i) => i), from: 0, to: 200 };
-  /** The turn of the shoulder drawn for a pose word's progress. */
+  /** How far the weapon is turned and brought to the eye, for a pose word's progress. */
+  const of = (state: number) => WEAPON_HOLD[state] + (state === WEAPON.ads ? 0.3 : 0);
   const shoulder = ([act, p]: [number, number]) => {
     expect(act).toBe(ACTION.weapon);
     const [a, b, m] = weaponParts(Math.round(p * 63));
-    return WEAPON_ARMS[a][1] + (WEAPON_ARMS[b][1] - WEAPON_ARMS[a][1]) * m;
+    return of(a) + (of(b) - of(a)) * m;
   };
   it('go over between them, the same at a moment however it is come to', () => {
     for (const [from, to] of [[WEAPON.ready, WEAPON.ads], [WEAPON.ads, WEAPON.ready], [WEAPON.low, WEAPON.high], [WEAPON.ads, WEAPON.low]]) {
       const code = (r: number) => (r < 100 ? from : to);
       const at = (t: number) => shoulder(armsBetween(changeAt(time, rows, t, ARMS_S, code)));
-      expect(at(0.9)).toBeCloseTo(WEAPON_ARMS[from][1], 6);
-      expect(at(1.5)).toBeCloseTo(WEAPON_ARMS[to][1], 6);
+      expect(at(0.9)).toBeCloseTo(of(from), 6);
+      expect(at(1.5)).toBeCloseTo(of(to), 6);
       const back: number[] = [];
       for (let t = 1.6; t > 0.8; t -= 1 / 60) back.push(at(t));
       let most = 0;
       for (let i = 1; i < back.length; i++) most = Math.max(most, Math.abs(back[i] - back[i - 1]));
-      const whole = Math.abs(WEAPON_ARMS[from][1] - WEAPON_ARMS[WEAPON.ready][1]) + Math.abs(WEAPON_ARMS[to][1] - WEAPON_ARMS[WEAPON.ready][1]);
+      const whole = Math.abs(of(from) - of(WEAPON.ready)) + Math.abs(of(to) - of(WEAPON.ready));
       expect(most).toBeLessThan(0.35 * whole);
       expect(at(1.1)).toBe(at(1.1));
     }

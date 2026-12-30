@@ -110,7 +110,7 @@ fn personInstance(wa : u32, wb : u32, A0 : vec4<f32>, A1 : vec4<f32>, sP : f32, 
     }
   }
   let B = 8388608u + (tint & 3u) + 4u * lean + 128u * aim + 16384u * act + 131072u * q;
-  let level = u32(clamp(floor(mix(la, lb, sP) * 511.0 + 0.5), 0.0, 1022.0));
+  let level = u32(clamp(floor(mix(la, lb, sP) * 127.0 + 0.5), 0.0, 254.0));
   let supine = (select(wb, wa, la >= lb) >> 17u) & 1u;
   let turn = u32(clamp(floor(legs / 1.5707963267948966 * 63.0 + 63.5), 0.0, 126.0));
   let air = select(0.0, mix(f32((wa >> 19u) & 1u), f32((wb >> 19u) & 1u), sP), alive);

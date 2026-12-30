@@ -9,7 +9,7 @@
  * the shader is tested against.
  */
 
-import { ACTION, AIM_STEP, EMPTY_HANDS, gaitStride, gaitWord, POSE_MARK, poseWord, speedQ, SPEED_STEPS, STANCE_MARK, stanceWord, GAIT_MARK, type TeamTint } from '../../figures/personRig';
+import { ACTION, AIM_STEP, EMPTY_HANDS, gaitStride, gaitWord, POSE_MARK, poseWord, speedQ, SPEED_STEPS, STANCE_MARK, stanceWord, GAIT_MARK, LEVEL_STEPS, type TeamTint } from '../../figures/personRig';
 import { decodeKey, FLAG_GAPS, GAP_BIT, trackFloats, TRACK_U32, type GpuTrackStore } from './store';
 import { legSpeed, SPEED_HALF_S, STILL_BELOW, TOO_FAST, WALK_FROM } from '../../figures/personMotion';
 import type { TrackPose } from './evaluate';
@@ -195,7 +195,7 @@ fn personInstance(wa : u32, wb : u32, A0 : vec4<f32>, A1 : vec4<f32>, sP : f32, 
     }
   }
   let B = ${POSE_MARK}u + (tint & 3u) + 4u * lean + 128u * aim + 16384u * act + 131072u * q;
-  let level = u32(clamp(floor(mix(la, lb, sP) * 511.0 + 0.5), 0.0, 1022.0));
+  let level = u32(clamp(floor(mix(la, lb, sP) * ${f(LEVEL_STEPS)} + 0.5), 0.0, ${f(2 * LEVEL_STEPS)}));
   let supine = (select(wb, wa, la >= lb) >> 17u) & 1u;
   let turn = u32(clamp(floor(legs / ${f(Math.PI / 2)} * 63.0 + 63.5), 0.0, 126.0));
   let air = select(0.0, mix(f32((wa >> 19u) & 1u), f32((wb >> 19u) & 1u), sP), alive);

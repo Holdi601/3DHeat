@@ -339,7 +339,7 @@ describe('people: the pose', () => {
       const ads = hand(limb, WEAPON.ads);
       // Held before the chest: the hands forward and in together, higher than hanging.
       for (const h of [ready, low, high, ads]) {
-        expect(h[0]).toBeGreaterThan(hang[0] + 0.15);
+        expect(h[0]).toBeGreaterThan(hang[0] + 0.07);
         expect(h[2] * out).toBeLessThan(hang[2] * out);
         expect(h[1]).toBeGreaterThan(hang[1]);
       }

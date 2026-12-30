@@ -304,6 +304,12 @@ export function shaderFunctions(src: string, lang: 'glsl' | 'wgsl', globals: Rec
       return { k, v: args[2].v[0] ? yes : no };
     }
     if (name === 'length') return F([Math.hypot(...args[0].v)]);
+    if (name === 'normalize') return F(args[0].v.map((x) => x / Math.hypot(...args[0].v)));
+    if (name === 'cross') {
+      const [a, b] = args.map((x) => x.v);
+      if (a.length !== 3 || b.length !== 3) throw new Error('shader: cross of other than two directions');
+      return F([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]);
+    }
     if (name === 'normalize') {
       const l = Math.hypot(...args[0].v);
       return F(args[0].v.map((x) => x / l));

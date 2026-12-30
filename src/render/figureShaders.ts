@@ -20,16 +20,13 @@ import { AMBIENT, GROUND_COLOR, KNEE, SHEEN_BASE, SHEEN_COLOR, SHEEN_UP, SKY_COL
 import { SKIN_UV_STEPS } from '../figures/skinLayout';
 import { PAINT_WASH, SKIN_DARK, SKIN_HUE, SKIN_SAT, SKIN_SPARE, TINT_CUT, WASH_GAIN, WASH_RANGE } from '../figures/tint';
 import { POSE_ROW } from '../figures/clipFigure';
-import { ACTION, AIM_STEP, ANKLE, ARMS_BOUND, ARMS_UP, CROUCH_DROP, FOOT_DOWN, FOOT_UP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, STANCE_MARK, TEAM_WASH, EMPTY_HANDS, WEAPON, SWING, WEAPON_ADS_LIFT, WEAPON_ARMS, WEAPON_HOLD, WEAPON_REACH, WEAPON_WAY, WEAPON_WAYS } from '../figures/personRig';
+import { ACTION, AIM_STEP, ANKLE, ARMS_BOUND, ARMS_UP, CROUCH_DROP, ELBOW_WAY, FOOT_DOWN, FOOT_UP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, STANCE_MARK, TEAM_WASH, EMPTY_HANDS, WEAPON, SWING, WEAPON_ADS_LIFT, WEAPON_ARMS, WEAPON_HOLD, REACH_STEP, LEVEL_STEPS, WEAPON_WAY, WEAPON_WAYS } from '../figures/personRig';
 import { surfaceLightGlsl, surfaceLightWgsl } from './surfaceLight';
 
 /** `values[i]` for an integer shader variable `v` as a chain of choices (no arrays indexed at run time). GLSL. */
 function glslPick(v: string, values: readonly string[], none: string): string {
   return values.reduceRight((rest, val, i) => (val === none ? rest : `(${v} == ${i} ? ${val} : ${rest})`), none);
 }
-
-/** `WEAPON_REACH` in one list: eight places a reach, one a weapon state. */
-const REACH_PICK = WEAPON_REACH.flatMap((r) => Array.from({ length: 8 }, (_, i) => r[i] ?? [0, 0, 0]));
 
 /** `glslPick` in WGSL. */
 function wgslPick(v: string, values: readonly string[], none: string): string {
@@ -395,6 +392,35 @@ vec3 personRotY(vec3 o, vec2 c, float a, float w, bool point) {
   vec2 q = mix(o.xz, r, w);
   return vec3(q.x, o.y, q.y);
 }
+// The arm on a weapon (personRig.ts holdArm): two bones solved to the hand.
+vec3 personTurnArc(vec3 o, vec3 c, vec3 a, vec3 b, float w) {
+  vec3 v = o - c;
+  vec3 k = cross(a, b);
+  float cs = dot(a, b);
+  return c + mix(v, v * cs + cross(k, v) + k * dot(k, v) / max(1e-3, 1.0 + cs), w);
+}
+vec3 personHoldArm(vec3 o, vec3 s, vec3 e, float f, float side, float ahead, float lift, float wP, float wQ, bool point) {
+  vec3 fore = normalize(vec3(0.25, -1.0, 0.04 * side));
+  vec3 g = personRotZ(e + f * fore, e.xy, ${f(WEAPON_ARMS[WEAPON.ready][0])}, 1.0, true);
+  g = personRotZ(g, s.xy, ${f(WEAPON_ARMS[WEAPON.ready][1])}, 1.0, true);
+  g = personRotY(g, s.xz, -side * ${f(WEAPON_ARMS[WEAPON.ready][2])}, 1.0, true) - s;
+  float a = max(1e-3, length(e - s));
+  float most = a + f - 0.004;
+  vec3 t = vec3(g.x, g.y + lift, side < 0.0 ? -2.0 * s.z - g.z : g.z);
+  if (side < 0.0) t.x = max(min(t.x + ahead, sqrt(max(0.0, most * most - t.y * t.y - t.z * t.z))), min(t.x, 0.0));
+  float l = max(1e-3, length(t));
+  float d = clamp(l, abs(a - f) + 0.004, most);
+  vec3 u = t / l;
+  vec3 way = vec3(${f(ELBOW_WAY[0])}, ${f(ELBOW_WAY[1])}, ${f(ELBOW_WAY[2])} * side);
+  vec3 n = way - u * dot(way, u);
+  float c = clamp((a * a + d * d - f * f) / (2.0 * a * d), -1.0, 1.0);
+  vec3 eb = u * c + n * (sqrt(1.0 - c * c) / max(1e-3, length(n)));
+  vec3 was = (e - s) / a;
+  fore = personTurnArc(fore, vec3(0.0), was, eb, 1.0);
+  vec3 to = (u * d - eb * a) / f;
+  o = personTurnArc(o, point ? s : vec3(0.0), was, eb, wP);
+  return personTurnArc(o, point ? s + eb * a : vec3(0.0), fore, to, wQ);
+}
 vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
   // No words (a renderer pass that knows nothing of people): as built.
   if (A < ${f(GAIT_MARK - 0.5)} && B < ${f(POSE_MARK - 0.5)}) return p0;
@@ -427,11 +453,11 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
   float air = 0.0;
   if (C > ${f(STANCE_MARK - 0.5)}) {
     uint c = uint(C) - ${STANCE_MARK}u;
-    stance = float(c & 1023u) / 511.0;
+    stance = float(c & 255u) / ${f(LEVEL_STEPS)};
     if (((c >> 10u) & 1u) == 1u) side = -1.0;
     legs = (float((c >> 11u) & 127u) - 63.0) / 63.0 * ${f(Math.PI / 2)};
     air = float((c >> 18u) & 7u) / 7.0;
-    reach = int((c >> 21u) & 3u);
+    reach = int(4u * ((c >> 8u) & 3u) + ((c >> 21u) & 3u));
   }
   float lie = clamp(stance - 1.0, 0.0, 1.0);
   float up = 1.0 - lie;
@@ -470,7 +496,7 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
   fr = mix(fr, vec3(0.24, 0.2 - 0.2 * turn, 1.0) * L, climb);
   float hipY = min(${f(0.995)} * L, min(fl.z, fr.z)) - crouch * (${f(CROUCH_DROP)} - 0.1 * min(1.0, vn / 0.5)) * L;
   aim *= alive;
-  bool holds = abs(limb - 1.0) < 0.5 || limb > 6.5;
+  bool holds = abs(limb - 1.0) < 0.5 || (limb > 6.5 && limb < 7.5);
   float tau = (holds ? clamp(0.5 * aim, -0.6, 0.6) * up : 0.0) - crouch * 0.35 * alive + 0.012 * sin(1.9 * uSpinTime + 6.283 * phase) * alive + (side > 0.0 ? 0.3 * lie : 0.0) - 0.12 * run * up * alive;
   float roll = lean * ${f(PERSON_LEAN_MAX)} * alive;
   float hold = 0.0;
@@ -535,17 +561,24 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
     shoulder = mix(shoulder, 0.9 + 1.6 * high, climb);
     // Holding the weapon (personRig.ts WEAPON_ARMS): the arms before the chest, the hands in together.
     vec3 wa = mix(${glslPick('wcode', WEAPON_ARMS.map((a) => `vec3(${a.map(f).join(', ')})`), 'vec3(0.0)')}, ${glslPick('wto', WEAPON_ARMS.map((a) => `vec3(${a.map(f).join(', ')})`), 'vec3(0.0)')}, wm);
-    if (reach > 0 && limb < 4.5) wa += mix(${glslPick('reach * 8 - 8 + wcode', REACH_PICK.map((a) => `vec3(${a.map(f).join(', ')})`), 'vec3(0.0)')}, ${glslPick('reach * 8 - 8 + wto', REACH_PICK.map((a) => `vec3(${a.map(f).join(', ')})`), 'vec3(0.0)')}, wm);
     if (wcode == ${WEAPON.single} && limb < 4.5) wa = vec3(0.0);
-    if (act == ${ACTION.reload} && limb < 4.5) wa.y -= 0.45 * sp;
     float kw = wa.x != 0.0 ? up * alive : 0.0;
-    elbow = mix(elbow, wa.x, kw);
-    shoulder = mix(shoulder, wa.y + (wcode == ${WEAPON.cower} ? 0.0 : clamp(level, -0.8, 1.1)), kw);
+    float cower = wcode == ${WEAPON.cower} ? kw : 0.0;
+    vec3 held = o;
+    elbow = mix(elbow, wa.x, cower);
+    shoulder = mix(shoulder, wa.y, cower);
     o = personRotZ(o, Q.xy, elbow, wQ, point);
     o = personRotZ(o, P.xy, shoulder, wP, point);
     if (k > 0.0) o = personRotX(o, P.yz, (limb < 4.5 ? -1.0 : 1.0) * arms.z * k, wP, point);
-    if (kw > 0.0) o = personRotY(o, P.xz, (limb < 4.5 ? 1.0 : -1.0) * wa.z * kw, wP, point);
-    if (swings && limb > 4.5) o = personRotZ(o, P.xy, swing, wP, point);
+    if (cower > 0.0) o = personRotY(o, P.xz, (limb < 4.5 ? 1.0 : -1.0) * wa.z * cower, wP, point);
+    else if (kw > 0.0) {
+      // Arms and weapon turned as one; reloading the left hand goes down for the magazine and back.
+      bool leftArm = limb < 4.5;
+      float lift = ${f(WEAPON_ADS_LIFT)} * (wcode == ${WEAPON.ads} ? 1.0 : wto == ${WEAPON.ads} ? wm : 0.0) - (leftArm && act == ${ACTION.reload} ? 0.2 * sp : 0.0);
+      held = personHoldArm(held, P, Q, 2.0 * L * fract(-aArt2.y), leftArm ? -1.0 : 1.0, leftArm ? float(reach) * ${f(REACH_STEP)} : 0.0, lift, wP, wQ, point);
+      held = personRotZ(held, P.xy, level + hold, wP, point);
+      o = mix(o, held, kw);
+    }
     o = personRotZ(o, vec2(0.0, 1.25 * L), tau, 1.0, point);
     o = personRotX(o, vec2(1.25 * L, 0.0), roll, 1.0, point);
   } else if (limb > 0.5) {
@@ -553,8 +586,10 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
     if (limb > 7.5 && point && (act == ${ACTION.surrender} || act == ${ACTION.cuffed} || (act == ${ACTION.weapon} && wraw < ${WEAPON_WAY} && (wraw >= ${EMPTY_HANDS} || wcode == ${WEAPON.holstered} || wcode == ${WEAPON.cower})))) o = Q;
     if (limb > 7.5 && point) o.y += ${f(WEAPON_ADS_LIFT)} * (wcode == ${WEAPON.ads} ? 1.0 : wto == ${WEAPON.ads} ? wm : 0.0);
     o = personRotZ(o, Q.xy, limb > 6.5 ? level + hold : clamp(level, -0.8, 1.1) + nod, wQ, point);
-    o = personRotZ(o, P.xy, tau, wP, point);
-    o = personRotX(o, P.yz, roll, wP, point);
+    // An item leans with the arms on it.
+    vec2 waist = limb > 7.5 ? vec2(0.0, 1.25 * L) : P.xy;
+    o = personRotZ(o, waist, tau, wP, point);
+    o = personRotX(o, vec2(waist.y, limb > 7.5 ? 0.0 : P.z), roll, wP, point);
   }
   if (point) o.y += hipY - L;
   // Lying down: over the feet onto the belly or the back, the hips staying where the person is; killed: over backwards.
@@ -570,6 +605,35 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
 /** `glslPerson` in WGSL. */
 function wgslPerson(): string {
   return `
+// The arm on a weapon (personRig.ts holdArm): two bones solved to the hand.
+fn personTurnArc(o : vec3<f32>, c : vec3<f32>, a : vec3<f32>, b : vec3<f32>, w : f32) -> vec3<f32> {
+  let v = o - c;
+  let k = cross(a, b);
+  let cs = dot(a, b);
+  return c + mix(v, v * cs + cross(k, v) + k * dot(k, v) / max(1e-3, 1.0 + cs), w);
+}
+fn personHoldArm(p0 : vec3<f32>, s : vec3<f32>, e : vec3<f32>, f : f32, side : f32, ahead : f32, lift : f32, wP : f32, wQ : f32, point : bool) -> vec3<f32> {
+  var fore = normalize(vec3<f32>(0.25, -1.0, 0.04 * side));
+  var g = personRotZ(e + f * fore, e.xy, ${f(WEAPON_ARMS[WEAPON.ready][0])}, 1.0, true);
+  g = personRotZ(g, s.xy, ${f(WEAPON_ARMS[WEAPON.ready][1])}, 1.0, true);
+  g = personRotY(g, s.xz, -side * ${f(WEAPON_ARMS[WEAPON.ready][2])}, 1.0, true) - s;
+  let a = max(1e-3, length(e - s));
+  let most = a + f - 0.004;
+  var t = vec3<f32>(g.x, g.y + lift, select(g.z, -2.0 * s.z - g.z, side < 0.0));
+  if (side < 0.0) { t.x = max(min(t.x + ahead, sqrt(max(0.0, most * most - t.y * t.y - t.z * t.z))), min(t.x, 0.0)); }
+  let l = max(1e-3, length(t));
+  let d = clamp(l, abs(a - f) + 0.004, most);
+  let u = t / l;
+  let way = vec3<f32>(${f(ELBOW_WAY[0])}, ${f(ELBOW_WAY[1])}, ${f(ELBOW_WAY[2])} * side);
+  let n = way - u * dot(way, u);
+  let c = clamp((a * a + d * d - f * f) / (2.0 * a * d), -1.0, 1.0);
+  let eb = u * c + n * (sqrt(1.0 - c * c) / max(1e-3, length(n)));
+  let was = (e - s) / a;
+  fore = personTurnArc(fore, vec3<f32>(0.0), was, eb, 1.0);
+  let to = (u * d - eb * a) / f;
+  let o = personTurnArc(p0, select(vec3<f32>(0.0), s, point), was, eb, wP);
+  return personTurnArc(o, select(vec3<f32>(0.0), s + eb * a, point), fore, to, wQ);
+}
 fn personLegAt(psi : f32, beta : f32, S : f32, lift : f32, R : f32, L : f32) -> vec3<f32> {
   if (psi < beta) {
     let xf = beta * S * 0.5 - S * psi;
@@ -655,11 +719,11 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
   var air : f32 = 0.0;
   if (C > ${f(STANCE_MARK - 0.5)}) {
     let c = u32(C) - ${STANCE_MARK}u;
-    stance = f32(c & 1023u) / 511.0;
+    stance = f32(c & 255u) / ${f(LEVEL_STEPS)};
     if (((c >> 10u) & 1u) == 1u) { side = -1.0; }
     legs = (f32((c >> 11u) & 127u) - 63.0) / 63.0 * ${f(Math.PI / 2)};
     air = f32((c >> 18u) & 7u) / 7.0;
-    reach = i32((c >> 21u) & 3u);
+    reach = i32(4u * ((c >> 8u) & 3u) + ((c >> 21u) & 3u));
   }
   let lie = clamp(stance - 1.0, 0.0, 1.0);
   let up = 1.0 - lie;
@@ -698,7 +762,7 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
   fr = mix(fr, vec3<f32>(0.24, 0.2 - 0.2 * turn, 1.0) * L, climb);
   let hipY = min(${f(0.995)} * L, min(fl.z, fr.z)) - crouch * (${f(CROUCH_DROP)} - 0.1 * min(1.0, vn / 0.5)) * L;
   aim *= alive;
-  let holds = abs(limb - 1.0) < 0.5 || limb > 6.5;
+  let holds = abs(limb - 1.0) < 0.5 || (limb > 6.5 && limb < 7.5);
   var tau : f32 = select(0.0, clamp(0.5 * aim, -0.6, 0.6) * up, holds) - crouch * 0.35 * alive + 0.012 * sin(1.9 * u.camera.w + 6.283 * phase) * alive + select(0.0, 0.3 * lie, side > 0.0) - 0.12 * run * up * alive;
   var roll : f32 = lean * ${f(PERSON_LEAN_MAX)} * alive;
   var hold : f32 = 0.0;
@@ -763,17 +827,24 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     shoulder = mix(shoulder, 0.9 + 1.6 * high, climb);
     // Holding the weapon (personRig.ts WEAPON_ARMS): the arms before the chest, the hands in together.
     var wa = mix(${wgslPick('wcode', WEAPON_ARMS.map((a) => `vec3<f32>(${a.map(f).join(', ')})`), 'vec3<f32>(0.0)')}, ${wgslPick('wto', WEAPON_ARMS.map((a) => `vec3<f32>(${a.map(f).join(', ')})`), 'vec3<f32>(0.0)')}, wm);
-    if (reach > 0i && limb < 4.5) { wa += mix(${wgslPick('reach * 8i - 8i + wcode', REACH_PICK.map((a) => `vec3<f32>(${a.map(f).join(', ')})`), 'vec3<f32>(0.0)')}, ${wgslPick('reach * 8i - 8i + wto', REACH_PICK.map((a) => `vec3<f32>(${a.map(f).join(', ')})`), 'vec3<f32>(0.0)')}, wm); }
     if (wcode == ${WEAPON.single}i && limb < 4.5) { wa = vec3<f32>(0.0); }
-    if (act == ${ACTION.reload} && limb < 4.5) { wa.y -= 0.45 * sp; }
     let kw = select(0.0, up * alive, wa.x != 0.0);
-    elbow = mix(elbow, wa.x, kw);
-    shoulder = mix(shoulder, wa.y + select(clamp(level, -0.8, 1.1), 0.0, wcode == ${WEAPON.cower}), kw);
+    let cower = select(0.0, kw, wcode == ${WEAPON.cower}i);
+    var held = o;
+    elbow = mix(elbow, wa.x, cower);
+    shoulder = mix(shoulder, wa.y, cower);
     o = personRotZ(o, Q.xy, elbow, wQ, point);
     o = personRotZ(o, P.xy, shoulder, wP, point);
     if (k > 0.0) { o = personRotX(o, P.yz, select(1.0, -1.0, limb < 4.5) * arms.z * k, wP, point); }
-    if (kw > 0.0) { o = personRotY(o, P.xz, select(-1.0, 1.0, limb < 4.5) * wa.z * kw, wP, point); }
-    if (swings && limb > 4.5) { o = personRotZ(o, P.xy, swing, wP, point); }
+    if (cower > 0.0) { o = personRotY(o, P.xz, select(-1.0, 1.0, limb < 4.5) * wa.z * cower, wP, point); }
+    else if (kw > 0.0) {
+      // Arms and weapon turned as one; reloading the left hand goes down for the magazine and back.
+      let leftArm = limb < 4.5;
+      let lift = ${f(WEAPON_ADS_LIFT)} * select(select(0.0, wm, wto == ${WEAPON.ads}i), 1.0, wcode == ${WEAPON.ads}i) - select(0.0, 0.2 * sp, leftArm && act == ${ACTION.reload});
+      held = personHoldArm(held, P, Q, 2.0 * L * fract(-art2.y), select(1.0, -1.0, leftArm), select(0.0, f32(reach) * ${f(REACH_STEP)}, leftArm), lift, wP, wQ, point);
+      held = personRotZ(held, P.xy, level + hold, wP, point);
+      o = mix(o, held, kw);
+    }
     o = personRotZ(o, vec2<f32>(0.0, 1.25 * L), tau, 1.0, point);
     o = personRotX(o, vec2<f32>(1.25 * L, 0.0), roll, 1.0, point);
   } else if (limb > 0.5) {
@@ -781,8 +852,10 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     if (limb > 7.5 && point && (act == ${ACTION.surrender} || act == ${ACTION.cuffed} || (act == ${ACTION.weapon} && wraw < ${WEAPON_WAY}i && (wraw >= ${EMPTY_HANDS}i || wcode == ${WEAPON.holstered}i || wcode == ${WEAPON.cower}i)))) { o = Q; }
     if (limb > 7.5 && point) { o.y += ${f(WEAPON_ADS_LIFT)} * select(select(0.0, wm, wto == ${WEAPON.ads}), 1.0, wcode == ${WEAPON.ads}); }
     o = personRotZ(o, Q.xy, select(clamp(level, -0.8, 1.1) + nod, level + hold, limb > 6.5), wQ, point);
-    o = personRotZ(o, P.xy, tau, wP, point);
-    o = personRotX(o, P.yz, roll, wP, point);
+    // An item leans with the arms on it.
+    let waist = select(P.xy, vec2<f32>(0.0, 1.25 * L), limb > 7.5);
+    o = personRotZ(o, waist, tau, wP, point);
+    o = personRotX(o, vec2<f32>(waist.y, select(P.z, 0.0, limb > 7.5)), roll, wP, point);
   }
   if (point) { o.y += hipY - L; }
   // Lying down: over the feet onto the belly or the back, the hips staying where the person is; killed: over backwards.

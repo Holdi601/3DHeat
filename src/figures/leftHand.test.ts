@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { oneHanded } from './heldItems';
 import { MESH_STRIDE } from './instances';
-import { ACTION, climbArms, gaitWord, LIMB, personArticulate, poseWord, REACH_M, reachOf, readyGrip, SWING, stanceParts, stanceWord, WEAPON, type PersonRig } from './personRig';
+import { ACTION, climbArms, gaitWord, LIMB, personArticulate, poseWord, REACH_STEP, reachOf, reachBits, readyGrip, SWING, stanceParts, stanceWord, WEAPON, type PersonRig } from './personRig';
 
 /** The joints of a person 1.8 m tall as game models have them, the arms hanging. */
 const points = {
@@ -13,7 +13,9 @@ const points = {
 };
 const rig = { pose: 'stand', armed: false, points } as unknown as PersonRig;
 const grip = readyGrip(rig, 0)!;
-const legs = -(940 + 0.53);
+/** A leg of 0.94 m, and the palm 1.3 forearms under the elbow, straight down as a lowered arm has it (half leg lengths). */
+const below = 1.3 * Math.hypot(0.07, 0.24, 0.02);
+const legs = -(940 + below / 1.88);
 const row = (p: number[], q: number[], limb: number) => {
   const m = new Float32Array(MESH_STRIDE);
   m.set([...p, ...q, limb + 0.99, 1, legs], 13);
@@ -22,10 +24,11 @@ const row = (p: number[], q: number[], limb: number) => {
 const arm = row(points.shoulder_l, points.elbow_l, LIMB.armL);
 const item = row(points.spine, [-0.04, 1.46, 0], LIMB.item);
 /** Between the palm of the left hand and the place `ahead` of the grip, metres. */
-function apart(state: number, reach: number, ahead: number, aim = 0): number {
+function apart(state: number, reach: number, ahead: number, aim = 0, level = 0): number {
   const [a, b] = [[0, 0, 0], [0, 0, 0]];
-  const [A, B, C] = [gaitWord(0, 0), poseWord(1, 0, aim, ACTION.weapon, state / 63), stanceWord(0, false, 0, 0, reach)];
-  personArticulate(arm, 0, 0.09, 0.84, -0.25, A, B, C, true, 0, a);
+  const [A, B, C] = [gaitWord(0, 0), poseWord(1, 0, aim, ACTION.weapon, state / 63), stanceWord(level, false, 0, 0, reach)];
+  const l = Math.hypot(0.25, 1, 0.04) / below;
+  personArticulate(arm, 0, -0.01 + 0.25 / l, 1.19 - 1 / l, -0.23 - 0.04 / l, A, B, C, true, 0, a);
   personArticulate(item, 0, grip[0] + ahead, grip[1], grip[2], A, B, C, true, 0, b);
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 }
@@ -100,18 +103,26 @@ describe('on a ladder', () => {
 });
 
 describe('the left hand on a long gun', () => {
-  it('is at the handguard, however far ahead it is, in every way the weapon is held', () => {
-    for (const reach of [1, 2, 3])
-      for (const state of [WEAPON.ready, WEAPON.low, WEAPON.high, WEAPON.ads]) {
-        const now = apart(state, reach, REACH_M[reach]);
-        expect(now, `state ${state}, reach ${reach}`).toBeLessThan(0.17);
-        if (reach > 1) expect(now).toBeLessThan(apart(state, 0, REACH_M[reach]));
-      }
-    expect(apart(WEAPON.ready, 2, REACH_M[2], 0.4)).toBeLessThan(0.17);
+  it('is at the handguard within four centimetres, however far ahead it is, at any aim, standing and crouched', () => {
+    for (const reach of [0, 6, 10])
+      for (const state of [WEAPON.ready, WEAPON.low, WEAPON.high, WEAPON.ads])
+        for (const aim of [-0.9, 0, 0.9])
+          for (const level of [0, 1])
+            expect(apart(state, reach, reach * REACH_STEP, aim, level), `state ${state}, reach ${reach}, aim ${aim}, level ${level}`).toBeLessThan(0.04);
+  });
+  it('stays on the way between two holds and through a shot', () => {
+    for (const code of [18, 25, 34, 41, 50, 60]) expect(apart(code, 10, 10 * REACH_STEP)).toBeLessThan(0.04);
+  });
+  it('further ahead than the arm goes it stays on the gun, as far as it comes', () => {
+    const at = (reach: number, ahead: number) => apart(WEAPON.ready, reach, ahead);
+    let best = Infinity;
+    for (let a = 0.2; a < 0.4; a += 0.01) best = Math.min(best, at(15, a));
+    expect(best).toBeLessThan(0.04);
   });
   it('the reach nearest to where the item is taken; the stance word keeps it beside all else', () => {
-    expect([0, 0.05, 0.12, 0.25, 0.5].map(reachOf)).toEqual([0, 0, 1, 2, 3]);
-    for (const reach of [0, 1, 2, 3]) {
+    expect([0, 0.01, 0.14, 0.25, 0.8].map(reachOf)).toEqual([0, 0, 5, 10, 15]);
+    for (let reach = 0; reach < 16; reach++) {
+      expect(stanceWord(1.5, true, -0.7, 1, reach)).toBe(stanceWord(1.5, true, -0.7, 1) + reachBits(reach));
       const s = stanceParts(stanceWord(1.5, true, -0.7, 1, reach));
       expect(s.reach).toBe(reach);
       expect(s.supine).toBe(true);

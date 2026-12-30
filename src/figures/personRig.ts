@@ -253,11 +253,17 @@ export function shapeRig(t: Template): PersonRig | null {
     const arm = sub(tip, sh);
     const al = len(arm);
     if (al < 0.25 * P || al > 0.6 * P) return null;
-    // The hand is a quarter of the way from the tip; the elbow in the middle of the arm there, a little bent as it is.
-    const wr = add(sh, mul(arm, 0.76));
+    // The elbow in the middle of the arm there, a little bent as it is.
     const want = add(sh, mul(arm, 0.42));
     const at = mid(side, (_x, y, z) => Math.abs(z - want[2]) < 0.015 * H && Math.abs(y - want[1]) < 0.09 * H);
     const el: Vec3 = at && Math.hypot(at[0] - want[0], at[1] - want[1]) < 0.06 * H ? [at[0], at[1], want[2]] : want;
+    // The palm in the middle of the hand, as far from the tip as one is; the wrist that has it there (`PALM`).
+    // The hand's end is the farthest from the shoulder: fingers hang under the farthest point to the side.
+    const from = (x: number, y: number, z: number) => (z > 0.6 * reach ? len(sub([x, y, z], sh)) : 0);
+    let far = 0;
+    for (let i = 0; i < n; i++) far = Math.max(far, from(V[i * 3], V[i * 3 + 1], V[i * 3 + 2] * side));
+    const palm = mid(side, (x, y, z) => Math.abs(from(x, y, z) - far + 0.047 * P) < 0.015 * P) ?? add(sh, mul(arm, 0.87));
+    const wr = add(el, mul(sub(palm, el), 1 / PALM));
     put(`shoulder_${k}`, side, sh);
     put(`elbow_${k}`, side, el);
     put(`wrist_${k}`, side, wr);
@@ -271,6 +277,13 @@ export function shapeRig(t: Template): PersonRig | null {
     put(`knee_${k}`, side, [knee[0], 0.285 * P, knee[2]]);
     // Pouches and holsters hang at the hips: the joint stays over the knee.
     put(`hip_${k}`, side, [Math.max(knee[0] - 0.02 * P, Math.min(knee[0] + 0.04 * P, hip[0])), 0.525 * P, Math.max(0.045 * P, Math.min(0.065 * P, knee[2]))]);
+  }
+  // Both arms alike: a pad or a pouch on one side moves what is measured there.
+  for (const k of ['shoulder', 'elbow', 'wrist'] as const) {
+    const l = points[`${k}_l`]!, r = points[`${k}_r`]!;
+    const x = (l[0] + r[0]) / 2, y = (l[1] + r[1]) / 2, z = (r[2] - l[2]) / 2;
+    points[`${k}_l`] = [x, y, -z];
+    points[`${k}_r`] = [x, y, z];
   }
   const body = (h: number): Vec3 => {
     const a = mid(1, (_x, y, z) => Math.abs(y - h * P) < 0.02 * P && z < 0.1 * H) ?? [0, 0, 0];
@@ -336,21 +349,26 @@ export function poseWord(team: TeamTint, lean: number, aim: number, action: numb
   return POSE_MARK + (team & 3) + 4 * l + 128 * a + 16384 * (action & 7) + 131072 * p;
 }
 
-/** One step of the left hand's reach in the stance word. */
-export const REACH_UNIT = 2097152;
+/** Steps of the stance's level in the stance word, a level. */
+export const LEVEL_STEPS = 127;
+/** The bits of the left hand's reach (0..15, `REACH_STEP`) in the stance word: two over the level's eight, two at the top. */
+export function reachBits(reach: number): number {
+  const r = Math.max(0, Math.min(15, reach | 0));
+  return 256 * (r >> 2) + 2097152 * (r & 3);
+}
 /** The turn of the legs in the stance word: steps a quarter turn. */
 const LEG_STEPS = 63;
 
 /**
  * The stance word (the up axis's x; a person's up is up): the level (0 standing, 1 crouched, 2 lying, between them on
  * the way), lying on the back, the legs' way from the body's (radians, right positive, a quarter turn at most), in the
- * air 0..1, and how far before the grip the left hand takes the item (`WEAPON_REACH` index, 0: with the right one).
+ * air 0..1, and how far before the grip the left hand takes the item (`REACH_STEP`, 0: with the right one).
  */
 export function stanceWord(level: number, supine: boolean, legs: number, air: number, reach = 0): number {
-  const q = Math.max(0, Math.min(1022, Math.round(level * 511)));
+  const q = Math.max(0, Math.min(2 * LEVEL_STEPS, Math.round(level * LEVEL_STEPS)));
   const g = Math.max(0, Math.min(2 * LEG_STEPS, Math.round((legs / (PI / 2)) * LEG_STEPS) + LEG_STEPS));
   const a = Math.max(0, Math.min(7, Math.round(air * 7)));
-  return STANCE_MARK + q + (supine ? 1024 : 0) + 2048 * g + 262144 * a + REACH_UNIT * (reach & 3);
+  return STANCE_MARK + q + (supine ? 1024 : 0) + 2048 * g + 262144 * a + reachBits(reach);
 }
 
 export interface PoseParts {
@@ -386,7 +404,7 @@ export interface StanceParts {
 export function stanceParts(C: number): StanceParts {
   if (!(C >= STANCE_MARK - 0.5)) return { level: 0, supine: false, legs: 0, air: 0, reach: 0 };
   const c = Math.floor(C + 0.5) - STANCE_MARK;
-  return { level: (c & 1023) / 511, supine: ((c >> 10) & 1) === 1, legs: ((((c >> 11) & 127) - LEG_STEPS) / LEG_STEPS) * (PI / 2), air: ((c >> 18) & 7) / 7, reach: (c >> 21) & 3 };
+  return { level: (c & 255) / LEVEL_STEPS, supine: ((c >> 10) & 1) === 1, legs: ((((c >> 11) & 127) - LEG_STEPS) / LEG_STEPS) * (PI / 2), air: ((c >> 18) & 7) / 7, reach: 4 * ((c >> 8) & 3) + ((c >> 21) & 3) };
 }
 
 /** A leg length as a person vertex stores it (whole millimetres). */
@@ -481,9 +499,9 @@ function turnTo(f: Vec3, to: Vec3): [Vec3, number] | null {
   return xl > 1e-6 ? [mul(x, 1 / xl), Math.atan2(xl, dot(u, to))] : null;
 }
 
-function lowerArm(sh: Vec3, el: Vec3, wr: Vec3, side: number, straight: boolean): Lowered {
+function lowerArm(sh: Vec3, el: Vec3, wr: Vec3, side: number): Lowered {
   const [k, a] = turnTo(sub(el, sh), hangDir(side)) ?? [[1, 0, 0] as Vec3, 0];
-  const [ek, ea] = (straight && turnTo(rotate(sub(wr, el), k, a), foreDir(side))) || [[1, 0, 0] as Vec3, 0];
+  const [ek, ea] = turnTo(rotate(sub(wr, el), k, a), foreDir(side)) ?? [[1, 0, 0] as Vec3, 0];
   return { s: sh, k, a, side, e: add(sh, rotate(sub(el, sh), k, a)), ek, ea };
 }
 
@@ -655,6 +673,8 @@ export function rigMesh(data: Float32Array, count: number, rig: PersonRig): bool
   // The arms, where the rig has them; a T or A pose lowered first.
   const lowered = !rig.armed && /^(t|a)-?pose$/i.test(rig.pose ?? '');
   const turns: Lowered[] = [];
+  // An arm's vertices say how long it is below the elbow (`holdArm`), half leg lengths.
+  const below = new Map(armsOf(rig).map((x) => [x.side < 0 ? LIMB.armL : LIMB.armR, Math.min(0.999, x.f / (2 * L))] as [number, number]));
   for (const [side, limb, sgn] of [['l', LIMB.armL, -1], ['r', LIMB.armR, 1]] as const) {
     const sh = pts[`shoulder_${side}`];
     const el = pts[`elbow_${side}`];
@@ -666,7 +686,7 @@ export function rigMesh(data: Float32Array, count: number, rig: PersonRig): bool
     const Q = rig.armed ? mids : el;
     segs.push({ a: sh, b: el, limb: lim, part: 'upperarm', P, Q });
     segs.push({ a: el, b: hand, limb: lim, part: 'forearm', P, Q });
-    if (lowered) turns.push(lowerArm(sh, el, wr, sgn, !rig.found));
+    if (lowered) turns.push(lowerArm(sh, el, wr, sgn));
   }
   // The weapon: its own piece of the mesh in the hands. Where none is, what is far before the body.
   const pieces = piecesOf(data, count, tall);
@@ -785,7 +805,7 @@ export function rigMesh(data: Float32Array, count: number, rig: PersonRig): bool
     data[o + 19] = limb + 0.99 * Math.max(0, Math.min(1, wQ));
     data[o + 20] = Math.max(0, Math.min(1, wP));
     // The leg's length (whole mm) and the knee's height as a share of it: every vertex, for the hips' drop.
-    data[o + 21] = -(Math.round(L * 1000) + Math.min(0.999, kr));
+    data[o + 21] = -(Math.round(L * 1000) + (below.get(limb) ?? Math.min(0.999, kr)));
   }
   return true;
 }
@@ -882,31 +902,86 @@ export const WEAPON = { ready: 1, low: 2, high: 3, ads: 4, holstered: 5, cower: 
  */
 export const WEAPON_ARMS: readonly (readonly [number, number, number])[] = [
   [0, 0, 0],
-  [1.4, 0.45, 0.55],
-  [0.8, 0.35, 0.45],
-  [2.1, 0.55, 0.5],
-  [1.4, 0.72, 0.55],
+  [1.9, 0.2, 0.55],
+  [1.9, 0.2, 0.55],
+  [1.9, 0.2, 0.55],
+  [1.9, 0.2, 0.55],
   [0, 0, 0],
   [1.55, 1.68, 1],
-  [1.4, 0.45, 0.55],
+  [1.9, 0.2, 0.55],
 ];
-/** How far before the grip the left hand takes a long gun, metres, by the stance word's `reach`. */
-export const REACH_M = [0, 0.16, 0.27, 0.38] as const;
-/**
- * What the left arm's `WEAPON_ARMS` change by for each reach (from 1 on) and `WEAPON` state, so the hand comes to the
- * handguard: fitted on the packs' rigs (`leftHand.test.ts` holds the distance left).
- */
-export const WEAPON_REACH: readonly (readonly (readonly [number, number, number])[])[] = [
-  [[0, 0, 0], [-0.49, 0.19, -0.02], [0.04, -0.2, 0.13], [-1.06, 0.72, 0.15], [-0.48, 0.12, -0.01]],
-  [[0, 0, 0], [-1.1, 0.59, -0.1], [-0.6, 0.2, 0.05], [-1.65, 1.13, 0.06], [-1.1, 0.49, -0.09]],
-  [[0, 0, 0], [-1.51, 0.86, -0.15], [-0.94, 0.41, -0.01], [-2.17, 1.48, 0], [-1.51, 0.74, -0.15]],
-];
+/** One step of the stance word's `reach`: how far before the grip the left hand takes a long gun, metres. */
+export const REACH_STEP = 0.026;
 
 /** The reach for an item whose support is `ahead` metres before its grip. */
 export function reachOf(ahead: number): number {
-  let best = 0;
-  for (let i = 1; i < REACH_M.length; i++) if (Math.abs(REACH_M[i] - ahead) < Math.abs(REACH_M[best] - ahead)) best = i;
-  return best;
+  return Math.max(0, Math.min(15, Math.round(ahead / REACH_STEP)));
+}
+
+/** From the elbow to the palm, forearms (elbow to wrist). */
+const PALM = 1.3;
+/** Where the elbows go with the hands on a weapon: down, a little back and out (`side` -1 left). */
+export const ELBOW_WAY = [-0.25, -1, 0.35] as const;
+
+/** The palm at the ready, from the shoulder (`WEAPON_ARMS`), of an arm that hangs from `s` over `e` with the palm `f` below the elbow. */
+function readyPalm(s: ArrayLike<number>, e: ArrayLike<number>, f: number, side: number): Vec3 {
+  const d = foreDir(side);
+  const o = [e[0] + f * d[0], e[1] + f * d[1], e[2] + f * d[2]];
+  const [bend, up, inward] = WEAPON_ARMS[WEAPON.ready];
+  rotZ(o, e[0], e[1], bend, 1, true);
+  rotZ(o, s[0], s[1], up, 1, true);
+  rotY(o, s[0], s[2], -side * inward, 1, true);
+  return [o[0] - s[0], o[1] - s[1], o[2] - s[2]];
+}
+
+/** Turns `o` (about `c` where it is a point) as the unit direction `a` goes to `b` the short way, by the share `w`. */
+function turnArc(o: number[], c: readonly number[], a: readonly number[], b: readonly number[], w: number): void {
+  const v = [o[0] - c[0], o[1] - c[1], o[2] - c[2]];
+  const k = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const cs = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const q = (k[0] * v[0] + k[1] * v[1] + k[2] * v[2]) / Math.max(1e-3, 1 + cs);
+  const r = [v[0] * cs + k[1] * v[2] - k[2] * v[1] + k[0] * q, v[1] * cs + k[2] * v[0] - k[0] * v[2] + k[1] * q, v[2] * cs + k[0] * v[1] - k[1] * v[0] + k[2] * q];
+  for (let i = 0; i < 3; i++) o[i] = c[i] + v[i] + (r[i] - v[i]) * w;
+}
+
+/** A rig's free arms as the pose holds them: shoulder, elbow (hanging, a T or A pose lowered), elbow to palm. */
+function armsOf(rig: PersonRig): { side: number; s: Vec3; e: Vec3; f: number }[] {
+  const lowered = !rig.armed && /^(t|a)-?pose$/i.test(rig.pose ?? '');
+  const out: { side: number; s: Vec3; e: Vec3; f: number }[] = [];
+  for (const [side, k] of [[-1, 'l'], [1, 'r']] as const) {
+    const s = rig.points[`shoulder_${k}`], el = rig.points[`elbow_${k}`], wr = rig.points[`wrist_${k}`];
+    if (s && el && wr) out.push({ side, s, e: lowered ? lowerArm(s, el, wr, side).e : el, f: PALM * len(sub(wr, el)) });
+  }
+  return out;
+}
+
+/**
+ * An arm on a weapon that is held level at the ready: the right palm at the grip (`readyPalm`), the left one `ahead` of
+ * it along the barrel, as far as the arm goes, both `lift` higher. Two bones solved to the hand, so it is there whatever
+ * the arm's size; the aim and the hold then turn arms and weapon as one.
+ */
+function holdArm(o: number[], s: Vec3, e: Vec3, f: number, side: number, ahead: number, lift: number, wP: number, wQ: number, point: boolean): void {
+  const g = readyPalm(s, e, f, side);
+  const a = Math.max(1e-3, Math.hypot(e[0] - s[0], e[1] - s[1], e[2] - s[2]));
+  const most = a + f - 0.004;
+  const t = side < 0 ? [g[0], g[1] + lift, -2 * s[2] - g[2]] : [g[0], g[1] + lift, g[2]];
+  if (side < 0) t[0] = Math.max(Math.min(t[0] + ahead, Math.sqrt(Math.max(0, most * most - t[1] * t[1] - t[2] * t[2]))), Math.min(t[0], 0));
+  const d = clamp(Math.hypot(t[0], t[1], t[2]), Math.abs(a - f) + 0.004, most);
+  const l = Math.max(1e-3, Math.hypot(t[0], t[1], t[2]));
+  const u = [t[0] / l, t[1] / l, t[2] / l];
+  const way = [ELBOW_WAY[0], ELBOW_WAY[1], ELBOW_WAY[2] * side];
+  const along = way[0] * u[0] + way[1] * u[1] + way[2] * u[2];
+  const n = [way[0] - u[0] * along, way[1] - u[1] * along, way[2] - u[2] * along];
+  const nl = Math.max(1e-3, Math.hypot(n[0], n[1], n[2]));
+  const c = clamp((a * a + d * d - f * f) / (2 * a * d), -1, 1);
+  const h = Math.sqrt(1 - c * c) / nl;
+  const eb = [u[0] * c + n[0] * h, u[1] * c + n[1] * h, u[2] * c + n[2] * h];
+  const was = [(e[0] - s[0]) / a, (e[1] - s[1]) / a, (e[2] - s[2]) / a];
+  const fore = foreDir(side) as number[];
+  turnArc(fore, [0, 0, 0], was, eb, 1);
+  const to = [(u[0] * d - eb[0] * a) / f, (u[1] * d - eb[1] * a) / f, (u[2] * d - eb[2] * a) / f];
+  turnArc(o, point ? s : [0, 0, 0], was, eb, wP);
+  turnArc(o, point ? [s[0] + eb[0] * a, s[1] + eb[1] * a, s[2] + eb[2] * a] : [0, 0, 0], fore, to, wQ);
 }
 
 /** The turn of a figure's own weapon (and the arms holding it) from its aim for each `WEAPON` state, radians. */
@@ -999,39 +1074,11 @@ export function itemAway(act: number, wraw: number): boolean {
  * (`holdItem.ts`), so that posed at the ready the hand is on it. `minY` the mesh's lowest point. Null where the rig has
  * no right arm.
  */
-export function readyGrip(rig: PersonRig, minY: number): Vec3 | null {
-  const pts = rig.points;
-  const sh = pts.shoulder_r, el = pts.elbow_r, wr = pts.wrist_r;
-  const hip_l = pts.hip_l, hip_r = pts.hip_r, knee_l = pts.knee_l, knee_r = pts.knee_r, neck = pts.neck;
-  if (!sh || !el || !wr || !hip_l || !hip_r || !knee_l || !knee_r || !neck) return null;
-  const L = legQ((hip_l[1] + hip_r[1]) / 2 - minY);
-  if (!(L > 0.05)) return null;
-  const kr = Math.max(0.2, Math.min(0.8, ((knee_l[1] + knee_r[1]) / 2 - minY) / L));
-  // The palm: a little past the wrist along the forearm.
-  let hand = add(wr, mul(sub(wr, el), 0.25));
-  let Q: Vec3 = [el[0], el[1], el[2]];
-  // A T or A pose has its arms lowered first, as `rigMesh` does.
-  if (!rig.armed && /^(t|a)-?pose$/i.test(rig.pose ?? '')) {
-    const tr = lowerArm(sh, el, wr, 1, !rig.found);
-    hand = lowerPoint(tr, hand, 1, 1);
-    Q = tr.e;
-  }
-  const legWord = -(Math.round(L * 1000) + Math.min(0.999, kr));
-  const m = new Float32Array(MESH_STRIDE * 2);
-  // The hand, on the right forearm; and a held item's point between the shoulders, for what the pose moves all by.
-  const mids = pts.shoulder_l ? mul(add(pts.shoulder_l, sh), 0.5) : add(neck, [0, -0.04 * Math.max(0.3, (neck[1] - minY) / 0.85), 0]);
-  const spine = pts.spine ?? add(pts.pelvis ?? [(hip_l[0] + hip_r[0]) / 2, (hip_l[1] + hip_r[1]) / 2, 0], mul(sub(neck, pts.pelvis ?? [(hip_l[0] + hip_r[0]) / 2, (hip_l[1] + hip_r[1]) / 2, 0]), 0.35));
-  m.set([...sh, ...Q, LIMB.armR + 0.99, 1, legWord], 13);
-  m.set([...spine, ...mids, LIMB.item + 0.99, 1, legWord], MESH_STRIDE + 13);
-  const A = gaitWord(0, 0);
-  const B = poseWord(3, 0, 0, ACTION.weapon, WEAPON.ready / 63);
-  const C = stanceWord(0, false, 0, 0);
-  const h = [0, 0, 0];
-  const g = [0, 0, 0];
-  personArticulate(m, 0, hand[0], hand[1], hand[2], A, B, C, true, 0, h);
-  personArticulate(m, MESH_STRIDE, mids[0], mids[1], mids[2], A, B, C, true, 0, g);
-  // Posed, an item point moves by what the item's pivot moves by (the hips' drop: no turn standing at the ready).
-  return [h[0] - (g[0] - mids[0]), h[1] - (g[1] - mids[1]), h[2] - (g[2] - mids[2])];
+export function readyGrip(rig: PersonRig, _minY = 0): Vec3 | null {
+  const arm = armsOf(rig).find((a) => a.side > 0);
+  if (!arm) return null;
+  const g = readyPalm(arm.s, arm.e, arm.f, 1);
+  return [arm.s[0] + g[0], arm.s[1] + g[1], arm.s[2] + g[2]];
 }
 
 /**
@@ -1105,7 +1152,7 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
   const hipY = Math.min(R + ANKLE * L, fl[2], fr[2]) - crouch * (CROUCH_DROP - 0.1 * Math.min(1, vn / 0.5)) * L;
   // The upper body: its pitch (aim, crouch, actions, a breath) and lean, about the waist.
   const aim = pose.aim * alive;
-  const holds = limb === LIMB.upper || limb === LIMB.hold || limb === LIMB.item;
+  const holds = limb === LIMB.upper || limb === LIMB.hold;
   let tau = (holds ? clamp(0.5 * aim, -0.6, 0.6) * up : 0) - crouch * 0.35 * alive + 0.012 * Math.sin(1.9 * time + 6.283 * phase) * alive + 0.3 * lie * (st.supine ? 0 : 1) - 0.12 * run * up * alive;
   let roll = pose.lean * PERSON_LEAN_MAX * alive;
   let hold = 0;
@@ -1168,25 +1215,27 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
       elbow = mix(elbow, 1.2 - 0.8 * high, climb);
       shoulder = mix(shoulder, 0.9 + 1.6 * high, climb);
     }
-    // Holding the weapon (standing or kneeling): the arms before the chest, the hands in together.
+    // Holding the weapon (standing or kneeling): the hands on it, arms and weapon turned as one (`holdArm`).
     const wa = [0, 1, 2].map((i) => mix(WEAPON_ARMS[wcode][i], WEAPON_ARMS[wto][i], wm));
-    if (limb === LIMB.armL && st.reach) {
-      const d = WEAPON_REACH[st.reach - 1];
-      for (let i = 0; i < 3; i++) wa[i] += mix(d[wcode]?.[i] ?? 0, d[wto]?.[i] ?? 0, wm);
-    }
     // An item in one hand: the left arm hangs and swings.
     if (limb === LIMB.armL && wcode === WEAPON.single) wa.fill(0);
-    // Reloading the left hand goes down for the magazine and back.
-    if (act === ACTION.reload && limb === LIMB.armL) wa[1] -= 0.45 * Math.sin(PI * pr);
     const kw = wa[0] !== 0 ? up * alive : 0;
-    elbow = mix(elbow, wa[0], kw);
-    shoulder = mix(shoulder, wa[1] + (wcode === WEAPON.cower ? 0 : clamp(level, -0.8, 1.1)), kw);
+    const cower = wcode === WEAPON.cower ? kw : 0;
+    const held = [out[0], out[1], out[2]];
+    elbow = mix(elbow, wa[0], cower);
+    shoulder = mix(shoulder, wa[1], cower);
     rotZ(out, Q0, Q1, elbow, wQ, point);
     rotZ(out, P0, P1, shoulder, wP, point);
     if (k > 0) rotX(out, P1, P2, (limb === LIMB.armL ? -1 : 1) * spread * k, wP, point);
-    if (kw > 0) rotY(out, P0, P2, (limb === LIMB.armL ? 1 : -1) * wa[2] * kw, wP, point);
-    // A throw or a slash: last, as the item in the hand goes.
-    if (limb === LIMB.armR) rotZ(out, P0, P1, swing, wP, point);
+    if (cower > 0) rotY(out, P0, P2, (limb === LIMB.armL ? 1 : -1) * wa[2] * cower, wP, point);
+    else if (kw > 0) {
+      const left = limb === LIMB.armL;
+      // Reloading the left hand goes down for the magazine and back.
+      const lift = WEAPON_ADS_LIFT * (wcode === WEAPON.ads ? 1 : wto === WEAPON.ads ? wm : 0) - (left && act === ACTION.reload ? 0.2 * Math.sin(PI * pr) : 0);
+      holdArm(held, [P0, P1, P2], [Q0, Q1, Q2], 2 * L * (-m[p + 21] - Math.floor(-m[p + 21])), left ? -1 : 1, left ? st.reach * REACH_STEP : 0, lift, wP, wQ, point);
+      rotZ(held, P0, P1, level + hold, wP, point);
+      for (let i = 0; i < 3; i++) out[i] = mix(out[i], held[i], kw);
+    }
     rotZ(out, 0, 1.25 * L, tau, 1, point);
     rotX(out, 1.25 * L, 0, roll, 1, point);
   } else if (limb === LIMB.hold || limb === LIMB.item) {
@@ -1198,8 +1247,10 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
     }
     if (limb === LIMB.item && point) out[1] += WEAPON_ADS_LIFT * (wcode === WEAPON.ads ? 1 : wto === WEAPON.ads ? wm : 0);
     rotZ(out, Q0, Q1, level + hold, wQ, point);
-    rotZ(out, P0, P1, tau, wP, point);
-    rotX(out, P1, P2, roll, wP, point);
+    // An item leans with the arms on it.
+    const item = limb === LIMB.item;
+    rotZ(out, item ? 0 : P0, item ? 1.25 * L : P1, tau, wP, point);
+    rotX(out, item ? 1.25 * L : P1, item ? 0 : P2, roll, wP, point);
   } else if (limb === LIMB.upper || limb === LIMB.upperFree) {
     rotZ(out, Q0, Q1, clamp(level, -0.8, 1.1) + nod, wQ, point);
     rotZ(out, P0, P1, tau, wP, point);

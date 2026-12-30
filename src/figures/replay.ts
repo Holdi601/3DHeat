@@ -48,7 +48,7 @@ import { figureFor, heroColumnName, HERO_COLUMN } from './match';
 import { SWING_MACH } from './specs/swing';
 import { classify, Domain, isEffectDomain, noseOnFlight, packWord, WORD_BASE, WORD_DEAD, WORD_MOVING } from './symbolClass';
 import { deadAt, deadSince, deathsSoon, type Deaths } from '../data/deaths';
-import { ACTION, climbArms, climbPhase, gaitWord, itemAway, movingFigure, packRigOf, poseWord, REACH_UNIT, speedQ, stanceWord, WEAPON, type TeamTint } from './personRig';
+import { ACTION, climbArms, climbPhase, gaitWord, itemAway, movingFigure, packRigOf, poseWord, reachBits, speedQ, stanceWord, WEAPON, type TeamTint } from './personRig';
 import { heldItemsFor, type HeldItems } from './heldItems';
 import { ZIPLINE_COLUMNS, CUFFED_COLUMNS, SURRENDER_COLUMNS } from '../data/postureColumns';
 import { climbColumn, CLIMB_S, flagColumn, heldArms, weaponArms, armCodes, armsBetween, armsWithNew, changeAt, shotFrom, ARMS_S, HANDS_UP_S } from './personActions';
@@ -1600,7 +1600,7 @@ export class FigureReplay {
           this.detailHeld.set(who, (this.detailHeld.get(who) ?? 0) | (itemLevel << 3) | 32);
         }
         const inHand = it && itemFigure(t, buildAt(it, itemLevel, fine ? Infinity : 0));
-        if (words) words[2] += REACH_UNIT * (inHand ? reachFor(t, inHand) : item ? 0 : reachFor(drawn, drawn));
+        if (words) words[2] += reachBits(inHand ? reachFor(t, inHand) : item ? 0 : reachFor(drawn, drawn));
         const level0 = relativeFrame(fr, o.origin);
         // The stance word goes in the up axis's x: a person's up is up.
         const rf = words ? { ...level0, u: [words[2], 1, 0] as Vec3 } : level0;
