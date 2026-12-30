@@ -38,9 +38,13 @@ interface Places {
   places: { x: number; z: number; radius: number; count: number }[];
 }
 
+/** The filters the last question set: the next one asks of all your data again, not of what that one left. */
+let filtered: number[] = [];
+
 async function step(name: string, args: Record<string, unknown>): Promise<unknown> {
   const o = await runner.run(name, args);
   if (!o.ok) throw o.error;
+  if (name === 'set_filter' || name === 'show_finding') filtered.push(o.step.id);
   return o.step.done.result ?? null;
 }
 
@@ -56,6 +60,8 @@ async function most(me: string, of: 'rows' | 'kills' | 'deaths', key: string, fi
 }
 
 export async function askQuestion(id: QuestionId, me: string): Promise<Answer> {
+  for (const s of filtered.reverse()) await runner.undo(s);
+  filtered = [];
   switch (id) {
     case 'dieMost':
       return most(me, 'deaths', 'dieMost');

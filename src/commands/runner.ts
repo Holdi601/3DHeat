@@ -14,13 +14,15 @@
 
 import { checkArgs } from './schema';
 import { command } from './registry';
-import { CommandError, type Args, type Done, type Host, type Json, type Made, type Shot } from './types';
+import { CommandError, type Args, type DataInfo, type Done, type Host, type Json, type Made, type Shot } from './types';
 
 export interface Step {
   id: number;
   name: string;
   args: Args;
   done: Done;
+  /** The data it was made on. */
+  data: DataInfo | null;
   /** Entries it changed: how they were. */
   before: Shot;
   made: Made[];
@@ -32,6 +34,28 @@ export interface Step {
 export type Outcome = { ok: true; step: Step } | { ok: false; error: CommandError };
 
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+const starts = (was: readonly string[], is: readonly string[]) => was === is || (was.length <= is.length && was.every((v, i) => v === is[i]));
+
+/**
+ * Whether `is` is the data `was` described, perhaps gone on: the same columns, with the same values and matches in
+ * their places. The viewer swaps its data for more than another file - units set onto a level, rows of a live match -
+ * and what was filtered or picked before still means the same then.
+ */
+export function goesWith(was: DataInfo | null, is: DataInfo | null): boolean {
+  if (was === is) return true;
+  if (!was || !is || !starts(was.matches, is.matches)) return false;
+  return was.columns.every((c) => {
+    const now = is.columns.find((x) => x.name === c.name);
+    return now?.kind === c.kind && starts(c.values ?? [], now.values ?? []);
+  });
+}
+
+/** Entries that mean the same whatever data is loaded. */
+const ANY_DATA = new Set(['map']);
+
+/** Whether the step changed something: a count did not. */
+export const didChange = (s: Step): boolean => Object.keys(s.before).length > 0 || s.made.length > 0;
 
 export class Runner {
   readonly steps: Step[] = [];
@@ -85,11 +109,12 @@ export class Runner {
     if (this.host.locked?.() && spec.touches.some((s) => s === 'filters' || s === 'map' || s === 'match'))
       return { ok: false, error: new CommandError('locked', {}, 'the host of the shared session decides that now') };
     const was = this.host.snapshot(spec.touches);
+    const data = this.host.data();
     try {
       const done = await spec.run(args, this.host, signal);
       const is = this.host.snapshot(spec.touches);
       const before = spec.goesOn ? all(was, is) : changed(was, is);
-      const step: Step = { id: this.next++, name, args, done, before, made: done.made ?? [], undone: false };
+      const step: Step = { id: this.next++, name, args, done, data, before, made: done.made ?? [], undone: false };
       this.steps.push(step);
       this.onChange();
       return { ok: true, step };
@@ -105,11 +130,13 @@ export class Runner {
 
   private async undoNow(s: Step): Promise<void> {
     const later = this.steps.slice(this.steps.indexOf(s) + 1).filter((x) => !x.undone);
+    const now = this.host.data();
     const back: Shot = {};
     for (const [k, v] of Object.entries(s.before)) {
-      const next = later.find((x) => Object.hasOwn(x.before, k));
+      // On other data now: a filter or match of the last file means something else in this one, or nothing.
+      const next = later.find((x) => Object.hasOwn(x.before, k) && (ANY_DATA.has(k) || goesWith(s.data, x.data)));
       if (next) next.before[k] = v;
-      else back[k] = v;
+      else if (ANY_DATA.has(k) || goesWith(s.data, now)) back[k] = v;
     }
     for (const m of s.made) if (!this.host.unmake(m)) s.kept = true;
     if (Object.keys(back).length) await this.host.restore(back);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bindPredicate, type Schema as ExprSchema } from '../versus/expr';
-import { fakeHost } from './fakeHost';
+import { DATA, fakeHost } from './fakeHost';
 import { filterText } from './host';
 import { COMMANDS, command, pickName } from './registry';
 import { forModel, Runner } from './runner';
@@ -69,6 +69,29 @@ describe('the command layer', () => {
     expect(s.time).toBe(0);
     await r.undoAll();
     expect(state()).toBe(was);
+  });
+
+  it('takes back on other data only what is not about the data', async () => {
+    let now = DATA;
+    const { host, s } = fakeHost();
+    host.data = () => now;
+    const r = new Runner(host);
+    await r.run('load_map', { map: 'Ridge' });
+    await r.run('set_filter', { column: 'weapon', values: ['bow'] });
+    await r.run('set_filter', { column: 'weapon', values: ['axe'] });
+    // Another file: its own filters, nothing of the last one's.
+    now = { ...DATA, matches: ['x1', 'x2'] };
+    s.filters.clear();
+    await r.run('set_filter', { column: 'team', values: ['Red'] });
+    await r.undo(3);
+    expect([...s.filters]).toEqual([['team', { values: ['Red'] }]]);
+    await r.run('set_filter', { column: 'weapon', values: ['crossbow'] });
+    await r.undo(2);
+    await r.undo(5);
+    expect([...s.filters]).toEqual([['team', { values: ['Red'] }]]);
+    await r.undoAll();
+    expect([...s.filters]).toEqual([]);
+    expect(s.map).toBe('old');
   });
 
   it('keeps what the user changed since', async () => {

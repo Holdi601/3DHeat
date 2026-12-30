@@ -60,6 +60,19 @@ function talk(cfg: AiConfig, data: DataInfo = DATA, names = false) {
 
 afterEach(() => vi.unstubAllGlobals());
 
+describe('names with signs in them', () => {
+  it('go out as stand-ins too, whatever the sign, and call signs are names', () => {
+    const odd = ['foo-bar', 'a/b', '[x]_y', 'j.r (1)', 'ü-ö', '^_^', 'back\\slash'];
+    const l = new Labels({ ...DATA, columns: [{ name: 'player', kind: 'category', values: odd }, { name: 'callsign', kind: 'category', values: ['Snake', 'Otter'] }] }, false);
+    for (const n of odd) {
+      const out = l.out(`How did ${n} do?`);
+      expect(out, n).toMatch(/^How did P\d+ do\?$/);
+      expect(l.back(out)).toBe(`How did ${n} do?`);
+    }
+    expect(l.out('Snake')).toMatch(/^P\d+$/);
+  });
+});
+
 describe.each([
   ['Anthropic', A],
   ['an OpenAI-compatible server', O],
@@ -223,6 +236,17 @@ describe.each([
     expect(sent[1]).toContain('pick one first');
     expect(sent.at(-1)).not.toContain('refused before');
     expect(x.runner.steps.map((s) => s.name)).toContain('go_to_time');
+  });
+
+  it('goes on when the same data went on: units set on the ground, a live match growing; a new name is screened', async () => {
+    const sent = model(cfg, [{ calls: [['count', { by: 'team' }]] }, { text: 'Done.' }]);
+    const x = talk(cfg);
+    const first = x.host.data()!;
+    const grown = { ...first, columns: first.columns.map((c) => (c.name === 'player' ? { ...c, values: [...c.values!, 'Zorblax'] } : c)) };
+    x.host.count = async () => ((x.host.data = () => grown), [{ label: 'Zorblax', values: { rows: 1 } }]);
+    expect((await x.talk.ask('?')).text).toBe('Done.');
+    expect(sent.join('')).not.toContain('Zorblax');
+    expect(x.talk.goesOn()).toBe(true);
   });
 
   it('says what the view shows with every question, and is not asked twice for what was refused', async () => {

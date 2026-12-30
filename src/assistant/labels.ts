@@ -19,7 +19,7 @@ export function plainLabel(s: string): boolean {
 }
 
 /** Columns that name people, whatever the game calls them. */
-const PEOPLE = /(^|[_\s.])(player|user|account|steam|nick|pilot|driver|victim|killer|attacker|assister|owner|other)([_\s.]?(name|id|player|nick))?$|^name$/i;
+const PEOPLE = /(^|[_\s.])(player|user|account|steam|nick|callsign|pilot|driver|victim|killer|attacker|assister|owner|other)([_\s.]?(name|id|player|nick))?$|^name$/i;
 
 export function isPrivate(name: string, values: readonly string[], players: ReadonlySet<string>): boolean {
   if (name === 'player') return true;
@@ -31,6 +31,8 @@ export function isPrivate(name: string, values: readonly string[], players: Read
   for (let i = 0; i < values.length; i += step, seen++) if (players.has(values[i])) hits++;
   return hits >= 2 && hits / seen > 0.2;
 }
+
+const TOKEN = /^[PMFVCA]\d+$/;
 
 export class Labels {
   private readonly to = new Map<string, string>();
@@ -45,9 +47,17 @@ export class Labels {
 
   constructor(d: DataInfo | null, names: boolean, areas: readonly string[] = []) {
     this.names = names;
+    for (const v of areas) if (TOKEN.test(v)) this.taken.add(v);
+    this.data(d);
+    this.areas(areas);
+  }
+
+  /** The data, or the same data gone on: every name in it is screened from here on. */
+  data(d: DataInfo | null): void {
     if (!d) return;
+    const { names } = this;
     const people = new Set(d.columns.find((c) => c.name === 'player')?.values ?? []);
-    for (const v of [...d.columns.flatMap((c) => [c.name, ...(c.values ?? [])]), ...d.matches, ...areas]) if (/^[PMFVCA]\d+$/.test(v)) this.taken.add(v);
+    for (const v of [...d.columns.flatMap((c) => [c.name, ...(c.values ?? [])]), ...d.matches]) if (TOKEN.test(v)) this.taken.add(v);
     const cols = [...d.columns].sort((a, b) => Number(b.name === 'player') - Number(a.name === 'player'));
     for (const c of cols) {
       if (c.kind !== 'category') continue;
@@ -58,7 +68,6 @@ export class Labels {
     }
     for (const m of d.matches) if (!names || !plainLabel(m)) this.add(m, 'M');
     for (const c of d.columns) if (!plainLabel(c.name)) this.add(c.name, 'C');
-    this.areas(areas);
   }
 
   /** Areas drawn since: their names are screened like everything else. */
@@ -87,7 +96,7 @@ export class Labels {
       `(?<![\\p{L}\\p{N}_])(?:${[...this.to.keys()]
         .filter((k) => k.trim().length > 1)
         .sort((a, b) => b.length - a.length)
-        .map((k) => k.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&'))
+        .map((k) => k.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'))
         .join('|')})(?![\\p{L}\\p{N}_])`,
       'gu',
     );

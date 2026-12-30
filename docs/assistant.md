@@ -42,6 +42,7 @@ Only what is in the list of [commands](commands.md), and each is something you c
 
 - **A step** is a line; a click goes to what it made, or opens what it counted. The arrow behind it takes that step back and leaves the others.
 - **Undo all steps** puts the view, the filters and the time back as they were before the question. `Ctrl+Z` takes the last step back while Ask has the focus.
+- **Other data loaded since?** A step taken back changes only what still means something: a filter of the last file is not set in the new one.
 - **I can also:** what it proposes and only you can start, such as loading a map.
 - **Stop** ends it; what it did so far stays until you undo it.
 

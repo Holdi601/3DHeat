@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { int, t } from '../../i18n';
 import { askQuestion, questionsFor, type Answer, type QuestionId } from './youQuestions';
-import { rowsOf } from '../../state/lineage';
+import { CommandError } from '../../commands/types';
+import { refusalText } from '../assistant/stepText';
+import { rowsOf, sameData } from '../../state/lineage';
 import { meGame, meIn, useMe } from '../../state/meStore';
 import { useReplayStore } from '../../state/replayStore';
 import { useStore } from '../../state/store';
@@ -52,14 +54,16 @@ export function YouHead() {
 /** The quick questions and the sentence of the last answer (`youQuestions.ts`). */
 export function YouQuestions({ name, dataset }: { name: string; dataset: Dataset }) {
   const [busy, setBusy] = useState<QuestionId | null>(null);
-  const [answer, setAnswer] = useState<Answer | { error: string } | null>(null);
+  const [said, setAnswer] = useState<((Answer | { error: string }) & { of: Dataset }) | null>(null);
+  // Counted in the data it was asked of: it says nothing about another file.
+  const answer = said && sameData(said.of, dataset) ? said : null;
   const ask = (id: QuestionId) => {
     setBusy(id);
     setAnswer(null);
     askQuestion(id, name)
       .then(
-        (a) => setAnswer(a),
-        (e: unknown) => setAnswer({ error: e instanceof Error ? e.message : String(e) }),
+        (a) => setAnswer({ ...a, of: dataset }),
+        (e: unknown) => setAnswer({ error: e instanceof CommandError ? refusalText(e) : e instanceof Error ? e.message : String(e), of: dataset }),
       )
       .finally(() => setBusy(null));
   };

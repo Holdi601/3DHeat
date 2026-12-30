@@ -28,7 +28,7 @@ import {
   type Exchange,
 } from '../../assistant/store';
 import { linesOf, type Cite } from '../../assistant/numbers';
-import type { Step } from '../../commands/runner';
+import { didChange, type Step } from '../../commands/runner';
 import { int, num, t, useLang } from '../../i18n';
 import { PRESETS } from '../../insights/ai/provider';
 import { useAi } from '../../insights/ai/settings';
@@ -335,7 +335,7 @@ function StepLine({ s }: { s: Step }) {
   const opened = useAssistant((x) => (x.opened?.step === s.id ? x.opened : null));
   const counted = linesOf(s.done.result).length > 0;
   // A count changes nothing: there is nothing to take back.
-  const reads = !Object.keys(s.before).length && !s.made.length;
+  const reads = !didChange(s);
   return (
     <li className={`ask-step${s.undone ? ' undone' : ''}`} data-ask-step={s.id}>
       <button

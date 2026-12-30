@@ -22,7 +22,7 @@
 import { Chat, type ChatTool, type ToolResult } from '../insights/ai/chat';
 import type { AiConfig } from '../insights/ai/provider';
 import { COMMANDS, command } from '../commands/registry';
-import { forModel, Runner, type Step } from '../commands/runner';
+import { forModel, goesWith, Runner, type Step } from '../commands/runner';
 import { checkArgs } from '../commands/schema';
 import { CommandError, type Args, type DataInfo, type Host, type Json } from '../commands/types';
 import { Labels } from './labels';
@@ -147,7 +147,7 @@ export class Talk {
   private readonly host: Host;
   private readonly runner: Runner;
   private readonly known = new Counted();
-  private readonly data: DataInfo | null;
+  private data: DataInfo | null;
   private started = false;
 
   constructor(cfg: AiConfig, host: Host, runner: Runner, opt: { language: string; names: boolean }) {
@@ -170,9 +170,19 @@ export class Talk {
     return this.started ? now : `Data summary: ${JSON.stringify(summary(this.host, this.labels))}\n${now}`;
   }
 
+  /** Whether the data is still the one the talk is about. */
+  goesOn(): boolean {
+    return goesWith(this.data, this.host.data());
+  }
+
   /** Before anything is written for the model: the labels know everything there is. */
   private screen(): void {
-    if (this.host.data() !== this.data) throw new DataChanged();
+    const now = this.host.data();
+    if (now !== this.data) {
+      if (!goesWith(this.data, now)) throw new DataChanged();
+      this.data = now;
+      this.labels.data(now);
+    }
     this.labels.areas(this.host.areas().map((a) => a.name));
   }
 

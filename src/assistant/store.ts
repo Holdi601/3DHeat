@@ -11,12 +11,11 @@
 import { create } from 'zustand';
 import { viewerHost } from '../commands/host';
 import { command } from '../commands/registry';
-import { Runner, type Step } from '../commands/runner';
+import { didChange, Runner, type Step } from '../commands/runner';
 import type { CommandError } from '../commands/types';
 import { lang } from '../i18n';
 import { aiConfig, keepKey, useAi, type AiSettings } from '../insights/ai/settings';
 import type { Engine } from '../render/engine';
-import { useStore } from '../state/store';
 import { useVersus } from '../ui/versus/VersusPanel';
 import { Talk, type Answer, type Offer } from './ask';
 
@@ -106,20 +105,12 @@ let next = 1;
 /** The talk that fits the settings and the data now; another service or other data starts a new one. */
 function talkNow(): Talk {
   const s = useAi.getState();
-  const ds = useStore.getState().dataset;
-  const about = JSON.stringify([serviceOf(s), s.model, lang(), dataNo(ds)]);
-  if (talk?.about !== about) {
+  const about = JSON.stringify([serviceOf(s), s.model, lang()]);
+  if (talk?.about !== about || !talk.talk.goesOn()) {
     const language = new Intl.DisplayNames(['en'], { type: 'language' }).of(lang()) ?? 'English';
     talk = { talk: new Talk(aiConfig(), host, runner, { language, names: s.names }), about };
   }
   return talk.talk;
-}
-const numbers = new WeakMap<object, number>();
-let dataSeen = 0;
-function dataNo(ds: object | null): number {
-  if (!ds) return 0;
-  if (!numbers.has(ds)) numbers.set(ds, ++dataSeen);
-  return numbers.get(ds)!;
 }
 
 const patch = (id: number, p: (x: Exchange) => Partial<Exchange>) => useAssistant.setState((s) => ({ list: s.list.map((x) => (x.id === id ? { ...x, ...p(x) } : x)) }));
@@ -254,9 +245,9 @@ export async function undoExchange(x: Exchange): Promise<void> {
   for (const s of stepsOf(x).sort((a, b) => b.id - a.id)) await runner.undo(s.id);
 }
 
-/** Takes the last step back, whoever did it. False: there is none. */
+/** Takes the last step back that changed something, whoever did it. False: there is none. */
 export function undoLast(): boolean {
-  const s = [...runner.steps].reverse().find((x) => !x.undone);
+  const s = [...runner.steps].reverse().find((x) => !x.undone && didChange(x));
   if (s) void runner.undo(s.id);
   return !!s;
 }

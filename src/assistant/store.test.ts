@@ -107,6 +107,15 @@ describe('asking', () => {
     expect(s.stepsOf(s.useAssistant.getState().list[0])).toEqual([]);
   });
 
+  it('takes back the last step that changed something: a count has nothing to take back', async () => {
+    const s = await load();
+    await s.runner.run('set_filter', { column: 'weapon', values: ['bow'] });
+    await s.runner.run('count', {});
+    expect(s.undoLast()).toBe(true);
+    await vi.waitFor(() => expect(s.runner.steps[0].undone).toBe(true));
+    expect(s.undoLast()).toBe(false);
+  });
+
   it('shows a refused command to the model only, and an unreachable service in words', async () => {
     const call = { tool_calls: [{ index: 0, id: 'a', function: { name: 'set_filter', arguments: '{"column":"team","values":["Green"]}' } }] };
     const got = service([call, { content: 'There is no green team.' }]);

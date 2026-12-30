@@ -1,10 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { DATA, fakeHost } from '../../commands/fakeHost';
+import { Runner } from '../../commands/runner';
+
 const calls: [string, Record<string, unknown>][] = [];
+/** The real runner on a made-up viewer, where a test is about what stays in the view. */
+let real: Runner | null = null;
 let places = { total: 31, places: [{ x: 10, z: 20, radius: 5, count: 7 }] };
 vi.mock('../../assistant/store', () => ({
   runner: {
+    undo: async (id: number) => real?.undo(id),
     run: async (name: string, args: Record<string, unknown>) => {
+      if (real) return real.run(name, args);
       calls.push([name, args]);
       const result = name === 'busiest_places' ? places : name === 'find_standouts' ? [{}, {}] : null;
       return { ok: true, step: { done: { key: name, result } } };
@@ -16,6 +23,7 @@ const { askQuestion, questionsFor } = await import('./youQuestions');
 
 beforeEach(() => {
   calls.length = 0;
+  real = null;
   places = { total: 31, places: [{ x: 10, z: 20, radius: 5, count: 7 }] };
 });
 
@@ -41,6 +49,15 @@ describe('the quick questions of the "You" row (R3-2)', () => {
     const a = await askQuestion('killsWhere', 'Ann');
     expect(a).toEqual({ key: 'killsWhereFew', values: { n: 2 } });
     expect(calls.map((c) => c[0])).not.toContain('move_camera');
+  });
+  it('asks of all your data: the filter of the question before is taken back first', async () => {
+    const f = fakeHost({ ...DATA, columns: [...DATA.columns, { name: 'Event type', kind: 'category', values: ['death', 'nearmiss'] }] });
+    f.s.filters.set('weapon', { values: ['bow'] });
+    real = new Runner(f.host);
+    await askQuestion('missedNear', 'Ben');
+    expect([...f.s.filters.keys()].sort()).toEqual(['Event type', 'player', 'weapon']);
+    await askQuestion('dieMost', 'Ben');
+    expect([...f.s.filters.keys()].sort()).toEqual(['player', 'weapon']);
   });
   it('finds what stands out for you and shows the first', async () => {
     const a = await askQuestion('standsOut', 'Ann');
