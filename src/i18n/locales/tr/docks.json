@@ -590,5 +590,18 @@
   "docks.counted.word.fired": "Fired",
   "docks.counted.word.hit": "Hit",
   "docks.counted.word.out": "Knocked out",
-  "docks.counted.word.made": "Knock-outs"
+  "docks.counted.word.made": "Knock-outs",
+  "docks.mapCheck.title": "Map check",
+  "docks.mapCheck.level": "A level lies under the data: {name}",
+  "docks.mapCheck.noLevel": "No level under the data: the positions float on the grid.",
+  "docks.mapCheck.openLevel": "Map and background…",
+  "docks.mapCheck.inside": "{share} of the positions lie on the level.",
+  "docks.mapCheck.outside": "Only {share} of the positions lie on the level: another level, or a shifted one?",
+  "docks.mapCheck.insideNone": "No position to check.",
+  "docks.mapCheck.scale": "Sizes fit: the data spans {data}, the level {level}.",
+  "docks.mapCheck.scaleBig": "The data is {times} times larger than the level ({data} against {level}): centimetres read as metres, or another level?",
+  "docks.mapCheck.scaleSmall": "The data is {times} times smaller than the level ({data} against {level}): metres read as centimetres, or only a corner of it?",
+  "docks.mapCheck.scaleNone": "No size to compare.",
+  "docks.mapCheck.note": "Worked out here from the level's box and the positions. A recording that covers only part of a big level can still be right.",
+  "docks.analyse.map": "The map"
 }

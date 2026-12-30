@@ -41,7 +41,7 @@ export const PAGE_MAP: Record<string, Pages> = {
       filter: { main: FILTERS },
       // What is loaded, the map and the memory are in a window of their own (homes.ts).
       list: { main: ['extractors.title'], more: ['lean.title', 'shell.dev.title'] },
-      analyse: { main: ['heat.splitPanel.title', 'volumes.title', 'insights.title', 'mass.title', 'heat.measurePanel.title', 'notes.title'] },
+      analyse: { main: ['heat.splitPanel.title', 'volumes.title', 'insights.title', 'docks.mapCheck.title', 'mass.title', 'heat.measurePanel.title', 'notes.title'] },
       views: VIEWS,
     },
   },
@@ -58,7 +58,7 @@ export const PAGE_MAP: Record<string, Pages> = {
         main: ['match.picker.title', 'match.picker.titleRounds', 'replay.units.title', 'docks.objectivesNow.title', 'replay.events.title', 'match.panel.scoreboard', 'match.panel.match', 'replay.bookmarks.title', 'match.matches.title', 'match.panel.across'],
         more: ['match.series.title', 'match.recording.section'],
       },
-      analyse: { main: ['replay.stats.title', 'volumes.title', 'insights.title', 'suspicion.title', 'notes.title'] },
+      analyse: { main: ['replay.stats.title', 'volumes.title', 'insights.title', 'docks.mapCheck.title', 'suspicion.title', 'notes.title'] },
       views: { main: ['replay.title', 'analysis.views.title', CAMERA, 'replay.geo.title', 'replay.media.title'] },
     },
   },

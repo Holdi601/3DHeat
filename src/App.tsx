@@ -1,3 +1,4 @@
+import { MapCheckPanel } from './ui/docks/MapCheckPanel';
 import { useAbilityHeatBack } from './ui/replay/AbilityHeat';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { notePick } from './usage/hooks';
@@ -609,6 +610,7 @@ export function App() {
                 <Staged first={0}>
                   <VolumePanel />
                   <InsightsPanel />
+                  <MapCheckPanel />
                   <SuspicionPanel />
                 </Staged>
               </TaskGroup>
@@ -693,6 +695,7 @@ export function App() {
             <SplitPanel />
             <VolumePanel />
             <InsightsPanel />
+            <MapCheckPanel />
             <MassPanel />
             <MeasurePanel />
           </TaskGroup>

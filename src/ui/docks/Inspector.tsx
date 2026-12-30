@@ -48,7 +48,7 @@ function MapBrightness() {
 
 /**
  * Analyse's head row (DESIGN.md R3-14): the analyst's and the player's parts one click away, above the folds of equal
- * weight. Each opens its part; the work itself stays a button inside it. "The map" joins once Map check exists.
+ * weight. Each opens its part; the work itself stays a button inside it. "The map" opens Map check.
  */
 export function AnalyseHead() {
   const ds = useStore((s) => !!s.dataset);
@@ -63,6 +63,9 @@ export function AnalyseHead() {
       </button>
       <button type="button" data-usage="analyse:standsOut" onClick={() => toPart('insights.title')}>
         {t('docks.analyse.standsOut')}
+      </button>
+      <button type="button" disabled={!ds} data-usage="analyse:map" onClick={() => toPart('docks.mapCheck.title')}>
+        {t('docks.analyse.map')}
       </button>
     </div>
   );

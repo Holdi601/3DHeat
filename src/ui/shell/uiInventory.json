@@ -18,6 +18,7 @@
   "heat": [
    "analysis.views.title",
    "direction.section",
+   "docks.mapCheck.title",
    "extractors.title",
    "heat.entityPanel.title",
    "heat.filterPanel.title",
@@ -57,6 +58,7 @@
    "direction.section",
    "docks.abilities.title",
    "docks.abilities.titleSiege",
+   "docks.mapCheck.title",
    "docks.objectivesNow.title",
    "docks.people.title",
    "docks.shots.title",
@@ -227,6 +229,12 @@
    "docks.abilities.targets"
   ],
   "docks.abilities.titleSiege": [],
+  "docks.mapCheck.title": [
+   "docks.mapCheck.insideNone",
+   "docks.mapCheck.noLevel",
+   "docks.mapCheck.openLevel",
+   "docks.mapCheck.scaleNone"
+  ],
   "docks.objectivesNow.title": [
    "docks.objectivesNow.flyTitle",
    "docks.objectivesNow.held",
@@ -3973,6 +3981,7 @@
   "docks.abilities.showTitle",
   "docks.abilities.showTitleSiege",
   "docks.analyse.groups",
+  "docks.analyse.map",
   "docks.analyse.standsOut",
   "docks.card.choose",
   "docks.counted.also",
@@ -4051,6 +4060,7 @@
   "docks.list.onlyTitle",
   "docks.look.natural",
   "docks.look.tactical",
+  "docks.mapCheck.openLevel",
   "docks.objectivesNow.flyTitle",
   "docks.objectivesNow.howDrawn",
   "docks.open.title",
@@ -6217,6 +6227,7 @@
   "LiveCard",
   "LoadCard",
   "ManeuverLabels",
+  "MapCheckPanel",
   "MarkBar",
   "MassPanel",
   "MassWindow",

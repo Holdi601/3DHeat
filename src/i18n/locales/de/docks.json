@@ -590,5 +590,18 @@
   "docks.counted.word.fired": "Geschossen",
   "docks.counted.word.hit": "Getroffen",
   "docks.counted.word.out": "Ausgeschaltet",
-  "docks.counted.word.made": "Abschüsse"
+  "docks.counted.word.made": "Abschüsse",
+  "docks.mapCheck.title": "Kartenprüfung",
+  "docks.mapCheck.level": "Unter den Daten liegt ein Level: {name}",
+  "docks.mapCheck.noLevel": "Kein Level unter den Daten: die Positionen schweben über dem Raster.",
+  "docks.mapCheck.openLevel": "Karte und Hintergrund…",
+  "docks.mapCheck.inside": "{share} der Positionen liegen auf dem Level.",
+  "docks.mapCheck.outside": "Nur {share} der Positionen liegen auf dem Level: ein anderes Level oder ein verschobenes?",
+  "docks.mapCheck.insideNone": "Keine Position zum Prüfen.",
+  "docks.mapCheck.scale": "Die Größen passen: die Daten reichen über {data}, das Level über {level}.",
+  "docks.mapCheck.scaleBig": "Die Daten sind {times}-mal größer als das Level ({data} gegen {level}): Zentimeter als Meter gelesen oder ein anderes Level?",
+  "docks.mapCheck.scaleSmall": "Die Daten sind {times}-mal kleiner als das Level ({data} gegen {level}): Meter als Zentimeter gelesen oder nur eine Ecke davon?",
+  "docks.mapCheck.scaleNone": "Keine Größe zum Vergleichen.",
+  "docks.mapCheck.note": "Hier aus dem Kasten des Levels und den Positionen ermittelt. Eine Aufnahme, die nur einen Teil eines großen Levels abdeckt, kann trotzdem stimmen.",
+  "docks.analyse.map": "Die Karte"
 }

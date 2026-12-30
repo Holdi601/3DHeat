@@ -10,5 +10,8 @@ describe("Analyse's head row (DESIGN.md R3-14)", () => {
     expect(html).toContain('What stands out');
     // Two groups needs data: without it, the button says so by being off.
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-usage="analyse:groups"/);
+    // The map: Map check, also off without data.
+    expect(html).toContain('The map');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-usage="analyse:map"/);
   });
 });

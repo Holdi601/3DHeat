@@ -1922,3 +1922,35 @@
   flex: 1 1 0;
   min-width: max-content;
 }
+
+/* Map check's three lines (DESIGN.md R3-14). */
+.map-check {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.map-check li {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.map-check b {
+  flex: none;
+  width: 12px;
+}
+
+.map-check-ok b {
+  color: var(--good, #5ccf8a);
+}
+
+.map-check-bad b {
+  color: var(--bad, #ff7a6b);
+}
+
+.map-check-none b {
+  color: var(--text-faint);
+}
