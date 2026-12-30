@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "(trūksta)",
   "heat.splitPanel.positive": "Skaičiuoti kaip teigiamą šilumą",
   "heat.splitPanel.negative": "Skaičiuoti kaip neigiamą šilumą",
-  "heat.splitPanel.capped": "Rodomos pirmosios {shown} iš {count, plural, one {# reikšmės} few {# reikšmių} many {# reikšmės} other {# reikšmių}}. Tokį platų stulpelį geriau pirmiau susiaurinti filtru arba, jei reikšmės sutvarkytos, skaidyti pagal intervalą.",
   "heat.splitPanel.rangeHint": "Intervalas apima abu galus. Reikšmės, nepatenkančios į nė vieną intervalą, praleidžiamos, todėl abu intervalai neprivalo apimti viso stulpelio — {column} reikšmės yra nuo {min} iki {max}.",
   "heat.splitPanel.positiveRange": "Teigiamas intervalas (+)",
   "heat.splitPanel.from": "nuo",

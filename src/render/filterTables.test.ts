@@ -10,6 +10,8 @@ import {
   buildSplitTable,
   frameSignTables,
   packSignTables,
+  signKey,
+  signTableWidth,
   sideScales,
   splitMeterKey,
   splitSideCounts,
@@ -117,6 +119,45 @@ describe('the sign tables', () => {
     // Groups past the table draw; categories past it are on neither side.
     expect([...packed]).toEqual([1, 0, 1, 1, -1, 1, 0, 0]);
     expect([...packSignTables(null, null, 2)]).toEqual([1, 1, 0, 0]);
+  });
+
+  it('are as wide as the groups and the values, in rows of 4,096', () => {
+    expect(signTableWidth(null, null)).toBe(4096);
+    expect(signTableWidth(new Int8Array(4096), new Int8Array(3))).toBe(4096);
+    expect(signTableWidth(new Int8Array(5000), null)).toBe(8192);
+    expect(signTableWidth(new Int8Array(3), new Int8Array(300_000))).toBe(1 << 19);
+    // Read as the WebGL2 shader reads it: the last group and the last value of long tables.
+    const groups = new Int8Array(65_535).fill(1);
+    groups[65_534] = -1;
+    const values = new Int8Array(9000).fill(1);
+    values[8999] = -1;
+    const w = signTableWidth(groups, values);
+    const packed = packSignTables(groups, values, w);
+    const at = (x: number, y: number) => packed[y * 4096 + x];
+    expect(at(65_534 & 4095, 65_534 >> 12)).toBe(-1);
+    expect(at(8999 & 4095, (w + 8999) >> 12)).toBe(-1);
+    expect(at(9000 & 4095, (w + 9000) >> 12)).toBe(0);
+  });
+
+  it('are the same arrays while the choice is the same, and never written again', () => {
+    const ds = dataset();
+    const last = scratch();
+    const rule: SplitRule = { kind: 'categories', column: 'build', positive: [0], negative: [1] };
+    const [pos, neg, shown] = [[0], [1], { 1: false }];
+    const frame = (visibility: Record<number, boolean>, r = rule) => frameSignTables(ds, 'heat-difference', pos, neg, visibility, [], r, last);
+    const a = frame(shown);
+    const b = frame(shown);
+    expect(b.teamSign).toBe(a.teamSign);
+    expect(b.split.sign).toBe(a.split.sign);
+    // Another object that says the same.
+    expect(frame({ 1: false }, { ...rule }).teamSign).toBe(a.teamSign);
+    expect(frame({ 1: false }, { ...rule }).split.sign).toBe(a.split.sign);
+    const c = frame({}, { ...rule, positive: [2] });
+    expect(signKey(c.teamSign)).not.toBe(signKey(a.teamSign));
+    expect(signKey(c.split.sign)).not.toBe(signKey(a.split.sign));
+    expect([...a.teamSign!]).toEqual([1, 0, 1]);
+    expect([...a.split.sign!]).toEqual([1, -1, 0]);
+    expect(signKey(null)).toBe('');
   });
 });
 
@@ -243,7 +284,8 @@ describe('the heat shaders', () => {
   it('read the group table under a column split, on both backends and in both heat kinds', () => {
     for (const src of [HEAT_VS, LINE_HEAT_VS]) {
       expect(src).toContain('if (groupSign == 0.0) reject = true;');
-      expect(src).toContain('texelFetch(uTeamSignTex, ivec2(cat, 1), 0)');
+      expect(src).toContain('texelFetch(uTeamSignTex, ivec2(g & 4095, g >> 12), 0)');
+      expect(src).toContain('texelFetch(uTeamSignTex, ivec2(cat & 4095, (uSignWidth + cat) >> 12), 0)');
     }
     for (const src of [HEAT_WGSL, LINE_HEAT_WGSL]) {
       expect(src).toContain('if (groupSign == 0.0) { reject = true; }');

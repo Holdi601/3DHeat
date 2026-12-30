@@ -236,7 +236,7 @@ impl Core {
             Body::BeginBuild(r) => {
                 let mut builds = self.builds.lock().unwrap();
                 builds.retain(|_, s| s.try_lock().map_or(true, |s| s.touched.elapsed() < BUILD_IDLE));
-                builds.insert(r.token, Arc::new(Mutex::new(crate::blocks::Session::new(r.expected_rows as usize))));
+                builds.insert(r.token, Arc::new(Mutex::new(crate::blocks::Session::new(r.expected_rows as usize).with_by_hand(r.by_hand))));
                 Body::BuildBegun(v1::BuildBegun {})
             }
             Body::ShareUpload(r) => self.share_upload(r, access)?,
@@ -566,6 +566,7 @@ impl Core {
             max_sessions: 0,
             derive: r.derive,
             hold: r.hold.clone(),
+            by_hand: r.by_hand.clone(),
         };
         let token = r.progress_token.clone();
         let progress = self.progress.clone();
@@ -585,13 +586,13 @@ impl Core {
                 };
             }
         };
-        Ok(self.hold_built(b, files, spec, r.chunk_rows, r.page_rows, &r.progress_token, t0))
+        Ok(self.hold_built(b, files, spec, r.chunk_rows, (r.page_rows, r.page_room), &r.progress_token, t0))
     }
 
     /// A built dataset held under a new handle: the reply that says what it is.
     #[allow(clippy::too_many_arguments)]
-    fn hold_built(&self, b: crate::build::Built, files: Vec<ParquetFile>, spec: crate::build::BuildSpec, chunk_rows: u32, page_rows: u64, progress_token: &str, t0: Instant) -> Body {
-        self.hold_built_with(b, files, spec, chunk_rows, page_rows, None, progress_token, t0)
+    fn hold_built(&self, b: crate::build::Built, files: Vec<ParquetFile>, spec: crate::build::BuildSpec, chunk_rows: u32, page: (u64, u64), progress_token: &str, t0: Instant) -> Body {
+        self.hold_built_with(b, files, spec, chunk_rows, page, None, progress_token, t0)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -601,7 +602,8 @@ impl Core {
         files: Vec<ParquetFile>,
         spec: crate::build::BuildSpec,
         chunk_rows: u32,
-        page_rows: u64,
+        // The viewer's copy: `page_rows`, `page_room`.
+        page: (u64, u64),
         by_keys: Option<&crate::dataset::PageByKeys>,
         progress_token: &str,
         t0: Instant,
@@ -657,7 +659,11 @@ impl Core {
         };
         let timing = b.timing.clone();
         let t_pack = Instant::now();
-        let (ds, names, page_gap) = crate::dataset::Dataset::new_with(b, files, spec, chunk_rows as usize, page_rows as usize, by_keys);
+        // What the machine has to spare now that the core holds its rows, less a margin (`ramMargin` in src/data/memory.ts).
+        let margin = (crate::memory::total_bytes() / 20).clamp(2 << 30, 4 << 30);
+        let free = crate::memory::available_bytes().saturating_sub(margin);
+        let page_rows = crate::dataset::page_rows_for(&b, page.0 as usize, page.1 as usize, free as usize);
+        let (ds, names, page_gap) = crate::dataset::Dataset::new_with(b, files, spec, chunk_rows as usize, page_rows, by_keys);
         reply.chunks = ds
             .chunks
             .iter()
@@ -816,7 +822,7 @@ impl Core {
         let t0 = Instant::now();
         let session = self.builds.lock().unwrap().remove(&r.token).ok_or_else(|| anyhow!("no build {}", r.token))?;
         let session = Arc::try_unwrap(session).map_err(|_| anyhow!("build {} is still being added to", r.token))?.into_inner().unwrap();
-        let spec = crate::build::BuildSpec { derive: r.derive, hold: r.hold.clone(), stride: 1, ..Default::default() };
+        let spec = crate::build::BuildSpec { derive: r.derive, hold: r.hold.clone(), by_hand: session.by_hand().to_vec(), stride: 1, ..Default::default() };
         let token = r.progress_token.clone();
         let progress = self.progress.clone();
         let report = move |phase: &str, f: f64| {
@@ -837,7 +843,7 @@ impl Core {
             }
         };
         let by_keys = r.page_by_keys.as_ref().map(|k| crate::dataset::PageByKeys { units: k.units, events: (!k.events.is_empty()).then(|| k.events.clone()), own: k.own.clone() });
-        Ok(self.hold_built_with(b, Vec::new(), spec, r.chunk_rows, r.page_rows, by_keys.as_ref(), &r.progress_token, t0))
+        Ok(self.hold_built_with(b, Vec::new(), spec, r.chunk_rows, (r.page_rows, r.page_room), by_keys.as_ref(), &r.progress_token, t0))
     }
 
     /// `DeriveColumns`: the columns the viewer's load adds, by its plan (`derive.rs`).
@@ -934,9 +940,43 @@ impl Core {
         }
     }
 
+    /// One attribute as the page keeps it (`packed.rs`) into `col`; false where that is a value a row at its own width
+    /// (it goes the usual way then, in memory the core goes on reading).
+    fn packed_column(&self, ds: &crate::dataset::Dataset, col: &mut v1::DatasetColumn, shared: bool, pieces: &mut Pieces, out: &mut Payload) -> Result<bool> {
+        use crate::packed::Packed;
+        let Some((rows, elem, packed)) = ds.page_packed(&col.name)? else { return Ok(false) };
+        let sink = if shared { self.shared_sink() } else { None };
+        let mut piece = |bytes: &[u8]| pieces.put(bytes, sink.as_ref(), &self.next, out);
+        match packed {
+            Packed::Whole => return Ok(false),
+            Packed::Same(v) => {
+                col.form = "same".into();
+                col.rest = v;
+                col.element = elem.name().into();
+            }
+            Packed::Narrow(v) => {
+                col.element = "u8".into();
+                (col.values, col.shared_id) = piece(&v)?;
+            }
+            Packed::Sparse { rest, presence, elem, values, filled } => {
+                col.form = "sparse".into();
+                col.rest = rest;
+                col.filled = filled as u64;
+                col.element = elem.name().into();
+                // SAFETY: u32s read as bytes.
+                let p = unsafe { std::slice::from_raw_parts(presence.as_ptr() as *const u8, presence.len() * 4) };
+                (col.presence, col.presence_id) = piece(p)?;
+                (col.values, col.shared_id) = piece(&values)?;
+            }
+        }
+        col.count = rows as u64;
+        Ok(true)
+    }
+
     fn read_dataset_columns(&self, r: v1::ReadDatasetColumns, out: &mut Payload) -> Result<Body> {
         let ds = self.dataset(r.handle)?;
         let mut cols = Vec::with_capacity(r.names.len());
+        let mut pieces = Pieces::default();
         for name in &r.names {
             let mut col = v1::DatasetColumn { name: name.clone(), ..Default::default() };
             if r.by_chunk {
@@ -966,6 +1006,9 @@ impl Core {
                     }
                     None => col.values = Some(out.f32s(&tmp)),
                 }
+            } else if r.packed && ds.packs(name) && self.packed_column(&ds, &mut col, r.shared, &mut pieces, out)? {
+                // Its description is filled in below.
+                describe(&ds, name, &mut col);
             } else {
                 let sink = if r.shared { self.shared_sink() } else { None };
                 let mut mem: Option<Arc<dyn SharedMemory>> = None;
@@ -996,12 +1039,7 @@ impl Core {
                     }
                     _ => col.values = Some(out.push(&tmp)),
                 }
-                if let Some((numeric, cats, min, max)) = ds.on_demand_info(name) {
-                    col.numeric = numeric;
-                    col.categories = cats;
-                    col.min = min;
-                    col.max = max;
-                }
+                describe(&ds, name, &mut col);
             }
             cols.push(col);
         }
@@ -1035,6 +1073,64 @@ impl Core {
     }
 }
 
+
+/// A piece of a packed column under this many bytes goes in the reply itself: shared memory comes in 64 KiB blocks.
+const PIECE_SHARED_MIN: usize = 1 << 16;
+
+/// The buffers of one reply's packed columns: the same bytes go once (a vehicle's id, its name and its short name;
+/// the rows of a shot's columns).
+#[derive(Default)]
+struct Pieces {
+    seen: std::collections::HashMap<(usize, u64), Vec<Piece>>,
+}
+
+enum Piece {
+    Shared(u64, Arc<dyn SharedMemory>),
+    Inline(v1::Buffer, Vec<u8>),
+}
+
+impl Pieces {
+    /// Where the page finds `bytes`: in the reply, or as a shared buffer's id.
+    fn put(&mut self, bytes: &[u8], sink: Option<&Arc<dyn SharedSink>>, next: &AtomicU64, out: &mut Payload) -> Result<(Option<v1::Buffer>, u64)> {
+        let step = (bytes.len() / 4096).max(1);
+        let hash = bytes.iter().step_by(step).fold(0xcbf2_9ce4_8422_2325u64, |h, &b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
+        let list = self.seen.entry((bytes.len(), hash)).or_default();
+        for p in list.iter() {
+            match p {
+                // SAFETY: shared memory this reply filled with `bytes.len()` bytes; nothing writes there.
+                Piece::Shared(id, mem) if unsafe { std::slice::from_raw_parts(mem.ptr(), bytes.len()) } == bytes => return Ok((None, *id)),
+                Piece::Inline(at, own) if own == bytes => return Ok((Some(at.clone()), 0)),
+                _ => {}
+            }
+        }
+        match sink {
+            Some(sink) if bytes.len() >= PIECE_SHARED_MIN => {
+                let mem = sink.create(bytes.len())?;
+                // SAFETY: fresh shared memory of at least `bytes.len()` bytes.
+                unsafe { std::slice::from_raw_parts_mut(mem.ptr(), bytes.len()) }.copy_from_slice(bytes);
+                let id = next.fetch_add(1, Ordering::Relaxed);
+                sink.post(&mem, id)?;
+                list.push(Piece::Shared(id, mem));
+                Ok((None, id))
+            }
+            _ => {
+                let at = out.push(bytes);
+                list.push(Piece::Inline(at.clone(), bytes.to_vec()));
+                Ok((Some(at), 0))
+            }
+        }
+    }
+}
+
+/// What the page is to know of a column read on demand: its categories, or its range.
+fn describe(ds: &crate::dataset::Dataset, name: &str, col: &mut v1::DatasetColumn) {
+    if let Some((numeric, cats, min, max)) = ds.on_demand_info(name) {
+        col.numeric = numeric;
+        col.categories = cats;
+        col.min = min;
+        col.max = max;
+    }
+}
 
 // ---------------------------------------------------------------- heat tiles
 

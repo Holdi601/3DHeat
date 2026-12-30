@@ -9,6 +9,7 @@ import type { AttributeColumn, Dataset, FilterSpec } from '../../state/types';
 import { Section, Segmented } from '../controls';
 import { int, num, t } from '../../i18n';
 import { NumberBox } from '../NumberBox';
+import { LongList } from '../LongList';
 import { SortControl } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
 import { useSessionStore } from '../../session/store';
@@ -165,8 +166,9 @@ function TeamFilterRow({ column, labels, sizes }: { column: string; labels: stri
           {allowed.size}/{labels.length}
         </span>
       </div>
-      <div className="team-list" style={{ maxHeight: 150 }}>
-        {labels.map((label, i) => (
+      <LongList count={labels.length} maxHeight={150} row={(i) => {
+        const label = labels[i];
+        return (
           <div className="team-row" key={i}>
             <input
               type="checkbox"
@@ -184,8 +186,8 @@ function TeamFilterRow({ column, labels, sizes }: { column: string; labels: stri
             </span>
             {sizes && <span className="sign">{t('heat.teamsList.size', { count: int(sizes[i] ?? 0) })}</span>}
           </div>
-        ))}
-      </div>
+        );
+      }} />
       <div className="row">
         <button onClick={() => set(new Set(labels.map((_, i) => i)))}>{t('heat.filterPanel.all')}</button>
         {labels.length <= 4 && labels.map((label, i) =>
@@ -380,6 +382,7 @@ function CategoryRow({
   };
   const q = query.trim().toLowerCase();
   const shown = (label: string) => !q || label.toLowerCase().includes(q) || valueLabel(attr.name, label).toLowerCase().includes(q);
+  const listed = q ? order.filter((i) => shown(categories[i])) : order;
 
   return (
     <div className="field">
@@ -393,8 +396,9 @@ function CategoryRow({
         <input type="text" placeholder={t('heat.filterPanel.search', { count: categories.length })} value={query} onChange={(e) => setQuery(e.target.value)} />
       )}
       {categories.length > 1 && <SortControl sort={sort} />}
-      <div className="team-list" style={{ maxHeight: 150 }}>
-        {order.map((i) => (shown(categories[i]) ? (
+      <LongList count={listed.length} maxHeight={150} row={(k) => {
+        const i = listed[k];
+        return (
           <div className="team-row" key={i}>
             <input
               type="checkbox"
@@ -411,8 +415,8 @@ function CategoryRow({
             </span>
             {counts && <span className="sign">{int(counts[i])}</span>}
           </div>
-        ) : null))}
-      </div>
+        );
+      }} />
       <div className="row">
         <button onClick={() => setAllowed(new Set(categories.map((_, i) => i)))}>
           {t('heat.filterPanel.all')}

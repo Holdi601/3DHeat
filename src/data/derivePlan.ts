@@ -44,7 +44,7 @@ import { feedsCanonical } from './canonical';
 import { MAX_INTERNED, SERIES_CAMPAIGN, SERIES_START } from './builder';
 import { ACMI_KINDS, acmiKindOf, isStaticType } from './acmiEvents';
 import type { ColumnMapping } from '../state/types';
-import { MAX_GROUPS } from '../render/types';
+import { valuesKept } from './values';
 
 /** Columns whose names the added columns are worked out from (`canonical.ts`, `cost.ts`). */
 const DERIVES = [
@@ -286,9 +286,9 @@ function inferPlan(ev: DeriveCat, type: DeriveCat): InferPlan {
 }
 
 /** A canonical column the source has itself, as the value columns read it (`canon` in `builder.ts`, `kindOfLabel`, `clsIdx`). */
-function ownCanon(cats: DeriveCat[], name: string, taxonomy: readonly string[]): { column: string; kinds: number[] } | null {
-  // Kept columns only: one past `MAX_GROUPS` values is no attribute of the load.
-  const c = cats.find((x) => x.name === name && x.labels.length <= MAX_GROUPS);
+function ownCanon(cats: DeriveCat[], rows: number, name: string, taxonomy: readonly string[]): { column: string; kinds: number[] } | null {
+  // Kept columns only: one of ids is no attribute of the load.
+  const c = cats.find((x) => x.name === name && valuesKept(x.labels.length, rows, false));
   return c ? { column: c.name, kinds: c.labels.map((l) => (taxonomy === EVENT_KINDS && !l.trim() ? -1 : taxonomy.indexOf(l))) } : null;
 }
 
@@ -367,6 +367,6 @@ function valuePlan(meta: DeriveMeta): ValuePlan | null {
     weights: setup.weights,
     fileCols: setup.fileCols.map((c) => ({ name: c.name, flow: c.flow, kind: c.kind, currency: c.currency })),
     existing: [...setup.existing],
-    canon: cats.some((c) => isCanonical(c.name)) ? { event: ownCanon(cats, CANON.event, EVENT_KINDS), vehicle: ownCanon(cats, CANON.vehicleClass, VEHICLE_CLASSES), target: ownCanon(cats, CANON.targetClass, VEHICLE_CLASSES) } : null,
+    canon: cats.some((c) => isCanonical(c.name)) ? { event: ownCanon(cats, meta.rows, CANON.event, EVENT_KINDS), vehicle: ownCanon(cats, meta.rows, CANON.vehicleClass, VEHICLE_CLASSES), target: ownCanon(cats, meta.rows, CANON.targetClass, VEHICLE_CLASSES) } : null,
   };
 }

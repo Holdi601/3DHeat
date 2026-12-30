@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "(eksik)",
   "heat.splitPanel.positive": "Pozitif ısı olarak say",
   "heat.splitPanel.negative": "Negatif ısı olarak say",
-  "heat.splitPanel.capped": "{count, plural, one {# değerin} other {# değerin}} ilk {shown} tanesi gösteriliyor. Bu kadar geniş bir sütunu önce bir filtreyle daraltmak ya da değerleri sıralıysa aralığa göre ayırmak daha iyidir.",
   "heat.splitPanel.rangeHint": "Aralık iki uçta da dahildir. Hiçbir aralıkta olmayan değerler dışarıda kalır, bu yüzden iki aralığın sütunu kapsaması gerekmez — {column}, {min} ile {max} arasında uzanır.",
   "heat.splitPanel.positiveRange": "Pozitif aralık (+)",
   "heat.splitPanel.from": "başlangıç",

@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "(trūkst)",
   "heat.splitPanel.positive": "Skaitīt kā pozitīvu siltumu",
   "heat.splitPanel.negative": "Skaitīt kā negatīvu siltumu",
-  "heat.splitPanel.capped": "Rāda pirmās {shown} no {count, plural, zero {# vērtībām} one {# vērtības} other {# vērtībām}}. Tik plašu kolonnu labāk vispirms sašaurināt ar filtru vai sadalīt pēc diapazona, ja tās vērtības ir sakārtotas.",
   "heat.splitPanel.rangeHint": "Diapazons ir ieskaitot abus galus. Vērtības, kas nav nevienā diapazonā, tiek izlaistas, tāpēc abiem diapazoniem nav jāaptver visa kolonna — {column} aptver no {min} līdz {max}.",
   "heat.splitPanel.positiveRange": "Pozitīvais diapazons (+)",
   "heat.splitPanel.from": "no",

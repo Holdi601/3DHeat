@@ -5,7 +5,7 @@
  * the longest part of the build (capacity benchmark 2026-12-13: 48 s at 200M rows, all of it on the page).
  */
 
-import { DatasetBuilder, type BlockAttr, type SourceBlock } from '../data/builder';
+import { EVERY_COLUMN, DatasetBuilder, type BlockAttr, type SourceBlock } from '../data/builder';
 import type { Dataset } from '../state/types';
 
 /** A block as sent: its arrays copied (transferred), the labels new since the last block. */
@@ -97,6 +97,7 @@ export class OverlaySink {
 
   append(m: OverlayBlockMessage): void {
     this.builder ??= new DatasetBuilder(m.total);
+    this.builder.byHand = EVERY_COLUMN;
     this.persons.push(...m.personLabels);
     this.teams.push(...m.teamLabels);
     for (const [name, add] of Object.entries(m.categories)) {

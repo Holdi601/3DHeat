@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "(puuttuu)",
   "heat.splitPanel.positive": "Laske positiiviseksi lämmöksi",
   "heat.splitPanel.negative": "Laske negatiiviseksi lämmöksi",
-  "heat.splitPanel.capped": "Näytetään ensimmäiset {shown}/{count, plural, one {# arvo} other {# arvoa}}. Näin leveä sarake kannattaa ensin rajata suodattimella tai jakaa välin mukaan, jos sen arvot ovat järjestettyjä.",
   "heat.splitPanel.rangeHint": "Väli sisältää molemmat päätepisteet. Kummankaan välin ulkopuolelle jäävät arvot jätetään pois, joten välien ei tarvitse kattaa koko saraketta — {column} ulottuu arvosta {min} arvoon {max}.",
   "heat.splitPanel.positiveRange": "Positiivinen väli (+)",
   "heat.splitPanel.from": "alku",

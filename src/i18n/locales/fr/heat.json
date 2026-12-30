@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "(manquant)",
   "heat.splitPanel.positive": "Compter comme chaleur positive",
   "heat.splitPanel.negative": "Compter comme chaleur négative",
-  "heat.splitPanel.capped": "Affichage des {shown} premières sur {count, plural, one {# valeur} other {# valeurs}}. Une colonne aussi large gagne à être d’abord restreinte par un filtre, ou répartie par plage si ses valeurs sont ordonnées.",
   "heat.splitPanel.rangeHint": "Les plages incluent leurs deux bornes. Les valeurs hors des deux plages sont exclues : les deux plages n’ont donc pas à couvrir toute la colonne — {column} va de {min} à {max}.",
   "heat.splitPanel.positiveRange": "Plage positive (+)",
   "heat.splitPanel.from": "de",

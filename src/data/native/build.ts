@@ -14,6 +14,9 @@
 import { readShort, rowsKnown } from '../shortfall';
 import type { ColumnMapping, Dataset, GeoReference, NativeChunk, NativeDatasetInfo } from '../../state/types';
 import { emptyBounds } from '../../state/types';
+import { keptColumn, type Form, type Values } from '../packed';
+import { MAX_VALUES } from '../values';
+import { MAX_GROUPS } from '../../render/types';
 import { onDemandOf } from '../columnSource';
 import { deriveHold, derivePlan, derives, deriveSets, type DeriveCat, type DeriveMeta } from '../derivePlan';
 import { detectFormat } from '../sourcePreview';
@@ -164,33 +167,53 @@ async function deriveInCore(core: CoreEndpoint, built: DatasetBuilt): Promise<{ 
 type Ctor = Float32ArrayConstructor | Uint32ArrayConstructor | Uint16ArrayConstructor | Uint8ArrayConstructor;
 const CTORS: Record<string, Ctor> = { f32: Float32Array, u32: Uint32Array, u16: Uint16Array, u8: Uint8Array };
 
-/** One column of a reply: from shared memory, or a view over the frame it came in. */
-async function columnOf(c: DatasetColumn, frame: { frame: ArrayBuffer; payloadAt: number }, handle: bigint): Promise<Typed> {
-  const C = CTORS[c.element] ?? Float32Array;
-  if (c.sharedId) {
-    const buf = await takeShared(Number(c.sharedId));
-    // Given back with the dataset (`closeNative`), not when the collector gets to it.
-    holdShared(Number(handle), buf);
-    // A shared buffer is at least 8 bytes: the column is its first `count` elements.
-    return new C(buf, 0, Number(c.count));
-  }
-  return view(frame, c.values, C as unknown as Float32ArrayConstructor) as unknown as Typed;
+/** What a reply brings a column in: its frame, and the shared buffers of it taken so far (columns may name the same one). */
+interface Reply {
+  frame: ArrayBuffer;
+  payloadAt: number;
+  taken: Map<bigint, Promise<ArrayBuffer>>;
 }
 
-/** Columns of a built dataset (the page's copy), shared when the window can take them. */
-export async function readColumns(core: CoreEndpoint, handle: bigint, names: string[]): Promise<Map<string, { data: Typed; info: DatasetColumn }>> {
-  const out = new Map<string, { data: Typed; info: DatasetColumn }>();
-  if (sharedAvailable()) {
-    prepareShared();
-    const r = await call(core, { case: 'readDatasetColumns', value: { handle, names, shared: true } }, 'datasetColumns');
-    const got = await Promise.all(r.body.columns.map((c) => columnOf(c, r, handle)));
-    r.body.columns.forEach((c, i) => out.set(c.name, { data: got[i], info: c }));
-    return out;
+/** `count` elements of a reply: from shared memory (`id`), or a view over the frame it came in. */
+async function elements(C: Ctor, at: Parameters<typeof view>[1], id: bigint, count: number, reply: Reply, handle: bigint): Promise<Typed> {
+  if (!id) return view(reply, at, C as unknown as Float32ArrayConstructor) as unknown as Typed;
+  let got = reply.taken.get(id);
+  if (!got) {
+    got = takeShared(Number(id)).then((buf) => {
+      // Given back with the dataset (`closeNative`), not when the collector gets to it.
+      holdShared(Number(handle), buf);
+      return buf;
+    });
+    reply.taken.set(id, got);
   }
-  // One column a request: each frame is then one column's buffer, viewed in place.
-  for (const name of names) {
-    const r = await call(core, { case: 'readDatasetColumns', value: { handle, names: [name] } }, 'datasetColumns');
-    for (const c of r.body.columns) out.set(c.name, { data: await columnOf(c, r, handle), info: c });
+  // A shared buffer is at least 8 bytes: the column is its first `count` elements.
+  return new C(await got, 0, count);
+}
+
+/** One column of a reply, as it is kept (`packed.ts`; the core's side is packed.rs). */
+async function formOf(c: DatasetColumn, reply: Reply, handle: bigint): Promise<Form> {
+  if (c.form === 'same') return { kind: 'same', value: c.rest };
+  const C = CTORS[c.element] ?? Float32Array;
+  if (c.form !== 'sparse') return { kind: 'dense', data: (await elements(C, c.values, c.sharedId, Number(c.count), reply, handle)) as Values };
+  const words = Math.ceil(Number(c.count) / 32);
+  const [at, values] = await Promise.all([elements(Uint32Array, c.presence, c.presenceId, words * 2, reply, handle), elements(C, c.values, c.sharedId, Number(c.filled), reply, handle)]);
+  return { kind: 'sparse', rest: c.rest, at: { bits: at.subarray(0, words) as Uint32Array, before: at.subarray(words) as Uint32Array }, values: values as Values };
+}
+
+/**
+ * Columns of a built dataset (the page's copy), shared when the window can take them. `packed`: the attributes in the
+ * bytes their values need; the roles are a value a row always.
+ */
+async function readForms(core: CoreEndpoint, handle: bigint, names: string[], packed: boolean): Promise<Map<string, { form: Form; info: DatasetColumn }>> {
+  const out = new Map<string, { form: Form; info: DatasetColumn }>();
+  const shared = sharedAvailable();
+  if (shared) prepareShared();
+  // Without shared memory one column a request: each frame is then one column's buffers, viewed in place.
+  for (const ask of shared ? [names] : names.map((n) => [n])) {
+    const r = await call(core, { case: 'readDatasetColumns', value: { handle, names: ask, shared, packed } }, 'datasetColumns');
+    const reply: Reply = { frame: r.frame, payloadAt: r.payloadAt, taken: new Map() };
+    const got = await Promise.all(r.body.columns.map((c) => formOf(c, reply, handle)));
+    r.body.columns.forEach((c, i) => out.set(c.name, { form: got[i], info: c }));
   }
   return out;
 }
@@ -290,12 +313,10 @@ export async function readChunkColumn(core: CoreEndpoint, info: NativeDatasetInf
 
 /** A column the core read from the files when asked: the page's rows of it, as an attribute. */
 export async function readOnDemand(core: CoreEndpoint, handle: number, name: string): Promise<Dataset['attrs'][number] | null> {
-  const got = (await readColumns(core, BigInt(handle), [name])).get(name);
+  const got = (await readForms(core, BigInt(handle), [name], true)).get(name);
   if (!got) return null;
-  const i = got.info;
-  return i.numeric
-    ? { name, kind: 'number', data: got.data as Float32Array, min: i.min, max: i.max }
-    : { name, kind: 'category', data: got.data as Uint32Array, min: i.min, max: i.max, categories: i.categories };
+  const { info: i, form } = got;
+  return keptColumn(i.numeric ? { name, kind: 'number', min: i.min, max: i.max } : { name, kind: 'category', min: i.min, max: i.max, categories: i.categories }, Number(i.count), form);
 }
 
 /** How long after a dataset is given back its shared columns are released in the page. */
@@ -325,6 +346,8 @@ export interface NativeBuildOptions {
   onProgress?: (p: LoaderProgress) => void;
   /** The most rows the page keeps (`NATIVE_PAGE_ROWS`). */
   pageRows?: number;
+  /** Bytes the page has for them: past `pageRows` it still keeps every row where they fit (`BuildDataset.page_room`). */
+  pageRoom?: number;
 }
 
 /** Timings of the last native build, for the app's probes. */
@@ -362,9 +385,11 @@ export async function nativeBuild(o: NativeBuildOptions): Promise<Dataset> {
           filter: activeClauses(mapping.rowFilter).map(clauseOf),
           stride: Math.max(1, Math.floor(o.stride)),
           pageRows: BigInt(o.pageRows ?? NATIVE_PAGE_ROWS),
+          pageRoom: BigInt(Math.floor(o.pageRoom ?? 0)),
           progressToken: token,
           derive,
           hold: derive ? deriveHold(mapping) : [],
+          byHand: mapping.byHand ?? [],
         },
       },
       'datasetBuilt',
@@ -432,6 +457,7 @@ export interface FinishBlockOptions {
   expectedRows: number;
   onProgress?: (p: LoaderProgress) => void;
   pageRows?: number;
+  pageRoom?: number;
   /** The page's copy chosen by the keys, not every k-th row of each unit (`PageByKeys`: the figure overlay's). */
   pageByKeys?: { units: number; events: string; own: string[] };
 }
@@ -459,6 +485,7 @@ export async function finishBlockBuild(o: FinishBlockOptions): Promise<Dataset> 
         value: {
           token: load.token,
           pageRows: BigInt(o.pageRows ?? NATIVE_PAGE_ROWS),
+          pageRoom: BigInt(Math.floor(o.pageRoom ?? 0)),
           progressToken,
           derive,
           hold: derive ? deriveHold(mapping) : [],
@@ -536,9 +563,12 @@ async function datasetOfBuilt(o: Omit<NativeBuildOptions, 'refs'> & { refs: Nati
     }
   }
   report(msg('data.native.taking'), null, n);
-  const cols = await readColumns(core, built.handle, built.columns);
+  const cols = await readForms(core, built.handle, built.columns, true);
   const t2 = performance.now();
-  const col = <T extends Typed>(k: string) => (cols.get(k)?.data as T | undefined) ?? null;
+  const col = <T extends Typed>(k: string) => {
+    const f = cols.get(k)?.form;
+    return f?.kind === 'dense' ? (f.data as T) : null;
+  };
   const pageRows = Number(built.pageRows);
   const step = built.pageStep || 1;
   for (const k of ROLES_PER_ROW) {
@@ -546,14 +576,9 @@ async function datasetOfBuilt(o: Omit<NativeBuildOptions, 'refs'> & { refs: Nati
     if (c && c.length !== pageRows) throw new NativeError(ErrorCode.INTERNAL, `${k}: ${c.length} rows, not ${pageRows}`);
   }
 
-  const attrs: Dataset['attrs'] = built.attrs.map((a) => ({
-    name: a.name,
-    kind: a.numeric ? ('number' as const) : ('category' as const),
-    data: col<Float32Array | Uint32Array>(a.name)!,
-    min: a.min,
-    max: a.max,
-    ...(a.numeric ? {} : { categories: a.categories }),
-  }));
+  const attrs: Dataset['attrs'] = built.attrs.map((a) =>
+    keptColumn({ name: a.name, kind: a.numeric ? 'number' : 'category', min: a.min, max: a.max, ...(a.numeric ? {} : { categories: a.categories }) }, pageRows, cols.get(a.name)!.form),
+  );
   const time = col<Float32Array>('@time');
   const epochMs = built.epochMs ?? null;
   const aligned = Number(built.aligned);
@@ -630,12 +655,12 @@ async function datasetOfBuilt(o: Omit<NativeBuildOptions, 'refs'> & { refs: Nati
   const byHand = new Set(mapping.byHand ?? []);
   for (const d of built.droppedColumns) {
     const count = Number(d.count);
-    if (d.overflowed) warnings.push(msg('data.builder.columnOverflowed', { column: d.name, shown: { int: count }, max: { int: 4096 } }));
-    else if (byHand.has(d.name)) warnings.push(msg('data.builder.columnDropped', { column: d.name, count, shown: { int: count }, max: { int: 4096 } }));
+    if (d.overflowed) warnings.push(msg('data.builder.columnOverflowed', { column: d.name, shown: { int: count } }));
+    else if (byHand.has(d.name)) warnings.push(msg('data.builder.columnDropped', { column: d.name, count, shown: { int: count }, max: { int: MAX_VALUES } }));
   }
   if (built.teamsDropped > 0n) {
     const count = Number(built.teamsDropped);
-    warnings.push(msg('data.builder.groupsDropped', { count, shown: { int: count }, max: { int: 4096 } }));
+    warnings.push(msg('data.builder.groupsDropped', { count, shown: { int: count }, max: { int: MAX_GROUPS } }));
   }
   const shared = dataset.personShared;
   if (shared && built.sharedCount > 0n) {

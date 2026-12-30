@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "(manjka)",
   "heat.splitPanel.positive": "Štej kot pozitivno toploto",
   "heat.splitPanel.negative": "Štej kot negativno toploto",
-  "heat.splitPanel.capped": "Prikazanih je prvih {shown} od {count, plural, one {# vrednosti} two {# vrednosti} few {# vrednosti} other {# vrednosti}}. Tako širok stolpec je bolje najprej zožiti s filtrom ali ga razdeliti po obsegu, če so njegove vrednosti urejene.",
   "heat.splitPanel.rangeHint": "Obseg vključuje obe meji. Vrednosti, ki niso v nobenem obsegu, so izpuščene, zato obsegoma ni treba pokriti celotnega stolpca – {column} sega od {min} do {max}.",
   "heat.splitPanel.positiveRange": "Pozitivni obseg (+)",
   "heat.splitPanel.from": "od",

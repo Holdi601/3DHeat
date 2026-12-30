@@ -16,7 +16,7 @@ import { packLineStarts, type LineData } from '../../data/lines';
 import { CURVE_LUT_SIZE } from '../../state/curve';
 import type { Bounds, Dataset } from '../../state/types';
 import { LUT_HEIGHT, LUT_WIDTH, teamPaletteIndex } from '../colors';
-import { filterColumnData, packSignTables } from '../filterTables';
+import { filterColumnData, packSignTables, signTableWidth } from '../filterTables';
 import { FilterStaging, type StageOps } from '../filterStaging';
 import { halfToFloat } from '../half';
 import {
@@ -352,8 +352,9 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
   private readonly lutTex: WebGLTexture;
   private readonly curveTex: WebGLTexture;
   private teamSignTex: WebGLTexture | null = null;
+  /** The tables it holds. */
+  private signsHeld: [Int8Array | null, Int8Array | null] = [null, null];
   private teamSignWidth = 0;
-  private teamSignBuf: Float32Array | null = null;
   private dummyUintTex: WebGLTexture | null = null;
   private blockStagingBuf: Int32Array | null = null;
 
@@ -929,37 +930,28 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
       this.residentRows += rows;
     }
 
-    this.makeSignTable(dataset);
+    this.makeSignTable();
   }
 
-  private makeSignTable(dataset: Dataset): void {
+  /**
+   * The sign tables' texture for `width` entries each: the group table, then the categories of a difference split by
+   * column. Both at once, because a split by column still has to leave hidden groups hidden. A third sampler for the
+   * split's table is not an option: the heat vertex stage is already at the eight the spec guarantees. In rows of
+   * `FILTER_MASK_WIDTH`, as a filter's mask is: a texture cannot be as wide as a column has values.
+   */
+  private makeSignTable(width = FILTER_MASK_WIDTH): void {
     const gl = this.gl;
-    // Two rows: row 0 the group table, row 1 the categories of a difference split
-    // by column. Both at once, because a split by column still has to leave hidden
-    // groups hidden. Wide enough for the group ids and the categories of any
-    // retained column. A third sampler for the split's table is not an option:
-    // the heat vertex stage is already at the eight the spec guarantees.
-    //
-    // Capped, and capped against the driver's own limit: a high-cardinality column
-    // can have tens of thousands of values, and asking for a texture wider than
-    // MAX_TEXTURE_SIZE does not fail gracefully — the allocation is rejected, every
-    // later write to it errors, and the context ends up unusable. A column with
-    // more values than this cannot be hand-assigned to two sides anyway.
-    const maxWidth = Math.min(SIGN_TABLE_LIMIT, this.gpuLimits.maxTextureSize || SIGN_TABLE_LIMIT);
-    let signWidth = Math.max(1, dataset.teamLabels.length);
-    for (const a of dataset.attrs) {
-      if (a.categories) signWidth = Math.max(signWidth, a.categories.length);
-    }
-    signWidth = Math.max(1, Math.min(signWidth, maxWidth));
+    if (this.teamSignTex) gl.deleteTexture(this.teamSignTex);
     this.teamSignTex = createTexture(gl, {
-      width: signWidth,
-      height: 2,
+      width: FILTER_MASK_WIDTH,
+      height: (width / FILTER_MASK_WIDTH) * 2,
       internalFormat: gl.R32F,
       format: gl.RED,
       type: gl.FLOAT,
-      data: packSignTables(null, null, signWidth),
+      data: packSignTables(null, null, width),
     });
-    this.teamSignWidth = signWidth;
+    this.teamSignWidth = width;
+    this.signsHeld = [null, null];
   }
 
   /**
@@ -2037,7 +2029,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     this.chunks = s.landed;
     this.residentRows = s.residentRows;
     this.gpuBytesUsed = s.bytes;
-    this.makeSignTable(s.dataset);
+    this.makeSignTable();
     this.dataGeneration++;
     if (s.lines !== undefined) this.setLines(s.lines);
   }
@@ -2387,8 +2379,8 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
         params.curveLut,
       );
     }
-    // The group table and a category split's table, one row each of the sign
-    // texture. Uploaded together: the shader reads the groups in every split mode.
+    // The group table and a category split's table, uploaded together: the
+    // shader reads the groups in every split mode.
     if (this.teamSignTex) {
       this.updateTeamSign(params.teamSign, params.splitMode === 1 ? params.splitSign : null);
     }
@@ -4668,7 +4660,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
   }
 
   /**
-   * Upload both sign tables: groups into row 0, a category split into row 1.
+   * Upload both sign tables where they are not the ones held (`frameSignTables`: another choice is another array).
    *
    * Past the end of either table the defaults differ (see `packSignTables`):
    * a group the table does not cover still draws, while an unlisted category is
@@ -4677,16 +4669,13 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
    */
   private updateTeamSign(groups: Int8Array | null, categories: Int8Array | null): void {
     const gl = this.gl;
-    const w = this.teamSignWidth;
-    if (w === 0) return;
-    const scratch = packSignTables(groups, categories, w, this.teamSignScratchFor(w * 2));
+    if (groups === this.signsHeld[0] && categories === this.signsHeld[1]) return;
+    // Both tables' rows within the tallest texture there is: 4 million entries on the least WebGL2 allows.
+    const w = Math.min(signTableWidth(groups, categories), ((this.gpuLimits.maxTextureSize || 2048) / 2) * FILTER_MASK_WIDTH);
+    if (w !== this.teamSignWidth) this.makeSignTable(w);
+    this.signsHeld = [groups, categories];
     gl.bindTexture(gl.TEXTURE_2D, this.teamSignTex);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, 2, gl.RED, gl.FLOAT, scratch);
-  }
-
-  private teamSignScratchFor(n: number): Float32Array {
-    if (!this.teamSignBuf || this.teamSignBuf.length !== n) this.teamSignBuf = new Float32Array(n);
-    return this.teamSignBuf;
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, FILTER_MASK_WIDTH, (w / FILTER_MASK_WIDTH) * 2, gl.RED, gl.FLOAT, packSignTables(groups, categories, w));
   }
 
   /** WebGL2 reads synchronously, so this is the same answer in a promise. */
@@ -5313,15 +5302,6 @@ const DATA_SLICE_ROWS = 2 * ROW_TEX_WIDTH;
 function clampU16(v: number): number {
   return v < 0 ? 0 : v > 65535 ? 65535 : Math.round(v);
 }
-
-/**
- * Ceiling on the sign table.
- *
- * Matches the category-mask width, which is also the most groups a load keeps
- * (`MAX_GROUPS`). Beyond it the column has more distinct values than
- * anyone can assign to two sides by hand.
- */
-const SIGN_TABLE_LIMIT = FILTER_MASK_WIDTH;
 
 /**
  * Whether to read GL errors during the frame.

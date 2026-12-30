@@ -75,7 +75,7 @@ Allowing every value removes the filter.
 ## Rules
 
 - **Any number of filters at once.** The header shows how many are active. Every one is applied, a selection in [Entities](entities.md) (or the Match tab's player focus) included. A filter that lets everything through - every value ticked, a range over the whole column, *Any* for won or lost - is no filter and is not counted.
-- **A category column has at most 4,096 values**; a wider one is not kept at load.
+- **A category column may have any number of values that come back**: thousands of matches or names are a list to scroll and search like any other. Past 4,096 values a column needs 64 rows a value over the whole load; one with a value every few rows (a key, a record number) is an id and is not kept, unless you tick it yourself in the Data panel. No column holds more than 8,388,608 values.
 - **Filters combine with AND** across columns; within one column the ticked values combine with OR, and unticking a value excludes it. They also combine with team visibility, the difference split, the time window, the distance cull and the [slice](slice.md).
 - **Changing a filter restarts the accumulation and re-meters the exposure** a few frames later, because filtering can change the density a lot ([Colour and exposure](colour-and-exposure.md#auto-exposure)).
 - **Clear all filters** removes every column filter and the side filter. Team visibility and player selections set elsewhere are kept.

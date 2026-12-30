@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "（缺少）",
   "heat.splitPanel.positive": "計為正熱度",
   "heat.splitPanel.negative": "計為負熱度",
-  "heat.splitPanel.capped": "顯示 {count, plural, other {# 個值}}中的前 {shown} 個。值這麼多的欄位，最好先用篩選縮小範圍；若其值有順序，則可依範圍分割。",
   "heat.splitPanel.rangeHint": "範圍包含兩端。不在任一範圍內的值會被排除，因此兩個範圍不必涵蓋整個欄位——{column} 的範圍為 {min} 到 {max}。",
   "heat.splitPanel.positiveRange": "正範圍（+）",
   "heat.splitPanel.from": "從",

@@ -13,7 +13,7 @@ import { nativeRefs } from './native/files';
 import type { NativeLoad } from './native/readers';
 import type { PartRequest, StreamedLoad } from './native/blocks';
 import { expandContainerFiles, isContainer } from './container';
-import { corePageRows } from './memory';
+import { corePageRows, MAX_TAB_ARRAY_BYTES } from './memory';
 import { openColumns } from './packed';
 import { leaveInFiles } from './pageColumns';
 import { rootOf } from '../state/lineage';
@@ -332,8 +332,9 @@ export class NativeDataSource extends Loader {
       try {
         // A load too large for the page leaves the columns no view reads in the files, before any row is left out.
         const kept = leaveInFiles(mapping, expectedRows / Math.max(1, stride), files.length);
-        const pageRows = nativePageRows(corePageRows(kept, expectedRows, files.length, useStore.getState().budgets.ram));
-        const ds = await nativeBuild({ core, files, refs: refs as NativeFileRef[], mapping: kept, name, stride, expectedRows, onProgress, pageRows });
+        const { ram } = useStore.getState().budgets;
+        const pageRows = nativePageRows(corePageRows(kept, expectedRows, files.length, ram));
+        const ds = await nativeBuild({ core, files, refs: refs as NativeFileRef[], mapping: kept, name, stride, expectedRows, onProgress, pageRows, pageRoom: nativePageRoom(ram) });
         this.hold(ds, core);
         return ds;
       } catch (err) {
@@ -371,7 +372,7 @@ export class NativeDataSource extends Loader {
         onProgress,
       );
       const pageRows = nativePageRows(corePageRows(mapping, expectedRows, files.length, ram));
-      const ds = await finishBlockBuild({ core, files, load, mapping, name, stride, expectedRows, onProgress, pageRows });
+      const ds = await finishBlockBuild({ core, files, load, mapping, name, stride, expectedRows, onProgress, pageRows, pageRoom: nativePageRoom(ram) });
       this.hold(ds, core);
       return ds;
     } catch (err) {
@@ -501,6 +502,15 @@ function nativePageRows(fallback: number): number {
   } catch {
     return fallback;
   }
+}
+
+/**
+ * Bytes of a core-built load's columns the page has room for: `pageRows` is worked out before the files are read, a
+ * whole column for each; the core knows what they take packed (`packed.ts`) and keeps every row for the page where
+ * that fits. None with `heat3d.nativePageRows` set: that is the page's rows then.
+ */
+function nativePageRoom(ram: number): number {
+  return nativePageRows(0) > 0 ? 0 : Math.min(ram, MAX_TAB_ARRAY_BYTES) / 2;
 }
 
 /** The core build runs on the page's main thread (where shared buffers arrive). */

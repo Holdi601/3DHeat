@@ -17,7 +17,7 @@ import { GPU_TRACKS_FROM_OVERLAY, gpuTracksForced } from '../render/gpuTracks/fo
 /** Where the overlay's blocks go instead of the page's worker (`buildOverlayAsync`). */
 export interface OverlayCoreSink {
   /** Starts the build. */
-  begin(rows: number): Promise<void>;
+  begin(rows: number, byHand: string[]): Promise<void>;
   /** Sends a block: its rows are copied at once (the step's arrays are scratch). */
   append(block: SourceBlock): void;
   /** Resolves once at most `OVERLAY_CORE_QUEUE_BYTES` wait to be sent; throws once a send failed. */
@@ -245,8 +245,8 @@ export async function coreOverlaySink(): Promise<OverlayCoreSink | null> {
     if (pool.length < OVERLAY_POOL_KEPT) pool.push(buf);
   });
   return {
-    async begin(rows) {
-      await call(core, { case: 'beginBuild', value: { token, expectedRows: BigInt(Math.max(0, Math.floor(rows))) } }, 'buildBegun');
+    async begin(rows, byHand) {
+      await call(core, { case: 'beginBuild', value: { token, expectedRows: BigInt(Math.max(0, Math.floor(rows))), byHand } }, 'buildBegun');
     },
     append(block) {
       sender.send(blocks.blockRequests(token, block, undefined, blocks.SHARED_PART_BYTES, alloc));

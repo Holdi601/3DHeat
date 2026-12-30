@@ -20,6 +20,7 @@ import { figuresPart } from '../replay/figuresPart';
 import { useRaceStore } from '../../state/raceStore';
 import { EffectScopeControl } from '../replay/EffectScope';
 import { AbilityShowControl } from '../replay/AbilityHeat';
+import { LongList } from '../LongList';
 import { SortControl } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
 import { lineUpSides, saveTeamSides, sideCheckOf, teamSidesSaved, withTeamSides } from '../../data/teamSides';
@@ -200,6 +201,8 @@ export function TeamsList() {
     return teamHeatColor(i, dataset.teamLabels.length);
   };
 
+  const plus = new Set(positive);
+  const minus = new Set(negative);
   const assign = (i: number, side: 'plus' | 'minus' | 'none') => {
     const p = new Set(positive);
     const n = new Set(negative);
@@ -231,11 +234,7 @@ export function TeamsList() {
       )}
       <div className="row">
         <button
-          onClick={() => {
-            const all: Record<number, boolean> = {};
-            dataset.teamLabels.forEach((_, i) => (all[i] = true));
-            Object.keys(all).forEach((k) => toggleTeam(Number(k), true));
-          }}
+          onClick={() => useStore.setState({ teamVisibility: {} })}
         >
           {t('heat.teamsList.showAll')}
         </button>
@@ -257,11 +256,11 @@ export function TeamsList() {
         <div className="hint">{t('heat.teamsList.sidesDone', { swapped: int(sideCheck.swapped), sessions: int(sideCheck.sessions) })}</div>
       )}
       {indices.length > 1 && <SortControl sort={sort} />}
-      <div className="team-list">
-        {order.map((i) => {
+      <LongList count={order.length} row={(k) => {
+          const i = order[k];
           const name = isNeutralTeam(dataset.teamLabels, i) ? t('heat.teamsList.neutral') : String(dataset.teamLabels[i]);
           const shown = visibility[i] !== false;
-          const side = positive.includes(i) ? 'plus' : negative.includes(i) ? 'minus' : 'none';
+          const side = plus.has(i) ? 'plus' : minus.has(i) ? 'minus' : 'none';
           return (
             <div className="team-row" key={i}>
               <input
@@ -298,8 +297,7 @@ export function TeamsList() {
               )}
             </div>
           );
-        })}
-      </div>
+      }} />
       {/* In teams mode the heat panel offers it beside the legend. */}
       {!teams && <TeamPalettePicker />}
     </Section>

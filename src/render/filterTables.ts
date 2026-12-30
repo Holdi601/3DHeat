@@ -1,7 +1,7 @@
 import type { Dataset, FilterSpec, SplitRule, ViewMode } from '../state/types';
 import { UNDER_COLUMN, underOf } from '../cut/under';
 import { isPairColumn, PAIR_CODES, pairOf } from '../versus/pair';
-import { type ActiveFilter, type SplitMode } from './types';
+import { FILTER_MASK_WIDTH, type ActiveFilter, type SplitMode } from './types';
 
 /**
  * What the heat pass is told about filters, groups and the difference split.
@@ -352,7 +352,12 @@ function normaliseRange(r: [number, number]): [number, number] {
  * a column split the group table turns into visibility only — the column decides
  * the sign — and is still sent, because a group unticked in the Teams list or
  * left out of the group filter has to stay hidden whichever way the difference
- * is split. `scratch` holds the two arrays between frames.
+ * is split.
+ *
+ * `last` holds what the frame before was made of. A load has up to 65,535 groups and a split column any number of
+ * values, so a table is made anew only when the choice it comes from is another; the same signs are the same array,
+ * and an array handed out is never written again. What is worked out of one (a key, the renderers' upload) can
+ * therefore go by the array itself (`signKey`).
  */
 export function frameSignTables(
   ds: Dataset | null,
@@ -362,14 +367,58 @@ export function frameSignTables(
   visibility: Record<number, boolean>,
   filters: FilterSpec[],
   rule: SplitRule,
-  scratch: { group: Int8Array | null; split: Int8Array | null },
+  last: SignTables,
 ): { teamSign: Int8Array | null; split: SplitTable } {
-  const split = mode === 'heat-difference' ? buildSplitTable(ds, rule, scratch.split) : NO_SPLIT;
-  if (split.sign) scratch.split = split.sign;
+  const split = mode === 'heat-difference' ? keptSplit(ds, rule, last) : NO_SPLIT;
   const signed = mode === 'heat-difference' && split.mode === 0;
-  const teamSign = buildGroupTable(ds, signed, positive, negative, visibility, filters, scratch.group);
-  if (teamSign) scratch.group = teamSign;
-  return { teamSign, split };
+  const of = [ds?.teamLabels, ds?.teamId, signed, positive, negative, visibility, filters.find((f) => f.kind === 'teams')];
+  if (!last.groupOf || !sameItems(of, last.groupOf)) {
+    last.group = keptSigns(buildGroupTable(ds, signed, positive, negative, visibility, filters), last.group);
+    last.groupOf = of;
+  }
+  return { teamSign: last.group, split };
+}
+
+/** The sign tables of the frame before; see `frameSignTables`. */
+export interface SignTables {
+  group: Int8Array | null;
+  split: Int8Array | null;
+  groupOf?: readonly unknown[];
+  splitOf?: readonly unknown[];
+  splitWas?: SplitTable;
+}
+
+function keptSplit(ds: Dataset | null, rule: SplitRule, last: SignTables): SplitTable {
+  // By a column's values: the one table that may be long. The two groups of the Compare window change on their own.
+  const labels = rule.kind === 'categories' && !isPairColumn(rule.column) ? ds?.attrs.find((a) => a.name === rule.column)?.categories : undefined;
+  const of = [rule, labels];
+  if (labels && last.splitWas && last.splitOf && sameItems(of, last.splitOf)) return last.splitWas;
+  const made = buildSplitTable(ds, rule);
+  const split = made.sign ? { ...made, sign: keptSigns(made.sign, last.split) } : made;
+  if (split.sign) last.split = split.sign;
+  last.splitWas = split;
+  last.splitOf = of;
+  return split;
+}
+
+function sameItems(a: readonly unknown[], b: readonly unknown[]): boolean {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
+/** `before` where `now` says the same. */
+function keptSigns(now: Int8Array | null, before: Int8Array | null): Int8Array | null {
+  return now && before && now.length === before.length && now.every((v, i) => v === before[i]) ? before : now;
+}
+
+const SIGN_KEYS = new WeakMap<Int8Array, string>();
+let signKeys = 0;
+
+/** A sign table in a key: which table it is (`frameSignTables`), not its thousands of numbers a frame. */
+export function signKey(signs: Int8Array | null | undefined): string {
+  if (!signs) return '';
+  let key = SIGN_KEYS.get(signs);
+  if (!key) SIGN_KEYS.set(signs, (key = `s${++signKeys}`));
+  return key;
 }
 
 /**
@@ -379,7 +428,21 @@ export function frameSignTables(
  */
 export function splitMeterKey(split: SplitTable, rule: SplitRule): string {
   if (split.mode === 0 || rule.kind === 'teams') return '';
-  return `|${rule.column}|${split.problem ?? ''}|${rule.positive}|${rule.negative}`;
+  let sides = SIDES.get(rule);
+  if (sides === undefined) SIDES.set(rule, (sides = `${rule.positive}|${rule.negative}`));
+  return `|${rule.column}|${split.problem ?? ''}|${sides}`;
+}
+
+const SIDES = new WeakMap<SplitRule, string>();
+
+/**
+ * Entries of each sign table on the graphics card: as many as the load's groups and the split's values take, at least
+ * the 4,096 a load had at most until 2026-12-31, in powers of two so that it seldom changes.
+ */
+export function signTableWidth(groups: Int8Array | null, categories: Int8Array | null): number {
+  let width = FILTER_MASK_WIDTH;
+  while (width < Math.max(groups?.length ?? 0, categories?.length ?? 0)) width *= 2;
+  return width;
 }
 
 /**

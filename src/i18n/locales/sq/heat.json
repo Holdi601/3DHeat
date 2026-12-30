@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "(mungon)",
   "heat.splitPanel.positive": "Numëroje si nxehtësi pozitive",
   "heat.splitPanel.negative": "Numëroje si nxehtësi negative",
-  "heat.splitPanel.capped": "Po shfaqen {shown} të parat nga {count, plural, one {# vlerë} other {# vlera}}. Një kolonë kaq e gjerë ngushtohet më mirë fillimisht me një filtër, ose ndahet sipas intervalit nëse vlerat e saj janë të renditura.",
   "heat.splitPanel.rangeHint": "Intervali përfshin të dy skajet. Vlerat që nuk janë në asnjë interval lihen jashtë, ndaj dy intervalet nuk kanë pse ta mbulojnë kolonën — {column} shtrihet nga {min} në {max}.",
   "heat.splitPanel.positiveRange": "Intervali pozitiv (+)",
   "heat.splitPanel.from": "nga",

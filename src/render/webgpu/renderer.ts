@@ -39,7 +39,7 @@ import { GpuTerrain } from './terrain';
 import { GpuBoxes, type BoxCell } from './boxes';
 import { GpuPlants, type PlantAtlas, type PlantIndices } from './plants';
 import type { PlantPlan } from '../plants';
-import { filterColumnData, packFilterTable, packSignTables, PERSON_FILTER_COLUMN } from '../filterTables';
+import { filterColumnData, packFilterTable, packSignTables, PERSON_FILTER_COLUMN, signTableWidth } from '../filterTables';
 import { UNDER_COLUMN } from '../../cut/under';
 import { isPairColumn } from '../../versus/pair';
 import { FilterStaging, type StageOps } from '../filterStaging';
@@ -396,7 +396,9 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
   private readonly curveView: GPUTextureView;
   private readonly curveHalf = new Uint16Array(CURVE_LUT_SIZE);
   /** Both sign tables, groups then categories; see `packSignTables`. */
-  private readonly signScratch = new Float32Array(SIGN_TABLE_SIZE * 2);
+  private signScratch = new Float32Array(FILTER_MASK_WIDTH * 2);
+  /** The tables `teamSignBuffer` holds (`frameSignTables`: another choice is another array). */
+  private signsHeld: [Int8Array | null, Int8Array | null] = [null, null];
   /** The filter keys the mask buffer was last written for. */
   private filterMaskKeys: string[] = [];
   /**
@@ -788,20 +790,8 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
       size: 16,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     });
-    this.teamSignBuffer = device.createBuffer({
-      label: 'sign tables',
-      // Two tables end to end: the groups, then the categories of a difference
-      // split by column. Both at once, because a split by column still has to
-      // leave hidden groups hidden. One binding rather than two because the
-      // vertex stage is one storage buffer short of its limit as it is.
-      size: SIGN_TABLE_SIZE * 2 * 4,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-    });
-    device.queue.writeBuffer(
-      this.teamSignBuffer,
-      0,
-      packSignTables(null, null, SIGN_TABLE_SIZE) as unknown as BufferSource,
-    );
+    this.teamSignBuffer = this.signBuffer(FILTER_MASK_WIDTH);
+    device.queue.writeBuffer(this.teamSignBuffer, 0, packSignTables(null, null, FILTER_MASK_WIDTH) as unknown as BufferSource);
 
     this.lutTexture = device.createTexture({
       label: 'colour ramp',
@@ -3255,13 +3245,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     // default to visible for groups and to rejected for categories: an unlisted
     // category belongs to neither side, and counting it as positive would add a
     // population nobody selected.
-    const signs = packSignTables(
-      params.teamSign,
-      params.splitMode === 1 ? params.splitSign : null,
-      SIGN_TABLE_SIZE,
-      this.signScratch,
-    );
-    this.device.queue.writeBuffer(this.teamSignBuffer, 0, signs as unknown as BufferSource);
+    this.updateSigns(params.teamSign, params.splitMode === 1 ? params.splitSign : null);
 
     // Uniform slots are handed out fresh each frame, which keeps the bind-group
     // cache keys stable rather than growing without bound.
@@ -5575,8 +5559,31 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
   /** Forget the cached bind groups that hold a chunk's buffers: the heat passes', keyed by chunk. */
   private dropChunkBindGroups(): void {
     for (const key of [...this.bindCache.keys()]) {
-      if (key.startsWith('heat:') || key.startsWith('lineheat:')) this.bindCache.delete(key);
+      if (key.startsWith('heat:') || key.startsWith('lineheat:') || key.startsWith('world:')) this.bindCache.delete(key);
     }
+  }
+
+  /**
+   * Two tables end to end: the groups, then the categories of a difference split by column. Both at once, because a
+   * split by column still has to leave hidden groups hidden. One binding rather than two because the vertex stage is
+   * one storage buffer short of its limit as it is. The shader takes a table's length from the buffer's.
+   */
+  private signBuffer(width: number): GPUBuffer {
+    return this.device.createBuffer({ label: 'sign tables', size: width * 2 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  }
+
+  /** Write both sign tables where they are not the ones held, into a buffer as wide as they take. */
+  private updateSigns(groups: Int8Array | null, categories: Int8Array | null): void {
+    if (groups === this.signsHeld[0] && categories === this.signsHeld[1]) return;
+    this.signsHeld = [groups, categories];
+    const width = signTableWidth(groups, categories);
+    if (this.signScratch.length !== width * 2) {
+      this.signScratch = new Float32Array(width * 2);
+      this.teamSignBuffer.destroy();
+      this.teamSignBuffer = this.signBuffer(width);
+      this.dropChunkBindGroups();
+    }
+    this.device.queue.writeBuffer(this.teamSignBuffer, 0, packSignTables(groups, categories, width, this.signScratch) as unknown as BufferSource);
   }
 
   private cachedBindGroup(
@@ -6415,14 +6422,6 @@ class UniformRing {
     this.buffer.destroy();
   }
 }
-
-/**
- * Entries in each of the two sign tables.
- *
- * Matches the category-mask width, which is also the most groups a load keeps
- * (`MAX_GROUPS`). 32KB for both, which is not worth sizing dynamically.
- */
-const SIGN_TABLE_SIZE = FILTER_MASK_WIDTH;
 
 const EMPTY_INDICES = new Uint32Array(0);
 

@@ -1,5 +1,5 @@
 import { parquetMetadataAsync } from 'hyparquet';
-import { MAX_GROUPS } from '../render/types';
+import { MAX_VALUES } from './values';
 import type { AttributeColumn } from '../state/types';
 import { assemble, forEachKept, type ColumnSource } from './columnSource';
 import { Dictionary } from './growable';
@@ -64,8 +64,8 @@ export async function readColumn(
     }
     onProgress?.((b + 1) / B);
   }
-  if (kind === 'category' && dict.size > MAX_GROUPS) {
-    throw new MsgError(msg('data.columns.tooMany', { column: name, count: dict.size, max: { int: MAX_GROUPS } }));
+  if (kind === 'category' && dict.size > MAX_VALUES) {
+    throw new MsgError(msg('data.columns.tooMany', { column: name, count: dict.size, max: { int: MAX_VALUES } }));
   }
   if (kind === 'number') {
     const out = assemble(src.merge, src.blocks, values as Float32Array[], new Float32Array(src.rows));

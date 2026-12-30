@@ -29,8 +29,33 @@ use crate::parquet::{Kind, Out, ParquetFile, Spec, Unsupported};
 use crate::sort::sortable;
 use crate::table::Dict;
 
-/// `MAX_GROUPS` (src/render/types.ts): the most categories a column keeps, the most teams.
-pub const MAX_GROUPS: usize = 4096;
+/// `MAX_GROUPS` (src/render/types.ts): the most teams; a row's is held in 16 bits.
+pub const MAX_GROUPS: usize = 65535;
+/// `MAX_VALUES` (src/data/values.ts): the most values a text column can have at all.
+pub const MAX_VALUES: usize = 1 << 23;
+/// `FREE_VALUES`, `ROWS_A_VALUE` (src/data/values.ts).
+const FREE_VALUES: usize = 4096;
+const ROWS_A_VALUE: usize = 64;
+
+/// `valuesKept` (src/data/values.ts): whether a text column of `values` values over `rows` rows is kept to filter by.
+/// One with a value every few rows is an id; one the person ticked is kept whatever it holds.
+pub fn values_kept(values: usize, rows: usize, by_hand: bool) -> bool {
+    values <= FREE_VALUES || (values <= MAX_VALUES && (by_hand || values * ROWS_A_VALUE <= rows))
+}
+#[cfg(test)]
+mod kept {
+    use super::*;
+
+    /// The cases of src/data/values.test.ts.
+    #[test]
+    fn a_text_column_is_kept_unless_it_is_an_id() {
+        let cases = [(4096, 1, false, true), (4097, 4097 * 64 - 1, false, false), (4097, 4097 * 64, false, true), (4097, 1, true, true), (MAX_VALUES, 1, true, true), (MAX_VALUES + 1, usize::MAX, true, false)];
+        for (values, rows, by_hand, kept) in cases {
+            assert_eq!(values_kept(values, rows, by_hand), kept, "{values} values over {rows} rows, by hand: {by_hand}");
+        }
+    }
+}
+
 /// `MAX_SESSIONS` (src/data/builder.ts): the most sessions that keep their labels.
 pub const MAX_SESSIONS: usize = 100_000;
 /// `SERIES_BREAK_S`: seconds between two sessions of one campaign round.
@@ -80,19 +105,21 @@ pub struct BuildSpec {
     /// `maxSessions`, 0 for `MAX_SESSIONS`.
     pub max_sessions: usize,
     /// Keep what the columns the load adds are worked out from (`derive.rs`): the category columns'
-    /// labels, the load order and the columns named in `hold` even past `MAX_GROUPS` values.
+    /// labels, the load order and the columns named in `hold` even where they are not kept (`values_kept`).
     pub derive: bool,
     pub hold: Vec<String>,
+    /// Columns the person ticked: kept whatever they hold.
+    pub by_hand: Vec<String>,
 }
 
 /// What `derive.rs` works the added columns out from, kept by a build with `BuildSpec::derive`.
 #[derive(Default)]
 pub struct DeriveSource {
-    /// Every category column in the load's order, with its labels (those held past `MAX_GROUPS` too).
+    /// Every category column in the load's order, with its labels (those held though not kept too).
     pub cats: Vec<(String, Vec<String>)>,
     /// The numeric columns, in order.
     pub nums: Vec<String>,
-    /// Category columns past `MAX_GROUPS` values kept for it, in sorted order.
+    /// Category columns not kept (`values_kept`) but held for it, in sorted order.
     pub held: Vec<(String, Vec<u32>)>,
     /// Where each row came from (sorted -> load order), when the rows were sorted.
     pub order: Option<Vec<u32>>,
@@ -264,7 +291,7 @@ pub struct Built {
     pub person_many_sessions: Option<Vec<u32>>,
     pub shared_count: usize,
     pub attrs: Vec<Attr>,
-    /// Category columns past `MAX_GROUPS`, with their counts, in order.
+    /// Category columns not kept (`values_kept`), with their counts, in order.
     pub dropped_columns: Vec<(String, usize)>,
     /// Category columns given up while merging, past `MAX_INTERNED` values (a build of blocks only), in order.
     pub overflowed_columns: Vec<(String, usize)>,
@@ -831,7 +858,7 @@ pub(crate) fn finish(g: Gathered, spec: &BuildSpec, t0: Instant, progress: &(dyn
     // A category column for `derive`: its labels, and its rows where it is past the ceiling and held.
     let keep_cat = |derive: &mut Option<DeriveSource>, name: &str, data: Vec<u32>, labels: Vec<String>| -> Option<(Vec<u32>, Vec<String>)> {
         let Some(d) = derive.as_mut() else { return Some((data, labels)) };
-        if labels.len() > MAX_GROUPS {
+        if !values_kept(labels.len(), n, spec.by_hand.contains(&name.to_owned())) {
             if spec.hold.iter().any(|h| h == name) {
                 d.cats.push((name.to_owned(), labels));
                 d.held.push((name.to_owned(), data));
@@ -852,7 +879,8 @@ pub(crate) fn finish(g: Gathered, spec: &BuildSpec, t0: Instant, progress: &(dyn
                 attrs.push(Attr { name, data: Col::F32(v), categories: None, min: mn, max: mx });
             }
             Gath::Cat(v, labels) => match keep_cat(&mut derive, &name, v, labels) {
-                Some((v, labels)) => push_category(&mut attrs, &mut dropped_columns, &name, v, labels),
+                Some((v, labels)) if values_kept(labels.len(), n, spec.by_hand.contains(&name)) => push_category(&mut attrs, &name, v, labels),
+                Some((_, labels)) => dropped_columns.push((name, labels.len())),
                 None => dropped_columns.push((name, derive.as_ref().unwrap().cats.last().unwrap().1.len())),
             },
             Gath::Overflowed(count) => overflowed_columns.push((name, count)),
@@ -1034,11 +1062,7 @@ pub(crate) fn finish(g: Gathered, spec: &BuildSpec, t0: Instant, progress: &(dyn
     })
 }
 
-fn push_category(attrs: &mut Vec<Attr>, dropped: &mut Vec<(String, usize)>, name: &str, data: Vec<u32>, labels: Vec<String>) {
-    if labels.len() > MAX_GROUPS {
-        dropped.push((name.to_owned(), labels.len()));
-        return;
-    }
+fn push_category(attrs: &mut Vec<Attr>, name: &str, data: Vec<u32>, labels: Vec<String>) {
     let max = labels.len().saturating_sub(1) as f64;
     attrs.push(Attr { name: name.to_owned(), data: Col::U32(data), categories: Some(labels), min: 0.0, max });
 }

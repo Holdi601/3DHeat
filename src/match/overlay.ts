@@ -11,7 +11,7 @@
  * player in two rounds is two figures at once. Coloured by team, or by group.
  */
 
-import { DatasetBuilder, type BlockAttr, type SourceBlock } from '../data/builder';
+import { EVERY_COLUMN, DatasetBuilder, type BlockAttr, type SourceBlock } from '../data/builder';
 import { say } from '../data/msg';
 import type { Dataset } from '../state/types';
 import { matchColumn } from './matches';
@@ -239,6 +239,7 @@ export function buildOverlay(d: Dataset, opts: OverlayOptions, sliceRows = OVERL
   const plan = runSteps(
     overlayRowSteps(d, opts, g, mine, sliceRows, (block, n) => {
       b ??= new DatasetBuilder(n);
+      b.byHand = EVERY_COLUMN;
       b.append(block);
     }, true),
   );

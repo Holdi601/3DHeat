@@ -108,8 +108,9 @@ From the [Capacity benchmark](capacity-benchmark.md) (2026-12-13, camera always 
 
 | Limit | Today | Kind | Where it lives | Symptom | Status |
 |---|---|---|---|---|---|
-| Distinct values a category column | 1,048,576 | code | `src/data/builder.ts`, `core/src/blocks.rs`, `core/src/derive.rs` `MAX_INTERNED` | the column is dropped | open |
-| Groups, values offered as a filter | 4,096 (16-bit channel) | code | `src/render/types.ts` `MAX_GROUPS`; `core/src/build.rs` `MAX_GROUPS` | loaded without grouping | open |
+| Distinct values a category column; both | was 4,096 to be kept as a filter and 1,048,576 to be read at all, so 5,000 matches had no match column. Now any number that comes back on 64 rows a value or more, and any at all for a column ticked by hand; 8,388,608 at most (past 2^24 a 32-bit float in the filter mixes two ids up). A column of ids is given up while the files are read, past 2^20 values and one in eight rows | code | `src/data/values.ts`; `core/src/build.rs` `values_kept`, `core/src/blocks.rs` `given_up_past` | an id column is not kept; ticked by hand, a warning says so | fixed (2026-12-31) |
+| Groups; both | 65,535 (was 4,096): a row's group rides in 16 bits beside its position. The table that shows, hides, adds or subtracts them grows with them, and is written only when the choice changes | hardware format | `src/render/types.ts` `MAX_GROUPS`; `core/src/build.rs` `MAX_GROUPS`; `src/render/filterTables.ts` `signTableWidth` | loaded without grouping, with a warning | raised (2026-12-31) |
+| Values listed in the Filters, Teams and Split panels; both | every one (the Split panel listed 200); only the rows in sight are in the page | - | `src/ui/LongList.tsx` | - | fixed (2026-12-31) |
 | Ids in one filter mask; both | was 65,536, and a person past it was never drawn while a selection was on; now a list as long as the people (WebGPU, app), in WebGL2 a texture grown to 4,096 rows | hardware | `src/render/filterTables.ts`, `webgl2/renderer.ts` `filterMaskRows` | - | fixed (2026-12-30) |
 | Sessions listed | 100,000 | code | `builder.ts`, `build.rs` `MAX_SESSIONS` | the session column not listed | open |
 | CSV fields a line | 4,096 | code | `src/data/csv.ts`, `core/src/csv.rs` `MAX_FIELDS` | - | open |

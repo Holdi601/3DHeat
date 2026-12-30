@@ -25,7 +25,7 @@ use anyhow::{anyhow, bail, ensure, Result};
 use rayon::prelude::*;
 use serde::Deserialize;
 
-use crate::build::{Attr, Col, DeriveSource, MAX_GROUPS};
+use crate::build::{Attr, Col, DeriveSource, MAX_VALUES};
 use crate::dataset::{Dataset, View};
 use crate::rowmodes::Ids;
 
@@ -44,7 +44,7 @@ const CANON_TARGET: &str = "Target class";
 const COST_SOURCE: &str = "Cost source";
 const COST_SOURCES: [&str; 4] = ["none", "table", "class average", "estimate"];
 /// `MAX_INTERNED` (src/data/builder.ts): a category column past it is dropped while the page reads.
-pub const MAX_INTERNED: usize = 1 << 20;
+pub const MAX_INTERNED: usize = 1 << 23;
 
 const POS: i32 = 0;
 const FIRE: i32 = 1;
@@ -1338,8 +1338,8 @@ pub fn apply(ds: &Dataset, plan: &Plan) -> Result<Vec<Added>> {
     let mut added = Vec::with_capacity(made.len());
     let mut cols = Vec::with_capacity(made.len());
     for (a, info) in made {
-        if a.categories.as_ref().is_some_and(|c| c.len() > MAX_GROUPS) {
-            bail!("{} has more than {MAX_GROUPS} values", a.name);
+        if a.categories.as_ref().is_some_and(|c| c.len() > MAX_VALUES) {
+            bail!("{} has more than {MAX_VALUES} values", a.name);
         }
         if let Some(c) = &a.categories {
             cats.push((a.name.clone(), c.len()));

@@ -34,6 +34,7 @@ pub mod filter;
 pub mod hits;
 pub mod jsnum;
 pub mod memory;
+pub mod packed;
 pub mod parquet;
 pub mod people;
 pub mod service;

@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "(누락)",
   "heat.splitPanel.positive": "양의 히트로 집계",
   "heat.splitPanel.negative": "음의 히트로 집계",
-  "heat.splitPanel.capped": "{count, plural, other {값 #개}} 중 처음 {shown}개를 표시합니다. 이렇게 값이 많은 열은 먼저 필터로 좁히거나, 값에 순서가 있다면 범위로 분할하는 편이 낫습니다.",
   "heat.splitPanel.rangeHint": "범위는 양 끝을 포함합니다. 어느 범위에도 들지 않는 값은 제외되므로, 두 범위가 열 전체를 덮을 필요는 없습니다 — {column}의 범위는 {min}부터 {max}까지입니다.",
   "heat.splitPanel.positiveRange": "양의 범위(+)",
   "heat.splitPanel.from": "부터",

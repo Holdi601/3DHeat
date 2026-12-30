@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "(nedostaje)",
   "heat.splitPanel.positive": "Računaj kao pozitivnu toplinu",
   "heat.splitPanel.negative": "Računaj kao negativnu toplinu",
-  "heat.splitPanel.capped": "Prikazano je prvih {shown} od {count, plural, one {# vrijednosti} few {# vrijednosti} other {# vrijednosti}}. Ovako širok stupac bolje je najprije suziti filtrom ili ga podijeliti po rasponu ako su mu vrijednosti uređene.",
   "heat.splitPanel.rangeHint": "Raspon uključuje oba kraja. Vrijednosti izvan obaju raspona izostavljaju se, pa dva raspona ne moraju pokrivati cijeli stupac – {column} se proteže od {min} do {max}.",
   "heat.splitPanel.positiveRange": "Pozitivni raspon (+)",
   "heat.splitPanel.from": "od",

@@ -561,7 +561,6 @@
   "heat.splitPanel.missing": "(missing)",
   "heat.splitPanel.positive": "Count as positive heat",
   "heat.splitPanel.negative": "Count as negative heat",
-  "heat.splitPanel.capped": "Showing the first {shown} of {count, plural, one {# value} other {# values}}. A column this wide is better narrowed with a filter first, or split by range if its values are ordered.",
   "heat.splitPanel.rangeHint": "Range is inclusive at both ends. Values in neither range are left out, so the two ranges do not have to cover the column — {column} spans {min} to {max}.",
   "heat.splitPanel.positiveRange": "Positive range (+)",
   "heat.splitPanel.from": "from",

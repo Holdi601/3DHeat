@@ -6,6 +6,7 @@ import { radixSortIndices } from './sort';
 import { CANON, canonicalColumns, type CategoryInput } from './canonical';
 import { valueColumns } from './cost';
 import { MAX_GROUPS } from '../render/types';
+import { givenUpPast, MAX_VALUES, valuesKept } from './values';
 import type { AttributeColumn, ColumnMapping, Dataset, GeoReference } from '../state/types';
 import { mergeOf, onDemandEligible, type BlockRows } from './columnSource';
 import { emptyBounds } from '../state/types';
@@ -29,17 +30,15 @@ import { extentOf } from './extent';
 const MAX_SESSIONS = 100_000;
 
 /**
- * Most different values one category column interns before the builder gives it up.
- *
- * A category column past `MAX_GROUPS` is not offered as a filter, so in the end only the columns the load adds
- * read it (`canonical.ts`), and those read names, types and events — a few thousand values even across thousands
- * of matches. A column of per-row ids (a War Thunder match holds about 135,000 different turret strings) instead
- * grows its dictionary with every file: a JS `Map` holds at most 2^24 keys, so after about 120 matches every
- * further file failed with "Map maximum size exceeded" and was lost, and the dictionary held gigabytes of the
- * worker's heap on the way there. Past this many values the column is dropped at once — dictionary, labels and
- * rows — and later files skip it; the rest of every file loads (FB12-R4).
+ * Most different values one category column interns, whatever the rows; a column of ids is given up well before
+ * (`givenUpPast`): dropped at once - dictionary, labels and rows - and skipped by later files, while the rest of
+ * every file loads. A War Thunder match holds about 135,000 different turret strings, and before this (FB12-R4) a
+ * JS `Map` was full after about 120 matches and every further file was lost.
  */
-export const MAX_INTERNED = 1 << 20;
+export const MAX_INTERNED = MAX_VALUES;
+
+/** For `DatasetBuilder.byHand`: rows of a load built anew keep every column the load has. */
+export const EVERY_COLUMN: Pick<ReadonlySet<string>, 'has'> = { has: () => true };
 
 /**
  * One parsed file, before it is merged with its siblings.
@@ -229,6 +228,9 @@ export class DatasetBuilder {
     this.keep = { files, mapping, deferred };
   }
 
+  /** Columns the person ticked: kept whatever they hold. */
+  byHand: Pick<ReadonlySet<string>, 'has'> = new Set();
+
   constructor(
     expectedRows = 0,
     private readonly maxInterned = MAX_INTERNED,
@@ -387,10 +389,11 @@ export class DatasetBuilder {
           c.dict.intern('');
           this.categoryAttrs.set(attr.name, c);
         }
-        const remap = remapWithin(attr.categories, c.dict, this.maxInterned);
+        const past = this.byHand.has(attr.name) ? this.maxInterned : givenUpPast(this.maxInterned, base + n);
+        const remap = remapWithin(attr.categories, c.dict, past);
         if (!remap) {
           // Too many values to be anything but an id (`MAX_INTERNED`): free it all now, not at the end of the load.
-          this.overflowed.set(attr.name, this.maxInterned);
+          this.overflowed.set(attr.name, past);
           this.categoryAttrs.delete(attr.name);
           continue;
         }
@@ -528,18 +531,13 @@ export class DatasetBuilder {
       }
       const over = this.overflowed.get(attrName);
       if (over !== undefined) {
-        warnings.push(msg('data.builder.columnOverflowed', { column: attrName, shown: { int: over }, max: { int: MAX_GROUPS } }));
+        warnings.push(msg('data.builder.columnOverflowed', { column: attrName, shown: { int: over } }));
         continue;
       }
       const cat = this.categoryAttrs.get(attrName);
       if (cat) {
-        // Same ceiling as groups, for the same reason: a category is something
-        // you tick in a list or put on one side of a difference, and both read a
-        // table `MAX_GROUPS` wide. A column with a quarter of a million values —
-        // a session key, a GUID — cannot be either, so retaining it would cost 4
-        // bytes a row and a dictionary the size of the dataset to make a list
-        // nobody can scroll and a mask that silently rejects everything past its
-        // end. The rows themselves are untouched.
+        // A column with a value every few rows (a key, a GUID) is an id, nothing to tick in a list: not kept
+        // (`values.ts`). The rows themselves are untouched.
         const col = partsColumn({ name: attrName, kind: 'category', min: 0, max: Math.max(0, cat.dict.size - 1), categories: cat.dict.labels }, cat.out);
         // Every category column, kept or not, for the columns the load adds (`canonical.ts`): its rows made when one reads them.
         allCats.push({
@@ -550,13 +548,13 @@ export class DatasetBuilder {
           },
         });
         given.push(col);
-        if (cat.dict.size > MAX_GROUPS) {
+        if (!valuesKept(cat.dict.size, n, this.byHand.has(attrName))) {
           warnings.push(
             msg('data.builder.columnDropped', {
               column: attrName,
               count: cat.dict.size,
               shown: { int: cat.dict.size },
-              max: { int: MAX_GROUPS },
+              max: { int: MAX_VALUES },
             }),
           );
           continue;

@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "(nieqes)",
   "heat.splitPanel.positive": "Għodd bħala sħana pożittiva",
   "heat.splitPanel.negative": "Għodd bħala sħana negattiva",
-  "heat.splitPanel.capped": "Qed jintwerew l-ewwel {shown} minn {count, plural, one {# valur} two {# valuri} few {# valuri} many {# valur} other {# valur}}. Kolonna wiesgħa daqshekk aħjar tiġi ristretta b'filtru l-ewwel, jew maqsuma skont medda jekk il-valuri tagħha huma ordnati.",
   "heat.splitPanel.rangeHint": "Il-medda tinkludi ż-żewġ truf. Il-valuri li mhumiex f'ebda medda jitħallew barra, għalhekk iż-żewġ meded m'għandhomx għalfejn ikopru l-kolonna — {column} tmur minn {min} sa {max}.",
   "heat.splitPanel.positiveRange": "Medda pożittiva (+)",
   "heat.splitPanel.from": "minn",

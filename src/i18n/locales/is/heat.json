@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "(vantar)",
   "heat.splitPanel.positive": "Telja sem jákvæðan hita",
   "heat.splitPanel.negative": "Telja sem neikvæðan hita",
-  "heat.splitPanel.capped": "Sýni fyrstu {shown} af {count, plural, one {# gildi} other {# gildum}}. Svona breiðan dálk er betra að þrengja fyrst með síu, eða skipta eftir bili ef gildin eru í röð.",
   "heat.splitPanel.rangeHint": "Bilið er lokað í báða enda. Gildi í hvorugu bilinu eru undanskilin, svo bilin tvö þurfa ekki að þekja dálkinn — {column} nær frá {min} til {max}.",
   "heat.splitPanel.positiveRange": "Jákvætt bil (+)",
   "heat.splitPanel.from": "frá",

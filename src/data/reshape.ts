@@ -10,7 +10,7 @@
  * carries over.
  */
 
-import { DatasetBuilder, type BlockAttr, type SourceBlock } from './builder';
+import { EVERY_COLUMN, DatasetBuilder, type BlockAttr, type SourceBlock } from './builder';
 import { say } from './msg';
 import type { Dataset } from '../state/types';
 
@@ -85,6 +85,7 @@ export function rebuild(d: Dataset, keep: Uint32Array | null, shift: ((row: numb
     rejected: 0,
   };
   const b = new DatasetBuilder(n);
+  b.byHand = EVERY_COLUMN;
   b.append(block);
   const out = b.finish(d.said ? say(d.said.name) : d.name);
   out.axes = d.axes;

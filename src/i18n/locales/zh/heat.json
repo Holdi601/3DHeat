@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "（缺失）",
   "heat.splitPanel.positive": "计为正热度",
   "heat.splitPanel.negative": "计为负热度",
-  "heat.splitPanel.capped": "显示 {count, plural, other {# 个值}}中的前 {shown} 个。值这么多的列最好先用筛选缩小范围；如果值是有序的，也可以按范围拆分。",
   "heat.splitPanel.rangeHint": "范围两端均包含在内。不在任一范围内的值会被排除，因此两个范围不必覆盖整列——{column} 的取值范围为 {min} 至 {max}。",
   "heat.splitPanel.positiveRange": "正范围（+）",
   "heat.splitPanel.from": "从",

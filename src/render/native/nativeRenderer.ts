@@ -37,7 +37,6 @@ import { coreDirsRequest, coreLinesRequest } from './coreRows';
 import type { WorldTile } from '../../world/tileSet';
 import {
   CHUNK_ROWS,
-  FILTER_MASK_WIDTH,
   NATIVE_PLAN_BLOCKS,
   type CapturedFrame,
   type FrameParams,
@@ -48,7 +47,7 @@ import {
   type MemberCamera,
 } from '../types';
 import { TEAM_LIGHTNESS, teamPaletteIndex } from '../colors';
-import { filterColumnData, packFilterTable, packSignTables } from '../filterTables';
+import { filterColumnData, packFilterTable, packSignTables, signTableWidth } from '../filterTables';
 import { UNDER_COLUMN } from '../../cut/under';
 import { isPairColumn, PAIR_CORE } from '../../versus/pair';
 import { CURVE_LUT_SIZE } from '../../state/curve';
@@ -228,7 +227,6 @@ export function snapshotMembers(s: { members?: unknown }): MemberCamera[] {
   return out;
 }
 
-const SIGN_SCRATCH = new Float32Array(FILTER_MASK_WIDTH * 2);
 /** The scene pass's clear colour, both renderers' (`SCENE_CLEAR`): the post pass tells sky pixels' lines by it. */
 const POST_SCENE_CLEAR = [0.086, 0.09, 0.102] as const;
 /** Shared buffer ids of captured pictures: far above the core's own (a counter from 1). */
@@ -417,7 +415,8 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
   private planned = 0;
   private filterKeys: string[] | null = null;
   private filterGen = 0;
-  private signs = new Float32Array(0);
+  /** The tables the viewport holds (`frameSignTables`: another choice is another array). */
+  private signsSent: [Int8Array | null, Int8Array | null] | null = null;
   private volumeKey = '';
   /** The tactical display's block as last sent (`SECTION.post`), null while off. */
   private postSent: Float32Array | null = null;
@@ -1376,10 +1375,11 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
       w.floats(p.curveLut);
       w.close();
     }
-    const signs = packSignTables(p.teamSign, p.splitMode === 1 ? p.splitSign : null, FILTER_MASK_WIDTH, SIGN_SCRATCH);
-    if (!this.sameSigns(signs) || all) {
+    const splitSign = p.splitMode === 1 ? p.splitSign : null;
+    if (all || p.teamSign !== this.signsSent?.[0] || splitSign !== this.signsSent[1]) {
+      this.signsSent = [p.teamSign, splitSign];
       w.open(SECTION.signs);
-      w.floats(signs);
+      w.floats(packSignTables(p.teamSign, splitSign, signTableWidth(p.teamSign, splitSign)));
       w.close();
     }
     const keys = p.filters.map((f) => f.key);
@@ -2128,20 +2128,6 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
   /** Whether figure meshes are on their way. */
   get uploading(): boolean {
     return this.meshPartial.size > 0 || uploadsWaiting() > 0 || this.tracks.uploading || this.skins.busy;
-  }
-
-  private sameSigns(s: Float32Array): boolean {
-    if (this.signs.length === s.length) {
-      let same = true;
-      for (let i = 0; i < s.length; i++)
-        if (s[i] !== this.signs[i]) {
-          same = false;
-          break;
-        }
-      if (same) return true;
-    }
-    this.signs = s.slice();
-    return false;
   }
 
   /** The viewport's frames' GPU time, smoothed (`gputime.rs`), ms; null before its first reading. */

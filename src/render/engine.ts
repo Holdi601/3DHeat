@@ -146,7 +146,7 @@ import { HeatFieldService, rowsSignature } from './heatField';
 import { lookAtDistance, lookAtPitch, type Vec3 } from './pose';
 import { useInspectStore } from '../state/inspectStore';
 import { effectiveGpuBudget } from './budget';
-import { buildActiveFilters, frameSignTables, matchScales, sideCountSteps, sideScales, splitMeterKey, type SideCounts, type SplitTable } from './filterTables';
+import { buildActiveFilters, frameSignTables, matchScales, sideCountSteps, sideScales, signKey, splitMeterKey, type SideCounts, type SplitTable } from './filterTables';
 import { ROW_FADE_MS, type HeatTileSource } from './heatTiles/source';
 import { BrickCloudFrames } from './heatBricks/cloudFrames';
 import type { HeatBrickSource } from './heatBricks/source';
@@ -804,7 +804,7 @@ export class Engine {
   /** The heat rows the last frame drew, for a count of them; null without heat. */
   rowsDrawn(): DrawnRows | null {
     const d = this.drawn;
-    return d && { ...d, teamSign: d.teamSign?.slice() ?? null, splitSign: d.splitSign?.slice() ?? null };
+    return d && { ...d };
   }
   /** The same as long as the same rows are drawn, wherever the cut is. */
   rowsKey(): string {
@@ -2353,7 +2353,7 @@ export class Engine {
     const d = this.drawn;
     return {
       dataset: this.dataset,
-      drawn: { ...d, teamSign: d.teamSign ? d.teamSign.slice() : null, splitSign: d.splitSign ? d.splitSign.slice() : null },
+      drawn: { ...d },
       kernel: k.kernel,
       weight: k.weight,
       mode: snapshot().mode,
@@ -2734,8 +2734,8 @@ export class Engine {
     if (!ds || !difference) return [1, 1];
     const key = [
       ds.id,
-      teamSign ? teamSign.join(',') : '',
-      `${split.mode}:${split.column ?? ''}:${split.sign ? split.sign.join(',') : ''}:${split.positiveRange}:${split.negativeRange}:${split.problem ?? ''}`,
+      signKey(teamSign),
+      `${split.mode}:${split.column ?? ''}:${signKey(split.sign)}:${split.positiveRange}:${split.negativeRange}:${split.problem ?? ''}`,
       filters.map((f) => f.key).join(';'),
     ].join('|');
     const range = candidateRange(ds, timeLo, timeHi);
@@ -5266,10 +5266,10 @@ export class Engine {
       width,
       height,
       effectiveHeatScale,
-      teamSign ? teamSign.join(',') : '',
+      signKey(teamSign),
       // The split decides which rows contribute and with what sign, so a change
       // invalidates accumulated heat outright.
-      `${split.mode}:${split.column ?? ''}:${split.sign ? split.sign.join(',') : ''}:${split.positiveRange.join(',')}:${split.negativeRange.join(',')}`,
+      `${split.mode}:${split.column ?? ''}:${signKey(split.sign)}:${split.positiveRange.join(',')}:${split.negativeRange.join(',')}`,
       // Each side's weight, when the sides are normalised to their totals.
       splitScale.join(','),
       // A rate map accumulates three sums where the difference has one.
@@ -6198,8 +6198,8 @@ export class Engine {
             (renderer as { dataGeneration?: number }).dataGeneration ?? 0,
             this.frameGain,
             h.groundProjected ? `ground:${groundY}` : '',
-            teamSign ? teamSign.join(',') : '',
-            `${split.mode}:${split.column ?? ''}:${split.sign ? split.sign.join(',') : ''}:${split.positiveRange.join(',')}:${split.negativeRange.join(',')}`,
+            signKey(teamSign),
+            `${split.mode}:${split.column ?? ''}:${signKey(split.sign)}:${split.positiveRange.join(',')}:${split.negativeRange.join(',')}`,
             splitScale.join(','),
             weight ? `${weight.column}:${weight.scale}` : '',
             showAll ? 'all' : 'play',

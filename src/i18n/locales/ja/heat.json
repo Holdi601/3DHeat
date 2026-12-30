@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "（欠損）",
   "heat.splitPanel.positive": "正のヒートとして数える",
   "heat.splitPanel.negative": "負のヒートとして数える",
-  "heat.splitPanel.capped": "{count, plural, other {#種類の値}}のうち最初の{shown}を表示しています。これほど種類の多い列は、先にフィルターで絞り込むか、値に順序があれば範囲で分割するほうがよいでしょう。",
   "heat.splitPanel.rangeHint": "範囲は両端を含みます。どちらの範囲にも入らない値は除外されるので、2つの範囲で列全体を覆う必要はありません — {column}の範囲は{min}から{max}です。",
   "heat.splitPanel.positiveRange": "正の範囲（+）",
   "heat.splitPanel.from": "下限",

@@ -59,29 +59,16 @@ export const BLOCK_TEX_WIDTH = 4096;
  */
 export const TILE_TABLE_WIDTH = 1024;
 
-/** Width of WebGL2's category allow-mask texture (as many rows as the filter's ids take), and of the sign tables. */
+/** Width of WebGL2's category allow-mask texture (as many rows as the filter's ids take), and the least of the sign tables. */
 export const FILTER_MASK_WIDTH = 4096;
 
 /**
- * Most distinct values a column can have and still be grouped by.
- *
- * Two different ceilings meet here, and neither is a mesh or buffer size:
- *
- *   - the group id rides in the spare fourth channel of each row's position
- *     texel (RGBA16UI: x, y, z, group), which costs nothing but is 16 bits wide,
- *     so 65535 is the most that can be *stored*;
- *   - every group also needs a texel in the sign table the shader reads to
- *     decide whether a row is hidden, added or subtracted, and that table is
- *     `FILTER_MASK_WIDTH` wide. Past its end the shader reads the "not in the
- *     table" default, so visibility toggles and +/- assignments silently stop
- *     working.
- *
- * The second is the smaller and it is the honest one, because a group is a thing
- * someone assigns by hand — a row in a list, a checkbox, a side of the
- * difference. A column with more distinct values than this is an id, not a
- * group, and is loaded without grouping rather than half-working.
+ * Most distinct values a column can have and still be grouped by: a row's group rides in the spare fourth channel of
+ * its position texel (RGBA16UI: x, y, z, group), 16 bits wide, and `Dataset.teamId` is as wide. The sign table the
+ * shader hides, adds and subtracts groups by grows with them (`signTableWidth`). A column with more values than this
+ * is loaded without grouping, and the load says so.
  */
-export const MAX_GROUPS = FILTER_MASK_WIDTH;
+export const MAX_GROUPS = 65535;
 
 export interface ActiveFilter {
   /**

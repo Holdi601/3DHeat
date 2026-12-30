@@ -23,7 +23,7 @@ Rows are uploaded once, when a dataset arrives, in **chunks** of 8,388,608 rows 
 | Position X, Y, Z and the group id | four 16-bit unsigned integers (RGBA16UI on WebGL2); X, Y, Z within the chunk's bounding box | 8 |
 | Time and lifetime (when the dataset has both time and person) | two 16-bit unsigned integers (RG16UI): time within the chunk's time span; lifetime with 65,535 meaning "no next sample" | 4 |
 
-Per-chunk bounding boxes are what make 16 bits enough: a chunk usually covers a fraction of the map, so the quantisation step lands well under a centimetre on a map kilometres wide, far below the noise in real telemetry. The group id riding in the fourth channel is free - and is why there can be at most 4,096 groups ([Groups](sessions-persons-groups.md#limits)).
+Per-chunk bounding boxes are what make 16 bits enough: a chunk usually covers a fraction of the map, so the quantisation step lands well under a centimetre on a map kilometres wide, far below the noise in real telemetry. The group id riding in the fourth channel is free - and is why there can be at most 65,535 groups ([Groups](sessions-persons-groups.md#limits)).
 
 On WebGL2 each chunk is a texture 8,192 texels wide, padded to whole texture rows; rows are reached from `gl_VertexID` through a per-frame block-index texture. On WebGPU they are storage buffers.
 

@@ -628,7 +628,32 @@ describe('DatasetBuilder', () => {
 
   it('gives up a column well before a JS Map would refuse it', () => {
     expect(MAX_INTERNED).toBeGreaterThan(MAX_GROUPS);
-    expect(MAX_INTERNED).toBeLessThan(2 ** 24 / 4);
+    expect(MAX_INTERNED).toBeLessThanOrEqual(2 ** 24 / 2);
+  });
+
+  it('keeps a match column of thousands of matches, and an id only when it was ticked by hand', () => {
+    const matches = 6000;
+    const n = matches * 65;
+    const load = (byHand: string[]) => {
+      const b = new DatasetBuilder();
+      b.byHand = new Set(byHand);
+      b.append(
+        block({
+          rows: n,
+          attrs: [
+            { name: 'match', kind: 'category', data: Uint32Array.from({ length: n }, (_, i) => i % matches), categories: Array.from({ length: matches }, (_, i) => `m${i}`) },
+            { name: 'shot', kind: 'category', data: Uint32Array.from({ length: n }, (_, i) => i % 9000), categories: Array.from({ length: 9000 }, (_, i) => `s${i}`) },
+          ],
+        }),
+      );
+      return b.finish('matches');
+    };
+    const ds = load([]);
+    expect(ds.attrs.map((a) => a.name)).toEqual(['match']);
+    // The empty label of rows without one, and every match.
+    expect(ds.attrs[0].categories!.length).toBe(matches + 1);
+    expect(ds.warnings.join(' ')).toContain('shot');
+    expect(load(['shot']).attrs.map((a) => a.name)).toEqual(['match', 'shot']);
   });
 
   it('keeps every row when the team column turns out to be a per-row id', () => {

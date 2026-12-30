@@ -86,9 +86,9 @@ The **Team / group** column is any low-cardinality column: a team, a side, a squ
 
 ### Limits
 
-At most **4,096** distinct groups. The group id rides in the fourth channel of each row's position texel on the GPU, and each group needs a texel in the 4,096-wide sign table the shader reads to decide *hidden*, *added* or *subtracted*. A column with more distinct values is an id, not a group: **the load keeps every row and drops only the grouping**, with a warning on the dataset that suggests mapping it as the person column instead, or keeping it as a filter column.
+At most **65,535** distinct groups: the group id rides in the fourth channel of each row's position texel on the GPU, which is 16 bits wide. A column with more distinct values is an id, not a group: **the load keeps every row and drops only the grouping**, with a warning on the dataset that suggests mapping it as the person column instead, or keeping it as a filter column.
 
-The same 4,096 limit applies to a retained *category* filter column; a wider one is not retained and the dataset says so. A numeric column (a timestamp, say) has no such limit as a *range* filter.
+A *category* filter column has no such limit; one with a value every few rows is an id and is not kept ([Filters](filters.md#rules)). A numeric column (a timestamp, say) has no such limit as a *range* filter.
 
 Group values `0`, an empty value, `none`, `unknown`, `null` and `-1` (case-insensitive) mean "no group" to [team heat](team-heat.md), which draws them neutral grey rather than as a confident colour.
 

@@ -170,9 +170,9 @@ export class CoreBlockSink {
     private readonly partBytes = PART_BYTES,
   ) {}
 
-  /** Starts the build in the core. */
-  async begin(expectedRows: number): Promise<void> {
-    await call(this.core, { case: 'beginBuild', value: { token: this.token, expectedRows: BigInt(Math.max(0, Math.floor(expectedRows))) } }, 'buildBegun');
+  /** Starts the build in the core. `byHand`: columns kept whatever they hold (`values.ts`). */
+  async begin(expectedRows: number, byHand: string[]): Promise<void> {
+    await call(this.core, { case: 'beginBuild', value: { token: this.token, expectedRows: BigInt(Math.max(0, Math.floor(expectedRows))), byHand } }, 'buildBegun');
   }
 
   /** The next block, sent once those before it are. */

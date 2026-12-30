@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "(chybí)",
   "heat.splitPanel.positive": "Počítat jako kladné teplo",
   "heat.splitPanel.negative": "Počítat jako záporné teplo",
-  "heat.splitPanel.capped": "Zobrazeno prvních {shown} z {count, plural, one {# hodnoty} few {# hodnot} many {# hodnoty} other {# hodnot}}. Tak široký sloupec je lepší nejdřív zúžit filtrem, nebo rozdělit podle rozsahu, pokud jsou jeho hodnoty seřazené.",
   "heat.splitPanel.rangeHint": "Rozsah zahrnuje oba konce. Hodnoty mimo oba rozsahy se vynechají, takže rozsahy nemusí pokrýt celý sloupec – {column} sahá od {min} do {max}.",
   "heat.splitPanel.positiveRange": "Kladný rozsah (+)",
   "heat.splitPanel.from": "od",

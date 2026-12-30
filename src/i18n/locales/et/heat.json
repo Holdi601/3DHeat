@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "(puudub)",
   "heat.splitPanel.positive": "Arvesta positiivse soojusena",
   "heat.splitPanel.negative": "Arvesta negatiivse soojusena",
-  "heat.splitPanel.capped": "Näidatakse {count, plural, one {# väärtusest} other {# väärtusest}} esimesed {shown}. Nii laia veergu on parem enne filtriga kitsendada või, kui väärtused on järjestatud, jaotada vahemiku järgi.",
   "heat.splitPanel.rangeHint": "Vahemik sisaldab mõlemat otsa. Kummassegi vahemikku mittekuuluvad väärtused jäetakse välja, seega ei pea kaks vahemikku kogu veergu katma — veeru {column} väärtused on vahemikus {min} kuni {max}.",
   "heat.splitPanel.positiveRange": "Positiivne vahemik (+)",
   "heat.splitPanel.from": "alates",

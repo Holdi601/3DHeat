@@ -11,6 +11,7 @@
  */
 
 import { cutKey } from '../cut/draw';
+import { signKey } from './filterTables';
 import { buildHeatField, type HeatField, type HeatReading } from './heatStack';
 import type { DrawnRows } from './pick';
 import type { Dataset } from '../state/types';
@@ -32,10 +33,10 @@ export function rowsSignature(ds: Dataset, mode: string, d: DrawnRows): string {
     d.rowHi,
     d.filters.map((f) => f.key).join(';'),
     d.useSign ? 1 : 0,
-    d.teamSign ? Array.from(d.teamSign).join(',') : '',
+    signKey(d.teamSign),
     d.splitMode,
     d.splitColumn ?? '',
-    d.splitSign ? Array.from(d.splitSign).join(',') : '',
+    signKey(d.splitSign),
     d.splitPositive.join(','),
     d.splitNegative.join(','),
     // A lifetime window moves on with the playhead even where the rows do not.

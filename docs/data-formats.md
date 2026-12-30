@@ -81,11 +81,11 @@ A position, time or look column that holds something other than a number decodes
 | Time | number in one of the [time units](axes-units-and-time.md#time-units), Parquet timestamp, or ISO-8601 text | no | 32-bit float seconds from the earliest row | Sorting is refused above 400,000,000 rows ([why](memory-and-budgets.md#the-sort-ceiling)). |
 | Person | any; dictionary-encoded | no | 32-bit id | |
 | Session | any; dictionary-encoded | no | 32-bit id | Labels listed up to 100,000 sessions. |
-| Group | any; dictionary-encoded | no | 16-bit id | Up to 4,096 groups, else the grouping is dropped. |
+| Group | any; dictionary-encoded | no | 16-bit id | Up to 65,535 groups, else the grouping is dropped. |
 | Yaw, pitch | number, degrees or radians | no | 32-bit float radians | |
 | Direction X, Y, Z | number | no (all three together) | converted to yaw and pitch | |
 | Filter column, *range* | number | no | 32-bit float | Any number of filters active at once. |
-| Filter column, *category* | any; dictionary-encoded | no | 32-bit id | Up to 4,096 values, else the column is not kept. |
+| Filter column, *category* | any; dictionary-encoded | no | 32-bit id | Any number of values that come back; a column of ids is not kept unless ticked by hand ([Filters](filters.md#rules)). |
 
 A Parquet `TIMESTAMP` column kept as a filter column is a *range* of epoch milliseconds - a slider, not a list.
 

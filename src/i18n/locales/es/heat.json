@@ -561,7 +561,6 @@
   "heat.splitPanel.missing": "(falta)",
   "heat.splitPanel.positive": "Contar como calor positivo",
   "heat.splitPanel.negative": "Contar como calor negativo",
-  "heat.splitPanel.capped": "Se muestran los primeros {shown} de {count, plural, one {# valor} other {# valores}}. Una columna tan amplia se acota mejor primero con un filtro, o se divide por rango si sus valores están ordenados.",
   "heat.splitPanel.rangeHint": "El rango incluye ambos extremos. Los valores que no están en ninguno de los dos rangos se omiten, así que los rangos no tienen por qué cubrir toda la columna: {column} va de {min} a {max}.",
   "heat.splitPanel.positiveRange": "Rango positivo (+)",
   "heat.splitPanel.from": "desde",

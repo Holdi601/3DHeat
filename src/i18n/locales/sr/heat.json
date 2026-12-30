@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "(недостаје)",
   "heat.splitPanel.positive": "Рачунај као позитивну топлоту",
   "heat.splitPanel.negative": "Рачунај као негативну топлоту",
-  "heat.splitPanel.capped": "Приказује се првих {shown} од {count, plural, one {# вредности} few {# вредности} other {# вредности}}. Овако широку колону боље је прво сузити филтером, или делити по опсегу ако су јој вредности уређене.",
   "heat.splitPanel.rangeHint": "Опсег укључује обе крајње вредности. Вредности ван оба опсега се изостављају, па два опсега не морају да покрију целу колону – {column} иде од {min} до {max}.",
   "heat.splitPanel.positiveRange": "Позитиван опсег (+)",
   "heat.splitPanel.from": "од",

@@ -549,7 +549,6 @@
   "heat.splitPanel.missing": "(fehlt)",
   "heat.splitPanel.positive": "Als positive Heat zählen",
   "heat.splitPanel.negative": "Als negative Heat zählen",
-  "heat.splitPanel.capped": "Es werden die ersten {shown} von {count, plural, one {# Wert} other {# Werten}} gezeigt. Eine so breite Spalte grenzt man besser erst mit einem Filter ein oder teilt sie nach Bereich, wenn ihre Werte geordnet sind.",
   "heat.splitPanel.rangeHint": "Bereiche schließen beide Enden ein. Werte in keinem Bereich werden weggelassen, die beiden Bereiche müssen die Spalte also nicht abdecken – {column} reicht von {min} bis {max}.",
   "heat.splitPanel.positiveRange": "Positiver Bereich (+)",
   "heat.splitPanel.from": "von",

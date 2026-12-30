@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "(ar iarraidh)",
   "heat.splitPanel.positive": "Áirigh mar theas dearfach",
   "heat.splitPanel.negative": "Áirigh mar theas diúltach",
-  "heat.splitPanel.capped": "An chéad {shown} as {count, plural, one {# luach} two {# luach} few {# luach} many {# luach} other {# luach}} ar taispeáint. Is fearr colún chomh leathan seo a chúngú le scagaire ar dtús, nó é a scoilteadh de réir raoin má tá ord ar a luachanna.",
   "heat.splitPanel.rangeHint": "Tá an raon cuimsitheach ag an dá cheann. Fágtar ar lár luachanna nach bhfuil i gceachtar raon, mar sin ní gá don dá raon an colún ar fad a chlúdach — síneann {column} ó {min} go {max}.",
   "heat.splitPanel.positiveRange": "Raon dearfach (+)",
   "heat.splitPanel.from": "ó",

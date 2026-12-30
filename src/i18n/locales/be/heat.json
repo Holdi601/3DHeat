@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "(адсутнічае)",
   "heat.splitPanel.positive": "Лічыць дадатным цяплом",
   "heat.splitPanel.negative": "Лічыць адмоўным цяплом",
-  "heat.splitPanel.capped": "Паказаны першыя {shown} з {count, plural, one {# значэння} few {# значэнняў} many {# значэнняў} other {# значэння}}. Такі шырокі слупок лепш спачатку звузіць фільтрам або падзяліць па дыяпазоне, калі яго значэнні ўпарадкаваныя.",
   "heat.splitPanel.rangeHint": "Дыяпазон уключае абедзве межы. Значэнні, што не трапляюць ні ў адзін дыяпазон, выключаюцца, таму два дыяпазоны не абавязаны пакрываць увесь слупок — {column} ахоплівае ад {min} да {max}.",
   "heat.splitPanel.positiveRange": "Дадатны дыяпазон (+)",
   "heat.splitPanel.from": "ад",

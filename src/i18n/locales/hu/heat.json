@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "(hiányzik)",
   "heat.splitPanel.positive": "Pozitív hőként számít",
   "heat.splitPanel.negative": "Negatív hőként számít",
-  "heat.splitPanel.capped": "{count, plural, one {# értékből} other {# értékből}} az első {shown} látható. Egy ilyen széles oszlopot jobb előbb szűrővel szűkíteni, vagy tartomány szerint felosztani, ha az értékei rendezettek.",
   "heat.splitPanel.rangeHint": "A tartomány mindkét végén zárt. Az egyik tartományba sem eső értékek kimaradnak, így a két tartománynak nem kell lefednie az oszlopot — {column} értékei {min} és {max} közé esnek.",
   "heat.splitPanel.positiveRange": "Pozitív tartomány (+)",
   "heat.splitPanel.from": "ettől",

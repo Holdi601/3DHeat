@@ -10,7 +10,7 @@
  * which sorts and holds the overlay, the page keeping a thinned copy (`overlayCore.ts`).
  */
 
-import { DatasetBuilder } from '../data/builder';
+import { EVERY_COLUMN, DatasetBuilder } from '../data/builder';
 import { sayDataset } from '../data/msg';
 import { openColumns } from '../data/packed';
 import type { Dataset } from '../state/types';
@@ -261,6 +261,7 @@ export async function buildOverlayAsync(d: Dataset, opts: OverlayOptions, o: Ove
           worker.postMessage(message, transfer);
         } else {
           local ??= new DatasetBuilder(n);
+          local.byHand = EVERY_COLUMN;
           local.append(block);
         }
       }, true),
@@ -316,7 +317,8 @@ async function buildInCore(
   stopped: () => boolean,
   sliceRows?: number,
 ): Promise<Dataset | null> {
-  await core.begin(d.count);
+  // Every column the load has, whatever it holds over the overlay's own rows.
+  await core.begin(d.count, d.attrs.filter((a) => a.kind === 'category').map((a) => a.name));
   let figures = 0;
   // Each block goes as it is read; a step waits while the core is behind (`room`).
   const behind = { wait: null as Promise<void> | null };

@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "(lipsă)",
   "heat.splitPanel.positive": "Numără drept căldură pozitivă",
   "heat.splitPanel.negative": "Numără drept căldură negativă",
-  "heat.splitPanel.capped": "Se afișează primele {shown} din {count, plural, one {# valoare} few {# valori} other {# de valori}}. O coloană atât de largă e mai bine restrânsă întâi cu un filtru sau împărțită după interval, dacă valorile ei sunt ordonate.",
   "heat.splitPanel.rangeHint": "Intervalul este inclusiv la ambele capete. Valorile din afara ambelor intervale sunt excluse, deci cele două intervale nu trebuie să acopere toată coloana – {column} se întinde de la {min} la {max}.",
   "heat.splitPanel.positiveRange": "Interval pozitiv (+)",
   "heat.splitPanel.from": "de la",

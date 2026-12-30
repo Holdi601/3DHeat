@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "(feelt)",
   "heat.splitPanel.positive": "Als positiv Heat zielen",
   "heat.splitPanel.negative": "Als negativ Heat zielen",
-  "heat.splitPanel.capped": "Déi éischt {shown} vun {count, plural, one {# Wäert} other {# Wäerter}} ginn ugewisen. Eng Kolonn mat esou ville Wäerter grenzt een am beschten éischt mat engem Filter an, oder een deelt se no Beräich op, wann hir Wäerter geuerdent sinn.",
   "heat.splitPanel.rangeHint": "De Beräich enthält béid Enner. Wäerter a kengem vun deenen zwee Beräicher ginn ewechgelooss, dofir mussen déi zwee Beräicher d’Kolonn net ofdecken — {column} geet vun {min} bis {max}.",
   "heat.splitPanel.positiveRange": "Positive Beräich (+)",
   "heat.splitPanel.from": "vun",

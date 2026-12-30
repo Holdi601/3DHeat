@@ -1796,7 +1796,17 @@ impl Renderer {
             }
         }
         if let Some(s) = &p.signs {
-            if s.len() == SIGN_TABLE_SIZE * 2 && *s != self.signs {
+            // As wide as the groups and the split's values take (`signTableWidth` in src/render/filterTables.ts); the
+            // shader reads its width from the buffer.
+            if s.len() >= SIGN_TABLE_SIZE * 2 && s.len() % 2 == 0 && *s != self.signs {
+                if s.len() != self.signs.len() {
+                    self.sign_buf = self.device.create_buffer(&wgpu::BufferDescriptor {
+                        label: Some("sign tables"),
+                        size: s.len() as u64 * 4,
+                        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                        mapped_at_creation: false,
+                    });
+                }
                 self.signs.clone_from(s);
                 self.queue.write_buffer(&self.sign_buf, 0, bytemuck::cast_slice(s));
             }

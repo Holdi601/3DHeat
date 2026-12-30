@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "(saknas)",
   "heat.splitPanel.positive": "Räkna som positiv värme",
   "heat.splitPanel.negative": "Räkna som negativ värme",
-  "heat.splitPanel.capped": "Visar de första {shown} av {count, plural, one {# värde} other {# värden}}. En så bred kolumn smalnas hellre av med ett filter först, eller delas upp efter intervall om värdena är ordnade.",
   "heat.splitPanel.rangeHint": "Intervallen är inkluderande i båda ändar. Värden i inget av intervallen utelämnas, så de två intervallen behöver inte täcka kolumnen — {column} sträcker sig från {min} till {max}.",
   "heat.splitPanel.positiveRange": "Positivt intervall (+)",
   "heat.splitPanel.from": "från",

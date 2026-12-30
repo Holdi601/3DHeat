@@ -11,6 +11,7 @@ import { outcomeColumns } from '../../data/outcome';
 import { overallShare } from '../../render/rateMap';
 import { int, num, t, useLang } from '../../i18n';
 import { BreakdownButton } from '../breakdown/BreakdownPanel';
+import { LongList } from '../LongList';
 import { SortControl } from '../sort/SortControl';
 import { useTileHeat } from '../../render/heatTiles/tileHeat';
 import { tileSides } from '../../render/heatTiles/channels';
@@ -18,9 +19,6 @@ import { useSort, useSorted } from '../sort/useSort';
 
 /** Stable empty list, so the memo above does not invalidate on every render. */
 const EMPTY_ATTRS: AttributeColumn[] = [];
-
-/** Most values to list with +/- buttons before it stops being an interface. */
-const MAX_LISTED_VALUES = 200;
 
 /**
  * Which two populations difference mode subtracts.
@@ -515,10 +513,6 @@ function CategorySplit({
     return <div className="hint">{t('heat.splitPanel.columnGone')}</div>;
   }
   const labels = attr.categories;
-  // Assigning sides by hand stops being a workable interface long before the
-  // shader's table runs out, so the list is capped and says so rather than
-  // rendering thousands of rows nobody will scroll through.
-  const shown = Math.min(labels.length, MAX_LISTED_VALUES);
   const pos = new Set(rule.positive);
   const neg = new Set(rule.negative);
 
@@ -554,8 +548,8 @@ function CategorySplit({
         </button>
       </div>
       {labels.length > 1 && <SortControl sort={sort} />}
-      <div className="team-list" data-testid="split-values">
-        {order.slice(0, shown).map((i) => {
+      <LongList count={order.length} testid="split-values" row={(k) => {
+          const i = order[k];
           const name = labels[i];
           const side = pos.has(i) ? 'plus' : neg.has(i) ? 'minus' : 'none';
           return (
@@ -582,13 +576,7 @@ function CategorySplit({
               </div>
             </div>
           );
-        })}
-      </div>
-      {shown < labels.length && (
-        <div className="hint">
-          {t('heat.splitPanel.capped', { shown: int(shown), count: labels.length })}
-        </div>
-      )}
+      }} />
     </>
   );
 }

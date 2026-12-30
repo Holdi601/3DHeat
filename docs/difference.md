@@ -89,7 +89,6 @@ The panel just points at the [Teams list](teams-list.md), where each group has a
 | `a + / b − / c unused` | How many values are on each side and on neither. |
 | **Clear** | Puts every value on neither side. |
 | Value list | Each value with a **+** and a **−** button (click the active one again to take it off that side). An empty value is listed as *(missing)*. |
-| Cap note | Only the first 200 values are listed: *Showing the first 200 of N values. A column this wide is better narrowed with a filter first, or split by range if its values are ordered.* |
 
 Choosing the column puts its first value on + and its second on −. When neither side has any value, the split falls back to groups rather than showing an empty frame. *Source file* works the same way, one value per file - this is how two exports, two test runs or two builds are compared.
 
@@ -120,8 +119,8 @@ Use the *Linear* density response when the size of the difference matters: it is
 
 Every row gets a sign of +1, -1 or 0 in the vertex shader ([`POINT_HEAT_VS`](https://github.com/Holdi601/3DHeat/blob/main/src/render/webgl2/shaders.ts)); a 0 rejects the row before any fragment is drawn.
 
-- By group, the sign comes from a 4,096-entry group table indexed by the row's group id (the group id rides in the fourth channel of the row's position texel).
-- By category, the sign comes from a second 4,096-entry table, filled per category value, and the row's value is read from the column's filter texture; a value past the end of the table is rejected on both backends.
+- By group, the sign comes from a group table indexed by the row's group id (the group id rides in the fourth channel of the row's position texel).
+- By category, the sign comes from a second table behind the first, filled per category value, and the row's value is read from the column's filter texture; a value past the end of the table is rejected on both backends. Both tables are as long as the groups and the column's values take, in powers of two from 4,096 (`signTableWidth`); WebGL2 keeps them in a texture of rows of 4,096. They are written only when the choice changes.
 - By range, the row's value is compared with the two ranges.
 
 Changing the split restarts the accumulation.

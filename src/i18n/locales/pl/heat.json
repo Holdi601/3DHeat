@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "(brak)",
   "heat.splitPanel.positive": "Licz jako ciepło dodatnie",
   "heat.splitPanel.negative": "Licz jako ciepło ujemne",
-  "heat.splitPanel.capped": "Pokazano pierwsze {shown} z {count, plural, one {# wartości} few {# wartości} many {# wartości} other {# wartości}}. Tak szeroką kolumnę lepiej najpierw zawęzić filtrem albo podzielić według zakresu, jeśli jej wartości są uporządkowane.",
   "heat.splitPanel.rangeHint": "Zakres obejmuje oba końce. Wartości spoza obu zakresów są pomijane, więc zakresy nie muszą pokrywać całej kolumny – {column} obejmuje wartości od {min} do {max}.",
   "heat.splitPanel.positiveRange": "Zakres dodatni (+)",
   "heat.splitPanel.from": "od",

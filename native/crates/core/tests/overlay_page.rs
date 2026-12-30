@@ -75,7 +75,7 @@ fn build(core: &Core, token: &str, page_rows: u64, by_keys: bool) -> (v1::Datase
         attrs: vec![v1::BlockAttr { name: "event".into(), numeric: false, values: event, categories: vec!["position".into(), "kill".into()] }],
         ..Default::default()
     });
-    ask(core, Body::BeginBuild(v1::BeginBuild { token: token.into(), expected_rows: 0 }), &[]);
+    ask(core, Body::BeginBuild(v1::BeginBuild { token: token.into(), expected_rows: 0, by_hand: Vec::new() }), &[]);
     let (a, _) = ask(core, body, &payload);
     assert!(matches!(a, Body::BlockAppended(_)), "{a:?}");
     let page_by_keys = by_keys.then(|| v1::PageByKeys { units: 1.0, events: "event".into(), own: vec!["position".into()] });

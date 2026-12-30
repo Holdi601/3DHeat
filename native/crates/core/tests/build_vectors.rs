@@ -75,6 +75,7 @@ fn spec_of(c: &Value) -> BuildSpec {
         stride: c["stride"].as_u64().unwrap_or(1) as usize,
         names: c["files"].as_array().unwrap().iter().map(|f| f.as_str().unwrap().into()).collect(),
         max_sessions: 0,
+        by_hand: m["byHand"].as_array().map(|a| a.iter().map(|v| v.as_str().unwrap().into()).collect()).unwrap_or_default(),
         ..Default::default()
     }
 }
@@ -144,7 +145,7 @@ fn close(case: &str, what: &str, want: &Value, got: f64) {
     assert!(w == got || (w - got).abs() <= 1e-9 * w.abs().max(1.0), "{case}: {what} {w} vs {got}");
 }
 
-fn compare(case: &str, e: &Value, b: &Built, failed: &[String]) {
+fn compare(case: &str, e: &Value, b: &Built, failed: &[String], by_hand: &[String]) {
     assert_eq!(e["count"].as_u64().unwrap() as usize, b.rows, "{case}: rows");
     let want_failed: Vec<String> = e["failed"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().into()).collect();
     assert_eq!(want_failed, failed, "{case}: failed files");
@@ -224,7 +225,9 @@ fn compare(case: &str, e: &Value, b: &Built, failed: &[String]) {
         .filter(|w| w["key"] == "data.builder.columnDropped")
         .map(|w| (w["values"]["column"].as_str().unwrap().into(), w["values"]["count"].as_u64().unwrap() as usize))
         .collect();
-    assert_eq!(dropped, b.dropped_columns, "{case}: dropped columns");
+    // The page tells of the ones ticked by hand; the core names every one it gave up.
+    let told: Vec<(String, usize)> = b.dropped_columns.iter().filter(|(n, _)| by_hand.contains(n)).cloned().collect();
+    assert_eq!(dropped, told, "{case}: dropped columns");
     let shared = warn.iter().find(|w| w["key"] == "data.builder.sharedNames").map_or(0, |w| w["values"]["shared"]["int"].as_u64().unwrap() as usize);
     assert_eq!(shared, b.shared_count, "{case}: names worn twice");
     let notes = e["notes"].as_array().unwrap();
@@ -248,7 +251,7 @@ fn the_core_builds_what_the_web_builds() {
         let files: Vec<ParquetFile> = spec.names.iter().map(|f| ParquetFile::open(map(&dir().join(f)).unwrap()).unwrap()).collect();
         let b = build(&files, &spec, &|_, _| {}).unwrap_or_else(|e| panic!("{name}: {e:#}"));
         let failed: Vec<String> = b.files.iter().zip(&spec.names).filter(|(r, _)| r.failure.is_some()).map(|(_, n)| n.clone()).collect();
-        compare(name, &expected[name], &b, &failed);
+        compare(name, &expected[name], &b, &failed, &spec.by_hand);
     }
 }
 
@@ -303,7 +306,7 @@ fn the_protocol_hands_a_built_dataset_out() {
     let persons: std::collections::HashSet<u32> = u32s(4).into_iter().collect();
     assert_eq!(persons.len(), b.person_labels.len(), "every person keeps a row");
     let gear = &c.columns[2];
-    // Category ids held and handed out in 16 bits (FB12-D1: every kept category column has 4096 values at most).
+    // Category ids held and handed out in 16 bits (FB12-D1: every kept category column of up to 65,536 values).
     assert_eq!((gear.element.as_str(), gear.numeric), ("u16", false));
     assert_eq!(gear.categories[0], "");
     assert!(payload.len() >= 3 * 76 * 4);
@@ -606,7 +609,7 @@ fn a_block_in_parts_is_the_block_whole() {
     };
     let mut got = vec![];
     for (token, parts) in [("whole", vec![0..10]), ("parts", vec![0..4, 4..9, 9..10])] {
-        ask(&core, Body::BeginBuild(v1::BeginBuild { token: token.into(), expected_rows: 0 }), &[]);
+        ask(&core, Body::BeginBuild(v1::BeginBuild { token: token.into(), expected_rows: 0, by_hand: Vec::new() }), &[]);
         let last = parts.len() - 1;
         for (k, p) in parts.into_iter().enumerate() {
             send(&core, token, p, k < last, k == 0);
@@ -691,7 +694,7 @@ fn a_block_through_shared_memory_is_the_block_sent() {
         if shared {
             core.set_shared_sink(window.clone());
         }
-        ask(&core, Body::BeginBuild(v1::BeginBuild { token: "t".into(), expected_rows: 0 }), &[]);
+        ask(&core, Body::BeginBuild(v1::BeginBuild { token: "t".into(), expected_rows: 0, by_hand: Vec::new() }), &[]);
         if shared {
             let (r, _) = ask(&core, Body::ShareUpload(v1::ShareUpload { token: "t".into(), bytes: payload.len() as u64 }), &[]);
             let Body::UploadShared(u) = r else { panic!("{r:?}") };
@@ -743,7 +746,7 @@ fn shared_memory_kept_for_the_next_part_takes_each_part_written_into_it() {
             ..Default::default()
         })
     };
-    ask(&core, Body::BeginBuild(v1::BeginBuild { token: "t".into(), expected_rows: 0 }), &[]);
+    ask(&core, Body::BeginBuild(v1::BeginBuild { token: "t".into(), expected_rows: 0, by_hand: Vec::new() }), &[]);
     // Room for more than a part: the window writes each part from its start.
     let (r, _) = ask(&core, Body::ShareUpload(v1::ShareUpload { token: "t".into(), bytes: n * 2 }), &[]);
     let Body::UploadShared(u) = r else { panic!("{r:?}") };

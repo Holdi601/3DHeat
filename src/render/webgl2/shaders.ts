@@ -151,7 +151,7 @@ uint reverse16(uint x) {
 // Difference split: 0 by group, 1 by category of uSplitTex, 2 by its value range.
 uniform int       uSplitMode;
 uniform sampler2D uSplitTex;    // per-row value of the split column
-uniform int       uSignWidth;   // entries per row of uTeamSignTex, for clamping the index
+uniform int       uSignWidth;   // entries of each table in uTeamSignTex, for clamping the index
 uniform vec2      uSplitPos;    // positive range, mode 2
 uniform vec2      uSplitNeg;    // negative range, mode 2
 uniform vec2      uSideScale;   // weight of a positive row, of a negative one
@@ -210,7 +210,7 @@ float occlusionThreshold(float windowZ, float viewDist) {
 
 uniform usampler2D uPosTex;      // xyz quantised to the chunk AABB, w = teamId
 uniform isampler2D uBlockTex;    // per-frame block start rows
-uniform sampler2D  uTeamSignTex; // row 0 teamId -> {-1, 0, +1}, row 1 split category -> sign
+uniform sampler2D  uTeamSignTex; // teamId -> {-1, 0, +1}, then split category -> sign, in rows of ${FILTER_MASK_WIDTH}
 uniform usampler2D uTimeTex;     // r = row time, g = lifetime (65535 = no successor)
 // Directional heat (render/direction.ts): one bearing byte a row, 255 = none.
 uniform usampler2D uDirTex;
@@ -325,9 +325,9 @@ void main() {
 
   float sgn = 1.0;
   if (uSigned == 1) {
-    // The group's entry, from row 0. A group past the table still draws.
+    // The group's entry, from the first table. A group past it still draws.
     int g = int(q.w);
-    float groupSign = g < uSignWidth ? texelFetch(uTeamSignTex, ivec2(g, 0), 0).r : 1.0;
+    float groupSign = g < uSignWidth ? texelFetch(uTeamSignTex, ivec2(g & ${FILTER_MASK_WIDTH - 1}, g >> ${Math.log2(FILTER_MASK_WIDTH)}), 0).r : 1.0;
     if (uSplitMode == 0) {
       sgn = groupSign;
     } else {
@@ -337,12 +337,11 @@ void main() {
       // hidden whichever way the difference is split.
       if (groupSign == 0.0) reject = true;
       if (uSplitMode == 1) {
-        // The categories' signs are row 1. Clamped because the table is capped:
-        // a column with more values than it holds must reject the overflow
-        // rather than fetch outside the texture.
+        // The categories' signs are the second table. A value past it is rejected
+        // rather than fetched outside the texture.
         int cat = int(texelFetch(uSplitTex, tc, 0).r + 0.5);
         sgn = (cat >= 0 && cat < uSignWidth)
-          ? texelFetch(uTeamSignTex, ivec2(cat, 1), 0).r
+          ? texelFetch(uTeamSignTex, ivec2(cat & ${FILTER_MASK_WIDTH - 1}, (uSignWidth + cat) >> ${Math.log2(FILTER_MASK_WIDTH)}), 0).r
           : 0.0;
       } else {
         float v = texelFetch(uSplitTex, tc, 0).r;

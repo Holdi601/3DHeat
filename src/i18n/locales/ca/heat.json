@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "(absent)",
   "heat.splitPanel.positive": "Compta com a calor positiva",
   "heat.splitPanel.negative": "Compta com a calor negativa",
-  "heat.splitPanel.capped": "Es mostren els primers {shown} de {count, plural, one {# valor} other {# valors}}. Una columna tan àmplia és millor reduir-la primer amb un filtre, o dividir-la per interval si els seus valors estan ordenats.",
   "heat.splitPanel.rangeHint": "L'interval inclou tots dos extrems. Els valors que no són a cap interval queden fora, així que els dos intervals no han de cobrir tota la columna: {column} va de {min} a {max}.",
   "heat.splitPanel.positiveRange": "Interval positiu (+)",
   "heat.splitPanel.from": "de",

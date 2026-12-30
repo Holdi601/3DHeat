@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use anyhow::{anyhow, bail, Result};
 use rayon::prelude::*;
 
-use crate::build::{self, Built, ChunkInfo, Col, DeriveSource, MAX_GROUPS};
+use crate::build::{self, Built, ChunkInfo, Col, DeriveSource, MAX_VALUES};
 use crate::parquet::{Kind, Out, ParquetFile, Spec};
 use crate::table::Dict;
 
@@ -221,8 +221,7 @@ impl TeamMap {
     }
 }
 
-/// Category ids of a column with `labels` values, in 16 bits where they fit (every kept category
-/// column: `MAX_GROUPS` values at most), else as they are. The viewer takes them as a `Uint16Array`.
+/// Category ids of a column with `labels` values, in 16 bits where they fit, else as they are.
 pub fn narrow_ids(c: Col, labels: usize) -> Col {
     match c {
         Col::U32(v) if labels <= u16::MAX as usize + 1 => {
@@ -233,6 +232,36 @@ pub fn narrow_ids(c: Col, labels: usize) -> Col {
         c => c,
     }
 }
+
+/// Bytes the viewer's copy of every row of `b` takes, its attributes as they are best kept (`packed.rs`).
+pub fn whole_page_bytes(b: &Built) -> usize {
+    let some = |has: bool, bytes: usize| if has { bytes } else { 0 };
+    let roles = 12 + some(b.time.is_some(), 4) + some(b.yaw.is_some(), 4) + some(b.pitch.is_some(), 4) + some(b.person.is_some(), 4) + some(b.team.is_some(), 2) + some(b.session.is_some(), 4) + some(b.lifetime.is_some(), 4);
+    let attrs: usize = b
+        .attrs
+        .iter()
+        .map(|a| match &a.data {
+            Col::F32(v) => crate::packed::packed_bytes(View::F32(v)),
+            Col::U32(v) => crate::packed::packed_bytes(View::U32(v)),
+            Col::U16(v) => crate::packed::packed_bytes(View::U16(v)),
+            Col::U8(v) => crate::packed::packed_bytes(View::U8(v)),
+        })
+        .sum();
+    b.rows * roles + attrs
+}
+
+/// The most rows the viewer keeps of `b`: every one where they fit `room` bytes and what the machine has `free`, else
+/// `page_rows` (0: every one). `page_rows` is worked out before the files are read, at a whole column's bytes a row,
+/// and a wide load of mostly empty columns takes a third of that.
+pub fn page_rows_for(b: &Built, page_rows: usize, room: usize, free: usize) -> usize {
+    if page_rows == 0 || b.rows <= page_rows || room == 0 || b.rows > MAX_PAGE_ROWS {
+        return page_rows;
+    }
+    if whole_page_bytes(b) <= room.min(free) { 0 } else { page_rows }
+}
+
+/// `NATIVE_PAGE_ROWS` (src/data/memory.ts): 4 bytes a row in one array under 2 GiB.
+const MAX_PAGE_ROWS: usize = ((1 << 31) - 1) / 4;
 
 /// A built dataset held by the core.
 pub struct Dataset {
@@ -534,6 +563,47 @@ impl Dataset {
         got.transpose()
     }
 
+    /// Whether the page takes this column packed (`packed.rs`): an attribute of enough rows. The role columns go to
+    /// readers that need them whole.
+    pub fn packs(&self, name: &str) -> bool {
+        !name.starts_with('@') && self.rows.div_ceil(self.page_step) >= crate::packed::PACK_MIN_ROWS
+    }
+
+    /// The page's copy of a column as it is best kept, its rows and its element type; None when there is no such column.
+    pub fn page_packed(&self, name: &str) -> Result<Option<(usize, Elem, crate::packed::Packed)>> {
+        if self.page_step == 1 {
+            if !self.columns.read().unwrap().contains_key(name) {
+                if !self.is_on_demand(name) {
+                    return Ok(None);
+                }
+                self.read_on_demand(name)?;
+            }
+            return Ok(self.columns.read().unwrap().get(name).map(|s| {
+                let v = s.view();
+                (v.len(), v.elem(), crate::packed::pack(v))
+            }));
+        }
+        // Whole words: the values are read back at their own alignment.
+        let mut room: Vec<u32> = Vec::new();
+        let got = self.page_column(name, &mut |bytes| {
+            room = vec![0u32; bytes.div_ceil(4)];
+            Ok(room.as_mut_ptr() as *mut u8)
+        })?;
+        Ok(got.map(|(elem, rows)| {
+            let p = room.as_ptr();
+            // SAFETY: `room` holds `rows` values of `elem`, just written, and is aligned for all of them.
+            let v = unsafe {
+                match elem {
+                    Elem::F32 => View::F32(std::slice::from_raw_parts(p as *const f32, rows)),
+                    Elem::U32 => View::U32(std::slice::from_raw_parts(p, rows)),
+                    Elem::U16 => View::U16(std::slice::from_raw_parts(p as *const u16, rows)),
+                    Elem::U8 => View::U8(std::slice::from_raw_parts(p as *const u8, rows)),
+                }
+            };
+            (rows, elem, crate::packed::pack(v))
+        }))
+    }
+
     /// Several columns' values at once, under one read of the columns (`tracks::build_for`).
     pub fn with_views<R>(&self, names: &[&str], f: impl FnOnce(&[Option<View<'_>>]) -> R) -> R {
         let cols = self.columns.read().unwrap();
@@ -714,8 +784,8 @@ impl Dataset {
                     }
                 }
             }
-            if d.labels.len() > MAX_GROUPS {
-                bail!("{name} has {} values, past the {MAX_GROUPS} a category column keeps", d.labels.len());
+            if d.labels.len() > MAX_VALUES {
+                bail!("{name} has {} values, past the {MAX_VALUES} a category column can hold", d.labels.len());
             }
             let max = d.labels.len().saturating_sub(1) as f64;
             (Col::U32(v), OnDemand { numeric: false, categories: d.labels, min: 0.0, max })

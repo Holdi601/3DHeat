@@ -26,7 +26,12 @@ use crate::filter::FilterStats;
 use crate::table::Dict;
 
 /// `MAX_INTERNED` (src/data/builder.ts): the most values one category column interns before it is given up.
-pub const MAX_INTERNED: usize = 1 << 20;
+pub const MAX_INTERNED: usize = 1 << 23;
+/// `givenUpPast` (src/data/builder.ts): the values a column may have once `rows` rows are read: under this many always,
+/// past it one in eight rows (a value every few rows is an id a row, not something to filter by).
+fn given_up_past(max: usize, rows: usize) -> usize {
+    max.min((1 << 20).max(rows / 8))
+}
 /// `SERIES_CAMPAIGN`, `SERIES_START` (src/data/builder.ts).
 const SERIES_CAMPAIGN: &str = "campaign";
 const SERIES_START: &str = "sessionStart";
@@ -64,6 +69,8 @@ pub struct PageBlock {
 pub struct Session {
     expected: usize,
     max_interned: usize,
+    /// Columns the person ticked: kept whatever they hold (`values_kept`).
+    by_hand: Vec<String>,
     rows: usize,
     sources: usize,
     rejected: usize,
@@ -202,6 +209,7 @@ impl Session {
         Session {
             expected,
             max_interned: MAX_INTERNED,
+            by_hand: Vec::new(),
             rows: 0,
             sources: 0,
             rejected: 0,
@@ -235,6 +243,15 @@ impl Session {
     }
 
     /// With a lower `MAX_INTERNED`, for tests.
+    pub fn with_by_hand(mut self, names: Vec<String>) -> Self {
+        self.by_hand = names;
+        self
+    }
+
+    pub fn by_hand(&self) -> &[String] {
+        &self.by_hand
+    }
+
     pub fn with_max_interned(mut self, max: usize) -> Self {
         self.max_interned = max;
         self
@@ -343,11 +360,13 @@ impl Session {
         ids(&b.team, &mut self.team, &mut self.team_dict);
 
         // The attributes, the file-origin column after the block's own.
+        let past = given_up_past(self.max_interned, base + n);
         let mut cols = b.attrs;
         if let Some(name) = b.source_name {
             cols.push((crate::build::SOURCE_COLUMN.to_owned(), BlockCol::Cat(vec![0; n], vec![name])));
         }
         for (name, col) in cols {
+            let past = if self.by_hand.contains(&name) { self.max_interned } else { past };
             if self.overflowed.contains_key(&name) {
                 continue;
             }
@@ -367,9 +386,9 @@ impl Session {
                         d.intern("");
                         (zeros(base, cap), d)
                     });
-                    let Some(remap) = remap_within(&labels, dict, self.max_interned) else {
+                    let Some(remap) = remap_within(&labels, dict, past) else {
                         // Too many values to be anything but an id: given up now, and in every later block.
-                        self.overflowed.insert(name.clone(), self.max_interned);
+                        self.overflowed.insert(name.clone(), past);
                         self.cats.remove(&name);
                         continue;
                     };

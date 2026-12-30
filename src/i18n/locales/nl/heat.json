@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "(ontbreekt)",
   "heat.splitPanel.positive": "Tellen als positieve intensiteit",
   "heat.splitPanel.negative": "Tellen als negatieve intensiteit",
-  "heat.splitPanel.capped": "De eerste {shown} van {count, plural, one {# waarde} other {# waarden}} worden getoond. Een kolom die zo breed is, kun je beter eerst met een filter beperken, of verdelen op bereik als de waarden geordend zijn.",
   "heat.splitPanel.rangeHint": "Een bereik is aan beide kanten inclusief. Waarden in geen van beide bereiken worden weggelaten, dus de twee bereiken hoeven de kolom niet te dekken – {column} loopt van {min} tot {max}.",
   "heat.splitPanel.positiveRange": "Positief bereik (+)",
   "heat.splitPanel.from": "van",

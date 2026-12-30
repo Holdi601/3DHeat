@@ -548,7 +548,6 @@
   "heat.splitPanel.missing": "(mangler)",
   "heat.splitPanel.positive": "Tell som positiv varme",
   "heat.splitPanel.negative": "Tell som negativ varme",
-  "heat.splitPanel.capped": "Viser de første {shown} av {count, plural, one {# verdi} other {# verdier}}. En så bred kolonne bør heller snevres inn med et filter først, eller deles etter område hvis verdiene er ordnet.",
   "heat.splitPanel.rangeHint": "Området inkluderer begge endepunktene. Verdier i ingen av områdene utelates, så de to områdene trenger ikke dekke hele kolonnen — {column} går fra {min} til {max}.",
   "heat.splitPanel.positiveRange": "Positivt område (+)",
   "heat.splitPanel.from": "fra",

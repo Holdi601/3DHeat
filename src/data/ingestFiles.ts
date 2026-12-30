@@ -143,6 +143,7 @@ export async function ingestFiles(opts: IngestFilesOptions): Promise<IngestFiles
   const stride = Math.max(1, Math.floor(opts.stride ?? 1));
   const expected = opts.expectedRows ? Math.ceil(opts.expectedRows / stride) : 0;
   const builder = new DatasetBuilder(expected);
+  builder.byHand = new Set(mapping.byHand ?? []);
   if (readable) builder.keepColumnSource(files, mapping, later);
   const { failures, filtered } = await readInto(opts, mapping, builder, true);
   return finishIngest(opts, mapping, builder, failures, filtered);
@@ -408,7 +409,7 @@ export async function streamFiles(opts: IngestFilesOptions & { sink: CoreBlockSi
     },
   };
   try {
-    await sink.begin(opts.expectedRows ? Math.ceil(opts.expectedRows / stride) : 0);
+    await sink.begin(opts.expectedRows ? Math.ceil(opts.expectedRows / stride) : 0, opts.mapping.byHand ?? []);
     const { failures, filtered } = await readInto(opts, mapping, merger, false, () => sink.room());
     await sink.flush();
     return { token: sink.token, rows, sources, failures, filtered, geo, timeLabel };

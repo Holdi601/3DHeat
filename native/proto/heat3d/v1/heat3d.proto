@@ -533,9 +533,13 @@ message BuildDataset {
   string progress_token = 8;
   // Keep what the columns the viewer's load adds are worked out from
   // (`DeriveColumns`): every category column's labels, the load order, and the
-  // columns named in `hold` even past the 4,096 values a category column keeps.
+  // columns named in `hold` even where their values are too many to be kept (src/data/values.ts).
   bool derive = 9;
   repeated string hold = 10;
+  // Columns the person ticked: kept whatever they hold.
+  repeated string by_hand = 11;
+  // Bytes the viewer has for its copy: past `page_rows` rows it still takes every row where they fit these. 0: rows alone decide.
+  uint64 page_room = 12;
 }
 
 message BuiltFile {
@@ -636,6 +640,8 @@ message ReadDatasetColumns {
   uint32 chunk = 4;
   // Hand the bytes over in shared memory (`DatasetColumn.shared_id`).
   bool shared = 5;
+  // Attributes in the bytes their values need (`DatasetColumn.form`), not a value a row.
+  bool packed = 6;
 }
 
 message DatasetColumn {
@@ -651,6 +657,15 @@ message DatasetColumn {
   double max = 8;
   // Elements in the column (a shared buffer may be longer).
   uint64 count = 9;
+  // How a packed column is kept (core packed.rs, src/data/packed.ts): empty: a value a row; "same": `rest` on every
+  // row; "sparse": `filled` values, on the rows `presence` says, `rest` on the others. Two columns of the same
+  // contents name the same buffer.
+  string form = 10;
+  double rest = 11;
+  uint64 filled = 12;
+  // A bit a row (u32 words), then before each word how many rows held a value.
+  Buffer presence = 13;
+  uint64 presence_id = 14;
 }
 
 message DatasetColumns {
@@ -893,6 +908,8 @@ message BeginBuild {
   string token = 1;
   // Rows the load is expected to keep, to size the columns once; 0 when unknown.
   uint64 expected_rows = 2;
+  // As `BuildDataset.by_hand`.
+  repeated string by_hand = 3;
 }
 
 message BuildBegun {}
@@ -1008,6 +1025,8 @@ message FinishBuild {
   string progress_token = 4;
   bool derive = 5;
   repeated string hold = 6;
+  // As `BuildDataset.page_room`.
+  uint64 page_room = 8;
   // The viewer's copy chosen by the keys, not every k-th row of each unit (the figure overlay's).
   PageByKeys page_by_keys = 7;
 }
