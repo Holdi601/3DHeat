@@ -282,3 +282,35 @@ describe('personFirstRows on a large overlay', () => {
     expect(new Set(rows).size).toBe(n);
   });
 });
+
+describe('personFirstRows in time order', () => {
+  /** Every pair's first row by brute force: the earliest time, the lowest row among equals. */
+  function brute(ds: Dataset): number[] {
+    const persons = ds.personLabels.length;
+    const first = new Map<number, number>();
+    for (let r = 0; r < ds.count; r++) {
+      const key = (ds.sessionId ? ds.sessionId[r] : 0) * persons + ds.personId![r];
+      const was = first.get(key);
+      if (was === undefined || (ds.time && !ds.timeSorted && ds.time[r] < ds.time[was])) first.set(key, r);
+    }
+    return [...first.entries()].sort((a, b) => a[0] - b[0]).map(([, r]) => r);
+  }
+
+  it('stops once every pair has its row, and finds the same rows as a look at all of them', () => {
+    // Sorted rows end the pass when all pairs are met (40 ms of a 10M-row arrival); pairs never met, or rows out of
+    // time order, still go through every row.
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31) / 2 ** 31);
+    for (const [persons, sessions, sorted, missing] of [[50, 1, true, false], [50, 3, true, false], [50, 3, true, true], [40, 2, false, false]] as const) {
+      const n = 20_000;
+      const personId = Uint32Array.from({ length: n }, () => Math.floor(rnd() * persons) % (missing ? persons - 1 : persons));
+      const sessionId = Uint32Array.from({ length: n }, () => Math.floor(rnd() * sessions));
+      const time = Float32Array.from({ length: n }, (_, i) => (sorted ? i : Math.floor(rnd() * 1000)));
+      const ds = {
+        count: n, px: new Float32Array(n), time, timeSorted: sorted, personId, sessionId: sessions > 1 ? sessionId : null,
+        personLabels: Array.from({ length: persons }, (_, i) => `p${i}`), sessionLabels: Array.from({ length: sessions }, (_, i) => `m${i}`),
+      } as unknown as Dataset;
+      expect([...personFirstRows(ds)], `${persons} ${sessions} ${sorted} ${missing}`).toEqual(brute(ds));
+    }
+  });
+});

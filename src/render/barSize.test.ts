@@ -84,3 +84,37 @@ describe('a width set is kept for its dataset', () => {
     expect(barSizeFor({ ...d, name: 'match b' })).toBe(autoBarWidth(b.px, b.pz, b.n));
   });
 });
+
+describe('autoBarWidth looks no further than it needs', () => {
+  /** The width as it was found before the early stop: every sampled row in every width tried. */
+  function slow(px: Float32Array, pz: Float32Array): number {
+    const n = px.length;
+    const stride = Math.max(1, Math.floor(n / 65_536));
+    const xs: number[] = [];
+    const zs: number[] = [];
+    for (let i = 0; i < n; i += stride) {
+      xs.push(px[i]);
+      zs.push(pz[i]);
+    }
+    const x0 = Math.min(...xs);
+    const z0 = Math.min(...zs);
+    const span = Math.max(Math.max(...xs) - x0, Math.max(...zs) - z0);
+    const cells = new Set<number>();
+    for (let w = niceWidth(span / 4096); w < span; w = niceWidthUp(w)) {
+      cells.clear();
+      for (let i = 0; i < xs.length; i++) cells.add(Math.floor((xs[i] - x0) / w) * 1_048_576 + Math.floor((zs[i] - z0) / w));
+      if (cells.size <= AUTO_BARS && xs.length / cells.size >= 4) return w;
+    }
+    return niceWidth(span / 8);
+  }
+
+  it('gives the width a look at every row gave', () => {
+    let seed = 3;
+    const rnd = () => ((seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31) / 2 ** 31);
+    for (const [n, spread] of [[200, 50], [5_000, 900], [70_000, 4_000], [70_000, 30], [300_000, 12_000]]) {
+      const px = Float32Array.from({ length: n }, () => (rnd() - 0.5) * spread * (rnd() < 0.1 ? 8 : 1));
+      const pz = Float32Array.from({ length: n }, () => (rnd() - 0.5) * spread);
+      expect(autoBarWidth(px, pz, n), `${n} ${spread}`).toBe(slow(px, pz));
+    }
+  });
+});

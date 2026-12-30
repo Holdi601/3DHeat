@@ -66,10 +66,14 @@ export function autoBarWidth(px: ArrayLike<number>, pz: ArrayLike<number>, count
   const span = Math.max(x1 - x0, z1 - z0);
   if (!xs.length || !(span > 0)) return 1;
   const cells = new Set<number>();
+  // A width fails once its cells pass this many (too many bars, or too few rows a bar): the cells only grow as the rows
+  // go in, so the rest of the rows need not be looked at. The narrow widths tried first failed only after every row,
+  // 90-130 ms on ten million rows when a dataset was set.
+  const most = Math.min(AUTO_BARS, xs.length / AUTO_ROWS_PER_BAR);
   for (let w = niceWidth(span / 4096); w < span; w = niceWidthUp(w)) {
     cells.clear();
-    for (let i = 0; i < xs.length; i++) cells.add(Math.floor((xs[i] - x0) / w) * 1_048_576 + Math.floor((zs[i] - z0) / w));
-    if (cells.size <= AUTO_BARS && xs.length / cells.size >= AUTO_ROWS_PER_BAR) return w;
+    for (let i = 0; i < xs.length && cells.size <= most; i++) cells.add(Math.floor((xs[i] - x0) / w) * 1_048_576 + Math.floor((zs[i] - z0) / w));
+    if (cells.size <= most) return w;
   }
   return niceWidth(span / 8);
 }

@@ -156,12 +156,16 @@ function firstRowsOf(d: Dataset, parts: Int32Array | null, count: number): Int32
   const flat = count * persons <= 1 << 24 ? new Int32Array(count * persons).fill(-1) : null;
   const map = flat ? null : new Map<number, number>();
   const later = time && !d.timeSorted ? time : null;
+  // Rows in time order: each pair's first row is its first one met, and once every pair has one the rest change nothing
+  // (a pass over ten million rows was 40 ms of the dataset's arrival).
+  let left = flat && !later ? flat.length : -1;
   for (let r = 0; r < d.count; r++) {
     const key = (sid ? sid[r] : 0) * persons + pid[r];
     const was = flat ? flat[key] : (map!.get(key) ?? -1);
     if (was >= 0 && !(later && later[r] < later[was])) continue;
     if (flat) flat[key] = r;
     else map!.set(key, r);
+    if (left > 0 && was < 0 && --left === 0) break;
   }
   const rows: number[] = [];
   if (flat) {
