@@ -24,6 +24,8 @@ FILES = {  # kit path -> repo path ({pkg} = the tool's package)
     "tests/test_standalone.py": "tests/test_standalone.py",
     "tests/test_glb_guard.py": "tests/test_glb_guard.py",
     "tests/test_library.py": "tests/test_library.py",
+    "tests/test_lang.py": "tests/test_lang.py",
+    "tests/test_dialogs.py": "tests/test_dialogs.py",
     "tests/library-rules.json": "tests/library-rules.json",
     "workflows/standalone.yml": ".github/workflows/standalone.yml",
 }

@@ -481,7 +481,7 @@ def test_a_new_version_that_does_not_start_changes_nothing_and_is_not_tried_agai
     t, release, exe = _program(tmp_path, monkeypatch, here)
     U.set_auto("heat3d-x", True)
     assert U.auto_wanted("heat3d-x", "2.0.0")
-    with pytest.raises(RuntimeError, match="does not start on this computer.*nothing was changed"):
+    with pytest.raises(RuntimeError, match="does not start on this computer"):
         U.apply(t, release, restart_args=[], log=lambda s: None)
     assert (here / exe).read_text() == "1" and [p.name for p in tmp_path.iterdir() if p.name != "data"] == ["heat3d-x"]
     assert not U.auto_wanted("heat3d-x", "2.0.0") and U.auto_wanted("heat3d-x", "2.0.1") and U.auto_enabled("heat3d-x")
@@ -496,7 +496,7 @@ def test_the_new_version_must_say_that_it_is_the_new_version(tmp_path, monkeypat
         if good:
             app_update._prove(tmp_path / "x", "heat3d-x", "2.0.0")
         else:
-            with pytest.raises(RuntimeError, match="nothing was changed"):
+            with pytest.raises(RuntimeError, match="does not start"):
                 app_update._prove(tmp_path / "x", "heat3d-x", "2.0.0")
 
 
@@ -507,7 +507,7 @@ def test_in_the_apps_folder_the_new_version_gets_its_own_folder(tmp_path, monkey
     t, release, exe = _program(tmp_path, monkeypatch, here)
     (root / "current").write_text("1.0.0")
     monkeypatch.setattr(U, "_prove", lambda *a: None)
-    assert U.apply(t, release, log=lambda s: None) == "updated to 2.0.0"
+    assert U.apply(t, release, log=lambda s: None) == "Updated to version 2.0.0."
     assert (root / "current").read_text() == "2.0.0" and sorted(p.name for p in root.iterdir()) == ["1.0.0", "2.0.0", "current"]
     assert (here / exe).read_text() == "1" and (root / "2.0.0" / "heat3d-x" / exe).read_text() == "2"
     with pytest.raises(RuntimeError, match="has version 2.0.0 already"):

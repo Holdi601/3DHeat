@@ -108,6 +108,14 @@ run until Stop), done (open in 3DHeat, open the output folder, and for a failure
 do). On Windows the program is a window program: no console window opens. From a terminal it prints as
 before; `<id>-cli.cmd` beside it makes a terminal wait for it.
 
+A newer version is offered in a small window with its notes: **Update now**, **Later** or **Skip this version**, and
+the same window shows how far the update is. While the program only works beside the clock, its icon says so instead.
+The window speaks German or English, by your system or the link at the lower left, in every tool that brings the
+German texts of its own jobs (`Spec.texts`, `app/lang.py`); the others stay English.
+
+**For tests:** `HEAT3D_HIDDEN=1` puts all windows of a tool on a desktop of its own that is never shown (Windows).
+The kit's tests set it, and a test that would open a window on the user's screen fails (`app/hidden.py`).
+
 **The command line**, the same in every extractor:
 
 | call | does |
