@@ -21,7 +21,7 @@ import { PRESUM_CHUNK } from './presum';
 import { GpuPresum, PRESUM_WEB_BYTES } from './presumGpu';
 import type { HeatSums } from '../native/nativeRenderer';
 import { HEAT_LEVEL_MAX_TEXELS } from '../sampling';
-import { ATLAS_MIP_LEVELS, isRawAtlas, readRawAtlas } from '../../data/atlas';
+import { ATLAS_MIP_LEVELS, isRawAtlas, streamRawAtlas, type RawAtlasStream } from '../../data/atlas';
 import { peaksOf } from '../exposure';
 import { packLineStarts, type LineData } from '../../data/lines';
 import { CURVE_LUT_SIZE } from '../../state/curve';
@@ -943,11 +943,8 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
    */
   private readonly textureUploads: {
     texture: GPUTexture;
-    levels: Uint8Array[];
-    width: number;
-    height: number;
-    level: number;
-    row: number;
+    /** Its rows, read from the atlas's Blob a little ahead of the writes (never the whole atlas at once). */
+    stream: RawAtlasStream;
     stale: () => boolean;
     done: () => void;
   }[] = [];
@@ -967,31 +964,28 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     };
     while (budget > 0 && this.textureUploads.length > 0) {
       const t = this.textureUploads[0];
-      if (t.stale()) {
+      if (t.stale() || t.stream.failed) {
+        t.stream.close();
         t.texture.destroy();
         this.textureUploads.shift();
         continue;
       }
-      const w = Math.max(1, t.width >> t.level);
-      const h = Math.max(1, t.height >> t.level);
-      const rows = Math.min(h - t.row, Math.max(1, Math.floor(Math.min(budget, UPLOAD_WRITE_BYTES) / (w * 4))));
+      if (t.stream.done) {
+        this.textureUploads.shift();
+        t.done();
+        continue;
+      }
+      // The next rows; not read from the Blob yet: the next frame writes them.
+      const c = t.stream.take();
+      if (!c) break;
       const at = performance.now();
       this.device.queue.writeTexture(
-        { texture: t.texture, mipLevel: t.level, origin: [0, t.row] },
-        t.levels[t.level] as Uint8Array<ArrayBuffer>,
-        { offset: t.row * w * 4, bytesPerRow: w * 4, rowsPerImage: rows },
-        [w, rows],
+        { texture: t.texture, mipLevel: c.level, origin: [0, c.row] },
+        c.data as Uint8Array<ArrayBuffer>,
+        { bytesPerRow: c.width * 4, rowsPerImage: c.rows },
+        [c.width, c.rows],
       );
-      wrote(rows * w * 4, at);
-      t.row += rows;
-      if (t.row >= h) {
-        t.row = 0;
-        t.level++;
-        if (t.level >= t.levels.length) {
-          this.textureUploads.shift();
-          t.done();
-        }
-      }
+      wrote(c.data.byteLength, at);
     }
     while (budget > 0 && this.uploads.length > 0) {
       const u = this.uploads[0];
@@ -2895,29 +2889,23 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     });
     if (isRawAtlas(atlas)) {
       // Raw (`RAW_ATLAS_TYPE`): its levels made in the model worker, written a slice a frame.
-      void readRawAtlas(atlas, this.device.limits.maxTextureDimension2D)
+      void streamRawAtlas(atlas, this.device.limits.maxTextureDimension2D)
         .then((raw) => {
-          if (!raw || stale()) return;
+          if (!raw || stale()) {
+            raw?.close();
+            return;
+          }
           const texture = this.device.createTexture({
             label: 'level atlas',
             size: [raw.width, raw.height],
             format: 'rgba8unorm',
-            mipLevelCount: raw.levels.length,
+            mipLevelCount: raw.levels,
             // Drawable too, only so the browser can clear each level on the card before the first slice is written
             // into it: otherwise it copies a level's worth of zeros over (256 MB for an 8k atlas, a 100 ms frame).
             usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
           });
-          const bytes = raw.levels.reduce((a, l) => a + l.byteLength, 0);
-          this.textureUploads.push({
-            texture,
-            levels: raw.levels,
-            width: raw.width,
-            height: raw.height,
-            level: 0,
-            row: 0,
-            stale,
-            done: () => put(texture, bytes),
-          });
+          const bytes = raw.bytes;
+          this.textureUploads.push({ texture, stream: raw, stale, done: () => put(texture, bytes) });
         })
         .catch(() => {
           // An atlas that will not read costs the texture, not the level.
@@ -3001,25 +2989,24 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
   private loadSurface(surface: Blob, made?: (texture: GPUTexture, bytes: number) => void): void {
     const token = this.atlasToken;
     const stale = () => token !== this.atlasToken || this.levelMeshes.length === 0;
-    void readRawAtlas(surface, this.device.limits.maxTextureDimension2D)
+    void streamRawAtlas(surface, this.device.limits.maxTextureDimension2D)
       .then((raw) => {
-        if (!raw || stale()) return;
+        if (!raw || stale()) {
+          raw?.close();
+          return;
+        }
         const texture = this.device.createTexture({
           label: 'level surface atlas',
           size: [raw.width, raw.height],
           format: 'rgba8unorm',
-          mipLevelCount: raw.levels.length,
+          mipLevelCount: raw.levels,
           // Drawable for the same reason as the colour atlas: cleared on the card, not by a level of zeros copied over.
           usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
         });
-        const bytes = raw.levels.reduce((a, l) => a + l.byteLength, 0);
+        const bytes = raw.bytes;
         this.textureUploads.push({
           texture,
-          levels: raw.levels,
-          width: raw.width,
-          height: raw.height,
-          level: 0,
-          row: 0,
+          stream: raw,
           stale,
           done: () => {
             if (made) return made(texture, bytes);

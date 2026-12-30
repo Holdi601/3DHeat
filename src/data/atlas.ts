@@ -879,3 +879,107 @@ export async function buildAtlas(
     surface,
   };
 }
+
+/** Rows of one mip level of a raw atlas, as `RawAtlasStream` hands them over: `rows` whole rows from `row` on. */
+export interface RawAtlasRows {
+  level: number;
+  row: number;
+  rows: number;
+  width: number;
+  data: Uint8Array;
+}
+
+/** Bytes a raw atlas stream reads at a time, and how far it reads ahead of the uploads. */
+export const RAW_STREAM_CHUNK = 1 << 20;
+export const RAW_STREAM_AHEAD = 16 << 20;
+
+/**
+ * A raw atlas read a few rows at a time, in order, a little ahead of its uploads: never the whole atlas in one
+ * buffer. Read whole (`readRawAtlas`), an 8k atlas with its mips was one 350 MB allocation on the page's thread
+ * and, once written, 350 MB for the collector to free: frames of 100 ms and more as a level's surface maps came in.
+ * The renderers `take` the next rows when they write (null: not read yet, try again next frame).
+ */
+export class RawAtlasStream {
+  readonly levels: number;
+  /** The bytes of all the levels read. */
+  readonly bytes: number;
+  private readonly queue: RawAtlasRows[] = [];
+  private queued = 0;
+  private level = 0;
+  private row = 0;
+  private reading = false;
+  private closed = false;
+  /** Set when a read failed: the stream gives nothing more. */
+  failed = false;
+
+  constructor(
+    readonly width: number,
+    readonly height: number,
+    private readonly pieces: Blob[],
+    private readonly chunk = RAW_STREAM_CHUNK,
+    private readonly ahead = RAW_STREAM_AHEAD,
+  ) {
+    this.levels = pieces.length;
+    this.bytes = pieces.reduce((a, p) => a + p.size, 0);
+    this.fill();
+  }
+
+  /** Width and height of mip level `level`. */
+  size(level: number): { w: number; h: number } {
+    return { w: Math.max(1, this.width >> level), h: Math.max(1, this.height >> level) };
+  }
+
+  /** Every row of every level handed over. */
+  get done(): boolean {
+    return !this.failed && !this.reading && this.level >= this.levels && this.queue.length === 0;
+  }
+
+  /** The next rows in order, or null where they are not read yet. */
+  take(): RawAtlasRows | null {
+    const next = this.queue.shift() ?? null;
+    if (next) this.queued -= next.data.byteLength;
+    this.fill();
+    return next;
+  }
+
+  /** Stops reading (the texture it was for is gone). */
+  close(): void {
+    this.closed = true;
+    this.queue.length = 0;
+    this.queued = 0;
+  }
+
+  private fill(): void {
+    if (this.reading || this.closed || this.failed || this.level >= this.levels || this.queued >= this.ahead) return;
+    const { w, h } = this.size(this.level);
+    const rows = Math.min(h - this.row, Math.max(1, Math.floor(this.chunk / (w * 4))));
+    const at = { level: this.level, row: this.row, rows, width: w };
+    const piece = this.pieces[this.level].slice(this.row * w * 4, (this.row + rows) * w * 4);
+    this.row += rows;
+    if (this.row >= h) {
+      this.row = 0;
+      this.level++;
+    }
+    this.reading = true;
+    void piece
+      .arrayBuffer()
+      .then((buf) => {
+        this.reading = false;
+        if (this.closed) return;
+        if (buf.byteLength !== rows * w * 4) throw new Error('raw atlas shorter than its head says');
+        this.queue.push({ ...at, data: new Uint8Array(buf) });
+        this.queued += buf.byteLength;
+        this.fill();
+      })
+      .catch(() => {
+        this.reading = false;
+        this.failed = true;
+      });
+  }
+}
+
+/** A raw atlas as a `RawAtlasStream` from the level at most `limit` on its longer side; null if `blob` is not one. */
+export async function streamRawAtlas(blob: Blob, limit = Infinity, mipCap = Infinity): Promise<RawAtlasStream | null> {
+  const pieces = await rawAtlasPieces(blob, limit, mipCap);
+  return pieces ? new RawAtlasStream(pieces.width, pieces.height, pieces.levels) : null;
+}

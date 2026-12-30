@@ -11,7 +11,7 @@ import { GlPost } from './post';
 import { GlPeople } from './people';
 import { GlTracks } from './tracks';
 import { GlDirField } from './dirField';
-import { ATLAS_MIP_LEVELS, isRawAtlas, readRawAtlas } from '../../data/atlas';
+import { ATLAS_MIP_LEVELS, isRawAtlas, streamRawAtlas, type RawAtlasStream } from '../../data/atlas';
 import { packLineStarts, type LineData } from '../../data/lines';
 import { CURVE_LUT_SIZE } from '../../state/curve';
 import type { Bounds, Dataset } from '../../state/types';
@@ -1443,11 +1443,8 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
   /** Raw atlases on their way (`loadAtlas`): rows of each level, within the same budget. */
   private readonly atlasUploads: {
     tex: WebGLTexture;
-    levels: Uint8Array[];
-    width: number;
-    height: number;
-    level: number;
-    row: number;
+    /** Its rows, read from the atlas's Blob a little ahead of the writes (never the whole atlas at once). */
+    stream: RawAtlasStream;
     token: number;
     /** The surface atlas (`loadAtlas` with `surface`), not the colour one. */
     surface?: boolean;
@@ -1533,29 +1530,28 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     }
     while (budget > 0 && this.atlasUploads.length > 0) {
       const t = this.atlasUploads[0];
-      if (t.token !== this.atlasToken || this.levelMeshes.length === 0) {
+      if (t.token !== this.atlasToken || this.levelMeshes.length === 0 || t.stream.failed) {
+        t.stream.close();
         gl.deleteTexture(t.tex);
         this.atlasUploads.shift();
         continue;
       }
-      const w = Math.max(1, t.width >> t.level);
-      const h = Math.max(1, t.height >> t.level);
-      const rows = Math.min(h - t.row, Math.max(1, Math.floor(Math.min(budget, GEOMETRY_WRITE_BYTES) / (w * 4))));
-      gl.bindTexture(gl.TEXTURE_2D, t.tex);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-      gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
-      gl.texSubImage2D(gl.TEXTURE_2D, t.level, 0, t.row, w, rows, gl.RGBA, gl.UNSIGNED_BYTE, t.levels[t.level], t.row * w * 4);
-      gl.bindTexture(gl.TEXTURE_2D, null);
-      budget = timeLeft() ? budget - rows * w * 4 : 0;
-      t.row += rows;
-      if (t.row < h) continue;
-      t.row = 0;
-      t.level++;
-      if (t.level < t.levels.length) continue;
+      if (!t.stream.done) {
+        // The next rows; not read from the Blob yet: the next frame writes them.
+        const c = t.stream.take();
+        if (!c) break;
+        gl.bindTexture(gl.TEXTURE_2D, t.tex);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+        gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
+        gl.texSubImage2D(gl.TEXTURE_2D, c.level, 0, c.row, c.width, c.rows, gl.RGBA, gl.UNSIGNED_BYTE, c.data);
+        gl.bindTexture(gl.TEXTURE_2D, null);
+        budget = timeLeft() ? budget - c.data.byteLength : 0;
+        continue;
+      }
       this.atlasUploads.shift();
-      const bytes = t.levels.reduce((a, l) => a + l.byteLength, 0);
+      const bytes = t.stream.bytes;
       if (t.made) t.made(t.tex, bytes);
       else this.putAtlas(t.tex, bytes, t.surface === true);
     }
@@ -1763,15 +1759,18 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     if (isRawAtlas(atlas)) {
       // Raw (`RAW_ATLAS_TYPE`): its levels made in the model worker, written a slice a frame (`flushGeometry`).
       const limit = (this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) as number) || 4096;
-      void readRawAtlas(atlas, limit)
+      void streamRawAtlas(atlas, limit)
         .then((raw) => {
-          if (!raw || token !== this.atlasToken || this.levelMeshes.length === 0) return;
+          if (!raw || token !== this.atlasToken || this.levelMeshes.length === 0) {
+            raw?.close();
+            return;
+          }
           const gl = this.gl;
           const tex = gl.createTexture();
           if (!tex) return;
           gl.bindTexture(gl.TEXTURE_2D, tex);
-          gl.texStorage2D(gl.TEXTURE_2D, raw.levels.length, gl.RGBA8, raw.width, raw.height);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, raw.levels.length - 1);
+          gl.texStorage2D(gl.TEXTURE_2D, raw.levels, gl.RGBA8, raw.width, raw.height);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, raw.levels - 1);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -1782,7 +1781,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
             gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, max));
           }
           gl.bindTexture(gl.TEXTURE_2D, null);
-          this.atlasUploads.push({ tex, levels: raw.levels, width: raw.width, height: raw.height, level: 0, row: 0, token, ...(surface ? { surface } : {}), ...(made ? { made } : {}) });
+          this.atlasUploads.push({ tex, stream: raw, token, ...(surface ? { surface } : {}), ...(made ? { made } : {}) });
         })
         .catch(() => {
           // An atlas that will not read costs the texture, not the level.
