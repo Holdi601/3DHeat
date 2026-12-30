@@ -15,6 +15,9 @@
 //! folder is `<levels>/../fake-game` when that exists (named by `--check --json`
 //! as `game:fakegame`); the install's items are `<levels>/.fake-items.txt`
 //! (`kind:id` a line), the catalogue made from them `<levels>/fakegame/catalog.json`.
+//! An item whose id starts with `unreadable` is one this version cannot read: never written into
+//! the catalogue, so it stays new after every extract. The game's build is `<levels>/.fake-build.txt`
+//! (else `1`).
 //! `sleep <s>` just waits (a stand-in for a game's program in its folder).
 //! With `<levels>/.fake-slow.txt` (a number) `check-new` first works for as many tenths of a
 //! second (a look; `.fake-slow-extract.txt`: an extract, a part of the first map written), each noted in `<levels>/.fake-ticks` (its process id, then the count).
@@ -104,7 +107,7 @@ fn catalog_state(levels: &Path) -> Option<&'static str> {
 
 fn write_catalog(levels: &Path) {
     std::fs::create_dir_all(levels.join("fakegame")).unwrap();
-    let list: Vec<Value> = items(levels).into_iter().map(|(k, i)| json!({ "kind": k, "id": i })).collect();
+    let list: Vec<Value> = items(levels).into_iter().filter(|(_, i)| !i.starts_with("unreadable")).map(|(k, i)| json!({ "kind": k, "id": i })).collect();
     std::fs::write(catalog_path(levels), json!({ "items": list }).to_string()).unwrap();
 }
 
@@ -154,7 +157,8 @@ fn check_new(id: &str, version: &str, levels: &Path, auto: bool) -> Value {
     }
     let cat = if found { catalog_state(levels) } else { None };
     let game = json!({
-        "game": "fakegame", "label": "Fake game", "found": found, "build": "1", "build_changed": false, "skipped": null,
+        "game": "fakegame", "label": "Fake game", "found": found,
+        "build": std::fs::read_to_string(levels.join(".fake-build.txt")).map(|b| b.trim().to_string()).unwrap_or_else(|_| "1".into()), "build_changed": false, "skipped": null,
         "counts": {}, "content_counts": {},
         "items": { "install": {}, "extracted": {}, "new": by_kind, "new_count": new.len(), "gone_count": 0 },
         "new_maps": if found { of(&["new"]) } else { vec![] },

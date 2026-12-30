@@ -39,6 +39,8 @@ Press **Add a folder** and type or browse to a folder. Everything the Library kn
 
 The dialog also lists folders found on this computer that are worth adding: the levels folder, the converted folder, the Watcher's sessions, Tacview's recordings, and the replay folders of games in your Steam libraries.
 
+The converted folders are listed without adding them: the Library's own (Settings), `converted` beside the levels folder and `converted` in the app's data folder, where the extractors' own converts write (`converted\<game>\...`). Each becomes a watched folder as soon as it exists (looked for every minute), unless a folder already listed holds it. One you take out stays out.
+
 A **watched** folder is looked at again every few minutes (Settings), so new replays appear by themselves. Press ⟳ next to a folder to look at it now.
 
 **Drives that are not there.** An unplugged drive or a NAS that is asleep shows its folder as *offline*. Nothing under it changes: its items keep their ratings, tags and notes, and come back when the drive does. **Renamed and moved files.** Rename a file or move it to another folder of the Library: its item goes with it, with rating, label, note, tags and collections. The Library knows it by its content, not by its name. A copy is an item of its own. A file that was deleted, or moved out of the Library's folders, shows as *missing*, with everything you set on it kept. The **Only missing files** filter lists them.

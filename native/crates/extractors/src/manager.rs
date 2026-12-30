@@ -214,6 +214,8 @@ pub(crate) struct Inner {
     pub(crate) status: HashMap<String, Status>,
     pub(crate) extracts: HashMap<String, Extract>,
     pub(crate) cancels: HashMap<String, Arc<tokio::sync::Notify>>,
+    /// Extracts asked for while the tool was busy extracting or looking: started one after the other.
+    pub(crate) queued: HashMap<String, std::collections::VecDeque<crate::maps::ExtractRequest>>,
     settings: Settings,
     /// Plugin installs under way (plugins.rs), and this user's folders as last read.
     pub(crate) plugin_jobs: HashMap<String, crate::plugins::PluginJob>,

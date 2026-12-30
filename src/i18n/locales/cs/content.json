@@ -23,5 +23,13 @@
   "content.never": "Zatím nehledáno. Hledá jednou za {hours} h, když máš hry zavřené.",
   "content.skipped.running": "{name}: nezkontrolováno, hra běžela. Brzy to zkusí znovu.",
   "content.skipped.updating": "{name}: nezkontrolováno, hra se aktualizovala. Brzy to zkusí znovu.",
-  "content.badge": "Nové: {count}"
+  "content.badge": "Nové: {count}",
+  "content.notice.newer": "{game}: {count, plural, one {# map or list was} other {# maps or lists were}} made by a newer extractor than yours. They stay as they are.",
+  "content.notice.again": "{game} was extracted again. {count, plural, one {# thing} other {# things}} could not be read by this version of the extractor.",
+  "content.notice.waitingRunning": "{game} is running. New things wait until you close the game.",
+  "content.notice.waitingUpdate": "{game} is updating. New things wait until the game update is done.",
+  "content.progress": "Extracting {done} of {total}…",
+  "content.queued": "{count, plural, one {# more waits.} other {# more wait.}}",
+  "content.button.cancel": "Cancel",
+  "content.working.extractingCount": "Adding new things in the background: {name} ({done} of {total})"
 }

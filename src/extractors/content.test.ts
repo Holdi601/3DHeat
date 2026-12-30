@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asking, isContentState, itemWord, noticeButton, noticesOf, noticeText, noticeWarning, pausedLine, pollMs, skippedLines, workingLine, type ContentState, type Notice } from './content';
+import { asking, isContentState, itemWord, noticeButton, noticesOf, noticeText, noticeWarning, pausedLine, pollMs, progressLine, skippedLines, workingLine, type ContentState, type Notice } from './content';
 
 const n = (p: Partial<Notice>): Notice => ({
   key: 'heat3d-x:g:maps',
@@ -64,6 +64,27 @@ describe('new content notices', () => {
     expect(pausedLine(state({ paused: 'playing' }))).toBe('The regular look waits until nothing plays.');
     expect(pausedLine(state({ paused: 'session' }))).toBe('The regular look waits until you are alone in the session.');
     expect(pausedLine(state({ paused: null }))).toBeNull();
+  });
+
+  it('tell without a button: made by a newer extractor, extracted again, waiting for the game (2026-12-23)', () => {
+    const newer = n({ kind: 'newer', count: 14, action: null });
+    expect(noticeText(newer)).toBe('Fake Racer: 14 maps or lists were made by a newer extractor than yours. They stay as they are.');
+    expect(noticeButton(newer)).toBeNull();
+    const again = n({ kind: 'again', count: 14, action: null, replaces: false });
+    expect(noticeText(again)).toBe('Fake Racer was extracted again. 14 things could not be read by this version of the extractor.');
+    expect(noticeButton(again)).toBeNull();
+    expect(noticeText(n({ kind: 'waiting', waits: 'updating', action: null }))).toBe('Fake Racer is updating. New things wait until the game update is done.');
+    expect(noticeText(n({ kind: 'waiting', waits: 'running', action: null }))).toBe('Fake Racer is running. New things wait until you close the game.');
+    expect(asking([newer, again, n({})])).toHaveLength(1);
+  });
+
+  it('show how far an extract is, and how many wait', () => {
+    const tool = { id: 'heat3d-x', name: 'Fake', source: 'index' as const, verb: 'check-new' as const, checkedAt: 1, skipped: null, error: null, checking: false, extracting: true, everyHours: 6 };
+    expect(progressLine({ ...tool, progress: { total: 12, done: 3, failed: 0, last: 'm3' }, queued: 0 })).toBe('Extracting 3 of 12…');
+    expect(progressLine({ ...tool, progress: { total: 12, done: 3, failed: 0, last: 'm3' }, queued: 2 })).toBe('Extracting 3 of 12… 2 more wait.');
+    expect(progressLine({ ...tool, progress: null })).toBe('Extracting…');
+    expect(progressLine({ ...tool, extracting: false })).toBeNull();
+    expect(workingLine(state({ tools: [{ ...tool, progress: { total: 12, done: 3, failed: 0, last: null } }] }))).toBe('Adding new things in the background: Fake (3 of 12)');
   });
 
   it('follow a running look closely, else every 20 seconds', () => {

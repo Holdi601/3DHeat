@@ -23,5 +23,13 @@
   "content.never": "还没有查找过。在你的游戏关闭时，每隔 {hours} 小时查找一次。",
   "content.skipped.running": "{name}：未查看，游戏正在运行。很快会再试一次。",
   "content.skipped.updating": "{name}：未查看，游戏正在更新。很快会再试一次。",
-  "content.badge": "{count} 项新内容"
+  "content.badge": "{count} 项新内容",
+  "content.notice.newer": "{game}: {count, plural, one {# map or list was} other {# maps or lists were}} made by a newer extractor than yours. They stay as they are.",
+  "content.notice.again": "{game} was extracted again. {count, plural, one {# thing} other {# things}} could not be read by this version of the extractor.",
+  "content.notice.waitingRunning": "{game} is running. New things wait until you close the game.",
+  "content.notice.waitingUpdate": "{game} is updating. New things wait until the game update is done.",
+  "content.progress": "Extracting {done} of {total}…",
+  "content.queued": "{count, plural, one {# more waits.} other {# more wait.}}",
+  "content.button.cancel": "Cancel",
+  "content.working.extractingCount": "Adding new things in the background: {name} ({done} of {total})"
 }

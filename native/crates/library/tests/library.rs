@@ -383,3 +383,43 @@ fn laps_keep_their_bookmarks() {
     // An item that is gone is passed over.
     assert_eq!(marks(&[999_999], json!([1.0])), json!([]));
 }
+
+/// 2026-12-23: a converter's matches (`converted\<game>`, beside the levels folder) were not in the
+/// user's Library, which had only the replays folder. The converted folders are listed by themselves;
+/// one the user took out stays out.
+#[test]
+fn converted_folders_are_listed_by_themselves() {
+    let t = tempfile::tempdir().unwrap();
+    let data = t.path().join("data");
+    let lib = Arc::new(Library::open(&data).unwrap());
+    let levels = t.path().join("work").join("levels");
+    let own = t.path().join("out");
+    lib.set_settings(Settings { output_dir: own.clone(), library_dir: t.path().join("library"), levels_dir: Some(levels.clone()), ..Default::default() }).unwrap();
+    let beside = t.path().join("work").join("converted");
+    assert_eq!(lib.converted_dirs(), [own.clone(), beside.clone(), data.join("converted")]);
+    // None made yet: nothing listed.
+    assert!(lib.list_converted().unwrap().is_empty());
+    // An extractor's own convert wrote a match beside the levels folder.
+    write(&beside.join("readyornot/RoN-Gas/m.3dheat"), &testkit::container("readyornot", "RoN-Gas", "m", "heat3d-ron", "0.2.1"));
+    let added = lib.list_converted().unwrap();
+    assert_eq!(added.len(), 1);
+    lib.scan_now(added[0]).unwrap();
+    assert_eq!(detail(&lib, find(&lib, "m.3dheat"))["game"], "readyornot");
+    assert!(lib.list_converted().unwrap().is_empty(), "listed once");
+    // A folder above it already holds it: not listed twice.
+    std::fs::create_dir_all(own.join("warthunder")).unwrap();
+    lib.add_root(t.path(), false).unwrap();
+    assert!(lib.list_converted().unwrap().is_empty());
+    // Taken out by the user: stays out.
+    let (_, roots) = call(&lib, "GET", "roots", "", Value::Null);
+    for r in roots.as_array().or_else(|| roots["roots"].as_array()).unwrap() {
+        lib.remove_root(r["id"].as_i64().unwrap()).unwrap();
+    }
+    // The one taken out stays out; the library's own folder, held by the folder above it until now, comes in.
+    let again = lib.list_converted().unwrap();
+    assert_eq!(again.len(), 1);
+    let path: String = lib.reader().unwrap().query_row("SELECT path FROM roots WHERE id = ?1", [again[0]], |r| r.get(0)).unwrap();
+    assert_eq!(PathBuf::from(path), heat3d_library::normal_path(&own));
+    lib.remove_root(again[0]).unwrap();
+    assert!(lib.list_converted().unwrap().is_empty(), "the user took them out");
+}

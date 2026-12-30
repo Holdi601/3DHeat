@@ -212,8 +212,66 @@ impl Library {
         Ok(id)
     }
 
+    /// Where converted matches land: the library's own output folder, and `converted` beside the levels
+    /// folder and in the data folder, where the extractors' own converts put them (the kit's
+    /// `paths.converted_dir`). Each is listed by itself (`list_converted`).
+    pub fn converted_dirs(&self) -> Vec<PathBuf> {
+        let mut v = vec![self.settings().output_dir];
+        if let Some(p) = self.levels_dir().parent() {
+            v.push(p.join("converted"));
+        }
+        v.push(self.data_dir.join("converted"));
+        let mut out: Vec<PathBuf> = vec![];
+        for p in v {
+            if !out.iter().any(|o| normal_path(o) == normal_path(&p)) {
+                out.push(p);
+            }
+        }
+        out
+    }
+
+    /// Adds the converted folders that are there as watched folders, unless one already holds them or
+    /// the user took one out (2026-12-23: a converter's matches were not in the Library, which had only
+    /// the replays folder). Gives the folders added.
+    pub fn list_converted(&self) -> Result<Vec<i64>> {
+        let have: Vec<PathBuf> = {
+            let c = self.reader()?;
+            let mut st = c.prepare("SELECT path FROM roots")?;
+            let v = st.query_map([], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+            v.into_iter().map(PathBuf::from).collect()
+        };
+        let dropped = self.dropped_converted();
+        let mut added = vec![];
+        for d in self.converted_dirs() {
+            if !d.is_dir() {
+                continue;
+            }
+            let n = normal_path(&d);
+            if have.iter().any(|h| n.starts_with(h)) || dropped.iter().any(|x| *x == n) {
+                continue;
+            }
+            added.push(self.add_root(&n, true)?);
+        }
+        Ok(added)
+    }
+
+    /// Converted folders the user took out of the Library: not added again by themselves.
+    fn dropped_converted(&self) -> Vec<PathBuf> {
+        self.reader().ok().and_then(|c| db::kv_get(&c, "converted-dropped")).and_then(|s| serde_json::from_str::<Vec<PathBuf>>(&s).ok()).unwrap_or_default()
+    }
+
     /// Takes a folder out; its items go (files stay where they are). Items another root holds stay.
     pub fn remove_root(&self, id: i64) -> Result<usize> {
+        let path: Option<String> = self.reader()?.query_row("SELECT path FROM roots WHERE id = ?1", params![id], |r| r.get(0)).ok();
+        if let Some(p) = path.map(PathBuf::from) {
+            if self.converted_dirs().iter().any(|d| normal_path(d) == p) {
+                let mut dropped = self.dropped_converted();
+                if !dropped.contains(&p) {
+                    dropped.push(p);
+                    db::kv_set(&*self.writer()?, "converted-dropped", &serde_json::to_string(&dropped)?)?;
+                }
+            }
+        }
         let mut c = self.writer()?;
         let tx = c.transaction()?;
         let n = tx.execute("DELETE FROM items WHERE root = ?1", params![id])?;
@@ -286,6 +344,19 @@ impl Library {
                 let _ = self.deep_wake.wait_timeout(g, Duration::from_secs(20));
             }
         }
+    }
+
+    /// Lists the converted folders by themselves (`list_converted`), now and every minute after, as soon
+    /// as a converter made one. The app and `3dheat library serve` start it; a test's library does not
+    /// (it would take in the folders beside the levels folder its machine names).
+    pub fn start_listing_converted(self: &Arc<Self>) {
+        let l = self.clone();
+        let _ = std::thread::Builder::new().name("heat3d-library-converted".into()).spawn(move || loop {
+            if let Err(e) = l.list_converted() {
+                eprintln!("3DHeat Library: the converted folders: {e:#}");
+            }
+            std::thread::sleep(Duration::from_secs(60));
+        });
     }
 
     fn watch_loop(&self) {

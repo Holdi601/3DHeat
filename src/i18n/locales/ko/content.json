@@ -23,5 +23,13 @@
   "content.never": "아직 찾지 않았습니다. 게임이 꺼져 있을 때 {hours}시간마다 찾습니다.",
   "content.skipped.running": "{name}: 게임이 실행 중이라 보지 못했습니다. 곧 다시 시도합니다.",
   "content.skipped.updating": "{name}: 게임이 업데이트 중이라 보지 못했습니다. 곧 다시 시도합니다.",
-  "content.badge": "새 항목 {count}개"
+  "content.badge": "새 항목 {count}개",
+  "content.notice.newer": "{game}: {count, plural, one {# map or list was} other {# maps or lists were}} made by a newer extractor than yours. They stay as they are.",
+  "content.notice.again": "{game} was extracted again. {count, plural, one {# thing} other {# things}} could not be read by this version of the extractor.",
+  "content.notice.waitingRunning": "{game} is running. New things wait until you close the game.",
+  "content.notice.waitingUpdate": "{game} is updating. New things wait until the game update is done.",
+  "content.progress": "Extracting {done} of {total}…",
+  "content.queued": "{count, plural, one {# more waits.} other {# more wait.}}",
+  "content.button.cancel": "Cancel",
+  "content.working.extractingCount": "Adding new things in the background: {name} ({done} of {total})"
 }

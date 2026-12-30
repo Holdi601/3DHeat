@@ -45,6 +45,14 @@
 //! half minute) no round begins, and one under way is held still, not ended. An app
 //! started hidden for a test never looks by itself (`automatic`).
 //!
+//! What the notices offer (2026-12-23, after an app's older extractors had replaced maps newer ones
+//! made): an entry a newer extractor than the installed one made (its record, `.heat3d-extract.json`,
+//! or the tool's own `status --json`) is never offered to be replaced, only told (`newer`); an Update
+//! whose look after it finds the same set with the same tool version and game build is put away by
+//! itself and told once (`again`); a game that runs or updates offers nothing until it is done
+//! (`waiting`). The manager's extracts wait their turn while the tool is busy, and the state says how
+//! far one is (`progress`, `queued`).
+//!
 //! Served by `route` as `GET /content`, `POST /content/quiet[?why=playing|session]`, `POST /content/check[?id=]`,
 //! `POST /content/dismiss?key=&sig=`, `POST /content/settings?autoExtractNew=0|1`.
 
@@ -362,6 +370,14 @@ pub struct GameContent {
     /// What the check extracted by itself (new only), and what failed.
     pub auto_extracted: Vec<String>,
     pub failed: Vec<Failed>,
+    /// Taken out of the replace lists here (`hold_back_newer`): made by a newer extractor than the one
+    /// installed, so never offered to be made again by the older one (map ids, `content:<id>`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub made_newer: Vec<String>,
+    /// Which version made an entry of the replace lists, where an older tool's `status --json` says so
+    /// (map ids, `content:<id>`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub made_by: BTreeMap<String, String>,
 }
 
 /// What one tool found, as the last check left it.
@@ -445,6 +461,7 @@ pub fn parse_status_file(bytes: &[u8], tool: &str) -> Result<ToolContent, String
                 new_items,
                 auto_extracted: ids(g.get("auto_extracted"), None),
                 failed,
+                ..Default::default()
             })
         })
         .collect();
@@ -458,6 +475,10 @@ pub fn from_map_status(tool: &str, s: &Status) -> ToolContent {
         .iter()
         .map(|g| {
             let of = |list: &[crate::maps::MapLine], states: &[&str]| list.iter().filter(|m| states.contains(&m.state.as_str())).map(|m| m.id.clone()).collect::<Vec<_>>();
+            let replaced = |m: &&crate::maps::MapLine| m.state == "changed" || m.state == "outdated";
+            let made_by = g.maps.iter().filter(replaced).filter_map(|m| Some((m.id.clone(), m.extracted_version.clone()?)))
+                .chain(g.content.iter().filter(replaced).filter_map(|m| Some((format!("content:{}", m.id), m.extracted_version.clone()?))))
+                .collect();
             GameContent {
                 game: g.game.clone(),
                 label: g.label.clone(),
@@ -467,11 +488,131 @@ pub fn from_map_status(tool: &str, s: &Status) -> ToolContent {
                 replace_maps: of(&g.maps, &["changed", "outdated"]),
                 new_content: of(&g.content, &["new"]),
                 replace_content: of(&g.content, &["changed", "outdated"]),
+                made_by,
                 ..Default::default()
             }
         })
         .collect();
     ToolContent { tool: tool.into(), tool_version: s.version.clone(), at: None, games }
+}
+
+// ------------------------------------------------------------------ made by a newer extractor
+
+/// The kit's record of what a tool extracted, `<levels>[/<folder>]/.heat3d-extract.json`.
+pub const EXTRACT_RECORD: &str = ".heat3d-extract.json";
+const MAX_RECORD: u64 = 64 << 20;
+
+/// One record: its folder's name, its tool, and per entry (map id or `content:<id>`, lower case) the
+/// version that made it and the game's build then.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Record {
+    pub folder: String,
+    pub extractor: Option<String>,
+    pub entries: HashMap<String, (String, Option<String>)>,
+}
+
+/// Reads a record (`folder`: the name of the folder it lies in, "" for the levels folder itself).
+pub fn parse_record(folder: &str, bytes: &[u8]) -> Option<Record> {
+    let v: Value = serde_json::from_slice(bytes).ok()?;
+    let entries = v.get("entries")?.as_object()?;
+    Some(Record {
+        folder: folder.to_string(),
+        extractor: v.get("extractor").and_then(Value::as_str).map(|x| clip(x, 200)),
+        entries: entries
+            .iter()
+            .take(100_000)
+            .filter_map(|(k, e)| {
+                let ver = e.get("extractor_version").and_then(Value::as_str)?;
+                let build = e.get("game_build").and_then(|b| b.as_str().map(|x| clip(x, 100)).or_else(|| b.as_u64().map(|n| n.to_string())));
+                Some((k.to_lowercase(), (clip(ver, 64), build)))
+            })
+            .collect(),
+    })
+}
+
+/// Letters and digits only, lower case: a game key against a folder's name.
+fn plain(s: &str) -> String {
+    s.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_lowercase()).collect()
+}
+
+/// Which version of `tool` made `id` (a map id or `content:<id>`) of `game`, whose build now is `build`,
+/// by the records. Where several of the tool's records hold the id (one tool, several games), the one
+/// in the game's own folder decides, else the one made on the game's current build, else the newest
+/// (so an older tool is never offered to replace what a newer one may have made).
+pub fn made_with(records: &[Record], tool: &str, game: &str, build: Option<&str>, id: &str) -> Option<String> {
+    let id = id.to_lowercase();
+    let held: Vec<(&Record, &(String, Option<String>))> =
+        records.iter().filter(|r| r.extractor.as_deref().is_none_or(|x| x == tool)).filter_map(|r| r.entries.get(&id).map(|e| (r, e))).collect();
+    if held.len() <= 1 {
+        return held.first().map(|(_, e)| e.0.clone());
+    }
+    let g = plain(game);
+    if let Some((_, e)) = held.iter().find(|(r, _)| !g.is_empty() && plain(&r.folder) == g) {
+        return Some(e.0.clone());
+    }
+    let same_build: Vec<_> = held.iter().filter(|(_, e)| build.is_some() && e.1.as_deref() == build).collect();
+    if same_build.len() == 1 {
+        return Some(same_build[0].1 .0.clone());
+    }
+    held.iter().map(|(_, e)| e.0.clone()).max_by(|a, b| heat3d_plugins::compare_versions(a, b))
+}
+
+/// Whether `made` is a newer version than `installed` (both have to read as versions).
+pub fn newer_than(made: &str, installed: &str) -> bool {
+    heat3d_plugins::parse_version(made).is_some()
+        && heat3d_plugins::parse_version(installed).is_some()
+        && heat3d_plugins::compare_versions(made, installed) == std::cmp::Ordering::Greater
+}
+
+/// Takes out of the replace lists what a newer extractor than the one installed (`installed`) made:
+/// the older one would make it again worse (2026-12-23: an app's older tools replaced maps newer
+/// ones had made). `made(game, id)` says which version made an entry (map id or `content:<id>`), where
+/// the tool's own answer (`made_by`) does not. Made by another but older version stays offered.
+pub fn hold_back_newer(c: &mut ToolContent, installed: &str, made: impl Fn(&GameContent, &str) -> Option<String>) {
+    for g in &mut c.games {
+        let mut held = vec![];
+        let mut keep = |id: String, g: &GameContent| {
+            let v = g.made_by.get(&id).cloned().or_else(|| made(g, &id));
+            if v.is_some_and(|v| newer_than(&v, installed)) {
+                held.push(id);
+                false
+            } else {
+                true
+            }
+        };
+        let view = g.clone();
+        g.replace_maps.retain(|id| keep(id.clone(), &view));
+        g.replace_content.retain(|id| keep(format!("content:{id}"), &view));
+        g.made_newer.extend(held);
+    }
+}
+
+/// The records in the levels folder and the folders right below it.
+fn read_records(levels: &Path, cache: &mut HashMap<PathBuf, (SystemTime, u64, Option<Record>)>) -> Vec<Record> {
+    let below = std::fs::read_dir(levels).into_iter().flatten().flatten().take(5000).map(|e| e.path());
+    let mut out = vec![];
+    let mut alive = BTreeSet::new();
+    for d in std::iter::once(levels.to_path_buf()).chain(below) {
+        let f = d.join(EXTRACT_RECORD);
+        let Ok(meta) = std::fs::metadata(&f) else { continue };
+        let (Ok(t), len) = (meta.modified(), meta.len()) else { continue };
+        if len > MAX_RECORD {
+            continue;
+        }
+        alive.insert(f.clone());
+        if let Some((ct, cl, r)) = cache.get(&f) {
+            if *ct == t && *cl == len {
+                out.extend(r.clone());
+                continue;
+            }
+        }
+        let folder = if d == levels { String::new() } else { d.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default() };
+        let r = std::fs::read(&f).ok().and_then(|b| parse_record(&folder, &b));
+        cache.insert(f, (t, len, r.clone()));
+        out.extend(r);
+    }
+    cache.retain(|k, _| alive.contains(k));
+    out
 }
 
 // ------------------------------------------------------------------ notices
@@ -487,7 +628,10 @@ pub struct Notice {
     pub label: String,
     /// `maps` (new maps or courses), `content` (a new catalogue or model pack), `items` (new
     /// vehicles, weapons ... in the install), `replace` (extracted ones whose game files
-    /// changed), `added` (what the check extracted by itself).
+    /// changed), `added` (what the check extracted by itself). Told only, never with a button:
+    /// `newer` (made by a newer extractor than the one installed: left as they are), `again` (updated,
+    /// and the look after it found the same: this version cannot read those), `waiting` (the game runs
+    /// or updates: what it offered waits until it is done, `waits`).
     pub kind: &'static str,
     pub count: u64,
     /// A few of the ids (the first 12), for the list under the line.
@@ -499,6 +643,9 @@ pub struct Notice {
     /// The extract to start (`POST /extract/<tool>` with this as the body), or none for a notice that only tells.
     pub action: Option<Value>,
     pub sig: String,
+    /// A `waiting` notice: `running` or `updating`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waits: Option<String>,
 }
 
 fn sig(parts: &[&str], list: &[String]) -> String {
@@ -541,6 +688,7 @@ pub fn notices(c: &ToolContent, seen: &BTreeMap<String, String>) -> Vec<Notice> 
                 replaces,
                 action,
                 sig,
+                waits: None,
             });
         };
         push("maps", g.new_maps.len(), &g.new_maps, vec![], false, Some(json!({ "game": g.game, "new": true })), "");
@@ -554,6 +702,77 @@ pub fn notices(c: &ToolContent, seen: &BTreeMap<String, String>) -> Vec<Notice> 
         let replace: Vec<String> = g.replace_maps.iter().chain(content.iter()).cloned().collect();
         push("replace", replace.len(), &replace, vec![], true, Some(json!({ "game": g.game, "maps": g.replace_maps, "content": content })), "");
         push("added", g.auto_extracted.len(), &g.auto_extracted, vec![], false, None, c.at.as_deref().unwrap_or(""));
+        push("newer", g.made_newer.len(), &g.made_newer, vec![], false, None, "");
+    }
+    out
+}
+
+/// What an Update was tried on: the notice's set then, with the tool's version and the game's build.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Tried {
+    pub sig: String,
+    pub tool_version: Option<String>,
+    pub build: Option<String>,
+    /// When that extract ended (seconds since 1970): only a look after it counts.
+    pub at: u64,
+}
+
+/// After an Update: a notice whose set the look after it (`looked`: when the tool was last asked, and
+/// answered) found the same, with the same tool version and game build, is put away by itself and
+/// said once as `again` ("extracted again; N could not be read by this version"). Anything else
+/// changed (the game, the tool, the set): the notice is offered as before.
+pub fn settle(list: Vec<Notice>, tried: &BTreeMap<String, Tried>, version: Option<&str>, build_of: impl Fn(&str) -> Option<String>, looked: Option<u64>, seen: &BTreeMap<String, String>) -> Vec<Notice> {
+    list.into_iter()
+        .filter_map(|n| {
+            let same = n.action.is_some()
+                && tried.get(&n.key).is_some_and(|t| t.sig == n.sig && t.tool_version.as_deref() == version && t.build == build_of(&n.game) && looked.is_some_and(|l| l >= t.at));
+            if !same {
+                return Some(n);
+            }
+            let key = format!("{}:again", n.key);
+            let sig = sig(&["again", &n.count.to_string(), &n.sig], &[]);
+            (seen.get(&key) != Some(&sig)).then(|| Notice { key, kind: "again", replaces: false, action: None, sig, ..n })
+        })
+        .collect()
+}
+
+/// Games that run or update (`busy`: game -> `running` / `updating`): what their notices offered waits,
+/// told as one `waiting` notice per game, no button (the result may be one from before the game
+/// changed, 2026-12-23).
+pub fn wait_for_games(list: Vec<Notice>, busy: &BTreeMap<String, String>, seen: &BTreeMap<String, String>) -> Vec<Notice> {
+    let mut out = vec![];
+    let mut held: BTreeMap<String, Vec<Notice>> = BTreeMap::new();
+    for n in list {
+        if n.action.is_some() && busy.contains_key(&n.game) {
+            held.entry(n.game.clone()).or_default().push(n);
+        } else {
+            out.push(n);
+        }
+    }
+    for (game, list) in held {
+        let why = busy[&game].clone();
+        let first = &list[0];
+        let key = format!("{}:{game}:waiting", first.tool);
+        let sigs: Vec<String> = list.iter().map(|n| n.sig.clone()).collect();
+        let sig = sig(&["waiting", &why], &sigs);
+        if seen.get(&key) == Some(&sig) {
+            continue;
+        }
+        out.push(Notice {
+            key,
+            tool: first.tool.clone(),
+            game,
+            label: first.label.clone(),
+            kind: "waiting",
+            count: list.iter().map(|n| n.count).sum(),
+            ids: vec![],
+            item_kinds: vec![],
+            replaces: false,
+            action: None,
+            sig,
+            waits: Some(why),
+        });
     }
     out
 }
@@ -581,6 +800,9 @@ pub struct ToolRun {
     pub error: Option<String>,
     /// An older tool's result (it writes no status file).
     pub fallback: Option<ToolContent>,
+    /// Its games that ran or updated then (game -> `running` / `updating`): left out of the look.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub busy_games: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -593,6 +815,9 @@ struct Saved {
     seen: BTreeMap<String, String>,
     #[serde(default)]
     last_round: Option<u64>,
+    /// Notices an Update was tried on (`settle`): key -> what it was tried on.
+    #[serde(default)]
+    tried: BTreeMap<String, Tried>,
 }
 
 impl Saved {
@@ -615,6 +840,11 @@ impl Saved {
         for (k, v) in other.seen {
             self.seen.entry(k).or_insert(v);
         }
+        for (k, t) in other.tried {
+            if self.tried.get(&k).is_none_or(|mine| t.at > mine.at) {
+                self.tried.insert(k, t);
+            }
+        }
         self.last_round = self.last_round.max(other.last_round);
     }
 }
@@ -627,8 +857,11 @@ struct WatchInner {
     /// Per installed version, how the tool is asked (from its `--help`).
     verbs: HashMap<(String, String), Option<Verb>>,
     round: bool,
-    /// Looks asked for after an extract, not begun yet (the state says "looking" meanwhile).
+    /// Looks asked for after an extract, not begun yet (the state says "looking" meanwhile), and by tool.
     pending: usize,
+    pending_tools: BTreeMap<String, usize>,
+    /// The extract records as last read (`read_records`), by file.
+    records: HashMap<PathBuf, (SystemTime, u64, Option<Record>)>,
     /// The round under way keeps still while the page asks for it (the regular one; not one the user started).
     yields: bool,
 }
@@ -879,6 +1112,7 @@ async fn ask_tool(m: &Arc<Manager>, t: &Tool, auto: bool, yields: bool) -> ToolR
     let procs = tokio::task::spawn_blocking(processes).await.unwrap_or_default();
     let at = SystemTime::now();
     let busy: Vec<(String, Option<&'static str>)> = installs.iter().map(|(k, p)| (k.clone(), game_busy(p, &procs, &names, at))).collect();
+    run.busy_games = busy.iter().filter_map(|(k, b)| b.map(|b| (k.clone(), b.to_string()))).collect();
     let free: Vec<&String> = busy.iter().filter(|(_, b)| b.is_none()).map(|(k, _)| k).collect();
     if free.is_empty() {
         let why = if busy.iter().any(|(_, b)| *b == Some("running")) { "running" } else { "updating" };
@@ -914,6 +1148,8 @@ async fn ask_tool(m: &Arc<Manager>, t: &Tool, auto: bool, yields: bool) -> ToolR
         }
     }
     m.watch.inner.lock().unwrap().checking.remove(&t.id);
+    // An Update clicked while it looked waited for the look.
+    m.start_queued(&t.id);
     run
 }
 
@@ -967,8 +1203,18 @@ async fn round(m: &Arc<Manager>, only: Option<Vec<String>>, auto: Option<bool>, 
             let run = ask_tool(m, &t, auto, yields).await;
             {
                 let mut inner = m.watch.inner.lock().unwrap();
-                let fallback = run.fallback.clone().or_else(|| inner.saved.tools.get(&t.id).and_then(|r| r.fallback.clone()).filter(|_| run.verb == Some(Verb::Status)));
-                inner.saved.tools.insert(t.id.clone(), ToolRun { fallback, ..run });
+                let before = inner.saved.tools.get(&t.id).cloned();
+                let run = match before {
+                    // The tool was in use (an extract): what the last look found stays, asked again soon.
+                    Some(b) if run.skipped.as_deref() == Some("busy") => ToolRun { at: run.at, skipped: run.skipped, ..b },
+                    // Its games ran or updated: what it found before stays (shown as waiting), asked again soon.
+                    Some(b) if retry(&run) => ToolRun { verb: b.verb, fallback: b.fallback, ..run },
+                    b => {
+                        let fallback = run.fallback.clone().or_else(|| b.and_then(|r| r.fallback).filter(|_| run.verb == Some(Verb::Status)));
+                        ToolRun { fallback, ..run }
+                    }
+                };
+                inner.saved.tools.insert(t.id.clone(), run);
             }
             m.watch.save();
         }
@@ -1049,9 +1295,13 @@ pub async fn look_as_scheduled(m: &Arc<Manager>, id: &str) -> bool {
 /// After an extract of `id` ended: looked at again (nothing extracted by itself), so its notices follow.
 pub fn after_extract(m: &Arc<Manager>, id: &str) {
     let (m, id) = (m.clone(), id.to_string());
-    m.watch.inner.lock().unwrap().pending += 1;
+    {
+        let mut inner = m.watch.inner.lock().unwrap();
+        inner.pending += 1;
+        *inner.pending_tools.entry(id.clone()).or_default() += 1;
+    }
     tokio::spawn(async move {
-        let _done = Pending(m.clone());
+        let _done = Pending(m.clone(), id.clone());
         // The extract is said to be over first (called just before, so the state never looks idle between).
         for _ in 0..600 {
             if !m.inner.lock().unwrap().extracts.get(&id).is_some_and(|x| x.running) {
@@ -1071,13 +1321,78 @@ pub fn after_extract(m: &Arc<Manager>, id: &str) {
 }
 
 /// Counts a pending look down when it ends (or gives up).
-struct Pending(Arc<Manager>);
+struct Pending(Arc<Manager>, String);
 
 impl Drop for Pending {
     fn drop(&mut self) {
         let mut inner = self.0.watch.inner.lock().unwrap();
         inner.pending = inner.pending.saturating_sub(1);
+        if let Some(n) = inner.pending_tools.get_mut(&self.1) {
+            *n -= 1;
+            if *n == 0 {
+                inner.pending_tools.remove(&self.1);
+            }
+        }
     }
+}
+
+/// The tool's result as the user sees it, and its notices before what the user put away, an Update
+/// tried and a running game change them: what a newer extractor made held back (`hold_back_newer`).
+fn offered(m: &Manager, t: &Tool, run: Option<&ToolRun>, seen: &BTreeMap<String, String>) -> (Option<ToolContent>, Option<String>, Vec<Notice>) {
+    let content = match run.and_then(|r| r.verb) {
+        Some(Verb::Status) => run.and_then(|r| r.fallback.clone()).map(Ok),
+        _ => read_status_file(m, &t.id),
+    };
+    let (mut content, error) = match content {
+        Some(Ok(c)) => (Some(c), run.and_then(|r| r.error.clone())),
+        Some(Err(e)) => (None, Some(e)),
+        None => (None, run.and_then(|r| r.error.clone())),
+    };
+    let Some(c) = content.as_mut() else { return (None, error, vec![]) };
+    if c.games.iter().any(|g| !g.replace_maps.is_empty() || !g.replace_content.is_empty()) {
+        let kept = m.inner.lock().unwrap().status.get(&t.id).cloned();
+        let records = {
+            let mut inner = m.watch.inner.lock().unwrap();
+            read_records(&m.levels(), &mut inner.records)
+        };
+        hold_back_newer(c, &t.version, |g, id| {
+            // The tool's own `status --json`, as the panel keeps it, knows its games apart; else the records.
+            let line = kept.as_ref().and_then(|s| s.games.iter().find(|x| x.game == g.game)).and_then(|x| match id.strip_prefix("content:") {
+                Some(cid) => x.content.iter().find(|l| l.id == cid),
+                None => x.maps.iter().find(|l| l.id == id),
+            });
+            line.and_then(|l| l.extracted_version.clone()).or_else(|| made_with(&records, &t.id, &g.game, g.build.as_deref(), id))
+        });
+    }
+    let list = notices(c, seen);
+    (content, error, list)
+}
+
+/// The notices of the tool whose button starts exactly `req` (an extract about to start): what it is tried on.
+pub(crate) fn acting_on(m: &Manager, id: &str, req: &crate::maps::ExtractRequest) -> Vec<(String, Tried)> {
+    let Some(t) = tools(m).into_iter().find(|t| t.id == id) else { return vec![] };
+    let run = m.watch.inner.lock().unwrap().saved.tools.get(id).cloned();
+    let (content, _, list) = offered(m, &t, run.as_ref(), &BTreeMap::new());
+    let build_of = |game: &str| content.as_ref().and_then(|c| c.games.iter().find(|g| g.game == game)).and_then(|g| g.build.clone());
+    list.into_iter()
+        .filter(|n| n.action.as_ref().and_then(|a| serde_json::from_value::<crate::maps::ExtractRequest>(a.clone()).ok()).is_some_and(|r| r == *req))
+        .map(|n| (n.key.clone(), Tried { sig: n.sig.clone(), tool_version: Some(t.version.clone()), build: build_of(&n.game), at: 0 }))
+        .collect()
+}
+
+/// The extract of those notices ended: kept, so the look after it can tell the same set from a new one.
+pub(crate) fn tried(m: &Manager, list: Vec<(String, Tried)>) {
+    if list.is_empty() {
+        return;
+    }
+    let at = now();
+    {
+        let mut inner = m.watch.inner.lock().unwrap();
+        for (k, t) in list {
+            inner.saved.tried.insert(k, Tried { at, ..t });
+        }
+    }
+    m.watch.save();
 }
 
 /// Puts a notice away until its set changes.
@@ -1099,9 +1414,9 @@ pub fn set_auto_extract(m: &Manager, on: bool) -> Result<(), String> {
 pub fn state(m: &Manager) -> Value {
     let s = m.watch.schedule;
     let inner_tools = tools(m);
-    let (saved, checking, round, yields) = {
+    let (saved, checking, round, yields, pending) = {
         let i = m.watch.inner.lock().unwrap();
-        (i.saved.clone(), i.checking.clone(), i.round || i.pending > 0, i.round && i.yields)
+        (i.saved.clone(), i.checking.clone(), i.round || i.pending > 0, i.round && i.yields, i.pending_tools.clone())
     };
     let quiet = m.watch.quiet();
     let mut all = vec![];
@@ -1110,18 +1425,26 @@ pub fn state(m: &Manager) -> Value {
         .iter()
         .map(|t| {
             let run = saved.tools.get(&t.id);
-            let content = match run.and_then(|r| r.verb) {
-                Some(Verb::Status) => run.and_then(|r| r.fallback.clone()).map(Ok),
-                _ => read_status_file(m, &t.id),
+            let (content, error, list) = offered(m, t, run, &saved.seen);
+            let (extracting, progress, queued) = {
+                let inner = m.inner.lock().unwrap();
+                let x = inner.extracts.get(&t.id).filter(|x| x.running);
+                let progress = x.map(|x| json!({ "total": x.total, "done": x.ok + x.failed, "failed": x.failed, "last": x.maps.last().map(|d| d.id.clone()) }));
+                (x.is_some(), progress, inner.queued.get(&t.id).map_or(0, |q| q.len()))
             };
-            let (content, error) = match content {
-                Some(Ok(c)) => (Some(c), run.and_then(|r| r.error.clone())),
-                Some(Err(e)) => (None, Some(e)),
-                None => (None, run.and_then(|r| r.error.clone())),
-            };
-            let extracting = m.inner.lock().unwrap().extracts.get(&t.id).is_some_and(|x| x.running);
             if let Some(c) = &content {
-                all.extend(notices(c, &saved.seen));
+                // The look after an Update found the same: put away by itself, said once.
+                let looked = run.filter(|r| r.skipped.is_none() && r.error.is_none()).map(|r| r.at);
+                let build_of = |game: &str| c.games.iter().find(|g| g.game == game).and_then(|g| g.build.clone());
+                let list = settle(list, &saved.tried, Some(&t.version), build_of, looked, &saved.seen);
+                // Its game runs or updates: nothing offered until that is done.
+                let mut busy: BTreeMap<String, String> = run.map(|r| r.busy_games.clone()).unwrap_or_default();
+                for g in &c.games {
+                    if let Some(why) = &g.skipped {
+                        busy.entry(g.game.clone()).or_insert_with(|| why.clone());
+                    }
+                }
+                all.extend(wait_for_games(list, &busy, &saved.seen));
             }
             let last = last_of(run);
             let due = s.due_at(m.watch.since, last, t.every(&s));
@@ -1134,8 +1457,10 @@ pub fn state(m: &Manager) -> Value {
                 "checkedAt": run.map(|r| r.at),
                 "skipped": run.and_then(|r| r.skipped.clone()),
                 "error": error,
-                "checking": checking.contains(&t.id),
+                "checking": checking.contains(&t.id) || pending.contains_key(&t.id),
                 "extracting": extracting,
+                "progress": progress,
+                "queued": queued,
                 "everyHours": t.every(&s) / HOUR,
                 "content": content,
             })
@@ -1398,6 +1723,97 @@ mod tests {
         assert!(c.games[0].auto_extracted.is_empty());
         let n = notices(&c, &BTreeMap::new());
         assert_eq!(n.iter().map(|n| n.kind).collect::<Vec<_>>(), ["maps", "replace"]);
+    }
+
+    #[test]
+    fn what_a_newer_extractor_made_is_never_offered_to_an_older_one() {
+        assert!(newer_than("0.11.0", "0.9.0") && newer_than("1.7.0", "1.6.0") && newer_than("v2.0", "1.99.9"));
+        assert!(!newer_than("0.9.0", "0.11.0") && !newer_than("1.6.0", "1.6.0") && !newer_than("dev", "1.0.0") && !newer_than("2.0.0", "?"));
+        // One tool, several games, each its own folder: the game's own folder, else its build, else the newest.
+        let rec = |folder: &str, entries: &[(&str, &str, Option<&str>)]| {
+            let e: serde_json::Map<String, Value> = entries.iter().map(|(k, v, b)| (k.to_string(), json!({ "extractor_version": v, "game_build": b }))).collect();
+            parse_record(folder, json!({ "schema": 1, "extractor": "heat3d-bf", "entries": e }).to_string().as_bytes()).unwrap()
+        };
+        let records = vec![
+            rec("battlefield-4", &[("content:catalog", "0.6.0", Some("b4")), ("Zavod", "0.6.0", Some("b4"))]),
+            rec("battlefield-6", &[("content:catalog", "0.12.0", Some("b6")), ("Cairo", "0.12.0", Some("b6"))]),
+            rec("il2", &[("Kuban", "0.11.0", None)]),
+        ];
+        assert_eq!(made_with(&records, "heat3d-bf", "bf6", None, "cairo").as_deref(), Some("0.12.0"), "one record holds it");
+        assert_eq!(made_with(&records, "heat3d-bf", "bf4", Some("b4"), "content:catalog").as_deref(), Some("0.6.0"), "by the game's build");
+        assert_eq!(made_with(&records, "heat3d-bf", "battlefield4", None, "content:catalog").as_deref(), Some("0.6.0"), "by its folder");
+        assert_eq!(made_with(&records, "heat3d-bf", "bf4", None, "content:catalog").as_deref(), Some("0.12.0"), "unsure: the newest");
+        assert_eq!(made_with(&records, "heat3d-other", "bf6", None, "Cairo"), None, "another tool's record");
+        // The check says Kuban changed (made by another version): 0.11.0 made it, 0.9.0 is installed.
+        let mut c = ToolContent {
+            tool: "heat3d-bf".into(),
+            games: vec![GameContent { game: "il2".into(), label: "IL-2".into(), found: true, replace_maps: vec!["Kuban".into(), "Moscow".into()], ..Default::default() }],
+            ..Default::default()
+        };
+        let made = |_: &GameContent, id: &str| made_with(&records, "heat3d-bf", "il2", None, id).or_else(|| (id == "Moscow").then(|| "0.8.0".into()));
+        hold_back_newer(&mut c, "0.9.0", made);
+        assert_eq!((c.games[0].replace_maps.clone(), c.games[0].made_newer.clone()), (vec!["Moscow".to_string()], vec!["Kuban".to_string()]), "made by an older one: offered");
+        let n = notices(&c, &BTreeMap::new());
+        assert_eq!(n.iter().map(|n| (n.kind, n.count, n.action.is_some())).collect::<Vec<_>>(), [("replace", 1, true), ("newer", 1, false)]);
+        // An older tool's own status says which version made each.
+        let s = crate::maps::parse_status(br#"{"version":"1.6.0","games":[{"game":"forza","label":"Forza","found":true,
+            "maps":[{"id":"a","state":"outdated","extracted_version":"1.7.0"},{"id":"b","state":"outdated","extracted_version":"1.5.0"}]}]}"#);
+        let mut c = from_map_status("heat3d-forza", &s);
+        hold_back_newer(&mut c, "1.6.0", |_, _| None);
+        assert_eq!((c.games[0].replace_maps.clone(), c.games[0].made_newer.clone()), (vec!["b".to_string()], vec!["a".to_string()]));
+    }
+
+    fn notice_of(kind: &'static str, sig: &str) -> Notice {
+        Notice {
+            key: format!("heat3d-f:forza:{kind}"),
+            tool: "heat3d-f".into(),
+            game: "forza".into(),
+            label: "Forza".into(),
+            kind,
+            count: 14,
+            ids: vec![],
+            item_kinds: vec!["car".into()],
+            replaces: true,
+            action: Some(json!({ "game": "forza", "content": ["catalog"] })),
+            sig: sig.into(),
+            waits: None,
+        }
+    }
+
+    #[test]
+    fn after_an_update_the_same_set_is_put_away_by_itself() {
+        let n = notice_of("items", "0123456789abcdef");
+        let mut tried = BTreeMap::new();
+        tried.insert(n.key.clone(), Tried { sig: n.sig.clone(), tool_version: Some("1.6.0".into()), build: Some("77".into()), at: 1000 });
+        let none = BTreeMap::new();
+        let b77 = |_: &str| Some("77".to_string());
+        let got = settle(vec![n.clone()], &tried, Some("1.6.0"), b77, Some(1000), &none);
+        assert_eq!((got[0].kind, got[0].count, got[0].action.is_none(), got[0].replaces), ("again", 14, true, false));
+        assert_eq!(got[0].key, "heat3d-f:forza:items:again");
+        // Not yet looked at after the extract, another tool version, another build, another set: offered as before.
+        assert_eq!(settle(vec![n.clone()], &tried, Some("1.6.0"), b77, Some(999), &none)[0].kind, "items");
+        assert_eq!(settle(vec![n.clone()], &tried, Some("1.7.0"), b77, Some(1000), &none)[0].kind, "items");
+        assert_eq!(settle(vec![n.clone()], &tried, Some("1.6.0"), |_| Some("78".to_string()), Some(1000), &none)[0].kind, "items");
+        assert_eq!(settle(vec![notice_of("items", "fedcba9876543210")], &tried, Some("1.6.0"), b77, Some(1000), &none)[0].kind, "items");
+        // Put away: gone.
+        let mut seen = BTreeMap::new();
+        seen.insert(got[0].key.clone(), got[0].sig.clone());
+        assert!(settle(vec![n], &tried, Some("1.6.0"), b77, Some(1000), &seen).is_empty());
+    }
+
+    #[test]
+    fn while_the_game_runs_or_updates_nothing_is_offered() {
+        let told = Notice { action: None, replaces: false, ..notice_of("added", "1111111111111111") };
+        let list = vec![notice_of("items", "0123456789abcdef"), notice_of("replace", "fedcba9876543210"), told.clone()];
+        let mut busy = BTreeMap::new();
+        busy.insert("forza".to_string(), "updating".to_string());
+        let got = wait_for_games(list.clone(), &busy, &BTreeMap::new());
+        assert_eq!(got.iter().map(|n| (n.kind, n.action.is_some())).collect::<Vec<_>>(), [("added", false), ("waiting", false)]);
+        assert_eq!((got[1].waits.as_deref(), got[1].count), (Some("updating"), 28));
+        assert_eq!(wait_for_games(list.clone(), &BTreeMap::new(), &BTreeMap::new()), list, "a free game: as it was");
+        let mut seen = BTreeMap::new();
+        seen.insert(got[1].key.clone(), got[1].sig.clone());
+        assert_eq!(wait_for_games(list, &busy, &seen), vec![told]);
     }
 
     #[test]

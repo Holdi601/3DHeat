@@ -23,5 +23,13 @@
   "content.never": "Encara no ha buscat. Busca cada {hours} hores, mentre els teus jocs estan tancats.",
   "content.skipped.running": "{name}: no revisat, el joc estava obert. Ho torna a provar aviat.",
   "content.skipped.updating": "{name}: no revisat, el joc s’estava actualitzant. Ho torna a provar aviat.",
-  "content.badge": "{count, plural, one {# nova} other {# noves}}"
+  "content.badge": "{count, plural, one {# nova} other {# noves}}",
+  "content.notice.newer": "{game}: {count, plural, one {# map or list was} other {# maps or lists were}} made by a newer extractor than yours. They stay as they are.",
+  "content.notice.again": "{game} was extracted again. {count, plural, one {# thing} other {# things}} could not be read by this version of the extractor.",
+  "content.notice.waitingRunning": "{game} is running. New things wait until you close the game.",
+  "content.notice.waitingUpdate": "{game} is updating. New things wait until the game update is done.",
+  "content.progress": "Extracting {done} of {total}…",
+  "content.queued": "{count, plural, one {# more waits.} other {# more wait.}}",
+  "content.button.cancel": "Cancel",
+  "content.working.extractingCount": "Adding new things in the background: {name} ({done} of {total})"
 }

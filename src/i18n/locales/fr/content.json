@@ -23,5 +23,13 @@
   "content.never": "Pas encore de recherche. Il cherche toutes les {hours} heures, quand vos jeux sont fermés.",
   "content.skipped.running": "{name} : pas vérifié, le jeu était lancé. Il réessaie bientôt.",
   "content.skipped.updating": "{name} : pas vérifié, le jeu se mettait à jour. Il réessaie bientôt.",
-  "content.badge": "Nouveau : {count}"
+  "content.badge": "Nouveau : {count}",
+  "content.notice.newer": "{game}: {count, plural, one {# map or list was} other {# maps or lists were}} made by a newer extractor than yours. They stay as they are.",
+  "content.notice.again": "{game} was extracted again. {count, plural, one {# thing} other {# things}} could not be read by this version of the extractor.",
+  "content.notice.waitingRunning": "{game} is running. New things wait until you close the game.",
+  "content.notice.waitingUpdate": "{game} is updating. New things wait until the game update is done.",
+  "content.progress": "Extracting {done} of {total}…",
+  "content.queued": "{count, plural, one {# more waits.} other {# more wait.}}",
+  "content.button.cancel": "Cancel",
+  "content.working.extractingCount": "Adding new things in the background: {name} ({done} of {total})"
 }

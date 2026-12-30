@@ -27,5 +27,13 @@
   "content.working.extracting": "Fügt im Hintergrund Neues hinzu: {name}",
   "content.paused.playing": "Die regelmäßige Suche wartet, bis nichts mehr läuft.",
   "content.paused.session": "Die regelmäßige Suche wartet, bis du allein in der Sitzung bist.",
-  "content.badge": "{count} neu"
+  "content.badge": "{count} neu",
+  "content.notice.newer": "{game}: {count, plural, one {# Karte oder Liste wurde} other {# Karten oder Listen wurden}} mit einem neueren Extraktor als deinem erstellt. Sie bleiben, wie sie sind.",
+  "content.notice.again": "{game} wurde erneut extrahiert. {count, plural, one {# Sache konnte} other {# Sachen konnten}} von dieser Version des Extraktors nicht gelesen werden.",
+  "content.notice.waitingRunning": "{game} läuft gerade. Neues wartet, bis du das Spiel schließt.",
+  "content.notice.waitingUpdate": "{game} wird gerade aktualisiert. Neues wartet, bis das Spiel-Update fertig ist.",
+  "content.progress": "Extrahiere {done} von {total}…",
+  "content.queued": "{count, plural, one {# weitere wartet.} other {# weitere warten.}}",
+  "content.button.cancel": "Abbrechen",
+  "content.working.extractingCount": "Fügt im Hintergrund Neues hinzu: {name} ({done} von {total})"
 }

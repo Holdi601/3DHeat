@@ -13,6 +13,7 @@ import { useLibrary } from '../library/store';
 import {
   actOn,
   asking,
+  cancelExtract,
   checkNow,
   dismiss,
   findContent,
@@ -22,6 +23,7 @@ import {
   noticeWarning,
   pausedLine,
   pollMs,
+  progressLine,
   refreshContent,
   setAutoExtract,
   skippedLines,
@@ -70,6 +72,8 @@ function NoticeRow({ n }: { n: Notice }) {
   const busy = !!tool && (tool.extracting || tool.checking);
   const button = noticeButton(n);
   const warning = noticeWarning(n);
+  // How far the tool's extract is, with a Cancel, on the notices that offer something.
+  const progress = n.action ? progressLine(tool) : null;
   return (
     <li className={`cw-notice ${n.kind}${n.replaces ? ' replaces' : ''}`} data-notice={n.key}>
       <div className="cw-text">
@@ -77,7 +81,16 @@ function NoticeRow({ n }: { n: Notice }) {
         {warning && <span className="cw-warn">{warning}</span>}
       </div>
       <div className="cw-buttons">
-        {busy || started.has(n.key) ? (
+        {progress ? (
+          <>
+            <span className="cw-busy" role="status" data-progress={n.tool}>
+              {progress}
+            </span>
+            <button type="button" className="small" onClick={() => void cancelExtract(n.tool)} data-usage="cmd:content.cancel">
+              {t('content.button.cancel')}
+            </button>
+          </>
+        ) : n.action && (busy || started.has(n.key)) ? (
           <span className="cw-busy">{tool?.checking && !tool.extracting ? t('content.checking') : t('content.extracting')}</span>
         ) : (
           button && (
@@ -105,7 +118,7 @@ function NoticeRow({ n }: { n: Notice }) {
 
 /** The notices, the ones that ask first; `max` cuts the list ("and 2 more"). */
 export function ContentNoticeList({ list, max }: { list: Notice[]; max?: number }) {
-  const sorted = [...asking(list), ...list.filter((n) => n.kind === 'added')];
+  const sorted = [...asking(list), ...list.filter((n) => !n.action)];
   const shown = max ? sorted.slice(0, max) : sorted;
   return (
     <ul className="cw-list">

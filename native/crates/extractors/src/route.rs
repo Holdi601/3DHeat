@@ -21,7 +21,8 @@
 //! - `POST /remove/{id}`, `POST /run/{id}`, `POST /check/{id}`.
 //! - `POST /status/{id}[?fresh=1]` the map status (`status --json`, kept until a fresh refresh
 //!   or an extract finishes); `POST /extract/{id}` with `{"game","new","changed","outdated","maps"}`
-//!   as JSON starts an extract (202; `"content":["catalog"]` names content entries); `POST /cancel/{id}` stops it.
+//!   as JSON starts an extract (202; `"content":["catalog"]` names content entries; while the tool extracts or
+//!   the content check asks it, the extract waits its turn); `POST /cancel/{id}` stops it and the ones waiting.
 //! - `POST /levels/remove/{id}` with `{"paths":["cs2/de_nuke.glb"]}` takes fetched maps out of the levels
 //!   folder again (`level_files.rs`): `{"levels","bytes"}`. The game is not touched, and they can be fetched again.
 //! - New content (`content_watch`, docs/extractors.md "New content"): `GET /content` its state

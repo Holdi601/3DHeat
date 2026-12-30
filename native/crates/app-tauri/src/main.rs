@@ -308,6 +308,10 @@ fn main() {
             // The Library's catalogue, on this machine only (docs/library.md): scanning,
             // thumbnails and conversions run in its own threads, off the window's.
             let library = heat3d_library::Library::start(&heat3d_library::data_dir()).map_err(|e| crash::native_error("error", "app: the Library did not start", &format!("{e:#}"))).ok();
+            // What converters write (the library's and the extractors' own `converted` folders) is listed by itself.
+            if let Some(l) = &library {
+                l.start_listing_converted();
+            }
             // The levels folder the window's maps and unit models come from (`levels.rs`): the user's pick.
             let levels = heat3d_server::levels::Levels::for_window(library.clone());
             app.manage(levels.clone());

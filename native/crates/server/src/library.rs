@@ -156,6 +156,7 @@ pub async fn cli(args: Vec<String>) {
 
 async fn serve(port: u16, data: &std::path::Path) -> Result<()> {
     let lib = Library::start(data)?;
+    lib.start_listing_converted();
     let app = Router::new().nest("/__heat3d/library", router(lib, Arc::new(Core::new()), None));
     let listener = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], port))).await.with_context(|| format!("binding 127.0.0.1:{port}"))?;
     println!("3DHeat Library on http://{}/__heat3d/library (catalogue in {})", listener.local_addr()?, data.display());

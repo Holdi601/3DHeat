@@ -162,3 +162,111 @@ async fn new_content_is_found_extracted_and_offered() {
     let _ = game.wait();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+fn notice<'a>(s: &'a Value, tool: &str, kind: &str) -> Option<&'a Value> {
+    notices(s, tool).into_iter().find(|n| n["kind"] == kind)
+}
+
+/// Clicks a notice's button as the card does (`POST /extract/<tool>` with its action).
+async fn click(m: &Arc<Manager>, n: &Value) {
+    let req: ExtractRequest = serde_json::from_value(n["action"].clone()).unwrap();
+    m.extract(n["tool"].as_str().unwrap(), req).await.unwrap();
+}
+
+/// The look after an extract is over: nothing runs, nothing is about to.
+async fn settled(m: &Arc<Manager>, tool_id: &str) -> Value {
+    until("the extract and the look after it", || {
+        let s = content_watch::state(m);
+        s["checking"] == false && tool(&s, tool_id)["extracting"] == false && tool(&s, tool_id)["checking"] == false
+    })
+    .await;
+    content_watch::state(m)
+}
+
+/// 2026-12-23: the user pressed Update on every card. The app's older extractors made again what newer
+/// ones had made (a downgrade), cards came back after the Update (what this version cannot read), a
+/// card offered Update from a look before the game's update, and nothing showed how far an extract was.
+#[tokio::test(flavor = "multi_thread")]
+async fn updates_never_downgrade_put_away_the_same_wait_for_the_game_and_show_progress() {
+    let program = fake::fake_exe();
+    let dir = std::env::temp_dir().join(format!("heat3d-content-it2-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let releases: fake::Shared = Arc::new(Mutex::new(Default::default()));
+    releases.lock().unwrap().by_repo.insert("Holdi601/Fake-heat3d-new".into(), fake::release("heat3d-new", "2.0.0", &program));
+    let addr = fake::serve(releases.clone()).await;
+    let m = manager(format!("http://{addr}"), &dir);
+    let levels = dir.join("levels");
+    let game = levels.join("fakegame");
+    std::fs::create_dir_all(&game).unwrap();
+    std::fs::create_dir_all(dir.join("fake-game")).unwrap();
+    std::fs::write(levels.join(".fake-install.txt"), "m1\nm2\nm3\n").unwrap();
+    std::fs::write(levels.join(".fake-items.txt"), "car:c1\ncar:unreadable1\ncar:unreadable2\n").unwrap();
+    // m1 was made by a newer extractor than the one installed (3.0.0 > 2.0.0), m2 by an older one.
+    std::fs::write(game.join("m1.glb"), b"glTF").unwrap();
+    std::fs::write(game.join("m2.glb"), b"glTF").unwrap();
+    let record = serde_json::json!({ "schema": 1, "extractor": "heat3d-new", "entries": {
+        "m1": { "extractor_version": "3.0.0", "outputs": ["fakegame/m1.glb"] },
+        "m2": { "extractor_version": "1.0.0", "outputs": ["fakegame/m2.glb"] } } });
+    std::fs::write(game.join(content_watch::EXTRACT_RECORD), record.to_string()).unwrap();
+    content_watch::set_auto_extract(&m, false).unwrap();
+    m.install_now("heat3d-new").await.unwrap();
+
+    // 1. Made by a newer extractor: told, never offered to be made again by the older one.
+    let s = check(&m, None).await;
+    let replace = notice(&s, "heat3d-new", "replace").expect("m2 is offered").clone();
+    assert_eq!(replace["action"]["maps"], serde_json::json!(["m2"]), "{replace}");
+    let newer = notice(&s, "heat3d-new", "newer").expect("m1 is told").clone();
+    assert_eq!((newer["count"].as_u64(), newer["ids"].clone(), newer["action"].clone()), (Some(1), serde_json::json!(["m1"]), Value::Null));
+    assert!(notice(&s, "heat3d-new", "maps").is_some() && notice(&s, "heat3d-new", "content").is_some());
+
+    // 2. Progress while it extracts, a second Update waits its turn, Cancel stops both.
+    let many: String = (1..=20).map(|i| format!("n{i}\n")).collect();
+    std::fs::write(levels.join(".fake-install.txt"), format!("m1\nm2\nm3\n{many}")).unwrap();
+    let s = check(&m, None).await;
+    let maps = notice(&s, "heat3d-new", "maps").unwrap().clone();
+    assert_eq!(maps["count"], 21);
+    click(&m, &maps).await;
+    until("the extract's progress", || tool(&content_watch::state(&m), "heat3d-new")["progress"]["total"] == 21).await;
+    click(&m, &replace).await;
+    let s = content_watch::state(&m);
+    assert_eq!(tool(&s, "heat3d-new")["queued"], 1, "{}", tool(&s, "heat3d-new"));
+    until("a map done", || tool(&content_watch::state(&m), "heat3d-new")["progress"]["done"].as_u64().unwrap_or(0) >= 1).await;
+    assert!(m.cancel_extract("heat3d-new"));
+    let s = settled(&m, "heat3d-new").await;
+    assert_eq!(tool(&s, "heat3d-new")["queued"], 0);
+    assert!(!game.join("n20.glb").exists(), "stopped before the end");
+    let rec: Value = serde_json::from_slice(&std::fs::read(game.join(content_watch::EXTRACT_RECORD)).unwrap()).unwrap();
+    assert_eq!(rec["entries"]["m2"]["extractor_version"], "1.0.0", "the Update that waited was cancelled too");
+    assert_eq!(rec["entries"]["m1"]["extractor_version"], "3.0.0", "never made again by the older one");
+
+    // 3. The catalogue made, the items this version cannot read stay new: Update, and the same comes back.
+    click(&m, notice(&s, "heat3d-new", "content").unwrap()).await;
+    let s = settled(&m, "heat3d-new").await;
+    let items = notice(&s, "heat3d-new", "items").expect("2 cars it cannot read").clone();
+    assert_eq!((items["count"].as_u64(), items["replaces"].as_bool()), (Some(2), Some(true)), "{items}");
+    click(&m, &items).await;
+    let s = settled(&m, "heat3d-new").await;
+    assert!(notice(&s, "heat3d-new", "items").is_none(), "the same set with the same tool and build is not offered again");
+    let again = notice(&s, "heat3d-new", "again").expect("said once instead").clone();
+    assert_eq!((again["count"].as_u64(), again["action"].clone()), (Some(2), Value::Null), "{again}");
+    content_watch::dismiss(&m, again["key"].as_str().unwrap(), again["sig"].as_str().unwrap()).unwrap();
+    assert!(notice(&content_watch::state(&m), "heat3d-new", "again").is_none());
+    // The game changed (a new build): offered again.
+    std::fs::write(levels.join(".fake-build.txt"), "2").unwrap();
+    let s = check(&m, None).await;
+    assert!(notice(&s, "heat3d-new", "items").is_some_and(|n| !n["action"].is_null()), "a new build: try again");
+
+    // 4. The game runs: what the last look offered waits, no button.
+    let game_exe = dir.join("fake-game").join(format!("game{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(&program, &game_exe).unwrap();
+    let mut running = std::process::Command::new(&game_exe).args(["sleep", "30"]).spawn().unwrap();
+    let s = check(&m, None).await;
+    assert_eq!(tool(&s, "heat3d-new")["skipped"], "running");
+    assert!(notices(&s, "heat3d-new").iter().all(|n| n["action"].is_null()), "no Update while the game runs: {}", s["notices"]);
+    let wait = notice(&s, "heat3d-new", "waiting").expect("says it waits").clone();
+    assert_eq!(wait["waits"], "running");
+    assert!(notice(&s, "heat3d-new", "newer").is_some(), "what only tells stays");
+    let _ = running.kill();
+    let _ = running.wait();
+    let _ = std::fs::remove_dir_all(&dir);
+}

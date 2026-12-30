@@ -5,8 +5,11 @@
  * for each notice. The manager does the looking (native/crates/extractors,
  * content_watch.rs); this side only shows it and passes the clicks on:
  * "Extract now" and "Update" start the manager's own extract
- * (`POST /extract/<tool>` with the notice's `action`), "Not now" puts a notice
- * away until something else is new.
+ * (`POST /extract/<tool>` with the notice's `action`; while the tool is busy it
+ * waits its turn), "Cancel" stops it and the ones waiting (`POST /cancel/<tool>`),
+ * "Not now" puts a notice away until something else is new. Some notices only
+ * tell: `newer` (made by a newer extractor, left as they are), `again` (updated,
+ * and this version still cannot read them), `waiting` (the game runs or updates).
  */
 
 import { create } from 'zustand';
@@ -19,7 +22,7 @@ export interface Notice {
   tool: string;
   game: string;
   label: string;
-  kind: 'maps' | 'content' | 'items' | 'replace' | 'added';
+  kind: 'maps' | 'content' | 'items' | 'replace' | 'added' | 'newer' | 'again' | 'waiting';
   count: number;
   ids: string[];
   itemKinds: string[];
@@ -27,6 +30,16 @@ export interface Notice {
   replaces: boolean;
   action: Record<string, unknown> | null;
   sig: string;
+  /** A `waiting` notice: what the game does. */
+  waits?: 'running' | 'updating';
+}
+
+/** How far an extract is. */
+export interface ExtractProgress {
+  total: number;
+  done: number;
+  failed: number;
+  last: string | null;
 }
 
 export interface ContentTool {
@@ -39,6 +52,10 @@ export interface ContentTool {
   error: string | null;
   checking: boolean;
   extracting: boolean;
+  /** While it extracts: how far. */
+  progress?: ExtractProgress | null;
+  /** Extracts that wait for it. */
+  queued?: number;
   everyHours: number;
 }
 
@@ -79,6 +96,12 @@ export function noticeText(n: Notice): string {
       return t('content.notice.items', { ...v, kind: itemWord(n.itemKinds) });
     case 'replace':
       return t('content.notice.replace', v);
+    case 'newer':
+      return t('content.notice.newer', v);
+    case 'again':
+      return t('content.notice.again', v);
+    case 'waiting':
+      return t(n.waits === 'updating' ? 'content.notice.waitingUpdate' : 'content.notice.waitingRunning', v);
     default:
       return t('content.notice.added', v);
   }
@@ -99,8 +122,16 @@ export function noticeWarning(n: Notice): string | null {
 /** The notices of one tool (an extractor card's badge). */
 export const noticesOf = (s: ContentState | null, tool: string) => (s?.notices ?? []).filter((n) => n.tool === tool);
 
-/** Notices that ask for something (not the "added by itself" ones), the count a badge shows. */
-export const asking = (list: Notice[]) => list.filter((n) => n.kind !== 'added');
+/** Notices that ask for something (not those that only tell), the count a badge shows. */
+export const asking = (list: Notice[]) => list.filter((n) => !!n.action);
+
+/** How far the tool's extract is, in words ("Extracting 3 of 12…"), and how many more wait. */
+export function progressLine(x: ContentTool | undefined): string | null {
+  if (!x?.extracting) return null;
+  const p = x.progress;
+  const now = p && p.total > 0 ? t('content.progress', { done: Math.min(p.done, p.total), total: p.total }) : t('content.extracting');
+  return x.queued ? `${now} ${t('content.queued', { count: x.queued })}` : now;
+}
 
 /** Tools that were not looked at last time because their game ran or updated. */
 export function skippedLines(s: ContentState | null): string[] {
@@ -113,6 +144,8 @@ export function skippedLines(s: ContentState | null): string[] {
 export function workingLine(s: ContentState | null): string | null {
   const names = (list: ContentTool[]) => list.map((x) => x.name).join(', ');
   const extracting = (s?.tools ?? []).filter((x) => x.extracting);
+  if (extracting.length === 1 && extracting[0].progress?.total)
+    return t('content.working.extractingCount', { name: extracting[0].name, done: Math.min(extracting[0].progress.done, extracting[0].progress.total), total: extracting[0].progress.total });
   if (extracting.length) return t('content.working.extracting', { name: names(extracting) });
   const checking = (s?.tools ?? []).filter((x) => x.checking);
   return checking.length ? t('content.working.checking', { name: names(checking) }) : null;
@@ -180,6 +213,13 @@ export async function actOn(n: Notice): Promise<boolean> {
   if (!n.action) return false;
   const ok = await post(`/extract/${encodeURIComponent(n.tool)}`, n.action);
   if (ok) useContent.setState((s) => ({ started: new Set([...s.started, n.key]) }));
+  void refreshContent();
+  return ok;
+}
+
+/** "Cancel": stops the tool's extract and the ones waiting for it. */
+export async function cancelExtract(tool: string): Promise<boolean> {
+  const ok = await post(`/cancel/${encodeURIComponent(tool)}`);
   void refreshContent();
   return ok;
 }
