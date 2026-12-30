@@ -1,10 +1,34 @@
 ---
-title: Charts on volumes
+title: Charts
 parent: Filters and tools
 nav_order: 7
 ---
 
-# Charts on volumes
+# Charts
+
+**Charts**, one button at the right end of the time line, opens the **Charts bar**: a row of charts between the view and the time line. It is there on every tab with a time line. Charts about one place stand in the world instead, as signs at their area. Every chart can be either.
+
+## The Charts bar
+
+| Tab | It starts with |
+|---|---|
+| **Heatmap** | knock-outs by class, over the match, and how far apart they fought (where the data has a distance); without events, all moments by class and over the match |
+| **Match** | the followed vehicle's speed, height and engine (nobody on foot has these), how many of each side are still alive, then the same as on Heatmap |
+| **Race** | the lap's own charts, lined up along the lap |
+| **Tactics** | who is first where: seconds from each side's start to the named places by the fastest way, the closest races first; and for a place you click, what players did against the least the map allows. Needs a [movement map](movement-maps.md) of the level |
+
+The charts and the view are linked both ways:
+
+- **Point at a bar** and the view shows only its moments; the bar's head line says so. Move away and the view is as it was. The numbers of the other charts do not change.
+- **Click** and it stays, as an ordinary filter. Click again to let go.
+- **Click a line over time** and the playhead goes there (on Match), or the time window shows that slice (on Heatmap). Pointing at a time shows nothing in the view.
+- **Pick something in the view** - follow a unit, open its card, or click a moment of the heat - and the marks it belongs to stay bright in every chart, the others dim.
+
+**+ Chart** adds one of everything the view shows. Its settings are those below, with **It stands** (in the bar or in the world) and **Of** (everything, or one of your areas). The **...** menu of a chart shows it as a table, pins it in the world, sends it to an analysis, or removes it. **First charts back** returns the ones the bar began with.
+
+Every row is counted. When the data has more rows than fit the memory for charts, a chart first shows a count from a sample and says so; when nothing has changed for a moment it is counted again over every row and the note goes.
+
+## Charts on an area
 
 A [volume](volumes.md) can carry **charts**: signs that stand in the world beside it, each a chart of the rows inside that volume. They follow the filters, the time window and playback, so a sign over a bridge reads "kills by team at the bridge, so far" while the match plays.
 
@@ -78,13 +102,14 @@ Each chart is a sign beside its volume, joined to the chart button by a thin lin
 
 | Control | Does |
 |---|---|
-| Drag the title | Moves the sign. A billboard moves on the screen; a fixed board moves over the ground, **Shift**+drag up and down. |
+| Click a plate | Folded, a sign is a plate with its name on a thin pole over its place. A click opens it; one sign is open at a time. |
+| Drag the title | Moves the sign. A folded chart of everything moves with its place, one on an area stays there. A billboard moves on the screen; a fixed board moves over the ground, **Shift**+drag up and down. |
 | Drag the bottom-right corner | Sizes it. |
-| ▾ / ▸ | Folds it to its title, or unfolds it. |
 | ▤ | Shows the values as a table. |
 | ✎ | Opens it in the Charts panel. |
 | ⇪ | Sends it to an analysis document (below). |
-| ✕ | Removes it. |
+| ⤓ | Puts it in the Charts bar. |
+| ✕ | Folds it to its plate. **Remove** is in its panel. |
 
 **Stands as**: a **Billboard** faces the screen and keeps its size in pixels, hanging beside the volume's corner. A **Fixed board** stands in the world, turned to a heading (**Turn to face the camera** turns it to you), sized against the volume's width: it grows as you come nearer and reads correctly from both sides.
 

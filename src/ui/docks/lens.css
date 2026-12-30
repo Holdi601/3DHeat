@@ -373,26 +373,6 @@
   margin: 0;
 }
 
-/* ------------------------------------------------------------------ graphs */
-
-.dock-graphs {
-  position: absolute;
-  z-index: var(--z-hud);
-  right: 12px;
-  bottom: 12px;
-  width: 288px;
-  padding: 10px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--panel) 92%, transparent);
-}
-
-.dock-graphs > .way-x {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-}
-
 /* -------------------------------------------------------------------- list */
 
 .app.docks .unit-row .only,

@@ -9,6 +9,7 @@
  */
 
 import { normalizeSpec, type ChartSpec } from '../../charts/types';
+import type { Bounds } from '../../state/types';
 import { volumeBounds, type Vec3, type Volume } from '../volume';
 
 export type SignMode = 'billboard' | 'fixed';
@@ -34,6 +35,35 @@ export interface Sign {
   upToNow: boolean;
   /** The chart as a table. */
   table: boolean;
+  /** In the Charts bar under the view (ui/chartsBar), not in the world. */
+  bar?: boolean;
+  /** Of everything shown (`ALL`) and in the world: the place it stands at. */
+  at?: Vec3;
+}
+
+/** In place of a volume's id: the chart is of everything the view shows. */
+export const ALL = '@all';
+
+/** Everything as a volume the row workers can be given: a box round the data, a little wider, so no row at its edge falls out. */
+export function allVolume(b: Bounds): Volume {
+  const size = (lo: number, hi: number) => (hi - lo) * 1.02 + Math.max(1, Math.abs(lo), Math.abs(hi)) * 1e-4;
+  return {
+    id: ALL,
+    name: '',
+    color: ALL_COLOR,
+    op: 'include',
+    visible: true,
+    shape: { kind: 'box', center: [(b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, (b.minZ + b.maxZ) / 2], size: [size(b.minX, b.maxX), size(b.minY, b.maxY), size(b.minZ, b.maxZ)], yaw: 0, pitch: 0, roll: 0 },
+  };
+}
+
+const ALL_COLOR = '#8fa3b8';
+
+/** What a chart of everything hangs from in the world: a small box whose corner (`signAnchor`) is its place, a twentieth of the data wide. */
+export function placeVolume(s: Pick<Sign, 'at'>, b: Bounds): Volume {
+  const at = s.at ?? [(b.minX + b.maxX) / 2, b.maxY, (b.minZ + b.maxZ) / 2];
+  const w = Math.max(1e-3, Math.max(b.maxX - b.minX, b.maxZ - b.minZ) / 20);
+  return { ...allVolume(b), shape: { kind: 'box', center: [at[0] - w / 2, at[1] - w / 2, at[2] + w / 2], size: [w, w, w], yaw: 0, pitch: 0, roll: 0 } };
 }
 
 export const SIGN_W = 300;
@@ -97,6 +127,8 @@ export function parseSign(raw: unknown): Sign | null {
     collapsed: !!o.collapsed,
     upToNow: !!o.upToNow,
     table: !!o.table,
+    ...(o.bar === true ? { bar: true } : {}),
+    ...(vec(o.at, 3, []).length ? { at: o.at as Vec3 } : {}),
     ...(o.private === true ? { private: true } : {}),
   };
 }

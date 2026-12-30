@@ -418,7 +418,8 @@ function drawLines(ctx: CanvasRenderingContext2D, d: ChartData, th: ChartTheme, 
   for (let s = 0; s < S; s++) {
     const color = d.series[s].color ?? th.series[0];
     const row = d.values[s];
-    ctx.globalAlpha = o.hover && o.hover.s >= 0 && o.hover.s !== s ? 0.45 : 1;
+    const away = (o.hover && o.hover.s >= 0 && o.hover.s !== s) || (!!o.focus && !row.some((_, g) => o.focus!(s, g)));
+    ctx.globalAlpha = away ? 0.45 : 1;
     if (d.kind === 'area') {
       ctx.fillStyle = color;
       ctx.globalAlpha *= 0.1;
@@ -443,7 +444,7 @@ function drawLines(ctx: CanvasRenderingContext2D, d: ChartData, th: ChartTheme, 
         ctx.lineTo(firstX, y1);
         ctx.fill();
       }
-      ctx.globalAlpha = o.hover && o.hover.s >= 0 && o.hover.s !== s ? 0.45 : 1;
+      ctx.globalAlpha = away ? 0.45 : 1;
     }
     const alpha = ctx.globalAlpha;
     // Intervals first, under the line: a hairline per point in the series' colour.

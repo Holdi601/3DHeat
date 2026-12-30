@@ -23,10 +23,13 @@ const GLOBE_DATA = 'The heat of the World map is one way to show its data now: o
 const SHARE = 'One line says whether the map and models are shared, with "Share…" and "Stop sharing" (ui/session/ShareState.tsx).';
 const BACK = '"Back to my view" (insights.bar.back) brings the filters back, and the camera and the time with them.';
 const PAIR = 'Two groups on the map are "Show on the map" (versus.onMap, ui/versus/VersusPanel.tsx) and the bar under the view (ui/versus/PairBar.tsx), for any two groups.';
+const GRAPHS = 'The followed vehicle\'s curves are the first card of the Charts bar on Match (ui/chartsBar/ChartsBar.tsx); one button "Charts" opens it on every tab.';
 const LEFT: Record<string, string> = {
   'control|insights.title|insights.reset': BACK,
   'control||insights.reset': BACK,
   'control||insights.resetTitle': BACK,
+  'control||docks.graphs.title': GRAPHS,
+  'part|Graphs': GRAPHS,
   'control||versus.diffMap': PAIR,
   'control||versus.diffMapNo': PAIR,
   'control||versus.diffMapTitle': PAIR,

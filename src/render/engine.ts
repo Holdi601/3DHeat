@@ -21,6 +21,7 @@ import { boxesSteps } from './gpuTracks/near';
 import { warmSymbolAtlas } from './symbols/atlas';
 import { CUBE_STRIDE, TrackCursor } from '../data/tracks';
 import { HEAT_RESPONSE_CODE, snapshot, useStore, type HeatSettings } from '../state/store';
+import { drawnFilters } from '../state/litStore';
 import { fixedWindow } from '../state/timeSpan';
 import { raceClock, raceHover, replayLength, useRaceStore, type RaceState } from '../state/raceStore';
 import { RaceScene } from '../race/scene';
@@ -3228,7 +3229,7 @@ export class Engine {
       // Drop lines as the CPU path draws them (below): to the data's floor.
       dropFloor: this.dataset && dropLinesOn(this.dataset, useReplayStore.getState().dropLines) ? this.dataset.bounds.minY : null,
       // The team toggles and filters, and what the recording itself hides now (ACMI Visible=0).
-      visible: this.dataset ? withHidden(store, this.dataset, trackVisibility(store, this.dataset, s.teamVisibility, s.filters, s.team.unitsHidden), t) : null,
+      visible: this.dataset ? withHidden(store, this.dataset, trackVisibility(store, this.dataset, s.teamVisibility, drawnFilters(s.filters), s.team.unitsHidden), t) : null,
       weapons: s.team.weapons ? 1.5 : 0,
       effectScope: this.effectScope,
       eventKinds: s.team.shots === false ? (s.team.explosions === false ? 'none' : 'explosions') : s.team.explosions === false ? 'shots' : 'all',
@@ -3309,7 +3310,7 @@ export class Engine {
     const hgt = Math.max(1, this.cssSize()[1]);
     const focal = hgt / (2 * Math.tan((s.camera.fov * Math.PI) / 360));
     const ortho = this.camera.projection !== 'perspective' ? this.camera.orthoHeight / hgt : 0;
-    const shown = this.personVisibility(s.teamVisibility, s.filters);
+    const shown = this.personVisibility(s.teamVisibility, drawnFilters(s.filters));
     const cursor = this.cursor;
     const deaths = d.personId ? deathsSoon(d) : null;
     const view: LastKnownView = {
@@ -4942,19 +4943,21 @@ export class Engine {
     // Under one the group table is visibility only, and both are sent: the column
     // decides the sign, the groups still decide who is drawn.
     const heatMode = heatModeFor(s.mode, s.lines);
+    // And what a chart's mark lights while it is pointed at (state/litStore.ts).
+    const filters = drawnFilters(s.filters);
     const { teamSign, split } = frameSignTables(
       this.dataset,
       heatMode,
       s.positiveTeams,
       s.negativeTeams,
       s.teamVisibility,
-      s.filters,
+      filters,
       s.split,
       this.signScratch,
     );
     // The person filter is one of these: a slot over the person ids, so the heat
     // shows the selected people as the box replay does.
-    const ownFilters = buildActiveFilters(this.dataset, s.filters, this.filterCache);
+    const ownFilters = buildActiveFilters(this.dataset, filters, this.filterCache);
     const ownAndMisses = nmHeat ? [...ownFilters, nmHeat.filter] : ownFilters;
     const askedFilters = this.underNow && s.slice.clipHeat ? [...ownAndMisses, UNDER_FILTER] : ownAndMisses;
     // What the heat draws this frame: the filters asked for once their columns
@@ -4983,9 +4986,9 @@ export class Engine {
     // a density orders of magnitude lower, which the saturation metered for
     // all of it would leave all but invisible. Meter again, as on a load.
     // Metered once the heat draws the new filters, not while it still shows the old.
-    if (s.filters !== this.meteredFilters || drawnFilterKey !== this.meteredFilterKey) {
+    if (filters !== this.meteredFilters || drawnFilterKey !== this.meteredFilterKey) {
       if (this.meteredFilters !== null && this.dataset) this.meterSoon();
-      this.meteredFilters = s.filters;
+      this.meteredFilters = filters;
       this.meteredFilterKey = drawnFilterKey;
     }
 
@@ -5637,7 +5640,7 @@ export class Engine {
     const linesMade = !!(teamDrawn && this.cursor && !gpuStore && !gpuPending);
     if (!compositeOnly) this.rimsHow = rimsWay(linesMade && !!this.damageNow && !!this.dataset, teamDrawn, this.inRooms || this.planOn);
     if (linesMade && this.cursor && !compositeOnly) {
-      const visible = this.personVisibility(s.teamVisibility, s.filters);
+      const visible = this.personVisibility(s.teamVisibility, drawnFilters(s.filters));
       // `all` mode ignores the playhead, so the cursor is placed at the end and
       // every sample in range is drawn rather than one live position per person.
       const cursorAt = showAll ? range[1] : this.playhead;

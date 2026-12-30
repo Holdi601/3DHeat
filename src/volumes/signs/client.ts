@@ -39,7 +39,9 @@ import type { Dataset } from '../../state/types';
 import { currentScope, savedRowsNow, type SavedRows } from '../scope';
 import { useVolumeStore } from '../store';
 import type { Volume } from '../volume';
-import type { Sign } from './sign';
+import { ALL, allVolume, type Sign } from './sign';
+import { barSigns, useBar } from './bar';
+import { runChart } from '../../charts/run';
 import { liveSigns, useSignStore } from './store';
 import { chunkViews, fieldBytes, type ChunkField, type FromMerger, type FromWorker, type KeptInfo, type SignJob, type ToMerger, type ToWorker } from './protocol';
 
@@ -83,6 +85,8 @@ const CALM = 1500;
 /** Least, and most, rows the worker keeps (one column of the most stays under 2 GiB). */
 const MIN_KEEP = 1 << 20;
 const MAX_KEEP = (1 << 29) - (1 << 18);
+/** Quiet before charts read from a sample are counted over every row, ms. */
+const RECOUNT_AFTER = 1500;
 /** Quiet before a build, ms: a volume dragged rebuilds once it is let go. */
 const BUILD_QUIET = 400;
 /** Most often the scope is sent during playback, ms. */
@@ -207,7 +211,7 @@ class SignClient {
       this.shards.push(w);
     }
     const sync = () => this.sync();
-    this.unsub.push(useSignStore.subscribe(sync), useVolumeStore.subscribe(sync));
+    this.unsub.push(useSignStore.subscribe(sync), useVolumeStore.subscribe(sync), useBar.subscribe(sync));
     this.unsub.push(
       useStore.subscribe((s, p) => {
         if (s.dataset !== p.dataset) return this.sync();
@@ -234,6 +238,7 @@ class SignClient {
     this.ds = null;
     this.meta = null;
     this.buildId++;
+    this.stopRecount();
   }
 
   /** Tell the overlay something around the charts changed (a build began or ended). */
@@ -322,7 +327,13 @@ class SignClient {
   }
 
   private signs(): Sign[] {
-    return liveSigns(useSignStore.getState().signs, useVolumeStore.getState().volumes);
+    const { signs } = useSignStore.getState();
+    const { volumes } = useVolumeStore.getState();
+    const out = liveSigns(signs, volumes);
+    // The bar's, while it is open: closed, nothing is kept of every row for them.
+    const { open, off } = useBar.getState();
+    if (open) for (const s of barSigns(this.ds, signs, volumes, off)) if (!out.some((x) => x.id === s.id)) out.push(s);
+    return out;
   }
 
   /** What the worker must hold: the volumes with signs, the columns they and the filters read. */
@@ -340,6 +351,7 @@ class SignClient {
     if (!ds || !this.meta) return;
     const signs = this.signs();
     const vols = useVolumeStore.getState().volumes.filter((v) => signs.some((s) => s.volumeId === v.id));
+    if (signs.some((s) => s.volumeId === ALL)) vols.unshift(allVolume(ds.bounds));
     const cols = new Set<string>();
     for (const s of signs) for (const c of specColumns(s.spec, this.meta)) cols.add(c);
     for (const f of useStore.getState().filters) if (f.kind === 'range' || f.kind === 'categories') cols.add(f.column);
@@ -360,7 +372,10 @@ class SignClient {
       this.buildTimer = setTimeout(() => this.build(ds, vols, columns, rest, jobs), this.stats.builds > 0 ? BUILD_QUIET : 30);
       return;
     }
-    if (this.ready) this.post({ type: 'signs', signs: jobs });
+    if (this.ready) {
+      this.stopRecount();
+      this.post({ type: 'signs', signs: jobs });
+    }
     // Signs gone: their results go too.
     for (const id of [...this.raw.keys()]) if (!jobs.some((j) => j.id === id)) {
       this.raw.delete(id);
@@ -499,6 +514,49 @@ class SignClient {
     } else if (m.type === 'idle') {
       Object.assign(this.stats, { workerMs: m.ms + m.scan, scanMs: m.scan, folded: m.folded, full: m.full });
       this.doneSeq = m.seq;
+      if (m.seq === this.seq) this.recountSoon();
+    }
+  }
+
+  private recount: { stop: AbortController; timer: ReturnType<typeof setTimeout> } | null = null;
+
+  private stopRecount(): void {
+    if (this.recount) clearTimeout(this.recount.timer);
+    this.recount?.stop.abort();
+    this.recount = null;
+  }
+
+  /**
+   * Charts read from a sample - more rows than the workers may keep - are
+   * counted again over every row once nothing has changed for a while, one
+   * after the other, the rows streamed past and none kept. A new scope stops it.
+   */
+  private recountSoon(): void {
+    this.stopRecount();
+    const ds = this.ds;
+    if (!ds || !this.kept || Math.max(this.kept.keepInside, this.kept.keepRest) <= 1) return;
+    const stop = new AbortController();
+    this.recount = { stop, timer: setTimeout(() => void this.countAll(ds, stop.signal), RECOUNT_AFTER) };
+  }
+
+  private async countAll(ds: Dataset, signal: AbortSignal): Promise<void> {
+    const s = useStore.getState();
+    if (s.timeline.playing) return;
+    const moving = s.timeline.mode !== 'all' && !!ds.time;
+    const scope = currentScope(s, Math.floor(this.playhead() * 10) / 10);
+    const vols = useVolumeStore.getState().volumes;
+    for (const sign of this.signs()) {
+      if (signal.aborted || (sign.upToNow && moving) || !this.raw.get(sign.id)?.sampled) continue;
+      const volume = sign.volumeId === ALL ? null : vols.find((v) => v.id === sign.volumeId);
+      if (volume === undefined) continue;
+      try {
+        const d = await runChart(ds, sign.spec, { scope, volume, signal, inFlight: 1 });
+        if (signal.aborted || this.ds !== ds) return;
+        this.handle({ type: 'result', id: sign.id, data: d, seq: this.seq }, -1);
+      } catch {
+        // Stopped, or it failed: the count from the sample stays, and says so.
+        if (signal.aborted) return;
+      }
     }
   }
 
@@ -542,6 +600,7 @@ class SignClient {
     if (!force && k === this.lastScopeKey) return;
     this.lastScopeKey = k;
     this.stats.scopes++;
+    this.stopRecount();
     this.post({ type: 'scope', seq: ++this.seq, scope, upTo });
     this.watchFrames();
   }

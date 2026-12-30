@@ -14,7 +14,7 @@ import { useStore } from '../../state/store';
 import { applyCollectionOps, diffCollection, isDocBatch, newBatchId, registerSharedDoc, type DocBatch } from '../../state/sharedDocs';
 import { datasetKey, mirroredKey, readKept, useVolumeStore } from '../store';
 import { turnedSigns } from '../../data/keptPlaces';
-import { makeSign, parseSign, type Sign } from './sign';
+import { ALL, makeSign, parseSign, type Sign } from './sign';
 import type { ChartSpec } from '../../charts/types';
 
 export const SIGNS_DOC = 'signs';
@@ -40,6 +40,8 @@ export interface SignState {
   preview: (id: string, patch: Partial<Omit<Sign, 'id'>>) => void;
   settle: () => void;
   remove: (id: string) => void;
+  /** Folds a sign to its plate, or open; opening one folds the others in the world. */
+  fold: (id: string, collapsed: boolean) => void;
   /** Replace every sign (a saved view, a session file): logged as the batch that does it. */
   replaceAll: (signs: Sign[]) => void;
   applyRemote: (batch: DocBatch) => void;
@@ -129,6 +131,7 @@ export const useSignStore = create<SignState>((set, get) => {
         s.editor?.signId === id ? { editor: { volumeId: s.editor.volumeId, signId: null } } : {},
       );
     },
+    fold: (id, collapsed) => commit(get().signs.map((x) => (x.id === id ? { ...x, collapsed } : collapsed || x.bar || x.collapsed ? x : { ...x, collapsed: true }))),
     replaceAll: (signs) => commit(signs.map((x) => structuredClone(x))),
     applyRemote: (batch) => {
       const s = get();
@@ -169,7 +172,7 @@ useStore.subscribe((s, prev) => {
 useVolumeStore.subscribe((v, prev) => {
   if (v.volumes === prev.volumes) return;
   const ed = useSignStore.getState().editor;
-  if (ed && !v.volumes.some((x) => x.id === ed.volumeId)) useSignStore.getState().closeEditor();
+  if (ed && ed.volumeId !== ALL && !v.volumes.some((x) => x.id === ed.volumeId)) useSignStore.getState().closeEditor();
 });
 
 registerSharedDoc({
@@ -194,8 +197,8 @@ export function onLocalSignBatch(cb: (b: DocBatch) => void): () => void {
   return () => listeners.delete(cb);
 }
 
-/** The signs of the volumes that exist and are shown. */
+/** The signs of the volumes that exist and are shown, and those of everything that stand in the world. */
 export function liveSigns(signs: readonly Sign[], volumes: readonly { id: string; visible: boolean }[]): Sign[] {
   const shown = new Set(volumes.filter((v) => v.visible).map((v) => v.id));
-  return signs.filter((s) => shown.has(s.volumeId));
+  return signs.filter((s) => (s.volumeId === ALL ? !s.bar : shown.has(s.volumeId)));
 }

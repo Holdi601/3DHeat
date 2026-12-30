@@ -107,6 +107,13 @@
 
 .vsign.collapsed .vsign-head {
   border-bottom: 0;
+  cursor: pointer;
+}
+
+/* Folded: a plate on its pole, as wide as its name. */
+.vsign.collapsed.billboard {
+  max-width: 244px;
+  border-radius: var(--r-sm);
 }
 
 .vsign-head:active {

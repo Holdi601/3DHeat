@@ -52,8 +52,8 @@ export function RaceTransport({ clock, end, distance, modes, speeds }: Props) {
           </button>
         ))}
       </div>
-      <button type="button" className={`ghost dock-charts${charts ? ' on' : ''}`} aria-pressed={charts} aria-label={t(charts ? 'race.ui.transport.hideCharts' : 'race.ui.transport.showCharts')} title={t(charts ? 'race.ui.transport.hideCharts' : 'race.ui.transport.showCharts')} data-usage="race:charts" onClick={() => patchView({ charts: !charts })}>
-        <Icon name="analyse" /> <span>{t('docks.laps.charts')}</span>
+      <button type="button" className={`ghost dock-charts${charts ? ' on' : ''}`} aria-pressed={charts} aria-label={t(charts ? 'race.ui.transport.hideCharts' : 'race.ui.transport.showCharts')} title={t(charts ? 'race.ui.transport.hideCharts' : 'race.ui.transport.showCharts')} data-usage="race:charts" data-testid="charts-button" onClick={() => patchView({ charts: !charts })}>
+        <Icon name="analyse" /> <span>{t('chartsBar.title')}</span>
       </button>
       <More distance={distance} />
     </div>

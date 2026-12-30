@@ -37,6 +37,7 @@ import { NumberBox } from '../NumberBox';
 import { Icon } from '../shell/Icon';
 import { confirmDialog } from '../shell/kit';
 import { TaskBar, TaskGroup } from '../shell/Shell';
+import { ChartsButton } from '../chartsBar/ChartsBar';
 import { focusView } from '../viewKeys';
 import { keyText } from '../shell/shortcuts';
 import { Movable, SectionScope } from '../shell/placement';
@@ -451,7 +452,7 @@ export function TacticsPanel({ load, present }: { load?: ReactNode; present?: Re
 }
 
 /** The bottom bar on the board: the steps, their length, and playback. */
-export function BoardBar() {
+export function BoardBar({ charts = false }: { /** The button of the Charts bar at its right end. */ charts?: boolean }) {
   const plan = usePlanStore((s) => s.plan);
   const step = usePlanStore((s) => s.step);
   const playing = usePlanStore((s) => s.playing);
@@ -505,6 +506,7 @@ export function BoardBar() {
           onChange={(v) => store().setStepSeconds(step, v)}
         />
       </label>
+      {charts && <ChartsButton />}
     </div>
   );
 }

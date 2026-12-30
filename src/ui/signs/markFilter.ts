@@ -9,12 +9,15 @@ import { t } from '../../i18n';
 import type { MarkFilter } from '../../charts/types';
 import { useStore } from '../../state/store';
 import type { FilterSpec } from '../../state/types';
+import { sameSlot, useLit } from '../../state/litStore';
 import { toast } from '../shell/kit';
 
-function same(a: FilterSpec, b: FilterSpec): boolean {
-  if (a.kind !== b.kind) return false;
-  if (a.kind === 'teams' || a.kind === 'persons') return true;
-  return (a as { column: string }).column === (b as { column: string }).column;
+/** What a mark stands for as a filter of the view; null for a match and a slice of time, which are none. */
+export function filterOf(f: MarkFilter): FilterSpec | null {
+  if (f.kind === 'team') return { kind: 'teams', allowed: [f.index] };
+  if (f.kind === 'person') return { kind: 'persons', allowed: [f.index] };
+  if (f.kind === 'category') return { kind: 'categories', column: f.column, allowed: [f.index] };
+  return f.kind === 'range' ? { kind: 'range', column: f.column, min: f.lo, max: f.hi } : null;
 }
 
 /** Apply a mark's filter to the view (again: remove it). Returns whether a filter is now on. */
@@ -28,6 +31,8 @@ export function applyMarkFilter(f: MarkFilter, label: string): boolean {
     if (on && st.mode !== 'team') toast(t('charts.click.match', { name: label }));
     return on;
   }
+  // It says itself what it shows now: no longer only pointed at.
+  useLit.setState({ lit: null });
   if (f.kind === 'time') {
     // A slice of time: the window shows just it, the playhead at its end.
     let base = 0;
@@ -35,18 +40,19 @@ export function applyMarkFilter(f: MarkFilter, label: string): boolean {
       const s = st.team.session >= 0 ? st.team.session : 0;
       base = ds.sessionStart[s] ?? 0;
     }
+    // The match is at one moment at a time: the playhead goes there, and that is all.
+    if (st.mode === 'team') {
+      st.seek(base + (f.lo + f.hi) / 2);
+      return true;
+    }
     st.patchTimeline({ mode: 'play', window: 'fixed', windowSeconds: Math.max(1, f.hi - f.lo) });
     st.seek(base + f.hi);
     toast(t('charts.click.time'));
     return true;
   }
-  let spec: FilterSpec;
-  if (f.kind === 'team') spec = { kind: 'teams', allowed: [f.index] };
-  else if (f.kind === 'person') spec = { kind: 'persons', allowed: [f.index] };
-  else if (f.kind === 'category') spec = { kind: 'categories', column: f.column, allowed: [f.index] };
-  else spec = { kind: 'range', column: f.column, min: f.lo, max: f.hi };
-  const old = st.filters.find((x) => same(x, spec));
-  const rest = st.filters.filter((x) => !same(x, spec));
+  const spec = filterOf(f)!;
+  const old = st.filters.find((x) => sameSlot(x, spec));
+  const rest = st.filters.filter((x) => !sameSlot(x, spec));
   const again = !!old && JSON.stringify(old) === JSON.stringify(spec);
   st.setFilters(again ? rest : [...rest, spec]);
   toast(again ? t('charts.click.off') : t('charts.click.on', { name: label }));

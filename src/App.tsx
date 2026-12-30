@@ -163,7 +163,9 @@ import { GhostRound } from './ui/docks/GhostRound';
 import { AreaTag } from './ui/docks/AreaTag';
 import { FollowChip } from './ui/docks/FollowChip';
 import { Caption } from './ui/docks/Caption';
-import { Graphs } from './ui/docks/Graphs';
+import { ChartsBar } from './ui/chartsBar/ChartsBar';
+import { PickedHost } from './ui/chartsBar/PickedHost';
+import { TravelCharts } from './ui/chartsBar/TravelCharts';
 import { Lens } from './ui/docks/Lens';
 import { RaceKey } from './ui/docks/RaceColours';
 import { moreKey, pageOf } from './ui/docks/pages';
@@ -849,7 +851,7 @@ export function App() {
               {!globeTab && !raceTab && <PairBar />}
               {docks && <CutBar />}
               {docks && <FollowChip />}
-              {docks && !raceTab && <Graphs />}
+              {docks && !raceTab && <PickedHost />}
               <RestoredBar />
               <ContentWatchHost />
               {!globeTab && <ViewHint />}
@@ -868,7 +870,7 @@ export function App() {
         <LevelsFolderHost />
         <UsageHost />
         <CrashHost />
-        <div className="timeline-bar">{vehicleTab || globeTab ? null : planTab ? <BoardBar /> : raceTab ? <RaceBar /> : <Timeline rows={docks ? <Transport /> : undefined} />}</div>
+        <div className="timeline-bar">{vehicleTab || globeTab ? null : planTab ? <>{docks && <TravelCharts />}<BoardBar charts={docks} /></> : raceTab ? <RaceBar /> : <>{docks && <ChartsBar />}<Timeline rows={docks ? <Transport /> : undefined} /></>}</div>
       </div>
     </EngineContext.Provider>
   );

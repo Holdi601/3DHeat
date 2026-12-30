@@ -26,6 +26,8 @@ export interface RunOptions {
   volume?: Volume | null;
   signal?: AbortSignal;
   onProgress?: (fraction: number) => void;
+  /** Chunks on their way at once: 1 where the count is in the background and in no hurry. */
+  inFlight?: number;
 }
 
 /** Count a chart over the data in a worker. */
@@ -53,7 +55,7 @@ export function runChart(ds: Dataset, spec: ChartSpec, opts: RunOptions = {}): P
     opts.signal?.addEventListener('abort', () => fail(new DOMException('aborted', 'AbortError')), { once: true });
     const pump = () => {
       if (over) return;
-      while (inFlight < IN_FLIGHT && next < ds.count) {
+      while (inFlight < (opts.inFlight ?? IN_FLIGHT) && next < ds.count) {
         const lo = next;
         const hi = Math.min(ds.count, lo + CHUNK);
         const transfer: ArrayBuffer[] = [];

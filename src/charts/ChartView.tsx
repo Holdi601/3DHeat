@@ -111,6 +111,7 @@ export function ChartView({
   colorMemory,
   focus = null,
   onMenu,
+  onHover,
 }: {
   data: ChartData;
   width: number;
@@ -127,6 +128,8 @@ export function ChartView({
   now?: number | null;
   /** Marks picked elsewhere: the others dimmed (a dashboard's selection). */
   focus?: ((s: number, g: number) => boolean) | null;
+  /** The mark under the pointer: its group or series; null when it leaves. */
+  onHover?: (e: ChartEntity | null) => void;
   /** A mark's context menu (right click). */
   onMenu?: (e: ChartEntity | null, hit: Hit | null, ev: React.MouseEvent) => void;
 }) {
@@ -166,7 +169,10 @@ export function ChartView({
         onPointerMove={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
           const h = hitAt(hits.current, e.clientX - r.left, e.clientY - r.top);
-          if (h?.s !== hover?.s || h?.g !== hover?.g) setHover(h);
+          if (h?.s !== hover?.s || h?.g !== hover?.g) {
+            setHover(h);
+            onHover?.(h ? entityOf(shown.current, h) : null);
+          }
           const el = tip.current;
           if (!el) return;
           if (!h) {
@@ -180,6 +186,7 @@ export function ChartView({
         }}
         onPointerLeave={() => {
           setHover(null);
+          onHover?.(null);
           if (tip.current) tip.current.style.display = 'none';
         }}
         onClick={(e) => {

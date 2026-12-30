@@ -3,7 +3,9 @@
  * Areas and groups on a real page, by real clicks: the rail's Area tool closes a polygon in two steps (corners on the
  * ground, then heights); its card makes it a group; the Compare window has two groups with areas and what they count,
  * says how many moments they rest on, folds p, q and size away; "Show on the map" brings the bar with the two groups,
- * and "Back to the heat" the picture before. Made-up data only.
+ * and "Back to the heat" the picture before. Then the Charts bar: one button beside the time line opens it, pointing at a
+ * bar shows only its moments and says so, a click keeps a filter and a second click lets go, a chart is pinned as a sign
+ * in the world, folds to its plate and comes back; on Match it has who is still alive. Made-up data only.
  *
  *   node tools/demo-data.mjs                                  once: the demo tables in tools/.shots/demo
  *   npx vite --port 5291 --strictPort --host 127.0.0.1
@@ -46,9 +48,9 @@ async function drawArea(p, cx, cz, half, shot) {
     const d = window.__3dheat.useStore.getState().dataset.bounds;
     const e = window.__3dheat_engine;
     const r = e.canvas?.getBoundingClientRect?.() ?? document.querySelector('canvas').getBoundingClientRect();
-    const lerp = (k, s) => d.min[k] + (d.max[k] - d.min[k]) * s;
+    const at = (axis, s) => d[`min${axis}`] + (d[`max${axis}`] - d[`min${axis}`]) * s;
     return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, c]) => {
-      const q = e.project(lerp(0, x + a * h), d.min[1], lerp(2, z + c * h));
+      const q = e.project(at('X', x + a * h), d.minY, at('Z', z + c * h));
       return q && [q.x + r.left, q.y + r.top];
     });
   }, [cx, cz, half]);
@@ -132,6 +134,61 @@ for (const width of arg('--sizes', '1366,1600').split(',').map(Number)) {
     await p.click(id('pair-back'));
     await p.waitForTimeout(500);
     check('back to the heat as it was', (await p.locator(id('pair-bar')).count()) === 0 && (await p.evaluate(() => window.__3dheat.useStore.getState().mode)) !== 'heat-difference');
+
+    // The Charts bar.
+    const view = () => p.locator('.stage').boundingBox();
+    const tall = (await view()).height;
+    await p.click(id('charts-button'));
+    await p.locator(id('charts-bar')).waitFor({ timeout: 5000 });
+    await p.waitForFunction(() => document.querySelectorAll('[data-testid="charts-card"] canvas').length >= 2, null, { timeout: 60_000 }).catch(() => {});
+    const titles = await p.locator(`${id('charts-card')} figcaption > span:first-child`).allInnerTexts();
+    check('the bar opens with charts of this data', titles.length >= 2, titles.join(' | '));
+    const bar = await p.locator(id('charts-bar')).boundingBox();
+    const stage = await view();
+    check('it is a row of its own and covers nothing of the view', Math.round(stage.y + stage.height) <= Math.round(bar.y) + 1 && stage.height > 250, `${tall} -> ${stage.height}`);
+    await p.waitForTimeout(1500);
+    await shot('charts');
+    const canvas = p.locator(`${id('charts-card')} canvas`).first();
+    const c = await canvas.boundingBox();
+    const says = () => p.locator(id('charts-says')).innerText();
+    const quiet = await says();
+    await p.mouse.move(c.x + c.width * 0.45, c.y + 12);
+    await p.waitForTimeout(900);
+    const lit = await says();
+    check('pointing at a bar says what the view shows', lit !== quiet, lit);
+    check('and sets no filter', (await p.evaluate(() => window.__3dheat.useStore.getState().filters.length)) === 0);
+    await p.waitForTimeout(1200);
+    await shot('charts-lit');
+    await p.mouse.click(c.x + c.width * 0.45, c.y + 12);
+    await p.waitForTimeout(300);
+    check('a click keeps it as a filter', (await p.evaluate(() => window.__3dheat.useStore.getState().filters.length)) === 1);
+    await p.evaluate(() => window.__3dheat.useStore.getState().setFilters([]));
+    await p.mouse.move(5, 300);
+    await p.waitForTimeout(600);
+    check('and leaving puts the view back', (await says()) === quiet);
+    await p.locator(id('charts-menu')).first().click();
+    await p.click(id('charts-pin'));
+    await p.locator('.vsign').first().waitFor({ timeout: 8000 });
+    await p.waitForTimeout(1500);
+    check('pinned: open in the world, gone from the bar', (await p.locator('.vsign:not(.collapsed):visible').count()) === 1 && (await p.locator(id('charts-card')).count()) === titles.length - 1);
+    await shot('sign-open');
+    await p.click(id('sign-fold'));
+    await p.waitForTimeout(400);
+    check('folded: a plate with its name', (await p.locator('.vsign.collapsed:visible').count()) === 1);
+    await shot('sign-plate');
+    await p.locator('.vsign.collapsed .vsign-title').click();
+    await p.waitForTimeout(400);
+    await p.click(id('sign-to-bar'));
+    await p.waitForTimeout(800);
+    check('back in the bar', (await p.locator('.vsign').count()) === 0 && (await p.locator(id('charts-card')).count()) === titles.length);
+    await p.locator(id('charts-edit')).first().click();
+    await p.locator(id('sign-editor')).waitFor({ timeout: 5000 });
+    await shot('chart-editor');
+    await p.keyboard.press('Escape');
+    await p.click('.dock-top [data-usage="ws:match"]');
+    await p.waitForTimeout(4000);
+    check('on Match too, and its button at the same place', (await p.locator(`${id('charts-bar')}:visible`).count()) === 1 && (await p.locator(`${id('charts-button')}:visible`).count()) === 1);
+    await shot('charts-match');
   } catch (e) {
     check('ran through', false, e.message.split('\n')[0]);
     await shot('failed');

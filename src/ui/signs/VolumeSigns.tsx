@@ -20,20 +20,21 @@ import { ChartTable, paintChart, fillTooltip, entityOf } from '../../charts/Char
 import type { ChartData } from '../../charts/types';
 import { hitAt, type Hit } from '../../charts/draw';
 import { readTheme } from '../../charts/palette';
-import { fmtValue } from '../../charts/format';
 import { t, useLang } from '../../i18n';
 import type { Engine } from '../../render/engine';
 import { useStore } from '../../state/store';
 import { useVolumeStore } from '../../volumes/store';
-import type { Vec3, Volume } from '../../volumes/volume';
+import { volumeBounds, type Vec3, type Volume } from '../../volumes/volume';
 import { noteSignMs, signClient, signTiming } from '../../volumes/signs/client';
-import { signAnchor, volumeWidth, SIGN_H, SIGN_HEAD, SIGN_W, type Sign } from '../../volumes/signs/sign';
+import { ALL, placeVolume, signAnchor, volumeWidth, SIGN_H, SIGN_HEAD, SIGN_W, type Sign } from '../../volumes/signs/sign';
 import { liveSigns, useSignStore } from '../../volumes/signs/store';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { labelsFromScreen, labelsWanted } from '../../session/videoLabels';
 import { Icon } from '../shell/Icon';
+import { focusOf, pointAt, usePicked } from '../chartsBar/link';
 import { applyMarkFilter } from './markFilter';
-import { SignEditor, sendSign } from './SignEditor';
+import { toBar } from '../chartsBar/place';
+import { sampleNote, SignEditor, sendSign } from './SignEditor';
 import { diffText, signTitle } from './signText';
 import './signs.css';
 
@@ -42,8 +43,38 @@ const PAINT_BUDGET_MS = 2;
 /** How often signs are tested against the level for being hidden, ms, and how many per test. */
 const OCCLUDE_EVERY = 160;
 const OCCLUDE_BATCH = 6;
+/** A folded sign's plate stands this far above its place, on a thin pole, px; several on one place stand above each other. */
+const POLE = 44;
 /** A fixed board's element is laid out this much larger than a billboard, so it stays sharp when near. */
 const BOARD_RES = 1.4;
+
+/** Where a sign stands: its area (or the small box of a chart of everything), the corner an open one hangs from, and the place a folded one's pole stands on. */
+interface Home {
+  v: Volume;
+  at: Vec3;
+  top: Vec3;
+  /** Plates under this one on the same place. */
+  up: number;
+}
+
+/** About how wide a plate is, px (its text is one line of at most 200): near enough to keep them apart, without asking the page for a layout. */
+export const plateWidth = (title: string) => Math.min(200, title.length * 6.6) + 44;
+
+/** The height at which a plate at `x` covers none of those placed (their middle, bottom and half width, three numbers each), and puts it with them. */
+export function clearOf(placed: number[], x: number, y: number, w: number): number {
+  const h = SIGN_HEAD + 4;
+  for (let again = true; again; ) {
+    again = false;
+    for (let k = 0; k < placed.length; k += 3) {
+      if (Math.abs(placed[k] - x) < placed[k + 2] + w / 2 && Math.abs(placed[k + 1] - y) < h) {
+        y = placed[k + 1] - h;
+        again = true;
+      }
+    }
+  }
+  placed.push(x, y, w / 2);
+  return y;
+}
 
 interface Placed {
   root: HTMLDivElement;
@@ -58,12 +89,6 @@ interface Placed {
 }
 
 /** The projective transform mapping a w x h element onto four screen points (top left, top right, bottom right, bottom left). */
-
-/** "from a sample of 1.2M rows": a chart read partly from a sample says so, with the rows it read. */
-function sampleNote(d: ChartData): string {
-  if (!d.sampled) return '';
-  return d.sampleRows !== undefined ? t('charts.sign.sampledN', { n: fmtValue(d.sampleRows, 'int', true) }) : t('charts.sign.sampled');
-}
 
 export function quadMatrix(w: number, h: number, q: { x: number; y: number }[]): string | null {
   const [p0, p1, p2, p3] = q;
@@ -162,9 +187,34 @@ export function VolumeSigns() {
   useEffect(() => followTheme(root), [lang]);
 
   const shown = useMemo(() => (dataset ? volumes.filter((v) => v.visible) : []), [dataset, volumes]);
-  const byId = useMemo(() => new Map(volumes.map((v) => [v.id, v])), [volumes]);
   const anchors = useMemo(() => new Map(shown.map((v) => [v.id, signAnchor(v)])), [shown]);
-  const live = useMemo(() => (dataset && !hidden ? liveSigns(signs, volumes) : []), [dataset, hidden, signs, volumes]);
+  const live = useMemo(() => (dataset && !hidden ? liveSigns(signs, volumes).filter((s) => !s.bar) : []), [dataset, hidden, signs, volumes]);
+  /** What each sign stands at: its area, or for a chart of everything the place it was put. */
+  const homes = useMemo(() => {
+    const out = new Map<string, Home>();
+    const plates = new Map<string, number>();
+    for (const s of live) {
+      const v = s.volumeId === ALL ? (dataset ? placeVolume(s, dataset.bounds) : null) : volumes.find((x) => x.id === s.volumeId);
+      if (!v) continue;
+      const key = s.volumeId === ALL ? s.id : v.id;
+      const up = s.collapsed && s.mode === 'billboard' ? (plates.get(key) ?? 0) : 0;
+      if (s.collapsed) plates.set(key, up + 1);
+      const b = volumeBounds(v);
+      const at = signAnchor(v);
+      out.set(s.id, { v, at, top: s.volumeId === ALL ? at : [(b.min[0] + b.max[0]) / 2, b.max[1], (b.min[2] + b.max[2]) / 2], up });
+    }
+    return out;
+  }, [live, volumes, dataset]);
+  const edited = editor ? (editor.volumeId === ALL ? (dataset ? { ...placeVolume({}, dataset.bounds), name: t('chartsBar.everything') } : null) : (volumes.find((v) => v.id === editor.volumeId) ?? null)) : null;
+  // Another unit or moment picked in the view: its marks stay bright.
+  useEffect(
+    () =>
+      usePicked.subscribe(() => {
+        for (const id of placed.current.keys()) dirty.current.add(id);
+        engine?.invalidate(1);
+      }),
+    [engine],
+  );
 
   useAnimationFrame(() => {
     const f0 = performance.now();
@@ -174,7 +224,7 @@ export function VolumeSigns() {
     signTiming.frameSum += ms;
     signTiming.frames++;
     noteSignMs(signTiming.frameMs, ms);
-  }, !!engine && shown.length > 0);
+  }, !!engine && shown.length + live.length > 0);
 
   /** A frame's sign work: buttons and signs moved, a few hidden-by-the-level tests, dirty canvases painted. */
   function place(): void {
@@ -196,26 +246,41 @@ export function VolumeSigns() {
         if (tf !== 'none') el.style.transform = tf;
       }
     }
+    /** The plates placed this frame: one over another moves up, its pole longer. */
+    const plates: number[] = [];
     // The signs: a billboard beside its corner, a board on its four corners.
     for (const s of live) {
       const pl = placed.current.get(s.id);
-      const v = byId.get(s.volumeId);
-      const a = anchors.get(s.volumeId);
+      const home = homes.get(s.id);
       const line = leaders.current.get(s.id);
-      if (!pl || !v || !a) continue;
+      if (!pl || !home) continue;
+      const { v, at: a } = home;
       let tf = 'none';
       let lx = NaN;
       let ly = NaN;
       let ax = NaN;
       let ay = NaN;
       const pa = engine.project(a[0], a[1], a[2]);
-      if (s.mode === 'billboard') {
+      if (s.mode === 'billboard' && s.collapsed) {
+        // The plate over the middle of its place, on its pole.
+        const p = engine.project(home.top[0], home.top[1], home.top[2]);
+        if (on(p, 200)) {
+          const x = p!.x;
+          const y = clearOf(plates, x, p!.y - POLE - home.up * (SIGN_HEAD + 6), plateWidth(signTitle(s)));
+          tf = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+          lx = x;
+          ly = y;
+          ax = p!.x;
+          ay = p!.y;
+          pl.probe = home.top;
+        }
+      } else if (s.mode === 'billboard') {
         if (on(pa, 2000)) {
           const x = pa!.x + s.px[0];
           const y = pa!.y + s.px[1];
           tf = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
           const sw = SIGN_W * s.scale;
-          const sh = (s.collapsed ? SIGN_HEAD : SIGN_H + SIGN_HEAD) * s.scale;
+          const sh = (SIGN_H + SIGN_HEAD) * s.scale;
           // The leader from the corner to the sign's nearest edge point.
           lx = Math.max(x, Math.min(x + sw, pa!.x));
           ly = Math.max(y, Math.min(y + sh, pa!.y));
@@ -291,7 +356,7 @@ export function VolumeSigns() {
     const d = signClient.results.get(id);
     if (!pl || !pl.canvas || !s || !d || s.collapsed || s.table) return;
     const k = s.mode === 'fixed' ? BOARD_RES : s.scale;
-    pl.hits = paintChart(pl.canvas, d, readTheme(pl.root), SIGN_W * k, SIGN_H * k, pl.hover ? { s: pl.hover.s, g: pl.hover.g } : null, signClient.nowOn(d));
+    pl.hits = paintChart(pl.canvas, d, readTheme(pl.root), SIGN_W * k, SIGN_H * k, pl.hover ? { s: pl.hover.s, g: pl.hover.g } : null, signClient.nowOn(d), focusOf(d, usePicked.getState().ds, usePicked.getState().row));
   };
 
   const register = (id: string, el: HTMLDivElement | null, canvas: HTMLCanvasElement | null) => {
@@ -316,7 +381,7 @@ export function VolumeSigns() {
               if (el) leaders.current.set(s.id, el);
               else leaders.current.delete(s.id);
             }}
-            stroke={byId.get(s.volumeId)?.color ?? '#888'}
+            stroke={homes.get(s.id)?.v.color ?? '#888'}
           />
         ))}
       </svg>
@@ -346,7 +411,7 @@ export function VolumeSigns() {
         <SignBoard
           key={s.id}
           sign={s}
-          volume={byId.get(s.volumeId)!}
+          volume={homes.get(s.id)!.v}
           engine={engine}
           register={register}
           placedOf={(id) => placed.current.get(id)}
@@ -358,7 +423,7 @@ export function VolumeSigns() {
         />
       ))}
       <div className="chart-tip vsign-tip" ref={tip} style={{ display: 'none' }} />
-      {editor && byId.get(editor.volumeId) && <SignEditor volume={byId.get(editor.volumeId)!} />}
+      {edited && <SignEditor volume={edited} />}
     </div>
   );
 }
@@ -404,7 +469,10 @@ function SignBoard({
     el.setPointerCapture(e.pointerId);
     const x0 = e.clientX;
     const y0 = e.clientY;
-    const start = { px: sign.px, offset: sign.offset };
+    const start = { px: sign.px, offset: sign.offset, at: signAnchor(volume) };
+    /** A folded sign of everything is moved with its place; one on an area stays on it. */
+    const plate = sign.collapsed && sign.mode === 'billboard';
+    let moved = false;
     const a = signAnchor(volume);
     const base: Vec3 = [a[0] + sign.offset[0], a[1] + sign.offset[1], a[2] + sign.offset[2]];
     // Screen pixels per world unit along x, z and y at the board: solve the drag back into the world.
@@ -415,7 +483,10 @@ function SignBoard({
     const move = (ev: PointerEvent) => {
       const dx = ev.clientX - x0;
       const dy = ev.clientY - y0;
-      if (sign.mode === 'billboard') {
+      if (!moved && Math.hypot(dx, dy) < 4) return;
+      moved = true;
+      if (plate && sign.volumeId !== ALL) return;
+      if (sign.mode === 'billboard' && !plate) {
         useSignStore.getState().preview(sign.id, { px: [start.px[0] + dx, start.px[1] + dy] });
         return;
       }
@@ -423,7 +494,7 @@ function SignBoard({
       if (ev.shiftKey) {
         const uy = PY.y - P.y;
         const wy = Math.abs(uy) > 1e-6 ? dy / uy : 0;
-        useSignStore.getState().preview(sign.id, { offset: [start.offset[0], start.offset[1] + wy, start.offset[2]] });
+        useSignStore.getState().preview(sign.id, plate ? { at: [start.at[0], start.at[1] + wy, start.at[2]] } : { offset: [start.offset[0], start.offset[1] + wy, start.offset[2]] });
         return;
       }
       const ax = PX.x - P.x;
@@ -434,13 +505,14 @@ function SignBoard({
       if (Math.abs(det) < 1e-9) return;
       const u = (dx * by - bx * dy) / det;
       const v = (ax * dy - dx * ay) / det;
-      useSignStore.getState().preview(sign.id, { offset: [start.offset[0] + u, start.offset[1], start.offset[2] + v] });
+      useSignStore.getState().preview(sign.id, plate ? { at: [start.at[0] + u, start.at[1], start.at[2] + v] } : { offset: [start.offset[0] + u, start.offset[1], start.offset[2] + v] });
     };
     const up = () => {
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', up);
       el.removeEventListener('pointercancel', up);
       useSignStore.getState().settle();
+      if (!moved && sign.collapsed) useSignStore.getState().fold(sign.id, false);
     };
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerup', up);
@@ -480,6 +552,7 @@ function SignBoard({
     if (h?.s !== pl.hover?.s || h?.g !== pl.hover?.g) {
       pl.hover = h;
       repaint(sign.id);
+      pointAt(sign.id, h ? entityOf(d, h) : null, engine);
     }
     const el = tip.current;
     const host = el?.parentElement?.getBoundingClientRect();
@@ -497,6 +570,7 @@ function SignBoard({
     if (pl?.hover) {
       pl.hover = null;
       repaint(sign.id);
+      pointAt(sign.id, null, engine);
     }
     if (tip.current) tip.current.style.display = 'none';
   };
@@ -517,20 +591,22 @@ function SignBoard({
     <div
       ref={rootRef}
       className={`vsign ${sign.mode}${sign.collapsed ? ' collapsed' : ''}`}
-      style={{ width: w, ['--vol' as string]: volume.color, ['--k' as string]: String(k), display: 'none' }}
+      style={{ width: sign.collapsed && sign.mode === 'billboard' ? undefined : w, ['--vol' as string]: volume.color, ['--k' as string]: String(k), display: 'none' }}
       data-sign={sign.id}
       role="figure"
       aria-label={title}
     >
-      <div className="vsign-head" style={{ height: SIGN_HEAD * k }} onPointerDown={onHeadDown} title={t('charts.sign.dragTitle')}>
+      <div className="vsign-head" style={{ height: SIGN_HEAD * k }} onPointerDown={onHeadDown} title={t(sign.collapsed ? 'charts.sign.expand' : 'charts.sign.dragTitle')}>
         <span className="vsign-swatch" />
         <span className="vsign-title">
           {title}
           {diff && <span className="vsign-diff"> · {diff}</span>}
         </span>
-        <button type="button" title={sign.collapsed ? t('charts.sign.expand') : t('charts.sign.collapse')} onClick={() => st.update(sign.id, { collapsed: !sign.collapsed })}>
-          {sign.collapsed ? '▸' : '▾'}
-        </button>
+        {sign.collapsed && (
+          <button type="button" title={t('charts.sign.expand')} aria-label={t('charts.sign.expand')} aria-expanded={false} onClick={() => st.fold(sign.id, false)}>
+            ▸
+          </button>
+        )}
         {!sign.collapsed && (
           <>
             <button type="button" title={t('charts.sign.tableTitle')} aria-pressed={sign.table} className={sign.table ? 'on' : ''} onClick={() => st.update(sign.id, { table: !sign.table })}>
@@ -542,11 +618,14 @@ function SignBoard({
             <button type="button" title={t('charts.sign.sendTitle')} onClick={() => void sendSign(sign, volume)}>
               ⇪
             </button>
+            <button type="button" title={t('chartsBar.toBar')} aria-label={t('chartsBar.toBar')} data-testid="sign-to-bar" onClick={() => toBar(sign.id)}>
+              ⤓
+            </button>
+            <button type="button" title={t('charts.sign.collapse')} aria-label={t('charts.sign.collapse')} data-testid="sign-fold" onClick={() => st.fold(sign.id, true)}>
+              ✕
+            </button>
           </>
         )}
-        <button type="button" title={t('charts.sign.removeTitle')} onClick={() => st.remove(sign.id)}>
-          ✕
-        </button>
       </div>
       {!sign.collapsed && (
         <div className="vsign-body" style={{ height: bodyH }}>

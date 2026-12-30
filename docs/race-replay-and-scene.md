@@ -37,7 +37,7 @@ Under the view, left to right:
 | *From the line* / *Lined up* / *Side by side* | the replay mode (below) |
 | **Line up here** | puts every car where the reference is now, and carries on from there |
 | **Loop** | start again at the end (on by default) |
-| **Hide charts** / **Show charts** | the distance charts under the bar |
+| **Charts** | the distance charts under the bar |
 
 The buttons are disabled until laps are loaded (one lap is enough to replay
 it; comparisons need two).

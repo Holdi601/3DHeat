@@ -9,13 +9,17 @@
 
 import { ShareToggle } from '../session/ShareToggle';
 import { sendChartBlock, type ChartBlock } from '../../charts/block';
+import { fmtValue } from '../../charts/format';
+import type { ChartData } from '../../charts/types';
 import { num, t } from '../../i18n';
 import { useStore } from '../../state/store';
 import { volumeBounds, type Volume } from '../../volumes/volume';
 import type { Engine } from '../../render/engine';
 import { useEngine } from '../EngineContext';
 import { signClient } from '../../volumes/signs/client';
-import type { Sign } from '../../volumes/signs/sign';
+import { ALL, type Sign } from '../../volumes/signs/sign';
+import { useVolumeStore } from '../../volumes/store';
+import { lookedAt, toBar, toWorld } from '../chartsBar/place';
 import { useSignStore } from '../../volumes/signs/store';
 import { Check } from '../controls';
 import { ChartSpecFields } from '../charts/ChartSpecFields';
@@ -24,8 +28,14 @@ import { signTitle } from './signText';
 import { addChartTo } from './addChart';
 import { CloseX } from '../shell/wayBack';
 
+/** "from a sample of 1.2M rows": a chart read partly from a sample says so, with the rows it read. */
+export function sampleNote(d: ChartData): string {
+  if (!d.sampled) return '';
+  return d.sampleRows !== undefined ? t('charts.sign.sampledN', { n: fmtValue(d.sampleRows, 'int', true) }) : t('charts.sign.sampled');
+}
+
 /** Send a sign to the analysis documents as a chart block; without documents, copy it. */
-export async function sendSign(sign: Sign, volume: Volume): Promise<void> {
+export async function sendSign(sign: Sign, volume: Pick<Volume, 'id' | 'name'>): Promise<void> {
   const d = signClient.results.get(sign.id);
   if (!d) return;
   const ds = useStore.getState().dataset;
@@ -36,7 +46,7 @@ export async function sendSign(sign: Sign, volume: Volume): Promise<void> {
     title: signTitle(sign),
     spec: sign.spec,
     // The filters and time window it was counted under go with it: a refresh in the document counts the same rows.
-    source: { kind: 'volume', volumeId: volume.id, volumeName: volume.name, dataset: ds?.name ?? '', scope: scopeText(), rows: 'saved', view: signClient.rowsNow(sign.upToNow) },
+    source: { kind: 'volume', volumeId: volume.id === ALL ? '' : volume.id, volumeName: volume.name || t('chartsBar.everything'), dataset: ds?.name ?? '', scope: scopeText(), rows: 'saved', view: signClient.rowsNow(sign.upToNow) },
     data: structuredClone(d),
     at: Date.now(),
   };
@@ -65,6 +75,8 @@ export function SignEditor({ volume }: { volume: Volume }) {
   const editor = useSignStore((s) => s.editor);
   const signs = useSignStore((s) => s.signs);
   const st = useSignStore.getState();
+  const areas = useVolumeStore((s) => s.volumes);
+  const all = volume.id === ALL;
   const mine = signs.filter((s) => s.volumeId === volume.id);
   const sign = mine.find((s) => s.id === editor?.signId) ?? null;
 
@@ -75,7 +87,7 @@ export function SignEditor({ volume }: { volume: Volume }) {
   const result = sign ? signClient.results.get(sign.id) : undefined;
 
   return (
-    <div className="vsign-panel" role="dialog" aria-label={t('charts.panel.title', { name: volume.name })}>
+    <div className="vsign-panel" role="dialog" aria-label={t('charts.panel.title', { name: volume.name })} data-testid="sign-editor">
       <div className="vsign-panel-head">
         <span className="vsign-swatch" style={{ ['--vol' as string]: volume.color }} />
         <strong>{t('charts.panel.title', { name: volume.name })}</strong>
@@ -106,8 +118,41 @@ export function SignEditor({ volume }: { volume: Volume }) {
             </div>
             <input type="text" value={sign.title} placeholder={signTitle({ ...sign, title: '' })} onChange={(e) => st.update(sign.id, { title: e.target.value })} />
           </label>
-          <ChartSpecFields spec={sp} onChange={(spec) => st.update(sign.id, { spec })} />
           <div className="field">
+            <div className="label">
+              <span>{t('chartsBar.stands')}</span>
+            </div>
+            <div className="seg" data-testid="sign-stands">
+              <button type="button" className={sign.bar ? 'on' : ''} aria-pressed={!!sign.bar} onClick={() => toBar(sign.id)}>
+                {t('chartsBar.inBar')}
+              </button>
+              <button type="button" className={sign.bar ? '' : 'on'} aria-pressed={!sign.bar} onClick={() => sign.bar && toWorld(sign, engine)}>
+                {t('chartsBar.inWorld')}
+              </button>
+            </div>
+          </div>
+          <label className="field">
+            <div className="label">
+              <span>{t('chartsBar.of')}</span>
+            </div>
+            <select
+              value={volume.id}
+              onChange={(e) => {
+                const volumeId = e.target.value;
+                st.update(sign.id, { volumeId, ...(volumeId === ALL && !sign.bar ? { at: lookedAt(engine) } : {}), ...(volumeId === ALL && sp.diff === 'inout' ? { spec: { ...sp, diff: 'none' } } : {}) });
+                st.openEditor(volumeId, sign.id);
+              }}
+            >
+              <option value={ALL}>{t('chartsBar.everything')}</option>
+              {areas.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <ChartSpecFields spec={sp} allowInout={!all} onChange={(spec) => st.update(sign.id, { spec })} />
+          <div className="field" hidden={!!sign.bar}>
             <div className="label">
               <span>{t('charts.field.stand')}</span>
             </div>
@@ -129,7 +174,7 @@ export function SignEditor({ volume }: { volume: Volume }) {
             <button type="button" onClick={() => void sendSign(sign, volume)} title={t('charts.sign.sendTitle')} disabled={!result}>
               {t('charts.send.button')}
             </button>
-            <button type="button" onClick={() => st.add(volume.id, sign.spec, { mode: sign.mode, yaw: sign.yaw, scale: sign.scale, upToNow: sign.upToNow })} title={t('charts.panel.duplicateTitle')}>
+            <button type="button" onClick={() => st.add(volume.id, sign.spec, { mode: sign.mode, yaw: sign.yaw, scale: sign.scale, upToNow: sign.upToNow, ...(sign.bar ? { bar: true } : {}), ...(sign.at ? { at: sign.at } : {}) })} title={t('charts.panel.duplicateTitle')}>
               {t('charts.panel.duplicate')}
             </button>
           </div>

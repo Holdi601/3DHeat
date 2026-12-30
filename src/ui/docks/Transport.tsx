@@ -17,7 +17,7 @@ import { Icon } from '../shell/Icon';
 import { keyText, runShortcut } from '../shell/shortcuts';
 import { spanOf, spanRound } from '../../state/timeSpan';
 import { useEngine } from '../EngineContext';
-import { GraphsButton } from './Graphs';
+import { ChartsButton } from '../chartsBar/ChartsBar';
 import { SpanBar, setSpan, spanText } from './SpanBar';
 import { Clock, Scrub, SpeedControl, TimeSettings, usePlaySpan } from '../Timeline';
 import { CloseX } from '../shell/wayBack';
@@ -111,7 +111,6 @@ export function Transport() {
         {jump && jump.there.length > 0 && <EventJump jump={jump} mode={mode} />}
         {!whole && dataset && hasTime && <BookmarkButton engine={engine} dataset={dataset} span={at.span} keys={mode === 'team'} />}
         {!whole && <SpeedStepper speed={tl.speed} />}
-        {!heat && <GraphsButton />}
         {heat && (
           <div className={`dock-showing${whole ? '' : ' full'}`} role="group" aria-label={t('docks.time.showing')}>
             <span className="dock-label">{t('docks.time.showing')}</span>
@@ -138,6 +137,7 @@ export function Transport() {
         )}
         {whole && hasTime && <span className="dock-label dock-calm">{t('docks.time.calm')}</span>}
         <span className="dock-space" />
+        {dataset && <ChartsButton />}
         {!whole && <TimeMore open={more} onOpen={setMore} lines={mode === 'heat-lines'} round={!!round} />}
       </div>
     </>
