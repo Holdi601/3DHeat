@@ -21,6 +21,7 @@ This page is the map of the tab. Each part has its own page:
 | [Charts and the HUD](race-charts-and-hud.md) | the distance charts, the graph picker, hover and zoom, the car cards, the channel table |
 | [Car control events](race-control-events.md) | lock-ups, wheelspin, oversteer, spins, understeer, hits, crashes, ABS/TC, handbrake, air - how each is detected, with every threshold |
 | [Corner-by-corner analysis](race-corner-analysis.md) | alignment by distance, corners and segments, the time account of a corner, every cause and the order they are tried in, the line shape and the advice |
+| [A simulated best lap](race-best-lap.md) | a lap simulation's result beside your lap: the gap per corner, the next step, how sure it is, the file format |
 | [Car profiles and comparison](race-car-profiles.md) | what each car can do, measured from its laps; *Cars compared*; what the car decides in each corner |
 | [Course statistics](race-course-statistics.md) | many laps of one course: mistakes per corner and per kind, the mistake map, the heatmap export, performance limits |
 | [Race analytics: the method](race-analytics.md) | the research behind the rules, with sources |
@@ -34,6 +35,9 @@ This page is the map of the tab. Each part has its own page:
    See [Loading laps](race-loading-laps.md).
 2. **Course statistics** - only from three loaded laps on.
    See [Course statistics](race-course-statistics.md).
+   **Best possible lap (simulated)** - only with a lap simulation's result
+   loaded: what the car could still do, and one next step per corner.
+   See [A simulated best lap](race-best-lap.md).
 3. **Where to improve** - the focused lap's findings, corner by corner.
    See [Corner-by-corner analysis](race-corner-analysis.md).
 4. **Corner by corner** (or *Corner by corner - class X* with several

@@ -1,0 +1,129 @@
+import { useState } from 'react';
+import { certaintySentence, gridIndex, stepSentence, type Coach, type CoachCorner, type CoachSetupChange } from '../../race/coach';
+import { formatLapTime } from '../../race/lap';
+import { rgbCss } from '../../race/geometry';
+import { useRaceStore } from '../../state/raceStore';
+import { Section } from '../controls';
+import { useEngine } from '../EngineContext';
+import { num, t } from '../../i18n';
+import { lineUpAt } from './actions';
+import { rich, secs } from './RacePanel';
+
+const DRIVER = rgbCss([0.95, 0.55, 0.25]);
+const LINE = rgbCss([0.35, 0.65, 0.95]);
+
+function setupName(c: CoachSetupChange): string {
+  switch (c.kind) {
+    case 'wing':
+      return t('race.ui.coach.setup.wing');
+    case 'antiRollFront':
+      return t('race.ui.coach.setup.antiRollFront');
+    case 'antiRollRear':
+      return t('race.ui.coach.setup.antiRollRear');
+    case 'brakeBias':
+      return t('race.ui.coach.setup.brakeBias');
+    case 'finalDrive':
+      return t('race.ui.coach.setup.finalDrive');
+  }
+}
+
+/** A setup value, without digits nobody can set. */
+const value = (x: number, unit: string) => `${num(x, Math.abs(x) >= 100 ? 0 : 2)}${unit ? ` ${unit}` : ''}`;
+
+export function CornerRow({ coach, k, rank, top, open, onOpen }: { coach: Coach; k: CoachCorner; rank: number; top: number; open: boolean; onOpen: () => void }) {
+  const gap = k.seconds - k.best;
+  return (
+    <button className={`finding ${k.next ? 'loss' : 'even'}${open ? ' on' : ''}`} onClick={onOpen} aria-expanded={open} title={t('race.ui.finding.replay')}>
+      <span className="rank">{rank}</span>
+      <span className="finding-main">
+        <span className="finding-title">{stepSentence(coach, k)}</span>
+        {open && (
+          <>
+            <ul className="finding-details">
+              <li>{t('race.ui.coach.split', { best: num(k.best, 2), name: coach.driver, seconds: num(k.seconds, 2) })}</li>
+              {Math.abs(k.driver) >= 0.005 && <li>{k.driver > 0 ? t('race.ui.coach.driverPart', { seconds: num(k.driver, 2) }) : t('race.ui.coach.driverFaster', { name: coach.driver, seconds: num(-k.driver, 2) })}</li>}
+              {Math.abs(k.line) >= 0.005 && <li>{k.line > 0 ? t('race.ui.coach.linePart', { seconds: num(k.line, 2) }) : t('race.ui.coach.lineCosts', { seconds: num(-k.line, 2) })}</li>}
+            </ul>
+            <span className="finding-line">{certaintySentence(k)}</span>
+            {k.unproven >= 0.02 && <span className="finding-line">{t('race.ui.coach.unproven', { seconds: num(k.unproven, 2) })}</span>}
+          </>
+        )}
+      </span>
+      <span className="finding-cost" title={t('race.ui.coach.gapTitle')}>
+        <span className="mono">{secs(Math.max(0, gap))}</span>
+        <span className="cost-bar">
+          <i style={{ width: `${Math.max(4, (Math.max(0, gap) / top) * 100)}%`, background: k.driver >= k.line ? DRIVER : LINE }} />
+        </span>
+        <span className="chip">{k.driver >= k.line ? t('race.ui.coach.chip.driving') : t('race.ui.coach.chip.line')}</span>
+      </span>
+    </button>
+  );
+}
+
+/** What a lap simulation says of the lap it was made for, corner by corner. Only shown with such a file loaded. */
+export function CoachSection() {
+  const lap = useRaceStore((s) => s.laps.find((l) => l.coach && !s.hidden[l.id]) ?? s.laps.find((l) => l.coach));
+  const analysis = useRaceStore((s) => s.analysis);
+  const engine = useEngine();
+  const [open, setOpen] = useState<number | null>(null);
+  const coach = lap?.coach;
+  if (!coach || !analysis) return null;
+  const top = Math.max(1e-3, ...coach.corners.map((k) => k.seconds - k.best));
+  const ranked = [...coach.order.map((n) => coach.corners.find((k) => k.corner === n)!), ...coach.corners.filter((k) => !coach.order.includes(k.corner))];
+  const driver = coach.corners.reduce((s, k) => s + k.driver, 0);
+  const line = coach.corners.reduce((s, k) => s + k.line, 0);
+  const next = coach.corners.reduce((s, k) => s + (k.next?.gain ?? 0), 0);
+  const show = (k: CoachCorner) => {
+    setOpen(open === k.corner ? null : k.corner);
+    if (open === k.corner) return;
+    const a = analysis.alignment;
+    const step = a.grid[1] - a.grid[0];
+    lineUpAt(Math.max(0, gridIndex(a, k.start) * step - 40));
+    if (!useRaceStore.getState().follow) {
+      const r = Math.hypot(k.end[0] - k.start[0], k.end[2] - k.start[2]) / 2;
+      engine?.frameAround(k.middle[0], k.middle[1], k.middle[2], Math.min(250, Math.max(60, r)));
+    }
+    useRaceStore.getState().patchReplay({ playing: true });
+  };
+  return (
+    <Section title={t('race.ui.coach.title')} defaultOpen>
+      <div className="insight-head">
+        <div>
+          <div className="stat-label">{t('race.ui.coach.head', { best: formatLapTime(coach.best), name: coach.driver, seconds: formatLapTime(coach.seconds) })}</div>
+          <div className="stat-value mono">{secs(coach.seconds - coach.best)}</div>
+        </div>
+        <div className="stat-side">
+          <div>{rich('race.ui.coach.driving', { time: <span className="mono">{secs(driver)}</span> })}</div>
+          <div>{rich('race.ui.coach.line', { time: <span className="mono">{secs(line)}</span> })}</div>
+        </div>
+      </div>
+      <div className="breakdown">
+        <i style={{ flex: Math.max(0, driver), background: DRIVER }} />
+        <i style={{ flex: Math.max(0, line), background: LINE }} />
+      </div>
+      <div className="hint">{t('race.ui.coach.next', { seconds: num(next, 2) })}</div>
+      <div className="findings">
+        {ranked.map((k, i) => (
+          <CornerRow key={k.corner} coach={coach} k={k} rank={i + 1} top={top} open={open === k.corner} onOpen={() => show(k)} />
+        ))}
+      </div>
+      {coach.setup && coach.setup.changes.length > 0 && (
+        <div className="hint">
+          {t('race.ui.coach.setup.try', { seconds: num(coach.setup.gain, 2) })}{' '}
+          {coach.setup.changes.map((c) => t('race.ui.coach.setup.change', { item: setupName(c), from: value(c.from, c.unit), to: value(c.to, c.unit) })).join('; ')}
+          {'. '}
+          {coach.setup.known ? t('race.ui.coach.setup.simulated') : t('race.ui.coach.setup.unknown')}
+        </div>
+      )}
+      <div className="hint">
+        {coach.best - coach.paper >= 0.05 && <>{t('race.ui.coach.paper', { seconds: num(coach.best - coach.paper, 2) })} </>}
+        {t('race.ui.coach.checked')}
+      </div>
+      <ul className="finding-details">
+        {coach.laps.map((l, i) => (
+          <li key={i}>{l.level ? t('race.ui.coach.lapLevel', { name: l.name, time: formatLapTime(l.seconds), level: l.level }) : t('race.ui.coach.lap', { name: l.name, time: formatLapTime(l.seconds) })}</li>
+        ))}
+      </ul>
+    </Section>
+  );
+}

@@ -48,6 +48,7 @@ The format is told from the content, not the file name. In plain words:
 - **FH Companion** is a free tool that records Forza Horizon laps. It writes a lap file and, beside it, a `.json.tele.gz` file (the same lap with every tyre's data, gzip-compressed). Pick both together.
 - **MoTeC logs** (`.ld` with its `.ldx`), as many sim racers already keep them, are converted to heat3d-session files first: `heat3d_capture motec <folder>` in [GameCapture](https://github.com/Holdi601/3DHeat-GameCapture/blob/main/docs/telemetry-motec.md), or its window's task "Convert MoTeC logs (.ld)". The same tool converts the AssettoCorsaGym dataset (`heat3d_capture acgym`): laps of human drivers, a model-predictive controller and learning agents in Assetto Corsa ("AssettoCorsaGym Dataset" by Adrian Remonda et al., [huggingface.co/datasets/dasgringuen/assettoCorsaGym](https://huggingface.co/datasets/dasgringuen/assettoCorsaGym), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the converted files carry this credit). 3DHeat ships none of it.
 - **iRacing `.ibt`** is iRacing's own telemetry file; switch logging on in the car with Alt+L and load the file as it is.
+- **A simulated best lap** is a heat3d-lap file too, made by a lap simulation for one recorded lap; load it together with that lap ([A simulated best lap](race-best-lap.md)).
 - A **lap CSV** is a plain table, one row per moment.
 
 | Format | Typical source | Read by |

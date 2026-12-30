@@ -20,6 +20,7 @@ import { int, list, num, t } from '../../i18n';
 import type { Values } from '../../i18n/message';
 import { useEngine } from '../EngineContext';
 import { lineUpAt, loadCarFile, loadDemoLaps, loadLapFiles, restoreCarFiles, showEvent, showFinding } from './actions';
+import { CoachSection } from './CoachSection';
 import { StatsSection } from './StatsSection';
 import { lengthArg, unitPrefs, useUnits } from '../../state/unitsStore';
 import { formatIn } from '../../units/format';
@@ -1234,6 +1235,7 @@ export function RacePanel({ part }: { part: 'load' | 'analyse' | 'present' }) {
   return (
     <>
       <StatsSection />
+      <CoachSection />
       <InsightsSection />
       <CornersSection />
       <ControlSection />

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { actionBounds, actionBoundsSteps, cachedActionBounds, computeActionBounds, EVENT_COLUMN, kthSmallest } from './actionFrame';
-import type { Dataset } from '../state/types';
+import { actionBoundsSteps, computeActionBounds, EVENT_COLUMN, kthSmallest } from './actionFrame';
 import { CANON } from '../data/canonical';
 
 /** A fight of `n` rows round (cx, cz) in a square of `r`, plus `far` rows at an airfield 20 km away. */
@@ -140,30 +139,8 @@ describe('the action box a few milliseconds a frame', () => {
 
   it('is framed by the engine a slice a frame, not read in one go on the frame a dataset arrives', () => {
     const engine = readFileSync(new URL('./engine.ts', import.meta.url), 'utf8');
-    expect(engine).toContain('const fresh = !!s.dataset && !tileRows && !sameData(prevDataset, s.dataset);');
-    expect(engine).toContain('s.dataset && (fresh || !cachedActionBounds(s.dataset)) ? { dataset: s.dataset, steps: actionBoundsJob(s.dataset), frame: fresh, stand } : null;');
+    expect(engine).toContain('this.framing = s.dataset && !tileRows && !sameData(prevDataset, s.dataset) ? { dataset: s.dataset, steps: actionBoundsJob(s.dataset) } : null;');
     expect(engine).toContain('    this.stepFraming(s);');
     expect(engine).not.toContain('actionBounds(s.dataset)');
-  });
-});
-
-describe('the action box of a dataset made anew over the same rows', () => {
-  const rows = (n: number, f: (i: number) => number) => Float32Array.from({ length: n }, (_, i) => f(i));
-  const n = 200_000;
-  const px = rows(n, (i) => (i % 997) - 500);
-  const py = rows(n, (i) => i % 13);
-  const pz = rows(n, (i) => (i % 991) - 500);
-  const bounds = { minX: -500, minY: 0, minZ: -500, maxX: 500, maxY: 13, maxZ: 500 };
-  const make = (y: Float32Array = py) => ({ px, py: y, pz, count: n, bounds, attrs: [] }) as unknown as Dataset;
-
-  it('is known at once (its teams lined up anew, a team map switched): no read on its first frame', () => {
-    const first = make();
-    const box = actionBounds(first);
-    expect(cachedActionBounds(make())).toEqual(box);
-  });
-
-  it('is worked out again where its heights are not the same rows (the ground fit)', () => {
-    actionBounds(make());
-    expect(cachedActionBounds(make(rows(n, (i) => 100 + (i % 7))))).toBeNull();
   });
 });

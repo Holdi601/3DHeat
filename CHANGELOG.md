@@ -2,6 +2,10 @@
 
 What changed for people who use the viewer, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/). Releases of the app are tagged `v<version>`; the sections before them are dated.
 
+## Unreleased
+
+- **Race analysis, a simulated best lap:** load a lap simulation's result with your lap and the best lap drives beside yours as a ghost. The new section **Best possible lap (simulated)** says corner by corner how much time is in it, what of that is driving and what is the line, gives one next step you can really drive ("brake 8 m later"), and says in plain words how sure it is and whose laps it was checked against ([A simulated best lap](docs/race-best-lap.md)).
+
 ## 0.3.0
 
 - **New replays turn into matches by themselves:** finish a match, and it is in the Library. For each game you say whether it is watched, whether new replays are converted right away, and whether the original stays, moves into your library or goes to the recycle bin (only after the match was checked, and never as the default). The Watcher shows the same settings and does it while 3DHeat is closed ([The Library](docs/library.md#new-replays-by-themselves)).

@@ -22,6 +22,7 @@ import { detectDelimiter, splitCsvLine } from '../data/csv';
 import { t } from '../i18n';
 import { lapCsvAxes, needsTurn } from '../data/frames';
 import { drawnMirrored } from './handedness';
+import { readCoach, turnCoach } from './coach';
 import { drivetrainName, forzaClass, type CarInfo, type LapMeta, type LapTrace } from './lap';
 import { CHANNELS, splitChannel } from './schema';
 
@@ -105,6 +106,7 @@ function fromHeat3dLap(doc: Record<string, unknown>, source: string): LapTrace {
             : 'physical'),
   };
   // An Assetto Corsa track's layouts are courses of their own (Forza's `layout` is its packet's).
+  const coach = readCoach(doc.coach);
   const layout = kunos && typeof doc.layout === 'string' && doc.layout ? doc.layout : '';
   return finish({
     id: newId(),
@@ -118,6 +120,7 @@ function fromHeat3dLap(doc: Record<string, unknown>, source: string): LapTrace {
     channels,
     count: channels.time.length,
     meta,
+    ...(coach ? { coach } : {}),
   }, doc.frame);
 }
 
@@ -564,7 +567,10 @@ function pathDistance(channels: Record<string, Float32Array>): Float32Array {
  * does not is taken for Forza's unless the car turned the way it is drawn.
  */
 function finish(lap: LapTrace, frame?: unknown, sure = true): LapTrace {
-  if (needsTurn(lap.game, frame) && (sure || drawnMirrored(lap) !== false)) turnLap(lap.channels);
+  if (needsTurn(lap.game, frame) && (sure || drawnMirrored(lap) !== false)) {
+    turnLap(lap.channels);
+    if (lap.coach) turnCoach(lap.coach);
+  }
   // Time and distance from the lap's own start.
   for (const name of ['time', 'distance']) {
     const v = lap.channels[name];

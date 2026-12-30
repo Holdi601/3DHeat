@@ -4,13 +4,14 @@
  * which the session's view names the reference, the focus and the hidden laps.
  *
  * A gzip member of `H3DLAPS1`, a little-endian uint32 header length, the header as UTF-8 JSON
- * (`{version: 1, frame: "right-handed", laps: [{id, game, track, car, seconds, complete, count, meta, source, channels: [name, ...]}]}`),
+ * (`{version: 1, frame: "right-handed", laps: [{id, game, track, car, seconds, complete, count, meta, source, coach, channels: [name, ...]}]}`),
  * then each lap's channels in that order: `count` float32 each, their bytes sorted by place (all first bytes, all
  * second bytes, ...), which gzip packs far better than the numbers as they are.
  */
 
 import { FRAME_MARK, needsTurn } from '../data/frames';
 import { turnLap } from './adapters';
+import { sharedCoach } from './coach';
 import type { CarInfo, LapMeta, LapTrace } from './lap';
 
 const MAGIC = 'H3DLAPS1';
@@ -60,7 +61,7 @@ export async function encodeLaps(laps: readonly LapTrace[]): Promise<Uint8Array>
   const header = {
     version: 1,
     frame: FRAME_MARK,
-    laps: laps.map((l) => ({ id: l.id, game: l.game, track: l.track, car: l.car, seconds: l.seconds, complete: l.complete, count: l.count, meta: l.meta, source: l.source, channels: Object.keys(l.channels).filter((n) => l.channels[n].length === l.count) })),
+    laps: laps.map((l) => ({ id: l.id, game: l.game, track: l.track, car: l.car, seconds: l.seconds, complete: l.complete, count: l.count, meta: l.meta, source: l.source, coach: l.coach, channels: Object.keys(l.channels).filter((n) => l.channels[n].length === l.count) })),
   };
   const head = new TextEncoder().encode(JSON.stringify(header));
   const size = header.laps.reduce((n, l) => n + l.count * l.channels.length * 4, 0);
@@ -145,10 +146,11 @@ export async function decodeLaps(data: Uint8Array): Promise<LapTrace[]> {
     if (!channels.time || !channels.x || !channels.z || !channels.distance) throw new UnreadableLaps('a lap without its line');
     // Shared by an older 3DHeat, a game's laps are as its files held them (`data/frames.ts`).
     if (needsTurn(l.game, frame)) turnLap(channels);
+    const coach = sharedCoach(l.coach);
     const track = text(l.track, 200);
     const meta = metaOf(l.meta);
     const source = text(l.source, 200) ?? '';
-    out.push({ id, label: source, source, game: text(l.game, 100) ?? 'unknown', ...(track ? { track } : {}), car: carOf(l.car), seconds: number(l.seconds) ?? channels.time[count - 1], complete: l.complete === true, channels, count, ...(meta ? { meta } : {}) });
+    out.push({ id, label: source, source, game: text(l.game, 100) ?? 'unknown', ...(track ? { track } : {}), car: carOf(l.car), seconds: number(l.seconds) ?? channels.time[count - 1], complete: l.complete === true, channels, count, ...(meta ? { meta } : {}), ...(coach ? { coach } : {}) });
   }
   return out;
 }

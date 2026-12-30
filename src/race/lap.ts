@@ -8,6 +8,7 @@
  */
 
 import { num, t } from '../i18n';
+import type { Coach } from './coach';
 
 export interface CarInfo {
   /** The game's car id. */
@@ -146,6 +147,8 @@ export interface LapTrace {
   /** Samples per lap. */
   count: number;
   meta?: LapMeta;
+  /** A lap simulation's best lap: what it says of the recorded lap it was made for (`coach.ts`). */
+  coach?: Coach;
 }
 
 export function has(lap: LapTrace, channel: string): boolean {

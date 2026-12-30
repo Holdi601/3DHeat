@@ -14,6 +14,7 @@ import { useUnitsStore } from './unitsStore';
 import { analyse, classOf, type Analysis } from '../race/analysis';
 import type { CarPack } from '../race/carPack';
 import type { CarLook } from '../race/carLods';
+import { lapMeant } from '../race/coach';
 import { unnamedCar, type LapTrace } from '../race/lap';
 import {
   lapMotion,
@@ -245,7 +246,10 @@ export const useRaceStore = create<RaceState>((set, get) => ({
     }
     const laps = [...s.laps, ...added];
     for (const lap of laps) lap.label = labelFor(lap, laps);
-    const derived = derive(laps, s.referenceId, s.focusId, s.replay);
+    // A simulated best lap: looked at beside the lap it was made for, not the slowest one.
+    const lapOf = lapMeant(laps);
+    const meant = lapOf && added.some((l) => l.coach || l === lapOf) ? lapOf : null;
+    const derived = derive(laps, s.referenceId, meant?.id ?? s.focusId, s.replay);
     // Dozens of laps drawn at once is a tangle, and slow: past a handful,
     // the ones added are drawn only where they matter. All of them are
     // analysed, and the statistics count them all.
@@ -254,6 +258,7 @@ export const useRaceStore = create<RaceState>((set, get) => ({
       const keep = shown(laps, derived.analysis, derived.focusId);
       for (const lap of added) hidden[lap.id] = !keep.has(lap.id);
     }
+    if (meant) hidden[meant.id] = false;
     set({
       laps,
       hidden,

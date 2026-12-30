@@ -4296,7 +4296,7 @@ export class Engine {
   // ------------------------------------------------------------------- frame
 
   /** A new dataset's action box on its way (`actionBoundsJob`), framed by `stepFraming` once it is there. */
-  private framing: { dataset: Dataset; steps: Generator<void, Bounds, void>; frame: boolean; stand: Bounds | null } | null = null;
+  private framing: { dataset: Dataset; steps: Generator<void, Bounds, void> } | null = null;
 
   /**
    * A fresh dataset resets to the default three-quarter view over its action (render/actionFrame.ts) rather than
@@ -4314,10 +4314,6 @@ export class Engine {
     while (!r.done && performance.now() < until) r = job.steps.next();
     if (!r.done) return;
     this.framing = null;
-    if (!job.frame) {
-      this.invalidate(2);
-      return;
-    }
     const box = r.value;
     this.camera.frame(this.toDisplay(box), s.camera.fov, false);
     // The fly speed of the load's calibration (data/calibrate.ts: twelve
@@ -4333,13 +4329,9 @@ export class Engine {
     this.invalidate(2);
   }
 
-  /**
-   * The action box where it is known; while it is still being worked out for the dataset, the one before it from the
-   * same data, else its whole extent.
-   */
+  /** The action box where it is known; while it is still being worked out for the new dataset, its whole extent. */
   private actionBox(d: Dataset): Bounds {
-    const job = this.framing;
-    return cachedActionBounds(d) ?? (job?.dataset === d ? (job.stand ?? d.bounds) : actionBounds(d));
+    return cachedActionBounds(d) ?? (this.framing?.dataset === d ? d.bounds : actionBounds(d));
   }
 
   private frame(now: number): void {
@@ -4521,12 +4513,7 @@ export class Engine {
       // a mode switch keeps the camera where the viewer put it.
       // Its action box is worked out a few milliseconds a frame and framed when done (`stepFraming`): read in one go it
       // was 30-50 ms of this frame on ten million rows. The rows are still on their way to the GPU meanwhile.
-      // One from the same data keeps the camera, and its box is the one before where the rows are the same
-      // (`cachedActionBounds`); where they are not (other heights), worked out the same way, the one before meanwhile.
-      const fresh = !!s.dataset && !tileRows && !sameData(prevDataset, s.dataset);
-      const stand = prevDataset && !fresh ? cachedActionBounds(prevDataset) : null;
-      this.framing =
-        s.dataset && (fresh || !cachedActionBounds(s.dataset)) ? { dataset: s.dataset, steps: actionBoundsJob(s.dataset), frame: fresh, stand } : null;
+      this.framing = s.dataset && !tileRows && !sameData(prevDataset, s.dataset) ? { dataset: s.dataset, steps: actionBoundsJob(s.dataset) } : null;
     }
     this.stepFraming(s);
 
