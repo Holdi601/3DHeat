@@ -9,7 +9,7 @@ There are two kinds: the ones **you** write, and the ones 3DHeat writes by itsel
 
 ## Tell us something
 
-Press **Reports** (the speech bubble with the exclamation mark, top right beside the question mark; in the classic layout beside the gear, in the Library's own window at the top). It is also in **Find anything**, in the note after a crash and on every message that something failed (**Tell us more**), and `?report` at the end of a browser address opens it.
+Press **Reports** (the speech bubble with the exclamation mark, top right beside the question mark; in the classic layout beside **Your games**, in the Library's own window at the top). It is also in **Find anything**, in the note after a crash and on every message that something failed (**Tell us more**), and `?report` at the end of a browser address opens it.
 
 1. Pick **Something is wrong**, **It crashed or froze** or **A wish**.
 2. Write what happened, in any language.

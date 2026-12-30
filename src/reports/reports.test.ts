@@ -206,6 +206,13 @@ describe('what goes into the ZIP', () => {
     expect((got as { many: unknown[] }).many).toHaveLength(13);
   });
 
+  it('leaves the assistant\'s key, who you are and names out of the settings', async () => {
+    const { settingKey } = await import('./kit');
+    for (const k of ['heat3d.ai', 'heat3d.ai.key', 'heat3d.me', 'heat3d-identity', 'heat3d.session', 'heat3d.usage', 'other']) expect(settingKey(k), k).toBe(false);
+    for (const k of ['heat3d.language', 'heat3d.globe.layers', 'heat3d.figureCacheMB']) expect(settingKey(k), k).toBe(true);
+    expect(plainState({ playerName: 'Zed', title: 'Rush', apiKey: 'abc', theme: 'dark', mode: 'fast' }, redactor([]))).toEqual({ theme: 'dark', playerName: '(text, 3)', title: '(text, 4)', apiKey: '(set)', mode: 'fast' });
+  });
+
   it('is a ZIP others read: names, sizes, checksums', async () => {
     const zip = Buffer.from(await (await packZip([{ path: 'report.txt', data: new Blob(['hello '.repeat(200)]) }, { path: 'match/file-1.bin', data: bytes(300) }])).arrayBuffer());
     let at = zip.readUInt32LE(zip.length - 6);

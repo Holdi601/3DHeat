@@ -55,7 +55,10 @@ export function redactor(names: readonly string[]): (text: string) => string {
 
 const WORD = /^[a-z][A-Za-z0-9.-]{0,29}$/;
 const KEY = /^[A-Za-z][\w:.-]{0,59}$/;
-const SECRET = /token|secret|password|apikey|authkey|url$|host$|address/i;
+const SECRET = /token|secret|password|key$|url$|host$|address/i;
+
+/** Words somebody typed or is called by, even when only one. */
+const CALLED = /(names?|title|label|player|person|^who|^me)$/i;
 
 /**
  * Settings and state as a report may show them: switches, numbers and short technical words. Free text (a note, a
@@ -74,7 +77,7 @@ export function plainState(v: unknown, clean: (text: string) => string, depth = 
   for (const [k, x] of Object.entries(v)) {
     if (typeof x === 'function') continue;
     if (!KEY.test(k) || clean(k) !== k || Object.keys(out).length >= 200) left++;
-    else out[k] = SECRET.test(k) && typeof x === 'string' ? (x ? '(set)' : '') : plainState(x, clean, depth + 1);
+    else out[k] = SECRET.test(k) && typeof x === 'string' ? (x ? '(set)' : '') : CALLED.test(k) && typeof x === 'string' && x ? `(text, ${x.length})` : plainState(x, clean, depth + 1);
   }
   if (left) out['(left out)'] = left;
   return out;

@@ -48,7 +48,7 @@ export function frameTimes(work: { n: number; cpu: Float32Array }): Record<strin
 }
 
 /** A setting's key of ours in the browser's storage; what holds words, people or secrets stays out. */
-const settingKey = (k: string) => /^heat3d[.:-]/.test(k) && !/report|crash|token|secret|note|chat|invite|session|recent|workspace|usage/i.test(k);
+export const settingKey = (k: string) => /^heat3d[.:-]/.test(k) && !/report|crash|key|password|\bai\b|\bme\b|identity|loadchoice|bookmark|maneuver|names|token|secret|note|chat|invite|session|recent|workspace|usage/i.test(k);
 
 function storedSettings(clean: (t: string) => string): Record<string, unknown> {
   const out: Record<string, unknown> = {};

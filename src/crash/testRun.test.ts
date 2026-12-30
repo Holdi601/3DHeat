@@ -31,7 +31,7 @@ describe('sending', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('keeps an automated browser\'s report here and never sends it; a person\'s is sent', async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ issue: 4 }), { status: 201 }));
+    const fetchMock = vi.fn(async (_url: string) => new Response(JSON.stringify({ issue: 4 }), { status: 201 }));
     vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('navigator', { webdriver: true, userAgent: EDGE, language: 'en' });
     const { keepReport, listReports, sendPending } = await import('./reports');
@@ -41,6 +41,7 @@ describe('sending', () => {
     expect(await listReports()).toHaveLength(1);
     vi.stubGlobal('navigator', { webdriver: false, userAgent: EDGE, language: 'en' });
     await sendPending();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // Beside the question whether the relay can do more (`/hello`).
+    expect(fetchMock.mock.calls.filter(([u]) => !String(u).endsWith('/hello'))).toHaveLength(1);
   });
 });
