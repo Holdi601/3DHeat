@@ -369,6 +369,14 @@ async function pickLevel(d: Dataset): Promise<void> {
 }
 
 /**
+ * The surface follower's hooks, made out here: the follower keeps them until it stops, and a
+ * function made in the chip would keep the chip's first render with them (its dataset after unload).
+ */
+function surfaceHooks(): Parameters<typeof followLevelSurfaces>[0] {
+  return { items: catalogItems, model: catalogModel, levelOf: (name, m) => modelLevelFrom(name, m), atlasMax: () => modelLoader.atlasMax };
+}
+
+/**
  * Over the view: the automatic level's chip, and what starts the pick when a
  * dataset arrives with no level under it.
  */
@@ -389,7 +397,7 @@ export function AutoLevelChip() {
   const replaces = useAutoLevel((s) => s.replaces ?? null);
 
   // A level's surface maps beside it, read at Level detail: Full (`levelSurfaces.ts`).
-  useEffect(() => followLevelSurfaces({ items: catalogItems, model: catalogModel, levelOf: modelLevelFrom, atlasMax: () => modelLoader.atlasMax }), []);
+  useEffect(() => followLevelSurfaces(surfaceHooks()), []);
 
   useEffect(() => {
     if (!pickDue(dataset, levelName, { status, wanted, reading, replaces })) return;

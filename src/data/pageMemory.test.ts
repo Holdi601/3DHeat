@@ -156,6 +156,14 @@ describe("the page's memory beside the core's rows", () => {
     expect(panel).toMatch(/listed\(dataset\.attrs\)\.map\(\(a\) => \{[^}]*const attr = \{ \.\.\.a, data: NO_ROWS \};\s*return <FilterRow (?:(?!\ba\b[.,)]).)*\/>;/s);
   });
 
+  it('is let go by the level surface follower', () => {
+    // The follower keeps its hooks while it runs: an arrow made in the chip kept the chip's first render, its dataset with it (b10970acc).
+    const chip = readFileSync(new URL('../ui/panels/autoLevel.tsx', import.meta.url), 'utf8');
+    expect(chip).toContain('useEffect(() => followLevelSurfaces(surfaceHooks()), []);');
+    expect(chip).toMatch(/^function surfaceHooks\(\)/m);
+    expect(chip.match(/followLevelSurfaces\(/g)).toHaveLength(1);
+  });
+
   it('is let go by the Vehicles tab', async () => {
     let d: Dataset | null = match(30_000);
     const seen = new WeakRef(d);
