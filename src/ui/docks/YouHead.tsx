@@ -11,6 +11,7 @@ import { selectAndFollow } from '../replay/ReplayOverlay';
 import { onlyShown, setOnly } from '../replay/UnitList';
 import { personAt, unitsSteps } from '../replay/units';
 import { useSoon } from '../useSoon';
+import type { Dataset } from '../../state/types';
 
 /**
  * "You", at the top of the Match list (DESIGN.md R3-2, first version): once the data knows who you are (the replay's
@@ -25,19 +26,7 @@ export function YouHead() {
   const filters = useStore((s) => s.filters);
   const followed = useReplayStore((s) => s.followUnit);
   const u = me ? index?.units.find((x) => x.kind === 'player' && x.name === me) : undefined;
-  const [busy, setBusy] = useState<QuestionId | null>(null);
-  const [answer, setAnswer] = useState<Answer | { error: string } | null>(null);
   if (!u || !dataset) return null;
-  const ask = (id: QuestionId) => {
-    setBusy(id);
-    setAnswer(null);
-    askQuestion(id, u.name)
-      .then(
-        (a) => setAnswer(a),
-        (e: unknown) => setAnswer({ error: e instanceof Error ? e.message : String(e) }),
-      )
-      .finally(() => setBusy(null));
-  };
   const only = onlyShown(filters, u.persons);
   return (
     <div className="dock-page-bar you-head" style={{ order: -1 }} role="group" aria-label={t('replay.me.head')} data-testid="you-head">
@@ -55,6 +44,27 @@ export function YouHead() {
       <button type="button" className={only ? 'on' : ''} aria-pressed={only} data-usage="you:only" onClick={() => setOnly(u.persons)}>
         {t('replay.me.only')}
       </button>
+      <YouQuestions name={u.name} dataset={dataset} />
+    </div>
+  );
+}
+
+/** The quick questions and the sentence of the last answer (`youQuestions.ts`). */
+export function YouQuestions({ name, dataset }: { name: string; dataset: Dataset }) {
+  const [busy, setBusy] = useState<QuestionId | null>(null);
+  const [answer, setAnswer] = useState<Answer | { error: string } | null>(null);
+  const ask = (id: QuestionId) => {
+    setBusy(id);
+    setAnswer(null);
+    askQuestion(id, name)
+      .then(
+        (a) => setAnswer(a),
+        (e: unknown) => setAnswer({ error: e instanceof Error ? e.message : String(e) }),
+      )
+      .finally(() => setBusy(null));
+  };
+  return (
+    <>
       <div className="you-questions" role="group" aria-label={t('replay.me.questions')}>
         {questionsFor(dataset).map((q) => (
           <button key={q} type="button" className={`small${busy === q ? ' busy' : ''}`} disabled={!!busy} data-usage={`you:q.${q}`} data-testid={`you-q-${q}`} onClick={() => ask(q)}>
@@ -67,6 +77,25 @@ export function YouHead() {
           {'error' in answer ? answer.error : t(`replay.me.a.${answer.key}`, Object.fromEntries(Object.entries(answer.values ?? {}).map(([k, v]) => [k, typeof v === 'number' ? int(v) : v])))}
         </p>
       )}
+    </>
+  );
+}
+
+/**
+ * The same questions first on Filter while no filter is on (DESIGN.md R3-2), on Heatmap and Match, once the data knows
+ * who you are. A question sets a filter: the block stays until the page is left, with its answer.
+ */
+export function YouFilterQuestions() {
+  const dataset = useRowsDataset();
+  const me = useMe((s) => meIn(s, meGame(dataset)));
+  const none = useStore((s) => s.filters.length === 0);
+  const [stay, setStay] = useState(false);
+  if (!dataset || !me || !dataset.personLabels.includes(me) || (!none && !stay)) return null;
+  return (
+    <div className="dock-page-bar you-head" style={{ order: -1 }} role="group" aria-label={t('replay.me.questions')} data-testid="you-filter" onClickCapture={() => setStay(true)}>
+      <span className="unit-me">{t('replay.me.you')}</span>
+      <b title={me}>{me}</b>
+      <YouQuestions name={me} dataset={dataset} />
     </div>
   );
 }
