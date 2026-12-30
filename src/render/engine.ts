@@ -5836,7 +5836,7 @@ export class Engine {
       if (salvoScope !== 'off' && this.dataset && !drawEverySample) {
         const lines = this.salvos.build(this.dataset, cursorAt, salvoScope, trailVerts, trailVertCount);
         if (lines) [trailVerts, trailVertCount] = [lines.data, lines.count];
-      }
+      } else if (this.salvos.labels.length) this.salvos.labels = [];
       // Near misses: a line from the shooter, a ring as big as the gap (Display -> Near misses).
       if (useNearMiss.getState().matchMarks && this.dataset && !drawEverySample) {
         const lines = this.nearMisses.build(this.dataset, cursorAt, s.team.session, trailVerts, trailVertCount);

@@ -3,9 +3,14 @@
  * rows), picks the recording player's ship, goes to one of its volleys and checks
  *  - the volleys are read (`salvo/volleys.ts`) with their shells and ends;
  *  - the view draws the volley (aim cross, ellipse, target, shells: lines on the trail buffer) for the selected ship;
- *  - the card's "Aim & shells" button opens the panel with a verdict and the picture from the guns;
- *  - building the lines for every ship at a busy moment costs under 1 ms (median of 200 builds), and playing with
- *    every ship's volleys shown keeps frames as smooth as without them (p99 within a frame, max within two).
+ *  - after the shells land, each shell's end has its line from the aim point, coloured by short / over / beside / hit
+ *    (`salvo/aimLines.ts`), and where the aim was off the correction arrow carries its words over the view;
+ *  - the card's "Aim & shells" button opens the panel with a verdict, the picture from the guns, the legend and the
+ *    "volleys kept" choice;
+ *  - building the lines for every ship at a busy moment costs under 1 ms (median of 200 builds; with the last 10
+ *    volleys of each kept, under 3 ms), and playing with every ship's volleys shown (1 and 10 kept) keeps frames as
+ *    smooth as without them (p99 within a frame, max within two).
+ * The browser's memory is watched every 10 s: over 10 GB it is closed and the probe fails.
  * A War Thunder replay (heat3d-wt-replay with `salvo` rows: one shell a shot, judged in the upright plane) is
  * checked the same way, with each shot's end instead of its shells and the target's box instead of the ellipse.
  * Exit code 1 on a failed check. Pictures (they show the replay: keep them local) in SHOTS or H:/temp/aim-shells/shots.
@@ -52,6 +57,25 @@ const gpuArgs =
       : ['--use-angle=d3d11', '--ignore-gpu-blocklist'];
 // WebGPU on the graphics card needs the full browser's headless mode, not the headless shell (as tools/check-visual.mjs).
 const browser = await chromium.launch({ ...(BACKEND === 'webgpu' && !SOFTWARE ? { channel: 'chromium' } : {}), args: [...gpuArgs, '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND'] });
+// The browser's memory, every 10 s (all its processes, by its profile folder): closed over 10 GB.
+const profile = (browser.process()?.spawnargs ?? []).find((a) => a.startsWith('--user-data-dir='))?.slice(15) ?? '';
+let tooBig = 0;
+const watch = profile
+  ? setInterval(() => {
+      const ps = spawn('powershell.exe', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process | ? { $_.CommandLine -like '*${profile.replace(/'/g, "''")}*' } | Measure-Object -Sum PrivatePageCount).Sum`], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+      let out = '';
+      ps.stdout.on('data', (b) => (out += b));
+      ps.on('exit', () => {
+        const gb = Number(out.trim()) / 1e9;
+        if (gb > 10 && !tooBig) {
+          tooBig = gb;
+          console.log(`FAIL the browser took ${gb.toFixed(1)} GB: closed`);
+          failures.push('browser memory');
+          browser.close().catch(() => {});
+        }
+      });
+    }, 10_000)
+  : null;
 try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   const errors = [];
@@ -168,6 +192,33 @@ try {
   check(drawn.off === 0, 'nothing drawn with the aid off');
   check(drawn.selected >= 2 * (picked.upright ? 7 : 48 * 2 + 2), `the volley drawn for the selected unit: ${drawn.selected / 2} lines`);
   await page.screenshot({ path: join(OUT, `salvo-view-${BACKEND}.png`) });
+  // The aim lines: each end called against the target, and the correction's words over the view where it was off.
+  const lines = await page.evaluate(async () => {
+    const e = globalThis.__3dheat_engine;
+    const H = globalThis.__3dheat;
+    const d = H.useStore.getState().dataset;
+    const { volleysOf } = await import('/src/salvo/volleys.ts');
+    const { aimEnds, aimFix } = await import('/src/salvo/aimLines.ts');
+    const scale = d.axes?.scale || 1;
+    const kinds = {};
+    let fixes = 0;
+    let recorded = 0;
+    const vs = volleysOf(d).volleys.filter((v) => v.target);
+    for (const v of vs) {
+      for (const x of aimEnds(v, scale)) {
+        kinds[x.kind] = (kinds[x.kind] ?? 0) + 1;
+        recorded += x.recorded ? 1 : 0;
+      }
+      if (aimFix(v, scale)) fixes++;
+    }
+    await new Promise((r) => setTimeout(r, 600));
+    const words = [...document.querySelectorAll('.salvo-fix')].filter((x) => x.style.display !== 'none').map((x) => x.textContent);
+    return { kinds, recorded, fixes, volleys: vs.length, labels: e.salvos.labels.length, words };
+  });
+  console.log(JSON.stringify(lines));
+  check(Object.keys(lines.kinds).filter((k) => k !== 'free').length >= 3, `shell ends called: ${JSON.stringify(lines.kinds)} (${lines.recorded} recorded)`);
+  check(lines.fixes > 0, `corrections worked out for ${lines.fixes} of ${lines.volleys} volleys at a target`);
+  check(lines.labels === lines.words.length, `every correction arrow drawn has its words (${lines.labels} arrows, ${lines.words.length} words: ${JSON.stringify(lines.words.slice(0, 2))})`);
 
   // The card's button opens the panel.
   const button = page.getByRole('button', { name: /Aim & shells/ }).first();
@@ -179,12 +230,13 @@ try {
   const panel = await page.evaluate(() => {
     const w = document.querySelector('.salvo-window');
     return w
-      ? { say: w.querySelector('.salvo-say')?.textContent ?? '', board: !!w.querySelector('.salvo-board ellipse'), target: !!w.querySelector('.salvo-board rect.target'), shells: w.querySelectorAll('.salvo-board .shell').length, rows: w.querySelectorAll('.salvo-row').length }
+      ? { say: w.querySelector('.salvo-say')?.textContent ?? '', board: !!w.querySelector('.salvo-board ellipse'), target: !!w.querySelector('.salvo-board rect.target'), shells: w.querySelectorAll('.salvo-board .shell').length, rows: w.querySelectorAll('.salvo-row').length, legend: w.querySelectorAll('.salvo-legend-kind').length, keep: !!w.querySelector('.salvo-keep select') }
       : null;
   });
   check(!!panel && panel.say.length > 10, `the panel says a verdict: "${panel?.say ?? ''}"`);
   if (picked.upright) check(!!panel && panel.target, 'the picture from the gun: the target and where the shell passed');
   else check(!!panel && panel.board && panel.shells > 0, `the picture from the guns: ellipse and ${panel?.shells ?? 0} shells`);
+  check(!!panel && panel.legend >= 5 && panel.keep, `the legend (${panel?.legend ?? 0} colours) and the "kept in the view" choice`);
   await page.screenshot({ path: join(OUT, `salvo-panel-${BACKEND}.png`) });
   await page.getByRole('button', { name: 'Summary' }).first().click().catch(() => {});
   await page.waitForTimeout(800);
@@ -213,18 +265,32 @@ try {
       lines = r ? r.count / 2 : 0;
     }
     times.sort((a, b) => a - b);
-    return { most, lines, median: times[100], p99: times[197], at: best };
+    // The last 10 volleys of each ship kept.
+    const rs = (await H.modules['state/replayStore']()).useReplayStore;
+    rs.getState().setAids({ salvoKeep: 10 });
+    const t10 = [];
+    let lines10 = 0;
+    for (let i = 0; i < 100; i++) {
+      const a = performance.now();
+      const r = e.salvos.build(d, best, 'all', null, 0);
+      t10.push(performance.now() - a);
+      lines10 = r ? r.count / 2 : 0;
+    }
+    rs.getState().setAids({ salvoKeep: 1 });
+    t10.sort((a, b) => a - b);
+    return { most, lines, median: times[100], p99: times[197], at: best, lines10, median10: t10[50] };
   });
   console.log(JSON.stringify(cost));
   check(cost.median < 1, `build for every ship (${cost.most} volleys, ${cost.lines} lines): ${cost.median.toFixed(3)} ms median, ${cost.p99.toFixed(3)} ms p99`);
+  check(cost.median10 < 3, `build for every ship with 10 volleys kept (${cost.lines10} lines): ${cost.median10.toFixed(3)} ms median`);
   // The same 6 s played twice from the same moment, the whole match in view: without the volleys, then with every
   // ship's. Judged against each other (the software adapter's frames are slow whatever is drawn).
-  const play = (scope) =>
+  const play = (scope, keep = 1) =>
     page.evaluate(
-      async ({ at, scope }) => {
+      async ({ at, scope, keep }) => {
         const H = globalThis.__3dheat;
         const rs = (await H.modules['state/replayStore']()).useReplayStore;
-        rs.getState().setAids({ salvos: scope });
+        rs.getState().setAids({ salvos: scope, salvoKeep: keep });
         globalThis.__3dheat_engine.frameDataset(false);
         const st = H.useStore.getState();
         st.seek(at - 10);
@@ -247,20 +313,23 @@ try {
         gaps.sort((a, b) => a - b);
         return { n: gaps.length, p50: gaps[gaps.length >> 1], p99: gaps[Math.floor(gaps.length * 0.99)], max: gaps[gaps.length - 1] };
       },
-      { at: cost.at, scope },
+      { at: cost.at, scope, keep },
     );
   // The first play after a load warms up (half a second once, with or without the volleys): not counted.
   await play('off');
   const base = await play('off');
   const frames = await play('all');
-  console.log(JSON.stringify({ off: base, all: frames }));
+  const frames10 = await play('all', 10);
+  console.log(JSON.stringify({ off: base, all: frames, all10: frames10 }));
   const say = (f) => `p50 ${f.p50.toFixed(1)} ms, p99 ${f.p99.toFixed(1)} ms, max ${f.max.toFixed(1)} ms`;
   check(frames.p99 <= base.p99 + 17 && frames.max <= base.max + 34, `frames with every ship's volleys (${say(frames)}) against none (${say(base)})`);
+  check(frames10.p99 <= base.p99 + 17 && frames10.max <= base.max + 34, `frames with every ship's last 10 volleys (${say(frames10)})`);
   await page.waitForTimeout(500);
   await page.screenshot({ path: join(OUT, `salvo-all-${BACKEND}.png`) });
   check(!errors.length, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
 } finally {
-  await browser.close();
+  if (watch) clearInterval(watch);
+  await browser.close().catch(() => {});
   server.kill();
 }
 process.exit(failures.length ? 1 : 0);
