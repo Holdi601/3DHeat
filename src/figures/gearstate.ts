@@ -14,6 +14,7 @@ import { unitsPerMetreOf } from '../data/worldUnits';
 import type { Dataset } from '../state/types';
 import { personRowsSteps } from '../data/flight';
 import { sliced, type SliceJob } from '../data/slices';
+import { rowReader } from '../data/packed';
 
 /** On the ground below this height, metres. */
 const GROUND = 5;
@@ -26,8 +27,8 @@ const HELI_SLOW = 25;
 
 /** The data's gear and height columns, where it has them. */
 export interface GearColumns {
-  gear: Float32Array | null;
-  agl: Float32Array | null;
+  gear: ((row: number) => number) | null;
+  agl: ((row: number) => number) | null;
 }
 
 const columns = new WeakMap<Dataset, GearColumns | null>();
@@ -36,8 +37,11 @@ const columns = new WeakMap<Dataset, GearColumns | null>();
 export function gearColumns(d: Dataset): GearColumns | null {
   let c = columns.get(d);
   if (c !== undefined) return c;
-  const col = (re: RegExp) => d.attrs.find((a) => a.kind !== 'category' && re.test(a.name.trim()))?.data as Float32Array | undefined;
-  c = d.time ? { gear: col(/^(landing.?gear|gear(.?down)?)$/i) ?? null, agl: col(/^(agl|height.?above.?ground)$/i) ?? null } : null;
+  const col = (re: RegExp) => {
+    const at = d.attrs.find((a) => a.kind !== 'category' && re.test(a.name.trim()));
+    return at ? rowReader(at) : null;
+  };
+  c = d.time ? { gear: col(/^(landing.?gear|gear(.?down)?)$/i), agl: col(/^(agl|height.?above.?ground)$/i) } : null;
   columns.set(d, c);
   return c;
 }
@@ -63,12 +67,12 @@ export function gearUpKeys(d: Dataset, c: GearColumns, rows: ArrayLike<number>, 
   const slow = heli ? HELI_SLOW : SLOW;
   for (let k = 0; k < n; k++) {
     const r = rows[k];
-    const g = c.gear ? c.gear[r] : NaN;
+    const g = c.gear ? c.gear(r) : NaN;
     if (Number.isFinite(g)) {
       out[at + k] = (g > 1.5 ? g / 100 : g) < 0.5 ? 1 : 0;
       continue;
     }
-    const a = c.agl && Number.isFinite(c.agl[r]) ? c.agl[r] : (py[r] - lowest) / units;
+    const a = c.agl && Number.isFinite(c.agl(r)) ? c.agl(r) : (py[r] - lowest) / units;
     if (!Number.isFinite(a) || a < GROUND) {
       out[at + k] = 0;
       continue;

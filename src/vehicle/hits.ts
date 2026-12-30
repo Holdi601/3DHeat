@@ -52,6 +52,7 @@ import { localFromWorld } from './places';
 import { columnsPending, columnsRead } from '../data/columnWant';
 import { markSlicePending, runSlice, sliceLeft } from '../data/slices';
 import { vehicleWorkDone } from '../state/vehicleStore';
+import { rowReader } from '../data/packed';
 
 export type HitKind = 'hit' | 'module';
 
@@ -205,12 +206,12 @@ function text(d: Dataset, ...names: string[]): Text {
   const a = find(d, ...names);
   if (!a) return () => '';
   if (a.kind === 'category' && a.categories) {
-    const ids = a.data as Uint32Array;
+    const at = rowReader(a);
     const cats = a.categories;
-    return (r) => cats[ids[r]] ?? '';
+    return (r) => cats[at(r)] ?? '';
   }
-  const data = a.data as Float32Array;
-  return (r) => (Number.isFinite(data[r]) ? String(data[r]) : '');
+  const at = rowReader(a);
+  return (r) => (Number.isFinite(at(r)) ? String(at(r)) : '');
 }
 
 const NONE: Num = () => NaN;
@@ -218,8 +219,7 @@ const NONE: Num = () => NaN;
 function num(d: Dataset, ...names: string[]): Num | null {
   const a = find(d, ...names);
   if (!a || a.kind === 'category') return null;
-  const data = a.data as Float32Array;
-  return (r) => data[r];
+  return rowReader(a);
 }
 
 const fin = (v: number): number | null => (Number.isFinite(v) ? v : null);
@@ -369,12 +369,12 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
   const kindCol = text(d, 'kind', 'type');
   const vehicleAttr = find(d, 'Vehicle', 'vehicle');
   if (vehicleAttr?.kind === 'category') {
-    const ids = vehicleAttr.data as Uint32Array;
+    const ids = rowReader(vehicleAttr);
     // 1: a row seen, 2: a row with the name seen.
     const seen = new Uint8Array(vehicleAttr.categories!.length);
     for (let r = 0; r < d.count; r++) {
       if (r % STEP_ROWS === STEP_ROWS - 1) yield;
-      const id = ids[r];
+      const id = ids(r);
       if (seen[id] === 2) continue;
       const v = vehicleAttr.categories![id];
       if (!v) continue;
@@ -438,12 +438,12 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
     eventAttr?.kind === 'category' && eventAttr.categories
       ? Uint8Array.from(eventAttr.categories, (c) => (EVENT_TESTS.some((re) => re.test(c ?? '')) ? 0 : 1))
       : null;
-  const eventIds = quiet ? (eventAttr!.data as Uint32Array) : null;
+  const eventIds = quiet ? rowReader(eventAttr!) : null;
 
   // A Tacview recording's hits are found apart (`acmiHits.ts`): the rows go round once there.
   for (let r = 0; r < (acmi ? 0 : d.count); r++) {
     if (r % STEP_ROWS === STEP_ROWS - 1) yield;
-    if (quiet && quiet[eventIds![r]] && !(hasLocal && otherVehicle(r))) continue;
+    if (quiet && quiet[eventIds!(r)] && !(hasLocal && otherVehicle(r))) continue;
     const ev = event(r);
     const t = time ? time[r] : 0;
     if (ocap) {

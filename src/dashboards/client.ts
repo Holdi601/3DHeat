@@ -72,8 +72,8 @@ function timed(t0: number): void {
   if (dashTiming.taskMs.length < 20000) dashTiming.taskMs.push(ms);
 }
 
-type Kind = 'f32' | 'u32' | 'u16';
-const kindOf = (a: ColArr): Kind => (a instanceof Uint16Array ? 'u16' : a instanceof Uint32Array ? 'u32' : 'f32');
+type Kind = 'f32' | 'u32' | 'u16' | 'u8';
+const kindOf = (a: ColArr): Kind => (a instanceof Uint8Array ? 'u8' : a instanceof Uint16Array ? 'u16' : a instanceof Uint32Array ? 'u32' : 'f32');
 
 /** The rows of one dataset, held by a pool of row workers. */
 class Pool {

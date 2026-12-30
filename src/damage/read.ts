@@ -53,6 +53,7 @@ import {
   type ModuleState,
   type Vec3,
 } from './model';
+import { rowReader } from '../data/packed';
 
 type Text = (row: number) => string;
 type Num = (row: number) => number;
@@ -70,20 +71,19 @@ function text(d: Dataset, ...names: string[]): Text {
   const a = find(d, names);
   if (!a) return () => '';
   if (a.kind === 'category' && a.categories) {
-    const ids = a.data as Uint32Array;
+    const at = rowReader(a);
     const cats = a.categories;
-    return (r) => cats[ids[r]] ?? '';
+    return (r) => cats[at(r)] ?? '';
   }
-  const data = a.data as Float32Array;
-  return (r) => (Number.isFinite(data[r]) ? String(data[r]) : '');
+  const at = rowReader(a);
+  return (r) => (Number.isFinite(at(r)) ? String(at(r)) : '');
 }
 
 const NONE: Num = () => NaN;
 function num(d: Dataset, ...names: string[]): Num {
   const a = find(d, names);
   if (!a || a.kind === 'category') return NONE;
-  const data = a.data as Float32Array;
-  return (r) => data[r];
+  return rowReader(a);
 }
 
 const fin = (v: number): number | null => (Number.isFinite(v) ? v : null);

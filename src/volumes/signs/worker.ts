@@ -33,7 +33,7 @@ import { compiled, compiledContains, type CompiledVolume, type Volume } from '..
 import { chunkViews, type ChunkField, type FromWorker, type SignJob, type ToMerge, type ToWorker } from './protocol';
 import { feedsOf, scopeId, SignAgg, Slot, updateSteps, type Feed, type KeptTable } from './scan';
 
-type Arr = Float32Array | Uint32Array | Uint16Array;
+type Arr = Float32Array | Uint32Array | Uint16Array | Uint8Array;
 
 /** A column that grows as rows are appended, never past `max` (the budget and a chunk). */
 class Grow<T extends Arr> {

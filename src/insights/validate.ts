@@ -23,6 +23,7 @@ import type { Dataset } from '../state/types';
 import { MID } from './pass';
 import { ROUND_TIME } from './view';
 import type { Insight, InsightClaim, InsightReport } from './types';
+import { cell } from '../data/packed';
 
 /** Why a finding is left out whose numbers there is no way to count again. */
 export const UNCHECKED = 'its numbers cannot be counted again from the rows';
@@ -181,7 +182,7 @@ function winsOf(ds: Dataset, rows: Rows, matches: number, team: number): number 
   // A sample of rows is enough: the column is the same on every row of a side in a match.
   const step = Math.max(1, Math.floor(ds.count / 2_000_000));
   for (let r = 0; r < ds.count; r += step) {
-    const v = won.data[r];
+    const v = cell(won, r);
     if (v !== 0 && v !== 1) continue;
     const m = rows.matchOf(r);
     if (m < 0) continue;
@@ -261,7 +262,7 @@ function* countRows(ds: Dataset, rows: Rows, report: InsightReport, c: RowsClaim
     for (const r of rows.byKind(kind)) {
       if (++seen % STEP_ROWS === 0) yield;
       if (c.team !== undefined && ds.teamId?.[r] !== c.team) continue;
-      if (col && col.categories![col.data[r]] !== c.label) continue;
+      if (col && col.categories![cell(col, r)] !== c.label) continue;
       if (cells) {
         const x = ds.px[r], y = ds.py[r], z = ds.pz[r];
         if (!(x === x && z === z) || (x === 0 && y === 0 && z === 0) || !cells.has(midCell(report, x, z))) continue;
@@ -278,7 +279,7 @@ function* countRows(ds: Dataset, rows: Rows, report: InsightReport, c: RowsClaim
 /** The seconds each row's match started at, over every match of the data. */
 function* startsOf(ds: Dataset): Generator<void, (r: number) => number, void> {
   const round = ds.attrs.find((a) => !a.categories && ROUND_TIME.test(a.name.trim()));
-  if (round && ds.time) return (r) => ds.time![r] - round.data[r];
+  if (round && ds.time) return (r) => ds.time![r] - cell(round, r);
   const set = yield* matchesSteps(ds);
   const ids = set.via === 'column' ? (ds.attrs.find((a) => a.name === set.column)!.data as Uint32Array) : set.via === 'session' ? ds.sessionId : null;
   if (!ids) return () => set.entries[0]?.start ?? NaN;

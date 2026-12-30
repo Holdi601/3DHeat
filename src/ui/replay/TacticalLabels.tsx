@@ -17,6 +17,7 @@ import { activeExchanges, engagedTracks, engagementsOf, exchangeSpan } from './e
 import { nativeLabels } from '../../render/native/labels/layer';
 import type { Written } from './abilityDraw';
 import { labelRoom, TIER, type Outcome } from './labelRoom';
+import { rowReader } from '../../data/packed';
 
 /** A label's box on screen per letter and around its words, CSS pixels at label size 1 (`.replay-engage` 10 px). */
 const LETTER = 5.8;
@@ -72,8 +73,8 @@ function markers(d: Dataset): Set<number> {
   const type = d.attrs.find((a) => a.kind === 'category' && /^type$/i.test(a.name.trim()));
   if (type?.categories && d.personId) {
     const fixed = type.categories.map((c) => /navaid|bullseye|waypoint|static/i.test(c));
-    const ids = type.data as Uint32Array;
-    for (let r = 0; r < d.count; r++) if (fixed[ids[r]]) out.add(d.personId[r]);
+    const ids = rowReader(type);
+    for (let r = 0; r < d.count; r++) if (fixed[ids(r)]) out.add(d.personId[r]);
   }
   fixedCache.set(d, out);
   return out;

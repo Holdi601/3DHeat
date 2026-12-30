@@ -13,6 +13,7 @@
 
 import type { Dataset } from '../state/types';
 import type { LoadedModel } from './modelLoader';
+import { rowReader } from './packed';
 
 /** Rows of these kinds fly: their height says nothing about the ground. */
 const AIRBORNE = /heli|air|plane|jet|uav|drone|missile|shell|round|projectile/i;
@@ -39,9 +40,9 @@ export interface TrackGroundInfo {
 function kindOf(d: Dataset): ((r: number) => string) | null {
   const a = d.attrs.find((c) => /^(kind|type)$/i.test(c.name) && c.kind === 'category');
   if (!a || !a.categories) return null;
-  const ids = a.data as Uint32Array;
+  const ids = rowReader(a);
   const cats = a.categories;
-  return (r) => cats[ids[r]] ?? '';
+  return (r) => cats[ids(r)] ?? '';
 }
 
 /** The ground under `d`'s ground units; null when the data has no position at all. */

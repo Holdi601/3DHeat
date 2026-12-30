@@ -2,6 +2,7 @@
 
 import type { WorldLabel } from '../../session/videoLabels';
 import type { Dataset } from '../../state/types';
+import { rowReader } from '../../data/packed';
 
 /** Corners of a circle on the ground. */
 const CORNERS = 48;
@@ -138,13 +139,13 @@ export function heroPersons(d: Dataset): Map<string, number[]> {
   out = new Map();
   const col = d.attrs.find((a) => a.kind === 'category' && /^hero$/i.test(a.name.trim()));
   if (col?.categories && d.personId) {
-    const ids = col.data as Uint32Array;
+    const ids = rowReader(col);
     const seen = new Set<number>();
     for (let r = 0; r < d.count; r++) {
-      const key = d.personId[r] * 65536 + ids[r];
+      const key = d.personId[r] * 65536 + ids(r);
       if (seen.has(key)) continue;
       seen.add(key);
-      const name = plain(col.categories[ids[r]] ?? '');
+      const name = plain(col.categories[ids(r)] ?? '');
       if (name) out.set(name, [...(out.get(name) ?? []), d.personId[r]]);
     }
   }

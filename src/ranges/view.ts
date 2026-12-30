@@ -15,6 +15,7 @@
 
 import type { AttributeColumn, Dataset } from '../state/types';
 import type { GameCatalogue } from './catalog';
+import { cell } from '../data/packed';
 
 /** Width over height of the view drawn. */
 export const VIEW_ASPECT = 16 / 9;
@@ -116,7 +117,7 @@ export class ViewFov {
   wanted(d: Dataset, game: GameCatalogue | null, row: number, sight: readonly [number, number] | null = null): number {
     if (d !== this.d || game !== this.game) this.attach(d, game);
     if (row < 0) return this.base;
-    const v = (c: AttributeColumn | null) => (c ? (c.data as Float32Array)[row] : NaN);
+    const v = (c: AttributeColumn | null) => (c ? cell(c, row) : NaN);
     const f = v(this.fov);
     if (f > 1 && f < 179) return f;
     const m = v(this.mag);
@@ -127,11 +128,11 @@ export class ViewFov {
       return sight ? Math.min(sight[0], Math.max(sight[1], f)) : f;
     }
     if (this.sight) {
-      const name = this.sight.categories?.[(this.sight.data as Uint32Array)[row]] ?? '';
+      const name = this.sight.categories?.[cell(this.sight, row)] ?? '';
       for (const o of this.optics) if (name && o.match.test(name)) return o.fov ?? magnified(this.base, o.magnification!);
     }
     if (this.flag) {
-      const raw = this.flag.kind === 'category' ? (this.flag.categories?.[(this.flag.data as Uint32Array)[row]] ?? '') : v(this.flag);
+      const raw = this.flag.kind === 'category' ? (this.flag.categories?.[cell(this.flag, row)] ?? '') : v(this.flag);
       const on = typeof raw === 'number' ? raw > 0.5 : /^(1|true|yes|on|ads|scoped|aiming)$/i.test(raw.trim());
       if (on) {
         const o = this.optics.find((x) => x.magnification && x.magnification > 1) ?? this.optics[0];

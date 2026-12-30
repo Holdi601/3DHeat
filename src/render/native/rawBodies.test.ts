@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { PartSender } from "./messageParts";
-import { RawBodies } from "./rawBodies";
+import { COPY_STEP, copyInSteps, RawBodies } from "./rawBodies";
 
 /** A fake app: shared buffers by key, each command's bodies as the viewport would get them. */
 function app(opts: { shared?: boolean; takes?: string[] } = {}) {
@@ -116,5 +116,26 @@ describe("raw bodies to the native viewport", () => {
       src.match(/this\.raw\.send\('viewport_mesh'/g)?.length ?? 0,
     ).toBeGreaterThanOrEqual(5);
     expect(src).toMatch(/this\.raw\.send\('viewport_tracks'/);
+  });
+
+  // A body of tens of megabytes written whole into new shared memory held a frame 29-34 ms.
+  it("copies a large body in short tasks, every byte of it", async () => {
+    const from = new Uint8Array(COPY_STEP * 5 + 123).map((_, i) => i % 251);
+    const to = new Uint8Array(from.length);
+    let clock = 0;
+    let steps = 0;
+    const tasks: number[] = [];
+    await copyInSteps(
+      to,
+      from,
+      async () => {
+        tasks.push(steps);
+        steps = 0;
+      },
+      // Each step asks once: a millisecond a step.
+      () => (steps++, (clock += 1)),
+    );
+    expect(tasks.length).toBeGreaterThanOrEqual(2);
+    expect(Buffer.compare(Buffer.from(to), Buffer.from(from))).toBe(0);
   });
 });

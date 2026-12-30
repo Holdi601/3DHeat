@@ -5,6 +5,7 @@
 
 import { rowsOf } from '../state/lineage';
 import type { Dataset } from '../state/types';
+import { cell } from './packed';
 
 /** When each round of a table starts, by its session (-1 without) and in order; null where it counts none. */
 function starts(d: Dataset): Map<number, number[]> | null {
@@ -12,7 +13,7 @@ function starts(d: Dataset): Map<number, number[]> | null {
   if (!col || !d.time) return null;
   const first = new Map<string, { session: number; t: number }>();
   for (let i = 0; i < d.count; i++) {
-    const v = col.data[i];
+    const v = cell(col, i);
     if (!Number.isFinite(v) || (col.kind === 'category' && !(col.categories?.[v] ?? '').trim())) continue;
     const session = d.sessionId ? d.sessionId[i] : -1;
     const key = `${session}|${v}`;

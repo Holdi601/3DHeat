@@ -14,7 +14,7 @@ import { generateSynthetic, type SynthOptions } from './synth';
 import type { ColumnMapping, Dataset } from '../state/types';
 import { profileParquet, type ColumnProfile } from './columnProfile';
 import { countMatches, type MatchCount, type RowFilterClause } from './rowFilter';
-import { collectBuffers } from './datasetBuffers';
+import { sealDataset } from './datasetBuffers';
 import { MAX_PARSER_THREADS } from './memory';
 import { nativeParseFile, type NativeLoad } from './native/readers';
 
@@ -133,7 +133,7 @@ ctx.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
         const dataset = generateSynthetic(req.opts, (rows, total) =>
           post({ id: req.id, kind: 'progress', label: msg('data.ingestWorker.generating'), fraction: rows / total, rows }),
         );
-        post({ id: req.id, kind: 'dataset', dataset }, collectBuffers(dataset));
+        postDataset(req.id, dataset, post);
         break;
       }
     }
@@ -145,6 +145,12 @@ ctx.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
     });
   }
 };
+
+/** Hands a dataset over: its arrays by transfer, packed columns as they are kept. */
+function postDataset(id: number, d: Dataset, post: (r: WorkerResponse, transfer?: Transferable[]) => void): void {
+  const { dataset, transfer } = sealDataset(d);
+  post({ id, kind: 'dataset', dataset }, transfer);
+}
 
 async function ingestAll(
   req: Extract<WorkerRequest, { kind: 'ingest' }>,
@@ -207,7 +213,7 @@ async function ingestAll(
       rows: dataset.count,
     });
   }
-  post({ id: req.id, kind: 'dataset', dataset }, collectBuffers(dataset));
+  postDataset(req.id, dataset, post);
 }
 
 /** A `stream` request: the files parsed, as `ingestAll` parses them, into the core's build. */

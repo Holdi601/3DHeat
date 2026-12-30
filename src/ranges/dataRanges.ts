@@ -20,6 +20,7 @@
  */
 
 import type { AttributeColumn, Dataset } from '../state/types';
+import { cell, rowReader } from '../data/packed';
 
 /** The ranges' kinds, in the order the legend lists them. A torpedo's kind is `torpedo`, its name `torpedo:<ammo>`. */
 export const DATA_RANGE_KINDS = [
@@ -146,7 +147,7 @@ export function* dataRangeSteps(d: Dataset): Generator<void, DataRangeSet | null
   const ev = column(d, 'event');
   const nameCol = column(d, 'rangeName');
   if (!ev?.categories || !nameCol) return null;
-  const evIds = ev.data as Uint32Array;
+  const evIds = rowReader(ev);
   const want = (label: string) => ev.categories!.indexOf(label);
   const RANGE = want('range'), ON = want('range_on'), CONS = want('consumable');
   const txt = (c: AttributeColumn | null) => {
@@ -155,13 +156,13 @@ export function* dataRangeSteps(d: Dataset): Generator<void, DataRangeSet | null
       const ids = c.data as Uint32Array, cats = c.categories;
       return (r: number) => cats[ids[r]] ?? '';
     }
-    const v = c.data as Float32Array;
-    return (r: number) => (Number.isFinite(v[r]) ? String(v[r]) : '');
+    const v = rowReader(c);
+    return (r: number) => (Number.isFinite(v(r)) ? String(v(r)) : '');
   };
   const num = (c: AttributeColumn | null) => {
     if (!c || c.kind === 'category') return () => NaN;
-    const v = c.data as Float32Array;
-    return (r: number) => v[r];
+    const v = rowReader(c);
+    return (r: number) => v(r);
   };
   const name = txt(nameCol);
   const value = num(column(d, 'value'));
@@ -172,14 +173,14 @@ export function* dataRangeSteps(d: Dataset): Generator<void, DataRangeSet | null
   const seconds = num(column(d, 'seconds'));
   const reason = txt(column(d, 'reason'));
   const ownCol = column(d, 'own');
-  const own = ownCol ? (ownCol.kind === 'category' ? (r: number) => /^(1|true|yes)$/i.test(txt(ownCol)(r)) : (r: number) => (ownCol.data as Float32Array)[r] > 0) : () => false;
+  const own = ownCol ? (ownCol.kind === 'category' ? (r: number) => /^(1|true|yes)$/i.test(txt(ownCol)(r)) : (r: number) => cell(ownCol, r) > 0) : () => false;
   const time = d.time;
   const pid = d.personId;
   const out: DataRangeSet = { byPerson: new Map(), spells: new Map(), own: new Set(), kinds: new Set() };
   const ownSeen = new Set<number>();
   for (let r = 0; r < d.count; r++) {
     if ((r & (STEP - 1)) === STEP - 1) yield;
-    const e = evIds[r];
+    const e = evIds(r);
     const p = pid ? pid[r] : -1;
     if (p >= 0 && ownCol && !ownSeen.has(p)) {
       ownSeen.add(p);

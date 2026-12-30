@@ -11,6 +11,7 @@ import type { Engine } from '../../render/engine';
 import { useLit } from '../../state/litStore';
 import type { Dataset } from '../../state/types';
 import { filterOf } from '../signs/markFilter';
+import { cell } from '../../data/packed';
 
 /** How long the pointer stays on a mark before the view follows, ms: passing over a chart changes nothing. */
 const DWELL = 160;
@@ -53,7 +54,7 @@ export function rowIn(ds: Dataset, row: number, f: MarkFilter): boolean | null {
   if (f.kind === 'category' || f.kind === 'range') {
     const a = ds.attrs.find((x) => x.name === f.column);
     if (!a) return null;
-    return f.kind === 'category' ? a.data[row] === f.index : a.data[row] >= f.lo && a.data[row] <= f.hi;
+    return f.kind === 'category' ? cell(a, row) === f.index : cell(a, row) >= f.lo && cell(a, row) <= f.hi;
   }
   return null;
 }

@@ -7,6 +7,7 @@
 
 import { CUFFED_COLUMNS, SURRENDER_COLUMNS, WEAPON_STATE_COLUMNS } from '../data/postureColumns';
 import type { AttributeColumn, Dataset, FilterSpec } from '../state/types';
+import { cell } from '../data/packed';
 
 /** How the weapon is held, carried at the hip being `hip`. */
 export const WEAPON_HOLDS = ['ads', 'high', 'low', 'hip', 'holstered'] as const;
@@ -152,7 +153,7 @@ export function statesOffered(c: PersonStateColumns | null): {
   return { holds, states, sides };
 }
 
-const word = (a: AttributeColumn, row: number) => a.data[row];
+const word = (a: AttributeColumn, row: number) => cell(a, row);
 
 /** A row's hold, states and side; null fields where the recording says nothing. */
 export function stateAt(c: PersonStateColumns | null, row: number): { hold: WeaponHold | null; states: PersonState[]; side: PersonSide | null } {

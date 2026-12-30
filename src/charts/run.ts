@@ -59,7 +59,7 @@ export function runChart(ds: Dataset, spec: ChartSpec, opts: RunOptions = {}): P
         const lo = next;
         const hi = Math.min(ds.count, lo + CHUNK);
         const transfer: ArrayBuffer[] = [];
-        const cut = <T extends Float32Array | Uint32Array | Uint16Array>(a: T | null | undefined): T | undefined => {
+        const cut = <T extends Float32Array | Uint32Array | Uint16Array | Uint8Array>(a: T | null | undefined): T | undefined => {
           if (!a) return undefined;
           const c = a.slice(lo, hi) as T;
           transfer.push(c.buffer as ArrayBuffer);

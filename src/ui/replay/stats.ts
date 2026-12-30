@@ -27,6 +27,7 @@ import { eventRows } from './replayData';
 import { ghostRows } from '../../data/deaths';
 import { partyName, unitsOf, type Unit } from './units';
 import { unitShape, categoryOfShape, type ObjectCategory } from './objectType';
+import { cell } from '../../data/packed';
 
 export type EventRole = 'kill' | 'death' | 'shot' | 'hit' | 'takeoff' | 'landing';
 
@@ -207,7 +208,7 @@ function attr(d: Dataset, name: string): AttributeColumn | undefined {
 
 function textAt(a: AttributeColumn | undefined, row: number): string {
   if (!a?.categories) return '';
-  return a.categories[(a.data as Uint32Array)[row]] ?? '';
+  return a.categories[cell(a, row)] ?? '';
 }
 
 /**

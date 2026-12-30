@@ -26,6 +26,7 @@ import { cameraTracks } from '../../render/lookAids';
 import { catalogItem } from '../../figures/unitcatalog';
 import { rowsOf } from '../../state/lineage';
 import { soon } from '../../data/slices';
+import { cell, rowReader } from '../../data/packed';
 
 export type UnitKind = 'player' | 'ai' | 'weapon';
 
@@ -76,8 +77,8 @@ function attr(d: Dataset, names: string[]): AttributeColumn | null {
 /** A row's text in a column: a category's label, or a number as text. */
 function text(a: AttributeColumn | null, row: number): string {
   if (!a || row < 0) return '';
-  if (a.kind === 'category') return a.categories?.[(a.data as Uint32Array)[row]] ?? '';
-  const v = (a.data as Float32Array)[row];
+  if (a.kind === 'category') return a.categories?.[cell(a, row)] ?? '';
+  const v = cell(a, row);
   return Number.isFinite(v) ? String(v) : '';
 }
 
@@ -422,10 +423,10 @@ export function unitByUid(d: Dataset): Map<number, Unit> {
   const idx = personRows(d);
   if (col && col.kind === 'number' && idx) {
     const { units, personUnit } = unitsOf(d);
-    const data = col.data as Float32Array;
+    const data = rowReader(col);
     for (let p = 0; p + 1 < idx.start.length; p++) {
       if (idx.start[p + 1] === idx.start[p] || personUnit[p] < 0) continue;
-      const v = data[idx.rows[idx.start[p]]];
+      const v = data(idx.rows[idx.start[p]]);
       const u = units[personUnit[p]];
       if (Number.isFinite(v) && u.kind !== 'weapon' && !out.has(v)) out.set(v, u);
     }
@@ -515,7 +516,7 @@ export function* unitsInPlaySteps(d: Dataset, session: number, match: { column: 
         if (((k - a) & 0x1fff) === 0x1fff) yield;
         const r = idx.rows[k];
         if (session >= 0 && d.sessionId && d.sessionId[r] !== session) continue;
-        if (allowed && col && !allowed.has((col.data as Uint32Array)[r])) continue;
+        if (allowed && col && !allowed.has(cell(col, r))) continue;
         out.add(u.key);
         break;
       }

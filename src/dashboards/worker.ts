@@ -20,7 +20,7 @@ import { K } from '../versus/engine';
 
 export type ToDashWorker =
   | { type: 'reset'; n: number; weight: number; sorted: boolean; sessionStart: number[] | null; timeLo: number; maxBitsets: number }
-  | { type: 'col'; key: string; kind: 'f32' | 'u32' | 'u16'; off: number; data: ColArr; last: boolean }
+  | { type: 'col'; key: string; kind: 'f32' | 'u32' | 'u16' | 'u8'; off: number; data: ColArr; last: boolean }
   | { type: 'derive'; key: string; node: RNode | null }
   | { type: 'drop'; keys: string[] }
   | { type: 'run'; seq: number; queries: QuerySpec[] }
@@ -53,7 +53,7 @@ function handle(m: ToDashWorker): Generator<void, void, void> | null {
     case 'col': {
       let a = store.cols[m.key];
       if (!a || a.length !== store.n) {
-        a = m.kind === 'u16' ? new Uint16Array(store.n) : m.kind === 'u32' ? new Uint32Array(store.n) : new Float32Array(store.n);
+        a = m.kind === 'u8' ? new Uint8Array(store.n) : m.kind === 'u16' ? new Uint16Array(store.n) : m.kind === 'u32' ? new Uint32Array(store.n) : new Float32Array(store.n);
         store.cols[m.key] = a;
       }
       a.set(m.data as never, m.off);

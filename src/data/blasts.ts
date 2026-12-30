@@ -13,6 +13,7 @@
  */
 
 import type { Dataset } from '../state/types';
+import { cell } from './packed';
 
 /**
  * fire: a fireball, with dust from 1 m of radius on. spark: a short bright flash. smoke, gas: a cloud. water: a
@@ -134,14 +135,14 @@ const SOLID_HIT = new Set([97, 100]);
 
 const text = (d: Dataset, re: RegExp): ((r: number) => string) | null => {
   const a = d.attrs.find((c) => c.kind === 'category' && c.categories && re.test(c.name.trim()));
-  return a ? (r) => a.categories![(a.data as Uint32Array)[r]] ?? '' : null;
+  return a ? (r) => a.categories![cell(a, r)] ?? '' : null;
 };
 const number = (d: Dataset, re: RegExp): ((r: number) => number) | null => {
   const a = d.attrs.find((c) => re.test(c.name.trim()));
   if (!a) return null;
-  if (a.kind !== 'category') return (r) => (a.data as Float32Array)[r];
+  if (a.kind !== 'category') return (r) => cell(a, r);
   const v = (a.categories ?? []).map((c) => (c.trim() ? Number(c) : NaN));
-  return (r) => v[(a.data as Uint32Array)[r]] ?? NaN;
+  return (r) => v[cell(a, r)] ?? NaN;
 };
 
 /**

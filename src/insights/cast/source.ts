@@ -18,6 +18,7 @@ import { matchesOf, pickedMatches, type MatchEntry } from '../../match/matches';
 import { unitsPerMetre } from '../../ui/replay/replayData';
 import { unitsSteps, type UnitIndex } from '../../ui/replay/units';
 import type { CastCapture, CastInput, CastKill, CastRound } from './moments';
+import { cell, rowReader } from '../../data/packed';
 
 export interface CastSource {
   match: MatchEntry;
@@ -125,11 +126,11 @@ export function* castSteps(d: Dataset, m: MatchEntry, own: Uint32Array | null): 
   const units = yield* unitsSteps(d);
   yield* deathsSteps(d);
   const kinds = ev.categories!.map((c) => (KILL.has(c) ? 1 : DEATH.has(c) ? 2 : CAPTURE.has(c) ? 3 : 0));
-  const evData = ev.data as Uint32Array;
+  const evData = rowReader(ev);
   const cls = d.attrs.find((a) => a.name === CANON.vehicleClass && a.categories);
   const tcls = d.attrs.find((a) => a.name === CANON.targetClass && a.categories);
   const classAt = (a: typeof cls, r: number) => {
-    const v = a ? a.categories![(a.data as Uint32Array)[r]] ?? '' : '';
+    const v = a ? a.categories![cell(a, r)] ?? '' : '';
     return v === 'unknown' || v === 'other' ? '' : v;
   };
   const other = otherColumn(d);
@@ -177,8 +178,8 @@ export function* castSteps(d: Dataset, m: MatchEntry, own: Uint32Array | null): 
   const roundCol = d.attrs.find((a) => /^round(_?id)?$/i.test(a.name.trim()));
   const roundKey = roundCol
     ? roundCol.categories
-      ? ((labels) => (r: number) => labels[(roundCol.data as Uint32Array)[r]])(roundCol.categories.map((c, i) => (/^\d+$/.test(c.trim()) ? Number(c) : 1e6 + i)))
-      : (r: number) => roundCol.data[r]
+      ? ((labels) => (r: number) => labels[cell(roundCol, r)])(roundCol.categories.map((c, i) => (/^\d+$/.test(c.trim()) ? Number(c) : 1e6 + i)))
+      : (r: number) => cell(roundCol, r)
     : sid
       ? (r: number) => sid[r]
       : () => 0;
@@ -213,8 +214,8 @@ export function* castSteps(d: Dataset, m: MatchEntry, own: Uint32Array | null): 
       const filter: FilterSpec | undefined = !roundCol
         ? undefined
         : roundCol.categories
-          ? { kind: 'categories', column: roundCol.name, allowed: [(roundCol.data as Uint32Array)[r]] }
-          : { kind: 'range', column: roundCol.name, min: roundCol.data[r], max: roundCol.data[r] };
+          ? { kind: 'categories', column: roundCol.name, allowed: [cell(roundCol, r)] }
+          : { kind: 'range', column: roundCol.name, min: cell(roundCol, r), max: cell(roundCol, r) };
       rounds.push({ start: t, end: t, roster: new Map(), session: sid ? sid[r] : undefined, filter });
     }
     const round = rounds[ri];
@@ -229,7 +230,7 @@ export function* castSteps(d: Dataset, m: MatchEntry, own: Uint32Array | null): 
       }
     }
     if (wonCol) {
-      const v = wonCol.data[r];
+      const v = cell(wonCol, r);
       const tm = v === 0 || v === 1 ? rowTeam(r) : -1;
       if (tm >= 0) {
         const key = `${ri}:${tm}`;
@@ -239,7 +240,7 @@ export function* castSteps(d: Dataset, m: MatchEntry, own: Uint32Array | null): 
         wonBy.set(key, a);
       }
     }
-    const kind = kinds[evData[r]];
+    const kind = kinds[evData(r)];
     if (kind === 1) kills.push(r);
     else if (kind === 2) deaths.push(r);
     else if (kind === 3) caps.push(r);

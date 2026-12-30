@@ -12,6 +12,7 @@
  */
 
 import type { Dataset } from '../state/types';
+import { cell } from '../data/packed';
 
 /** Movement state bits of a sample. */
 export const WALKING = 1;
@@ -143,10 +144,10 @@ export function tracksFromDataset(d: Dataset): Tracks | null {
   const airborne = attr('airborne');
   const weapon = attr('weapon');
   const b = new TrackBuilder();
-  const val = (a: typeof rt, i: number) => (a.kind === 'category' ? Number(a.categories?.[a.data[i]] ?? NaN) : a.data[i]);
+  const val = (a: typeof rt, i: number) => (a.kind === 'category' ? Number(a.categories?.[cell(a, i)] ?? NaN) : cell(a, i));
   for (let i = 0; i < d.count; i++) {
     if (ev && posIdx >= 0 && ev.data[i] !== posIdx) continue;
-    if (phase && liveIdx >= 0 && phase.data[i] !== liveIdx) continue;
+    if (phase && liveIdx >= 0 && cell(phase, i) !== liveIdx) continue;
     const t = val(rt, i);
     const sess = d.sessionId ? d.sessionLabels[d.sessionId[i]] : '0';
     const team = d.teamId ? d.teamLabels[d.teamId[i]] : '';
@@ -154,7 +155,7 @@ export function tracksFromDataset(d: Dataset): Tracks | null {
     if (walking && val(walking, i) > 0.5) state |= WALKING;
     if (duck && val(duck, i) >= 0.5) state |= CROUCH;
     if (airborne && val(airborne, i) > 0.5) state |= AIRBORNE;
-    const w = weapon ? (weapon.categories?.[weapon.data[i]] ?? '') : '';
+    const w = weapon ? (weapon.categories?.[cell(weapon, i)] ?? '') : '';
     b.add(sess, d.personLabels[d.personId[i]], sideCode(team), t, d.px[i], d.py[i], d.pz[i], state, w);
   }
   return b.build();

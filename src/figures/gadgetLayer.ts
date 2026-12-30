@@ -23,6 +23,7 @@ import { teamMemberColor } from '../render/colors';
 import { poseFrame, type Template } from './kit';
 import { meshOf, type InstanceBatches } from './instances';
 import { placedFigure, tacticalColumns, textAt } from './tactical';
+import { cell, rowReader } from '../data/packed';
 
 interface Placed {
   /** Its rows with a real position, in time order, and their times. */
@@ -96,10 +97,10 @@ function* placedSteps(d: Dataset): Generator<void, Index | null, void> {
   const c = tacticalColumns(d);
   let out: Index | null = null;
   if (c && c.pawn && d.time) {
-    const pawnIds = c.pawn.data as Uint32Array;
+    const pawnIds = rowReader(c.pawn);
     const isGadget = c.pawn.categories!.map((l) => /^gadget$/i.test(l.trim()));
     const round = d.attrs.find((a) => a.kind === 'number' && /^round$/i.test(a.name.trim()));
-    const rnd = round ? (round.data as Float32Array) : null;
+    const rnd = round ? rowReader(round) : null;
     const sess = d.sessionId;
     // When a gadget was destroyed or picked up, by its track's name (the use row's detail names it).
     const ev = d.attrs.find((a) => a.kind === 'category' && /^event$/i.test(a.name.trim())) ?? null;
@@ -110,7 +111,7 @@ function* placedSteps(d: Dataset): Generator<void, Index | null, void> {
     const goneObject = detail ? detail.categories!.map((l) => /"object"\s*:\s*"([^"]+)"/.exec(l)?.[1] ?? '') : [];
     // When each round ends: its last row of any kind. Numbers only: this walks every row, on the frame that first needs it.
     const roundEnd = new Map<number, number>();
-    const roundKey = (r: number) => (sess ? sess[r] : 0) * 65536 + (rnd ? rnd[r] : 0);
+    const roundKey = (r: number) => (sess ? sess[r] : 0) * 65536 + (rnd ? rnd(r) : 0);
     const groups = new Map<number, number[]>();
     let lastKey = NaN;
     let lastEnd = -Infinity;
@@ -124,15 +125,15 @@ function* placedSteps(d: Dataset): Generator<void, Index | null, void> {
         lastEnd = roundEnd.get(k) ?? -Infinity;
       }
       if (t > lastEnd) lastEnd = t;
-      if (ev && detail && isGone[(ev.data as Uint32Array)[r]]) {
-        const name = goneObject[(detail.data as Uint32Array)[r]];
+      if (ev && detail && isGone[cell(ev, r)]) {
+        const name = goneObject[cell(detail, r)];
         if (name) {
           const at = gone.get(name);
           if (at) at.push(t);
           else gone.set(name, [t]);
         }
       }
-      if (!isGadget[pawnIds[r]] || !placedAt(d, r)) continue;
+      if (!isGadget[pawnIds(r)] || !placedAt(d, r)) continue;
       // One gadget: its track in its session (the load gives every object a track of its own, `data/objectTracks.ts`).
       const g = (d.personId ? d.personId[r] : 0) * 65536 + (sess ? sess[r] : 0);
       const list = groups.get(g);

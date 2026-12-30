@@ -28,7 +28,7 @@ import { compileRow } from '../versus/engine';
 import type { RNode } from '../versus/expr';
 import { compiled, compiledContains, type Volume } from '../volumes/volume';
 
-export type ColArr = Float32Array | Uint32Array | Uint16Array;
+export type ColArr = Float32Array | Uint32Array | Uint16Array | Uint8Array;
 
 /** A worker's rows: columns by key (`@time`, `@team`, `a:<column>`, `k:<calculated>`), each standing for `weight` rows. */
 export interface Store {

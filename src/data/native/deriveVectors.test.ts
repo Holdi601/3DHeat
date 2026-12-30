@@ -80,7 +80,8 @@ async function load(c: (typeof CASES)[number]): Promise<{ dataset: Dataset; prob
 function combosOf(p: DeriveProbe, set: string[]): number[][] {
   const cols = set.map((n) => p.cats.find((c) => c.name === n)!);
   const seen = new Map<string, number[]>();
-  for (let r = 0; r < p.n; r++) {
+  for (let i = 0; i < p.n; i++) {
+    const r = p.order ? p.order[i] : i;
     const k = cols.map((c) => Math.min(c.data[r], c.labels.length));
     seen.set(k.join(','), k);
   }

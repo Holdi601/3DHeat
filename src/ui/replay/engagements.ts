@@ -25,6 +25,7 @@ import { CANON } from '../../data/canonical';
 import { otherColumn } from '../../render/direction';
 import type { Dataset } from '../../state/types';
 import { personAt, unitsOf } from './units';
+import { cell, rowReader } from '../../data/packed';
 
 /** Seconds of quiet that end an exchange. */
 export const GAP_S = 10;
@@ -127,7 +128,7 @@ export function* findEngagements(d: Dataset, sliceRows = 262_144): Generator<num
   });
   const otherAt = (r: number): number => {
     if (byLabel) return byLabel.person[byLabel.data[r]];
-    const c = (otherCol!.data as Uint32Array)[r];
+    const c = cell(otherCol!, r);
     const name = otherCol!.categories![c];
     if (!name) return -1;
     const own = suffix[pid[r]];
@@ -139,7 +140,7 @@ export function* findEngagements(d: Dataset, sliceRows = 262_144): Generator<num
     return u >= 0 ? personAt(index.units[u], time[r]) : -1;
   };
   const contact = ev.categories!.map((c) => CONTACT.test(c.trim()));
-  const evData = ev.data as Uint32Array;
+  const evData = rowReader(ev);
   // A weapon's rows count for whoever launched it.
   const launcher = (() => {
     const col = d.attrs.find((a) => SHOOTER.test(a.name.trim()) && a.categories);
@@ -155,8 +156,8 @@ export function* findEngagements(d: Dataset, sliceRows = 262_144): Generator<num
   const deathKind = ev.categories!.map((c) => (/^(death|died|destroyed)$/i.test(c.trim()) ? 1 : /^kill(ed)?$/i.test(c.trim()) ? 2 : 0));
   for (let r = 0; r < d.count; r++) {
     if (r % sliceRows === sliceRows - 1) yield (0.6 * r) / d.count;
-    if (!contact[evData[r]]) continue;
-    const dk = deathKind[evData[r]];
+    if (!contact[evData(r)]) continue;
+    const dk = deathKind[evData(r)];
     if (dk === 1) died.set(pid[r], time[r]);
     let a = pid[r];
     if (isWeapon(a) && launcher) a = launcher.person[launcher.data[r]];

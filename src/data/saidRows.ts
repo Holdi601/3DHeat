@@ -8,6 +8,7 @@
 import { rowsOf } from '../state/lineage';
 import type { AttributeColumn, Dataset } from '../state/types';
 import { sliced, type SliceJob } from './slices';
+import { cell } from './packed';
 
 const STEP = 1 << 16;
 const NONE = 0xffffffff;
@@ -20,7 +21,7 @@ const NONE = 0xffffffff;
 export function* saidRowsSteps(d: Pick<Dataset, 'count' | 'personId' | 'personLabels'>, names: readonly AttributeColumn[]): SliceJob<Uint32Array | null> {
   const empty = names.map((a) => (a.categories ?? []).map((c) => !String(c ?? '').trim()));
   if (!d.personId || !names.length || !empty.every((e) => e.some(Boolean))) return null;
-  const silent = (r: number) => names.every((a, i) => empty[i][(a.data as Uint32Array)[r]] !== false);
+  const silent = (r: number) => names.every((a, i) => empty[i][cell(a, r)] !== false);
   const last = new Uint32Array(Math.max(1, d.personLabels.length)).fill(NONE);
   const out = new Uint32Array(d.count);
   let any = false;

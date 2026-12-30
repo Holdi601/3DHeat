@@ -21,6 +21,7 @@
 import type { AttributeColumn, Dataset } from '../state/types';
 import { personRowsSteps } from './flight';
 import { markSlicePending, runSlice, sliceLeft, type SliceJob } from './slices';
+import { cell, rowReader } from './packed';
 
 /**
  * A fire starts. Not a bare `fire`: that is a gun firing in most data (Squad's demos, the synthetic matches, the
@@ -125,7 +126,7 @@ export function* firesSteps(d: Dataset): SliceJob<Fires> {
     cache.set(d, NONE);
     return NONE;
   }
-  const ids = ev.data as Uint32Array;
+  const ids = rowReader(ev);
   const kind = named(d, /^(kind|type|class)$/i, 'category');
   // Per kind (fire, flood): the id column pairing a start with its end, and where it is on the thing.
   const cols = ['fire', 'flood'].map((w) => ({
@@ -161,7 +162,7 @@ export function* firesSteps(d: Dataset): SliceJob<Fires> {
         yield;
       }
       const r = idx.rows[k];
-      const w = what[ids[r]];
+      const w = what[ids(r)];
       if (!w) continue;
       const flood = w === 2 || w === -2;
       const c = cols[flood ? 1 : 0];
@@ -175,9 +176,9 @@ export function* firesSteps(d: Dataset): SliceJob<Fires> {
         const y = c.ly ? c.ly.data[r] : NaN;
         const z = c.lz ? c.lz.data[r] : NaN;
         L.push(x, y, z);
-        B.push(kind ? bodyOf(kind.categories![(kind.data as Uint32Array)[r]] ?? '') : flood ? FireBody.Ship : FireBody.Ground);
+        B.push(kind ? bodyOf(kind.categories![cell(kind, r)] ?? '') : flood ? FireBody.Ship : FireBody.Ground);
         W.push(flood ? 1 : 0);
-        const name = c.part ? (c.part.categories![(c.part.data as Uint32Array)[r]] ?? '').trim() : '';
+        const name = c.part ? (c.part.categories![cell(c.part, r)] ?? '').trim() : '';
         let q = -1;
         if (name) {
           q = partIds.get(name) ?? -1;

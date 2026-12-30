@@ -12,6 +12,7 @@ import { deriveFrom } from '../state/lineage';
 import type { Dataset } from '../state/types';
 import { SHOWN_KINDS } from './abilityShown';
 import { abilityUses, placeOf, type Use } from './abilityUses';
+import { cell, rowReader } from '../data/packed';
 
 export type Hit = 'hero' | 'unit' | 'none';
 export type Place = 'cast' | 'landed';
@@ -40,7 +41,7 @@ export function castsOf(d: Dataset): Cast[] {
   };
   const words = (name: string) => {
     const a = col(name);
-    return a?.categories ? (r: number) => (a.categories![(a.data as Uint32Array)[r]] ?? '').trim() : null;
+    return a?.categories ? (r: number) => (a.categories![cell(a, r)] ?? '').trim() : null;
   };
   // Damage by hero and ability, in the rows' own order: by time.
   const damage = new Map<string, { time: number; hero: boolean }[]>();
@@ -49,9 +50,9 @@ export function castsOf(d: Dataset): Cast[] {
   const text = words('text');
   const other = words('other');
   if (uses.length && damageId >= 0 && text && other && d.time && d.personId) {
-    const ev = event!.data as Uint32Array;
+    const ev = rowReader(event!);
     for (let r = 0; r < d.count; r++) {
-      if (ev[r] !== damageId) continue;
+      if (ev(r) !== damageId) continue;
       const key = `${d.personId[r]}|${text(r)}`;
       const list = damage.get(key);
       const hit = { time: d.time[r], hero: other(r).startsWith('hero_') };

@@ -3,6 +3,7 @@ import type { AttributeColumn, Dataset, FilterSpec, SplitRule } from '../state/t
 import { chooseEvictions, rowMapBytes, sourceBuffers } from './columnSource';
 import type { ColumnWorkerRequest, ColumnWorkerResponse } from './columnWorker';
 import { say, type Msg } from './msg';
+import { heldBytes } from './packed';
 import { residentBytes, stringBytes } from './resident';
 import { setColumnAsk, setColumnDone } from './columnWant';
 import { disownShared } from './native/shared';
@@ -89,8 +90,8 @@ function post(req: ColumnWorkerRequest, transfer: Transferable[] = []): void {
 }
 
 /** Bytes a column holds: its array and its labels. */
-export function columnBytes(a: Pick<AttributeColumn, 'data' | 'categories'>): number {
-  let b = a.data.byteLength;
+export function columnBytes(a: AttributeColumn): number {
+  let b = heldBytes(a);
   for (const s of a.categories ?? []) b += 8 + stringBytes(s);
   return b;
 }

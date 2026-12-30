@@ -8,6 +8,7 @@ import { personRowsSteps } from '../data/flight';
 import { sliced, type SliceJob } from '../data/slices';
 import { rowsOf } from '../state/lineage';
 import type { Dataset } from '../state/types';
+import { rowReader } from '../data/packed';
 
 export type Status = 'stunned' | 'silenced' | 'rooted' | 'disarmed' | 'slowed' | 'shielded' | 'immune' | 'invisible';
 
@@ -58,8 +59,8 @@ export function* statusSteps(d: Dataset): Generator<void, Map<number, Span[]>, v
   const states = text.categories.map(statusOf);
   cache.delete(rowsOf(d));
   const idx = yield* personRowsSteps(d);
-  const ev = event.data as Uint32Array;
-  const tx = text.data as Uint32Array;
+  const ev = rowReader(event);
+  const tx = rowReader(text);
   let walked = 0;
   for (let p = 0; idx && p + 1 < idx.start.length; p++) {
     const open = new Map<number, Span[]>();
@@ -67,11 +68,11 @@ export function* statusSteps(d: Dataset): Generator<void, Map<number, Span[]>, v
     for (let k: number = idx.start[p]; k < idx.start[p + 1]; k++) {
       if (++walked % STEP_ROWS === 0) yield;
       const row = idx.rows[k];
-      const status = states[tx[row]];
+      const status = states[tx(row)];
       if (!status) continue;
-      if (ev[row] === on) open.set(tx[row], [...(open.get(tx[row]) ?? []), { status, from: d.time[row], to: NaN, row }]);
-      else if (ev[row] === off) {
-        const s = open.get(tx[row])?.shift();
+      if (ev(row) === on) open.set(tx(row), [...(open.get(tx(row)) ?? []), { status, from: d.time[row], to: NaN, row }]);
+      else if (ev(row) === off) {
+        const s = open.get(tx(row))?.shift();
         if (s) spans.push({ ...s, to: d.time[row] });
       }
     }

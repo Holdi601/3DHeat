@@ -16,6 +16,7 @@
 
 import type { AttributeColumn, Dataset } from '../state/types';
 import { CATALOG } from './catalog';
+import { cell } from '../data/packed';
 export { UNIT_GROUPS, unitGroupOf, type UnitGroup } from '../data/unitGroups';
 
 /** Roles: fighter, dive bomber, torpedo bomber, skip bomber, scout (and the rest as fighters). */
@@ -93,7 +94,7 @@ export function unitColumns(d: Dataset): UnitColumns | null {
   return { kind, type: cat(d, /^unit.?type$/i), name: cat(d, /^vehicle$/i), calibre: num(d, /^calibre$/i) };
 }
 
-const label = (a: AttributeColumn | null, row: number) => (a ? (a.categories![(a.data as Uint32Array)[row]] ?? '') : '');
+const label = (a: AttributeColumn | null, row: number) => (a ? (a.categories![cell(a, row)] ?? '') : '');
 
 /** The unit kind and type at a row ('' for a row of no unit). */
 export function unitAt(c: UnitColumns, row: number): { kind: string; type: string } {
@@ -109,7 +110,7 @@ export function unitFigureAt(c: UnitColumns, row: number, cache: Map<string, str
   if (!kind) return undefined;
   const type = label(c.type, row);
   const name = label(c.name, row);
-  const cal = c.calibre ? (c.calibre.data as Float32Array)[row] : NaN;
+  const cal = c.calibre ? cell(c.calibre, row) : NaN;
   const key = `${kind}\u0001${type}\u0001${name}\u0001${cal}`;
   let k = cache.get(key);
   if (k === undefined) {

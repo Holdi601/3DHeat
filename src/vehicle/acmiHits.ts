@@ -26,6 +26,7 @@ import type { Outcome, VehicleHit } from './hits';
 import { bodyAxes, personRows } from '../data/flight';
 import { trackName, unitsPerMetre } from '../ui/replay/replayData';
 import { dcsAmmo } from './mass/ammo';
+import { rowReader } from '../data/packed';
 
 /** Metres from a unit within which a weapon's end is a hit on it (a missile's proximity fuse and more). */
 export const PROXIMITY = 30;
@@ -45,12 +46,12 @@ function attr(d: Dataset, name: string): AttributeColumn | null {
 function textOf(a: AttributeColumn | null): (r: number) => string {
   if (!a) return () => '';
   if (a.kind === 'category' && a.categories) {
-    const ids = a.data as Uint32Array;
+    const at = rowReader(a);
     const cats = a.categories;
-    return (r) => cats[ids[r]] ?? '';
+    return (r) => cats[at(r)] ?? '';
   }
-  const data = a.data as Float32Array;
-  return (r) => (Number.isFinite(data[r]) ? String(data[r]) : '');
+  const at = rowReader(a);
+  return (r) => (Number.isFinite(at(r)) ? String(at(r)) : '');
 }
 
 /** Whether the dataset is a Tacview recording as `data/acmi.ts` reads it. */
@@ -91,7 +92,7 @@ export function* acmiHitsSteps(d: Dataset): Generator<void, { hits: VehicleHit[]
   const parentCol = textOf(attr(d, 'Parent'));
   const event = textOf(attr(d, 'Event'));
   const rollA = attr(d, 'Roll');
-  const roll = rollA && rollA.kind !== 'category' ? (rollA.data as Float32Array) : null;
+  const roll = rollA && rollA.kind !== 'category' ? rowReader(rollA) : null;
   const healthA = attr(d, 'Health');
   const health = healthA && healthA.kind !== 'category' ? (healthA.data as Float32Array) : null;
   const sessionLabel = (r: number) => (d.sessionId ? (d.sessionLabels[d.sessionId[r]] ?? '') : '');
@@ -159,7 +160,7 @@ export function* acmiHitsSteps(d: Dataset): Generator<void, { hits: VehicleHit[]
   const toBody = (row: number, w: Vec3, scale: number): Vec3 | null => {
     if (!d.yaw || !Number.isFinite(d.yaw[row])) return null;
     const pitch = d.pitch && Number.isFinite(d.pitch[row]) ? d.pitch[row] : 0;
-    const r = roll && Number.isFinite(roll[row]) ? (roll[row] * Math.PI) / 180 : 0;
+    const r = roll && Number.isFinite(roll(row)) ? (roll(row) * Math.PI) / 180 : 0;
     const ax = bodyAxes(d.yaw[row], pitch, r);
     // World x east, y up, -z north into east-north-up.
     const e = w[0] / scale, n = -w[2] / scale, u = w[1] / scale;

@@ -7,6 +7,7 @@
 
 import type { Dataset } from '../state/types';
 import { personRows } from './flight';
+import { rowReader } from './packed';
 
 const cache = new WeakMap<Dataset, Map<number, Float64Array> | null>();
 
@@ -17,14 +18,14 @@ export function hiddenSpans(d: Dataset): Map<number, Float64Array> | null {
   const a = d.attrs.find((x) => x.kind === 'number' && x.name === 'Visible');
   const idx = a && d.time && !(a.min >= 0.5) ? personRows(d) : null;
   if (a && idx && d.time) {
-    const v = a.data as Float32Array;
+    const v = rowReader(a);
     const time = d.time;
     for (let p = 0; p + 1 < idx.start.length; p++) {
       let list: number[] | null = null;
       let from = NaN;
       for (let k = idx.start[p]; k < idx.start[p + 1]; k++) {
         const r = idx.rows[k];
-        const hidden = v[r] < 0.5;
+        const hidden = v(r) < 0.5;
         if (hidden && Number.isNaN(from)) from = time[r];
         else if (!hidden && !Number.isNaN(from)) {
           (list ??= []).push(from, time[r]);

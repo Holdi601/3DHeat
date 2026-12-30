@@ -8,6 +8,7 @@ import { worldToData } from '../render/pose';
 import { groundPersons } from '../data/groundFit';
 import type { GroundPins } from './groundPins';
 import { eastNorthOf, heightOf, planeInverse } from './tiles';
+import { cell } from '../data/packed';
 
 /** Pins at most: points closer than `PIN_CELL` degrees are one, their heights averaged. */
 const MAX_PINS = 200_000;
@@ -35,7 +36,7 @@ export function* groundPinsSteps(d: Dataset): Generator<void, GroundPins | null,
   for (let r = 0; r < d.count; r++) {
     if ((r & (STEP - 1)) === STEP - 1) yield;
     if (!ground[d.personId[r]]) continue;
-    if (sea && type && sea[(type.data as Uint32Array)[r]]) continue;
+    if (sea && type && sea[cell(type, r)]) continue;
     const p = worldToData({ x: d.px[r], y: d.py[r], z: d.pz[r] }, axes);
     const h = heightOf(geo, p);
     const [e, n] = eastNorthOf(geo, p);

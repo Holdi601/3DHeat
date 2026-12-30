@@ -3,7 +3,8 @@ import type { Dataset } from '../state/types';
 import type { SourceBlock } from '../data/builder';
 import { DatasetBuilder } from '../data/builder';
 import { buildOverlay, figuresAtLeastSteps, isOverlay, overlayGroups, runSteps } from './overlay';
-import { buildOverlayAsync, overlayPageColumns, overlayThin, pageByKeysOf, type OverlayNote } from './overlayBuild';
+import { buildOverlayAsync, overlayPageFit, overlayThin, pageByKeysOf, type OverlayNote } from './overlayBuild';
+import { columnBuffers, isPacked, rowReader } from '../data/packed';
 import { OVERLAY_PAGE_MIN_ROWS, overlayPageRows, overlayPartSender, type OverlayCoreSink, type OverlayCoreStats, type OverlayPart, type OverlayPartIo } from './overlayCore';
 import { GPU_TRACKS_FROM_OVERLAY } from '../render/gpuTracks/forced';
 
@@ -135,32 +136,41 @@ describe('figure overlay built by the core', () => {
     const { sink } = fakeCore('finish');
     await buildOverlayAsync(d, { groups: null, colour: 'team', only: null }, { core: sink, worker: false, yieldToPage: async () => {}, onNote: (n) => notes.push(n) });
     expect(notes).toHaveLength(1);
-    expect(notes[0]).toMatchObject({ why: 'no memory', rows: 5_000, slim: false });
-    expect(notes[0].bytes).toBeGreaterThan(5_000 * 48);
+    expect(notes[0]).toMatchObject({ why: 'no memory', rows: 5_000, step: 1 });
+    expect(notes[0].bytes).toBe(5_000 * 48);
   });
 
-  it('takes only the columns the figures draw from where every column would not fit the page', async () => {
+  it('reads the loaded columns through each row\'s place instead of copying them, however many there are', async () => {
     const d = synth(5_000);
     const many = Array.from({ length: 40 }, (_, i) => ({ name: `afterHit${i}`, kind: 'number', data: new Float32Array(d.count), min: 0, max: 1 }));
     d.attrs = [...d.attrs, { name: 'unitType', kind: 'category', data: new Uint32Array(d.count), min: 0, max: 0, categories: ['tank'] }, ...many] as Dataset['attrs'];
-    const all = overlayPageColumns(d);
-    expect(all.keep).toBeNull();
-    const tight = overlayPageColumns(d, all.bytes / 3);
-    expect(tight.keep).not.toBeNull();
-    expect(tight.bytes).toBeLessThan(all.bytes / 3);
-    const o = await buildOverlayAsync(d, { groups: null, colour: 'team', only: null, columns: tight.keep }, { core: null, worker: false, yieldToPage: async () => {} });
+    for (const [k, a] of many.entries()) for (let r = 0; r < d.count; r++) a.data[r] = r * (k + 1);
+    const o = await buildOverlayAsync(d, { groups: null, colour: 'team', only: null }, { core: null, worker: false, yieldToPage: async () => {} });
     const names = o!.attrs.map((a) => a.name);
-    expect(names).toEqual(expect.arrayContaining(['Event', 'unitType']));
-    expect(names.some((n) => n.startsWith('afterHit'))).toBe(false);
+    expect(names).toEqual(expect.arrayContaining(['Event', 'unitType', 'afterHit0', 'afterHit39']));
+    // One place a row for all the columns together; none is an array of its own yet.
+    const own = new Set(o!.attrs.filter(isPacked).flatMap((a) => [...columnBuffers(a)]));
+    expect(own.size).toBe(1);
+    expect([...own][0].byteLength).toBe(o!.count * 4);
+    // And every row reads what its loaded row holds, one at a time and as an array.
+    const at = o!.attrs.find((a) => a.name === 'afterHit1')!;
+    const base = o!.attrs.find((a) => a.name === 'afterHit0')!;
+    const one = rowReader(at);
+    for (let r = 0; r < o!.count; r += 7) {
+      expect(one(r)).toBe(base.data[r] * 2);
+      expect(at.data[r]).toBe(base.data[r] * 2);
+      expect(o!.px[r]).toBe(d.px[base.data[r]]);
+    }
     // The figures' events are all there.
     const ev = o!.attrs.find((a) => a.name === 'Event')!;
     expect(Array.from(ev.data as Uint32Array).filter((v) => ev.categories![v].trim() === 'kill').length).toBe(Math.ceil((5_000 - 3) / 40));
   });
 
-  it('keeps every few positions of each unit and every event where even the slim columns would not fit', async () => {
+  it('keeps every few positions of each unit and every event where they would not all fit', async () => {
     const d = synth(40_000);
-    const slim = overlayPageColumns(d, 1);
-    expect(slim.step).toBeGreaterThan(1);
+    const tight = overlayPageFit(d, d.count * 12);
+    expect(tight).toEqual({ bytes: d.count * 12, all: d.count * 48, step: 4 });
+    expect(overlayPageFit(d).step).toBe(1);
     const step = 4;
     const thin = overlayThin(d, step)!;
     const o = await buildOverlayAsync(d, { groups: null, colour: 'team', only: null, thin }, { core: null, worker: false, yieldToPage: async () => {} });

@@ -1,5 +1,6 @@
 import { TrackTable } from './trackTable';
 import { Dictionary, GrowableF32, GrowableU32, SegmentedF64 } from './growable';
+import { ColumnPacker, ColumnParts, dropWhole, keptColumn, PACK_MIN_ROWS, partsColumn, rowReader, type Values } from './packed';
 import { msg, MsgError, sayDataset, type Msg } from './msg';
 import { radixSortIndices } from './sort';
 import { CANON, canonicalColumns, type CategoryInput } from './canonical';
@@ -67,6 +68,17 @@ export interface SourceBlock {
   sessionIds: Uint32Array | null;
   sessionLabels: string[];
   attrs: BlockAttr[];
+  /**
+   * Rows made from another dataset's (the figure overlay): each row's place there. Its columns are read from there
+   * (`packed.ts` `Gather`), so the block carries none but its own, and none are worked out again. All blocks or none.
+   */
+  from?: {
+    rows: Uint32Array;
+    /** What kind of record each row is: equal where every text column is, bit 0 set on a movement sample. */
+    kind: Uint32Array;
+    /** Whether the data says which rows are movement samples. */
+    moves: boolean;
+  };
   /** Rows the parser refused, for reporting. */
   rejected: number;
   /** What the row filter did to this file, when one was set (`rowFilter.ts`). */
@@ -112,6 +124,8 @@ export interface DeriveProbe {
   person: Uint32Array | null;
   session: Uint32Array | null;
   personLabels: readonly string[];
+  /** The time order the rows are put in after this, or null where they are in it. */
+  order: Uint32Array | null;
 }
 export const deriveProbe: { on: ((inp: DeriveProbe) => void) | null } = { on: null };
 
@@ -158,12 +172,19 @@ export class DatasetBuilder {
   private person: GrowableU32 | null = null;
   private team: GrowableU32 | null = null;
   private session: GrowableU32 | null = null;
+  /** Each row's place in the dataset it was made from, and its kind of record (`SourceBlock.from`). */
+  private fromRow: GrowableU32 | null = null;
+  private fromKind: GrowableU32 | null = null;
+  private fromMoves = false;
   private readonly personDict = new Dictionary();
   private readonly teamDict = new Dictionary();
   private readonly sessionDict = new Dictionary();
 
-  private readonly numberAttrs = new Map<string, GrowableF32>();
-  private readonly categoryAttrs = new Map<string, { out: GrowableU32; dict: Dictionary }>();
+  /** Packed file by file (`data/packed.ts`): 154 columns of a War Thunder load at 4 bytes a row were most of its peak. */
+  private readonly numberAttrs = new Map<string, ColumnParts>();
+  private readonly categoryAttrs = new Map<string, { out: ColumnParts; dict: Dictionary }>();
+  /** A block's ids in the load's numbering, before they are packed. */
+  private scratchIds = new Uint32Array(0);
   /** Order columns were first seen, so the UI list is stable. */
   private readonly attrOrder: string[] = [];
   /** Category columns given up for holding more than `maxInterned` values, with that ceiling. */
@@ -240,6 +261,12 @@ export class DatasetBuilder {
     appendF32(this.px, block.px, n);
     appendF32(this.py, block.py, n);
     appendF32(this.pz, block.pz, n);
+
+    if (block.from) {
+      (this.fromRow ??= new GrowableU32(this.expected || undefined)).pushAll(block.from.rows, n);
+      (this.fromKind ??= new GrowableU32(this.expected || undefined)).pushAll(block.from.kind, n);
+      this.fromMoves ||= block.from.moves;
+    }
 
     if (block.time) {
       this.time ??= new SegmentedF64();
@@ -345,14 +372,16 @@ export class DatasetBuilder {
       if (attr.kind === 'number') {
         let g = this.numberAttrs.get(attr.name);
         if (!g) {
-          g = zeroFilled(base, this.capacity());
+          g = new ColumnParts(false);
+          g.pad(base);
           this.numberAttrs.set(attr.name, g);
         }
-        appendF32(g, attr.data, n);
+        g.add(attr.data, n);
       } else {
         let c = this.categoryAttrs.get(attr.name);
         if (!c) {
-          c = { out: zeroFilledU32(base, this.capacity()), dict: new Dictionary() };
+          c = { out: new ColumnParts(true), dict: new Dictionary() };
+          c.out.pad(base);
           // Index 0 is reserved as the empty label so back-filled rows read as
           // missing rather than as whichever category happened to be first.
           c.dict.intern('');
@@ -365,12 +394,14 @@ export class DatasetBuilder {
           this.categoryAttrs.delete(attr.name);
           continue;
         }
-        for (let i = 0; i < n; i++) c.out.push(remap[attr.data[i]]);
+        const ids = this.scratchIds.length >= n ? this.scratchIds : (this.scratchIds = new Uint32Array(n));
+        for (let i = 0; i < n; i++) ids[i] = remap[attr.data[i]];
+        c.out.add(ids, n, c.dict.size);
       }
     }
     // Columns this file lacks still need their rows.
-    for (const [name, g] of this.numberAttrs) if (!seen.has(name)) padF32(g, n);
-    for (const [name, c] of this.categoryAttrs) if (!seen.has(name)) padU32(c.out, n);
+    for (const [name, g] of this.numberAttrs) if (!seen.has(name)) g.pad(n);
+    for (const [name, c] of this.categoryAttrs) if (!seen.has(name)) c.out.pad(n);
 
     this.rows = base + n;
   }
@@ -484,12 +515,15 @@ export class DatasetBuilder {
 
     const warnings: Msg[] = [];
     const attrsRaw: AttributeColumn[] = [];
+    /** The file columns' rows, packed file by file, until each is sorted and packed as a whole below. */
+    const partsOf = new Map<string, ColumnParts>();
     const allCats: CategoryInput[] = [];
+    const given: AttributeColumn[] = [];
     for (const attrName of this.attrOrder) {
       const num = this.numberAttrs.get(attrName);
       if (num) {
-        const data = num.finish();
-        attrsRaw.push({ name: attrName, kind: 'number', data, ...minMax(data) });
+        attrsRaw.push(partsColumn({ name: attrName, kind: 'number', min: 0, max: 0 }, num));
+        partsOf.set(attrName, num);
         continue;
       }
       const over = this.overflowed.get(attrName);
@@ -506,9 +540,16 @@ export class DatasetBuilder {
         // bytes a row and a dictionary the size of the dataset to make a list
         // nobody can scroll and a mask that silently rejects everything past its
         // end. The rows themselves are untouched.
-        const data = cat.out.finish();
-        // Every category column, kept or not, for the columns the load adds (`canonical.ts`).
-        allCats.push({ name: attrName, data, labels: cat.dict.labels });
+        const col = partsColumn({ name: attrName, kind: 'category', min: 0, max: Math.max(0, cat.dict.size - 1), categories: cat.dict.labels }, cat.out);
+        // Every category column, kept or not, for the columns the load adds (`canonical.ts`): its rows made when one reads them.
+        allCats.push({
+          name: attrName,
+          labels: cat.dict.labels,
+          get data() {
+            return col.data as Uint32Array;
+          },
+        });
+        given.push(col);
         if (cat.dict.size > MAX_GROUPS) {
           warnings.push(
             msg('data.builder.columnDropped', {
@@ -520,14 +561,8 @@ export class DatasetBuilder {
           );
           continue;
         }
-        attrsRaw.push({
-          name: attrName,
-          kind: 'category',
-          data,
-          min: 0,
-          max: Math.max(0, cat.dict.size - 1),
-          categories: cat.dict.labels,
-        });
+        attrsRaw.push(col);
+        partsOf.set(attrName, cat.out);
       }
     }
 
@@ -551,9 +586,11 @@ export class DatasetBuilder {
     const sessionRaw = this.session ? this.session.finish() : null;
     let teamRaw = this.team ? this.team.finish() : null;
     const attrs: AttributeColumn[] = attrsRaw;
-    deriveProbe.on?.({ n, cats: allCats, nums: attrsRaw.filter((c) => c.kind === 'number').map((c) => c.name), time, person: personRaw, session: sessionRaw, personLabels: this.personDict.labels });
+    const fromRow = this.fromRow && this.fromRow.length === n ? this.fromRow.finish() : null;
+    const fromKind = fromRow ? this.fromKind!.finish() : null;
+    if (!fromRow) deriveProbe.on?.({ n, cats: allCats.map((c) => ({ name: c.name, labels: c.labels, data: c.data })), nums: attrsRaw.filter((c) => c.kind === 'number').map((c) => c.name), time, person: personRaw, session: sessionRaw, personLabels: this.personDict.labels, order });
     // The same questions asked of every source: event type, player or AI, vehicle class (`canonical.ts`).
-    attrsRaw.push(
+    if (!fromRow) attrsRaw.push(
       ...canonicalColumns({
         n,
         cats: allCats,
@@ -569,7 +606,7 @@ export class DatasetBuilder {
       }),
     );
     // What each row cost or earned, for heat weighed by value and the totals (`cost.ts`).
-    {
+    if (!fromRow) {
       const canon = (name: string) => {
         const a = attrsRaw.find((c) => c.name === name && c.kind === 'category');
         return a ? { name, data: a.data as Uint32Array, labels: a.categories ?? [] } : null;
@@ -578,7 +615,16 @@ export class DatasetBuilder {
         ...valueColumns({
           n,
           cats: allCats,
-          nums: attrsRaw.flatMap((c) => (c.kind === 'number' ? [{ name: c.name, data: c.data as Float32Array }] : [])),
+          nums: attrsRaw.flatMap((c) =>
+            c.kind === 'number'
+              ? [{
+                  name: c.name,
+                  get data() {
+                    return c.data as Float32Array;
+                  },
+                }]
+              : [],
+          ),
           event: canon(CANON.event),
           vehicleClass: canon(CANON.vehicleClass),
           targetClass: canon(CANON.targetClass),
@@ -612,25 +658,44 @@ export class DatasetBuilder {
     const teamLabels = teamRaw ? this.teamDict.labels : [];
     const teamCount = teamRaw ? this.teamDict.size : 0;
 
-    if (order) {
+    // The arrays made for the columns the load adds are done with.
+    for (const c of [...given, ...attrsRaw]) dropWhole(c);
+    const cols = [px, py, pz, time, yaw, pitch, personRaw, sessionRaw, teamRaw, fromRow, fromKind].filter(Boolean);
+    // A small load's columns stay whole arrays.
+    const packs = n >= PACK_MIN_ROWS;
+    {
       // One scratch buffer shared by every column: 4 bytes per row total,
       // rather than a duplicate of each column.
-      const permuter = new Permuter(n);
-      const cols = [px, py, pz, time, yaw, pitch, personRaw, sessionRaw, teamRaw].filter(Boolean);
+      const permuter = order ? new Permuter(n) : null;
       const totalCols = cols.length + attrs.length;
       let done = 0;
       // Per column rather than once for the lot: this is the longest step in the
       // build on a large load — a full gather over every row, repeated ten or so
       // times — and it is the one that most needs to be seen moving.
-      const step = () => phase('data.builder.phase.reorder', { done: { int: ++done }, total: { int: totalCols } });
+      const step = () => order && phase('data.builder.phase.reorder', { done: { int: ++done }, total: { int: totalCols } });
       for (const col of cols) {
+        if (!order) break;
         step();
-        permuter.apply(col as Float32Array | Uint32Array, order);
+        permuter!.apply(col as Float32Array | Uint32Array, order);
       }
-      for (const c of attrs) {
+      // Each column in turn: its files' rows put together in one array used by all, sorted, and kept packed.
+      const packer = new ColumnPacker();
+      const room = packs ? new ArrayBuffer(n * 4) : null;
+      for (let k = 0; k < attrs.length; k++) {
+        const c = attrs[k];
         step();
-        // The page's own build holds 32-bit ids (only the app's core narrows them).
-        permuter.apply(c.data as Float32Array | Uint32Array, order);
+        const parts = partsOf.get(c.name);
+        let data: Values;
+        if (parts && room) {
+          data = c.kind === 'number' ? new Float32Array(room) : new Uint32Array(room);
+          parts.into(data);
+        } else data = parts ? parts.whole() : c.data;
+        parts?.clear();
+        if (order) permuter!.apply(data as Float32Array | Uint32Array, order);
+        // Named one by one: a spread would read `data` and make the array.
+        const range = parts && c.kind === 'number' ? minMax(data as Float32Array) : c;
+        const base = { name: c.name, kind: c.kind, min: range.min, max: range.max, ...(c.categories ? { categories: c.categories } : {}) };
+        attrs[k] = packs ? keptColumn(base, n, packer.pack(data, n, c.kind === 'category' ? Math.max(1, c.categories?.length ?? 1) : null)) : { ...base, data };
       }
     }
 
@@ -723,7 +788,7 @@ export class DatasetBuilder {
         dataset.px,
         dataset.py,
         dataset.pz,
-        attrs.filter((a) => a.kind === 'category').map((a) => a.data as Uint32Array),
+        fromKind ? [(r) => fromKind[r]] : attrs.filter((a) => a.kind === 'category').map(rowReader),
         // A hundredth of the diagonal of the loaded extent. On the test level
         // that is tens of metres: far beyond the couple of metres between a
         // shotgun's pellet spawns, far below the hundreds of metres typically
@@ -742,9 +807,10 @@ export class DatasetBuilder {
         // show a name worn twice: a grenade, a shell or a hit logged under the
         // thrower's name is somewhere else at the same instant by nature.
         (() => {
+          if (fromKind) return this.fromMoves ? { at: (r: number) => fromKind[r] & 1, id: 1 } : null;
           const ev = attrs.find((a) => a.name === CANON.event);
           const id = ev?.categories?.indexOf('position') ?? -1;
-          return ev && id >= 0 ? { data: ev.data as Uint32Array, id } : null;
+          return ev && id >= 0 ? { at: rowReader(ev), id } : null;
         })(),
       );
       dataset.lifetime = life.lifetime;
@@ -807,6 +873,7 @@ export class DatasetBuilder {
       dataset.sessionEnd = null;
     }
 
+    if (fromRow) dataset.fromRow = fromRow;
     const notes: Msg[] = [msg('data.builder.rows', { count: n })];
     if (this.sources > 1) notes.push(msg('data.builder.files', { count: this.sources }));
     if (this.rejected > 0) notes.push(msg('data.builder.rejected', { count: this.rejected }));
@@ -859,7 +926,7 @@ function computeLifetimes(
    * same kind of record. Numbers are left out deliberately: a duration or a
    * score differing between two rows says nothing about what they are.
    */
-  categories: Uint32Array[],
+  categories: ((row: number) => number)[],
   /**
    * How far apart two simultaneous records must be before they are taken as
    * evidence of two entities, squared, in world units.
@@ -874,7 +941,7 @@ function computeLifetimes(
    */
   minSeparationSq: number,
   /** The movement samples (`Event type` position), or null to take every row as one. */
-  position: { data: Uint32Array; id: number } | null = null,
+  position: { at: (row: number) => number; id: number } | null = null,
 ): { lifetime: Float32Array; maxGap: number; shared: Uint8Array; sharedCount: number } {
   const lifetime = new Float32Array(rows).fill(-1);
   const tracks = new TrackTable(personCount);
@@ -899,7 +966,7 @@ function computeLifetimes(
     let other = prev;
     let mtrack = -1;
     if (moves) {
-      if (position!.data[i] === position!.id) {
+      if (position!.at(i) === position!.id) {
         mtrack = moves.track(p, sessionId ? sessionId[i] : 0);
         other = moves.last[mtrack];
       } else other = -1;
@@ -918,7 +985,7 @@ function computeLifetimes(
       if (dx * dx + dy * dy + dz * dz > minSeparationSq) {
         let sameKind = true;
         for (let c = 0; c < cats; c++) {
-          if (categories[c][i] !== categories[c][other]) {
+          if (categories[c](i) !== categories[c](other)) {
             sameKind = false;
             break;
           }

@@ -25,6 +25,7 @@ import { dataToWorld } from '../render/pose';
 import { gameUnitsPerMetreOf } from '../data/worldUnits';
 import { columnsPending, columnsRead } from '../data/columnWant';
 import { sliceBudget, sliced, WAIT, type SliceJob } from '../data/slices';
+import { rowReader } from '../data/packed';
 
 export type MissKind = 'beside' | 'over' | 'under' | 'short' | 'cover';
 export const MISS_KINDS: readonly MissKind[] = ['beside', 'over', 'under', 'short', 'cover'];
@@ -166,19 +167,18 @@ function text(d: Dataset, ...names: string[]): Text {
   const a = find(d, ...names);
   if (!a) return () => '';
   if (a.kind === 'category' && a.categories) {
-    const ids = a.data as Uint32Array;
+    const at = rowReader(a);
     const cats = a.categories;
-    return (r) => cats[ids[r]] ?? '';
+    return (r) => cats[at(r)] ?? '';
   }
-  const data = a.data as Float32Array;
-  return (r) => (Number.isFinite(data[r]) ? String(data[r]) : '');
+  const at = rowReader(a);
+  return (r) => (Number.isFinite(at(r)) ? String(at(r)) : '');
 }
 
 function num(d: Dataset, name: string): Num {
   const a = find(d, name);
   if (!a || a.kind === 'category') return () => NaN;
-  const data = a.data as Float32Array;
-  return (r) => data[r];
+  return rowReader(a);
 }
 
 /** The columns a near miss is read from: a load may leave them in the files until asked for (`columnWant.ts`). */
@@ -204,12 +204,12 @@ export function nearMissRows(d: Dataset): Uint32Array {
     if (isNearMissLabel(c)) want[i] = 1, (any = true);
   });
   if (!any) return new Uint32Array(0);
-  const ids = ev.data as Uint32Array;
+  const ids = rowReader(ev);
   let k = 0;
-  for (let r = 0; r < d.count; r++) if (want[ids[r]]) k++;
+  for (let r = 0; r < d.count; r++) if (want[ids(r)]) k++;
   const out = new Uint32Array(k);
   k = 0;
-  for (let r = 0; r < d.count; r++) if (want[ids[r]]) out[k++] = r;
+  for (let r = 0; r < d.count; r++) if (want[ids(r)]) out[k++] = r;
   return out;
 }
 

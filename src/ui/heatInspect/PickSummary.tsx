@@ -12,6 +12,7 @@ import { useStore } from '../../state/store';
 import type { Dataset } from '../../state/types';
 import { CANON } from '../../data/canonical';
 import { plainName, summarisePlace, type Share } from './placeSummary';
+import { cell } from '../../data/packed';
 
 const pct = (v: number) => `${num(v * 100, 0)}%`;
 
@@ -86,7 +87,7 @@ export function rowLine(ds: Dataset, row: number): string {
   const cat = (re: RegExp) => ds.attrs.find((a) => a.kind === 'category' && !!a.categories && re.test(a.name));
   const val = (re: RegExp) => {
     const a = cat(re);
-    const v = a ? (a.categories![a.data[row]] ?? '') : '';
+    const v = a ? (a.categories![cell(a, row)] ?? '') : '';
     return /^(|nan|null|none|-|—|n\/a|undefined)$/i.test(v.trim()) ? '' : v;
   };
   const vehicle = val(/^(vehicle.?short.?name|short.?name|display.?name)$/i) || plainName(val(/^(vehicle|unit|unit.?type|aircraft)$/i));

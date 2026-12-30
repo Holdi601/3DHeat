@@ -19,6 +19,7 @@
  */
 
 import type { Dataset } from '../state/types';
+import { rowReader } from './packed';
 
 /** A match moved onto the level. */
 export interface GroundFix {
@@ -342,14 +343,14 @@ export function groundPersons(d: Dataset): Uint8Array | null {
   if (!col?.categories || !d.personId) return null;
   const ground = col.categories.map((c) => (c && DRIVES_OR_SAILS.test(c) && !AIR_OR_OTHER.test(c) ? 1 : 0));
   if (!ground.includes(1)) return null;
-  const ids = col.data as Uint32Array;
+  const ids = rowReader(col);
   const out = new Uint8Array(d.personLabels.length);
   const done = new Uint8Array(d.personLabels.length);
   for (let r = 0; r < d.count; r++) {
     const p = d.personId[r];
     if (done[p]) continue;
     done[p] = 1;
-    out[p] = ground[ids[r]];
+    out[p] = ground[ids(r)];
   }
   return out;
 }

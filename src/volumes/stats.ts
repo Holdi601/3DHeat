@@ -33,6 +33,7 @@ import {
   type Selection,
   type Volume,
 } from './volume';
+import { cell } from '../data/packed';
 
 /** The rows the view currently shows: what "share of shown" is a share of. */
 export interface Scope {
@@ -214,7 +215,7 @@ export interface StatsJob {
   next: number;
   /** The outcome: the won column's and the round column's values, every instance's result and per person the last. */
   won: Float32Array | null;
-  round: Float32Array | Uint32Array | Uint16Array | null;
+  round: Float32Array | Uint32Array | Uint16Array | Uint8Array | null;
   rounds: number;
   instWon: Map<number, number> | null;
   lastInst: Float64Array | null;
@@ -408,7 +409,7 @@ export function stepStats(job: StatsJob, rows: number): boolean {
       for (let c = 0; c < attrs.length; c++) {
         const oc = overallCats[c];
         if (oc) {
-          const k = (attrs[c].data as Uint32Array)[i];
+          const k = cell(attrs[c], i);
           if (k < oc.length) oc[k]++;
           continue;
         }
@@ -465,7 +466,7 @@ export function stepStats(job: StatsJob, rows: number): boolean {
       for (let c = 0; c < attrs.length; c++) {
         const cc = acc.cats[c];
         if (cc) {
-          const k = (attrs[c].data as Uint32Array)[i];
+          const k = cell(attrs[c], i);
           if (k < cc.length) cc[k]++;
           continue;
         }

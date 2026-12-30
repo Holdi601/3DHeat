@@ -25,6 +25,7 @@ import { positionRows } from '../figures/motion';
 import { matchColumn } from './matchColumn';
 import { rowsOf } from '../state/lineage';
 import { sliced, type SliceJob } from './slices';
+import { rowReader } from './packed';
 
 export const DEATH_EVENT = /^(death|dead|died|killed|destroyed|player_death|hasbeendestroyed)$/i;
 export const REVIVE_EVENT = /^(spawn(ed)?|respawn(ed)?|revived?|resurrect(ed)?)$/i;
@@ -64,11 +65,10 @@ function labelValue(label: string | undefined): number {
 function reader(a: AttributeColumn): (r: number) => number {
   if (a.kind === 'category') {
     const values = (a.categories ?? []).map(labelValue);
-    const ids = a.data as Uint32Array;
-    return (r) => values[ids[r]] ?? NaN;
+    const ids = rowReader(a);
+    return (r) => values[ids(r)] ?? NaN;
   }
-  const data = a.data;
-  return (r) => data[r];
+  return rowReader(a);
 }
 
 /** Per person, when it is dead (`Deaths`). Worked out once a dataset. */
@@ -129,11 +129,12 @@ function* spansSteps(d: Dataset, idx: Lists | null): Generator<void, Deaths, voi
   const time = d.time;
   if (!idx || !time || (!alive && !health && !(death && death.some(Boolean)))) return none;
   const { own, ids } = positionRows(d);
-  const evIds = ev ? (ev.data as Uint32Array) : null;
+  const evIds = ev ? rowReader(ev) : null;
   const aliveAt = alive ? reader(alive) : null;
+  const healthAt = health ? rowReader(health) : null;
   // The round a row is of, a number or its label's place in the list; NaN for none.
-  const roundIds = round?.data ?? null;
-  const roundAt = roundIds ? (r: number) => (round!.kind === 'category' && !(round!.categories?.[roundIds[r]] ?? '').trim() ? NaN : roundIds[r]) : null;
+  const roundIds = round ? rowReader(round) : null;
+  const roundAt = roundIds ? (r: number) => (round!.kind === 'category' && !(round!.categories?.[roundIds(r)] ?? '').trim() ? NaN : roundIds(r)) : null;
   const P: number[] = [];
   const F: number[] = [];
   const T: number[] = [];
@@ -150,9 +151,9 @@ function* spansSteps(d: Dataset, idx: Lists | null): Generator<void, Deaths, voi
       }
       const r = idx.rows[k];
       const t = time[r];
-      const e = evIds ? evIds[r] : -1;
+      const e = evIds ? evIds(r) : -1;
       let state = aliveAt ? aliveAt(r) : NaN;
-      if (Number.isNaN(state) && health && (!own || !ids || own[ids[r]])) state = health.data[r];
+      if (Number.isNaN(state) && health && (!own || !ids || own[ids(r)])) state = healthAt!(r);
       if (Number.isNaN(since)) {
         if ((death && e >= 0 && death[e]) || state <= 0) {
           since = t;
@@ -303,7 +304,7 @@ export function* ghostRowsSteps(d: Dataset): Generator<void, Uint8Array | null, 
     return null;
   }
   const ev = d.attrs.find((a) => a.kind === 'category' && a.categories && /^events?$/i.test(a.name.trim())) ?? null;
-  const evIds = ev ? (ev.data as Uint32Array) : null;
+  const evIds = ev ? rowReader(ev) : null;
   const isDeath = ev ? ev.categories!.map((c) => DEATH_EVENT.test(c.trim())) : null;
   const { own, ids } = positionRows(d);
   const out = new Uint8Array(d.count);
@@ -327,7 +328,7 @@ export function* ghostRowsSteps(d: Dataset): Generator<void, Uint8Array | null, 
       while (k < s1 && t >= spans.to[k]) k++;
       if (k >= s1) break;
       if (t < spans.from[k]) continue;
-      const e = evIds ? evIds[r] : -1;
+      const e = evIds ? evIds(r) : -1;
       const death = !!(isDeath && e >= 0 && isDeath[e]);
       if (death) {
         // The span's first death row is the death; every other one inside it is the same death again.
@@ -335,7 +336,7 @@ export function* ghostRowsSteps(d: Dataset): Generator<void, Uint8Array | null, 
           out[r] = 1;
           any = true;
         } else counted = k;
-      } else if (t > spans.from[k] + SETTLE && (!own || !ids || own[ids[r]])) {
+      } else if (t > spans.from[k] + SETTLE && (!own || !ids || own[ids(r)])) {
         out[r] = 1;
         any = true;
       }

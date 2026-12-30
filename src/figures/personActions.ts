@@ -15,6 +15,7 @@ import { sliced, type SliceJob } from '../data/slices';
 import { ACTION, EMPTY_HANDS, firePart, WEAPON, WEAPON_WAYS, weaponWay } from './personRig';
 import { AIMING_COLUMNS, BEHAVIOUR_COLUMNS, WEAPON_STATE_COLUMNS } from '../data/postureColumns';
 import { siegeUsesSteps } from '../match/siegeUses';
+import { cell, rowReader } from '../data/packed';
 
 const FIRE = /^(fire|fired|shot|shots|shoot|weapon_?fire|attack|gunshot)$/i;
 const RELOAD = /^(weapon_?)?reload(ed|ing)?$/i;
@@ -72,7 +73,7 @@ function* actionsSteps(d: Dataset): Generator<void, PersonActions, void> {
     cache.set(rowsOf(d), none);
     return none;
   }
-  const ids = ev.data as Uint32Array;
+  const ids = rowReader(ev);
   const time = d.time;
   const start = new Int32Array(persons + 1);
   const T: number[] = [];
@@ -81,7 +82,7 @@ function* actionsSteps(d: Dataset): Generator<void, PersonActions, void> {
   /** Per person: what it puts up. */
   const puts = new Map<number, [number, number][]>();
   for (const u of siege) {
-    const deploy = ev.categories![(ev.data as Uint32Array)[u.row]].trim() === 'gadget_deploy';
+    const deploy = ev.categories![cell(ev, u.row)].trim() === 'gadget_deploy';
     if (!deploy && u.start === null) continue;
     const from = deploy ? u.time - DEPLOY_S / 2 : u.start!;
     puts.set(u.person, [...(puts.get(u.person) ?? []), [from, deploy ? DEPLOY_S : u.time - from]]);
@@ -94,7 +95,7 @@ function* actionsSteps(d: Dataset): Generator<void, PersonActions, void> {
         yield;
       }
       const r = idx.rows[k];
-      const c = codes[ids[r]] ?? 0;
+      const c = codes[ids(r)] ?? 0;
       if (!c) continue;
       T.push(time[r]);
       C.push(c);
@@ -152,7 +153,7 @@ export function flagColumn(a: { kind: string; data: ArrayLike<number>; categorie
   if (a.kind !== 'category') return a.data;
   const yes = (a.categories ?? []).map((c) => (/^(1|true|yes|y|on)$/i.test(String(c).trim()) || Number(c) > 0 ? 1 : 0));
   const out = new Float32Array(a.data.length);
-  for (let i = 0; i < out.length; i++) out[i] = yes[a.data[i]] ?? 0;
+  for (let i = 0; i < out.length; i++) out[i] = yes[cell(a, i)] ?? 0;
   return out;
 }
 
@@ -197,7 +198,7 @@ export function weaponCodes(a: WordColumn | undefined, behaviour?: WordColumn | 
   if (!any) return null;
   const n = (a ?? behaviour)!.data.length;
   const out = new Uint8Array(n);
-  for (let i = 0; i < n; i++) out[i] = cower && cower[behaviour!.data[i]] ? WEAPON.cower : codes ? (codes[a!.data[i]] ?? 0) : 0;
+  for (let i = 0; i < n; i++) out[i] = cower && cower[cell(behaviour!, i)] ? WEAPON.cower : codes ? (codes[cell(a!, i)] ?? 0) : 0;
   return out;
 }
 

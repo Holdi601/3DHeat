@@ -23,6 +23,7 @@ import { useSort, useSorted } from '../sort/useSort';
 import { NoteBadge } from '../notes/NoteBadge';
 import { useStagedCount } from '../Staged';
 import { dataKey } from '../../notes/anchors';
+import { cell, rowReader } from '../../data/packed';
 
 /** The chip of the battles' captures (`objectives.ts`), apart from the data's own event kinds. */
 const CAPTURE = '@capture';
@@ -38,7 +39,7 @@ function attr(d: Dataset, name: string): AttributeColumn | undefined {
 
 function textAt(a: AttributeColumn | undefined, row: number): string {
   if (!a?.categories) return '';
-  return a.categories[(a.data as Uint32Array)[row]] ?? '';
+  return a.categories[cell(a, row)] ?? '';
 }
 
 export { eventWords };
@@ -80,7 +81,7 @@ function* listedSteps(
     if (!wanted[kinds.ids[i]]) continue;
     const row = events.rows[i];
     if (session >= 0 && dataset.sessionId && dataset.sessionId[row] !== session) continue;
-    if (allowedMatch && matchCol && !allowedMatch.has((matchCol.data as Uint32Array)[row])) continue;
+    if (allowedMatch && matchCol && !allowedMatch.has(cell(matchCol, row))) continue;
     if (outcome.length && !outcome.every((ok) => ok(row))) continue;
     if (unitKey) {
       const p = events.persons[i];
@@ -107,12 +108,12 @@ export function outcomeTests(d: Dataset, filters: readonly FilterSpec[]): ((row:
     const a = d.attrs.find((x) => x.name === f.column);
     if (!a || !outcomeKind(a) || !filterIsActive(d, f)) continue;
     if (f.kind === 'range' && a.kind !== 'category') {
-      const v = a.data as Float32Array;
-      out.push((r) => v[r] >= f.min && v[r] <= f.max);
+      const v = rowReader(a);
+      out.push((r) => v(r) >= f.min && v(r) <= f.max);
     } else if (f.kind === 'categories' && a.kind === 'category') {
       const ok = new Set(f.allowed);
-      const v = a.data as Uint32Array;
-      out.push((r) => ok.has(v[r]));
+      const v = rowReader(a);
+      out.push((r) => ok.has(v(r)));
     }
   }
   return out;

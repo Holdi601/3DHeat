@@ -38,6 +38,7 @@
 
 import { TrackTable } from './trackTable';
 import type { AttributeColumn, Dataset, ViewMode } from '../state/types';
+import { rowReader } from './packed';
 
 export interface LineSettings {
   /** The category column that holds the events, or null for whole tracks. */
@@ -443,7 +444,7 @@ export function* buildLinesSteps(ds: Dataset, settings: LineSettings): Generator
   const time = ds.time;
 
   const col = routeColumn(ds, settings);
-  const events = col ? (col.data as Uint32Array) : null;
+  const events = col ? rowReader(col) : null;
   const isStart = lookup(col, settings.starts);
   const isEnd = lookup(col, settings.ends);
   const isPoint = lookup(col, settings.points);
@@ -493,7 +494,7 @@ export function* buildLinesSteps(ds: Dataset, settings: LineSettings): Generator
     if ((i & STEP_MASK) === STEP_MASK) yield;
     const p: number = person[i];
     if (p >= people || (shared && shared[p])) continue;
-    const e = events ? events[i] : 0;
+    const e = events ? events(i) : 0;
     const starts = isStart !== null && isStart[e] === 1;
     const ends = isEnd !== null && isEnd[e] === 1;
     // A row that is neither a start, an end nor a chosen point is not on any

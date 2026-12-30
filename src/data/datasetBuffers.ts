@@ -1,5 +1,15 @@
 import type { Dataset } from '../state/types';
 import { sourceBuffers } from './columnSource';
+import { postedBuffers, sealColumns } from './packed';
+
+/**
+ * A dataset ready to be posted, and its transfer list: packed columns go as they are kept (`packed.ts`), never as
+ * whole arrays. The other end opens them again (`openColumns`).
+ */
+export function sealDataset(d: Dataset): { dataset: Dataset; transfer: Transferable[] } {
+  const dataset = sealColumns(d);
+  return { dataset, transfer: collectBuffers(dataset) };
+}
 
 /**
  * Every distinct ArrayBuffer in a dataset, for the transfer list.
@@ -34,7 +44,9 @@ export function collectBuffers(d: Dataset): Transferable[] {
   add(d.sessionStart);
   add(d.sessionEnd);
   add(d.personShared);
-  for (const a of d.attrs) add(a.data);
+  add(d.fromRow);
+  // As sealed (`sealDataset`): a packed column's own arrays.
+  postedBuffers(d, seen);
   // The row map for the columns read later (`columnSource.ts`): a byte to four a row.
   if (d.columnSource) for (const b of sourceBuffers(d.columnSource)) seen.add(b);
   return [...seen] as Transferable[];

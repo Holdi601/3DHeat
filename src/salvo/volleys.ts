@@ -13,6 +13,7 @@ import type { AttributeColumn, Dataset } from '../state/types';
 import { columnsPending, columnsRead } from '../data/columnWant';
 import { sliceBudget, sliced, WAIT, type SliceJob } from '../data/slices';
 import { dataToWorld } from '../render/pose';
+import { rowReader } from '../data/packed';
 
 export type Vec3 = [number, number, number];
 
@@ -146,19 +147,18 @@ function text(d: Dataset, name: string): Text {
   const a = find(d, name);
   if (!a) return () => '';
   if (a.kind === 'category' && a.categories) {
-    const ids = a.data as Uint32Array;
+    const at = rowReader(a);
     const cats = a.categories;
-    return (r) => cats[ids[r]] ?? '';
+    return (r) => cats[at(r)] ?? '';
   }
-  const data = a.data as Float32Array;
-  return (r) => (Number.isFinite(data[r]) ? String(data[r]) : '');
+  const at = rowReader(a);
+  return (r) => (Number.isFinite(at(r)) ? String(at(r)) : '');
 }
 
 function num(d: Dataset, name: string): Num {
   const a = find(d, name);
   if (!a || a.kind === 'category') return () => NaN;
-  const data = a.data as Float32Array;
-  return (r) => data[r];
+  return rowReader(a);
 }
 
 /** Whether the dataset has volleys to show (a `salvo` event and the aim columns), asked without the work. */

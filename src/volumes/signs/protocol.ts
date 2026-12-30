@@ -19,19 +19,19 @@ export interface SignJob {
 /** A column a chunk carries: the position, a core column, or an attribute (`c:<name>`). */
 export interface ChunkField {
   key: string;
-  type: 'f32' | 'u32' | 'u16';
+  type: 'f32' | 'u32' | 'u16' | 'u8';
 }
 
 /** Bytes a field takes in a chunk of `n` rows, kept to four-byte steps. */
 export function fieldBytes(f: ChunkField, n: number): number {
-  return f.type === 'u16' ? (2 * n + 3) & ~3 : 4 * n;
+  return f.type === 'u8' ? (n + 3) & ~3 : f.type === 'u16' ? (2 * n + 3) & ~3 : 4 * n;
 }
 
 /** The typed arrays of a packed chunk, in field order. */
-export function chunkViews(buf: ArrayBuffer, fields: readonly ChunkField[], n: number): (Float32Array | Uint32Array | Uint16Array)[] {
+export function chunkViews(buf: ArrayBuffer, fields: readonly ChunkField[], n: number): (Float32Array | Uint32Array | Uint16Array | Uint8Array)[] {
   let off = 0;
   return fields.map((f) => {
-    const v = f.type === 'f32' ? new Float32Array(buf, off, n) : f.type === 'u32' ? new Uint32Array(buf, off, n) : new Uint16Array(buf, off, n);
+    const v = f.type === 'f32' ? new Float32Array(buf, off, n) : f.type === 'u32' ? new Uint32Array(buf, off, n) : f.type === 'u16' ? new Uint16Array(buf, off, n) : new Uint8Array(buf, off, n);
     off += fieldBytes(f, n);
     return v;
   });

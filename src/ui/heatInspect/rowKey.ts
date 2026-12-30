@@ -7,6 +7,7 @@
 
 import type { Dataset } from '../../state/types';
 import { isOverlay, overlayGroups } from '../../match/overlay';
+import { cell } from '../../data/packed';
 
 /** What a row is, apart from its index: what finds it again in the data the replay plays. */
 export interface RowKey {
@@ -74,7 +75,7 @@ export function rowIn(d: Dataset, k: RowKey): number {
 /** How close the camera follows the row's unit, metres: by its `kind` - a tank a few lengths, an aircraft and a ship further out. */
 export function followMetres(d: Dataset, row: number): number {
   const kind = d.attrs.find((a) => a.kind === 'category' && /^kind$/i.test(a.name.trim()));
-  const word = kind?.categories ? (kind.categories[(kind.data as Uint32Array)[row]] ?? '') : '';
+  const word = kind?.categories ? (kind.categories[cell(kind, row)] ?? '') : '';
   if (/aircraft|plane|jet|fighter|bomber|heli|drone|uav|^air$/i.test(word)) return 60;
   if (/ship|boat|destroyer|cruiser|frigate|submarine|naval|^sea$/i.test(word)) return 120;
   return 18;

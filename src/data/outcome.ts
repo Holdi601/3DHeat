@@ -17,6 +17,7 @@
  */
 
 import type { AttributeColumn, Dataset } from '../state/types';
+import { ownData } from './packed';
 import { inFrames, slicing, type SliceJob } from './slices';
 
 /** Rows a step of the outcome's passes goes over before it may pause (`deriveOutcomeSliced`). */
@@ -267,7 +268,7 @@ export function fillOutcomeGaps(ds: Pick<Dataset, 'count' | 'teamId' | 'sessionI
 function* fillOutcomeGapsSteps(ds: Pick<Dataset, 'count' | 'teamId' | 'sessionId' | 'attrs'>, col: AttributeColumn, byRound: boolean): SliceJob<number> {
   const team = ds.teamId;
   if (!team || col.kind === 'category') return 0;
-  const data = col.data as Float32Array;
+  let data = col.data as Float32Array;
   const step = ROWS_A_STEP - 1;
   let gaps = 0;
   for (let r = 0; r < ds.count; r++) {
@@ -294,6 +295,7 @@ function* fillOutcomeGapsSteps(ds: Pick<Dataset, 'count' | 'teamId' | 'sessionId
     said.set(k, was === undefined || was === v ? v : 2);
   }
   let filled = 0;
+  data = ownData(col) as Float32Array;
   for (let r = 0; r < ds.count; r++) {
     if ((r & step) === step) yield;
     if (data[r] === data[r]) continue;

@@ -13,6 +13,7 @@ import {
   type YawConvention,
 } from '../render/pose';
 import type { AxisMapping, Dataset } from '../state/types';
+import { cell } from '../data/packed';
 
 /**
  * What the inspection tools show, worked out once for all of them: the camera
@@ -148,7 +149,7 @@ export function rowFields(ds: Dataset, row: number, convention: YawConvention): 
     out.push({ label: names.session ?? t('heat.inspect.field.session'), value: v || '—', copy: v });
   }
   for (const a of ds.attrs) {
-    const raw = a.data[row];
+    const raw = cell(a, row);
     if (a.kind === 'category') {
       const v = a.categories?.[raw] ?? '';
       out.push({ label: a.name, value: v || '—', copy: v });

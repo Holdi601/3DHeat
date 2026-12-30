@@ -21,6 +21,8 @@ import { cameraTracksSteps } from '../../render/lookAids';
 import type { BigKey, LoadProgress, LoadRequest, LoadResponse, PieceAck } from './loadWorker';
 import { asyncBuffer, readColumns } from './columns';
 import { MAX_TAB_ARRAY_BYTES } from '../../data/memory';
+import { openColumns } from '../../data/packed';
+import { cell } from '../../data/packed';
 
 /** Bytes a key takes on the CPU and on the GPU alike: x, y, z, t in 8 bytes, the attitude in 4, a share of its chunk span's 32. */
 export const KEY_BYTES = 12.5;
@@ -164,7 +166,7 @@ function* leanStoreSteps(b: LeanBuilt, colour: LeanColour, figures = new TrackFi
     if ((i & 255) === 255) yield;
     yield* figures.prepare(kindOf[i]);
     const row = b.trackRow[i];
-    const weapon = row >= 0 && kinds.some((a) => WEAPON_WORD.test(a.categories![(a.data as Uint32Array)[row]] ?? ''));
+    const weapon = row >= 0 && kinds.some((a) => WEAPON_WORD.test(a.categories![cell(a, row)] ?? ''));
     figures.place(trackData, f32, i * TRACK_U32, i, row, b.keysB.length > 0, colour === 'group' ? teamHeatColor(b.trackGroup[i], G) : null, weapon);
     // A figure with joints walks and takes the stances its keys say.
     if (b.keysP.length && figures.meshes[trackData[i * TRACK_U32 + 3] & 0xffff]?.person) trackData[i * TRACK_U32 + 5] |= FLAG_PERSON;
@@ -259,6 +261,7 @@ export function loadLeanOverlay(files: File[], name: string, budget: LeanBudget,
         for (const [key, whole] of big) r.built[key as BigKey] = new Uint32Array(whole.buffer);
         big.clear();
         // The rest a few milliseconds at a time: the figures' models alone took seconds of one frame.
+        openColumns(r.built.dataset);
         void runSliced(handover(r.built)).then((store) => {
           if (cancelled) return;
           registerGpuTrackStore(r.built.dataset, store);

@@ -14,6 +14,7 @@ import type { NativeLoad } from './native/readers';
 import type { PartRequest, StreamedLoad } from './native/blocks';
 import { expandContainerFiles, isContainer } from './container';
 import { corePageRows } from './memory';
+import { openColumns } from './packed';
 import { leaveInFiles } from './pageColumns';
 import { rootOf } from '../state/lineage';
 
@@ -131,6 +132,7 @@ export class Loader implements DataSource {
         break;
       case 'dataset':
         this.pending.delete(res.id);
+        openColumns(res.dataset);
         sayDataset(res.dataset);
         (entry.resolve as (v: Dataset) => void)(res.dataset);
         break;

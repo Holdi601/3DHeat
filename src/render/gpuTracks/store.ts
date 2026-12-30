@@ -45,6 +45,7 @@ import { meshOf, type FigureMesh } from '../../figures/instances';
 import { followSessionPacks, noteStandIn } from '../../figures/packModels';
 import { poseFrame } from '../../figures/kit';
 import { positionRows, quatOfFrame } from '../../figures/motion';
+import { rowReader } from '../../data/packed';
 import { CATALOG } from '../../figures/catalog';
 import { endsOf, holdAfterKeys } from '../../data/despawn';
 import { FRESH, sliceBudget, sliced, WAIT, type SliceJob } from '../../data/slices';
@@ -1093,14 +1094,14 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
   const start = new Int32Array(persons + 1);
   for (let r = 0; r < count; r++) {
     if ((r & 0xffff) === 0) yield;
-    if ((!own || own[ids![r]]) && Number.isFinite(px[r])) start[personId[r] + 1]++;
+    if ((!own || own[ids!(r)]) && Number.isFinite(px[r])) start[personId[r] + 1]++;
   }
   for (let p = 0; p < persons; p++) start[p + 1] += start[p];
   const rows = new Int32Array(start[persons]);
   const fill = start.slice(0, persons);
   for (let r = 0; r < count; r++) {
     if ((r & 0xffff) === 0) yield;
-    if ((!own || own[ids![r]]) && Number.isFinite(px[r])) rows[fill[personId[r]]++] = r;
+    if ((!own || own[ids!(r)]) && Number.isFinite(px[r])) rows[fill[personId[r]]++] = r;
   }
   const samples = rows.length;
   yield;
@@ -1179,7 +1180,7 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
     }
   }
   const rollCol = d.attrs.find((a) => a.kind !== 'category' && /^roll$/i.test(a.name.trim()));
-  const roll = rollCol ? (rollCol.data as Float32Array) : null;
+  const roll = rollCol ? rowReader(rollCol) : null;
 
   // What is drawn besides (`extras.ts`): the room its tracks and keys need.
   // Every event row on the page (all rows, or the overlay's copy by the keys): what is drawn besides can be worked out.
@@ -1310,7 +1311,7 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
       keysA[o2 + 1] = (q16(pz[r], chunkF[c + 2], st) | (qt << 16)) >>> 0;
       keyRow[key] = r;
       if (d.yaw) {
-        const rl = roll ? (roll[r] * Math.PI) / 180 : 0;
+        const rl = roll ? (roll(r) * Math.PI) / 180 : 0;
         quatOfFrame(poseFrame({ x: 0, y: 0, z: 0, yaw: Math.PI - d.yaw[r], pitch: d.pitch ? d.pitch[r] || 0 : 0, roll: Number.isFinite(rl) ? rl : 0 }), q);
         // w kept 0 or more, its byte's top bit free for `GAP_BIT`; the shader's slerp takes the short arc either way.
         if (q[3] < 0) for (let i = 0; i < 4; i++) q[i] = -q[i];

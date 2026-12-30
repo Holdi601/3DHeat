@@ -36,6 +36,7 @@
  */
 
 import type { AttributeColumn, Dataset } from '../state/types';
+import { rowReader, cell } from './packed';
 
 /** The column the team the data gave is kept in. */
 export const TEAM_RAW = 'teamRaw';
@@ -267,7 +268,7 @@ export function lineUpColumns(columns: readonly string[], numeric: Readonly<Reco
 
 /** A number column's value or a category's label as a number. */
 function valueAt(a: AttributeColumn, r: number): number {
-  const v = a.data[r];
+  const v = cell(a, r);
   return a.kind === 'category' ? Number(a.categories?.[v] ?? NaN) : v;
 }
 
@@ -286,10 +287,10 @@ export function columnSides(d: Dataset, team: Uint16Array, labels: readonly stri
   // votes[part * 2 * teams + (side - 1) * teams + team]
   const votes = new Uint32Array(parts.count * 2 * teams);
   const sid = d.sessionId;
-  const fromData = from.data as Uint32Array;
+  const fromData = rowReader(from);
   let any = false;
   for (let r = 0; r < d.count; r++) {
-    if (!ok[fromData[r]]) continue;
+    if (!ok[fromData(r)]) continue;
     const s = valueAt(side, r);
     if (s !== 1 && s !== 2) continue;
     const p = parts.seg ? parts.seg[r] : sid ? sid[r] : 0;
@@ -550,7 +551,7 @@ export function applySideTable(d: Dataset, table: SideTable): void {
   const old = d.teamLabels;
   for (let r = 0; r < d.count; r++) {
     const s = d.sessionId ? (d.sessionLabels[d.sessionId[r]] ?? '') : '';
-    const v = col ? col.data[r] : NaN;
+    const v = col ? cell(col, r) : NaN;
     const round = !col || !Number.isFinite(v) ? '' : cats ? String(cats[v] ?? '') : String(Math.round(v));
     const t = String(old[team[r]] ?? '');
     const k = key(s, round, t);

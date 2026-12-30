@@ -30,6 +30,7 @@ import { COST_ROLES, currencyUnit, parseValueColumn, roleRank, type ValueColumn 
 
 export { currencyUnit, parseValueColumn, type ValueColumn };
 import type { AttributeColumn } from '../state/types';
+import { cell } from './packed';
 
 export const VALUE_KINDS = ['fired', 'spent', 'lost', 'destroyed', 'damage', 'fuel'] as const;
 export type ValueKind = (typeof VALUE_KINDS)[number];
@@ -503,7 +504,7 @@ function priceRows(inp: ValueInput, setup: ValueSetup<CategoryInput>) {
     const tr = trackOf(p, s);
     ensure(tr);
     const t = inp.time ? inp.time[r] : NaN;
-    const ek = evKind && evCol ? evKind[evCol.data[r]] : -1;
+    const ek = evKind && evCol ? evKind[cell(evCol, r)] : -1;
     const k = vcls && inp.vehicleClass ? vcls[inp.vehicleClass.data[r]] : -1;
 
     // What the track carries and has spent, as of this sample.
@@ -634,7 +635,7 @@ function priceRows(inp: ValueInput, setup: ValueSetup<CategoryInput>) {
     if (tv && !tv.shot) return { price: tv.price, src: SRC_TABLE };
     // A victim named by player: what they carried.
     if (victimPerson && victimCol && equip) {
-      const vp = victimPerson[victimCol.data[r]];
+      const vp = victimPerson[cell(victimCol, r)];
       if (vp >= 0) {
         const vt = trackOf(vp, inp.session ? inp.session[r] : 0);
         if (vt < size && lastEquip[vt] === lastEquip[vt]) return { price: lastEquip[vt], src: SRC_TABLE };

@@ -14,6 +14,7 @@ import { CANON } from '../../data/canonical';
 import { catalogName } from '../../figures/unitcatalog';
 import { weaponColumn } from '../../breakdown/breakdownRun';
 import type { AttributeColumn, Dataset } from '../../state/types';
+import { cell } from '../../data/packed';
 
 export interface Share {
   label: string;
@@ -89,7 +90,7 @@ export function summarisePlace(ds: Dataset, rows: ArrayLike<number>, contrib: Ar
   const missCol = ds.attrs.find((a) => a.kind === 'number' && a.name === 'missDistance');
   const missed: number[] = [];
   const died = new Set<string>();
-  const label = (a: AttributeColumn | null, r: number) => (a ? (a.categories![a.data[r]] ?? '') : '');
+  const label = (a: AttributeColumn | null, r: number) => (a ? (a.categories![cell(a, r)] ?? '') : '');
   const named = new Map<string, string>();
   const nice = (s: string) => {
     let v = named.get(s);
@@ -126,7 +127,7 @@ export function summarisePlace(ds: Dataset, rows: ArrayLike<number>, contrib: Ar
     if (ds.teamId) teams.add(ds.teamLabels[ds.teamId[r]] ?? '', w);
     if (ds.sessionId) matches.add(ds.sessionId[r]);
     if (missCol) {
-      const m = missCol.data[r];
+      const m = cell(missCol, r);
       if (Number.isFinite(m)) missed.push(m);
     }
   }

@@ -12,6 +12,7 @@
  */
 
 import type { AttributeColumn, Dataset } from '../state/types';
+import { cell } from '../data/packed';
 
 export type Vec3 = [number, number, number];
 
@@ -160,7 +161,7 @@ export function* cameraTracksSteps(d: Dataset): Generator<void, void, void> {
 /** A recorded field of view at a row, degrees (horizontal), or NaN; radians in the data are taken as such. */
 export function fovAt(col: AttributeColumn | null, row: number): number {
   if (!col || row < 0) return NaN;
-  const v = (col.data as Float32Array)[row];
+  const v = cell(col, row);
   if (!Number.isFinite(v) || v <= 0) return NaN;
   return v < Math.PI ? (v * 180) / Math.PI : v;
 }

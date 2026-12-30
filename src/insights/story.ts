@@ -25,6 +25,7 @@ import { binomUpper } from './stats';
 import type { CastKill } from './cast/moments';
 import { poissonLower, poissonUpper } from './storyStats';
 import type { Insight, InsightClaim, InsightMoment, InsightPlace } from './types';
+import { rowReader } from '../data/packed';
 
 /** Kill-from points closer than this (metres) are one spot. */
 const SPOT_METRES = 150;
@@ -278,12 +279,12 @@ function* vehiclesIn(ds: Dataset, rows: Uint32Array | null): Generator<void, Map
   const a = pick(/^vehicle_?short_?name$/i) ?? pick(/^vehicle_?(display)?_?name$/i) ?? pick(/^vehicle$/i);
   if (!a || !ds.personId) return out;
   const label = a.categories!.map((l) => (SHIP_ID.test(l) ? l.replace(SHIP_ID, '').replace(/-/g, ' ') : prettyVehicle(l.trim())).trim());
-  const ids = a.data as Uint32Array;
+  const ids = rowReader(a);
   const n = rows ? rows.length : ds.count;
   for (let i = 0; i < n; i++) {
     if (i && i % STEP_ROWS === 0) yield;
     const r = rows ? rows[i] : i;
-    const l = label[ids[r]];
+    const l = label[ids(r)];
     if (l && !out.has(ds.personId[r])) out.set(ds.personId[r], l);
   }
   return out;
@@ -309,8 +310,8 @@ function sentOut(ds: Dataset): Uint8Array | null {
   const said = Uint8Array.from(a.categories!, (c) => (c.trim() ? 1 : 0));
   if (!said.includes(1)) return null;
   const out = new Uint8Array(ds.personLabels.length);
-  const ids = a.data as Uint32Array;
-  for (let r = 0; r < ds.count; r++) if (said[ids[r]]) out[ds.personId[r]] = 1;
+  const ids = rowReader(a);
+  for (let r = 0; r < ds.count; r++) if (said[ids(r)]) out[ds.personId[r]] = 1;
   return out;
 }
 

@@ -20,6 +20,7 @@ import { catalogItem } from '../../figures/unitcatalog';
 import { hitsHeld, hitsOf, penetrated, type HitSet, type VehicleHit } from '../../vehicle/hits';
 import { figureOfVehicle } from '../../vehicle/scene';
 import { namesOf, packUnitOf, platesOf, platesOfHits } from '../../vehicle/plates';
+import { rowReader } from '../../data/packed';
 
 export type Domain = 'air' | 'ground' | 'sea' | 'person';
 
@@ -72,9 +73,9 @@ function category(d: Dataset, names: string[]): ((row: number) => string) | null
   for (const n of names) {
     const a = d.attrs.find((x) => x.kind === 'category' && x.name.trim().toLowerCase() === n.toLowerCase());
     if (a?.categories) {
-      const ids = a.data as Uint32Array;
+      const ids = rowReader(a);
       const cats = a.categories;
-      return (r) => cats[ids[r]] ?? '';
+      return (r) => cats[ids(r)] ?? '';
     }
   }
   return null;

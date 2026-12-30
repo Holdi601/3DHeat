@@ -41,6 +41,7 @@ import type { AttributeColumn, Dataset } from '../state/types';
 import { personRowsSteps } from '../data/flight';
 import { columnsPending, columnsRead } from '../data/columnWant';
 import { markSlicePending, runSlice, sliceLeft, type SliceJob } from '../data/slices';
+import { rowReader } from '../data/packed';
 
 const YAW_NAMES = ['turretYaw', 'turret_yaw', 'TurretYaw', 'turretHeading'];
 const PITCH_NAMES = ['gunPitch', 'gun_pitch', 'GunPitch', 'gunElevation', 'gun_elevation'];
@@ -82,10 +83,10 @@ function perGun(d: Dataset): { gun: AttributeColumn; weapon: AttributeColumn | n
   return { gun, weapon: weapon?.categories ? weapon : null, main };
 }
 
-function maxAbs(v: Float32Array): number {
+function maxAbs(v: RowValue, rows: number): number {
   let m = 0;
-  for (let i = 0; i < v.length; i++) {
-    const a = Math.abs(v[i]);
+  for (let i = 0; i < rows; i++) {
+    const a = Math.abs(v(i));
     if (a > m && Number.isFinite(a)) m = a;
   }
   return m;
@@ -416,10 +417,11 @@ const STEP = 1 << 15;
 export const PERSON_STEP = 1 << 13;
 
 /** `world` (degrees) less `hull` (radians) at row `r`, wrapped to a half turn either way; NaN where either is missing. */
-function fromWorld(world: Float32Array, hull: Float32Array): RowValue {
+function fromWorld(world: RowValue, hull: Float32Array): RowValue {
   return (r) => {
-    if (!Number.isFinite(world[r]) || !Number.isFinite(hull[r])) return NaN;
-    const a = world[r] * DEG - hull[r];
+    const w = world(r);
+    if (!Number.isFinite(w) || !Number.isFinite(hull[r])) return NaN;
+    const a = w * DEG - hull[r];
     // Wrapped by a multiple of a turn, not `%`: a float remainder made this a quarter of the Match tab's work.
     return a > Math.PI || a < -Math.PI ? a - TURN * Math.round(a / TURN) : a;
   };
@@ -468,7 +470,7 @@ export function aimRequest(d: Dataset): {
   const death = ev?.categories ? ev.categories.map((c) => (DEATH.test((c ?? '').trim()) ? 1 : 0)) : [];
   return {
     yaw: yc ? yc.name : null,
-    yawRadians: !!yc && (!!g || (!!column(d, STEP_NAMES) && maxAbs(yc.data as Float32Array) <= 2 * Math.PI + 0.01)),
+    yawRadians: !!yc && (!!g || (!!column(d, STEP_NAMES) && maxAbs(rowReader(yc), d.count) <= 2 * Math.PI + 0.01)),
     pitch: pc ? pc.name : null,
     step: sc ? sc.name : null,
     viewYaw: vh && d.yaw ? vh.name : null,
@@ -586,9 +588,9 @@ export function* aimSteps(d: Dataset): Generator<void, Aim | null, void> {
   const yc = column(d, YAW_NAMES);
   // Rows per gun (World of Warships): radians, the first main gun's rows only (see the top).
   const g = perGun(d);
-  const gid = g ? (g.gun.data as Float32Array) : null;
-  const gw = g?.weapon ? (g.weapon.data as Uint32Array) : null;
-  const firstGun = (r: number) => gid![r] === 0 && (!gw || g!.main[gw[r]] === 1);
+  const gid = g ? rowReader(g.gun) : null;
+  const gw = g?.weapon ? rowReader(g.weapon) : null;
+  const firstGun = (r: number) => gid!(r) === 0 && (!gw || g!.main[gw(r)] === 1);
   const gp = g ? column(d, GUN_PITCH_NAMES) : null;
   const pc = gp ?? column(d, PITCH_NAMES);
   const sc = pc ? null : column(d, STEP_NAMES);
@@ -596,26 +598,26 @@ export function* aimSteps(d: Dataset): Generator<void, Aim | null, void> {
   let pitch: RowValue | null = null;
   if (yc) {
     // World of Tanks writes radians (and has its gun steps); War Thunder degrees. A column past a turn of radians is degrees whatever.
-    const v = yc.data as Float32Array;
-    const radians = !!g || (!!column(d, STEP_NAMES) && maxAbs(v) <= 2 * Math.PI + 0.01);
+    const v = rowReader(yc);
+    const radians = !!g || (!!column(d, STEP_NAMES) && maxAbs(v, d.count) <= 2 * Math.PI + 0.01);
     const k = radians ? 1 : DEG;
-    yaw = g ? (r) => (firstGun(r) ? v[r] : NaN) : (r) => v[r] * k;
+    yaw = g ? (r) => (firstGun(r) ? v(r) : NaN) : (r) => v(r) * k;
   }
   if (pc && gp && g) {
-    const v = pc.data as Float32Array;
-    pitch = (r) => (firstGun(r) ? v[r] : NaN);
+    const v = rowReader(pc);
+    pitch = (r) => (firstGun(r) ? v(r) : NaN);
   } else if (pc) {
-    const v = pc.data as Float32Array;
-    pitch = (r) => v[r] * DEG;
+    const v = rowReader(pc);
+    pitch = (r) => v(r) * DEG;
   } else if (sc) {
-    const v = sc.data as Float32Array;
-    pitch = (r) => (Number.isFinite(v[r]) ? (STEP_UP + ((STEP_DOWN - STEP_UP) * v[r]) / 63) * DEG : NaN);
+    const v = rowReader(sc);
+    pitch = (r) => (Number.isFinite(v(r)) ? (STEP_UP + ((STEP_DOWN - STEP_UP) * v(r)) / 63) * DEG : NaN);
   }
   // Where the player looks, less the hull; the turret of a vehicle without turret rows taken from it.
   const vh = column(d, VIEW_YAW_NAMES);
-  const vy = vh && d.yaw ? fromWorld(vh.data as Float32Array, d.yaw) : null;
+  const vy = vh && d.yaw ? fromWorld(rowReader(vh), d.yaw) : null;
   const vpc = column(d, VIEW_PITCH_NAMES);
-  const vp = vpc && d.pitch ? fromWorld(vpc.data as Float32Array, d.pitch) : null;
+  const vp = vpc && d.pitch ? fromWorld(rowReader(vpc), d.pitch) : null;
   // A turret that goes its own way, unrelated to the view, is not one (see the top): taken from the view instead.
   const dropped = !!(yaw && vy && (yield* turretOffView(yaw, vy, d.count)));
   if (dropped) {
@@ -625,13 +627,13 @@ export function* aimSteps(d: Dataset): Generator<void, Aim | null, void> {
   // Aircraft and helicopters look about; they have no turret to turn with it.
   const kind = d.attrs.find((a) => a.kind === 'category' && /^kind$/i.test(a.name.trim()));
   const fliesWord = kind?.categories ? Uint8Array.from(kind.categories, (c) => (AIRBORNE.test((c ?? '').trim()) ? 1 : 0)) : null;
-  const kinds = fliesWord && fliesWord.includes(1) ? (kind!.data as Uint32Array) : null;
+  const kinds = fliesWord && fliesWord.includes(1) ? rowReader(kind!) : null;
   // A wreck's turret stays where it was when the unit died, whatever the rows after say.
   const alive = column(d, ['alive']);
-  const a = alive ? (alive.data as Float32Array) : null;
+  const a = alive ? rowReader(alive) : null;
   const ev = d.attrs.find((x) => x.kind === 'category' && /^(event|events)$/i.test(x.name.trim()));
   const deathWord = ev?.categories ? Uint8Array.from(ev.categories, (c) => (DEATH.test((c ?? '').trim()) ? 1 : 0)) : null;
-  const deaths = deathWord && deathWord.includes(1) ? (ev!.data as Uint32Array) : null;
+  const deaths = deathWord && deathWord.includes(1) ? rowReader(ev!) : null;
   const idx = yield* personRowsSteps(d);
   const hasYaw = !!(yaw || vy);
   const hasPitch = !!(pitch || vp);
@@ -644,9 +646,9 @@ export function* aimSteps(d: Dataset): Generator<void, Aim | null, void> {
           pitch,
           viewYaw: vy,
           viewPitch: vp,
-          flies: kinds ? (r) => fliesWord![kinds[r]] === 1 : null,
-          deadRow: a ? (r) => a[r] < 0.5 : null,
-          death: deaths ? (r) => deathWord![deaths[r]] === 1 : null,
+          flies: kinds ? (r) => fliesWord![kinds(r)] === 1 : null,
+          deadRow: a ? (r) => a(r) < 0.5 : null,
+          death: deaths ? (r) => deathWord![deaths(r)] === 1 : null,
         },
         hasYaw,
         hasPitch,

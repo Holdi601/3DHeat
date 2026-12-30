@@ -10,6 +10,7 @@
 import { NOT_START_UNIT, START_S, START_UNIT, placesOf, type StartUnit } from '../data/dcsCampaign';
 import type { Dataset } from '../state/types';
 import { buildTimeline, fromWorld, type Objective, type ObjectiveRow, type ObjectiveTimeline } from './objectives';
+import { rowReader } from '../data/packed';
 
 /** Cells of the places in world metres (DCS: one unit a metre), as the chain's 0.02 degrees. */
 const CELL_M = 2000;
@@ -56,8 +57,8 @@ function build(d: Dataset): CampaignObjectives | null {
   if (!s || s.sessions.length < 2 || !time || !d.timeSorted || !type?.categories || !color?.categories) return null;
   const isUnit = type.categories.map((c) => START_UNIT.test(c) && !NOT_START_UNIT.test(c));
   const side = color.categories.map((c) => (c === 'Red' || c === 'Blue' ? c : ''));
-  const tData = type.data as Uint32Array;
-  const cData = color.data as Uint32Array;
+  const tData = rowReader(type);
+  const cData = rowReader(color);
   // Each session's ground at its start: a unit's first row in the session's first minutes.
   const places: Map<string, 'Red' | 'Blue'>[] = [];
   const where = new Map<string, [number, number, number, number]>();
@@ -66,12 +67,12 @@ function build(d: Dataset): CampaignObjectives | null {
     const seen = new Set<number>();
     const end = Math.min(ss.end, ss.start + START_S);
     for (let i = lowerBound(time, ss.start); i < d.count && time[i] <= end; i++) {
-      if (!isUnit[tData[i]] || !side[cData[i]]) continue;
+      if (!isUnit[tData(i)] || !side[cData(i)]) continue;
       const p = d.personId ? d.personId[i] : i;
       if (seen.has(p)) continue;
       seen.add(p);
       // Ground plane: world x and z (y is up).
-      units.push({ lat: d.px[i], lon: d.pz[i], color: side[cData[i]] });
+      units.push({ lat: d.px[i], lon: d.pz[i], color: side[cData(i)] });
       const k = `${Math.round(d.px[i] / CELL_M)},${Math.round(d.pz[i] / CELL_M)}`;
       const w = where.get(k) ?? [0, 0, 0, 0];
       w[0] += d.px[i];
@@ -115,7 +116,7 @@ function build(d: Dataset): CampaignObjectives | null {
   const ownerLabels: Record<number, string> = {};
   if (d.teamId)
     for (let i = 0; i < d.count && Object.keys(ownerLabels).length < 2; i++) {
-      const o = owner(side[cData[i]]);
+      const o = owner(side[cData(i)]);
       if (o && !ownerLabels[o]) ownerLabels[o] = d.teamLabels[d.teamId[i]] ?? '';
     }
   return { match: s.campaign, objectives, timeline: buildTimeline(s.campaign, rows), ownerLabels };

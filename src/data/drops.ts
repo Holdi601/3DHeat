@@ -12,6 +12,7 @@
 
 import type { Dataset } from '../state/types';
 import type { UnitGroup } from './unitGroups';
+import { cell, rowReader } from './packed';
 
 export interface Drop {
   row: number;
@@ -62,12 +63,12 @@ export function dropsOf(d: Dataset): Drop[] | null {
     const seconds = num(/^seconds$/i);
     const calibre = num(/^calibre$/i);
     const isDrop = ev.categories!.map((c) => DROP.test(c.trim()));
-    const ids = ev.data as Uint32Array;
-    const label = (a: typeof ammo, r: number) => (a ? (a.categories![(a.data as Uint32Array)[r]] ?? '') : '');
-    const value = (a: typeof seconds, r: number) => (a ? (a.data as Float32Array)[r] : NaN);
+    const ids = rowReader(ev);
+    const label = (a: typeof ammo, r: number) => (a ? (a.categories![cell(a, r)] ?? '') : '');
+    const value = (a: typeof seconds, r: number) => (a ? cell(a, r) : NaN);
     out = [];
     for (let r = 0; r < d.count; r++) {
-      if (!isDrop[ids[r]]) continue;
+      if (!isDrop[ids(r)]) continue;
       const group = dropGroup(label(ammo, r), label(reason, r));
       if (!group) continue;
       const fall = value(seconds, r);

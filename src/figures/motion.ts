@@ -41,6 +41,7 @@ import { markSlicePending, sliced, type SliceJob } from '../data/slices';
 import { heightsSettling } from '../state/lineage';
 import { GAP_MIN_S, gapFade, markGaps } from '../data/gaps';
 import { retime } from '../data/retime';
+import { rowReader } from '../data/packed';
 
 /** Above this many rows nothing is precomputed: the cursor's straight lines are used. */
 const ROW_LIMIT = 8_000_000;
@@ -69,16 +70,18 @@ export interface MotionSample {
 
 /**
  * Which rows are a thing's own positions, by the event column: per event
- * label 1 or 0 (`own`), and the column's ids; both null when the data has no
+ * label 1 or 0 (`own`), and the column's id at a row; both null when the data has no
  * event column and every row counts.
  */
-export function positionRows(d: Dataset): { own: Uint8Array | null; ids: Uint32Array | null } {
+type RowValue = (row: number) => number;
+
+export function positionRows(d: Dataset): { own: Uint8Array | null; ids: RowValue | null } {
   const ev = d.attrs.find((a) => a.kind === 'category' && a.categories && /^events?$/i.test(a.name.trim()));
   if (!ev) return { own: null, ids: null };
   const labels = ev.categories!.map((c) => c.trim());
   const hasPositions = labels.some((l) => /^(position|pos|move|sample|state|tick)$/i.test(l));
   const ok = labels.map((l) => (hasPositions ? POSITION_EVENT.test(l) : !ELSEWHERE_EVENT.test(l)));
-  return { own: Uint8Array.from(ok, (v) => (v ? 1 : 0)), ids: ev.data as Uint32Array };
+  return { own: Uint8Array.from(ok, (v) => (v ? 1 : 0)), ids: rowReader(ev) };
 }
 
 /** Seconds a place is repeated before that says the thing stands still (`heldRows`). */
@@ -93,8 +96,8 @@ export function heldRows(d: Dataset): ((row: number) => boolean) | null {
   const a = d.attrs.find((x) => x.kind === 'category' && x.categories && /^sample$/i.test(x.name.trim()));
   const code = a ? a.categories!.findIndex((c) => /^held$/i.test(c.trim())) : -1;
   if (code < 0) return null;
-  const ids = a!.data as Uint32Array;
-  return (r) => ids[r] === code;
+  const ids = rowReader(a!);
+  return (r) => ids(r) === code;
 }
 
 export function emptySample(): MotionSample {
@@ -196,7 +199,7 @@ export class MotionModel {
     // Which rows are the thing's own positions.
     const { own, ids } = positionRows(d);
     this.hasEvents = !!own;
-    const take = (r: number) => (!own || own[ids![r]] === 1) && Number.isFinite(px[r]) && Number.isFinite(t[r]);
+    const take = (r: number) => (!own || own[ids!(r)] === 1) && Number.isFinite(px[r]) && Number.isFinite(t[r]);
 
     // Rows per person, in time order (the rows are in time order already).
     const counts = new Int32Array(persons + 1);
@@ -220,7 +223,7 @@ export class MotionModel {
     const session = d.sessionId;
     // A converter that knows which samples were the client's guesses says so.
     const guessCol = d.attrs.find((a) => a.kind !== 'category' && /^extrapolated$/i.test(a.name.trim()));
-    const guessed = guessCol ? (guessCol.data as Float32Array) : null;
+    const guessed = guessCol ? rowReader(guessCol) : null;
     const held = heldRows(d);
     let since = 0;
     for (let p = 0; p < persons; p++) {
@@ -251,7 +254,7 @@ export class MotionModel {
           keep[still] = 1;
           still = -1;
         } else still = -1;
-        keep[k] = guessed && guessed[r] > 0.5 ? 2 : 1;
+        keep[k] = guessed && guessed(r) > 0.5 ? 2 : 1;
         if (keep[k] === 2) reckoned++;
         last = r;
       }
@@ -511,11 +514,11 @@ export class MotionModel {
     const next = new Float64Array(persons).fill(Infinity);
     const unitCol = d.attrs.find((a) => a.kind === 'category' && a.categories && /^(player|unit|unit.?id)$/i.test(a.name.trim()));
     if (unitCol) {
-      const ids = unitCol.data as Uint32Array;
+      const ids = rowReader(unitCol);
       const groups = new Map<number, number[]>();
       for (let p = 0; p < persons; p++) {
         if (start[p] >= start[p + 1]) continue;
-        const key = ids[knots[start[p]]];
+        const key = ids(knots[start[p]]);
         if (!unitCol.categories![key]) continue;
         const g = groups.get(key);
         if (g) g.push(p);
@@ -545,7 +548,7 @@ export class MotionModel {
       const ending = evCol ? evCol.categories!.map((c) => END_EVENT.test(c.trim())) : [];
       for (let r = 0; r < count; r++) {
         if ((r & 0xffff) === 0) yield;
-        const e = ids[r];
+        const e = ids(r);
         if (own[e] || ending[e]) continue;
         const p = pid[r];
         if (t[r] > heard[p]) heard[p] = t[r];
@@ -554,7 +557,7 @@ export class MotionModel {
     this.heard = heard;
 
     const rollCol = d.attrs.find((a) => a.kind !== 'category' && /^roll$/i.test(a.name.trim()));
-    const roll = rollCol ? (rollCol.data as Float32Array) : null;
+    const roll = rollCol ? rowReader(rollCol) : null;
     this.rollSign = roll ? yield* rollSignOf(this, roll) : 1;
     yield;
 
@@ -565,7 +568,7 @@ export class MotionModel {
       for (let k = 0; k < n; k++) {
         if ((k & 0x7ff) === 0) yield;
         const r = knots[k];
-        const rl = roll ? (roll[r] * Math.PI) / 180 : 0;
+        const rl = roll ? (roll(r) * Math.PI) / 180 : 0;
         const fr = poseFrame({ x: 0, y: 0, z: 0, yaw: Math.PI - d.yaw[r], pitch: d.pitch ? d.pitch[r] || 0 : 0, roll: Number.isFinite(rl) ? this.rollSign * rl : 0 });
         quatOfFrame(fr, q);
         // Keep each knot on the same side as the one before, so a slerp between them takes the short arc.
@@ -813,7 +816,7 @@ export class MotionModel {
  * in samples that are clearly turning, at speed, with a clear bank, whether the
  * bank is into the turn. Too few such samples: +1.
  */
-function* rollSignOf(m: MotionModel, roll: Float32Array): Generator<void, number, void> {
+function* rollSignOf(m: MotionModel, roll: RowValue): Generator<void, number, void> {
   const { knots, vel, end } = m;
   const fast = 40 * m.units;
   let agree = 0;
@@ -823,7 +826,7 @@ function* rollSignOf(m: MotionModel, roll: Float32Array): Generator<void, number
     if ((k & (ROWS_A_STEP - 1)) === 0) yield;
     if (end[k - 1] || end[k]) continue;
     const r = knots[k];
-    const rl = roll[r];
+    const rl = roll(r);
     if (!(Math.abs(rl) > 25 && Math.abs(rl) < 85)) continue;
     const vx = vel[k * 3];
     const vz = vel[k * 3 + 2];

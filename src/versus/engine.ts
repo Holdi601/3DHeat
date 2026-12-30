@@ -111,7 +111,7 @@ export interface Meta {
 /** A slice of the columns, by key. */
 export interface Chunk {
   n: number;
-  cols: Record<string, Float32Array | Uint32Array | Uint16Array | null>;
+  cols: Record<string, Float32Array | Uint32Array | Uint16Array | Uint8Array | null>;
   /** One per scope filter (`CompareChunk.filt`). */
   filt: (ArrayLike<number> | null)[];
 }
@@ -125,7 +125,7 @@ const OTHER = -2;
 
 type Fn = (j: number) => number;
 
-function num(a: Float32Array | Uint32Array | Uint16Array | null | undefined): Fn {
+function num(a: Float32Array | Uint32Array | Uint16Array | Uint8Array | null | undefined): Fn {
   if (!a) return () => NaN;
   return (j) => a[j];
 }

@@ -16,6 +16,7 @@
 
 import type { Dataset } from '../state/types';
 import { AcmiEventFinder } from '../data/acmiEvents';
+import { cell, rowReader } from '../data/packed';
 
 export interface AcmiKill {
   /** When the victim was removed (the dataset's seconds). */
@@ -42,8 +43,8 @@ export function acmiKills(d: Dataset, session = -1): AcmiKill[] | null {
   const removed = ev.categories!.indexOf('Removed');
   const destroyed = ev.categories!.indexOf('Destroyed');
   if (removed < 0 && destroyed < 0) return null;
-  const evData = ev.data as Uint32Array;
-  const typeData = type.data as Uint32Array;
+  const evData = rowReader(ev);
+  const typeData = rowReader(type);
   const sampleLabel = ev.categories!.map((l) => l === '' || /^(position|pos|sample)$/i.test(l));
   // A weapon's launcher where the recording names it: `Parent` is the launcher's object id, the person label ends in it.
   const parent = cat('Parent');
@@ -58,7 +59,7 @@ export function acmiKills(d: Dataset, session = -1): AcmiKill[] | null {
   const rows: [number, number][] = [];
   for (let r = 0; r < d.count; r++) {
     if (session >= 0 && d.sessionId && d.sessionId[r] !== session) continue;
-    const e = evData[r];
+    const e = evData(r);
     if (e === destroyed) rows.push([r, 0], [r, 1]);
     else if (e === removed) rows.push([r, 1]);
     else if (sampleLabel[e]) rows.push([r, 0]);
@@ -83,7 +84,7 @@ export function acmiKills(d: Dataset, session = -1): AcmiKill[] | null {
     if (ended.has(p)) continue;
     let shooter: number | null = null;
     if (parent) {
-      const id = (parent.categories![(parent.data as Uint32Array)[r]] ?? '').trim().toLowerCase();
+      const id = (parent.categories![cell(parent, r)] ?? '').trim().toLowerCase();
       const s = id ? byId.get(id) : undefined;
       if (s !== undefined) {
         shooter = s;
@@ -91,7 +92,7 @@ export function acmiKills(d: Dataset, session = -1): AcmiKill[] | null {
       }
     }
     // Metres: level x and y, height z (the dataset's y is up).
-    finder.sample(p, r, time[r], d.px[r], d.pz[r], (d.pyTrue ?? d.py)[r], type.categories![typeData[r]] ?? '', null, shooter);
+    finder.sample(p, r, time[r], d.px[r], d.pz[r], (d.pyTrue ?? d.py)[r], type.categories![typeData(r)] ?? '', null, shooter);
   }
   finder.finish();
   return kills;

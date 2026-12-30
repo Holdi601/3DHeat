@@ -14,6 +14,7 @@ import { personRows } from '../../data/flight';
 import { domainOfType, figureFor } from '../../figures/match';
 import { CATALOG, type FigureDomain } from '../../figures/catalog';
 import type { Unit } from './units';
+import { cell } from '../../data/packed';
 
 export type ObjectCategory = 'air' | 'ground' | 'sea' | 'weapon';
 
@@ -33,7 +34,7 @@ function attrs(d: Dataset, names: string[]): AttributeColumn[] {
 }
 
 function text(a: AttributeColumn, row: number): string {
-  return a.categories?.[(a.data as Uint32Array)[row]] ?? '';
+  return a.categories?.[cell(a, row)] ?? '';
 }
 
 /** The shape a domain is drawn as. */

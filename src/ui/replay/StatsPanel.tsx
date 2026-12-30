@@ -26,6 +26,7 @@ import { selectAndFollow } from './ReplayOverlay';
 import { clock } from './hooks';
 import { useEngine } from '../EngineContext';
 import { unitPrefs, useUnits } from '../../state/unitsStore';
+import { rowReader } from '../../data/packed';
 
 /** Whether the full statistics table is open over the view. */
 export const useStatsView = create<{ open: boolean; setOpen: (v: boolean) => void }>((set) => ({
@@ -42,8 +43,8 @@ function matchRows(d: Dataset, filters: FilterSpec[]): ((row: number) => boolean
   const col = d.attrs.find((a) => a.name === f.column);
   if (!col) return undefined;
   const allowed = new Set(f.allowed);
-  const data = col.data as Uint32Array;
-  return (row) => allowed.has(data[row]);
+  const data = rowReader(col);
+  return (row) => allowed.has(data(row));
 }
 
 const cache = new WeakMap<Dataset, Map<string, MatchStats>>();

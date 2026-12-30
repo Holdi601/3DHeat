@@ -12,6 +12,7 @@ import { matchColumn, sessionsAreMatches } from '../data/matchColumn';
 import { useStore } from '../state/store';
 import { rowsOf } from '../state/lineage';
 import type { Bounds, Dataset, FilterSpec } from '../state/types';
+import { cell } from '../data/packed';
 
 export { matchColumn };
 
@@ -124,7 +125,7 @@ function* groups(d: Dataset, ids: Uint32Array, labels: string[]): Generator<void
   return labels
     .map((id, index) => {
       const o = index * 6;
-      const file = source && rows[index] ? fileStem(source.categories![(source.data as Uint32Array)[first[index]]] ?? '') : '';
+      const file = source && rows[index] ? fileStem(source.categories![cell(source, first[index])] ?? '') : '';
       return { index, id, ...(file ? { file } : {}), start: start[index], end: end[index], rows: rows[index], bounds: { minX: b[o], minY: b[o + 1], minZ: b[o + 2], maxX: b[o + 3], maxY: b[o + 4], maxZ: b[o + 5] } };
     })
     .filter((e) => e.rows > 0);

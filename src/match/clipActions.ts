@@ -12,6 +12,7 @@ import type { Dataset } from '../state/types';
 import { atLevel, type AbilityFacts } from './abilityShown';
 import { abilityUsesSteps } from './abilityUses';
 import { statusSteps } from './statusSigns';
+import { cell, rowReader } from '../data/packed';
 
 export type ClipActions = Map<number, ClipAction[]>;
 
@@ -64,14 +65,14 @@ function* strikes(d: Dataset, add: (person: number, a: ClipAction) => void): Gen
   if (!shot.some(Boolean) && !plain) return;
   const idx = yield* personRowsSteps(d);
   if (!idx) return;
-  const ev = event.data as Uint32Array;
+  const ev = rowReader(event);
   let walked = 0;
   for (let p = 0; p + 1 < idx.start.length; p++) {
     let last = -Infinity;
     for (let k: number = idx.start[p]; k < idx.start[p + 1]; k++) {
       if (++walked % STEP_ROWS === 0) yield;
       const r = idx.rows[k];
-      if (!shot[ev[r]] && !(plain && damage[ev[r]] && !(plain.categories![(plain.data as Uint32Array)[r]] ?? '').trim())) continue;
+      if (!shot[ev(r)] && !(plain && damage[ev(r)] && !(plain.categories![cell(plain, r)] ?? '').trim())) continue;
       if (d.time[r] - last < ONE_STRIKE_S) continue;
       last = d.time[r];
       add(p, { kind: 'attack', time: last });

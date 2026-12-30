@@ -26,6 +26,7 @@
 import type { AttributeColumn, Dataset } from '../state/types';
 import { toWorld, type Vec3 } from '../match/objectives';
 import type { SensorKind, SensorSpec } from './sensors';
+import { cell } from '../data/packed';
 
 export interface SensorSlot {
   optical: boolean;
@@ -103,7 +104,7 @@ export function recordedColumns(d: Dataset): RecordedColumns {
 export function slotsAt(d: Dataset, row: number): SensorSlot[] | null {
   const col = recordedColumns(d).sensors;
   if (!col || row < 0 || !col.categories) return null;
-  const k = (col.data as Uint32Array)[row];
+  const k = cell(col, row);
   let parsed = slotCache.get(col);
   if (!parsed) {
     parsed = new Array(col.categories.length);

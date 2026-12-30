@@ -10,6 +10,7 @@ import { worldToData } from '../render/pose';
 import { geoFrame } from '../world/geoFrame';
 import { sourceSeconds } from './reshape';
 import { say } from './msg';
+import { cell } from './packed';
 
 export function csvField(v: string | number): string {
   // A text that starts like a formula (a unit named "=HYPERLINK(...)") is kept as text: a spreadsheet would run it. A number stays one.
@@ -19,8 +20,8 @@ export function csvField(v: string | number): string {
 
 /** A row's value of an attribute as text. */
 function attrText(a: Dataset['attrs'][number], row: number): string {
-  if (a.kind === 'category') return a.categories?.[(a.data as Uint32Array)[row]] ?? '';
-  const v = (a.data as Float32Array)[row];
+  if (a.kind === 'category') return a.categories?.[cell(a, row)] ?? '';
+  const v = cell(a, row);
   // Kept as float32: written to the digits it holds, not its binary tail.
   return Number.isFinite(v) ? String(Number(v.toPrecision(7))) : '';
 }
@@ -155,7 +156,7 @@ export function recordingAcmi(d: Dataset): string | null {
     if (p === recordingPerson) continue;
     gone.delete(p);
     const [lat, lon, h] = frame.latLon(d.px[r], d.py[r], d.pz[r]);
-    const rl = roll ? (roll.data as Float32Array)[r] : NaN;
+    const rl = roll ? cell(roll, r) : NaN;
     const pt = d.pitch ? d.pitch[r] * deg : NaN;
     const yw = d.yaw ? (((d.yaw[r] * deg) % 360) + 360) % 360 : NaN;
     const T = d.pitch || d.yaw || roll ? `${fx(lon - refLon, 7)}|${fx(lat - refLat, 7)}|${fx(h, 2)}|${fx(rl, 1)}|${fx(pt, 1)}|${fx(yw, 1)}` : `${fx(lon - refLon, 7)}|${fx(lat - refLat, 7)}|${fx(h, 2)}`;

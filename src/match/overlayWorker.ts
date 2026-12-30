@@ -3,7 +3,7 @@
  * finishes the dataset here, off the page, and hands it back by transfer.
  */
 
-import { collectBuffers } from '../data/datasetBuffers';
+import { sealDataset } from '../data/datasetBuffers';
 import { OverlaySink, type OverlayWorkerRequest, type OverlayWorkerResponse } from './overlayWorkerCore';
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
@@ -19,7 +19,8 @@ ctx.onmessage = (ev: MessageEvent<OverlayWorkerRequest>) => {
     }
     const d = sink.finish(m.name, (key, done, total) => post({ kind: 'phase', key, done, total }));
     if (!d) return post({ kind: 'error', message: 'no rows' });
-    post({ kind: 'done', dataset: d }, collectBuffers(d));
+    const { dataset, transfer } = sealDataset(d);
+    post({ kind: 'done', dataset }, transfer);
   } catch (e) {
     post({ kind: 'error', message: String((e as Error)?.stack ?? (e as Error)?.message ?? e).slice(0, 1000) });
   }

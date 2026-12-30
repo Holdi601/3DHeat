@@ -16,6 +16,8 @@ import { say } from '../data/msg';
 import type { Dataset } from '../state/types';
 import { matchColumn } from './matches';
 import { deriveFrom } from '../state/lineage';
+import { constantColumn, keptColumn, rowReader } from '../data/packed';
+import { CANON } from '../data/canonical';
 
 export type OverlayColour = 'team' | 'group';
 
@@ -104,6 +106,30 @@ export function* overlayGroupSteps(d: Dataset): Steps<OverlayGroups | null> {
   return out;
 }
 
+/**
+ * What kind of record a loaded row is, as one number (`SourceBlock.from.kind`): the values of every text column mixed
+ * into 31 bits, and in bit 0 whether it is a movement sample. Two rows of one number are taken as the same kind.
+ */
+function recordKinds(d: Dataset, except: string): { into: (rows: Uint32Array, out: Uint32Array, n: number) => void; moves: boolean } {
+  const text = d.attrs.filter((a) => a.kind === 'category' && a.name !== except && !constantColumn(a)).map(rowReader);
+  const ev = d.attrs.find((a) => a.name === CANON.event);
+  const position = ev?.categories?.indexOf('position') ?? -1;
+  const at = ev && position >= 0 ? rowReader(ev) : null;
+  return {
+    moves: !!at,
+    into(rows, out, n) {
+      out.fill(0x9e3779b9, 0, n);
+      // A column at a time: its rows lie together.
+      for (const read of text)
+        for (let k = 0; k < n; k++) {
+          const h = Math.imul(out[k] ^ read(rows[k]), 0x85ebca6b);
+          out[k] = h ^ (h >>> 13);
+        }
+      for (let k = 0; k < n; k++) out[k] = (out[k] & ~1) | (at && at(rows[k]) === position ? 1 : 0);
+    },
+  };
+}
+
 /** A loaded column kept in fewer than 4 bytes a row (`data/native/build.ts`). */
 type Narrow = Uint8Array | Uint16Array;
 
@@ -113,8 +139,6 @@ export interface OverlayOptions {
   colour: OverlayColour;
   /** Only the groups one player takes part in: their tracks (person ids). */
   only: number[] | null;
-  /** Which of the loaded columns the overlay takes along (`overlayPageColumns`); all where absent. */
-  columns?: ((name: string) => boolean) | null;
   /**
    * Only the picked groups' rows `keep` says (the page's build where the core could not: its position rows
    * thinned, every event kept - `overlayBuild.ts`); `rows`: about how many that is. Every picked row where absent.
@@ -216,7 +240,7 @@ export function buildOverlay(d: Dataset, opts: OverlayOptions, sliceRows = OVERL
     overlayRowSteps(d, opts, g, mine, sliceRows, (block, n) => {
       b ??= new DatasetBuilder(n);
       b.append(block);
-    }),
+    }, true),
   );
   if (!plan || !b) return null;
   return finishOverlay((b as DatasetBuilder).finish(overlayName(d)), d);
@@ -229,6 +253,19 @@ export function overlayName(d: Dataset): string {
 
 /** The finished overlay of `d`: its axes, sizes and place from the loaded data, marked as an overlay, made from `d`. */
 export function finishOverlay(out: Dataset, d: Dataset): Dataset {
+  const order = out.fromRow;
+  delete out.fromRow;
+  if (order) {
+    // The loaded columns, read through each row's place in the load: a copy of all of them was as big as the load.
+    const own = out.attrs;
+    const names = new Set(own.map((a) => a.name));
+    out.attrs = [
+      ...d.attrs
+        .filter((a) => !names.has(a.name))
+        .map((a) => keptColumn({ name: a.name, kind: a.kind, min: a.min, max: a.max, ...(a.categories ? { categories: a.categories } : {}) }, out.count, { kind: 'gather', order, of: a })),
+      ...own,
+    ];
+  }
   out.axes = d.axes;
   out.entitySize = d.entitySize;
   out.metresPerUnit = d.metresPerUnit;
@@ -244,7 +281,8 @@ export function finishOverlay(out: Dataset, d: Dataset): Dataset {
  * The overlay's rows of `d`, a block at a time into `sink` (with the overlay's row count), as steps
  * (yields the loaded rows done). A block takes up to `sliceRows` picked rows; its arrays are scratch
  * reused by the next block (the builder copies them; a sink that keeps them copies them). Answers the
- * row count, or null when nothing is picked. `mine`: the groups `opts.only` takes part in.
+ * row count, or null when nothing is picked. `mine`: the groups `opts.only` takes part in. `placesOnly`: the
+ * blocks carry each row's place in the load (`SourceBlock.from`) instead of the loaded columns.
  */
 export function* overlayRowSteps(
   d: Dataset,
@@ -253,6 +291,7 @@ export function* overlayRowSteps(
   mine: Set<number> | null,
   sliceRows: number,
   sink: (block: SourceBlock, rows: number) => void,
+  placesOnly = false,
 ): Steps<{ rows: number } | null> {
   if (!d.time) return null;
   let picked = new Set(opts.groups ?? g.groups.map((x) => x.index));
@@ -304,13 +343,15 @@ export function* overlayRowSteps(
   const groupName = g.via === 'session' ? 'session' : g.column!;
   const groupCats: string[] = [];
   const groupIndex = new Int32Array(span).fill(-1);
-  const keep = opts.columns ?? null;
-  const others = d.attrs.filter((a) => a.name !== groupName && (!keep || keep(a.name)));
+  const others = placesOnly ? [] : d.attrs.filter((a) => a.name !== groupName);
+  const kinds = placesOnly ? recordKinds(d, groupName) : null;
   const slice = Math.max(1, Math.min(sliceRows, n));
   // Loaded rows a block looks through at most for its picked ones: a step stays short where few are picked.
   const scan = Math.max(slice, OVERLAY_STEP_ROWS) * 4;
   const rows = all ? null : new Uint32Array(slice);
   const time = new Float64Array(slice);
+  const places = placesOnly ? new Uint32Array(slice) : null;
+  const kindIds = placesOnly ? new Uint32Array(slice) : null;
   const pairIds = new Uint32Array(slice);
   const teamIds = new Uint32Array(slice);
   const groupIds = new Uint32Array(slice);
@@ -377,6 +418,10 @@ export function* overlayRowSteps(
           ? { name: a.name, kind: 'number', data: f32(a.data as Float32Array) }
           : { name: a.name, kind: 'category', data: u32(a.data as Uint32Array), categories: a.categories ?? [] },
       );
+      if (places) {
+        for (let k = 0; k < m; k++) places[k] = rowAt(k);
+        kinds!.into(places, kindIds!, m);
+      }
       attrs.push({ name: groupName, kind: 'category', data: groupIds.subarray(0, m), categories: groupCats });
       sink(
         {
@@ -395,6 +440,7 @@ export function* overlayRowSteps(
           sessionIds: null,
           sessionLabels: [],
           attrs,
+          ...(places ? { from: { rows: places.subarray(0, m), kind: kindIds!.subarray(0, m), moves: kinds!.moves } } : {}),
           rejected: 0,
         },
         n,

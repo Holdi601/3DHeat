@@ -16,6 +16,7 @@ import { sliced, type SliceJob } from '../data/slices';
 import { rowsOf } from '../state/lineage';
 import type { Dataset } from '../state/types';
 import { siegeUsesSteps } from './siegeUses';
+import { cell, rowReader } from '../data/packed';
 
 export type UseKind = 'ability' | 'movement' | 'item' | 'weapon' | 'other';
 const KINDS: readonly UseKind[] = ['ability', 'movement', 'item', 'weapon', 'other'];
@@ -105,10 +106,10 @@ export function* abilityUsesSteps(d: Dataset): Generator<void, Use[], void> {
 
   const other = col('other');
   const value = col('value');
-  const ev = event.data as Uint32Array;
-  const tx = text.data as Uint32Array;
-  const word = (r: number) => (other?.categories ? (other.categories[(other.data as Uint32Array)[r]] ?? '').trim() : '');
-  const number = (r: number) => (value?.kind === 'number' ? (value.data as Float32Array)[r] : NaN);
+  const ev = rowReader(event);
+  const tx = rowReader(text);
+  const word = (r: number) => (other?.categories ? (other.categories[cell(other, r)] ?? '').trim() : '');
+  const number = (r: number) => (value?.kind === 'number' ? cell(value, r) : NaN);
   let walked = 0;
   for (let p = 0; p + 1 < idx.start.length; p++) {
     const orders: Order[] = [];
@@ -116,15 +117,15 @@ export function* abilityUsesSteps(d: Dataset): Generator<void, Use[], void> {
     for (let k: number = idx.start[p]; k < idx.start[p + 1]; k++) {
       if (++walked % STEP_ROWS === 0) yield;
       const row = idx.rows[k];
-      if (ev[row] === orderId) {
+      if (ev(row) === orderId) {
         const w = word(row);
         if (w.startsWith('cast_')) orders.push({ time: d.time[row], row, number: number(row), point: w === 'cast_position' });
-      } else if (ev[row] === abilityId) {
+      } else if (ev(row) === abilityId) {
         const w = word(row);
         const kind = KINDS.find((x) => x === w);
         const level = number(row);
         casts.push({
-          person: p, row, time: d.time[row], start: null, ability: text.categories[tx[row]] ?? '',
+          person: p, row, time: d.time[row], start: null, ability: text.categories[tx(row)] ?? '',
           kind: kind ?? 'ability', level: !kind && level > 0 ? level : 0, target: kind ? '' : w, placeRow: -1,
         });
       }

@@ -7,6 +7,7 @@
  */
 
 import type { Dataset } from '../state/types';
+import { rowReader } from './packed';
 
 interface Squadron {
   start: number;
@@ -31,17 +32,17 @@ function squadronsOf(d: Dataset): Map<number, Squadron> | null {
     const start = ev.categories!.map((c) => START.test(c.trim()));
     const lost = ev.categories!.map((c) => LOST.test(c.trim()));
     const air = kind.categories!.map((c) => /^aircraft$/i.test(c.trim()));
-    const ids = ev.data as Uint32Array;
-    const kinds = kind.data as Uint32Array;
-    const v = value.data as Float32Array;
+    const ids = rowReader(ev);
+    const kinds = rowReader(kind);
+    const v = rowReader(value);
     out = new Map();
     for (let r = 0; r < d.count; r++) {
-      const e = ids[r];
-      if ((!start[e] && !lost[e]) || !air[kinds[r]]) continue;
+      const e = ids(r);
+      if ((!start[e] && !lost[e]) || !air[kinds(r)]) continue;
       const p = d.personId[r];
       let s = out.get(p);
       if (!s) out.set(p, (s = { start: NaN, at: [], lost: [] }));
-      const n = v[r];
+      const n = v(r);
       if (!Number.isFinite(n)) continue;
       if (start[e]) {
         if (!Number.isFinite(s.start)) s.start = n;

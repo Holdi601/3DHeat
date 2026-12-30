@@ -10,6 +10,7 @@
 import { toWorld } from './objectives';
 import type { Dataset } from '../state/types';
 import type { Use } from './abilityUses';
+import { cell, rowReader } from '../data/packed';
 
 /** The rows of an operator's own doing; the last two stand at the moment they are done. */
 const DOES: Record<string, string> = { ability_use: '', gadget_deploy: '', reinforce: 'reinforce', barricade: 'barricade' };
@@ -31,16 +32,16 @@ export function* siegeUsesSteps(d: Dataset): Generator<void, Use[], void> {
   const pawn = col('pawn');
   if (!event?.categories || !pawn?.categories || !d.time || !d.personId) return [];
   const does = event.categories.map((c) => (Object.hasOwn(DOES, c.trim()) ? c.trim() : null));
-  const word = (a: typeof event | undefined, r: number) => (a?.categories?.[(a.data as Uint32Array)[r]] ?? '').trim();
-  const number = (a: typeof event | undefined, r: number) => (a && a.kind !== 'category' ? (a.data as Float32Array)[r] : NaN);
+  const word = (a: typeof event | undefined, r: number) => (a?.categories?.[cell(a, r)] ?? '').trim();
+  const number = (a: typeof event | undefined, r: number) => (a && a.kind !== 'category' ? cell(a, r) : NaN);
   const [x, y, z] = [col('placedx'), col('placedy'), col('placedz')];
   const inferred = col('inferred');
   const detail = col('detail');
   const out: Use[] = [];
-  const ev = event.data as Uint32Array;
+  const ev = rowReader(event);
   for (let r = 0; r < d.count; r++) {
     if (r % STEP_ROWS === STEP_ROWS - 1) yield;
-    const e = does[ev[r]];
+    const e = does[ev(r)];
     // An object's own rows (its track) are not an operator's doing.
     if (!e || !/^operator$/i.test(word(pawn, r))) continue;
     const name = DOES[e] || word(item, r);

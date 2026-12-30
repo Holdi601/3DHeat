@@ -46,6 +46,7 @@ import { emptySample, type MotionModel, type MotionSample } from '../figures/mot
 import { blastPixels, blastReader, type BlastLook } from '../data/blasts';
 import { matchIds, SCOPE_ALL, SCOPE_NONE } from '../match/together';
 import { markSlicePending, runSlice, sliceLeft, type SliceJob } from '../data/slices';
+import { rowReader } from '../data/packed';
 
 type Rgb = [number, number, number];
 
@@ -258,14 +259,14 @@ export interface EventSink {
   end(w: WeaponEnd): void;
 }
 
-function category(d: Dataset, re: RegExp): { ids: Uint32Array; labels: string[] } | null {
+function category(d: Dataset, re: RegExp): { ids: (row: number) => number; labels: string[] } | null {
   const a = d.attrs.find((c) => c.kind === 'category' && c.categories && re.test(c.name.trim()));
-  return a ? { ids: a.data as Uint32Array, labels: a.categories! } : null;
+  return a ? { ids: rowReader(a), labels: a.categories! } : null;
 }
 
-function numeric(d: Dataset, re: RegExp): Float32Array | null {
+function numeric(d: Dataset, re: RegExp): ((row: number) => number) | null {
   const a = d.attrs.find((c) => c.kind !== 'category' && re.test(c.name.trim()));
-  return a ? (a.data as Float32Array) : null;
+  return a ? rowReader(a) : null;
 }
 
 /** The unit vector a row's heading and pitch point along, null when the row has none. */
@@ -302,7 +303,7 @@ function* namesOf(d: Dataset): Generator<void, Map<string, number[]>, void> {
       const p = d.personId[r];
       if (seen[p]) continue;
       seen[p] = 1;
-      add(player.labels[player.ids[r]] ?? '', p);
+      add(player.labels[player.ids(r)] ?? '', p);
     }
   }
   return out;
@@ -359,7 +360,7 @@ export function* eventsSteps(d: Dataset, units: number, motion: MotionModel | nu
     const p = pid[r];
     if (firstRow[p] < 0) firstRow[p] = r;
     lastRow[p] = r;
-    if (ev && isImpact[ev.ids[r]]) {
+    if (ev && isImpact[ev.ids(r)]) {
       landed[p] = 1;
       impacts++;
     }
@@ -411,7 +412,7 @@ export function* eventsSteps(d: Dataset, units: number, motion: MotionModel | nu
   const gunWords = [category(d, /^(gun|gun.?class|weapon.?class|weapon.?type|battery)$/i), weapon, category(d, /^ammo.?type$/i)];
   const gunClass = (r: number): GunClass => {
     for (const c of gunWords) {
-      const g = c ? gunClassOf(c.labels[c.ids[r]] ?? '') : '';
+      const g = c ? gunClassOf(c.labels[c.ids(r)] ?? '') : '';
       if (g) return g;
     }
     return '';
@@ -438,21 +439,21 @@ export function* eventsSteps(d: Dataset, units: number, motion: MotionModel | nu
   };
 
   // A shot's number within its own match: the matches of an overlay count theirs from the start again.
-  const shotKey = (r: number): number => (shotCol ? shotCol[r] + (matches ? matches[r] * 2 ** 32 : 0) : NaN);
+  const shotKey = (r: number): number => (shotCol ? shotCol(r) + (matches ? matches[r] * 2 ** 32 : 0) : NaN);
 
   // Impacts by shot id, for where a shot ends.
   const impactAt = new Map<number, Vec3>();
   const impactTime = new Map<number, number>();
   for (let r = 0; r < d.count; r++) {
     if ((r & ROWS_MASK) === ROWS_MASK) yield;
-    const id = ev.ids[r];
+    const id = ev.ids(r);
     if (isImpact[id]) {
       const key = shotKey(r);
       if (Number.isFinite(key) && !impactAt.has(key)) {
         impactAt.set(key, [d.px[r], d.py[r], d.pz[r]]);
         impactTime.set(key, time[r]);
       }
-    } else if (shotCol && /^tracer$/i.test(labels[id]) && Number.isFinite(shotCol[r])) tracerIds.add(shotKey(r));
+    } else if (shotCol && /^tracer$/i.test(labels[id]) && Number.isFinite(shotCol(r))) tracerIds.add(shotKey(r));
   }
 
   /** The person of a name in the match of row `at`, the one there at `t` where several bear it. */
@@ -495,7 +496,7 @@ export function* eventsSteps(d: Dataset, units: number, motion: MotionModel | nu
       now = time[r];
       nowRows.length = 0;
     }
-    for (const q of nowRows) if (d.px[q] === d.px[r] && d.py[q] === d.py[r] && d.pz[q] === d.pz[r] && ev.ids[q] === ev.ids[r] && (!matches || matches[q] === matches[r])) return true;
+    for (const q of nowRows) if (d.px[q] === d.px[r] && d.py[q] === d.py[r] && d.pz[q] === d.pz[r] && ev.ids(q) === ev.ids(r) && (!matches || matches[q] === matches[r])) return true;
     nowRows.push(r);
     return false;
   };
@@ -512,25 +513,25 @@ export function* eventsSteps(d: Dataset, units: number, motion: MotionModel | nu
   const torpedoUnits = !!unitGroups?.includes(1 + UNIT_GROUPS.indexOf('torpedo'));
   for (let r = 0; r < d.count; r++) {
     if ((r & ROWS_MASK) === ROWS_MASK) yield;
-    const id = ev.ids[r];
+    const id = ev.ids(r);
     const t = time[r];
     if (lasting && isScreen![id]) {
-      const radius = valueCol ? valueCol[r] : NaN;
-      if (radius > 0 && lasting[r] > 0) e.clouds.push({ t, row: r, x: d.px[r], y: d.py[r], z: d.pz[r], r: radius, seconds: lasting[r] });
+      const radius = valueCol ? valueCol(r) : NaN;
+      if (radius > 0 && lasting(r) > 0) e.clouds.push({ t, row: r, x: d.px[r], y: d.py[r], z: d.pz[r], r: radius, seconds: lasting(r) });
       continue;
     }
     if (isShot[id]) {
       if (torpedoUnits && TORPEDO_SHOT.test(labels[id])) continue;
-      if (flashesOnly && isGunfire[id] && Number.isFinite(gunNo![r])) continue;
+      if (flashesOnly && isGunfire[id] && Number.isFinite(gunNo!(r))) continue;
       const sid = shotKey(r);
       // A WoT shot that has its tracer: the tracer is drawn.
       if (/^shot$/i.test(labels[id]) && Number.isFinite(sid) && tracerIds.has(sid)) continue;
       let end = Number.isFinite(sid) ? impactAt.get(sid) : undefined;
       // No impact tied to it: where it was aimed, where the row says.
-      const toX = aimTo[0] ? aimTo[0][r] : NaN;
+      const toX = aimTo[0] ? aimTo[0](r) : NaN;
       let aimed = false;
       if (!end && Number.isFinite(toX) && aimTo[1] && aimTo[2]) {
-        const w = dataToWorld({ x: toX, y: aimTo[1][r], z: aimTo[2][r] }, d.axes);
+        const w = dataToWorld({ x: toX, y: aimTo[1](r), z: aimTo[2](r) }, d.axes);
         end = [w.x, w.y, w.z];
         aimed = true;
       }
@@ -547,7 +548,7 @@ export function* eventsSteps(d: Dataset, units: number, motion: MotionModel | nu
       const kind = kindOfRow(r);
       const person = kind ? CATALOG[kind]?.domain === 'person' : false;
       const torpedo = TORPEDO_SHOT.test(labels[id]);
-      const raw = valueCol ? valueCol[r] : NaN;
+      const raw = valueCol ? valueCol(r) : NaN;
       const v = raw / units;
       // A speed where the row gives one (a WoT tracer's in data units a second; a WoWs shell's muzzle speed, m/s, when
       // that cannot be data units), else the weapon's kind.
@@ -555,9 +556,9 @@ export function* eventsSteps(d: Dataset, units: number, motion: MotionModel | nu
       const speed = (Number.isFinite(ms) ? ms : torpedo ? 30 : person ? 2500 : 850) * units;
       // A row at the hit, with where it struck (in the table's own frame): fired range / speed before,
       // from where the shooter was then.
-      const tx = target[0] ? target[0][r] : NaN;
+      const tx = target[0] ? target[0](r) : NaN;
       if (Number.isFinite(tx) && target[1] && target[2]) {
-        const w = dataToWorld({ x: tx, y: target[1][r], z: target[2][r] }, d.axes);
+        const w = dataToWorld({ x: tx, y: target[1](r), z: target[2](r) }, d.axes);
         const len = Math.hypot(w.x - o[0], w.y - o[1], w.z - o[2]);
         if (len > 1e-3) {
           const sp = 850 * units;
@@ -573,7 +574,7 @@ export function* eventsSteps(d: Dataset, units: number, motion: MotionModel | nu
       const gun: GunClass = torpedo ? 'torpedo' : gunClass(r);
       // Where its impact says when it landed: flown in that time, on the arc gravity gives a shell that long in
       // the air (a torpedo runs flat). A ship's salvo at 15 km is 10 s up, its arc some 120 m high.
-      const flightSaid = flightCol ? flightCol[r] : NaN;
+      const flightSaid = flightCol ? flightCol(r) : NaN;
       const landed = end && !aimed && Number.isFinite(sid) ? impactTime.get(sid) : Number.isFinite(flightSaid) && flightSaid > 0 ? t + flightSaid : undefined;
       let sp = speed;
       let arc = 0;
@@ -589,7 +590,7 @@ export function* eventsSteps(d: Dataset, units: number, motion: MotionModel | nu
     } else if (isMuzzle[id]) {
       if (!again(r)) addBurst({ t, row: r, x: d.px[r], y: d.py[r], z: d.pz[r], r: 1.2, seconds: 0.15, flash: true });
     } else if (isImpact[id]) {
-      if (markKind && !markEmpty![markKind.ids[r]]) continue;
+      if (markKind && !markEmpty![markKind.ids(r)]) continue;
       // A weapon's own impact bursts where its track ends.
       if (saysLanded && landed[pid[r]] && weaponSet.has(pid[r])) continue;
       if (again(r)) continue;
@@ -599,17 +600,17 @@ export function* eventsSteps(d: Dataset, units: number, motion: MotionModel | nu
     else if (isHit[id] || isDeath[id] || (!hasDeath && isKill[id])) {
       // At the victim, the attacker named; for a kill row at the killer, the other way round.
       const reversed = !hasDeath && isKill[id];
-      const named = other ? who(other.labels[other.ids[r]] ?? '', t, r) : -1;
+      const named = other ? who(other.labels[other.ids(r)] ?? '', t, r) : -1;
       const victim = reversed ? named : pid[r];
       const attacker = reversed ? pid[r] : named;
       if (victim < 0) continue;
-      const w = weapon ? (weapon.labels[weapon.ids[r]] ?? '') : '';
+      const w = weapon ? (weapon.labels[weapon.ids(r)] ?? '') : '';
       const last = e.struck[e.struck.length - 1];
       // The same hit written twice (War Thunder's severe and critical rows): one marker.
       if (last && last.t === t && last.victim === victim && last.kill === !isHit[id]) continue;
       e.struck.push({ t, row: r, victim, attacker, kill: !isHit[id], gun: !EXPLOSIVE.test(w), person: onFoot(victim) });
     } else if (isLaunch[id] && weaponTracks === 0) {
-      const w = (weapon ? (weapon.labels[weapon.ids[r]] ?? '') : '').toLowerCase();
+      const w = (weapon ? (weapon.labels[weapon.ids(r)] ?? '') : '').toLowerCase();
       const kind = /bomb/.test(w) ? 'bomb' : /rocket/.test(w) ? 'rocket' : /torpedo/.test(w) ? 'torpedo' : /missile/.test(w) ? 'missile' : null;
       if (kind) e.launches.push({ t, row: r, launcher: pid[r], kind });
     }

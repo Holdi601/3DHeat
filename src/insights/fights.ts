@@ -10,6 +10,7 @@ import type { AttributeColumn, Dataset } from '../state/types';
 import { matchesSteps } from '../match/matches';
 import { unitsSteps } from '../ui/replay/units';
 import { ROUND_TIME } from './view';
+import { cell, rowReader } from '../data/packed';
 
 export const WEAPON_COLUMN = /^(weapon.?name|weapon|gun|ammo.?name|inflictor)$/i;
 /** What a player fights as: a vehicle, or where the game has them a hero, an agent, an operator. */
@@ -68,11 +69,11 @@ export function* fightSteps(ds: Dataset, shown: Uint8Array | null, ghost: Uint8A
   const ev = ds.attrs.find((a) => a.name === CANON.event && a.categories);
   if (!ev || !ds.personId) return null;
   const kindOf = Uint8Array.from(ev.categories!, (c) => (c === 'kill' ? KILL : c === 'death' ? DEATH : 0));
-  const data = ev.data as Uint32Array;
+  const data = rowReader(ev);
   const rows: number[] = [];
   for (let lo = 0; lo < ds.count; lo += STEP) {
     const hi = Math.min(ds.count, lo + STEP);
-    for (let r = lo; r < hi; r++) if (kindOf[data[r]] && !(ghost && ghost[r]) && !(shown && !shown[r])) rows.push(r);
+    for (let r = lo; r < hi; r++) if (kindOf[data(r)] && !(ghost && ghost[r]) && !(shown && !shown[r])) rows.push(r);
     yield;
   }
   if (!rows.length) return null;
@@ -113,10 +114,10 @@ export function* fightSteps(ds: Dataset, shown: Uint8Array | null, ghost: Uint8A
   for (let i = 0; i < n; i++) {
     if (i && i % STEP === 0) yield;
     const r = rows[i];
-    f.kind[i] = kindOf[data[r]];
+    f.kind[i] = kindOf[data(r)];
     const m = ids ? (at.get(ids[r]) ?? -1) : 0;
     f.match[i] = m;
-    f.clock[i] = roundTime ? roundTime.data[r] : ds.time && m >= 0 ? ds.time[r] - set.entries[m].start : NaN;
+    f.clock[i] = roundTime ? cell(roundTime, r) : ds.time && m >= 0 ? ds.time[r] - set.entries[m].start : NaN;
     // The origin is a converter's mark for an event it could not place.
     const placed = !(ds.px[r] === 0 && ds.py[r] === 0 && ds.pz[r] === 0);
     f.x[i] = placed ? ds.px[r] : NaN;
@@ -125,11 +126,11 @@ export function* fightSteps(ds: Dataset, shown: Uint8Array | null, ghost: Uint8A
     f.person[i] = units.personUnit[ds.personId[r]] ?? -1;
     f.team[i] = ds.teamId ? ds.teamId[r] : -1;
     if (weapon) {
-      const c = (wCol!.data as Uint32Array)[r];
+      const c = cell(wCol!, r);
       weapon.id[i] = wNo![c] ? -1 : c;
     }
     if (vehicle) {
-      const c = (vCol!.data as Uint32Array)[r];
+      const c = cell(vCol!, r);
       vehicle.id[i] = vNo![c] ? -1 : c;
     }
   }

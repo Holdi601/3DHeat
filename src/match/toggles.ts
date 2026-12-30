@@ -8,6 +8,7 @@ import { personRowsSteps } from '../data/flight';
 import { sliced, type SliceJob } from '../data/slices';
 import { rowsOf } from '../state/lineage';
 import type { Dataset } from '../state/types';
+import { rowReader } from '../data/packed';
 
 /** One modifier on a person: its name (an index of the `text` column's names), when it began and ended (Infinity: never). */
 export interface ModSpan {
@@ -43,8 +44,8 @@ export function* modifierSteps(d: Dataset): Generator<void, Map<number, ModSpan[
   const off = event?.categories?.indexOf('modifier_end') ?? -1;
   if (!event || !text?.categories || on < 0 || !d.time) return out;
   const idx = yield* personRowsSteps(d);
-  const ev = event.data as Uint32Array;
-  const tx = text.data as Uint32Array;
+  const ev = rowReader(event);
+  const tx = rowReader(text);
   let walked = 0;
   for (let p = 0; idx && p + 1 < idx.start.length; p++) {
     const open = new Map<number, ModSpan[]>();
@@ -52,14 +53,14 @@ export function* modifierSteps(d: Dataset): Generator<void, Map<number, ModSpan[
     for (let k = idx.start[p]; k < idx.start[p + 1]; k++) {
       if (++walked % STEP_ROWS === 0) yield;
       const row = idx.rows[k];
-      if (ev[row] === on) {
-        const s = { text: tx[row], from: d.time[row], to: Infinity };
+      if (ev(row) === on) {
+        const s = { text: tx(row), from: d.time[row], to: Infinity };
         spans.push(s);
-        const list = open.get(tx[row]);
+        const list = open.get(tx(row));
         if (list) list.push(s);
-        else open.set(tx[row], [s]);
-      } else if (ev[row] === off) {
-        const s = open.get(tx[row])?.shift();
+        else open.set(tx(row), [s]);
+      } else if (ev(row) === off) {
+        const s = open.get(tx(row))?.shift();
         if (s) s.to = d.time[row];
       }
     }

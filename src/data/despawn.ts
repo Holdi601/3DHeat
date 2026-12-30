@@ -27,6 +27,7 @@ import type { Dataset } from '../state/types';
 import { personRows, personRowsSteps } from './flight';
 import { soon } from './slices';
 import { positionRows } from '../figures/motion';
+import { cell, rowReader } from './packed';
 
 /** Seconds a thing is held past its last sample: bounds and how many of its intervals. */
 export const MIN_HOLD = 0.25;
@@ -46,14 +47,14 @@ export function munitionPersons(d: Dataset, firstRow: (p: number) => number): Ui
   // a torpedo on its ship's rows has the ship's type).
   const cols = d.attrs.filter((a) => a.kind === 'category' && a.categories && /^(kind|type|class|object.?type|unit.?kind)$/i.test(a.name.trim()));
   const tests = cols
-    .map((col) => ({ ids: col.data as Uint32Array, is: col.categories!.map((c) => MUNITION_KIND.test(c.trim())) }))
+    .map((col) => ({ ids: rowReader(col), is: col.categories!.map((c) => MUNITION_KIND.test(c.trim())) }))
     .filter((c) => c.is.some((v) => v));
   if (!tests.length) return null;
   const persons = Math.max(1, d.personLabels.length);
   const out = new Uint8Array(persons);
   for (let p = 0; p < persons; p++) {
     const r = firstRow(p);
-    if (r >= 0 && tests.some((c) => c.is[c.ids[r]])) out[p] = 1;
+    if (r >= 0 && tests.some((c) => c.is[c.ids(r)])) out[p] = 1;
   }
   return out;
 }
@@ -138,7 +139,7 @@ export function endsOf(d: Dataset): Ends {
   const unitEnd = ev ? ev.categories!.map((c) => UNIT_END_EVENT.test(c.trim())) : null;
   const { own, ids } = d.attrs ? positionRows(d) : { own: null, ids: null };
   if (idx && time) {
-    const evIds = ev ? (ev.data as Uint32Array) : null;
+    const evIds = ev ? rowReader(ev) : null;
     const munition = munitionPersons(d, (p) => (idx.start[p + 1] > idx.start[p] ? idx.rows[idx.start[p]] : -1));
     const gaps: number[] = [];
     for (let p = 0; p < persons; p++) {
@@ -146,24 +147,24 @@ export function endsOf(d: Dataset): Ends {
       const b: number = idx.start[p + 1];
       if (b <= a) continue;
       // A unit has a position of its own (most have one in their first rows) and is no effect.
-      if (effectKind && effectKind[(kindCol!.data as Uint32Array)[idx.rows[a]]]) unit[p] = 0;
+      if (effectKind && effectKind[cell(kindCol!, idx.rows[a])]) unit[p] = 0;
       else if (own && ids) {
         let any = false;
-        for (let k = a; k < b && !any; k++) any = own[ids[idx.rows[k]]] === 1;
+        for (let k = a; k < b && !any; k++) any = own[ids(idx.rows[k])] === 1;
         if (!any) unit[p] = 0;
       }
       const last = idx.rows[b - 1];
       // A unit's end row, among the rows of its last instant (a plane lost at the moment its squadron ends).
       if (unitEnd && evIds) {
         let k = b - 1;
-        while (k > a && time[idx.rows[k - 1]] === time[last] && !unitEnd[evIds[idx.rows[k]]]) k--;
-        if (unitEnd[evIds[idx.rows[k]]]) {
+        while (k > a && time[idx.rows[k - 1]] === time[last] && !unitEnd[evIds(idx.rows[k])]) k--;
+        if (unitEnd[evIds(idx.rows[k])]) {
           end[p] = time[idx.rows[k]];
           hold[p] = 0;
           continue;
         }
       }
-      if (removed && evIds && removed[evIds[last]]) {
+      if (removed && evIds && removed[evIds(last)]) {
         end[p] = time[last];
         hold[p] = 0;
         continue;
@@ -178,7 +179,7 @@ export function endsOf(d: Dataset): Ends {
       const stride = Math.max(1, Math.floor((b - a) / 400));
       for (let k = a; k < b; k += stride) {
         const r = idx.rows[k];
-        if (own && ids && !own[ids[r]]) continue;
+        if (own && ids && !own[ids(r)]) continue;
         const tr = time[r];
         if (Number.isFinite(prev) && tr > prev) gaps.push((tr - prev) / stride);
         prev = tr;

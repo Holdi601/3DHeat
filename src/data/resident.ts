@@ -1,4 +1,5 @@
 import type { Dataset } from '../state/types';
+import { columnBuffers } from './packed';
 
 /**
  * What a loaded dataset holds in memory, column by column.
@@ -50,7 +51,16 @@ export function residentColumns(ds: Dataset): ResidentColumn[] {
       add(key, 'core', null, labelsBytes(value as string[]));
     }
   }
-  for (const a of ds.attrs ?? []) add(a.name, 'attr', a.data, labelsBytes(a.categories));
+  for (const a of ds.attrs ?? []) {
+    // What the column is kept in, and its whole array while a reader has one; two columns of one content count once.
+    let bytes = labelsBytes(a.categories);
+    for (const b of columnBuffers(a)) {
+      if (seen.has(b)) continue;
+      seen.add(b);
+      bytes += b.byteLength;
+    }
+    add(a.name, 'attr', null, bytes);
+  }
   return out.sort((a, b) => b.bytes - a.bytes);
 }
 

@@ -325,7 +325,7 @@ function upperBound(time: Float32Array, t: number): number {
   return a;
 }
 
-function sourceOf(ds: Dataset, key: string): Float32Array | Uint32Array | Uint16Array | null {
+function sourceOf(ds: Dataset, key: string): Float32Array | Uint32Array | Uint16Array | Uint8Array | null {
   switch (key) {
     case K.x: return ds.px;
     case K.y: return ds.py;
@@ -341,7 +341,7 @@ function sourceOf(ds: Dataset, key: string): Float32Array | Uint32Array | Uint16
 
 export function chunkAt(ds: Dataset, p: Prepared, lo: number, n: number): { chunk: Chunk; transfer: ArrayBuffer[] } {
   const transfer: ArrayBuffer[] = [];
-  const cut = <T extends Float32Array | Uint32Array | Uint16Array>(a: T | null): T | null => {
+  const cut = <T extends Float32Array | Uint32Array | Uint16Array | Uint8Array>(a: T | null): T | null => {
     if (!a) return null;
     const c = a.slice(lo, lo + n) as T;
     transfer.push(c.buffer as ArrayBuffer);

@@ -141,13 +141,12 @@ export function useFigureOverlay(): void {
   useEffect(() => applyOverlay(), [tab, mode, dataset, overlay]);
 }
 
-/** Said when the overlay is not built where it should be, or not with every column: in plain words, with its numbers. */
+/** Said when the overlay is not built where it should be, or not with every position: in plain words, with its numbers. */
 export function overlayNoteText(n: OverlayNote): string {
   const gb = Math.round(n.bytes / 1e8) / 10;
   const parts = [];
   if (n.why) parts.push(t('replay.overlay.onPage', { why: n.why, rows: int(n.rows) }));
-  if (n.slim) parts.push(t('replay.overlay.slim', { gb }));
-  if (n.step > 1) parts.push(t('replay.overlay.thinned', { step: int(n.step) }));
+  if (n.step > 1) parts.push(t('replay.overlay.thinned', { gb, step: int(n.step) }));
   return parts.join(' ');
 }
 

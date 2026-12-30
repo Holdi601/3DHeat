@@ -10,6 +10,7 @@
  */
 
 import type { AttributeColumn, Dataset } from '../state/types';
+import { cell, rowReader } from '../data/packed';
 
 /** Columns that name a weapon, a round or a loadout. */
 export const WEAPON_COLUMN = /^(weapons?|weapon[ _]?(name|type|class|id)|loadout|ammo|ammunition|ammo[ _]?(name|type)|munition|ordnance|primary|secondary|(primary|secondary)[ _]?(weapon|class)|gun|equipment|kit|inflictor)$/i;
@@ -50,17 +51,17 @@ export class Loadouts {
     const end = Math.min(d.count, this.next + slice);
     if (pid && (this.cols.length || this.parent)) {
       const own = this.ownEvent;
-      const ev = this.event ? (this.event.data as Uint32Array) : null;
+      const ev = this.event ? rowReader(this.event) : null;
       for (let r = this.next; r < end; r++) {
         const p = pid[r];
         if (this.parent) {
-          const pc = (this.parent.data as Uint32Array)[r];
+          const pc = cell(this.parent, r);
           const parent = this.parent.categories![pc];
-          if (parent && !this.launched.has(p)) this.launched.set(p, { parent: parent.trim().toLowerCase(), name: this.name ? (this.name.categories![(this.name.data as Uint32Array)[r]] ?? '') : '' });
+          if (parent && !this.launched.has(p)) this.launched.set(p, { parent: parent.trim().toLowerCase(), name: this.name ? (this.name.categories![cell(this.name, r)] ?? '') : '' });
         }
-        if (own && ev && !own[ev[r]]) continue;
+        if (own && ev && !own[ev(r)]) continue;
         for (let c = 0; c < this.cols.length; c++) {
-          const v = (this.cols[c].data as Uint32Array)[r];
+          const v = cell(this.cols[c], r);
           let s = this.seen.get(p);
           if (!s) this.seen.set(p, (s = new Set()));
           s.add(c * 0x1000000 + v);

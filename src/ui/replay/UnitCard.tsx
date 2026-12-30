@@ -32,6 +32,7 @@ import { burningText } from './burning';
 import { useShell } from '../shell/shellStore';
 import { headValues } from './rightNow';
 import { meGame, meIn, useMe } from '../../state/meStore';
+import { cell } from '../../data/packed';
 
 /**
  * The selected unit's live data, top left of the view: the fields the viewer
@@ -74,7 +75,7 @@ const CARD_KEY = { air: 'cardFields', ground: 'cardFieldsGround', sea: 'cardFiel
 /** An ACMI flag's value at a row (Visible, Disabled); NaN where the recording does not say. */
 function flagAt(d: Dataset, name: string, row: number): number {
   const a = d.attrs.find((x) => x.kind === 'number' && x.name === name);
-  return a ? (a.data as Float32Array)[row] : NaN;
+  return a ? cell(a, row) : NaN;
 }
 
 /** A person's last row at or before `time`; -1 for none. */
@@ -382,9 +383,9 @@ export function rawRows(d: Dataset, row: number): [string, string][] {
   const out: [string, string][] = [];
   for (const a of d.attrs) {
     let v: string;
-    if (a.kind === 'category') v = a.categories?.[(a.data as Uint32Array)[row]] ?? '';
+    if (a.kind === 'category') v = a.categories?.[cell(a, row)] ?? '';
     else {
-      const x = (a.data as Float32Array)[row];
+      const x = cell(a, row);
       v = Number.isFinite(x) ? String(Math.round(x * 1000) / 1000) : '';
     }
     if (v.trim() && a.name !== 'RecordingInfo') out.push([a.name, v.length > 80 ? `${v.slice(0, 79)}…` : v]);

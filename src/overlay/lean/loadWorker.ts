@@ -14,6 +14,7 @@ import type { DecodeRequest, DecodeResponse } from './decodeWorker';
 import { leanSpec, sharedGeo, specFor } from './spec';
 import type { LeanSpec } from './scan';
 import { COMPRESSORS } from '../../data/parquetCodecs';
+import { postedBuffers, sealColumns } from '../../data/packed';
 
 export type LoadRequest = { files: File[]; maxKeys: number; peopleKeys?: number; threads: number; name: string };
 /** The page took a piece in (`kind: 'piece'`): the next may come. */
@@ -284,7 +285,10 @@ ctx.onmessage = async (ev: MessageEvent<LoadRequest | PieceAck>) => {
     }
     const transfer: ArrayBufferLike[] = [built.groupStart.buffer, built.trackData.buffer, built.keysA.buffer, built.keysB.buffer, built.keysP.buffer, built.trackRow.buffer, built.trackGroup.buffer, built.trackFile.buffer, built.trackRows.buffer, built.markers.data.buffer, built.markers.team.buffer, built.markers.group.buffer];
     for (const a of [d.px, d.py, d.pz, d.time, d.lifetime, d.personId, d.teamId, d.personShared, d.personTeam, d.personSlot, d.teamSizes]) if (a) transfer.push(a.buffer);
-    for (const a of d.attrs) transfer.push(a.data.buffer);
+    built.dataset = sealColumns(d);
+    const cols = new Set<ArrayBufferLike>();
+    postedBuffers(built.dataset, cols);
+    transfer.push(...cols);
     post({ kind: 'done', built, skipped, ms }, [...new Set(transfer)] as Transferable[]);
   } catch (e) {
     post({ kind: 'error', reason: 'failed', detail: e instanceof Error ? e.message : String(e) });

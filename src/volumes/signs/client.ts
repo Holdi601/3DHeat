@@ -92,7 +92,7 @@ const BUILD_QUIET = 400;
 /** Most often the scope is sent during playback, ms. */
 export const PLAY_EVERY = 250;
 
-type Col = Float32Array | Uint32Array | Uint16Array;
+type Col = Float32Array | Uint32Array | Uint16Array | Uint8Array;
 
 /** The columns a build sends, packed in this order into each chunk. */
 export function chunkFields(ds: Dataset, columns: readonly string[]): { fields: ChunkField[]; data: Col[] } {
@@ -100,7 +100,7 @@ export function chunkFields(ds: Dataset, columns: readonly string[]): { fields: 
   const data: Col[] = [];
   const add = (key: string, a: Col | null | undefined) => {
     if (!a) return;
-    fields.push({ key, type: a instanceof Uint16Array ? 'u16' : a instanceof Uint32Array ? 'u32' : 'f32' });
+    fields.push({ key, type: a instanceof Uint8Array ? 'u8' : a instanceof Uint16Array ? 'u16' : a instanceof Uint32Array ? 'u32' : 'f32' });
     data.push(a);
   };
   add('x', ds.px);
@@ -124,7 +124,7 @@ export function chunkFields(ds: Dataset, columns: readonly string[]): { fields: 
 export function keepBudget(ds: Dataset, fields: readonly ChunkField[], ramBudget: number): number {
   const room = (Math.min(ramBudget, MAX_TAB_ARRAY_BYTES) - residentBytes(ds)) * 0.5;
   let perRow = 4 + 4 + 8;
-  for (const f of fields) if (f.key !== 'x' && f.key !== 'y' && f.key !== 'z') perRow += f.type === 'u16' ? 2 : 4;
+  for (const f of fields) if (f.key !== 'x' && f.key !== 'y' && f.key !== 'z') perRow += f.type === 'u8' ? 1 : f.type === 'u16' ? 2 : 4;
   return Math.max(MIN_KEEP, Math.min(MAX_KEEP, Math.floor(room / perRow)));
 }
 

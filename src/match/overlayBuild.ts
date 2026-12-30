@@ -12,6 +12,7 @@
 
 import { DatasetBuilder } from '../data/builder';
 import { sayDataset } from '../data/msg';
+import { openColumns } from '../data/packed';
 import type { Dataset } from '../state/types';
 import {
   figuresAtLeastSteps,
@@ -32,10 +33,6 @@ import { unitsPerMetreOf } from '../data/worldUnits';
 import { GPU_TRACKS_FROM_OVERLAY, gpuTracksForced } from '../render/gpuTracks/forced';
 import { positionRows } from '../figures/motion';
 import { PAGE_COLUMN_ROOM } from '../data/pageColumns';
-import { MOUNT_COLUMNS } from '../figures/mounts';
-import { POSTURE_COLUMNS } from '../figures/personMotion';
-import { NAME_COLUMN, TYPE_COLUMN } from '../figures/replay';
-import { EVENT_COLUMNS } from '../render/gpuTracks/extras';
 
 /** How far a build is: reading the loaded rows (`rows`), or sorting the overlay's in the worker (`sort`). */
 export interface OverlayProgress {
@@ -61,46 +58,34 @@ export interface OverlayBuildOptions {
    * page shares memory with it), or null for the page and its worker.
    */
   core?: OverlayCoreSink | null;
-  /** Said once when the overlay is built on the page where the core should have built it, or with fewer columns. */
+  /** Said once when the overlay is built on the page where the core should have built it, or without some positions. */
   onNote?: (n: OverlayNote) => void;
 }
 
-/** Why an overlay was built on the page, how big with every column, and whether only the columns the figures draw from came along. */
+/** Why an overlay was built on the page, and how big it is. */
 export interface OverlayNote {
   why: string;
   rows: number;
   bytes: number;
-  slim: boolean;
   /** Every how many of each unit's positions are kept (1: all); shots, hits and explosions all stay. */
   step: number;
 }
 
-/** Bytes an overlay built on the page may take before it takes only the columns the figures draw from. */
+/** Bytes an overlay built on the page may take before some of the units' positions are left out. */
 export const OVERLAY_PAGE_ROOM = PAGE_COLUMN_ROOM / 2;
-/** Bytes a row of the overlay takes besides its columns: position, time, pair, team, group (and the sort's copy). */
+/** Bytes a row of the overlay takes: position, look, time, lifetime, pair, team, group, its place in the load (and the sort's copy). */
 const OVERLAY_ROW_BYTES = 48;
 
-/** Columns the figures, their shots and explosions read (`gpuTracks/store.ts`, `extras.ts`), and who is on which side. */
-const FIGURE_COLUMNS = new Set([...MOUNT_COLUMNS, ...EVENT_COLUMNS, ...POSTURE_COLUMNS].map((c) => c.toLowerCase()));
-const SIDE_COLUMN = /^(team|side|alive|health|hp|life|roll|speed|unitKind|unitType)$/i;
-
 /**
- * The bytes an overlay of `d` built on the page takes, and which columns it takes along: every one where that fits
- * `room`, else those the figures draw from. Every one at 43 War Thunder battles was 18 million rows of 161 columns on
- * top of the loaded data's: the page's arrays at their end and not one unit drawn (2026-12-21).
+ * The bytes an overlay of `d` built on the page takes, and every how many of each unit's positions fit `room` (1:
+ * all). Its columns are the loaded ones read through each row's place in the load (`finishOverlay`) and take nothing:
+ * copied, those of 43 War Thunder battles were 18 million rows of 161 columns on top of the loaded data's, the page's
+ * arrays at their end and not one unit drawn (2026-12-21).
  */
-export function overlayPageColumns(d: Dataset, room = OVERLAY_PAGE_ROOM): { bytes: number; all: number; keep: ((name: string) => boolean) | null; step: number } {
-  // 4 bytes a column a row: the overlay's columns are, whatever the loaded ones are kept in (1 or 2 for few labels).
-  const per = d.attrs.reduce((n, a) => n + (a.data ? 4 : 0), OVERLAY_ROW_BYTES);
-  if (d.count * per <= room) return { bytes: d.count * per, all: d.count * per, keep: null, step: 1 };
-  const keep = (name: string) => {
-    const n = name.trim();
-    return FIGURE_COLUMNS.has(n.toLowerCase()) || NAME_COLUMN.test(n) || TYPE_COLUMN.test(n) || SIDE_COLUMN.test(n);
-  };
-  const slim = d.attrs.reduce((n, a) => n + (a.data && keep(a.name) ? 4 : 0), OVERLAY_ROW_BYTES);
-  // Not even those fit: every few of each unit's positions (the slim build of 43 War Thunder battles held 18.7 GB, 2026-12-22).
-  const step = d.count * slim <= room ? 1 : Math.ceil((d.count * slim) / room);
-  return { bytes: Math.ceil((d.count * slim) / step), all: d.count * per, keep, step };
+export function overlayPageFit(d: Dataset, room = OVERLAY_PAGE_ROOM): { bytes: number; all: number; step: number } {
+  const all = d.count * OVERLAY_ROW_BYTES;
+  const step = Math.max(1, Math.ceil(all / room));
+  return { bytes: Math.ceil(all / step), all, step };
 }
 
 /**
@@ -219,16 +204,16 @@ export async function buildOverlayAsync(d: Dataset, opts: OverlayOptions, o: Ove
         // The core could not take it: built here and in the worker, as in a browser.
         const why = String((e as Error)?.message ?? e);
         console.warn('figure overlay: the core did not build it, built on the page', why);
-        const fit = overlayPageColumns(d);
-        o.onNote?.({ why, rows: d.count, bytes: fit.all, slim: !!fit.keep, step: fit.step });
-        return buildOverlayAsync(d, { ...opts, columns: fit.keep, thin: overlayThin(d, fit.step) }, { ...o, core: null });
+        const fit = overlayPageFit(d);
+        o.onNote?.({ why, rows: d.count, bytes: fit.all, step: fit.step });
+        return buildOverlayAsync(d, { ...opts, thin: overlayThin(d, fit.step) }, { ...o, core: null });
       }
     }
-    if (opts.columns === undefined) {
-      // On the page from the start (a browser, a small overlay): all its columns where they fit, else the figures'.
-      const fit = overlayPageColumns(d);
-      opts = { ...opts, columns: fit.keep, thin: opts.thin ?? overlayThin(d, fit.step) };
-      if (fit.keep) o.onNote?.({ why: '', rows: d.count, bytes: fit.all, slim: true, step: fit.step });
+    if (opts.thin === undefined) {
+      // On the page from the start (a browser, a small overlay).
+      const fit = overlayPageFit(d);
+      opts = { ...opts, thin: overlayThin(d, fit.step) };
+      if (fit.step > 1) o.onNote?.({ why: '', rows: d.count, bytes: fit.all, step: fit.step });
     }
     if (o.worker !== false && typeof Worker !== 'undefined') {
       try {
@@ -252,7 +237,7 @@ export async function buildOverlayAsync(d: Dataset, opts: OverlayOptions, o: Ove
             go?.();
           } else if (m.kind === 'phase') {
             if (m.done !== undefined && m.total) report({ stage: 'sort', done: m.done, total: m.total });
-          } else if (m.kind === 'done') resolve(m.dataset);
+          } else if (m.kind === 'done') resolve(openColumns(m.dataset));
           else fail(new Error(m.message));
         };
         const fail = (e: Error) => {
@@ -278,7 +263,7 @@ export async function buildOverlayAsync(d: Dataset, opts: OverlayOptions, o: Ove
           local ??= new DatasetBuilder(n);
           local.append(block);
         }
-      }),
+      }, true),
     );
     if (!plan) return null;
     report({ stage: 'sort', done: 0, total: 1 }, true);

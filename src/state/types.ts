@@ -239,13 +239,17 @@ export function boundsRadius(b: Bounds): number {
  */
 export type AttributeKind = 'number' | 'category';
 
-/** Category indices: 32 bits from a page build, 16 from the app's core (`MAX_GROUPS` labels at most, FB12-D1). */
-export type CategoryIds = Uint32Array | Uint16Array;
+/** Category indices: 16 bits from the app's core (`MAX_GROUPS` labels at most, FB12-D1), from a page build as few as the labels need (`data/packed.ts`). */
+export type CategoryIds = Uint32Array | Uint16Array | Uint8Array;
 
 export interface AttributeColumn {
   name: string;
   kind: AttributeKind;
-  /** f32 values, or category indices (32 or 16 bits) reinterpreted through `categories`. */
+  /**
+   * f32 values, or category indices (32, 16 or 8 bits) reinterpreted through `categories`. A column kept packed
+   * (`data/packed.ts`) makes this array when it is read and lets it go again: read rows through `rowReader`, and
+   * write only into an array of the column's own (`ownData`).
+   */
   data: Float32Array | CategoryIds;
   min: number;
   max: number;
@@ -390,6 +394,9 @@ export interface Dataset {
   teamSizes: Uint32Array | null;
 
   attrs: AttributeColumn[];
+
+  /** Each row's place in the dataset this one was made from, on its way from the build (`match/overlay.ts` `finishOverlay` takes it). */
+  fromRow?: Uint32Array;
 
   /**
    * Things the load decided to do differently, in the user's terms.

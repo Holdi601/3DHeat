@@ -36,7 +36,7 @@ export const EV_DEATH = 2;
 export const EV_POSITION = 3;
 
 /** A column's slice: f32 values, or category / id indices. */
-export type ColumnSlice = Float32Array | Uint32Array | Uint16Array;
+export type ColumnSlice = Float32Array | Uint32Array | Uint16Array | Uint8Array;
 
 /** Where the rows are counted. */
 export type Region =

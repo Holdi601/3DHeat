@@ -21,6 +21,7 @@ import { NO_PITCH, NO_PITCH_BELOW, type FigureMesh, type InstanceBatches } from 
 import type { SkinRef } from './skinLayout';
 import { columnsPending, columnsRead } from '../data/columnWant';
 import { markSlicePending, runSlice, sliceLeft, type SliceJob } from '../data/slices';
+import { rowReader } from '../data/packed';
 
 /** The columns the guns are read from (`columnWant.ts`: a load may leave them in the files until asked for). */
 export const MOUNT_COLUMNS: readonly string[] = ['gunId', 'weapon', 'turretYaw', 'turretPitch', 'event'];
@@ -144,8 +145,8 @@ export class Mounts {
     private readonly turrets: (Map<number, GunTrack> | undefined)[],
     /** Per person, its guns' shots by key (`gunfire` rows, time order). */
     private readonly fired: (Map<number, Int32Array> | undefined)[],
-    private readonly yaw: Float32Array,
-    private readonly pitch: Float32Array | null,
+    private readonly yaw: (row: number) => number,
+    private readonly pitch: ((row: number) => number) | null,
   ) {}
 
   /** The rows' times (`Dataset.time`). */
@@ -174,21 +175,21 @@ export class Mounts {
     const r = g.rows;
     const i = lastAtOrBefore(r, time, t);
     if (i < 0) {
-      out.yaw = this.yaw[r[0]];
-      out.pitch = this.pitch ? this.pitch[r[0]] : NaN;
+      out.yaw = this.yaw(r[0]);
+      out.pitch = this.pitch ? this.pitch(r[0]) : NaN;
       return true;
     }
     const a = r[i];
     if (i + 1 >= r.length) {
-      out.yaw = this.yaw[a];
-      out.pitch = this.pitch ? this.pitch[a] : NaN;
+      out.yaw = this.yaw(a);
+      out.pitch = this.pitch ? this.pitch(a) : NaN;
       return true;
     }
     const b = r[i + 1];
     const ta = time[a], tb = time[b];
     const f = tb > ta ? Math.min(1, Math.max(0, (t - ta) / (tb - ta))) : 1;
-    out.yaw = lerp(this.yaw[a], this.yaw[b], f);
-    out.pitch = this.pitch ? lerp(this.pitch[a], this.pitch[b], f) : NaN;
+    out.yaw = lerp(this.yaw(a), this.yaw(b), f);
+    out.pitch = this.pitch ? lerp(this.pitch(a), this.pitch(b), f) : NaN;
     return true;
   }
 
@@ -199,8 +200,8 @@ export class Mounts {
 
   /** Where a `turret` row says its gun points, as written: yaw from its rest, elevation (NaN: none). */
   value(row: number, out: GunNow): void {
-    out.yaw = this.yaw[row];
-    out.pitch = this.pitch ? this.pitch[row] : NaN;
+    out.yaw = this.yaw(row);
+    out.pitch = this.pitch ? this.pitch(row) : NaN;
   }
 
   /** The `gunfire` rows of `person`'s gun `key` (time order), or null. */
@@ -282,27 +283,27 @@ export function* mountsSteps(d: Dataset): Generator<void, Mounts | null, void> {
   const turretWord = ev.categories.findIndex((c) => /^turret$/i.test((c ?? '').trim()));
   const fireWord = ev.categories.findIndex((c) => /^gunfire$/i.test((c ?? '').trim()));
   const bases = wcol?.categories ? Int32Array.from(wcol.categories, (c) => weaponBase(c)) : null;
-  const wd = wcol ? (wcol.data as Uint32Array) : null;
-  const evd = ev.data as Uint32Array;
-  const g = gid.data as Float32Array;
-  const yaw = yawCol ? (yawCol.data as Float32Array) : null;
+  const wd = wcol ? rowReader(wcol) : null;
+  const evd = rowReader(ev);
+  const g = rowReader(gid);
+  const yaw = yawCol ? rowReader(yawCol) : null;
   const persons = Math.max(1, d.personLabels.length);
   const lists: (Map<number, number[]> | undefined)[] = new Array(persons);
   const fires: (Map<number, number[]> | undefined)[] = new Array(persons);
   let any = false;
   for (let r = 0; r < d.count; r++) {
     if ((r & (STEP - 1)) === STEP - 1) yield;
-    const e = evd[r];
+    const e = evd(r);
     const isTurret = e === turretWord && turretWord >= 0;
     if (!isTurret && !(e === fireWord && fireWord >= 0)) continue;
     // No weapon column: every gun is a main gun.
-    const base = bases && wd ? bases[wd[r]] : MAIN_GUN;
-    const gi = g[r];
+    const base = bases && wd ? bases[wd(r)] : MAIN_GUN;
+    const gi = g(r);
     if (base < 0 || !Number.isInteger(gi) || gi < 0 || gi >= 1000) continue;
     const key = base + gi;
     const p = pid ? pid[r] : 0;
     if (isTurret) {
-      if (!yaw || !Number.isFinite(yaw[r])) continue;
+      if (!yaw || !Number.isFinite(yaw(r))) continue;
       const m = (lists[p] ??= new Map());
       let l = m.get(key);
       if (!l) m.set(key, (l = []));
@@ -341,7 +342,7 @@ export function* mountsSteps(d: Dataset): Generator<void, Mounts | null, void> {
     if (f) fired[p] = new Map([...f].map(([k, rows]) => [k, byTime(rows)]));
     yield;
   }
-  const out = new Mounts(d, turrets, fired, yaw ?? new Float32Array(d.count).fill(NaN), pitchCol ? (pitchCol.data as Float32Array) : null);
+  const out = new Mounts(d, turrets, fired, yaw ?? (() => NaN), pitchCol ? rowReader(pitchCol) : null);
   const again = cache.get(d);
   if (again !== undefined && (again.full || !full)) return again.m;
   cache.set(d, { m: out, full });

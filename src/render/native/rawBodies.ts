@@ -16,6 +16,42 @@ import type { PartSender } from "./messageParts";
 
 /** Bodies from this size up go in shared memory (by the IPC 4 ms and more on the page's thread). */
 export const SHARED_RAW_MIN = 128 * 1024;
+/** Bytes copied in one go: under a millisecond, the memory's first touch counted. */
+export const COPY_STEP = 1 << 20;
+/** Milliseconds a task copies before the page's thread goes on with other work. */
+const COPY_TASK_MS = 2;
+
+/** Lets a frame in: a message round trip, not a 4 ms-clamped timeout. */
+function nextTask(): Promise<void> {
+  return new Promise((resolve) => {
+    const ch = new MessageChannel();
+    ch.port1.onmessage = () => {
+      ch.port1.close();
+      resolve();
+    };
+    ch.port2.postMessage(null);
+  });
+}
+
+/**
+ * Copies `from` into `to` in tasks of about `COPY_TASK_MS`: shared memory is new to the page, so each page of it is
+ * mapped at its first write, and a body of tens of megabytes copied whole held a frame 29-34 ms.
+ */
+export async function copyInSteps(
+  to: Uint8Array,
+  from: Uint8Array,
+  pause: () => Promise<void> = nextTask,
+  now: () => number = () => performance.now(),
+): Promise<void> {
+  let t0 = now();
+  for (let at = 0; at < from.byteLength; at += COPY_STEP) {
+    if (at > 0 && now() - t0 >= COPY_TASK_MS) {
+      await pause();
+      t0 = now();
+    }
+    to.set(from.subarray(at, at + COPY_STEP), at);
+  }
+}
 
 export class RawBodies {
   /** Per command: unknown until the first, false once the app said no to it (the IPC from then on). */
@@ -89,7 +125,7 @@ export class RawBodies {
       }
       return this.s.invoke(cmd, body);
     }
-    new Uint8Array(buf, 0, n).set(body);
+    await copyInSteps(new Uint8Array(buf, 0, n), body);
     shared.release(buf);
     try {
       await this.s.invoke("viewport_upload_done", { id: key, cmd });

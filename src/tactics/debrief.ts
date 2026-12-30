@@ -41,6 +41,7 @@ import type { PlanDebrief, MatchHow } from './debriefModel';
 import { figureFor } from '../figures/match';
 import type { PlanTask } from './tasks';
 import { sideOf } from './teams';
+import { cell } from '../data/packed';
 
 // ---------------------------------------------------------------------------
 // The replay's units
@@ -121,16 +122,16 @@ export function replayUnits(d: Dataset, session = -1): ReplayUnit[] {
   for (let i = 0; i < d.count; i++) {
     if (session >= 0 && d.sessionId && d.sessionId[i] !== session) continue;
     const p = d.personId[i];
-    const k = kinds ? kinds[(ev!.data as Uint32Array)[i]] : 'position';
+    const k = kinds ? kinds[cell(ev!, i)] : 'position';
     if (k === 'position' || k === undefined) rows[p].push(i);
     else if (k === 'kill') {
-      const victim = other ? (other.categories![(other.data as Uint32Array)[i]] ?? '') : '';
+      const victim = other ? (other.categories![cell(other, i)] ?? '') : '';
       kills[p].push({ t: time[i], victim });
       if (victim) killedBy.set(victim, { t: time[i], by: d.personLabels[p] });
     } else if (k === 'death' || k === 'destroyed') {
       if (!(p in deathEvent)) deathEvent[p] = time[i];
       if (!killer) continue;
-      const by = (killer.categories![(killer.data as Uint32Array)[i]] ?? '').trim();
+      const by = (killer.categories![cell(killer, i)] ?? '').trim();
       if (by && !/^(nan|null|none|-)$/i.test(by)) killedBy.set(d.personLabels[p], { t: time[i], by });
     } else if (k === 'fire' || k === 'launch') fired[p].push(time[i]);
   }
@@ -138,7 +139,7 @@ export function replayUnits(d: Dataset, session = -1): ReplayUnit[] {
   const textOf = (cols: typeof cats, rs: number[]) => {
     for (const c of cols)
       for (const r of rs.length > 50 ? [rs[0], rs[rs.length >> 1], rs[rs.length - 1]] : rs) {
-        const v = (c.categories![(c.data as Uint32Array)[r]] ?? '').trim();
+        const v = (c.categories![cell(c, r)] ?? '').trim();
         if (v && !/^(nan|null|none|-)$/i.test(v)) return v;
       }
     return '';

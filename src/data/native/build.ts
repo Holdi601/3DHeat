@@ -79,7 +79,7 @@ export function describeBuilt(ds: Dataset, failedFiles: string[]) {
     maxLifetimeGap: ds.maxLifetimeGap,
     personShared: packed(ds.personShared),
     // Category ids as 32 bits whatever they are held in (the app's core holds them in 16): the ids are the build's, the width is storage.
-    attrs: ds.attrs.map((a) => ({ name: a.name, kind: a.kind, min: a.min, max: a.max, categories: a.categories ?? null, data: packed(a.data instanceof Uint16Array ? Uint32Array.from(a.data) : (a.data as Typed)) })),
+    attrs: ds.attrs.map((a) => ({ name: a.name, kind: a.kind, min: a.min, max: a.max, categories: a.categories ?? null, data: packed(a.data instanceof Uint16Array || a.data instanceof Uint8Array ? Uint32Array.from(a.data) : (a.data as Typed)) })),
     bounds: ds.bounds,
     recordingsAligned: ds.recordingsAligned ?? 0,
     series: ds.series ?? null,

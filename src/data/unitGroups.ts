@@ -7,6 +7,7 @@
 
 import type { Dataset } from '../state/types';
 import { personRows } from './flight';
+import { rowReader } from './packed';
 
 /** The legend's groups of units, in its order. */
 export const UNIT_GROUPS = ['fighter', 'dive_bomber', 'torpedo_bomber', 'skip_bomber', 'scout', 'aircraft', 'torpedo', 'bomb', 'rocket', 'depth_charge'] as const;
@@ -34,12 +35,12 @@ export function personUnitGroups(d: Dataset): Uint8Array | null {
   if (kind && idx) {
     const persons = Math.max(1, d.personLabels.length);
     out = new Uint8Array(persons);
-    const k = kind.data as Uint32Array;
-    const ty = type ? (type.data as Uint32Array) : null;
+    const k = rowReader(kind);
+    const ty = type ? rowReader(type) : null;
     for (let p = 0; p < persons; p++) {
       if (idx.start[p + 1] <= idx.start[p]) continue;
       const r = idx.rows[idx.start[p]];
-      const g = unitGroupOf(kind.categories![k[r]] ?? '', ty ? (type!.categories![ty[r]] ?? '') : '');
+      const g = unitGroupOf(kind.categories![k(r)] ?? '', ty ? (type!.categories![ty(r)] ?? '') : '');
       if (g) out[p] = 1 + UNIT_GROUPS.indexOf(g);
     }
     if (!out.some((v) => v)) out = null;

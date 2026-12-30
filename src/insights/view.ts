@@ -18,6 +18,7 @@
 import { SOURCE_COLUMN } from '../data/builder';
 import { matchesSteps } from '../match/matches';
 import type { AttributeColumn, Dataset } from '../state/types';
+import { cell, rowReader } from '../data/packed';
 
 /** More teams than this are names that change from match to match, not sides. */
 const MAX_SIDES = 4;
@@ -44,7 +45,7 @@ export const areSides = (labels: readonly string[]): boolean => named(labels).le
 
 /** The dataset with a category column in the team's place. */
 function* withTeams(ds: Dataset, col: AttributeColumn): Generator<void, Dataset, void> {
-  const src = col.data as Uint32Array;
+  const src = rowReader(col);
   const teamId = new Uint16Array(ds.count);
   const personTeam = ds.personTeam ? new Uint16Array(ds.personTeam.length) : null;
   const seen = personTeam ? new Uint8Array(personTeam.length) : null;
@@ -53,10 +54,10 @@ function* withTeams(ds: Dataset, col: AttributeColumn): Generator<void, Dataset,
     if (lo) yield;
     const hi = Math.min(ds.count, lo + STEP);
     for (let r = lo; r < hi; r++) {
-      teamId[r] = src[r];
-      if (!personTeam || !names[src[r]]) continue;
+      teamId[r] = src(r);
+      if (!personTeam || !names[src(r)]) continue;
       const p = ds.personId![r];
-      if (!seen![p]) [seen![p], personTeam[p]] = [1, src[r]];
+      if (!seen![p]) [seen![p], personTeam[p]] = [1, src(r)];
     }
   }
   return { ...ds, teamId, teamLabels: col.categories!.slice(), personTeam, teamSizes: null, personSlot: null };
@@ -80,7 +81,7 @@ function* severalMaps(ds: Dataset): Generator<void, boolean, void> {
   const mapOf = a.categories!.map((l) => maps.indexOf(file ? (FILE_NAME.exec(l)?.[1] ?? '') : l.trim()));
   const n = new Float64Array(maps.length);
   const step = Math.max(1, Math.floor(ds.count / 200_000));
-  for (let r = 0; r < ds.count; r += step) n[mapOf[(a.data as Uint32Array)[r]]]++;
+  for (let r = 0; r < ds.count; r += step) n[mapOf[cell(a, r)]]++;
   yield;
   const all = n.reduce((x, y, i) => x + (maps[i] ? y : 0), 0);
   return all > 0 && Math.max(...n.map((v, i) => (maps[i] ? v : 0))) < 0.9 * all;
@@ -110,7 +111,7 @@ export function* insightView(from: Dataset, free: boolean): Generator<void, Insi
       for (let r = 0; r < ds.count; r++) {
         if (r && r % STEP === 0) yield;
         const m = ids ? ids[r] : 0;
-        const q = round ? round.data[r] : 0;
+        const q = round ? cell(round, r) : 0;
         if (m !== lastM || !(q === lastR)) {
           const n = q === q ? q : -1;
           const key = `${m}|${n}`;

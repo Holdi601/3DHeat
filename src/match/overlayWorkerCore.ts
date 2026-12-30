@@ -23,6 +23,7 @@ export interface OverlayBlockMessage {
   personIds: Uint32Array;
   teamIds: Uint32Array;
   attrs: Array<{ name: string; kind: 'number' | 'category'; data: Float32Array | Uint32Array }>;
+  from?: SourceBlock['from'];
   /** Labels added since the block before: persons (person · group), teams, and each category column's. */
   personLabels: string[];
   teamLabels: string[];
@@ -76,6 +77,7 @@ export class OverlayBlockEncoder {
       personIds: copy(block.personIds ?? new Uint32Array(block.rows)),
       teamIds: copy(block.teamIds ?? new Uint32Array(block.rows)),
       attrs,
+      ...(block.from ? { from: { ...block.from, rows: copy(block.from.rows), kind: copy(block.from.kind) } } : {}),
       personLabels: block.personLabels.slice(this.persons),
       teamLabels: block.teamLabels.slice(this.teams),
       categories,
@@ -122,6 +124,7 @@ export class OverlaySink {
           ? { name: a.name, kind: 'number', data: a.data as Float32Array }
           : { name: a.name, kind: 'category', data: a.data as Uint32Array, categories: this.cats.get(a.name) ?? [] },
       ),
+      ...(m.from ? { from: m.from } : {}),
       rejected: 0,
     });
   }

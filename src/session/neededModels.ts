@@ -21,6 +21,7 @@ import type { CarPack } from '../race/carPack';
 import { carLabel, type LapTrace } from '../race/lap';
 import type { Dataset } from '../state/types';
 import { packListing, type PackListing } from './assets';
+import { cell } from '../data/packed';
 
 export interface ModelNeeds {
   /** Game -> the pack unit ids drawn as that game's model. */
@@ -53,7 +54,7 @@ export function modelOfKind(kind: string | null | undefined): [string, string] |
 /** The data's name labels for a row: what a unit is called in the recording. */
 function nameOf(cols: Dataset['attrs'], row: number): string {
   for (const a of cols) {
-    const v = a.categories?.[(a.data as Uint32Array)[row]];
+    const v = a.categories?.[cell(a, row)];
     if (v) return v;
   }
   return '';

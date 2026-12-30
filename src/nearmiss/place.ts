@@ -12,6 +12,7 @@ import type { AttributeColumn, Dataset } from '../state/types';
 import { CANON } from '../data/canonical';
 import { dataToWorld } from '../render/pose';
 import { situationWeight, type NearMissSet } from './model';
+import { rowReader } from '../data/packed';
 
 export type MissPlace = 'target' | 'shooter' | 'impact';
 export type MissShow = 'misses' | 'underFire' | 'share';
@@ -95,10 +96,10 @@ export function missWeights(d: Dataset, set: NearMissSet, o: { show: MissShow; c
     const ev = d.attrs.find((a) => a.name === CANON.event && a.kind === 'category');
     if (ev?.categories) {
       const isHit = ev.categories.map((c) => HIT_KINDS.has(c));
-      const ids = ev.data as Uint32Array;
+      const ids = rowReader(ev);
       const sign = o.show === 'share' ? -1 : 1;
       for (let r = 0; r < d.count; r++) {
-        if (!isHit[ids[r]]) continue;
+        if (!isHit[ids(r)]) continue;
         weight[r] = sign;
         distance[r] = 0;
         hitRows.push(r);

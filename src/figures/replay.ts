@@ -78,6 +78,7 @@ import { carryOfWeapon, hiddenRow, loadoutColumns, loadoutFigure, tacticalColumn
 import { drawPlacedGadgets } from './gadgetLayer';
 import { LEAN_MAX, leanFrom, posed, stanceFrom } from './posture';
 import { motionOn } from '../ui/motion';
+import { cell } from '../data/packed';
 
 export const NAME_COLUMN = /^(name|hero|agent|vehicle|vehicle.?name|unit|unit.?name|unit.?type|model|aircraft|plane|tank|ship|craft|loadout|kit|figure)$/i;
 /**
@@ -517,13 +518,13 @@ export class FigureReplay {
       this.lookStamp = stamp;
       this.lookCache.clear();
     }
-    const cat = (c: AttributeColumn) => (row >= 0 ? (c.data as Uint32Array)[row] : -1);
+    const cat = (c: AttributeColumn) => (row >= 0 ? cell(c, row) : -1);
     const team = this.teamOf && row >= 0 ? this.teamOf.id[row] : -1;
     const key = `${team}|${this.sideCols.map(cat).join(',')}|${this.nationCol ? cat(this.nationCol) : -1}`;
     let byKey = this.lookCache.get(ref);
     if (!byKey) this.lookCache.set(ref, (byKey = new Map()));
     if (byKey.has(key)) return byKey.get(key);
-    const name = (c: AttributeColumn) => (row >= 0 ? (c.categories?.[(c.data as Uint32Array)[row]] ?? '') : '');
+    const name = (c: AttributeColumn) => (row >= 0 ? (c.categories?.[cell(c, row)] ?? '') : '');
     const teams = this.sideCols.map(name);
     if (team >= 0 && this.teamOf!.labels[team]) teams.push(this.teamOf!.labels[team]);
     const got = lookFor(ref, { ...ctx, teams, ...(this.nationCol ? { nation: name(this.nationCol) } : {}) }, lookSkin);
@@ -533,7 +534,7 @@ export class FigureReplay {
 
   /** The Mach a row's data gives, NaN when it has none. */
   private machAt(row: number): number {
-    const v = (c: AttributeColumn | null) => (c ? (c.data as Float32Array)[row] : NaN);
+    const v = (c: AttributeColumn | null) => (c ? cell(c, row) : NaN);
     const m = v(this.mach);
     if (Number.isFinite(m)) return m;
     const air = atmosphere(v(this.altitude));
@@ -563,7 +564,7 @@ export class FigureReplay {
       if (dt > 0 && dt <= 30) {
         const units = unitsPerMetreOf(d);
         const dist = Math.hypot(d.px[row] - d.px[last.row], d.py[row] - d.py[last.row], d.pz[row] - d.pz[last.row]) / units;
-        mach = dist / dt / atmosphere(this.altitude ? (this.altitude.data as Float32Array)[row] : NaN).sound;
+        mach = dist / dt / atmosphere(this.altitude ? cell(this.altitude, row) : NaN).sound;
       } else mach = last.mach;
     } else if (!Number.isFinite(mach) && last) mach = last.mach;
     const state = sweepFor(mach, at, last?.state ?? null) ?? last?.state ?? null;
@@ -584,8 +585,8 @@ export class FigureReplay {
   /** A soldier's figure by the gun the row has them hold, and their side's band; the last gun's while they hold a knife or a grenade. */
   private loadoutKind(d: Dataset, row: number): string | null {
     const c = this.loadout!;
-    const w = c.weapon.categories![(c.weapon.data as Uint32Array)[row]] ?? '';
-    const side = c.side ? (c.side.categories![(c.side.data as Uint32Array)[row]] ?? '') : '';
+    const w = c.weapon.categories![cell(c.weapon, row)] ?? '';
+    const side = c.side ? (c.side.categories![cell(c.side, row)] ?? '') : '';
     const p = d.personId ? d.personId[row] : -1;
     const carry = carryOfWeapon(w);
     if (carry) {
@@ -754,9 +755,9 @@ export class FigureReplay {
         if (known !== undefined) return known;
       }
     }
-    const raw = this.names.map((a) => a.categories![(a.data as Uint32Array)[row]] ?? '');
+    const raw = this.names.map((a) => a.categories![cell(a, row)] ?? '');
     const names = raw.map((v, i) => (this.heroCols[i] ? heroColumnName(v) : v));
-    const types = this.types.map((a) => a.categories![(a.data as Uint32Array)[row]] ?? '');
+    const types = this.types.map((a) => a.categories![cell(a, row)] ?? '');
     const key = `${names.join('\u0001')}\u0002${types.join('\u0001')}`;
     let k = this.kinds.get(key);
     if (k === undefined && this.agentOnly) {
@@ -847,7 +848,7 @@ export class FigureReplay {
     const u = this.units ? unitTypeText(this.units, row) : null;
     if (u) return u;
     const cols = this.types.length ? this.types : this.names;
-    return cols.map((a) => a.categories![(a.data as Uint32Array)[row]] ?? '').join('+');
+    return cols.map((a) => a.categories![cell(a, row)] ?? '').join('+');
   }
 
   private readonly specials = new Map<string, string>();
@@ -856,7 +857,7 @@ export class FigureReplay {
   specialOf(d: Dataset, row: number): string {
     if (d !== this.dataset) this.attach(d);
     if (!this.types.length) return '';
-    const key = this.types.map((a) => a.categories![(a.data as Uint32Array)[row]] ?? '').join('');
+    const key = this.types.map((a) => a.categories![cell(a, row)] ?? '').join('');
     let k = this.specials.get(key);
     if (k === undefined) {
       k = /projectile|bullet|\bshell\b|tracer/i.test(key) ? '~projectile' : /explosion/i.test(key) ? '~explosion' : '';
@@ -867,7 +868,7 @@ export class FigureReplay {
 
   /** A column's value at a row: a category's label or the number. */
   private valueAt(a: AttributeColumn, row: number): string | number {
-    return a.kind === 'category' ? (a.categories?.[(a.data as Uint32Array)[row]] ?? '') : (a.data as Float32Array)[row];
+    return a.kind === 'category' ? (a.categories?.[cell(a, row)] ?? '') : cell(a, row);
   }
 
   /** A person figure in the stance the row says (its own variant, else the plain soldier's); others as they are. */
@@ -920,7 +921,7 @@ export class FigureReplay {
   /** The row's stance, a category's label read once. */
   private stanceAt(row: number): Stance | null {
     if (!this.stanceCol) return null;
-    if (this.stanceOf) return this.stanceOf[(this.stanceCol.data as Uint32Array)[row]] ?? null;
+    if (this.stanceOf) return this.stanceOf[cell(this.stanceCol, row)] ?? null;
     return stanceFrom(this.valueAt(this.stanceCol, row));
   }
   private framePeople: PersonMotions | null = null;
@@ -1505,7 +1506,7 @@ export class FigureReplay {
       if (air && o.poses && o.posed && o.posed[i]) {
         fr = frameOfQuat(o.poses.subarray(i * 4, i * 4 + 4), [px, py, pz]);
       } else {
-        const roll = air && this.roll && row >= 0 ? ((this.roll.data as Float32Array)[row] * Math.PI) / 180 : 0;
+        const roll = air && this.roll && row >= 0 ? (cell(this.roll, row) * Math.PI) / 180 : 0;
         const sign = air && row >= 0 ? (MotionModel.of(d)?.rollSign ?? 1) : 1;
         fr = poseFrame({
           x: px,

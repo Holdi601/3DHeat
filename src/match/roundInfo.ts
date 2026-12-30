@@ -19,6 +19,7 @@ import { rowsOf } from '../state/lineage';
 import { endReasonKey, outcomeColumns, roundNumberColumn, WINNER } from '../data/outcome';
 import { TEAM_RAW } from '../data/teamSides';
 import { roundsOf } from './rounds';
+import { cell, rowReader } from '../data/packed';
 
 /** How a round ended, as the icon that says it: a Siege defuser is its bomb. */
 export type RoundEndKind = 'elimination' | 'bomb' | 'defuse' | 'time' | 'objective' | 'surrender' | 'draw' | 'other';
@@ -248,7 +249,7 @@ function* build(d: Dataset): Generator<void, RoundPlan | null, void> {
   const { slots, slotOf } = which;
 
   const phaseCol = cat(PHASE);
-  const phaseIds = phaseCol?.data as Uint32Array | undefined;
+  const phaseIds = phaseCol ? rowReader(phaseCol) : undefined;
   // 1 a preparation, 2 the action or what follows it, 0 not said.
   const phases = phaseCol ? phaseCol.categories!.map((c) => (!c.trim() ? 0 : PREPARATION.test(c.trim()) ? 1 : 2)) : null;
   // CS2's clock counts from the end of the freeze time: below zero is the preparation, in a table without a phase.
@@ -273,7 +274,7 @@ function* build(d: Dataset): Generator<void, RoundPlan | null, void> {
       })
     : null;
   const deathsSaid = !!kinds?.includes(2);
-  const eventIds = eventCol?.data as Uint32Array | undefined;
+  const eventIds = eventCol ? rowReader(eventCol) : undefined;
 
   const start = new Float64Array(slots).fill(Infinity);
   const end = new Float64Array(slots).fill(-Infinity);
@@ -290,7 +291,7 @@ function* build(d: Dataset): Generator<void, RoundPlan | null, void> {
   const named = new Map<string, number>();
   const played = new Map<string, number>();
   const count = (into: Map<string, number>, col: AttributeColumn | null, at: string, i: number): void => {
-    const n = col?.categories![col.data[i]];
+    const n = col?.categories![cell(col, i)];
     if (n) into.set(at + n, (into.get(at + n) ?? 0) + 1);
   };
   let lastSlot = -1;
@@ -304,13 +305,13 @@ function* build(d: Dataset): Generator<void, RoundPlan | null, void> {
     const t = time[i];
     if (t < start[s]) start[s] = t;
     if (t > end[s]) end[s] = t;
-    const phase = phases ? phases[phaseIds![i]] : clockCol ? (clockCol.data[i] < 0 ? 1 : 2) : 0;
+    const phase = phases ? phases[phaseIds!(i)] : clockCol ? (cell(clockCol, i) < 0 ? 1 : 2) : 0;
     if (phase === 1) prepared[s] = 1;
     else if (phase === 2 && t < live[s]) live[s] = t;
     const team = d.teamId ? d.teamId[i] : -1;
     if (team >= 0 && team < teams) {
       if (wonCol) {
-        const w = wonCol.data[i];
+        const w = cell(wonCol, i);
         if (w === w && phase !== 1) {
           seen![s * teams + team]++;
           if (w >= 0.5) wins![s * teams + team]++;
@@ -330,11 +331,11 @@ function* build(d: Dataset): Generator<void, RoundPlan | null, void> {
         lastSlot = s;
       }
     }
-    if (reasonCol && reason[s] < 0 && reasonCol.categories![reasonCol.data[i]]) reason[s] = reasonCol.data[i];
-    if (winnerCol && winnerName[s] < 0 && winnerCol.categories![winnerCol.data[i]]) winnerName[s] = winnerCol.data[i];
-    if (siteCol && site[s] < 0 && siteCol.categories![siteCol.data[i]]) site[s] = siteCol.data[i];
+    if (reasonCol && reason[s] < 0 && reasonCol.categories![cell(reasonCol, i)]) reason[s] = cell(reasonCol, i);
+    if (winnerCol && winnerName[s] < 0 && winnerCol.categories![cell(winnerCol, i)]) winnerName[s] = cell(winnerCol, i);
+    if (siteCol && site[s] < 0 && siteCol.categories![cell(siteCol, i)]) site[s] = cell(siteCol, i);
     if (kinds) {
-      const k = kinds[eventIds![i]];
+      const k = kinds[eventIds!(i)];
       if (k) events.push({ slot: s, kind: k, row: i });
     }
   }
@@ -426,7 +427,7 @@ function* build(d: Dataset): Generator<void, RoundPlan | null, void> {
       r.people.set(p, n);
     };
     if (kind === 1) {
-      const other = otherCol ? otherCol.data[row] : -1;
+      const other = otherCol ? cell(otherCol, row) : -1;
       r.marks.push({ kind: 'kill', time: time[row], team, person });
       r.first ??= { killer: person, victim: other >= 0 ? (otherCol!.categories![other] ?? '') : '', time: time[row] };
       add(person, 0);
@@ -438,7 +439,7 @@ function* build(d: Dataset): Generator<void, RoundPlan | null, void> {
     } else {
       r.marks.push({ kind: kind === 3 ? 'plant' : kind === 4 ? 'defuse' : 'bomb', time: time[row], team, person });
       // CS2 names the zone the planter stood in ("BombsiteB"), not a site.
-      if (kind === 3 && !r.site && placeCol) r.site = /bomb.?site.?([a-c])\b/i.exec(placeCol.categories![placeCol.data[row]] ?? '')?.[1]?.toUpperCase() ?? '';
+      if (kind === 3 && !r.site && placeCol) r.site = /bomb.?site.?([a-c])\b/i.exec(placeCol.categories![cell(placeCol, row)] ?? '')?.[1]?.toUpperCase() ?? '';
     }
   }
   yield;

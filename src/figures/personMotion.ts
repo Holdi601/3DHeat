@@ -26,6 +26,7 @@ import { gaitStride, SPEED_STEPS, speedQ } from './personRig';
 import { MotionModel, positionRows } from './motion';
 
 import { AIR_COLUMNS, CROUCH_COLUMNS, DOWN_COLUMNS, GROUND_COLUMNS, POSTURE_COLUMNS, PRONE_COLUMNS } from '../data/postureColumns';
+import { cell } from '../data/packed';
 
 export { POSTURE_COLUMNS };
 
@@ -149,8 +150,8 @@ export function stanceCode(c: PostureColumns | null, row: number): number | null
 /** The stance word's code in a row; null where there is no word or it says none. */
 function wordCode(c: PostureColumns, row: number): number | null {
   if (!c.stance) return null;
-  if (c.codes) return c.codes[(c.stance.data as Uint32Array)[row]] ?? null;
-  const s = stanceFrom((c.stance.data as Float32Array)[row]);
+  if (c.codes) return c.codes[cell(c.stance, row)] ?? null;
+  const s = stanceFrom(cell(c.stance, row));
   return s ? CODE[s] : null;
 }
 
@@ -192,7 +193,7 @@ export function postureSign(c: PostureColumns | null, row: number): PostureSign 
 
 function leanAt(c: PostureColumns, row: number): number {
   if (!c.lean) return 0;
-  return c.leans ? (c.leans[(c.lean.data as Uint32Array)[row]] ?? 0) : leanFrom((c.lean.data as Float32Array)[row]);
+  return c.leans ? (c.leans[cell(c.lean, row)] ?? 0) : leanFrom(cell(c.lean, row));
 }
 
 /** The level a row says (0 standing, 1 crouched, 2 lying); NaN where it says none. */
@@ -525,7 +526,7 @@ function* posture(d: Dataset, c: PostureColumns | null, out: PersonTrack, every:
     for (let i = every.from; i < every.to; i++) {
       if (i % WORK === WORK - 1) yield;
       const k = every.rows[i];
-      if (!own || own[ids![k]]) rows.push(k);
+      if (!own || own[ids!(k)]) rows.push(k);
     }
     if (rows.length) {
       t = Float64Array.from(rows, (k) => d.time![k]);
@@ -791,7 +792,7 @@ export class PersonMotions {
     const rows: number[] = [];
     for (let k = by.start[p]; k < by.start[p + 1]; k++) {
       const r = by.rows[k];
-      if ((!own || own[ids![r]]) && Number.isFinite(this.d.px[r]) && (!rows.length || this.d.time![r] - this.d.time![rows[rows.length - 1]] > 1e-3)) rows.push(r);
+      if ((!own || own[ids!(r)]) && Number.isFinite(this.d.px[r]) && (!rows.length || this.d.time![r] - this.d.time![rows[rows.length - 1]] > 1e-3)) rows.push(r);
     }
     return { rows, from: 0, to: rows.length };
   }

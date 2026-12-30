@@ -32,6 +32,7 @@ import { deadAt, deathsSoon } from '../data/deaths';
 import { pointAt, recordedColumns, slotsAt, withSlots } from '../ranges/recorded';
 import { detectRangeGame, type GameCatalogue } from '../ranges/catalog';
 import { gameSensors, sensorsFor, type SensorSpec } from '../ranges/sensors';
+import { cell } from '../data/packed';
 
 export type Vec3 = [number, number, number];
 
@@ -380,7 +381,7 @@ export function locksAt(d: Dataset, row: number): { persons: number[]; range: nu
   if (fin(cols.lockMode, row, 1) === 0) return null;
   const persons: number[] = [];
   for (const col of cols.locked) {
-    const id = (col.categories?.[(col.data as Uint32Array)[row]] ?? '').trim().toLowerCase();
+    const id = (col.categories?.[cell(col, row)] ?? '').trim().toLowerCase();
     const other = id ? cols.byId.get(id) : undefined;
     if (other !== undefined) persons.push(other);
   }
@@ -870,7 +871,7 @@ export class TacticalLayer {
       if (inScope(aids.links, tr)) {
         for (const col of [cols.parent, cols.next]) {
           if (!col) continue;
-          const id = (col.categories?.[(col.data as Uint32Array)[row]] ?? '').trim().toLowerCase();
+          const id = (col.categories?.[cell(col, row)] ?? '').trim().toLowerCase();
           const other = id ? cols.byId.get(id) : undefined;
           const q = other !== undefined ? pos.get(other) : undefined;
           if (!q) continue;
@@ -885,7 +886,7 @@ export class TacticalLayer {
         let drawn = false;
         if (lockOn) {
           for (const col of cols.locked) {
-            const id = (col.categories?.[(col.data as Uint32Array)[row]] ?? '')
+            const id = (col.categories?.[cell(col, row)] ?? '')
               .trim()
               .toLowerCase();
             const other = id ? cols.byId.get(id) : undefined;
@@ -910,7 +911,7 @@ export class TacticalLayer {
           }
         }
         if (cols.focused) {
-          const id = (cols.focused.categories?.[(cols.focused.data as Uint32Array)[row]] ?? '')
+          const id = (cols.focused.categories?.[cell(cols.focused, row)] ?? '')
             .trim()
             .toLowerCase();
           const other = id ? cols.byId.get(id) : undefined;

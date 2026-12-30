@@ -40,8 +40,21 @@ Shown above the **Load** button once the rows have been counted.
 | Group | 2 | When mapped |
 | Session | 4 | When mapped |
 | `Source file` | 4 | When more than one file is loaded |
-| Each filter column | 4 | Per ticked *Keep for filtering* column. In the app's core a text (category) column is 2 (below) |
+| Each filter column | up to 4 | Per ticked *Keep for filtering* column, as the check counts it. A load of 65,536 rows or more then holds what the values need (below). In the app's core a text (category) column is 2 |
 | Each column the load adds | 4 | *Event type*, *Player or AI*, *Vehicle class*, *Target class* when a kept column can give them, and 9 value columns (costs, totals, net, where the price came from) when a kept column names a vehicle or a weapon. The four category ones are 2 in the app's core |
+
+**Columns are kept packed** (`src/data/packed.ts`, 65,536 rows and up). A converted match is wide and mostly empty: most rows are positions, and the columns of shots, hits and damage hold a value on a few rows in a hundred. So the tab keeps a column as what it is:
+
+| A column where | Is kept as | Bytes a row |
+|---|---|---|
+| every row is the same | that value | 0 |
+| few rows hold a value | a bit a row, a count every 32 rows, and the values | 0.25 and the values |
+| text, up to 256 different values (65,536) | ids of one byte (two) | 1 (2) |
+| anything else | the values | 4 |
+
+Two columns with the same contents (a vehicle's id, its name, its short name) are held once. Measured on made-up War Thunder battles of 154 columns (`src/data/pageMemory.perf.test.ts`, 1.2 million rows): the load holds 206 bytes a row where it held 667, and with the figure overlay and all the Match tab works out from it 287 instead of 1,359. The figure overlay keeps which loaded row each of its rows is, and reads the loaded columns through it.
+
+In the code, `column.data` still gives the whole array: it is made when asked for and let go 10 to 20 seconds after its last use. What reads single rows, or goes through millions of them, asks for `rowReader(column)` or `cell(column, row)`, which make no array; what writes into a column takes `ownData(column)`. `src/data/wideLoadMemory.test.ts` fails when the Match tab's work makes a whole array again.
 
 The **peak** adds what the load needs only transiently - 8 bytes of 64-bit time while merging, 12 bytes of sort keys and indices, 4 bytes of permutation scratch (all three when time is mapped), and 4 bytes while the group column is still 32-bit - and multiplies the sum by **1.6**, for the Parquet decoder's working set, the copies that trim a column to length and memory released but not yet returned. Measured on real loads (2026-12-12): 60 War Thunder matches (18.9 million rows) peaked at 334 bytes a row against an itemised 372, 20 of them read without row counts at 424, 30 CS2 matches at 158 against 172; in Edge, 36 War Thunder matches (11.9 million rows) took 6.7 GB in the page's process and 7.3 GB over all of the browser's, against 6.71 GB estimated with 1.4. The factor was 2.0 until then, from a time when each column's oversized first buffer was kept to the end of the load; it refused loads that needed half the memory it claimed.
 
@@ -140,7 +153,7 @@ The desktop app is bound by the machine only: its memory, its graphics card and 
 | What | App | Browser |
 |---|---|---|
 | Rows of a load | Built in the app's core for every kind of file (Parquet, `.3dheat`, CSV, Tacview, OCAP, the geo formats, ISO-8601 times, mixes), judged against what the machine has free, less a margin of 5 % of it (2 to 4 GB) | Built in the tab, judged against the RAM budget, at most 12 GB |
-| Category ids | 2 bytes a row in the core (16-bit ids, every category column) | 4 bytes a row |
+| Category ids | 2 bytes a row in the core (16-bit ids, every category column) | 1, 2 or 4 bytes a row, as many as the values need; less where most rows hold the same one |
 | The page's copy of the rows | What free memory leaves beside the core, within what a page's arrays hold (below); past it every k-th row, while the core and the GPU hold every row. When the columns would take over 6 GB of the page, those no view reads by itself (raw values, sight and lock points, engine gauges) stay in the files first; the Filters panel lists them and reads one when it is picked | The rows themselves |
 | Hits of the vehicle-hit analysis | In the core, within the machine's free memory less the same margin | Half the RAM budget, at most 3.5 GB |
 | Figure models | A quarter of the machine's free memory (the figures kept counted as free), at least 512 MB, and at most the card's own share for them. The page lets a model's vertices go once they are on the card and asks for them again when the card has given them up; a match unloaded gives all of them back | A quarter of what the browser says (at most 8 GB), at most 2 GB |

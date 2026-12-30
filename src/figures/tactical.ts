@@ -27,6 +27,7 @@ import type { Kitbag, Stance } from './infantry';
 import type { GadgetKind } from './gadgets';
 import { personRows } from '../data/flight';
 import { operatorFigureName, operatorOf, operatorSlug } from './operators';
+import { cell, rowReader } from '../data/packed';
 
 /**
  * The band colours of the two sides, fixed, beside the team's colour: attack
@@ -295,7 +296,7 @@ export function tacticalColumns(d: Dataset): TacticalColumns | null {
 /** A category column's text at a row ('' for none). */
 export function textAt(a: AttributeColumn | null, row: number): string {
   if (!a || row < 0) return '';
-  return a.categories?.[(a.data as Uint32Array)[row]] ?? '';
+  return a.categories?.[cell(a, row)] ?? '';
 }
 
 function sideOf(text: string): 'attack' | 'defense' | null {
@@ -395,9 +396,9 @@ export function operatorLabel(d: Dataset, person: number, time: number): string 
     else hi = mid;
   }
   const row = idx.rows[Math.max(a, lo - 1)];
-  const op = c.operator.data as Uint32Array;
-  const roleId = c.role ? (c.role.data as Uint32Array)[row] : -1;
-  const key = op[row] * 65536 + (roleId + 1);
+  const op = rowReader(c.operator);
+  const roleId = c.role ? cell(c.role, row) : -1;
+  const key = op(row) * 65536 + (roleId + 1);
   let cache = labelCache.get(d);
   if (!cache) labelCache.set(d, (cache = new Map()));
   let s = cache.get(key);

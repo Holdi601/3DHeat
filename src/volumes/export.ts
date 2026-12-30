@@ -15,6 +15,7 @@ import { sourceSeconds } from '../data/reshape';
 import type { Scope, StatsResult } from './stats';
 import { FULL_SCOPE, prepareStats, shownRow, yieldToPage } from './stats';
 import { compiled, compiledContains, selection, selectionHolds, type Volume } from './volume';
+import { cell } from '../data/packed';
 
 export type ExportFormat = 'csv' | 'parquet';
 
@@ -113,8 +114,8 @@ export function exportColumns(ds: Dataset, volumes: readonly Volume[]): OutColum
   for (const a of ds.attrs) {
     if (taken.has(a.name)) continue;
     taken.add(a.name);
-    if (a.kind === 'category') cols.push({ name: a.name, kind: 'string', value: (r) => a.categories?.[(a.data as Uint32Array)[r]] ?? '' });
-    else cols.push({ name: a.name, kind: 'number', value: (r) => (a.data as Float32Array)[r] });
+    if (a.kind === 'category') cols.push({ name: a.name, kind: 'string', value: (r) => a.categories?.[cell(a, r)] ?? '' });
+    else cols.push({ name: a.name, kind: 'number', value: (r) => cell(a, r) });
   }
   // Which visible volumes hold the row, by name.
   const vis = volumes.filter((v) => v.visible).map((v) => ({ name: v.name, c: compiled(v) }));

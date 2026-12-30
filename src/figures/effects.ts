@@ -16,6 +16,7 @@ import type { Dataset } from '../state/types';
 import { CATALOG } from './catalog';
 import { place, TemplateCache, type Template } from './kit';
 import { tacticalColumns } from './tactical';
+import { rowReader } from '../data/packed';
 
 export const EFFECTS: Record<string, { figure: string; seconds: number }> = {
   smoke: { figure: 'cs2-smoke', seconds: 18 },
@@ -57,16 +58,16 @@ function effectRows(d: Dataset): EffectRows | null {
     cache.set(d, null);
     return null;
   }
-  const ids = col.data as Uint32Array;
+  const ids = rowReader(col);
   const rows: number[] = [];
-  for (let i = 0; i < d.count; i++) if (kinds[ids[i]]) rows.push(i);
+  for (let i = 0; i < d.count; i++) if (kinds[ids(i)]) rows.push(i);
   rows.sort((a, b) => d.time![a] - d.time![b]);
   const left = (r: number) => nextRoundAt(d, d.sessionId ? d.sessionId[r] : -1, d.time![r]) - d.time![r];
   const out: EffectRows = {
     rows: Uint32Array.from(rows),
     times: Float64Array.from(rows.map((r) => d.time![r])),
-    figures: rows.map((r) => kinds[ids[r]]!.figure),
-    seconds: Float32Array.from(rows.map((r) => Math.min(kinds[ids[r]]!.seconds, left(r)))),
+    figures: rows.map((r) => kinds[ids(r)]!.figure),
+    seconds: Float32Array.from(rows.map((r) => Math.min(kinds[ids(r)]!.seconds, left(r)))),
   };
   cache.set(d, out);
   return out;
