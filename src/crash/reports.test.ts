@@ -41,6 +41,9 @@ function relay(answers: Array<{ status: number; body?: unknown; headers?: Record
   return { f, calls };
 }
 
+/** The reports sent (the relay is also asked once what it can do). */
+const sent = (f: { mock: { calls: unknown[][] } }) => f.mock.calls.filter((c) => !String(c[0]).endsWith('/hello')).length;
+
 beforeEach(() => {
   vi.resetModules();
   vi.stubGlobal('localStorage', memoryStorage());
@@ -100,11 +103,11 @@ describe('kept reports', () => {
     mod.useCrashReports.setState({ send: true });
     await mod.sendPending();
     // Two problems: two sends; the repeat is marked, not sent.
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(sent(fetchMock)).toBe(2);
     const kept = await mod.listReports();
     expect(kept.map((r) => r.issue).sort()).toEqual([0, 9, 9]);
     await mod.sendPending();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(sent(fetchMock)).toBe(2);
   });
 
   it('sending is on by default, and the choice is kept', async () => {
@@ -161,7 +164,7 @@ describe('startAppSending', () => {
     (globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = { invoke };
     const stop = startAppSending();
     await vi.advanceTimersByTimeAsync(APP_SEND_EVERY_MS + 10);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sent(fetchMock)).toBe(1);
     expect(kept[0].issue).toBe(5);
     stop();
   });

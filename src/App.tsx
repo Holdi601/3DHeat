@@ -5,6 +5,7 @@ import { notePick } from './usage/hooks';
 import { installUsage, setUsageEngine } from './usage/track';
 import { UsageHost } from './ui/usage/UsageUI';
 import { CrashHost } from './ui/crash/CrashUI';
+import { ReportsHost } from './ui/reports/ReportsWindow';
 import { restoreWorkspace, startWorkspaceKeep } from './session/workspaceKeep';
 import { RestoredBar } from './ui/panels/RestoredBar';
 import { installCrashCapture, reportProblem, setCrashEngine } from './crash/capture';
@@ -870,6 +871,7 @@ export function App() {
         <LevelsFolderHost />
         <UsageHost />
         <CrashHost />
+        <ReportsHost />
         <div className="timeline-bar">{vehicleTab || globeTab ? null : planTab ? <>{docks && <TravelCharts />}<BoardBar charts={docks} /></> : raceTab ? <RaceBar /> : <>{docks && <ChartsBar />}<Timeline rows={docks ? <Transport /> : undefined} /></>}</div>
       </div>
     </EngineContext.Provider>

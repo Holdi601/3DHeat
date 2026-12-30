@@ -79,7 +79,8 @@
           "mesa-vulkan-drivers"
         ],
         "files": {
-          "/usr/share/applications/3dheat-library.desktop": "linux/3dheat-library.desktop"
+          "/usr/share/applications/3dheat-library.desktop": "linux/3dheat-library.desktop",
+          "/usr/share/applications/3dheat-problem-report.desktop": "linux/3dheat-problem-report.desktop"
         }
       },
       "rpm": {

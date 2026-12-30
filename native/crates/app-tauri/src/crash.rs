@@ -171,7 +171,9 @@ fn scrubbers() -> &'static [(regex::Regex, &'static str)] {
             (r#"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}"#, "<email>"),
             (r#"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[A-Z0-9]{16})\b"#, "<redacted>"),
             (r#"(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{12,}"#, "$1 <redacted>"),
-            (r#"(?i)\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|auth|key)(\s*[:=]\s*)("?)[^\s"';,&]+"#, "$1$2$3<redacted>"),
+            // As JSON writes it (also escaped), and as `access_token=...`.
+            (r#"(?i)(\\*")([\w-]*(?:password|passwd|pwd|secret|token|key|auth))(\\*"\s*:\s*\\*")[^"\\]*"#, "$1$2$3<redacted>"),
+            (r#"(?i)\b((?:[\w-]+[_-])?(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|auth|key))(\s*[:=]\s*)("?)[^\s"';,&]+"#, "$1$2$3<redacted>"),
             // Long hex or base64 runs: keys, tokens, fingerprints of files.
             (r#"(?i)\b[0-9a-f]{32,}\b"#, "<hex>"),
             (r#"\b[A-Za-z0-9+/]{40,}={0,2}"#, "<redacted>"),
@@ -368,10 +370,16 @@ pub fn update_in(dir: &Path, id: &str, seen: Option<bool>, issue: Option<u64>, a
 
 // ------------------------------------------------------------------ commands
 
-/// The reports kept, newest first (`{ id, savedAt, seen, issue, attempts, report }`).
+/// The reports kept, newest first (`{ id, savedAt, seen, issue, attempts, report }`). The page asks at its start, so
+/// this start worked (`report_kit::page_runs`).
 #[tauri::command]
-pub fn crash_list() -> Vec<Value> {
-    list_in(&dir())
+pub async fn crash_list() -> Vec<Value> {
+    tauri::async_runtime::spawn_blocking(|| {
+        crate::report_kit::page_runs();
+        list_in(&dir())
+    })
+    .await
+    .unwrap_or_default()
 }
 
 /// A report the page made (a JavaScript error, a GPU device lost, the viewport stalled); its id.
@@ -1014,6 +1022,8 @@ mod tests {
             ("peer 203.0.113.9:443 and [fe80::1:2:3]:9 and 2001:db8:0:0:1:2:3:4", "peer <ip> and <ip> and <ip>"),
             ("mail someone@example.org now", "mail <email> now"),
             ("token=abcdef123456 next", "token=<redacted> next"),
+            (r#"{"accessToken":"abc.def","n":1}"#, r#"{"accessToken":"<redacted>","n":1}"#),
+            ("access_token=abcdef next", "access_token=<redacted> next"),
             ("Bearer abcdefghijklmnopqrstuvwxyz", "Bearer <redacted>"),
             ("fingerprint 0123456789abcdef0123456789abcdef01 seen", "fingerprint <hex> seen"),
             ("blob QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVphYmNkZWZnaGlq== end", "blob <redacted> end"),

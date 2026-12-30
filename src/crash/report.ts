@@ -151,7 +151,9 @@ const SCRUBBERS: Array<[RegExp, string]> = [
   [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abpr]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9_-]{20,}|AKIA[A-Z0-9]{16})\b/g, '<redacted>'],
   [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/g, '<redacted>'],
   [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{12,}/gi, '$1 <redacted>'],
-  [/\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|auth|key|fp)(\s*[:=]\s*)("?)[^\s"';,&]+/gi, '$1$2$3<redacted>'],
+  // As JSON writes it (also escaped), and as `access_token=...`.
+  [/(\\*")([\w-]*(?:password|passwd|pwd|secret|token|key|auth))(\\*"\s*:\s*\\*")[^"\\]*/gi, '$1$2$3<redacted>'],
+  [/\b((?:[\w-]+[_-])?(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|auth|key)|fp)(\s*[:=]\s*)("?)[^\s"';,&]+/gi, '$1$2$3<redacted>'],
   // Long hex or base64 runs: keys, tokens, fingerprints of files.
   [/\b[0-9a-f]{32,}\b/gi, '<hex>'],
   // Addresses: IPv4 (with a port), IPv6.
@@ -171,8 +173,14 @@ export function scrub(text: string, redact: readonly string[] = []): string {
   return out;
 }
 
+/** The rules alone, for a long text (`reports/redact.ts` takes the names out of it). */
+export function scrubRules(text: string): string {
+  for (const [re, to] of SCRUBBERS) text = text.replace(re, to);
+  return text;
+}
+
 /** Names worth replacing: at least 3 characters, not a number, longest first (a name inside another). */
-export function redactable(names: readonly string[]): string[] {
+export function redactable(names: readonly string[], most = 5000): string[] {
   const seen = new Set<string>();
   for (const n of names) {
     const v = typeof n === 'string' ? n.trim() : '';
@@ -182,7 +190,7 @@ export function redactable(names: readonly string[]): string[] {
     const stem = v.replace(/\.[A-Za-z0-9]{1,8}(\.gz)?$/, '');
     if (stem.length >= 3 && stem !== v) seen.add(stem);
   }
-  return [...seen].sort((a, b) => b.length - a.length).slice(0, 5000);
+  return [...seen].sort((a, b) => b.length - a.length).slice(0, most);
 }
 
 /** A short name counts as a word of its own only: a player called "ram" made "f<name>e" of every "frame". */

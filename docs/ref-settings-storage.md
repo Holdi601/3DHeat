@@ -8,7 +8,7 @@ nav_order: 5
 
 # Stored settings
 
-What the viewer keeps in your browser (`localStorage`) between visits. Nothing of it is sent anywhere, except problem reports while they are switched on ([Problem reports](crash-reports.md)). Clearing the site data in the browser removes it all.
+What the viewer keeps in your browser (`localStorage`) between visits. Nothing of it is sent anywhere, except problem reports while they are switched on and what you send yourself with **Reports** ([Problem reports](crash-reports.md)). Clearing the site data in the browser removes it all.
 
 | Key | Holds | Code |
 |---|---|---|
@@ -87,6 +87,8 @@ What the viewer keeps in your browser (`localStorage`) between visits. Nothing o
 | `heat3d.volumeContours` |  | `src/render/volumeContours.ts` |
 | `heat3d.wheel` |  | `src/state/store.ts` |
 | `heat3d.workspace` | the open workspace: tab, mode, camera, settings, tactics and which files were loaded, restored after a reload | `src/session/workspaceKeep.ts` |
+| `heat3d.reports.mine` | the reports you wrote, with their answers, until you delete them or 30 days after they are closed (in a browser; the app keeps them in its data folder) | `src/reports/vault.ts` |
+| `heat3d.reports.reporter` | a random key that proves these reports are this browser's | `src/reports/vault.ts` |
 | `heat3d.workspace.restoring` | set while a restore loads data, so a restore that crashes the page is not tried again | `src/session/workspaceKeep.ts` |
 
 Heat settings, filters and the view mode are not kept: they start fresh with each load.

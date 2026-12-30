@@ -23,6 +23,7 @@ import { raceClock, useRaceStore } from '../../state/raceStore';
 import { useReplayStore } from '../../state/replayStore';
 import { applyView, captureView, useSavedViews } from '../../state/savedViews';
 import { useStore } from '../../state/store';
+import { openReports } from '../../reports/store';
 import { useInspectStore } from '../../state/inspectStore';
 import type { ViewMode } from '../../state/types';
 import { toggleLockedFullscreen } from '../browserKeys';
@@ -450,6 +451,7 @@ export function buildCommands(engine: Engine | null): Command[] {
   action('games', t('games.cmd'), () => openGames(), undefined, t('games.cmdWords'));
   action('sheet', t('shell.cmd.sheet'), () => useShell.getState().setSheet(true), keysOf('sheet'));
   action('help', t('shell.cmd.help'), () => useHelpStore.getState().toggle(), keysOf('help'));
+  action('reports', `${t('reports.title')}: ${t('reports.words')}`, () => openReports('new'), undefined, t('reports.cmdWords'));
   action('fullscreen', t('heat.viewPanel.camera.fullscreen'), () => toggleLockedFullscreen());
   action('settings', t('shell.settings.title'), () => useShell.getState().setSettings(true), keysOf('settings'));
   action('devTools', devToolsOn() ? t('shell.dev.cmdHide') : t('shell.dev.cmdShow'), () => useShell.getState().setDevTools(!devToolsOn()), undefined, t('shell.dev.cmdWords'));

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The viewer's windows (the first one, \"main\", and the ones the Library opens, \"viewer-N\": open_viewer), loaded from the app's own loopback server: core events and the app's commands (core_endpoint, shared_echo, host_memory, the system check, the update notice, the native viewport's - each window its own -, the folder picker, the levels folder (levels_status, levels_choose), the Library's viewer windows, hosting a session, the crash reports kept on this machine: crash_list, crash_save, crash_update, crash_folder; the workspace's files kept for the next page: workspace_files_keep; the assistant's key kept by the system and its requests: ai_here, ai_key_keep, ai_key_forget, ai_send, ai_stop; the main window's X asked of the page first: close_seen, close_quit). The native core itself is reached over that server, not through commands. The updater plugin's own commands are not granted: the app's update commands use it from Rust.",
+  "description": "The viewer's windows (the first one, \"main\", and the ones the Library opens, \"viewer-N\": open_viewer), loaded from the app's own loopback server: core events and the app's commands (core_endpoint, shared_echo, host_memory, the system check, the update notice, the native viewport's - each window its own -, the folder picker, the levels folder (levels_status, levels_choose), the Library's viewer windows, hosting a session, the crash reports kept on this machine: crash_list, crash_save, crash_update, crash_folder; what a report's ZIP holds of this machine, and the ZIPs waiting to be sent: report_parts, report_dumps, report_dump, reports_read, reports_write, reports_zip_add, reports_zip_read, reports_zip_keep; the workspace's files kept for the next page: workspace_files_keep; the assistant's key kept by the system and its requests: ai_here, ai_key_keep, ai_key_forget, ai_send, ai_stop; the main window's X asked of the page first: close_seen, close_quit). The native core itself is reached over that server, not through commands. The updater plugin's own commands are not granted: the app's update commands use it from Rust.",
   "windows": [
     "main",
     "viewer-*"
@@ -66,6 +66,14 @@
     "allow-crash-save",
     "allow-crash-update",
     "allow-crash-folder",
+    "allow-report-parts",
+    "allow-report-dumps",
+    "allow-report-dump",
+    "allow-reports-read",
+    "allow-reports-write",
+    "allow-reports-zip-add",
+    "allow-reports-zip-read",
+    "allow-reports-zip-keep",
     "allow-workspace-files-keep"
   ],
   "remote": {

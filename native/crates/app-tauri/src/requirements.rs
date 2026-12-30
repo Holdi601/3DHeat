@@ -94,6 +94,15 @@ pub fn open_url(url: &str) -> Result<(), String> {
 /// the exit code 1 when something the app needs is missing, else 0.
 pub fn cli(args: &[String]) -> i32 {
     let checks = run();
+    if args.iter().any(|a| a == "--json") {
+        // For a problem report (`report_kit.rs`).
+        let text = serde_json::json!({ "memoryBytes": heat3d_core::memory::total_bytes(), "threads": std::thread::available_parallelism().map_or(0, |n| n.get()), "checks": checks }).to_string();
+        match args.iter().position(|a| a == "--report").and_then(|i| args.get(i + 1)) {
+            Some(f) => return i32::from(std::fs::write(f, text).is_err()),
+            None => print!("{text}"),
+        }
+        return 0;
+    }
     let missing: Vec<&Check> = checks.iter().filter(|c| c.status == "missing").collect();
     let warn: Vec<&Check> = checks.iter().filter(|c| c.status == "warn").collect();
     let mut text = String::new();

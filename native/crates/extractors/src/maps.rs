@@ -348,7 +348,7 @@ impl Manager {
         let tried = crate::content_watch::acting_on(self, id, &req);
         let (_, c) = self.command(id)?;
         let mut c = tokio::process::Command::from(c);
-        c.args(&args).env("HEAT3D_NO_UPDATE", "1").stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).kill_on_drop(true);
+        c.args(&args).env("HEAT3D_NO_UPDATE", "1").stdout(std::process::Stdio::piped()).kill_on_drop(true);
         let mut child = c.spawn().map_err(|e| format!("could not start it: {e}"))?;
         let stdout = child.stdout.take().ok_or("no output from the extractor")?;
         let cancel = Arc::new(tokio::sync::Notify::new());

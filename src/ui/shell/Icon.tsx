@@ -13,6 +13,8 @@ const PATHS = {
   // The earth seen a little from above (World map tab): the parallels bow, so it reads as a 3D ball, not a flat web icon.
   globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM3.3 10.2c5.3 2.4 12.1 2.4 17.4 0M4.6 16.3c4.4 1.9 10.4 1.9 14.8 0M12 3c2.4 2.6 3.6 5.6 3.6 9s-1.2 6.4-3.6 9c-2.4-2.6-3.6-5.6-3.6-9S9.6 5.6 12 3Z',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm5-2 4.5 4.5',
+  // A letter with something to say: a report to the developer.
+  report: 'M4 5h16v11h-8l-5 4v-4H4V5Zm8 2.8v4M12 14v.1',
   help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-2.5-11.5a2.6 2.6 0 0 1 5 1c0 1.8-2.5 2.2-2.5 4M12 17.2v.1',
   settings:
     'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.5 7.5 0 0 0-.1-1.3l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-2.2-1.3L14.4 3h-4l-.4 2.4a7.4 7.4 0 0 0-2.2 1.3l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2.6l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 2.2 1.3l.4 2.4h4l.4-2.4a7.4 7.4 0 0 0 2.2-1.3l2.4 1 2-3.4-2-1.6c.1-.4.1-.9.1-1.3Z',

@@ -17,9 +17,9 @@ import { create } from 'zustand';
 import { fingerprintSource, fitReport, scrubReport, validate, type CrashReport } from './report';
 import { testRun } from './testRun';
 import { namesToRedact } from './trail';
+import { RELAY_URL } from './relayUrl';
 
-/** The report relay (the private reports repository's Worker, `SETUP.md` there). */
-export const RELAY_URL = 'https://3dheat-report-relay.joypro-report-relay.workers.dev';
+export { RELAY_URL };
 
 export interface KeptReport {
   id: string;
@@ -193,10 +193,11 @@ function noteSent(source: string): void {
 }
 
 /** What the relay said, and when to try again. */
-export type SendOutcome = { done: true; issue: number } | { done: false; retryMs: number | null };
+/** `proof`: the relay's word that the report is this PC's (`src/reports/`). */
+export type SendOutcome = { done: true; issue: number; proof?: string } | { done: false; retryMs: number | null };
 
 /** Sends one report (and its full log first); never throws. `fetchImpl` for tests. */
-export async function sendReport(report: CrashReport, fullLog: string | null, fetchImpl: typeof fetch = fetch, url = RELAY_URL): Promise<SendOutcome> {
+export async function sendReport(report: CrashReport, fullLog: string | null, fetchImpl: typeof fetch = fetch, url = RELAY_URL, reporter: string | null = null): Promise<SendOutcome> {
   const names = namesToRedact();
   let clean = fitReport(scrubReport(report, names));
   try {
@@ -214,18 +215,28 @@ export async function sendReport(report: CrashReport, fullLog: string | null, fe
     if (!validate(clean).ok) return { done: true, issue: 0 };
     const r = await fetchImpl(`${url}/report`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-heat3d-report': '1' },
+      headers: { 'content-type': 'application/json', 'x-heat3d-report': '1', ...(reporter ? { 'x-heat3d-reporter': reporter } : {}) },
       body: JSON.stringify(clean),
     });
     if (r.ok) {
-      const got = (await r.json().catch(() => null)) as { issue?: number } | null;
-      return { done: true, issue: typeof got?.issue === 'number' ? got.issue : 0 };
+      const got = (await r.json().catch(() => null)) as { issue?: number; proof?: string } | null;
+      return { done: true, issue: typeof got?.issue === 'number' ? got.issue : 0, ...(reporter && typeof got?.proof === 'string' ? { proof: got.proof } : {}) };
     }
     if (r.status === 400 || r.status === 413 || r.status === 415) return { done: true, issue: 0 };
     const after = Number(r.headers.get('retry-after'));
     return { done: false, retryMs: Number.isFinite(after) && after > 0 ? after * 1000 : null };
   } catch {
     return { done: false, retryMs: null };
+  }
+}
+
+/** "My reports", where the relay can tell whose a report is (`src/reports/`): its header goes only to one that can. */
+async function ownReports(): Promise<{ secret: string; note: (kind: string, issue: number, proof: string) => Promise<void> } | null> {
+  try {
+    const [client, vault, store] = await Promise.all([import('../reports/client'), import('../reports/vault'), import('../reports/store')]);
+    return (await client.hello())?.threads ? { secret: await vault.reporter(), note: store.noteAutomatic } : null;
+  } catch {
+    return null;
   }
 }
 
@@ -242,6 +253,7 @@ export function sendPending(): Promise<void> {
     let wait: number | null = null;
     const list = (await listReports()).filter((r) => r.issue === null && r.attempts < MAX_ATTEMPTS).reverse();
     const recent = sentRecently();
+    const mine = list.length ? await ownReports() : null;
     for (const kept of list) {
       if (!useCrashReports.getState().send) break;
       const source = fingerprintSource(kept.report);
@@ -249,12 +261,13 @@ export function sendPending(): Promise<void> {
         await updateReport(kept.id, { issue: 0 });
         continue;
       }
-      const out = await sendReport(kept.report, fullLogs.get(kept.id) ?? null);
+      const out = await sendReport(kept.report, fullLogs.get(kept.id) ?? null, undefined, undefined, mine?.secret ?? null);
       if (out.done) {
         noteSent(source);
         recent[source] = Date.now();
         fullLogs.delete(kept.id);
         await updateReport(kept.id, { issue: out.issue });
+        if (out.proof) await mine?.note(kept.report.kind, out.issue, out.proof).catch(() => {});
       } else {
         await updateReport(kept.id, { attempt: true });
         wait = Math.max(out.retryMs ?? RETRY_MS, 60_000);

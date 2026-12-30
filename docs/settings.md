@@ -30,7 +30,7 @@ In the settings:
 | **...** button beside **Units** | Opens "Choose a unit for each quantity": one drop-down per quantity |
 | **Language** menu | The viewer's language: [40 languages](languages.md), or the browser's |
 | **Usage statistics** | Off by default. **Keep local usage statistics to improve your layout** records which features you use and how you reach them, on this computer only; **Your usage…** shows them, with Export and Delete. What is and is not recorded: [Usage statistics](usage-statistics.md) |
-| **Problem reports** | On by default. **Send crash and error reports automatically** sends a short technical report to the developers when something goes wrong, never your data or names; off, reports stay on this computer. **Show reports** lists them as they are sent. [Problem reports](crash-reports.md) |
+| **Problem reports** | On by default. **Send crash and error reports automatically** sends a short technical report to the developers when something goes wrong, never your data or names; off, reports stay on this computer. **Show reports** opens **My reports**, with the reports you wrote, the answers, and what 3DHeat sent by itself. [Problem reports](crash-reports.md) |
 
 ![The header with the Units menu and the unit-per-quantity window open](assets/img/en/settings-units.webp)
 

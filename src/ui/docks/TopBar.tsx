@@ -1,6 +1,6 @@
 /**
  * The top bar of the docks: "Open" with everything one does once a session,
- * the workspaces, Your games, Find anything, Watch together and the key overview. It
+ * the workspaces, Your games, Find anything, Watch together, Reports and the key overview. It
  * draws again when a tab, the session or the language changes, never per
  * frame. The settings have no button of their own here: they are in the Open
  * menu, in Find anything and on Ctrl+comma, on a page of their own.
@@ -12,6 +12,7 @@ import { connLabel } from '../../session/connText';
 import { GamesButton } from '../../plugins/GamesButton';
 import { useSessionStore } from '../../session/store';
 import { useEngine } from '../EngineContext';
+import { ReportsButton } from '../reports/ReportsButton';
 import { Icon } from '../shell/Icon';
 import { WorkspaceBar } from '../shell/Shell';
 import { keyText } from '../shell/shortcuts';
@@ -57,6 +58,7 @@ export function TopBar() {
         <kbd>{keyText('palette')?.split(' / ')[0]}</kbd>
       </button>
       <Together />
+      <ReportsButton className="dock-help" />
       <button type="button" className={`ghost icon-btn dock-help${sheet ? ' on' : ''}`} aria-label={t('docks.help')} title={`${t('docks.help')} (${keyText('sheet')?.split(' / ')[0]})`} aria-pressed={sheet} data-usage="panel:sheet" onClick={() => useShell.getState().setSheet(!sheet)}>
         <Icon name="help" size={17} />
       </button>

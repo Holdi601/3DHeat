@@ -17,6 +17,7 @@ import { useRaceStore } from '../../state/raceStore';
 import { useStore } from '../../state/store';
 import { HelpButton } from '../help/HelpPanel';
 import { SessionButton } from '../session/SessionButton';
+import { ReportsButton } from '../reports/ReportsButton';
 import { LibraryButton } from '../../library/LibraryView';
 import { GamesButton } from '../../plugins/GamesButton';
 import { Icon, type IconName } from './Icon';
@@ -92,6 +93,7 @@ export function Brand() {
       <SessionButton />
       <HelpButton />
       <HeaderOverflow />
+      <ReportsButton size={16} />
       <SettingsMenu />
     </div>
   );

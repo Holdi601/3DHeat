@@ -10,6 +10,7 @@ import { Dialog } from '../shell/kit';
 import { scrubReport } from '../../crash/report';
 import { namesToRedact } from '../../crash/trail';
 import { hasReportFolder, listReports, openReportFolder, sendPending, updateReport, useCrashReports, type KeptReport } from '../../crash/reports';
+import { openReports } from '../../reports/store';
 import { useFreezeNotice } from '../../crash/freezeWatch';
 import './crash.css';
 
@@ -42,7 +43,7 @@ export function CrashSettingsRow({ onOpen }: { onOpen: () => void }) {
         type="button"
         onClick={() => {
           onOpen();
-          useCrashReports.setState({ open: true, shown: null });
+          openReports('mine');
         }}
       >
         {t('crash.settings.show')}
@@ -71,6 +72,12 @@ export function CrashHost() {
     setNotice([]);
     useCrashReports.getState().setTold();
   };
+  /** Straight to the form: what the user did is what the report lacks. */
+  const more = () => {
+    if (freeze) dismissFreeze();
+    else dismiss(false);
+    openReports('new', { topic: 'crash' });
+  };
   const dismissFreeze = () => {
     useFreezeNotice.setState({ shown: null });
     // Its report (and any other the notice would name) is seen: not told again at the next start.
@@ -92,6 +99,9 @@ export function CrashHost() {
               {t('crash.freeze.reload')}
             </button>
           )}
+          <button type="button" onClick={more}>
+            {t('reports.tellMore')}
+          </button>
           <button type="button" onClick={dismissFreeze}>
             {t('crash.notice.ok')}
           </button>
@@ -102,6 +112,9 @@ export function CrashHost() {
           <span>
             {t(noticeKey(notice[0]))} {t(send ? 'crash.notice.sent' : 'crash.notice.notSent')}
           </span>
+          <button type="button" className="primary" onClick={more} data-testid="crash-tell-more">
+            {t('reports.tellMore')}
+          </button>
           <button type="button" onClick={() => dismiss(true)}>
             {t('crash.notice.show')}
           </button>

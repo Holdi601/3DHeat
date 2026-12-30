@@ -68,6 +68,8 @@
   Delete $R8
   ; The 3DHeat Library's own Start menu entry (the app with --library, docs/library.md).
   CreateShortcut "$SMPROGRAMS\3DHeat Library.lnk" "$INSTDIR\3dheat-app.exe" "--library" "$INSTDIR\3dheat-app.exe" 0
+  ; When 3DHeat does not start: the ZIP for a problem report (docs/crash-reports.md).
+  CreateShortcut "$SMPROGRAMS\3DHeat Problem Report.lnk" "$INSTDIR\3dheat-app.exe" "problem-report" "$INSTDIR\3dheat-app.exe" 0
   ; The video's UDP rule (see the top). runas: Windows' administrator prompt.
   ${IfNot} ${Silent}
   ${AndIf} $UpdateMode <> 1
@@ -86,6 +88,7 @@
 
 !macro NSIS_HOOK_POSTUNINSTALL
   Delete "$SMPROGRAMS\3DHeat Library.lnk"
+  Delete "$SMPROGRAMS\3DHeat Problem Report.lnk"
   ; The video's UDP rule, only this folder's program's (an update keeps it).
   ${If} $UpdateMode <> 1
     !insertmacro HEAT3D_VIDEO_RULE_PRESENT

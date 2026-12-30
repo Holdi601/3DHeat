@@ -14,8 +14,9 @@
  */
 
 import { noteRefusal } from '../data/pageRoom';
-import { describeError, fingerprintSource, type CrashReport, type ReportKind, type Severity } from './report';
-import { addNameSource, noteAction, noteLog, noteNames, recentActions, recentLog } from './trail';
+import { openReports, startReports } from '../reports/store';
+import { describeError, fingerprintSource, scrubReport, type CrashReport, type ReportKind, type Severity } from './report';
+import { addNameSource, noteAction, noteLog, namesToRedact, noteNames, recentActions, recentLog } from './trail';
 import { attachFullLog, keepReport, sendPending, startAppSending } from './reports';
 import { startFreezeWatch } from './freezeWatch';
 import { useStore } from '../state/store';
@@ -75,6 +76,22 @@ function memoryMB(): number | undefined {
   return m?.usedJSHeapSize ? Math.round(m.usedJSHeapSize / 1048576) : undefined;
 }
 
+/** What a report written by hand says of the PC and 3DHeat (`reports/store.ts`): the same as every report. */
+export function reportFacts(): Omit<CrashReport, 'kind' | 'exception'> {
+  return {
+    schema: 1,
+    appVersion: appVersion(),
+    platform: inApp() ? 'app' : 'browser',
+    ...system,
+    ...engineInfo(),
+    language: (navigator.language || '').slice(0, 20),
+    created: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
+    uptimeS: Math.round((performance.now() - started) / 1000),
+    memoryMB: memoryMB(),
+    session: sessionRole(),
+  };
+}
+
 /** Whether an error is the browser running out of memory (an allocation refused). */
 export function isMemoryError(e: CrashReport['exception']): boolean {
   return /out of memory|allocation failed|array buffer allocation|invalid array length|invalid typed array length|cannot allocate|insufficient memory/i.test(`${e.type} ${e.message ?? ''}`);
@@ -94,19 +111,10 @@ export async function reportProblem(kind: ReportKind, severity: Severity, contex
   if (isNoise(exception)) return null;
   const k: ReportKind = kind === 'error' && isMemoryError(exception) ? 'memory' : kind;
   const report: CrashReport = {
-    schema: 1,
+    ...reportFacts(),
     kind: k,
     severity,
-    appVersion: appVersion(),
-    platform: inApp() ? 'app' : 'browser',
-    ...system,
-    ...engineInfo(),
-    language: (navigator.language || '').slice(0, 20),
-    created: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
     context,
-    uptimeS: Math.round((performance.now() - started) / 1000),
-    memoryMB: memoryMB(),
-    session: sessionRole(),
     exception,
     actions: recentActions(),
   };
@@ -226,7 +234,10 @@ export function installCrashCapture(): void {
     for (const a of ds.attrs) if (a.categories && a.categories.length <= 2000) yield* a.categories;
   });
 
-  watchBadToasts(reportShown);
+  watchBadToasts(reportShown, (text) => openReports('new', { topic: 'bug', hint: scrubReport(text, namesToRedact()) }));
+  startReports();
+  // The Watcher's and the docs' link: 3DHeat with the form open.
+  if (new URLSearchParams(window.location?.search ?? '').has('report')) openReports('new');
   // WebGPU's uncaptured errors (a shader or pipeline that failed), from its renderer.
   window.addEventListener('heat3d:gpu-error', (e) => {
     const d = (e as CustomEvent<{ type?: string; message?: string }>).detail ?? {};

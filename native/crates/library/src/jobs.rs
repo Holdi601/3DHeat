@@ -585,6 +585,26 @@ pub fn list(lib: &Library, limit: i64) -> Result<Value> {
     Ok(json!({ "jobs": jobs, "counts": counts, "paused": paused(lib), "limit": job_limit(lib.settings().max_jobs), "running": lib.jobs.running.load(Ordering::SeqCst) }))
 }
 
+/// The last `n` conversions, for a problem report: what ran, how it ended and its log without the command lines (they
+/// hold the user's files). Reads the catalogue at `db`, never makes one.
+pub fn recent_logs(db: &std::path::Path, n: usize) -> Option<String> {
+    let c = rusqlite::Connection::open_with_flags(db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX).ok()?;
+    c.busy_timeout(std::time::Duration::from_secs(2)).ok()?;
+    let mut q = c.prepare("SELECT kind, extractor, extractor_version, game, state, message, log, started, label FROM jobs WHERE started IS NOT NULL ORDER BY id DESC LIMIT ?1").ok()?;
+    let rows = q
+        .query_map(params![n as i64], |r| {
+            let t = |i: usize| r.get::<_, Option<String>>(i).map(Option::unwrap_or_default);
+            let log: String = t(6)?.lines().filter(|l| !l.starts_with("> ")).map(|l| format!("  {l}\n")).collect();
+            let text = format!("{} {} {} {} {}: {} ({} ms)\n{log}", t(0)?, t(1)?, t(2)?, t(3)?, t(4)?, t(5)?, r.get::<_, Option<i64>>(7)?.unwrap_or(0));
+            // A replay's name often names people.
+            let label = t(8)?;
+            let stem = std::path::Path::new(&label).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            Ok([label, stem].iter().filter(|n| n.chars().count() > 3).fold(text, |t, n| t.replace(n.as_str(), "<file>")))
+        })
+        .ok()?;
+    Some(rows.flatten().collect())
+}
+
 pub fn job_log(lib: &Library, id: i64) -> Result<Option<String>> {
     Ok(lib.reader()?.query_row("SELECT log FROM jobs WHERE id = ?1", params![id], |r| r.get::<_, Option<String>>(0)).optional()?.flatten())
 }

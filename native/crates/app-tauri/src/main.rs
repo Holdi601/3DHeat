@@ -19,8 +19,10 @@
 //!   3dheat-app --host [OPTIONS]   the window, and a session hosted beside it, on the
 //!                             same core (what the window loaded, the session serves)
 //!   3dheat-app --library          the Library's own window (its own start-menu entry);
-//!   3dheat-app --library-intake   no window: new replays converted by each game's rule (the Watcher starts it);
 //!                             items open from it in viewer windows of their own
+//!   3dheat-app --library-intake   no window: new replays converted by each game's rule (the Watcher starts it);
+//!   3dheat-app problem-report     no window: the ZIP for a report, when 3DHeat does not
+//!                             start (`report_kit.rs`)
 //! The options are `3dheat serve`'s (`3dheat --help`).
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -30,6 +32,7 @@
 mod say;
 
 mod ai;
+mod applog;
 mod close_guard;
 mod crash;
 mod files;
@@ -39,6 +42,7 @@ mod ipc_stats;
 mod levels;
 mod memory;
 mod protocol;
+mod report_kit;
 mod requirements;
 mod shared;
 mod ui_watch;
@@ -236,13 +240,19 @@ fn main() {
         }
         return;
     }
+    if args.first().map(String::as_str) == Some("problem-report") {
+        std::process::exit(report_kit::cli(&args));
+    }
     let host_args: Option<Vec<String>> = args.iter().position(|a| a == "--host").map(|i| args[i + 1..].to_vec());
     let library_window = args.iter().any(|a| a == "--library");
 
+    // What the app says, into a file (applog.rs): first, so nothing is missed.
+    applog::start();
     // Crash reports (crash.rs): panics written down, and a run that ended without closing found.
     crash::install_panic_hook();
     crash::install_error_hook();
     crash::start_run();
+    report_kit::offer_after_failed_starts();
     window_layer::prepare();
     let core = Arc::new(Core::new());
     let scheme_core = core.clone();
@@ -309,6 +319,14 @@ fn main() {
             crash::crash_save,
             crash::crash_update,
             crash::crash_folder,
+            report_kit::report_parts,
+            report_kit::report_dumps,
+            report_kit::report_dump,
+            report_kit::reports_read,
+            report_kit::reports_write,
+            report_kit::reports_zip_add,
+            report_kit::reports_zip_read,
+            report_kit::reports_zip_keep,
             workspace::workspace_files_keep
         ]))
         .register_asynchronous_uri_scheme_protocol("heat3d", move |_ctx, request, responder| {
@@ -423,7 +441,7 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("3DHeat failed to start")
+        .unwrap_or_else(|e| report_kit::start_failed(&e.to_string()))
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 // The session ends with the app: the router's forward and the way in from the internet are closed first.

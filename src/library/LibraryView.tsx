@@ -10,6 +10,7 @@
  * searches, G grid, L list, M by map and mode, Esc back to the viewer.
  */
 
+import { ReportsButton } from '../ui/reports/ReportsButton';
 import { BackWords, FullSide, usePageKeys } from '../ui/docks/FullPage';
 import { useShell } from '../ui/shell/shellStore';
 import { digitOf, hit, hitIndex } from '../ui/shell/shortcuts';
@@ -236,6 +237,8 @@ function TopBar({ docked }: { docked: boolean }) {
         </>
       )}
       <span className="lib-spacer" />
+      {/* Under the docks' own top bar it has its place there. */}
+      {!docked && <ReportsButton />}
       {!empty && (
         <>
           <button type="button" className={`lib-queue-btn${jobs && (jobs.running || jobs.queued) ? ' busy' : ''}`} onClick={() => set({ queueOpen: !useLibrary.getState().queueOpen })} data-usage="cmd:lib.queue">

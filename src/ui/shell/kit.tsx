@@ -30,8 +30,11 @@ const tagTimers = new Map<string, number>();
 
 /** Told of every failure said to the user (the crash reports, `crash/capture.ts`). */
 let badWatcher: ((text: string) => void) | null = null;
-export function watchBadToasts(fn: ((text: string) => void) | null): void {
+/** "Tell us more" on a failure without a button of its own (`reports/store.ts`): the report's form, with its words. */
+let tellMore: ((text: string) => void) | null = null;
+export function watchBadToasts(fn: ((text: string) => void) | null, tell: ((text: string) => void) | null = null): void {
   badWatcher = fn;
+  tellMore = tell;
 }
 
 /** Says `text` for a moment at the bottom of the view; with a `tag`, in place of the last one with it. */
@@ -40,6 +43,12 @@ export function toast(text: string, kind: Toast['kind'] = 'info', ms = 2200, tag
   if (kind === 'bad') {
     noteError('error', 'err:toast');
     badWatcher?.(text);
+    if (!action && tellMore) {
+      const tell = tellMore;
+      action = { label: t('reports.tellMore'), run: () => tell(text) };
+      // Time to read it and reach the button.
+      ms = Math.max(ms, 6000);
+    }
   }
   if (tag) {
     const at = useToasts.getState().list.find((x) => x.tag === tag);

@@ -773,7 +773,8 @@ impl Manager {
         c.current_dir(exe.parent().unwrap_or(Path::new(".")))
             .env("HEAT3D_MANAGED", "1")
             .env("HEAT3D_LEVELS", &levels)
-            .stdin(Stdio::null());
+            .stdin(Stdio::null())
+            .stderr(self.log_of(id));
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -782,6 +783,17 @@ impl Manager {
         #[cfg(not(any(windows, unix)))]
         let _ = low;
         Ok((exe, c))
+    }
+
+    /// Where what an extractor says of its troubles goes: `<data>/logs/extractor-<id>.log`, for problem reports. Begun
+    /// anew past 5 MB; the app takes away the old ones (`applog.rs`).
+    fn log_of(&self, id: &str) -> Stdio {
+        let dir = self.cfg.data.join("logs");
+        let path = dir.join(format!("extractor-{id}.log"));
+        let _ = std::fs::create_dir_all(&dir);
+        let full = std::fs::metadata(&path).is_ok_and(|m| m.len() > 5 << 20);
+        let _ = full.then(|| std::fs::rename(&path, path.with_extension("old.log")));
+        std::fs::OpenOptions::new().create(true).append(true).open(&path).map_or_else(|_| Stdio::null(), Stdio::from)
     }
 
     /// Opens the extractor's own window, as a program of its own; one open already comes to the front.
@@ -795,7 +807,7 @@ impl Manager {
             return Err("it is extracting maps".into());
         }
         let (_, mut c) = self.command(id)?;
-        let child = c.stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|err| format!("could not start it: {err}"))?;
+        let child = c.stdout(Stdio::null()).spawn().map_err(|err| format!("could not start it: {err}"))?;
         self.inner.lock().unwrap().running.insert(id.into(), child);
         Ok(())
     }

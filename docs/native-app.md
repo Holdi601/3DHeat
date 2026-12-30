@@ -246,6 +246,10 @@ The main window's X (and `Alt+F4`) asks the page first (`close_guard.rs`, `src/u
 
 `3dheat-app --library` opens the Library in a window of its own (the Start menu entry **3DHeat Library**); in the viewer, the Library button at the top of the side panel opens it over the view. It catalogues your replays, recordings, matches and levels, converts them with the installed converters, and opens them in 3DHeat: [The Library](library.md).
 
+## When it does not start
+
+**3DHeat Problem Report** in the Start menu (`3dheat-app problem-report`) saves the logs and versions as a ZIP you can send from any browser: [Problem reports](crash-reports.md#when-3dheat-does-not-start). What the app says while it runs is in `logs` in its data folder (`%LOCALAPPDATA%\3DHeat\logs`).
+
 ## For developers
 
 Everything lives in `native/`, a Rust workspace:

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=3DHeat Problem Report
+Name[de]=3DHeat-Problembericht
+Comment=Save the logs for a report when 3DHeat does not start
+Comment[de]=Die Protokolle für einen Bericht speichern, wenn 3DHeat nicht startet
+Exec=3dheat-app problem-report
+Icon=3dheat-app
+Terminal=false
+Categories=Utility;

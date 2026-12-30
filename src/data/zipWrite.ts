@@ -31,8 +31,9 @@ const CRC_TABLE = (() => {
   return t;
 })();
 
-export function crc32(b: Uint8Array): number {
-  let c = 0xffffffff;
+/** `before`: the checksum of what came before `b`, for a file read in pieces. */
+export function crc32(b: Uint8Array, before = 0): number {
+  let c = ~before;
   for (let i = 0; i < b.length; i++) c = CRC_TABLE[(c ^ b[i]) & 255] ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
 }
@@ -88,7 +89,7 @@ async function deflate(b: Uint8Array): Promise<Uint8Array | null> {
 }
 
 /** DOS time and date of a moment. */
-function dosTime(d: Date): { time: number; date: number } {
+export function dosTime(d: Date): { time: number; date: number } {
   return {
     time: (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1),
     date: (Math.max(0, d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate(),

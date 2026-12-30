@@ -68,7 +68,8 @@ pub async fn run(c: std::process::Command, low: bool, timeout: Duration, limit: 
     #[cfg(unix)]
     unix::end_with_parent(&mut c);
     let mut c = tokio::process::Command::from(c);
-    c.stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
+    // Its standard error is where the caller pointed it (`Manager::command_as`: the extractor's log).
+    c.stdout(Stdio::piped()).kill_on_drop(true);
     let mut child = c.spawn().map_err(|e| format!("could not start it: {e}"))?;
     let leash = Leash::on(&child, low).map_err(|e| format!("could not take charge of it: {e}"))?;
     let mut out = child.stdout.take().ok_or("no output from it")?;
