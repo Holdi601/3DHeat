@@ -140,6 +140,16 @@ export function docText(doc: object, empty: object): string {
   return JSON.stringify(Object.fromEntries(Object.entries(all).filter(([, v]) => !(Array.isArray(v) && !v.length))));
 }
 
+/** The host's digest names its hashes by how they are made (`docText`): `docs` was the way before, which differed between equal documents. */
+export const HASHES = 'docs2';
+
+/** The hashes a host's digest holds: none to compare from a host of an older build, null when it names no documents at all. */
+export function hashesIn(x: Record<string, unknown>): Record<string, unknown> | null {
+  const h = x[HASHES];
+  if (h && typeof h === 'object') return h as Record<string, unknown>;
+  return x.docs && typeof x.docs === 'object' ? {} : null;
+}
+
 /** Whether a document is under fog of war now (`fog: {on, reveal}` in its own fields): the server sends it to each member as their side sees it. */
 export function underFog(doc: unknown): boolean {
   const f = doc && typeof doc === 'object' ? (doc as { fog?: { on?: unknown; reveal?: unknown } }).fog : undefined;

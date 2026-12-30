@@ -42,7 +42,7 @@ import { useFrameHold } from './frameHold';
 import { FRAME_MARK } from '../data/frames';
 import { clearLacks, keepLacksOf, myLacks, noteLacks } from './lacks';
 import { identity, signChallenge } from './identity';
-import { readDocState, SharedSync, type DocState, type OutBatch } from './shared';
+import { HASHES, hashesIn, readDocState, SharedSync, type DocState, type OutBatch } from './shared';
 import { useSessionStore, type FollowModeName, type LookRequest, type Pose, type SessionRole, type SessionState } from './store';
 import { ServerClock } from './serverClock';
 import { ViewSync } from './viewSync';
@@ -338,7 +338,7 @@ class SessionClient {
     const sync = this.sync;
     if (!sync || st.role === 'host' || st.state !== 'joined' || !this.ws) return;
     const seq = typeof x.seq === 'number' && Number.isSafeInteger(x.seq) ? x.seq : null;
-    const docs = x.docs && typeof x.docs === 'object' ? (x.docs as Record<string, unknown>) : null;
+    const docs = hashesIn(x);
     if (seq === null || !docs) return;
     if (st.seq < seq) {
       if (++this.docsBehind < 2) return;
@@ -398,7 +398,7 @@ class SessionClient {
     this.view.stateExtra = () => ({ data: useStore.getState().dataset?.name ?? '' });
     this.view.hostId = () => useSessionStore.getState().members.find((m) => m.role === 'host' && m.connected)?.id ?? null;
     // Self-healing: the host says what its view is every second; a member out of step takes the whole of it again.
-    this.view.digestExtra = () => ({ seq: useSessionStore.getState().seq, docs: this.sync?.confirmedHashes() ?? {} });
+    this.view.digestExtra = () => ({ seq: useSessionStore.getState().seq, [HASHES]: this.sync?.confirmedHashes() ?? {} });
     this.view.onResync = (host) => {
       this.awaiting = host;
       this.resyncing = true;

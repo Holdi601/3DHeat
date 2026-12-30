@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { applyDocOps, type DocOp } from '../tactics/ops';
-import { chunkOps, DocRegistry, registerSharedDoc, SharedSync, toDocState, type DocState, type OutBatch, type SharedDoc } from './shared';
+import { chunkOps, DocRegistry, HASHES, hashesIn, registerSharedDoc, SharedSync, toDocState, type DocState, type OutBatch, type SharedDoc } from './shared';
 import { captureSession, openSession, readSessionBlob, readSessionJson, sessionBlob, SESSION_SCHEMA } from './sessionFile';
 import { fingerprint, loadedData, matchDataFiles, noteDataFiles, type DataRef } from './dataRefs';
 import { sameLevel } from './levelRequest';
@@ -284,6 +284,12 @@ describe('opening a session file whose data is not loaded', () => {
 describe('the shared layers compared with the host', () => {
   const COLLS = ['layers', 'figures', 'codes'];
   const empty = () => ({ title: '', layers: [{ id: 'base', name: 'Base' }], figures: [] as object[] });
+
+  it('a host of an older build is not compared with, so its members keep their line', () => {
+    expect(hashesIn({ seq: 3, docs: { board: 'made the old way' } })).toEqual({});
+    expect(hashesIn({ seq: 3, [HASHES]: { board: 'abc' } })).toEqual({ board: 'abc' });
+    expect(hashesIn({ seq: 3 })).toBeNull();
+  });
 
   it('the same document hashes the same on the host, which built it from edits, and on a member who read a snapshot', () => {
     const make = () => {
