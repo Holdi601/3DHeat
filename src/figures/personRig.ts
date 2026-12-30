@@ -24,14 +24,25 @@
  */
 
 import type { Template } from './kit';
+import { splitHeld } from './heldName';
 
 type Vec3 = [number, number, number];
 
 /** The vertex kind of a person's mesh (`instances.ts`: 0 fixed, 1-3 turret and guns, 4 spin, 5 gear). */
 export const PERSON_KIND = 6;
 
-/** Limbs, the integer part of a person vertex's limb code; `base`: on the ground under them, never moved; `hold`: a weapon and the arms on it. */
-export const LIMB = { base: 0, upper: 1, legL: 2, legR: 3, armL: 4, armR: 5, upperFree: 6, hold: 7 } as const;
+/**
+ * Limbs, the integer part of a person vertex's limb code; `base`: on the ground under them, never moved; `hold`: a weapon
+ * and the arms on it; `item`: the item a model pack's person holds (`holdItem.ts`), moved as `hold` and put away (drawn
+ * as nothing) while the row's hands hold none (`itemAway`).
+ */
+export const LIMB = { base: 0, upper: 1, legL: 2, legR: 3, armL: 4, armR: 5, upperFree: 6, hold: 7, item: 8 } as const;
+
+/**
+ * A mesh vertex of a held item before `rigMesh` (`instances.ts` marks the template's `held` vertices with it in the slot
+ * that holds the leg once rigged, `GUN_AT`): rigged as `LIMB.item`, whatever it is nearest to.
+ */
+export const HELD_MARK = 0.5;
 
 export type RigPointName =
   | 'pelvis'
@@ -687,7 +698,13 @@ export function rigMesh(data: Float32Array, count: number, rig: PersonRig): bool
     let P = s.P;
     let Q = s.Q;
     let limb = s.limb;
-    if (still[v]) {
+    if (data[o + 21] === HELD_MARK) {
+      // A held item (`holdItem.ts`): in the hands, turned with the aim about between the shoulders.
+      limb = LIMB.item;
+      P = spine;
+      Q = mids;
+      wP = wQ = 1;
+    } else if (still[v]) {
       limb = LIMB.base;
       wP = wQ = 0;
     } else if (held) {
@@ -710,7 +727,7 @@ export function rigMesh(data: Float32Array, count: number, rig: PersonRig): bool
       }
     }
     // A T or A pose: the arm turned down about its shoulder (blended in where it meets the body).
-    if (lowered && (s.part === 'upperarm' || s.part === 'forearm')) {
+    if (lowered && limb !== LIMB.item && (s.part === 'upperarm' || s.part === 'forearm')) {
       const tr = turns.find((x) => x.side === (s.limb === LIMB.armL ? -1 : 1));
       if (tr) {
         const w = s.part === 'forearm' ? 1 : wP;
@@ -847,6 +864,72 @@ export const WEAPON_ADS_AIM = 0.7;
 /** How far a crouch lowers the hips, leg lengths; a tenth less on the move, so no knee goes through the ground. */
 export const CROUCH_DROP = 0.4;
 
+/** Added to a `WEAPON` state (the pose word's progress in 63rds) where the row's hands hold no item (`heldItems.ts`). */
+export const EMPTY_HANDS = 8;
+
+/**
+ * Whether a person's held item (`LIMB.item`) is put away for a pose word's action and the progress in whole 63rds: hands
+ * up or bound, holstered, cowering, or hands that hold no item (`EMPTY_HANDS`). Firing, reloading, falling: in the hands.
+ */
+export function itemAway(act: number, wraw: number): boolean {
+  if (act === ACTION.surrender || act === ACTION.cuffed) return true;
+  if (act !== ACTION.weapon) return false;
+  const st = Math.min(wraw & 7, WEAPON_ARMS.length - 1);
+  return wraw >= EMPTY_HANDS || st === WEAPON.holstered || st === WEAPON.cower;
+}
+
+/**
+ * Where a person with free arms (a model pack's) has the right hand's grip when standing still holding a weapon at the
+ * ready (`WEAPON.ready`, aim level), in the mesh's frame before the pose: the place a held item's grip goes
+ * (`holdItem.ts`), so that posed at the ready the hand is on it. `minY` the mesh's lowest point. Null where the rig has
+ * no right arm.
+ */
+export function readyGrip(rig: PersonRig, minY: number): Vec3 | null {
+  const pts = rig.points;
+  const sh = pts.shoulder_r, el = pts.elbow_r, wr = pts.wrist_r;
+  const hip_l = pts.hip_l, hip_r = pts.hip_r, knee_l = pts.knee_l, knee_r = pts.knee_r, neck = pts.neck;
+  if (!sh || !el || !wr || !hip_l || !hip_r || !knee_l || !knee_r || !neck) return null;
+  const L = legQ((hip_l[1] + hip_r[1]) / 2 - minY);
+  if (!(L > 0.05)) return null;
+  const kr = Math.max(0.2, Math.min(0.8, ((knee_l[1] + knee_r[1]) / 2 - minY) / L));
+  // The palm: a little past the wrist along the forearm.
+  let hand = add(wr, mul(sub(wr, el), 0.25));
+  let Q: Vec3 = [el[0], el[1], el[2]];
+  // A T or A pose has its arms lowered first, as `rigMesh` does.
+  if (!rig.armed && /^(t|a)-?pose$/i.test(rig.pose ?? '')) {
+    const u = sub(el, sh);
+    const ul = len(u);
+    const want = hangDir(1);
+    if (ul > 1e-6) {
+      const un = mul(u, 1 / ul);
+      const ax: Vec3 = [un[1] * want[2] - un[2] * want[1], un[2] * want[0] - un[0] * want[2], un[0] * want[1] - un[1] * want[0]];
+      const al = len(ax);
+      if (al > 1e-6) {
+        const k = mul(ax, 1 / al);
+        const a = Math.atan2(al, dot(un, want));
+        hand = add(sh, rotate(sub(hand, sh), k, a));
+        Q = add(sh, rotate(sub(el, sh), k, a));
+      }
+    }
+  }
+  const legWord = -(Math.round(L * 1000) + Math.min(0.999, kr));
+  const m = new Float32Array(MESH_STRIDE * 2);
+  // The hand, on the right forearm; and a held item's point between the shoulders, for what the pose moves all by.
+  const mids = pts.shoulder_l ? mul(add(pts.shoulder_l, sh), 0.5) : add(neck, [0, -0.04 * Math.max(0.3, (neck[1] - minY) / 0.85), 0]);
+  const spine = pts.spine ?? add(pts.pelvis ?? [(hip_l[0] + hip_r[0]) / 2, (hip_l[1] + hip_r[1]) / 2, 0], mul(sub(neck, pts.pelvis ?? [(hip_l[0] + hip_r[0]) / 2, (hip_l[1] + hip_r[1]) / 2, 0]), 0.35));
+  m.set([...sh, ...Q, LIMB.armR + 0.99, 1, legWord], 13);
+  m.set([...spine, ...mids, LIMB.item + 0.99, 1, legWord], MESH_STRIDE + 13);
+  const A = gaitWord(0, 0);
+  const B = poseWord(3, 0, 0, ACTION.weapon, WEAPON.ready / 63);
+  const C = stanceWord(0, false, 0, 0);
+  const h = [0, 0, 0];
+  const g = [0, 0, 0];
+  personArticulate(m, 0, hand[0], hand[1], hand[2], A, B, C, true, 0, h);
+  personArticulate(m, MESH_STRIDE, mids[0], mids[1], mids[2], A, B, C, true, 0, g);
+  // Posed, an item point moves by what the item's pivot moves by (the hips' drop: no turn standing at the ready).
+  return [h[0] - (g[0] - mids[0]), h[1] - (g[1] - mids[1]), h[2] - (g[2] - mids[2])];
+}
+
 /**
  * Where a person vertex (or, with `point` false, a normal) goes for a gait word `A`, a pose word `B` and a stance word
  * `C` at `time` seconds on the scene's clock - the shaders' arithmetic (`figureShaders.ts` `personPose`). `m` the mesh
@@ -879,8 +962,10 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
   const side = st.supine ? -1 : 1;
   let crouch = st.level <= 1 ? st.level : up;
   if (act === ACTION.use) crouch = Math.max(crouch, pr * up);
+  // How the hands hold the weapon: the state in whole 63rds of the progress, 8 more where they hold no item (`itemAway`).
+  const wraw = act === ACTION.weapon ? Math.round(pr * 63) : 0;
   // Cowering: down in a crouch whatever the stance says (`WEAPON.cower`).
-  if (act === ACTION.weapon && Math.round(pr * 63) === WEAPON.cower) crouch = Math.max(crouch, up);
+  if (act === ACTION.weapon && (wraw & 7) === WEAPON.cower) crouch = Math.max(crouch, up);
   // Killed: over backwards from standing or kneeling; who lies stays lying.
   const fall = act === ACTION.dead ? pr * up : 0;
   const alive = act === ACTION.dead ? 1 - pr : 1;
@@ -905,7 +990,7 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
   const hipY = Math.min(R + ANKLE * L, fl[2], fr[2]) - crouch * (CROUCH_DROP - 0.1 * Math.min(1, vn / 0.5)) * L;
   // The upper body: its pitch (aim, crouch, actions, a breath) and lean, about the waist.
   const aim = pose.aim * alive;
-  const holds = limb === LIMB.upper || limb === LIMB.hold;
+  const holds = limb === LIMB.upper || limb === LIMB.hold || limb === LIMB.item;
   let tau = (holds ? clamp(0.5 * aim, -0.6, 0.6) * up : 0) - crouch * 0.35 * alive + 0.012 * Math.sin(1.9 * time + 6.283 * phase) * alive + 0.3 * lie * (st.supine ? 0 : 1) - 0.12 * run * up * alive;
   let roll = pose.lean * PERSON_LEAN_MAX * alive;
   let hold = 0;
@@ -924,7 +1009,7 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
     nod = -0.4 * pr;
   }
   // How the hands hold the weapon: its state is the progress (whole steps of a 63rd).
-  const wcode = act === ACTION.weapon ? clamp(Math.round(pr * 63), 0, WEAPON_ARMS.length - 1) : 0;
+  const wcode = act === ACTION.weapon ? clamp(wraw & 7, 0, WEAPON_ARMS.length - 1) : 0;
   if (act === ACTION.weapon) hold = WEAPON_HOLD[wcode] * up;
   // What the eyes and the weapon turn by to stay on the aim, whatever the body under them does.
   const level = (aim - tau) * alive + side * lie * 0.5 * PI;
@@ -971,7 +1056,13 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
     if (kw > 0) rotY(out, P0, P2, (limb === LIMB.armL ? 1 : -1) * wa[2] * kw, wP, point);
     rotZ(out, 0, 1.25 * L, tau, 1, point);
     rotX(out, 1.25 * L, 0, roll, 1, point);
-  } else if (limb === LIMB.hold) {
+  } else if (limb === LIMB.hold || limb === LIMB.item) {
+    // An item the hands do not hold now: all of it at one point, drawn as nothing.
+    if (limb === LIMB.item && point && itemAway(act, wraw)) {
+      out[0] = Q0;
+      out[1] = Q1;
+      out[2] = Q2;
+    }
     rotZ(out, Q0, Q1, level + hold, wQ, point);
     rotZ(out, P0, P1, tau, wP, point);
     rotX(out, P1, P2, roll, wP, point);
@@ -1047,7 +1138,7 @@ export function packRigOf(name: string): PersonRig | undefined {
  */
 export function attachRig(name: string, t: Template | null): Template | null {
   if (!t || t.rig !== undefined || NOT_STANDING.test(name)) return t;
-  const rig = packRigs.get(name) ?? shapeRig(t) ?? syntheticRig(t);
+  const rig = packRigs.get(name) ?? packRigs.get(splitHeld(name)?.person ?? '') ?? shapeRig(t) ?? syntheticRig(t);
   if (!rig) return t;
   t.rig = rig;
   const coarse = t.coarse;

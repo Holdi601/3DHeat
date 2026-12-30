@@ -288,6 +288,8 @@ export interface Template {
   bare?: boolean;
   /** A person's joints (`personRig.ts`): its mesh moves its legs, arms, body and head by the data. */
   rig?: import('./personRig').PersonRig;
+  /** How many of the fixed part's last vertices are an item the person holds (`holdItem.ts`): rigged as `LIMB.item`. */
+  held?: number;
 }
 
 export function newKit(): Kit {

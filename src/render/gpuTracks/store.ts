@@ -737,7 +737,14 @@ export class TrackFigures {
 
   /** The figure kind for a dataset row (null: a dart). */
   kindAt(row: number): string | null {
-    return this.fr.kindOf(this.d, row) ?? (this.knows ? null : this.fr.soldierKind(this.d, row));
+    const k = this.fr.kindOf(this.d, row) ?? (this.knows ? null : this.fr.soldierKind(this.d, row));
+    // A pack's person with the item they hold most (`heldItems.ts`): one figure a track.
+    return k && row >= 0 ? this.fr.heldKind(this.d, row, k) : k;
+  }
+
+  /** The arm codes a row with empty hands marked (`heldItems.ts`), where the data says what each person holds. */
+  heldCodes(): Uint8Array | null {
+    return this.fr.heldItems(this.d)?.codes ?? null;
   }
 
   /**
@@ -1443,7 +1450,7 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
   table.set(chunkData.subarray(0, chunkAt), head);
   for (let i = 0; i < tracks; i++) table[i * TRACK_U32 + 7] += head - 1;
   yield;
-  const keysAim = yield* aimKeys(d, keyRow.subarray(0, key), table, tracks, units, figures.meshes, extraFrom);
+  const keysAim = yield* aimKeys(d, keyRow.subarray(0, key), table, tracks, units, figures.meshes, extraFrom, figures.heldCodes());
   // Every turret by its own rows, where the figure's turrets name their guns.
   const mounts: Mounts | null = whole ? yield* mountsSteps(d) : null;
   const guns = mounts ? yield* gunWords(mounts, trackOf, tracks) : null;
@@ -1507,7 +1514,7 @@ export const personLeg = (m: FigureMesh): number => Math.max(0.05, Math.floor(-l
  * The turret and gun at each key, where the data has them, and an aircraft's landing gear up where it is
  * (`GEAR_UP_WORD` on a key with no aim); a person's stride and stance (`people.ts`); marks the tracks that have them.
  */
-function* aimKeys(d: Dataset, keyRow: Int32Array, trackData: Uint32Array, tracks: number, units: number, meshes: readonly FigureMesh[], extraFrom: number): SliceJob<Uint32Array | null> {
+function* aimKeys(d: Dataset, keyRow: Int32Array, trackData: Uint32Array, tracks: number, units: number, meshes: readonly FigureMesh[], extraFrom: number, held: Uint8Array | null = null): SliceJob<Uint32Array | null> {
   const aim = yield* aimSteps(d);
   if (!d.time) return null;
   const gc = gearColumns(d);
@@ -1558,7 +1565,7 @@ function* aimKeys(d: Dataset, keyRow: Int32Array, trackData: Uint32Array, tracks
     const flag = (names: readonly string[]) => flagColumn(d.attrs.find((a) => names.includes(a.name.trim().toLowerCase())));
     const cuffed = flag(CUFFED_COLUMNS);
     const surrender = flag(SURRENDER_COLUMNS);
-    const weapon = armCodes(d.attrs);
+    const weapon = held ?? armCodes(d.attrs);
     const acts = cuffed || surrender || weapon;
     const time = d.time;
     let since = 0;

@@ -20,7 +20,7 @@ import { AMBIENT, GROUND_COLOR, KNEE, SHEEN_BASE, SHEEN_COLOR, SHEEN_UP, SKY_COL
 import { SKIN_UV_STEPS } from '../figures/skinLayout';
 import { PAINT_WASH, SKIN_DARK, SKIN_HUE, SKIN_SAT, SKIN_SPARE, TINT_CUT, WASH_GAIN, WASH_RANGE } from '../figures/tint';
 import { POSE_ROW } from '../figures/clipFigure';
-import { ACTION, AIM_STEP, ANKLE, ARMS_BOUND, ARMS_UP, CROUCH_DROP, FOOT_DOWN, FOOT_UP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, STANCE_MARK, TEAM_WASH, WEAPON, WEAPON_ADS_AIM, WEAPON_ARMS, WEAPON_HOLD } from '../figures/personRig';
+import { ACTION, AIM_STEP, ANKLE, ARMS_BOUND, ARMS_UP, CROUCH_DROP, FOOT_DOWN, FOOT_UP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, STANCE_MARK, TEAM_WASH, EMPTY_HANDS, WEAPON, WEAPON_ADS_AIM, WEAPON_ARMS, WEAPON_HOLD } from '../figures/personRig';
 import { surfaceLightGlsl, surfaceLightWgsl } from './surfaceLight';
 
 /** `values[i]` for an integer shader variable `v` as a chain of choices (no arrays indexed at run time). GLSL. */
@@ -423,7 +423,9 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
   float up = 1.0 - lie;
   float crouch = stance <= 1.0 ? stance : up;
   if (act == 3) crouch = max(crouch, pr * up);
-  if (act == ${ACTION.weapon} && abs(pr * 63.0 - ${f(WEAPON.cower)}) < 0.5) crouch = max(crouch, up);
+  // The weapon state in whole 63rds, EMPTY_HANDS over it where the hands hold no item (personRig.ts itemAway).
+  int wraw = act == ${ACTION.weapon} ? int(floor(pr * 63.0 + 0.5)) : 0;
+  if (act == ${ACTION.weapon} && (wraw & 7) == ${WEAPON.cower}) crouch = max(crouch, up);
   // Killed: over backwards from standing or kneeling; who lies stays lying.
   float fall = act == 5 ? pr * up : 0.0;
   float alive = act == 5 ? 1.0 - pr : 1.0;
@@ -462,7 +464,7 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
     nod = -0.4 * pr;
   }
   // How the hands hold the weapon: its state is the progress (personRig.ts WEAPON, WEAPON_HOLD).
-  int wcode = act == ${ACTION.weapon} ? int(clamp(floor(pr * 63.0 + 0.5), 0.0, ${f(WEAPON_ARMS.length - 1)})) : 0;
+  int wcode = min(wraw & 7, ${WEAPON_ARMS.length - 1});
   if (act == ${ACTION.weapon}) hold = ${glslPick('wcode', WEAPON_HOLD.map((v) => f(v)), f(0))} * up;
   // What the eyes and the weapon turn by to stay on the aim, whatever the body under them does.
   float level = (aim - tau) * alive + side * lie * ${f(Math.PI / 2)};
@@ -510,6 +512,8 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
     o = personRotZ(o, vec2(0.0, 1.25 * L), tau, 1.0, point);
     o = personRotX(o, vec2(1.25 * L, 0.0), roll, 1.0, point);
   } else if (limb > 0.5) {
+    // A held item the hands do not hold now: all of it at one point, drawn as nothing.
+    if (limb > 7.5 && point && (act == ${ACTION.surrender} || act == ${ACTION.cuffed} || (act == ${ACTION.weapon} && (wraw >= ${EMPTY_HANDS} || wcode == ${WEAPON.holstered} || wcode == ${WEAPON.cower})))) o = Q;
     o = personRotZ(o, Q.xy, limb > 6.5 ? level + hold : clamp(level, -0.8, 1.1) + nod, wQ, point);
     o = personRotZ(o, P.xy, tau, wP, point);
     o = personRotX(o, P.yz, roll, wP, point);
@@ -621,7 +625,9 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
   let up = 1.0 - lie;
   var crouch : f32 = select(up, stance, stance <= 1.0);
   if (act == 3) { crouch = max(crouch, pr * up); }
-  if (act == ${ACTION.weapon} && abs(pr * 63.0 - ${f(WEAPON.cower)}) < 0.5) { crouch = max(crouch, up); }
+  // The weapon state in whole 63rds, EMPTY_HANDS over it where the hands hold no item (personRig.ts itemAway).
+  let wraw = select(0i, i32(floor(pr * 63.0 + 0.5)), act == ${ACTION.weapon});
+  if (act == ${ACTION.weapon} && (wraw & 7i) == ${WEAPON.cower}i) { crouch = max(crouch, up); }
   // Killed: over backwards from standing or kneeling; who lies stays lying.
   let fall = select(0.0, pr * up, act == 5);
   let alive = select(1.0, 1.0 - pr, act == 5);
@@ -660,7 +666,7 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     nod = -0.4 * pr;
   }
   // How the hands hold the weapon: its state is the progress (personRig.ts WEAPON, WEAPON_HOLD).
-  let wcode = select(0, i32(clamp(floor(pr * 63.0 + 0.5), 0.0, ${f(WEAPON_ARMS.length - 1)})), act == ${ACTION.weapon});
+  let wcode = min(wraw & 7i, ${WEAPON_ARMS.length - 1}i);
   if (act == ${ACTION.weapon}) { hold = ${wgslPick('wcode', WEAPON_HOLD.map((v) => f(v)), f(0))} * up; }
   // What the eyes and the weapon turn by to stay on the aim, whatever the body under them does.
   let level = (aim - tau) * alive + side * lie * ${f(Math.PI / 2)};
@@ -708,6 +714,8 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     o = personRotZ(o, vec2<f32>(0.0, 1.25 * L), tau, 1.0, point);
     o = personRotX(o, vec2<f32>(1.25 * L, 0.0), roll, 1.0, point);
   } else if (limb > 0.5) {
+    // A held item the hands do not hold now: all of it at one point, drawn as nothing.
+    if (limb > 7.5 && point && (act == ${ACTION.surrender} || act == ${ACTION.cuffed} || (act == ${ACTION.weapon} && (wraw >= ${EMPTY_HANDS}i || wcode == ${WEAPON.holstered}i || wcode == ${WEAPON.cower}i)))) { o = Q; }
     o = personRotZ(o, Q.xy, select(clamp(level, -0.8, 1.1) + nod, level + hold, limb > 6.5), wQ, point);
     o = personRotZ(o, P.xy, tau, wP, point);
     o = personRotX(o, P.yz, roll, wP, point);

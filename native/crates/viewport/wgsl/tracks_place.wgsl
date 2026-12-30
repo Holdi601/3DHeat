@@ -100,6 +100,11 @@ fn personInstance(wa : u32, wb : u32, A0 : vec4<f32>, A1 : vec4<f32>, sP : f32, 
   if (alive) {
     act = select(select(select(0u, 7u, code > 0u), 4u, code == 7u), 6u, code == 8u);
     q = select(select(0u, code, code > 0u), 63u, code >= 7u);
+    // Hands that hold no item (personWord.ts KEY_ACT.empty): the state with EMPTY_HANDS over it.
+    if (code >= 9u) {
+      act = 7u;
+      q = code - 9u + 8u;
+    }
   }
   let B = 8388608u + (tint & 3u) + 4u * lean + 128u * aim + 16384u * act + 131072u * q;
   let level = u32(clamp(floor(mix(la, lb, sP) * 511.0 + 0.5), 0.0, 1022.0));

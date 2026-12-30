@@ -1,0 +1,178 @@
+/**
+ * What a person holds in their hands, row by row, from a table's item column (`HELD_ITEM_COLUMNS`: Ready or Not's
+ * `item`) and the model pack's weapons and gadgets (`figurepack.ts` `packItems`): which model each person's figure
+ * holds (`holdItem.ts`), and at which rows the hands are empty.
+ *
+ * A game names its items otherwise than its pack's units (`G3A4` for `Primary_G3A4`, `Suspect_Makarov2Handed` for
+ * `Secondary_Makarov_2Handed`): `matchItem` takes the names apart from case, punctuation and the slot words, and finds the
+ * unit whose name is the item's or holds it whole. An item no unit matches is drawn as nothing - never another weapon in
+ * its place - and counted (`HeldItems.missing`).
+ *
+ * v1: one item a person, the one they hold most over the recording (in the hands, not holstered); at the rows where
+ * they hold another, nothing (`EMPTY_HANDS` on the row's arm code). Holstered, cowering, hands up or bound: put away
+ * (`personRig.ts` `itemAway`).
+ */
+
+import { HELD_ITEM_COLUMNS } from '../data/postureColumns';
+import type { Dataset } from '../state/types';
+import { modelPackIndexStamp, packItems, type PackItem } from './figurepack';
+import { armCodes } from './personActions';
+import { EMPTY_HANDS, WEAPON } from './personRig';
+
+/** Words of a pack unit's or a game's item name that say its slot, not the item, at its start. */
+const SLOT_WORDS = new Set(['primary', 'secondary', 'launcher', 'suspect']);
+/** A version word at its end. */
+const VERSION = /^v\d+$/;
+/** Names that say the hands hold nothing. */
+const EMPTY = new Set(['', 'none', 'null', 'nothing', 'empty', 'unarmed', 'hands', 'fists', 'noweapon', 'na']);
+/** Shorter than this, a name is no item's (no containment on it). */
+const MIN_NAME = 3;
+
+/** An item's name as it is matched: lower case, letters and digits alone, without the slot words and the version. */
+export function normItem(name: string): string {
+  const words = String(name ?? '')
+    .replace(/([a-z])([A-Z])/g, '$1_$2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  while (words.length > 1 && SLOT_WORDS.has(words[0])) words.shift();
+  while (words.length > 1 && VERSION.test(words[words.length - 1])) words.pop();
+  return words.join('');
+}
+
+/** Whether an item name says the hands hold nothing (`None`, an empty cell). */
+export function emptyItem(name: string): boolean {
+  return EMPTY.has(normItem(name));
+}
+
+/**
+ * The pack item an item name is (`normItem` on both): the one named the same, else the one whose name holds the item's
+ * whole (or is held whole in it) with the fewest letters over; a mesh's file name (`SK_...`) only when the same. Null
+ * for none, and for an empty hand.
+ */
+export function matchItem(name: string, items: readonly PackItem[]): PackItem | null {
+  const n = normItem(name);
+  if (EMPTY.has(n) || n.length < MIN_NAME) return null;
+  let best: PackItem | null = null;
+  let score = Infinity;
+  for (const it of items) {
+    for (const raw of [it.id, ...it.names]) {
+      const k = normItem(raw);
+      if (k.length < MIN_NAME) continue;
+      let s: number;
+      if (k === n) s = 0;
+      else if (/^s[km]_/i.test(raw)) continue;
+      else if (k.includes(n) || n.includes(k)) s = 1 + Math.abs(k.length - n.length);
+      else continue;
+      // A tie: the shorter unit id (the plain one before its variants), then the first by name.
+      if (s < score || (s === score && best && (it.id.length < best.id.length || (it.id.length === best.id.length && it.id < best.id)))) {
+        best = it;
+        score = s;
+      }
+    }
+  }
+  return best;
+}
+
+export interface HeldItems {
+  /** Per person (`Dataset.personId`): the model of the item their figure holds (`PackItem.model`), '' none. */
+  model: string[];
+  /**
+   * Per row: the arm code (`personActions.ts` `armCodes`), with `EMPTY_HANDS` added where the person's figure holds an
+   * item and the row's hands do not hold it (another item, none, one the pack has no model of).
+   */
+  codes: Uint8Array;
+  /** The item names no pack unit matches, and at how many rows (drawn as empty hands). */
+  missing: Map<string, number>;
+  /** The item names matched, and the unit each is. */
+  matched: Map<string, string>;
+}
+
+interface ItemTable {
+  attrs: Dataset['attrs'];
+  personId: ArrayLike<number> | null;
+  /** How many persons (`personLabels`). */
+  persons: number;
+}
+
+/** A table's item column (`HELD_ITEM_COLUMNS`, the first there is), a category column. */
+export function itemColumn(attrs: Dataset['attrs']): Dataset['attrs'][number] | null {
+  for (const name of HELD_ITEM_COLUMNS) {
+    const a = attrs.find((x) => x.kind === 'category' && x.categories && x.name.trim().toLowerCase() === name);
+    if (a) return a;
+  }
+  return null;
+}
+
+/** What each person holds (`HeldItems`) by a table's item column and a pack's items; null where it has no item column or the pack no items. */
+export function heldItems(d: ItemTable, items: readonly PackItem[]): HeldItems | null {
+  const col = itemColumn(d.attrs);
+  if (!col || !items.length || !d.personId) return null;
+  const cats = col.categories ?? [];
+  const data = col.data as ArrayLike<number>;
+  const rows = data.length;
+  const arm = armCodes(d.attrs);
+  // Each item name once: its unit (an index into `units`), -1 none.
+  const units: PackItem[] = [];
+  const unitOf = new Int32Array(cats.length).fill(-1);
+  const matched = new Map<string, string>();
+  for (let c = 0; c < cats.length; c++) {
+    const it = matchItem(String(cats[c] ?? ''), items);
+    if (!it) continue;
+    let u = units.indexOf(it);
+    if (u < 0) u = units.push(it) - 1;
+    unitOf[c] = u;
+    matched.set(String(cats[c]), it.id);
+  }
+  // The rows each person holds each item in the hands (not put away).
+  const persons = Math.max(1, d.persons);
+  const nu = Math.max(1, units.length);
+  const count = new Uint32Array(persons * nu);
+  const missing = new Map<string, number>();
+  const unmatched = new Uint32Array(cats.length);
+  for (let r = 0; r < rows; r++) {
+    const c = data[r];
+    const u = unitOf[c] ?? -1;
+    if (u < 0) {
+      unmatched[c]++;
+      continue;
+    }
+    const st = arm ? arm[r] & 7 : 0;
+    if (st === WEAPON.holstered || st === WEAPON.cower) continue;
+    const p = d.personId[r];
+    if (p < persons) count[p * nu + u]++;
+  }
+  for (let c = 0; c < cats.length; c++) if (unmatched[c] && !emptyItem(String(cats[c] ?? ''))) missing.set(String(cats[c]), unmatched[c]);
+  const own = new Int32Array(persons).fill(-1);
+  const model: string[] = new Array(persons).fill('');
+  for (let p = 0; p < persons; p++) {
+    let top = 0;
+    for (let u = 0; u < units.length; u++)
+      if (count[p * nu + u] > top) {
+        top = count[p * nu + u];
+        own[p] = u;
+      }
+    if (own[p] >= 0) model[p] = units[own[p]].model;
+  }
+  const codes = new Uint8Array(rows);
+  for (let r = 0; r < rows; r++) {
+    const a = arm ? arm[r] : 0;
+    const p = d.personId[r];
+    const mine = p < persons ? own[p] : -1;
+    codes[r] = mine >= 0 && (unitOf[data[r]] ?? -1) !== mine ? (a & 7) + EMPTY_HANDS : a;
+  }
+  return { model, codes, missing, matched };
+}
+
+const cache = new WeakMap<object, { key: string; value: HeldItems | null }>();
+
+/** `heldItems` of a dataset with the items of `game`'s pack, kept until the packs change. */
+export function heldItemsFor(d: Dataset, game: string | null): HeldItems | null {
+  if (!game || !d.personId) return null;
+  const key = `${modelPackIndexStamp()}:${game}`;
+  const hit = cache.get(d);
+  if (hit && hit.key === key) return hit.value;
+  const value = heldItems({ attrs: d.attrs, personId: d.personId, persons: d.personLabels.length }, packItems(game));
+  cache.set(d, { key, value });
+  return value;
+}

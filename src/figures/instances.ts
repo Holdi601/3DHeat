@@ -30,7 +30,7 @@ import type { Joint, Template } from './kit';
 import { shade } from './light';
 import type { SkinRef } from './skinLayout';
 import { TINT_TEAM, tintOf, washed } from './tint';
-import { bends, cutAcross, personArticulate, personTint, PERSON_KIND, rigMesh, STANCE_MARK } from './personRig';
+import { bends, cutAcross, personArticulate, personTint, HELD_MARK, PERSON_KIND, rigMesh, STANCE_MARK } from './personRig';
 import { wreckShade } from './wreck';
 import { mountKeys, partOfJoints, turretParts } from './mounts';
 
@@ -160,6 +160,8 @@ export function meshOf(t: Template): FigureMesh {
       o += MESH_STRIDE;
     }
   }
+  // A held item (`holdItem.ts`): the fixed part's last vertices, marked for the rig (cut or not, a triangle keeps its marks).
+  if (t.rig && t.held) for (let v = Math.max(0, t.fixed.length / 7 - t.held); v < t.fixed.length / 7; v++) data[v * MESH_STRIDE + GUN_AT] = HELD_MARK;
   let laid: Uint32Array | undefined;
   if (vpart) {
     const x = byPart(data, count, vpart, turretParts(joints).length + 1);

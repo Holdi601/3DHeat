@@ -173,7 +173,9 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
   let up = 1.0 - lie;
   var crouch : f32 = select(up, stance, stance <= 1.0);
   if (act == 3) { crouch = max(crouch, pr * up); }
-  if (act == 7 && abs(pr * 63.0 - 6.0) < 0.5) { crouch = max(crouch, up); }
+  // The weapon state in whole 63rds, EMPTY_HANDS over it where the hands hold no item (personRig.ts itemAway).
+  let wraw = select(0i, i32(floor(pr * 63.0 + 0.5)), act == 7);
+  if (act == 7 && (wraw & 7i) == 6i) { crouch = max(crouch, up); }
   // Killed: over backwards from standing or kneeling; who lies stays lying.
   let fall = select(0.0, pr * up, act == 5);
   let alive = select(1.0, 1.0 - pr, act == 5);
@@ -212,7 +214,7 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     nod = -0.4 * pr;
   }
   // How the hands hold the weapon: its state is the progress (personRig.ts WEAPON, WEAPON_HOLD).
-  let wcode = select(0, i32(clamp(floor(pr * 63.0 + 0.5), 0.0, 6.0)), act == 7);
+  let wcode = min(wraw & 7i, 6i);
   if (act == 7) { hold = select(select(select(select(0.0, -1.3, wcode == 6), -1.3, wcode == 5), 0.8, wcode == 3), -0.6, wcode == 2) * up; }
   // What the eyes and the weapon turn by to stay on the aim, whatever the body under them does.
   let level = (aim - tau) * alive + side * lie * 1.57079633;
@@ -260,6 +262,8 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     o = personRotZ(o, vec2<f32>(0.0, 1.25 * L), tau, 1.0, point);
     o = personRotX(o, vec2<f32>(1.25 * L, 0.0), roll, 1.0, point);
   } else if (limb > 0.5) {
+    // A held item the hands do not hold now: all of it at one point, drawn as nothing.
+    if (limb > 7.5 && point && (act == 4 || act == 6 || (act == 7 && (wraw >= 8i || wcode == 5i || wcode == 6i)))) { o = Q; }
     o = personRotZ(o, Q.xy, select(clamp(level, -0.8, 1.1) + nod, level + hold, limb > 6.5), wQ, point);
     o = personRotZ(o, P.xy, tau, wP, point);
     o = personRotX(o, P.yz, roll, wP, point);

@@ -8,7 +8,7 @@
  */
 
 import { CATALOG, figurePackReady, installSessionPacks } from "./catalog";
-import { dropPackData, loadPackFigures, packFigureData, packFigureFailure, packFigureLoaded, packFigureReason, packStandIn, setPackDataRoom, setSharedFigureSource, WORKER_DATA_ROOM } from "./figurepack";
+import { dropPackData, ensureHeld, heldFine, loadPackFigures, packFigureData, packFigureFailure, packFigureLoaded, packFigureReason, packStandIn, setPackDataRoom, setSharedFigureSource, WORKER_DATA_ROOM } from "./figurepack";
 import { buildMeshFine, finestDeferred } from "./meshfig";
 import { setSkinApp } from "./skinLayout";
 import { sharedFigureBytes } from "./sharedFigure";
@@ -195,7 +195,8 @@ async function answer(name: string, fineAsk: boolean): Promise<void> {
     const deferred = !!data && finestDeferred(data);
     // The finest build alone, from the figure's data (the rest of the figure is on the page already).
     // A person's finest build moves its limbs as its other builds do (`personRig.ts`).
-    const t = fineAsk ? attachRig(name, data && deferred ? buildMeshFine(data) : null) : entry.build();
+    // A person holding an item (`holdItem.ts`): the item's finest build in the hands of the person's.
+    const t = fineAsk ? heldFine(name, attachRig(name, data && deferred ? buildMeshFine(data) : null)) : entry.build();
     if (!t) {
       post({ name, finest: true });
       return;
@@ -233,6 +234,7 @@ function pumpAhead(): void {
 
 /** A figure as the page's catalogue builds it, a pack figure as its stand-in (kept: `builtHere`); null for none. */
 function buildFor(name: string): Template | null {
+  ensureHeld(name);
   const entry = CATALOG[name];
   if (!entry) return null;
   const own = packStandIn(name);

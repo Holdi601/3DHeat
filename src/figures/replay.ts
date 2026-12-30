@@ -29,7 +29,7 @@ import { finish, newKit, placeFrame, poseFrame, TemplateCache, type Template } f
 import { ring } from './parts';
 import { wingmanOffset } from './formation';
 import { planesAt } from '../data/squadrons';
-import { loadPackFigures, modelPackIndexStamp, ownGameModel, ownGameModelNamed, packFigureIndexed, packFigurePending, packFigureSource, packGameOf } from './figurepack';
+import { heldFigure, loadPackFigures, modelPackIndexStamp, ownGameModel, ownGameModelNamed, packFigureIndexed, packFigurePending, packFigureSource, packGameOf } from './figurepack';
 import { builtFigure } from './packModels';
 import { registerTemplateHolder } from './meshBudget';
 import { buildAt, detailLevelHeld, FINE_FROM_PX, fineFromFor, fineHeld, FULL_FROM_PX } from './detail';
@@ -48,7 +48,8 @@ import { figureFor, heroColumnName, HERO_COLUMN } from './match';
 import { SWING_MACH } from './specs/swing';
 import { classify, Domain, isEffectDomain, noseOnFlight, packWord, WORD_BASE, WORD_DEAD, WORD_MOVING } from './symbolClass';
 import { deadAt, deadSince, deathsSoon, type Deaths } from '../data/deaths';
-import { ACTION, gaitWord, movingFigure, poseWord, speedQ, stanceWord, type TeamTint } from './personRig';
+import { ACTION, gaitWord, movingFigure, packRigOf, poseWord, speedQ, stanceWord, type TeamTint } from './personRig';
+import { heldItemsFor, type HeldItems } from './heldItems';
 import { CUFFED_COLUMNS, SURRENDER_COLUMNS } from '../data/postureColumns';
 import { flagColumn, heldArms, weaponArms, armCodes } from './personActions';
 import { personMotions, personNow, stanceCode, postureColumns, type PersonMotions, type PostureColumns } from './personMotion';
@@ -257,6 +258,11 @@ export class FigureReplay {
   private surrenderCol: ArrayLike<number> | null = null;
   private cuffedCol: ArrayLike<number> | null = null;
   private weaponCol: ArrayLike<number> | null = null;
+  /** What each person holds (`heldItems.ts`), with the packs' stamp it was worked out against. */
+  private held: HeldItems | null = null;
+  private heldStamp = -1;
+  /** Held figures by person figure and item model (`heldKind`): the person's own where it holds none. */
+  private readonly heldKinds = new Map<string, Map<string, string>>();
   /** Per person: the pose drawn, the one it is blending from and since when (data seconds), and its lean now. */
   private readonly poses = new Map<number, { kind: string; prev: string | null; since: number; lean: number; t: number }>();
   /** The data's speed: a Mach, or metres a second (`airspeed` true, `indicated` to be corrected for height). */
@@ -436,6 +442,9 @@ export class FigureReplay {
     this.surrenderCol = flag(SURRENDER_COLUMNS);
     this.cuffedCol = flag(CUFFED_COLUMNS);
     this.weaponCol = armCodes(d.attrs);
+    this.heldStamp = -1;
+    this.held = null;
+    this.heldKinds.clear();
     this.poses.clear();
     this.posture = undefined;
     this.names = cats.filter((a) => NAME_COLUMN.test(a.name.trim()));
@@ -581,6 +590,37 @@ export class FigureReplay {
   namesAgents(d: Dataset): boolean {
     if (d !== this.dataset) this.attach(d);
     return this.agentOnly;
+  }
+
+  /** What each person holds in their hands (`heldItems.ts`), for the packs installed now; null where the data says nothing of it. */
+  heldItems(d: Dataset): HeldItems | null {
+    if (d !== this.dataset) this.attach(d);
+    const stamp = modelPackIndexStamp();
+    if (this.heldStamp !== stamp) {
+      this.heldStamp = stamp;
+      this.heldKinds.clear();
+      this.held = d.personId ? heldItemsFor(d, packGameOf(this.names.flatMap((a) => a.categories ?? []))) : null;
+    }
+    return this.held;
+  }
+
+  /**
+   * The figure a row's person is drawn as with the item they hold (`holdItem.ts`): a model pack's person with free arms
+   * holding a pack item (`heldItems.ts`); `kind` itself for any other.
+   */
+  heldKind(d: Dataset, row: number, kind: string): string {
+    if (row < 0 || !d.personId) return kind;
+    const item = this.heldItems(d)?.model[d.personId[row]];
+    if (!item) return kind;
+    let byItem = this.heldKinds.get(kind);
+    if (!byItem) this.heldKinds.set(kind, (byItem = new Map()));
+    let k = byItem.get(item);
+    if (k === undefined) {
+      const rig = packRigOf(kind);
+      k = (rig && !rig.armed && CATALOG[kind]?.domain === 'person' ? heldFigure(kind, item) : null) ?? kind;
+      byItem.set(item, k);
+    }
+    return k;
   }
 
   /** The figure for a row, by its name and type labels; null for none. */
@@ -752,7 +792,7 @@ export class FigureReplay {
     if (!this.stanceCol || row < 0 || CATALOG[kind]?.domain !== 'person') return kind;
     const st = this.stanceAt(row);
     // A person with a rig crouches and lies down by its pose (`personRig.ts`), the way there drawn too.
-    if (st && this.templateSoon(kind)?.rig) return kind;
+    if (st && (packRigOf(kind) || this.templateSoon(kind)?.rig)) return kind;
     return st ? posed(kind, st, (n) => !!CATALOG[n]) : kind;
   }
 
@@ -838,7 +878,7 @@ export class FigureReplay {
     // Hands bound or up while the row says so, where nothing is being done.
     if (!dead && !act) [act, prog] = heldArms(this.cuffedCol, this.surrenderCol, row);
     // How the hands hold the weapon (holstered, low or high ready, at the eye, at the hip) while the row says so.
-    if (!dead && !act) [act, prog] = weaponArms(this.weaponCol, row);
+    if (!dead && !act) [act, prog] = weaponArms(this.heldItems(d)?.codes ?? this.weaponCol, row);
     // Figures larger than life take longer strides.
     const units = unitsPerMetreOf(d);
     const big = size / Math.max(1e-9, units);
@@ -1146,6 +1186,8 @@ export class FigureReplay {
       // A pack's person posed with no joints walks (and falls) as the figure its pack names for that (`movingAs`).
       const walker = kind && row >= 0 && d.personId && o.time !== undefined ? movingFigure(kind) : undefined;
       if (walker && CATALOG[walker] && (dead || this.framePeople?.moving(d.personId![row], o.time!)) && this.templateSoon(walker)) kind = walker;
+      // A pack's person with the item they hold in their hands (`heldItems.ts`).
+      if (kind && row >= 0) kind = this.heldKind(d, row, kind);
       // A wreck's colour, and the dead bit that crosses out its symbol; an instance carries the colour negated.
       const wreck = dead ? wreckColour([cubes[c + 3], cubes[c + 4], cubes[c + 5]]) : null;
       const shown: [number, number, number] = wreck ? wreck : [cubes[c + 3], cubes[c + 4], cubes[c + 5]];

@@ -39,6 +39,8 @@ import { VehicleNames, vehicleSide } from './vehiclenames';
 import { setPackLevelClimates } from './looks';
 import { arma3SoldierKeys } from '../data/armaUnits';
 import type { Template } from './kit';
+import { heldName, splitHeld } from './heldName';
+import { holdItem } from './holdItem';
 
 export interface FigurePack {
   version: 1;
@@ -179,7 +181,13 @@ export function packFigureArrived(): void {
 }
 
 /** Whether a pack figure is here to build from: its data, or with a template source, the figure itself. */
-const here = (name: string): boolean => (templateSource ? !!templateSource.get(name) : !!dataOf(name));
+const here = (name: string): boolean => {
+  if (templateSource) return !!templateSource.get(name);
+  if (!dataOf(name)) return false;
+  // A person holding an item: the item's data too, unless its fetch failed (then the person alone; both are fetched together).
+  const h = splitHeld(name);
+  return !h || !!dataOf(h.item) || failedAt.has(source(h.item) ?? '');
+};
 
 /** Changes whenever a pack figure's data arrives or a pack is installed or removed (`packFigurePending`). */
 export function packFiguresVersion(): number {
@@ -330,6 +338,7 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
   const newLooks = new Map<string, PackVariant[]>();
   const newRigs = new Map<string, PersonRig>();
   const newClips = new Map<string, ClipSource>();
+  const newItems = new Map<string, PackItem[]>();
   // Units drawn as another of their pack while they move (`movingAs`): its variant -> game and unit id; and every person's variant.
   const moves = new Map<string, string>();
   const variantOf = new Map<string, string>();
@@ -360,7 +369,16 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
       const id = unit.trim().toLowerCase();
       if (!info || typeof info.tag !== 'string' || seen.has(`${pack.game}:${id}`)) continue;
       seen.add(`${pack.game}:${id}`);
-      // A static object (a barrier, a building, a container) and an item stand for no unit: `kinFor` gives none.
+      // A weapon or gadget: no unit, the item a person holds (`heldItems.ts`), its model fetched when one does.
+      if (packSide(info) === 'item' && HELD_KINDS.test(`${info.kind ?? ''} ${info.type ?? ''}`)) {
+        const item = modelVariantName('item', pack.game, id);
+        newIndexed.set(item, { tag: info.tag, at: info.at ?? `${MODEL_PACK_ROUTE}/u/${encodeURIComponent(pack.game)}/${encodeURIComponent(id)}` });
+        let list = newItems.get(pack.game);
+        if (!list) newItems.set(pack.game, (list = []));
+        list.push({ id: unit, names: [info.name, ...(info.names ?? [])].filter((n): n is string => typeof n === 'string' && n.trim() !== ''), model: item });
+        continue;
+      }
+      // A static object (a barrier, a building, a container) and any other item stand for no unit: `kinFor` gives none.
       const kin = kinFor(id, info, entry, aliases, byClass);
       if (!kin) continue;
       const name = modelVariantName(kin, pack.game, id);
@@ -452,6 +470,10 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
   const { have } = yield* installNames(catalog, names, lazyBuilder, builders);
   yield;
   // All at once from here: the page sees the old packs or the new, never half.
+  forgetHeld(catalog);
+  heldCatalog = catalog as Record<string, Entry & { domain?: string }>;
+  itemsByGame.clear();
+  for (const [g, l] of newItems) itemsByGame.set(g, l);
   for (const [n, ix] of newIndexed) indexed.set(n, ix);
   namesByGame.clear();
   for (const [g, m] of newNamesByGame) namesByGame.set(g, m);
@@ -635,9 +657,15 @@ export function ownGameModelNamed(game: string, name: string): string | undefine
  * rejects.
  */
 export function loadPackFigures(names: Iterable<string>): Promise<void> {
-  if (templateSource) return templateSource.load([...names].filter((n) => indexed.has(n)));
+  // A person holding an item (`heldName.ts`): known here once asked for, and both models fetched.
+  const asked: string[] = [];
+  for (const n of names) {
+    asked.push(n);
+    if (ensureHeld(n)) asked.push(splitHeld(n)!.item);
+  }
+  if (templateSource) return templateSource.load(asked.filter((n) => indexed.has(n) && !n.startsWith('item@model:')));
   const waits: Promise<void>[] = [];
-  for (const name of names) {
+  for (const name of asked) {
     const ix = indexed.get(name);
     const key = source(name);
     if (ix === undefined || key === undefined || fetched.has(key)) continue;
@@ -970,4 +998,99 @@ export async function fetchFigurePackIndex(): Promise<FigurePackIndex | null> {
   } catch {
     return null;
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Items a person holds (`holdItem.ts`, `heldItems.ts`)
+
+/** Which items of a pack are held in the hands: weapons and gadgets (not doors, armour or props). */
+const HELD_KINDS = /\b(weapon|gadget)\b/i;
+
+/** A weapon or gadget of a pack: its unit id, its names, and its model's name (`item@model:<game>:<unit>`). */
+export interface PackItem {
+  id: string;
+  names: string[];
+  model: string;
+}
+
+/** Each pack's weapons and gadgets, by game. */
+const itemsByGame = new Map<string, PackItem[]>();
+
+/** A pack's weapons and gadgets (`heldItems.ts` matches a recording's item names on them); none for a game without. */
+export function packItems(game: string): readonly PackItem[] {
+  return itemsByGame.get(game) ?? [];
+}
+
+/** The catalogue the packs were installed in (each thread its own): held figures join it when first named. */
+let heldCatalog: Record<string, Entry & { domain?: string }> | null = null;
+/** Held figures put in the catalogue, to take out with the packs. */
+const heldNames = new Set<string>();
+/** Each item's template, built once a thread (the items are small). */
+const itemTemplates = new Map<string, Template>();
+
+function forgetHeld(catalog: Record<string, Entry>): void {
+  for (const n of heldNames) {
+    delete catalog[n];
+    indexed.delete(n);
+    standIns.delete(n);
+  }
+  heldNames.clear();
+  itemTemplates.clear();
+}
+
+/** An item's template from its data, once it is here (`loadPackFigures`); null before or where it cannot be had. */
+function itemTemplate(item: string): Template | null {
+  let t = itemTemplates.get(item);
+  if (t) return t;
+  const m = dataOf(item);
+  if (!m) return null;
+  t = buildMeshFigure(m);
+  itemTemplates.set(item, t);
+  return t;
+}
+
+/**
+ * Puts a held figure's name (`heldName.ts`) in the catalogue, where its person is a pack figure and its item a pack's
+ * weapon or gadget: built from both models (`holdItem`), its person's stand-in meanwhile, its data the person's. Every
+ * thread does it when first asked for the name (the workers know it by the name alone). Whether the name is one.
+ */
+export function ensureHeld(name: string): boolean {
+  if (heldNames.has(name)) return true;
+  const h = splitHeld(name);
+  const cat = heldCatalog;
+  if (!h || !cat) return false;
+  const pe = cat[h.person];
+  const ix = indexed.get(h.person);
+  if (!pe || pe.domain !== 'person' || !ix || !indexed.has(h.item)) return false;
+  const own = standIns.get(h.person) ?? pe.build;
+  standIns.set(name, own);
+  indexed.set(name, ix);
+  const build = () => {
+    if (templateSource) {
+      const t = templateSource.get(name);
+      if (t) return t;
+      void templateSource.load([name]);
+      return pe.build();
+    }
+    const p = pe.build();
+    return dataOf(h.person) ? holdItem(p, itemTemplate(h.item)) : p;
+  };
+  cat[name] = { ...pe, build: withPersonRig(name, build) };
+  heldNames.add(name);
+  version++;
+  return true;
+}
+
+/** The figure of `person` holding `item` (a `PackItem.model`), put in the catalogue (`ensureHeld`); null where it cannot be. */
+export function heldFigure(person: string, item: string): string | null {
+  const name = heldName(person, item);
+  return ensureHeld(name) ? name : null;
+}
+
+/** A held figure's finest build (the pack worker builds it on its own, `PackAsk.fine`): the person's with the item's. */
+export function heldFine(name: string, personFine: Template | null): Template | null {
+  const h = splitHeld(name);
+  if (!personFine || !h || !heldNames.has(name)) return personFine;
+  const it = itemTemplate(h.item);
+  return holdItem(personFine, it?.fine?.() ?? it);
 }

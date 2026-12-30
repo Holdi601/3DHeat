@@ -9,7 +9,7 @@
  * the shader is tested against.
  */
 
-import { ACTION, AIM_STEP, gaitStride, gaitWord, POSE_MARK, poseWord, speedQ, SPEED_STEPS, STANCE_MARK, stanceWord, GAIT_MARK, type TeamTint } from '../../figures/personRig';
+import { ACTION, AIM_STEP, EMPTY_HANDS, gaitStride, gaitWord, POSE_MARK, poseWord, speedQ, SPEED_STEPS, STANCE_MARK, stanceWord, GAIT_MARK, type TeamTint } from '../../figures/personRig';
 import { decodeKey, FLAG_GAPS, GAP_BIT, trackFloats, TRACK_U32, type GpuTrackStore } from './store';
 import { legSpeed, SPEED_HALF_S, STILL_BELOW, TOO_FAST, WALK_FROM } from '../../figures/personMotion';
 import type { TrackPose } from './evaluate';
@@ -178,6 +178,11 @@ fn personInstance(wa : u32, wb : u32, A0 : vec4<f32>, A1 : vec4<f32>, sP : f32, 
   if (alive) {
     act = select(select(select(0u, ${ACTION.weapon}u, code > 0u), ${ACTION.surrender}u, code == ${KEY_ACT.surrender}u), ${ACTION.cuffed}u, code == ${KEY_ACT.cuffed}u);
     q = select(select(0u, code, code > 0u), 63u, code >= ${KEY_ACT.surrender}u);
+    // Hands that hold no item (personWord.ts KEY_ACT.empty): the state with EMPTY_HANDS over it.
+    if (code >= ${KEY_ACT.empty}u) {
+      act = ${ACTION.weapon}u;
+      q = code - ${KEY_ACT.empty}u + ${EMPTY_HANDS}u;
+    }
   }
   let B = ${POSE_MARK}u + (tint & 3u) + 4u * lean + 128u * aim + 16384u * act + 131072u * q;
   let level = u32(clamp(floor(mix(la, lb, sP) * 511.0 + 0.5), 0.0, 1022.0));

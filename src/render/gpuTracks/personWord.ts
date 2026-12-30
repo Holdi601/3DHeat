@@ -3,14 +3,15 @@
  * lean overlay's decode workers (`overlay/lean/scan.ts`) can write it without loading them.
  */
 
-import { ACTION, AIM_STEP, gaitStride, speedQ, SPEED_STEPS } from '../../figures/personRig';
+import { ACTION, AIM_STEP, EMPTY_HANDS, gaitStride, speedQ, SPEED_STEPS } from '../../figures/personRig';
 import type { PersonNow } from '../../figures/personMotion';
 
 /**
- * What the arms do at a key (`KEY_ACT`): 1..6 a `WEAPON` state (6 cowering), 7 hands up, 8 cuffed, 0 nothing known.
+ * What the arms do at a key (`KEY_ACT`): 1..6 a `WEAPON` state (6 cowering), 7 hands up, 8 cuffed, 0 nothing known;
+ * 9..15 a state 0..6 with hands that hold no item (`empty` + the state: `personRig.ts` `EMPTY_HANDS`, `itemAway`).
  * Four bits: the stride phase keeps the six above them (64 steps a stride).
  */
-export const KEY_ACT = { surrender: 7, cuffed: 8 } as const;
+export const KEY_ACT = { surrender: 7, cuffed: 8, empty: 9 } as const;
 
 /** The arms' state, the stride phase, the stance, on the back, stepping back into this key, in the air, lean, aim pitch. */
 export function packPerson(n: PersonNow, back: boolean, pitch: number, act = 0): number {
@@ -38,12 +39,16 @@ export function keyAct(cuffed: ArrayLike<number> | null, surrender: ArrayLike<nu
   if (row < 0) return 0;
   if (cuffed && cuffed[row] > 0) return KEY_ACT.cuffed;
   if (surrender && surrender[row] > 0) return KEY_ACT.surrender;
-  return weapon ? Math.min(6, weapon[row]) : 0;
+  if (!weapon) return 0;
+  const w = weapon[row];
+  const st = Math.min(6, w & 7);
+  return w >= EMPTY_HANDS ? KEY_ACT.empty + st : st;
 }
 
 /** The arms' state of a GPU person's key as the pose word's action and progress (`keyAct`'s code); none: [0, 0]. */
 export function keyActArms(code: number): [number, number] {
   if (code === KEY_ACT.cuffed) return [ACTION.cuffed, 1];
   if (code === KEY_ACT.surrender) return [ACTION.surrender, 1];
+  if (code >= KEY_ACT.empty) return [ACTION.weapon, (code - KEY_ACT.empty + EMPTY_HANDS) / 63];
   return code > 0 ? [ACTION.weapon, code / 63] : [0, 0];
 }
