@@ -95,6 +95,16 @@ describe('the rows of a mission', () => {
     expect(source).toHaveLength(4);
   });
 
+  it('the same where officers and suspects are the teams and no column says so', () => {
+    const q = table(rowsOfMission());
+    const kind = q.attrs.find((a) => a.name === 'kind')!;
+    const teams = kind.categories!;
+    const split = { ...q, attrs: q.attrs.filter((a) => a !== kind), teamLabels: teams, teamId: Uint8Array.from(kind.data as Uint32Array), personTeam: null } as unknown as Dataset;
+    const { input: got } = inputOf(run(readRows(split, -1))!);
+    expect(got.judged.map((s) => got.sides[s])).toEqual(['officer']);
+    expect(got.people.find((p) => p.name === 'Civ')!.role).toBe('civilian');
+  });
+
   it('a hit told by who was hit is turned round, a death puts the person down', () => {
     const hit = input.events.find((e) => e.kind === 'hit')!;
     expect([input.people[hit.by].name, input.people[hit.to].name]).toEqual(['Ann', 'Sus']);

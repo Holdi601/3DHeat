@@ -118,6 +118,7 @@ if (import.meta.env.DEV) {
       'data/groundFitRun': () => import('./data/groundFitRun'),
       'ui/heatInspect/jump': () => import('./ui/heatInspect/jump'),
       'teamwork/client': () => import('./teamwork/client'),
+      'teamwork/floorNow': () => import('./teamwork/floorNow'),
       'teamwork/lines': () => import('./teamwork/lines'),
       'state/raceStore': () => import('./state/raceStore'),
       'render/figureSkins': () => import('./render/figureSkins'),

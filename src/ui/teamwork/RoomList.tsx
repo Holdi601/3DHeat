@@ -13,6 +13,7 @@ import type { Finding, RoomLog } from '../../teamwork/types';
 import { Check } from '../controls';
 import { useEngine } from '../EngineContext';
 import { clock } from '../replay/hooks';
+import { sideName } from './say';
 
 /** Of a long match the first ones, the rest behind a button. */
 const SHORT = 16;
@@ -50,7 +51,7 @@ export function FloorSwitch({ done, round }: { done: TeamDone; round: number }) 
             <select aria-label={t('teamwork.floor.side')} data-testid="teamwork-floor-side" data-usage="teamwork:floorSide" value={side} onChange={(e) => useTeamFloor.setState({ side: Number(e.target.value) })}>
               {watch.sides.map((s) => (
                 <option key={s} value={s}>
-                  {done.sides[s]}
+                  {sideName(done, s)}
                 </option>
               ))}
             </select>
@@ -109,7 +110,7 @@ export function RoomList({ done, round, who, picked, go }: { done: TeamDone; rou
               <button type="button" className="tw-say" data-testid="teamwork-room" data-usage="teamwork:room" aria-pressed={id === picked} onClick={() => go(roomFinding(done.report, l))}>
                 <span className="tw-time">{many ? t('teamwork.timeRound', { n: r?.label ?? '', time }) : time}</span>
                 <span>
-                  <b>{t('teamwork.room', { n: numbers.get(l.room) ?? '' })}</b> {done.versus && <span className="tw-dim">{done.sides[l.side]}</span>} {order} {looked}
+                  <b>{t('teamwork.room', { n: numbers.get(l.room) ?? '' })}</b> {done.versus && <span className="tw-dim">{sideName(done, l.side)}</span>} {order} {looked}
                   {open > 0 && <span className="tw-hint"> {t('teamwork.rooms.open', { count: open })}</span>}
                 </span>
               </button>

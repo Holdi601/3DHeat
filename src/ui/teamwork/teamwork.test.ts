@@ -3,7 +3,7 @@ import { setLanguage } from '../../i18n';
 import type { Door, Finding, FindingKind, TeamReport } from '../../teamwork/types';
 import { framing } from './go';
 import { sayRoom } from './RoomList';
-import { numbersOf, sayFinding } from './say';
+import { numbersOf, sayFinding, sideName } from './say';
 
 const door = { name: 'BP_Door_7', source: 'level' } as Door;
 const done = { people: ['Ann', 'Ben', 'Cid'].map((name) => ({ name, side: 0, role: 'team' as const })), report: { doors: [door], rooms: [{ round: 0, t: 4, room: 3 }] } as TeamReport };
@@ -85,6 +85,9 @@ describe('the rooms', () => {
   it('a room is called by its number, one nobody went into is not', () => {
     expect(sayFinding(done, f('unseen', { room: 3, area: 12 }))).toBe('12 m² of room 1 were never looked at by anybody.');
     expect(sayFinding(done, f('openDoor', { room: 9, count: 1, secs: 8 }))).toMatch(/^Somebody was in a room and nobody watched door 1 for 8/);
+  });
+  it('a side that is only a number is called a team', () => {
+    expect([sideName({ sides: ['1', 'CT'] }, 0), sideName({ sides: ['1', 'CT'] }, 1)]).toEqual(['Team 1', 'CT']);
   });
   it('squares of floor are in the picture too', () => {
     const v = framing({ ...f('unseen'), marks: [{ kind: 'floor', nodes: [1], box: [[2, 0, 2], [12, 0, 4]], tone: 'look' }] });

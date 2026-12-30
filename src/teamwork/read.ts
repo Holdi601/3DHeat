@@ -176,7 +176,7 @@ export function* readRows(d: Dataset, session: number): SliceJob<Rows | null> {
   const doorNames: string[] = [];
   const doorIds = new Map<string, number>();
   const sideWord = sc?.side ? sc.side.col : null;
-  const sides: Rows['sides'] = sideWord ? sideWord.categories!.map((c) => ({ name: c, word: sideOfWord(c) })) : d.teamLabels.map((c) => ({ name: c, word: null }));
+  const sides: Rows['sides'] = sideWord ? sideWord.categories!.map((c) => ({ name: c, word: sideOfWord(c) })) : d.teamLabels.map((c) => ({ name: c, word: sideOfWord(c) }));
   const upm = metresOf(d);
   // Row by row, never `data[row]`: that unpacks a column whole (`data/packed.ts`), and here 25 of them in one step.
   const evAt = ev ? rowReader(ev) : null;

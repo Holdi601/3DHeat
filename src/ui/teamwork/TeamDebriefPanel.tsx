@@ -15,7 +15,7 @@ import { useEngine } from '../EngineContext';
 import { clock, useRowsDataset } from '../replay/hooks';
 import { clearMarks, goTo, type TeamView } from './go';
 import { FloorSwitch, RoomList } from './RoomList';
-import { numbersOf, sayFinding } from './say';
+import { numbersOf, sayFinding, sideName } from './say';
 import './teamwork.css';
 
 const GROUPS: Tone[] = ['look', 'good', 'fact'];
@@ -225,7 +225,7 @@ function People({ done }: { done: TeamDone }) {
               <tr key={p.person}>
                 <td>
                   {done.people[p.person].name}
-                  {done.versus && <span className="tw-dim"> {done.sides[done.people[p.person].side]}</span>}
+                  {done.versus && <span className="tw-dim"> {sideName(done, done.people[p.person].side)}</span>}
                 </td>
                 <td>{t('teamwork.people.first', { n: p.entries, first: p.first })}</td>
                 <td>{m(p.nearest, 'm')}</td>

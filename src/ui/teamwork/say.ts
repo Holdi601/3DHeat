@@ -9,6 +9,12 @@ import { sayRoomFinding } from './sayRooms';
 
 const secs = (x: number): string => num(x, x < 10 ? 1 : 0);
 
+/** A side by its name, one that is only a number as "Team 1". */
+export const sideName = (done: Pick<TeamDone, 'sides'>, side: number): string => {
+  const s = (done.sides[side] ?? '').trim();
+  return /^\d+$/.test(s) ? t('replay.team', { n: s }) : s;
+};
+
 export function sayFinding(done: Pick<TeamDone, 'people' | 'report'>, f: Finding): string {
   const name = (p: number | undefined) => (p === undefined || p < 0 ? t('teamwork.someone') : done.people[p]?.name || t('teamwork.someone'));
   const [a, b, c] = f.people;
