@@ -18,6 +18,13 @@ describe('crash reports: scrubbing', () => {
       ['C:\\Users\\Jane\\Games\\maps\\secret_map.glb', '<path>'],
       ['C:\\\\Users\\\\Jane\\\\x.parquet', '<path>'],
       ['D:/my replays/match_3.dem', '<path>'],
+      // A match's name often names people: nothing of it stays, wherever a space stands.
+      ['failed to open C:\\Users\\Jane Doe\\My Replays\\Jane vs Max final.dem: denied', 'failed to open <path>: denied'],
+      ['{"path":"D:\\\\data\\\\Jane vs Max.parquet","n":1}', '{"path":"<path>","n":1}'],
+      ['\\\\nas\\share\\Jane Doe\\clan war.dem gone', '<path> gone'],
+      ['read /home/jane/My Docs/clan war of jane.dem failed', 'read <path> failed'],
+      ['started C:\\Program Files\\tool\\a.exe and went on. Then 3 more', 'started <path> and went on. Then 3 more'],
+      ['at /home/jane/x y/a.rs:12 in src/main.rs', 'at <path>:12 in src/main.rs'],
       ['C:\\Users\\Jane\\Saved Games\\DCS\\x.trk loaded', '<path> loaded'],
       ['\\\\NAS2\\Data\\x', '<path>'],
       ['/home/jane/levels/a.glb', '<path>'],

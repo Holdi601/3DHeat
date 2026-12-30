@@ -164,10 +164,10 @@ fn scrubbers() -> &'static [(regex::Regex, &'static str)] {
             (r#"(?i)\b(?:https?|wss?|ftp)://[^\s/"'<>)]+([^\s?#"'<>)]*)(?:[?#][^\s"'<>)]*)?"#, "<origin>$1"),
             (r#"(?i)\bfile:///?[^\s"'<>)]+"#, "<path>"),
             // Windows paths (also JSON-escaped), UNC paths, home folders and mounts elsewhere.
-            // A colon ends one (none is in a Windows name past the drive); a last name with spaces needs its extension.
-            (r#"(^|[^A-Za-z0-9])[A-Za-z]:(?:\\\\|\\|/)(?:[^\s"'<>|*?;:\\/]+(?: +[^\s"'<>|*?;:\\/]+)*(?:\\\\|\\|/))*[^\s"'<>|*?;:\\/]*(?:(?: +[^\s"'<>|*?;:\\/]+)*\.[A-Za-z0-9]{1,8})?"#, "$1<path>"),
-            (r#"\\\\[A-Za-z0-9._$-]+\\[^\s"'<>|]*"#, "<path>"),
-            (r#"(^|[^\w.<])/(?:home|Users|mnt|media|run/media|var/home|tmp)/[^\s"'<>)]*"#, "$1<path>"),
+            // Folders may hold spaces; a last name with spaces needs its extension. A colon ends a path (no name has one).
+            (r#"(^|[^A-Za-z0-9])[A-Za-z]:(?:\\\\|\\|/)(?:[^\s"'<>|*?;:\\/]+(?: +[^\s"'<>|*?;:\\/]+)*(?:\\\\|\\|/))*[^\s"'<>|*?;:\\/]*(?:(?: +[^\s"'<>|*?;:\\/]+)*\.[A-Za-z0-9]{1,8}\b)?"#, "$1<path>"),
+            (r#"\\\\(?:\\\\)?[A-Za-z0-9._$-]+(?:\\\\|\\)(?:[^\s"'<>|*?;:\\/]+(?: +[^\s"'<>|*?;:\\/]+)*(?:\\\\|\\))*[^\s"'<>|*?;:\\/]*(?:(?: +[^\s"'<>|*?;:\\/]+)*\.[A-Za-z0-9]{1,8}\b)?"#, "<path>"),
+            (r#"(^|[^\w.<])/(?:home|Users|mnt|media|run/media|var/home|tmp)/(?:[^\s"'<>):;/]+(?: +[^\s"'<>):;/]+)*/)*[^\s"'<>):;/]*(?:(?: +[^\s"'<>):;/]+)*\.[A-Za-z0-9]{1,8}\b)?"#, "$1<path>"),
             (r#"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}"#, "<email>"),
             (r#"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[A-Z0-9]{16})\b"#, "<redacted>"),
             (r#"(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{12,}"#, "$1 <redacted>"),
@@ -1018,6 +1018,12 @@ mod tests {
             (r#"{"path":"D:\\data\\match 1.parquet"}"#, r#"{"path":"<path>"}"#),
             ("read /home/someone/maps/a.glb failed", "read <path> failed"),
             (r"\\nas\share\x.parquet gone", "<path> gone"),
+            // A match's name often names people: nothing of it stays, wherever a space stands.
+            (r"failed to open C:\Users\Jane Doe\My Replays\Jane vs Max final.dem: denied", "failed to open <path>: denied"),
+            (r"\\nas\share\Jane Doe\clan war.dem gone", "<path> gone"),
+            ("read /home/jane/My Docs/clan war of jane.dem failed", "read <path> failed"),
+            (r"started C:\Program Files\tool\a.exe and went on. Then 3 more", "started <path> and went on. Then 3 more"),
+            ("at /home/jane/x y/a.rs:12 in src/main.rs", "at <path>:12 in src/main.rs"),
             ("GET https://relay.example.com:8443/v1/report?id=7&k=1 refused", "GET <origin>/v1/report refused"),
             ("peer 203.0.113.9:443 and [fe80::1:2:3]:9 and 2001:db8:0:0:1:2:3:4", "peer <ip> and <ip> and <ip>"),
             ("mail someone@example.org now", "mail <email> now"),

@@ -51,7 +51,14 @@ pub fn own_names() -> Vec<String> {
 
 /// `crash::scrub`, and `names` as whole words, whatever their case.
 pub fn clean(text: &str, names: &[String]) -> String {
-    let mut out = crash::scrub(text);
+    let mut out = text.to_owned();
+    // A user's folder with a space in its name, last in a path: the rules cannot tell where that path ends.
+    for n in names.iter().filter(|n| n.contains(' ')) {
+        if let Ok(re) = regex::Regex::new(&format!(r"(?i)([\\/]){}", regex::escape(n))) {
+            out = re.replace_all(&out, "${1}me").into_owned();
+        }
+    }
+    out = crash::scrub(&out);
     for n in names {
         if let Ok(re) = regex::Regex::new(&format!(r"(?i)(^|[^\p{{L}}\p{{N}}]){}($|[^\p{{L}}\p{{N}}])", regex::escape(n))) {
             // Twice: of two names side by side the first match takes the space between them.
@@ -550,6 +557,7 @@ mod tests {
         assert!(t.starts_with("(the last 1 KB)\nline ") && t.ends_with("line 999\n"));
         let n = vec!["Max".to_string()];
         assert_eq!(clean("max MAX Maximum climax, Max's", &n), "<me> <me> Maximum climax, <me>'s");
+        assert_eq!(clean(r"nothing in C:\Users\Jane Doe for Jane Doe", &["Jane Doe".to_string()]), "nothing in <path> for <me>");
     }
 
     #[test]

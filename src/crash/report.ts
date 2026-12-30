@@ -144,9 +144,10 @@ const SCRUBBERS: Array<[RegExp, string]> = [
   [/\bblob:<origin>[^\s"'<>)]*/gi, 'blob:<origin>'],
   [/\bfile:\/\/\/?[^\s"'<>)]+/gi, '<path>'],
   // Windows paths (also JSON-escaped), UNC paths, home folders and mounts elsewhere.
-  [/(?<![A-Za-z0-9])[A-Za-z]:(?:\\\\|\\|\/)(?:[^\s"'<>|*?;\\/]+(?: +[^\s"'<>|*?;\\/]+)*(?:\\\\|\\|\/))*[^\s"'<>|*?;\\/]*/g, '<path>'],
-  [/\\\\\\\\[^\s"'<>|]+|\\\\[A-Za-z0-9._$-]+\\[^\s"'<>|]*/g, '<path>'],
-  [/(?<![\w.<])\/(?:home|Users|mnt|media|run\/media|var\/home|tmp)\/[^\s"'<>)]*/g, '<path>'],
+  // Folders may hold spaces; a last name with spaces needs its extension. A colon ends a path (no name has one).
+  [/(?<![A-Za-z0-9])[A-Za-z]:(?:\\\\|\\|\/)(?:[^\s"'<>|*?;:\\/]+(?: +[^\s"'<>|*?;:\\/]+)*(?:\\\\|\\|\/))*[^\s"'<>|*?;:\\/]*(?:(?: +[^\s"'<>|*?;:\\/]+)*\.[A-Za-z0-9]{1,8}\b)?/g, '<path>'],
+  [/\\\\(?:\\\\)?[A-Za-z0-9._$-]+(?:\\\\|\\)(?:[^\s"'<>|*?;:\\/]+(?: +[^\s"'<>|*?;:\\/]+)*(?:\\\\|\\))*[^\s"'<>|*?;:\\/]*(?:(?: +[^\s"'<>|*?;:\\/]+)*\.[A-Za-z0-9]{1,8}\b)?/g, '<path>'],
+  [/(?<![\w.<])\/(?:home|Users|mnt|media|run\/media|var\/home|tmp)\/(?:[^\s"'<>):;/]+(?: +[^\s"'<>):;/]+)*\/)*[^\s"'<>):;/]*(?:(?: +[^\s"'<>):;/]+)*\.[A-Za-z0-9]{1,8}\b)?/g, '<path>'],
   [/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g, '<email>'],
   [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abpr]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9_-]{20,}|AKIA[A-Z0-9]{16})\b/g, '<redacted>'],
   [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/g, '<redacted>'],
