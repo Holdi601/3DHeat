@@ -10,6 +10,7 @@ import { errorMsg, msg, type Msg } from './msg';
 import { buildRemap, compactGeometry, simplifyIndices, STRUCTURE_BUDGET_SHARE } from './simplify';
 import { buffersIn } from './transferables';
 import { shapeHash } from './shapeHash';
+import { rawAtlasLevels, type RawAtlasLevels } from './atlas';
 import { packParts, partBuffers, type PackedParts } from './partTable';
 
 /**
@@ -56,6 +57,9 @@ export type ModelResponse =
        * textures (atlas, surface, tile places) as made.
        */
       sameShape?: boolean;
+      /** The levels `atlas` and `surface` were made from (raw atlases), handed over with them (`rawAtlasLevels`). */
+      atlasLevels?: RawAtlasLevels;
+      surfaceLevels?: RawAtlasLevels;
       vertices: Float32Array;
       /**
        * Per-vertex colour, or null when the source file carried none.
@@ -329,6 +333,10 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
     );
     const tileRects = packed.uvTiles ? (atlas?.tileRects ?? null) : null;
     const uvBlend = packed.uvTiles ? packed.blend : null;
+    // The raw atlases' levels go with their Blobs, transferred: the page writes them without reading the Blobs back.
+    const atlasLevels = rawAtlasLevels(atlas?.atlas);
+    const surfaceLevels = rawAtlasLevels(atlas?.surface);
+    const levelBuffers = [...(atlasLevels?.levels ?? []), ...(surfaceLevels?.levels ?? [])].map((l) => l.buffer as ArrayBuffer);
     const shape = shapeHash([packed.vertices, packed.colours, packed.uvs, packed.uvTiles, uvBlend, groundIndices, structureIndices, structureEdges, waterIndices, navIndices]);
     if (sameShapeAs && shape === sameShapeAs) {
       // The level drawn already: only its textures go back.
@@ -339,6 +347,8 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
           kind: 'done',
           shape,
           sameShape: true,
+          ...(atlasLevels ? { atlasLevels } : {}),
+          ...(surfaceLevels ? { surfaceLevels } : {}),
           vertices: new Float32Array(0),
           colours: null,
           uvs: null,
@@ -367,7 +377,7 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
           breakables: null,
           plants: null,
         },
-        tileRects ? [tileRects.buffer] : [],
+        [...new Set<Transferable>([...(tileRects ? [tileRects.buffer] : []), ...levelBuffers])],
       );
       return;
     }
@@ -376,6 +386,8 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
         id,
         kind: 'done',
         shape,
+        ...(atlasLevels ? { atlasLevels } : {}),
+        ...(surfaceLevels ? { surfaceLevels } : {}),
         vertices: packed.vertices,
         colours: packed.colours,
         uvs: packed.uvs,
@@ -412,6 +424,7 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
         ...new Set<Transferable>([
           ...buffersIn([raw.plants, partRuns, breakables, raw.says, raw.env, raw.droppedVertices]),
           ...partBuffers(parts),
+          ...levelBuffers,
           packed.vertices.buffer,
           ...(packed.colours ? [packed.colours.buffer] : []),
           ...(packed.uvs ? [packed.uvs.buffer] : []),

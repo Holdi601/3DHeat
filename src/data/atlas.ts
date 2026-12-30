@@ -667,7 +667,39 @@ export function isRawAtlas(blob: Blob): boolean {
 /** A raw atlas: `levels[0]` is width x height RGBA, each next level half the one before. */
 export function rawAtlasBlob(width: number, height: number, levels: Uint8Array[]): Blob {
   const head = new Uint32Array([RAW_ATLAS_MAGIC, width, height, levels.length]);
-  return new Blob([head, ...(levels as Uint8Array<ArrayBuffer>[])], { type: RAW_ATLAS_TYPE });
+  const blob = new Blob([head, ...(levels as Uint8Array<ArrayBuffer>[])], { type: RAW_ATLAS_TYPE });
+  keepRawAtlasLevels(blob, { width, height, levels });
+  return blob;
+}
+
+/** A raw atlas's levels as this thread has them in memory. */
+export interface RawAtlasLevels {
+  width: number;
+  height: number;
+  levels: Uint8Array[];
+}
+
+/**
+ * The levels a raw atlas Blob was made from, while this thread still holds them: the model worker hands them over
+ * with the Blob (transferred, not copied), so the page writes its first upload from them instead of reading the
+ * Blob back. Read back right after the worker made it, a 350 MB Blob's first reads held the page's thread for up to
+ * 90 ms each (the browser still taking the worker's bytes in). Let go once written (`streamRawAtlas`), or after
+ * `RAW_LEVELS_KEPT_MS` where nothing writes them (the app's viewport copies the Blob instead).
+ */
+const rawLevels = new WeakMap<Blob, RawAtlasLevels>();
+export const RAW_LEVELS_KEPT_MS = 30_000;
+
+/** The levels `blob` was made from, where this thread holds them (`rawAtlasBlob`, `keepRawAtlasLevels`). */
+export function rawAtlasLevels(blob: Blob | null | undefined): RawAtlasLevels | undefined {
+  return blob ? rawLevels.get(blob) : undefined;
+}
+
+/** Keeps the levels a raw atlas Blob was made from with it (handed over by the model worker), for a while. */
+export function keepRawAtlasLevels(blob: Blob, levels: RawAtlasLevels): void {
+  rawLevels.set(blob, levels);
+  setTimeout(() => {
+    if (rawLevels.get(blob) === levels) rawLevels.delete(blob);
+  }, RAW_LEVELS_KEPT_MS);
 }
 
 /**
@@ -915,12 +947,12 @@ export class RawAtlasStream {
   constructor(
     readonly width: number,
     readonly height: number,
-    private readonly pieces: Blob[],
+    private readonly pieces: (Blob | Uint8Array)[],
     private readonly chunk = RAW_STREAM_CHUNK,
     private readonly ahead = RAW_STREAM_AHEAD,
   ) {
     this.levels = pieces.length;
-    this.bytes = pieces.reduce((a, p) => a + p.size, 0);
+    this.bytes = pieces.reduce((a, p) => a + (p instanceof Blob ? p.size : p.byteLength), 0);
     this.fill();
   }
 
@@ -954,7 +986,24 @@ export class RawAtlasStream {
     const { w, h } = this.size(this.level);
     const rows = Math.min(h - this.row, Math.max(1, Math.floor(this.chunk / (w * 4))));
     const at = { level: this.level, row: this.row, rows, width: w };
-    const piece = this.pieces[this.level].slice(this.row * w * 4, (this.row + rows) * w * 4);
+    const source = this.pieces[this.level];
+    if (!(source instanceof Blob)) {
+      // In memory: a view of the rows, at once.
+      if (source.byteLength < (this.row + rows) * w * 4) {
+        this.failed = true;
+        return;
+      }
+      this.queue.push({ ...at, data: source.subarray(this.row * w * 4, (this.row + rows) * w * 4) });
+      this.queued += rows * w * 4;
+      this.row += rows;
+      if (this.row >= h) {
+        this.row = 0;
+        this.level++;
+      }
+      this.fill();
+      return;
+    }
+    const piece = source.slice(this.row * w * 4, (this.row + rows) * w * 4);
     this.row += rows;
     if (this.row >= h) {
       this.row = 0;
@@ -980,6 +1029,20 @@ export class RawAtlasStream {
 
 /** A raw atlas as a `RawAtlasStream` from the level at most `limit` on its longer side; null if `blob` is not one. */
 export async function streamRawAtlas(blob: Blob, limit = Infinity, mipCap = Infinity): Promise<RawAtlasStream | null> {
+  const held = rawLevels.get(blob);
+  if (held && isRawAtlas(blob)) {
+    // Its levels in memory: written from them, and let go (the Blob stays for anything after).
+    rawLevels.delete(blob);
+    let { width, height } = held;
+    let first = 0;
+    while (first + 1 < held.levels.length && Math.max(width, height) > limit) {
+      width = Math.max(1, width >> 1);
+      height = Math.max(1, height >> 1);
+      first++;
+    }
+    const levels = held.levels.slice(first, first + Math.min(held.levels.length - first, mipCap));
+    return levels.length ? new RawAtlasStream(width, height, levels) : null;
+  }
   const pieces = await rawAtlasPieces(blob, limit, mipCap);
   return pieces ? new RawAtlasStream(pieces.width, pieces.height, pieces.levels) : null;
 }
