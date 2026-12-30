@@ -1017,7 +1017,7 @@ export class FigureReplay {
     if (!path) return null;
     const arms = this.heldItems(d)?.codes ?? this.weaponCol;
     if (!this.styles || this.styles.arms !== arms) {
-      this.styles = { arms, columns: styleColumns(d, arms, this.framePeople!.columns?.downed ?? null) };
+      this.styles = { arms, columns: styleColumns(d, arms, this.framePeople!.columns?.downed ?? null, this.cuffedCol, this.surrenderCol) };
       this.peopleTracks.clear();
       this.peopleJobs.clear();
     }

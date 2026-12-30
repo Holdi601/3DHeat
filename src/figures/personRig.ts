@@ -883,7 +883,7 @@ export const WEAPON_ARMS: readonly (readonly [number, number, number])[] = [
   [2.1, 0.55, 0.5],
   [1.4, 0.72, 0.55],
   [0, 0, 0],
-  [2.5, 2.2, 0.75],
+  [1.55, 1.68, 1],
 ];
 /** The turn of a figure's own weapon (and the arms holding it) from its aim for each `WEAPON` state, radians. */
 export const WEAPON_HOLD = [0, 0, -0.6, 0.8, 0, -1.3, -1.3] as const;

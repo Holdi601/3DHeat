@@ -48,6 +48,22 @@ function track(rows: Row[], leg = LEG): PersonTrack {
   }
 }
 
+describe('a stance said while standing still', () => {
+  it('is taken where the path leaves that row out', () => {
+    // Stands from 0 to 10 s; from 6 s on the rows say kneeling, but the path only has the first and the last.
+    const rows: Row[] = Array.from({ length: 101 }, (_, i) => ({ t: i / 10, x: 0, z: 0, crouch: i >= 60 && i < 90 ? 1 : 0 }));
+    const d = table(rows);
+    const g = trackSteps(d, postureColumns(d), { rows: [0, 100], from: 0, to: 2 }, LEG, 0, { rows: rows.map((_, i) => i), from: 0, to: rows.length });
+    let r = g.next();
+    while (!r.done) r = g.next();
+    const level = (t: number) => (r.value as PersonTrack).level.at(t);
+    expect(level(5.8)).toBe(0);
+    expect(level(6.5)).toBe(1);
+    expect(level(8.8)).toBe(1);
+    expect(level(9.5)).toBe(0);
+  });
+});
+
 const span = (from: number, to: number, hz: number) => Array.from({ length: Math.round((to - from) * hz) + 1 }, (_, i) => from + i / hz);
 
 /** A walk with everything in it: off from rest, a curve, faster, sideways, backwards, to rest. Looks along +x all the time. */

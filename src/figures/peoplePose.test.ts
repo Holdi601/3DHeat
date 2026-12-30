@@ -69,6 +69,11 @@ const library = new PeopleClips(
     still('swat/hold:low_ready', 0.4),
     still('swat/crouchHold:low_ready', 0.4),
     { ...still('all/death:1', 0, 1.5), seconds: 1 },
+    // Giving up: the back bends over two seconds, then stays bent; bound, more.
+    clip('comply/kneel', 2, 21, (f) => [ONE, arm(f), ONE, ONE, ONE, ONE, ONE, ONE]),
+    still('comply/down', 0, 1),
+    still('cuffed/down', 0, 1.4),
+    still('cowering/idle', 0, 0.7),
   ],
   { joints: JOINTS, hip: 1 },
 );
@@ -102,11 +107,12 @@ function all<T>(g: SliceJob<T>): T {
     if (r.done) return r.value;
   }
 }
+const flags = (d: Dataset, name: string) => d.attrs.find((a) => a.name === name)?.data ?? null;
 function track(rows: Row[], arms?: number[]): PeopleTrack {
   const d = table(rows);
   const r: PathRows = { rows: rows.map((_, i) => i), from: 0, to: rows.length };
   const c = postureColumns(d);
-  return all(peopleTrackSteps(d, all(trackSteps(d, c, r, 0.9)), r, styleColumns(d, arms ? Uint8Array.from(arms) : null, c?.downed ?? null), library));
+  return all(peopleTrackSteps(d, all(trackSteps(d, c, r, 0.9)), r, styleColumns(d, arms ? Uint8Array.from(arms) : null, c?.downed ?? null, flags(d, 'cuffed'), flags(d, 'surrendered')), library));
 }
 
 const FPS = 60;
@@ -267,9 +273,31 @@ describe('people moved by their own clips', () => {
     for (const [w, s] of Object.entries(want)) expect(styleSet(w), w).toBe(s);
   });
 
+  it('one who gives up kneels down from the moment they do, then is bound; one who cowers cowers: whatever the style says', () => {
+    // The style goes on saying `scared`, as a recording's does.
+    const rows: Row[] = Array.from({ length: 201 }, (_, i) => ({ t: i / 20, x: 0, z: 0, moveStyle: 'male01_shared_unarmed_scared', surrendered: i >= 60 ? 1 : 0, cuffed: i >= 140 ? 1 : 0 }));
+    const k = track(rows);
+    // How far the back is bent: the shoulder's way ahead of the hips.
+    const bent = (t: number) => {
+      const p = show(rows, k, t).at;
+      return Math.abs(Math.atan2(p[2][2] - p[1][2], p[2][1] - p[1][1]));
+    };
+    const [upright, half, down, bound] = [bent(2.9), bent(4), bent(6.5), bent(9)];
+    expect(half - upright).toBeGreaterThan(0.2);
+    expect(down - half).toBeGreaterThan(0.2);
+    expect(bound - down).toBeGreaterThan(0.2);
+    for (let t = 2.5; t < 9; t += 1 / FPS) expect(Math.abs(bent(t + 1 / FPS) - bent(t)), `at ${t}`).toBeLessThan(0.08);
+    // Sought or run backwards: the same.
+    expect([bent(9), bent(6.5), bent(4), bent(2.9)]).toEqual([bound, down, half, upright]);
+    const cower = track(rows.slice(0, 50), rows.slice(0, 50).map((_, i) => (i >= 20 ? WEAPON.cower : 0)));
+    const s = personState();
+    cower.at(2, 0, 0, 0, NaN, 1, s);
+    expect(s.set).toBe('cowering');
+  });
+
   it('a change that comes before the last is over waits for it', () => {
     const c = new Changes(0.3);
-    const o = { now: 0, before: 0, mix: 0 };
+    const o = { now: 0, before: 0, mix: 0, since: 0, gone: 0 };
     c.add(0, 1);
     c.add(5, 2);
     c.add(5.1, 3);

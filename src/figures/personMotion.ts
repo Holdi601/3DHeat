@@ -428,8 +428,11 @@ export interface PathRows {
 
 const WORK = 1 << 12;
 
-/** Works one person out, yielding every few thousand rows. */
-export function* trackSteps(d: Dataset, c: PostureColumns | null, r: PathRows, leg: number, seed = 0): SliceJob<PersonTrack> {
+/**
+ * Works one person out, yielding every few thousand rows. `every`: all their rows in time order, for what the rows say
+ * of the body: the path leaves out those that only repeat a place, and one who stands and gives up kneels on such a row.
+ */
+export function* trackSteps(d: Dataset, c: PostureColumns | null, r: PathRows, leg: number, seed = 0, every: PathRows = r): SliceJob<PersonTrack> {
   const n = r.to - r.from;
   const units = unitsPerMetreOf(d);
   const out = new PersonTrack(n, leg);
@@ -507,13 +510,29 @@ export function* trackSteps(d: Dataset, c: PostureColumns | null, r: PathRows, l
     strides[i] = strides[i - 1] + (reversed[i] ? -add : add);
   }
   yield;
-  yield* posture(c, out, row, y);
+  yield* posture(d, c, out, every, every === r, row, y);
   return out;
 }
 
 /** The stance, the lean and being in the air, over the person's rows. */
-function* posture(c: PostureColumns | null, out: PersonTrack, row: (i: number) => number, y: Float64Array): SliceJob<void> {
-  const { t, n, gone } = out;
+function* posture(d: Dataset, c: PostureColumns | null, out: PersonTrack, every: PathRows, same: boolean, pathRow: (i: number) => number, y: Float64Array): SliceJob<void> {
+  // The rows that say things: the path's, or all of them but those of events told elsewhere.
+  let t = out.t;
+  let row = pathRow;
+  if (!same && c) {
+    const { own, ids } = positionRows(d);
+    const rows: number[] = [];
+    for (let i = every.from; i < every.to; i++) {
+      if (i % WORK === WORK - 1) yield;
+      const k = every.rows[i];
+      if (!own || own[ids![k]]) rows.push(k);
+    }
+    if (rows.length) {
+      t = Float64Array.from(rows, (k) => d.time![k]);
+      row = (i) => rows[i];
+    }
+  }
+  const n = t.length;
   const shares = !!c && (!!c.crouch || !!c.prone);
   // The words: where the way goes to from the row that says it, and lying on the back.
   let goal = -1;
@@ -557,6 +576,11 @@ function* posture(c: PostureColumns | null, out: PersonTrack, row: (i: number) =
   let started = false;
   let leanStarted = false;
   let airStarted = false;
+  const air = (from: number, to: number, up: number): void => {
+    if (!airStarted) out.air.add(to, up);
+    else follow(out.air, from, to, up, AIR_S);
+    airStarted = true;
+  };
   for (let i = 0; i < n; i++) {
     if (i % WORK === WORK - 1) yield;
     const r = row(i);
@@ -590,13 +614,18 @@ function* posture(c: PostureColumns | null, out: PersonTrack, row: (i: number) =
         leanStarted = true;
       }
     }
-    // In the air: said, or a rise or fall steeper than any stairs, or falling freely.
-    let up = 0;
     const said = c?.air ? c.air[r] : NaN;
-    if (Number.isFinite(said)) up = (said > 0.5) !== c!.ground ? 1 : 0;
-    else if (!c?.air && i > 0 && i + 1 < n) {
-      const h0 = t[i] - t[i - 1];
-      const h1 = t[i + 1] - t[i];
+    if (Number.isFinite(said)) air(before, t[i], (said > 0.5) !== c!.ground ? 1 : 0);
+    else if (c?.air) air(before, t[i], 0);
+  }
+  // In the air where nothing says so: a rise or fall steeper than any stairs, or falling freely.
+  const { t: at, gone } = out;
+  for (let i = 0; i < out.n && !c?.air; i++) {
+    if (i % WORK === WORK - 1) yield;
+    let up = 0;
+    if (i > 0 && i + 1 < out.n) {
+      const h0 = at[i] - at[i - 1];
+      const h1 = at[i + 1] - at[i];
       if (h0 < 0.3 && h1 < 0.3 && h0 > 1e-3 && h1 > 1e-3) {
         const v0 = (y[i] - y[i - 1]) / h0;
         const v1 = (y[i + 1] - y[i]) / h1;
@@ -607,9 +636,7 @@ function* posture(c: PostureColumns | null, out: PersonTrack, row: (i: number) =
         if (v < 40 && ((v > 1.6 && v > 1.2 * along) || (v > 1 && fall < -7 && fall > -40))) up = 1;
       }
     }
-    if (!airStarted) out.air.add(t[i], up);
-    else follow(out.air, before, t[i], up, AIR_S);
-    airStarted = true;
+    air(i ? at[i - 1] : at[i], at[i], up);
   }
   // What the last row says goes on past it.
   if ((c?.stance || c?.downed) && !shares && goal >= 0 && n) {
@@ -654,8 +681,9 @@ export class PersonMotions {
     let g = this.jobs.get(p);
     if (!g) {
       const rows = this.rowsOf(p);
-      if (!rows) return hit ?? null;
-      this.jobs.set(p, (g = trackSteps(this.d, this.columns, rows, leg, p)));
+      const every = rows && this.columns ? this.everyRowOf(p) : rows;
+      if (!rows || !every) return hit ?? null;
+      this.jobs.set(p, (g = trackSteps(this.d, this.columns, rows, leg, p, every)));
     }
     if (sliceLeft() <= 0) {
       markSlicePending();

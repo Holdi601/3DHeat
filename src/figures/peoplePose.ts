@@ -73,6 +73,9 @@ export interface PersonState {
   set: string;
   before: string;
   mix: number;
+  /** Seconds since the present set came, and since the one before it did; Infinity: there from the start. */
+  since: number;
+  gone: number;
   /** Metres a second, and the way they go from where the body faces, radians, right positive. */
   speed: number;
   way: number;
@@ -102,7 +105,7 @@ export interface PersonState {
 }
 
 export function personState(): PersonState {
-  return { time: 0, set: '', before: '', mix: 1, speed: 0, way: 0, phase: 0, level: 0, hold: 'ready', held: 'ready', holdMix: 1, pitch: 0, lean: 0, feet: 0, turning: 0, over: '', overAt: 0, kick: 0, down: NaN, up: 0, person: 0 };
+  return { time: 0, set: '', before: '', mix: 1, since: Infinity, gone: Infinity, speed: 0, way: 0, phase: 0, level: 0, hold: 'ready', held: 'ready', holdMix: 1, pitch: 0, lean: 0, feet: 0, turning: 0, over: '', overAt: 0, kick: 0, down: NaN, up: 0, person: 0 };
 }
 
 const smooth = (x: number) => {
@@ -362,7 +365,11 @@ export class PersonPoser {
     const kneels = KNEELS.has(set);
     const from = crouched && !kneels ? this.clips.crouchSet(set) : set;
     const { still, off } = this.clips.legs(from, crouched && !kneels, s.speed, s.way, this.parts);
-    const idle = kneels ? this.clips.find(set, 'down') : crouched ? this.clips.find(from, 'crouch') : this.clips.find(set, 'idle');
+    // One who gives up goes down on the knees first, then stays there.
+    const since = set === s.set ? s.since : s.gone;
+    const kneel = kneels ? this.clips.find(set, 'kneel') : null;
+    const goes = !!kneel && since < kneel.seconds;
+    const idle = goes ? kneel : kneels ? this.clips.find(set, 'down') : crouched ? this.clips.find(from, 'crouch') : this.clips.find(set, 'idle');
     let any = false;
     const share = idle || !this.parts.length ? still : 0;
     this.off = off * (1 - share);
@@ -371,7 +378,7 @@ export class PersonPoser {
     const turn = step && !crouched && !kneels ? smooth(4 * s.turning) * smooth(4 * (1 - s.turning)) : 0;
     if (idle && share > 0) {
       const t = s.time + 3.7 * s.person;
-      const c = idle.seconds > 0 ? (((t % idle.seconds) + idle.seconds) % idle.seconds) / idle.seconds : 0;
+      const c = goes ? Math.max(0, since) / idle.seconds : idle.seconds > 0 ? (((t % idle.seconds) + idle.seconds) % idle.seconds) / idle.seconds : 0;
       this.add(idle, c * (idle.keys - 1), share, q, p);
       any = true;
     }

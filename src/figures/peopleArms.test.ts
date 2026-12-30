@@ -18,23 +18,23 @@ function all<T>(g: SliceJob<T>): T {
 describe('arms between two ways of holding the weapon', () => {
   const time = Float64Array.from({ length: 200 }, (_, i) => i / 100);
   const rows = { rows: Uint32Array.from(time, (_, i) => i), from: 0, to: 200 };
-  /** The turn of the elbow drawn for a pose word's progress. */
-  const elbow = ([act, p]: [number, number]) => {
+  /** The turn of the shoulder drawn for a pose word's progress. */
+  const shoulder = ([act, p]: [number, number]) => {
     expect(act).toBe(ACTION.weapon);
     const [a, b, m] = weaponParts(Math.round(p * 63));
-    return WEAPON_ARMS[a][0] + (WEAPON_ARMS[b][0] - WEAPON_ARMS[a][0]) * m;
+    return WEAPON_ARMS[a][1] + (WEAPON_ARMS[b][1] - WEAPON_ARMS[a][1]) * m;
   };
   it('go over between them, the same at a moment however it is come to', () => {
     for (const [from, to] of [[WEAPON.ready, WEAPON.ads], [WEAPON.ads, WEAPON.ready], [WEAPON.low, WEAPON.high], [WEAPON.ads, WEAPON.low]]) {
       const code = (r: number) => (r < 100 ? from : to);
-      const at = (t: number) => elbow(armsBetween(changeAt(time, rows, t, ARMS_S, code)));
-      expect(at(0.9)).toBeCloseTo(WEAPON_ARMS[from][0], 6);
-      expect(at(1.5)).toBeCloseTo(WEAPON_ARMS[to][0], 6);
+      const at = (t: number) => shoulder(armsBetween(changeAt(time, rows, t, ARMS_S, code)));
+      expect(at(0.9)).toBeCloseTo(WEAPON_ARMS[from][1], 6);
+      expect(at(1.5)).toBeCloseTo(WEAPON_ARMS[to][1], 6);
       const back: number[] = [];
       for (let t = 1.6; t > 0.8; t -= 1 / 60) back.push(at(t));
       let most = 0;
       for (let i = 1; i < back.length; i++) most = Math.max(most, Math.abs(back[i] - back[i - 1]));
-      const whole = Math.abs(WEAPON_ARMS[from][0] - WEAPON_ARMS[WEAPON.ready][0]) + Math.abs(WEAPON_ARMS[to][0] - WEAPON_ARMS[WEAPON.ready][0]);
+      const whole = Math.abs(WEAPON_ARMS[from][1] - WEAPON_ARMS[WEAPON.ready][1]) + Math.abs(WEAPON_ARMS[to][1] - WEAPON_ARMS[WEAPON.ready][1]);
       expect(most).toBeLessThan(0.35 * whole);
       expect(at(1.1)).toBe(at(1.1));
     }

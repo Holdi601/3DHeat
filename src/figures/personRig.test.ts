@@ -317,6 +317,8 @@ describe('people: the pose', () => {
       // Up by the head, not hanging by the knees like a plain crouch.
       expect(hand[1]).toBeGreaterThan(low[1] - 0.3);
       expect(hand[1]).toBeGreaterThan(hang[1] + 0.3);
+      // At the head, not stretched out behind it or to the side.
+      expect(Math.hypot(hand[0] - low[0], hand[2] - low[2])).toBeLessThan(0.36);
     }
   });
 

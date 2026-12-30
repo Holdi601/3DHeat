@@ -24,6 +24,16 @@ const OFF_S = 0.25;
 /** From this speed on the feet go with the way (m/s). */
 const GOES = 0.35;
 
+/** A word at a moment (`Changes.at`): it and the one before, the seconds since each came (Infinity: there from the start). */
+export interface Change {
+  now: number;
+  before: number;
+  mix: number;
+  since: number;
+  gone: number;
+}
+const change = (): Change => ({ now: 0, before: 0, mix: 1, since: Infinity, gone: Infinity });
+
 /** Words over time, each change with room for its blend: one that comes sooner waits, one gone again before that is left out. */
 export class Changes {
   readonly t: number[] = [];
@@ -52,8 +62,9 @@ export class Changes {
   }
 
   /** What holds at `t`, what did before, and the share of the change done (1: over). */
-  at(t: number, out: { now: number; before: number; mix: number }): void {
+  at(t: number, out: Change): void {
     const T = this.t;
+    out.since = out.gone = Infinity;
     if (!T.length) {
       out.now = out.before = -1;
       out.mix = 1;
@@ -69,6 +80,8 @@ export class Changes {
     out.now = this.v[lo];
     out.before = lo ? this.v[lo - 1] : this.v[lo];
     out.mix = lo ? Math.min(1, (t - T[lo]) / this.room) : 1;
+    if (lo) out.since = t - T[lo];
+    if (lo > 1) out.gone = t - T[lo - 1];
   }
 }
 
@@ -83,11 +96,14 @@ export interface StyleColumns {
   /** `WEAPON` codes a row (`armCodes`, `heldItems`). */
   arms: ArrayLike<number> | null;
   downed: ArrayLike<number> | null;
+  /** Rows of those bound and of those who gave up: that is how they move, whatever the style still says. */
+  cuffed: ArrayLike<number> | null;
+  surrender: ArrayLike<number> | null;
 }
 
-export function styleColumns(d: Dataset, arms: ArrayLike<number> | null, downed: ArrayLike<number> | null): StyleColumns {
+export function styleColumns(d: Dataset, arms: ArrayLike<number> | null, downed: ArrayLike<number> | null, cuffed: ArrayLike<number> | null = null, surrender: ArrayLike<number> | null = null): StyleColumns {
   const a = d.attrs.find((x: AttributeColumn) => x.kind === 'category' && x.categories && MOVE_STYLE_COLUMNS.includes(x.name.trim().toLowerCase()));
-  const sets: string[] = ['swat', 'unarmed'];
+  const sets: string[] = ['swat', 'unarmed', 'cuffed', 'comply', 'cowering'];
   const code = a
     ? Int16Array.from(a.categories!, (w) => {
         const s = styleSet(String(w));
@@ -97,7 +113,7 @@ export function styleColumns(d: Dataset, arms: ArrayLike<number> | null, downed:
         return i;
       })
     : null;
-  return { style: a && code ? { data: a.data as ArrayLike<number>, code } : null, sets, arms, downed };
+  return { style: a && code ? { data: a.data as ArrayLike<number>, code } : null, sets, arms, downed, cuffed, surrender };
 }
 
 const wrap = (a: number) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
@@ -219,6 +235,8 @@ export class PeopleTrack {
     out.set = this.sets[NOW.now] ?? 'swat';
     out.before = this.sets[NOW.before] ?? out.set;
     out.mix = NOW.mix;
+    out.since = NOW.since;
+    out.gone = NOW.gone;
     this.hold.at(s, NOW);
     out.hold = HOLD_LIST[NOW.now] ?? 'ready';
     out.held = HOLD_LIST[NOW.before] ?? out.hold;
@@ -242,7 +260,7 @@ export class PeopleTrack {
     feetAt(this.steps, s, yaw, out);
   }
 }
-const NOW = { now: 0, before: 0, mix: 1 };
+const NOW = change();
 
 const WORK = 1 << 11;
 
@@ -253,14 +271,16 @@ export function* peopleTrackSteps(d: Dataset, path: PersonTrack, r: PathRows, c:
   const { t, gone } = path;
   const yaw = d.yaw;
   const row = (i: number) => r.rows[r.from + i];
-  const setAt = { now: 0, before: 0, mix: 1 };
+  const setAt = change();
+  const [CUFFED, COMPLY, COWERING] = ['cuffed', 'comply', 'cowering'].map((s) => c.sets.indexOf(s));
   let down = -1;
   for (let i = every.from; i < every.to; i++) {
     if (i % WORK === WORK - 1) yield;
     const k = every.rows[i];
     const at = every === r ? t[i - every.from] : d.time![k];
     const arm = c.arms ? c.arms[k] : 0;
-    const said = c.style ? c.style.code[c.style.data[k]] : -1;
+    const told = c.cuffed && c.cuffed[k] > 0 ? CUFFED : c.surrender && c.surrender[k] > 0 ? COMPLY : arm < EMPTY_HANDS && (arm & 7) === WEAPON.cower ? COWERING : -1;
+    const said = told >= 0 ? told : c.style ? c.style.code[c.style.data[k]] : -1;
     // No style said: one with a weapon in hand moves as the armed do.
     if (said >= 0) out.style.add(at, said);
     else if (!out.style.t.length || !c.style) out.style.add(at, arm & 7 && (arm & 7) !== WEAPON.holstered && arm < EMPTY_HANDS ? 0 : 1);
