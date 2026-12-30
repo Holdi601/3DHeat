@@ -76,6 +76,8 @@ pub struct BuiltPlants {
     tree_count: u32,
     /// Whether a shape has UVs (the level's atlas then means something to them).
     textured: bool,
+    /// Whether a shape draws by tiles (its table then follows a new atlas).
+    tiled: bool,
     pub bytes: u64,
 }
 
@@ -146,7 +148,7 @@ pub fn build(device: &wgpu::Device, b: &[u8]) -> anyhow::Result<Option<BuiltPlan
     let indices = init("plant indices", i, wgpu::BufferUsages::INDEX);
     let trees = device.create_buffer(&wgpu::BufferDescriptor { label: Some("plants"), size: tree_bytes.max(16).div_ceil(4) * 4, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let bytes = [&shapes, &colours, &uvs, &tiles, &indices, &trees, &tile_table].iter().map(|b| b.size()).sum();
-    Ok(Some(BuiltPlants { shapes, colours, uvs, tiles, indices, trees, tile_table, backed, spans, kind_at, tree_count: (l.nt / PLANT_FLOATS as usize) as u32, textured: has_uv, bytes }))
+    Ok(Some(BuiltPlants { shapes, colours, uvs, tiles, indices, trees, tile_table, backed, spans, kind_at, tree_count: (l.nt / PLANT_FLOATS as usize) as u32, textured: has_uv, tiled: has_tile, bytes }))
 }
 
 /// `plants.wgsl` with nothing that discards (`occlusion::plain_wgsl`), for the frames with no cut and no texture.
@@ -254,6 +256,22 @@ impl Plants {
         }
         self.written = self.written.max(at + n);
         Ok(())
+    }
+
+    /// The tiles' places in a new atlas (`LEVEL_TILES`), in place of the old ones; nothing for shapes without tiles.
+    pub fn put_tile_rects(&mut self, device: &wgpu::Device, rects: &[f32]) {
+        let Some(h) = self.held.as_mut().filter(|h| h.tiled) else { return };
+        if rects.is_empty() || rects.len() % 4 != 0 {
+            return;
+        }
+        let new = crate::buffer_init(device, &wgpu::util::BufferInitDescriptor { label: Some("plant tile table"), contents: bytemuck::cast_slice(rects), usage: wgpu::BufferUsages::STORAGE });
+        h.bytes = h.bytes.saturating_sub(h.tile_table.size()) + new.size();
+        std::mem::replace(&mut h.tile_table, new).destroy();
+    }
+
+    /// The tile table's bytes (0 without plants), for tests.
+    pub fn tile_table_bytes(&self) -> u64 {
+        self.held.as_ref().map_or(0, |h| h.tile_table.size())
     }
 
     /// Whether there is something to draw: plants held, all their trees written.

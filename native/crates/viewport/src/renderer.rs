@@ -686,7 +686,7 @@ pub struct Renderer {
     level_token: u64,
     /// The tiles' new places in the level's next atlas (`LEVEL_TILES`), and whether a surface atlas follows it: put on
     /// the meshes with that atlas, so the drawn level never pairs the old atlas with the new places.
-    pending_tiles: Option<(Vec<f32>, bool)>,
+    pending_tiles: Option<(Vec<f32>, Vec<f32>, bool)>,
     /// Meshes whose ground edges the frame asked for: (mesh id, level token, ground indices), for
     /// the viewport to build off this thread (`take_wire_wanted`).
     wire_wanted: Vec<(u32, u64, std::sync::Arc<Vec<u32>>)>,
@@ -1420,6 +1420,9 @@ impl Renderer {
             if let Some(old) = self.loose_images[surface as usize].replace(img) {
                 old.destroy();
             }
+            if !surface {
+                self.put_pending_tiles();
+            }
             return;
         }
         for (k, m) in self.level.iter_mut().enumerate() {
@@ -1452,6 +1455,11 @@ impl Renderer {
     /// Whether the level's atlas is held with no mesh of the level to hold it (`loose_images`), for tests.
     pub fn level_atlas_loose(&self) -> bool {
         self.loose_images[0].is_some()
+    }
+
+    /// Whether a surface atlas is held apart, and the placed kinds' tile table's bytes, for tests.
+    pub fn placed_textures(&self) -> (bool, u64) {
+        (self.loose_images[1].is_some(), self.plants.tile_table_bytes())
     }
 
     /// The level's atlas and surface atlas once here: on its first mesh, or held apart (`loose_images`).
@@ -1523,10 +1531,16 @@ impl Renderer {
         Ok(())
     }
 
-    /// The tiles' places that came with the atlas just put (`LEVEL_TILES`), on every mesh; its old surface atlas let go
-    /// when none follows.
+    /// The tiles' places that came with the atlas just put (`LEVEL_TILES`), on every mesh and the placed kinds; its old
+    /// surface atlas let go when none follows.
     fn put_pending_tiles(&mut self) {
-        if let Some((rects, surface)) = self.pending_tiles.take() {
+        if let Some((rects, plants, surface)) = self.pending_tiles.take() {
+            self.plants.put_tile_rects(&self.device, &plants);
+            if !surface {
+                if let Some(old) = self.loose_images[1].take() {
+                    old.destroy();
+                }
+            }
             for m in self.level.iter_mut() {
                 m.put_tile_rects(&self.device, &rects);
                 if !surface {
@@ -1571,8 +1585,8 @@ impl Renderer {
             LEVEL_TILES => {
                 let (n, surface) = (w(1)? as usize, w(2)? != 0);
                 anyhow::ensure!(b.len() >= 12 + n * 4, "level tiles short");
-                let rects: Vec<f32> = b[12..12 + n * 4].chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
-                self.pending_tiles = Some((rects, surface));
+                let floats = |b: &[u8]| b.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect::<Vec<f32>>();
+                self.pending_tiles = Some((floats(&b[12..12 + n * 4]), floats(&b[12 + n * 4..]), surface));
             }
             LEVEL_INDICES => {
                 let (ng, ns, ne) = (w(1)? as usize, w(2)? as usize, w(3)? as usize);

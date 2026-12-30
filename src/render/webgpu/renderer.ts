@@ -2483,6 +2483,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
         m.surface = got.surface?.[0] ?? null;
         m.atlasGroups.clear();
       }
+      this.plants?.retile(level.plants);
       const now = got.atlas[1] + (got.surface?.[1] ?? 0);
       meshes[0].bytes += now - Math.min(gone, meshes[0].bytes);
       this.levelOwnBytes += now - Math.min(gone, this.levelOwnBytes);

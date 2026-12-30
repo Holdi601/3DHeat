@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { plantBytes, plantsTextured, type LevelPlants, type PlantShape } from '../render/plants';
 import type { LevelCredit, MapAnchor } from '../render/level';
 import type { Bounds, GeoPlacement } from '../state/types';
 import type { WorldLabel } from '../world/backdrop';
@@ -98,6 +99,11 @@ interface StoredLevel extends StoredLevelMeta {
   waterIndices?: ArrayBuffer;
   /** Which vertices are which breakable object's (`ModelLevel.breakables`); absent on older entries and other levels. */
   breakables?: Breakables;
+  /**
+   * The level's placed things (`ModelLevel.plants`): trees and placed structures, their shapes and places. A shape
+   * several kinds share is kept once (the store keeps which are the same). Absent on entries saved before they were kept.
+   */
+  plants?: LevelPlants;
 }
 
 function openDb(): Promise<IDBDatabase> {
@@ -123,6 +129,52 @@ async function copyInSteps(view: ArrayBufferView): Promise<ArrayBuffer> {
     if (at + COPY_STEP < src.length) await new Promise((r) => setTimeout(r, 0));
   }
   return out.buffer;
+}
+
+/**
+ * A level's placed things copied for the library, a slice at a time (`copyInSteps`), a shape several kinds share once.
+ * Every buffer of the copy is listed in `buffers`, for the worker to take over. Without the atlas (`textured` false)
+ * the shapes' texture coordinates mean nothing and stay behind.
+ */
+export async function copyPlants(p: LevelPlants, textured: boolean, buffers: ArrayBuffer[]): Promise<LevelPlants> {
+  type Kept = Float32Array | Uint32Array | Uint16Array;
+  const copy = async <T extends Kept>(v: T): Promise<T> => {
+    const b = await copyInSteps(v);
+    buffers.push(b);
+    return new (v.constructor as new (b: ArrayBuffer) => T)(b);
+  };
+  const made = new Map<PlantShape, PlantShape>();
+  const shapeOf = async (s: PlantShape): Promise<PlantShape> => {
+    const { uvs, tiles, imageOf: _, ...rest } = s;
+    const c: PlantShape = {
+      ...rest,
+      vertices: await copy(s.vertices),
+      colours: await copy(s.colours),
+      indices: await copy(s.indices),
+      ...(textured && uvs ? { uvs: await copy(uvs) } : {}),
+      ...(textured && tiles ? { tiles: await copy(tiles) } : {}),
+    };
+    made.set(s, c);
+    return c;
+  };
+  const kinds: LevelPlants['kinds'] = [];
+  for (const k of p.kinds) {
+    const lods: PlantShape[] = [];
+    for (const s of k.lods) lods.push(made.get(s) ?? (await shapeOf(s)));
+    kinds.push({ ...k, lods });
+  }
+  const { tileRects, ...rest } = p;
+  return {
+    ...rest,
+    kinds,
+    instances: await copy(p.instances),
+    entryKind: await copy(p.entryKind),
+    entryFirst: await copy(p.entryFirst),
+    entryCount: await copy(p.entryCount),
+    entryBox: await copy(p.entryBox),
+    entryTall: await copy(p.entryTall),
+    ...(textured && tileRects ? { tileRects: await copy(tileRects) } : {}),
+  };
 }
 
 let storeWorker: Worker | null = null;
@@ -236,6 +288,8 @@ export interface ModelLevelPayload {
   // levels. Absent and empty mean the same thing here.
   waterIndices?: Uint32Array;
   breakables?: Breakables | null;
+  /** The level's placed things, when any (`ModelLevel.plants`). */
+  plants?: LevelPlants | null;
   triangles: number;
   sourceTriangles: number;
   /** A world backdrop's sources: see `ModelLevel.credits`. */
@@ -261,7 +315,8 @@ export async function saveModelLevel(name: string, p: ModelLevelPayload): Promis
     p.structureIndices.byteLength +
     p.structureEdges.byteLength +
     (p.waterIndices?.byteLength ?? 0) +
-    (p.breakables?.ranges.byteLength ?? 0);
+    (p.breakables?.ranges.byteLength ?? 0) +
+    (p.plants ? plantBytes(p.plants) : 0);
   // Copies, because the caller keeps using these arrays for rendering; made a
   // slice at a time and written by a worker, so saving never holds up a frame.
   const copy = (v: ArrayBufferView) => copyInSteps(v);
@@ -274,6 +329,8 @@ export async function saveModelLevel(name: string, p: ModelLevelPayload): Promis
   const structureIndices = await copy(p.structureIndices);
   const structureEdges = await copy(p.structureEdges);
   const waterIndices = await copy(p.waterIndices ?? new Uint32Array(0));
+  const placed: ArrayBuffer[] = [];
+  const plants = p.plants?.count ? await copyPlants(p.plants, !!p.atlas, placed) : null;
   const record = {
     id,
     name,
@@ -293,7 +350,9 @@ export async function saveModelLevel(name: string, p: ModelLevelPayload): Promis
     ...(p.structureGlass ? { structureGlass: p.structureGlass } : {}),
     vertices,
     ...(colours ? { colours } : {}),
-    ...(uvs && p.atlas ? { uvs, atlas: p.atlas, ...(p.surface ? { surface: p.surface } : {}) } : {}),
+    // The atlas is the placed things' too: a level whose own part has no texture coordinates keeps it for them.
+    ...(uvs ? { uvs } : {}),
+    ...(p.atlas && (uvs || plantsTextured(p.plants)) ? { atlas: p.atlas, ...(p.surface ? { surface: p.surface } : {}) } : {}),
     ...(tiles ? { uvTiles: tiles[0], tileRects: tiles[1] } : {}),
     ...(blend ? { uvBlend: blend } : {}),
     indices,
@@ -301,8 +360,9 @@ export async function saveModelLevel(name: string, p: ModelLevelPayload): Promis
     structureEdges,
     waterIndices,
     ...(p.breakables ? { breakables: { ids: p.breakables.ids, ranges: p.breakables.ranges } } : {}),
+    ...(plants ? { plants } : {}),
   } satisfies StoredLevel;
-  const transfer = [vertices, colours, uvs, ...(tiles ?? []), blend, indices, structureIndices, structureEdges, waterIndices].filter(
+  const transfer = [vertices, colours, uvs, ...(tiles ?? []), blend, indices, structureIndices, structureEdges, waterIndices, ...placed].filter(
     (b): b is ArrayBuffer => !!b && b.byteLength > 0,
   );
   await putRecord(record, transfer);
@@ -325,6 +385,7 @@ export interface LoadedStoredLevel {
   structureEdges?: Uint32Array;
   waterIndices?: Uint32Array;
   breakables?: Breakables;
+  plants?: LevelPlants;
 }
 
 /** `gameOf`: the game of a map by its name, asked for one saved before levels said theirs. */
@@ -349,6 +410,7 @@ export async function loadLevel(id: string, gameOf?: (name: string) => Promise<s
     structureEdges,
     waterIndices,
     breakables,
+    plants,
     ...meta
   } = rec;
   const out: LoadedStoredLevel = {
@@ -369,6 +431,7 @@ export async function loadLevel(id: string, gameOf?: (name: string) => Promise<s
     structureEdges: structureEdges ? new Uint32Array(structureEdges) : undefined,
     waterIndices: waterIndices ? new Uint32Array(waterIndices) : undefined,
     ...(breakables ? { breakables } : {}),
+    ...(plants ? { plants } : {}),
   };
   if (vertices && !meta.frame && !meta.game && !storedGame(meta) && gameOf) {
     const game = await gameOf(meta.name).catch(() => null);

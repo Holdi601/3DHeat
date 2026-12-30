@@ -1,5 +1,5 @@
 import { frustumPlanes } from '../worldTiles';
-import { PLANT_FLOATS, PLANT_SPAN, PLANT_UPLOAD_BYTES, PlantPlan, plantPixels, plantShapes, type LevelPlants } from '../plants';
+import { PLANT_FLOATS, PLANT_SPAN, PLANT_UPLOAD_BYTES, PlantPlan, plantPixels, plantShapes, samePlantGeometry, type LevelPlants } from '../plants';
 import type { FrameParams } from '../types';
 import { compileProgram, UniformCache } from './glutil';
 import { MESH_FS, PEEL_FS, PEEL_PLANT_VS, PLANT_VS } from './shaders';
@@ -125,6 +125,18 @@ export class GlPlants {
     gl.bindVertexArray(null);
     if (this.hasTiles) this.tileTex = this.makeTileTable(plants.tileRects!);
     this.bytes = plants.instances.byteLength + s.vertices.byteLength + s.colours.byteLength + s.indices.byteLength + (s.uvs?.byteLength ?? 0) + (this.hasTiles ? (s.tiles?.byteLength ?? 0) : 0);
+  }
+
+  /**
+   * The same shapes and trees drawn from another atlas (`setLevelTextures`): only the tiles' places are made anew, at
+   * the moment its texture takes the old one's place.
+   */
+  retile(plants: LevelPlants | null | undefined): void {
+    if (!this.plants || !plants || plants === this.plants || !samePlantGeometry(this.plants, plants)) return;
+    this.plants = plants;
+    if (!this.hasTiles || !plants.tileRects) return;
+    if (this.tileTex) this.gl.deleteTexture(this.tileTex);
+    this.tileTex = this.makeTileTable(plants.tileRects);
   }
 
   /** Whether a shape has UVs (the level's atlas then means something to them). */

@@ -434,6 +434,21 @@ export function plantStructuresTextured(p: LevelPlants | null | undefined): bool
   return plantsTextured({ ...p, kinds: p.kinds.slice(p.firstStructure) });
 }
 
+/**
+ * Whether the placed kinds drawn as structures have colours of their own: `structuresColoured` for them. A shape the
+ * file gives no colour (`PlantShape.bare`) has none, whatever grey stands in for it.
+ */
+export function plantStructuresColoured(p: LevelPlants | null | undefined): boolean {
+  if (!p) return false;
+  for (const k of p.kinds.slice(p.firstStructure)) {
+    const { bare, colours } = k.lods[0];
+    if (bare) continue;
+    const step = Math.max(1, Math.floor(colours.length / 3 / 2000)) * 3;
+    for (let i = 0; i + 2 < colours.length; i += step) if (unmarked(colours[i]) < 0.98 || unmarked(colours[i + 1]) < 0.98 || unmarked(colours[i + 2]) < 0.98) return true;
+  }
+  return false;
+}
+
 /** Placements and kinds of a level's plants, those drawn as plants and those drawn as structures apart. */
 export function plantCounts(p: LevelPlants | null | undefined): { plants: number; plantKinds: number; structures: number; structureKinds: number } {
   const out = { plants: 0, plantKinds: 0, structures: 0, structureKinds: 0 };
@@ -457,6 +472,11 @@ export function placedStructureTriangles(p: LevelPlants | null | undefined): num
     if (k >= p.firstStructure) n += p.entryCount[e] * Math.floor(p.kinds[k].lods[0].indices.length / 3);
   }
   return n;
+}
+
+/** Triangles of all a level's structures: baked into it and placed. */
+export function levelStructureTriangles(l: Pick<ModelLevel, 'structureTriangles' | 'structureIndices' | 'plants'>): number {
+  return (l.structureTriangles ?? (l.structureIndices?.length ?? 0) / 3) + placedStructureTriangles(l.plants);
 }
 
 const placedSurfaces = new WeakMap<ModelLevel, ModelLevel>();
@@ -542,7 +562,7 @@ export function structureDraw(level: ModelLevel): {
   // Placed kinds drawn as structures count: a level whose buildings are all placed kinds has them all the same.
   const hasStructures = (level.structureIndices?.length ?? 0) > 0 || plantStructures(level.plants);
   return {
-    textured: level.structureTexture === true && (!!levelAtlas(level) || (level.structureColours === true && !!level.colours)),
+    textured: level.structureTexture === true && (!!levelAtlas(level) || (level.structureColours === true && (!!level.colours || plantStructures(level.plants)))),
     faceOpacity: level.structureOpacity ?? 0.25,
     wireOpacity: level.structureWireOpacity ?? 0.5,
     tint: level.structureTint ?? [0.35, 0.85, 1],

@@ -13,8 +13,9 @@
 
 import { create } from 'zustand';
 import { standingSteps, type Ground } from '../data/frameCheck';
-import { levelGame, mirroredGame, turnBounds, turnMesh, type MirroredGame } from '../data/frames';
+import { levelGame, mirroredGame, turnBounds, turnMesh, turnPlacements, type MirroredGame } from '../data/frames';
 import type { ModelLevel } from '../render/level';
+import { changedPlants, PLANT_FLOATS } from '../render/plants';
 import { useRaceStore } from './raceStore';
 import { sceneGame } from './sceneFrame';
 import { useStore } from './store';
@@ -67,6 +68,18 @@ export function turnedLevel(level: ModelLevel, t: LevelTurn, game?: MirroredGame
       if (t.turn) [partBounds[i + 2], partBounds[i + 5]] = [0 - partBounds[i + 5], 0 - partBounds[i + 2]];
       for (let a = 0; a < 6; a++) partBounds[i + a] *= k;
     }
+  // The placed things with it: their shapes turned, their places turned and sized (a shape's size is its placement's).
+  const plants =
+    level.plants &&
+    changedPlants(
+      level.plants,
+      (rows) => {
+        if (t.turn) turnPlacements(rows, PLANT_FLOATS);
+        if (k !== 1) for (let i = 0; i < rows.length; i++) rows[i] *= k;
+      },
+      t.turn ? (s) => turnMesh(s.vertices, s.indices) : undefined,
+    );
+  if (plants && k !== 1) plants.kinds = plants.kinds.map((q) => (q.lodDistances ? { ...q, lodDistances: q.lodDistances.map((d) => d * k) } : q));
   const r = level.relief;
   const long = (v: number | undefined) => (v === undefined ? undefined : v * k);
   return {
@@ -77,6 +90,7 @@ export function turnedLevel(level: ModelLevel, t: LevelTurn, game?: MirroredGame
     ...(waterIndices ? { waterIndices } : {}),
     ...(navIndices ? { navIndices } : {}),
     ...(partBounds ? { partBounds } : {}),
+    ...(plants ? { plants } : {}),
     bounds: { ...b, minX: b.minX * k, maxX: b.maxX * k, minY: b.minY * k, maxY: b.maxY * k, minZ: b.minZ * k, maxZ: b.maxZ * k },
     ...(r ? { relief: { ...r, lowY: long(r.lowY), highY: long(r.highY), contourSpacing: long(r.contourSpacing), elevationRange: long(r.elevationRange) } } : {}),
     ...(game ? { game } : {}),
@@ -134,7 +148,7 @@ function show(from: ModelLevel, by: LevelTurn, game: MirroredGame, hand: boolean
   const now = useStore.getState().level;
   const t = by.turn || by.scale !== 1 ? turnedLevel(from, by, game) : { ...from, game };
   // As it looks now, with the geometry of the other way.
-  const level: ModelLevel = now?.kind !== 'model' ? t : { ...now, game, vertices: t.vertices, indices: t.indices, structureIndices: t.structureIndices, waterIndices: t.waterIndices, navIndices: t.navIndices, partBounds: t.partBounds, bounds: t.bounds, relief: t.relief };
+  const level: ModelLevel = now?.kind !== 'model' ? t : { ...now, game, vertices: t.vertices, indices: t.indices, structureIndices: t.structureIndices, waterIndices: t.waterIndices, navIndices: t.navIndices, partBounds: t.partBounds, ...(t.plants ? { plants: t.plants } : {}), bounds: t.bounds, relief: t.relief };
   useLevelFit.setState({ ask: hand ? { vertices: level.vertices, from, by, game } : null });
   useStore.getState().setLevel(level);
 }

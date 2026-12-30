@@ -2066,6 +2066,20 @@ fn keeps_the_atlas_of_a_level_without_a_mesh() {
     assert!(r.level_atlas_loose(), "the atlas kept with no mesh to put it on");
     r.level_message(&image(LEVEL_SURFACE)).expect("surface atlas");
     assert!(r.level_bytes() > before, "its bytes counted");
+    // Placed kinds of one tile, then a surface maps file read (`LEVEL_TILES`): their new places come with the new atlas,
+    // behind the level's (none here), and the old surface atlas goes when none follows.
+    let mut plants = words(&[LEVEL_PLANTS, 1, 1, 18, 9, 3, 12, 6, 3, 4, 0]);
+    plants.extend(words(&[0, 3, 0, 0]));
+    plants.extend(std::iter::repeat_n(0u8, (18 + 9 + 6 + 3 + 4) * 4));
+    plants.extend(words(&[0, 1, 2]));
+    r.level_message(&plants).expect("placed kinds");
+    assert_eq!(r.placed_textures(), (true, 16));
+    let mut tiles = words(&[LEVEL_TILES, 0, 0]);
+    tiles.extend([0.0f32, 0.0, 0.25, 0.25, 0.5, 0.5, 0.25, 0.25].iter().flat_map(|f| f.to_le_bytes()));
+    r.level_message(&tiles).expect("tile places");
+    assert_eq!(r.placed_textures(), (true, 16), "nothing changed before the atlas");
+    r.level_message(&image(LEVEL_IMAGE)).expect("new atlas");
+    assert_eq!(r.placed_textures(), (false, 32), "places with the atlas, the old surface atlas gone");
     r.level_message(&words(&[LEVEL_NONE])).expect("none again");
     assert!(!r.level_atlas_loose(), "let go with the level");
     assert_eq!(r.level_bytes(), before);

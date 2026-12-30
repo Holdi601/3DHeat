@@ -57,6 +57,11 @@ describe('level messages to the native viewport', () => {
     expect([...new Uint32Array(m.buffer, 0, 3)]).toEqual([LEVEL_TILES, 4, 1]);
     expect([...new Float32Array(m.buffer, 12, 4)]).toEqual([0, 0, 0.5, 0.25]);
     expect([...new Uint32Array(tilesMessage(null, false).buffer)]).toEqual([LEVEL_TILES, 0, 0]);
+    // The placed kinds' own places behind the level's, or alone.
+    const p = tilesMessage(new Float32Array([0, 0, 0.5, 0.25]), false, new Float32Array([0.5, 0.5, 0.25, 0.25]));
+    expect([...new Uint32Array(p.buffer, 0, 3)]).toEqual([LEVEL_TILES, 4, 0]);
+    expect([...new Float32Array(p.buffer, 28)]).toEqual([0.5, 0.5, 0.25, 0.25]);
+    expect(tilesMessage(null, false, new Float32Array(4)).length).toBe(28);
   });
 
   it('sends the atlas of a level whose shapes are all placed kinds, with no mesh', () => {

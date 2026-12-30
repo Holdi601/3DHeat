@@ -15,7 +15,7 @@
  * The viewport drops its plants with the level (`LEVEL_NONE`), so `setLevel` (after it) makes them go again.
  */
 import { frustumPlanes } from '../worldTiles';
-import { PLANT_FLOATS, PLANT_SPAN, PLANT_UPLOAD_BYTES, PlantPlan, plantPixels, plantShapes, plantStructures, type LevelPlants } from '../plants';
+import { PLANT_FLOATS, PLANT_SPAN, PLANT_UPLOAD_BYTES, PlantPlan, plantPixels, plantShapes, plantStructures, samePlantGeometry, type LevelPlants } from '../plants';
 import type { FrameParams } from '../types';
 import type { PacketWriter } from './framePacket';
 
@@ -72,6 +72,16 @@ export class NativePlants {
     this.want = plants && plants.count ? plants : null;
     this.sent = null;
     this.written = 0;
+  }
+
+  /**
+   * The same shapes and trees drawn from another atlas: the viewport puts the tiles' places in with the level's own
+   * (`LEVEL_TILES`), nothing goes again here.
+   */
+  retile(plants: LevelPlants | null | undefined): void {
+    if (!plants || !this.want || !samePlantGeometry(this.want, plants)) return;
+    if (this.sent === this.want) this.sent = plants;
+    this.want = plants;
   }
 
   /** Before the frame's packet: new plants sent, then their trees a slice a frame. */

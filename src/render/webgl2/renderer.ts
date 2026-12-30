@@ -1869,6 +1869,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
         m.texture = got.atlas[0];
         m.surface = got.surface?.[0] ?? null;
       }
+      this.plants?.retile(level.plants);
       let gone = 0;
       for (const t of old) {
         gone += this.levelTexBytes.get(t) ?? 0;

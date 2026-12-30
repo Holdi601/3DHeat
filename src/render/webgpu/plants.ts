@@ -1,5 +1,5 @@
 import { frustumPlanes } from '../worldTiles';
-import { PEEL_PLANT_WGSL_VS, PLANT_FLOATS, PLANT_SPAN, PLANT_UPLOAD_BYTES, PLANT_WGSL_VS, PlantPlan, plantPixels, plantShapes, type LevelPlants } from '../plants';
+import { PEEL_PLANT_WGSL_VS, PLANT_FLOATS, PLANT_SPAN, PLANT_UPLOAD_BYTES, PLANT_WGSL_VS, PlantPlan, plantPixels, plantShapes, samePlantGeometry, type LevelPlants } from '../plants';
 import type { FrameParams } from '../types';
 import { MESH_WGSL, PEEL_WGSL } from './shaders';
 
@@ -140,6 +140,24 @@ export class GpuPlants {
     this.textured = !!s.uvs;
     this.treeBuf = this.device.createBuffer({ label: 'plants', size: Math.max(16, this.plants.instances.byteLength), usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
     this.bytes = [this.shapeBuf, this.colourBuf, this.uvBuf, this.tileBuf, this.indexBuf, this.treeBuf, this.tileTable].reduce((a, b) => a + b.size, 0);
+  }
+
+  /**
+   * The same shapes and trees drawn from another atlas (`setLevelTextures`): only the tiles' places are written, at the
+   * moment its texture takes the old one's place.
+   */
+  retile(plants: LevelPlants | null | undefined): void {
+    if (!this.plants || !plants || plants === this.plants || !samePlantGeometry(this.plants, plants)) return;
+    this.plants = plants;
+    if (!plants.tileRects || !this.tileTable) return;
+    const rects = plants.tileRects;
+    if (this.tileTable.size !== rects.byteLength) {
+      this.bytes += rects.byteLength - this.tileTable.size;
+      this.tileTable.destroy();
+      this.tileTable = this.device.createBuffer({ label: 'plant tile table', size: Math.max(16, rects.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      this.groups.clear();
+    }
+    this.device.queue.writeBuffer(this.tileTable, 0, rects as unknown as BufferSource);
   }
 
   /** Whether trees are still to be written or a pipeline compiled (another frame is wanted). */

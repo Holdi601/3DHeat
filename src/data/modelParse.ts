@@ -12,7 +12,7 @@ import { GrowableF32, GrowableI16, GrowableU32 } from './growable';
 import { levelFrame, turnBounds, turnMesh, turnPlacements, type LevelSays, type MirroredGame } from './frames';
 import { msg, MsgError } from './msg';
 import { markTint, tintsTexture } from '../render/levelTint';
-import { buildPlants, PLANT_FLOATS, shapeExtent, STAND_IN_NAME, type LevelPlants, type PlantKind, type PlantShape } from '../render/plants';
+import { buildPlants, PLANT_FLOATS, shapeExtent, STAND_IN_NAME, withPlaced, type LevelPlants, type PlantKind, type PlantShape } from '../render/plants';
 
 export interface MeshBounds {
   minX: number;
@@ -699,9 +699,10 @@ class MeshBuilder {
     }
   }
 
-  finish(): RawMesh {
+  /** `placed`: the file has placed things besides (`plants`), so a level without a triangle of its own is a level too. */
+  finish(placed = false): RawMesh {
     const n = this.pos.length / 3;
-    if (n === 0 || this.idx.length < 3) {
+    if (!placed && (n === 0 || this.idx.length < 3)) {
       throw new MsgError(msg('data.modelParse.noTriangles'));
     }
     const pos = this.pos.raw();
@@ -1352,7 +1353,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
    */
   const plantShape = (meshIndex: number): PlantShape | null => {
     if (shapeCache.has(meshIndex)) return shapeCache.get(meshIndex)!;
-    const parts: { pos: Float32Array; nrm: Float32Array | null; idx: Uint32Array; col: Float32Array; uvs: Float32Array | null; image: number; glass: boolean }[] = [];
+    const parts: { pos: Float32Array; nrm: Float32Array | null; idx: Uint32Array; col: Float32Array; bare: boolean; uvs: Float32Array | null; image: number; glass: boolean }[] = [];
     for (const prim of gltf.meshes?.[meshIndex]?.primitives ?? []) {
       if (prim.mode !== undefined && prim.mode !== 4) continue;
       const pos = readAccessor(prim.attributes.POSITION);
@@ -1365,8 +1366,9 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
       const tex = textureOf(prim);
       const uvs = tex.uvs && tex.uvs.length >= n * 2 ? tex.uvs : null;
       const own = colRaw instanceof Float32Array ? asRgb(colRaw, n) : null;
-      const col = (own && uvs ? tintOf(prim, own, tex) : own) ?? factorColours(prim, n) ?? new Float32Array(n * 3).fill(0.6);
-      parts.push({ pos, nrm: nrmRaw instanceof Float32Array && nrmRaw.length >= n * 3 ? nrmRaw : null, idx, col, uvs, image: uvs ? tex.image : -1, glass: isGlass(gltf.materials?.[prim.material ?? -1]) });
+      const said = (own && uvs ? tintOf(prim, own, tex) : own) ?? factorColours(prim, n);
+      const col = said ?? new Float32Array(n * 3).fill(0.6);
+      parts.push({ pos, nrm: nrmRaw instanceof Float32Array && nrmRaw.length >= n * 3 ? nrmRaw : null, idx, col, bare: !said, uvs, image: uvs ? tex.image : -1, glass: isGlass(gltf.materials?.[prim.material ?? -1]) });
     }
     let out: PlantShape | null = null;
     if (parts.length) {
@@ -1410,7 +1412,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
           v += n;
         }
       }
-      out = { vertices, colours, indices, ...(uvs ? { uvs, imageOf } : {}), ...(glass ? { glass } : {}) };
+      out = { vertices, colours, indices, ...(uvs ? { uvs, imageOf } : {}), ...(glass ? { glass } : {}), ...(parts.every((q) => q.bare) ? { bare: true } : {}) };
       if (uvs) plantImages = true;
     }
     shapeCache.set(meshIndex, out);
@@ -1610,7 +1612,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
       }
     }
   }
-  const mesh = builder.finish();
+  const mesh = builder.finish(plantKinds.length > 0);
   if (plantKinds.length) {
     const count = plantKindOf.reduce((a, k) => a + k.length, 0);
     const trees = new Float32Array(count * PLANT_FLOATS);
@@ -1621,11 +1623,19 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
       kindOf.set(plantKindOf[i], at);
       at += plantKindOf[i].length;
     });
+    // In the file's own units until here: the level's are metres where the file says so.
+    const unit = builder.unit;
+    if (unit !== 1) {
+      for (let i = 0; i < trees.length; i++) trees[i] *= unit;
+      for (const k of plantKinds) k.lodDistances = k.lodDistances?.map((d) => d * unit);
+    }
     if (builder.mirrored) {
       for (const shape of shapeCache.values()) if (shape) turnMesh(shape.vertices, shape.indices);
       turnPlacements(trees, PLANT_FLOATS);
     }
     mesh.plants = buildPlants(plantKinds, trees, kindOf);
+    // The placed buildings are the level's extent as baked ones are.
+    mesh.bounds = withPlaced(mesh.bounds, mesh.plants);
     // Their images go to the worker's atlas too, packed with the level's (`modelWorker.ts`).
     if (plantImages && !mesh.images?.length) mesh.images = builder.images;
   }

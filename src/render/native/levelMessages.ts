@@ -38,7 +38,8 @@ export const LEVEL_INDICES = 8;
 export const LEVEL_SURFACE = 9;
 /**
  * The tiles' places (`tileRects`) in the level's next atlas, and whether a surface atlas follows it (`setLevelTextures`):
- * the viewport puts them on the meshes with that atlas, so the old atlas is never drawn by the new places.
+ * the viewport puts them on the meshes with that atlas, so the old atlas is never drawn by the new places. The placed
+ * kinds' own places (`LevelPlants.tileRects`) lie behind the level's: painted ground adds rows to its table alone.
  */
 export const LEVEL_TILES = 12;
 
@@ -141,11 +142,12 @@ export function imageMessage(kind: typeof LEVEL_IMAGE | typeof LEVEL_MAP | typeo
 }
 
 /** `LEVEL_TILES`: the tiles' rectangles in the next atlas, and whether a surface atlas follows. */
-export function tilesMessage(rects: Float32Array | null | undefined, surface: boolean): Uint8Array {
+export function tilesMessage(rects: Float32Array | null | undefined, surface: boolean, plants?: Float32Array | null): Uint8Array {
   const n = rects?.length ?? 0;
-  const out = new Uint8Array(12 + n * 4);
+  const out = new Uint8Array(12 + (n + (plants?.length ?? 0)) * 4);
   new Uint32Array(out.buffer, 0, 3).set([LEVEL_TILES, n, surface ? 1 : 0]);
   if (rects) new Float32Array(out.buffer, 12, n).set(rects);
+  if (plants) new Float32Array(out.buffer, 12 + n * 4).set(plants);
   return out;
 }
 

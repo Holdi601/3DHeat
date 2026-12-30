@@ -1132,16 +1132,17 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
    */
   setLevelTextures(level: ModelLevel): void {
     const atlas = levelAtlas(level);
-    if (!atlas || level.indices.length === 0) return this.setLevel(level);
+    if (!atlas || (level.indices.length === 0 && !level.plants)) return this.setLevel(level);
     // Not after another level, nor over newer textures of this one (the level's own messages still on their way stay).
     const level0 = this.levelToken;
     const textures = ++this.textureToken;
     const stale = () => level0 !== this.levelToken || textures !== this.textureToken;
-    this.rangeLevel = level;
+    if (level.indices.length > 0) this.rangeLevel = level;
+    this.plants.retile(level.plants);
     void imageLevels(atlas, ATLAS_MIP_LEVELS, stale, true, this.gpuLimits.maxTextureSize)
       .then(async (img) => {
         if (!img || stale()) return;
-        this.sendLevel(tilesMessage(level.tileRects, !!level.surface && isRawAtlas(level.surface)));
+        this.sendLevel(tilesMessage(level.tileRects, !!level.surface && isRawAtlas(level.surface), level.plants?.tileRects));
         this.sendLevel(imageMessage(LEVEL_IMAGE, 0, img.width, img.height, img.levels));
         const m = await levelSurfaceMessage(level.surface, SURFACE_MIP_LEVELS, stale, this.gpuLimits.maxTextureSize);
         if (m) this.sendLevel(m);

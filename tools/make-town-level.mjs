@@ -112,10 +112,11 @@ function cards(n, w, y0, h) {
 
 /**
  * The town as a glb. `houses`, `trees`, `fences` placements of each kind on a `size` square; `seed` for the
- * layout; `simplifiedHouses` marks the houses' coarser shapes as the extractor's (`extras.lodSource: "simplified"`). The
+ * layout; `plain` leaves every image and colour out of it (an untextured level); `ownLevel: false` leaves the ground and
+ * the hall out (a level of placed things only); `simplifiedHouses` marks the houses' coarser shapes as the extractor's (`extras.lodSource: "simplified"`). The
  * town lies round the origin. Returns the file's bytes.
  */
-export function townLevel({ houses = 400, trees = 600, fences = 200, size = 800, seed = 4242, simplifiedHouses = false } = {}) {
+export function townLevel({ houses = 400, trees = 600, fences = 200, size = 800, seed = 4242, simplifiedHouses = false, plain = false, ownLevel = true } = {}) {
   const chunks = [];
   let length = 0;
   const views = [];
@@ -173,6 +174,7 @@ export function townLevel({ houses = 400, trees = 600, fences = 200, size = 800,
     { name: 'floor', pbrMetallicRoughness: { baseColorFactor: [0.6, 0.58, 0.55, 1], metallicFactor: 0 } },
     { name: 'ground', pbrMetallicRoughness: { baseColorFactor: [0.42, 0.5, 0.32, 1], metallicFactor: 0 } },
   ];
+  if (plain) for (const m of materials) delete m.pbrMetallicRoughness;
   const textures = [{ source: 0, sampler: 0 }, { source: 1, sampler: 1 }];
   const samplers = [{ wrapS: 10497, wrapT: 10497 }, { wrapS: 33071, wrapT: 33071 }];
   const meshes = [];
@@ -184,7 +186,7 @@ export function townLevel({ houses = 400, trees = 600, fences = 200, size = 800,
   // The ground, and a hall in the middle of the town: an ordinary structure, two storeys, brick and glass.
   const g = new Prim();
   g.quad([o, 0, o + size], [o + size, 0, o + size], [o + size, 0, o], [o, 0, o], [0, 1, 0]);
-  nodes.push({ name: 'ground:town-test', mesh: mesh('ground', [prim(g, GROUND)]) });
+  if (ownLevel) nodes.push({ name: 'ground:town-test', mesh: mesh('ground', [prim(g, GROUND)]) });
   const W = 10;
   const D = 8;
   const STOREY = 3.5;
@@ -194,7 +196,7 @@ export function townLevel({ houses = 400, trees = 600, fences = 200, size = 800,
     const r = roof(ox - W * s, oz - D * s, ox + W * s, oz + D * s, 2 * STOREY, 4);
     return [prim(w, BRICK, true), prim(f, FLOOR), prim(r, ROOF)];
   };
-  nodes.push({ name: 'structure:town-test hall', mesh: mesh('hall', hall(0, 0, 1.5)) });
+  if (ownLevel) nodes.push({ name: 'structure:town-test hall', mesh: mesh('hall', hall(0, 0, 1.5)) });
 
   // The house: near (walls, floor, roof, windows), middle (walls, roof), far (a box).
   const near = mesh('house near', [

@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import type { LevelPlants } from '../render/plants';
+import { distinctShapes, type LevelPlants } from '../render/plants';
 import { buildWireframe, classifyParts, setOfPart, splitByClass, type PartClass } from './classify';
 import { blendImageUvs, blendTable, buildAtlas, type BuiltAtlas } from './atlas';
 import { joinPlantUvs, splitPlantUvs } from './plantAtlas';
@@ -128,6 +128,8 @@ export type ModelResponse =
       breakables: Breakables | null;
       /** The file's plants, drawn instanced (`ModelLevel.plants`); null without. */
       plants: LevelPlants | null;
+      /** With `sameShape`: the plants' tiles' places in the new atlas (`LevelPlants.tileRects`); null when none tile. */
+      plantTileRects?: Float32Array | null;
     }
   | { id: number; kind: 'error'; message: Msg | string };
 
@@ -337,7 +339,10 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
     const atlasLevels = rawAtlasLevels(atlas?.atlas);
     const surfaceLevels = rawAtlasLevels(atlas?.surface);
     const levelBuffers = [...(atlasLevels?.levels ?? []), ...(surfaceLevels?.levels ?? [])].map((l) => l.buffer as ArrayBuffer);
-    const shape = shapeHash([packed.vertices, packed.colours, packed.uvs, packed.uvTiles, uvBlend, groundIndices, structureIndices, structureEdges, waterIndices, navIndices]);
+    const shape = shapeHash([packed.vertices, packed.colours, packed.uvs, packed.uvTiles, uvBlend, groundIndices, structureIndices, structureEdges, waterIndices, navIndices,
+      // The placed things' shapes and places too: their texture coordinates move with the atlas where nothing tiles.
+      ...(raw.plants ? [raw.plants.instances, ...distinctShapes(raw.plants).flatMap((s) => [s.vertices, s.colours, s.indices, s.uvs, s.tiles])] : []),
+    ]);
     if (sameShapeAs && shape === sameShapeAs) {
       // The level drawn already: only its textures go back.
       const none = new Uint32Array(0);
@@ -376,8 +381,9 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
           partBounds: new Float32Array(0),
           breakables: null,
           plants: null,
+          plantTileRects: raw.plants?.tileRects ?? null,
         },
-        [...new Set<Transferable>([...(tileRects ? [tileRects.buffer] : []), ...levelBuffers])],
+        [...new Set<Transferable>([...(tileRects ? [tileRects.buffer] : []), ...(raw.plants?.tileRects ? [raw.plants.tileRects.buffer] : []), ...levelBuffers])],
       );
       return;
     }

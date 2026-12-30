@@ -17,6 +17,7 @@ import type { ModelUrl } from '../../data/modelParse';
 import { IMPORT_DEFAULT_LOD, LOD_TARGETS } from '../../data/simplify';
 import { surfaceMapsOn } from '../../render/figureSkins';
 import type { ModelLevel } from '../../render/level';
+import { retiledPlants, type LevelPlants } from '../../render/plants';
 import { useLevelDetail, type LevelDetail } from '../../render/levelDetail';
 import { sameLevel } from '../../session/levelRequest';
 import { useStore } from '../../state/store';
@@ -61,10 +62,25 @@ async function sameValues(a: ArrayLike<number> | null | undefined, b: ArrayLike<
   return true;
 }
 
-type TexturePatch = Pick<ModelLevel, 'tileRects' | 'atlas' | 'surface' | 'showTexture'>;
+type TexturePatch = Pick<ModelLevel, 'tileRects' | 'atlas' | 'surface' | 'showTexture' | 'plants'>;
 
 /** What of a level read again `surfacedLevel` looks at: its shape's sizes, its texture coordinates and textures. */
-export type LevelReadAgain = Pick<ModelLevel, 'vertices' | 'indices' | 'structureIndices' | 'uvs' | 'uvTiles' | 'uvBlend' | 'tileRects' | 'atlas' | 'surface'>;
+export type LevelReadAgain = Pick<ModelLevel, 'vertices' | 'indices' | 'structureIndices' | 'uvs' | 'uvTiles' | 'uvBlend' | 'tileRects' | 'atlas' | 'surface' | 'plants'>;
+
+/** Whether a level's placed things read again are the same shapes at the same places, with the same texture coordinates. */
+async function samePlaced(a: LevelPlants | null | undefined, b: LevelPlants | null | undefined): Promise<boolean> {
+  if (!a || !b) return !a && !b;
+  if (a.kinds.length !== b.kinds.length || !!a.tileRects !== !!b.tileRects || !(await sameValues(a.instances, b.instances))) return false;
+  for (let k = 0; k < a.kinds.length; k++) {
+    const [x, y] = [a.kinds[k].lods, b.kinds[k].lods];
+    if (x.length !== y.length) return false;
+    for (let i = 0; i < x.length; i++) {
+      if (x[i].vertices.length !== y[i].vertices.length || x[i].indices.length !== y[i].indices.length) return false;
+      if (!(await sameValues(x[i].uvs, y[i].uvs)) || !(await sameValues(x[i].tiles, y[i].tiles))) return false;
+    }
+  }
+  return true;
+}
 
 /**
  * What a level read again changes on the one drawn: only its textures (atlas, surface atlas, the tiles' places)
@@ -82,7 +98,8 @@ export async function surfacedLevel(drawn: ModelLevel, again: LevelReadAgain): P
     !!drawn.tileRects === !!again.tileRects &&
     (await sameValues(drawn.uvTiles, again.uvTiles)) &&
     (await sameValues(drawn.uvBlend, again.uvBlend)) &&
-    (await sameValues(drawn.uvs, again.uvs));
+    (await sameValues(drawn.uvs, again.uvs)) &&
+    (await samePlaced(drawn.plants, again.plants));
   if (!same) return null;
   return {
     tileRects: again.tileRects,
@@ -90,6 +107,7 @@ export async function surfacedLevel(drawn: ModelLevel, again: LevelReadAgain): P
     surface: again.surface ?? null,
     // A level drawn untextured stays so: the person's choice.
     showTexture: drawn.showTexture,
+    ...(drawn.plants?.tileRects ? { plants: retiledPlants(drawn.plants, again.plants?.tileRects) } : {}),
   };
 }
 
@@ -136,7 +154,7 @@ async function follow(): Promise<void> {
     if (now !== level) return;
     if (m.sameShape) {
       // Its textures only; without an atlas (it could not be packed) the level stays as it is drawn.
-      if (m.atlas) useStore.getState().patchLevel({ tileRects: m.tileRects ?? null, atlas: m.atlas, surface: m.surface ?? null, showTexture: level.showTexture });
+      if (m.atlas) useStore.getState().patchLevel({ tileRects: m.tileRects ?? null, atlas: m.atlas, surface: m.surface ?? null, showTexture: level.showTexture, ...(level.plants?.tileRects ? { plants: retiledPlants(level.plants, m.plantTileRects) } : {}) });
       useLevelSurfaces.setState({ drawn: want });
       return;
     }
@@ -150,6 +168,7 @@ async function follow(): Promise<void> {
       tileRects: m.tileRects ?? null,
       atlas: m.atlas,
       surface: m.surface ?? null,
+      plants: m.plants ?? null,
     });
     if (useStore.getState().level !== level) return;
     if (patch) useStore.getState().patchLevel(patch);

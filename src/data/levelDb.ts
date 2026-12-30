@@ -29,6 +29,7 @@ export const PAYLOAD_FIELDS = [
   'colours',
   'uvs',
   'atlas',
+  'surface',
   'uvTiles',
   'tileRects',
   'uvBlend',
@@ -37,6 +38,7 @@ export const PAYLOAD_FIELDS = [
   'structureEdges',
   'waterIndices',
   'breakables',
+  'plants',
 ] as const;
 
 /** Every record without its payload. */

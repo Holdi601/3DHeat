@@ -31,12 +31,15 @@ import {
   structuresTextured,
   levelAtlas,
   plantCounts,
+  levelStructureTriangles,
+  plantStructuresColoured,
   plantStructuresTextured,
   type MapAnchor,
   type ModelLevel,
 } from '../../render/level';
 import { isHostLevel } from '../../session/sessionFiles';
 import { useStore } from '../../state/store';
+import { withPlaced } from '../../render/plants';
 import { canResimplify, cancelResimplify, resimplifyLevel } from '../../render/levelSimplify';
 import { DOTA_GAME, dotaLevel, isDotaLevel } from '../../tactics/dotaMap';
 import { bestR6Level, parseR6GameKey, r6GameKey, r6LevelOf, useR6Maps } from '../../data/r6Level';
@@ -132,6 +135,7 @@ function modelPayload(level: ModelLevel) {
     structureEdges: level.structureEdges ?? new Uint32Array(0),
     waterIndices: level.waterIndices ?? new Uint32Array(0),
     ...(level.breakables ? { breakables: level.breakables } : {}),
+    ...(level.plants ? { plants: level.plants } : {}),
     triangles: level.triangles,
     sourceTriangles: level.sourceTriangles,
     credits: level.credits,
@@ -151,11 +155,11 @@ function modelPayload(level: ModelLevel) {
 
 /** Assemble a ModelLevel from what the worker produced. */
 export function modelLevelFrom(name: string, m: LoadedModel): ModelLevel {
-  const dense = (m.structureTriangles ?? 0) > WIRE_OFF_ABOVE_TRIANGLES;
+  const dense = levelStructureTriangles(m) > WIRE_OFF_ABOVE_TRIANGLES;
   // Placed kinds drawn as structures count too (`PlantKind.structure`): a level whose buildings are all placed kinds.
   const textured = !!m.atlas && (structuresTextured(m.structureIndices, m.uvs, m.uvTiles) || plantStructuresTextured(m.plants));
   // Structures painted per object (an extracted level's own colours): solid in the match replay, as buildings.
-  const coloured = structuresColoured(m.structureIndices, m.colours);
+  const coloured = structuresColoured(m.structureIndices, m.colours) || plantStructuresColoured(m.plants);
   return {
     kind: 'model',
     name,
@@ -703,7 +707,8 @@ export function LevelPanel() {
           partClasses: [],
           partReasons: [],
           ...(rec.breakables ? { breakables: rec.breakables } : {}),
-          bounds: b,
+          ...(rec.plants ? { plants: rec.plants } : {}),
+          bounds: withPlaced(b, rec.plants),
           // A library entry stores no separate ground band, so the relief cues
           // fall back to the level's full height. On a level with tall
           // structures the contours then come out coarse; re-importing the
@@ -1132,7 +1137,7 @@ export function LevelPanel() {
                 <div className="label">
                   <span>{t('heat.levelPanel.structures')}</span>
                   <span className="val">
-                    {t('heat.levelPanel.tris', { triangles: formatTriangles(mdl.structureTriangles ?? 0) })}
+                    {t('heat.levelPanel.tris', { triangles: formatTriangles(levelStructureTriangles(mdl)) })}
                   </span>
                 </div>
                 <div className="hint">

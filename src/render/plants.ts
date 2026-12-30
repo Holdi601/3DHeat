@@ -98,6 +98,8 @@ export interface PlantShape {
   imageOf?: Int16Array | null;
   /** The last this-many indices are glass: a structure kind draws them see-through and seals no depth with them. */
   glass?: number;
+  /** The file says no colour for any of it (no `COLOR_0`, no colour factor): its `colours` are only a stand-in grey. */
+  bare?: boolean;
 }
 
 export interface PlantKind {
@@ -295,6 +297,71 @@ export function buildPlants(given: PlantKind[], trees: Float32Array, givenKindOf
     if (tall > entryTall[e]) entryTall[e] = tall;
   }
   return { kinds, firstStructure: firstStructure < 0 ? kinds.length : firstStructure, instances, count, grid, minX, minZ, cell, entries, entryKind, entryFirst, entryCount, entryBox, entryTall };
+}
+
+/** Every tree's kind, in the order of `instances`: what `buildPlants` was given, read back from the entries. */
+export function plantKindOf(p: LevelPlants): Uint16Array {
+  const out = new Uint16Array(p.count);
+  for (let e = 0; e < p.entries; e++) out.fill(p.entryKind[e], p.entryFirst[e], p.entryFirst[e] + p.entryCount[e]);
+  return out;
+}
+
+/**
+ * The same plants put elsewhere (a level turned, sized, moved under other data): `rows` changes a copy of the
+ * placements in place, `shape` (when the shapes change too) a copy of each shape; sorted into patches anew.
+ */
+export function changedPlants(p: LevelPlants, rows: (trees: Float32Array) => void, shape?: (s: PlantShape) => void): LevelPlants {
+  const trees = p.instances.slice();
+  rows(trees);
+  let kinds = p.kinds;
+  if (shape) {
+    const made = new Map<PlantShape, PlantShape>();
+    const of = (s: PlantShape): PlantShape => {
+      let c = made.get(s);
+      if (!c) {
+        made.set(s, (c = { ...s, vertices: s.vertices.slice(), indices: s.indices.slice() }));
+        shape(c);
+      }
+      return c;
+    };
+    kinds = p.kinds.map((k) => ({ ...k, lods: k.lods.map(of) }));
+  }
+  const out = buildPlants(kinds, trees, plantKindOf(p));
+  return p.tileRects ? { ...out, tileRects: p.tileRects } : out;
+}
+
+/** Whether `b` is `a` in all the GPU holds of its shapes and trees: at most its tiles' places in the atlas differ. */
+export function samePlantGeometry(a: LevelPlants | null | undefined, b: LevelPlants | null | undefined): boolean {
+  return a === b || (!a && !b) || (!!a && !!b && a.kinds === b.kinds && a.instances === b.instances);
+}
+
+/** The same shapes and trees with the tiles' places in another atlas (`onlyTexturesChanged`); itself where nothing tiles. */
+export function retiledPlants<P extends LevelPlants | null | undefined>(p: P, tileRects: Float32Array | null | undefined): P {
+  return p?.tileRects && tileRects ? { ...p, tileRects } : p;
+}
+
+/** Each shape once: several kinds, or several levels of one, may share it. */
+export function distinctShapes(p: LevelPlants | null | undefined): PlantShape[] {
+  return [...new Set(p?.kinds.flatMap((k) => k.lods) ?? [])];
+}
+
+/** A level's box with its placed structures' in it; a box of nothing (no vertex) is theirs alone. */
+export function withPlaced<B extends { minX: number; minY: number; minZ: number; maxX: number; maxY: number; maxZ: number }>(b: B, p: LevelPlants | null | undefined): B {
+  const out = { ...b };
+  // No vertex of its own: the plants count too, or there would be no box at all.
+  const none = !(b.maxX >= b.minX);
+  for (let e = 0; e < (p?.entries ?? 0); e++) {
+    if (!none && p!.entryKind[e] < p!.firstStructure) continue;
+    const o = e * 6;
+    const q = p!.entryBox;
+    out.minX = Math.min(out.minX, q[o]);
+    out.minY = Math.min(out.minY, q[o + 1]);
+    out.minZ = Math.min(out.minZ, q[o + 2]);
+    out.maxX = Math.max(out.maxX, q[o + 3]);
+    out.maxY = Math.max(out.maxY, q[o + 4]);
+    out.maxZ = Math.max(out.maxZ, q[o + 5]);
+  }
+  return out;
 }
 
 /** Whether any shape of the plants is drawn from the atlas: some vertex with a UV or a tile. */

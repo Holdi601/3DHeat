@@ -9,7 +9,7 @@
  */
 
 import { useStore } from '../../state/store';
-import type { ModelLevel } from '../../render/level';
+import { levelStructureTriangles, type ModelLevel } from '../../render/level';
 
 /** The see-through shell's face opacity (the level panel's default). */
 const SHELL_OPACITY = 0.25;
@@ -53,6 +53,6 @@ export function buildingsSolid(): boolean {
 export function applyBuildings(solid: boolean): void {
   if (!levelHasColouredBuildings()) return;
   const l = useStore.getState().level;
-  const dense = l?.kind === 'model' && (l.structureTriangles ?? 0) > WIRE_OFF_ABOVE_TRIANGLES;
+  const dense = l?.kind === 'model' && levelStructureTriangles(l) > WIRE_OFF_ABOVE_TRIANGLES;
   useStore.getState().patchLevel(buildingsLook(solid, dense));
 }

@@ -84,6 +84,8 @@ export interface LoadedModel {
   groundBand: { minY: number; maxY: number };
   /** The file's plants, drawn instanced (`ModelLevel.plants`). */
   plants?: LevelPlants | null;
+  /** Of a level read again for its textures (`sameShape`): the plants' tiles' places in them (`LevelPlants.tileRects`). */
+  plantTileRects?: Float32Array | null;
 }
 
 /**
@@ -178,6 +180,7 @@ export class ModelLoader {
             bounds: msg.bounds,
         groundBand: msg.groundBand,
             ...(msg.plants ? { plants: msg.plants } : {}),
+            ...(msg.plantTileRects ? { plantTileRects: msg.plantTileRects } : {}),
           });
         }
       };

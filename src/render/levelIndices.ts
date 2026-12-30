@@ -1,4 +1,5 @@
 import type { Level, ModelLevel } from './level';
+import { samePlantGeometry } from './plants';
 
 /**
  * A level's triangles swapped for others over the same vertices: what a new
@@ -47,6 +48,7 @@ export function onlyIndicesChanged(a: Level | null, b: Level | null): b is Model
     a.atlas === b.atlas &&
     a.surface === b.surface &&
     a.waterIndices === b.waterIndices &&
+    a.plants === b.plants &&
     (a.indices !== b.indices || a.structureIndices !== b.structureIndices || a.structureEdges !== b.structureEdges)
   );
 }
@@ -74,9 +76,9 @@ export function onlyTexturesChanged(a: Level | null, b: Level | null): b is Mode
     a.structureIndices === b.structureIndices &&
     a.structureEdges === b.structureEdges &&
     a.waterIndices === b.waterIndices &&
-    a.plants === b.plants &&
+    samePlantGeometry(a.plants, b.plants) &&
     !!a.tileRects === !!b.tileRects &&
-    (a.atlas !== b.atlas || a.surface !== b.surface || a.tileRects !== b.tileRects)
+    (a.atlas !== b.atlas || a.surface !== b.surface || a.tileRects !== b.tileRects || a.plants !== b.plants)
   );
 }
 
