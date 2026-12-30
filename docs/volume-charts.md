@@ -22,6 +22,7 @@ The charts and the view are linked both ways:
 - **Point at a bar** and the view shows only its moments; the bar's head line says so. Move away and the view is as it was. The numbers of the other charts do not change.
 - **Click** and it stays, as an ordinary filter. Click again to let go.
 - **Click a line over time** and the playhead goes there (on Match), or the time window shows that slice (on Heatmap). Pointing at a time shows nothing in the view.
+- **On Match, a line over the match shows the whole match**, with the playhead on it. The other charts count what the view shows at that moment.
 - **Pick something in the view** - follow a unit, open its card, or click a moment of the heat - and the marks it belongs to stay bright in every chart, the others dim.
 
 **+ Chart** adds one of everything the view shows. Its settings are those below, with **It stands** (in the bar or in the world) and **Of** (everything, or one of your areas). The **...** menu of a chart shows it as a table, pins it in the world, sends it to an analysis, or removes it. **First charts back** returns the ones the bar began with.

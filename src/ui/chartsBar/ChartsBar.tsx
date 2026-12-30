@@ -13,6 +13,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChartView } from '../../charts/ChartView';
+import { runChart } from '../../charts/run';
 import { localizeChart } from '../../charts/format';
 import type { ChartData, ChartEntity } from '../../charts/types';
 import { num, t, useLang } from '../../i18n';
@@ -23,6 +24,7 @@ import { useStore } from '../../state/store';
 import { barSigns, STARTER, useBar } from '../../volumes/signs/bar';
 import { signClient } from '../../volumes/signs/client';
 import { ALL, type Sign } from '../../volumes/signs/sign';
+import { currentScope } from '../../volumes/scope';
 import { useSignStore } from '../../volumes/signs/store';
 import { useVolumeStore } from '../../volumes/store';
 import { useEngine } from '../EngineContext';
@@ -161,7 +163,8 @@ const starterTitle = (s: Sign) => (s.id.startsWith(STARTER) ? t(`chartsBar.start
 function SignCard({ sign }: { sign: Sign }) {
   const engine = useEngine();
   const area = useVolumeStore((s) => s.volumes.find((v) => v.id === sign.volumeId));
-  const d = signClient.results.get(sign.id);
+  const whole = useWholeMatch(sign);
+  const d = whole ?? signClient.results.get(sign.id);
   const [menu, setMenu] = useState(false);
   const close = useCallback(() => setMenu(false), []);
   const box = usePopover('charts-more', menu, close);
@@ -209,6 +212,31 @@ function SignCard({ sign }: { sign: Sign }) {
       {(w) => (d ? <Linked id={sign.id} d={d} w={w} table={sign.table} /> : <div className="cb-wait">{waiting()}</div>)}
     </Card>
   );
+}
+
+/** On Match a chart over the time of the match shows all of it with the playhead on it, whatever window the view plays; null where the sign's own count is that. */
+function useWholeMatch(sign: Sign): ChartData | null {
+  const ds = useStore((s) => s.dataset);
+  const on = useStore((s) => s.mode === 'team' && s.timeline.mode !== 'all') && !!ds?.time && !sign.upToNow && (sign.spec.kind === 'line' || sign.spec.kind === 'area');
+  const session = useStore((s) => s.team.session);
+  const filters = useStore((s) => s.filters);
+  const sides = useStore((s) => s.teamVisibility);
+  const area = useVolumeStore((s) => s.volumes.find((v) => v.id === sign.volumeId));
+  const { id, spec } = sign;
+  const [d, setD] = useState<ChartData | null>(null);
+  useEffect(() => {
+    if (!on || !ds) return setD(null);
+    const stop = new AbortController();
+    const timer = setTimeout(() => {
+      const scope = { ...currentScope(useStore.getState(), 0), timeLo: -Infinity, timeHi: Infinity, lifetimeNow: null };
+      runChart(ds, spec, { scope, volume: area ?? null, signal: stop.signal, inFlight: 1 }).then(
+        (r) => !stop.signal.aborted && setD(signClient.dress(id, r)),
+        () => {}, // Stopped, or it failed: the sign's own count stays.
+      );
+    }, 200);
+    return () => (clearTimeout(timer), stop.abort());
+  }, [on, ds, session, filters, sides, area, id, spec]);
+  return on ? d : null;
 }
 
 const waiting = () => (signClient.progress !== null ? t('chartsBar.reading', { pct: num(signClient.progress * 100, 0) }) : t('charts.sign.counting'));

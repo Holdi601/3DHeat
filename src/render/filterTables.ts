@@ -374,6 +374,16 @@ export function frameSignTables(
 }
 
 /**
+ * What a column split counts, for the scale: another column or other sides may be a handful of the rows, and two groups
+ * of the Compare window are none until they are worked out. The scale kept from the whole heat left them black. Empty
+ * for the split by team, which leaves the rows as they are.
+ */
+export function splitMeterKey(split: SplitTable, rule: SplitRule): string {
+  if (split.mode === 0 || rule.kind === 'teams') return '';
+  return `|${rule.column}|${split.problem ?? ''}|${rule.positive}|${rule.negative}`;
+}
+
+/**
  * The group table and the split's category table, packed for one upload.
  *
  * `width` entries each: groups first, categories after. Past the end of either

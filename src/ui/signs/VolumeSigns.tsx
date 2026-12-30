@@ -76,6 +76,15 @@ export function clearOf(placed: number[], x: number, y: number, w: number): numb
   return y;
 }
 
+/**
+ * Where an open sign's top left goes: beside its place, whole in the view while the place is in it (its head has its
+ * buttons), and out of it with the place, at the place's own pace. A sign larger than the view keeps its head.
+ */
+export function keptIn(ax: number, ay: number, off: readonly number[], sw: number, sh: number, w: number, h: number, m = 4): [number, number] {
+  const one = (a: number, o: number, size: number, room: number) => Math.max(Math.min(a + o, room - size - m + Math.max(0, a - room)), m + Math.min(0, a));
+  return [one(ax, off[0], sw, w), one(ay, off[1], sh, h)];
+}
+
 interface Placed {
   root: HTMLDivElement;
   canvas: HTMLCanvasElement | null;
@@ -276,11 +285,10 @@ export function VolumeSigns() {
         }
       } else if (s.mode === 'billboard') {
         if (on(pa, 2000)) {
-          const x = pa!.x + s.px[0];
-          const y = pa!.y + s.px[1];
-          tf = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
           const sw = SIGN_W * s.scale;
           const sh = (SIGN_H + SIGN_HEAD) * s.scale;
+          const [x, y] = keptIn(pa!.x, pa!.y, s.px, sw, sh, w, h);
+          tf = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
           // The leader from the corner to the sign's nearest edge point.
           lx = Math.max(x, Math.min(x + sw, pa!.x));
           ly = Math.max(y, Math.min(y + sh, pa!.y));

@@ -146,7 +146,7 @@ import { HeatFieldService, rowsSignature } from './heatField';
 import { lookAtDistance, lookAtPitch, type Vec3 } from './pose';
 import { useInspectStore } from '../state/inspectStore';
 import { effectiveGpuBudget } from './budget';
-import { buildActiveFilters, frameSignTables, matchScales, sideCountSteps, sideScales, type SideCounts, type SplitTable } from './filterTables';
+import { buildActiveFilters, frameSignTables, matchScales, sideCountSteps, sideScales, splitMeterKey, type SideCounts, type SplitTable } from './filterTables';
 import { ROW_FADE_MS, type HeatTileSource } from './heatTiles/source';
 import { BrickCloudFrames } from './heatBricks/cloudFrames';
 import type { HeatBrickSource } from './heatBricks/source';
@@ -4966,7 +4966,8 @@ export class Engine {
     // follows the drawn set, so a filter takes effect in one frame, whole.
     const activeFilters = renderer.prepareFilters ? renderer.prepareFilters(askedFilters) : askedFilters;
     this.live.filtersPending = renderer.filtersPending ?? false;
-    const drawnFilterKey = activeFilters.map((f) => f.key).join(';');
+    // With what the split counts by a column: two groups of the Compare window are a handful of the rows, or come late.
+    const drawnFilterKey = activeFilters.map((f) => f.key).join(';') + splitMeterKey(split, s.split);
     // Heat weighed by a value column (render/valueWeight.ts).
     const weight = nmHeat ? nmHeat.weight : valueWeight(this.dataset, s.heat.weightBy);
     // The difference as a rate (render/rateMap.ts): a share of counts, so the

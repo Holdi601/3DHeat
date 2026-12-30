@@ -138,6 +138,8 @@ for (const width of arg('--sizes', '1366,1600').split(',').map(Number)) {
       await shot('experts');
     });
     await part('difference', async () => {
+      const top = () => p.evaluate(() => window.__3dheat.useStore.getState().heat.saturation);
+      const wide = await top();
       const on = p.locator(id('vs-on-map')).first();
       await on.scrollIntoViewIfNeeded();
       await on.click();
@@ -146,6 +148,8 @@ for (const width of arg('--sizes', '1366,1600').split(',').map(Number)) {
       const counts = await p.locator('.pair-count').allInnerTexts();
       check('the bar on the map names both groups with their counts', counts.length === 2 && counts.every((c) => /[1-9]/.test(c)), counts.join(' | '));
       await p.waitForTimeout(2500);
+      const near = await top();
+      check('a handful of moments gets a scale of its own, so it is seen', near < wide / 5, `${wide.toPrecision(3)} -> ${near.toPrecision(3)}`);
       await shot('difference');
       const cut = await p.locator(id('pair-bar')).evaluate((e) => e.scrollWidth > e.clientWidth + 1);
       check('nothing in the bar is cut off', !cut);
@@ -193,6 +197,9 @@ for (const width of arg('--sizes', '1366,1600').split(',').map(Number)) {
       await p.locator('.vsign').first().waitFor({ timeout: 8000 });
       await p.waitForTimeout(1500);
       check('pinned: open in the world, gone from the bar', (await p.locator('.vsign:not(.collapsed):visible').count()) === 1 && (await p.locator(id('charts-card')).count()) === titles.length - 1);
+      const board = await p.locator('.vsign:not(.collapsed)').first().boundingBox();
+      const room = await p.locator('.stage').boundingBox();
+      check('the open sign is whole in the view', board.y >= room.y && board.x >= room.x && board.x + board.width <= room.x + room.width, JSON.stringify(board));
       await shot('sign-open');
       await p.click(id('sign-fold'));
       await p.waitForTimeout(400);
@@ -214,6 +221,8 @@ for (const width of arg('--sizes', '1366,1600').split(',').map(Number)) {
       await p.click('.dock-top [data-usage="ws:match"]');
       await p.waitForTimeout(4000);
       check('on Match too, and its button at the same place', (await p.locator(`${id('charts-bar')}:visible`).count()) === 1 && (await p.locator(`${id('charts-button')}:visible`).count()) === 1);
+      const bare = await p.locator(`${id('charts-card')}`).allInnerTexts();
+      check('the match charts are there', bare.length >= 2, bare.join(' | '));
       await shot('charts-match');
     });
   } catch (e) {

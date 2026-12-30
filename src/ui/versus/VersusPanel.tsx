@@ -377,7 +377,7 @@ function VersusBody() {
     progress !== null
       ? t('versus.counting', { pct: num(progress * 100, 0) })
       : view
-        ? t('versus.status', { rows: num(view.res.shownRows, 0), ms: num(view.ms, 0) })
+        ? t('versus.status', { rows: int(view.res.shownRows), ms: num(view.ms, 0) })
         : '';
   return (
     <div className="cmp-window vs-window" role="dialog" aria-label={t('versus.title')}>
@@ -1166,7 +1166,9 @@ function Table({ model, onPick, focus }: { model: Model; onPick: (g: string, s: 
           </>
         )}
       </table>
-      <div className="cmp-hint">{t('versus.tableNote')}</div>
+      <div className="cmp-hint">
+        {t('versus.tableNote')} {stats.some(({ m }) => m.id === 'kd') && t('versus.kdNote')}
+      </div>
       <Experts model={model} />
     </div>
   );
@@ -1259,7 +1261,7 @@ function Experts({ model }: { model: Model }) {
       <summary>{t('versus.expert.title')}</summary>
       {line('p')}
       {line('q')}
-      {line('false', t('versus.expert.falseNow', { clear, count: looked, chance: num(chance, chance < 1 ? 1 : 0) }))}
+      {line('false', clear ? t('versus.expert.falseNow', { clear, count: looked, chance: num(chance, chance < 1 ? 1 : 0) }) : t('versus.expert.falseNone', { count: looked }))}
       {sizes.length > 0 && line('size')}
     </details>
   );

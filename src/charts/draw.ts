@@ -339,8 +339,11 @@ function axisTicks(ctx: CanvasRenderingContext2D, th: ChartTheme, lo: number, hi
   const ticks = niceTicks(lo, hi, Math.max(2, Math.floor((x1 - x0) / 70)));
   for (const tv of ticks) {
     if (tv < lo || tv > hi) continue;
-    const x = x0 + ((tv - lo) / (hi - lo)) * (x1 - x0);
-    ctx.fillText(tickText(tv, f, time, Math.max(Math.abs(lo), Math.abs(hi))), x, y);
+    const text = tickText(tv, f, time, Math.max(Math.abs(lo), Math.abs(hi)));
+    // Whole at both ends: not over the value axis' own 0, not cut off at the edge.
+    const half = ctx.measureText(text).width / 2;
+    const x = Math.max(x0 + half, Math.min(x1 + 1 - half, x0 + ((tv - lo) / (hi - lo)) * (x1 - x0)));
+    ctx.fillText(text, x, y);
   }
 }
 

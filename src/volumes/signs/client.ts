@@ -263,7 +263,8 @@ class SignClient {
     if (dirty.size) for (const l of this.listeners) l(dirty);
   }
 
-  private dress(id: string, d: ChartData): ChartData {
+  /** A counted chart in the page's language and colours, as the sign `id` draws it. */
+  dress(id: string, d: ChartData): ChartData {
     const out = localizeChart(structuredClone(d));
     const spec = this.signs().find((s) => s.id === id)?.spec;
     if (spec) markFew(out, spec.measure.kind);

@@ -9,6 +9,7 @@
  */
 
 import { create } from 'zustand';
+import { t } from '../i18n';
 import { useStore } from '../state/store';
 import { useRaceStore } from '../state/raceStore';
 import type { Dataset } from '../state/types';
@@ -141,8 +142,8 @@ function save(key: string | null, map: string | null, volumes: Volume[], filter:
   }
 }
 
-/** The first "Volume n" name not taken. */
-function nextName(volumes: Volume[], base = 'Volume'): string {
+/** The first "Area n" name not taken. */
+function nextName(volumes: Volume[], base = t('docks.rail.area')): string {
   const taken = new Set(volumes.map((v) => v.name));
   for (let i = volumes.length + 1; ; i++) {
     const n = `${base} ${i}`;
@@ -216,7 +217,7 @@ export const useVolumeStore = create<VolumeState>((set, get) => {
       const copy: Volume = {
         ...src,
         id: newVolumeId(),
-        name: nextName(s.volumes, src.name.replace(/\s+\d+$/, '') || 'Volume'),
+        name: nextName(s.volumes, src.name.replace(/\s+\d+$/, '') || undefined),
         color: VOLUME_COLORS[s.volumes.length % VOLUME_COLORS.length],
         shape: shape ?? src.shape,
       };

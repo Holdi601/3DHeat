@@ -11,6 +11,7 @@ import {
   frameSignTables,
   packSignTables,
   sideScales,
+  splitMeterKey,
   splitSideCounts,
 } from './filterTables';
 import { FILTER_MASK_CAPACITY, type ActiveFilter } from './types';
@@ -249,6 +250,20 @@ describe('the heat shaders', () => {
   it('size the filter masks for the person filter', () => {
     expect(FILTER_PASS_FS).toContain(`c < ${FILTER_MASK_CAPACITY}`);
     expect(FILTER_PASS_WGSL).toContain(`FILTER_MASK_CAPACITY : u32 = ${FILTER_MASK_CAPACITY}u`);
+  });
+});
+
+describe('the scale of a split', () => {
+  // The defect: 16 moments of two groups drawn on the scale of 94,377, all black.
+  it('is metered anew for another column, other sides, and when the groups are worked out', () => {
+    const key = (rule: SplitRule) => splitMeterKey(buildSplitTable(dataset(), rule), rule);
+    expect(key({ kind: 'teams' })).toBe('');
+    const a = key({ kind: 'categories', column: 'build', positive: [0], negative: [1] });
+    expect(a).toBe(key({ kind: 'categories', column: 'build', positive: [0], negative: [1] }));
+    expect(a).not.toBe(key({ kind: 'categories', column: 'build', positive: [0], negative: [] }));
+    const rule: SplitRule = { kind: 'categories', column: 'build', positive: [0], negative: [1] };
+    const table = buildSplitTable(dataset(), rule);
+    expect(splitMeterKey({ ...table, problem: 'counting' }, rule)).not.toBe(splitMeterKey(table, rule));
   });
 });
 

@@ -8,8 +8,8 @@
   "versus.empty": "Wähle mindestens eine Statistik.",
   "versus.region": "Wo",
   "versus.wholeMap": "Ganze Karte",
-  "versus.volumes": "Volumen",
-  "versus.noVolumes": "Zeichne zuerst ein Volumen",
+  "versus.volumes": "Bereiche",
+  "versus.noVolumes": "Zeichne zuerst einen Bereich",
   "versus.combined": "Zusammen",
   "versus.combinedTitle": "Die Volumen als eine Region: eine Zeile in mehreren Volumen zählt einmal",
   "versus.separate": "Jedes Volumen",
@@ -255,5 +255,7 @@
   "versus.noDiffFirst": "Kein Unterschied: Die erste Gruppe hat hier keinen Wert",
   "versus.noDiffHere": "Kein Unterschied: Diese Gruppe hat hier keinen Wert",
   "versus.useTitle": "Als Gruppe nutzen: hier zählen",
-  "versus.use": "Als Gruppe vergleichen"
+  "versus.use": "Als Gruppe vergleichen",
+  "versus.expert.falseNone": "Hier gilt keiner von {count} Unterschieden als klar.",
+  "versus.kdNote": "Beruht K/D auf wenigen Kills, wird es zum Durchschnitt gezogen: 6 zu 0 zählt nicht als unendlich."
 }

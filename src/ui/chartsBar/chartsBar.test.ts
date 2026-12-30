@@ -10,7 +10,7 @@ import { barSigns, starters } from '../../volumes/signs/bar';
 import { ALL, allVolume, makeSign, parseSign } from '../../volumes/signs/sign';
 import { liveSigns, useSignStore } from '../../volumes/signs/store';
 import { compileVolume, compiledContains } from '../../volumes/volume';
-import { clearOf } from '../signs/VolumeSigns';
+import { clearOf, keptIn } from '../signs/VolumeSigns';
 import { filterOf } from '../signs/markFilter';
 import type { Unit } from '../replay/units';
 import { aliveChart } from './alive';
@@ -175,5 +175,24 @@ describe('who is first where', () => {
     }
     const none = arrivals(m, [{ t: new Float64Array(m.y.length).fill(Infinity) }]);
     expect(none).toEqual([]);
+  });
+});
+
+describe('an open sign', () => {
+  const at = (ax: number, ay: number) => keptIn(ax, ay, [-150, -260], 300, 220, 900, 400);
+  it('is whole in the view while its place is in it', () => {
+    expect(at(450, 390)).toEqual([300, 130]);
+    expect(at(450, 100)).toEqual([300, 4]);
+    expect(at(20, 390)[0]).toBe(4);
+    expect(at(890, 390)[0]).toBe(900 - 300 - 4);
+  });
+  it('goes out of it with the place, without a jump', () => {
+    expect(at(450, 0)[1]).toBe(4);
+    expect(at(450, -1)[1]).toBe(3);
+    expect(at(450, -400)[1]).toBe(-396);
+    expect(at(1300, 390)[0]).toBe(996);
+  });
+  it('keeps its head where the view is smaller than it', () => {
+    expect(keptIn(100, 100, [0, 0], 300, 220, 200, 150)).toEqual([4, 4]);
   });
 });
