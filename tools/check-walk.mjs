@@ -198,7 +198,10 @@ try {
         const { packModelsStatus } = await import('/src/figures/packModels.ts');
         for (let i = 0; i < 90; i++) await raf();
         const until = performance.now() + (globalThis.__walk.seen ? 10_000 : 60_000);
-        while (packModelsStatus().loading && performance.now() < until) await raf();
+        const shown = () => e.figureReplay.placed.some((x) => x.row >= 0 && st.getState().dataset.personId[x.row] === p && x.shown && x.kind.includes('@model:'));
+        // Asked for by the first frame that draws them: a moment's grace for a figure no pack has.
+        const grace = performance.now() + 8000;
+        while (performance.now() < until && (packModelsStatus().loading || (!shown() && performance.now() < grace))) await raf();
         globalThis.__walk.seen = true;
         const words = [];
         const drawn = new Set();
@@ -218,7 +221,7 @@ try {
           const g = cx.getImageData(i * 260 + 60, 40, 140, 330).data;
           words.push(g);
           const as = e.figureReplay.placed.find((x) => x.row >= 0 && data.personId[x.row] === p);
-          drawn.add(!as ? 'a box' : `${as.kind}${as.kind.includes('@model:') && !as.shown ? ' as a simple figure' : ''}`);
+          drawn.add(!as ? (e.liveTracks.some((x) => x.person === p) ? 'a box' : 'gone') : `${as.kind}${as.kind.includes('@model:') && !as.shown ? ' as a simple figure' : ''}`);
         }
         let changed = 0;
         for (let i = 1; i < 6; i++) for (let k = 0; k < words[0].length; k += 4) if ([0, 1, 2].some((c) => Math.abs(words[i][k + c] - words[i - 1][k + c]) > 24)) changed++;
@@ -255,10 +258,13 @@ try {
       return r;
     };
     const from = st.getState().timeline.playhead ?? 0;
-    const sum = { on: { dt: [], cpu: [] }, off: { dt: [], cpu: [] } };
+    const sum = { on: { dt: [], cpu: [] }, off: { dt: [], cpu: [] }, empty: { dt: [], cpu: [] } };
     const was = usePeopleMove.getState().on;
     let people = 0;
-    for (const way of ['warm', 'on', 'off', 'off', 'on', 'on', 'off']) {
+    for (const way of ['warm', 'on', 'off', 'empty', 'empty', 'off', 'on', 'on', 'empty', 'off']) {
+      // What the items in their hands cost: the same with none.
+      if (way === 'empty') f.itemBeside = () => '';
+      else delete f.itemBeside;
       usePeopleMove.setState({ on: way !== 'off' });
       st.getState().seek(from);
       st.getState().patchTimeline({ playing: true, speed: 1 });
@@ -280,17 +286,18 @@ try {
     }
     usePeopleMove.setState({ on: was });
     delete f.build;
+    delete f.itemBeside;
     const at = (l, q) => [...l].sort((a, b) => a - b)[Math.min(l.length - 1, Math.floor(l.length * q))];
     const told = (x) => ({ half: at(x.dt, 0.5), most: at(x.dt, 0.99), worst: at(x.dt, 1), late: x.dt.filter((v) => v > 20).length, cpu: at(x.cpu, 0.5), cpuMost: at(x.cpu, 0.99), n: x.dt.length });
-    return { people, on: told(sum.on), off: told(sum.off) };
+    return { people, on: told(sum.on), off: told(sum.off), empty: told(sum.empty) };
   });
   console.log(`  figures' memory: ${JSON.stringify(await page.evaluate(async () => {
     const { modelLru } = await import('/src/figures/meshBudget.ts');
     return { MB: Math.round(modelLru.bytes / 1e6), room: Math.round(modelLru.budget() / 1e6), kept: modelLru.size, letGo: modelLru.evicted };
   }))}`);
-  for (const way of ['on', 'off']) {
+  for (const way of ['on', 'off', 'empty']) {
     const x = frames[way];
-    console.log(`  playing, ${frames.people} people, movement ${way}: half under ${x.half.toFixed(1)} ms, 99 % under ${x.most.toFixed(1)}, longest ${x.worst.toFixed(1)}, ${x.late} of ${x.n} over 20 ms; figures ${x.cpu.toFixed(2)} ms a frame, 99 % under ${x.cpuMost.toFixed(2)}`);
+    console.log(`  playing, ${frames.people} people, ${way === 'empty' ? 'movement on, no items beside them' : `movement ${way}`}: half under ${x.half.toFixed(1)} ms, 99 % under ${x.most.toFixed(1)}, longest ${x.worst.toFixed(1)}, ${x.late} of ${x.n} over 20 ms; figures ${x.cpu.toFixed(2)} ms a frame, 99 % under ${x.cpuMost.toFixed(2)}`);
   }
   console.log(`  not in the recording: ${['stand', 'walk', 'run', 'sprint', 'sideways', 'backwards', 'crouch-walk', 'crawl', 'turn', 'air', 'fire', 'reload', 'death'].filter((k) => !found.best[k]).join(', ') || 'nothing'}`);
 } finally {

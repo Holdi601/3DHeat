@@ -44,6 +44,11 @@ export const FULL_FROM_PX = 40;
 export const FINE_FROM_PX = 80;
 /** The most the finest builds' threshold is raised to while frames run late (the CPU placing's governor, `render/engine.ts`). */
 export const FINE_PX_MAX = 1200;
+/**
+ * The same for an item in someone's hands, by its own length: a gun's full build has as many triangles as the person
+ * holding it (26,000 to 45,000 for Counter-Strike's rifles), on a third of the size. Below, its lighter builds.
+ */
+export const ITEM_FULL_PX = 160;
 /** The far build below `fullPx / FAR_RATIO` (about 13 px at the default). */
 export const FAR_RATIO = 3;
 /** The most `fullPx` is raised to while frames run late (the GPU tracks' governor). */

@@ -8,6 +8,8 @@
  * unit whose name is the item's or holds it whole. An item no unit matches is drawn as nothing - never another weapon in
  * its place - and counted (`HeldItems.missing`).
  *
+ * An empty cell says nothing (an event's row): the person holds what their row before says; empty hands are named (`None`).
+ *
  * v1: one item a person, the one they hold most over the recording (in the hands, not holstered); at the rows where
  * they hold another, nothing (`EMPTY_HANDS` on the row's arm code). Holstered, cowering, hands up or bound: put away
  * (`personRig.ts` `itemAway`).
@@ -131,8 +133,17 @@ export function heldItems(d: ItemTable, items: readonly PackItem[]): HeldItems |
     unitOf[c] = u;
     matched.set(String(cats[c]), it.id);
   }
-  // The rows each person holds each item in the hands (not put away).
+  // Per row its unit: an empty cell goes on with the person's last one.
   const persons = Math.max(1, d.persons);
+  const unsaid = cats.map((c) => !String(c ?? '').trim());
+  const carry = new Int32Array(persons).fill(-1);
+  const unit = new Int16Array(rows);
+  for (let r = 0; r < rows; r++) {
+    const p = d.personId[r];
+    if (!unsaid[data[r]] && p < persons) carry[p] = unitOf[data[r]] ?? -1;
+    unit[r] = p < persons ? carry[p] : (unitOf[data[r]] ?? -1);
+  }
+  // The rows each person holds each item in the hands (not put away).
   const nu = Math.max(1, units.length);
   const count = new Uint32Array(persons * nu);
   const missing = new Map<string, number>();
@@ -167,10 +178,10 @@ export function heldItems(d: ItemTable, items: readonly PackItem[]): HeldItems |
     const a = arm ? arm[r] : 0;
     const p = d.personId[r];
     const mine = p < persons ? own[p] : -1;
-    codes[r] = mine >= 0 && (unitOf[data[r]] ?? -1) !== mine ? (a & 7) + EMPTY_HANDS : a;
-    rowCodes[r] = mine >= 0 && (unitOf[data[r]] ?? -1) < 0 ? (a & 7) + EMPTY_HANDS : a;
+    codes[r] = mine >= 0 && unit[r] !== mine ? (a & 7) + EMPTY_HANDS : a;
+    rowCodes[r] = mine >= 0 && unit[r] < 0 ? (a & 7) + EMPTY_HANDS : a;
   }
-  return { model, codes, rowCodes, at: (r) => units[unitOf[data[r]] ?? -1]?.model ?? '', missing, matched };
+  return { model, codes, rowCodes, at: (r) => units[unit[r]]?.model ?? '', missing, matched };
 }
 
 const cache = new WeakMap<object, { key: string; value: HeldItems | null }>();

@@ -32,7 +32,7 @@ import { planesAt } from '../data/squadrons';
 import { heldFigure, loadPackFigures, modelPackIndexStamp, ownGameModel, ownGameModelNamed, packFigureIndexed, packFigurePending, packFigureSource, packGameOf, packItemFigure } from './figurepack';
 import { builtFigure } from './packModels';
 import { registerTemplateHolder } from './meshBudget';
-import { buildAt, detailLevelHeld, FINE_FROM_PX, fineFromFor, fineHeld, FULL_FROM_PX } from './detail';
+import { buildAt, detailLevelHeld, FINE_FROM_PX, fineFromFor, fineHeld, FULL_FROM_PX, ITEM_FULL_PX, type DetailLevel } from './detail';
 import { chooseModel, FIGURES_ONLY, modelChoiceOf, modelChoiceStamp } from './modelChoice';
 import { operatorOf, operatorSlug } from './operators';
 import { gearUpPitch, hasJoints, InstanceBatches, meshOf, NO_PITCH, spinPitch, type FigureMesh } from './instances';
@@ -58,6 +58,7 @@ import { actionAt, actionsSoon, type PersonActions } from './personActions';
 import { actionsAbout, clipActionsSoon, type ClipActions } from '../match/clipActions';
 import { anyClips, clipSource, clipsFor, personClipsFor, personClipsHere } from './clipSets';
 import { splitHeld } from './heldName';
+import { saidRowsSoon } from '../data/saidRows';
 import { personState, type PersonPoser } from './peoplePose';
 import { feetAt, feetSteps, peopleTrackSteps, styleColumns, type PeopleTrack, type Step, type StyleColumns } from './peopleTrack';
 import { POSE_WORDS } from './clipFigure';
@@ -668,6 +669,9 @@ export class FigureReplay {
     return k === most || personClipsHere(k) ? k : most;
   }
 
+  /** Per row, the row that says what its unit is (`data/saidRows.ts`); null: each its own; undefined: being worked out. */
+  private said: Uint32Array | null | undefined = null;
+
   /** Whether a kind is drawn as itself at once: made, and its pack model here. */
   private ready(kind: string): boolean {
     return this.madeKinds.has(kind) && !packFigurePending(kind);
@@ -966,7 +970,7 @@ export class FigureReplay {
       if (act === ACTION.surrender && own) prog = changeAt(d.time!, own, time, HANDS_UP_S, (r) => (this.surrenderCol![r] > 0 ? 1 : 0)).share;
     }
     // How the hands hold the weapon (holstered, low or high ready, at the eye, at the hip) while the row says so.
-    if (!dead && !act) [act, prog] = arms && own ? armsBetween(changeAt(d.time!, own, time, ARMS_S, (r) => arms[r])) : weaponArms(arms, row);
+    if (!dead && !act) [act, prog] = arms && own ? armsBetween(changeAt(d.time!, own, time, ARMS_S, (r) => arms[this.said?.[r] ?? r])) : weaponArms(arms, row);
     // An item in the hands and no word of how: carried at the ready, up from below where it is another than before.
     if (items && !dead && !act && items.at(row)) [act, prog] = own ? armsWithNew(this.weaponCol?.[row] || WEAPON.ready, changeAt(d.time!, own, time, SWAP_S, (r) => itemNumber(items.at(r)))) : [ACTION.weapon, WEAPON.ready / 63];
     // A shot from the way it is held.
@@ -1060,6 +1064,8 @@ export class FigureReplay {
     const big = size / Math.max(1e-9, units);
     const path = this.framePeople?.track(id, USUAL_LEG_M * big);
     if (!path) return null;
+    // What the rows say of the person is worked out once: not from rows that name nothing.
+    if (this.said === undefined) return null;
     // Drawn with each row's own item (`heldKindAt`): the hands empty only where the row holds none.
     const arms = this.heldItems(d)?.rowCodes ?? this.weaponCol;
     if (!this.styles || this.styles.arms !== arms) {
@@ -1073,7 +1079,7 @@ export class FigureReplay {
       const every = this.framePeople!.everyRowOf(id);
       if (!rows || !every) return null;
       let job = this.peopleJobs.get(id);
-      if (!job || track) this.peopleJobs.set(id, (job = peopleTrackSteps(d, path, rows, this.styles.columns, own.poser.clips, every)));
+      if (!job || track) this.peopleJobs.set(id, (job = peopleTrackSteps(d, path, rows, this.styles.columns, own.poser.clips, every, this.said)));
       this.peopleTracks.delete(id);
       const done = sliceLeft() > 0 ? runSlice(job) : null;
       if (!done) {
@@ -1381,9 +1387,12 @@ export class FigureReplay {
     this.frameClips = o.time !== undefined && d.personId && anyClips() ? clipActionsSoon(d, abilityFacts) : null;
     this.frameTint = teamTintLevel();
     this.frameStill = !peopleMove();
+    this.said = !this.tactical && d.time && d.personId && this.names.length ? saidRowsSoon(d, this.names) : null;
     for (let i = 0; i < count; i++) {
       const c = i * CUBE_STRIDE;
-      const row = rows[i];
+      const given = rows[i];
+      // An event row naming nobody (hit, giving up, arrested) is its person as the row before says, never a box.
+      const row = this.said && given >= 0 && this.said[given] !== given && !this.kindOf(d, given) && !this.specialOf(d, given) ? this.said[given] : given;
       if (cams.any && row >= 0 && d.personId && cams.persons[d.personId[row]]) {
         this.kindsDrawn[i] = '';
         continue;
@@ -1530,7 +1539,7 @@ export class FigureReplay {
         if (look.dart) this.batches.add(DARTS, relativeFrame(fr, o.origin), Math.max(o.scale, ((o.minPixels ?? 0) * ps) || o.scale), team, fade, 0, -WORD_BASE - w);
         if (look.glyph > 0) this.glyph(fr.o[0], fr.o[1], fr.o[2], glyphPx(dom, o.symbolPx ?? 28, far), fr.f, look.glyph * fade, fr.u, shown, w);
         if (look.figure <= 0) {
-          this.placed.push({ box: i, row, kind: kind!, fr, scale, min: t.min, max: t.max, shown: false });
+          this.placed.push({ box: i, row: given, kind: kind!, fr, scale, min: t.min, max: t.max, shown: false });
           continue;
         }
       }
@@ -1556,7 +1565,14 @@ export class FigureReplay {
         const roll = -pose.lean * LEAN_MAX;
         // What they hold, by the same words; tiny on screen nobody sees it. The left hand goes to where it is held.
         const it = item && words && level < 2 ? packItemFigure(item) : null;
-        const inHand = it && itemFigure(t, buildAt(it, level, fine ? Infinity : 0));
+        // Its build by its own length on screen, held as the person's is.
+        let itemLevel = level;
+        if (it) {
+          itemLevel = Math.max(level, detailLevelHeld((onScreen * longest(it)) / longest(t), had !== undefined && had & 32 ? (had >> 3) & 3 : undefined, ITEM_FULL_PX, it.farFromPx)) as DetailLevel;
+          // Beside the person's own build: 3 bits up, 32 says there is one.
+          this.detailHeld.set(who, (this.detailHeld.get(who) ?? 0) | (itemLevel << 3) | 32);
+        }
+        const inHand = it && itemFigure(t, buildAt(it, itemLevel, fine ? Infinity : 0));
         if (words) words[2] += REACH_UNIT * (inHand ? reachFor(t, inHand) : item ? 0 : reachFor(drawn, drawn));
         const level0 = relativeFrame(fr, o.origin);
         // The stance word goes in the up axis's x: a person's up is up.
@@ -1613,7 +1629,7 @@ export class FigureReplay {
         this.batches.add(meshOf(buildAt(swap.was, level, 0)), relativeFrame(fr, o.origin), s, team, whole * swap.standIn, joints && Number.isFinite(aimNow.yaw) ? aimNow.yaw : 0, dead ? spinPitch(0) : pitch);
       }
       if (!dead && !this.cpuPlace && CATALOG[kind!]?.domain === 'person') this.notePerson(fr.o, scale, shown, whole);
-      this.placed.push({ box: i, row, kind: kind!, fr, scale, min: t.min, max: t.max, shown: !this.interim.has(kind!) });
+      this.placed.push({ box: i, row: given, kind: kind!, fr, scale, min: t.min, max: t.max, shown: !this.interim.has(kind!) });
     }
     // A close-quarters table's placed gadgets, each from its own rows until its round ends.
     if (this.tactical && o.time !== undefined && !this.cpuPlace) {

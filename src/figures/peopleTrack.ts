@@ -265,7 +265,7 @@ const NOW = change();
 const WORK = 1 << 11;
 
 /** Works one person out (`every`: all their rows, also those their path leaves out), a few thousand rows at a time. */
-export function* peopleTrackSteps(d: Dataset, path: PersonTrack, r: PathRows, c: StyleColumns, clips: PeopleClips, every: PathRows = r): SliceJob<PeopleTrack> {
+export function* peopleTrackSteps(d: Dataset, path: PersonTrack, r: PathRows, c: StyleColumns, clips: PeopleClips, every: PathRows = r, speaks: ArrayLike<number> | null = null): SliceJob<PeopleTrack> {
   const out = new PeopleTrack(path, c.sets);
   const n = path.n;
   const { t, gone } = path;
@@ -277,6 +277,8 @@ export function* peopleTrackSteps(d: Dataset, path: PersonTrack, r: PathRows, c:
   for (let i = every.from; i < every.to; i++) {
     if (i % WORK === WORK - 1) yield;
     const k = every.rows[i];
+    // A row that names nothing says nothing of how they are either (`data/saidRows.ts`).
+    if (speaks && speaks[k] !== k) continue;
     const at = every === r ? t[i - every.from] : d.time![k];
     const arm = c.arms ? c.arms[k] : 0;
     const told = c.cuffed && c.cuffed[k] > 0 ? CUFFED : c.surrender && c.surrender[k] > 0 ? COMPLY : arm < EMPTY_HANDS && (arm & 7) === WEAPON.cower ? COWERING : -1;

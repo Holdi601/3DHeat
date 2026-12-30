@@ -10,6 +10,7 @@ import { FigureReplay } from './replay';
 import { EMPTY_HANDS, WEAPON } from './personRig';
 import type { ModelPackIndex } from './modelpack';
 import type { AttributeColumn, Dataset } from '../state/types';
+import { CUBE_STRIDE } from '../data/tracks';
 
 const points = {
   pelvis: [0, 0.95, 0],
@@ -126,6 +127,25 @@ describe('people drawn with the item they hold', () => {
     expect(packItemFigure('item@model:heldtest:primary_ht416')).toBeNull();
     expect(packItemFigure(fr0Officer())).toBeNull();
     expect(packItemFigure('item@model:heldtest:nothing')).toBeNull();
+  });
+
+  it("reads a row that names nobody as the person's row before: the figure, what they hold and how", () => {
+    const d = dataset();
+    // Person 0 is hit between their rows: the event's row leaves figure, item and weapon state empty.
+    for (const a of d.attrs) {
+      let none = a.categories!.indexOf('');
+      if (none < 0) none = a.categories!.push('') - 1;
+      (a.data as Uint32Array)[1] = none;
+    }
+    const fr = new FigureReplay();
+    const own = fr.kindOf(d, 0)!;
+    expect(fr.kindOf(d, 1)).toBeNull();
+    expect(fr.heldItems(d)!.at(1)).toBe('item@model:heldtest:primary_ht416');
+    const cubes = new Float32Array(2 * CUBE_STRIDE).fill(1);
+    for (let i = 0; i < 40 && !fr.kindsDrawn[0]; i++) fr.build(d, cubes, 2, Int32Array.of(0, 1), { scale: 1, time: 1, unknown: 'box' });
+    expect(fr.kindsDrawn[0]).toContain(own.split('+')[0]);
+    expect(fr.kindsDrawn[1]).toBe(fr.kindsDrawn[0]);
+    expect(fr.restCount).toBe(0);
   });
 
   it('keeps the body already drawn while the figure with another item is on its way, never a box', () => {
