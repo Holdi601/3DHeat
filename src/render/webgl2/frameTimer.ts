@@ -26,6 +26,13 @@ interface Ext {
 interface Pending {
   queries: WebGLQuery[];
   heat: WebGLQuery | null;
+  labels: Map<WebGLQuery, string>;
+}
+
+/** The latest frames' GPU time by pass (`timePass`): each a record of label -> milliseconds, `rest` the untimed parts. */
+export interface PassRing {
+  n: number;
+  frames: Array<Record<string, number>>;
 }
 
 export class GlFrameTimer {
@@ -37,11 +44,14 @@ export class GlFrameTimer {
   readonly heatFrames: FrameRing = { n: 0, ms: new Float32Array(4096) };
   /** Called with the heat pass's own time when a frame is read, for the engine's heat budget. */
   onHeat: ((ms: number) => void) | null = null;
+  /** The same frames by pass, where the renderer named them (`timePass`): which pass a slow frame spent its time in. */
+  readonly passFrames: PassRing = { n: 0, frames: [] };
 
   private ext: Ext | null | undefined;
   private open: WebGLQuery | null = null;
   private segments: WebGLQuery[] = [];
   private heat: WebGLQuery | null = null;
+  private labels = new Map<WebGLQuery, string>();
   private readonly pending: Pending[] = [];
 
   constructor(private readonly gl: WebGL2RenderingContext) {}
@@ -58,6 +68,21 @@ export class GlFrameTimer {
     this.read();
     this.segments = [];
     this.heat = null;
+    this.labels = new Map();
+    this.start();
+  }
+
+  /** Around one pass: its own segment, named, so a frame's GPU time can be read by pass (`passFrames`). */
+  timePass(label: string, draw: () => void): void {
+    if (!this.open) {
+      draw();
+      return;
+    }
+    this.stop();
+    const q = this.start();
+    if (q) this.labels.set(q, label);
+    draw();
+    this.stop();
     this.start();
   }
 
@@ -69,6 +94,7 @@ export class GlFrameTimer {
     }
     this.stop();
     this.heat = this.start();
+    if (this.heat) this.labels.set(this.heat, 'heat');
     draw();
     this.stop();
     this.start();
@@ -81,9 +107,10 @@ export class GlFrameTimer {
     // Sent now: otherwise the frame's last commands wait for the end of the browser task, and main-thread work
     // after the engine's frame (a dataset set from a store listener) would read as the GPU's time.
     this.gl.flush();
-    this.pending.push({ queries: this.segments, heat: this.heat });
+    this.pending.push({ queries: this.segments, heat: this.heat, labels: this.labels });
     this.segments = [];
     this.heat = null;
+    this.labels = new Map();
     // Never more than a few frames behind; past that the oldest are given up.
     while (this.pending.length > 8) this.drop(this.pending.shift()!);
   }
@@ -114,10 +141,13 @@ export class GlFrameTimer {
       const disjoint = gl.getParameter(this.ext!.GPU_DISJOINT_EXT) as boolean;
       let ns = 0;
       let heatNs = -1;
+      const byPass: Record<string, number> = {};
       for (const q of f.queries) {
         const v = gl.getQueryParameter(q, gl.QUERY_RESULT) as number;
         ns += v;
         if (q === f.heat) heatNs = v;
+        const label = f.labels.get(q) ?? 'rest';
+        byPass[label] = (byPass[label] ?? 0) + v / 1e6;
       }
       this.drop(f);
       if (disjoint) continue;
@@ -125,6 +155,7 @@ export class GlFrameTimer {
       if (ms >= 0 && ms < 1000) {
         this.frames.ms[this.frames.n++ % this.frames.ms.length] = ms;
         this.heatFrames.ms[this.heatFrames.n++ % this.heatFrames.ms.length] = Math.max(0, heatNs) / 1e6;
+        this.passFrames.frames[this.passFrames.n++ % PASS_FRAMES] = byPass;
       }
       if (heatNs >= 0 && this.onHeat) this.onHeat(heatNs / 1e6);
     }
@@ -134,3 +165,6 @@ export class GlFrameTimer {
     for (const q of f.queries) this.gl.deleteQuery(q);
   }
 }
+
+/** Frames kept by pass. */
+const PASS_FRAMES = 1024;

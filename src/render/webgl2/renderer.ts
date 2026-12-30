@@ -2399,7 +2399,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     // A still view draws no scene: figure meshes asked for (`makeResident`) go up all the same, or whatever waits for one never goes on.
     if (params.compositeOnly) this.figures?.pump();
     if (!params.compositeOnly) {
-      this.drawScene(params);
+      this.frameTimer.timePass('scene', () => this.drawScene(params));
       const world = params.mode !== 'team' ? (params.worldHeat ?? null) : null;
       if (this.world && world?.kind !== 'volume' && world?.kind !== 'bars') {
         this.world.cloudShown = false;
@@ -2422,9 +2422,10 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     // Over a paint, a cloud or bars, coloured as their field was folded (`withWorldLook`).
     const shown = this.world?.published && params.worldHeat && params.mode !== 'team' ? withWorldLook(params, this.world.frontLook) : params;
     // Heat weighed by a net value is signed too (render/valueWeight.ts).
-    this.composite(shown, shown.mode === 'heat-difference' || shown.heat.signed, postFbo);
+    this.frameTimer.timePass('composite', () => this.composite(shown, shown.mode === 'heat-difference' || shown.heat.signed, postFbo));
     if (post && this.post && this.sceneDepth) {
-      this.post.run(params, post, this.sceneDepth, SCENE_CLEAR, this.emptyVao);
+      const sceneDepth = this.sceneDepth;
+      this.frameTimer.timePass('post', () => this.post!.run(params, post, sceneDepth, SCENE_CLEAR, this.emptyVao));
       this.readCapture();
     }
     // The units' lines of sight, a few faces a frame, after everything that read them: the next
