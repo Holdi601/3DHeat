@@ -59,7 +59,7 @@ const ALIAS: Record<string, string> = {
   'rainbow-six-siege': 'r6', siege: 'r6', 'world-of-warships': 'wows', 'world-of-tanks': 'wot', 'il-2': 'il2', 'il-2-sturmovik': 'il2',
   'battlefield-6': 'bf6', 'battlefield-4': 'bf4', 'battlefield-1': 'bf1', 'forza-horizon': 'forza', 'forza-motorsport': 'forza',
   'assetto-corsa-rally': 'acrally', 'assetto-corsa': 'ac', 'assetto-corsa-competizione': 'acc', 'assetto-corsa-evo': 'acevo', 'beamng-drive': 'beamng', 'arma-reforger': 'reforger', 'league-of-legends': 'lol',
-  'arma-3': 'arma3', 'hell-let-loose-vietnam': 'hllv', 'ready-or-not': 'readyornot', ron: 'readyornot',
+  assettocorsa: 'ac', 'arma-3': 'arma3', 'hell-let-loose-vietnam': 'hllv', 'ready-or-not': 'readyornot', ron: 'readyornot',
   'battlefield-v': 'bfv', 'battlefield-2042': 'bf2042', 'battlefield-hardline': 'bfh', 'battlefield-3': 'bf3', 'battlefield-bad-company-2': 'bc2',
   'battlefield-heroes': 'bfheroes', 'battlefield-2142': 'bf2142', 'battlefield-2': 'bf2', 'battlefield-vietnam': 'bfvietnam', 'battlefield-1942': 'bf1942',
 };

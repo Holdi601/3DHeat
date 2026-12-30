@@ -5,11 +5,13 @@
 //!   fake-converter status --json              three maps: new, changed, current
 //!   fake-converter extract <maps>... -o <dir> writes <dir>/<map>.glb
 //!
+//! An input whose name holds `whole` becomes a whole match (table, match document, checksums, verdict), with
+//! `nobody`, `incomplete`, `silent`, `lost` or `damaged` one with that flaw, with `wait` only after 3 s.
 //! An input whose name holds `bad` fails; `oodle` fails asking for Oodle; `slow` takes 30 s.
 
 use std::io::Write;
 
-use heat3d_library::testkit::container;
+use heat3d_library::testkit::{container, whole, Flaw};
 
 fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
@@ -24,6 +26,9 @@ fn main() {
             let out = std::path::PathBuf::from(out_of(&args));
             let name = input.file_name().unwrap().to_string_lossy().to_lowercase();
             println!("reading {}", input.display());
+            if name.contains("wait") {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+            }
             if name.contains("slow") {
                 std::thread::sleep(std::time::Duration::from_secs(30));
             }
@@ -39,6 +44,13 @@ fn main() {
             let stem = input.file_stem().unwrap().to_string_lossy().into_owned();
             let map = "fake_map";
             std::fs::create_dir_all(out.join(map)).unwrap();
+            let flaw = [("nobody", Flaw::Nobody), ("incomplete", Flaw::Incomplete), ("silent", Flaw::Silent), ("uncounted", Flaw::Uncounted), ("lost", Flaw::Lost), ("damaged", Flaw::Damaged), ("whole", Flaw::None)];
+            if let Some((_, f)) = flaw.into_iter().find(|(n, _)| name.contains(n)) {
+                let game = if input.is_dir() { "r6" } else { "warthunder" };
+                std::fs::write(out.join(map).join(format!("{stem}.3dheat")), whole(game, map, &stem, "fake-converter", env!("CARGO_PKG_VERSION"), f)).unwrap();
+                println!("{{\"progress\": 1.0}}");
+                return;
+            }
             std::fs::write(out.join(map).join(format!("{stem}.3dheat")), container("warthunder", map, &stem, "fake-converter", env!("CARGO_PKG_VERSION"))).unwrap();
             println!("{{\"progress\": 1.0}}");
             println!("ok {map}/{stem}.3dheat");

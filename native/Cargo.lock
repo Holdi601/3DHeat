@@ -2331,7 +2331,9 @@ name = "heat3d-library"
 version = "0.3.0"
 dependencies = [
  "anyhow",
+ "bytes",
  "flate2",
+ "fs4",
  "getrandom 0.4.3",
  "heat3d-core",
  "heat3d-plugins",
@@ -2348,6 +2350,7 @@ dependencies = [
  "tempfile",
  "unicode-normalization",
  "walkdir",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

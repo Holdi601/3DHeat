@@ -161,6 +161,14 @@ pub fn open(path: &Path) -> Result<Connection> {
             c.execute_batch(&format!("ALTER TABLE items ADD COLUMN {name} {what};"))?;
         }
     }
+    // `owner`: the program that runs it (`intake::Owner`); `auto`: queued by itself, `intake`: for that replay.
+    for (name, what) in [("owner", "TEXT"), ("stop", "INTEGER NOT NULL DEFAULT 0"), ("auto", "INTEGER NOT NULL DEFAULT 0"), ("intake", "TEXT")] {
+        let there: bool = c.query_row("SELECT count(*) FROM pragma_table_info('jobs') WHERE name = ?1", params![name], |r| r.get::<_, i64>(0))? > 0;
+        if !there {
+            c.execute_batch(&format!("ALTER TABLE jobs ADD COLUMN {name} {what};"))?;
+        }
+    }
+    c.execute_batch(crate::intake::SCHEMA)?;
     c.execute_batch("CREATE INDEX IF NOT EXISTS items_event ON items(event); CREATE INDEX IF NOT EXISTS items_type ON items(type);")?;
     c.execute("INSERT INTO kv(key, value) VALUES ('schema', ?1) ON CONFLICT(key) DO NOTHING", params![SCHEMA_VERSION.to_string()])?;
     // Levels read before their map was the game's own name (a DCS region is its

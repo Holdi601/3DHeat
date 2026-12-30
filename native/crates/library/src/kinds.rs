@@ -138,6 +138,12 @@ pub fn classify(path: &Path) -> Option<Class> {
     if name.ends_with(".rofl") {
         return c(Kind::Replay, "rofl", Some("lol"));
     }
+    if name.ends_with(".vrf") {
+        return c(Kind::Replay, "vrf", Some("valorant"));
+    }
+    if name.ends_with(".acreplay") {
+        return c(Kind::Replay, "acreplay", Some("assettocorsa"));
+    }
     if name.ends_with(".surfaces.glb") {
         // A level's surface maps, beside it (any game): the level's own, never an item of their own.
         return None;
@@ -202,8 +208,13 @@ pub fn game_id(raw: &str) -> Option<&'static str> {
         "battlefield-2" | "bf2" => "bf2",
         "battlefield-vietnam" | "bfvietnam" => "bfvietnam",
         "battlefield-1942" | "bf1942" => "bf1942",
-        "forza" | "forza-horizon" | "forza-motorsport" => "forza",
+        "forza" | "forza-horizon" | "forza-motorsport" | "forza-horizon-and-forza-motorsport" => "forza",
         "acrally" | "assetto-corsa-rally" => "acrally",
+        "assettocorsa" | "assetto-corsa" => "assettocorsa",
+        "assetto-corsa-competizione" => "assetto-corsa-competizione",
+        "assetto-corsa-evo" => "assetto-corsa-evo",
+        "arma3" | "arma-3" => "arma3",
+        "deadlock" => "deadlock",
         "iracing" => "iracing",
         "beamng" | "beamng-drive" => "beamng",
         "arma-reforger" | "reforger" => "reforger",
@@ -255,6 +266,28 @@ mod tests {
         assert_eq!(game_from_path(&PathBuf::from("E:/d/replays-raw/cs2/pro/x.dem")), Some("cs2"));
         assert_eq!(game_from_path(&PathBuf::from("E:/d/stuff/x.dem")), None);
         assert_eq!(game_id("Battlefield 6"), Some("bf6"));
+    }
+
+    /// The library's folders have the games' readable names: each must lead back to its game.
+    #[test]
+    fn every_games_folder_name_is_known() {
+        for g in heat3d_plugins::built_in().iter().flat_map(|m| m.games.clone()).filter(|g| g.id != "many" && g.id != "racing") {
+            let folder = crate::settings::folder_name(&g.name);
+            assert_eq!(game_id(&folder), Some(g.id.as_str()), "{folder}");
+        }
+    }
+
+    /// Every format a plugin converts is one the library takes in.
+    #[test]
+    fn every_replay_format_is_taken() {
+        for m in heat3d_plugins::built_in() {
+            for r in &m.replays {
+                for p in &r.patterns {
+                    let c = classify(&PathBuf::from(p.replace('*', "a"))).unwrap_or_else(|| panic!("{p}"));
+                    assert_eq!((c.kind, c.format), (Kind::Replay, r.format.as_str()), "{p}");
+                }
+            }
+        }
     }
 
     #[test]

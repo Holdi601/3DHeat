@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 pub mod folders;
 pub mod places;
 
-pub use places::Env;
+pub use places::{wild, Env};
 
 include!(concat!(env!("OUT_DIR"), "/builtin.rs"));
 

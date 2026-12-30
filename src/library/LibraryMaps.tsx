@@ -6,6 +6,7 @@
  * with Extract for one map or all. Also the duplicates and the settings.
  */
 
+import { ReplayRules } from './LibraryReplays';
 import { useEffect, useMemo, useState } from 'react';
 import { extractorIcon, hideBroken } from '../extractors/icon';
 import { ask, findManager, type Item as ManagedItem, type MapGame, type Route, type State as ManagerState } from '../extractors/manager';
@@ -358,40 +359,53 @@ export function LibraryDupes() {
 export function LibrarySettings() {
   useLang();
   const [s, setS] = useState<Settings | null>(null);
+  const setupOpen = useLibrary((x) => x.setupOpen);
   const [info, setInfo] = useState<{ levels: string; dataDir: string; catalogue: string; jobLimit: number } | null>(null);
   useEffect(() => {
     void lib.settings().then((r) => {
       setS(r.settings);
       setInfo(r);
     });
-  }, []);
+  }, [setupOpen]);
   if (!s || !info) return <div className="lib-pane-msg">{t('library.loading')}</div>;
-  const save = async (next: Settings) => {
-    setS(next);
-    await lib.setSettings(next).catch((e: Error) => toast(e.message, 'bad'));
+  // Only what was changed goes out: the Watcher's window may have changed something else meanwhile.
+  const save = async (patch: Partial<Settings>) => {
+    await lib
+      .patchSettings(patch)
+      .then((r) => setS(r.settings))
+      .catch((e: Error) => toast(e.message, 'bad'));
   };
   return (
     <div className="lib-pane lib-narrow lib-settings">
       <div className="lib-pane-head">
         <h2>{t('library.settings.title')}</h2>
       </div>
+      <div className="lib-setting-root">
+        <span>{t('library.settings.root')}</span>
+        <code>{s.root ?? t('library.settings.noRoot')}</code>
+        <button type="button" onClick={() => useLibrary.setState({ setupOpen: true })} data-usage="cmd:lib.setup">
+          {t('library.settings.change')}
+        </button>
+      </div>
+      <ReplayRules />
+      <h2>{t('library.settings.more')}</h2>
       <label>
         <span>{t('library.settings.output')}</span>
-        <input defaultValue={s.outputDir} onBlur={(e) => e.target.value !== s.outputDir && void save({ ...s, outputDir: e.target.value })} />
+        <input defaultValue={s.outputDir} onBlur={(e) => e.target.value !== s.outputDir && void save({ outputDir: e.target.value })} />
         <small>{t('library.settings.outputHint')}</small>
       </label>
       <label>
         <span>{t('library.settings.libraryDir')}</span>
-        <input defaultValue={s.libraryDir} onBlur={(e) => e.target.value !== s.libraryDir && void save({ ...s, libraryDir: e.target.value })} />
+        <input defaultValue={s.libraryDir} onBlur={(e) => e.target.value !== s.libraryDir && void save({ libraryDir: e.target.value })} />
         <small>{t('library.settings.libraryDirHint')}</small>
       </label>
       <label>
         <span>{t('library.settings.levels')}</span>
-        <input defaultValue={s.levelsDir ?? info.levels} onBlur={(e) => e.target.value !== (s.levelsDir ?? info.levels) && void save({ ...s, levelsDir: e.target.value || null })} />
+        <input defaultValue={s.levelsDir ?? info.levels} onBlur={(e) => e.target.value !== (s.levelsDir ?? info.levels) && void save({ levelsDir: e.target.value || null })} />
       </label>
       <label>
         <span>{t('library.settings.jobs')}</span>
-        <select value={s.maxJobs} onChange={(e) => void save({ ...s, maxJobs: Number(e.target.value) })}>
+        <select value={s.maxJobs} onChange={(e) => void save({ maxJobs: Number(e.target.value) })}>
           <option value={0}>{t('library.settings.jobsAuto', { count: info.jobLimit })}</option>
           {[1, 2, 3, 4, 6, 8].map((n) => (
             <option key={n} value={n}>
@@ -402,7 +416,7 @@ export function LibrarySettings() {
       </label>
       <label>
         <span>{t('library.settings.rescan')}</span>
-        <select value={s.rescanMinutes} onChange={(e) => void save({ ...s, rescanMinutes: Number(e.target.value) })}>
+        <select value={s.rescanMinutes} onChange={(e) => void save({ rescanMinutes: Number(e.target.value) })}>
           {[2, 5, 10, 30, 60, 240].map((n) => (
             <option key={n} value={n}>
               {t('library.settings.minutes', { count: n })}
@@ -411,7 +425,7 @@ export function LibrarySettings() {
         </select>
       </label>
       <label className="lib-check">
-        <input type="checkbox" checked={s.hashNetwork} onChange={(e) => void save({ ...s, hashNetwork: e.target.checked })} />
+        <input type="checkbox" checked={s.hashNetwork} onChange={(e) => void save({ hashNetwork: e.target.checked })} />
         <span className="lib-check-label">{t('library.settings.hashNetwork')}</span>
       </label>
       <div className="lib-hint">{t('library.settings.privacy')}</div>

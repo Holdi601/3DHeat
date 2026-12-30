@@ -25,6 +25,7 @@ const WINDOWS: Record<string, string> = {
   'ui/docks/AbilityParts.tsx': 'ability-parts',
   'extractors/ContentNotices.tsx': 'content',
   'library/LibraryView.tsx': 'library-add',
+  'library/LibrarySetup.tsx': 'library-setup',
   'ui/UnitsPicker.tsx': 'units',
   'ui/breakdown/BreakdownPanel.tsx': 'breakdown',
   'ui/compare/ComparePanel.tsx': 'compare',

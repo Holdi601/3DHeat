@@ -23,6 +23,50 @@ The installer adds a Start menu entry, **3DHeat Library**, on Windows. The Debia
 - The catalogue is served only to the app's own window, on its loopback server, with a key only that window knows. A multiplayer session's members never reach it.
 - Your files stay where they are. The Library only reads them, unless you choose **Move into the library folder**.
 
+## Where your library is
+
+The first time, the Library asks **Where should your library be?** (the Watcher's window asks the same, and whoever is answered first counts for both):
+
+- **One folder for everything:** choose a folder, on this computer or on a NAS. 3DHeat says how much room is free there and warns when it is little, or when it is the drive your system is on. In it, everything has a place that makes sense in your file browser too:
+
+  ```
+  3DHeat Library
+    Matches    Counter-Strike 2\<map>\MAP_MODE_TYPE_MatchId.3dheat
+    Levels     the maps of your games
+    Originals  Counter-Strike 2\...   original replays, if you want them moved here
+  ```
+
+- **Use the folders I already have:** everything stays where it is. This is what is ticked when you used the Library before.
+- **Not now:** nothing changes; it asks again next time.
+
+When you had folders before and choose one folder for everything, nothing is moved by itself. The next page shows how many files lie in the old folders, how large they are and whether they fit, and moves them only when you press **Move them**. Files whose name is taken stay where they are, and what you leave stays in the Library from its old place.
+
+You can change the folder later in the Library's **Settings**. Programs you start on their own (the extractors) use the same folder. Model packs lie in `Levels\model-packs`, and the folders inside `Levels` keep the extractors' names: the viewer finds maps by them.
+
+## New replays by themselves
+
+**Settings** (and the page **Games and replays** in the Watcher's window) says what happens to a new replay. There is one default for every game, and a row for each game that follows it until you change something there; such a row says **own settings** and has **Back to the default**.
+
+| Switch | What it does |
+|---|---|
+| Watch this game | off: nothing new of this game is converted or recorded. A conversion that runs is finished; nothing is deleted or changed |
+| Convert new replays right away | on: a new replay becomes a match as soon as the game has finished writing it. While a game runs, one at a time and at low priority |
+| Original afterwards | leave it where it is (as delivered), move it into the library's `Originals`, or put it in the recycle bin |
+| Folders | where the game writes replays is known; add more, or give the game its own folder for matches |
+
+Only replays written after you switched converting on are taken. For older ones, select them and press **Convert**.
+
+**Deleting originals** can only be switched on for a single game, never as the default. A better converter that comes later can then not read more from those matches. An original goes to the recycle bin (Linux: the trash) only when all of this is true:
+
+- the match opens, its checksums are right, it has a map, players or units, and a length that makes sense;
+- the converter counted what it could not read, says that nothing that matters is missing, and the match says which converter and which version of the game it is from;
+- the replay is from after you switched deleting on;
+- it does not lie on a network drive (there is no recycle bin there).
+
+Anything else keeps the original, and the Library says why under **Replays that did not simply come through**. What became of every original is written down in `<data>\library\originals.jsonl`.
+
+New replays are taken in while 3DHeat is open. With 3DHeat closed, the Watcher does it, without a window.
+
 ## Adding folders
 
 Press **Add a folder** and type or browse to a folder. Everything the Library knows inside it is found, in every subfolder:
@@ -151,7 +195,7 @@ Select replays and press **Convert**. The Library runs the converter the Extract
   - **The converter X is not installed**, with a button that opens the Extractors panel;
   - **Needs the Oodle library from your own game install**: point the converter at it in the Extractors panel (nothing is downloaded);
   - **The converter did not find the game's install**: set the game's folder there.
-- A converter writes into a staging folder of its own job. Only when it ends well are its files moved into place: `<converted>\<game>\...`, one match a file. The converted folder is set in Settings; it defaults to `converted` beside the levels folder (`HEAT3D_LEVELS`), else `converted` in the app's data folder.
+- A converter writes into a staging folder of its own job. Only when it ends well are its files moved into place: `<converted>\<game>\...`, one match a file (in a library folder of your own: `Matches\<Game>\<Map>\...`). The converted folder is set in Settings; it defaults to `converted` beside the levels folder (`HEAT3D_LEVELS`), else `converted` in the app's data folder.
 - **The newest converter's output wins.** Converting a replay again replaces its earlier output. When a converter is updated, every match it made with an older version is marked **Outdated**, and so is its replay. The status line counts them. Select them (the *Converted: Outdated* filter) and press **Convert** to make them again.
 
 The Library links each converted match to the replay it was made from: by the demo its match document names, else by the replay's name. A replay then shows **Converted**, **Not converted**, **Outdated** or **Failed**, and opens as its newest match.
@@ -209,7 +253,7 @@ The environment variables `HEAT3D_LEVELS` (the levels folder) and `HEAT3D_MANAGE
 
 ## Settings
 
-The folders for converted matches, the library folder and the levels folder; conversions at once; how often watched folders are looked at; and whether files on network drives are hashed whole.
+Your library's folder (or the single folders for converted matches, moved files and levels), new replays by game, conversions at once; how often watched folders are looked at; and whether files on network drives are hashed whole.
 
 ## Measured
 
@@ -235,9 +279,19 @@ The Library is the crate `native/crates/library` (`heat3d-library`). The app's w
 | `thumb` | the pictures (PNG) |
 | `db` | the SQLite catalogue: schema, filters, facets, search (FTS5), collections, duplicates, links |
 | `extractors`, `jobs` | the installed converters, the queue and its workers |
+| `settings` | the settings and the rules per game: one file, `<data>/library/settings.json`, shared with the Watcher and the extractors (`tools/extractor-kit/app/library.py`); every change is a patch (RFC 7386) put on under a lock. Both sides are held to the same cases, `tools/extractor-kit/tests/library-rules.json` |
+| `intake` | new replays: found, waited for, queued, checked, the original settled. Any number of programs may do it at once: each replay is one row, and a lock file per program says whose work was left behind |
+| `verify` | whether a match is surely whole; the converter's own word is the table's key `heat3d_check` (`{"v": 1, "verdict": "good" \| "incomplete", "reasons": [...]}`). Without it an original is never deleted |
+| `provenance` | what a converted match says of its making: the game's build, the converter and its version, the original's name and hash |
+| `setup` | the first question, the preview and the move of old folders |
+| `sys` | disks, open files, the recycle bin, moves with a checked copy |
 | `api` | the JSON interface |
 
-The page side is `src/library/`.
+The page side is `src/library/`. New replays: `GET replays` (the games, their rules and counts), `GET replays/notes`, `POST originals {ids, action}`; the folder: `GET`/`POST setup`, `GET setup/check?path=`, `GET setup/plan`, `GET`/`POST setup/move`.
+
+`3dheat library intake [--once] [--data DIR]` (or `3dheat-app --library-intake`) runs the queue without a window until its input is closed. The Watcher starts it while no app is open (`<data>/library/run/app.lock` is held by an open one), from what the app left in `<data>/library/app.json`; it reads the games and their counts from `<data>/library/games.json`, and lists the games it records itself in `watcher-games.json`.
+
+`tests/intake.rs` tries it with made-up replays: a file still being written, a conversion that breaks off, the power gone between converting and deleting, two programs at the same replay, a full disk, a network share, and matches that are not surely whole. `tools/smoke-library-setup.mjs` goes through the first start in a browser.
 
 ```
 cargo test -p heat3d-library                                  # the unit tests, and the synthetic library end to end

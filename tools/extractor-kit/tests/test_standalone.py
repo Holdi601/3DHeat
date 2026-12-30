@@ -31,6 +31,7 @@ def _isolated(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "appdata"))
     monkeypatch.setenv("HEAT3D_LEVELS", str(tmp_path / "levels"))
+    monkeypatch.delenv("HEAT3D_DATA_DIR", raising=False)
     monkeypatch.setenv("HEAT3D_NO_UPDATE", "1")
     monkeypatch.delenv("HEAT3D_AUTO_UPDATE", raising=False)
     app_update.AUTO_THIS_RUN = False

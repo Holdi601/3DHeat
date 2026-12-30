@@ -92,6 +92,8 @@ fn main() {
     let table = args.iter().position(|a| a == "--table").and_then(|i| args.get(i + 1)).map(|p| std::fs::read(p).expect("the table"));
     let n: usize = args.iter().position(|a| a == "--matches").and_then(|i| args.get(i + 1)).and_then(|v| v.parse().ok()).unwrap_or(36);
     let files = dir.join("files");
+    // Its folders are chosen: the page does not ask where the library should be (tools/smoke-library-setup.mjs does that).
+    write(&dir.join("data").join("library").join("settings.json"), br#"{"setupDone":true}"#);
     let data = dir.join("data");
     let games = [("warthunder", ["forest_valley", "desert_town", "harbour_bay"]), ("cs2", ["de_alpha", "de_bravo", "de_charlie"]), ("dcs", ["Caucasus", "Syria", "Nevada"])];
     for i in 0..n {

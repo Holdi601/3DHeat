@@ -9,7 +9,7 @@
 //! output of the same match (the newest converter's output wins), so a half
 //! written file never shows up in the library.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::VecDeque;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -27,8 +27,6 @@ use crate::Library;
 
 #[derive(Default)]
 pub struct Queue {
-    pub paused: AtomicBool,
-    cancel: Mutex<HashSet<i64>>,
     wake: Condvar,
     lock: Mutex<()>,
     pub running: AtomicUsize,
@@ -40,13 +38,10 @@ impl Queue {
         self.wake.notify_all();
     }
 
-    pub fn cancel(&self, id: i64) {
-        self.cancel.lock().unwrap().insert(id);
-        self.wake();
-    }
-
-    fn cancelled(&self, id: i64) -> bool {
-        self.cancel.lock().unwrap().contains(&id)
+    /// Waits until a job begins or ends, at most `at_most`.
+    pub fn rest(&self, at_most: Duration) {
+        let g = self.lock.lock().unwrap();
+        let _ = self.wake.wait_timeout(g, at_most);
     }
 
     pub fn shutdown(&self) {
@@ -66,9 +61,9 @@ pub fn job_limit(setting: usize) -> usize {
 
 /// Starts the workers.
 pub fn start(lib: &Arc<Library>) {
-    // A job that was running when the library stopped runs again.
-    if let Ok(c) = lib.writer() {
-        let _ = c.execute("UPDATE jobs SET state = 'queued', progress = NULL WHERE state = 'running'", []);
+    // A job of a program that ended in the middle of it runs again; one another program is at stays its own.
+    if let Err(e) = crate::intake::take_up(lib) {
+        eprintln!("3DHeat Library: jobs left open: {e:#}");
     }
     for _ in 0..16 {
         let lib = lib.clone();
@@ -83,17 +78,15 @@ fn worker(lib: &Library) {
             return;
         }
         let limit = job_limit(lib.settings().max_jobs);
-        let claimed = if !q.paused.load(Ordering::SeqCst) && q.running.load(Ordering::SeqCst) < limit { claim(lib).ok().flatten() } else { None };
+        let claimed = if !paused(lib) { claim(lib, limit).ok().flatten() } else { None };
         let Some(job) = claimed else {
             let g = q.lock.lock().unwrap();
             let _ = q.wake.wait_timeout(g, Duration::from_millis(1500));
             continue;
         };
-        q.running.fetch_add(1, Ordering::SeqCst);
         let id = job.id;
         let result = run(lib, &job);
-        q.running.fetch_sub(1, Ordering::SeqCst);
-        let cancelled = q.cancel.lock().unwrap().remove(&id);
+        let cancelled = result.is_err() && stop_asked(lib, id);
         let (state, message, hint) = match (&result, cancelled) {
             (_, true) => ("cancelled", Some("Cancelled".to_owned()), None),
             (Ok(n), _) => ("done", Some(format!("{n} file{} written", if *n == 1 { "" } else { "s" })), None),
@@ -112,12 +105,55 @@ fn worker(lib: &Library) {
                     "UPDATE jobs SET state = ?1, message = ?2, hint = ?3, log = ?4, finished = ?5, progress = CASE WHEN ?1 = 'done' THEN 1 ELSE progress END WHERE id = ?6",
                     params![state, message, hint, log.join("\n"), now_ms(), id],
                 );
+                if let Some(p) = &job.intake {
+                    let full = state == "failed" && disk_full(lib, job.game.as_deref());
+                    let (to, why) = match state {
+                        "done" => ("converted", None),
+                        "cancelled" => ("kept", Some("cancelled".to_owned())),
+                        _ if full => ("waiting", Some("diskFull".to_owned())),
+                        _ => ("failed", message.clone()),
+                    };
+                    let _ = tx.execute("UPDATE intake SET state = ?2, reason = ?3, job = ?4, version = ?5, owner = NULL, updated = ?6 WHERE path = ?1", params![p, to, why, id, job.version, now_ms()]);
+                }
                 let _ = db::relink(&tx, &|conv, ver| extractors::output_current(&all, conv, ver));
                 let _ = tx.commit();
             }
         }
+        q.running.fetch_sub(1, Ordering::SeqCst);
         q.wake();
     }
+}
+
+/// The queue rests: no program starts a new job. Kept in the catalogue, so it counts for every program.
+pub fn paused(lib: &Library) -> bool {
+    lib.reader().ok().and_then(|c| db::kv_get(&c, "queue-paused")).as_deref() == Some("1")
+}
+
+pub fn pause(lib: &Library, on: bool) -> Result<()> {
+    db::kv_set(&*lib.writer()?, "queue-paused", if on { "1" } else { "0" })?;
+    lib.jobs.wake();
+    Ok(())
+}
+
+/// Somebody, in this program or another, asked the job to stop.
+fn stop_asked(lib: &Library, id: i64) -> bool {
+    lib.reader().ok().and_then(|c| c.query_row("SELECT stop FROM jobs WHERE id = ?1", params![id], |r| r.get::<_, bool>(0)).ok()).unwrap_or(false)
+}
+
+fn disk_full(lib: &Library, game: Option<&str>) -> bool {
+    crate::sys::free_bytes(&lib.settings().matches_of(game.unwrap_or("other"))).is_some_and(|f| f < 256 << 20)
+}
+
+/// Whether a game runs, asked again after a while.
+fn playing(lib: &Library) -> bool {
+    static LAST: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
+    let mut l = LAST.lock().unwrap();
+    if let Some((_, v)) = l.filter(|(t, _)| t.elapsed() < Duration::from_secs(15)) {
+        return v;
+    }
+    let v = crate::sys::a_game_runs(&lib.data_dir);
+    *l = Some((Instant::now(), v));
+    v
 }
 
 /// A job being run.
@@ -129,20 +165,50 @@ struct Job {
     game: Option<String>,
     args: Value,
     log: Mutex<VecDeque<String>>,
+    version: Option<String>,
+    /// Queued by itself.
+    auto: bool,
+    /// The replay it is for, as `intake` names it.
+    intake: Option<String>,
 }
 
-fn claim(lib: &Library) -> Result<Option<Job>> {
+/// The next job, for this program alone: what the user asked for first, then what came in by itself, and of
+/// that only one at a time while a game runs. The limit counts the jobs of every program.
+fn claim(lib: &Library, limit: usize) -> Result<Option<Job>> {
+    // Asked without writing first: the workers look every moment.
+    let waits: Option<bool> = lib.reader()?.query_row("SELECT min(auto) FROM jobs WHERE state = 'queued' HAVING count(*) > 0", [], |r| r.get(0)).optional()?;
+    let Some(only_auto) = waits else { return Ok(None) };
+    let one = only_auto && playing(lib);
     let c = lib.writer()?;
     let row = c
         .query_row(
-            "UPDATE jobs SET state = 'running', started = ?1, attempts = attempts + 1, progress = NULL, message = NULL, hint = NULL
-             WHERE id = (SELECT id FROM jobs WHERE state = 'queued' ORDER BY id LIMIT 1)
-             RETURNING id, kind, item, extractor, game, args",
-            params![now_ms()],
-            |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<i64>>(2)?, r.get::<_, String>(3)?, r.get::<_, Option<String>>(4)?, r.get::<_, Option<String>>(5)?)),
+            "UPDATE jobs SET state = 'running', started = ?1, attempts = attempts + 1, progress = NULL, message = NULL, hint = NULL, owner = ?2, stop = 0
+             WHERE id = (SELECT id FROM jobs WHERE state = 'queued' ORDER BY auto, id LIMIT 1) AND state = 'queued'
+               AND (SELECT count(*) FROM jobs WHERE state = 'running') < ?3
+             RETURNING id, kind, item, extractor, game, args, auto, intake",
+            params![now_ms(), lib.owner.name, if one { 1 } else { limit as i64 }],
+            |r| {
+                let args: Option<String> = r.get(5)?;
+                Ok(Job {
+                    id: r.get(0)?,
+                    kind: r.get(1)?,
+                    item: r.get(2)?,
+                    extractor: r.get(3)?,
+                    game: r.get(4)?,
+                    args: args.and_then(|a| serde_json::from_str(&a).ok()).unwrap_or(Value::Null),
+                    log: Mutex::new(VecDeque::new()),
+                    version: None,
+                    auto: r.get(6)?,
+                    intake: r.get(7)?,
+                })
+            },
         )
         .optional()?;
-    Ok(row.map(|(id, kind, item, extractor, game, args)| Job { id, kind, item, extractor, game, args: args.and_then(|a| serde_json::from_str(&a).ok()).unwrap_or(Value::Null), log: Mutex::new(VecDeque::new()) }))
+    drop(c);
+    if row.is_some() {
+        lib.jobs.running.fetch_add(1, Ordering::SeqCst);
+    }
+    Ok(row.map(|j| Job { version: lib.extractors().iter().find(|x| x.id == j.extractor).and_then(|x| x.version.clone()), ..j }))
 }
 
 /// Why a job failed, in words, and what to do: `install:<id>`, `oodle`, `game`.
@@ -208,8 +274,9 @@ fn run_process(lib: &Library, job: &Job, x: &Extractor, args: &[String], cwd: Op
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        // No console window; below-normal priority, so the machine stays responsive.
-        cmd.creation_flags(0x0800_0000 | 0x0000_4000);
+        // No console window; below-normal priority, so the machine stays responsive. What came in by itself while
+        // a game runs gets only the time nobody else wants (idle).
+        cmd.creation_flags(0x0800_0000 | if job.auto && playing(lib) { 0x0000_0040 } else { 0x0000_4000 });
     }
     push_log(job, format!("> {} {}", x.id, args.join(" ")));
     let mut child = match cmd.spawn() {
@@ -244,16 +311,16 @@ fn run_process(lib: &Library, job: &Job, x: &Extractor, args: &[String], cwd: Op
                 push_log(job, l);
             }
         }
-        if lib.jobs.cancelled(job.id) {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(anyhow!("cancelled"));
-        }
         if let Some(s) = child.try_wait()? {
             break s;
         }
         if last_write.elapsed() > Duration::from_millis(700) {
             last_write = Instant::now();
+            if stop_asked(lib, job.id) {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(anyhow!("cancelled"));
+            }
             let p = *progress.lock().unwrap();
             let last = job.log.lock().unwrap().back().cloned();
             if let Ok(c) = lib.writer() {
@@ -294,17 +361,22 @@ fn convert(lib: &Library, job: &Job, x: &Extractor) -> Result<usize> {
     }
     let item = job.item.ok_or_else(|| anyhow!("the replay is no longer in the library"))?;
     let (path, game): (String, Option<String>) = lib.reader()?.query_row("SELECT path, game FROM items WHERE id = ?1", params![item], |r| Ok((r.get(0)?, r.get(1)?)))?;
-    if !Path::new(&path).is_file() {
-        return Err(anyhow!("the replay is missing (its drive offline?): {path}"));
+    // A match its game keeps as a folder, one file a round, is converted as that folder.
+    let input = job.args.get("input").and_then(Value::as_str).map_or_else(|| path.clone(), str::to_owned);
+    if !Path::new(&input).exists() {
+        return Err(anyhow!("the replay is missing (its drive offline?): {input}"));
     }
     let game = game.or_else(|| job.game.clone()).unwrap_or_else(|| "other".into());
-    let out_root = lib.settings().output_dir.join(&game);
-    let staging = out_root.join(".staging").join(format!("job-{}", job.id));
-    let _ = std::fs::remove_dir_all(&staging);
+    let out_root = lib.settings().matches_of(&game);
+    // A folder of its own for each try: the converter of a program that crashed may still write into the last one.
+    let staging = out_root.join(".staging").join(format!("job-{}-{}", job.id, now_ms()));
+    for old in std::fs::read_dir(out_root.join(".staging")).into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with(&format!("job-{}-", job.id))) {
+        let _ = std::fs::remove_dir_all(old.path());
+    }
     std::fs::create_dir_all(&staging).with_context(|| format!("creating {}", staging.display()))?;
-    let args = extractors::fill(&x.convert, Some(&path), Some(&staging.to_string_lossy()), &[], Some(&lib.levels_dir().to_string_lossy()));
+    let args = extractors::fill(&x.convert, Some(&input), Some(&staging.to_string_lossy()), &[], Some(&lib.levels_dir().to_string_lossy()));
     let r = run_process(lib, job, x, &args, Some(&staging));
-    let moved = r.and_then(|_| move_outputs(&staging, &out_root));
+    let moved = r.and_then(|_| finish(lib, job, x, &game, Path::new(&input), &staging)).and_then(|_| move_outputs(&staging, &out_root));
     let _ = std::fs::remove_dir_all(&staging);
     let _ = std::fs::remove_dir(out_root.join(".staging"));
     let moved = moved?;
@@ -320,6 +392,21 @@ fn convert(lib: &Library, job: &Job, x: &Extractor) -> Result<usize> {
     Ok(moved.len())
 }
 
+/// Before a job's matches go to their place: what they were made from is written into them, and one that is
+/// broken ends the job here, so it never takes the place of an older good one.
+fn finish(lib: &Library, job: &Job, x: &Extractor, game: &str, input: &Path, staging: &Path) -> Result<()> {
+    let files: Vec<PathBuf> = if input.is_dir() { std::fs::read_dir(input)?.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect() } else { vec![input.to_path_buf()] };
+    let made = crate::provenance::made_from(&lib.data_dir, game, (&x.id, x.version.as_deref()), &files);
+    let all: Vec<PathBuf> = walkdir::WalkDir::new(staging).into_iter().flatten().filter(|e| e.file_type().is_file()).map(|e| e.into_path()).collect();
+    for p in all.iter().filter(|p| crate::kinds::classify(p).is_some_and(|c| c.kind == crate::kinds::Kind::Match && c.format != "csv")) {
+        let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let c = crate::verify::check(p, Some(game), None).with_context(|| format!("the converted match is broken: {name}"))?;
+        push_log(job, format!("checked {name}: {} rows, {} people or units, {:.0} s{}", c.rows, c.units, c.seconds, c.doubts.iter().map(|d| format!(", {}", d.code())).collect::<String>()));
+        crate::provenance::stamp(p, &made)?;
+    }
+    Ok(())
+}
+
 /// Moves a job's outputs from staging to their place, replacing older ones; returns where they went.
 fn move_outputs(staging: &Path, out_root: &Path) -> Result<Vec<PathBuf>> {
     let mut out = Vec::new();
@@ -330,7 +417,8 @@ fn move_outputs(staging: &Path, out_root: &Path) -> Result<Vec<PathBuf>> {
             std::fs::create_dir_all(d)?;
         }
         if std::fs::rename(e.path(), &dest).is_err() {
-            std::fs::copy(e.path(), &dest).with_context(|| format!("writing {}", dest.display()))?;
+            // Another disk: under another name until it is whole, so a full disk leaves the older match as it was.
+            crate::sys::copy_checked(e.path(), &dest)?;
         }
         // One match, one file: only what the library keeps is added (side files stay beside it).
         if crate::kinds::classify(&dest).is_some() {
@@ -399,11 +487,12 @@ pub fn queue_convert(lib: &Library, ids: &[i64], force: bool) -> Result<Value> {
             skipped.push(json!({ "id": id, "name": name, "reason": "no converter for this format" }));
             continue;
         };
-        c.execute(
-            "INSERT INTO jobs(kind, item, extractor, extractor_version, game, label, state, created) VALUES ('convert', ?1, ?2, ?3, ?4, ?5, 'queued', ?6)",
+        // Asked and written in one step: another program may queue the same replay at this moment.
+        queued += c.execute(
+            "INSERT INTO jobs(kind, item, extractor, extractor_version, game, label, state, created) SELECT 'convert', ?1, ?2, ?3, ?4, ?5, 'queued', ?6
+             WHERE NOT EXISTS (SELECT 1 FROM jobs WHERE item = ?1 AND state IN ('queued', 'running'))",
             params![target, x.id, x.version, game, name, now_ms()],
         )?;
-        queued += 1;
     }
     drop(c);
     lib.jobs.wake();
@@ -493,7 +582,7 @@ pub fn list(lib: &Library, limit: i64) -> Result<Value> {
         let (s, n) = r?;
         counts.insert(s, json!(n));
     }
-    Ok(json!({ "jobs": jobs, "counts": counts, "paused": lib.jobs.paused.load(Ordering::SeqCst), "limit": job_limit(lib.settings().max_jobs), "running": lib.jobs.running.load(Ordering::SeqCst) }))
+    Ok(json!({ "jobs": jobs, "counts": counts, "paused": paused(lib), "limit": job_limit(lib.settings().max_jobs), "running": lib.jobs.running.load(Ordering::SeqCst) }))
 }
 
 pub fn job_log(lib: &Library, id: i64) -> Result<Option<String>> {
@@ -501,7 +590,11 @@ pub fn job_log(lib: &Library, id: i64) -> Result<Option<String>> {
 }
 
 pub fn retry(lib: &Library, id: i64) -> Result<()> {
-    lib.writer()?.execute("UPDATE jobs SET state = 'queued', progress = NULL, message = NULL, hint = NULL, finished = NULL WHERE id = ?1 AND state IN ('failed', 'cancelled')", params![id])?;
+    let c = lib.writer()?;
+    if c.execute("UPDATE jobs SET state = 'queued', progress = NULL, message = NULL, hint = NULL, finished = NULL WHERE id = ?1 AND state IN ('failed', 'cancelled')", params![id])? > 0 {
+        c.execute("UPDATE intake SET state = 'queued', reason = NULL, updated = ?2 WHERE path = (SELECT intake FROM jobs WHERE id = ?1)", params![id, now_ms()])?;
+    }
+    drop(c);
     lib.jobs.wake();
     Ok(())
 }
@@ -510,13 +603,15 @@ pub fn retry(lib: &Library, id: i64) -> Result<()> {
 pub fn cancel(lib: &Library, id: i64) -> Result<()> {
     let n = lib.writer()?.execute("UPDATE jobs SET state = 'cancelled', finished = ?1 WHERE id = ?2 AND state = 'queued'", params![now_ms(), id])?;
     if n == 0 {
-        lib.jobs.cancel(id);
+        lib.writer()?.execute("UPDATE jobs SET stop = 1 WHERE id = ?1 AND state = 'running'", params![id])?;
+    } else {
+        lib.writer()?.execute("UPDATE intake SET state = 'kept', reason = 'cancelled', updated = ?2 WHERE job = ?1 AND state = 'queued'", params![id, now_ms()])?;
     }
     Ok(())
 }
 
 pub fn clear_finished(lib: &Library) -> Result<usize> {
-    Ok(lib.writer()?.execute("DELETE FROM jobs WHERE state IN ('done', 'cancelled')", [])?)
+    Ok(lib.writer()?.execute("DELETE FROM jobs WHERE state IN ('done', 'cancelled') AND NOT EXISTS (SELECT 1 FROM intake i WHERE i.job = jobs.id AND i.state IN ('converted', 'settling'))", [])?)
 }
 
 #[cfg(test)]

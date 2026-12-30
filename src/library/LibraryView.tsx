@@ -15,7 +15,7 @@ import { useShell } from '../ui/shell/shellStore';
 import { digitOf, hit, hitIndex } from '../ui/shell/shortcuts';
 import { useEffect, useRef, useState } from 'react';
 import { t, useLang } from '../i18n';
-import { toast } from '../ui/shell/kit';
+import { confirmDialog, toast } from '../ui/shell/kit';
 import { ContentInbox } from '../extractors/ContentNotices';
 import { coverStage } from '../render/native/stageCover';
 import { lib } from './api';
@@ -28,25 +28,15 @@ import { convertItems, LibraryQueue } from './LibraryQueue';
 import { LibrarySide } from './LibrarySide';
 import { LibraryTable } from './LibraryTable';
 import { LibraryTree } from './LibraryTree';
+import { canPickFolder, pickFolder } from './pickFolder';
+import { LibrarySetup } from './LibrarySetup';
+import { reasonWords } from './LibraryReplays';
 import { openFromAddress, openItems, type OpenHow } from './open';
 import { allIds, itemAt, refreshAll, refreshSide, startPolling, targets, useLibrary, type LibView } from './store';
 import './library.css';
 import { CloseX, useWayBack } from '../ui/shell/wayBack';
 
 const SORTS = ['started', 'added', 'name', 'map', 'game', 'duration', 'players', 'size', 'rating'];
-
-interface Tauri {
-  invoke(cmd: string, args?: Record<string, unknown>): Promise<unknown>;
-}
-const tauri = () => (globalThis as unknown as { __TAURI_INTERNALS__?: Tauri }).__TAURI_INTERNALS__ ?? null;
-
-/** The folder picker of the app (a path), or none in a browser (the path is typed). */
-async function pickFolder(): Promise<string | null> {
-  const tw = tauri();
-  if (!tw) return null;
-  const p = (await tw.invoke('pick_folder').catch(() => null)) as string | null;
-  return p || null;
-}
 
 function AddFolder() {
   const open = useLibrary((s) => s.addOpen);
@@ -89,7 +79,7 @@ function AddFolder() {
           }}
         >
           <input autoFocus value={path} onChange={(e) => setPath(e.target.value)} placeholder={t('library.add.placeholder')} aria-label={t('library.add.placeholder')} />
-          {tauri() && (
+          {canPickFolder() && (
             <button type="button" onClick={() => void pickFolder().then((p) => p && setPath(p))}>
               {t('library.add.browse')}
             </button>
@@ -268,6 +258,17 @@ function TopBar({ docked }: { docked: boolean }) {
   );
 }
 
+/** The original replays of the selected matches, moved or put into the recycle bin, when their match is surely whole. */
+async function moveOriginals(what: 'move' | 'delete') {
+  const ids = targets();
+  if (what === 'delete' && !(await confirmDialog(t('library.act.originalsAsk', { count: ids.length }), t('library.new.deleteOk')))) return;
+  const r = await lib.originals(ids, what).catch((e: Error) => (toast(e.message, 'bad'), null));
+  if (!r) return;
+  const kept = r.kept.length ? ` · ${t('library.act.originalsKept', { count: r.kept.length, reason: reasonWords(r.kept[0].reason) })}` : '';
+  toast(t(`library.act.originalsDone.${what}`, { count: r.done }) + kept, r.kept.length ? 'bad' : 'good', 7000);
+  void refreshSide();
+}
+
 function OpenMenu({ disabled, onPick }: { disabled: boolean; onPick: (how: OpenHow) => void }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
@@ -309,6 +310,12 @@ function OpenMenu({ disabled, onPick }: { disabled: boolean; onPick: (how: OpenH
             data-usage="cmd:lib.move"
           >
             {t('library.act.move')}
+          </button>
+          <button type="button" role="menuitem" onClick={() => (setOpen(false), void moveOriginals('move'))} data-usage="cmd:lib.originalsMove">
+            {t('library.act.originalsMove')}
+          </button>
+          <button type="button" role="menuitem" onClick={() => (setOpen(false), void moveOriginals('delete'))} data-usage="cmd:lib.originalsDelete">
+            {t('library.act.originalsDelete')}
           </button>
         </div>
       )}
@@ -362,9 +369,10 @@ function StatusLine() {
  * Esc in the Library: what is open over it closes first (the add-folder box, the queue), then a selection is
  * cleared, then the Library closes and the viewer is back (over the viewer; its own window stays). Returns what it did.
  */
-export function libraryBack(): 'add' | 'queue' | 'selection' | 'closed' | 'none' {
+export function libraryBack(): 'setup' | 'add' | 'queue' | 'selection' | 'closed' | 'none' {
   const s = useLibrary.getState();
   if (!s.open) return 'none';
+  if (s.setupOpen) return s.set({ setupOpen: false }), 'setup';
   if (s.addOpen) return s.set({ addOpen: false }), 'add';
   if (s.queueOpen) return s.set({ queueOpen: false }), 'queue';
   if (s.view === 'items' && s.selected.size) return useLibrary.setState({ selected: new Set() }), 'selection';
@@ -392,7 +400,7 @@ function useLibraryKeys() {
         libraryBack();
         return;
       }
-      if (s.view !== 'items' || s.addOpen) return;
+      if (s.view !== 'items' || s.addOpen || s.setupOpen) return;
       // Every key from ui/shell/shortcuts.ts (scope `library`).
       if (hit('libAll', e)) {
         e.preventDefault();
@@ -516,6 +524,7 @@ export function LibraryView() {
         inner
       )}
       <AddFolder />
+      <LibrarySetup />
     </div>
   );
 }

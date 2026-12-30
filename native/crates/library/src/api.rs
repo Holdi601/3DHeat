@@ -3,7 +3,6 @@
 //! development server only; never for a session's members).
 
 use std::path::PathBuf;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use anyhow::{anyhow, Result};
@@ -12,7 +11,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::db::{self, Filter};
-use crate::{jobs, Library, Settings};
+use crate::{intake, jobs, setup, Library};
 
 /// What an answer carries.
 pub enum Body {
@@ -303,12 +302,11 @@ fn route(lib: &Arc<Library>, method: &str, path: &str, query: &[(String, String)
         ("GET", ["jobs", _, "log"]) => ok(json!({ "log": jobs::job_log(lib, id(1).unwrap_or(-1))? })),
         ("POST", ["jobs", "clear"]) => ok(json!({ "cleared": jobs::clear_finished(lib)? })),
         ("POST", ["queue", "pause"]) => {
-            lib.jobs.paused.store(true, Ordering::SeqCst);
+            jobs::pause(lib, true)?;
             ok(json!({ "paused": true }))
         }
         ("POST", ["queue", "resume"]) => {
-            lib.jobs.paused.store(false, Ordering::SeqCst);
-            lib.jobs.wake();
+            jobs::pause(lib, false)?;
             ok(json!({ "paused": false }))
         }
         ("GET", ["extractors"]) => ok(json!({ "extractors": lib.extractors(), "file": crate::extractors::installed_file(&lib.data_dir) })),
@@ -346,9 +344,40 @@ fn route(lib: &Arc<Library>, method: &str, path: &str, query: &[(String, String)
         }
         ("GET", ["settings"]) => ok(json!({ "settings": lib.settings(), "levels": lib.levels_dir(), "dataDir": lib.data_dir, "catalogue": lib.db_path, "jobLimit": jobs::job_limit(lib.settings().max_jobs) })),
         ("PUT", ["settings"]) | ("POST", ["settings"]) => {
-            let s: Settings = body(req)?;
-            lib.set_settings(s)?;
-            ok(json!({ "settings": lib.settings() }))
+            // Only what the page changed (RFC 7386), onto the settings as they are now.
+            let patch: Value = body(req)?;
+            ok(json!({ "settings": lib.change_settings(&patch)? }))
+        }
+        ("GET", ["replays"]) => ok(intake::overview(lib)?),
+        ("GET", ["replays", "notes"]) => ok(intake::notes(lib, q(query, "limit").and_then(|v| v.parse().ok()).unwrap_or(200))?),
+        ("POST", ["originals"]) => {
+            #[derive(Deserialize)]
+            struct O {
+                ids: Vec<i64>,
+                action: intake::Pick,
+            }
+            let o: O = serde_json::from_slice(req).map_err(|e| anyhow!("bad request body: {e}"))?;
+            ok(intake::originals(lib, &o.ids, o.action)?)
+        }
+        ("GET", ["setup"]) => ok(setup::status(lib)?),
+        ("POST", ["setup"]) => ok(json!({ "settings": setup::choose(lib, &body(req)?)? })),
+        ("GET", ["setup", "check"]) => ok(setup::check(q(query, "path").unwrap_or(""))),
+        ("GET", ["setup", "plan"]) => ok(setup::plan(lib)?),
+        ("GET", ["setup", "move"]) => ok(serde_json::to_value(&lib.moving.lock().unwrap().0)?),
+        ("POST", ["setup", "move"]) => {
+            #[derive(Deserialize, Default)]
+            #[serde(default)]
+            struct M {
+                what: Vec<String>,
+                stop: bool,
+            }
+            let m: M = body(req)?;
+            if m.stop {
+                setup::stop_move(lib);
+            } else {
+                setup::start_move(lib, m.what)?;
+            }
+            ok(json!({}))
         }
         ("POST", ["move"]) => {
             let ids: Ids = body(req)?;
@@ -387,7 +416,7 @@ fn status(lib: &Library) -> Result<Answer> {
     )?;
     ok(json!({
         "items": items, "missing": missing, "bytes": bytes.unwrap_or(0), "roots": roots, "outdated": outdated, "unconverted": unconverted,
-        "jobs": { "queued": jobs.0, "running": jobs.1, "failed": jobs.2, "paused": lib.jobs.paused.load(Ordering::SeqCst) },
+        "jobs": { "queued": jobs.0, "running": jobs.1, "failed": jobs.2, "paused": jobs::paused(lib) },
         "scan": lib.progress(), "thumbToken": lib.thumb_token, "version": env!("CARGO_PKG_VERSION"),
     }))
 }

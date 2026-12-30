@@ -19,6 +19,7 @@
 //!   3dheat-app --host [OPTIONS]   the window, and a session hosted beside it, on the
 //!                             same core (what the window loaded, the session serves)
 //!   3dheat-app --library          the Library's own window (its own start-menu entry);
+//!   3dheat-app --library-intake   no window: new replays converted by each game's rule (the Watcher starts it);
 //!                             items open from it in viewer windows of their own
 //! The options are `3dheat serve`'s (`3dheat --help`).
 
@@ -226,6 +227,14 @@ fn main() {
         // The installer's check, before any window (installer/hooks.nsh).
         std::process::exit(requirements::cli(&args));
     }
+    if args.first().map(String::as_str) == Some("--library-intake") {
+        // The Watcher's companion: it ends when the Watcher does (its input closes).
+        if let Err(e) = heat3d_library::intake::companion(&heat3d_library::data_dir(), args.iter().any(|a| a == "--once")) {
+            eprintln!("3dheat-app --library-intake: {e:#}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let host_args: Option<Vec<String>> = args.iter().position(|a| a == "--host").map(|i| args[i + 1..].to_vec());
     let library_window = args.iter().any(|a| a == "--library");
 
@@ -315,6 +324,9 @@ fn main() {
             // What converters write (the library's and the extractors' own `converted` folders) is listed by itself.
             if let Some(l) = &library {
                 l.start_listing_converted();
+                // New replays, by each game's rule; and where the Watcher finds this app.
+                heat3d_library::intake::start(l);
+                let _ = heat3d_library::intake::announce(&l.data_dir, env!("CARGO_PKG_VERSION"));
             }
             // The levels folder the window's maps and unit models come from (`levels.rs`): the user's pick.
             let levels = heat3d_server::levels::Levels::for_window(library.clone());

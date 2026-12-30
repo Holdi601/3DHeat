@@ -117,10 +117,11 @@ async fn send_file(core: &Core, p: PathBuf, name: &str, range: Option<HeaderValu
 /// `3dheat library ...`: the catalogue from the command line.
 ///   3dheat library serve [--port N] [--data DIR]        the API on 127.0.0.1 (the development server proxies to it)
 ///   3dheat library scan DIR... [--data DIR] [--deep]   add folders, scan them now, print the numbers
+///   3dheat library intake [--once] [--data DIR]        new replays converted by each game's rule, no window; ends with its input
 pub async fn cli(args: Vec<String>) {
     let mut port = 5349u16;
     let mut data: Option<PathBuf> = None;
-    let mut deep = false;
+    let (mut deep, mut once) = (false, false);
     let mut dirs = Vec::new();
     let verb = args.first().cloned().unwrap_or_default();
     let mut i = 1;
@@ -135,6 +136,7 @@ pub async fn cli(args: Vec<String>) {
                 i += 1;
             }
             "--deep" => deep = true,
+            "--once" => once = true,
             d => dirs.push(PathBuf::from(d)),
         }
         i += 1;
@@ -143,8 +145,9 @@ pub async fn cli(args: Vec<String>) {
     let r = match verb.as_str() {
         "serve" => serve(port, &data).await,
         "scan" => scan(&data, &dirs, deep),
+        "intake" => heat3d_library::intake::companion(&data, once),
         _ => {
-            eprintln!("3dheat library serve [--port N] [--data DIR]\n3dheat library scan DIR... [--data DIR] [--deep]");
+            eprintln!("3dheat library serve [--port N] [--data DIR]\n3dheat library scan DIR... [--data DIR] [--deep]\n3dheat library intake [--once] [--data DIR]");
             std::process::exit(2);
         }
     };
@@ -157,6 +160,7 @@ pub async fn cli(args: Vec<String>) {
 async fn serve(port: u16, data: &std::path::Path) -> Result<()> {
     let lib = Library::start(data)?;
     lib.start_listing_converted();
+    heat3d_library::intake::start(&lib);
     let app = Router::new().nest("/__heat3d/library", router(lib, Arc::new(Core::new()), None));
     let listener = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], port))).await.with_context(|| format!("binding 127.0.0.1:{port}"))?;
     println!("3DHeat Library on http://{}/__heat3d/library (catalogue in {})", listener.local_addr()?, data.display());

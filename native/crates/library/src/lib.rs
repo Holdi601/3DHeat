@@ -21,14 +21,20 @@ mod say;
 pub mod api;
 pub mod db;
 pub mod extractors;
+pub mod intake;
 pub mod jobs;
 pub mod kinds;
 pub mod meta;
 pub mod naming;
+pub mod provenance;
 pub mod scan;
+pub mod settings;
+pub mod setup;
+pub mod sys;
 #[doc(hidden)]
 pub mod testkit;
 pub mod thumb;
+pub mod verify;
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -37,34 +43,8 @@ use std::time::Duration;
 
 use anyhow::{anyhow, Context, Result};
 use rusqlite::{params, Connection};
-use serde::{Deserialize, Serialize};
 
-/// The user's settings, kept in the catalogue.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Settings {
-    /// Where conversions go: `<output>\<game>\...`.
-    pub output_dir: PathBuf,
-    /// Where "Move into the library folder" moves files.
-    pub library_dir: PathBuf,
-    /// Jobs at once; 0: half the cores (and one per 4 GB of memory at most).
-    pub max_jobs: usize,
-    /// Hash network files whole too (reads every byte over the network).
-    pub hash_network: bool,
-    /// Watched folders are looked at again this often.
-    pub rescan_minutes: u64,
-    /// The levels folder, when not `HEAT3D_LEVELS` (or `<data>\levels`).
-    pub levels_dir: Option<PathBuf>,
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        let data = data_dir();
-        // Beside the levels folder when one is set (`<data>\levels`, `<data>\converted`).
-        let base = std::env::var_os("HEAT3D_LEVELS").map(PathBuf::from).and_then(|l| l.parent().map(Path::to_path_buf)).unwrap_or_else(|| data.clone());
-        Settings { output_dir: base.join("converted"), library_dir: base.join("library"), max_jobs: 0, hash_network: false, rescan_minutes: 10, levels_dir: None }
-    }
-}
+pub use settings::Settings;
 
 /// The app's own data folder: `%LOCALAPPDATA%\3DHeat`, `$XDG_DATA_HOME/3dheat` (or `~/.local/share/3dheat`).
 pub fn data_dir() -> PathBuf {
@@ -95,7 +75,15 @@ pub struct Library {
     deep_lock: Mutex<()>,
     pub jobs: jobs::Queue,
     extractors: RwLock<Vec<extractors::Extractor>>,
-    settings: RwLock<Settings>,
+    /// The settings as last read, and the time and size of the file they were read from.
+    settings: RwLock<(Settings, Option<(std::time::SystemTime, u64)>)>,
+    pub owner: intake::Owner,
+    /// One look for new replays at a time.
+    pub(crate) looking: Mutex<()>,
+    /// The old folders being moved into the library (`setup`), and the flag that stops it.
+    pub(crate) moving: Mutex<(setup::Moving, Arc<std::sync::atomic::AtomicBool>)>,
+    /// Told the levels folder whenever the settings name another one.
+    levels_follow: Mutex<Option<Box<dyn Fn(&Path) + Send + Sync>>>,
     /// Put into thumbnail addresses, so a page of another origin cannot guess them.
     pub thumb_token: String,
 }
@@ -105,7 +93,15 @@ impl Library {
     pub fn open(data_dir: &Path) -> Result<Self> {
         let db_path = data_dir.join("library").join("library.sqlite");
         let writer = db::open(&db_path)?;
-        let settings: Settings = db::kv_get(&writer, "settings").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        // Until 2026-12-30 the settings were kept in the catalogue: they go into their file, once.
+        if db::kv_get(&writer, "settings-moved").is_none() {
+            if let Some(mut old) = db::kv_get(&writer, "settings").and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()) {
+                // What a tool or the Watcher already wrote into the file counts more.
+                settings::merge(&mut old, &settings::read(data_dir)?.unwrap_or(serde_json::json!({})));
+                settings::change(data_dir, &Settings::default(), &old)?;
+            }
+            db::kv_set(&writer, "settings-moved", "1")?;
+        }
         let mut r = [0u8; 12];
         getrandom_fill(&mut r);
         let lib = Library {
@@ -120,7 +116,11 @@ impl Library {
             deep_lock: Mutex::new(()),
             jobs: jobs::Queue::default(),
             extractors: RwLock::new(extractors::load(data_dir)),
-            settings: RwLock::new(settings),
+            settings: RwLock::new((Settings::default(), None)),
+            owner: intake::Owner::new(data_dir)?,
+            looking: Mutex::new(()),
+            moving: Default::default(),
+            levels_follow: Mutex::new(None),
             thumb_token: r.iter().map(|b| format!("{b:02x}")).collect(),
         };
         Ok(lib)
@@ -158,23 +158,58 @@ impl Library {
         Ok(Reader { lib: self, conn: Some(c) })
     }
 
+    /// The settings as their file says now: another window, or the Watcher, may have changed them.
     pub fn settings(&self) -> Settings {
-        self.settings.read().unwrap().clone()
+        let now = std::fs::metadata(settings::file(&self.data_dir)).ok().and_then(|m| Some((m.modified().ok()?, m.len())));
+        {
+            let have = self.settings.read().unwrap();
+            if have.1 == now {
+                return have.0.clone();
+            }
+        }
+        let mut have = self.settings.write().unwrap();
+        let levels = have.0.levels_dir.clone();
+        match settings::read(&self.data_dir).and_then(|v| v.map(serde_json::from_value).transpose().map_err(Into::into)) {
+            Ok(s) => *have = (s.unwrap_or_default(), now),
+            // Unreadable: what was read last counts on.
+            Err(e) => {
+                eprintln!("3DHeat Library: {e:#}");
+                have.1 = now;
+            }
+        }
+        let s = have.0.clone();
+        drop(have);
+        if let (Some(d), true) = (&s.levels_dir, s.levels_dir != levels) {
+            if let Some(f) = self.levels_follow.lock().unwrap().as_ref() {
+                f(d);
+            }
+        }
+        s
     }
 
-    pub fn set_settings(&self, s: Settings) -> Result<()> {
-        db::kv_set(&*self.writer()?, "settings", &serde_json::to_string(&s)?)?;
-        *self.settings.write().unwrap() = s;
+    /// Changes only what `patch` names (`settings::change`).
+    pub fn change_settings(&self, patch: &serde_json::Value) -> Result<Settings> {
+        let s = settings::change(&self.data_dir, &self.settings(), patch)?;
         self.jobs.wake();
-        Ok(())
+        Ok(s)
+    }
+
+    /// Puts whole settings in place of what there is (the tests).
+    pub fn set_settings(&self, s: Settings) -> Result<()> {
+        self.change_settings(&serde_json::to_value(s)?).map(|_| ())
     }
 
     /// The levels folder the extractors write into and the viewer reads: the setting, `HEAT3D_LEVELS`, else `<data>/levels`.
     pub fn levels_dir(&self) -> PathBuf {
-        if let Some(d) = self.settings.read().unwrap().levels_dir.clone() {
+        if let Some(d) = self.settings().levels_dir {
             return d;
         }
         std::env::var_os("HEAT3D_LEVELS").map(PathBuf::from).unwrap_or_else(|| self.data_dir.join("levels"))
+    }
+
+    /// `f` is told the levels folder whenever the settings name another one, whichever window changed it.
+    pub fn follow_levels(&self, f: impl Fn(&Path) + Send + Sync + 'static) {
+        *self.levels_follow.lock().unwrap() = Some(Box::new(f));
     }
 
     pub fn extractors(&self) -> Vec<extractors::Extractor> {
@@ -220,7 +255,9 @@ impl Library {
     /// folder and in the data folder, where the extractors' own converts put them (the kit's
     /// `paths.converted_dir`). Each is listed by itself (`list_converted`).
     pub fn converted_dirs(&self) -> Vec<PathBuf> {
-        let mut v = vec![self.settings().output_dir];
+        let s = self.settings();
+        let mut v = vec![s.output_dir.clone()];
+        v.extend(s.replays.games.values().filter_map(|g| g.output.clone()));
         if let Some(p) = self.levels_dir().parent() {
             v.push(p.join("converted"));
         }
@@ -396,7 +433,7 @@ impl Library {
             if src.starts_with(&dest_root) || kind == "session" {
                 continue;
             }
-            let dir = dest_root.join(game.as_deref().unwrap_or("other"));
+            let dir = dest_root.join(self.settings().game_folder(game.as_deref().unwrap_or("other")));
             let r = (|| -> Result<()> {
                 std::fs::create_dir_all(&dir)?;
                 let name = src.file_name().ok_or_else(|| anyhow!("no file name"))?.to_string_lossy().into_owned();

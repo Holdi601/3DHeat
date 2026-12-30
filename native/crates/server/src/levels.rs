@@ -45,6 +45,10 @@ impl Levels {
         if let (Some(m), true) = (&l.manager, l.source() == Source::Chosen) {
             m.set_levels(l.current());
         }
+        // Also when the Library's settings, or the Watcher's window, name another folder later.
+        if let (Some(m), Some(lib)) = (l.manager.clone(), &l.library) {
+            lib.follow_levels(move |d| m.set_levels(d.to_path_buf()));
+        }
         l
     }
 
@@ -85,9 +89,7 @@ impl Levels {
         if !dir.is_dir() {
             return Err("not a folder".into());
         }
-        let mut s = lib.settings();
-        s.levels_dir = Some(dir.to_path_buf());
-        lib.set_settings(s).map_err(|e| format!("{e:#}"))?;
+        lib.change_settings(&serde_json::json!({ "levelsDir": dir })).map_err(|e| format!("{e:#}"))?;
         if let Some(m) = &self.manager {
             m.set_levels(dir.to_path_buf());
         }

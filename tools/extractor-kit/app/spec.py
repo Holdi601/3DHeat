@@ -127,6 +127,18 @@ class GameSpec:
 
 
 @dataclass
+class Page:
+    """A page of the tool's own beside the steps, opened from the rail (e.g. what becomes of new replays)."""
+
+    id: str
+    label: str
+    #: Draws the page into the window's body: `draw(app)`, with the app's helpers (heading, card, button, ...).
+    draw: Callable[[object], None]
+    #: The window starts with this page while this says so (a first question).
+    first: Callable[[], bool] | None = None
+
+
+@dataclass
 class Spec:
     id: str
     name: str
@@ -148,6 +160,8 @@ class Spec:
     notice: str = ""
     #: Replay readers: `<id> convert` / `<id> info` (see Replays).
     replays: Replays | None = None
+    #: Pages of the tool's own, listed on the rail.
+    pages: list[Page] = field(default_factory=list)
     #: A tool that records in the background: a tray icon while it records (status, Open, Pause, Quit; app/tray.py).
     tray: bool = False
 

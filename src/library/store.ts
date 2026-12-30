@@ -67,6 +67,8 @@ export interface LibraryState extends Kept {
   jobInfo: { paused: boolean; limit: number; running: number; counts: Record<string, number> } | null;
   queueOpen: boolean;
   addOpen: boolean;
+  /** The question where the library should be (LibrarySetup.tsx). */
+  setupOpen: boolean;
   busy: string | null;
   set: (p: Partial<LibraryState>) => void;
   setOpen: (open: boolean) => void;
@@ -113,6 +115,7 @@ export const useLibrary = create<LibraryState>((set, get) => {
     jobInfo: null,
     queueOpen: false,
     addOpen: false,
+    setupOpen: false,
     busy: null,
     set: (p) => set(p),
     setOpen: (open) => {
@@ -283,4 +286,10 @@ export function targets(): number[] {
   const s = useLibrary.getState();
   if (s.selected.size) return [...s.selected];
   return s.focus === null ? [] : [s.focus];
+}
+
+/** Shows the Library's settings: its folder, and what happens to new replays (for the app's own Settings). */
+export function openLibrarySettings(): void {
+  useLibrary.setState({ view: 'settings' });
+  useLibrary.getState().setOpen(true);
 }

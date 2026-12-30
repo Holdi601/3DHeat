@@ -230,7 +230,7 @@ impl Env {
 }
 
 /// `*` and `?` against a name, ignoring case.
-pub(crate) fn wild(pat: &str, name: &str) -> bool {
+pub fn wild(pat: &str, name: &str) -> bool {
     let (p, n): (Vec<char>, Vec<char>) = (pat.to_lowercase().chars().collect(), name.to_lowercase().chars().collect());
     let (mut i, mut j, mut star, mut mark) = (0usize, 0usize, None::<usize>, 0usize);
     while j < n.len() {

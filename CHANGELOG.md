@@ -4,6 +4,8 @@ What changed for people who use the viewer, newest first. The format follows [Ke
 
 ## 0.3.0
 
+- **New replays turn into matches by themselves:** finish a match, and it is in the Library. For each game you say whether it is watched, whether new replays are converted right away, and whether the original stays, moves into your library or goes to the recycle bin (only after the match was checked, and never as the default). The Watcher shows the same settings and does it while 3DHeat is closed ([The Library](docs/library.md#new-replays-by-themselves)).
+- **One library folder:** 3DHeat asks where your library should be and sorts matches and maps there by game and map, so it makes sense in your file browser too. Folders you already have stay as they are until you say otherwise.
 - **Finer level surfaces at Full detail:** a level whose extractor writes its surface maps beside it (`<Level>.surfaces.glb`, Rainbow Six Siege first) gets relief, shine and sharper large surfaces when **Level detail** is **Full detail**; Automatic and Simplified stay as light as before. The level stays drawn while they are read.
 - **Rainbow Six, Forza and Arma Reforger the right way round:** these worlds were drawn in mirror image, with writing on the walls backwards and left and right exchanged. Older tables, laps and levels are turned while they load; nothing has to be made again. "Invert world axis" is now kept for each game.
 - **Converters can ask for a newer 3DHeat:** a release that needs one is not offered before 3DHeat itself is updated, and **Your games** says so.

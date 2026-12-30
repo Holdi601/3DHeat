@@ -44,7 +44,7 @@ execFileSync(join(BIN_DIR, `library-demo${EXE}`), [dir, '--table', 'native/vecto
 const files = join(dir, 'files');
 const levels = join(dir, 'data', 'levels');
 // The library's own data, levels and outputs inside the synthetic folder, never the user's.
-const env = { ...process.env, HEAT3D_LEVELS: levels, HEAT3D_EXTRACTORS: join(dir, 'data', 'extractors', 'installed.json') };
+const env = { ...process.env, HEAT3D_LEVELS: levels, HEAT3D_EXTRACTORS: join(dir, 'data', 'extractors', 'installed.json'), HEAT3D_NO_CONTENT_WATCH: '1' };
 const api = spawn(join(BIN_DIR, `3dheat${EXE}`), ['library', 'serve', '--port', String(API_PORT), '--data', join(dir, 'data')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
 api.stderr.on('data', (d) => process.stderr.write(`[library] ${d}`));
 const vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(APP_PORT), '--strictPort', '--host', '127.0.0.1'], {
@@ -69,7 +69,7 @@ process.on('exit', () => {
 });
 // The machine's own GPU (a software renderer is slow and loads the machine).
 const browser = await chromium.launch({ args: ['--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND', '--enable-gpu', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : [])], timeout: 600_000 });
-const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+const page = await (await browser.newContext({ viewport: { width: 1600, height: 1000 } })).newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 const shot = (name) => page.screenshot({ path: join(SHOTS, `${name}.png`) });

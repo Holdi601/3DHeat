@@ -154,3 +154,78 @@ pub fn png(w: u32, h: u32) -> Vec<u8> {
     }
     out
 }
+
+/// What is wrong with a converted match (`whole`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Flaw {
+    None,
+    /// Nobody is in its table.
+    Nobody,
+    /// The converter says that something is missing.
+    Incomplete,
+    /// The converter gives no verdict.
+    Silent,
+    /// The converter calls it good, but does not count what it could not read.
+    Uncounted,
+    /// The converter counted losses, and calls it good all the same.
+    Lost,
+    /// A byte of the table changed after its checksum was written.
+    Damaged,
+}
+
+/// A table of `people` walking for `seconds`, one row a second each, with the converter's verdict in it.
+pub fn table(people: &[&str], seconds: usize, check: Option<&str>) -> Vec<u8> {
+    use parquet::data_type::{ByteArray, ByteArrayType, DoubleType};
+    use parquet::file::{metadata::KeyValue, properties::WriterProperties, writer::SerializedFileWriter};
+    let schema = parquet::schema::parser::parse_message_type("message m { required double x; required double y; required double z; required double time; required binary player (UTF8); }").unwrap();
+    let kv = check.map(|c| vec![KeyValue::new("heat3d_check".into(), c.to_owned())]);
+    let mut w = SerializedFileWriter::new(Vec::new(), schema.into(), WriterProperties::builder().set_key_value_metadata(kv).build().into()).unwrap();
+    let mut g = w.next_row_group().unwrap();
+    let rows: Vec<(usize, usize)> = (0..seconds).flat_map(|t| (0..people.len().max(1)).map(move |p| (t, p))).collect();
+    for k in 0..4 {
+        let v: Vec<f64> = rows.iter().map(|&(t, p)| match k { 0 => p as f64 * 10.0 + t as f64, 1 => 0.0, 2 => t as f64 * 0.5 - p as f64, _ => t as f64 }).collect();
+        let mut c = g.next_column().unwrap().unwrap();
+        c.typed::<DoubleType>().write_batch(&v, None, None).unwrap();
+        c.close().unwrap();
+    }
+    let names: Vec<ByteArray> = rows.iter().map(|&(_, p)| ByteArray::from(people.get(p).copied().unwrap_or(""))).collect();
+    let mut c = g.next_column().unwrap().unwrap();
+    c.typed::<ByteArrayType>().write_batch(&names, None, None).unwrap();
+    c.close().unwrap();
+    g.close().unwrap();
+    w.into_inner().unwrap()
+}
+
+/// A whole converted match as a finished converter writes it: table, match document, checksums, verdict; with `flaw`, not quite.
+pub fn whole(game: &str, map: &str, stem: &str, converter: &str, version: &str, flaw: Flaw) -> Vec<u8> {
+    use sha2::{Digest, Sha256};
+    let check = match flaw {
+        Flaw::Silent => None,
+        Flaw::Incomplete => Some(r#"{"v":1,"verdict":"incomplete","reasons":["A message of the new game version is not read"],"checks":[],"unknown":["msg 77"]}"#),
+        Flaw::Uncounted => Some(r#"{"v":1,"verdict":"good","reasons":[],"checks":[{"id":"undecoded","ok":null}],"unknown":["undecoded"]}"#),
+        _ => Some(r#"{"v":1,"verdict":"good","reasons":[],"checks":[{"id":"undecoded","ok":true}],"unknown":[]}"#),
+    };
+    let people: &[&str] = if flaw == Flaw::Nobody { &[] } else { &["Ann", "Ben", "Suspect 1"] };
+    let mut table = table(people, 120, check);
+    let doc = serde_json::json!({
+        "format": "3dheat-match", "version": 2, "gameVersion": "1.2.3", "players": [{ "name": "Ann" }, { "name": "Ben" }],
+        "people": [{ "name": "Ann" }, { "name": "Ben" }, { "name": "Suspect 1" }],
+        "selfCheck": { "completeness": { "lost": if flaw == Flaw::Lost { 3 } else { 0 } } },
+    })
+    .to_string();
+    let sha = |b: &[u8]| crate::meta::hex(&Sha256::digest(b));
+    let (t, d) = (format!("{stem}.parquet"), format!("{stem}.match.json"));
+    let manifest = serde_json::json!({
+        "format": "3dheat", "format_version": "1.0", "game": game, "source": "test", "converter": { "name": converter, "version": version },
+        "match": stem, "map": map, "started": "2026-01-02T03:04:05Z", "roles": { "table": t, "match": d },
+        "members": [
+            { "name": t, "role": "table", "sha256": sha(&table) },
+            { "name": d, "role": "match", "sha256": sha(doc.as_bytes()), "schema": { "id": "3dheat-match", "version": 2 } },
+        ],
+    })
+    .to_string();
+    if flaw == Flaw::Damaged {
+        table[100] ^= 0xff;
+    }
+    zip(&[("manifest.json", manifest.as_bytes()), (&t, &table), (&d, doc.as_bytes())], false)
+}

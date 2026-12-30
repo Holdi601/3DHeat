@@ -1,0 +1,480 @@
+//! New replays taken in by themselves, start to end, on made-up files: written still, converted, checked, and
+//! what then becomes of the original; and everything that can go wrong between two of these steps.
+//!
+//! No test looks at this machine: the home folder and the program folders are empty made-up ones, the recycle bin
+//! is a folder of the test, and replays lie only in folders the tests name.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
+
+use heat3d_library::intake::{self, Look, Patience, Pick};
+use heat3d_library::{api, jobs, Library};
+use serde_json::{json, Value};
+
+const NOW: Patience = Patience { quiet: 0, playing: 0, rounds: 0 };
+
+/// The test's machine, once for the whole program.
+fn machine() -> &'static Path {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        let d = tempfile::tempdir().unwrap().keep();
+        for (k, sub) in [("USERPROFILE", "home"), ("HOME", "home"), ("LOCALAPPDATA", "home/local"), ("APPDATA", "home/roaming"), ("XDG_DATA_HOME", "home/data"), ("ProgramData", "pd"), ("ProgramFiles", "pf"), ("ProgramFiles(x86)", "pfx"), ("OneDrive", "od"), ("HEAT3D_TEST_TRASH", "bin"), ("HEAT3D_TEST_FULL", "full"), ("HEAT3D_TEST_NETWORK", "nas"), ("HEAT3D_LEVELS", "levels")] {
+            std::fs::create_dir_all(d.join(sub)).unwrap();
+            std::env::set_var(k, d.join(sub));
+        }
+        std::env::set_var("HEAT3D_GAME_RUNS", "0");
+        d
+    })
+}
+
+struct World {
+    dir: PathBuf,
+    data: PathBuf,
+    replays: PathBuf,
+    lib: Arc<Library>,
+}
+
+fn open(data: &Path) -> Arc<Library> {
+    Arc::new(Library::open(data).unwrap())
+}
+
+/// A data folder with the stand-in converter for War Thunder and Rainbow Six, one folder of replays each, and a
+/// library root. War Thunder's rule is `rule`.
+fn world(name: &str, rule: Value) -> World {
+    let dir = machine().join(name);
+    let (data, replays) = (dir.join("data"), dir.join("wt"));
+    for d in [data.join("extractors"), replays.clone(), dir.join("r6")] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    let exe = env!("CARGO_BIN_EXE_fake-converter");
+    let list = json!({ "extractors": [
+        { "id": "heat3d-warthunder", "version": "0.1.0", "command": [exe], "produces": ["fake-converter"] },
+        { "id": "heat3d-r6", "version": "0.1.0", "command": [exe] },
+    ] });
+    std::fs::write(data.join("extractors/installed.json"), list.to_string()).unwrap();
+    let lib = open(&data);
+    // The root as the first question sets it, then the game's own rule.
+    lib.change_settings(&heat3d_library::Settings::root_patch(&dir.join("lib"), &intake::game_folders(&data))).unwrap();
+    lib.change_settings(&json!({ "maxJobs": 2, "replays": { "games": { "warthunder": { "folders": [replays] }, "r6": { "folders": [dir.join("r6")] } } } })).unwrap();
+    lib.change_settings(&json!({ "replays": { "games": { "warthunder": rule } } })).unwrap();
+    World { dir, data, replays, lib }
+}
+
+impl World {
+    fn write(&self, name: &str) -> PathBuf {
+        let p = self.replays.join(name);
+        std::fs::write(&p, format!("made-up replay {name}")).unwrap();
+        p
+    }
+
+    fn converted(&self, stem: &str) -> PathBuf {
+        self.dir.join("lib/Matches/War Thunder/fake_map").join(format!("{stem}.3dheat"))
+    }
+
+    fn state(&self, p: &Path) -> (String, Option<String>) {
+        row(&self.lib, p).unwrap_or_else(|| panic!("{} was not taken in", p.display()))
+    }
+
+    fn log(&self) -> Vec<Value> {
+        std::fs::read_to_string(self.data.join("library/originals.jsonl")).unwrap_or_default().lines().map(|l| serde_json::from_str(l).unwrap()).collect()
+    }
+
+    fn words(&self) -> Vec<String> {
+        self.log().iter().map(|l| l["what"].as_str().unwrap().to_owned()).collect()
+    }
+}
+
+fn row(lib: &Library, p: &Path) -> Option<(String, Option<String>)> {
+    let p = heat3d_library::normal_path(p.parent().unwrap()).join(p.file_name().unwrap());
+    lib.reader().unwrap().query_row("SELECT state, reason FROM intake WHERE path = ?1", [p.to_string_lossy()], |r| Ok((r.get(0)?, r.get(1)?))).ok()
+}
+
+/// Looks until nothing is open any more.
+fn run(lib: &Library) -> Look {
+    let t = Instant::now();
+    loop {
+        let l = intake::look(lib, NOW).unwrap();
+        if l.open == 0 {
+            return l;
+        }
+        assert!(t.elapsed() < Duration::from_secs(60), "{l:?}: {:?}", intake::notes(lib, 10));
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn in_bin(name: &str) -> bool {
+    machine().join("bin").join(name).is_file()
+}
+
+/// A match folder as the library's own names say it: the matches of one game, sorted.
+fn all_matches(w: &World) -> usize {
+    walkdir::WalkDir::new(w.dir.join("lib/Matches")).into_iter().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "3dheat")).count()
+}
+
+#[test]
+fn a_new_replay_is_converted_and_its_original_kept() {
+    let w = world("keep", json!({ "convert": true }));
+    jobs::start(&w.lib);
+    let p = w.write("whole-a.wrpl");
+    run(&w.lib);
+    assert_eq!(w.state(&p), ("kept".into(), None));
+    assert!(p.exists() && w.converted("whole-a").is_file());
+    // The match says what it was made from.
+    let b = std::fs::read(w.converted("whole-a")).unwrap();
+    let man = heat3d_core::container::Container::open(&b).unwrap().manifest;
+    let made = &man["extensions"]["3dheat/made-from"];
+    assert_eq!((made["converter"]["id"].as_str(), made["converter"]["version"].as_str(), made["game"]["version"].as_str()), (Some("heat3d-warthunder"), Some("0.1.0"), Some("1.2.3")));
+    assert_eq!((made["schemas"][0]["id"].as_str(), made["replay"]["name"].as_str()), (Some("3dheat-match"), Some("whole-a.wrpl")));
+    // Nothing is done twice.
+    assert_eq!(intake::look(&w.lib, NOW).unwrap(), Look::default());
+    assert_eq!(w.words(), ["kept"]);
+}
+
+#[test]
+fn a_file_still_being_written_waits() {
+    let w = world("writing", json!({ "convert": true }));
+    jobs::start(&w.lib);
+    use std::io::Write;
+    let p = w.replays.join("whole-b.wrpl");
+    let mut f = std::fs::File::create(&p).unwrap();
+    for k in 0..3 {
+        writeln!(f, "part {k}").unwrap();
+        f.flush().unwrap();
+        std::thread::sleep(Duration::from_millis(30));
+        intake::look(&w.lib, NOW).unwrap();
+        assert_eq!(w.state(&p).0, "new", "held open");
+    }
+    drop(f);
+    // Closed, but written to a moment ago: not before it was quiet long enough.
+    intake::look(&w.lib, NOW).unwrap();
+    let w2 = world("writing2", json!({ "convert": true }));
+    let q = w2.write("whole-c.wrpl");
+    for _ in 0..3 {
+        assert_eq!(intake::look(&w2.lib, Patience { quiet: 60_000, ..NOW }).unwrap().queued, 0);
+    }
+    assert_eq!(w2.state(&q).0, "new");
+    run(&w.lib);
+    assert_eq!(w.state(&p).0, "kept");
+}
+
+#[test]
+fn one_written_on_while_it_is_converted_is_converted_again() {
+    let w = world("grows", json!({ "convert": true, "after": "delete" }));
+    jobs::start(&w.lib);
+    let p = w.write("whole-wait.wrpl");
+    while w.lib.jobs.running.load(std::sync::atomic::Ordering::SeqCst) == 0 {
+        intake::look(&w.lib, NOW).unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    std::fs::write(&p, "made-up replay, and more of it").unwrap();
+    run(&w.lib);
+    // Deleted only after the second conversion.
+    let jobs: i64 = w.lib.reader().unwrap().query_row("SELECT count(*) FROM jobs WHERE state = 'done'", [], |r| r.get(0)).unwrap();
+    assert_eq!((jobs, w.state(&p).0.as_str()), (2, "deleted"));
+}
+
+#[test]
+fn a_verified_match_lets_its_original_go() {
+    let w = world("delete", json!({ "convert": true, "after": "delete" }));
+    jobs::start(&w.lib);
+    let p = w.write("whole-d.wrpl");
+    run(&w.lib);
+    assert_eq!(w.state(&p), ("deleted".into(), None));
+    assert!(!p.exists() && in_bin("whole-d.wrpl") && w.converted("whole-d").is_file());
+    // Logged before and after, with what it takes to know the file again.
+    assert_eq!(w.words(), ["deleting", "deleted"]);
+    assert_eq!(w.log()[1]["sha256"][0].as_str().unwrap().len(), 64);
+}
+
+#[test]
+fn a_doubtful_match_keeps_its_original() {
+    let w = world("doubt", json!({ "convert": true, "after": "delete" }));
+    jobs::start(&w.lib);
+    let all = [("nobody", "nobody"), ("incomplete", "incomplete|A message of the new game version is not read"), ("silent", "noVerdict"), ("uncounted", "uncounted"), ("lost", "lost")];
+    for (n, _) in all {
+        w.write(&format!("{n}.wrpl"));
+    }
+    let broken = w.write("damaged.wrpl");
+    let bad = w.write("bad.wrpl");
+    run(&w.lib);
+    for (n, why) in all {
+        let p = w.replays.join(format!("{n}.wrpl"));
+        assert_eq!(w.state(&p), ("doubtful".into(), Some(why.into())), "{n}");
+        assert!(p.exists() && w.converted(n).is_file(), "{n}");
+    }
+    // A broken match does not come into the library at all.
+    assert_eq!(w.state(&broken).0, "failed");
+    assert!(broken.exists() && !w.converted("damaged").exists());
+    assert!(w.state(&broken).1.unwrap().contains("checksum"), "{:?}", w.state(&broken));
+    assert_eq!(w.state(&bad).0, "failed");
+    assert!(bad.exists() && !w.words().iter().any(|l| l.starts_with("delet")));
+    // The page gets every one of them, with its reason.
+    assert_eq!(intake::notes(&w.lib, 50).unwrap()["replays"].as_array().unwrap().len(), 7);
+    let row = intake::overview(&w.lib).unwrap()["games"].as_array().unwrap().iter().find(|g| g["id"] == "warthunder").cloned().unwrap();
+    assert_eq!((row["doubtful"].as_i64(), row["failed"].as_i64(), row["done"].as_i64()), (Some(5), Some(2), Some(0)));
+}
+
+#[test]
+fn what_was_there_before_the_option_stays() {
+    let w = world("old", json!({}));
+    let old = w.write("whole-old.wrpl");
+    std::thread::sleep(Duration::from_millis(30));
+    w.lib.change_settings(&json!({ "replays": { "games": { "warthunder": { "convert": true } } } })).unwrap();
+    std::thread::sleep(Duration::from_millis(30));
+    let mid = w.write("whole-mid.wrpl");
+    std::thread::sleep(Duration::from_millis(30));
+    // Deleting comes on after `mid` was written, before it was converted.
+    w.lib.change_settings(&json!({ "replays": { "games": { "warthunder": { "after": "delete" } } } })).unwrap();
+    std::thread::sleep(Duration::from_millis(30));
+    let new = w.write("whole-new.wrpl");
+    jobs::start(&w.lib);
+    run(&w.lib);
+    assert!(row(&w.lib, &old).is_none(), "from before converting came on");
+    assert_eq!(w.state(&mid), ("kept".into(), Some("before".into())));
+    assert_eq!(w.state(&new).0, "deleted");
+    assert!(old.exists() && mid.exists());
+
+    // Picked by the user, the old one goes too, but not before it has a good match.
+    let id = heat3d_library::scan::add_files(&w.lib, &[old.clone()]).unwrap()[0];
+    let r = intake::originals(&w.lib, &[id], Pick::Delete).unwrap();
+    assert_eq!((r["done"].as_i64(), r["kept"][0]["reason"].as_str()), (Some(0), Some("notConverted")));
+    jobs::queue_convert(&w.lib, &[id], false).unwrap();
+    let t = Instant::now();
+    while !w.converted("whole-old").is_file() || w.lib.jobs.running.load(std::sync::atomic::Ordering::SeqCst) > 0 {
+        assert!(t.elapsed() < Duration::from_secs(30));
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let a = api::handle(&w.lib, "POST", "originals", "", json!({ "ids": [id], "action": "delete" }).to_string().as_bytes());
+    assert_eq!(a.status, 200);
+    assert!(!old.exists() && in_bin("whole-old.wrpl"));
+}
+
+#[test]
+fn originals_move_into_the_library() {
+    let w = world("move", json!({ "convert": true, "after": "move" }));
+    jobs::start(&w.lib);
+    std::fs::create_dir_all(w.dir.join("lib/Originals/War Thunder")).unwrap();
+    std::fs::write(w.dir.join("lib/Originals/War Thunder/whole-e.wrpl"), b"another").unwrap();
+    let p = w.write("whole-e.wrpl");
+    run(&w.lib);
+    assert_eq!(w.state(&p).0, "moved");
+    let to = w.dir.join("lib/Originals/War Thunder/whole-e (1).wrpl");
+    assert!(!p.exists() && to.is_file());
+    assert_eq!(std::fs::read(w.dir.join("lib/Originals/War Thunder/whole-e.wrpl")).unwrap(), b"another");
+    // The catalogue went with it, and still knows its match.
+    let (n, conv): (i64, i64) = w.lib.reader().unwrap().query_row("SELECT count(*), (SELECT count(*) FROM items m WHERE m.source = i.id) FROM items i WHERE name = 'whole-e (1).wrpl'", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+    assert_eq!((n, conv), (1, 1));
+}
+
+#[test]
+fn never_from_a_network_share() {
+    let w = world("share", json!({ "convert": true, "after": "delete" }));
+    let nas = machine().join("nas/share");
+    std::fs::create_dir_all(&nas).unwrap();
+    w.lib.change_settings(&json!({ "replays": { "games": { "warthunder": { "folders": [nas] } } } })).unwrap();
+    jobs::start(&w.lib);
+    let p = nas.join("whole-n.wrpl");
+    std::fs::write(&p, b"x").unwrap();
+    run(&w.lib);
+    assert_eq!(w.state(&p), ("kept".into(), Some("network".into())));
+    assert!(p.exists() && w.converted("whole-n").is_file());
+}
+
+#[test]
+fn a_full_disk_waits_and_goes_on() {
+    let w = world("fulldisk", json!({ "convert": true, "after": "delete", "output": machine().join("full/out") }));
+    jobs::start(&w.lib);
+    let p = w.write("whole-f.wrpl");
+    std::thread::sleep(Duration::from_millis(20));
+    intake::look(&w.lib, NOW).unwrap();
+    intake::look(&w.lib, NOW).unwrap();
+    assert_eq!(w.state(&p), ("waiting".into(), Some("diskFull".into())));
+    // Room again (another folder): it goes on by itself.
+    w.lib.change_settings(&json!({ "replays": { "games": { "warthunder": { "output": null } } } })).unwrap();
+    run(&w.lib);
+    assert_eq!(w.state(&p).0, "deleted");
+    assert!(w.converted("whole-f").is_file());
+}
+
+#[test]
+fn without_a_converter_it_waits() {
+    let w = world("noconv", json!({ "convert": true }));
+    let list = w.data.join("extractors/installed.json");
+    let had = std::fs::read(&list).unwrap();
+    std::fs::write(&list, r#"{"extractors":[]}"#).unwrap();
+    w.lib.reload_extractors().unwrap();
+    let p = w.write("whole-g.wrpl");
+    intake::look(&w.lib, NOW).unwrap();
+    intake::look(&w.lib, NOW).unwrap();
+    assert_eq!(w.state(&p), ("waiting".into(), Some("noConverter".into())));
+    std::fs::write(&list, had).unwrap();
+    w.lib.reload_extractors().unwrap();
+    jobs::start(&w.lib);
+    run(&w.lib);
+    assert_eq!(w.state(&p).0, "kept");
+}
+
+/// The app and the Watcher's companion look at the same folders at the same time.
+#[test]
+fn two_programs_convert_each_replay_once() {
+    let w = world("two", json!({ "convert": true, "after": "delete" }));
+    let other = open(&w.data);
+    for l in [&w.lib, &other] {
+        jobs::start(l);
+    }
+    let names: Vec<String> = (0..12).map(|k| format!("whole-two{k}.wrpl")).collect();
+    let all: Vec<PathBuf> = names.iter().map(|n| w.write(n)).collect();
+    std::thread::scope(|s| {
+        for l in [&w.lib, &other] {
+            s.spawn(move || run(l));
+        }
+    });
+    let n: i64 = w.lib.reader().unwrap().query_row("SELECT count(*) FROM jobs", [], |r| r.get(0)).unwrap();
+    assert_eq!((n, all_matches(&w)), (12, 12));
+    for p in &all {
+        assert_eq!(w.state(p).0, "deleted");
+    }
+    assert_eq!(w.words().iter().filter(|l| *l == "deleted").count(), 12);
+}
+
+/// The program ends in the middle of a conversion: the next one does it again, from the start.
+#[test]
+fn a_crash_while_converting() {
+    let w = world("crash", json!({ "convert": true, "after": "delete" }));
+    let p = w.write("whole-h.wrpl");
+    intake::look(&w.lib, NOW).unwrap();
+    std::thread::sleep(Duration::from_millis(20));
+    intake::look(&w.lib, NOW).unwrap();
+    // As a program that is gone left it: the job running, half a match in its folder.
+    w.lib.writer().unwrap().execute("UPDATE jobs SET state = 'running', owner = '1-gone'", []).unwrap();
+    let half = w.dir.join("lib/Matches/War Thunder/.staging/job-1-5/fake_map");
+    std::fs::create_dir_all(&half).unwrap();
+    std::fs::write(half.join("whole-h.3dheat"), b"half").unwrap();
+    let next = open(&w.data);
+    jobs::start(&next);
+    run(&next);
+    assert_eq!(w.state(&p).0, "deleted");
+    assert!(w.converted("whole-h").metadata().unwrap().len() > 100);
+    assert!(!w.dir.join("lib/Matches/War Thunder/.staging").exists());
+}
+
+/// Power lost after the match was written, before and after the original went.
+#[test]
+fn a_power_cut_between_converting_and_deleting() {
+    let w = world("power", json!({ "convert": true, "after": "delete" }));
+    jobs::start(&w.lib);
+    // Before: the match is there, the log says nothing yet, or already that it begins.
+    for (k, log) in [("whole-i.wrpl", false), ("whole-j.wrpl", true)] {
+        let p = w.write(k);
+        w.lib.change_settings(&json!({ "replays": { "games": { "warthunder": { "after": "keep" } } } })).unwrap();
+        run(&w.lib);
+        w.lib.change_settings(&json!({ "replays": { "games": { "warthunder": { "after": "delete", "deleteSince": 0 } } } })).unwrap();
+        // The stamp of a rule that was on when the replay was written.
+        stamp_back(&w);
+        let path = heat3d_library::normal_path(&p);
+        if log {
+            let job: i64 = w.lib.reader().unwrap().query_row("SELECT job FROM intake WHERE path = ?1", [path.to_string_lossy()], |r| r.get(0)).unwrap();
+            append(&w, json!({ "what": "deleting", "replay": path, "job": job }));
+        }
+        w.lib.writer().unwrap().execute("UPDATE intake SET state = 'settling', owner = '2-gone' WHERE path = ?1", [path.to_string_lossy()]).unwrap();
+        run(&w.lib);
+        assert_eq!(w.state(&p), ("deleted".into(), None), "{k}");
+        assert!(in_bin(k));
+    }
+    // And one whose match is damaged when the machine is back: the original stays.
+    let p = w.write("whole-k.wrpl");
+    w.lib.change_settings(&json!({ "replays": { "games": { "warthunder": { "after": "keep" } } } })).unwrap();
+    run(&w.lib);
+    w.lib.change_settings(&json!({ "replays": { "games": { "warthunder": { "after": "delete" } } } })).unwrap();
+    stamp_back(&w);
+    let m = w.converted("whole-k");
+    let len = m.metadata().unwrap().len();
+    std::fs::OpenOptions::new().write(true).open(&m).unwrap().set_len(len / 2).unwrap();
+    let path = heat3d_library::normal_path(&p);
+    w.lib.writer().unwrap().execute("UPDATE intake SET state = 'settling', owner = '2-gone' WHERE path = ?1", [path.to_string_lossy()]).unwrap();
+    run(&w.lib);
+    assert_eq!(w.state(&p).0, "failed");
+    assert!(p.exists());
+    // After: the original went, the catalogue does not know it yet.
+    let q = w.write("whole-l.wrpl");
+    let qp = heat3d_library::normal_path(&q);
+    w.lib.change_settings(&json!({ "replays": { "games": { "warthunder": { "after": "keep" } } } })).unwrap();
+    run(&w.lib);
+    append(&w, json!({ "what": "deleting", "replay": qp }));
+    std::fs::remove_file(&q).unwrap();
+    w.lib.writer().unwrap().execute("UPDATE intake SET state = 'settling', owner = '2-gone' WHERE path = ?1", [qp.to_string_lossy()]).unwrap();
+    run(&w.lib);
+    let state: String = w.lib.reader().unwrap().query_row("SELECT state FROM intake WHERE path = ?1", [qp.to_string_lossy()], |r| r.get(0)).unwrap();
+    assert_eq!(state, "deleted");
+}
+
+/// The store stamps a rule when it comes on; these tests need one from before the replay.
+fn stamp_back(w: &World) {
+    let f = w.data.join("library/settings.json");
+    let mut v: Value = serde_json::from_slice(&std::fs::read(&f).unwrap()).unwrap();
+    v["replays"]["games"]["warthunder"]["deleteSince"] = json!(1);
+    std::fs::write(&f, format!("{v} ")).unwrap();
+}
+
+fn append(w: &World, v: Value) {
+    use std::io::Write;
+    writeln!(std::fs::OpenOptions::new().append(true).create(true).open(w.data.join("library/originals.jsonl")).unwrap(), "{v}").unwrap();
+}
+
+/// Rainbow Six keeps a match as a folder with a file a round: one replay, one match, deleted whole.
+#[test]
+fn a_match_kept_as_a_folder() {
+    let w = world("rounds", json!({}));
+    w.lib.change_settings(&json!({ "replays": { "games": { "r6": { "convert": true, "after": "delete" } } } })).unwrap();
+    jobs::start(&w.lib);
+    std::thread::sleep(Duration::from_millis(20));
+    let m = w.dir.join("r6/Match-whole-1");
+    std::fs::create_dir_all(&m).unwrap();
+    for k in 1..4 {
+        std::fs::write(m.join(format!("whole-R0{k}.rec")), format!("round {k}")).unwrap();
+    }
+    run(&w.lib);
+    let id = heat3d_library::normal_path(&w.dir.join("r6")).join("Match-whole-1");
+    let state: (String, Option<String>) = w.lib.reader().unwrap().query_row("SELECT state, reason FROM intake WHERE path = ?1", [id.to_string_lossy()], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+    assert_eq!(state, ("deleted".into(), None));
+    assert!(!m.exists() && in_bin("whole-R01.rec") && in_bin("whole-R03.rec"));
+    assert!(w.dir.join("lib/Matches/Rainbow Six Siege/fake_map/Match-whole-1.3dheat").is_file());
+}
+
+#[test]
+fn off_means_off_and_changes_nothing() {
+    let w = world("off", json!({ "convert": true, "after": "delete" }));
+    jobs::start(&w.lib);
+    let p = w.write("whole-wait-off.wrpl");
+    while w.lib.jobs.running.load(std::sync::atomic::Ordering::SeqCst) == 0 {
+        intake::look(&w.lib, NOW).unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // Switched off while one is converted: that one ends well, and its original is left alone.
+    w.lib.change_settings(&json!({ "replays": { "games": { "warthunder": { "watch": false } } } })).unwrap();
+    run(&w.lib);
+    assert_eq!(w.state(&p).0, "kept");
+    assert!(p.exists() && w.converted("whole-wait-off").is_file());
+    let q = w.write("whole-q.wrpl");
+    run(&w.lib);
+    assert!(row(&w.lib, &q).is_none() && q.exists());
+}
+
+/// `3dheat library intake`, as the Watcher starts it: it converts, and ends when its input closes.
+#[test]
+fn the_companion_ends_with_its_input() {
+    let w = world("companion", json!({ "convert": true }));
+    let p = w.write("whole-r.wrpl");
+    let data = w.data.clone();
+    // Its input is this test's own, closed or empty: one round and the end, in either case.
+    let t = std::thread::spawn(move || intake::companion(&data, true));
+    let end = Instant::now() + Duration::from_secs(60);
+    while !t.is_finished() {
+        assert!(Instant::now() < end, "it does not end");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    t.join().unwrap().unwrap();
+    assert!(row(&w.lib, &p).is_some());
+}

@@ -255,7 +255,19 @@ export const lib = {
   mapStatus: (extractor?: string) => call<{ checked: Array<{ extractor: string; ok?: boolean; error?: string }> }>('POST', 'maps/status', { extractor }),
   extract: (extractor: string, game: string | null, maps: string[]) => call<{ job: number }>('POST', 'extract', { extractor, game, maps }),
   settings: () => call<{ settings: Settings; levels: string; dataDir: string; catalogue: string; jobLimit: number }>('GET', 'settings'),
-  setSettings: (s: Settings) => call('PUT', 'settings', s),
+  /** Changes only what the patch names (null takes a setting away): another window's changes stay. */
+  patchSettings: (p: Record<string, unknown>) => call<{ settings: Settings }>('PUT', 'settings', p),
+  replays: () => call<ReplaysAnswer>('GET', 'replays'),
+  replayNotes: () => call<{ replays: NoteRow[] }>('GET', 'replays/notes'),
+  /** The original replays of these matches, into the library's Originals folder or the recycle bin; each match is checked first. */
+  originals: (ids: number[], action: 'move' | 'delete') => call<{ done: number; kept: Array<{ id: number; name: string; reason: string }> }>('POST', 'originals', { ids, action }),
+  setup: () => call<SetupAnswer>('GET', 'setup'),
+  setupCheck: (path: string) => call<SetupCheck>('GET', 'setup/check', undefined, new URLSearchParams({ path })),
+  choose: (c: { root?: string; convert?: boolean }) => call<{ settings: Settings }>('POST', 'setup', c),
+  movePlan: () => call<MovePlan>('GET', 'setup/plan'),
+  moving: () => call<Moving>('GET', 'setup/move'),
+  startMove: (what: string[]) => call('POST', 'setup/move', { what }),
+  stopMove: () => call('POST', 'setup/move', { stop: true }),
   move: (ids: number[]) => call<{ moved: number; failed: Array<{ id: number; error: string }>; to: string }>('POST', 'move', { ids }),
   open: (ids: number[]) => call<{ files: OpenFile[]; skipped: Array<{ id: number; name: string; kind: string; conv?: Conv | null; missing?: boolean }> }>('POST', 'open', { ids }),
   /** The bookmarks (metres along the course) kept with these laps; `at` puts one list in place of theirs. */
@@ -280,6 +292,95 @@ export interface Settings {
   hashNetwork: boolean;
   rescanMinutes: number;
   levelsDir: string | null;
+  /** The library's one folder, when the user chose one. */
+  root?: string;
+}
+
+/** What becomes of a replay after its match was made from it and checked. */
+export type After = 'keep' | 'move' | 'delete';
+
+/** What counts for one game now (the core works it out of the default and the game's own words). */
+export interface ReplayRule {
+  watch: boolean;
+  convert: boolean;
+  after: After;
+  folders: string[];
+  output: string | null;
+  /** The game says something itself. */
+  own: boolean;
+}
+
+export interface GameRow {
+  id: string;
+  name: string;
+  found: boolean;
+  /** It writes replay files; false: the Watcher records it while it is played, so it is only watched or not. */
+  files: boolean;
+  live?: boolean;
+  rule: ReplayRule;
+  converter?: { id: string; name: string; installed: boolean; version: string | null } | null;
+  /** The folders the game writes to. */
+  folders?: string[];
+  output?: string;
+  waiting: number;
+  doubtful: number;
+  failed: number;
+  done: number;
+}
+
+export interface ReplaysAnswer {
+  games: GameRow[];
+  default: { watch: boolean; convert: boolean; after: After };
+  /** The file every move and deletion is written into. */
+  log: string;
+}
+
+export interface NoteRow {
+  path: string;
+  name: string;
+  game: string;
+  size: number;
+  state: 'new' | 'waiting' | 'doubtful' | 'failed' | 'kept';
+  reason: string | null;
+  at: number;
+}
+
+export interface SetupAnswer {
+  done: boolean;
+  root: string | null;
+  here: Array<{ what: string; path: string; files: number; bytes: number; more: boolean }>;
+  propose: string;
+  convert: boolean;
+  envLevels: string | null;
+}
+
+export interface SetupCheck {
+  path: string;
+  error: string | null;
+  exists: boolean;
+  empty: boolean;
+  library: boolean;
+  free: number | null;
+  little: boolean;
+  system: boolean;
+  network: boolean;
+  removable: boolean;
+}
+
+export interface MovePlan {
+  parts: Array<{ what: string; from: string; files: number; bytes: number; taken: number }>;
+  fits?: boolean;
+}
+
+export interface Moving {
+  running: boolean;
+  done: number;
+  total: number;
+  bytes: number;
+  totalBytes: number;
+  leftCount: number;
+  left: Array<{ path: string; reason: string }>;
+  error: string | null;
 }
 
 export interface ItemDetail extends Item {
