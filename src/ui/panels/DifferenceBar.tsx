@@ -62,7 +62,7 @@ export function DifferenceBar() {
     ...(cols.round ? [{ value: 'round', label: t(cols.match ? 'heat.diffBar.wonRound' : 'heat.diffBar.won'), title: t('heat.diffBar.wonTitle', { column: cols.round }) }] : []),
     ...(cols.match ? [{ value: 'match', label: t('heat.diffBar.wonMatch'), title: t('heat.diffBar.wonTitle', { column: cols.match }) }] : []),
     ...(rounds ? [{ value: 'rounds', label: t('heat.diffBar.rounds'), title: t('heat.diffBar.roundsTitle') }] : []),
-    ...(what === 'other' ? [{ value: 'other', label: t('heat.diffBar.other'), title: t('heat.diffBar.otherTitle') }] : []),
+    ...(what === 'other' ? [{ value: 'other', label: split.kind === 'categories' && split.pair ? t('docks.counted.pair', { a: split.pair.groups[0].label, b: split.pair.groups[1].label }) : t('heat.diffBar.other'), title: t('heat.diffBar.otherTitle') }] : []),
   ];
   const scaling: Scaling = !shares ? 'counts' : per === 'matches' && hasMatches ? 'matches' : 'rows';
   const scale = (v: Scaling) => st.patchHeat(v === 'counts' ? { splitShares: false } : { splitShares: true, splitPer: v });

@@ -388,3 +388,206 @@
   width: auto;
   max-width: 220px;
 }
+
+/* A group's card (GroupEditor.tsx). */
+.vs-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: none;
+}
+
+.vs-dot.on {
+  border-color: var(--text-dim);
+}
+
+.vs-dot i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+}
+
+.vs-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.vs-line > span {
+  flex: none;
+  width: 58px;
+  padding-top: 3px;
+  color: var(--text-dim);
+}
+
+.vs-line > select {
+  flex: 1;
+  min-width: 0;
+}
+
+.vs-areas,
+.vs-conds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.vs-conds {
+  margin-top: 6px;
+}
+
+.vs-areas .vs-chip,
+.vs-cond {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+}
+
+.vs-areas .vs-chip.on {
+  border-color: var(--accent);
+}
+
+.vs-cond > button:first-child {
+  overflow: hidden;
+  min-width: 0;
+  border: none;
+  background: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vs-cond > .vs-x {
+  flex: none;
+  border: none;
+  background: none;
+}
+
+.vs-cond-edit {
+  margin-top: 6px;
+  padding: 6px;
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
+}
+
+.vs-cond-edit input[type='search'] {
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 4px;
+}
+
+.vs-setup .vs-cond-edit input[type='number'] {
+  width: 84px;
+  margin-left: 4px;
+}
+
+.vs-values {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 170px;
+  overflow-y: auto;
+}
+
+.vs-values label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vs-group details {
+  margin-top: 6px;
+  color: var(--text-dim);
+}
+
+.vs-onmap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vs-onmap select {
+  max-width: 130px;
+}
+
+.vs-expert {
+  display: block;
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+.vs-fewnote {
+  margin-top: 6px;
+  color: var(--warm);
+}
+
+.vs-experts {
+  margin-top: 10px;
+}
+
+.vs-experts summary {
+  cursor: pointer;
+}
+
+.vs-expert-line {
+  display: flex;
+  gap: 10px;
+  max-width: 760px;
+  margin-top: 6px;
+  line-height: 1.45;
+}
+
+.vs-expert-line b {
+  flex: none;
+  width: 110px;
+}
+
+.vs-expert-line span {
+  color: var(--text-dim);
+}
+
+/* The groups side by side: the statistics' names stay while the groups scroll. */
+.vs-cols-table tbody th {
+  position: sticky;
+  left: -10px;
+  z-index: 1;
+  background: var(--cmp-surface);
+}
+
+.vs-cols-table thead th {
+  vertical-align: top;
+}
+
+.vs-cols-table thead th.on {
+  background: var(--accent-fill);
+}
+
+.vs-gname {
+  display: inline-flex;
+  align-items: center;
+  max-width: 220px;
+}
+
+.vs-sample {
+  display: block;
+  color: var(--text-dim);
+  font-size: 11px;
+  font-weight: normal;
+}
+
+.vs-sub .vs-sample {
+  display: inline;
+  margin-left: 6px;
+}
+
+.vs-sample.few {
+  color: var(--warm);
+}

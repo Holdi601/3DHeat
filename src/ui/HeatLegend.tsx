@@ -23,6 +23,7 @@ import { roundsOfSplit } from '../match/roundSplit';
 import { useSplitStatus } from '../state/splitStatus';
 import { useTileHeat } from '../render/heatTiles/tileHeat';
 import { useStore } from '../state/store';
+import { pairSideOf } from '../versus/pair';
 import type { ColorStop } from '../state/types';
 import { useEngine } from './EngineContext';
 import { useShell } from './shell/shellStore';
@@ -141,8 +142,9 @@ export function HeatLegend() {
     const names = ix.map((i) => String(labels[i] ?? i));
     return names.length > 2 ? t('heat.legend.teams', { first: names[0], more: names.length - 1 }) : names.join(', ');
   };
-  const plusName = wl ? t('heat.legend.won') : two ? t('heat.diffBar.round', { n: int(two[0]) }) : split.kind === 'teams' ? teamNames(positiveTeams) || '+' : t('heat.legend.plus');
-  const minusName = wl ? t('heat.legend.lost') : two ? t('heat.diffBar.round', { n: int(two[1]) }) : split.kind === 'teams' ? teamNames(negativeTeams) || '−' : t('heat.legend.minus');
+  const pair = split.kind === 'categories' ? split.pair : undefined;
+  const plusName = pair ? pair.groups[pairSideOf(split as { positive: number[]; negative: number[] }) === 'second' ? 1 : 0].label : wl ? t('heat.legend.won') : two ? t('heat.diffBar.round', { n: int(two[0]) }) : split.kind === 'teams' ? teamNames(positiveTeams) || '+' : t('heat.legend.plus');
+  const minusName = pair ? (pairSideOf(split as { positive: number[]; negative: number[] }) === 'both' ? pair.groups[1].label : '—') : wl ? t('heat.legend.lost') : two ? t('heat.diffBar.round', { n: int(two[1]) }) : split.kind === 'teams' ? teamNames(negativeTeams) || '−' : t('heat.legend.minus');
 
   let ticks: { at: number; text: string }[];
   if (rate) {

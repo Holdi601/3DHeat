@@ -606,5 +606,18 @@
   "docks.mapCheck.note": "Worked out here from the level's box and the positions. A recording that covers only part of a big level can still be right.",
   "docks.analyse.map": "The map",
   "docks.page.ask": "Ask",
-  "docks.page.askBack": "Back to the page"
+  "docks.page.askBack": "Back to the page",
+  "docks.counted.pair": "{a} against {b}",
+  "docks.area.label": "Drawing an area",
+  "docks.area.step": "Step {n} of 2",
+  "docks.area.first": "Click the corners on the ground, as many as you like.",
+  "docks.area.more": "{count, plural, one {# corner.} other {# corners.}} At least three are needed.",
+  "docks.area.close": "{count, plural, one {# corner.} other {# corners.}} Click the first one again, or press Enter, to close the shape.",
+  "docks.area.back": "Take back the last corner",
+  "docks.area.closeIt": "Close the shape",
+  "docks.area.cancel": "Cancel",
+  "docks.area.pull": "Pull it up: drag the yellow handles, or type the heights.",
+  "docks.area.whole": "Whole height",
+  "docks.area.wholeTitle": "Everything above and below counts too",
+  "docks.area.done": "Done"
 }

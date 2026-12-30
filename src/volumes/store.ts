@@ -2,8 +2,8 @@
  * The volumes the user has drawn, what is selected and being drawn, how they
  * filter the views, and an undo history.
  *
- * Saved per dataset in localStorage: loading the same data again brings its
- * volumes back, and a different dataset starts with its own (empty) set. The
+ * Saved in localStorage: per map where the load says which map it is on
+ * (`forMap`), so the next match there has the same areas, else per dataset. The
  * history holds whole volume lists - they are a handful of small objects, so a
  * copy per edit is simpler and safer than inverse operations.
  */
@@ -26,6 +26,8 @@ const HISTORY_LIMIT = 100;
 export interface VolumeState {
   /** Which dataset the volumes belong to, or null before any is loaded. */
   datasetKey: string | null;
+  /** The map they are kept for, or null: then for the dataset alone. */
+  mapKey: string | null;
   volumes: Volume[];
   selected: string | null;
   filter: VolumeFilter;
@@ -59,9 +61,15 @@ export interface VolumeState {
   redo: () => void;
   /** Switch to another dataset's saved volumes (`mirrored`: the key it had in mirror image, `mirroredKey`). */
   loadFor: (key: string | null, mirrored?: string) => void;
+  /** The load is on this map: its areas come, and the list is the map's from now on. */
+  forMap: (map: string) => void;
 }
 
 const STORAGE_PREFIX = '3dheat.volumes.';
+const MAP_PREFIX = '3dheat.areas.map.';
+
+/** A map's name in the store: the same map under another game is another place. */
+export const areaMapKey = (game: string | null, map: string): string => `${(game ?? '').toLowerCase()}|${map.trim().toLowerCase()}`;
 
 /** A key naming a dataset across reloads: its name, size and extent - nothing that changes with settings. */
 export function datasetKey(d: Dataset): string {
@@ -108,10 +116,25 @@ function readSaved(key: string, mirrored?: string): { volumes: Volume[]; filter:
   }
 }
 
-function save(key: string | null, volumes: Volume[], filter: VolumeFilter): void {
+function readMap(map: string): Volume[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(MAP_PREFIX + map) ?? '{}') as { volumes?: unknown };
+    return Array.isArray(v.volumes) ? (v.volumes as Volume[]).filter(isVolume) : [];
+  } catch {
+    return [];
+  }
+}
+
+function save(key: string | null, map: string | null, volumes: Volume[], filter: VolumeFilter): void {
   if (!key) return;
   try {
-    if (volumes.length === 0) localStorage.removeItem(STORAGE_PREFIX + key);
+    if (map) {
+      if (volumes.length === 0) localStorage.removeItem(MAP_PREFIX + map);
+      else localStorage.setItem(MAP_PREFIX + map, JSON.stringify({ volumes }));
+      // The list is the map's; what is the dataset's own is only how it filters.
+      volumes = [];
+    }
+    if (volumes.length === 0 && (!map || filter === 'off')) localStorage.removeItem(STORAGE_PREFIX + key);
     else localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify({ volumes, filter }));
   } catch {
     // Private windows and full storage: the volumes last this session.
@@ -140,6 +163,7 @@ export const useVolumeStore = create<VolumeState>((set, get) => {
   };
   return {
     datasetKey: null,
+    mapKey: null,
     volumes: [],
     selected: null,
     filter: 'off',
@@ -234,7 +258,15 @@ export const useVolumeStore = create<VolumeState>((set, get) => {
     loadFor: (key, mirrored) => {
       if (key === get().datasetKey) return;
       const saved = key ? readSaved(key, mirrored) : { volumes: [], filter: 'off' as VolumeFilter };
-      set({ datasetKey: key, volumes: saved.volumes, filter: saved.filter, selected: null, drawing: null, past: [], future: [] });
+      set({ datasetKey: key, mapKey: null, volumes: saved.volumes, filter: saved.filter, selected: null, drawing: null, past: [], future: [] });
+    },
+    forMap: (map) => {
+      const s = get();
+      if (!s.datasetKey || s.mapKey === map) return;
+      const there = readMap(map);
+      const ids = new Set(there.map((v) => v.id));
+      // Drawn on this data before its map was known: they join the map's.
+      set({ mapKey: map, volumes: [...there, ...s.volumes.filter((v) => !ids.has(v.id))] });
     },
   };
 });
@@ -242,11 +274,11 @@ export const useVolumeStore = create<VolumeState>((set, get) => {
 // Saved whenever the list or the filter changes, under the dataset they belong to.
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 useVolumeStore.subscribe((s, prev) => {
-  if (s.volumes === prev.volumes && s.filter === prev.filter) return;
+  if (s.volumes === prev.volumes && s.filter === prev.filter && s.mapKey === prev.mapKey) return;
   if (s.datasetKey !== prev.datasetKey) return;
   if (saveTimer) clearTimeout(saveTimer);
-  const { datasetKey: key, volumes, filter } = s;
-  saveTimer = setTimeout(() => save(key, volumes, filter), 300);
+  const { datasetKey: key, mapKey, volumes, filter } = s;
+  saveTimer = setTimeout(() => save(key, mapKey, volumes, filter), 300);
 });
 
 // Each dataset brings its own volumes.

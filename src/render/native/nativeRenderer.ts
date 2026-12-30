@@ -50,6 +50,7 @@ import {
 import { TEAM_LIGHTNESS, teamPaletteIndex } from '../colors';
 import { filterColumnData, packFilterTable, packSignTables } from '../filterTables';
 import { UNDER_COLUMN } from '../../cut/under';
+import { isPairColumn, PAIR_CORE } from '../../versus/pair';
 import { CURVE_LUT_SIZE } from '../../state/curve';
 import { MAX_GPU_VOLUMES, VOLUME_BLOCK_FLOATS } from '../../volumes/gpu';
 import { MAX_ZONES, ZONE_MIN_PX, ZONE_STATE_FLOATS, ZONE_VERTEX_FLOATS } from '../zoneShaders';
@@ -862,10 +863,15 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
     const ds = this.dataset;
     if (!ds) return;
     for (const f of filters) {
-      // The core reads its own data's columns; the under ground is worked out here.
-      if (ds.native && f.column !== UNDER_COLUMN) continue;
+      // The core reads its own data's columns; the under ground and two groups set against each other are worked out here.
+      const pair = isPairColumn(f.column);
+      if (ds.native && f.column !== UNDER_COLUMN && !pair) continue;
+      // Not worked out yet: asked again once it is (the rule is set anew then).
+      if (pair && !filterColumnData(ds, f.column)) continue;
       const name = coreColumnName(f.column);
       if (this.sentColumns.has(name)) continue;
+      // The core keeps one pair (`add_column`): the one before is sent again when it is wanted again.
+      if (pair) for (const n of this.sentColumns) if (n.startsWith(PAIR_CORE)) this.sentColumns.delete(n);
       this.sentColumns.add(name);
       const src = filterColumnData(ds, f.column);
       const chunks = Math.ceil(ds.count / CHUNK_ROWS);

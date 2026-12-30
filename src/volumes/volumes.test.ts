@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parquetReadObjects } from 'hyparquet';
 import type { Dataset } from '../state/types';
 import {
@@ -15,6 +15,7 @@ import {
   volumeFilter,
   volumesFromJson,
   volumesToJson,
+  wholeHeight,
   type Volume,
   type VolumeShape,
 } from './volume';
@@ -23,7 +24,8 @@ import { computeStats, FULL_SCOPE, SELECTION_ID } from './stats';
 import { BlobSink, exportTest, selectRows, statsCsv, writeRows } from './export';
 import { fitHeights } from './fit';
 import { VolumeGestures, rayToVertical, type GestureHost } from './gestures';
-import { useVolumeStore } from './store';
+import { mapOfData } from '../ui/panels/areaMaps';
+import { areaMapKey, useVolumeStore } from './store';
 
 const vol = (shape: VolumeShape, op: 'include' | 'exclude' = 'include', id = Math.random().toString(36)): Volume => ({
   id,
@@ -396,6 +398,109 @@ describe('drawing', () => {
     const v = useVolumeStore.getState().volumes;
     expect(v.length).toBe(1);
     expect(v[0].shape.kind === 'prism' && v[0].shape.points.length).toBe(4);
+  });
+
+  const mods = { shift: false, alt: false };
+  const square = () => useVolumeStore.getState().add({ kind: 'prism', points: [[0, 0], [100, 0], [100, 100], [0, 100]], floor: 0, ceil: 5 });
+  const corners = () => {
+    const s = useVolumeStore.getState().volumes[0].shape;
+    return s.kind === 'prism' ? s.points : [];
+  };
+
+  it('a press on an edge puts a corner there, dragged where it is wanted; one undo takes it back', () => {
+    const g = new VolumeGestures(host(null));
+    square();
+    expect(g.down(50, 1, mods)).toBe(true);
+    g.move(50, -30, mods);
+    g.up(50, -30, mods);
+    expect(corners()).toEqual([[0, 0], [50, -30], [100, 0], [100, 100], [0, 100]]);
+    useVolumeStore.getState().undo();
+    expect(corners().length).toBe(4);
+    // Pressed without a drag it stays on the edge, and is one step of the history too.
+    g.down(99, 40, mods);
+    g.up(99, 40, mods);
+    expect(corners()[2]).toEqual([100, 40]);
+    useVolumeStore.getState().undo();
+    expect(corners().length).toBe(4);
+    // Inside is still the body, a corner still the corner.
+    g.down(50, 50, mods);
+    g.move(60, 50, mods);
+    g.up(60, 50, mods);
+    expect(corners()[0]).toEqual([10, 0]);
+    expect(corners().length).toBe(4);
+  });
+
+  it('Delete over a corner takes that corner, never below three; elsewhere the whole area', () => {
+    const g = new VolumeGestures(host(null));
+    const del = { code: 'Delete', key: 'Delete', ctrlKey: false, metaKey: false, shiftKey: false, altKey: false };
+    square();
+    g.move(100, 100, mods);
+    g.key(del);
+    expect(corners()).toEqual([[0, 0], [100, 0], [0, 100]]);
+    g.move(300, 300, mods);
+    g.key(del);
+    expect(useVolumeStore.getState().volumes.length).toBe(0);
+  });
+
+  it('the bar closes a shape and takes a corner back', () => {
+    const g = new VolumeGestures(host(null));
+    useVolumeStore.getState().startDraw('polygon');
+    for (const [x, y] of [[0, 0], [100, 0], [100, 100], [30, 200]]) g.down(x, y, mods);
+    g.backOne();
+    g.close();
+    expect(corners()).toEqual([[0, 0], [100, 0], [100, 100]]);
+  });
+
+  it('whole height reaches past everything in the data', () => {
+    const [lo, hi] = wholeHeight({ minY: -3, maxY: 40 }, 0, 5);
+    expect(lo).toBeLessThan(-3);
+    expect(hi).toBeGreaterThan(40);
+    expect(wholeHeight(null, 0, 5)[1]).toBeGreaterThan(5);
+  });
+
+  it('areas belong to the map: the next match there has them, another map has not', () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+    vi.useFakeTimers();
+    try {
+      const st = () => useVolumeStore.getState();
+      const ridge = areaMapKey('some game', 'Ridge');
+      st().loadFor('match 1');
+      const before = square();
+      vi.runAllTimers();
+      // The map is known a moment after the data: what is there already becomes the map's.
+      st().forMap(ridge);
+      const second = st().add(box(5, 1, 5, 4, 2, 4));
+      vi.runAllTimers();
+      st().loadFor('match 2');
+      expect(st().volumes).toEqual([]);
+      st().forMap(areaMapKey('Some Game', ' ridge '));
+      expect(st().volumes.map((v) => v.id)).toEqual([before.id, second.id]);
+      st().remove(before.id);
+      vi.runAllTimers();
+      st().loadFor('match 3');
+      st().forMap(areaMapKey('some game', 'Ford'));
+      expect(st().volumes).toEqual([]);
+      // Back on the first data: what was taken away on the second is gone here too.
+      st().loadFor('match 1');
+      st().forMap(ridge);
+      expect(st().volumes.map((v) => v.id)).toEqual([second.id]);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+      useVolumeStore.setState({ datasetKey: null, mapKey: null, volumes: [], selected: null, past: [], future: [] });
+    }
+  });
+
+  it('data that says no map never takes the map of the data before it', () => {
+    const wanted = { game: 'g', map: 'Ridge' };
+    const first = mapOfData(wanted, false, 'a', null);
+    expect(first).toEqual({ wanted, data: 'a' });
+    expect(mapOfData(wanted, true, 'a', null)).toBeNull();
+    expect(mapOfData(wanted, false, 'a', first)).not.toBeNull();
+    expect(mapOfData(wanted, false, 'b', first)).toBeNull();
+    expect(mapOfData({ ...wanted }, false, 'b', first)).not.toBeNull();
+    expect(mapOfData({ game: 'g', map: null }, false, 'b', first)).toBeNull();
   });
 
   it('finds the height under a ray on a vertical line', () => {

@@ -41,6 +41,7 @@ import { GpuPlants, type PlantAtlas, type PlantIndices } from './plants';
 import type { PlantPlan } from '../plants';
 import { filterColumnData, packFilterTable, packSignTables, PERSON_FILTER_COLUMN } from '../filterTables';
 import { UNDER_COLUMN } from '../../cut/under';
+import { isPairColumn } from '../../versus/pair';
 import { FilterStaging, type StageOps } from '../filterStaging';
 import {
   CHUNK_ROWS,
@@ -415,7 +416,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     // A chunk given back has nothing to stage.
     resident: (c, column) => !!this.chunks[c]?.evicted || this.filterColumns.has(`${c}:${column}`),
     source: (column) => (this.dataset ? filterColumnData(this.dataset, column) : null),
-    ready: (c, column) => !this.fullNative || column === UNDER_COLUMN || this.coreColumnReady(c, column),
+    ready: (c, column) => !this.fullNative || column === UNDER_COLUMN || isPairColumn(column) || this.coreColumnReady(c, column),
     reserve: (c) => {
       const bytes = Math.max(4, this.chunks[c].rows * 4);
       if (this.gpuBytesUsed + bytes > this.gpuBudgetBytes) this.evictFilterColumns(new Set(), bytes);

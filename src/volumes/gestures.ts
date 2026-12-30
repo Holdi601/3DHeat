@@ -9,7 +9,8 @@
  * or a click on its first point. A selected volume shows handles: drag the
  * body to move it over the ground, corners and points to reshape it, the top
  * and bottom to set its heights, the outer handle to turn it; Alt+drag moves a
- * copy. Delete removes it, Ctrl+Z / Ctrl+Y undo and redo, Esc cancels.
+ * copy. A press on a polygon's edge puts a corner there, and Delete over a corner
+ * takes that one away. Delete elsewhere removes the volume, Ctrl+Z / Ctrl+Y undo and redo, Esc cancels.
  *
  * Host-agnostic: the host turns screen positions into ground points and world
  * points back into screen positions (the engine for the 3D view, the map's
@@ -23,12 +24,14 @@ type KeyPress = Pick<KeyboardEvent, 'code' | 'key' | 'ctrlKey' | 'metaKey' | 'sh
 import { defaultSize, fitHeights, verticalExtent } from './fit';
 import { selectedVolume, useVolumeStore, type DrawKind } from './store';
 import {
+  addVertex,
   dragCorner,
   dragHeight,
   dragRadius,
   dragVertex,
   footprintHolds,
   regularPolygon,
+  removeVertex,
   rotateShape,
   shapeAnchor,
   shapeFootprint,
@@ -63,12 +66,14 @@ export interface Mods {
 
 /** How near, in pixels, a press must be to a handle or a polygon's first point. */
 const HANDLE_PX = 10;
+/** How near, in pixels, a press must be to an edge to put a corner on it. */
+const EDGE_PX = 6;
 /** Under this many pixels a draw drag is a click, which places a default-sized shape. */
 const CLICK_PX = 5;
 
 type Drag =
   | { kind: 'draw'; tool: Exclude<DrawKind, 'polygon'>; from: Vec3; sx: number; sy: number; shape: VolumeShape | null }
-  | { kind: 'handle'; id: string; handle: Handle; from: Vec3 | null; start: VolumeShape; sx: number; sy: number; moved: boolean };
+  | { kind: 'handle'; id: string; handle: Handle; from: Vec3 | null; start: VolumeShape; sx: number; sy: number; moved: boolean; /** The press put this corner there. */ made?: boolean };
 
 export class VolumeGestures {
   private drag: Drag | null = null;
@@ -136,6 +141,34 @@ export class VolumeGestures {
     return best;
   }
 
+  /** The edge of a polygon's outline within reach, and the point on it. */
+  private edgeAt(v: Volume, sx: number, sy: number): { after: number; at: Vec3 } | null {
+    if (v.shape.kind !== 'prism') return null;
+    const { points, floor } = v.shape;
+    let best: { after: number; at: Vec3 } | null = null;
+    let bestD = EDGE_PX;
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i];
+      const q = points[(i + 1) % points.length];
+      const a = this.host.toScreen([p[0], floor, p[1]]);
+      const b = this.host.toScreen([q[0], floor, q[1]]);
+      if (!a || !b) continue;
+      const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+      const l = dx * dx + dy * dy;
+      const k = l > 0 ? Math.max(0, Math.min(1, ((sx - a[0]) * dx + (sy - a[1]) * dy) / l)) : 0;
+      const d = Math.hypot(a[0] + k * dx - sx, a[1] + k * dy - sy);
+      if (d >= bestD) continue;
+      // Where the pointer is on the floor's plane, put on the edge: the screen's share of it is not the ground's.
+      const g = this.host.plane(sx, sy, floor);
+      const [ex, ez] = [q[0] - p[0], q[1] - p[1]];
+      const e2 = ex * ex + ez * ez;
+      const s = g && e2 > 0 ? Math.max(0.02, Math.min(0.98, ((g[0] - p[0]) * ex + (g[2] - p[1]) * ez) / e2)) : 0.5;
+      best = { after: i, at: [p[0] + ex * s, floor, p[1] + ez * s] };
+      bestD = d;
+    }
+    return best;
+  }
+
   /** The visible volume whose footprint is under a screen position: the smallest, so nested ones can be picked. */
   volumeAt(sx: number, sy: number): Volume | null {
     const g = this.host.ground(sx, sy);
@@ -185,6 +218,16 @@ export class VolumeGestures {
     const sel = selectedVolume(st);
     if (!sel || !sel.visible) return false;
     let handle = this.handleAt(sel, sx, sy);
+    const edge = handle || mods.alt ? null : this.edgeAt(sel, sx, sy);
+    if (edge && sel.shape.kind === 'prism') {
+      st.checkpoint();
+      const shape = addVertex(sel.shape, edge.after, edge.at[0], edge.at[2]);
+      st.update(sel.id, { shape }, false);
+      // In the hand at once: the corner goes where the press is dragged. A press alone leaves it on the edge.
+      this.drag = { kind: 'handle', id: sel.id, handle: { kind: 'vertex', index: edge.after + 1, at: edge.at }, from: null, start: shape, sx, sy, moved: false, made: true };
+      this.bump();
+      return true;
+    }
     if (!handle) {
       const g = this.host.ground(sx, sy);
       if (g && footprintHolds(sel.shape, g[0], g[2])) handle = { kind: 'move', index: 0, at: shapeAnchor(sel.shape) };
@@ -248,7 +291,7 @@ export class VolumeGestures {
         // One shape per pick of the tool: the next drag edits or moves the camera.
         st.cancelDraw();
       }
-    } else if (!drag.moved) {
+    } else if (!drag.moved && !drag.made) {
       // A press and release on the selected volume without moving: nothing
       // changed, so drop the checkpoint taken for it.
       useVolumeStore.setState((s) => ({ past: s.past.slice(0, -1) }));
@@ -329,6 +372,13 @@ export class VolumeGestures {
       return true;
     }
     if ((hit('volRemove', ev) || hit('volPoint', ev)) && st.selected && !this.drag) {
+      const sel = selectedVolume(st);
+      if (this.hover?.kind === 'vertex' && sel?.shape.kind === 'prism' && sel.shape.points.length > 3) {
+        st.update(sel.id, { shape: removeVertex(sel.shape, this.hover.index) });
+        this.hover = null;
+        this.bump();
+        return true;
+      }
       st.remove(st.selected);
       this.bump();
       return true;
@@ -348,6 +398,16 @@ export class VolumeGestures {
     this.poly = [];
     this.cursor = null;
     useVolumeStore.getState().cancelDraw();
+    this.bump();
+  }
+
+  /** The bar's own buttons: close what has been clicked, or take the last corner back. */
+  close(): void {
+    if (this.poly.length >= 3) this.finishPolygon();
+  }
+
+  backOne(): void {
+    if (this.poly.length) this.poly.pop();
     this.bump();
   }
 

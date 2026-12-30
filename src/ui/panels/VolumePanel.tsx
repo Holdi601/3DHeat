@@ -11,11 +11,12 @@ import { CompareButton, CompareWindow } from '../compare/ComparePanel';
 import { BreakdownButton } from '../breakdown/BreakdownPanel';
 import { VersusButton } from '../versus/VersusPanel';
 import { downloadBlob, exportTest, saveSink, selectRows, statsCsv, statsJson, writeRows, type ExportFormat } from '../../volumes/export';
-import { shapeHeights, volumesFromJson, volumesToJson, withHeights, type Volume, type VolumeFilter } from '../../volumes/volume';
+import { shapeHeights, volumesFromJson, volumesToJson, wholeHeight, withHeights, type Volume, type VolumeFilter } from '../../volumes/volume';
 import { SortControl, SortTh } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
 import { useContourPrefs } from '../../render/volumeContours';
 import { VolumeCharts } from '../signs/VolumeCharts';
+import { AreaGroup } from '../versus/AreaGroup';
 import { SubsetNote } from './WholeMatches';
 
 /** The lines where the volumes cut the level (render/volumeContours.ts): on or off, and how wide. */
@@ -221,6 +222,7 @@ export function VolumePanel() {
         <VolumeRow key={v.id} v={v} selected={v.id === selected} dropped={dropped.has(v.id)} />
       ))}
       {sel && <VolumeEditor v={sel} />}
+      {dataset && sel && <AreaGroup v={sel} />}
 
       <div className="row" style={{ flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
         <button disabled={vs.past.length === 0} onClick={vs.undo} title={t('volumes.io.undoTitle')}>
@@ -350,6 +352,7 @@ function VolumeRow({ v, selected, dropped }: { v: Volume; selected: boolean; dro
 /** Typed heights and turn for the selected volume. */
 function VolumeEditor({ v }: { v: Volume }) {
   const vs = useVolumeStore.getState();
+  const bounds = useStore((s) => s.dataset?.bounds ?? null);
   const [floor, ceil] = shapeHeights(v.shape);
   const s = v.shape;
   const deg = 180 / Math.PI;
@@ -357,6 +360,11 @@ function VolumeEditor({ v }: { v: Volume }) {
     <div style={{ marginTop: 4 }}>
       <NumberField label={t('volumes.edit.floor')} value={Number(floor.toFixed(3))} onChange={(f) => vs.update(v.id, { shape: withHeights(s, f, ceil) })} />
       <NumberField label={t('volumes.edit.ceil')} value={Number(ceil.toFixed(3))} onChange={(c) => vs.update(v.id, { shape: withHeights(s, floor, c) })} />
+      {s.kind !== 'sphere' && (
+        <button title={t('docks.area.wholeTitle')} onClick={() => vs.update(v.id, { shape: withHeights(s, ...wholeHeight(bounds, floor, ceil)) })}>
+          {t('docks.area.whole')}
+        </button>
+      )}
       {s.kind === 'box' && (
         <>
           <NumberField label={t('volumes.edit.yaw')} value={Number((s.yaw * deg).toFixed(2))} onChange={(a) => vs.update(v.id, { shape: { ...s, yaw: a / deg } })} />

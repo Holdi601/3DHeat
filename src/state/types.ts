@@ -9,6 +9,7 @@
 
 import { sayingTable, type Msg } from '../data/msg';
 import type { RowFilterClause } from '../data/rowFilter';
+import type { PairRecipe } from '../versus/pair';
 
 export type TimeUnit =
   | 'seconds'
@@ -552,9 +553,10 @@ export type SplitRule =
   /**
    * By value sets over a categorical column — one value or several per side. With `labels`
    * the indices are into it (heat from tiles alone: the values the tile pyramid names), and
-   * a load's rows are matched by value; else into the column's categories.
+   * a load's rows are matched by value; else into the column's categories. With `pair` the column is
+   * two groups of the Compare window, worked out from the recipe where it is drawn (`versus/pair.ts`).
    */
-  | { kind: 'categories'; column: string; positive: number[]; negative: number[]; labels?: string[] }
+  | { kind: 'categories'; column: string; positive: number[]; negative: number[]; labels?: string[]; pair?: PairRecipe }
   /** By value ranges over a numeric column. */
   | {
       kind: 'range';

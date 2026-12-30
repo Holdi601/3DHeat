@@ -1385,6 +1385,14 @@ impl Renderer {
 
     pub fn add_column(&mut self, chunk: usize, name: String, buffer: wgpu::Buffer) {
         if let Some(Some(c)) = self.chunks.get_mut(chunk) {
+            // Two groups set against each other: the pair before it goes, or every edit of a group kept its rows here.
+            if name.starts_with("@pair:") {
+                let gone: Vec<String> = c.columns.keys().filter(|k| k.starts_with("@pair:")).cloned().collect();
+                for k in gone {
+                    let old = c.columns.remove(&k).map_or(0, |b| b.size());
+                    self.gpu_bytes = self.gpu_bytes.saturating_sub(old);
+                }
+            }
             self.gpu_bytes += buffer.size();
             c.columns.insert(name.clone(), buffer);
         }

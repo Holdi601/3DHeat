@@ -17,12 +17,16 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { CANON } from '../../data/canonical';
-import { SOURCE_COLUMN } from '../../data/builder';
 import { currencyUnit } from '../../data/cost';
 import { int, num, t, useLang } from '../../i18n';
 import { PERSON_FILTER_COLUMN } from '../../render/filterTables';
 import { useStore } from '../../state/store';
 import { teamCss } from '../../render/colors';
+import { CLEAR_Q, effectWord, falseFinds, FEW_CLUSTERS, FEW_ROWS, isFew } from '../../versus/evidence';
+import { pairRecipe, pairSplit } from '../../versus/pair';
+import type { Volume } from '../../volumes/volume';
+import { GroupsEditor } from './GroupEditor';
+import { showPair } from './PairBar';
 import type { Dataset, FilterSpec } from '../../state/types';
 import { K, type Result } from '../../versus/engine';
 import { bindMetric, ExprError, simpleForm, type Schema, type Simple } from '../../versus/expr';
@@ -45,7 +49,7 @@ import { CloseX } from '../shell/wayBack';
 export type ChartKind = 'table' | 'bar' | 'column' | 'line' | 'area' | 'pie' | 'donut' | 'scatter' | MoreKind;
 type Axis = 'group' | 'split' | 'dim';
 
-interface GroupUi extends GroupSetup {
+export interface GroupUi extends GroupSetup {
   id: string;
 }
 
@@ -58,6 +62,8 @@ export interface Pin {
 
 interface VersusUi {
   open: boolean;
+  /** The groups are the user's: not the teams the window starts with. */
+  touched: boolean;
   region: 'all' | 'volumes';
   volMode: 'union' | 'separate';
   volOff: string[];
@@ -76,6 +82,8 @@ interface VersusUi {
   sizeMetric: string | null;
   boxColumn: string | null;
   showAll: boolean;
+  /** The table shows p, q and the size of each difference. */
+  experts: boolean;
   multiples: boolean;
   sort: 'none' | 'desc' | 'asc';
   top: number;
@@ -105,11 +113,30 @@ function savePins(p: Pin[]): void {
   }
 }
 
+const EXPERTS = '3dheat.versus.experts';
+function readExperts(): boolean {
+  try {
+    return localStorage.getItem(EXPERTS) === '1';
+  } catch {
+    return false;
+  }
+}
+function setExperts(on: boolean): void {
+  if (useVersus.getState().experts === on) return;
+  useVersus.getState().set({ experts: on });
+  try {
+    localStorage.setItem(EXPERTS, on ? '1' : '0');
+  } catch {
+    // Not kept beyond the session.
+  }
+}
+
 let nextId = 1;
-const gid = () => `g${nextId++}`;
+export const gid = () => `g${nextId++}`;
 
 export const useVersus = create<VersusUi>((set) => ({
   open: false,
+  touched: false,
   region: 'all',
   volMode: 'union',
   volOff: [],
@@ -128,6 +155,7 @@ export const useVersus = create<VersusUi>((set) => ({
   sizeMetric: null,
   boxColumn: null,
   showAll: false,
+  experts: readExperts(),
   multiples: false,
   sort: 'none',
   top: 12,
@@ -136,7 +164,7 @@ export const useVersus = create<VersusUi>((set) => ({
   editing: null,
   pins: loadPins(),
   pinsShown: [],
-  set: (p) => set(p),
+  set: (p) => set(p.groups && p.touched === undefined ? { ...p, touched: true } : p),
 }));
 
 /** The button that opens it. */
@@ -234,6 +262,7 @@ interface View {
   defs: MetricDef[];
   /** Volume names by region slot, when separate. */
   regionNames: string[] | null;
+  groupIds: string[];
   groupLabels: string[];
   ms: number;
 }
@@ -262,7 +291,7 @@ function VersusBody() {
   useEffect(() => {
     if (!dataset) return;
     const s = useVersus.getState();
-    if (!s.groups.length) s.set({ groups: defaultGroups(dataset) });
+    if (!s.groups.length) s.set({ groups: defaultGroups(dataset), touched: false });
     if (!s.chosen) s.set({ chosen: DEFAULT_METRICS.filter((id) => builtins.some((m) => m.id === id)) });
   }, [dataset, builtins]);
   const chosen = useMemo(() => (ui.chosen ?? []).map((id) => allMetrics.find((m) => m.id === id)).filter((m): m is MetricDef => !!m), [ui.chosen, allMetrics]);
@@ -281,15 +310,16 @@ function VersusBody() {
     const dimNeeded = ['line', 'area', 'histogram', 'heat', 'column', 'bar', 'pie', 'donut'].includes(ui.chart) || ui.cat === 'dim' || ui.ser === 'dim';
     return {
       region: { mode, volumes: mode === 'all' ? [] : picked },
-      groups: ui.groups.map(({ label, filter, source }) => ({ label, filter, source })),
+      groups: ui.groups.map(({ label, filter, source, areas, outside }) => ({ label, filter, source, areas, outside })),
+      areas: volumes,
       split: ui.split,
       dim: dimNeeded ? ui.dim : null,
       metrics: defs,
       ref: ui.ref,
     };
-  }, [dataset, ui.region, ui.volMode, picked, ui.groups, ui.split, ui.dim, defs, ui.ref, ui.chart, ui.cat, ui.ser]);
+  }, [dataset, ui.region, ui.volMode, picked, volumes, ui.groups, ui.split, ui.dim, defs, ui.ref, ui.chart, ui.cat, ui.ser]);
   const key = setup
-    ? JSON.stringify({ r: setup.region.mode, v: setup.region.volumes.map((v) => [v.id, v.shape]), g: setup.groups, s: setup.split, d: setup.dim, m: setup.metrics.map((m) => m.expr), ref: setup.ref }) + scopeKey(scope)
+    ? JSON.stringify({ r: setup.region.mode, v: setup.region.volumes.map((v) => [v.id, v.shape]), g: setup.groups.map((g) => [g.filter, g.source, g.areas ?? [], !!g.outside]), a: volumes.filter((v) => ui.groups.some((g) => g.areas?.includes(v.id))).map((v) => [v.id, v.shape]), s: setup.split, d: setup.dim, m: setup.metrics.map((m) => m.expr), ref: setup.ref }) + scopeKey(scope)
     : '';
   const [view, setView] = useState<View | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
@@ -313,6 +343,7 @@ function VersusBody() {
             prep,
             defs: prep.metrics,
             regionNames: setup.region.mode === 'separate' ? setup.region.volumes.map((v) => v.name) : null,
+            groupIds: ui.groups.map((g) => g.id),
             groupLabels: setup.groups.map((g) => g.label),
             ms: performance.now() - t0,
           });
@@ -356,7 +387,7 @@ function VersusBody() {
         <CloseX way="versus" beside title={t('versus.close')} onClose={() => ui.set({ open: false })} />
       </div>
       <div className="vs-body" ref={bodyRef}>
-        <Setup ds={dataset} schema={schema} all={allMetrics} visible={visible} errors={errors} />
+        <Setup ds={dataset} schema={schema} all={allMetrics} visible={visible} areas={volumes} errors={errors} />
         <div className="vs-out">
           {view ? <Output view={view} ds={dataset} showTip={showTip} chartRef={chartRef} /> : <div className="cmp-empty">{progress !== null ? status : t('versus.empty')}</div>}
         </div>
@@ -377,7 +408,7 @@ function VersusBody() {
 // ---------------------------------------------------------------------------
 // The setup column
 
-function Setup({ ds, schema, all, visible, errors }: { ds: Dataset; schema: Schema; all: MetricDef[]; visible: { id: string; name: string; color: string }[]; errors: { groups: (ExprError | null)[]; metrics: Map<string, ExprError> } }) {
+function Setup({ ds, schema, all, visible, areas, errors }: { ds: Dataset; schema: Schema; all: MetricDef[]; visible: { id: string; name: string; color: string }[]; areas: readonly Volume[]; errors: { groups: (ExprError | null)[]; metrics: Map<string, ExprError> } }) {
   const ui = useVersus();
   const metricSort = useSort<MetricDef>(
     'versus.statistics',
@@ -399,8 +430,6 @@ function Setup({ ds, schema, all, visible, errors }: { ds: Dataset; schema: Sche
   const pinList = useSorted(ui.pins, pinSort);
   const catCols = schema.cols.filter((c) => c.type === 'cat' && c.labels && c.labels.length > 1 && c.labels.length <= 100_000);
   const numCols = ds.attrs.filter((a) => a.kind === 'number' && a.max > a.min);
-  const sourceCols = [ds.attrs.some((a) => a.name === SOURCE_COLUMN) ? SOURCE_COLUMN : null, ds.sessionId ? 'match' : null].filter((x): x is string => !!x);
-  const patchGroup = (i: number, p: Partial<GroupUi>) => ui.set({ groups: ui.groups.map((g, k) => (k === i ? { ...g, ...p } : g)) });
   const dimValue = ui.dim ? (ui.dim.kind === 'column' || ui.dim.kind === 'bins' ? `${ui.dim.kind}:${ui.dim.column}` : ui.dim.kind) : '';
   return (
     <div className="vs-setup">
@@ -438,63 +467,9 @@ function Setup({ ds, schema, all, visible, errors }: { ds: Dataset; schema: Sche
         <div className="cmp-hint">{t('versus.scopeHint')}</div>
       </section>
 
+      <GroupsEditor ds={ds} schema={schema} areas={areas} errors={errors.groups} />
+
       <section>
-        <h4>{t('versus.groups')}</h4>
-        {ui.groups.map((g, i) => {
-          const err = errors.groups[i];
-          return (
-            <div key={g.id} className="vs-group">
-              <div className="row">
-                <input type="radio" name="vs-ref" checked={ui.ref === i} title={t('versus.refTitle')} onChange={() => ui.set({ ref: i })} />
-                <input className="vs-label" value={g.label} onChange={(e) => patchGroup(i, { label: e.target.value })} aria-label={t('versus.groupName')} />
-                <button className="vs-x" title={t('versus.removeGroup')} onClick={() => ui.set({ groups: ui.groups.filter((_, k) => k !== i), ref: Math.max(0, ui.ref >= i ? ui.ref - 1 : ui.ref) })}>
-                  ×
-                </button>
-              </div>
-              <input
-                className={`vs-expr${err ? ' bad' : ''}`}
-                value={g.filter}
-                placeholder={t('versus.filterPlaceholder')}
-                spellCheck={false}
-                onChange={(e) => patchGroup(i, { filter: e.target.value })}
-                aria-label={t('versus.filter')}
-              />
-              {err && <div className="vs-err">{errText(err)}</div>}
-              {sourceCols.length > 0 && (
-                <div className="row">
-                  <select value={g.source?.column ?? ''} onChange={(e) => patchGroup(i, { source: e.target.value ? { column: e.target.value, values: [] } : null })} title={t('versus.sourceTitle')}>
-                    <option value="">{t('versus.anySource')}</option>
-                    {sourceCols.map((c) => (
-                      <option key={c} value={c}>
-                        {c === 'match' ? t('versus.match') : t('versus.sourceFile')}
-                      </option>
-                    ))}
-                  </select>
-                  {g.source && (
-                    <select
-                      multiple
-                      size={3}
-                      value={g.source.values}
-                      onChange={(e) => patchGroup(i, { source: { column: g.source!.column, values: Array.from(e.target.selectedOptions, (o) => o.value) } })}
-                    >
-                      {(schema.cols.find((c) => c.name === g.source!.column)?.labels ?? []).slice(0, 5000).map((l) => (
-                        <option key={l} value={l}>
-                          {l}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        })}
-        <div className="row">
-          <button onClick={() => ui.set({ groups: [...ui.groups, { id: gid(), label: t('versus.groupN', { n: ui.groups.length + 1 }), filter: '' }] })}>{t('versus.addGroup')}</button>
-          {ds.teamId && (
-            <button onClick={() => ui.set({ groups: ds.teamLabels.slice(0, 8).map((l) => ({ id: gid(), label: l, filter: `team == "${l.replace(/"/g, '\\"')}"` })), ref: 0 })}>{t('versus.byTeam')}</button>
-          )}
-        </div>
         <div className="row">
           <span>{t('versus.splitBy')}</span>
           <select value={ui.split?.column ?? ''} onChange={(e) => ui.set({ split: e.target.value ? { column: e.target.value, top: ui.split?.top ?? 8 } : null })}>
@@ -614,7 +589,7 @@ function Setup({ ds, schema, all, visible, errors }: { ds: Dataset; schema: Sche
   );
 }
 
-function colName(name: string): string {
+export function colName(name: string): string {
   if (name === 'team') return t('versus.col.team');
   if (name === 'person') return t('versus.col.person');
   if (name === 'match') return t('versus.match');
@@ -755,16 +730,25 @@ export interface Model {
   cell: (g: GEnt, s: number, d: number, m: number) => Cell | null;
 }
 
+/** A group's colour, the same in the list, the table and the charts: its team's when it is just that team, else its place's. */
+export function groupColor(g: GroupUi, i: number, ds: Dataset): string {
+  const m = g.areas?.length ? null : /^team\s*==\s*"((?:[^"\\]|\\.)*)"$/.exec(g.filter.trim());
+  const team = m ? ds.teamLabels.findIndex((l) => String(l) === m[1].replace(/\\(.)/g, '$1')) : -1;
+  return team >= 0 ? teamCss(team) : i < PALETTE.length ? PALETTE[i] : OTHER_COLOR;
+}
+
 function buildModel(view: View, ui: VersusUi): Model {
   const { res } = view;
   const nD = res.dims?.length ?? 0;
   const G = view.groupLabels.length + 1;
+  // A group renamed or gone since the count keeps its place in it.
+  const groupAt = (g: number) => ui.groups.findIndex((x) => x.id === view.groupIds[g]);
   const rowIndex = new Map<string, number>();
   res.rows.forEach((r, i) => rowIndex.set(`${r.v}:${r.g}:${r.s}`, i));
   const gEnts: GEnt[] = [];
   const totals = res.rows.filter((r) => r.s === -1 && (r.g < G - 1 || ui.showAll || G === 1));
   totals.forEach((r) => {
-    const name = r.g === G - 1 ? t('versus.all') : view.groupLabels[r.g] || t('versus.groupN', { n: r.g + 1 });
+    const name = r.g === G - 1 ? t('versus.all') : (ui.groups[groupAt(r.g)]?.label ?? view.groupLabels[r.g]) || t('versus.groupN', { n: r.g + 1 });
     const label = view.regionNames ? `${view.regionNames[r.v]} · ${name}` : name;
     gEnts.push({ key: `g${r.v}:${r.g}`, label, v: r.v, g: r.g, color: '' });
   });
@@ -776,13 +760,11 @@ function buildModel(view: View, ui: VersusUi): Model {
   // A group or split value that is one team takes that team's colour, as in the 3D view (render/colors.ts).
   const teamLabels = useStore.getState().dataset?.teamLabels ?? [];
   const teamOf = (label: string) => teamLabels.findIndex((l) => String(l) === label);
-  const groupTeam = (g: number) => {
-    const m = g >= 0 && g < G - 1 ? /^team\s*==\s*"((?:[^"\\]|\\.)*)"$/.exec(ui.groups[g]?.filter.trim() ?? '') : null;
-    return m ? teamOf(m[1].replace(/\\"/g, '"')) : -1;
-  };
+  const ds = useStore.getState().dataset;
   gEnts.forEach((e, i) => {
-    const team = groupTeam(e.g);
-    e.color = e.g === G - 1 ? OTHER_COLOR : team >= 0 ? teamCss(team) : i < PALETTE.length ? PALETTE[i] : OTHER_COLOR;
+    const at = e.g >= 0 && e.g < G - 1 ? groupAt(e.g) : -1;
+    // Each place of its own: a group's colours there go on from the last place's.
+    e.color = e.g === G - 1 ? OTHER_COLOR : at >= 0 && ds ? groupColor(ui.groups[at], at + Math.max(0, e.v) * (G - 1), ds) : i < PALETTE.length ? PALETTE[i] : OTHER_COLOR;
   });
   const sSeen: (Ent & { s: number })[] = [];
   const seen = new Set<number>();
@@ -838,7 +820,7 @@ function filtersFor(ds: Dataset, prep: Prepared, g: number, extra: Simple): Filt
 function Output({ view, ds, showTip, chartRef }: { view: View; ds: Dataset; showTip: (e: React.MouseEvent | null, lines?: string[]) => void; chartRef: React.RefObject<HTMLDivElement | null> }) {
   const ui = useVersus();
   const teamPalette = useStore((s) => s.heat.teamPaletteActive);
-  const model = useMemo(() => buildModel(view, ui), [view, ui.showAll, ui.pins, ui.pinsShown, ui.dim, teamPalette]); // eslint-disable-line react-hooks/exhaustive-deps
+  const model = useMemo(() => buildModel(view, ui), [view, ui.showAll, ui.pins, ui.pinsShown, ui.dim, ui.groups, teamPalette]); // eslint-disable-line react-hooks/exhaustive-deps
   const [note, setNote] = useState<string | null>(null);
   const prevFilters = useRef<FilterSpec[] | null>(null);
   const mIndex = (id: string | null) => {
@@ -848,6 +830,8 @@ function Output({ view, ds, showTip, chartRef }: { view: View; ds: Dataset; show
   const pick = (gKey: string | null, sKey: string | null, dKey: string | null = null) => {
     const g = model.gEnts.find((e) => e.key === gKey);
     if (!g || g.pin) return;
+    // The view's filters know no place of a group's own: the map can show it, a filter cannot.
+    if (view.prep.req.groups[g.g]?.vols) return setNote(t('versus.areaNoFilter'));
     const extra: Simple = [];
     const sl = sKey ? model.sEnts.find((e) => e.key === sKey) : null;
     if (sl && sl.s >= 0 && ui.split) {
@@ -888,7 +872,6 @@ function Output({ view, ds, showTip, chartRef }: { view: View; ds: Dataset; show
     const dKey = keys.find((k) => k.startsWith('d')) ?? null;
     pick(gKey, sKey, dKey);
   }
-  const diffMap = diffSplit(ds, view, model);
   const exportCsv = () => downloadBlob('3dheat-compare.csv', new Blob([tableCsv(model)], { type: 'text/csv' }));
   const svg = () => chartRef.current?.querySelector('svg') as SVGSVGElement | null;
   const pin = () => {
@@ -933,9 +916,7 @@ function Output({ view, ds, showTip, chartRef }: { view: View; ds: Dataset; show
           <input type="checkbox" checked={ui.showAll} onChange={(e) => ui.set({ showAll: e.target.checked })} />
           {t('versus.showAll')}
         </label>
-        <button title={diffMap ? t('versus.diffMapTitle') : t('versus.diffMapNo')} disabled={!diffMap} onClick={() => diffMap?.()}>
-          {t('versus.diffMap')}
-        </button>
+        <OnMap ds={ds} view={view} model={model} />
         <button onClick={exportCsv}>CSV</button>
         <button disabled={ui.chart === 'table' || ui.chart === 'kpi'} onClick={() => svg() && downloadBlob('3dheat-compare.svg', new Blob([svgText(svg()!)], { type: 'image/svg+xml' }))}>
           SVG
@@ -972,6 +953,7 @@ function buildSchemaCol(ds: Dataset, name: string) {
 function diffSplit(ds: Dataset, view: View, model: Model): (() => void) | null {
   const two = model.gEnts.filter((g) => !g.pin && g.g < model.G - 1 && g.v === 0).slice(0, 2);
   if (two.length !== 2) return null;
+  if (two.some((g) => view.prep.req.groups[g.g].vols)) return null;
   const [a, b] = two.map((g) => simpleForm(view.prep.req.groups[g.g].filter));
   if (!a || !b || a.length !== 1 || b.length !== 1 || a[0].key !== b[0].key || !a[0].values || !b[0].values) return null;
   const key = a[0].key;
@@ -988,6 +970,66 @@ function diffSplit(ds: Dataset, view: View, model: Model): (() => void) | null {
     st.setMode('heat-difference');
     void ds;
   };
+}
+
+/**
+ * "Show on the map": two of the groups against each other as the ordinary
+ * difference picture, every row counted. Teams and values of one column take
+ * the split made for them; any other two groups are marked row by row.
+ */
+function OnMap({ ds, view, model }: { ds: Dataset; view: View; model: Model }) {
+  const ui = useVersus();
+  const volumes = useVolumeStore((s) => s.volumes);
+  const [pickA, setA] = useState<string | null>(null);
+  const [pickB, setB] = useState<string | null>(null);
+  const groups = ui.groups;
+  if (groups.length < 1) return null;
+  const ref = groups[Math.min(ui.ref, groups.length - 1)];
+  const a = groups.find((g) => g.id === pickA) ?? ref;
+  const b = groups.find((g) => g.id === pickB && g.id !== a.id) ?? groups.find((g) => g.id !== a.id) ?? null;
+  // "Where" as one more place of every group: said as the group's own areas, unless it has some.
+  const region = view.prep.req.region;
+  const placed = (g: GroupUi): GroupUi | null => (region.mode === 'all' ? g : g.areas?.length ? null : { ...g, areas: region.volumes.map((v) => v.id), outside: false });
+  const pa = placed(a);
+  const pb = b ? placed(b) : null;
+  const thinned = (ds.native?.pageStep ?? 1) > 1;
+  const why = !b ? 'versus.onMapTwo' : !pa || !pb ? 'versus.onMapWhere' : thinned ? 'versus.pair.thinned' : null;
+  const simple = b && groups.length === 2 && a === groups[0] ? diffSplit(ds, view, model) : null;
+  const go = () => {
+    if (simple) showPair(simple);
+    else if (pa && pb && b) {
+      const recipe = pairRecipe(pa, pb, volumes);
+      showPair(() => {
+        const st = useStore.getState();
+        st.setSplit(pairSplit(recipe));
+        st.setMode('heat-difference');
+      });
+    }
+    ui.set({ open: false });
+  };
+  const select = (value: string, on: (id: string) => void, label: string, not?: string) => (
+    <select value={value} aria-label={label} title={label} onChange={(e) => on(e.target.value)}>
+      {groups.filter((g) => g.id !== not).map((g) => (
+        <option key={g.id} value={g.id}>
+          {g.label}
+        </option>
+      ))}
+    </select>
+  );
+  return (
+    <span className="vs-onmap">
+      {groups.length > 2 && b && (
+        <>
+          {select(a.id, setA, t('versus.onMapFirst'))}
+          <span>{t('versus.against')}</span>
+          {select(b.id, setB, t('versus.onMapSecond'), a.id)}
+        </>
+      )}
+      <button type="button" className="primary" data-testid="vs-on-map" title={t(why ?? 'versus.onMapTitle')} disabled={!simple && !!why} onClick={go}>
+        {t('versus.onMap')}
+      </button>
+    </span>
+  );
 }
 
 function tableCsv(model: Model): string {
@@ -1050,77 +1092,176 @@ function Table({ model, onPick, focus }: { model: Model; onPick: (g: string, s: 
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model, sort.by, sort.dir, language]);
+  const stats = model.metrics.map((m, mi) => ({ m, mi })).filter(({ m }) => !m.id.startsWith('__'));
+  const head = ({ g, s }: TableRow) => {
+    const ri = model.rowOf(g, s ? s.s : -1);
+    const rr = ri >= 0 ? res.rows[ri] : null;
+    const isRef = ri >= 0 && res.ref.some((x) => x === ri);
+    return (
+      <>
+        <span className="vs-gname">
+          {!s && <i className="vs-sw" style={{ background: g.color }} />}
+          {s ? s.label : g.label}
+          {isRef && !s && <span className="vs-ref">{t('versus.ref')}</span>}
+        </span>
+        {rr && <Sample rows={rr.rows} clusters={rr.clusters} cluster={model.view.prep.req.meta.cluster} />}
+      </>
+    );
+  };
+  // Without a split the groups stand side by side, a line per statistic; the rows of a split need their names on the left.
+  const byColumn = rows.every((r) => !r.s);
   return (
     <div className="vs-scroll">
       {model.gEnts.length > 1 && <SortControl sort={sort} />}
-      <table className="cmp-table vs-table">
-        <thead>
-          <tr>
-            <SortTh sort={sort} id="name" />
-            {model.metrics.map((m) => m.id.startsWith('__') ? null : (
-              <SortTh sort={sort} id={`m:${m.id}`} key={m.id} title={m.expr}>
-                {m.label}
-              </SortTh>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(({ g, s }) => {
-            const ri = model.rowOf(g, s ? s.s : -1);
-            const rr = ri >= 0 ? res.rows[ri] : null;
-            const few = rr && (rr.rows < 30 || (rr.clusters > 0 && rr.clusters < 3));
-            const isRef = ri >= 0 && res.ref.some((x) => x === ri);
-            return (
-              <tr key={`${g.key}|${s?.key ?? ''}`} className={`${focus === g.key ? 'on' : ''}${g.g === model.G - 1 ? ' vs-allrow' : ''}`}>
-                <th className={s ? 'vs-sub' : ''} onClick={() => onPick(g.key, s?.key ?? null)} title={t('versus.clickFilter')}>
-                  {!s && <i className="vs-sw" style={{ background: g.color }} />}
-                  {s ? s.label : g.label}
-                  {isRef && !s && <span className="vs-ref">{t('versus.ref')}</span>}
-                  {few && (
-                    <span className="vs-few" title={t('versus.fewTitle', { rows: num(rr!.rows, 0), clusters: rr!.clusters })}>
-                      {t('versus.few')}
-                    </span>
-                  )}
-                </th>
-                {model.metrics.map((m, mi) => {
-                  if (m.id.startsWith('__')) return null;
-                  const c = model.cell(g, s ? s.s : -1, -1, mi);
-                  const mo = res.metrics[mi];
-                  const ref = ri >= 0 ? res.ref[ri] : -1;
-                  const rv = ref >= 0 ? mo.values[ref * (1 + model.nD)] : NaN;
-                  const d = c && Number.isFinite(rv) ? c.v - rv : NaN;
-                  const sig = ri >= 0 && Number.isFinite(mo.dlo[ri]) && (mo.dlo[ri] > 0 || mo.dhi[ri] < 0);
-                  const good = (d > 0) !== !!m.lowerBetter;
-                  const tip = [
-                    `${m.label}: ${m.fmt(c?.v ?? NaN)}`,
-                    c && Number.isFinite(c.lo) ? t('versus.interval', { lo: m.fmt(c.lo!), hi: m.fmt(c.hi!), method: t(`versus.method.${mo.method}`) }) : '',
-                    Number.isFinite(d) ? t('versus.diffTip', { d: m.fmt(d), lo: m.fmt(mo.dlo[ri]), hi: m.fmt(mo.dhi[ri]) }) : '',
-                    sig ? t('versus.significant') : Number.isFinite(mo.dlo[ri]) ? t('versus.notSignificant') : '',
-                    mo.approx ? t('versus.approx') : '',
-                  ]
-                    .filter(Boolean)
-                    .join('\n');
-                  return (
-                    <td key={m.id} title={tip} onClick={() => onPick(g.key, s?.key ?? null)}>
-                      <span className="vs-val">{m.fmt(c?.v ?? NaN)}</span>
-                      {Number.isFinite(d) && Math.abs(d) > 0 && (
-                        <span className={`vs-delta${sig ? (good ? ' good' : ' bad') : ''}`}>
-                          {d > 0 ? '+' : '−'}
-                          {m.fmt(Math.abs(d))}
-                          {Number.isFinite(rv) && rv !== 0 && m.unit !== '%' ? ` (${d > 0 ? '+' : '−'}${num(Math.abs(d / rv) * 100, 0)}%)` : ''}
-                          {sig ? ' •' : ''}
-                        </span>
-                      )}
-                    </td>
-                  );
-                })}
+      <table className={`cmp-table vs-table${byColumn ? ' vs-cols-table' : ''}`}>
+        {byColumn ? (
+          <>
+            <thead>
+              <tr>
+                <th />
+                {rows.map((r) => (
+                  <th key={r.g.key} className={focus === r.g.key ? 'on' : ''} onClick={() => onPick(r.g.key, null)} title={t('versus.clickFilter')} data-testid="vs-col">
+                    {head(r)}
+                  </th>
+                ))}
               </tr>
-            );
-          })}
-        </tbody>
+            </thead>
+            <tbody>
+              {stats.map(({ m, mi }) => (
+                <tr key={m.id}>
+                  <SortTh sort={sort} id={`m:${m.id}`} title={m.expr}>
+                    {m.label}
+                  </SortTh>
+                  {rows.map((r) => (
+                    <ValueCell key={r.g.key} model={model} row={r} mi={mi} onClick={() => onPick(r.g.key, null)} />
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </>
+        ) : (
+          <>
+            <thead>
+              <tr>
+                <SortTh sort={sort} id="name" />
+                {stats.map(({ m }) => (
+                  <SortTh sort={sort} id={`m:${m.id}`} key={m.id} title={m.expr}>
+                    {m.label}
+                  </SortTh>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={`${r.g.key}|${r.s?.key ?? ''}`} className={`${focus === r.g.key ? 'on' : ''}${r.g.g === model.G - 1 ? ' vs-allrow' : ''}`}>
+                  <th className={r.s ? 'vs-sub' : ''} onClick={() => onPick(r.g.key, r.s?.key ?? null)} title={t('versus.clickFilter')}>
+                    {head(r)}
+                  </th>
+                  {stats.map(({ m, mi }) => (
+                    <ValueCell key={m.id} model={model} row={r} mi={mi} onClick={() => onPick(r.g.key, r.s?.key ?? null)} />
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </>
+        )}
       </table>
-      <div className="cmp-hint">{t('versus.tableHint')}</div>
+      <div className="cmp-hint">{t('versus.tableNote')}</div>
+      <Experts model={model} />
     </div>
+  );
+}
+
+/** How much a group rests on, under its name: its matches (or players, or moments), marked where that is too few. */
+function Sample({ rows, clusters, cluster }: { rows: number; clusters: number; cluster: 'session' | 'person' | null }) {
+  const few = isFew({ rows, clusters });
+  const words = cluster === 'session' ? t('versus.sample.matches', { count: clusters }) : cluster === 'person' ? t('versus.sample.players', { count: clusters }) : t('versus.sample.rows', { count: rows });
+  return (
+    <span className={`vs-sample${few ? ' few' : ''}`} title={few ? t('versus.sample.few', { moments: t('versus.sample.rows', { count: rows }), rows: int(FEW_ROWS), matches: int(FEW_CLUSTERS) }) : t('versus.sample.rows', { count: rows })} data-testid="vs-sample">
+      {few && <span aria-hidden="true">⚠ </span>}
+      {few ? t('versus.sample.short', { what: words }) : words}
+    </span>
+  );
+}
+
+/** A value and its difference from the first group: bright when clearly different, grey when it could be chance, "–" with the reason when it cannot be said. */
+function ValueCell({ model, row: { g, s }, mi, onClick }: { model: Model; row: TableRow; mi: number; onClick: () => void }) {
+  const experts = useVersus((u) => u.experts);
+  const { res } = model.view;
+  const m = model.metrics[mi];
+  const ri = model.rowOf(g, s ? s.s : -1);
+  const rr = ri >= 0 ? res.rows[ri] : null;
+  const c = model.cell(g, s ? s.s : -1, -1, mi);
+  const mo = res.metrics[mi];
+  const ref = ri >= 0 ? res.ref[ri] : -1;
+  const rv = ref >= 0 ? mo.values[ref * (1 + model.nD)] : NaN;
+  const d = c && Number.isFinite(rv) ? c.v - rv : NaN;
+  // Clear by q, which counts in how many differences the table looks at; a value from few moments, or against few, is never called clear.
+  const few = !!rr && (isFew(rr) || (ref >= 0 && isFew(res.rows[ref])));
+  const known = ri >= 0 && Number.isFinite(mo.q[ri]);
+  const sig = known && mo.q[ri] <= CLEAR_Q && !few;
+  const good = (d > 0) !== !!m.lowerBetter;
+  const measured = ri >= 0 && ref >= 0 && ref !== ri;
+  const tip = [
+    `${m.label}: ${m.fmt(c?.v ?? NaN)}`,
+    c && Number.isFinite(c.lo) ? t('versus.interval', { lo: m.fmt(c.lo!), hi: m.fmt(c.hi!), method: t(`versus.method.${mo.method}`) }) : '',
+    known && Number.isFinite(d) ? t('versus.diffTip', { d: m.fmt(d), lo: m.fmt(mo.dlo[ri]), hi: m.fmt(mo.dhi[ri]) }) : '',
+    known ? t(sig ? 'versus.significant' : few ? 'versus.tooFew' : 'versus.notSignificant') : '',
+    mo.approx ? t('versus.approx') : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  return (
+    <td title={tip} onClick={onClick}>
+      <span className="vs-val">{m.fmt(c?.v ?? NaN)}</span>
+      {Number.isFinite(d) ? (
+        Math.abs(d) > 0 && (
+          <span className={`vs-delta${sig ? (good ? ' good' : ' bad') : ''}`}>
+            {d > 0 ? '+' : '−'}
+            {m.fmt(Math.abs(d))}
+            {rv !== 0 && m.unit !== '%' ? ` (${d > 0 ? '+' : '−'}${num(Math.abs(d / rv) * 100, 0)}%)` : ''}
+            {sig ? ' •' : ''}
+          </span>
+        )
+      ) : (
+        measured && (
+          <span className="vs-delta" title={t(Number.isFinite(c?.v ?? NaN) ? 'versus.noDiffFirst' : 'versus.noDiffHere')}>
+            –
+          </span>
+        )
+      )}
+      {experts && known && <span className="vs-expert">{t('versus.expert.cell', { p: fmtP(mo.p[ri]), q: fmtP(mo.q[ri]), size: Number.isFinite(mo.effect[ri]) ? num(mo.effect[ri], 2) : '—' })}</span>}
+    </td>
+  );
+}
+
+const fmtP = (p: number) => (!Number.isFinite(p) ? '—' : p < 0.001 ? `< ${num(0.001, 3)}` : num(p, p < 0.1 ? 3 : 2));
+
+/** p, q, false finds and the size of a difference, folded: a line each on what it is. */
+function Experts({ model }: { model: Model }) {
+  const ui = useVersus();
+  const { res } = model.view;
+  const qs = res.metrics.flatMap((m) => Array.from(m.q));
+  const { clear, chance } = falseFinds(qs);
+  const looked = qs.filter((q) => Number.isFinite(q)).length;
+  if (!looked) return null;
+  const sizes = res.metrics.flatMap((m) => Array.from(m.effect)).map(effectWord).filter((w) => w !== null);
+  const line = (key: string, extra?: string) => (
+    <div className="vs-expert-line" key={key}>
+      <b>{t(`versus.expert.${key}`)}</b>
+      <span>
+        {t(`versus.expert.${key}Why`)} {extra}
+      </span>
+    </div>
+  );
+  return (
+    <details className="vs-experts" open={ui.experts} onToggle={(e) => setExperts(e.currentTarget.open)} data-testid="vs-experts">
+      <summary>{t('versus.expert.title')}</summary>
+      {line('p')}
+      {line('q')}
+      {line('false', t('versus.expert.falseNow', { clear, count: looked, chance: num(chance, chance < 1 ? 1 : 0) }))}
+      {sizes.length > 0 && line('size')}
+    </details>
   );
 }
 

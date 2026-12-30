@@ -290,6 +290,9 @@ export function SplitPanel() {
     // The language too: the labels are words.
     [attrs, teamCount, lang],
   );
+  // Two groups of the Compare window: a line of the list while they are shown, no column to pick values of.
+  const pair = split.kind === 'categories' ? split.pair : undefined;
+  const choices = pair ? [...options, { value: (split as { column: string }).column, label: t('docks.counted.pair', { a: pair.groups[0].label, b: pair.groups[1].label }) }] : options;
 
   const current = split.kind === 'teams' ? ' teams' : split.column;
   // The outcome columns (data/outcome.ts), for the win-rate map's shortcuts.
@@ -332,7 +335,7 @@ export function SplitPanel() {
       <Select
         label={t('heat.splitPanel.splitBy')}
         value={current}
-        options={options}
+        options={choices}
         onChange={choose}
       />
       <div className="row" style={{ marginTop: 4 }}>
@@ -393,7 +396,7 @@ export function SplitPanel() {
         </div>
       )}
 
-      {split.kind === 'categories' && (
+      {split.kind === 'categories' && !pair && (
         <CategorySplit rule={split} attr={byName.get(split.column)} rows={valueRows} onChange={setSplit} />
       )}
 

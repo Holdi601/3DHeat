@@ -13,7 +13,7 @@ import { useAnimationFrame, useEngine } from '../EngineContext';
 import { Icon } from '../shell/Icon';
 
 /** The area last closed with the rail's tool: the one with the tag. */
-export const useArea = create<{ id: string | null }>(() => ({ id: null }));
+export const useArea = create<{ id: string | null; /** Its heights are being set (AreaBar.tsx). */ step: 'height' | null }>(() => ({ id: null, step: null }));
 
 /** The widest side of the marked ground and the one across it, in the data's units, and where its tag stands. */
 export function areaSize(v: Pick<Volume, 'shape'>): { long: number; short: number; at: [number, number, number] } | null {

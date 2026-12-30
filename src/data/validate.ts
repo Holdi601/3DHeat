@@ -245,6 +245,8 @@ export function datasetCapabilities(ds: Dataset | null): Capabilities {
  */
 export function splitHasTwoSides(rule: SplitRule, ds: Dataset | null): boolean {
   if (!ds || rule.kind === 'teams') return false;
+  // Two groups of the Compare window: a side each, whatever the columns (`versus/pair.ts`).
+  if (rule.kind === 'categories' && rule.pair) return true;
   const attr = ds.attrs.find((a) => a.name === rule.column);
   if (!attr) return false;
   if (rule.kind === 'categories') {

@@ -116,6 +116,8 @@ import { ViewsPanel } from './ui/panels/ViewsPanel';
 import { NotesPanel } from './ui/notes/NotesPanel';
 import { NotesLayer } from './ui/notes/NotesLayer';
 import { BreakdownWindow } from './ui/breakdown/BreakdownPanel';
+import { AreaBar } from './ui/docks/AreaBar';
+import { PairBar } from './ui/versus/PairBar';
 import { VersusWindow } from './ui/versus/VersusPanel';
 import { MassPanel, MassWindow } from './ui/mass/MassPanel';
 import { Timeline } from './ui/Timeline';
@@ -843,6 +845,8 @@ export function App() {
               {docks && <CloseCue />}
               {docks && <GhostRound />}
               {docks && <AreaTag />}
+              {!globeTab && !raceTab && <AreaBar />}
+              {!globeTab && !raceTab && <PairBar />}
               {docks && <CutBar />}
               {docks && <FollowChip />}
               {docks && !raceTab && <Graphs />}

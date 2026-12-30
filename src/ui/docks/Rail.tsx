@@ -7,7 +7,7 @@
  * frame.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { t, useLang } from '../../i18n';
 import { useMarks } from '../../session/marks';
 import { usePlanStore, type BoardTool } from '../../state/planStore';
@@ -23,8 +23,6 @@ import { Icon, type IconName } from '../shell/Icon';
 import { toast } from '../shell/kit';
 import { bindActions, hit, keyText, runShortcut } from '../shell/shortcuts';
 import { typing } from '../viewKeys';
-import { openPage } from './pages';
-import { useArea } from './AreaTag';
 import { copyPicture, textMarked } from './picture';
 import { useEyeLevel } from './eyeLevel';
 
@@ -60,32 +58,18 @@ export function Rail() {
 }
 
 /**
- * A piece of ground marked point by point, and the numbers for inside it: the volumes' polygon, one press away. Once
- * it is closed its numbers are shown on the Analyse page; it only counts, the picture stays whole.
+ * A piece of ground marked point by point, and the numbers for inside it: the volumes' polygon, one press away. The
+ * bar over the view says each step (AreaBar.tsx); it only counts, the picture stays whole.
  */
 function AreaTool() {
   const on = useVolumeStore((s) => s.drawing === 'polygon');
   const there = useStore((s) => !!s.dataset);
-  const count = useVolumeStore((s) => s.volumes.length);
-  const was = useRef<number | null>(null);
-  useEffect(() => {
-    if (on) was.current = count;
-    // Closed, not given up: there is one more.
-    else if (was.current !== null) {
-      if (count > was.current) {
-        useArea.setState({ id: useVolumeStore.getState().volumes.at(-1)?.id ?? null });
-        openPage('analyse');
-      }
-      was.current = null;
-    }
-  }, [on, count]);
   const press = () => {
     const v = useVolumeStore.getState();
     if (on) return v.cancelDraw();
     // One tool in the hand at a time.
     useMarks.getState().setTool('off');
     v.startDraw('polygon');
-    toast(t('volumes.hint.polygon'), 'info', 5000, 'tool');
   };
   return <RailButton icon="area" label={t('docks.rail.area')} title={t('docks.rail.areaTitle')} on={on} disabled={!there} usage="tool:area" onClick={press} />;
 }

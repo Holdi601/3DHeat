@@ -21,7 +21,7 @@ import { dwellCapOf } from '../volumes/stats';
 import type { Volume } from '../volumes/volume';
 import type { Dataset } from '../state/types';
 import { bindMetric, bindPredicate, columnsOf, ExprError, type AggSpec, type Column, type RNode, type Schema, type VNode } from './expr';
-import { createJob, finishJob, K, stepJob, type Bins, type Chunk, type LazyKeys, type Request, type Result } from './engine';
+import { createJob, finishJob, K, stepJob, type Bins, type Chunk, type GroupReq, type LazyKeys, type Request, type Result } from './engine';
 import type { MetricDef } from './metrics';
 
 export const CHUNK = 1 << 18;
@@ -96,6 +96,10 @@ export interface GroupSetup {
   filter: string;
   /** Rows of these values of a source column only (`Source file`, the match), or none. */
   source?: { column: string; values: string[] } | null;
+  /** Only what happened in these areas (any of them), by the volumes' ids; none: the whole map. */
+  areas?: string[];
+  /** Outside the areas instead. */
+  outside?: boolean;
 }
 
 export type DimSetup =
@@ -107,6 +111,8 @@ export type DimSetup =
 export interface Setup {
   region: { mode: 'all' | 'union' | 'separate'; volumes: Volume[] };
   groups: GroupSetup[];
+  /** The volumes the groups' areas are looked up in. */
+  areas?: readonly Volume[];
   split: { column: string; top: number } | null;
   dim: DimSetup | null;
   metrics: MetricDef[];
@@ -149,12 +155,26 @@ function shift(n: VNode, map: number[]): VNode {
 
 export function prepare(ds: Dataset, setup: Setup, scope: CompareScope, schema = buildSchema(ds)): Prepared {
   const groupErrors: (ExprError | null)[] = [];
-  const groups: { filter: RNode | null }[] = [];
+  const groups: GroupReq[] = [];
+  const groupVols: Volume[] = [];
+  /** The group's areas as indices into the request's; an area that is gone takes the group's rows with it, never the whole map. */
+  const placed = (g: GroupSetup): Pick<GroupReq, 'vols' | 'outside'> => {
+    if (!g.areas?.length) return {};
+    const vols: number[] = [];
+    for (const id of g.areas) {
+      const v = setup.areas?.find((x) => x.id === id);
+      if (!v) continue;
+      const at = groupVols.indexOf(v);
+      vols.push(at >= 0 ? at : groupVols.push(v) - 1);
+    }
+    if (!vols.length) throw new ExprError('noArea');
+    return { vols, outside: !!g.outside };
+  };
   for (const g of setup.groups) {
     try {
       const f = bindPredicate(g.filter, schema);
       const s = sourceFilter(schema, g.source);
-      groups.push({ filter: f && s ? { k: 'bin', op: 'and', a: s, b: f } : (f ?? s) });
+      groups.push({ filter: f && s ? { k: 'bin', op: 'and', a: s, b: f } : (f ?? s), ...placed(g) });
       groupErrors.push(null);
     } catch (e) {
       groupErrors.push(e instanceof ExprError ? e : new ExprError('internal', { message: String(e) }));
@@ -255,6 +275,7 @@ export function prepare(ds: Dataset, setup: Setup, scope: CompareScope, schema =
     scope,
     region: { mode: setup.region.mode, volumes: setup.region.mode === 'all' ? [] : [...setup.region.volumes] },
     groups,
+    groupVols,
     split,
     dim,
     aggs,

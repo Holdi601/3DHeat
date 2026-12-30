@@ -1,5 +1,5 @@
 {
-  "volumes.title": "Volumen",
+  "volumes.title": "Flächen",
   "volumes.noData": "Lade Daten, um sie in Volumen zu messen. Volumen lassen sich schon zeichnen und speichern.",
   "volumes.tool.box": "Quader",
   "volumes.tool.boxTitle": "Rechteck auf dem Boden aufziehen (Umschalt: Quadrat). Ein Klick setzt einen Standardquader.",
@@ -18,7 +18,7 @@
   "volumes.hint.cylinder": "Vom Zentrum nach außen ziehen. Esc bricht ab.",
   "volumes.hint.sphere": "Vom Zentrum nach außen ziehen. Esc bricht ab.",
   "volumes.hint.start": "Form wählen, dann auf dem Boden in der Ansicht oder auf der 2D-Karte ziehen. Die Höhen stammen aus den Daten darunter.",
-  "volumes.hint.edit": "Volumen anklicken, um es zu wählen. Körper ziehen zum Verschieben, Ecken und Punkte zum Umformen (Umschalt auf einem Punkt: skalieren), gelbe Griffe für Boden und Decke, der cyanfarbene zum Drehen. Alt+Ziehen: kopieren. Entf löscht, Ctrl+Z / Ctrl+Y macht rückgängig und wiederholt, Ctrl+D dupliziert.",
+  "volumes.hint.edit": "Klicke eine Fläche an, um sie auszuwählen. Ziehe sie, um sie zu verschieben, an den Ecken, um sie zu verformen (Umschalt: Größe). Drücke auf eine Kante für eine neue Ecke; Entf mit der Maus über einer Ecke entfernt diese Ecke. Gelbe Griffe: Boden und Decke. Türkiser Griff: Drehen. Alt+Ziehen: Kopie. Entf entfernt die Fläche, Strg+Z / Strg+Y rückgängig und wiederholen, Strg+D verdoppelt.",
   "volumes.filter.off": "Alle zeigen",
   "volumes.filter.offTitle": "Die Volumen messen, sie filtern nicht",
   "volumes.filter.inside": "Nur innen",

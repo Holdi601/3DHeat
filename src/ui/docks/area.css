@@ -1,0 +1,47 @@
+/* Drawing an area step by step (AreaBar.tsx): the one banner at the top of the view while it lasts. */
+.area-steps {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: var(--z-hud);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
+  max-width: calc(100% - 24px);
+  transform: translateX(-50%);
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--panel);
+  font-size: var(--fs-sm);
+}
+
+.area-steps label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.area-steps input[type='number'] {
+  width: 76px;
+}
+
+/* An area as a group of the Compare window, on its card (AreaGroup.tsx). */
+.area-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+}
+
+.area-group h4 {
+  margin: 0;
+}
+
+.area-group label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}

@@ -20,6 +20,7 @@ import { INSTANCE_STRIDE, type FigureBatch } from '../../figures/instances';
 import type { ViewMode } from '../../state/types';
 import { PERSON_FILTER_COLUMN } from '../filterTables';
 import { UNDER_COLUMN } from '../../cut/under';
+import { corePairName, isPairColumn } from '../../versus/pair';
 import { CURVE_LUT_SIZE } from '../../state/curve';
 import { holeTexels, type HeatTileDraw } from '../heatTiles/source';
 import { TILE_GRID, TILE_INST_FLOATS, tileLift } from '../webgpu/heatTilesPass';
@@ -338,7 +339,7 @@ const ACCUM: Record<FrameParams['accumMode'], number> = { reset: 0, mean: 1, ema
 
 /** The core's name for a filter's column. */
 export function coreColumnName(column: string): string {
-  return column === PERSON_FILTER_COLUMN ? '@person' : column === UNDER_COLUMN ? '@under' : column;
+  return column === PERSON_FILTER_COLUMN ? '@person' : column === UNDER_COLUMN ? '@under' : isPairColumn(column) ? corePairName(column) : column;
 }
 
 /** Growable word buffer: one packet a frame, no allocation once it has grown. */

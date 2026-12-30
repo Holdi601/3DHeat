@@ -45,6 +45,7 @@ import { datasetOrigin, lineClock, sharedClock, type LineClock } from './sharedT
 import { playbackDriver } from '../state/playbackDriver';
 import { LOOK_COLOURS, type TacticalLook } from '../render/tacticalLook';
 import { hitsSide, hitsSlice } from '../vehicle/mass/sessionHits';
+import { isPairColumn, pairName, readPairRecipe } from '../versus/pair';
 
 const FIT_MODES: FitMode[] = ['auto', 'whole', 'stride'];
 const ORDERS: MatchOrder[] = ['newest', 'oldest', 'random', 'hand'];
@@ -184,14 +185,18 @@ function readSplit(v: unknown): SplitRule | null {
   if (o.kind === 'teams') return { kind: 'teams' };
   if (typeof o.column !== 'string' || o.column.length > 200) return null;
   const nums = (x: unknown, n?: number) => Array.isArray(x) && x.length <= 4000 && x.every((y) => typeof y === 'number' && Number.isFinite(y)) && (n === undefined || x.length === n);
+  // Two groups of the Compare window: the name is made here from what they are, never taken as sent.
+  const pair = o.kind === 'categories' && isPairColumn(o.column) ? readPairRecipe(o.pair) : null;
+  if (o.kind === 'categories' && isPairColumn(o.column) && !pair) return null;
   if (o.kind === 'categories' && nums(o.positive) && nums(o.negative))
     return {
       kind: 'categories',
-      column: o.column,
+      column: pair ? pairName(pair) : o.column,
       positive: o.positive as number[],
       negative: o.negative as number[],
       // The values a split on heat from tiles names (its indices are into them).
       ...(Array.isArray(o.labels) && o.labels.length <= 64 && o.labels.every((l) => typeof l === 'string' && l.length <= 200) ? { labels: o.labels as string[] } : {}),
+      ...(pair ? { pair } : {}),
     };
   if (o.kind === 'range' && nums(o.positive, 2) && nums(o.negative, 2))
     return {

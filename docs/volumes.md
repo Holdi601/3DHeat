@@ -6,6 +6,8 @@ nav_order: 6
 
 # Volumes and comparison
 
+On the Analyse page they are called **Areas**; these pages say *volume* where the height matters.
+
 A **volume** is an invisible box (or cylinder, or sphere) that you draw around a place, to ask: what happened in here? Use it to count kills at a bridge, to compare two hills, or to show only the activity in one area.
 
 ```
@@ -34,14 +36,24 @@ Volumes measure what happens inside them, filter the view to them, export their 
 | **Cylinder** | Drag the radius. |
 | **Sphere** | Drag the radius; it rests on the ground. |
 
+## An area in two steps
+
+The **Area** tool on the left rail draws a polygon, and a small bar at the top of the view says each step:
+
+1. **Click the corners**, as many as you like. Click the first one again, press Enter or press **Close the shape** to close it. **Take back the last corner** does what it says.
+2. **Pull it up**: drag the two yellow handles, or type **Floor** and **Ceiling** in metres. **Whole height** counts everything above and below too.
+
+**Done** opens the area on the Analyse page. There **Use it as a group** puts it into [Compare groups](compare-groups.md): pick what counts inside it (everything, knock-outs made, knocked out) and press **Use as a group**.
+
 ## Edit
 
 - Click a volume to select it. Drag its body to move it, corners to reshape it (Shift on a corner scales).
+- Press on an edge of a polygon to add a corner there, and drag it on. Delete with the mouse over a corner takes that corner away (three always stay).
 - The **yellow** handles set floor and ceiling, the **cyan** handle turns it.
 - Alt+drag copies, Del removes, Ctrl+Z / Ctrl+Y undo and redo, Ctrl+D duplicates. **Remove all** deletes every volume.
 - Exact values: Floor, Ceiling, Turn / Pitch / Roll (boxes), Radius (spheres, cylinders).
 
-Each volume row has a show checkbox, a colour, a name, **include** or **exclude**, duplicate and delete. Volumes are saved in the browser for each dataset, and **Save...** / **Load...** write and read a `volumes.json` file.
+Each volume row has a show checkbox, a colour, a name, **include** or **exclude**, duplicate and delete. Volumes are saved in the browser. Where the loaded data says which map it is from, they belong to the **map**: the next match on it has the same areas, and an area you change or remove is changed for all of them. Other data keeps its own. **Save...** / **Load...** write and read a `volumes.json` file.
 
 ## Filter the view
 

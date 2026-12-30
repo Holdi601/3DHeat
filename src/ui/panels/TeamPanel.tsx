@@ -181,7 +181,7 @@ export function TeamsList() {
   // Under a column split the groups decide only what is drawn, so their +/−
   // buttons would offer a choice that does nothing - and look like the group
   // split were still the one in force.
-  const columnSplit = mode === 'heat-difference' && split.kind !== 'teams' ? split.column : null;
+  const columnSplit = mode === 'heat-difference' && split.kind !== 'teams' ? (split.kind === 'categories' && split.pair ? split.pair.groups.map((g) => g.label).join(' / ') : split.column) : null;
   const difference = mode === 'heat-difference' && columnSplit === null;
   const teams = mode === 'heat-teams';
 

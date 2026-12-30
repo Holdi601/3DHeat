@@ -1,0 +1,74 @@
+/* Two groups against each other on the map (PairBar.tsx): top centre, over the picture it explains. */
+.pair-bar {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: var(--z-hud);
+  max-width: calc(100% - 24px);
+  transform: translateX(-50%);
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  font-size: var(--fs-sm);
+}
+
+/* Drawing an area says its steps here: one banner at a time. */
+.area-steps ~ .pair-bar {
+  display: none;
+}
+
+.pair-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
+}
+
+.pair-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pair-side i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.pair-side b {
+  overflow: hidden;
+  max-width: 200px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pair-count {
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.pair-count em {
+  margin-left: 5px;
+  color: var(--warm);
+  font-style: normal;
+}
+
+.pair-vs,
+.pair-note {
+  color: var(--text-dim);
+}
+
+.pair-note {
+  margin-top: 4px;
+  text-align: center;
+}
+
+.pair-note.bad {
+  color: var(--bad);
+}

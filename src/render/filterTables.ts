@@ -1,5 +1,6 @@
 import type { Dataset, FilterSpec, SplitRule, ViewMode } from '../state/types';
 import { UNDER_COLUMN, underOf } from '../cut/under';
+import { isPairColumn, PAIR_CODES, pairOf } from '../versus/pair';
 import { FILTER_MASK_CAPACITY, type ActiveFilter, type SplitMode } from './types';
 
 /**
@@ -23,6 +24,7 @@ export const PERSON_FILTER_COLUMN = '\u0000person';
 export function filterColumnData(ds: Dataset, column: string): ArrayLike<number> | null {
   if (column === PERSON_FILTER_COLUMN) return ds.personId;
   if (column === UNDER_COLUMN) return underOf(ds)?.flags ?? null;
+  if (isPairColumn(column)) return pairOf(ds, column)?.codes ?? null;
   return ds.attrs.find((a) => a.name === column)?.data ?? null;
 }
 
@@ -240,9 +242,10 @@ export function buildGroupTable(
 
 /**
  * Why a column split cannot be drawn: the column is not in the dataset, it is
- * not the kind the rule needs, or no value is on either side.
+ * not the kind the rule needs, no value is on either side, or the two groups
+ * are still being worked out.
  */
-export type SplitProblem = 'noColumn' | 'wrongKind' | 'noSides';
+export type SplitProblem = 'noColumn' | 'wrongKind' | 'noSides' | 'counting';
 
 /** The difference split, resolved against the dataset. */
 export interface SplitTable {
@@ -292,6 +295,13 @@ export function buildSplitTable(
   reuse: Int8Array | null = null,
 ): SplitTable {
   if (!ds || rule.kind === 'teams') return NO_SPLIT;
+  if (rule.kind === 'categories' && isPairColumn(rule.column)) {
+    if (!pairOf(ds, rule.column)) return unusableSplit(rule.pair ? 'counting' : 'noColumn');
+    const n = PAIR_CODES.length;
+    const sign = reuse && reuse.length === n ? reuse : new Int8Array(n);
+    for (let i = 0; i < n; i++) sign[i] = rule.positive.includes(i) ? 1 : rule.negative.includes(i) ? -1 : 0;
+    return sign.some((s) => s !== 0) ? { mode: 1, column: rule.column, sign, positiveRange: [0, 0], negativeRange: [0, 0], problem: null } : unusableSplit('noSides');
+  }
   const attr = ds.attrs.find((a) => a.name === rule.column);
   if (!attr) return unusableSplit('noColumn');
 

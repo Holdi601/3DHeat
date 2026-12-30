@@ -717,6 +717,26 @@ export function dragVertex(s: Extract<VolumeShape, { kind: 'prism' }>, index: nu
   return { ...s, points, sides: undefined };
 }
 
+/** A corner more, at (x, z) on the edge after corner `after`. */
+export function addVertex(s: Extract<VolumeShape, { kind: 'prism' }>, after: number, x: number, z: number): Extract<VolumeShape, { kind: 'prism' }> {
+  const points = s.points.slice();
+  points.splice(after + 1, 0, [x, z]);
+  return { ...s, points, sides: undefined };
+}
+
+/** Without corner `index`; the last three stay. */
+export function removeVertex(s: Extract<VolumeShape, { kind: 'prism' }>, index: number): Extract<VolumeShape, { kind: 'prism' }> {
+  return s.points.length <= 3 ? s : { ...s, points: s.points.filter((_, i) => i !== index), sides: undefined };
+}
+
+/** From under the lowest data (or the ground it stands on) to over the highest: "everything above and below". */
+export function wholeHeight(b: { minY: number; maxY: number } | null, floor: number, ceil: number): [number, number] {
+  const lo = b && Number.isFinite(b.minY) ? Math.min(b.minY, floor) : floor;
+  const hi = b && Number.isFinite(b.maxY) ? Math.max(b.maxY, ceil) : ceil;
+  const pad = Math.max(1, (hi - lo) * 0.05);
+  return [lo - pad, hi + pad];
+}
+
 /** The radius handle dragged to (x, z). */
 export function dragRadius(s: VolumeShape, x: number, z: number): VolumeShape {
   if (s.kind === 'cylinder') return { ...s, radius: Math.max(1e-3, Math.hypot(x - s.x, z - s.z)) };

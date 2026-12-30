@@ -606,5 +606,18 @@
   "docks.mapCheck.note": "Hier aus dem Kasten des Levels und den Positionen ermittelt. Eine Aufnahme, die nur einen Teil eines großen Levels abdeckt, kann trotzdem stimmen.",
   "docks.analyse.map": "Die Karte",
   "docks.page.ask": "Fragen",
-  "docks.page.askBack": "Zurück zur Seite"
+  "docks.page.askBack": "Zurück zur Seite",
+  "docks.counted.pair": "{a} gegen {b}",
+  "docks.area.label": "Eine Fläche zeichnen",
+  "docks.area.step": "Schritt {n} von 2",
+  "docks.area.first": "Klicke die Ecken auf dem Boden an, so viele du willst.",
+  "docks.area.more": "{count, plural, one {# Ecke.} other {# Ecken.}} Es braucht mindestens drei.",
+  "docks.area.close": "{count, plural, one {# Ecke.} other {# Ecken.}} Klicke wieder auf die erste oder drücke Eingabe, um die Form zu schließen.",
+  "docks.area.back": "Letzte Ecke zurücknehmen",
+  "docks.area.closeIt": "Form schließen",
+  "docks.area.cancel": "Abbrechen",
+  "docks.area.pull": "Zieh sie hoch: Ziehe an den gelben Griffen oder tippe die Höhen ein.",
+  "docks.area.whole": "Ganze Höhe",
+  "docks.area.wholeTitle": "Alles darüber und darunter zählt mit",
+  "docks.area.done": "Fertig"
 }

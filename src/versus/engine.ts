@@ -20,6 +20,8 @@
 import { rowShown, type CompareChunk, type CompareScope } from '../volumes/compare';
 import { compiled, compiledContains, type CompiledVolume, type Volume } from '../volumes/volume';
 import { compare, type AggSpec, type RNode, type VNode } from './expr';
+import { bhAdjust, binomTwoSided } from '../insights/stats';
+import { studentP } from './evidence';
 
 /** Keys of the columns the pass works out itself (`engine.ts`), beside the dataset's. */
 export const K = {
@@ -60,10 +62,20 @@ export interface Bins {
   n: number;
 }
 
+/** A group: the rows its filter keeps, and only those in (or outside) its own areas where it has some. */
+export interface GroupReq {
+  filter: RNode | null;
+  /** Indices into `Request.groupVols`: a row in any of them; none: wherever the row is. */
+  vols?: number[];
+  outside?: boolean;
+}
+
 export interface Request {
   scope: CompareScope;
   region: { mode: 'all' | 'union' | 'separate'; volumes: Volume[] };
-  groups: { filter: RNode | null }[];
+  groups: GroupReq[];
+  /** The volumes the groups' own areas are, by index (`GroupReq.vols`). */
+  groupVols?: Volume[];
   split: LazyKeys | null;
   dim: LazyKeys | Bins | null;
   aggs: AggSpec[];
@@ -336,6 +348,8 @@ export interface Job {
   DD: number;
   cells: number;
   vols: CompiledVolume[];
+  /** The groups' own areas. */
+  gvols: CompiledVolume[];
   split: Keyer | null;
   dim: Keyer | null;
   aggs: AggState[];
@@ -400,8 +414,6 @@ export function createJob(req: Request): Job {
       boot: parts ? new Float64Array(totals * B * parts) : null,
     };
   });
-  const P = req.meta.persons;
-  const track = (req.meta.computed.step || req.meta.computed.speed) && P > 0;
   return {
     req,
     V,
@@ -412,6 +424,7 @@ export function createJob(req: Request): Job {
     DD,
     cells,
     vols: req.region.mode === 'all' ? [] : req.region.volumes.map((v) => compiled(v)),
+    gvols: (req.groupVols ?? []).map((v) => compiled(v)),
     split: req.split ? new Keyer(req.split, scap) : null,
     dim: req.dim && req.dim.kind === 'lazy' ? new Keyer(req.dim, dcap) : null,
     aggs,
@@ -419,9 +432,7 @@ export function createJob(req: Request): Job {
     bucketRows: new Uint32Array(B ? totals * B : 0),
     shownRows: 0,
     instWon: new Map(),
-    lastPos: track
-      ? { x: new Float32Array(P), y: new Float32Array(P), z: new Float32Array(P), t: new Float32Array(P).fill(NaN), s: new Int32Array(P).fill(-1) }
-      : null,
+    lastPos: lastPosOf(req.meta),
     rng: rngOf(0x5eed),
   };
 }
@@ -436,9 +447,17 @@ function totalOf(job: Job, v: number, g: number, s: number): number {
   return (v * job.G + g) * job.SS + s;
 }
 
-/** Work out the computed columns of a chunk in place. */
-function computeColumns(job: Job, ch: Chunk): void {
-  const { meta } = job.req;
+/** Where each player was last, for steps and speeds; null when no column asks for them. */
+export type LastPos = Job['lastPos'];
+
+export function lastPosOf(meta: Request['meta']): LastPos {
+  const P = meta.persons;
+  if (!((meta.computed.step || meta.computed.speed) && P > 0)) return null;
+  return { x: new Float32Array(P), y: new Float32Array(P), z: new Float32Array(P), t: new Float32Array(P).fill(NaN), s: new Int32Array(P).fill(-1) };
+}
+
+/** Work out the computed columns of a chunk in place; the chunks come in the rows' order. */
+export function computeColumns(meta: Request['meta'], lp: LastPos, ch: Chunk): void {
   const c = ch.cols;
   const n = ch.n;
   const time = c[K.time] as Float32Array | null;
@@ -462,7 +481,6 @@ function computeColumns(job: Job, ch: Chunk): void {
     }
     c[K.dwell] = out;
   }
-  const lp = job.lastPos;
   if (lp && time) {
     const person = c[K.person] as Uint32Array | null;
     const px = c[K.x] as Float32Array;
@@ -504,7 +522,7 @@ function computeColumns(job: Job, ch: Chunk): void {
 export function stepJob(job: Job, ch: Chunk): void {
   const { req } = job;
   const { meta } = req;
-  computeColumns(job, ch);
+  computeColumns(meta, job.lastPos, ch);
   const c = ch.cols;
   const px = c[K.x] as Float32Array;
   const py = c[K.y] as Float32Array;
@@ -517,6 +535,7 @@ export function stepJob(job: Job, ch: Chunk): void {
     filt: ch.filt,
   } as unknown as CompareChunk;
   const groups = req.groups.map((g) => (g.filter ? compileRow(g.filter, c) : null));
+  const places = req.groups.map((g) => (g.vols ? g.vols.map((i) => job.gvols[i]) : null));
   const aggFilter = job.aggs.map((a) => (a.spec.filter ? compileRow(a.spec.filter, c) : null));
   const aggValue = job.aggs.map((a) => (a.spec.value ? compileRow(a.spec.value, c) : null));
   const aggParts = job.aggs.map((a) => (a.spec.parts ? a.spec.parts.map((p) => compileRow(p, c)) : null));
@@ -593,7 +612,7 @@ export function stepJob(job: Job, ch: Chunk): void {
     let ng = 0;
     for (let g = 0; g < G - 1; g++) {
       const f = groups[g];
-      if (!f || f(j)) gl[ng++] = g;
+      if ((!f || f(j)) && inPlace(places[g], req.groups[g].outside, x, y, z)) gl[ng++] = g;
     }
     gl[ng++] = G - 1;
     const ss = job.split ? job.split.slot(splitCol ? splitCol[j] : NaN) : -1;
@@ -623,6 +642,13 @@ export function stepJob(job: Job, ch: Chunk): void {
       }
     }
   }
+}
+
+/** Whether a row stands where its group counts: in any of its areas, or in none of them. No areas: anywhere. */
+export function inPlace(vols: readonly CompiledVolume[] | null, outside: boolean | undefined, x: number, y: number, z: number): boolean {
+  if (!vols) return true;
+  for (const v of vols) if (compiledContains(v, x, y, z)) return !outside;
+  return !!outside;
 }
 
 function hashBucket(c: number): number {
@@ -821,6 +847,14 @@ export interface MetricOut {
   hi: Float64Array;
   dlo: Float64Array;
   dhi: Float64Array;
+  /**
+   * Of the difference from the reference (NaN where it cannot be said): how often one this big would come by chance
+   * alone, the same made stricter for everything compared at once (Benjamini-Hochberg over the whole table), and its
+   * size against how much it changes from match to match.
+   */
+  p: Float64Array;
+  q: Float64Array;
+  effect: Float64Array;
   /** How the interval was found. */
   method: 'bootstrap' | 'poisson' | 'wilson' | null;
   /** A reservoir held a sample of the values: the percentile is approximate. */
@@ -1112,6 +1146,8 @@ export function finishJob(job: Job): Result {
     const hi = new Float64Array(R).fill(NaN);
     const dlo = new Float64Array(R).fill(NaN);
     const dhi = new Float64Array(R).fill(NaN);
+    const p = new Float64Array(R).fill(NaN);
+    const effect = new Float64Array(R).fill(NaN);
     const used = [...aggsOf(m)];
     const resamplable = K_ > 0 && used.every((a) => job.aggs[a].parts > 0 || (job.aggs[a].inst && winBoot[a]));
     let method: MetricOut['method'] = null;
@@ -1131,11 +1167,20 @@ export function finishJob(job: Job): Result {
           const d = new Float64Array(K_);
           for (let k = 0; k < K_; k++) d[k] = boots[i][k] - boots[rr][k];
           [dlo[i], dhi[i]] = percentileInterval(d);
+          const t = differenceTest(values[i * (1 + nD)] - values[rr * (1 + nD)], d, sharedClusters(job, totRows[i], totRows[rr]));
+          p[i] = t.p;
+          effect[i] = t.effect;
         }
       });
     } else if (m.k === 'agg' && job.aggs[m.i].spec.fn === 'count') {
       method = 'poisson';
-      rows.forEach((_, i) => ([lo[i], hi[i]] = poissonInterval(values[i * (1 + nD)])));
+      rows.forEach((_, i) => {
+        const v = values[i * (1 + nD)];
+        [lo[i], hi[i]] = poissonInterval(v);
+        // Nothing to resample over: two counts, each moment as likely in one as in the other.
+        const rv = ref[i] >= 0 ? values[ref[i] * (1 + nD)] : NaN;
+        if (v + rv > 0) p[i] = binomTwoSided(v, v + rv, 0.5);
+      });
     } else if (m.k === 'agg' && job.aggs[m.i].spec.fn === 'winRate') {
       method = 'wilson';
       const st = job.aggs[m.i];
@@ -1150,8 +1195,13 @@ export function finishJob(job: Job): Result {
       const st = job.aggs[a];
       return !!st.seen && cellRows.some((c) => st.seen![c] > RESERVOIR);
     });
-    return { values, lo, hi, dlo, dhi, method, approx };
+    return { values, lo, hi, dlo, dhi, p, q: new Float64Array(R).fill(NaN), effect, method, approx };
   });
+  // Everything the table compares is one search: judged together.
+  const all = new Float64Array(metrics.length * rows.length);
+  metrics.forEach((m, k) => all.set(m.p, k * rows.length));
+  const adjusted = bhAdjust(all);
+  metrics.forEach((m, k) => m.q.set(adjusted.subarray(k * rows.length, (k + 1) * rows.length)));
   const g = job.cells - 1;
   return {
     rows,
@@ -1162,6 +1212,33 @@ export function finishJob(job: Job): Result {
     shownRows: job.shownRows,
     overflow,
   };
+}
+
+/** How many matches (or players) two rows of the table stand on together. */
+function sharedClusters(job: Job, a: number, b: number): number {
+  let n = 0;
+  for (let k = 0; k < BUCKETS; k++) if (job.bucketRows[a * BUCKETS + k] || job.bucketRows[b * BUCKETS + k]) n++;
+  return n;
+}
+
+/** A difference against its resamples: Student's t over the matches, and its size in the spread from match to match. */
+export function differenceTest(d: number, resampled: Float64Array, clusters: number): { p: number; effect: number } {
+  const none = { p: NaN, effect: NaN };
+  if (!Number.isFinite(d) || clusters < 2) return none;
+  let n = 0;
+  let mean = 0;
+  let m2 = 0;
+  for (const x of resampled) {
+    if (!Number.isFinite(x)) continue;
+    n++;
+    const e = x - mean;
+    mean += e / n;
+    m2 += e * (x - mean);
+  }
+  if (n < resampled.length * 0.8 || n < 20) return none;
+  const se = Math.sqrt(m2 / (n - 1));
+  if (!(se > 0)) return d === 0 ? { p: 1, effect: 0 } : none;
+  return { p: studentP(d / se, clusters - 1), effect: d / se / Math.sqrt(clusters) };
 }
 
 function percentileInterval(xs: Float64Array): [number, number] {

@@ -148,7 +148,7 @@ function Counting({ d }: { d: Dataset }) {
   // Who the picture leaves out is said: only these players, only that team.
   const who = filters.filter((f) => f.kind === 'persons' || f.kind === 'teams').map((f) => filterWords(d, f));
   const two = roundsOfSplit(split, d);
-  const sides = mode !== 'heat-difference' || split.kind === 'teams' ? [] : two ? [t('docks.counted.rounds', { a: int(two[0]), b: int(two[1]) })] : [t('docks.counted.compared', { column: split.column })];
+  const sides = mode !== 'heat-difference' || split.kind === 'teams' ? [] : two ? [t('docks.counted.rounds', { a: int(two[0]), b: int(two[1]) })] : split.kind === 'categories' && split.pair ? [t('docks.counted.pair', { a: split.pair.groups[0].label, b: split.pair.groups[1].label })] : [t('docks.counted.compared', { column: split.column })];
   const words = [...sides, ...who, of].join(' · ');
   return (
     <>

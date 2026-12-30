@@ -830,8 +830,8 @@ export function simpleForm(n: RNode | null): Simple | null {
     n.mask.forEach((v, i) => v && values.push(i));
     return [{ key: n.a.c, values }];
   }
-  if (n.k === 'bin' && n.a.k === 'col' && n.b.k === 'num' && ['<', '<=', '>', '>=', '=='].includes(n.op)) {
-    const v = n.b.v;
+  const v = n.k !== 'bin' ? null : n.b.k === 'num' ? n.b.v : n.b.k === 'un' && n.b.op === '-' && n.b.a.k === 'num' ? -n.b.a.v : null;
+  if (n.k === 'bin' && n.a.k === 'col' && v !== null && ['<', '<=', '>', '>=', '=='].includes(n.op)) {
     const r: [number, number] = n.op === '==' ? [v, v] : n.op[0] === '<' ? [-Infinity, v] : [v, Infinity];
     return [{ key: n.a.c, range: r }];
   }
