@@ -279,5 +279,9 @@
   "globe.days.saveTitle": "A small file (a few MB) with the path in every cell by height, and the counts by hour, type and airline. A hundred of them open together in well under a minute.",
   "globe.total.cells": "{n, plural, one {# cell} other {# cells}}",
   "globe.total.share": "of the total",
-  "globe.values.stepsRank": "Colours go by rank: every step of colour covers as much land."
+  "globe.values.stepsRank": "Colours go by rank: every step of colour covers as much land.",
+  "globe.places.title": "Places in the data",
+  "globe.places.empty": "Load data on Display: its places are listed here, most rows first, and a click flies there.",
+  "globe.places.none": "None of the rows the filters keep lies in a country.",
+  "globe.places.outside": "{n} rows lie outside every country (at sea or off the shapes)."
 }

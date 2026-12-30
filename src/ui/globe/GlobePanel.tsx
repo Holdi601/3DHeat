@@ -10,6 +10,7 @@ import { GlobeDays, GlobeGridLook, GlobePathFilter, GlobePathLook } from './Glob
 import { GlobeStoryControls } from './GlobeStory';
 import { GlobeValueControls } from './GlobeValues';
 import { GlobeColumnControls, GlobeDataSource, GlobeSpotControls } from './GlobeData';
+import { GlobePlaces } from './GlobePlaces';
 
 /**
  * The globe tab's side panel: go to a place, the rows of a file or of the
@@ -36,6 +37,7 @@ export function GlobePanel() {
           <GlobePathFilter />
         </Section>
       )}
+      <GlobePlaces />
       <Section title={t('globe.countries.title')} defaultOpen>
         <GlobeCountryControls />
       </Section>

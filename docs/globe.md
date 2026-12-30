@@ -123,6 +123,8 @@ The **Quiet** look (dark sea, plain land, thin borders) suits both.
 - With data loaded, picking countries **counts only what lies in them**: the columns elsewhere sink away, and the large number at the left is the exact total, with its share of everything. **Count only inside the picked ones** switches that off.
 - **Fill** and **Line width** set how strong the colour and the lines are.
 
+**Places**, the World map's list page, lists the places in the data: every country (or state, with **States and provinces**) that holds rows the filters keep, most rows first, with the count. A click flies there. Rows at sea or off the shapes are counted below the list.
+
 The number is added up from the rows themselves, not from the columns on screen, so it does not depend on the cell size. A row belongs to the country its place lies in; one up to two kilometres off a coast counts to that coast (harbours, small islands and rounded coordinates). The rows of the people of the world were counted by country from the original grid.
 
 The shapes lie on the ground itself, over hills and valleys, flat or steep, sharp at every zoom: they are drawn as thin volumes that cut the ground, not as a second surface over it, so they never flicker against it and never sink into a mountain.

@@ -11,6 +11,7 @@
    "globe.heat.title",
    "globe.look.title",
    "globe.paths.filterTitle",
+   "globe.places.title",
    "globe.story.name",
    "globe.values.title"
   ],
@@ -462,6 +463,9 @@
    "globe.paths.showAll",
    "globe.paths.types",
    "globe.paths.who"
+  ],
+  "globe.places.title": [
+   "globe.places.none"
   ],
   "globe.story.name": [
    "globe.area.cancel",
