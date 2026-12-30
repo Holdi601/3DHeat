@@ -129,5 +129,6 @@
   "app.autoLevel.keepHere": "Daten auf dieser Karte lassen",
   "app.autoLevel.unloadData": "Daten entladen",
   "app.autoLevel.backTo": "zurück zu {map}",
-  "app.autoLevel.noLevelFor": "Im Level-Ordner gibt es kein Level für {map}."
+  "app.autoLevel.noLevelFor": "Im Level-Ordner gibt es kein Level für {map}.",
+  "app.empty.start.allOnMap": "Alle {count} Matches auf {map} als Heatmap"
 }

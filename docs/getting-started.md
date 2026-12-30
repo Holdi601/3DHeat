@@ -58,7 +58,7 @@ Nothing is updated without asking you, unless you tick **Update automatically**.
 
 ## 3. Open a replay
 
-Click **Open a replay** at the end of the welcome, or **Open files** on the start screen, and pick a replay or demo of your game. 3DHeat converts it with that game's plugin and lays it on the game's own map. The [Library](library.md) (`3DHeat Library` in the start menu) finds the replays in the folders your games keep them in, and converts many at once.
+Click **Open a replay** at the end of the welcome, or **Open files** on the start screen, and pick a replay or demo of your game. 3DHeat converts it with that game's plugin and lays it on the game's own map. The [Library](library.md) (`3DHeat Library` in the start menu) finds the replays in the folders your games keep them in, and converts many at once. Once it holds two or more matches of one map, the start screen offers **All n matches on that map as a heat map**: the map with the most matches, opened in one click.
 
 ## What a plugin is
 

@@ -3665,6 +3665,7 @@
   "app.autoLevel.dismiss",
   "app.autoLevel.keepHere",
   "app.autoLevel.unloadData",
+  "app.empty.start.allOnMap",
   "app.empty.start.levels",
   "app.empty.start.openFiles",
   "app.empty.start.openFolder",

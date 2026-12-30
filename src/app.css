@@ -1725,6 +1725,15 @@ button.link:disabled {
   margin: 6px 0 2px;
 }
 
+.empty-state .start-all-map {
+  /* Quieter than the open buttons, as wide as their row (DESIGN.md R3-3). */
+  width: min(460px, 100%);
+  margin: 2px 0 4px;
+  background: transparent;
+  border: 1px dashed var(--line-strong);
+  color: var(--text-dim);
+}
+
 .empty-state .start-formats {
   max-width: 460px;
   font-size: 11px;

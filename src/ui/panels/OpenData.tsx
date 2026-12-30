@@ -29,6 +29,9 @@ import { sectionMounted } from '../shell/sections';
 import { panelHidden, setPanelHidden, taskOf, useShell } from '../shell/shellStore';
 import { fetchCatalogIndex } from '../../data/catalogIndex';
 import { openGames } from '../../plugins/gamesStore';
+import { lib } from '../../library/api';
+import { groupFilter, openTogether } from '../../library/groups';
+import { mostMatchesMap } from './mostMatches';
 
 /** The kinds of file the drop zone and the pickers take, as the drop zone lists them. */
 export const DATA_EXTENSIONS = '.parquet · .csv · .tsv · .3dheat · .acmi · .json · .jsonl · .gpx · .kml · .kmz · .nmea · .igc · .fit';
@@ -135,6 +138,27 @@ function useLevelCount(): number {
   return library + folder;
 }
 
+/** The Library's map with the most matches, as one quiet row: one click opens them all as a heat map (DESIGN.md R3-3). */
+function AllOnMap() {
+  const [best, setBest] = useState<ReturnType<typeof mostMatchesMap>>(null);
+  useEffect(() => {
+    let stop = false;
+    lib.groups({ kind: ['match', 'recording'], missing: false }).then(
+      (r) => !stop && setBest(mostMatchesMap(r.groups)),
+      () => undefined,
+    );
+    return () => {
+      stop = true;
+    };
+  }, []);
+  if (!best) return null;
+  return (
+    <button type="button" className="start-all-map" data-testid="start-all-map" data-usage="start:allOnMap" onClick={() => void openTogether(groupFilter({ kind: ['match', 'recording'] }, best))}>
+      {t('app.empty.start.allOnMap', { count: best.count, map: best.map })}
+    </button>
+  );
+}
+
 /** The made-up match to look around with. */
 export const openSample = () => void generatePerfData({ rows: SAMPLE_ROWS });
 
@@ -166,6 +190,7 @@ export function StartScreen() {
           {t('live.open')}
         </button>
       </div>
+      <AllOnMap />
       <div className="start-formats">{t('app.empty.start.formats')}</div>
       <RecentSession />
       <button type="button" className="link" data-testid="start-games" onClick={() => openGames()}>

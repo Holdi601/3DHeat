@@ -68,5 +68,6 @@
   "app.autoLevel.keepHere": "keep the data on this map",
   "app.autoLevel.unloadData": "unload the data",
   "app.autoLevel.backTo": "back to {map}",
-  "app.autoLevel.noLevelFor": "The levels folder has no level for {map}."
+  "app.autoLevel.noLevelFor": "The levels folder has no level for {map}.",
+  "app.empty.start.allOnMap": "All {count} matches on {map} as a heat map"
 }
