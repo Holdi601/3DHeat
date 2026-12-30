@@ -155,6 +155,7 @@
   "heat.filterPanel.event.decoy": "Flara / wabik",
   "heat.filterPanel.event.message": "Wiadomość",
   "heat.filterPanel.event.other": "Inne",
+  "heat.filterPanel.event.nearmiss": "Narrowly missed",
   "heat.filterPanel.actor.player": "Gracz",
   "heat.filterPanel.actor.ai": "SI",
   "heat.filterPanel.vehicleClass.fighter": "Myśliwiec",

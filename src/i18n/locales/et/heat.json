@@ -155,6 +155,7 @@
   "heat.filterPanel.event.decoy": "Peibutis",
   "heat.filterPanel.event.message": "Sõnum",
   "heat.filterPanel.event.other": "Muu",
+  "heat.filterPanel.event.nearmiss": "Narrowly missed",
   "heat.filterPanel.actor.player": "Mängija",
   "heat.filterPanel.actor.ai": "TI",
   "heat.filterPanel.vehicleClass.fighter": "Hävitaja",

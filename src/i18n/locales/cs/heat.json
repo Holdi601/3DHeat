@@ -155,6 +155,7 @@
   "heat.filterPanel.event.decoy": "Návnada",
   "heat.filterPanel.event.message": "Zpráva",
   "heat.filterPanel.event.other": "Jiné",
+  "heat.filterPanel.event.nearmiss": "Narrowly missed",
   "heat.filterPanel.actor.player": "Hráč",
   "heat.filterPanel.actor.ai": "AI",
   "heat.filterPanel.vehicleClass.fighter": "Stíhačka",

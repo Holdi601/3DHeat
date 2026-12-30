@@ -155,6 +155,7 @@
   "heat.filterPanel.event.decoy": "デコイ",
   "heat.filterPanel.event.message": "メッセージ",
   "heat.filterPanel.event.other": "その他",
+  "heat.filterPanel.event.nearmiss": "Narrowly missed",
   "heat.filterPanel.actor.player": "プレイヤー",
   "heat.filterPanel.actor.ai": "AI",
   "heat.filterPanel.vehicleClass.fighter": "戦闘機",

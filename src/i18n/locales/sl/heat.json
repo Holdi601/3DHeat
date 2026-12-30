@@ -155,6 +155,7 @@
   "heat.filterPanel.event.decoy": "Vaba",
   "heat.filterPanel.event.message": "Sporočilo",
   "heat.filterPanel.event.other": "Drugo",
+  "heat.filterPanel.event.nearmiss": "Narrowly missed",
   "heat.filterPanel.actor.player": "Igralec",
   "heat.filterPanel.actor.ai": "AI",
   "heat.filterPanel.vehicleClass.fighter": "Lovec",

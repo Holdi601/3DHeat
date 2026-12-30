@@ -155,6 +155,7 @@
   "heat.filterPanel.event.decoy": "Мамац",
   "heat.filterPanel.event.message": "Порука",
   "heat.filterPanel.event.other": "Остало",
+  "heat.filterPanel.event.nearmiss": "Narrowly missed",
   "heat.filterPanel.actor.player": "Играч",
   "heat.filterPanel.actor.ai": "ВИ",
   "heat.filterPanel.vehicleClass.fighter": "Ловац",

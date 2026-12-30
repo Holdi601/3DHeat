@@ -31,7 +31,7 @@ const SLICE = 'heat.slicePanel.title';
 
 const VIEWS = { main: ['analysis.views.title', CAMERA, 'heat.pathPanel.title'], more: ['heat.viewPanel.performance'] };
 const HEAT_DISPLAY = ['heat.linePanel.title', 'heat.heatPanel.shape', 'heat.heatPanel.colours', 'value.section', 'direction.section', 'heat.heatPanel.depth'];
-const FILTERS = ['heat.filterPanel.title', SLICE, 'heat.teamsList.title', 'heat.entityPanel.title'];
+const FILTERS = ['heat.filterPanel.title', 'nearmiss.title', SLICE, 'heat.teamsList.title', 'heat.entityPanel.title'];
 
 export const PAGE_MAP: Record<string, Pages> = {
   heat: {
@@ -89,13 +89,13 @@ export const PAGE_MAP: Record<string, Pages> = {
     first: 'list',
     pages: {
       display: { main: ['vehicle.look.title', 'vhits.heat.title', 'vhits.colour.title', 'phits.view.title'] },
-      filter: { main: ['vehicle.area.title', 'vehicle.filter.title', 'vhits.filter.title', 'vhits.filter.titleA', 'vhits.filter.titleB', 'phits.filter.title'] },
+      filter: { main: ['vehicle.area.title', 'vehicle.filter.title', 'vhits.filter.title', 'vhits.filter.titleA', 'vhits.filter.titleB', 'phits.filter.title', 'nearmiss.unitRange'] },
       list: {
         main: ['vehicle.panel.title', 'vhits.vehicle.title', 'vhits.load.title', 'phits.load.title', 'vhits.entry.title', 'phits.entry.title'],
         more: ['phits.sources.title'],
       },
       analyse: {
-        main: ['vhits.plate.title', 'vhits.hit.title', 'phits.hit.title', 'vehicle.stats.title', 'vehicle.breakdown.title', 'vehicle.sectors.title', 'vehicle.regions.title', 'vehicle.modules.title', 'vhits.compare.title', 'vhits.charts.title', 'phits.charts.title', 'vhits.top.title', 'phits.top.title'],
+        main: ['vhits.plate.title', 'vhits.hit.title', 'phits.hit.title', 'vehicle.stats.title', 'vehicle.breakdown.title', 'vehicle.sectors.title', 'vehicle.regions.title', 'vehicle.modules.title', 'vhits.compare.title', 'vhits.charts.title', 'phits.charts.title', 'nearmiss.passBy.title', 'vhits.top.title', 'phits.top.title'],
       },
       views: { main: [CAMERA] },
     },

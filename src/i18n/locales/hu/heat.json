@@ -155,6 +155,7 @@
   "heat.filterPanel.event.decoy": "Csalétek",
   "heat.filterPanel.event.message": "Üzenet",
   "heat.filterPanel.event.other": "Egyéb",
+  "heat.filterPanel.event.nearmiss": "Narrowly missed",
   "heat.filterPanel.actor.player": "Játékos",
   "heat.filterPanel.actor.ai": "MI",
   "heat.filterPanel.vehicleClass.fighter": "Vadászgép",

@@ -25,6 +25,7 @@ import { autoSaturation, heatMeshOf, heatMeshSteps, paintMeshSteps, rampOfLut, s
 import { markSlicePending, runSlice } from '../data/slices';
 import { personRegions, regionCentres, regionHeat, regionOf, REGIONS, type Region } from './regions';
 import { meshFromTris, SwapMesh } from './gpuMeshes';
+import type { UnitMiss } from '../nearmiss/unit';
 
 export type ColourBy = 'outcome' | 'none' | 'weapon' | 'shooter' | 'match' | 'code';
 
@@ -308,6 +309,11 @@ export interface VehicleInput {
   marksDrawn?: boolean;
   /** The surface is drawn elsewhere (the hit analysis's heat): not painted here. */
   noSurface?: boolean;
+  /**
+   * Near misses round the unit (`nearmiss/unit.ts`), in the figure's frame before its lift: drawn in the air round
+   * the figure as small heat-coloured blobs (on the ground for shots that landed short), never on its surface.
+   */
+  misses?: UnitMiss[] | null;
 }
 
 /**
@@ -462,13 +468,14 @@ export class VehicleScene {
       } else markSlicePending();
     }
     const picked = pl ? pl.picked : -1;
-    const mk = [result, input.look.showPoints, input.look.showArrows, input.look.colourBy, input.selected, input.marksDrawn ?? true, picked, pl?.list];
+    const mk = [result, input.look.showPoints, input.look.showArrows, input.look.colourBy, input.selected, input.marksDrawn ?? true, picked, pl?.list, input.misses, input.lutKey];
     if (!same(mk, this.markKey)) {
       this.markKey = mk;
       // The marks (the hit analysis draws its own as instances: `marksDrawn` false), the plate under the pointer outlined.
       tris.reset();
       lines.reset();
       if (input.marksDrawn !== false) drawMarks(tris, lines, result, input.look, mesh, lift, input.selected);
+      if (input.misses?.length) drawMisses(tris, input.misses, rampOfLut(input.lut), mesh, lift);
       if (pl && picked >= 0 && picked < pl.list.length) {
         const o = plateOutline(pl.list[picked]);
         const white: Rgb = [1, 1, 1];
@@ -502,6 +509,44 @@ export class VehicleScene {
       }
     }
     return best;
+  }
+}
+
+/**
+ * Near misses as blobs in the air round the figure, coloured on the heat ramp by how crowded their neighbourhood is
+ * (an octahedron each: seen as a dot from every side); shots that landed short as flat marks on the ground. Each is
+ * sized by the figure (a hundred-and-tenth of it), the crowded ones a little larger, so where many passed reads as heat.
+ */
+function drawMisses(tris: VertexBuffer, misses: readonly UnitMiss[], ramp: Ramp, mesh: HeatMesh, lift: number): void {
+  const r0 = markRadius(sizeOf(mesh)) * 1.4;
+  const out = [0, 0, 0, 0];
+  const step = Math.max(1, Math.ceil(misses.length / 6000));
+  for (let i = 0; i < misses.length; i += step) {
+    const u = misses[i];
+    // The ramp's warm half: a lone miss still shows, the crowded ones glow.
+    ramp(0.35 + 0.65 * u.heat, out);
+    const col: Rgb = [out[0], out[1], out[2]];
+    const r = r0 * (0.7 + 0.8 * u.heat);
+    const c: Vec3 = [u.p[0], u.p[1] + lift, u.p[2]];
+    if (u.ground) {
+      // Flat on the ground, a hair above it so it is not lost in the grid.
+      const y = c[1] + r0 * 0.05;
+      let prev: Vec3 = [c[0] + r, y, c[2]];
+      for (let k = 1; k <= 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        const p: Vec3 = [c[0] + Math.cos(a) * r, y, c[2] + Math.sin(a) * r];
+        tris.triangle([c[0], y, c[2]], prev, p, col, 0.85);
+        prev = p;
+      }
+      continue;
+    }
+    const px: Vec3 = [c[0] + r, c[1], c[2]], nx: Vec3 = [c[0] - r, c[1], c[2]];
+    const py: Vec3 = [c[0], c[1] + r, c[2]], ny: Vec3 = [c[0], c[1] - r, c[2]];
+    const pz: Vec3 = [c[0], c[1], c[2] + r], nz: Vec3 = [c[0], c[1], c[2] - r];
+    for (const [a, b] of [[px, pz], [pz, nx], [nx, nz], [nz, px]] as [Vec3, Vec3][]) {
+      tris.triangle(py, a, b, col, 0.8);
+      tris.triangle(ny, b, a, col, 0.8);
+    }
   }
 }
 

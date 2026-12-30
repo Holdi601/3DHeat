@@ -155,6 +155,7 @@
   "heat.filterPanel.event.decoy": "Lokkemiddel",
   "heat.filterPanel.event.message": "Melding",
   "heat.filterPanel.event.other": "Annet",
+  "heat.filterPanel.event.nearmiss": "Narrowly missed",
   "heat.filterPanel.actor.player": "Spiller",
   "heat.filterPanel.actor.ai": "AI",
   "heat.filterPanel.vehicleClass.fighter": "Jagerfly",

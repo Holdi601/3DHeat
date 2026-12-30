@@ -155,6 +155,7 @@
   "heat.filterPanel.event.decoy": "Пастка",
   "heat.filterPanel.event.message": "Повідомлення",
   "heat.filterPanel.event.other": "Інше",
+  "heat.filterPanel.event.nearmiss": "Narrowly missed",
   "heat.filterPanel.actor.player": "Гравець",
   "heat.filterPanel.actor.ai": "ШІ",
   "heat.filterPanel.vehicleClass.fighter": "Винищувач",

@@ -57,6 +57,12 @@ export function PickSummary({ pick }: { pick: PickResult }) {
       <Shares label={t('heat.inspect.summary.weapons')} list={sum.weapons} testId="pick-sum-weapons" />
       <Shares label={t('heat.inspect.summary.people')} list={sum.people} testId="pick-sum-people" />
       {sum.teams.length > 1 && <Shares label={t('heat.inspect.summary.teams')} list={sum.teams} testId="pick-sum-teams" />}
+      {sum.miss && (
+        <div className="line" data-testid="pick-sum-miss">
+          <span>{t('nearmiss.here.title')}</span>
+          <b>{t('nearmiss.here.value', { median: t('nearmiss.unit.m', { n: num(sum.miss.median, 2) }), mean: t('nearmiss.unit.m', { n: num(sum.miss.mean, 2) }), n: sum.miss.n })}</b>
+        </div>
+      )}
       {(sum.kills > 0 || (sum.deaths ?? 0) > 0) && (
         <div className="line" data-testid="pick-sum-kd">
           <span>{t('heat.inspect.summary.kd')}</span>

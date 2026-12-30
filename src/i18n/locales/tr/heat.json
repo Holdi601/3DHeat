@@ -155,6 +155,7 @@
   "heat.filterPanel.event.decoy": "Yem",
   "heat.filterPanel.event.message": "Mesaj",
   "heat.filterPanel.event.other": "Diğer",
+  "heat.filterPanel.event.nearmiss": "Narrowly missed",
   "heat.filterPanel.actor.player": "Oyuncu",
   "heat.filterPanel.actor.ai": "YZ",
   "heat.filterPanel.vehicleClass.fighter": "Av uçağı",

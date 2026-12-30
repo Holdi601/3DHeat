@@ -40,7 +40,7 @@ export const CANON = {
   targetClass: 'Target class',
 } as const;
 
-export const EVENT_KINDS = ['position', 'fire', 'launch', 'hit', 'miss', 'explosion', 'damage', 'kill', 'death', 'destroyed', 'crash', 'eject', 'spawn', 'despawn', 'takeoff', 'landing', 'touchdown', 'stop', 'rearm', 'capture', 'decoy', 'message', 'other'] as const;
+export const EVENT_KINDS = ['position', 'fire', 'launch', 'hit', 'miss', 'explosion', 'damage', 'kill', 'death', 'destroyed', 'crash', 'eject', 'spawn', 'despawn', 'takeoff', 'landing', 'touchdown', 'stop', 'rearm', 'capture', 'decoy', 'message', 'other', 'nearmiss'] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
 export const ACTORS = ['player', 'ai'] as const;
@@ -65,6 +65,8 @@ const EVENT_MAP: Record<string, EventKind> = {
   launch: 'launch', launched: 'launch', torpedo: 'launch', throw: 'launch', release: 'launch',
   hit: 'hit', hits: 'hit', hit_critical: 'hit', hit_severe: 'hit', struck: 'hit', impact: 'hit', hasbeenhitby: 'hit',
   miss: 'miss', missed: 'miss',
+  // A shot that narrowly missed someone (docs/near-misses.md): the victim's row, the shooter `other`.
+  nearmiss: 'nearmiss', near_miss: 'nearmiss',
   explosion: 'explosion', flak: 'explosion', he: 'explosion', molotov: 'explosion', inferno: 'explosion', smoke: 'explosion', flash: 'explosion', explode: 'explosion',
   hurt: 'damage', damage: 'damage', damaged: 'damage', module_destroyed: 'damage', wounded: 'damage', fire_on: 'damage', blind: 'damage',
   kill: 'kill', kills: 'kill',

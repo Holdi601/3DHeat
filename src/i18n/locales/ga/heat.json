@@ -155,6 +155,7 @@
   "heat.filterPanel.event.decoy": "Mealladh",
   "heat.filterPanel.event.message": "Teachtaireacht",
   "heat.filterPanel.event.other": "Eile",
+  "heat.filterPanel.event.nearmiss": "Narrowly missed",
   "heat.filterPanel.actor.player": "Imreoir",
   "heat.filterPanel.actor.ai": "AI",
   "heat.filterPanel.vehicleClass.fighter": "Trodaire",

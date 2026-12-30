@@ -155,6 +155,7 @@
   "heat.filterPanel.event.decoy": "Afleidingsmiddel",
   "heat.filterPanel.event.message": "Bericht",
   "heat.filterPanel.event.other": "Overig",
+  "heat.filterPanel.event.nearmiss": "Narrowly missed",
   "heat.filterPanel.actor.player": "Speler",
   "heat.filterPanel.actor.ai": "AI",
   "heat.filterPanel.vehicleClass.fighter": "Jager",

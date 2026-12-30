@@ -157,6 +157,7 @@
   "heat.filterPanel.event.decoy": "Decoy",
   "heat.filterPanel.event.message": "Message",
   "heat.filterPanel.event.other": "Other",
+  "heat.filterPanel.event.nearmiss": "Narrowly missed",
   "heat.filterPanel.actor.player": "Player",
   "heat.filterPanel.actor.ai": "AI",
   "heat.filterPanel.vehicleClass.fighter": "Fighter",

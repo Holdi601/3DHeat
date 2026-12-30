@@ -155,6 +155,7 @@
   "heat.filterPanel.event.decoy": "Isco",
   "heat.filterPanel.event.message": "Mensagem",
   "heat.filterPanel.event.other": "Outro",
+  "heat.filterPanel.event.nearmiss": "Narrowly missed",
   "heat.filterPanel.actor.player": "Jogador",
   "heat.filterPanel.actor.ai": "IA",
   "heat.filterPanel.vehicleClass.fighter": "Caça",

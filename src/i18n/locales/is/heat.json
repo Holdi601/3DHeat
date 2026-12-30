@@ -155,6 +155,7 @@
   "heat.filterPanel.event.decoy": "Tálbeita",
   "heat.filterPanel.event.message": "Skilaboð",
   "heat.filterPanel.event.other": "Annað",
+  "heat.filterPanel.event.nearmiss": "Narrowly missed",
   "heat.filterPanel.actor.player": "Leikmaður",
   "heat.filterPanel.actor.ai": "Gervigreind",
   "heat.filterPanel.vehicleClass.fighter": "Orrustuflugvél",

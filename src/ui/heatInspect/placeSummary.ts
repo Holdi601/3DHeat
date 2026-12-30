@@ -34,6 +34,8 @@ export interface PlaceSummary {
   /** Kill rows here, and death rows here; null where the data logs no deaths (they are its kills' victims). */
   kills: number;
   deaths: number | null;
+  /** The near misses here (docs/near-misses.md): how far their shots passed, m; null where none are. */
+  miss: { median: number; mean: number; n: number } | null;
 }
 
 const MISSING = /^(|nan|null|none|-|—|n\/a|undefined)$/i;
@@ -84,6 +86,8 @@ export function summarisePlace(ds: Dataset, rows: ArrayLike<number>, contrib: Ar
   const events = new Tally(), vehicles = new Tally(), weapons = new Tally(), people = new Tally(), teams = new Tally();
   const matches = new Set<number>(), units = new Set<number>();
   let kills = 0, deaths = 0;
+  const missCol = ds.attrs.find((a) => a.kind === 'number' && a.name === 'missDistance');
+  const missed: number[] = [];
   const died = new Set<string>();
   const label = (a: AttributeColumn | null, r: number) => (a ? (a.categories![a.data[r]] ?? '') : '');
   const named = new Map<string, string>();
@@ -121,6 +125,10 @@ export function summarisePlace(ds: Dataset, rows: ArrayLike<number>, contrib: Ar
     }
     if (ds.teamId) teams.add(ds.teamLabels[ds.teamId[r]] ?? '', w);
     if (ds.sessionId) matches.add(ds.sessionId[r]);
+    if (missCol) {
+      const m = missCol.data[r];
+      if (Number.isFinite(m)) missed.push(m);
+    }
   }
   // No death rows at all in the data: its deaths are the victims of its kills, not rows of their own.
   const logsDeaths = !!canon?.categories?.includes('death');
@@ -135,5 +143,12 @@ export function summarisePlace(ds: Dataset, rows: ArrayLike<number>, contrib: Ar
     teams: teams.top(top),
     kills,
     deaths: logsDeaths ? deaths : null,
+    miss: missed.length ? { median: middle(missed), mean: missed.reduce((a, b) => a + b, 0) / missed.length, n: missed.length } : null,
   };
+}
+
+function middle(v: number[]): number {
+  const s = [...v].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }

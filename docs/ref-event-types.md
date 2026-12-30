@@ -12,7 +12,7 @@ The viewer adds an **Event type** column to every dataset that has an event colu
 
 | Kind | Shown as | Words in the data |
 |---|---|---|
-| `position` | Position | `(empty)`, `position`, `pos`, `sample`, `move`, `vehicle` |
+| `position` | Position | `(empty)`, `position`, `pos`, `sample`, `move`, `vehicle`, `unit` |
 | `fire` | Shot fired | `burst`, `shot`, `gun_shot`, `fire`, `fire_start`, `fire_stop`, `weapon_fire`, `slash`, `hasfired`, `shoot`, `fired`, `tracer` |
 | `launch` | Launch (missile, rocket, bomb) | `launch`, `launched`, `torpedo`, `throw`, `release` |
 | `hit` | Hit | `hit`, `hits`, `hit_critical`, `hit_severe`, `struck`, `impact`, `hasbeenhitby` |
@@ -24,8 +24,8 @@ The viewer adds an **Event type** column to every dataset that has an event colu
 | `destroyed` | Destroyed | `destroyed` |
 | `crash` | Crash | `crash`, `crashed` |
 | `eject` | Ejection / bail-out | `eject`, `ejected`, `bailout`, `bailedout` |
-| `spawn` | Spawn | `spawn`, `respawn`, `revived`, `created` |
-| `despawn` | Despawn | `despawn`, `removed`, `leftarea`, `timeout` |
+| `spawn` | Spawn | `unit_start`, `spawn`, `respawn`, `revived`, `created` |
+| `despawn` | Despawn | `unit_end`, `despawn`, `removed`, `leftarea`, `timeout` |
 | `takeoff` | Take-off | `takenoff`, `takeoff` |
 | `landing` | Landing | `landed`, `landing` |
 | `touchdown` | Ground contact (touch and go) | `touchdown`, `touch_and_go` |
@@ -35,6 +35,7 @@ The viewer adds an **Event type** column to every dataset that has an event colu
 | `decoy` | Decoy | `flare`, `chaff`, `decoy`, `countermeasure` |
 | `message` | Message | `chat`, `message`, `command`, `bookmark`, `debug`, `comment` |
 | `other` | Other | `grenade`, `projectile`, `nade`, `thrown`, `flight` |
+| `nearmiss` | Narrowly missed | `nearmiss`, `near_miss` |
 
 ## Vehicle classes {#vehicle-classes}
 

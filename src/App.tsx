@@ -83,6 +83,7 @@ import { tacticsGameFor } from './tactics/games';
 import { usePendingLoad } from './state/pendingLoad';
 import { EntityPanel } from './ui/panels/EntityPanel';
 import { FilterPanel } from './ui/panels/FilterPanel';
+import { NearMissPanel } from './ui/nearmiss/NearMissPanel';
 import { HeatPanel } from './ui/panels/HeatPanel';
 import { LevelPanel } from './ui/panels/LevelPanel';
 import { ExtractorsPanel } from './ui/panels/ExtractorsPanel';
@@ -603,6 +604,7 @@ export function App() {
                   {matchView === 'replay' && <TeamPanel />}
                   <MatchPanel />
                   <FilterPanel />
+                  <NearMissPanel />
                   <SlicePanel />
                 </Staged>
               </TaskGroup>
@@ -689,6 +691,7 @@ export function App() {
             <TeamsList />
             <EntityPanel />
             <FilterPanel />
+            <NearMissPanel />
             <SlicePanel />
           </TaskGroup>
           <TaskGroup task="compare">

@@ -65,6 +65,9 @@ Shown plainly in the window:
   that chance get ("lucky": more than 95 of 100), as the model is approximate. The summary calls a ship lucky or
   unlucky only when its hits stand off the expected by more than chance gives. All of this was measured over 30 replays and holds on matches it was not fitted on.
 
+Shots that missed someone by a little have a page of their own: [Near misses](near-misses.md) (heat by the target,
+the shooter or the impact, round the unit, and how far shots usually pass by, with the per-game accuracy).
+
 ## War Thunder: one shell a shot
 
 A tank gun fires one shell and barely spreads, so each shot is judged on its own, in the upright plane at its

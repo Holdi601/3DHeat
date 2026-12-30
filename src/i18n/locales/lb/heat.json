@@ -155,6 +155,7 @@
   "heat.filterPanel.event.decoy": "Täuschkierper",
   "heat.filterPanel.event.message": "Message",
   "heat.filterPanel.event.other": "Soss",
+  "heat.filterPanel.event.nearmiss": "Narrowly missed",
   "heat.filterPanel.actor.player": "Spiller",
   "heat.filterPanel.actor.ai": "KI",
   "heat.filterPanel.vehicleClass.fighter": "Jeeër",

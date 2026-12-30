@@ -155,6 +155,7 @@
   "heat.filterPanel.event.decoy": "미끼",
   "heat.filterPanel.event.message": "메시지",
   "heat.filterPanel.event.other": "기타",
+  "heat.filterPanel.event.nearmiss": "Narrowly missed",
   "heat.filterPanel.actor.player": "플레이어",
   "heat.filterPanel.actor.ai": "AI",
   "heat.filterPanel.vehicleClass.fighter": "전투기",

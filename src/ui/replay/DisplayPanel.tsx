@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { useNearMiss } from '../../state/nearMissStore';
+import { hasNearMisses } from '../../nearmiss/model';
 import { Check, Section, Segmented, Slider } from '../controls';
 import { useStore } from '../../state/store';
 import {
@@ -80,6 +82,8 @@ export function DisplayPanel() {
   // The columns, not the aim itself: worked out here, the aim held the page for most of a second on opening a battle.
   const hasAim = useMemo(() => (dataset ? hasAimColumns(dataset) : false), [dataset]);
   const hasSalvos = useMemo(() => hasVolleys(dataset), [dataset]);
+  const hasMisses = useMemo(() => hasNearMisses(dataset), [dataset]);
+  const missMarks = useNearMiss((s) => s.matchMarks);
   // The header's value: how many of the lines are on.
   const value = useCountValue(AID_LINES.filter((k) => aids[k] !== 'off').length + (aids.lineOfSight ? 1 : 0));
   // The recorded cameras, each by its unit and its first track.
@@ -241,6 +245,7 @@ export function DisplayPanel() {
           onChange={(v) => set({ salvos: v })}
           missing={!hasSalvos}
         />
+        {hasMisses && <Check label={t('nearmiss.match.show')} title={t('nearmiss.match.showTitle')} checked={missMarks} onChange={(v) => useNearMiss.getState().set({ matchMarks: v })} />}
         {cameras.length > 0 && (
           <>
             <Check label={t('units.look.camera')} checked={aids.camera} onChange={(v) => set({ camera: v })} title={t('units.look.cameraTitle')} />

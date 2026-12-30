@@ -155,6 +155,7 @@
   "heat.filterPanel.event.decoy": "Jaukas",
   "heat.filterPanel.event.message": "Žinutė",
   "heat.filterPanel.event.other": "Kita",
+  "heat.filterPanel.event.nearmiss": "Narrowly missed",
   "heat.filterPanel.actor.player": "Žaidėjas",
   "heat.filterPanel.actor.ai": "DI",
   "heat.filterPanel.vehicleClass.fighter": "Naikintuvas",

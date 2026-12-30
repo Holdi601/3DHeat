@@ -155,6 +155,7 @@
   "heat.filterPanel.event.decoy": "Esquer",
   "heat.filterPanel.event.message": "Missatge",
   "heat.filterPanel.event.other": "Altre",
+  "heat.filterPanel.event.nearmiss": "Narrowly missed",
   "heat.filterPanel.actor.player": "Jugador",
   "heat.filterPanel.actor.ai": "IA",
   "heat.filterPanel.vehicleClass.fighter": "Caça",

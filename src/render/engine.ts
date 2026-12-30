@@ -44,6 +44,8 @@ import { EffectLayer } from '../figures/effects';
 import { emptySample, MotionModel, MotionRefiner } from '../figures/motion';
 import { WeaponLayer, type LiveBoxes, type WeaponView } from './weapons';
 import { SalvoLayer } from './salvoLines';
+import { NearMissLayer } from './nearMissLines';
+import { useNearMiss } from '../state/nearMissStore';
 import { FireLayer, type FirePose, type FireView } from '../figures/fires';
 import { FireBody, firesSoon } from '../data/fires';
 import { HitMarkLayer, MAX_MARKS, hitMarksStep, stepStats, type HitMarks, type MarkPose, type MarkView } from '../figures/hitmarks';
@@ -181,6 +183,7 @@ import { actionBounds } from './actionFrame';
 import { frameEnd } from './frameEnd';
 import { nativeLabels } from './native/labels/layer';
 import { heightsOnly, sameData } from '../state/lineage';
+import { nearMissHeat, releaseNearMissHeat } from '../nearmiss/engineHeat';
 import { liveSwap } from '../live/liveData';
 
 /** A camera put aside while another world has the view (`Engine.stashCamera`). */
@@ -1009,6 +1012,8 @@ export class Engine {
   }
   /** The last raise of `cpuFullPx` came from the figures' vertices (not only late frames): it waits for 70 % to come down. */
   private fullRaisedForVertices = false;
+  /** The rows the renderer was given: the dataset, or the near-miss heat's copy of it (`nearmiss/engineHeat.ts`). */
+  private heatRows: Dataset | null = null;
   /** Frame interval, ms, smoothed: what steers the GPU tracks' level of detail. */
   private frameMsAvg = 16;
   /** The level's automatic detail (`levelDetail.ts`, `governLevelBias`): 1 the game's own distances. */
@@ -1114,6 +1119,8 @@ export class Engine {
   private readonly tactical = new TacticalLayer();
   /** Aim and shells (render/salvoLines.ts). */
   private readonly salvos = new SalvoLayer();
+  /** Near misses in the replay (render/nearMissLines.ts). */
+  private readonly nearMisses = new NearMissLayer();
   /** The engagement ranges (`ranges/`) and this frame's, drawn by the renderer. */
   private readonly rangeLayer = new RangeLayer();
   private rangeDraw: import('./types').RangeDraw | null = null;
@@ -1740,7 +1747,7 @@ export class Engine {
     renderer.gpuBudgetBytes = effectiveGpuBudget(s.budget.gpuBudgetBytes, s.budget.gpuBudgetMax, s.budget.gpuBudgetLive);
     // What changed meanwhile goes by the usual paths below (a new load, another level).
     if (this.dataset && s.dataset === this.dataset) {
-      renderer.setDataset(this.dataset);
+      renderer.setDataset(this.heatRows ?? this.dataset);
       useStore.getState().setLoad({ active: false, label: '', fraction: null, rowsSoFar: this.dataset.count, error: null });
     }
     this.live.residentRows = renderer.residentRows;
@@ -4375,6 +4382,8 @@ export class Engine {
       renderer.gpuBudgetBytes = effectiveGpuBudget(s.budget.gpuBudgetBytes, s.budget.gpuBudgetMax, s.budget.gpuBudgetLive);
       // A live view's newer dataset goes up behind the one drawn, which stays until it is all there.
       renderer.setDataset(s.dataset, liveMore ? { hold: true } : undefined);
+      this.heatRows = s.dataset;
+      if (!s.dataset) releaseNearMissHeat();
       releaseVehicleView(s.dataset);
       if (!s.dataset || (!liveMore && !sameData(prevDataset, s.dataset))) {
         // Gone, for another match or none: nothing here keeps its rows until the tab that shows such a thing is open again.
@@ -4456,6 +4465,20 @@ export class Engine {
           this.lastStoreFlySpeed = s.camera.flySpeed;
         }
       }
+    }
+
+    // Near misses on the map heat (nearmiss/engineHeat.ts): the renderer draws its own copy of the rows, the near
+    // misses placed at the target, the shooter or the impact with their weights; everything else keeps the dataset.
+    const nmHeat = nearMissHeat(this.dataset);
+    const heatRows = nmHeat?.view ?? this.dataset;
+    if (heatRows !== this.heatRows) {
+      this.heatRows = heatRows;
+      renderer.setDataset(heatRows);
+      // The renderer dropped the routes with the old buffers: the same routes again.
+      if (this.lines) renderer.setLines(this.lines, s.lines);
+      this.live.residentRows = renderer.residentRows;
+      this.accumFrames = 0;
+      this.invalidate(2);
     }
 
     // The level as it is drawn: a replay's struck parts taken out of it, drawn on their own (`levelDamage.ts`).
@@ -4876,7 +4899,8 @@ export class Engine {
     // The person filter is one of these: a slot over the person ids, so the heat
     // shows the selected people as the box replay does.
     const ownFilters = buildActiveFilters(this.dataset, s.filters, this.filterCache);
-    const askedFilters = this.underNow && s.slice.clipHeat ? [...ownFilters, UNDER_FILTER] : ownFilters;
+    const ownAndMisses = nmHeat ? [...ownFilters, nmHeat.filter] : ownFilters;
+    const askedFilters = this.underNow && s.slice.clipHeat ? [...ownAndMisses, UNDER_FILTER] : ownAndMisses;
     // What the heat draws this frame: the filters asked for once their columns
     // are on the GPU for every chunk, the previous ones until then. Everything
     // below - the accumulation's signature, the sides' counts, the picking -
@@ -4885,7 +4909,7 @@ export class Engine {
     this.live.filtersPending = renderer.filtersPending ?? false;
     const drawnFilterKey = activeFilters.map((f) => f.key).join(';');
     // Heat weighed by a value column (render/valueWeight.ts).
-    const weight = valueWeight(this.dataset, s.heat.weightBy);
+    const weight = nmHeat ? nmHeat.weight : valueWeight(this.dataset, s.heat.weightBy);
     // The difference as a rate (render/rateMap.ts): a share of counts, so the
     // sides keep their own weights - normalising them would make every place 50%.
     const rateMap = heatMode === 'heat-difference' && !raceTab && s.mode !== 'team' && s.heat.splitRate;
@@ -5808,6 +5832,11 @@ export class Engine {
       const salvoScope = useReplayStore.getState().aids.salvos;
       if (salvoScope !== 'off' && this.dataset && !drawEverySample) {
         const lines = this.salvos.build(this.dataset, cursorAt, salvoScope, trailVerts, trailVertCount);
+        if (lines) [trailVerts, trailVertCount] = [lines.data, lines.count];
+      }
+      // Near misses: a line from the shooter, a ring as big as the gap (Display -> Near misses).
+      if (useNearMiss.getState().matchMarks && this.dataset && !drawEverySample) {
+        const lines = this.nearMisses.build(this.dataset, cursorAt, s.team.session, trailVerts, trailVertCount);
         if (lines) [trailVerts, trailVertCount] = [lines.data, lines.count];
       }
       // The engagement ranges: shells round the units in question, cut where they cannot see.

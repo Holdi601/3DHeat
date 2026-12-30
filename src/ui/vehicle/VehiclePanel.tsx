@@ -23,6 +23,7 @@ import { HitMassPanel } from './HitMassPanel';
 import { installVehicleDashboards } from '../../vehicle/mass/dashSource';
 import { usePersonHits } from '../../person/client';
 import { PersonHitPanel } from './PersonHitPanel';
+import { PassBySection, UnitMissRange, UnitShowSwitch } from '../nearmiss/UnitMisses';
 
 // The hit analysis's dashboard source and starter dashboards (docs/vehicle-hits.md).
 installVehicleDashboards();
@@ -241,6 +242,7 @@ function VehicleDatasetPanel() {
       <HitMassEntry />
 
       <Section title={t('vehicle.look.title')} defaultOpen={view.anyPoint}>
+        <UnitShowSwitch dataset={dataset} vehicle={view.vehicle?.id ?? null} figure={view.figure} />
         <Slider
           label={t('vehicle.look.exposure')}
           value={s.exposure}
@@ -310,9 +312,11 @@ function VehicleDatasetPanel() {
         <FilterList list="vehicle.filter.shooters" title={t('vehicle.filter.shooters')} items={shooters} picked={s.shooters} onToggle={(v) => s.toggle('shooters', v, shooters.map(([k]) => k))} onAll={() => s.patch({ shooters: null })} />
         <FilterList list="vehicle.filter.weapons" title={t('vehicle.filter.weapons')} items={weapons} picked={s.weapons} onToggle={(v) => s.toggle('weapons', v, weapons.map(([k]) => k))} onAll={() => s.patch({ weapons: null })} />
       </Section>
+      <UnitMissRange dataset={dataset} vehicle={view.vehicle?.id ?? null} figure={view.figure} />
     </TaskGroup>
 
     <TaskGroup task="analyse" className="vehicle-panel">
+      <PassBySection dataset={dataset} vehicle={view.vehicle?.id ?? null} figure={view.figure} />
       {((through.known > 0 && set.source !== 'cs2' && set.source !== 'dota' && view.anyPoint) || killing.n > 0) && (
         <Section title={t('vehicle.stats.title')} defaultOpen>
           {through.known > 0 && set.source !== 'cs2' && set.source !== 'dota' && view.anyPoint && (

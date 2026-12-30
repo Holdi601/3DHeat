@@ -155,6 +155,7 @@
   "heat.filterPanel.event.decoy": "Ловушка",
   "heat.filterPanel.event.message": "Сообщение",
   "heat.filterPanel.event.other": "Прочее",
+  "heat.filterPanel.event.nearmiss": "Narrowly missed",
   "heat.filterPanel.actor.player": "Игрок",
   "heat.filterPanel.actor.ai": "ИИ",
   "heat.filterPanel.vehicleClass.fighter": "Истребитель",

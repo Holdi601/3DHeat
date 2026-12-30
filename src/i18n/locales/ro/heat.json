@@ -155,6 +155,7 @@
   "heat.filterPanel.event.decoy": "Momeală",
   "heat.filterPanel.event.message": "Mesaj",
   "heat.filterPanel.event.other": "Altele",
+  "heat.filterPanel.event.nearmiss": "Narrowly missed",
   "heat.filterPanel.actor.player": "Jucător",
   "heat.filterPanel.actor.ai": "IA",
   "heat.filterPanel.vehicleClass.fighter": "Vânător",

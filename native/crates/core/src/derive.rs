@@ -29,9 +29,9 @@ use crate::build::{Attr, Col, DeriveSource, MAX_GROUPS};
 use crate::dataset::{Dataset, View};
 use crate::rowmodes::Ids;
 
-pub const EVENT_KINDS: [&str; 23] = [
+pub const EVENT_KINDS: [&str; 24] = [
     "position", "fire", "launch", "hit", "miss", "explosion", "damage", "kill", "death", "destroyed", "crash", "eject", "spawn", "despawn", "takeoff", "landing", "touchdown", "stop", "rearm",
-    "capture", "decoy", "message", "other",
+    "capture", "decoy", "message", "other", "nearmiss",
 ];
 pub const ACTORS: [&str; 2] = ["player", "ai"];
 pub const VEHICLE_CLASSES: [&str; 17] =

@@ -155,6 +155,7 @@
   "heat.filterPanel.event.decoy": "Мамка",
   "heat.filterPanel.event.message": "Порака",
   "heat.filterPanel.event.other": "Друго",
+  "heat.filterPanel.event.nearmiss": "Narrowly missed",
   "heat.filterPanel.actor.player": "Играч",
   "heat.filterPanel.actor.ai": "ВИ",
   "heat.filterPanel.vehicleClass.fighter": "Ловец",

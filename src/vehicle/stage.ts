@@ -24,6 +24,9 @@ import { useHitMass, type HitMassState } from './mass/client';
 import { batchesOf, markInstances, surfaceInstance, type MarkPlace } from './gpuMeshes';
 import { INSTANCE_STRIDE, type FigureBatch, type FigureMesh } from '../figures/instances';
 import type { Rgb } from '../race/geometry';
+import { useNearMiss } from '../state/nearMissStore';
+import { nearMissesSoon } from '../nearmiss/model';
+import { missBounds, unitMisses, type UnitMiss } from '../nearmiss/unit';
 
 const WHITE: Rgb = [1, 1, 1];
 
@@ -106,10 +109,27 @@ export class VehicleStage {
         shownPlates = { list, counts: this.plateCounts };
       }
     }
+    // Near misses round the unit (docs/near-misses.md), beside or instead of the hits.
+    const nm = useNearMiss.getState();
+    const misses = nm.unitShow !== 'hits' && tpl && view.vehicle ? this.missesOf(d, view.vehicle.id, view.figure!, tpl, nm.unitRange) : null;
+    if (nm.unitShow !== this.unitShown) {
+      this.unitShown = nm.unitShow;
+      this.frameWanted = view.figure !== null;
+    }
+    if (misses?.length && this.box) {
+      // The camera frames the misses too: they lie metres round the figure.
+      const b = missBounds(misses)!;
+      const lift = -(tpl?.min[1] ?? 0);
+      this.box = {
+        minX: Math.min(this.box.minX, b.min[0]), minY: this.box.minY, minZ: Math.min(this.box.minZ, b.min[2]),
+        maxX: Math.max(this.box.maxX, b.max[0]), maxY: Math.max(this.box.maxY, b.max[1] + lift), maxZ: Math.max(this.box.maxZ, b.max[2]),
+      };
+    }
     const built = this.scene.build({
       plates,
+      misses,
       figure: view.figure ?? '',
-      hits: offset ? shiftHits(plated ? hitsAtRest(view.hits, this.atRest) : view.hits, offset) : NO_HITS,
+      hits: nm.unitShow === 'misses' ? NO_HITS : offset ? shiftHits(plated ? hitsAtRest(view.hits, this.atRest) : view.hits, offset) : NO_HITS,
       look: { radius: s.radius, exposure: s.exposure, showPoints: s.showPoints, showHeat: s.showHeat, showArrows: s.showArrows, colourBy: s.colourBy, heatBy: s.heatBy },
       lut: this.lut,
       lutKey: this.lutKey,
@@ -122,6 +142,27 @@ export class VehicleStage {
       built[1] = true;
     }
     return built;
+  }
+
+  private unitShown: string = 'hits';
+  private missKey: unknown[] = [];
+  private missList: UnitMiss[] | null = null;
+
+  /**
+   * The near misses on the unit shown, placed round its figure: those whose victim's unit is this one (every person
+   * for a person's figure), in the distance range. Kept while nothing they come from changes.
+   */
+  private missesOf(d: Dataset | null, vehicle: string, figure: string, tpl: { min: Vec3; max: Vec3 }, range: [number, number] | null): UnitMiss[] | null {
+    const set = d ? nearMissesSoon(d) : null;
+    if (!set) return null;
+    const key = [set, vehicle, figure, range?.[0], range?.[1]];
+    if (same(key, this.missKey)) return this.missList;
+    this.missKey = key;
+    const person = figure === 'soldier';
+    const own = set.misses.filter((m) => (person || m.vehicle === vehicle) && (!range || (m.distance >= range[0] && m.distance <= range[1])));
+    const centre: Vec3 = [(tpl.min[0] + tpl.max[0]) / 2, (tpl.min[1] + tpl.max[1]) / 2, (tpl.min[2] + tpl.max[2]) / 2];
+    this.missList = unitMisses(own, { centre, groundY: tpl.min[1] });
+    return this.missList;
   }
 
   /**

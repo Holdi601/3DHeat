@@ -155,6 +155,7 @@
   "heat.filterPanel.event.decoy": "Karrem",
   "heat.filterPanel.event.message": "Mesazh",
   "heat.filterPanel.event.other": "Tjetër",
+  "heat.filterPanel.event.nearmiss": "Narrowly missed",
   "heat.filterPanel.actor.player": "Lojtar",
   "heat.filterPanel.actor.ai": "IA",
   "heat.filterPanel.vehicleClass.fighter": "Luftarak",

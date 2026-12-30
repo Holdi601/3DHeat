@@ -1,0 +1,89 @@
+---
+title: Near misses
+parent: Replay
+nav_order: 9
+---
+
+# Near misses
+
+A near miss is a shot that missed someone by a little: it flew past them, over them, landed in front of them, or
+hit cover just before them. The converters write one `nearmiss` row per shot and per person or vehicle it passed.
+Shots from your own team never count.
+
+## On the map heat
+
+On the Heatmap tab, open the **Filter** page. The section **Narrowly missed** appears when the data holds near misses.
+
+- **Heat from near misses**: tick it and the heat shows only the near misses (and the hits, if you pick that below).
+  Untick it to see all rows again.
+- **Show heat at**: **Target** (where the one who was missed stood), **Shooter** (where the shot came from), or
+  **Impact** (where the shot landed: shots that hit the ground short of the target, or cover in the way).
+- **Closer than**: only misses that passed closer than this. It starts at the game's own "near" (the table below) and
+  goes up to the converter's far limit.
+- **Count**: **Situations** (default; a burst of shots at one person counts once) or **Shots** (every shot counts).
+- **Show**: **Missed** (only near misses), **Under fire** (near misses and hits together: where people were shot
+  at), or **Missed vs hit** (warm where more shots missed narrowly, cool where more hit).
+- **Also people the shot passed by chance**: shown when the data has misses near people who were not the shot's target.
+- Under it, one sentence says how far shots usually pass by, for example *Usually 0.8 m too low* or *60 % of the
+  misses land short, usually 12 m in front*, with the median, the middle half, a small histogram and the far limit
+  the misses were counted up to. The far limit shapes the median: misses further out are not in the data.
+
+The **Event type** filter has its own kind, **Narrowly missed**. Click a hot spot: the pick card's **Miss distance
+here** gives the median and mean miss distance of the near misses at that place, so you can see where shots go wide.
+
+Only the heat's copy of the rows moves when you pick **Shooter** or **Impact**: the replay, the tracks and every
+analysis keep the victim's place. Under fire, a hit stands at its shooter only where the data writes the shooter's
+place on the hit (CS2 `attackerX..`, or `fromX..`); War Thunder writes its hits on the shooter's row, so its hits
+are not shown at the target. A load the desktop app's core holds (too big for the page) shows no near-miss heat yet.
+
+## On the unit heat map
+
+On the Vehicles tab (the heat on a vehicle or a person), the **Display** page has a switch **Hits / Narrowly missed /
+Both** at the head of the look section. Near misses are drawn round the figure, in its own frame (they turn with the
+hull, like the hits), at their true distance: as small blobs in the air, warmer and bigger where many passed, and as
+flat marks on the ground for shots that landed short. A miss is never painted on the armour. The camera frames them
+too. The **Filter** page has a **Miss distance** range for them.
+
+The **Analyse** page has **How far shots pass by**: the sentence and histogram for this unit, then the same per
+distance band (for example *Usually 1.1 m too low, at over 800 m*), weapon, shooter or unit.
+
+## In the replay
+
+**Display → Near misses** (off by default) draws, for three seconds after each near miss, a line from the shooter to
+the one missed and a ring there as big as the gap the shot passed by, at the height it passed; a shot that landed
+short gets a line to its impact and a cross. The jump arrows have a kind **Near misses** of their own. Near misses are
+left out of the event list and of "All" unless you tick them there.
+
+## Per game
+
+Each converter writes misses up to its far limit and states the smallest distance it can honestly claim.
+
+| Game | "Near" (default) | Far limit | Accuracy | How |
+|---|---|---|---|---|
+| CS2 | 0.5 m from the body | 2 m | about 0.1 m (8-tick samples, 0.06 s lag rewind) | every bullet's recorded line against the head and body capsules |
+| War Thunder (ground) | 2 m from the hull box | 10 m | 0.4-0.6 m reading spread | shell lines from hull and turret angles (calculated) |
+| World of Warships | 30 m from the hull (or within the dispersion ellipse's minor radius) | 150 m | recorded shell ends | each shell's recorded end; HE within its splash radius counts as "could have splashed" |
+| Others | per converter docs | per converter docs | | |
+
+## For converter authors
+
+One row per shot and per person or vehicle it narrowly missed, `event = "nearmiss"`, on the victim's row:
+
+| Column | Meaning |
+|---|---|
+| `x`, `y`, `z` | where the victim was at the closest approach (the impact, for `short`) |
+| `other` | the shooter |
+| `fromX`, `fromY`, `fromZ` | where the shot came from |
+| `weapon`, `ammoType`, `calibre` | what was fired |
+| `missKind` | `beside`, `over`, `under`, `short` (struck the ground before the target), `cover` (stopped by the map first) |
+| `missRole` | `target` or `bystander` |
+| `missDistance` | metres: the gap between the path and the body or hull (never 0: that is a hit); `short`: from the edge to the impact; `cover`: the gap the path would have had |
+| `missRight`, `missUp`, `missFwd` | metres from the target's centre in its own frame where the path came closest (for `short` the impact) |
+| `missPassUp` | `short` only: how far over (+) or under the centre the path would have passed |
+| `impactX`, `impactY`, `impactZ` | where the shot ended, where known |
+| `missCalc` | 1 the converter's model of the path, 0 recorded by the game |
+| `burst` | one shooter's shots at one victim close together; without it the viewer groups by shooter, victim and a gap (CS2 1 s, War Thunder 4 s, World of Warships 8 s) |
+| `missNear` | the game's own "near" as a share of its threshold (0..1); for games not in the table the viewer takes its "near" from it |
+
+The direction words come from `missKind` (`over` too high, `under` too low, `short`, `cover`) and, for `beside`, from
+the larger of `missFwd` (in front, behind) and `missRight` (right, left).

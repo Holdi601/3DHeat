@@ -155,6 +155,7 @@
   "heat.filterPanel.event.decoy": "Παραπλανητικό",
   "heat.filterPanel.event.message": "Μήνυμα",
   "heat.filterPanel.event.other": "Άλλο",
+  "heat.filterPanel.event.nearmiss": "Narrowly missed",
   "heat.filterPanel.actor.player": "Παίκτης",
   "heat.filterPanel.actor.ai": "ΤΝ",
   "heat.filterPanel.vehicleClass.fighter": "Μαχητικό",

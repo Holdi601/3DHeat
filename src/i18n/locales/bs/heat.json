@@ -155,6 +155,7 @@
   "heat.filterPanel.event.decoy": "Mamac",
   "heat.filterPanel.event.message": "Poruka",
   "heat.filterPanel.event.other": "Ostalo",
+  "heat.filterPanel.event.nearmiss": "Narrowly missed",
   "heat.filterPanel.actor.player": "Igrač",
   "heat.filterPanel.actor.ai": "AI",
   "heat.filterPanel.vehicleClass.fighter": "Lovac",

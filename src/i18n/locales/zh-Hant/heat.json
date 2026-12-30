@@ -155,6 +155,7 @@
   "heat.filterPanel.event.decoy": "誘餌",
   "heat.filterPanel.event.message": "訊息",
   "heat.filterPanel.event.other": "其他",
+  "heat.filterPanel.event.nearmiss": "Narrowly missed",
   "heat.filterPanel.actor.player": "玩家",
   "heat.filterPanel.actor.ai": "AI",
   "heat.filterPanel.vehicleClass.fighter": "戰鬥機",

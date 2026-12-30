@@ -26,9 +26,10 @@ import { flyTo, glideTo } from '../replay/replayView';
 import { unitsSteps } from '../replay/units';
 import { toast } from '../shell/kit';
 import { useEyeLevel } from './eyeLevel';
+import { isNearMissLabel } from '../../nearmiss/model';
 
-export type JumpKind = 'kills' | 'mine' | 'shots' | 'objectives' | 'gadgets' | 'abilities' | 'bookmarks' | 'all';
-export const JUMP_KINDS: JumpKind[] = ['kills', 'mine', 'shots', 'objectives', 'gadgets', 'abilities', 'bookmarks', 'all'];
+export type JumpKind = 'kills' | 'mine' | 'shots' | 'nearMiss' | 'objectives' | 'gadgets' | 'abilities' | 'bookmarks' | 'all';
+export const JUMP_KINDS: JumpKind[] = ['kills', 'mine', 'shots', 'nearMiss', 'objectives', 'gadgets', 'abilities', 'bookmarks', 'all'];
 /** Seconds before the event the time may land. */
 export const LEADS = [0, 3, 5, 10];
 
@@ -48,7 +49,9 @@ const GADGETS = /(gadget|grenade|flash_?bang|(^|_)smoke(_|$)|molotov|incendiary|
 export function kindsOfEvent(name: string): JumpKind[] {
   const n = name.trim();
   const out: JumpKind[] = [];
-  if (SHOTS.test(n)) out.push('shots');
+  // Near misses (docs/near-misses.md) are a kind of their own, never in "all" unless ticked in the event list.
+  if (isNearMissLabel(n)) out.push('nearMiss');
+  else if (SHOTS.test(n)) out.push('shots');
   else if (OBJECTIVES.test(n)) out.push('objectives');
   else if (GADGETS.test(n) && !/^smoke_?puff$/i.test(n)) out.push('gadgets');
   return out;
@@ -85,7 +88,7 @@ export function* jumpSteps(d: Dataset, session: number, mine: string | null, sho
   const [kt, kr] = told.death[0].length * 2 >= told.kill[0].length ? told.death : told.kill;
 
   const ev = yield* eventRowsSteps(d);
-  const names = ['mine', 'shots', 'objectives', 'gadgets', 'all'] as const;
+  const names = ['mine', 'shots', 'objectives', 'gadgets', 'all', 'nearMiss'] as const;
   const out = names.map(() => [[], []] as [number[], number[]]);
   if (ev && time) {
     const kinds = yield* eventKindsSteps(ev);
@@ -115,7 +118,7 @@ export function* jumpSteps(d: Dataset, session: number, mine: string | null, sho
         }
       }
     }
-    const last = [-Infinity, -Infinity];
+    const last = [-Infinity, -Infinity, 0, 0, 0, -Infinity];
     for (let i = 0; i < ev.rows.length; i++) {
       if ((i & (STEP - 1)) === STEP - 1) yield;
       const row = ev.rows[i];
@@ -125,7 +128,7 @@ export function* jumpSteps(d: Dataset, session: number, mine: string | null, sho
       if (own && ((ev.persons[i] >= 0 && own[ev.persons[i]]) || (otherIds && otherMine[otherIds[row]]))) b |= 1;
       for (let k = 0; b; k++, b >>= 1) {
         if (!(b & 1)) continue;
-        if (k < 2) {
+        if (k < 2 || k === 5) {
           const near = at - last[k] < BURST;
           last[k] = at;
           if (near) continue;
@@ -143,6 +146,7 @@ export function* jumpSteps(d: Dataset, session: number, mine: string | null, sho
     objectives: listOf(...out[2]),
     gadgets: listOf(...out[3]),
     all: listOf(...out[4]),
+    nearMiss: listOf(...out[5]),
     abilities: listOf([], []),
   };
   // A hero game's abilities, each use as the layer shows it (Rainbow Six's are its gadgets, above).
