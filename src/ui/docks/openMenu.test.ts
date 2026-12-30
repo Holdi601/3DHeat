@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { openCommands } from '../shell/openCommands';
 import { useShell } from '../shell/shellStore';
-import { itemLine, OPEN_GROUPS } from './OpenMenu';
+import { IN_TOP_BAR, itemLine, OPEN_GROUPS } from './OpenMenu';
 
 describe('the Open menu', () => {
   it('has every way to open something, once', () => {
@@ -9,7 +9,9 @@ describe('the Open menu', () => {
     const ids = OPEN_GROUPS.flatMap((g) => g.ids);
     expect(new Set(ids).size).toBe(ids.length);
     // What was open before is in the other column.
-    expect([...ids].sort()).toEqual(openCommands(null).filter((c) => !c.recent).map((c) => c.id).sort());
+    // Watch together only in the top bar (DESIGN.md R3-17).
+    expect(ids).not.toContain('together');
+    expect([...ids].sort()).toEqual(openCommands(null).filter((c) => !c.recent && !IN_TOP_BAR.includes(c.id)).map((c) => c.id).sort());
   });
 
   it('says where and when a match was, and the game while the map is not known', () => {

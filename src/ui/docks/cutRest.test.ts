@@ -26,5 +26,7 @@ describe('cut bar at rest', () => {
     expect(rest).toMatch(/background: transparent;[\s\S]*pointer-events: none;/);
     expect(rest).toMatch(/visibility: hidden;/);
     expect(css).not.toMatch(/\.cut-bar\.rest[^{]*\{[^}]*display: none/);
+    // Without floors only the small "Cut" word shows at rest (DESIGN.md R3-1).
+    expect(css).toMatch(/\.cut-bar\.rest\.flat:not\(:hover, :focus-within\) > \.cut-head \{\s*visibility: visible;/);
   });
 });

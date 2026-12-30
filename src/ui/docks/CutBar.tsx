@@ -261,7 +261,7 @@ function Bar({ place }: { place: CutPlace }) {
   return (
     <>
       {/* A click leaves the keyboard where it was, with the view: a focused storey button would keep a frame round a storey that is no longer the one cut to. */}
-      <div onMouseDown={(e) => !(e.target as Element).closest('input, label') && e.preventDefault()} ref={root} className={`cut-bar${eye ? ' eye' : ''}${on ? ' on' : ''}${dragging ? ' dragging' : ''}${cut.held ? ' held' : ''}${rest ? ' rest' : ''}`} role="group" aria-label={t('docks.cut.title')} data-testid="cut-bar">
+      <div onMouseDown={(e) => !(e.target as Element).closest('input, label') && e.preventDefault()} ref={root} className={`cut-bar${eye ? ' eye' : ''}${on ? ' on' : ''}${dragging ? ' dragging' : ''}${cut.held ? ' held' : ''}${rest ? ' rest' : ''}${place.storeys.length ? '' : ' flat'}`} role="group" aria-label={t('docks.cut.title')} data-testid="cut-bar">
         <div className="cut-head">
           <span title={t('docks.cut.keys', { key: cap })}>{t('docks.cut.title')}</span>
           <button type="button" className={on ? '' : 'on'} aria-pressed={!on} title={`${t(on ? 'docks.cut.allTitle' : 'docks.cut.backTitle')} (${cap})`} data-usage="cut:all" data-testid="cut-all" onClick={toggleCut}>

@@ -23,8 +23,12 @@ import { useWayBack } from '../shell/wayBack';
 export const OPEN_GROUPS: Array<{ title: string; ids: OpenId[] }> = [
   { title: 'docks.open', ids: ['files', 'folder', 'library', 'session', 'live'] },
   { title: 'docks.menu.map', ids: ['window', 'games', 'extractors', 'mass'] },
-  { title: 'docks.menu.share', ids: ['together'] },
+  // "Watch together" is not repeated here: it has its own button in the top bar (DESIGN.md R3-17). Saving the session stays.
+  { title: 'docks.menu.share', ids: [] },
 ];
+
+/** Ways to open that the menu leaves to the top bar. */
+export const IN_TOP_BAR: readonly OpenId[] = ['together'];
 
 /** What a way to open is for, under its name. */
 const ABOUT: Partial<Record<OpenId, string>> = {
@@ -117,11 +121,13 @@ export function OpenMenu({ engine, button, onClose }: { engine: Engine | null; b
           <div key={g.title} role="group" aria-label={t(g.title)}>
             <h3>{t(g.title)}</h3>
             {g.ids.map(command)}
-            {g.ids.includes('together') && entry('saveSession', 'save', t('docks.menu.save'), () => void downloadSession(engine, false), { about: t('docks.menu.saveAbout') })}
+            {g.title === 'docks.menu.share' && entry('saveSession', 'save', t('docks.menu.save'), () => void downloadSession(engine, false), { about: t('docks.menu.saveAbout') })}
           </div>
         ))}
         <div role="group" aria-label={t('shell.settings.title')} className="dock-menu-last">
           {entry('settings', 'settings', t('shell.settings.title'), () => useShell.getState().setSettings(true), { about: t('docks.menu.settingsAbout'), keys: keyText('settings') })}
+          {/* The sample at the foot of this column: in the recent list it read like one of the user's matches (DESIGN.md R3-17). */}
+          {entry('sample', 'play', t('docks.menu.sample'), openSample, { title: t('app.empty.start.sampleTitle') })}
         </div>
       </div>
       <div className="dock-menu-col">
@@ -129,7 +135,6 @@ export function OpenMenu({ engine, button, onClose }: { engine: Engine | null; b
         {recent.map((c) => entry(c.id, c.icon, c.label, () => void c.run(), { title: c.title, disabled: c.disabled }))}
         {items.map((it) => entry(`item${it.id}`, 'match', it.title ?? it.name, () => void openItems([it.id]), { about: itemLine(it), disabled: it.missing }))}
         {!recent.length && !items.length && <p className="dock-none">{t('docks.menu.none')}</p>}
-        <div className="dock-menu-last">{entry('sample', 'play', t('docks.menu.sample'), openSample, { title: t('app.empty.start.sampleTitle') })}</div>
       </div>
     </div>
   );
