@@ -13,7 +13,7 @@ import { FullPage } from './FullPage';
 
 /** Every setting once (settings.test.tsx); `keys` has the key overview's button instead. */
 export const SETTINGS_GROUPS: { id: string; settings: SettingId[] }[] = [
-  { id: 'general', settings: ['language', 'units', 'restore', 'maps'] },
+  { id: 'general', settings: ['language', 'units', 'restore', 'maps', 'library'] },
   { id: 'look', settings: ['theme', 'layout', 'motion', 'tint'] },
   { id: 'keys', settings: [] },
   { id: 'speed', settings: ['detail', 'distance', 'native'] },

@@ -361,5 +361,8 @@
   "shell.key.rowShots": "Shots on and off",
   "shell.key.rowSight": "Sight lines or ranges on and off",
   "shell.key.rowObjectives": "Objectives on and off",
-  "shell.key.aimShells": "Aim and shells on and off"
+  "shell.key.aimShells": "Aim and shells on and off",
+  "shell.library.label": "Library and new replays",
+  "shell.library.hint": "Where the Library builds its folders, and what happens to new replays the Watcher finds: convert at once, keep or delete the originals, per game.",
+  "shell.library.open": "Open…"
 }

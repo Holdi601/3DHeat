@@ -41,7 +41,7 @@ The first time, the Library asks **Where should your library be?** (the Watcher'
 
 When you had folders before and choose one folder for everything, nothing is moved by itself. The next page shows how many files lie in the old folders, how large they are and whether they fit, and moves them only when you press **Move them**. Files whose name is taken stay where they are, and what you leave stays in the Library from its old place.
 
-You can change the folder later in the Library's **Settings**. Programs you start on their own (the extractors) use the same folder. Model packs lie in `Levels\model-packs`, and the folders inside `Levels` keep the extractors' names: the viewer finds maps by them.
+You can change the folder later in the Library's **Settings**. The viewer's own settings lead there too: **Library and new replays** › **Open…**. Programs you start on their own (the extractors) use the same folder. Model packs lie in `Levels\model-packs`, and the folders inside `Levels` keep the extractors' names: the viewer finds maps by them.
 
 ## New replays by themselves
 

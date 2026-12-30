@@ -20,6 +20,7 @@ import { UsageSettingsRow } from '../usage/UsageUI';
 import { Icon, type IconName } from './Icon';
 import { useShell, type Layout, type Theme } from './shellStore';
 import { CloseX } from './wayBack';
+import { openLibrarySettings, useLibrary } from '../../library/store';
 
 /** When 3DHeat starts: the last level, data and session put back, or an empty start (`session/restorePref.ts`). */
 function RestoreSetting() {
@@ -87,6 +88,28 @@ function DevToolsSetting() {
   );
 }
 
+/** Where the Library keeps replays and what the Watcher does with new ones: the Library's own settings (`library/store.ts`). */
+function LibrarySetting({ onOpen }: { onOpen: () => void }) {
+  const available = useLibrary((s) => s.available);
+  if (available === false) return null;
+  return (
+    <div className="settings-row">
+      <span title={t('shell.library.hint')}>{t('shell.library.label')}</span>
+      <button
+        type="button"
+        data-usage="settings:library"
+        data-testid="library-settings"
+        onClick={() => {
+          onOpen();
+          openLibrarySettings();
+        }}
+      >
+        {t('shell.library.open')}
+      </button>
+    </div>
+  );
+}
+
 const Row = ({ label, children }: { label?: string; children: ReactNode }) => (
   <div className="settings-row">
     {label && <span>{label}</span>}
@@ -103,6 +126,7 @@ const SETTINGS = {
   detail: () => <Row><ModelDetailSetting /></Row>,
   distance: () => <Row><DetailDistanceSetting /></Row>,
   maps: () => <Row><MapsFrom /></Row>,
+  library: (onOpen: () => void) => <LibrarySetting onOpen={onOpen} />,
   restore: () => <Row><RestoreSetting /></Row>,
   units: () => <Row label={t('units.title')}><UnitsPicker /></Row>,
   language: () => <Row label={t('common.language')}><LanguagePicker /></Row>,
