@@ -31,6 +31,7 @@
   "render.backend.recoverFailed": "Η κάρτα γραφικών είχε σφάλμα και η προβολή δεν μπόρεσε να ξεκινήσει ξανά. Κάνε επανεκκίνηση της εφαρμογής.",
   "render.notDrawn.fires": "Up to {count, plural, one {# fire} other {# fires}} not shown: a browser does not draw that many at once. The desktop app shows all of them.",
   "render.notDrawn.hitMarks": "Up to {count, plural, one {# hit mark} other {# hit marks}} not shown: a browser does not draw that many at once. Move closer for fewer, or use the desktop app, which shows all of them.",
+  "render.notDrawn.marks": "{count, plural, one {# mark} other {# marks}} farther away not shown: a browser does not draw that many at once. The desktop app shows all of them.",
   "render.notDrawn.samples": "Up to {count, plural, one {# sample} other {# samples}} not shown as boxes: too many at once. A shorter time window shows every one.",
   "render.notDrawn.trails": "Up to {count, plural, one {# piece} other {# pieces}} of the trails not shown: a browser does not draw that many at once. Shorten the trails, or use the desktop app, which shows all of them.",
   "render.notDrawn.views": "The ranges of {count, plural, one {# unit} other {# units}} pass through walls and hills: a browser cuts them for a few units only. Show fewer units, or use the desktop app.",

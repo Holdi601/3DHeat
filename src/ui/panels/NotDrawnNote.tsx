@@ -4,7 +4,7 @@ import { useNotDrawn, type LeftOutKind } from '../../data/notDrawn';
 import { t, useLang } from '../../i18n';
 import './notDrawnNote.css';
 
-const KINDS: LeftOutKind[] = ['trails', 'samples', 'views', 'fires', 'hitMarks'];
+const KINDS: LeftOutKind[] = ['trails', 'samples', 'views', 'fires', 'hitMarks', 'marks'];
 
 export function NotDrawnNote() {
   useLang();

@@ -17,6 +17,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { t, useLang } from '../../i18n';
+import { noteLeftOut } from '../../data/notDrawn';
 import type { Engine } from '../../render/engine';
 import { nativeLabels } from '../../render/native/labels/layer';
 import { cancelDraft, currentDraft, draftStroke, hoverMove, pressDown, pressMove, pressUp, toolWantsPress, type Draft, type MarkEnv } from '../../marks/draft';
@@ -33,8 +34,8 @@ import { useAnimationFrame } from '../EngineContext';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
-/** Marks drawn at most at once (the nearest on screen), and of them, those with their text. */
-const MAX_PINS = 300;
+/** Marks drawn at most at once in a browser (the nearest on screen; the app draws all), and of them, those with their text. */
+const MAX_PINS = '__TAURI_INTERNALS__' in globalThis ? Infinity : 300;
 const MAX_LABELS = 40;
 /** How near the pointer a mark must be to be erased, px. */
 const ERASE_PX = 14;
@@ -315,6 +316,7 @@ export function MarksOverlay({ engine }: { engine: Engine }) {
       placed.push({ pin, at: wp, x: at.x, y: at.y, d: (wp.x - cam.x) ** 2 + (wp.y - cam.y) ** 2 + (wp.z - cam.z) ** 2 });
     }
     if (placed.length > MAX_LABELS) placed.sort((a, b) => a.d - b.d);
+    noteLeftOut('marks', Math.max(0, placed.length - MAX_PINS));
     for (const [k, { pin, at, x, y }] of placed.entries()) {
       if (k >= MAX_PINS) break;
       const g = el(pin.id, () => {
@@ -353,6 +355,7 @@ export function MarksOverlay({ engine }: { engine: Engine }) {
     els.current.clear();
     screen.current.clear();
     last.current = { sig: null, doc: null, draft: -1, live: -1, t: NaN, key: '' };
+    noteLeftOut('marks', 0);
   }, [drawing]);
 
   return (

@@ -3,7 +3,7 @@
   position: absolute;
   z-index: var(--z-hud-furniture);
   left: 50%;
-  bottom: 12px;
+  bottom: 44px;
   transform: translateX(-50%);
   max-width: min(560px, calc(100% - 24px));
   padding: 4px 10px;
