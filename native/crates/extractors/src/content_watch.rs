@@ -666,10 +666,31 @@ pub fn hold_back(c: &mut ToolContent, installed: &str, made: impl Fn(&GameConten
     }
 }
 
-/// The names of what lies in the levels folder (lower case): every `.glb` file's name without its
-/// extension and every folder's name, three folders deep below each game's folder (not the packs).
-pub fn level_names(levels: &Path) -> BTreeSet<String> {
-    fn walk(d: &Path, depth: u32, out: &mut BTreeSet<String>, budget: &mut usize) {
+/// The names of what lies in the levels folder (lower case), by the folder right below it ("" for the files
+/// beside those folders).
+#[derive(Clone, Debug, Default)]
+pub struct Names(BTreeMap<String, BTreeSet<String>>);
+
+impl Names {
+    /// Whether something named `id` lies there that may be `tool`'s for `game`. A folder another tool keeps its
+    /// record in is that tool's: two racing games have a `monza` each, and the one's says nothing about the other's.
+    pub fn has(&self, records: &[Record], tool: &str, game: &str, id: &str) -> bool {
+        let id = id.to_lowercase();
+        let others = |folder: &str| {
+            let theirs = |r: &&Record| r.folder.to_lowercase() == folder;
+            !folder.is_empty()
+                && plain(folder) != plain(game)
+                && records.iter().any(|r| theirs(&r) && r.extractor.as_deref().is_some_and(|x| x != tool))
+                && !records.iter().any(|r| theirs(&r) && r.extractor.as_deref().is_none_or(|x| x == tool))
+        };
+        self.0.iter().any(|(folder, names)| names.contains(&id) && !others(folder))
+    }
+}
+
+/// Every `.glb` file's name without its extension and every folder's name, three folders deep below each
+/// game's folder (not the packs).
+pub fn level_names(levels: &Path) -> Names {
+    fn walk(d: &Path, depth: u32, top: &str, out: &mut Names, budget: &mut usize) {
         let Ok(list) = std::fs::read_dir(d) else { return };
         for e in list.flatten() {
             if *budget == 0 {
@@ -682,19 +703,20 @@ pub fn level_names(levels: &Path) -> BTreeSet<String> {
                 if depth == 0 && (name.starts_with('.') || name == "model-packs" || name == "figure-packs" || name == "node_modules") {
                     continue;
                 }
-                if depth > 0 {
-                    out.insert(name);
-                }
+                let below = if depth == 0 { name.clone() } else { top.to_string() };
                 if depth < 4 {
-                    walk(&p, depth + 1, out, budget);
+                    walk(&p, depth + 1, &below, out, budget);
+                }
+                if depth > 0 {
+                    out.0.entry(below).or_default().insert(name);
                 }
             } else if let Some(stem) = name.strip_suffix(".glb") {
-                out.insert(stem.to_string());
+                out.0.entry(top.to_string()).or_default().insert(stem.to_string());
             }
         }
     }
-    let mut out = BTreeSet::new();
-    walk(levels, 0, &mut out, &mut 200_000);
+    let mut out = Names::default();
+    walk(levels, 0, "", &mut out, &mut 200_000);
     out
 }
 
@@ -1180,8 +1202,11 @@ async fn add_new(m: &Arc<Manager>, t: &Tool, games: &[Option<String>], levels: &
     }
     let mut new = cut_off::new_ids(&found);
     // What is there already without a record is not new (made by an unknown version): left alone.
-    let names = if new.is_empty() { BTreeSet::new() } else { level_names(levels) };
-    let there = skip_existing(&mut new, &names);
+    let there = !new.is_empty() && {
+        let names = level_names(levels);
+        let records = read_records(levels, &mut m.watch.inner.lock().unwrap().records);
+        skip_existing(&mut new, |game, id| names.has(&records, &t.id, game, id))
+    };
     if !new.is_empty() {
         cut_off::begin(levels, &t.id, &new).map_err(|e| format!("the levels folder: {e}"))?;
         if there {
@@ -1203,12 +1228,12 @@ async fn add_new(m: &Arc<Manager>, t: &Tool, games: &[Option<String>], levels: &
     Ok(())
 }
 
-/// Takes out of `new` the map ids whose files are there already (`names`, `level_names`): true when it took any.
-pub fn skip_existing(new: &mut cut_off::Ids, names: &BTreeSet<String>) -> bool {
+/// Takes out of `new` the map ids whose files are there already (`exists(game, id)`, `Names::has`): true when it took any.
+pub fn skip_existing(new: &mut cut_off::Ids, exists: impl Fn(&str, &str) -> bool) -> bool {
     let mut took = false;
-    for ids in new.values_mut() {
+    for (game, ids) in new.iter_mut() {
         let before = ids.len();
-        ids.retain(|id| id.starts_with("content:") || !names.contains(&id.to_lowercase()));
+        ids.retain(|id| id.starts_with("content:") || !exists(game, id));
         took |= ids.len() != before;
     }
     new.retain(|_, ids| !ids.is_empty());
@@ -1529,7 +1554,7 @@ fn offered(m: &Manager, t: &Tool, run: Option<&ToolRun>, seen: &BTreeMap<String,
                 });
                 line.and_then(|l| l.extracted_version.clone()).or_else(|| entry.map(|e| e.version.clone())).map(Made::Version)
             },
-            |_, id| names.as_ref().is_some_and(|n| n.contains(&id.to_lowercase())),
+            |g, id| names.as_ref().is_some_and(|n| n.has(&records, &t.id, &g.game, id)),
         );
     }
     let list = notices(c, seen);
@@ -1972,8 +1997,9 @@ mod tests {
         assert!(!rewritten(&dir, pick(&fresh, "heat3d-cs2", "cs2", None, "de_nuke").unwrap()));
         // The names in the levels folder: files and folders of the games, not the packs.
         let names = level_names(&dir);
-        assert!(names.contains("de_nuke") && names.contains("bank") && names.contains("bank_level"));
-        assert!(!names.contains("tank") && !names.contains("pack"));
+        let has = |tool: &str, game: &str, id: &str| names.has(&old, tool, game, id);
+        assert!(has("heat3d-cs2", "cs2", "de_nuke") && has("heat3d-cs2", "cs2", "bank") && has("heat3d-cs2", "cs2", "bank_level"));
+        assert!(!has("heat3d-cs2", "cs2", "tank") && !has("heat3d-cs2", "cs2", "pack"));
         // De_nuke "to replace" but rewritten, de_dust2 "to replace" but named by no record, Bank "new" but
         // there: all left alone and told.
         let mut c = ToolContent {
@@ -1995,7 +2021,7 @@ mod tests {
                 let e = pick(&old, "heat3d-cs2", &g.game, None, id)?;
                 Some(if rewritten(&dir, e) { Made::Unknown } else { Made::Version(e.version.clone()) })
             },
-            |_, id| names.contains(&id.to_lowercase()),
+            |g, id| has("heat3d-cs2", &g.game, id),
         );
         let g = &c.games[0];
         assert_eq!((g.replace_maps.clone(), g.new_maps.clone()), (vec![], vec!["Oregon".to_string()]));
@@ -2006,9 +2032,33 @@ mod tests {
         let mut new: cut_off::Ids = BTreeMap::new();
         new.insert("r6".into(), ["Bank".to_string(), "Oregon".to_string(), "content:catalog".to_string()].into_iter().collect());
         new.insert("cs2".into(), ["de_nuke".to_string()].into_iter().collect());
-        assert!(skip_existing(&mut new, &names));
+        assert!(skip_existing(&mut new, |game, id| has("heat3d-cs2", game, id)));
         assert_eq!(new.len(), 1);
         assert_eq!(new["r6"].iter().cloned().collect::<Vec<_>>(), ["Oregon", "content:catalog"]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn another_games_map_of_the_same_name_does_not_stand_in_for_a_new_one() {
+        let dir = std::env::temp_dir().join(format!("heat3d-names-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for f in ["assetto-corsa/courses/monza.glb", "assetto-corsa/courses/spa.glb", "acc/courses/spa.glb", "old/imola/imola.glb", "loose.glb"] {
+            std::fs::create_dir_all(dir.join(f).parent().unwrap()).unwrap();
+            std::fs::write(dir.join(f), b"x").unwrap();
+        }
+        let of = |folder: &str, tool: &str| parse_record(folder, json!({ "extractor": tool, "entries": {} }).to_string().as_bytes()).unwrap();
+        let records = [of("assetto-corsa", "heat3d-assettocorsa"), of("acc", "heat3d-old-acc")];
+        let names = level_names(&dir);
+        let has = |tool: &str, game: &str, id: &str| names.has(&records, tool, game, id);
+        // Assetto Corsa's own Monza is there for its own tool, and says nothing about Competizione's.
+        assert!(has("heat3d-assettocorsa", "ac", "Monza"));
+        assert!(!has("heat3d-acc", "acc", "Monza"));
+        // In the game's own folder whoever made it, in a folder nobody keeps a record in, or beside the folders: there.
+        assert!(has("heat3d-acc", "acc", "Spa") && has("heat3d-acc", "acc", "imola") && has("heat3d-acc", "acc", "loose"));
+        let mut new: cut_off::Ids = BTreeMap::new();
+        new.insert("acc".into(), ["Monza".to_string(), "Spa".to_string()].into_iter().collect());
+        assert!(skip_existing(&mut new, |game, id| has("heat3d-acc", game, id)));
+        assert_eq!(new["acc"].iter().cloned().collect::<Vec<_>>(), ["Monza"]);
         let _ = std::fs::remove_dir_all(dir);
     }
 

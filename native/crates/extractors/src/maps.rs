@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::io::BufReader;
 
 use crate::manager::Manager;
 
@@ -362,17 +362,17 @@ impl Manager {
         }
         let (m, id) = (self.clone(), id.to_string());
         tokio::spawn(async move {
-            let mut lines = BufReader::new(stdout).lines();
+            let mut lines = BufReader::new(stdout);
             let mut cancelled = false;
             loop {
                 tokio::select! {
-                    l = lines.next_line() => match l {
-                        Ok(Some(l)) => {
+                    l = crate::leash::said(&mut lines) => match l {
+                        Some(l) => {
                             if let Some(x) = m.inner.lock().unwrap().extracts.get_mut(&id) {
-                                x.take(&l[..l.len().min(64 << 10)]);
+                                x.take(&l);
                             }
                         }
-                        _ => break,
+                        None => break,
                     },
                     _ = cancel.notified() => {
                         cancelled = true;

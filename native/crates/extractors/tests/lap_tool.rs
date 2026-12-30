@@ -95,3 +95,36 @@ async fn a_lap_goes_in_and_its_answer_comes_out() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_closed_while_it_sends_the_lap_leaves_no_job_behind() {
+    let dir = std::env::temp_dir().join(format!("heat3d-lap-tool-gone-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let m = manager(&dir);
+    put(&dir, "good", |_| {});
+    // The server drops the request when its page is gone, in the middle of the recording.
+    let never = Body::from_stream(futures_util::stream::pending::<Result<Vec<u8>, std::io::Error>>());
+    assert!(tokio::time::timeout(Duration::from_millis(500), m.lap_start("good", None, never)).await.is_err());
+    assert_eq!(m.lap_tools()["job"]["state"], "failed");
+    m.lap_start("good", None, Body::from("a recording")).await.unwrap();
+    assert_eq!(ended(&m).await["state"], "done");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cancel_ends_a_lap_still_on_its_way_in() {
+    let dir = std::env::temp_dir().join(format!("heat3d-lap-tool-stop-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let m = manager(&dir);
+    put(&dir, "good", |_| {});
+    let never = Body::from_stream(futures_util::stream::pending::<Result<Vec<u8>, std::io::Error>>());
+    let start = tokio::spawn({
+        let m = m.clone();
+        async move { m.lap_start("good", None, never).await }
+    });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    m.lap_cancel();
+    tokio::time::timeout(Duration::from_secs(10), start).await.expect("it ends").unwrap().unwrap();
+    assert_eq!(m.lap_tools()["job"]["state"], "cancelled");
+    let _ = std::fs::remove_dir_all(&dir);
+}

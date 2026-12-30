@@ -84,7 +84,12 @@ fn tools_settings_dir() -> Option<PathBuf> {
 
 /// An extractor's settings with some of its game folders set (or, with none, taken out); all else in them stays.
 fn write_games(file: &Path, change: &BTreeMap<String, Option<String>>) -> Result<(), String> {
-    let old: Value = std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str(&t).ok()).filter(Value::is_object).unwrap_or_else(|| json!({}));
+    let old: Value = match std::fs::read_to_string(file) {
+        Ok(t) => serde_json::from_str(t.trim_start_matches('\u{feff}')).ok().filter(Value::is_object).unwrap_or_else(|| json!({})),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => json!({}),
+        // There, but not to be read now: not written over.
+        Err(e) => return Err(e.to_string()),
+    };
     let mut v = old.clone();
     if !v["games"].is_object() {
         v["games"] = json!({});
@@ -302,6 +307,10 @@ mod tests {
         write_games(&file, &set("a", Some("D:/a"))).unwrap();
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
         assert_eq!(v, json!({ "levels": "D:/l", "games": { "a": "D:/a", "b": "D:/b" } }));
+        // Saved by an editor with a mark at its start: read all the same.
+        std::fs::write(&file, "\u{feff}{\"levels\":\"D:/l\",\"games\":{\"b\":\"D:/b\"}}").unwrap();
+        write_games(&file, &set("a", Some("D:/a"))).unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&std::fs::read_to_string(&file).unwrap()).unwrap(), v);
         write_games(&file, &set("a", None)).unwrap();
         assert_eq!(read_games(&file), BTreeMap::from([("b".to_string(), "D:/b".to_string())]));
         let _ = std::fs::remove_dir_all(dir);

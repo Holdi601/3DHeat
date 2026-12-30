@@ -60,6 +60,20 @@ pub struct Said {
     pub stdout: Vec<u8>,
 }
 
+/// Longest line of a program's output that is looked at, bytes.
+const LINE_MOST: usize = 64 << 10;
+
+/// The next line a program says, whatever code page it writes in; none at its end.
+pub(crate) async fn said(out: &mut (impl tokio::io::AsyncBufRead + Unpin)) -> Option<String> {
+    use tokio::io::AsyncBufReadExt;
+    let mut line = Vec::new();
+    if !matches!(out.read_until(b'\n', &mut line).await, Ok(n) if n > 0) {
+        return None;
+    }
+    line.truncate(LINE_MOST);
+    Some(String::from_utf8_lossy(&line).trim_end_matches(['\r', '\n']).to_string())
+}
+
 /// Runs `c` on a leash to its end: at most `limit` bytes of what it writes are kept. `timeout`
 /// counts only the time it was let run; `hold` says, twice a second, whether it has to keep still.
 pub async fn run(c: std::process::Command, low: bool, timeout: Duration, limit: usize, hold: impl Fn() -> bool) -> Result<Said, String> {

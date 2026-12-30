@@ -225,7 +225,8 @@ fn main() {
         // A lap tool (lap_tool.rs): says how far it is, and answers with what it was given.
         ["lap", input, out, threads, rest @ ..] => {
             let text = std::fs::read_to_string(input).unwrap();
-            println!("noise");
+            // As a program that writes the system's own code page.
+            std::io::Write::write_all(&mut std::io::stdout(), b"noise from Z\xfcrich\n").unwrap();
             println!("{}", json!({ "progress": 0.5, "step": "half" }));
             match text.as_str() {
                 "fail" => {
@@ -299,6 +300,7 @@ fn main() {
                 })
                 .map(|(m, _, _)| m)
                 .collect();
+            std::io::Write::write_all(&mut std::io::stdout(), b"reading C:\\Games\\M\xfcller\n").unwrap();
             println!("{}", json!({ "event": "start", "total": chosen.len() + content.len() }));
             let (mut ok, mut bad) = (0, 0);
             for (i, m) in chosen.iter().enumerate() {

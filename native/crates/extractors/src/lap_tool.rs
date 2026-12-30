@@ -23,7 +23,7 @@ use axum::body::Body;
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncWriteExt, BufReader};
 use tokio::sync::Notify;
 
 use crate::leash;
@@ -133,11 +133,26 @@ impl Manager {
         let run = self.lap.count.fetch_add(1, Ordering::Relaxed);
         let dir = self.lap_folder();
         let (input, out) = (dir.join(format!("in-{run}.json")), dir.join("result.json"));
-        if let Err(e) = take(&dir, &input, &out, body).await {
+        let mut coming = Coming { m: self.clone(), input: Some(input.clone()) };
+        let took = tokio::select! {
+            r = take(&dir, &input, &out, body) => r.map(|()| true),
+            () = stop.notified() => Ok(false),
+        };
+        if !matches!(took, Ok(true)) {
+            coming.input = None;
             let _ = std::fs::remove_file(&input);
-            self.lap_end("failed", Some(Fault { code: "notRead".into(), text: e.clone() }));
-            return Err(e);
+            return match took {
+                Err(e) => {
+                    self.lap_end("failed", Some(Fault { code: "notRead".into(), text: e.clone() }));
+                    Err(e)
+                }
+                Ok(_) => {
+                    self.lap_end("cancelled", None);
+                    Ok(())
+                }
+            };
         }
+        coming.input = None;
         let me = self.clone();
         tokio::spawn(async move {
             let r = tokio::select! {
@@ -179,9 +194,9 @@ impl Manager {
             c.creation_flags(0x0800_0000);
         }
         let mut child = leash::leashed(c).map_err(|e| fault("notStarted", e))?;
-        let mut lines = BufReader::new(child.out.take().ok_or_else(|| fault("notStarted", "no output from it".into()))?).lines();
+        let mut lines = BufReader::new(child.out.take().ok_or_else(|| fault("notStarted", "no output from it".into()))?);
         let mut said: Option<Fault> = None;
-        while let Ok(Some(l)) = lines.next_line().await {
+        while let Some(l) = leash::said(&mut lines).await {
             let Ok(v) = serde_json::from_str::<Value>(&l) else { continue };
             if let Some(code) = v["error"].as_str() {
                 said = Some(fault(&clip(code, 40), clip(v["text"].as_str().unwrap_or(""), 400)));
@@ -213,6 +228,21 @@ impl Manager {
         }
         let p = self.lap_folder().join("result.json");
         (std::fs::metadata(&p).ok()?.len() <= MOST_OUT).then(|| std::fs::read(&p).ok())?
+    }
+}
+
+/// A recording on its way in. The server drops the request when the page that sends it is gone: then the job ends too,
+/// or no other could ever start.
+struct Coming {
+    m: Arc<Manager>,
+    input: Option<PathBuf>,
+}
+
+impl Drop for Coming {
+    fn drop(&mut self) {
+        let Some(input) = self.input.take() else { return };
+        let _ = std::fs::remove_file(input);
+        self.m.lap_end("failed", Some(Fault { code: "notRead".into(), text: "the recording did not arrive whole".into() }));
     }
 }
 
