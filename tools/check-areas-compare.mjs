@@ -204,6 +204,12 @@ for (const width of arg('--sizes', '1366,1600').split(',').map(Number)) {
       await p.click(id('sign-fold'));
       await p.waitForTimeout(400);
       check('folded: a plate with its name', (await p.locator('.vsign.collapsed:visible').count()) === 1);
+      const x = await p.evaluate(() => {
+        const e = document.querySelector('.area-tag button');
+        const r = e.getBoundingClientRect();
+        return e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      });
+      check('the area tag can still be closed', x);
       await shot('sign-plate');
       await p.locator('.vsign.collapsed .vsign-title').click();
       await p.waitForTimeout(400);
@@ -223,6 +229,8 @@ for (const width of arg('--sizes', '1366,1600').split(',').map(Number)) {
       check('on Match too, and its button at the same place', (await p.locator(`${id('charts-bar')}:visible`).count()) === 1 && (await p.locator(`${id('charts-button')}:visible`).count()) === 1);
       const bare = await p.locator(`${id('charts-card')}`).allInnerTexts();
       check('the match charts are there', bare.length >= 2, bare.join(' | '));
+      const row = await p.locator('.cb-row').evaluate((e) => e.scrollLeft);
+      check('the row shows its first card', row === 0, String(row));
       await shot('charts-match');
     });
   } catch (e) {

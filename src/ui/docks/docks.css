@@ -1744,7 +1744,7 @@
   position: absolute;
   top: 0;
   left: 0;
-  z-index: var(--z-hud);
+  z-index: var(--z-world);
   display: flex;
   align-items: center;
   gap: 4px;

@@ -112,7 +112,7 @@ function Bar() {
       }
     >
       {match && person !== null && (
-        <Card title={t('chartsBar.followed')}>{() => <TrackGraph person={person} />}</Card>
+        <Card first title={t('chartsBar.followed')}>{() => <TrackGraph person={person} />}</Card>
       )}
       {match && <Alive />}
       {cards.map((s) => (
@@ -124,18 +124,20 @@ function Bar() {
 }
 
 /** A card: its title and tools, and its chart drawn at the width there is. */
-export function Card({ title, note, tools, children, id }: { title: string; note?: string; tools?: ReactNode; children: (w: number) => ReactNode; id?: string }) {
+export function Card({ title, note, tools, children, id, first = false }: { title: string; note?: string; tools?: ReactNode; children: (w: number) => ReactNode; id?: string; /** It comes in front of the others: the row shows it, rather than staying at the card it was at. */ first?: boolean }) {
   const body = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(0);
   useLayoutEffect(() => {
     const el = body.current;
     if (!el) return;
+    const row = first ? el.closest('.cb-row') : null;
+    if (row) row.scrollLeft = 0;
     const read = () => setW(Math.floor(el.clientWidth));
     read();
     const ro = new ResizeObserver(read);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [first]);
   return (
     <figure className="cb-card" data-testid="charts-card" data-chart={id}>
       <figcaption>
@@ -271,7 +273,7 @@ function Alive() {
   }, [ds, units, deaths, session]);
   if (!d) return null;
   return (
-    <Card id="alive" title={t('chartsBar.alive')}>
+    <Card first id="alive" title={t('chartsBar.alive')}>
       {(w) => <Linked id="alive" d={d} w={w} />}
     </Card>
   );
