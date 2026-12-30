@@ -83,6 +83,10 @@ describe('volleys from the rows', () => {
     expect(v.shellH).toEqual([-0.5, 0.2, 0.4, -0.1].map((x) => Math.fround(x)));
     expect(v.ends.map((e) => [e.hit, e.onTarget])).toEqual([[true, true], [false, false]]);
     expect(log.byPerson.get(0)).toHaveLength(1);
+    // Each shell's number and gun, and each end's number, to pair a shell with its end.
+    expect(v.shellId).toEqual([0, 1, 2, 3]);
+    expect(v.shellFrom).toHaveLength(4);
+    expect(v.ends.map((e) => e.shot)).toEqual([0, 1]);
   });
   it('turns the line of fire and its right hand through the axis mapping', () => {
     const v = volleysOf(d).volleys[0];

@@ -23,6 +23,8 @@ export interface ShellEnd {
   hit: boolean;
   /** On the volley's target. */
   onTarget: boolean;
+  /** The shell's number (`shotId`), to pair it with its shot; NaN where not said. */
+  shot: number;
 }
 
 export interface Volley {
@@ -118,6 +120,9 @@ export interface Volley {
   /** Each shell's offset in the ellipse (units of its half-axes): across the line of fire, and up (the vertical plane at the aim). */
   shellH: number[];
   shellV: number[];
+  /** Each shell's gun (world, where it left the barrel) and number, in the order of `shellH`; empty where not said. */
+  shellFrom: Vec3[];
+  shellId: number[];
   ends: ShellEnd[];
 }
 
@@ -170,7 +175,7 @@ export const VOLLEY_COLUMNS: readonly string[] = [
   'leadSide', 'leadRange', 'turnSide', 'turnRange', 'targetTurned', 'turnDegrees', 'speedChange', 'hits',
   'hitsExpected', 'hitsBest', 'luckP', 'luckBelow', 'luckAt', 'luckRho', 'luckJudged', 'spreadP', 'endsSeen', 'hitsOther', 'seconds', 'toX', 'toY', 'toZ', 'dirX',
   'dirZ', 'calibre', 'targetSideSpeed', 'targetHeight', 'targetBeam', 'own', 'salvoHit', 'aimUp', 'cover', 'coverAt',
-  'fromX', 'fromY', 'fromZ', 'dirY', 'leadY', 'upLift', 'upOff',
+  'fromX', 'fromY', 'fromZ', 'dirY', 'leadY', 'upLift', 'upOff', 'shotId',
 ];
 
 /** Hit types of an `impact` that ended off any ship (the converters' `reason`): water, land, a torpedo's end of run. */
@@ -236,8 +241,8 @@ export function* volleySteps(d: Dataset): SliceJob<VolleyLog> {
 
   const volleys: Volley[] = [];
   const byKey = new Map<string, Volley>();
-  const shellsOf = new Map<string, { h: number[]; v: number[] }>();
-  const endsOf = new Map<string, { at: Vec3; hit: boolean; other: string; mine: boolean }[]>();
+  const shellsOf = new Map<string, { h: number[]; v: number[]; from: Vec3[]; id: number[] }>();
+  const endsOf = new Map<string, { at: Vec3; hit: boolean; other: string; mine: boolean; shot: number }[]>();
   for (let r0 = 0; r0 < d.count; r0 += STEP_ROWS) {
     const end = Math.min(d.count, r0 + STEP_ROWS);
     for (let r = r0; r < end; r++) {
@@ -248,15 +253,17 @@ export function* volleySteps(d: Dataset): SliceJob<VolleyLog> {
       const k = key(session(r), person(r), vi);
       if (e === 'shot') {
         let s = shellsOf.get(k);
-        if (!s) shellsOf.set(k, (s = { h: [], v: [] }));
+        if (!s) shellsOf.set(k, (s = { h: [], v: [], from: [], id: [] }));
         s.h.push(fin(c.aimH(r), 0));
         s.v.push(fin(c.aimV(r), 0));
+        s.from.push([d.px[r], d.py[r], d.pz[r]]);
+        s.id.push(fin(c.shotId(r)));
         continue;
       }
       if (e === 'impact') {
         let s = endsOf.get(k);
         if (!s) endsOf.set(k, (s = []));
-        s.push({ at: [d.px[r], d.py[r], d.pz[r]], hit: !OFF_SHIP.has(reason(r)), other: other(r), mine: c.salvoHit(r) === 1 });
+        s.push({ at: [d.px[r], d.py[r], d.pz[r]], hit: !OFF_SHIP.has(reason(r)), other: other(r), mine: c.salvoHit(r) === 1, shot: fin(c.shotId(r)) });
         continue;
       }
       // The line of fire in the world: its direction through the axis mapping (any scale or flip).
@@ -357,6 +364,8 @@ export function* volleySteps(d: Dataset): SliceJob<VolleyLog> {
         calibre: fin(c.calibre(r)),
         shellH: [],
         shellV: [],
+        shellFrom: [],
+        shellId: [],
         ends: [],
       };
       volleys.push(v);
@@ -369,12 +378,14 @@ export function* volleySteps(d: Dataset): SliceJob<VolleyLog> {
     if (v) {
       v.shellH = s.h;
       v.shellV = s.v;
+      v.shellFrom = s.from;
+      v.shellId = s.id;
     }
   }
   for (const [k, s] of endsOf) {
     const v = byKey.get(k);
     // On the target: as the converter counted it (`salvoHit`), else by the ship the row names.
-    if (v) v.ends = s.map((x) => ({ at: x.at, hit: x.hit, onTarget: x.mine || (x.hit && !!v.target && x.other === v.target) }));
+    if (v) v.ends = s.map((x) => ({ at: x.at, hit: x.hit, onTarget: x.mine || (x.hit && !!v.target && x.other === v.target), shot: x.shot }));
   }
   volleys.sort((a, b) => a.time - b.time);
   const byPerson = new Map<number, Volley[]>();

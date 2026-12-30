@@ -6,8 +6,14 @@
  *   the ring half of all shells fall within;
  * - where the target was when the shells arrived (its outline), and where its course and speed at the shot would
  *   have taken it (a dashed diamond, joined to the outline: the target's own manoeuvre);
- * - after the shells land, each shell's place in the ellipse on the water (small crosses), and the shells that
- *   struck a ship where they did (bright, the target's in the hit colour).
+ * - after the shells land, each shell's end (`salvo/aimLines.ts`): a thin line from the aim point to it and a small
+ *   cross there, coloured by where it lay against the target (hit, short, over, beside, another ship), solid as the
+ *   replay recorded them; and one thick dashed arrow from the aim point to where the aim should have gone (the lead),
+ *   its words over the view (`ui/salvo/SalvoLabels.tsx`, from `labels`);
+ * - each shell's flight from its gun to its end while it flies (faint afterwards for the newest volley).
+ *
+ * What the model works out (the ellipse, the lead, the arrow) is dashed; what the replay recorded (the shells' ends)
+ * is solid. Of each shooter the last `aids.salvoKeep` volleys stay drawn (`keptVolleys`), older ones dimmer.
  *
  * A single shell judged in the upright plane at its target (War Thunder, `isUpright`): its path from the muzzle to
  * where it ended, the place it passed the target (an upright cross), the target's box on the ground, and its end:
@@ -25,11 +31,11 @@ import { unitsSoon } from '../ui/replay/units';
 import { unitCategory } from '../ui/replay/objectType';
 import { volleysSoon, type Vec3, type Volley } from '../salvo/volleys';
 import { isUpright, ringRadius } from '../salvo/verdict';
+import { aimEnds, aimFix, keptVolleys, type AimEnd, type AimFix, type EndKind } from '../salvo/aimLines';
 
 const STRIDE = 7;
-/** Seconds a volley stays drawn after its shells land, the last `FADE` of them fading. */
+/** Seconds after its shells land that `volleysAt` still counts a volley (tools look for a busy moment with it). */
 export const HOLD = 6;
-const FADE = 2;
 /** Segments of an ellipse. */
 const SEGS = 48;
 /** Lifted off the water so the lines are not lost in it (world units). */
@@ -39,10 +45,27 @@ const AMBER = [1, 0.78, 0.25];
 const PALE = [1, 0.92, 0.7];
 const RED = [1, 0.35, 0.3];
 const CYAN = [0.4, 0.85, 1];
-const WHITE = [0.95, 0.96, 1];
-const GREEN = [0.45, 1, 0.45];
 
-/** The volleys drawn at `t`: fired by then and not yet faded. Sorted by time, so a binary search finds the window. */
+/** The colours of the shells' ends (the panel's legend shows the same, `endColour`). */
+export const END_COLOURS: Record<EndKind, readonly [number, number, number]> = {
+  hit: [0.45, 1, 0.45],
+  other: [0.95, 0.96, 1],
+  short: [1, 0.55, 0.15],
+  over: [0.72, 0.5, 1],
+  beside: [1, 0.45, 0.72],
+  free: [0.8, 0.82, 0.86],
+};
+/** Segments of a shell's flight arc. */
+const ARC = 16;
+
+/** A correction arrow's words, drawn over the view where `at` is on the screen. */
+export interface SalvoLabel {
+  at: Vec3;
+  fix: AimFix;
+  upright: boolean;
+}
+
+/** The volleys in flight or just landed at `t`. Sorted by time, so a binary search finds the window. */
 export function volleysAt(vs: readonly Volley[], t: number, longest = 60): Volley[] {
   let lo = 0;
   let hi = vs.length;
@@ -60,9 +83,14 @@ export function volleysAt(vs: readonly Volley[], t: number, longest = 60): Volle
   return out;
 }
 
+/** Older kept volleys are drawn at this share of the newest's strength. */
+const OLDER = 0.5;
+
 export class SalvoLayer {
   private buf = new Float32Array(0);
   private n = 0;
+  /** The correction arrows' words of the last build (the newest volley of each shooter drawn). */
+  labels: SalvoLabel[] = [];
 
   private reserve(verts: number): void {
     const need = (this.n + verts) * STRIDE;
@@ -93,21 +121,6 @@ export class SalvoLayer {
     this.n += 2;
   }
 
-  private ellipse(c: Vec3, f: [number, number], r: [number, number], side: number, along: number, col: ArrayLike<number>, alpha: number): void {
-    let px = 0;
-    let pz = 0;
-    for (let i = 0; i <= SEGS; i++) {
-      const a = (i / SEGS) * Math.PI * 2;
-      const s = Math.cos(a) * side;
-      const g = Math.sin(a) * along;
-      const x = c[0] + r[0] * s + f[0] * g;
-      const z = c[2] + r[1] * s + f[1] * g;
-      if (i > 0) this.line([px, c[1], pz], [x, c[1], z], col, alpha);
-      px = x;
-      pz = z;
-    }
-  }
-
   private cross(p: Vec3, f: [number, number], r: [number, number], size: number, col: ArrayLike<number>, alpha: number): void {
     this.line([p[0] - r[0] * size, p[1], p[2] - r[1] * size], [p[0] + r[0] * size, p[1], p[2] + r[1] * size], col, alpha);
     this.line([p[0] - f[0] * size, p[1], p[2] - f[1] * size], [p[0] + f[0] * size, p[1], p[2] + f[1] * size], col, alpha);
@@ -118,6 +131,7 @@ export class SalvoLayer {
    * is nothing to draw, so the caller keeps its own buffer.
    */
   build(d: Dataset, t: number, scope: Scope, base: Float32Array | null, baseCount: number): { data: Float32Array; count: number } | null {
+    this.labels = [];
     if (scope === 'off') return null;
     const log = volleysSoon(d);
     if (!log || !log.volleys.length) return null;
@@ -133,7 +147,7 @@ export class SalvoLayer {
       if (scope === 'selected') return selected.has(p) || (!!u && u.key === r.selected);
       return !!u && unitCategory(d, u) === scope;
     };
-    const shown = volleysAt(log.volleys, t).filter((v) => inScope(v.person));
+    const shown = keptVolleys(log.volleys, t, r.aids.salvoKeep).filter((k) => inScope(k.v.person));
     if (!shown.length) return null;
     this.n = 0;
     if (base && baseCount) {
@@ -142,12 +156,100 @@ export class SalvoLayer {
       this.n = baseCount;
     }
     const scale = d.axes?.scale || 1;
-    for (const v of shown) this.volley(v, t, scale);
+    for (const k of shown) this.volley(k.v, t, scale, k.fade * (k.newest ? 1 : OLDER), k.newest);
     return { data: this.buf, count: this.n };
   }
 
+  /** A dashed line: `dash` world units on, as much off. */
+  private dashed(a: Vec3, b: Vec3, c: ArrayLike<number>, alpha: number, dash: number): void {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    const n = Math.min(60, Math.max(1, Math.floor(len / Math.max(dash, 1e-6))));
+    for (let i = 0; i < n; i += 2) {
+      const u0 = i / n;
+      const u1 = Math.min(1, (i + 1) / n);
+      this.line(
+        [a[0] + (b[0] - a[0]) * u0, a[1] + (b[1] - a[1]) * u0, a[2] + (b[2] - a[2]) * u0],
+        [a[0] + (b[0] - a[0]) * u1, a[1] + (b[1] - a[1]) * u1, a[2] + (b[2] - a[2]) * u1],
+        c,
+        alpha,
+      );
+    }
+  }
+
+  /** The correction: a thick dashed arrow (three lines side by side, a head) from `a` to `b`. */
+  private arrow(a: Vec3, b: Vec3, side: [number, number], alpha: number): void {
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const dz = b[2] - a[2];
+    const len = Math.hypot(dx, dy, dz);
+    if (!(len > 0)) return;
+    // Across the arrow on the level; an arrow straight up or down takes the line of fire's right hand.
+    let px = -dz;
+    let pz = dx;
+    const pl = Math.hypot(px, pz);
+    if (pl < len * 0.2) [px, pz] = [side[0] * len, side[1] * len];
+    const k = 1 / (Math.hypot(px, pz) || 1);
+    px *= k;
+    pz *= k;
+    const w = len * 0.012;
+    const dash = len / 15;
+    for (const o of [-w, 0, w]) this.dashed([a[0] + px * o, a[1], a[2] + pz * o], [b[0] + px * o, b[1], b[2] + pz * o], CYAN, alpha, dash);
+    const h = Math.min(len * 0.25, len);
+    const ux = dx / len;
+    const uy = dy / len;
+    const uz = dz / len;
+    for (const s of [1, -1]) {
+      const back: Vec3 = [b[0] - ux * h + px * h * 0.5 * s, b[1] - uy * h, b[2] - uz * h + pz * h * 0.5 * s];
+      this.line(b, back, CYAN, alpha);
+      this.line([b[0] + px * w, b[1], b[2] + pz * w], [back[0] + px * w, back[1], back[2] + pz * w], CYAN, alpha);
+    }
+  }
+
+  /** A shell's flight from its gun to its end, as far as `u` (0..1) of it: an arc falling at the volley's angle. */
+  private flight(from: Vec3, to: Vec3, fall: number, u: number, alpha: number): void {
+    const D = Math.hypot(to[0] - from[0], to[2] - from[2]);
+    // y = y0 + (y1 - y0) s + 4 A s (1 - s), its slope at the end -tan(fall).
+    const tanF = Math.tan(Number.isFinite(fall) ? Math.min(Math.max(fall, 0.01), 1.4) : 0.15);
+    const A = Math.max(0, (D * tanF + (to[1] - from[1])) / 4);
+    const at = (s: number): Vec3 => [
+      from[0] + (to[0] - from[0]) * s,
+      from[1] + (to[1] - from[1]) * s + 4 * A * s * (1 - s),
+      from[2] + (to[2] - from[2]) * s,
+    ];
+    const n = Math.max(1, Math.ceil(ARC * u));
+    let prev = at(0);
+    for (let i = 1; i <= n; i++) {
+      const next = at(Math.min(u, i / ARC));
+      this.line(prev, next, PALE, alpha);
+      prev = next;
+    }
+  }
+
+  /** Each end of a landed volley: a thin line from the aim point and a small cross, in its kind's colour. */
+  private endLines(aim: Vec3, ends: AimEnd[], size: number, fade: number): void {
+    for (const e of ends) {
+      const col = END_COLOURS[e.kind];
+      const p: Vec3 = [e.at[0], e.at[1] + LIFT, e.at[2]];
+      // Solid: the replay's own end; fainter where it is the shell's recorded path carried to the water.
+      this.line(aim, p, col, (e.recorded ? 0.75 : 0.5) * fade);
+      this.line([p[0] - size, p[1], p[2] - size], [p[0] + size, p[1], p[2] + size], col, 0.9 * fade);
+      this.line([p[0] - size, p[1], p[2] + size], [p[0] + size, p[1], p[2] - size], col, 0.9 * fade);
+      if (e.kind === 'hit' || e.kind === 'other') this.line(p, [p[0], p[1] + size * 4, p[2]], col, fade);
+    }
+  }
+
+  /** The correction arrow and its words (the newest volley of a shooter, landed). */
+  private fix(v: Volley, scale: number, fade: number, upright: boolean): void {
+    const f = aimFix(v, scale);
+    if (!f) return;
+    const a: Vec3 = [v.aim[0], v.aim[1] + LIFT * 2, v.aim[2]];
+    const b: Vec3 = [f.to[0], f.to[1] + LIFT * 2, f.to[2]];
+    this.arrow(a, b, v.right, 0.95 * fade);
+    this.labels.push({ at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], fix: f, upright });
+  }
+
   /** A single shell on land (see the file's note). */
-  private shell(v: Volley, t: number, land: number, fade: number, scale: number): void {
+  private shell(v: Volley, t: number, land: number, fade: number, scale: number, newest: boolean): void {
     const f = v.fwd;
     const rt = v.right;
     // Marks sized by the target (a tank, a person), in data units through the load's scale.
@@ -175,7 +277,7 @@ export class SalvoLayer {
           [q[0] - s, q[1], q[2]],
           [q[0], q[1], q[2] - s],
         ];
-        for (let i = 0; i < 4; i++) this.line(dia[i], dia[(i + 1) % 4], CYAN, 0.8 * fade);
+        for (let i = 0; i < 4; i++) this.dashed(dia[i], dia[(i + 1) % 4], CYAN, 0.8 * fade, s / 3);
       }
     }
     const end = v.ends[0];
@@ -186,28 +288,26 @@ export class SalvoLayer {
       const head: Vec3 = [v.from[0] + (to[0] - v.from[0]) * u, v.from[1] + (to[1] - v.from[1]) * u, v.from[2] + (to[2] - v.from[2]) * u];
       this.line(v.from, head, PALE, 0.7 * fade);
     }
-    if (t < land || !end) return;
-    const m = 0.08 * tl;
-    const col = end.onTarget ? GREEN : WHITE;
-    this.line([to[0] - m, to[1], to[2] - m], [to[0] + m, to[1], to[2] + m], col, fade);
-    this.line([to[0] - m, to[1], to[2] + m], [to[0] + m, to[1], to[2] - m], col, fade);
-    this.line(to, [to[0], to[1] + m * 3, to[2]], col, fade);
+    if (t < land) return;
+    if (end) this.endLines(p, aimEnds(v, scale), 0.08 * tl, fade);
+    if (newest) this.fix(v, scale, fade, true);
   }
 
-  private volley(v: Volley, t: number, scale: number): void {
+  private volley(v: Volley, t: number, scale: number, fade0: number, newest: boolean): void {
     const flight = Number.isFinite(v.seconds) ? v.seconds : 10;
     const land = v.time + flight;
-    const fade = t > land + HOLD - FADE ? Math.max(0, (land + HOLD - t) / FADE) : 1;
+    const fade = fade0;
     if (fade <= 0) return;
     const f = v.fwd;
     const rt = v.right;
     if (isUpright(v)) {
-      this.shell(v, t, land, fade, scale);
+      this.shell(v, t, land, fade, scale, newest);
       return;
     }
     const c: Vec3 = [v.aim[0], v.aim[1] + LIFT, v.aim[2]];
     const es = v.ellipseSide;
     const ea = v.ellipseAlong;
+    // The model's: the ellipse and its half ring, dashed.
     if (es > 0 && ea > 0) {
       this.ellipse(c, f, rt, es, ea, AMBER, 0.9 * fade);
       const half = ringRadius(v.sigma, 0.5);
@@ -244,38 +344,36 @@ export class SalvoLayer {
           [q[0] - s, q[1], q[2]],
           [q[0], q[1], q[2] - s],
         ];
-        for (let i = 0; i < 4; i++) this.line(dia[i], dia[(i + 1) % 4], CYAN, 0.8 * fade);
-        const dist = Math.hypot(q[0] - p[0], q[2] - p[2]);
-        if (dist > s) {
-          const n = Math.min(40, Math.max(2, Math.floor(dist / Math.max(s * 0.6, 1e-3))));
-          for (let i = 0; i < n; i += 2) {
-            const u0 = i / n;
-            const u1 = Math.min(1, (i + 1) / n);
-            this.line(
-              [q[0] + (p[0] - q[0]) * u0, q[1], q[2] + (p[2] - q[2]) * u0],
-              [q[0] + (p[0] - q[0]) * u1, q[1], q[2] + (p[2] - q[2]) * u1],
-              CYAN,
-              0.6 * fade,
-            );
-          }
-        }
+        for (let i = 0; i < 4; i++) this.dashed(dia[i], dia[(i + 1) % 4], CYAN, 0.8 * fade, s / 3);
+        if (Math.hypot(q[0] - p[0], q[2] - p[2]) > s) this.dashed(q, p, CYAN, 0.6 * fade, Math.max(s * 0.6, 1e-3));
       }
     }
-    if (t < land) return;
-    // Landed: each shell's place in the ellipse on the water, and the ends on ships.
-    const m = Math.max(es * 0.05, 0.12);
-    for (let i = 0; i < v.shellH.length; i++) {
-      const s = v.shellH[i] * es;
-      const g = v.shellV[i] * ea;
-      const p: Vec3 = [c[0] + rt[0] * s + f[0] * g, c[1], c[2] + rt[1] * s + f[1] * g];
-      this.line([p[0] - m, p[1], p[2] - m], [p[0] + m, p[1], p[2] + m], WHITE, 0.85 * fade);
-      this.line([p[0] - m, p[1], p[2] + m], [p[0] + m, p[1], p[2] - m], WHITE, 0.85 * fade);
+    const ends = aimEnds(v, scale);
+    // The shells' flights: while they fly, and faintly afterwards for the shooter's newest volley.
+    const u = land > v.time ? Math.min(1, Math.max(0, (t - v.time) / (land - v.time))) : 1;
+    if (u < 1 || newest) {
+      const a = (u < 1 ? 0.55 : 0.18) * fade;
+      for (const e of ends) if (e.from) this.flight(e.from, e.at, v.fall, u, a);
     }
-    for (const e of v.ends) {
-      if (!e.hit) continue;
-      const p: Vec3 = [e.at[0], e.at[1] + LIFT, e.at[2]];
-      this.cross(p, f, rt, m * 2, e.onTarget ? GREEN : WHITE, fade);
-      this.line(p, [p[0], p[1] + m * 6, p[2]], e.onTarget ? GREEN : WHITE, fade);
+    if (t < land) return;
+    // Landed: each shell's end with its line from the aim point, and the correction.
+    this.endLines(c, ends, Math.max(es * 0.05, 0.12), fade);
+    if (newest) this.fix(v, scale, fade, false);
+  }
+
+  /** An ellipse on the water, dashed: the model's spread, not a recorded place. */
+  private ellipse(c: Vec3, f: [number, number], r: [number, number], side: number, along: number, col: ArrayLike<number>, alpha: number): void {
+    let px = 0;
+    let pz = 0;
+    for (let i = 0; i <= SEGS; i++) {
+      const a = (i / SEGS) * Math.PI * 2;
+      const s = Math.cos(a) * side;
+      const g = Math.sin(a) * along;
+      const x = c[0] + r[0] * s + f[0] * g;
+      const z = c[2] + r[1] * s + f[1] * g;
+      if (i > 0 && i % 2 === 1) this.line([px, c[1], pz], [x, c[1], z], col, alpha);
+      px = x;
+      pz = z;
     }
   }
 }

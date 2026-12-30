@@ -13,6 +13,8 @@ import { formatDistance } from '../../units/format';
 import { CloseX } from '../shell/wayBack';
 import { useDamageUi } from '../damage/DamagePanel';
 import { hasVolleys, volleyLogSteps, type Volley, type VolleyLog } from '../../salvo/volleys';
+import { KEEP_MAX, KEEP_MIN, type EndKind } from '../../salvo/aimLines';
+import { END_COLOURS } from '../../render/salvoLines';
 import { isUpright, luckOfMany, ringRadius, summarise, turnedKey, upLiftOf, verdictOf, type Summary, type Verdict } from '../../salvo/verdict';
 import './salvo.css';
 
@@ -120,6 +122,7 @@ function SalvoBody({ unitKey }: { unitKey: string }) {
           </button>
         )}
       </div>
+      {ui.tab === 'volleys' && mine.length > 0 && <Legend shells={mine.every(isUpright)} />}
       {mine.some((v) => !isUpright(v)) && <div className="salvo-note">{t('salvo.stockNote')}</div>}
       {mine.some(isUpright) && <div className="salvo-note">{t('salvo.shellNote')}</div>}
       {!log ? (
@@ -129,6 +132,44 @@ function SalvoBody({ unitKey }: { unitKey: string }) {
       ) : (
         <SummaryView log={log} mine={mine} />
       )}
+    </div>
+  );
+}
+
+const KINDS: EndKind[] = ['hit', 'short', 'over', 'beside', 'other'];
+const rgb = (k: EndKind) => `rgb(${END_COLOURS[k].map((x) => Math.round(x * 255)).join(',')})`;
+
+/** What the lines in the view mean, and how many volleys stay drawn there. */
+function Legend({ shells }: { shells: boolean }) {
+  const keep = useReplayStore((s) => s.aids.salvoKeep);
+  const keeps: number[] = [];
+  for (let i = KEEP_MIN; i <= KEEP_MAX; i++) keeps.push(i);
+  return (
+    <div className="salvo-legend">
+      <div className="salvo-legend-kinds">
+        {KINDS.map((k) => (
+          <span key={k} className="salvo-legend-kind" title={t(`salvo.legend.${k}Title`)}>
+            <i style={{ background: rgb(k) }} />
+            {t(`salvo.legend.${k}`)}
+          </span>
+        ))}
+      </div>
+      <div className="salvo-legend-line">
+        <i className="solid" /> {t('salvo.legend.solid')}
+      </div>
+      <div className="salvo-legend-line">
+        <i className="dashed" /> {t('salvo.legend.dashed')}
+      </div>
+      <label className="salvo-keep" title={t('salvo.keepTitle')}>
+        {t(shells ? 'salvo.keepShots' : 'salvo.keep')}{' '}
+        <select value={keep} onChange={(e) => useReplayStore.getState().setAids({ salvoKeep: Number(e.target.value) })}>
+          {keeps.map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </select>
+      </label>
     </div>
   );
 }

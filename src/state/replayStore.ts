@@ -113,6 +113,8 @@ export interface DisplayAids {
   aim: Scope;
   /** Aim and shells (`render/salvoLines.ts`): each volley's aim point, dispersion ellipse, target and where the shells fell, where the data has volleys. */
   salvos: Scope;
+  /** How many of each shooter's volleys stay drawn (1..10, `salvo/aimLines.ts`). */
+  salvoKeep: number;
   /** The recording player's own camera, as a camera with its view, where the data has it. */
   camera: boolean;
 }
@@ -139,6 +141,7 @@ export const DEFAULT_AIDS: DisplayAids = {
   lookFull: false,
   aim: 'all',
   salvos: 'selected',
+  salvoKeep: 1,
   camera: true,
 };
 
@@ -344,6 +347,7 @@ export function readAids(v: unknown): DisplayAids {
     lookFull: a.lookFull === true,
     aim: scopeOf(a.aim, d.aim),
     salvos: scopeOf(a.salvos, d.salvos),
+    salvoKeep: typeof a.salvoKeep === 'number' && a.salvoKeep >= 1 ? Math.min(10, Math.round(a.salvoKeep)) : d.salvoKeep,
     camera: a.camera !== false,
   };
 }

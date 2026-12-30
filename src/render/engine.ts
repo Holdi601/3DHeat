@@ -1119,7 +1119,7 @@ export class Engine {
   /** Velocity vectors, radar cones, locks and engagement domes (`tactical.ts`). */
   private readonly tactical = new TacticalLayer();
   /** Aim and shells (render/salvoLines.ts). */
-  private readonly salvos = new SalvoLayer();
+  readonly salvos = new SalvoLayer();
   /** Near misses in the replay (render/nearMissLines.ts). */
   private readonly nearMisses = new NearMissLayer();
   /** The engagement ranges (`ranges/`) and this frame's, drawn by the renderer. */

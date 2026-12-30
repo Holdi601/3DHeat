@@ -18,6 +18,7 @@ import { GeoOverlay } from './GeoOverlay';
 import { TacticalLabels } from './TacticalLabels';
 import { AbilityOverlay } from './AbilityOverlay';
 import { Subtitles } from './Subtitles';
+import { SalvoLabels } from '../salvo/SalvoLabels';
 import { MediaPlayer } from './Media';
 import './replay.css';
 import { viewKey } from '../viewKeys';
@@ -177,6 +178,7 @@ export function ReplayExtras() {
     <>
       <GeoOverlay />
       <TacticalLabels />
+      <SalvoLabels />
       <AbilityOverlay />
       <CockpitHud />
       <TacticalHud />

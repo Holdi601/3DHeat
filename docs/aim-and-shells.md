@@ -18,8 +18,22 @@ land. To show every ship's volleys, or none, use **Display → Aim & shells** (*
 - **Red outline**: the target where it was when the shells arrived.
 - **Blue diamond**, joined to the outline by a dashed line: where the target would have been if it had kept its
   course and speed from the moment of firing. The dashed line is the target's own move.
-- **White crosses**, after the shells land: where each shell met the water inside the ellipse. **Green marks**: the
-  shells that struck the target, where they did. White marks with a stem: shells that struck another ship.
+- After the shells land, a **thin solid line** runs from the aim point to where each shell ended, with a small cross
+  there. Its colour says where the shell went against the target (seen along the line of fire): **green** hit,
+  **orange** short (came down before the target), **violet** over (came down behind it), **pink** beside (went past
+  its side), **white** with a stem: hit another ship. The end is the replay's own where it holds one (all hits, and
+  misses near the recording player); for the other shells it is where the shell's recorded target point meets the
+  water along its fall (those lines are a little fainter).
+- **Pale arcs**: each shell's flight from its gun to its end while it flies, faint afterwards for the newest volley.
+- **Thick dashed blue arrow** with words such as *Aim 180 m further left, 90 m further*: from the aim point to where
+  the aim should have been, the place the target's course and speed at the moment of firing led to (what the
+  shooter could know). Parts smaller than a quarter of the target's length are left out; no arrow when the aim was
+  on. Files without a lead point use the target's real place.
+- **Solid is recorded, dashed is worked out**: the shell ends come from the replay; the ellipse, the lead diamond and
+  the arrow are the model's. The window shows the colours and this rule above the volley list.
+- **Volleys kept in the view** (in the window, 1 to 10, default 1): how many of each ship's last volleys stay drawn.
+  A volley stays until that many newer ones were fired, at most a minute after its shells land; older ones are
+  drawn dimmer, and only the newest gets the arrow.
 
 The view works out what it draws from the playhead alone. In a watch-together session every member sees the same
 thing at the same moment.
@@ -74,8 +88,9 @@ A tank gun fires one shell and barely spreads, so each shot is judged on its own
 target (the window works the same; it says *shot* where World of Warships says *volley*):
 
 - In the view: a **pale line** from the muzzle along the shell's path, a **yellow upright cross** where the shell
-  passed the target, the target's **red box** on the ground, and after the shot a **green mark** where it hit or a
-  **white mark** where it ended (on the ground where its path went into it).
+  passed the target, the target's **red box** on the ground, and after the shot a thin line from the cross to where
+  the shell ended, coloured as for ships (green hit, orange short, violet over, pink beside, white another unit), and
+  the dashed arrow to where the aim should have been (left or right, higher or lower).
 - The verdict: the aim was off (too far left or right; too high or too low only when off by more than 4 m, as the
   replay's gun angles are rough up and down), the shell went into the ground before the target, or the aim was on
   and it hit, or the aim was on and it still missed. A miss with the aim on is said plainly to be unexplained: a
